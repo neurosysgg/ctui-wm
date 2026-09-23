@@ -15,6 +15,7 @@
 #include "osd.h"
 #include "outputs.h"
 #include "tray.h"
+#include "volume.h"
 
 #include <errno.h>
 #include <math.h>
@@ -96,6 +97,8 @@ typedef struct {
   long windows_sent_ms;
   CTUI_WM_MEDIA media; /* MPRIS players (media.h) */
   int media_on;
+  CTUI_WM_VOLUME volume; /* audio devices and streams (volume.h) */
+  int volume_on;
 } SUPER;
 
 static long now_ms(void) {
@@ -1000,6 +1003,41 @@ static void media_apply(SUPER *sv) {
   }
 }
 
+/* --- volume (pactl) --- */
+
+static void volume_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_volume_json(&sv->volume, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "volume", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void volume_changed(CTUI_WM_VOLUME *v, void *userdata) {
+  (void)v;
+  volume_send(userdata, -1);
+}
+
+/* starts/stops following the audio state to match the config */
+static void volume_apply(SUPER *sv) {
+  if (sv->cfg->volume && !sv->volume_on) {
+    ctui_wm_volume_init(&sv->volume);
+    sv->volume.changed = volume_changed;
+    sv->volume.userdata = sv;
+    if (ctui_wm_volume_start(&sv->volume) != 0) {
+      ctui_log(E_WRN, "[CTUI_WM:SUPER] - can't run pactl; retrying\n");
+    }
+    sv->volume_on = 1;
+  } else if (!sv->cfg->volume && sv->volume_on) {
+    ctui_wm_volume_free(&sv->volume);
+    sv->volume_on = 0;
+    volume_send(sv, -1);
+  }
+}
+
 static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
                    void *userdata) {
   SUPER *sv = userdata;
@@ -1037,6 +1075,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       windows_send(sv, client);
     } else if (strcmp(role, "media") == 0) {
       media_send(sv, client);
+    } else if (strcmp(role, "volume") == 0) {
+      volume_send(sv, client);
     } else if (strcmp(role, "menu") == 0) {
       sv->menu_gen[client] = sv->menu.gen;
       sv->menu_not_before = 0;
@@ -1054,6 +1094,17 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       ctui_wm_media_action(
           &sv->media, ctui_wm_json_str(ctui_wm_json_get(msg, "name"), ""),
           ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""));
+    }
+    return;
+  }
+  if (strcmp(cmd, "volume") == 0) {
+    if (sv->volume_on) {
+      ctui_wm_volume_command(
+          &sv->volume, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
+          ctui_wm_json_str(ctui_wm_json_get(msg, "kind"), ""),
+          ctui_wm_json_str(ctui_wm_json_get(msg, "key"), ""),
+          (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0),
+          (int)ctui_wm_json_num(ctui_wm_json_get(msg, "max"), 0));
     }
     return;
   }
@@ -1151,6 +1202,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   osd_apply(&sv);
   kwin_apply(&sv);
   media_apply(&sv);
+  volume_apply(&sv);
 
   sigset_t mask;
   sigemptyset(&mask);
@@ -1220,18 +1272,31 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       }
     }
 
-    struct pollfd pfds[2 + CTUI_WM_HUB_MAX_CLIENTS + 1];
+    if (sv.volume_on) {
+      long next = ctui_wm_volume_next_ms(&sv.volume, now);
+      if (next >= 0 && (timeout < 0 || next < timeout)) {
+        timeout = next;
+      }
+    }
+
+    struct pollfd pfds[2 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3];
     int npfd = 0;
     pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
-    int bus_at = -1, hub_at = -1;
+    int bus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
     if (sv.bus) {
       bus_at = npfd;
       ctui_wm_bus_prepare(sv.bus, &pfds[npfd++], &timeout);
     }
     if (sv.hub) {
       hub_at = npfd;
-      npfd += ctui_wm_hub_prepare(sv.hub, &pfds[npfd],
+      hub_n = ctui_wm_hub_prepare(sv.hub, &pfds[npfd],
                                   (int)(sizeof pfds / sizeof *pfds) - npfd);
+      npfd += hub_n;
+    }
+    if (sv.volume_on) {
+      volume_at = npfd;
+      npfd += ctui_wm_volume_prepare(&sv.volume, &pfds[npfd],
+                                     (int)(sizeof pfds / sizeof *pfds) - npfd);
     }
 
     if (poll(pfds, (nfds_t)npfd, (int)timeout) > 0 && pfds[0].revents) {
@@ -1246,6 +1311,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
           osd_apply(&sv);
           kwin_apply(&sv);
           media_apply(&sv);
+          volume_apply(&sv);
         } else {
           ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
                     si.ssi_signo);
@@ -1260,9 +1326,16 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       ctui_wm_bus_dispatch(sv.bus);
     }
     if (hub_at >= 0) {
-      ctui_wm_hub_dispatch(sv.hub, &pfds[hub_at], npfd - hub_at);
+      ctui_wm_hub_dispatch(sv.hub, &pfds[hub_at], hub_n);
     }
     now = now_ms();
+    if (volume_at >= 0 && sv.volume_on) {
+      ctui_wm_volume_dispatch(&sv.volume, &pfds[volume_at], npfd - volume_at,
+                              now);
+    }
+    if (sv.volume_on) {
+      ctui_wm_volume_tick(&sv.volume, now);
+    }
     if (sv.notify_on) {
       ctui_wm_notify_tick(&sv.notify, now);
       popup_check(&sv);
@@ -1301,6 +1374,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   }
   if (sv.media_on) {
     ctui_wm_media_free(&sv.media);
+  }
+  if (sv.volume_on) {
+    ctui_wm_volume_free(&sv.volume);
   }
   if (sv.bus) {
     ctui_wm_bus_close(sv.bus);

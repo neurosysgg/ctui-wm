@@ -19,8 +19,8 @@ containers, and `terminal`, a multiplexer of real kitty windows with a
 ctui tab strip on every tab. Phase 4 is done: the notification server
 (popups plus a `notifications` history widget), the system tray (a
 `tray` widget with the items' menus) and the OSD. Phase 5 has started:
-`windowlist` and `tasks` (via a KWin script bridge) and `media` (MPRIS)
-exist, and the rest of the
+`windowlist` and `tasks` (via a KWin script bridge), `media` (MPRIS) and
+`volume` (pactl) exist, and the rest of the
 widgets aren't built yet, so `config.example.json` uses a text
 placeholder for the weather. Needs libsystemd (sd-bus) as well as `../ctui`.
 
@@ -189,6 +189,31 @@ calls it gets, SIGUSR1 seeks 30 s ahead, and SIGUSR2 toggles CanGoPrevious:
 ```sh
 DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) tools/mpris_player.py [--paused]
 ```
+
+### Volume
+
+A top-level `"volume": {}` makes the supervisor follow the audio state
+through `pactl` (PipeWire has no DBus volume API): a `pactl subscribe`
+child says when something changed, and a `pactl -f json` round reads it
+back. A `"widget": "volume"` shows, in the order `"show"` lists them
+(default `["output", "input", "streams"]`), the default output, the
+default input, and every application playing. With 2+ rows each gets two
+rows while they fit: its name (`application · media` for a stream), then
+`🔊 ━━━━━━──── 45%`. With 1 row it's the devices only: `🔊 45%  🎤 30%`.
+Monitor sources and pulse modules' own streams (loopbacks, combine sinks)
+are left out.
+
+Mouse: the wheel changes the volume under it by `step` % (default 5,
+snapped to multiples of it, at most `max` %, default 100), a click on the
+bar sets it, a click on the glyph or a middle click mutes, and a click on
+a device's name makes the next device of that kind the default. Other
+settings: `empty` (`"no audio"`, shown without a pulse server), `fg`,
+`bg`, `dim_fg`, `bar_fg`, `mute_fg`.
+
+Known limits (fine for now, see PLAN.md "Phase 5 volume"): a volume change
+sets every channel to the same level, so a balance set elsewhere is lost,
+and switching the default device steps through every device of that kind
+one click at a time (no list to pick from).
 
 ### The `terminal` zone
 

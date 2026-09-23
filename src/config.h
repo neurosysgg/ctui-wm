@@ -78,6 +78,7 @@ typedef struct {
   CTUI_WM_OSD_CFG osd;
   int windows; /* a top-level "windows" object: run the KWin bridge (kwin.h) */
   int media;   /* a top-level "media" object: follow MPRIS players (media.h) */
+  int volume;  /* a top-level "volume" object: follow audio (volume.h) */
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;

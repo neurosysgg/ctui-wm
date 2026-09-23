@@ -11,6 +11,7 @@
 #include "widgets/osdview.h"
 #include "widgets/tabstrip.h"
 #include "widgets/traybar.h"
+#include "widgets/volview.h"
 #include "widgets/winlist.h"
 
 #include <stdio.h>
@@ -415,6 +416,48 @@ static CTUI_WIDGET *build_media(const CTUI_WM_JSON *s, char *err,
   return w;
 }
 
+/* --- "volume": audio devices and streams (widgets/volview.h) --- */
+
+static CTUI_WIDGET *build_volume(const CTUI_WM_JSON *s, char *err,
+                                 size_t cap) {
+  CTUI_WM_VOLVIEW *vv = malloc(sizeof(*vv));
+  *vv = ctui_wm_volview_make();
+  const CTUI_WM_JSON *show = ctui_wm_json_get(s, "show");
+  if (show) {
+    int ok = show->type == CTUI_WM_JSON_ARRAY &&
+             show->count <= CTUI_WM_VOLVIEW_MAX_SHOW;
+    vv->show_count = 0;
+    for (int i = 0; ok && i < show->count; i++) {
+      const char *what = ctui_wm_json_str(&show->items[i], "");
+      ok = strcmp(what, "output") == 0 || strcmp(what, "input") == 0 ||
+           strcmp(what, "streams") == 0;
+      vv->show[vv->show_count++] = what;
+    }
+    if (!ok) {
+      snprintf(err, cap, "volume: \"show\" must list \"output\", "
+                         "\"input\" and/or \"streams\"");
+      free(vv);
+      return NULL;
+    }
+  }
+  vv->step = (int)ctui_wm_json_num(ctui_wm_json_get(s, "step"), vv->step);
+  vv->max = (int)ctui_wm_json_num(ctui_wm_json_get(s, "max"), vv->max);
+  if (vv->step < 1 || vv->max < 1) {
+    snprintf(err, cap, "volume: \"step\" and \"max\" must be at least 1");
+    free(vv);
+    return NULL;
+  }
+  vv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), vv->empty);
+  vv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), vv->fg);
+  vv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), vv->bg);
+  vv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), vv->dim_fg);
+  vv->bar_fg = ctui_wm_color(ctui_wm_json_get(s, "bar_fg"), vv->bar_fg);
+  vv->mute_fg = ctui_wm_color(ctui_wm_json_get(s, "mute_fg"), vv->mute_fg);
+  CTUI_WIDGET *w = new_widget(vv, ctui_wm_volview_render);
+  ctui_wm_after_init(w, ctui_wm_volview_setup);
+  return w;
+}
+
 /* --- "tasks": the same windows as a dock row --- */
 
 static CTUI_WIDGET *build_tasks(const CTUI_WM_JSON *s, char *err,
@@ -428,7 +471,7 @@ static const struct {
 } g_builders[] = {
     {"notifications", build_notifications}, {"tray", build_tray},
     {"windowlist", build_windowlist}, {"tasks", build_tasks},
-    {"media", build_media},
+    {"media", build_media},           {"volume", build_volume},
     {"text", build_text},     {"label", build_label},
     {"clock", build_clock},   {"column", build_column},
     {"row", build_row},       {"terminal", build_terminal},

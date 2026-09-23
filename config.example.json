@@ -38,6 +38,12 @@
               // the media player (needs "media" below): ⏮ ⏯ ⏭ buttons,
               // click the title to raise the player, wheel = next player
               { "widget": "media", "size": 4 },
+              // audio (needs "volume" below): the default output and input,
+              // then every app playing. Wheel = volume, click the bar = set
+              // it, click the glyph or middle-click = mute, click a device's
+              // name = next device becomes the default. "show": ["output",
+              // "input", "streams"], "step": 5, "max": 100
+              { "widget": "volume", "size": 8 },
               // placeholder until the weather widget lands (PLAN.md phase 5)
               { "widget": "text", "text": "weather" },
             ],
@@ -86,6 +92,8 @@
               { "widget": "clock", "format": "%H:%M", "size": 7 },
               // one row: "⏮ ⏸ ⏭ title – artist"
               { "widget": "media", "size": 60 },
+              // one row: "🔊 45%  🎤 30%"
+              { "widget": "volume", "show": ["output", "input"], "size": 16 },
               // labels: rename items by their Id ("" hides one)
               { "widget": "tray", "align": "right",
                 "labels": { "Mullvad VPN_status_icon_1": "VPN" } },
@@ -110,13 +118,15 @@
   "tray": {
     // "menu": { "sel_fg": "black", "sel_bg": "cyan", "dim_fg": "blue" },
   },
-  // the volume/brightness/layout OSD kded6 asks plasmashell for. Only
-  // active while plasmashell's unit is down (it's plasmashell's bus name).
   // run the KWin bridge that "windowlist" widgets show (a KWin script
   // the supervisor loads over DBus)
   "windows": {},
   // follow MPRIS media players for "media" widgets
   "media": {},
+  // follow the audio devices and streams for "volume" widgets (pactl)
+  "volume": {},
+  // the volume/brightness/layout OSD kded6 asks plasmashell for. Only
+  // active while plasmashell's unit is down (it's plasmashell's bus name).
   "osd": {
     "screen": "DP-1",
     // "width": "400px", "margin": "12%", "timeout": 1500,

@@ -14,7 +14,7 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; all verified live on DP-1 with the user clicking. Rest: see Handoff |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl); all verified live on DP-1 with the user clicking. Rest: see Handoff |
 | 6-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -111,7 +111,7 @@ fd-based event loop that fits ctui. Services and their shape:
 | Media (plasmusic-toolbar) | MPRIS client | `org.mpris.MediaPlayer2.*` |
 | Network | NetworkManager client | |
 | Battery | UPower client | |
-| Volume | PipeWire has no DBus volume API. For KISS, use a `pactl subscribe` child process for events + `wpctl` for set/get. | Revisit libpulse if that's too laggy. |
+| Volume | PipeWire has no DBus volume API. For KISS, use a `pactl subscribe` child process for events + `wpctl` for set/get. | Revisit libpulse if that's too laggy. (Session 8: pactl for all of it, see "Phase 5 volume".) |
 | Window list / task manager | KWin scripting over DBus (`org.kde.KWin /Scripting`) | Foreign-toplevel Wayland protocols are privileged on KWin. A small loaded KWin script can `callDBus()` back into ctui-wm with window events and take activate/move commands. |
 | KDE Connect | `org.kde.kdeconnect` client | kdeconnectd is standalone. |
 
@@ -466,6 +466,13 @@ plasmashell back.
   25 s, and on an error it never calls the callback, which would end the
   chain). Rejected: a one-shot script per command (write, load, run,
   unload: 4 round-trips and a file per click).
+- 2026-09-23 (session 8): **volume is pactl for everything**, not
+  `wpctl` for set/get as planned: pactl's JSON gives pulse indices and
+  names, and so do its `set-*` commands, while wpctl speaks PipeWire
+  object ids (a second id space to map). Children, not libpulse: one
+  `pactl subscribe` for events, a `sh -c` round of four `pactl -f json`
+  calls to read, one `pactl set-*` per change (serialized, coalesced,
+  applied to the store at once). No lag seen; idle cost 0.
 - 2026-09-23: zones have a `"type"` (`desktop` | `dock` | `normal`),
   passed as the layer-shell namespace. Default: `desktop` on
   background/bottom layers, `dock` on top/overlay. Popups (phase 4)
@@ -489,13 +496,14 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, session 7: **phase 5 has started**. The KWin
+State as of 2026-09-23, session 8: **phase 5 is under way**. The KWin
 bridge, the `windowlist` widget, the `tasks` dock row and the `media`
-widget are done (see "Phase 5 window list" and "Phase 5 media" below),
-committed as `b289088`, `0806151`, `1844402`. Phase 4 is done: notifications (session 4), the SNI tray host and
+widget are done (session 7, see "Phase 5 window list" and "Phase 5
+media" below), committed as `b289088`, `0806151`, `1844402`. Session 8
+added `volume` (see "Phase 5 volume"). Phase 4 is done: notifications (session 4), the SNI tray host and
 the OSD (session 5), tray menus (session 6), and the phase-end bench
 (`mem.jsonl`, see "Resource usage"). **Next, phase 5 continued**, in
-this suggested order: volume (`pactl subscribe` + `wpctl`), weather
+this suggested order: weather
 (a `curl` child in the zone), then network/battery/bluetooth/kdeconnect,
 then icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
 tray, window list and tasks. Clipboard history needs a klipper
@@ -951,6 +959,55 @@ Fixes that came out of it (all in place):
   clock from 0 would be made up), and a missing title falls back to the
   player's Identity.
 
+### Phase 5 volume: what exists (session 8, verified)
+
+- `src/volume.c` (supervisor, on with a top-level `"volume": {}`), no bus:
+  pactl children on the supervisor's `poll()` (`ctui_wm_volume_prepare/
+  dispatch/next_ms/tick`, the hub's pattern). All run with `LC_ALL=C`
+  (subscribe's lines are translated otherwise), stdin/stderr on
+  /dev/null, `PR_SET_PDEATHSIG`, and are reaped by the supervisor's
+  `waitpid(-1)`; completion is the stdout pipe's EOF, not the pid.
+  - `pactl subscribe`: sink/source/sink-input/server/card events ask for
+    a refetch, 30 ms debounced. Client events don't: every pactl run of
+    ours is a client, so they would loop. On EOF (pipewire-pulse
+    restarted, no pactl) it respawns after 1, 2, 4 ... 30 s, and every
+    (re)spawn refetches.
+  - Fetch: `sh -c` running `pactl -f json info` + `list sinks` / `list
+    sources` / `list sink-inputs`, an `echo` after each (pactl writes no
+    newline), so there are four documents, one per line. A fetch waits
+    while changes are queued or running, and one that started before the
+    latest change is thrown away and redone.
+  - Changes (`set`, `step`, `mute`, `default`): applied to the store at
+    once and broadcast (so a fast wheel builds on its own steps), then
+    queued as `pactl set-{sink,source,sink-input}-{volume,mute}` /
+    `set-default-{sink,source}`, one at a time. A queued run of the same
+    verb and target is replaced in place: 8 fast wheel steps went out as
+    2 pactl runs. Volume is set as one percentage for all channels (a
+    balance is lost; nobody here uses one).
+- pactl JSON facts (PipeWire 1.6.8): volume per channel under `volume.
+  <channel>.value` (65536 = 100%; the store keeps the loudest channel).
+  Monitors are the sources whose `properties."device.class"` is
+  `monitor` (`monitor_of_sink` isn't in the JSON). A sink-input's
+  `client` is the index **as a string**, or `null` for a module's own
+  stream (loopback, combine sink: the user has several), and those are
+  left out. The app is `application.name`, else
+  `application.process.binary`; the track is `media.name`.
+- Hub role `volume`: `{"volume":{loaded,sinks:[{name,label,percent,mute,
+  default}],sources:[...],streams:[{index,sink,detail,label,percent,
+  mute}]}}`. Command `{"cmd":"volume","action","kind":"sink"|"source"|
+  "stream","key":<name or index>,"value","max"}`.
+- `src/widgets/volview.c` (`"widget": "volume"`), see the README.
+  Switching the default device cycles through the kind's devices by
+  clicking the name. With 7 sinks here that's clunky; if it bothers,
+  a device list in the menu popup (`ctui-wm menu`) would fit.
+- Verified live on DP-1: the real devices and Zen's stream show up; a
+  silent `pw-play` stream was driven by faked SGR reports (wheel, glyph
+  mute, bar set, middle-click unmute, a burst of 8 wheel steps), and
+  pactl read back the right values. An outside `pactl set-sink-input-
+  volume` showed up at once, and a stream ending dropped its rows. No
+  zombies, no pactl left after SIGTERM, idle 0 CPU, 3.5 MB RSS supervisor.
+  The user checked wheel/mute/bar on the real output and a Zen stream.
+
 ### Idea from the os-panel finding (not planned yet)
 
 Every zone could be an os-panel of **one** kitty process instead of
@@ -980,6 +1037,12 @@ all widget zones, own kittys for terminal zones. Measure before deciding.
     with non-ASCII names, `TERM=xterm-256color COLORTERM=truecolor` and
     `KITTY_WINDOW_ID` unset for a clean text diff, cwd `/tmp` so the path
     label fits.
+- Volume limits the user accepted for now (session 8; they rarely switch
+  devices and never set a balance): a change sets all channels alike
+  (balance lost), and the default device is switched by clicking through
+  every device of the kind. Fixes if ever needed: scale each channel
+  (`pactl set-sink-volume <name> <v1> <v2> ...`), and a device list in
+  the menu popup.
 - `../ctui-sh`'s Makefile lacks `-lm`, and its prompt reads
   `ev_data->ch` into a `char` (non-ASCII typing truncated).
 - Session 6 changed ctui core (additive: `ctui_focus_enable()` +
