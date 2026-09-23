@@ -61,6 +61,10 @@
               // ↻ = scan 30 s), then the devices. Click = connect (a new
               // one: pair), ✕ = disconnect, wheel = scroll
               { "widget": "bluetooth", "size": 5 },
+              // removable drives (needs "devices" below): click = mount, or
+              // open a mounted one (xdg-open); ⏏ = safely remove the drive;
+              // right click = unmount only; wheel = scroll
+              { "widget": "devices", "size": 3 },
               // the clipboard history (needs "clipboard" below), newest
               // first. Click = copy it again, middle-click = drop it, wheel =
               // scroll, "clear" in the header clears it
@@ -125,6 +129,8 @@
               { "widget": "battery", "size": 10 },
               // one row: "ᛒ AirPods 80%"
               { "widget": "bluetooth", "size": 20 },
+              // one row: "⏏ STICK" (empty when nothing's plugged in)
+              { "widget": "devices", "empty": "", "size": 14 },
               // icons (kitty); labels: rename items by their Id ("" hides
               // one), shown where there's no icon or with "icons": false
               { "widget": "tray", "align": "right",
@@ -164,6 +170,10 @@
   "battery": {},
   // follow bluez (system bus) for "bluetooth" widgets
   "bluetooth": {},
+  // follow UDisks2 (system bus) for "devices" widgets: the filesystems on
+  // removable drives. "all": true lists fixed disks' too (not the ones the
+  // system mounted, like /)
+  "devices": {},
   // keep a clipboard history (klipper's job) for "clipboard" widgets and
   // the popup `ctui-wm clipboard` shows (bind it to Meta+V): type to
   // filter, enter = copy, delete = drop, esc = close. Text only; kept in

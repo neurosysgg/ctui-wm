@@ -424,6 +424,14 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     return NULL;
   }
   cfg->bluetooth = bluetooth != NULL;
+  const CTUI_WM_JSON *devices = ctui_wm_json_get(doc, "devices");
+  if (devices && devices->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: \"devices\" must be an object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+  cfg->devices = devices != NULL;
+  cfg->devices_all = ctui_wm_json_bool(ctui_wm_json_get(devices, "all"), 0);
   if (load_clipboard(&cfg->clipboard, ctui_wm_json_get(doc, "clipboard"), err,
                      err_cap)) {
     ctui_wm_config_free(cfg);

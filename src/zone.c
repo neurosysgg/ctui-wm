@@ -6,6 +6,7 @@
 #include "widgets/batview.h"
 #include "widgets/btview.h"
 #include "widgets/clock.h"
+#include "widgets/devview.h"
 #include "widgets/icon.h"
 #include "widgets/label.h"
 #include "widgets/mediaview.h"
@@ -558,6 +559,26 @@ static CTUI_WIDGET *build_bluetooth(const CTUI_WM_JSON *s, char *err,
   return w;
 }
 
+/* --- "devices": UDisks2 (widgets/devview.h) --- */
+
+static CTUI_WIDGET *build_devices(const CTUI_WM_JSON *s, char *err,
+                                  size_t cap) {
+  (void)err;
+  (void)cap;
+  CTUI_WM_DEVVIEW *dv = malloc(sizeof(*dv));
+  *dv = ctui_wm_devview_make();
+  dv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), dv->empty);
+  dv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), dv->fg);
+  dv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), dv->bg);
+  dv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), dv->dim_fg);
+  dv->good_fg = ctui_wm_color(ctui_wm_json_get(s, "good_fg"), dv->good_fg);
+  dv->warn_fg = ctui_wm_color(ctui_wm_json_get(s, "warn_fg"), dv->warn_fg);
+  dv->bad_fg = ctui_wm_color(ctui_wm_json_get(s, "bad_fg"), dv->bad_fg);
+  CTUI_WIDGET *w = new_widget(dv, ctui_wm_devview_render);
+  ctui_wm_after_init(w, ctui_wm_devview_setup);
+  return w;
+}
+
 /* --- "weather": open-meteo via a curl child (widgets/weather.h) --- */
 
 static CTUI_WIDGET *build_weather(const CTUI_WM_JSON *s, char *err,
@@ -622,7 +643,7 @@ static const struct {
     {"media", build_media},           {"volume", build_volume},
     {"network", build_network},       {"weather", build_weather},
     {"battery", build_battery},       {"bluetooth", build_bluetooth},
-    {"clipboard", build_clipboard},
+    {"devices", build_devices},       {"clipboard", build_clipboard},
     {"text", build_text},     {"label", build_label},
     {"clock", build_clock},   {"column", build_column},
     {"row", build_row},       {"terminal", build_terminal},

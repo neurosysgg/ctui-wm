@@ -95,6 +95,9 @@ typedef struct {
   int network; /* a top-level "network" object: follow NM (network.h) */
   int battery; /* a top-level "battery" object: follow UPower (battery.h) */
   int bluetooth; /* a top-level "bluetooth" object: follow bluez */
+  /* a top-level "devices" object: follow UDisks2 (devices.h); its "all"
+   * lists fixed disks' filesystems too */
+  int devices, devices_all;
   CTUI_WM_CLIPBOARD_CFG clipboard;
   CTUI_WM_SCREEN *screens;
   int screen_count;

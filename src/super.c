@@ -5,6 +5,7 @@
 
 #include "battery.h"
 #include "bluetooth.h"
+#include "devices.h"
 #include "bus.h"
 #include "clipboard.h"
 #include "ctui.h"
@@ -118,6 +119,8 @@ typedef struct {
   int battery_on;
   CTUI_WM_BLUETOOTH bluetooth; /* bluez (bluetooth.h), sysbus */
   int bluetooth_on;
+  CTUI_WM_DEVICES devices; /* UDisks2 (devices.h), sysbus */
+  int devices_on;
   CTUI_WM_ICONS icons; /* tray/window icons as PNGs (icons.h) */
   int icons_on;
   /* the clipboard history (clipboard.h) and the Wayland side (wlclip.h);
@@ -1260,6 +1263,65 @@ static void bluetooth_apply(SUPER *sv) {
   }
 }
 
+/* --- disks and devices (UDisks2) --- */
+
+static void devices_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_devices_json(&sv->devices, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "devices", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void devices_changed(CTUI_WM_DEVICES *dv, void *userdata) {
+  (void)dv;
+  devices_send(userdata, -1);
+}
+
+/* starts/stops following udisks to match the config */
+static void devices_apply(SUPER *sv) {
+  if (sv->cfg->devices && !sv->devices_on) {
+    if (!sv->sysbus) {
+      sv->sysbus = ctui_wm_bus_open_system();
+    }
+    ctui_wm_devices_init(&sv->devices);
+    sv->devices.changed = devices_changed;
+    sv->devices.userdata = sv;
+    sv->devices_on =
+        sv->sysbus && ctui_wm_devices_bus(&sv->devices, sv->sysbus) == 0;
+  } else if (!sv->cfg->devices && sv->devices_on) {
+    ctui_wm_devices_free(&sv->devices);
+    sv->devices_on = 0;
+    devices_send(sv, -1);
+  }
+  if (sv->devices_on && sv->devices.show_all != sv->cfg->devices_all) {
+    sv->devices.show_all = sv->cfg->devices_all;
+    devices_send(sv, -1);
+  }
+}
+
+/* opens a mounted volume in the file manager: xdg-open, detached */
+static void devices_open(SUPER *sv, const char *id) {
+  const char *mount = ctui_wm_devices_mount_of(&sv->devices, id);
+  if (!mount) {
+    return;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:DEVICES] - xdg-open %s @ tick %d\n", mount,
+            ctui_tick_advance());
+  pid_t pid = fork();
+  if (pid == 0) {
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+    setsid();
+    execlp("xdg-open", "xdg-open", mount, (char *)NULL);
+    _exit(127);
+  }
+}
+
 /* --- the clipboard history --- */
 
 /* after a change, the history file is written this much later */
@@ -1491,6 +1553,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       battery_send(sv, client);
     } else if (strcmp(role, "bluetooth") == 0) {
       bluetooth_send(sv, client);
+    } else if (strcmp(role, "devices") == 0) {
+      devices_send(sv, client);
     } else if (strcmp(role, "clipboard") == 0 ||
                strcmp(role, "clippopup") == 0) {
       clip_send(sv, client);
@@ -1551,6 +1615,16 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
           &sv->bluetooth, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
           ctui_wm_json_str(ctui_wm_json_get(msg, "address"), ""),
           (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0), now_ms());
+    }
+    return;
+  }
+  if (strcmp(cmd, "devices") == 0) {
+    const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+    const char *id = ctui_wm_json_str(ctui_wm_json_get(msg, "id"), "");
+    if (sv->devices_on && strcmp(action, "open") == 0) {
+      devices_open(sv, id);
+    } else if (sv->devices_on) {
+      ctui_wm_devices_command(&sv->devices, action, id);
     }
     return;
   }
@@ -1677,6 +1751,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   network_apply(&sv);
   battery_apply(&sv);
   bluetooth_apply(&sv);
+  devices_apply(&sv);
   clip_apply(&sv);
 
   sigset_t mask;
@@ -1834,6 +1909,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
           network_apply(&sv);
           battery_apply(&sv);
           bluetooth_apply(&sv);
+          devices_apply(&sv);
           clip_apply(&sv);
         } else {
           ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
@@ -1933,6 +2009,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   }
   if (sv.bluetooth_on) {
     ctui_wm_bluetooth_free(&sv.bluetooth);
+  }
+  if (sv.devices_on) {
+    ctui_wm_devices_free(&sv.devices);
   }
   if (sv.icons_on) {
     ctui_wm_icons_free(&sv.icons);

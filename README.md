@@ -21,8 +21,9 @@ ctui tab strip on every tab. Phase 4 is done: the notification server
 `tray` widget with the items' menus) and the OSD. Phase 5 has started:
 `windowlist` and `tasks` (via a KWin script bridge), `media` (MPRIS),
 `volume` (pactl), `weather` (open-meteo), `network` (NetworkManager),
-`battery` (UPower, power profiles), `bluetooth` (bluez) and `clipboard`
-(a klipper replacement, with a Meta+V popup) exist, and the tray, window
+`battery` (UPower, power profiles), `bluetooth` (bluez), `clipboard`
+(a klipper replacement, with a Meta+V popup) and `devices` (UDisks2)
+exist, and the tray, window
 list and tasks show app icons. Needs `kiconfinder6` and `rsvg-convert` for icons. Needs libsystemd
 (sd-bus), libwayland-client (plus `wayland-scanner` and wayland-protocols
 to build) and `curl` as well as `../ctui`.
@@ -326,6 +327,36 @@ in kded6). Settings: `empty` (`"no bluetooth"`), `fg`, `bg`, `dim_fg`,
 headphones, a phone, a mouse; a scan finds two more; SIGUSR1 drains the
 headphones' battery), with `CTUI_WM_SYSTEM_BUS=session`.
 
+### Disks and devices
+
+A top-level `"devices": {}` makes the supervisor follow UDisks2 on the
+system bus: the filesystems on removable drives (USB sticks, SD cards,
+discs), Plasma's device notifier. `"all": true` lists the filesystems on
+fixed disks too, except the ones the system mounted (anything mounted
+outside `/run/media` and `/media`, like `/`). A `"widget": "devices"`
+shows them. With 1 row: `⏏ STICK, Photos` (mounted ones in `fg`, the rest
+dimmed). With 2+ rows: a row per filesystem, `💾` (`💿` for a disc), the
+name (green while mounted; unlabeled ones are `32 GB volume`), the size and
+`⏏`. Both show `empty` when there's nothing to list: set it to `""` for a
+top bar.
+
+Mouse: a click on a row mounts it, or opens a mounted one in the file
+manager (`xdg-open`); `⏏` safely removes the drive: it unmounts every
+filesystem on it, then powers it off (a disc gets ejected). On a fixed disk
+`⏏` only unmounts. A right click on a mounted row unmounts it only, and the
+wheel scrolls. When udisks refuses, the row says why in place of the size
+(`in use`, `not allowed`, `cancelled`, `failed`) until the next try.
+Mounting on plug-in stays with kded6's device automounter, which runs
+without plasmashell. polkit asks for a password where udisks needs one
+(mounting a fixed disk does), through Plasma's agent. Encrypted (LUKS)
+volumes and phones (MTP) aren't handled (not needed so far). Settings: `empty` (`"no devices"`), `fg`, `bg`,
+`dim_fg`, `good_fg`, `warn_fg`, `bad_fg`.
+
+`tools/udisks_fake.py` fakes udisksd on a private bus (a USB stick with
+two partitions, a DVD drive with a disc, a fixed disk with `/`; SIGUSR1
+makes the stick "in use", SIGUSR2 plugs it back in), with
+`CTUI_WM_SYSTEM_BUS=session`.
+
 ### Clipboard
 
 A top-level `"clipboard": {}` makes the supervisor keep a clipboard
@@ -455,6 +486,8 @@ step, not a current requirement.
 - `src/battery.c`: the UPower and power-profiles-daemon client;
   `src/widgets/batview.c` shows it
 - `src/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
+- `src/devices.c`: the UDisks2 client (drives, filesystems, mount,
+  unmount, safely remove); `src/widgets/devview.c` shows it
 - `src/clipboard.c`: the clipboard history (store, save file, klipper's
   DBus interface); `src/wlclip.c` follows and sets the clipboard
   (ext-data-control-v1, glue generated into `gen/` by `wayland-scanner`);

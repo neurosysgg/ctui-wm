@@ -14,7 +14,7 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. Rest: see Handoff |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick. Rest: see Handoff |
 | 6-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -498,7 +498,7 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, session 11: **phase 5 is nearly done**. Session 7
+State as of 2026-09-23, session 12: **phase 5 is nearly done**. Session 7
 built the KWin bridge, `windowlist`, the `tasks` dock row and `media`
 (`b289088`, `0806151`, `1844402`), session 8 `volume` (`ea84188`),
 session 9 `weather` (`01f1c12`). Session 10 added `network` (`85a88ac`),
@@ -512,9 +512,11 @@ done: notifications (session 4), the SNI tray host and the OSD (session
 "Resource usage").
 
 Session 11 added **clipboard history** (a klipper replacement, see "Phase
-5 clipboard" below; verified live). **Next: the device notifier**
-(UDisks2: removable drives, mount/eject), then for cutover something in
-place of the wallpaper. **Decided with the user (session 10): no real
+5 clipboard" below; verified live). Session 12 added the **device
+notifier** (`devices`, UDisks2, see "Phase 5 devices" below; verified live
+with a USB stick). **Next: the plug-in popup for devices** (see "Phase 5 devices",
+wanted by the user), then **"art" widgets**, for cutover, in place of the
+wallpaper. **Decided with the user (session 10): no real
 wallpaper** (no full-screen background layer with zones drawn over it).
 Instead, static "art" widgets in otherwise empty screen space: an
 `"widget": "art"` (name open) showing ASCII art from a text file, or an
@@ -1367,6 +1369,56 @@ a list; no images, no starred items, and no import of klipper's history.
 - Cutover (phase 7): Meta+V is plasmashell's (klipper's) shortcut today.
   Bind `ctui-wm clipboard` as a custom command shortcut once plasmashell
   is masked.
+
+### Phase 5 devices: what exists (session 12, verified)
+
+- `src/devices.c` (supervisor, on with a top-level `"devices": {}`, `"all":
+  true` for fixed disks too), on `sv->sysbus`. udisks has an ObjectManager
+  at `/org/freedesktop/UDisks2`: same shape as bluez (GetManagedObjects,
+  InterfacesAdded/Removed, PropertiesChanged in `path_namespace`, filtered
+  by udisksd's unique name; NameOwnerChanged reloads; without an owner a
+  Ping to the name bus-activates it). Kept: Drive (ConnectionBus,
+  Removable/MediaRemovable, Ejectable, CanPowerOff, Optical), Block (Drive,
+  PreferredDevice `ay`, IdLabel, HintName, IdUsage, HintIgnore, Size),
+  Filesystem (first of MountPoints `aay`).
+  - Listed: IdUsage "filesystem" with a Filesystem interface, not
+    HintIgnore, on a removable drive (Removable, MediaRemovable or bus
+    usb/sdio/ieee1394), any drive with "all", and not mounted outside
+    `/run/media`/`/media` (keeps `/`, `/boot/efi` out). Loop devices have
+    Drive "/" and are never listed.
+  - Commands `{"cmd":"devices","action","id"}` (id = block path): `mount`,
+    `unmount`, `remove` (Unmount every mounted fs on the drive, then
+    PowerOff if CanPowerOff, else Eject if Ejectable; a failed unmount
+    stops it), `open` (the supervisor forks `xdg-open <mount>`). Calls
+    allow interactive polkit, 120 s timeout. `busy` ("mounting", ...) and
+    `error` ("in use" = DeviceBusy, "not allowed", "cancelled", "failed")
+    are ours; the error clears on the next action or a mount change.
+- `src/widgets/devview.c` (`"widget": "devices"`): 1 row `⏏ names`; 2+
+  rows `💾/💿 name  size ⏏`, the refusal in place of the size. Click =
+  mount / open, ⏏ = remove (fixed disk: unmount), right click = unmount a
+  mounted one (nothing on an unmounted one), wheel scrolls.
+- `tests/devices_test.c`: sizes, filtering (removable, "all", system
+  mounts, swap, HintIgnore, loop), order, busy/error, both layouts, every
+  click.
+- Verified: real udisks read-only with `"all"` (the NTFS partition,
+  `nvme` at /run/media, BACKUP WD RED; / and EFI left out); every command,
+  a busy unmount, udisksd restarting and `open` (a stand-in xdg-open on
+  PATH) against `tools/udisks_fake.py`; live with the user and a USB stick
+  (the EndeavourOS ISO stick: mount, open in nautilus, safely remove,
+  replug, right-click unmount). That stick is *not* automounted on plug-in
+  despite `ForceAttachAutomount` (iso9660? not investigated), so it shows
+  unmounted until clicked.
+- Dropped (decided with the user, session 12): LUKS (Unlock/Lock and a
+  passphrase prompt) and phones over MTP (not udisks at all: kiod/gvfs).
+  The user uses neither, so there's nothing to replace. Revisit only if
+  that changes.
+- **To do: a popup on plug-in** (the user wants it; Plasma pops its applet
+  when a device arrives). Idea: when a new removable drive's volumes show
+  up after the initial load, the supervisor launches a short-lived popup
+  (an os-panel like the OSD/menu popups) with that drive's rows and the
+  same actions, closing on its own after a few seconds or once the mouse
+  leaves. Not at startup/udisksd restart (only InterfacesAdded after
+  `loaded`).
 
 ### Keyboard focus for layer-shell popups (found session 11)
 
