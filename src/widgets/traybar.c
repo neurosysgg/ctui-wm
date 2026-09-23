@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
 
 CTUI_WM_TRAYBAR ctui_wm_traybar_make(void) {
   return (CTUI_WM_TRAYBAR){.max_width = 12,
@@ -64,6 +66,7 @@ int ctui_wm_traybar_load(CTUI_WM_TRAYBAR *tb, const CTUI_WM_JSON *msg) {
 void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_TRAYBAR *tb = self->widget_data;
   tb->hit_count = 0;
+  tb->x = self->x;
   if (self->w <= 0 || self->h <= 0) {
     return;
   }
@@ -125,7 +128,17 @@ int ctui_wm_traybar_click(const CTUI_WM_TRAYBAR *tb, int col,
     CTUI_WM_BUF b = {0};
     ctui_wm_buf_add(&b, "{\"cmd\":\"tray\",\"key\":", 20);
     ctui_wm_json_quote(&b, tb->items[hit->item].key);
-    ctui_wm_buf_printf(&b, ",\"action\":\"%s\",\"delta\":%d}", what, delta);
+    ctui_wm_buf_printf(&b, ",\"action\":\"%s\",\"delta\":%d", what, delta);
+    if (tb->zone) {
+      ctui_wm_buf_add(&b, ",\"zone\":", 8);
+      ctui_wm_json_quote(&b, tb->zone);
+      ctui_wm_buf_printf(&b,
+                         ",\"col\":%d,\"cols\":%d,\"rows\":%d,\"xpixel\":%d,"
+                         "\"ypixel\":%d",
+                         tb->x + hit->col0, tb->cols, tb->rows, tb->xpixel,
+                         tb->ypixel);
+    }
+    ctui_wm_buf_add(&b, "}", 1);
     snprintf(out, cap, "%s", b.s);
     free(b.s);
     return 1;
@@ -138,6 +151,13 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
+  }
+  struct winsize ws;
+  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
+    tb->cols = ws.ws_col;
+    tb->rows = ws.ws_row;
+    tb->xpixel = ws.ws_xpixel;
+    tb->ypixel = ws.ws_ypixel;
   }
   char cmd[1024];
   if (ctui_wm_traybar_click(tb, m->col - self->x, m->action, m->button, cmd,

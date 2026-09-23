@@ -74,6 +74,7 @@ typedef struct {
   CTUI_WM_JSON *doc; /* owns every string/pointer above */
   CTUI_WM_NOTIFY_CFG notifications;
   int tray; /* a top-level "tray" object: be a system tray host (tray.h) */
+  const CTUI_WM_JSON *tray_menu; /* its "menu" object (the popup's colors) */
   CTUI_WM_OSD_CFG osd;
   CTUI_WM_SCREEN *screens;
   int screen_count;

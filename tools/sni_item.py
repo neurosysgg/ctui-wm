@@ -8,10 +8,14 @@ signals so the host's signal handling can be checked:
 
   SIGUSR1  retitle to "<title> #n" (NewTitle)
   SIGUSR2  toggle Status Active <-> NeedsAttention (NewStatus)
+  SIGHUP   (--menu) add an item to the menu (LayoutUpdated)
 
   tools/sni_item.py [--title T] [--id ID] [--path /StatusNotifierItem]
                     [--no-activate]   # like libayatana items (Steam)
                     [--register-by-name]  # register the bus name, not the path
+                    [--menu]          # export a com.canonical.dbusmenu at
+                                      # /MenuBar: plain, checkbox, radio,
+                                      # disabled, separator and submenu items
 
 Needs dbus-python and PyGObject.
 """
@@ -41,6 +45,7 @@ def main():
     ap.add_argument("--path", default="/StatusNotifierItem")
     ap.add_argument("--no-activate", action="store_true")
     ap.add_argument("--register-by-name", action="store_true")
+    ap.add_argument("--menu", action="store_true")
     args = ap.parse_args()
 
     DBusGMainLoop(set_as_default=True)
@@ -60,7 +65,8 @@ def main():
                 "Title": args.title,
                 "Status": "Active",
                 "IconName": "dialog-information",
-                "Menu": dbus.ObjectPath("/NO_DBUSMENU"),
+                "Menu": dbus.ObjectPath("/MenuBar" if args.menu
+                                        else "/NO_DBUSMENU"),
                 "ItemIsMenu": False,
                 "ToolTip": dbus.Struct(("", dbus.Array([], signature="(iiay)"),
                                         args.title + " tip", ""),
@@ -105,6 +111,80 @@ def main():
 
     item = Item()
 
+    # the menu: {id: (props, [child ids])}, id 0 is the root
+    menu = {
+        0: ({"children-display": "submenu"}, [1, 2, 3, 4, 5, 6, 7, 8, 9]),
+        1: ({"label": "_Open window"}, []),
+        2: ({"type": "separator"}, []),
+        3: ({"label": "Show _hidden", "toggle-type": "checkmark",
+             "toggle-state": 0}, []),
+        4: ({"label": "Mode _A", "toggle-type": "radio", "toggle-state": 1}, []),
+        5: ({"label": "Mode _B", "toggle-type": "radio", "toggle-state": 0}, []),
+        6: ({"label": "Can't touch this", "enabled": False}, []),
+        7: ({"label": "_More", "children-display": "submenu"}, [10, 11, 12]),
+        8: ({"label": "Hidden", "visible": False}, []),
+        9: ({"label": "_Quit"}, []),
+        10: ({"label": "Sub one"}, []),
+        11: ({"label": "Sub __two__"}, []),
+        12: ({"label": "Deeper", "children-display": "submenu"}, [13]),
+        13: ({"label": "Bottom"}, []),
+    }
+    revision = [1]
+    DBUSMENU = "com.canonical.dbusmenu"
+
+    def layout(node_id, depth):
+        props, kids = menu[node_id]
+        children = []
+        if depth != 0:
+            children = [dbus.Struct(layout(k, depth - 1), variant_level=1)
+                        for k in kids]
+        return (dbus.Int32(node_id), dbus.Dictionary(props, signature="sv"),
+                dbus.Array(children, signature="v"))
+
+    class Menu(dbus.service.Object):
+        @dbus.service.method(DBUSMENU, in_signature="iias",
+                             out_signature="u(ia{sv}av)")
+        def GetLayout(self, parent, depth, props):
+            log(f"GetLayout {parent} {depth}")
+            return revision[0], layout(parent, depth)
+
+        @dbus.service.method(DBUSMENU, in_signature="isvu")
+        def Event(self, node_id, what, data, ts):
+            label = menu.get(node_id, ({}, []))[0].get("label", "")
+            log(f"Event {node_id} {what} {label!r}")
+            if what != "clicked" or node_id not in menu:
+                return
+            props = menu[node_id][0]
+            if props.get("toggle-type") == "checkmark":
+                props["toggle-state"] = 1 - props["toggle-state"]
+            elif props.get("toggle-type") == "radio":
+                for k in (4, 5):
+                    menu[k][0]["toggle-state"] = int(k == node_id)
+            else:
+                return
+            revision[0] += 1
+            self.LayoutUpdated(revision[0], 0)
+
+        @dbus.service.method(DBUSMENU, in_signature="i", out_signature="b")
+        def AboutToShow(self, node_id):
+            log(f"AboutToShow {node_id}")
+            return False
+
+        @dbus.service.signal(DBUSMENU, signature="ui")
+        def LayoutUpdated(self, rev, parent):
+            pass
+
+    menu_obj = Menu(bus_name, "/MenuBar") if args.menu else None
+
+    def grow():
+        n = max(menu) + 1
+        menu[n] = ({"label": f"Added {n}"}, [])
+        menu[0][1].insert(-1, n)
+        revision[0] += 1
+        menu_obj.LayoutUpdated(revision[0], 0)
+        log(f"menu += {n}")
+        return GLib.SOURCE_CONTINUE
+
     def register():
         try:
             watcher = bus.get_object("org.kde.StatusNotifierWatcher",
@@ -137,6 +217,8 @@ def main():
     loop = GLib.MainLoop()
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, retitle)
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR2, toggle)
+    if menu_obj:
+        signal_add(GLib.PRIORITY_DEFAULT, signal.SIGHUP, grow)
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, loop.quit)
     loop.run()

@@ -174,6 +174,12 @@ static void json_field(CTUI_WM_BUF *out, const char *name, const char *v) {
   ctui_wm_json_quote(out, v ? v : "");
 }
 
+int ctui_wm_tray_has_menu(const CTUI_WM_TRAY_ITEM *item) {
+  /* "/NO_DBUSMENU" is what some toolkits say when there's none */
+  return item->menu && item->menu[0] && strcmp(item->menu, "/") != 0 &&
+         strcmp(item->menu, "/NO_DBUSMENU") != 0;
+}
+
 void ctui_wm_tray_json(const CTUI_WM_TRAY *t, CTUI_WM_BUF *out) {
   ctui_wm_buf_add(out, "{\"tray\":[", 9);
   int first = 1;
@@ -191,10 +197,8 @@ void ctui_wm_tray_json(const CTUI_WM_TRAY *t, CTUI_WM_BUF *out) {
     json_field(out, "status", item->status);
     json_field(out, "category", item->category);
     json_field(out, "tooltip", item->tooltip);
-    /* "/NO_DBUSMENU" is what some toolkits say when there's none */
-    int menu = item->menu && item->menu[0] && strcmp(item->menu, "/") != 0 &&
-               strcmp(item->menu, "/NO_DBUSMENU") != 0;
-    ctui_wm_buf_printf(out, ",\"menu\":%s}", menu ? "true" : "false");
+    ctui_wm_buf_printf(out, ",\"menu\":%s}",
+                       ctui_wm_tray_has_menu(item) ? "true" : "false");
   }
   ctui_wm_buf_add(out, "]}", 2);
 }
@@ -206,6 +210,7 @@ void ctui_wm_tray_json(const CTUI_WM_TRAY *t, CTUI_WM_BUF *out) {
 typedef struct {
   CTUI_WM_TRAY *t;
   unsigned generation;
+  int activate; /* an Activate call: its failure means "show the menu" */
   char key[];
 } CALL;
 
@@ -216,6 +221,7 @@ static CALL *call_new(CTUI_WM_TRAY *t, const char *key) {
   CALL *c = malloc(sizeof(*c) + len + 1);
   c->t = t;
   c->generation = g_generation;
+  c->activate = 0;
   memcpy(c->key, key ? key : "", len + 1);
   return c;
 }
@@ -689,12 +695,25 @@ int ctui_wm_tray_bus(CTUI_WM_TRAY *t, sd_bus *bus) {
 
 /* --- clicks --- */
 
+static void want_menu(CTUI_WM_TRAY *t, CTUI_WM_TRAY_ITEM *item) {
+  ctui_logf(E_INF, "[CTUI_WM:TRAY] - menu of %s @ tick %d\n", item->key,
+            ctui_tick_advance());
+  if (t->menu) {
+    t->menu(t, item, t->userdata);
+  }
+}
+
 static int action_reply(sd_bus_message *m, void *userdata,
                         sd_bus_error *err) {
   (void)err;
   CALL *c = userdata;
   const sd_bus_error *e = sd_bus_message_get_error(m);
-  if (e) {
+  CTUI_WM_TRAY_ITEM *item =
+      e && call_live(c) ? ctui_wm_tray_find(c->t, c->key) : NULL;
+  if (item && c->activate && ctui_wm_tray_has_menu(item)) {
+    /* libayatana items have no Activate: their menu is all there is */
+    want_menu(c->t, item);
+  } else if (e) {
     ctui_logf(E_WRN, "[CTUI_WM:TRAY] - %s refused: %s\n", c->key, e->message);
   }
   free(c);
@@ -710,6 +729,10 @@ int ctui_wm_tray_action(CTUI_WM_TRAY *t, const char *key, const char *action,
   /* an ItemIsMenu item wants its menu on a plain click, not Activate */
   if (strcmp(action, "activate") == 0 && item->item_is_menu) {
     action = "context";
+  }
+  if (strcmp(action, "context") == 0 && ctui_wm_tray_has_menu(item)) {
+    want_menu(t, item);
+    return 0;
   }
   static const struct {
     const char *action, *method;
@@ -728,6 +751,7 @@ int ctui_wm_tray_action(CTUI_WM_TRAY *t, const char *key, const char *action,
   ctui_logf(E_INF, "[CTUI_WM:TRAY] - %s %s @ tick %d\n", action, key,
             ctui_tick_advance());
   CALL *c = call_new(t, key);
+  c->activate = strcmp(action, "activate") == 0;
   /* x/y are where a menu/window would open; a cell grid has no good
    * answer, and Wayland clients mostly ignore them anyway */
   int r = method ? sd_bus_call_method_async(t->bus, NULL, item->service,

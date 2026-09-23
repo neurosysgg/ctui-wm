@@ -41,6 +41,9 @@ struct CTUI_WM_TRAY {
   int count, cap;
   /* called after every change, e.g. to push the new state to the hub */
   void (*changed)(CTUI_WM_TRAY *t, void *userdata);
+  /* the item's own dbusmenu should be shown (menu.h): a right-click, a
+   * click on an ItemIsMenu item, or an Activate the item doesn't have */
+  void (*menu)(CTUI_WM_TRAY *t, CTUI_WM_TRAY_ITEM *item, void *userdata);
   void *userdata;
 
   /* set by ctui_wm_tray_bus() */
@@ -74,6 +77,9 @@ void ctui_wm_tray_clear(CTUI_WM_TRAY *t);
 void ctui_wm_tray_set(CTUI_WM_TRAY_ITEM *item, const char *prop,
                       const char *value);
 
+/* the item exports a dbusmenu (its Menu is a real path) */
+int ctui_wm_tray_has_menu(const CTUI_WM_TRAY_ITEM *item);
+
 /* the loaded items as one JSON object for the hub:
  * {"tray":[{"key","id","title","icon","status","category","tooltip",
  *  "menu"},...]} in registration order; "menu" is true if the item has a
@@ -86,7 +92,11 @@ int ctui_wm_tray_bus(CTUI_WM_TRAY *t, sd_bus *bus);
 
 /* the user clicked an item: action is "activate", "secondary",
  * "context" or "scroll" (delta = wheel steps, 120 per notch like Qt, +
- * = up). Async; -1 if there's no such item/action or no bus. */
+ * = up). Async; -1 if there's no such item/action or no bus. "context" on
+ * an item with a dbusmenu goes to t->menu instead of ContextMenu (which
+ * would let the app pop a menu of its own wherever it likes), and so does
+ * "activate" on an ItemIsMenu item or one that turns out to have no
+ * Activate (libayatana: Steam). */
 int ctui_wm_tray_action(CTUI_WM_TRAY *t, const char *key, const char *action,
                         int delta);
 

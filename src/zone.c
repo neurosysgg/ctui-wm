@@ -5,6 +5,7 @@
 
 #include "widgets/clock.h"
 #include "widgets/label.h"
+#include "widgets/menuview.h"
 #include "widgets/notelist.h"
 #include "widgets/osdview.h"
 #include "widgets/tabstrip.h"
@@ -330,6 +331,9 @@ static CTUI_WIDGET *build_tray(const CTUI_WM_JSON *s, char *err, size_t cap) {
   tb->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), tb->bg);
   tb->attention_fg = ctui_wm_color(ctui_wm_json_get(s, "attention_fg"),
                                    tb->attention_fg);
+  static char where[160];
+  snprintf(where, sizeof where, "%s/%s", g_screen, g_zone);
+  tb->zone = where;
   CTUI_WIDGET *w = new_widget(tb, ctui_wm_traybar_render);
   ctui_wm_after_init(w, ctui_wm_traybar_setup);
   return w;
@@ -477,5 +481,26 @@ int ctui_wm_osd_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   ov->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), ov->dim_fg);
   CTUI_WIDGET *w = new_widget(ov, ctui_wm_osdview_render);
   ctui_wm_after_init(w, ctui_wm_osdview_setup);
+  return run_root(w);
+}
+
+int ctui_wm_menu_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
+  CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
+  if (ctui_init(verbosity, &mode) != 0) {
+    fprintf(stderr, "ctui-wm: failed to init terminal\n");
+    return 1;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the tray menu @ tick %d\n",
+            ctui_tick_advance());
+  const CTUI_WM_JSON *s = cfg->tray_menu;
+  CTUI_WM_MENUVIEW *mv = malloc(sizeof(*mv));
+  *mv = ctui_wm_menuview_make();
+  mv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), mv->fg);
+  mv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), mv->bg);
+  mv->sel_fg = ctui_wm_color(ctui_wm_json_get(s, "sel_fg"), mv->sel_fg);
+  mv->sel_bg = ctui_wm_color(ctui_wm_json_get(s, "sel_bg"), mv->sel_bg);
+  mv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), mv->dim_fg);
+  CTUI_WIDGET *w = new_widget(mv, ctui_wm_menuview_render);
+  ctui_wm_after_init(w, ctui_wm_menuview_setup);
   return run_root(w);
 }

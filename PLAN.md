@@ -13,7 +13,7 @@ vs. DESIGN.md" at the bottom.
 | 1 ctui prerequisites | **done**, pushed to ctui `main` (`daefa6c..d34e7b0`): UTF-8 cells, fd watches + timer-deadline wakeups, `quit_on_esc`/`ctui_app_quit()`, SGR mouse, weighted splits, handler/timer/watch unregistration. Also promoted `CTUI_CLOCK` |
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
-| 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. Left: tray menus (dbusmenu) |
+| 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
 | 5-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -449,6 +449,12 @@ plasmashell back.
   notifications queue behind plasmashell, so a private bus, a kded6
   restart or a session without kded6 still has a tray. The hub protocol
   mirrors the notifications one (`tray` role, snapshot, `cmd`).
+- 2026-09-23 (session 6): tray menus are **ctui-wm's own popup, fed
+  from dbusmenu**, not `ContextMenu` (which lets the app pop a Qt/GTK
+  menu wherever it likes, and which libayatana items don't have). One
+  level at a time, drill-down instead of cascading submenus, since each
+  cascade would be another os-panel. The popup closes on focus-out, so
+  it has to take focus when it opens.
 - 2026-09-23: zones have a `"type"` (`desktop` | `dock` | `normal`),
   passed as the layer-shell namespace. Default: `desktop` on
   background/bottom layers, `dock` on top/overlay. Popups (phase 4)
@@ -472,10 +478,11 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, session 5: phase 4 notifications done (session
-4). The SNI tray host and the OSD are done (session 5, see "Phase 4 tray"
-and "Phase 4 OSD" below). **Next: tray menus (dbusmenu)**, the last
-phase 4 item, then the phase-end bench (see Next steps 3).
+State as of 2026-09-23, session 6: **phase 4 is done**. Notifications
+(session 4), the SNI tray host and the OSD (session 5), tray menus
+(session 6, see "Phase 4 tray menus" below), and the phase-end bench
+(`mem.jsonl`, see "Resource usage"). **Next: phase 5** (widget parity),
+or phase 3 polish as real use demands (Next steps 2).
 
 ### Phase 3: what exists (all verified live on DP-1)
 
@@ -590,6 +597,16 @@ its `--help`); re-run it at the end of each phase and compare with
 | scrollback | up to ~20 MB per full-width (234 col) window at the default 2000 lines | the real driver of kitty memory in daily use (`scrollback_lines`) |
 | widget in a zone | <1 KB | 400 widgets (200 clocks on 1 s timers): +0.3 MB, ~0 CPU |
 
+**End of phase 4** (session 6, `mem.jsonl`, logged as `329a5ce-dirty`
+= the uncommitted tray-menu tree): no regressions. 1 zone 106 MB, 8 zones
+647 MB (81 MB each: kitty 66 + kitten 15 + zone 0.3; phase 3 measured
+903 MB, i.e. linear. Cause not investigated -- PSS splits shared pages,
+so more sharing between the kittys would look like this), 60 tabs
+487 MB, 10 tabs x 2000 lines of scrollback 345 MB, 400 widgets +0 MB at
+0.2% CPU. The services aren't in the bench: each popup (notification,
+OSD, menu) is ~0.3 MB plus ~7 MB in its host kitty while it's up, and the
+supervisor's bus work is idle between events.
+
 `ls` round-trip: 5 ms at 1 tab, 22 ms / 312 KiB at 60 tabs. Idle CPU
 of everything: ~0. 200 title changes at 40 tabs: kitty 1.6 CPU-s, the
 40 strips 0.4 s total (only the visible strip refreshes).
@@ -631,25 +648,16 @@ Fixes that came out of it (all in place):
    - kitty's own config hot-reload is off in panels
      (`auto_reload_config=-1`): kitty.conf edits reach a zone when it
      restarts.
-3. **Phase 4 (DBus core)**: notifications **done** (session 4). Tray
-   host and OSD **done** (session 5). All three are described below.
-   Left: tray menus, then `tools/memprobe.py bench --log` for the end of
-   the phase.
-   - **Tray menus**: Steam (libayatana) has no `Activate`/`ContextMenu`
-     at all -- its only UI is its `com.canonical.dbusmenu` menu (the
-     item's `Menu` path), and KSNI items' `ContextMenu` pops a Qt menu
-     wherever the app likes. Plan: the supervisor reads the menu
-     (`GetLayout(0, -1, [])` -> `(u, (ia{sv}av))`; props `label` with `_`
-     mnemonics, `enabled`, `visible`, `type`=separator, `toggle-type`/
-     `toggle-state`, `children-display`=submenu; `AboutToShow(id)` before
-     showing a submenu; `Event(id, "clicked", v, ts)`; follow
-     `LayoutUpdated`/`ItemsPropertiesUpdated`) and hands it to a `menu`
-     popup process, an os-panel like the notification popup, opened
-     under the tray zone. Right-click (and left-click on items without
-     `Activate` or with `ItemIsMenu`) opens it. Open question: closing it
-     on an outside click (layer-shell gives no such event; maybe kitty's
-     focus-out, or a click anywhere in our zones).
-   - **OSD**: find out who calls it without plasmashell running (the
+3. **Phase 4 (DBus core)**: **done**. Notifications (session 4), tray
+   host and OSD (session 5), tray menus (session 6); all described below.
+   Leftovers, none blocking:
+   - The first OSD/menu popup takes ~300 ms to appear (a fresh process in
+     a new os-panel). If it bothers: keep the process and toggle its
+     visibility instead of exiting.
+   - Tray labels are text until phase 5 brings icons; menu entries'
+     `icon-name`/`icon-data` and `shortcut` are ignored for the same
+     reason.
+   - **OSD** (done, notes kept): find out who calls it without plasmashell running (the
      volume keys still work in S2, so kded/kglobalaccel/plasma-pa
      calls `org.kde.osdService` on `org.kde.plasmashell` at
      `/org/kde/osdService` -- verify with `busctl --user monitor` while
@@ -774,6 +782,62 @@ Fixes that came out of it (all in place):
   was a Normal window. Checked with the KWin script: popup = type 13
   Notification, OSD = type 16 OnScreenDisplay, both on the overlay layer.
 
+### Phase 4 tray menus: what exists (session 6, verified)
+
+- `src/menu.c` (supervisor): one open menu at a time. Opening it sends
+  `Event(0, "opened")` and `AboutToShow(0)`, then `GetLayout(0, -1, [])`
+  for the whole tree (`(u, (ia{sv}av))`; props read: `label` with `_`
+  mnemonics stripped, `enabled`, `visible`, `type`=separator,
+  `toggle-type`/`toggle-state`, `children-display`). One match on the
+  app's object (sender + path + `com.canonical.dbusmenu`) refetches on
+  `LayoutUpdated`/`ItemsPropertiesUpdated`. A fetch already in flight
+  queues at most one more. A click sends `Event(id, "clicked", i 0,
+  ts)` and closes the menu (`Event(0, "closed")`). Entering a submenu
+  sends `opened` + `AboutToShow(id)`, and refetches if that says
+  needUpdate. The tree and its JSON are plain data (`tests/menu_test.c`).
+- `tray.c` hands `t->menu(item)` a menu request for a "context" click on
+  an item with a real `Menu` path, an "activate" on an `ItemIsMenu` item,
+  or an `Activate` that errors (libayatana has none: Steam). Items
+  without a dbusmenu still get `ContextMenu`.
+- Hub: role `menu` gets `{"menu":{open,gen,key,title,up,anchor_y,
+  cell_h,items:[{id,label,enabled,separator,toggle,state,items?}]}}`
+  (hidden entries left out). The popup sends `{"cmd":"menu","action":
+  "click"|"show"|"close","gen","id"}`, and commands for an older `gen`
+  are dropped. Tray clicks now carry `zone`, `col` and the widget's
+  TIOCGWINSZ (`cols`, `rows`, `xpixel`, `ypixel`), so the supervisor can
+  place the menu: x = the clicked label, below the zone if the zone sits
+  in the upper half of its output, else above it. Cell px come from
+  TIOCGWINSZ / the output's kscreen scale (`CTUI_WM_OUTPUT.scale`).
+  Deriving the scale from xpixel / zone width was off by 7 px, since
+  kitty's grid is narrower than the zone.
+- `src/widgets/menuview.c` = `ctui-wm menu`, an os-panel (`focus-policy=
+  on-demand`, namespace `tooltip`) in the clicked zone's kitty, as wide as
+  the widest label in the whole tree and as tall as the level shown.
+  A submenu replaces the list, topped by a `‹ Parent` row, and the popup
+  resizes itself (`lines=N`, plus `margin-top` when it grows upwards).
+  Hover selects (mouse motion on), click/Enter/Right/Space activates,
+  Left/Esc/Backspace goes back, and Esc at the top closes.
+- **Outside click closes it** (the open question from session 5): the
+  popup `focus-window`s itself on start (kitty doesn't give a new
+  os-panel focus on its own), turns on focus reporting, and closes on
+  `CSI O`. That needed a ctui core change: `ctui_focus_enable()` +
+  `CTUI_FOCUS_EVENT` (ctui PROGRESS.md "Focus events"). Spike result:
+  kitty sends `CSI O` to an os-panel when another window is clicked, and
+  a programmatic `focus-window` right after launch really takes
+  keyboard focus. `CSI I` isn't reliably reported, so only `O` is used.
+  Clicking the tray item again also closes it: the supervisor treats a
+  menu request for the open menu's item, or for one closed within 500 ms,
+  as "close" (whichever of the click and the focus-out arrives first).
+  An item that unregisters closes its open menu (and so its popup).
+- KWin types layer-shell surfaces by namespace. It has none for popup
+  menus: `popup` isn't one (it came out Normal, type 0). `tooltip` gives
+  type 12 (Tooltip), still takes keyboard focus, and the user verified
+  hover/keys/outside-click with it.
+- Live, real bus next to plasmashell (the host takes no names): Steam (16
+  entries), firewall-applet (checkboxes), Mullvad (Electron) and
+  plasmashell's microphone menu all render and work.
+  `tools/sni_item.py --menu` fakes a menu with every entry kind.
+
 ### Idea from the os-panel finding (not planned yet)
 
 Every zone could be an os-panel of **one** kitty process instead of
@@ -805,4 +869,9 @@ all widget zones, own kittys for terminal zones. Measure before deciding.
     label fits.
 - `../ctui-sh`'s Makefile lacks `-lm`, and its prompt reads
   `ev_data->ch` into a `char` (non-ASCII typing truncated).
-- No ctui core changes this session, so no ctui-mus recheck needed.
+- Session 6 changed ctui core (additive: `ctui_focus_enable()` +
+  `CTUI_FOCUS_EVENT`; a bare `CSI I`/`CSI O` used to come back as
+  `CTUI_KEY_NONE`, and terminals only send them once an app opts in).
+  Rechecked: a scratch ctui-mus builds warning-free against `../ctui` and
+  all its test suites pass. The known header-title regression above is
+  unchanged.

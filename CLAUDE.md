@@ -57,7 +57,7 @@ make test                              # tests/*.c via ../ctui/tools/ctui_test.h
   (starts its own supervisor on DP-1, ~1 min quick / ~5 min full).
   Re-run the full bench at the end of every phase, append with
   `--log`, and compare phases with `show`.
-- ctui itself: `make test` in `../ctui` (222 assertions across 14
+- ctui itself: `make test` in `../ctui` (225 assertions across 14
   suites as of 2026-09-23).
 
 ## Shell gotchas (zsh, seen in practice)

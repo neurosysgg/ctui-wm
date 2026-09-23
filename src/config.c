@@ -346,6 +346,7 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     return NULL;
   }
   cfg->tray = tray != NULL;
+  cfg->tray_menu = ctui_wm_json_get(tray, "menu");
   if (load_osd(&cfg->osd, ctui_wm_json_get(doc, "osd"), err, err_cap)) {
     ctui_wm_config_free(cfg);
     return NULL;

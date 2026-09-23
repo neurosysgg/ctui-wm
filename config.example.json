@@ -88,8 +88,11 @@
     // "history": 50, "body_lines": 4, "max_lines": 30,
   },
   // be a system tray host for "tray" widgets (registers with kded6's
-  // watcher, or is the watcher itself when there's none)
-  "tray": {},
+  // watcher, or is the watcher itself when there's none). Right-click an
+  // item for its menu.
+  "tray": {
+    // "menu": { "sel_fg": "black", "sel_bg": "cyan", "dim_fg": "blue" },
+  },
   // the volume/brightness/layout OSD kded6 asks plasmashell for. Only
   // active while plasmashell's unit is down (it's plasmashell's bus name).
   "osd": {

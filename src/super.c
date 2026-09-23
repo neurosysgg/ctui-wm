@@ -7,6 +7,7 @@
 #include "ctui.h"
 #include "hub.h"
 #include "kittyctl.h"
+#include "menu.h"
 #include "mux.h"
 #include "notify.h"
 #include "osd.h"
@@ -14,6 +15,7 @@
 #include "tray.h"
 
 #include <errno.h>
+#include <math.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -38,6 +40,7 @@ typedef struct {
   char zone[64];
   CTUI_WM_RECT rect;
   int out_w, out_h; /* the output's logical size */
+  double out_scale;   /* and its scale (1 for a configured "size") */
   const CTUI_WM_ZONE *cfg;
   pid_t pid;          /* 0 = not running */
   long started_ms;
@@ -61,6 +64,17 @@ typedef struct {
   int notify_on;
   CTUI_WM_TRAY tray;
   int tray_on;
+  /* the tray menu (menu.h) and where the click that asks for it came from:
+   * the tray widget's zone, the column it hit and its cell grid */
+  CTUI_WM_MENU menu;
+  struct {
+    char screen[64], zone[64];
+    int col, cols, rows, xpixel, ypixel;
+  } click;
+  long menu_not_before;  /* like popup_not_before, for the menu popup */
+  unsigned menu_gen[CTUI_WM_HUB_MAX_CLIENTS]; /* the menu each popup shows */
+  char menu_closed_key[512]; /* the menu the popup just closed, and when */
+  long menu_closed_at;
   CTUI_WM_OSD osd;
   int osd_on;
   long osd_not_before; /* like popup_not_before, for the OSD */
@@ -177,6 +191,7 @@ static int plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out) {
   for (int s = 0; s < cfg->screen_count; s++) {
     const CTUI_WM_SCREEN *scr = &cfg->screens[s];
     int w = scr->width, h = scr->height;
+    double scale = 1.0;
     if (!w || !h) {
       if (output_count == -2) {
         output_count = ctui_wm_outputs_query(outputs, CTUI_WM_MAX_OUTPUTS);
@@ -185,6 +200,7 @@ static int plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out) {
         if (strcmp(outputs[o].name, scr->name) == 0) {
           w = outputs[o].width;
           h = outputs[o].height;
+          scale = outputs[o].scale;
         }
       }
     }
@@ -203,6 +219,7 @@ static int plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out) {
       c->rect = ctui_wm_zone_rect(c->cfg, w, h);
       c->out_w = w;
       c->out_h = h;
+      c->out_scale = scale;
     }
   }
   (void)sv;
@@ -720,8 +737,149 @@ static void tray_send(SUPER *sv, int client) {
 }
 
 static void tray_changed(CTUI_WM_TRAY *t, void *userdata) {
+  SUPER *sv = userdata;
+  /* an item that's gone takes its open menu with it */
+  if (sv->menu.open && !ctui_wm_tray_find(t, sv->menu.key)) {
+    ctui_wm_menu_close(&sv->menu);
+  }
+  tray_send(sv, -1);
+}
+
+/* --- the tray menu --- */
+
+static void menu_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_menu_json(&sv->menu, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "menu", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void menu_changed(CTUI_WM_MENU *m, void *userdata) {
+  (void)m;
+  menu_send(userdata, -1);
+}
+
+static const CHILD *find_child(const SUPER *sv, const char *screen,
+                               const char *zone) {
+  for (int i = 0; i < sv->child_count; i++) {
+    const CHILD *c = &sv->children[i];
+    if (c->pid > 0 && strcmp(c->screen, screen) == 0 &&
+        strcmp(c->zone, zone) == 0) {
+      return c;
+    }
+  }
+  return NULL;
+}
+
+/* the tray host wants item's menu shown (a click on the tray widget) */
+static void tray_menu(CTUI_WM_TRAY *t, CTUI_WM_TRAY_ITEM *item,
+                      void *userdata) {
   (void)t;
-  tray_send(userdata, -1);
+  SUPER *sv = userdata;
+  /* clicking the item whose menu is open closes it -- whichever of the
+   * click and the popup's focus-out reaches us first */
+  if (sv->menu.open && strcmp(sv->menu.key, item->key) == 0) {
+    ctui_wm_menu_close(&sv->menu);
+    return;
+  }
+  if (strcmp(sv->menu_closed_key, item->key) == 0 &&
+      now_ms() - sv->menu_closed_at < 500) {
+    return;
+  }
+  const CHILD *host = find_child(sv, sv->click.screen, sv->click.zone);
+  if (!host) {
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - menu of %s: no zone %s/%s to show "
+              "it at\n", item->key, sv->click.screen, sv->click.zone);
+    return;
+  }
+  /* the zone's cell height in logical px (kitty reports device px),
+   * rounded up: rounded down, a menu over a bottom bar covers its top */
+  int rows = sv->click.rows > 0 ? sv->click.rows : 1;
+  int cell_h = sv->click.ypixel > 0
+                   ? (int)ceil(sv->click.ypixel / host->out_scale / rows)
+                   : host->rect.h / rows;
+  /* a zone in the upper half gets the menu below it, else above */
+  sv->menu.up = host->rect.y + host->rect.h / 2 > host->out_h / 2;
+  sv->menu.anchor_y =
+      sv->menu.up ? host->rect.y : host->rect.y + host->rect.h;
+  sv->menu.cell_h = cell_h > 0 ? cell_h : 16;
+  sv->menu_not_before = 0;
+  ctui_wm_menu_open(&sv->menu, sv->bus, item->key,
+                    item->title && item->title[0] ? item->title : item->id,
+                    item->service, item->menu);
+}
+
+/* the menu popup: under/over the click, as wide as the widest label */
+static void menu_launch(SUPER *sv) {
+  const CHILD *host = find_child(sv, sv->click.screen, sv->click.zone);
+  if (!host) {
+    ctui_wm_menu_close(&sv->menu);
+    return;
+  }
+  int cols, lines;
+  ctui_wm_menu_size(&sv->menu, &cols, &lines);
+  int max_lines = host->out_h / sv->menu.cell_h - 2;
+  if (lines > max_lines) {
+    lines = max_lines > 1 ? max_lines : 1;
+  }
+  int zcols = sv->click.cols > 0 ? sv->click.cols : 1;
+  int cell_w = sv->click.xpixel > 0
+                   ? (int)ceil(sv->click.xpixel / host->out_scale / zcols)
+                   : host->rect.w / zcols;
+  int x = host->rect.x + sv->click.col * cell_w;
+  if (x + cols * cell_w > host->out_w) {
+    x = host->out_w - cols * cell_w;
+  }
+  int y = sv->menu.up ? sv->menu.anchor_y - lines * sv->menu.cell_h
+                      : sv->menu.anchor_y;
+  char output[80], left[32], top[32], columns[32], nlines[32];
+  snprintf(output, sizeof output, "output-name=%s", host->screen);
+  snprintf(left, sizeof left, "margin-left=%d", x > 0 ? x : 0);
+  snprintf(top, sizeof top, "margin-top=%d", y > 0 ? y : 0);
+  snprintf(columns, sizeof columns, "columns=%d", cols);
+  snprintf(nlines, sizeof nlines, "lines=%d", lines);
+  /* on-demand: the popup focuses itself, so the keyboard works and a
+   * click anywhere else takes the focus away (which closes it) */
+  const char *panel[] = {"edge=none", "layer=overlay",
+                         "focus-policy=on-demand", output, left, top,
+                         columns, nlines, NULL};
+  /* "tooltip" is the closest KWin namespace to a menu (it has none for
+   * popup menus); without one the menu would be a Normal window */
+  int ok = overlay_launch(sv, host, "menu", "tooltip", panel);
+  sv->menu_not_before = now_ms() + (ok ? 3000 : 1000);
+}
+
+static void menu_check(SUPER *sv) {
+  if (sv->menu.open && sv->menu.loaded &&
+      ctui_wm_hub_count(sv->hub, "menu") == 0 &&
+      now_ms() >= sv->menu_not_before) {
+    menu_launch(sv);
+  }
+}
+
+/* {"cmd": "menu", "action": "click"|"show"|"close", "gen", "id"} from the
+ * popup; one about an older menu is dropped */
+static void menu_command(SUPER *sv, const CTUI_WM_JSON *msg) {
+  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  unsigned gen = (unsigned)ctui_wm_json_num(ctui_wm_json_get(msg, "gen"), 0);
+  int id = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "id"), 0);
+  if (!sv->menu.open || gen != sv->menu.gen) {
+    return;
+  }
+  if (strcmp(action, "close") == 0) {
+    snprintf(sv->menu_closed_key, sizeof sv->menu_closed_key, "%s",
+             sv->menu.key);
+    sv->menu_closed_at = now_ms();
+    ctui_wm_menu_close(&sv->menu);
+  } else if (strcmp(action, "click") == 0) {
+    ctui_wm_menu_click(&sv->menu, id);
+  } else if (strcmp(action, "show") == 0) {
+    ctui_wm_menu_show(&sv->menu, id);
+  }
 }
 
 /* starts/stops the tray host to match the config */
@@ -732,9 +890,13 @@ static void tray_apply(SUPER *sv) {
     }
     ctui_wm_tray_init(&sv->tray);
     sv->tray.changed = tray_changed;
+    sv->tray.menu = tray_menu;
     sv->tray.userdata = sv;
+    sv->menu.changed = menu_changed;
+    sv->menu.userdata = sv;
     sv->tray_on = sv->bus && ctui_wm_tray_bus(&sv->tray, sv->bus) == 0;
   } else if (!sv->cfg->tray && sv->tray_on) {
+    ctui_wm_menu_close(&sv->menu);
     ctui_wm_tray_free(&sv->tray);
     sv->tray_on = 0;
     tray_send(sv, -1);
@@ -752,6 +914,10 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       sv->popup_not_before = 0;
     } else if (strcmp(role, "osd") == 0) {
       sv->osd_not_before = 0;
+    } else if (strcmp(role, "menu") == 0 && sv->menu.open &&
+               sv->menu_gen[client] == sv->menu.gen) {
+      /* the popup showing this menu went away without closing it */
+      ctui_wm_menu_close(&sv->menu);
     }
     return;
   }
@@ -770,11 +936,32 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       free(b.s);
     } else if (strcmp(role, "tray") == 0) {
       tray_send(sv, client);
+    } else if (strcmp(role, "menu") == 0) {
+      sv->menu_gen[client] = sv->menu.gen;
+      sv->menu_not_before = 0;
+      menu_send(sv, client);
     }
     return;
   }
   const char *cmd = ctui_wm_json_str(ctui_wm_json_get(msg, "cmd"), "");
+  if (strcmp(cmd, "menu") == 0) {
+    menu_command(sv, msg);
+    return;
+  }
   if (strcmp(cmd, "tray") == 0) {
+    /* where the click was, in case it opens a menu */
+    const char *zone = ctui_wm_json_str(ctui_wm_json_get(msg, "zone"), "");
+    if (sscanf(zone, "%63[^/]/%63s", sv->click.screen, sv->click.zone) !=
+        2) {
+      sv->click.screen[0] = sv->click.zone[0] = '\0';
+    }
+    sv->click.col = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "col"), 0);
+    sv->click.cols = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "cols"), 0);
+    sv->click.rows = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "rows"), 0);
+    sv->click.xpixel =
+        (int)ctui_wm_json_num(ctui_wm_json_get(msg, "xpixel"), 0);
+    sv->click.ypixel =
+        (int)ctui_wm_json_num(ctui_wm_json_get(msg, "ypixel"), 0);
     if (sv->tray_on) {
       ctui_wm_tray_action(
           &sv->tray, ctui_wm_json_str(ctui_wm_json_get(msg, "key"), ""),
@@ -894,6 +1081,15 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       }
     }
 
+    /* a loaded menu whose popup is held back */
+    if (sv.menu.open && sv.menu.loaded &&
+        ctui_wm_hub_count(sv.hub, "menu") == 0) {
+      long in = sv.menu_not_before > now ? sv.menu_not_before - now : 0;
+      if (timeout < 0 || in < timeout) {
+        timeout = in;
+      }
+    }
+
     struct pollfd pfds[2 + CTUI_WM_HUB_MAX_CLIENTS + 1];
     int npfd = 0;
     pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
@@ -943,6 +1139,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       ctui_wm_osd_tick(&sv.osd, now);
       osd_check(&sv);
     }
+    menu_check(&sv);
     for (int i = 0; running && i < sv.child_count; i++) {
       CHILD *c = &sv.children[i];
       if (!c->pid && c->respawn_at_ms && now >= c->respawn_at_ms) {
@@ -954,6 +1151,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   if (sv.notify_on) {
     ctui_wm_notify_free(&sv.notify);
   }
+  ctui_wm_menu_free(&sv.menu);
   if (sv.tray_on) {
     ctui_wm_tray_free(&sv.tray);
   }

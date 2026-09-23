@@ -4,7 +4,8 @@ A kitty-based desktop shell built on [`ctui`](../ctui): replaces
 plasmashell with **zones**, rectangles on each monitor, each one a
 kitty layer-shell surface (`kitten panel`) running a `ctui` widget tree.
 Per-screen layouts, a built-in terminal multiplexer made of real kitty
-windows, and DBus services (notifications, tray, OSD) are on the way.
+windows, and the DBus services plasmashell provides (notifications, tray,
+OSD).
 See `PLAN.md` for the plan, recon findings and phase status, and
 `DESIGN.md` for the original design log.
 
@@ -15,9 +16,10 @@ one panel per zone on every connected output, restarts crashed zones,
 and reloads on SIGHUP (zones whose config didn't change keep running).
 Widgets: `clock`, `label`, `text`, the `column`/`row` layout
 containers, and `terminal`, a multiplexer of real kitty windows with a
-ctui tab strip on every tab. Phase 4 has started: the notification
-server (popups plus a `notifications` history widget) works; the tray
-and OSD are next. The other phase-5 widgets aren't built yet, so
+ctui tab strip on every tab. Phase 4 is done: the notification server
+(popups plus a `notifications` history widget), the system tray (a
+`tray` widget with the items' menus) and the OSD. The phase-5 widgets
+aren't built yet, so
 `config.example.json` uses text placeholders where they'll go. Needs
 libsystemd (sd-bus) as well as `../ctui`.
 
@@ -89,7 +91,7 @@ DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) notify-send -A ok=OK "hi" "there"
 A top-level `"tray": {}` makes ctui-wm a StatusNotifierItem host, and a
 `"widget": "tray"` shows the items as one row of labels (titles for
 now; icons come later). Left-click = Activate, middle = SecondaryActivate,
-right = ContextMenu, wheel = Scroll. Items asking for attention are drawn
+right = the item's menu, wheel = Scroll. Items asking for attention are drawn
 in `attention_fg` (red). Passive ones are hidden unless `"passive": true`.
 Settings: `max_width` (12 columns per label), `align` (`left`/`right`),
 `labels` (`{"<item Id>": "VPN"}` renames an item, `""` hides it; the ids
@@ -106,7 +108,20 @@ DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) tools/sni_item.py --title Test
 ```
 
 It prints the calls it gets. SIGUSR1 retitles it and SIGUSR2 toggles
-NeedsAttention.
+NeedsAttention. `--menu` gives it a dbusmenu with every kind of entry
+(SIGHUP adds one), and `--no-activate` makes it Steam-like.
+
+Menus: an item's `com.canonical.dbusmenu` menu (almost every app has one)
+opens as ctui-wm's own popup next to the clicked label, above the bar if
+the bar sits in the lower half of the screen, else below it. It opens on a
+right-click, and also on a left-click for items that are only a menu
+(`ItemIsMenu`, or libayatana ones like Steam that have no Activate).
+Submenus replace the list, with a `‹ Parent` row to go back. Hover or the
+arrow keys select, click/Enter activates, Left/Esc goes back, and a click
+anywhere outside closes it, as does clicking the item again. Items without
+a dbusmenu get `ContextMenu` as before. Colors: `"tray": {"menu": {"fg",
+"bg", "sel_fg", "sel_bg", "dim_fg"}}` (dim = separators and disabled
+entries).
 
 ### On-screen display
 

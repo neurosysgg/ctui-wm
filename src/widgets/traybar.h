@@ -12,8 +12,8 @@
  * "labels" ({"<item Id>": "text"}) names it ("" hides it); an item
  * asking for attention is drawn in attention_fg, passive ones are hidden
  * unless "passive" is set.
- * Mouse: left = Activate, middle = SecondaryActivate, right =
- * ContextMenu, wheel = Scroll. */
+ * Mouse: left = Activate, middle = SecondaryActivate, right = the item's
+ * menu (the supervisor's popup, menu.h, or ContextMenu), wheel = Scroll. */
 
 typedef struct {
   char *key, *label;
@@ -33,6 +33,10 @@ typedef struct {
   int align_right;
   const CTUI_WM_JSON *labels; /* {"<Id>": "label"}, or NULL */
   unsigned char fg, bg, attention_fg;
+  /* "<screen>/<zone>" we run in, and our cell grid (TIOCGWINSZ): sent with
+   * every click, so a menu can open right next to it */
+  const char *zone;
+  int x, cols, rows, xpixel, ypixel;
 
   CTUI_WM_TRAYBAR_ITEM *items; /* as the hub sent them */
   int count;
@@ -53,7 +57,8 @@ void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* the hub command a mouse action at widget-relative col asks for (action
  * and button as in CTUI_MOUSE_EVENT_DATA), written into out; 0 if it hit
- * nothing. Uses the hit boxes of the last render. */
+ * nothing. Uses the hit boxes of the last render; "col" in the command is
+ * the zone column the item starts at. */
 int ctui_wm_traybar_click(const CTUI_WM_TRAYBAR *tb, int col,
                           CTUI_MOUSE_ACTION action, int button, char *out,
                           size_t cap);

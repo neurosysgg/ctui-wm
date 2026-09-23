@@ -89,6 +89,7 @@ int ctui_wm_outputs_query(CTUI_WM_OUTPUT *out, int max) {
              ctui_wm_json_str(ctui_wm_json_get(o, "name"), "?"));
     dst->width = (int)lround(w);
     dst->height = (int)lround(h);
+    dst->scale = scale > 0 ? scale : 1.0;
     ctui_logf(E_INF, "[CTUI_WM:OUTPUTS] - %s is %dx%d logical @ tick %d\n",
               dst->name, dst->width, dst->height, ctui_tick_advance());
   }
