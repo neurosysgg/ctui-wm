@@ -1,0 +1,65 @@
+#ifndef CTUI_WM_TRAYBAR_H
+#define CTUI_WM_TRAYBAR_H
+
+#include "hubconn.h"
+#include "json.h"
+
+#include "ctui.h"
+
+/* "widget": "tray" -- the system tray (tray.h) as one row of item labels,
+ * fed by the supervisor's hub. Until icons exist (PLAN.md phase 5) an
+ * item shows its title (else its id), cut to max_width columns, unless
+ * "labels" ({"<item Id>": "text"}) names it ("" hides it); an item
+ * asking for attention is drawn in attention_fg, passive ones are hidden
+ * unless "passive" is set.
+ * Mouse: left = Activate, middle = SecondaryActivate, right =
+ * ContextMenu, wheel = Scroll. */
+
+typedef struct {
+  char *key, *label;
+  int attention, passive;
+} CTUI_WM_TRAYBAR_ITEM;
+
+typedef struct {
+  int col0, col1; /* widget-relative; col1 exclusive */
+  int item;
+} CTUI_WM_TRAYBAR_HIT;
+
+#define CTUI_WM_TRAYBAR_MAX_HITS 64
+
+typedef struct {
+  int max_width;    /* per label */
+  int show_passive;
+  int align_right;
+  const CTUI_WM_JSON *labels; /* {"<Id>": "label"}, or NULL */
+  unsigned char fg, bg, attention_fg;
+
+  CTUI_WM_TRAYBAR_ITEM *items; /* as the hub sent them */
+  int count;
+
+  CTUI_WM_HUBCONN conn;
+  CTUI_WM_TRAYBAR_HIT hits[CTUI_WM_TRAYBAR_MAX_HITS];
+  int hit_count;
+} CTUI_WM_TRAYBAR;
+
+CTUI_WM_TRAYBAR ctui_wm_traybar_make(void);
+
+/* replaces the items with a {"tray": [...]} snapshot; returns 1 if it was
+ * one */
+int ctui_wm_traybar_load(CTUI_WM_TRAYBAR *tb, const CTUI_WM_JSON *msg);
+void ctui_wm_traybar_clear(CTUI_WM_TRAYBAR *tb);
+
+void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+
+/* the hub command a mouse action at widget-relative col asks for (action
+ * and button as in CTUI_MOUSE_EVENT_DATA), written into out; 0 if it hit
+ * nothing. Uses the hit boxes of the last render. */
+int ctui_wm_traybar_click(const CTUI_WM_TRAYBAR *tb, int col,
+                          CTUI_MOUSE_ACTION action, int button, char *out,
+                          size_t cap);
+
+/* registers the hub connection and mouse handling; run after
+ * ctui_app_init() (ctui_wm_after_init()) */
+void ctui_wm_traybar_setup(CTUI_WIDGET *self);
+
+#endif

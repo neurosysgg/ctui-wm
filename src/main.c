@@ -25,6 +25,8 @@ static void usage(FILE *f) {
           "(the\n"
           "                                              supervisor starts "
           "it)\n"
+          "       ctui-wm osd [-c CONFIG] [-v]           the on-screen display "
+          "(ditto)\n"
           "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME\n"
           "                                              drive a terminal "
           "zone\n"
@@ -95,6 +97,7 @@ int main(int argc, char **argv) {
   }
   if (i < argc && (strcmp(argv[i], "zone") == 0 ||
                    strcmp(argv[i], "popup") == 0 ||
+                   strcmp(argv[i], "osd") == 0 ||
                    strcmp(argv[i], "check") == 0)) {
     mode = argv[i++];
   }
@@ -132,14 +135,15 @@ int main(int argc, char **argv) {
     return ctui_wm_super_run(config, verbosity);
   }
 
-  if (strcmp(mode, "popup") == 0) {
+  if (strcmp(mode, "popup") == 0 || strcmp(mode, "osd") == 0) {
     char err[512];
     CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
     if (!cfg) {
       fprintf(stderr, "ctui-wm: %s\n", err);
       return 1;
     }
-    int rc = ctui_wm_popup_run(cfg, verbosity);
+    int rc = strcmp(mode, "osd") == 0 ? ctui_wm_osd_run(cfg, verbosity)
+                                      : ctui_wm_popup_run(cfg, verbosity);
     ctui_wm_config_free(cfg);
     return rc;
   }

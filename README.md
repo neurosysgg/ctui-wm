@@ -84,6 +84,51 @@ dbus-run-session -- sh -c 'echo $DBUS_SESSION_BUS_ADDRESS > /tmp/bus; exec ./ctu
 DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) notify-send -A ok=OK "hi" "there"
 ```
 
+### System tray
+
+A top-level `"tray": {}` makes ctui-wm a StatusNotifierItem host, and a
+`"widget": "tray"` shows the items as one row of labels (titles for
+now; icons come later). Left-click = Activate, middle = SecondaryActivate,
+right = ContextMenu, wheel = Scroll. Items asking for attention are drawn
+in `attention_fg` (red). Passive ones are hidden unless `"passive": true`.
+Settings: `max_width` (12 columns per label), `align` (`left`/`right`),
+`labels` (`{"<item Id>": "VPN"}` renames an item, `""` hides it; the ids
+are in the supervisor's log), `fg`, `bg`, `attention_fg`.
+
+On Plasma the watcher (`org.kde.StatusNotifierWatcher`) belongs to
+kded6, and ctui-wm registers with it next to plasmashell. ctui-wm also
+queues for the watcher name and serves as the watcher itself whenever
+nobody else does. That covers a private test bus, a kded6 restart, and
+sessions without kded6. `tools/sni_item.py` is a fake item for testing:
+
+```sh
+DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) tools/sni_item.py --title Test
+```
+
+It prints the calls it gets. SIGUSR1 retitles it and SIGUSR2 toggles
+NeedsAttention.
+
+### On-screen display
+
+A top-level `"osd": {...}` makes ctui-wm show the volume/brightness/
+keyboard-layout OSD that kded6 asks plasmashell for
+(`org.kde.osdService`). It's a bar or a line of text, bottom center on
+`"screen"`, as an overlay inside that screen's first running zone's kitty.
+The service lives on plasmashell's own bus name, so ctui-wm only takes the
+name while `plasma-plasmashell.service` is down. It lets go as soon as the
+unit starts again, so `systemctl --user start plasma-plasmashell` still
+works. Start plasmashell through systemd, or with `plasmashell --replace`.
+Settings: `screen`, `width` (400px), `margin` (distance from the bottom,
+12%), `timeout` (ms, 1500), `fg`, `bg`, `bar_fg`, `dim_fg`.
+
+On a private bus (no systemd there) it just takes the name, and you can
+call it directly:
+
+```sh
+DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) busctl --user call org.kde.plasmashell \
+  /org/kde/osdService org.kde.osdService volumeChanged ii 60 100
+```
+
 ### The `terminal` zone
 
 A `"widget": "terminal"` zone is a multiplexer made of real kitty

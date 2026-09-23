@@ -13,7 +13,7 @@ vs. DESIGN.md" at the bottom.
 | 1 ctui prerequisites | **done**, pushed to ctui `main` (`daefa6c..d34e7b0`): UTF-8 cells, fd watches + timer-deadline wakeups, `quit_on_esc`/`ctui_app_quit()`, SGR mouse, weighted splits, handler/timer/watch unregistration. Also promoted `CTUI_CLOCK` |
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
-| 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). SNI tray and OSD still to do |
+| 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. Left: tray menus (dbusmenu) |
 | 5-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -438,11 +438,24 @@ plasmashell back.
   times out (KDE-style); only dismiss/invoke/app-close/history overflow
   sends `NotificationClosed`. No `body-markup` capability, so apps send
   plain text.
+- 2026-09-23 (session 5): the OSD **only claims `org.kde.plasmashell`
+  while plasmashell's systemd unit is down** (see "Phase 4 OSD"), since
+  holding plasmashell's own unique name would block plasmashell from
+  starting. The alternative, watching volume/brightness ourselves (libpulse,
+  powerdevil), would duplicate plasma-pa and show two OSDs while
+  plasmashell runs.
+- 2026-09-23 (session 5): the tray is a **host in the supervisor plus a
+  fallback watcher**. The watcher queues behind kded6 the way the
+  notifications queue behind plasmashell, so a private bus, a kded6
+  restart or a session without kded6 still has a tray. The hub protocol
+  mirrors the notifications one (`tray` role, snapshot, `cmd`).
 - 2026-09-23: zones have a `"type"` (`desktop` | `dock` | `normal`),
   passed as the layer-shell namespace. Default: `desktop` on
   background/bottom layers, `dock` on top/overlay. Popups (phase 4)
   will likely want KWin's `notification`/`on-screen-display`
-  namespaces too -- add them to `valid_type()` once tested.
+  namespaces too -- add them to `valid_type()` once tested. (Session
+  5: the popups use them, via launch's `os_window_class`, and they
+  work. Zones don't need them.)
 
 ## What changed vs. DESIGN.md
 
@@ -459,9 +472,10 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, end of session 4 (phase 4 notifications done
-and verified live, including the hand-over from plasmashell). **Next
-session: the SNI tray host, then the OSD** (see Next steps 3).
+State as of 2026-09-23, session 5: phase 4 notifications done (session
+4). The SNI tray host and the OSD are done (session 5, see "Phase 4 tray"
+and "Phase 4 OSD" below). **Next: tray menus (dbusmenu)**, the last
+phase 4 item, then the phase-end bench (see Next steps 3).
 
 ### Phase 3: what exists (all verified live on DP-1)
 
@@ -617,21 +631,24 @@ Fixes that came out of it (all in place):
    - kitty's own config hot-reload is off in panels
      (`auto_reload_config=-1`): kitty.conf edits reach a zone when it
      restarts.
-3. **Phase 4 (DBus core)**: notifications **done** (session 4, see
-   below). Left: the SNI tray, then `org.kde.osdService` (S2 showed the
-   volume OSD is the visible loss without plasmashell).
-   - **Tray**: `org.kde.StatusNotifierWatcher` is owned by **kded6**, not
-     plasmashell (checked 2026-09-23), so ctui-wm only has to be a *host*:
-     register `org.kde.StatusNotifierHost-<pid>` with the watcher, read
-     `RegisteredStatusNotifierItems`, follow `...ItemRegistered/
-     Unregistered`, and read each item's properties (`IconName`,
-     `IconPixmap`, `Title`, `ToolTip`, `Status`). Clicks go back as
-     `Activate(x,y)`/`ContextMenu`/`SecondaryActivate`/`Scroll`. Menus
-     come through `com.canonical.dbusmenu` (the item's `Menu` path) --
-     real work, maybe a later step. Likely shape: the supervisor is the
-     host and pushes a `{"tray": [...]}` snapshot over the hub; a
-     `tray` widget renders it and sends clicks back. Icons are the
-     phase-5 icon problem; start with titles/first letters.
+3. **Phase 4 (DBus core)**: notifications **done** (session 4). Tray
+   host and OSD **done** (session 5). All three are described below.
+   Left: tray menus, then `tools/memprobe.py bench --log` for the end of
+   the phase.
+   - **Tray menus**: Steam (libayatana) has no `Activate`/`ContextMenu`
+     at all -- its only UI is its `com.canonical.dbusmenu` menu (the
+     item's `Menu` path), and KSNI items' `ContextMenu` pops a Qt menu
+     wherever the app likes. Plan: the supervisor reads the menu
+     (`GetLayout(0, -1, [])` -> `(u, (ia{sv}av))`; props `label` with `_`
+     mnemonics, `enabled`, `visible`, `type`=separator, `toggle-type`/
+     `toggle-state`, `children-display`=submenu; `AboutToShow(id)` before
+     showing a submenu; `Event(id, "clicked", v, ts)`; follow
+     `LayoutUpdated`/`ItemsPropertiesUpdated`) and hands it to a `menu`
+     popup process, an os-panel like the notification popup, opened
+     under the tray zone. Right-click (and left-click on items without
+     `Activate` or with `ItemIsMenu`) opens it. Open question: closing it
+     on an outside click (layer-shell gives no such event; maybe kitty's
+     focus-out, or a click anywhere in our zones).
    - **OSD**: find out who calls it without plasmashell running (the
      volume keys still work in S2, so kded/kglobalaccel/plasma-pa
      calls `org.kde.osdService` on `org.kde.plasmashell` at
@@ -671,6 +688,91 @@ Fixes that came out of it (all in place):
   prints the invoked key, which makes it an easy end-to-end check.
 - Measured: popup process 0.3 MB PSS, plus ~7 MB in the host kitty
   while it's up.
+
+### Phase 4 tray: what exists (session 5, verified)
+
+- `src/tray.c`: the host. It registers `org.kde.StatusNotifierHost-<pid>`
+  with whoever owns `org.kde.StatusNotifierWatcher`, reads
+  `RegisteredStatusNotifierItems`, and follows `...ItemRegistered/
+  Unregistered`. It reads each item with `GetAll`: Electron items don't
+  introspect, and libayatana items (Steam) have no `ToolTip`/`ItemIsMenu`/
+  `Activate`, so `Get` per property would error. Any `org.kde.
+  StatusNotifierItem` signal from an item (NewTitle/NewIcon/NewStatus/
+  ...) makes it re-read the item. A `NameOwnerChanged` of the watcher
+  drops all items and registers with the new owner, and a vanished
+  unique name drops its items at once. Async calls carry a generation,
+  so a reply meant for an old watcher gets dropped.
+- The fallback watcher lives in the same file and has the same vtable as
+  kded6's. It asks for the name with queue + allow-replacement, like the
+  notifications, so it only serves while nobody else does. Items are
+  keyed `<sender unique name><path>` whether they register a path or a
+  bus name, which is how signal matching finds them. Verified: a
+  replacement watcher taking the name (as a restarted kded6 would) made
+  us yield, re-register with it, and the items came back via their own
+  re-registration. When it died, we took the name back and the same
+  happened again.
+- Hub: role `tray` gets `{"tray":[{key,id,title,icon,status,category,
+  tooltip,menu}]}` (loaded items only, registration order). The command
+  is `{"cmd":"tray","key","action":"activate"|"secondary"|"context"|
+  "scroll","delta"}`. `ItemIsMenu` turns activate into context. x/y are
+  sent as 0,0.
+- `src/widgets/traybar.c` (`"widget": "tray"`): see README. Labels are
+  title, else Id, and `"labels"` maps by Id. Mullvad's title is empty
+  and its Id is "Mullvad VPN_status_icon_1"; its tooltip is state
+  ("Disconnected"), so it makes no label.
+- Real bus 2026-09-23 (kded6 watcher, next to plasmashell's host):
+  firewall-applet, Steam, Mullvad (electron) and plasmashell's own
+  microphone item all showed up.
+- `tools/sni_item.py`: fake item (dbus-python + GLib). It prints the
+  calls it gets, SIGUSR1 retitles, SIGUSR2 toggles attention, and it has
+  `--no-activate` (Steam-like) and `--register-by-name`.
+
+### Phase 4 OSD: what exists (session 5)
+
+- Callers, found in the binaries (strings are UTF-16 `QStringLiteral`s,
+  so search with `strings -e l`): kded6's `audioshortcutsservice`
+  (plasma-pa: `volumeChanged`, `microphoneVolumeChanged`, `showText`) and
+  kded6's `keyboard` module (`kbdLayoutChanged`) call `org.kde.plasmashell
+  /org/kde/osdService`. powerdevil's brightness calls weren't found and
+  are unverified. The full interface is copied from plasmashell's
+  introspection. It includes overloads (`volumeChanged` is both `(i)`
+  and `(ii)`), which sd-bus vtables can't express, so `src/osd.c` takes
+  raw calls on the path (`sd_bus_add_object`), reads arguments by type,
+  and answers `Introspect` itself.
+- **The name is plasmashell's.** plasmashell claims `org.kde.plasmashell`
+  as a unique KDBusService without `--replace`, and its unit is
+  `Type=dbus BusName=org.kde.plasmashell`. If we held the name, a
+  `systemctl --user start plasma-plasmashell` would find it taken and the
+  new plasmashell would give up. So osd.c `LoadUnit`s
+  `plasma-plasmashell.service`, `Subscribe`s, follows the unit's
+  `ActiveState`, and only wants the name while the unit is `inactive`/
+  `failed`/`deactivating` (queue + allow-replacement). It releases the
+  name the moment the unit turns `activating`, before plasmashell has
+  exec'd. Without systemd on the bus (a private bus) it queues
+  unconditionally. Verified so far: private bus (acquired, calls work),
+  and the real bus with plasmashell running (`active` -> never asked).
+  **The stop/start hand-over was verified with the user (session 5):**
+  `deactivating` -> asked -> acquired, and volume keys showed our OSD.
+  Then `activating` -> released -> lost -> `active`, plasmashell came
+  up normally, and its own OSD was back.
+- The popup is `ctui-wm osd` (`src/widgets/osdview.c`, role `osd`,
+  `{"osd":{visible,icon,label,text,value,max,seq}}`). It's launched like
+  the notification popup (`overlay_launch()` in super.c, now shared by
+  both) as a bottom-edge os-panel narrowed by side margins
+  (`override-exclusive-zone=yes`, `exclusive-zone=0`), 3 lines. It exits
+  when the state goes invisible (timeout 1.5 s, extended by every call).
+  The number sits right-aligned in a field as wide as "max%", so the bar
+  doesn't lose a cell at 100% (the user spotted that jump).
+  Launch-to-window took ~330 ms on the first call, and calls while it's
+  up update in place. If the first-press lag bothers in real use: keep
+  the process and hide it (`resize-os-window --action=toggle-visibility`)
+  instead of exiting.
+- **os-panel namespaces**: kitty ignores the `app-id` panel setting for
+  `launch --type=os-panel`. The layer-shell namespace comes from
+  launch's `os_window_class` (kittyctl's `CTUI_WM_LAUNCH.
+  os_window_class`). Before this fix the session-4 notification popup
+  was a Normal window. Checked with the KWin script: popup = type 13
+  Notification, OSD = type 16 OnScreenDisplay, both on the overlay layer.
 
 ### Idea from the os-panel finding (not planned yet)
 

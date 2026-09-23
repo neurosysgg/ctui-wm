@@ -59,9 +59,22 @@ typedef struct {
   const CTUI_WM_JSON *settings; /* the whole object, for the popup widget */
 } CTUI_WM_NOTIFY_CFG;
 
+/* the top-level "osd" object: present = ctui-wm shows the on-screen
+ * display (osd.h) */
+typedef struct {
+  int enabled;
+  const char *screen; /* NULL = the first screen with a running zone */
+  CTUI_WM_LEN width;  /* 400px */
+  CTUI_WM_LEN margin; /* distance from the bottom, 12% */
+  int timeout_ms;     /* 1500 */
+  const CTUI_WM_JSON *settings; /* the whole object, for the osd widget */
+} CTUI_WM_OSD_CFG;
+
 typedef struct {
   CTUI_WM_JSON *doc; /* owns every string/pointer above */
   CTUI_WM_NOTIFY_CFG notifications;
+  int tray; /* a top-level "tray" object: be a system tray host (tray.h) */
+  CTUI_WM_OSD_CFG osd;
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;

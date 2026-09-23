@@ -6,7 +6,9 @@
 #include "widgets/clock.h"
 #include "widgets/label.h"
 #include "widgets/notelist.h"
+#include "widgets/osdview.h"
 #include "widgets/tabstrip.h"
+#include "widgets/traybar.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -302,11 +304,42 @@ static CTUI_WIDGET *build_notifications(const CTUI_WM_JSON *s, char *err,
   return make_notelist(s, 0);
 }
 
+/* --- "tray": the system tray (widgets/traybar.h) --- */
+
+static CTUI_WIDGET *build_tray(const CTUI_WM_JSON *s, char *err, size_t cap) {
+  CTUI_WM_TRAYBAR *tb = malloc(sizeof(*tb));
+  *tb = ctui_wm_traybar_make();
+  tb->max_width = (int)ctui_wm_json_num(ctui_wm_json_get(s, "max_width"),
+                                        tb->max_width);
+  if (tb->max_width < 1) {
+    snprintf(err, cap, "tray: \"max_width\" must be at least 1");
+    free(tb);
+    return NULL;
+  }
+  tb->show_passive = ctui_wm_json_bool(ctui_wm_json_get(s, "passive"), 0);
+  tb->labels = ctui_wm_json_get(s, "labels");
+  if (tb->labels && tb->labels->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, cap, "tray: \"labels\" must be {\"<item id>\": \"text\"}");
+    free(tb);
+    return NULL;
+  }
+  tb->align_right = strcmp(ctui_wm_json_str(ctui_wm_json_get(s, "align"),
+                                            "left"),
+                           "right") == 0;
+  tb->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), tb->fg);
+  tb->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), tb->bg);
+  tb->attention_fg = ctui_wm_color(ctui_wm_json_get(s, "attention_fg"),
+                                   tb->attention_fg);
+  CTUI_WIDGET *w = new_widget(tb, ctui_wm_traybar_render);
+  ctui_wm_after_init(w, ctui_wm_traybar_setup);
+  return w;
+}
+
 static const struct {
   const char *name;
   CTUI_WM_BUILDER build;
 } g_builders[] = {
-    {"notifications", build_notifications},
+    {"notifications", build_notifications}, {"tray", build_tray},
     {"text", build_text},     {"label", build_label},
     {"clock", build_clock},   {"column", build_column},
     {"row", build_row},       {"terminal", build_terminal},
@@ -425,4 +458,24 @@ int ctui_wm_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the popup @ tick %d\n",
             ctui_tick_advance());
   return run_root(make_notelist(cfg->notifications.settings, 1));
+}
+
+int ctui_wm_osd_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
+  CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
+  if (ctui_init(verbosity, &mode) != 0) {
+    fprintf(stderr, "ctui-wm: failed to init terminal\n");
+    return 1;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the OSD @ tick %d\n",
+            ctui_tick_advance());
+  const CTUI_WM_JSON *s = cfg->osd.settings;
+  CTUI_WM_OSDVIEW *ov = malloc(sizeof(*ov));
+  *ov = ctui_wm_osdview_make();
+  ov->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), ov->fg);
+  ov->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), ov->bg);
+  ov->bar_fg = ctui_wm_color(ctui_wm_json_get(s, "bar_fg"), ov->bar_fg);
+  ov->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), ov->dim_fg);
+  CTUI_WIDGET *w = new_widget(ov, ctui_wm_osdview_render);
+  ctui_wm_after_init(w, ctui_wm_osdview_setup);
+  return run_root(w);
 }

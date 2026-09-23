@@ -256,6 +256,10 @@ int ctui_wm_kitty_launch(const CTUI_WM_KITTY *k, const CTUI_WM_LAUNCH *spec) {
     ctui_wm_buf_printf(&p, ",\"args\":");
     ctui_wm_json_quote_list(&p, spec->args);
   }
+  if (spec->os_window_class) {
+    ctui_wm_buf_printf(&p, ",\"os_window_class\":");
+    ctui_wm_json_quote(&p, spec->os_window_class);
+  }
   if (spec->os_panel) {
     ctui_wm_buf_printf(&p, ",\"os_panel\":");
     ctui_wm_json_quote_list(&p, spec->os_panel);

@@ -246,6 +246,37 @@ static int load_notifications(CTUI_WM_NOTIFY_CFG *nc, const CTUI_WM_JSON *v,
   return 0;
 }
 
+static int load_osd(CTUI_WM_OSD_CFG *oc, const CTUI_WM_JSON *v, char *err,
+                    size_t err_cap) {
+  *oc = (CTUI_WM_OSD_CFG){
+      .width = {400, 0}, .margin = {12, 1}, .timeout_ms = 1500};
+  if (!v) {
+    return 0;
+  }
+  if (v->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "\"osd\" must be an object");
+    return -1;
+  }
+  oc->enabled = 1;
+  oc->settings = v;
+  oc->screen = ctui_wm_json_str(ctui_wm_json_get(v, "screen"), NULL);
+  const CTUI_WM_JSON *w = ctui_wm_json_get(v, "width");
+  const CTUI_WM_JSON *m = ctui_wm_json_get(v, "margin");
+  if ((w && (ctui_wm_len_parse(w, &oc->width) != 0 || oc->width.value <= 0)) ||
+      (m && ctui_wm_len_parse(m, &oc->margin) != 0)) {
+    snprintf(err, err_cap,
+             "osd: \"width\"/\"margin\" must be \"400px\" or \"12%%\"");
+    return -1;
+  }
+  oc->timeout_ms =
+      (int)ctui_wm_json_num(ctui_wm_json_get(v, "timeout"), oc->timeout_ms);
+  if (oc->timeout_ms < 100) {
+    snprintf(err, err_cap, "osd: \"timeout\" is in ms, at least 100");
+    return -1;
+  }
+  return 0;
+}
+
 CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
                                     size_t err_cap) {
   char *text = read_file(path);
@@ -305,6 +336,17 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
   if (load_notifications(&cfg->notifications,
                          ctui_wm_json_get(doc, "notifications"), err,
                          err_cap)) {
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+  const CTUI_WM_JSON *tray = ctui_wm_json_get(doc, "tray");
+  if (tray && tray->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: \"tray\" must be an object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+  cfg->tray = tray != NULL;
+  if (load_osd(&cfg->osd, ctui_wm_json_get(doc, "osd"), err, err_cap)) {
     ctui_wm_config_free(cfg);
     return NULL;
   }

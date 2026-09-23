@@ -9,7 +9,9 @@
 #include "kittyctl.h"
 #include "mux.h"
 #include "notify.h"
+#include "osd.h"
 #include "outputs.h"
+#include "tray.h"
 
 #include <errno.h>
 #include <poll.h>
@@ -57,6 +59,11 @@ typedef struct {
   sd_bus *bus;          /* NULL until a service needs it */
   CTUI_WM_NOTIFY notify;
   int notify_on;
+  CTUI_WM_TRAY tray;
+  int tray_on;
+  CTUI_WM_OSD osd;
+  int osd_on;
+  long osd_not_before; /* like popup_not_before, for the OSD */
   /* popups: while notes are popped up and no popup process has said hello,
    * (re)launch one -- but not before this (monotonic ms), so a launch in
    * flight gets time to connect */
@@ -540,9 +547,9 @@ static void notify_broadcast(SUPER *sv) {
   free(b.s);
 }
 
-/* a running zone on the popup screen, whose kitty will host the popup */
-static const CHILD *popup_host(const SUPER *sv) {
-  const char *screen = sv->cfg->notifications.screen;
+/* a running zone on screen (NULL = any), whose kitty will host an overlay
+ * (the notification popup, the OSD) */
+static const CHILD *overlay_host(const SUPER *sv, const char *screen) {
   for (int i = 0; i < sv->child_count; i++) {
     const CHILD *c = &sv->children[i];
     if (c->pid > 0 && (!screen || strcmp(c->screen, screen) == 0)) {
@@ -556,10 +563,39 @@ static int px(CTUI_WM_LEN len, int of) {
   return (int)(len.percent ? len.value * of / 100.0 : len.value);
 }
 
-/* opens the popup as an overlay os-panel in the host zone's kitty: one
- * more window in a running kitty costs ~7 MB, a panel of its own ~110 */
+/* runs `ctui-wm <subcmd>` as an overlay os-panel (panel: `kitten panel`
+ * settings, NULL-terminated) in host's kitty: one more window in a running
+ * kitty costs ~7 MB, a panel of its own ~110. Its cwd (and so its
+ * ctui.log) is <state dir>/<subcmd>. Returns 1 on success. */
+static int overlay_launch(const SUPER *sv, const CHILD *host,
+                          const char *subcmd, const char *window_class,
+                          const char *const *panel) {
+  const char *args[] = {sv->self_exe, subcmd, "-c", sv->config_path,
+                        sv->verbosity == E_ALL ? "-v" : NULL, NULL};
+  char cwd[4096 + 72];
+  snprintf(cwd, sizeof cwd, "%s/%s", sv->state_dir, subcmd);
+  mkdir_p(cwd);
+
+  CTUI_WM_KITTY k = {0};
+  snprintf(k.path, sizeof k.path, "%s",
+           ctui_wm_zone_socket(host->screen, host->zone));
+  CTUI_WM_LAUNCH spec = {.type = "os-panel",
+                         .keep_focus = 1,
+                         .cwd = cwd,
+                         .args = args,
+                         .os_panel = panel,
+                         .os_window_class = window_class};
+  int id = ctui_wm_kitty_launch(&k, &spec);
+  ctui_logf(id > 0 ? E_INF : E_WRN,
+            "[CTUI_WM:SUPER] - %s launch in %s/%s: %s @ tick %d\n", subcmd,
+            host->screen, host->zone, id > 0 ? "ok" : "failed",
+            ctui_tick_advance());
+  return id > 0;
+}
+
+/* the notification popup, top-right */
 static void popup_launch(SUPER *sv) {
-  const CHILD *host = popup_host(sv);
+  const CHILD *host = overlay_host(sv, sv->cfg->notifications.screen);
   if (!host) {
     ctui_log(E_WRN, "[CTUI_WM:SUPER] - no running zone to show popups in\n");
     sv->popup_not_before = now_ms() + 2000;
@@ -574,30 +610,11 @@ static void popup_launch(SUPER *sv) {
   snprintf(columns, sizeof columns, "columns=%dpx", width);
   /* "notification" is KWin's layer-shell namespace for that window type:
    * above everything, survives Show Desktop, not in Alt+Tab */
-  const char *panel[] = {"edge=none", "layer=overlay",
-                         "app-id=notification", "focus-policy=not-allowed",
+  const char *panel[] = {"edge=none", "layer=overlay", "focus-policy=not-allowed",
                          output, left, top, columns, "lines=4", NULL};
-  const char *args[] = {sv->self_exe, "popup", "-c", sv->config_path,
-                        sv->verbosity == E_ALL ? "-v" : NULL, NULL};
-  char cwd[4096 + 8];
-  snprintf(cwd, sizeof cwd, "%s/popup", sv->state_dir);
-  mkdir_p(cwd);
-
-  CTUI_WM_KITTY k = {0};
-  snprintf(k.path, sizeof k.path, "%s",
-           ctui_wm_zone_socket(host->screen, host->zone));
-  CTUI_WM_LAUNCH spec = {.type = "os-panel",
-                         .keep_focus = 1,
-                         .cwd = cwd,
-                         .args = args,
-                         .os_panel = panel};
-  int id = ctui_wm_kitty_launch(&k, &spec);
-  ctui_logf(id > 0 ? E_INF : E_WRN,
-            "[CTUI_WM:SUPER] - popup launch in %s/%s: %s @ tick %d\n",
-            host->screen, host->zone, id > 0 ? "ok" : "failed",
-            ctui_tick_advance());
   /* a failure is usually a zone that's still starting up */
-  sv->popup_not_before = now_ms() + (id > 0 ? 5000 : 1000);
+  sv->popup_not_before =
+      now_ms() + (overlay_launch(sv, host, "popup", "notification", panel) ? 5000 : 1000);
 }
 
 static void popup_check(SUPER *sv) {
@@ -615,6 +632,115 @@ static void notify_changed(CTUI_WM_NOTIFY *n, void *userdata) {
   notify_broadcast(userdata);
 }
 
+/* --- the on-screen display --- */
+
+static void osd_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_osd_json(&sv->osd, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "osd", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void osd_changed(void *userdata) { osd_send(userdata, -1); }
+
+/* bottom center, like Plasma's: a bottom-edge os-panel narrowed by its
+ * side margins, reserving nothing, as KWin's OnScreenDisplay type (the
+ * "on-screen-display" namespace) */
+static void osd_launch(SUPER *sv) {
+  const CHILD *host = overlay_host(sv, sv->cfg->osd.screen);
+  if (!host) {
+    ctui_log(E_WRN, "[CTUI_WM:SUPER] - no running zone to show the OSD in\n");
+    sv->osd_not_before = now_ms() + 2000;
+    return;
+  }
+  const CTUI_WM_OSD_CFG *oc = &sv->cfg->osd;
+  int width = px(oc->width, host->out_w);
+  int side = (host->out_w - width) / 2;
+  char output[80], left[32], right[32], bottom[32];
+  snprintf(output, sizeof output, "output-name=%s", host->screen);
+  snprintf(left, sizeof left, "margin-left=%d", side > 0 ? side : 0);
+  snprintf(right, sizeof right, "margin-right=%d", side > 0 ? side : 0);
+  snprintf(bottom, sizeof bottom, "margin-bottom=%d",
+           px(oc->margin, host->out_h));
+  const char *panel[] = {"edge=bottom",
+                         "layer=overlay",
+                         "focus-policy=not-allowed",
+                         "override-exclusive-zone=yes",
+                         "exclusive-zone=0",
+                         output,
+                         left,
+                         right,
+                         bottom,
+                         "lines=3",
+                         NULL};
+  sv->osd_not_before =
+      now_ms() + (overlay_launch(sv, host, "osd", "on-screen-display", panel) ? 3000 : 1000);
+}
+
+static void osd_check(SUPER *sv) {
+  if (sv->osd_on && sv->osd.visible && ctui_wm_hub_count(sv->hub, "osd") == 0 &&
+      now_ms() >= sv->osd_not_before) {
+    osd_launch(sv);
+  }
+}
+
+/* starts/stops/retunes the OSD service to match the config */
+static void osd_apply(SUPER *sv) {
+  if (sv->cfg->osd.enabled && !sv->osd_on) {
+    if (!sv->bus) {
+      sv->bus = ctui_wm_bus_open();
+    }
+    ctui_wm_osd_init(&sv->osd);
+    sv->osd.changed = osd_changed;
+    sv->osd.userdata = sv;
+    sv->osd_on = sv->bus && ctui_wm_osd_bus(&sv->osd, sv->bus) == 0;
+  } else if (!sv->cfg->osd.enabled && sv->osd_on) {
+    ctui_wm_osd_free(&sv->osd);
+    sv->osd_on = 0;
+    osd_send(sv, -1);
+  }
+  sv->osd.timeout_ms = sv->cfg->osd.timeout_ms;
+}
+
+/* --- the system tray host --- */
+
+static void tray_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_tray_json(&sv->tray, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "tray", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void tray_changed(CTUI_WM_TRAY *t, void *userdata) {
+  (void)t;
+  tray_send(userdata, -1);
+}
+
+/* starts/stops the tray host to match the config */
+static void tray_apply(SUPER *sv) {
+  if (sv->cfg->tray && !sv->tray_on) {
+    if (!sv->bus) {
+      sv->bus = ctui_wm_bus_open();
+    }
+    ctui_wm_tray_init(&sv->tray);
+    sv->tray.changed = tray_changed;
+    sv->tray.userdata = sv;
+    sv->tray_on = sv->bus && ctui_wm_tray_bus(&sv->tray, sv->bus) == 0;
+  } else if (!sv->cfg->tray && sv->tray_on) {
+    ctui_wm_tray_free(&sv->tray);
+    sv->tray_on = 0;
+    tray_send(sv, -1);
+  }
+}
+
 static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
                    void *userdata) {
   SUPER *sv = userdata;
@@ -624,6 +750,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       /* it exits once nothing's popped up; if something popped up in the
        * meantime, it needs a successor right away */
       sv->popup_not_before = 0;
+    } else if (strcmp(role, "osd") == 0) {
+      sv->osd_not_before = 0;
     }
     return;
   }
@@ -631,15 +759,30 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
     if (strcmp(role, "popup") == 0) {
       sv->popup_not_before = 0;
     }
+    if (strcmp(role, "osd") == 0) {
+      sv->osd_not_before = 0;
+      osd_send(sv, client);
+    }
     if (strcmp(role, "popup") == 0 || strcmp(role, "notifications") == 0) {
       CTUI_WM_BUF b = {0};
       ctui_wm_notify_json(&sv->notify, &b);
       ctui_wm_hub_send(hub, client, b.s);
       free(b.s);
+    } else if (strcmp(role, "tray") == 0) {
+      tray_send(sv, client);
     }
     return;
   }
   const char *cmd = ctui_wm_json_str(ctui_wm_json_get(msg, "cmd"), "");
+  if (strcmp(cmd, "tray") == 0) {
+    if (sv->tray_on) {
+      ctui_wm_tray_action(
+          &sv->tray, ctui_wm_json_str(ctui_wm_json_get(msg, "key"), ""),
+          ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
+          (int)ctui_wm_json_num(ctui_wm_json_get(msg, "delta"), 0));
+    }
+    return;
+  }
   unsigned id = (unsigned)ctui_wm_json_num(ctui_wm_json_get(msg, "id"), 0);
   if (strcmp(cmd, "dismiss") == 0) {
     ctui_wm_notify_close(&sv->notify, id, CTUI_WM_CLOSED_DISMISSED);
@@ -700,6 +843,8 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
 
   sv.hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, &sv);
   notify_apply(&sv);
+  tray_apply(&sv);
+  osd_apply(&sv);
 
   sigset_t mask;
   sigemptyset(&mask);
@@ -738,6 +883,17 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       }
     }
 
+    if (sv.osd_on && sv.osd.visible) {
+      long next = ctui_wm_osd_next_ms(&sv.osd, now);
+      if (ctui_wm_hub_count(sv.hub, "osd") == 0) {
+        long in = sv.osd_not_before > now ? sv.osd_not_before - now : 0;
+        next = next < in ? next : in;
+      }
+      if (timeout < 0 || next < timeout) {
+        timeout = next;
+      }
+    }
+
     struct pollfd pfds[2 + CTUI_WM_HUB_MAX_CLIENTS + 1];
     int npfd = 0;
     pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
@@ -760,6 +916,8 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
         } else if (si.ssi_signo == SIGHUP) {
           reload(&sv);
           notify_apply(&sv);
+          tray_apply(&sv);
+          osd_apply(&sv);
         } else {
           ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
                     si.ssi_signo);
@@ -781,6 +939,10 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       ctui_wm_notify_tick(&sv.notify, now);
       popup_check(&sv);
     }
+    if (sv.osd_on) {
+      ctui_wm_osd_tick(&sv.osd, now);
+      osd_check(&sv);
+    }
     for (int i = 0; running && i < sv.child_count; i++) {
       CHILD *c = &sv.children[i];
       if (!c->pid && c->respawn_at_ms && now >= c->respawn_at_ms) {
@@ -791,6 +953,12 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
 
   if (sv.notify_on) {
     ctui_wm_notify_free(&sv.notify);
+  }
+  if (sv.tray_on) {
+    ctui_wm_tray_free(&sv.tray);
+  }
+  if (sv.osd_on) {
+    ctui_wm_osd_free(&sv.osd);
   }
   if (sv.bus) {
     ctui_wm_bus_close(sv.bus);

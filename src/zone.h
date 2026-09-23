@@ -17,6 +17,10 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
  * in the overlay os-panel the supervisor launched it in */
 int ctui_wm_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity);
 
+/* the on-screen display: widgets/osdview.h alone in the overlay os-panel
+ * the supervisor launched it in */
+int ctui_wm_osd_run(const CTUI_WM_CONFIG *cfg, int verbosity);
+
 /* --- widget factory, used by zone.c and the per-widget builders --- */
 
 /* a builder turns one content object ({"widget": "clock", ...settings})

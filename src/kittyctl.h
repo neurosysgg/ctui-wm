@@ -47,6 +47,11 @@ typedef struct {
    * dashes ("edge=none", "lines=4", ...) -- a new layer-shell surface
    * hosted by this kitty process, for a fraction of a new panel's memory */
   const char *const *os_panel;
+  /* type "os-panel"/"os-window": the window class -- for an os-panel
+   * that's its layer-shell namespace, which KWin types the surface by
+   * ("notification", "on-screen-display", ...). The os_panel "app-id"
+   * setting is ignored there. */
+  const char *os_window_class;
 } CTUI_WM_LAUNCH;
 
 /* launches a window/tab; returns the new window's id, or -1 */

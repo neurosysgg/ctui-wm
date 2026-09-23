@@ -64,7 +64,16 @@
           "rect": { "edge": "top", "height": "28px" },
           "layer": "top",
           "reserve": true,
-          "content": { "widget": "clock", "format": "%H:%M" },
+          // clock on the left, the system tray (see "tray" below) on the right
+          "content": {
+            "widget": "row",
+            "children": [
+              { "widget": "clock", "format": "%H:%M", "size": 7 },
+              // labels: rename items by their Id ("" hides one)
+              { "widget": "tray", "align": "right",
+                "labels": { "Mullvad VPN_status_icon_1": "VPN" } },
+            ],
+          },
         },
       },
     },
@@ -77,5 +86,14 @@
     // "width": "420px", "margin": "12px",
     // "timeout": 5000,  // ms; critical notifications stay until clicked
     // "history": 50, "body_lines": 4, "max_lines": 30,
+  },
+  // be a system tray host for "tray" widgets (registers with kded6's
+  // watcher, or is the watcher itself when there's none)
+  "tray": {},
+  // the volume/brightness/layout OSD kded6 asks plasmashell for. Only
+  // active while plasmashell's unit is down (it's plasmashell's bus name).
+  "osd": {
+    "screen": "DP-1",
+    // "width": "400px", "margin": "12%", "timeout": 1500,
   },
 }
