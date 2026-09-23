@@ -81,6 +81,7 @@ typedef struct {
   int volume;  /* a top-level "volume" object: follow audio (volume.h) */
   int network; /* a top-level "network" object: follow NM (network.h) */
   int battery; /* a top-level "battery" object: follow UPower (battery.h) */
+  int bluetooth; /* a top-level "bluetooth" object: follow bluez */
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;

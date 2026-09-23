@@ -20,9 +20,9 @@ ctui tab strip on every tab. Phase 4 is done: the notification server
 (popups plus a `notifications` history widget), the system tray (a
 `tray` widget with the items' menus) and the OSD. Phase 5 has started:
 `windowlist` and `tasks` (via a KWin script bridge), `media` (MPRIS),
-`volume` (pactl), `weather` (open-meteo), `network` (NetworkManager) and
-`battery` (UPower, power profiles) exist; bluetooth, icons and clipboard
-history don't yet. Needs libsystemd
+`volume` (pactl), `weather` (open-meteo), `network` (NetworkManager),
+`battery` (UPower, power profiles) and `bluetooth` (bluez) exist; icons
+and clipboard history don't yet. Needs libsystemd
 (sd-bus) and `curl` as well as `../ctui`.
 
 ## Build and try
@@ -268,6 +268,28 @@ battery, AC, a mouse, a keyboard; SIGUSR1 plugs/unplugs AC, SIGUSR2
 removes/re-adds the mouse), with `CTUI_WM_SYSTEM_BUS=session` as for
 `tools/nm_fake.py`.
 
+### Bluetooth
+
+A top-level `"bluetooth": {}` makes the supervisor follow bluez on the
+system bus: the adapter, its paired devices and, while scanning, new ones
+in range. A `"widget": "bluetooth"` shows them. With 1 row: `ᛒ AirPods
+80%` for what's connected, else `ᛒ on`/`ᛒ off`. With 2+ rows: a header
+(`Bluetooth on`, `↻`, `…` while scanning), then the devices: connected
+first, then paired, then new ones (dimmed, strongest signal first), each
+with its battery when bluez knows it.
+
+Mouse: a click on `Bluetooth on`/`off` switches the adapter (not when
+rfkill blocks it: `off (blocked)`), `↻` scans for 30 s and `…` stops it,
+a click on a paired device connects it, on a new one pairs, trusts and
+connects it, `✕` (`…` while connecting) disconnects, and the wheel
+scrolls. Pairing codes are bluez's agent's business (Plasma's bluedevil,
+in kded6). Settings: `empty` (`"no bluetooth"`), `fg`, `bg`, `dim_fg`,
+`good_fg`, `warn_fg`.
+
+`tools/bluez_fake.py` fakes bluetoothd on a private bus (an adapter,
+headphones, a phone, a mouse; a scan finds two more; SIGUSR1 drains the
+headphones' battery), with `CTUI_WM_SYSTEM_BUS=session`.
+
 ### Weather
 
 A `"widget": "weather"` shows [open-meteo](https://open-meteo.com)'s
@@ -354,6 +376,7 @@ step, not a current requirement.
   connections, commands); `src/widgets/netview.c` shows it
 - `src/battery.c`: the UPower and power-profiles-daemon client;
   `src/widgets/batview.c` shows it
+- `src/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
 - `src/hub.c`, `src/hubconn.c`: the supervisor's state socket (one JSON
   object per line) and the zone-side client that feeds widgets from it
 - `tests/`: `make test`

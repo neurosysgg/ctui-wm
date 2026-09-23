@@ -14,7 +14,7 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles); all verified live on DP-1 with the user clicking. Rest: see Handoff |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez); all verified live on DP-1 with the user clicking. Rest: see Handoff |
 | 6-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -503,11 +503,12 @@ widget are done (session 7, see "Phase 5 window list" and "Phase 5
 media" below), committed as `b289088`, `0806151`, `1844402`. Session 8
 added `volume` (see "Phase 5 volume", committed as `ea84188`), session 9
 `weather` (see "Phase 5 weather", `01f1c12`), session 10 `network` (see
-"Phase 5 network", `85a88ac`) and `battery` (see "Phase 5 battery"). Phase 4 is done: notifications (session 4), the SNI
+"Phase 5 network", `85a88ac`) `battery` (see "Phase 5 battery", `09fa1bf`) and `bluetooth` (see "Phase 5
+bluetooth"). Phase 4 is done: notifications (session 4), the SNI
 tray host and the OSD (session 5), tray menus (session 6), and the
 phase-end bench (`mem.jsonl`, see "Resource usage"). **Next, phase 5
-continued**, in this suggested order: bluetooth (bluez, on the system
-bus; device batteries already come through UPower), then icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
+continued**, in this suggested order: a sleep/lock inhibit switch in the
+battery widget (the user asked for it, session 10), then icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
 tray, window list and tasks. Clipboard history needs a klipper
 replacement and is the largest piece; it goes last. Phase 3 polish
 (Next steps 2) stays open, to be done as real use demands.
@@ -1156,6 +1157,42 @@ Fixes that came out of it (all in place):
   (so no ⚡): the widget shows what UPower says.
 - Not done: charge thresholds, a "degraded" note in the widget (it's in the
   JSON), keyboard backlight (EnumerateKbdBacklights), inhibit/"stay awake".
+
+### Phase 5 bluetooth: what exists (session 10, verified)
+
+- `src/bluetooth.c` (supervisor, on with a top-level `"bluetooth": {}`), on
+  `sv->sysbus`. bluez has an ObjectManager at `/`: `GetManagedObjects`,
+  then `InterfacesAdded/Removed` (path `/`) and `PropertiesChanged`
+  (`path_namespace=/org/bluez`), filtered by bluetoothd's unique name;
+  `NameOwnerChanged` reloads. Kept: Adapter1 (Alias, Powered, PowerState,
+  Discovering), Device1 (Alias, Name present?, Address, Icon, Adapter,
+  Paired, Connected, Trusted, RSSI `n`), Battery1 (Percentage `y`).
+  - Only the main adapter (first by path) is shown and switched. Unpaired
+    devices only while it's discovering, and only with a `Name` (bluez
+    makes the Alias of a nameless one its address).
+  - Commands `{"cmd":"bluetooth","action",...}`: `power` (Set Powered),
+    `scan` (value 1: StartDiscovery, stopped by the supervisor's tick after
+    `CTUI_WM_BT_SCAN_MS` = 30 s; value 0 stops now; bluez also ends a
+    client's discovery when it leaves the bus), `connect`, `disconnect`,
+    `pair` (Pair, then Set Trusted, then Connect, chained on the replies)
+    by `address`. `connecting` is ours: set at the call, cleared by
+    Connected=true or an error reply. Replies wait up to 120 s (pairing
+    codes go through bluedevil's agent in kded6).
+- `src/widgets/btview.c` (`"widget": "bluetooth"`): glyphs by bluez icon
+  (🎧 🖱 ⌨ 📱 🎮 💻, else ᛒ from Noto Sans Runic).
+- `tests/bluetooth_test.c`: main adapter, ordering (connected, connecting,
+  paired, new by RSSI), nameless/other-adapter devices left out, the scan
+  timer, both layouts, every click, rfkill-blocked.
+- Verified: real bluez read-only (adapter "neurosys", the paired iPhone),
+  a real 30 s scan (found two LE devices, stopped by itself); every command
+  against `tools/bluez_fake.py`; headless render; live on DP-1 the user
+  scanned, switched it off/on and connected/disconnected the iPhone. The
+  iPhone refused the first Connects (`br-connection-canceled`, then
+  `br-connection-busy` x3) before taking one: a refusal clears
+  "connecting", so another click retries. With a private bus: kill
+  the supervisor on its own; it outlives `dbus-run-session`.
+- Not done: forgetting a device (RemoveDevice), several adapters, audio
+  profile switching (that's pipewire's, via the volume widget).
 
 ### Idea from the os-panel finding (not planned yet)
 

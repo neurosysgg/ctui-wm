@@ -4,6 +4,7 @@
 #include "super.h"
 
 #include "battery.h"
+#include "bluetooth.h"
 #include "bus.h"
 #include "ctui.h"
 #include "hub.h"
@@ -112,6 +113,8 @@ typedef struct {
   long network_sent_ms;
   CTUI_WM_BATTERY battery; /* UPower + power profiles (battery.h), sysbus */
   int battery_on;
+  CTUI_WM_BLUETOOTH bluetooth; /* bluez (bluetooth.h), sysbus */
+  int bluetooth_on;
 } SUPER;
 
 static long now_ms(void) {
@@ -1135,6 +1138,42 @@ static void battery_apply(SUPER *sv) {
   }
 }
 
+/* --- bluetooth (bluez) --- */
+
+static void bluetooth_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_bluetooth_json(&sv->bluetooth, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "bluetooth", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void bluetooth_changed(CTUI_WM_BLUETOOTH *bt, void *userdata) {
+  (void)bt;
+  bluetooth_send(userdata, -1);
+}
+
+/* starts/stops following bluez to match the config */
+static void bluetooth_apply(SUPER *sv) {
+  if (sv->cfg->bluetooth && !sv->bluetooth_on) {
+    if (!sv->sysbus) {
+      sv->sysbus = ctui_wm_bus_open_system();
+    }
+    ctui_wm_bluetooth_init(&sv->bluetooth);
+    sv->bluetooth.changed = bluetooth_changed;
+    sv->bluetooth.userdata = sv;
+    sv->bluetooth_on =
+        sv->sysbus && ctui_wm_bluetooth_bus(&sv->bluetooth, sv->sysbus) == 0;
+  } else if (!sv->cfg->bluetooth && sv->bluetooth_on) {
+    ctui_wm_bluetooth_free(&sv->bluetooth);
+    sv->bluetooth_on = 0;
+    bluetooth_send(sv, -1);
+  }
+}
+
 static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
                    void *userdata) {
   SUPER *sv = userdata;
@@ -1178,6 +1217,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       network_send(sv, client);
     } else if (strcmp(role, "battery") == 0) {
       battery_send(sv, client);
+    } else if (strcmp(role, "bluetooth") == 0) {
+      bluetooth_send(sv, client);
     } else if (strcmp(role, "menu") == 0) {
       sv->menu_gen[client] = sv->menu.gen;
       sv->menu_not_before = 0;
@@ -1216,6 +1257,15 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
           ctui_wm_json_str(ctui_wm_json_get(msg, "ssid"), ""),
           ctui_wm_json_str(ctui_wm_json_get(msg, "device"), ""),
           (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0));
+    }
+    return;
+  }
+  if (strcmp(cmd, "bluetooth") == 0) {
+    if (sv->bluetooth_on) {
+      ctui_wm_bluetooth_command(
+          &sv->bluetooth, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
+          ctui_wm_json_str(ctui_wm_json_get(msg, "address"), ""),
+          (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0), now_ms());
     }
     return;
   }
@@ -1325,6 +1375,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   volume_apply(&sv);
   network_apply(&sv);
   battery_apply(&sv);
+  bluetooth_apply(&sv);
 
   sigset_t mask;
   sigemptyset(&mask);
@@ -1401,6 +1452,13 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       }
     }
 
+    if (sv.bluetooth_on) {
+      long next = ctui_wm_bluetooth_next_ms(&sv.bluetooth, now);
+      if (next >= 0 && (timeout < 0 || next < timeout)) {
+        timeout = next;
+      }
+    }
+
     long network_next = network_due(&sv, now);
     if (network_next >= 0 && (timeout < 0 || network_next < timeout)) {
       timeout = network_next;
@@ -1445,6 +1503,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
           volume_apply(&sv);
           network_apply(&sv);
           battery_apply(&sv);
+          bluetooth_apply(&sv);
         } else {
           ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
                     si.ssi_signo);
@@ -1484,6 +1543,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
     if (network_due(&sv, now) == 0) {
       network_send(&sv, -1);
     }
+    if (sv.bluetooth_on) {
+      ctui_wm_bluetooth_tick(&sv.bluetooth, now);
+    }
     if (sv.kwin_on) {
       ctui_wm_kwin_tick(&sv.kwin, now);
       if (windows_due(&sv, now) == 0) {
@@ -1522,6 +1584,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   }
   if (sv.battery_on) {
     ctui_wm_battery_free(&sv.battery);
+  }
+  if (sv.bluetooth_on) {
+    ctui_wm_bluetooth_free(&sv.bluetooth);
   }
   if (sv.bus) {
     ctui_wm_bus_close(sv.bus);
