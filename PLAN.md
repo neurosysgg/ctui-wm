@@ -491,7 +491,8 @@ plasmashell back.
 
 State as of 2026-09-23, session 7: **phase 5 has started**. The KWin
 bridge, the `windowlist` widget, the `tasks` dock row and the `media`
-widget are done (see "Phase 5 window list" and "Phase 5 media" below). Phase 4 is done: notifications (session 4), the SNI tray host and
+widget are done (see "Phase 5 window list" and "Phase 5 media" below),
+committed as `b289088`, `0806151`, `1844402`. Phase 4 is done: notifications (session 4), the SNI tray host and
 the OSD (session 5), tray menus (session 6), and the phase-end bench
 (`mem.jsonl`, see "Resource usage"). **Next, phase 5 continued**, in
 this suggested order: volume (`pactl subscribe` + `wpctl`), weather
@@ -500,6 +501,21 @@ then icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
 tray, window list and tasks. Clipboard history needs a klipper
 replacement and is the largest piece; it goes last. Phase 3 polish
 (Next steps 2) stays open, to be done as real use demands.
+
+Testing tips from session 7:
+- The user does quick hands-on checks on DP-1 when asked (AskUserQuestion
+  with the steps). Use that for anything acting on their real windows or
+  players. Everything else goes on a private bus with a fake
+  (`tools/sni_item.py`, `tools/mpris_player.py`).
+- KWin only lives on the real bus: `windows` tests need a real-bus
+  supervisor. Keep that config to `"windows"`/`"media"` only (they take
+  no bus names) so nothing competes with plasmashell.
+- Start fake helpers with `setsid ... &` in the same call, and signal them
+  by an anchored pattern (`pkill -USR1 -f '^python3 .../mpris_player.py'`).
+  A background task's wrapper shell carries the script name on its
+  command line too, and an unanchored `pkill` kills the wrapper.
+- A column split gives leftover rows to its last child: put fixed-size
+  test widgets first.
 
 ### Phase 3: what exists (all verified live on DP-1)
 
