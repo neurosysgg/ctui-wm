@@ -506,7 +506,10 @@ State as of 2026-09-23, end of session 2 (phase 3 core).
 
 ### Resource usage (measured 2026-09-23, PSS from smaps_rollup)
 
-Scaling test on DP-1 (one variable at a time, zsh as the shell):
+Scaling test on DP-1 (one variable at a time, zsh as the shell).
+Reproduce/track with `tools/memprobe.py bench --log mem.jsonl` (see
+its `--help`); re-run it at the end of each phase and compare with
+`tools/memprobe.py show mem.jsonl`:
 
 | what | cost each | notes |
 |---|---|---|

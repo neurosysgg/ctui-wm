@@ -45,6 +45,11 @@ make test                              # tests/*.c via ../ctui/tools/ctui_test.h
   clicks can be faked by `send-text`ing an SGR report into a strip
   (`\x1b[<0;COL;1M`, 1-based). A standalone `ctui-wm zone .../main`
   stays inert (its strip only acts inside its own zone's kitty).
+- Memory/CPU: `tools/memprobe.py snapshot` (running supervisor) or
+  `tools/memprobe.py bench [zones|tabs|scrollback|widgets] [--quick]`
+  (starts its own supervisor on DP-1, ~1 min quick / ~5 min full).
+  Re-run the full bench at the end of every phase, append with
+  `--log`, and compare phases with `show`.
 - ctui itself: `make test` in `../ctui` (222 assertions across 14
   suites as of 2026-09-23).
 

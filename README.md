@@ -103,6 +103,9 @@ step, not a current requirement.
 - `src/mux.c`: the terminal multiplexer's model (from kitty's `ls`) and
   actions; `src/widgets/tabstrip.c` is its tab strip
 - `tests/`: `make test`
+- `tools/memprobe.py`: memory/CPU snapshot of a running ctui-wm, and a
+  scaling benchmark (zones, tabs, scrollback, widgets) that starts its own
+  supervisor on DP-1
 - `src/config.c`, `src/json.c`: config model and JSONC parser
 - `src/outputs.c`: output sizes from the compositor
 - `contrib/ctui-wm.service`: systemd user unit
