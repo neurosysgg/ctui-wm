@@ -12,6 +12,7 @@
 #include "widgets/tabstrip.h"
 #include "widgets/traybar.h"
 #include "widgets/volview.h"
+#include "widgets/weather.h"
 #include "widgets/winlist.h"
 
 #include <stdio.h>
@@ -458,6 +459,54 @@ static CTUI_WIDGET *build_volume(const CTUI_WM_JSON *s, char *err,
   return w;
 }
 
+/* --- "weather": open-meteo via a curl child (widgets/weather.h) --- */
+
+static CTUI_WIDGET *build_weather(const CTUI_WM_JSON *s, char *err,
+                                  size_t cap) {
+  CTUI_WM_WEATHER *w = malloc(sizeof(*w));
+  *w = ctui_wm_weather_make();
+  w->location = ctui_wm_json_str(ctui_wm_json_get(s, "location"), NULL);
+  w->title = ctui_wm_json_str(ctui_wm_json_get(s, "title"), NULL);
+  const CTUI_WM_JSON *lat = ctui_wm_json_get(s, "lat");
+  const CTUI_WM_JSON *lon = ctui_wm_json_get(s, "lon");
+  w->have_coords = lat && lat->type == CTUI_WM_JSON_NUMBER && lon &&
+                   lon->type == CTUI_WM_JSON_NUMBER;
+  w->lat = ctui_wm_json_num(lat, 0);
+  w->lon = ctui_wm_json_num(lon, 0);
+  if (!w->have_coords && (!w->location || !w->location[0])) {
+    snprintf(err, cap, "weather: needs a \"location\" or \"lat\"/\"lon\"");
+    free(w);
+    return NULL;
+  }
+  const char *units = ctui_wm_json_str(ctui_wm_json_get(s, "units"), "metric");
+  if (strcmp(units, "metric") != 0 && strcmp(units, "imperial") != 0) {
+    snprintf(err, cap, "weather: \"units\" is \"metric\" or \"imperial\"");
+    free(w);
+    return NULL;
+  }
+  w->imperial = strcmp(units, "imperial") == 0;
+  w->days = (int)ctui_wm_json_num(ctui_wm_json_get(s, "days"), w->days);
+  if (w->days < 0 || w->days > CTUI_WM_WEATHER_MAX_DAYS) {
+    snprintf(err, cap, "weather: \"days\" goes from 0 to %d",
+             CTUI_WM_WEATHER_MAX_DAYS);
+    free(w);
+    return NULL;
+  }
+  w->refresh_min = (int)ctui_wm_json_num(ctui_wm_json_get(s, "refresh"),
+                                         w->refresh_min);
+  if (w->refresh_min < 5) {
+    snprintf(err, cap, "weather: \"refresh\" is at least 5 (minutes)");
+    free(w);
+    return NULL;
+  }
+  w->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), w->fg);
+  w->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), w->bg);
+  w->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), w->dim_fg);
+  CTUI_WIDGET *widget = new_widget(w, ctui_wm_weather_render);
+  ctui_wm_after_init(widget, ctui_wm_weather_setup);
+  return widget;
+}
+
 /* --- "tasks": the same windows as a dock row --- */
 
 static CTUI_WIDGET *build_tasks(const CTUI_WM_JSON *s, char *err,
@@ -472,6 +521,7 @@ static const struct {
     {"notifications", build_notifications}, {"tray", build_tray},
     {"windowlist", build_windowlist}, {"tasks", build_tasks},
     {"media", build_media},           {"volume", build_volume},
+    {"weather", build_weather},
     {"text", build_text},     {"label", build_label},
     {"clock", build_clock},   {"column", build_column},
     {"row", build_row},       {"terminal", build_terminal},

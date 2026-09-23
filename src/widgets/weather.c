@@ -1,0 +1,590 @@
+/* fork(), pipes and strcasecmp() are POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
+#include "widgets/weather.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <math.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/prctl.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define CTUI_WM_WEATHER_TICK_MS 15000
+#define CTUI_WM_WEATHER_RETRY_S 60
+#define CTUI_WM_WEATHER_TIMEOUT "20"
+
+CTUI_WM_WEATHER ctui_wm_weather_make(void) {
+  return (CTUI_WM_WEATHER){.days = 5,
+                           .refresh_min = 30,
+                           .fg = CTUI_COLOR_DEFAULT,
+                           .bg = CTUI_COLOR_DEFAULT,
+                           .dim_fg = CTUI_COLOR_BLUE,
+                           .code = -1,
+                           .pid = -1,
+                           .fd = -1};
+}
+
+/* --- open-meteo: URLs and replies --- */
+
+/* s percent-encoded (every byte but RFC 3986's unreserved ones) */
+static void url_encode(CTUI_WM_BUF *out, const char *s, size_t n) {
+  for (size_t i = 0; i < n; i++) {
+    unsigned char c = (unsigned char)s[i];
+    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+        (c >= '0' && c <= '9') || strchr("-_.~", c)) {
+      ctui_wm_buf_add(out, (const char *)&c, 1);
+    } else {
+      ctui_wm_buf_printf(out, "%%%02X", c);
+    }
+  }
+}
+
+/* "Springfield, US": the name before the comma, the qualifier after it
+ * (trimmed; "" if none) */
+static size_t split_location(const char *loc, const char **qual) {
+  const char *comma = strchr(loc, ',');
+  if (!comma) {
+    *qual = "";
+    return strlen(loc);
+  }
+  const char *q = comma + 1;
+  while (*q == ' ') {
+    q++;
+  }
+  *qual = q;
+  size_t n = (size_t)(comma - loc);
+  while (n > 0 && loc[n - 1] == ' ') {
+    n--;
+  }
+  return n;
+}
+
+void ctui_wm_weather_url(const CTUI_WM_WEATHER *w, CTUI_WM_BUF *out) {
+  if (!w->have_coords) {
+    const char *qual;
+    size_t n = split_location(w->location, &qual);
+    ctui_wm_buf_printf(out, "https://geocoding-api.open-meteo.com/v1/search"
+                            "?name=");
+    url_encode(out, w->location, n);
+    ctui_wm_buf_printf(out, "&count=%d&language=en&format=json",
+                       qual[0] ? 10 : 1);
+    return;
+  }
+  int days = w->days > 0 ? w->days : 1;
+  ctui_wm_buf_printf(
+      out,
+      "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
+      "&current=temperature_2m,apparent_temperature,relative_humidity_2m,"
+      "weather_code,wind_speed_10m,wind_direction_10m,is_day"
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min,"
+      "precipitation_probability_max&timezone=auto&forecast_days=%d%s",
+      w->lat, w->lon, days,
+      w->imperial ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
+}
+
+static int fail(CTUI_WM_WEATHER *w, const char *why) {
+  snprintf(w->error, sizeof w->error, "%s", why);
+  return -1;
+}
+
+static int matches(const CTUI_WM_JSON *r, const char *qual) {
+  static const char *const keys[] = {"country_code", "country", "admin1",
+                                     "admin2"};
+  for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
+    const char *v = ctui_wm_json_str(ctui_wm_json_get(r, keys[i]), NULL);
+    if (v && strcasecmp(v, qual) == 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+int ctui_wm_weather_geocode(CTUI_WM_WEATHER *w, const char *reply) {
+  char err[128];
+  CTUI_WM_JSON *doc = ctui_wm_json_parse(reply, err, sizeof err);
+  if (!doc) {
+    return fail(w, "bad reply");
+  }
+  const CTUI_WM_JSON *results = ctui_wm_json_get(doc, "results");
+  const CTUI_WM_JSON *pick = NULL;
+  if (results && results->type == CTUI_WM_JSON_ARRAY && results->count) {
+    const char *qual;
+    split_location(w->location, &qual);
+    pick = &results->items[0];
+    for (int i = 0; qual[0] && i < results->count; i++) {
+      if (matches(&results->items[i], qual)) {
+        pick = &results->items[i];
+        break;
+      }
+    }
+  }
+  const CTUI_WM_JSON *lat = ctui_wm_json_get(pick, "latitude");
+  const CTUI_WM_JSON *lon = ctui_wm_json_get(pick, "longitude");
+  if (!lat || lat->type != CTUI_WM_JSON_NUMBER || !lon ||
+      lon->type != CTUI_WM_JSON_NUMBER) {
+    char why[128];
+    snprintf(why, sizeof why, "no place \"%s\"", w->location);
+    ctui_wm_json_free(doc);
+    return fail(w, why);
+  }
+  w->lat = lat->number;
+  w->lon = lon->number;
+  w->have_coords = 1;
+  snprintf(w->place, sizeof w->place, "%s",
+           ctui_wm_json_str(ctui_wm_json_get(pick, "name"), w->location));
+  ctui_wm_json_free(doc);
+  return 0;
+}
+
+static int round_num(const CTUI_WM_JSON *v, int fallback) {
+  if (!v || v->type != CTUI_WM_JSON_NUMBER) {
+    return fallback;
+  }
+  return (int)lround(v->number);
+}
+
+/* array[i] of a daily series, NULL past its end */
+static const CTUI_WM_JSON *at(const CTUI_WM_JSON *arr, int i) {
+  if (!arr || arr->type != CTUI_WM_JSON_ARRAY || i >= arr->count) {
+    return NULL;
+  }
+  return &arr->items[i];
+}
+
+int ctui_wm_weather_load(CTUI_WM_WEATHER *w, const char *reply, time_t now) {
+  char err[128];
+  CTUI_WM_JSON *doc = ctui_wm_json_parse(reply, err, sizeof err);
+  if (!doc) {
+    return fail(w, "bad reply");
+  }
+  const CTUI_WM_JSON *cur = ctui_wm_json_get(doc, "current");
+  const CTUI_WM_JSON *temp = ctui_wm_json_get(cur, "temperature_2m");
+  if (!temp || temp->type != CTUI_WM_JSON_NUMBER) {
+    /* open-meteo's own errors: {"error":true,"reason":"..."} */
+    const char *reason =
+        ctui_wm_json_str(ctui_wm_json_get(doc, "reason"), "bad reply");
+    fail(w, reason);
+    ctui_wm_json_free(doc);
+    return -1;
+  }
+  w->temp = round_num(temp, 0);
+  w->feels = round_num(ctui_wm_json_get(cur, "apparent_temperature"), w->temp);
+  w->humidity = round_num(ctui_wm_json_get(cur, "relative_humidity_2m"), -1);
+  w->code = round_num(ctui_wm_json_get(cur, "weather_code"), -1);
+  w->is_day = round_num(ctui_wm_json_get(cur, "is_day"), 1);
+  w->wind = round_num(ctui_wm_json_get(cur, "wind_speed_10m"), -1);
+  w->wind_dir = round_num(ctui_wm_json_get(cur, "wind_direction_10m"), -1);
+
+  const CTUI_WM_JSON *units = ctui_wm_json_get(doc, "current_units");
+  snprintf(w->temp_unit, sizeof w->temp_unit, "%s",
+           ctui_wm_json_str(ctui_wm_json_get(units, "temperature_2m"), "°"));
+  const char *wind_unit =
+      ctui_wm_json_str(ctui_wm_json_get(units, "wind_speed_10m"), "");
+  /* open-meteo spells it "mp/h" */
+  snprintf(w->wind_unit, sizeof w->wind_unit, "%s",
+           strcmp(wind_unit, "mp/h") == 0 ? "mph" : wind_unit);
+
+  const CTUI_WM_JSON *daily = ctui_wm_json_get(doc, "daily");
+  const CTUI_WM_JSON *dates = ctui_wm_json_get(daily, "time");
+  const CTUI_WM_JSON *code = ctui_wm_json_get(daily, "weather_code");
+  const CTUI_WM_JSON *tmax = ctui_wm_json_get(daily, "temperature_2m_max");
+  const CTUI_WM_JSON *tmin = ctui_wm_json_get(daily, "temperature_2m_min");
+  const CTUI_WM_JSON *rain =
+      ctui_wm_json_get(daily, "precipitation_probability_max");
+  w->day_count = 0;
+  for (int i = 0; w->day_count < CTUI_WM_WEATHER_MAX_DAYS; i++) {
+    const char *date = ctui_wm_json_str(at(dates, i), NULL);
+    if (!date) {
+      break;
+    }
+    CTUI_WM_WEATHER_DAY *d = &w->day[w->day_count];
+    if (sscanf(date, "%d-%d-%d", &d->year, &d->month, &d->mday) != 3) {
+      continue;
+    }
+    d->code = round_num(at(code, i), -1);
+    d->tmax = round_num(at(tmax, i), 0);
+    d->tmin = round_num(at(tmin, i), 0);
+    d->precip = round_num(at(rain, i), -1);
+    w->day_count++;
+  }
+  ctui_wm_json_free(doc);
+
+  if (!w->place[0] || w->title) {
+    if (w->title) {
+      snprintf(w->place, sizeof w->place, "%s", w->title);
+    } else {
+      snprintf(w->place, sizeof w->place, "%.2f, %.2f", w->lat, w->lon);
+    }
+  }
+  w->loaded = 1;
+  w->updated = now;
+  w->error[0] = '\0';
+  return 0;
+}
+
+void ctui_wm_weather_describe(int code, int is_day, const char **glyph,
+                              const char **text, unsigned char *color) {
+  /* WMO 4677 as open-meteo uses it. The glyphs are all text-presentation
+   * (1 column) so they line up and take the color. */
+  static const struct {
+    int code;
+    const char *glyph, *text;
+    unsigned char color;
+  } table[] = {
+      {0, "☀", "Clear", CTUI_COLOR_YELLOW},
+      {1, "🌤", "Mainly clear", CTUI_COLOR_YELLOW},
+      {2, "🌥", "Partly cloudy", CTUI_COLOR_DEFAULT},
+      {3, "☁", "Overcast", CTUI_COLOR_DEFAULT},
+      {45, "🌫", "Fog", CTUI_COLOR_DEFAULT},
+      {48, "🌫", "Rime fog", CTUI_COLOR_DEFAULT},
+      {51, "🌦", "Light drizzle", CTUI_COLOR_BLUE},
+      {53, "🌦", "Drizzle", CTUI_COLOR_BLUE},
+      {55, "🌦", "Dense drizzle", CTUI_COLOR_BLUE},
+      {56, "🌧", "Freezing drizzle", CTUI_COLOR_CYAN},
+      {57, "🌧", "Freezing drizzle", CTUI_COLOR_CYAN},
+      {61, "🌧", "Light rain", CTUI_COLOR_BLUE},
+      {63, "🌧", "Rain", CTUI_COLOR_BLUE},
+      {65, "🌧", "Heavy rain", CTUI_COLOR_BLUE},
+      {66, "🌧", "Freezing rain", CTUI_COLOR_CYAN},
+      {67, "🌧", "Freezing rain", CTUI_COLOR_CYAN},
+      {71, "🌨", "Light snow", CTUI_COLOR_WHITE},
+      {73, "🌨", "Snow", CTUI_COLOR_WHITE},
+      {75, "🌨", "Heavy snow", CTUI_COLOR_WHITE},
+      {77, "🌨", "Snow grains", CTUI_COLOR_WHITE},
+      {80, "🌦", "Light showers", CTUI_COLOR_BLUE},
+      {81, "🌦", "Showers", CTUI_COLOR_BLUE},
+      {82, "🌧", "Heavy showers", CTUI_COLOR_BLUE},
+      {85, "🌨", "Snow showers", CTUI_COLOR_WHITE},
+      {86, "🌨", "Snow showers", CTUI_COLOR_WHITE},
+      {95, "🌩", "Thunderstorm", CTUI_COLOR_MAGENTA},
+      {96, "⛈", "Thunderstorm, hail", CTUI_COLOR_MAGENTA},
+      {99, "⛈", "Thunderstorm, hail", CTUI_COLOR_MAGENTA},
+  };
+  *glyph = "?";
+  *text = "";
+  *color = CTUI_COLOR_DEFAULT;
+  for (size_t i = 0; i < sizeof table / sizeof *table; i++) {
+    if (table[i].code == code) {
+      *glyph = table[i].glyph;
+      *text = table[i].text;
+      *color = table[i].color;
+      break;
+    }
+  }
+  if (!is_day && code >= 0 && code <= 1) {
+    *glyph = "☾";
+    *color = CTUI_COLOR_DEFAULT;
+  }
+}
+
+/* --- rendering --- */
+
+/* s cut to width columns, at (row, col); returns the columns used */
+static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
+                   const char *s, int width, unsigned char fg,
+                   unsigned char bg) {
+  if (width <= 0) {
+    return 0;
+  }
+  int w;
+  size_t n = ctui_utf8_prefix(s, width, &w);
+  char buf[n + 1];
+  memcpy(buf, s, n);
+  buf[n] = '\0';
+  ctui_widget_puts(self, comp, row, col, buf, fg, bg);
+  return w;
+}
+
+/* the glyph in a 2-column cell, whatever its own width */
+static void put_glyph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                      int col, int code, int is_day, unsigned char bg) {
+  const char *glyph, *text;
+  unsigned char color;
+  ctui_wm_weather_describe(code, is_day, &glyph, &text, &color);
+  put_cut(self, comp, row, col, glyph, self->w - col, color, bg);
+}
+
+/* Sakamoto's day of the week, 0 = Sunday */
+static int weekday(int y, int m, int d) {
+  static const int t[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
+  if (m < 1 || m > 12) {
+    return 0;
+  }
+  y -= m < 3;
+  return (y + y / 4 - y / 100 + y / 400 + t[m - 1] + d) % 7;
+}
+
+static const char *compass(int deg) {
+  static const char *const dirs[] = {"N", "NE", "E", "SE",
+                                     "S", "SW", "W", "NW"};
+  return dirs[((deg % 360 + 360) % 360 * 2 + 45) / 90 % 8];
+}
+
+static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                          CTUI_WM_WEATHER *w) {
+  char when[16] = "";
+  struct tm tm;
+  if (localtime_r(&w->updated, &tm)) {
+    strftime(when, sizeof when, "%H:%M", &tm);
+  }
+  if (w->error[0]) {
+    strcat(when, " !");
+  }
+  int ww = (int)strlen(when);
+  int room = self->w - ww - 1;
+  put_cut(self, comp, 0, 0, w->place, room > 0 ? room : self->w, w->fg,
+          w->bg);
+  if (room > 0) {
+    put_cut(self, comp, 0, self->w - ww, when, ww, w->dim_fg, w->bg);
+  }
+}
+
+static void render_day(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                       CTUI_WM_WEATHER *w, int row, int i) {
+  static const char *const names[] = {"Sun", "Mon", "Tue", "Wed",
+                                      "Thu", "Fri", "Sat"};
+  const CTUI_WM_WEATHER_DAY *d = &w->day[i];
+  put_cut(self, comp, row, 0,
+          i == 0 ? "Today" : names[weekday(d->year, d->month, d->mday)],
+          self->w, w->fg, w->bg);
+  put_glyph(self, comp, row, 6, d->code, 1, w->bg);
+  char lo[16], hi[16];
+  snprintf(lo, sizeof lo, "%3d°", d->tmin);
+  snprintf(hi, sizeof hi, " %3d°", d->tmax);
+  int col = 8;
+  col += put_cut(self, comp, row, col, lo, self->w - col, w->dim_fg, w->bg);
+  col += put_cut(self, comp, row, col, hi, self->w - col, w->fg, w->bg);
+  if (d->precip > 0) {
+    char p[16];
+    snprintf(p, sizeof p, "%d%%", d->precip);
+    int pw = (int)strlen(p);
+    if (col + 2 + pw <= self->w) {
+      put_cut(self, comp, row, self->w - pw, p, pw, w->dim_fg, w->bg);
+    }
+  }
+}
+
+void ctui_wm_weather_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  CTUI_WM_WEATHER *w = self->widget_data;
+  if (self->w <= 0 || self->h <= 0) {
+    return;
+  }
+  if (!w->loaded) {
+    const char *msg = w->error[0] ? w->error : "weather…";
+    if (self->h < 2) {
+      put_cut(self, comp, 0, 0, msg, self->w, w->dim_fg, w->bg);
+      return;
+    }
+    put_cut(self, comp, 0, 0,
+            w->location ? w->location : (w->title ? w->title : "weather"),
+            self->w, w->fg, w->bg);
+    put_cut(self, comp, 1, 0, msg, self->w, w->dim_fg, w->bg);
+    return;
+  }
+
+  const char *glyph, *text;
+  unsigned char color;
+  ctui_wm_weather_describe(w->code, w->is_day, &glyph, &text, &color);
+  char temp[32];
+  snprintf(temp, sizeof temp, "%d%s", w->temp, w->temp_unit);
+  if (self->h < 2) {
+    /* ☁ 17°C */
+    put_glyph(self, comp, 0, 0, w->code, w->is_day, w->bg);
+    put_cut(self, comp, 0, 2, temp, self->w - 2,
+            w->error[0] ? w->dim_fg : w->fg, w->bg);
+    return;
+  }
+
+  render_header(self, comp, w);
+  /* ☁ 17°C  Overcast */
+  put_glyph(self, comp, 1, 0, w->code, w->is_day, w->bg);
+  int col = 2 + put_cut(self, comp, 1, 2, temp, self->w - 2, w->fg, w->bg);
+  put_cut(self, comp, 1, col + 2, text, self->w - col - 2, w->fg, w->bg);
+  int row = 2;
+  if (self->h > row) {
+    /* feels 15°  💧 50%  4 km/h SW */
+    CTUI_WM_BUF b = {0};
+    ctui_wm_buf_printf(&b, "feels %d°", w->feels);
+    if (w->humidity >= 0) {
+      ctui_wm_buf_printf(&b, "  💧%d%%", w->humidity);
+    }
+    if (w->wind >= 0) {
+      ctui_wm_buf_printf(&b, "  %d %s", w->wind, w->wind_unit);
+      if (w->wind_dir >= 0 && w->wind > 0) {
+        ctui_wm_buf_printf(&b, " %s", compass(w->wind_dir));
+      }
+    }
+    put_cut(self, comp, row++, 0, b.s, self->w, w->dim_fg, w->bg);
+    free(b.s);
+  }
+  int shown = w->days < w->day_count ? w->days : w->day_count;
+  if (shown > 0 && self->h - row >= 2) {
+    row++; /* a gap before the days, while there's room for one */
+  }
+  for (int i = 0; i < shown && row < self->h; i++) {
+    render_day(self, comp, w, row++, i);
+  }
+}
+
+/* --- fetching: one curl child at a time --- */
+
+static void schedule(CTUI_WM_WEATHER *w, int ok) {
+  time_t now = time(NULL);
+  int refresh = w->refresh_min * 60;
+  if (ok) {
+    w->backoff_s = 0;
+    w->next_due = now + refresh;
+    return;
+  }
+  w->backoff_s = w->backoff_s ? w->backoff_s * 2 : CTUI_WM_WEATHER_RETRY_S;
+  if (w->backoff_s > refresh) {
+    w->backoff_s = refresh;
+  }
+  w->next_due = now + w->backoff_s;
+}
+
+static int handle_output(CTUI_WIDGET *self, CTUI_EVENT *ev);
+
+static void start_fetch(CTUI_WIDGET *self) {
+  CTUI_WM_WEATHER *w = self->widget_data;
+  if (w->pid > 0) {
+    return;
+  }
+  CTUI_WM_BUF url = {0};
+  ctui_wm_weather_url(w, &url);
+  int fds[2];
+  if (pipe(fds) != 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:WEATHER] - pipe: %s\n", strerror(errno));
+    free(url.s);
+    schedule(w, 0);
+    return;
+  }
+  pid_t parent = getpid();
+  pid_t pid = fork();
+  if (pid == 0) {
+    prctl(PR_SET_PDEATHSIG, SIGTERM);
+    if (getppid() != parent) {
+      _exit(1);
+    }
+    int null = open("/dev/null", O_RDWR);
+    dup2(null, 0);
+    dup2(fds[1], 1);
+    dup2(null, 2);
+    execlp("curl", "curl", "-sfL", "--max-time", CTUI_WM_WEATHER_TIMEOUT,
+           url.s, (char *)NULL);
+    _exit(127);
+  }
+  close(fds[1]);
+  if (pid < 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:WEATHER] - fork: %s\n", strerror(errno));
+    close(fds[0]);
+    free(url.s);
+    schedule(w, 0);
+    return;
+  }
+  fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+  ctui_logf(E_INF, "[CTUI_WM:WEATHER] - fetching %s @ tick %d\n", url.s,
+            ctui_tick_advance());
+  free(url.s);
+  w->stage = w->have_coords ? CTUI_WM_WEATHER_FORECAST
+                            : CTUI_WM_WEATHER_GEOCODE;
+  w->pid = pid;
+  w->fd = fds[0];
+  w->out.len = 0;
+  if (w->out.s) {
+    w->out.s[0] = '\0';
+  }
+  w->watch = ctui_io_watch(w->fd, CTUI_IO_READ, self, handle_output);
+}
+
+/* the child is done: its reply goes to the stage it was for */
+static int finish_fetch(CTUI_WIDGET *self) {
+  CTUI_WM_WEATHER *w = self->widget_data;
+  ctui_io_unwatch(w->watch);
+  w->watch = NULL;
+  close(w->fd);
+  w->fd = -1;
+  int status = 0;
+  while (waitpid(w->pid, &status, 0) < 0 && errno == EINTR) {
+  }
+  w->pid = -1;
+  CTUI_WM_WEATHER_STAGE stage = w->stage;
+  w->stage = CTUI_WM_WEATHER_IDLE;
+
+  int ok;
+  if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+    int code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    snprintf(w->error, sizeof w->error,
+             code == 127 ? "no curl" : "offline (curl %d)", code);
+    ok = 0;
+  } else if (stage == CTUI_WM_WEATHER_GEOCODE) {
+    ok = ctui_wm_weather_geocode(w, w->out.s ? w->out.s : "") == 0;
+    if (ok) {
+      ctui_logf(E_INF, "[CTUI_WM:WEATHER] - \"%s\" is %s at %.4f, %.4f\n",
+                w->location, w->place, w->lat, w->lon);
+      start_fetch(self);
+      return 0;
+    }
+  } else {
+    ok = ctui_wm_weather_load(w, w->out.s ? w->out.s : "", time(NULL)) == 0;
+  }
+  if (!ok) {
+    ctui_logf(E_WRN, "[CTUI_WM:WEATHER] - fetch failed: %s\n", w->error);
+  }
+  schedule(w, ok);
+  return 1;
+}
+
+static int handle_output(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)ev;
+  CTUI_WM_WEATHER *w = self->widget_data;
+  if (w->fd < 0) {
+    return 0;
+  }
+  char buf[16384];
+  ssize_t got = read(w->fd, buf, sizeof buf);
+  if (got < 0 && (errno == EINTR || errno == EAGAIN)) {
+    return 0;
+  }
+  if (got <= 0) {
+    return finish_fetch(self);
+  }
+  ctui_wm_buf_add(&w->out, buf, (size_t)got);
+  return 0;
+}
+
+static int handle_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)ev;
+  CTUI_WM_WEATHER *w = self->widget_data;
+  /* wall-clock time, so a resume from suspend refreshes soon */
+  if (w->pid < 0 && time(NULL) >= w->next_due) {
+    start_fetch(self);
+  }
+  return 0;
+}
+
+static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  CTUI_WM_WEATHER *w = self->widget_data;
+  CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (m->action != CTUI_MOUSE_PRESS || m->button != 0 ||
+      !ctui_widget_contains(self, m->row, m->col)) {
+    return 0;
+  }
+  w->backoff_s = 0;
+  start_fetch(self);
+  return 0;
+}
+
+void ctui_wm_weather_setup(CTUI_WIDGET *self) {
+  CTUI_WM_WEATHER *w = self->widget_data;
+  ctui_mouse_enable(0);
+  ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
+  w->timer = ctui_timer_register(CTUI_WM_WEATHER_TICK_MS, self, handle_tick);
+  start_fetch(self);
+}

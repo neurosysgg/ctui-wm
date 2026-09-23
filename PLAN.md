@@ -14,7 +14,7 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl); all verified live on DP-1 with the user clicking. Rest: see Handoff |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl); all verified live on DP-1 with the user clicking. Rest: see Handoff |
 | 6-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -496,15 +496,15 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, session 8: **phase 5 is under way**. The KWin
+State as of 2026-09-23, session 9: **phase 5 is under way**. The KWin
 bridge, the `windowlist` widget, the `tasks` dock row and the `media`
 widget are done (session 7, see "Phase 5 window list" and "Phase 5
 media" below), committed as `b289088`, `0806151`, `1844402`. Session 8
-added `volume` (see "Phase 5 volume"). Phase 4 is done: notifications (session 4), the SNI tray host and
+added `volume` (see "Phase 5 volume", committed as `ea84188`), session 9
+`weather` (see "Phase 5 weather"). Phase 4 is done: notifications (session 4), the SNI tray host and
 the OSD (session 5), tray menus (session 6), and the phase-end bench
 (`mem.jsonl`, see "Resource usage"). **Next, phase 5 continued**, in
-this suggested order: weather
-(a `curl` child in the zone), then network/battery/bluetooth/kdeconnect,
+this suggested order: network/battery/bluetooth/kdeconnect,
 then icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
 tray, window list and tasks. Clipboard history needs a klipper
 replacement and is the largest piece; it goes last. Phase 3 polish
@@ -1007,6 +1007,47 @@ Fixes that came out of it (all in place):
   volume` showed up at once, and a stream ending dropped its rows. No
   zombies, no pactl left after SIGTERM, idle 0 CPU, 3.5 MB RSS supervisor.
   The user checked wheel/mute/bar on the real output and a Zen stream.
+
+### Phase 5 weather: what exists (session 9, verified)
+
+- `src/widgets/weather.c` (`"widget": "weather"`), all in the zone
+  process: no supervisor role, since there's nothing to share (two
+  weather widgets just fetch twice). open-meteo.com: free, no key, JSON.
+  wttr.in was the other candidate; it's slower and often rate-limited.
+  - A `curl -sfL --max-time 20` child per fetch (`PR_SET_PDEATHSIG`,
+    stdin/stderr on /dev/null), its stdout pipe watched with
+    `ctui_io_watch()`. At EOF the widget `waitpid()`s that pid (the zone
+    has no other children) and parses. Exit 127 = "no curl".
+  - `"location"` is geocoded once (`geocoding-api.open-meteo.com/v1/
+    search?name=`, the part before a comma). A qualifier after the comma
+    picks the result whose `country_code`/`country`/`admin1`/`admin2`
+    matches, else the first. `"lat"`/`"lon"` skip the lookup. The
+    forecast asks for `current=` (temperature, feels-like, humidity, WMO
+    code, wind, is_day) and `daily=` (code, min/max, precipitation
+    probability max) with `timezone=auto`, so day 0 is today *at the
+    place*.
+  - A 15 s ctui timer compares **wall-clock** time against the next due
+    time (after a resume from suspend, a refresh comes within 15 s).
+    Success: `refresh` minutes (default 30). Failure: 1, 2, 4 ... min,
+    capped at `refresh`, and the last forecast stays (a `!` after the
+    header time). A click fetches now.
+- Facts: imperial wind comes back as `"mp/h"` (shown as mph);
+  `precipitation_probability_max` can be `null` (shown as nothing). Weather
+  glyphs with Emoji_Presentation are 2 wide, the rest 1, and ctui drops
+  VS16 (zero-width), so only width-1 text glyphs are used: ☀ 🌤 🌥 ☁ 🌫 🌦
+  🌧 🌨 🌩 ⛈, ☾ for clear nights. kitty takes them from whatever fallback
+  font has them: ☁ from DejaVu came out visibly smaller than Noto Sans
+  Symbols 2's 🌦 (the user noticed). The zone's `"kitty": {"symbol_map":
+  "U+2600-U+2601,U+26C8,U+1F324-U+1F32B Noto Sans Symbols 2"}` fixes it
+  (the user confirmed), and the example config carries it. ☾ isn't in
+  that font.
+- `tests/weather_test.c`: URLs (encoding, qualifier, units), geocoding
+  picks, forecast parsing (rounding, nulls, API errors keep the last
+  data), both layouts and the empty/error states.
+- Verified: headless (`pty_harness`) against the live API with four
+  widgets (name, lat/lon + imperial, an unknown place, a qualifier), and
+  without curl on PATH. Live on DP-1: the user saw it render and a click
+  refresh. No curl left behind after SIGTERM.
 
 ### Idea from the os-panel finding (not planned yet)
 

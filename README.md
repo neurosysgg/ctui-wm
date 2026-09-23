@@ -19,10 +19,10 @@ containers, and `terminal`, a multiplexer of real kitty windows with a
 ctui tab strip on every tab. Phase 4 is done: the notification server
 (popups plus a `notifications` history widget), the system tray (a
 `tray` widget with the items' menus) and the OSD. Phase 5 has started:
-`windowlist` and `tasks` (via a KWin script bridge), `media` (MPRIS) and
-`volume` (pactl) exist, and the rest of the
-widgets aren't built yet, so `config.example.json` uses a text
-placeholder for the weather. Needs libsystemd (sd-bus) as well as `../ctui`.
+`windowlist` and `tasks` (via a KWin script bridge), `media` (MPRIS),
+`volume` (pactl) and `weather` (open-meteo) exist; network, battery,
+bluetooth, icons and clipboard history don't yet. Needs libsystemd
+(sd-bus) and `curl` as well as `../ctui`.
 
 ## Build and try
 
@@ -214,6 +214,34 @@ Known limits (fine for now, see PLAN.md "Phase 5 volume"): a volume change
 sets every channel to the same level, so a balance set elsewhere is lost,
 and switching the default device steps through every device of that kind
 one click at a time (no list to pick from).
+
+### Weather
+
+A `"widget": "weather"` shows [open-meteo](https://open-meteo.com)'s
+forecast (free, no API key), fetched by a `curl` child of the zone itself:
+no supervisor service needed. `"location": "Berlin"` is looked up once
+with open-meteo's geocoding; `"Springfield, US"` picks the result whose
+country code, country or region matches the part after the comma. Or give
+`"lat"` and `"lon"` and skip the lookup.
+
+With 2+ rows: the place and the time of the last update, then `☁ 17°C
+Overcast`, then feels-like, humidity and wind, then (after a blank row
+while there's room) one row per day: `Thu   🌦  13°  16°   83%` (low, high,
+chance of rain when above 0). With 1 row: `☁ 17°C`. A click refreshes
+now. A failed fetch keeps the last forecast and puts a `!` after the time;
+it retries after 1, 2, 4 ... minutes, never more than `refresh` apart.
+
+Settings: `title` (shown instead of the place's name), `units`
+(`"metric"` or `"imperial"`), `days` (rows at most, today first, default
+5, 0-16), `refresh` (minutes between fetches, default 30, at least 5),
+`fg`, `bg`, `dim_fg`. The glyph's color follows the condition (sun
+yellow, rain blue, snow white, storms magenta, clouds and fog the default).
+
+The glyphs are one column wide, and kitty picks them from whatever
+fallback font has them, so they can differ in size (DejaVu's ☁ is smaller
+than Noto's 🌦). Pin them to one font in the zone's `"kitty"`:
+`"symbol_map": "U+2600-U+2601,U+26C8,U+1F324-U+1F32B Noto Sans Symbols 2"`
+(as `config.example.json` does). The clear-night ☾ isn't in that font.
 
 ### The `terminal` zone
 

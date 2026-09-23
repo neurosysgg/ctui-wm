@@ -22,6 +22,9 @@
         "widgets": {
           "rect": { "x": "0.4%", "y": "1.6%", "w": "16.2%", "h": "91%" },
           "layer": "bottom",
+          // the weather glyphs from one font, so they're all one size
+          // (without it ☁ falls back to DejaVu and comes out smaller)
+          "kitty": { "symbol_map": "U+2600-U+2601,U+26C8,U+1F324-U+1F32B Noto Sans Symbols 2" },
           "content": {
             "widget": "column",
             "children": [
@@ -44,8 +47,11 @@
               // name = next device becomes the default. "show": ["output",
               // "input", "streams"], "step": 5, "max": 100
               { "widget": "volume", "size": 8 },
-              // placeholder until the weather widget lands (PLAN.md phase 5)
-              { "widget": "text", "text": "weather" },
+              // open-meteo.com via curl, no API key: the place, now, then a
+              // row per day. Click = refresh. "location": "Springfield, US"
+              // picks among namesakes, or "lat"/"lon" instead; "title",
+              // "units": "metric" | "imperial", "days": 5, "refresh": 30 (min)
+              { "widget": "weather", "location": "Berlin" },
             ],
           },
         },
