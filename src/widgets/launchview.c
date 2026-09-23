@@ -4,6 +4,7 @@
 #include "widgets/launchview.h"
 
 #include "config.h"
+#include "widgets/icon.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +27,11 @@ CTUI_WM_LAUNCHVIEW ctui_wm_launchview_make(void) {
 }
 
 void ctui_wm_launchview_free(CTUI_WM_LAUNCHVIEW *lv) {
+  for (int i = 0; i < lv->icon_count; i++) {
+    free(lv->icons[i].name);
+    free(lv->icons[i].path);
+  }
+  free(lv->icons);
   ctui_wm_zcomp_stop(&lv->zsh);
   ctui_wm_launcher_free(&lv->l);
 }
@@ -57,10 +63,27 @@ static long now_ms(void) {
   return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
 }
 
+/* the cursor as a byte offset (kept as the bytes after it, so 0 is the
+ * end whatever the input) */
+static size_t cursor(const CTUI_WM_LAUNCHVIEW *lv) {
+  size_t len = strlen(lv->input);
+  return lv->after < len ? len - lv->after : 0;
+}
+
+/* the input up to the cursor: what completes */
+static void head(const CTUI_WM_LAUNCHVIEW *lv, char *out) {
+  size_t n = cursor(lv);
+  memcpy(out, lv->input, n);
+  out[n] = '\0';
+}
+
 /* the list for the input as it is, zsh's answer or not */
 static void list_now(CTUI_WM_LAUNCHVIEW *lv) {
-  ctui_wm_launcher_complete(&lv->l, lv->input);
-  lv->sel = lv->l.arg_mode || lv->l.cand_count == 0 ? -1 : 0;
+  char h[sizeof lv->input];
+  head(lv, h);
+  ctui_wm_launcher_complete(&lv->l, h);
+  lv->sel =
+      lv->l.arg_mode || lv->after || lv->l.cand_count == 0 ? -1 : 0;
   lv->top = 0;
 }
 
@@ -101,17 +124,19 @@ static int handle_zsh_timer(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 
 void ctui_wm_launchview_refresh(CTUI_WM_LAUNCHVIEW *lv) {
   lv->l.now = (long)time(NULL);
-  if (lv->l.zsh && ctui_wm_launcher_arg_start(lv->input) >= 0) {
+  char h[sizeof lv->input];
+  head(lv, h);
+  if (lv->l.zsh && ctui_wm_launcher_arg_start(h) >= 0) {
     CTUI_WM_ZCOMP *z = &lv->zsh;
-    if (z->answered && strcmp(z->line, lv->input) == 0) {
+    if (z->answered && strcmp(z->line, h) == 0) {
       stop_waiting(lv);
       list_now(lv);
-      ctui_wm_launcher_add_zsh(&lv->l, lv->input, z->rows);
+      ctui_wm_launcher_add_zsh(&lv->l, h, z->rows);
       return;
     }
     /* not yet ready: the rc's end asks again */
-    if (!z->busy || strcmp(z->line, lv->input) != 0) {
-      ctui_wm_zcomp_ask(z, lv->input);
+    if (!z->busy || strcmp(z->line, h) != 0) {
+      ctui_wm_zcomp_ask(z, h);
     }
     if (!lv->zsh_pending) {
       lv->zsh_pending = 1;
@@ -161,7 +186,35 @@ static int handle_zsh(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return !lv->zsh_pending;
 }
 
+/* the icon slot for an Icon= name, added if it's new (NULL: no name) */
+static int icon_slot(CTUI_WM_LAUNCHVIEW *lv, const char *name) {
+  if (!name || !*name) {
+    return -1;
+  }
+  for (int i = 0; i < lv->icon_count; i++) {
+    if (strcmp(lv->icons[i].name, name) == 0) {
+      return i;
+    }
+  }
+  lv->icons =
+      realloc(lv->icons, (size_t)(lv->icon_count + 1) * sizeof *lv->icons);
+  lv->icons[lv->icon_count].name = strdup(name);
+  lv->icons[lv->icon_count].path = NULL;
+  return lv->icon_count++;
+}
+
 int ctui_wm_launchview_load(CTUI_WM_LAUNCHVIEW *lv, const CTUI_WM_JSON *msg) {
+  const CTUI_WM_JSON *icons = ctui_wm_json_get(msg, "launcher_icons");
+  if (icons && icons->type == CTUI_WM_JSON_OBJECT) {
+    for (int i = 0; i < icons->count; i++) {
+      int k = icon_slot(lv, icons->keys[i]);
+      if (k >= 0) {
+        free(lv->icons[k].path);
+        lv->icons[k].path = strdup(ctui_wm_json_str(&icons->items[i], ""));
+      }
+    }
+    return 1;
+  }
   const CTUI_WM_JSON *h = ctui_wm_json_get(msg, "launcher");
   if (!h || !ctui_wm_launcher_hist_load(&lv->l, h)) {
     return 0;
@@ -215,8 +268,11 @@ void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   int end = self->w - (int)strlen(count) - 1;
   ctui_widget_puts(self, comp, 0, 0, "\xe2\x80\xba ", lv->prompt_fg,
                    lv->bg); /* › */
-  const char *shown = lv->input;
-  while (*shown && ctui_utf8_width(shown) > end - 2) {
+  /* scrolled so the cursor (a column of its own) stays visible */
+  char h[sizeof lv->input];
+  head(lv, h);
+  const char *shown = h;
+  while (*shown && ctui_utf8_width(shown) > end - 3) {
     shown++;
     while ((*shown & 0xc0) == 0x80) {
       shown++;
@@ -225,6 +281,8 @@ void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   int col = put_cut(self, comp, 0, 2, end, shown, lv->fg, lv->bg);
   ctui_widget_puts(self, comp, 0, col, "\xe2\x96\x8f", lv->prompt_fg,
                    lv->bg); /* ▏ the cursor */
+  put_cut(self, comp, 0, col + 1, end, lv->input + cursor(lv), lv->fg,
+          lv->bg);
   put_cut(self, comp, 0, end, self->w, count, lv->dim_fg, lv->bg);
 
   int hint_row = lv->hints && self->h >= 5 ? self->h - 1 : -1;
@@ -258,6 +316,21 @@ void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (lv->top < 0) {
     lv->top = 0;
   }
+  /* apps get their icon; the labels line up behind an icon column once a
+   * visible one has one */
+  unsigned int ids[lv->list_rows > 0 ? lv->list_rows : 1];
+  int text_col = 2;
+  for (int r = 0; r < lv->list_rows && lv->top + r < lv->l.cand_count; r++) {
+    const CTUI_WM_CAND *c = &lv->l.cands[lv->top + r];
+    int k = c->kind == CTUI_WM_CAND_APP
+                ? icon_slot(lv, lv->l.apps.apps[c->app].icon)
+                : -1;
+    ids[r] = k >= 0 && lv->icons[k].path ? ctui_wm_icon_id(lv->icons[k].path)
+                                         : 0;
+    if (ids[r]) {
+      text_col = 2 + CTUI_WM_ICON_COLS + 1;
+    }
+  }
   for (int r = 0; r < lv->list_rows && lv->top + r < lv->l.cand_count; r++) {
     int i = lv->top + r, row = lv->list_row + r;
     const CTUI_WM_CAND *c = &lv->l.cands[i];
@@ -267,10 +340,41 @@ void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     if (selected) {
       fill(self, comp, row, bg);
     }
-    int after = put_cut(self, comp, row, 2, self->w - 1, c->label, fg, bg);
+    ctui_wm_icon_put(self, comp, row, 2, ids[r], bg);
+    int after =
+        put_cut(self, comp, row, text_col, self->w - 1, c->label, fg, bg);
     put_cut(self, comp, row, after + 2, self->w - 1, c->detail,
             selected ? fg : lv->dim_fg, bg);
   }
+  if (ctui_wm_icon_enabled() && ctui_wm_hubconn_connected(&lv->conn)) {
+    char *req = ctui_wm_launchview_icon_request(lv);
+    if (req) {
+      ctui_wm_hubconn_send(&lv->conn, req);
+      free(req);
+    }
+  }
+}
+
+char *ctui_wm_launchview_icon_request(CTUI_WM_LAUNCHVIEW *lv) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_printf(&b, "%s",
+                     "{\"cmd\":\"launcher\",\"action\":\"icons\",\"names\":[");
+  int n = 0;
+  for (int i = 0; i < lv->icon_count; i++) {
+    if (!lv->icons[i].path) {
+      if (n++) {
+        ctui_wm_buf_add(&b, ",", 1);
+      }
+      ctui_wm_json_quote(&b, lv->icons[i].name);
+      lv->icons[i].path = strdup(""); /* asked; the answer replaces it */
+    }
+  }
+  ctui_wm_buf_add(&b, "]}", 2);
+  if (!n) {
+    free(b.s);
+    return NULL;
+  }
+  return b.s;
 }
 
 /* --- input --- */
@@ -281,8 +385,17 @@ static const char *const RUN_KINDS[] = {"", "app", "line", "open"};
 static int accept(CTUI_WM_LAUNCHVIEW *lv, int sel, unsigned mods, char *out,
                   size_t cap) {
   char arg[4096];
-  CTUI_WM_RUN_KIND kind =
-      ctui_wm_launcher_accept(&lv->l, lv->input, sel, arg, sizeof arg);
+  CTUI_WM_RUN_KIND kind;
+  if (sel >= 0 && sel < lv->l.cand_count && lv->after &&
+      lv->l.cands[sel].kind != CTUI_WM_CAND_APP) {
+    /* text after the cursor: the candidate completes what's before it */
+    char line[sizeof lv->input * 2];
+    snprintf(line, sizeof line, "%s%s", lv->l.cands[sel].insert,
+             lv->input + cursor(lv));
+    kind = ctui_wm_launcher_accept(&lv->l, line, -1, arg, sizeof arg);
+  } else {
+    kind = ctui_wm_launcher_accept(&lv->l, lv->input, sel, arg, sizeof arg);
+  }
   if (kind == CTUI_WM_RUN_NONE) {
     return 0;
   }
@@ -313,27 +426,73 @@ static void move(CTUI_WM_LAUNCHVIEW *lv, int delta) {
   lv->sel = sel < 0 ? 0 : sel >= n ? n - 1 : sel;
 }
 
-static void backspace(char *s) {
-  size_t n = strlen(s);
-  while (n > 0 && ((unsigned char)s[n - 1] & 0xc0) == 0x80) {
-    n--;
+/* the start of the UTF-8 character before / the end of the one at at */
+static size_t prev_char(const char *s, size_t at) {
+  while (at > 0 && ((unsigned char)s[--at] & 0xc0) == 0x80) {
   }
-  s[n > 0 ? n - 1 : 0] = '\0';
+  return at;
 }
 
-/* ctrl+w: the last word, or the last part of a path ("~/a/b/" -> "~/a/") */
-static void delete_word(char *s) {
-  size_t n = strlen(s);
-  while (n > 0 && s[n - 1] == ' ') {
-    n--;
+static size_t next_char(const char *s, size_t at) {
+  if (s[at]) {
+    at++;
   }
-  while (n > 0 && s[n - 1] == '/') {
-    n--;
+  while (((unsigned char)s[at] & 0xc0) == 0x80) {
+    at++;
   }
-  while (n > 0 && s[n - 1] != ' ' && s[n - 1] != '/') {
-    n--;
+  return at;
+}
+
+/* a word back / forward: blanks and '/' separate words */
+static int word_sep(char c) { return c == ' ' || c == '/'; }
+
+static size_t prev_word(const char *s, size_t at) {
+  while (at > 0 && word_sep(s[at - 1])) {
+    at--;
   }
-  s[n] = '\0';
+  while (at > 0 && !word_sep(s[at - 1])) {
+    at--;
+  }
+  return at;
+}
+
+static size_t next_word(const char *s, size_t at) {
+  while (s[at] && word_sep(s[at])) {
+    at++;
+  }
+  while (s[at] && !word_sep(s[at])) {
+    at++;
+  }
+  return at;
+}
+
+/* ctrl+w: the word before at, or the last part of a path ("~/a/b/" ->
+ * "~/a/"); returns where it started */
+static size_t word_back(const char *s, size_t at) {
+  while (at > 0 && s[at - 1] == ' ') {
+    at--;
+  }
+  while (at > 0 && s[at - 1] == '/') {
+    at--;
+  }
+  while (at > 0 && s[at - 1] != ' ' && s[at - 1] != '/') {
+    at--;
+  }
+  return at;
+}
+
+/* removes input[from, to); the cursor stays where it is relative to the
+ * text after it */
+static void cut(CTUI_WM_LAUNCHVIEW *lv, size_t from, size_t to) {
+  size_t len = strlen(lv->input);
+  memmove(lv->input + from, lv->input + to, len - to + 1);
+  if (lv->after > len - to) { /* the cursor was inside what went */
+    lv->after = len - to;
+  }
+}
+
+static void set_cursor(CTUI_WM_LAUNCHVIEW *lv, size_t at) {
+  lv->after = strlen(lv->input) - at;
 }
 
 int ctui_wm_launchview_key(CTUI_WM_LAUNCHVIEW *lv,
@@ -354,11 +513,42 @@ int ctui_wm_launchview_key(CTUI_WM_LAUNCHVIEW *lv,
   case CTUI_KEY_PGDN:
     move(lv, page);
     return CTUI_WM_LAUNCHVIEW_REDRAW;
+  case CTUI_KEY_LEFT:
+  case CTUI_KEY_RIGHT:
+  case CTUI_KEY_HOME:
+  case CTUI_KEY_END: {
+    size_t at = cursor(lv);
+    int ctrl = kp->mods & CTUI_MOD_CTRL;
+    at = kp->type == CTUI_KEY_HOME  ? 0
+         : kp->type == CTUI_KEY_END ? strlen(lv->input)
+         : kp->type == CTUI_KEY_LEFT
+             ? (ctrl ? prev_word(lv->input, at) : prev_char(lv->input, at))
+             : (ctrl ? next_word(lv->input, at) : next_char(lv->input, at));
+    if (at == cursor(lv)) {
+      return 0;
+    }
+    set_cursor(lv, at);
+    ctui_wm_launchview_refresh(lv);
+    return CTUI_WM_LAUNCHVIEW_REDRAW;
+  }
+  case CTUI_KEY_DELETE: {
+    size_t at = cursor(lv);
+    if (!lv->input[at]) {
+      return 0;
+    }
+    cut(lv, at, next_char(lv->input, at));
+    ctui_wm_launchview_refresh(lv);
+    return CTUI_WM_LAUNCHVIEW_REDRAW;
+  }
   case CTUI_KEY_TAB: {
     zsh_settle(lv);
-    char next[sizeof lv->input];
-    if (ctui_wm_launcher_tab(&lv->l, lv->input, lv->sel, next, sizeof next)) {
-      snprintf(lv->input, sizeof lv->input, "%s", next);
+    char h[sizeof lv->input], next[sizeof lv->input];
+    head(lv, h);
+    const char *tail = lv->input + cursor(lv);
+    if (ctui_wm_launcher_tab(&lv->l, h, lv->sel, next, sizeof next) &&
+        strlen(next) + strlen(tail) < sizeof lv->input) {
+      memmove(lv->input + strlen(next), tail, strlen(tail) + 1);
+      memcpy(lv->input, next, strlen(next));
       ctui_wm_launchview_refresh(lv);
     } else if (lv->sel < 0) {
       move(lv, 1); /* nothing more in common: pick the first, then Tab again */
@@ -374,12 +564,19 @@ int ctui_wm_launchview_key(CTUI_WM_LAUNCHVIEW *lv,
     if (ch == 0x03) { /* ctrl+c */
       return CTUI_WM_LAUNCHVIEW_CLOSE;
     }
+    size_t at = cursor(lv);
     if (ch == 0x7f || ch == 0x08) {
-      backspace(lv->input);
-    } else if (ch == 0x15) { /* ctrl+u */
-      lv->input[0] = '\0';
+      cut(lv, prev_char(lv->input, at), at);
+    } else if (ch == 0x15) { /* ctrl+u: everything before the cursor */
+      cut(lv, 0, at);
+    } else if (ch == 0x0b) { /* ctrl+k: everything after it */
+      cut(lv, at, strlen(lv->input));
     } else if (ch == 0x17) { /* ctrl+w */
-      delete_word(lv->input);
+      cut(lv, word_back(lv->input, at), at);
+    } else if (ch == 0x01) { /* ctrl+a */
+      set_cursor(lv, 0);
+    } else if (ch == 0x05) { /* ctrl+e */
+      lv->after = 0;
     } else if (ch >= 0x20 && !(kp->mods & CTUI_MOD_ALT)) {
       char enc[8];
       int n = ctui_utf8_encode(ch, enc);
@@ -387,8 +584,8 @@ int ctui_wm_launchview_key(CTUI_WM_LAUNCHVIEW *lv,
       if (n <= 0 || len + (size_t)n + 1 > sizeof lv->input) {
         return 0;
       }
-      memcpy(lv->input + len, enc, (size_t)n);
-      lv->input[len + (size_t)n] = '\0';
+      memmove(lv->input + at + n, lv->input + at, len - at + 1);
+      memcpy(lv->input + at, enc, (size_t)n);
     } else {
       return 0;
     }

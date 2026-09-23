@@ -11,6 +11,7 @@
 #include "config.h"
 #include "kwin.h"
 #include "launcher.h"
+#include "widgets/icon.h"
 #include "widgets/launchview.h"
 #include "widgets/winlist.h"
 
@@ -552,6 +553,92 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
   CTUI_TEST_ASSERT(press(&lv, CTUI_KEY_ESC, 0, out, sizeof out) ==
                        CTUI_WM_LAUNCHVIEW_CLOSE,
                    "Esc closes");
+
+  /* app icons: asked for once they're shown, drawn once they're in */
+  type(&lv, "naut");
+  screen = render_lv(&lv, 8, 70);
+  ctui_screen_free(screen);
+  char *req = ctui_wm_launchview_icon_request(&lv);
+  CTUI_TEST_ASSERT(req && strcmp(req, "{\"cmd\":\"launcher\",\"action\":"
+                                      "\"icons\",\"names\":[\"folder\"]}") == 0,
+                   "a shown app's Icon= is asked for (%s)", req ? req : "none");
+  free(req);
+  req = ctui_wm_launchview_icon_request(&lv);
+  CTUI_TEST_ASSERT(!req, "once");
+  free(req);
+  char ierr[128];
+  CTUI_WM_JSON *icons = ctui_wm_json_parse(
+      "{\"launcher_icons\":{\"folder\":\"/f.png\"}}", ierr, sizeof ierr);
+  CTUI_TEST_ASSERT(ctui_wm_launchview_load(&lv, icons), "the answer's taken");
+  ctui_wm_json_free(icons);
+  ctui_wm_icon_enable(1);
+  screen = render_lv(&lv, 8, 70);
+  CTUI_TEST_ASSERT(cell_at(screen, 1, 2)->ch == CTUI_GFX_KITTY_PLACEHOLDER &&
+                       cell_at(screen, 1, 3)->ch == CTUI_GFX_KITTY_PLACEHOLDER &&
+                       ctui_test_row_contains(screen, 1, " Files  File Manager") &&
+                       cell_at(screen, 1, 5)->ch == 'F',
+                   "the icon in front, the label behind it");
+  ctui_screen_free(screen);
+  ctui_wm_icon_enable(0);
+  ctui_wm_icon_reset();
+  type(&lv, "\x15");
+
+  /* the cursor */
+  type(&lv, "fire ~/Pr");
+  press(&lv, CTUI_KEY_LEFT, CTUI_MOD_CTRL, out, sizeof out);
+  press(&lv, CTUI_KEY_LEFT, CTUI_MOD_CTRL, out, sizeof out);
+  CTUI_TEST_ASSERT(lv.after == strlen("~/Pr"),
+                   "ctrl+left: a word back, / separates (after %zu)",
+                   lv.after);
+  press(&lv, CTUI_KEY_LEFT, CTUI_MOD_CTRL, out, sizeof out);
+  press(&lv, CTUI_KEY_RIGHT, 0, out, sizeof out);
+  type(&lv, "x");
+  CTUI_TEST_ASSERT(strcmp(lv.input, "fxire ~/Pr") == 0,
+                   "typing inserts at the cursor (\"%s\")", lv.input);
+  type(&lv, "\x7f");
+  CTUI_TEST_ASSERT(strcmp(lv.input, "fire ~/Pr") == 0 &&
+                       lv.l.cand_count > 0 && lv.sel == -1,
+                   "backspace before it; the part before it completes, "
+                   "nothing preselected (%d)", lv.l.cand_count);
+  press(&lv, CTUI_KEY_RIGHT, CTUI_MOD_CTRL, out, sizeof out);
+  press(&lv, CTUI_KEY_DOWN, 0, out, sizeof out);
+  press(&lv, CTUI_KEY_DOWN, 0, out, sizeof out);
+  press(&lv, CTUI_KEY_TAB, 0, out, sizeof out);
+  CTUI_TEST_ASSERT(strcmp(lv.input, "fire-starter  ~/Pr") == 0 &&
+                       lv.after == strlen(" ~/Pr"),
+                   "Tab completes what's before it and keeps the rest "
+                   "(\"%s\")", lv.input);
+  press(&lv, CTUI_KEY_DELETE, 0, out, sizeof out);
+  type(&lv, "\x0b");
+  CTUI_TEST_ASSERT(strcmp(lv.input, "fire-starter ") == 0 && lv.after == 0,
+                   "delete, ctrl+k (\"%s\")", lv.input);
+  type(&lv, "a\x01");
+  CTUI_TEST_ASSERT(lv.after == strlen(lv.input), "ctrl+a: the start");
+  press(&lv, CTUI_KEY_END, 0, out, sizeof out);
+  press(&lv, CTUI_KEY_HOME, 0, out, sizeof out);
+  press(&lv, CTUI_KEY_RIGHT, CTUI_MOD_CTRL, out, sizeof out);
+  type(&lv, "\x15");
+  CTUI_TEST_ASSERT(strcmp(lv.input, " a") == 0 && lv.after == 2,
+                   "ctrl+u: everything before it (\"%s\")", lv.input);
+  type(&lv, "\x05\x17\x17");
+  screen = render_lv(&lv, 8, 70);
+  CTUI_TEST_ASSERT(lv.input[0] == '\0' &&
+                       ctui_test_row_contains(screen, 0, "\xe2\x80\xba \xe2\x96\x8f"),
+                   "ctrl+e, ctrl+w; the cursor is drawn");
+  ctui_screen_free(screen);
+  type(&lv, "echo hello");
+  for (int i = 0; i < 5; i++) {
+    press(&lv, CTUI_KEY_LEFT, 0, out, sizeof out);
+  }
+  screen = render_lv(&lv, 8, 70);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0,
+                                          "echo \xe2\x96\x8fhello"),
+                   "... where it is");
+  ctui_screen_free(screen);
+  press(&lv, CTUI_KEY_ENTER, 0, out, sizeof out);
+  CTUI_TEST_ASSERT(strstr(out, "\"arg\":\"echo hello\""),
+                   "Enter runs the whole line: %s", out);
+  type(&lv, "\x05\x15");
 
   type(&lv, "zz-no-such");
   screen = render_lv(&lv, 8, 70);

@@ -15,7 +15,7 @@ vs. DESIGN.md" at the bottom.
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
 | 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
-| 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1 |
+| 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -528,9 +528,11 @@ usage"). Session 15 started **phase 6**: the launcher (see "Phase 6
 launcher" below; verified live), with a ctui core change for
 shift/ctrl+Enter (kitty keyboard protocol). Session 16 added Tier 2:
 arguments completed by a headless zsh (see "Phase 6 launcher Tier 2").
-**Next: finish phase 6** (the small leftovers listed under "Phase 6
-launcher", as wanted, and the phase-end bench), then phase 7 (cutover:
-bind `ctui-wm launcher` to Meta and `ctui-wm clipboard` to Meta+V). Phase 3
+Session 16 also did the launcher leftovers (icons, cursor editing,
+failed-launch notes; see "Phase 6 launcher: leftovers") and the phase-6
+bench (see "Resource usage"): **phase 6 is done**. **Next: phase 7**
+(cutover: bind `ctui-wm launcher` to Meta and `ctui-wm clipboard` to
+Meta+V; mind the cgroup note under the leftovers). Phase 3
 polish (Next steps 2) stays open, to be done as real use demands. Icons
 could also go to notifications (`app_icon`) and tray menus
 (`icon-name`/`icon-data`) with the same machinery.
@@ -684,6 +686,16 @@ it doesn't grow with zones. That points to PSS accounting (shared pages
 split among fewer kitty processes: only one other kitty ran this time),
 not to ctui-wm. 400 widgets: +0.4 MB, 0.1% CPU. new-tab 15-38 ms, `ls`
 6-23 ms, as before.
+
+**End of phase 6** (session 16, logged as `bdad26f-dirty` = the
+uncommitted launcher leftovers): no regression. 1 zone 112 MB (phase 5:
+133), 8 zones 726 MB, 60 tabs 494 MB (511), 10 x 2000 scrollback 357 MB
+(376), 400 widgets +0.4 MB at 0.1% CPU; strips 0.4 MB each, new-tab
+15-38 ms, `ls` 6-24 ms. The phase-5 kitty offset is gone again, which
+fits the PSS-sharing explanation. Not in the bench: the launcher popup
+only lives while it's open (its zsh ~9 MB RSS idle, ~20 MB right after
+a `man ` list), and each `ctui-wm run` wrapper is a small process per
+launched app.
 
 `ls` round-trip: 5 ms at 1 tab, 22 ms / 312 KiB at 60 tabs. Idle CPU
 of everything: ~0. 200 title changes at 40 tabs: kitty 1.6 CPU-s, the
@@ -1572,13 +1584,7 @@ org.rncbc.qpwgraph (each `.desktop`).
   with a KWin script reading `frameGeometry`), then the user: zen, htop in a
   tab, nautilus with ctrl+Enter, `ls ~/Proj` + Tab + shift+Enter, a pinned
   app from the dock ("All good").
-- Left for later in phase 6:
-  - App icons in the popup (the supervisor has them; the popup would need
-    them over the hub, or its own lookup).
-  - No cursor movement in the line (append-only editing, like the
-    clipboard filter).
-  - A command that fails is silent (stdout/err go to the journal); a
-    notification on a quick non-zero exit is the obvious addition.
+- The leftovers, done in session 16 (see "Phase 6 launcher: leftovers").
 
 ### Phase 6 launcher Tier 2: zsh completion (session 16)
 
@@ -1632,6 +1638,44 @@ word stays Tier 1 (apps + history + `$PATH`, where zsh has nothing better).
   through `kitten @ send-text`: `git ch`, `git checkout --con`, `systemctl
   --user st`, `pacman -S firef`, `ls ~/Pro` + Tab, `man ` then typing on,
   and the fallback after `kill -9` of the zsh.
+
+### Phase 6 launcher: leftovers (session 16, verified)
+
+- **Failed launches** (`src/run.c`, `tests/run_test.c`): detached launches
+  (app, line, open) go through `ctui-wm run --name=N -- argv`, a small
+  process of their own that runs the command with stderr on a pipe,
+  passes it on to its own stderr (the journal) and keeps the last line; a
+  pidfd tells it the command exited even while something it started keeps
+  the pipe open. A non-zero exit or a crash (SEGV/BUS/ABRT/FPE/ILL, not
+  TERM/KILL/INT/HUP) within 10 s -> `notify-send -a ctui-wm -i
+  dialog-error "Failed: <name>" "<last line>\n(exit status N)"` (127
+  without output: "Command not found."). Why a wrapper and not the
+  supervisor reading the pipes: if the supervisor went away, every app it
+  launched would get SIGPIPE on its next stderr write. ctrl+Enter placing
+  still works (the app is one level further down the /proc ppid walk).
+- **Cursor editing** (`launchview.c`): the cursor is kept as the bytes
+  after it (`after`, 0 = the end), so code that sets `input` directly
+  stays right. left/right (ctrl: words, `/` separates), home/end,
+  ctrl+a/e, delete, ctrl+k; backspace, ctrl+w and ctrl+u act before the
+  cursor. Completion (Tier 1 and zsh) sees only the text before it; with
+  text after it nothing is preselected, Tab splices, and Enter on a
+  non-app candidate runs its insert + the rest.
+- **Icons** (hub): renders collect the visible apps' `Icon=` names; the
+  popup sends `{"cmd":"launcher","action":"icons","names":[...]}` once per
+  name, the supervisor resolves them with its `CTUI_WM_ICONS` (lifetime
+  cache, the same PNGs as the tasks row) and answers `{"launcher_icons":
+  {name: png}}` as lookups finish (`icons_changed`); forgotten when the
+  popup hangs up. An icon column (2 cells + a gap) appears once a visible
+  row has one. The popup enables icons like a zone does (kitty only).
+- Live on DP-1 (private bus + our notification server): `fo --x` -> the
+  note "Failed: fo --x / zsh:1: command not found: fo / (exit status
+  127)"; icons in front of Files/Firewall; `git ceckout main` fixed in
+  place with zsh completing `git ch`. The user checked all three ("All
+  good").
+- **For phase 7**: under systemd, launched apps live in ctui-wm's cgroup,
+  so stopping/restarting the unit (default `KillMode=control-group`) kills
+  them. Launch through `systemd-run --user --scope` (or set
+  `KillMode=process`) at cutover.
 
 ### Keyboard focus for layer-shell popups (found session 11)
 

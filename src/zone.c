@@ -911,6 +911,7 @@ int ctui_wm_launcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the launcher popup @ tick %d\n",
             ctui_tick_advance());
+  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   const CTUI_WM_JSON *s = cfg->launcher.settings;
   /* the colors live under "popup", falling back to the top level */
   const CTUI_WM_JSON *p = ctui_wm_json_get(s, "popup");

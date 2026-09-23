@@ -4,6 +4,7 @@
 #include "config.h"
 #include "hub.h"
 #include "mux.h"
+#include "run.h"
 #include "super.h"
 #include "zone.h"
 
@@ -46,6 +47,11 @@ static void usage(FILE *f) {
           "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME\n"
           "                                              drive a terminal "
           "zone\n"
+          "       ctui-wm run [--name=NAME] -- COMMAND...\n"
+          "                                              run COMMAND, "
+          "notify if it fails\n"
+          "                                              quickly (the "
+          "launcher uses it)\n"
           "\n"
           "CONFIG defaults to $CTUI_WM_CONFIG, else "
           "$XDG_CONFIG_HOME/ctui-wm/config.json.\n"
@@ -110,6 +116,9 @@ int main(int argc, char **argv) {
   int i = 1;
   if (i < argc && strcmp(argv[i], "ctl") == 0) {
     return run_ctl(argc - 2, argv + 2);
+  }
+  if (i < argc && strcmp(argv[i], "run") == 0) {
+    return ctui_wm_run_main(argc - 2, argv + 2);
   }
   if (i < argc && (strcmp(argv[i], "clipboard") == 0 ||
                    strcmp(argv[i], "launcher") == 0)) {

@@ -488,15 +488,23 @@ command line; below it what it completes to:
 
 Enter runs the selection: an app starts (a `Terminal=true` one in a new tab
 of the terminal zone), a command runs detached in `$SHELL -c` from `$HOME`,
-an executable file runs, any other path opens (`xdg-open`). With arguments
+an executable file runs, any other path opens (`xdg-open`). Detached
+launches go through `ctui-wm run`, which passes their stderr on to the
+journal as before and, if one fails within 10 s (a non-zero exit or a
+crash), posts a "Failed: ..." notification (`notify-send`) with its last
+stderr line. With arguments
 typed, nothing is preselected and Enter runs the line as it is.
 Shift+Enter runs it in a new tab of the terminal zone instead (the command
 first, then the shell stays), and ctrl+Enter moves the window that shows up
 into that zone's rectangle (via the KWin bridge, so it needs `"windows"`).
 Tab completes the selection, or with none selected as much as the
-candidates share; up/down/pgup/pgdn/shift+Tab move; ctrl+w drops a word
-(or a path part), ctrl+u the line; esc or a click elsewhere closes. A click
-runs an entry. The popup turns on kitty's keyboard protocol, which is what
+candidates share; up/down/pgup/pgdn/shift+Tab move the selection. The line
+edits like a shell's: left/right (ctrl: by word), home/end, ctrl+a/e,
+backspace/delete, ctrl+w (a word or path part before the cursor), ctrl+u /
+ctrl+k (everything before / after it). What's before the cursor is what
+completes; Tab keeps the rest. Esc or a click elsewhere closes. A click
+runs an entry. Apps show their icons (the supervisor looks them up, as for
+the tasks row). The popup turns on kitty's keyboard protocol, which is what
 lets it tell shift/ctrl+Enter from Enter.
 
 Settings: `zsh` (argument completion by zsh, on), `zone` (the terminal
@@ -582,6 +590,7 @@ step, not a current requirement.
 - `src/apps.c`: the desktop-entry index and Exec parsing;
   `src/launcher.c`: completion, Tab/Enter and the launch history;
   `src/zcomp.c`: zsh's completion captured on a pty (Tier 2);
+  `src/run.c`: `ctui-wm run`, the wrapper that tells about failed launches;
   `src/widgets/launchview.c`: the launcher popup
 - `src/icons.c`: icon lookup and the PNG cache (supervisor);
   `src/widgets/icon.c` puts them in cells (zones)

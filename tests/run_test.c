@@ -1,0 +1,151 @@
+/* `ctui-wm run`: which endings are worth a note, and real runs against a
+ * fake notify-send (a script on $PATH writing its arguments down), with
+ * the command's stderr passed on. */
+/* mkdtemp/setenv/dup are POSIX, not C11 */
+#define _DEFAULT_SOURCE
+
+#include "run.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <fcntl.h>
+#include <unistd.h>
+
+static char g_dir[] = "/tmp/ctui-wm-run-XXXXXX";
+
+static void test_failed(void) {
+  char s[256], b[1024];
+  CTUI_TEST_ASSERT(!ctui_wm_run_failed(0, 100, "true", "", s, sizeof s, b,
+                                       sizeof b),
+                   "a clean exit: no note");
+  CTUI_TEST_ASSERT(ctui_wm_run_failed(3 << 8, 100, "make", "make: *** No rule",
+                                      s, sizeof s, b, sizeof b) &&
+                       strcmp(s, "Failed: make") == 0 &&
+                       strcmp(b, "make: *** No rule\n(exit status 3)") == 0,
+                   "a quick non-zero exit: its last stderr line (%s / %s)", s,
+                   b);
+  CTUI_TEST_ASSERT(ctui_wm_run_failed(127 << 8, 10, "fo", "", s, sizeof s, b,
+                                      sizeof b) &&
+                       strcmp(b, "Command not found.") == 0,
+                   "127 without output: not found (%s)", b);
+  CTUI_TEST_ASSERT(ctui_wm_run_failed(1 << 8, 10, "x", "", s, sizeof s, b,
+                                      sizeof b) &&
+                       strcmp(b, "Exit status 1.") == 0,
+                   "no output: the status (%s)", b);
+  CTUI_TEST_ASSERT(!ctui_wm_run_failed(1 << 8, CTUI_WM_RUN_QUICK_MS, "x", "",
+                                       s, sizeof s, b, sizeof b),
+                   "failing later isn't a failed launch");
+  CTUI_TEST_ASSERT(ctui_wm_run_failed(SIGSEGV, 10, "x", "", s, sizeof s, b,
+                                      sizeof b) &&
+                       strcmp(b, "Crashed (SEGV).") == 0,
+                   "a crash (%s)", b);
+  CTUI_TEST_ASSERT(!ctui_wm_run_failed(SIGTERM, 10, "x", "", s, sizeof s, b,
+                                       sizeof b),
+                   "being stopped isn't");
+  char longname[200];
+  memset(longname, 'a', sizeof longname - 1);
+  longname[sizeof longname - 1] = '\0';
+  ctui_wm_run_failed(1 << 8, 10, longname, "", s, sizeof s, b, sizeof b);
+  CTUI_TEST_ASSERT(strlen(s) == strlen("Failed: ") + 80 + 3,
+                   "a long command line is cut");
+}
+
+static char *slurp(const char *path) {
+  static char buf[8192];
+  buf[0] = '\0';
+  FILE *f = fopen(path, "r");
+  if (f) {
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    buf[n] = '\0';
+    fclose(f);
+  }
+  return buf;
+}
+
+/* runs `ctui-wm run -- sh -c script` with our stderr in a file; returns
+ * its status, the notes and the stderr it passed on */
+static int run_sh(const char *name, const char *script, char **notes,
+                  char **err) {
+  char notes_path[4200], err_path[4200];
+  snprintf(notes_path, sizeof notes_path, "%s/notes", g_dir);
+  snprintf(err_path, sizeof err_path, "%s/err", g_dir);
+  unlink(notes_path);
+  int saved = dup(2);
+  int fd = open(err_path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  dup2(fd, 2);
+  close(fd);
+  char name_arg[256];
+  snprintf(name_arg, sizeof name_arg, "--name=%s", name);
+  char *argv[] = {name_arg, "--", "sh", "-c", (char *)script, NULL};
+  int rc = ctui_wm_run_main(5, argv);
+  dup2(saved, 2);
+  close(saved);
+  static char n[8192], e[8192];
+  snprintf(n, sizeof n, "%s", slurp(notes_path));
+  snprintf(e, sizeof e, "%s", slurp(err_path));
+  *notes = n;
+  *err = e;
+  return rc;
+}
+
+static void test_run(void) {
+  /* the fake notify-send: one line per note, its arguments joined by | */
+  char bin[4200], fake[4300], path[8500];
+  snprintf(bin, sizeof bin, "%s/bin", g_dir);
+  mkdir(bin, 0700);
+  snprintf(fake, sizeof fake, "%s/notify-send", bin);
+  FILE *f = fopen(fake, "w");
+  fprintf(f, "#!/bin/sh\nIFS='|'\necho \"$*\" >> '%s/notes'\n", g_dir);
+  fclose(f);
+  chmod(fake, 0755);
+  snprintf(path, sizeof path, "%s:%s", bin, getenv("PATH"));
+  setenv("PATH", path, 1);
+
+  char *notes, *err;
+  int rc = run_sh("fine", "echo chatter >&2", &notes, &err);
+  CTUI_TEST_ASSERT(rc == 0 && !*notes && strcmp(err, "chatter\n") == 0,
+                   "a clean run: stderr passed on, no note");
+  rc = run_sh("fo --x", "echo one >&2; echo 'fo: not here' >&2; exit 3",
+              &notes, &err);
+  CTUI_TEST_ASSERT(rc == 3 && strcmp(err, "one\nfo: not here\n") == 0,
+                   "the exit status comes back (%d)", rc);
+  CTUI_TEST_ASSERT(strcmp(notes, "-a|ctui-wm|-i|dialog-error|Failed: fo --x|"
+                                 "fo: not here\n(exit status 3)\n") == 0,
+                   "a quick failure: a note with the last line (%s)", notes);
+  rc = run_sh("bg", "sleep 0.3 >/dev/null 2>&1 & exit 4", &notes, &err);
+  CTUI_TEST_ASSERT(rc == 4 && strstr(notes, "Exit status 4."),
+                   "noted even while something it started lives on");
+  /* the note comes at the exit, not when the pipe closes */
+  rc = run_sh("late", "(sleep 1; echo late >&2) & exit 5", &notes, &err);
+  CTUI_TEST_ASSERT(rc == 5 && strstr(err, "late") &&
+                       strstr(notes, "Exit status 5."),
+                   "the pipe is followed to its end (%s)", err);
+  char *argv[] = {"--", "/nonexistent/prog", NULL};
+  rc = ctui_wm_run_main(2, argv);
+  CTUI_TEST_ASSERT(rc == 127, "a missing program: 127");
+  char *bad[] = {"--oops", NULL};
+  CTUI_TEST_ASSERT(ctui_wm_run_main(1, bad) == 2, "bad arguments: 2");
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+  if (!mkdtemp(g_dir)) {
+    perror("mkdtemp");
+    return 1;
+  }
+  test_failed();
+  test_run();
+  char cmd[4200];
+  snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_dir);
+  if (system(cmd) != 0) {
+    fprintf(stderr, "couldn't remove %s\n", g_dir);
+  }
+  return ctui_test_summary();
+}

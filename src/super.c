@@ -169,6 +169,12 @@ typedef struct {
   int launcher_on;
   char launcher_path[4096 + 32];
   POPUP launch_pop;
+  /* the icons its popup asked for (Icon= names; sent: answered already) */
+  struct {
+    char *name;
+    int sent;
+  } *launch_icons;
+  int launch_icon_count, launch_icon_client;
   PLACE places[CTUI_WM_MAX_PLACES];
   int place_count;
 } SUPER;
@@ -1179,10 +1185,15 @@ static void volume_apply(SUPER *sv) {
 
 /* --- icons --- */
 
+static void launcher_icons_send(SUPER *sv);
+
 /* a lookup finished: whoever shows icons gets them */
 static void icons_changed(CTUI_WM_ICONS *ic, void *userdata) {
   (void)ic;
   SUPER *sv = userdata;
+  if (sv->launch_icon_count) {
+    launcher_icons_send(sv);
+  }
   if (sv->tray_on) {
     tray_send(sv, -1);
   }
@@ -1871,6 +1882,26 @@ static void place_check(SUPER *sv) {
   }
 }
 
+/* spawn_detached() under `ctui-wm run` (run.h), so a launch that fails
+ * right away says so in a notification */
+static pid_t spawn_run(SUPER *sv, const char *name, const char *const *argv) {
+  int n = 0;
+  while (argv[n]) {
+    n++;
+  }
+  const char **a = malloc((size_t)(n + 5) * sizeof *a);
+  char name_arg[512];
+  snprintf(name_arg, sizeof name_arg, "--name=%s", name);
+  a[0] = sv->self_exe;
+  a[1] = "run";
+  a[2] = name_arg;
+  a[3] = "--";
+  memcpy(a + 4, argv, (size_t)(n + 1) * sizeof *a);
+  pid_t pid = spawn_detached(a);
+  free(a);
+  return pid;
+}
+
 /* {"cmd":"launcher","action":"run","kind":"app"|"line"|"open","arg",
  * "mode":""|"tab"|"place"} from the popup (or a pinned app's click) */
 static void launcher_run(SUPER *sv, const char *kind, const char *arg,
@@ -1893,7 +1924,7 @@ static void launcher_run(SUPER *sv, const char *kind, const char *arg,
       launcher_tab(sv, line.s);
       free(line.s);
     } else {
-      pid_t pid = spawn_detached((const char *const *)argv);
+      pid_t pid = spawn_run(sv, app->name, (const char *const *)argv);
       if (pid > 0 && place) {
         place_add(sv, pid, app->id);
       }
@@ -1906,14 +1937,14 @@ static void launcher_run(SUPER *sv, const char *kind, const char *arg,
     } else {
       const char *sh = getenv("SHELL");
       const char *argv[] = {sh && *sh ? sh : "/bin/sh", "-c", arg, NULL};
-      pid_t pid = spawn_detached(argv);
+      pid_t pid = spawn_run(sv, arg, argv);
       if (pid > 0 && place) {
         place_add(sv, pid, NULL);
       }
     }
   } else if (strcmp(kind, "open") == 0 && *arg) {
     const char *argv[] = {"xdg-open", arg, NULL};
-    spawn_detached(argv);
+    spawn_run(sv, arg, argv);
     return;
   } else {
     return;
@@ -1924,12 +1955,78 @@ static void launcher_run(SUPER *sv, const char *kind, const char *arg,
   }
 }
 
-static void launcher_command(SUPER *sv, const CTUI_WM_JSON *msg) {
+/* the popup's icons found since the last time:
+ * {"launcher_icons":{"<Icon= name>":"<png>",...}} */
+static void launcher_icons_send(SUPER *sv) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_add(&b, "{\"launcher_icons\":{", 19);
+  int n = 0;
+  for (int i = 0; i < sv->launch_icon_count; i++) {
+    if (sv->launch_icons[i].sent) {
+      continue;
+    }
+    const char *path =
+        ctui_wm_icons_name(icons(sv), sv->launch_icons[i].name, NULL);
+    if (!path) {
+      continue; /* still looked up (or none: then it's never sent) */
+    }
+    sv->launch_icons[i].sent = 1;
+    if (n++) {
+      ctui_wm_buf_add(&b, ",", 1);
+    }
+    ctui_wm_json_quote(&b, sv->launch_icons[i].name);
+    ctui_wm_buf_add(&b, ":", 1);
+    ctui_wm_json_quote(&b, path);
+  }
+  ctui_wm_buf_add(&b, "}}", 2);
+  if (n) {
+    ctui_wm_hub_send(sv->hub, sv->launch_icon_client, b.s);
+  }
+  free(b.s);
+}
+
+static void launcher_icons_clear(SUPER *sv) {
+  for (int i = 0; i < sv->launch_icon_count; i++) {
+    free(sv->launch_icons[i].name);
+  }
+  free(sv->launch_icons);
+  sv->launch_icons = NULL;
+  sv->launch_icon_count = 0;
+}
+
+/* {"cmd":"launcher","action":"icons","names":[...]} from the popup */
+static void launcher_icons_want(SUPER *sv, int client,
+                                const CTUI_WM_JSON *names) {
+  if (client != sv->launch_icon_client) {
+    launcher_icons_clear(sv);
+    sv->launch_icon_client = client;
+  }
+  int count = names && names->type == CTUI_WM_JSON_ARRAY ? names->count : 0;
+  for (int i = 0; i < count; i++) {
+    const char *name = ctui_wm_json_str(&names->items[i], "");
+    int have = !*name;
+    for (int k = 0; k < sv->launch_icon_count && !have; k++) {
+      have = strcmp(sv->launch_icons[k].name, name) == 0;
+    }
+    if (!have) {
+      sv->launch_icons =
+          realloc(sv->launch_icons, (size_t)(sv->launch_icon_count + 1) *
+                                        sizeof *sv->launch_icons);
+      sv->launch_icons[sv->launch_icon_count].name = strdup(name);
+      sv->launch_icons[sv->launch_icon_count++].sent = 0;
+    }
+  }
+  launcher_icons_send(sv);
+}
+
+static void launcher_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   if (!sv->launcher_on) {
     return;
   }
   const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
-  if (strcmp(action, "popup") == 0) {
+  if (strcmp(action, "icons") == 0) {
+    launcher_icons_want(sv, client, ctui_wm_json_get(msg, "names"));
+  } else if (strcmp(action, "popup") == 0) {
     kbd_popup_toggle(sv, &sv->launch_pop, 1);
   } else if (strcmp(action, "run") == 0) {
     launcher_run(sv, ctui_wm_json_str(ctui_wm_json_get(msg, "kind"), ""),
@@ -1994,6 +2091,7 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       sv->clip_pop.launched_at = 0;
     } else if (strcmp(role, "launcher") == 0) {
       sv->launch_pop.launched_at = 0;
+      launcher_icons_clear(sv);
     } else if (strcmp(role, "menu") == 0 && sv->menu.open &&
                sv->menu_gen[client] == sv->menu.gen) {
       /* the popup showing this menu went away without closing it */
@@ -2058,7 +2156,7 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
     return;
   }
   if (strcmp(cmd, "launcher") == 0) {
-    launcher_command(sv, msg);
+    launcher_command(sv, client, msg);
     return;
   }
   if (strcmp(cmd, "media") == 0) {
@@ -2210,7 +2308,8 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
               .clip_pop = {.role = "clippopup",
                            .close_msg = "{\"clipboard_close\":1}"},
               .launch_pop = {.role = "launcher",
-                             .close_msg = "{\"launcher_close\":1}"}};
+                             .close_msg = "{\"launcher_close\":1}"},
+              .launch_icon_client = -1};
   init_dirs(&sv);
   write_watcher(&sv);
   if (chdir(sv.state_dir) != 0) {
@@ -2524,6 +2623,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
     ctui_wm_devices_free(&sv.devices);
   }
   dev_notes_clear(&sv);
+  launcher_icons_clear(&sv);
   if (sv.icons_on) {
     ctui_wm_icons_free(&sv.icons);
   }

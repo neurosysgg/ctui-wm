@@ -15,8 +15,12 @@
  * selected), shift+Enter runs it in a new tab of the terminal zone,
  * ctrl+Enter moves the app's window into that zone; Tab completes (the
  * selection, else the common part), up/down/pgup/pgdn/shift+Tab move the
- * selection, backspace, ctrl+w (a word), ctrl+u (the line); Esc, ctrl+c or
- * a click elsewhere (focus loss) close it. Mouse: a click runs an entry,
+ * selection. The line edits like a shell's: left/right (ctrl: a word),
+ * home/end, ctrl+a/e, backspace, delete, ctrl+w (a word before the
+ * cursor), ctrl+u / ctrl+k (everything before / after it). What's before
+ * the cursor is what completes; with text after it nothing is
+ * preselected, and Tab keeps that text. Esc, ctrl+c or a click elsewhere
+ * (focus loss) close it. Mouse: a click runs an entry,
  * hovering selects it, the wheel moves.
  * Arguments are completed by a zsh the popup starts (zcomp.h, Tier 2):
  * its answers come in asynchronously, the list stays as it was for up to
@@ -40,11 +44,20 @@ typedef struct {
 
   CTUI_WM_LAUNCHER l;
   char input[1024];
-  int sel; /* the selected candidate, -1 none */
+  size_t after; /* the cursor: how many bytes of input follow it */
+  int sel;      /* the selected candidate, -1 none */
   int top; /* the first candidate on screen */
 
   /* the last render's layout */
   int list_row, list_rows;
+
+  /* app icons (widgets/icon.h) by Icon= name: path NULL = not asked for
+   * yet, "" = asked, no answer (yet, or none) */
+  struct {
+    char *name;
+    char *path;
+  } *icons;
+  int icon_count;
 
   CTUI_WM_HUBCONN conn;
 
@@ -65,11 +78,18 @@ void ctui_wm_launchview_free(CTUI_WM_LAUNCHVIEW *lv);
 void ctui_wm_launchview_refresh(CTUI_WM_LAUNCHVIEW *lv);
 
 /* takes the supervisor's {"launcher": {"history": [...]}}: ranks by it,
- * and offers its apps and the pinned ones even if they're NoDisplay; 1 if
- * msg was one */
+ * and offers its apps and the pinned ones even if they're NoDisplay; or
+ * its {"launcher_icons": {"<Icon= name>": "<png>", ...}}. 1 if msg was
+ * one of them */
 int ctui_wm_launchview_load(CTUI_WM_LAUNCHVIEW *lv, const CTUI_WM_JSON *msg);
 
 void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+
+/* the icons renders wanted that the supervisor wasn't asked for yet, as
+ * {"cmd":"launcher","action":"icons","names":[...]} (malloc'd; they count
+ * as asked from now on); NULL if there are none. The render sends it when
+ * icons are on. */
+char *ctui_wm_launchview_icon_request(CTUI_WM_LAUNCHVIEW *lv);
 
 /* a key / a mouse action at widget-relative (row, col) (wheel: +1 up, -1
  * down, 0 for a click; motion: a hover), against the last render's
