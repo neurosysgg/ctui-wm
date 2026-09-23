@@ -1,6 +1,6 @@
 # ctui-wm
 
-A kitty-based desktop shell built on [`ctui`](../ctui): replaces
+A kitty-based desktop shell built on [`ctui`](https://github.com/neurosysgg/ctui): replaces
 plasmashell with **zones**, rectangles on each monitor, each one a
 kitty layer-shell surface (`kitten panel`) running a `ctui` widget tree.
 Per-screen layouts, a built-in terminal multiplexer made of real kitty
@@ -29,12 +29,13 @@ list and tasks show app icons. Phase 6 has started: the launcher (apps,
 commands and paths, arguments completed by zsh itself, a Meta popup,
 pinned apps in the tasks row). Needs `kiconfinder6` and `rsvg-convert` for icons. Needs libsystemd
 (sd-bus), libwayland-client (plus `wayland-scanner` and wayland-protocols
-to build) and `curl` as well as `../ctui`.
+to build) and `curl` as well as ctui, vendored as the `ctui/`
+submodule (`git clone --recursive`, or `git submodule update --init`).
 
 ## Build and try
 
 ```sh
-make                                     # needs ../ctui checked out
+make                                     # needs the ctui/ submodule
 ./ctui-wm check -c config.example.json  # validate, print each zone's panel command
 ./ctui-wm zone -c config.example.json DP-1/widgets   # one zone, right here
 ./ctui-wm -c config.example.json        # the real thing: panels on your outputs

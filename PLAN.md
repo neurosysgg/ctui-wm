@@ -537,6 +537,12 @@ polish (Next steps 2) stays open, to be done as real use demands. Icons
 could also go to notifications (`app_icon`) and tray menus
 (`icon-name`/`icon-data`) with the same machinery.
 
+Session 17 (before phase 7): split `super.c` by service into
+`super_*.c` + a private `super_internal.h` (`b832128`), and vendored ctui
+as the git submodule `ctui/` (the Makefile builds against it). ctui
+changes are made in `../ctui`, committed and pushed there, then the
+submodule is bumped here (CLAUDE.md has the steps).
+
 Testing tips from session 7:
 - The user does quick hands-on checks on DP-1 when asked (AskUserQuestion
   with the steps). Use that for anything acting on their real windows or

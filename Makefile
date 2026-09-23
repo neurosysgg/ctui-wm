@@ -1,5 +1,9 @@
 CC = cc
-CTUI_DIR = ../ctui
+# ctui is a git submodule (changes go to ctui's own repo first, see CLAUDE.md)
+CTUI_DIR = ctui
+ifeq ($(wildcard $(CTUI_DIR)/src/ctui.h),)
+$(error $(CTUI_DIR)/ is empty: run `git submodule update --init`)
+endif
 CFLAGS = -Wall -Wextra -std=c11 -I$(CTUI_DIR)/src -Isrc -Igen -g
 LDLIBS = -lm -lsystemd -lwayland-client
 

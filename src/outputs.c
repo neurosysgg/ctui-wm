@@ -1,4 +1,4 @@
-/* popen() is POSIX, not C11 -- see ../ctui/src/core/term.c */
+/* popen() is POSIX, not C11 -- see ctui/src/core/term.c */
 #define _POSIX_C_SOURCE 200809L
 
 #include "outputs.h"

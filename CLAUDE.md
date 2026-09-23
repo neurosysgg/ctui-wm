@@ -5,20 +5,25 @@ and the **Handoff** section at the bottom with the concrete next steps.
 `README.md` covers building/running; `DESIGN.md` is the original
 (partly superseded) design log.
 
-ctui-wm is built on `../ctui` and follows its conventions wholesale:
-read `../ctui/CLAUDE.md` (philosophy, naming, code style, testing) and
-`../ctui/docs/core-api.md` (the core API) before writing code here.
+ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
+follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
+naming, code style, testing) and `ctui/docs/core-api.md` (the core API)
+before writing code here.
 Differences specific to this repo:
 
 - Names: `ctui_wm_*` functions, `CTUI_WM_*` types, log tags
   `[CTUI_WM:SUBSYSTEM]` (`[CTUI_WM:SUPER]`, `[CTUI_WM:ZONE]`, ...).
 - Widgets that only ctui-wm needs live in `src/widgets/` here (or
-  inline in `zone.c` while tiny) and are promoted to `../ctui/src/widgets/`
+  inline in `zone.c` while tiny) and are promoted to ctui's `src/widgets/`
   only once a second app needs them -- same rule as ctui's examples_apps.
-- Core ctui changes (anything under `../ctui/src/core/`) are ctui work:
-  do them in that repo with its tests, `PROGRESS.md` entry and docs,
-  as their own commits. ctui has a GitHub remote (`origin`, branch
-  `main`); ctui-wm is a local-only repo for now.
+- ctui changes (a core fix, a promoted widget, ...) are ctui work: never
+  edit the `ctui/` submodule in place. Make them in the standalone
+  checkout `../ctui` with its tests, `PROGRESS.md` entry and docs, as
+  their own commits; push them (`origin`, branch `main`); then bump the
+  submodule here (`git -C ctui pull origin main`, rebuild + `make test`,
+  commit the new `ctui` pointer with what uses it). ctui-wm itself is a
+  local-only repo for now; a fresh clone needs
+  `git submodule update --init`.
 - Commit when asked; stage files explicitly. ctui-mus
   (`~/Projects/ctui-mus`) vendors ctui as a submodule pinned to an
   older commit -- after any ctui API change, re-run the compatibility
@@ -27,12 +32,12 @@ Differences specific to this repo:
 ## Build / test
 
 ```sh
-make                                   # ctui-wm (compiles ../ctui sources in)
-make test                              # tests/*.c via ../ctui/tools/ctui_test.h
+make                                   # ctui-wm (compiles ctui/ sources in)
+make test                              # tests/*.c via ctui/tools/ctui_test.h
 ./ctui-wm check -c config.example.json # validate config, print panel argv
 ```
 
-- One zone headless: `../ctui/tools/pty_harness.py` only takes a bare
+- One zone headless: `ctui/tools/pty_harness.py` only takes a bare
   binary, so wrap the call in a script (`exec ./ctui-wm zone -c ... DP-1/widgets`)
   and pass the script. `dump` renders UTF-8 by column width.
 - Live panels: run the supervisor with a **DP-1-only** config and a
@@ -57,7 +62,7 @@ make test                              # tests/*.c via ../ctui/tools/ctui_test.h
   (starts its own supervisor on DP-1, ~1 min quick / ~5 min full).
   Re-run the full bench at the end of every phase, append with
   `--log`, and compare phases with `show`.
-- ctui itself: `make test` in `../ctui` (248 assertions across 14
+- ctui itself: `make test` in `../ctui` (the checkout you change; 248 assertions across 14
   suites as of 2026-09-24).
 
 ## Shell gotchas (zsh, seen in practice)
