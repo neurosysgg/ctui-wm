@@ -14,7 +14,7 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. Rest: see Handoff |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
 | 6-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -498,7 +498,7 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, session 14: **phase 5 is done but for its bench**. Session 7
+State as of 2026-09-23, session 14: **phase 5 is done** (bench included). Session 7
 built the KWin bridge, `windowlist`, the `tasks` dock row and `media`
 (`b289088`, `0806151`, `1844402`), session 8 `volume` (`ea84188`),
 session 9 `weather` (`01f1c12`). Session 10 added `network` (`85a88ac`),
@@ -522,8 +522,8 @@ verified live), in place of a wallpaper. **Decided with the user (session
 over it): art zones sit in otherwise empty space on the `bottom` layer, the
 rest of the screen shows the compositor's background. Desktop icons and
 the global menu get dropped (the
-user doesn't use either). **Next: the phase-5-end bench** (`tools/memprobe.py
-bench --log mem.jsonl`, compare with `show`), then phase 6 (launcher + completion) and phase 7
+user doesn't use either). The phase-5-end bench is done (see "Resource
+usage"). **Next: phase 6** (launcher + completion), then phase 7
 (cutover). Phase 3
 polish (Next steps 2) stays open, to be done as real use demands. Icons
 could also go to notifications (`app_icon`) and tray menus
@@ -666,6 +666,18 @@ so more sharing between the kittys would look like this), 60 tabs
 0.2% CPU. The services aren't in the bench: each popup (notification,
 OSD, menu) is ~0.3 MB plus ~7 MB in its host kitty while it's up, and the
 supervisor's bus work is idle between events.
+
+**End of phase 5** (session 14, `79b30e8`): no regression in anything
+ctui-wm owns. The zone/strip processes are flat (1.2 MB for 1 widget
+zone, 0.33-0.41 MB per strip), and so is each zone added (8 zones: (551 -
+112) / 7 = 63 MB of kitty per extra zone, same as phase 4). The first kitty
+is ~27 MB higher in every scenario (1 zone 133 MB vs. 106 MB; 60 tabs 511
+vs. 487 MB; 10 x 2000 scrollback 376 vs. 345 MB). The kitty version is
+unchanged (0.48.2), the offset shows up without any widgets or icons, and
+it doesn't grow with zones. That points to PSS accounting (shared pages
+split among fewer kitty processes: only one other kitty ran this time),
+not to ctui-wm. 400 widgets: +0.4 MB, 0.1% CPU. new-tab 15-38 ms, `ls`
+6-23 ms, as before.
 
 `ls` round-trip: 5 ms at 1 tab, 22 ms / 312 KiB at 60 tabs. Idle CPU
 of everything: ~0. 200 title changes at 40 tabs: kitty 1.6 CPU-s, the
