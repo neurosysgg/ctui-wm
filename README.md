@@ -20,8 +20,8 @@ ctui tab strip on every tab. Phase 4 is done: the notification server
 (popups plus a `notifications` history widget), the system tray (a
 `tray` widget with the items' menus) and the OSD. Phase 5 has started:
 `windowlist` and `tasks` (via a KWin script bridge), `media` (MPRIS),
-`volume` (pactl) and `weather` (open-meteo) exist; network, battery,
-bluetooth, icons and clipboard history don't yet. Needs libsystemd
+`volume` (pactl), `weather` (open-meteo) and `network` (NetworkManager)
+exist; battery, bluetooth, icons and clipboard history don't yet. Needs libsystemd
 (sd-bus) and `curl` as well as `../ctui`.
 
 ## Build and try
@@ -215,6 +215,37 @@ sets every channel to the same level, so a balance set elsewhere is lost,
 and switching the default device steps through every device of that kind
 one click at a time (no list to pick from).
 
+### Network
+
+A top-level `"network": {}` makes the supervisor follow NetworkManager on
+the system bus: its state, the Wi-Fi switch, the wired devices, the
+networks the Wi-Fi devices see and which have a saved connection. A
+`"widget": "network"` shows it. With 1 row: the connection in use, as
+`▂▄▆_ HomeWLAN` (signal bars) or `🖧 Wired connection 1`, with
+`(limited)`, `(portal)` or `(no internet)` when NM finds no full
+connectivity, and `offline` or `wifi off` without one. With 2+ rows: a
+header (`Wi-Fi on`, the connectivity, `↻`), each wired device with a
+cable in, then the Wi-Fi networks: the one in use first, then the saved
+ones, then by signal. 🔒 marks a secured network, and unsaved ones are
+dimmed.
+
+Mouse: a click on `Wi-Fi on`/`off` switches Wi-Fi (not when the hardware
+switch is off), `↻` asks for a scan, a click on a network or wired device
+connects it, `✕` (`…` while connecting) disconnects it, and the wheel
+scrolls the networks. A saved network connects with its saved settings;
+a new one is left to NM, which asks its secret agent for a password
+(Plasma's lives in kded6, so it keeps working without plasmashell).
+Settings: `empty` (`"no network"`, shown without NetworkManager), `fg`,
+`bg`, `dim_fg`, `good_fg`, `warn_fg`, `bad_fg`.
+
+`tools/nm_fake.py` is a fake NetworkManager for a private bus (a Wi-Fi
+and an ethernet device, a few networks, the calls ctui-wm makes). The
+supervisor looks for it there with `CTUI_WM_NETWORK_BUS=session`:
+
+```sh
+DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) tools/nm_fake.py [--offline]
+```
+
 ### Weather
 
 A `"widget": "weather"` shows [open-meteo](https://open-meteo.com)'s
@@ -297,6 +328,8 @@ step, not a current requirement.
   object); `src/widgets/winlist.c` shows it
 - `src/media.c`: the MPRIS client (players, their properties and
   signals); `src/widgets/mediaview.c` shows it
+- `src/network.c`: the NetworkManager client (devices, access points,
+  connections, commands); `src/widgets/netview.c` shows it
 - `src/hub.c`, `src/hubconn.c`: the supervisor's state socket (one JSON
   object per line) and the zone-side client that feeds widgets from it
 - `tests/`: `make test`

@@ -11,6 +11,7 @@
 #include "media.h"
 #include "menu.h"
 #include "mux.h"
+#include "network.h"
 #include "notify.h"
 #include "osd.h"
 #include "outputs.h"
@@ -39,6 +40,8 @@
  * itself several times a second (a spinner) would otherwise redraw every
  * window list as often */
 #define CTUI_WM_WINDOWS_MIN_MS 150
+/* ... and network ones: a scan changes every access point at once */
+#define CTUI_WM_NETWORK_MIN_MS 200
 /* this many crashes in a row and the zone is left down */
 #define CTUI_WM_MAX_CRASHES 5
 
@@ -99,6 +102,13 @@ typedef struct {
   int media_on;
   CTUI_WM_VOLUME volume; /* audio devices and streams (volume.h) */
   int volume_on;
+  /* NetworkManager (network.h), on the system bus; snapshots throttled
+   * like the window list's */
+  sd_bus *sysbus;
+  CTUI_WM_NETWORK network;
+  int network_on;
+  int network_dirty;
+  long network_sent_ms;
 } SUPER;
 
 static long now_ms(void) {
@@ -1038,6 +1048,59 @@ static void volume_apply(SUPER *sv) {
   }
 }
 
+/* --- network (NetworkManager) --- */
+
+static void network_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_network_json(&sv->network, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "network", b.s);
+    sv->network_dirty = 0;
+    sv->network_sent_ms = now_ms();
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void network_changed(CTUI_WM_NETWORK *n, void *userdata) {
+  (void)n;
+  SUPER *sv = userdata;
+  sv->network_dirty = 1;
+}
+
+/* ms until an owed snapshot may go out (-1: none owed) */
+static long network_due(const SUPER *sv, long now) {
+  if (!sv->network_dirty) {
+    return -1;
+  }
+  long at = sv->network_sent_ms + CTUI_WM_NETWORK_MIN_MS;
+  return at > now ? at - now : 0;
+}
+
+/* starts/stops following NetworkManager to match the config.
+ * CTUI_WM_NETWORK_BUS=session looks for it on the session bus instead (a
+ * fake NM on a private bus, for testing) */
+static void network_apply(SUPER *sv) {
+  if (sv->cfg->network && !sv->network_on) {
+    if (!sv->sysbus) {
+      const char *which = getenv("CTUI_WM_NETWORK_BUS");
+      sv->sysbus = which && strcmp(which, "session") == 0
+                       ? ctui_wm_bus_open()
+                       : ctui_wm_bus_open_system();
+    }
+    ctui_wm_network_init(&sv->network);
+    sv->network.changed = network_changed;
+    sv->network.userdata = sv;
+    sv->network_on =
+        sv->sysbus && ctui_wm_network_bus(&sv->network, sv->sysbus) == 0;
+  } else if (!sv->cfg->network && sv->network_on) {
+    ctui_wm_network_free(&sv->network);
+    sv->network_on = 0;
+    network_send(sv, -1);
+  }
+}
+
 static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
                    void *userdata) {
   SUPER *sv = userdata;
@@ -1077,6 +1140,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       media_send(sv, client);
     } else if (strcmp(role, "volume") == 0) {
       volume_send(sv, client);
+    } else if (strcmp(role, "network") == 0) {
+      network_send(sv, client);
     } else if (strcmp(role, "menu") == 0) {
       sv->menu_gen[client] = sv->menu.gen;
       sv->menu_not_before = 0;
@@ -1105,6 +1170,16 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
           ctui_wm_json_str(ctui_wm_json_get(msg, "key"), ""),
           (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0),
           (int)ctui_wm_json_num(ctui_wm_json_get(msg, "max"), 0));
+    }
+    return;
+  }
+  if (strcmp(cmd, "network") == 0) {
+    if (sv->network_on) {
+      ctui_wm_network_command(
+          &sv->network, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
+          ctui_wm_json_str(ctui_wm_json_get(msg, "ssid"), ""),
+          ctui_wm_json_str(ctui_wm_json_get(msg, "device"), ""),
+          (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0));
     }
     return;
   }
@@ -1203,6 +1278,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   kwin_apply(&sv);
   media_apply(&sv);
   volume_apply(&sv);
+  network_apply(&sv);
 
   sigset_t mask;
   sigemptyset(&mask);
@@ -1279,13 +1355,22 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       }
     }
 
-    struct pollfd pfds[2 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3];
+    long network_next = network_due(&sv, now);
+    if (network_next >= 0 && (timeout < 0 || network_next < timeout)) {
+      timeout = network_next;
+    }
+
+    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3];
     int npfd = 0;
     pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
-    int bus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
+    int bus_at = -1, sysbus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
     if (sv.bus) {
       bus_at = npfd;
       ctui_wm_bus_prepare(sv.bus, &pfds[npfd++], &timeout);
+    }
+    if (sv.sysbus) {
+      sysbus_at = npfd;
+      ctui_wm_bus_prepare(sv.sysbus, &pfds[npfd++], &timeout);
     }
     if (sv.hub) {
       hub_at = npfd;
@@ -1312,6 +1397,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
           kwin_apply(&sv);
           media_apply(&sv);
           volume_apply(&sv);
+          network_apply(&sv);
         } else {
           ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
                     si.ssi_signo);
@@ -1324,6 +1410,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
     }
     if (bus_at >= 0) {
       ctui_wm_bus_dispatch(sv.bus);
+    }
+    if (sysbus_at >= 0) {
+      ctui_wm_bus_dispatch(sv.sysbus);
     }
     if (hub_at >= 0) {
       ctui_wm_hub_dispatch(sv.hub, &pfds[hub_at], hub_n);
@@ -1345,6 +1434,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       osd_check(&sv);
     }
     menu_check(&sv);
+    if (network_due(&sv, now) == 0) {
+      network_send(&sv, -1);
+    }
     if (sv.kwin_on) {
       ctui_wm_kwin_tick(&sv.kwin, now);
       if (windows_due(&sv, now) == 0) {
@@ -1378,8 +1470,14 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   if (sv.volume_on) {
     ctui_wm_volume_free(&sv.volume);
   }
+  if (sv.network_on) {
+    ctui_wm_network_free(&sv.network);
+  }
   if (sv.bus) {
     ctui_wm_bus_close(sv.bus);
+  }
+  if (sv.sysbus) {
+    ctui_wm_bus_close(sv.sysbus);
   }
   ctui_wm_hub_close(sv.hub);
   stop_all(&sv);

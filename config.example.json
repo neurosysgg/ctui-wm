@@ -47,6 +47,11 @@
               // name = next device becomes the default. "show": ["output",
               // "input", "streams"], "step": 5, "max": 100
               { "widget": "volume", "size": 8 },
+              // NetworkManager (needs "network" below): a header (click
+              // "Wi-Fi on" = switch, ↻ = scan), wired devices, then the
+              // Wi-Fi networks. Click = connect, ✕ = disconnect, wheel =
+              // scroll
+              { "widget": "network", "size": 6 },
               // open-meteo.com via curl, no API key: the place, now, then a
               // row per day. Click = refresh. "location": "Springfield, US"
               // picks among namesakes, or "lat"/"lon" instead; "title",
@@ -100,6 +105,8 @@
               { "widget": "media", "size": 60 },
               // one row: "🔊 45%  🎤 30%"
               { "widget": "volume", "show": ["output", "input"], "size": 16 },
+              // one row: "▂▄▆_ HomeWLAN"
+              { "widget": "network", "size": 22 },
               // labels: rename items by their Id ("" hides one)
               { "widget": "tray", "align": "right",
                 "labels": { "Mullvad VPN_status_icon_1": "VPN" } },
@@ -131,6 +138,8 @@
   "media": {},
   // follow the audio devices and streams for "volume" widgets (pactl)
   "volume": {},
+  // follow NetworkManager (system bus) for "network" widgets
+  "network": {},
   // the volume/brightness/layout OSD kded6 asks plasmashell for. Only
   // active while plasmashell's unit is down (it's plasmashell's bus name).
   "osd": {

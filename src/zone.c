@@ -7,6 +7,7 @@
 #include "widgets/label.h"
 #include "widgets/mediaview.h"
 #include "widgets/menuview.h"
+#include "widgets/netview.h"
 #include "widgets/notelist.h"
 #include "widgets/osdview.h"
 #include "widgets/tabstrip.h"
@@ -459,6 +460,26 @@ static CTUI_WIDGET *build_volume(const CTUI_WM_JSON *s, char *err,
   return w;
 }
 
+/* --- "network": NetworkManager (widgets/netview.h) --- */
+
+static CTUI_WIDGET *build_network(const CTUI_WM_JSON *s, char *err,
+                                  size_t cap) {
+  (void)err;
+  (void)cap;
+  CTUI_WM_NETVIEW *nv = malloc(sizeof(*nv));
+  *nv = ctui_wm_netview_make();
+  nv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), nv->empty);
+  nv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), nv->fg);
+  nv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), nv->bg);
+  nv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), nv->dim_fg);
+  nv->good_fg = ctui_wm_color(ctui_wm_json_get(s, "good_fg"), nv->good_fg);
+  nv->warn_fg = ctui_wm_color(ctui_wm_json_get(s, "warn_fg"), nv->warn_fg);
+  nv->bad_fg = ctui_wm_color(ctui_wm_json_get(s, "bad_fg"), nv->bad_fg);
+  CTUI_WIDGET *w = new_widget(nv, ctui_wm_netview_render);
+  ctui_wm_after_init(w, ctui_wm_netview_setup);
+  return w;
+}
+
 /* --- "weather": open-meteo via a curl child (widgets/weather.h) --- */
 
 static CTUI_WIDGET *build_weather(const CTUI_WM_JSON *s, char *err,
@@ -521,7 +542,7 @@ static const struct {
     {"notifications", build_notifications}, {"tray", build_tray},
     {"windowlist", build_windowlist}, {"tasks", build_tasks},
     {"media", build_media},           {"volume", build_volume},
-    {"weather", build_weather},
+    {"network", build_network},       {"weather", build_weather},
     {"text", build_text},     {"label", build_label},
     {"clock", build_clock},   {"column", build_column},
     {"row", build_row},       {"terminal", build_terminal},

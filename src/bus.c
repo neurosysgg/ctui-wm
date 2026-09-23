@@ -23,6 +23,18 @@ sd_bus *ctui_wm_bus_open(void) {
   return bus;
 }
 
+sd_bus *ctui_wm_bus_open_system(void) {
+  sd_bus *bus = NULL;
+  int r = sd_bus_open_system(&bus);
+  if (r < 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:BUS] - no system bus: %s\n", strerror(-r));
+    return NULL;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:BUS] - on the system bus @ tick %d\n",
+            ctui_tick_advance());
+  return bus;
+}
+
 void ctui_wm_bus_prepare(sd_bus *bus, struct pollfd *pfd, long *timeout_ms) {
   pfd->fd = sd_bus_get_fd(bus);
   int events = sd_bus_get_events(bus);

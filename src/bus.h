@@ -4,13 +4,17 @@
 #include <poll.h>
 #include <systemd/sd-bus.h>
 
-/* sd-bus glue: the session bus, driven from an existing poll() loop
- * instead of sd-bus's own event loop. Services (notify.h, ...) put their
- * objects on the bus this returns. */
+/* sd-bus glue: the session and system buses, driven from an existing
+ * poll() loop instead of sd-bus's own event loop. Services (notify.h, ...)
+ * put their objects on the buses this returns. */
 
 /* the user's session bus ($DBUS_SESSION_BUS_ADDRESS, so a private
  * `dbus-run-session` bus works too); NULL (logged) if there's none */
 sd_bus *ctui_wm_bus_open(void);
+
+/* the system bus (NetworkManager, UPower, ...); NULL (logged) if there's
+ * none */
+sd_bus *ctui_wm_bus_open_system(void);
 
 /* fills pfd for poll() and lowers *timeout_ms (-1 = none) to sd-bus's
  * next deadline */

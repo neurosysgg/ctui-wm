@@ -1,0 +1,365 @@
+#!/usr/bin/env python3
+"""A fake NetworkManager for testing ctui-wm's network widget.
+
+Owns org.freedesktop.NetworkManager on $DBUS_SESSION_BUS_ADDRESS (use a
+`dbus-run-session` bus and CTUI_WM_NETWORK_BUS=session -- see PLAN.md) and
+serves the part of NM's API ctui-wm uses: the ObjectManager at
+/org/freedesktop, the manager's properties, a Wi-Fi device (wlan0) with a
+few access points, an ethernet device (eth0, cable in) and saved
+connections. Prints every call it gets and acts on it the way NM does,
+signalling with PropertiesChanged/InterfacesAdded/InterfacesRemoved:
+
+  ActivateConnection / AddAndActivateConnection
+      the device goes through "connecting" for 1 s, then connected; a new
+      network gets a saved connection first (a secured one "asks the secret
+      agent": just printed)
+  DeactivateConnection        the device disconnects
+  Set WirelessEnabled         Wi-Fi off drops its connection and APs
+  RequestScan                 0.5 s later strengths change and an AP
+                              comes or goes
+
+  SIGUSR1  connectivity full <-> limited
+
+  tools/nm_fake.py [--offline]   # start with nothing connected
+
+Needs dbus-python and PyGObject.
+"""
+import argparse
+import itertools
+import random
+import signal
+import sys
+
+import dbus
+import dbus.service
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
+
+try:
+    from gi.repository import GLibUnix
+    signal_add = GLibUnix.signal_add
+except ImportError:
+    signal_add = GLib.unix_signal_add
+
+NM = "org.freedesktop.NetworkManager"
+ROOT = "/org/freedesktop"
+BASE = "/org/freedesktop/NetworkManager"
+PROPS = "org.freedesktop.DBus.Properties"
+OM = "org.freedesktop.DBus.ObjectManager"
+
+
+def log(*args):
+    print(*args, flush=True)
+
+
+def ssid_bytes(ssid):
+    return dbus.Array([dbus.Byte(b) for b in ssid.encode()], signature="y")
+
+
+class Obj(dbus.service.Object):
+    """An exported object with properties per interface; changes signal."""
+
+    def __init__(self, fake, path, props):
+        self.fake = fake
+        self.path = path
+        self.props = props  # {iface: {name: dbus value}}
+        super().__init__(fake.bus, path)
+
+    def set(self, iface, **changes):
+        self.props[iface].update(changes)
+        self.PropertiesChanged(iface, dbus.Dictionary(changes, signature="sv"),
+                               dbus.Array([], signature="s"))
+
+    @dbus.service.method(PROPS, in_signature="ss", out_signature="v")
+    def Get(self, iface, name):
+        return self.props[iface][name]
+
+    @dbus.service.method(PROPS, in_signature="s", out_signature="a{sv}")
+    def GetAll(self, iface):
+        return dbus.Dictionary(self.props.get(iface, {}), signature="sv")
+
+    @dbus.service.method(PROPS, in_signature="ssv")
+    def Set(self, iface, name, value):
+        log(f"Set {iface} {name} = {value!r}")
+        self.fake.set_property(self, iface, name, value)
+
+    @dbus.service.signal(PROPS, signature="sa{sv}as")
+    def PropertiesChanged(self, iface, changed, invalidated):
+        pass
+
+    def managed(self):
+        return dbus.Dictionary(
+            {i: dbus.Dictionary(p, signature="sv")
+             for i, p in self.props.items()}, signature="sa{sv}")
+
+
+class Manager(Obj):
+    @dbus.service.method(NM, in_signature="ooo", out_signature="o")
+    def ActivateConnection(self, settings, device, ap):
+        log(f"ActivateConnection {settings} {device} {ap}")
+        return self.fake.activate(str(settings), str(device), str(ap))
+
+    @dbus.service.method(NM, in_signature="a{sa{sv}}oo", out_signature="oo")
+    def AddAndActivateConnection(self, conn, device, ap):
+        log(f"AddAndActivateConnection {dict(conn)} {device} {ap}")
+        settings = self.fake.add_saved_for(str(ap))
+        return settings, self.fake.activate(settings, str(device), str(ap))
+
+    @dbus.service.method(NM, in_signature="o")
+    def DeactivateConnection(self, active):
+        log(f"DeactivateConnection {active}")
+        self.fake.deactivate(str(active))
+
+
+class Device(Obj):
+    @dbus.service.method(NM + ".Device.Wireless", in_signature="a{sv}")
+    def RequestScan(self, options):
+        log(f"RequestScan {self.path}")
+        GLib.timeout_add(500, self.fake.scan_done)
+
+
+class Saved(Obj):
+    def __init__(self, fake, path, settings):
+        self.settings = settings
+        super().__init__(fake, path, {NM + ".Settings.Connection": {
+            "Unsaved": dbus.Boolean(False)}})
+
+    @dbus.service.method(NM + ".Settings.Connection", out_signature="a{sa{sv}}")
+    def GetSettings(self):
+        return self.settings
+
+    @dbus.service.signal(NM + ".Settings.Connection")
+    def Updated(self):
+        pass
+
+
+class Root(dbus.service.Object):
+    def __init__(self, fake):
+        self.fake = fake
+        super().__init__(fake.bus, ROOT)
+
+    @dbus.service.method(OM, out_signature="a{oa{sa{sv}}}")
+    def GetManagedObjects(self):
+        log("GetManagedObjects")
+        return dbus.Dictionary({o.path: o.managed() for o in self.fake.objects},
+                               signature="oa{sa{sv}}")
+
+    @dbus.service.signal(OM, signature="oa{sa{sv}}")
+    def InterfacesAdded(self, path, ifaces):
+        pass
+
+    @dbus.service.signal(OM, signature="oas")
+    def InterfacesRemoved(self, path, ifaces):
+        pass
+
+
+class Fake:
+    def __init__(self, bus, offline):
+        self.bus = bus
+        self.ids = itertools.count(1)
+        self.objects = []
+        self.root = Root(self)
+        self.manager = self.add(Manager, BASE, {NM: {
+            "State": dbus.UInt32(20), "Connectivity": dbus.UInt32(1),
+            "WirelessEnabled": dbus.Boolean(True),
+            "WirelessHardwareEnabled": dbus.Boolean(True),
+            "NetworkingEnabled": dbus.Boolean(True),
+            "PrimaryConnection": dbus.ObjectPath("/")}})
+        self.aps = {}  # ssid -> Obj (one AP per SSID here)
+        for ssid, strength, secure in [("HomeNet", 82, True),
+                                       ("Neighbour", 64, True),
+                                       ("CoffeeShop", 41, False),
+                                       ("FarAway", 12, True)]:
+            self.add_ap(ssid, strength, secure)
+        self.wifi = self.add(Device, f"{BASE}/Devices/1", {
+            NM + ".Device": self.device_props("wlan0", 2, 30),
+            NM + ".Device.Wireless": {
+                "ActiveAccessPoint": dbus.ObjectPath("/"),
+                "AccessPoints": self.ap_paths()}})
+        self.eth = self.add(Device, f"{BASE}/Devices/2", {
+            NM + ".Device": self.device_props("eth0", 1, 30)})
+        self.saved = {}  # path -> Saved
+        self.home = self.add_saved("HomeNet", "802-11-wireless", "HomeNet")
+        self.wired = self.add_saved("Wired connection 1", "802-3-ethernet")
+        self.actives = {}  # path -> (Obj, device)
+        if not offline:
+            self.activate(self.home, self.wifi.path, "/", at_once=True)
+
+    # --- objects ---
+
+    def add(self, cls, path, props, signal_it=False):
+        o = cls(self, path, props)
+        self.objects.append(o)
+        if signal_it:
+            self.root.InterfacesAdded(path, o.managed())
+        return o
+
+    def remove(self, o):
+        self.objects.remove(o)
+        self.root.InterfacesRemoved(o.path, dbus.Array(list(o.props),
+                                                       signature="s"))
+        o.remove_from_connection()
+
+    @staticmethod
+    def device_props(iface, dtype, state):
+        return {"Interface": iface, "DeviceType": dbus.UInt32(dtype),
+                "State": dbus.UInt32(state), "Managed": dbus.Boolean(True),
+                "ActiveConnection": dbus.ObjectPath("/")}
+
+    def add_ap(self, ssid, strength, secure, signal_it=False):
+        path = f"{BASE}/AccessPoint/{next(self.ids)}"
+        self.aps[ssid] = self.add(Obj, path, {NM + ".AccessPoint": {
+            "Ssid": ssid_bytes(ssid), "Strength": dbus.Byte(strength),
+            "Flags": dbus.UInt32(1 if secure else 0),
+            "WpaFlags": dbus.UInt32(0),
+            "RsnFlags": dbus.UInt32(0x188 if secure else 0)}},
+            signal_it=signal_it)
+
+    def ap_paths(self):
+        return dbus.Array([dbus.ObjectPath(a.path) for a in self.aps.values()],
+                          signature="o")
+
+    def add_saved(self, cid, ctype, ssid=None, signal_it=False):
+        path = f"{BASE}/Settings/{next(self.ids)}"
+        settings = {"connection": dbus.Dictionary(
+            {"id": cid, "type": ctype, "uuid": f"fake-{path[-3:]}"},
+            signature="sv")}
+        if ssid:
+            settings["802-11-wireless"] = dbus.Dictionary(
+                {"ssid": ssid_bytes(ssid), "mode": "infrastructure"},
+                signature="sv")
+        s = Saved(self, path, dbus.Dictionary(settings, signature="sa{sv}"))
+        self.objects.append(s)
+        self.saved[path] = s
+        if signal_it:
+            self.root.InterfacesAdded(path, s.managed())
+        return path
+
+    def add_saved_for(self, ap_path):
+        ssid = next(s for s, a in self.aps.items() if a.path == ap_path)
+        if self.aps[ssid].props[NM + ".AccessPoint"]["Flags"]:
+            log(f"(asks the secret agent for {ssid}'s password)")
+        return self.add_saved(ssid, "802-11-wireless", ssid, signal_it=True)
+
+    # --- connections ---
+
+    def ssid_of(self, settings):
+        w = self.saved[settings].settings.get("802-11-wireless")
+        return bytes(w["ssid"]).decode() if w else None
+
+    def activate(self, settings, device, ap, at_once=False):
+        dev = self.wifi if device == self.wifi.path else self.eth
+        if settings == "/":
+            settings = self.wired
+        old = dev.props[NM + ".Device"]["ActiveConnection"]
+        if old != "/":
+            self.deactivate(str(old))
+        path = f"{BASE}/ActiveConnection/{next(self.ids)}"
+        cid = self.saved[settings].settings["connection"]["id"]
+        ctype = self.saved[settings].settings["connection"]["type"]
+        active = self.add(Obj, path, {NM + ".Connection.Active": {
+            "Id": cid, "Type": ctype, "State": dbus.UInt32(1),
+            "Connection": dbus.ObjectPath(settings), "Vpn": False}},
+            signal_it=not at_once)
+        self.actives[path] = (active, dev)
+        dev.set(NM + ".Device", State=dbus.UInt32(40),
+                ActiveConnection=dbus.ObjectPath(path))
+        if dev is self.wifi:
+            ssid = self.ssid_of(settings)
+            ap = self.aps.get(ssid)
+            dev.set(NM + ".Device.Wireless", ActiveAccessPoint=dbus.ObjectPath(
+                ap.path if ap else "/"))
+        self.manager.set(NM, State=dbus.UInt32(40))
+
+        def done():
+            if path not in self.actives:
+                return False
+            active.set(NM + ".Connection.Active", State=dbus.UInt32(2))
+            dev.set(NM + ".Device", State=dbus.UInt32(100))
+            self.manager.set(NM, State=dbus.UInt32(70),
+                             Connectivity=dbus.UInt32(4),
+                             PrimaryConnection=dbus.ObjectPath(path))
+            log(f"connected {cid}")
+            return False
+        if at_once:
+            done()
+        else:
+            GLib.timeout_add(1000, done)
+        return dbus.ObjectPath(path)
+
+    def deactivate(self, path):
+        if path not in self.actives:
+            raise dbus.exceptions.DBusException(
+                "not active", name=NM + ".ConnectionNotActive")
+        active, dev = self.actives.pop(path)
+        dev.set(NM + ".Device", State=dbus.UInt32(30),
+                ActiveConnection=dbus.ObjectPath("/"))
+        if dev is self.wifi:
+            dev.set(NM + ".Device.Wireless",
+                    ActiveAccessPoint=dbus.ObjectPath("/"))
+        self.remove(active)
+        primary = next(iter(self.actives), "/")
+        self.manager.set(NM, PrimaryConnection=dbus.ObjectPath(primary),
+                         State=dbus.UInt32(70 if self.actives else 20),
+                         Connectivity=dbus.UInt32(4 if self.actives else 1))
+        log(f"disconnected {active.props[NM + '.Connection.Active']['Id']}")
+
+    # --- Wi-Fi switch and scans ---
+
+    def set_property(self, obj, iface, name, value):
+        if obj is not self.manager or name != "WirelessEnabled":
+            raise dbus.exceptions.DBusException(
+                "read-only", name="org.freedesktop.DBus.Error.PropertyReadOnly")
+        on = bool(value)
+        self.manager.set(NM, WirelessEnabled=dbus.Boolean(on))
+        if not on:
+            old = self.wifi.props[NM + ".Device"]["ActiveConnection"]
+            if old != "/":
+                self.deactivate(str(old))
+            self.wifi.set(NM + ".Device", State=dbus.UInt32(20))
+            self.wifi.set(NM + ".Device.Wireless",
+                          AccessPoints=dbus.Array([], signature="o"))
+        else:
+            self.wifi.set(NM + ".Device", State=dbus.UInt32(30))
+            self.wifi.set(NM + ".Device.Wireless", AccessPoints=self.ap_paths())
+
+    def scan_done(self):
+        for ap in self.aps.values():
+            s = int(ap.props[NM + ".AccessPoint"]["Strength"])
+            ap.set(NM + ".AccessPoint", Strength=dbus.Byte(
+                max(1, min(100, s + random.randint(-8, 8)))))
+        if "Pop-up" in self.aps:
+            self.remove(self.aps.pop("Pop-up"))
+        else:
+            self.add_ap("Pop-up", 55, False, signal_it=True)
+        if self.manager.props[NM]["WirelessEnabled"]:
+            self.wifi.set(NM + ".Device.Wireless", AccessPoints=self.ap_paths())
+        log(f"scan done: {', '.join(self.aps)}")
+        return False
+
+    def toggle_connectivity(self):
+        c = 3 if self.manager.props[NM]["Connectivity"] == 4 else 4
+        self.manager.set(NM, Connectivity=dbus.UInt32(c))
+        log(f"connectivity {'limited' if c == 3 else 'full'}")
+        return True
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--offline", action="store_true")
+    args = ap.parse_args()
+    DBusGMainLoop(set_as_default=True)
+    bus = dbus.SessionBus()
+    fake = Fake(bus, args.offline)
+    name = dbus.service.BusName(NM, bus)  # noqa: F841 (keeps the name)
+    log(f"{NM} on {bus.get_unique_name()}")
+    loop = GLib.MainLoop()
+    signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, fake.toggle_connectivity)
+    signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
+    signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, loop.quit)
+    loop.run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

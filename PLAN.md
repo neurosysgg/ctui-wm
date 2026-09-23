@@ -14,7 +14,7 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl); all verified live on DP-1 with the user clicking. Rest: see Handoff |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus); all verified live on DP-1 with the user clicking. Rest: see Handoff |
 | 6-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -386,7 +386,8 @@ losing notifications, tray or OSD.
 ### Phase 5: widget parity
 
 Window list/tasks via the KWin bridge, weather, media (MPRIS), network,
-volume, battery, bluetooth, kdeconnect, clipboard history. Icons: kitty
+volume, battery, bluetooth, clipboard history (kdeconnect dropped
+2026-09-23: the user never got it working, nothing to replace). Icons: kitty
 can load PNGs by path (`f=100,t=f`), but Breeze is SVG, so they need
 rasterizing once to a cache (`rsvg-convert` child, or pick PNG sizes
 from `hicolor`).
@@ -496,16 +497,18 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, session 9: **phase 5 is under way**. The KWin
+State as of 2026-09-23, session 10: **phase 5 is under way**. The KWin
 bridge, the `windowlist` widget, the `tasks` dock row and the `media`
 widget are done (session 7, see "Phase 5 window list" and "Phase 5
 media" below), committed as `b289088`, `0806151`, `1844402`. Session 8
 added `volume` (see "Phase 5 volume", committed as `ea84188`), session 9
-`weather` (see "Phase 5 weather"). Phase 4 is done: notifications (session 4), the SNI tray host and
-the OSD (session 5), tray menus (session 6), and the phase-end bench
-(`mem.jsonl`, see "Resource usage"). **Next, phase 5 continued**, in
-this suggested order: network/battery/bluetooth/kdeconnect,
-then icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
+`weather` (see "Phase 5 weather", `01f1c12`), session 10 `network` (see
+"Phase 5 network"). Phase 4 is done: notifications (session 4), the SNI
+tray host and the OSD (session 5), tray menus (session 6), and the
+phase-end bench (`mem.jsonl`, see "Resource usage"). **Next, phase 5
+continued**, in this suggested order: battery (UPower, on the system bus
+`network` opened; here it's device batteries only, e.g. the mouse's
+`hidpp_battery_0`), bluetooth (bluez), then icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
 tray, window list and tasks. Clipboard history needs a klipper
 replacement and is the largest piece; it goes last. Phase 3 polish
 (Next steps 2) stays open, to be done as real use demands.
@@ -1048,6 +1051,70 @@ Fixes that came out of it (all in place):
   widgets (name, lat/lon + imperial, an unknown place, a qualifier), and
   without curl on PATH. Live on DP-1: the user saw it render and a click
   refresh. No curl left behind after SIGTERM.
+
+### Phase 5 network: what exists (session 10, verified)
+
+- `src/network.c` (supervisor, on with a top-level `"network": {}`): a
+  NetworkManager client on the **system bus** (`ctui_wm_bus_open_system()`,
+  a second sd-bus connection in the supervisor's poll loop, `sv->sysbus`).
+  `CTUI_WM_NETWORK_BUS=session` puts it on the session bus instead, for
+  `tools/nm_fake.py` on a private bus.
+  - NM has an ObjectManager at `/org/freedesktop`: `GetNameOwner` then
+    `GetManagedObjects` (~40 KB here: 6 devices, 15 APs, 6 saved, plus
+    IP/DHCP configs that are skipped), then `InterfacesAdded/Removed` and
+    `PropertiesChanged` (`path_namespace=/org/freedesktop/NetworkManager`,
+    filtered by NM's unique name, since sd-bus's local match can't resolve a
+    well-known sender). `NameOwnerChanged` (arg0) clears and reloads on an
+    NM restart. A PropertiesChanged never creates an object; only the
+    ObjectManager does.
+  - Kept: the manager (State, Connectivity, WirelessEnabled/Hardware,
+    PrimaryConnection), devices (Interface, DeviceType, State, Managed,
+    ActiveConnection; Wireless: ActiveAccessPoint, AccessPoints), APs
+    (Ssid `ay`, Strength `y`, secure = Flags&1 or any Wpa/RsnFlags),
+    active connections (Id, Type, Connection, State). Saved connections have
+    no useful properties: `GetSettings` (id, type, `802-11-wireless.ssid`)
+    on arrival and on their `Updated` signal. Secrets never pass through.
+  - Signal traffic is low: AP `Strength`/`LastSeen` in bursts after a scan,
+    `LastScan`/`Bitrate` on the device. Snapshots go out throttled (200 ms,
+    like the window list's 150 ms).
+  - JSON (hub role `network`): state/connectivity names, `wifi{enabled,
+    hardware,device}`, `primary{name,type,strength}` (the strength of the
+    AP **in use**; one SSID has a 2.4 and a 5 GHz AP here, 75 vs 57),
+    `wired` (managed ethernet devices), `networks` (one per SSID from
+    managed Wi-Fi devices' AccessPoints, hidden ones left out, the one in
+    use added even if it's not in the scan; in use, then saved, then by
+    strength; at most 48).
+  - Commands `{"cmd":"network","action",...}`: `wifi` (value: Properties.Set
+    WirelessEnabled), `scan` (RequestScan on each Wi-Fi device), `connect`
+    by `ssid` (saved: ActivateConnection(saved, device, strongest AP); new:
+    AddAndActivateConnection({}, device, AP), NM fills in the rest and asks
+    its secret agent, plasma-nm's in kded6) or by `device`
+    (ActivateConnection("/", device, "/")), `disconnect` by ssid or device
+    (DeactivateConnection). All allow interactive polkit authorization
+    and wait up to 120 s for a reply.
+- `src/widgets/netview.c` (`"widget": "network"`), see the README. Glyphs:
+  ▂▄▆█ bars (nmcli's steps: >80/55/30/5), 🖧 (Noto Sans Symbols 2, width
+  1), 🔒 (emoji, width 2), ↻ ✕ …. Clicking the row of the network in use does
+  nothing; only ✕ drops it (an accidental click shouldn't cut the network).
+  Wired devices without a cable (`unavailable`) aren't shown.
+- `tests/network_test.c`: the store shaped like this machine (two APs per
+  SSID, hidden AP, unmanaged device, bridge), orderings, a hidden network in
+  use, SSID bytes, both layouts, every click target.
+- Verified: read-only against the real NM (the JSON matched `nmcli`); every
+  command against `tools/nm_fake.py` on a private bus (new open network,
+  scan with an AP coming, disconnect, wired, Wi-Fi off/on, saved network);
+  headless render via `pty_harness`; live on DP-1 the user scrolled, scanned
+  and switched HomeWLAN -> FRITZ!Box -> back from the widget. 4 MB RSS
+  supervisor, idle 0 CPU.
+- Not done: VPNs (Mullvad runs its own WireGuard outside NM, so NM has
+  nothing to show), a password prompt of our own (kded6's agent does it),
+  hidden-network connect, the "iPhone Network" bluetooth PAN connection,
+  per-device traffic rates.
+- Gotcha: a scratch `XDG_RUNTIME_DIR` breaks the supervisor twice: the hub
+  socket path gets too long for AF_UNIX (the scratchpad path is deep), and
+  `kscreen-doctor -j` hangs without the real runtime dir (blocking
+  `popen`). Use the real one and a scratch `XDG_STATE_HOME`, as CLAUDE.md
+  says.
 
 ### Idea from the os-panel finding (not planned yet)
 
