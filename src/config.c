@@ -79,14 +79,33 @@ int ctui_wm_len_parse(const CTUI_WM_JSON *v, CTUI_WM_LEN *out) {
   return -1;
 }
 
-static int valid_layer(const char *layer) {
-  static const char *layers[] = {"background", "bottom", "top", "overlay"};
-  for (size_t i = 0; i < sizeof layers / sizeof *layers; i++) {
-    if (strcmp(layer, layers[i]) == 0) {
+static int one_of(const char *s, const char *const *list, size_t n) {
+  for (size_t i = 0; i < n; i++) {
+    if (strcmp(s, list[i]) == 0) {
       return 1;
     }
   }
   return 0;
+}
+
+static int valid_layer(const char *layer) {
+  static const char *const layers[] = {"background", "bottom", "top",
+                                       "overlay"};
+  return one_of(layer, layers, sizeof layers / sizeof *layers);
+}
+
+static int valid_type(const char *type) {
+  static const char *const types[] = {"desktop", "dock", "normal"};
+  return one_of(type, types, sizeof types / sizeof *types);
+}
+
+const char *ctui_wm_zone_namespace(const char *screen, const CTUI_WM_ZONE *z) {
+  static char buf[256];
+  if (strcmp(z->type, "normal") != 0) {
+    return z->type;
+  }
+  snprintf(buf, sizeof buf, "ctui-wm.%s.%s", screen, z->name);
+  return buf;
 }
 
 /* err gets "screen/zone: reason"; returns -1 so callers can
@@ -152,6 +171,14 @@ static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
   if (!valid_layer(z->layer)) {
     return zone_err(err, cap, screen, name,
                     "layer must be background, bottom, top or overlay");
+  }
+  int below = strcmp(z->layer, "background") == 0 ||
+              strcmp(z->layer, "bottom") == 0;
+  z->type = ctui_wm_json_str(ctui_wm_json_get(v, "type"),
+                             below ? "desktop" : "dock");
+  if (!valid_type(z->type)) {
+    return zone_err(err, cap, screen, name,
+                    "type must be desktop, dock or normal");
   }
   z->reserve = ctui_wm_json_bool(ctui_wm_json_get(v, "reserve"), 0);
   if (z->reserve && z->edge == CTUI_WM_EDGE_NONE) {

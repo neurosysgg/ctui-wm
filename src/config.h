@@ -30,6 +30,10 @@ typedef struct {
   CTUI_WM_LEN x, y, w, h;
   const char *layer; /* background | bottom | top | overlay */
   int reserve;       /* exclusive zone; edge-anchored zones only */
+  const char *type;  /* desktop | dock | normal: what KWin treats the
+                      * surface as (layer-shell namespace). Show Desktop
+                      * hides "normal" ones. Default: desktop below
+                      * windows, dock above them */
   const CTUI_WM_JSON *content; /* {"widget": ..., settings...} */
   const CTUI_WM_JSON *kitty;   /* optional {"option": value} -> -o */
 } CTUI_WM_ZONE;
@@ -52,6 +56,12 @@ typedef struct {
 typedef struct {
   int x, y, w, h;
 } CTUI_WM_RECT;
+
+/* the layer-shell namespace for a zone's surface: KWin maps "desktop" and
+ * "dock" to those window types, anything else is a normal window (which
+ * Show Desktop hides), so "normal" zones get "ctui-wm.<screen>.<zone>".
+ * Returns a static buffer. */
+const char *ctui_wm_zone_namespace(const char *screen, const CTUI_WM_ZONE *z);
 
 /* $CTUI_WM_CONFIG, else $XDG_CONFIG_HOME/ctui-wm/config.json, else
  * ~/.config/ctui-wm/config.json. Returns a static buffer. */

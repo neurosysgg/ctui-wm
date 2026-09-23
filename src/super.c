@@ -31,6 +31,7 @@ typedef struct {
   char screen[64];
   char zone[64];
   CTUI_WM_RECT rect;
+  int out_w, out_h; /* the output's logical size */
   const CTUI_WM_ZONE *cfg;
   pid_t pid;          /* 0 = not running */
   long started_ms;
@@ -181,6 +182,8 @@ static int plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out) {
       snprintf(c->zone, sizeof c->zone, "%s", scr->zones[z].name);
       c->cfg = &scr->zones[z];
       c->rect = ctui_wm_zone_rect(c->cfg, w, h);
+      c->out_w = w;
+      c->out_h = h;
     }
   }
   (void)sv;
@@ -261,7 +264,7 @@ static void build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
   arg(a, "kitten");
   arg(a, "panel");
   arg(a, "--output-name=%s", c->screen);
-  arg(a, "--app-id=ctui-wm.%s.%s", c->screen, c->zone);
+  arg(a, "--app-id=%s", ctui_wm_zone_namespace(c->screen, z));
   arg(a, "--focus-policy=on-demand");
   arg(a, "--layer=%s", z->layer);
 
@@ -278,8 +281,13 @@ static void build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
     arg(a, "--columns=%dpx", c->rect.w);
     break;
   case CTUI_WM_EDGE_NONE:
+    /* kitty anchors a background-layer panel to every edge whatever
+     * --edge says, so --columns/--lines alone don't hold its size: pin
+     * all four margins too */
     arg(a, "--margin-left=%d", c->rect.x);
     arg(a, "--margin-top=%d", c->rect.y);
+    arg(a, "--margin-right=%d", c->out_w - c->rect.x - c->rect.w);
+    arg(a, "--margin-bottom=%d", c->out_h - c->rect.y - c->rect.h);
     arg(a, "--columns=%dpx", c->rect.w);
     arg(a, "--lines=%dpx", c->rect.h);
     break;
@@ -599,9 +607,9 @@ int ctui_wm_super_check(const char *config_path) {
   printf("config OK: %s\n", config_path);
   for (int i = 0; i < n; i++) {
     CHILD *c = &children[i];
-    printf("\n%s/%s: %dx%d @ %d,%d, layer %s%s\n", c->screen, c->zone,
-           c->rect.w, c->rect.h, c->rect.x, c->rect.y, c->cfg->layer,
-           c->cfg->reserve ? ", reserves space" : "");
+    printf("\n%s/%s: %dx%d @ %d,%d, layer %s, type %s%s\n", c->screen,
+           c->zone, c->rect.w, c->rect.h, c->rect.x, c->rect.y,
+           c->cfg->layer, c->cfg->type, c->cfg->reserve ? ", reserves space" : "");
     ARGV a;
     build_argv(&sv, c, &a);
     printf(" ");

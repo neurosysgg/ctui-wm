@@ -5,8 +5,14 @@
 // rect: either a free rectangle {"x","y","w","h"} ("12px" or "17%" of the
 // output), or an edge strip {"edge": "top"|"bottom"|"left"|"right"} with a
 // "height" (top/bottom) or "width" (left/right).
-// layer: background | bottom | top | overlay (default bottom).
+// layer: background | bottom | top | overlay (default bottom). Avoid
+// background while plasmashell runs: its wallpaper is a background
+// surface too and covers background zones whenever it (re)starts.
 // reserve: keep maximized windows out of an edge strip (edge zones only).
+// type: desktop | dock | normal -- what KWin treats the zone as (default:
+// desktop on background/bottom, dock on top/overlay). Desktop and dock
+// zones survive Show Desktop (Meta+D) and stay out of Alt+Tab; normal
+// ones behave like ordinary windows.
 // kitty: {"option": value} passed to the zone's kitty as -o option=value.
 {
   "screens": {

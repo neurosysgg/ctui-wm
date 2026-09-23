@@ -52,7 +52,10 @@ documents every field. In short:
 Rects are px or % of the output's logical size (read from
 `kscreen-doctor`, or a screen's `"size": "2560x1440"`). Edge zones
 (`"rect": {"edge": "top", "height": "28px"}`) can `"reserve"` space like
-a Plasma panel. `"kitty": {...}` passes `-o` overrides to that zone's
+a Plasma panel. `"type"` (`desktop` | `dock` | `normal`) is what KWin
+treats the zone as: by default `desktop` below windows and `dock` above
+them, both of which survive Show Desktop and stay out of Alt+Tab.
+`"kitty": {...}` passes `-o` overrides to that zone's
 kitty.
 
 ### The `terminal` zone

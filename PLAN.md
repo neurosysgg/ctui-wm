@@ -9,7 +9,7 @@ vs. DESIGN.md" at the bottom.
 
 | Phase | State |
 |---|---|
-| 0 spikes | S1 done (zone surfaces work, see below). S2 (session without plasmashell) needs you at the keyboard. S3 folds into phase 3. S4 is answered by the supervisor: a dead zone's whole panel is respawned with backoff |
+| 0 spikes | S1 done (zone surfaces work, see below). S2 done (what survives without plasmashell, see below). S3 folds into phase 3. S4 is answered by the supervisor: a dead zone's whole panel is respawned with backoff |
 | 1 ctui prerequisites | **done**, pushed to ctui `main` (`daefa6c..d34e7b0`): UTF-8 cells, fd watches + timer-deadline wakeups, `quit_on_esc`/`ctui_app_quit()`, SGR mouse, weighted splits, handler/timer/watch unregistration. Also promoted `CTUI_CLOCK` |
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
@@ -324,19 +324,26 @@ Both are separate zones, per the zones model above.
   (`--focus-policy=on-demand`), clicking between two kitty windows
   inside it moved focus correctly, and input arrived in the right
   window (verified via `get-text` over the socket). Findings:
-  - Meta+D (show desktop) hides `layer=bottom` surfaces too. Desktop
-    zones probably want `layer: "background"` so they count as the
-    desktop. Check that when the first real zone runs.
+  - Meta+D (show desktop) hid every zone, whatever its layer. Cause
+    (found 2026-09-23): KWin picks a layer-shell surface's window type
+    from its *namespace* (`kitten panel --app-id`): `desktop` → Desktop,
+    `dock` → Dock, anything else → Normal, and Show Desktop hides
+    Normal windows. Fixed by the zone `"type"` (see Decisions log).
   - Memory: about **105 MB PSS per panel, roughly independent of
     size** (a 2112x1310 zone and a 400x28 bar cost the same). That's
     kitty's per-process baseline. For comparison, plasmashell was at
     669 MB PSS at the time. Five zones ≈ 530 MB is acceptable for v1.
     "Zones on the same layer share one surface" is the optimization if
     it matters.
-- **S2: life without plasmashell.** `systemctl --user stop
-  plasma-plasmashell.service` for a session (revert with `start`).
-  Check KZones, global shortcuts, volume keys, krunner and the
-  lockscreen, and list what visibly breaks.
+- **S2: life without plasmashell: DONE 2026-09-23** (user ran it).
+  `systemctl --user stop plasma-plasmashell.service`, revert with
+  `start`. Keeps working: global shortcuts, volume keys (the volume
+  changes), krunner, lock screen, KZones. Breaks/changes: **no volume
+  OSD popup** (plasmashell owns `org.kde.osdService` -> phase 4), KZones
+  zones shift slightly (the Plasma panels' reserved space is gone, so
+  the layout percentages resolve against a bigger work area; our zones
+  should `reserve` the same space once the top bar/dock exist), and no
+  wallpaper/notifications/klipper as expected.
 - **S3: C kitty remote-control client.** Talk JSON over the socket
   directly (`ls`, `launch`, `detach-window`, `focus-window`), plus a
   watcher `.py` that forwards events to a ctui-wm socket.
@@ -407,6 +414,12 @@ plasmashell back.
   switching tabs keeps each tab's splits exactly (`detach-window`
   can't restore a split tree), and kitty stays the only owner of state.
 
+- 2026-09-23: zones have a `"type"` (`desktop` | `dock` | `normal`),
+  passed as the layer-shell namespace. Default: `desktop` on
+  background/bottom layers, `dock` on top/overlay. Popups (phase 4)
+  will likely want KWin's `notification`/`on-screen-display`
+  namespaces too -- add them to `valid_type()` once tested.
+
 ## What changed vs. DESIGN.md
 
 - **"Kiosk mode, not layer-shell"** is replaced by **layer-shell via
@@ -422,7 +435,9 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, end of session 2 (phase 3 core).
+State as of 2026-09-23, end of session 3 (phase 3 tried live by the
+user, S2 done, Meta+D and background-layer fixes). **Next session:
+start phase 4** (DBus core, see Next steps 3).
 
 ### Phase 3: what exists (all verified live on DP-1)
 
@@ -479,8 +494,26 @@ State as of 2026-09-23, end of session 2 (phase 3 core).
 - `kitten panel` = wlr-layer-shell client; `--edge=none` + margins +
   `--columns/--lines=<N>px` places an arbitrary rect; `--focus-policy=
   on-demand` gives click-to-focus (spike S1). ~105 MB PSS per panel
-  regardless of size (plasmashell: 669 MB). Meta+D hides
-  `layer=bottom` zones -- try `layer: "background"` for desktop zones.
+  regardless of size (plasmashell: 669 MB). `--app-id` is the
+  layer-shell namespace, and KWin types the window by it: `desktop` and
+  `dock` survive Meta+D, stay out of Alt+Tab, and a `desktop` zone still
+  takes keyboard focus on click (verified by the user); other names are
+  Normal windows that Meta+D hides.
+- kitty anchors a `--layer=background` panel to all four edges even
+  with `--edge=none` (a 415x1310 zone came out 2550x1417: only
+  left/top margins applied). Free-rect zones therefore get all four
+  margins as well as `--columns/--lines`. Harmless on other layers.
+- Surfaces on the same layer stack in map order: plasmashell's
+  wallpaper is a `background` desktop surface, so a (re)started
+  plasmashell covers every `background` zone (geometry unchanged, just
+  hidden -- looked like "ctui-wm shrank" in S2). Use `bottom` for
+  zones until cutover; `background` is for our own wallpaper zone after.
+- Geometry check without screenshots: load a KWin script over DBus
+  (`qdbus6 org.kde.KWin /Scripting loadScript <js> <name>`, then
+  `/Scripting/Script<id> run`, `unloadScript <name>`) that
+  `console.info`s `workspace.windowList()` frameGeometry +
+  `desktopWindow`/`dock`, and read it back from `journalctl --user`.
+  DP-1 sits at global y=50 (so a zone at y=23 reports y=73).
 - A panel instance accepts remote control (`-o allow_remote_control=
   socket-only --listen-on=unix:...`): `launch --location=vsplit
   --bias=N`, `launch --type=tab`, `ls`, `get-text`, `focus-window`,
@@ -537,12 +570,16 @@ Fixes that came out of it (all in place):
 
 ### Next steps
 
-1. **Try it for real** (user at the keyboard): daily-drive the main
-   zone on DP-1, check keybindings actually fire from a focused shell
-   (tested only via rc `action` with the same action text), check the
-   strip looks right, and whether `layer: "background"` survives Meta+D
-   better than `bottom` for desktop zones.
+1. ~~Try it for real~~ **done 2026-09-23** (session 3, user at the
+   keyboard): shell use, keybinds from a focused shell, strip mouse
+   actions all fine. Meta+D hid every zone -> fixed with zone `"type"`.
 2. Phase 3 polish, as real use demands:
+   - Closing the zone's last window (ctrl+shift+w on the only shell,
+     or ctrl+shift+q) exits kitty; the supervisor respawns a fresh zone
+     in 200ms, but every tab is gone. Seen when the user cleaned up
+     windows. Better: keep kitty alive and open a new shell (e.g. the
+     strip refuses to be the last window standing, or map
+     close_os_window away in terminal zones).
    - A strip that crashes leaves its tab stripless (nothing re-creates
      it; the tab still works). The panel's first window is a strip, and
      kitty outlives it while other windows exist.
@@ -556,11 +593,15 @@ Fixes that came out of it (all in place):
    - kitty's own config hot-reload is off in panels
      (`auto_reload_config=-1`): kitty.conf edits reach a zone when it
      restarts.
-3. Phase 4 (DBus core), per the plan above.
+3. **Phase 4 (DBus core)**, per the plan above: `bus` glue (sd-bus fd
+   into ctui's fd watches), the notifications server + popup zone, SNI
+   tray, then `org.kde.osdService` (S2 showed the volume OSD is the
+   visible loss without plasmashell). Popups are overlay surfaces;
+   their layer-shell namespace probably wants KWin's
+   `notification`/`on-screen-display` (see zone `"type"`).
 
 ### Still open / parked
 
-- Spike S2 (a session without plasmashell) -- needs the user present.
 - ctui-mus vs. the new ctui (checked session 1):
   - ctui-mus compatibility with the new ctui: checked by building a
     scratch copy against `../ctui` and diffing `pty_harness.py` dumps
