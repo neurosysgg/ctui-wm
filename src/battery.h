@@ -1,6 +1,7 @@
 #ifndef CTUI_WM_BATTERY_H
 #define CTUI_WM_BATTERY_H
 
+#include "brightness.h"
 #include "json.h"
 
 #include <systemd/sd-bus.h>
@@ -23,7 +24,8 @@
  * holds a block for as long as our connection lives (so it ends with the
  * supervisor) and ReleaseInhibition drops it; ActiveInhibitions says what
  * else is blocking (a video playing, ...). It's re-asked for if powerdevil
- * restarts.
+ * restarts. The monitors' brightness (brightness.h) comes from powerdevil
+ * too and rides along in the same snapshot.
  *
  * Like network.h, the store is plain data (the tests fill it directly);
  * ctui_wm_battery_bus() follows the services on a bus. */
@@ -71,6 +73,7 @@ struct CTUI_WM_BATTERY {
   unsigned cookie;
   CTUI_WM_BATTERY_BLOCKER *blockers; /* the others, one per app+reason */
   int blocker_count;
+  CTUI_WM_BRIGHTNESS brightness; /* the monitors, on the session bus */
   /* called after every change, e.g. to push the new state to the hub */
   void (*changed)(CTUI_WM_BATTERY *b, void *userdata);
   void *userdata;
@@ -103,7 +106,8 @@ void ctui_wm_battery_set_profiles(CTUI_WM_BATTERY *b,
 /* the state as one JSON object for the hub:
  * {"battery":{"loaded","on_battery","devices":[{"kind","name","percent",
  *  "level","state","time","supply","warning"}],"profile","profiles":[...],
- *  "degraded","block":{"available","on","others":[{"app","reason"}]}}}
+ *  "degraded","block":{"available","on","others":[{"app","reason"}]},
+ *  "displays":[...brightness.h]}}
  * Devices: loaded, present, not line power; the computer's own batteries
  * first, then by name. kind: "battery", "ups", "mouse", "keyboard",
  * "headset", "phone", "gaming-input", ... (UPower's names); level: "" when
@@ -118,8 +122,8 @@ void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_WM_BUF *out);
 /* follows UPower and power-profiles-daemon on bus. 0 on success. */
 int ctui_wm_battery_bus(CTUI_WM_BATTERY *b, sd_bus *bus);
 
-/* follows powerdevil's PolicyAgent on the session bus for the sleep/lock
- * block. 0 on success. */
+/* follows powerdevil on the session bus: its PolicyAgent for the
+ * sleep/lock block, its ScreenBrightness for the monitors. 0 on success. */
 int ctui_wm_battery_session(CTUI_WM_BATTERY *b, sd_bus *bus);
 
 /* the user switched the sleep/lock block on (1) or off (0). Async; -1

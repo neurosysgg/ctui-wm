@@ -286,9 +286,15 @@ block sleep and screen locking": a click holds or drops a block with
 powerdevil (session bus). The block lasts while the supervisor runs; ☕
 leads the 1-row layout while it's on. Other blocks (a playing video,
 plasmashell's own switch) are listed dimmed after the batteries. Each
-holder's block is its own: the machine stays awake while any is held. Charging is `good_fg`, a low
+holder's block is its own: the machine stays awake while any is held.
+
+Under the switch, a brightness row per monitor, as powerdevil knows them
+(`org.kde.ScreenBrightness`: a laptop's backlight, or KWin's dimming /
+DDC for external monitors): `☀ name ━━━━━━──── 80%`. The wheel steps it by
+`step` % (default 5), a click on the bar sets it. Charging is `good_fg`, a low
 battery `warn_fg`, a critical one `bad_fg`. Settings: `empty` (`"no
-batteries"`), `fg`, `bg`, `dim_fg`, `good_fg`, `warn_fg`, `bad_fg`.
+batteries"`), `step`, `fg`, `bg`, `dim_fg`, `good_fg`, `warn_fg`,
+`bad_fg`.
 Low-battery notifications and the critical action stay with powerdevil,
 which runs without plasmashell.
 

@@ -245,6 +245,66 @@ int main(void) {
                    "one row: ☕ first while it's on");
   ctui_screen_free(screen);
 
+  /* --- monitor brightness --- */
+  CTUI_WM_DISPLAY *mon = ctui_wm_brightness_display(&b.brightness, "display1");
+  mon->label = strdup("Lenovo G27qc-30");
+  mon->value = 7500;
+  mon->max = 10000;
+  mon->loaded = 1;
+  ctui_wm_brightness_display(&b.brightness, "display0"); /* not loaded */
+  msg = snapshot(&b);
+  const CTUI_WM_JSON *mons =
+      ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "displays");
+  CTUI_TEST_ASSERT(mons && mons->count == 1 &&
+                       strcmp(field(&mons->items[0], "name"), "display1") ==
+                           0 &&
+                       ctui_wm_json_num(ctui_wm_json_get(&mons->items[0],
+                                                         "percent"),
+                                        0) == 75,
+                   "displays: the loaded ones, as a percentage");
+  ctui_wm_json_free(msg);
+  mon = ctui_wm_brightness_display(&b.brightness, "display1");
+  CTUI_TEST_ASSERT(ctui_wm_brightness_set(&b.brightness, "display1", 130) ==
+                           -1 &&
+                       mon->value == 10000,
+                   "set: clamped, applied to the store at once (-1: no bus "
+                   "to send it on)");
+  ctui_wm_brightness_step(&b.brightness, "display1", -5);
+  ctui_wm_brightness_step(&b.brightness, "display1", -5);
+  CTUI_TEST_ASSERT(ctui_wm_brightness_percent(mon) == 90,
+                   "steps build on each other");
+  CTUI_TEST_ASSERT(ctui_wm_brightness_set(&b.brightness, "nope", 50) == -1 &&
+                       ctui_wm_brightness_set(&b.brightness, "display0",
+                                              50) == -1,
+                   "no such display, or one not loaded yet: nothing");
+
+  load(&b, &bv);
+  screen = render(&bv, 8, 40);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 2, "☀ Lenovo G27qc") &&
+                       ctui_test_row_contains(screen, 2, "━━━") &&
+                       ctui_test_row_contains(screen, 2, "─  90%") &&
+                       ctui_test_row_contains(screen, 3, "BAT0"),
+                   "a brightness row under the switch, before the batteries");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(
+      ctui_wm_batview_mouse(&bv, 2, 5, 1, cmd, sizeof cmd) &&
+          strcmp(cmd, "{\"cmd\":\"battery\",\"action\":\"brightness\","
+                      "\"display\":\"display1\",\"delta\":5}") == 0 &&
+          ctui_wm_batview_mouse(&bv, 2, 5, -1, cmd, sizeof cmd) &&
+          strstr(cmd, "\"delta\":-5"),
+      "the wheel anywhere on the row: a relative step");
+  /* the bar: after "☀ " and the name (at most 40/3 = 13 columns) and a
+   * space, up to the 4-wide level and its gap */
+  CTUI_TEST_ASSERT(ctui_wm_batview_mouse(&bv, 2, 16, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"value\":0}") &&
+                       ctui_wm_batview_mouse(&bv, 2, 34, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"value\":100}"),
+                   "a click on the bar sets it: its first cell 0, its last "
+                   "100");
+  CTUI_TEST_ASSERT(!ctui_wm_batview_mouse(&bv, 2, 3, 0, cmd, sizeof cmd) &&
+                       !ctui_wm_batview_mouse(&bv, 0, 0, 1, cmd, sizeof cmd),
+                   "a click on the name, the wheel on a profile: nothing");
+
   /* no profile daemon, no batteries */
   ctui_wm_battery_free(&b);
   b.loaded = 1;

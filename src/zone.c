@@ -492,11 +492,15 @@ static CTUI_WIDGET *build_network(const CTUI_WM_JSON *s, char *err,
 
 static CTUI_WIDGET *build_battery(const CTUI_WM_JSON *s, char *err,
                                   size_t cap) {
-  (void)err;
-  (void)cap;
   CTUI_WM_BATVIEW *bv = malloc(sizeof(*bv));
   *bv = ctui_wm_batview_make();
   bv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), bv->empty);
+  bv->step = (int)ctui_wm_json_num(ctui_wm_json_get(s, "step"), bv->step);
+  if (bv->step < 1) {
+    snprintf(err, cap, "battery: \"step\" must be at least 1");
+    free(bv);
+    return NULL;
+  }
   bv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), bv->fg);
   bv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), bv->bg);
   bv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), bv->dim_fg);

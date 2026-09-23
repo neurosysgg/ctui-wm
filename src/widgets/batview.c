@@ -18,6 +18,7 @@ CTUI_WM_BATVIEW ctui_wm_batview_make(void) {
                            .warn_fg = CTUI_COLOR_YELLOW,
                            .bad_fg = CTUI_COLOR_RED,
                            .empty = "no batteries",
+                           .step = 5,
                            .conn = {.fd = -1}};
 }
 
@@ -33,6 +34,13 @@ void ctui_wm_batview_clear(CTUI_WM_BATVIEW *bv) {
   }
   free(bv->blockers);
   bv->blockers = NULL;
+  for (int i = 0; i < bv->display_count; i++) {
+    free(bv->displays[i].name);
+    free(bv->displays[i].label);
+  }
+  free(bv->displays);
+  bv->displays = NULL;
+  bv->display_count = 0;
   bv->blocker_count = 0;
   bv->block_available = bv->block = 0;
   free(bv->devices);
@@ -78,6 +86,17 @@ int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_WM_JSON *msg) {
        i++) {
     bv->profiles[bv->profile_count++] =
         strdup(ctui_wm_json_str(&profiles->items[i], ""));
+  }
+  const CTUI_WM_JSON *displays = ctui_wm_json_get(b, "displays");
+  if (displays && displays->type == CTUI_WM_JSON_ARRAY && displays->count) {
+    bv->displays = calloc((size_t)displays->count, sizeof *bv->displays);
+    for (int i = 0; i < displays->count; i++) {
+      const CTUI_WM_JSON *j = &displays->items[i];
+      CTUI_WM_BATVIEW_DISPLAY *d = &bv->displays[bv->display_count++];
+      d->name = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "name"), ""));
+      d->label = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
+      d->percent = (int)ctui_wm_json_num(ctui_wm_json_get(j, "percent"), 0);
+    }
   }
   const CTUI_WM_JSON *block = ctui_wm_json_get(b, "block");
   bv->block_available =
@@ -179,6 +198,38 @@ static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   }
 }
 
+static void add_hit(CTUI_WM_BATVIEW *bv, int row, int col0, int col1,
+                    CTUI_WM_BATVIEW_WHAT what, int index) {
+  if (bv->hit_count < CTUI_WM_BATVIEW_MAX_HITS && col1 > col0) {
+    bv->hits[bv->hit_count++] = (CTUI_WM_BATVIEW_HIT){
+        .row = row, .col0 = col0, .col1 = col1, .what = what, .index = index};
+  }
+}
+
+/* ☀ Lenovo G27qc ━━━━━━━──── 80%: the name gets at most a third, the
+ * level a 4-wide field, the bar what's between */
+static void render_display(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                           CTUI_WM_BATVIEW *bv, int row, int i) {
+  const CTUI_WM_BATVIEW_DISPLAY *d = &bv->displays[i];
+  put_cut(self, comp, row, 0, "☀", 1, bv->fg, bv->bg);
+  int name_w =
+      put_cut(self, comp, row, 2, d->label, self->w / 3, bv->fg, bv->bg);
+  char pct[8];
+  snprintf(pct, sizeof pct, "%d%%", d->percent);
+  put_cut(self, comp, row, self->w - (int)strlen(pct), pct, 4, bv->dim_fg,
+          bv->bg);
+  int bar0 = 2 + name_w + 1, bar = self->w - 5 - bar0;
+  if (bar >= 3) {
+    int filled = (int)((double)bar * d->percent / 100 + 0.5);
+    for (int k = 0; k < bar; k++) {
+      ctui_widget_puts(self, comp, row, bar0 + k, k < filled ? "━" : "─",
+                       k < filled ? bv->good_fg : bv->dim_fg, bv->bg);
+    }
+    add_hit(bv, row, bar0, bar0 + bar, CTUI_WM_BATVIEW_DISPLAY_BAR, i);
+  }
+  add_hit(bv, row, 0, self->w, CTUI_WM_BATVIEW_DISPLAY_ROW, i);
+}
+
 /* "power-saver" -> "saver" */
 static const char *profile_label(const char *profile) {
   return strcmp(profile, "power-saver") == 0 ? "saver" : profile;
@@ -194,8 +245,7 @@ static void render_profiles(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     int w = put_cut(self, comp, row, col, profile_label(bv->profiles[i]),
                     self->w - col, active ? bv->good_fg : bv->dim_fg, bv->bg);
     if (w > 0) {
-      bv->hits[bv->hit_count++] = (CTUI_WM_BATVIEW_HIT){
-          .row = row, .col0 = col, .col1 = col + w, .profile = i};
+      add_hit(bv, row, col, col + w, CTUI_WM_BATVIEW_PROFILE, i);
     }
     col += w;
   }
@@ -264,9 +314,11 @@ void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                       bv->fg, bv->bg);
     col += put_cut(self, comp, row, col, bv->block ? "on" : "off",
                    self->w - col, bv->block ? bv->warn_fg : bv->dim_fg, bv->bg);
-    bv->hits[bv->hit_count++] = (CTUI_WM_BATVIEW_HIT){
-        .row = row, .col0 = 0, .col1 = col, .profile = -1};
+    add_hit(bv, row, 0, col, CTUI_WM_BATVIEW_BLOCK, 0);
     row++;
+  }
+  for (int i = 0; i < bv->display_count && row < self->h; i++) {
+    render_display(self, comp, bv, row++, i);
   }
   if (!bv->count && row < self->h && bv->empty[0]) {
     put_cut(self, comp, row++, 0, bv->empty, self->w, bv->dim_fg, bv->bg);
@@ -279,40 +331,70 @@ void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
-int ctui_wm_batview_click(const CTUI_WM_BATVIEW *bv, int row, int col,
-                          char *out, size_t cap) {
+int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
+                          int wheel, char *out, size_t cap) {
   for (int h = 0; h < bv->hit_count; h++) {
     const CTUI_WM_BATVIEW_HIT *hit = &bv->hits[h];
-    if (row == hit->row && col >= hit->col0 && col < hit->col1 &&
-        hit->profile < 0) {
-      snprintf(out, cap,
-               "{\"cmd\":\"battery\",\"action\":\"block\",\"value\":%d}",
-               !bv->block);
-      return 1;
+    if (row != hit->row || col < hit->col0 || col >= hit->col1) {
+      continue;
     }
-    if (row == hit->row && col >= hit->col0 && col < hit->col1) {
-      CTUI_WM_BUF b = {0};
+    int is_display = hit->what == CTUI_WM_BATVIEW_DISPLAY_ROW ||
+                     hit->what == CTUI_WM_BATVIEW_DISPLAY_BAR;
+    if (wheel && !is_display) {
+      return 0;
+    }
+    CTUI_WM_BUF b = {0};
+    if (is_display && (wheel || hit->what == CTUI_WM_BATVIEW_DISPLAY_BAR)) {
+      ctui_wm_buf_printf(&b, "{\"cmd\":\"battery\",\"action\":\"brightness\","
+                             "\"display\":");
+      ctui_wm_json_quote(&b, bv->displays[hit->index].name);
+      if (wheel) {
+        ctui_wm_buf_printf(&b, ",\"delta\":%d}", wheel * bv->step);
+      } else {
+        int n = hit->col1 - hit->col0;
+        ctui_wm_buf_printf(
+            &b, ",\"value\":%d}",
+            n > 1 ? (int)((double)(col - hit->col0) * 100 / (n - 1) + 0.5)
+                  : 100);
+      }
+    } else if (is_display) {
+      /* a click on the rest of the row: try the next hit */
+      continue;
+    } else if (hit->what == CTUI_WM_BATVIEW_BLOCK) {
+      ctui_wm_buf_printf(&b,
+                         "{\"cmd\":\"battery\",\"action\":\"block\","
+                         "\"value\":%d}",
+                         !bv->block);
+    } else {
       ctui_wm_buf_printf(&b, "{\"cmd\":\"battery\",\"action\":\"profile\","
                              "\"value\":");
-      ctui_wm_json_quote(&b, bv->profiles[hit->profile]);
+      ctui_wm_json_quote(&b, bv->profiles[hit->index]);
       ctui_wm_buf_add(&b, "}", 1);
-      snprintf(out, cap, "%s", b.s);
-      free(b.s);
-      return 1;
     }
+    snprintf(out, cap, "%s", b.s);
+    free(b.s);
+    return 1;
   }
   return 0;
+}
+
+int ctui_wm_batview_click(const CTUI_WM_BATVIEW *bv, int row, int col,
+                          char *out, size_t cap) {
+  return ctui_wm_batview_mouse(bv, row, col, 0, out, cap);
 }
 
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_BATVIEW *bv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? 1
+              : m->action == CTUI_MOUSE_SCROLL_DOWN ? -1
+                                                    : 0;
   if (!ctui_widget_contains(self, m->row, m->col) ||
-      m->action != CTUI_MOUSE_PRESS || m->button != 0) {
+      (!wheel && (m->action != CTUI_MOUSE_PRESS || m->button != 0))) {
     return 0;
   }
   char cmd[256];
-  if (ctui_wm_batview_click(bv, m->row - self->y, m->col - self->x, cmd,
+  if (ctui_wm_batview_mouse(bv, m->row - self->y, m->col - self->x, wheel, cmd,
                             sizeof cmd)) {
     ctui_wm_hubconn_send(&bv->conn, cmd);
   }

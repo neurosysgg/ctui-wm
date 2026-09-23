@@ -503,7 +503,8 @@ built the KWin bridge, `windowlist`, the `tasks` dock row and `media`
 session 9 `weather` (`01f1c12`). Session 10 added `network` (`85a88ac`),
 `battery` (`09fa1bf`), `bluetooth` (`a9dc67d`), the sleep/lock block in
 the battery widget (`1f2990f`) and icons for the tray, window list and
-tasks (ctui `b2563db` + this repo); each has its "Phase 5 ..." section
+tasks (ctui `b2563db` + this repo), and monitor brightness in the
+battery widget; each has its "Phase 5 ..." section
 below. kdeconnect is dropped (the user never got it working). Phase 4 is
 done: notifications (session 4), the SNI tray host and the OSD (session
 5), tray menus (session 6), and the phase-end bench (`mem.jsonl`, see
@@ -1176,9 +1177,26 @@ Fixes that came out of it (all in place):
   block counts on its own, and plasmashell's goes away with plasmashell at
   cutover. Verified against the fake (incl. the in-flight race) and live
   with the user on DP-1.
+- Monitor brightness (session 10, asked for by the user): `src/brightness.c`,
+  a store embedded in the battery one (`b->brightness`), started with the
+  block by `ctui_wm_battery_session()`. powerdevil's
+  `org.kde.ScreenBrightness` (session bus): `DisplaysDBusNames` ->
+  `/org/kde/ScreenBrightness/displayN`, each with Label, Brightness,
+  MaxBrightness (10000 here), IsInternal and `SetBrightness(i value, u
+  flags)` (flags 1 = no OSD). Here: display0 "Microstep MPG322UX OLED",
+  display1 "Lenovo Group Limited G27qc-30"; both "supported" by KWin's
+  brightness control per `kscreen-doctor -o`. Followed by PropertiesChanged
+  (path_namespace) plus DisplayAdded/Removed, NameOwnerChanged reloads.
+  JSON `"displays":[{"name","label","percent","internal"}]`; commands
+  `{"cmd":"battery","action":"brightness","display", "value"|"delta"}` --
+  the wheel sends a delta applied to the store's current level (set at
+  once, before powerdevil answers), so a fast wheel doesn't lose steps.
+  Widget: a row per monitor under the block switch. Verified: real
+  powerdevil read-only, then the user wheeled/clicked both monitors on DP-1
+  (104 sets, no errors). No fake for it (untested: display hotplug).
 - Not done: charge thresholds, a "degraded" note in the widget (it's in the
   JSON), keyboard backlight (EnumerateKbdBacklights), keeping the block
-  across a supervisor restart.
+  across a supervisor restart, brightness hotplug tested for real.
 
 ### Phase 5 bluetooth: what exists (session 10, verified)
 

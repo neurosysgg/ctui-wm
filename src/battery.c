@@ -249,7 +249,9 @@ void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_WM_BUF *out) {
     ctui_wm_json_quote(out, b->blockers[i].reason);
     ctui_wm_buf_printf(out, "}");
   }
-  ctui_wm_buf_printf(out, "]}}}");
+  ctui_wm_buf_printf(out, "]}");
+  ctui_wm_brightness_json(&b->brightness, out);
+  ctui_wm_buf_printf(out, "}}");
 }
 
 /* --- reading properties --- */
@@ -696,6 +698,7 @@ void ctui_wm_battery_free(CTUI_WM_BATTERY *b) {
   }
   clear_blockers(b);
   free(b->agent_owner);
+  ctui_wm_brightness_free(&b->brightness);
   clear_devices(b);
   clear_profiles(b);
   free(b->owner);
@@ -925,8 +928,16 @@ static int on_agent_owner(sd_bus_message *msg, void *userdata,
   return 0;
 }
 
+static void brightness_changed(CTUI_WM_BRIGHTNESS *br, void *userdata) {
+  (void)br;
+  changed(userdata);
+}
+
 int ctui_wm_battery_session(CTUI_WM_BATTERY *b, sd_bus *bus) {
   b->session = bus;
+  b->brightness.changed = brightness_changed;
+  b->brightness.userdata = b;
+  ctui_wm_brightness_bus(&b->brightness, bus);
   g_pa_generation++;
   int r = sd_bus_add_match(bus, &b->session_slots[0],
                            "type='signal',sender='org.freedesktop.DBus',"

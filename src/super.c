@@ -1347,6 +1347,19 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
     if (sv->battery_on && strcmp(action, "profile") == 0) {
       ctui_wm_battery_set_profile(
           &sv->battery, ctui_wm_json_str(ctui_wm_json_get(msg, "value"), ""));
+    } else if (sv->battery_on && strcmp(action, "brightness") == 0) {
+      /* "delta": a wheel step, from wherever the last one left it */
+      const char *display =
+          ctui_wm_json_str(ctui_wm_json_get(msg, "display"), "");
+      const CTUI_WM_JSON *delta = ctui_wm_json_get(msg, "delta");
+      if (delta) {
+        ctui_wm_brightness_step(&sv->battery.brightness, display,
+                                (int)ctui_wm_json_num(delta, 0));
+      } else {
+        ctui_wm_brightness_set(
+            &sv->battery.brightness, display,
+            (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0));
+      }
     } else if (sv->battery_on && strcmp(action, "block") == 0) {
       ctui_wm_battery_set_block(
           &sv->battery,

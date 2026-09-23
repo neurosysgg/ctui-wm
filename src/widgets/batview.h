@@ -16,9 +16,12 @@
  *    switch (with powerdevil), a row per battery: its glyph and name, then
  *    the time left (the computer's own, when UPower knows it), ⚡ while
  *    charging, ▰▰▰▱▱ and the percentage; then, dimmed, whatever else blocks
- *    sleep ("zen: Playing video").
+ *    sleep ("zen: Playing video"). Between the switch and the batteries,
+ *    a brightness row per monitor: ☀ name ━━━━━──── 80%.
  * Colors: charging good_fg, a low warning warn_fg, critical bad_fg.
- * Mouse: a click on a profile switches to it, on the switch flips it. */
+ * Mouse: a click on a profile switches to it, on the switch flips it; on
+ * a brightness row the wheel steps it by "step" % (default 5) and a click
+ * on the bar sets it. */
 
 typedef struct {
   char kind[24], level[16], state[24], warning[16];
@@ -28,14 +31,27 @@ typedef struct {
   int supply;
 } CTUI_WM_BATVIEW_DEV;
 
-/* a clickable span (widget-relative, col1 exclusive): a profile, or the
- * block switch (profile -1) */
+typedef struct {
+  char *name, *label;
+  int percent;
+} CTUI_WM_BATVIEW_DISPLAY;
+
+typedef enum {
+  CTUI_WM_BATVIEW_PROFILE,
+  CTUI_WM_BATVIEW_BLOCK,
+  CTUI_WM_BATVIEW_DISPLAY_ROW, /* the wheel */
+  CTUI_WM_BATVIEW_DISPLAY_BAR, /* a click sets */
+} CTUI_WM_BATVIEW_WHAT;
+
+/* a clickable span (widget-relative, col1 exclusive) */
 typedef struct {
   int row, col0, col1;
-  int profile;
+  CTUI_WM_BATVIEW_WHAT what;
+  int index; /* the profile or display */
 } CTUI_WM_BATVIEW_HIT;
 
 #define CTUI_WM_BATVIEW_MAX_PROFILES 8
+#define CTUI_WM_BATVIEW_MAX_HITS 32
 
 typedef struct {
   unsigned char fg, bg, dim_fg, good_fg, warn_fg, bad_fg;
@@ -50,8 +66,11 @@ typedef struct {
   int block_available, block;
   char **blockers; /* "app: reason" */
   int blocker_count;
+  CTUI_WM_BATVIEW_DISPLAY *displays;
+  int display_count;
+  int step; /* brightness % per wheel step */
 
-  CTUI_WM_BATVIEW_HIT hits[CTUI_WM_BATVIEW_MAX_PROFILES + 1];
+  CTUI_WM_BATVIEW_HIT hits[CTUI_WM_BATVIEW_MAX_HITS];
   int hit_count;
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_BATVIEW;
@@ -68,6 +87,9 @@ void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
  * into out; 0 if it asks for none. Uses the last render's layout. */
 int ctui_wm_batview_click(const CTUI_WM_BATVIEW *bv, int row, int col,
                           char *out, size_t cap);
+/* ... or the wheel there (+1 up, -1 down; 0 = a click) */
+int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
+                          int wheel, char *out, size_t cap);
 
 /* registers the hub connection and mouse handling; run after
  * ctui_app_init() (ctui_wm_after_init()) */
