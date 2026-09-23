@@ -252,3 +252,26 @@ int ctui_wm_hub_count(const CTUI_WM_HUB *hub, const char *role) {
 const char *ctui_wm_hub_role(const CTUI_WM_HUB *hub, int client) {
   return hub->clients[client].role;
 }
+
+int ctui_wm_hub_tell(const char *path, const char *line) {
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  if (strlen(path) >= sizeof addr.sun_path) {
+    return -1;
+  }
+  strcpy(addr.sun_path, path);
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  if (fd < 0 || connect(fd, (struct sockaddr *)&addr, sizeof addr) != 0) {
+    if (fd >= 0) {
+      close(fd);
+    }
+    return -1;
+  }
+  size_t len = strlen(line);
+  char *msg = malloc(len + 1);
+  memcpy(msg, line, len);
+  msg[len] = '\n';
+  ssize_t sent = send(fd, msg, len + 1, MSG_NOSIGNAL);
+  free(msg);
+  close(fd);
+  return sent == (ssize_t)(len + 1) ? 0 : -1;
+}

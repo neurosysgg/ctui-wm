@@ -48,4 +48,9 @@ int ctui_wm_hub_count(const CTUI_WM_HUB *hub, const char *role);
 /* client's role ("" before its hello) */
 const char *ctui_wm_hub_role(const CTUI_WM_HUB *hub, int client);
 
+/* for one-shot commands from outside (`ctui-wm clipboard`): connects to
+ * the hub at path, sends line, hangs up. 0 on success, -1 if there's no
+ * supervisor listening. */
+int ctui_wm_hub_tell(const char *path, const char *line);
+
 #endif

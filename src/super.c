@@ -6,6 +6,7 @@
 #include "battery.h"
 #include "bluetooth.h"
 #include "bus.h"
+#include "clipboard.h"
 #include "ctui.h"
 #include "hub.h"
 #include "icons.h"
@@ -20,6 +21,7 @@
 #include "outputs.h"
 #include "tray.h"
 #include "volume.h"
+#include "wlclip.h"
 
 #include <errno.h>
 #include <math.h>
@@ -118,6 +120,15 @@ typedef struct {
   int bluetooth_on;
   CTUI_WM_ICONS icons; /* tray/window icons as PNGs (icons.h) */
   int icons_on;
+  /* the clipboard history (clipboard.h) and the Wayland side (wlclip.h);
+   * saves are debounced to clip_save_at. The popup: wanted = launch one,
+   * cancel = one is launching but was toggled off already */
+  CTUI_WM_CLIPBOARD clip;
+  CTUI_WM_WLCLIP wlclip;
+  int clip_on;
+  long clip_save_at;
+  int clip_popup_wanted, clip_popup_cancel;
+  long clip_popup_launched_at;
 } SUPER;
 
 static long now_ms(void) {
@@ -619,10 +630,12 @@ static int px(CTUI_WM_LEN len, int of) {
 /* runs `ctui-wm <subcmd>` as an overlay os-panel (panel: `kitten panel`
  * settings, NULL-terminated) in host's kitty: one more window in a running
  * kitty costs ~7 MB, a panel of its own ~110. Its cwd (and so its
- * ctui.log) is <state dir>/<subcmd>. Returns 1 on success. */
+ * ctui.log) is <state dir>/<subcmd>. keep_focus leaves kitty's own idea of
+ * the focused window alone -- but then kitty never reports the new
+ * window's focus-out to it. Returns 1 on success. */
 static int overlay_launch(const SUPER *sv, const CHILD *host,
                           const char *subcmd, const char *window_class,
-                          const char *const *panel) {
+                          const char *const *panel, int keep_focus) {
   const char *args[] = {sv->self_exe, subcmd, "-c", sv->config_path,
                         sv->verbosity == E_ALL ? "-v" : NULL, NULL};
   char cwd[4096 + 72];
@@ -633,7 +646,7 @@ static int overlay_launch(const SUPER *sv, const CHILD *host,
   snprintf(k.path, sizeof k.path, "%s",
            ctui_wm_zone_socket(host->screen, host->zone));
   CTUI_WM_LAUNCH spec = {.type = "os-panel",
-                         .keep_focus = 1,
+                         .keep_focus = keep_focus,
                          .cwd = cwd,
                          .args = args,
                          .os_panel = panel,
@@ -667,7 +680,7 @@ static void popup_launch(SUPER *sv) {
                          output, left, top, columns, "lines=4", NULL};
   /* a failure is usually a zone that's still starting up */
   sv->popup_not_before =
-      now_ms() + (overlay_launch(sv, host, "popup", "notification", panel) ? 5000 : 1000);
+      now_ms() + (overlay_launch(sv, host, "popup", "notification", panel, 1) ? 5000 : 1000);
 }
 
 static void popup_check(SUPER *sv) {
@@ -731,7 +744,7 @@ static void osd_launch(SUPER *sv) {
                          "lines=3",
                          NULL};
   sv->osd_not_before =
-      now_ms() + (overlay_launch(sv, host, "osd", "on-screen-display", panel) ? 3000 : 1000);
+      now_ms() + (overlay_launch(sv, host, "osd", "on-screen-display", panel, 1) ? 3000 : 1000);
 }
 
 static void osd_check(SUPER *sv) {
@@ -912,7 +925,7 @@ static void menu_launch(SUPER *sv) {
                          columns, nlines, NULL};
   /* "tooltip" is the closest KWin namespace to a menu (it has none for
    * popup menus); without one the menu would be a Normal window */
-  int ok = overlay_launch(sv, host, "menu", "tooltip", panel);
+  int ok = overlay_launch(sv, host, "menu", "tooltip", panel, 1);
   sv->menu_not_before = now_ms() + (ok ? 3000 : 1000);
 }
 
@@ -1247,6 +1260,190 @@ static void bluetooth_apply(SUPER *sv) {
   }
 }
 
+/* --- the clipboard history --- */
+
+/* after a change, the history file is written this much later */
+#define CTUI_WM_CLIP_SAVE_MS 1000
+
+static void clip_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_clipboard_json(&sv->clip, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "clipboard", b.s);
+    ctui_wm_hub_broadcast(sv->hub, "clippopup", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void clip_changed(CTUI_WM_CLIPBOARD *c, void *userdata) {
+  SUPER *sv = userdata;
+  if (c->dirty && !sv->clip_save_at) {
+    sv->clip_save_at = now_ms() + CTUI_WM_CLIP_SAVE_MS;
+  }
+  clip_send(sv, -1);
+}
+
+/* an entry was picked (or the DBus set/cleared the contents) */
+static void clip_own(CTUI_WM_CLIPBOARD *c, const char *text, size_t len,
+                     void *userdata) {
+  (void)c;
+  SUPER *sv = userdata;
+  ctui_wm_wlclip_set(&sv->wlclip, text, len);
+}
+
+static void clip_got(CTUI_WM_WLCLIP *w, const char *text, size_t len,
+                     void *userdata) {
+  (void)w;
+  SUPER *sv = userdata;
+  if (text) {
+    ctui_wm_clipboard_add(&sv->clip, text, len);
+  } else {
+    ctui_wm_clipboard_foreign(&sv->clip);
+  }
+}
+
+/* klipper's "prevent empty clipboard": when the owner of the clipboard
+ * exits, its content would be gone -- put the newest entry back */
+static void clip_emptied(CTUI_WM_WLCLIP *w, void *userdata) {
+  (void)w;
+  SUPER *sv = userdata;
+  if (sv->clip.count > 0) {
+    ctui_log(E_INF, "[CTUI_WM:CLIP] - clipboard emptied; restoring the "
+                    "newest entry\n");
+    ctui_wm_clipboard_select(&sv->clip, sv->clip.items[0].id);
+  } else {
+    ctui_wm_clipboard_foreign(&sv->clip);
+  }
+}
+
+/* show the popup, or (toggle) hide it if it's up or on its way */
+static void clip_popup(SUPER *sv, int toggle) {
+  int up = ctui_wm_hub_count(sv->hub, "clippopup") > 0;
+  int launching = !up && sv->clip_popup_launched_at &&
+                  now_ms() - sv->clip_popup_launched_at < 3000;
+  if (toggle && (up || launching)) {
+    if (up) {
+      ctui_wm_hub_broadcast(sv->hub, "clippopup", "{\"clipboard_close\":1}");
+    } else {
+      sv->clip_popup_cancel = 1;
+    }
+    sv->clip_popup_wanted = 0;
+    return;
+  }
+  if (!up && !launching) {
+    sv->clip_popup_wanted = 1;
+    sv->clip_popup_cancel = 0;
+  }
+}
+
+static void clip_dbus_popup(CTUI_WM_CLIPBOARD *c, void *userdata) {
+  (void)c;
+  clip_popup(userdata, 0);
+}
+
+/* centered, a quarter down the screen, keyboard-focused */
+static void clip_popup_launch(SUPER *sv) {
+  sv->clip_popup_wanted = 0;
+  const CTUI_WM_CLIPBOARD_CFG *cc = &sv->cfg->clipboard;
+  const CHILD *host = overlay_host(sv, cc->screen);
+  if (!host) {
+    ctui_log(E_WRN, "[CTUI_WM:SUPER] - no running zone to show the "
+                    "clipboard in\n");
+    return;
+  }
+  int width = px(cc->width, host->out_w);
+  width = width < host->out_w ? width : host->out_w;
+  char output[80], left[32], top[32], columns[32], lines[32];
+  snprintf(output, sizeof output, "output-name=%s", host->screen);
+  snprintf(left, sizeof left, "margin-left=%d", (host->out_w - width) / 2);
+  snprintf(top, sizeof top, "margin-top=%d", host->out_h / 4);
+  snprintf(columns, sizeof columns, "columns=%dpx", width);
+  snprintf(lines, sizeof lines, "lines=%d", cc->lines);
+  const char *panel[] = {"edge=none", "layer=overlay",
+                         "focus-policy=on-demand", output, left, top,
+                         columns, lines, NULL};
+  /* "dialog", not the tray menu's "tooltip": KWin activates a new dialog
+   * layer surface (so the keyboard works without a click), but never a
+   * tooltip. Without keep_focus, so a click elsewhere is a focus-out. */
+  if (overlay_launch(sv, host, "clip-popup", "dialog", panel, 0)) {
+    sv->clip_popup_launched_at = now_ms();
+  }
+}
+
+static void clip_save_now(SUPER *sv) {
+  sv->clip_save_at = 0;
+  if (sv->clip.dirty) {
+    ctui_wm_clipboard_save(&sv->clip);
+  }
+}
+
+/* starts/stops/retunes the clipboard history to match the config */
+static void clip_apply(SUPER *sv) {
+  const CTUI_WM_CLIPBOARD_CFG *cc = &sv->cfg->clipboard;
+  if (cc->enabled && !sv->clip_on) {
+    ctui_wm_clipboard_init(&sv->clip);
+    sv->clip.changed = clip_changed;
+    sv->clip.own = clip_own;
+    sv->clip.popup = clip_dbus_popup;
+    sv->clip.userdata = sv;
+    sv->clip.history = cc->history;
+    if (cc->save) {
+      char path[4096 + 32];
+      snprintf(path, sizeof path, "%s/clipboard.json", sv->state_dir);
+      sv->clip.path = strdup(path);
+      ctui_wm_clipboard_load(&sv->clip);
+    }
+    if (!sv->bus) {
+      sv->bus = ctui_wm_bus_open();
+    }
+    if (sv->bus) {
+      ctui_wm_clipboard_bus(&sv->clip, sv->bus);
+    }
+    sv->wlclip = (CTUI_WM_WLCLIP){
+        .got = clip_got, .emptied = clip_emptied, .userdata = sv};
+    ctui_wm_wlclip_open(&sv->wlclip);
+    sv->clip_on = 1;
+  } else if (!cc->enabled && sv->clip_on) {
+    clip_save_now(sv);
+    ctui_wm_wlclip_close(&sv->wlclip);
+    ctui_wm_clipboard_free(&sv->clip);
+    sv->clip_on = 0;
+    clip_send(sv, -1);
+    return;
+  }
+  if (!sv->clip_on) {
+    return;
+  }
+  ctui_wm_clipboard_set_history(&sv->clip, cc->history);
+  if (!cc->save && sv->clip.path) {
+    free(sv->clip.path);
+    sv->clip.path = NULL;
+  } else if (cc->save && !sv->clip.path) {
+    char path[4096 + 32];
+    snprintf(path, sizeof path, "%s/clipboard.json", sv->state_dir);
+    sv->clip.path = strdup(path);
+    sv->clip.dirty = 1;
+    clip_save_now(sv);
+  }
+}
+
+static void clip_command(SUPER *sv, const CTUI_WM_JSON *msg) {
+  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  unsigned id = (unsigned)ctui_wm_json_num(ctui_wm_json_get(msg, "id"), 0);
+  if (strcmp(action, "select") == 0) {
+    ctui_wm_clipboard_select(&sv->clip, id);
+  } else if (strcmp(action, "remove") == 0) {
+    ctui_wm_clipboard_remove(&sv->clip, id);
+  } else if (strcmp(action, "clear") == 0) {
+    ctui_wm_clipboard_clear(&sv->clip);
+  } else if (strcmp(action, "popup") == 0) {
+    clip_popup(sv, 1);
+  }
+  /* "close": the popup is going; its hangup says the same */
+}
+
 static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
                    void *userdata) {
   SUPER *sv = userdata;
@@ -1258,6 +1455,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       sv->popup_not_before = 0;
     } else if (strcmp(role, "osd") == 0) {
       sv->osd_not_before = 0;
+    } else if (strcmp(role, "clippopup") == 0) {
+      sv->clip_popup_launched_at = 0;
     } else if (strcmp(role, "menu") == 0 && sv->menu.open &&
                sv->menu_gen[client] == sv->menu.gen) {
       /* the popup showing this menu went away without closing it */
@@ -1292,6 +1491,13 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       battery_send(sv, client);
     } else if (strcmp(role, "bluetooth") == 0) {
       bluetooth_send(sv, client);
+    } else if (strcmp(role, "clipboard") == 0 ||
+               strcmp(role, "clippopup") == 0) {
+      clip_send(sv, client);
+      if (strcmp(role, "clippopup") == 0 && sv->clip_popup_cancel) {
+        sv->clip_popup_cancel = 0;
+        ctui_wm_hub_send(hub, client, "{\"clipboard_close\":1}");
+      }
     } else if (strcmp(role, "menu") == 0) {
       sv->menu_gen[client] = sv->menu.gen;
       sv->menu_not_before = 0;
@@ -1302,6 +1508,12 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
   const char *cmd = ctui_wm_json_str(ctui_wm_json_get(msg, "cmd"), "");
   if (strcmp(cmd, "menu") == 0) {
     menu_command(sv, msg);
+    return;
+  }
+  if (strcmp(cmd, "clipboard") == 0) {
+    if (sv->clip_on) {
+      clip_command(sv, msg);
+    }
     return;
   }
   if (strcmp(cmd, "media") == 0) {
@@ -1465,6 +1677,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   network_apply(&sv);
   battery_apply(&sv);
   bluetooth_apply(&sv);
+  clip_apply(&sv);
 
   sigset_t mask;
   sigemptyset(&mask);
@@ -1548,16 +1761,31 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       }
     }
 
+    if (sv.clip_on) {
+      long next = ctui_wm_wlclip_next_ms(&sv.wlclip, now);
+      if (sv.clip_save_at) {
+        long in = sv.clip_save_at > now ? sv.clip_save_at - now : 0;
+        next = next < 0 || in < next ? in : next;
+      }
+      if (sv.clip_popup_wanted) {
+        next = 0;
+      }
+      if (next >= 0 && (timeout < 0 || next < timeout)) {
+        timeout = next;
+      }
+    }
+
     long network_next = network_due(&sv, now);
     if (network_next >= 0 && (timeout < 0 || network_next < timeout)) {
       timeout = network_next;
     }
 
-    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1];
+    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 +
+                       CTUI_WM_WLCLIP_MAX_WRITES];
     int npfd = 0;
     pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
     int bus_at = -1, sysbus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
-    int icons_at = -1, icons_n = 0;
+    int icons_at = -1, icons_n = 0, wlclip_at = -1, wlclip_n = 0;
     if (sv.bus) {
       bus_at = npfd;
       ctui_wm_bus_prepare(sv.bus, &pfds[npfd++], &timeout);
@@ -1577,6 +1805,12 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       icons_n = ctui_wm_icons_prepare(&sv.icons, &pfds[npfd],
                                       (int)(sizeof pfds / sizeof *pfds) - npfd);
       npfd += icons_n;
+    }
+    if (sv.clip_on) {
+      wlclip_at = npfd;
+      wlclip_n = ctui_wm_wlclip_prepare(
+          &sv.wlclip, &pfds[npfd], (int)(sizeof pfds / sizeof *pfds) - npfd);
+      npfd += wlclip_n;
     }
     if (sv.volume_on) {
       volume_at = npfd;
@@ -1600,6 +1834,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
           network_apply(&sv);
           battery_apply(&sv);
           bluetooth_apply(&sv);
+          clip_apply(&sv);
         } else {
           ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
                     si.ssi_signo);
@@ -1623,6 +1858,18 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       ctui_wm_icons_dispatch(&sv.icons, &pfds[icons_at], icons_n);
     }
     now = now_ms();
+    if (wlclip_at >= 0 && sv.clip_on) {
+      ctui_wm_wlclip_dispatch(&sv.wlclip, &pfds[wlclip_at], wlclip_n, now);
+    }
+    if (sv.clip_on) {
+      ctui_wm_wlclip_tick(&sv.wlclip, now);
+      if (sv.clip_save_at && now >= sv.clip_save_at) {
+        clip_save_now(&sv);
+      }
+      if (sv.clip_popup_wanted) {
+        clip_popup_launch(&sv);
+      }
+    }
     if (volume_at >= 0 && sv.volume_on) {
       ctui_wm_volume_dispatch(&sv.volume, &pfds[volume_at], npfd - volume_at,
                               now);
@@ -1689,6 +1936,11 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   }
   if (sv.icons_on) {
     ctui_wm_icons_free(&sv.icons);
+  }
+  if (sv.clip_on) {
+    clip_save_now(&sv);
+    ctui_wm_wlclip_close(&sv.wlclip);
+    ctui_wm_clipboard_free(&sv.clip);
   }
   if (sv.bus) {
     ctui_wm_bus_close(sv.bus);

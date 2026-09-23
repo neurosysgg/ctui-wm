@@ -21,10 +21,11 @@ ctui tab strip on every tab. Phase 4 is done: the notification server
 `tray` widget with the items' menus) and the OSD. Phase 5 has started:
 `windowlist` and `tasks` (via a KWin script bridge), `media` (MPRIS),
 `volume` (pactl), `weather` (open-meteo), `network` (NetworkManager),
-`battery` (UPower, power profiles) and `bluetooth` (bluez) exist, and the
-tray, window list and tasks show app icons; clipboard history doesn't
-yet. Needs `kiconfinder6` and `rsvg-convert` for icons. Needs libsystemd
-(sd-bus) and `curl` as well as `../ctui`.
+`battery` (UPower, power profiles), `bluetooth` (bluez) and `clipboard`
+(a klipper replacement, with a Meta+V popup) exist, and the tray, window
+list and tasks show app icons. Needs `kiconfinder6` and `rsvg-convert` for icons. Needs libsystemd
+(sd-bus), libwayland-client (plus `wayland-scanner` and wayland-protocols
+to build) and `curl` as well as `../ctui`.
 
 ## Build and try
 
@@ -325,6 +326,47 @@ in kded6). Settings: `empty` (`"no bluetooth"`), `fg`, `bg`, `dim_fg`,
 headphones, a phone, a mouse; a scan finds two more; SIGUSR1 drains the
 headphones' battery), with `CTUI_WM_SYSTEM_BUS=session`.
 
+### Clipboard
+
+A top-level `"clipboard": {}` makes the supervisor keep a clipboard
+history, klipper's job (klipper lives inside plasmashell in Plasma 6). It
+follows the clipboard through the compositor's `ext-data-control-v1`, the
+protocol klipper uses, and keeps every text copied: newest first, at most
+`history` (50), copying something already there moves it to the top.
+Images and other non-text data are left alone, and so are copies carrying
+KDE's password-manager hint (KeePassXC sets it). When the app that owns the
+clipboard exits, its content would be gone: the newest entry is put back
+(klipper's "prevent empty clipboard"). The history is saved to
+`~/.local/state/ctui-wm/clipboard.json` (mode 0600) and read back on
+start; `"save": false` keeps it in memory only.
+
+A `"widget": "clipboard"` shows it, one row per entry: its first line,
+`+N` for more lines, `●` on what the clipboard holds now; with 3+ rows a
+header with the count and `clear`. A click copies an entry again, a
+middle click drops it, the wheel scrolls. Settings: `title`
+(`"Clipboard"`, `""` for no header), `empty`, `fg`, `bg`, `dim_fg`,
+`cur_fg`.
+
+`ctui-wm clipboard` shows the popup (again: hides it), centered on
+`screen`, `width` wide (`600px`) and `lines` rows (16). Bind it to Meta+V
+(System Settings > Keyboard > Shortcuts > Add New > Command; while
+plasmashell runs, klipper holds Meta+V). Type to filter
+(case-insensitive), up/down/pgup/pgdn/home/end to move, enter or a click
+copies and closes, delete drops the entry, ctrl+u clears the filter, esc
+or a click elsewhere closes. Its colors (`fg`, `bg`, `dim_fg`, `cur_fg`,
+`sel_fg`, `sel_bg`) go in a `"popup"` object.
+
+It also answers klipper's DBus interface (`org.kde.klipper` `/klipper`:
+`getClipboardContents`, `setClipboardContents`, `getClipboardHistoryMenu`,
+`getClipboardHistoryItem`, `clearClipboardHistory`,
+`clearClipboardContents`, `showKlipperPopupMenu`) for scripts that use
+it, queued behind plasmashell like the notification server.
+
+`make tools/wlclip_tool` builds a wl-copy/wl-paste stand-in (`copy TEXT
+[-m MIME]... [--hint]`, `paste`, `clear`) for trying it against a headless
+KWin (`kwin_wayland --virtual --socket=NAME`, under `dbus-run-session`)
+without touching the real clipboard.
+
 ### Weather
 
 A `"widget": "weather"` shows [open-meteo](https://open-meteo.com)'s
@@ -393,7 +435,8 @@ step, not a current requirement.
 
 ## Layout
 
-- `src/main.c`: CLI (`ctui-wm` / `check` / `zone` / `popup` / `ctl`)
+- `src/main.c`: CLI (`ctui-wm` / `check` / `zone` / `popup` / `ctl` /
+  `clipboard`, ...)
 - `src/super.c`: the supervisor (spawn/restart/reload, `kitten panel`
   argv)
 - `src/zone.c`: the zone process, widget registry and builders
@@ -412,6 +455,10 @@ step, not a current requirement.
 - `src/battery.c`: the UPower and power-profiles-daemon client;
   `src/widgets/batview.c` shows it
 - `src/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
+- `src/clipboard.c`: the clipboard history (store, save file, klipper's
+  DBus interface); `src/wlclip.c` follows and sets the clipboard
+  (ext-data-control-v1, glue generated into `gen/` by `wayland-scanner`);
+  `src/widgets/clipview.c` shows it (widget and popup)
 - `src/icons.c`: icon lookup and the PNG cache (supervisor);
   `src/widgets/icon.c` puts them in cells (zones)
 - `src/hub.c`, `src/hubconn.c`: the supervisor's state socket (one JSON

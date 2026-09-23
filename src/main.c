@@ -2,6 +2,7 @@
 #define _XOPEN_SOURCE 700
 
 #include "config.h"
+#include "hub.h"
 #include "mux.h"
 #include "super.h"
 #include "zone.h"
@@ -29,6 +30,12 @@ static void usage(FILE *f) {
           "(ditto)\n"
           "       ctui-wm menu [-c CONFIG] [-v]          a tray item's menu "
           "(ditto)\n"
+          "       ctui-wm clip-popup [-c CONFIG] [-v]    the clipboard popup "
+          "(ditto)\n"
+          "       ctui-wm clipboard                      show/hide the "
+          "clipboard popup\n"
+          "                                              (bind it to "
+          "Meta+V)\n"
           "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME\n"
           "                                              drive a terminal "
           "zone\n"
@@ -97,10 +104,21 @@ int main(int argc, char **argv) {
   if (i < argc && strcmp(argv[i], "ctl") == 0) {
     return run_ctl(argc - 2, argv + 2);
   }
+  if (i < argc && strcmp(argv[i], "clipboard") == 0) {
+    if (ctui_wm_hub_tell(ctui_wm_hub_socket(),
+                         "{\"cmd\":\"clipboard\",\"action\":\"popup\"}") !=
+        0) {
+      fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
+              ctui_wm_hub_socket());
+      return 1;
+    }
+    return 0;
+  }
   if (i < argc && (strcmp(argv[i], "zone") == 0 ||
                    strcmp(argv[i], "popup") == 0 ||
                    strcmp(argv[i], "osd") == 0 ||
                    strcmp(argv[i], "menu") == 0 ||
+                   strcmp(argv[i], "clip-popup") == 0 ||
                    strcmp(argv[i], "check") == 0)) {
     mode = argv[i++];
   }
@@ -139,7 +157,7 @@ int main(int argc, char **argv) {
   }
 
   if (strcmp(mode, "popup") == 0 || strcmp(mode, "osd") == 0 ||
-      strcmp(mode, "menu") == 0) {
+      strcmp(mode, "menu") == 0 || strcmp(mode, "clip-popup") == 0) {
     char err[512];
     CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
     if (!cfg) {
@@ -148,7 +166,9 @@ int main(int argc, char **argv) {
     }
     int rc = strcmp(mode, "osd") == 0    ? ctui_wm_osd_run(cfg, verbosity)
              : strcmp(mode, "menu") == 0 ? ctui_wm_menu_run(cfg, verbosity)
-                                         : ctui_wm_popup_run(cfg, verbosity);
+             : strcmp(mode, "clip-popup") == 0
+                 ? ctui_wm_clippopup_run(cfg, verbosity)
+                 : ctui_wm_popup_run(cfg, verbosity);
     ctui_wm_config_free(cfg);
     return rc;
   }

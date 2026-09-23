@@ -1,3 +1,5 @@
 ctui-wm
 ctui.log
 test-*
+gen/
+tools/wlclip_tool

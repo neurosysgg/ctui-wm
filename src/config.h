@@ -70,6 +70,19 @@ typedef struct {
   const CTUI_WM_JSON *settings; /* the whole object, for the osd widget */
 } CTUI_WM_OSD_CFG;
 
+/* a top-level "clipboard" object: keep a clipboard history (clipboard.h)
+ * and show its popup (Meta+V) on request */
+typedef struct {
+  int enabled;
+  int history;        /* entries kept, 50 */
+  int save;           /* keep the history across restarts, on */
+  const char *screen; /* where the popup goes; NULL = the first screen with
+                         a running zone */
+  CTUI_WM_LEN width;  /* popup width, 600px */
+  int lines;          /* popup height in rows, 16 */
+  const CTUI_WM_JSON *settings; /* the whole object, for the popup widget */
+} CTUI_WM_CLIPBOARD_CFG;
+
 typedef struct {
   CTUI_WM_JSON *doc; /* owns every string/pointer above */
   CTUI_WM_NOTIFY_CFG notifications;
@@ -82,6 +95,7 @@ typedef struct {
   int network; /* a top-level "network" object: follow NM (network.h) */
   int battery; /* a top-level "battery" object: follow UPower (battery.h) */
   int bluetooth; /* a top-level "bluetooth" object: follow bluez */
+  CTUI_WM_CLIPBOARD_CFG clipboard;
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;

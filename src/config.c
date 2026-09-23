@@ -277,6 +277,37 @@ static int load_osd(CTUI_WM_OSD_CFG *oc, const CTUI_WM_JSON *v, char *err,
   return 0;
 }
 
+static int load_clipboard(CTUI_WM_CLIPBOARD_CFG *cc, const CTUI_WM_JSON *v,
+                          char *err, size_t err_cap) {
+  *cc = (CTUI_WM_CLIPBOARD_CFG){
+      .history = 50, .save = 1, .width = {600, 0}, .lines = 16};
+  if (!v) {
+    return 0;
+  }
+  if (v->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "\"clipboard\" must be an object");
+    return -1;
+  }
+  cc->enabled = 1;
+  cc->settings = v;
+  cc->screen = ctui_wm_json_str(ctui_wm_json_get(v, "screen"), NULL);
+  cc->history =
+      (int)ctui_wm_json_num(ctui_wm_json_get(v, "history"), cc->history);
+  cc->save = ctui_wm_json_bool(ctui_wm_json_get(v, "save"), cc->save);
+  cc->lines = (int)ctui_wm_json_num(ctui_wm_json_get(v, "lines"), cc->lines);
+  const CTUI_WM_JSON *w = ctui_wm_json_get(v, "width");
+  if (w && (ctui_wm_len_parse(w, &cc->width) != 0 || cc->width.value <= 0)) {
+    snprintf(err, err_cap, "clipboard: \"width\" must be \"600px\" or \"40%%\"");
+    return -1;
+  }
+  if (cc->history < 1 || cc->lines < 3) {
+    snprintf(err, err_cap, "clipboard: \"history\" must be at least 1, "
+                           "\"lines\" at least 3");
+    return -1;
+  }
+  return 0;
+}
+
 CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
                                     size_t err_cap) {
   char *text = read_file(path);
@@ -393,6 +424,11 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     return NULL;
   }
   cfg->bluetooth = bluetooth != NULL;
+  if (load_clipboard(&cfg->clipboard, ctui_wm_json_get(doc, "clipboard"), err,
+                     err_cap)) {
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
 
   ctui_logf(E_INF, "[CTUI_WM:CONFIG] - loaded %s @ tick %d (%d screens)\n",
             path, ctui_tick_advance(), cfg->screen_count);

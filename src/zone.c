@@ -9,6 +9,7 @@
 #include "widgets/icon.h"
 #include "widgets/label.h"
 #include "widgets/mediaview.h"
+#include "widgets/clipview.h"
 #include "widgets/menuview.h"
 #include "widgets/netview.h"
 #include "widgets/notelist.h"
@@ -426,6 +427,32 @@ static CTUI_WIDGET *build_media(const CTUI_WM_JSON *s, char *err,
   return w;
 }
 
+/* --- "clipboard": the clipboard history (widgets/clipview.h) --- */
+
+static CTUI_WIDGET *make_clipview(const CTUI_WM_JSON *s, int popup) {
+  CTUI_WM_CLIPVIEW *cv = malloc(sizeof(*cv));
+  *cv = ctui_wm_clipview_make();
+  cv->popup = popup;
+  cv->title = ctui_wm_json_str(ctui_wm_json_get(s, "title"), cv->title);
+  cv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), cv->empty);
+  cv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), cv->fg);
+  cv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), cv->bg);
+  cv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), cv->dim_fg);
+  cv->cur_fg = ctui_wm_color(ctui_wm_json_get(s, "cur_fg"), cv->cur_fg);
+  cv->sel_fg = ctui_wm_color(ctui_wm_json_get(s, "sel_fg"), cv->sel_fg);
+  cv->sel_bg = ctui_wm_color(ctui_wm_json_get(s, "sel_bg"), cv->sel_bg);
+  CTUI_WIDGET *w = new_widget(cv, ctui_wm_clipview_render);
+  ctui_wm_after_init(w, ctui_wm_clipview_setup);
+  return w;
+}
+
+static CTUI_WIDGET *build_clipboard(const CTUI_WM_JSON *s, char *err,
+                                    size_t cap) {
+  (void)err;
+  (void)cap;
+  return make_clipview(s, 0);
+}
+
 /* --- "volume": audio devices and streams (widgets/volview.h) --- */
 
 static CTUI_WIDGET *build_volume(const CTUI_WM_JSON *s, char *err,
@@ -595,6 +622,7 @@ static const struct {
     {"media", build_media},           {"volume", build_volume},
     {"network", build_network},       {"weather", build_weather},
     {"battery", build_battery},       {"bluetooth", build_bluetooth},
+    {"clipboard", build_clipboard},
     {"text", build_text},     {"label", build_label},
     {"clock", build_clock},   {"column", build_column},
     {"row", build_row},       {"terminal", build_terminal},
@@ -756,4 +784,18 @@ int ctui_wm_menu_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   CTUI_WIDGET *w = new_widget(mv, ctui_wm_menuview_render);
   ctui_wm_after_init(w, ctui_wm_menuview_setup);
   return run_root(w);
+}
+
+int ctui_wm_clippopup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
+  CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
+  if (ctui_init(verbosity, &mode) != 0) {
+    fprintf(stderr, "ctui-wm: failed to init terminal\n");
+    return 1;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the clipboard popup @ tick %d\n",
+            ctui_tick_advance());
+  const CTUI_WM_JSON *s = cfg->clipboard.settings;
+  /* the popup's colors live under "popup", falling back to the top level */
+  const CTUI_WM_JSON *p = ctui_wm_json_get(s, "popup");
+  return run_root(make_clipview(p ? p : s, 1));
 }

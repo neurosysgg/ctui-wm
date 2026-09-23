@@ -61,6 +61,10 @@
               // ↻ = scan 30 s), then the devices. Click = connect (a new
               // one: pair), ✕ = disconnect, wheel = scroll
               { "widget": "bluetooth", "size": 5 },
+              // the clipboard history (needs "clipboard" below), newest
+              // first. Click = copy it again, middle-click = drop it, wheel =
+              // scroll, "clear" in the header clears it
+              { "widget": "clipboard", "size": 6 },
               // open-meteo.com via curl, no API key: the place, now, then a
               // row per day. Click = refresh. "location": "Springfield, US"
               // picks among namesakes, or "lat"/"lon" instead; "title",
@@ -160,6 +164,15 @@
   "battery": {},
   // follow bluez (system bus) for "bluetooth" widgets
   "bluetooth": {},
+  // keep a clipboard history (klipper's job) for "clipboard" widgets and
+  // the popup `ctui-wm clipboard` shows (bind it to Meta+V): type to
+  // filter, enter = copy, delete = drop, esc = close. Text only; kept in
+  // ~/.local/state/ctui-wm/clipboard.json unless "save": false.
+  "clipboard": {
+    "screen": "DP-1",
+    // "history": 50, "save": true, "width": "600px", "lines": 16,
+    // "popup": { "sel_fg": "black", "sel_bg": "cyan" },
+  },
   // the volume/brightness/layout OSD kded6 asks plasmashell for. Only
   // active while plasmashell's unit is down (it's plasmashell's bus name).
   "osd": {
