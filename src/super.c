@@ -1131,6 +1131,13 @@ static void battery_apply(SUPER *sv) {
     sv->battery.userdata = sv;
     sv->battery_on =
         sv->sysbus && ctui_wm_battery_bus(&sv->battery, sv->sysbus) == 0;
+    /* the sleep/lock block is powerdevil's, on the session bus */
+    if (sv->battery_on && !sv->bus) {
+      sv->bus = ctui_wm_bus_open();
+    }
+    if (sv->battery_on && sv->bus) {
+      ctui_wm_battery_session(&sv->battery, sv->bus);
+    }
   } else if (!sv->cfg->battery && sv->battery_on) {
     ctui_wm_battery_free(&sv->battery);
     sv->battery_on = 0;
@@ -1270,11 +1277,14 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
     return;
   }
   if (strcmp(cmd, "battery") == 0) {
-    if (sv->battery_on &&
-        strcmp(ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
-               "profile") == 0) {
+    const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+    if (sv->battery_on && strcmp(action, "profile") == 0) {
       ctui_wm_battery_set_profile(
           &sv->battery, ctui_wm_json_str(ctui_wm_json_get(msg, "value"), ""));
+    } else if (sv->battery_on && strcmp(action, "block") == 0) {
+      ctui_wm_battery_set_block(
+          &sv->battery,
+          (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0));
     }
     return;
   }

@@ -53,8 +53,9 @@
               // scroll
               { "widget": "network", "size": 6 },
               // batteries (needs "battery" below): the power profiles
-              // (click = switch), then a row per battery
-              { "widget": "battery", "size": 3 },
+              // (click = switch), "block sleep & lock" (click = on/off), a
+              // row per battery, then what else blocks sleep
+              { "widget": "battery", "size": 4 },
               // bluez (needs "bluetooth" below): a header (click = switch,
               // ↻ = scan 30 s), then the devices. Click = connect (a new
               // one: pair), ✕ = disconnect, wheel = scroll

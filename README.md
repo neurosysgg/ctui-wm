@@ -257,15 +257,22 @@ power profile. A `"widget": "battery"` shows them. With 1 row: `🔋 80%⚡
 level show it). With 2+ rows: the profiles as buttons (`saver  balanced
 performance`, the active one lit; a click switches), then a row per
 battery: glyph, name, the time left or to full for the computer's own, ⚡
-while charging, `▰▰▰▱▱` and the percentage. Charging is `good_fg`, a low
+while charging, `▰▰▰▱▱` and the percentage.
+
+`block sleep & lock: on/off` (under the profiles) is Plasma's "manually
+block sleep and screen locking": a click holds or drops a block with
+powerdevil (session bus). The block lasts while the supervisor runs; ☕
+leads the 1-row layout while it's on. Other blocks (a playing video,
+plasmashell's own switch) are listed dimmed after the batteries. Each
+holder's block is its own: the machine stays awake while any is held. Charging is `good_fg`, a low
 battery `warn_fg`, a critical one `bad_fg`. Settings: `empty` (`"no
 batteries"`), `fg`, `bg`, `dim_fg`, `good_fg`, `warn_fg`, `bad_fg`.
 Low-battery notifications and the critical action stay with powerdevil,
 which runs without plasmashell.
 
-`tools/upower_fake.py` fakes both services on a private bus (a laptop
-battery, AC, a mouse, a keyboard; SIGUSR1 plugs/unplugs AC, SIGUSR2
-removes/re-adds the mouse), with `CTUI_WM_SYSTEM_BUS=session` as for
+`tools/upower_fake.py` fakes all three services on a private bus (a laptop
+battery, AC, a mouse, a keyboard, "zen" blocking sleep; SIGUSR1
+plugs/unplugs AC, SIGUSR2 removes/re-adds the mouse), with `CTUI_WM_SYSTEM_BUS=session` as for
 `tools/nm_fake.py`.
 
 ### Bluetooth

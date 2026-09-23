@@ -507,8 +507,7 @@ added `volume` (see "Phase 5 volume", committed as `ea84188`), session 9
 bluetooth"). Phase 4 is done: notifications (session 4), the SNI
 tray host and the OSD (session 5), tray menus (session 6), and the
 phase-end bench (`mem.jsonl`, see "Resource usage"). **Next, phase 5
-continued**, in this suggested order: a sleep/lock inhibit switch in the
-battery widget (the user asked for it, session 10), then icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
+continued**, in this suggested order: icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
 tray, window list and tasks. Clipboard history needs a klipper
 replacement and is the largest piece; it goes last. Phase 3 polish
 (Next steps 2) stays open, to be done as real use demands.
@@ -1155,8 +1154,26 @@ Fixes that came out of it (all in place):
   wireless dongle to plug the mouse in by cable (hardware-level
   re-enumeration, not ours). Afterwards UPower reported it "discharging"
   (so no ⚡): the widget shows what UPower says.
+- Sleep/lock block (session 10, asked for by the user): powerdevil's
+  `org.kde.Solid.PowerManagement.PolicyAgent` on the **session** bus
+  (`ctui_wm_battery_session()`, `sv->bus`). `AddInhibition(1|4 =
+  InterruptSession|ChangeScreenSettings, "ctui-wm", reason)` -> cookie,
+  listed by powerdevil as a "sleep" and an "idle" block exactly like
+  Plasma's applet switch; `ReleaseInhibition(cookie)` drops it.
+  `ActiveInhibitions` (`a(ssssu)`: what, app, reason, mode, flags; emits
+  PropertiesChanged) gives the others, deduplicated per app+reason, ours
+  left out. powerdevil drops a block when its holder leaves the bus, so it
+  ends with the supervisor (and `ctui_wm_battery_free` releases it
+  explicitly for a config reload); if powerdevil restarts it's re-added. An
+  AddInhibition reply that arrives after the user switched off again is
+  released at once. Command `{"cmd":"battery","action":"block","value"}`.
+  Plasma's own switch (plasmashell's block) is independent: each holder's
+  block counts on its own, and plasmashell's goes away with plasmashell at
+  cutover. Verified against the fake (incl. the in-flight race) and live
+  with the user on DP-1.
 - Not done: charge thresholds, a "degraded" note in the widget (it's in the
-  JSON), keyboard backlight (EnumerateKbdBacklights), inhibit/"stay awake".
+  JSON), keyboard backlight (EnumerateKbdBacklights), keeping the block
+  across a supervisor restart.
 
 ### Phase 5 bluetooth: what exists (session 10, verified)
 

@@ -17,6 +17,15 @@
 #define CTUI_WM_UP_DEVICE CTUI_WM_UP_NAME ".Device"
 #define CTUI_WM_PP_NAME CTUI_WM_UP_NAME ".PowerProfiles"
 #define CTUI_WM_PP_PATH CTUI_WM_UP_PATH "/PowerProfiles"
+#define CTUI_WM_PA_NAME "org.kde.Solid.PowerManagement.PolicyAgent"
+#define CTUI_WM_PA_PATH "/org/kde/Solid/PowerManagement/PolicyAgent"
+/* our block, as powerdevil lists it */
+#define CTUI_WM_PA_APP "ctui-wm"
+#define CTUI_WM_PA_REASON                                                      \
+  "The battery widget has enabled suppressing sleep and screen locking"
+/* PolicyAgent's InterruptSession (sleep) | ChangeScreenSettings (idle:
+ * dimming, locking) */
+#define CTUI_WM_PA_POLICIES (1u | 4u)
 
 /* --- the store --- */
 
@@ -91,6 +100,30 @@ void ctui_wm_battery_set_profiles(CTUI_WM_BATTERY *b,
                           (size_t)(b->profile_count + 1) * sizeof *b->profiles);
     b->profiles[b->profile_count++] = strdup(profiles[i]);
   }
+}
+
+static void clear_blockers(CTUI_WM_BATTERY *b) {
+  for (int i = 0; i < b->blocker_count; i++) {
+    free(b->blockers[i].app);
+    free(b->blockers[i].reason);
+  }
+  free(b->blockers);
+  b->blockers = NULL;
+  b->blocker_count = 0;
+}
+
+void ctui_wm_battery_add_blocker(CTUI_WM_BATTERY *b, const char *app,
+                                 const char *reason) {
+  for (int i = 0; i < b->blocker_count; i++) {
+    if (strcmp(b->blockers[i].app, app) == 0 &&
+        strcmp(b->blockers[i].reason, reason) == 0) {
+      return;
+    }
+  }
+  b->blockers = realloc(b->blockers,
+                        (size_t)(b->blocker_count + 1) * sizeof *b->blockers);
+  b->blockers[b->blocker_count++] =
+      (CTUI_WM_BATTERY_BLOCKER){.app = strdup(app), .reason = strdup(reason)};
 }
 
 static void clear_profiles(CTUI_WM_BATTERY *b) {
@@ -206,7 +239,17 @@ void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_WM_BUF *out) {
   }
   ctui_wm_buf_add(out, "],\"degraded\":", 13);
   ctui_wm_json_quote(out, str(b->degraded));
-  ctui_wm_buf_add(out, "}}", 2);
+  ctui_wm_buf_printf(out, ",\"block\":{\"available\":%s,\"on\":%s,\"others\":[",
+                     b->agent_loaded ? "true" : "false",
+                     b->block ? "true" : "false");
+  for (int i = 0; i < b->blocker_count; i++) {
+    ctui_wm_buf_printf(out, "%s{\"app\":", i ? "," : "");
+    ctui_wm_json_quote(out, b->blockers[i].app);
+    ctui_wm_buf_printf(out, ",\"reason\":");
+    ctui_wm_json_quote(out, b->blockers[i].reason);
+    ctui_wm_buf_printf(out, "}");
+  }
+  ctui_wm_buf_printf(out, "]}}}");
 }
 
 /* --- reading properties --- */
@@ -641,6 +684,18 @@ void ctui_wm_battery_free(CTUI_WM_BATTERY *b) {
   for (int i = 0; i < 3; i++) {
     b->slots[i] = sd_bus_slot_unref(b->slots[i]);
   }
+  for (int i = 0; i < 2; i++) {
+    b->session_slots[i] = sd_bus_slot_unref(b->session_slots[i]);
+  }
+  /* the block would end with the connection anyway, but the connection
+   * outlives a config without "battery" */
+  if (b->cookie && b->session && b->agent_owner) {
+    sd_bus_call_method_async(b->session, NULL, b->agent_owner, CTUI_WM_PA_PATH,
+                             CTUI_WM_PA_NAME, "ReleaseInhibition", NULL, NULL,
+                             "u", b->cookie);
+  }
+  clear_blockers(b);
+  free(b->agent_owner);
   clear_devices(b);
   clear_profiles(b);
   free(b->owner);
@@ -689,5 +744,237 @@ int ctui_wm_battery_set_profile(CTUI_WM_BATTERY *b, const char *profile) {
   }
   ctui_logf(E_INF, "[CTUI_WM:BATTERY] - profile %s @ tick %d\n", profile,
             ctui_tick_advance());
+  return 0;
+}
+
+/* --- the sleep/lock block (powerdevil, session bus) --- */
+
+static unsigned g_pa_generation;
+
+typedef struct {
+  CTUI_WM_BATTERY *b;
+  unsigned generation;
+} PA_CALL;
+
+static PA_CALL *pa_call(CTUI_WM_BATTERY *b) {
+  PA_CALL *c = malloc(sizeof *c);
+  *c = (PA_CALL){.b = b, .generation = g_pa_generation};
+  return c;
+}
+
+static int pa_live(const PA_CALL *c) {
+  return c->b->session && c->generation == g_pa_generation;
+}
+
+/* ActiveInhibitions: a(ssssu) -- what, app, reason, mode, flags */
+static int read_blockers(CTUI_WM_BATTERY *b, sd_bus_message *msg) {
+  clear_blockers(b);
+  int r = sd_bus_message_enter_container(msg, 'a', "(ssssu)");
+  const char *what, *app, *reason, *mode;
+  uint32_t flags;
+  while (r >= 0 && (r = sd_bus_message_read(msg, "(ssssu)", &what, &app,
+                                            &reason, &mode, &flags)) > 0) {
+    if (strcmp(app, CTUI_WM_PA_APP) != 0 && strcmp(mode, "block") == 0) {
+      ctui_wm_battery_add_blocker(b, app, reason);
+    }
+  }
+  return r < 0 ? r : sd_bus_message_exit_container(msg);
+}
+
+static int blockers_reply(sd_bus_message *msg, void *userdata,
+                          sd_bus_error *err) {
+  (void)err;
+  PA_CALL *c = userdata;
+  if (pa_live(c) && !sd_bus_message_is_method_error(msg, NULL) &&
+      sd_bus_message_enter_container(msg, 'v', "a(ssssu)") >= 0 &&
+      read_blockers(c->b, msg) >= 0) {
+    changed(c->b);
+  }
+  free(c);
+  return 0;
+}
+
+static int on_agent_props(sd_bus_message *msg, void *userdata,
+                          sd_bus_error *err) {
+  (void)err;
+  CTUI_WM_BATTERY *b = userdata;
+  const char *iface;
+  if (!from(b->agent_owner, msg) || sd_bus_message_read(msg, "s", &iface) < 0 ||
+      strcmp(iface, CTUI_WM_PA_NAME) != 0 ||
+      sd_bus_message_enter_container(msg, 'a', "{sv}") < 0) {
+    return 0;
+  }
+  int r, seen = 0;
+  while ((r = sd_bus_message_enter_container(msg, 'e', "sv")) > 0) {
+    const char *key;
+    if (sd_bus_message_read(msg, "s", &key) < 0) {
+      break;
+    }
+    if (strcmp(key, "ActiveInhibitions") == 0 &&
+        sd_bus_message_enter_container(msg, 'v', "a(ssssu)") >= 0) {
+      seen = read_blockers(b, msg) >= 0;
+      sd_bus_message_exit_container(msg);
+    } else {
+      sd_bus_message_skip(msg, "v");
+    }
+    sd_bus_message_exit_container(msg);
+  }
+  if (seen) {
+    changed(b);
+  }
+  return 0;
+}
+
+static void release(CTUI_WM_BATTERY *b, unsigned cookie) {
+  sd_bus_call_method_async(b->session, NULL, b->agent_owner, CTUI_WM_PA_PATH,
+                           CTUI_WM_PA_NAME, "ReleaseInhibition", NULL, NULL,
+                           "u", cookie);
+}
+
+static int add_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
+  (void)err;
+  PA_CALL *c = userdata;
+  CTUI_WM_BATTERY *b = c->b;
+  const sd_bus_error *e = sd_bus_message_get_error(msg);
+  uint32_t cookie;
+  if (!pa_live(c)) {
+  } else if (e) {
+    ctui_logf(E_WRN, "[CTUI_WM:BATTERY] - can't block sleep: %s\n", e->message);
+    b->block = 0;
+    changed(b);
+  } else if (sd_bus_message_read(msg, "u", &cookie) >= 0) {
+    if (b->block && !b->cookie) {
+      b->cookie = cookie;
+    } else {
+      /* switched off (or asked twice) while this was in flight */
+      release(b, cookie);
+    }
+  }
+  free(c);
+  return 0;
+}
+
+static void add_inhibition(CTUI_WM_BATTERY *b) {
+  PA_CALL *c = pa_call(b);
+  if (sd_bus_call_method_async(
+          b->session, NULL, b->agent_owner, CTUI_WM_PA_PATH, CTUI_WM_PA_NAME,
+          "AddInhibition", add_reply, c, "uss", CTUI_WM_PA_POLICIES,
+          CTUI_WM_PA_APP, CTUI_WM_PA_REASON) < 0) {
+    free(c);
+  }
+}
+
+static void agent_appeared(CTUI_WM_BATTERY *b, const char *owner) {
+  g_pa_generation++;
+  set_str(&b->agent_owner, owner);
+  b->agent_loaded = 1;
+  b->cookie = 0;
+  clear_blockers(b);
+  PA_CALL *c = pa_call(b);
+  if (sd_bus_call_method_async(b->session, NULL, owner, CTUI_WM_PA_PATH,
+                               "org.freedesktop.DBus.Properties", "Get",
+                               blockers_reply, c, "ss", CTUI_WM_PA_NAME,
+                               "ActiveInhibitions") < 0) {
+    free(c);
+  }
+  if (b->block) {
+    /* powerdevil restarted: ours went with it */
+    add_inhibition(b);
+  }
+  changed(b);
+}
+
+static int agent_owner_reply(sd_bus_message *msg, void *userdata,
+                             sd_bus_error *err) {
+  (void)err;
+  PA_CALL *c = userdata;
+  const char *owner;
+  const sd_bus_error *e = sd_bus_message_get_error(msg);
+  if (!pa_live(c)) {
+  } else if (e) {
+    ctui_logf(E_WRN, "[CTUI_WM:BATTERY] - no powerdevil: %s\n", e->message);
+  } else if (sd_bus_message_read(msg, "s", &owner) >= 0) {
+    agent_appeared(c->b, owner);
+  }
+  free(c);
+  return 0;
+}
+
+static int on_agent_owner(sd_bus_message *msg, void *userdata,
+                          sd_bus_error *err) {
+  (void)err;
+  CTUI_WM_BATTERY *b = userdata;
+  const char *name, *old, *owner;
+  if (sd_bus_message_read(msg, "sss", &name, &old, &owner) < 0 ||
+      strcmp(name, CTUI_WM_PA_NAME) != 0) {
+    return 0;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:BATTERY] - powerdevil %s @ tick %d\n",
+            owner[0] ? "is back" : "gone", ctui_tick_advance());
+  if (owner[0]) {
+    agent_appeared(b, owner);
+    return 0;
+  }
+  g_pa_generation++;
+  free(b->agent_owner);
+  b->agent_owner = NULL;
+  b->agent_loaded = 0;
+  b->cookie = 0;
+  clear_blockers(b);
+  changed(b);
+  return 0;
+}
+
+int ctui_wm_battery_session(CTUI_WM_BATTERY *b, sd_bus *bus) {
+  b->session = bus;
+  g_pa_generation++;
+  int r = sd_bus_add_match(bus, &b->session_slots[0],
+                           "type='signal',sender='org.freedesktop.DBus',"
+                           "interface='org.freedesktop.DBus',"
+                           "member='NameOwnerChanged',"
+                           "arg0='" CTUI_WM_PA_NAME "'",
+                           on_agent_owner, b);
+  if (r >= 0) {
+    r = sd_bus_add_match(bus, &b->session_slots[1],
+                         "type='signal',"
+                         "interface='org.freedesktop.DBus.Properties',"
+                         "member='PropertiesChanged',"
+                         "path='" CTUI_WM_PA_PATH "'",
+                         on_agent_props, b);
+  }
+  PA_CALL *c = pa_call(b);
+  if (r >= 0) {
+    r = sd_bus_call_method_async(bus, NULL, "org.freedesktop.DBus",
+                                 "/org/freedesktop/DBus",
+                                 "org.freedesktop.DBus", "GetNameOwner",
+                                 agent_owner_reply, c, "s", CTUI_WM_PA_NAME);
+  }
+  if (r < 0) {
+    free(c);
+    ctui_logf(E_ERR, "[CTUI_WM:BATTERY] - can't join the session bus: %s\n",
+              strerror(-r));
+    return -1;
+  }
+  return 0;
+}
+
+int ctui_wm_battery_set_block(CTUI_WM_BATTERY *b, int on) {
+  if (!b->session || !b->agent_owner) {
+    return -1;
+  }
+  on = !!on;
+  if (on == b->block) {
+    return 0;
+  }
+  b->block = on;
+  ctui_logf(E_INF, "[CTUI_WM:BATTERY] - sleep/lock block %s @ tick %d\n",
+            on ? "on" : "off", ctui_tick_advance());
+  if (on) {
+    add_inhibition(b);
+  } else if (b->cookie) {
+    release(b, b->cookie);
+    b->cookie = 0;
+  }
+  changed(b);
   return 0;
 }

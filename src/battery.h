@@ -18,6 +18,13 @@
  * followed by NameOwnerChanged. Low-battery warnings aren't done here:
  * powerdevil (outside plasmashell) sends those.
  *
+ * The "block sleep and screen locking" switch (Plasma's battery applet has
+ * the same) is powerdevil's, on the session bus: PolicyAgent.AddInhibition
+ * holds a block for as long as our connection lives (so it ends with the
+ * supervisor) and ReleaseInhibition drops it; ActiveInhibitions says what
+ * else is blocking (a video playing, ...). It's re-asked for if powerdevil
+ * restarts.
+ *
  * Like network.h, the store is plain data (the tests fill it directly);
  * ctui_wm_battery_bus() follows the services on a bus. */
 
@@ -42,6 +49,11 @@ typedef struct {
   int loaded; /* its GetAll has answered */
 } CTUI_WM_BATTERY_DEV;
 
+/* someone else blocking sleep/locking (ActiveInhibitions) */
+typedef struct {
+  char *app, *reason;
+} CTUI_WM_BATTERY_BLOCKER;
+
 typedef struct CTUI_WM_BATTERY CTUI_WM_BATTERY;
 struct CTUI_WM_BATTERY {
   int loaded; /* UPower's EnumerateDevices has answered */
@@ -53,6 +65,12 @@ struct CTUI_WM_BATTERY {
   char **profiles; /* the choices, in its order */
   int profile_count;
   char *degraded; /* PerformanceDegraded: why performance is held back */
+  /* the sleep/lock block: wanted by the user, and powerdevil's cookie for
+   * ours (0 = not held) */
+  int block, agent_loaded;
+  unsigned cookie;
+  CTUI_WM_BATTERY_BLOCKER *blockers; /* the others, one per app+reason */
+  int blocker_count;
   /* called after every change, e.g. to push the new state to the hub */
   void (*changed)(CTUI_WM_BATTERY *b, void *userdata);
   void *userdata;
@@ -60,6 +78,10 @@ struct CTUI_WM_BATTERY {
   sd_bus *bus;
   char *owner, *pp_owner; /* UPower's and power-profiles-daemon's */
   sd_bus_slot *slots[3];
+  /* set by ctui_wm_battery_session() */
+  sd_bus *session;
+  char *agent_owner; /* powerdevil's PolicyAgent */
+  sd_bus_slot *session_slots[2];
 };
 
 void ctui_wm_battery_init(CTUI_WM_BATTERY *b);
@@ -71,6 +93,9 @@ CTUI_WM_BATTERY_DEV *ctui_wm_battery_device(CTUI_WM_BATTERY *b,
                                             const char *path);
 /* -1 if there's no such device */
 int ctui_wm_battery_remove(CTUI_WM_BATTERY *b, const char *path);
+/* adds someone else's block (deduplicated by app and reason) */
+void ctui_wm_battery_add_blocker(CTUI_WM_BATTERY *b, const char *app,
+                                 const char *reason);
 /* replaces the power profile choices (NULL-terminated) */
 void ctui_wm_battery_set_profiles(CTUI_WM_BATTERY *b,
                                   const char *const *profiles);
@@ -78,7 +103,7 @@ void ctui_wm_battery_set_profiles(CTUI_WM_BATTERY *b,
 /* the state as one JSON object for the hub:
  * {"battery":{"loaded","on_battery","devices":[{"kind","name","percent",
  *  "level","state","time","supply","warning"}],"profile","profiles":[...],
- *  "degraded"}}
+ *  "degraded","block":{"available","on","others":[{"app","reason"}]}}}
  * Devices: loaded, present, not line power; the computer's own batteries
  * first, then by name. kind: "battery", "ups", "mouse", "keyboard",
  * "headset", "phone", "gaming-input", ... (UPower's names); level: "" when
@@ -86,11 +111,20 @@ void ctui_wm_battery_set_profiles(CTUI_WM_BATTERY *b,
  * "charging", "discharging", "full", "empty", "pending-charge",
  * "pending-discharge", "unknown"; time: seconds to full while charging, to
  * empty while discharging, else 0; warning: "", "low", "critical",
- * "action". profile: "" without power-profiles-daemon. */
+ * "action". profile: "" without power-profiles-daemon. block.available:
+ * powerdevil's PolicyAgent is there; on: the user wants ours. */
 void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_WM_BUF *out);
 
 /* follows UPower and power-profiles-daemon on bus. 0 on success. */
 int ctui_wm_battery_bus(CTUI_WM_BATTERY *b, sd_bus *bus);
+
+/* follows powerdevil's PolicyAgent on the session bus for the sleep/lock
+ * block. 0 on success. */
+int ctui_wm_battery_session(CTUI_WM_BATTERY *b, sd_bus *bus);
+
+/* the user switched the sleep/lock block on (1) or off (0). Async; -1
+ * without powerdevil. */
+int ctui_wm_battery_set_block(CTUI_WM_BATTERY *b, int on);
 
 /* the user picked a power profile. Async; -1 if it isn't one of the
  * choices or there's no daemon. */

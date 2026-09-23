@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""A fake UPower and power-profiles-daemon for testing ctui-wm's battery
-widget.
+"""A fake UPower, power-profiles-daemon and powerdevil PolicyAgent for
+testing ctui-wm's battery widget.
 
 Owns org.freedesktop.UPower and org.freedesktop.UPower.PowerProfiles on
 $DBUS_SESSION_BUS_ADDRESS (use a `dbus-run-session` bus and
 CTUI_WM_SYSTEM_BUS=session -- see PLAN.md) with a laptop battery (BAT0,
 on battery, 64 %, 2 h left), the AC adapter, a mouse (55 %) and a keyboard
 that only reports a level. Prints every call it gets; setting
-ActiveProfile switches it (PropertiesChanged).
+ActiveProfile switches it (PropertiesChanged). The PolicyAgent
+(org.kde.Solid.PowerManagement.PolicyAgent, a session-bus service really;
+a private bus is both) starts with "zen" blocking for a video, and
+AddInhibition/ReleaseInhibition change ActiveInhibitions; a caller's
+blocks end when it leaves the bus.
 
   SIGUSR1  plug/unplug the AC adapter (BAT0 charging/discharging)
   SIGUSR2  the mouse goes away / comes back (DeviceRemoved/DeviceAdded)
@@ -34,6 +38,8 @@ DEV = UP + ".Device"
 PP = UP + ".PowerProfiles"
 PP_PATH = UP_PATH + "/PowerProfiles"
 PROPS = "org.freedesktop.DBus.Properties"
+PA = "org.kde.Solid.PowerManagement.PolicyAgent"
+PA_PATH = "/org/kde/Solid/PowerManagement/PolicyAgent"
 
 
 def log(*args):
@@ -93,6 +99,51 @@ class Manager(Obj):
     @dbus.service.signal(UP, signature="o")
     def DeviceRemoved(self, path):
         pass
+
+
+class PolicyAgent(Obj):
+    def __init__(self, bus):
+        self.bus = bus
+        self.next_cookie = 1
+        self.holds = {}  # cookie -> (types, app, reason, caller)
+        super().__init__(bus, PA_PATH, PA, {})
+        self.update()
+
+    def update(self):
+        rows = [("sleep", "zen", "Playing video"),
+                ("idle", "zen", "Playing video")]
+        for types, app, reason, _ in self.holds.values():
+            if types & 1:
+                rows.append(("sleep", app, reason))
+            if types & 4:
+                rows.append(("idle", app, reason))
+        arr = dbus.Array([dbus.Struct((w, a, r, "block", dbus.UInt32(3)),
+                                      signature="ssssu") for w, a, r in rows],
+                         signature="(ssssu)")
+        self.set(ActiveInhibitions=arr, RequestedInhibitions=arr)
+
+    @dbus.service.method(PA, in_signature="uss", out_signature="u",
+                         sender_keyword="sender")
+    def AddInhibition(self, types, app, reason, sender=None):
+        cookie = self.next_cookie
+        self.next_cookie += 1
+        self.holds[cookie] = (int(types), str(app), str(reason), sender)
+        log(f"AddInhibition {int(types)} {app} -> {cookie}")
+
+        def gone(owner, cookie=cookie):
+            if not owner and cookie in self.holds:
+                del self.holds[cookie]
+                log(f"caller left: released {cookie}")
+                self.update()
+        self.bus.watch_name_owner(sender, gone)
+        self.update()
+        return dbus.UInt32(cookie)
+
+    @dbus.service.method(PA, in_signature="u")
+    def ReleaseInhibition(self, cookie):
+        log(f"ReleaseInhibition {int(cookie)}")
+        self.holds.pop(int(cookie), None)
+        self.update()
 
 
 def device_props(model, native, kind, state, percent, supply, level=1,
@@ -173,7 +224,9 @@ def main():
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
     fake = Fake(bus)
-    names = [dbus.service.BusName(UP, bus), dbus.service.BusName(PP, bus)]
+    agent = PolicyAgent(bus)  # noqa: F841 (keeps it exported)
+    names = [dbus.service.BusName(UP, bus), dbus.service.BusName(PP, bus),
+             dbus.service.BusName(PA, bus)]
     log(f"{UP} and {PP} on {bus.get_unique_name()} ({len(names)} names)")
     loop = GLib.MainLoop()
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, fake.toggle_ac)

@@ -197,6 +197,54 @@ int main(void) {
                    "one row: every battery, ⚡ while charging");
   ctui_screen_free(screen);
 
+  /* --- the sleep/lock block --- */
+  msg = snapshot(&b);
+  const CTUI_WM_JSON *blk =
+      ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "block");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_json_bool(ctui_wm_json_get(blk, "available"), 1) &&
+          !ctui_wm_json_bool(ctui_wm_json_get(blk, "on"), 1) &&
+          ctui_wm_json_get(blk, "others")->count == 0,
+      "no powerdevil: no block");
+  ctui_wm_json_free(msg);
+  CTUI_TEST_ASSERT(ctui_wm_battery_set_block(&b, 1) == -1 && !b.block,
+                   "... and it can't be switched on");
+  b.agent_loaded = 1;
+  b.block = 1;
+  ctui_wm_battery_add_blocker(&b, "zen", "Playing video");
+  ctui_wm_battery_add_blocker(&b, "zen", "Playing video");
+  ctui_wm_battery_add_blocker(&b, "zen", "Playing audio");
+  msg = snapshot(&b);
+  blk = ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "block");
+  const CTUI_WM_JSON *others = ctui_wm_json_get(blk, "others");
+  CTUI_TEST_ASSERT(
+      ctui_wm_json_bool(ctui_wm_json_get(blk, "on"), 0) &&
+          others->count == 2 &&
+          strcmp(field(&others->items[0], "app"), "zen") == 0 &&
+          strcmp(field(&others->items[1], "reason"), "Playing audio") == 0,
+      "on; the others, once per app and reason (sleep + idle are one)");
+  ctui_wm_json_free(msg);
+  load(&b, &bv);
+  screen = render(&bv, 8, 40);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 1, "block sleep & lock: on") &&
+                       ctui_test_row_contains(screen, 2, "BAT0") &&
+                       ctui_test_row_contains(screen, 5, "zen: Playing video") &&
+                       ctui_test_row_contains(screen, 6, "zen: Playing audio"),
+                   "the switch under the profiles; the others after the "
+                   "batteries");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(ctui_wm_batview_click(&bv, 1, 3, cmd, sizeof cmd) &&
+                       strcmp(cmd, "{\"cmd\":\"battery\",\"action\":"
+                                   "\"block\",\"value\":0}") == 0,
+                   "a click on the switch flips it");
+  CTUI_TEST_ASSERT(ctui_wm_batview_click(&bv, 0, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"profile\""),
+                   "the profiles still work");
+  screen = render(&bv, 1, 40);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "☕  🔋 80%"),
+                   "one row: ☕ first while it's on");
+  ctui_screen_free(screen);
+
   /* no profile daemon, no batteries */
   ctui_wm_battery_free(&b);
   b.loaded = 1;

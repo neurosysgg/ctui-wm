@@ -8,6 +8,7 @@
 #include <string.h>
 
 #define GLYPH_CHARGING "⚡"
+#define GLYPH_BLOCK "☕"
 
 CTUI_WM_BATVIEW ctui_wm_batview_make(void) {
   return (CTUI_WM_BATVIEW){.fg = CTUI_COLOR_DEFAULT,
@@ -27,6 +28,13 @@ void ctui_wm_batview_clear(CTUI_WM_BATVIEW *bv) {
   for (int i = 0; i < bv->profile_count; i++) {
     free(bv->profiles[i]);
   }
+  for (int i = 0; i < bv->blocker_count; i++) {
+    free(bv->blockers[i]);
+  }
+  free(bv->blockers);
+  bv->blockers = NULL;
+  bv->blocker_count = 0;
+  bv->block_available = bv->block = 0;
   free(bv->devices);
   free(bv->profile);
   bv->devices = NULL;
@@ -70,6 +78,22 @@ int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_WM_JSON *msg) {
        i++) {
     bv->profiles[bv->profile_count++] =
         strdup(ctui_wm_json_str(&profiles->items[i], ""));
+  }
+  const CTUI_WM_JSON *block = ctui_wm_json_get(b, "block");
+  bv->block_available =
+      ctui_wm_json_bool(ctui_wm_json_get(block, "available"), 0);
+  bv->block = ctui_wm_json_bool(ctui_wm_json_get(block, "on"), 0);
+  const CTUI_WM_JSON *others = ctui_wm_json_get(block, "others");
+  if (others && others->type == CTUI_WM_JSON_ARRAY && others->count) {
+    bv->blockers = calloc((size_t)others->count, sizeof *bv->blockers);
+    for (int i = 0; i < others->count; i++) {
+      CTUI_WM_BUF line = {0};
+      ctui_wm_buf_printf(
+          &line, "%s: %s",
+          ctui_wm_json_str(ctui_wm_json_get(&others->items[i], "app"), ""),
+          ctui_wm_json_str(ctui_wm_json_get(&others->items[i], "reason"), ""));
+      bv->blockers[bv->blocker_count++] = line.s;
+    }
   }
   return 1;
 }
@@ -137,9 +161,12 @@ static void amount(const CTUI_WM_BATVIEW_DEV *d, char *out, size_t cap) {
 static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        CTUI_WM_BATVIEW *bv) {
   int col = 0;
+  if (bv->block) {
+    col += put_cut(self, comp, 0, 0, GLYPH_BLOCK, self->w, bv->warn_fg, bv->bg);
+  }
   for (int i = 0; i < bv->count && col < self->w; i++) {
     const CTUI_WM_BATVIEW_DEV *d = &bv->devices[i];
-    col += i ? 2 : 0;
+    col += col ? 2 : 0;
     col += put_cut(self, comp, 0, col, glyph(d), self->w - col, bv->fg, bv->bg);
     char buf[24];
     amount(d, buf, sizeof buf);
@@ -159,16 +186,16 @@ static const char *profile_label(const char *profile) {
 
 /* saver  balanced  performance */
 static void render_profiles(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                            CTUI_WM_BATVIEW *bv) {
+                            CTUI_WM_BATVIEW *bv, int row) {
   int col = 0;
   for (int i = 0; i < bv->profile_count && col < self->w; i++) {
     col += i ? 2 : 0;
     int active = strcmp(bv->profiles[i], bv->profile) == 0;
-    int w = put_cut(self, comp, 0, col, profile_label(bv->profiles[i]),
+    int w = put_cut(self, comp, row, col, profile_label(bv->profiles[i]),
                     self->w - col, active ? bv->good_fg : bv->dim_fg, bv->bg);
-    if (bv->hit_count < CTUI_WM_BATVIEW_MAX_PROFILES && w > 0) {
+    if (w > 0) {
       bv->hits[bv->hit_count++] = (CTUI_WM_BATVIEW_HIT){
-          .row = 0, .col0 = col, .col1 = col + w, .profile = i};
+          .row = row, .col0 = col, .col1 = col + w, .profile = i};
     }
     col += w;
   }
@@ -229,14 +256,26 @@ void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   int row = 0;
   if (bv->profile_count) {
-    render_profiles(self, comp, bv);
+    render_profiles(self, comp, bv, row++);
+  }
+  if (bv->block_available && row < self->h) {
+    /* block sleep & lock: on */
+    int col = put_cut(self, comp, row, 0, "block sleep & lock: ", self->w,
+                      bv->fg, bv->bg);
+    col += put_cut(self, comp, row, col, bv->block ? "on" : "off",
+                   self->w - col, bv->block ? bv->warn_fg : bv->dim_fg, bv->bg);
+    bv->hits[bv->hit_count++] = (CTUI_WM_BATVIEW_HIT){
+        .row = row, .col0 = 0, .col1 = col, .profile = -1};
     row++;
   }
-  if (!bv->count && row < self->h) {
-    put_cut(self, comp, row, 0, bv->empty, self->w, bv->dim_fg, bv->bg);
+  if (!bv->count && row < self->h && bv->empty[0]) {
+    put_cut(self, comp, row++, 0, bv->empty, self->w, bv->dim_fg, bv->bg);
   }
   for (int i = 0; i < bv->count && row < self->h; i++) {
     render_device(self, comp, bv, row++, &bv->devices[i]);
+  }
+  for (int i = 0; i < bv->blocker_count && row < self->h; i++) {
+    put_cut(self, comp, row++, 0, bv->blockers[i], self->w, bv->dim_fg, bv->bg);
   }
 }
 
@@ -244,6 +283,13 @@ int ctui_wm_batview_click(const CTUI_WM_BATVIEW *bv, int row, int col,
                           char *out, size_t cap) {
   for (int h = 0; h < bv->hit_count; h++) {
     const CTUI_WM_BATVIEW_HIT *hit = &bv->hits[h];
+    if (row == hit->row && col >= hit->col0 && col < hit->col1 &&
+        hit->profile < 0) {
+      snprintf(out, cap,
+               "{\"cmd\":\"battery\",\"action\":\"block\",\"value\":%d}",
+               !bv->block);
+      return 1;
+    }
     if (row == hit->row && col >= hit->col0 && col < hit->col1) {
       CTUI_WM_BUF b = {0};
       ctui_wm_buf_printf(&b, "{\"cmd\":\"battery\",\"action\":\"profile\","

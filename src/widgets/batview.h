@@ -9,13 +9,16 @@
 /* "widget": "battery" -- the batteries and the power profile the
  * supervisor follows (battery.h), fed by its hub.
  *  - 1 row: every battery as "🖱 55%" (⚡ while charging; "high" etc. for
- *    devices that only report a level), the computer's own first.
+ *    devices that only report a level), the computer's own first; ☕ first
+ *    while our sleep/lock block is on.
  *  - 2+ rows: the power profiles as buttons ("saver  balanced
- *    performance", the active one lit), then a row per battery: its glyph
- *    and name, then the time left (the computer's own, when UPower knows
- *    it), ⚡ while charging, ▰▰▰▱▱ and the percentage.
+ *    performance", the active one lit), the "block sleep & lock: on/off"
+ *    switch (with powerdevil), a row per battery: its glyph and name, then
+ *    the time left (the computer's own, when UPower knows it), ⚡ while
+ *    charging, ▰▰▰▱▱ and the percentage; then, dimmed, whatever else blocks
+ *    sleep ("zen: Playing video").
  * Colors: charging good_fg, a low warning warn_fg, critical bad_fg.
- * Mouse: a click on a profile switches to it. */
+ * Mouse: a click on a profile switches to it, on the switch flips it. */
 
 typedef struct {
   char kind[24], level[16], state[24], warning[16];
@@ -25,7 +28,8 @@ typedef struct {
   int supply;
 } CTUI_WM_BATVIEW_DEV;
 
-/* a clickable span (widget-relative, col1 exclusive): a profile */
+/* a clickable span (widget-relative, col1 exclusive): a profile, or the
+ * block switch (profile -1) */
 typedef struct {
   int row, col0, col1;
   int profile;
@@ -43,8 +47,11 @@ typedef struct {
   char *profile;
   char *profiles[CTUI_WM_BATVIEW_MAX_PROFILES];
   int profile_count;
+  int block_available, block;
+  char **blockers; /* "app: reason" */
+  int blocker_count;
 
-  CTUI_WM_BATVIEW_HIT hits[CTUI_WM_BATVIEW_MAX_PROFILES];
+  CTUI_WM_BATVIEW_HIT hits[CTUI_WM_BATVIEW_MAX_PROFILES + 1];
   int hit_count;
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_BATVIEW;
