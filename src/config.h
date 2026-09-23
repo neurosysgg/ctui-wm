@@ -77,6 +77,7 @@ typedef struct {
   const CTUI_WM_JSON *tray_menu; /* its "menu" object (the popup's colors) */
   CTUI_WM_OSD_CFG osd;
   int windows; /* a top-level "windows" object: run the KWin bridge (kwin.h) */
+  int media;   /* a top-level "media" object: follow MPRIS players (media.h) */
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;

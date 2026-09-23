@@ -35,6 +35,9 @@
               // history of the notification server below (click = default
               // action, middle-click = dismiss, "clear" = all)
               { "widget": "notifications", "size": "30%" },
+              // the media player (needs "media" below): ⏮ ⏯ ⏭ buttons,
+              // click the title to raise the player, wheel = next player
+              { "widget": "media", "size": 4 },
               // placeholder until the weather widget lands (PLAN.md phase 5)
               { "widget": "text", "text": "weather" },
             ],
@@ -81,6 +84,8 @@
             "widget": "row",
             "children": [
               { "widget": "clock", "format": "%H:%M", "size": 7 },
+              // one row: "⏮ ⏸ ⏭ title – artist"
+              { "widget": "media", "size": 60 },
               // labels: rename items by their Id ("" hides one)
               { "widget": "tray", "align": "right",
                 "labels": { "Mullvad VPN_status_icon_1": "VPN" } },
@@ -110,6 +115,8 @@
   // run the KWin bridge that "windowlist" widgets show (a KWin script
   // the supervisor loads over DBus)
   "windows": {},
+  // follow MPRIS media players for "media" widgets
+  "media": {},
   "osd": {
     "screen": "DP-1",
     // "width": "400px", "margin": "12%", "timeout": 1500,

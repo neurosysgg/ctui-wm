@@ -14,7 +14,7 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, verified live on DP-1 with the user clicking. Rest: see Handoff |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; all verified live on DP-1 with the user clicking. Rest: see Handoff |
 | 6-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -490,11 +490,11 @@ plasmashell back.
 ## Handoff: next session
 
 State as of 2026-09-23, session 7: **phase 5 has started**. The KWin
-bridge, the `windowlist` widget and the `tasks` dock row are done (see
-"Phase 5 window list" below). Phase 4 is done: notifications (session 4), the SNI tray host and
+bridge, the `windowlist` widget, the `tasks` dock row and the `media`
+widget are done (see "Phase 5 window list" and "Phase 5 media" below). Phase 4 is done: notifications (session 4), the SNI tray host and
 the OSD (session 5), tray menus (session 6), and the phase-end bench
 (`mem.jsonl`, see "Resource usage"). **Next, phase 5 continued**, in
-this suggested order: MPRIS media, volume (`pactl subscribe` + `wpctl`), weather
+this suggested order: volume (`pactl subscribe` + `wpctl`), weather
 (a `curl` child in the zone), then network/battery/bluetooth/kdeconnect,
 then icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
 tray, window list and tasks. Clipboard history needs a klipper
@@ -897,6 +897,43 @@ Fixes that came out of it (all in place):
   `window.output.name`, `window.desktops[].id`, `closeWindow()`.
   `console.info` from a script lands in `journalctl --user` under
   kwin_wayland.
+
+### Phase 5 media: what exists (session 7, verified)
+
+- `src/media.c` (supervisor, on with a top-level `"media": {}`): an MPRIS
+  client, no names owned. `ListNames` + `GetNameOwner` at start, then
+  `NameOwnerChanged` (match with `arg0namespace='org.mpris.MediaPlayer2'`)
+  for players coming and going. playerctld is skipped, since it only mirrors
+  another player. Per player: `GetAll` of the root interface (Identity,
+  CanRaise) and of the Player interface (status, Metadata, Position, Rate,
+  Can*). Only the latter makes it "loaded".
+- Changes come from `PropertiesChanged` on `/org/mpris/MediaPlayer2`,
+  routed by sender unique name. Its `a{sv}` is parsed with the same
+  code as `GetAll`, with no refetch. A Metadata change *does* refetch the
+  Player interface, since few players say that a new track starts at 0.
+  Invalidated properties refetch too. `Seeked` moves the position.
+  Metadata numbers come as `x`/`t`/`i`/`u`/`d` depending on the player,
+  all accepted. `xesam:artist` is `as`, joined with ", ".
+- Position is extrapolated (+ elapsed * Rate while Playing): in the store
+  for each snapshot (pinned at every status/rate change), and in the widget
+  between snapshots (1 s timer, only while playing with a length).
+- "Current" = playing beats not, then the most recent start
+  (`playing_ms`), then the newest. The JSON lists it first. Hub role
+  `media`, `{"media":[...]}`. Commands: `{"cmd":"media","action":
+  "play-pause"|"play"|"pause"|"stop"|"next"|"previous"|"raise","name"}`
+  (`""` = the current player).
+- `src/widgets/mediaview.c` (`"widget": "media"`), see the README.
+- Verified: private bus with `tools/mpris_player.py` (discovery, Next
+  resets the position, play/pause flips the glyph, Seeked, a CanGoPrevious
+  change dims ⏮, title/artist clicks Raise, the player leaving -> "no
+  media"). Real bus: Zen's YouTube tab is shown and the user drove play/pause
+  from both layouts and from Zen itself.
+- Firefox/Zen quirk: `Position` is 0 and `mpris:length` is missing unless
+  the page sets MediaSession position state, and the user has seen the
+  metadata come and go in Plasma's own media widget too (a Firefox bug,
+  not ours). So there's no progress row without a length (an extrapolated
+  clock from 0 would be made up), and a missing title falls back to the
+  player's Identity.
 
 ### Idea from the os-panel finding (not planned yet)
 

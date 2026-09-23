@@ -8,6 +8,7 @@
 #include "hub.h"
 #include "kittyctl.h"
 #include "kwin.h"
+#include "media.h"
 #include "menu.h"
 #include "mux.h"
 #include "notify.h"
@@ -93,6 +94,8 @@ typedef struct {
   int kwin_on;
   int windows_dirty;
   long windows_sent_ms;
+  CTUI_WM_MEDIA media; /* MPRIS players (media.h) */
+  int media_on;
 } SUPER;
 
 static long now_ms(void) {
@@ -962,6 +965,41 @@ static void kwin_apply(SUPER *sv) {
   }
 }
 
+/* --- media players (MPRIS) --- */
+
+static void media_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_media_json(&sv->media, now_ms(), &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "media", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void media_changed(CTUI_WM_MEDIA *m, void *userdata) {
+  (void)m;
+  media_send(userdata, -1);
+}
+
+/* starts/stops following the players to match the config */
+static void media_apply(SUPER *sv) {
+  if (sv->cfg->media && !sv->media_on) {
+    if (!sv->bus) {
+      sv->bus = ctui_wm_bus_open();
+    }
+    ctui_wm_media_init(&sv->media);
+    sv->media.changed = media_changed;
+    sv->media.userdata = sv;
+    sv->media_on = sv->bus && ctui_wm_media_bus(&sv->media, sv->bus) == 0;
+  } else if (!sv->cfg->media && sv->media_on) {
+    ctui_wm_media_free(&sv->media);
+    sv->media_on = 0;
+    media_send(sv, -1);
+  }
+}
+
 static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
                    void *userdata) {
   SUPER *sv = userdata;
@@ -997,6 +1035,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       tray_send(sv, client);
     } else if (strcmp(role, "windows") == 0) {
       windows_send(sv, client);
+    } else if (strcmp(role, "media") == 0) {
+      media_send(sv, client);
     } else if (strcmp(role, "menu") == 0) {
       sv->menu_gen[client] = sv->menu.gen;
       sv->menu_not_before = 0;
@@ -1007,6 +1047,14 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
   const char *cmd = ctui_wm_json_str(ctui_wm_json_get(msg, "cmd"), "");
   if (strcmp(cmd, "menu") == 0) {
     menu_command(sv, msg);
+    return;
+  }
+  if (strcmp(cmd, "media") == 0) {
+    if (sv->media_on) {
+      ctui_wm_media_action(
+          &sv->media, ctui_wm_json_str(ctui_wm_json_get(msg, "name"), ""),
+          ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""));
+    }
     return;
   }
   if (strcmp(cmd, "window") == 0) {
@@ -1102,6 +1150,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   tray_apply(&sv);
   osd_apply(&sv);
   kwin_apply(&sv);
+  media_apply(&sv);
 
   sigset_t mask;
   sigemptyset(&mask);
@@ -1196,6 +1245,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
           tray_apply(&sv);
           osd_apply(&sv);
           kwin_apply(&sv);
+          media_apply(&sv);
         } else {
           ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
                     si.ssi_signo);
@@ -1248,6 +1298,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   }
   if (sv.kwin_on) {
     ctui_wm_kwin_free(&sv.kwin);
+  }
+  if (sv.media_on) {
+    ctui_wm_media_free(&sv.media);
   }
   if (sv.bus) {
     ctui_wm_bus_close(sv.bus);

@@ -5,6 +5,7 @@
 
 #include "widgets/clock.h"
 #include "widgets/label.h"
+#include "widgets/mediaview.h"
 #include "widgets/menuview.h"
 #include "widgets/notelist.h"
 #include "widgets/osdview.h"
@@ -394,6 +395,26 @@ static CTUI_WIDGET *build_windowlist(const CTUI_WM_JSON *s, char *err,
   return make_winlist(s, 0, err, cap);
 }
 
+/* --- "media": MPRIS players (widgets/mediaview.h) --- */
+
+static CTUI_WIDGET *build_media(const CTUI_WM_JSON *s, char *err,
+                                size_t cap) {
+  (void)err;
+  (void)cap;
+  CTUI_WM_MEDIAVIEW *mv = malloc(sizeof(*mv));
+  *mv = ctui_wm_mediaview_make();
+  mv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), mv->empty);
+  mv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), mv->fg);
+  mv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), mv->bg);
+  mv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), mv->dim_fg);
+  mv->bar_fg = ctui_wm_color(ctui_wm_json_get(s, "bar_fg"), mv->bar_fg);
+  mv->button_fg = ctui_wm_color(ctui_wm_json_get(s, "button_fg"),
+                                mv->button_fg);
+  CTUI_WIDGET *w = new_widget(mv, ctui_wm_mediaview_render);
+  ctui_wm_after_init(w, ctui_wm_mediaview_setup);
+  return w;
+}
+
 /* --- "tasks": the same windows as a dock row --- */
 
 static CTUI_WIDGET *build_tasks(const CTUI_WM_JSON *s, char *err,
@@ -407,6 +428,7 @@ static const struct {
 } g_builders[] = {
     {"notifications", build_notifications}, {"tray", build_tray},
     {"windowlist", build_windowlist}, {"tasks", build_tasks},
+    {"media", build_media},
     {"text", build_text},     {"label", build_label},
     {"clock", build_clock},   {"column", build_column},
     {"row", build_row},       {"terminal", build_terminal},

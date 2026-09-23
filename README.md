@@ -19,7 +19,8 @@ containers, and `terminal`, a multiplexer of real kitty windows with a
 ctui tab strip on every tab. Phase 4 is done: the notification server
 (popups plus a `notifications` history widget), the system tray (a
 `tray` widget with the items' menus) and the OSD. Phase 5 has started:
-`windowlist` and `tasks` (via a KWin script bridge) exist, and the rest of the
+`windowlist` and `tasks` (via a KWin script bridge) and `media` (MPRIS)
+exist, and the rest of the
 widgets aren't built yet, so `config.example.json` uses a text
 placeholder for the weather. Needs libsystemd (sd-bus) as well as `../ctui`.
 
@@ -169,6 +170,26 @@ window list stays empty under `dbus-run-session`. Check with
 `qdbus6 org.kde.KWin /Scripting isScriptLoaded ctui-wm`. The supervisor
 unloads it on exit, and a new supervisor replaces one left behind by a crash.
 
+### Media
+
+A top-level `"media": {}` makes the supervisor follow every MPRIS player
+(`org.mpris.MediaPlayer2.*`, except the playerctld proxy), and a
+`"widget": "media"` shows one of them. By default that's the one that most
+recently started playing, and the wheel picks another (`1/2` shows the
+count). With 3+ rows it shows the title, the artist, a progress row
+(4+ rows, and only when the player reports a length) and the buttons ⏮ ⏯ ⏭.
+With 1-2 rows it's one line: the buttons, then `title – artist`. Buttons
+the player can't use are dimmed. Clicking the title or artist raises the
+player. Settings: `empty` (`"no media"`), `fg`, `bg`, `dim_fg`, `bar_fg`,
+`button_fg`.
+
+`tools/mpris_player.py` is a fake player for a private bus. It prints the
+calls it gets, SIGUSR1 seeks 30 s ahead, and SIGUSR2 toggles CanGoPrevious:
+
+```sh
+DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) tools/mpris_player.py [--paused]
+```
+
 ### The `terminal` zone
 
 A `"widget": "terminal"` zone is a multiplexer made of real kitty
@@ -221,6 +242,8 @@ step, not a current requirement.
   `src/widgets/notelist.c` shows it (history widget and popup)
 - `src/kwin.c`: the KWin bridge (window store, the script, its DBus
   object); `src/widgets/winlist.c` shows it
+- `src/media.c`: the MPRIS client (players, their properties and
+  signals); `src/widgets/mediaview.c` shows it
 - `src/hub.c`, `src/hubconn.c`: the supervisor's state socket (one JSON
   object per line) and the zone-side client that feeds widgets from it
 - `tests/`: `make test`
