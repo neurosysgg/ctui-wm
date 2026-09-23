@@ -28,6 +28,7 @@ Differences specific to this repo:
 
 ```sh
 make                                   # ctui-wm (compiles ../ctui sources in)
+make test                              # tests/*.c via ../ctui/tools/ctui_test.h
 ./ctui-wm check -c config.example.json # validate config, print panel argv
 ```
 
@@ -39,6 +40,11 @@ make                                   # ctui-wm (compiles ../ctui sources in)
   `kitten @ --to unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.<zone>.sock get-text`,
   and SIGTERM it when done. Never put test panels on HDMI-A-1 -- that's
   the user's main monitor (fullscreen video/VMs).
+- Terminal zone live: drive it with `kitten @ --to unix:<sock>` (`ls`,
+  `send-text`, `close-window`) or `./ctui-wm ctl --to=unix:<sock> ...`;
+  clicks can be faked by `send-text`ing an SGR report into a strip
+  (`\x1b[<0;COL;1M`, 1-based). A standalone `ctui-wm zone .../main`
+  stays inert (its strip only acts inside its own zone's kitty).
 - ctui itself: `make test` in `../ctui` (222 assertions across 14
   suites as of 2026-09-23).
 
@@ -49,7 +55,10 @@ make                                   # ctui-wm (compiles ../ctui sources in)
 - `pkill -f pattern` matches the shell running the command if the
   pattern appears anywhere on its command line (including in a launch
   earlier in the same command) -- kill in a separate call, or use a
-  `[c]haracter-class` pattern.
+  `[c]haracter-class` pattern. The character class does *not* help
+  when the literal text also appears elsewhere in the same command
+  (`pkill -HUP -f '[c]tui-wm -v'` next to `./ctui-wm -v ...` kills
+  your own shell): always signal the supervisor from its own call.
 - Quote globs for grep's `--include='*.c'`; zsh expands them otherwise.
 - ctui apps write `ctui.log` into their cwd; the supervisor chdirs each
   zone into `~/.local/state/ctui-wm/<screen>.<zone>/` for that reason.

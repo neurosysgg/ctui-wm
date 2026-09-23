@@ -25,6 +25,14 @@ const char *ctui_wm_config_default_path(void) {
   return path;
 }
 
+const char *ctui_wm_zone_socket(const char *screen, const char *zone) {
+  static char path[4096];
+  const char *rt = getenv("XDG_RUNTIME_DIR");
+  snprintf(path, sizeof path, "%s/ctui-wm/%s.%s.sock",
+           rt && *rt ? rt : "/tmp", screen, zone);
+  return path;
+}
+
 static char *read_file(const char *path) {
   FILE *f = fopen(path, "rb");
   if (!f) {

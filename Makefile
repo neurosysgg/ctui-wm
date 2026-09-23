@@ -13,10 +13,21 @@ WM_HDR = $(wildcard src/*.h src/widgets/*.h)
 ctui-wm: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR)
 	$(CC) $(CFLAGS) -o ctui-wm $(CTUI_SRC) $(WM_SRC) $(LDLIBS)
 
-clean:
-	rm -f ctui-wm
+# tests/*.c against every source but main.c, with ctui's test driver
+TEST_SRC = $(wildcard tests/*.c)
+TEST_BIN = $(patsubst tests/%.c,test-%,$(TEST_SRC))
+LIB_SRC = $(filter-out src/main.c,$(WM_SRC))
 
-.PHONY: clean
+test-%: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) tests/%.c
+	$(CC) $(CFLAGS) -I$(CTUI_DIR)/tools -o $@ $(CTUI_SRC) $(LIB_SRC) tests/$*.c $(LDLIBS)
+
+test: $(TEST_BIN)
+	@for t in $(TEST_BIN); do echo "-- $$t --"; ./$$t || exit 1; done
+
+clean:
+	rm -f ctui-wm $(TEST_BIN)
+
+.PHONY: clean test
 
 PREFIX ?= $(HOME)/.local
 UNIT_DIR ?= $(HOME)/.config/systemd/user

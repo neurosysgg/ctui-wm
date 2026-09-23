@@ -1,7 +1,11 @@
+/* strdup() is POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
 #include "zone.h"
 
 #include "widgets/clock.h"
 #include "widgets/label.h"
+#include "widgets/tabstrip.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -230,12 +234,41 @@ static CTUI_WIDGET *build_row(const CTUI_WM_JSON *s, char *err, size_t cap) {
   return build_split(s, CTUI_SPLIT_H, err, cap);
 }
 
+/* --- "terminal": the kitty-window multiplexer's tab strip (mux.h) --- */
+
+/* the zone being built, for builders that need to know where they run */
+static const char *g_screen = "", *g_zone = "";
+
+static CTUI_WIDGET *build_terminal(const CTUI_WM_JSON *s, char *err,
+                                   size_t cap) {
+  CTUI_WM_TABSTRIP *ts = malloc(sizeof(*ts));
+  *ts = ctui_wm_tabstrip_make();
+  ts->rows = (int)ctui_wm_json_num(ctui_wm_json_get(s, "rows"), ts->rows);
+  if (ts->rows < 1) {
+    snprintf(err, cap, "terminal: \"rows\" must be at least 1");
+    free(ts);
+    return NULL;
+  }
+  ts->shell = ctui_wm_json_str(ctui_wm_json_get(s, "shell"), NULL);
+  ts->socket = strdup(ctui_wm_zone_socket(g_screen, g_zone));
+  ts->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), ts->fg);
+  ts->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), ts->bg);
+  ts->active_fg = ctui_wm_color(ctui_wm_json_get(s, "active_fg"),
+                                ts->active_fg);
+  ts->active_bg = ctui_wm_color(ctui_wm_json_get(s, "active_bg"),
+                                ts->active_bg);
+  CTUI_WIDGET *w = new_widget(ts, ctui_wm_tabstrip_render);
+  ctui_wm_after_init(w, ctui_wm_tabstrip_setup);
+  return w;
+}
+
 static const struct {
   const char *name;
   CTUI_WM_BUILDER build;
 } g_builders[] = {
-    {"text", build_text},     {"label", build_label}, {"clock", build_clock},
-    {"column", build_column}, {"row", build_row},
+    {"text", build_text},     {"label", build_label},
+    {"clock", build_clock},   {"column", build_column},
+    {"row", build_row},       {"terminal", build_terminal},
 };
 
 CTUI_WIDGET *ctui_wm_build(const CTUI_WM_JSON *content, char *err,
@@ -295,6 +328,8 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
             zone, ctui_tick_advance());
 
   static char err[512];
+  g_screen = screen;
+  g_zone = zone;
   const CTUI_WM_ZONE *z = ctui_wm_config_find(cfg, screen, zone);
   CTUI_WIDGET *root = NULL;
   if (!z) {

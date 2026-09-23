@@ -10,11 +10,12 @@ See `PLAN.md` for the plan, recon findings and phase status, and
 
 ## Status
 
-Phase 2 of `PLAN.md` (skeleton) works: a supervisor reads
-`config.json`, starts one panel per zone on every connected output,
-restarts crashed zones, reloads on SIGHUP. Widgets so far: `clock`,
-`label`, `text`, and the `column`/`row` layout containers. The terminal
-multiplexer (phase 3) and DBus widgets (phases 4-5) aren't built yet;
+Phases 2-3 of `PLAN.md` work: a supervisor reads `config.json`, starts
+one panel per zone on every connected output, restarts crashed zones,
+and reloads on SIGHUP (zones whose config didn't change keep running).
+Widgets: `clock`, `label`, `text`, the `column`/`row` layout
+containers, and `terminal`, a multiplexer of real kitty windows with a
+ctui tab strip on every tab. DBus widgets (phases 4-5) aren't built yet;
 `config.example.json` uses text placeholders where they'll go.
 
 ## Build and try
@@ -24,6 +25,7 @@ make                                     # needs ../ctui checked out
 ./ctui-wm check -c config.example.json  # validate, print each zone's panel command
 ./ctui-wm zone -c config.example.json DP-1/widgets   # one zone, right here
 ./ctui-wm -c config.example.json        # the real thing: panels on your outputs
+make test                                # headless tests (ctui's ctui_test.h)
 ```
 
 `make install` puts the binary in `~/.local/bin` and a systemd user
@@ -53,6 +55,23 @@ Rects are px or % of the output's logical size (read from
 a Plasma panel. `"kitty": {...}` passes `-o` overrides to that zone's
 kitty.
 
+### The `terminal` zone
+
+A `"widget": "terminal"` zone is a multiplexer made of real kitty
+windows: kitty tabs (its own tab bar hidden) in the `splits` layout,
+each with a one-line ctui tab strip pinned on top. Click a tab to switch,
+middle-click to close, `+` for a new tab, scroll to cycle. kitty's
+window keys work as usual (ctrl+shift+enter split, ctrl+shift+w close,
+ctrl+shift+left/right tabs), plus ctrl+shift+t for a new tab and
+ctrl+shift+alt+1..4 to split the focused window into the KZones
+sub-layouts (halves, stack, 55/27.5, quad). `"keys"` rebinds these to
+any `ctui-wm ctl` command:
+
+```sh
+ctui-wm ctl --to=unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.main.sock new-tab
+ctui-wm ctl --to=unix:... layout quad
+```
+
 ## Dependency chain
 
 ```
@@ -80,6 +99,10 @@ step, not a current requirement.
 - `src/super.c`: the supervisor (spawn/restart/reload, `kitten panel`
   argv)
 - `src/zone.c`: the zone process, widget registry and builders
+- `src/kittyctl.c`: kitty remote-control client (the wire protocol, in C)
+- `src/mux.c`: the terminal multiplexer's model (from kitty's `ls`) and
+  actions; `src/widgets/tabstrip.c` is its tab strip
+- `tests/`: `make test`
 - `src/config.c`, `src/json.c`: config model and JSONC parser
 - `src/outputs.c`: output sizes from the compositor
 - `contrib/ctui-wm.service`: systemd user unit

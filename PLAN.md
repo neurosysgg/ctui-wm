@@ -12,7 +12,7 @@ vs. DESIGN.md" at the bottom.
 | 0 spikes | S1 done (zone surfaces work, see below). S2 (session without plasmashell) needs you at the keyboard. S3 folds into phase 3. S4 is answered by the supervisor: a dead zone's whole panel is respawned with backoff |
 | 1 ctui prerequisites | **done**, pushed to ctui `main` (`daefa6c..d34e7b0`): UTF-8 cells, fd watches + timer-deadline wakeups, `quit_on_esc`/`ctui_app_quit()`, SGR mouse, weighted splits, handler/timer/watch unregistration. Also promoted `CTUI_CLOCK` |
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
-| 3 multiplexer | next -- see Handoff below |
+| 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -400,6 +400,13 @@ plasmashell back.
   (HDMI-A-1: top bar only). Config is **JSON** (JSONC comments allowed).
   Real/zsh-captured completion is **later**. v1 is zsh-*like* (Tier 1).
 
+- 2026-09-23: main-zone tabs use a **ctui-drawn tab strip** (option a),
+  not kitty's native tab bar. Implemented as **one strip window per
+  kitty tab** (pinned 1-line hsplit at the top of each tab) instead of
+  the parking-tab swap from recon §2: every tab is a real kitty tab, so
+  switching tabs keeps each tab's splits exactly (`detach-window`
+  can't restore a split tree), and kitty stays the only owner of state.
+
 ## What changed vs. DESIGN.md
 
 - **"Kiosk mode, not layer-shell"** is replaced by **layer-shell via
@@ -413,45 +420,56 @@ plasmashell back.
   under remote control cover both the multiplexer and "widgetize any
   TUI app".
 
-## Handoff: next session (Phase 3, the multiplexer)
+## Handoff: next session
 
-State as of 2026-09-23, end of session 1.
+State as of 2026-09-23, end of session 2 (phase 3 core).
 
-### Done and verified
+### Phase 3: what exists (all verified live on DP-1)
 
-- ctui (`../ctui`, pushed): UTF-8 codepoint cells; one `select()` loop
-  over stdin + `ctui_io_watch()` fds + timer deadlines; CSI/SS3/alt/
-  UTF-8/SGR-mouse input (`ctui_mouse_enable()`, `CTUI_MOUSE_EVENT`,
-  `ctui_widget_contains()`); `app.quit_on_esc` + `ctui_app_quit()`;
-  `CTUI_SPLIT.weights` (negative = pinned cells, positive = share);
-  `ctui_event_unregister()` / `ctui_timer_cancel()` /
-  `ctui_io_unwatch()` (all safe mid-dispatch); `CTUI_CLOCK` in the
-  stdlib with a `format`. API reference: `../ctui/docs/core-api.md`.
-- ctui-wm skeleton: `src/json.c` (JSONC DOM), `src/config.c`
-  (screens → zones → content, px/% lengths, edge zones, validation),
-  `src/outputs.c` (logical output sizes via `kscreen-doctor -j`),
-  `src/super.c` (one `kitten panel` per zone, respawn w/ backoff, gives
-  up after 5 quick crashes, SIGHUP reload, SIGTERM teardown),
-  `src/zone.c` (zone process + widget builders: `text`, `label`,
-  `clock`, `column`, `row`; errors render in-zone in red). Verified
-  live on DP-1 (zone contents read back over the kitty sockets, kill →
-  respawn, reload, clean shutdown).
-- ctui-mus compatibility with the new ctui: checked by building a
-  scratch copy against `../ctui` and diffing `pty_harness.py` dumps
-  against the old vendored ctui with the same key script (navigation,
-  menu, search, ESC). Identical except (a) UTF-8 file names are now
-  correctly aligned, (b) an over-long label now shows clipped text
-  instead of nothing, (c) **regression**: a non-ASCII `header_title`
-  renders as U+FFFD because `src/gui/widgets/header.c` feeds its title
-  to `ctui_widget_putc*()` one byte at a time. Not fixed yet (ctui-mus
-  still pins the old ctui; fix when bumping its submodule): walk
-  `line` with `ctui_utf8_decode()` and advance `col` by
-  `ctui_utf8_cpwidth()` instead of indexing bytes. Repro recipe:
-  sandbox `HOME` with `.ctui-mus/.conf` = `library_dir=<dir>` /
-  `header_title=ctui-mus ♪ テスト` (key=value, no spaces), a few WAVs
-  with non-ASCII names, `TERM=xterm-256color COLORTERM=truecolor` and
-  `KITTY_WINDOW_ID` unset for a clean text diff, cwd `/tmp` so the path
-  label fits.
+- `src/kittyctl.c`: kitty remote control spoken directly over the unix
+  socket. Wire format verified by capturing `kitten @`:
+  `ESC P @kitty-cmd {"cmd","version":[0,26,0],"payload",
+  "no_response"?,"kitty_window_id"?} ESC \`, reply
+  `{"ok","data"|"error"}` in the same framing. Payload keys = option
+  names with `_`; missing keys take kitty's defaults. `ls` returns its
+  JSON *as a string*; `launch` returns the new window id as a string.
+  One connection per call, bounded 2s wait. **Gotcha**: a strip's own
+  window gets resized by its `launch`/`resize-window`, so SIGWINCH hits
+  the blocking `poll()` -- EINTR must retry, not fail (it did, and kitty
+  logged "Broken pipe").
+- `src/mux.c`: model built from `ls` (tabs, windows, strip per tab,
+  each tab's `last` real window via `active_window_history`, which
+  lists *previously* active windows, oldest first). **Gotcha**: kitty
+  sets `is_focused` on the active window of *every* tab while the OS
+  window has focus; only the active tab's counts. Actions: `new_tab`
+  (clones a strip's `cmdline` into `launch --type=tab`, the shell cwd
+  handed over as `$CTUI_WM_SHELL_CWD`), `focus_tab` (focuses the tab's
+  last real window), `layout` presets splitting the focused window:
+  `halves`, `stack`, `55/27.5` (bias 33.3), `quad`.
+- `src/widgets/tabstrip.c` (`"widget": "terminal"`): one per tab.
+  Tags itself with user var `ctui_wm=strip` **after** installing its
+  SIGUSR1 handler (the watcher signals tagged windows at once; tagging
+  at launch killed new strips). Fresh tab → launches a shell below
+  itself (hsplit) and pins itself to `rows` lines with
+  `resize-window` rounds (kitty resizes splits via bias, so one
+  increment can overshoot). Tab whose last real window closed → closes
+  the tab, or respawns a shell if it's the only tab. Takes focus →
+  hands it back. Mouse: left = switch, middle = close, "+" = new,
+  wheel = cycle. Only acts if `$KITTY_LISTEN_ON` is its own zone's
+  socket, so a dev run from another kitty stays inert.
+- Supervisor (`super.c`), for `terminal` zones: `-o enabled_layouts=
+  splits -o tab_bar_style=hidden -o watcher=$XDG_RUNTIME_DIR/ctui-wm/
+  watcher.py` (written at startup; `on_tab_bar_dirty`/`on_focus_change`/
+  `on_close` → SIGUSR1 to every strip, debounced 25ms in the strip) and
+  `map` entries running `launch --type=background ctui-wm ctl
+  --to=unix:<sock> ...`. Zone `"keys"` override/extend the defaults
+  (ctrl+shift+t new-tab, ctrl+shift+alt+1..4 layouts). kitty's own
+  window/tab keys work unchanged (next/prev tab, split, close).
+- Reload (SIGHUP) now keeps every zone whose argv + content are
+  unchanged (`ctui_wm_json_equal()`), so config edits don't kill the
+  main zone's shells.
+- `make test` (new): `tests/mux_test.c` -- model from a trimmed `ls`
+  fixture + strip rendering/hit-testing via ctui's `ctui_test.h`.
 
 ### Facts gathered (don't re-derive)
 
@@ -478,37 +496,85 @@ State as of 2026-09-23, end of session 1.
 - Plasma widgets on DP-1: windowlist (512x592 @16,32), notifications
   (400x352), weather (400x320). Top panel (both screens): global menu,
   systray, clock. Bottom dock: icontasks + launcher.
+- Phase 3 additions: `launch --bias` is a float and, in splits, the
+  *new* window's share in %; `ls` reports `lines`/`columns` per window,
+  `user_vars`, `cmdline`, `cwd`. kitty's `watcher` option (`-o
+  watcher=`) is global and the only place `on_tab_bar_dirty` fires.
+  `remote_control_script` hands the child `KITTY_LISTEN_ON=fd:N` (an
+  inherited socket), which kittyctl doesn't speak -- hence maps use
+  `launch --type=background ... ctl --to=unix:<sock>`.
 
-### Phase 3 plan (proposed; confirm the open question with the user)
+### Resource usage (measured 2026-09-23, PSS from smaps_rollup)
 
-1. `src/kittyctl.c`: remote-control client in C over the zone's unix
-   socket, hooked into the loop with `ctui_io_watch()`. Wire format is
-   `ESC P @kitty-cmd <json> ESC \` both ways -- **verify the exact
-   JSON shape** (`cmd`, `version`, `payload`, `no_response`) against
-   kitty's rc protocol docs or by capturing what `kitten @` sends,
-   before building on it. Start with `ls`, `launch`, `focus-window`,
-   `close-window`, `detach-window`.
-2. A `terminal` content widget for the `main` zone.
-   **Open question:** how the zone's own ctui window coexists with the
-   kitty windows it manages. Options: (a) ctui-wm occupies a thin tab
-   strip window pinned at the top of the layout (hsplit + bias), with
-   "tabs" implemented by the verified parking-tab swap so the strip
-   stays visible; (b) use kitty's native tab bar (styled via the zone's
-   `"kitty"` overrides) and have the ctui process only control things,
-   living in a hidden tab. (a) matches "ctui-drawn UI"; (b) is less
-   code. Recommend (a).
-3. Sub-layouts: map the KZones main-zone variants onto kitty `splits`
-   (`launch --location=vsplit|hsplit --bias=...`); `layouts` list in
-   the zone config picks which are offered.
-4. Keybinds: kitty `map` entries passed as zone `-o` overrides, calling
-   `kitten @`/a small `ctui-wm ctl` subcommand, so they work while a
-   zone window (not ctui) has focus.
-5. Exit criterion: daily-drivable terminal multiplexer on DP-1.
+Scaling test on DP-1 (one variable at a time, zsh as the shell):
+
+| what | cost each | notes |
+|---|---|---|
+| zone (panel) | ~113 MB PSS + ~5 MB VRAM | kitty ~97 MB + its `__atexit__` kitten ~15 MB. Linear: 8 zones = 903 MB. Sharing libs barely helps (mostly private: Python, fonts, GL). This is the dominant cost; merging same-layer zones into one panel is the lever if it matters. |
+| tab in a terminal zone | ~3.8 MB kitty + 0.33 MB strip + ~2 MB zsh | flat per tab after the fixes below; 60 tabs = 500 MB total zone |
+| window (split) | ~1 MB (small) to ~4 MB (full-size, empty) in kitty | screen buffers scale with window size |
+| scrollback | up to ~20 MB per full-width (234 col) window at the default 2000 lines | the real driver of kitty memory in daily use (`scrollback_lines`) |
+| widget in a zone | <1 KB | 400 widgets (200 clocks on 1 s timers): +0.3 MB, ~0 CPU |
+
+`ls` round-trip: 5 ms at 1 tab, 22 ms / 312 KiB at 60 tabs. Idle CPU
+of everything: ~0. 200 title changes at 40 tabs: kitty 1.6 CPU-s, the
+40 strips 0.4 s total (only the visible strip refreshes).
+
+Fixes that came out of it (all in place):
+- the watcher used to SIGUSR1 **every** strip on **every** event --
+  quadratic `ls` load that saturated kitty at ~40 tabs (new-tab calls
+  took >2 s and failed, tabs went missing). Now only the visible tab's
+  strip follows tab/title changes; hidden strips only hear about their
+  own tab (window closed, strip focused).
+- strips kept the whole parsed `ls` (memory quadratic in tabs, ~1 MB
+  per strip at 60 tabs); the model now copies the few strings it needs
+  and the strip `malloc_trim()`s after each refresh.
+- `-o auto_reload_config=-1` on every panel: kitty's config-watcher
+  kitten was another ~16 MB per zone.
+
+### Next steps
+
+1. **Try it for real** (user at the keyboard): daily-drive the main
+   zone on DP-1, check keybindings actually fire from a focused shell
+   (tested only via rc `action` with the same action text), check the
+   strip looks right, and whether `layer: "background"` survives Meta+D
+   better than `bottom` for desktop zones.
+2. Phase 3 polish, as real use demands:
+   - A strip that crashes leaves its tab stripless (nothing re-creates
+     it; the tab still works). The panel's first window is a strip, and
+     kitty outlives it while other windows exist.
+   - Presets only split the focused window; there's no "rearrange the
+     tab into layout X". kitty's `layout_action` might cover some of it.
+   - kitty's own `new_tab` action (if someone binds it) makes a tab
+     without a strip; we only override ctrl+shift+t.
+   - Every title change triggers one `ls` by the visible strip (~20 ms of
+     kitty time at 60 tabs). Fine at prompt rates; a program that
+     retitles constantly would cost CPU -- rate-limit refreshes if seen.
+   - kitty's own config hot-reload is off in panels
+     (`auto_reload_config=-1`): kitty.conf edits reach a zone when it
+     restarts.
+3. Phase 4 (DBus core), per the plan above.
 
 ### Still open / parked
 
-- Spike S2 (a session without plasmashell) -- needs the user present;
-  parked at their request.
-- `../ctui-sh`'s Makefile lacks `-lm` (pre-existing; builds once
-  added), and its prompt reads `ev_data->ch` into a `char`, so non-ASCII
-  typing is truncated there now that `ch` is a codepoint.
+- Spike S2 (a session without plasmashell) -- needs the user present.
+- ctui-mus vs. the new ctui (checked session 1):
+  - ctui-mus compatibility with the new ctui: checked by building a
+    scratch copy against `../ctui` and diffing `pty_harness.py` dumps
+    against the old vendored ctui with the same key script (navigation,
+    menu, search, ESC). Identical except (a) UTF-8 file names are now
+    correctly aligned, (b) an over-long label now shows clipped text
+    instead of nothing, (c) **regression**: a non-ASCII `header_title`
+    renders as U+FFFD because `src/gui/widgets/header.c` feeds its title
+    to `ctui_widget_putc*()` one byte at a time. Not fixed yet (ctui-mus
+    still pins the old ctui; fix when bumping its submodule): walk
+    `line` with `ctui_utf8_decode()` and advance `col` by
+    `ctui_utf8_cpwidth()` instead of indexing bytes. Repro recipe:
+    sandbox `HOME` with `.ctui-mus/.conf` = `library_dir=<dir>` /
+    `header_title=ctui-mus ♪ テスト` (key=value, no spaces), a few WAVs
+    with non-ASCII names, `TERM=xterm-256color COLORTERM=truecolor` and
+    `KITTY_WINDOW_ID` unset for a clean text diff, cwd `/tmp` so the path
+    label fits.
+- `../ctui-sh`'s Makefile lacks `-lm`, and its prompt reads
+  `ev_data->ch` into a `char` (non-ASCII typing truncated).
+- No ctui core changes this session, so no ctui-mus recheck needed.

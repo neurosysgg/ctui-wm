@@ -1,0 +1,54 @@
+#ifndef CTUI_WM_WIDGETS_TABSTRIP_H
+#define CTUI_WM_WIDGETS_TABSTRIP_H
+
+#include "ctui.h"
+#include "mux.h"
+
+/* The "terminal" content: the tab strip of a kitty-window multiplexer (see
+ * mux.h for the model). One instance runs in every tab, pinned to the top
+ * `rows` lines. It redraws from `ls` whenever kitty's watcher sends it
+ * SIGUSR1, and it keeps its own tab healthy: a fresh tab gets a shell, a
+ * tab whose last shell exited closes (or gets a new shell if it's the only
+ * tab), and focus that lands on the strip goes back to the tab's last
+ * window. Clicks: left = switch tab, middle = close tab, "+" = new tab,
+ * wheel = previous/next tab. */
+
+typedef struct {
+  /* settings */
+  const char *socket;    /* our zone's kitty socket (ctui_wm_zone_socket());
+                          * any other $KITTY_LISTEN_ON is someone else's
+                          * kitty -- a dev run -- and is left alone */
+  int rows;              /* strip height in lines */
+  const char *shell;     /* argv[0] for new shells, NULL = kitty's shell */
+  unsigned char fg, bg;  /* inactive tabs */
+  unsigned char active_fg, active_bg;
+
+  /* state */
+  CTUI_WM_KITTY kitty;
+  int in_kitty;     /* 0 = standalone dev run, nothing to control */
+  int had_windows;  /* our tab has held a real window at some point */
+  CTUI_WM_MUX mux;
+  int self_tab;     /* id of the tab we live in */
+  int pipe_rd;      /* SIGUSR1 self-pipe, read end */
+  CTUI_TIMER *debounce;
+  struct {
+    int col0, col1; /* [col0, col1) on row 0 */
+    int tab_id;     /* 0 = the "+" button */
+  } hits[64];
+  int hit_count;
+} CTUI_WM_TABSTRIP;
+
+/* defaults for every setting above */
+CTUI_WM_TABSTRIP ctui_wm_tabstrip_make(void);
+
+void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+
+/* call once after ctui_app_init(): hooks up kitty, SIGUSR1, the mouse and
+ * the resize handler, then does the first refresh */
+void ctui_wm_tabstrip_setup(CTUI_WIDGET *self);
+
+/* re-reads `ls` and enforces the invariants above; 1 if anything visible
+ * changed */
+int ctui_wm_tabstrip_refresh(CTUI_WIDGET *self);
+
+#endif

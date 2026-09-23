@@ -45,4 +45,8 @@ const char *ctui_wm_json_str(const CTUI_WM_JSON *v, const char *fallback);
 double ctui_wm_json_num(const CTUI_WM_JSON *v, double fallback);
 int ctui_wm_json_bool(const CTUI_WM_JSON *v, int fallback);
 
+/* deep equality (object members compared in order); NULLs are equal to
+ * each other only */
+int ctui_wm_json_equal(const CTUI_WM_JSON *a, const CTUI_WM_JSON *b);
+
 #endif

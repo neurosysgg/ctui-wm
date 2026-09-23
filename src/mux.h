@@ -1,0 +1,85 @@
+#ifndef CTUI_WM_MUX_H
+#define CTUI_WM_MUX_H
+
+#include "kittyctl.h"
+
+/* The terminal multiplexer of a "terminal" zone, as seen through kitty's
+ * `ls`. kitty itself is the only owner of the state: every tab is a real
+ * kitty tab (the tab bar hidden), and every tab carries one "strip"
+ * window -- a ctui-wm zone process tagged with the user var ctui_wm=strip,
+ * pinned to the top of the tab's splits layout, drawing the tab strip. The
+ * rest of the tab is ordinary kitty windows in whatever splits the user
+ * made. So there's nothing to sync or restore: each strip reads `ls`
+ * whenever kitty says something changed (the watcher, see super.c) and
+ * draws that. */
+
+#define CTUI_WM_STRIP_VAR "ctui_wm"
+#define CTUI_WM_STRIP_VALUE "strip"
+
+typedef struct {
+  int id;
+  int is_strip;
+  int is_focused; /* has keyboard focus (at most one window overall) */
+  int lines;
+  char *title;
+  char *cwd; /* NULL if kitty didn't say */
+} CTUI_WM_MUX_WINDOW;
+
+typedef struct {
+  int id;
+  int is_active;
+  char *title; /* of `last` -- the strip's own title never shows */
+  int strip; /* the strip window's id, 0 if the tab has none */
+  int last;  /* most recently active non-strip window, 0 if none */
+  CTUI_WM_MUX_WINDOW *windows;
+  int window_count;
+} CTUI_WM_MUX_TAB;
+
+/* owns everything it points to. Deliberately not the parsed `ls` itself:
+ * every tab has a strip holding one of these, and `ls` grows with the tab
+ * count (~5 KiB of JSON per tab), so keeping it would make the strips'
+ * memory quadratic in tabs. */
+typedef struct {
+  CTUI_WM_MUX_TAB *tabs;
+  int tab_count;
+  char **strip_argv; /* NULL-terminated argv of some strip, to clone one */
+} CTUI_WM_MUX;
+
+/* builds the model from a parsed `ls` and frees ls; the first OS window is
+ * the zone's panel. 0/-1. */
+int ctui_wm_mux_from_ls(CTUI_WM_MUX *mux, CTUI_WM_JSON *ls);
+/* `ls` + ctui_wm_mux_from_ls() */
+int ctui_wm_mux_load(CTUI_WM_MUX *mux, const CTUI_WM_KITTY *k);
+void ctui_wm_mux_free(CTUI_WM_MUX *mux);
+
+/* lookups; NULL if absent */
+CTUI_WM_MUX_TAB *ctui_wm_mux_active_tab(const CTUI_WM_MUX *mux);
+CTUI_WM_MUX_TAB *ctui_wm_mux_tab_of(const CTUI_WM_MUX *mux, int window_id);
+CTUI_WM_MUX_WINDOW *ctui_wm_mux_window(const CTUI_WM_MUX *mux,
+                                       int window_id);
+/* the window with keyboard focus, else the active tab's `last` */
+CTUI_WM_MUX_WINDOW *ctui_wm_mux_focused(const CTUI_WM_MUX *mux);
+
+/* --- actions --- */
+
+/* opens a new tab (after the active one) with its own strip, which then
+ * fills it with a shell in cwd (NULL: the focused window's). 0/-1. */
+int ctui_wm_mux_new_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                        const char *cwd);
+
+/* switches to tab_id and puts focus on its last real window, not its
+ * strip */
+int ctui_wm_mux_focus_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                          int tab_id);
+
+/* splits the focused window into one of the main-zone sub-layouts
+ * (KZones "Docked to Widgets"): "halves" (left | right), "stack"
+ * (top / bottom), "55/27.5" (two thirds | one third) or "quad". 0, or -1
+ * for an unknown name / no window to split. */
+int ctui_wm_mux_layout(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                       const char *name);
+
+/* the list of layout names above, NULL-terminated */
+extern const char *const ctui_wm_mux_layouts[];
+
+#endif

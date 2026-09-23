@@ -2,12 +2,14 @@
 #define _XOPEN_SOURCE 700
 
 #include "config.h"
+#include "mux.h"
 #include "super.h"
 #include "zone.h"
 
 #include "ctui.h"
 
 #include <limits.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,10 +21,62 @@ static void usage(FILE *f) {
           "zones\n"
           "       ctui-wm zone [-c CONFIG] [-v] SCREEN/ZONE\n"
           "                                              run one zone here\n"
+          "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME\n"
+          "                                              drive a terminal "
+          "zone\n"
           "\n"
           "CONFIG defaults to $CTUI_WM_CONFIG, else "
           "$XDG_CONFIG_HOME/ctui-wm/config.json.\n"
           "The supervisor reloads its config on SIGHUP.\n");
+}
+
+/* `ctui-wm ctl ...`: one multiplexer action against a terminal zone's
+ * kitty, for keybindings (the supervisor maps them to this) */
+static int run_ctl(int argc, char **argv) {
+  CTUI_WM_KITTY k;
+  int have_to = 0, verbosity = E_WRN | E_ERR;
+  int i = 0;
+  for (; i < argc && argv[i][0] == '-'; i++) {
+    if (strncmp(argv[i], "--to=unix:", 10) == 0 &&
+        strlen(argv[i] + 10) < sizeof k.path) {
+      memset(&k, 0, sizeof k);
+      snprintf(k.path, sizeof k.path, "%s", argv[i] + 10);
+      have_to = 1;
+    } else if (strcmp(argv[i], "-v") == 0) {
+      verbosity = E_ALL;
+    } else {
+      usage(stderr);
+      return 2;
+    }
+  }
+  if (!have_to && ctui_wm_kitty_from_env(&k) != 0) {
+    fprintf(stderr, "ctui-wm ctl: no --to and no $KITTY_LISTEN_ON\n");
+    return 2;
+  }
+  if (i >= argc) {
+    usage(stderr);
+    return 2;
+  }
+  const char *action = argv[i];
+  const char *param = i + 1 < argc ? argv[i + 1] : NULL;
+
+  ctui_log_init(verbosity);
+  CTUI_WM_MUX mux;
+  int rc = 1;
+  if (ctui_wm_mux_load(&mux, &k) != 0) {
+    fprintf(stderr, "ctui-wm ctl: can't read kitty's state from %s\n",
+            k.path);
+  } else if (strcmp(action, "new-tab") == 0) {
+    rc = ctui_wm_mux_new_tab(&k, &mux, NULL) == 0 ? 0 : 1;
+  } else if (strcmp(action, "layout") == 0 && param) {
+    rc = ctui_wm_mux_layout(&k, &mux, param) == 0 ? 0 : 1;
+  } else {
+    fprintf(stderr, "ctui-wm ctl: unknown action \"%s\"\n", action);
+    rc = 2;
+  }
+  ctui_wm_mux_free(&mux);
+  ctui_log_shutdown();
+  return rc;
 }
 
 int main(int argc, char **argv) {
@@ -32,6 +86,9 @@ int main(int argc, char **argv) {
   int verbosity = E_WRN | E_ERR;
 
   int i = 1;
+  if (i < argc && strcmp(argv[i], "ctl") == 0) {
+    return run_ctl(argc - 2, argv + 2);
+  }
   if (i < argc && (strcmp(argv[i], "zone") == 0 ||
                    strcmp(argv[i], "check") == 0)) {
     mode = argv[i++];
@@ -69,6 +126,10 @@ int main(int argc, char **argv) {
   if (strcmp(mode, "super") == 0) {
     return ctui_wm_super_run(config, verbosity);
   }
+
+  /* kitty's watcher nudges tab strips with SIGUSR1 as soon as they exist;
+   * until the strip installs its handler, that must not kill us */
+  signal(SIGUSR1, SIG_IGN);
 
   char screen[64], zone[64];
   if (!target || sscanf(target, "%63[^/]/%63s", screen, zone) != 2) {

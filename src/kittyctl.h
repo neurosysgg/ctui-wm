@@ -1,0 +1,65 @@
+#ifndef CTUI_WM_KITTYCTL_H
+#define CTUI_WM_KITTYCTL_H
+
+#include "json.h"
+
+/* A kitty remote-control client, speaking the wire protocol directly (no
+ * `kitten @` subprocess): each call opens the unix socket, writes one
+ * ESC P @kitty-cmd {"cmd", "version", "payload", ...} ESC \ request and,
+ * unless it's fire-and-forget, blocks (bounded) for the reply in the same
+ * framing. Payload keys are the kitty option names with dashes turned
+ * into underscores; anything left out takes kitty's own default. One
+ * connection per call, like `kitten @` -- calls are rare (a keypress, a
+ * click), so there's no connection state to keep. */
+
+typedef struct {
+  char path[108]; /* sun_path; a leading '@' means the abstract namespace */
+  int self_id;    /* our own kitty window id (KITTY_WINDOW_ID), 0 = none */
+} CTUI_WM_KITTY;
+
+/* fills k from $KITTY_LISTEN_ON ("unix:/path" or "unix:@name") and
+ * $KITTY_WINDOW_ID; -1 if there's no usable socket */
+int ctui_wm_kitty_from_env(CTUI_WM_KITTY *k);
+
+/* sends cmd with payload (a JSON object literal, or NULL). With data !=
+ * NULL, waits for the reply and hands back its "data" member (NULL if the
+ * reply had none; free with ctui_wm_json_free()); with data == NULL the
+ * request is sent as no_response. 0 on success, -1 on a transport error or
+ * an {"ok": false} reply (both logged). */
+int ctui_wm_kitty_call(const CTUI_WM_KITTY *k, const char *cmd,
+                       const char *payload, CTUI_WM_JSON **data);
+
+/* `ls` for our own kitty instance, parsed: an array of OS windows. NULL on
+ * failure. */
+CTUI_WM_JSON *ctui_wm_kitty_ls(const CTUI_WM_KITTY *k);
+
+typedef struct {
+  const char *type;     /* "window" (default) or "tab" */
+  const char *location; /* "hsplit", "vsplit", ... NULL = kitty default */
+  double bias;          /* 0 = kitty default */
+  int next_to;          /* window id to place relative to, 0 = active */
+  int keep_focus;
+  const char *cwd;
+  const char *var;          /* one "name=value" user var, or NULL */
+  const char *const *env;   /* NULL-terminated "NAME=value" list, or NULL */
+  const char *const *args;  /* NULL-terminated argv, NULL = the shell */
+} CTUI_WM_LAUNCH;
+
+/* launches a window/tab; returns the new window's id, or -1 */
+int ctui_wm_kitty_launch(const CTUI_WM_KITTY *k, const CTUI_WM_LAUNCH *spec);
+
+/* cmd with a {"match": "<what>:<id>"} payload -- focus-window, focus-tab,
+ * close-window, close-tab. wait = 0 fires and forgets. */
+int ctui_wm_kitty_match(const CTUI_WM_KITTY *k, const char *cmd,
+                        const char *what, int id, int wait);
+
+/* grows (increment > 0) or shrinks window_id by increment cells along
+ * "vertical"/"horizontal" */
+int ctui_wm_kitty_resize(const CTUI_WM_KITTY *k, int window_id,
+                         const char *axis, int increment);
+
+/* sets one "name=value" user var on window_id */
+int ctui_wm_kitty_set_var(const CTUI_WM_KITTY *k, int window_id,
+                          const char *var);
+
+#endif

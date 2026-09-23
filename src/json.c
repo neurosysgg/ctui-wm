@@ -303,3 +303,35 @@ double ctui_wm_json_num(const CTUI_WM_JSON *v, double fallback) {
 int ctui_wm_json_bool(const CTUI_WM_JSON *v, int fallback) {
   return v && v->type == CTUI_WM_JSON_BOOL ? v->boolean : fallback;
 }
+
+int ctui_wm_json_equal(const CTUI_WM_JSON *a, const CTUI_WM_JSON *b) {
+  if (!a || !b) {
+    return a == b;
+  }
+  if (a->type != b->type) {
+    return 0;
+  }
+  switch (a->type) {
+  case CTUI_WM_JSON_NULL:
+    return 1;
+  case CTUI_WM_JSON_BOOL:
+    return a->boolean == b->boolean;
+  case CTUI_WM_JSON_NUMBER:
+    return a->number == b->number;
+  case CTUI_WM_JSON_STRING:
+    return strcmp(a->string, b->string) == 0;
+  case CTUI_WM_JSON_ARRAY:
+  case CTUI_WM_JSON_OBJECT:
+    if (a->count != b->count) {
+      return 0;
+    }
+    for (int i = 0; i < a->count; i++) {
+      if ((a->keys && strcmp(a->keys[i], b->keys[i]) != 0) ||
+          !ctui_wm_json_equal(&a->items[i], &b->items[i])) {
+        return 0;
+      }
+    }
+    return 1;
+  }
+  return 0;
+}

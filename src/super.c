@@ -4,6 +4,7 @@
 #include "super.h"
 
 #include "ctui.h"
+#include "mux.h"
 #include "outputs.h"
 
 #include <errno.h>
@@ -20,7 +21,7 @@
 #include <unistd.h>
 
 #define CTUI_WM_MAX_OUTPUTS 16
-#define CTUI_WM_MAX_ARGS 64
+#define CTUI_WM_MAX_ARGS 128
 /* a zone that dies within this long of starting counts as a crash */
 #define CTUI_WM_CRASH_WINDOW_MS 5000
 /* this many crashes in a row and the zone is left down */
@@ -46,6 +47,7 @@ typedef struct {
   char self_exe[4096];
   char runtime_dir[4096];
   char state_dir[4096];
+  char watcher[4096 + 16];
 } SUPER;
 
 static long now_ms(void) {
@@ -81,9 +83,63 @@ static void init_dirs(SUPER *sv) {
   }
   mkdir_p(sv->runtime_dir);
   mkdir_p(sv->state_dir);
+  snprintf(sv->watcher, sizeof sv->watcher, "%s/watcher.py", sv->runtime_dir);
   ssize_t n = readlink("/proc/self/exe", sv->self_exe,
                        sizeof sv->self_exe - 1);
   sv->self_exe[n > 0 ? n : 0] = '\0';
+}
+
+/* loaded into every terminal zone's kitty (-o watcher=...): tells tab
+ * strips (SIGUSR1) to re-read `ls` (widgets/tabstrip.c). Only strips that
+ * need it: every refresh is an `ls` whose cost grows with the tab count,
+ * so nudging every strip on every title change is quadratic and saturated
+ * kitty at ~40 tabs. The visible strip follows titles/tabs; a hidden one
+ * only hears about its own tab emptying or its window taking focus, and
+ * catches up when its tab becomes active (a tab bar change). */
+static const char WATCHER_PY[] =
+    "# written by ctui-wm at startup -- edits are overwritten\n"
+    "import os, signal\n"
+    "\n"
+    "def _is_strip(w):\n"
+    "    return w.user_vars.get('" CTUI_WM_STRIP_VAR "') == '"
+    CTUI_WM_STRIP_VALUE "'\n"
+    "\n"
+    "def _nudge_tab(tab):\n"
+    "    for w in (tab or ()):\n"
+    "        if _is_strip(w) and w.child.pid:\n"
+    "            try:\n"
+    "                os.kill(w.child.pid, signal.SIGUSR1)\n"
+    "            except OSError:\n"
+    "                pass\n"
+    "\n"
+    "def _active_tab(window):\n"
+    "    tab = window.tabref()\n"
+    "    tm = tab.tab_manager_ref() if tab else None\n"
+    "    return tm.active_tab if tm else None\n"
+    "\n"
+    "def on_tab_bar_dirty(boss, window, data):\n"
+    "    _nudge_tab(data['tab_manager'].active_tab)\n"
+    "\n"
+    "def on_focus_change(boss, window, data):\n"
+    "    if data.get('focused') and _is_strip(window):\n"
+    "        _nudge_tab(window.tabref())\n"
+    "\n"
+    "def on_close(boss, window, data):\n"
+    "    tab = window.tabref()\n"
+    "    _nudge_tab(tab)\n"
+    "    active = _active_tab(window)\n"
+    "    if active is not tab:\n"
+    "        _nudge_tab(active)\n";
+
+static void write_watcher(const SUPER *sv) {
+  FILE *f = fopen(sv->watcher, "w");
+  if (!f || fputs(WATCHER_PY, f) < 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:SUPER] - can't write %s: %s\n", sv->watcher,
+              strerror(errno));
+  }
+  if (f) {
+    fclose(f);
+  }
 }
 
 /* resolves every zone of every configured screen that's actually
@@ -157,6 +213,47 @@ static void arg(ARGV *a, const char *fmt, ...) {
   a->argv[a->argc] = NULL;
 }
 
+/* default keybindings of a terminal zone, as ctl commands; a zone's
+ * "keys" adds to/overrides these ("" unbinds) */
+static const char *const DEFAULT_KEYS[][2] = {
+    {"ctrl+shift+t", "new-tab"},
+    {"ctrl+shift+alt+1", "layout halves"},
+    {"ctrl+shift+alt+2", "layout stack"},
+    {"ctrl+shift+alt+3", "layout 55/27.5"},
+    {"ctrl+shift+alt+4", "layout quad"},
+};
+
+static void map_key(const SUPER *sv, const CHILD *c, ARGV *a, const char *key,
+                    const char *ctl) {
+  if (!*ctl) {
+    return;
+  }
+  arg(a, "-o");
+  arg(a, "map=%s launch --type=background %s ctl --to=unix:%s %s", key,
+      sv->self_exe, ctui_wm_zone_socket(c->screen, c->zone), ctl);
+}
+
+/* the kitty side of mux.h: splits only, no native tab bar (the strips are
+ * the tab bar), the watcher, and the keybindings */
+static void terminal_args(const SUPER *sv, const CHILD *c, ARGV *a) {
+  arg(a, "-o");
+  arg(a, "enabled_layouts=splits");
+  arg(a, "-o");
+  arg(a, "tab_bar_style=hidden");
+  arg(a, "-o");
+  arg(a, "watcher=%s", sv->watcher);
+  const CTUI_WM_JSON *keys = ctui_wm_json_get(c->cfg->content, "keys");
+  for (size_t i = 0; i < sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS; i++) {
+    if (!ctui_wm_json_get(keys, DEFAULT_KEYS[i][0])) {
+      map_key(sv, c, a, DEFAULT_KEYS[i][0], DEFAULT_KEYS[i][1]);
+    }
+  }
+  for (int i = 0; keys && keys->type == CTUI_WM_JSON_OBJECT && i < keys->count;
+       i++) {
+    map_key(sv, c, a, keys->keys[i], ctui_wm_json_str(&keys->items[i], ""));
+  }
+}
+
 static void build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
   const CTUI_WM_ZONE *z = c->cfg;
   a->argc = 0;
@@ -194,10 +291,17 @@ static void build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
     arg(a, "--exclusive-zone=0");
   }
 
-  arg(a, "--listen-on=unix:%s/%s.%s.sock", sv->runtime_dir, c->screen,
-      c->zone);
+  arg(a, "--listen-on=unix:%s", ctui_wm_zone_socket(c->screen, c->zone));
   arg(a, "-o");
   arg(a, "allow_remote_control=socket-only");
+  /* kitty's config hot-reload is a ~16 MB helper process per panel; zones
+   * get restarted by the supervisor instead */
+  arg(a, "-o");
+  arg(a, "auto_reload_config=-1");
+  if (strcmp(ctui_wm_json_str(ctui_wm_json_get(z->content, "widget"), ""),
+             "terminal") == 0) {
+    terminal_args(sv, c, a);
+  }
   for (int i = 0; z->kitty && i < z->kitty->count; i++) {
     const CTUI_WM_JSON *v = &z->kitty->items[i];
     arg(a, "-o");
@@ -223,12 +327,10 @@ static void spawn(SUPER *sv, CHILD *c) {
   ARGV a;
   build_argv(sv, c, &a);
 
-  char sock[4096 + 160], logdir[4096 + 160];
-  snprintf(sock, sizeof sock, "%s/%s.%s.sock", sv->runtime_dir, c->screen,
-           c->zone);
+  char logdir[4096 + 160];
   snprintf(logdir, sizeof logdir, "%s/%s.%s", sv->state_dir, c->screen,
            c->zone);
-  unlink(sock);
+  unlink(ctui_wm_zone_socket(c->screen, c->zone));
   mkdir_p(logdir);
 
   pid_t pid = fork();
@@ -292,17 +394,18 @@ static void reap(SUPER *sv) {
   }
 }
 
-static void stop_all(SUPER *sv) {
-  for (int i = 0; i < sv->child_count; i++) {
-    if (sv->children[i].pid > 0) {
-      kill(sv->children[i].pid, SIGTERM);
+/* SIGTERM, then SIGKILL whatever's still up after 3s */
+static void stop_children(CHILD *children, int n) {
+  for (int i = 0; i < n; i++) {
+    if (children[i].pid > 0) {
+      kill(children[i].pid, SIGTERM);
     }
   }
   long deadline = now_ms() + 3000;
   for (;;) {
     int alive = 0;
-    for (int i = 0; i < sv->child_count; i++) {
-      CHILD *c = &sv->children[i];
+    for (int i = 0; i < n; i++) {
+      CHILD *c = &children[i];
       if (c->pid > 0 && waitpid(c->pid, NULL, WNOHANG) == c->pid) {
         c->pid = 0;
       }
@@ -312,17 +415,21 @@ static void stop_all(SUPER *sv) {
       break;
     }
     if (now_ms() > deadline) {
-      for (int i = 0; i < sv->child_count; i++) {
-        if (sv->children[i].pid > 0) {
-          kill(sv->children[i].pid, SIGKILL);
-          waitpid(sv->children[i].pid, NULL, 0);
-          sv->children[i].pid = 0;
+      for (int i = 0; i < n; i++) {
+        if (children[i].pid > 0) {
+          kill(children[i].pid, SIGKILL);
+          waitpid(children[i].pid, NULL, 0);
+          children[i].pid = 0;
         }
       }
       break;
     }
     nanosleep(&(struct timespec){.tv_nsec = 50 * 1000 * 1000}, NULL);
   }
+}
+
+static void stop_all(SUPER *sv) {
+  stop_children(sv->children, sv->child_count);
   free(sv->children);
   sv->children = NULL;
   sv->child_count = 0;
@@ -338,6 +445,28 @@ static int start_all(SUPER *sv) {
   return sv->child_count;
 }
 
+/* a running zone survives a reload untouched iff it would be started
+ * exactly the same way and shows exactly the same content -- so editing
+ * one zone doesn't kill the shells living in another */
+static int same_zone(const SUPER *sv, const CHILD *a, const CHILD *b) {
+  if (strcmp(a->screen, b->screen) != 0 || strcmp(a->zone, b->zone) != 0 ||
+      !ctui_wm_json_equal(a->cfg->content, b->cfg->content)) {
+    return 0;
+  }
+  ARGV aa, ab;
+  build_argv(sv, a, &aa);
+  build_argv(sv, b, &ab);
+  if (aa.argc != ab.argc) {
+    return 0;
+  }
+  for (int i = 0; i < aa.argc; i++) {
+    if (strcmp(aa.argv[i], ab.argv[i]) != 0) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
 static void reload(SUPER *sv) {
   char err[512];
   CTUI_WM_CONFIG *cfg = ctui_wm_config_load(sv->config_path, err, sizeof err);
@@ -348,16 +477,43 @@ static void reload(SUPER *sv) {
               err);
     return;
   }
-  ctui_log(E_INF, "[CTUI_WM:SUPER] - reloading config\n");
+  CHILD *next;
+  int n = plan_children(sv, cfg, &next);
+  int kept = 0;
+  for (int i = 0; i < n; i++) {
+    for (int j = 0; j < sv->child_count; j++) {
+      CHILD *old = &sv->children[j];
+      if (old->pid > 0 && same_zone(sv, old, &next[i])) {
+        next[i].pid = old->pid;
+        next[i].started_ms = old->started_ms;
+        next[i].crashes = old->crashes;
+        old->pid = 0;
+        kept++;
+        break;
+      }
+    }
+  }
+  ctui_logf(E_INF,
+            "[CTUI_WM:SUPER] - reloading config: %d zone(s) unchanged, %d "
+            "old one(s) stopped\n",
+            kept, sv->child_count - kept);
+  /* stop first: a changed zone's replacement reuses its socket path */
   stop_all(sv);
   ctui_wm_config_free(sv->cfg);
   sv->cfg = cfg;
-  start_all(sv);
+  sv->children = next;
+  sv->child_count = n;
+  for (int i = 0; i < n; i++) {
+    if (!next[i].pid) {
+      spawn(sv, &next[i]);
+    }
+  }
 }
 
 int ctui_wm_super_run(const char *config_path, int verbosity) {
   SUPER sv = {.config_path = config_path, .verbosity = verbosity};
   init_dirs(&sv);
+  write_watcher(&sv);
   if (chdir(sv.state_dir) != 0) {
     fprintf(stderr, "ctui-wm: can't enter %s\n", sv.state_dir);
     return 1;

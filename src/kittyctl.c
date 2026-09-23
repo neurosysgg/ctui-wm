@@ -1,0 +1,368 @@
+/* sockets/poll are POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
+#include "kittyctl.h"
+
+#include "ctui.h"
+
+#include <errno.h>
+#include <poll.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <time.h>
+#include <unistd.h>
+
+/* the protocol version we speak; kitty rejects clients newer than itself,
+ * and every command used here has existed unchanged since 0.26 */
+#define CTUI_WM_KITTY_VERSION "[0,26,0]"
+#define CTUI_WM_KITTY_TIMEOUT_MS 2000
+
+static const char DCS_OPEN[] = "\x1bP@kitty-cmd";
+static const char DCS_CLOSE[] = "\x1b\\";
+
+int ctui_wm_kitty_from_env(CTUI_WM_KITTY *k) {
+  memset(k, 0, sizeof(*k));
+  const char *listen = getenv("KITTY_LISTEN_ON");
+  if (!listen || strncmp(listen, "unix:", 5) != 0 ||
+      strlen(listen + 5) >= sizeof k->path) {
+    return -1;
+  }
+  snprintf(k->path, sizeof k->path, "%s", listen + 5);
+  const char *id = getenv("KITTY_WINDOW_ID");
+  k->self_id = id ? atoi(id) : 0;
+  return 0;
+}
+
+/* --- a growable string, for building requests --- */
+
+typedef struct {
+  char *s;
+  size_t len, cap;
+} STRBUF;
+
+static void sb_add(STRBUF *b, const char *s, size_t n) {
+  if (b->len + n + 1 > b->cap) {
+    b->cap = (b->len + n + 1) * 2;
+    b->s = realloc(b->s, b->cap);
+  }
+  memcpy(b->s + b->len, s, n);
+  b->len += n;
+  b->s[b->len] = '\0';
+}
+
+static void sb_printf(STRBUF *b, const char *fmt, ...) {
+  char tmp[256];
+  va_list ap;
+  va_start(ap, fmt);
+  int n = vsnprintf(tmp, sizeof tmp, fmt, ap);
+  va_end(ap);
+  sb_add(b, tmp, n < 0 ? 0 : (size_t)n < sizeof tmp ? (size_t)n : sizeof tmp - 1);
+}
+
+/* a JSON string literal, ASCII-only (non-ASCII as \u escapes, like
+ * kitten @ itself sends) so no byte of it can be mistaken for framing */
+static void sb_quote(STRBUF *b, const char *s) {
+  sb_add(b, "\"", 1);
+  while (*s) {
+    uint32_t cp;
+    s += ctui_utf8_decode(s, &cp);
+    if (cp == '"' || cp == '\\') {
+      sb_printf(b, "\\%c", (int)cp);
+    } else if (cp >= 0x20 && cp < 0x7f) {
+      char c = (char)cp;
+      sb_add(b, &c, 1);
+    } else if (cp < 0x10000) {
+      sb_printf(b, "\\u%04x", (unsigned)cp);
+    } else {
+      cp -= 0x10000;
+      sb_printf(b, "\\u%04x\\u%04x", 0xd800 + (unsigned)(cp >> 10),
+                0xdc00 + (unsigned)(cp & 0x3ff));
+    }
+  }
+  sb_add(b, "\"", 1);
+}
+
+static void sb_quote_list(STRBUF *b, const char *const *list) {
+  sb_add(b, "[", 1);
+  for (int i = 0; list[i]; i++) {
+    if (i) {
+      sb_add(b, ",", 1);
+    }
+    sb_quote(b, list[i]);
+  }
+  sb_add(b, "]", 1);
+}
+
+/* --- transport --- */
+
+static long now_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static int connect_to(const CTUI_WM_KITTY *k) {
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  if (fd < 0) {
+    return -1;
+  }
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  size_t n = strlen(k->path);
+  memcpy(addr.sun_path, k->path, n);
+  socklen_t len = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + n);
+  if (k->path[0] == '@') {
+    addr.sun_path[0] = '\0';
+  } else {
+    len++;
+  }
+  if (connect(fd, (struct sockaddr *)&addr, len) != 0) {
+    close(fd);
+    return -1;
+  }
+  return fd;
+}
+
+static int write_all(int fd, const char *s, size_t n) {
+  while (n) {
+    ssize_t w = write(fd, s, n);
+    if (w < 0 && errno == EINTR) {
+      continue;
+    }
+    if (w <= 0) {
+      return -1;
+    }
+    s += w;
+    n -= (size_t)w;
+  }
+  return 0;
+}
+
+/* reads until a whole ESC P @kitty-cmd ... ESC \ reply has arrived;
+ * returns the JSON between the framing (heap, NUL-terminated) or NULL */
+static char *read_reply(int fd) {
+  STRBUF b = {0};
+  long deadline = now_ms() + CTUI_WM_KITTY_TIMEOUT_MS;
+  for (;;) {
+    char *open = b.s ? strstr(b.s, DCS_OPEN) : NULL;
+    char *close_ = open ? strstr(open, DCS_CLOSE) : NULL;
+    if (close_) {
+      size_t n = (size_t)(close_ - open) - (sizeof DCS_OPEN - 1);
+      memmove(b.s, open + sizeof DCS_OPEN - 1, n);
+      b.s[n] = '\0';
+      return b.s;
+    }
+    long left = deadline - now_ms();
+    struct pollfd pfd = {.fd = fd, .events = POLLIN};
+    int ready = left > 0 ? poll(&pfd, 1, (int)left) : 0;
+    /* a launch/resize we asked for resizes our own window, and the
+     * SIGWINCH lands right here */
+    if (ready < 0 && errno == EINTR) {
+      continue;
+    }
+    if (ready <= 0) {
+      break;
+    }
+    char chunk[4096];
+    ssize_t r = read(fd, chunk, sizeof chunk);
+    if (r < 0 && errno == EINTR) {
+      continue;
+    }
+    if (r <= 0) {
+      break;
+    }
+    sb_add(&b, chunk, (size_t)r);
+  }
+  free(b.s);
+  return NULL;
+}
+
+int ctui_wm_kitty_call(const CTUI_WM_KITTY *k, const char *cmd,
+                       const char *payload, CTUI_WM_JSON **data) {
+  if (data) {
+    *data = NULL;
+  }
+  STRBUF req = {0};
+  sb_add(&req, DCS_OPEN, sizeof DCS_OPEN - 1);
+  sb_printf(&req, "{\"cmd\":\"%s\",\"version\":" CTUI_WM_KITTY_VERSION, cmd);
+  if (!data) {
+    sb_printf(&req, ",\"no_response\":true");
+  }
+  if (k->self_id) {
+    sb_printf(&req, ",\"kitty_window_id\":%d", k->self_id);
+  }
+  if (payload) {
+    sb_printf(&req, ",\"payload\":");
+    sb_add(&req, payload, strlen(payload));
+  }
+  sb_add(&req, "}", 1);
+  sb_add(&req, DCS_CLOSE, sizeof DCS_CLOSE - 1);
+
+  int rc = -1;
+  char *reply = NULL;
+  CTUI_WM_JSON *doc = NULL;
+  int fd = connect_to(k);
+  if (fd < 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:KITTY] - %s: can't connect to %s: %s\n", cmd,
+              k->path, strerror(errno));
+    goto out;
+  }
+  if (write_all(fd, req.s, req.len) != 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:KITTY] - %s: write failed: %s\n", cmd,
+              strerror(errno));
+    goto out;
+  }
+  if (!data) {
+    rc = 0;
+    goto out;
+  }
+  reply = read_reply(fd);
+  if (!reply) {
+    ctui_logf(E_ERR, "[CTUI_WM:KITTY] - %s: no reply within %dms\n", cmd,
+              CTUI_WM_KITTY_TIMEOUT_MS);
+    goto out;
+  }
+  ctui_logf(E_DBG, "[CTUI_WM:KITTY] - %s reply: %.200s\n", cmd, reply);
+  char err[256];
+  doc = ctui_wm_json_parse(reply, err, sizeof err);
+  if (!doc) {
+    ctui_logf(E_ERR, "[CTUI_WM:KITTY] - %s: unparsable reply (%s)\n", cmd,
+              err);
+    goto out;
+  }
+  if (!ctui_wm_json_bool(ctui_wm_json_get(doc, "ok"), 0)) {
+    ctui_logf(E_WRN, "[CTUI_WM:KITTY] - %s failed: %s\n", cmd,
+              ctui_wm_json_str(ctui_wm_json_get(doc, "error"), "?"));
+    goto out;
+  }
+  CTUI_WM_JSON *d = ctui_wm_json_get(doc, "data");
+  if (d) {
+    /* detach "data" from the reply so it outlives it */
+    *data = malloc(sizeof(**data));
+    **data = *d;
+    d->type = CTUI_WM_JSON_NULL;
+    d->string = NULL;
+    d->items = NULL;
+    d->keys = NULL;
+    d->count = 0;
+  }
+  rc = 0;
+  ctui_logf(E_DBG, "[CTUI_WM:KITTY] - %s ok @ tick %d\n", cmd,
+            ctui_tick_advance());
+out:
+  if (fd >= 0) {
+    close(fd);
+  }
+  ctui_wm_json_free(doc);
+  free(reply);
+  free(req.s);
+  return rc;
+}
+
+CTUI_WM_JSON *ctui_wm_kitty_ls(const CTUI_WM_KITTY *k) {
+  CTUI_WM_JSON *data;
+  if (ctui_wm_kitty_call(k, "ls", "{\"output_format\":\"json\"}", &data) !=
+      0) {
+    return NULL;
+  }
+  /* ls answers with its JSON as a string */
+  char err[256];
+  CTUI_WM_JSON *ls = NULL;
+  const char *text = ctui_wm_json_str(data, NULL);
+  if (text) {
+    ls = ctui_wm_json_parse(text, err, sizeof err);
+    if (!ls) {
+      ctui_logf(E_ERR, "[CTUI_WM:KITTY] - ls: unparsable output (%s)\n",
+                err);
+    }
+  }
+  ctui_wm_json_free(data);
+  return ls;
+}
+
+int ctui_wm_kitty_launch(const CTUI_WM_KITTY *k, const CTUI_WM_LAUNCH *spec) {
+  STRBUF p = {0};
+  sb_printf(&p, "{\"type\":");
+  sb_quote(&p, spec->type ? spec->type : "window");
+  if (spec->location) {
+    sb_printf(&p, ",\"location\":");
+    sb_quote(&p, spec->location);
+  }
+  if (spec->bias) {
+    sb_printf(&p, ",\"bias\":%g", spec->bias);
+  }
+  if (spec->next_to) {
+    sb_printf(&p, ",\"next_to\":\"id:%d\"", spec->next_to);
+  }
+  if (spec->keep_focus) {
+    sb_printf(&p, ",\"keep_focus\":true");
+  }
+  if (spec->cwd) {
+    sb_printf(&p, ",\"cwd\":");
+    sb_quote(&p, spec->cwd);
+  }
+  if (spec->var) {
+    const char *vars[] = {spec->var, NULL};
+    sb_printf(&p, ",\"var\":");
+    sb_quote_list(&p, vars);
+  }
+  if (spec->env) {
+    sb_printf(&p, ",\"env\":");
+    sb_quote_list(&p, spec->env);
+  }
+  if (spec->args) {
+    sb_printf(&p, ",\"args\":");
+    sb_quote_list(&p, spec->args);
+  }
+  sb_add(&p, "}", 1);
+
+  CTUI_WM_JSON *data;
+  int id = -1;
+  if (ctui_wm_kitty_call(k, "launch", p.s, &data) == 0) {
+    id = atoi(ctui_wm_json_str(data, "-1"));
+    ctui_wm_json_free(data);
+  }
+  ctui_logf(E_INF, "[CTUI_WM:KITTY] - launched %s %d @ tick %d\n",
+            spec->type ? spec->type : "window", id, ctui_tick_advance());
+  free(p.s);
+  return id > 0 ? id : -1;
+}
+
+static int call_void(const CTUI_WM_KITTY *k, const char *cmd,
+                     const char *payload, int wait) {
+  CTUI_WM_JSON *data = NULL;
+  int rc = ctui_wm_kitty_call(k, cmd, payload, wait ? &data : NULL);
+  ctui_wm_json_free(data);
+  return rc;
+}
+
+int ctui_wm_kitty_match(const CTUI_WM_KITTY *k, const char *cmd,
+                        const char *what, int id, int wait) {
+  char payload[96];
+  snprintf(payload, sizeof payload, "{\"match\":\"%s:%d\"}", what, id);
+  return call_void(k, cmd, payload, wait);
+}
+
+int ctui_wm_kitty_resize(const CTUI_WM_KITTY *k, int window_id,
+                         const char *axis, int increment) {
+  char payload[128];
+  snprintf(payload, sizeof payload,
+           "{\"match\":\"id:%d\",\"axis\":\"%s\",\"increment\":%d}",
+           window_id, axis, increment);
+  return call_void(k, "resize-window", payload, 1);
+}
+
+int ctui_wm_kitty_set_var(const CTUI_WM_KITTY *k, int window_id,
+                          const char *var) {
+  STRBUF p = {0};
+  const char *vars[] = {var, NULL};
+  sb_printf(&p, "{\"match\":\"id:%d\",\"var\":", window_id);
+  sb_quote_list(&p, vars);
+  sb_add(&p, "}", 1);
+  int rc = call_void(k, "set-user-vars", p.s, 1);
+  free(p.s);
+  return rc;
+}

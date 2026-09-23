@@ -31,9 +31,21 @@
         "main": {
           "rect": { "x": "17%", "y": "1.6%", "w": "82.5%", "h": "91%" },
           "layer": "bottom",
-          // placeholder until the terminal multiplexer lands (phase 3)
-          "content": { "widget": "text", "align": "center",
-                       "text": "main zone -- terminal multiplexer goes here" },
+          // a multiplexer of real kitty windows: every tab has a ctui tab
+          // strip on top (click = switch, middle-click = close, + = new,
+          // wheel = cycle), the rest is kitty splits. kitty's own window
+          // keys work as usual (ctrl+shift+enter splits, ctrl+shift+w
+          // closes, ctrl+shift+left/right switch tabs).
+          "content": {
+            "widget": "terminal",
+            // "shell": "zsh",       // default: kitty's shell
+            // "rows": 1,            // strip height
+            // "active_fg": "black", "active_bg": "cyan", "fg": ..., "bg": ...
+            // extra/overriding keys -> `ctui-wm ctl` commands; "" unbinds.
+            // Defaults: ctrl+shift+t new-tab, ctrl+shift+alt+1..4 split the
+            // focused window as halves / stack / 55/27.5 / quad.
+            "keys": { "ctrl+shift+alt+h": "layout halves" },
+          },
         },
       },
     },

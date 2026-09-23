@@ -57,6 +57,10 @@ typedef struct {
  * ~/.config/ctui-wm/config.json. Returns a static buffer. */
 const char *ctui_wm_config_default_path(void);
 
+/* where screen/zone's kitty listens for remote control:
+ * $XDG_RUNTIME_DIR/ctui-wm/<screen>.<zone>.sock. Returns a static buffer. */
+const char *ctui_wm_zone_socket(const char *screen, const char *zone);
+
 /* reads, parses and validates path. On any problem returns NULL with a
  * human-readable reason in err (JSON syntax errors carry line/col;
  * semantic ones name the screen/zone). */
