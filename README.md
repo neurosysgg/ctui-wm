@@ -352,6 +352,16 @@ without plasmashell. polkit asks for a password where udisks needs one
 volumes and phones (MTP) aren't handled (not needed so far). Settings: `empty` (`"no devices"`), `fg`, `bg`,
 `dim_fg`, `good_fg`, `warn_fg`, `bad_fg`.
 
+Plug-in popups: with `"notifications"` on as well, a drive plugged in
+while the supervisor runs gets a notification (app `Devices`): its volumes'
+names and sizes, `Open` (per volume when there are several; mounts first if
+needed) and `Safely remove`. A second volume showing up a moment later
+updates the same note, and unplugging the drive closes it. Drives that were
+already there at startup don't get one. Every other device ("USB Device
+Detected: X has been connected") is kded6's `devicenotifications` module,
+which sends ordinary notifications, so the notification server shows those
+with no extra setup.
+
 `tools/udisks_fake.py` fakes udisksd on a private bus (a USB stick with
 two partitions, a DVD drive with a disc, a fixed disk with `/`; SIGUSR1
 makes the stick "in use", SIGUSR2 plugs it back in), with
@@ -487,7 +497,8 @@ step, not a current requirement.
   `src/widgets/batview.c` shows it
 - `src/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
 - `src/devices.c`: the UDisks2 client (drives, filesystems, mount,
-  unmount, safely remove); `src/widgets/devview.c` shows it
+  unmount, safely remove, the plug-in note's text); `src/widgets/devview.c`
+  shows it
 - `src/clipboard.c`: the clipboard history (store, save file, klipper's
   DBus interface); `src/wlclip.c` follows and sets the clipboard
   (ext-data-control-v1, glue generated into `gen/` by `wayland-scanner`);

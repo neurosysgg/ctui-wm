@@ -14,7 +14,7 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick. Rest: see Handoff |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). Rest: see Handoff |
 | 6-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -498,7 +498,7 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, session 12: **phase 5 is nearly done**. Session 7
+State as of 2026-09-23, session 13: **phase 5 is nearly done**. Session 7
 built the KWin bridge, `windowlist`, the `tasks` dock row and `media`
 (`b289088`, `0806151`, `1844402`), session 8 `volume` (`ea84188`),
 session 9 `weather` (`01f1c12`). Session 10 added `network` (`85a88ac`),
@@ -514,8 +514,9 @@ done: notifications (session 4), the SNI tray host and the OSD (session
 Session 11 added **clipboard history** (a klipper replacement, see "Phase
 5 clipboard" below; verified live). Session 12 added the **device
 notifier** (`devices`, UDisks2, see "Phase 5 devices" below; verified live
-with a USB stick). **Next: the plug-in popup for devices** (see "Phase 5 devices",
-wanted by the user), then **"art" widgets**, for cutover, in place of the
+with a USB stick). Session 13 added its **plug-in popups** (kded6 already
+covers generic devices; disks get our own note with Open / Safely remove;
+verified live). **Next: "art" widgets**, for cutover, in place of the
 wallpaper. **Decided with the user (session 10): no real
 wallpaper** (no full-screen background layer with zones drawn over it).
 Instead, static "art" widgets in otherwise empty screen space: an
@@ -1412,34 +1413,39 @@ a list; no images, no starred items, and no import of klipper's history.
   passphrase prompt) and phones over MTP (not udisks at all: kiod/gvfs).
   The user uses neither, so there's nothing to replace. Revisit only if
   that changes.
-- **To do: popups on plug-in**, for any plug-and-play device, not just
-  disks (the user wants "USB device X connected" like KDE's).
-  - Generic devices are **already covered by KDE outside plasmashell**:
-    kded6's `devicenotifications` module watches udev and sends ordinary
-    KNotifications: "USB Device Detected" / "%1 has been connected.",
-    "USB Device Removed", plus "A display has been connected/
-    disconnected" (strings from `devicenotifications.so`). Events
-    `deviceAdded`/`deviceRemoved` in
-    `/usr/share/knotifications6/plasma_workspace.notifyrc` default to
-    `Action=Popup|Sound`, and the user's `~/.config/plasma_workspace.notifyrc`
-    doesn't override them. So once ctui-wm owns
-    `org.freedesktop.Notifications`, they show up as normal notification
-    popups with no new code. **First step next session: verify** (a
-    private-bus supervisor can't see kded6's calls; watch the real bus
-    with `busctl --user monitor org.freedesktop.Notifications` while the
-    user plugs something in, and check the app_name/summary/body, the
-    hints and whether removal closes the "added" note:
-    `dismissUsbDeviceAdded` in the .so suggests it does).
-  - Storage on top of that: when a removable drive's volumes appear after
-    the initial load (InterfacesAdded once `loaded`, not at startup or a
-    udisksd restart), the supervisor posts a notification **into its own
-    store** (notify.c, no bus round trip) with actions `Open` (mounts
-    first if needed) and `Safely remove`, routed to
-    `ctui_wm_devices_command()` on ActionInvoked. That reuses the popup
-    and history machinery instead of a new os-panel. Expect two notes per
-    stick (kded's generic one + ours); Plasma shows two things as well
-    (the notification + its applet). Merge them only if it bothers the
-    user.
+- **Plug-in popups (session 13, verified live with the user's stick).**
+  - Generic devices: **kded6's `devicenotifications`**, no code of ours.
+    Watched on the real bus (the user's Elgato Wave XLR): `Notify` from
+    kded6 with app_name "System Notifications", icon
+    `drive-removable-media-usb`, "USB Device Detected" / "<vendor product>
+    has been connected." and "USB Device Removed" / "... disconnected."; no
+    actions; hints `desktop-entry` org.kde.kded6, `x-kde-appname`
+    plasma_workspace, `x-kde-eventId` deviceAdded/deviceRemoved, and
+    **`urgency` as `i`** (int32 0), not the spec's `y`. Removal sends a new
+    note; it doesn't close the "added" one. notify.c used to read urgency
+    only as `y`, so a KNotification's critical urgency got lost; it now
+    takes `y`, `i` and `u`.
+  - Storage: volumes created after the initial load are `fresh`;
+    `ctui_wm_devices_take_plugged()` reports each drive that got a fresh
+    *shown* volume once (a volume that's shown only later, e.g. once its
+    Filesystem interface arrives, counts then). `ctui_wm_devices_note()`
+    builds the note: summary = the names, body = "name  size" per volume,
+    actions `open:<volume>` ("Open", or "Open <name>" with several, up to
+    3) and `remove:<first volume>` ("Safely remove"). The supervisor
+    (`dev_note_post`/`dev_notes_update`/`dev_note_action` in super.c)
+    posts it into its own store (app "Devices"), updates it in place
+    (replaces_id) while it's still there, closes it (reason 3) when the
+    drive's volumes are gone, and routes the hub's `invoke` for its ids:
+    open = xdg-open, or mount first and open once the mount point shows
+    up (dropped if the mount fails); remove = `ctui_wm_devices_command
+    ("remove")`. Needs both `"notifications"` and `"devices"`.
+  - Verified: tests (take_plugged, note text/actions); against
+    `udisks_fake.py` (no note at startup, note on SIGUSR2, Open on an
+    unmounted volume mounts then xdg-opens, Open on a mounted one, Safely
+    remove, unplug behind our back closes the note); live on the real
+    system bus with a private session bus (EOS_202604 stick: popup, Open
+    in nautilus, Safely remove twice). With plasmashell's notifier gone
+    there will be two popups per stick (kded's + ours), as with Plasma.
 
 ### Keyboard focus for layer-shell popups (found session 11)
 

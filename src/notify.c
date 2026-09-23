@@ -189,6 +189,10 @@ int ctui_wm_notify_hide(CTUI_WM_NOTIFY *n, unsigned id) {
   return 0;
 }
 
+const CTUI_WM_NOTE *ctui_wm_notify_get(const CTUI_WM_NOTIFY *n, unsigned id) {
+  return find((CTUI_WM_NOTIFY *)n, id);
+}
+
 void ctui_wm_notify_clear(CTUI_WM_NOTIFY *n) {
   if (!n->count) {
     return;
@@ -297,9 +301,15 @@ static int read_hints(sd_bus_message *m, CTUI_WM_NOTE_SPEC *spec) {
     if ((r = sd_bus_message_peek_type(m, &type, &contents)) < 0) {
       return r;
     }
+    /* the spec says byte; KNotification (kded6, ...) sends int32 */
     if (strcmp(key, "urgency") == 0 && strcmp(contents, "y") == 0) {
       unsigned char u;
       r = sd_bus_message_read(m, "v", "y", &u);
+      spec->urgency = u;
+    } else if (strcmp(key, "urgency") == 0 &&
+               (strcmp(contents, "i") == 0 || strcmp(contents, "u") == 0)) {
+      int32_t u;
+      r = sd_bus_message_read(m, "v", contents, &u);
       spec->urgency = u;
     } else if (strcmp(key, "transient") == 0 && strcmp(contents, "b") == 0) {
       r = sd_bus_message_read(m, "v", "b", &spec->transient);

@@ -172,7 +172,8 @@
   "bluetooth": {},
   // follow UDisks2 (system bus) for "devices" widgets: the filesystems on
   // removable drives. "all": true lists fixed disks' too (not the ones the
-  // system mounted, like /)
+  // system mounted, like /). With "notifications" on too, a drive plugged
+  // in gets a notification with Open / Safely remove.
   "devices": {},
   // keep a clipboard history (klipper's job) for "clipboard" widgets and
   // the popup `ctui-wm clipboard` shows (bind it to Meta+V): type to

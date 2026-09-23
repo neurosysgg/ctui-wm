@@ -81,6 +81,8 @@ int ctui_wm_notify_invoke(CTUI_WM_NOTIFY *n, unsigned id, const char *key);
 /* takes a note off screen early, keeping it in the history (a transient
  * one closes); -1 if there's no such id */
 int ctui_wm_notify_hide(CTUI_WM_NOTIFY *n, unsigned id);
+/* the note with that id, NULL if it's gone */
+const CTUI_WM_NOTE *ctui_wm_notify_get(const CTUI_WM_NOTIFY *n, unsigned id);
 /* dismisses every note */
 void ctui_wm_notify_clear(CTUI_WM_NOTIFY *n);
 /* ends every popup whose time is up (transient ones close for good);

@@ -121,6 +121,14 @@ typedef struct {
   int bluetooth_on;
   CTUI_WM_DEVICES devices; /* UDisks2 (devices.h), sysbus */
   int devices_on;
+  /* the plug-in notes we posted (newest last), and a volume to open once
+   * it's mounted (a note's "Open" on an unmounted one) */
+  struct {
+    unsigned id;
+    char *drive;
+  } dev_notes[8];
+  int dev_note_count;
+  char *dev_open;
   CTUI_WM_ICONS icons; /* tray/window icons as PNGs (icons.h) */
   int icons_on;
   /* the clipboard history (clipboard.h) and the Wayland side (wlclip.h);
@@ -1265,6 +1273,8 @@ static void bluetooth_apply(SUPER *sv) {
 
 /* --- disks and devices (UDisks2) --- */
 
+static void devices_open(SUPER *sv, const char *id);
+
 static void devices_send(SUPER *sv, int client) {
   CTUI_WM_BUF b = {0};
   ctui_wm_devices_json(&sv->devices, &b);
@@ -1276,9 +1286,101 @@ static void devices_send(SUPER *sv, int client) {
   free(b.s);
 }
 
+static void dev_note_forget(SUPER *sv, int i) {
+  free(sv->dev_notes[i].drive);
+  memmove(&sv->dev_notes[i], &sv->dev_notes[i + 1],
+          (size_t)(sv->dev_note_count - i - 1) * sizeof sv->dev_notes[0]);
+  sv->dev_note_count--;
+}
+
+static void dev_notes_clear(SUPER *sv) {
+  while (sv->dev_note_count) {
+    dev_note_forget(sv, 0);
+  }
+  free(sv->dev_open);
+  sv->dev_open = NULL;
+}
+
+/* posts (or, while it's still around, updates) a drive's plug-in note into
+ * our own notification store: no bus round trip, and its actions come
+ * back through the hub's "invoke" (dev_note_action) */
+static void dev_note_post(SUPER *sv, const char *drive) {
+  CTUI_WM_DEV_NOTE dn;
+  if (ctui_wm_devices_note(&sv->devices, drive, &dn) < 0) {
+    return;
+  }
+  const char *actions[2 * (CTUI_WM_DEV_NOTE_OPENS + 1) + 1];
+  for (int a = 0; a < dn.action_count; a++) {
+    actions[a * 2] = dn.keys[a];
+    actions[a * 2 + 1] = dn.labels[a];
+  }
+  actions[dn.action_count * 2] = NULL;
+  int k = 0;
+  while (k < sv->dev_note_count && strcmp(sv->dev_notes[k].drive, drive)) {
+    k++;
+  }
+  CTUI_WM_NOTE_SPEC spec = {.app = "Devices",
+                            .icon = "drive-removable-media",
+                            .summary = dn.summary,
+                            .body = dn.body,
+                            .actions = actions,
+                            .replaces_id =
+                                k < sv->dev_note_count ? sv->dev_notes[k].id : 0,
+                            .urgency = 1,
+                            .timeout_ms = -1};
+  unsigned id = ctui_wm_notify_add(&sv->notify, &spec, now_ms());
+  if (k == sv->dev_note_count) {
+    if (k == (int)(sizeof sv->dev_notes / sizeof sv->dev_notes[0])) {
+      dev_note_forget(sv, 0);
+      k--;
+    }
+    sv->dev_notes[k].drive = strdup(drive);
+    sv->dev_note_count++;
+  }
+  sv->dev_notes[k].id = id;
+}
+
+/* after a udisks change: notes for what was plugged in, notes of drives
+ * that are gone closed, and a pending "Open" carried out */
+static void dev_notes_update(SUPER *sv) {
+  const char *plugged[8];
+  int n = ctui_wm_devices_take_plugged(&sv->devices, plugged, 8);
+  for (int i = 0; sv->notify_on && i < n; i++) {
+    dev_note_post(sv, plugged[i]);
+  }
+  for (int i = 0; i < sv->dev_note_count;) {
+    CTUI_WM_DEV_NOTE dn;
+    unsigned id = sv->dev_notes[i].id;
+    if (!sv->notify_on || !ctui_wm_notify_get(&sv->notify, id)) {
+      dev_note_forget(sv, i);
+    } else if (ctui_wm_devices_note(&sv->devices, sv->dev_notes[i].drive,
+                                    &dn) < 0) {
+      dev_note_forget(sv, i);
+      ctui_wm_notify_close(&sv->notify, id, CTUI_WM_CLOSED_BY_CALL);
+    } else {
+      i++;
+    }
+  }
+  const CTUI_WM_DEV_VOLUME *v = NULL;
+  for (int i = 0; sv->dev_open && i < sv->devices.volume_count; i++) {
+    if (strcmp(sv->devices.volumes[i].path, sv->dev_open) == 0) {
+      v = &sv->devices.volumes[i];
+    }
+  }
+  if (sv->dev_open && (!v || v->error || v->mount)) {
+    char *id = sv->dev_open;
+    sv->dev_open = NULL;
+    if (v && v->mount && !v->error) {
+      devices_open(sv, id);
+    }
+    free(id);
+  }
+}
+
 static void devices_changed(CTUI_WM_DEVICES *dv, void *userdata) {
   (void)dv;
   devices_send(userdata, -1);
+  dev_notes_update(userdata);
 }
 
 /* starts/stops following udisks to match the config */
@@ -1294,6 +1396,7 @@ static void devices_apply(SUPER *sv) {
         sv->sysbus && ctui_wm_devices_bus(&sv->devices, sv->sysbus) == 0;
   } else if (!sv->cfg->devices && sv->devices_on) {
     ctui_wm_devices_free(&sv->devices);
+    dev_notes_clear(sv);
     sv->devices_on = 0;
     devices_send(sv, -1);
   }
@@ -1319,6 +1422,30 @@ static void devices_open(SUPER *sv, const char *id) {
     setsid();
     execlp("xdg-open", "xdg-open", mount, (char *)NULL);
     _exit(127);
+  }
+}
+
+/* a plug-in note's action: "open:<id>" (mounting it first if needed) or
+ * "remove:<id>"; anything else isn't ours */
+static void dev_note_action(SUPER *sv, unsigned note, const char *key) {
+  int ours = 0;
+  for (int i = 0; i < sv->dev_note_count; i++) {
+    ours |= sv->dev_notes[i].id == note;
+  }
+  if (!ours || !sv->devices_on) {
+    return;
+  }
+  if (strncmp(key, "remove:", 7) == 0) {
+    ctui_wm_devices_command(&sv->devices, "remove", key + 7);
+  } else if (strncmp(key, "open:", 5) == 0) {
+    const char *id = key + 5;
+    free(sv->dev_open);
+    sv->dev_open = NULL;
+    if (ctui_wm_devices_mount_of(&sv->devices, id)) {
+      devices_open(sv, id);
+    } else if (ctui_wm_devices_command(&sv->devices, "mount", id) == 0) {
+      sv->dev_open = strdup(id);
+    }
   }
 }
 
@@ -1689,9 +1816,10 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
   } else if (strcmp(cmd, "hide") == 0) {
     ctui_wm_notify_hide(&sv->notify, id);
   } else if (strcmp(cmd, "invoke") == 0) {
-    ctui_wm_notify_invoke(
-        &sv->notify, id,
-        ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "default"));
+    const char *key =
+        ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "default");
+    dev_note_action(sv, id, key);
+    ctui_wm_notify_invoke(&sv->notify, id, key);
   } else if (strcmp(cmd, "clear") == 0) {
     ctui_wm_notify_clear(&sv->notify);
   } else {
@@ -2013,6 +2141,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   if (sv.devices_on) {
     ctui_wm_devices_free(&sv.devices);
   }
+  dev_notes_clear(&sv);
   if (sv.icons_on) {
     ctui_wm_icons_free(&sv.icons);
   }

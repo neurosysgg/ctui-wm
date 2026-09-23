@@ -73,7 +73,7 @@ CTUI_WM_DEV_VOLUME *ctui_wm_devices_volume(CTUI_WM_DEVICES *dv,
   dv->volumes = realloc(dv->volumes,
                         (size_t)(dv->volume_count + 1) * sizeof *dv->volumes);
   CTUI_WM_DEV_VOLUME *v = &dv->volumes[dv->volume_count++];
-  *v = (CTUI_WM_DEV_VOLUME){.path = strdup(path)};
+  *v = (CTUI_WM_DEV_VOLUME){.path = strdup(path), .fresh = dv->loaded};
   return v;
 }
 
@@ -156,6 +156,21 @@ static const char *state_of(const CTUI_WM_DEV_VOLUME *v) {
   return v->busy ? v->busy : v->mount ? "mounted" : "unmounted";
 }
 
+/* the label, else udisks' name hint, else "<size> volume" in fallback */
+static const char *volume_name(const CTUI_WM_DEV_VOLUME *v, char *fallback,
+                               size_t cap) {
+  if (v->label && v->label[0]) {
+    return v->label;
+  }
+  if (v->hint_name && v->hint_name[0]) {
+    return v->hint_name;
+  }
+  char size[32];
+  ctui_wm_devices_size(v->size, size, sizeof size);
+  snprintf(fallback, cap, "%s volume", size);
+  return fallback;
+}
+
 static const CTUI_WM_DEVICES *g_sort_dv;
 
 static int volume_cmp(const void *pa, const void *pb) {
@@ -191,10 +206,7 @@ void ctui_wm_devices_json(const CTUI_WM_DEVICES *dv, CTUI_WM_BUF *out) {
     const CTUI_WM_DEV_DRIVE *d = find_drive(dv, v->drive);
     char size[32], fallback[48];
     ctui_wm_devices_size(v->size, size, sizeof size);
-    snprintf(fallback, sizeof fallback, "%s volume", size);
-    const char *name = v->label && v->label[0]           ? v->label
-                       : v->hint_name && v->hint_name[0] ? v->hint_name
-                                                         : fallback;
+    const char *name = volume_name(v, fallback, sizeof fallback);
     ctui_wm_buf_add(out, i ? ",{\"id\":" : "{\"id\":", i ? 7 : 6);
     ctui_wm_json_quote(out, v->path);
     ctui_wm_buf_add(out, ",\"name\":", 8);
@@ -214,6 +226,73 @@ void ctui_wm_devices_json(const CTUI_WM_DEVICES *dv, CTUI_WM_BUF *out) {
     ctui_wm_buf_add(out, "}", 1);
   }
   ctui_wm_buf_add(out, "]}}", 3);
+}
+
+/* --- plug-in notes --- */
+
+int ctui_wm_devices_take_plugged(CTUI_WM_DEVICES *dv, const char **drives,
+                                 int cap) {
+  int n = 0;
+  for (int i = 0; i < dv->volume_count; i++) {
+    CTUI_WM_DEV_VOLUME *v = &dv->volumes[i];
+    if (!v->fresh || !ctui_wm_devices_shown(dv, v)) {
+      continue;
+    }
+    v->fresh = 0;
+    int seen = 0;
+    for (int k = 0; k < n; k++) {
+      seen |= strcmp(drives[k], v->drive) == 0;
+    }
+    if (!seen && n < cap) {
+      drives[n++] = v->drive;
+    }
+  }
+  return n;
+}
+
+int ctui_wm_devices_note(const CTUI_WM_DEVICES *dv, const char *drive,
+                         CTUI_WM_DEV_NOTE *out) {
+  *out = (CTUI_WM_DEV_NOTE){0};
+  const CTUI_WM_DEV_VOLUME *order[dv->volume_count + 1];
+  int n = 0;
+  for (int i = 0; i < dv->volume_count; i++) {
+    const CTUI_WM_DEV_VOLUME *v = &dv->volumes[i];
+    if (strcmp(str(v->drive), drive) == 0 && ctui_wm_devices_shown(dv, v)) {
+      order[n++] = v;
+    }
+  }
+  if (!n) {
+    return -1;
+  }
+  g_sort_dv = dv;
+  qsort(order, (size_t)n, sizeof *order, volume_cmp);
+  size_t slen = 0, blen = 0;
+  for (int i = 0; i < n; i++) {
+    char size[32], fallback[48];
+    ctui_wm_devices_size(order[i]->size, size, sizeof size);
+    const char *name = volume_name(order[i], fallback, sizeof fallback);
+    if (slen < sizeof out->summary) {
+      slen += (size_t)snprintf(out->summary + slen, sizeof out->summary - slen,
+                               "%s%s", i ? ", " : "", name);
+    }
+    if (blen < sizeof out->body) {
+      blen += (size_t)snprintf(out->body + blen, sizeof out->body - blen,
+                               "%s%s  %s", i ? "\n" : "", name, size);
+    }
+    if (i < CTUI_WM_DEV_NOTE_OPENS) {
+      int a = out->action_count++;
+      snprintf(out->keys[a], sizeof out->keys[a], "open:%s", order[i]->path);
+      if (n == 1) {
+        snprintf(out->labels[a], sizeof out->labels[a], "Open");
+      } else {
+        snprintf(out->labels[a], sizeof out->labels[a], "Open %s", name);
+      }
+    }
+  }
+  int a = out->action_count++;
+  snprintf(out->keys[a], sizeof out->keys[a], "remove:%s", order[0]->path);
+  snprintf(out->labels[a], sizeof out->labels[a], "Safely remove");
+  return 0;
 }
 
 /* --- reading properties --- */

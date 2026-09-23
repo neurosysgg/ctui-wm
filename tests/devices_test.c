@@ -95,7 +95,6 @@ int main(void) {
   /* --- the store --- */
   CTUI_WM_DEVICES dv;
   ctui_wm_devices_init(&dv);
-  dv.loaded = 1;
   CTUI_WM_DEV_DRIVE *d = ctui_wm_devices_drive(&dv, "/drives/stick");
   d->bus = strdup("usb");
   d->can_power_off = 1;
@@ -127,6 +126,7 @@ int main(void) {
              NULL);
   v->ignore = 1;
   volume(&dv, "/block/loop0", "/", "/dev/loop0", "img", 1000, NULL);
+  dv.loaded = 1; /* what GetManagedObjects listed */
 
   CTUI_WM_JSON *msg = snapshot(&dv);
   CTUI_TEST_ASSERT(count(msg) == 3,
@@ -230,6 +230,52 @@ int main(void) {
       ctui_test_row_contains(screen, 0, "⏏ HOLIDAY, STICK, 1.5 GB volume"),
       "one row: the names");
   ctui_screen_free(screen);
+
+  /* --- plug-in notes --- */
+  const char *plugged[4];
+  CTUI_TEST_ASSERT(ctui_wm_devices_take_plugged(&dv, plugged, 4) == 0,
+                   "what was there at the load: no notes");
+  d = ctui_wm_devices_drive(&dv, "/drives/iso");
+  d->bus = strdup("usb");
+  volume(&dv, "/block/sdd2", "/drives/iso", "/dev/sdd2", "EFI", 4000000ULL,
+         NULL);
+  volume(&dv, "/block/sdd1", "/drives/iso", "/dev/sdd1", "ISO", 2000000000ULL,
+         "/run/media/me/ISO");
+  v = volume(&dv, "/block/sde1", "/drives/iso2", "/dev/sde1", "LATE", 1000,
+             NULL);
+  v->filesystem = 0;
+  d = ctui_wm_devices_drive(&dv, "/drives/iso2");
+  d->bus = strdup("usb");
+  int n = ctui_wm_devices_take_plugged(&dv, plugged, 4);
+  CTUI_TEST_ASSERT(n == 1 && strcmp(plugged[0], "/drives/iso") == 0,
+                   "plugged in: the drive, once for all its volumes");
+  CTUI_TEST_ASSERT(ctui_wm_devices_take_plugged(&dv, plugged, 4) == 0,
+                   "... and only once");
+  ctui_wm_devices_volume(&dv, "/block/sde1")->filesystem = 1;
+  n = ctui_wm_devices_take_plugged(&dv, plugged, 4);
+  CTUI_TEST_ASSERT(n == 1 && strcmp(plugged[0], "/drives/iso2") == 0,
+                   "a volume counts once it's shown");
+
+  CTUI_WM_DEV_NOTE dn;
+  CTUI_TEST_ASSERT(
+      ctui_wm_devices_note(&dv, "/drives/iso", &dn) == 0 &&
+          strcmp(dn.summary, "ISO, EFI") == 0 &&
+          strcmp(dn.body, "ISO  2.0 GB\nEFI  4.0 MB") == 0,
+      "the note: names, then one line per volume, by device");
+  CTUI_TEST_ASSERT(dn.action_count == 3 &&
+                       strcmp(dn.keys[0], "open:/block/sdd1") == 0 &&
+                       strcmp(dn.labels[0], "Open ISO") == 0 &&
+                       strcmp(dn.keys[1], "open:/block/sdd2") == 0 &&
+                       strcmp(dn.keys[2], "remove:/block/sdd1") == 0 &&
+                       strcmp(dn.labels[2], "Safely remove") == 0,
+                   "... Open per volume, then Safely remove");
+  CTUI_TEST_ASSERT(ctui_wm_devices_note(&dv, "/drives/dvd", &dn) == 0 &&
+                       strcmp(dn.summary, "HOLIDAY") == 0 &&
+                       dn.action_count == 2 &&
+                       strcmp(dn.labels[0], "Open") == 0,
+                   "one volume: just \"Open\"");
+  CTUI_TEST_ASSERT(ctui_wm_devices_note(&dv, "/drives/gone", &dn) == -1,
+                   "a drive with nothing shown: no note");
 
   ctui_wm_devices_free(&dv);
   load(&dv, &view);

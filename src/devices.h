@@ -44,6 +44,9 @@ typedef struct {
    * action or mount change */
   const char *busy;
   char *error;
+  /* appeared after the initial load (plugged in) and not yet reported by
+   * ctui_wm_devices_take_plugged() */
+  int fresh;
 } CTUI_WM_DEV_VOLUME;
 
 typedef struct CTUI_WM_DEVICES CTUI_WM_DEVICES;
@@ -89,6 +92,29 @@ void ctui_wm_devices_size(uint64_t bytes, char *out, size_t cap);
  * mount: "" if not mounted; state: "mounted", "unmounted", "mounting",
  * "unmounting", "removing"; error: "" or a short reason. */
 void ctui_wm_devices_json(const CTUI_WM_DEVICES *dv, CTUI_WM_BUF *out);
+
+/* the drives that got a shown volume plugged in (see "fresh") since the
+ * last call, each once, into drives (paths into the store: valid until
+ * the next change); returns how many. Volumes there at the initial load or
+ * after udisksd restarts never count. */
+int ctui_wm_devices_take_plugged(CTUI_WM_DEVICES *dv, const char **drives,
+                                 int cap);
+
+/* the plug-in notification for a drive: its shown volumes' names as the
+ * summary, one "name  size" line each as the body, and actions (key,
+ * label): "open:<id>" per volume (up to CTUI_WM_DEV_NOTE_OPENS; label
+ * "Open", or "Open <name>" with several), then "remove:<id of the first>"
+ * "Safely remove". */
+#define CTUI_WM_DEV_NOTE_OPENS 3
+typedef struct {
+  char summary[160], body[320];
+  char keys[CTUI_WM_DEV_NOTE_OPENS + 1][96];
+  char labels[CTUI_WM_DEV_NOTE_OPENS + 1][96];
+  int action_count;
+} CTUI_WM_DEV_NOTE;
+/* 0, or -1 if the drive has no shown volume (it's gone) */
+int ctui_wm_devices_note(const CTUI_WM_DEVICES *dv, const char *drive,
+                         CTUI_WM_DEV_NOTE *out);
 
 /* follows udisks on bus. 0 on success. */
 int ctui_wm_devices_bus(CTUI_WM_DEVICES *dv, sd_bus *bus);
