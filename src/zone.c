@@ -919,6 +919,8 @@ int ctui_wm_launcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   *lv = ctui_wm_launchview_make();
   lv->pinned = cfg->launcher.pinned;
   lv->hints = ctui_wm_json_bool(ctui_wm_json_get(s, "hints"), lv->hints);
+  lv->use_zsh = ctui_wm_json_bool(
+      ctui_wm_json_get(cfg->launcher.settings, "zsh"), lv->use_zsh);
   lv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), lv->fg);
   lv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), lv->bg);
   lv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), lv->dim_fg);

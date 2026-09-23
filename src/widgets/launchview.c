@@ -3,6 +3,8 @@
 
 #include "widgets/launchview.h"
 
+#include "config.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +18,7 @@ CTUI_WM_LAUNCHVIEW ctui_wm_launchview_make(void) {
                            .sel_bg = CTUI_COLOR_CYAN,
                            .prompt_fg = CTUI_COLOR_GREEN,
                            .hints = 1,
+                           .use_zsh = 1,
                            .sel = -1,
                            .conn = {.fd = -1}};
   ctui_wm_launcher_init(&lv.l);
@@ -23,6 +26,7 @@ CTUI_WM_LAUNCHVIEW ctui_wm_launchview_make(void) {
 }
 
 void ctui_wm_launchview_free(CTUI_WM_LAUNCHVIEW *lv) {
+  ctui_wm_zcomp_stop(&lv->zsh);
   ctui_wm_launcher_free(&lv->l);
 }
 
@@ -47,11 +51,114 @@ static void unhide(CTUI_WM_LAUNCHVIEW *lv) {
   }
 }
 
-void ctui_wm_launchview_refresh(CTUI_WM_LAUNCHVIEW *lv) {
-  lv->l.now = (long)time(NULL);
+static long now_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
+
+/* the list for the input as it is, zsh's answer or not */
+static void list_now(CTUI_WM_LAUNCHVIEW *lv) {
   ctui_wm_launcher_complete(&lv->l, lv->input);
   lv->sel = lv->l.arg_mode || lv->l.cand_count == 0 ? -1 : 0;
   lv->top = 0;
+}
+
+static void stop_waiting(CTUI_WM_LAUNCHVIEW *lv) {
+  lv->zsh_pending = lv->zsh_late = 0;
+  if (lv->zsh_timer) {
+    ctui_timer_cancel(lv->zsh_timer);
+    lv->zsh_timer = NULL;
+  }
+}
+
+/* no more zsh for this popup: Tier 1's paths again */
+static void zsh_drop(CTUI_WM_LAUNCHVIEW *lv, const char *why) {
+  ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - zsh completion off (%s) @ tick %d\n",
+            why, ctui_tick_advance());
+  stop_waiting(lv);
+  if (lv->zsh_watch) {
+    ctui_io_unwatch(lv->zsh_watch);
+    lv->zsh_watch = NULL;
+  }
+  ctui_wm_zcomp_stop(&lv->zsh);
+  lv->l.zsh = 0;
+}
+
+/* zsh is slow: the list goes on without it until it answers */
+static int handle_zsh_timer(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)ev;
+  CTUI_WM_LAUNCHVIEW *lv = self->widget_data;
+  ctui_timer_cancel(lv->zsh_timer);
+  lv->zsh_timer = NULL;
+  if (!lv->zsh_pending || lv->zsh_late) {
+    return 0;
+  }
+  lv->zsh_late = 1;
+  list_now(lv);
+  return 1;
+}
+
+void ctui_wm_launchview_refresh(CTUI_WM_LAUNCHVIEW *lv) {
+  lv->l.now = (long)time(NULL);
+  if (lv->l.zsh && ctui_wm_launcher_arg_start(lv->input) >= 0) {
+    CTUI_WM_ZCOMP *z = &lv->zsh;
+    if (z->answered && strcmp(z->line, lv->input) == 0) {
+      stop_waiting(lv);
+      list_now(lv);
+      ctui_wm_launcher_add_zsh(&lv->l, lv->input, z->rows);
+      return;
+    }
+    /* not yet ready: the rc's end asks again */
+    if (!z->busy || strcmp(z->line, lv->input) != 0) {
+      ctui_wm_zcomp_ask(z, lv->input);
+    }
+    if (!lv->zsh_pending) {
+      lv->zsh_pending = 1;
+      if (!lv->zsh_timer && lv->conn.widget) {
+        lv->zsh_timer = ctui_timer_register(CTUI_WM_LAUNCHVIEW_ZSH_MS,
+                                            lv->conn.widget, handle_zsh_timer);
+      }
+    }
+    return;
+  }
+  stop_waiting(lv);
+  list_now(lv);
+}
+
+/* waits (a little) for zsh to answer the input: Tab acts on the list */
+static void zsh_settle(CTUI_WM_LAUNCHVIEW *lv) {
+  long end = now_ms() + 500;
+  while (lv->zsh_pending && lv->l.zsh) {
+    long left = end - now_ms();
+    int r = left > 0 ? ctui_wm_zcomp_wait(&lv->zsh, (int)left) : 0;
+    if (r < 0) {
+      zsh_drop(lv, "gone");
+    } else if (r == 0) {
+      break;
+    }
+    ctui_wm_launchview_refresh(lv);
+  }
+  if (lv->zsh_pending && !lv->zsh_late) {
+    lv->zsh_late = 1;
+    list_now(lv);
+  }
+}
+
+static int handle_zsh(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)ev;
+  CTUI_WM_LAUNCHVIEW *lv = self->widget_data;
+  int r = ctui_wm_zcomp_read(&lv->zsh);
+  if (r < 0) {
+    zsh_drop(lv, "gone");
+    ctui_wm_launchview_refresh(lv);
+    return 1;
+  }
+  if (r == 0 || !lv->zsh_pending) {
+    return 0;
+  }
+  ctui_wm_launchview_refresh(lv); /* takes it (or, when ready, asks) */
+  return !lv->zsh_pending;
 }
 
 int ctui_wm_launchview_load(CTUI_WM_LAUNCHVIEW *lv, const CTUI_WM_JSON *msg) {
@@ -248,6 +355,7 @@ int ctui_wm_launchview_key(CTUI_WM_LAUNCHVIEW *lv,
     move(lv, page);
     return CTUI_WM_LAUNCHVIEW_REDRAW;
   case CTUI_KEY_TAB: {
+    zsh_settle(lv);
     char next[sizeof lv->input];
     if (ctui_wm_launcher_tab(&lv->l, lv->input, lv->sel, next, sizeof next)) {
       snprintf(lv->input, sizeof lv->input, "%s", next);
@@ -394,6 +502,18 @@ void ctui_wm_launchview_setup(CTUI_WIDGET *self) {
 
   lv->conn = (CTUI_WM_HUBCONN){
       .role = "launcher", .widget = self, .on_message = on_message};
+  if (lv->use_zsh) {
+    /* next to the hub's socket: $XDG_RUNTIME_DIR/ctui-wm/zsh */
+    char dir[4096];
+    snprintf(dir, sizeof dir, "%s", ctui_wm_hub_socket());
+    char *slash = strrchr(dir, '/');
+    snprintf(slash + 1, sizeof dir - (size_t)(slash + 1 - dir), "zsh");
+    if (ctui_wm_zcomp_start(&lv->zsh, dir, lv->l.home) == 0) {
+      lv->l.zsh = 1;
+      lv->zsh_watch =
+          ctui_io_watch(lv->zsh.fd, CTUI_IO_READ, self, handle_zsh);
+    }
+  }
   ctui_mouse_enable(1);
   ctui_focus_enable();
   /* shift/ctrl+Enter only differ from Enter under kitty's protocol */

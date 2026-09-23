@@ -26,8 +26,8 @@ ctui tab strip on every tab. Phase 4 is done: the notification server
 `art` (pictures and text art in place of a wallpaper) exist, and the
 tray, window
 list and tasks show app icons. Phase 6 has started: the launcher (apps,
-commands and paths with zsh-like completion, a Meta popup, pinned apps in
-the tasks row). Needs `kiconfinder6` and `rsvg-convert` for icons. Needs libsystemd
+commands and paths, arguments completed by zsh itself, a Meta popup,
+pinned apps in the tasks row). Needs `kiconfinder6` and `rsvg-convert` for icons. Needs libsystemd
 (sd-bus), libwayland-client (plus `wayland-scanner` and wayland-protocols
 to build) and `curl` as well as `../ctui`.
 
@@ -475,9 +475,16 @@ command line; below it what it completes to:
   and `$PATH` commands, ranked by how well they match and how often and
   recently each was launched. A word starting with `/`, `~` or `.` is a
   path. An empty line lists the history.
-- after a space: the last word as a path (relative to `$HOME`, where
-  commands run; spaces come escaped), and earlier lines starting with the
-  whole input.
+- after a space: whatever zsh completes there (subcommands, options with
+  their descriptions, packages, hosts, paths relative to `$HOME` where
+  commands run, ...), then earlier lines starting with the whole input.
+  The popup starts a headless zsh of its own for this (`zsh -d -i` with an
+  rc written to `$XDG_RUNTIME_DIR/ctui-wm/zsh/`: compinit with the
+  completion dump in `$XDG_CACHE_HOME/ctui-wm`, case-insensitive
+  matching; your `~/.zshrc` isn't read). A slow answer doesn't hold up
+  typing: after 150 ms the list goes on without it, and the next key
+  aborts it. Without zsh (or with `"zsh": false`) the last word completes
+  as a path.
 
 Enter runs the selection: an app starts (a `Terminal=true` one in a new tab
 of the terminal zone), a command runs detached in `$SHELL -c` from `$HOME`,
@@ -492,7 +499,8 @@ candidates share; up/down/pgup/pgdn/shift+Tab move; ctrl+w drops a word
 runs an entry. The popup turns on kitty's keyboard protocol, which is what
 lets it tell shift/ctrl+Enter from Enter.
 
-Settings: `zone` (the terminal zone for shift/ctrl+Enter, `"DP-1/main"`;
+Settings: `zsh` (argument completion by zsh, on), `zone` (the terminal
+zone for shift/ctrl+Enter, `"DP-1/main"`;
 default the first `terminal` zone), `pinned` (app ids for the tasks row,
 e.g. `"zen.desktop"`; a pinned app is offered even if its entry says
 `NoDisplay`, and so is one launched before), `history` (200 entries, in
@@ -573,6 +581,7 @@ step, not a current requirement.
   conversion)
 - `src/apps.c`: the desktop-entry index and Exec parsing;
   `src/launcher.c`: completion, Tab/Enter and the launch history;
+  `src/zcomp.c`: zsh's completion captured on a pty (Tier 2);
   `src/widgets/launchview.c`: the launcher popup
 - `src/icons.c`: icon lookup and the PNG cache (supervisor);
   `src/widgets/icon.c` puts them in cells (zones)

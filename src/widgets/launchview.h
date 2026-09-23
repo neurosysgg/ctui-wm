@@ -3,6 +3,7 @@
 
 #include "hubconn.h"
 #include "launcher.h"
+#include "zcomp.h"
 
 #include "ctui.h"
 
@@ -16,7 +17,12 @@
  * selection, else the common part), up/down/pgup/pgdn/shift+Tab move the
  * selection, backspace, ctrl+w (a word), ctrl+u (the line); Esc, ctrl+c or
  * a click elsewhere (focus loss) close it. Mouse: a click runs an entry,
- * hovering selects it, the wheel moves. */
+ * hovering selects it, the wheel moves.
+ * Arguments are completed by a zsh the popup starts (zcomp.h, Tier 2):
+ * its answers come in asynchronously, the list stays as it was for up to
+ * CTUI_WM_LAUNCHVIEW_ZSH_MS after a key, and Tab waits for the answer. */
+
+#define CTUI_WM_LAUNCHVIEW_ZSH_MS 150 /* before the list goes on without zsh */
 
 enum {
   CTUI_WM_LAUNCHVIEW_SEND = 1,  /* send the command written to out */
@@ -26,7 +32,8 @@ enum {
 
 typedef struct {
   unsigned char fg, bg, dim_fg, sel_fg, sel_bg, prompt_fg;
-  int hints; /* the hint row (default on) */
+  int hints;   /* the hint row (default on) */
+  int use_zsh; /* Tier 2 (default on) */
   /* app ids offered even when NoDisplay (the pinned ones), NULL-terminated;
    * not owned */
   const char *const *pinned;
@@ -40,13 +47,21 @@ typedef struct {
   int list_row, list_rows;
 
   CTUI_WM_HUBCONN conn;
+
+  CTUI_WM_ZCOMP zsh;
+  CTUI_IO_WATCH *zsh_watch;
+  CTUI_TIMER *zsh_timer;
+  int zsh_pending; /* the list waits for zsh's answer to input */
+  int zsh_late;    /* ... and went on without it (it's slow) */
 } CTUI_WM_LAUNCHVIEW;
 
 CTUI_WM_LAUNCHVIEW ctui_wm_launchview_make(void);
 void ctui_wm_launchview_free(CTUI_WM_LAUNCHVIEW *lv);
 
 /* recomputes the candidates for the input (after it or the history
- * changed); the first is selected unless the line has arguments */
+ * changed); the first is selected unless the line has arguments. With
+ * zsh running and arguments, asks zsh and keeps the list until the
+ * answer is in (zsh_pending). */
 void ctui_wm_launchview_refresh(CTUI_WM_LAUNCHVIEW *lv);
 
 /* takes the supervisor's {"launcher": {"history": [...]}}: ranks by it,

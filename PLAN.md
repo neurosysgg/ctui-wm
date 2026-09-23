@@ -5,7 +5,7 @@ Written 2026-09-23 after a recon pass against the live system (kitty
 HDMI-A-1 primary). Supersedes parts of `DESIGN.md` — see "What changed
 vs. DESIGN.md" at the bottom.
 
-## Status (2026-09-23)
+## Status (2026-09-24)
 
 | Phase | State |
 |---|---|
@@ -15,7 +15,7 @@ vs. DESIGN.md" at the bottom.
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
 | 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
-| 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (zsh-captured completion) next |
+| 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1 |
 | 7 cutover | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -499,7 +499,7 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, session 14: **phase 5 is done** (bench included). Session 7
+State as of 2026-09-24, session 16: **phase 5 is done** (bench included). Session 7
 built the KWin bridge, `windowlist`, the `tasks` dock row and `media`
 (`b289088`, `0806151`, `1844402`), session 8 `volume` (`ea84188`),
 session 9 `weather` (`01f1c12`). Session 10 added `network` (`85a88ac`),
@@ -526,10 +526,11 @@ the global menu get dropped (the
 user doesn't use either). The phase-5-end bench is done (see "Resource
 usage"). Session 15 started **phase 6**: the launcher (see "Phase 6
 launcher" below; verified live), with a ctui core change for
-shift/ctrl+Enter (kitty keyboard protocol). **Next: the rest of phase 6**
-(Tier 2: zsh-captured completion, see "Phase 6 launcher" for the plan and
-what's left), then phase 7 (cutover: bind `ctui-wm launcher` to Meta and
-`ctui-wm clipboard` to Meta+V). Phase 3
+shift/ctrl+Enter (kitty keyboard protocol). Session 16 added Tier 2:
+arguments completed by a headless zsh (see "Phase 6 launcher Tier 2").
+**Next: finish phase 6** (the small leftovers listed under "Phase 6
+launcher", as wanted, and the phase-end bench), then phase 7 (cutover:
+bind `ctui-wm launcher` to Meta and `ctui-wm clipboard` to Meta+V). Phase 3
 polish (Next steps 2) stays open, to be done as real use demands. Icons
 could also go to notifications (`app_icon`) and tray menus
 (`icon-name`/`icon-data`) with the same machinery.
@@ -1572,16 +1573,65 @@ org.rncbc.qpwgraph (each `.desktop`).
   tab, nautilus with ctrl+Enter, `ls ~/Proj` + Tab + shift+Enter, a pinned
   app from the dock ("All good").
 - Left for later in phase 6:
-  - **Tier 2**: real zsh completion for arguments via a headless zsh on a
-    pty with a `compadd` capture (the zsh-capture-completion technique),
-    in the popup process or a helper the supervisor keeps warm; Tier 1
-    stays the fast path for the first word.
   - App icons in the popup (the supervisor has them; the popup would need
     them over the hub, or its own lookup).
   - No cursor movement in the line (append-only editing, like the
     clipboard filter).
   - A command that fails is silent (stdout/err go to the journal); a
     notification on a quick non-zero exit is the obvious addition.
+
+### Phase 6 launcher Tier 2: zsh completion (session 16)
+
+Arguments (the line has a space) are completed by zsh itself; the first
+word stays Tier 1 (apps + history + `$PATH`, where zsh has nothing better).
+- `src/zcomp.c`: the popup starts `zsh -d -i` on a pty (`posix_openpt`,
+  OPOST off so rows end in `\n`, 1000 columns so zle never wraps) with
+  `ZDOTDIR=$XDG_RUNTIME_DIR/ctui-wm/zsh`, where it writes the rc each time.
+  **Not the user's `~/.zshrc`**: it sources zsh-autocomplete (rebinds
+  everything) and syntax-highlighting; their completion zstyles are just
+  compinstall's case-insensitive matcher, which the rc has too. `compinit
+  -i -d $XDG_CACHE_HOME/ctui-wm/zcompdump`: 15 ms with the dump (7 with
+  `-C`, but plain compinit notices new completion functions), ~275 ms the
+  first time. zsh is ready ~20 ms after the popup starts.
+- Capture: `compadd` is a function that parses its options (clusters like
+  `-Qf`, `-ld arr`; `-o nosort` takes its word as the *next* argument in
+  5.9), passes `-O/-A/-D` calls through, and prints a row per match
+  (group, sorted, `$IPREFIX`, `-P`+`-p`, the match, `-s`, flags Q/d/x/f/
+  `S=<-S suffix>`, description from `-d`'s display strings minus the match
+  and `-- `) instead of adding it, returning 0. Tab is a widget printing
+  `\x02 $BUFFER \x1f <rows> \x03` around `complete-word`.
+- Protocol: each query is `\x15 <line> \t` (ctrl+u first); if the last one
+  is still running, `\x03` (ctrl+c) goes first: **ctrl+c aborts a running
+  completion and zsh keeps the typeahead after it** (the next answer came
+  56 ms later). An aborted query leaves a `\x02` without `\x03`, and a
+  finished-but-unread answer can still arrive: the reader takes only the
+  last `\x02` before a `\x03`, and only if its `$BUFFER` is the line asked
+  about. Interactive zsh ignores SIGTERM (stop uses SIGKILL; closing the
+  pty hangs it up anyway).
+- Rows -> candidates (`ctui_wm_launcher_add_zsh()`, kind `ARG`): insert =
+  line up to our last word + `$IPREFIX` (as typed) + prefix/match/suffix
+  (escaped unless `Q`) + the `-S` suffix, else `/` for a dir, else a space.
+  Label = the match unquoted (+ `/`), detail = description or dir/file/
+  executable. Groups in zsh's order, sorted unless `-V`/`-o nosort`.
+  Duplicates are common (git adds each option once bare, once with its
+  description): sorted by insert to merge them (the first stays, with a
+  description) -- the first version compared pairwise and `man ` (60000
+  pages) cost the popup 4.7 s CPU. The rc also stops at 5000 rows a query.
+  Open quotes (`"My S`) aren't handled: zsh's view of the word differs
+  (`$BUFFER` is only the inside of the quote there).
+- The popup (`launchview.c`): each edit asks zsh and keeps the old list;
+  the answer replaces it, or after 150 ms (`CTUI_WM_LAUNCHVIEW_ZSH_MS`) the
+  list goes on without it (history lines only) until it comes. Tab waits
+  up to 500 ms for the answer first. zsh gone (EIO) -> Tier 1 paths for the
+  rest of the popup. `"launcher": {"zsh": false}` turns it off.
+- Timings here: most answers 1-60 ms (`git ch` 59, `ls Pro` 7, `kill ` 22),
+  `yay -S fire` 370 ms, `pacman -S ` 500 ms (15500 packages), `man ` 3.6 s.
+- Verified: `tests/zcomp_test.c` (36: canned rows, then a real zsh against
+  a scratch `$HOME`, including a 5 s completion function -- put in via
+  `$ZDOTDIR/.zshenv`'s fpath -- aborted by the next query); live on DP-1
+  through `kitten @ send-text`: `git ch`, `git checkout --con`, `systemctl
+  --user st`, `pacman -S firef`, `ls ~/Pro` + Tab, `man ` then typing on,
+  and the fallback after `kill -9` of the zsh.
 
 ### Keyboard focus for layer-shell popups (found session 11)
 

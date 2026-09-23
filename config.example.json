@@ -203,6 +203,7 @@
                "steam.desktop", "org.mozilla.Thunderbird.desktop"],
     // "zone": "DP-1/main",  // default: the first "terminal" zone
     // "history": 200, "width": "720px", "lines": 14,
+    // "zsh": true,  // arguments completed by zsh (false: paths only)
     // "popup": { "sel_fg": "black", "sel_bg": "cyan", "hints": true },
   },
   // the volume/brightness/layout OSD kded6 asks plasmashell for. Only

@@ -21,6 +21,8 @@
  *    against $HOME, where commands run), and earlier lines starting with
  *    the whole input are offered too. Nothing is preselected: Enter runs
  *    the line as typed.
+ *    Tier 2: with a zsh running (zcomp.h), zsh's own completion replaces
+ *    the paths: ctui_wm_launcher_add_zsh() puts its matches in front.
  *
  * The history is the supervisor's (a file in its state dir): one entry
  * per app id or command line, with a launch count and the last launch
@@ -31,6 +33,7 @@ typedef enum {
   CTUI_WM_CAND_LINE, /* a command line from the history */
   CTUI_WM_CAND_EXEC, /* a $PATH executable */
   CTUI_WM_CAND_PATH, /* a file or directory */
+  CTUI_WM_CAND_ARG,  /* one of zsh's matches for the last word */
 } CTUI_WM_CAND_KIND;
 
 typedef struct {
@@ -39,8 +42,8 @@ typedef struct {
   char *detail; /* shown dimmed after it */
   char *insert; /* the whole input line once this is completed (Tab) */
   int app;      /* APP: index into apps */
-  int is_dir;   /* PATH */
-  int is_exec;  /* PATH: an executable file */
+  int is_dir;   /* PATH, ARG */
+  int is_exec;  /* PATH, ARG: an executable file */
   int score;
 } CTUI_WM_CAND;
 
@@ -68,6 +71,7 @@ typedef struct {
   int hist_max; /* entries kept, the least used/oldest go first */
   const char *home;
   long now; /* unix seconds, for ranking */
+  int zsh;  /* zsh completes arguments: no Tier 1 paths for them */
 
   /* the last ctui_wm_launcher_complete() */
   CTUI_WM_CAND *cands;
@@ -84,6 +88,17 @@ void ctui_wm_launcher_scan_path(CTUI_WM_LAUNCHER *l, const char *path_env);
 /* recomputes cands (at most CTUI_WM_LAUNCHER_MAX, best first) for input */
 #define CTUI_WM_LAUNCHER_MAX 200
 void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input);
+
+/* where input's last word starts (leading blanks skipped), -1 while it's
+ * still the first word: the line has arguments */
+int ctui_wm_launcher_arg_start(const char *input);
+
+/* Tier 2: puts zsh's rows (zcomp.h) for input's last word in front of
+ * the candidates ctui_wm_launcher_complete(l, input) left, groups in
+ * zsh's order (each sorted unless zsh said not to), duplicates dropped.
+ * Only for a line with arguments. */
+void ctui_wm_launcher_add_zsh(CTUI_WM_LAUNCHER *l, const char *input,
+                              const char *rows);
 
 /* Tab with candidate sel (-1 = none selected) for input: writes the new
  * input into out. With none selected, the candidates' longest common

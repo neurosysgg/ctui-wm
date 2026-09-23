@@ -458,6 +458,13 @@ static int last_word(const char *s) {
   return at;
 }
 
+int ctui_wm_launcher_arg_start(const char *input) {
+  while (*input == ' ' || *input == '\t') {
+    input++;
+  }
+  return last_word(input);
+}
+
 void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input) {
   cands_clear(l);
   while (*input == ' ' || *input == '\t') {
@@ -470,7 +477,7 @@ void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input) {
   if (l->arg_mode) {
     char before[4096];
     snprintf(before, sizeof before, "%.*s", word, input);
-    if (input[word]) {
+    if (input[word] && !l->zsh) {
       complete_path(l, before, input + word, 1);
       qsort(l->cands + first, (size_t)(l->cand_count - first),
             sizeof *l->cands, by_score);
@@ -547,6 +554,188 @@ void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input) {
         by_score);
 }
 
+/* --- Tier 2: zsh's matches --- */
+
+/* splits s at tabs into at most n fields (in place); returns how many */
+static int split_tabs(char *s, char **f, int n) {
+  int k = 0;
+  while (k < n) {
+    f[k++] = s;
+    char *t = strchr(s, '\t');
+    if (!t) {
+      break;
+    }
+    *t = '\0';
+    s = t + 1;
+  }
+  return k;
+}
+
+typedef struct {
+  CTUI_WM_CAND c;
+  int group, seq, sorted;
+  int has_desc; /* detail is zsh's description */
+} ZSH_CAND;
+
+static int by_insert(const void *pa, const void *pb) {
+  const ZSH_CAND *a = pa, *b = pb;
+  int c = strcmp(a->c.insert, b->c.insert);
+  return c ? c : a->seq - b->seq;
+}
+
+static int by_group(const void *pa, const void *pb) {
+  const ZSH_CAND *a = pa, *b = pb;
+  if (a->group != b->group) {
+    return a->group - b->group;
+  }
+  if (a->sorted) {
+    int c = strcasecmp(a->c.label, b->c.label);
+    if (c || (c = strcmp(a->c.label, b->c.label))) {
+      return c;
+    }
+  }
+  return a->seq - b->seq;
+}
+
+void ctui_wm_launcher_add_zsh(CTUI_WM_LAUNCHER *l, const char *input,
+                              const char *rows) {
+  while (*input == ' ' || *input == '\t') {
+    input++;
+  }
+  int word = last_word(input);
+  if (word < 0 || !rows) {
+    return;
+  }
+  char *copy = strdup(rows);
+  char groups[32][128];
+  int group_count = 0, count = 0, cap = 64;
+  ZSH_CAND *zc = malloc((size_t)cap * sizeof *zc);
+  for (char *row = copy, *next; row && *row; row = next) {
+    next = strchr(row, '\n');
+    if (next) {
+      *next++ = '\0';
+    }
+    /* group sorted iprefix prefix match suffix flags description */
+    char *f[8];
+    if (split_tabs(row, f, 8) < 8 || !f[4][0]) {
+      continue;
+    }
+    const char *flags = f[6], *S = strstr(flags, "S=");
+    int quoted = strchr(flags, 'Q') && (!S || strchr(flags, 'Q') < S);
+    int is_dir = strchr(flags, 'd') && (!S || strchr(flags, 'd') < S);
+    int is_exec = strchr(flags, 'x') && (!S || strchr(flags, 'x') < S);
+    int is_file = strchr(flags, 'f') && (!S || strchr(flags, 'f') < S);
+
+    char esc[3][2048], raw[2048], insert[8192], label[2200];
+    if (quoted) {
+      snprintf(esc[0], sizeof esc[0], "%s", f[3]);
+      snprintf(esc[1], sizeof esc[1], "%s", f[4]);
+      snprintf(esc[2], sizeof esc[2], "%s", f[5]);
+      ctui_wm_launcher_unescape(f[4], raw, sizeof raw);
+    } else {
+      ctui_wm_launcher_escape(f[3], esc[0], sizeof esc[0]);
+      ctui_wm_launcher_escape(f[4], esc[1], sizeof esc[1]);
+      ctui_wm_launcher_escape(f[5], esc[2], sizeof esc[2]);
+      snprintf(raw, sizeof raw, "%s", f[4]);
+    }
+    size_t hl = strlen(esc[1]);
+    const char *tail = S                                         ? S + 2
+                       : is_dir && hl && esc[1][hl - 1] == '/'   ? ""
+                       : is_dir                                  ? "/"
+                                                                 : " ";
+    snprintf(insert, sizeof insert, "%.*s%s%s%s%s%s", word, input, f[2],
+             esc[0], esc[1], esc[2], tail);
+    snprintf(label, sizeof label, "%s%s%s", raw, f[5],
+             is_dir && !*esc[2] && raw[0] && raw[strlen(raw) - 1] != '/'
+                 ? "/"
+                 : "");
+    const char *detail = f[7][0]   ? f[7]
+                         : is_dir  ? "dir"
+                         : is_exec ? "executable"
+                         : is_file ? "file"
+                                   : "";
+    int g = 0;
+    while (g < group_count && strcmp(groups[g], f[0]) != 0) {
+      g++;
+    }
+    if (g == group_count && group_count < 32) {
+      snprintf(groups[group_count++], sizeof groups[0], "%s", f[0]);
+    }
+    if (count == cap) {
+      cap *= 2;
+      zc = realloc(zc, (size_t)cap * sizeof *zc);
+    }
+    zc[count] = (ZSH_CAND){
+        .c = {.kind = CTUI_WM_CAND_ARG,
+              .label = strdup(label),
+              .detail = strdup(detail),
+              .insert = strdup(insert),
+              .is_dir = is_dir,
+              .is_exec = is_exec},
+        .group = g,
+        .seq = count,
+        .sorted = strcmp(f[1], "0") != 0,
+        .has_desc = f[7][0] != '\0'};
+    count++;
+  }
+  free(copy);
+
+  /* a match often comes twice, the second time with its description
+   * (git's options): the first stays, with the description. Sorted to
+   * find them: `man ` has 60000 matches. */
+  qsort(zc, (size_t)count, sizeof *zc, by_insert);
+  int k = 0;
+  for (int i = 0; i < count; i++) {
+    ZSH_CAND *kept = k ? &zc[k - 1] : NULL;
+    if (kept && strcmp(kept->c.insert, zc[i].c.insert) == 0) {
+      if (zc[i].has_desc && !kept->has_desc) {
+        char *d = kept->c.detail;
+        kept->c.detail = zc[i].c.detail;
+        zc[i].c.detail = d;
+        kept->has_desc = 1;
+      }
+      free(zc[i].c.label);
+      free(zc[i].c.detail);
+      free(zc[i].c.insert);
+      continue;
+    }
+    zc[k++] = zc[i];
+  }
+  count = k;
+  qsort(zc, (size_t)count, sizeof *zc, by_group);
+
+  /* zsh's go first, then what's there (the history lines) */
+  int keep = l->cand_count;
+  CTUI_WM_CAND *old = keep ? malloc((size_t)keep * sizeof *old) : NULL;
+  if (keep) {
+    memcpy(old, l->cands, (size_t)keep * sizeof *old);
+  }
+  l->cand_count = 0;
+  for (int i = 0; i < count; i++) {
+    if (l->cand_count < CTUI_WM_LAUNCHER_MAX) {
+      if (!l->cands) {
+        l->cands = malloc(CTUI_WM_LAUNCHER_MAX * sizeof *l->cands);
+      }
+      l->cands[l->cand_count++] = zc[i].c;
+    } else {
+      free(zc[i].c.label);
+      free(zc[i].c.detail);
+      free(zc[i].c.insert);
+    }
+  }
+  for (int i = 0; i < keep; i++) {
+    if (l->cand_count < CTUI_WM_LAUNCHER_MAX) {
+      l->cands[l->cand_count++] = old[i];
+    } else {
+      free(old[i].label);
+      free(old[i].detail);
+      free(old[i].insert);
+    }
+  }
+  free(old);
+  free(zc);
+}
+
 int ctui_wm_launcher_tab(const CTUI_WM_LAUNCHER *l, const char *input,
                          int sel, char *out, size_t cap) {
   snprintf(out, cap, "%s", input);
@@ -586,6 +775,9 @@ CTUI_WM_RUN_KIND ctui_wm_launcher_accept(const CTUI_WM_LAUNCHER *l,
     case CTUI_WM_CAND_APP:
       snprintf(arg, cap, "%s", l->apps.apps[c->app].id);
       return CTUI_WM_RUN_APP;
+    case CTUI_WM_CAND_ARG:
+      input = c->insert;
+      break;
     case CTUI_WM_CAND_LINE:
     case CTUI_WM_CAND_EXEC:
       input = c->kind == CTUI_WM_CAND_EXEC ? c->label : c->insert;
