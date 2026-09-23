@@ -14,7 +14,7 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll) and the `windowlist` widget, verified live on DP-1 with the user clicking. Rest: see Handoff |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, verified live on DP-1 with the user clicking. Rest: see Handoff |
 | 6-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -490,12 +490,11 @@ plasmashell back.
 ## Handoff: next session
 
 State as of 2026-09-23, session 7: **phase 5 has started**. The KWin
-bridge and the `windowlist` widget are done (see "Phase 5 window list"
-below). Phase 4 is done: notifications (session 4), the SNI tray host and
+bridge, the `windowlist` widget and the `tasks` dock row are done (see
+"Phase 5 window list" below). Phase 4 is done: notifications (session 4), the SNI tray host and
 the OSD (session 5), tray menus (session 6), and the phase-end bench
 (`mem.jsonl`, see "Resource usage"). **Next, phase 5 continued**, in
-this suggested order: the `tasks` dock row (same bridge data, laid out
-in a row), MPRIS media, volume (`pactl subscribe` + `wpctl`), weather
+this suggested order: MPRIS media, volume (`pactl subscribe` + `wpctl`), weather
 (a `curl` child in the zone), then network/battery/bluetooth/kdeconnect,
 then icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
 tray, window list and tasks. Clipboard history needs a klipper
@@ -882,13 +881,17 @@ Fixes that came out of it (all in place):
   snapshots, throttled to one per 150 ms (`CTUI_WM_WINDOWS_MIN_MS`): a
   spinner in a window title changes it several times a second.
   Measured with one: supervisor and zone at 0 CPU-s after 76 s.
-- `src/widgets/winlist.c` (`"widget": "windowlist"`), see the README.
-  Filters (`screen`, `desktop`) are applied in the widget, so every list
-  gets the same snapshot.
+- `src/widgets/winlist.c` (`"widget": "windowlist"`, and `"tasks"` =
+  its `row_mode`), see the README. Filters (`screen`, `desktop`) are
+  applied in the widget, so every list gets the same snapshot. The tasks
+  row's wheel sends `activate` for the neighbour of the active window
+  (wrapping), computed in the widget. Pinned launchers aren't in it yet:
+  they belong with the phase-6 desktop-entry index.
 - Verified live on DP-1 (session 7): the listing, both filters, a Poll
   re-arriving after the 20 s keepalive, clean unload on SIGTERM, a stale
   `ctui-wm` script replaced on start, and the user clicked through
-  activate / minimize-the-active / restore / close.
+  activate / minimize-the-active / restore / close, and the tasks row
+  (bottom-edge dock on DP-1: clicks and wheel cycling).
 - KWin 6.7 scripting facts: `workspace.windowList()`, `windowAdded/
   Removed/Activated`, `currentDesktop(.id)`, `activeWindow` is writable,
   `window.output.name`, `window.desktops[].id`, `closeWindow()`.

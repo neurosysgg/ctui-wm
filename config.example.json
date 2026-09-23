@@ -40,6 +40,14 @@
             ],
           },
         },
+        // a dock in the gap below the main zone: the windows as a row of
+        // labels (wheel = cycle through them). No "reserve": the main
+        // zone's rect already leaves the room.
+        "dock": {
+          "rect": { "edge": "bottom", "height": "56px" },
+          "layer": "top",
+          "content": { "widget": "tasks", "max_width": 30 },
+        },
         "main": {
           "rect": { "x": "17%", "y": "1.6%", "w": "82.5%", "h": "91%" },
           "layer": "bottom",

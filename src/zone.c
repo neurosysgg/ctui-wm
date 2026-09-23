@@ -342,10 +342,11 @@ static CTUI_WIDGET *build_tray(const CTUI_WM_JSON *s, char *err, size_t cap) {
 
 /* --- "windowlist": KWin's taskbar windows (widgets/winlist.h) --- */
 
-static CTUI_WIDGET *build_windowlist(const CTUI_WM_JSON *s, char *err,
-                                     size_t cap) {
+static CTUI_WIDGET *make_winlist(const CTUI_WM_JSON *s, int row_mode,
+                                 char *err, size_t cap) {
+  const char *name = row_mode ? "tasks" : "windowlist";
   CTUI_WM_WINLIST *wl = malloc(sizeof(*wl));
-  *wl = ctui_wm_winlist_make();
+  *wl = ctui_wm_winlist_make(row_mode);
   const char *screen = ctui_wm_json_str(ctui_wm_json_get(s, "screen"), "all");
   wl->screen = strcmp(screen, "all") == 0    ? NULL
                : strcmp(screen, "this") == 0 ? g_screen
@@ -353,7 +354,23 @@ static CTUI_WIDGET *build_windowlist(const CTUI_WM_JSON *s, char *err,
   const char *desktop =
       ctui_wm_json_str(ctui_wm_json_get(s, "desktop"), "current");
   if (strcmp(desktop, "current") != 0 && strcmp(desktop, "all") != 0) {
-    snprintf(err, cap, "windowlist: \"desktop\" is \"current\" or \"all\"");
+    snprintf(err, cap, "%s: \"desktop\" is \"current\" or \"all\"",
+             name);
+    free(wl);
+    return NULL;
+  }
+  const char *label = ctui_wm_json_str(ctui_wm_json_get(s, "label"),
+                                       "caption");
+  if (strcmp(label, "caption") != 0 && strcmp(label, "class") != 0) {
+    snprintf(err, cap, "%s: \"label\" is \"caption\" or \"class\"", name);
+    free(wl);
+    return NULL;
+  }
+  wl->use_class = strcmp(label, "class") == 0;
+  wl->max_width = (int)ctui_wm_json_num(ctui_wm_json_get(s, "max_width"),
+                                        wl->max_width);
+  if (wl->max_width < 1) {
+    snprintf(err, cap, "%s: \"max_width\" must be at least 1", name);
     free(wl);
     return NULL;
   }
@@ -372,12 +389,24 @@ static CTUI_WIDGET *build_windowlist(const CTUI_WM_JSON *s, char *err,
   return w;
 }
 
+static CTUI_WIDGET *build_windowlist(const CTUI_WM_JSON *s, char *err,
+                                     size_t cap) {
+  return make_winlist(s, 0, err, cap);
+}
+
+/* --- "tasks": the same windows as a dock row --- */
+
+static CTUI_WIDGET *build_tasks(const CTUI_WM_JSON *s, char *err,
+                                size_t cap) {
+  return make_winlist(s, 1, err, cap);
+}
+
 static const struct {
   const char *name;
   CTUI_WM_BUILDER build;
 } g_builders[] = {
     {"notifications", build_notifications}, {"tray", build_tray},
-    {"windowlist", build_windowlist},
+    {"windowlist", build_windowlist}, {"tasks", build_tasks},
     {"text", build_text},     {"label", build_label},
     {"clock", build_clock},   {"column", build_column},
     {"row", build_row},       {"terminal", build_terminal},

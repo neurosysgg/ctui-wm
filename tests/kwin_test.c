@@ -127,7 +127,7 @@ int main(void) {
   free(b.s);
 
   /* --- the widget --- */
-  CTUI_WM_WINLIST wl = ctui_wm_winlist_make();
+  CTUI_WM_WINLIST wl = ctui_wm_winlist_make(0);
   load(&k, &wl);
   CTUI_TEST_ASSERT(wl.count == 3 && strcmp(wl.items[2].caption, "steam") == 0,
                    "current desktop only, class stands in for no caption");
@@ -159,14 +159,14 @@ int main(void) {
                    "active row highlighted across, minimized dimmed");
 
   char cmd[256];
-  CTUI_TEST_ASSERT(ctui_wm_winlist_click(&wl, 1, 0, cmd, sizeof cmd) &&
+  CTUI_TEST_ASSERT(ctui_wm_winlist_click(&wl, 1, 0, 0, cmd, sizeof cmd) &&
                        strcmp(cmd, "{\"cmd\":\"window\",\"action\":"
                                    "\"toggle\",\"id\":\"{a}\"}") == 0,
                    "left click toggles");
-  CTUI_TEST_ASSERT(ctui_wm_winlist_click(&wl, 2, 1, cmd, sizeof cmd) &&
+  CTUI_TEST_ASSERT(ctui_wm_winlist_click(&wl, 2, 0, 1, cmd, sizeof cmd) &&
                        strstr(cmd, "\"close\"") && strstr(cmd, "{b}"),
                    "middle click closes");
-  CTUI_TEST_ASSERT(!ctui_wm_winlist_click(&wl, 0, 0, cmd, sizeof cmd),
+  CTUI_TEST_ASSERT(!ctui_wm_winlist_click(&wl, 0, 0, 0, cmd, sizeof cmd),
                    "the title isn't clickable");
 
   CTUI_TEST_ASSERT(ctui_wm_winlist_scroll(&wl, 5) && wl.first == 1 &&
@@ -174,7 +174,7 @@ int main(void) {
                    "scrolling stops with the last item at the bottom");
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 2, "steam") &&
-                       ctui_wm_winlist_click(&wl, 1, 2, cmd, sizeof cmd) &&
+                       ctui_wm_winlist_click(&wl, 1, 0, 2, cmd, sizeof cmd) &&
                        strstr(cmd, "\"minimize\"") && strstr(cmd, "{b}"),
                    "scrolled rows hit the right window, right = minimize");
 
@@ -182,11 +182,60 @@ int main(void) {
   wl.first = 0;
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "zsh") &&
-                       ctui_wm_winlist_click(&wl, 0, 0, cmd, sizeof cmd) &&
+                       ctui_wm_winlist_click(&wl, 0, 0, 0, cmd, sizeof cmd) &&
                        strstr(cmd, "{a}"),
                    "no title row with title \"\"");
   ctui_app_free(&app);
   ctui_screen_free(screen);
+
+  /* --- row mode ("tasks") --- */
+  CTUI_WM_WINLIST row = ctui_wm_winlist_make(1);
+  load(&k, &row);
+  rows = 1;
+  cols = 30;
+  screen = ctui_screen_create(rows, cols);
+  w = ctui_widget_make(0, 0, 0, 0, &row, ctui_wm_winlist_render, fill_layout);
+  widgets[0] = &w;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0,
+                                          " zsh — kitty   Zen 2   steam "),
+                   "one padded label per window, no title");
+  CTUI_TEST_ASSERT(screen->cells[0].bg == CTUI_COLOR_CYAN &&
+                       screen->cells[12].bg == CTUI_COLOR_CYAN &&
+                       screen->cells[13].bg != CTUI_COLOR_CYAN &&
+                       screen->cells[15].fg == CTUI_COLOR_BLUE,
+                   "active label highlighted with its padding, minimized dim");
+  CTUI_TEST_ASSERT(ctui_wm_winlist_click(&row, 0, 16, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "{b}") &&
+                       !ctui_wm_winlist_click(&row, 0, 13, 0, cmd, sizeof cmd),
+                   "hits by column, gaps miss");
+  CTUI_TEST_ASSERT(ctui_wm_winlist_cycle(&row, 1, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"activate\"") && strstr(cmd, "{b}") &&
+                       ctui_wm_winlist_cycle(&row, -1, cmd, sizeof cmd) &&
+                       strstr(cmd, "{c}"),
+                   "wheel cycles from the active window, wrapping");
+  row.use_class = 1;
+  row.max_width = 3;
+  load(&k, &row);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, " kit   zen   ste "),
+                   "labels by class, cut to max_width");
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+
+  row.use_class = 0;
+  row.max_width = 24;
+  cols = 20;
+  screen = ctui_screen_create(rows, cols);
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, " zsh — kitty  +2") &&
+                       !ctui_wm_winlist_click(&row, 0, 15, 0, cmd, sizeof cmd),
+                   "what doesn't fit becomes +N, which isn't clickable");
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+  ctui_wm_winlist_clear(&row);
 
   /* --- removal, reset --- */
   g_changes = 0;

@@ -19,7 +19,7 @@ containers, and `terminal`, a multiplexer of real kitty windows with a
 ctui tab strip on every tab. Phase 4 is done: the notification server
 (popups plus a `notifications` history widget), the system tray (a
 `tray` widget with the items' menus) and the OSD. Phase 5 has started:
-`windowlist` (via a KWin script bridge) exists, and the rest of the
+`windowlist` and `tasks` (via a KWin script bridge) exist, and the rest of the
 widgets aren't built yet, so `config.example.json` uses a text
 placeholder for the weather. Needs libsystemd (sd-bus) as well as `../ctui`.
 
@@ -155,6 +155,12 @@ Middle = close, right = minimize, wheel = scroll. Settings: `screen`
 (`"all"`, `"this"` = the zone's own output, or an output name), `desktop`
 (`"current"` or `"all"`), `title` (`"windows"`, `""` drops the row), `fg`,
 `bg`, `active_fg`, `active_bg`, `dim_fg`, `title_fg`.
+
+`"widget": "tasks"` shows the same windows as a dock row: one padded
+label per window, with `+N` at the end for whatever doesn't fit. The mouse
+does the same as in the list, except the wheel activates the next/previous
+window. Settings: the filters and colors above (no title), plus `label`
+(`"caption"` or `"class"`) and `max_width` (24 columns per label).
 
 The bridge is a KWin script the supervisor writes to
 `$XDG_RUNTIME_DIR/ctui-wm/kwin-bridge.js` and loads as `ctui-wm` over

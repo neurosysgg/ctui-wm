@@ -7,8 +7,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-CTUI_WM_WINLIST ctui_wm_winlist_make(void) {
-  return (CTUI_WM_WINLIST){.title = "windows",
+CTUI_WM_WINLIST ctui_wm_winlist_make(int row_mode) {
+  return (CTUI_WM_WINLIST){.row_mode = row_mode,
+                           .max_width = 24,
+                           .title = row_mode ? NULL : "windows",
                            .fg = CTUI_COLOR_DEFAULT,
                            .bg = CTUI_COLOR_DEFAULT,
                            .active_fg = CTUI_COLOR_BLACK,
@@ -22,6 +24,7 @@ void ctui_wm_winlist_clear(CTUI_WM_WINLIST *wl) {
   for (int i = 0; i < wl->count; i++) {
     free(wl->items[i].id);
     free(wl->items[i].caption);
+    free(wl->items[i].cls);
   }
   free(wl->items);
   wl->items = NULL;
@@ -67,12 +70,12 @@ int ctui_wm_winlist_load(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *msg) {
     }
     const char *caption =
         ctui_wm_json_str(ctui_wm_json_get(w, "caption"), "");
-    if (!*caption) {
-      caption = ctui_wm_json_str(ctui_wm_json_get(w, "class"), "?");
-    }
+    const char *cls = ctui_wm_json_str(ctui_wm_json_get(w, "class"), "");
     CTUI_WM_WINLIST_ITEM *item = &wl->items[wl->count++];
     item->id = strdup(id);
-    item->caption = strdup(caption);
+    /* each stands in for the other when empty */
+    item->caption = strdup(*caption ? caption : *cls ? cls : "?");
+    item->cls = strdup(*cls ? cls : item->caption);
     item->minimized =
         ctui_wm_json_bool(ctui_wm_json_get(w, "minimized"), 0);
   }
@@ -82,11 +85,73 @@ int ctui_wm_winlist_load(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *msg) {
   return 1;
 }
 
+static void colors(const CTUI_WM_WINLIST *wl, const CTUI_WM_WINLIST_ITEM *item,
+                   unsigned char *fg, unsigned char *bg) {
+  int active = wl->active && strcmp(item->id, wl->active) == 0;
+  *fg = active ? wl->active_fg : item->minimized ? wl->dim_fg : wl->fg;
+  *bg = active ? wl->active_bg : wl->bg;
+}
+
+/* row mode: " label " per window, one column apart, then "+N" for the
+ * windows that didn't fit */
+static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                       CTUI_WM_WINLIST *wl) {
+  int widths[CTUI_WM_WINLIST_MAX_HITS];
+  size_t bytes[CTUI_WM_WINLIST_MAX_HITS];
+  int ends[CTUI_WM_WINLIST_MAX_HITS]; /* column after entry i */
+  int n = 0, end = 0;
+  for (int i = 0; i < wl->count && n < CTUI_WM_WINLIST_MAX_HITS; i++) {
+    const CTUI_WM_WINLIST_ITEM *item = &wl->items[i];
+    int w;
+    bytes[n] = ctui_utf8_prefix(wl->use_class ? item->cls : item->caption,
+                                wl->max_width, &w);
+    int e = end + (n ? 1 : 0) + w + 2;
+    if (e > self->w) {
+      break;
+    }
+    widths[n] = w;
+    ends[n++] = end = e;
+  }
+  char more[16] = "";
+  while (n < wl->count) {
+    snprintf(more, sizeof more, "+%d", wl->count - n);
+    if (!n || ends[n - 1] + 1 + (int)strlen(more) <= self->w) {
+      break;
+    }
+    n--;
+  }
+  int row = (self->h - 1) / 2;
+  for (int k = 0; k < n; k++) {
+    const CTUI_WM_WINLIST_ITEM *item = &wl->items[k];
+    int col0 = ends[k] - widths[k] - 2;
+    unsigned char fg, bg;
+    colors(wl, item, &fg, &bg);
+    const char *text = wl->use_class ? item->cls : item->caption;
+    char label[bytes[k] + 1];
+    memcpy(label, text, bytes[k]);
+    label[bytes[k]] = '\0';
+    ctui_widget_putc(self, comp, row, col0, ' ', fg, bg);
+    ctui_widget_puts(self, comp, row, col0 + 1, label, fg, bg);
+    ctui_widget_putc(self, comp, row, ends[k] - 1, ' ', fg, bg);
+    wl->hits[wl->hit_count++] =
+        (CTUI_WM_WINLIST_HIT){.col0 = col0, .col1 = ends[k], .item = k};
+  }
+  if (n < wl->count) {
+    ctui_widget_puts(self, comp, row, n ? ends[n - 1] + 1 : 0, more,
+                     wl->dim_fg, wl->bg);
+  }
+}
+
 void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_WINLIST *wl = self->widget_data;
   wl->top = 0;
   wl->rows = 0;
+  wl->hit_count = 0;
   if (self->w <= 0 || self->h <= 0) {
+    return;
+  }
+  if (wl->row_mode) {
+    render_row(self, comp, wl);
     return;
   }
   if (wl->title && *wl->title) {
@@ -99,10 +164,8 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   for (int r = 0; r < wl->rows && wl->first + r < wl->count; r++) {
     const CTUI_WM_WINLIST_ITEM *item = &wl->items[wl->first + r];
     int active = wl->active && strcmp(item->id, wl->active) == 0;
-    unsigned char fg = active ? wl->active_fg
-                       : item->minimized ? wl->dim_fg
-                                         : wl->fg;
-    unsigned char bg = active ? wl->active_bg : wl->bg;
+    unsigned char fg, bg;
+    colors(wl, item, &fg, &bg);
     int width;
     size_t bytes = ctui_utf8_prefix(item->caption, self->w, &width);
     char line[bytes + 1];
@@ -117,21 +180,54 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
-int ctui_wm_winlist_click(const CTUI_WM_WINLIST *wl, int row, int button,
-                          char *out, size_t cap) {
-  static const char *const actions[] = {"toggle", "close", "minimize"};
-  int i = wl->first + row - wl->top;
-  if (row < wl->top || row - wl->top >= wl->rows || i >= wl->count ||
-      button < 0 || button > 2) {
-    return 0;
-  }
+static void command(const char *action, const char *id, char *out,
+                    size_t cap) {
   CTUI_WM_BUF b = {0};
   ctui_wm_buf_printf(&b, "{\"cmd\":\"window\",\"action\":\"%s\",\"id\":",
-                     actions[button]);
-  ctui_wm_json_quote(&b, wl->items[i].id);
+                     action);
+  ctui_wm_json_quote(&b, id);
   ctui_wm_buf_add(&b, "}", 1);
   snprintf(out, cap, "%s", b.s);
   free(b.s);
+}
+
+int ctui_wm_winlist_click(const CTUI_WM_WINLIST *wl, int row, int col,
+                          int button, char *out, size_t cap) {
+  static const char *const actions[] = {"toggle", "close", "minimize"};
+  if (button < 0 || button > 2) {
+    return 0;
+  }
+  int i = -1;
+  if (wl->row_mode) {
+    for (int h = 0; h < wl->hit_count; h++) {
+      if (col >= wl->hits[h].col0 && col < wl->hits[h].col1) {
+        i = wl->hits[h].item;
+      }
+    }
+  } else if (row >= wl->top && row - wl->top < wl->rows) {
+    i = wl->first + row - wl->top;
+  }
+  if (i < 0 || i >= wl->count) {
+    return 0;
+  }
+  command(actions[button], wl->items[i].id, out, cap);
+  return 1;
+}
+
+int ctui_wm_winlist_cycle(const CTUI_WM_WINLIST *wl, int delta, char *out,
+                          size_t cap) {
+  if (!wl->count) {
+    return 0;
+  }
+  int at = -1;
+  for (int i = 0; wl->active && i < wl->count; i++) {
+    if (strcmp(wl->items[i].id, wl->active) == 0) {
+      at = i;
+    }
+  }
+  int i = at < 0 ? (delta > 0 ? 0 : wl->count - 1)
+                 : ((at + delta) % wl->count + wl->count) % wl->count;
+  command("activate", wl->items[i].id, out, cap);
   return 1;
 }
 
@@ -158,16 +254,22 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
+  char cmd[512];
   if (m->action == CTUI_MOUSE_SCROLL_UP || m->action == CTUI_MOUSE_SCROLL_DOWN) {
-    return ctui_wm_winlist_scroll(
-        wl, m->action == CTUI_MOUSE_SCROLL_DOWN ? 1 : -1);
+    int delta = m->action == CTUI_MOUSE_SCROLL_DOWN ? 1 : -1;
+    if (!wl->row_mode) {
+      return ctui_wm_winlist_scroll(wl, delta);
+    }
+    if (ctui_wm_winlist_cycle(wl, delta, cmd, sizeof cmd)) {
+      ctui_wm_hubconn_send(&wl->conn, cmd);
+    }
+    return 0;
   }
   if (m->action != CTUI_MOUSE_PRESS) {
     return 0;
   }
-  char cmd[512];
-  if (ctui_wm_winlist_click(wl, m->row - self->y, m->button, cmd,
-                            sizeof cmd)) {
+  if (ctui_wm_winlist_click(wl, m->row - self->y, m->col - self->x,
+                            m->button, cmd, sizeof cmd)) {
     ctui_wm_hubconn_send(&wl->conn, cmd);
   }
   return 0;
