@@ -560,8 +560,13 @@ step, not a current requirement.
 
 - `src/main.c`: CLI (`ctui-wm` / `check` / `zone` / `popup` / `ctl` /
   `clipboard` / `launcher`, ...)
-- `src/super.c`: the supervisor (spawn/restart/reload, `kitten panel`
-  argv)
+- `src/super.c`: the supervisor's main loop and hub dispatch; the rest
+  of it is split by service behind the private `src/super_internal.h`:
+  `super_zones.c` (spawn/restart/reload, `kitten panel` argv),
+  `super_overlay.c` (popups in a zone's kitty), `super_notify.c`
+  (notifications, OSD), `super_tray.c` (tray, its menus, icon cache),
+  `super_services.c` (KWin, MPRIS, volume, network, battery,
+  bluetooth), `super_devices.c`, `super_clip.c`, `super_launcher.c`
 - `src/zone.c`: the zone process, widget registry and builders
 - `src/kittyctl.c`: kitty remote-control client (the wire protocol, in C)
 - `src/mux.c`: the terminal multiplexer's model (from kitty's `ls`) and
