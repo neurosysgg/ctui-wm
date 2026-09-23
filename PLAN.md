@@ -14,7 +14,8 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5-7 | not started |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll) and the `windowlist` widget, verified live on DP-1 with the user clicking. Rest: see Handoff |
+| 6-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
 Makefile doesn't link `-lm`, which ctui's border widget has needed
@@ -455,6 +456,16 @@ plasmashell back.
   level at a time, drill-down instead of cascading submenus, since each
   cascade would be another os-panel. The popup closes on focus-out, so
   it has to take focus when it opens.
+- 2026-09-23 (session 7): the **KWin bridge is a script plus a long
+  poll**. The supervisor exports `org.ctuiwm.KWin` (`Event(s)`, `Poll() ->
+  s`) on its *unique* name, which it writes into the generated script
+  (`callDBus` takes unique names fine). Events are JSON strings, so the bus
+  side is two methods, not a mirrored object model. KWin scripts can't
+  export methods, so commands go back as replies to a pending `Poll()`,
+  and an empty reply every 20 s keeps it alive (KWin's call timeout is
+  25 s, and on an error it never calls the callback, which would end the
+  chain). Rejected: a one-shot script per command (write, load, run,
+  unload: 4 round-trips and a file per click).
 - 2026-09-23: zones have a `"type"` (`desktop` | `dock` | `normal`),
   passed as the layer-shell namespace. Default: `desktop` on
   background/bottom layers, `dock` on top/overlay. Popups (phase 4)
@@ -478,11 +489,18 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, session 6: **phase 4 is done**. Notifications
-(session 4), the SNI tray host and the OSD (session 5), tray menus
-(session 6, see "Phase 4 tray menus" below), and the phase-end bench
-(`mem.jsonl`, see "Resource usage"). **Next: phase 5** (widget parity),
-or phase 3 polish as real use demands (Next steps 2).
+State as of 2026-09-23, session 7: **phase 5 has started**. The KWin
+bridge and the `windowlist` widget are done (see "Phase 5 window list"
+below). Phase 4 is done: notifications (session 4), the SNI tray host and
+the OSD (session 5), tray menus (session 6), and the phase-end bench
+(`mem.jsonl`, see "Resource usage"). **Next, phase 5 continued**, in
+this suggested order: the `tasks` dock row (same bridge data, laid out
+in a row), MPRIS media, volume (`pactl subscribe` + `wpctl`), weather
+(a `curl` child in the zone), then network/battery/bluetooth/kdeconnect,
+then icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
+tray, window list and tasks. Clipboard history needs a klipper
+replacement and is the largest piece; it goes last. Phase 3 polish
+(Next steps 2) stays open, to be done as real use demands.
 
 ### Phase 3: what exists (all verified live on DP-1)
 
@@ -837,6 +855,45 @@ Fixes that came out of it (all in place):
   entries), firewall-applet (checkboxes), Mullvad (Electron) and
   plasmashell's microphone menu all render and work.
   `tools/sni_item.py --menu` fakes a menu with every entry kind.
+
+### Phase 5 window list: what exists (session 7, verified)
+
+- `src/kwin.c` (supervisor, on with a top-level `"windows": {}`): writes
+  `$XDG_RUNTIME_DIR/ctui-wm/kwin-bridge.js` with its unique bus name
+  baked in, then does `unloadScript("ctui-wm")` (replacing a crashed
+  predecessor's script) -> `loadScript(path, "ctui-wm")` -> `/Scripting/
+  Script<id> run`, all async. On exit it does a synchronous `unloadScript`
+  (1 s cap). No KWin on the bus (dbus-run-session) is only logged.
+- The script reports only **taskbar windows** (`normalWindow &&
+  !skipTaskbar`): our zones and popups are layer surfaces and never show
+  up. `{"ev":"reset"}` first, then one `window` event per window (full
+  record: id = `internalId` "{uuid}", caption, class, app =
+  desktopFileName, output name, desktops ids (`[]` = all), minimized,
+  pid), `remove`, `active` (only for taskbar windows, so a zone taking
+  focus on a click doesn't clear it), `desktop`. Per-window signals:
+  caption/minimized/output/desktops/onAllDesktops/skipTaskbar/
+  desktopFileName changed.
+- Commands: `{"cmd":"window","action":"toggle"|"activate"|"minimize"|
+  "close","id"}` from the hub, queued (16) until the script's `Poll()`.
+  `toggle` minimizes if the window is the script's `last` active taskbar
+  window, is on the current desktop and isn't minimized. Otherwise it
+  un-minimizes and sets `workspace.activeWindow`.
+- Hub role `windows` gets `{"windows":[...],"active","desktop"}`
+  snapshots, throttled to one per 150 ms (`CTUI_WM_WINDOWS_MIN_MS`): a
+  spinner in a window title changes it several times a second.
+  Measured with one: supervisor and zone at 0 CPU-s after 76 s.
+- `src/widgets/winlist.c` (`"widget": "windowlist"`), see the README.
+  Filters (`screen`, `desktop`) are applied in the widget, so every list
+  gets the same snapshot.
+- Verified live on DP-1 (session 7): the listing, both filters, a Poll
+  re-arriving after the 20 s keepalive, clean unload on SIGTERM, a stale
+  `ctui-wm` script replaced on start, and the user clicked through
+  activate / minimize-the-active / restore / close.
+- KWin 6.7 scripting facts: `workspace.windowList()`, `windowAdded/
+  Removed/Activated`, `currentDesktop(.id)`, `activeWindow` is writable,
+  `window.output.name`, `window.desktops[].id`, `closeWindow()`.
+  `console.info` from a script lands in `journalctl --user` under
+  kwin_wayland.
 
 ### Idea from the os-panel finding (not planned yet)
 

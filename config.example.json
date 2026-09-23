@@ -27,11 +27,15 @@
             "children": [
               { "widget": "clock", "format": "%a %d %b  %H:%M", "fg": "cyan",
                 "size": 3 },
-              // placeholders until the real widgets land (PLAN.md phase 5)
-              { "widget": "text", "text": "window list", "size": "45%" },
+              // taskbar windows via KWin (needs "windows" below): click =
+              // activate/minimize, middle-click = close, right = minimize.
+              // "screen": "all" | "this" | "<output>", "desktop": "current"
+              // | "all"
+              { "widget": "windowlist", "size": "45%" },
               // history of the notification server below (click = default
               // action, middle-click = dismiss, "clear" = all)
               { "widget": "notifications", "size": "30%" },
+              // placeholder until the weather widget lands (PLAN.md phase 5)
               { "widget": "text", "text": "weather" },
             ],
           },
@@ -95,6 +99,9 @@
   },
   // the volume/brightness/layout OSD kded6 asks plasmashell for. Only
   // active while plasmashell's unit is down (it's plasmashell's bus name).
+  // run the KWin bridge that "windowlist" widgets show (a KWin script
+  // the supervisor loads over DBus)
+  "windows": {},
   "osd": {
     "screen": "DP-1",
     // "width": "400px", "margin": "12%", "timeout": 1500,

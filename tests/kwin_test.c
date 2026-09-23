@@ -1,0 +1,204 @@
+/* The KWin bridge's store (kwin.c) fed script events without a bus, its
+ * command queue, the generated script, and the window list widget
+ * (widgets/winlist.c) filtering, rendering and hit-testing its JSON. The
+ * bus side and the script itself run against the live KWin (see
+ * PLAN.md). */
+#include "kwin.h"
+#include "widgets/winlist.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+static int g_changes;
+static void count_change(CTUI_WM_KWIN *k, void *userdata) {
+  (void)k;
+  (void)userdata;
+  g_changes++;
+}
+
+static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->w = comp->cols;
+  self->h = comp->rows;
+}
+
+static int event(CTUI_WM_KWIN *k, const char *json) {
+  char err[128];
+  CTUI_WM_JSON *ev = ctui_wm_json_parse(json, err, sizeof err);
+  int changed = ctui_wm_kwin_event(k, ev);
+  ctui_wm_json_free(ev);
+  return changed;
+}
+
+static void load(const CTUI_WM_KWIN *k, CTUI_WM_WINLIST *wl) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_kwin_json(k, &b);
+  char err[128];
+  CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
+                   "windows JSON parses and is one line");
+  CTUI_TEST_ASSERT(ctui_wm_winlist_load(wl, msg), "widget takes the snapshot");
+  ctui_wm_json_free(msg);
+  free(b.s);
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+
+  /* --- the store --- */
+  CTUI_WM_KWIN k;
+  ctui_wm_kwin_init(&k);
+  k.changed = count_change;
+  event(&k, "{\"ev\":\"reset\"}");
+  CTUI_TEST_ASSERT(g_changes == 0, "reset of an empty store changes nothing");
+  CTUI_TEST_ASSERT(
+      event(&k, "{\"ev\":\"window\",\"id\":\"{a}\",\"caption\":\"zsh — "
+                "kitty\",\"class\":\"kitty\",\"app\":\"kitty\",\"output\":"
+                "\"DP-1\",\"desktops\":[\"d1\"],\"minimized\":false,\"pid\":"
+                "10}") &&
+          event(&k, "{\"ev\":\"window\",\"id\":\"{b}\",\"caption\":\"Zen\","
+                    "\"class\":\"zen\",\"output\":\"HDMI-A-1\",\"desktops\":"
+                    "[\"d1\"],\"minimized\":true}") &&
+          event(&k, "{\"ev\":\"window\",\"id\":\"{c}\",\"caption\":\"\","
+                    "\"class\":\"steam\",\"output\":\"DP-1\",\"desktops\":[]"
+                    "}") &&
+          event(&k, "{\"ev\":\"window\",\"id\":\"{d}\",\"caption\":\"other "
+                    "desk\",\"output\":\"DP-1\",\"desktops\":[\"d2\"]}") &&
+          k.count == 4 && g_changes == 4,
+      "windows get added, each a change");
+  CTUI_TEST_ASSERT(
+      !event(&k, "{\"ev\":\"window\",\"id\":\"{b}\",\"caption\":\"Zen\","
+                 "\"class\":\"zen\",\"output\":\"HDMI-A-1\",\"desktops\":"
+                 "[\"d1\"],\"minimized\":true}") &&
+          g_changes == 4,
+      "an identical update is no change");
+  CTUI_TEST_ASSERT(
+      event(&k, "{\"ev\":\"window\",\"id\":\"{b}\",\"caption\":\"Zen 2\","
+                "\"class\":\"zen\",\"output\":\"HDMI-A-1\",\"desktops\":"
+                "[\"d1\"],\"minimized\":true}") &&
+          strcmp(ctui_wm_kwin_find(&k, "{b}")->caption, "Zen 2") == 0 &&
+          k.windows[1].id == ctui_wm_kwin_find(&k, "{b}")->id,
+      "an update changes the window in place");
+  CTUI_TEST_ASSERT(event(&k, "{\"ev\":\"active\",\"id\":\"{a}\"}") &&
+                       event(&k, "{\"ev\":\"desktop\",\"id\":\"d1\"}") &&
+                       !event(&k, "{\"ev\":\"desktop\",\"id\":\"d1\"}"),
+                   "active window and desktop");
+  CTUI_TEST_ASSERT(!event(&k, "{\"ev\":\"remove\",\"id\":\"{zz}\"}") &&
+                       !event(&k, "{\"ev\":\"window\"}") &&
+                       !event(&k, "{\"ev\":\"bogus\",\"id\":\"x\"}"),
+                   "unknown ids, missing ids and unknown events are no-ops");
+  CTUI_TEST_ASSERT(ctui_wm_kwin_find(&k, "{c}")->desktop_count == 0 &&
+                       ctui_wm_kwin_find(&k, "{a}")->pid == 10,
+                   "desktops and pid kept");
+
+  CTUI_WM_BUF b = {0};
+  ctui_wm_kwin_json(&k, &b);
+  CTUI_TEST_ASSERT(strstr(b.s, "\"caption\":\"zsh \\u2014 kitty\"") &&
+                       strstr(b.s, "\"desktops\":[\"d1\"],\"minimized\":true") &&
+                       strstr(b.s, "\"active\":\"{a}\",\"desktop\":\"d1\"}"),
+                   "JSON: ASCII-escaped captions, desktops, active/desktop");
+  free(b.s);
+
+  /* --- commands --- */
+  char *line;
+  CTUI_TEST_ASSERT(ctui_wm_kwin_command(&k, "toggle", "{a}") == 0 &&
+                       ctui_wm_kwin_command(&k, "close", "{b}") == 0 &&
+                       k.queued == 2,
+                   "commands queue while nobody polls");
+  line = k.queue[0];
+  CTUI_TEST_ASSERT(strcmp(line, "{\"action\":\"toggle\",\"id\":\"{a}\"}") == 0,
+                   "a command is a JSON line for the script");
+  CTUI_TEST_ASSERT(ctui_wm_kwin_command(&k, "explode", "{a}") == -1 &&
+                       ctui_wm_kwin_command(&k, "close", "{nope}") == -1 &&
+                       k.queued == 2,
+                   "unknown actions and windows are refused");
+  CTUI_TEST_ASSERT(ctui_wm_kwin_next_ms(&k, 0) == -1,
+                   "no poll pending, no deadline");
+
+  /* --- the script --- */
+  b = (CTUI_WM_BUF){0};
+  ctui_wm_kwin_script(&b, ":1.42");
+  CTUI_TEST_ASSERT(strstr(b.s, "const SVC = \":1.42\"") &&
+                       strstr(b.s, "\"/org/ctuiwm/KWin\"") &&
+                       strstr(b.s, "\"Poll\"") && !strstr(b.s, "%s"),
+                   "script calls back to the given name");
+  free(b.s);
+
+  /* --- the widget --- */
+  CTUI_WM_WINLIST wl = ctui_wm_winlist_make();
+  load(&k, &wl);
+  CTUI_TEST_ASSERT(wl.count == 3 && strcmp(wl.items[2].caption, "steam") == 0,
+                   "current desktop only, class stands in for no caption");
+  wl.all_desktops = 1;
+  load(&k, &wl);
+  CTUI_TEST_ASSERT(wl.count == 4, "all desktops on request");
+  wl.all_desktops = 0;
+  wl.screen = "DP-1";
+  load(&k, &wl);
+  CTUI_TEST_ASSERT(wl.count == 2 && strcmp(wl.items[0].id, "{a}") == 0,
+                   "screen filter");
+  wl.screen = NULL;
+  load(&k, &wl);
+
+  int rows = 3, cols = 20;
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  CTUI_WIDGET w = ctui_widget_make(0, 0, 0, 0, &wl, ctui_wm_winlist_render,
+                                   fill_layout);
+  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "windows  3") &&
+                       ctui_test_row_contains(screen, 1, "zsh — kitty") &&
+                       ctui_test_row_contains(screen, 2, "Zen 2"),
+                   "title with count, then one caption per row");
+  CTUI_TEST_ASSERT(screen->cells[1 * cols + cols - 1].bg == CTUI_COLOR_CYAN &&
+                       screen->cells[2 * cols].fg == CTUI_COLOR_BLUE,
+                   "active row highlighted across, minimized dimmed");
+
+  char cmd[256];
+  CTUI_TEST_ASSERT(ctui_wm_winlist_click(&wl, 1, 0, cmd, sizeof cmd) &&
+                       strcmp(cmd, "{\"cmd\":\"window\",\"action\":"
+                                   "\"toggle\",\"id\":\"{a}\"}") == 0,
+                   "left click toggles");
+  CTUI_TEST_ASSERT(ctui_wm_winlist_click(&wl, 2, 1, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"close\"") && strstr(cmd, "{b}"),
+                   "middle click closes");
+  CTUI_TEST_ASSERT(!ctui_wm_winlist_click(&wl, 0, 0, cmd, sizeof cmd),
+                   "the title isn't clickable");
+
+  CTUI_TEST_ASSERT(ctui_wm_winlist_scroll(&wl, 5) && wl.first == 1 &&
+                       !ctui_wm_winlist_scroll(&wl, 1),
+                   "scrolling stops with the last item at the bottom");
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 2, "steam") &&
+                       ctui_wm_winlist_click(&wl, 1, 2, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"minimize\"") && strstr(cmd, "{b}"),
+                   "scrolled rows hit the right window, right = minimize");
+
+  wl.title = "";
+  wl.first = 0;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "zsh") &&
+                       ctui_wm_winlist_click(&wl, 0, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "{a}"),
+                   "no title row with title \"\"");
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+
+  /* --- removal, reset --- */
+  g_changes = 0;
+  CTUI_TEST_ASSERT(event(&k, "{\"ev\":\"remove\",\"id\":\"{a}\"}") &&
+                       k.count == 3 && strcmp(k.windows[0].id, "{b}") == 0,
+                   "remove keeps the order of the rest");
+  CTUI_TEST_ASSERT(event(&k, "{\"ev\":\"reset\"}") && k.count == 0 &&
+                       !k.active && k.desktop,
+                   "reset drops windows and active, keeps the desktop");
+  ctui_wm_winlist_clear(&wl);
+  ctui_wm_kwin_free(&k);
+  CTUI_TEST_ASSERT(k.count == 0 && k.windows == NULL && k.queued == 0,
+                   "free resets the store and the queue");
+  return ctui_test_summary();
+}

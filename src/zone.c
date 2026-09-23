@@ -10,6 +10,7 @@
 #include "widgets/osdview.h"
 #include "widgets/tabstrip.h"
 #include "widgets/traybar.h"
+#include "widgets/winlist.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -339,11 +340,44 @@ static CTUI_WIDGET *build_tray(const CTUI_WM_JSON *s, char *err, size_t cap) {
   return w;
 }
 
+/* --- "windowlist": KWin's taskbar windows (widgets/winlist.h) --- */
+
+static CTUI_WIDGET *build_windowlist(const CTUI_WM_JSON *s, char *err,
+                                     size_t cap) {
+  CTUI_WM_WINLIST *wl = malloc(sizeof(*wl));
+  *wl = ctui_wm_winlist_make();
+  const char *screen = ctui_wm_json_str(ctui_wm_json_get(s, "screen"), "all");
+  wl->screen = strcmp(screen, "all") == 0    ? NULL
+               : strcmp(screen, "this") == 0 ? g_screen
+                                             : screen;
+  const char *desktop =
+      ctui_wm_json_str(ctui_wm_json_get(s, "desktop"), "current");
+  if (strcmp(desktop, "current") != 0 && strcmp(desktop, "all") != 0) {
+    snprintf(err, cap, "windowlist: \"desktop\" is \"current\" or \"all\"");
+    free(wl);
+    return NULL;
+  }
+  wl->all_desktops = strcmp(desktop, "all") == 0;
+  wl->title = ctui_wm_json_str(ctui_wm_json_get(s, "title"), wl->title);
+  wl->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), wl->fg);
+  wl->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), wl->bg);
+  wl->active_fg = ctui_wm_color(ctui_wm_json_get(s, "active_fg"),
+                                wl->active_fg);
+  wl->active_bg = ctui_wm_color(ctui_wm_json_get(s, "active_bg"),
+                                wl->active_bg);
+  wl->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), wl->dim_fg);
+  wl->title_fg = ctui_wm_color(ctui_wm_json_get(s, "title_fg"), wl->title_fg);
+  CTUI_WIDGET *w = new_widget(wl, ctui_wm_winlist_render);
+  ctui_wm_after_init(w, ctui_wm_winlist_setup);
+  return w;
+}
+
 static const struct {
   const char *name;
   CTUI_WM_BUILDER build;
 } g_builders[] = {
     {"notifications", build_notifications}, {"tray", build_tray},
+    {"windowlist", build_windowlist},
     {"text", build_text},     {"label", build_label},
     {"clock", build_clock},   {"column", build_column},
     {"row", build_row},       {"terminal", build_terminal},

@@ -76,6 +76,7 @@ typedef struct {
   int tray; /* a top-level "tray" object: be a system tray host (tray.h) */
   const CTUI_WM_JSON *tray_menu; /* its "menu" object (the popup's colors) */
   CTUI_WM_OSD_CFG osd;
+  int windows; /* a top-level "windows" object: run the KWin bridge (kwin.h) */
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;

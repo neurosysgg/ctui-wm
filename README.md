@@ -18,10 +18,10 @@ Widgets: `clock`, `label`, `text`, the `column`/`row` layout
 containers, and `terminal`, a multiplexer of real kitty windows with a
 ctui tab strip on every tab. Phase 4 is done: the notification server
 (popups plus a `notifications` history widget), the system tray (a
-`tray` widget with the items' menus) and the OSD. The phase-5 widgets
-aren't built yet, so
-`config.example.json` uses text placeholders where they'll go. Needs
-libsystemd (sd-bus) as well as `../ctui`.
+`tray` widget with the items' menus) and the OSD. Phase 5 has started:
+`windowlist` (via a KWin script bridge) exists, and the rest of the
+widgets aren't built yet, so `config.example.json` uses a text
+placeholder for the weather. Needs libsystemd (sd-bus) as well as `../ctui`.
 
 ## Build and try
 
@@ -144,6 +144,25 @@ DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) busctl --user call org.kde.plasmashell 
   /org/kde/osdService org.kde.osdService volumeChanged ii 60 100
 ```
 
+### Window list
+
+A top-level `"windows": {}` starts the KWin bridge, and a `"widget":
+"windowlist"` shows the taskbar windows (normal ones not skipping the
+taskbar) one caption per row, under a title row with their count. The
+active window is highlighted, and minimized ones are dimmed.
+Left-click activates a window, or minimizes it if it's the active one.
+Middle = close, right = minimize, wheel = scroll. Settings: `screen`
+(`"all"`, `"this"` = the zone's own output, or an output name), `desktop`
+(`"current"` or `"all"`), `title` (`"windows"`, `""` drops the row), `fg`,
+`bg`, `active_fg`, `active_bg`, `dim_fg`, `title_fg`.
+
+The bridge is a KWin script the supervisor writes to
+`$XDG_RUNTIME_DIR/ctui-wm/kwin-bridge.js` and loads as `ctui-wm` over
+`org.kde.KWin /Scripting`. KWin only lives on the real session bus, so the
+window list stays empty under `dbus-run-session`. Check with
+`qdbus6 org.kde.KWin /Scripting isScriptLoaded ctui-wm`. The supervisor
+unloads it on exit, and a new supervisor replaces one left behind by a crash.
+
 ### The `terminal` zone
 
 A `"widget": "terminal"` zone is a multiplexer made of real kitty
@@ -194,6 +213,8 @@ step, not a current requirement.
 - `src/bus.c`: sd-bus glue for the supervisor's poll loop
 - `src/notify.c`: the notification store and its DBus server;
   `src/widgets/notelist.c` shows it (history widget and popup)
+- `src/kwin.c`: the KWin bridge (window store, the script, its DBus
+  object); `src/widgets/winlist.c` shows it
 - `src/hub.c`, `src/hubconn.c`: the supervisor's state socket (one JSON
   object per line) and the zone-side client that feeds widgets from it
 - `tests/`: `make test`

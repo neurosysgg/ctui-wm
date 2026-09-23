@@ -7,6 +7,7 @@
 #include "ctui.h"
 #include "hub.h"
 #include "kittyctl.h"
+#include "kwin.h"
 #include "menu.h"
 #include "mux.h"
 #include "notify.h"
@@ -32,6 +33,10 @@
 #define CTUI_WM_MAX_ARGS 128
 /* a zone that dies within this long of starting counts as a crash */
 #define CTUI_WM_CRASH_WINDOW_MS 5000
+/* window list snapshots go out at most this often: a window retitling
+ * itself several times a second (a spinner) would otherwise redraw every
+ * window list as often */
+#define CTUI_WM_WINDOWS_MIN_MS 150
 /* this many crashes in a row and the zone is left down */
 #define CTUI_WM_MAX_CRASHES 5
 
@@ -82,6 +87,12 @@ typedef struct {
    * (re)launch one -- but not before this (monotonic ms), so a launch in
    * flight gets time to connect */
   long popup_not_before;
+  /* the KWin bridge (kwin.h); snapshots are throttled: windows_dirty says
+   * one is owed, windows_sent_ms when the last went out */
+  CTUI_WM_KWIN kwin;
+  int kwin_on;
+  int windows_dirty;
+  long windows_sent_ms;
 } SUPER;
 
 static long now_ms(void) {
@@ -903,6 +914,54 @@ static void tray_apply(SUPER *sv) {
   }
 }
 
+/* --- the window list (KWin bridge) --- */
+
+static void windows_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_kwin_json(&sv->kwin, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "windows", b.s);
+    sv->windows_dirty = 0;
+    sv->windows_sent_ms = now_ms();
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void kwin_changed(CTUI_WM_KWIN *k, void *userdata) {
+  (void)k;
+  SUPER *sv = userdata;
+  sv->windows_dirty = 1;
+}
+
+/* ms until an owed snapshot may go out (-1: none owed) */
+static long windows_due(const SUPER *sv, long now) {
+  if (!sv->windows_dirty) {
+    return -1;
+  }
+  long at = sv->windows_sent_ms + CTUI_WM_WINDOWS_MIN_MS;
+  return at > now ? at - now : 0;
+}
+
+/* starts/stops the KWin bridge to match the config */
+static void kwin_apply(SUPER *sv) {
+  if (sv->cfg->windows && !sv->kwin_on) {
+    if (!sv->bus) {
+      sv->bus = ctui_wm_bus_open();
+    }
+    ctui_wm_kwin_init(&sv->kwin);
+    sv->kwin.changed = kwin_changed;
+    sv->kwin.userdata = sv;
+    sv->kwin_on =
+        sv->bus && ctui_wm_kwin_bus(&sv->kwin, sv->bus, sv->runtime_dir) == 0;
+  } else if (!sv->cfg->windows && sv->kwin_on) {
+    ctui_wm_kwin_free(&sv->kwin);
+    sv->kwin_on = 0;
+    windows_send(sv, -1);
+  }
+}
+
 static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
                    void *userdata) {
   SUPER *sv = userdata;
@@ -936,6 +995,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       free(b.s);
     } else if (strcmp(role, "tray") == 0) {
       tray_send(sv, client);
+    } else if (strcmp(role, "windows") == 0) {
+      windows_send(sv, client);
     } else if (strcmp(role, "menu") == 0) {
       sv->menu_gen[client] = sv->menu.gen;
       sv->menu_not_before = 0;
@@ -946,6 +1007,14 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
   const char *cmd = ctui_wm_json_str(ctui_wm_json_get(msg, "cmd"), "");
   if (strcmp(cmd, "menu") == 0) {
     menu_command(sv, msg);
+    return;
+  }
+  if (strcmp(cmd, "window") == 0) {
+    if (sv->kwin_on) {
+      ctui_wm_kwin_command(
+          &sv->kwin, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
+          ctui_wm_json_str(ctui_wm_json_get(msg, "id"), ""));
+    }
     return;
   }
   if (strcmp(cmd, "tray") == 0) {
@@ -1032,6 +1101,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   notify_apply(&sv);
   tray_apply(&sv);
   osd_apply(&sv);
+  kwin_apply(&sv);
 
   sigset_t mask;
   sigemptyset(&mask);
@@ -1090,6 +1160,17 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       }
     }
 
+    if (sv.kwin_on) {
+      long next = ctui_wm_kwin_next_ms(&sv.kwin, now);
+      long due = windows_due(&sv, now);
+      if (due >= 0 && (next < 0 || due < next)) {
+        next = due;
+      }
+      if (next >= 0 && (timeout < 0 || next < timeout)) {
+        timeout = next;
+      }
+    }
+
     struct pollfd pfds[2 + CTUI_WM_HUB_MAX_CLIENTS + 1];
     int npfd = 0;
     pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
@@ -1114,6 +1195,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
           notify_apply(&sv);
           tray_apply(&sv);
           osd_apply(&sv);
+          kwin_apply(&sv);
         } else {
           ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
                     si.ssi_signo);
@@ -1140,6 +1222,12 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       osd_check(&sv);
     }
     menu_check(&sv);
+    if (sv.kwin_on) {
+      ctui_wm_kwin_tick(&sv.kwin, now);
+      if (windows_due(&sv, now) == 0) {
+        windows_send(&sv, -1);
+      }
+    }
     for (int i = 0; running && i < sv.child_count; i++) {
       CHILD *c = &sv.children[i];
       if (!c->pid && c->respawn_at_ms && now >= c->respawn_at_ms) {
@@ -1157,6 +1245,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   }
   if (sv.osd_on) {
     ctui_wm_osd_free(&sv.osd);
+  }
+  if (sv.kwin_on) {
+    ctui_wm_kwin_free(&sv.kwin);
   }
   if (sv.bus) {
     ctui_wm_bus_close(sv.bus);
