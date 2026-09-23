@@ -14,7 +14,7 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus); all verified live on DP-1 with the user clicking. Rest: see Handoff |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles); all verified live on DP-1 with the user clicking. Rest: see Handoff |
 | 6-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -503,12 +503,11 @@ widget are done (session 7, see "Phase 5 window list" and "Phase 5
 media" below), committed as `b289088`, `0806151`, `1844402`. Session 8
 added `volume` (see "Phase 5 volume", committed as `ea84188`), session 9
 `weather` (see "Phase 5 weather", `01f1c12`), session 10 `network` (see
-"Phase 5 network"). Phase 4 is done: notifications (session 4), the SNI
+"Phase 5 network", `85a88ac`) and `battery` (see "Phase 5 battery"). Phase 4 is done: notifications (session 4), the SNI
 tray host and the OSD (session 5), tray menus (session 6), and the
 phase-end bench (`mem.jsonl`, see "Resource usage"). **Next, phase 5
-continued**, in this suggested order: battery (UPower, on the system bus
-`network` opened; here it's device batteries only, e.g. the mouse's
-`hidpp_battery_0`), bluetooth (bluez), then icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
+continued**, in this suggested order: bluetooth (bluez, on the system
+bus; device batteries already come through UPower), then icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
 tray, window list and tasks. Clipboard history needs a klipper
 replacement and is the largest piece; it goes last. Phase 3 polish
 (Next steps 2) stays open, to be done as real use demands.
@@ -1057,7 +1056,7 @@ Fixes that came out of it (all in place):
 - `src/network.c` (supervisor, on with a top-level `"network": {}`): a
   NetworkManager client on the **system bus** (`ctui_wm_bus_open_system()`,
   a second sd-bus connection in the supervisor's poll loop, `sv->sysbus`).
-  `CTUI_WM_NETWORK_BUS=session` puts it on the session bus instead, for
+  `CTUI_WM_SYSTEM_BUS=session` puts it on the session bus instead, for
   `tools/nm_fake.py` on a private bus.
   - NM has an ObjectManager at `/org/freedesktop`: `GetNameOwner` then
     `GetManagedObjects` (~40 KB here: 6 devices, 15 APs, 6 saved, plus
@@ -1115,6 +1114,48 @@ Fixes that came out of it (all in place):
   `kscreen-doctor -j` hangs without the real runtime dir (blocking
   `popen`). Use the real one and a scratch `XDG_STATE_HOME`, as CLAUDE.md
   says.
+
+### Phase 5 battery: what exists (session 10, verified)
+
+- `src/battery.c` (supervisor, on with a top-level `"battery": {}`), on
+  `sv->sysbus` like network. `CTUI_WM_SYSTEM_BUS=session` (now handled in
+  `ctui_wm_bus_open_system()` for every system-bus client; it was
+  `CTUI_WM_NETWORK_BUS` for a moment) runs it against
+  `tools/upower_fake.py`.
+  - UPower: `GetNameOwner`, `GetAll` of the manager (OnBattery),
+    `EnumerateDevices` + a `GetAll` per device, then `DeviceAdded/Removed`
+    and `PropertiesChanged`. EnumerateDevices doesn't list DisplayDevice
+    (the composite), so it's never shown. Here: just the mouse
+    (`hidpp_battery_0`, "Logitech PRO X 2", Type 5).
+  - power-profiles-daemon (`org.freedesktop.UPower.PowerProfiles`,
+    `/org/freedesktop/UPower/PowerProfiles`): ActiveProfile, Profiles
+    (`aa{sv}`, the "Profile" key), PerformanceDegraded. Set ActiveProfile
+    (interactive polkit allowed) switches it. Here: power-saver, balanced,
+    performance (active).
+  - Both names are under `org.freedesktop.UPower` and both paths under
+    `/org/freedesktop/UPower`: one `arg0namespace` NameOwnerChanged match
+    and one `path_namespace` PropertiesChanged match cover them; the sender
+    says which. Each service has its own call generation, so one restarting
+    doesn't drop the other's replies.
+  - JSON (hub role `battery`) and the command `{"cmd":"battery","action":
+    "profile","value"}` are in `battery.h`. No throttle (changes are rare).
+- `src/widgets/batview.c` (`"widget": "battery"`), see the README. Glyphs by
+  UPower kind (🔋 🔌 🖱 ⌨ 🎧 📱 🎮 ...), ▰▱ bar, ⚡, the time as h:mm for the
+  computer's own batteries.
+- `tests/battery_test.c`: ordering (own first, then name, case-blind),
+  hidden/unloaded/line-power left out, levels, times, warnings, both
+  layouts, profile clicks.
+- Verified: read-only against the real UPower/ppd (mouse 55 %, performance);
+  every signal path and the profile switch against the fake; headless
+  render; live on DP-1 the user switched balanced -> performance from the
+  widget. Plugging the mouse's USB cable in made UPower drop and re-add it
+  twice (`hidpp_battery_0` -> `_1`, briefly Type keyboard -> `_2`, mouse
+  again), and the widget followed live. That was the user pulling the
+  wireless dongle to plug the mouse in by cable (hardware-level
+  re-enumeration, not ours). Afterwards UPower reported it "discharging"
+  (so no ⚡): the widget shows what UPower says.
+- Not done: charge thresholds, a "degraded" note in the widget (it's in the
+  JSON), keyboard backlight (EnumerateKbdBacklights), inhibit/"stay awake".
 
 ### Idea from the os-panel finding (not planned yet)
 

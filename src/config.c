@@ -379,6 +379,13 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     return NULL;
   }
   cfg->network = network != NULL;
+  const CTUI_WM_JSON *battery = ctui_wm_json_get(doc, "battery");
+  if (battery && battery->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: \"battery\" must be an object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+  cfg->battery = battery != NULL;
 
   ctui_logf(E_INF, "[CTUI_WM:CONFIG] - loaded %s @ tick %d (%d screens)\n",
             path, ctui_tick_advance(), cfg->screen_count);

@@ -1,0 +1,213 @@
+/* The battery store (battery.c) without a bus: what its JSON makes of
+ * UPower's devices and power-profiles-daemon; and the battery widget
+ * (widgets/batview.c) rendering both layouts and hit-testing. The bus side
+ * runs against tools/upower_fake.py on a private bus (see PLAN.md). */
+/* strdup() is POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
+#include "battery.h"
+#include "widgets/batview.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->w = comp->cols;
+  self->h = comp->rows;
+}
+
+static CTUI_WM_JSON *snapshot(const CTUI_WM_BATTERY *b) {
+  CTUI_WM_BUF buf = {0};
+  ctui_wm_battery_json(b, &buf);
+  char err[128];
+  CTUI_WM_JSON *msg = ctui_wm_json_parse(buf.s, err, sizeof err);
+  CTUI_TEST_ASSERT(msg && !strchr(buf.s, '\n'),
+                   "battery JSON parses and is one line");
+  free(buf.s);
+  return msg;
+}
+
+static void load(const CTUI_WM_BATTERY *b, CTUI_WM_BATVIEW *bv) {
+  CTUI_WM_JSON *msg = snapshot(b);
+  CTUI_TEST_ASSERT(ctui_wm_batview_load(bv, msg), "widget takes the snapshot");
+  ctui_wm_json_free(msg);
+}
+
+static CTUI_SCREEN *render(CTUI_WM_BATVIEW *bv, int rows, int cols) {
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, 0, 0, bv, ctui_wm_batview_render, fill_layout);
+  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  ctui_app_free(&app);
+  return screen;
+}
+
+static CTUI_WM_BATTERY_DEV *device(CTUI_WM_BATTERY *b, const char *path,
+                                   const char *model, const char *native,
+                                   unsigned type, unsigned state,
+                                   double percent) {
+  CTUI_WM_BATTERY_DEV *d = ctui_wm_battery_device(b, path);
+  d->name = strdup(model);
+  d->native = strdup(native);
+  d->type = type;
+  d->state = state;
+  d->percent = percent;
+  d->warning = 1;
+  d->present = d->loaded = 1;
+  return d;
+}
+
+static const char *field(const CTUI_WM_JSON *v, const char *key) {
+  return ctui_wm_json_str(ctui_wm_json_get(v, key), "?");
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+
+  /* --- the store --- */
+  CTUI_WM_BATTERY b;
+  ctui_wm_battery_init(&b);
+  CTUI_WM_JSON *msg = snapshot(&b);
+  const CTUI_WM_JSON *j = ctui_wm_json_get(msg, "battery");
+  CTUI_TEST_ASSERT(!ctui_wm_json_bool(ctui_wm_json_get(j, "loaded"), 1) &&
+                       ctui_wm_json_get(j, "devices")->count == 0 &&
+                       strcmp(field(j, "profile"), "") == 0,
+                   "empty: not loaded, no devices, no profile daemon");
+  ctui_wm_json_free(msg);
+
+  b.loaded = 1;
+  device(&b, "/d/mouse", "Logitech PRO X 2", "hidpp_battery_0", 5, 2, 55.4);
+  CTUI_WM_BATTERY_DEV *kbd = device(&b, "/d/kbd", "", "hid-kbd", 6, 2, 0);
+  kbd->level = 7;
+  CTUI_WM_BATTERY_DEV *bat =
+      device(&b, "/d/bat", "BAT0", "BAT0", CTUI_WM_UP_BATTERY, 1, 79.6);
+  bat->power_supply = 1;
+  bat->to_full = 3000;
+  bat->to_empty = 9999;
+  device(&b, "/d/ac", "", "AC", CTUI_WM_UP_LINE_POWER, 0, 0);
+  device(&b, "/d/gone", "Old Pad", "x", 12, 2, 10)->present = 0;
+  device(&b, "/d/new", "New Pad", "y", 12, 2, 10)->loaded = 0;
+  CTUI_TEST_ASSERT(ctui_wm_battery_device(&b, "/d/mouse") == &b.devices[0] &&
+                       b.count == 6,
+                   "devices are found by path, not added twice");
+  static const char *const profiles[] = {"power-saver", "balanced",
+                                         "performance", NULL};
+  ctui_wm_battery_set_profiles(&b, profiles);
+  b.profile = strdup("balanced");
+  b.degraded = strdup("");
+
+  msg = snapshot(&b);
+  j = ctui_wm_json_get(msg, "battery");
+  const CTUI_WM_JSON *devs = ctui_wm_json_get(j, "devices");
+  CTUI_TEST_ASSERT(devs->count == 3,
+                   "no line power, nothing absent, nothing unloaded");
+  CTUI_TEST_ASSERT(strcmp(field(&devs->items[0], "name"), "BAT0") == 0 &&
+                       strcmp(field(&devs->items[1], "name"), "hid-kbd") == 0 &&
+                       strcmp(field(&devs->items[2], "name"),
+                              "Logitech PRO X 2") == 0,
+                   "the computer's own first, then by name; no model: the "
+                   "native path");
+  CTUI_TEST_ASSERT(
+      strcmp(field(&devs->items[0], "kind"), "battery") == 0 &&
+          strcmp(field(&devs->items[0], "state"), "charging") == 0 &&
+          ctui_wm_json_num(ctui_wm_json_get(&devs->items[0], "time"), 0) ==
+              3000 &&
+          ctui_wm_json_num(ctui_wm_json_get(&devs->items[0], "percent"), 0) ==
+              80 &&
+          ctui_wm_json_bool(ctui_wm_json_get(&devs->items[0], "supply"), 0),
+      "charging: time to full, percent rounded");
+  CTUI_TEST_ASSERT(
+      strcmp(field(&devs->items[1], "kind"), "keyboard") == 0 &&
+          strcmp(field(&devs->items[1], "level"), "high") == 0 &&
+          strcmp(field(&devs->items[2], "level"), "") == 0 &&
+          ctui_wm_json_num(ctui_wm_json_get(&devs->items[2], "time"), 1) == 0,
+      "a coarse level by name, none for exact percentages; no time known");
+  const CTUI_WM_JSON *pl = ctui_wm_json_get(j, "profiles");
+  CTUI_TEST_ASSERT(strcmp(field(j, "profile"), "balanced") == 0 &&
+                       pl->count == 3 &&
+                       strcmp(ctui_wm_json_str(&pl->items[0], ""),
+                              "power-saver") == 0,
+                   "the profile and its choices");
+  ctui_wm_json_free(msg);
+
+  /* adding devices moves them: look it up again */
+  bat = ctui_wm_battery_device(&b, "/d/bat");
+  bat->state = 2;
+  bat->warning = 3;
+  msg = snapshot(&b);
+  devs = ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "devices");
+  CTUI_TEST_ASSERT(
+      ctui_wm_json_num(ctui_wm_json_get(&devs->items[0], "time"), 0) ==
+              9999 &&
+          strcmp(field(&devs->items[0], "warning"), "low") == 0,
+      "discharging: time to empty; a low warning");
+  ctui_wm_json_free(msg);
+  CTUI_TEST_ASSERT(ctui_wm_battery_remove(&b, "/d/gone") == 0 &&
+                       ctui_wm_battery_remove(&b, "/d/gone") == -1 &&
+                       b.count == 5,
+                   "removed once");
+  bat = ctui_wm_battery_device(&b, "/d/bat");
+  bat->state = 1;
+  bat->warning = 1;
+
+  /* --- the widget, full layout --- */
+  CTUI_WM_BATVIEW bv = ctui_wm_batview_make();
+  load(&b, &bv);
+  CTUI_SCREEN *screen = render(&bv, 5, 40);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0,
+                                          "saver  balanced  performance"),
+                   "the profiles as buttons");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 1, "🔋 BAT0") &&
+                       ctui_test_row_contains(screen, 1,
+                                              "0:50 ⚡ ▰▰▰▰▱  80%"),
+                   "own battery: time to full, ⚡, bar, percent");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 2, "⌨  hid-kbd") &&
+                       ctui_test_row_contains(screen, 2, "high") &&
+                       !ctui_test_row_contains(screen, 2, "▱"),
+                   "a level: no bar");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 3, "🖱  Logitech PRO X 2") &&
+                       ctui_test_row_contains(screen, 3, "▰▰▰▱▱  55%") &&
+                       !ctui_test_row_contains(screen, 3, ":"),
+                   "a mouse: bar and percent, no time");
+  ctui_screen_free(screen);
+
+  char cmd[256];
+  CTUI_TEST_ASSERT(ctui_wm_batview_click(&bv, 0, 0, cmd, sizeof cmd) &&
+                       strcmp(cmd, "{\"cmd\":\"battery\",\"action\":"
+                                   "\"profile\",\"value\":\"power-saver\"}") ==
+                           0,
+                   "\"saver\" picks power-saver");
+  CTUI_TEST_ASSERT(ctui_wm_batview_click(&bv, 0, 20, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"value\":\"performance\""),
+                   "... \"performance\" performance");
+  CTUI_TEST_ASSERT(!ctui_wm_batview_click(&bv, 0, 6, cmd, sizeof cmd) &&
+                       !ctui_wm_batview_click(&bv, 1, 2, cmd, sizeof cmd),
+                   "between buttons, a device row: nothing");
+
+  /* --- one row --- */
+  screen = render(&bv, 1, 40);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0,
+                                          "🔋 80%⚡  ⌨ high  🖱 55%"),
+                   "one row: every battery, ⚡ while charging");
+  ctui_screen_free(screen);
+
+  /* no profile daemon, no batteries */
+  ctui_wm_battery_free(&b);
+  b.loaded = 1;
+  load(&b, &bv);
+  screen = render(&bv, 3, 40);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "no batteries") &&
+                       bv.hit_count == 0,
+                   "nothing: the empty text, no buttons");
+  ctui_screen_free(screen);
+
+  ctui_wm_batview_clear(&bv);
+  ctui_wm_battery_free(&b);
+  return ctui_test_summary();
+}

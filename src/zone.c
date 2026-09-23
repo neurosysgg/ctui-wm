@@ -3,6 +3,7 @@
 
 #include "zone.h"
 
+#include "widgets/batview.h"
 #include "widgets/clock.h"
 #include "widgets/label.h"
 #include "widgets/mediaview.h"
@@ -480,6 +481,26 @@ static CTUI_WIDGET *build_network(const CTUI_WM_JSON *s, char *err,
   return w;
 }
 
+/* --- "battery": UPower and power profiles (widgets/batview.h) --- */
+
+static CTUI_WIDGET *build_battery(const CTUI_WM_JSON *s, char *err,
+                                  size_t cap) {
+  (void)err;
+  (void)cap;
+  CTUI_WM_BATVIEW *bv = malloc(sizeof(*bv));
+  *bv = ctui_wm_batview_make();
+  bv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), bv->empty);
+  bv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), bv->fg);
+  bv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), bv->bg);
+  bv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), bv->dim_fg);
+  bv->good_fg = ctui_wm_color(ctui_wm_json_get(s, "good_fg"), bv->good_fg);
+  bv->warn_fg = ctui_wm_color(ctui_wm_json_get(s, "warn_fg"), bv->warn_fg);
+  bv->bad_fg = ctui_wm_color(ctui_wm_json_get(s, "bad_fg"), bv->bad_fg);
+  CTUI_WIDGET *w = new_widget(bv, ctui_wm_batview_render);
+  ctui_wm_after_init(w, ctui_wm_batview_setup);
+  return w;
+}
+
 /* --- "weather": open-meteo via a curl child (widgets/weather.h) --- */
 
 static CTUI_WIDGET *build_weather(const CTUI_WM_JSON *s, char *err,
@@ -543,6 +564,7 @@ static const struct {
     {"windowlist", build_windowlist}, {"tasks", build_tasks},
     {"media", build_media},           {"volume", build_volume},
     {"network", build_network},       {"weather", build_weather},
+    {"battery", build_battery},
     {"text", build_text},     {"label", build_label},
     {"clock", build_clock},   {"column", build_column},
     {"row", build_row},       {"terminal", build_terminal},

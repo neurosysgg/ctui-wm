@@ -20,8 +20,9 @@ ctui tab strip on every tab. Phase 4 is done: the notification server
 (popups plus a `notifications` history widget), the system tray (a
 `tray` widget with the items' menus) and the OSD. Phase 5 has started:
 `windowlist` and `tasks` (via a KWin script bridge), `media` (MPRIS),
-`volume` (pactl), `weather` (open-meteo) and `network` (NetworkManager)
-exist; battery, bluetooth, icons and clipboard history don't yet. Needs libsystemd
+`volume` (pactl), `weather` (open-meteo), `network` (NetworkManager) and
+`battery` (UPower, power profiles) exist; bluetooth, icons and clipboard
+history don't yet. Needs libsystemd
 (sd-bus) and `curl` as well as `../ctui`.
 
 ## Build and try
@@ -240,11 +241,32 @@ Settings: `empty` (`"no network"`, shown without NetworkManager), `fg`,
 
 `tools/nm_fake.py` is a fake NetworkManager for a private bus (a Wi-Fi
 and an ethernet device, a few networks, the calls ctui-wm makes). The
-supervisor looks for it there with `CTUI_WM_NETWORK_BUS=session`:
+supervisor looks for it there with `CTUI_WM_SYSTEM_BUS=session`:
 
 ```sh
 DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) tools/nm_fake.py [--offline]
 ```
+
+### Battery
+
+A top-level `"battery": {}` makes the supervisor follow UPower and
+power-profiles-daemon on the system bus: every battery UPower knows (the
+computer's own, a UPS, wireless mice, keyboards, headsets, ...) and the
+power profile. A `"widget": "battery"` shows them. With 1 row: `🔋 80%⚡
+🖱 55%  ⌨ high` (the computer's own first; devices that only report a
+level show it). With 2+ rows: the profiles as buttons (`saver  balanced
+performance`, the active one lit; a click switches), then a row per
+battery: glyph, name, the time left or to full for the computer's own, ⚡
+while charging, `▰▰▰▱▱` and the percentage. Charging is `good_fg`, a low
+battery `warn_fg`, a critical one `bad_fg`. Settings: `empty` (`"no
+batteries"`), `fg`, `bg`, `dim_fg`, `good_fg`, `warn_fg`, `bad_fg`.
+Low-battery notifications and the critical action stay with powerdevil,
+which runs without plasmashell.
+
+`tools/upower_fake.py` fakes both services on a private bus (a laptop
+battery, AC, a mouse, a keyboard; SIGUSR1 plugs/unplugs AC, SIGUSR2
+removes/re-adds the mouse), with `CTUI_WM_SYSTEM_BUS=session` as for
+`tools/nm_fake.py`.
 
 ### Weather
 
@@ -330,6 +352,8 @@ step, not a current requirement.
   signals); `src/widgets/mediaview.c` shows it
 - `src/network.c`: the NetworkManager client (devices, access points,
   connections, commands); `src/widgets/netview.c` shows it
+- `src/battery.c`: the UPower and power-profiles-daemon client;
+  `src/widgets/batview.c` shows it
 - `src/hub.c`, `src/hubconn.c`: the supervisor's state socket (one JSON
   object per line) and the zone-side client that feeds widgets from it
 - `tests/`: `make test`

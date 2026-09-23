@@ -6,6 +6,7 @@
 #include "ctui.h"
 
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -24,6 +25,12 @@ sd_bus *ctui_wm_bus_open(void) {
 }
 
 sd_bus *ctui_wm_bus_open_system(void) {
+  const char *which = getenv("CTUI_WM_SYSTEM_BUS");
+  if (which && strcmp(which, "session") == 0) {
+    ctui_log(E_WRN, "[CTUI_WM:BUS] - CTUI_WM_SYSTEM_BUS=session: system "
+                    "services come from the session bus\n");
+    return ctui_wm_bus_open();
+  }
   sd_bus *bus = NULL;
   int r = sd_bus_open_system(&bus);
   if (r < 0) {

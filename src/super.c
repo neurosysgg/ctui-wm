@@ -3,6 +3,7 @@
 
 #include "super.h"
 
+#include "battery.h"
 #include "bus.h"
 #include "ctui.h"
 #include "hub.h"
@@ -109,6 +110,8 @@ typedef struct {
   int network_on;
   int network_dirty;
   long network_sent_ms;
+  CTUI_WM_BATTERY battery; /* UPower + power profiles (battery.h), sysbus */
+  int battery_on;
 } SUPER;
 
 static long now_ms(void) {
@@ -1078,16 +1081,11 @@ static long network_due(const SUPER *sv, long now) {
   return at > now ? at - now : 0;
 }
 
-/* starts/stops following NetworkManager to match the config.
- * CTUI_WM_NETWORK_BUS=session looks for it on the session bus instead (a
- * fake NM on a private bus, for testing) */
+/* starts/stops following NetworkManager to match the config */
 static void network_apply(SUPER *sv) {
   if (sv->cfg->network && !sv->network_on) {
     if (!sv->sysbus) {
-      const char *which = getenv("CTUI_WM_NETWORK_BUS");
-      sv->sysbus = which && strcmp(which, "session") == 0
-                       ? ctui_wm_bus_open()
-                       : ctui_wm_bus_open_system();
+      sv->sysbus = ctui_wm_bus_open_system();
     }
     ctui_wm_network_init(&sv->network);
     sv->network.changed = network_changed;
@@ -1098,6 +1096,42 @@ static void network_apply(SUPER *sv) {
     ctui_wm_network_free(&sv->network);
     sv->network_on = 0;
     network_send(sv, -1);
+  }
+}
+
+/* --- batteries and the power profile (UPower) --- */
+
+static void battery_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_battery_json(&sv->battery, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "battery", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void battery_changed(CTUI_WM_BATTERY *b, void *userdata) {
+  (void)b;
+  battery_send(userdata, -1);
+}
+
+/* starts/stops following UPower to match the config */
+static void battery_apply(SUPER *sv) {
+  if (sv->cfg->battery && !sv->battery_on) {
+    if (!sv->sysbus) {
+      sv->sysbus = ctui_wm_bus_open_system();
+    }
+    ctui_wm_battery_init(&sv->battery);
+    sv->battery.changed = battery_changed;
+    sv->battery.userdata = sv;
+    sv->battery_on =
+        sv->sysbus && ctui_wm_battery_bus(&sv->battery, sv->sysbus) == 0;
+  } else if (!sv->cfg->battery && sv->battery_on) {
+    ctui_wm_battery_free(&sv->battery);
+    sv->battery_on = 0;
+    battery_send(sv, -1);
   }
 }
 
@@ -1142,6 +1176,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       volume_send(sv, client);
     } else if (strcmp(role, "network") == 0) {
       network_send(sv, client);
+    } else if (strcmp(role, "battery") == 0) {
+      battery_send(sv, client);
     } else if (strcmp(role, "menu") == 0) {
       sv->menu_gen[client] = sv->menu.gen;
       sv->menu_not_before = 0;
@@ -1180,6 +1216,15 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
           ctui_wm_json_str(ctui_wm_json_get(msg, "ssid"), ""),
           ctui_wm_json_str(ctui_wm_json_get(msg, "device"), ""),
           (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0));
+    }
+    return;
+  }
+  if (strcmp(cmd, "battery") == 0) {
+    if (sv->battery_on &&
+        strcmp(ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
+               "profile") == 0) {
+      ctui_wm_battery_set_profile(
+          &sv->battery, ctui_wm_json_str(ctui_wm_json_get(msg, "value"), ""));
     }
     return;
   }
@@ -1279,6 +1324,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   media_apply(&sv);
   volume_apply(&sv);
   network_apply(&sv);
+  battery_apply(&sv);
 
   sigset_t mask;
   sigemptyset(&mask);
@@ -1398,6 +1444,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
           media_apply(&sv);
           volume_apply(&sv);
           network_apply(&sv);
+          battery_apply(&sv);
         } else {
           ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
                     si.ssi_signo);
@@ -1472,6 +1519,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   }
   if (sv.network_on) {
     ctui_wm_network_free(&sv.network);
+  }
+  if (sv.battery_on) {
+    ctui_wm_battery_free(&sv.battery);
   }
   if (sv.bus) {
     ctui_wm_bus_close(sv.bus);

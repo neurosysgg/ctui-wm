@@ -2,7 +2,7 @@
 """A fake NetworkManager for testing ctui-wm's network widget.
 
 Owns org.freedesktop.NetworkManager on $DBUS_SESSION_BUS_ADDRESS (use a
-`dbus-run-session` bus and CTUI_WM_NETWORK_BUS=session -- see PLAN.md) and
+`dbus-run-session` bus and CTUI_WM_SYSTEM_BUS=session -- see PLAN.md) and
 serves the part of NM's API ctui-wm uses: the ObjectManager at
 /org/freedesktop, the manager's properties, a Wi-Fi device (wlan0) with a
 few access points, an ethernet device (eth0, cable in) and saved

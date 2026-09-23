@@ -13,7 +13,9 @@
 sd_bus *ctui_wm_bus_open(void);
 
 /* the system bus (NetworkManager, UPower, ...); NULL (logged) if there's
- * none */
+ * none. CTUI_WM_SYSTEM_BUS=session returns the session bus instead, so
+ * fake system services (tools/nm_fake.py, ...) can run on a private
+ * `dbus-run-session` bus. */
 sd_bus *ctui_wm_bus_open_system(void);
 
 /* fills pfd for poll() and lowers *timeout_ms (-1 = none) to sd-bus's
