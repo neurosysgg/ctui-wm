@@ -13,6 +13,7 @@
 #include "icons.h"
 #include "kittyctl.h"
 #include "kwin.h"
+#include "launcher.h"
 #include "media.h"
 #include "menu.h"
 #include "mux.h"
@@ -25,6 +26,7 @@
 #include "wlclip.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <math.h>
 #include <poll.h>
 #include <signal.h>
@@ -63,6 +65,28 @@ typedef struct {
   long respawn_at_ms; /* 0 = no respawn scheduled */
   int crashes;
 } CHILD;
+
+/* a keyboard popup shown/hidden by a one-shot command (the clipboard's,
+ * the launcher): wanted = launch one, cancel = one is launching but was
+ * toggled off already */
+typedef struct {
+  const char *role;      /* its hub role */
+  const char *close_msg; /* what tells it to close */
+  int wanted, cancel;
+  long launched_at;
+} POPUP;
+
+/* a window to move into the terminal zone once it shows up (the
+ * launcher's ctrl+Enter): one from pid (or a child of it), or of app */
+typedef struct {
+  pid_t pid;
+  char *app;    /* an app id, NULL for a command line */
+  unsigned seq; /* only windows arriving after the launch */
+  long until;
+} PLACE;
+#define CTUI_WM_MAX_PLACES 8
+/* how long a launch has to show its window */
+#define CTUI_WM_PLACE_MS 20000
 
 typedef struct {
   const char *config_path;
@@ -138,8 +162,15 @@ typedef struct {
   CTUI_WM_WLCLIP wlclip;
   int clip_on;
   long clip_save_at;
-  int clip_popup_wanted, clip_popup_cancel;
-  long clip_popup_launched_at;
+  POPUP clip_pop;
+  /* the launcher (launcher.h): the history (saved at every launch; the
+   * popup gets a copy) and the app index; its popup; windows to place */
+  CTUI_WM_LAUNCHER launcher;
+  int launcher_on;
+  char launcher_path[4096 + 32];
+  POPUP launch_pop;
+  PLACE places[CTUI_WM_MAX_PLACES];
+  int place_count;
 } SUPER;
 
 static long now_ms(void) {
@@ -159,6 +190,34 @@ static void mkdir_p(const char *path) {
     }
   }
   mkdir(tmp, 0700);
+}
+
+/* runs argv detached: its own session, $HOME as cwd, stdin on /dev/null,
+ * none of the signals we block for the signalfd. The pid, -1 on failure;
+ * reap() collects it like any other child. */
+static pid_t spawn_detached(const char *const *argv) {
+  pid_t pid = fork();
+  if (pid == 0) {
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+    setsid();
+    const char *home = getenv("HOME");
+    if (!home || chdir(home) != 0) {
+      (void)!chdir("/");
+    }
+    int fd = open("/dev/null", O_RDONLY);
+    if (fd > 0) {
+      dup2(fd, 0);
+      close(fd);
+    }
+    execvp(argv[0], (char *const *)argv);
+    _exit(127);
+  }
+  ctui_logf(pid > 0 ? E_INF : E_ERR,
+            "[CTUI_WM:SUPER] - started %s (pid %d) @ tick %d\n", argv[0],
+            (int)pid, ctui_tick_advance());
+  return pid;
 }
 
 static void init_dirs(SUPER *sv) {
@@ -992,6 +1051,8 @@ static void tray_apply(SUPER *sv) {
 
 /* --- the window list (KWin bridge) --- */
 
+static void pinned_json(SUPER *sv, CTUI_WM_BUF *b);
+
 static void windows_send(SUPER *sv, int client) {
   for (int i = 0; i < sv->kwin.count; i++) {
     CTUI_WM_WINDOW *w = &sv->kwin.windows[i];
@@ -999,6 +1060,7 @@ static void windows_send(SUPER *sv, int client) {
   }
   CTUI_WM_BUF b = {0};
   ctui_wm_kwin_json(&sv->kwin, &b);
+  pinned_json(sv, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "windows", b.s);
     sv->windows_dirty = 0;
@@ -1009,10 +1071,13 @@ static void windows_send(SUPER *sv, int client) {
   free(b.s);
 }
 
+static void place_check(SUPER *sv);
+
 static void kwin_changed(CTUI_WM_KWIN *k, void *userdata) {
   (void)k;
   SUPER *sv = userdata;
   sv->windows_dirty = 1;
+  place_check(sv);
 }
 
 /* ms until an owed snapshot may go out (-1: none owed) */
@@ -1414,15 +1479,8 @@ static void devices_open(SUPER *sv, const char *id) {
   }
   ctui_logf(E_INF, "[CTUI_WM:DEVICES] - xdg-open %s @ tick %d\n", mount,
             ctui_tick_advance());
-  pid_t pid = fork();
-  if (pid == 0) {
-    sigset_t none;
-    sigemptyset(&none);
-    sigprocmask(SIG_SETMASK, &none, NULL);
-    setsid();
-    execlp("xdg-open", "xdg-open", mount, (char *)NULL);
-    _exit(127);
-  }
+  const char *argv[] = {"xdg-open", mount, NULL};
+  spawn_detached(argv);
 }
 
 /* a plug-in note's action: "open:<id>" (mounting it first if needed) or
@@ -1507,58 +1565,70 @@ static void clip_emptied(CTUI_WM_WLCLIP *w, void *userdata) {
   }
 }
 
+/* --- keyboard popups (the clipboard's, the launcher) --- */
+
 /* show the popup, or (toggle) hide it if it's up or on its way */
-static void clip_popup(SUPER *sv, int toggle) {
-  int up = ctui_wm_hub_count(sv->hub, "clippopup") > 0;
-  int launching = !up && sv->clip_popup_launched_at &&
-                  now_ms() - sv->clip_popup_launched_at < 3000;
+static void kbd_popup_toggle(SUPER *sv, POPUP *p, int toggle) {
+  int up = ctui_wm_hub_count(sv->hub, p->role) > 0;
+  int launching =
+      !up && p->launched_at && now_ms() - p->launched_at < 3000;
   if (toggle && (up || launching)) {
     if (up) {
-      ctui_wm_hub_broadcast(sv->hub, "clippopup", "{\"clipboard_close\":1}");
+      ctui_wm_hub_broadcast(sv->hub, p->role, p->close_msg);
     } else {
-      sv->clip_popup_cancel = 1;
+      p->cancel = 1;
     }
-    sv->clip_popup_wanted = 0;
+    p->wanted = 0;
     return;
   }
   if (!up && !launching) {
-    sv->clip_popup_wanted = 1;
-    sv->clip_popup_cancel = 0;
+    p->wanted = 1;
+    p->cancel = 0;
   }
 }
 
-static void clip_dbus_popup(CTUI_WM_CLIPBOARD *c, void *userdata) {
-  (void)c;
-  clip_popup(userdata, 0);
+/* its hello: close it right away if it was toggled off while launching */
+static void kbd_popup_hello(SUPER *sv, POPUP *p, int client) {
+  if (p->cancel) {
+    p->cancel = 0;
+    ctui_wm_hub_send(sv->hub, client, p->close_msg);
+  }
 }
 
-/* centered, a quarter down the screen, keyboard-focused */
-static void clip_popup_launch(SUPER *sv) {
-  sv->clip_popup_wanted = 0;
-  const CTUI_WM_CLIPBOARD_CFG *cc = &sv->cfg->clipboard;
-  const CHILD *host = overlay_host(sv, cc->screen);
+/* centered, a quarter down the screen, keyboard-focused: `ctui-wm subcmd`
+ * in a zone on screen (NULL: any) */
+static void kbd_popup_launch(SUPER *sv, POPUP *p, const char *subcmd,
+                         const char *screen, CTUI_WM_LEN len, int rows) {
+  p->wanted = 0;
+  const CHILD *host = overlay_host(sv, screen);
   if (!host) {
-    ctui_log(E_WRN, "[CTUI_WM:SUPER] - no running zone to show the "
-                    "clipboard in\n");
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - no running zone to show %s in\n",
+              subcmd);
     return;
   }
-  int width = px(cc->width, host->out_w);
+  int width = px(len, host->out_w);
   width = width < host->out_w ? width : host->out_w;
   char output[80], left[32], top[32], columns[32], lines[32];
   snprintf(output, sizeof output, "output-name=%s", host->screen);
   snprintf(left, sizeof left, "margin-left=%d", (host->out_w - width) / 2);
   snprintf(top, sizeof top, "margin-top=%d", host->out_h / 4);
   snprintf(columns, sizeof columns, "columns=%dpx", width);
-  snprintf(lines, sizeof lines, "lines=%d", cc->lines);
+  snprintf(lines, sizeof lines, "lines=%d", rows);
   const char *panel[] = {"edge=none", "layer=overlay",
                          "focus-policy=on-demand", output, left, top,
                          columns, lines, NULL};
   /* "dialog", not the tray menu's "tooltip": KWin activates a new dialog
    * layer surface (so the keyboard works without a click), but never a
    * tooltip. Without keep_focus, so a click elsewhere is a focus-out. */
-  if (overlay_launch(sv, host, "clip-popup", "dialog", panel, 0)) {
-    sv->clip_popup_launched_at = now_ms();
+  if (overlay_launch(sv, host, subcmd, "dialog", panel, 0)) {
+    p->launched_at = now_ms();
   }
+}
+
+static void clip_dbus_popup(CTUI_WM_CLIPBOARD *c, void *userdata) {
+  (void)c;
+  SUPER *sv = userdata;
+  kbd_popup_toggle(sv, &sv->clip_pop, 0);
 }
 
 static void clip_save_now(SUPER *sv) {
@@ -1628,9 +1698,285 @@ static void clip_command(SUPER *sv, const CTUI_WM_JSON *msg) {
   } else if (strcmp(action, "clear") == 0) {
     ctui_wm_clipboard_clear(&sv->clip);
   } else if (strcmp(action, "popup") == 0) {
-    clip_popup(sv, 1);
+    kbd_popup_toggle(sv, &sv->clip_pop, 1);
   }
   /* "close": the popup is going; its hangup says the same */
+}
+
+/* --- the launcher --- */
+
+static void launcher_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_add(&b, "{\"launcher\":", 12);
+  ctui_wm_launcher_hist_json(&sv->launcher, &b);
+  ctui_wm_buf_add(&b, "}", 1);
+  ctui_wm_hub_send(sv->hub, client, b.s);
+  free(b.s);
+}
+
+/* starts/stops the launcher to match the config */
+static void launcher_apply(SUPER *sv) {
+  const CTUI_WM_LAUNCHER_CFG *lc = &sv->cfg->launcher;
+  if (lc->enabled && !sv->launcher_on) {
+    ctui_wm_launcher_init(&sv->launcher);
+    snprintf(sv->launcher_path, sizeof sv->launcher_path,
+             "%s/launcher.json", sv->state_dir);
+    sv->launcher.hist_max = lc->history;
+    ctui_wm_launcher_hist_read(&sv->launcher, sv->launcher_path);
+    sv->launcher_on = 1;
+  } else if (!lc->enabled && sv->launcher_on) {
+    ctui_wm_launcher_free(&sv->launcher);
+    sv->launcher_on = 0;
+  }
+  if (sv->launcher_on) {
+    sv->launcher.hist_max = lc->history;
+    /* for the pinned apps: a reload is also how a new pin gets its app */
+    ctui_wm_apps_scan(&sv->launcher.apps, NULL);
+    sv->windows_dirty = sv->kwin_on;
+  }
+}
+
+/* the terminal zone shift/ctrl+Enter aim at: the configured one, else the
+ * first "terminal" zone; NULL if there's none */
+static const CHILD *launcher_zone(const SUPER *sv) {
+  const char *want = sv->cfg->launcher.zone;
+  for (int i = 0; i < sv->child_count; i++) {
+    const CHILD *c = &sv->children[i];
+    char name[130];
+    snprintf(name, sizeof name, "%s/%s", c->screen, c->zone);
+    const char *widget =
+        ctui_wm_json_str(ctui_wm_json_get(c->cfg->content, "widget"), "");
+    if (want ? strcmp(want, name) == 0 : strcmp(widget, "terminal") == 0) {
+      return c;
+    }
+  }
+  return NULL;
+}
+
+/* opens a tab in the terminal zone running line */
+static void launcher_tab(SUPER *sv, const char *line) {
+  const CHILD *z = launcher_zone(sv);
+  if (!z || z->pid <= 0) {
+    ctui_log(E_WRN, "[CTUI_WM:LAUNCHER] - no running terminal zone for a "
+                    "tab\n");
+    return;
+  }
+  CTUI_WM_KITTY k = {0};
+  snprintf(k.path, sizeof k.path, "%s", ctui_wm_zone_socket(z->screen, z->zone));
+  CTUI_WM_MUX mux;
+  if (ctui_wm_mux_load(&mux, &k) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - can't read %s/%s's tabs\n",
+              z->screen, z->zone);
+    return;
+  }
+  int rc = ctui_wm_mux_new_tab(&k, &mux, sv->launcher.home, line);
+  ctui_logf(rc == 0 ? E_INF : E_WRN,
+            "[CTUI_WM:LAUNCHER] - tab in %s/%s for \"%s\": %s @ tick %d\n",
+            z->screen, z->zone, line, rc == 0 ? "ok" : "failed",
+            ctui_tick_advance());
+  ctui_wm_mux_free(&mux);
+}
+
+/* argv as one shell line, every word single-quoted */
+static void quote_argv(char *const *argv, CTUI_WM_BUF *b) {
+  for (int i = 0; argv[i]; i++) {
+    ctui_wm_buf_add(b, i ? " '" : "'", i ? 2 : 1);
+    for (const char *p = argv[i]; *p; p++) {
+      if (*p == '\'') {
+        ctui_wm_buf_add(b, "'\\''", 4);
+      } else {
+        ctui_wm_buf_add(b, p, 1);
+      }
+    }
+    ctui_wm_buf_add(b, "'", 1);
+  }
+}
+
+static void place_add(SUPER *sv, pid_t pid, const char *app) {
+  if (!sv->kwin_on) {
+    ctui_log(E_WRN, "[CTUI_WM:LAUNCHER] - ctrl+Enter needs the KWin bridge "
+                    "(a top-level \"windows\" object)\n");
+    return;
+  }
+  if (sv->place_count == CTUI_WM_MAX_PLACES) {
+    free(sv->places[0].app);
+    memmove(sv->places, sv->places + 1,
+            (CTUI_WM_MAX_PLACES - 1) * sizeof *sv->places);
+    sv->place_count--;
+  }
+  sv->places[sv->place_count++] =
+      (PLACE){.pid = pid,
+              .app = app ? strdup(app) : NULL,
+              .seq = sv->kwin.next_seq,
+              .until = now_ms() + CTUI_WM_PLACE_MS};
+}
+
+/* pid is ancestor or one of its descendants (a few levels up /proc) */
+static int descends_from(pid_t pid, pid_t ancestor) {
+  for (int depth = 0; pid > 1 && depth < 8; depth++) {
+    if (pid == ancestor) {
+      return 1;
+    }
+    char path[64], buf[512];
+    snprintf(path, sizeof path, "/proc/%d/stat", (int)pid);
+    FILE *f = fopen(path, "r");
+    if (!f) {
+      return 0;
+    }
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = '\0';
+    /* "pid (comm) state ppid ...", comm may hold anything but ')' last */
+    char *rp = strrchr(buf, ')');
+    int ppid;
+    if (!rp || sscanf(rp + 1, " %*c %d", &ppid) != 1) {
+      return 0;
+    }
+    pid = ppid;
+  }
+  return 0;
+}
+
+/* moves windows that arrived for a pending ctrl+Enter into the zone */
+static void place_check(SUPER *sv) {
+  long now = now_ms();
+  const CHILD *z = sv->place_count ? launcher_zone(sv) : NULL;
+  for (int i = 0; i < sv->place_count; i++) {
+    PLACE *p = &sv->places[i];
+    const CTUI_WM_WINDOW *hit = NULL;
+    const CTUI_WM_APP *app =
+        p->app && sv->launcher_on ? ctui_wm_apps_find(&sv->launcher.apps, p->app)
+                                  : NULL;
+    for (int k = 0; z && !hit && k < sv->kwin.count; k++) {
+      const CTUI_WM_WINDOW *w = &sv->kwin.windows[k];
+      if (w->seq >= p->seq &&
+          ((w->pid > 0 && p->pid > 0 && descends_from(w->pid, p->pid)) ||
+           (app && ctui_wm_apps_owns(app, w->app, w->cls)))) {
+        hit = w;
+      }
+    }
+    if (hit) {
+      ctui_wm_kwin_place(&sv->kwin, hit->id, z->screen, z->rect.x, z->rect.y,
+                         z->rect.w, z->rect.h);
+    } else if (z && now < p->until) {
+      continue;
+    } else {
+      ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - no window to place for pid %d "
+                "(%s)\n", (int)p->pid, z ? "timed out" : "no terminal zone");
+    }
+    free(p->app);
+    memmove(p, p + 1, (size_t)(sv->place_count - i - 1) * sizeof *p);
+    sv->place_count--;
+    i--;
+  }
+}
+
+/* {"cmd":"launcher","action":"run","kind":"app"|"line"|"open","arg",
+ * "mode":""|"tab"|"place"} from the popup (or a pinned app's click) */
+static void launcher_run(SUPER *sv, const char *kind, const char *arg,
+                         const char *mode) {
+  int tab = strcmp(mode, "tab") == 0, place = strcmp(mode, "place") == 0;
+  long now = (long)time(NULL);
+  if (strcmp(kind, "app") == 0) {
+    /* rescanned each time: it's ~20 ms, and catches new installs */
+    ctui_wm_apps_scan(&sv->launcher.apps, NULL);
+    const CTUI_WM_APP *app = ctui_wm_apps_find(&sv->launcher.apps, arg);
+    char **argv = app ? ctui_wm_apps_argv(app) : NULL;
+    if (!argv) {
+      ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - can't start app \"%s\"\n", arg);
+      return;
+    }
+    ctui_wm_launcher_hist_add(&sv->launcher, 1, app->id, now);
+    if (app->terminal || tab) {
+      CTUI_WM_BUF line = {0};
+      quote_argv(argv, &line);
+      launcher_tab(sv, line.s);
+      free(line.s);
+    } else {
+      pid_t pid = spawn_detached((const char *const *)argv);
+      if (pid > 0 && place) {
+        place_add(sv, pid, app->id);
+      }
+    }
+    ctui_wm_apps_argv_free(argv);
+  } else if (strcmp(kind, "line") == 0 && *arg) {
+    ctui_wm_launcher_hist_add(&sv->launcher, 0, arg, now);
+    if (tab) {
+      launcher_tab(sv, arg);
+    } else {
+      const char *sh = getenv("SHELL");
+      const char *argv[] = {sh && *sh ? sh : "/bin/sh", "-c", arg, NULL};
+      pid_t pid = spawn_detached(argv);
+      if (pid > 0 && place) {
+        place_add(sv, pid, NULL);
+      }
+    }
+  } else if (strcmp(kind, "open") == 0 && *arg) {
+    const char *argv[] = {"xdg-open", arg, NULL};
+    spawn_detached(argv);
+    return;
+  } else {
+    return;
+  }
+  if (ctui_wm_launcher_hist_write(&sv->launcher, sv->launcher_path) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - can't write %s\n",
+              sv->launcher_path);
+  }
+}
+
+static void launcher_command(SUPER *sv, const CTUI_WM_JSON *msg) {
+  if (!sv->launcher_on) {
+    return;
+  }
+  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  if (strcmp(action, "popup") == 0) {
+    kbd_popup_toggle(sv, &sv->launch_pop, 1);
+  } else if (strcmp(action, "run") == 0) {
+    launcher_run(sv, ctui_wm_json_str(ctui_wm_json_get(msg, "kind"), ""),
+                 ctui_wm_json_str(ctui_wm_json_get(msg, "arg"), ""),
+                 ctui_wm_json_str(ctui_wm_json_get(msg, "mode"), ""));
+  }
+  /* "close": the popup is going; its hangup says the same */
+}
+
+/* the pinned apps for the tasks row, appended to a windows snapshot:
+ * ,"pinned":[{"id","name","icon_path","windows":[ids]}] */
+static void pinned_json(SUPER *sv, CTUI_WM_BUF *b) {
+  const char *const *pinned = sv->cfg->launcher.pinned;
+  if (!sv->launcher_on || !pinned || !pinned[0] || !b->len) {
+    return;
+  }
+  b->len--; /* the snapshot's closing brace */
+  ctui_wm_buf_add(b, ",\"pinned\":[", 11);
+  int n = 0;
+  for (int i = 0; pinned[i]; i++) {
+    const CTUI_WM_APP *app = ctui_wm_apps_find(&sv->launcher.apps, pinned[i]);
+    if (!app) {
+      continue;
+    }
+    const char *icon =
+        *app->icon ? ctui_wm_icons_name(icons(sv), app->icon, NULL) : NULL;
+    ctui_wm_buf_add(b, n ? ",{\"id\":" : "{\"id\":", n ? 7 : 6);
+    n++;
+    ctui_wm_json_quote(b, app->id);
+    ctui_wm_buf_add(b, ",\"name\":", 8);
+    ctui_wm_json_quote(b, app->name);
+    ctui_wm_buf_add(b, ",\"icon_path\":", 13);
+    ctui_wm_json_quote(b, icon ? icon : "");
+    ctui_wm_buf_add(b, ",\"windows\":[", 12);
+    int m = 0;
+    for (int k = 0; k < sv->kwin.count; k++) {
+      const CTUI_WM_WINDOW *w = &sv->kwin.windows[k];
+      if (ctui_wm_apps_owns(app, w->app, w->cls)) {
+        if (m++) {
+          ctui_wm_buf_add(b, ",", 1);
+        }
+        ctui_wm_json_quote(b, w->id);
+      }
+    }
+    ctui_wm_buf_add(b, "]}", 2);
+  }
+  ctui_wm_buf_add(b, "]}", 2);
 }
 
 static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
@@ -1645,7 +1991,9 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
     } else if (strcmp(role, "osd") == 0) {
       sv->osd_not_before = 0;
     } else if (strcmp(role, "clippopup") == 0) {
-      sv->clip_popup_launched_at = 0;
+      sv->clip_pop.launched_at = 0;
+    } else if (strcmp(role, "launcher") == 0) {
+      sv->launch_pop.launched_at = 0;
     } else if (strcmp(role, "menu") == 0 && sv->menu.open &&
                sv->menu_gen[client] == sv->menu.gen) {
       /* the popup showing this menu went away without closing it */
@@ -1685,10 +2033,12 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
     } else if (strcmp(role, "clipboard") == 0 ||
                strcmp(role, "clippopup") == 0) {
       clip_send(sv, client);
-      if (strcmp(role, "clippopup") == 0 && sv->clip_popup_cancel) {
-        sv->clip_popup_cancel = 0;
-        ctui_wm_hub_send(hub, client, "{\"clipboard_close\":1}");
+      if (strcmp(role, "clippopup") == 0) {
+        kbd_popup_hello(sv, &sv->clip_pop, client);
       }
+    } else if (strcmp(role, "launcher") == 0) {
+      launcher_send(sv, client);
+      kbd_popup_hello(sv, &sv->launch_pop, client);
     } else if (strcmp(role, "menu") == 0) {
       sv->menu_gen[client] = sv->menu.gen;
       sv->menu_not_before = 0;
@@ -1705,6 +2055,10 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
     if (sv->clip_on) {
       clip_command(sv, msg);
     }
+    return;
+  }
+  if (strcmp(cmd, "launcher") == 0) {
+    launcher_command(sv, msg);
     return;
   }
   if (strcmp(cmd, "media") == 0) {
@@ -1851,7 +2205,12 @@ static void notify_apply(SUPER *sv) {
 }
 
 int ctui_wm_super_run(const char *config_path, int verbosity) {
-  SUPER sv = {.config_path = config_path, .verbosity = verbosity};
+  SUPER sv = {.config_path = config_path,
+              .verbosity = verbosity,
+              .clip_pop = {.role = "clippopup",
+                           .close_msg = "{\"clipboard_close\":1}"},
+              .launch_pop = {.role = "launcher",
+                             .close_msg = "{\"launcher_close\":1}"}};
   init_dirs(&sv);
   write_watcher(&sv);
   if (chdir(sv.state_dir) != 0) {
@@ -1881,6 +2240,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   bluetooth_apply(&sv);
   devices_apply(&sv);
   clip_apply(&sv);
+  launcher_apply(&sv);
 
   sigset_t mask;
   sigemptyset(&mask);
@@ -1970,11 +2330,22 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
         long in = sv.clip_save_at > now ? sv.clip_save_at - now : 0;
         next = next < 0 || in < next ? in : next;
       }
-      if (sv.clip_popup_wanted) {
+      if (sv.clip_pop.wanted) {
         next = 0;
       }
       if (next >= 0 && (timeout < 0 || next < timeout)) {
         timeout = next;
+      }
+    }
+
+    if (sv.launch_pop.wanted) {
+      timeout = 0;
+    }
+    /* a pending ctrl+Enter placement expiring */
+    for (int i = 0; i < sv.place_count; i++) {
+      long in = sv.places[i].until > now ? sv.places[i].until - now : 0;
+      if (timeout < 0 || in < timeout) {
+        timeout = in;
       }
     }
 
@@ -2039,6 +2410,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
           bluetooth_apply(&sv);
           devices_apply(&sv);
           clip_apply(&sv);
+          launcher_apply(&sv);
         } else {
           ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
                     si.ssi_signo);
@@ -2070,8 +2442,10 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       if (sv.clip_save_at && now >= sv.clip_save_at) {
         clip_save_now(&sv);
       }
-      if (sv.clip_popup_wanted) {
-        clip_popup_launch(&sv);
+      if (sv.clip_pop.wanted) {
+        const CTUI_WM_CLIPBOARD_CFG *cc = &sv.cfg->clipboard;
+        kbd_popup_launch(&sv, &sv.clip_pop, "clip-popup", cc->screen, cc->width,
+                     cc->lines);
       }
     }
     if (volume_at >= 0 && sv.volume_on) {
@@ -2090,6 +2464,14 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       osd_check(&sv);
     }
     menu_check(&sv);
+    if (sv.launch_pop.wanted) {
+      const CTUI_WM_LAUNCHER_CFG *lc = &sv.cfg->launcher;
+      kbd_popup_launch(&sv, &sv.launch_pop, "launcher-popup", lc->screen,
+                       lc->width, lc->lines);
+    }
+    if (sv.place_count) {
+      place_check(&sv);
+    }
     if (network_due(&sv, now) == 0) {
       network_send(&sv, -1);
     }
@@ -2149,6 +2531,12 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
     clip_save_now(&sv);
     ctui_wm_wlclip_close(&sv.wlclip);
     ctui_wm_clipboard_free(&sv.clip);
+  }
+  if (sv.launcher_on) {
+    ctui_wm_launcher_free(&sv.launcher);
+  }
+  for (int i = 0; i < sv.place_count; i++) {
+    free(sv.places[i].app);
   }
   if (sv.bus) {
     ctui_wm_bus_close(sv.bus);

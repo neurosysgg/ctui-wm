@@ -1,0 +1,60 @@
+#ifndef CTUI_WM_APPS_H
+#define CTUI_WM_APPS_H
+
+/* The desktop-entry index: every application .desktop file in the XDG data
+ * dirs ($XDG_DATA_HOME/applications first, then each of $XDG_DATA_DIRS),
+ * keyed by desktop id (the path under applications/, '/' as '-'). The
+ * first file with an id wins, so a user's copy overrides the system one,
+ * and a Hidden=true copy deletes it. Name/GenericName/Keywords follow the
+ * locale ($LC_ALL, $LC_MESSAGES, $LANG: Name[ll_CC], then Name[ll], then
+ * Name). Used by the launcher (launcher.h) to offer apps and by the
+ * supervisor to start them and to show pinned apps in the tasks row. */
+
+typedef struct {
+  char *id;   /* "org.gnome.Nautilus.desktop" */
+  char *path; /* the file */
+  char *name, *generic, *keywords; /* keywords ';'-separated, "" if none */
+  char *exec, *icon, *wmclass;     /* "" if none */
+  int terminal;
+  /* NoDisplay, not shown in $XDG_CURRENT_DESKTOP (OnlyShowIn/NotShowIn),
+   * or TryExec not installed: the launcher doesn't offer it, but it can
+   * still be started (and pinned) by id */
+  int hidden;
+} CTUI_WM_APP;
+
+typedef struct {
+  CTUI_WM_APP *apps; /* sorted by name, case-insensitively */
+  int count, cap;
+} CTUI_WM_APPS;
+
+/* (re)reads the index from dirs (NULL-terminated applications dirs in
+ * precedence order; NULL = the XDG ones above) */
+void ctui_wm_apps_scan(CTUI_WM_APPS *a, const char *const *dirs);
+void ctui_wm_apps_free(CTUI_WM_APPS *a);
+
+/* parses one file's text into app (id and path are the caller's to set).
+ * lang like "en_GB" ("" = unlocalized), desktops like "KDE" or
+ * "ubuntu:GNOME" (the $XDG_CURRENT_DESKTOP list). 0 = an application, -1 =
+ * not one (other Type, no Exec, no [Desktop Entry]); 1 = Hidden=true, a
+ * deleted entry. */
+int ctui_wm_apps_parse(CTUI_WM_APP *app, const char *text, const char *lang,
+                       const char *desktops);
+void ctui_wm_app_free(CTUI_WM_APP *app);
+
+/* by desktop id, with or without ".desktop"; NULL if absent */
+const CTUI_WM_APP *ctui_wm_apps_find(const CTUI_WM_APPS *a, const char *id);
+
+/* the Exec line as argv (NULL-terminated, free with
+ * ctui_wm_apps_argv_free()), quoting undone and field codes applied with
+ * no files: %f %F %u %U dropped, %i = --icon <Icon>, %c = the name, %k =
+ * the file. NULL for an Exec that doesn't parse (an open quote). */
+char **ctui_wm_apps_argv(const CTUI_WM_APP *app);
+void ctui_wm_apps_argv_free(char **argv);
+
+/* whether a KWin window (its desktopFileName, resourceClass) belongs to
+ * app: the file name matches the id, or the class matches StartupWMClass
+ * or the id (case-insensitive, without ".desktop") */
+int ctui_wm_apps_owns(const CTUI_WM_APP *app, const char *win_app,
+                      const char *cls);
+
+#endif

@@ -196,7 +196,7 @@ CTUI_WM_MUX_WINDOW *ctui_wm_mux_focused(const CTUI_WM_MUX *mux) {
 /* --- actions --- */
 
 int ctui_wm_mux_new_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
-                        const char *cwd) {
+                        const char *cwd, const char *cmd) {
   if (!mux->strip_argv || !mux->strip_argv[0]) {
     ctui_log(E_ERR, "[CTUI_WM:MUX] - new tab: no strip to clone\n");
     return -1;
@@ -207,17 +207,28 @@ int ctui_wm_mux_new_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
     cwd = f && !f->is_strip ? f->cwd : NULL;
   }
   /* the strip itself stays in kitty's cwd (it writes ctui.log there); it
-   * hands the shell's cwd on via the environment */
+   * hands the shell's cwd (and command) on via the environment */
   char cwd_env[4200];
-  const char *env[] = {cwd_env, NULL};
+  CTUI_WM_BUF cmd_env = {0};
+  const char *env[3] = {NULL};
+  int n = 0;
   snprintf(cwd_env, sizeof cwd_env, "CTUI_WM_SHELL_CWD=%s", cwd ? cwd : "");
+  if (cwd) {
+    env[n++] = cwd_env;
+  }
+  if (cmd) {
+    ctui_wm_buf_printf(&cmd_env, "CTUI_WM_SHELL_CMD=%s", cmd);
+    env[n++] = cmd_env.s;
+  }
 
   /* no --var here: the watcher signals tagged strips right away, so the
    * strip tags itself once its SIGUSR1 handler is in place */
   CTUI_WM_LAUNCH spec = {.type = "tab",
-                         .env = cwd ? env : NULL,
+                         .env = n ? env : NULL,
                          .args = (const char *const *)mux->strip_argv};
-  return ctui_wm_kitty_launch(k, &spec) > 0 ? 0 : -1;
+  int rc = ctui_wm_kitty_launch(k, &spec) > 0 ? 0 : -1;
+  free(cmd_env.s);
+  return rc;
 }
 
 int ctui_wm_mux_focus_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,

@@ -15,7 +15,8 @@ vs. DESIGN.md" at the bottom.
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
 | 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
-| 6-7 | not started |
+| 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (zsh-captured completion) next |
+| 7 cutover | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
 Makefile doesn't link `-lm`, which ctui's border widget has needed
@@ -523,8 +524,12 @@ over it): art zones sit in otherwise empty space on the `bottom` layer, the
 rest of the screen shows the compositor's background. Desktop icons and
 the global menu get dropped (the
 user doesn't use either). The phase-5-end bench is done (see "Resource
-usage"). **Next: phase 6** (launcher + completion), then phase 7
-(cutover). Phase 3
+usage"). Session 15 started **phase 6**: the launcher (see "Phase 6
+launcher" below; verified live), with a ctui core change for
+shift/ctrl+Enter (kitty keyboard protocol). **Next: the rest of phase 6**
+(Tier 2: zsh-captured completion, see "Phase 6 launcher" for the plan and
+what's left), then phase 7 (cutover: bind `ctui-wm launcher` to Meta and
+`ctui-wm clipboard` to Meta+V). Phase 3
 polish (Next steps 2) stays open, to be done as real use demands. Icons
 could also go to notifications (`app_icon`) and tray menus
 (`icon-name`/`icon-data`) with the same machinery.
@@ -1482,6 +1487,102 @@ a list; no images, no starred items, and no import of klipper's history.
   glyph). ~105 MB PSS per zone like any panel, so a few art zones rather
   than many.
 
+### Phase 6 launcher: what exists (session 15, verified)
+
+The user's choices (asked): a krunner-style popup on Meta (not a dock
+menu); Enter runs a command detached, shift+Enter in a new tab of the
+terminal zone; GUI apps go into the main zone only with ctrl+Enter; the
+Plasma dock's pinned apps lead the tasks row. Their list, for the real
+config at cutover (from `plasma-org.kde.plasma.desktop-appletsrc`,
+`launchers=`; DP-1's also has qpwgraph): mullvad-vpn, org.gnome.Nautilus,
+kitty, org.remmina.Remmina, zen, cider, blender, steam, virt-manager,
+audacity, org.mozilla.Thunderbird, org.kde.plasma-systemmonitor,
+org.rncbc.qpwgraph (each `.desktop`).
+
+- ctui core (ctui work, own commit): `ctui_kitty_keys_enable()` pushes the
+  kitty keyboard protocol's disambiguate flag (`CSI > 1 u`, popped at
+  shutdown), and the decoder maps `CSI code;mods u` back to the legacy
+  events (ctrl+letter = its control byte, no CTRL bit), so only mods are
+  new. Checked with kitty's own encoder (`kitty +runpy` + 
+  `encode_key_for_tty`): legacy sends `\r` for Enter, shift+Enter and
+  ctrl+Enter alike; flag 1 gives `CSI 13;2u` / `CSI 13;5u`, Esc `CSI 27u`,
+  ctrl+c `CSI 99;5u`. In the popup, `kitten @ send-key` (kitty's real
+  encoder) drove ctrl+u / shift+Enter / ctrl+Enter end to end.
+- `src/apps.c`: the desktop-entry index (XDG dirs in precedence order,
+  desktop ids from subdirs with `-`, Hidden=true shadows, NoDisplay /
+  OnlyShowIn / NotShowIn against `$XDG_CURRENT_DESKTOP` / missing TryExec
+  -> `hidden`, i.e. not offered but still startable by id; Name/GenericName/
+  Keywords by `$LC_ALL`/`$LC_MESSAGES`/`$LANG`), Exec -> argv (quoting, %f
+  %F %u %U dropped, %i %c %k %%), and window ownership (desktopFileName ==
+  id, or class == StartupWMClass / id, case-insensitive). ~280 entries +
+  ~4700 `$PATH` executables index in ~40 ms, redone every time the popup
+  opens (no cache, no inotify: not needed at that speed).
+- **The user's Zen entries are all NoDisplay=true** (KDE's "open with"
+  entries in `~/.local/share/applications`: zen.desktop, zen-2.desktop,
+  userapp-Zen-*.desktop), so krunner-style filtering hides Zen. Fix: pinned
+  apps and apps in the history are offered anyway.
+- `src/launcher.c` (plain C, `tests/launcher_test.c`): Tier 1 completion.
+  First word: apps (tiers: name prefix 60, word-in-name or Exec program
+  prefix 45, name substring 20, generic/keywords/id 10), history lines
+  starting with it (50), `$PATH` commands (exact 55, prefix 30, at most 50);
+  score = tier * 1000 + a frecency weight (count * recency factor, <1000),
+  so history only reorders within a tier. `/ ~ .` = a path. Empty = the
+  history by frecency. After a space: the last word as a path (relative to
+  `$HOME`; exact-case matches, else case-insensitive; dotfiles only for a
+  `.` prefix; specials backslash-escaped, a leading `~` kept) plus history
+  lines extending the input; nothing preselected (`arg_mode`). Tab: the
+  selection's `insert`, else the candidates' common prefix (UTF-8 safe).
+  Enter: app -> `app` id, line/command -> `line`, path in first-word mode ->
+  `open` (dirs, non-executables) or `line` (executables). The history (app
+  ids and lines, count + last, max 200, evicting the weakest) is the
+  supervisor's `<state>/launcher.json`, written after every launch; the
+  popup gets it on hello.
+- `src/widgets/launchview.c` (`ctui-wm launcher-popup`, hub role
+  `launcher`): prompt row, candidates (label + dim detail), a key-hint row.
+  Keys and mouse as in the README. The popup is the clipboard's kind of
+  popup: `ctui-wm launcher` -> `{"cmd":"launcher","action":"popup"}` ->
+  toggle; super.c's clipboard popup logic became a shared `POPUP` +
+  `kbd_popup_toggle/hello/launch` for both.
+- Supervisor (`launcher_run`): `app` rescans the index, builds argv;
+  Terminal=true apps and shift+Enter go to `launcher_tab()` (mux load + 
+  `ctui_wm_mux_new_tab(..., cwd=$HOME, cmd)`: the strip gets
+  `CTUI_WM_SHELL_CMD` and starts `$SHELL -ic '<cmd>\nexec <shell>'`, so
+  aliases work and the shell stays with the output); otherwise
+  `spawn_detached()` (fork, setsid, `$HOME`, stdin /dev/null, stdout/err
+  inherited = the journal under systemd; devices_open uses it too). `line`
+  runs `$SHELL -c`. ctrl+Enter records a `PLACE` {pid, app id, KWin seq at
+  launch, 20 s}: the first window arriving after that (`CTUI_WM_WINDOW.seq`)
+  whose pid descends from ours (/proc ppid walk, 8 levels) or that the app
+  owns gets `ctui_wm_kwin_place()` -> the script sets `frameGeometry` to
+  the zone rect (output-relative + `output.geometry`), unmaximizes and
+  activates it. App ownership covers single-instance apps (nautilus, zen)
+  whose window comes from an existing process.
+- The target zone: `"launcher": {"zone": "DP-1/main"}`, default the first
+  `terminal` zone. DP-1 sits at y=50 in KWin's global layout; the script's
+  output-relative math handles it.
+- Pinned apps: the supervisor appends `"pinned":[{"id","name","icon_path",
+  "windows":[ids]}]` to the windows snapshot (icons via `ctui_wm_icons_name`
+  on the entry's Icon=); `winlist.c` (row mode) reorders: each pinned app's
+  windows (or a dimmed launcher entry that sends `launcher run app`) first,
+  then the rest. The wheel skips launcher entries.
+- Verified: `tests/launcher_test.c` (95 assertions); live on DP-1: typing,
+  ctrl+u and shift+Enter through `send-key`, a new tab running the command
+  with the shell left over, KWrite placed at exactly the zone rect (checked
+  with a KWin script reading `frameGeometry`), then the user: zen, htop in a
+  tab, nautilus with ctrl+Enter, `ls ~/Proj` + Tab + shift+Enter, a pinned
+  app from the dock ("All good").
+- Left for later in phase 6:
+  - **Tier 2**: real zsh completion for arguments via a headless zsh on a
+    pty with a `compadd` capture (the zsh-capture-completion technique),
+    in the popup process or a helper the supervisor keeps warm; Tier 1
+    stays the fast path for the first word.
+  - App icons in the popup (the supervisor has them; the popup would need
+    them over the hub, or its own lookup).
+  - No cursor movement in the line (append-only editing, like the
+    clipboard filter).
+  - A command that fails is silent (stdout/err go to the journal); a
+    notification on a quick non-zero exit is the obvious addition.
+
 ### Keyboard focus for layer-shell popups (found session 11)
 
 Ground truth comes from KWin, not kitty: a KWin script printing
@@ -1555,3 +1656,6 @@ all widget zones, own kittys for terminal zones. Measure before deciding.
   `ctui_widget_put_kitty_placeholder()`: an API change, but ctui-mus
   doesn't call it). Same recheck: scratch ctui-mus builds warning-free,
   its 14 suites pass.
+- Session 15 changed ctui core (ctui `5a38b67`; additive: `ctui_kitty_keys_enable()`, `CSI
+  ... u` decoding; terminals only send those once an app opts in). Same
+  recheck: scratch ctui-mus builds warning-free, its 14 suites pass.

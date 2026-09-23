@@ -28,6 +28,8 @@ int ctui_wm_menu_run(const CTUI_WM_CONFIG *cfg, int verbosity);
 /* the clipboard popup (Meta+V): widgets/clipview.h in popup mode, alone in
  * the overlay os-panel the supervisor launched it in */
 int ctui_wm_clippopup_run(const CTUI_WM_CONFIG *cfg, int verbosity);
+/* the launcher popup (`ctui-wm launcher-popup`) */
+int ctui_wm_launcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity);
 
 /* --- widget factory, used by zone.c and the per-widget builders --- */
 

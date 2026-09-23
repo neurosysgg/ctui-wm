@@ -36,6 +36,13 @@ static void usage(FILE *f) {
           "clipboard popup\n"
           "                                              (bind it to "
           "Meta+V)\n"
+          "       ctui-wm launcher-popup [-c CONFIG] [-v]\n"
+          "                                              the launcher popup "
+          "(ditto)\n"
+          "       ctui-wm launcher                       show/hide the "
+          "launcher\n"
+          "                                              (bind it to "
+          "Meta)\n"
           "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME\n"
           "                                              drive a terminal "
           "zone\n"
@@ -82,7 +89,7 @@ static int run_ctl(int argc, char **argv) {
     fprintf(stderr, "ctui-wm ctl: can't read kitty's state from %s\n",
             k.path);
   } else if (strcmp(action, "new-tab") == 0) {
-    rc = ctui_wm_mux_new_tab(&k, &mux, NULL) == 0 ? 0 : 1;
+    rc = ctui_wm_mux_new_tab(&k, &mux, NULL, NULL) == 0 ? 0 : 1;
   } else if (strcmp(action, "layout") == 0 && param) {
     rc = ctui_wm_mux_layout(&k, &mux, param) == 0 ? 0 : 1;
   } else {
@@ -104,10 +111,13 @@ int main(int argc, char **argv) {
   if (i < argc && strcmp(argv[i], "ctl") == 0) {
     return run_ctl(argc - 2, argv + 2);
   }
-  if (i < argc && strcmp(argv[i], "clipboard") == 0) {
-    if (ctui_wm_hub_tell(ctui_wm_hub_socket(),
-                         "{\"cmd\":\"clipboard\",\"action\":\"popup\"}") !=
-        0) {
+  if (i < argc && (strcmp(argv[i], "clipboard") == 0 ||
+                   strcmp(argv[i], "launcher") == 0)) {
+    const char *cmd =
+        argv[i][0] == 'c'
+            ? "{\"cmd\":\"clipboard\",\"action\":\"popup\"}"
+            : "{\"cmd\":\"launcher\",\"action\":\"popup\"}";
+    if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
       fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
               ctui_wm_hub_socket());
       return 1;
@@ -119,6 +129,7 @@ int main(int argc, char **argv) {
                    strcmp(argv[i], "osd") == 0 ||
                    strcmp(argv[i], "menu") == 0 ||
                    strcmp(argv[i], "clip-popup") == 0 ||
+                   strcmp(argv[i], "launcher-popup") == 0 ||
                    strcmp(argv[i], "check") == 0)) {
     mode = argv[i++];
   }
@@ -157,7 +168,8 @@ int main(int argc, char **argv) {
   }
 
   if (strcmp(mode, "popup") == 0 || strcmp(mode, "osd") == 0 ||
-      strcmp(mode, "menu") == 0 || strcmp(mode, "clip-popup") == 0) {
+      strcmp(mode, "menu") == 0 || strcmp(mode, "clip-popup") == 0 ||
+      strcmp(mode, "launcher-popup") == 0) {
     char err[512];
     CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
     if (!cfg) {
@@ -168,6 +180,8 @@ int main(int argc, char **argv) {
              : strcmp(mode, "menu") == 0 ? ctui_wm_menu_run(cfg, verbosity)
              : strcmp(mode, "clip-popup") == 0
                  ? ctui_wm_clippopup_run(cfg, verbosity)
+             : strcmp(mode, "launcher-popup") == 0
+                 ? ctui_wm_launcher_popup_run(cfg, verbosity)
                  : ctui_wm_popup_run(cfg, verbosity);
     ctui_wm_config_free(cfg);
     return rc;

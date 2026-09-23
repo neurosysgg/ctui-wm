@@ -83,6 +83,22 @@ typedef struct {
   const CTUI_WM_JSON *settings; /* the whole object, for the popup widget */
 } CTUI_WM_CLIPBOARD_CFG;
 
+/* a top-level "launcher" object: the launcher popup (launcher.h) on
+ * request, and pinned apps in the tasks row */
+typedef struct {
+  int enabled;
+  const char *screen; /* where the popup goes; NULL = the first screen with
+                         a running zone */
+  CTUI_WM_LEN width;  /* popup width, 720px */
+  int lines;          /* popup height in rows, 14 */
+  /* "SCREEN/ZONE": the terminal zone shift+Enter opens tabs in and
+   * ctrl+Enter moves windows into; NULL = the first "terminal" zone */
+  const char *zone;
+  const char **pinned; /* app ids, NULL-terminated (never NULL itself) */
+  int history;         /* entries kept, 200 */
+  const CTUI_WM_JSON *settings; /* the whole object, for the popup widget */
+} CTUI_WM_LAUNCHER_CFG;
+
 typedef struct {
   CTUI_WM_JSON *doc; /* owns every string/pointer above */
   CTUI_WM_NOTIFY_CFG notifications;
@@ -99,6 +115,7 @@ typedef struct {
    * lists fixed disks' filesystems too */
   int devices, devices_all;
   CTUI_WM_CLIPBOARD_CFG clipboard;
+  CTUI_WM_LAUNCHER_CFG launcher;
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;

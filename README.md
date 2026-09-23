@@ -25,7 +25,9 @@ ctui tab strip on every tab. Phase 4 is done: the notification server
 (a klipper replacement, with a Meta+V popup), `devices` (UDisks2) and
 `art` (pictures and text art in place of a wallpaper) exist, and the
 tray, window
-list and tasks show app icons. Needs `kiconfinder6` and `rsvg-convert` for icons. Needs libsystemd
+list and tasks show app icons. Phase 6 has started: the launcher (apps,
+commands and paths with zsh-like completion, a Meta popup, pinned apps in
+the tasks row). Needs `kiconfinder6` and `rsvg-convert` for icons. Needs libsystemd
 (sd-bus), libwayland-client (plus `wayland-scanner` and wayland-protocols
 to build) and `curl` as well as `../ctui`.
 
@@ -170,7 +172,10 @@ The mouse does the same as in the list, except the wheel activates the
 next/previous window. Settings: the filters and colors above (no title),
 plus `label` (`"caption"`, `"class"` or `"icon"`: the icon alone, like
 Plasma's icon tasks, with the class for a window without one),
-`max_width` (24 columns per label) and `icons`.
+`max_width` (24 columns per label) and `icons`. The launcher's pinned apps
+(see Launcher) come first, in their order: a running one as its windows, one
+that isn't as a dimmed entry that starts it on a click; `"pinned": false`
+leaves them out.
 
 The bridge is a KWin script the supervisor writes to
 `$XDG_RUNTIME_DIR/ctui-wm/kwin-bridge.js` and loads as `ctui-wm` over
@@ -457,6 +462,46 @@ exactly one of:
 Paths are absolute or start with `~/`. Settings: `fg`, `bg` (for whatever
 the art leaves at the default color, and the rest of the zone).
 
+### Launcher
+
+A top-level `"launcher": {}` enables the launcher: `ctui-wm launcher` shows
+its popup (again: hides it), centered on `screen`, `width` wide (`720px`)
+and `lines` rows (14). Bind it to Meta once plasmashell is gone (System
+Settings > Keyboard > Shortcuts > Add New > Command). The top row is a
+command line; below it what it completes to:
+
+- the first word: apps (their `.desktop` entries: name, generic name,
+  keywords, the program they run), earlier command lines starting with it,
+  and `$PATH` commands, ranked by how well they match and how often and
+  recently each was launched. A word starting with `/`, `~` or `.` is a
+  path. An empty line lists the history.
+- after a space: the last word as a path (relative to `$HOME`, where
+  commands run; spaces come escaped), and earlier lines starting with the
+  whole input.
+
+Enter runs the selection: an app starts (a `Terminal=true` one in a new tab
+of the terminal zone), a command runs detached in `$SHELL -c` from `$HOME`,
+an executable file runs, any other path opens (`xdg-open`). With arguments
+typed, nothing is preselected and Enter runs the line as it is.
+Shift+Enter runs it in a new tab of the terminal zone instead (the command
+first, then the shell stays), and ctrl+Enter moves the window that shows up
+into that zone's rectangle (via the KWin bridge, so it needs `"windows"`).
+Tab completes the selection, or with none selected as much as the
+candidates share; up/down/pgup/pgdn/shift+Tab move; ctrl+w drops a word
+(or a path part), ctrl+u the line; esc or a click elsewhere closes. A click
+runs an entry. The popup turns on kitty's keyboard protocol, which is what
+lets it tell shift/ctrl+Enter from Enter.
+
+Settings: `zone` (the terminal zone for shift/ctrl+Enter, `"DP-1/main"`;
+default the first `terminal` zone), `pinned` (app ids for the tasks row,
+e.g. `"zen.desktop"`; a pinned app is offered even if its entry says
+`NoDisplay`, and so is one launched before), `history` (200 entries, in
+`~/.local/state/ctui-wm/launcher.json`); colors (`fg`, `bg`, `dim_fg`,
+`sel_fg`, `sel_bg`, `prompt_fg`) and `hints` (the key hint row, on) go in
+a `"popup"` object. Desktop entries come from `$XDG_DATA_HOME/applications`
+then `$XDG_DATA_DIRS`, localized by `$LANG`, indexed each time the popup
+opens.
+
 ### The `terminal` zone
 
 A `"widget": "terminal"` zone is a multiplexer made of real kitty
@@ -498,7 +543,7 @@ step, not a current requirement.
 ## Layout
 
 - `src/main.c`: CLI (`ctui-wm` / `check` / `zone` / `popup` / `ctl` /
-  `clipboard`, ...)
+  `clipboard` / `launcher`, ...)
 - `src/super.c`: the supervisor (spawn/restart/reload, `kitten panel`
   argv)
 - `src/zone.c`: the zone process, widget registry and builders
@@ -526,6 +571,9 @@ step, not a current requirement.
   `src/widgets/clipview.c` shows it (widget and popup)
 - `src/widgets/art.c`: the `art` widget (text art parser, image
   conversion)
+- `src/apps.c`: the desktop-entry index and Exec parsing;
+  `src/launcher.c`: completion, Tab/Enter and the launch history;
+  `src/widgets/launchview.c`: the launcher popup
 - `src/icons.c`: icon lookup and the PNG cache (supervisor);
   `src/widgets/icon.c` puts them in cells (zones)
 - `src/hub.c`, `src/hubconn.c`: the supervisor's state socket (one JSON

@@ -37,6 +37,7 @@ typedef struct {
   int desktop_count;
   int minimized;
   int pid;
+  unsigned seq; /* order of arrival: later windows have higher ones */
 } CTUI_WM_WINDOW;
 
 typedef struct CTUI_WM_KWIN CTUI_WM_KWIN;
@@ -46,6 +47,7 @@ struct CTUI_WM_KWIN {
   /* the last taskbar window that was active (focus moving to a zone
    * doesn't clear it), and the current virtual desktop id */
   char *active, *desktop;
+  unsigned next_seq; /* the seq the next new window gets */
   /* called after every change, e.g. to push the new state to the hub */
   void (*changed)(CTUI_WM_KWIN *k, void *userdata);
   void *userdata;
@@ -95,6 +97,12 @@ int ctui_wm_kwin_bus(CTUI_WM_KWIN *k, sd_bus *bus, const char *dir);
  * "close". -1 for an unknown window/action or a full queue. */
 int ctui_wm_kwin_command(CTUI_WM_KWIN *k, const char *action,
                          const char *id);
+
+/* asks the script to move window id to x/y (logical px, relative to
+ * output's top-left) and resize it to w x h, unmaximized, and activate
+ * it. -1 for an unknown window or a full queue. */
+int ctui_wm_kwin_place(CTUI_WM_KWIN *k, const char *id, const char *output,
+                       int x, int y, int w, int h);
 
 /* ms until the pending Poll() has to be answered (-1: none pending), and
  * answering it once that's due */

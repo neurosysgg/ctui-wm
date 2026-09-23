@@ -128,7 +128,18 @@ static int fill_tab(CTUI_WM_TABSTRIP *ts, int total_lines) {
   if (!cwd || !*cwd || ts->had_windows) {
     cwd = getenv("HOME");
   }
-  const char *args[] = {ts->shell, NULL};
+  const char *args[] = {ts->shell, NULL, NULL, NULL};
+  /* the launcher's shift+Enter: the command first, in an interactive shell
+   * (aliases work), then that shell stays, so the output does too */
+  const char *cmd = ts->had_windows ? NULL : getenv("CTUI_WM_SHELL_CMD");
+  CTUI_WM_BUF line = {0};
+  if (cmd && *cmd) {
+    const char *sh = ts->shell ? ts->shell : getenv("SHELL");
+    args[0] = sh && *sh ? sh : "/bin/sh";
+    args[1] = "-ic";
+    ctui_wm_buf_printf(&line, "%s\nexec '%s'", cmd, args[0]);
+    args[2] = line.s;
+  }
   double bias = total_lines > ts->rows
                     ? 100.0 * (total_lines - ts->rows) / total_lines
                     : 90;
@@ -136,10 +147,12 @@ static int fill_tab(CTUI_WM_TABSTRIP *ts, int total_lines) {
                          .bias = bias,
                          .next_to = ts->kitty.self_id,
                          .cwd = cwd,
-                         .args = ts->shell ? args : NULL};
-  ctui_logf(E_INF, "[CTUI_WM:TABSTRIP] - tab %d is empty, starting a shell\n",
-            ts->self_tab);
-  return ctui_wm_kitty_launch(&ts->kitty, &spec) > 0 ? 0 : -1;
+                         .args = args[0] ? args : NULL};
+  ctui_logf(E_INF, "[CTUI_WM:TABSTRIP] - tab %d is empty, starting a shell%s\n",
+            ts->self_tab, line.s ? " with a command" : "");
+  int rc = ctui_wm_kitty_launch(&ts->kitty, &spec) > 0 ? 0 : -1;
+  free(line.s);
+  return rc;
 }
 
 int ctui_wm_tabstrip_refresh(CTUI_WIDGET *self) {
@@ -267,7 +280,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     int id = ts->hits[i].tab_id;
     if (id == 0) {
       if (m->button == 0) {
-        ctui_wm_mux_new_tab(&ts->kitty, &ts->mux, NULL);
+        ctui_wm_mux_new_tab(&ts->kitty, &ts->mux, NULL, NULL);
       }
     } else if (m->button == 1) {
       ctui_wm_kitty_match(&ts->kitty, "close-tab", "id", id, 0);

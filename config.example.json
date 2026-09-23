@@ -192,6 +192,19 @@
     // "history": 50, "save": true, "width": "600px", "lines": 16,
     // "popup": { "sel_fg": "black", "sel_bg": "cyan" },
   },
+  // the launcher: `ctui-wm launcher` shows its popup (bind it to Meta). Type
+  // an app, a command or a path; Enter runs it, shift+Enter in a new tab of
+  // the terminal zone, ctrl+Enter moves its window into that zone (needs
+  // "windows"); Tab completes. "pinned" apps lead the "tasks" row (a click
+  // starts one that isn't running).
+  "launcher": {
+    "screen": "DP-1",
+    "pinned": ["org.gnome.Nautilus.desktop", "kitty.desktop", "zen.desktop",
+               "steam.desktop", "org.mozilla.Thunderbird.desktop"],
+    // "zone": "DP-1/main",  // default: the first "terminal" zone
+    // "history": 200, "width": "720px", "lines": 14,
+    // "popup": { "sel_fg": "black", "sel_bg": "cyan", "hints": true },
+  },
   // the volume/brightness/layout OSD kded6 asks plasmashell for. Only
   // active while plasmashell's unit is down (it's plasmashell's bus name).
   "osd": {

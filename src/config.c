@@ -308,6 +308,56 @@ static int load_clipboard(CTUI_WM_CLIPBOARD_CFG *cc, const CTUI_WM_JSON *v,
   return 0;
 }
 
+static int load_launcher(CTUI_WM_LAUNCHER_CFG *lc, const CTUI_WM_JSON *v,
+                         char *err, size_t err_cap) {
+  *lc = (CTUI_WM_LAUNCHER_CFG){.width = {720, 0}, .lines = 14, .history = 200};
+  const CTUI_WM_JSON *pinned = ctui_wm_json_get(v, "pinned");
+  int n = pinned && pinned->type == CTUI_WM_JSON_ARRAY ? pinned->count : 0;
+  lc->pinned = calloc((size_t)n + 1, sizeof *lc->pinned);
+  if (!v) {
+    return 0;
+  }
+  if (v->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "\"launcher\" must be an object");
+    return -1;
+  }
+  lc->enabled = 1;
+  lc->settings = v;
+  lc->screen = ctui_wm_json_str(ctui_wm_json_get(v, "screen"), NULL);
+  lc->zone = ctui_wm_json_str(ctui_wm_json_get(v, "zone"), NULL);
+  lc->lines = (int)ctui_wm_json_num(ctui_wm_json_get(v, "lines"), lc->lines);
+  lc->history =
+      (int)ctui_wm_json_num(ctui_wm_json_get(v, "history"), lc->history);
+  if (pinned && pinned->type != CTUI_WM_JSON_ARRAY) {
+    snprintf(err, err_cap, "launcher: \"pinned\" must be a list of app ids");
+    return -1;
+  }
+  for (int i = 0; i < n; i++) {
+    lc->pinned[i] = ctui_wm_json_str(&pinned->items[i], NULL);
+    if (!lc->pinned[i] || !*lc->pinned[i]) {
+      snprintf(err, err_cap, "launcher: \"pinned\" entries must be app ids "
+                             "like \"zen.desktop\"");
+      return -1;
+    }
+  }
+  const CTUI_WM_JSON *w = ctui_wm_json_get(v, "width");
+  if (w && (ctui_wm_len_parse(w, &lc->width) != 0 || lc->width.value <= 0)) {
+    snprintf(err, err_cap, "launcher: \"width\" must be \"720px\" or \"40%%\"");
+    return -1;
+  }
+  char screen[64], zone[64];
+  if (lc->zone && sscanf(lc->zone, "%63[^/]/%63s", screen, zone) != 2) {
+    snprintf(err, err_cap, "launcher: \"zone\" must look like \"DP-1/main\"");
+    return -1;
+  }
+  if (lc->history < 1 || lc->lines < 3) {
+    snprintf(err, err_cap, "launcher: \"history\" must be at least 1, "
+                           "\"lines\" at least 3");
+    return -1;
+  }
+  return 0;
+}
+
 CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
                                     size_t err_cap) {
   char *text = read_file(path);
@@ -437,6 +487,11 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     ctui_wm_config_free(cfg);
     return NULL;
   }
+  if (load_launcher(&cfg->launcher, ctui_wm_json_get(doc, "launcher"), err,
+                    err_cap)) {
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
 
   ctui_logf(E_INF, "[CTUI_WM:CONFIG] - loaded %s @ tick %d (%d screens)\n",
             path, ctui_tick_advance(), cfg->screen_count);
@@ -451,6 +506,7 @@ void ctui_wm_config_free(CTUI_WM_CONFIG *cfg) {
     free(cfg->screens[s].zones);
   }
   free(cfg->screens);
+  free(cfg->launcher.pinned);
   ctui_wm_json_free(cfg->doc);
   free(cfg);
 }

@@ -93,7 +93,7 @@ static int update_window(CTUI_WM_KWIN *k, const char *id,
       k->windows = realloc(k->windows, (size_t)k->cap * sizeof *k->windows);
     }
     w = &k->windows[k->count++];
-    *w = (CTUI_WM_WINDOW){.id = strdup(id)};
+    *w = (CTUI_WM_WINDOW){.id = strdup(id), .seq = k->next_seq++};
     changed = 1;
   }
   changed |= set_str(&w->caption,
@@ -235,6 +235,15 @@ static const char SCRIPT[] =
     "    workspace.activeWindow = w;\n"
     "  } else if (c.action === \"minimize\") w.minimized = true;\n"
     "  else if (c.action === \"close\") w.closeWindow();\n"
+    "  else if (c.action === \"place\") {\n"
+    "    const o = workspace.screens.find(s => s.name === c.output);\n"
+    "    if (!o) return;\n"
+    "    if (w.maximizable) w.setMaximize(false, false);\n"
+    "    w.minimized = false;\n"
+    "    w.frameGeometry = {x: o.geometry.x + c.x, y: o.geometry.y + c.y,\n"
+    "                       width: c.w, height: c.h};\n"
+    "    workspace.activeWindow = w;\n"
+    "  }\n"
     "}\n"
     "function poll() {\n"
     "  callDBus(SVC, PATH, IFACE, \"Poll\", function (line) {\n"
@@ -311,6 +320,25 @@ int ctui_wm_kwin_command(CTUI_WM_KWIN *k, const char *action,
   k->queue[k->queued++] = b.s;
   ctui_logf(E_INF, "[CTUI_WM:KWIN] - %s %s @ tick %d\n", action, id,
             ctui_tick_advance());
+  pump(k);
+  return 0;
+}
+
+int ctui_wm_kwin_place(CTUI_WM_KWIN *k, const char *id, const char *output,
+                       int x, int y, int w, int h) {
+  if (!ctui_wm_kwin_find(k, id) || k->queued == CTUI_WM_KWIN_QUEUE) {
+    return -1;
+  }
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_add(&b, "{\"action\":\"place\",\"id\":", 23);
+  ctui_wm_json_quote(&b, id);
+  ctui_wm_buf_add(&b, ",\"output\":", 10);
+  ctui_wm_json_quote(&b, output);
+  ctui_wm_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d}", x, y, w,
+                     h);
+  k->queue[k->queued++] = b.s;
+  ctui_logf(E_INF, "[CTUI_WM:KWIN] - place %s at %s %dx%d+%d+%d @ tick %d\n",
+            id, output, w, h, x, y, ctui_tick_advance());
   pump(k);
   return 0;
 }

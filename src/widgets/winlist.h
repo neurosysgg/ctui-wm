@@ -17,15 +17,21 @@
  *    like Plasma's task manager.
  * Both put the app's icon (widgets/icon.h: kitty only, "icons": false
  * turns it off) in front of the text.
+ * The row also shows the launcher's pinned apps ("launcher": {"pinned"},
+ * config.h; "pinned": false hides them), first and in their order: a
+ * running one as its windows, one that isn't as a dimmed entry that
+ * starts it on a click.
  * The active window is highlighted, minimized ones are dimmed. "screen":
  * "all" (default), "this" (the zone's own output) or an output name;
  * "desktop": "current" (default) or "all". Mouse: left = activate
  * (minimize if it's the active one), middle = close, right = minimize. */
 
 typedef struct {
-  char *id, *caption, *cls;
+  char *id; /* the window's; for a launcher entry the app id */
+  char *caption, *cls;
   char *icon; /* the PNG's path, "" = none */
   int minimized;
+  int launcher; /* a pinned app that isn't running: a click starts it */
 } CTUI_WM_WINLIST_ITEM;
 
 /* row mode: where an item was drawn (widget-relative, col1 exclusive) */
@@ -41,6 +47,7 @@ typedef struct {
   int use_class;  /* row mode: label by class instead of caption */
   int icon_only;  /* row mode: the icon without a label */
   int icons;      /* show icons (default 1) */
+  int pinned;     /* row mode: the pinned apps (default 1) */
   int max_width;  /* row mode: per label */
   const char *screen; /* only windows on this output; NULL = all */
   int all_desktops;
@@ -61,8 +68,9 @@ typedef struct {
 
 CTUI_WM_WINLIST ctui_wm_winlist_make(int row_mode);
 
-/* replaces the items with a {"windows": [...]} snapshot, keeping those
- * that pass the filters; returns 1 if it was one */
+/* replaces the items with a {"windows": [...], "pinned": [...]}
+ * snapshot, keeping the windows that pass the filters (row mode: pinned
+ * apps first); returns 1 if it was one */
 int ctui_wm_winlist_load(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *msg);
 void ctui_wm_winlist_clear(CTUI_WM_WINLIST *wl);
 

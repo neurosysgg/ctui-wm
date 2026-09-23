@@ -1,0 +1,72 @@
+#ifndef CTUI_WM_LAUNCHVIEW_H
+#define CTUI_WM_LAUNCHVIEW_H
+
+#include "hubconn.h"
+#include "launcher.h"
+
+#include "ctui.h"
+
+/* The launcher popup (`ctui-wm launcher-popup`, which the supervisor
+ * launches for `ctui-wm launcher` -- bind that to Meta). The top row is
+ * the command line (just type), below it the candidates launcher.h offers
+ * for it, and a hint row at the bottom.
+ * Keys: Enter runs the selection (or the line as typed when nothing is
+ * selected), shift+Enter runs it in a new tab of the terminal zone,
+ * ctrl+Enter moves the app's window into that zone; Tab completes (the
+ * selection, else the common part), up/down/pgup/pgdn/shift+Tab move the
+ * selection, backspace, ctrl+w (a word), ctrl+u (the line); Esc, ctrl+c or
+ * a click elsewhere (focus loss) close it. Mouse: a click runs an entry,
+ * hovering selects it, the wheel moves. */
+
+enum {
+  CTUI_WM_LAUNCHVIEW_SEND = 1,  /* send the command written to out */
+  CTUI_WM_LAUNCHVIEW_CLOSE = 2, /* close the popup (after sending) */
+  CTUI_WM_LAUNCHVIEW_REDRAW = 4,
+};
+
+typedef struct {
+  unsigned char fg, bg, dim_fg, sel_fg, sel_bg, prompt_fg;
+  int hints; /* the hint row (default on) */
+  /* app ids offered even when NoDisplay (the pinned ones), NULL-terminated;
+   * not owned */
+  const char *const *pinned;
+
+  CTUI_WM_LAUNCHER l;
+  char input[1024];
+  int sel; /* the selected candidate, -1 none */
+  int top; /* the first candidate on screen */
+
+  /* the last render's layout */
+  int list_row, list_rows;
+
+  CTUI_WM_HUBCONN conn;
+} CTUI_WM_LAUNCHVIEW;
+
+CTUI_WM_LAUNCHVIEW ctui_wm_launchview_make(void);
+void ctui_wm_launchview_free(CTUI_WM_LAUNCHVIEW *lv);
+
+/* recomputes the candidates for the input (after it or the history
+ * changed); the first is selected unless the line has arguments */
+void ctui_wm_launchview_refresh(CTUI_WM_LAUNCHVIEW *lv);
+
+/* takes the supervisor's {"launcher": {"history": [...]}}: ranks by it,
+ * and offers its apps and the pinned ones even if they're NoDisplay; 1 if
+ * msg was one */
+int ctui_wm_launchview_load(CTUI_WM_LAUNCHVIEW *lv, const CTUI_WM_JSON *msg);
+
+void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+
+/* a key / a mouse action at widget-relative (row, col) (wheel: +1 up, -1
+ * down, 0 for a click; motion: a hover), against the last render's
+ * layout. Return CTUI_WM_LAUNCHVIEW_* bits; a command goes into out. */
+int ctui_wm_launchview_key(CTUI_WM_LAUNCHVIEW *lv,
+                           const CTUI_KEYPRESS_EVENT_DATA *kp, char *out,
+                           size_t cap);
+int ctui_wm_launchview_mouse(CTUI_WM_LAUNCHVIEW *lv, int row, int col,
+                             int wheel, int motion, char *out, size_t cap);
+
+/* indexes apps and $PATH, registers the hub connection and input; run
+ * after ctui_app_init() (ctui_wm_after_init()) */
+void ctui_wm_launchview_setup(CTUI_WIDGET *self);
+
+#endif

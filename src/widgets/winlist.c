@@ -12,6 +12,7 @@
 CTUI_WM_WINLIST ctui_wm_winlist_make(int row_mode) {
   return (CTUI_WM_WINLIST){.row_mode = row_mode,
                            .icons = 1,
+                           .pinned = 1,
                            .max_width = 24,
                            .title = row_mode ? NULL : "windows",
                            .fg = CTUI_COLOR_DEFAULT,
@@ -51,6 +52,61 @@ static int on_desktop(const CTUI_WM_JSON *w, const char *desktop) {
   return 0;
 }
 
+static int listed(const CTUI_WM_JSON *ids, const char *id) {
+  for (int i = 0; ids && ids->type == CTUI_WM_JSON_ARRAY && i < ids->count;
+       i++) {
+    if (strcmp(ctui_wm_json_str(&ids->items[i], ""), id) == 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* reorders the items: each pinned app's windows (or, with none shown, a
+ * launcher entry for it) in pinned order, then everything else */
+static void order_pinned(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *pinned) {
+  int np = pinned && pinned->type == CTUI_WM_JSON_ARRAY ? pinned->count : 0;
+  if (!np) {
+    return;
+  }
+  CTUI_WM_WINLIST_ITEM *out =
+      calloc((size_t)(wl->count + np), sizeof *out);
+  char *taken = calloc((size_t)(wl->count ? wl->count : 1), 1);
+  int n = 0;
+  for (int p = 0; p < np; p++) {
+    const CTUI_WM_JSON *app = &pinned->items[p];
+    const CTUI_WM_JSON *ids = ctui_wm_json_get(app, "windows");
+    int had = 0;
+    for (int i = 0; i < wl->count; i++) {
+      if (!taken[i] && listed(ids, wl->items[i].id)) {
+        out[n++] = wl->items[i];
+        taken[i] = 1;
+        had = 1;
+      }
+    }
+    const char *id = ctui_wm_json_str(ctui_wm_json_get(app, "id"), NULL);
+    if (!had && id) {
+      const char *name = ctui_wm_json_str(ctui_wm_json_get(app, "name"), id);
+      out[n++] = (CTUI_WM_WINLIST_ITEM){
+          .id = strdup(id),
+          .caption = strdup(name),
+          .cls = strdup(name),
+          .icon = strdup(
+              ctui_wm_json_str(ctui_wm_json_get(app, "icon_path"), "")),
+          .launcher = 1};
+    }
+  }
+  for (int i = 0; i < wl->count; i++) {
+    if (!taken[i]) {
+      out[n++] = wl->items[i];
+    }
+  }
+  free(taken);
+  free(wl->items);
+  wl->items = out;
+  wl->count = n;
+}
+
 int ctui_wm_winlist_load(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *msg) {
   const CTUI_WM_JSON *list = ctui_wm_json_get(msg, "windows");
   if (!list || list->type != CTUI_WM_JSON_ARRAY) {
@@ -85,6 +141,9 @@ int ctui_wm_winlist_load(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *msg) {
     item->minimized =
         ctui_wm_json_bool(ctui_wm_json_get(w, "minimized"), 0);
   }
+  if (wl->pinned) {
+    order_pinned(wl, ctui_wm_json_get(msg, "pinned"));
+  }
   if (wl->first >= wl->count) {
     wl->first = wl->count ? wl->count - 1 : 0;
   }
@@ -93,8 +152,11 @@ int ctui_wm_winlist_load(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *msg) {
 
 static void colors(const CTUI_WM_WINLIST *wl, const CTUI_WM_WINLIST_ITEM *item,
                    unsigned char *fg, unsigned char *bg) {
-  int active = wl->active && strcmp(item->id, wl->active) == 0;
-  *fg = active ? wl->active_fg : item->minimized ? wl->dim_fg : wl->fg;
+  int active =
+      !item->launcher && wl->active && strcmp(item->id, wl->active) == 0;
+  *fg = active                                ? wl->active_fg
+        : item->minimized || item->launcher ? wl->dim_fg
+                                              : wl->fg;
   *bg = active ? wl->active_bg : wl->bg;
 }
 
@@ -249,24 +311,41 @@ int ctui_wm_winlist_click(const CTUI_WM_WINLIST *wl, int row, int col,
   if (i < 0 || i >= wl->count) {
     return 0;
   }
+  if (wl->items[i].launcher) {
+    if (button != 0) {
+      return 0;
+    }
+    CTUI_WM_BUF b = {0};
+    ctui_wm_buf_printf(&b, "{\"cmd\":\"launcher\",\"action\":\"run\","
+                           "\"kind\":\"app\",\"mode\":\"\",\"arg\":");
+    ctui_wm_json_quote(&b, wl->items[i].id);
+    ctui_wm_buf_add(&b, "}", 1);
+    snprintf(out, cap, "%s", b.s);
+    free(b.s);
+    return 1;
+  }
   command(actions[button], wl->items[i].id, out, cap);
   return 1;
 }
 
 int ctui_wm_winlist_cycle(const CTUI_WM_WINLIST *wl, int delta, char *out,
                           size_t cap) {
-  if (!wl->count) {
+  /* windows only: the pinned launcher entries don't take part */
+  int idx[wl->count ? wl->count : 1], n = 0, at = -1;
+  for (int i = 0; i < wl->count; i++) {
+    if (wl->items[i].launcher) {
+      continue;
+    }
+    if (wl->active && strcmp(wl->items[i].id, wl->active) == 0) {
+      at = n;
+    }
+    idx[n++] = i;
+  }
+  if (!n) {
     return 0;
   }
-  int at = -1;
-  for (int i = 0; wl->active && i < wl->count; i++) {
-    if (strcmp(wl->items[i].id, wl->active) == 0) {
-      at = i;
-    }
-  }
-  int i = at < 0 ? (delta > 0 ? 0 : wl->count - 1)
-                 : ((at + delta) % wl->count + wl->count) % wl->count;
-  command("activate", wl->items[i].id, out, cap);
+  int k = at < 0 ? (delta > 0 ? 0 : n - 1) : ((at + delta) % n + n) % n;
+  command("activate", wl->items[idx[k]].id, out, cap);
   return 1;
 }
 

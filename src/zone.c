@@ -10,6 +10,7 @@
 #include "widgets/devview.h"
 #include "widgets/icon.h"
 #include "widgets/label.h"
+#include "widgets/launchview.h"
 #include "widgets/mediaview.h"
 #include "widgets/clipview.h"
 #include "widgets/menuview.h"
@@ -382,6 +383,8 @@ static CTUI_WIDGET *make_winlist(const CTUI_WM_JSON *s, int row_mode,
   wl->use_class = strcmp(label, "class") == 0;
   wl->icon_only = strcmp(label, "icon") == 0;
   wl->icons = ctui_wm_json_bool(ctui_wm_json_get(s, "icons"), wl->icons);
+  wl->pinned = row_mode &&
+               ctui_wm_json_bool(ctui_wm_json_get(s, "pinned"), wl->pinned);
   wl->max_width = (int)ctui_wm_json_num(ctui_wm_json_get(s, "max_width"),
                                         wl->max_width);
   if (wl->max_width < 1) {
@@ -898,4 +901,34 @@ int ctui_wm_clippopup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   /* the popup's colors live under "popup", falling back to the top level */
   const CTUI_WM_JSON *p = ctui_wm_json_get(s, "popup");
   return run_root(make_clipview(p ? p : s, 1));
+}
+
+int ctui_wm_launcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
+  CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
+  if (ctui_init(verbosity, &mode) != 0) {
+    fprintf(stderr, "ctui-wm: failed to init terminal\n");
+    return 1;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the launcher popup @ tick %d\n",
+            ctui_tick_advance());
+  const CTUI_WM_JSON *s = cfg->launcher.settings;
+  /* the colors live under "popup", falling back to the top level */
+  const CTUI_WM_JSON *p = ctui_wm_json_get(s, "popup");
+  s = p ? p : s;
+  CTUI_WM_LAUNCHVIEW *lv = malloc(sizeof(*lv));
+  *lv = ctui_wm_launchview_make();
+  lv->pinned = cfg->launcher.pinned;
+  lv->hints = ctui_wm_json_bool(ctui_wm_json_get(s, "hints"), lv->hints);
+  lv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), lv->fg);
+  lv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), lv->bg);
+  lv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), lv->dim_fg);
+  lv->sel_fg = ctui_wm_color(ctui_wm_json_get(s, "sel_fg"), lv->sel_fg);
+  lv->sel_bg = ctui_wm_color(ctui_wm_json_get(s, "sel_bg"), lv->sel_bg);
+  lv->prompt_fg =
+      ctui_wm_color(ctui_wm_json_get(s, "prompt_fg"), lv->prompt_fg);
+  CTUI_WIDGET *w = new_widget(lv, ctui_wm_launchview_render);
+  ctui_wm_after_init(w, ctui_wm_launchview_setup);
+  int rc = run_root(w);
+  ctui_wm_launchview_free(lv);
+  return rc;
 }

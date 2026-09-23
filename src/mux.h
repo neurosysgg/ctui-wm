@@ -63,9 +63,11 @@ CTUI_WM_MUX_WINDOW *ctui_wm_mux_focused(const CTUI_WM_MUX *mux);
 /* --- actions --- */
 
 /* opens a new tab (after the active one) with its own strip, which then
- * fills it with a shell in cwd (NULL: the focused window's). 0/-1. */
+ * fills it with a shell in cwd (NULL: the focused window's) -- running
+ * the command line cmd first, if not NULL (the launcher's shift+Enter).
+ * 0/-1. */
 int ctui_wm_mux_new_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
-                        const char *cwd);
+                        const char *cwd, const char *cmd);
 
 /* switches to tab_id and puts focus on its last real window, not its
  * strip */
