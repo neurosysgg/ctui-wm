@@ -510,10 +510,14 @@ done: notifications (session 4), the SNI tray host and the OSD (session
 5), tray menus (session 6), and the phase-end bench (`mem.jsonl`, see
 "Resource usage").
 
-**Next: clipboard history**, the last phase 5 piece and the largest (a
-klipper replacement: klipper lives inside plasmashell in Plasma 6). The
-user wants it done in a fresh session. After it: the phase-end bench
-(`tools/memprobe.py bench --log mem.jsonl`), then phase 6. Phase 3
+**Next: clipboard history**, the largest phase 5 piece left (a klipper
+replacement: klipper lives inside plasmashell in Plasma 6). The user wants
+it done in a fresh session. Also still owed for parity: a device notifier
+(UDisks2: removable drives, mount/eject), and for cutover a wallpaper
+(a `background` zone, kitty graphics) -- desktop icons and the global menu
+get dropped. After those: the phase-end bench (`tools/memprobe.py bench
+--log mem.jsonl`), then phase 6 (launcher + completion) and phase 7
+(cutover). Phase 3
 polish (Next steps 2) stays open, to be done as real use demands. Icons
 could also go to notifications (`app_icon`) and tray menus
 (`icon-name`/`icon-data`) with the same machinery.
