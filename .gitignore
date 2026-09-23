@@ -3,3 +3,4 @@ ctui.log
 test-*
 gen/
 tools/wlclip_tool
+.idea/
