@@ -49,4 +49,23 @@ int ctui_wm_json_bool(const CTUI_WM_JSON *v, int fallback);
  * each other only */
 int ctui_wm_json_equal(const CTUI_WM_JSON *a, const CTUI_WM_JSON *b);
 
+/* --- writing: a growable string plus JSON string quoting --- */
+
+typedef struct {
+  char *s; /* NUL-terminated once anything was added; free() when done */
+  size_t len, cap;
+} CTUI_WM_BUF;
+
+void ctui_wm_buf_add(CTUI_WM_BUF *b, const char *s, size_t n);
+void ctui_wm_buf_printf(CTUI_WM_BUF *b, const char *fmt, ...)
+    __attribute__((format(printf, 2, 3)));
+
+/* appends s as a JSON string literal, ASCII-only (non-ASCII as \u
+ * escapes, like kitten @ itself sends), so no byte of it can be mistaken
+ * for framing -- neither kitty's ESC-based one nor a newline-per-message
+ * stream */
+void ctui_wm_json_quote(CTUI_WM_BUF *b, const char *s);
+/* a NULL-terminated list as a JSON array of strings */
+void ctui_wm_json_quote_list(CTUI_WM_BUF *b, const char *const *list);
+
 #endif

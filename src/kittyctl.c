@@ -7,7 +7,6 @@
 
 #include <errno.h>
 #include <poll.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,66 +34,6 @@ int ctui_wm_kitty_from_env(CTUI_WM_KITTY *k) {
   const char *id = getenv("KITTY_WINDOW_ID");
   k->self_id = id ? atoi(id) : 0;
   return 0;
-}
-
-/* --- a growable string, for building requests --- */
-
-typedef struct {
-  char *s;
-  size_t len, cap;
-} STRBUF;
-
-static void sb_add(STRBUF *b, const char *s, size_t n) {
-  if (b->len + n + 1 > b->cap) {
-    b->cap = (b->len + n + 1) * 2;
-    b->s = realloc(b->s, b->cap);
-  }
-  memcpy(b->s + b->len, s, n);
-  b->len += n;
-  b->s[b->len] = '\0';
-}
-
-static void sb_printf(STRBUF *b, const char *fmt, ...) {
-  char tmp[256];
-  va_list ap;
-  va_start(ap, fmt);
-  int n = vsnprintf(tmp, sizeof tmp, fmt, ap);
-  va_end(ap);
-  sb_add(b, tmp, n < 0 ? 0 : (size_t)n < sizeof tmp ? (size_t)n : sizeof tmp - 1);
-}
-
-/* a JSON string literal, ASCII-only (non-ASCII as \u escapes, like
- * kitten @ itself sends) so no byte of it can be mistaken for framing */
-static void sb_quote(STRBUF *b, const char *s) {
-  sb_add(b, "\"", 1);
-  while (*s) {
-    uint32_t cp;
-    s += ctui_utf8_decode(s, &cp);
-    if (cp == '"' || cp == '\\') {
-      sb_printf(b, "\\%c", (int)cp);
-    } else if (cp >= 0x20 && cp < 0x7f) {
-      char c = (char)cp;
-      sb_add(b, &c, 1);
-    } else if (cp < 0x10000) {
-      sb_printf(b, "\\u%04x", (unsigned)cp);
-    } else {
-      cp -= 0x10000;
-      sb_printf(b, "\\u%04x\\u%04x", 0xd800 + (unsigned)(cp >> 10),
-                0xdc00 + (unsigned)(cp & 0x3ff));
-    }
-  }
-  sb_add(b, "\"", 1);
-}
-
-static void sb_quote_list(STRBUF *b, const char *const *list) {
-  sb_add(b, "[", 1);
-  for (int i = 0; list[i]; i++) {
-    if (i) {
-      sb_add(b, ",", 1);
-    }
-    sb_quote(b, list[i]);
-  }
-  sb_add(b, "]", 1);
 }
 
 /* --- transport --- */
@@ -144,7 +83,7 @@ static int write_all(int fd, const char *s, size_t n) {
 /* reads until a whole ESC P @kitty-cmd ... ESC \ reply has arrived;
  * returns the JSON between the framing (heap, NUL-terminated) or NULL */
 static char *read_reply(int fd) {
-  STRBUF b = {0};
+  CTUI_WM_BUF b = {0};
   long deadline = now_ms() + CTUI_WM_KITTY_TIMEOUT_MS;
   for (;;) {
     char *open = b.s ? strstr(b.s, DCS_OPEN) : NULL;
@@ -174,7 +113,7 @@ static char *read_reply(int fd) {
     if (r <= 0) {
       break;
     }
-    sb_add(&b, chunk, (size_t)r);
+    ctui_wm_buf_add(&b, chunk, (size_t)r);
   }
   free(b.s);
   return NULL;
@@ -185,21 +124,21 @@ int ctui_wm_kitty_call(const CTUI_WM_KITTY *k, const char *cmd,
   if (data) {
     *data = NULL;
   }
-  STRBUF req = {0};
-  sb_add(&req, DCS_OPEN, sizeof DCS_OPEN - 1);
-  sb_printf(&req, "{\"cmd\":\"%s\",\"version\":" CTUI_WM_KITTY_VERSION, cmd);
+  CTUI_WM_BUF req = {0};
+  ctui_wm_buf_add(&req, DCS_OPEN, sizeof DCS_OPEN - 1);
+  ctui_wm_buf_printf(&req, "{\"cmd\":\"%s\",\"version\":" CTUI_WM_KITTY_VERSION, cmd);
   if (!data) {
-    sb_printf(&req, ",\"no_response\":true");
+    ctui_wm_buf_printf(&req, ",\"no_response\":true");
   }
   if (k->self_id) {
-    sb_printf(&req, ",\"kitty_window_id\":%d", k->self_id);
+    ctui_wm_buf_printf(&req, ",\"kitty_window_id\":%d", k->self_id);
   }
   if (payload) {
-    sb_printf(&req, ",\"payload\":");
-    sb_add(&req, payload, strlen(payload));
+    ctui_wm_buf_printf(&req, ",\"payload\":");
+    ctui_wm_buf_add(&req, payload, strlen(payload));
   }
-  sb_add(&req, "}", 1);
-  sb_add(&req, DCS_CLOSE, sizeof DCS_CLOSE - 1);
+  ctui_wm_buf_add(&req, "}", 1);
+  ctui_wm_buf_add(&req, DCS_CLOSE, sizeof DCS_CLOSE - 1);
 
   int rc = -1;
   char *reply = NULL;
@@ -284,40 +223,44 @@ CTUI_WM_JSON *ctui_wm_kitty_ls(const CTUI_WM_KITTY *k) {
 }
 
 int ctui_wm_kitty_launch(const CTUI_WM_KITTY *k, const CTUI_WM_LAUNCH *spec) {
-  STRBUF p = {0};
-  sb_printf(&p, "{\"type\":");
-  sb_quote(&p, spec->type ? spec->type : "window");
+  CTUI_WM_BUF p = {0};
+  ctui_wm_buf_printf(&p, "{\"type\":");
+  ctui_wm_json_quote(&p, spec->type ? spec->type : "window");
   if (spec->location) {
-    sb_printf(&p, ",\"location\":");
-    sb_quote(&p, spec->location);
+    ctui_wm_buf_printf(&p, ",\"location\":");
+    ctui_wm_json_quote(&p, spec->location);
   }
   if (spec->bias) {
-    sb_printf(&p, ",\"bias\":%g", spec->bias);
+    ctui_wm_buf_printf(&p, ",\"bias\":%g", spec->bias);
   }
   if (spec->next_to) {
-    sb_printf(&p, ",\"next_to\":\"id:%d\"", spec->next_to);
+    ctui_wm_buf_printf(&p, ",\"next_to\":\"id:%d\"", spec->next_to);
   }
   if (spec->keep_focus) {
-    sb_printf(&p, ",\"keep_focus\":true");
+    ctui_wm_buf_printf(&p, ",\"keep_focus\":true");
   }
   if (spec->cwd) {
-    sb_printf(&p, ",\"cwd\":");
-    sb_quote(&p, spec->cwd);
+    ctui_wm_buf_printf(&p, ",\"cwd\":");
+    ctui_wm_json_quote(&p, spec->cwd);
   }
   if (spec->var) {
     const char *vars[] = {spec->var, NULL};
-    sb_printf(&p, ",\"var\":");
-    sb_quote_list(&p, vars);
+    ctui_wm_buf_printf(&p, ",\"var\":");
+    ctui_wm_json_quote_list(&p, vars);
   }
   if (spec->env) {
-    sb_printf(&p, ",\"env\":");
-    sb_quote_list(&p, spec->env);
+    ctui_wm_buf_printf(&p, ",\"env\":");
+    ctui_wm_json_quote_list(&p, spec->env);
   }
   if (spec->args) {
-    sb_printf(&p, ",\"args\":");
-    sb_quote_list(&p, spec->args);
+    ctui_wm_buf_printf(&p, ",\"args\":");
+    ctui_wm_json_quote_list(&p, spec->args);
   }
-  sb_add(&p, "}", 1);
+  if (spec->os_panel) {
+    ctui_wm_buf_printf(&p, ",\"os_panel\":");
+    ctui_wm_json_quote_list(&p, spec->os_panel);
+  }
+  ctui_wm_buf_add(&p, "}", 1);
 
   CTUI_WM_JSON *data;
   int id = -1;
@@ -346,6 +289,20 @@ int ctui_wm_kitty_match(const CTUI_WM_KITTY *k, const char *cmd,
   return call_void(k, cmd, payload, wait);
 }
 
+int ctui_wm_kitty_panel_set(const CTUI_WM_KITTY *k, int window_id,
+                            const char *const *settings) {
+  CTUI_WM_BUF p = {0};
+  ctui_wm_buf_printf(&p,
+                     "{\"match\":\"id:%d\",\"action\":\"os-panel\","
+                     "\"incremental\":true,\"os_panel\":",
+                     window_id);
+  ctui_wm_json_quote_list(&p, settings);
+  ctui_wm_buf_add(&p, "}", 1);
+  int rc = call_void(k, "resize-os-window", p.s, 1);
+  free(p.s);
+  return rc;
+}
+
 int ctui_wm_kitty_resize(const CTUI_WM_KITTY *k, int window_id,
                          const char *axis, int increment) {
   char payload[128];
@@ -357,11 +314,11 @@ int ctui_wm_kitty_resize(const CTUI_WM_KITTY *k, int window_id,
 
 int ctui_wm_kitty_set_var(const CTUI_WM_KITTY *k, int window_id,
                           const char *var) {
-  STRBUF p = {0};
+  CTUI_WM_BUF p = {0};
   const char *vars[] = {var, NULL};
-  sb_printf(&p, "{\"match\":\"id:%d\",\"var\":", window_id);
-  sb_quote_list(&p, vars);
-  sb_add(&p, "}", 1);
+  ctui_wm_buf_printf(&p, "{\"match\":\"id:%d\",\"var\":", window_id);
+  ctui_wm_json_quote_list(&p, vars);
+  ctui_wm_buf_add(&p, "}", 1);
   int rc = call_void(k, "set-user-vars", p.s, 1);
   free(p.s);
   return rc;

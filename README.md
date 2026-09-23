@@ -15,8 +15,11 @@ one panel per zone on every connected output, restarts crashed zones,
 and reloads on SIGHUP (zones whose config didn't change keep running).
 Widgets: `clock`, `label`, `text`, the `column`/`row` layout
 containers, and `terminal`, a multiplexer of real kitty windows with a
-ctui tab strip on every tab. DBus widgets (phases 4-5) aren't built yet;
-`config.example.json` uses text placeholders where they'll go.
+ctui tab strip on every tab. Phase 4 has started: the notification
+server (popups plus a `notifications` history widget) works; the tray
+and OSD are next. The other phase-5 widgets aren't built yet, so
+`config.example.json` uses text placeholders where they'll go. Needs
+libsystemd (sd-bus) as well as `../ctui`.
 
 ## Build and try
 
@@ -58,6 +61,29 @@ them, both of which survive Show Desktop and stay out of Alt+Tab.
 `"kitty": {...}` passes `-o` overrides to that zone's
 kitty.
 
+### Notifications
+
+A top-level `"notifications": {...}` object makes ctui-wm the session's
+notification server (`org.freedesktop.Notifications`). While plasmashell
+runs, ctui-wm queues for the name and takes over as soon as plasmashell
+stops. A restarted plasmashell takes it back, and ctui-wm stays queued.
+New notifications pop up at the top-right of `"screen"` (an overlay
+window inside that screen's first running zone's kitty, not a panel of
+its own), and a `"widget": "notifications"` anywhere shows the history.
+Left-click runs a notification's default action or a button's action;
+a popup without a default action just goes away. Middle/right-click
+dismisses it. Settings: `screen`, `width` (420px), `margin` (12px),
+`timeout` (ms, 5000; critical ones stay), `history` (50),
+`body_lines`, `max_lines`.
+
+To try it without touching plasmashell, run the supervisor on a
+private bus and send to that one:
+
+```sh
+dbus-run-session -- sh -c 'echo $DBUS_SESSION_BUS_ADDRESS > /tmp/bus; exec ./ctui-wm -c my.json'
+DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) notify-send -A ok=OK "hi" "there"
+```
+
 ### The `terminal` zone
 
 A `"widget": "terminal"` zone is a multiplexer made of real kitty
@@ -98,13 +124,18 @@ step, not a current requirement.
 
 ## Layout
 
-- `src/main.c`: CLI (`ctui-wm` / `check` / `zone`)
+- `src/main.c`: CLI (`ctui-wm` / `check` / `zone` / `popup` / `ctl`)
 - `src/super.c`: the supervisor (spawn/restart/reload, `kitten panel`
   argv)
 - `src/zone.c`: the zone process, widget registry and builders
 - `src/kittyctl.c`: kitty remote-control client (the wire protocol, in C)
 - `src/mux.c`: the terminal multiplexer's model (from kitty's `ls`) and
   actions; `src/widgets/tabstrip.c` is its tab strip
+- `src/bus.c`: sd-bus glue for the supervisor's poll loop
+- `src/notify.c`: the notification store and its DBus server;
+  `src/widgets/notelist.c` shows it (history widget and popup)
+- `src/hub.c`, `src/hubconn.c`: the supervisor's state socket (one JSON
+  object per line) and the zone-side client that feeds widgets from it
 - `tests/`: `make test`
 - `tools/memprobe.py`: memory/CPU snapshot of a running ctui-wm, and a
   scaling benchmark (zones, tabs, scrollback, widgets) that starts its own

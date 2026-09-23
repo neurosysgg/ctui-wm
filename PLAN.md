@@ -13,7 +13,8 @@ vs. DESIGN.md" at the bottom.
 | 1 ctui prerequisites | **done**, pushed to ctui `main` (`daefa6c..d34e7b0`): UTF-8 cells, fd watches + timer-deadline wakeups, `quit_on_esc`/`ctui_app_quit()`, SGR mouse, weighted splits, handler/timer/watch unregistration. Also promoted `CTUI_CLOCK` |
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
-| 4-7 | not started |
+| 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). SNI tray and OSD still to do |
+| 5-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
 Makefile doesn't link `-lm`, which ctui's border widget has needed
@@ -414,6 +415,29 @@ plasmashell back.
   switching tabs keeps each tab's splits exactly (`detach-window`
   can't restore a split tree), and kitty stays the only owner of state.
 
+- 2026-09-23 (session 4): **popups are os-panels, not panels.** kitty's
+  remote control can open a new layer-shell surface inside a *running*
+  kitty (`launch --type=os-panel --os-panel edge=... ...`) and change it
+  later (`resize-os-window --action=os-panel --incremental lines=N`).
+  That costs ~7 MB instead of ~113 MB for a `kitten panel` of its own.
+  One popup surface per screen shows the whole stack. It's a
+  `ctui-wm popup` process the supervisor launches into the first
+  running zone's kitty on that screen; the popup resizes its own panel
+  and exits (closing it) once nothing's popped up.
+- 2026-09-23 (session 4): **supervisor hub** = one unix socket
+  (`$XDG_RUNTIME_DIR/ctui-wm/hub.sock`), one ASCII JSON object per line
+  both ways. Clients say `{"hello": role}` and get state pushed
+  (`{"notifications": [...]}` snapshots, newest first); they send
+  `{"cmd": "dismiss"|"hide"|"invoke"|"clear", "id", "action"}`. Zone
+  widgets never talk DBus for supervisor-owned state.
+- 2026-09-23 (session 4): the notification name is requested with
+  **queue + allow-replacement**: ctui-wm waits behind plasmashell, takes
+  over the moment it stops, and yields to a restarted plasmashell (which
+  asks with replace) while staying queued. No manual switching during
+  the transition. Notifications stay in the history after their popup
+  times out (KDE-style); only dismiss/invoke/app-close/history overflow
+  sends `NotificationClosed`. No `body-markup` capability, so apps send
+  plain text.
 - 2026-09-23: zones have a `"type"` (`desktop` | `dock` | `normal`),
   passed as the layer-shell namespace. Default: `desktop` on
   background/bottom layers, `dock` on top/overlay. Popups (phase 4)
@@ -435,9 +459,9 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, end of session 3 (phase 3 tried live by the
-user, S2 done, Meta+D and background-layer fixes). **Next session:
-start phase 4** (DBus core, see Next steps 3).
+State as of 2026-09-23, end of session 4 (phase 4 notifications done
+and verified live, including the hand-over from plasmashell). **Next
+session: the SNI tray host, then the OSD** (see Next steps 3).
 
 ### Phase 3: what exists (all verified live on DP-1)
 
@@ -593,12 +617,70 @@ Fixes that came out of it (all in place):
    - kitty's own config hot-reload is off in panels
      (`auto_reload_config=-1`): kitty.conf edits reach a zone when it
      restarts.
-3. **Phase 4 (DBus core)**, per the plan above: `bus` glue (sd-bus fd
-   into ctui's fd watches), the notifications server + popup zone, SNI
-   tray, then `org.kde.osdService` (S2 showed the volume OSD is the
-   visible loss without plasmashell). Popups are overlay surfaces;
-   their layer-shell namespace probably wants KWin's
-   `notification`/`on-screen-display` (see zone `"type"`).
+3. **Phase 4 (DBus core)**: notifications **done** (session 4, see
+   below). Left: the SNI tray, then `org.kde.osdService` (S2 showed the
+   volume OSD is the visible loss without plasmashell).
+   - **Tray**: `org.kde.StatusNotifierWatcher` is owned by **kded6**, not
+     plasmashell (checked 2026-09-23), so ctui-wm only has to be a *host*:
+     register `org.kde.StatusNotifierHost-<pid>` with the watcher, read
+     `RegisteredStatusNotifierItems`, follow `...ItemRegistered/
+     Unregistered`, and read each item's properties (`IconName`,
+     `IconPixmap`, `Title`, `ToolTip`, `Status`). Clicks go back as
+     `Activate(x,y)`/`ContextMenu`/`SecondaryActivate`/`Scroll`. Menus
+     come through `com.canonical.dbusmenu` (the item's `Menu` path) --
+     real work, maybe a later step. Likely shape: the supervisor is the
+     host and pushes a `{"tray": [...]}` snapshot over the hub; a
+     `tray` widget renders it and sends clicks back. Icons are the
+     phase-5 icon problem; start with titles/first letters.
+   - **OSD**: find out who calls it without plasmashell running (the
+     volume keys still work in S2, so kded/kglobalaccel/plasma-pa
+     calls `org.kde.osdService` on `org.kde.plasmashell` at
+     `/org/kde/osdService` -- verify with `busctl --user monitor` while
+     pressing a volume key). Owning `org.kde.plasmashell` only works
+     once plasmashell is gone (queue it like notifications). Show it
+     like a popup: an os-panel (`app-id=on-screen-display`, centered
+     bottom) with a short timeout.
+
+### Phase 4 notifications: what exists (verified live on DP-1)
+
+- `src/bus.c`: sd-bus on the supervisor's own `poll()` (`sd_bus_get_fd/
+  events/timeout`, `sd_bus_process` until drained). No sd-event.
+- `src/notify.c`: the store (add/replace/close/invoke/hide/clear/tick,
+  JSON) is plain C with no bus (`tests/notify_test.c`), and the DBus
+  vtable sits on top. Spec 1.2: `Notify`, `CloseNotification`,
+  `GetCapabilities` (`body`, `actions`, `persistence`),
+  `GetServerInformation`, signals `NotificationClosed`/
+  `ActionInvoked`. Hints read: urgency, transient, resident. Critical
+  = popup until clicked. Resident notes survive their action.
+- `src/hub.c` (supervisor) and `src/hubconn.c` (zones, a ctui fd watch
+  plus a 2s reconnect timer); see the Decisions log for the protocol.
+- `src/widgets/notelist.c`: `"widget": "notifications"` (history: header
+  with count + "clear", cards newest first, wheel scrolls by card) and
+  popup mode (`ctui-wm popup`, only popped-up cards, sizes its panel,
+  exits when empty or when the hub goes away).
+- Supervisor: opens the hub always and the bus only if a service needs
+  it; `"notifications"` in the config turns the server on/off/retunes it
+  on SIGHUP. Popups get (re)launched from the main loop (never inside
+  `Notify()`, since it's a blocking kitty call) whenever notes are popped up
+  and no popup has said hello, held back 5s after a launch (1s after a
+  failed one) so an in-flight popup can connect.
+- Test recipe without touching plasmashell: `dbus-run-session` around
+  the supervisor, `notify-send` against that bus (README). Live on the
+  real bus: the supervisor logs `queued`, then `acquired` when
+  plasmashell stops, `lost` when it's restarted. `notify-send -A k=Label`
+  prints the invoked key, which makes it an easy end-to-end check.
+- Measured: popup process 0.3 MB PSS, plus ~7 MB in the host kitty
+  while it's up.
+
+### Idea from the os-panel finding (not planned yet)
+
+Every zone could be an os-panel of **one** kitty process instead of
+its own `kitten panel`: one ~100 MB kitty plus a few MB per zone,
+instead of ~113 MB per zone (8 zones: ~150 MB instead of ~900). Costs:
+all zones share one kitty's config and remote-control socket (terminal
+zones rely on their own `ls` and `enabled_layouts`/`watcher` options),
+and one kitty crash takes every zone down. Maybe: one shared kitty for
+all widget zones, own kittys for terminal zones. Measure before deciding.
 
 ### Still open / parked
 

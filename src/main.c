@@ -21,6 +21,10 @@ static void usage(FILE *f) {
           "zones\n"
           "       ctui-wm zone [-c CONFIG] [-v] SCREEN/ZONE\n"
           "                                              run one zone here\n"
+          "       ctui-wm popup [-c CONFIG] [-v]         notification popups "
+          "(the\n"
+          "                                              supervisor starts "
+          "it)\n"
           "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME\n"
           "                                              drive a terminal "
           "zone\n"
@@ -90,6 +94,7 @@ int main(int argc, char **argv) {
     return run_ctl(argc - 2, argv + 2);
   }
   if (i < argc && (strcmp(argv[i], "zone") == 0 ||
+                   strcmp(argv[i], "popup") == 0 ||
                    strcmp(argv[i], "check") == 0)) {
     mode = argv[i++];
   }
@@ -125,6 +130,18 @@ int main(int argc, char **argv) {
   }
   if (strcmp(mode, "super") == 0) {
     return ctui_wm_super_run(config, verbosity);
+  }
+
+  if (strcmp(mode, "popup") == 0) {
+    char err[512];
+    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
+    if (!cfg) {
+      fprintf(stderr, "ctui-wm: %s\n", err);
+      return 1;
+    }
+    int rc = ctui_wm_popup_run(cfg, verbosity);
+    ctui_wm_config_free(cfg);
+    return rc;
   }
 
   /* kitty's watcher nudges tab strips with SIGUSR1 as soon as they exist;

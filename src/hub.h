@@ -1,0 +1,51 @@
+#ifndef CTUI_WM_HUB_H
+#define CTUI_WM_HUB_H
+
+#include "json.h"
+
+#include <poll.h>
+
+/* The supervisor's state hub: a unix stream socket
+ * (ctui_wm_hub_socket()) carrying one JSON object per line, both ways.
+ * Zone processes (the notification popup and history, later the window
+ * list, ...) connect, introduce themselves with {"hello": "<role>"}, and
+ * get the state they care about pushed to them; they send commands
+ * ({"cmd": "dismiss", "id": 3}) back. The hub itself only frames and
+ * routes -- what the messages mean is up to its owner's callback.
+ *
+ * Lines are ASCII-only JSON (ctui_wm_json_quote()), so a newline never
+ * occurs inside a message. */
+
+#define CTUI_WM_HUB_MAX_CLIENTS 32
+
+typedef struct CTUI_WM_HUB CTUI_WM_HUB;
+
+/* a client said something (msg != NULL; its "hello" role is already
+ * recorded when this runs) or went away (msg == NULL) */
+typedef void (*CTUI_WM_HUB_FN)(CTUI_WM_HUB *hub, int client,
+                               const CTUI_WM_JSON *msg, void *userdata);
+
+/* listens on path (replacing a stale socket); NULL (logged) on failure */
+CTUI_WM_HUB *ctui_wm_hub_open(const char *path, CTUI_WM_HUB_FN fn,
+                              void *userdata);
+void ctui_wm_hub_close(CTUI_WM_HUB *hub);
+
+/* fills up to cap pollfds (the listener plus every client); returns how
+ * many */
+int ctui_wm_hub_prepare(CTUI_WM_HUB *hub, struct pollfd *pfds, int cap);
+/* handles whatever poll() reported on the pollfds prepare() filled */
+void ctui_wm_hub_dispatch(CTUI_WM_HUB *hub, const struct pollfd *pfds, int n);
+
+/* sends line (without the newline) to one client / every client that
+ * said hello as role (NULL = everyone). A client that can't keep up is
+ * dropped rather than buffered for. These and ctui_wm_hub_count() take a
+ * NULL hub (one that failed to open) as a hub nobody is connected to. */
+void ctui_wm_hub_send(CTUI_WM_HUB *hub, int client, const char *line);
+void ctui_wm_hub_broadcast(CTUI_WM_HUB *hub, const char *role,
+                           const char *line);
+/* how many connected clients said hello as role */
+int ctui_wm_hub_count(const CTUI_WM_HUB *hub, const char *role);
+/* client's role ("" before its hello) */
+const char *ctui_wm_hub_role(const CTUI_WM_HUB *hub, int client);
+
+#endif

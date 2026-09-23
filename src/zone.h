@@ -13,6 +13,10 @@
 int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
                      const char *zone, int verbosity);
 
+/* the notification popup: a "notifications" widget in popup mode, alone
+ * in the overlay os-panel the supervisor launched it in */
+int ctui_wm_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity);
+
 /* --- widget factory, used by zone.c and the per-widget builders --- */
 
 /* a builder turns one content object ({"widget": "clock", ...settings})
@@ -34,5 +38,10 @@ void ctui_wm_after_init(CTUI_WIDGET *widget,
 /* "red", "cyan", "default", ... -> CTUI_COLOR_*; fallback if absent or
  * unknown */
 unsigned char ctui_wm_color(const CTUI_WM_JSON *v, unsigned char fallback);
+
+/* word wrap, one line per call: sets *line and *len to the next line of *p
+ * that fits width columns (breaking at \n, else at the last space that
+ * fits) and advances *p past it. Returns 0 once the text is used up. */
+int ctui_wm_wrap(const char **p, int width, const char **line, size_t *len);
 
 #endif

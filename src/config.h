@@ -46,8 +46,22 @@ typedef struct {
   int zone_count;
 } CTUI_WM_SCREEN;
 
+/* the top-level "notifications" object: present = ctui-wm runs the
+ * notification server (notify.h) */
+typedef struct {
+  int enabled;
+  const char *screen; /* where popups go; NULL = the first configured
+                       * screen that has a running zone */
+  CTUI_WM_LEN width;  /* popup width, default 420px */
+  CTUI_WM_LEN margin; /* popup distance from the top-right corner, 12px */
+  int timeout_ms;     /* default popup time, 5000 */
+  int history;        /* notes kept, 50 */
+  const CTUI_WM_JSON *settings; /* the whole object, for the popup widget */
+} CTUI_WM_NOTIFY_CFG;
+
 typedef struct {
   CTUI_WM_JSON *doc; /* owns every string/pointer above */
+  CTUI_WM_NOTIFY_CFG notifications;
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;
@@ -70,6 +84,10 @@ const char *ctui_wm_config_default_path(void);
 /* where screen/zone's kitty listens for remote control:
  * $XDG_RUNTIME_DIR/ctui-wm/<screen>.<zone>.sock. Returns a static buffer. */
 const char *ctui_wm_zone_socket(const char *screen, const char *zone);
+
+/* the supervisor's hub (hub.h): $XDG_RUNTIME_DIR/ctui-wm/hub.sock.
+ * Returns a static buffer. */
+const char *ctui_wm_hub_socket(void);
 
 /* reads, parses and validates path. On any problem returns NULL with a
  * human-readable reason in err (JSON syntax errors carry line/col;

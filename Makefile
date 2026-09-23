@@ -1,7 +1,7 @@
 CC = cc
 CTUI_DIR = ../ctui
 CFLAGS = -Wall -Wextra -std=c11 -I$(CTUI_DIR)/src -Isrc -g
-LDLIBS = -lm
+LDLIBS = -lm -lsystemd
 
 CTUI_SRC = $(wildcard $(CTUI_DIR)/src/*.c $(CTUI_DIR)/src/core/*.c $(CTUI_DIR)/src/widgets/*.c)
 CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/src/widgets/*.h)

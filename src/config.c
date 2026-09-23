@@ -33,6 +33,13 @@ const char *ctui_wm_zone_socket(const char *screen, const char *zone) {
   return path;
 }
 
+const char *ctui_wm_hub_socket(void) {
+  static char path[4096];
+  const char *rt = getenv("XDG_RUNTIME_DIR");
+  snprintf(path, sizeof path, "%s/ctui-wm/hub.sock", rt && *rt ? rt : "/tmp");
+  return path;
+}
+
 static char *read_file(const char *path) {
   FILE *f = fopen(path, "rb");
   if (!f) {
@@ -201,6 +208,44 @@ static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
   return 0;
 }
 
+static int load_notifications(CTUI_WM_NOTIFY_CFG *nc, const CTUI_WM_JSON *v,
+                              char *err, size_t err_cap) {
+  *nc = (CTUI_WM_NOTIFY_CFG){.width = {420, 0},
+                             .margin = {12, 0},
+                             .timeout_ms = 5000,
+                             .history = 50};
+  if (!v) {
+    return 0;
+  }
+  if (v->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "\"notifications\" must be an object");
+    return -1;
+  }
+  nc->enabled = 1;
+  nc->settings = v;
+  nc->screen = ctui_wm_json_str(ctui_wm_json_get(v, "screen"), NULL);
+  const CTUI_WM_JSON *w = ctui_wm_json_get(v, "width");
+  const CTUI_WM_JSON *m = ctui_wm_json_get(v, "margin");
+  if ((w && (ctui_wm_len_parse(w, &nc->width) != 0 || nc->width.value <= 0)) ||
+      (m && ctui_wm_len_parse(m, &nc->margin) != 0)) {
+    snprintf(err, err_cap,
+             "notifications: \"width\"/\"margin\" must be \"420px\" or "
+             "\"20%%\"");
+    return -1;
+  }
+  nc->timeout_ms =
+      (int)ctui_wm_json_num(ctui_wm_json_get(v, "timeout"), nc->timeout_ms);
+  nc->history =
+      (int)ctui_wm_json_num(ctui_wm_json_get(v, "history"), nc->history);
+  if (nc->timeout_ms < 0 || nc->history < 1) {
+    snprintf(err, err_cap,
+             "notifications: \"timeout\" (ms) can't be negative, "
+             "\"history\" must be at least 1");
+    return -1;
+  }
+  return 0;
+}
+
 CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
                                     size_t err_cap) {
   char *text = read_file(path);
@@ -255,6 +300,13 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
         return NULL;
       }
     }
+  }
+
+  if (load_notifications(&cfg->notifications,
+                         ctui_wm_json_get(doc, "notifications"), err,
+                         err_cap)) {
+    ctui_wm_config_free(cfg);
+    return NULL;
   }
 
   ctui_logf(E_INF, "[CTUI_WM:CONFIG] - loaded %s @ tick %d (%d screens)\n",

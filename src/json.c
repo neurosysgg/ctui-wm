@@ -2,6 +2,7 @@
 
 #include "ctui.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -334,4 +335,63 @@ int ctui_wm_json_equal(const CTUI_WM_JSON *a, const CTUI_WM_JSON *b) {
     return 1;
   }
   return 0;
+}
+
+/* --- writing --- */
+
+void ctui_wm_buf_add(CTUI_WM_BUF *b, const char *s, size_t n) {
+  if (b->len + n + 1 > b->cap) {
+    b->cap = (b->len + n + 1) * 2;
+    b->s = realloc(b->s, b->cap);
+  }
+  memcpy(b->s + b->len, s, n);
+  b->len += n;
+  b->s[b->len] = '\0';
+}
+
+void ctui_wm_buf_printf(CTUI_WM_BUF *b, const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  int n = vsnprintf(NULL, 0, fmt, ap);
+  va_end(ap);
+  if (n <= 0) {
+    return;
+  }
+  char tmp[n + 1];
+  va_start(ap, fmt);
+  vsnprintf(tmp, sizeof tmp, fmt, ap);
+  va_end(ap);
+  ctui_wm_buf_add(b, tmp, (size_t)n);
+}
+
+void ctui_wm_json_quote(CTUI_WM_BUF *b, const char *s) {
+  ctui_wm_buf_add(b, "\"", 1);
+  while (*s) {
+    uint32_t cp;
+    s += ctui_utf8_decode(s, &cp);
+    if (cp == '"' || cp == '\\') {
+      ctui_wm_buf_printf(b, "\\%c", (int)cp);
+    } else if (cp >= 0x20 && cp < 0x7f) {
+      char c = (char)cp;
+      ctui_wm_buf_add(b, &c, 1);
+    } else if (cp < 0x10000) {
+      ctui_wm_buf_printf(b, "\\u%04x", (unsigned)cp);
+    } else {
+      cp -= 0x10000;
+      ctui_wm_buf_printf(b, "\\u%04x\\u%04x", 0xd800 + (unsigned)(cp >> 10),
+                         0xdc00 + (unsigned)(cp & 0x3ff));
+    }
+  }
+  ctui_wm_buf_add(b, "\"", 1);
+}
+
+void ctui_wm_json_quote_list(CTUI_WM_BUF *b, const char *const *list) {
+  ctui_wm_buf_add(b, "[", 1);
+  for (int i = 0; list[i]; i++) {
+    if (i) {
+      ctui_wm_buf_add(b, ",", 1);
+    }
+    ctui_wm_json_quote(b, list[i]);
+  }
+  ctui_wm_buf_add(b, "]", 1);
 }

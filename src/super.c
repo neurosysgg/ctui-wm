@@ -3,8 +3,12 @@
 
 #include "super.h"
 
+#include "bus.h"
 #include "ctui.h"
+#include "hub.h"
+#include "kittyctl.h"
 #include "mux.h"
+#include "notify.h"
 #include "outputs.h"
 
 #include <errno.h>
@@ -49,6 +53,14 @@ typedef struct {
   char runtime_dir[4096];
   char state_dir[4096];
   char watcher[4096 + 16];
+  CTUI_WM_HUB *hub;
+  sd_bus *bus;          /* NULL until a service needs it */
+  CTUI_WM_NOTIFY notify;
+  int notify_on;
+  /* popups: while notes are popped up and no popup process has said hello,
+   * (re)launch one -- but not before this (monotonic ms), so a launch in
+   * flight gets time to connect */
+  long popup_not_before;
 } SUPER;
 
 static long now_ms(void) {
@@ -518,6 +530,155 @@ static void reload(SUPER *sv) {
   }
 }
 
+/* --- notifications: the service, its popup, and the hub --- */
+
+static void notify_broadcast(SUPER *sv) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_notify_json(&sv->notify, &b);
+  ctui_wm_hub_broadcast(sv->hub, "notifications", b.s);
+  ctui_wm_hub_broadcast(sv->hub, "popup", b.s);
+  free(b.s);
+}
+
+/* a running zone on the popup screen, whose kitty will host the popup */
+static const CHILD *popup_host(const SUPER *sv) {
+  const char *screen = sv->cfg->notifications.screen;
+  for (int i = 0; i < sv->child_count; i++) {
+    const CHILD *c = &sv->children[i];
+    if (c->pid > 0 && (!screen || strcmp(c->screen, screen) == 0)) {
+      return c;
+    }
+  }
+  return NULL;
+}
+
+static int px(CTUI_WM_LEN len, int of) {
+  return (int)(len.percent ? len.value * of / 100.0 : len.value);
+}
+
+/* opens the popup as an overlay os-panel in the host zone's kitty: one
+ * more window in a running kitty costs ~7 MB, a panel of its own ~110 */
+static void popup_launch(SUPER *sv) {
+  const CHILD *host = popup_host(sv);
+  if (!host) {
+    ctui_log(E_WRN, "[CTUI_WM:SUPER] - no running zone to show popups in\n");
+    sv->popup_not_before = now_ms() + 2000;
+    return;
+  }
+  const CTUI_WM_NOTIFY_CFG *nc = &sv->cfg->notifications;
+  int width = px(nc->width, host->out_w), margin = px(nc->margin, host->out_w);
+  char output[80], left[32], top[32], columns[32];
+  snprintf(output, sizeof output, "output-name=%s", host->screen);
+  snprintf(left, sizeof left, "margin-left=%d", host->out_w - width - margin);
+  snprintf(top, sizeof top, "margin-top=%d", margin);
+  snprintf(columns, sizeof columns, "columns=%dpx", width);
+  /* "notification" is KWin's layer-shell namespace for that window type:
+   * above everything, survives Show Desktop, not in Alt+Tab */
+  const char *panel[] = {"edge=none", "layer=overlay",
+                         "app-id=notification", "focus-policy=not-allowed",
+                         output, left, top, columns, "lines=4", NULL};
+  const char *args[] = {sv->self_exe, "popup", "-c", sv->config_path,
+                        sv->verbosity == E_ALL ? "-v" : NULL, NULL};
+  char cwd[4096 + 8];
+  snprintf(cwd, sizeof cwd, "%s/popup", sv->state_dir);
+  mkdir_p(cwd);
+
+  CTUI_WM_KITTY k = {0};
+  snprintf(k.path, sizeof k.path, "%s",
+           ctui_wm_zone_socket(host->screen, host->zone));
+  CTUI_WM_LAUNCH spec = {.type = "os-panel",
+                         .keep_focus = 1,
+                         .cwd = cwd,
+                         .args = args,
+                         .os_panel = panel};
+  int id = ctui_wm_kitty_launch(&k, &spec);
+  ctui_logf(id > 0 ? E_INF : E_WRN,
+            "[CTUI_WM:SUPER] - popup launch in %s/%s: %s @ tick %d\n",
+            host->screen, host->zone, id > 0 ? "ok" : "failed",
+            ctui_tick_advance());
+  /* a failure is usually a zone that's still starting up */
+  sv->popup_not_before = now_ms() + (id > 0 ? 5000 : 1000);
+}
+
+static void popup_check(SUPER *sv) {
+  if (sv->notify_on && ctui_wm_notify_popups(&sv->notify) > 0 &&
+      ctui_wm_hub_count(sv->hub, "popup") == 0 &&
+      now_ms() >= sv->popup_not_before) {
+    popup_launch(sv);
+  }
+}
+
+/* the popup itself is (re)launched from the main loop, not from here:
+ * that's a blocking kitty call, and this runs inside Notify() */
+static void notify_changed(CTUI_WM_NOTIFY *n, void *userdata) {
+  (void)n;
+  notify_broadcast(userdata);
+}
+
+static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
+                   void *userdata) {
+  SUPER *sv = userdata;
+  const char *role = ctui_wm_hub_role(hub, client);
+  if (!msg) {
+    if (strcmp(role, "popup") == 0) {
+      /* it exits once nothing's popped up; if something popped up in the
+       * meantime, it needs a successor right away */
+      sv->popup_not_before = 0;
+    }
+    return;
+  }
+  if (ctui_wm_json_get(msg, "hello")) {
+    if (strcmp(role, "popup") == 0) {
+      sv->popup_not_before = 0;
+    }
+    if (strcmp(role, "popup") == 0 || strcmp(role, "notifications") == 0) {
+      CTUI_WM_BUF b = {0};
+      ctui_wm_notify_json(&sv->notify, &b);
+      ctui_wm_hub_send(hub, client, b.s);
+      free(b.s);
+    }
+    return;
+  }
+  const char *cmd = ctui_wm_json_str(ctui_wm_json_get(msg, "cmd"), "");
+  unsigned id = (unsigned)ctui_wm_json_num(ctui_wm_json_get(msg, "id"), 0);
+  if (strcmp(cmd, "dismiss") == 0) {
+    ctui_wm_notify_close(&sv->notify, id, CTUI_WM_CLOSED_DISMISSED);
+  } else if (strcmp(cmd, "hide") == 0) {
+    ctui_wm_notify_hide(&sv->notify, id);
+  } else if (strcmp(cmd, "invoke") == 0) {
+    ctui_wm_notify_invoke(
+        &sv->notify, id,
+        ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "default"));
+  } else if (strcmp(cmd, "clear") == 0) {
+    ctui_wm_notify_clear(&sv->notify);
+  } else {
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - unknown hub command \"%s\"\n", cmd);
+  }
+}
+
+/* starts/stops/retunes the notification server to match the config */
+static void notify_apply(SUPER *sv) {
+  const CTUI_WM_NOTIFY_CFG *nc = &sv->cfg->notifications;
+  if (nc->enabled && !sv->notify_on) {
+    if (!sv->bus) {
+      sv->bus = ctui_wm_bus_open();
+    }
+    ctui_wm_notify_init(&sv->notify);
+    sv->notify.changed = notify_changed;
+    sv->notify.userdata = sv;
+    if (sv->bus) {
+      ctui_wm_notify_bus(&sv->notify, sv->bus);
+    }
+    sv->notify_on = 1;
+  } else if (!nc->enabled && sv->notify_on) {
+    ctui_wm_notify_free(&sv->notify);
+    sv->notify_on = 0;
+    notify_broadcast(sv);
+  }
+  sv->notify.timeout_ms = nc->timeout_ms;
+  sv->notify.history = nc->history;
+}
+
 int ctui_wm_super_run(const char *config_path, int verbosity) {
   SUPER sv = {.config_path = config_path, .verbosity = verbosity};
   init_dirs(&sv);
@@ -536,6 +697,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
     ctui_log_shutdown();
     return 1;
   }
+
+  sv.hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, &sv);
+  notify_apply(&sv);
 
   sigset_t mask;
   sigemptyset(&mask);
@@ -559,14 +723,43 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
         timeout = at > now ? at - now : 0;
       }
     }
-    struct pollfd pfd = {.fd = sfd, .events = POLLIN};
-    if (poll(&pfd, 1, (int)timeout) > 0) {
+    if (sv.notify_on) {
+      long next = ctui_wm_notify_next_ms(&sv.notify, now);
+      if (next >= 0 && (timeout < 0 || next < timeout)) {
+        timeout = next;
+      }
+      /* a popup that's due but held back (launch in flight/failed) */
+      if (ctui_wm_notify_popups(&sv.notify) > 0 && sv.hub &&
+          ctui_wm_hub_count(sv.hub, "popup") == 0) {
+        long in = sv.popup_not_before > now ? sv.popup_not_before - now : 0;
+        if (timeout < 0 || in < timeout) {
+          timeout = in;
+        }
+      }
+    }
+
+    struct pollfd pfds[2 + CTUI_WM_HUB_MAX_CLIENTS + 1];
+    int npfd = 0;
+    pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
+    int bus_at = -1, hub_at = -1;
+    if (sv.bus) {
+      bus_at = npfd;
+      ctui_wm_bus_prepare(sv.bus, &pfds[npfd++], &timeout);
+    }
+    if (sv.hub) {
+      hub_at = npfd;
+      npfd += ctui_wm_hub_prepare(sv.hub, &pfds[npfd],
+                                  (int)(sizeof pfds / sizeof *pfds) - npfd);
+    }
+
+    if (poll(pfds, (nfds_t)npfd, (int)timeout) > 0 && pfds[0].revents) {
       struct signalfd_siginfo si;
       while (read(sfd, &si, sizeof si) == sizeof si) {
         if (si.ssi_signo == SIGCHLD) {
           reap(&sv);
         } else if (si.ssi_signo == SIGHUP) {
           reload(&sv);
+          notify_apply(&sv);
         } else {
           ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
                     si.ssi_signo);
@@ -577,7 +770,17 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
         break;
       }
     }
+    if (bus_at >= 0) {
+      ctui_wm_bus_dispatch(sv.bus);
+    }
+    if (hub_at >= 0) {
+      ctui_wm_hub_dispatch(sv.hub, &pfds[hub_at], npfd - hub_at);
+    }
     now = now_ms();
+    if (sv.notify_on) {
+      ctui_wm_notify_tick(&sv.notify, now);
+      popup_check(&sv);
+    }
     for (int i = 0; running && i < sv.child_count; i++) {
       CHILD *c = &sv.children[i];
       if (!c->pid && c->respawn_at_ms && now >= c->respawn_at_ms) {
@@ -586,6 +789,13 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
     }
   }
 
+  if (sv.notify_on) {
+    ctui_wm_notify_free(&sv.notify);
+  }
+  if (sv.bus) {
+    ctui_wm_bus_close(sv.bus);
+  }
+  ctui_wm_hub_close(sv.hub);
   stop_all(&sv);
   ctui_wm_config_free(sv.cfg);
   close(sfd);

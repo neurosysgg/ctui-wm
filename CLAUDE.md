@@ -45,6 +45,13 @@ make test                              # tests/*.c via ../ctui/tools/ctui_test.h
   clicks can be faked by `send-text`ing an SGR report into a strip
   (`\x1b[<0;COL;1M`, 1-based). A standalone `ctui-wm zone .../main`
   stays inert (its strip only acts inside its own zone's kitty).
+- DBus services (notifications, ...): run the supervisor under
+  `dbus-run-session` so plasmashell keeps the real names, write
+  `$DBUS_SESSION_BUS_ADDRESS` to a file from inside, and point
+  `notify-send`/`busctl` at it. Popups still appear on DP-1.
+  `notify-send -A key=Label` prints the invoked action (an end-to-end
+  check). On the real bus the supervisor only queues for a name until
+  the user stops plasmashell -- ask them, don't do it yourself.
 - Memory/CPU: `tools/memprobe.py snapshot` (running supervisor) or
   `tools/memprobe.py bench [zones|tabs|scrollback|widgets] [--quick]`
   (starts its own supervisor on DP-1, ~1 min quick / ~5 min full).

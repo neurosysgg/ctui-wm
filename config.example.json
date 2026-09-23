@@ -29,7 +29,9 @@
                 "size": 3 },
               // placeholders until the real widgets land (PLAN.md phase 5)
               { "widget": "text", "text": "window list", "size": "45%" },
-              { "widget": "text", "text": "notifications", "size": "30%" },
+              // history of the notification server below (click = default
+              // action, middle-click = dismiss, "clear" = all)
+              { "widget": "notifications", "size": "30%" },
               { "widget": "text", "text": "weather" },
             ],
           },
@@ -66,5 +68,14 @@
         },
       },
     },
+  },
+  // be the notification server (queues behind plasmashell while it runs).
+  // Popups go top-right on "screen" (default: the first screen with a
+  // running zone). Everything here is optional.
+  "notifications": {
+    "screen": "DP-1",
+    // "width": "420px", "margin": "12px",
+    // "timeout": 5000,  // ms; critical notifications stay until clicked
+    // "history": 50, "body_lines": 4, "max_lines": 30,
   },
 }

@@ -1,0 +1,204 @@
+/* The notification store (notify.c) without a bus, its JSON as the hub
+ * sends it, and the notifications widget (widgets/notelist.c) rendering
+ * and hit-testing that JSON -- everything short of DBus and a live kitty,
+ * which the private-bus run on DP-1 covers (see PLAN.md). */
+#include "notify.h"
+#include "widgets/notelist.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+static int g_changes;
+static void count_change(CTUI_WM_NOTIFY *n, void *userdata) {
+  (void)n;
+  (void)userdata;
+  g_changes++;
+}
+
+static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->w = comp->cols;
+  self->h = comp->rows;
+}
+
+/* the store's JSON, parsed back into a widget model */
+static void load(const CTUI_WM_NOTIFY *n, CTUI_WM_NOTELIST *nl) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_notify_json(n, &b);
+  char err[128];
+  CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
+  CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
+                   "store JSON parses and is one line");
+  ctui_wm_notelist_load(nl, msg);
+  ctui_wm_json_free(msg);
+  free(b.s);
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+
+  /* --- the store --- */
+  CTUI_WM_NOTIFY n;
+  ctui_wm_notify_init(&n);
+  n.changed = count_change;
+  n.timeout_ms = 1000;
+
+  const char *acts[] = {"default", "Open", "later", "Later", NULL};
+  CTUI_WM_NOTE_SPEC mail = {.app = "Mail",
+                            .summary = "3 new \"messages\"",
+                            .body = "line one\nzweite Zeile \xe2\x86\x92 ok",
+                            .actions = acts,
+                            .urgency = 1,
+                            .timeout_ms = -1};
+  unsigned a = ctui_wm_notify_add(&n, &mail, 0);
+  CTUI_WM_NOTE_SPEC crit = {.app = "Battery", .summary = "low",
+                            .urgency = 2, .timeout_ms = -1};
+  unsigned b = ctui_wm_notify_add(&n, &crit, 0);
+  CTUI_TEST_ASSERT(a == 1 && b == 2 && n.count == 2, "ids count up from 1");
+  CTUI_TEST_ASSERT(n.notes[0].popup_until == 1000 &&
+                       n.notes[1].popup_until == -1,
+                   "default timeout from settings, critical pops up for good");
+  CTUI_TEST_ASSERT(ctui_wm_notify_next_ms(&n, 400) == 600,
+                   "next deadline is the normal one");
+
+  CTUI_WM_NOTE_SPEC upd = mail;
+  upd.replaces_id = a;
+  upd.summary = "4 new messages";
+  CTUI_TEST_ASSERT(ctui_wm_notify_add(&n, &upd, 500) == a && n.count == 2 &&
+                       strcmp(n.notes[0].summary, "4 new messages") == 0 &&
+                       n.notes[0].popup_until == 1500,
+                   "replaces_id updates in place and restarts the popup");
+
+  CTUI_WM_NOTE_SPEC blip = {.app = "Vol", .summary = "50%", .transient = 1,
+                            .timeout_ms = 200};
+  unsigned t = ctui_wm_notify_add(&n, &blip, 500);
+  CTUI_TEST_ASSERT(ctui_wm_notify_popups(&n) == 3, "three popped up");
+  g_changes = 0;
+  CTUI_TEST_ASSERT(ctui_wm_notify_tick(&n, 700) == 1 && n.count == 2 &&
+                       g_changes == 1,
+                   "a transient note is gone at its timeout");
+  CTUI_TEST_ASSERT(ctui_wm_notify_tick(&n, 1500) == 1 && n.count == 2 &&
+                       n.notes[0].popup_until == 0 &&
+                       ctui_wm_notify_popups(&n) == 1,
+                   "a normal one leaves the screen but stays in the history");
+  CTUI_TEST_ASSERT(ctui_wm_notify_tick(&n, 99999) == 0 &&
+                       ctui_wm_notify_next_ms(&n, 99999) == -1,
+                   "critical never times out");
+  CTUI_TEST_ASSERT(ctui_wm_notify_close(&n, t, CTUI_WM_CLOSED_BY_CALL) == -1,
+                   "closing a vanished id fails");
+
+  CTUI_TEST_ASSERT(ctui_wm_notify_invoke(&n, a, "nope") == -1 &&
+                       n.count == 2,
+                   "unknown action refused");
+
+  /* --- JSON -> the widget, history mode --- */
+  CTUI_WM_NOTELIST hist = ctui_wm_notelist_make(0);
+  load(&n, &hist);
+  CTUI_TEST_ASSERT(hist.count == 2 && hist.notes[0].id == b &&
+                       hist.notes[1].id == a,
+                   "history has every note, newest first");
+  CTUI_TEST_ASSERT(strcmp(hist.notes[1].summary, "4 new messages") == 0 &&
+                       strcmp(hist.notes[1].body,
+                              "line one\nzweite Zeile \xe2\x86\x92 ok") == 0 &&
+                       hist.notes[1].action_count == 2 &&
+                       strcmp(hist.notes[1].actions[3], "Later") == 0 &&
+                       hist.notes[0].urgency == 2,
+                   "strings, newlines, UTF-8 and actions survive the trip");
+
+  int rows = 12, cols = 40;
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  CTUI_WIDGET w = ctui_widget_make(0, 0, 0, 0, &hist, ctui_wm_notelist_render,
+                                   fill_layout);
+  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  /* 0 header, 1 rule, 2 "low" (no body, no buttons), 3 rule,
+   * 4 "4 new messages", 5-6 body, 7 buttons */
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "Notifications (2)") &&
+                       ctui_test_row_contains(screen, 0, " clear "),
+                   "header with count and clear button");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 2, "low") &&
+                       screen->cells[2 * cols].fg == CTUI_COLOR_RED,
+                   "critical summary in red");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 4, "4 new messages") &&
+                       ctui_test_row_contains(screen, 4, "Mail") &&
+                       ctui_test_row_contains(screen, 5, "line one") &&
+                       ctui_test_row_contains(screen, 6, "zweite Zeile"),
+                   "card: summary + app, body split at the newline");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 7, " Later ") &&
+                       !ctui_test_row_contains(screen, 7, "Open"),
+                   "buttons for actions, none for \"default\"");
+
+  char cmd[256];
+  CTUI_TEST_ASSERT(ctui_wm_notelist_click(&hist, 0, cols - 3, 0, cmd,
+                                          sizeof cmd) &&
+                       strcmp(cmd, "{\"cmd\":\"clear\"}") == 0,
+                   "clear button");
+  CTUI_TEST_ASSERT(ctui_wm_notelist_click(&hist, 7, 2, 0, cmd, sizeof cmd) &&
+                       strcmp(cmd, "{\"cmd\":\"invoke\",\"id\":1,"
+                                   "\"action\":\"later\"}") == 0,
+                   "button click invokes its action");
+  CTUI_TEST_ASSERT(ctui_wm_notelist_click(&hist, 5, 20, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"action\":\"default\""),
+                   "card click invokes the default action");
+  CTUI_TEST_ASSERT(ctui_wm_notelist_click(&hist, 2, 1, 1, cmd, sizeof cmd) &&
+                       strcmp(cmd, "{\"cmd\":\"dismiss\",\"id\":2}") == 0,
+                   "middle click dismisses");
+  CTUI_TEST_ASSERT(!ctui_wm_notelist_click(&hist, 2, 1, 0, cmd, sizeof cmd),
+                   "history: left on a note without default does nothing");
+  CTUI_TEST_ASSERT(!ctui_wm_notelist_click(&hist, 1, 5, 0, cmd, sizeof cmd),
+                   "the rule isn't clickable");
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+
+  /* --- popup mode --- */
+  CTUI_WM_NOTELIST pop = ctui_wm_notelist_make(1);
+  load(&n, &pop);
+  CTUI_TEST_ASSERT(pop.count == 1 && pop.notes[0].id == b,
+                   "popup mode keeps only popped-up notes");
+  CTUI_TEST_ASSERT(ctui_wm_notelist_height(&pop, 40) == 1,
+                   "popup height: one bare card = one row");
+  rows = 1;
+  screen = ctui_screen_create(rows, cols);
+  CTUI_WIDGET pw = ctui_widget_make(0, 0, 0, 0, &pop, ctui_wm_notelist_render,
+                                    fill_layout);
+  CTUI_WIDGET *pwidgets[] = {&pw};
+  ctui_app_init(&app, pwidgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_wm_notelist_click(&pop, 0, 0, 0, cmd, sizeof cmd) &&
+                       strcmp(cmd, "{\"cmd\":\"hide\",\"id\":2}") == 0,
+                   "popup: left on a note without default just hides it");
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+
+  /* --- invoke / hide / history cap / clear --- */
+  CTUI_TEST_ASSERT(ctui_wm_notify_invoke(&n, a, "default") == 0 &&
+                       n.count == 1,
+                   "invoking closes a non-resident note");
+  CTUI_WM_NOTE_SPEC res = {.app = "Player", .summary = "Now playing",
+                           .actions = acts, .resident = 1, .timeout_ms = 0};
+  unsigned r = ctui_wm_notify_add(&n, &res, 0);
+  CTUI_TEST_ASSERT(ctui_wm_notify_invoke(&n, r, "later") == 0 &&
+                       n.count == 2 && n.notes[1].popup_until == 0,
+                   "a resident note survives its action, off screen");
+  CTUI_TEST_ASSERT(ctui_wm_notify_hide(&n, b) == 0 && n.count == 2 &&
+                       ctui_wm_notify_popups(&n) == 0,
+                   "hide keeps the note");
+
+  n.history = 2;
+  CTUI_WM_NOTE_SPEC more = {.app = "x", .summary = "third"};
+  ctui_wm_notify_add(&n, &more, 0);
+  CTUI_TEST_ASSERT(n.count == 2 && n.notes[0].id == r,
+                   "past the history cap the oldest off-screen note goes");
+  g_changes = 0;
+  ctui_wm_notify_clear(&n);
+  CTUI_TEST_ASSERT(n.count == 0 && g_changes == 1, "clear empties, one update");
+
+  ctui_wm_notelist_clear(&hist);
+  ctui_wm_notelist_clear(&pop);
+  ctui_wm_notify_free(&n);
+  return ctui_test_summary();
+}

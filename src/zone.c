@@ -5,6 +5,7 @@
 
 #include "widgets/clock.h"
 #include "widgets/label.h"
+#include "widgets/notelist.h"
 #include "widgets/tabstrip.h"
 
 #include <stdio.h>
@@ -65,49 +66,55 @@ typedef struct {
   int center;
 } CTUI_WM_TEXT;
 
+int ctui_wm_wrap(const char **p, int width, const char **line, size_t *len) {
+  const char *s = *p;
+  *line = s;
+  if (!*s) {
+    return 0;
+  }
+  size_t eol = strcspn(s, "\n");
+  size_t take = ctui_utf8_prefix(s, width, NULL);
+  if (take >= eol) {
+    take = eol;
+  } else {
+    /* wrap at the last space that fits, if there is one */
+    size_t sp = take;
+    while (sp > 0 && s[sp] != ' ') {
+      sp--;
+    }
+    if (sp > 0) {
+      take = sp;
+    }
+    if (take == 0) {
+      /* a glyph wider than the whole width: take it anyway, don't spin */
+      uint32_t cp;
+      take = (size_t)ctui_utf8_decode(s, &cp);
+    }
+  }
+  *len = take;
+  s += take;
+  while (*s == ' ') {
+    s++;
+  }
+  if (*s == '\n') {
+    s++;
+  }
+  *p = s;
+  return 1;
+}
+
 static void text_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_TEXT *t = self->widget_data;
   const char *p = t->text;
-  int row = 0;
-  while (*p && row < self->h) {
-    size_t line_len = strcspn(p, "\n");
-    char line[line_len + 1];
-    memcpy(line, p, line_len);
-    line[line_len] = '\0';
-
-    const char *q = line;
-    do {
-      size_t take = ctui_utf8_prefix(q, self->w, NULL);
-      if (take < strlen(q)) {
-        /* wrap at the last space that fits, if there is one */
-        size_t sp = take;
-        while (sp > 0 && q[sp] != ' ') {
-          sp--;
-        }
-        if (sp > 0) {
-          take = sp;
-        }
-        if (take == 0) {
-          /* a glyph wider than the whole widget: skip it, don't spin */
-          uint32_t cp;
-          take = (size_t)ctui_utf8_decode(q, &cp);
-        }
-      }
-      char chunk[take + 1];
-      memcpy(chunk, q, take);
-      chunk[take] = '\0';
-      int col = t->center ? (self->w - ctui_utf8_width(chunk)) / 2 : 0;
-      ctui_widget_puts(self, comp, row++, col, chunk, t->fg, t->bg);
-      q += take;
-      while (*q == ' ') {
-        q++;
-      }
-    } while (*q && row < self->h);
-
-    p += line_len;
-    if (*p == '\n') {
-      p++;
-    }
+  const char *line;
+  size_t len;
+  for (int row = 0; row < self->h && ctui_wm_wrap(&p, self->w, &line, &len);
+       row++) {
+    char chunk[len + 1];
+    memcpy(chunk, line, len);
+    chunk[len] = '\0';
+    int col = t->center ? (self->w - ctui_utf8_width(chunk)) / 2 : 0;
+    ctui_widget_puts(self, comp, row, col, chunk, t->fg, t->bg);
   }
 }
 
@@ -262,10 +269,44 @@ static CTUI_WIDGET *build_terminal(const CTUI_WM_JSON *s, char *err,
   return w;
 }
 
+/* --- "notifications": the notification history (widgets/notelist.h) --- */
+
+static CTUI_WIDGET *make_notelist(const CTUI_WM_JSON *s, int popup) {
+  CTUI_WM_NOTELIST *nl = malloc(sizeof(*nl));
+  *nl = ctui_wm_notelist_make(popup);
+  nl->body_lines = (int)ctui_wm_json_num(ctui_wm_json_get(s, "body_lines"),
+                                         nl->body_lines);
+  nl->max_lines =
+      (int)ctui_wm_json_num(ctui_wm_json_get(s, "max_lines"), nl->max_lines);
+  if (nl->body_lines < 0) {
+    nl->body_lines = 0;
+  }
+  if (nl->max_lines < 1) {
+    nl->max_lines = 1;
+  }
+  nl->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), nl->fg);
+  nl->meta_fg = ctui_wm_color(ctui_wm_json_get(s, "meta_fg"), nl->meta_fg);
+  nl->button_fg = ctui_wm_color(ctui_wm_json_get(s, "button_fg"),
+                                nl->button_fg);
+  nl->button_bg = ctui_wm_color(ctui_wm_json_get(s, "button_bg"),
+                                nl->button_bg);
+  CTUI_WIDGET *w = new_widget(nl, ctui_wm_notelist_render);
+  ctui_wm_after_init(w, ctui_wm_notelist_setup);
+  return w;
+}
+
+static CTUI_WIDGET *build_notifications(const CTUI_WM_JSON *s, char *err,
+                                        size_t cap) {
+  (void)err;
+  (void)cap;
+  return make_notelist(s, 0);
+}
+
 static const struct {
   const char *name;
   CTUI_WM_BUILDER build;
 } g_builders[] = {
+    {"notifications", build_notifications},
     {"text", build_text},     {"label", build_label},
     {"clock", build_clock},   {"column", build_column},
     {"row", build_row},       {"terminal", build_terminal},
@@ -317,6 +358,35 @@ static int handle_ctrl_c(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
+/* runs root as the whole app until quit/EOF */
+static int run_root(CTUI_WIDGET *root) {
+  g_root_inner_layout = root->layout;
+  root->layout = root_layout;
+
+  int rows, cols;
+  ctui_get_termsize(&rows, &cols);
+  CTUI_SCREEN *scr = ctui_screen_create(rows, cols);
+  CTUI_WIDGET *widgets[] = {root};
+  CTUI_APP app;
+  if (ctui_app_init(&app, widgets, 1, rows, cols) != 0) {
+    ctui_shutdown();
+    fprintf(stderr, "ctui-wm: failed to init app\n");
+    return 1;
+  }
+  app.quit_on_esc = 0;
+  ctui_event_register("input", CTUI_KEYPRESS_EVENT, root, handle_ctrl_c);
+  for (int i = 0; i < g_setup_count; i++) {
+    g_setups[i].setup(g_setups[i].widget);
+  }
+
+  ctui_app_run(&app, scr, 0);
+
+  ctui_app_free(&app);
+  ctui_screen_free(scr);
+  ctui_shutdown();
+  return 0;
+}
+
 int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
                      const char *zone, int verbosity) {
   CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
@@ -343,29 +413,16 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
     g_setup_count = 0;
     root = make_text(err, CTUI_COLOR_RED, CTUI_COLOR_DEFAULT, 0);
   }
-  g_root_inner_layout = root->layout;
-  root->layout = root_layout;
+  return run_root(root);
+}
 
-  int rows, cols;
-  ctui_get_termsize(&rows, &cols);
-  CTUI_SCREEN *scr = ctui_screen_create(rows, cols);
-  CTUI_WIDGET *widgets[] = {root};
-  CTUI_APP app;
-  if (ctui_app_init(&app, widgets, 1, rows, cols) != 0) {
-    ctui_shutdown();
-    fprintf(stderr, "ctui-wm: failed to init app\n");
+int ctui_wm_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
+  CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
+  if (ctui_init(verbosity, &mode) != 0) {
+    fprintf(stderr, "ctui-wm: failed to init terminal\n");
     return 1;
   }
-  app.quit_on_esc = 0;
-  ctui_event_register("input", CTUI_KEYPRESS_EVENT, root, handle_ctrl_c);
-  for (int i = 0; i < g_setup_count; i++) {
-    g_setups[i].setup(g_setups[i].widget);
-  }
-
-  ctui_app_run(&app, scr, 0);
-
-  ctui_app_free(&app);
-  ctui_screen_free(scr);
-  ctui_shutdown();
-  return 0;
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the popup @ tick %d\n",
+            ctui_tick_advance());
+  return run_root(make_notelist(cfg->notifications.settings, 1));
 }

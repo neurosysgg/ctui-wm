@@ -34,7 +34,7 @@ int ctui_wm_kitty_call(const CTUI_WM_KITTY *k, const char *cmd,
 CTUI_WM_JSON *ctui_wm_kitty_ls(const CTUI_WM_KITTY *k);
 
 typedef struct {
-  const char *type;     /* "window" (default) or "tab" */
+  const char *type;     /* "window" (default), "tab" or "os-panel" */
   const char *location; /* "hsplit", "vsplit", ... NULL = kitty default */
   double bias;          /* 0 = kitty default */
   int next_to;          /* window id to place relative to, 0 = active */
@@ -43,6 +43,10 @@ typedef struct {
   const char *var;          /* one "name=value" user var, or NULL */
   const char *const *env;   /* NULL-terminated "NAME=value" list, or NULL */
   const char *const *args;  /* NULL-terminated argv, NULL = the shell */
+  /* type "os-panel": NULL-terminated `kitten panel` settings without the
+   * dashes ("edge=none", "lines=4", ...) -- a new layer-shell surface
+   * hosted by this kitty process, for a fraction of a new panel's memory */
+  const char *const *os_panel;
 } CTUI_WM_LAUNCH;
 
 /* launches a window/tab; returns the new window's id, or -1 */
@@ -57,6 +61,11 @@ int ctui_wm_kitty_match(const CTUI_WM_KITTY *k, const char *cmd,
  * "vertical"/"horizontal" */
 int ctui_wm_kitty_resize(const CTUI_WM_KITTY *k, int window_id,
                          const char *axis, int increment);
+
+/* changes only the given `kitten panel` settings (NULL-terminated, e.g.
+ * "lines=12") of the os-panel holding window_id; kitty applies it async */
+int ctui_wm_kitty_panel_set(const CTUI_WM_KITTY *k, int window_id,
+                            const char *const *settings);
 
 /* sets one "name=value" user var on window_id */
 int ctui_wm_kitty_set_var(const CTUI_WM_KITTY *k, int window_id,
