@@ -1,0 +1,52 @@
+// ctui-wm example config -- copy to ~/.config/ctui-wm/config.json.
+// Comments and trailing commas are fine. See PLAN.md for the model:
+// screens -> zones -> content. Each zone becomes one `kitten panel`.
+//
+// rect: either a free rectangle {"x","y","w","h"} ("12px" or "17%" of the
+// output), or an edge strip {"edge": "top"|"bottom"|"left"|"right"} with a
+// "height" (top/bottom) or "width" (left/right).
+// layer: background | bottom | top | overlay (default bottom).
+// reserve: keep maximized windows out of an edge strip (edge zones only).
+// kitty: {"option": value} passed to the zone's kitty as -o option=value.
+{
+  "screens": {
+    // secondary monitor: the "Docked to Widgets" desktop
+    "DP-1": {
+      "zones": {
+        "widgets": {
+          "rect": { "x": "0.4%", "y": "1.6%", "w": "16.2%", "h": "91%" },
+          "layer": "bottom",
+          "content": {
+            "widget": "column",
+            "children": [
+              { "widget": "clock", "format": "%a %d %b  %H:%M", "fg": "cyan",
+                "size": 3 },
+              // placeholders until the real widgets land (PLAN.md phase 5)
+              { "widget": "text", "text": "window list", "size": "45%" },
+              { "widget": "text", "text": "notifications", "size": "30%" },
+              { "widget": "text", "text": "weather" },
+            ],
+          },
+        },
+        "main": {
+          "rect": { "x": "17%", "y": "1.6%", "w": "82.5%", "h": "91%" },
+          "layer": "bottom",
+          // placeholder until the terminal multiplexer lands (phase 3)
+          "content": { "widget": "text", "align": "center",
+                       "text": "main zone -- terminal multiplexer goes here" },
+        },
+      },
+    },
+    // main monitor: fullscreen video/VMs, so just a bar
+    "HDMI-A-1": {
+      "zones": {
+        "topbar": {
+          "rect": { "edge": "top", "height": "28px" },
+          "layer": "top",
+          "reserve": true,
+          "content": { "widget": "clock", "format": "%H:%M" },
+        },
+      },
+    },
+  },
+}

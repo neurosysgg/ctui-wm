@@ -1,0 +1,19 @@
+# systemd --user unit for the ctui-wm supervisor. `make install` puts it in
+# ~/.config/systemd/user/; then:
+#   systemctl --user daemon-reload
+#   systemctl --user start ctui-wm      # try it alongside plasmashell
+#   systemctl --user reload ctui-wm     # re-read config.json (SIGHUP)
+# Enabling it at login (and masking plasmashell) is PLAN.md phase 7.
+[Unit]
+Description=ctui-wm: kitty-based desktop zones
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/ctui-wm
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

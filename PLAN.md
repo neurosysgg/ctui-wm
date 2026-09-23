@@ -1,0 +1,514 @@
+# ctui-wm — implementation plan
+
+Written 2026-09-23 after a recon pass against the live system (kitty
+0.48.2, Plasma/KWin 6.7.5 on Wayland, two outputs: DP-1 2560x1440 and
+HDMI-A-1 primary). Supersedes parts of `DESIGN.md` — see "What changed
+vs. DESIGN.md" at the bottom.
+
+## Status (2026-09-23)
+
+| Phase | State |
+|---|---|
+| 0 spikes | S1 done (zone surfaces work, see below). S2 (session without plasmashell) needs you at the keyboard. S3 folds into phase 3. S4 is answered by the supervisor: a dead zone's whole panel is respawned with backoff |
+| 1 ctui prerequisites | **done**, pushed to ctui `main` (`daefa6c..d34e7b0`): UTF-8 cells, fd watches + timer-deadline wakeups, `quit_on_esc`/`ctui_app_quit()`, SGR mouse, weighted splits, handler/timer/watch unregistration. Also promoted `CTUI_CLOCK` |
+| 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
+| 3 multiplexer | next -- see Handoff below |
+| 4-7 | not started |
+
+Known downstream breakage, not caused by this work: `ctui-sh`'s
+Makefile doesn't link `-lm`, which ctui's border widget has needed
+since an earlier ctui change. It builds cleanly once `-lm` is added.
+
+## Goal
+
+Stop launching plasmashell. On each monitor, run a fullscreen ctui-wm
+inside kitty that provides:
+
+- the desktop itself (wallpaper via kitty graphics)
+- widgets mirroring the current Plasma setup
+- a "main zone" matching the KZones "Docked to Widgets" layout, acting
+  as a built-in terminal multiplexer backed by *real kitty windows/tabs*
+- a launcher for GUI apps (browser etc.) and shell commands, with
+  zsh-grade completion
+- DBus services plasmashell currently provides (notifications, tray,
+  OSD, ...)
+
+Each output has its own widget/zone config.
+
+## Recon findings
+
+### 1. kitty can be the desktop layer: `kitten panel` (verified)
+
+`kitten panel --edge=background --output-name=DP-1 ...` creates a
+wlr-layer-shell *background* surface on a given output, and KWin
+supports layer-shell. This is the "real desktop shell" route that
+DESIGN.md ruled out as needing a custom layer-shell client. kitty
+already is one. Other edges (`top`/`left`/...) give real docked
+panels with exclusive zones, and `--edge=none --layer=overlay` gives
+floating popups.
+
+Wayland limits: `--output-name` is fixed when the panel is created, so
+multi-monitor means one panel process per output. That's what we
+want anyway for per-screen config.
+
+### 2. Built-in multiplexer with real kitty windows: feasible (verified)
+
+Spike: started a background panel with
+`-o allow_remote_control=socket-only --listen-on=unix:... -o enabled_layouts=splits`,
+then drove it with `kitten @`:
+
+- `launch --location=vsplit --bias=83` added a real kitty window next
+  to the initial one. The result was 48 | 236 columns out of 284, which
+  is exactly the 17% widget column of "Docked to Widgets".
+- `launch --type=tab` created more tabs in the same panel instance.
+- The persistent-sidebar problem: kitty layouts are per tab, so
+  ordinary tab switching would hide the widget column. Solved by never
+  switching tabs. Instead, a hidden "parking" tab holds inactive zone
+  windows, and switching swaps them with
+  `detach-window --match id:A --target-tab <parking>` /
+  `detach-window --match id:B --target-tab <main>`. Verified: the widget
+  column keeps its width, the swapped-in window lands in the main zone,
+  and its process kept running and printing throughout.
+
+So the main zone gets native kitty rendering, native kitty graphics,
+kitty's own scrollback, hints and kittens, and zero terminal-emulation
+code in ctui-wm. ctui-wm is one window in that layout (the widget
+column). The main zone's windows and "tabs" are real kitty windows that
+ctui-wm manages over the remote-control socket. Sub-zones (halves,
+55/27.5, quadrants) map onto kitty `splits` layout + `--bias`.
+
+Caveats:
+
+- `detach-window` only works within one kitty instance. Windows of the
+  normal kitty (non-panel) can't be pulled in. Only text snapshots
+  (`get-text --ansi`) are possible, e.g. for a preview widget.
+- State sync: poll `ls` (cheap JSON), or better a kitty `watcher`
+  (Python hook in the panel instance: `on_focus_change`, `on_close`,
+  `on_title_change`) that pushes events down a socket to ctui-wm.
+- The remote-control wire format is simple (`ESC P @kitty-cmd <json> ESC \`
+  over the unix socket), so ctui-wm can speak it in C directly without
+  shelling out to `kitten @`.
+
+The libvterm route from DESIGN.md is now a **fallback only**. Embedding
+means re-implementing kitty-graphics passthrough for child apps (and
+everything else kitty already does), which is a much bigger job for a
+worse result. The "widgetize any TUI app" idea (btop, cmus, ...) is
+also solved natively: such a widget is just another kitty window
+placed in the widget column.
+
+### 3. DBus: straightforward
+
+`sd-bus` (libsystemd 261) is installed. One C API, no glib, and an
+fd-based event loop that fits ctui. Services and their shape:
+
+| Need | How | Notes |
+|---|---|---|
+| Notifications | *own* `org.freedesktop.Notifications` | Free once plasmashell is gone. Only one owner per session, so only one instance (the "primary") claims it. |
+| Tray | be a `StatusNotifierHost` | The watcher lives in kded6, which survives without plasmashell. Every instance can be a host. Icons arrive as ARGB32 pixmaps (convert to kitty f=32) or icon names. |
+| OSD (volume/brightness popups) | *own* `org.kde.osdService` | plasmashell provides this today; the keys themselves are handled by kded/kglobalaccel. |
+| Media (plasmusic-toolbar) | MPRIS client | `org.mpris.MediaPlayer2.*` |
+| Network | NetworkManager client | |
+| Battery | UPower client | |
+| Volume | PipeWire has no DBus volume API. For KISS, use a `pactl subscribe` child process for events + `wpctl` for set/get. | Revisit libpulse if that's too laggy. |
+| Window list / task manager | KWin scripting over DBus (`org.kde.KWin /Scripting`) | Foreign-toplevel Wayland protocols are privileged on KWin. A small loaded KWin script can `callDBus()` back into ctui-wm with window events and take activate/move commands. |
+| KDE Connect | `org.kde.kdeconnect` client | kdeconnectd is standalone. |
+
+Other things plasmashell does today that must be accounted for at
+cutover: **klipper** (clipboard history lives inside plasmashell in
+Plasma 6), the **OSD**, **wallpaper**, **desktop icons** (folder
+containment), and the **global menu** (drop it). kglobalaccel, krunner,
+the polkit agent, the screen locker, kded and KZones (a KWin script)
+all run outside plasmashell and keep working.
+
+### 4. GUI app launching: feasible
+
+- Launch: parse XDG `.desktop` files (`$XDG_DATA_DIRS/applications`),
+  then `fork` + `setsid` + `exec`, detached from the panel's pty.
+- Placement into the zone: KZones keeps working without plasmashell,
+  so snapping stays as-is. For automatic "open browser into main zone",
+  use the same KWin DBus script (set `frameGeometry` on the new window).
+- GUI windows are normal toplevels and always sit *above* the
+  background layer. That matches the current mental model: the zone is
+  where both terminals and snapped GUI apps live.
+
+### 5. zsh-like autocomplete: feasible, two tiers
+
+- Tier 1 (native, instant): `$PATH` executables, `.desktop` entries,
+  filesystem paths, history. Enough for a krunner-style launcher.
+- Tier 2 (real zsh completion): run a headless zsh via `zpty` with a
+  `compadd` hook to capture candidates (the "zsh-capture-completion"
+  technique fzf-tab/deoplete use). This gives full zsh completion
+  semantics for the prompt without reimplementing them. Commands
+  typed into real zsh windows in the main zone already have normal
+  zsh completion.
+- `ctui-sh` stays the long-term own shell. Nothing here blocks on it.
+
+### 6. ctui gaps (prerequisites, to be done in ../ctui)
+
+The current ctui can't host this yet. Concrete gaps found:
+
+1. **`CTUI_CELL.ch` is a single `char`.** No UTF-8, no wide chars. Nerd
+   font icons, box drawing, and any non-ASCII notification text or
+   window title need codepoint + width in the cell (and flush encoding
+   UTF-8). This is the largest core change.
+2. **Input loop `select()`s on stdin only** (`src/core/input.c`). Needs
+   an fd-watch registry (`ctui_io_watch(fd, events, cb)` or similar)
+   for the sd-bus fd, the kitty socket, child pipes and inotify.
+3. **ESC unconditionally quits** (`src/core/app.c:176`). A shell must
+   not; make quit an explicit app action.
+4. **No mouse input.** Needs SGR 1006 mouse decoding for clicking
+   tray icons, tabs and notifications.
+5. **Even-only `CTUI_SPLIT`.** The widget column needs weighted/fixed
+   heights. This is already on PROGRESS.md "Next up".
+6. **No handler/timer unregistration.** Notifications and popups come
+   and go at runtime.
+7. Reading input one byte at a time with `read()` is fine for now.
+   Revisit if kitty-keyboard-protocol or mouse-motion volume becomes
+   a problem.
+
+## Architecture
+
+### Model: screens → zones → content
+
+Decided 2026-09-23. Per screen, the config defines **zones**. A zone is
+a rectangle on that output, and each zone holds exactly one piece of
+**content**, which is a `CTUI_WIDGET` with its own settings. Screens are
+fully independent: DP-1 gets the widget column + main zone +
+bars. HDMI-A-1 (the main monitor, fullscreen YouTube/VMs) gets only a
+top bar. That's the first step toward per-screen layouts like a
+"proper" WM.
+
+**Each zone is its own layer-shell surface**, i.e. one `kitten panel`.
+This maps cleanly onto what layer-shell can express per surface:
+
+- `rect`: position + size. Translated to `--edge=none` + margins +
+  `--columns=<N>px --lines=<N>px`. Percent values are resolved against
+  the output size (`kitten panel --output-name listjson`).
+- `layer`: `background` | `bottom` | `top` | `overlay`. The desktop
+  zones sit below windows, bars above them.
+- `reserve`: exclusive zone, so maximized windows don't cover it. This
+  needs an edge-anchored panel (`--edge=top/left/...`), so a reserving
+  zone must touch a screen edge. Validate that at config load.
+
+A side effect is that the widget-column vs. multiplexer tangle from
+recon §2 goes away. The main zone is its own kitty instance, so kitty's
+native tabs just work and the parking-tab trick is only needed if we
+ever want tabs inside a shared surface. Cost: one kitty process per
+zone. Measure RSS in spike S1, and if it's heavy, allow zones on the
+same layer to share one surface (ctui-wm composites them internally).
+
+### Config: JSON (with `//` comments)
+
+The tree shape fits JSON well. The one real annoyance is no comments
+in a hand-edited config, so the loader strips `//` line comments
+first (JSONC, a small preprocessing step). Parser: small, own, in the
+ctui spirit (libc only). The needed subset is objects, arrays,
+strings, numbers and bools. If that turns into a project of its own,
+vendor a single-file parser instead.
+
+`~/.config/ctui-wm/config.json` (sketch, not final):
+
+```jsonc
+{
+  "screens": {
+    "DP-1": {
+      "zones": {
+        "topbar":  { "rect": { "edge": "top", "height": "28px" },
+                     "layer": "top", "reserve": true,
+                     "content": { "widget": "bar",
+                                  "left": ["menu"], "right": ["tray", "clock"] } },
+        "widgets": { "rect": { "x": "0%", "y": "1.6%", "w": "17%", "h": "91%" },
+                     "layer": "bottom",
+                     "content": { "widget": "column", "children": [
+                       { "widget": "windowlist",    "h": "40%" },
+                       { "widget": "notifications", "h": "30%" },
+                       { "widget": "weather",       "h": "30%", "location": "..." }
+                     ] } },
+        "main":    { "rect": { "x": "17%", "y": "1.6%", "w": "82.5%", "h": "91%" },
+                     "layer": "bottom",
+                     "content": { "widget": "terminal", "shell": "zsh",
+                                  "layouts": ["full", "halves", "55/27.5", "quad"] } },
+        "dock":    { "rect": { "edge": "bottom", "height": "56px" },
+                     "layer": "top", "reserve": true,
+                     "content": { "widget": "tasks" } }
+      }
+    },
+    "HDMI-A-1": {
+      "zones": {
+        "topbar": { "rect": { "edge": "top", "height": "28px" },
+                    "layer": "top", "reserve": true,
+                    "content": { "widget": "bar", "right": ["tray", "clock"] } }
+      }
+    }
+  },
+  "services": { "notifications": true, "osd": true }
+}
+```
+
+Units: `px`, `%` of the output, and later `c`/`l` for cells/lines. A
+composite widget (`column`, `bar`) arranges children. That's a
+`CTUI_SPLIT` with weights, which is why weighted splits are a Phase 1
+prerequisite.
+
+`terminal` is the special one. Its zone's kitty instance hosts real
+kitty windows under remote control (recon §2). ctui-wm there is a
+controller, a thin tab-strip/status window or none at all, plus the
+socket client.
+
+### Processes
+
+```
+ctui-wm (supervisor, one per session; systemd --user, Restart=always)
+  ├─ reads config.json, resolves rects per output
+  ├─ owns session-unique DBus names (Notifications, osdService)
+  ├─ spawns + restarts one surface per zone:
+  │    kitten panel --output-name=<out> --edge=... --layer=... \
+  │      --listen-on=unix:$XDG_RUNTIME_DIR/ctui-wm/<out>.<zone>.sock \
+  │      -o allow_remote_control=socket-only \
+  │      ctui-wm zone <out>/<zone>
+  └─ unix socket: pushes shared state (notifications, window list, …)
+     to the zone processes that asked for it
+
+ctui-wm zone <out>/<zone>   (one per zone, the actual ctui app)
+  └─ builds its CTUI_WIDGET tree from the zone's content
+```
+
+This reverses the recon-time "no central daemon" call. With several
+zone processes per screen, the notification popup + history widget
+and the window list all need one owner for the data. A supervisor is
+also needed anyway to spawn panels and restart them. It stays
+small: DBus owner + process manager + state fan-out. Stateless
+per-widget sources (clock, weather, tray: every SNI host may
+register) live in the zone process itself.
+
+Popups (notifications/OSD): short-lived overlay surfaces spawned by
+the supervisor (`--edge=none --layer=overlay`).
+
+- **Module split** (each a `.c/.h` pair, ctui naming and logging
+  conventions): `config` (JSONC + rect resolution), `super` (spawn,
+  restart, state socket), `kittyctl` (remote-control client + watcher
+  events), `bus` (sd-bus glue), `svc_notify`, `svc_osd`, ...,
+  `launcher` (desktop index + completion), `kwin` (KWin script bridge),
+  and `widgets/` (app-local per ctui convention, promoted to ctui only
+  when a second app needs one).
+
+## Plasma → ctui-wm widget map
+
+DP-1 desktop widgets (from `plasma-org.kde.plasma.desktop-appletsrc`,
+containment 445, `ItemGeometries-2560x1440`):
+
+| Plasma | ctui-wm widget | Data source |
+|---|---|---|
+| windowlist (512x592 @16,32) | window list | KWin script bridge |
+| notifications (400x352) | notification history | own Notifications server |
+| weather (400x320) | weather | open-meteo/wttr via a `curl` child |
+
+Top panel (both screens): panel colorizer / global menu → drop.
+systemtray → tray widget (SNI) plus native volume, network, battery,
+bluetooth, brightness, kdeconnect, device-notifier (UDisks2) and
+clipboard (needs a klipper replacement) indicators. digitalclock →
+clock (already exists in ctui examples, promote).
+
+Bottom dock (icontasks + launcher): its own `dock` zone (task strip via
+the KWin bridge + launcher), top panel likewise its own `topbar` zone.
+Both are separate zones, per the zones model above.
+
+## Phases
+
+### Phase 0: spikes (hours each; nothing gets built on unverified ground)
+
+- **S1: a zone as a layer surface: DONE 2026-09-23, works.** A
+  `kitten panel --edge=none --layer=bottom` with margins + px size
+  landed exactly at the "Docked to Widgets" main-zone rect on DP-1,
+  above plasmashell's desktop. It took keyboard focus on click
+  (`--focus-policy=on-demand`), clicking between two kitty windows
+  inside it moved focus correctly, and input arrived in the right
+  window (verified via `get-text` over the socket). Findings:
+  - Meta+D (show desktop) hides `layer=bottom` surfaces too. Desktop
+    zones probably want `layer: "background"` so they count as the
+    desktop. Check that when the first real zone runs.
+  - Memory: about **105 MB PSS per panel, roughly independent of
+    size** (a 2112x1310 zone and a 400x28 bar cost the same). That's
+    kitty's per-process baseline. For comparison, plasmashell was at
+    669 MB PSS at the time. Five zones ≈ 530 MB is acceptable for v1.
+    "Zones on the same layer share one surface" is the optimization if
+    it matters.
+- **S2: life without plasmashell.** `systemctl --user stop
+  plasma-plasmashell.service` for a session (revert with `start`).
+  Check KZones, global shortcuts, volume keys, krunner and the
+  lockscreen, and list what visibly breaks.
+- **S3: C kitty remote-control client.** Talk JSON over the socket
+  directly (`ls`, `launch`, `detach-window`, `focus-window`), plus a
+  watcher `.py` that forwards events to a ctui-wm socket.
+- **S4: startup/restart path.** What happens when ctui-wm crashes? The
+  panel's first window exiting shouldn't take the zone windows with
+  it. Decide: ctui-wm re-execs itself, or the unit restarts the whole
+  panel.
+
+### Phase 1: ctui prerequisites (in ../ctui, normal ctui features with tests)
+
+UTF-8/wide cells → fd watches → configurable quit → mouse → weighted
+splits → unregistration. Each is independently useful to ctui, and
+each goes through ctui's own test harness and PROGRESS.md.
+
+### Phase 2: ctui-wm skeleton
+
+`config` (JSONC loader + rect resolution), the supervisor spawning one
+panel per zone, the systemd user unit, and zone processes building a
+static widget tree (clock only). Exit criterion: config.json drives
+both outputs with different zones, a killed zone gets restarted, and
+config edits apply on reload.
+
+### Phase 3: the main zone (multiplexer)
+
+The `terminal` content: the `kittyctl` client, tab model + tab-strip
+(kitty native tabs, since the zone owns its kitty instance), the KZones
+sub-layouts as kitty splits, and keybinds. Keybinds use kitty `map` in
+the panel config, which calls a tiny `ctui-wm-ctl` so bindings work
+while focus is inside a zone window. Exit criterion: daily-drivable
+as a terminal multiplexer on DP-1.
+
+### Phase 4: DBus core
+
+`bus` glue, then the notifications server (+ popup role), then the SNI
+tray, then OSD. Exit criterion: plasmashell can be stopped without
+losing notifications, tray or OSD.
+
+### Phase 5: widget parity
+
+Window list/tasks via the KWin bridge, weather, media (MPRIS), network,
+volume, battery, bluetooth, kdeconnect, clipboard history. Icons: kitty
+can load PNGs by path (`f=100,t=f`), but Breeze is SVG, so they need
+rasterizing once to a cache (`rsvg-convert` child, or pick PNG sizes
+from `hicolor`).
+
+### Phase 6: launcher + completion
+
+The desktop-entry index and Tier 1 completion, then Tier 2 zsh capture.
+GUI placement into the zone via the KWin bridge.
+
+### Phase 7: cutover
+
+Mask `plasma-plasmashell.service`, enable `ctui-wm@DP-1` /
+`ctui-wm@HDMI-A-1`, and keep a documented one-liner to bring
+plasmashell back.
+
+## Decisions log
+
+- 2026-09-23: top panel and dock are **separate zones**, not folded
+  into the widget column. Screens get **independent zone layouts**
+  (HDMI-A-1: top bar only). Config is **JSON** (JSONC comments allowed).
+  Real/zsh-captured completion is **later**. v1 is zsh-*like* (Tier 1).
+
+## What changed vs. DESIGN.md
+
+- **"Kiosk mode, not layer-shell"** is replaced by **layer-shell via
+  `kitten panel`**, because kitty ships the layer-shell client, which
+  was the whole cost that argument was avoiding. It still runs as a
+  normal program for development: the same ctui-wm binary works in any
+  kitty window.
+- **"one config per output, INI"** is replaced by **one JSON config
+  with a screens → zones → content tree**.
+- **libvterm embedding** is demoted to a fallback. Real kitty windows
+  under remote control cover both the multiplexer and "widgetize any
+  TUI app".
+
+## Handoff: next session (Phase 3, the multiplexer)
+
+State as of 2026-09-23, end of session 1.
+
+### Done and verified
+
+- ctui (`../ctui`, pushed): UTF-8 codepoint cells; one `select()` loop
+  over stdin + `ctui_io_watch()` fds + timer deadlines; CSI/SS3/alt/
+  UTF-8/SGR-mouse input (`ctui_mouse_enable()`, `CTUI_MOUSE_EVENT`,
+  `ctui_widget_contains()`); `app.quit_on_esc` + `ctui_app_quit()`;
+  `CTUI_SPLIT.weights` (negative = pinned cells, positive = share);
+  `ctui_event_unregister()` / `ctui_timer_cancel()` /
+  `ctui_io_unwatch()` (all safe mid-dispatch); `CTUI_CLOCK` in the
+  stdlib with a `format`. API reference: `../ctui/docs/core-api.md`.
+- ctui-wm skeleton: `src/json.c` (JSONC DOM), `src/config.c`
+  (screens → zones → content, px/% lengths, edge zones, validation),
+  `src/outputs.c` (logical output sizes via `kscreen-doctor -j`),
+  `src/super.c` (one `kitten panel` per zone, respawn w/ backoff, gives
+  up after 5 quick crashes, SIGHUP reload, SIGTERM teardown),
+  `src/zone.c` (zone process + widget builders: `text`, `label`,
+  `clock`, `column`, `row`; errors render in-zone in red). Verified
+  live on DP-1 (zone contents read back over the kitty sockets, kill →
+  respawn, reload, clean shutdown).
+- ctui-mus compatibility with the new ctui: checked by building a
+  scratch copy against `../ctui` and diffing `pty_harness.py` dumps
+  against the old vendored ctui with the same key script (navigation,
+  menu, search, ESC). Identical except (a) UTF-8 file names are now
+  correctly aligned, (b) an over-long label now shows clipped text
+  instead of nothing, (c) **regression**: a non-ASCII `header_title`
+  renders as U+FFFD because `src/gui/widgets/header.c` feeds its title
+  to `ctui_widget_putc*()` one byte at a time. Not fixed yet (ctui-mus
+  still pins the old ctui; fix when bumping its submodule): walk
+  `line` with `ctui_utf8_decode()` and advance `col` by
+  `ctui_utf8_cpwidth()` instead of indexing bytes. Repro recipe:
+  sandbox `HOME` with `.ctui-mus/.conf` = `library_dir=<dir>` /
+  `header_title=ctui-mus ♪ テスト` (key=value, no spaces), a few WAVs
+  with non-ASCII names, `TERM=xterm-256color COLORTERM=truecolor` and
+  `KITTY_WINDOW_ID` unset for a clean text diff, cwd `/tmp` so the path
+  label fits.
+
+### Facts gathered (don't re-derive)
+
+- kitty 0.48.2, KDE Plasma/KWin 6.7.5 Wayland. Outputs: DP-1 2560x1440
+  logical (the widgets monitor), HDMI-A-1 3840x2160 @ scale 1.45 =
+  2648x1490 logical (main monitor, keep test panels off it).
+- `kitten panel` = wlr-layer-shell client; `--edge=none` + margins +
+  `--columns/--lines=<N>px` places an arbitrary rect; `--focus-policy=
+  on-demand` gives click-to-focus (spike S1). ~105 MB PSS per panel
+  regardless of size (plasmashell: 669 MB). Meta+D hides
+  `layer=bottom` zones -- try `layer: "background"` for desktop zones.
+- A panel instance accepts remote control (`-o allow_remote_control=
+  socket-only --listen-on=unix:...`): `launch --location=vsplit
+  --bias=N`, `launch --type=tab`, `ls`, `get-text`, `focus-window`,
+  `detach-window --match id:X --target-tab id:Y` all work (tested).
+  Swapping windows between a visible tab and a hidden "parking" tab
+  keeps processes running and splits sized. Each zone already has a
+  socket at `$XDG_RUNTIME_DIR/ctui-wm/<screen>.<zone>.sock`.
+- KZones "Docked to Widgets" layout (from `~/.config/kwinrc`
+  `[Script-kzones]`), in % of the output: widget column x 0-17; main
+  zone x=17 y=1.6 w=82.5 h=91, sub-zones: full; left/right halves
+  (41.25 each); top/bottom halves (45.5 each); 55 | 27.5 split;
+  quadrants. `config.example.json` already uses these rects.
+- Plasma widgets on DP-1: windowlist (512x592 @16,32), notifications
+  (400x352), weather (400x320). Top panel (both screens): global menu,
+  systray, clock. Bottom dock: icontasks + launcher.
+
+### Phase 3 plan (proposed; confirm the open question with the user)
+
+1. `src/kittyctl.c`: remote-control client in C over the zone's unix
+   socket, hooked into the loop with `ctui_io_watch()`. Wire format is
+   `ESC P @kitty-cmd <json> ESC \` both ways -- **verify the exact
+   JSON shape** (`cmd`, `version`, `payload`, `no_response`) against
+   kitty's rc protocol docs or by capturing what `kitten @` sends,
+   before building on it. Start with `ls`, `launch`, `focus-window`,
+   `close-window`, `detach-window`.
+2. A `terminal` content widget for the `main` zone.
+   **Open question:** how the zone's own ctui window coexists with the
+   kitty windows it manages. Options: (a) ctui-wm occupies a thin tab
+   strip window pinned at the top of the layout (hsplit + bias), with
+   "tabs" implemented by the verified parking-tab swap so the strip
+   stays visible; (b) use kitty's native tab bar (styled via the zone's
+   `"kitty"` overrides) and have the ctui process only control things,
+   living in a hidden tab. (a) matches "ctui-drawn UI"; (b) is less
+   code. Recommend (a).
+3. Sub-layouts: map the KZones main-zone variants onto kitty `splits`
+   (`launch --location=vsplit|hsplit --bias=...`); `layouts` list in
+   the zone config picks which are offered.
+4. Keybinds: kitty `map` entries passed as zone `-o` overrides, calling
+   `kitten @`/a small `ctui-wm ctl` subcommand, so they work while a
+   zone window (not ctui) has focus.
+5. Exit criterion: daily-drivable terminal multiplexer on DP-1.
+
+### Still open / parked
+
+- Spike S2 (a session without plasmashell) -- needs the user present;
+  parked at their request.
+- `../ctui-sh`'s Makefile lacks `-lm` (pre-existing; builds once
+  added), and its prompt reads `ev_data->ch` into a `char`, so non-ASCII
+  typing is truncated there now that `ch` is a codepoint.

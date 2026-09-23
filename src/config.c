@@ -1,0 +1,282 @@
+#include "config.h"
+
+#include "ctui.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+const char *ctui_wm_config_default_path(void) {
+  static char path[4096];
+  const char *env = getenv("CTUI_WM_CONFIG");
+  if (env && *env) {
+    snprintf(path, sizeof path, "%s", env);
+    return path;
+  }
+  const char *xdg = getenv("XDG_CONFIG_HOME");
+  if (xdg && *xdg) {
+    snprintf(path, sizeof path, "%s/ctui-wm/config.json", xdg);
+  } else {
+    const char *home = getenv("HOME");
+    snprintf(path, sizeof path, "%s/.config/ctui-wm/config.json",
+             home ? home : ".");
+  }
+  return path;
+}
+
+static char *read_file(const char *path) {
+  FILE *f = fopen(path, "rb");
+  if (!f) {
+    return NULL;
+  }
+  fseek(f, 0, SEEK_END);
+  long len = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  if (len < 0) {
+    fclose(f);
+    return NULL;
+  }
+  char *buf = malloc((size_t)len + 1);
+  size_t got = fread(buf, 1, (size_t)len, f);
+  buf[got] = '\0';
+  fclose(f);
+  return buf;
+}
+
+int ctui_wm_len_parse(const CTUI_WM_JSON *v, CTUI_WM_LEN *out) {
+  if (!v) {
+    return -1;
+  }
+  if (v->type == CTUI_WM_JSON_NUMBER) {
+    *out = (CTUI_WM_LEN){.value = v->number};
+    return v->number >= 0 ? 0 : -1;
+  }
+  if (v->type != CTUI_WM_JSON_STRING) {
+    return -1;
+  }
+  char *end;
+  double value = strtod(v->string, &end);
+  if (end == v->string || value < 0) {
+    return -1;
+  }
+  if (strcmp(end, "%") == 0) {
+    *out = (CTUI_WM_LEN){.value = value, .percent = 1};
+    return value <= 100 ? 0 : -1;
+  }
+  if (*end == '\0' || strcmp(end, "px") == 0) {
+    *out = (CTUI_WM_LEN){.value = value};
+    return 0;
+  }
+  return -1;
+}
+
+static int valid_layer(const char *layer) {
+  static const char *layers[] = {"background", "bottom", "top", "overlay"};
+  for (size_t i = 0; i < sizeof layers / sizeof *layers; i++) {
+    if (strcmp(layer, layers[i]) == 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* err gets "screen/zone: reason"; returns -1 so callers can
+ * `return zone_err(...)` */
+static int zone_err(char *err, size_t cap, const char *screen,
+                    const char *zone, const char *what) {
+  snprintf(err, cap, "%s/%s: %s", screen, zone, what);
+  return -1;
+}
+
+static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
+                     const CTUI_WM_JSON *v, char *err, size_t cap) {
+  *z = (CTUI_WM_ZONE){.name = name};
+  if (v->type != CTUI_WM_JSON_OBJECT) {
+    return zone_err(err, cap, screen, name, "zone must be an object");
+  }
+
+  const CTUI_WM_JSON *rect = ctui_wm_json_get(v, "rect");
+  if (!rect || rect->type != CTUI_WM_JSON_OBJECT) {
+    return zone_err(err, cap, screen, name, "missing \"rect\" object");
+  }
+  const char *edge = ctui_wm_json_str(ctui_wm_json_get(rect, "edge"), NULL);
+  if (edge) {
+    static const struct {
+      const char *name;
+      CTUI_WM_EDGE edge;
+      const char *size_key;
+    } edges[] = {{"top", CTUI_WM_EDGE_TOP, "height"},
+                 {"bottom", CTUI_WM_EDGE_BOTTOM, "height"},
+                 {"left", CTUI_WM_EDGE_LEFT, "width"},
+                 {"right", CTUI_WM_EDGE_RIGHT, "width"}};
+    size_t i = 0;
+    while (i < sizeof edges / sizeof *edges && strcmp(edge, edges[i].name)) {
+      i++;
+    }
+    if (i == sizeof edges / sizeof *edges) {
+      return zone_err(err, cap, screen, name,
+                      "rect.edge must be top, bottom, left or right");
+    }
+    z->edge = edges[i].edge;
+    CTUI_WM_LEN *len = edges[i].size_key[0] == 'h' ? &z->h : &z->w;
+    if (ctui_wm_len_parse(ctui_wm_json_get(rect, edges[i].size_key), len)) {
+      char what[96];
+      snprintf(what, sizeof what, "edge \"%s\" needs a valid rect.%s", edge,
+               edges[i].size_key);
+      return zone_err(err, cap, screen, name, what);
+    }
+  } else {
+    static const char *keys[] = {"x", "y", "w", "h"};
+    CTUI_WM_LEN *lens[] = {&z->x, &z->y, &z->w, &z->h};
+    for (int i = 0; i < 4; i++) {
+      if (ctui_wm_len_parse(ctui_wm_json_get(rect, keys[i]), lens[i])) {
+        char what[64];
+        snprintf(what, sizeof what,
+                 "rect.%s missing or malformed (use \"12px\" or \"34%%\")",
+                 keys[i]);
+        return zone_err(err, cap, screen, name, what);
+      }
+    }
+  }
+
+  z->layer = ctui_wm_json_str(ctui_wm_json_get(v, "layer"), "bottom");
+  if (!valid_layer(z->layer)) {
+    return zone_err(err, cap, screen, name,
+                    "layer must be background, bottom, top or overlay");
+  }
+  z->reserve = ctui_wm_json_bool(ctui_wm_json_get(v, "reserve"), 0);
+  if (z->reserve && z->edge == CTUI_WM_EDGE_NONE) {
+    return zone_err(err, cap, screen, name,
+                    "reserve needs an edge-anchored rect (rect.edge) -- "
+                    "layer-shell can only reserve space along an edge");
+  }
+
+  z->content = ctui_wm_json_get(v, "content");
+  if (!z->content || !ctui_wm_json_str(
+                         ctui_wm_json_get(z->content, "widget"), NULL)) {
+    return zone_err(err, cap, screen, name,
+                    "missing \"content\" with a \"widget\" name");
+  }
+  z->kitty = ctui_wm_json_get(v, "kitty");
+  if (z->kitty && z->kitty->type != CTUI_WM_JSON_OBJECT) {
+    return zone_err(err, cap, screen, name,
+                    "\"kitty\" must be an object of option overrides");
+  }
+  return 0;
+}
+
+CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
+                                    size_t err_cap) {
+  char *text = read_file(path);
+  if (!text) {
+    snprintf(err, err_cap, "%s: can't read file", path);
+    return NULL;
+  }
+  char perr[256];
+  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, perr, sizeof perr);
+  free(text);
+  if (!doc) {
+    snprintf(err, err_cap, "%s: %s", path, perr);
+    return NULL;
+  }
+
+  CTUI_WM_CONFIG *cfg = calloc(1, sizeof(*cfg));
+  cfg->doc = doc;
+  const CTUI_WM_JSON *screens = ctui_wm_json_get(doc, "screens");
+  if (!screens || screens->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: missing top-level \"screens\" object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+
+  cfg->screens = calloc((size_t)screens->count, sizeof(*cfg->screens));
+  cfg->screen_count = screens->count;
+  for (int s = 0; s < screens->count; s++) {
+    CTUI_WM_SCREEN *scr = &cfg->screens[s];
+    const CTUI_WM_JSON *sv = &screens->items[s];
+    scr->name = screens->keys[s];
+
+    const char *size = ctui_wm_json_str(ctui_wm_json_get(sv, "size"), NULL);
+    if (size && sscanf(size, "%dx%d", &scr->width, &scr->height) != 2) {
+      snprintf(err, err_cap, "%s: \"size\" must look like \"2560x1440\"",
+               scr->name);
+      ctui_wm_config_free(cfg);
+      return NULL;
+    }
+
+    const CTUI_WM_JSON *zones = ctui_wm_json_get(sv, "zones");
+    if (!zones || zones->type != CTUI_WM_JSON_OBJECT) {
+      snprintf(err, err_cap, "%s: missing \"zones\" object", scr->name);
+      ctui_wm_config_free(cfg);
+      return NULL;
+    }
+    scr->zones = calloc((size_t)zones->count, sizeof(*scr->zones));
+    scr->zone_count = zones->count;
+    for (int z = 0; z < zones->count; z++) {
+      if (load_zone(&scr->zones[z], scr->name, zones->keys[z],
+                    &zones->items[z], err, err_cap)) {
+        ctui_wm_config_free(cfg);
+        return NULL;
+      }
+    }
+  }
+
+  ctui_logf(E_INF, "[CTUI_WM:CONFIG] - loaded %s @ tick %d (%d screens)\n",
+            path, ctui_tick_advance(), cfg->screen_count);
+  return cfg;
+}
+
+void ctui_wm_config_free(CTUI_WM_CONFIG *cfg) {
+  if (!cfg) {
+    return;
+  }
+  for (int s = 0; s < cfg->screen_count; s++) {
+    free(cfg->screens[s].zones);
+  }
+  free(cfg->screens);
+  ctui_wm_json_free(cfg->doc);
+  free(cfg);
+}
+
+const CTUI_WM_ZONE *ctui_wm_config_find(const CTUI_WM_CONFIG *cfg,
+                                        const char *screen,
+                                        const char *zone) {
+  for (int s = 0; s < cfg->screen_count; s++) {
+    if (strcmp(cfg->screens[s].name, screen) != 0) {
+      continue;
+    }
+    for (int z = 0; z < cfg->screens[s].zone_count; z++) {
+      if (strcmp(cfg->screens[s].zones[z].name, zone) == 0) {
+        return &cfg->screens[s].zones[z];
+      }
+    }
+  }
+  return NULL;
+}
+
+static int resolve(CTUI_WM_LEN len, int total) {
+  return (int)lround(len.percent ? len.value * total / 100.0 : len.value);
+}
+
+CTUI_WM_RECT ctui_wm_zone_rect(const CTUI_WM_ZONE *zone, int out_w,
+                               int out_h) {
+  switch (zone->edge) {
+  case CTUI_WM_EDGE_TOP:
+    return (CTUI_WM_RECT){0, 0, out_w, resolve(zone->h, out_h)};
+  case CTUI_WM_EDGE_BOTTOM: {
+    int h = resolve(zone->h, out_h);
+    return (CTUI_WM_RECT){0, out_h - h, out_w, h};
+  }
+  case CTUI_WM_EDGE_LEFT:
+    return (CTUI_WM_RECT){0, 0, resolve(zone->w, out_w), out_h};
+  case CTUI_WM_EDGE_RIGHT: {
+    int w = resolve(zone->w, out_w);
+    return (CTUI_WM_RECT){out_w - w, 0, w, out_h};
+  }
+  case CTUI_WM_EDGE_NONE:
+    break;
+  }
+  return (CTUI_WM_RECT){resolve(zone->x, out_w), resolve(zone->y, out_h),
+                        resolve(zone->w, out_w), resolve(zone->h, out_h)};
+}

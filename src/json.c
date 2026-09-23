@@ -1,0 +1,305 @@
+#include "json.h"
+
+#include "ctui.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CTUI_WM_JSON_MAX_DEPTH 64
+
+typedef struct {
+  const char *p;
+  const char *start;
+  char *err;
+  size_t err_cap;
+  int failed;
+} PARSER;
+
+static void fail(PARSER *ps, const char *what) {
+  if (ps->failed) {
+    return;
+  }
+  ps->failed = 1;
+  int line = 1, col = 1;
+  for (const char *c = ps->start; c < ps->p; c++) {
+    if (*c == '\n') {
+      line++;
+      col = 1;
+    } else {
+      col++;
+    }
+  }
+  snprintf(ps->err, ps->err_cap, "line %d, col %d: %s", line, col, what);
+}
+
+static void skip_ws(PARSER *ps) {
+  for (;;) {
+    while (*ps->p == ' ' || *ps->p == '\t' || *ps->p == '\n' ||
+           *ps->p == '\r') {
+      ps->p++;
+    }
+    if (ps->p[0] == '/' && ps->p[1] == '/') {
+      while (*ps->p && *ps->p != '\n') {
+        ps->p++;
+      }
+    } else if (ps->p[0] == '/' && ps->p[1] == '*') {
+      const char *end = strstr(ps->p + 2, "*/");
+      if (!end) {
+        fail(ps, "unterminated /* comment");
+        ps->p += strlen(ps->p);
+        return;
+      }
+      ps->p = end + 2;
+    } else {
+      return;
+    }
+  }
+}
+
+static int hex4(const char *s, unsigned *out) {
+  *out = 0;
+  for (int i = 0; i < 4; i++) {
+    char c = s[i];
+    unsigned d;
+    if (c >= '0' && c <= '9') {
+      d = (unsigned)(c - '0');
+    } else if (c >= 'a' && c <= 'f') {
+      d = (unsigned)(c - 'a' + 10);
+    } else if (c >= 'A' && c <= 'F') {
+      d = (unsigned)(c - 'A' + 10);
+    } else {
+      return 0;
+    }
+    *out = *out * 16 + d;
+  }
+  return 1;
+}
+
+/* the decoded string is never longer than its escaped source, so one
+ * allocation of the source span is always enough */
+static char *parse_string(PARSER *ps) {
+  ps->p++; /* opening quote */
+  const char *end = ps->p;
+  while (*end && *end != '"') {
+    end += (*end == '\\' && end[1]) ? 2 : 1;
+  }
+  if (*end != '"') {
+    fail(ps, "unterminated string");
+    return NULL;
+  }
+  char *out = malloc((size_t)(end - ps->p) + 1);
+  size_t n = 0;
+  while (ps->p < end) {
+    char c = *ps->p++;
+    if ((unsigned char)c < 0x20) {
+      fail(ps, "raw control character in string");
+      free(out);
+      return NULL;
+    }
+    if (c != '\\') {
+      out[n++] = c;
+      continue;
+    }
+    char e = *ps->p++;
+    switch (e) {
+    case '"':
+    case '\\':
+    case '/':
+      out[n++] = e;
+      break;
+    case 'b':
+      out[n++] = '\b';
+      break;
+    case 'f':
+      out[n++] = '\f';
+      break;
+    case 'n':
+      out[n++] = '\n';
+      break;
+    case 'r':
+      out[n++] = '\r';
+      break;
+    case 't':
+      out[n++] = '\t';
+      break;
+    case 'u': {
+      unsigned cp;
+      if (!hex4(ps->p, &cp)) {
+        fail(ps, "bad \\u escape");
+        free(out);
+        return NULL;
+      }
+      ps->p += 4;
+      unsigned lo;
+      if (cp >= 0xD800 && cp <= 0xDBFF && ps->p[0] == '\\' &&
+          ps->p[1] == 'u' && hex4(ps->p + 2, &lo) && lo >= 0xDC00 &&
+          lo <= 0xDFFF) {
+        cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+        ps->p += 6;
+      }
+      n += (size_t)ctui_utf8_encode(cp, out + n);
+      break;
+    }
+    default:
+      fail(ps, "unknown escape in string");
+      free(out);
+      return NULL;
+    }
+  }
+  out[n] = '\0';
+  ps->p = end + 1;
+  return out;
+}
+
+static void parse_value(PARSER *ps, CTUI_WM_JSON *v, int depth);
+
+static void push_item(CTUI_WM_JSON *v, int *cap) {
+  if (v->count == *cap) {
+    *cap = *cap ? *cap * 2 : 4;
+    v->items = realloc(v->items, (size_t)*cap * sizeof(*v->items));
+    if (v->type == CTUI_WM_JSON_OBJECT) {
+      v->keys = realloc(v->keys, (size_t)*cap * sizeof(*v->keys));
+    }
+  }
+  memset(&v->items[v->count], 0, sizeof(v->items[0]));
+  v->count++;
+}
+
+static void parse_container(PARSER *ps, CTUI_WM_JSON *v, int depth) {
+  int is_obj = *ps->p == '{';
+  char close = is_obj ? '}' : ']';
+  v->type = is_obj ? CTUI_WM_JSON_OBJECT : CTUI_WM_JSON_ARRAY;
+  ps->p++;
+  int cap = 0;
+  for (;;) {
+    skip_ws(ps);
+    if (ps->failed) {
+      return;
+    }
+    if (*ps->p == close) {
+      ps->p++;
+      return;
+    }
+    push_item(v, &cap);
+    if (is_obj) {
+      v->keys[v->count - 1] = NULL;
+      if (*ps->p != '"') {
+        fail(ps, "expected a \"key\"");
+        return;
+      }
+      v->keys[v->count - 1] = parse_string(ps);
+      if (ps->failed) {
+        return;
+      }
+      skip_ws(ps);
+      if (*ps->p != ':') {
+        fail(ps, "expected ':' after key");
+        return;
+      }
+      ps->p++;
+    }
+    parse_value(ps, &v->items[v->count - 1], depth + 1);
+    if (ps->failed) {
+      return;
+    }
+    skip_ws(ps);
+    if (*ps->p == ',') {
+      ps->p++;
+    } else if (*ps->p != close) {
+      fail(ps, is_obj ? "expected ',' or '}'" : "expected ',' or ']'");
+      return;
+    }
+  }
+}
+
+static void parse_value(PARSER *ps, CTUI_WM_JSON *v, int depth) {
+  if (depth > CTUI_WM_JSON_MAX_DEPTH) {
+    fail(ps, "nesting too deep");
+    return;
+  }
+  skip_ws(ps);
+  char c = *ps->p;
+  if (c == '{' || c == '[') {
+    parse_container(ps, v, depth);
+  } else if (c == '"') {
+    v->type = CTUI_WM_JSON_STRING;
+    v->string = parse_string(ps);
+  } else if (strncmp(ps->p, "true", 4) == 0) {
+    v->type = CTUI_WM_JSON_BOOL;
+    v->boolean = 1;
+    ps->p += 4;
+  } else if (strncmp(ps->p, "false", 5) == 0) {
+    v->type = CTUI_WM_JSON_BOOL;
+    ps->p += 5;
+  } else if (strncmp(ps->p, "null", 4) == 0) {
+    v->type = CTUI_WM_JSON_NULL;
+    ps->p += 4;
+  } else if (c == '-' || (c >= '0' && c <= '9')) {
+    char *end;
+    v->type = CTUI_WM_JSON_NUMBER;
+    v->number = strtod(ps->p, &end);
+    ps->p = end;
+  } else {
+    fail(ps, c ? "unexpected character" : "unexpected end of input");
+  }
+}
+
+CTUI_WM_JSON *ctui_wm_json_parse(const char *text, char *err,
+                                 size_t err_cap) {
+  PARSER ps = {.p = text, .start = text, .err = err, .err_cap = err_cap};
+  CTUI_WM_JSON *root = calloc(1, sizeof(*root));
+  parse_value(&ps, root, 0);
+  skip_ws(&ps);
+  if (!ps.failed && *ps.p) {
+    fail(&ps, "trailing content after the top-level value");
+  }
+  if (ps.failed) {
+    ctui_wm_json_free(root);
+    return NULL;
+  }
+  return root;
+}
+
+static void free_inner(CTUI_WM_JSON *v) {
+  free(v->string);
+  for (int i = 0; i < v->count; i++) {
+    free_inner(&v->items[i]);
+    if (v->keys) {
+      free(v->keys[i]);
+    }
+  }
+  free(v->items);
+  free(v->keys);
+}
+
+void ctui_wm_json_free(CTUI_WM_JSON *v) {
+  if (v) {
+    free_inner(v);
+    free(v);
+  }
+}
+
+CTUI_WM_JSON *ctui_wm_json_get(const CTUI_WM_JSON *v, const char *key) {
+  if (!v || v->type != CTUI_WM_JSON_OBJECT) {
+    return NULL;
+  }
+  for (int i = 0; i < v->count; i++) {
+    if (v->keys[i] && strcmp(v->keys[i], key) == 0) {
+      return &v->items[i];
+    }
+  }
+  return NULL;
+}
+
+const char *ctui_wm_json_str(const CTUI_WM_JSON *v, const char *fallback) {
+  return v && v->type == CTUI_WM_JSON_STRING ? v->string : fallback;
+}
+
+double ctui_wm_json_num(const CTUI_WM_JSON *v, double fallback) {
+  return v && v->type == CTUI_WM_JSON_NUMBER ? v->number : fallback;
+}
+
+int ctui_wm_json_bool(const CTUI_WM_JSON *v, int fallback) {
+  return v && v->type == CTUI_WM_JSON_BOOL ? v->boolean : fallback;
+}
