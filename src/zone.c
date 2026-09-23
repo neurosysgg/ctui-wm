@@ -3,6 +3,7 @@
 
 #include "zone.h"
 
+#include "widgets/art.h"
 #include "widgets/batview.h"
 #include "widgets/btview.h"
 #include "widgets/clock.h"
@@ -627,6 +628,83 @@ static CTUI_WIDGET *build_weather(const CTUI_WM_JSON *s, char *err,
   return widget;
 }
 
+/* --- "art": a picture or text art (widgets/art.h) --- */
+
+/* path with a leading "~/" expanded, into out; 0, or -1 if it isn't
+ * absolute then */
+static int art_path(const char *path, char *out, size_t cap) {
+  const char *home = getenv("HOME");
+  if (strncmp(path, "~/", 2) == 0 && home) {
+    snprintf(out, cap, "%s%s", home, path + 1);
+  } else {
+    snprintf(out, cap, "%s", path);
+  }
+  return out[0] == '/' ? 0 : -1;
+}
+
+/* the whole file as a string, or NULL */
+static char *read_file(const char *path, size_t max) {
+  FILE *f = fopen(path, "rb");
+  if (!f) {
+    return NULL;
+  }
+  char *buf = malloc(max + 1);
+  size_t n = fread(buf, 1, max, f);
+  fclose(f);
+  buf[n] = '\0';
+  return buf;
+}
+
+static CTUI_WIDGET *build_art(const CTUI_WM_JSON *s, char *err, size_t cap) {
+  const char *image = ctui_wm_json_str(ctui_wm_json_get(s, "image"), NULL);
+  const char *file = ctui_wm_json_str(ctui_wm_json_get(s, "file"), NULL);
+  const char *text = ctui_wm_json_str(ctui_wm_json_get(s, "text"), NULL);
+  if ((image != NULL) + (file != NULL) + (text != NULL) != 1) {
+    snprintf(err, cap, "art: give one of \"image\", \"file\" or \"text\"");
+    return NULL;
+  }
+  CTUI_WM_ART *art = calloc(1, sizeof(*art));
+  art->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), CTUI_COLOR_DEFAULT);
+  art->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), CTUI_COLOR_DEFAULT);
+  char path[4096];
+  if (image) {
+    char png[4200], cache[4096];
+    const char *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
+    if (xdg && xdg[0]) {
+      snprintf(cache, sizeof cache, "%s/ctui-wm/art", xdg);
+    } else {
+      snprintf(cache, sizeof cache, "%s/.cache/ctui-wm/art",
+               home ? home : "/tmp");
+    }
+    if (art_path(image, path, sizeof path) != 0) {
+      snprintf(err, cap, "art: \"image\" needs an absolute or ~/ path");
+    } else if (ctui_wm_art_png(path, cache, png, sizeof png, err, cap) == 0) {
+      art->png = strdup(png);
+      art->image_id = ctui_wm_icon_enabled() ? ctui_wm_art_next_id() : 0;
+    }
+    if (!art->png) {
+      free(art);
+      return NULL;
+    }
+  } else if (file) {
+    char *data = NULL;
+    if (art_path(file, path, sizeof path) != 0) {
+      snprintf(err, cap, "art: \"file\" needs an absolute or ~/ path");
+    } else if (!(data = read_file(path, 1 << 20))) {
+      snprintf(err, cap, "art: can't read %s", path);
+    }
+    if (!data) {
+      free(art);
+      return NULL;
+    }
+    ctui_wm_art_parse(art, data);
+    free(data);
+  } else {
+    ctui_wm_art_parse(art, text);
+  }
+  return new_widget(art, ctui_wm_art_render);
+}
+
 /* --- "tasks": the same windows as a dock row --- */
 
 static CTUI_WIDGET *build_tasks(const CTUI_WM_JSON *s, char *err,
@@ -644,6 +722,7 @@ static const struct {
     {"network", build_network},       {"weather", build_weather},
     {"battery", build_battery},       {"bluetooth", build_bluetooth},
     {"devices", build_devices},       {"clipboard", build_clipboard},
+    {"art", build_art},
     {"text", build_text},     {"label", build_label},
     {"clock", build_clock},   {"column", build_column},
     {"row", build_row},       {"terminal", build_terminal},

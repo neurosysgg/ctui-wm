@@ -86,6 +86,14 @@
           // "label": "icon" for icons only
           "content": { "widget": "tasks", "max_width": 30 },
         },
+        // art instead of a wallpaper, in otherwise empty space: "image" (a
+        // picture, fitted; non-PNGs need ImageMagick), "file" (text art
+        // with ANSI colors, centered) or inline "text"; "fg", "bg". Here: a
+        // strip under the widget column
+        // "art": {
+        //   "rect": { "x": "0.4%", "y": "93%", "w": "16.2%", "h": "3%" },
+        //   "content": { "widget": "art", "image": "~/pictures/logo.png" },
+        // },
         "main": {
           "rect": { "x": "17%", "y": "1.6%", "w": "82.5%", "h": "91%" },
           "layer": "bottom",

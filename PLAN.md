@@ -14,7 +14,7 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). Rest: see Handoff |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. Rest: see Handoff |
 | 6-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -498,7 +498,7 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, session 13: **phase 5 is nearly done**. Session 7
+State as of 2026-09-23, session 14: **phase 5 is done but for its bench**. Session 7
 built the KWin bridge, `windowlist`, the `tasks` dock row and `media`
 (`b289088`, `0806151`, `1844402`), session 8 `volume` (`ea84188`),
 session 9 `weather` (`01f1c12`). Session 10 added `network` (`85a88ac`),
@@ -516,20 +516,14 @@ Session 11 added **clipboard history** (a klipper replacement, see "Phase
 notifier** (`devices`, UDisks2, see "Phase 5 devices" below; verified live
 with a USB stick). Session 13 added its **plug-in popups** (kded6 already
 covers generic devices; disks get our own note with Open / Safely remove;
-verified live). **Next: "art" widgets**, for cutover, in place of the
-wallpaper. **Decided with the user (session 10): no real
-wallpaper** (no full-screen background layer with zones drawn over it).
-Instead, static "art" widgets in otherwise empty screen space: an
-`"widget": "art"` (name open) showing ASCII art from a text file, or an
-image (PNG etc.) through the same kitty placement the icons use (ctui's
-`ctui_gfx_kitty_place_file()`; a multi-row image needs either
-`ctui_gfx_kitty_display()` in a gfx widget or placeholder row diacritics,
-which a one-codepoint `CTUI_CELL` can't hold -- decide when building it).
-Plain zones on the `bottom` layer like the widget column; the empty rest of
-the screen just shows the compositor's background. Fits the style and
-keeps things simpler. Desktop icons and the global menu get dropped (the
-user doesn't use either). After those: the phase-end bench (`tools/memprobe.py bench
---log mem.jsonl`), then phase 6 (launcher + completion) and phase 7
+verified live). Session 14 added **`art`** (see "Phase 5 art" below;
+verified live), in place of a wallpaper. **Decided with the user (session
+10): no real wallpaper** (no full-screen background layer with zones drawn
+over it): art zones sit in otherwise empty space on the `bottom` layer, the
+rest of the screen shows the compositor's background. Desktop icons and
+the global menu get dropped (the
+user doesn't use either). **Next: the phase-5-end bench** (`tools/memprobe.py
+bench --log mem.jsonl`, compare with `show`), then phase 6 (launcher + completion) and phase 7
 (cutover). Phase 3
 polish (Next steps 2) stays open, to be done as real use demands. Icons
 could also go to notifications (`app_icon`) and tray menus
@@ -1447,6 +1441,35 @@ a list; no images, no starred items, and no import of klipper's history.
     in nautilus, Safely remove twice). With plasmashell's notifier gone
     there will be two popups per stick (kded's + ours), as with Plasma.
 
+### Phase 5 art: what exists (session 14, verified)
+
+- ctui core (ctui work, own commit): `ctui_widget_put_kitty_placeholder()`
+  takes `rows` and draws a block; `CTUI_CELL` has a `kitty_row` byte (row
+  + 1, in the struct's padding: still 16 bytes) that `ctui_screen_flush()`
+  sends as kitty's row diacritic after U+10EEEE
+  (`ctui_gfx_kitty_diacritic()`, 255 rows max). No column diacritic: kitty
+  counts columns from the placeholder to the left, so a block's left edge
+  must be visible. One-row calls (the icons) send the same bytes as
+  before. That settles the open question from session 10 (diacritics vs. a
+  gfx widget): a zone negotiates truecolor, so `gfx_render` never runs
+  there anyway.
+- `src/widgets/art.c` (`"widget": "art"`, built in zone.c, no supervisor
+  role): `"image"` places the PNG under its own id (from `0xA70000`, clear
+  of the icons' 1..n) at the widget's size, re-placing when that changes;
+  kitty fits it with the aspect ratio kept and centers it. Non-PNGs (by
+  magic, not name) go through `magick '<src>[0]' -auto-orient` into
+  `$XDG_CACHE_HOME/ctui-wm/art/<fnv64 of the path>.png`, synchronously at
+  build time, reused while newer than the source. `"file"`/`"text"`:
+  parsed once into a cell grid (SGR 0/39/49, 30-37/40-47 as the terminal's
+  basic colors, 90-97/100-107 and 256-color as xterm RGB, truecolor; a
+  default fg over an RGB bg becomes xterm white since an RGB cell has no
+  default fg; other CSI/OSC/DCS/charset escapes dropped; tabs to 8),
+  centered, clipped to the middle.
+- Verified: `tests/art_test.c`; live on DP-1 with the user (an SVG through
+  magick, a 5120x2880 PNG, ANSI text with truecolor/256/basic and a wide
+  glyph). ~105 MB PSS per zone like any panel, so a few art zones rather
+  than many.
+
 ### Keyboard focus for layer-shell popups (found session 11)
 
 Ground truth comes from KWin, not kitty: a KWin script printing
@@ -1515,3 +1538,8 @@ all widget zones, own kittys for terminal zones. Measure before deciding.
   `ctui_widget_putc_rgb_fg()`, `ctui_widget_put_kitty_placeholder()`,
   `ctui_gfx_kitty_place_file()`; ctui `b2563db`). Same recheck: scratch
   ctui-mus builds warning-free, its 14 suites pass.
+- Session 14 changed ctui core (`kitty_row` in `CTUI_CELL`,
+  `ctui_gfx_kitty_diacritic()`, and a `rows` argument for (ctui `367fdb7`)
+  `ctui_widget_put_kitty_placeholder()`: an API change, but ctui-mus
+  doesn't call it). Same recheck: scratch ctui-mus builds warning-free,
+  its 14 suites pass.

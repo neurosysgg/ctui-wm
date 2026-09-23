@@ -35,7 +35,7 @@ void ctui_wm_icon_put(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                       int col, unsigned int id, unsigned char bg) {
   if (id) {
     ctui_widget_put_kitty_placeholder(self, comp, row, col, id,
-                                      CTUI_WM_ICON_COLS, bg);
+                                      CTUI_WM_ICON_COLS, 1, bg);
   }
 }
 

@@ -22,8 +22,9 @@ ctui tab strip on every tab. Phase 4 is done: the notification server
 `windowlist` and `tasks` (via a KWin script bridge), `media` (MPRIS),
 `volume` (pactl), `weather` (open-meteo), `network` (NetworkManager),
 `battery` (UPower, power profiles), `bluetooth` (bluez), `clipboard`
-(a klipper replacement, with a Meta+V popup) and `devices` (UDisks2)
-exist, and the tray, window
+(a klipper replacement, with a Meta+V popup), `devices` (UDisks2) and
+`art` (pictures and text art in place of a wallpaper) exist, and the
+tray, window
 list and tasks show app icons. Needs `kiconfinder6` and `rsvg-convert` for icons. Needs libsystemd
 (sd-bus), libwayland-client (plus `wayland-scanner` and wayland-protocols
 to build) and `curl` as well as `../ctui`.
@@ -436,6 +437,26 @@ than Noto's 🌦). Pin them to one font in the zone's `"kitty"`:
 `"symbol_map": "U+2600-U+2601,U+26C8,U+1F324-U+1F32B Noto Sans Symbols 2"`
 (as `config.example.json` does). The clear-night ☾ isn't in that font.
 
+### Art
+
+ctui-wm draws no wallpaper. Put an `"widget": "art"` zone in empty screen
+space instead; around the zones the compositor's background shows. Give
+exactly one of:
+
+- `"image": "~/pictures/foo.jpg"`: a picture fitted into the whole zone,
+  aspect ratio kept (kitty scales it, so it needs kitty's graphics). PNGs
+  load as they are. Anything else (JPEG, SVG, WebP, the first frame of a
+  GIF ...) is converted once with ImageMagick (`magick`) into
+  `$XDG_CACHE_HOME/ctui-wm/art/`, and again whenever the source is newer.
+- `"file": "~/art/cat.txt"`: text art, centered as a block (a block
+  bigger than the zone shows its middle). ANSI colors in it are kept:
+  basic, bright, 256 and truecolor, fg and bg, as `chafa`, `lolcat` or the
+  colorscripts write them. Other escapes are dropped, tabs are 8 wide.
+- `"text": "..."`: the same, inline (`\n` between lines).
+
+Paths are absolute or start with `~/`. Settings: `fg`, `bg` (for whatever
+the art leaves at the default color, and the rest of the zone).
+
 ### The `terminal` zone
 
 A `"widget": "terminal"` zone is a multiplexer made of real kitty
@@ -503,6 +524,8 @@ step, not a current requirement.
   DBus interface); `src/wlclip.c` follows and sets the clipboard
   (ext-data-control-v1, glue generated into `gen/` by `wayland-scanner`);
   `src/widgets/clipview.c` shows it (widget and popup)
+- `src/widgets/art.c`: the `art` widget (text art parser, image
+  conversion)
 - `src/icons.c`: icon lookup and the PNG cache (supervisor);
   `src/widgets/icon.c` puts them in cells (zones)
 - `src/hub.c`, `src/hubconn.c`: the supervisor's state socket (one JSON
