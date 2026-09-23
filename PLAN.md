@@ -1412,13 +1412,34 @@ a list; no images, no starred items, and no import of klipper's history.
   passphrase prompt) and phones over MTP (not udisks at all: kiod/gvfs).
   The user uses neither, so there's nothing to replace. Revisit only if
   that changes.
-- **To do: a popup on plug-in** (the user wants it; Plasma pops its applet
-  when a device arrives). Idea: when a new removable drive's volumes show
-  up after the initial load, the supervisor launches a short-lived popup
-  (an os-panel like the OSD/menu popups) with that drive's rows and the
-  same actions, closing on its own after a few seconds or once the mouse
-  leaves. Not at startup/udisksd restart (only InterfacesAdded after
-  `loaded`).
+- **To do: popups on plug-in**, for any plug-and-play device, not just
+  disks (the user wants "USB device X connected" like KDE's).
+  - Generic devices are **already covered by KDE outside plasmashell**:
+    kded6's `devicenotifications` module watches udev and sends ordinary
+    KNotifications: "USB Device Detected" / "%1 has been connected.",
+    "USB Device Removed", plus "A display has been connected/
+    disconnected" (strings from `devicenotifications.so`). Events
+    `deviceAdded`/`deviceRemoved` in
+    `/usr/share/knotifications6/plasma_workspace.notifyrc` default to
+    `Action=Popup|Sound`, and the user's `~/.config/plasma_workspace.notifyrc`
+    doesn't override them. So once ctui-wm owns
+    `org.freedesktop.Notifications`, they show up as normal notification
+    popups with no new code. **First step next session: verify** (a
+    private-bus supervisor can't see kded6's calls; watch the real bus
+    with `busctl --user monitor org.freedesktop.Notifications` while the
+    user plugs something in, and check the app_name/summary/body, the
+    hints and whether removal closes the "added" note:
+    `dismissUsbDeviceAdded` in the .so suggests it does).
+  - Storage on top of that: when a removable drive's volumes appear after
+    the initial load (InterfacesAdded once `loaded`, not at startup or a
+    udisksd restart), the supervisor posts a notification **into its own
+    store** (notify.c, no bus round trip) with actions `Open` (mounts
+    first if needed) and `Safely remove`, routed to
+    `ctui_wm_devices_command()` on ActionInvoked. That reuses the popup
+    and history machinery instead of a new os-panel. Expect two notes per
+    stick (kded's generic one + ours); Plasma shows two things as well
+    (the notification + its applet). Merge them only if it bothers the
+    user.
 
 ### Keyboard focus for layer-shell popups (found session 11)
 
