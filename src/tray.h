@@ -23,6 +23,13 @@ typedef struct {
   char *key;           /* "<service>/<path>", as the watcher lists it */
   char *service, *path;
   char *id, *title, *icon, *status, *category, *tooltip, *menu;
+  char *icon_theme_path; /* IconThemePath: the app's own icon dir */
+  /* IconPixmap's pick (the biggest up to 64 px, else the smallest), as
+   * RGBA; NULL if it sent none */
+  unsigned char *pixmap;
+  int pixmap_w, pixmap_h;
+  /* the PNG to show (icons.h), set by the supervisor; NULL = none yet */
+  char *icon_path;
   int item_is_menu;
   int loaded; /* its properties have arrived at least once */
 } CTUI_WM_TRAY_ITEM;

@@ -32,6 +32,7 @@ typedef struct {
   char *cls;     /* resourceClass */
   char *app;     /* desktopFileName (may be "") */
   char *output;  /* connector name ("DP-1") */
+  char *icon_path; /* the PNG to show (icons.h), set by the supervisor */
   char **desktops; /* virtual desktop ids; none = on all desktops */
   int desktop_count;
   int minimized;

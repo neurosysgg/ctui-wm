@@ -21,8 +21,9 @@ ctui tab strip on every tab. Phase 4 is done: the notification server
 `tray` widget with the items' menus) and the OSD. Phase 5 has started:
 `windowlist` and `tasks` (via a KWin script bridge), `media` (MPRIS),
 `volume` (pactl), `weather` (open-meteo), `network` (NetworkManager),
-`battery` (UPower, power profiles) and `bluetooth` (bluez) exist; icons
-and clipboard history don't yet. Needs libsystemd
+`battery` (UPower, power profiles) and `bluetooth` (bluez) exist, and the
+tray, window list and tasks show app icons; clipboard history doesn't
+yet. Needs `kiconfinder6` and `rsvg-convert` for icons. Needs libsystemd
 (sd-bus) and `curl` as well as `../ctui`.
 
 ## Build and try
@@ -91,13 +92,14 @@ DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) notify-send -A ok=OK "hi" "there"
 ### System tray
 
 A top-level `"tray": {}` makes ctui-wm a StatusNotifierItem host, and a
-`"widget": "tray"` shows the items as one row of labels (titles for
-now; icons come later). Left-click = Activate, middle = SecondaryActivate,
-right = the item's menu, wheel = Scroll. Items asking for attention are drawn
-in `attention_fg` (red). Passive ones are hidden unless `"passive": true`.
-Settings: `max_width` (12 columns per label), `align` (`left`/`right`),
-`labels` (`{"<item Id>": "VPN"}` renames an item, `""` hides it; the ids
-are in the supervisor's log), `fg`, `bg`, `attention_fg`.
+`"widget": "tray"` shows the items as one row: each item's icon (see
+Icons below), else its title. Left-click = Activate, middle =
+SecondaryActivate, right = the item's menu, wheel = Scroll. A label asking
+for attention is drawn in `attention_fg` (red). Passive items are hidden
+unless `"passive": true`. Settings: `icons` (`true`; `false` = labels
+only), `max_width` (12 columns per label), `align` (`left`/`right`),
+`labels` (`{"<item Id>": "VPN"}` renames an item's label, `""` hides the
+item; the ids are in the supervisor's log), `fg`, `bg`, `attention_fg`.
 
 On Plasma the watcher (`org.kde.StatusNotifierWatcher`) belongs to
 kded6, and ctui-wm registers with it next to plasmashell. ctui-wm also
@@ -156,13 +158,16 @@ Left-click activates a window, or minimizes it if it's the active one.
 Middle = close, right = minimize, wheel = scroll. Settings: `screen`
 (`"all"`, `"this"` = the zone's own output, or an output name), `desktop`
 (`"current"` or `"all"`), `title` (`"windows"`, `""` drops the row), `fg`,
-`bg`, `active_fg`, `active_bg`, `dim_fg`, `title_fg`.
+`bg`, `active_fg`, `active_bg`, `dim_fg`, `title_fg`, `icons` (`true`:
+the app's icon in front of each caption).
 
 `"widget": "tasks"` shows the same windows as a dock row: one padded
-label per window, with `+N` at the end for whatever doesn't fit. The mouse
-does the same as in the list, except the wheel activates the next/previous
-window. Settings: the filters and colors above (no title), plus `label`
-(`"caption"` or `"class"`) and `max_width` (24 columns per label).
+`icon label` per window, with `+N` at the end for whatever doesn't fit.
+The mouse does the same as in the list, except the wheel activates the
+next/previous window. Settings: the filters and colors above (no title),
+plus `label` (`"caption"`, `"class"` or `"icon"`: the icon alone, like
+Plasma's icon tasks, with the class for a window without one),
+`max_width` (24 columns per label) and `icons`.
 
 The bridge is a KWin script the supervisor writes to
 `$XDG_RUNTIME_DIR/ctui-wm/kwin-bridge.js` and loads as `ctui-wm` over
@@ -170,6 +175,23 @@ The bridge is a KWin script the supervisor writes to
 window list stays empty under `dbus-run-session`. Check with
 `qdbus6 org.kde.KWin /Scripting isScriptLoaded ctui-wm`. The supervisor
 unloads it on exit, and a new supervisor replaces one left behind by a crash.
+
+### Icons
+
+Tray items and windows get icons as PNG files, which kitty itself loads
+and shows through its Unicode placeholders: in a zone an icon is two
+ordinary text cells (ctui's `ctui_gfx_kitty_place_file()` +
+`ctui_widget_put_kitty_placeholder()`), so it scrolls, highlights and
+clears with the text around it. Outside kitty widgets fall back to text.
+
+The supervisor resolves them once and caches them under
+`$XDG_CACHE_HOME/ctui-wm/icons`: a tray item's pixmap is written as a PNG
+there; an icon name is looked up in the item's own icon dir, then with
+`kiconfinder6` (so the user's icon theme applies); a window's
+`.desktop` file (`desktopFileName`, else its class) names its icon. SVGs
+are rendered at 64 px by `rsvg-convert`, with a stylesheet that gives
+shapes without a color of their own a light one: symbolic icons (black
+by default) show on a dark panel, and colored icons don't change.
 
 ### Media
 
@@ -384,6 +406,8 @@ step, not a current requirement.
 - `src/battery.c`: the UPower and power-profiles-daemon client;
   `src/widgets/batview.c` shows it
 - `src/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
+- `src/icons.c`: icon lookup and the PNG cache (supervisor);
+  `src/widgets/icon.c` puts them in cells (zones)
 - `src/hub.c`, `src/hubconn.c`: the supervisor's state socket (one JSON
   object per line) and the zone-side client that feeds widgets from it
 - `tests/`: `make test`

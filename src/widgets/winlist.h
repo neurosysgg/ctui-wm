@@ -11,9 +11,12 @@
  *  - "widget": "windowlist": one caption per row, under a title row
  *    ("title", "" drops it) that counts them. Wheel = scroll.
  *  - "widget": "tasks" (row_mode): a dock row of labels ("label":
- *    "caption" or "class"), each cut to max_width columns, with "+N" at
- *    the end for whatever doesn't fit. Wheel = activate the next/previous
- *    window, like Plasma's task manager.
+ *    "caption", "class" or "icon" -- the icon alone, the class where
+ *    there's none), each cut to max_width columns, with "+N" at the end
+ *    for whatever doesn't fit. Wheel = activate the next/previous window,
+ *    like Plasma's task manager.
+ * Both put the app's icon (widgets/icon.h: kitty only, "icons": false
+ * turns it off) in front of the text.
  * The active window is highlighted, minimized ones are dimmed. "screen":
  * "all" (default), "this" (the zone's own output) or an output name;
  * "desktop": "current" (default) or "all". Mouse: left = activate
@@ -21,6 +24,7 @@
 
 typedef struct {
   char *id, *caption, *cls;
+  char *icon; /* the PNG's path, "" = none */
   int minimized;
 } CTUI_WM_WINLIST_ITEM;
 
@@ -35,6 +39,8 @@ typedef struct {
 typedef struct {
   int row_mode;
   int use_class;  /* row mode: label by class instead of caption */
+  int icon_only;  /* row mode: the icon without a label */
+  int icons;      /* show icons (default 1) */
   int max_width;  /* row mode: per label */
   const char *screen; /* only windows on this output; NULL = all */
   int all_desktops;

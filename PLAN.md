@@ -14,7 +14,7 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez); all verified live on DP-1 with the user clicking. Rest: see Handoff |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. Rest: see Handoff |
 | 6-7 | not started |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -497,20 +497,25 @@ plasmashell back.
 
 ## Handoff: next session
 
-State as of 2026-09-23, session 10: **phase 5 is under way**. The KWin
-bridge, the `windowlist` widget, the `tasks` dock row and the `media`
-widget are done (session 7, see "Phase 5 window list" and "Phase 5
-media" below), committed as `b289088`, `0806151`, `1844402`. Session 8
-added `volume` (see "Phase 5 volume", committed as `ea84188`), session 9
-`weather` (see "Phase 5 weather", `01f1c12`), session 10 `network` (see
-"Phase 5 network", `85a88ac`) `battery` (see "Phase 5 battery", `09fa1bf`) and `bluetooth` (see "Phase 5
-bluetooth"). Phase 4 is done: notifications (session 4), the SNI
-tray host and the OSD (session 5), tray menus (session 6), and the
-phase-end bench (`mem.jsonl`, see "Resource usage"). **Next, phase 5
-continued**, in this suggested order: icons (rasterize Breeze SVGs to a PNG cache, kitty `f=100`) for the
-tray, window list and tasks. Clipboard history needs a klipper
-replacement and is the largest piece; it goes last. Phase 3 polish
-(Next steps 2) stays open, to be done as real use demands.
+State as of 2026-09-23, session 10: **phase 5 is nearly done**. Session 7
+built the KWin bridge, `windowlist`, the `tasks` dock row and `media`
+(`b289088`, `0806151`, `1844402`), session 8 `volume` (`ea84188`),
+session 9 `weather` (`01f1c12`). Session 10 added `network` (`85a88ac`),
+`battery` (`09fa1bf`), `bluetooth` (`a9dc67d`), the sleep/lock block in
+the battery widget (`1f2990f`) and icons for the tray, window list and
+tasks (ctui `b2563db` + this repo); each has its "Phase 5 ..." section
+below. kdeconnect is dropped (the user never got it working). Phase 4 is
+done: notifications (session 4), the SNI tray host and the OSD (session
+5), tray menus (session 6), and the phase-end bench (`mem.jsonl`, see
+"Resource usage").
+
+**Next: clipboard history**, the last phase 5 piece and the largest (a
+klipper replacement: klipper lives inside plasmashell in Plasma 6). The
+user wants it done in a fresh session. After it: the phase-end bench
+(`tools/memprobe.py bench --log mem.jsonl`), then phase 6. Phase 3
+polish (Next steps 2) stays open, to be done as real use demands. Icons
+could also go to notifications (`app_icon`) and tray menus
+(`icon-name`/`icon-data`) with the same machinery.
 
 Testing tips from session 7:
 - The user does quick hands-on checks on DP-1 when asked (AskUserQuestion
@@ -1211,6 +1216,62 @@ Fixes that came out of it (all in place):
 - Not done: forgetting a device (RemoveDevice), several adapters, audio
   profile switching (that's pipewire's, via the volume widget).
 
+### Phase 5 icons: what exists (session 10, verified)
+
+- **How they're drawn: kitty's Unicode placeholders**, not
+  `gfx_render`. A ctui widget is either text or Kitty pixels (its
+  `gfx_render` replaces `render` and runs after the text flush), and the
+  tray/list/tasks mix both in one row. With placeholders an image is sent
+  once as a *virtual placement* (`a=T,U=1,f=100,t=f`: kitty loads the PNG
+  from the path itself) and shows wherever cells hold U+10EEEE with the
+  image id as their 24-bit fg; no row/column diacritics = row 0, columns
+  counted up along the run, so one-row images need nothing else. Icons
+  are therefore plain text cells: they scroll, highlight, clip and clear
+  with the widget, no delete bookkeeping. ctui got
+  `ctui_gfx_kitty_place_file()`, `ctui_widget_put_kitty_placeholder()` and
+  a cell mode `CTUI_COLOR_MODE_RGB_FG` (an RGB cell would force an
+  explicit bg under the transparent parts) in `b2563db`, with tests, docs
+  and a PROGRESS entry. Checked after: a scratch ctui-mus builds
+  warning-free against it and its 14 suites pass.
+- `src/icons.c` (supervisor, used by tray/windows whenever they're on):
+  a cache under `$XDG_CACHE_HOME/ctui-wm/icons`. Lookups are one `sh -c`
+  child at a time (`kiconfinder6` -- follows the user's theme,
+  MacTahoeLiquidKde-Icons-dark here -- then `rsvg-convert -w 64 -h 64 -a`
+  for SVGs into `<md5 of the source path>.png`, reused while newer than
+  the source; PNGs are used in place). Tray items: `IconPixmap` wins (the
+  biggest up to 64 px, ARGB32 network order -> RGBA -> our own PNG
+  writer: CRC32 + ctui's zlib-framed DEFLATE, `px-<fnv64>.png`, written
+  to `.tmp` and renamed), else `IconName` searched in `IconThemePath`
+  first (Steam: `steam_tray_mono.png` in its `public/` dir), else
+  kiconfinder6. Windows: the `.desktop` file (`desktopFileName`, else the
+  class) in `$XDG_DATA_HOME`/`$XDG_DATA_DIRS`, its `Icon=`, else the
+  names themselves. The JSON of tray items and windows carries
+  `icon_path`; a finished lookup re-sends the tray and marks the window
+  list dirty.
+- Symbolic icons (e.g. `microphone-sensitivity-high`) have no fill, so
+  they'd render black: `rsvg-convert -s symbolic.css` with `svg { fill:
+  #dcdcdc; color: #dcdcdc }` -- inherited only by shapes without their own
+  fill/currentColor, so colored icons are untouched (checked visually).
+  Assumes a dark panel; make it a setting if that ever changes.
+- Zone side, `src/widgets/icon.c`: path -> image id (1, 2, ...) placed on
+  first use; `ctui_wm_icon_put()` draws the 2x1 placeholder. On only when
+  `ctui_gfx_detect_caps()` says kitty (the zone keeps negotiating
+  TRUECOLOR for its text). An icon is 2 columns x 1 row; kitty scales the
+  64 px PNG into that (about square with the usual cell).
+- Widgets: `tray` (icon instead of the label; `"icons": false` = labels;
+  `labels` still hides with `""`), `windowlist` (an icon column once any
+  window has one, captions aligned, highlight under the icon), `tasks`
+  (`" icon caption "`, or `"label": "icon"` = icon only, class as the
+  fallback). `tests/icons_test.c`: PNG structure/CRCs, the pixmap cache,
+  all three widgets with and without icons, hit boxes.
+- Verified live on DP-1: the user saw real icons in all rows (firewall,
+  Steam, Mullvad's pixmap, the mic; kitty and Zen windows). Headless
+  `get-text` shows the U+10EEEE cells. Screenshots from here came out
+  empty (`spectacle -b` wrote 0 bytes), so visual checks need the user.
+- Not done: icons in notifications/menus, animated/attention icons
+  (`AttentionIconName`/`OverlayIconName`), `.xpm`/`.tga` icons, and
+  invalidating a cached SVG render when only the stylesheet changes.
+
 ### Idea from the os-panel finding (not planned yet)
 
 Every zone could be an os-panel of **one** kitty process instead of
@@ -1254,3 +1315,7 @@ all widget zones, own kittys for terminal zones. Measure before deciding.
   Rechecked: a scratch ctui-mus builds warning-free against `../ctui` and
   all its test suites pass. The known header-title regression above is
   unchanged.
+- Session 10 changed ctui core (additive again: `CTUI_COLOR_MODE_RGB_FG`,
+  `ctui_widget_putc_rgb_fg()`, `ctui_widget_put_kitty_placeholder()`,
+  `ctui_gfx_kitty_place_file()`; ctui `b2563db`). Same recheck: scratch
+  ctui-mus builds warning-free, its 14 suites pass.

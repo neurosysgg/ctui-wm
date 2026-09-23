@@ -1,0 +1,35 @@
+#ifndef CTUI_WM_ICON_H
+#define CTUI_WM_ICON_H
+
+#include "ctui.h"
+
+/* Icons in a zone: the PNGs the supervisor resolves (icons.h) shown as
+ * text cells through kitty's Unicode placeholders (ctui's
+ * ctui_gfx_kitty_place_file() + ctui_widget_put_kitty_placeholder()). Each
+ * path is placed once per process under its own image id; after that an
+ * icon is just CTUI_WM_ICON_COLS cells a widget draws in its render(), so
+ * it moves and clears like text. Off (every call a no-op answering 0)
+ * until ctui_wm_icon_enable(): the zone turns it on in kitty only. */
+
+/* an icon covers this many cells of one row (kitty scales the PNG to
+ * them; two columns of a usual cell are about square) */
+#define CTUI_WM_ICON_COLS 2
+
+/* whether icons are shown in this process; 1 by the zone when the
+ * terminal speaks kitty's graphics protocol */
+void ctui_wm_icon_enable(int on);
+int ctui_wm_icon_enabled(void);
+
+/* the image id for the PNG at path, placing it the first time; 0 if icons
+ * are off or path is empty */
+unsigned int ctui_wm_icon_id(const char *path);
+
+/* draws the icon (CTUI_WM_ICON_COLS cells) at (row, col) over bg; nothing
+ * for id 0 */
+void ctui_wm_icon_put(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                      int col, unsigned int id, unsigned char bg);
+
+/* forgets every placed path (tests) */
+void ctui_wm_icon_reset(void);
+
+#endif

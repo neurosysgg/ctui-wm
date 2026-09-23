@@ -6,17 +6,19 @@
 
 #include "ctui.h"
 
-/* "widget": "tray" -- the system tray (tray.h) as one row of item labels,
- * fed by the supervisor's hub. Until icons exist (PLAN.md phase 5) an
- * item shows its title (else its id), cut to max_width columns, unless
- * "labels" ({"<item Id>": "text"}) names it ("" hides it); an item
- * asking for attention is drawn in attention_fg, passive ones are hidden
- * unless "passive" is set.
+/* "widget": "tray" -- the system tray (tray.h) as one row of items, fed by
+ * the supervisor's hub. An item shows its icon (widgets/icon.h: in kitty,
+ * when the supervisor found one, unless "icons" is false), else its title
+ * (else its id) cut to max_width columns, unless "labels" ({"<item Id>":
+ * "text"}) names it ("" hides it either way); a label asking for
+ * attention is drawn in attention_fg, passive items are hidden unless
+ * "passive" is set.
  * Mouse: left = Activate, middle = SecondaryActivate, right = the item's
  * menu (the supervisor's popup, menu.h, or ContextMenu), wheel = Scroll. */
 
 typedef struct {
   char *key, *label;
+  char *icon; /* the PNG's path, "" = none */
   int attention, passive;
 } CTUI_WM_TRAYBAR_ITEM;
 
@@ -31,6 +33,7 @@ typedef struct {
   int max_width;    /* per label */
   int show_passive;
   int align_right;
+  int icons; /* show icons where there are some (default 1) */
   const CTUI_WM_JSON *labels; /* {"<Id>": "label"}, or NULL */
   unsigned char fg, bg, attention_fg;
   /* "<screen>/<zone>" we run in, and our cell grid (TIOCGWINSZ): sent with

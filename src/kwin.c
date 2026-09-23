@@ -27,6 +27,7 @@ static void window_free(CTUI_WM_WINDOW *w) {
   free(w->cls);
   free(w->app);
   free(w->output);
+  free(w->icon_path);
   for (int i = 0; i < w->desktop_count; i++) {
     free(w->desktops[i]);
   }
@@ -164,6 +165,8 @@ void ctui_wm_kwin_json(const CTUI_WM_KWIN *k, CTUI_WM_BUF *out) {
     ctui_wm_json_quote(out, w->app);
     ctui_wm_buf_add(out, ",\"output\":", 10);
     ctui_wm_json_quote(out, w->output);
+    ctui_wm_buf_printf(out, ",\"icon_path\":");
+    ctui_wm_json_quote(out, w->icon_path ? w->icon_path : "");
     ctui_wm_buf_add(out, ",\"desktops\":[", 13);
     for (int d = 0; d < w->desktop_count; d++) {
       if (d) {

@@ -67,6 +67,9 @@ static void item_free(CTUI_WM_TRAY_ITEM *item) {
   free(item->category);
   free(item->tooltip);
   free(item->menu);
+  free(item->icon_theme_path);
+  free(item->pixmap);
+  free(item->icon_path);
 }
 
 void ctui_wm_tray_clear(CTUI_WM_TRAY *t) {
@@ -158,6 +161,7 @@ void ctui_wm_tray_set(CTUI_WM_TRAY_ITEM *item, const char *prop,
       {"Category", offsetof(CTUI_WM_TRAY_ITEM, category)},
       {"ToolTip", offsetof(CTUI_WM_TRAY_ITEM, tooltip)},
       {"Menu", offsetof(CTUI_WM_TRAY_ITEM, menu)},
+      {"IconThemePath", offsetof(CTUI_WM_TRAY_ITEM, icon_theme_path)},
   };
   for (size_t i = 0; i < sizeof props / sizeof *props; i++) {
     if (strcmp(prop, props[i].name) == 0) {
@@ -194,6 +198,7 @@ void ctui_wm_tray_json(const CTUI_WM_TRAY *t, CTUI_WM_BUF *out) {
     json_field(out, "id", item->id);
     json_field(out, "title", item->title);
     json_field(out, "icon", item->icon);
+    json_field(out, "icon_path", item->icon_path);
     json_field(out, "status", item->status);
     json_field(out, "category", item->category);
     json_field(out, "tooltip", item->tooltip);
@@ -231,6 +236,49 @@ static int call_live(const CALL *c) {
   return c->t->bus && c->generation == g_generation;
 }
 
+/* IconPixmap: a(iiay), each ARGB32 in network byte order. Keeps the
+ * biggest up to 64 px (else the smallest) as RGBA. */
+static int read_pixmaps(sd_bus_message *m, CTUI_WM_TRAY_ITEM *item) {
+  free(item->pixmap);
+  item->pixmap = NULL;
+  item->pixmap_w = item->pixmap_h = 0;
+  int r = sd_bus_message_enter_container(m, 'v', "a(iiay)");
+  if (r >= 0) {
+    r = sd_bus_message_enter_container(m, 'a', "(iiay)");
+  }
+  while (r >= 0 && (r = sd_bus_message_enter_container(m, 'r', "iiay")) > 0) {
+    int32_t w, h;
+    const void *argb;
+    size_t len;
+    if ((r = sd_bus_message_read(m, "ii", &w, &h)) < 0 ||
+        (r = sd_bus_message_read_array(m, 'y', &argb, &len)) < 0) {
+      break;
+    }
+    int better = !item->pixmap || (w <= 64 && w > item->pixmap_w) ||
+                 (item->pixmap_w > 64 && w < item->pixmap_w);
+    if (w > 0 && h > 0 && w <= 1024 && h <= 1024 &&
+        len == (size_t)w * (size_t)h * 4 && better) {
+      const unsigned char *src = argb;
+      unsigned char *rgba = malloc(len);
+      for (size_t i = 0; i < len; i += 4) {
+        rgba[i] = src[i + 1];
+        rgba[i + 1] = src[i + 2];
+        rgba[i + 2] = src[i + 3];
+        rgba[i + 3] = src[i];
+      }
+      free(item->pixmap);
+      item->pixmap = rgba;
+      item->pixmap_w = w;
+      item->pixmap_h = h;
+    }
+    r = sd_bus_message_exit_container(m);
+  }
+  if (r >= 0 && (r = sd_bus_message_exit_container(m)) >= 0) {
+    r = sd_bus_message_exit_container(m);
+  }
+  return r;
+}
+
 /* reads a GetAll a{sv} reply into item; returns <0 on a malformed one */
 static int read_props(sd_bus_message *m, CTUI_WM_TRAY_ITEM *item) {
   int r = sd_bus_message_enter_container(m, 'a', "{sv}");
@@ -249,6 +297,9 @@ static int read_props(sd_bus_message *m, CTUI_WM_TRAY_ITEM *item) {
       if ((r = sd_bus_message_read(m, "v", contents, &v)) >= 0) {
         ctui_wm_tray_set(item, key, v);
       }
+    } else if (strcmp(key, "IconPixmap") == 0 &&
+               strcmp(contents, "a(iiay)") == 0) {
+      r = read_pixmaps(m, item);
     } else if (strcmp(key, "ItemIsMenu") == 0 && strcmp(contents, "b") == 0) {
       r = sd_bus_message_read(m, "v", "b", &item->item_is_menu);
     } else if (strcmp(key, "ToolTip") == 0 &&

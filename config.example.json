@@ -74,6 +74,7 @@
         "dock": {
           "rect": { "edge": "bottom", "height": "56px" },
           "layer": "top",
+          // "label": "icon" for icons only
           "content": { "widget": "tasks", "max_width": 30 },
         },
         "main": {
@@ -119,7 +120,8 @@
               { "widget": "battery", "size": 10 },
               // one row: "ᛒ AirPods 80%"
               { "widget": "bluetooth", "size": 20 },
-              // labels: rename items by their Id ("" hides one)
+              // icons (kitty); labels: rename items by their Id ("" hides
+              // one), shown where there's no icon or with "icons": false
               { "widget": "tray", "align": "right",
                 "labels": { "Mullvad VPN_status_icon_1": "VPN" } },
             ],

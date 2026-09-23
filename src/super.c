@@ -8,6 +8,7 @@
 #include "bus.h"
 #include "ctui.h"
 #include "hub.h"
+#include "icons.h"
 #include "kittyctl.h"
 #include "kwin.h"
 #include "media.h"
@@ -115,6 +116,8 @@ typedef struct {
   int battery_on;
   CTUI_WM_BLUETOOTH bluetooth; /* bluez (bluetooth.h), sysbus */
   int bluetooth_on;
+  CTUI_WM_ICONS icons; /* tray/window icons as PNGs (icons.h) */
+  int icons_on;
 } SUPER;
 
 static long now_ms(void) {
@@ -758,7 +761,34 @@ static void osd_apply(SUPER *sv) {
 
 /* --- the system tray host --- */
 
+/* the icon cache, started on first use */
+static CTUI_WM_ICONS *icons(SUPER *sv);
+
+static void set_path(char **field, const char *path) {
+  if (path ? *field && strcmp(*field, path) == 0 : !*field) {
+    return;
+  }
+  free(*field);
+  *field = path ? strdup(path) : NULL;
+}
+
+/* each item's PNG: its pixmap, else its icon name */
+static void tray_icons(SUPER *sv) {
+  for (int i = 0; i < sv->tray.count; i++) {
+    CTUI_WM_TRAY_ITEM *item = &sv->tray.items[i];
+    const char *path =
+        item->pixmap ? ctui_wm_icons_pixmap(icons(sv), item->pixmap,
+                                            item->pixmap_w, item->pixmap_h)
+                     : NULL;
+    if (!path && item->icon && item->icon[0]) {
+      path = ctui_wm_icons_name(icons(sv), item->icon, item->icon_theme_path);
+    }
+    set_path(&item->icon_path, path);
+  }
+}
+
 static void tray_send(SUPER *sv, int client) {
+  tray_icons(sv);
   CTUI_WM_BUF b = {0};
   ctui_wm_tray_json(&sv->tray, &b);
   if (client < 0) {
@@ -939,6 +969,10 @@ static void tray_apply(SUPER *sv) {
 /* --- the window list (KWin bridge) --- */
 
 static void windows_send(SUPER *sv, int client) {
+  for (int i = 0; i < sv->kwin.count; i++) {
+    CTUI_WM_WINDOW *w = &sv->kwin.windows[i];
+    set_path(&w->icon_path, ctui_wm_icons_app(icons(sv), w->app, w->cls));
+  }
   CTUI_WM_BUF b = {0};
   ctui_wm_kwin_json(&sv->kwin, &b);
   if (client < 0) {
@@ -1052,6 +1086,38 @@ static void volume_apply(SUPER *sv) {
     sv->volume_on = 0;
     volume_send(sv, -1);
   }
+}
+
+/* --- icons --- */
+
+/* a lookup finished: whoever shows icons gets them */
+static void icons_changed(CTUI_WM_ICONS *ic, void *userdata) {
+  (void)ic;
+  SUPER *sv = userdata;
+  if (sv->tray_on) {
+    tray_send(sv, -1);
+  }
+  if (sv->kwin_on) {
+    sv->windows_dirty = 1;
+  }
+}
+
+static CTUI_WM_ICONS *icons(SUPER *sv) {
+  if (!sv->icons_on) {
+    const char *cache = getenv("XDG_CACHE_HOME");
+    const char *home = getenv("HOME");
+    char dir[4096];
+    if (cache && cache[0]) {
+      snprintf(dir, sizeof dir, "%s/ctui-wm/icons", cache);
+    } else {
+      snprintf(dir, sizeof dir, "%s/.cache/ctui-wm/icons", home ? home : "/tmp");
+    }
+    ctui_wm_icons_init(&sv->icons, dir);
+    sv->icons.changed = icons_changed;
+    sv->icons.userdata = sv;
+    sv->icons_on = 1;
+  }
+  return &sv->icons;
 }
 
 /* --- network (NetworkManager) --- */
@@ -1474,10 +1540,11 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       timeout = network_next;
     }
 
-    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3];
+    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1];
     int npfd = 0;
     pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
     int bus_at = -1, sysbus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
+    int icons_at = -1, icons_n = 0;
     if (sv.bus) {
       bus_at = npfd;
       ctui_wm_bus_prepare(sv.bus, &pfds[npfd++], &timeout);
@@ -1491,6 +1558,12 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       hub_n = ctui_wm_hub_prepare(sv.hub, &pfds[npfd],
                                   (int)(sizeof pfds / sizeof *pfds) - npfd);
       npfd += hub_n;
+    }
+    if (sv.icons_on) {
+      icons_at = npfd;
+      icons_n = ctui_wm_icons_prepare(&sv.icons, &pfds[npfd],
+                                      (int)(sizeof pfds / sizeof *pfds) - npfd);
+      npfd += icons_n;
     }
     if (sv.volume_on) {
       volume_at = npfd;
@@ -1532,6 +1605,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
     }
     if (hub_at >= 0) {
       ctui_wm_hub_dispatch(sv.hub, &pfds[hub_at], hub_n);
+    }
+    if (icons_at >= 0) {
+      ctui_wm_icons_dispatch(&sv.icons, &pfds[icons_at], icons_n);
     }
     now = now_ms();
     if (volume_at >= 0 && sv.volume_on) {
@@ -1597,6 +1673,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   }
   if (sv.bluetooth_on) {
     ctui_wm_bluetooth_free(&sv.bluetooth);
+  }
+  if (sv.icons_on) {
+    ctui_wm_icons_free(&sv.icons);
   }
   if (sv.bus) {
     ctui_wm_bus_close(sv.bus);

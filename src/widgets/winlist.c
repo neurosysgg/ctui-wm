@@ -3,12 +3,15 @@
 
 #include "widgets/winlist.h"
 
+#include "widgets/icon.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 CTUI_WM_WINLIST ctui_wm_winlist_make(int row_mode) {
   return (CTUI_WM_WINLIST){.row_mode = row_mode,
+                           .icons = 1,
                            .max_width = 24,
                            .title = row_mode ? NULL : "windows",
                            .fg = CTUI_COLOR_DEFAULT,
@@ -25,6 +28,7 @@ void ctui_wm_winlist_clear(CTUI_WM_WINLIST *wl) {
     free(wl->items[i].id);
     free(wl->items[i].caption);
     free(wl->items[i].cls);
+    free(wl->items[i].icon);
   }
   free(wl->items);
   wl->items = NULL;
@@ -76,6 +80,8 @@ int ctui_wm_winlist_load(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *msg) {
     /* each stands in for the other when empty */
     item->caption = strdup(*caption ? caption : *cls ? cls : "?");
     item->cls = strdup(*cls ? cls : item->caption);
+    item->icon =
+        strdup(ctui_wm_json_str(ctui_wm_json_get(w, "icon_path"), ""));
     item->minimized =
         ctui_wm_json_bool(ctui_wm_json_get(w, "minimized"), 0);
   }
@@ -99,12 +105,21 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int widths[CTUI_WM_WINLIST_MAX_HITS];
   size_t bytes[CTUI_WM_WINLIST_MAX_HITS];
   int ends[CTUI_WM_WINLIST_MAX_HITS]; /* column after entry i */
+  unsigned int ids[CTUI_WM_WINLIST_MAX_HITS];
   int n = 0, end = 0;
   for (int i = 0; i < wl->count && n < CTUI_WM_WINLIST_MAX_HITS; i++) {
     const CTUI_WM_WINLIST_ITEM *item = &wl->items[i];
-    int w;
-    bytes[n] = ctui_utf8_prefix(wl->use_class ? item->cls : item->caption,
-                                wl->max_width, &w);
+    int w = 0;
+    ids[n] = wl->icons ? ctui_wm_icon_id(item->icon) : 0;
+    /* " [icon ]label ": the icon and its gap in front of the text */
+    int icon_w = ids[n] ? CTUI_WM_ICON_COLS + !wl->icon_only : 0;
+    bytes[n] = 0;
+    if (!ids[n] || !wl->icon_only) {
+      bytes[n] = ctui_utf8_prefix(wl->use_class || wl->icon_only ? item->cls
+                                                                 : item->caption,
+                                  wl->max_width, &w);
+    }
+    w += icon_w;
     int e = end + (n ? 1 : 0) + w + 2;
     if (e > self->w) {
       break;
@@ -126,12 +141,21 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     int col0 = ends[k] - widths[k] - 2;
     unsigned char fg, bg;
     colors(wl, item, &fg, &bg);
-    const char *text = wl->use_class ? item->cls : item->caption;
+    const char *text =
+        wl->use_class || wl->icon_only ? item->cls : item->caption;
     char label[bytes[k] + 1];
     memcpy(label, text, bytes[k]);
     label[bytes[k]] = '\0';
+    int col = col0 + 1;
     ctui_widget_putc(self, comp, row, col0, ' ', fg, bg);
-    ctui_widget_puts(self, comp, row, col0 + 1, label, fg, bg);
+    if (ids[k]) {
+      ctui_wm_icon_put(self, comp, row, col, ids[k], bg);
+      col += CTUI_WM_ICON_COLS;
+      if (!wl->icon_only) {
+        ctui_widget_putc(self, comp, row, col++, ' ', fg, bg);
+      }
+    }
+    ctui_widget_puts(self, comp, row, col, label, fg, bg);
     ctui_widget_putc(self, comp, row, ends[k] - 1, ' ', fg, bg);
     wl->hits[wl->hit_count++] =
         (CTUI_WM_WINLIST_HIT){.col0 = col0, .col1 = ends[k], .item = k};
@@ -161,20 +185,35 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     wl->top = 1;
   }
   wl->rows = self->h - wl->top;
+  /* captions line up: an icon column once any window has an icon */
+  int icon_w = 0;
+  for (int i = 0; wl->icons && i < wl->count; i++) {
+    if (ctui_wm_icon_id(wl->items[i].icon)) {
+      icon_w = CTUI_WM_ICON_COLS + 1;
+    }
+  }
+  if (icon_w >= self->w) {
+    icon_w = 0;
+  }
   for (int r = 0; r < wl->rows && wl->first + r < wl->count; r++) {
     const CTUI_WM_WINLIST_ITEM *item = &wl->items[wl->first + r];
     int active = wl->active && strcmp(item->id, wl->active) == 0;
     unsigned char fg, bg;
     colors(wl, item, &fg, &bg);
     int width;
-    size_t bytes = ctui_utf8_prefix(item->caption, self->w, &width);
+    size_t bytes =
+        ctui_utf8_prefix(item->caption, self->w - icon_w, &width);
     char line[bytes + 1];
     memcpy(line, item->caption, bytes);
     line[bytes] = '\0';
     int row = wl->top + r;
-    ctui_widget_puts(self, comp, row, 0, line, fg, bg);
+    if (icon_w) {
+      ctui_widget_puts(self, comp, row, 0, "   ", fg, bg);
+      ctui_wm_icon_put(self, comp, row, 0, ctui_wm_icon_id(item->icon), bg);
+    }
+    ctui_widget_puts(self, comp, row, icon_w, line, fg, bg);
     /* the highlight spans the whole row */
-    for (int col = width; active && col < self->w; col++) {
+    for (int col = icon_w + width; active && col < self->w; col++) {
       ctui_widget_putc(self, comp, row, col, ' ', fg, bg);
     }
   }

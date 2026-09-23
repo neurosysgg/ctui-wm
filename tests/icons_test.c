@@ -1,0 +1,243 @@
+/* Icons: the PNG writer and the pixmap cache (icons.c), and the tray,
+ * window list and tasks widgets drawing an icon (kitty placeholder cells,
+ * widgets/icon.c) where there's one, text where there isn't or icons are
+ * off. Name/app lookups run kiconfinder6/rsvg-convert children: checked
+ * live (see PLAN.md), not here. */
+/* mkdtemp() is POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
+#include "icons.h"
+#include "widgets/icon.h"
+#include "widgets/traybar.h"
+#include "widgets/winlist.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->w = comp->cols;
+  self->h = comp->rows;
+}
+
+static CTUI_SCREEN *render(void *data,
+                           void (*fn)(CTUI_WIDGET *, CTUI_COMPOSITOR *),
+                           int rows, int cols) {
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  CTUI_WIDGET w = ctui_widget_make(0, 0, 0, 0, data, fn, fill_layout);
+  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  ctui_app_free(&app);
+  return screen;
+}
+
+static CTUI_WM_JSON *parse(const char *s) {
+  char err[128];
+  CTUI_WM_JSON *msg = ctui_wm_json_parse(s, err, sizeof err);
+  CTUI_TEST_ASSERT(msg != NULL, "test JSON parses");
+  return msg;
+}
+
+/* the image id a cell shows, 0 if it's no placeholder */
+static unsigned int icon_at(const CTUI_SCREEN *s, int row, int col) {
+  const CTUI_CELL *c = &s->cells[row * s->cols + col];
+  if (c->ch != CTUI_GFX_KITTY_PLACEHOLDER ||
+      c->color_mode != CTUI_COLOR_MODE_RGB_FG) {
+    return 0;
+  }
+  return (unsigned int)c->fg_r << 16 | (unsigned int)c->fg_g << 8 | c->fg_b;
+}
+
+static uint32_t be32(const unsigned char *p) {
+  return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 |
+         p[3];
+}
+
+static uint32_t crc32_of(const unsigned char *p, size_t n) {
+  uint32_t crc = 0xFFFFFFFFu;
+  for (size_t i = 0; i < n; i++) {
+    crc ^= p[i];
+    for (int k = 0; k < 8; k++) {
+      crc = crc & 1 ? 0xEDB88320u ^ (crc >> 1) : crc >> 1;
+    }
+  }
+  return ~crc;
+}
+
+/* walks the chunks: 1 if every CRC holds and it's IHDR ... IEND */
+static int png_ok(const unsigned char *png, size_t len, int *w, int *h) {
+  if (len < 8 || memcmp(png, "\x89PNG\r\n\x1a\n", 8) != 0) {
+    return 0;
+  }
+  size_t at = 8;
+  int first = 1, ended = 0;
+  while (at + 12 <= len && !ended) {
+    uint32_t n = be32(png + at);
+    const unsigned char *type = png + at + 4;
+    if (at + 12 + n > len || crc32_of(type, n + 4) != be32(type + 4 + n)) {
+      return 0;
+    }
+    if (first) {
+      if (memcmp(type, "IHDR", 4) != 0 || n != 13 || type[12] != 8 ||
+          type[13] != 6) {
+        return 0;
+      }
+      *w = (int)be32(type + 4);
+      *h = (int)be32(type + 8);
+      first = 0;
+    }
+    if (memcmp(type, "IDAT", 4) == 0 && (type[4] & 0x0F) != 8) {
+      return 0; /* not a zlib/deflate stream */
+    }
+    ended = memcmp(type, "IEND", 4) == 0;
+    at += 12 + n;
+  }
+  return ended && at == len;
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+
+  /* --- PNG and the pixmap cache --- */
+  char dir[] = "/tmp/ctui-wm-icons-test.XXXXXX";
+  CTUI_TEST_ASSERT(mkdtemp(dir) != NULL, "a scratch cache dir");
+  unsigned char rgba[3 * 2 * 4];
+  for (size_t i = 0; i < sizeof rgba; i++) {
+    rgba[i] = (unsigned char)(i * 37);
+  }
+  CTUI_WM_ICONS ic;
+  char cache[256];
+  snprintf(cache, sizeof cache, "%s/icons", dir);
+  ctui_wm_icons_init(&ic, cache);
+  const char *path = ctui_wm_icons_pixmap(&ic, rgba, 3, 2);
+  CTUI_TEST_ASSERT(path && strncmp(path, cache, strlen(cache)) == 0 &&
+                       strstr(path, "/px-") && ic.count == 1,
+                   "a pixmap becomes a PNG in the cache, named by its hash");
+  char *first = strdup(path ? path : "");
+  FILE *f = fopen(first, "rb");
+  unsigned char png[4096];
+  size_t len = f ? fread(png, 1, sizeof png, f) : 0;
+  if (f) {
+    fclose(f);
+  }
+  int w = 0, h = 0;
+  CTUI_TEST_ASSERT(png_ok(png, len, &w, &h) && w == 3 && h == 2,
+                   "... a well-formed 3x2 RGBA PNG: IHDR, zlib IDAT, IEND, "
+                   "every CRC right");
+  path = ctui_wm_icons_pixmap(&ic, rgba, 3, 2);
+  CTUI_TEST_ASSERT(path && strcmp(path, first) == 0 && ic.count == 1,
+                   "the same pixels: the same file, not written twice");
+  rgba[0] ^= 1;
+  path = ctui_wm_icons_pixmap(&ic, rgba, 3, 2);
+  CTUI_TEST_ASSERT(path && strcmp(path, first) != 0 && ic.count == 2,
+                   "other pixels: another file");
+  CTUI_TEST_ASSERT(ctui_wm_icons_pixmap(&ic, rgba, 0, 2) == NULL &&
+                       ctui_wm_icons_name(&ic, "", NULL) == NULL,
+                   "no size, no name: nothing");
+  CTUI_TEST_ASSERT(ctui_wm_icons_write_png("/nonexistent/dir/x.png", rgba, 3,
+                                           2) == -1,
+                   "an unwritable path fails");
+  ctui_wm_icons_free(&ic);
+  free(first);
+  char cmd[512];
+  snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir);
+  CTUI_TEST_ASSERT(system(cmd) == 0, "scratch dir removed");
+
+  /* --- ids --- */
+  CTUI_TEST_ASSERT(ctui_wm_icon_id("/a.png") == 0,
+                   "icons off (not kitty): no ids");
+  ctui_wm_icon_enable(1);
+  unsigned int a = ctui_wm_icon_id("/a.png"), b = ctui_wm_icon_id("/b.png");
+  CTUI_TEST_ASSERT(a == 1 && b == 2 && ctui_wm_icon_id("/a.png") == 1 &&
+                       ctui_wm_icon_id("") == 0 && ctui_wm_icon_id(NULL) == 0,
+                   "a path gets an id once; none for no path");
+
+  /* --- the tray --- */
+  CTUI_WM_JSON *msg = parse(
+      "{\"tray\":[{\"key\":\"k1\",\"id\":\"fw\",\"title\":\"Firewall\","
+      "\"icon_path\":\"/a.png\",\"status\":\"Active\"},"
+      "{\"key\":\"k2\",\"id\":\"vpn\",\"title\":\"Mullvad\",\"icon_path\":\"\","
+      "\"status\":\"Active\"},"
+      "{\"key\":\"k3\",\"id\":\"mic\",\"title\":\"Mic\","
+      "\"icon_path\":\"/b.png\",\"status\":\"Active\"}]}");
+  CTUI_WM_TRAYBAR tb = ctui_wm_traybar_make();
+  CTUI_TEST_ASSERT(ctui_wm_traybar_load(&tb, msg), "tray takes the snapshot");
+  CTUI_SCREEN *s = render(&tb, ctui_wm_traybar_render, 1, 30);
+  CTUI_TEST_ASSERT(icon_at(s, 0, 0) == a && icon_at(s, 0, 1) == a &&
+                       ctui_test_row_contains(s, 0, " Mullvad ") &&
+                       icon_at(s, 0, 11) == b && icon_at(s, 0, 12) == b,
+                   "tray: an icon (two cells) where there's one, the label "
+                   "where there isn't");
+  ctui_screen_free(s);
+  char out[512];
+  CTUI_TEST_ASSERT(ctui_wm_traybar_click(&tb, 1, CTUI_MOUSE_PRESS, 0, out,
+                                         sizeof out) &&
+                       strstr(out, "\"key\":\"k1\"") &&
+                       ctui_wm_traybar_click(&tb, 12, CTUI_MOUSE_PRESS, 0, out,
+                                             sizeof out) &&
+                       strstr(out, "\"key\":\"k3\""),
+                   "... and the icons are click targets");
+  tb.icons = 0;
+  s = render(&tb, ctui_wm_traybar_render, 1, 30);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(s, 0, "Firewall Mullvad Mic"),
+                   "\"icons\": false: labels only");
+  ctui_screen_free(s);
+  ctui_wm_traybar_clear(&tb);
+  ctui_wm_json_free(msg);
+
+  /* --- windows --- */
+  msg = parse("{\"windows\":[{\"id\":\"w1\",\"caption\":\"nvim .\","
+              "\"class\":\"kitty\",\"app\":\"kitty\",\"output\":\"DP-1\","
+              "\"icon_path\":\"/a.png\",\"desktops\":[],\"minimized\":false},"
+              "{\"id\":\"w2\",\"caption\":\"Video\",\"class\":\"zen\","
+              "\"app\":\"zen\",\"output\":\"DP-1\",\"icon_path\":\"\","
+              "\"desktops\":[],\"minimized\":false}],"
+              "\"active\":\"w1\",\"desktop\":\"d1\"}");
+  CTUI_WM_WINLIST wl = ctui_wm_winlist_make(0);
+  CTUI_TEST_ASSERT(ctui_wm_winlist_load(&wl, msg), "list takes the snapshot");
+  s = render(&wl, ctui_wm_winlist_render, 3, 20);
+  CTUI_TEST_ASSERT(icon_at(s, 1, 0) == a && icon_at(s, 1, 1) == a &&
+                       ctui_test_row_contains(s, 1, " nvim .") &&
+                       s->cells[1 * 20 + 3].ch == 'n' &&
+                       s->cells[2 * 20 + 3].ch == 'V' &&
+                       icon_at(s, 2, 0) == 0,
+                   "window list: the icon in front, captions aligned even "
+                   "without one");
+  CTUI_TEST_ASSERT(s->cells[1 * 20 + 0].bg == wl.active_bg &&
+                       s->cells[1 * 20 + 19].bg == wl.active_bg,
+                   "... the active row's highlight runs under its icon too");
+  ctui_screen_free(s);
+
+  CTUI_WM_WINLIST row = ctui_wm_winlist_make(1);
+  ctui_wm_winlist_load(&row, msg);
+  s = render(&row, ctui_wm_winlist_render, 1, 30);
+  CTUI_TEST_ASSERT(icon_at(s, 0, 1) == a && icon_at(s, 0, 2) == a &&
+                       ctui_test_row_contains(s, 0, " nvim .  ") &&
+                       ctui_test_row_contains(s, 0, " Video "),
+                   "tasks: \" [icon] caption \" per window");
+  ctui_screen_free(s);
+  CTUI_TEST_ASSERT(ctui_wm_winlist_click(&row, 0, 1, 0, out, sizeof out) &&
+                       strstr(out, "w1"),
+                   "... the icon is part of its window's hit box");
+  row.icon_only = 1;
+  s = render(&row, ctui_wm_winlist_render, 1, 30);
+  CTUI_TEST_ASSERT(icon_at(s, 0, 1) == a &&
+                       !ctui_test_row_contains(s, 0, "nvim") &&
+                       ctui_test_row_contains(s, 0, " zen "),
+                   "\"label\": \"icon\": the icon alone, the class where "
+                   "there's no icon");
+  ctui_screen_free(s);
+
+  ctui_wm_winlist_clear(&wl);
+  ctui_wm_winlist_clear(&row);
+  ctui_wm_json_free(msg);
+  ctui_wm_icon_reset();
+  return ctui_test_summary();
+}

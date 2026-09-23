@@ -3,6 +3,8 @@
 
 #include "widgets/traybar.h"
 
+#include "widgets/icon.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +16,7 @@ CTUI_WM_TRAYBAR ctui_wm_traybar_make(void) {
                            .fg = CTUI_COLOR_DEFAULT,
                            .bg = CTUI_COLOR_DEFAULT,
                            .attention_fg = CTUI_COLOR_RED,
+                           .icons = 1,
                            .conn = {.fd = -1}};
 }
 
@@ -21,6 +24,7 @@ void ctui_wm_traybar_clear(CTUI_WM_TRAYBAR *tb) {
   for (int i = 0; i < tb->count; i++) {
     free(tb->items[i].key);
     free(tb->items[i].label);
+    free(tb->items[i].icon);
   }
   free(tb->items);
   tb->items = NULL;
@@ -57,6 +61,7 @@ int ctui_wm_traybar_load(CTUI_WM_TRAYBAR *tb, const CTUI_WM_JSON *msg) {
     CTUI_WM_TRAYBAR_ITEM *item = &tb->items[tb->count++];
     item->key = strdup(key);
     item->label = strdup(label);
+    item->icon = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "icon_path"), ""));
     item->attention = strcmp(status, "NeedsAttention") == 0;
     item->passive = strcmp(status, "Passive") == 0;
   }
@@ -74,6 +79,7 @@ void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   int widths[CTUI_WM_TRAYBAR_MAX_HITS];
   size_t bytes[CTUI_WM_TRAYBAR_MAX_HITS];
   int shown[CTUI_WM_TRAYBAR_MAX_HITS];
+  unsigned int ids[CTUI_WM_TRAYBAR_MAX_HITS];
   int n = 0, total = 0;
   for (int i = 0; i < tb->count && n < CTUI_WM_TRAYBAR_MAX_HITS; i++) {
     const CTUI_WM_TRAYBAR_ITEM *item = &tb->items[i];
@@ -81,24 +87,35 @@ void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       continue;
     }
     int w;
-    size_t b = ctui_utf8_prefix(item->label, tb->max_width, &w);
+    size_t b = 0;
+    unsigned int id = tb->icons ? ctui_wm_icon_id(item->icon) : 0;
+    if (id) {
+      w = CTUI_WM_ICON_COLS;
+    } else {
+      b = ctui_utf8_prefix(item->label, tb->max_width, &w);
+    }
     if (total + (n ? 1 : 0) + w > self->w) {
       break; /* whatever doesn't fit is left out whole */
     }
     total += (n ? 1 : 0) + w;
     widths[n] = w;
     bytes[n] = b;
+    ids[n] = id;
     shown[n++] = i;
   }
   int row = (self->h - 1) / 2;
   int col = tb->align_right ? self->w - total : 0;
   for (int k = 0; k < n; k++) {
     const CTUI_WM_TRAYBAR_ITEM *item = &tb->items[shown[k]];
-    char label[bytes[k] + 1];
-    memcpy(label, item->label, bytes[k]);
-    label[bytes[k]] = '\0';
-    ctui_widget_puts(self, comp, row, col, label,
-                     item->attention ? tb->attention_fg : tb->fg, tb->bg);
+    if (ids[k]) {
+      ctui_wm_icon_put(self, comp, row, col, ids[k], tb->bg);
+    } else {
+      char label[bytes[k] + 1];
+      memcpy(label, item->label, bytes[k]);
+      label[bytes[k]] = '\0';
+      ctui_widget_puts(self, comp, row, col, label,
+                       item->attention ? tb->attention_fg : tb->fg, tb->bg);
+    }
     tb->hits[tb->hit_count++] =
         (CTUI_WM_TRAYBAR_HIT){.col0 = col, .col1 = col + widths[k],
                               .item = shown[k]};

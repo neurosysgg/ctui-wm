@@ -6,6 +6,7 @@
 #include "widgets/batview.h"
 #include "widgets/btview.h"
 #include "widgets/clock.h"
+#include "widgets/icon.h"
 #include "widgets/label.h"
 #include "widgets/mediaview.h"
 #include "widgets/menuview.h"
@@ -325,6 +326,7 @@ static CTUI_WIDGET *build_tray(const CTUI_WM_JSON *s, char *err, size_t cap) {
     return NULL;
   }
   tb->show_passive = ctui_wm_json_bool(ctui_wm_json_get(s, "passive"), 0);
+  tb->icons = ctui_wm_json_bool(ctui_wm_json_get(s, "icons"), tb->icons);
   tb->labels = ctui_wm_json_get(s, "labels");
   if (tb->labels && tb->labels->type != CTUI_WM_JSON_OBJECT) {
     snprintf(err, cap, "tray: \"labels\" must be {\"<item id>\": \"text\"}");
@@ -367,12 +369,16 @@ static CTUI_WIDGET *make_winlist(const CTUI_WM_JSON *s, int row_mode,
   }
   const char *label = ctui_wm_json_str(ctui_wm_json_get(s, "label"),
                                        "caption");
-  if (strcmp(label, "caption") != 0 && strcmp(label, "class") != 0) {
-    snprintf(err, cap, "%s: \"label\" is \"caption\" or \"class\"", name);
+  if (strcmp(label, "caption") != 0 && strcmp(label, "class") != 0 &&
+      strcmp(label, "icon") != 0) {
+    snprintf(err, cap,
+             "%s: \"label\" is \"caption\", \"class\" or \"icon\"", name);
     free(wl);
     return NULL;
   }
   wl->use_class = strcmp(label, "class") == 0;
+  wl->icon_only = strcmp(label, "icon") == 0;
+  wl->icons = ctui_wm_json_bool(ctui_wm_json_get(s, "icons"), wl->icons);
   wl->max_width = (int)ctui_wm_json_num(ctui_wm_json_get(s, "max_width"),
                                         wl->max_width);
   if (wl->max_width < 1) {
@@ -674,6 +680,8 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting %s/%s @ tick %d\n", screen,
             zone, ctui_tick_advance());
+  /* icons are kitty images (widgets/icon.h); the text stays truecolor */
+  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
 
   static char err[512];
   g_screen = screen;
