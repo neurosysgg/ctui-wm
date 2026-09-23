@@ -304,6 +304,7 @@ containment 445, `ItemGeometries-2560x1440`):
 | windowlist (512x592 @16,32) | window list | KWin script bridge |
 | notifications (400x352) | notification history | own Notifications server |
 | weather (400x320) | weather | open-meteo/wttr via a `curl` child |
+| wallpaper | "art" widgets in empty space (ASCII art / an image), no wallpaper layer (decided session 10) | a file |
 
 Top panel (both screens): panel colorizer / global menu → drop.
 systemtray → tray widget (SNI) plus native volume, network, battery,
@@ -513,9 +514,19 @@ done: notifications (session 4), the SNI tray host and the OSD (session
 **Next: clipboard history**, the largest phase 5 piece left (a klipper
 replacement: klipper lives inside plasmashell in Plasma 6). The user wants
 it done in a fresh session. Also still owed for parity: a device notifier
-(UDisks2: removable drives, mount/eject), and for cutover a wallpaper
-(a `background` zone, kitty graphics) -- desktop icons and the global menu
-get dropped. After those: the phase-end bench (`tools/memprobe.py bench
+(UDisks2: removable drives, mount/eject), and for cutover something in
+place of the wallpaper. **Decided with the user (session 10): no real
+wallpaper** (no full-screen background layer with zones drawn over it).
+Instead, static "art" widgets in otherwise empty screen space: an
+`"widget": "art"` (name open) showing ASCII art from a text file, or an
+image (PNG etc.) through the same kitty placement the icons use (ctui's
+`ctui_gfx_kitty_place_file()`; a multi-row image needs either
+`ctui_gfx_kitty_display()` in a gfx widget or placeholder row diacritics,
+which a one-codepoint `CTUI_CELL` can't hold -- decide when building it).
+Plain zones on the `bottom` layer like the widget column; the empty rest of
+the screen just shows the compositor's background. Fits the style and
+keeps things simpler. Desktop icons and the global menu get dropped (the
+user doesn't use either). After those: the phase-end bench (`tools/memprobe.py bench
 --log mem.jsonl`), then phase 6 (launcher + completion) and phase 7
 (cutover). Phase 3
 polish (Next steps 2) stays open, to be done as real use demands. Icons
