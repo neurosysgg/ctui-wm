@@ -1,0 +1,7 @@
+-Wall
+-Wextra
+-std=c11
+-Ictui/src
+-Ictui/tools
+-Isrc
+-Igen
