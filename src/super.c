@@ -164,13 +164,8 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
 
   int running = 1;
   while (running) {
-    long timeout = -1, now = ctui_wm_super_now_ms();
-    for (int i = 0; i < sv.child_count; i++) {
-      long at = sv.children[i].respawn_at_ms;
-      if (at && (timeout < 0 || at - now < timeout)) {
-        timeout = at > now ? at - now : 0;
-      }
-    }
+    long now = ctui_wm_super_now_ms();
+    long timeout = ctui_wm_super_zones_next_ms(&sv, now);
     if (sv.notify_on) {
       long next = ctui_wm_notify_next_ms(&sv.notify, now);
       if (next >= 0 && (timeout < 0 || next < timeout)) {
@@ -262,9 +257,13 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
     }
 
     struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 +
-                       CTUI_WM_WLCLIP_MAX_WRITES];
+                       CTUI_WM_WLCLIP_MAX_WRITES + CTUI_WM_MAX_SHARED];
     int npfd = 0;
     pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
+    int zones_at = npfd;
+    int zones_n = ctui_wm_super_zones_prepare(&sv, &pfds[npfd],
+                                              CTUI_WM_MAX_SHARED);
+    npfd += zones_n;
     int bus_at = -1, sysbus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
     int icons_at = -1, icons_n = 0, wlclip_at = -1, wlclip_n = 0;
     if (sv.bus) {
@@ -316,6 +315,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
          * the fd stays readable if more are queued */
         break;
       }
+    }
+    if (running) {
+      ctui_wm_super_zones_dispatch(&sv, &pfds[zones_at], zones_n);
     }
     if (bus_at >= 0) {
       ctui_wm_bus_dispatch(sv.bus);
@@ -380,11 +382,8 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
         ctui_wm_super_windows_send(&sv, -1);
       }
     }
-    for (int i = 0; running && i < sv.child_count; i++) {
-      CHILD *c = &sv.children[i];
-      if (!c->pid && c->respawn_at_ms && now >= c->respawn_at_ms) {
-        ctui_wm_super_spawn(&sv, c);
-      }
+    if (running) {
+      ctui_wm_super_zones_tick(&sv, ctui_wm_super_now_ms());
     }
   }
 
@@ -459,7 +458,9 @@ int ctui_wm_super_check(const char *config_path) {
   SUPER sv = {.config_path = config_path};
   ctui_wm_super_init_dirs(&sv);
   CHILD *children;
+  HOST *hosts;
   int n = ctui_wm_super_plan_children(&sv, cfg, &children);
+  int nh = ctui_wm_super_plan_hosts(&sv, children, n, &hosts);
   printf("config OK: %s\n", config_path);
   for (int i = 0; i < n; i++) {
     CHILD *c = &children[i];
@@ -468,12 +469,26 @@ int ctui_wm_super_check(const char *config_path) {
            c->cfg->type, c->cfg->reserve ? ", reserves space" : "");
     ARGV a;
     ctui_wm_super_build_argv(&sv, c, &a);
+    if (c->host >= 0) {
+      printf("  in shared kitty %d: kitten @ --to=unix:%s\n  ", c->host + 1,
+             hosts[c->host].sock);
+    }
     printf(" ");
     for (int k = 0; k < a.argc; k++) {
       printf(" %s", a.argv[k]);
     }
     printf("\n");
   }
+  for (int i = 0; i < nh; i++) {
+    printf("\nshared kitty %d:\n ", i + 1);
+    ARGV a;
+    ctui_wm_super_build_host_argv(&hosts[i], &a);
+    for (int k = 0; k < a.argc; k++) {
+      printf(" %s", a.argv[k]);
+    }
+    printf("\n");
+  }
+  free(hosts);
   free(children);
   ctui_wm_config_free(cfg);
   return 0;

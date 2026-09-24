@@ -31,11 +31,22 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <poll.h>
 #include <string.h>
 #include <sys/types.h>
 #include <unistd.h>
 
 #define CTUI_WM_MAX_ARGS 128
+/* shared zones whose exit the main loop watches (pidfds) */
+#define CTUI_WM_MAX_SHARED 64
+
+/* argv storage for one child: pointers into a flat string arena */
+typedef struct {
+  char *argv[CTUI_WM_MAX_ARGS];
+  int argc;
+  char arena[8192];
+  size_t used;
+} ARGV;
 
 typedef struct {
   char screen[64];
@@ -44,11 +55,28 @@ typedef struct {
   int out_w, out_h; /* the output's logical size */
   double out_scale; /* and its scale (1 for a configured "size") */
   const CTUI_WM_ZONE *cfg;
-  pid_t pid; /* 0 = not running */
+  /* its own `kitten panel` (our child), or for a shared zone the zone
+   * process in its host's kitty (kitty's child: watched by pidfd).
+   * 0 = not running */
+  pid_t pid;
+  int pidfd;          /* a running shared zone's, else -1 */
+  int host;           /* its HOST in sv->hosts, -1 = a kitty of its own */
   long started_ms;
   long respawn_at_ms; /* 0 = no respawn scheduled */
   int crashes;
 } CHILD;
+
+/* a kitty the shared zones live in, as os-panels: a hidden `kitten panel`
+ * started by us, one per distinct set of zone "kitty" options */
+typedef struct {
+  ARGV opts;      /* those options, as `-o name=value` pairs */
+  char sock[4096 + 32]; /* its remote-control socket */
+  pid_t pid;      /* 0 = not running */
+  int ready;      /* its socket answered since it started */
+  long started_ms;
+  long respawn_at_ms; /* 0 = no respawn scheduled */
+  int crashes;
+} HOST;
 
 /* a keyboard popup shown/hidden by a one-shot command (the clipboard's,
  * the launcher): wanted = launch one, cancel = one is launching but was
@@ -76,6 +104,8 @@ typedef struct {
   CTUI_WM_CONFIG *cfg;
   CHILD *children;
   int child_count;
+  HOST *hosts; /* the shared zones' kittys */
+  int host_count;
   char self_exe[4096];
   char runtime_dir[4096];
   char state_dir[4096];
@@ -161,19 +191,11 @@ typedef struct {
   int place_count;
 } SUPER;
 
-/* argv storage for one child: pointers into a flat string arena */
-typedef struct {
-  char *argv[CTUI_WM_MAX_ARGS];
-  int argc;
-  char arena[8192];
-  size_t used;
-} ARGV;
-
 /* each service's side of the supervisor: _apply starts/stops/retunes it to
  * match the config, _send hands its snapshot to one hub client (client <
  * 0: broadcasts it), _command runs a {"cmd": ...} from a zone or popup */
 
-/* super_zones.c: the zones themselves, and spawning in general */
+/* super_zones.c: the zones and their kittys, and spawning in general */
 long ctui_wm_super_now_ms(void); /* monotonic */
 void ctui_wm_super_mkdir_p(const char *path);
 /* runs argv detached: own session, $HOME as cwd; the pid, -1 on failure */
@@ -183,11 +205,28 @@ void ctui_wm_super_init_dirs(SUPER *sv);
 void ctui_wm_super_write_watcher(const SUPER *sv);
 /* every zone of every connected configured screen, into *out (malloc'd) */
 int ctui_wm_super_plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out);
-/* c's full `kitten panel` command line */
+/* the kittys the shared ones among children need, into *out (malloc'd),
+ * setting each child's host */
+int ctui_wm_super_plan_hosts(const SUPER *sv, CHILD *children, int n,
+                             HOST **out);
+/* how c is started: its full `kitten panel` command line, or for a shared
+ * zone the equivalent `kitten @` command for its host: `launch
+ * --type=os-panel ...` */
 void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a);
+/* host h's hidden `kitten panel` command line */
+void ctui_wm_super_build_host_argv(const HOST *h, ARGV *a);
+/* the remote-control socket of the kitty c lives in */
+const char *ctui_wm_super_child_socket(const SUPER *sv, const CHILD *c);
 void ctui_wm_super_spawn(SUPER *sv, CHILD *c);
 /* collects exited children, scheduling respawns with backoff */
 void ctui_wm_super_reap(SUPER *sv);
+/* the main loop's side: the running shared zones' pidfds into pfds (at
+ * most max; the count), then noticing the ones that exited; the ms until
+ * a zone or host is due to (re)start (-1: none), and starting them */
+int ctui_wm_super_zones_prepare(const SUPER *sv, struct pollfd *pfds, int max);
+void ctui_wm_super_zones_dispatch(SUPER *sv, const struct pollfd *pfds, int n);
+long ctui_wm_super_zones_next_ms(const SUPER *sv, long now);
+void ctui_wm_super_zones_tick(SUPER *sv, long now);
 int ctui_wm_super_start_all(SUPER *sv);
 void ctui_wm_super_stop_all(SUPER *sv);
 /* re-reads the config, restarting only the zones that changed */

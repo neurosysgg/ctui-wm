@@ -6,8 +6,8 @@
 #include <stddef.h>
 
 /* ctui-wm's configuration model: screens -> zones -> content. A zone is a
- * rectangle on one output, drawn as its own layer-shell surface (one
- * `kitten panel`); its content is a widget tree built by zone.c. See
+ * rectangle on one output, drawn as its own layer-shell surface (an
+ * os-panel of a shared kitty, or a `kitten panel` of its own); its content is a widget tree built by zone.c. See
  * PLAN.md's Architecture section and config.example.json. */
 
 /* "28px" / "28" (px) or "17%" (of the output's logical size) */
@@ -36,6 +36,10 @@ typedef struct {
                       * windows, dock above them */
   const CTUI_WM_JSON *content; /* {"widget": ..., settings...} */
   const CTUI_WM_JSON *kitty;   /* optional {"option": value} -> -o */
+  int shared; /* an os-panel in a kitty shared with the other shared zones
+               * that have the same "kitty" options (~4 MB), instead of a
+               * `kitten panel` of its own (~80 MB). Default: on, except
+               * for terminal zones, which can't */
 } CTUI_WM_ZONE;
 
 typedef struct {

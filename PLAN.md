@@ -182,8 +182,10 @@ bars. HDMI-A-1 (the main monitor, fullscreen YouTube/VMs) gets only a
 top bar. That's the first step toward per-screen layouts like a
 "proper" WM.
 
-**Each zone is its own layer-shell surface**, i.e. one `kitten panel`.
-This maps cleanly onto what layer-shell can express per surface:
+**Each zone is its own layer-shell surface**, i.e. one `kitten panel`
+(since session 19: widget zones are os-panels of one shared kitty, only
+terminal zones get a panel of their own -- see "Shared kitty for widget
+zones"). This maps cleanly onto what layer-shell can express per surface:
 
 - `rect`: position + size. Translated to `--edge=none` + margins +
   `--columns=<N>px --lines=<N>px`. Percent values are resolved against
@@ -575,6 +577,20 @@ on the apps index), `rsvg-convert` (PNG-only fallback). Optional:
   Compositor handling is protocol-generic (layer-shell + wlr/ext
   protocols, KWin as one backend); our own compositor only "when we feel
   like it". libsystemd stays a dependency, with scaffolding for basu.
+- 2026-09-24 (session 19): **widget zones share one kitty** (the os-panel
+  idea below, done). The supervisor starts a hidden host (`kitten panel
+  --start-as-hidden ... sleep infinity`, socket `host-<hash>.sock`) and
+  `launch --type=os-panel`s every zone with `"shared"` (default: all but
+  `terminal`) into it. The zone process is kitty's child, so its exit is
+  watched with a pidfd (`pidfd_open` on the pid from `ls`); a dead host
+  takes its zones along and they come back with it without counting as
+  their crash. The host gets the **union** of its zones' `"kitty"`
+  options; a zone setting one to a conflicting value opens a second host.
+  Rejected: grouping only zones with *identical* options (the example
+  config's weather `symbol_map` alone split 2 zones into 2 kittys, saving
+  nothing); `kitten panel --single-instance` (each invocation would still
+  be a kitty process waiting for its window to close). Overlays prefer a
+  shared zone's kitty, which keeps popups out of a terminal zone's `ls`.
 
 ## What changed vs. DESIGN.md
 
@@ -628,6 +644,10 @@ Meta+V; mind the cgroup note under the leftovers). Phase 3
 polish (Next steps 2) stays open, to be done as real use demands. Icons
 could also go to notifications (`app_icon`) and tray menus
 (`icon-name`/`icon-data`) with the same machinery.
+
+Session 19 (before phase 7): **widget zones share one kitty** (see
+"Shared kitty for widget zones" below, and "Resource usage"): 8 zones
+166 MB instead of 690. `"shared": false` opts a zone out.
 
 Session 17 (before phase 7): split `super.c` by service into
 `super_*.c` + a private `super_internal.h` (`b832128`), and vendored ctui
@@ -794,6 +814,14 @@ fits the PSS-sharing explanation. Not in the bench: the launcher popup
 only lives while it's open (its zsh ~9 MB RSS idle, ~20 MB right after
 a `man ` list), and each `ctui-wm run` wrapper is a small process per
 launched app.
+
+**Shared kitty** (session 19, logged as `8c7b968-dirty`; `bench zones
+--own-kitty` runs the old way for comparison): 8 zones 165 MB (own
+kittys: 699 MB), i.e. ~4 MB per extra zone instead of ~80, and VRAM 19
+vs. 40 MB. 1 zone 137 MB (own: 136; the hidden host window and its
+`sleep` are noise). Tabs, scrollback and widgets unchanged (60 tabs 527
+MB, 10 x 2000 scrollback 374 MB, 400 widgets +0.2 MB at 0.1% CPU):
+terminal zones keep their own kitty.
 
 `ls` round-trip: 5 ms at 1 tab, 22 ms / 312 KiB at 60 tabs. Idle CPU
 of everything: ~0. 200 title changes at 40 tabs: kitty 1.6 CPU-s, the
@@ -1796,15 +1824,49 @@ lied both ways. Findings:
   works after clicking into it. Switching it to `dialog` without
   keep-focus is probably all it takes (untested).
 
-### Idea from the os-panel finding (not planned yet)
+### Shared kitty for widget zones (session 19, done)
 
-Every zone could be an os-panel of **one** kitty process instead of
-its own `kitten panel`: one ~100 MB kitty plus a few MB per zone,
-instead of ~113 MB per zone (8 zones: ~150 MB instead of ~900). Costs:
-all zones share one kitty's config and remote-control socket (terminal
-zones rely on their own `ls` and `enabled_layouts`/`watcher` options),
-and one kitty crash takes every zone down. Maybe: one shared kitty for
-all widget zones, own kittys for terminal zones. Measure before deciding.
+Was the "idea from the os-panel finding": every widget zone is an
+os-panel of **one** kitty process instead of its own `kitten panel`;
+terminal zones keep their own (their `ls`, `enabled_layouts`, `watcher`
+and `map`s are per kitty). Measured before building it (a hidden host +
+8 clock os-panels by hand: 163 MB), then with the bench (below).
+
+- `super_zones.c`: `HOST` = one hidden `kitten panel --start-as-hidden
+  --layer=background --edge=none --columns=1 --lines=1 ... sleep
+  infinity` per option set (`ctui_wm_super_plan_hosts()`: a zone joins
+  the first host none of whose `-o` names it sets differently, adding its
+  own). Socket `$XDG_RUNTIME_DIR/ctui-wm/host-<FNV-1a of the options>.sock`,
+  stable across reloads. The host panel's own `--output-name` isn't
+  needed (it's hidden) and zones set theirs.
+- A shared zone = `launch --type=os-panel --os-window-class=<namespace>
+  --var=ctui_wm_zone=<screen>/<zone> --cwd=<its state dir> --os-panel
+  <settings> ctui-wm zone ...`: the same settings list the own-panel
+  argv uses (`panel_settings()`, dashes added there). Its pid comes from
+  `ls`, then `pidfd_open`; the main loop polls the pidfds
+  (`ctui_wm_super_zones_prepare/dispatch`). While the host's socket
+  doesn't answer yet (`connect()`), launches retry every 50 ms.
+- A host's exit (SIGCHLD) closes its zones' pidfds and schedules them
+  after the host's own respawn, crash counters reset. Their pidfds
+  usually fire first (kitty closes their ptys before it exits), which
+  counts as one short-lived exit at most.
+- Reload keeps a host whose option set is unchanged; a zone is kept iff
+  its launch argv, content and its host's options are unchanged. A zone
+  adding/changing a `"kitty"` option therefore restarts every zone in
+  that host.
+- Verified live on DP-1 (the example's DP-1 zones): contents via
+  `get-text --match var:...`, a killed zone respawns into the host, a
+  killed host brings both zones back, SIGHUP unchanged keeps all, a
+  dock-only edit restarts only the dock, the launcher popup opens in the
+  host, SIGTERM leaves nothing behind.
+- Verified by the user on DP-1: both zones drawn in place, a maximized
+  window stops above a `reserve`d dock os-panel, both survive Meta+D.
+- Found on the way (pre-existing, fixed): `hubconn.c` kept at most 8 hub
+  connections per zone process, and the example's widget column has 9
+  hub widgets. The 9th (clipboard) was never registered, so its readable
+  fd was never read and the zone spun at 100% CPU (1.5 GB of `-v` log in
+  a minute). Now 32, and a connection past the limit stays offline
+  instead of spinning.
 
 ### Still open / parked
 

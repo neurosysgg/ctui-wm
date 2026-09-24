@@ -2,7 +2,7 @@
 
 A kitty-based desktop shell built on [`ctui`](https://github.com/neurosysgg/ctui): replaces
 plasmashell with **zones**, rectangles on each monitor, each one a
-kitty layer-shell surface (`kitten panel`) running a `ctui` widget tree.
+kitty layer-shell surface running a `ctui` widget tree.
 Per-screen layouts, a built-in terminal multiplexer made of real kitty
 windows, and the DBus services plasmashell provides (notifications, tray,
 OSD).
@@ -12,7 +12,7 @@ See `PLAN.md` for the plan, recon findings and phase status, and
 ## Status
 
 Phases 2-3 of `PLAN.md` work: a supervisor reads `config.json`, starts
-one panel per zone on every connected output, restarts crashed zones,
+one surface per zone on every connected output, restarts crashed zones,
 and reloads on SIGHUP (zones whose config didn't change keep running).
 Widgets: `clock`, `label`, `text`, the `column`/`row` layout
 containers, and `terminal`, a multiplexer of real kitty windows with a
@@ -72,6 +72,20 @@ them, both of which survive Show Desktop and stay out of Alt+Tab.
 `"kitty": {...}` passes `-o` overrides to that zone's
 kitty.
 
+Widget zones share **one kitty process**: the supervisor starts a hidden
+`kitten panel` and opens every widget zone in it as an os-panel (its own
+layer-shell surface), ~4 MB each instead of ~80 MB for a kitty of its own
+(8 zones: 166 MB instead of 690). The shared kitty gets the union of those
+zones' `"kitty"` options, so an option set on one zone applies to all of
+them; a zone that sets an option to a *different* value than another gets
+a second shared kitty. `"shared": false` gives a zone a kitty of its own
+(so it survives the shared kitty crashing, and its options stay its own).
+`terminal` zones always have their own, since tabs, layouts, keys and the
+strips' `ls` belong to that kitty. A shared zone has no socket of its own;
+reach it through the shared kitty's with its user var:
+`kitten @ --to unix:$XDG_RUNTIME_DIR/ctui-wm/host-<hash>.sock get-text
+--match var:ctui_wm_zone=DP-1/widgets` (`ctui-wm check` prints the path).
+
 ### Notifications
 
 A top-level `"notifications": {...}` object makes ctui-wm the session's
@@ -79,8 +93,8 @@ notification server (`org.freedesktop.Notifications`). While plasmashell
 runs, ctui-wm queues for the name and takes over as soon as plasmashell
 stops. A restarted plasmashell takes it back, and ctui-wm stays queued.
 New notifications pop up at the top-right of `"screen"` (an overlay
-window inside that screen's first running zone's kitty, not a panel of
-its own), and a `"widget": "notifications"` anywhere shows the history.
+window inside a running zone's kitty on that screen, the shared one if
+there is one, not a panel of its own), and a `"widget": "notifications"` anywhere shows the history.
 Left-click runs a notification's default action or a button's action;
 a popup without a default action just goes away. Middle/right-click
 dismisses it. Settings: `screen`, `width` (420px), `margin` (12px),
@@ -138,7 +152,8 @@ entries).
 A top-level `"osd": {...}` makes ctui-wm show the volume/brightness/
 keyboard-layout OSD that kded6 asks plasmashell for
 (`org.kde.osdService`). It's a bar or a line of text, bottom center on
-`"screen"`, as an overlay inside that screen's first running zone's kitty.
+`"screen"`, as an overlay inside a running zone's kitty (the shared one if
+there is one).
 The service lives on plasmashell's own bus name, so ctui-wm only takes the
 name while `plasma-plasmashell.service` is down. It lets go as soon as the
 unit starts again, so `systemctl --user start plasma-plasmashell` still
@@ -563,7 +578,8 @@ step, not a current requirement.
   `clipboard` / `launcher`, ...)
 - `src/super.c`: the supervisor's main loop and hub dispatch; the rest
   of it is split by service behind the private `src/super_internal.h`:
-  `super_zones.c` (spawn/restart/reload, `kitten panel` argv),
+  `super_zones.c` (spawn/restart/reload, `kitten panel` argv, the shared
+  kitty and its os-panel zones),
   `super_overlay.c` (popups in a zone's kitty), `super_notify.c`
   (notifications, OSD), `super_tray.c` (tray, its menus, icon cache),
   `super_services.c` (KWin, MPRIS, volume, network, battery,

@@ -5,15 +5,21 @@
 #include "super_internal.h"
 
 /* a running zone on screen (NULL = any), whose kitty will host an overlay
- * (the notification popup, the OSD) */
+ * (the notification popup, the OSD). A shared zone if there is one: its
+ * kitty is already the one many surfaces live in, and a terminal zone's
+ * strips would see the overlay in their `ls` */
 const CHILD *ctui_wm_super_overlay_host(const SUPER *sv, const char *screen) {
+  const CHILD *any = NULL;
   for (int i = 0; i < sv->child_count; i++) {
     const CHILD *c = &sv->children[i];
     if (c->pid > 0 && (!screen || strcmp(c->screen, screen) == 0)) {
-      return c;
+      if (c->host >= 0) {
+        return c;
+      }
+      any = any ? any : c;
     }
   }
-  return NULL;
+  return any;
 }
 
 int ctui_wm_super_px(CTUI_WM_LEN len, int of) {
@@ -41,7 +47,7 @@ int ctui_wm_super_overlay_launch(const SUPER *sv, const CHILD *host,
 
   CTUI_WM_KITTY k = {0};
   snprintf(k.path, sizeof k.path, "%s",
-           ctui_wm_zone_socket(host->screen, host->zone));
+           ctui_wm_super_child_socket(sv, host));
   CTUI_WM_LAUNCH spec = {.type = "os-panel",
                          .keep_focus = keep_focus,
                          .cwd = cwd,

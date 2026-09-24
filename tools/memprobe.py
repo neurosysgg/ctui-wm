@@ -19,7 +19,9 @@ summed per role over the supervisor's process tree, plus kitty's VRAM
 (nvidia-smi, or DRM fdinfo on other drivers). --log appends one JSON line
 per step, tagged with the git commit, so phases can be compared with
 `show`. Run it from a checkout with ./ctui-wm built; it refuses to start
-if a ctui-wm already runs on the chosen screen (they'd share sockets).
+if a ctui-wm already runs on the chosen screen or has a shared kitty (they'd
+share sockets). --own-kitty starts widget zones the pre-sharing way ("shared":
+false), for comparison.
 """
 import argparse, json, os, re, signal, socket, subprocess, sys, tempfile, time
 
@@ -28,6 +30,7 @@ EXE = os.path.join(ROOT, 'ctui-wm')
 RUNTIME = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/tmp', 'ctui-wm')
 HZ = os.sysconf('SC_CLK_TCK')
 ROLES = ['kitty', 'kitten', 'zone/strip', 'shells']
+OWN_KITTY = False  # bench --own-kitty
 
 # --- measuring ---------------------------------------------------------
 
@@ -164,6 +167,22 @@ def ls_raw(s):
     return buf
 
 
+def shared_zones():
+    """"screen/zone" of every zone running as an os-panel in a shared kitty"""
+    up = set()
+    for f in os.listdir(RUNTIME):
+        if not (f.startswith('host-') and f.endswith('.sock')):
+            continue
+        try:
+            buf = ls_raw(f'{RUNTIME}/{f}')
+            for ow in json.loads(json.loads(buf[len('\x1bP@kitty-cmd'):-2])['data']):
+                for t in ow['tabs']:
+                    up.update(w['user_vars'].get('ctui_wm_zone') for w in t['windows'])
+        except (OSError, ValueError, KeyError):
+            pass
+    return up
+
+
 def ls(s):
     buf = ls_raw(s)
     return json.loads(json.loads(buf[len('\x1bP@kitty-cmd'):-2])['data'])[0]['tabs']
@@ -188,6 +207,10 @@ class Supervisor:
         self.screen, self.zones = screen, zones
         self.dir = tempfile.mkdtemp(prefix='memprobe-', dir=state)
         self.cfg = os.path.join(self.dir, 'config.json')
+        if OWN_KITTY:
+            for z in zones.values():
+                if z['content']['widget'] != 'terminal':
+                    z['shared'] = False
         json.dump({'screens': {screen: {'zones': zones}}}, open(self.cfg, 'w'))
 
     def __enter__(self):
@@ -197,7 +220,8 @@ class Supervisor:
                                      start_new_session=True)
         deadline = time.time() + 15
         for z in self.zones:
-            while not os.path.exists(sock(self.screen, z)):
+            while not (os.path.exists(sock(self.screen, z)) or
+                       f'{self.screen}/{z}' in shared_zones()):
                 if time.time() > deadline or self.proc.poll() is not None:
                     self.stop()
                     sys.exit(f'memprobe: zone {z} never came up (see {self.dir})')
@@ -319,6 +343,8 @@ def main():
     b.add_argument('--quick', action='store_true', help='fewer, smaller steps')
     b.add_argument('--screen', default='DP-1')
     b.add_argument('--log', help='append JSON lines here')
+    b.add_argument('--own-kitty', action='store_true',
+                   help='widget zones get a kitty each ("shared": false), as before')
     sh = sub.add_parser('show')
     sh.add_argument('log')
     a = ap.parse_args()
@@ -345,18 +371,23 @@ def main():
     if not os.access(EXE, os.X_OK):
         sys.exit(f'memprobe: build {EXE} first (make)')
     busy = [p for p in procs().values()
-            if any(f'--listen-on=unix:{RUNTIME}/{a.screen}.' in c for c in p['cmd'])]
+            if any(f'--listen-on=unix:{RUNTIME}/{a.screen}.' in c or
+                   f'--listen-on=unix:{RUNTIME}/host-' in c for c in p['cmd'])]
     if busy:
         sys.exit(f'memprobe: a ctui-wm is already running on {a.screen}; stop it first')
     bad = [n for n in a.scenarios if n not in SCENARIOS]
     if bad:
         sys.exit(f"memprobe: unknown scenario {', '.join(bad)}")
     a.state = tempfile.gettempdir()
+    global OWN_KITTY
+    OWN_KITTY = a.own_kitty
     rev, stamp = git_rev(), time.strftime('%Y-%m-%d %H:%M')
     for name in a.scenarios or list(SCENARIOS):
         print(f'\n== {name} @ {rev}\n' + header(), flush=True)
 
         def emit(step, roles, notes='', extra=None):
+            if OWN_KITTY:
+                step += ' own'
             print(row(step, roles, notes), flush=True)
             if a.log:
                 with open(a.log, 'a') as f:

@@ -205,6 +205,15 @@ static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
     return zone_err(err, cap, screen, name,
                     "\"kitty\" must be an object of option overrides");
   }
+  int terminal = strcmp(ctui_wm_json_str(ctui_wm_json_get(z->content, "widget"),
+                                         ""),
+                        "terminal") == 0;
+  z->shared = ctui_wm_json_bool(ctui_wm_json_get(v, "shared"), !terminal);
+  if (z->shared && terminal) {
+    return zone_err(err, cap, screen, name,
+                    "a terminal zone can't be \"shared\" -- it needs a kitty "
+                    "of its own (its tabs, layouts and keys)");
+  }
   return 0;
 }
 

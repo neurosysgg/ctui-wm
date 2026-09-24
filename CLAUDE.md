@@ -42,7 +42,10 @@ make test                              # tests/*.c via ctui/tools/ctui_test.h
   and pass the script. `dump` renders UTF-8 by column width.
 - Live panels: run the supervisor with a **DP-1-only** config and a
   scratch `XDG_STATE_HOME`, read zone contents back with
-  `kitten @ --to unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.<zone>.sock get-text`,
+  `kitten @ --to unix:$XDG_RUNTIME_DIR/ctui-wm/host-<hash>.sock get-text
+  --match var:ctui_wm_zone=DP-1/<zone>` (widget zones live in a shared
+  kitty; `ctui-wm check` prints its socket) or, for a terminal / `"shared":
+  false` zone, `--to unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.<zone>.sock`,
   and SIGTERM it when done. Never put test panels on HDMI-A-1 -- that's
   the user's main monitor (fullscreen video/VMs).
 - Terminal zone live: drive it with `kitten @ --to unix:<sock>` (`ls`,
