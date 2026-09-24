@@ -13,7 +13,7 @@ CTUI_WM_WINLIST ctui_wm_winlist_make(int row_mode) {
   return (CTUI_WM_WINLIST){.row_mode = row_mode,
                            .icons = 1,
                            .pinned = 1,
-                           .max_width = 24,
+                           .max_width = row_mode ? 24 : 0,
                            .title = row_mode ? NULL : "windows",
                            .fg = CTUI_COLOR_DEFAULT,
                            .bg = CTUI_COLOR_DEFAULT,
@@ -262,16 +262,24 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     int active = wl->active && strcmp(item->id, wl->active) == 0;
     unsigned char fg, bg;
     colors(wl, item, &fg, &bg);
+    unsigned int id = icon_w ? ctui_wm_icon_id(item->icon) : 0;
+    /* "icon": the icon alone, the class where there's none */
+    const char *text = wl->icon_only && id ? ""
+                       : wl->use_class || wl->icon_only ? item->cls
+                                                        : item->caption;
+    int limit = self->w - icon_w;
+    if (wl->max_width > 0 && wl->max_width < limit) {
+      limit = wl->max_width;
+    }
     int width;
-    size_t bytes =
-        ctui_utf8_prefix(item->caption, self->w - icon_w, &width);
+    size_t bytes = ctui_utf8_prefix(text, limit, &width);
     char line[bytes + 1];
-    memcpy(line, item->caption, bytes);
+    memcpy(line, text, bytes);
     line[bytes] = '\0';
     int row = wl->top + r;
     if (icon_w) {
       ctui_widget_puts(self, comp, row, 0, "   ", fg, bg);
-      ctui_wm_icon_put(self, comp, row, 0, ctui_wm_icon_id(item->icon), bg);
+      ctui_wm_icon_put(self, comp, row, 0, id, bg);
     }
     ctui_widget_puts(self, comp, row, icon_w, line, fg, bg);
     /* the highlight spans the whole row */

@@ -185,6 +185,25 @@ int main(void) {
                        ctui_wm_winlist_click(&wl, 0, 0, 0, cmd, sizeof cmd) &&
                        strstr(cmd, "{a}"),
                    "no title row with title \"\"");
+  wl.max_width = 3;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "zsh") &&
+                       !ctui_test_row_contains(screen, 0, "zsh —") &&
+                       screen->cells[cols - 1].bg == CTUI_COLOR_CYAN,
+                   "max_width cuts the label, the highlight still spans");
+  wl.max_width = 0;
+  wl.use_class = 1;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "kitty") &&
+                       !ctui_test_row_contains(screen, 0, "zsh") &&
+                       ctui_test_row_contains(screen, 1, "zen"),
+                   "label \"class\" lists classes");
+  wl.use_class = 0;
+  wl.icon_only = 1;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "kitty"),
+                   "label \"icon\" without icons falls back to the class");
+  wl.icon_only = 0;
   ctui_app_free(&app);
   ctui_screen_free(screen);
 

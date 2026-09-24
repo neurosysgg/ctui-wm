@@ -40,14 +40,18 @@ services just don't do anything until plasmashell is gone.
 
 ## Popups
 
-Notification popups, the OSD, tray menus, the clipboard popup and the
-launcher are not panels of their own. The supervisor opens each as an
-extra layer-shell surface inside a running zone's kitty on the popup's
-screen (a shared kitty if there is one), running `ctui-wm popup`,
-`ctui-wm osd`, `ctui-wm menu`, `ctui-wm clip-popup` or
-`ctui-wm launcher-popup`. So a popup needs at least one running zone on
-its `screen`. Without `screen`, the first running zone anywhere is used.
-If there is none, the popup waits and is retried.
+Notification popups, the OSD, tray menus, the clipboard popup, the
+launcher and the widget popups (a bar widget clicked open, see
+[widgets](widgets.md#common-rules)) are not panels of their own. The
+supervisor opens each as an extra layer-shell surface inside a running
+zone's kitty, running `ctui-wm popup`, `ctui-wm osd`, `ctui-wm menu`,
+`ctui-wm clip-popup`, `ctui-wm launcher-popup` or `ctui-wm
+widget-popup`. Tray menus and widget popups open in the clicked zone's
+kitty. The others open in a zone on the popup's `screen` (a shared
+kitty if there is one), which must be one of the config's `screens`.
+Without `screen`, or while that screen has no running zone (its monitor
+is unplugged), the first running zone anywhere is used. If there is
+none, the popup waits and is retried.
 
 The popup processes read the config when they start, so a changed color
 or size shows from the next popup on.

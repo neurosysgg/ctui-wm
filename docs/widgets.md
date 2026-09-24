@@ -13,7 +13,7 @@ when they get two or more rows. How zones and `column`/`row` work, the
 ## Common rules
 
 - Colors are names: `default`, `black`, `red`, `green`, `yellow`, `blue`,
-  `magenta`, `cyan`, `white`. Anything else gives the option's default.
+  `magenta`, `cyan`, `white`. Anything else is an error (below).
 - A widget that shows a service's state gets it from the supervisor. If
   its top-level section is missing (`"media": {}` for `media`, ...), or
   the supervisor isn't running, it shows its `empty` text or stays blank.
@@ -25,8 +25,15 @@ when they get two or more rows. How zones and `column`/`row` work, the
   `rsvg-convert`; without an icon the widget shows text.
 - A widget option that is wrong (`"units": "kelvin"`) or a widget name
   that doesn't exist makes the zone show the error in red instead.
-  `ctui-wm check` doesn't catch these; run `ctui-wm zone -c FILE
-  SCREEN/ZONE` in a terminal to see them.
+  `ctui-wm check` reports these too.
+- `network`, `battery`, `bluetooth` and `devices` in their one-row form
+  (a bar) open their full form as a popup on a left click, under the
+  widget (over it for a bar in the lower half of the screen). It works
+  like the full widget; Esc, a click elsewhere or another click on the
+  bar widget closes it. Its size in cells comes from the widget's
+  `"popup": {"columns": N, "lines": N}`, by default 48x14 (network),
+  40x8 (battery), 44x10 (bluetooth), 48x8 (devices). The popup reads
+  the config when it opens, like the other popups.
 
 Widget list: [clock](#clock), [label](#label), [text](#text),
 [column and row](#column-and-row), [windowlist](#windowlist),
@@ -107,7 +114,8 @@ row starts with the app's icon. Needs `"windows": {}`.
 | `desktop` | string | `"current"` | `"current"` (the current virtual desktop) or `"all"` |
 | `title` | string | `"windows"` | the title row's text; `""` drops the row |
 | `icons` | bool | `true` | the app's icon in front of the caption |
-| `label` | string | `"caption"` | checked (`caption`, `class`, `icon`) but unused here; see `tasks` |
+| `label` | string | `"caption"` | `"caption"`, `"class"` or `"icon"`, as for `tasks` |
+| `max_width` | number | none | columns per label, at least 1; without it, the whole row |
 | `fg`, `bg` | color | `default` | normal windows |
 | `active_fg` | color | `black` | the active window |
 | `active_bg` | color | `cyan` | the active window's row |
@@ -304,8 +312,8 @@ NetworkManager's view. Needs `"network": {}`.
 Mouse (2+ rows, left button): a click on `Wi-Fi on`/`off` switches Wi-Fi
 (not when the hardware switch is off). `↻` asks for a scan. A click on a
 network or wired device connects it; `✕` (`…` while connecting)
-disconnects it. The wheel scrolls the networks. The one-row form doesn't
-react to the mouse. A saved network connects
+disconnects it. The wheel scrolls the networks. In one row, a left click
+opens the popup (see [Common rules](#common-rules)). A saved network connects
 with its saved settings. A new secured one is left to NetworkManager,
 which asks its secret agent for the password (Plasma's lives in kded6).
 
@@ -345,7 +353,8 @@ Mouse (left button): a click on a profile switches to it. A click on the
 block switch holds or drops a "block sleep and screen locking" with
 powerdevil; it lasts while the supervisor runs. On a brightness row the
 wheel steps it by `step` (up = brighter) and a click on the bar sets it.
-The one-row form doesn't react to the mouse.
+In one row, a left click opens the popup (see
+[Common rules](#common-rules)).
 
 ```jsonc
 { "widget": "battery", "empty": "", "size": 10 }   // bar
@@ -376,8 +385,8 @@ Mouse (2+ rows, left button): a click on `Bluetooth on`/`off` switches
 the adapter (not while rfkill blocks it: `off (blocked)`). `↻` scans for
 30 seconds, `…` stops the scan. A click on a paired device connects it;
 on a new one pairs, trusts and connects it. `✕` (`…` while connecting)
-disconnects. The wheel scrolls. The one-row form doesn't react to the
-mouse. Pairing codes are asked for by bluez's
+disconnects. The wheel scrolls. In one row, a left click opens the popup
+(see [Common rules](#common-rules)). Pairing codes are asked for by bluez's
 agent (Plasma's bluedevil, in kded6).
 
 ```jsonc
@@ -411,8 +420,8 @@ Mouse: a left click on a row mounts it, or opens a mounted one in the
 file manager (`xdg-open`). `⏏` safely removes the drive: unmounts every
 filesystem on it, then powers it off (a disc is ejected); on a fixed disk
 it only unmounts. A right click on a mounted row unmounts only that
-filesystem. The wheel scrolls. These work in the 2+ row form only; the
-one-row form doesn't react to the mouse. When udisks refuses, the row shows why in
+filesystem. The wheel scrolls. These work in the 2+ row form; in one
+row, a left click opens the popup (see [Common rules](#common-rules)). When udisks refuses, the row shows why in
 place of the size (`in use`, `not allowed`, `cancelled`, `failed`) until
 the next try.
 

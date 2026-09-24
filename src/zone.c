@@ -24,11 +24,18 @@
 #include "widgets/weather.h"
 #include "widgets/winlist.h"
 
+#include "hub.h"
+#include "hubconn.h"
 #include "outputs.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+/* the first unknown colour name since ctui_wm_build() last looked */
+static char g_bad_color[64];
 
 unsigned char ctui_wm_color(const CTUI_WM_JSON *v, unsigned char fallback) {
   static const struct {
@@ -39,11 +46,17 @@ unsigned char ctui_wm_color(const CTUI_WM_JSON *v, unsigned char fallback) {
                 {"yellow", CTUI_COLOR_YELLOW},   {"blue", CTUI_COLOR_BLUE},
                 {"magenta", CTUI_COLOR_MAGENTA}, {"cyan", CTUI_COLOR_CYAN},
                 {"white", CTUI_COLOR_WHITE}};
+  if (!v) {
+    return fallback;
+  }
   const char *name = ctui_wm_json_str(v, NULL);
   for (size_t i = 0; name && i < sizeof colors / sizeof *colors; i++) {
     if (strcmp(name, colors[i].name) == 0) {
       return colors[i].color;
     }
+  }
+  if (!g_bad_color[0]) {
+    snprintf(g_bad_color, sizeof g_bad_color, "%s", name ? name : "(not a string)");
   }
   return fallback;
 }
@@ -388,9 +401,9 @@ static CTUI_WIDGET *make_winlist(const CTUI_WM_JSON *s, int row_mode,
   wl->icons = ctui_wm_json_bool(ctui_wm_json_get(s, "icons"), wl->icons);
   wl->pinned = row_mode &&
                ctui_wm_json_bool(ctui_wm_json_get(s, "pinned"), wl->pinned);
-  wl->max_width = (int)ctui_wm_json_num(ctui_wm_json_get(s, "max_width"),
-                                        wl->max_width);
-  if (wl->max_width < 1) {
+  const CTUI_WM_JSON *max_width = ctui_wm_json_get(s, "max_width");
+  wl->max_width = (int)ctui_wm_json_num(max_width, wl->max_width);
+  if (max_width && wl->max_width < 1) {
     snprintf(err, cap, "%s: \"max_width\" must be at least 1", name);
     free(wl);
     return NULL;
@@ -734,8 +747,74 @@ static const struct {
     {"row", build_row},       {"terminal", build_terminal},
 };
 
+/* --- widget popups: a click on a one-row widget shows it in full --- */
+
+/* the content objects built so far in this zone: the next one's index for
+ * ctui_wm_content_nth() */
+static int g_build_count = 0;
+
+/* widgets that pop up their full form when clicked in one row */
+static const char *const POPUP_WIDGETS[] = {"network", "battery",
+                                            "bluetooth", "devices"};
+
+#define CTUI_WM_MAX_OPENERS 16
+static struct {
+  CTUI_WIDGET *widget;
+  int index; /* its content's, in the zone */
+} g_openers[CTUI_WM_MAX_OPENERS];
+static int g_opener_count = 0;
+
+/* a left click on the widget while it's one row high: asks the
+ * supervisor for its popup, with where the click was so it goes under
+ * (or over) it */
+static int handle_opener(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (self->h >= 2 || m->action != CTUI_MOUSE_PRESS || m->button != 0 ||
+      !ctui_widget_contains(self, m->row, m->col)) {
+    return 0;
+  }
+  int index = -1;
+  for (int i = 0; i < g_opener_count; i++) {
+    index = g_openers[i].widget == self ? g_openers[i].index : index;
+  }
+  struct winsize ws = {0};
+  ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
+  CTUI_WM_BUF b = {0};
+  char where[160];
+  snprintf(where, sizeof where, "%s/%s", g_screen, g_zone);
+  ctui_wm_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"zone\":");
+  ctui_wm_json_quote(&b, where);
+  ctui_wm_buf_printf(&b,
+                     ",\"index\":%d,\"col\":%d,\"cols\":%d,\"rows\":%d,"
+                     "\"xpixel\":%d,\"ypixel\":%d}",
+                     index, self->x, ws.ws_col, ws.ws_row, ws.ws_xpixel,
+                     ws.ws_ypixel);
+  if (ctui_wm_hub_tell(ctui_wm_hub_socket(), b.s) != 0) {
+    ctui_log(E_WRN, "[CTUI_WM:ZONE] - widget popup: no supervisor\n");
+  }
+  free(b.s);
+  return 0;
+}
+
+static void opener_setup(CTUI_WIDGET *self) {
+  ctui_mouse_enable(0);
+  ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_opener);
+}
+
+static void add_opener(CTUI_WIDGET *w, const char *name, int index) {
+  for (size_t i = 0; i < sizeof POPUP_WIDGETS / sizeof *POPUP_WIDGETS; i++) {
+    if (strcmp(name, POPUP_WIDGETS[i]) == 0 &&
+        g_opener_count < CTUI_WM_MAX_OPENERS) {
+      g_openers[g_opener_count].widget = w;
+      g_openers[g_opener_count++].index = index;
+      ctui_wm_after_init(w, opener_setup);
+    }
+  }
+}
+
 CTUI_WIDGET *ctui_wm_build(const CTUI_WM_JSON *content, char *err,
                            size_t err_cap) {
+  int index = g_build_count++;
   const char *name =
       ctui_wm_json_str(ctui_wm_json_get(content, "widget"), NULL);
   if (!name) {
@@ -746,7 +825,19 @@ CTUI_WIDGET *ctui_wm_build(const CTUI_WM_JSON *content, char *err,
     if (strcmp(name, g_builders[i].name) == 0) {
       ctui_logf(E_INF, "[CTUI_WM:ZONE] - building \"%s\" @ tick %d\n", name,
                 ctui_tick_advance());
-      return g_builders[i].build(content, err, err_cap);
+      CTUI_WIDGET *w = g_builders[i].build(content, err, err_cap);
+      if (w && g_bad_color[0]) {
+        snprintf(err, err_cap,
+                 "%s: unknown color \"%s\" (default, black, red, green, "
+                 "yellow, blue, magenta, cyan, white)",
+                 name, g_bad_color);
+        w = NULL; /* leaked: the zone only shows the error from here on */
+      }
+      g_bad_color[0] = '\0';
+      if (w) {
+        add_opener(w, name, index);
+      }
+      return w;
     }
   }
   snprintf(err, err_cap, "unknown widget \"%s\"", name);
@@ -906,6 +997,7 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   static char err[512];
   g_screen = screen;
   g_zone = zone;
+  g_build_count = g_opener_count = 0;
   const CTUI_WM_ZONE *z = ctui_wm_config_find(cfg, screen, zone);
   CTUI_WIDGET *root = NULL;
   if (!z) {
@@ -922,6 +1014,125 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
     root = make_text(err, CTUI_COLOR_RED, CTUI_COLOR_DEFAULT, 0);
   }
   return run_root(root);
+}
+
+int ctui_wm_zone_check(const CTUI_WM_CONFIG *cfg, const char *screen,
+                       const char *zone, char *err, size_t err_cap) {
+  g_screen = screen;
+  g_zone = zone;
+  g_build_count = g_opener_count = 0;
+  const CTUI_WM_ZONE *z = ctui_wm_config_find(cfg, screen, zone);
+  if (!z) {
+    snprintf(err, err_cap, "no zone \"%s/%s\" in the config", screen, zone);
+    return -1;
+  }
+  /* a backdrop asks kitty and the outputs while building: skipped */
+  CTUI_WIDGET *root = z->backdrop ? NULL : ctui_wm_build(z->content, err,
+                                                         err_cap);
+  g_setup_count = 0; /* nothing runs: the tree is only looked at */
+  return z->backdrop || root ? 0 : -1;
+}
+
+/* the widget popup's frame (one per process): a one-child split around
+ * the widget, plus what makes it a popup -- Esc or losing the focus
+ * closes it, and so does the supervisor (a second click on the widget) */
+static struct {
+  char key[200]; /* SCREEN/ZONE/N, as the supervisor knows it */
+  CTUI_WM_HUBCONN conn;
+} g_wpopup;
+
+static void wpopup_close(const char *why) {
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - widget popup closing (%s) @ tick %d\n",
+            why, ctui_tick_advance());
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"action\":"
+                         "\"closing\",\"key\":");
+  ctui_wm_json_quote(&b, g_wpopup.key);
+  ctui_wm_buf_add(&b, "}", 1);
+  ctui_wm_hubconn_send(&g_wpopup.conn, b.s);
+  free(b.s);
+  ctui_app_quit();
+}
+
+static int wpopup_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  CTUI_KEYPRESS_EVENT_DATA *kp = ev->event_data;
+  if (kp->type == CTUI_KEY_ESC) {
+    wpopup_close("esc");
+    return 1;
+  }
+  return 0;
+}
+
+static int wpopup_focus(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  CTUI_FOCUS_EVENT_DATA *f = ev->event_data;
+  if (!f->focused) {
+    wpopup_close("focus lost");
+  }
+  return 0;
+}
+
+static int wpopup_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+  (void)conn;
+  if (!msg || ctui_wm_json_get(msg, "widget_popup_close")) {
+    ctui_app_quit(); /* closed by the supervisor, or it's gone */
+  }
+  return 0;
+}
+
+static void wpopup_setup(CTUI_WIDGET *self) {
+  g_wpopup.conn = (CTUI_WM_HUBCONN){
+      .role = "widgetpopup", .widget = self, .on_message = wpopup_message};
+  ctui_focus_enable();
+  ctui_event_register("input", CTUI_KEYPRESS_EVENT, self, wpopup_key);
+  ctui_event_register("input", CTUI_FOCUS_EVENT, self, wpopup_focus);
+  ctui_wm_hubconn_start(&g_wpopup.conn);
+  if (!ctui_wm_hubconn_connected(&g_wpopup.conn)) {
+    ctui_app_quit();
+  }
+}
+
+int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
+                             const char *zone, int index, int verbosity) {
+  CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
+  if (ctui_init(verbosity, &mode) != 0) {
+    fprintf(stderr, "ctui-wm: failed to init terminal\n");
+    return 1;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the widget popup %s/%s/%d @ "
+            "tick %d\n", screen, zone, index, ctui_tick_advance());
+  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  g_screen = screen;
+  g_zone = zone;
+  const CTUI_WM_ZONE *z = ctui_wm_config_find(cfg, screen, zone);
+  const CTUI_WM_JSON *content =
+      z && !z->backdrop ? ctui_wm_content_nth(z->content, index) : NULL;
+  static char err[512];
+  CTUI_WIDGET *child = NULL;
+  if (!content) {
+    snprintf(err, sizeof err, "ctui-wm: no widget %s/%s/%d in the config",
+             screen, zone, index);
+  } else {
+    child = ctui_wm_build(content, err, sizeof err);
+  }
+  if (!child) {
+    g_setup_count = 0;
+    child = make_text(err, CTUI_COLOR_RED, CTUI_COLOR_DEFAULT, 0);
+  }
+  snprintf(g_wpopup.key, sizeof g_wpopup.key, "%s/%s/%d", screen, zone,
+           index);
+  CTUI_WIDGET **kids = calloc(1, sizeof(*kids));
+  int *weights = calloc(1, sizeof(*weights));
+  kids[0] = child;
+  weights[0] = 100;
+  CTUI_SPLIT *split = malloc(sizeof(*split));
+  *split = (CTUI_SPLIT){
+      .mode = CTUI_SPLIT_V, .children = kids, .count = 1, .weights = weights};
+  CTUI_WIDGET *w = new_widget(split, ctui_split_render);
+  w->layout = ctui_split_layout;
+  ctui_wm_after_init(w, wpopup_setup);
+  return run_root(w);
 }
 
 int ctui_wm_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {

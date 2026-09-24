@@ -64,6 +64,24 @@ a notification server running, that message only reaches the journal:
 Icons need `kiconfinder6` (finding them) and `rsvg-convert` (SVG to PNG).
 Without them, widgets show text labels instead.
 
+## Logging out, or a black screen after logging back in
+
+ctui-wm has no Leave menu. Log out with **ctrl+alt+del** (ksmserver's
+logout screen, which is part of KDE's session, not of plasmashell). It
+stops the whole session (KWin, ctui-wm, the rest) before the login
+screen appears.
+
+`loginctl terminate-session $XDG_SESSION_ID` skips that step. It only
+kills the login session, and your systemd user services keep running
+for another 10 seconds (logind's `UserStopDelaySec`). If you log back
+in within those 10 seconds, the old KWin is still running without the
+screen, the new login starts no compositor of its own, and the screen
+stays black. Switch to a text console (ctrl+alt+F3), log in and run
+`systemctl --user stop graphical-session.target`, then log out there
+and log in again from the login screen (ctrl+alt+F1 or F2), or reboot.
+After `terminate-session`, wait until the login screen has been up for
+10 seconds before logging in.
+
 ## Getting plasmashell back quickly
 
 ```sh

@@ -34,6 +34,9 @@ static void usage(FILE *f) {
           "(ditto)\n"
           "       ctui-wm clip-popup [-c CONFIG] [-v]    the clipboard popup "
           "(ditto)\n"
+          "       ctui-wm widget-popup [-c CONFIG] [-v] SCREEN/ZONE/N\n"
+          "                                              a clicked widget "
+          "in full (ditto)\n"
           "       ctui-wm clipboard                      show/hide the "
           "clipboard popup\n"
           "                                              (Meta+V once "
@@ -148,6 +151,7 @@ int main(int argc, char **argv) {
                    strcmp(argv[i], "menu") == 0 ||
                    strcmp(argv[i], "clip-popup") == 0 ||
                    strcmp(argv[i], "launcher-popup") == 0 ||
+                   strcmp(argv[i], "widget-popup") == 0 ||
                    strcmp(argv[i], "check") == 0)) {
     mode = argv[i++];
   }
@@ -201,6 +205,25 @@ int main(int argc, char **argv) {
              : strcmp(mode, "launcher-popup") == 0
                  ? ctui_wm_launcher_popup_run(cfg, verbosity)
                  : ctui_wm_popup_run(cfg, verbosity);
+    ctui_wm_config_free(cfg);
+    return rc;
+  }
+
+  if (strcmp(mode, "widget-popup") == 0) {
+    char screen[64], zone[64];
+    int index;
+    if (!target ||
+        sscanf(target, "%63[^/]/%63[^/]/%d", screen, zone, &index) != 3) {
+      usage(stderr);
+      return 2;
+    }
+    char err[512];
+    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
+    if (!cfg) {
+      fprintf(stderr, "ctui-wm: %s\n", err);
+      return 1;
+    }
+    int rc = ctui_wm_widget_popup_run(cfg, screen, zone, index, verbosity);
     ctui_wm_config_free(cfg);
     return rc;
   }

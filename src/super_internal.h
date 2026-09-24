@@ -194,6 +194,13 @@ typedef struct {
   int launch_icon_count, launch_icon_client;
   PLACE places[CTUI_WM_MAX_PLACES];
   int place_count;
+  /* the widget popup (a clicked one-row widget in full): the one shown
+   * (SCREEN/ZONE/N) and since when, and the one that last closed itself
+   * and when (the click that took its focus away mustn't reopen it) */
+  struct {
+    char key[200], closed_key[200];
+    long launched_at, closed_at;
+  } wpop;
 } SUPER;
 
 /* each service's side of the supervisor: _apply starts/stops/retunes it to
@@ -247,6 +254,11 @@ int ctui_wm_super_px(CTUI_WM_LEN len, int of);
 int ctui_wm_super_overlay_launch(const SUPER *sv, const CHILD *host,
                                  const char *subcmd, const char *window_class,
                                  const char *const *panel, int keep_focus);
+/* {"cmd":"widget_popup"} from a one-row widget's click (zone, index and
+ * where: col, cols, rows, xpixel, ypixel), or "action":"closing" from the
+ * popup */
+void ctui_wm_super_wpopup_command(SUPER *sv, int client,
+                                  const CTUI_WM_JSON *msg);
 void ctui_wm_super_kbd_popup_toggle(SUPER *sv, POPUP *p, int toggle);
 void ctui_wm_super_kbd_popup_hello(SUPER *sv, POPUP *p, int client);
 void ctui_wm_super_kbd_popup_launch(SUPER *sv, POPUP *p, const char *subcmd,

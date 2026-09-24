@@ -165,6 +165,12 @@ const CTUI_WM_ZONE *ctui_wm_config_find(const CTUI_WM_CONFIG *cfg,
                                         const char *screen,
                                         const char *zone);
 
+/* the n-th content object (0 = content itself) of a widget tree, counted
+ * depth-first in the order ctui_wm_build() builds them (a split, then its
+ * "children"); NULL past the end. How a widget in a zone is named from
+ * outside (the widget popups: "SCREEN/ZONE/N") */
+const CTUI_WM_JSON *ctui_wm_content_nth(const CTUI_WM_JSON *content, int n);
+
 /* resolves zone's lengths against an output of out_w x out_h logical px */
 CTUI_WM_RECT ctui_wm_zone_rect(const CTUI_WM_ZONE *zone, int out_w, int out_h);
 

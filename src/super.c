@@ -5,6 +5,8 @@
 
 #include "super_internal.h"
 
+#include "zone.h"
+
 #include <poll.h>
 #include <signal.h>
 #include <sys/signalfd.h>
@@ -15,6 +17,7 @@ static const struct {
   void (*run)(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 } COMMANDS[] = {
     {"menu", ctui_wm_super_menu_command},
+    {"widget_popup", ctui_wm_super_wpopup_command},
     {"tray", ctui_wm_super_tray_command},
     {"clipboard", ctui_wm_super_clip_command},
     {"launcher", ctui_wm_super_launcher_command},
@@ -465,7 +468,16 @@ int ctui_wm_super_check(const char *config_path) {
   HOST *hosts;
   int n = ctui_wm_super_plan_children(&sv, cfg, &children);
   int nh = ctui_wm_super_plan_hosts(&sv, children, n, &hosts);
-  printf("config OK: %s\n", config_path);
+  int bad = 0;
+  for (int i = 0; i < n; i++) {
+    if (ctui_wm_zone_check(cfg, children[i].screen, children[i].zone, err,
+                           sizeof err) != 0) {
+      fprintf(stderr, "ctui-wm: %s/%s: %s\n", children[i].screen,
+              children[i].zone, err);
+      bad++;
+    }
+  }
+  printf("config %s: %s\n", bad ? "has errors" : "OK", config_path);
   for (int i = 0; i < n; i++) {
     CHILD *c = &children[i];
     printf("\n%s/%s: %dx%d @ %d,%d, layer %s, type %s%s\n", c->screen, c->zone,
@@ -495,5 +507,5 @@ int ctui_wm_super_check(const char *config_path) {
   free(hosts);
   free(children);
   ctui_wm_config_free(cfg);
-  return 0;
+  return bad ? 1 : 0;
 }

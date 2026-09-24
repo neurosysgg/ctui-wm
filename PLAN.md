@@ -650,8 +650,11 @@ could also go to notifications (`app_icon`) and tray menus
 
 Session 20: **phase 7 is done** -- ctui-wm is the user's desktop shell
 (plasmashell masked; `ctui-wm-session plasma` goes back). See "Phase 7
-cutover: what exists". **Next**: verify the earlier unit ordering at the
-next login (splash should close ~2 s sooner), the phase-7 bench
+cutover: what exists". Session 21 verified the unit ordering at a real
+login (splash 2.1 s), explained a black screen after a quick relogin
+(terminate-session + UserStopDelaySec, see there), and did the docs-pass
+leftovers incl. widget popups (see "Session 21: docs-pass leftovers").
+**Next**: verify the widget popups live, then the phase-7 bench
 (done as a live snapshot instead, see "Resource usage"), then phase 8 (de-KDE), and real-use
 fixes as they come (Next steps 2, the docs leftovers).
 
@@ -1892,17 +1895,67 @@ word stays Tier 1 (apps + history + `$PATH`, where zsh has nothing better).
   after ctui-wm started, but that was 5.9 s in vs 3.9 s with plasmashell,
   because the unit waited for graphical-session.target. Now ordered like
   plasmashell (After kwin/ksmserver/kcminit, no After=graphical-session),
-  **not yet verified at a login**. Rollback (`ctui-wm-session plasma`)
+  **verified at a login (session 21)**: ctui-wm up and ksplash closed
+  2.1 s after login.
+- **Black screen after a quick relogin** (session 21, the user had to
+  reboot): they logged out with `loginctl terminate-session` and logged
+  back in within 10 s. terminate-session only kills the session scope;
+  user@1000 lingers for `UserStopDelaySec` (10 s), so the old KWin (no
+  DRM master, "atomic commit failed") and plasma-workspace.target were
+  still active, and the new startplasma-wayland started no compositor.
+  Not ctui-wm's doing (plasmashell would hit it too), but ctui-wm has no
+  Leave menu: the way out is ctrl+alt+del (ksmserver, still running),
+  which stops the targets first. Documented in docs/troubleshooting.md.
+  A logout entry of our own (launcher/`ctl`) could call
+  `org.kde.LogoutPrompt /LogoutPrompt promptLogout`. Rollback (`ctui-wm-session plasma`)
   and back: names and plasmashell's Meta+V move cleanly both ways. The
   scope path under the real unit: a launcher run landed in
   `app.slice/app-ctui\x2dwm-sleep-<pid>.scope`.
-- Leftovers from the docs pass (code vs. docs, none blocking):
-  `windowlist` parses `label`/`max_width` but uses neither, `tasks` ignores
-  `title`; one-row network/battery/bluetooth/devices ignore the mouse;
-  terminal `rows` > 1 draws only one line; unknown colour names fall back
-  silently; `ctui-wm check` doesn't build widgets (widget errors show only
-  in the zone); no output hotplug (reload after plugging a monitor in);
-  a notifications/osd `screen` without a running zone retries forever.
+- Leftovers from the docs pass (code vs. docs): all done in session 21
+  (below) except output hotplug (reload after plugging a monitor in),
+  which comes with phase 8's wl_output outputs. `tasks` ignoring `title`
+  is by design (a row has no title row; the docs never listed it).
+
+### Session 21: docs-pass leftovers
+
+- **Unknown colour names are errors**: `ctui_wm_color()` remembers the
+  first unknown name (or a non-string), `ctui_wm_build()` fails that
+  widget with `WIDGET: unknown color "x" (default, black, ...)`. Popup
+  colours (read outside `ctui_wm_build()`) still fall back silently.
+- **`ctui-wm check` builds every zone's widgets** (`ctui_wm_zone_check()`,
+  setups dropped, trees leaked; ctui's logger is a no-op before init, so
+  no ctui.log appears): errors go to stderr as `ctui-wm: S/Z: ...`, the
+  first line becomes `config has errors`, exit 1. Backdrops are skipped
+  (they ask kitty and the outputs); `art` converts images as a zone would.
+- **`windowlist` honours `label` and `max_width`** (list mode's default
+  max_width is 0 = the whole row; tasks keeps 24).
+- **terminal `rows` > 1**: the tabs wrap onto the extra lines (hits carry
+  a row); lines scroll so the active tab's line is visible. 1 row keeps
+  the old horizontal scrolling.
+- **Popup `screen`**: config.c rejects a `screen` that isn't in
+  `screens`; `ctui_wm_super_overlay_host()` falls back to any screen's
+  zone while the named one has none running (monitor unplugged).
+- **Widget popups** (the user's pick over quick actions): a left click on
+  one-row network/battery/bluetooth/devices opens the same config entry
+  in full as an overlay under (or over) the bar. Zone side (zone.c):
+  `ctui_wm_build()` counts content objects depth-first (`g_build_count`)
+  and adds a second mouse handler ("opener") to those four widgets; while
+  the widget is 1 row high a left press sends `{"cmd":"widget_popup",
+  "zone","index","col","cols","rows","xpixel","ypixel"}` by
+  `ctui_wm_hub_tell()` (no extra hub connection per widget). Supervisor
+  (super_overlay.c `ctui_wm_super_wpopup_command()`): sizes from
+  `"popup": {"columns","lines"}` or per-widget defaults, placed like the
+  tray menu, launched as `ctui-wm widget-popup S/Z/N` ("dialog" namespace,
+  no keep_focus, like the keyboard popups) in the clicked zone's kitty.
+  The popup (`ctui_wm_widget_popup_run()`): finds the entry with
+  `ctui_wm_content_nth()` (config.c), builds it in a one-child split with
+  a hubconn role `widgetpopup`; Esc/focus-out send `"action":"closing"`
+  with its key and quit; `{"widget_popup_close":true}` closes it. A click
+  on the same widget within 500 ms of its closing (the click that took the
+  focus) or while it's up closes instead of reopening. Verified headless
+  against the live hub (network/battery/bluetooth render in full, Esc
+  closes); **live placement/focus not verified yet** (needs a supervisor
+  restart, which kills the main zone's shells -- ask the user).
 
 ### Keyboard focus for layer-shell popups (found session 11)
 

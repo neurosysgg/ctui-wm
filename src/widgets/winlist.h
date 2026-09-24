@@ -8,14 +8,14 @@
 
 /* The taskbar windows KWin reports (kwin.h), fed by the supervisor's hub.
  * Two layouts of the same data:
- *  - "widget": "windowlist": one caption per row, under a title row
+ *  - "widget": "windowlist": one label per row, under a title row
  *    ("title", "" drops it) that counts them. Wheel = scroll.
- *  - "widget": "tasks" (row_mode): a dock row of labels ("label":
- *    "caption", "class" or "icon" -- the icon alone, the class where
- *    there's none), each cut to max_width columns, with "+N" at the end
+ *  - "widget": "tasks" (row_mode): a dock row of labels, with "+N" at the end
  *    for whatever doesn't fit. Wheel = activate the next/previous window,
  *    like Plasma's task manager.
- * Both put the app's icon (widgets/icon.h: kitty only, "icons": false
+ * Both label windows by "label": "caption", "class" or "icon" (the icon
+ * alone, the class where there's none), each cut to max_width columns
+ * (0 = the whole row), and put the app's icon (widgets/icon.h: kitty only, "icons": false
  * turns it off) in front of the text.
  * The row also shows the launcher's pinned apps ("launcher": {"pinned"},
  * config.h; "pinned": false hides them), first and in their order: a
@@ -44,11 +44,11 @@ typedef struct {
 
 typedef struct {
   int row_mode;
-  int use_class;  /* row mode: label by class instead of caption */
-  int icon_only;  /* row mode: the icon without a label */
+  int use_class;  /* label by class instead of caption */
+  int icon_only;  /* the icon without a label */
   int icons;      /* show icons (default 1) */
   int pinned;     /* row mode: the pinned apps (default 1) */
-  int max_width;  /* row mode: per label */
+  int max_width;  /* per label; 0 = no limit (list mode's default) */
   const char *screen; /* only windows on this output; NULL = all */
   int all_desktops;
   const char *title;  /* NULL or "" = no title row */

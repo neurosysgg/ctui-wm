@@ -47,7 +47,7 @@ Rules:
 | key | type | default | meaning |
 |---|---|---|---|
 | `shell` | string | kitty's shell | the program a new tab starts (no arguments). Default: kitty's `shell` setting, which defaults to your login shell. |
-| `rows` | number | `1` | the strip window's height in lines, at least 1. Only the first line is drawn. |
+| `rows` | number | `1` | the strip window's height in lines, at least 1. With more than one, the tabs wrap onto the extra lines. |
 | `fg`, `bg` | color | `default` | inactive tabs and the `+` |
 | `active_fg` | color | `black` | the active tab |
 | `active_bg` | color | `cyan` | the active tab |
@@ -60,7 +60,9 @@ the top `rows` lines of the tab. It shows ` N title ` for each tab
 (`N` counting from 1, the title being the tab's last active window's,
 cut to 24 columns), the active tab in `active_fg`/`active_bg`, then
 ` + `. If the tabs don't fit, the strip scrolls so the active tab and
-the `+` stay visible.
+the `+` stay visible. With `rows` above 1 the tabs wrap onto the next
+line instead, and if they need more lines than there are, the strip
+shows the lines up to the active tab's.
 
 Mouse on the strip:
 

@@ -51,7 +51,7 @@ void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 
   char label[CTUI_WM_TABSTRIP_TITLE_COLS * 4 + 32];
-  int widths[ts->mux.tab_count];
+  int widths[ts->mux.tab_count + 1]; /* and the "+" */
   int active = 0;
   for (int i = 0; i < ts->mux.tab_count; i++) {
     widths[i] = label_for(&ts->mux.tabs[i], i, label, sizeof label);
@@ -59,37 +59,66 @@ void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       active = i;
     }
   }
-  /* scroll so the active tab (and the "+") stays in view */
-  int first = 0, span = 0;
-  for (int i = 0; i <= active; i++) {
-    span += widths[i];
-  }
-  while (first < active && span > self->w - 3) {
-    span -= widths[first++];
+  /* where each tab (and the "+", index tab_count) goes: one line
+   * scrolled so the active tab and the "+" stay in view, or with more
+   * lines, wrapped, starting at the line that keeps the active tab in
+   * view */
+  int n = ts->mux.tab_count;
+  int rows[n + 1], cols[n + 1];
+  widths[n] = 3;
+  int first = 0, span = 0, first_row = 0;
+  if (self->h <= 1) {
+    for (int i = 0; i <= active; i++) {
+      span += widths[i];
+    }
+    while (first < active && span > self->w - 3) {
+      span -= widths[first++];
+    }
+    for (int i = first, col = 0; i <= n; i++) {
+      rows[i] = 0;
+      cols[i] = col;
+      col += widths[i];
+    }
+  } else {
+    for (int i = 0, row = 0, col = 0; i <= n; i++) {
+      if (col > 0 && col + widths[i] > self->w) {
+        row++;
+        col = 0;
+      }
+      rows[i] = row;
+      cols[i] = col;
+      col += widths[i];
+    }
+    if (rows[active] >= self->h) {
+      first_row = rows[active] - self->h + 1;
+    }
   }
 
-  int col = 0;
-  for (int i = first; i < ts->mux.tab_count && col < self->w; i++) {
-    const CTUI_WM_MUX_TAB *t = &ts->mux.tabs[i];
-    label_for(t, i, label, sizeof label);
-    int on = t->is_active;
-    ctui_widget_puts(self, comp, 0, col, label, on ? ts->active_fg : ts->fg,
-                     on ? ts->active_bg : ts->bg);
+  for (int i = first; i <= n; i++) {
+    int row = rows[i] - first_row;
+    /* a tab may be cut at the edge, the "+" only shows whole */
+    if (row < 0 || row >= self->h || cols[i] >= self->w ||
+        (i == n && cols[i] + widths[i] > self->w)) {
+      continue;
+    }
+    int id = 0, on = 0;
+    if (i < n) {
+      const CTUI_WM_MUX_TAB *t = &ts->mux.tabs[i];
+      label_for(t, i, label, sizeof label);
+      id = t->id;
+      on = t->is_active;
+    } else {
+      snprintf(label, sizeof label, " + ");
+    }
+    ctui_widget_puts(self, comp, row, cols[i], label,
+                     on ? ts->active_fg : ts->fg, on ? ts->active_bg : ts->bg);
     if (ts->hit_count < (int)(sizeof ts->hits / sizeof *ts->hits)) {
-      ts->hits[ts->hit_count].col0 = col;
-      ts->hits[ts->hit_count].col1 = col + widths[i];
-      ts->hits[ts->hit_count].tab_id = t->id;
+      ts->hits[ts->hit_count].row = row;
+      ts->hits[ts->hit_count].col0 = cols[i];
+      ts->hits[ts->hit_count].col1 = cols[i] + widths[i];
+      ts->hits[ts->hit_count].tab_id = id;
       ts->hit_count++;
     }
-    col += widths[i];
-  }
-  if (col + 3 <= self->w &&
-      ts->hit_count < (int)(sizeof ts->hits / sizeof *ts->hits)) {
-    ctui_widget_puts(self, comp, 0, col, " + ", ts->fg, ts->bg);
-    ts->hits[ts->hit_count].col0 = col;
-    ts->hits[ts->hit_count].col1 = col + 3;
-    ts->hits[ts->hit_count].tab_id = 0;
-    ts->hit_count++;
   }
 }
 
@@ -272,9 +301,10 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (m->action != CTUI_MOUSE_PRESS || m->row != self->y) {
     return 0;
   }
-  int col = m->col - self->x;
+  int row = m->row - self->y, col = m->col - self->x;
   for (int i = 0; i < ts->hit_count; i++) {
-    if (col < ts->hits[i].col0 || col >= ts->hits[i].col1) {
+    if (row != ts->hits[i].row || col < ts->hits[i].col0 ||
+        col >= ts->hits[i].col1) {
       continue;
     }
     int id = ts->hits[i].tab_id;

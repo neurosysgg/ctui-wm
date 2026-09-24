@@ -106,6 +106,19 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, " 2 ~/Projects  + "),
                    "active tab kept visible when the strip is narrow");
 
+  /* more rows: the tabs wrap instead */
+  ctui_test_resize(&app, screen, 2, 14);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, " 1 htop ") &&
+                       ctui_test_row_contains(screen, 1, " 2 ~/Projects "),
+                   "two rows: the second tab wraps onto the next line");
+  CTUI_TEST_ASSERT(ts.hit_count == 2 && ts.hits[1].row == 1 &&
+                       ts.hits[1].col0 == 0,
+                   "the \"+\" doesn't fit after it; hits carry their row");
+  ctui_test_resize(&app, screen, 2, 18);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 1, " 2 ~/Projects  + ") &&
+                       ts.hit_count == 3 && ts.hits[2].row == 1,
+                   "with room, the \"+\" follows the last tab");
+
   ctui_app_free(&app);
   ctui_screen_free(screen);
   ctui_wm_mux_free(&mux);

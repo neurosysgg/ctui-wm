@@ -555,6 +555,24 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     return NULL;
   }
   cfg->docs_viewer = ctui_wm_json_str(viewer, NULL);
+  const struct {
+    const char *key, *screen;
+  } popups[] = {{"notifications", cfg->notifications.screen},
+                {"osd", cfg->osd.screen},
+                {"clipboard", cfg->clipboard.screen},
+                {"launcher", cfg->launcher.screen}};
+  for (size_t i = 0; i < sizeof popups / sizeof *popups; i++) {
+    int found = !popups[i].screen;
+    for (int k = 0; !found && k < cfg->screen_count; k++) {
+      found = strcmp(cfg->screens[k].name, popups[i].screen) == 0;
+    }
+    if (!found) {
+      snprintf(err, err_cap, "%s: %s: no screen \"%s\" in \"screens\"",
+               path, popups[i].key, popups[i].screen);
+      ctui_wm_config_free(cfg);
+      return NULL;
+    }
+  }
 
   ctui_logf(E_INF, "[CTUI_WM:CONFIG] - loaded %s @ tick %d (%d screens)\n",
             path, ctui_tick_advance(), cfg->screen_count);
@@ -572,6 +590,26 @@ void ctui_wm_config_free(CTUI_WM_CONFIG *cfg) {
   free(cfg->launcher.pinned);
   ctui_wm_json_free(cfg->doc);
   free(cfg);
+}
+
+static const CTUI_WM_JSON *content_nth(const CTUI_WM_JSON *c, int *n) {
+  if ((*n)-- == 0) {
+    return c;
+  }
+  const CTUI_WM_JSON *children = ctui_wm_json_get(c, "children");
+  for (int i = 0; children && children->type == CTUI_WM_JSON_ARRAY &&
+                  i < children->count;
+       i++) {
+    const CTUI_WM_JSON *found = content_nth(&children->items[i], n);
+    if (found) {
+      return found;
+    }
+  }
+  return NULL;
+}
+
+const CTUI_WM_JSON *ctui_wm_content_nth(const CTUI_WM_JSON *content, int n) {
+  return content && n >= 0 ? content_nth(content, &n) : NULL;
 }
 
 const CTUI_WM_ZONE *ctui_wm_config_find(const CTUI_WM_CONFIG *cfg,

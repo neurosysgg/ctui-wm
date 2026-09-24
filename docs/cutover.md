@@ -109,7 +109,7 @@ ctui-wm notices both and hands plasmashell's name and keys back and forth.
 `ctui-wm.service` runs `~/.local/bin/ctui-wm` in `session.slice`. It is
 pulled in by `graphical-session.target`, but ordered like plasmashell
 (after KWin and ksmserver, not after the whole session), so the login
-splash can close early. It restarts on failure, at most 5 times a
+splash can close early (about 2 seconds after logging in). It restarts on failure, at most 5 times a
 minute. Override things with `systemctl --user edit ctui-wm`,
 for example to log everything:
 

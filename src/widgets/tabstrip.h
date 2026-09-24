@@ -6,7 +6,7 @@
 
 /* The "terminal" content: the tab strip of a kitty-window multiplexer (see
  * mux.h for the model). One instance runs in every tab, pinned to the top
- * `rows` lines. It redraws from `ls` whenever kitty's watcher sends it
+ * `rows` lines (the tabs wrap onto the extra lines). It redraws from `ls` whenever kitty's watcher sends it
  * SIGUSR1, and it keeps its own tab healthy: a fresh tab gets a shell, a
  * tab whose last shell exited closes (or gets a new shell if it's the only
  * tab), and focus that lands on the strip goes back to the tab's last
@@ -32,7 +32,8 @@ typedef struct {
   int pipe_rd;      /* SIGUSR1 self-pipe, read end */
   CTUI_TIMER *debounce;
   struct {
-    int col0, col1; /* [col0, col1) on row 0 */
+    int row;        /* on this line of the strip */
+    int col0, col1; /* [col0, col1) */
     int tab_id;     /* 0 = the "+" button */
   } hits[64];
   int hit_count;

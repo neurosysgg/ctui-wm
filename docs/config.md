@@ -414,7 +414,10 @@ like:
 `default`, `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`,
 `white`
 
-An unknown name (including `#rrggbb`) silently gives the option's default.
+An unknown name (including `#rrggbb`) is an error: the zone shows it
+instead of the widget, and `ctui-wm check` reports it. The popups'
+colors (`notifications`, `osd`, `clipboard`, `launcher`, `tray`) aren't
+checked yet: there an unknown name gives the option's default.
 
 ## notifications
 

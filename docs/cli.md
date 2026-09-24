@@ -26,6 +26,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm menu [-c CONFIG] [-v]` | a tray item's menu | internal |
 | `ctui-wm clip-popup [-c CONFIG] [-v]` | the clipboard popup | internal |
 | `ctui-wm launcher-popup [-c CONFIG] [-v]` | the launcher popup | internal |
+| `ctui-wm widget-popup [-c CONFIG] [-v] SCREEN/ZONE/N` | a bar widget's full form (N: the widget's place in the zone's content, counted depth-first from 0) | internal |
 | `ctui-wm -h`, `ctui-wm --help` | print the usage | you |
 
 `ctl`, `run`, `docs`, `clipboard` and `launcher` must come first on the command
@@ -85,18 +86,20 @@ journalctl --user -u ctui-wm        # stderr, including launched apps' stderr
 ctui-wm check [-c CONFIG]
 ```
 
-Loads and validates the config without starting anything, then prints
-`config OK: PATH` and, per zone on a connected output (or a screen with a
+Loads and validates the config without starting anything, builds every
+zone's widgets (without running them) to check their names and options,
+then prints `config OK: PATH` and, per zone on a connected output (or a screen with a
 `"size"`), its rectangle, layer, type, whether it reserves space, and the
 exact kitty command that would start it; for shared zones also the
 shared kitty's socket, and at the end each shared kitty's command.
-Exit status 0 if the config is fine, 1 with the error on stderr
-otherwise.
+A zone whose widgets have an error gets a `ctui-wm: SCREEN/ZONE: ...`
+line on stderr, and the first line becomes `config has errors: PATH`.
+Exit status 0 if the config is fine, 1 otherwise.
 
-It doesn't build widgets, so widget names and options aren't checked; use
-`ctui-wm zone` for that. It creates the runtime and state directories if
-they are missing, and asks `kscreen-doctor` for the sizes of screens
-without a `"size"`.
+Only zones on connected outputs are built, and a screen's `backdrop`
+isn't. `art` images are converted into the cache as a zone would. It
+creates the runtime and state directories if they are missing, and asks
+`kscreen-doctor` for the sizes of screens without a `"size"`.
 
 ## zone
 

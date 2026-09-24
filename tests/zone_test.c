@@ -1,0 +1,133 @@
+/* mkstemp() is POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
+/* The widget factory (zone.c): colour names, and that a bad one fails the
+ * build (the zone shows the error, `ctui-wm check` reports it) instead of
+ * silently falling back. Also config.c's check of the popups' "screen",
+ * and ctui_wm_content_nth() (how a widget popup names its widget). */
+#include "zone.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static CTUI_WM_JSON *parse(const char *text) {
+  char err[256];
+  CTUI_WM_JSON *v = ctui_wm_json_parse(text, err, sizeof err);
+  if (!v) {
+    fprintf(stderr, "bad test JSON: %s\n", err);
+  }
+  return v;
+}
+
+static void test_color(void) {
+  CTUI_WM_JSON *v = parse("{\"a\": \"cyan\", \"b\": \"default\"}");
+  CTUI_TEST_ASSERT(ctui_wm_color(ctui_wm_json_get(v, "a"), CTUI_COLOR_RED) ==
+                       CTUI_COLOR_CYAN,
+                   "a known name");
+  CTUI_TEST_ASSERT(ctui_wm_color(ctui_wm_json_get(v, "b"), CTUI_COLOR_RED) ==
+                       CTUI_COLOR_DEFAULT,
+                   "\"default\" is a name too");
+  CTUI_TEST_ASSERT(ctui_wm_color(NULL, CTUI_COLOR_RED) == CTUI_COLOR_RED,
+                   "absent: the fallback");
+  ctui_wm_json_free(v);
+}
+
+static void test_build(void) {
+  char err[256] = "";
+  CTUI_WM_JSON *v = parse("{\"widget\": \"clock\", \"fg\": \"green\"}");
+  CTUI_TEST_ASSERT(ctui_wm_build(v, err, sizeof err) != NULL,
+                   "good colours build");
+  ctui_wm_json_free(v);
+
+  v = parse("{\"widget\": \"clock\", \"fg\": \"grey\"}");
+  CTUI_TEST_ASSERT(ctui_wm_build(v, err, sizeof err) == NULL &&
+                       strstr(err, "clock: unknown color \"grey\""),
+                   "an unknown colour fails, naming widget and colour");
+  ctui_wm_json_free(v);
+
+  v = parse("{\"widget\": \"clock\", \"bg\": 3}");
+  CTUI_TEST_ASSERT(ctui_wm_build(v, err, sizeof err) == NULL &&
+                       strstr(err, "(not a string)"),
+                   "so does a colour that isn't a string");
+  ctui_wm_json_free(v);
+
+  v = parse("{\"widget\": \"column\", \"children\": ["
+            "{\"widget\": \"clock\"}, {\"widget\": \"label\", "
+            "\"text\": \"x\", \"fg\": \"purple\"}]}");
+  CTUI_TEST_ASSERT(ctui_wm_build(v, err, sizeof err) == NULL &&
+                       strstr(err, "label: unknown color \"purple\""),
+                   "inside a split, the child's error comes up");
+  ctui_wm_json_free(v);
+
+  v = parse("{\"widget\": \"clock\"}");
+  CTUI_TEST_ASSERT(ctui_wm_build(v, err, sizeof err) != NULL,
+                   "a failed build leaves nothing behind for the next one");
+  ctui_wm_json_free(v);
+}
+
+static CTUI_WM_CONFIG *load(const char *text, char *err, size_t cap) {
+  char path[] = "/tmp/ctui-wm-zone-test-XXXXXX";
+  int fd = mkstemp(path);
+  if (fd < 0 || write(fd, text, strlen(text)) != (ssize_t)strlen(text)) {
+    return NULL;
+  }
+  close(fd);
+  CTUI_WM_CONFIG *cfg = ctui_wm_config_load(path, err, cap);
+  unlink(path);
+  return cfg;
+}
+
+static void test_popup_screen(void) {
+  char err[512] = "";
+  const char *zones = "\"screens\": {\"DP-1\": {\"zones\": {\"a\": "
+                      "{\"rect\": {\"x\": 0, \"y\": 0, \"w\": 10, "
+                      "\"h\": 10}, \"content\": {\"widget\": \"clock\"}}}}}";
+  char text[1024];
+  snprintf(text, sizeof text, "{%s, \"osd\": {\"screen\": \"DP-1\"}}",
+           zones);
+  CTUI_WM_CONFIG *cfg = load(text, err, sizeof err);
+  CTUI_TEST_ASSERT(cfg != NULL, "a popup on a configured screen");
+  ctui_wm_config_free(cfg);
+  snprintf(text, sizeof text,
+           "{%s, \"notifications\": {\"screen\": \"DP-2\"}}", zones);
+  cfg = load(text, err, sizeof err);
+  CTUI_TEST_ASSERT(!cfg && strstr(err, "notifications: no screen \"DP-2\""),
+                   "a screen that isn't configured is an error");
+  ctui_wm_config_free(cfg);
+}
+
+static void test_content_nth(void) {
+  CTUI_WM_JSON *v = parse(
+      "{\"widget\": \"row\", \"children\": [{\"widget\": \"clock\"}, "
+      "{\"widget\": \"column\", \"children\": [{\"widget\": "
+      "\"network\"}, {\"widget\": \"battery\"}]}, "
+      "{\"widget\": \"devices\"}]}");
+  const char *order[] = {"row", "clock", "column", "network", "battery",
+                         "devices"};
+  int ok = 1;
+  for (int i = 0; i < 6; i++) {
+    const CTUI_WM_JSON *c = ctui_wm_content_nth(v, i);
+    ok = ok && c &&
+         strcmp(ctui_wm_json_str(ctui_wm_json_get(c, "widget"), ""),
+                order[i]) == 0;
+  }
+  CTUI_TEST_ASSERT(ok, "depth-first: a split, then its children in order");
+  CTUI_TEST_ASSERT(!ctui_wm_content_nth(v, 6) && !ctui_wm_content_nth(v, -1),
+                   "past the end or negative: none");
+  ctui_wm_json_free(v);
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+  test_color();
+  test_build();
+  test_popup_screen();
+  test_content_nth();
+  ctui_log_shutdown();
+  return ctui_test_summary();
+}

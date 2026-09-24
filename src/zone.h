@@ -13,6 +13,19 @@
 int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
                      const char *zone, int verbosity);
 
+/* builds zone's widget tree without running it (`ctui-wm check`): 0, or
+ * -1 with the error the zone would show written into err. Builders may
+ * convert "art" images into the cache, nothing else. */
+int ctui_wm_zone_check(const CTUI_WM_CONFIG *cfg, const char *screen,
+                       const char *zone, char *err, size_t err_cap);
+
+/* a widget popup: the index-th content object of screen/zone (see
+ * ctui_wm_content_nth()), built alone in the overlay os-panel the
+ * supervisor launched it in -- the full form of a one-row widget that was
+ * clicked */
+int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
+                             const char *zone, int index, int verbosity);
+
 /* the notification popup: a "notifications" widget in popup mode, alone
  * in the overlay os-panel the supervisor launched it in */
 int ctui_wm_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity);
@@ -49,8 +62,9 @@ CTUI_WIDGET *ctui_wm_build(const CTUI_WM_JSON *content, char *err,
 void ctui_wm_after_init(CTUI_WIDGET *widget,
                         void (*setup)(CTUI_WIDGET *widget));
 
-/* "red", "cyan", "default", ... -> CTUI_COLOR_*; fallback if absent or
- * unknown */
+/* "red", "cyan", "default", ... -> CTUI_COLOR_*; fallback if absent.
+ * An unknown name also gives fallback, and ctui_wm_build() then fails
+ * with it */
 unsigned char ctui_wm_color(const CTUI_WM_JSON *v, unsigned char fallback);
 
 /* word wrap, one line per call: sets *line and *len to the next line of *p
