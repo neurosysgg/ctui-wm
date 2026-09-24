@@ -14,7 +14,9 @@
 #include <unistd.h>
 
 #define CTUI_WM_HUBCONN_RETRY_MS 2000
-#define CTUI_WM_HUBCONN_MAX 8
+/* hub-backed widgets in one zone process (the example's widget column has
+ * 9); a connection that isn't in g_conns would never be read */
+#define CTUI_WM_HUBCONN_MAX 32
 
 static CTUI_WM_HUBCONN *g_conns[CTUI_WM_HUBCONN_MAX];
 
@@ -118,12 +120,20 @@ static int handle_retry(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 
 void ctui_wm_hubconn_start(CTUI_WM_HUBCONN *conn) {
   conn->fd = -1;
-  for (int i = 0; i < CTUI_WM_HUBCONN_MAX; i++) {
-    if (!g_conns[i]) {
-      g_conns[i] = conn;
-      break;
-    }
+  int slot = 0;
+  while (slot < CTUI_WM_HUBCONN_MAX && g_conns[slot]) {
+    slot++;
   }
+  if (slot == CTUI_WM_HUBCONN_MAX) {
+    /* unregistered, its fd would never be read (and poll as readable
+     * forever): stay offline instead */
+    ctui_logf(E_ERR,
+              "[CTUI_WM:HUBCONN] - %s: more than %d hub widgets in one zone, "
+              "this one stays offline\n",
+              conn->role, CTUI_WM_HUBCONN_MAX);
+    return;
+  }
+  g_conns[slot] = conn;
   if (try_connect(conn) != 0) {
     ctui_logf(E_INF, "[CTUI_WM:HUBCONN] - %s: no hub yet, retrying\n",
               conn->role);
