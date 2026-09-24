@@ -17,6 +17,7 @@ vs. DESIGN.md" at the bottom.
 | 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | not started |
+| 8 de-KDE | planned (session 18, 2026-09-24): survey of every KDE dependency and its generic replacement, see "Phase 8" below. Starts after phase 7 |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
 Makefile doesn't link `-lm`, which ctui's border widget has needed
@@ -405,6 +406,93 @@ Mask `plasma-plasmashell.service`, enable `ctui-wm@DP-1` /
 `ctui-wm@HDMI-A-1`, and keep a documented one-liner to bring
 plasmashell back.
 
+### Phase 8: de-KDE (surveyed session 18, 2026-09-24)
+
+Goal: ctui-wm runs on any Wayland compositor with wlr-layer-shell and
+leans only on freedesktop-standard services, as a step toward a full
+TUI-based DE. KDE stays a supported backend. Order: phase 7 cutover on
+KDE first (small, shakes out real-use bugs), then this.
+
+**Already generic (nothing to do):** notifications
+(`org.freedesktop.Notifications`), MPRIS, NetworkManager, UPower,
+power-profiles-daemon, bluez, UDisks2, volume (pactl works on
+pipewire-pulse and pulseaudio), the desktop-entry index, launcher +
+zcomp, hub, zones, kitty mux, weather, art. The tray's
+`org.kde.StatusNotifier*` names are the de-facto standard (waybar uses
+them) and the fallback watcher exists. The clipboard is plain
+`ext-data-control-v1`; `x-kde-passwordManagerHint` is just a MIME hint
+KeePassXC sets everywhere.
+
+**KDE touch points in our code:**
+
+| What | Where | Generic replacement | Effort |
+|---|---|---|---|
+| Output sizes: `kscreen-doctor -j` | `outputs.c` | `wl_output` + `xdg-output` (already linking wayland-client); gives hotplug for free. `kitten panel --output-name listjson` only has names, no sizes | S |
+| Icon lookup: `kiconfinder6` | `icons.c` | own freedesktop icon-theme lookup (index.theme, Inherits, hicolor), theme name in config | S-M |
+| Window list, activate/minimize/close, placement, desktops: KWin script bridge | `kwin.c` | `wlr-foreign-toplevel-management-v1` (list, title, app_id, state, activate, minimize, close; **no geometry, no pid**) + `ext-workspace-v1` for desktops. Placement (ctrl+Enter) needs compositor IPC (sway/Hyprland/niri sockets). KWin doesn't offer wlr-foreign-toplevel, so this is a backend seam with two implementations, not a swap | M |
+| Brightness: powerdevil `org.kde.ScreenBrightness` | `brightness.c` | internal panels: `/sys/class/backlight` via logind `Session.SetBrightness` (no root). External monitors (both of the user's) need DDC/CI: ddcutil or raw `/dev/i2c-*` with the `i2c` group | M |
+| Sleep/lock block: powerdevil `PolicyAgent` | `battery.c` | `org.freedesktop.login1.Manager.Inhibit` + our own idle handling (below) | S |
+| OSD: `org.kde.osdService`, gated on `plasma-plasmashell.service` | `osd.c` | off KDE nobody calls it: trigger it ourselves from volume.c's `pactl subscribe` and brightness changes, or from `ctui-wm ctl volume +5` bound to the media keys | S |
+| klipper DBus interface | `clipboard.c` | optional, drop off KDE | - |
+| Keybinds (Meta, Meta+V, `ctl`) set in KDE System Settings | README | compositor config (the GlobalShortcuts portal isn't on wlroots): ship a snippet per compositor, `ctui-wm ctl` stays the stable target | S |
+
+**What KDE does for us outside plasmashell** (the bulk of the work --
+S2 showed these keep running without plasmashell, and our code quietly
+relies on several):
+
+| Today | Generic | Notes |
+|---|---|---|
+| the compositor (KWin), KZones, lock screen, Xwayland, night light, input/display config | see "Compositor" below | the big one |
+| NM secret agent (plasma-nm in kded6): Wi-Fi passwords | own `org.freedesktop.NetworkManager.SecretAgent` + a password popup | M, same pattern as our popups |
+| bluez pairing agent (bluedevil) | own `org.bluez.Agent1` | S-M |
+| polkit agent (polkit-kde-agent): mount, NM, profiles | own `AuthenticationAgent` driving polkit's `polkit-agent-helper-1` | M, **security-sensitive** |
+| automount on plug-in (kded6) | devices.c mounts on InterfacesAdded, per a config policy | S |
+| screen locker (kscreenlocker in KWin) | `ext-session-lock-v1`. kitty can't be a lock client: needs a small self-rendering Wayland client, or swaylock/hyprlock as a dependency | M-L, the one real non-TUI gap |
+| idle dim/lock/suspend, low-battery actions (powerdevil) | `ext-idle-notify-v1` + logind; UPower does the critical action, logind lid/power button | S-M |
+| session startup (startplasma-wayland) | wayland-sessions `.desktop` + a small script: `dbus-update-activation-environment --systemd`, start `graphical-session.target` and `xdg-desktop-autostart.target` (systemd's generator already runs XDG autostart) | S |
+| portals (xdg-desktop-portal-kde): file chooser, screenshot, screencast | xdg-desktop-portal-wlr (screencast/screenshot); `xdg-desktop-portal-termfilechooser` is a TUI file chooser | S (config) |
+| KWallet / Secret Service | gnome-keyring or KeePassXC, or leave out | - |
+| Qt/GTK theming, dark mode, cursor, fonts (kdeglobals, plasma-integration) | env vars, gsettings, the portal `Settings` color-scheme | S, tedious |
+| keyboard layout switching + its OSD | compositor config | S |
+
+**Compositor** (decided 2026-09-24): **protocol-generic**. Target
+`{wlr-layer-shell, ext-data-control, wlr-foreign-toplevel,
+ext-workspace, ext-idle-notify, ext-session-lock}` -- KWin plus every
+wlroots compositor (sway, labwc, river, wayfire, Hyprland, niri); not
+GNOME/mutter (no layer-shell). KWin stays one backend, the others share
+the protocol backend, plus a small per-compositor IPC plugin only for
+window placement. Test compositor: labwc (closest to the floating +
+KZones model) or sway, run **nested** as a window in the KDE session
+(dev loop without touching HDMI-A-1). None is installed yet;
+`wlr-foreign-toplevel-management` isn't in wayland-protocols, vendor its
+XML. Our own wlroots compositor (zones as real tiling, native placement
+and keybinds) is a "when we feel like it", not planned.
+
+Re-check on another compositor: our layer-shell focus findings ("Keyboard
+focus for layer-shell popups"), the `notification`/`on-screen-display`
+namespaces and Show Desktop hiding `normal` zones are KWin behaviour.
+Others mostly follow `keyboard_interactivity` literally, which is
+probably simpler.
+
+**Non-KDE, non-core dependencies:** kitty (hard, by design).
+libsystemd/sd-bus stays (the user runs systemd), but keep it behind
+`bus.c` so basu (standalone sd-bus, same API; sway/mako use it on
+non-systemd distros) is a build flag away. Replaceable: `notify-send`
+(`run.c`; post to our own server), `xdg-open` (a `mimeapps.list` lookup
+on the apps index), `rsvg-convert` (PNG-only fallback). Optional:
+`curl`, `magick`.
+
+**Order:**
+1. Cheap swaps: outputs, icons, OSD triggers, logind inhibit,
+   automount. Each keeps the KDE path where KDE provides it.
+2. Agents: NM secrets, bluez, polkit.
+3. Toplevel backend seam (kwin | wlr) + a nested labwc/sway session;
+   re-check the layer-shell findings there. Per-compositor keybind
+   snippets.
+4. Idle, lock, session startup, portals/theming notes.
+5. Build scaffolding: a `BUS=basu` Makefile switch (untested unless
+   someone needs it).
+
 ## Decisions log
 
 - 2026-09-23: top panel and dock are **separate zones**, not folded
@@ -483,6 +571,10 @@ plasmashell back.
   namespaces too -- add them to `valid_type()` once tested. (Session
   5: the popups use them, via launch's `os_window_class`, and they
   work. Zones don't need them.)
+- 2026-09-24 (session 18): **de-KDE after cutover** (phase 8).
+  Compositor handling is protocol-generic (layer-shell + wlr/ext
+  protocols, KWin as one backend); our own compositor only "when we feel
+  like it". libsystemd stays a dependency, with scaffolding for basu.
 
 ## What changed vs. DESIGN.md
 
