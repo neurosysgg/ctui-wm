@@ -13,12 +13,8 @@
  * keys -- and nothing shows up. ctui-wm answers those calls with an overlay
  * popup ("ctui-wm osd", launched like the notification popup).
  *
- * The name is plasmashell's own, which it claims as a unique KDBusService
- * without replacing anyone: holding it when plasmashell starts would make
- * the new plasmashell think it's already running. So ctui-wm only wants
- * the name while plasmashell's systemd unit is down, and lets go the
- * moment the unit starts activating (before plasmashell runs). Without
- * systemd on the bus (a private test bus) it simply queues for it.
+ * The name itself is plasma.h's business: it holds it while plasmashell
+ * is down, and this object answers on it then.
  *
  * Like notify.h, the state is plain data (the tests drive it via
  * ctui_wm_osd_call()); ctui_wm_osd_bus() puts it on a bus. */
@@ -39,10 +35,7 @@ typedef struct {
 
   /* set by ctui_wm_osd_bus() */
   sd_bus *bus;
-  sd_bus_slot *slots[6];
-  char unit_path[256]; /* plasmashell's systemd unit, "" = no systemd */
-  char unit_state[32]; /* its last ActiveState */
-  int want_name;       /* 1 while we hold or queue for org.kde.plasmashell */
+  sd_bus_slot *slot;
 } CTUI_WM_OSD;
 
 /* arguments of one osdService call, however it's typed */
@@ -55,7 +48,7 @@ typedef struct {
 } CTUI_WM_OSD_ARGS;
 
 void ctui_wm_osd_init(CTUI_WM_OSD *o);
-/* drops the name/object/matches (if any), silently */
+/* drops the object (if any), silently */
 void ctui_wm_osd_free(CTUI_WM_OSD *o);
 
 /* one osdService method (member = its name, e.g. "volumeChanged") ->
@@ -71,8 +64,8 @@ long ctui_wm_osd_next_ms(const CTUI_WM_OSD *o, long now_ms);
 /* {"osd":{"visible","icon","label","text","value","max","seq"}} */
 void ctui_wm_osd_json(const CTUI_WM_OSD *o, CTUI_WM_BUF *out);
 
-/* exports /org/kde/osdService and starts following plasmashell's unit to
- * know when to (un)claim org.kde.plasmashell. 0 on success. */
+/* exports /org/kde/osdService (on org.kde.plasmashell once plasma.h has
+ * it). 0 on success. */
 int ctui_wm_osd_bus(CTUI_WM_OSD *o, sd_bus *bus);
 
 #endif

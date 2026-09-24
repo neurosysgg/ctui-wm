@@ -1,0 +1,239 @@
+# The launcher
+
+The launcher is a popup with a command line on top and what it completes
+to below: apps, earlier command lines, `$PATH` commands and paths for the
+first word, and zsh's own completion for the arguments. Enter runs the
+selection, shift+Enter runs it in a new tab of the terminal zone, and
+ctrl+Enter moves the window that shows up into that zone. The same
+section also holds the pinned apps of the `tasks` row. This page covers
+the config, completion, keys, the history, pinned apps, and how failed
+launches are reported. See also [terminal](terminal.md) (the zone that
+shift/ctrl+Enter target), [widgets](widgets.md#tasks) (the `tasks` row)
+and [services](services.md) (the plasmashell stand-in that takes over
+Meta). The manual starts at [index](index.md).
+
+## Config
+
+A top-level `"launcher"` object turns it on:
+
+```jsonc
+"launcher": {
+  "screen": "DP-1",
+  "pinned": ["org.gnome.Nautilus.desktop", "kitty.desktop", "zen.desktop"],
+  // "zone": "DP-1/main",
+  // "history": 200, "width": "720px", "lines": 14, "zsh": true,
+  "popup": { "sel_fg": "black", "sel_bg": "cyan", "hints": true },
+},
+```
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `screen` | string | a screen with a running zone | where the popup appears |
+| `width` | length | `720px` | popup width; `%` of the output's width |
+| `lines` | number | `14` | popup height in rows (command line, list, hint row), at least 3 |
+| `zone` | string `"SCREEN/ZONE"` | the first `terminal` zone | the terminal zone for shift+Enter and ctrl+Enter |
+| `pinned` | array of strings | `[]` | desktop ids (`"zen.desktop"`; the `.desktop` may be left out) for the `tasks` row |
+| `history` | number | `200` | launches remembered, at least 1 |
+| `zsh` | bool | `true` | complete arguments with zsh; `false`: the last word completes as a path |
+| `popup` | object | none | the popup's look, below |
+
+`popup` keys (if `popup` is missing they are read from the `launcher`
+object itself; if it is present, only `popup` counts):
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `hints` | bool | `true` | the key hint row at the bottom (shown with 5+ rows) |
+| `fg`, `bg` | color | `default` | |
+| `dim_fg` | color | `blue` | details, counts, hints |
+| `sel_fg`, `sel_bg` | color | `black`, `cyan` | the selection |
+| `prompt_fg` | color | `green` | the prompt and cursor |
+
+`ctui-wm check` validates `zone` only for its form (`SCREEN/ZONE`), not
+whether that zone exists.
+
+## Opening it
+
+```sh
+ctui-wm launcher
+```
+
+shows the popup, or hides it if it is up. It opens centered on `screen`,
+a quarter of the way down, and takes the keyboard. The command only
+talks to the running supervisor; it does nothing if `"launcher"` isn't in
+the config, and fails with `no supervisor running` without one.
+
+Once plasmashell is stopped, ctui-wm takes over plasmashell's own
+launcher shortcuts: a lone Meta press and "Activate Application
+Launcher" (Alt+F1, or whatever key you gave it) open the launcher with no
+setup (see [services](services.md#standing-in-for-plasmashell)). For
+another key, bind the command in System Settings > Keyboard > Shortcuts
+> Add New > Command.
+
+The popup indexes the desktop entries each time it opens:
+`$XDG_DATA_HOME/applications` first, then each of `$XDG_DATA_DIRS`; a
+user's copy of an entry overrides the system one. Names are localized by
+`$LC_ALL`, `$LC_MESSAGES` or `$LANG`. Entries with `NoDisplay=true`,
+hidden from `$XDG_CURRENT_DESKTOP`, or whose `TryExec` isn't installed
+aren't offered, except pinned apps and apps launched before.
+
+## What it completes
+
+The top row is a command line; what's before the cursor is what
+completes. Candidates show a label and, dimmed, a detail (the app's
+generic name, `terminal app`, `history`, `command`, zsh's description).
+
+The first word, before any space:
+
+- An empty line lists the history, most used first.
+- A word starting with `/`, `~` or `.` is a path: the files and
+  directories under it.
+- Anything else offers, ranked in this order, then by how often and how
+  recently each was launched:
+  1. apps whose name starts with the text,
+  2. a `$PATH` command named exactly that,
+  3. earlier command lines starting with it,
+  4. apps with a word in the name, or a program, starting with it,
+  5. other `$PATH` commands starting with it (at most 50),
+  6. apps whose name contains it,
+  7. apps whose generic name, keywords or desktop id contain it.
+
+  App matching is case-insensitive; commands and history lines are
+  matched as typed.
+
+After a space (the line has arguments):
+
+- zsh's completion for the last word: subcommands, options with their
+  descriptions, packages, hosts, paths relative to `$HOME` (where commands
+  run), whatever zsh offers there;
+- then earlier command lines starting with the whole input.
+- Nothing is preselected, so Enter runs the line as typed.
+
+The zsh is a headless one the popup starts for itself (`zsh -d -i` with
+an rc written to `$XDG_RUNTIME_DIR/ctui-wm/zsh/`: compinit with its dump
+in `$XDG_CACHE_HOME/ctui-wm/zcompdump`, case-insensitive matching). Your
+`~/.zshrc` isn't read, so your own completion settings and functions
+outside zsh's `fpath` don't apply. A slow answer doesn't hold up typing:
+after 150 ms the list goes on without it, and the next key cancels it;
+Tab waits for it. Without zsh installed, or with `"zsh": false`, the last
+word completes as a path.
+
+## Keys
+
+| key | does |
+|---|---|
+| typing | edits the line; the list follows |
+| Enter | run the selection, or the line as typed when nothing is selected |
+| shift+Enter | run it in a new tab of the terminal zone |
+| ctrl+Enter | run it, and move its window into the terminal zone's rectangle |
+| Tab | complete: the selection, or with none selected the part all candidates share |
+| Up / Down, shift+Tab | move the selection |
+| PgUp / PgDn | move by a page |
+| Left / Right | move the cursor; with ctrl, by a word (blanks and `/` separate words) |
+| Home / End, ctrl+a / ctrl+e | start / end of the line |
+| Backspace / Delete | delete a character |
+| ctrl+w | delete the word (or path part) before the cursor |
+| ctrl+u / ctrl+k | delete everything before / after the cursor |
+| Esc, ctrl+c | close |
+
+With text after the cursor, nothing is preselected, and Tab and Enter on
+a candidate keep that text. The popup turns on kitty's keyboard
+protocol, which is what lets it tell shift+Enter and ctrl+Enter from
+Enter.
+
+Mouse: a left click runs an entry, hovering selects it, the wheel moves
+the selection. A click outside the popup (focus loss) closes it.
+
+Apps show their icons when the supervisor finds them (see
+[services](services.md#icons)).
+
+## What Enter runs
+
+| selection | runs |
+|---|---|
+| an app | its `Exec` line (field codes `%f %F %u %U` dropped, `%i` = `--icon ICON`, `%c` = the name, `%k` = the file). A `Terminal=true` app opens in a new tab of the terminal zone. |
+| a command line | `$SHELL -c LINE` (`/bin/sh` without `$SHELL`), from `$HOME` |
+| an executable file (first word) | the same, as a command line |
+| any other path (first word) | `xdg-open PATH` (a directory opens in the file manager) |
+
+Everything runs detached: its own session, `$HOME` as the working
+directory, stdin on `/dev/null`, wrapped in `ctui-wm run` (below).
+
+shift+Enter opens a new tab in the terminal zone (`zone`, else the first
+`terminal` zone) and runs the command there in an interactive shell (so
+aliases work); when it ends, that shell stays with its output. An app
+runs its `Exec` line the same way. Paths opened with `xdg-open` ignore
+shift and ctrl. Without a running terminal zone nothing happens (a
+warning in the log); that includes `Terminal=true` apps on plain Enter.
+
+ctrl+Enter starts the command normally, then waits up to 20 seconds for
+a new window from it (a process descended from the launch, or a window
+of the same app) and moves that window into the terminal zone's
+rectangle. It needs the KWin bridge (`"windows": {}`); without it the
+command still runs, and a warning goes to the log.
+
+## History
+
+Every launch (an app by id, anything else as its command line) is
+counted in `~/.local/state/ctui-wm/launcher.json` with its launch count
+and last launch time. Ranking uses both: launches in the last day weigh
+8 times, the last week 4, the last month 2, older ones 1. When the
+history is full (`history` entries), the entry with the lowest weight
+(then the oldest) makes room. The file is plain JSON:
+`{"history":[{"key","app","count","last"},...]}`; edit or delete it
+while the supervisor is stopped.
+
+## Pinned apps
+
+`"pinned"` lists desktop ids that lead every `tasks` row, in that order.
+A pinned app that is running shows as its windows; one that isn't shows
+as a dimmed entry with its icon that starts it on a left click (as the
+launcher would, through `ctui-wm run`). A pinned app is found by its
+`.desktop` file, and its windows by their desktop file name or class.
+Pinned apps with no desktop entry are left out. Showing them needs
+`"windows": {}` as well, and a `tasks` widget without `"pinned": false`.
+
+The desktop entries for pinned apps are read at start and on every
+reload; after installing an app you pin, reload the config (see
+[config](config.md#reloading)).
+
+## ctui-wm run
+
+Detached launches (Enter, a pinned app's click) go through
+
+```sh
+ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...
+```
+
+It runs COMMAND with its stderr through a pipe, passing it on to its own
+stderr (the journal, under the systemd unit) and keeping the last line.
+If COMMAND fails within 10 seconds, a notification says so:
+
+- summary `Failed: NAME` (NAME defaults to COMMAND's first word; the
+  launcher passes the app's name or the command line);
+- body: the last stderr line and why (`exit status N`, `crashed
+  (SEGV)`), or `Command not found.` for exit status 127 with no output.
+
+A non-zero exit or a crash (SEGV, BUS, ABRT, FPE, ILL) counts. Being
+killed by another signal (TERM, INT, KILL) does not, and neither does
+anything after 10 seconds. The note is sent with `notify-send`, so it
+needs `notify-send` installed and a notification server (ctui-wm's own
+with `"notifications"` on).
+
+`ctui-wm run` stays until COMMAND's stderr is closed (by whatever it
+started too), independent of the supervisor.
+
+When it runs inside `ctui-wm.service`'s cgroup (a launch by the
+supervisor under systemd), `run` first moves itself, and so COMMAND,
+into a systemd scope of its own, `app-ctui\x2dwm-ID-PID.scope` in
+`app.slice`, the way desktop launchers do. Stopping or restarting
+`ctui-wm.service` then doesn't kill the apps started from it. `--app=ID`
+names the scope (a desktop id, `.desktop` dropped, or a command name;
+default: COMMAND's program name; the launcher passes the app's id or the
+command line's first word). Outside the service (a supervisor started by
+hand), or if systemd refuses, it just runs where it is.
+
+You can use `ctui-wm run` yourself, e.g. in a key binding:
+
+```sh
+ctui-wm run --name=Backup -- rsync -a ~/work /mnt/backup/
+```

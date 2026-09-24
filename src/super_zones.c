@@ -872,14 +872,44 @@ int ctui_wm_super_start_all(SUPER *sv) {
   return sv->child_count;
 }
 
+/* whether screen's zones (all but its backdrop) have the same names and
+ * rects in both lists: what a backdrop's border lines come from */
+static int same_layout(const CHILD *a, int na, const CHILD *b, int nb,
+                       const char *screen) {
+  int count_a = 0, count_b = 0;
+  for (int i = 0; i < nb; i++) {
+    count_b += strcmp(b[i].screen, screen) == 0 && !b[i].cfg->backdrop;
+  }
+  for (int i = 0; i < na; i++) {
+    if (strcmp(a[i].screen, screen) != 0 || a[i].cfg->backdrop) {
+      continue;
+    }
+    count_a++;
+    int found = 0;
+    for (int j = 0; j < nb && !found; j++) {
+      found = strcmp(b[j].screen, screen) == 0 &&
+              strcmp(b[j].zone, a[i].zone) == 0 &&
+              memcmp(&b[j].rect, &a[i].rect, sizeof a[i].rect) == 0;
+    }
+    if (!found) {
+      return 0;
+    }
+  }
+  return count_a == count_b;
+}
+
 /* a running zone survives a reload untouched iff it would be started
  * exactly the same way (a shared one: in a kitty with the same options, b
  * in b_hosts) and shows exactly the same content -- so editing one zone
- * doesn't kill the shells living in another */
+ * doesn't kill the shells living in another. A backdrop also needs its
+ * screen's zones where they were (b_all: every zone after the reload). */
 static int same_zone(const SUPER *sv, const CHILD *a, const CHILD *b,
-                     const HOST *b_hosts) {
+                     const HOST *b_hosts, const CHILD *b_all, int b_count) {
   if (strcmp(a->screen, b->screen) != 0 || strcmp(a->zone, b->zone) != 0 ||
       !ctui_wm_json_equal(a->cfg->content, b->cfg->content) ||
+      a->cfg->backdrop != b->cfg->backdrop ||
+      (a->cfg->backdrop && !same_layout(sv->children, sv->child_count, b_all,
+                                        b_count, a->screen)) ||
       (a->host < 0) != (b->host < 0) ||
       (a->host >= 0 &&
        !same_argv(&sv->hosts[a->host].opts, &b_hosts[b->host].opts))) {
@@ -924,7 +954,7 @@ void ctui_wm_super_reload(SUPER *sv) {
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < sv->child_count; j++) {
       CHILD *old = &sv->children[j];
-      if (old->pid > 0 && same_zone(sv, old, &next[i], hosts)) {
+      if (old->pid > 0 && same_zone(sv, old, &next[i], hosts, next, n)) {
         next[i].pid = old->pid;
         next[i].pidfd = old->pidfd;
         next[i].started_ms = old->started_ms;

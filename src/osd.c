@@ -9,10 +9,8 @@
 #include <string.h>
 #include <time.h>
 
-#define CTUI_WM_OSD_NAME "org.kde.plasmashell"
 #define CTUI_WM_OSD_PATH "/org/kde/osdService"
 #define CTUI_WM_OSD_IFACE "org.kde.osdService"
-#define CTUI_WM_OSD_UNIT "plasma-plasmashell.service"
 
 void ctui_wm_osd_init(CTUI_WM_OSD *o) {
   *o = (CTUI_WM_OSD){.value = -1, .timeout_ms = 1500};
@@ -257,150 +255,9 @@ static int on_call(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   return sd_bus_reply_method_return(m, "");
 }
 
-/* --- DBus: when to claim org.kde.plasmashell --- */
-
-static void want_name(CTUI_WM_OSD *o, int want) {
-  if (want == o->want_name) {
-    return;
-  }
-  o->want_name = want;
-  if (want) {
-    ctui_logf(E_INF, "[CTUI_WM:OSD] - asking for %s @ tick %d\n",
-              CTUI_WM_OSD_NAME, ctui_tick_advance());
-    sd_bus_request_name_async(o->bus, NULL, CTUI_WM_OSD_NAME,
-                              SD_BUS_NAME_QUEUE |
-                                  SD_BUS_NAME_ALLOW_REPLACEMENT,
-                              NULL, NULL);
-  } else {
-    ctui_logf(E_INF,
-              "[CTUI_WM:OSD] - plasmashell is starting, letting go of %s "
-              "@ tick %d\n",
-              CTUI_WM_OSD_NAME, ctui_tick_advance());
-    sd_bus_release_name_async(o->bus, NULL, CTUI_WM_OSD_NAME, NULL, NULL);
-  }
-}
-
-/* the unit's ActiveState -> whether plasmashell will want its name.
- * "deactivating" already counts as gone: queueing then gets us the name
- * the moment it exits */
-static void unit_state(CTUI_WM_OSD *o, const char *state) {
-  if (strcmp(state, o->unit_state) == 0) {
-    return;
-  }
-  snprintf(o->unit_state, sizeof o->unit_state, "%s", state);
-  ctui_logf(E_INF, "[CTUI_WM:OSD] - %s is %s @ tick %d\n", CTUI_WM_OSD_UNIT,
-            state, ctui_tick_advance());
-  want_name(o, strcmp(state, "inactive") == 0 ||
-                   strcmp(state, "failed") == 0 ||
-                   strcmp(state, "deactivating") == 0);
-}
-
-static int state_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
-  (void)err;
-  CTUI_WM_OSD *o = userdata;
-  const char *state;
-  if (o->bus && !sd_bus_message_is_method_error(m, NULL) &&
-      sd_bus_message_read(m, "v", "s", &state) >= 0) {
-    unit_state(o, state);
-  }
-  return 0;
-}
-
-static int on_unit_changed(sd_bus_message *m, void *userdata,
-                           sd_bus_error *err) {
-  (void)err;
-  CTUI_WM_OSD *o = userdata;
-  const char *iface;
-  if (sd_bus_message_read(m, "s", &iface) < 0 ||
-      strcmp(iface, "org.freedesktop.systemd1.Unit") != 0 ||
-      sd_bus_message_enter_container(m, 'a', "{sv}") < 0) {
-    return 0;
-  }
-  while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
-    const char *key, *state;
-    if (sd_bus_message_read(m, "s", &key) < 0) {
-      return 0;
-    }
-    if (strcmp(key, "ActiveState") == 0 &&
-        sd_bus_message_read(m, "v", "s", &state) >= 0) {
-      unit_state(o, state);
-    } else if (sd_bus_message_skip(m, "v") < 0) {
-      return 0;
-    }
-    sd_bus_message_exit_container(m);
-  }
-  return 0;
-}
-
-static int unit_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
-  (void)err;
-  CTUI_WM_OSD *o = userdata;
-  if (!o->bus) {
-    return 0;
-  }
-  const char *path;
-  const sd_bus_error *e = sd_bus_message_get_error(m);
-  if (e || sd_bus_message_read(m, "o", &path) < 0) {
-    ctui_logf(E_INF,
-              "[CTUI_WM:OSD] - no systemd on this bus (%s): queueing for %s "
-              "unconditionally\n",
-              e ? e->message : "bad reply", CTUI_WM_OSD_NAME);
-    want_name(o, 1);
-    return 0;
-  }
-  snprintf(o->unit_path, sizeof o->unit_path, "%s", path);
-  /* unit PropertiesChanged only go to subscribers */
-  sd_bus_call_method_async(o->bus, NULL, "org.freedesktop.systemd1",
-                           "/org/freedesktop/systemd1",
-                           "org.freedesktop.systemd1.Manager", "Subscribe",
-                           NULL, NULL, "");
-  sd_bus_match_signal(o->bus, &o->slots[2], "org.freedesktop.systemd1",
-                      o->unit_path, "org.freedesktop.DBus.Properties",
-                      "PropertiesChanged", on_unit_changed, o);
-  sd_bus_call_method_async(o->bus, NULL, "org.freedesktop.systemd1",
-                           o->unit_path, "org.freedesktop.DBus.Properties",
-                           "Get", state_reply, o, "ss",
-                           "org.freedesktop.systemd1.Unit", "ActiveState");
-  return 0;
-}
-
-static int on_name(sd_bus_message *m, void *userdata, sd_bus_error *err) {
-  (void)userdata;
-  (void)err;
-  const char *name;
-  if (sd_bus_message_read(m, "s", &name) >= 0 &&
-      strcmp(name, CTUI_WM_OSD_NAME) == 0) {
-    ctui_logf(E_INF, "[CTUI_WM:OSD] - %s %s @ tick %d\n", name,
-              strcmp(sd_bus_message_get_member(m), "NameAcquired") == 0
-                  ? "acquired"
-                  : "lost",
-              ctui_tick_advance());
-  }
-  return 0;
-}
-
 int ctui_wm_osd_bus(CTUI_WM_OSD *o, sd_bus *bus) {
   o->bus = bus;
-  int r = sd_bus_add_object(bus, &o->slots[0], CTUI_WM_OSD_PATH, on_call, o);
-  if (r >= 0) {
-    r = sd_bus_match_signal(bus, &o->slots[1], "org.freedesktop.DBus",
-                            "/org/freedesktop/DBus", "org.freedesktop.DBus",
-                            "NameAcquired", on_name, o);
-  }
-  if (r >= 0) {
-    r = sd_bus_match_signal(bus, &o->slots[3], "org.freedesktop.DBus",
-                            "/org/freedesktop/DBus", "org.freedesktop.DBus",
-                            "NameLost", on_name, o);
-  }
-  if (r >= 0) {
-    /* LoadUnit rather than GetUnit: it answers for a unit that isn't
-     * loaded right now, too */
-    r = sd_bus_call_method_async(bus, &o->slots[4], "org.freedesktop.systemd1",
-                                 "/org/freedesktop/systemd1",
-                                 "org.freedesktop.systemd1.Manager",
-                                 "LoadUnit", unit_reply, o, "s",
-                                 CTUI_WM_OSD_UNIT);
-  }
+  int r = sd_bus_add_object(bus, &o->slot, CTUI_WM_OSD_PATH, on_call, o);
   if (r < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:OSD] - can't join the bus: %s\n",
               strerror(-r));
@@ -411,15 +268,7 @@ int ctui_wm_osd_bus(CTUI_WM_OSD *o, sd_bus *bus) {
 }
 
 void ctui_wm_osd_free(CTUI_WM_OSD *o) {
-  if (o->bus && o->want_name) {
-    sd_bus_release_name(o->bus, CTUI_WM_OSD_NAME);
-  }
-  for (size_t i = 0; i < sizeof o->slots / sizeof *o->slots; i++) {
-    o->slots[i] = sd_bus_slot_unref(o->slots[i]);
-  }
+  o->slot = sd_bus_slot_unref(o->slot);
   o->bus = NULL;
-  o->want_name = 0;
-  o->unit_path[0] = '\0';
-  o->unit_state[0] = '\0';
   o->visible = 0;
 }

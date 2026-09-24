@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ctui-wm manual
+GenericName=Documentation
+Comment=How to configure ctui-wm: zones, widgets, services, keys
+Exec=ctui-wm docs
+Terminal=true
+Icon=help-contents
+Categories=Documentation;System;
+Keywords=help;docs;manual;config;ctui-wm;

@@ -1,0 +1,73 @@
+# Troubleshooting
+
+Where to look when something doesn't show up or doesn't react. Most
+problems show up in one of two places: the supervisor's log or a zone's
+log.
+
+## First steps
+
+1. `ctui-wm check`: is the config valid, and does every zone land where
+   you think? It prints each zone's resolved rectangle.
+2. `systemctl --user status ctui-wm` and `journalctl --user -u ctui-wm -b`:
+   is the supervisor running, and what did it say?
+3. The logs in `~/.local/state/ctui-wm/`: `ctui.log` is the supervisor's,
+   and `<screen>.<zone>/ctui.log` is each zone's. For more detail, run
+   with `-v` (see [cutover](cutover.md#unit-details)).
+
+## A zone doesn't appear
+
+- The output isn't connected, or is named differently. Output names come
+  from `kscreen-doctor -o`. `ctui-wm check` only lists zones on connected
+  outputs.
+- The zone keeps crashing. The supervisor restarts it with a growing delay.
+  Its `ctui.log` says why. If a zone's config can't be used, the zone
+  still comes up and shows the error in its rectangle.
+- It's on the `background` layer and something else covers it. Prefer
+  `bottom`.
+- Show Desktop (Meta+D) hid it: a zone of `"type": "normal"` behaves like
+  a window. The default types (`desktop`, `dock`) survive it.
+
+## A widget says it has no data
+
+The widget needs its service: a top-level `"notifications"`,
+`"windows"`, `"media"`, `"volume"`, `"network"`, `"battery"`,
+`"bluetooth"`, `"devices"`, `"clipboard"` or `"tray"` object in the
+config, even an empty `{}`. [Widgets](widgets.md) lists which widget
+needs which service.
+
+## Notifications, OSD, Meta or Meta+V don't work
+
+These belong to plasmashell while it runs. ctui-wm waits until
+`plasma-plasmashell.service` is stopped. Check:
+
+```sh
+ctui-wm-session status
+busctl --user status org.kde.plasmashell | grep -E '^(PID|Comm)'
+busctl --user status org.freedesktop.Notifications | grep -E '^(PID|Comm)'
+```
+
+Both names should belong to `ctui-wm`. For the keys, run with `-v`: the
+supervisor log then has `took over "activate application launcher"` and
+`took over "show-on-mouse-pos"` lines once it holds the name, and a
+`pressed` line for each press. If a press is logged but nothing opens,
+check that the config has `"launcher"` or `"clipboard"`.
+
+## An app launched from the launcher does nothing
+
+A launch that fails within 10 seconds (non-zero exit or a crash) posts a
+notification "Failed: <name>" with its last line of error output. Without
+a notification server running, that message only reaches the journal:
+`journalctl --user -b | grep -A3 <name>`.
+
+## Icons are missing
+
+Icons need `kiconfinder6` (finding them) and `rsvg-convert` (SVG to PNG).
+Without them, widgets show text labels instead.
+
+## Getting plasmashell back quickly
+
+```sh
+ctui-wm-session plasma
+```
+
+From a text console too (ctrl+alt+F3). See [cutover](cutover.md#going-back).

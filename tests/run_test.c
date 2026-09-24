@@ -142,6 +142,29 @@ int main(void) {
   }
   test_failed();
   test_run();
+
+  char unit[256];
+  CTUI_TEST_ASSERT(ctui_wm_run_scope_name("org.gnome.Nautilus.desktop", 42,
+                                          unit, sizeof unit) == 0 &&
+                       strcmp(unit, "app-ctui\\x2dwm-org.gnome.Nautilus-42."
+                                    "scope") == 0,
+                   "a desktop id names the scope, .desktop dropped");
+  CTUI_TEST_ASSERT(ctui_wm_run_scope_name("xdg-open", 7, unit,
+                                          sizeof unit) == 0 &&
+                       strcmp(unit, "app-ctui\\x2dwm-xdg\\x2dopen-7.scope") ==
+                           0,
+                   "'-' in the app is escaped: it separates the name's parts");
+  CTUI_TEST_ASSERT(ctui_wm_run_scope_name(".hidden tool", 1, unit,
+                                          sizeof unit) == 0 &&
+                       strcmp(unit, "app-ctui\\x2dwm-\\x2ehidden\\x20tool-1."
+                                    "scope") == 0,
+                   "a leading '.' and a space are escaped too");
+  CTUI_TEST_ASSERT(ctui_wm_run_scope_name("", 1, unit, sizeof unit) == 0 &&
+                       strcmp(unit, "app-ctui\\x2dwm-command-1.scope") == 0,
+                   "no app: \"command\"");
+  CTUI_TEST_ASSERT(ctui_wm_run_scope_name("zen", 1, unit, 8) == -1,
+                   "too small a buffer says so");
+
   char cmd[4200];
   snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_dir);
   if (system(cmd) != 0) {

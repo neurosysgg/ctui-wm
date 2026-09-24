@@ -4,6 +4,7 @@
 #include "zone.h"
 
 #include "widgets/art.h"
+#include "widgets/backdrop.h"
 #include "widgets/batview.h"
 #include "widgets/btview.h"
 #include "widgets/clock.h"
@@ -22,6 +23,8 @@
 #include "widgets/volview.h"
 #include "widgets/weather.h"
 #include "widgets/winlist.h"
+
+#include "outputs.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -750,6 +753,88 @@ CTUI_WIDGET *ctui_wm_build(const CTUI_WM_JSON *content, char *err,
   return NULL;
 }
 
+/* --- a screen's backdrop (widgets/backdrop.h) --- */
+
+/* the kitty's color8 (bright black), for the border lines: -1 if it can't
+ * be asked */
+static int kitty_color8(unsigned char rgb[3]) {
+  const char *sock = getenv("KITTY_LISTEN_ON");
+  if (!sock || !*sock) {
+    return -1;
+  }
+  char cmd[4200];
+  snprintf(cmd, sizeof cmd, "kitten @ --to '%s' get-colors 2>/dev/null",
+           sock);
+  FILE *p = popen(cmd, "r");
+  if (!p) {
+    return -1;
+  }
+  char line[256], hex[16];
+  int found = -1;
+  while (fgets(line, sizeof line, p)) {
+    if (found != 0 && sscanf(line, "color8 %15s", hex) == 1) {
+      found = ctui_wm_backdrop_parse_rgb(hex, rgb);
+    }
+  }
+  pclose(p);
+  return found;
+}
+
+static CTUI_WIDGET *build_backdrop(const CTUI_WM_CONFIG *cfg,
+                                   const char *screen,
+                                   const CTUI_WM_ZONE *zone, char *err,
+                                   size_t cap) {
+  const CTUI_WM_JSON *s = zone->content;
+  const CTUI_WM_SCREEN *scr = NULL;
+  for (int i = 0; i < cfg->screen_count && !scr; i++) {
+    scr = strcmp(cfg->screens[i].name, screen) == 0 ? &cfg->screens[i] : NULL;
+  }
+  CTUI_WM_BACKDROP *bd = calloc(1, sizeof(*bd));
+  bd->width = (int)ctui_wm_json_num(ctui_wm_json_get(s, "width"), 1);
+  int gap = (int)ctui_wm_json_num(ctui_wm_json_get(s, "gap"), 64);
+  const char *color = ctui_wm_json_str(ctui_wm_json_get(s, "color"), NULL);
+  if (bd->width < 1 || gap < 0 ||
+      (color && ctui_wm_backdrop_parse_rgb(color, bd->rgb) != 0)) {
+    snprintf(err, cap, "backdrop: \"color\" is \"#rrggbb\", \"width\" "
+                       "at least 1 (px), \"gap\" not negative");
+    free(bd);
+    return NULL;
+  }
+  if (!color && kitty_color8(bd->rgb) != 0) {
+    bd->rgb[0] = bd->rgb[1] = bd->rgb[2] = 0x55;
+  }
+  /* the output, as the supervisor resolved the zones against it */
+  int w = scr ? scr->width : 0, h = scr ? scr->height : 0;
+  bd->scale = 1;
+  if (!w || !h) {
+    CTUI_WM_OUTPUT outs[16];
+    int n = ctui_wm_outputs_query(outs, 16);
+    for (int i = 0; i < n; i++) {
+      if (strcmp(outs[i].name, screen) == 0) {
+        w = outs[i].width;
+        h = outs[i].height;
+        bd->scale = outs[i].scale;
+      }
+    }
+  }
+  if (scr && w && h &&
+      ctui_wm_json_bool(ctui_wm_json_get(s, "borders"), 1)) {
+    CTUI_WM_RECT rects[64];
+    int n = 0;
+    for (int i = 0; i < scr->zone_count && n < 64; i++) {
+      if (!scr->zones[i].backdrop) {
+        rects[n++] = ctui_wm_zone_rect(&scr->zones[i], w, h);
+      }
+    }
+    bd->line_count =
+        ctui_wm_backdrop_lines(rects, n, gap, bd->lines, CTUI_WM_BD_MAX_LINES);
+  }
+  const char *rt = getenv("XDG_RUNTIME_DIR");
+  snprintf(bd->dir, sizeof bd->dir, "%s/ctui-wm", rt && *rt ? rt : "/tmp");
+  snprintf(bd->name, sizeof bd->name, "backdrop-%s", screen);
+  return new_widget(bd, ctui_wm_backdrop_render);
+}
+
 /* --- the zone app --- */
 
 /* the root always fills the whole panel; whatever layout it came with
@@ -826,6 +911,8 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   if (!z) {
     snprintf(err, sizeof err, "ctui-wm: no zone \"%s/%s\" in the config",
              screen, zone);
+  } else if (z->backdrop) {
+    root = build_backdrop(cfg, screen, z, err, sizeof err);
   } else {
     root = ctui_wm_build(z->content, err, sizeof err);
   }

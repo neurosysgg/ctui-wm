@@ -2,6 +2,7 @@
 #define _XOPEN_SOURCE 700
 
 #include "config.h"
+#include "docs.h"
 #include "hub.h"
 #include "mux.h"
 #include "run.h"
@@ -35,23 +36,28 @@ static void usage(FILE *f) {
           "(ditto)\n"
           "       ctui-wm clipboard                      show/hide the "
           "clipboard popup\n"
-          "                                              (bind it to "
-          "Meta+V)\n"
+          "                                              (Meta+V once "
+          "plasmashell is gone)\n"
           "       ctui-wm launcher-popup [-c CONFIG] [-v]\n"
           "                                              the launcher popup "
           "(ditto)\n"
           "       ctui-wm launcher                       show/hide the "
           "launcher\n"
-          "                                              (bind it to "
-          "Meta)\n"
+          "                                              (Meta once "
+          "plasmashell is gone)\n"
           "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME\n"
           "                                              drive a terminal "
           "zone\n"
-          "       ctui-wm run [--name=NAME] -- COMMAND...\n"
+          "       ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...\n"
           "                                              run COMMAND, "
           "notify if it fails\n"
           "                                              quickly (the "
           "launcher uses it)\n"
+          "       ctui-wm docs [--viewer=CMD] [--path] [PAGE]\n"
+          "                                              read the manual "
+          "(PAGE: index,\n"
+          "                                              config, widgets, "
+          "...)\n"
           "\n"
           "CONFIG defaults to $CTUI_WM_CONFIG, else "
           "$XDG_CONFIG_HOME/ctui-wm/config.json.\n"
@@ -119,6 +125,9 @@ int main(int argc, char **argv) {
   }
   if (i < argc && strcmp(argv[i], "run") == 0) {
     return ctui_wm_run_main(argc - 2, argv + 2);
+  }
+  if (i < argc && strcmp(argv[i], "docs") == 0) {
+    return ctui_wm_docs_main(argc - 2, argv + 2);
   }
   if (i < argc && (strcmp(argv[i], "clipboard") == 0 ||
                    strcmp(argv[i], "launcher") == 0)) {

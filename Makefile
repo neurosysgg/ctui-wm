@@ -49,10 +49,18 @@ clean:
 
 PREFIX ?= $(HOME)/.local
 UNIT_DIR ?= $(HOME)/.config/systemd/user
+DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 
+# the binary, the unit, the session switch, the manual (`ctui-wm docs`) and
+# its launcher entry. The config isn't touched (docs/getting-started.md).
 install: ctui-wm
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
+	install -Dm755 contrib/ctui-wm-session $(PREFIX)/bin/ctui-wm-session
 	install -Dm644 contrib/ctui-wm.service $(UNIT_DIR)/ctui-wm.service
+	install -Dm644 contrib/ctui-wm-docs.desktop \
+		$(PREFIX)/share/applications/ctui-wm-docs.desktop
+	rm -rf $(DOC_DIR)
+	install -Dm644 -t $(DOC_DIR) docs/*.md config.example.json
 
 .PHONY: install
 

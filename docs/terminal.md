@@ -1,0 +1,176 @@
+# The terminal zone
+
+A zone whose content is `{"widget": "terminal"}` is a terminal
+multiplexer made of real kitty windows. Its kitty's tabs are the tabs,
+kitty's `splits` layout does the splitting, and a one-line ctui tab strip
+sits on top of every tab in place of kitty's own tab bar. There is no
+state of ctui-wm's own to lose or sync: everything is kitty's. This page
+covers the options, the strip, the default keys, rebinding them, and
+`ctui-wm ctl`. Zones in general are in [config](config.md); the
+launcher's shift+Enter and ctrl+Enter, which use this zone, are in
+[launcher](launcher.md). The manual starts at [index](index.md).
+
+## Setting it up
+
+```jsonc
+"main": {
+  "rect": { "x": "17%", "y": "1.6%", "w": "82.5%", "h": "91%" },
+  "layer": "bottom",
+  "kitty": { "background_opacity": 0.9 },
+  "content": {
+    "widget": "terminal",
+    "shell": "zsh",
+    "active_bg": "green",
+    "keys": { "ctrl+shift+alt+h": "layout halves" },
+  },
+}
+```
+
+Rules:
+
+- `terminal` must be the zone's whole content, not a child of a `column`
+  or `row`.
+- The zone always has a kitty of its own (`"shared": true` is an error).
+  Its remote-control socket is `$XDG_RUNTIME_DIR/ctui-wm/SCREEN.ZONE.sock`
+  (`DP-1.main.sock`).
+- Your kitty.conf applies, overridden by the zone's `"kitty"` options.
+  The supervisor forces `enabled_layouts=splits`, `tab_bar_style=hidden`,
+  `allow_remote_control=socket-only`, `auto_reload_config=-1`, a watcher
+  script, and the key maps below.
+- When the zone restarts, its kitty and every shell in it end. That
+  happens on a config reload that changes anything about this zone (its
+  `content`, `rect`, `layer`, `type`, `reserve` or `kitty`), and after a
+  crash. Edits to other zones don't touch it.
+
+## Options
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `shell` | string | kitty's shell | the program a new tab starts (no arguments). Default: kitty's `shell` setting, which defaults to your login shell. |
+| `rows` | number | `1` | the strip window's height in lines, at least 1. Only the first line is drawn. |
+| `fg`, `bg` | color | `default` | inactive tabs and the `+` |
+| `active_fg` | color | `black` | the active tab |
+| `active_bg` | color | `cyan` | the active tab |
+| `keys` | object | none | `{"KEY": "COMMAND"}`: extra or replaced key bindings, see [keys](#keys) |
+
+## The tab strip
+
+Every tab starts with a strip window: a `ctui-wm zone` process pinned to
+the top `rows` lines of the tab. It shows ` N title ` for each tab
+(`N` counting from 1, the title being the tab's last active window's,
+cut to 24 columns), the active tab in `active_fg`/`active_bg`, then
+` + `. If the tabs don't fit, the strip scrolls so the active tab and
+the `+` stay visible.
+
+Mouse on the strip:
+
+| action | does |
+|---|---|
+| left click on a tab | switch to it (focus goes to its last active window) |
+| middle click on a tab | close the tab and everything in it |
+| left click on ` + ` | new tab |
+| wheel down / up | next / previous tab (wrapping) |
+| click on empty strip | nothing, focus goes back to the tab's window |
+
+The strip keeps its tab in shape:
+
+- A new tab gets a shell under the strip. It starts in the working
+  directory of the window that had focus when the tab was made (else
+  `$HOME`).
+- When the last window in a tab closes, the tab closes. If it was the
+  only tab, a fresh shell starts in it instead, so the zone never goes
+  empty.
+- Focus that lands on the strip (a click, a kitty focus command) goes
+  straight back to the tab's last window. The strip is for clicking, not
+  typing.
+- If something resizes the strip, it pins itself back to `rows` lines.
+
+## Keys
+
+The zone's kitty gets these bindings, each running a `ctui-wm ctl`
+command against the zone:
+
+| key | command | does |
+|---|---|---|
+| ctrl+shift+t | `new-tab` | a new tab, with its strip |
+| ctrl+shift+alt+1 | `layout halves` | split the focused window left / right, 50/50 |
+| ctrl+shift+alt+2 | `layout stack` | split it top / bottom, 50/50 |
+| ctrl+shift+alt+3 | `layout 55/27.5` | split it left / right, the new window on the right with one third |
+| ctrl+shift+alt+4 | `layout quad` | split it into four quarters |
+
+The layouts are the KZones "Docked to Widgets" sub-layouts. They split
+the focused window (not the strip); the new windows start in its working
+directory, and focus stays where it was.
+
+Everything else is kitty's own keys, from kitty's defaults and your
+kitty.conf. With kitty's defaults: ctrl+shift+enter opens a new window
+(a split, in the `splits` layout), ctrl+shift+w closes a window,
+ctrl+shift+left / right switch tabs, ctrl+shift+q closes a tab. Don't use
+kitty's own `new_tab` action: a tab made that way has no strip. The
+default ctrl+shift+t map replaces it for that reason.
+
+### Rebinding
+
+`"keys"` in the terminal widget adds bindings or replaces the defaults.
+The key is in kitty's `map` syntax; the value is a `ctui-wm ctl`
+command; `""` removes a default binding:
+
+```jsonc
+"keys": {
+  "ctrl+shift+alt+h": "layout halves",   // an extra binding
+  "ctrl+shift+alt+1": "",                // drop a default
+  "kitty_mod+n": "new-tab",              // another key for new tabs
+},
+```
+
+Each entry becomes a kitty option
+`map KEY launch --type=background ctui-wm ctl --to=unix:SOCKET COMMAND`.
+The value can only be a `ctl` command. For other kitty actions use
+kitty.conf, or the zone's `"kitty"` object (`"kitty": {"map":
+"ctrl+alt+x close_window"}`; the key may repeat for several maps).
+
+## ctui-wm ctl
+
+```sh
+ctui-wm ctl [--to=unix:SOCKET] [-v] COMMAND [ARG]
+```
+
+Runs one multiplexer action against a terminal zone's kitty. The key
+bindings above use it, and you can script it.
+
+| command | does |
+|---|---|
+| `new-tab` | open a new tab with its strip; its shell starts in the focused window's working directory |
+| `layout NAME` | split the focused window: `halves`, `stack`, `55/27.5` or `quad` |
+
+- `--to=unix:SOCKET`: the zone's socket, e.g.
+  `--to=unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.main.sock`. Only this `=` form
+  is accepted. Without it, `$KITTY_LISTEN_ON` is used, which kitty sets in
+  every window of the zone, so `ctui-wm ctl new-tab` just works from a
+  shell inside it.
+- `-v`: full logging (to `ctui.log` in the current directory).
+- Exit status: 0 on success, 1 if the action failed or kitty didn't
+  answer, 2 for a usage error or an unknown command.
+
+```sh
+ctui-wm ctl --to=unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.main.sock new-tab
+ctui-wm ctl --to=unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.main.sock layout quad
+```
+
+## Driving it with kitten @
+
+The zone is an ordinary kitty with remote control on its socket, so
+`kitten @` works too:
+
+```sh
+kitten @ --to unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.main.sock ls
+```
+
+The strip windows carry the user variable `ctui_wm=strip`; leave them
+alone (closing one leaves its tab without a strip).
+
+## Outside the zone
+
+`ctui-wm zone -c FILE DP-1/main` run in some other terminal shows the
+strip's notice (`not running in this zone's kitty panel`) and does
+nothing else: the strip only works inside its own zone's kitty.

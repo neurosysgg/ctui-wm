@@ -217,6 +217,45 @@ static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
   return 0;
 }
 
+/* a screen's "backdrop" object -> one more zone, "backdrop": the whole
+ * output, below every other zone */
+static int load_backdrop(CTUI_WM_SCREEN *scr, const CTUI_WM_JSON *v,
+                         char *err, size_t cap) {
+  if (!v) {
+    return 0;
+  }
+  if (v->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, cap, "%s: \"backdrop\" must be an object", scr->name);
+    return -1;
+  }
+  for (int z = 0; z < scr->zone_count; z++) {
+    if (strcmp(scr->zones[z].name, "backdrop") == 0) {
+      return zone_err(err, cap, scr->name, "backdrop",
+                      "the name is taken by the screen's \"backdrop\"");
+    }
+  }
+  scr->zones = realloc(scr->zones,
+                       (size_t)(scr->zone_count + 1) * sizeof(*scr->zones));
+  scr->zones[scr->zone_count++] = (CTUI_WM_ZONE){
+      .name = "backdrop",
+      .x = {0, 1},
+      .y = {0, 1},
+      .w = {100, 1},
+      .h = {100, 1},
+      .layer = "background",
+      .type = "desktop",
+      .content = v,
+      .kitty = ctui_wm_json_get(v, "kitty"),
+      .backdrop = 1,
+      .shared = ctui_wm_json_bool(ctui_wm_json_get(v, "shared"), 1)};
+  const CTUI_WM_JSON *kitty = scr->zones[scr->zone_count - 1].kitty;
+  if (kitty && kitty->type != CTUI_WM_JSON_OBJECT) {
+    return zone_err(err, cap, scr->name, "backdrop",
+                    "\"kitty\" must be an object of option overrides");
+  }
+  return 0;
+}
+
 static int load_notifications(CTUI_WM_NOTIFY_CFG *nc, const CTUI_WM_JSON *v,
                               char *err, size_t err_cap) {
   *nc = (CTUI_WM_NOTIFY_CFG){.width = {420, 0},
@@ -421,6 +460,10 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
         return NULL;
       }
     }
+    if (load_backdrop(scr, ctui_wm_json_get(sv, "backdrop"), err, err_cap)) {
+      ctui_wm_config_free(cfg);
+      return NULL;
+    }
   }
 
   if (load_notifications(&cfg->notifications,
@@ -501,6 +544,17 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     ctui_wm_config_free(cfg);
     return NULL;
   }
+  const CTUI_WM_JSON *docs = ctui_wm_json_get(doc, "docs");
+  const CTUI_WM_JSON *viewer = ctui_wm_json_get(docs, "viewer");
+  if ((docs && docs->type != CTUI_WM_JSON_OBJECT) ||
+      (viewer && viewer->type != CTUI_WM_JSON_STRING)) {
+    snprintf(err, err_cap,
+             "%s: \"docs\" must be an object, its \"viewer\" a command",
+             path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+  cfg->docs_viewer = ctui_wm_json_str(viewer, NULL);
 
   ctui_logf(E_INF, "[CTUI_WM:CONFIG] - loaded %s @ tick %d (%d screens)\n",
             path, ctui_tick_advance(), cfg->screen_count);

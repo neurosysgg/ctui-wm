@@ -1,0 +1,565 @@
+# The config file
+
+ctui-wm reads one JSON file. It lists your screens (monitors), the zones on
+each screen, and what each zone shows. Top-level sections next to
+`"screens"` switch on the services plasmashell used to provide:
+notifications, the tray, the OSD, the window list, and so on. This page
+describes the file itself, screens, zones and layout, and gives a short
+entry for every top-level section. The widgets are in
+[widgets](widgets.md), the services in [services](services.md), the
+terminal zone in [terminal](terminal.md) and the launcher in
+[launcher](launcher.md). The command-line tools are in [cli](cli.md). The manual starts at [index](index.md).
+
+## Where the file is
+
+The first of these wins:
+
+1. `-c FILE` or `--config=FILE` on the command line.
+2. `$CTUI_WM_CONFIG`.
+3. `$XDG_CONFIG_HOME/ctui-wm/config.json`.
+4. `~/.config/ctui-wm/config.json`.
+
+A relative path is turned into an absolute one at start, because the
+supervisor changes its working directory and hands the path on to every
+zone. `config.example.json` in the source tree is a full, commented
+example to copy from.
+
+## Syntax
+
+Plain JSON plus two things for hand editing:
+
+- Comments: `// to the end of the line` and `/* block */`, anywhere
+  whitespace is allowed.
+- Trailing commas in arrays and objects.
+
+Object keys keep the order they are written in. That order matters:
+zones start in that order, and children of a `column` or `row` are laid
+out in that order. Duplicate keys are not rejected. A lookup takes the
+first one; only `"kitty"` passes every entry on (see
+[kitty](#kitty)).
+
+A wrong type in an optional setting usually falls back to the default
+without an error: `"step": "5"` (a string) is the same as leaving
+`step` out. Check the result, not only the exit code of
+`ctui-wm check`.
+
+## Checking a config
+
+```sh
+ctui-wm check -c ~/.config/ctui-wm/config.json
+```
+
+This loads the file, validates screens, zones and the top-level sections,
+and prints every zone's resolved rectangle and the kitty command that
+would start it. It exits 1 with a message (JSON errors with line and
+column, others with `screen/zone:`) if something is wrong.
+
+`check` does not build the widgets. An unknown widget name or a bad
+widget option is only found when the zone starts: the zone then shows the
+error in red instead of its content. To see it without the supervisor,
+run the zone in a terminal (Ctrl+C quits):
+
+```sh
+ctui-wm zone -c ~/.config/ctui-wm/config.json DP-1/widgets
+```
+
+When something doesn't show up as expected, see
+[troubleshooting](troubleshooting.md).
+
+Screens that aren't connected are skipped by `check` as by the
+supervisor, so their zones don't show up in the output (see
+[screens](#screens)).
+
+## Reloading
+
+The supervisor re-reads the file on SIGHUP. It does not watch the file.
+
+```sh
+systemctl --user reload ctui-wm     # when it runs as the systemd unit
+kill -HUP <pid>                     # otherwise: the ctui-wm process without a subcommand
+```
+
+Don't use `pkill -HUP ctui-wm`: every zone is also a `ctui-wm` process
+and would get the signal too.
+
+What a reload does:
+
+- If the new file doesn't load, the error goes to the log and the running
+  config stays.
+- A zone keeps running only if it would be started exactly the same way
+  and shows exactly the same content. Anything else restarts it: a change
+  anywhere in its `content` (any widget option), its `rect` (as resolved
+  to pixels), `layer`, `type`, `reserve`, `shared` or its `kitty`
+  options. Editing one zone doesn't touch the others, so the shells in a
+  terminal zone survive edits elsewhere.
+- Shared zones: the shared kitty they live in gets the union of their
+  `kitty` options (see [shared](#shared)). If that set changes (you add,
+  remove or change a `kitty` option on any shared zone), a new shared
+  kitty starts and every zone in it restarts.
+- Zones that are gone from the file stop. New ones start.
+- The outputs are read again, so a monitor plugged in since the last
+  start gets its zones. The supervisor doesn't notice new monitors on its
+  own; reload after plugging one in.
+- Services (the top-level sections) start and stop to match the file.
+  Their settings take effect at once where they are kept in the
+  supervisor (notification `timeout` and `history`, OSD `timeout`,
+  clipboard `history` and `save`, launcher `history`, devices `all`).
+  Popups (notifications, OSD, tray menu, clipboard, launcher) read the
+  file each time they open, so their size, position and colors apply
+  from the next popup on.
+- A zone that crashed 5 times within 5 seconds of starting is left down.
+  A reload tries it again.
+
+A zone reads the file itself whenever it starts. So a zone that restarts
+after a crash already shows the new file's content, even before you
+reload. Its rectangle and kitty options only change with a reload.
+
+## Top-level layout
+
+```jsonc
+{
+  "screens": { ... },          // required
+  "notifications": { ... },    // everything below is optional
+  "tray": { ... },
+  "osd": { ... },
+  "windows": {},
+  "media": {},
+  "volume": {},
+  "network": {},
+  "battery": {},
+  "bluetooth": {},
+  "devices": { ... },
+  "clipboard": { ... },
+  "launcher": { ... },
+  "docs": { ... },
+}
+```
+
+A section that is present (even as `{}`) turns its service on; leaving
+it out turns it off (`docs` only holds settings). Each must be an object. Unknown top-level keys are
+ignored.
+
+## Screens
+
+`"screens"` maps output names to screens. The names are the
+compositor's (`DP-1`, `HDMI-A-1`, `eDP-1`, ...), as `kscreen-doctor -o`
+lists them.
+
+```jsonc
+"screens": {
+  "DP-1": { "zones": { ... } },
+  "HDMI-A-1": { "size": "2560x1440", "zones": { ... } },
+}
+```
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `zones` | object | required | zone name -> zone, see [zones](#zones) |
+| `size` | string `"WxH"` | asked from the compositor | the output's logical size in pixels |
+| `backdrop` | object | none | fill the space around the zones, draw borders between them: see [backdrop](#backdrop) |
+
+Without `size`, the supervisor asks `kscreen-doctor -j` for every enabled
+output's logical size (mode size divided by scale, swapped when rotated).
+A screen that isn't connected, or whose size isn't known, is skipped with
+a warning in the log; the rest start normally. With `size` the screen is
+never asked about, so its zones start even if the output is missing.
+Percent lengths are resolved against this size.
+
+## backdrop
+
+Without plasmashell's desktop behind them, the space between and around
+zones is the compositor's bare background, which is black on KWin. A
+screen's `"backdrop"` fixes that. It is one more zone, named `backdrop`,
+that covers the whole output on the `background` layer, below everything
+else. Its cells are kitty's background colour. Where two zones face each
+other across a gap, it draws a thin line down the middle of that gap,
+along the stretch where they overlap. It's like kitty's
+`draw_minimal_borders`, but between zones: there are no lines along the
+screen's edges, and lines that run into a crossing line are extended to
+meet it. The lines are pixel-exact kitty images, so they fit in gaps
+narrower than a cell.
+
+```jsonc
+"DP-1": {
+  "backdrop": {},                              // fill + borders, defaults
+  // "backdrop": { "color": "#515053", "width": 2, "gap": 32 },
+  // "backdrop": { "borders": false },         // just the fill
+  "zones": { ... },
+}
+```
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `color` | string `"#rrggbb"` | kitty's `color8` (bright black) | the lines' colour |
+| `width` | number | 1 | line width in device pixels |
+| `gap` | number | 64 | the widest gap, in logical px, that still gets a line |
+| `borders` | bool | true | false: only the fill |
+| `shared` | bool | true | as for any zone, see [shared](#shared) |
+| `kitty` | object | none | as for any zone, see [kitty](#kitty) |
+
+The lines are worked out from the zones' rects when the backdrop starts.
+A reload that changes any zone on the screen restarts the backdrop too, so
+its lines follow. A zone of your own can't be called `backdrop` on a
+screen that has one. It costs one os-panel in the shared kitty, about
+4 MB.
+
+## Zones
+
+A zone is one rectangle on one screen: a layer-shell surface with one
+piece of content. The zone's name is its key in `"zones"`; it names the
+zone in logs, sockets and commands as `SCREEN/ZONE` (`DP-1/widgets`).
+
+```jsonc
+"widgets": {
+  "rect": { "x": "0.4%", "y": "1.6%", "w": "16.2%", "h": "91%" },
+  "layer": "bottom",
+  "content": { "widget": "clock", "format": "%H:%M" },
+}
+```
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `rect` | object | required | where the zone is, see [rect](#rect) |
+| `content` | object | required | a widget: `{"widget": NAME, ...options}` |
+| `layer` | string | `"bottom"` | `background`, `bottom`, `top` or `overlay` |
+| `type` | string | by layer | `desktop`, `dock` or `normal` |
+| `reserve` | bool | `false` | keep maximized windows out of the zone; edge zones only |
+| `kitty` | object | none | kitty options for this zone, see [kitty](#kitty) |
+| `shared` | bool | `true`, `false` for terminal zones | run in the shared kitty, see [shared](#shared) |
+
+## rect
+
+Two forms.
+
+A free rectangle, all four keys required:
+
+```jsonc
+"rect": { "x": "17%", "y": "1.6%", "w": "82.5%", "h": "91%" }
+```
+
+An edge strip, full width (top, bottom) or full height (left, right):
+
+```jsonc
+"rect": { "edge": "top", "height": "28px" }
+"rect": { "edge": "left", "width": "20%" }
+```
+
+`top` and `bottom` need `height`; `left` and `right` need `width`. Other
+keys are ignored when `edge` is set.
+
+Lengths:
+
+| form | meaning |
+|---|---|
+| `"28px"`, `"28"`, `28` | logical pixels |
+| `"17%"` | percent of the output's logical width (for `x`, `w`, `width`) or height (for `y`, `h`, `height`); at most 100 |
+
+Negative values are rejected. Fractions are fine (`"0.4%"`, `"12.5px"`);
+the result is rounded to whole pixels. Rectangles may overlap; nothing
+checks that they fit the screen.
+
+## layer
+
+The layer-shell layer, from the bottom up: `background`, `bottom`, `top`,
+`overlay`. Windows sit between `bottom` and `top`: desktop zones
+(widgets, a terminal you use like a desktop) go in `bottom`, bars and
+docks that must stay visible over windows go in `top`.
+
+Avoid `background` while plasmashell runs: its wallpaper is a background
+surface too and covers background zones whenever it (re)starts.
+
+## type
+
+What KWin treats the zone's surface as:
+
+| type | behaviour |
+|---|---|
+| `desktop` | part of the desktop: survives Show Desktop (Meta+D), not in Alt+Tab. Default on `background` and `bottom`. |
+| `dock` | a panel: survives Show Desktop, not in Alt+Tab. Default on `top` and `overlay`. |
+| `normal` | an ordinary window to KWin: Show Desktop hides it. |
+
+## reserve
+
+`"reserve": true` makes the zone an exclusive zone, like a Plasma panel:
+maximized windows stay out of it. Layer-shell can only reserve along an
+edge, so this needs the edge form of `rect`; a free rectangle with
+`reserve` is a config error. Edge zones without `reserve` reserve
+nothing.
+
+## content
+
+Every zone shows exactly one widget, which can be a `column` or `row`
+holding more. The object has a `"widget"` name and that widget's options:
+
+```jsonc
+"content": { "widget": "weather", "location": "Berlin", "days": 3 }
+```
+
+All widgets and their options are in [widgets](widgets.md). A
+`"terminal"` widget must be the zone's whole content (not inside a
+`column` or `row`); see [terminal](terminal.md).
+
+## column and row
+
+Layout containers. `column` stacks its children top to bottom, `row` puts
+them left to right. They nest.
+
+```jsonc
+"content": {
+  "widget": "column",
+  "children": [
+    { "widget": "clock", "format": "%a %d %b  %H:%M", "size": 3 },
+    { "widget": "windowlist", "size": "45%" },
+    { "widget": "notifications" },
+    { "widget": "row", "size": 1, "children": [
+      { "widget": "clock", "format": "%H:%M", "size": 6 },
+      { "widget": "tray", "align": "right" },
+    ] },
+  ],
+}
+```
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `children` | array of widgets | required, not empty | the contents, in order |
+
+Each child can have a `"size"`, along the container's direction (rows in
+a `column`, columns in a `row`):
+
+| `size` | meaning |
+|---|---|
+| `3` or `"3"` | exactly 3 cells (rows or columns). `"3px"` means the same: cells, not pixels. |
+| `"40%"` | a share of what the fixed-size children leave |
+| missing | an even share of whatever the percentages leave |
+
+Fixed sizes are handed out first, in order; if they don't fit, the later
+ones get less, down to nothing. The rest goes to the percent and unsized
+children in proportion. Percentages are weights: if they add up to less
+than 100 and there are no unsized children, they are scaled up to fill
+the space; unsized children then share `100% - sum`. If the percentages
+add up to 100 or more, unsized children get almost nothing. If nothing is
+flexible, the last child takes the leftover.
+
+A cell is one character cell of the zone's kitty, so its pixel size comes
+from the font (`font_size` in `"kitty"`, or your kitty.conf).
+
+## kitty
+
+`"kitty"` passes kitty options to the zone's kitty, each as
+`-o name=value`, overriding kitty.conf:
+
+```jsonc
+"kitty": {
+  "font_size": 11,
+  "background_opacity": 0.85,
+  "symbol_map": "U+2600-U+2601,U+26C8,U+1F324-U+1F32B Noto Sans Symbols 2",
+}
+```
+
+| value | becomes |
+|---|---|
+| string | `name=string` |
+| number | `name=number` |
+| `true` / `false` | `name=yes` / `name=no` |
+
+Arrays and objects become an empty value; don't use them. Every entry is
+passed, so a key may repeat (`"map"` twice binds two keys). The
+supervisor always adds `allow_remote_control=socket-only` and
+`auto_reload_config=-1`, and for a terminal zone `enabled_layouts=splits`,
+`tab_bar_style=hidden`, a `watcher` and its key maps; don't override
+those.
+
+For a shared zone these options apply to the whole shared kitty, see
+below. `ctui-wm check` prints the resulting command lines.
+
+## shared
+
+Widget zones share kitty processes. The supervisor starts a hidden
+`kitten panel` and opens each shared zone in it as its own layer-shell
+surface (an os-panel). That costs about 4 MB per zone, instead of about
+80 MB for a kitty of its own.
+
+- A shared kitty gets the union of its zones' `"kitty"` options, so an
+  option set on one shared zone applies to all zones in that kitty.
+- A zone whose options conflict with a shared kitty's (the same option, a
+  different value) goes into another shared kitty, or a new one.
+- If a shared kitty crashes, all its zones go down and come back with it.
+- `"shared": false` gives a zone a kitty of its own: its options stay its
+  own, and it doesn't go down with the shared kitty.
+- `terminal` zones always have their own kitty (tabs, layouts and keys
+  belong to that kitty). `"shared": true` on one is a config error.
+
+Notification popups, the OSD, tray menus and the keyboard popups
+(clipboard, launcher) open as extra os-panels inside a running zone's
+kitty, a shared one if there is one on that screen. They need at least
+one running zone on their screen.
+
+To read a shared zone's text for debugging, use the shared kitty's socket
+(`ctui-wm check` prints it) with the zone's user variable:
+
+```sh
+kitten @ --to unix:$XDG_RUNTIME_DIR/ctui-wm/host-XXXXXXXX.sock get-text \
+  --match var:ctui_wm_zone=DP-1/widgets
+```
+
+A zone with a kitty of its own listens on
+`$XDG_RUNTIME_DIR/ctui-wm/SCREEN.ZONE.sock`.
+
+## Colors
+
+Widgets take colors by name. Only these names exist; they are the
+terminal's palette colors, so your kitty theme decides what they look
+like:
+
+`default`, `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`,
+`white`
+
+An unknown name (including `#rrggbb`) silently gives the option's default.
+
+## notifications
+
+Present: ctui-wm is the notification server
+(`org.freedesktop.Notifications`), shows popups, and feeds
+`notifications` widgets. Details in [services](services.md).
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `screen` | string | a screen with a running zone | where popups appear (top right) |
+| `width` | length | `420px` | popup width; `%` of the output's width |
+| `margin` | length | `12px` | distance from the top and right edges; `%` of the output's width |
+| `timeout` | number (ms) | `5000` | how long a popup stays when the app doesn't say; `0` = until dismissed. Critical ones always stay. |
+| `history` | number | `50` | notifications kept, at least 1 |
+| `body_lines` | number | `4` | body lines per popup card |
+| `max_lines` | number | `30` | the popup's height limit, in rows |
+| `fg`, `meta_fg`, `button_fg`, `button_bg` | color | see [widgets](widgets.md) | popup colors, as for the `notifications` widget |
+
+## tray
+
+Present: ctui-wm is a system tray host for `tray` widgets. Its only key
+is the menu popup's colors:
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `menu` | object | none | `{"fg", "bg", "sel_fg", "sel_bg", "dim_fg"}`: the tray menu's colors |
+
+Menu color defaults: `fg` and `bg` `default`, `sel_fg` `black`,
+`sel_bg` `cyan`, `dim_fg` `blue` (separators and disabled entries). See
+[services](services.md).
+
+## osd
+
+Present: ctui-wm shows the volume, brightness and keyboard-layout OSD
+that KDE's background services ask plasmashell for. Only active while
+plasmashell's systemd unit is down. See [services](services.md).
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `screen` | string | a screen with a running zone | where it appears (bottom center) |
+| `width` | length | `400px` | width; `%` of the output's width |
+| `margin` | length | `12%` | distance from the bottom edge; `%` of the output's height |
+| `timeout` | number (ms) | `1500` | how long it stays, at least 100 |
+| `fg`, `bg` | color | `default` | text and background |
+| `bar_fg` | color | `cyan` | the bar's filled part |
+| `dim_fg` | color | `default` | the bar's empty part |
+
+## windows
+
+`"windows": {}`: run the KWin bridge (a KWin script) that `windowlist` and
+`tasks` widgets show, and that the launcher's ctrl+Enter uses. No keys.
+See [services](services.md).
+
+## media
+
+`"media": {}`: follow MPRIS media players for `media` widgets. No keys.
+
+## volume
+
+`"volume": {}`: follow audio devices and streams through `pactl` for
+`volume` widgets. No keys.
+
+## network
+
+`"network": {}`: follow NetworkManager (system bus) for `network`
+widgets. No keys.
+
+## battery
+
+`"battery": {}`: follow UPower, power-profiles-daemon and powerdevil
+(brightness, the sleep block) for `battery` widgets. No keys.
+
+## bluetooth
+
+`"bluetooth": {}`: follow bluez (system bus) for `bluetooth` widgets. No
+keys.
+
+## devices
+
+Present: follow UDisks2 (system bus) for `devices` widgets, and (with
+`"notifications"` on) post a note when a drive is plugged in.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `all` | bool | `false` | also list filesystems on fixed disks, except the ones the system mounted (anything mounted outside `/run/media` and `/media`) |
+
+## clipboard
+
+Present: keep a clipboard history (klipper's job) for `clipboard`
+widgets and the Meta+V popup. See [services](services.md).
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `history` | number | `50` | entries kept, at least 1 |
+| `save` | bool | `true` | keep the history in `~/.local/state/ctui-wm/clipboard.json` across restarts |
+| `screen` | string | a screen with a running zone | where the popup appears |
+| `width` | length | `600px` | popup width; `%` of the output's width |
+| `lines` | number | `16` | popup height in rows, at least 3 |
+| `popup` | object | none | the popup's widget options (colors, `title`, `empty`), as for the `clipboard` widget |
+
+If `popup` is missing, the popup takes those options from the
+`clipboard` object itself. If it is present, only `popup` counts.
+
+## launcher
+
+Present: enable the launcher popup (`ctui-wm launcher`) and pinned apps
+in `tasks` widgets. All keys are in [launcher](launcher.md).
+
+| key | type | default |
+|---|---|---|
+| `screen` | string | a screen with a running zone |
+| `width` | length | `720px` |
+| `lines` | number | `14` (at least 3) |
+| `zone` | string `"SCREEN/ZONE"` | the first `terminal` zone |
+| `pinned` | array of app ids | `[]` |
+| `history` | number | `200` (at least 1) |
+| `zsh` | bool | `true` |
+| `popup` | object | colors and `hints` |
+
+## docs
+
+Settings for `ctui-wm docs`, which opens this manual in a terminal
+viewer (see [cli](cli.md)). Unlike the sections above it switches no
+service on.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `viewer` | string | the first installed of `frogmouth`, `glow -p`, `bat`, `less` | a shell command; the page's path is appended |
+
+```jsonc
+"docs": { "viewer": "glow -p" },
+```
+
+## Files and directories
+
+| path | what |
+|---|---|
+| `$XDG_CONFIG_HOME/ctui-wm/config.json` | the config |
+| `$XDG_STATE_HOME/ctui-wm/` (`~/.local/state/ctui-wm/`) | the supervisor's working directory and `ctui.log`; one subdirectory per zone (`DP-1.widgets/ctui.log`) and per popup kind (`popup/`, `osd/`, `menu/`, `clip-popup/`, `launcher-popup/`) |
+| `~/.local/state/ctui-wm/clipboard.json` | the clipboard history (mode 0600) |
+| `~/.local/state/ctui-wm/launcher.json` | the launcher history |
+| `$XDG_CACHE_HOME/ctui-wm/icons/` | icon PNGs (converted SVGs, tray pixmaps) |
+| `$XDG_CACHE_HOME/ctui-wm/art/` | `art` images converted to PNG |
+| `$XDG_CACHE_HOME/ctui-wm/zcompdump` | the launcher's zsh completion dump |
+| `$XDG_RUNTIME_DIR/ctui-wm/` | sockets (`hub.sock`, `SCREEN.ZONE.sock`, `host-*.sock`), `watcher.py`, `kwin-bridge.js`, `zsh/` |
+
+Pass `-v` to the supervisor for full logging (it passes `-v` on to the
+zones). See [cli](cli.md).

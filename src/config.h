@@ -36,6 +36,9 @@ typedef struct {
                       * windows, dock above them */
   const CTUI_WM_JSON *content; /* {"widget": ..., settings...} */
   const CTUI_WM_JSON *kitty;   /* optional {"option": value} -> -o */
+  int backdrop; /* the screen's "backdrop" (content = its settings, no
+                 * "widget"): the whole output on the background layer,
+                 * zone borders drawn in the gaps (widgets/backdrop.h) */
   int shared; /* an os-panel in a kitty shared with the other shared zones
                * that have the same "kitty" options (~4 MB), instead of a
                * `kitten panel` of its own (~80 MB). Default: on, except
@@ -120,6 +123,9 @@ typedef struct {
   int devices, devices_all;
   CTUI_WM_CLIPBOARD_CFG clipboard;
   CTUI_WM_LAUNCHER_CFG launcher;
+  /* a top-level "docs" object's "viewer": the command `ctui-wm docs`
+   * opens a page with (docs.h); NULL = the first one installed */
+  const char *docs_viewer;
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;

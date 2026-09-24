@@ -1,0 +1,47 @@
+# ctui-wm manual
+
+ctui-wm replaces plasmashell with **zones**: rectangles on each monitor,
+each one a kitty layer-shell surface running a small ctui program. Zones
+hold widgets (clock, window list, notifications, volume, ...), a terminal
+multiplexer made of real kitty windows, or art. A supervisor process starts
+the zones, restarts them when they crash, and provides the desktop services
+plasmashell used to: notifications, the system tray, the OSD, the clipboard
+history, the launcher.
+
+You're reading this with `ctui-wm docs`. Open it from the launcher (Meta,
+type `manual`, Enter). It opens in a new tab of the terminal zone, and you
+can keep your config open in the tab next to it.
+
+## Pages
+
+- [Getting started](getting-started.md): install, first config, reload,
+  where the logs are.
+- [Switching from plasmashell](cutover.md): turning plasmashell off and
+  ctui-wm on, the keys that carry over, and going back.
+- [The config file](config.md): screens, zones, rects, layers, and every
+  top-level section.
+- [Widgets](widgets.md): every widget and its options.
+- [Services](services.md): notifications, tray, OSD, clipboard, devices,
+  windows, media, and what each needs.
+- [The terminal zone](terminal.md): the multiplexer, its tab strips and
+  keys, `ctui-wm ctl`.
+- [The launcher](launcher.md): the Meta popup, completion, pinned apps.
+- [Command line](cli.md): every `ctui-wm` subcommand.
+- [Troubleshooting](troubleshooting.md): when something doesn't show up.
+
+## Quick reference
+
+| Do this | How |
+|---|---|
+| Edit the config | `~/.config/ctui-wm/config.json` |
+| Check it before applying | `ctui-wm check` |
+| Apply it | `systemctl --user reload ctui-wm` |
+| Read a page directly | `ctui-wm docs widgets` |
+| Open the launcher | Meta (or Alt+F1) |
+| Clipboard history | Meta+V |
+| New terminal tab | ctrl+shift+t in the terminal zone |
+| Back to plasmashell | `ctui-wm-session plasma` |
+| Logs | `journalctl --user -u ctui-wm`, `~/.local/state/ctui-wm/*/ctui.log` |
+
+A fully commented example config is next to this manual:
+`config.example.json` (`ctui-wm docs --path` prints the directory).

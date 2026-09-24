@@ -12,6 +12,7 @@
 #include <string.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
+#include <systemd/sd-bus.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -51,6 +52,119 @@ int ctui_wm_run_failed(int status, long lived_ms, const char *name,
     snprintf(body, body_cap, "%c%s.", why[0] - 'a' + 'A', why + 1);
   }
   return 1;
+}
+
+int ctui_wm_run_scope_name(const char *app, long pid, char *out, size_t cap) {
+  size_t len = strlen(app);
+  if (len > 8 && strcmp(app + len - 8, ".desktop") == 0) {
+    len -= 8;
+  }
+  /* systemd's unit name escaping; '-' separates the name's parts */
+  char esc[128];
+  size_t n = 0;
+  for (size_t i = 0; i < len && n + 5 < sizeof esc; i++) {
+    unsigned char c = (unsigned char)app[i];
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+        (c >= '0' && c <= '9') || c == '_' || c == ':' || (c == '.' && i)) {
+      esc[n++] = (char)c;
+    } else {
+      n += (size_t)snprintf(esc + n, sizeof esc - n, "\\x%02x", c);
+    }
+  }
+  esc[n] = '\0';
+  int w = snprintf(out, cap, "app-ctui\\x2dwm-%s-%ld.scope",
+                   n ? esc : "command", pid);
+  return w > 0 && (size_t)w < cap ? 0 : -1;
+}
+
+/* whether /proc/self/cgroup names unit */
+static int in_unit(const char *unit) {
+  FILE *f = fopen("/proc/self/cgroup", "r");
+  if (!f) {
+    return 0;
+  }
+  char line[4096];
+  int in = 0;
+  while (!in && fgets(line, sizeof line, f)) {
+    in = strstr(line, unit) != NULL;
+  }
+  fclose(f);
+  return in;
+}
+
+/* whether we're in ctui-wm's own service's cgroup (ctui-wm*.service),
+ * the one place its stop would take us down with it */
+static int in_ctui_wm_service(void) {
+  FILE *f = fopen("/proc/self/cgroup", "r");
+  if (!f) {
+    return 0;
+  }
+  char line[4096];
+  int in = 0;
+  while (!in && fgets(line, sizeof line, f)) {
+    line[strcspn(line, "\n")] = '\0';
+    const char *last = strrchr(line, '/');
+    last = last ? last + 1 : line;
+    size_t n = strlen(last);
+    in = strncmp(last, "ctui-wm", 7) == 0 && n > 8 &&
+         strcmp(last + n - 8, ".service") == 0;
+  }
+  fclose(f);
+  return in;
+}
+
+/* moves us into a transient scope unit of our own (see run.h); quietly
+ * nothing outside ctui-wm's service */
+static void own_scope(const char *app) {
+  char unit[256];
+  if (!in_ctui_wm_service() ||
+      ctui_wm_run_scope_name(app, (long)getpid(), unit, sizeof unit) != 0) {
+    return;
+  }
+  const char *rt = getenv("XDG_RUNTIME_DIR");
+  char addr[4096 + 64];
+  snprintf(addr, sizeof addr, "unix:path=%s/systemd/private", rt ? rt : "");
+  /* the manager's own socket, as systemctl --user uses: there even when
+   * $DBUS_SESSION_BUS_ADDRESS is a private test bus */
+  sd_bus *bus = NULL;
+  sd_bus_message *m = NULL, *reply = NULL;
+  sd_bus_error err = SD_BUS_ERROR_NULL;
+  int r = rt && *rt ? sd_bus_new(&bus) : -ENOENT;
+  if (r >= 0) {
+    r = sd_bus_set_address(bus, addr);
+  }
+  if (r >= 0) {
+    r = sd_bus_start(bus);
+  }
+  if (r >= 0) {
+    r = sd_bus_message_new_method_call(
+        bus, &m, "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
+        "org.freedesktop.systemd1.Manager", "StartTransientUnit");
+  }
+  if (r >= 0) {
+    r = sd_bus_message_append(
+        m, "ssa(sv)a(sa(sv))", unit, "fail", 4, "PIDs", "au", 1,
+        (uint32_t)getpid(), "Slice", "s", "app.slice", "CollectMode", "s",
+        "inactive-or-failed", "Description", "s", "Launched by ctui-wm", 0);
+  }
+  if (r >= 0) {
+    r = sd_bus_call(bus, m, 0, &err, &reply);
+  }
+  if (r < 0) {
+    fprintf(stderr, "ctui-wm run: no scope of its own (%s), staying in "
+                    "ctui-wm's cgroup\n",
+            err.message ? err.message : strerror(-r));
+  } else {
+    /* the move happens when the job runs: before forking, or COMMAND
+     * stays behind */
+    for (int i = 0; i < 200 && !in_unit(unit); i++) {
+      nanosleep(&(struct timespec){.tv_nsec = 5000000}, NULL);
+    }
+  }
+  sd_bus_error_free(&err);
+  sd_bus_message_unref(reply);
+  sd_bus_message_unref(m);
+  sd_bus_flush_close_unref(bus);
 }
 
 static void notify(const char *summary, const char *body) {
@@ -129,22 +243,28 @@ static void exit_seen(pid_t pid, int *status, long started, const char *name,
 }
 
 int ctui_wm_run_main(int argc, char **argv) {
-  const char *name = NULL;
+  const char *name = NULL, *app = NULL;
   int i = 0;
   for (; i < argc && strcmp(argv[i], "--") != 0; i++) {
     if (strncmp(argv[i], "--name=", 7) == 0) {
       name = argv[i] + 7;
+    } else if (strncmp(argv[i], "--app=", 6) == 0) {
+      app = argv[i] + 6;
     } else {
-      fprintf(stderr, "usage: ctui-wm run [--name=NAME] -- COMMAND...\n");
-      return 2;
+      break;
     }
   }
-  if (i + 1 >= argc) {
-    fprintf(stderr, "usage: ctui-wm run [--name=NAME] -- COMMAND...\n");
+  if (i + 1 >= argc || strcmp(argv[i], "--") != 0) {
+    fprintf(stderr,
+            "usage: ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...\n");
     return 2;
   }
   char **cmd = argv + i + 1;
   name = name && *name ? name : cmd[0];
+  if (!app || !*app) {
+    app = strrchr(cmd[0], '/') ? strrchr(cmd[0], '/') + 1 : cmd[0];
+  }
+  own_scope(app);
 
   int p[2];
   if (pipe2(p, O_CLOEXEC) != 0) {

@@ -120,6 +120,7 @@ static void apply_all(SUPER *sv) {
   ctui_wm_super_devices_apply(sv);
   ctui_wm_super_clip_apply(sv);
   ctui_wm_super_launcher_apply(sv);
+  ctui_wm_super_plasma_apply(sv);
 }
 
 int ctui_wm_super_run(const char *config_path, int verbosity) {
@@ -393,6 +394,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   ctui_wm_menu_free(&sv.menu);
   if (sv.tray_on) {
     ctui_wm_tray_free(&sv.tray);
+  }
+  if (sv.plasma_on) {
+    ctui_wm_plasma_free(&sv.plasma);
   }
   if (sv.osd_on) {
     ctui_wm_osd_free(&sv.osd);

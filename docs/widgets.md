@@ -1,0 +1,532 @@
+# Widgets
+
+A zone's `"content"` is one widget: `{"widget": NAME, ...options}`. This
+page lists every widget, its options with their defaults, what the mouse
+does, and which top-level service it needs. Most widgets that show system
+state have two layouts: a compact one-row form for bars, and a full form
+when they get two or more rows. How zones and `column`/`row` work, the
+`"size"` key of children, and the color names are in
+[config](config.md). The services behind the widgets are in
+[services](services.md). The `terminal` widget has its own page,
+[terminal](terminal.md). The manual starts at [index](index.md).
+
+## Common rules
+
+- Colors are names: `default`, `black`, `red`, `green`, `yellow`, `blue`,
+  `magenta`, `cyan`, `white`. Anything else gives the option's default.
+- A widget that shows a service's state gets it from the supervisor. If
+  its top-level section is missing (`"media": {}` for `media`, ...), or
+  the supervisor isn't running, it shows its `empty` text or stays blank.
+- Widgets react to the mouse only. The keyboard is not used in zones
+  (the popups are the exception). The wheel scrolls lists, or does
+  what the widget's section says.
+- Icons (tray, window list, tasks, launcher) are kitty images drawn as two
+  text cells. They need kitty's graphics, `kiconfinder6` and
+  `rsvg-convert`; without an icon the widget shows text.
+- A widget option that is wrong (`"units": "kelvin"`) or a widget name
+  that doesn't exist makes the zone show the error in red instead.
+  `ctui-wm check` doesn't catch these; run `ctui-wm zone -c FILE
+  SCREEN/ZONE` in a terminal to see them.
+
+Widget list: [clock](#clock), [label](#label), [text](#text),
+[column and row](#column-and-row), [windowlist](#windowlist),
+[tasks](#tasks), [notifications](#notifications), [tray](#tray),
+[media](#media), [volume](#volume), [network](#network),
+[battery](#battery), [bluetooth](#bluetooth), [devices](#devices),
+[clipboard](#clipboard), [weather](#weather), [art](#art),
+[terminal](#terminal).
+
+## clock
+
+The current time, formatted with `strftime(3)`, centered in the widget.
+It updates every second. Needs nothing.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `format` | string | `"%H:%M:%S"` | a `strftime` format; the result is cut to 63 bytes |
+| `fg` | color | `default` | |
+| `bg` | color | `default` | |
+
+```jsonc
+{ "widget": "clock", "format": "%a %d %b  %H:%M", "fg": "cyan", "size": 3 }
+```
+
+## label
+
+One line of fixed text, centered both ways, cut to the width. Needs
+nothing.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `text` | string | required | the text |
+| `fg`, `bg` | color | `default` | |
+
+```jsonc
+{ "widget": "label", "text": "DP-1", "fg": "blue", "size": 1 }
+```
+
+## text
+
+Fixed text, word-wrapped at spaces, from the top. `\n` starts a new line.
+Lines past the bottom are cut. Needs nothing.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `text` | string | required | the text |
+| `align` | string | `"left"` | `"center"` centers each line; anything else is left |
+| `fg`, `bg` | color | `default` | |
+
+```jsonc
+{ "widget": "text", "text": "Notes:\nbackup on Friday", "align": "center" }
+```
+
+## column and row
+
+Layout containers: `column` stacks `children` top to bottom, `row` puts
+them left to right. Each child can have a `"size"`: a number of cells
+(`3`) or a percentage (`"40%"`); children without one share the rest.
+The full rules are in [config](config.md#column-and-row).
+
+```jsonc
+{ "widget": "row", "children": [
+  { "widget": "clock", "format": "%H:%M", "size": 7 },
+  { "widget": "tray", "align": "right" },
+] }
+```
+
+## windowlist
+
+The taskbar windows KWin knows (normal windows that don't skip the
+taskbar), one per row, under a title row with their count. The active
+window is highlighted, minimized ones are dimmed. With `icons` on, each
+row starts with the app's icon. Needs `"windows": {}`.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `screen` | string | `"all"` | `"all"`, `"this"` (the zone's own output) or an output name: only windows on that output |
+| `desktop` | string | `"current"` | `"current"` (the current virtual desktop) or `"all"` |
+| `title` | string | `"windows"` | the title row's text; `""` drops the row |
+| `icons` | bool | `true` | the app's icon in front of the caption |
+| `label` | string | `"caption"` | checked (`caption`, `class`, `icon`) but unused here; see `tasks` |
+| `fg`, `bg` | color | `default` | normal windows |
+| `active_fg` | color | `black` | the active window |
+| `active_bg` | color | `cyan` | the active window's row |
+| `dim_fg` | color | `blue` | minimized windows |
+| `title_fg` | color | `blue` | the title row |
+
+Mouse: left click activates a window, or minimizes it if it's the active
+one. Middle click closes it. Right click minimizes it. The wheel scrolls
+the list.
+
+```jsonc
+{ "widget": "windowlist", "screen": "this", "title": "", "size": "45%" }
+```
+
+## tasks
+
+The same windows as a dock row: one ` icon label ` entry per window,
+vertically centered, with `+N` at the end for the windows that don't
+fit. The launcher's pinned apps come first, in their order: a running
+one as its windows, one that isn't running as a dimmed entry that starts
+it on a click. Needs `"windows": {}`; the pinned apps also need
+`"launcher"` with `"pinned"` (see [launcher](launcher.md)).
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `label` | string | `"caption"` | `"caption"` (window title), `"class"` (app class), or `"icon"` (the icon alone, like Plasma's icon task manager; the class for a window without an icon) |
+| `max_width` | number | `24` | columns per label, at least 1 |
+| `icons` | bool | `true` | show app icons |
+| `pinned` | bool | `true` | show the launcher's pinned apps |
+| `screen`, `desktop` | string | `"all"`, `"current"` | filters, as for `windowlist` |
+| `fg`, `bg`, `active_fg`, `active_bg`, `dim_fg` | color | as for `windowlist` | |
+
+Mouse: as in `windowlist` (left = activate or minimize, middle = close,
+right = minimize), except the wheel: down activates the next window,
+up the previous one (wrapping; pinned entries that aren't running are
+skipped). A left click on a dimmed pinned entry starts the app; other
+buttons do nothing there.
+
+```jsonc
+{ "widget": "tasks", "label": "icon", "max_width": 30 }
+```
+
+## notifications
+
+The notification history, newest first, as cards: summary and
+`app time` on the first row (critical notifications' summaries in red),
+then up to `body_lines` rows of body (cut with `…`), then the action
+buttons. A header row shows `Notifications (N)` and a ` clear ` button,
+then a separator. `nothing new` when empty, `Notifications (offline)`
+without a supervisor. Needs `"notifications"`.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `body_lines` | number | `2` | body rows per card (0 = none) |
+| `max_lines` | number | `30` | only used by the popup (its height limit) |
+| `fg` | color | `default` | summary and body |
+| `meta_fg` | color | `cyan` | header, app and time, separators |
+| `button_fg` | color | `black` | action buttons and ` clear ` |
+| `button_bg` | color | `cyan` | action buttons and ` clear ` |
+
+There is no `bg` option; the background is the terminal's. The popups
+use the same card layout with the top-level `"notifications"` object's
+settings (there `body_lines` defaults to 4); see
+[services](services.md).
+
+Mouse: left click on a card runs the notification's default action (if
+it has one), on a button that button's action. Middle or right click
+dismisses the notification for good. ` clear ` dismisses all. The wheel
+scrolls one card at a time.
+
+```jsonc
+{ "widget": "notifications", "body_lines": 3, "size": "30%" }
+```
+
+## tray
+
+The system tray as one row, vertically centered: each item's icon, or
+its title (else its id) cut to `max_width` columns. A label asking for
+attention is drawn in `attention_fg`. Items that don't fit are left out
+whole. Needs `"tray": {}`.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `align` | string | `"left"` | `"right"` packs the items against the right edge |
+| `icons` | bool | `true` | `false`: labels only |
+| `max_width` | number | `12` | columns per label, at least 1 |
+| `labels` | object | none | `{"<item id>": "text"}`: rename an item's label; `""` hides the item |
+| `passive` | bool | `false` | also show items in Passive status |
+| `fg`, `bg` | color | `default` | |
+| `attention_fg` | color | `red` | labels of items that need attention |
+
+A renamed item still shows its icon when it has one; the new label is
+used where there's no icon or with `"icons": false`. Item ids are in the
+supervisor's log (`-v`).
+
+Mouse: left click = the item's Activate (or its menu, for items that are
+only a menu), middle = SecondaryActivate, right = the item's menu (a
+ctui-wm popup; see [services](services.md)), wheel = Scroll.
+
+```jsonc
+{ "widget": "tray", "align": "right",
+  "labels": { "Mullvad VPN_status_icon_1": "VPN", "chrome_status_icon_1": "" } }
+```
+
+## media
+
+One MPRIS media player: by default the one that most recently started
+playing. With several players the wheel picks another, and `1/2` shows
+which. Needs `"media": {}`.
+
+- 1-2 rows (a bar): one line, the buttons `⏮ ⏯ ⏭`, then
+  `title – artist`.
+- 3+ rows: the title, the artist (else the player's name), with 4+ rows a
+  progress row with elapsed time and length (blank if the player gives
+  no length), then the buttons.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `empty` | string | `"no media"` | shown without a player |
+| `fg`, `bg` | color | `default` | |
+| `dim_fg` | color | `blue` | secondary text, buttons the player can't use |
+| `bar_fg` | color | `cyan` | the progress bar |
+| `button_fg` | color | `cyan` | the buttons |
+
+Mouse: a left click on a button does what it shows (dimmed buttons do
+nothing). A click on the title (or, with 3+ rows, the artist) raises the
+player's window, if the player supports that. The wheel picks the next
+or previous player.
+
+```jsonc
+{ "widget": "media", "size": 60 }       // in a row: one line
+{ "widget": "media", "size": 4 }        // in a column: the full layout
+```
+
+## volume
+
+The default output, the default input and the applications playing, in
+the order `show` lists them. Monitor sources and streams belonging to
+pulse modules (loopbacks, combine sinks) are left out. Needs
+`"volume": {}` (and `pactl`).
+
+- 1 row: the devices only, as `🔊 45%  🎤 30%` (muted ones in `mute_fg`).
+- 2+ rows: two rows per entry while they fit: the device's name (or
+  `application · media` for a stream), then `🔊 ━━━━━━──── 45%`.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `show` | array | `["output", "input", "streams"]` | which entries, in order: `"output"`, `"input"`, `"streams"` |
+| `step` | number | `5` | percent per wheel step, at least 1; volumes snap to multiples of it |
+| `max` | number | `100` | the wheel stops here, and the bar spans 0 to `max`; at least 1 (use 150 to allow boost) |
+| `empty` | string | `"no audio"` | shown until pactl has answered (no pulse server) |
+| `fg`, `bg` | color | `default` | |
+| `dim_fg` | color | `blue` | details, the level in the one-row form |
+| `bar_fg` | color | `cyan` | the bar |
+| `mute_fg` | color | `red` | muted entries |
+
+Mouse: the wheel over an entry changes its volume by `step` (up =
+louder). A left click on the bar sets the volume to that point. A left
+click on the glyph, or a middle click anywhere on the entry, toggles
+mute. A left click on a device's name makes the next device of that kind
+the default (only shown as clickable when there is another). In the
+one-row form a click mutes and the wheel changes the volume.
+
+A volume change sets every channel to the same level, so a balance set
+elsewhere is lost.
+
+```jsonc
+{ "widget": "volume", "show": ["output", "input"], "size": 16 }   // bar
+{ "widget": "volume", "step": 2, "max": 150, "size": 8 }          // column
+```
+
+## network
+
+NetworkManager's view. Needs `"network": {}`.
+
+- 1 row: the connection in use, as `▂▄▆_ HomeWLAN` (Wi-Fi signal bars)
+  or `🖧 Wired connection 1`, with `(limited)`, `(portal)` or
+  `(no internet)` when NetworkManager finds no full connectivity;
+  `offline` or `wifi off` without one.
+- 2+ rows: a header (`Wi-Fi on`, the connectivity, `↻`), each wired
+  device with a cable in, then the Wi-Fi networks: the one in use first,
+  then saved ones, then by signal. `🔒` marks a secured network; unsaved
+  ones are dimmed.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `empty` | string | `"no network"` | shown without NetworkManager |
+| `fg`, `bg` | color | `default` | |
+| `dim_fg` | color | `blue` | unsaved networks, details |
+| `good_fg` | color | `green` | |
+| `warn_fg` | color | `yellow` | |
+| `bad_fg` | color | `red` | |
+
+Mouse (2+ rows, left button): a click on `Wi-Fi on`/`off` switches Wi-Fi
+(not when the hardware switch is off). `↻` asks for a scan. A click on a
+network or wired device connects it; `✕` (`…` while connecting)
+disconnects it. The wheel scrolls the networks. The one-row form doesn't
+react to the mouse. A saved network connects
+with its saved settings. A new secured one is left to NetworkManager,
+which asks its secret agent for the password (Plasma's lives in kded6).
+
+```jsonc
+{ "widget": "network", "size": 22 }      // in a bar row
+{ "widget": "network", "size": 6 }       // in a column
+```
+
+## battery
+
+Every battery UPower knows (the computer's own, a UPS, wireless mice,
+keyboards, headsets ...), the power profile, the sleep block and monitor
+brightness. Needs `"battery": {}`.
+
+- 1 row: every battery as `🔋 80%⚡  🖱 55%  ⌨ high` (the computer's
+  own first; `⚡` while charging; devices that only report a level show
+  it). `☕` leads while ctui-wm's sleep block is on. `empty` when there
+  are no batteries.
+- 2+ rows, top to bottom: the power profiles as buttons
+  (`saver  balanced  performance`, the active one lit); `block sleep &
+  lock: on/off`; a brightness row per monitor (`☀ name ━━━━━──── 80%`);
+  a row per battery (glyph, name, time left or to full for the
+  computer's own, `⚡` while charging, `▰▰▰▱▱` and the percentage); then,
+  dimmed, whatever else blocks sleep (`zen: Playing video`).
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `step` | number | `5` | brightness percent per wheel step, at least 1 |
+| `empty` | string | `"no batteries"` | shown without batteries; `""` for a desktop's bar |
+| `fg`, `bg` | color | `default` | |
+| `dim_fg` | color | `blue` | |
+| `good_fg` | color | `green` | charging |
+| `warn_fg` | color | `yellow` | low battery; the block when on |
+| `bad_fg` | color | `red` | critical battery |
+
+Mouse (left button): a click on a profile switches to it. A click on the
+block switch holds or drops a "block sleep and screen locking" with
+powerdevil; it lasts while the supervisor runs. On a brightness row the
+wheel steps it by `step` (up = brighter) and a click on the bar sets it.
+The one-row form doesn't react to the mouse.
+
+```jsonc
+{ "widget": "battery", "empty": "", "size": 10 }   // bar
+{ "widget": "battery", "size": 6 }                 // column
+```
+
+## bluetooth
+
+The Bluetooth adapter and its devices, through bluez. Needs
+`"bluetooth": {}`.
+
+- 1 row: `ᛒ AirPods 80%` for what's connected (names joined), else
+  `ᛒ on` or `ᛒ off`.
+- 2+ rows: a header (`Bluetooth on`, `↻`, `…` while scanning), then the
+  devices: connected first (green), then paired, then (while scanning)
+  new ones in range, dimmed, strongest first. Each with its battery when
+  bluez knows it.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `empty` | string | `"no bluetooth"` | shown without bluez or an adapter |
+| `fg`, `bg` | color | `default` | |
+| `dim_fg` | color | `blue` | new devices |
+| `good_fg` | color | `green` | connected devices |
+| `warn_fg` | color | `yellow` | |
+
+Mouse (2+ rows, left button): a click on `Bluetooth on`/`off` switches
+the adapter (not while rfkill blocks it: `off (blocked)`). `↻` scans for
+30 seconds, `…` stops the scan. A click on a paired device connects it;
+on a new one pairs, trusts and connects it. `✕` (`…` while connecting)
+disconnects. The wheel scrolls. The one-row form doesn't react to the
+mouse. Pairing codes are asked for by bluez's
+agent (Plasma's bluedevil, in kded6).
+
+```jsonc
+{ "widget": "bluetooth", "size": 20 }    // bar
+{ "widget": "bluetooth", "size": 5 }     // column
+```
+
+## devices
+
+The filesystems on removable drives (USB sticks, SD cards, discs);
+Plasma's device notifier. With `"devices": {"all": true}` also the ones
+on fixed disks that the system didn't mount. Needs `"devices"`.
+
+- 1 row: `⏏ STICK, Photos`; mounted ones in `fg`, the rest dimmed.
+- 2+ rows: a row per filesystem: `💾` (`💿` for a disc), the name (green
+  while mounted; unlabeled ones read like `32 GB volume`), the size, and
+  `⏏`.
+
+Both show `empty` when there's nothing to list.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `empty` | string | `"no devices"` | shown with nothing to list; `""` for a bar |
+| `fg`, `bg` | color | `default` | |
+| `dim_fg` | color | `blue` | unmounted |
+| `good_fg` | color | `green` | mounted |
+| `warn_fg` | color | `yellow` | |
+| `bad_fg` | color | `red` | errors |
+
+Mouse: a left click on a row mounts it, or opens a mounted one in the
+file manager (`xdg-open`). `⏏` safely removes the drive: unmounts every
+filesystem on it, then powers it off (a disc is ejected); on a fixed disk
+it only unmounts. A right click on a mounted row unmounts only that
+filesystem. The wheel scrolls. These work in the 2+ row form only; the
+one-row form doesn't react to the mouse. When udisks refuses, the row shows why in
+place of the size (`in use`, `not allowed`, `cancelled`, `failed`) until
+the next try.
+
+```jsonc
+{ "widget": "devices", "empty": "", "size": 14 }   // bar
+{ "widget": "devices", "size": 3 }                 // column
+```
+
+## clipboard
+
+The clipboard history, newest first, one row per entry: its first line,
+`+N` (dimmed) for more lines, and `●` on the entry that is the
+clipboard's content now. With 3+ rows and a non-empty `title`, a header
+row shows the title, the count and a `clear` button. Needs
+`"clipboard"`.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `title` | string | `"Clipboard"` | the header's text; `""` drops the header |
+| `empty` | string | `"clipboard empty"` | shown with no entries |
+| `fg`, `bg` | color | `default` | |
+| `dim_fg` | color | `blue` | `+N`, `clear` and empty/no-match text |
+| `cur_fg` | color | `green` | the current entry's mark |
+| `sel_fg`, `sel_bg` | color | `black`, `cyan` | the selection (popup only) |
+
+Mouse: a left click makes the entry the clipboard's content again. A
+middle click drops it. `clear` empties the history. The wheel scrolls.
+
+The same widget is the Meta+V popup; see [services](services.md).
+
+```jsonc
+{ "widget": "clipboard", "size": 6 }
+```
+
+## weather
+
+Current conditions and a daily forecast from open-meteo.com (free, no
+API key). The zone fetches it itself with `curl`; no service needed.
+
+- 1 row: `☁ 17°C`.
+- 2+ rows: the place and the time of the last update; `☁ 17°C
+  Overcast`; feels-like, humidity and wind; then, after a blank row while
+  there's room, one row per day: `Thu   🌦  13°  16°   83%` (low, high,
+  chance of rain when above 0).
+
+Give either `location` or both `lat` and `lon`.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `location` | string | none | a place name, looked up once with open-meteo's geocoding. `"Springfield, US"` picks the result whose country code, country or region matches the part after the comma. |
+| `lat`, `lon` | number | none | coordinates; skip the lookup. Both must be numbers. |
+| `title` | string | the place's name | shown instead of the place's name |
+| `units` | string | `"metric"` | `"metric"` or `"imperial"` (°F, mph) |
+| `days` | number | `5` | forecast rows at most, today first, 0 to 16 |
+| `refresh` | number | `30` | minutes between fetches, at least 5 |
+| `fg`, `bg` | color | `default` | |
+| `dim_fg` | color | `blue` | |
+
+The glyph's color follows the weather (sun yellow, rain blue, snow white,
+storms magenta, clouds and fog the default).
+
+Mouse: a left click fetches now. A failed fetch keeps the last forecast
+and puts `!` after the time; it retries after 1, 2, 4 ... minutes, never
+more than `refresh` apart.
+
+The glyphs come from whatever fallback font kitty finds, so they can
+differ in size. Pin them to one font in the zone's `"kitty"`:
+
+```jsonc
+"kitty": { "symbol_map": "U+2600-U+2601,U+26C8,U+1F324-U+1F32B Noto Sans Symbols 2" },
+"content": { "widget": "weather", "location": "Berlin" },
+```
+
+## art
+
+Decoration for empty screen space; ctui-wm draws no wallpaper, and around
+the zones the compositor's background shows. Give exactly one of
+`image`, `file` or `text`. Needs nothing.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `image` | string (path) | none | a picture fitted into the whole widget, aspect ratio kept. Needs kitty's graphics. |
+| `file` | string (path) | none | text art (at most 1 MiB), centered as a block |
+| `text` | string | none | the same, inline (`\n` between lines) |
+| `fg`, `bg` | color | `default` | for whatever the art leaves at the default color, and the rest of the zone |
+
+Paths are absolute or start with `~/`.
+
+`image`: PNGs load as they are. Anything else (JPEG, SVG, WebP, the
+first frame of a GIF, the first page of a PDF ...) is converted once with
+ImageMagick (`magick`) into `$XDG_CACHE_HOME/ctui-wm/art/`, and again
+when the source is newer.
+
+`file` and `text`: ANSI colors are kept (basic, bright, 256 and
+truecolor, foreground and background, as `chafa`, `lolcat` or the
+colorscripts write them); other escapes are dropped; tabs are 8 wide. A
+block bigger than the widget shows its middle.
+
+```jsonc
+"art": {
+  "rect": { "x": "0.4%", "y": "93%", "w": "16.2%", "h": "3%" },
+  "content": { "widget": "art", "image": "~/pictures/logo.png" },
+}
+```
+
+## terminal
+
+A multiplexer of real kitty windows with a tab strip. It must be a
+zone's whole content, and the zone always gets a kitty of its own. See
+[terminal](terminal.md).
+
+```jsonc
+"main": {
+  "rect": { "x": "17%", "y": "1.6%", "w": "82.5%", "h": "91%" },
+  "content": { "widget": "terminal", "shell": "zsh" },
+}
+```

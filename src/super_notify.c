@@ -169,6 +169,37 @@ void ctui_wm_super_osd_apply(SUPER *sv) {
   sv->osd.timeout_ms = sv->cfg->osd.timeout_ms;
 }
 
+static void plasma_action(CTUI_WM_PLASMA_ACTION a, void *userdata) {
+  SUPER *sv = userdata;
+  if (a == CTUI_WM_PLASMA_LAUNCHER && sv->launcher_on) {
+    ctui_wm_super_kbd_popup_toggle(sv, &sv->launch_pop, 1);
+  } else if (a == CTUI_WM_PLASMA_CLIPBOARD && sv->clip_on) {
+    ctui_wm_super_kbd_popup_toggle(sv, &sv->clip_pop, 1);
+  }
+}
+
+/* holds plasmashell's name while any service plasmashell used to provide
+ * is on, and takes over the shortcuts of the ones that are */
+void ctui_wm_super_plasma_apply(SUPER *sv) {
+  int want = sv->osd_on || sv->launcher_on || sv->clip_on;
+  if (want && !sv->plasma_on) {
+    if (!sv->bus) {
+      sv->bus = ctui_wm_bus_open();
+    }
+    ctui_wm_plasma_init(&sv->plasma);
+    sv->plasma.action = plasma_action;
+    sv->plasma.userdata = sv;
+    ctui_wm_plasma_set(&sv->plasma, sv->launcher_on, sv->clip_on);
+    sv->plasma_on = sv->bus && ctui_wm_plasma_bus(&sv->plasma, sv->bus) == 0;
+  } else if (!want && sv->plasma_on) {
+    ctui_wm_plasma_free(&sv->plasma);
+    sv->plasma_on = 0;
+  }
+  if (sv->plasma_on) {
+    ctui_wm_plasma_set(&sv->plasma, sv->launcher_on, sv->clip_on);
+  }
+}
+
 /* starts/stops/retunes the notification server to match the config */
 void ctui_wm_super_notify_apply(SUPER *sv) {
   const CTUI_WM_NOTIFY_CFG *nc = &sv->cfg->notifications;

@@ -16,7 +16,7 @@ vs. DESIGN.md" at the bottom.
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
 | 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
-| 7 cutover | not started |
+| 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
 | 8 de-KDE | planned (session 18, 2026-09-24): survey of every KDE dependency and its generic replacement, see "Phase 8" below. Starts after phase 7 |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
@@ -404,9 +404,12 @@ GUI placement into the zone via the KWin bridge.
 
 ### Phase 7: cutover
 
-Mask `plasma-plasmashell.service`, enable `ctui-wm@DP-1` /
-`ctui-wm@HDMI-A-1`, and keep a documented one-liner to bring
-plasmashell back.
+Mask `plasma-plasmashell.service`, enable `ctui-wm.service` (one
+supervisor for every screen; the per-screen `ctui-wm@` idea predates it),
+and keep a documented one-liner to bring plasmashell back
+(`ctui-wm-session plasma`). Plus, added by the user: a manual in `docs/`
+readable from a terminal-zone tab (`ctui-wm docs`, frogmouth). Details in
+"Phase 7 cutover: what exists" below.
 
 ### Phase 8: de-KDE (surveyed session 18, 2026-09-24)
 
@@ -645,6 +648,13 @@ polish (Next steps 2) stays open, to be done as real use demands. Icons
 could also go to notifications (`app_icon`) and tray menus
 (`icon-name`/`icon-data`) with the same machinery.
 
+Session 20: **phase 7 is done** -- ctui-wm is the user's desktop shell
+(plasmashell masked; `ctui-wm-session plasma` goes back). See "Phase 7
+cutover: what exists". **Next**: verify the earlier unit ordering at the
+next login (splash should close ~2 s sooner), the phase-7 bench
+(done as a live snapshot instead, see "Resource usage"), then phase 8 (de-KDE), and real-use
+fixes as they come (Next steps 2, the docs leftovers).
+
 Session 19 (before phase 7): **widget zones share one kitty** (see
 "Shared kitty for widget zones" below, and "Resource usage"): 8 zones
 166 MB instead of 690. `"shared": false` opts a zone out.
@@ -814,6 +824,17 @@ fits the PSS-sharing explanation. Not in the bench: the launcher popup
 only lives while it's open (its zsh ~9 MB RSS idle, ~20 MB right after
 a `man ` list), and each `ctui-wm run` wrapper is a small process per
 launched app.
+
+**Real session after the cutover** (session 20, `memprobe.py snapshot`
+of the live unit; both screens: DP-1 widgets + dock + main terminal zone
++ backdrop, HDMI-A-1 topbar + backdrop, one shell): **263 MB PSS** in
+total (2 kittys 214 MB, 2 kitten wrappers 39 MB, 6 zone processes 5 MB,
+shell 3 MB), vs. plasmashell's 669 MB alone (S1). VRAM (nvidia-smi):
+shared kitty 193 MB, main-zone kitty 28 MB. The two full-screen backdrops
+are ~96 MB of that (the shared kitty drops to 97 MB with them commented
+out): ~48 MB per full-screen layer surface, presumably kitty's buffers
+at full resolution. The session-19 bench stays the "torture" reference;
+no new bench run for phase 7 (the user's call).
 
 **Shared kitty** (session 19, logged as `8c7b968-dirty`; `bench zones
 --own-kitty` runs the old way for comparison): 8 zones 165 MB (own
@@ -1802,6 +1823,86 @@ word stays Tier 1 (apps + history + `$PATH`, where zsh has nothing better).
   so stopping/restarting the unit (default `KillMode=control-group`) kills
   them. Launch through `systemd-run --user --scope` (or set
   `KillMode=process`) at cutover.
+
+### Phase 7 cutover: what exists (session 20)
+
+- **plasmashell stand-in** (`src/plasma.c`, `tests/plasma_test.c`): the
+  name dance around `plasma-plasmashell.service` moved here from osd.c
+  (the OSD object just sits on our connection). Holds `org.kde.plasmashell`
+  while osd, launcher or clipboard is on and the unit is down; exports
+  `/PlasmaShell activateLauncherMenu` (KWin's lone Meta) and, while it
+  has the name, registers plasmashell's own kglobalaccel actions
+  `activate application launcher` (Alt+F1 and bare Meta in the user's
+  kglobalshortcutsrc) and klipper's `show-on-mouse-pos` (Meta+V):
+  `doRegister` + `setShortcut(keys=[], SetPresent)`, so the user's stored
+  keys stay; presses arrive as `globalShortcutPressed` on
+  `/component/plasmashell`. The same action within 300 ms counts once
+  (Meta can come both ways). Gives them back (`setInactive`) when the
+  unit starts activating, only forgets them on NameLost (plasmashell has
+  re-registered by then). Tells ksplash `setStage("desktop")` (no
+  auto-start) on acquiring the name, as plasmashell does, so the splash
+  doesn't sit out its timeout at login. No KDE config is written.
+- **Launched apps in their own scopes** (`run.c`): `ctui-wm run
+  --app=ID` moves itself into `app-ctui\x2dwm-<id>-<pid>.scope`
+  (`StartTransientUnit` over `$XDG_RUNTIME_DIR/systemd/private`, PIDs =
+  itself, `app.slice`, CollectMode inactive-or-failed) and waits until
+  `/proc/self/cgroup` shows it, before forking the command. Only inside a
+  `ctui-wm*.service` cgroup (tests and hand runs stay put). Verified: a
+  `systemd-run --user --unit=ctui-wm-scopetest.service ctui-wm run ...`
+  child survived `systemctl --user stop` of that unit.
+- **`ctui-wm docs [--viewer=CMD] [--path] [PAGE]`** (`src/docs.c`,
+  `tests/docs_test.c`): the manual from `$CTUI_WM_DOCS_DIR`,
+  `<bin>/../share/doc/ctui-wm` or `<bin>/docs`; viewer from `--viewer`,
+  the config's `"docs": {"viewer"}`, else frogmouth > glow -p > bat >
+  less; chdir()s into the docs dir (frogmouth's links). A broken config
+  doesn't stop it. `contrib/ctui-wm-docs.desktop` ("ctui-wm manual",
+  Terminal=true) makes the launcher open it in a terminal-zone tab.
+- **The manual** (`docs/`): index, getting-started, cutover,
+  troubleshooting, config, widgets, services, terminal, launcher, cli.
+  The reference pages were written from the code (a subagent, then
+  reviewed); README keeps the overview and points there.
+- **Install/switch**: `make install` adds `ctui-wm-session`, the desktop
+  entry and the manual (+ config.example.json) in
+  `~/.local/share/doc/ctui-wm`. `contrib/ctui-wm-session ctui-wm|plasma|
+  status` masks/stops plasmashell + enables/starts ctui-wm, or the
+  reverse. The unit: `Slice=session.slice`, After kwin, StartLimit 5/60s.
+- The user's config: `~/.config/ctui-wm/config.json`, the example with
+  the weather at Göttingen (from their Plasma weather applet) and a
+  backdrop on both screens.
+- **Backdrop** (`src/widgets/backdrop.c`, `tests/backdrop_test.c`), asked
+  for by the user at cutover: without plasmashell's desktop, the space
+  between zones is KWin's bare black. A screen's `"backdrop": {}` adds a
+  zone "backdrop" (config.c synthesizes it: 0,0,100%,100%, background
+  layer, desktop, shared; `zone->backdrop`, content = its settings, no
+  "widget") showing kitty's background, plus minimal borders: a line down
+  the middle of each gap (<= `gap`, 64 logical px) between facing zones,
+  collinear lines within `gap` merged, ends within `gap` of a crossing
+  line extended to it (T joins). Pixel-exact: all lines are rasterized into
+  one device-px canvas, then cut into cell-aligned PNGs (one per line,
+  long vertical ones in 200-row pieces) shown via placeholders, so images
+  sharing a crossing cell agree. Colour: `"color"`, else the host kitty's
+  color8 via `kitten @ --to $KITTY_LISTEN_ON get-colors`. Output
+  size/scale from the screen's "size" or outputs.c. A reload restarts a
+  backdrop when its screen's zone names/rects change (`same_layout()` in
+  super_zones.c); verified: a 1 px dock change restarted only the dock and
+  DP-1's backdrop. User: "Looks right".
+- **Live results**: all names moved to ctui-wm; Meta, Alt+F1, Meta+V, OSD,
+  the manual in a main-zone tab all worked for the user. Real logout/login
+  (`loginctl terminate-session`): everything came up; ksplash closed 0.14 s
+  after ctui-wm started, but that was 5.9 s in vs 3.9 s with plasmashell,
+  because the unit waited for graphical-session.target. Now ordered like
+  plasmashell (After kwin/ksmserver/kcminit, no After=graphical-session),
+  **not yet verified at a login**. Rollback (`ctui-wm-session plasma`)
+  and back: names and plasmashell's Meta+V move cleanly both ways. The
+  scope path under the real unit: a launcher run landed in
+  `app.slice/app-ctui\x2dwm-sleep-<pid>.scope`.
+- Leftovers from the docs pass (code vs. docs, none blocking):
+  `windowlist` parses `label`/`max_width` but uses neither, `tasks` ignores
+  `title`; one-row network/battery/bluetooth/devices ignore the mouse;
+  terminal `rows` > 1 draws only one line; unknown colour names fall back
+  silently; `ctui-wm check` doesn't build widgets (widget errors show only
+  in the zone); no output hotplug (reload after plugging a monitor in);
+  a notifications/osd `screen` without a running zone retries forever.
 
 ### Keyboard focus for layer-shell popups (found session 11)
 

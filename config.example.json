@@ -21,6 +21,12 @@
   "screens": {
     // secondary monitor: the "Docked to Widgets" desktop
     "DP-1": {
+      // kitty's background behind and between the zones (instead of the
+      // compositor's bare black), with a thin line down the middle of each
+      // gap where two zones face each other. "color": "#rrggbb" (default:
+      // kitty's color8), "width": 1 (px), "gap": 64 (wider gaps get no
+      // line), "borders": false for just the fill
+      "backdrop": {},
       "zones": {
         "widgets": {
           "rect": { "x": "0.4%", "y": "1.6%", "w": "16.2%", "h": "91%" },
@@ -120,6 +126,7 @@
     },
     // main monitor: fullscreen video/VMs, so just a bar
     "HDMI-A-1": {
+      "backdrop": {},
       "zones": {
         "topbar": {
           "rect": { "edge": "top", "height": "28px" },
@@ -187,7 +194,8 @@
   // in gets a notification with Open / Safely remove.
   "devices": {},
   // keep a clipboard history (klipper's job) for "clipboard" widgets and
-  // the popup `ctui-wm clipboard` shows (bind it to Meta+V): type to
+  // the popup `ctui-wm clipboard` shows (Meta+V once plasmashell is gone:
+  // ctui-wm takes over klipper's shortcut, whatever key it has): type to
   // filter, enter = copy, delete = drop, esc = close. Text only; kept in
   // ~/.local/state/ctui-wm/clipboard.json unless "save": false.
   "clipboard": {
@@ -195,7 +203,8 @@
     // "history": 50, "save": true, "width": "600px", "lines": 16,
     // "popup": { "sel_fg": "black", "sel_bg": "cyan" },
   },
-  // the launcher: `ctui-wm launcher` shows its popup (bind it to Meta). Type
+  // the launcher: `ctui-wm launcher` shows its popup (Meta and Alt+F1 once
+  // plasmashell is gone: ctui-wm takes over its launcher shortcuts). Type
   // an app, a command or a path; Enter runs it, shift+Enter in a new tab of
   // the terminal zone, ctrl+Enter moves its window into that zone (needs
   // "windows"); Tab completes. "pinned" apps lead the "tasks" row (a click
@@ -215,4 +224,8 @@
     "screen": "DP-1",
     // "width": "400px", "margin": "12%", "timeout": 1500,
   },
+  // `ctui-wm docs` (the launcher's "ctui-wm manual") opens the manual with
+  // this command, the page's path appended. Default: the first installed
+  // of frogmouth, glow -p, bat, less.
+  // "docs": { "viewer": "nvim -R" },
 }

@@ -1,0 +1,50 @@
+#!/bin/sh
+# ctui-wm-session: switch the desktop shell between plasmashell and ctui-wm.
+#
+#   ctui-wm-session ctui-wm   mask plasmashell, start + enable ctui-wm
+#   ctui-wm-session plasma    stop + disable ctui-wm, unmask + start plasmashell
+#   ctui-wm-session status    which one runs, and which one comes up at login
+#
+# Both switches take effect now and stick across logins. Works from a text
+# console (ctrl+alt+F3) too: it only talks to your systemd user manager.
+# See docs/cutover.md.
+set -e
+
+PLASMA=plasma-plasmashell.service
+CTUI=ctui-wm.service
+
+state() { systemctl --user is-active "$1" 2>/dev/null || true; }
+# plasmashell counts as "disabled" but plasma-core.target pulls it in
+# anyway: only masking keeps it out
+plasma_login() {
+	[ "$(systemctl --user is-enabled $PLASMA 2>/dev/null)" = masked ] &&
+		echo "no, masked" || echo yes
+}
+ctui_login() {
+	[ "$(systemctl --user is-enabled $CTUI 2>/dev/null)" = enabled ] &&
+		echo yes || echo no
+}
+
+case "$1" in
+ctui-wm)
+	# mask = plasma-core.target's Wants= can't start it at login either
+	systemctl --user mask "$PLASMA"
+	systemctl --user stop "$PLASMA"
+	systemctl --user enable --now "$CTUI"
+	;;
+plasma)
+	systemctl --user disable --now "$CTUI"
+	systemctl --user unmask "$PLASMA"
+	systemctl --user start "$PLASMA"
+	;;
+status)
+	echo "plasmashell: $(state $PLASMA) (starts at login: $(plasma_login))"
+	echo "ctui-wm:     $(state $CTUI) (starts at login: $(ctui_login))"
+	exit 0
+	;;
+*)
+	echo "usage: ctui-wm-session ctui-wm | plasma | status" >&2
+	exit 2
+	;;
+esac
+"$0" status

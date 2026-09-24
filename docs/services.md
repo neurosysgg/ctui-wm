@@ -1,0 +1,401 @@
+# Services
+
+The supervisor (`ctui-wm` without a subcommand) does the work plasmashell
+and klipper used to do: it owns the DBus names, follows the system
+services, and passes their state to the widgets over its own socket
+(`$XDG_RUNTIME_DIR/ctui-wm/hub.sock`). Each service is switched on by a
+top-level section of the config; `{}` is enough where it has no keys.
+This page says what each one does, which keys it has, what its popups do,
+and what it needs on the system. The config keys are also listed in
+[config](config.md), the widgets that show the services in
+[widgets](widgets.md), and the launcher in [launcher](launcher.md). The manual starts at [index](index.md).
+
+## Overview
+
+| section | what it does | needs |
+|---|---|---|
+| `notifications` | notification server, popups, history | session bus |
+| `tray` | system tray host, item menus | session bus; `kiconfinder6`, `rsvg-convert` for icons |
+| `osd` | volume/brightness/layout OSD | session bus; plasmashell's unit stopped |
+| `windows` | window list via a KWin script | KWin on the session bus |
+| `media` | MPRIS players | session bus |
+| `volume` | audio devices and streams | `pactl` (pipewire-pulse or PulseAudio) |
+| `network` | NetworkManager | system bus |
+| `battery` | UPower, power profiles, brightness, sleep block | system bus: UPower, power-profiles-daemon; session bus: powerdevil |
+| `bluetooth` | bluez | system bus |
+| `devices` | UDisks2, plug-in notes | system bus; `xdg-open` to open a drive |
+| `clipboard` | clipboard history, Meta+V popup, klipper's DBus API | a compositor with `ext-data-control-v1` (KWin) |
+| `launcher` | the launcher popup, pinned apps | see [launcher](launcher.md) |
+
+Every service starts and stops with a config reload (see
+[config](config.md#reloading)). A service whose daemon is missing
+(no NetworkManager, no bluez ...) stays quiet; its widgets show their
+`empty` text.
+
+Several names are plasmashell's or klipper's. ctui-wm asks for them
+"queued": while plasmashell runs, it waits in line and takes over as soon
+as plasmashell lets go. A restarted plasmashell takes them back, and
+ctui-wm queues again. So running ctui-wm next to plasmashell is safe; the
+services just don't do anything until plasmashell is gone.
+
+## Popups
+
+Notification popups, the OSD, tray menus, the clipboard popup and the
+launcher are not panels of their own. The supervisor opens each as an
+extra layer-shell surface inside a running zone's kitty on the popup's
+screen (a shared kitty if there is one), running `ctui-wm popup`,
+`ctui-wm osd`, `ctui-wm menu`, `ctui-wm clip-popup` or
+`ctui-wm launcher-popup`. So a popup needs at least one running zone on
+its `screen`. Without `screen`, the first running zone anywhere is used.
+If there is none, the popup waits and is retried.
+
+The popup processes read the config when they start, so a changed color
+or size shows from the next popup on.
+
+## notifications
+
+ctui-wm becomes the session's notification server
+(`org.freedesktop.Notifications`, spec 1.2; capabilities `body`,
+`actions`, `persistence`; plain text only, no body markup). `notify-send`
+and every app's notifications land here.
+
+A new notification pops up at the top right of `screen` until its
+timeout, then stays in the history (still open, its actions still
+working) until it is dismissed, invoked, closed by the app, or pushed out
+of the history. Only then is the app told it closed. Transient
+notifications skip the history. Critical ones (urgency 2) stay on screen
+until clicked, unless the app gave its own timeout. A notification that
+replaces an earlier one (same id) is updated in place.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `screen` | string | a screen with a running zone | where popups appear |
+| `width` | length | `420px` | popup width; `%` of the output's width |
+| `margin` | length | `12px` | distance from the top and right edges; `%` of the output's width |
+| `timeout` | number (ms) | `5000` | popup time when the app asks for the default; `0` = until dismissed |
+| `history` | number | `50` | notifications kept (the oldest off-screen ones go first); at least 1 |
+| `body_lines` | number | `4` | body rows per popup card |
+| `max_lines` | number | `30` | the popup's height limit in rows; the popup grows with its cards up to this |
+| `fg` | color | `default` | summary and body |
+| `meta_fg` | color | `cyan` | app, time, separators |
+| `button_fg`, `button_bg` | color | `black`, `cyan` | action buttons |
+
+Popup mouse: left click on a card runs its default action, or just hides
+the popup card if there is none (it stays in the history). Left click on
+a button runs that action. Middle or right click dismisses the
+notification for good. The popup never takes keyboard focus.
+
+A `notifications` widget anywhere shows the history (see
+[widgets](widgets.md)).
+
+```jsonc
+"notifications": { "screen": "DP-1", "timeout": 8000, "history": 100 },
+```
+
+To try it without touching plasmashell, run the supervisor on a private
+bus and send to that one:
+
+```sh
+dbus-run-session -- sh -c 'echo $DBUS_SESSION_BUS_ADDRESS > /tmp/bus; exec ctui-wm -c my.json'
+DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) notify-send -A ok=OK "hi" "there"
+```
+
+## tray
+
+ctui-wm becomes a StatusNotifierItem host for `tray` widgets. On Plasma
+the watcher (`org.kde.StatusNotifierWatcher`) belongs to kded6, and
+ctui-wm registers with it as a host. It also queues for the watcher name
+and serves as the watcher itself whenever nobody else does (a private
+test bus, a kded6 restart, a session without kded6).
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `menu` | object | none | the menu popup's colors: `fg`, `bg` (`default`), `sel_fg` (`black`), `sel_bg` (`cyan`), `dim_fg` (`blue`, separators and disabled entries) |
+
+What a click on an item does is in [widgets](widgets.md#tray).
+
+Menus: an item's `com.canonical.dbusmenu` menu (almost every app has one)
+opens as ctui-wm's own popup next to the clicked item: above the bar if
+the bar is in the lower half of the screen, else below it, as wide as its
+widest entry. It opens on a right click, and also on a left click for
+items that are only a menu (`ItemIsMenu`, or libayatana items like Steam
+that have no Activate). Items without a dbusmenu get the item's own
+`ContextMenu` call instead.
+
+In the menu: hover or up/down/home/end select; left or right click,
+Enter, Space or Right activate; a submenu replaces the list, with a
+`‹ Parent` row on top to go back; Left, Backspace or Esc go back (Esc at
+the top closes). A click anywhere else closes the menu, as does clicking
+the item again. The wheel moves the selection.
+
+```jsonc
+"tray": { "menu": { "sel_fg": "black", "sel_bg": "green" } },
+```
+
+## Icons
+
+Tray items, windows (window list, tasks) and launcher entries show app
+icons. The supervisor resolves each icon once and caches a PNG under
+`$XDG_CACHE_HOME/ctui-wm/icons`:
+
+- a tray item's pixmap is written as a PNG;
+- an icon name is looked up in the item's own icon directory, then with
+  `kiconfinder6`, which follows your icon theme; an absolute path is
+  used as is;
+- a window's `.desktop` file (its `desktopFileName`, else its class)
+  names its icon.
+
+SVGs are rendered at 64 px by `rsvg-convert`, with a stylesheet that
+gives shapes without a color of their own a light one, so symbolic icons
+show on a dark panel. The zones hand the PNG to kitty, which draws it in
+two text cells. Without kitty's graphics, `kiconfinder6` or
+`rsvg-convert`, the widgets show text instead. Converted SVGs stay in
+the cache and are reused while the source file is unchanged.
+
+## osd
+
+The on-screen display for volume keys, brightness keys and keyboard
+layout switches. KDE's background services (kded6: plasma-pa's volume
+keys, the keyboard module; powerdevil for brightness) call
+`org.kde.osdService` on plasmashell's bus name, `org.kde.plasmashell`.
+ctui-wm answers those calls with a bar (`Volume ██████░░░░ 60%`) or a
+line of text, bottom center on `screen`, and hides it after `timeout`.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `screen` | string | a screen with a running zone | |
+| `width` | length | `400px` | `%` of the output's width |
+| `margin` | length | `12%` | distance from the bottom; `%` of the output's height |
+| `timeout` | number (ms) | `1500` | at least 100 |
+| `fg`, `bg` | color | `default` | |
+| `bar_fg` | color | `cyan` | the bar's filled part |
+| `dim_fg` | color | `default` | the bar's empty part |
+
+Because the name is plasmashell's own, ctui-wm only takes it while
+`plasma-plasmashell.service` is down, and lets go the moment the unit
+starts again, so `systemctl --user start plasma-plasmashell` still
+works. Start plasmashell through systemd (or with
+`plasmashell --replace`). On a private bus without systemd it simply
+queues for the name.
+
+```jsonc
+"osd": { "screen": "DP-1", "timeout": 2000 },
+```
+
+## Standing in for plasmashell
+
+While plasmashell's unit is down and any of `osd`, `launcher` or
+`clipboard` is on, ctui-wm holds `org.kde.plasmashell` (the same rule as
+the OSD above) and stands in for it:
+
+- KWin's lone-Meta press (`/PlasmaShell activateLauncherMenu`) toggles the
+  launcher popup.
+- It registers two of plasmashell's global shortcuts with kglobalaccel,
+  under plasmashell's own component, so they keep the keys you gave them
+  in System Settings: "Activate Application Launcher" (Alt+F1 by default)
+  toggles the launcher, klipper's "Show clipboard items at mouse position"
+  (`show-on-mouse-pos`, Meta+V) toggles the clipboard popup. Each is only
+  taken over when its service is on.
+- It tells ksplash the desktop is up, so the splash screen doesn't wait
+  for its timeout at login.
+
+Nothing in KDE's config changes: when plasmashell starts again it takes
+the name and its shortcuts back. A second press of the same shortcut
+within 300 ms is ignored (Meta can arrive both from KWin and from
+kglobalaccel).
+
+## windows
+
+`"windows": {}` starts the KWin bridge for `windowlist` and `tasks`
+widgets and for the launcher's ctrl+Enter. No keys.
+
+Wayland's window-list protocols are privileged on KWin, so this goes
+through KWin scripting: the supervisor writes a script to
+`$XDG_RUNTIME_DIR/ctui-wm/kwin-bridge.js`, loads it as `ctui-wm` over
+`org.kde.KWin /Scripting`, and the script reports windows back over DBus.
+Only taskbar windows are reported (normal windows that don't skip the
+taskbar). The supervisor unloads the script on exit, and a new supervisor
+replaces one left behind by a crash.
+
+KWin only lives on the real session bus, so the window list stays empty
+under `dbus-run-session`. To check the script:
+
+```sh
+qdbus6 org.kde.KWin /Scripting isScriptLoaded ctui-wm
+```
+
+## media
+
+`"media": {}` follows every MPRIS player (`org.mpris.MediaPlayer2.*`,
+except the `playerctld` proxy) for `media` widgets: identity, status,
+track, position, and which buttons the player allows. The current player
+is the one that most recently started playing. Position is extrapolated
+between updates while playing. No keys.
+
+## volume
+
+`"volume": {}` follows the audio state for `volume` widgets: the output
+devices (sinks), input devices (sources, monitors left out), the
+defaults, and the applications' playback streams, each with volume and
+mute. No keys.
+
+PipeWire has no DBus volume API, so this talks to pipewire-pulse through
+`pactl`: `pactl subscribe` runs for good and says when something changed,
+and a `pactl -f json` round reads the new state. Each change you make is
+one `pactl set-*` run. If `pactl` is missing or has no server, the
+widgets show `empty` and the supervisor keeps retrying.
+
+## network
+
+`"network": {}` follows NetworkManager on the system bus for `network`
+widgets: its state and connectivity, the Wi-Fi switch, wired devices,
+the access points the Wi-Fi devices see and which have a saved
+connection. No keys.
+
+Passwords never pass through ctui-wm: connecting to a new secured
+network leaves NetworkManager to ask its secret agent (plasma-nm's, in
+kded6, which runs without plasmashell).
+
+## battery
+
+`"battery": {}` follows, for `battery` widgets:
+
+- UPower (system bus): every battery (laptop, UPS, mice, keyboards,
+  headsets ...);
+- power-profiles-daemon (`org.freedesktop.UPower.PowerProfiles`): the
+  active profile, which the widget can switch;
+- powerdevil (session bus): the "block sleep and screen locking" switch
+  (`PolicyAgent.AddInhibition`), what else blocks sleep, and monitor
+  brightness (`org.kde.ScreenBrightness`: a laptop backlight, KWin's
+  dimming or DDC/CI for external monitors).
+
+ctui-wm's sleep block lasts while the supervisor runs, and is asked for
+again if powerdevil restarts. Each holder's block is its own: the machine
+stays awake while any is held. Low-battery notifications and the
+critical action stay with powerdevil, which runs without plasmashell. No
+keys.
+
+## bluetooth
+
+`"bluetooth": {}` follows bluez on the system bus for `bluetooth`
+widgets: the adapter (on/off, scanning), paired devices (connected or
+not, battery), and while scanning the unpaired devices in range. A scan
+stops after 30 seconds. Pairing codes are the business of bluez's agent
+(Plasma's bluedevil, in kded6). No keys.
+
+## devices
+
+Follows UDisks2 on the system bus for `devices` widgets: the filesystems
+on removable drives (USB sticks, SD cards, discs), mounted or not. Safely
+removing a drive unmounts every filesystem on it, then powers it off (or
+ejects a disc).
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `all` | bool | `false` | also list the filesystems on fixed disks, except the ones the system mounted (anything mounted outside `/run/media` and `/media`, like `/`) |
+
+- Mounting on plug-in stays with kded6's device automounter, which runs
+  without plasmashell.
+- polkit asks for a password where udisks needs one (mounting a fixed
+  disk does), through Plasma's agent.
+- Encrypted (LUKS) volumes and phones (MTP) aren't handled.
+
+Plug-in notes: with `"notifications"` on as well, a drive plugged in
+while the supervisor runs gets a notification from app `Devices`: its
+volumes' names and sizes, an `Open` button (one per volume when there
+are several; mounts first if needed) and `Safely remove`. A second volume
+showing up a moment later updates the same note; unplugging the drive
+closes it. Drives already there at start don't get one. Other "device
+connected" messages come from kded6's `devicenotifications` module as
+ordinary notifications, so the notification server shows them with no
+extra setup.
+
+```jsonc
+"devices": { "all": true },
+```
+
+## clipboard
+
+A clipboard history, klipper's job (klipper lives inside plasmashell in
+Plasma 6). ctui-wm follows the clipboard (not the primary selection)
+through the compositor's `ext-data-control-v1` protocol, the one klipper
+uses, and keeps every text copied: newest first, at most `history`
+entries; copying something already in the history moves it to the top.
+
+- Images and other non-text data are left alone. Texts over 1 MiB aren't
+  kept (the clipboard itself still works).
+- Copies carrying KDE's password-manager hint
+  (`x-kde-passwordManagerHint`, set by KeePassXC and others) are never
+  read.
+- When the app that owns the clipboard exits, the clipboard would go
+  empty: ctui-wm puts the newest entry back (klipper's "prevent empty
+  clipboard").
+- The history is saved to `~/.local/state/ctui-wm/clipboard.json`
+  (mode 0600) about a second after each change and on exit, and read
+  back on start.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `history` | number | `50` | entries kept, at least 1 |
+| `save` | bool | `true` | `false` keeps the history in memory only |
+| `screen` | string | a screen with a running zone | where the popup appears |
+| `width` | length | `600px` | popup width; `%` of the output's width |
+| `lines` | number | `16` | popup height in rows, at least 3 |
+| `popup` | object | none | the popup's options: `title`, `empty`, `fg`, `bg`, `dim_fg`, `cur_fg`, `sel_fg` (`black`), `sel_bg` (`cyan`) |
+
+If `popup` is missing, the popup reads those options from the
+`clipboard` object itself; if it is present, only `popup` counts.
+
+```jsonc
+"clipboard": {
+  "screen": "DP-1",
+  "history": 100,
+  "popup": { "sel_fg": "black", "sel_bg": "green" },
+},
+```
+
+### The popup
+
+`ctui-wm clipboard` shows the popup, or hides it if it is up. It opens
+centered on `screen`, a quarter of the way down, and takes the keyboard.
+Meta+V needs no setup: once plasmashell is stopped, ctui-wm takes over
+klipper's Meta+V shortcut (see
+[standing in for plasmashell](#standing-in-for-plasmashell)); while
+plasmashell runs, klipper keeps it. For another key, rebind "Show
+Clipboard Items at Mouse Position" under plasmashell in System Settings >
+Keyboard > Shortcuts, or add a custom command shortcut running
+`ctui-wm clipboard`.
+
+- Type to filter (case-insensitive substring). Backspace deletes, ctrl+u
+  clears the filter.
+- Up/Down, Tab/shift+Tab, PgUp/PgDn, Home/End move the selection. Hover
+  selects too; the wheel moves it.
+- Enter or a left click copies the entry and closes the popup.
+- Delete or a middle click drops the entry.
+- Esc, ctrl+c or a click elsewhere closes it.
+
+### klipper's DBus interface
+
+For scripts that talk to klipper, ctui-wm answers `org.kde.klipper`
+`/klipper` (interface `org.kde.klipper.klipper`): `getClipboardContents`,
+`setClipboardContents`, `getClipboardHistoryMenu`,
+`getClipboardHistoryItem`, `clearClipboardHistory`,
+`clearClipboardContents`, `showKlipperPopupMenu` (opens the popup), and
+`saveClipboardHistory` and `reloadConfig`, which do nothing. The name is
+queued behind plasmashell like the notification server's.
+
+## launcher
+
+The launcher popup, its history and the pinned apps are described in
+[launcher](launcher.md).
+
+## Testing on a private bus
+
+The source tree's `tools/` has fake services for trying things without
+touching the real session: `sni_item.py` (a tray item), `mpris_player.py`
+(a media player), `nm_fake.py` (NetworkManager), `upower_fake.py`
+(UPower, power profiles, powerdevil), `bluez_fake.py`, `udisks_fake.py`.
+Run the supervisor under `dbus-run-session` as in
+[notifications](#notifications), and point the fakes at that bus. For the
+system-bus services, start the supervisor with `CTUI_WM_SYSTEM_BUS=session`
+so it looks for them on the session bus.

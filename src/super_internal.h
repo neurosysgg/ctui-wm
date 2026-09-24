@@ -24,6 +24,7 @@
 #include "network.h"
 #include "notify.h"
 #include "osd.h"
+#include "plasma.h"
 #include "outputs.h"
 #include "tray.h"
 #include "volume.h"
@@ -130,6 +131,10 @@ typedef struct {
   CTUI_WM_OSD osd;
   int osd_on;
   long osd_not_before; /* like popup_not_before, for the OSD */
+  /* plasmashell's name and shortcuts while it's gone (plasma.h): for the
+   * OSD, the launcher and the clipboard popup */
+  CTUI_WM_PLASMA plasma;
+  int plasma_on;
   /* popups: while notes are popped up and no popup process has said hello,
    * (re)launch one -- but not before this (monotonic ms), so a launch in
    * flight gets time to connect */
@@ -248,7 +253,7 @@ void ctui_wm_super_kbd_popup_launch(SUPER *sv, POPUP *p, const char *subcmd,
                                     const char *screen, CTUI_WM_LEN len,
                                     int rows);
 
-/* super_notify.c: notifications and their popup; the OSD */
+/* super_notify.c: notifications and their popup; the OSD; plasmashell */
 void ctui_wm_super_notify_apply(SUPER *sv);
 void ctui_wm_super_notify_send(SUPER *sv, int client);
 void ctui_wm_super_notify_command(SUPER *sv, int client,
@@ -258,6 +263,8 @@ void ctui_wm_super_popup_check(SUPER *sv);
 void ctui_wm_super_osd_apply(SUPER *sv);
 void ctui_wm_super_osd_send(SUPER *sv, int client);
 void ctui_wm_super_osd_check(SUPER *sv);
+/* standing in for plasmashell (plasma.h), after the services it serves */
+void ctui_wm_super_plasma_apply(SUPER *sv);
 
 /* super_tray.c: the tray host, its menus, the icon cache */
 void ctui_wm_super_tray_apply(SUPER *sv);

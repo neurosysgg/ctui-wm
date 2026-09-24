@@ -180,20 +180,33 @@ void ctui_wm_super_place_check(SUPER *sv) {
 }
 
 /* ctui_wm_super_spawn_detached() under `ctui-wm run` (run.h), so a launch that
- * fails right away says so in a notification */
-static pid_t spawn_run(SUPER *sv, const char *name, const char *const *argv) {
+ * fails right away says so in a notification, and lives in a systemd scope
+ * named after app (a desktop id or a command name) rather than ours */
+static pid_t spawn_run(SUPER *sv, const char *name, const char *app,
+                       const char *const *argv) {
   int n = 0;
   while (argv[n]) {
     n++;
   }
-  const char **a = malloc((size_t)(n + 5) * sizeof *a);
-  char name_arg[512];
+  const char **a = malloc((size_t)(n + 6) * sizeof *a);
+  char name_arg[512], app_arg[256];
   snprintf(name_arg, sizeof name_arg, "--name=%s", name);
+  /* a command line's first word, without its directory */
+  size_t len = strcspn(app, " \t");
+  const char *base = app;
+  for (size_t i = 0; i < len; i++) {
+    if (app[i] == '/') {
+      base = app + i + 1;
+    }
+  }
+  snprintf(app_arg, sizeof app_arg, "--app=%.*s", (int)(len - (size_t)(base - app)),
+           base);
   a[0] = sv->self_exe;
   a[1] = "run";
   a[2] = name_arg;
-  a[3] = "--";
-  memcpy(a + 4, argv, (size_t)(n + 1) * sizeof *a);
+  a[3] = app_arg;
+  a[4] = "--";
+  memcpy(a + 5, argv, (size_t)(n + 1) * sizeof *a);
   pid_t pid = ctui_wm_super_spawn_detached(a);
   free(a);
   return pid;
@@ -221,7 +234,7 @@ static void launcher_run(SUPER *sv, const char *kind, const char *arg,
       launcher_tab(sv, line.s);
       free(line.s);
     } else {
-      pid_t pid = spawn_run(sv, app->name, (const char *const *)argv);
+      pid_t pid = spawn_run(sv, app->name, app->id, (const char *const *)argv);
       if (pid > 0 && place) {
         place_add(sv, pid, app->id);
       }
@@ -234,14 +247,14 @@ static void launcher_run(SUPER *sv, const char *kind, const char *arg,
     } else {
       const char *sh = getenv("SHELL");
       const char *argv[] = {sh && *sh ? sh : "/bin/sh", "-c", arg, NULL};
-      pid_t pid = spawn_run(sv, arg, argv);
+      pid_t pid = spawn_run(sv, arg, arg, argv);
       if (pid > 0 && place) {
         place_add(sv, pid, NULL);
       }
     }
   } else if (strcmp(kind, "open") == 0 && *arg) {
     const char *argv[] = {"xdg-open", arg, NULL};
-    spawn_run(sv, arg, argv);
+    spawn_run(sv, arg, "xdg-open", argv);
     return;
   } else {
     return;

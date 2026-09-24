@@ -3,17 +3,26 @@
 #   systemctl --user daemon-reload
 #   systemctl --user start ctui-wm      # try it alongside plasmashell
 #   systemctl --user reload ctui-wm     # re-read config.json (SIGHUP)
-# Enabling it at login (and masking plasmashell) is PLAN.md phase 7.
+# `ctui-wm-session plasma|ctui-wm` switches between it and plasmashell
+# (docs/cutover.md).
 [Unit]
 Description=ctui-wm: kitty-based desktop zones
 PartOf=graphical-session.target
-After=graphical-session.target
+# as early as plasmashell: once the compositor and the session manager are
+# up, not after the whole graphical session (the splash waits for us).
+# Units that don't exist (outside Plasma) just don't order anything.
+After=plasma-kwin_wayland.service plasma-ksmserver.service plasma-kcminit.service
+StartLimitIntervalSec=60s
+StartLimitBurst=5
 
 [Service]
 ExecStart=%h/.local/bin/ctui-wm
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=2
+# where plasmashell ran; apps launched from ctui-wm get scopes of their own
+# (app-ctui\x2dwm-*.scope), so stopping this doesn't take them down
+Slice=session.slice
 
 [Install]
 WantedBy=graphical-session.target
