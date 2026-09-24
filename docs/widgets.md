@@ -30,7 +30,8 @@ when they get two or more rows. How zones and `column`/`row` work, the
   (a bar) open their full form as a popup on a left click, under the
   widget (over it for a bar in the lower half of the screen). It works
   like the full widget; Esc, a click elsewhere or another click on the
-  bar widget closes it. Its size in cells comes from the widget's
+  bar widget closes it. `devices` opens nothing while no device is
+  plugged in. Its size in cells comes from the widget's
   `"popup": {"columns": N, "lines": N}`, by default 48x14 (network),
   40x8 (battery), 44x10 (bluetooth), 48x8 (devices). The popup reads
   the config when it opens, like the other popups.

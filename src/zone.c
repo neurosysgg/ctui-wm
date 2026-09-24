@@ -760,7 +760,8 @@ static const char *const POPUP_WIDGETS[] = {"network", "battery",
 #define CTUI_WM_MAX_OPENERS 16
 static struct {
   CTUI_WIDGET *widget;
-  int index; /* its content's, in the zone */
+  const char *name; /* one of POPUP_WIDGETS */
+  int index;        /* its content's, in the zone */
 } g_openers[CTUI_WM_MAX_OPENERS];
 static int g_opener_count = 0;
 
@@ -774,8 +775,18 @@ static int handle_opener(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   int index = -1;
+  const char *name = "";
   for (int i = 0; i < g_opener_count; i++) {
-    index = g_openers[i].widget == self ? g_openers[i].index : index;
+    if (g_openers[i].widget == self) {
+      index = g_openers[i].index;
+      name = g_openers[i].name;
+    }
+  }
+  /* no devices: its bar may be blank ("empty": ""), and there'd be
+   * nothing to show */
+  if (strcmp(name, "devices") == 0 &&
+      ((const CTUI_WM_DEVVIEW *)self->widget_data)->count == 0) {
+    return 0;
   }
   struct winsize ws = {0};
   ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws);
@@ -806,6 +817,7 @@ static void add_opener(CTUI_WIDGET *w, const char *name, int index) {
     if (strcmp(name, POPUP_WIDGETS[i]) == 0 &&
         g_opener_count < CTUI_WM_MAX_OPENERS) {
       g_openers[g_opener_count].widget = w;
+      g_openers[g_opener_count].name = POPUP_WIDGETS[i];
       g_openers[g_opener_count++].index = index;
       ctui_wm_after_init(w, opener_setup);
     }

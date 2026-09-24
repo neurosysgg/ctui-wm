@@ -1954,8 +1954,13 @@ word stays Tier 1 (apps + history + `$PATH`, where zsh has nothing better).
   on the same widget within 500 ms of its closing (the click that took the
   focus) or while it's up closes instead of reopening. Verified headless
   against the live hub (network/battery/bluetooth render in full, Esc
-  closes); **live placement/focus not verified yet** (needs a supervisor
-  restart, which kills the main zone's shells -- ask the user).
+  closes); verified live by the user. A blank one-row `devices` (no
+  device, `"empty": ""`) opens nothing (it used to pop up an empty list).
+- **Restarting the supervisor kills the main terminal zone, and the user
+  may run Claude Code in it**: never restart it from a session; `make
+  install` and let the user restart. Idea for later: re-exec the
+  supervisor on a signal while keeping zones (adopting children by pid /
+  pidfd) so new code needs no teardown.
 
 ### Keyboard focus for layer-shell popups (found session 11)
 
