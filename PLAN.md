@@ -17,7 +17,7 @@ vs. DESIGN.md" at the bottom.
 | 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
-| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, then live (session 23: re-exec with every zone kept, Meta/Meta+V/OSD/icons after it). Session 23 also framed every overlay (**popup frames**: ctui's border + padding). Session 24 started step 2 (agents): the shared **prompt popup**, **NM's secret agent** and **bluez's pairing agent**, opt-in via `"agents"`, verified against the fakes on a private bus, NM's live too. Session 25: **polkit's authentication agent** (the helper socket spoken in C), verified against a fake polkitd + helper. Session 27 did step 3: the **window list's backend seam** (`windows.c`; KWin script or `wlr-foreign-toplevel-management`, auto-picked), ctrl+Enter placement over **sway's IPC**, verified in a headless sway and labwc and hands-on in a nested sway on DP-1; the manual's "Other compositors" page with keybind snippets. See the "Phase 8: ..." sections |
+| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, then live (session 23: re-exec with every zone kept, Meta/Meta+V/OSD/icons after it). Session 23 also framed every overlay (**popup frames**: ctui's border + padding). Session 24 started step 2 (agents): the shared **prompt popup**, **NM's secret agent** and **bluez's pairing agent**, opt-in via `"agents"`, verified against the fakes on a private bus, NM's live too. Session 25: **polkit's authentication agent** (the helper socket spoken in C), verified against a fake polkitd + helper. Session 27 did step 3: the **window list's backend seam** (`windows.c`; KWin script or `wlr-foreign-toplevel-management`, auto-picked), ctrl+Enter placement over **sway's IPC**, verified in a headless sway and labwc and hands-on in a nested sway on DP-1; the manual's "Other compositors" page with keybind snippets. Session 28 did step 4: the **sleep block kept across restarts** (`block.json`, this boot), **idle handling** (`idle.c`: ext-idle-notify, monitors off, suspend, lock before sleep and on lock-session, a fake logind), **session startup** (`ctui-wm-start` + `ctui-wm-session.target`), portals/theming in the manual. See the "Phase 8: ..." sections |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
 Makefile doesn't link `-lm`, which ctui's border widget has needed
@@ -501,7 +501,9 @@ item needs live tests and a restart kills the user's terminal zone):
    re-check the layer-shell findings there. Per-compositor keybind
    snippets. **Done** session 27 (see "Phase 8: the window list off
    KWin").
-4. Idle, lock, session startup, portals/theming notes.
+4. Idle, lock, session startup, portals/theming notes. **Done** session
+   28 (see "Phase 8: idle, lock, session startup"); a lock screen of our
+   own is not done (swaylock & co. as `lock_command`).
 5. Build scaffolding: a `BUS=basu` Makefile switch (untested unless
    someone needs it).
 
@@ -721,6 +723,19 @@ untouched (KWin: `"auto"` picks the KWin script as before; not yet
 installed). **Next**: `make install && systemctl --user reload ctui-wm`
 (re-exec; the window list must keep working on KWin), then step 4
 (idle, lock, session startup, portals/theming) or step 5 (basu switch).
+
+Session 28 (2026-09-25): phase 8 **step 4** (see "Phase 8: idle, lock,
+session startup"), done while the user was away: the sleep block survives
+restarts and re-execs (the user's ask), `"idle"`, `ctui-wm-start` +
+`ctui-wm-session.target`, portals/theming docs. Verified with a private
+bus + `tools/logind_fake.py` + a headless sway, and the block against the
+real logind and powerdevil; **uncommitted and not installed**. **Next**:
+`make install && systemctl --user reload ctui-wm` (re-exec: the block,
+which the user has on, must come back: check `busctl --user
+get-property org.kde.Solid.PowerManagement
+/org/kde/Solid/PowerManagement/PolicyAgent
+org.kde.Solid.PowerManagement.PolicyAgent ActiveInhibitions` and the
+widget's ☕), commit, then step 5 (basu) or a lock screen of our own.
 
 Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
 (see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on
@@ -2604,6 +2619,69 @@ default under KDE), NM first, then bluez, then polkit.
   children of the real `systemd --user` with the test runtime dir: kill
   them afterwards (find them by `XDG_RUNTIME_DIR=/run/user/1000/cwt` in
   `/proc/PID/environ`).
+
+### Phase 8: idle, lock, session startup (session 28)
+
+- **The sleep block across restarts** (the user's ask): the supervisor
+  writes `$XDG_STATE_HOME/ctui-wm/block.json` (`{"block","boot"}`, the
+  kernel's `boot_id`) whenever the battery store's `block` changes, and
+  at battery start calls `ctui_wm_battery_want_block()` if it's on for
+  this boot: held as wanted until powerdevil or logind is known, then
+  taken (`agent_appeared()`/`logind_start()` already applied `b->block`).
+  A reboot starts without it. Gap: the second or two of a restart. Verified
+  on the logind path (private session bus + the real system bus:
+  `systemd-inhibit --list` after SIGUSR2 re-exec and after stop/start;
+  off saved as off) and on the powerdevil path (real session bus,
+  battery-only config, no bus names taken: `dbus-monitor` saw
+  `AddInhibition` after the restart). Note: powerdevil's
+  `ActiveInhibitions` merges holders with the same app+reason, so the
+  live supervisor's block and a test one's look like one entry.
+- **Idle** (`src/idle.c`, `"idle"`: `lock` 300 s, `screen_off` 600 s,
+  `suspend` 0, `lock_command` `["swaylock","-f"]`, `lock_before_sleep`):
+  a swayidle replacement on its own Wayland connection.
+  `ext_idle_notifier_v1.get_idle_notification` (v1: honours Wayland idle
+  inhibitors) per timeout; monitors off/on through
+  `wlr-output-power-management-v1` (vendored XML; not on KWin). Before
+  acting it reads logind's `BlockInhibited` (async; `idle` holds lock and
+  monitors, `sleep` holds suspend) and the battery widget's block
+  (`idle_blocked()`); suspend = `Manager.Suspend(false)`. Lock before
+  sleep: a `delay` inhibitor, on `PrepareForSleep(true)` the locker runs
+  and the fd closes when it exits (a forking locker) or after 3 s; taken
+  again on `PrepareForSleep(false)`, monitors back on. The session's
+  `Lock` signal (session from `sd_pid_get_session` or
+  `sd_uid_get_display`) runs the locker too. The locker is fork+exec'd
+  (setsid), once at a time, reaped via `ctui_wm_idle_reaped()` in the
+  supervisor's SIGCHLD loop. A config change restarts it (settings
+  compared as JSON). On KDE it only warns (powerdevil acts too).
+- **No lock screen of our own**: ext-session-lock needs a client that
+  draws its own buffers and does PAM; kitty can't be one. `swaylock`
+  and co. via `lock_command`. A small self-rendering locker is the
+  remaining "real non-TUI gap" (security-sensitive: plan with the user).
+- **Tests**: `tests/idle_test.c` (what each block holds, the config, the
+  locker once + reaped), `battery_test` (block.json round trip, other
+  boot, wanting the block back). Live: a headless sway 1.12 + a private
+  bus with `tools/logind_fake.py` (SIGUSR1 sleep, SIGUSR2 toggles an
+  idle block, SIGHUP Lock) and `CTUI_WM_SYSTEM_BUS=session`: lock at 3 s,
+  both outputs `"power": false` at 5 s, `Suspend` at 8 s; sleep went on
+  0.45 s after PrepareForSleep (the stand-in locker's exit), the delay
+  taken again after; Lock ran the locker; with `sleep:idle` blocked and a
+  reload, all three "held back", monitors stayed on.
+- **Session startup**: `contrib/ctui-wm-start` (run from the compositor's
+  config: `dbus-update-activation-environment --systemd` for the
+  compositor's variables that are set, `systemctl --user start
+  ctui-wm-session.target`, then waits for the Wayland socket to vanish
+  and stops the target + unsets the variables) and
+  `contrib/ctui-wm-session.target` (`BindsTo=graphical-session.target`,
+  `Wants=` graphical-session-pre + xdg-desktop-autostart). Both
+  installed by `make install`. Checked with `systemd-analyze --user
+  verify` and a run against stub `systemctl`/`dbus-update-...` with a
+  headless sway killed underneath; **never started against the real user
+  manager** (stopping the target would stop the live ctui-wm.service).
+- **Docs**: config.md `idle`, services.md `idle` + the block's
+  persistence, compositors.md "Starting it" (ctui-wm-start), "Idle and
+  locking", "Portals" (wlr + gtk, `portals.conf`, termfilechooser),
+  "Theming" (gsettings color-scheme, Qt via `QT_QPA_PLATFORMTHEME=kde`
+  or qt6ct, cursor).
 
 ### Session 26: UI pass
 

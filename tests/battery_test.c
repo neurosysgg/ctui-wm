@@ -3,7 +3,7 @@
  * (widgets/batview.c) rendering both layouts and hit-testing. The bus side
  * runs against tools/upower_fake.py on a private bus (see PLAN.md). */
 /* strdup() is POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+#define _GNU_SOURCE
 
 #include "battery.h"
 #include "widgets/batview.h"
@@ -11,8 +11,45 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+/* the block across restarts: its state file, and wanting it back before
+ * it's known where it's held */
+static void test_block_state(void) {
+  char dir[] = "/tmp/ctui-wm-block-XXXXXX";
+  if (!mkdtemp(dir)) {
+    return;
+  }
+  char path[64];
+  snprintf(path, sizeof path, "%s/block.json", dir);
+  CTUI_TEST_ASSERT(ctui_wm_battery_block_load(path, "boot-a") == 0,
+                   "no file: off");
+  CTUI_TEST_ASSERT(ctui_wm_battery_block_save(path, 1, "boot-a") == 0 &&
+                       ctui_wm_battery_block_load(path, "boot-a") == 1,
+                   "saved on: on again for the same boot");
+  CTUI_TEST_ASSERT(ctui_wm_battery_block_load(path, "boot-b") == 0,
+                   "but not after a reboot");
+  CTUI_TEST_ASSERT(ctui_wm_battery_block_save(path, 0, "boot-a") == 0 &&
+                       ctui_wm_battery_block_load(path, "boot-a") == 0,
+                   "saved off: off");
+  unlink(path);
+  rmdir(dir);
+
+  CTUI_WM_BATTERY b;
+  ctui_wm_battery_init(&b);
+  CTUI_TEST_ASSERT(ctui_wm_battery_set_block(&b, 1) == -1 && !b.block,
+                   "the switch is refused before powerdevil/logind is known");
+  ctui_wm_battery_want_block(&b);
+  CTUI_WM_BUF out = {0};
+  ctui_wm_battery_json(&b, &out);
+  CTUI_TEST_ASSERT(b.block && strstr(out.s, "\"available\":false,\"on\":true"),
+                   "wanting it back holds it as wanted until then");
+  free(out.s);
+  ctui_wm_battery_free(&b);
+}
 
 static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->w = comp->cols;
@@ -328,5 +365,6 @@ int main(void) {
 
   ctui_wm_batview_clear(&bv);
   ctui_wm_battery_free(&b);
+  test_block_state();
   return ctui_test_summary();
 }

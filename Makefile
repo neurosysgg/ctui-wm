@@ -8,13 +8,15 @@ CFLAGS = -Wall -Wextra -std=c11 -I$(CTUI_DIR)/src -Isrc -Igen -g
 LDLIBS = -lm -lsystemd -lwayland-client
 
 # Wayland protocol glue, generated: the clipboard's ext-data-control-v1,
-# the outputs' xdg-output, the wlroots window list's
-# wlr-foreign-toplevel-management (not in wayland-protocols: vendored in
-# protocols/)
+# the outputs' xdg-output, idle's ext-idle-notify, and (not in
+# wayland-protocols: vendored in protocols/) the wlroots window list's
+# wlr-foreign-toplevel-management and idle's wlr-output-power-management
 WL_PROTOCOLS = $(shell pkg-config --variable=pkgdatadir wayland-protocols)
 WL_XML = $(WL_PROTOCOLS)/staging/ext-data-control/ext-data-control-v1.xml \
 	$(WL_PROTOCOLS)/unstable/xdg-output/xdg-output-unstable-v1.xml \
-	protocols/wlr-foreign-toplevel-management-unstable-v1.xml
+	$(WL_PROTOCOLS)/staging/ext-idle-notify/ext-idle-notify-v1.xml \
+	protocols/wlr-foreign-toplevel-management-unstable-v1.xml \
+	protocols/wlr-output-power-management-unstable-v1.xml
 WL_NAMES = $(basename $(notdir $(WL_XML)))
 GEN_C = $(patsubst %,gen/%-protocol.c,$(WL_NAMES))
 GEN = $(patsubst %,gen/%-client-protocol.h,$(WL_NAMES)) $(GEN_C)
@@ -59,12 +61,16 @@ PREFIX ?= $(HOME)/.local
 UNIT_DIR ?= $(HOME)/.config/systemd/user
 DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 
-# the binary, the unit, the session switch, the manual (`ctui-wm docs`) and
+# the binary, the unit, the session switch, the wlroots session starter
+# (ctui-wm-start + its target), the manual (`ctui-wm docs`) and
 # its launcher entry. The config isn't touched (docs/getting-started.md).
 install: ctui-wm
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 contrib/ctui-wm-session $(PREFIX)/bin/ctui-wm-session
+	install -Dm755 contrib/ctui-wm-start $(PREFIX)/bin/ctui-wm-start
 	install -Dm644 contrib/ctui-wm.service $(UNIT_DIR)/ctui-wm.service
+	install -Dm644 contrib/ctui-wm-session.target \
+		$(UNIT_DIR)/ctui-wm-session.target
 	install -Dm644 contrib/ctui-wm-docs.desktop \
 		$(PREFIX)/share/applications/ctui-wm-docs.desktop
 	rm -rf $(DOC_DIR)

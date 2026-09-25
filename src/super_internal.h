@@ -17,6 +17,7 @@
 #include "hub.h"
 #include "icons.h"
 #include "kittyctl.h"
+#include "idle.h"
 #include "kwin.h"
 #include "windows.h"
 #include "wltop.h"
@@ -178,6 +179,13 @@ typedef struct {
   long network_sent_ms;
   CTUI_WM_BATTERY battery; /* UPower + power profiles (battery.h), sysbus */
   int battery_on;
+  /* the sleep/lock block as block.json last had it (on for this boot) */
+  int block_saved;
+  /* idle handling (idle.h); idle_settings is its config as JSON, to spot a
+   * change on reload */
+  CTUI_WM_IDLE idle;
+  int idle_on;
+  char *idle_settings;
   CTUI_WM_BLUETOOTH bluetooth; /* bluez (bluetooth.h), sysbus */
   int bluetooth_on;
   CTUI_WM_DEVICES devices; /* UDisks2 (devices.h), sysbus */
@@ -374,6 +382,7 @@ long ctui_wm_super_network_due(const SUPER *sv, long now);
 void ctui_wm_super_network_command(SUPER *sv, int client,
                                    const CTUI_WM_JSON *msg);
 void ctui_wm_super_battery_apply(SUPER *sv);
+void ctui_wm_super_idle_apply(SUPER *sv);
 void ctui_wm_super_battery_send(SUPER *sv, int client);
 void ctui_wm_super_battery_command(SUPER *sv, int client,
                                    const CTUI_WM_JSON *msg);

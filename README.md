@@ -120,8 +120,13 @@ step, not a current requirement.
   `src/widgets/promptview.c`: the prompt popup; `src/nmagent.c`:
   NetworkManager's secret agent; `src/btagent.c`: bluez's pairing agent;
   `src/pkagent.c`: polkit's authentication agent
-- `src/battery.c`: the UPower and power-profiles-daemon client;
+- `src/battery.c`: the UPower and power-profiles-daemon client, the
+  sleep block (kept across restarts in `block.json`);
   `src/widgets/batview.c` shows it
+- `src/idle.c`: idle handling off KDE (ext-idle-notify, monitors off via
+  wlr-output-power-management, logind: suspend, lock before sleep,
+  lock-session); `contrib/ctui-wm-start` + `ctui-wm-session.target`
+  start a session on a wlroots compositor
 - `src/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
 - `src/devices.c`: the UDisks2 client (drives, filesystems, mount,
   unmount, safely remove, the plug-in note's text); `src/widgets/devview.c`

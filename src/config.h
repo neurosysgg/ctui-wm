@@ -139,6 +139,20 @@ typedef struct {
   int rows, cols;
 } CTUI_WM_POPUPS_CFG;
 
+/* "idle": what an idle session does off KDE (idle.h); powerdevil does it
+ * on KDE */
+typedef struct {
+  int enabled;
+  /* seconds without input until the screen locks, the monitors go off, the
+   * machine suspends; 0 = never */
+  int lock_s, screen_off_s, suspend_s;
+  /* the screen locker, NULL-terminated argv ("swaylock -f": it forks once
+   * the screen is locked) */
+  const char **lock_command;
+  int lock_before_sleep; /* lock (and hold sleep until it is) first */
+  const CTUI_WM_JSON *settings; /* the whole object, to spot a change */
+} CTUI_WM_IDLE_CFG;
+
 typedef struct {
   CTUI_WM_JSON *doc; /* owns every string/pointer above */
   CTUI_WM_NOTIFY_CFG notifications;
@@ -162,6 +176,7 @@ typedef struct {
    * wanted) */
   int devices_automount;
   CTUI_WM_CLIPBOARD_CFG clipboard;
+  CTUI_WM_IDLE_CFG idle;
   CTUI_WM_LAUNCHER_CFG launcher;
   CTUI_WM_AGENTS_CFG agents;
   /* a top-level "docs" object's "viewer": the command `ctui-wm docs`

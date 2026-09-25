@@ -129,6 +129,7 @@ static void apply_all(SUPER *sv) {
   ctui_wm_super_volume_apply(sv);
   ctui_wm_super_network_apply(sv);
   ctui_wm_super_battery_apply(sv);
+  ctui_wm_super_idle_apply(sv);
   ctui_wm_super_bluetooth_apply(sv);
   ctui_wm_super_devices_apply(sv);
   ctui_wm_super_clip_apply(sv);
@@ -180,6 +181,12 @@ static void services_stop(SUPER *sv) {
   if (sv->battery_on) {
     ctui_wm_battery_free(&sv->battery);
     sv->battery_on = 0;
+  }
+  if (sv->idle_on) {
+    ctui_wm_idle_close(&sv->idle);
+    sv->idle_on = 0;
+    free(sv->idle_settings);
+    sv->idle_settings = NULL;
   }
   if (sv->bluetooth_on) {
     ctui_wm_bluetooth_free(&sv->bluetooth);
@@ -452,6 +459,12 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
         timeout = next;
       }
     }
+    if (sv.idle_on) {
+      long next = ctui_wm_idle_next_ms(&sv.idle, now);
+      if (next >= 0 && (timeout < 0 || next < timeout)) {
+        timeout = next;
+      }
+    }
 
     if (sv.bluetooth_on) {
       long next = ctui_wm_bluetooth_next_ms(&sv.bluetooth, now);
@@ -503,7 +516,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       timeout = network_next;
     }
 
-    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 + 1 + 1 +
+    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 + 1 + 2 +
                        CTUI_WM_WLCLIP_MAX_WRITES + CTUI_WM_MAX_SHARED +
                        CTUI_WM_PKAGENT_MAX];
     int npfd = 0;
@@ -515,6 +528,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     int bus_at = -1, sysbus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
     int icons_at = -1, icons_n = 0, wlclip_at = -1, wlclip_n = 0;
     int outputs_at = -1, pkagent_at = -1, pkagent_n = 0, windows_at = -1;
+    int idle_at = -1;
     if (sv.bus) {
       bus_at = npfd;
       ctui_wm_bus_prepare(sv.bus, &pfds[npfd++], &timeout);
@@ -552,6 +566,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     }
     if (sv.windows_on && ctui_wm_windows_prepare(&sv.windows, &pfds[npfd])) {
       windows_at = npfd++;
+    }
+    if (sv.idle_on && ctui_wm_idle_prepare(&sv.idle, &pfds[npfd])) {
+      idle_at = npfd++;
     }
     /* last: volume takes the rest */
     if (sv.volume_on) {
@@ -613,6 +630,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     if (windows_at >= 0 && sv.windows_on) {
       ctui_wm_windows_dispatch(&sv.windows, &pfds[windows_at]);
     }
+    if (idle_at >= 0 && sv.idle_on) {
+      ctui_wm_idle_dispatch(&sv.idle, &pfds[idle_at]);
+    }
     now = ctui_wm_super_now_ms();
     if (outputs_at >= 0 &&
         ctui_wm_outputs_watch_dispatch(sv.outputs, &pfds[outputs_at])) {
@@ -672,6 +692,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     }
     if (sv.battery_on) {
       ctui_wm_battery_tick(&sv.battery, now);
+    }
+    if (sv.idle_on) {
+      ctui_wm_idle_tick(&sv.idle, now);
     }
     if (sv.windows_on) {
       ctui_wm_windows_tick(&sv.windows, now);

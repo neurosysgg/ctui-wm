@@ -1,0 +1,35 @@
+#!/bin/sh
+# ctui-wm-start: run from a wlroots compositor's config (sway: `exec
+# ctui-wm-start`; labwc: `ctui-wm-start &` in ~/.config/labwc/autostart).
+#
+# Hands the compositor's environment to systemd and DBus-activated
+# services, starts ctui-wm-session.target (graphical-session.target, so
+# ctui-wm.service and the XDG autostart apps), then waits for the
+# compositor to go away and stops it all again. Not for KDE Plasma, which
+# runs its own session. See docs/compositors.md.
+set -e
+
+[ -n "$WAYLAND_DISPLAY" ] || {
+	echo "ctui-wm-start: no WAYLAND_DISPLAY: run it from the compositor" >&2
+	exit 1
+}
+
+# whichever of these the compositor set
+vars=""
+for v in WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE \
+	XDG_SESSION_DESKTOP SWAYSOCK I3SOCK LABWC_PID \
+	HYPRLAND_INSTANCE_SIGNATURE NIRI_SOCKET \
+	QT_QPA_PLATFORMTHEME XCURSOR_THEME XCURSOR_SIZE; do
+	eval "[ -n \"\${$v+x}\" ]" && vars="$vars $v"
+done
+dbus-update-activation-environment --systemd $vars
+systemctl --user start ctui-wm-session.target
+
+# the compositor removes its socket on exit
+socket="$WAYLAND_DISPLAY"
+case "$socket" in /*) ;; *) socket="$XDG_RUNTIME_DIR/$socket" ;; esac
+while [ -S "$socket" ]; do
+	sleep 2
+done
+systemctl --user stop ctui-wm-session.target
+systemctl --user unset-environment $vars

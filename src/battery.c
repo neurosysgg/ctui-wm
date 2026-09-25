@@ -1095,6 +1095,55 @@ int ctui_wm_battery_session(CTUI_WM_BATTERY *b, sd_bus *bus) {
   return 0;
 }
 
+void ctui_wm_battery_want_block(CTUI_WM_BATTERY *b) {
+  if ((b->session && b->agent_owner) || b->logind) {
+    ctui_wm_battery_set_block(b, 1);
+    return;
+  }
+  /* agent_appeared() / logind_start() take it */
+  b->block = 1;
+  ctui_logf(E_INF, "[CTUI_WM:BATTERY] - sleep/lock block wanted back @ tick "
+                   "%d\n",
+            ctui_tick_advance());
+  changed(b);
+}
+
+int ctui_wm_battery_block_save(const char *path, int on, const char *boot) {
+  CTUI_WM_BUF s = {0};
+  ctui_wm_buf_printf(&s, "{\"block\":%s,\"boot\":", on ? "true" : "false");
+  ctui_wm_json_quote(&s, boot);
+  ctui_wm_buf_add(&s, "}\n", 2);
+  char tmp[4200];
+  snprintf(tmp, sizeof tmp, "%s.tmp", path);
+  FILE *f = fopen(tmp, "w");
+  int ok = f && fputs(s.s, f) >= 0;
+  ok = f && fclose(f) == 0 && ok && rename(tmp, path) == 0;
+  free(s.s);
+  if (!ok) {
+    ctui_logf(E_WRN, "[CTUI_WM:BATTERY] - can't save %s\n", path);
+    return -1;
+  }
+  return 0;
+}
+
+int ctui_wm_battery_block_load(const char *path, const char *boot) {
+  FILE *f = fopen(path, "r");
+  if (!f) {
+    return 0;
+  }
+  char buf[512];
+  size_t n = fread(buf, 1, sizeof buf - 1, f);
+  fclose(f);
+  buf[n] = '\0';
+  char err[64];
+  CTUI_WM_JSON *v = ctui_wm_json_parse(buf, err, sizeof err);
+  int on = v && ctui_wm_json_bool(ctui_wm_json_get(v, "block"), 0) &&
+           strcmp(ctui_wm_json_str(ctui_wm_json_get(v, "boot"), ""), boot) ==
+               0;
+  ctui_wm_json_free(v);
+  return on;
+}
+
 int ctui_wm_battery_set_block(CTUI_WM_BATTERY *b, int on) {
   if (!(b->session && b->agent_owner) && !b->logind) {
     return -1;

@@ -352,7 +352,8 @@ brightness. Needs `"battery": {}`.
 
 Mouse (left button): a click on a profile switches to it. A click on the
 block switch holds or drops a "block sleep and screen locking" with
-powerdevil; it lasts while the supervisor runs. On a brightness row the
+powerdevil (logind off KDE); it stays on across restarts of ctui-wm until
+switched off or the machine reboots. On a brightness row the
 wheel steps it by `step` (up = brighter) and a click on the bar sets it.
 In one row, a left click opens the popup (see
 [Common rules](#common-rules)).

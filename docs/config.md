@@ -140,6 +140,7 @@ reload. Its rectangle and kitty options only change with a reload.
   "devices": { ... },
   "clipboard": { ... },
   "launcher": { ... },
+  "idle": { ... },
   "agents": { ... },
   "docs": { ... },
   "popups": { ... },
@@ -578,6 +579,20 @@ in `tasks` widgets. All keys are in [launcher](launcher.md).
 | `zsh` | bool | `true` |
 | `popup` | object | colors and `hints` |
 
+## idle
+
+Off KDE only (powerdevil does this on KDE): what an idle session does.
+See [services](services.md#idle) and
+[other compositors](compositors.md#idle-and-locking).
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `lock` | number (s) | `300` | idle time until the screen locker runs; `0` = never |
+| `screen_off` | number (s) | `600` | until the monitors go off (back on at the next input); `0` = never |
+| `suspend` | number (s) | `0` | until the machine suspends; `0` = never |
+| `lock_command` | list of strings | `["swaylock", "-f"]` | the screen locker; one that forks once the screen is locked (`-f`) lets sleep wait for it |
+| `lock_before_sleep` | bool | `true` | lock before the machine sleeps (`loginctl lock-session` always locks) |
+
 ## agents
 
 The agents answer the questions system services ask the user; see
@@ -646,6 +661,7 @@ Changes apply to the next popup that opens after a reload.
 | `$XDG_STATE_HOME/ctui-wm/` (`~/.local/state/ctui-wm/`) | the supervisor's working directory and `ctui.log`; one subdirectory per zone (`DP-1.widgets/ctui.log`) and per popup kind (`popup/`, `osd/`, `menu/`, `clip-popup/`, `launcher-popup/`) |
 | `~/.local/state/ctui-wm/clipboard.json` | the clipboard history (mode 0600) |
 | `~/.local/state/ctui-wm/launcher.json` | the launcher history |
+| `~/.local/state/ctui-wm/block.json` | the battery widget's sleep block, for this boot |
 | `$XDG_CACHE_HOME/ctui-wm/icons/` | icon PNGs (converted SVGs, tray pixmaps) |
 | `$XDG_CACHE_HOME/ctui-wm/art/` | `art` images converted to PNG |
 | `$XDG_CACHE_HOME/ctui-wm/zcompdump` | the launcher's zsh completion dump |

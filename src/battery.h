@@ -138,6 +138,18 @@ int ctui_wm_battery_session(CTUI_WM_BATTERY *b, sd_bus *bus);
  * while it's not known yet whether powerdevil is there. */
 int ctui_wm_battery_set_block(CTUI_WM_BATTERY *b, int on);
 
+/* the block, wanted before it's known where it's held (a restart taking
+ * it back): taken as soon as powerdevil or logind turns out to be there,
+ * right away if that's known already */
+void ctui_wm_battery_want_block(CTUI_WM_BATTERY *b);
+
+/* the block across supervisor restarts: a state file saying it's on
+ * during boot (the kernel's boot_id), so a restart or re-exec takes it
+ * back but a reboot starts without it. save: 0, or -1 (logged); load: 1
+ * if it's on for this boot, else 0 (no file, off, another boot). */
+int ctui_wm_battery_block_save(const char *path, int on, const char *boot);
+int ctui_wm_battery_block_load(const char *path, const char *boot);
+
 /* without powerdevil, the other blockers come from polling logind: ms
  * until that's due (-1: never), and doing it */
 long ctui_wm_battery_next_ms(const CTUI_WM_BATTERY *b, long now_ms);

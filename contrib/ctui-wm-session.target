@@ -1,0 +1,13 @@
+# The graphical session for ctui-wm on a compositor that doesn't start
+# one itself (sway, labwc, ...; KDE Plasma does, don't use it there).
+# `ctui-wm-start` starts it from the compositor's config: it pulls in
+# graphical-session.target (so the enabled ctui-wm.service starts), the
+# XDG autostart apps, and stops them all when the compositor goes away.
+# See docs/compositors.md.
+[Unit]
+Description=ctui-wm session on a wlroots compositor
+Documentation=file://%h/.local/share/doc/ctui-wm/compositors.md
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target xdg-desktop-autostart.target
+After=graphical-session-pre.target
+Before=graphical-session.target xdg-desktop-autostart.target

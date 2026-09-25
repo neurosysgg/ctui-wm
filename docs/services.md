@@ -22,6 +22,7 @@ and what it needs on the system. The config keys are also listed in
 | `volume` | audio devices and streams | `pactl` (pipewire-pulse or PulseAudio) |
 | `network` | NetworkManager | system bus |
 | `battery` | UPower, power profiles, brightness, sleep block | system bus: UPower, power-profiles-daemon; session bus: powerdevil |
+| `idle` | lock, monitors off, suspend when idle; lock before sleep | off KDE: a compositor with `ext-idle-notify-v1`, logind, a screen locker |
 | `bluetooth` | bluez | system bus |
 | `devices` | UDisks2, plug-in notes | system bus; `xdg-open` to open a drive |
 | `clipboard` | clipboard history, Meta+V popup, klipper's DBus API | a compositor with `ext-data-control-v1` (KWin) |
@@ -305,11 +306,43 @@ true}` (see [agents](#agents)).
   from sleeping; whether it also keeps the screen from locking depends on
   whatever handles idle honouring logind's idle inhibitors.
 
-ctui-wm's sleep block lasts while the supervisor runs, and is asked for
-again if powerdevil restarts (or taken over by logind if it goes away). Each holder's block is its own: the machine
+ctui-wm's sleep block is kept in `~/.local/state/ctui-wm/block.json`
+for the current boot: a restart or an in-place upgrade of ctui-wm takes
+it back as soon as it's up again (there's a gap of a second or two while
+nothing holds it), a reboot starts without it. It is asked for again if
+powerdevil restarts (or taken over by logind if it goes away). Each holder's block is its own: the machine
 stays awake while any is held. Low-battery notifications and the
 critical action stay with powerdevil, which runs without plasmashell. No
 keys.
+
+## idle
+
+Off KDE, `"idle"` does what powerdevil does on KDE (and swayidle on
+sway): after some time without input it runs the screen locker, turns
+the monitors off and suspends; it locks before the machine sleeps and
+when logind asks (`loginctl lock-session`). Keys in
+[config](config.md#idle), setup in
+[other compositors](compositors.md#idle-and-locking).
+
+- Idleness comes from the compositor (`ext-idle-notify-v1`), which
+  already waits while an app holds a Wayland idle inhibitor (a video
+  player in fullscreen). The monitors go off through
+  `wlr-output-power-management-v1` (sway, labwc, ...; not KWin) and back
+  on at the next input.
+- Before each action the supervisor asks logind what is blocked
+  (`BlockInhibited`): an `idle` block holds locking and the monitors, a
+  `sleep` block holds suspending. The battery widget's sleep block holds
+  all three.
+- Before sleep: a `delay` inhibitor (`systemd-inhibit --list` shows it
+  as `ctui-wm ... sleep ... delay`) holds the machine until the locker
+  has forked (`swaylock -f` does once the screen is locked), at most 3
+  seconds.
+- The locker runs once at a time. ctui-wm doesn't draw a lock screen of
+  its own (a Wayland lock screen has to draw pixels itself, which a kitty
+  can't): `swaylock`, `hyprlock`, `gtklock` all work.
+
+On KDE, powerdevil already does all this: the log warns if `"idle"` is
+on there, since both would act.
 
 ## bluetooth
 

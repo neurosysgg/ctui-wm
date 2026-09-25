@@ -354,6 +354,58 @@ static int load_osd(CTUI_WM_OSD_CFG *oc, const CTUI_WM_JSON *v, char *err,
   return 0;
 }
 
+static const char *const IDLE_LOCKER[] = {"swaylock", "-f", NULL};
+
+static int load_idle(CTUI_WM_IDLE_CFG *ic, const CTUI_WM_JSON *v, char *err,
+                     size_t err_cap) {
+  *ic = (CTUI_WM_IDLE_CFG){.lock_s = 300,
+                           .screen_off_s = 600,
+                           .lock_before_sleep = 1};
+  if (!v) {
+    return 0;
+  }
+  if (v->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "\"idle\" must be an object");
+    return -1;
+  }
+  ic->enabled = 1;
+  ic->settings = v;
+  static const char *const keys[] = {"lock", "screen_off", "suspend"};
+  int *vals[] = {&ic->lock_s, &ic->screen_off_s, &ic->suspend_s};
+  for (int i = 0; i < 3; i++) {
+    const CTUI_WM_JSON *t = ctui_wm_json_get(v, keys[i]);
+    if (t && (t->type != CTUI_WM_JSON_NUMBER || t->number < 0 ||
+              t->number > 86400)) {
+      snprintf(err, err_cap,
+               "idle: \"%s\" is in seconds (0 = never, at most a day)",
+               keys[i]);
+      return -1;
+    }
+    if (t) {
+      *vals[i] = (int)t->number;
+    }
+  }
+  ic->lock_before_sleep = ctui_wm_json_bool(
+      ctui_wm_json_get(v, "lock_before_sleep"), ic->lock_before_sleep);
+  const CTUI_WM_JSON *cmd = ctui_wm_json_get(v, "lock_command");
+  if (cmd && (cmd->type != CTUI_WM_JSON_ARRAY || cmd->count == 0)) {
+    snprintf(err, err_cap,
+             "idle: \"lock_command\" must be a list: [\"swaylock\", \"-f\"]");
+    return -1;
+  }
+  int n = cmd ? cmd->count : 2;
+  ic->lock_command = calloc((size_t)n + 1, sizeof *ic->lock_command);
+  for (int i = 0; i < n; i++) {
+    ic->lock_command[i] =
+        cmd ? ctui_wm_json_str(&cmd->items[i], NULL) : IDLE_LOCKER[i];
+    if (!ic->lock_command[i]) {
+      snprintf(err, err_cap, "idle: \"lock_command\" must hold strings");
+      return -1;
+    }
+  }
+  return 0;
+}
+
 static int load_clipboard(CTUI_WM_CLIPBOARD_CFG *cc, const CTUI_WM_JSON *v,
                           char *err, size_t err_cap) {
   *cc = (CTUI_WM_CLIPBOARD_CFG){
@@ -613,6 +665,10 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     ctui_wm_config_free(cfg);
     return NULL;
   }
+  if (load_idle(&cfg->idle, ctui_wm_json_get(doc, "idle"), err, err_cap)) {
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
   if (load_launcher(&cfg->launcher, ctui_wm_json_get(doc, "launcher"), err,
                     err_cap)) {
     ctui_wm_config_free(cfg);
@@ -673,6 +729,7 @@ void ctui_wm_config_free(CTUI_WM_CONFIG *cfg) {
   }
   free(cfg->screens);
   free(cfg->launcher.pinned);
+  free(cfg->idle.lock_command);
   ctui_wm_json_free(cfg->doc);
   free(cfg);
 }

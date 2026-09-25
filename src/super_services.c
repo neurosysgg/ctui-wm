@@ -267,9 +267,33 @@ void ctui_wm_super_battery_send(SUPER *sv, int client) {
   free(b.s);
 }
 
+/* the kernel's id for this boot ("" if unreadable) */
+static void boot_id(char *out, size_t cap) {
+  out[0] = '\0';
+  FILE *f = fopen("/proc/sys/kernel/random/boot_id", "r");
+  if (f) {
+    if (fgets(out, (int)cap, f)) {
+      out[strcspn(out, "\n")] = '\0';
+    }
+    fclose(f);
+  }
+}
+
+static void block_path(const SUPER *sv, char *out, size_t cap) {
+  snprintf(out, cap, "%s/block.json", sv->state_dir);
+}
+
 static void battery_changed(CTUI_WM_BATTERY *b, void *userdata) {
-  (void)b;
-  ctui_wm_super_battery_send(userdata, -1);
+  SUPER *sv = userdata;
+  if (b->block != sv->block_saved) {
+    char path[4200], boot[64];
+    block_path(sv, path, sizeof path);
+    boot_id(boot, sizeof boot);
+    if (ctui_wm_battery_block_save(path, b->block, boot) == 0) {
+      sv->block_saved = b->block;
+    }
+  }
+  ctui_wm_super_battery_send(sv, -1);
 }
 
 /* starts/stops following UPower to match the config */
@@ -290,11 +314,61 @@ void ctui_wm_super_battery_apply(SUPER *sv) {
     if (sv->battery_on && sv->bus) {
       ctui_wm_battery_session(&sv->battery, sv->bus);
     }
+    /* switched on before a restart or re-exec (this boot): take it back */
+    char path[4200], boot[64];
+    block_path(sv, path, sizeof path);
+    boot_id(boot, sizeof boot);
+    sv->block_saved = ctui_wm_battery_block_load(path, boot);
+    if (sv->battery_on && sv->block_saved) {
+      ctui_wm_battery_want_block(&sv->battery);
+    }
   } else if (!sv->cfg->battery && sv->battery_on) {
     ctui_wm_battery_free(&sv->battery);
     sv->battery_on = 0;
     ctui_wm_super_battery_send(sv, -1);
   }
+}
+
+/* --- idle handling --- */
+
+static int idle_blocked(void *userdata) {
+  SUPER *sv = userdata;
+  return sv->battery_on && sv->battery.block;
+}
+
+/* starts/stops idle handling to match the config; a changed "idle" starts
+ * it over (its timers too) */
+void ctui_wm_super_idle_apply(SUPER *sv) {
+  const CTUI_WM_IDLE_CFG *ic = &sv->cfg->idle;
+  CTUI_WM_BUF now = {0};
+  if (ic->enabled) {
+    ctui_wm_json_write(&now, ic->settings);
+  }
+  if (sv->idle_on &&
+      (!ic->enabled || strcmp(now.s, sv->idle_settings) != 0)) {
+    ctui_wm_idle_close(&sv->idle);
+    sv->idle_on = 0;
+    free(sv->idle_settings);
+    sv->idle_settings = NULL;
+  }
+  if (ic->enabled && !sv->idle_on) {
+    if (!sv->sysbus) {
+      sv->sysbus = ctui_wm_bus_open_system();
+    }
+    const char *desktop = getenv("XDG_CURRENT_DESKTOP");
+    if (desktop && strstr(desktop, "KDE")) {
+      ctui_log(E_WRN, "[CTUI_WM:IDLE] - on KDE, powerdevil handles idleness "
+                      "too: both will act\n");
+    }
+    sv->idle.blocked = idle_blocked;
+    sv->idle.userdata = sv;
+    sv->idle_on = ctui_wm_idle_open(&sv->idle, ic, sv->sysbus) == 0;
+    if (sv->idle_on) {
+      sv->idle_settings = now.s;
+      now.s = NULL;
+    }
+  }
+  free(now.s);
 }
 
 /* {"cmd":"battery","action":"profile"|"brightness"|"block",...} */

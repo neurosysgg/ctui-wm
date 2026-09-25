@@ -272,7 +272,7 @@ window and in every terminal tab's strip.
 |---|---|
 | `CTUI_WM_CONFIG` | the config file, when `-c` isn't given |
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR` | where the config, state (logs, histories), caches and sockets live; see [config](config.md#files-and-directories) |
-| `CTUI_WM_SYSTEM_BUS=session` | look for the system-bus services (NetworkManager, UPower, bluez, UDisks2, polkit) on the session bus; for testing with the fakes in `tools/` |
+| `CTUI_WM_SYSTEM_BUS=session` | look for the system-bus services (NetworkManager, UPower, bluez, UDisks2, polkit, logind) on the session bus; for testing with the fakes in `tools/` |
 | `CTUI_WM_POLKIT_HELPER=PATH` | the polkit agent's helper socket instead of `/run/polkit/agent-helper.socket`; for testing with `tools/polkit_fake.py` |
 | `SHELL` | the shell launcher command lines run in |
 | `KITTY_LISTEN_ON` | `ctl`'s default target |

@@ -22,6 +22,9 @@ of this page).
 | Meta / Meta+V without config | yes (plasmashell's shortcuts) | no: bind them yourself (below) |
 | OSD on volume changes | KDE calls it | ctui-wm itself (`"osd"`, its `volume` key is on off KDE) |
 | Brightness in `battery` | powerdevil | no |
+| Sleep block in `battery` | powerdevil | logind |
+| Lock, monitors off, suspend when idle | powerdevil | `"idle"` + a locker (below) |
+| Session startup | Plasma | `ctui-wm-start` (below) |
 
 Everything on the DBus side (notifications, tray, media, network,
 battery, bluetooth, devices, the agents) works the same everywhere. Off
@@ -54,28 +57,112 @@ What the wlr protocol doesn't give:
 
 ## Starting it
 
-The systemd unit (`ctui-wm.service`) is `WantedBy=graphical-session.target`.
-Most wlroots compositors don't start that target, so either start
-ctui-wm from the compositor's config:
+Plasma starts `graphical-session.target` (which pulls in the enabled
+`ctui-wm.service`); most wlroots compositors start nothing of the kind.
+`ctui-wm-start` (installed with `make install`, next to the
+`ctui-wm-session.target` unit) does it for them. Run it from the
+compositor's config:
 
 ```
-# sway
-exec ctui-wm
+# sway: ~/.config/sway/config
+exec ctui-wm-start
 ```
 
 ```sh
 # labwc: ~/.config/labwc/autostart is a shell script
-ctui-wm &
+ctui-wm-start &
 ```
 
-or, if your session does start `graphical-session.target`, pass the
-compositor's environment to systemd first, so the unit sees
-`WAYLAND_DISPLAY` (and `SWAYSOCK`, for placement):
+It hands the compositor's environment (`WAYLAND_DISPLAY`,
+`XDG_CURRENT_DESKTOP`, `SWAYSOCK`, ...) to systemd and to DBus-activated
+services (portals need it), starts `ctui-wm-session.target`, which
+brings up `graphical-session.target`, `ctui-wm.service` (enable it once:
+`systemctl --user enable ctui-wm`) and the XDG autostart apps
+(`~/.config/autostart`), and when the compositor exits it stops them
+again. Don't use it under Plasma, which runs its own session.
 
+To pick the session at the login screen, the display manager needs a
+session file in `/usr/share/wayland-sessions/` (root). The compositor's
+own (`sway.desktop`, `labwc.desktop`) is fine: `ctui-wm-start` comes in
+through the compositor's config.
+
+Without systemd, or to keep it simple: `exec ctui-wm` in the compositor's
+config runs the supervisor directly (no autostart apps, no restart on a
+crash).
+
+## Idle and locking
+
+Off KDE nothing locks the screen or turns the monitors off unless
+something is told to. ctui-wm's `"idle"` section does what swayidle does
+(don't run both):
+
+```jsonc
+"idle": {
+  "lock": 300,          // s without input until the locker runs
+  "screen_off": 600,    // until the monitors go off
+  "suspend": 0,         // 0 = never
+  "lock_command": ["swaylock", "-f"],
+  "lock_before_sleep": true,
+},
 ```
-exec systemctl --user import-environment WAYLAND_DISPLAY SWAYSOCK
-exec systemctl --user start ctui-wm
+
+It needs a screen locker: ctui-wm doesn't draw one (install `swaylock`,
+or `hyprlock`/`gtklock` and set `lock_command`). Use one that forks once
+the screen is locked (`swaylock -f`): the machine then waits for the
+lock before sleeping. The battery widget's sleep block holds all of it,
+and so does anything holding logind's `idle` block (`systemd-inhibit
+--list`) or a Wayland idle inhibitor (a video in fullscreen). Details in
+[services](services.md#idle).
+
+## Portals
+
+Apps ask for file choosers, screenshots and screen sharing through
+xdg-desktop-portal, which picks a backend per desktop. Off KDE, install
+`xdg-desktop-portal-wlr` (screenshots, screen sharing) and
+`xdg-desktop-portal-gtk` (file chooser, settings, the rest), and say
+which does what in `~/.config/xdg-desktop-portal/portals.conf` (or
+`sway-portals.conf`, named after `XDG_CURRENT_DESKTOP`):
+
+```ini
+[preferred]
+default=gtk
+org.freedesktop.impl.portal.Screenshot=wlr
+org.freedesktop.impl.portal.ScreenCast=wlr
 ```
+
+For a file chooser in a terminal instead,
+`xdg-desktop-portal-termfilechooser` (AUR) opens one (yazi, ranger,
+nnn, ...) and hands the pick back:
+`org.freedesktop.impl.portal.FileChooser=termfilechooser`.
+
+The portals only find the compositor when it's in their environment,
+which `ctui-wm-start` sees to. KDE's portal (`xdg-desktop-portal-kde`)
+keeps serving Plasma; the per-desktop file keeps them apart.
+
+## Theming
+
+Plasma sets the look of apps through its own settings; elsewhere:
+
+- **Dark mode**: `gsettings set org.gnome.desktop.interface color-scheme
+  prefer-dark`. GTK 4 and libadwaita apps, browsers and Electron apps
+  read it through the portal's Settings.
+- **GTK** theme, icons, cursor, font: `gsettings set
+  org.gnome.desktop.interface gtk-theme|icon-theme|cursor-theme|font-name
+  ...` (GTK 3 also reads `~/.config/gtk-3.0/settings.ini`).
+- **Qt**: with Plasma installed, `QT_QPA_PLATFORMTHEME=kde` keeps Qt apps
+  on the Breeze look and colors from `~/.config/kdeglobals`; otherwise
+  `qt6ct` (`QT_QPA_PLATFORMTHEME=qt6ct`).
+- **Cursor**: the compositor draws it (sway: `seat seat0 xcursor_theme
+  Breeze_Light 24`); also export `XCURSOR_THEME`/`XCURSOR_SIZE` for
+  Xwayland apps.
+
+Put these variables in the environment the compositor starts with (the
+wrapper or shell that runs it), not in `~/.config/environment.d/`, which
+the Plasma session would pick up too. `ctui-wm-start` passes
+`QT_QPA_PLATFORMTHEME`, `XCURSOR_THEME` and `XCURSOR_SIZE` on to systemd,
+so apps started from ctui-wm get them.
+ctui-wm's own icons follow the icon theme it finds (see
+[services](services.md#icons)).
 
 ## Keys
 

@@ -207,6 +207,11 @@
     // "history": 50, "save": true, "width": "600px", "lines": 16,
     // "popup": { "sel_fg": "black", "sel_bg": "cyan" },
   },
+  // off KDE (powerdevil does it there): lock the screen, turn the monitors
+  // off, suspend after that many seconds without input (0 = never), lock
+  // before sleep. Needs a screen locker; see docs/compositors.md
+  // "idle": { "lock": 300, "screen_off": 600, "suspend": 0,
+  //           "lock_command": ["swaylock", "-f"] },
   // the launcher: `ctui-wm launcher` shows its popup (Meta and Alt+F1 once
   // plasmashell is gone: ctui-wm takes over its launcher shortcuts). Type
   // an app, a command or a path; Enter runs it, shift+Enter in a new tab of
