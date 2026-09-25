@@ -696,6 +696,9 @@ Built as planned above; what was decided while building:
   MB, 10 x 2000 strips 4.5 MB, 400 widgets 0.1% CPU); kitty +3..12 MB
   (8 zones 151 -> 156, 60 tabs 508 -> 521), kitty's own noise as before
   (nothing changed on its side). No regression.
+- **Open**: a sink that never stops `running` (loopbacks, as on the
+  user's machine) keeps the viz drawing at 30 fps in silence; see "Still
+  open / parked".
 
 ### Phase 9 step 2: KDE survey, round 2 (session 30)
 
@@ -1341,6 +1344,14 @@ slot, c-µdsp vendored as `c-udsp/` with ballistics added there
 user from test panels on DP-1, installed, and a `viz` added left of the
 tray in both of their top bars. **Phase 9 is done.** Next: whatever the
 user picks (the own-GUI-stack path in STACK.md is parked).
+
+Session 36 (2026-09-25): `src/` grouped into super/, services/, agents/,
+compositor/, launcher/, xdg/ (09ec1c6). `tools/memprobe.py compare`
+(4d65812, then --config/--label/--detail): whole desktops headless in
+sandboxes; Plasma 961 MB PSS vs ctui-wm on river 599 MB, on KWin 796.
+Written up in docs/resources.md. Found: the visualizer never idles on
+the user's machine (see "Still open / parked"). **Next**: whatever the
+user picks; the viz silence idle is a small, self-contained one.
 
 Session 35 (2026-09-25): the user's river findings (see "Session 35:
 river findings, frames"): scale 1.5 applied live + init; Super+drag no
@@ -3155,6 +3166,19 @@ default under KDE), NM first, then bluez, then polkit.
 
 ### Still open / parked
 
+- **Visualizer: go idle on silence** (session 36, docs/resources.md).
+  The viz only stops drawing when its output is flat *and* the stream
+  isn't capturing, and it captures while the default sink is `running`.
+  The user's loopbacks (Audacity, the aggregate device) keep their sinks
+  running for good, so both of their viz widgets draw at 30 fps forever:
+  12-27 % of one core for the whole desktop (river about half, the host
+  kitty and the zones the rest), against 0.0-0.9 % without them. Fix:
+  once the view is flat, cancel the frame timer even while capturing and
+  re-arm it from `on_samples()` when a block isn't silent (a level
+  threshold, so a loopback's noise floor doesn't wake it); keep the
+  stream connected. Check with `memprobe compare ctui-wm --detail`
+  (both top-bar zones and river at ~0 % with the loopbacks running)
+  and `memprobe bench viz`.
 - ctui-mus vs. the new ctui (checked session 1):
   - ctui-mus compatibility with the new ctui: checked by building a
     scratch copy against `../ctui` and diffing `pty_harness.py` dumps

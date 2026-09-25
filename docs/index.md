@@ -30,6 +30,8 @@ can keep your config open in the tab next to it.
 - [Other compositors](compositors.md): sway, labwc and other wlroots
   compositors: what works, starting ctui-wm, binding its keys.
 - [Troubleshooting](troubleshooting.md): when something doesn't show up.
+- [Resource usage](resources.md): memory and CPU next to Plasma, and
+  where ctui-wm's own go.
 
 ## Quick reference
 

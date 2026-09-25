@@ -55,8 +55,11 @@ starts, or its bus activates, carries MEMPROBE_DESK=<token>: that's what
 is measured and stopped afterwards. KWin makes itself non-dumpable, so its
 smaps is root-only: it's counted by its anonymous + shmem RSS (the "anon"
 column, given for every process for comparison) and marked *. The virtual
-KWin renders in software while the headless river uses the GPU, so their
-compositor rows differ in kind; compare the shells and services first.
+KWin composites with OpenGL on the GPU like the headless river (compare
+prints what KWin reports), but nvidia-smi lists no VRAM for it: KWin's
+VRAM is unknown, not zero. The sandbox shares the session's PipeWire, so
+a visualizer animates whenever the session's sinks run (compare prints how
+many do); --config runs the ctui-wm stacks with a variant of the config.
 """
 import argparse, atexit, json, os, re, signal, socket, subprocess, sys, tempfile, time
 
@@ -488,8 +491,8 @@ def smaps(pid):
 class Desk:
     """one sandboxed headless session; stop() ends everything it started"""
 
-    def __init__(self, name, keep):
-        self.name, self.keep = name, keep
+    def __init__(self, name, keep, config=None):
+        self.name, self.keep, self.config = name, keep, config
         self.token = f'{name}-{os.getpid()}-{int(time.time())}'
         real = os.environ.get('XDG_RUNTIME_DIR') or '/tmp'
         # short: a Wayland socket path must fit in 108 bytes
@@ -595,7 +598,8 @@ class Desk:
         ps, vram, seen, out = self.procs(), vram_by_pid(), set(), []
         for pid, p in ps.items():
             m = smaps(pid)
-            m.update(pid=pid, comm=p['comm'], cmd=' '.join(p['cmd'])[:120],
+            cmd = ' '.join(p['cmd']).replace(self.home, '<sandbox>').replace(self.run, '<run>')
+            m.update(pid=pid, comm=p['comm'], cmd=cmd[:600],
                      cpu=100 * (p['cpu'] - before.get(pid, p['cpu'])) / window,
                      vram=vram.get(pid, 0) + drm_kib(pid, seen))
             out.append(m)
@@ -617,6 +621,18 @@ class Desk:
             subprocess.run(['magick', ppm, path], stderr=subprocess.DEVNULL)
             os.unlink(ppm)
         return os.path.exists(path)
+
+    def kwin_info(self):
+        """how the virtual KWin composites ("OpenGL: ..." / "QPainter")"""
+        try:
+            r = subprocess.run(['/usr/lib/qt6/bin/qdbus', 'org.kde.KWin', '/KWin',
+                                'org.kde.KWin.supportInformation'], env=self.env,
+                               capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        keep = [l.strip() for l in r.stdout.splitlines()
+                if re.match(r'\s*(Compositing Type|OpenGL renderer string|OpenGL vendor string)\s*:', l)]
+        return '; '.join(keep) or None
 
     def plasma_panels(self):
         """what plasmashell says it loaded ("4 panels, 50 widgets")"""
@@ -669,7 +685,7 @@ class Desk:
         outputs (DP-1 the first, HDMI-A-1 the second); the bluetooth agent
         off, or it would take bluez's default agent from the live session"""
         src = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
-        text = open(os.path.join(src, 'ctui-wm', 'config.json')).read()
+        text = open(self.config or os.path.join(src, 'ctui-wm', 'config.json')).read()
         text = text.replace('HDMI-A-1', outputs[1]).replace('DP-1', outputs[0])
         text = re.sub(r'("agents"\s*:\s*\{[^}]*"bluetooth"\s*:\s*)true', r'\1false', text)
         path = os.path.join(self.home, 'config', 'ctui-wm', 'config.json')
@@ -706,7 +722,7 @@ def desk_kwin(d, services, kded6rc):
     for argv in services:
         d.start(argv)
         time.sleep(0.3)
-    return ['Virtual-1', 'Virtual-2']
+    return ['Virtual-0', 'Virtual-1']  # KWin counts its virtual outputs from 0
 
 
 def desk_plasma(d):
@@ -799,6 +815,42 @@ def desk_summary(results):
             print(f"{(g + ' ' + label):>18} | " + ' | '.join(cells))
 
 
+def audio_running():
+    """sinks PipeWire reports RUNNING: something plays (the visualizer
+    animates then, the sandbox shares the session's PipeWire)"""
+    try:
+        out = subprocess.run(['pactl', 'list', 'short', 'sinks'], capture_output=True,
+                             text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return sum(1 for l in out.splitlines() if l.split('\t')[-1:] == ['RUNNING'])
+
+
+def desk_label(cmd):
+    """a shell process by its role: `kitty host-1a2b` (the shared widget
+    kitty) / `kitty HEADLESS-1.main` (a terminal zone's), `ctui-wm zone
+    HEADLESS-1/topbar`, `ctui-wm wm`, `ctui-wm (supervisor)`, ..."""
+    words = cmd.split()
+    exe = os.path.basename(words[0]) if words else '?'
+    if exe == 'kitty':
+        m = re.search(r'--listen-on=unix:\S*/([^/\s]+)\.sock', cmd)
+        return f'kitty {m[1]}' if m else 'kitty'
+    if exe == 'ctui-wm':
+        rest = [w for w in words[1:] if not w.startswith(('--config', '-c')) and
+                '<sandbox>' not in w]
+        return 'ctui-wm ' + ' '.join(rest) if rest else 'ctui-wm (supervisor)'
+    return ' '.join([exe] + words[1:])[:60]
+
+
+def desk_detail(rows):
+    print(f"\n{'shell process':>44} | {'PSS':>6} | {'USS':>6} | {'VRAM':>5} | {'CPU':>5}")
+    for r in sorted(rows, key=lambda r: -r['pss']):
+        if desk_group(r['comm']) != 'shell':
+            continue
+        print(f"{desk_label(r['cmd'])[:44]:>44} | {r['pss'] / 1024:6.1f} | {r['uss'] / 1024:6.1f} | "
+              f"{r['vram'] / 1024:5.0f} | {r['cpu']:5.1f}")
+
+
 def compare(a):
     names = a.stacks or ['plasma', 'ctui-wm']
     bad = [n for n in names if n not in DESKS]
@@ -807,17 +859,21 @@ def compare(a):
     if not os.access(EXE, os.X_OK) and any(n.startswith('ctui') for n in names):
         sys.exit(f'memprobe: build {EXE} first (make)')
     rev, stamp, results = git_rev(), time.strftime('%Y-%m-%d %H:%M'), {}
-    for name in names:
-        d = Desk(name, a.keep)
+    for stack in names:
+        name = f'{stack} ({a.label})' if a.label else stack
+        d = Desk(stack, a.keep, a.config)
         try:
             print(f'{name}: starting (sandbox {d.home}), settling {a.settle}s ...',
                   flush=True)
-            DESKS[name](d)
+            DESKS[stack](d)
             time.sleep(a.settle)
             rows = d.measure(a.window)
-            if name == 'plasma':
+            print(f'  audio playing: {audio_running()} sink(s) running')
+            if stack == 'plasma':
                 print(f'  plasmashell: {d.plasma_panels()}')
-            if a.shots and 'kwin' not in name and name != 'plasma':
+            if 'kwin' in stack or stack == 'plasma':
+                print(f'  kwin: {d.kwin_info()}')
+            if a.shots and 'kwin' not in stack and stack != 'plasma':
                 os.makedirs(a.shots, exist_ok=True)
                 shot = os.path.join(os.path.abspath(a.shots), f'{name}.png')
                 print(f'  screenshot: {shot if d.screenshot(shot) else "none"}')
@@ -825,6 +881,8 @@ def compare(a):
             d.stop()
         results[name] = rows
         desk_table(name, rows)
+        if a.detail:
+            desk_detail(rows)
         if a.log:
             with open(a.log, 'a') as f:
                 f.write(json.dumps(dict(time=stamp, rev=rev, kind='compare', stack=name,
@@ -906,6 +964,11 @@ def main():
     c.add_argument('--window', type=int, default=10, metavar='S',
                    help='seconds the idle CPU is measured over (10)')
     c.add_argument('--shots', metavar='DIR', help='a screenshot of each desktop here')
+    c.add_argument('--config', metavar='FILE',
+                   help='the ctui-wm stacks run this config (default: yours)')
+    c.add_argument('--label', help='names this run (a config variant) in the tables and log')
+    c.add_argument('--detail', action='store_true',
+                   help='also every shell process on its own (zones, kitties, ...)')
     c.add_argument('--keep', action='store_true',
                    help="keep each sandbox's dirs (its logs) afterwards")
     c.add_argument('--log', help='append JSON lines here')
