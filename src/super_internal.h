@@ -165,6 +165,12 @@ typedef struct {
   CTUI_WM_WINDOWS windows;
   int windows_on;
   CTUI_WM_KWIN kwin;
+  /* river's window manager (super_wm.c), our child while the window list's
+   * backend is "river": wanted = keep it running; restart = the exit we're
+   * waiting for is one we asked for (an upgrade), respawn at once */
+  pid_t wm_pid;
+  long wm_started_ms, wm_respawn_at_ms;
+  int wm_crashes, wm_wanted, wm_restart;
   int windows_dirty;
   long windows_sent_ms;
   CTUI_WM_MEDIA media; /* MPRIS players (media.h) */
@@ -365,6 +371,16 @@ void ctui_wm_super_set_path(char **field, const char *path);
  * The window list and network snapshots are throttled: _due is the ms
  * until an owed one may go out (-1: none owed) */
 void ctui_wm_super_windows_apply(SUPER *sv);
+/* river's window manager (super_wm.c) */
+int ctui_wm_super_wm_river(void); /* the compositor is river 0.4 */
+int ctui_wm_super_wm_open(SUPER *sv); /* backend + process, zones may start */
+void ctui_wm_super_wm_stop(SUPER *sv);
+int ctui_wm_super_wm_reaped(SUPER *sv, pid_t pid, int status);
+long ctui_wm_super_wm_next_ms(const SUPER *sv, long now);
+void ctui_wm_super_wm_tick(SUPER *sv, long now);
+void ctui_wm_super_wm_reload(SUPER *sv);  /* the config changed */
+void ctui_wm_super_wm_upgrade(SUPER *sv); /* a new binary: restart it */
+void ctui_wm_super_wm_hub(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 void ctui_wm_super_windows_send(SUPER *sv, int client);
 long ctui_wm_super_windows_due(const SUPER *sv, long now);
 void ctui_wm_super_window_command(SUPER *sv, int client,

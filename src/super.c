@@ -44,6 +44,12 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
                    void *userdata) {
   SUPER *sv = userdata;
   const char *role = ctui_wm_hub_role(hub, client);
+  if (strcmp(role, "wm") == 0) {
+    ctui_wm_super_wm_hub(sv, client, msg);
+    if (!msg || !ctui_wm_json_get(msg, "cmd")) {
+      return;
+    }
+  }
   if (!msg) {
     if (strcmp(role, "popup") == 0) {
       /* it exits once nothing's popped up; if something popped up in the
@@ -373,6 +379,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   }
 
   sv.hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, &sv);
+  CTUI_WM_JSON *handoff = handoff_fd >= 0 ? handoff_read(handoff_fd) : NULL;
+  /* the window manager the old image ran is ours still (same pid) */
+  sv.wm_pid = (pid_t)ctui_wm_json_num(ctui_wm_json_get(handoff, "wm"), 0);
   apply_all(&sv);
 
   sigset_t mask;
@@ -385,7 +394,6 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   sigprocmask(SIG_BLOCK, &mask, NULL);
   int sfd = signalfd(-1, &mask, SFD_CLOEXEC);
 
-  CTUI_WM_JSON *handoff = handoff_fd >= 0 ? handoff_read(handoff_fd) : NULL;
   int zones = handoff ? ctui_wm_super_adopt_all(&sv, handoff)
                       : ctui_wm_super_start_all(&sv);
   if (zones == 0) {
@@ -394,12 +402,19 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   if (handoff) {
     ctui_wm_json_free(handoff);
     ctui_wm_super_upgrade_zones(&sv);
+    ctui_wm_super_wm_upgrade(&sv);
   }
 
   int running = 1;
   while (running) {
     long now = ctui_wm_super_now_ms();
     long timeout = ctui_wm_super_zones_next_ms(&sv, now);
+    {
+      long next = ctui_wm_super_wm_next_ms(&sv, now);
+      if (next >= 0 && (timeout < 0 || next < timeout)) {
+        timeout = next;
+      }
+    }
     if (sv.notify_on) {
       long next = ctui_wm_notify_next_ms(&sv.notify, now);
       if (next >= 0 && (timeout < 0 || next < timeout)) {
@@ -598,6 +613,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
         } else if (si.ssi_signo == SIGHUP) {
           ctui_wm_super_reload(&sv);
           apply_all(&sv);
+          ctui_wm_super_wm_reload(&sv);
         } else {
           ctui_logf(E_INF, "[CTUI_WM:SUPER] - signal %u, shutting down\n",
                     si.ssi_signo);
@@ -711,11 +727,13 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       }
     }
     if (running) {
+      ctui_wm_super_wm_tick(&sv, ctui_wm_super_now_ms());
       ctui_wm_super_zones_tick(&sv, ctui_wm_super_now_ms());
     }
   }
 
   services_stop(&sv);
+  ctui_wm_super_wm_stop(&sv);
   ctui_wm_super_stop_all(&sv);
   ctui_wm_config_free(sv.cfg);
   close(sfd);

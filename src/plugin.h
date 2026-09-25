@@ -51,6 +51,10 @@ typedef struct {
    * kitty graphics (ctui_wm_zone_kitty()) */
   CTUI_WIDGET *(*widget)(const CTUI_WM_JSON *settings, char *err,
                          size_t err_cap);
+
+  /* `ctui-wm wm` (plugins/river/rwm.h): river's window manager, re-reading
+   * config_path on SIGHUP; the exit status */
+  int (*wm)(const CTUI_WM_CONFIG *cfg, const char *config_path);
 } CTUI_WM_PLUGIN;
 
 /* how a plugin fills in the fields every one has */

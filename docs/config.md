@@ -144,11 +144,12 @@ reload. Its rectangle and kitty options only change with a reload.
   "agents": { ... },
   "docs": { ... },
   "popups": { ... },
+  "wm": { ... },
 }
 ```
 
 A section that is present (even as `{}`) turns its service on; leaving
-it out turns it off (`docs` and `popups` only hold settings, and
+it out turns it off (`docs`, `popups` and `wm` only hold settings, and
 `agents` switches each agent on by its own key). Each must be an object. Unknown top-level keys are
 ignored.
 
@@ -260,6 +261,7 @@ zone in logs, sockets and commands as `SCREEN/ZONE` (`DP-1/widgets`).
 | `reserve` | bool | `false` | keep maximized windows out of the zone; edge zones only |
 | `kitty` | object | none | kitty options for this zone, see [kitty](#kitty) |
 | `shared` | bool | `true`, `false` for terminal zones | run in the shared kitty, see [shared](#shared) |
+| `windows` | bool | `false` | under river, GUI windows on this screen fill this zone instead of the whole screen, see [wm](#wm) |
 
 ## rect
 
@@ -510,7 +512,7 @@ show, and that the launcher's ctrl+Enter places. See
 
 | key | type | default | meaning |
 |---|---|---|---|
-| `backend` | string | `"auto"` | `"kwin"` (a KWin script), `"wlr"` (`wlr-foreign-toplevel-management`, wlroots compositors), or `"auto"`: wlr where the compositor offers it, else kwin. See [other compositors](compositors.md#the-window-list-backend) |
+| `backend` | string | `"auto"` | `"kwin"` (a KWin script), `"wlr"` (`wlr-foreign-toplevel-management`, wlroots compositors), `"river"` (ctui-wm is river's window manager, see [wm](#wm)), or `"auto"`: river under river, wlr where the compositor offers it, else kwin. See [other compositors](compositors.md#the-window-list-backend) |
 
 ## media
 
@@ -670,12 +672,65 @@ above, it switches no service on: popups are framed without it.
 
 Changes apply to the next popup that opens after a reload.
 
+## wm
+
+Under [river](compositors.md#river-ctui-wm-as-the-window-manager),
+ctui-wm is the window manager (`"windows"` present, backend `"auto"` or
+`"river"`), and this section holds its settings. It switches nothing on
+by itself; elsewhere it's ignored.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `keys` | object | see below | key → action; adds to and overrides the defaults, `""` unbinds one |
+| `border` | px | `2` | the border around windows without their own title bar (0: none) |
+| `active`, `inactive` | `"#rrggbb"` | `"#88c0d0"`, `"#3b4252"` | its color on the focused window and the others |
+| `padding` | px | `0` | the gap between a window filling its area and the area's edge |
+
+Keys are `mod+mod+key`: modifiers `super` (or `meta`), `ctrl`, `alt`,
+`shift`, keys by their xkb names in any case (`q`, `return`, `tab`,
+`f1`, `XF86AudioRaiseVolume`, ...). `"super"` alone is a tap of the Super
+key with nothing else pressed. Actions:
+
+| action | does |
+|---|---|
+| `launcher` | the launcher popup |
+| `clipboard` | the clipboard popup |
+| `spawn CMD` | runs `sh -c CMD` (in its own systemd scope, as `ctui-wm run`) |
+| `close` | asks the focused window to close |
+| `focus-next`, `focus-prev` | cycles the focus through the windows, raising each |
+| `fullscreen` | toggles fullscreen |
+| `maximize` | toggles between filling its area and floating |
+| `minimize` | hides it (the window list brings it back) |
+| `zone NAME` | makes it fill zone NAME of its screen |
+| `output` | moves it to the next monitor |
+| `exit` | ends the session (river exits) |
+
+The defaults: `super` launcher, `super+v` clipboard, `super+return`
+`spawn kitty`, `super+q` close, `alt+tab`/`alt+shift+tab`
+focus-next/prev, `super+f` fullscreen, `super+m` maximize, `super+h`
+minimize, `super+o` output, `super+shift+e` exit, and the volume/mute
+keys through `pactl`. Super+drag moves a window, Super+right-drag resizes
+it (both make it float).
+
+```jsonc
+"wm": {
+  "padding": 4,
+  "keys": { "super+return": "spawn foot", "super+t": "zone main", "super+h": "" },
+},
+```
+
+Where windows go: a new window fills its screen's zone marked
+`"windows": true` (on DP-1 here: the main zone, over the terminal), or
+without one the part of the screen the zones' `reserve` leaves free, on
+the monitor under the pointer. Dialogs and fixed-size windows float
+centered, over their parent. A reload re-reads keys and colors.
+
 ## Files and directories
 
 | path | what |
 |---|---|
 | `$XDG_CONFIG_HOME/ctui-wm/config.json` | the config |
-| `$XDG_STATE_HOME/ctui-wm/` (`~/.local/state/ctui-wm/`) | the supervisor's working directory and `ctui.log`; one subdirectory per zone (`DP-1.widgets/ctui.log`) and per popup kind (`popup/`, `osd/`, `menu/`, `clip-popup/`, `launcher-popup/`) |
+| `$XDG_STATE_HOME/ctui-wm/` (`~/.local/state/ctui-wm/`) | the supervisor's working directory and `ctui.log`; one subdirectory per zone (`DP-1.widgets/ctui.log`) and per popup kind (`popup/`, `osd/`, `menu/`, `clip-popup/`, `launcher-popup/`), and `wm/` for river's window manager |
 | `~/.local/state/ctui-wm/clipboard.json` | the clipboard history (mode 0600) |
 | `~/.local/state/ctui-wm/launcher.json` | the launcher history |
 | `~/.local/state/ctui-wm/block.json` | the battery widget's sleep block, for this boot |

@@ -19,6 +19,7 @@ vs. DESIGN.md" at the bottom.
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
 | 8 de-KDE | **done** (sessions 22-30, 2026-09-24/25): in-place upgrades (re-exec keeping every zone), outputs over Wayland + hotplug, own icon lookup, logind sleep block, automount, OSD triggers; agents (NM secrets, bluez pairing, polkit) behind a shared prompt popup; the window list's kwin|wlr backend seam + sway placement; idle handling, session startup, portal/theming notes; `make BUS=basu`; the smaller swaps (`ctui-wm open`, brightness without powerdevil, notes over DBus); **a lock screen of our own** (`ctui-wm lock`, ext-session-lock, PAM) as the first **plugin**. Phase bench headless (`memprobe bench --headless`): no regression. See "Phase 8: wrap-up" |
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
+| 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. Not installed; river itself not installed (run from an unpacked package). See "Phase 10: ctui-wm as river's window manager (session 33)" |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -797,6 +798,134 @@ KWin 6.7.5 advertises no screencopy, gamma, output-management or
 foreign-toplevel to clients; headless sway's Vulkan renderer starts on
 this GPU.
 
+### Phase 10: ctui-wm as river's window manager (session 33)
+
+The user picked up the parked STACK.md path ("continue the compositor
+study and give river a shot") and chose, when asked: the WM as **its own
+process** supervised like a zone (not inside the supervisor), and a
+**WM prototype first** rather than a bare stage-0 login test (tinyrwm
+can't do fullscreen or tiling, so stage 0 wants our WM anyway).
+
+**river facts, from its source (0.4.8, `c4b5f70`) and the protocol XML:**
+
+- The first client to bind `river_window_manager_v1` is the WM; later
+  ones get `unavailable`. When the WM goes, river keeps every window and
+  re-sends them all (as new `window` events, in creation order, not
+  stacking order) to the next one: WM crash/upgrade costs no windows.
+- river waits on the WM: key/pointer binding presses hold further input
+  until the manage sequence finishes, and configures time out after
+  100 ms ("imperfect frames"). The WM must never block -- hence its own
+  process, not the supervisor's loop (DBus calls, forks).
+- **Layer surfaces are destroyed on creation while the WM hasn't bound
+  `river_layer_shell_v1`** (LayerShell.zig): the supervisor has to start
+  the WM before any zone and wait for its hello. The WM also gets the
+  layer shells' non-exclusive area per output (the zones' `reserve`) and
+  the focus hand-over events (on-demand popups = non-exclusive: the WM
+  keeps control, and must not refocus a window meanwhile).
+- river offers wlr-foreign-toplevel but **ignores its activate/close
+  requests**, and **xdg-activation is a TODO** (Server.zig
+  `handleRequestActivate`): apps can't raise themselves. The window list
+  has to go through our WM.
+- River's screencopy offers only `BGR888` shm (tools/wlshot handles it).
+- The WM protocol splits requests: manage sequence (sizes, focus,
+  fullscreen, CSD/SSD, tiled edges, capabilities, close, ops) vs render
+  sequence (positions, stacking, borders, show/hide, clip boxes,
+  decorations). Borders take 32-bit premultiplied RGBA per channel.
+- river's own policy: no LLM-made contributions (bug reports included).
+  We consume river, we don't file anything upstream from here.
+
+**What exists:**
+
+- `plugins/river/` -> `plugins/river.so`, the plugin slot `wm` (appended
+  to `CTUI_WM_PLUGIN`), `ctui-wm wm [-c CONFIG] [-v]`:
+  - `rules.c`: no compositor needed. Key specs (`super+shift+q`, xkb
+    names, `super` alone = a tap), actions (`launcher`, `clipboard`,
+    `spawn CMD`, `close`, `focus-next/prev`, `fullscreen`, `maximize`,
+    `minimize`, `zone NAME`, `output`, `exit`), the `"wm"` config over
+    the default keys (`""` unbinds), where windows go
+    (`ctui_wm_rwm_area()`: the zone marked `"windows": true`, else the
+    layer shells' free area, else the output), centering, float size.
+  - `rwm.c`: the river client. Outputs (named through their wl_output,
+    which arrives a roundtrip late: `manage_dirty` then), windows in
+    render order, seats with xkb and pointer bindings, a hub client
+    (role `wm`). Policy: new windows tile into their area on the
+    output under the pointer (`set_tiled` all edges, `inform_maximized`)
+    and get focus; dialogs and fixed-size windows float centered (over
+    the parent); fullscreen/maximize/minimize requests honoured;
+    click-to-focus + raise; Super+drag move, Super+right-drag resize
+    (float); SSD for windows that prefer it with a 2 px border
+    (active/inactive colors); a Super tap arms on press, is cancelled by
+    `stop_repeat` (another key), fires on release. Windows a restarted
+    WM inherits don't steal focus. SIGHUP re-reads the config.
+  - `spawn` runs `ctui-wm run -- /bin/sh -c CMD` (own scope).
+- `src/super_wm.c`: probes the registry for river
+  (`ctui_wm_super_wm_river()`), the `"river"` backend (`command`/`place`
+  as `{"wm":...}` hub lines), the WM child (spawned into
+  `<state>/wm/`, `wm_await()` polls the hub up to 3 s for its hello,
+  respawn with backoff 0.5 s doubling to 10 s, forgiven after 30 s up).
+  On a WM hello it replays `minimize`/`activate` from the store, then
+  resets it (the WM re-sends everything). `"auto"` picks river first.
+  Reload forwards SIGHUP; exit stops it; a re-exec hands its pid over
+  (`"wm"` in the handoff JSON, read before `apply_all`) and then
+  restarts it with the new plugin (`wm_restart`: no backoff).
+- Config: zone key `"windows"`, top-level `"wm"` (object check only in
+  config.c; the plugin validates the rest), backend `"river"`.
+- `protocols/river-{window-management,xkb-bindings,layer-shell}-v1.xml`
+  vendored (MIT, from river 0.4.8's `river-protocols`).
+- `tools/wlshot` (`make tools/wlshot`): ext-image-copy-capture screenshot
+  to PPM for headless/nested compositors.
+- `tests/rwm_test.c` (40): keys, actions, rules over defaults, bad
+  configs, areas, geometry. Suite: 1099.
+- Docs: compositors.md "river: ctui-wm as the window manager", config.md
+  `wm` + zone `windows` + backend, cli.md `wm` + upgrade step 5.
+
+**Test loop (nothing installed):** river 0.4.8 unpacked from the Arch
+package (`curl` from the mirror, `tar -x`: depends only on wlroots0.20,
+installed) into the job's tmp dir. Headless: a headless sway
+(`WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1`, scratch
+`XDG_RUNTIME_DIR`) hosting river with `WLR_BACKENDS=wayland` (river's
+own headless backend creates no outputs); keys through wtype built from
+source (virtual-keyboard; its first key is sometimes lost, and when it
+exits the keyboard goes away, which a popup sees as a focus-out); clicks
+as SGR reports via `kitten @ send-text` into the side zone; `wlshot`
+for pictures. On screen: river nested in KWin, moved to DP-1 fullscreen
+by a KWin script (the window's class is **`river`**, caption `river -
+WL-1`; KWin scripts' console output doesn't reach the journal here --
+read values back by `callDBus` to an unowned name + `dbus-monitor`).
+**Load the placing script before starting river**: it first opened on
+HDMI-A-1, over the user's fullscreen video (moved within ~2 min).
+KWin keeps Meta and Alt+Tab, so the nested config binds Alt keys.
+
+**Verified:** tiling into the zone (4 px padding), float toggle (2/3,
+centered), fullscreen and back, close request reaching the app, focus
+by click in the list, WM kill -9 -> respawn with windows kept, focus
+and minimized state restored through the supervisor, supervisor re-exec
+(zones taken over, WM restarted), Super tap -> launcher -> Enter -> the
+new window tiled and focused, config reload reaching the WM, the user's
+whole DP-1 layout on a nested 2560x1440 river (zones moved in place on
+the output resize). WM: 0.5 MB PSS; river nested 87 MB (the GL driver).
+
+**The user's verdict** (nested on DP-1): "mostly working" -- everything
+they tried worked; Alt+Space never arrived because KDE on the host owns
+it (not a WM bug; untested there, verified headless). They're installing
+river (`pacman -S river`) for stage 0 in a fresh session.
+
+**Open / next:**
+- Stage 0 proper: `sudo pacman -S river` (the user), `~/.config/river/init`
+  with `ctui-wm-start`, a login session: 240 Hz, scale 1.45 on HDMI-A-1
+  (river has fractional scale; Xwayland apps blur), Steam + a game
+  (fullscreen, tearing via `set_presentation_mode`), OBS/portal-wlr, Zen.
+  Output config: river has none of its own -> wlr-randr/kanshi in init.
+- Frames (title bars) as decoration surfaces drawn with `raster.c`; until
+  then SSD windows have only the border.
+- Per-window memory across WM restarts (floating geometry is lost: every
+  inherited window re-tiles). Could ride the supervisor's store too.
+- Keyboard layout/repeat (river-xkb-config), libinput settings, cursor
+  theme via `XCURSOR_*` only; output presentation mode for games.
+- Multiple seats: only the first gets hub-driven focus.
+- Window rules (app_id -> float/zone/output), a `ctui-wm ctl`-like way to
+  send WM actions from scripts.
+
 ## Decisions log
 
 - 2026-09-23: top panel and dock are **separate zones**, not folded
@@ -1081,6 +1210,20 @@ slot, c-µdsp vendored as `c-udsp/` with ballistics added there
 user from test panels on DP-1, installed, and a `viz` added left of the
 tray in both of their top bars. **Phase 9 is done.** Next: whatever the
 user picks (the own-GUI-stack path in STACK.md is parked).
+
+Session 33 (2026-09-25): the user resumed the STACK.md path, "give river
+a shot": **phase 10**, ctui-wm as river's window manager (see "Phase 10:
+ctui-wm as river's window manager (session 33)"). Prototype built and
+verified headless and nested (river run from an unpacked package, not
+installed; ctui-wm not installed either; uncommitted unless asked).
+The user confirmed it nested ("mostly working": Alt+Space is KDE's on
+the host). Nested session stopped. **Next** (fresh session): stage 0, a
+real river login session -- the user has installed river via pacman:
+`~/.config/river/init` with `ctui-wm-start`, `make install` first (river.so
++ the new binary; the live KWin session picks the kwin backend as
+before), a river session file is shipped by the package. Check 240 Hz,
+scale 1.45 (wlr-randr/kanshi: river has no output config), Steam,
+OBS/portal-wlr, Zen. Commit phase 10 when the user asks.
 
 Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
 (see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on

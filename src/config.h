@@ -43,6 +43,9 @@ typedef struct {
                * that have the same "kitty" options (~4 MB), instead of a
                * `kitten panel` of its own (~80 MB). Default: on, except
                * for terminal zones, which can't */
+  int windows; /* "windows": under river (the river plugin's WM), GUI
+                * windows on this screen fill this zone's rect instead of
+                * the whole output */
 } CTUI_WM_ZONE;
 
 typedef struct {
@@ -170,7 +173,8 @@ typedef struct {
   CTUI_WM_OSD_CFG osd;
   /* a top-level "windows" object: follow the windows (windows.h), through
    * its "backend": "auto" (wlr where the compositor offers it, else
-   * kwin), "kwin" or "wlr" */
+   * kwin), "kwin", "wlr" or "river" (river's window manager: ctui-wm's
+   * own, the river plugin, `ctui-wm wm`) */
   int windows;
   const char *windows_backend;
   int media;   /* a top-level "media" object: follow MPRIS players (media.h) */
@@ -193,6 +197,9 @@ typedef struct {
    * opens a page with (docs.h); NULL = the first one installed */
   const char *docs_viewer;
   CTUI_WM_POPUPS_CFG popups;
+  /* the top-level "wm" object, read by the river plugin (its keys,
+   * borders, padding: plugins/river/rules.h); NULL = its defaults */
+  const CTUI_WM_JSON *wm;
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;

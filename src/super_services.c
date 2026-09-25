@@ -61,13 +61,23 @@ void ctui_wm_super_windows_apply(SUPER *sv) {
     sv->windows_on = 0;
     ctui_wm_super_windows_send(sv, -1);
   }
+  if (sv->wm_wanted &&
+      (!sv->windows_on || strcmp(sv->windows.backend->name, "river") != 0)) {
+    ctui_wm_super_wm_stop(sv);
+  }
   if (!want || sv->windows_on) {
     return;
   }
   ctui_wm_windows_init(&sv->windows);
   sv->windows.changed = windows_changed;
   sv->windows.userdata = sv;
-  if (strcmp(want, "kwin") != 0 && ctui_wm_wltop_open(&sv->windows) == 0) {
+  /* river first: it offers foreign-toplevel too, but only its WM can act
+   * on windows */
+  if (strcmp(want, "river") == 0 ||
+      (strcmp(want, "auto") == 0 && ctui_wm_super_wm_river())) {
+    sv->windows_on = ctui_wm_super_wm_open(sv) == 0;
+  } else if (strcmp(want, "kwin") != 0 &&
+             ctui_wm_wltop_open(&sv->windows) == 0) {
     sv->windows_on = 1;
   } else if (strcmp(want, "wlr") != 0) {
     if (!sv->bus) {

@@ -5,3 +5,4 @@ gen/
 tools/wlclip_tool
 .idea/
 plugins/*.so
+tools/wlshot

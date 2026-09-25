@@ -29,6 +29,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm launcher-popup [-c CONFIG] [-v]` | the launcher popup | internal |
 | `ctui-wm prompt-popup [-c CONFIG] [-v]` | an agent's question | internal |
 | `ctui-wm widget-popup [-c CONFIG] [-v] SCREEN/ZONE/N` | a bar widget's full form (N: the widget's place in the zone's content, counted depth-first from 0) | internal |
+| `ctui-wm wm [-c CONFIG] [-v]` | river's window manager | the supervisor, under river |
 | `ctui-wm -h`, `ctui-wm --help` | print the usage | you |
 
 `ctl`, `run`, `open`, `docs`, `clipboard` and `launcher` must come first on the command
@@ -108,6 +109,9 @@ in them:
 4. Every zone process and tab strip still running the old binary gets
    SIGUSR2 and re-executes itself in its own window. The window doesn't
    close: a strip stays in its tab.
+5. Under river, the window manager (`ctui-wm wm`) is restarted with the
+   new plugin. river keeps the windows meanwhile; the active one and the
+   minimized ones come back as they were.
 
 What you notice: the widgets redraw once. For about a second the bus
 names are free (notifications, the tray watcher, plasmashell's name and
@@ -311,6 +315,13 @@ logs are in `~/.local/state/ctui-wm/SUBCOMMAND/ctui.log`.
 
 `zone` is also started by the supervisor, as the program in every zone's
 window and in every terminal tab's strip.
+
+`wm` is the other one that isn't an overlay: under river it is the
+window manager, a Wayland client of river's own (the river plugin), which
+the supervisor starts before the zones and restarts when it exits. It
+re-reads the config on SIGHUP (the supervisor passes a reload on). Its
+log is in `~/.local/state/ctui-wm/wm/ctui.log`. See
+[other compositors](compositors.md#river-ctui-wm-as-the-window-manager).
 
 ## Environment
 

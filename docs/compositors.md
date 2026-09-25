@@ -6,7 +6,8 @@ that protocol: KWin and every wlroots one (sway, labwc, river, wayfire,
 Hyprland, niri). Not on GNOME (mutter has no layer-shell).
 
 Tested: KWin (daily use), sway 1.12 and labwc 0.20 (nested, see the end
-of this page).
+of this page), and river 0.4, where ctui-wm is the window manager itself
+([below](#river-ctui-wm-as-the-window-manager); a prototype so far).
 
 ## What works where
 
@@ -15,11 +16,11 @@ of this page).
 | Zones, backdrop, popups | yes | yes |
 | Monitors and hotplug | yes | yes |
 | Clipboard history | yes | yes (needs `ext-data-control-v1`) |
-| Window list, tasks row | KWin script | `wlr-foreign-toplevel-management` |
-| Minimize from the list | yes | where the compositor has it (labwc yes, sway no) |
+| Window list, tasks row | KWin script | `wlr-foreign-toplevel-management`; river: our window manager |
+| Minimize from the list | yes | where the compositor has it (labwc and river yes, sway no) |
 | Virtual desktop filter | yes | no (every window counts as on every desktop) |
-| ctrl+Enter placement | yes | sway only (its IPC socket) |
-| Meta / Meta+V without config | yes (plasmashell's shortcuts) | no: bind them yourself (below) |
+| ctrl+Enter placement | yes | sway (its IPC socket) and river |
+| Meta / Meta+V without config | yes (plasmashell's shortcuts) | river yes; elsewhere bind them yourself (below) |
 | OSD on volume changes | KDE calls it | ctui-wm itself (`"osd"`, its `volume` key is on off KDE) |
 | Brightness in `battery` | powerdevil | no |
 | Sleep block in `battery` | powerdevil | logind |
@@ -33,9 +34,10 @@ own are what normally handle Wi-Fi passwords, pairing and polkit.
 
 ## The window list backend
 
-`"windows": {}` picks its backend itself (`"backend": "auto"`): the
+`"windows": {}` picks its backend itself (`"backend": "auto"`): under
+river ctui-wm's own window manager (next section), else the
 compositor's `wlr-foreign-toplevel-management` if it offers it, otherwise
-the KWin script. Force one with `"backend": "kwin"` or `"wlr"`. The log
+the KWin script. Force one with `"backend": "kwin"`, `"wlr"` or `"river"`. The log
 says which one runs:
 
 ```
@@ -54,6 +56,59 @@ What the wlr protocol doesn't give:
   floating, moved over the terminal zone and focused). Elsewhere it logs
   that it can't place windows and leaves the window where it opened.
 - Dialogs (toplevels with a parent) aren't listed, like on KWin.
+
+## river: ctui-wm as the window manager
+
+[river](https://codeberg.org/river/river) 0.4 is a compositor that does
+no window management itself: one client, the window manager, decides
+where windows go, what keys do and which window has the keyboard, over
+river's `river-window-management-v1` protocol; river draws, runs the
+monitors and speaks every client protocol. Under river, ctui-wm is that
+client: `"windows"` (backend `"auto"` or `"river"`) makes the supervisor
+start `ctui-wm wm` (the river plugin, `river.so`) before any zone, and
+restart it if it dies. river keeps the windows meanwhile and hands them
+to the new one, so a crash or an upgrade (`make install` + reload)
+costs no windows; which window was active and which were minimized
+come back too.
+
+What it does (a prototype; settings in [config](config.md#wm)):
+
+- A new window fills its screen's area: the zone marked `"windows":
+  true` (the main zone on a "Docked to Widgets" screen), else what the
+  zones' `reserve` leaves free. It opens on the monitor under the
+  pointer, gets the keyboard and is raised; clicking a window does the
+  same.
+- Dialogs and fixed-size windows float, centered over their parent.
+  Fullscreen, maximize and minimize requests are honoured. Super+drag
+  moves a window, Super+right-drag resizes it; both make it float, and
+  `maximize` (Super+M) puts it back.
+- Keys are its own, no compositor config: Super tapped alone opens the
+  launcher, Super+V the clipboard, and the rest in the `"wm"` section.
+- The window list and tasks row get their windows from it, exactly (no
+  foreign-toplevel guessing); activate, minimize, close and the
+  launcher's ctrl+Enter placement all work.
+- Windows without their own title bar (kitty, most terminals) get a thin
+  border, colored for the focused one. No title bars of ours yet.
+
+What river doesn't have (0.4.8): HDR output, `xdg-activation` (an app
+can't raise itself, e.g. a browser when a link is opened elsewhere),
+KWin's effects and session restore. Everything else in the table above
+works as on other wlroots compositors; its lock (`ext-session-lock`) and
+idle (`ext-idle-notify`) protocols are there for `ctui-wm lock` and
+`"idle"`.
+
+To use it, install river (`pacman -S river`), put `ctui-wm-start` (or
+`exec ctui-wm`) into river's init script, `~/.config/river/init`
+(executable), and pick "River" at the login screen:
+
+```sh
+#!/bin/sh
+# ~/.config/river/init
+ctui-wm-start
+```
+
+Only ctui-wm may be river's window manager: river gives the role to the
+first client that asks, and ctui-wm starts its own at once.
 
 ## Starting it
 
@@ -250,6 +305,11 @@ WLR_BACKENDS=wayland XDG_STATE_HOME=/tmp/nest-state \
 
 with an `output WL-1 resolution 1600x1000` line and an `exec ctui-wm -c
 nest.json` in `nest.config`, and a `"WL-1"` screen in `nest.json`.
+river nests the same way: `WLR_BACKENDS=wayland river -c "ctui-wm -c
+nest.json"` (its output is `WL-1` too). `tools/wlshot` (`make
+tools/wlshot`) takes a screenshot of a nested or headless compositor
+that has `ext-image-copy-capture` (river, sway), where grim isn't
+around.
 `WLR_BACKENDS=headless` instead runs it without a window at all, for
 scripted checks: `kitten @ get-text` reads the zones back, and the
 window list's `[CTUI_WM:WLTOP]` lines are in the supervisor's `ctui.log`

@@ -196,6 +196,8 @@ static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
                     "layer-shell can only reserve space along an edge");
   }
 
+  z->windows = ctui_wm_json_bool(ctui_wm_json_get(v, "windows"), 0);
+
   z->content = ctui_wm_json_get(v, "content");
   if (!z->content || !ctui_wm_json_str(
                          ctui_wm_json_get(z->content, "widget"), NULL)) {
@@ -641,10 +643,11 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
       ctui_wm_json_str(ctui_wm_json_get(windows, "backend"), "auto");
   if (strcmp(cfg->windows_backend, "auto") != 0 &&
       strcmp(cfg->windows_backend, "kwin") != 0 &&
-      strcmp(cfg->windows_backend, "wlr") != 0) {
+      strcmp(cfg->windows_backend, "wlr") != 0 &&
+      strcmp(cfg->windows_backend, "river") != 0) {
     snprintf(err, err_cap,
-             "%s: \"windows\" \"backend\" must be \"auto\", \"kwin\" or "
-             "\"wlr\"",
+             "%s: \"windows\" \"backend\" must be \"auto\", \"kwin\", "
+             "\"wlr\" or \"river\"",
              path);
     ctui_wm_config_free(cfg);
     return NULL;
@@ -728,6 +731,12 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     return NULL;
   }
   cfg->docs_viewer = ctui_wm_json_str(viewer, NULL);
+  cfg->wm = ctui_wm_json_get(doc, "wm");
+  if (cfg->wm && cfg->wm->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: \"wm\" must be an object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
   if (load_popups(&cfg->popups, ctui_wm_json_get(doc, "popups"), err,
                   err_cap)) {
     ctui_wm_config_free(cfg);

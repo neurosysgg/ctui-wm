@@ -25,6 +25,12 @@ VIZ_PKGS = libpipewire-0.3
 VIZ_CFLAGS = -Iplugins/viz -I$(UDSP_DIR)/src $(shell pkg-config --cflags $(VIZ_PKGS))
 VIZ_LIBS = $(shell pkg-config --libs $(VIZ_PKGS))
 UDSP_SRC = $(wildcard $(UDSP_DIR)/src/*.c)
+
+# the river plugin (plugins/river/): ctui-wm as river 0.4's window manager
+# (`ctui-wm wm`); xkbcommon names its keys. river's protocols come with
+# river (river-protocols.pc), vendored in protocols/ for building without it.
+RIVER_CFLAGS = -Iplugins/river $(shell pkg-config --cflags xkbcommon)
+RIVER_LIBS = $(shell pkg-config --libs xkbcommon)
 UDSP_HDR = $(wildcard $(UDSP_DIR)/src/*.h)
 
 # sd-bus: libsystemd, or `make BUS=basu` for basu (sd-bus without systemd,
@@ -55,12 +61,16 @@ LOCK_XML = $(WL_PROTOCOLS)/staging/ext-session-lock/ext-session-lock-v1.xml \
 	$(WL_PROTOCOLS)/stable/xdg-shell/xdg-shell.xml \
 	$(WL_PROTOCOLS)/staging/fractional-scale/fractional-scale-v1.xml \
 	$(WL_PROTOCOLS)/stable/viewporter/viewporter.xml
+RIVER_XML = protocols/river-window-management-v1.xml \
+	protocols/river-xkb-bindings-v1.xml protocols/river-layer-shell-v1.xml
 WL_NAMES = $(basename $(notdir $(WL_XML)))
 LOCK_NAMES = $(basename $(notdir $(LOCK_XML)))
+RIVER_NAMES = $(basename $(notdir $(RIVER_XML)))
 GEN_C = $(patsubst %,gen/%-protocol.c,$(WL_NAMES))
 LOCK_GEN_C = $(patsubst %,gen/%-protocol.c,$(LOCK_NAMES))
-GEN = $(patsubst %,gen/%-client-protocol.h,$(WL_NAMES) $(LOCK_NAMES)) \
-	$(GEN_C) $(LOCK_GEN_C)
+RIVER_GEN_C = $(patsubst %,gen/%-protocol.c,$(RIVER_NAMES))
+GEN = $(patsubst %,gen/%-client-protocol.h,$(WL_NAMES) $(LOCK_NAMES) \
+	$(RIVER_NAMES)) $(GEN_C) $(LOCK_GEN_C) $(RIVER_GEN_C)
 vpath %.xml $(dir $(WL_XML) $(LOCK_XML))
 
 gen/%-client-protocol.h: %.xml
@@ -77,7 +87,7 @@ WM_SRC = $(wildcard src/*.c src/widgets/*.c) $(GEN_C)
 WM_HDR = $(wildcard src/*.h src/widgets/*.h)
 
 .DEFAULT_GOAL := all
-all: ctui-wm plugins/lock.so plugins/viz.so
+all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so
 
 ctui-wm: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(GEN)
 	$(CC) $(CFLAGS) -o ctui-wm $(CTUI_SRC) $(WM_SRC) $(LDLIBS)
@@ -99,21 +109,31 @@ plugins/viz.so: $(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(WM_HDR) $(CTUI_H
 	$(CC) $(CFLAGS) $(VIZ_CFLAGS) -fPIC -shared -Wl,-Bsymbolic -o $@ $(VIZ_SRC) \
 		$(UDSP_SRC) $(VIZ_LIBS) -lm
 
+RIVER_SRC = $(wildcard plugins/river/*.c)
+RIVER_HDR = $(wildcard plugins/river/*.h)
+
+plugins/river.so: $(RIVER_SRC) $(RIVER_HDR) $(WM_HDR) $(CTUI_HDR) $(GEN)
+	$(CC) $(CFLAGS) $(RIVER_CFLAGS) -fPIC -shared -Wl,-Bsymbolic -o $@ \
+		$(RIVER_SRC) $(RIVER_GEN_C) $(RIVER_LIBS) -lwayland-client
+
 # tests/*.c against every source but main.c and the plugins' vtables (the
 # plugins' code linked in directly), with ctui's test driver
 TEST_SRC = $(wildcard tests/*.c)
 TEST_BIN = $(patsubst tests/%.c,test-%,$(TEST_SRC))
 LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) \
 	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C) \
-	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC)
+	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC) \
+	$(filter-out plugins/river/plugin.c,$(RIVER_SRC)) $(RIVER_GEN_C)
 
 test-%: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(LOCK_SRC) $(LOCK_HDR) \
-		$(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(GEN) tests/%.c
-	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) -I$(CTUI_DIR)/tools -o $@ \
-		$(CTUI_SRC) $(LIB_SRC) tests/$*.c $(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS)
+		$(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(RIVER_SRC) $(RIVER_HDR) \
+		$(GEN) tests/%.c
+	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
+		-I$(CTUI_DIR)/tools -o $@ $(CTUI_SRC) $(LIB_SRC) tests/$*.c $(LDLIBS) \
+		$(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS)
 
 # the loader and the zones against the real plugins
-test-plugin_test test-zone_test: plugins/lock.so plugins/viz.so
+test-plugin_test test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so
 
 test: $(TEST_BIN)
 	@for t in $(TEST_BIN); do echo "-- $$t --"; ./$$t || exit 1; done
@@ -131,10 +151,11 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 # the binary and its plugins, the unit, the session switch, the wlroots session starter
 # (ctui-wm-start + its target), the manual (`ctui-wm docs`) and
 # its launcher entry. The config isn't touched (docs/getting-started.md).
-install: ctui-wm plugins/lock.so plugins/viz.so
+install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
 	install -Dm755 plugins/viz.so $(PREFIX)/lib/ctui-wm/viz.so
+	install -Dm755 plugins/river.so $(PREFIX)/lib/ctui-wm/river.so
 	install -Dm755 contrib/ctui-wm-session $(PREFIX)/bin/ctui-wm-session
 	install -Dm755 contrib/ctui-wm-start $(PREFIX)/bin/ctui-wm-start
 	install -Dm644 contrib/ctui-wm.service $(UNIT_DIR)/ctui-wm.service
@@ -158,3 +179,16 @@ install-pam:
 # a wl-copy/wl-paste stand-in for testing the clipboard (tools/wlclip_tool.c)
 tools/wlclip_tool: tools/wlclip_tool.c $(GEN)
 	$(CC) $(CFLAGS) -o $@ $< gen/ext-data-control-v1-protocol.c -lwayland-client
+
+# a screenshot of a headless/nested compositor (tools/wlshot.c;
+# ext-foreign-toplevel-list only for the capture source's types)
+SHOT_XML = $(WL_PROTOCOLS)/staging/ext-image-capture-source/ext-image-capture-source-v1.xml \
+	$(WL_PROTOCOLS)/staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml \
+	$(WL_PROTOCOLS)/staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml
+SHOT_NAMES = $(basename $(notdir $(SHOT_XML)))
+vpath %.xml $(dir $(SHOT_XML))
+
+tools/wlshot: tools/wlshot.c $(patsubst %,gen/%-client-protocol.h,$(SHOT_NAMES)) \
+		$(patsubst %,gen/%-protocol.c,$(SHOT_NAMES))
+	$(CC) $(CFLAGS) -o $@ $< $(patsubst %,gen/%-protocol.c,$(SHOT_NAMES)) \
+		-lwayland-client

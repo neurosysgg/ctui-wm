@@ -59,6 +59,10 @@ static void usage(FILE *f) {
           "(--preview: in a\n"
           "                                              window, nothing "
           "locked)\n"
+          "       ctui-wm wm [-c CONFIG] [-v]            river's window "
+          "manager (the\n"
+          "                                              supervisor starts "
+          "it under river)\n"
           "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME\n"
           "                                              drive a terminal "
           "zone\n"
@@ -210,6 +214,7 @@ int main(int argc, char **argv) {
                    strcmp(argv[i], "prompt-popup") == 0 ||
                    strcmp(argv[i], "widget-popup") == 0 ||
                    strcmp(argv[i], "lock") == 0 ||
+                   strcmp(argv[i], "wm") == 0 ||
                    strcmp(argv[i], "check") == 0)) {
     mode = argv[i++];
   }
@@ -300,6 +305,35 @@ int main(int argc, char **argv) {
       ctui_logf(E_ERR, "[CTUI_WM:PLUGIN] - %s\n", lock ? "no lock slot" : perr);
     } else {
       rc = lock->lock(use, preview, ready_fd);
+    }
+    ctui_wm_plugin_unload_all();
+    ctui_log_shutdown();
+    if (cfg) {
+      ctui_wm_config_free(cfg);
+    }
+    return rc;
+  }
+
+  if (strcmp(mode, "wm") == 0) {
+    char err[512];
+    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
+    /* a broken config must not leave the session without window management */
+    static CTUI_WM_CONFIG empty;
+    if (!cfg) {
+      fprintf(stderr, "ctui-wm: %s\n", err);
+    }
+    const CTUI_WM_CONFIG *use = cfg ? cfg : &empty;
+    ctui_log_init(verbosity);
+    char perr[512];
+    const CTUI_WM_PLUGIN *river = ctui_wm_plugin_load("river", use, perr,
+                                                      sizeof perr);
+    int rc = 1;
+    if (!river || !river->wm) {
+      fprintf(stderr, "ctui-wm wm: %s\n",
+              river ? "the river plugin has no window manager" : perr);
+      ctui_logf(E_ERR, "[CTUI_WM:PLUGIN] - %s\n", river ? "no wm slot" : perr);
+    } else {
+      rc = river->wm(use, config);
     }
     ctui_wm_plugin_unload_all();
     ctui_log_shutdown();

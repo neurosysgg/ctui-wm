@@ -1,0 +1,302 @@
+/* strdup(), strncasecmp() are POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
+#include "rules.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <xkbcommon/xkbcommon.h>
+
+/* what "wm" "keys" starts from; the config adds to and overrides it */
+static const struct {
+  const char *key, *action;
+} DEFAULT_KEYS[] = {
+    {"super", "launcher"},
+    {"super+v", "clipboard"},
+    {"super+return", "spawn kitty"},
+    {"super+q", "close"},
+    {"alt+tab", "focus-next"},
+    {"alt+shift+tab", "focus-prev"},
+    {"super+f", "fullscreen"},
+    {"super+m", "maximize"},
+    {"super+h", "minimize"},
+    {"super+o", "output"},
+    {"super+shift+e", "exit"},
+    {"XF86AudioRaiseVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ +5%"},
+    {"XF86AudioLowerVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ -5%"},
+    {"XF86AudioMute", "spawn pactl set-sink-mute @DEFAULT_SINK@ toggle"},
+    {"XF86AudioMicMute", "spawn pactl set-source-mute @DEFAULT_SOURCE@ toggle"},
+};
+
+static const struct {
+  const char *name;
+  uint32_t bit;
+} MODS[] = {
+    {"super", CTUI_WM_RWM_SUPER}, {"meta", CTUI_WM_RWM_SUPER},
+    {"shift", CTUI_WM_RWM_SHIFT}, {"ctrl", CTUI_WM_RWM_CTRL},
+    {"control", CTUI_WM_RWM_CTRL}, {"alt", CTUI_WM_RWM_ALT},
+};
+
+static const struct {
+  const char *name;
+  CTUI_WM_RWM_ACTION action;
+  int has_arg;
+} ACTIONS[] = {
+    {"launcher", CTUI_WM_RWM_LAUNCHER, 0},
+    {"clipboard", CTUI_WM_RWM_CLIPBOARD, 0},
+    {"spawn", CTUI_WM_RWM_SPAWN, 1},
+    {"close", CTUI_WM_RWM_CLOSE, 0},
+    {"focus-next", CTUI_WM_RWM_FOCUS_NEXT, 0},
+    {"focus-prev", CTUI_WM_RWM_FOCUS_PREV, 0},
+    {"fullscreen", CTUI_WM_RWM_FULLSCREEN, 0},
+    {"maximize", CTUI_WM_RWM_MAXIMIZE, 0},
+    {"minimize", CTUI_WM_RWM_MINIMIZE, 0},
+    {"zone", CTUI_WM_RWM_ZONE, 1},
+    {"output", CTUI_WM_RWM_OUTPUT, 0},
+    {"exit", CTUI_WM_RWM_EXIT, 0},
+};
+
+int ctui_wm_rwm_key_parse(const char *spec, CTUI_WM_RWM_KEY *out) {
+  uint32_t mods = 0;
+  const char *p = spec;
+  for (;;) {
+    const char *plus = strchr(p, '+');
+    if (!plus || plus == p) {
+      break; /* the last part is the key ("super++" binds plus) */
+    }
+    size_t n = (size_t)(plus - p);
+    size_t i = 0;
+    while (i < sizeof MODS / sizeof *MODS &&
+           !(strlen(MODS[i].name) == n && strncasecmp(p, MODS[i].name, n) == 0)) {
+      i++;
+    }
+    if (i == sizeof MODS / sizeof *MODS) {
+      return -1;
+    }
+    mods |= MODS[i].bit;
+    p = plus + 1;
+  }
+  if (!*p) {
+    return -1;
+  }
+  out->tap = 0;
+  if (mods == 0 && (strcasecmp(p, "super") == 0 || strcasecmp(p, "meta") == 0)) {
+    out->tap = 1;
+    out->mods = 0;
+    out->keysym = XKB_KEY_Super_L;
+    return 0;
+  }
+  /* exact first: case-insensitive would turn "a" into "A" */
+  xkb_keysym_t sym = xkb_keysym_from_name(p, XKB_KEYSYM_NO_FLAGS);
+  if (sym == XKB_KEY_NoSymbol) {
+    sym = xkb_keysym_from_name(p, XKB_KEYSYM_CASE_INSENSITIVE);
+  }
+  if (sym == XKB_KEY_NoSymbol) {
+    return -1;
+  }
+  out->mods = mods;
+  out->keysym = sym;
+  return 0;
+}
+
+int ctui_wm_rwm_action_parse(const char *text, CTUI_WM_RWM_KEY *out) {
+  size_t n = strcspn(text, " ");
+  const char *arg = text + n;
+  while (*arg == ' ') {
+    arg++;
+  }
+  for (size_t i = 0; i < sizeof ACTIONS / sizeof *ACTIONS; i++) {
+    if (strlen(ACTIONS[i].name) == n && strncmp(text, ACTIONS[i].name, n) == 0) {
+      if (ACTIONS[i].has_arg != (*arg != '\0')) {
+        return -1;
+      }
+      out->action = ACTIONS[i].action;
+      out->arg = ACTIONS[i].has_arg ? arg : NULL;
+      return 0;
+    }
+  }
+  return -1;
+}
+
+/* key bound to action (NULL/"" = unbound) in r, replacing a binding of the
+ * same key */
+static int bind(CTUI_WM_RWM_RULES *r, const char *spec, const char *action,
+                char *err, size_t err_cap) {
+  CTUI_WM_RWM_KEY k = {0};
+  if (ctui_wm_rwm_key_parse(spec, &k) != 0) {
+    snprintf(err, err_cap, "\"wm\" \"keys\": no such key \"%s\"", spec);
+    return -1;
+  }
+  if (action && *action && ctui_wm_rwm_action_parse(action, &k) != 0) {
+    snprintf(err, err_cap, "\"wm\" \"keys\" \"%s\": unknown action \"%s\"",
+             spec, action);
+    return -1;
+  }
+  for (int i = 0; i < r->key_count; i++) {
+    CTUI_WM_RWM_KEY *o = &r->keys[i];
+    if (o->tap == k.tap && o->mods == k.mods && o->keysym == k.keysym) {
+      *o = r->keys[--r->key_count];
+      break;
+    }
+  }
+  if (!action || !*action) {
+    return 0;
+  }
+  CTUI_WM_RWM_KEY *grown =
+      realloc(r->keys, (size_t)(r->key_count + 1) * sizeof *r->keys);
+  if (!grown) {
+    return -1;
+  }
+  r->keys = grown;
+  r->keys[r->key_count++] = k;
+  return 0;
+}
+
+static int parse_rgb(const char *s, uint8_t out[4]) {
+  unsigned rgb;
+  if (!s || s[0] != '#' || strlen(s) != 7 || sscanf(s + 1, "%6x", &rgb) != 1) {
+    return -1;
+  }
+  out[0] = (uint8_t)(rgb >> 16);
+  out[1] = (uint8_t)(rgb >> 8);
+  out[2] = (uint8_t)rgb;
+  out[3] = 0xff;
+  return 0;
+}
+
+int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
+                           char *err, size_t err_cap) {
+  memset(out, 0, sizeof *out);
+  out->border = 2;
+  parse_rgb("#88c0d0", out->active);
+  parse_rgb("#3b4252", out->inactive);
+  for (size_t i = 0; i < sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS; i++) {
+    bind(out, DEFAULT_KEYS[i].key, DEFAULT_KEYS[i].action, err, err_cap);
+  }
+  const CTUI_WM_JSON *wm = cfg ? cfg->wm : NULL;
+  if (!wm) {
+    return 0;
+  }
+  out->border = (int)ctui_wm_json_num(ctui_wm_json_get(wm, "border"), 2);
+  out->padding = (int)ctui_wm_json_num(ctui_wm_json_get(wm, "padding"), 0);
+  if (out->border < 0 || out->padding < 0) {
+    snprintf(err, err_cap, "\"wm\": \"border\" and \"padding\" are px >= 0");
+    return -1;
+  }
+  const char *colors[] = {"active", "inactive"};
+  uint8_t *rgba[] = {out->active, out->inactive};
+  for (int i = 0; i < 2; i++) {
+    const CTUI_WM_JSON *c = ctui_wm_json_get(wm, colors[i]);
+    if (c && parse_rgb(ctui_wm_json_str(c, NULL), rgba[i]) != 0) {
+      snprintf(err, err_cap, "\"wm\" \"%s\" must be \"#rrggbb\"", colors[i]);
+      return -1;
+    }
+  }
+  const CTUI_WM_JSON *keys = ctui_wm_json_get(wm, "keys");
+  if (keys && keys->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "\"wm\" \"keys\" must be an object");
+    return -1;
+  }
+  for (size_t i = 0; keys && i < (size_t)keys->count; i++) {
+    const char *action = ctui_wm_json_str(&keys->items[i], NULL);
+    if (!action) {
+      snprintf(err, err_cap, "\"wm\" \"keys\" \"%s\" must be a string",
+               keys->keys[i]);
+      return -1;
+    }
+    if (bind(out, keys->keys[i], action, err, err_cap) != 0) {
+      return -1;
+    }
+  }
+  return 0;
+}
+
+void ctui_wm_rwm_rules_free(CTUI_WM_RWM_RULES *r) {
+  free(r->keys);
+  memset(r, 0, sizeof *r);
+}
+
+static const CTUI_WM_SCREEN *find_screen(const CTUI_WM_CONFIG *cfg,
+                                         const char *screen) {
+  for (int i = 0; cfg && screen && i < cfg->screen_count; i++) {
+    if (strcmp(cfg->screens[i].name, screen) == 0) {
+      return &cfg->screens[i];
+    }
+  }
+  return NULL;
+}
+
+static CTUI_WM_RWM_BOX zone_box(const CTUI_WM_ZONE *z, CTUI_WM_RWM_BOX out) {
+  CTUI_WM_RECT r = ctui_wm_zone_rect(z, out.w, out.h);
+  return (CTUI_WM_RWM_BOX){out.x + r.x, out.y + r.y, r.w, r.h};
+}
+
+CTUI_WM_RWM_BOX ctui_wm_rwm_area(const CTUI_WM_CONFIG *cfg,
+                                 const char *screen, CTUI_WM_RWM_BOX out,
+                                 CTUI_WM_RWM_BOX free, int has_free) {
+  const CTUI_WM_SCREEN *s = find_screen(cfg, screen);
+  for (int i = 0; s && i < s->zone_count; i++) {
+    if (s->zones[i].windows) {
+      return zone_box(&s->zones[i], out);
+    }
+  }
+  return has_free && free.w > 0 && free.h > 0 ? free : out;
+}
+
+int ctui_wm_rwm_zone_box(const CTUI_WM_CONFIG *cfg, const char *screen,
+                         const char *zone, CTUI_WM_RWM_BOX out,
+                         CTUI_WM_RWM_BOX *box) {
+  const CTUI_WM_SCREEN *s = find_screen(cfg, screen);
+  for (int i = 0; s && i < s->zone_count; i++) {
+    if (strcmp(s->zones[i].name, zone) == 0) {
+      *box = zone_box(&s->zones[i], out);
+      return 0;
+    }
+  }
+  return -1;
+}
+
+CTUI_WM_RWM_BOX ctui_wm_rwm_center(CTUI_WM_RWM_BOX within, int w, int h) {
+  CTUI_WM_RWM_BOX b = {within.x + (within.w - w) / 2,
+                       within.y + (within.h - h) / 2, w, h};
+  if (w <= within.w && b.x < within.x) {
+    b.x = within.x;
+  }
+  if (w > within.w) {
+    b.x = within.x; /* its left edge (the title bar's close button side) */
+  }
+  if (h > within.h) {
+    b.y = within.y; /* its title bar on screen */
+  }
+  return b;
+}
+
+CTUI_WM_RWM_BOX ctui_wm_rwm_inset(CTUI_WM_RWM_BOX a, int padding) {
+  CTUI_WM_RWM_BOX b = {a.x + padding, a.y + padding, a.w - 2 * padding,
+                       a.h - 2 * padding};
+  if (b.w < 1) {
+    b.w = 1;
+  }
+  if (b.h < 1) {
+    b.h = 1;
+  }
+  return b;
+}
+
+static int clamp_dim(int v, int min, int max) {
+  if (max > 0 && v > max) {
+    v = max;
+  }
+  if (min > 0 && v < min) {
+    v = min;
+  }
+  return v;
+}
+
+void ctui_wm_rwm_float_size(CTUI_WM_RWM_BOX area, int min_w, int min_h,
+                            int max_w, int max_h, int *w, int *h) {
+  *w = clamp_dim(area.w * 2 / 3, min_w, max_w);
+  *h = clamp_dim(area.h * 2 / 3, min_h, max_h);
+}

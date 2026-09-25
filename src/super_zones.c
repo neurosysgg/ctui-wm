@@ -763,6 +763,9 @@ void ctui_wm_super_reap(SUPER *sv) {
     if (sv->idle_on && ctui_wm_idle_reaped(&sv->idle, pid, status)) {
       continue;
     }
+    if (ctui_wm_super_wm_reaped(sv, pid, status)) {
+      continue;
+    }
     for (int i = 0; i < sv->child_count; i++) {
       CHILD *c = &sv->children[i];
       if (c->host < 0 && c->pid == pid) {
@@ -1213,7 +1216,7 @@ void ctui_wm_super_handoff_write(const SUPER *sv, CTUI_WM_BUF *b) {
     ctui_wm_json_quote(b, o->name);
     ctui_wm_buf_add(b, "}", 1);
   }
-  ctui_wm_buf_add(b, "]}", 2);
+  ctui_wm_buf_printf(b, "],\"wm\":%d}", (int)sv->wm_pid);
   sigs_free(sigs, sv->child_count);
 }
 
