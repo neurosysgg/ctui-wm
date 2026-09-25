@@ -590,8 +590,25 @@ See [services](services.md#idle) and
 | `lock` | number (s) | `300` | idle time until the screen locker runs; `0` = never |
 | `screen_off` | number (s) | `600` | until the monitors go off (back on at the next input); `0` = never |
 | `suspend` | number (s) | `0` | until the machine suspends; `0` = never |
-| `lock_command` | list of strings | `["swaylock", "-f"]` | the screen locker; one that forks once the screen is locked (`-f`) lets sleep wait for it |
+| `lock_command` | list of strings | ctui-wm's own lock screen | another screen locker (`["swaylock", "-f"]`); one that forks once the screen is locked (`-f`) lets sleep wait for it |
 | `lock_before_sleep` | bool | `true` | lock before the machine sleeps (`loginctl lock-session` always locks) |
+
+## lock
+
+The lock screen, `ctui-wm lock` (the one `"idle"` runs unless it's given a
+`lock_command`). Needs a compositor with `ext-session-lock-v1` (sway,
+labwc, niri, Hyprland; not KWin) and its PAM service
+(`sudo make install-pam`). See [services](services.md#the-lock-screen).
+Every key is optional; without the section it looks like the panels.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `font` | string | kitty's `font_family` | the font (a fontconfig name) |
+| `size` | number (pt) | kitty's `font_size`, else 11 | the text size; the clock scales to the monitor on its own |
+| `clock` | string | `"%H:%M"` | the big clock, a `strftime` format; only digits and `:` are drawn big, anything else is left out |
+| `date` | string | `"%A, %d %B"` | the line under it (put `%p` here for a 12-hour clock) |
+| `screen` | string | every monitor | the monitor with the password field; the others show the clock. Typing works whichever you look at |
+| `pam_service` | string | `"ctui-wm-lock"` | the PAM service that checks the password (`/etc/pam.d/NAME`) |
 
 ## agents
 

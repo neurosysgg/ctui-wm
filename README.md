@@ -43,7 +43,9 @@ make                                     # needs the ctui/ submodule
 make test                                # headless tests (ctui's ctui_test.h)
 ```
 
-`make install` puts the binary and `ctui-wm-session` in `~/.local/bin`,
+`sudo make install-pam` installs the lock screen's PAM service
+(`/etc/pam.d/ctui-wm-lock`; `ctui-wm lock --preview` tries it in a
+window). `make install` puts the binary and `ctui-wm-session` in `~/.local/bin`,
 the manual in `~/.local/share/doc/ctui-wm`, and a systemd user unit in
 `~/.config/systemd/user/` (`systemctl --user start ctui-wm`, `reload`
 re-reads the config or switches to a newly installed binary in place, see
@@ -129,6 +131,11 @@ step, not a current requirement.
   wlr-output-power-management, logind: suspend, lock before sleep,
   lock-session); `contrib/ctui-wm-start` + `ctui-wm-session.target`
   start a session on a wlroots compositor
+- `src/lock.c`: the lock screen (`ctui-wm lock`, ext-session-lock, a
+  surface per output, xkbcommon keys); `src/widgets/lockview.c` draws it,
+  `src/raster.c` turns its cells into pixels (freetype + fontconfig, the
+  widget kitty's colours), `src/lockauth.c` checks the password with PAM
+  in a child; `contrib/pam.d/ctui-wm-lock`
 - `src/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
 - `src/devices.c`: the UDisks2 client (drives, filesystems, mount,
   unmount, safely remove, the plug-in note's text); `src/widgets/devview.c`

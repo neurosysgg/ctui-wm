@@ -345,12 +345,38 @@ when logind asks (`loginctl lock-session`). Keys in
   `sleep` block holds suspending. The battery widget's sleep block holds
   all three.
 - Before sleep: a `delay` inhibitor (`systemd-inhibit --list` shows it
-  as `ctui-wm ... sleep ... delay`) holds the machine until the locker
-  has forked (`swaylock -f` does once the screen is locked), at most 3
-  seconds.
-- The locker runs once at a time. ctui-wm doesn't draw a lock screen of
-  its own (a Wayland lock screen has to draw pixels itself, which a kitty
-  can't): `swaylock`, `hyprlock`, `gtklock` all work.
+  as `ctui-wm ... sleep ... delay`) holds the machine until the screen is
+  locked (ctui-wm's lock screen says so; another locker has to fork once
+  it's locked, like `swaylock -f`), at most 3 seconds.
+- The locker runs once at a time: ctui-wm's own lock screen (below)
+  unless `lock_command` names another (`swaylock`, `hyprlock`, `gtklock`
+  all work).
+
+### The lock screen
+
+`ctui-wm lock` locks the session through the compositor's
+`ext-session-lock-v1`: every monitor gets a lock surface (one plugged in
+while locked too), and nothing else gets input until the right password
+unlocks it. It draws ctui widgets itself (a Wayland lock screen has to
+draw its own pixels, which a kitty can't), in kitty's font and the widget
+kitty's colours: a big clock, the date, the password field (a dot per
+character), a status line and caps lock / the keyboard layout (when there
+are several). Keys: typing, backspace, ctrl+u or Esc to clear, Enter.
+
+- The password is checked by PAM in a child process, started before the
+  screen is locked, through `/etc/pam.d/ctui-wm-lock` (`auth include
+  system-auth`: the same rules as logging in). Install it with `sudo make
+  install-pam`; without it `ctui-wm lock` refuses to lock rather than
+  lock you out. What PAM says (faillock's "account locked") is shown as
+  it is.
+- If the lock screen dies while locked, the compositor keeps the session
+  locked (sway draws it red). The supervisor runs it again at once, up to
+  3 times in 10 seconds.
+- `ctui-wm lock --preview` shows it in an ordinary window, on any
+  compositor, KWin too: it checks the password (a right one closes it) but
+  locks nothing. Mind faillock: wrong tries count there too.
+- On KWin (no `ext-session-lock-v1`) it exits with an error: KDE's own
+  lock screen stays in charge there.
 
 On KDE, powerdevil already does all this: the log warns if `"idle"` is
 on there, since both would act.

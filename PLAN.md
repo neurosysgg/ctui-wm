@@ -513,6 +513,11 @@ item needs live tests and a restart kills the user's terminal zone):
    own is not done (swaylock & co. as `lock_command`).
 5. Build scaffolding: a `BUS=basu` Makefile switch. **Done** session
    29 (see "Phase 8: basu"), built and tested against basu 0.2.1.
+6. A lock screen of our own: `ctui-wm lock`, ctui cells rasterized
+   onto `ext-session-lock-v1` surfaces, PAM in a child. **Done**
+   session 30 (see "Phase 8: a lock screen of our own"); not on KWin
+   (no ext-session-lock there), so kscreenlocker stays on the live
+   session.
 
 ## Decisions log
 
@@ -755,9 +760,16 @@ them again, failed-launch notes over DBus, `ctui-wm open` instead of
 xdg-open, brightness via ddcutil/backlight without powerdevil.
 Confirmed live by the user (launcher path, drive open), committed
 ef0dd8d. Then dragging the sliders (see "Session 29: dragging the
-sliders"), confirmed live by the user. **Next**: a lock screen of our
-own (plan with the user: PAM, ext-session-lock, self-rendering) or the
-phase-end bench.
+sliders"), confirmed live by the user.
+
+Session 30 (2026-09-25): planned the lock screen with the user (see
+"Phase 8: a lock screen of our own"): ctui cells rasterized, built now,
+verified in a nested sway (KWin has no ext-session-lock, so it never
+replaces kscreenlocker there). All five steps done and verified (the
+user: preview look, PAM in the preview, the real lock in a nested sway),
+uncommitted. **Next**: commit when the user asks, `make install` (the
+live supervisor's idle is off, so nothing changes live), then the
+phase-8 bench.
 
 Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
 (see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on
@@ -2778,6 +2790,180 @@ default under KDE), NM first, then bluez, then polkit.
   levels, a hub set of DP-1 to its current 70 went out as setvcp.
   Not done: noticing a monitor's own buttons (no polling of DDC).
 - 937 assertions; the basu build compiles it all too.
+
+### Phase 8: a lock screen of our own (planned session 30)
+
+Planned with the user in session 30 (2026-09-25). Their calls: **ctui
+cells rasterized** (not a hand-drawn swaylock clone, not "keep swaylock"),
+built **now** and verified in a nested sway on DP-1.
+
+- **Where it works**: `ext-session-lock-v1` only (sway, labwc, niri,
+  Hyprland, river). **KWin 6.7.5 doesn't advertise it** (checked with
+  `wayland-info`), so on the live session kscreenlocker stays the locker
+  (logind `Lock` -> KWin). A layer-shell overlay is not a lock (a crash
+  leaves the desktop open), so there is no KWin fallback on purpose.
+  `ctui-wm lock` on a compositor without the global exits non-zero with
+  a clear log line, and idle.c keeps warning on KDE as it does now.
+- **Shape**: `ctui-wm lock`, a subcommand of the same binary, becomes
+  the default `"idle": {"lock_command"}` (was `["swaylock", "-f"]`;
+  swaylock & co. stay configurable). idle.c already runs it on idle,
+  before sleep and on logind's `Lock`, and reaps it. It forks once the
+  compositor sends `locked` (like `swaylock -f`), so the delay inhibitor
+  is released as soon as the screen really is locked.
+- **Wayland** (`src/lock.c`, own connection): `ext_session_lock_manager_v1
+  .lock`, a `get_lock_surface` per `wl_output` (hotplugged outputs get
+  one too, a vanished one is dropped), `configure` -> size, `wl_shm`
+  double buffers (memfd), `wp_fractional_scale_v1` + `wp_viewporter`
+  where offered (else integer `wl_output.scale`). Keyboard via
+  `wl_keyboard` + xkbcommon (keymap fd, compose off, key repeat from
+  `repeat_info` on a ctui timer). `finished` before `locked` = someone
+  else holds the lock: exit 1. Unlock = `unlock_and_destroy` +
+  `wl_display_roundtrip`, then exit 0.
+- **Drawing = ctui unchanged + a rasterizer** (`src/raster.c` here;
+  promoted to ctui once ctui-sh needs it, the usual rule). The lock
+  screen is an ordinary ctui widget tree rendered with
+  `ctui_app_render()` into a `CTUI_SCREEN` whose size is the surface in
+  cells; `ctui_screen_flush()` is never called. The rasterizer walks
+  `screen->cells` (all three colour modes, `CTUI_CELL_CONT` for wide
+  glyphs) and draws into the ARGB buffer: freetype + fontconfig
+  (font from `"lock": {"font", "size"}`, default kitty's `font_family`/
+  `font_size` from kitty.conf, then `monospace`), a glyph cache per
+  (codepoint, font), fontconfig fallback for missing glyphs (icons,
+  ☕), cell size from the primary font's advance/height x scale.
+  Only damaged cells are redrawn (a diff against the last frame, like the
+  flush). Kitty graphics placeholders are not supported (nothing on the
+  lock screen needs them).
+  - **Palette**: kitty's, so it looks like the panels. The locker asks
+    the shared widget kitty itself (`get-colors` over
+    `$XDG_RUNTIME_DIR/ctui-wm/host-*.sock`, kittyctl.c: no `kitten`
+    process, no supervisor cache) before it locks, and falls back to
+    kitty's default colours.
+  - **Event loop**: `ctui_app_run()` expects a terminal; the locker runs
+    its own `poll()` on the Wayland fd, the PAM pipe and ctui's timer
+    deadline, dispatching into ctui (keys as `CTUI_KEY_EVENT`s built
+    from xkb keysyms, `CTUI_TICK_EVENT` for the clock). If that needs a
+    small public ctui hook (e.g. "run timers due now" / "next
+    deadline"), that is ctui work: ../ctui, tests, PROGRESS.md, push,
+    bump, ctui-mus recheck.
+- **Content** (`src/widgets/lockview.c`): the big clock + date (reuses
+  ctui's clock), the password field (a dot per character; no cursor
+  editing beyond backspace, ctrl+u clears, Esc clears), caps lock and the
+  xkb layout name, then status lines: "checking...", "wrong password (N)",
+  and PAM's own messages verbatim (faillock's "account locked" lands
+  here). Other outputs: clock + date only. Optional later: battery /
+  now-playing rows (the widgets already exist, but they need the hub;
+  left out of v1).
+- **Authentication** (`src/lockauth.c`): PAM in a child forked at start,
+  before the lock (so a later fork can't fail under memory pressure).
+  Parent -> child over a pipe: length + password; child ->
+  parent: ok / fail / PAM messages. Service `ctui-wm-lock`,
+  `/etc/pam.d/ctui-wm-lock` = `auth include system-auth` (so faillock,
+  pam_nologin-free, same policy as a tty login), installed by `make
+  install-pam` (needs sudo, printed rather than run). If the file is
+  missing, PAM falls back to `other` (deny on Arch): the locker checks
+  for it **before locking** and refuses to lock with a log line and a
+  note, instead of locking the user out. The password buffer is
+  `mlock`ed, `explicit_bzero`ed after every attempt, never logged; the
+  process sets `PR_SET_DUMPABLE 0`. A second attempt waits for the first
+  answer (pam_unix's ~2 s fail delay is the rate limit).
+  - **faillock** (Arch default: `deny=3`, `unlock_time=600`): three
+    typos lock the account for 10 min, and the locker can't do anything
+    about it (a tty login can't either). The locker shows PAM's message
+    and the attempt count; `lock_command` users can point `"lock"` at
+    their own PAM service if they want another policy.
+- **Crash safety**: if the locker dies while locked, the compositor keeps
+  the session locked (sway draws red). idle.c's reaper sees the exit: any
+  status other than 0 while it started a lock -> run `ctui-wm lock`
+  again at once (v1 of the protocol lets a new client lock an abandoned
+  session on sway/labwc; check niri/Hyprland). Throttled (3 restarts in
+  10 s -> give up and log: better a red screen than a busy loop).
+- **Config** (top-level `"lock"`): `font`, `size`, `clock` (format,
+  like the clock widget), `outputs` (`"all"` | a screen name for the
+  password field: the rest show the clock; default the first output),
+  `pam_service` (default `ctui-wm-lock`). `ctui-wm check` validates it.
+- **Tests**: `tests/lock_test.c` -- the password buffer (append,
+  backspace over UTF-8, clear, zeroed), the state machine (idle ->
+  checking -> wrong/ok, keys ignored while checking), palette parsing,
+  the rasterizer against a tiny in-memory surface (a cell's pixels,
+  wide glyphs, RGB/256/basic colours; font from fontconfig, skipped if
+  absent), lockauth over a socketpair with a stub PAM
+  (`CTUI_WM_LOCK_PAM_SERVICE` + a test service is root-only, so the
+  child's authenticate is a function pointer the test replaces), the
+  restart throttle. Live: a headless sway (`WLR_BACKENDS=headless`,
+  `grim` of the locked output; it has no keyboard to type into, which is
+  why the state machine is tested in-process), then hands-on in a nested sway on DP-1 with the user: lock via
+  `ctui-wm lock`, wrong password, right password, kill -9 the locker
+  (restart), hotplug a second nested output (`swaymsg create_output`).
+- **Step 1 done** (session 30): `src/raster.c` (palette, kitty.conf's
+  font, freetype + fontconfig fallback, block elements as rectangles,
+  per-buffer `shown` diff), `src/widgets/lockview.c` (5x7 block digits
+  scaled to fit, half-block rows; the field, status, caps/layout),
+  `src/lock.c` with `--preview` (xdg-toplevel, wl_shm double buffers,
+  fractional-scale + viewporter or integer buffer scale, xkbcommon keys +
+  repeat, a poll loop ticking each second), `"lock"` config (`font`,
+  `size`, `clock`, `date`), `tests/lock_test.c`. Each surface drives its
+  own compositor/widget/screen (no `CTUI_APP`: its registry is global).
+  Checked: rendered to an image through the rasterizer (the user's theme
+  and JetBrains Mono NL, no seams in the digits), and the preview in a
+  headless sway at scale 1.5 (first frame at 1, redrawn at 1.5 once
+  `preferred_scale` came).
+- **Step 2 done** (session 30): `src/lockauth.c` (the checker forked
+  before the Wayland connection, SOCK_SEQPACKET socketpair, PAM conv
+  answers every prompt with the password and keeps PAM's last message,
+  user from `getpwuid(getuid())` since the locker has no tty,
+  `PR_SET_DUMPABLE 0` + `PR_SET_PDEATHSIG`, the password mlocked and
+  wiped), `contrib/pam.d/ctui-wm-lock` (`auth include system-auth`) +
+  `sudo make install-pam`, `"lock": {"pam_service"}`. The preview now
+  checks for real when the service is installed (a right password closes
+  it: a safe PAM test on KWin), else says how to install it; `ctui-wm
+  lock` without the service exits 2 before touching the screen. A dead
+  checker is restarted and the attempt counts as failed. The dots got a
+  cell of spacing (the user's ask after reviewing step 1).
+  - faillock on this machine: `/run/faillock/<user>` is the user's own
+    file (rw), so the non-root locker's failures **do** count (3 -> 10
+    min, `faillock.conf` all defaults); `faillock --reset` as the user
+    clears it. Goes into the docs' troubleshooting.
+- **Step 3 done** (session 30): `ext_session_lock_manager_v1.lock` after
+  a roundtrip for the outputs' names, a lock surface per `wl_output` (v4)
+  on its `done` (hotplugged too; `global_remove` drops it), `locked` ->
+  `--ready-fd` gets a newline, `finished` -> exit 1; the loop ends only
+  on the right password once locked, then `unlock_and_destroy` +
+  roundtrip (no other path unlocks; errors just disconnect). `"lock":
+  {"screen"}`: the field there, else everywhere (`set_views()`; typing
+  always goes to the one field). The checker closes every inherited fd
+  but its socket. Verified: KWin refuses (exit 1, nothing happens);
+  headless sway with 2 outputs at 1.5/1: both covered, ready fd written,
+  a created output covered and its unplug dropped, `kill -9` -> sway
+  "session lock abandoned", a new `ctui-wm lock` "Replacing abandoned
+  lock". Then **hands-on by the user** in a nested sway on DP-1 (Alt+L;
+  wrong, then right: "worked perfectly"). Known: a fractional output
+  draws one frame at `wl_output`'s integer scale before `preferred_scale`
+  (cosmetic, left).
+- **Step 4 done** (session 30): no `lock_command` = our own locker
+  (`self_exe lock --config=... --ready-fd=N`, the supervisor's binary and
+  config via `CTUI_WM_IDLE.self_exe/config_path`); the ready pipe is read
+  from `ctui_wm_idle_tick()` (next_ms <= 100 while open: no extra pollfd)
+  and releases the sleep delay at once; `ctui_wm_idle_reaped()` takes the
+  status: our locker dead after locking and not exit 0 -> run again, at
+  most 3 times in 10 s; one that never locked (exit 1/2) is left alone.
+  Verified end to end: supervisor in a headless sway + logind_fake on a
+  private bus, `"idle": {"lock": 3}` -> locking, "the screen is locked",
+  `kill -9` -> run again and locked, PrepareForSleep -> delay released
+  after 0.05 s. tests/idle_test.c (fake locker script: args, ready,
+  restart throttle, never-locked).
+- **Step 5 done** (session 30): docs (config.md `lock` + `lock_command`'s
+  default, services.md "The lock screen", compositors.md, cli.md `lock`
+  with exit codes, troubleshooting.md "The lock screen": PAM missing,
+  faillock, a dead locker from a tty), README, example config. Memory:
+  the locker at 1600x900 x1.5 is 18.5 MB PSS (32 MB RSS; mostly the shm
+  buffer, shared with the compositor); the checker isn't dumpable, so
+  unmeasurable by design. No ctui change was needed (ctui-mus unaffected).
+- **Order**: 1) rasterizer + palette + a `ctui-wm lock --preview` that
+  draws the lock screen into a normal xdg-toplevel window (no lock,
+  safe on KWin, and it's how the look gets reviewed) 2) lockauth + PAM
+  file 3) ext-session-lock + keyboard 4) idle.c default + restart 5) docs
+  (config.md `lock`, services.md, compositors.md "Idle and locking"),
+  README, example config, bench (the locker's RSS).
 
 ### Session 29: dragging the sliders
 

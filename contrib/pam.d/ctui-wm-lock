@@ -1,0 +1,4 @@
+#%PAM-1.0
+# ctui-wm's lock screen (`ctui-wm lock`): the same password rules as
+# logging in, faillock included. Installed by `sudo make install-pam`.
+auth       include      system-auth

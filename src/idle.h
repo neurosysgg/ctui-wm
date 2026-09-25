@@ -23,9 +23,17 @@
  *     forked (swaylock -f) or after CTUI_WM_IDLE_LOCK_WAIT_MS. The
  *     session's Lock signal (`loginctl lock-session`) runs it too.
  * The locker runs once at a time; the supervisor hands its exit to
- * ctui_wm_idle_reaped(). */
+ * ctui_wm_idle_reaped(). Without a "lock_command" it is our own,
+ * `self_exe lock --config=config_path --ready-fd=N`: the screen counts as
+ * locked when it writes to the ready pipe (so sleep needn't wait for the
+ * fallback), and if it dies after that without unlocking (exit 0) it is
+ * run again at once, since the compositor keeps the session locked with
+ * nothing to type into -- at most CTUI_WM_IDLE_RESTARTS times within
+ * CTUI_WM_IDLE_RESTART_MS. */
 
 #define CTUI_WM_IDLE_LOCK_WAIT_MS 3000
+#define CTUI_WM_IDLE_RESTARTS 3
+#define CTUI_WM_IDLE_RESTART_MS 10000
 
 /* what an idle timeout does */
 typedef enum {
@@ -40,6 +48,9 @@ struct CTUI_WM_IDLE {
   /* 1 while the user's own sleep/lock block is on (battery.h) */
   int (*blocked)(void *userdata);
   void *userdata;
+  /* our own locker: this binary and the config it's given (kept across
+   * ctui_wm_idle_open(), like the two above) */
+  const char *self_exe, *config_path;
 
   /* internal */
   const char **lock_command; /* copied from the config */
@@ -53,6 +64,10 @@ struct CTUI_WM_IDLE {
   int delay_fd;         /* the delay inhibitor, -1 = not held */
   long release_at;      /* when the delay goes regardless (0: not due) */
   pid_t lock_pid;       /* the locker, while it runs */
+  int own;              /* ...and it is ours */
+  int ready_fd;         /* its ready pipe until it locks, -1 = none */
+  int lock_ready;       /* it said the screen is locked */
+  long restarts[CTUI_WM_IDLE_RESTARTS]; /* when it was last run again */
 };
 
 /* 1 if the action of kind may go ahead: not blocked by the user, nor by
@@ -71,8 +86,9 @@ void ctui_wm_idle_close(CTUI_WM_IDLE *w);
 
 /* runs the locker now, unless it's running: 0, or -1 (logged) */
 int ctui_wm_idle_lock(CTUI_WM_IDLE *w);
-/* the supervisor reaped pid: 1 if it was the locker */
-int ctui_wm_idle_reaped(CTUI_WM_IDLE *w, pid_t pid);
+/* the supervisor reaped pid (waitpid()'s status): 1 if it was the
+ * locker */
+int ctui_wm_idle_reaped(CTUI_WM_IDLE *w, pid_t pid, int status);
 
 /* the clock release_at and the main loop's now_ms are on (monotonic ms) */
 long ctui_wm_idle_now_ms(void);

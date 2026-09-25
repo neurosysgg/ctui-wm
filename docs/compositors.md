@@ -121,15 +121,17 @@ something is told to. ctui-wm's `"idle"` section does what swayidle does
   "lock": 300,          // s without input until the locker runs
   "screen_off": 600,    // until the monitors go off
   "suspend": 0,         // 0 = never
-  "lock_command": ["swaylock", "-f"],
   "lock_before_sleep": true,
 },
 ```
 
-It needs a screen locker: ctui-wm doesn't draw one (install `swaylock`,
-or `hyprlock`/`gtklock` and set `lock_command`). Use one that forks once
-the screen is locked (`swaylock -f`): the machine then waits for the
-lock before sleeping. The battery widget's sleep block holds all of it,
+The locker is ctui-wm's own lock screen (`ctui-wm lock`, see
+[services](services.md#the-lock-screen)); install its PAM service once
+with `sudo make install-pam`. Bind it to a key too, e.g. on sway
+`bindsym $mod+Escape exec ctui-wm lock` (or `loginctl lock-session`,
+which goes through `"idle"`). To use another locker set `lock_command`,
+to one that forks once the screen is locked (`["swaylock", "-f"]`): the
+machine then waits for the lock before sleeping. The battery widget's sleep block holds all of it,
 and so does anything holding logind's `idle` block (`systemd-inhibit
 --list`) or a Wayland idle inhibitor (a video in fullscreen). Details in
 [services](services.md#idle).

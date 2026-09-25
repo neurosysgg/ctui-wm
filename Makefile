@@ -4,8 +4,13 @@ CTUI_DIR = ctui
 ifeq ($(wildcard $(CTUI_DIR)/src/ctui.h),)
 $(error $(CTUI_DIR)/ is empty: run `git submodule update --init`)
 endif
-CFLAGS = -Wall -Wextra -std=c11 -I$(CTUI_DIR)/src -Isrc -Igen -g
-LDLIBS = -lm -lwayland-client
+# freetype/fontconfig/xkbcommon: the lock screen draws its own text and
+# reads its own keys (raster.c, lock.c); PAM checks its password
+# (lockauth.c)
+LOCK_PKGS = freetype2 fontconfig xkbcommon
+CFLAGS = -Wall -Wextra -std=c11 -I$(CTUI_DIR)/src -Isrc -Igen -g \
+	$(shell pkg-config --cflags $(LOCK_PKGS))
+LDLIBS = -lm -lwayland-client -lpam $(shell pkg-config --libs $(LOCK_PKGS))
 
 # sd-bus: libsystemd, or `make BUS=basu` for basu (sd-bus without systemd,
 # src/bus.h). `make clean` when switching: the objects don't track it.
@@ -20,13 +25,19 @@ $(error BUS=$(BUS): systemd or basu)
 endif
 
 # Wayland protocol glue, generated: the clipboard's ext-data-control-v1,
-# the outputs' xdg-output, idle's ext-idle-notify, and (not in
+# the outputs' xdg-output, idle's ext-idle-notify, the lock screen's
+# ext-session-lock, xdg-shell (its preview), fractional-scale and
+# viewporter, and (not in
 # wayland-protocols: vendored in protocols/) the wlroots window list's
 # wlr-foreign-toplevel-management and idle's wlr-output-power-management
 WL_PROTOCOLS = $(shell pkg-config --variable=pkgdatadir wayland-protocols)
 WL_XML = $(WL_PROTOCOLS)/staging/ext-data-control/ext-data-control-v1.xml \
 	$(WL_PROTOCOLS)/unstable/xdg-output/xdg-output-unstable-v1.xml \
 	$(WL_PROTOCOLS)/staging/ext-idle-notify/ext-idle-notify-v1.xml \
+	$(WL_PROTOCOLS)/staging/ext-session-lock/ext-session-lock-v1.xml \
+	$(WL_PROTOCOLS)/stable/xdg-shell/xdg-shell.xml \
+	$(WL_PROTOCOLS)/staging/fractional-scale/fractional-scale-v1.xml \
+	$(WL_PROTOCOLS)/stable/viewporter/viewporter.xml \
 	protocols/wlr-foreign-toplevel-management-unstable-v1.xml \
 	protocols/wlr-output-power-management-unstable-v1.xml
 WL_NAMES = $(basename $(notdir $(WL_XML)))
@@ -89,6 +100,14 @@ install: ctui-wm
 	install -Dm644 -t $(DOC_DIR) docs/*.md config.example.json
 
 .PHONY: install
+
+# the lock screen's PAM service (contrib/pam.d/ctui-wm-lock): needs root,
+# `sudo make install-pam`. Without it `ctui-wm lock` refuses to lock.
+PAM_DIR ?= /etc/pam.d
+install-pam:
+	install -Dm644 contrib/pam.d/ctui-wm-lock $(DESTDIR)$(PAM_DIR)/ctui-wm-lock
+
+.PHONY: install-pam
 
 # a wl-copy/wl-paste stand-in for testing the clipboard (tools/wlclip_tool.c)
 tools/wlclip_tool: tools/wlclip_tool.c $(GEN)

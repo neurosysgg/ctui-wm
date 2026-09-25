@@ -87,6 +87,23 @@ and log in again from the login screen (ctrl+alt+F1 or F2), or reboot.
 After `terminate-session`, wait until the login screen has been up for
 10 seconds before logging in.
 
+## The lock screen
+
+- **It doesn't lock**: `ctui-wm lock` says why. "no PAM service": run
+  `sudo make install-pam` in the source tree. "can't be locked by a
+  client": the compositor lacks `ext-session-lock-v1` (KWin; its own lock
+  screen is in charge there).
+- **The right password is refused**: after 3 wrong ones in a row,
+  faillock locks the account for 10 minutes (the lock screen shows its
+  message). Wait, or from a text console (ctrl+alt+F3) run
+  `faillock --reset`. Wrong tries in `ctui-wm lock --preview` count too.
+- **Locked, but nothing to type into** (a red screen on sway): the lock
+  screen died and the supervisor gave up running it again (3 times in 10
+  seconds; `~/.local/state/ctui-wm/ctui.log` says why). From a text
+  console, run it again in the session:
+  `WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/$UID ctui-wm lock`
+  (the socket name is in `ls /run/user/$UID`), switch back, and unlock.
+
 ## Getting plasmashell back quickly
 
 ```sh

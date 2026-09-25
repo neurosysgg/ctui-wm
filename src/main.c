@@ -5,6 +5,7 @@
 #include "docs.h"
 #include "hub.h"
 #include "icontheme.h"
+#include "lock.h"
 #include "mime.h"
 #include "mux.h"
 #include "run.h"
@@ -53,6 +54,11 @@ static void usage(FILE *f) {
           "launcher\n"
           "                                              (Meta once "
           "plasmashell is gone)\n"
+          "       ctui-wm lock [-c CONFIG] [-v] [--preview] [--ready-fd=N]\n"
+          "                                              lock the screen "
+          "(--preview: in a\n"
+          "                                              window, nothing "
+          "locked)\n"
           "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME\n"
           "                                              drive a terminal "
           "zone\n"
@@ -164,6 +170,7 @@ int main(int argc, char **argv) {
   const char *target = NULL;
   int verbosity = E_WRN | E_ERR;
   int handoff_fd = -1;
+  int preview = 0, ready_fd = -1;
 
   int i = 1;
   if (i < argc && strcmp(argv[i], "ctl") == 0) {
@@ -202,6 +209,7 @@ int main(int argc, char **argv) {
                    strcmp(argv[i], "launcher-popup") == 0 ||
                    strcmp(argv[i], "prompt-popup") == 0 ||
                    strcmp(argv[i], "widget-popup") == 0 ||
+                   strcmp(argv[i], "lock") == 0 ||
                    strcmp(argv[i], "check") == 0)) {
     mode = argv[i++];
   }
@@ -219,6 +227,12 @@ int main(int argc, char **argv) {
                strncmp(argv[i], "--handoff=", 10) == 0) {
       /* internal: a re-exec'd supervisor's inheritance (super.h) */
       handoff_fd = atoi(argv[i] + 10);
+    } else if (strcmp(mode, "lock") == 0 &&
+               strcmp(argv[i], "--preview") == 0) {
+      preview = 1;
+    } else if (strcmp(mode, "lock") == 0 &&
+               strncmp(argv[i], "--ready-fd=", 11) == 0) {
+      ready_fd = atoi(argv[i] + 11);
     } else if (!target && argv[i][0] != '-') {
       target = argv[i];
     } else {
@@ -263,6 +277,21 @@ int main(int argc, char **argv) {
                  ? ctui_wm_prompt_popup_run(cfg, verbosity)
                  : ctui_wm_popup_run(cfg, verbosity);
     ctui_wm_config_free(cfg);
+    return rc;
+  }
+
+  if (strcmp(mode, "lock") == 0) {
+    char err[512];
+    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
+    /* a broken config must not keep the screen from locking */
+    static CTUI_WM_CONFIG empty;
+    if (!cfg) {
+      fprintf(stderr, "ctui-wm: %s\n", err);
+    }
+    int rc = ctui_wm_lock_main(cfg ? cfg : &empty, preview, ready_fd, verbosity);
+    if (cfg) {
+      ctui_wm_config_free(cfg);
+    }
     return rc;
   }
 

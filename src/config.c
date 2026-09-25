@@ -322,6 +322,39 @@ static int load_popups(CTUI_WM_POPUPS_CFG *pc, const CTUI_WM_JSON *v,
   return 0;
 }
 
+static int load_lock(CTUI_WM_LOCK_CFG *lc, const CTUI_WM_JSON *v, char *err,
+                     size_t err_cap) {
+  *lc = (CTUI_WM_LOCK_CFG){0};
+  if (!v) {
+    return 0;
+  }
+  const CTUI_WM_JSON *size = ctui_wm_json_get(v, "size");
+  const char *const strings[] = {"font", "clock", "date", "pam_service", "screen"};
+  if (v->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "\"lock\" must be an object");
+    return -1;
+  }
+  for (size_t i = 0; i < sizeof strings / sizeof *strings; i++) {
+    const CTUI_WM_JSON *f = ctui_wm_json_get(v, strings[i]);
+    if (f && f->type != CTUI_WM_JSON_STRING) {
+      snprintf(err, err_cap, "lock: \"%s\" must be a string", strings[i]);
+      return -1;
+    }
+  }
+  if (size && (size->type != CTUI_WM_JSON_NUMBER || size->number < 4 ||
+               size->number > 200)) {
+    snprintf(err, err_cap, "lock: \"size\" is in points (4 to 200)");
+    return -1;
+  }
+  lc->font = ctui_wm_json_str(ctui_wm_json_get(v, "font"), NULL);
+  lc->size = ctui_wm_json_num(size, 0);
+  lc->clock = ctui_wm_json_str(ctui_wm_json_get(v, "clock"), NULL);
+  lc->date = ctui_wm_json_str(ctui_wm_json_get(v, "date"), NULL);
+  lc->pam_service = ctui_wm_json_str(ctui_wm_json_get(v, "pam_service"), NULL);
+  lc->screen = ctui_wm_json_str(ctui_wm_json_get(v, "screen"), NULL);
+  return 0;
+}
+
 static int load_osd(CTUI_WM_OSD_CFG *oc, const CTUI_WM_JSON *v, char *err,
                     size_t err_cap) {
   *oc = (CTUI_WM_OSD_CFG){
@@ -354,8 +387,6 @@ static int load_osd(CTUI_WM_OSD_CFG *oc, const CTUI_WM_JSON *v, char *err,
   return 0;
 }
 
-static const char *const IDLE_LOCKER[] = {"swaylock", "-f", NULL};
-
 static int load_idle(CTUI_WM_IDLE_CFG *ic, const CTUI_WM_JSON *v, char *err,
                      size_t err_cap) {
   *ic = (CTUI_WM_IDLE_CFG){.lock_s = 300,
@@ -387,17 +418,20 @@ static int load_idle(CTUI_WM_IDLE_CFG *ic, const CTUI_WM_JSON *v, char *err,
   }
   ic->lock_before_sleep = ctui_wm_json_bool(
       ctui_wm_json_get(v, "lock_before_sleep"), ic->lock_before_sleep);
+  /* none: our own locker, `ctui-wm lock` (lock.h) */
   const CTUI_WM_JSON *cmd = ctui_wm_json_get(v, "lock_command");
-  if (cmd && (cmd->type != CTUI_WM_JSON_ARRAY || cmd->count == 0)) {
+  if (!cmd) {
+    return 0;
+  }
+  if (cmd->type != CTUI_WM_JSON_ARRAY || cmd->count == 0) {
     snprintf(err, err_cap,
              "idle: \"lock_command\" must be a list: [\"swaylock\", \"-f\"]");
     return -1;
   }
-  int n = cmd ? cmd->count : 2;
+  int n = cmd->count;
   ic->lock_command = calloc((size_t)n + 1, sizeof *ic->lock_command);
   for (int i = 0; i < n; i++) {
-    ic->lock_command[i] =
-        cmd ? ctui_wm_json_str(&cmd->items[i], NULL) : IDLE_LOCKER[i];
+    ic->lock_command[i] = ctui_wm_json_str(&cmd->items[i], NULL);
     if (!ic->lock_command[i]) {
       snprintf(err, err_cap, "idle: \"lock_command\" must hold strings");
       return -1;
@@ -666,6 +700,10 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     return NULL;
   }
   if (load_idle(&cfg->idle, ctui_wm_json_get(doc, "idle"), err, err_cap)) {
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+  if (load_lock(&cfg->lock, ctui_wm_json_get(doc, "lock"), err, err_cap)) {
     ctui_wm_config_free(cfg);
     return NULL;
   }

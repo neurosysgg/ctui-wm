@@ -760,7 +760,7 @@ void ctui_wm_super_reap(SUPER *sv) {
   int status;
   pid_t pid;
   while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
-    if (sv->idle_on && ctui_wm_idle_reaped(&sv->idle, pid)) {
+    if (sv->idle_on && ctui_wm_idle_reaped(&sv->idle, pid, status)) {
       continue;
     }
     for (int i = 0; i < sv->child_count; i++) {

@@ -147,11 +147,20 @@ typedef struct {
    * machine suspends; 0 = never */
   int lock_s, screen_off_s, suspend_s;
   /* the screen locker, NULL-terminated argv ("swaylock -f": it forks once
-   * the screen is locked) */
+   * the screen is locked); NULL = our own, `ctui-wm lock` */
   const char **lock_command;
   int lock_before_sleep; /* lock (and hold sleep until it is) first */
   const CTUI_WM_JSON *settings; /* the whole object, to spot a change */
 } CTUI_WM_IDLE_CFG;
+
+/* "lock": the lock screen (`ctui-wm lock`, lock.h) */
+typedef struct {
+  const char *font; /* fontconfig family; NULL = kitty's font_family */
+  double size;      /* points; 0 = kitty's font_size, else 11 */
+  const char *clock, *date; /* strftime(); NULL = the widget's own */
+  const char *pam_service;  /* NULL = "ctui-wm-lock" */
+  const char *screen; /* the output with the field; NULL = every one */
+} CTUI_WM_LOCK_CFG;
 
 typedef struct {
   CTUI_WM_JSON *doc; /* owns every string/pointer above */
@@ -177,6 +186,7 @@ typedef struct {
   int devices_automount;
   CTUI_WM_CLIPBOARD_CFG clipboard;
   CTUI_WM_IDLE_CFG idle;
+  CTUI_WM_LOCK_CFG lock;
   CTUI_WM_LAUNCHER_CFG launcher;
   CTUI_WM_AGENTS_CFG agents;
   /* a top-level "docs" object's "viewer": the command `ctui-wm docs`

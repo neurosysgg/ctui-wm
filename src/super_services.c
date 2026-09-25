@@ -362,6 +362,8 @@ void ctui_wm_super_idle_apply(SUPER *sv) {
     }
     sv->idle.blocked = idle_blocked;
     sv->idle.userdata = sv;
+    sv->idle.self_exe = sv->self_exe;
+    sv->idle.config_path = sv->config_path;
     sv->idle_on = ctui_wm_idle_open(&sv->idle, ic, sv->sysbus) == 0;
     if (sv->idle_on) {
       sv->idle_settings = now.s;

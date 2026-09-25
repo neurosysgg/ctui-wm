@@ -271,6 +271,27 @@ In the launcher, "ctui-wm manual" (installed as
 `~/.local/share/applications/ctui-wm-docs.desktop`, a terminal app) opens
 it in a new tab of the terminal zone.
 
+## lock
+
+```sh
+ctui-wm lock [-c CONFIG] [-v] [--preview] [--ready-fd=N]
+```
+
+Locks the screen until the right password is typed, then exits 0 (see
+[services](services.md#the-lock-screen), settings under
+[`"lock"`](config.md#lock)). `--preview` shows the lock screen in a
+window instead and locks nothing (it closes on the right password or on
+Esc with nothing typed). `--ready-fd=N` writes a newline to file
+descriptor N once the compositor has locked (the supervisor uses it).
+
+| exit | meaning |
+|---|---|
+| 0 | unlocked (or the preview closed) |
+| 1 | the compositor can't be locked by a client (KWin), refused (another locker holds it), or went away |
+| 2 | no PAM service (`sudo make install-pam`): nothing was locked |
+
+A broken config doesn't stop it: it locks with the defaults.
+
 ## Internal subcommands
 
 The supervisor starts these inside a running zone's kitty, as overlay

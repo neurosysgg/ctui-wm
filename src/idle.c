@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include <wayland-client.h>
@@ -330,17 +331,35 @@ static IDLE_WL *wl_open(CTUI_WM_IDLE *w, const CTUI_WM_IDLE_CFG *cfg) {
 
 /* --- the locker --- */
 
+static void ready_close(CTUI_WM_IDLE *w) {
+  if (w->ready_fd >= 0) {
+    close(w->ready_fd);
+    w->ready_fd = -1;
+  }
+}
+
 int ctui_wm_idle_lock(CTUI_WM_IDLE *w) {
   if (w->lock_pid > 0) {
     return 0;
   }
-  if (!w->lock_command || !w->lock_command[0]) {
+  int own = !w->lock_command || !w->lock_command[0];
+  if (own && !w->self_exe) {
+    return -1;
+  }
+  int ready[2] = {-1, -1};
+  if (own && pipe2(ready, O_CLOEXEC) != 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:IDLE] - no ready pipe: %s\n",
+              strerror(errno));
     return -1;
   }
   pid_t pid = fork();
   if (pid < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:IDLE] - can't fork the locker: %s\n",
               strerror(errno));
+    if (own) {
+      close(ready[0]);
+      close(ready[1]);
+    }
     return -1;
   }
   if (pid == 0) {
@@ -352,12 +371,36 @@ int ctui_wm_idle_lock(CTUI_WM_IDLE *w) {
     if (null >= 0) {
       dup2(null, 0);
     }
-    execvp(w->lock_command[0], (char *const *)w->lock_command);
+    if (own) {
+      char config[4200], fd[32];
+      snprintf(config, sizeof config, "--config=%s",
+               w->config_path ? w->config_path : "");
+      /* dup(): the copy isn't close-on-exec */
+      snprintf(fd, sizeof fd, "--ready-fd=%d", dup(ready[1]));
+      char *argv[5] = {(char *)w->self_exe, "lock"};
+      int n = 2;
+      if (w->config_path) {
+        argv[n++] = config;
+      }
+      argv[n] = fd;
+      execv(w->self_exe, argv);
+    } else {
+      execvp(w->lock_command[0], (char *const *)w->lock_command);
+    }
     _exit(127);
   }
   w->lock_pid = pid;
+  w->own = own;
+  w->lock_ready = 0;
+  ready_close(w);
+  if (own) {
+    close(ready[1]);
+    fcntl(ready[0], F_SETFL, O_NONBLOCK);
+    w->ready_fd = ready[0];
+  }
   ctui_logf(E_INF, "[CTUI_WM:IDLE] - locking: %s (pid %d) @ tick %d\n",
-            w->lock_command[0], (int)pid, ctui_tick_advance());
+            own ? "ctui-wm lock" : w->lock_command[0], (int)pid,
+            ctui_tick_advance());
   return 0;
 }
 
@@ -371,15 +414,80 @@ static void release_delay(CTUI_WM_IDLE *w) {
   w->release_at = 0;
 }
 
-int ctui_wm_idle_reaped(CTUI_WM_IDLE *w, pid_t pid) {
+/* our locker's ready pipe: a byte = locked, the end = it never will */
+static void ready_check(CTUI_WM_IDLE *w) {
+  char c;
+  ssize_t n = w->ready_fd >= 0 ? read(w->ready_fd, &c, 1) : -1;
+  if (n < 0) {
+    return;
+  }
+  ready_close(w);
+  if (n == 1) {
+    w->lock_ready = 1;
+    ctui_logf(E_INF, "[CTUI_WM:IDLE] - the screen is locked @ tick %d\n",
+              ctui_tick_advance());
+    if (w->release_at) {
+      release_delay(w);
+    }
+  }
+}
+
+/* 1 if our locker may run again now: not CTUI_WM_IDLE_RESTARTS times
+ * already within CTUI_WM_IDLE_RESTART_MS */
+static int may_restart(CTUI_WM_IDLE *w, long now) {
+  long oldest = w->restarts[0];
+  for (int i = 1; i < CTUI_WM_IDLE_RESTARTS; i++) {
+    oldest = w->restarts[i] < oldest ? w->restarts[i] : oldest;
+  }
+  if (oldest && now - oldest < CTUI_WM_IDLE_RESTART_MS) {
+    return 0;
+  }
+  for (int i = 0; i < CTUI_WM_IDLE_RESTARTS; i++) {
+    if (w->restarts[i] == oldest) {
+      w->restarts[i] = now;
+      break;
+    }
+  }
+  return 1;
+}
+
+int ctui_wm_idle_reaped(CTUI_WM_IDLE *w, pid_t pid, int status) {
   if (pid <= 0 || pid != w->lock_pid) {
     return 0;
   }
   w->lock_pid = 0;
-  /* a forking locker (swaylock -f) exits once the screen is locked */
-  if (w->release_at) {
-    release_delay(w);
+  if (!w->own) {
+    /* a forking locker (swaylock -f) exits once the screen is locked */
+    if (w->release_at) {
+      release_delay(w);
+    }
+    return 1;
   }
+  ready_check(w);
+  ready_close(w);
+  int clean = WIFEXITED(status) && WEXITSTATUS(status) == 0;
+  if (clean || !w->lock_ready) {
+    /* unlocked, or it never locked (no PAM service, no ext-session-lock) */
+    ctui_logf(clean ? E_INF : E_WRN, "[CTUI_WM:IDLE] - %s @ tick %d\n",
+              clean ? "unlocked" : "the locker gave up without locking",
+              ctui_tick_advance());
+    if (w->release_at) {
+      release_delay(w);
+    }
+    return 1;
+  }
+  /* died while the session is locked: nothing takes the password */
+  if (!may_restart(w, ctui_wm_idle_now_ms())) {
+    ctui_log(E_ERR, "[CTUI_WM:IDLE] - the locker keeps dying: not running "
+                    "it again (`ctui-wm lock` from a tty unlocks)\n");
+    return 1;
+  }
+  ctui_logf(E_WRN, "[CTUI_WM:IDLE] - the locker died (%s %d) while "
+                   "locked: again @ tick %d\n",
+            WIFSIGNALED(status) ? "signal" : "status",
+            WIFSIGNALED(status) ? WTERMSIG(status) : WEXITSTATUS(status),
+            ctui_tick_advance());
+  ctui_wm_idle_lock(w);
   return 1;
 }
 
@@ -504,11 +612,15 @@ int ctui_wm_idle_open(CTUI_WM_IDLE *w, const CTUI_WM_IDLE_CFG *cfg,
                       sd_bus *bus) {
   int (*blocked)(void *) = w->blocked;
   void *userdata = w->userdata;
+  const char *self_exe = w->self_exe, *config_path = w->config_path;
   unsigned generation = w->generation;
   *w = (CTUI_WM_IDLE){.blocked = blocked,
                       .userdata = userdata,
+                      .self_exe = self_exe,
+                      .config_path = config_path,
                       .generation = generation,
                       .delay_fd = -1,
+                      .ready_fd = -1,
                       .lock_before_sleep = cfg->lock_before_sleep};
   int n = 0;
   while (cfg->lock_command && cfg->lock_command[n]) {
@@ -553,6 +665,7 @@ void ctui_wm_idle_close(CTUI_WM_IDLE *w) {
   w->lock_command = NULL;
   /* a running locker stays: it holds the screen */
   w->lock_pid = 0;
+  ready_close(w);
   memset(w->idled, 0, sizeof w->idled);
 }
 
@@ -597,14 +710,23 @@ void ctui_wm_idle_dispatch(CTUI_WM_IDLE *w, const struct pollfd *pfd) {
   }
 }
 
+/* the ready pipe is looked at this often until the locker locks: it's
+ * a second or so, not worth a pollfd of its own */
+#define READY_POLL_MS 100
+
 long ctui_wm_idle_next_ms(const CTUI_WM_IDLE *w, long now_ms) {
-  if (!w->release_at) {
-    return -1;
+  long next = -1;
+  if (w->release_at) {
+    next = w->release_at > now_ms ? w->release_at - now_ms : 0;
   }
-  return w->release_at > now_ms ? w->release_at - now_ms : 0;
+  if (w->ready_fd >= 0 && (next < 0 || next > READY_POLL_MS)) {
+    next = READY_POLL_MS;
+  }
+  return next;
 }
 
 void ctui_wm_idle_tick(CTUI_WM_IDLE *w, long now_ms) {
+  ready_check(w);
   if (w->release_at && now_ms >= w->release_at) {
     ctui_log(E_WRN, "[CTUI_WM:IDLE] - the locker didn't fork in time; "
                     "letting sleep go on\n");

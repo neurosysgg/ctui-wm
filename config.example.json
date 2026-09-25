@@ -212,6 +212,11 @@
   // before sleep. Needs a screen locker; see docs/compositors.md
   // "idle": { "lock": 300, "screen_off": 600, "suspend": 0,
   //           "lock_command": ["swaylock", "-f"] },
+  // the lock screen (`ctui-wm lock`; `ctui-wm lock --preview` shows it in a
+  // window): kitty's font and colours unless set here; "clock" is drawn big
+  // (digits and ':' only), "date" under it (strftime formats).
+  // "lock": { "font": "JetBrains Mono NL", "size": 14,
+  //           "clock": "%I:%M", "date": "%A, %d %B · %p" },
   // the launcher: `ctui-wm launcher` shows its popup (Meta and Alt+F1 once
   // plasmashell is gone: ctui-wm takes over its launcher shortcuts). Type
   // an app, a command or a path; Enter runs it, shift+Enter in a new tab of
