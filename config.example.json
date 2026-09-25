@@ -191,7 +191,9 @@
   // follow UDisks2 (system bus) for "devices" widgets: the filesystems on
   // removable drives. "all": true lists fixed disks' too (not the ones the
   // system mounted, like /). With "notifications" on too, a drive plugged
-  // in gets a notification with Open / Safely remove.
+  // in gets a notification with Open / Safely remove. "automount": true
+  // mounts a drive's filesystems when it's plugged in (off: on KDE, kded6
+  // can do that)
   "devices": {},
   // keep a clipboard history (klipper's job) for "clipboard" widgets and
   // the popup `ctui-wm clipboard` shows (Meta+V once plasmashell is gone:
@@ -220,9 +222,11 @@
   },
   // the volume/brightness/layout OSD kded6 asks plasmashell for. Only
   // active while plasmashell's unit is down (it's plasmashell's bus name).
+  // Outside KDE (nobody asks), "volume" (default: on unless on KDE) shows
+  // volume/mute changes on its own.
   "osd": {
     "screen": "DP-1",
-    // "width": "400px", "margin": "12%", "timeout": 1500,
+    // "width": "400px", "margin": "12%", "timeout": 1500, "volume": false,
   },
   // `ctui-wm docs` (the launcher's "ctui-wm manual") opens the manual with
   // this command, the page's path appended. Default: the first installed

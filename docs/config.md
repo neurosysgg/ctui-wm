@@ -82,6 +82,11 @@ kill -HUP <pid>                     # otherwise: the ctui-wm process without a s
 Don't use `pkill -HUP ctui-wm`: every zone is also a `ctui-wm` process
 and would get the signal too.
 
+If the ctui-wm binary has been replaced since the supervisor started,
+SIGHUP upgrades it in place, and the new binary reads the file. The rules
+below still decide which zones restart (see
+[upgrading in place](cli.md#upgrading-in-place)).
+
 What a reload does:
 
 - If the new file doesn't load, the error goes to the log and the running
@@ -97,9 +102,8 @@ What a reload does:
   remove or change a `kitty` option on any shared zone), a new shared
   kitty starts and every zone in it restarts.
 - Zones that are gone from the file stop. New ones start.
-- The outputs are read again, so a monitor plugged in since the last
-  start gets its zones. The supervisor doesn't notice new monitors on its
-  own; reload after plugging one in.
+- The outputs are read again. Monitors plugged in or out don't need a
+  reload: see [monitors coming and going](#monitors-coming-and-going).
 - Services (the top-level sections) start and stop to match the file.
   Their settings take effect at once where they are kept in the
   supervisor (notification `timeout` and `history`, OSD `timeout`,
@@ -142,8 +146,8 @@ ignored.
 ## Screens
 
 `"screens"` maps output names to screens. The names are the
-compositor's (`DP-1`, `HDMI-A-1`, `eDP-1`, ...), as `kscreen-doctor -o`
-lists them.
+compositor's connector names (`DP-1`, `HDMI-A-1`, `eDP-1`, ...), as
+`wayland-info` lists them (on KDE also `kscreen-doctor -o`).
 
 ```jsonc
 "screens": {
@@ -158,12 +162,33 @@ lists them.
 | `size` | string `"WxH"` | asked from the compositor | the output's logical size in pixels |
 | `backdrop` | object | none | fill the space around the zones, draw borders between them: see [backdrop](#backdrop) |
 
-Without `size`, the supervisor asks `kscreen-doctor -j` for every enabled
-output's logical size (mode size divided by scale, swapped when rotated).
+Without `size`, the supervisor asks the compositor for every output's
+logical size over Wayland (`wl_output` and `xdg-output`, which every
+compositor with layer-shell has; `kscreen-doctor -j` only if that fails).
 A screen that isn't connected, or whose size isn't known, is skipped with
 a warning in the log; the rest start normally. With `size` the screen is
 never asked about, so its zones start even if the output is missing.
 Percent lengths are resolved against this size.
+
+### Monitors coming and going
+
+The supervisor watches the outputs. About a second after one appears,
+disappears, or changes its resolution, scale or rotation, it reloads the
+zones as SIGHUP would (reading the file again), but leaves the services
+alone:
+
+- A monitor plugged in gets its screen's zones.
+- A changed monitor restarts its zones, now resolved against the new
+  size.
+- A monitor unplugged: its widget zones stop. Its terminal zones keep
+  running, invisibly, so the programs in them go on (a build, a long
+  job). They restart when the monitor comes back, and the shells in them
+  end then. kitty can't show a panel again after its output went away:
+  when the output returns, KWin closes the surface and kitty closes the
+  window (or asks whether to, in a dialog nobody can see). While a terminal zone is parked like this, the launcher doesn't
+  open tabs in it or place windows into it.
+
+A screen with `size` set isn't affected.
 
 ## backdrop
 
@@ -453,7 +478,8 @@ Menu color defaults: `fg` and `bg` `default`, `sel_fg` `black`,
 
 Present: ctui-wm shows the volume, brightness and keyboard-layout OSD
 that KDE's background services ask plasmashell for. Only active while
-plasmashell's systemd unit is down. See [services](services.md).
+plasmashell's systemd unit is down. Outside KDE it shows volume changes
+on its own (`volume`). See [services](services.md).
 
 | key | type | default | meaning |
 |---|---|---|---|
@@ -464,6 +490,7 @@ plasmashell's systemd unit is down. See [services](services.md).
 | `fg`, `bg` | color | `default` | text and background |
 | `bar_fg` | color | `cyan` | the bar's filled part |
 | `dim_fg` | color | `default` | the bar's empty part |
+| `volume` | bool | on unless the desktop is KDE | show volume and microphone changes on its own (needs `"volume"`), for desktops where nothing calls the OSD |
 
 ## windows
 
@@ -503,6 +530,7 @@ Present: follow UDisks2 (system bus) for `devices` widgets, and (with
 | key | type | default | meaning |
 |---|---|---|---|
 | `all` | bool | `false` | also list filesystems on fixed disks, except the ones the system mounted (anything mounted outside `/run/media` and `/media`) |
+| `automount` | bool | `false` | mount the filesystems of a drive when it's plugged in. Leave it off where something else does that already (KDE's device automounter, if you've switched it on) |
 
 ## clipboard
 

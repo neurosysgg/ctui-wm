@@ -24,7 +24,10 @@
  * holds a block for as long as our connection lives (so it ends with the
  * supervisor) and ReleaseInhibition drops it; ActiveInhibitions says what
  * else is blocking (a video playing, ...). It's re-asked for if powerdevil
- * restarts. The monitors' brightness (brightness.h) comes from powerdevil
+ * restarts. Without powerdevil (not KDE), logind's Inhibit("sleep:idle",
+ * block) holds it instead, for as long as we keep the fd it returns, and
+ * ListInhibitors (polled: logind doesn't signal changes) names the
+ * others. The monitors' brightness (brightness.h) comes from powerdevil
  * too and rides along in the same snapshot.
  *
  * Like network.h, the store is plain data (the tests fill it directly);
@@ -68,9 +71,13 @@ struct CTUI_WM_BATTERY {
   int profile_count;
   char *degraded; /* PerformanceDegraded: why performance is held back */
   /* the sleep/lock block: wanted by the user, and powerdevil's cookie for
-   * ours (0 = not held) */
+   * ours (0 = not held). logind: powerdevil is known to be missing, so the
+   * block is logind's inhibitor fd (-1 = not held); others polled at
+   * logind_poll_at (monotonic ms) */
   int block, agent_loaded;
   unsigned cookie;
+  int logind, inhibit_fd;
+  long logind_poll_at;
   CTUI_WM_BATTERY_BLOCKER *blockers; /* the others, one per app+reason */
   int blocker_count;
   CTUI_WM_BRIGHTNESS brightness; /* the monitors, on the session bus */
@@ -116,7 +123,8 @@ void ctui_wm_battery_set_profiles(CTUI_WM_BATTERY *b,
  * "pending-discharge", "unknown"; time: seconds to full while charging, to
  * empty while discharging, else 0; warning: "", "low", "critical",
  * "action". profile: "" without power-profiles-daemon. block.available:
- * powerdevil's PolicyAgent is there; on: the user wants ours. */
+ * powerdevil's PolicyAgent is there, or known missing (logind then); on:
+ * the user wants ours. */
 void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_WM_BUF *out);
 
 /* follows UPower and power-profiles-daemon on bus. 0 on success. */
@@ -127,8 +135,13 @@ int ctui_wm_battery_bus(CTUI_WM_BATTERY *b, sd_bus *bus);
 int ctui_wm_battery_session(CTUI_WM_BATTERY *b, sd_bus *bus);
 
 /* the user switched the sleep/lock block on (1) or off (0). Async; -1
- * without powerdevil. */
+ * while it's not known yet whether powerdevil is there. */
 int ctui_wm_battery_set_block(CTUI_WM_BATTERY *b, int on);
+
+/* without powerdevil, the other blockers come from polling logind: ms
+ * until that's due (-1: never), and doing it */
+long ctui_wm_battery_next_ms(const CTUI_WM_BATTERY *b, long now_ms);
+void ctui_wm_battery_tick(CTUI_WM_BATTERY *b, long now_ms);
 
 /* the user picked a power profile. Async; -1 if it isn't one of the
  * choices or there's no daemon. */

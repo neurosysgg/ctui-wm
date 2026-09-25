@@ -395,3 +395,29 @@ void ctui_wm_json_quote_list(CTUI_WM_BUF *b, const char *const *list) {
   }
   ctui_wm_buf_add(b, "]", 1);
 }
+
+void ctui_wm_json_write(CTUI_WM_BUF *b, const CTUI_WM_JSON *v) {
+  if (!v || v->type == CTUI_WM_JSON_NULL) {
+    ctui_wm_buf_add(b, "null", 4);
+  } else if (v->type == CTUI_WM_JSON_BOOL) {
+    ctui_wm_buf_printf(b, "%s", v->boolean ? "true" : "false");
+  } else if (v->type == CTUI_WM_JSON_NUMBER) {
+    ctui_wm_buf_printf(b, "%.17g", v->number);
+  } else if (v->type == CTUI_WM_JSON_STRING) {
+    ctui_wm_json_quote(b, v->string);
+  } else {
+    int obj = v->type == CTUI_WM_JSON_OBJECT;
+    ctui_wm_buf_add(b, obj ? "{" : "[", 1);
+    for (int i = 0; i < v->count; i++) {
+      if (i) {
+        ctui_wm_buf_add(b, ",", 1);
+      }
+      if (obj) {
+        ctui_wm_json_quote(b, v->keys[i]);
+        ctui_wm_buf_add(b, ":", 1);
+      }
+      ctui_wm_json_write(b, &v->items[i]);
+    }
+    ctui_wm_buf_add(b, obj ? "}" : "]", 1);
+  }
+}

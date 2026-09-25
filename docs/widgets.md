@@ -21,8 +21,8 @@ when they get two or more rows. How zones and `column`/`row` work, the
   (the popups are the exception). The wheel scrolls lists, or does
   what the widget's section says.
 - Icons (tray, window list, tasks, launcher) are kitty images drawn as two
-  text cells. They need kitty's graphics, `kiconfinder6` and
-  `rsvg-convert`; without an icon the widget shows text.
+  text cells. They need kitty's graphics (and `rsvg-convert` for SVG
+  icons, which most themes are); without an icon the widget shows text.
 - A widget option that is wrong (`"units": "kelvin"`) or a widget name
   that doesn't exist makes the zone show the error in red instead.
   `ctui-wm check` reports these too.

@@ -40,7 +40,9 @@ Rules:
 - When the zone restarts, its kitty and every shell in it end. That
   happens on a config reload that changes anything about this zone (its
   `content`, `rect`, `layer`, `type`, `reserve` or `kitty`), and after a
-  crash. Edits to other zones don't touch it.
+  crash. Edits to other zones don't touch it, and neither does
+  [upgrading ctui-wm in place](cli.md#upgrading-in-place): the strips
+  re-execute in their windows and the shells stay.
 
 ## Options
 

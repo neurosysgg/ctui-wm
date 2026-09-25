@@ -42,7 +42,7 @@ void ctui_wm_super_launcher_apply(SUPER *sv) {
 }
 
 /* the terminal zone shift/ctrl+Enter aim at: the configured one, else the
- * first "terminal" zone; NULL if there's none */
+ * first "terminal" zone; NULL if there's none (or its monitor is gone) */
 static const CHILD *launcher_zone(const SUPER *sv) {
   const char *want = sv->cfg->launcher.zone;
   for (int i = 0; i < sv->child_count; i++) {
@@ -52,7 +52,7 @@ static const CHILD *launcher_zone(const SUPER *sv) {
     const char *widget =
         ctui_wm_json_str(ctui_wm_json_get(c->cfg->content, "widget"), "");
     if (want ? strcmp(want, name) == 0 : strcmp(widget, "terminal") == 0) {
-      return c;
+      return c->parked ? NULL : c;
     }
   }
   return NULL;

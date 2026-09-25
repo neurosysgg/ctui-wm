@@ -1,9 +1,10 @@
-/* realpath() is XSI, not C11 */
-#define _XOPEN_SOURCE 700
+/* realpath() is XSI, close_range() Linux: not C11 */
+#define _GNU_SOURCE
 
 #include "config.h"
 #include "docs.h"
 #include "hub.h"
+#include "icontheme.h"
 #include "mux.h"
 #include "run.h"
 #include "super.h"
@@ -16,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static void usage(FILE *f) {
   fprintf(f,
@@ -56,6 +58,9 @@ static void usage(FILE *f) {
           "notify if it fails\n"
           "                                              quickly (the "
           "launcher uses it)\n"
+          "       ctui-wm icon [--theme=NAME] [--size=PX] NAME...\n"
+          "                                              print an icon "
+          "name's file\n"
           "       ctui-wm docs [--viewer=CMD] [--path] [PAGE]\n"
           "                                              read the manual "
           "(PAGE: index,\n"
@@ -116,11 +121,43 @@ static int run_ctl(int argc, char **argv) {
   return rc;
 }
 
+/* `ctui-wm icon [--theme=NAME] [--size=PX] NAME...`: where each icon name
+ * resolves to (icontheme.h), the way the tray and window list look them up */
+static int run_icon(int argc, char **argv) {
+  const char *theme = NULL;
+  int size = 64, i = 0, rc = 0;
+  for (; i < argc && strncmp(argv[i], "--", 2) == 0; i++) {
+    if (strncmp(argv[i], "--theme=", 8) == 0) {
+      theme = argv[i] + 8;
+    } else if (strncmp(argv[i], "--size=", 7) == 0 && atoi(argv[i] + 7) > 0) {
+      size = atoi(argv[i] + 7);
+    } else {
+      usage(stderr);
+      return 2;
+    }
+  }
+  if (i >= argc) {
+    usage(stderr);
+    return 2;
+  }
+  for (; i < argc; i++) {
+    char path[4096];
+    if (ctui_wm_icontheme_find(theme, argv[i], size, path, sizeof path) == 0) {
+      printf("%s\n", path);
+    } else {
+      fprintf(stderr, "ctui-wm icon: no icon \"%s\"\n", argv[i]);
+      rc = 1;
+    }
+  }
+  return rc;
+}
+
 int main(int argc, char **argv) {
   const char *mode = "super";
   const char *config = NULL;
   const char *target = NULL;
   int verbosity = E_WRN | E_ERR;
+  int handoff_fd = -1;
 
   int i = 1;
   if (i < argc && strcmp(argv[i], "ctl") == 0) {
@@ -128,6 +165,9 @@ int main(int argc, char **argv) {
   }
   if (i < argc && strcmp(argv[i], "run") == 0) {
     return ctui_wm_run_main(argc - 2, argv + 2);
+  }
+  if (i < argc && strcmp(argv[i], "icon") == 0) {
+    return run_icon(argc - 2, argv + 2);
   }
   if (i < argc && strcmp(argv[i], "docs") == 0) {
     return ctui_wm_docs_main(argc - 2, argv + 2);
@@ -165,6 +205,10 @@ int main(int argc, char **argv) {
       config = argv[++i];
     } else if (strncmp(argv[i], "--config=", 9) == 0) {
       config = argv[i] + 9;
+    } else if (strcmp(mode, "super") == 0 &&
+               strncmp(argv[i], "--handoff=", 10) == 0) {
+      /* internal: a re-exec'd supervisor's inheritance (super.h) */
+      handoff_fd = atoi(argv[i] + 10);
     } else if (!target && argv[i][0] != '-') {
       target = argv[i];
     } else {
@@ -186,7 +230,7 @@ int main(int argc, char **argv) {
     return ctui_wm_super_check(config);
   }
   if (strcmp(mode, "super") == 0) {
-    return ctui_wm_super_run(config, verbosity);
+    return ctui_wm_super_run(config, verbosity, handoff_fd);
   }
 
   if (strcmp(mode, "popup") == 0 || strcmp(mode, "osd") == 0 ||
@@ -231,6 +275,11 @@ int main(int argc, char **argv) {
   /* kitty's watcher nudges tab strips with SIGUSR1 as soon as they exist;
    * until the strip installs its handler, that must not kill us */
   signal(SIGUSR1, SIG_IGN);
+  /* the binary to re-exec when the supervisor asks: the file we were
+   * started from, even once a new build has replaced it */
+  static char self_exe[PATH_MAX];
+  ssize_t len = readlink("/proc/self/exe", self_exe, sizeof self_exe - 1);
+  self_exe[len > 0 ? len : 0] = '\0';
 
   char screen[64], zone[64];
   if (!target || sscanf(target, "%63[^/]/%63s", screen, zone) != 2) {
@@ -248,5 +297,16 @@ int main(int argc, char **argv) {
   }
   int rc = ctui_wm_zone_run(cfg, screen, zone, verbosity);
   ctui_wm_config_free(cfg);
+  if (ctui_wm_zone_reexec_wanted() && self_exe[0]) {
+    /* same pid, same pty, same kitty window; what we set to be ignored
+     * stays ignored across exec (SIGUSR1: see above), handlers don't */
+    signal(SIGUSR1, SIG_IGN);
+    signal(SIGUSR2, SIG_IGN);
+    /* nothing but the pty may cross (a hub socket would stay a dead client
+     * in the supervisor, once per upgrade) */
+    close_range(3, ~0U, CLOSE_RANGE_CLOEXEC);
+    execv(self_exe, argv);
+    fprintf(stderr, "ctui-wm: re-exec %s failed\n", self_exe);
+  }
   return rc;
 }

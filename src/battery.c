@@ -5,12 +5,14 @@
 
 #include "ctui.h"
 
+#include <fcntl.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
 
 #define CTUI_WM_UP_NAME "org.freedesktop.UPower"
 #define CTUI_WM_UP_PATH "/org/freedesktop/UPower"
@@ -26,10 +28,17 @@
 /* PolicyAgent's InterruptSession (sleep) | ChangeScreenSettings (idle:
  * dimming, locking) */
 #define CTUI_WM_PA_POLICIES (1u | 4u)
+#define CTUI_WM_LOGIND_NAME "org.freedesktop.login1"
+#define CTUI_WM_LOGIND_PATH "/org/freedesktop/login1"
+#define CTUI_WM_LOGIND_MANAGER CTUI_WM_LOGIND_NAME ".Manager"
+/* how often logind's inhibitors are re-read without powerdevil */
+#define CTUI_WM_LOGIND_POLL_MS 10000
 
 /* --- the store --- */
 
-void ctui_wm_battery_init(CTUI_WM_BATTERY *b) { *b = (CTUI_WM_BATTERY){0}; }
+void ctui_wm_battery_init(CTUI_WM_BATTERY *b) {
+  *b = (CTUI_WM_BATTERY){.inhibit_fd = -1};
+}
 
 static void changed(CTUI_WM_BATTERY *b) {
   if (b->changed) {
@@ -240,7 +249,7 @@ void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_WM_BUF *out) {
   ctui_wm_buf_add(out, "],\"degraded\":", 13);
   ctui_wm_json_quote(out, str(b->degraded));
   ctui_wm_buf_printf(out, ",\"block\":{\"available\":%s,\"on\":%s,\"others\":[",
-                     b->agent_loaded ? "true" : "false",
+                     b->agent_loaded || b->logind ? "true" : "false",
                      b->block ? "true" : "false");
   for (int i = 0; i < b->blocker_count; i++) {
     ctui_wm_buf_printf(out, "%s{\"app\":", i ? "," : "");
@@ -696,6 +705,9 @@ void ctui_wm_battery_free(CTUI_WM_BATTERY *b) {
                              CTUI_WM_PA_NAME, "ReleaseInhibition", NULL, NULL,
                              "u", b->cookie);
   }
+  if (b->inhibit_fd >= 0) {
+    close(b->inhibit_fd);
+  }
   clear_blockers(b);
   free(b->agent_owner);
   ctui_wm_brightness_free(&b->brightness);
@@ -703,7 +715,7 @@ void ctui_wm_battery_free(CTUI_WM_BATTERY *b) {
   clear_profiles(b);
   free(b->owner);
   free(b->pp_owner);
-  *b = (CTUI_WM_BATTERY){0};
+  *b = (CTUI_WM_BATTERY){.inhibit_fd = -1};
   g_up_generation++;
   g_pp_generation++;
 }
@@ -867,8 +879,122 @@ static void add_inhibition(CTUI_WM_BATTERY *b) {
   }
 }
 
+/* --- the same without powerdevil: logind (system bus) --- */
+
+static void logind_release(CTUI_WM_BATTERY *b) {
+  if (b->inhibit_fd >= 0) {
+    close(b->inhibit_fd);
+    b->inhibit_fd = -1;
+  }
+}
+
+static int inhibit_reply(sd_bus_message *msg, void *userdata,
+                         sd_bus_error *err) {
+  (void)err;
+  PA_CALL *c = userdata;
+  CTUI_WM_BATTERY *b = c->b;
+  const sd_bus_error *e = sd_bus_message_get_error(msg);
+  int fd;
+  if (!pa_live(c) || !b->logind) {
+  } else if (e) {
+    ctui_logf(E_WRN, "[CTUI_WM:BATTERY] - logind won't block sleep: %s\n",
+              e->message);
+    b->block = 0;
+    changed(b);
+  } else if (sd_bus_message_read(msg, "h", &fd) >= 0 && b->block &&
+             b->inhibit_fd < 0) {
+    /* the message owns fd: keep a copy, held until switched off */
+    b->inhibit_fd = fcntl(fd, F_DUPFD_CLOEXEC, 3);
+  }
+  free(c);
+  return 0;
+}
+
+static void logind_inhibit(CTUI_WM_BATTERY *b) {
+  PA_CALL *c = pa_call(b);
+  if (!b->bus ||
+      sd_bus_call_method_async(b->bus, NULL, CTUI_WM_LOGIND_NAME,
+                               CTUI_WM_LOGIND_PATH, CTUI_WM_LOGIND_MANAGER,
+                               "Inhibit", inhibit_reply, c, "ssss",
+                               "sleep:idle", CTUI_WM_PA_APP, CTUI_WM_PA_REASON,
+                               "block") < 0) {
+    free(c);
+  }
+}
+
+/* ListInhibitors: a(ssssuu) -- what, who, why, mode, uid, pid. The
+ * blocking ones about sleep or idle, but ours */
+static int inhibitors_reply(sd_bus_message *msg, void *userdata,
+                            sd_bus_error *err) {
+  (void)err;
+  PA_CALL *c = userdata;
+  CTUI_WM_BATTERY *b = c->b;
+  int r = -1;
+  if (pa_live(c) && b->logind && !sd_bus_message_is_method_error(msg, NULL)) {
+    clear_blockers(b);
+    r = sd_bus_message_enter_container(msg, 'a', "(ssssuu)");
+    const char *what, *who, *why, *mode;
+    uint32_t uid, pid;
+    while (r >= 0 && (r = sd_bus_message_read(msg, "(ssssuu)", &what, &who,
+                                              &why, &mode, &uid, &pid)) > 0) {
+      if (strcmp(mode, "block") == 0 &&
+          (strstr(what, "sleep") || strstr(what, "idle")) &&
+          !((int)pid == (int)getpid() && strcmp(who, CTUI_WM_PA_APP) == 0)) {
+        ctui_wm_battery_add_blocker(b, who, why);
+      }
+    }
+    changed(b);
+  }
+  free(c);
+  return 0;
+}
+
+static void logind_poll(CTUI_WM_BATTERY *b, long now_ms) {
+  b->logind_poll_at = now_ms + CTUI_WM_LOGIND_POLL_MS;
+  PA_CALL *c = pa_call(b);
+  if (!b->bus ||
+      sd_bus_call_method_async(b->bus, NULL, CTUI_WM_LOGIND_NAME,
+                               CTUI_WM_LOGIND_PATH, CTUI_WM_LOGIND_MANAGER,
+                               "ListInhibitors", inhibitors_reply, c, "") < 0) {
+    free(c);
+  }
+}
+
+/* powerdevil is (known to be) missing: logind takes over the block */
+static void logind_start(CTUI_WM_BATTERY *b) {
+  ctui_log(E_INF, "[CTUI_WM:BATTERY] - no powerdevil: blocking sleep "
+                  "through logind\n");
+  b->logind = 1;
+  b->logind_poll_at = 0; /* the next tick reads the others */
+  clear_blockers(b);
+  if (b->block) {
+    logind_inhibit(b);
+  }
+  changed(b);
+}
+
+static void logind_stop(CTUI_WM_BATTERY *b) {
+  b->logind = 0;
+  b->logind_poll_at = 0;
+  logind_release(b);
+}
+
+long ctui_wm_battery_next_ms(const CTUI_WM_BATTERY *b, long now_ms) {
+  if (!b->logind) {
+    return -1;
+  }
+  return b->logind_poll_at > now_ms ? b->logind_poll_at - now_ms : 0;
+}
+
+void ctui_wm_battery_tick(CTUI_WM_BATTERY *b, long now_ms) {
+  if (b->logind && now_ms >= b->logind_poll_at) {
+    logind_poll(b, now_ms);
+  }
+}
+
 static void agent_appeared(CTUI_WM_BATTERY *b, const char *owner) {
   g_pa_generation++;
+  logind_stop(b);
   set_str(&b->agent_owner, owner);
   b->agent_loaded = 1;
   b->cookie = 0;
@@ -895,7 +1021,8 @@ static int agent_owner_reply(sd_bus_message *msg, void *userdata,
   const sd_bus_error *e = sd_bus_message_get_error(msg);
   if (!pa_live(c)) {
   } else if (e) {
-    ctui_logf(E_WRN, "[CTUI_WM:BATTERY] - no powerdevil: %s\n", e->message);
+    ctui_logf(E_INF, "[CTUI_WM:BATTERY] - no powerdevil: %s\n", e->message);
+    logind_start(c->b);
   } else if (sd_bus_message_read(msg, "s", &owner) >= 0) {
     agent_appeared(c->b, owner);
   }
@@ -923,8 +1050,7 @@ static int on_agent_owner(sd_bus_message *msg, void *userdata,
   b->agent_owner = NULL;
   b->agent_loaded = 0;
   b->cookie = 0;
-  clear_blockers(b);
-  changed(b);
+  logind_start(b);
   return 0;
 }
 
@@ -970,7 +1096,7 @@ int ctui_wm_battery_session(CTUI_WM_BATTERY *b, sd_bus *bus) {
 }
 
 int ctui_wm_battery_set_block(CTUI_WM_BATTERY *b, int on) {
-  if (!b->session || !b->agent_owner) {
+  if (!(b->session && b->agent_owner) && !b->logind) {
     return -1;
   }
   on = !!on;
@@ -980,7 +1106,13 @@ int ctui_wm_battery_set_block(CTUI_WM_BATTERY *b, int on) {
   b->block = on;
   ctui_logf(E_INF, "[CTUI_WM:BATTERY] - sleep/lock block %s @ tick %d\n",
             on ? "on" : "off", ctui_tick_advance());
-  if (on) {
+  if (b->logind) {
+    if (on) {
+      logind_inhibit(b);
+    } else {
+      logind_release(b);
+    }
+  } else if (on) {
     add_inhibition(b);
   } else if (b->cookie) {
     release(b, b->cookie);

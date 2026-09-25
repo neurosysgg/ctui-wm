@@ -14,7 +14,8 @@ static const CHILD *overlay_host(const SUPER *sv, const char *screen) {
   const CHILD *any = NULL;
   for (int i = 0; i < sv->child_count; i++) {
     const CHILD *c = &sv->children[i];
-    if (c->pid > 0 && (!screen || strcmp(c->screen, screen) == 0)) {
+    if (c->pid > 0 && !c->parked &&
+        (!screen || strcmp(c->screen, screen) == 0)) {
       if (c->host >= 0) {
         return c;
       }

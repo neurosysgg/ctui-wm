@@ -11,8 +11,8 @@
  * supervisor resolves them once and caches them under
  * $XDG_CACHE_HOME/ctui-wm/icons:
  *  - an icon name (a tray item's IconName, maybe with its IconThemePath):
- *    the theme path first, then kiconfinder6, which follows the user's
- *    icon theme; an absolute path is taken as is;
+ *    the theme path first, then the user's icon theme (icontheme.h); an
+ *    absolute path is taken as is;
  *  - an app (a window's desktopFileName and resourceClass): the .desktop
  *    file's Icon=, else those names as icon names;
  *  - a pixmap (a tray item's IconPixmap): written as a PNG right here.
@@ -21,8 +21,8 @@
  * symbolic icons (black by default) show on a dark panel and colored ones
  * don't change.
  *
- * Lookups run in a child (`sh -c`), one at a time, answers kept for the
- * supervisor's lifetime. A lookup that's still running answers NULL; its
+ * Lookups run in a forked child (the SVG conversion an `sh -c` in it), one
+ * at a time, answers kept for the supervisor's lifetime. A lookup that's still running answers NULL; its
  * end calls changed(), so the caller asks again. */
 
 typedef struct {

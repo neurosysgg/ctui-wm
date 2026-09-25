@@ -146,8 +146,29 @@ void ctui_wm_super_write_watcher(const SUPER *sv) {
   }
 }
 
+/* remembers what outputs looked like (for parking, see CHILD) */
+static void remember_outputs(SUPER *sv, const CTUI_WM_OUTPUT *outs, int n) {
+  for (int o = 0; o < n; o++) {
+    int k = 0;
+    while (k < sv->known_count && strcmp(sv->known[k].name, outs[o].name)) {
+      k++;
+    }
+    if (k < (int)(sizeof sv->known / sizeof *sv->known)) {
+      sv->known[k] = outs[o];
+      sv->known_count += k == sv->known_count;
+    }
+  }
+}
+
+static int is_terminal(const CTUI_WM_ZONE *z) {
+  return strcmp(ctui_wm_json_str(ctui_wm_json_get(z->content, "widget"), ""),
+                "terminal") == 0;
+}
+
 /* resolves every zone of every configured screen that's actually
- * connected; screens with an explicit "size" skip the compositor query */
+ * connected; screens with an explicit "size" skip the compositor query. A
+ * screen that was connected earlier but isn't now keeps its terminal
+ * zones, parked */
 int ctui_wm_super_plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out) {
   CTUI_WM_OUTPUT outputs[CTUI_WM_MAX_OUTPUTS];
   int output_count = -2; /* not queried yet */
@@ -165,6 +186,7 @@ int ctui_wm_super_plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out) {
     if (!w || !h) {
       if (output_count == -2) {
         output_count = ctui_wm_outputs_query(outputs, CTUI_WM_MAX_OUTPUTS);
+        remember_outputs(sv, outputs, output_count);
       }
       for (int o = 0; o < output_count; o++) {
         if (strcmp(outputs[o].name, scr->name) == 0) {
@@ -174,6 +196,16 @@ int ctui_wm_super_plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out) {
         }
       }
     }
+    int parked = 0;
+    for (int k = 0; (!w || !h) && output_count >= 0 && k < sv->known_count;
+         k++) {
+      if (strcmp(sv->known[k].name, scr->name) == 0) {
+        w = sv->known[k].width;
+        h = sv->known[k].height;
+        scale = sv->known[k].scale;
+        parked = 1;
+      }
+    }
     if (!w || !h) {
       ctui_logf(E_WRN,
                 "[CTUI_WM:SUPER] - screen %s not connected (or size "
@@ -181,8 +213,18 @@ int ctui_wm_super_plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out) {
                 scr->name, scr->zone_count);
       continue;
     }
+    if (parked) {
+      ctui_logf(E_WRN,
+                "[CTUI_WM:SUPER] - screen %s disconnected: parking its "
+                "terminal zone(s), stopping the rest\n",
+                scr->name);
+    }
     for (int z = 0; z < scr->zone_count; z++) {
+      if (parked && !is_terminal(&scr->zones[z])) {
+        continue;
+      }
       CHILD *c = &children[n++];
+      c->parked = parked;
       snprintf(c->screen, sizeof c->screen, "%s", scr->name);
       snprintf(c->zone, sizeof c->zone, "%s", scr->zones[z].name);
       c->cfg = &scr->zones[z];
@@ -194,7 +236,6 @@ int ctui_wm_super_plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out) {
       c->host = -1;
     }
   }
-  (void)sv;
   *out = children;
   return n;
 }
@@ -682,6 +723,11 @@ static void child_exited(CHILD *c, int status) {
     c->pidfd = -1;
   }
   c->pid = 0;
+  if (c->parked) {
+    ctui_logf(E_INF, "[CTUI_WM:SUPER] - %s exited while parked\n", what);
+    c->respawn_at_ms = 0;
+    return;
+  }
   backoff(what, c->started_ms, &c->crashes, &c->respawn_at_ms);
 }
 
@@ -864,7 +910,9 @@ int ctui_wm_super_start_all(SUPER *sv) {
     host_spawn(sv, &sv->hosts[i]);
   }
   for (int i = 0; i < sv->child_count; i++) {
-    ctui_wm_super_spawn(sv, &sv->children[i]);
+    if (!sv->children[i].parked) {
+      ctui_wm_super_spawn(sv, &sv->children[i]);
+    }
   }
   ctui_logf(E_INF,
             "[CTUI_WM:SUPER] - %d zone(s), %d shared kitty(s) @ tick %d\n",
@@ -872,53 +920,58 @@ int ctui_wm_super_start_all(SUPER *sv) {
   return sv->child_count;
 }
 
-/* whether screen's zones (all but its backdrop) have the same names and
- * rects in both lists: what a backdrop's border lines come from */
-static int same_layout(const CHILD *a, int na, const CHILD *b, int nb,
-                       const char *screen) {
-  int count_a = 0, count_b = 0;
-  for (int i = 0; i < nb; i++) {
-    count_b += strcmp(b[i].screen, screen) == 0 && !b[i].cfg->backdrop;
+/* what decides whether a running zone can stay: how it's started (its
+ * whole command line; a shared one's host options too), what it shows,
+ * and for a backdrop where its screen's other zones are (its border lines
+ * come from them). Equal signatures, equal zone -- across a reload, and
+ * across a re-exec, where the new binary compares its own signatures
+ * against the ones the old one handed over. hosts/all/n: c's plan. */
+static void child_sig(const SUPER *sv, const CHILD *c, const HOST *hosts,
+                      const CHILD *all, int n, CTUI_WM_BUF *b) {
+  ARGV a;
+  ctui_wm_super_build_argv(sv, c, &a);
+  ctui_wm_buf_printf(b, "%s/%s\x1e", c->screen, c->zone);
+  for (int i = 0; i < a.argc; i++) {
+    ctui_wm_buf_printf(b, "%s\x1f", a.argv[i]);
   }
-  for (int i = 0; i < na; i++) {
-    if (strcmp(a[i].screen, screen) != 0 || a[i].cfg->backdrop) {
-      continue;
-    }
-    count_a++;
-    int found = 0;
-    for (int j = 0; j < nb && !found; j++) {
-      found = strcmp(b[j].screen, screen) == 0 &&
-              strcmp(b[j].zone, a[i].zone) == 0 &&
-              memcmp(&b[j].rect, &a[i].rect, sizeof a[i].rect) == 0;
-    }
-    if (!found) {
-      return 0;
+  ctui_wm_buf_add(b, "\x1e", 1);
+  ctui_wm_json_write(b, c->cfg->content);
+  if (c->host >= 0) {
+    ctui_wm_buf_add(b, "\x1e" "host", 5);
+    const ARGV *o = &hosts[c->host].opts;
+    for (int i = 0; i < o->argc; i++) {
+      ctui_wm_buf_printf(b, "\x1f%s", o->argv[i]);
     }
   }
-  return count_a == count_b;
+  if (c->cfg->backdrop) {
+    ctui_wm_buf_add(b, "\x1e" "backdrop", 9);
+    for (int i = 0; i < n; i++) {
+      const CHILD *z = &all[i];
+      if (strcmp(z->screen, c->screen) == 0 && !z->cfg->backdrop) {
+        ctui_wm_buf_printf(b, "\x1f%s %d,%d,%d,%d", z->zone, z->rect.x,
+                           z->rect.y, z->rect.w, z->rect.h);
+      }
+    }
+  }
 }
 
-/* a running zone survives a reload untouched iff it would be started
- * exactly the same way (a shared one: in a kitty with the same options, b
- * in b_hosts) and shows exactly the same content -- so editing one zone
- * doesn't kill the shells living in another. A backdrop also needs its
- * screen's zones where they were (b_all: every zone after the reload). */
-static int same_zone(const SUPER *sv, const CHILD *a, const CHILD *b,
-                     const HOST *b_hosts, const CHILD *b_all, int b_count) {
-  if (strcmp(a->screen, b->screen) != 0 || strcmp(a->zone, b->zone) != 0 ||
-      !ctui_wm_json_equal(a->cfg->content, b->cfg->content) ||
-      a->cfg->backdrop != b->cfg->backdrop ||
-      (a->cfg->backdrop && !same_layout(sv->children, sv->child_count, b_all,
-                                        b_count, a->screen)) ||
-      (a->host < 0) != (b->host < 0) ||
-      (a->host >= 0 &&
-       !same_argv(&sv->hosts[a->host].opts, &b_hosts[b->host].opts))) {
-    return 0;
+/* the signatures of n planned children, malloc'd (free with sigs_free) */
+static char **plan_sigs(const SUPER *sv, const CHILD *children, int n,
+                        const HOST *hosts) {
+  char **sigs = calloc((size_t)(n ? n : 1), sizeof(*sigs));
+  for (int i = 0; i < n; i++) {
+    CTUI_WM_BUF b = {0};
+    child_sig(sv, &children[i], hosts, children, n, &b);
+    sigs[i] = b.s;
   }
-  ARGV aa, ab;
-  ctui_wm_super_build_argv(sv, a, &aa);
-  ctui_wm_super_build_argv(sv, b, &ab);
-  return same_argv(&aa, &ab);
+  return sigs;
+}
+
+static void sigs_free(char **sigs, int n) {
+  for (int i = 0; i < n; i++) {
+    free(sigs[i]);
+  }
+  free(sigs);
 }
 
 void ctui_wm_super_reload(SUPER *sv) {
@@ -950,11 +1003,18 @@ void ctui_wm_super_reload(SUPER *sv) {
       }
     }
   }
+  /* a running zone survives untouched iff its signature is unchanged, so
+   * editing one zone doesn't kill the shells living in another */
+  char **old_sigs = plan_sigs(sv, sv->children, sv->child_count, sv->hosts);
+  char **new_sigs = plan_sigs(sv, next, n, hosts);
   int kept = 0;
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < sv->child_count; j++) {
       CHILD *old = &sv->children[j];
-      if (old->pid > 0 && same_zone(sv, old, &next[i], hosts, next, n)) {
+      /* a parked zone lost its surface: it restarts once its screen is
+       * back */
+      if (old->pid > 0 && strcmp(old_sigs[j], new_sigs[i]) == 0 &&
+          !(old->parked && !next[i].parked)) {
         next[i].pid = old->pid;
         next[i].pidfd = old->pidfd;
         next[i].started_ms = old->started_ms;
@@ -966,6 +1026,8 @@ void ctui_wm_super_reload(SUPER *sv) {
       }
     }
   }
+  sigs_free(old_sigs, sv->child_count);
+  sigs_free(new_sigs, n);
   ctui_logf(E_INF,
             "[CTUI_WM:SUPER] - reloading config: %d zone(s) unchanged, %d "
             "old one(s) stopped\n",
@@ -984,7 +1046,7 @@ void ctui_wm_super_reload(SUPER *sv) {
     }
   }
   for (int i = 0; i < n; i++) {
-    if (!next[i].pid) {
+    if (!next[i].pid && !next[i].parked) {
       ctui_wm_super_spawn(sv, &next[i]);
     }
   }
@@ -994,10 +1056,257 @@ const CHILD *ctui_wm_super_find_child(const SUPER *sv, const char *screen,
                                       const char *zone) {
   for (int i = 0; i < sv->child_count; i++) {
     const CHILD *c = &sv->children[i];
-    if (c->pid > 0 && strcmp(c->screen, screen) == 0 &&
+    if (c->pid > 0 && !c->parked && strcmp(c->screen, screen) == 0 &&
         strcmp(c->zone, zone) == 0) {
       return c;
     }
   }
   return NULL;
+}
+
+/* --- re-exec: handing the running zones to the new binary --- */
+
+void ctui_wm_super_handoff_write(const SUPER *sv, CTUI_WM_BUF *b) {
+  char **sigs = plan_sigs(sv, sv->children, sv->child_count, sv->hosts);
+  ctui_wm_buf_add(b, "{\"hosts\":[", 10);
+  for (int i = 0, first = 1; i < sv->host_count; i++) {
+    const HOST *h = &sv->hosts[i];
+    if (h->pid <= 0) {
+      continue;
+    }
+    ctui_wm_buf_printf(b, "%s{\"pid\":%d,\"ready\":%d,\"started\":%ld,"
+                          "\"crashes\":%d,\"opts\":",
+                       first ? "" : ",", (int)h->pid, h->ready, h->started_ms,
+                       h->crashes);
+    ctui_wm_json_quote_list(b, (const char *const *)h->opts.argv);
+    ctui_wm_buf_add(b, "}", 1);
+    first = 0;
+  }
+  ctui_wm_buf_add(b, "],\"zones\":[", 11);
+  for (int i = 0, first = 1; i < sv->child_count; i++) {
+    const CHILD *c = &sv->children[i];
+    if (c->pid <= 0) {
+      continue;
+    }
+    ctui_wm_buf_printf(b, "%s{\"pid\":%d,\"pidfd\":%d,\"started\":%ld,"
+                          "\"crashes\":%d,\"parked\":%d,\"sig\":",
+                       first ? "" : ",", (int)c->pid, c->pidfd, c->started_ms,
+                       c->crashes, c->parked);
+    ctui_wm_json_quote(b, sigs[i]);
+    ctui_wm_buf_add(b, "}", 1);
+    first = 0;
+  }
+  ctui_wm_buf_add(b, "],\"known\":[", 11);
+  for (int i = 0; i < sv->known_count; i++) {
+    const CTUI_WM_OUTPUT *o = &sv->known[i];
+    ctui_wm_buf_printf(b, "%s{\"w\":%d,\"h\":%d,\"scale\":%.17g,\"name\":",
+                       i ? "," : "", o->width, o->height, o->scale);
+    ctui_wm_json_quote(b, o->name);
+    ctui_wm_buf_add(b, "}", 1);
+  }
+  ctui_wm_buf_add(b, "]}", 2);
+  sigs_free(sigs, sv->child_count);
+}
+
+void ctui_wm_super_handoff_fds(const SUPER *sv, int *fds, int max, int *n) {
+  for (int i = 0; i < sv->child_count && *n < max; i++) {
+    if (sv->children[i].pid > 0 && sv->children[i].pidfd >= 0) {
+      fds[(*n)++] = sv->children[i].pidfd;
+    }
+  }
+}
+
+/* a pidfd handed over for pid, or a fresh one if it didn't make it */
+static int adopt_pidfd(int fd, pid_t pid) {
+  if (fd >= 0 && fcntl(fd, F_SETFD, FD_CLOEXEC) == 0) {
+    return fd;
+  }
+  return (int)syscall(SYS_pidfd_open, pid, 0);
+}
+
+int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
+  const CTUI_WM_JSON *known = ctui_wm_json_get(handoff, "known");
+  for (int i = 0; known && known->type == CTUI_WM_JSON_ARRAY && i < known->count;
+       i++) {
+    const CTUI_WM_JSON *o = &known->items[i];
+    CTUI_WM_OUTPUT out = {
+        .width = (int)ctui_wm_json_num(ctui_wm_json_get(o, "w"), 0),
+        .height = (int)ctui_wm_json_num(ctui_wm_json_get(o, "h"), 0),
+        .scale = ctui_wm_json_num(ctui_wm_json_get(o, "scale"), 1)};
+    snprintf(out.name, sizeof out.name, "%s",
+             ctui_wm_json_str(ctui_wm_json_get(o, "name"), ""));
+    remember_outputs(sv, &out, 1);
+  }
+  sv->child_count = ctui_wm_super_plan_children(sv, sv->cfg, &sv->children);
+  sv->host_count =
+      ctui_wm_super_plan_hosts(sv, sv->children, sv->child_count, &sv->hosts);
+  const CTUI_WM_JSON *old_hosts = ctui_wm_json_get(handoff, "hosts");
+  const CTUI_WM_JSON *old_zones = ctui_wm_json_get(handoff, "zones");
+  int nh = old_hosts && old_hosts->type == CTUI_WM_JSON_ARRAY ? old_hosts->count
+                                                              : 0;
+  int nz = old_zones && old_zones->type == CTUI_WM_JSON_ARRAY ? old_zones->count
+                                                              : 0;
+  /* what isn't taken over gets stopped, as in a reload */
+  HOST *gone_hosts = calloc((size_t)nh + 1, sizeof(*gone_hosts));
+  CHILD *gone = calloc((size_t)nz + 1, sizeof(*gone));
+  int ngh = 0, ng = 0;
+
+  for (int j = 0; j < nh; j++) {
+    const CTUI_WM_JSON *o = &old_hosts->items[j];
+    pid_t pid = (pid_t)ctui_wm_json_num(ctui_wm_json_get(o, "pid"), 0);
+    const CTUI_WM_JSON *opts = ctui_wm_json_get(o, "opts");
+    ARGV a;
+    argv_reset(&a);
+    for (int k = 0; opts && opts->type == CTUI_WM_JSON_ARRAY && k < opts->count;
+         k++) {
+      arg(&a, "%s", ctui_wm_json_str(&opts->items[k], ""));
+    }
+    HOST *h = NULL;
+    for (int i = 0; !h && i < sv->host_count; i++) {
+      if (!sv->hosts[i].pid && same_argv(&sv->hosts[i].opts, &a)) {
+        h = &sv->hosts[i];
+      }
+    }
+    if (!h) {
+      h = &gone_hosts[ngh++];
+    }
+    h->pid = pid;
+    h->ready = (int)ctui_wm_json_num(ctui_wm_json_get(o, "ready"), 0);
+    h->started_ms = (long)ctui_wm_json_num(ctui_wm_json_get(o, "started"), 0);
+    h->crashes = (int)ctui_wm_json_num(ctui_wm_json_get(o, "crashes"), 0);
+  }
+
+  char **sigs = plan_sigs(sv, sv->children, sv->child_count, sv->hosts);
+  int kept = 0;
+  for (int j = 0; j < nz; j++) {
+    const CTUI_WM_JSON *o = &old_zones->items[j];
+    pid_t pid = (pid_t)ctui_wm_json_num(ctui_wm_json_get(o, "pid"), 0);
+    int fd = (int)ctui_wm_json_num(ctui_wm_json_get(o, "pidfd"), -1);
+    const char *sig = ctui_wm_json_str(ctui_wm_json_get(o, "sig"), "");
+    int parked = (int)ctui_wm_json_num(ctui_wm_json_get(o, "parked"), 0);
+    CHILD *c = NULL;
+    for (int i = 0; !c && i < sv->child_count; i++) {
+      CHILD *n = &sv->children[i];
+      /* a shared zone also needs its host taken over; a parked one is
+       * kept only while it stays parked (as in a reload) */
+      if (!n->pid && strcmp(sigs[i], sig) == 0 &&
+          (n->host < 0 || sv->hosts[n->host].pid > 0) &&
+          !(parked && !n->parked)) {
+        c = n;
+        kept++;
+      }
+    }
+    if (!c) {
+      c = &gone[ng++];
+      c->host = fd >= 0 ? 0 : -1; /* only whether it's ours to wait for */
+    }
+    c->pid = pid;
+    c->pidfd = fd >= 0 ? adopt_pidfd(fd, pid) : -1;
+    c->started_ms = (long)ctui_wm_json_num(ctui_wm_json_get(o, "started"), 0);
+    c->crashes = (int)ctui_wm_json_num(ctui_wm_json_get(o, "crashes"), 0);
+    if (c->host >= 0 && c->pidfd < 0) {
+      c->pid = 0; /* gone during the exec: respawned below */
+    }
+  }
+  sigs_free(sigs, sv->child_count);
+  ctui_logf(E_INF,
+            "[CTUI_WM:SUPER] - re-exec: took over %d of %d zone(s), stopping "
+            "%d zone(s) and %d shared kitty(s) the config dropped\n",
+            kept, sv->child_count, ng, ngh);
+  stop_running(gone, ng, gone_hosts, ngh);
+  free(gone);
+  free(gone_hosts);
+
+  for (int i = 0; i < sv->host_count; i++) {
+    if (!sv->hosts[i].pid) {
+      host_spawn(sv, &sv->hosts[i]);
+    }
+  }
+  for (int i = 0; i < sv->child_count; i++) {
+    if (!sv->children[i].pid && !sv->children[i].parked) {
+      ctui_wm_super_spawn(sv, &sv->children[i]);
+    }
+  }
+  /* whatever exited while the old binary was handing over */
+  ctui_wm_super_reap(sv);
+  return sv->child_count;
+}
+
+/* whether pid is a `ctui-wm zone` running another binary than ours (self:
+ * our own, stat()ed through /proc/self/exe, which follows even a deleted
+ * one) */
+static int stale_zone(pid_t pid, const struct stat *self) {
+  char path[64], cmd[256];
+  snprintf(path, sizeof path, "/proc/%d/cmdline", (int)pid);
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  ssize_t n = fd >= 0 ? read(fd, cmd, sizeof cmd - 1) : -1;
+  if (fd >= 0) {
+    close(fd);
+  }
+  if (n <= 0) {
+    return 0;
+  }
+  cmd[n] = '\0';
+  const char *sub = cmd + strlen(cmd) + 1; /* argv[1] */
+  struct stat st;
+  snprintf(path, sizeof path, "/proc/%d/exe", (int)pid);
+  return sub < cmd + n && strcmp(sub, "zone") == 0 && stat(path, &st) == 0 &&
+         (st.st_ino != self->st_ino || st.st_dev != self->st_dev);
+}
+
+/* SIGUSR2s every zone process in k's kitty that runs an old binary */
+static int upgrade_kitty(const CTUI_WM_KITTY *k, const struct stat *self) {
+  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(k);
+  int n = 0;
+  for (int o = 0; ls && o < ls->count; o++) {
+    const CTUI_WM_JSON *tabs = ctui_wm_json_get(&ls->items[o], "tabs");
+    for (int t = 0; tabs && t < tabs->count; t++) {
+      const CTUI_WM_JSON *wins = ctui_wm_json_get(&tabs->items[t], "windows");
+      for (int w = 0; wins && w < wins->count; w++) {
+        pid_t pid = (pid_t)ctui_wm_json_num(
+            ctui_wm_json_get(&wins->items[w], "pid"), -1);
+        if (pid > 0 && stale_zone(pid, self) && kill(pid, SIGUSR2) == 0) {
+          n++;
+        }
+      }
+    }
+  }
+  ctui_wm_json_free(ls);
+  return n;
+}
+
+void ctui_wm_super_upgrade_zones(SUPER *sv) {
+  struct stat self;
+  if (stat("/proc/self/exe", &self) != 0) {
+    return;
+  }
+  int n = 0;
+  for (int i = 0; i < sv->child_count; i++) {
+    const CHILD *c = &sv->children[i];
+    if (c->pid <= 0) {
+      continue;
+    }
+    if (c->host >= 0) {
+      n += stale_zone(c->pid, &self) && kill(c->pid, SIGUSR2) == 0;
+      continue;
+    }
+    /* a kitty of its own: the zone and, in a terminal zone, every tab's
+     * strip are its windows */
+    CTUI_WM_KITTY k = {0};
+    const char *sock = ctui_wm_zone_socket(c->screen, c->zone);
+    if (strlen(sock) < sizeof k.path) {
+      snprintf(k.path, sizeof k.path, "%s", sock);
+      n += upgrade_kitty(&k, &self);
+    }
+  }
+  ctui_logf(E_INF, "[CTUI_WM:SUPER] - told %d zone process(es) to re-exec\n",
+            n);
+}
+
+int ctui_wm_super_binary_changed(const SUPER *sv) {
+  struct stat running, installed;
+  return stat("/proc/self/exe", &running) == 0 &&
+         stat(sv->self_exe, &installed) == 0 &&
+         (running.st_ino != installed.st_ino ||
+          running.st_dev != installed.st_dev);
 }

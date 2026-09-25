@@ -15,7 +15,7 @@ and what it needs on the system. The config keys are also listed in
 | section | what it does | needs |
 |---|---|---|
 | `notifications` | notification server, popups, history | session bus |
-| `tray` | system tray host, item menus | session bus; `kiconfinder6`, `rsvg-convert` for icons |
+| `tray` | system tray host, item menus | session bus; `rsvg-convert` for SVG icons |
 | `osd` | volume/brightness/layout OSD | session bus; plasmashell's unit stopped |
 | `windows` | window list via a KWin script | KWin on the session bus |
 | `media` | MPRIS players | session bus |
@@ -143,18 +143,27 @@ icons. The supervisor resolves each icon once and caches a PNG under
 `$XDG_CACHE_HOME/ctui-wm/icons`:
 
 - a tray item's pixmap is written as a PNG;
-- an icon name is looked up in the item's own icon directory, then with
-  `kiconfinder6`, which follows your icon theme; an absolute path is
-  used as is;
+- an icon name is looked up in the item's own icon directory, then in
+  your icon theme (below); an absolute path is used as is;
 - a window's `.desktop` file (its `desktopFileName`, else its class)
   names its icon.
 
 SVGs are rendered at 64 px by `rsvg-convert`, with a stylesheet that
 gives shapes without a color of their own a light one, so symbolic icons
 show on a dark panel. The zones hand the PNG to kitty, which draws it in
-two text cells. Without kitty's graphics, `kiconfinder6` or
-`rsvg-convert`, the widgets show text instead. Converted SVGs stay in
+two text cells. Without kitty's graphics or an icon (or `rsvg-convert`
+for an SVG one), the widgets show text instead. Converted SVGs stay in
 the cache and are reused while the source file is unchanged.
+
+The icon theme is KDE's (`[Icons] Theme` in `~/.config/kdeglobals`, or
+Plasma's defaults in `~/.config/kdedefaults/kdeglobals`), else GTK's
+(`gtk-icon-theme-name` in `~/.config/gtk-3.0/settings.ini`, then
+`gtk-4.0`), else `hicolor`. Names are resolved the way the freedesktop
+icon theme specification says, like KDE does: the theme at about 64 px,
+the themes it inherits, `hicolor` last, then `/usr/share/pixmaps`. A name
+a theme lacks is tried without its last `-part` in that theme before the
+next one (`audio-volume-high-symbolic`, then `audio-volume-high`). Check
+a name with `ctui-wm icon NAME`.
 
 ## osd
 
@@ -174,6 +183,17 @@ line of text, bottom center on `screen`, and hides it after `timeout`.
 | `fg`, `bg` | color | `default` | |
 | `bar_fg` | color | `cyan` | the bar's filled part |
 | `dim_fg` | color | `default` | the bar's empty part |
+| `volume` | bool | on unless `$XDG_CURRENT_DESKTOP` says KDE | show volume changes without being asked |
+
+Outside KDE nothing calls `org.kde.osdService`. With `volume` on (the
+default there) and the `volume` service running, the supervisor shows the
+OSD itself whenever the default output's volume or mute changes, and the
+same for the default input (`Microphone`). The change can come from
+anywhere, so media keys bound to `wpctl` or `pactl` in the compositor get
+an OSD too. Changes made from a `volume` widget don't show it (the widget
+already does), and neither does switching to another default device. On
+KDE it's off by default, since plasma-pa already asks for the OSD on
+volume keys.
 
 Because the name is plasmashell's own, ctui-wm only takes it while
 `plasma-plasmashell.service` is down, and lets go the moment the unit
@@ -271,10 +291,16 @@ kded6, which runs without plasmashell).
 - powerdevil (session bus): the "block sleep and screen locking" switch
   (`PolicyAgent.AddInhibition`), what else blocks sleep, and monitor
   brightness (`org.kde.ScreenBrightness`: a laptop backlight, KWin's
-  dimming or DDC/CI for external monitors).
+  dimming or DDC/CI for external monitors);
+- without powerdevil (outside KDE), logind (system bus) holds the block
+  instead: an `Inhibit("sleep:idle", ..., "block")` inhibitor, as
+  `systemd-inhibit --list` shows it. What else blocks sleep or idle is
+  read from logind every 10 seconds. The switch then keeps the machine
+  from sleeping; whether it also keeps the screen from locking depends on
+  whatever handles idle honouring logind's idle inhibitors.
 
 ctui-wm's sleep block lasts while the supervisor runs, and is asked for
-again if powerdevil restarts. Each holder's block is its own: the machine
+again if powerdevil restarts (or taken over by logind if it goes away). Each holder's block is its own: the machine
 stays awake while any is held. Low-battery notifications and the
 critical action stay with powerdevil, which runs without plasmashell. No
 keys.
@@ -297,9 +323,13 @@ ejects a disc).
 | key | type | default | meaning |
 |---|---|---|---|
 | `all` | bool | `false` | also list the filesystems on fixed disks, except the ones the system mounted (anything mounted outside `/run/media` and `/media`, like `/`) |
+| `automount` | bool | `false` | mount a drive's filesystems when it's plugged in |
 
-- Mounting on plug-in stays with kded6's device automounter, which runs
-  without plasmashell.
+- Mounting on plug-in: with `automount`, the supervisor mounts every
+  unmounted filesystem of a drive plugged in while it runs (not the ones
+  there at start), the way you would with a click. On KDE, kded6's device
+  automounter can do it instead (it runs without plasmashell); don't
+  switch both on, or the second one fails with "already mounted".
 - polkit asks for a password where udisks needs one (mounting a fixed
   disk does), through Plasma's agent.
 - Encrypted (LUKS) volumes and phones (MTP) aren't handled.

@@ -60,7 +60,11 @@ it. With `-v`, the zones and popups log fully too.
 - With no zone on any connected output it says `no zones to run on the
   connected outputs` and keeps running (the services still work; a
   reload may add zones).
-- SIGHUP re-reads the config (see [config](config.md#reloading)).
+- SIGHUP re-reads the config (see [config](config.md#reloading)). If the
+  binary it was started from has been replaced since (`make install`),
+  SIGHUP upgrades it in place instead, like SIGUSR2.
+- SIGUSR2 re-executes the binary without stopping any zone: see
+  [upgrading in place](#upgrading-in-place).
 - SIGTERM or SIGINT shut it down: every zone and shared kitty gets
   SIGTERM, whatever is left after 3 seconds SIGKILL. The KWin script is
   unloaded, the clipboard history saved.
@@ -75,10 +79,45 @@ of `graphical-session.target`):
 ```sh
 systemctl --user daemon-reload
 systemctl --user start ctui-wm
-systemctl --user reload ctui-wm     # SIGHUP: re-read the config
+systemctl --user reload ctui-wm     # SIGHUP: re-read the config, or
+                                    # switch to a newly installed binary
 systemctl --user stop ctui-wm
 journalctl --user -u ctui-wm        # stderr, including launched apps' stderr
 ```
+
+### Upgrading in place
+
+After `make install`, run `systemctl --user reload ctui-wm`. The
+supervisor sees that `~/.local/bin/ctui-wm` is a different file now and
+re-executes it. Your terminal zones keep their kitty and every shell
+in them:
+
+1. It runs `ctui-wm check` with the new binary first. If that fails (a
+   broken build, or a config with errors), it logs
+   `re-exec: ... check failed, keeping the running binary` and carries on
+   with the old one.
+2. It stops its services, then replaces itself with the new binary. The
+   process ID stays the same, so systemd doesn't notice and the zones'
+   kittys stay its children. The zones' process IDs go to the new binary.
+3. The new binary reads the config and keeps every zone that the config
+   still describes the same way, as a reload would. Zones that changed
+   restart, and zones that were removed stop.
+4. Every zone process and tab strip still running the old binary gets
+   SIGUSR2 and re-executes itself in its own window. The window doesn't
+   close: a strip stays in its tab.
+
+What you notice: the widgets redraw once. For about a second the bus
+names are free (notifications, the tray watcher, plasmashell's name and
+shortcuts). Widgets reconnect to the hub within 2 seconds. The
+notification history starts over. The clipboard history is saved first
+and survives. Open popups keep running the old binary until they close.
+
+`kill -USR2 <pid>` re-executes the supervisor even if the binary hasn't
+changed. A ctui-wm older than this feature dies from SIGUSR2, so the
+first upgrade to it needs a normal restart.
+
+`systemctl --user restart ctui-wm` still stops everything, including
+terminal zones and their shells.
 
 ## check
 
@@ -99,7 +138,7 @@ Exit status 0 if the config is fine, 1 otherwise.
 Only zones on connected outputs are built, and a screen's `backdrop`
 isn't. `art` images are converted into the cache as a zone would. It
 creates the runtime and state directories if they are missing, and asks
-`kscreen-doctor` for the sizes of screens without a `"size"`.
+the compositor for the sizes of screens without a `"size"`.
 
 ## zone
 
@@ -165,6 +204,18 @@ systemd scope of its own (named after `--app`), so stopping the service
 doesn't kill what it started. Exits with COMMAND's status (128 + the
 signal if it was killed), 2 for a usage error. Details in
 [launcher](launcher.md#ctui-wm-run).
+
+## icon
+
+```sh
+ctui-wm icon [--theme=NAME] [--size=PX] NAME...
+```
+
+Prints the file each icon name resolves to, one per line, the way the
+tray, window list, tasks row and launcher look them up (see
+[icons](services.md#icons)): your icon theme unless `--theme` names
+another, at 64 px unless `--size` says otherwise. Exit status 1 if any
+name wasn't found (reported on stderr).
 
 ## docs
 

@@ -139,6 +139,7 @@ void ctui_wm_super_volume_send(SUPER *sv, int client) {
 }
 
 static void volume_changed(CTUI_WM_VOLUME *v, void *userdata) {
+  ctui_wm_super_osd_volume(userdata);
   (void)v;
   ctui_wm_super_volume_send(userdata, -1);
 }
@@ -165,6 +166,7 @@ void ctui_wm_super_volume_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg) {
   (void)client;
   if (sv->volume_on) {
+    sv->volume_cmd_at = ctui_wm_super_now_ms();
     ctui_wm_volume_command(
         &sv->volume, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
         ctui_wm_json_str(ctui_wm_json_get(msg, "kind"), ""),

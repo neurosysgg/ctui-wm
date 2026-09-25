@@ -2,7 +2,9 @@
 # ~/.config/systemd/user/; then:
 #   systemctl --user daemon-reload
 #   systemctl --user start ctui-wm      # try it alongside plasmashell
-#   systemctl --user reload ctui-wm     # re-read config.json (SIGHUP)
+#   systemctl --user reload ctui-wm     # re-read config.json (SIGHUP);
+#                                       # after `make install`: re-exec the
+#                                       # new binary, zones kept
 # `ctui-wm-session plasma|ctui-wm` switches between it and plasmashell
 # (docs/cutover.md).
 [Unit]

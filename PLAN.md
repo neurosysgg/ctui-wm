@@ -17,7 +17,7 @@ vs. DESIGN.md" at the bottom.
 | 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
-| 8 de-KDE | planned (session 18, 2026-09-24): survey of every KDE dependency and its generic replacement, see "Phase 8" below. Starts after phase 7 |
+| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, not live yet (the running supervisor predates re-exec: one last restart needed). See the "Phase 8: ..." sections |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
 Makefile doesn't link `-lm`, which ctui's border widget has needed
@@ -487,9 +487,12 @@ non-systemd distros) is a build flag away. Replaceable: `notify-send`
 on the apps index), `rsvg-convert` (PNG-only fallback). Optional:
 `curl`, `magick`.
 
-**Order:**
-1. Cheap swaps: outputs, icons, OSD triggers, logind inhibit,
-   automount. Each keeps the KDE path where KDE provides it.
+**Order** (triaged session 22: in-place upgrades first, since every later
+item needs live tests and a restart kills the user's terminal zone):
+0. In-place upgrades (re-exec keeping zones): **done** session 22.
+1. Cheap swaps, **all done** session 22: outputs (with hotplug), icons,
+   OSD triggers, logind inhibit, automount. Each keeps the KDE path where KDE
+   provides it.
 2. Agents: NM secrets, bluez, polkit.
 3. Toplevel backend seam (kwin | wlr) + a nested labwc/sway session;
    re-check the layer-shell findings there. Per-compositor keybind
@@ -657,6 +660,21 @@ leftovers incl. widget popups (see "Session 21: docs-pass leftovers").
 **Next**: verify the widget popups live, then the phase-7 bench
 (done as a live snapshot instead, see "Resource usage"), then phase 8 (de-KDE), and real-use
 fixes as they come (Next steps 2, the docs leftovers).
+
+Session 22: **phase 8 started**. In-place upgrades (see "Phase 8:
+in-place upgrades") and outputs over Wayland with hotplug (see "Phase 8:
+outputs"). Verified on a private bus and a nested KWin, **not yet live**:
+the running supervisor predates re-exec, so the user has to restart it
+once (`make install && systemctl --user restart ctui-wm` -- kills the main
+zone and this chat). **Next session starts with**: check the live re-exec
+(`make install && systemctl --user reload ctui-wm` from inside the main
+zone: tabs, shells and this chat survive; journal/`ctui.log` show
+`re-exec`), Meta/Meta+V/OSD still work after it (plasma.c re-registers
+kglobalaccel), icons still showing in tray/window list/tasks/launcher
+(now our own lookup), then phase 8 step 2: the agents (NM secrets, bluez
+pairing, polkit -- polkit is security-sensitive, plan it with the user).
+Session 22 also did the rest of step 1: icons, logind sleep block,
+automount (opt-in), OSD volume triggers outside KDE (see their sections).
 
 Session 19 (before phase 7): **widget zones share one kitty** (see
 "Shared kitty for widget zones" below, and "Resource usage"): 8 zones
@@ -2026,6 +2044,185 @@ and `map`s are per kitty). Measured before building it (a hidden host +
   fd was never read and the zone spun at 100% CPU (1.5 GB of `-v` log in
   a minute). Now 32, and a connection past the limit stays offline
   instead of spinning.
+
+### Phase 8: in-place upgrades (session 22)
+
+The user's ask: pick up new binaries without tearing down the main
+terminal zone (a Claude Code session may run in it). Built as a re-exec,
+not as adopting orphans after a restart: `execve` keeps the pid, so
+systemd sees nothing and the zones' kittys (`kitten panel`s, hosts) stay
+our children -- only the bookkeeping has to cross.
+
+- **Triggers** (super.c): SIGUSR2 always; SIGHUP when the file at
+  `self_exe` is another inode than `/proc/self/exe`
+  (`ctui_wm_super_binary_changed()`), else SIGHUP stays a reload. So
+  `make install && systemctl --user reload ctui-wm` upgrades.
+- **Gate**: `self_exe check --config=...` must exit 0 first
+  (`binary_ok()`, 10 s timeout); else logged and nothing happens. A
+  broken build or config can't take the zones down with it.
+- **Handoff** (super_zones.c): JSON in a memfd passed as `--handoff=FD`
+  (hidden super-mode flag): hosts (pid, options, ready/started/crashes),
+  zones (pid, pidfd, started, crashes, parked, **signature**), known
+  outputs. The pidfds and the memfd get FD_CLOEXEC cleared; everything else
+  is marked CLOEXEC by `close_range(3, ~0, CLOSE_RANGE_CLOEXEC)` (helper
+  pipes would otherwise keep pactl & co. alive forever). Services stop
+  first (`services_stop()`, the old shutdown teardown, now also used at
+  exit): bus names released, KWin script unloaded, clipboard saved, hub
+  closed. If `execv` fails, the hub and services come back (`apply_all`)
+  and the loop skips that round's stale pollfds.
+- **Signatures** replace `same_zone()`: `child_sig()` = screen/zone +
+  full launch argv + content (`ctui_wm_json_write()`, new in json.c) +
+  host options (shared) + the screen's zone rects (backdrop). Reload
+  compares old vs new signatures; the re-exec'd binary compares its own
+  against the handed-over ones (`ctui_wm_super_adopt_all()`: hosts matched
+  by options, zones by signature; unmatched ones stopped with
+  `stop_running()`, missing ones spawned, then a reap for exits during
+  the exec). A changed argv format between versions just restarts zones.
+- **Zones follow** (`ctui_wm_super_upgrade_zones()`): every zone process
+  whose `/proc/PID/cmdline` is `... zone ...` and whose `/proc/PID/exe`
+  inode differs from ours gets SIGUSR2 -- shared zones by pid, own
+  kittys' windows via `ls` (so every tab strip too). zone.c: SIGUSR2 ->
+  self-pipe -> `ctui_app_quit()`; main.c then `execv`s the path read from
+  `/proc/self/exe` at start (not "(deleted)") with the same argv, SIGUSR1
+  and SIGUSR2 set to SIG_IGN first (ignored dispositions survive exec,
+  handlers don't: the watcher nudges strips with SIGUSR1). Same pid, pty
+  and kitty window: a strip stays in its tab.
+- Verified with a private-bus supervisor on DP-1 (terminal zone with two
+  tabs, a shared clock, an own-kitty notifications zone): rebuild + SIGHUP
+  -> same supervisor pid, 3/3 zones taken over, 4 zone processes (2
+  strips) re-exec'd onto the new inode, shells untouched, clock ticking,
+  a notify-send lands in the widget. Repeated SIGUSR2: fds stay at 9-10,
+  no leaked children. Config edits across a re-exec apply like a reload
+  (dropped zone stopped, edited one restarted, terminal kept). A broken
+  config: refused, old binary keeps running.
+- Costs: bus names free for ~1 s; widgets reconnect within 2 s (hubconn
+  retry); **the notification history is lost** (could go into the
+  handoff); open popups stay on the old binary until they close.
+- **The running live supervisor predates this**: SIGUSR2 would kill it
+  (default action), and its SIGHUP only reloads. One more real restart
+  (`make install && systemctl --user restart ctui-wm`, the user's call:
+  it kills this chat) and later upgrades are reloads.
+- Not covered: a supervisor *crash* (or `systemctl restart`) still takes
+  the zones down (Restart=on-failure stops the cgroup). Possible later:
+  `KillMode=process` + the handoff written to `$XDG_RUNTIME_DIR` on every
+  change + adopting non-children by pidfd (own kittys too).
+
+### Phase 8: outputs over Wayland + hotplug (session 22)
+
+- `outputs.c`: `wl_output` (bound at v4 for the connector name; older:
+  name from xdg-output) + `zxdg_output_manager_v1` v3 (logical size),
+  two roundtrips. Size = xdg logical size; scale = current mode (swapped
+  for 90/270 transforms) / logical width, **snapped to n/120**
+  (wp-fractional-scale steps: the logical size is rounded, 3840/2648 =
+  1.45015 but kitty draws at 1.45). Without xdg-output: mode / integer
+  scale. `kscreen-doctor -j` only if Wayland gives nothing. Checked on the
+  live session: identical rects to the kscreen code for both monitors
+  (HDMI-A-1 2648x1490 @ 1.45). Makefile: protocol glue generated by
+  pattern rules from `WL_XML` (ext-data-control + xdg-output).
+- **Watcher** (`CTUI_WM_OUTPUTS_WATCH`, its own connection in the
+  supervisor, opened in `apply_all`, closed in `services_stop`): reports a
+  change when the text "name WxH@scale, ..." differs from the last
+  reported; the supervisor reloads the zones 1 s later
+  (`outputs_reload_at`, bursts coalesce) with `ctui_wm_super_reload()`:
+  that re-reads the config file too, but doesn't re-apply services.
+- **Found on a nested `kwin_wayland --virtual --output-count 2`** (a
+  private bus, a KWin script listing `workspace.stackingOrder` with
+  `QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES=js=true`; outputs toggled with
+  `WAYLAND_DISPLAY=wl-... kscreen-doctor output.Virtual-1.disable`): when
+  an output goes, KWin moves its layer surfaces to another output at their
+  old coordinates (off-screen, invisible) and kitty lives on; when it
+  comes back, KWin closes the surface, and kitty closes the OS window --
+  with a running program it opens its "Are you sure you want to close
+  this OS Window?" ask in a window nobody sees. So a terminal zone's shells
+  can't survive a replug, but can outlive the absence.
+- **Policy**: unplug -> widget zones stop (a parked `reserve` dock could
+  shrink another output's work area), terminal zones are **parked**
+  (`CHILD.parked`: kept running, resolved against the output's last known
+  size `sv->known[]`, never respawned, not a launcher/overlay target).
+  Replug -> parked zones restart (reload never keeps a parked zone into an
+  unparked plan), the rest start. Resolution/scale/rotation change ->
+  that screen's zones restart (signatures differ). Parking survives a
+  re-exec (`parked` + `known` in the handoff). Verified on the nested
+  KWin: unplug stops the clock, keeps the terminal (shell pid unchanged),
+  re-exec while parked keeps it, replug restarts it and starts the clock.
+- Idea for real survival across a replug: move the terminal zone's tabs
+  into a parking os-panel of the same kitty on unplug (`detach-tab`), and
+  back into a new os-panel on replug.
+
+### Phase 8: icons without kiconfinder6 (session 22)
+
+- `src/icontheme.c`: the freedesktop Icon Theme Spec in C. Base dirs
+  `~/.icons`, `$XDG_DATA_HOME/icons`, `$XDG_DATA_DIRS/*/icons`,
+  `/usr/share/pixmaps`; index.theme parsed in one pass per theme and
+  cached per lookup (the user's theme has 170 directories; the first draft
+  re-read the file per key); exact-size scale-1 directory first, else the
+  spec's DirectorySizeDistance minimum; png > svg > xpm. Two deliberate
+  KDE-isms (verified against `kiconfinder6` over all 199 `Icon=` names on
+  this machine: 180 identical, the rest size picks where we ask 64 px and
+  it asks 48, spec-correct): the **dash fallback runs inside each theme**
+  before the next (a theme's `jetbrains-clion` beats hicolor's exact
+  `jetbrains-clion-<uuid>`, `office-chart-line-symbolic` -> the theme's
+  `office-chart-line`), and **hicolor is searched last** even when a theme
+  lists it early in Inherits (MacTahoe: `Inherits=...,hicolor,breeze`).
+- Theme: kdeglobals `[Icons] Theme`, kdedefaults/kdeglobals (the user's
+  comes from there), GTK 3/4 settings.ini, hicolor. No config key (add
+  `"icons": {"theme"}` if someone wants a different one for the bar).
+- `icons.c`: the lookup child resolves in C after fork (item theme path
+  search, desktop `Icon=`, names, lowercase class); `sh -c` only runs the
+  SVG -> PNG step (rsvg-convert). `ctui-wm icon [--theme] [--size] NAME`
+  for debugging. Tests: `tests/icontheme_test.c` (22, a fake theme tree +
+  the lookup child end to end). Checked for real: firefox, dolphin, kitty,
+  steam, audio-volume-high-symbolic, nm-signal-75 all render from the
+  MacTahoe theme through the cache.
+
+### Phase 8: the sleep block through logind (session 22)
+
+- battery.c: powerdevil's PolicyAgent stays the path while it's on the
+  bus (it also stops screen locking on KDE). Once GetNameOwner says it's
+  missing, or it leaves, `logind_start()`: our block = `Inhibit("sleep:idle",
+  "ctui-wm", reason, "block")` on the system bus, the returned fd dup'd
+  (`F_DUPFD_CLOEXEC`) and held until switched off (closing it releases;
+  a re-exec closes it too, as the powerdevil block ends with the bus
+  connection). Others: `ListInhibitors` polled every 10 s
+  (`ctui_wm_battery_next_ms/_tick` in the main loop; logind has no signal
+  for it), blocking ones whose what has sleep/idle, ours skipped by pid.
+  powerdevil appearing takes the block back (fd closed, AddInhibition).
+  `block.available` = powerdevil there or known missing.
+- Verified: supervisor on a private session bus (no powerdevil) + the real
+  system bus: switch on -> `systemd-inhibit --list` shows `ctui-wm ...
+  sleep:idle block`, off -> gone; a `systemd-inhibit --who=cwt-probe`
+  showed up in the widget within the poll.
+
+### Phase 8: automount (session 22)
+
+- `"devices": {"automount": true}` (default off: the user's KDE
+  automounter is off, their ISO stick stays unmounted on purpose; on KDE
+  kded6 can do it and two automounters make the second fail "already
+  mounted"). super_devices.c `automount()`: the drives
+  `ctui_wm_devices_take_plugged()` reports (the plug-in note's source:
+  only volumes appearing after the initial load) get each shown,
+  unmounted filesystem mounted through `ctui_wm_devices_command("mount")`
+  (paths copied first: the call changes the store and re-enters
+  dev_notes_update). Verified with `tools/udisks_fake.py`: safely remove
+  the stick, SIGUSR2 replug -> only the unmounted sdc2 gets `Mount`.
+
+### Phase 8: OSD without being asked (session 22)
+
+- Outside KDE nothing calls `org.kde.osdService`. `"osd": {"volume":
+  bool}`, default = on unless `$XDG_CURRENT_DESKTOP` contains KDE
+  (plasma-pa asks there). `ctui_wm_super_osd_volume()` (super_notify.c),
+  run from the volume store's changed callback: the default sink's and
+  source's level (0 while muted) vs. the last seen (`sv->osd_seen[]`);
+  a change on the same device -> `ctui_wm_osd_call("volumeChanged" /
+  "microphoneVolumeChanged")`, the same path as a DBus call. Not for a
+  new default device, the first snapshot, or within 1.5 s of a widget's
+  volume command (`volume_cmd_at`). Media keys on another compositor just
+  need to run wpctl/pactl.
+- Verified on a private session bus without XDG_CURRENT_DESKTOP: `pactl
+  set-sink-volume +1%` -> the OSD popup (`Volume ███ 100%`); the same
+  change through the hub (a widget's command) -> no popup.
+- Brightness isn't covered (off KDE there's no brightness backend yet:
+  logind SetBrightness / DDC is the "Brightness" row of the survey).
 
 ### Still open / parked
 

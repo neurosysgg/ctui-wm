@@ -4,7 +4,9 @@
 #include "icons.h"
 
 #include "ctui.h"
+#include "icontheme.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -17,42 +19,16 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-/* $1 kind ("name"/"app"), $2 name or app, $3 theme path or class, $4 the
- * cache, $5 the stylesheet. Prints the PNG's path, or nothing. */
+/* $1 the icon file found, $2 the cache, $3 the stylesheet. Prints the PNG
+ * to use: the file itself, or an SVG rendered into the cache (kept while
+ * it's newer than the SVG). Other formats: nothing */
 static const char CTUI_WM_ICONS_SCRIPT[] =
-    "find_icon() {\n"
-    "  case \"$1\" in /*) [ -f \"$1\" ] && { echo \"$1\"; return; };; esac\n"
-    "  if [ -n \"$2\" ] && [ -d \"$2\" ]; then\n"
-    "    f=$(find \"$2\" \\( -name \"$1.png\" -o -name \"$1.svg\" -o -name "
-    "\"$1.svgz\" \\) 2>/dev/null | head -n1)\n"
-    "    [ -n \"$f\" ] && { echo \"$f\"; return; }\n"
-    "  fi\n"
-    "  kiconfinder6 \"$1\" 2>/dev/null\n"
-    "}\n"
-    "p=\n"
-    "if [ \"$1\" = app ]; then\n"
-    "  icon=\n"
-    "  for d in \"${XDG_DATA_HOME:-$HOME/.local/share}\" $(printf %s "
-    "\"${XDG_DATA_DIRS:-/usr/local/share:/usr/share}\" | tr : ' '); do\n"
-    "    for n in \"$2\" \"$3\"; do\n"
-    "      f=\"$d/applications/$n.desktop\"\n"
-    "      [ -n \"$n\" ] && [ -f \"$f\" ] && { icon=$(grep -m1 '^Icon=' "
-    "\"$f\" | cut -d= -f2-); break 2; }\n"
-    "    done\n"
-    "  done\n"
-    "  for n in \"$icon\" \"$2\" \"$3\" \"$(printf %s \"$3\" | tr A-Z "
-    "a-z)\"; do\n"
-    "    [ -n \"$n\" ] && p=$(find_icon \"$n\") && [ -n \"$p\" ] && break\n"
-    "  done\n"
-    "else\n"
-    "  p=$(find_icon \"$2\" \"$3\")\n"
-    "fi\n"
-    "case \"$p\" in\n"
-    "  *.png) echo \"$p\" ;;\n"
+    "case \"$1\" in\n"
+    "  *.png) echo \"$1\" ;;\n"
     "  *.svg|*.svgz)\n"
-    "    o=\"$4/$(printf %s \"$p\" | md5sum | cut -c1-16).png\"\n"
-    "    { [ \"$o\" -nt \"$p\" ] || rsvg-convert -s \"$5\" -w 64 -h 64 -a "
-    "-o \"$o\" \"$p\"; } && echo \"$o\" ;;\n"
+    "    o=\"$2/$(printf %s \"$1\" | md5sum | cut -c1-16).png\"\n"
+    "    { [ \"$o\" -nt \"$1\" ] || rsvg-convert -s \"$3\" -w 64 -h 64 -a "
+    "-o \"$o\" \"$1\"; } && echo \"$o\" ;;\n"
     "esac\n";
 
 /* a light fill/color for whatever doesn't set its own */
@@ -133,6 +109,116 @@ static CTUI_WM_ICON *add(CTUI_WM_ICONS *ic, const char *key, const char *path) {
 }
 
 /* keys are "kind\tA\tB": the script's arguments */
+static int is_file(const char *path) {
+  struct stat st;
+  return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+/* name.png/.svg/.svgz anywhere under dir (a tray item's IconThemePath, a
+ * small tree), depth-limited */
+static int find_under(const char *dir, const char *name, int depth, char *out,
+                      size_t cap) {
+  static const char *const exts[] = {"png", "svg", "svgz"};
+  for (size_t e = 0; e < sizeof exts / sizeof *exts; e++) {
+    snprintf(out, cap, "%s/%s.%s", dir, name, exts[e]);
+    if (is_file(out)) {
+      return 1;
+    }
+  }
+  DIR *d = depth > 0 ? opendir(dir) : NULL;
+  struct dirent *de;
+  int found = 0;
+  while (d && !found && (de = readdir(d))) {
+    if (de->d_name[0] == '.') {
+      continue;
+    }
+    char sub[4096];
+    struct stat st;
+    snprintf(sub, sizeof sub, "%s/%s", dir, de->d_name);
+    if (stat(sub, &st) == 0 && S_ISDIR(st.st_mode)) {
+      found = find_under(sub, name, depth - 1, out, cap);
+    }
+  }
+  if (d) {
+    closedir(d);
+  }
+  return found;
+}
+
+/* an icon name (or absolute path) to a file: the item's own dir first, then
+ * the icon theme */
+static int find_icon(const char *name, const char *theme_path, char *out,
+                     size_t cap) {
+  if (name[0] == '/') {
+    snprintf(out, cap, "%s", name);
+    return is_file(out);
+  }
+  if (theme_path && *theme_path && find_under(theme_path, name, 4, out, cap)) {
+    return 1;
+  }
+  return ctui_wm_icontheme_find(NULL, name, 64, out, cap) == 0;
+}
+
+/* the Icon= of app.desktop, from the first data dir that has it */
+static int desktop_icon(const char *app, char *out, size_t cap) {
+  const char *home = getenv("HOME"), *data = getenv("XDG_DATA_HOME");
+  const char *dirs = getenv("XDG_DATA_DIRS");
+  CTUI_WM_BUF list = {0};
+  if (data && *data) {
+    ctui_wm_buf_printf(&list, "%s", data);
+  } else {
+    ctui_wm_buf_printf(&list, "%s/.local/share", home ? home : "");
+  }
+  ctui_wm_buf_printf(&list, ":%s",
+                     dirs && *dirs ? dirs : "/usr/local/share:/usr/share");
+  int found = 0;
+  for (char *save = NULL, *d = strtok_r(list.s, ":", &save); d && !found;
+       d = strtok_r(NULL, ":", &save)) {
+    char path[4096];
+    snprintf(path, sizeof path, "%s/applications/%s.desktop", d, app);
+    FILE *f = fopen(path, "r");
+    char line[1024];
+    while (f && !found && fgets(line, sizeof line, f)) {
+      if (strncmp(line, "Icon=", 5) == 0) {
+        line[strcspn(line, "\r\n")] = '\0';
+        snprintf(out, cap, "%s", line + 5);
+        found = out[0] != '\0';
+      }
+    }
+    if (f) {
+      fclose(f);
+    }
+  }
+  free(list.s);
+  return found;
+}
+
+/* the lookup itself, in the child: kind "name" (a: icon name, b: theme
+ * path) or "app" (a: desktop file name, b: window class) */
+static int resolve(const char *kind, const char *a, const char *b, char *out,
+                   size_t cap) {
+  if (strcmp(kind, "app") != 0) {
+    return find_icon(a, b, out, cap);
+  }
+  char icon[512] = "", lower[256];
+  for (const char *n = a; n && !icon[0]; n = n == a ? b : NULL) {
+    if (n && *n) {
+      desktop_icon(n, icon, sizeof icon);
+    }
+  }
+  snprintf(lower, sizeof lower, "%s", b);
+  for (char *p = lower; *p; p++) {
+    *p = (char)(*p >= 'A' && *p <= 'Z' ? *p - 'A' + 'a' : *p);
+  }
+  const char *names[] = {icon, a, b, lower};
+  for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+    if (names[i][0] && find_icon(names[i], NULL, out, cap)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 static void start_next(CTUI_WM_ICONS *ic) {
   int next = -1;
   for (int i = 0; next < 0 && i < ic->count; i++) {
@@ -171,7 +257,11 @@ static void start_next(CTUI_WM_ICONS *ic) {
     dup2(null, 0);
     dup2(p[1], 1);
     dup2(null, 2);
-    execlp("sh", "sh", "-c", CTUI_WM_ICONS_SCRIPT, "sh", key, a, b, ic->dir,
+    char found[4096];
+    if (!resolve(key, a, b, found, sizeof found)) {
+      _exit(0);
+    }
+    execlp("sh", "sh", "-c", CTUI_WM_ICONS_SCRIPT, "sh", found, ic->dir,
            ic->css, (char *)NULL);
     _exit(127);
   }

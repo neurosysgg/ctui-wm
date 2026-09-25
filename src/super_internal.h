@@ -65,6 +65,10 @@ typedef struct {
   long started_ms;
   long respawn_at_ms; /* 0 = no respawn scheduled */
   int crashes;
+  /* its screen's monitor is gone. Only terminal zones are kept for that
+   * (their shells go on running); never respawned, restarted once the
+   * monitor is back (kitty loses the surface by then) */
+  int parked;
 } CHILD;
 
 /* a kitty the shared zones live in, as os-panels: a hidden `kitten panel`
@@ -131,6 +135,14 @@ typedef struct {
   CTUI_WM_OSD osd;
   int osd_on;
   long osd_not_before; /* like popup_not_before, for the OSD */
+  /* the OSD's own volume triggers: the default output's and input's level
+   * as last seen (valid = seen once), and when a widget last changed the
+   * volume (its own changes don't pop up the OSD) */
+  struct {
+    char name[256];
+    int value, valid;
+  } osd_seen[2];
+  long volume_cmd_at;
   /* plasmashell's name and shortcuts while it's gone (plasma.h): for the
    * OSD, the launcher and the clipboard popup */
   CTUI_WM_PLASMA plasma;
@@ -201,6 +213,14 @@ typedef struct {
     char key[200], closed_key[200];
     long launched_at, closed_at;
   } wpop;
+  /* monitors coming and going (outputs.h): a change reloads the zones once
+   * the compositor has settled, at outputs_reload_at */
+  CTUI_WM_OUTPUTS_WATCH *outputs;
+  long outputs_reload_at;
+  /* every output seen since start, as last seen: what a parked zone's rect
+   * stays resolved against */
+  CTUI_WM_OUTPUT known[16];
+  int known_count;
 } SUPER;
 
 /* each service's side of the supervisor: _apply starts/stops/retunes it to
@@ -243,6 +263,19 @@ int ctui_wm_super_start_all(SUPER *sv);
 void ctui_wm_super_stop_all(SUPER *sv);
 /* re-reads the config, restarting only the zones that changed */
 void ctui_wm_super_reload(SUPER *sv);
+/* re-exec (super.c): the running zones and hosts as JSON for the new
+ * binary (pids, pidfds, signatures), and the pidfds it has to keep open
+ * across the exec (appended to fds[*n..max)) */
+void ctui_wm_super_handoff_write(const SUPER *sv, CTUI_WM_BUF *b);
+void ctui_wm_super_handoff_fds(const SUPER *sv, int *fds, int max, int *n);
+/* start_all, but taking over the zones and hosts in handoff that the
+ * config still wants unchanged, and stopping the rest */
+int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff);
+/* SIGUSR2s every zone process (and tab strip) running another binary than
+ * ours: they re-exec themselves in place (zone.h) */
+void ctui_wm_super_upgrade_zones(SUPER *sv);
+/* whether the file we were started from is another binary by now */
+int ctui_wm_super_binary_changed(const SUPER *sv);
 /* the running zone screen/zone, or NULL */
 const CHILD *ctui_wm_super_find_child(const SUPER *sv, const char *screen,
                                       const char *zone);
@@ -275,6 +308,9 @@ void ctui_wm_super_popup_check(SUPER *sv);
 void ctui_wm_super_osd_apply(SUPER *sv);
 void ctui_wm_super_osd_send(SUPER *sv, int client);
 void ctui_wm_super_osd_check(SUPER *sv);
+/* after a volume change: shows it on the OSD unless someone else does
+ * (KDE) or a widget made it */
+void ctui_wm_super_osd_volume(SUPER *sv);
 /* standing in for plasmashell (plasma.h), after the services it serves */
 void ctui_wm_super_plasma_apply(SUPER *sv);
 

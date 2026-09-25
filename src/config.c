@@ -307,6 +307,7 @@ static int load_osd(CTUI_WM_OSD_CFG *oc, const CTUI_WM_JSON *v, char *err,
   }
   oc->enabled = 1;
   oc->settings = v;
+  oc->volume = ctui_wm_json_bool(ctui_wm_json_get(v, "volume"), -1);
   oc->screen = ctui_wm_json_str(ctui_wm_json_get(v, "screen"), NULL);
   const CTUI_WM_JSON *w = ctui_wm_json_get(v, "width");
   const CTUI_WM_JSON *m = ctui_wm_json_get(v, "margin");
@@ -534,6 +535,8 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
   }
   cfg->devices = devices != NULL;
   cfg->devices_all = ctui_wm_json_bool(ctui_wm_json_get(devices, "all"), 0);
+  cfg->devices_automount =
+      ctui_wm_json_bool(ctui_wm_json_get(devices, "automount"), 0);
   if (load_clipboard(&cfg->clipboard, ctui_wm_json_get(doc, "clipboard"), err,
                      err_cap)) {
     ctui_wm_config_free(cfg);

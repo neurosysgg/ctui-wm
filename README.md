@@ -11,10 +11,11 @@ See `PLAN.md` for the plan, recon findings and phase status, and
 
 ## Status
 
-Phases 1-6 of `PLAN.md` are done, and phase 7 (replacing plasmashell for
-real) is under way. A supervisor reads `config.json`, starts a surface
-per zone on every connected output, restarts crashed zones and reloads on
-SIGHUP. Widgets: `clock`, `label`, `text`, `column`/`row`, `terminal` (a
+Phases 1-7 of `PLAN.md` are done: ctui-wm replaces plasmashell. Phase 8
+(running without KDE) has started. A supervisor reads `config.json`,
+starts a surface per zone on every connected output, restarts crashed
+zones and reloads on SIGHUP. After `make install`, the same SIGHUP
+switches to the new binary in place, without closing any zone or shell. Widgets: `clock`, `label`, `text`, `column`/`row`, `terminal` (a
 multiplexer of real kitty windows), `windowlist`, `tasks`,
 `notifications`, `tray`, `media`, `volume`, `network`, `battery`,
 `bluetooth`, `devices`, `clipboard`, `weather`, `art`. Services: the
@@ -26,8 +27,8 @@ Alt+F1 and Meta+V shortcuts.
 Needs kitty, KWin, libsystemd (sd-bus), libwayland-client (plus
 `wayland-scanner` and wayland-protocols to build) and ctui, vendored as
 the `ctui/` submodule (`git clone --recursive`, or `git submodule update
---init`). Optional: `pactl`, `curl`, `kiconfinder6` + `rsvg-convert`
-(icons), `magick`, `zsh` ([docs/getting-started.md](docs/getting-started.md)).
+--init`). Optional: `pactl`, `curl`, `rsvg-convert` (SVG icons),
+`magick`, `zsh` ([docs/getting-started.md](docs/getting-started.md)).
 
 ## Build and try
 
@@ -42,7 +43,8 @@ make test                                # headless tests (ctui's ctui_test.h)
 `make install` puts the binary and `ctui-wm-session` in `~/.local/bin`,
 the manual in `~/.local/share/doc/ctui-wm`, and a systemd user unit in
 `~/.config/systemd/user/` (`systemctl --user start ctui-wm`, `reload`
-re-reads the config). Logs go to `ctui.log` files under
+re-reads the config or switches to a newly installed binary in place, see
+`docs/cli.md`). Logs go to `ctui.log` files under
 `~/.local/state/ctui-wm/` (the supervisor's, plus one directory per
 zone). Pass `-v` for full verbosity.
 

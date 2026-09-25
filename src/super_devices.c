@@ -72,13 +72,40 @@ static void dev_note_post(SUPER *sv, const char *drive) {
   sv->dev_notes[k].id = id;
 }
 
-/* after a udisks change: notes for what was plugged in, notes of drives
- * that are gone closed, and a pending "Open" carried out */
+/* "automount": mounts the unmounted filesystems of the drives just
+ * plugged in (their paths collected first: a mount call changes the
+ * store, which runs dev_notes_update() again) */
+static void automount(SUPER *sv, const char *const *drives, int n) {
+  char *paths[32];
+  int count = 0;
+  for (int i = 0; i < sv->devices.volume_count && count < 32; i++) {
+    const CTUI_WM_DEV_VOLUME *v = &sv->devices.volumes[i];
+    for (int d = 0; d < n; d++) {
+      if (strcmp(v->drive, drives[d]) == 0 && v->filesystem && !v->mount &&
+          !v->busy && ctui_wm_devices_shown(&sv->devices, v)) {
+        paths[count++] = strdup(v->path);
+        break;
+      }
+    }
+  }
+  for (int i = 0; i < count; i++) {
+    ctui_logf(E_INF, "[CTUI_WM:DEVICES] - automounting %s\n", paths[i]);
+    ctui_wm_devices_command(&sv->devices, "mount", paths[i]);
+    free(paths[i]);
+  }
+}
+
+/* after a udisks change: notes for what was plugged in (mounted first
+ * with "automount"), notes of drives that are gone closed, and a pending
+ * "Open" carried out */
 static void dev_notes_update(SUPER *sv) {
   const char *plugged[8];
   int n = ctui_wm_devices_take_plugged(&sv->devices, plugged, 8);
   for (int i = 0; sv->notify_on && i < n; i++) {
     dev_note_post(sv, plugged[i]);
+  }
+  if (n && sv->cfg->devices_automount) {
+    automount(sv, plugged, n);
   }
   for (int i = 0; i < sv->dev_note_count;) {
     CTUI_WM_DEV_NOTE dn;

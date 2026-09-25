@@ -205,10 +205,21 @@ int main(void) {
       !ctui_wm_json_bool(ctui_wm_json_get(blk, "available"), 1) &&
           !ctui_wm_json_bool(ctui_wm_json_get(blk, "on"), 1) &&
           ctui_wm_json_get(blk, "others")->count == 0,
-      "no powerdevil: no block");
+      "powerdevil not asked about yet: no block");
   ctui_wm_json_free(msg);
   CTUI_TEST_ASSERT(ctui_wm_battery_set_block(&b, 1) == -1 && !b.block,
                    "... and it can't be switched on");
+  b.logind = 1;
+  msg = snapshot(&b);
+  blk = ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "block");
+  CTUI_TEST_ASSERT(ctui_wm_json_bool(ctui_wm_json_get(blk, "available"), 0) &&
+                       ctui_wm_battery_next_ms(&b, 5000) == 0,
+                   "known to be missing: logind's block instead, its "
+                   "inhibitors polled");
+  ctui_wm_json_free(msg);
+  b.logind = 0;
+  CTUI_TEST_ASSERT(ctui_wm_battery_next_ms(&b, 5000) == -1,
+                   "with powerdevil: no polling");
   b.agent_loaded = 1;
   b.block = 1;
   ctui_wm_battery_add_blocker(&b, "zen", "Playing video");

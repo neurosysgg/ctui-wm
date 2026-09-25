@@ -67,5 +67,8 @@ void ctui_wm_buf_printf(CTUI_WM_BUF *b, const char *fmt, ...)
 void ctui_wm_json_quote(CTUI_WM_BUF *b, const char *s);
 /* a NULL-terminated list as a JSON array of strings */
 void ctui_wm_json_quote_list(CTUI_WM_BUF *b, const char *const *list);
+/* appends v as JSON (strings quoted as above; NULL writes null): what
+ * ctui_wm_json_parse() reads back into an equal tree */
+void ctui_wm_json_write(CTUI_WM_BUF *b, const CTUI_WM_JSON *v);
 
 #endif

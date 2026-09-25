@@ -169,6 +169,50 @@ void ctui_wm_super_osd_apply(SUPER *sv) {
   sv->osd.timeout_ms = sv->cfg->osd.timeout_ms;
 }
 
+/* whether the OSD shows volume changes itself: the config's "volume",
+ * else unless KDE's plasma-pa does it (XDG_CURRENT_DESKTOP=KDE) */
+static int osd_watches_volume(const SUPER *sv) {
+  if (sv->cfg->osd.volume >= 0) {
+    return sv->cfg->osd.volume;
+  }
+  const char *desktop = getenv("XDG_CURRENT_DESKTOP");
+  return !desktop || !strstr(desktop, "KDE");
+}
+
+void ctui_wm_super_osd_volume(SUPER *sv) {
+  if (!sv->osd_on || !sv->volume_on || !osd_watches_volume(sv)) {
+    return;
+  }
+  long now = ctui_wm_super_now_ms();
+  for (int k = 0; k < 2; k++) {
+    CTUI_WM_AUDIO_KIND kind = k ? CTUI_WM_AUDIO_SOURCE : CTUI_WM_AUDIO_SINK;
+    const CTUI_WM_AUDIO *dev = NULL;
+    for (int i = 0; !dev && i < sv->volume.count; i++) {
+      const CTUI_WM_AUDIO *a = &sv->volume.items[i];
+      dev = a->kind == kind && a->is_default ? a : NULL;
+    }
+    if (!dev) {
+      continue;
+    }
+    int value = dev->mute ? 0 : dev->percent;
+    int same_dev = sv->osd_seen[k].valid &&
+                   strcmp(sv->osd_seen[k].name, dev->name) == 0;
+    int moved = same_dev && sv->osd_seen[k].value != value;
+    snprintf(sv->osd_seen[k].name, sizeof sv->osd_seen[k].name, "%s",
+             dev->name);
+    sv->osd_seen[k].value = value;
+    sv->osd_seen[k].valid = 1;
+    /* a new default device isn't a change of volume; a widget's own
+     * change is already on screen */
+    if (!moved || (sv->volume_cmd_at && now - sv->volume_cmd_at < 1500)) {
+      continue;
+    }
+    CTUI_WM_OSD_ARGS args = {.ints = {value, 100}, .int_count = 1};
+    ctui_wm_osd_call(&sv->osd, k ? "microphoneVolumeChanged" : "volumeChanged",
+                     &args, now);
+  }
+}
+
 static void plasma_action(CTUI_WM_PLASMA_ACTION a, void *userdata) {
   SUPER *sv = userdata;
   if (a == CTUI_WM_PLASMA_LAUNCHER && sv->launcher_on) {

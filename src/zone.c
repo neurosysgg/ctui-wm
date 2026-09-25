@@ -28,6 +28,8 @@
 #include "hubconn.h"
 #include "outputs.h"
 
+#include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -965,6 +967,50 @@ static int handle_ctrl_c(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
+/* SIGUSR2 (the supervisor, after it re-exec'd into a new build): quit, so
+ * main() can re-exec us in place. Only zones listen (g_reexec.on): popups
+ * are short-lived. The handler just wakes the loop through a pipe */
+static struct {
+  int on, wanted;
+  int pipe[2];
+} g_reexec = {.pipe = {-1, -1}};
+
+static void on_sigusr2(int sig) {
+  (void)sig;
+  if (g_reexec.pipe[1] >= 0) {
+    (void)!write(g_reexec.pipe[1], "", 1);
+  }
+}
+
+static int handle_reexec(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  (void)ev;
+  char buf[16];
+  while (read(g_reexec.pipe[0], buf, sizeof buf) > 0) {
+  }
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - %s/%s: re-exec asked for @ tick %d\n",
+            g_screen, g_zone, ctui_tick_advance());
+  g_reexec.wanted = 1;
+  ctui_app_quit();
+  return 1;
+}
+
+static void reexec_listen(CTUI_WIDGET *root) {
+  if (pipe(g_reexec.pipe) != 0) {
+    return;
+  }
+  for (int i = 0; i < 2; i++) {
+    fcntl(g_reexec.pipe[i], F_SETFD, FD_CLOEXEC);
+    fcntl(g_reexec.pipe[i], F_SETFL, O_NONBLOCK);
+  }
+  struct sigaction sa = {.sa_handler = on_sigusr2};
+  sigemptyset(&sa.sa_mask);
+  sigaction(SIGUSR2, &sa, NULL);
+  ctui_io_watch(g_reexec.pipe[0], CTUI_IO_READ, root, handle_reexec);
+}
+
+int ctui_wm_zone_reexec_wanted(void) { return g_reexec.wanted; }
+
 /* runs root as the whole app until quit/EOF */
 static int run_root(CTUI_WIDGET *root) {
   g_root_inner_layout = root->layout;
@@ -982,6 +1028,9 @@ static int run_root(CTUI_WIDGET *root) {
   }
   app.quit_on_esc = 0;
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, root, handle_ctrl_c);
+  if (g_reexec.on) {
+    reexec_listen(root);
+  }
   for (int i = 0; i < g_setup_count; i++) {
     g_setups[i].setup(g_setups[i].widget);
   }
@@ -1025,6 +1074,7 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
     g_setup_count = 0;
     root = make_text(err, CTUI_COLOR_RED, CTUI_COLOR_DEFAULT, 0);
   }
+  g_reexec.on = 1;
   return run_root(root);
 }
 

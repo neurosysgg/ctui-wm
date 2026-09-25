@@ -12,6 +12,10 @@
 /* builds zone's widget tree, runs it until quit/EOF; returns an exit code */
 int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
                      const char *zone, int verbosity);
+/* whether ctui_wm_zone_run() returned because of a SIGUSR2: the
+ * supervisor re-exec'd into a new build and wants this zone process to
+ * follow, in place (same pid and window: a tab strip keeps its tab) */
+int ctui_wm_zone_reexec_wanted(void);
 
 /* builds zone's widget tree without running it (`ctui-wm check`): 0, or
  * -1 with the error the zone would show written into err. Builders may

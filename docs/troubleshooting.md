@@ -16,9 +16,10 @@ log.
 
 ## A zone doesn't appear
 
-- The output isn't connected, or is named differently. Output names come
-  from `kscreen-doctor -o`. `ctui-wm check` only lists zones on connected
-  outputs.
+- The output isn't connected, or is named differently. Output names are
+  the compositor's connector names (`DP-1`, `HDMI-A-1`, ...: `wayland-info`
+  or, on KDE, `kscreen-doctor -o` lists them). `ctui-wm check` only lists
+  zones on connected outputs.
 - The zone keeps crashing. The supervisor restarts it with a growing delay.
   Its `ctui.log` says why. If a zone's config can't be used, the zone
   still comes up and shows the error in its rectangle.
@@ -61,8 +62,12 @@ a notification server running, that message only reaches the journal:
 
 ## Icons are missing
 
-Icons need `kiconfinder6` (finding them) and `rsvg-convert` (SVG to PNG).
-Without them, widgets show text labels instead.
+Icons come from your icon theme (KDE's setting, else GTK's; see
+[services](services.md#icons)). SVG icons need `rsvg-convert`. Without an
+icon, widgets show text labels instead.
+
+`ctui-wm icon NAME` prints the file a name resolves to, the way the
+widgets look it up (`--theme=NAME` to try another theme).
 
 ## Logging out, or a black screen after logging back in
 

@@ -75,6 +75,10 @@ typedef struct {
   CTUI_WM_LEN margin; /* distance from the bottom, 12% */
   int timeout_ms;     /* 1500 */
   const CTUI_WM_JSON *settings; /* the whole object, for the osd widget */
+  /* "volume": show volume and microphone changes without being asked
+   * (nothing calls the OSD outside KDE): 1, 0, or -1 = unless the desktop
+   * is KDE ($XDG_CURRENT_DESKTOP), whose plasma-pa asks */
+  int volume;
 } CTUI_WM_OSD_CFG;
 
 /* a top-level "clipboard" object: keep a clipboard history (clipboard.h)
@@ -121,6 +125,9 @@ typedef struct {
   /* a top-level "devices" object: follow UDisks2 (devices.h); its "all"
    * lists fixed disks' filesystems too */
   int devices, devices_all;
+  /* "automount": mount what's plugged in (off: KDE's kded does it, if
+   * wanted) */
+  int devices_automount;
   CTUI_WM_CLIPBOARD_CFG clipboard;
   CTUI_WM_LAUNCHER_CFG launcher;
   /* a top-level "docs" object's "viewer": the command `ctui-wm docs`

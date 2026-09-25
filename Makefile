@@ -7,22 +7,27 @@ endif
 CFLAGS = -Wall -Wextra -std=c11 -I$(CTUI_DIR)/src -Isrc -Igen -g
 LDLIBS = -lm -lsystemd -lwayland-client
 
-# Wayland protocol glue (the clipboard's ext-data-control-v1), generated
+# Wayland protocol glue, generated: the clipboard's ext-data-control-v1,
+# the outputs' xdg-output
 WL_PROTOCOLS = $(shell pkg-config --variable=pkgdatadir wayland-protocols)
-WL_XML = $(WL_PROTOCOLS)/staging/ext-data-control/ext-data-control-v1.xml
-GEN = gen/ext-data-control-v1-client-protocol.h gen/ext-data-control-v1-protocol.c
+WL_XML = $(WL_PROTOCOLS)/staging/ext-data-control/ext-data-control-v1.xml \
+	$(WL_PROTOCOLS)/unstable/xdg-output/xdg-output-unstable-v1.xml
+WL_NAMES = $(basename $(notdir $(WL_XML)))
+GEN_C = $(patsubst %,gen/%-protocol.c,$(WL_NAMES))
+GEN = $(patsubst %,gen/%-client-protocol.h,$(WL_NAMES)) $(GEN_C)
+vpath %.xml $(dir $(WL_XML))
 
-gen/ext-data-control-v1-client-protocol.h: $(WL_XML)
+gen/%-client-protocol.h: %.xml
 	@mkdir -p gen
 	wayland-scanner client-header $< $@
 
-gen/ext-data-control-v1-protocol.c: $(WL_XML)
+gen/%-protocol.c: %.xml
 	@mkdir -p gen
 	wayland-scanner private-code $< $@
 
 CTUI_SRC = $(wildcard $(CTUI_DIR)/src/*.c $(CTUI_DIR)/src/core/*.c $(CTUI_DIR)/src/widgets/*.c)
 CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/src/widgets/*.h)
-WM_SRC = $(wildcard src/*.c src/widgets/*.c) gen/ext-data-control-v1-protocol.c
+WM_SRC = $(wildcard src/*.c src/widgets/*.c) $(GEN_C)
 WM_HDR = $(wildcard src/*.h src/widgets/*.h)
 
 .DEFAULT_GOAL := ctui-wm

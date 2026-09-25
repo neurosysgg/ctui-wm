@@ -7,9 +7,14 @@
 
 #include "zone.h"
 
+#include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
+#include <sys/mman.h>
 #include <sys/signalfd.h>
+#include <sys/wait.h>
+#include <time.h>
 
 /* {"cmd": ...} from a zone or a popup, to the service it's for */
 static const struct {
@@ -124,9 +129,211 @@ static void apply_all(SUPER *sv) {
   ctui_wm_super_clip_apply(sv);
   ctui_wm_super_launcher_apply(sv);
   ctui_wm_super_plasma_apply(sv);
+  if (!sv->outputs) {
+    sv->outputs = ctui_wm_outputs_watch_open();
+  }
 }
 
-int ctui_wm_super_run(const char *config_path, int verbosity) {
+/* stops every service and the hub, leaving the zones running: at exit,
+ * and before a re-exec */
+static void services_stop(SUPER *sv) {
+  if (sv->notify_on) {
+    ctui_wm_notify_free(&sv->notify);
+    sv->notify_on = 0;
+  }
+  ctui_wm_menu_free(&sv->menu);
+  memset(&sv->menu, 0, sizeof sv->menu);
+  if (sv->tray_on) {
+    ctui_wm_tray_free(&sv->tray);
+    sv->tray_on = 0;
+  }
+  if (sv->plasma_on) {
+    ctui_wm_plasma_free(&sv->plasma);
+    sv->plasma_on = 0;
+  }
+  if (sv->osd_on) {
+    ctui_wm_osd_free(&sv->osd);
+    sv->osd_on = 0;
+  }
+  if (sv->kwin_on) {
+    ctui_wm_kwin_free(&sv->kwin);
+    sv->kwin_on = 0;
+  }
+  if (sv->media_on) {
+    ctui_wm_media_free(&sv->media);
+    sv->media_on = 0;
+  }
+  if (sv->volume_on) {
+    ctui_wm_volume_free(&sv->volume);
+    sv->volume_on = 0;
+  }
+  if (sv->network_on) {
+    ctui_wm_network_free(&sv->network);
+    sv->network_on = 0;
+  }
+  if (sv->battery_on) {
+    ctui_wm_battery_free(&sv->battery);
+    sv->battery_on = 0;
+  }
+  if (sv->bluetooth_on) {
+    ctui_wm_bluetooth_free(&sv->bluetooth);
+    sv->bluetooth_on = 0;
+  }
+  if (sv->devices_on) {
+    ctui_wm_devices_free(&sv->devices);
+    sv->devices_on = 0;
+  }
+  ctui_wm_super_dev_notes_clear(sv);
+  ctui_wm_super_launcher_icons_clear(sv);
+  if (sv->icons_on) {
+    ctui_wm_icons_free(&sv->icons);
+    sv->icons_on = 0;
+  }
+  if (sv->clip_on) {
+    ctui_wm_super_clip_save_now(sv);
+    ctui_wm_wlclip_close(&sv->wlclip);
+    ctui_wm_clipboard_free(&sv->clip);
+    sv->clip_on = 0;
+  }
+  if (sv->launcher_on) {
+    ctui_wm_launcher_free(&sv->launcher);
+    sv->launcher_on = 0;
+  }
+  for (int i = 0; i < sv->place_count; i++) {
+    free(sv->places[i].app);
+  }
+  sv->place_count = 0;
+  if (sv->bus) {
+    ctui_wm_bus_close(sv->bus);
+    sv->bus = NULL;
+  }
+  if (sv->sysbus) {
+    ctui_wm_bus_close(sv->sysbus);
+    sv->sysbus = NULL;
+  }
+  ctui_wm_hub_close(sv->hub);
+  sv->hub = NULL;
+  ctui_wm_outputs_watch_close(sv->outputs);
+  sv->outputs = NULL;
+}
+
+/* whether the binary at self_exe accepts the config (`ctui-wm check`, its
+ * report on stderr): a re-exec into one that doesn't would take every
+ * zone down with it */
+static int binary_ok(const SUPER *sv) {
+  char config[4096 + 16];
+  snprintf(config, sizeof config, "--config=%s", sv->config_path);
+  pid_t pid = fork();
+  if (pid == 0) {
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+    int fd = open("/dev/null", O_WRONLY);
+    if (fd > 0) {
+      dup2(fd, 1);
+    }
+    execl(sv->self_exe, sv->self_exe, "check", config, (char *)NULL);
+    _exit(127);
+  }
+  if (pid < 0) {
+    return 0;
+  }
+  int status = 0;
+  long deadline = ctui_wm_super_now_ms() + 10000;
+  while (waitpid(pid, &status, WNOHANG) == 0) {
+    if (ctui_wm_super_now_ms() > deadline) {
+      kill(pid, SIGKILL);
+      waitpid(pid, &status, 0);
+      break;
+    }
+    nanosleep(&(struct timespec){.tv_nsec = 20 * 1000 * 1000}, NULL);
+  }
+  return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+/* replaces this process with the binary at self_exe (a new build, or the
+ * same one), keeping every zone -- and the shells in terminal zones --
+ * running: same pid, so our kittys stay our children. Their pids, pidfds
+ * and signatures go over in a memfd (--handoff=FD); the services stop
+ * here and start again there (bus names gone for a moment, the
+ * notification history lost); the new image then SIGUSR2s every zone
+ * still running the old binary. Returns only if nothing was exec'd, with
+ * everything running again: 1 if the services were restarted on the way
+ * (the caller's pollfds are stale), 0 if nothing was touched */
+static int reexec(SUPER *sv) {
+  if (!binary_ok(sv)) {
+    ctui_logf(E_ERR,
+              "[CTUI_WM:SUPER] - re-exec: `%s check` failed, keeping the "
+              "running binary\n",
+              sv->self_exe);
+    return 0;
+  }
+  CTUI_WM_BUF b = {0};
+  ctui_wm_super_handoff_write(sv, &b);
+  int keep[CTUI_WM_MAX_SHARED + 1], nkeep = 0;
+  int mfd = memfd_create("ctui-wm-handoff", 0);
+  if (mfd < 0 || write(mfd, b.s, b.len) != (ssize_t)b.len) {
+    ctui_logf(E_ERR, "[CTUI_WM:SUPER] - re-exec: handoff failed: %s\n",
+              strerror(errno));
+    free(b.s);
+    if (mfd >= 0) {
+      close(mfd);
+    }
+    return 0;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:SUPER] - re-exec into %s @ tick %d\n",
+            sv->self_exe, ctui_tick_advance());
+  free(b.s);
+  services_stop(sv);
+  keep[nkeep++] = mfd;
+  ctui_wm_super_handoff_fds(sv, keep, CTUI_WM_MAX_SHARED + 1, &nkeep);
+  /* nothing else of ours may leak into the new image (helper pipes would
+   * keep their children alive forever) */
+  close_range(3, ~0U, CLOSE_RANGE_CLOEXEC);
+  for (int i = 0; i < nkeep; i++) {
+    fcntl(keep[i], F_SETFD, 0);
+  }
+  char config[4096 + 16], handoff[32];
+  snprintf(config, sizeof config, "--config=%s", sv->config_path);
+  snprintf(handoff, sizeof handoff, "--handoff=%d", mfd);
+  char *argv[] = {sv->self_exe, config, handoff,
+                  sv->verbosity & E_INF ? "-v" : NULL, NULL};
+  ctui_log_shutdown();
+  execv(sv->self_exe, argv);
+
+  ctui_log_init(sv->verbosity);
+  ctui_logf(E_ERR, "[CTUI_WM:SUPER] - re-exec: %s: %s\n", sv->self_exe,
+            strerror(errno));
+  for (int i = 0; i < nkeep; i++) {
+    fcntl(keep[i], F_SETFD, FD_CLOEXEC);
+  }
+  close(mfd);
+  sv->hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, sv);
+  apply_all(sv);
+  return 1;
+}
+
+/* the handoff an old binary left in fd (--handoff), NULL if unreadable */
+static CTUI_WM_JSON *handoff_read(int fd) {
+  CTUI_WM_BUF b = {0};
+  char chunk[4096];
+  ssize_t n;
+  lseek(fd, 0, SEEK_SET);
+  while ((n = read(fd, chunk, sizeof chunk)) > 0) {
+    ctui_wm_buf_add(&b, chunk, (size_t)n);
+  }
+  close(fd);
+  char err[256];
+  CTUI_WM_JSON *h = b.s ? ctui_wm_json_parse(b.s, err, sizeof err) : NULL;
+  if (!h) {
+    ctui_logf(E_ERR, "[CTUI_WM:SUPER] - unreadable handoff: %s\n",
+              b.s ? err : "empty");
+  }
+  free(b.s);
+  return h;
+}
+
+int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   SUPER sv = {
       .config_path = config_path,
       .verbosity = verbosity,
@@ -157,13 +364,21 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
   sigemptyset(&mask);
   sigaddset(&mask, SIGCHLD);
   sigaddset(&mask, SIGHUP);
+  sigaddset(&mask, SIGUSR2);
   sigaddset(&mask, SIGTERM);
   sigaddset(&mask, SIGINT);
   sigprocmask(SIG_BLOCK, &mask, NULL);
   int sfd = signalfd(-1, &mask, SFD_CLOEXEC);
 
-  if (ctui_wm_super_start_all(&sv) == 0) {
+  CTUI_WM_JSON *handoff = handoff_fd >= 0 ? handoff_read(handoff_fd) : NULL;
+  int zones = handoff ? ctui_wm_super_adopt_all(&sv, handoff)
+                      : ctui_wm_super_start_all(&sv);
+  if (zones == 0) {
     fprintf(stderr, "ctui-wm: no zones to run on the connected outputs\n");
+  }
+  if (handoff) {
+    ctui_wm_json_free(handoff);
+    ctui_wm_super_upgrade_zones(&sv);
   }
 
   int running = 1;
@@ -223,6 +438,13 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       }
     }
 
+    if (sv.battery_on) {
+      long next = ctui_wm_battery_next_ms(&sv.battery, now);
+      if (next >= 0 && (timeout < 0 || next < timeout)) {
+        timeout = next;
+      }
+    }
+
     if (sv.bluetooth_on) {
       long next = ctui_wm_bluetooth_next_ms(&sv.bluetooth, now);
       if (next >= 0 && (timeout < 0 || next < timeout)) {
@@ -255,12 +477,19 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       }
     }
 
+    if (sv.outputs_reload_at) {
+      long in = sv.outputs_reload_at > now ? sv.outputs_reload_at - now : 0;
+      if (timeout < 0 || in < timeout) {
+        timeout = in;
+      }
+    }
+
     long network_next = ctui_wm_super_network_due(&sv, now);
     if (network_next >= 0 && (timeout < 0 || network_next < timeout)) {
       timeout = network_next;
     }
 
-    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 +
+    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 + 1 +
                        CTUI_WM_WLCLIP_MAX_WRITES + CTUI_WM_MAX_SHARED];
     int npfd = 0;
     pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
@@ -270,6 +499,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
     npfd += zones_n;
     int bus_at = -1, sysbus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
     int icons_at = -1, icons_n = 0, wlclip_at = -1, wlclip_n = 0;
+    int outputs_at = -1;
     if (sv.bus) {
       bus_at = npfd;
       ctui_wm_bus_prepare(sv.bus, &pfds[npfd++], &timeout);
@@ -296,17 +526,30 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
           &sv.wlclip, &pfds[npfd], (int)(sizeof pfds / sizeof *pfds) - npfd);
       npfd += wlclip_n;
     }
+    if (ctui_wm_outputs_watch_prepare(sv.outputs, &pfds[npfd])) {
+      outputs_at = npfd++;
+    }
+    /* last: volume takes the rest */
     if (sv.volume_on) {
       volume_at = npfd;
       npfd += ctui_wm_volume_prepare(&sv.volume, &pfds[npfd],
                                      (int)(sizeof pfds / sizeof *pfds) - npfd);
     }
 
+    int stale = 0;
     if (poll(pfds, (nfds_t)npfd, (int)timeout) > 0 && pfds[0].revents) {
       struct signalfd_siginfo si;
       while (read(sfd, &si, sizeof si) == sizeof si) {
         if (si.ssi_signo == SIGCHLD) {
           ctui_wm_super_reap(&sv);
+        } else if (si.ssi_signo == SIGUSR2 ||
+                   (si.ssi_signo == SIGHUP &&
+                    ctui_wm_super_binary_changed(&sv))) {
+          /* a new build (or asked to): re-exec, zones kept. Also re-reads
+           * the config, like a reload */
+          /* still here: it didn't happen. If the services restarted on the
+           * way, this round's pollfds are stale */
+          stale = reexec(&sv);
         } else if (si.ssi_signo == SIGHUP) {
           ctui_wm_super_reload(&sv);
           apply_all(&sv);
@@ -319,6 +562,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
          * the fd stays readable if more are queued */
         break;
       }
+    }
+    if (stale) {
+      continue;
     }
     if (running) {
       ctui_wm_super_zones_dispatch(&sv, &pfds[zones_at], zones_n);
@@ -336,6 +582,17 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
       ctui_wm_icons_dispatch(&sv.icons, &pfds[icons_at], icons_n);
     }
     now = ctui_wm_super_now_ms();
+    if (outputs_at >= 0 &&
+        ctui_wm_outputs_watch_dispatch(sv.outputs, &pfds[outputs_at])) {
+      /* a monitor plugged in or out, or resized: the compositor sends
+       * that in bursts, so wait for it to settle */
+      sv.outputs_reload_at = now + 1000;
+    }
+    if (running && sv.outputs_reload_at && now >= sv.outputs_reload_at) {
+      sv.outputs_reload_at = 0;
+      ctui_logf(E_INF, "[CTUI_WM:SUPER] - the outputs changed: reloading\n");
+      ctui_wm_super_reload(&sv);
+    }
     if (wlclip_at >= 0 && sv.clip_on) {
       ctui_wm_wlclip_dispatch(&sv.wlclip, &pfds[wlclip_at], wlclip_n, now);
     }
@@ -380,6 +637,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
     if (sv.bluetooth_on) {
       ctui_wm_bluetooth_tick(&sv.bluetooth, now);
     }
+    if (sv.battery_on) {
+      ctui_wm_battery_tick(&sv.battery, now);
+    }
     if (sv.kwin_on) {
       ctui_wm_kwin_tick(&sv.kwin, now);
       if (ctui_wm_super_windows_due(&sv, now) == 0) {
@@ -391,63 +651,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity) {
     }
   }
 
-  if (sv.notify_on) {
-    ctui_wm_notify_free(&sv.notify);
-  }
-  ctui_wm_menu_free(&sv.menu);
-  if (sv.tray_on) {
-    ctui_wm_tray_free(&sv.tray);
-  }
-  if (sv.plasma_on) {
-    ctui_wm_plasma_free(&sv.plasma);
-  }
-  if (sv.osd_on) {
-    ctui_wm_osd_free(&sv.osd);
-  }
-  if (sv.kwin_on) {
-    ctui_wm_kwin_free(&sv.kwin);
-  }
-  if (sv.media_on) {
-    ctui_wm_media_free(&sv.media);
-  }
-  if (sv.volume_on) {
-    ctui_wm_volume_free(&sv.volume);
-  }
-  if (sv.network_on) {
-    ctui_wm_network_free(&sv.network);
-  }
-  if (sv.battery_on) {
-    ctui_wm_battery_free(&sv.battery);
-  }
-  if (sv.bluetooth_on) {
-    ctui_wm_bluetooth_free(&sv.bluetooth);
-  }
-  if (sv.devices_on) {
-    ctui_wm_devices_free(&sv.devices);
-  }
-  ctui_wm_super_dev_notes_clear(&sv);
-  ctui_wm_super_launcher_icons_clear(&sv);
-  if (sv.icons_on) {
-    ctui_wm_icons_free(&sv.icons);
-  }
-  if (sv.clip_on) {
-    ctui_wm_super_clip_save_now(&sv);
-    ctui_wm_wlclip_close(&sv.wlclip);
-    ctui_wm_clipboard_free(&sv.clip);
-  }
-  if (sv.launcher_on) {
-    ctui_wm_launcher_free(&sv.launcher);
-  }
-  for (int i = 0; i < sv.place_count; i++) {
-    free(sv.places[i].app);
-  }
-  if (sv.bus) {
-    ctui_wm_bus_close(sv.bus);
-  }
-  if (sv.sysbus) {
-    ctui_wm_bus_close(sv.sysbus);
-  }
-  ctui_wm_hub_close(sv.hub);
+  services_stop(&sv);
   ctui_wm_super_stop_all(&sv);
   ctui_wm_config_free(sv.cfg);
   close(sfd);

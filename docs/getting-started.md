@@ -14,7 +14,7 @@ To make ctui-wm your desktop shell for good, see
 - libsystemd (sd-bus) and libwayland-client. Building also needs
   `wayland-scanner` and wayland-protocols.
 - Optional, per feature: `pactl` (volume), `curl` (weather),
-  `kiconfinder6` and `rsvg-convert` (icons), `magick` (non-PNG pictures
+  `rsvg-convert` (SVG icons), `magick` (non-PNG pictures
   in `art`), `zsh` (launcher argument completion), `notify-send` (notes
   about failed launches), `xdg-open` (opening files and drives).
 - A markdown viewer for this manual: frogmouth, glow, bat or less.
@@ -60,7 +60,7 @@ shape:
 ```jsonc
 {
   "screens": {
-    "DP-1": {                       // an output name (kscreen-doctor -o)
+    "DP-1": {                       // an output (connector) name
       "zones": {
         "widgets": {                // a zone: a rectangle with content
           "rect": { "x": "0%", "y": "2%", "w": "17%", "h": "90%" },
@@ -113,6 +113,13 @@ A reload restarts only the zones whose settings changed. Services are
 switched on and off to match. A zone that changes its `"kitty"` options
 restarts every zone sharing its kitty (see
 [the config file](config.md#reloading)).
+
+After building a new ctui-wm, install it and reload. Terminal zones and
+their shells keep running (see [upgrading in place](cli.md#upgrading-in-place)):
+
+```sh
+make install && systemctl --user reload ctui-wm
+```
 
 kitty's own settings (`~/.config/kitty/kitty.conf`) apply to zones as
 well. A zone reads them when it starts, so restart ctui-wm after changing
