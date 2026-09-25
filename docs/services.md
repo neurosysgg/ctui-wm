@@ -26,6 +26,7 @@ and what it needs on the system. The config keys are also listed in
 | `devices` | UDisks2, plug-in notes | system bus; `xdg-open` to open a drive |
 | `clipboard` | clipboard history, Meta+V popup, klipper's DBus API | a compositor with `ext-data-control-v1` (KWin) |
 | `launcher` | the launcher popup, pinned apps | see [launcher](launcher.md) |
+| `agents` | password prompts for NetworkManager | system bus |
 
 Every service starts and stops with a config reload (see
 [config](config.md#reloading)). A service whose daemon is missing
@@ -41,12 +42,12 @@ services just don't do anything until plasmashell is gone.
 ## Popups
 
 Notification popups, the OSD, tray menus, the clipboard popup, the
-launcher and the widget popups (a bar widget clicked open, see
+launcher, the agents' prompt and the widget popups (a bar widget clicked open, see
 [widgets](widgets.md#common-rules)) are not panels of their own. The
 supervisor opens each as an extra layer-shell surface inside a running
 zone's kitty, running `ctui-wm popup`, `ctui-wm osd`, `ctui-wm menu`,
-`ctui-wm clip-popup`, `ctui-wm launcher-popup` or `ctui-wm
-widget-popup`. Tray menus and widget popups open in the clicked zone's
+`ctui-wm clip-popup`, `ctui-wm launcher-popup`, `ctui-wm prompt-popup`
+or `ctui-wm widget-popup`. Tray menus and widget popups open in the clicked zone's
 kitty. The others open in a zone on the popup's `screen` (a shared
 kitty if there is one), which must be one of the config's `screens`.
 Without `screen`, or while that screen has no running zone (its monitor
@@ -276,9 +277,10 @@ widgets: its state and connectivity, the Wi-Fi switch, wired devices,
 the access points the Wi-Fi devices see and which have a saved
 connection. No keys.
 
-Passwords never pass through ctui-wm: connecting to a new secured
-network leaves NetworkManager to ask its secret agent (plasma-nm's, in
-kded6, which runs without plasmashell).
+Connecting to a new secured network leaves NetworkManager to ask a
+secret agent for the password: plasma-nm's (in kded6, which runs
+without plasmashell), or ctui-wm's own with `"agents": {"network":
+true}` (see [agents](#agents)).
 
 ## battery
 
@@ -423,11 +425,63 @@ queued behind plasmashell like the notification server's.
 The launcher popup, its history and the pinned apps are described in
 [launcher](launcher.md).
 
+## agents
+
+Some system services need the user to answer a question: NetworkManager
+a Wi-Fi password it has no copy of. They ask an *agent* registered with
+them, and `"agents"` (see [config](config.md#agents)) makes ctui-wm
+one. The questions queue in the supervisor and show one at a time in the
+prompt popup (`ctui-wm prompt-popup`), centered a quarter down the
+`screen`: a title, the question, its fields, and the buttons.
+
+- Type into the focused field; a password shows as dots. Backspace,
+  ctrl+u (clear), ctrl+w (a word back). Tab, down / shift+Tab, up move
+  between fields. Enter goes to the next field and answers on the last
+  one. Esc or ctrl+c cancels. ctrl+r shows or hides passwords. The
+  buttons and fields work with the mouse.
+- Clicking elsewhere leaves the prompt open; click it to type again. It
+  closes when nothing is left to ask, and comes back if it is closed
+  some other way while a question is waiting.
+- What was typed is wiped from the popup's memory once it's sent (and
+  from the supervisor's once it has been handed on). It only travels
+  over the supervisor's socket in `$XDG_RUNTIME_DIR/ctui-wm/`, which
+  only you can reach.
+
+### network
+
+`"network": true` registers ctui-wm as a NetworkManager secret agent
+(`ctui-wm` in `journalctl -u NetworkManager`). It asks for:
+
+| connection | asks for |
+|---|---|
+| Wi-Fi, WPA/WPA2/WPA3 personal | the password (WPA: 8 to 63 characters, checked before it goes) |
+| Wi-Fi, WEP | the key |
+| Wi-Fi or wired 802.1X (enterprise) | the password (the identity is the connection's); EAP-TLS: the private key's password |
+| PPPoE, DSL, mobile broadband | the password |
+
+Nothing is stored by ctui-wm: NetworkManager keeps the password or not,
+by the connection's own setting (connections ctui-wm's `network` widget
+creates save it, like `nmcli`). After a wrong password NetworkManager
+asks again, and the prompt says the last one didn't work. VPN
+passwords are not asked for: those need the VPN plugin's own dialog
+(plasma-nm's).
+
+Under KDE, plasma-nm is an agent too, and NetworkManager asks only one
+of them. To use ctui-wm's, unload plasma-nm's module for this session:
+
+```sh
+busctl --user call org.kde.kded6 /kded org.kde.kded6 unloadModule s networkmanagement
+```
+
+(`loadModule` brings it back; to keep it off, turn off "Network
+Management" under System Settings > Background Services.)
+
 ## Testing on a private bus
 
 The source tree's `tools/` has fake services for trying things without
 touching the real session: `sni_item.py` (a tray item), `mpris_player.py`
-(a media player), `nm_fake.py` (NetworkManager), `upower_fake.py`
+(a media player), `nm_fake.py` (NetworkManager, with a secret agent's
+`GetSecrets`), `upower_fake.py`
 (UPower, power profiles, powerdevil), `bluez_fake.py`, `udisks_fake.py`.
 Run the supervisor under `dbus-run-session` as in
 [notifications](#notifications), and point the fakes at that bus. For the

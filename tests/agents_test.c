@@ -1,0 +1,428 @@
+/* The agents' prompts (prompt.c): the queue, answers and cancels, the
+ * JSON the popup gets (never a secret); NM's secret agent (nmagent.c):
+ * what it asks for which connection, and the answers it refuses; the
+ * prompt popup (widgets/promptview.c): loading, typing, answering,
+ * wiping, its layout; and "agents" in the config. */
+/* mkstemp() is POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
+#include "config.h"
+#include "nmagent.h"
+#include "prompt.h"
+#include "widgets/promptview.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+/* --- the queue --- */
+
+static struct {
+  int calls, changes;
+  unsigned id;
+  int cancelled;
+  char values[4][64];
+  int remove; /* the callback removes the prompt */
+} g_seen;
+
+static void on_done(CTUI_WM_PROMPTS *p, unsigned id, const char *const *values,
+                    void *userdata) {
+  (void)userdata;
+  g_seen.calls++;
+  g_seen.id = id;
+  g_seen.cancelled = values == NULL;
+  CTUI_WM_PROMPT *q = ctui_wm_prompts_find(p, id);
+  for (int i = 0; values && q && i < q->field_count; i++) {
+    snprintf(g_seen.values[i], sizeof g_seen.values[i], "%s", values[i]);
+  }
+  if (g_seen.remove) {
+    ctui_wm_prompts_remove(p, id);
+  }
+}
+
+static void on_changed(CTUI_WM_PROMPTS *p, void *userdata) {
+  (void)p;
+  (void)userdata;
+  g_seen.changes++;
+}
+
+static CTUI_WM_JSON *prompts_json(const CTUI_WM_PROMPTS *p) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_prompts_json(p, &b);
+  char err[128];
+  CTUI_WM_JSON *v = ctui_wm_json_parse(b.s, err, sizeof err);
+  free(b.s);
+  return v;
+}
+
+static void test_queue(void) {
+  CTUI_WM_PROMPTS p;
+  ctui_wm_prompts_init(&p);
+  p.changed = on_changed;
+  memset(&g_seen, 0, sizeof g_seen);
+
+  CTUI_WM_JSON *v = prompts_json(&p);
+  CTUI_TEST_ASSERT(v && ctui_wm_json_get(v, "prompt")->type ==
+                            CTUI_WM_JSON_NULL,
+                   "nothing queued: \"prompt\": null");
+  ctui_wm_json_free(v);
+
+  unsigned a = ctui_wm_prompts_add(&p, "Wi-Fi password", "Needs one.",
+                                   "Connect", on_done, NULL);
+  ctui_wm_prompts_field(&p, a, "Identity", "me", 0);
+  ctui_wm_prompts_field(&p, a, "Password", "leaked?", 1);
+  unsigned b = ctui_wm_prompts_add(&p, "Second", "", NULL, on_done, NULL);
+  CTUI_TEST_ASSERT(a && b && a != b && p.count == 2 && g_seen.changes == 4,
+                   "prompts queue, each change announced");
+
+  v = prompts_json(&p);
+  const CTUI_WM_JSON *q = ctui_wm_json_get(v, "prompt");
+  const CTUI_WM_JSON *fields = ctui_wm_json_get(q, "fields");
+  CTUI_TEST_ASSERT(
+      (unsigned)ctui_wm_json_num(ctui_wm_json_get(q, "id"), 0) == a &&
+          strcmp(ctui_wm_json_str(ctui_wm_json_get(q, "accept"), ""),
+                 "Connect") == 0 &&
+          ctui_wm_json_num(ctui_wm_json_get(v, "queued"), 0) == 2 &&
+          fields && fields->count == 2,
+      "the oldest is the one shown, with its fields");
+  CTUI_TEST_ASSERT(
+      strcmp(ctui_wm_json_str(ctui_wm_json_get(&fields->items[0], "value"),
+                              ""),
+             "me") == 0 &&
+          strcmp(ctui_wm_json_str(
+                     ctui_wm_json_get(&fields->items[1], "value"), "x"),
+                 "") == 0 &&
+          ctui_wm_json_bool(ctui_wm_json_get(&fields->items[1], "secret"), 0),
+      "a plain field's value goes out, a secret one's never");
+  ctui_wm_json_free(v);
+
+  const char *vals[] = {"me", "hunter22"};
+  CTUI_TEST_ASSERT(!ctui_wm_prompts_answer(&p, a, 1, vals, 2) &&
+                       !ctui_wm_prompts_answer(&p, a, 0, vals, 1) &&
+                       g_seen.calls == 0,
+                   "an answer for another round or with the wrong count is "
+                   "ignored");
+  ctui_wm_prompts_set_busy(&p, a, 1);
+  CTUI_TEST_ASSERT(!ctui_wm_prompts_answer(&p, a, 0, vals, 2),
+                   "a busy prompt takes no answer");
+  ctui_wm_prompts_set_busy(&p, a, 0);
+  CTUI_TEST_ASSERT(ctui_wm_prompts_answer(&p, a, 0, vals, 2) &&
+                       g_seen.calls == 1 && g_seen.id == a &&
+                       !g_seen.cancelled &&
+                       strcmp(g_seen.values[1], "hunter22") == 0 &&
+                       p.count == 2,
+                   "an answer reaches done; the prompt stays until its owner "
+                   "removes it");
+
+  ctui_wm_prompts_set_error(&p, a, "Wrong.");
+  ctui_wm_prompts_new_round(&p, a);
+  v = prompts_json(&p);
+  q = ctui_wm_json_get(v, "prompt");
+  CTUI_TEST_ASSERT(
+      ctui_wm_json_num(ctui_wm_json_get(q, "round"), 0) == 1 &&
+          strcmp(ctui_wm_json_str(ctui_wm_json_get(q, "error"), ""),
+                 "Wrong.") == 0,
+      "an error and a new round go out");
+  ctui_wm_json_free(v);
+
+  g_seen.remove = 1;
+  CTUI_TEST_ASSERT(ctui_wm_prompts_cancel(&p, a) && g_seen.cancelled &&
+                       p.count == 1 && p.items[0].id == b,
+                   "a cancel reaches done too; removed, the next is shown");
+  ctui_wm_prompts_remove(&p, b);
+  CTUI_TEST_ASSERT(p.count == 0 && g_seen.calls == 2,
+                   "remove drops a prompt without calling done");
+  ctui_wm_prompts_free(&p);
+}
+
+/* --- NM's secret agent --- */
+
+static void test_nm_plan(void) {
+  CTUI_WM_NMAGENT_ASK ask;
+  CTUI_WM_NMAGENT_CONN wpa = {.id = "Home",
+                              .type = "802-11-wireless",
+                              .ssid = "HomeNet",
+                              .key_mgmt = "wpa-psk"};
+  int n = ctui_wm_nmagent_plan(&wpa, "802-11-wireless-security",
+                               CTUI_WM_NMAGENT_ALLOW_INTERACTION, &ask);
+  CTUI_TEST_ASSERT(n == 1 && strcmp(ask.keys[0], "psk") == 0 &&
+                       strstr(ask.text, "\"HomeNet\"") && !ask.error[0],
+                   "WPA-PSK: asks for psk, naming the SSID");
+  CTUI_TEST_ASSERT(ctui_wm_nmagent_plan(&wpa, "802-11-wireless-security", 0,
+                                        &ask) == 0,
+                   "without ALLOW_INTERACTION there's nothing to ask");
+  n = ctui_wm_nmagent_plan(&wpa, "802-11-wireless-security",
+                           CTUI_WM_NMAGENT_ALLOW_INTERACTION |
+                               CTUI_WM_NMAGENT_REQUEST_NEW,
+                           &ask);
+  CTUI_TEST_ASSERT(n == 1 && ask.error[0],
+                   "REQUEST_NEW: the saved password didn't work");
+
+  CTUI_WM_NMAGENT_CONN wep = wpa;
+  wep.key_mgmt = "none";
+  n = ctui_wm_nmagent_plan(&wep, "802-11-wireless-security",
+                           CTUI_WM_NMAGENT_ALLOW_INTERACTION, &ask);
+  CTUI_TEST_ASSERT(n == 1 && strcmp(ask.keys[0], "wep-key0") == 0,
+                   "WEP: asks for wep-key0");
+
+  CTUI_WM_NMAGENT_CONN eap = wpa;
+  eap.key_mgmt = "wpa-eap";
+  eap.eap = "peap";
+  CTUI_TEST_ASSERT(ctui_wm_nmagent_plan(&eap, "802-11-wireless-security",
+                                        CTUI_WM_NMAGENT_ALLOW_INTERACTION,
+                                        &ask) == 0,
+                   "WPA-EAP: nothing in the security setting");
+  n = ctui_wm_nmagent_plan(&eap, "802-1x", CTUI_WM_NMAGENT_ALLOW_INTERACTION,
+                           &ask);
+  CTUI_TEST_ASSERT(n == 1 && strcmp(ask.keys[0], "password") == 0 &&
+                       strstr(ask.title, "Wi-Fi"),
+                   "... but the 802-1x password");
+  eap.eap = "tls";
+  n = ctui_wm_nmagent_plan(&eap, "802-1x", CTUI_WM_NMAGENT_ALLOW_INTERACTION,
+                           &ask);
+  CTUI_TEST_ASSERT(n == 1 && strcmp(ask.keys[0], "private-key-password") == 0,
+                   "EAP-TLS: the private key's password");
+
+  CTUI_WM_NMAGENT_CONN vpn = {.id = "Work", .type = "vpn"};
+  CTUI_TEST_ASSERT(ctui_wm_nmagent_plan(&vpn, "vpn",
+                                        CTUI_WM_NMAGENT_ALLOW_INTERACTION,
+                                        &ask) == 0,
+                   "VPN secrets are the plugin's: not asked");
+  CTUI_WM_NMAGENT_CONN dsl = {.id = "Line", .type = "pppoe"};
+  n = ctui_wm_nmagent_plan(&dsl, "pppoe", CTUI_WM_NMAGENT_ALLOW_INTERACTION,
+                           &ask);
+  CTUI_TEST_ASSERT(n == 1 && strstr(ask.text, "\"Line\""),
+                   "PPPoE: a password, naming the connection");
+
+  CTUI_TEST_ASSERT(ctui_wm_nmagent_check(&wpa, "psk", "short") &&
+                       ctui_wm_nmagent_check(&wpa, "psk", "") &&
+                       !ctui_wm_nmagent_check(&wpa, "psk", "long enough"),
+                   "a WPA password needs 8 characters");
+  CTUI_WM_NMAGENT_CONN sae = wpa;
+  sae.key_mgmt = "sae";
+  CTUI_TEST_ASSERT(!ctui_wm_nmagent_check(&sae, "psk", "short"),
+                   "... a WPA3 (SAE) one doesn't");
+}
+
+/* --- the popup --- */
+
+static CTUI_WM_JSON *parse(const char *s) {
+  char err[128];
+  return ctui_wm_json_parse(s, err, sizeof err);
+}
+
+static int key(CTUI_WM_PROMPTVIEW *pv, CTUI_KEYTYPE type, uint32_t ch,
+               CTUI_WM_BUF *out) {
+  CTUI_KEYPRESS_EVENT_DATA kp = {.type = type, .ch = ch};
+  return ctui_wm_promptview_key(pv, &kp, out);
+}
+
+static void type_text(CTUI_WM_PROMPTVIEW *pv, const char *s) {
+  CTUI_WM_BUF out = {0};
+  for (; *s; s++) {
+    key(pv, CTUI_KEY_CHAR, (unsigned char)*s, &out);
+  }
+}
+
+static const char *PROMPT_MSG =
+    "{\"prompt\":{\"id\":7,\"round\":0,\"title\":\"Wi-Fi login\","
+    "\"text\":\"The Wi-Fi network \\\"Campus\\\" needs your password.\","
+    "\"error\":null,\"accept\":\"Connect\",\"busy\":false,\"fields\":["
+    "{\"label\":\"Identity\",\"value\":\"me\",\"secret\":false},"
+    "{\"label\":\"Password\",\"value\":\"\",\"secret\":true}]},\"queued\":1}";
+
+static void test_view_input(void) {
+  CTUI_WM_PROMPTVIEW pv = ctui_wm_promptview_make();
+  CTUI_WM_JSON *m = parse(PROMPT_MSG);
+  CTUI_TEST_ASSERT(ctui_wm_promptview_load(&pv, m) && pv.have &&
+                       pv.field_count == 2 &&
+                       strcmp(pv.fields[0].input, "me") == 0,
+                   "a prompt loads; a plain field starts with its value");
+  ctui_wm_json_free(m);
+
+  CTUI_WM_BUF out = {0};
+  CTUI_TEST_ASSERT(key(&pv, CTUI_KEY_ENTER, 0, &out) ==
+                           CTUI_WM_PROMPTVIEW_REDRAW &&
+                       pv.focus == 1 && !out.s,
+                   "Enter on the first field goes to the next");
+  type_text(&pv, "hunter2x");
+  key(&pv, CTUI_KEY_CHAR, 0x7f, &out);
+  CTUI_TEST_ASSERT(strcmp(pv.fields[1].input, "hunter2") == 0,
+                   "typing and backspace edit the focused field");
+
+  int what = key(&pv, CTUI_KEY_ENTER, 0, &out);
+  CTUI_WM_JSON *ans = out.s ? parse(out.s) : NULL;
+  const CTUI_WM_JSON *vals = ctui_wm_json_get(ans, "values");
+  CTUI_TEST_ASSERT(
+      (what & CTUI_WM_PROMPTVIEW_SEND) && ans &&
+          strcmp(ctui_wm_json_str(ctui_wm_json_get(ans, "action"), ""),
+                 "answer") == 0 &&
+          ctui_wm_json_num(ctui_wm_json_get(ans, "id"), 0) == 7 && vals &&
+          vals->count == 2 &&
+          strcmp(ctui_wm_json_str(&vals->items[1], ""), "hunter2") == 0,
+      "Enter on the last field answers with every field");
+  CTUI_TEST_ASSERT(out.cap == 16384,
+                   "the answer sits in one buffer that never grew");
+  ctui_wm_json_free(ans);
+  ctui_wm_promptview_wipe_buf(&out);
+  CTUI_TEST_ASSERT(!pv.fields[1].input[0] && !pv.fields[0].input[0] && pv.sent,
+                   "sending wipes what was typed");
+  CTUI_TEST_ASSERT(key(&pv, CTUI_KEY_CHAR, 'x', &out) == 0,
+                   "once sent, typing waits for the supervisor");
+
+  /* the same prompt comes back with an error in a new round */
+  m = parse("{\"prompt\":{\"id\":7,\"round\":1,\"title\":\"t\",\"text\":\"\","
+            "\"error\":\"Wrong.\",\"accept\":\"OK\",\"busy\":false,"
+            "\"fields\":[{\"label\":\"Password\",\"secret\":true}]}}");
+  ctui_wm_promptview_load(&pv, m);
+  ctui_wm_json_free(m);
+  CTUI_TEST_ASSERT(!pv.sent && pv.focus == 0 && pv.field_count == 1 &&
+                       strcmp(pv.error, "Wrong.") == 0,
+                   "a new round starts over, showing the error");
+  type_text(&pv, "abc");
+  what = key(&pv, CTUI_KEY_ESC, 0, &out);
+  ans = out.s ? parse(out.s) : NULL;
+  CTUI_TEST_ASSERT(
+      (what & CTUI_WM_PROMPTVIEW_SEND) && ans &&
+          strcmp(ctui_wm_json_str(ctui_wm_json_get(ans, "action"), ""),
+                 "cancel") == 0 &&
+          !strstr(out.s, "abc") && !pv.fields[0].input[0],
+      "Esc cancels, sending nothing typed, and wipes it");
+  ctui_wm_json_free(ans);
+  ctui_wm_promptview_wipe_buf(&out);
+
+  m = parse("{\"prompt\":null,\"queued\":0}");
+  CTUI_TEST_ASSERT(ctui_wm_promptview_load(&pv, m) && !pv.have,
+                   "\"prompt\": null: nothing left (the popup closes)");
+  ctui_wm_json_free(m);
+  m = parse("{\"network\":{}}");
+  CTUI_TEST_ASSERT(!ctui_wm_promptview_load(&pv, m),
+                   "another service's message isn't a prompt");
+  ctui_wm_json_free(m);
+}
+
+static CTUI_SCREEN *render(CTUI_WIDGET *w, int rows, int cols) {
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  w->x = w->y = 0;
+  w->w = cols;
+  w->h = rows;
+  CTUI_WIDGET *widgets[] = {w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  ctui_app_free(&app);
+  return screen;
+}
+
+static void test_view_render(void) {
+  CTUI_WM_PROMPTVIEW pv = ctui_wm_promptview_make();
+  CTUI_WM_JSON *m = parse(PROMPT_MSG);
+  ctui_wm_promptview_load(&pv, m);
+  ctui_wm_json_free(m);
+  /* "The Wi-Fi network "Campus" needs your password." wraps at 30 */
+  int h = ctui_wm_promptview_height(&pv, 30);
+  CTUI_TEST_ASSERT(h == 1 + 2 + 1 + 2 + 1 + 1,
+                   "height: title, 2 text lines, blank, 2 fields, blank, "
+                   "buttons (%d)", h);
+
+  pv.focus = 1;
+  type_text(&pv, "secret");
+  CTUI_WIDGET w = ctui_widget_make(0, 0, 30, h, &pv,
+                                   ctui_wm_promptview_render, NULL);
+  CTUI_SCREEN *s = render(&w, h, 30);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(s, 0, "Wi-Fi login") &&
+                       ctui_test_row_contains(s, 1, "The Wi-Fi network \"Campus\"") &&
+                       ctui_test_row_contains(s, 2, "needs your password."),
+                   "title, then the text wrapped at a blank");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(s, 4, "Identity  me") &&
+                       ctui_test_row_contains(s, 5, "\xe2\x80\xa2\xe2\x80\xa2"
+                                                    "\xe2\x80\xa2\xe2\x80\xa2"
+                                                    "\xe2\x80\xa2\xe2\x80\xa2") &&
+                       !ctui_test_row_contains(s, 5, "secret"),
+                   "fields under aligned labels; the secret as dots");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(s, 7, " Connect ") &&
+                       ctui_test_row_contains(s, 7, " Cancel ") &&
+                       pv.button_row == 7,
+                   "the buttons at the bottom");
+  ctui_screen_free(s);
+
+  CTUI_WM_BUF out = {0};
+  key(&pv, CTUI_KEY_CHAR, 0x12, &out); /* ctrl+r */
+  s = render(&w, h, 30);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(s, 5, "secret"),
+                   "ctrl+r shows the secret");
+  ctui_screen_free(s);
+
+  CTUI_TEST_ASSERT(ctui_wm_promptview_click(&pv, 4, 12, &out) ==
+                           CTUI_WM_PROMPTVIEW_REDRAW &&
+                       pv.focus == 0,
+                   "a click on a field focuses it");
+  int what = ctui_wm_promptview_click(&pv, 7, pv.cancel_from + 1, &out);
+  CTUI_TEST_ASSERT((what & CTUI_WM_PROMPTVIEW_SEND) && out.s &&
+                       strstr(out.s, "\"cancel\""),
+                   "a click on Cancel cancels");
+  ctui_wm_promptview_wipe_buf(&out);
+  ctui_wm_promptview_wipe(&pv);
+}
+
+/* --- the config --- */
+
+static CTUI_WM_CONFIG *load(const char *json, char *err, size_t cap) {
+  char path[] = "/tmp/ctui-wm-agents-test-XXXXXX";
+  int fd = mkstemp(path);
+  if (fd < 0) {
+    return NULL;
+  }
+  (void)!write(fd, json, strlen(json));
+  close(fd);
+  CTUI_WM_CONFIG *cfg = ctui_wm_config_load(path, err, cap);
+  unlink(path);
+  return cfg;
+}
+
+static void test_config(void) {
+  char err[256] = "";
+  const char *screens =
+      "\"screens\": {\"DP-1\": {\"zones\": {\"a\": {\"rect\": {\"x\": 0, "
+      "\"y\": 0, \"w\": \"100%\", \"h\": \"30px\"}, \"content\": "
+      "{\"widget\": \"clock\"}}}}}";
+  char json[768];
+  snprintf(json, sizeof json, "{%s}", screens);
+  CTUI_WM_CONFIG *cfg = load(json, err, sizeof err);
+  CTUI_TEST_ASSERT(cfg && !cfg->agents.network && cfg->agents.lines == 8 &&
+                       cfg->agents.width.value == 520,
+                   "no \"agents\": every agent off");
+  ctui_wm_config_free(cfg);
+
+  snprintf(json, sizeof json,
+           "{\"agents\": {\"network\": true, \"screen\": \"DP-1\", "
+           "\"width\": \"40%%\"}, %s}",
+           screens);
+  cfg = load(json, err, sizeof err);
+  CTUI_TEST_ASSERT(cfg && cfg->agents.network &&
+                       strcmp(cfg->agents.screen, "DP-1") == 0 &&
+                       cfg->agents.width.percent,
+                   "\"network\": true turns NM's agent on");
+  ctui_wm_config_free(cfg);
+
+  snprintf(json, sizeof json, "{\"agents\": {\"screen\": \"HDMI-9\"}, %s}",
+           screens);
+  cfg = load(json, err, sizeof err);
+  CTUI_TEST_ASSERT(!cfg && strstr(err, "HDMI-9"),
+                   "a screen that isn't configured is an error");
+  ctui_wm_config_free(cfg);
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+  test_queue();
+  test_nm_plan();
+  test_view_input();
+  test_view_render();
+  test_config();
+  return ctui_test_summary();
+}

@@ -21,7 +21,8 @@ multiplexer of real kitty windows), `windowlist`, `tasks`,
 `bluetooth`, `devices`, `clipboard`, `weather`, `art`. Services: the
 notification server, the system tray host, the OSD, a clipboard history
 (klipper's replacement), the device notifier, and a launcher with zsh
-completion. Once plasmashell is stopped, it takes over plasmashell's Meta,
+completion, and a password prompt for NetworkManager (opt-in agents).
+Once plasmashell is stopped, it takes over plasmashell's Meta,
 Alt+F1 and Meta+V shortcuts.
 
 Needs kitty, KWin, libsystemd (sd-bus), libwayland-client (plus
@@ -96,7 +97,8 @@ step, not a current requirement.
   `super_overlay.c` (popups in a zone's kitty), `super_notify.c`
   (notifications, OSD), `super_tray.c` (tray, its menus, icon cache),
   `super_services.c` (KWin, MPRIS, volume, network, battery,
-  bluetooth), `super_devices.c`, `super_clip.c`, `super_launcher.c`
+  bluetooth), `super_devices.c`, `super_clip.c`, `super_launcher.c`,
+  `super_agents.c` (the agents, their prompt popup)
 - `src/zone.c`: the zone process, widget registry and builders
 - `src/kittyctl.c`: kitty remote-control client (the wire protocol, in C)
 - `src/mux.c`: the terminal multiplexer's model (from kitty's `ls`) and
@@ -110,6 +112,9 @@ step, not a current requirement.
   signals); `src/widgets/mediaview.c` shows it
 - `src/network.c`: the NetworkManager client (devices, access points,
   connections, commands); `src/widgets/netview.c` shows it
+- `src/prompt.c`: the agents' questions (queue, answers);
+  `src/widgets/promptview.c`: the prompt popup; `src/nmagent.c`:
+  NetworkManager's secret agent
 - `src/battery.c`: the UPower and power-profiles-daemon client;
   `src/widgets/batview.c` shows it
 - `src/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it

@@ -19,6 +19,7 @@
 #include "widgets/netview.h"
 #include "widgets/notelist.h"
 #include "widgets/osdview.h"
+#include "widgets/promptview.h"
 #include "widgets/tabstrip.h"
 #include "widgets/traybar.h"
 #include "widgets/volview.h"
@@ -1317,5 +1318,31 @@ int ctui_wm_launcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   ctui_wm_after_init(w, ctui_wm_launchview_setup);
   int rc = run_overlay(cfg, w, s);
   ctui_wm_launchview_free(lv);
+  return rc;
+}
+
+int ctui_wm_prompt_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
+  if (overlay_init(verbosity) != 0) {
+    return 1;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the prompt popup @ tick %d\n",
+            ctui_tick_advance());
+  const CTUI_WM_JSON *s = cfg->agents.settings;
+  CTUI_WM_PROMPTVIEW *pv = malloc(sizeof(*pv));
+  *pv = ctui_wm_promptview_make();
+  pv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), pv->fg);
+  pv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), pv->bg);
+  pv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), pv->dim_fg);
+  pv->title_fg = ctui_wm_color(ctui_wm_json_get(s, "title_fg"), pv->title_fg);
+  pv->error_fg = ctui_wm_color(ctui_wm_json_get(s, "error_fg"), pv->error_fg);
+  pv->sel_fg = ctui_wm_color(ctui_wm_json_get(s, "sel_fg"), pv->sel_fg);
+  pv->sel_bg = ctui_wm_color(ctui_wm_json_get(s, "sel_bg"), pv->sel_bg);
+  pv->max_lines = cfg->agents.max_lines;
+  pv->frame_lines = cfg->popups.rows;
+  pv->panel_lines = cfg->agents.lines + cfg->popups.rows;
+  CTUI_WIDGET *w = new_widget(pv, ctui_wm_promptview_render);
+  ctui_wm_after_init(w, ctui_wm_promptview_setup);
+  int rc = run_overlay(cfg, w, s);
+  ctui_wm_promptview_wipe(pv);
   return rc;
 }

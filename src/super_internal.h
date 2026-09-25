@@ -22,9 +22,11 @@
 #include "menu.h"
 #include "mux.h"
 #include "network.h"
+#include "nmagent.h"
 #include "notify.h"
 #include "osd.h"
 #include "plasma.h"
+#include "prompt.h"
 #include "outputs.h"
 #include "tray.h"
 #include "volume.h"
@@ -213,6 +215,15 @@ typedef struct {
     char key[200], closed_key[200];
     long launched_at, closed_at;
   } wpop;
+  /* the agents' questions (prompt.h), sent coalesced (prompt_dirty); a
+   * prompt popup is launched while some are queued and none is up, not
+   * before prompt_not_before. NM's secret agent (nmagent.h), sysbus */
+  CTUI_WM_PROMPTS prompts;
+  int prompt_dirty;
+  long prompt_not_before;
+  POPUP prompt_pop;
+  CTUI_WM_NMAGENT nmagent;
+  int nmagent_on;
   /* monitors coming and going (outputs.h): a change reloads the zones once
    * the compositor has settled, at outputs_reload_at */
   CTUI_WM_OUTPUTS_WATCH *outputs;
@@ -372,6 +383,20 @@ void ctui_wm_super_clip_send(SUPER *sv, int client);
 void ctui_wm_super_clip_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 /* writes the history file now if it has changes */
 void ctui_wm_super_clip_save_now(SUPER *sv);
+
+/* super_agents.c: the agents and their prompt popup */
+void ctui_wm_super_agents_apply(SUPER *sv);
+/* stops them, answering what they had pending */
+void ctui_wm_super_agents_stop(SUPER *sv);
+void ctui_wm_super_prompt_send(SUPER *sv, int client);
+void ctui_wm_super_prompt_command(SUPER *sv, int client,
+                                  const CTUI_WM_JSON *msg);
+void ctui_wm_super_prompt_hello(SUPER *sv, int client);
+void ctui_wm_super_prompt_gone(SUPER *sv);
+/* the ms until something's due (-1: nothing), and doing it: sending the
+ * prompts, launching their popup, NM agent registration retries */
+long ctui_wm_super_agents_next_ms(const SUPER *sv, long now);
+void ctui_wm_super_agents_tick(SUPER *sv, long now);
 
 /* super_launcher.c: the launcher, window placement, pinned apps */
 void ctui_wm_super_launcher_apply(SUPER *sv);

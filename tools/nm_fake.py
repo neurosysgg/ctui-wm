@@ -11,14 +11,19 @@ signalling with PropertiesChanged/InterfacesAdded/InterfacesRemoved:
 
   ActivateConnection / AddAndActivateConnection
       the device goes through "connecting" for 1 s, then connected; a new
-      network gets a saved connection first (a secured one "asks the secret
-      agent": just printed)
+      network gets a saved connection first. A secured one asks the secret
+      agent registered with the AgentManager (GetSecrets, like NM) and
+      connects once it answers -- "wrongpass" as the password gets asked
+      for again with REQUEST_NEW; without an agent it's just printed
+  AgentManager.RegisterWithCapabilities / Register / Unregister
+      the (one) secret agent, by its sender
   DeactivateConnection        the device disconnects
   Set WirelessEnabled         Wi-Fi off drops its connection and APs
   RequestScan                 0.5 s later strengths change and an AP
                               comes or goes
 
   SIGUSR1  connectivity full <-> limited
+  SIGUSR2  CancelGetSecrets for the request the agent is working on
 
   tools/nm_fake.py [--offline]   # start with nothing connected
 
@@ -46,6 +51,8 @@ ROOT = "/org/freedesktop"
 BASE = "/org/freedesktop/NetworkManager"
 PROPS = "org.freedesktop.DBus.Properties"
 OM = "org.freedesktop.DBus.ObjectManager"
+AGENT = NM + ".SecretAgent"
+AGENT_PATH = BASE + "/SecretAgent"
 
 
 def log(*args):
@@ -103,12 +110,41 @@ class Manager(Obj):
     def AddAndActivateConnection(self, conn, device, ap):
         log(f"AddAndActivateConnection {dict(conn)} {device} {ap}")
         settings = self.fake.add_saved_for(str(ap))
-        return settings, self.fake.activate(settings, str(device), str(ap))
+        if not self.fake.wants_secret(str(ap)):
+            return settings, self.fake.activate(settings, str(device),
+                                                str(ap))
+        path, done = self.fake.activate(settings, str(device), str(ap),
+                                        wait=True)
+        self.fake.get_secrets(settings, path, done, 1)
+        return settings, path
 
     @dbus.service.method(NM, in_signature="o")
     def DeactivateConnection(self, active):
         log(f"DeactivateConnection {active}")
         self.fake.deactivate(str(active))
+
+
+class AgentManager(dbus.service.Object):
+    def __init__(self, fake):
+        super().__init__(fake.bus, f"{BASE}/AgentManager")
+        self.fake = fake
+
+    @dbus.service.method(NM + ".AgentManager", in_signature="su",
+                         sender_keyword="sender")
+    def RegisterWithCapabilities(self, ident, caps, sender=None):
+        log(f"agent registered: {ident} caps {caps} from {sender}")
+        self.fake.agent = str(sender)
+
+    @dbus.service.method(NM + ".AgentManager", in_signature="s",
+                         sender_keyword="sender")
+    def Register(self, ident, sender=None):
+        self.RegisterWithCapabilities(ident, 0, sender=sender)
+
+    @dbus.service.method(NM + ".AgentManager", sender_keyword="sender")
+    def Unregister(self, sender=None):
+        log(f"agent unregistered: {sender}")
+        if self.fake.agent == sender:
+            self.fake.agent = None
 
 
 class Device(Obj):
@@ -182,6 +218,9 @@ class Fake:
         self.home = self.add_saved("HomeNet", "802-11-wireless", "HomeNet")
         self.wired = self.add_saved("Wired connection 1", "802-3-ethernet")
         self.actives = {}  # path -> (Obj, device)
+        self.agent_manager = AgentManager(self)
+        self.agent = None  # the secret agent's unique name
+        self.asking = None  # (settings path, setting) it's asked for
         if not offline:
             self.activate(self.home, self.wifi.path, "/", at_once=True)
 
@@ -237,9 +276,53 @@ class Fake:
 
     def add_saved_for(self, ap_path):
         ssid = next(s for s, a in self.aps.items() if a.path == ap_path)
-        if self.aps[ssid].props[NM + ".AccessPoint"]["Flags"]:
-            log(f"(asks the secret agent for {ssid}'s password)")
+        if self.aps[ssid].props[NM + ".AccessPoint"]["Flags"] and \
+                not self.agent:
+            log(f"(no secret agent to ask for {ssid}'s password)")
         return self.add_saved(ssid, "802-11-wireless", ssid, signal_it=True)
+
+    def wants_secret(self, ap_path):
+        ap = next(a for a in self.aps.values() if a.path == ap_path)
+        return bool(ap.props[NM + ".AccessPoint"]["Flags"]) and self.agent
+
+    # --- the secret agent ---
+
+    def get_secrets(self, settings, active, done, flags):
+        conn = dict(self.saved[settings].settings)
+        conn["802-11-wireless-security"] = dbus.Dictionary(
+            {"key-mgmt": "wpa-psk"}, signature="sv")
+        conn = dbus.Dictionary(conn, signature="sa{sv}")
+        agent = self.bus.get_object(self.agent, AGENT_PATH)
+        self.asking = (settings, "802-11-wireless-security")
+        log(f"GetSecrets {settings} flags {flags} -> {self.agent}")
+
+        def reply(secrets):
+            self.asking = None
+            psk = str(secrets["802-11-wireless-security"]["psk"])
+            log(f"secrets: psk {psk!r}")
+            if psk == "wrongpass":
+                self.get_secrets(settings, active, done, 1 | 2)
+            else:
+                GLib.timeout_add(1000, done)
+
+        def error(e):
+            self.asking = None
+            log(f"GetSecrets failed: {e.get_dbus_name()}")
+            if active in self.actives:
+                self.deactivate(active)
+        agent.GetSecrets(conn, dbus.ObjectPath(settings),
+                         "802-11-wireless-security", dbus.Array([], "s"),
+                         dbus.UInt32(flags), dbus_interface=AGENT,
+                         reply_handler=reply, error_handler=error,
+                         timeout=120)
+
+    def cancel_secrets(self):
+        if self.asking and self.agent:
+            log(f"CancelGetSecrets {self.asking}")
+            self.bus.get_object(self.agent, AGENT_PATH).CancelGetSecrets(
+                dbus.ObjectPath(self.asking[0]), self.asking[1],
+                dbus_interface=AGENT)
+        return True
 
     # --- connections ---
 
@@ -247,7 +330,7 @@ class Fake:
         w = self.saved[settings].settings.get("802-11-wireless")
         return bytes(w["ssid"]).decode() if w else None
 
-    def activate(self, settings, device, ap, at_once=False):
+    def activate(self, settings, device, ap, at_once=False, wait=False):
         dev = self.wifi if device == self.wifi.path else self.eth
         if settings == "/":
             settings = self.wired
@@ -281,6 +364,8 @@ class Fake:
                              PrimaryConnection=dbus.ObjectPath(path))
             log(f"connected {cid}")
             return False
+        if wait:  # the caller runs done when it's time
+            return dbus.ObjectPath(path), done
         if at_once:
             done()
         else:
@@ -355,6 +440,7 @@ def main():
     log(f"{NM} on {bus.get_unique_name()}")
     loop = GLib.MainLoop()
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, fake.toggle_connectivity)
+    signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR2, fake.cancel_secrets)
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, loop.quit)
     signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, loop.quit)
     loop.run()

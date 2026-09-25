@@ -135,13 +135,15 @@ reload. Its rectangle and kitty options only change with a reload.
   "devices": { ... },
   "clipboard": { ... },
   "launcher": { ... },
+  "agents": { ... },
   "docs": { ... },
   "popups": { ... },
 }
 ```
 
 A section that is present (even as `{}`) turns its service on; leaving
-it out turns it off (`docs` and `popups` only hold settings). Each must be an object. Unknown top-level keys are
+it out turns it off (`docs` and `popups` only hold settings, and
+`agents` switches each agent on by its own key). Each must be an object. Unknown top-level keys are
 ignored.
 
 ## Screens
@@ -565,6 +567,26 @@ in `tasks` widgets. All keys are in [launcher](launcher.md).
 | `history` | number | `200` (at least 1) |
 | `zsh` | bool | `true` |
 | `popup` | object | colors and `hints` |
+
+## agents
+
+The agents answer the questions system services ask the user; see
+[services](services.md#agents). Each one is off unless its key says
+`true`: under KDE, plasma-nm (in kded6) does the same job, and only
+one of them should.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `network` | bool | `false` | NetworkManager's secret agent: Wi-Fi and other network passwords |
+| `screen` | string | a screen with a running zone | where the prompt appears |
+| `width` | length | `520px` | prompt width; `%` of the output's width |
+| `lines` | number | `8` | the prompt's height when it opens, at least 4 (it then fits itself to the question) |
+| `max_lines` | number | `20` | the most rows the prompt grows to |
+| `fg`, `bg`, `dim_fg`, `title_fg`, `error_fg`, `sel_fg`, `sel_bg` | color | | the prompt's colors (labels and hints are `dim_fg`, the accept button `sel_fg` on `sel_bg`) |
+
+```jsonc
+"agents": { "network": true, "screen": "DP-1" },
+```
 
 ## docs
 

@@ -110,6 +110,21 @@ typedef struct {
   const CTUI_WM_JSON *settings; /* the whole object, for the popup widget */
 } CTUI_WM_LAUNCHER_CFG;
 
+/* the top-level "agents" object: which of the agents run -- the questions
+ * NetworkManager, bluez and polkit ask the user (prompt.h) -- and the
+ * prompt popup they ask through. Each is off unless set: under KDE,
+ * plasma-nm, bluedevil and polkit-kde-agent do the same job. */
+typedef struct {
+  int network;        /* "network": NM's secret agent (nmagent.h) */
+  const char *screen; /* where the popup goes; NULL = the first screen with
+                         a running zone */
+  CTUI_WM_LEN width;  /* popup width, 520px */
+  int lines;          /* the popup's first height in rows (it then fits
+                         itself to the question), 8 */
+  int max_lines;      /* the most it grows to, 20 */
+  const CTUI_WM_JSON *settings; /* the whole object, for its colors */
+} CTUI_WM_AGENTS_CFG;
+
 /* the top-level "popups" object: the frame around every overlay
  * (widgets/frame.h) */
 typedef struct {
@@ -142,6 +157,7 @@ typedef struct {
   int devices_automount;
   CTUI_WM_CLIPBOARD_CFG clipboard;
   CTUI_WM_LAUNCHER_CFG launcher;
+  CTUI_WM_AGENTS_CFG agents;
   /* a top-level "docs" object's "viewer": the command `ctui-wm docs`
    * opens a page with (docs.h); NULL = the first one installed */
   const char *docs_viewer;

@@ -168,6 +168,7 @@ static void read_client(CTUI_WM_HUB *hub, int i) {
       c->in = realloc(c->in, c->cap);
     }
     memcpy(c->in + c->len, buf, (size_t)got);
+    explicit_bzero(buf, (size_t)got);
     c->len += (size_t)got;
     c->in[c->len] = '\0';
 
@@ -181,8 +182,12 @@ static void read_client(CTUI_WM_HUB *hub, int i) {
       }
       start = nl + 1;
     }
-    c->len -= (size_t)(start - c->in);
+    /* handled lines are wiped, not just dropped: a prompt's answer
+     * (prompt.h) carries a password */
+    size_t used = (size_t)(start - c->in);
+    c->len -= used;
     memmove(c->in, start, c->len);
+    explicit_bzero(c->in + c->len, used);
     if (c->len > CTUI_WM_HUB_MAX_LINE) {
       drop(hub, i, "line too long");
       return;

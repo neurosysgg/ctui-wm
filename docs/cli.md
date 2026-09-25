@@ -26,6 +26,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm menu [-c CONFIG] [-v]` | a tray item's menu | internal |
 | `ctui-wm clip-popup [-c CONFIG] [-v]` | the clipboard popup | internal |
 | `ctui-wm launcher-popup [-c CONFIG] [-v]` | the launcher popup | internal |
+| `ctui-wm prompt-popup [-c CONFIG] [-v]` | an agent's question | internal |
 | `ctui-wm widget-popup [-c CONFIG] [-v] SCREEN/ZONE/N` | a bar widget's full form (N: the widget's place in the zone's content, counted depth-first from 0) | internal |
 | `ctui-wm -h`, `ctui-wm --help` | print the usage | you |
 
@@ -259,6 +260,7 @@ logs are in `~/.local/state/ctui-wm/SUBCOMMAND/ctui.log`.
 | `menu` | a tray item's menu, next to the item | `"tray": {"menu"}` |
 | `clip-popup` | the clipboard popup | `"clipboard"` (its `"popup"`) |
 | `launcher-popup` | the launcher | `"launcher"` (its `"popup"`, `"zsh"`) |
+| `prompt-popup` | an agent's question (a password, ...) | `"agents"` |
 
 `zone` is also started by the supervisor, as the program in every zone's
 window and in every terminal tab's strip.

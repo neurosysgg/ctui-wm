@@ -20,7 +20,8 @@
  * Like media.h, the store is plain data (the tests fill it directly);
  * ctui_wm_network_bus() follows NetworkManager on a bus. Secrets never
  * pass through here: connecting to a new secured network leaves NM to ask
- * a secret agent (plasma-nm's, in kded6) for the password. */
+ * a secret agent for the password (plasma-nm's, in kded6, or ours:
+ * nmagent.h). */
 
 /* NM's enums, the values this reads */
 enum {

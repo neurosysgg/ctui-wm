@@ -47,6 +47,8 @@ int ctui_wm_menu_run(const CTUI_WM_CONFIG *cfg, int verbosity);
 int ctui_wm_clippopup_run(const CTUI_WM_CONFIG *cfg, int verbosity);
 /* the launcher popup (`ctui-wm launcher-popup`) */
 int ctui_wm_launcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity);
+/* the prompt popup: the agents' questions (widgets/promptview.h) */
+int ctui_wm_prompt_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity);
 
 /* --- widget factory, used by zone.c and the per-widget builders --- */
 

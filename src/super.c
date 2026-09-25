@@ -26,6 +26,7 @@ static const struct {
     {"tray", ctui_wm_super_tray_command},
     {"clipboard", ctui_wm_super_clip_command},
     {"launcher", ctui_wm_super_launcher_command},
+    {"prompt", ctui_wm_super_prompt_command},
     {"window", ctui_wm_super_window_command},
     {"media", ctui_wm_super_media_command},
     {"volume", ctui_wm_super_volume_command},
@@ -55,6 +56,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
     } else if (strcmp(role, "launcher") == 0) {
       sv->launch_pop.launched_at = 0;
       ctui_wm_super_launcher_icons_clear(sv);
+    } else if (strcmp(role, "prompt") == 0) {
+      ctui_wm_super_prompt_gone(sv);
     } else if (strcmp(role, "menu") == 0 && sv->menu.open &&
                sv->menu_gen[client] == sv->menu.gen) {
       /* the popup showing this menu went away without closing it */
@@ -97,6 +100,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
     } else if (strcmp(role, "launcher") == 0) {
       ctui_wm_super_launcher_send(sv, client);
       ctui_wm_super_kbd_popup_hello(sv, &sv->launch_pop, client);
+    } else if (strcmp(role, "prompt") == 0) {
+      ctui_wm_super_prompt_hello(sv, client);
     } else if (strcmp(role, "menu") == 0) {
       sv->menu_gen[client] = sv->menu.gen;
       sv->menu_not_before = 0;
@@ -128,6 +133,7 @@ static void apply_all(SUPER *sv) {
   ctui_wm_super_devices_apply(sv);
   ctui_wm_super_clip_apply(sv);
   ctui_wm_super_launcher_apply(sv);
+  ctui_wm_super_agents_apply(sv);
   ctui_wm_super_plasma_apply(sv);
   if (!sv->outputs) {
     sv->outputs = ctui_wm_outputs_watch_open();
@@ -203,6 +209,7 @@ static void services_stop(SUPER *sv) {
     free(sv->places[i].app);
   }
   sv->place_count = 0;
+  ctui_wm_super_agents_stop(sv);
   if (sv->bus) {
     ctui_wm_bus_close(sv->bus);
     sv->bus = NULL;
@@ -339,6 +346,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       .verbosity = verbosity,
       .clip_pop = {.role = "clippopup", .close_msg = "{\"clipboard_close\":1}"},
       .launch_pop = {.role = "launcher", .close_msg = "{\"launcher_close\":1}"},
+      .prompt_pop = {.role = "prompt", .close_msg = "{\"prompt\":null}"},
       .launch_icon_client = -1};
   ctui_wm_super_init_dirs(&sv);
   ctui_wm_super_write_watcher(&sv);
@@ -468,6 +476,12 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
 
     if (sv.launch_pop.wanted) {
       timeout = 0;
+    }
+    {
+      long next = ctui_wm_super_agents_next_ms(&sv, now);
+      if (next >= 0 && (timeout < 0 || next < timeout)) {
+        timeout = next;
+      }
     }
     /* a pending ctrl+Enter placement expiring */
     for (int i = 0; i < sv.place_count; i++) {
@@ -631,6 +645,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     if (sv.place_count) {
       ctui_wm_super_place_check(&sv);
     }
+    ctui_wm_super_agents_tick(&sv, now);
     if (ctui_wm_super_network_due(&sv, now) == 0) {
       ctui_wm_super_network_send(&sv, -1);
     }

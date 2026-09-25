@@ -17,7 +17,7 @@ vs. DESIGN.md" at the bottom.
 | 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
-| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, then live (session 23: re-exec with every zone kept, Meta/Meta+V/OSD/icons after it). Session 23 also framed every overlay (**popup frames**: ctui's border + padding). See the "Phase 8: ..." sections |
+| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, then live (session 23: re-exec with every zone kept, Meta/Meta+V/OSD/icons after it). Session 23 also framed every overlay (**popup frames**: ctui's border + padding). Session 24 started step 2 (agents): the shared **prompt popup** and **NM's secret agent**, opt-in via `"agents"`, verified against `nm_fake.py` on a private bus. See the "Phase 8: ..." sections |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
 Makefile doesn't link `-lm`, which ctui's border widget has needed
@@ -493,7 +493,10 @@ item needs live tests and a restart kills the user's terminal zone):
 1. Cheap swaps, **all done** session 22: outputs (with hotplug), icons,
    OSD triggers, logind inhibit, automount. Each keeps the KDE path where KDE
    provides it.
-2. Agents: NM secrets, bluez, polkit.
+2. Agents: NM secrets (**done** session 24, with the shared prompt
+   popup), bluez, polkit. User's calls (session 24): each opt-in under
+   `"agents"` (KDE's stay the default), order NM -> bluez -> polkit, and
+   polkit speaks polkit's helper socket in C (no libpolkit-agent/GLib).
 3. Toplevel backend seam (kwin | wlr) + a nested labwc/sway session;
    re-check the layer-shell findings there. Per-compositor keybind
    snippets.
@@ -683,6 +686,22 @@ after it; session 22 committed. Then **popup frames** (see "Phase 8:
 popup frames"). **Next session starts with** phase 8 step 2: the agents
 (NM secrets, bluez pairing, polkit -- polkit is security-sensitive, plan
 it with the user).
+
+Session 24 (2026-09-25): step 2 planned with the user (opt-in agents,
+NM -> bluez -> polkit, polkit over the helper socket in C) and its first
+part done: the shared prompt popup and NM's secret agent (see "Phase 8:
+agents"). **Next**: the bluez agent (`org.bluez.Agent1` on the prompt:
+RequestConfirmation = a passkey to confirm with no fields,
+RequestPinCode/Passkey = one field, Display* = a text-only prompt,
+AuthorizeService = accept/cancel; `RegisterAgent` +
+`RequestDefaultAgent`, opt-in `"agents": {"bluetooth": true}`, bluedevil
+is the default agent until then), then polkit (plan in the session-24
+answers: `AuthenticationAgent` registered for the session,
+`/run/polkit/agent-helper.socket` -- polkit 127 here, the helper binary
+isn't setuid; what libpolkit-agent-1 writes to it -- username and cookie,
+then the PAM_PROMPT_*/SUCCESS/FAILURE lines, as its strings suggest -- is
+to be checked against polkit's source first; the prompt's busy and round
+are for its rounds).
 
 Session 19 (before phase 7): **widget zones share one kitty** (see
 "Shared kitty for widget zones" below, and "Resource usage"): 8 zones
@@ -2269,6 +2288,76 @@ that sits on top of the desktop, with ctui's border utils.
 - ctui's stroke assumes 8x16 px cells (kitty scales the image to the
   real cells); fine by the user's eye. A cell-size query would be ctui
   work.
+
+### Phase 8: agents -- the prompt popup and NM secrets (session 24)
+
+Step 2, part 1. The user's calls: every agent opt-in (`"agents":
+{"network": true, ...}`; plasma-nm/bluedevil/polkit-kde-agent stay the
+default under KDE), NM first, then bluez, then polkit.
+
+- `src/prompt.c`: the question queue in the supervisor (title, text,
+  error, accept label, up to 4 fields plain/secret, `busy`, `round`).
+  Owners get the answer or cancel through a callback and remove the
+  prompt themselves, or keep it (error + new round for another go, busy
+  while something checks it -- polkit will need both). JSON for the popup
+  never carries a secret field's value. `super_agents.c` sends it
+  coalesced (one broadcast per loop pass) to hub role `prompt`, launches
+  `ctui-wm prompt-popup` like a keyboard popup (centered, "dialog", no
+  keep_focus) while prompts are queued and none is up (3 s hello grace;
+  1 s after one went away with questions left).
+- `src/widgets/promptview.c`: the popup. Fits its panel to the question
+  (`kitty_panel_set lines=`, like the notification popup), closes on
+  `{"prompt":null}` or when the hub goes. Focus loss keeps it (unlike the
+  launcher): look something up, click back. Keys/mouse in its header.
+  Secrets: dots (ctrl+r reveals); the answer JSON is built in one
+  never-regrown 16 KB buffer and wiped (`explicit_bzero`) with the
+  inputs once sent; the hub wipes consumed line bytes and its read
+  buffer; the supervisor wipes the parsed answer strings after the
+  callback; the NM reply is `sd_bus_message_sensitive()`. Not wiped:
+  ctui's own input buffers, the JSON parser's intermediates, realloc'd
+  hub buffers -- same-user memory anyway, as with plasma-nm.
+- `src/nmagent.c`: `org.freedesktop.NetworkManager.SecretAgent` at
+  `/org/freedesktop/NetworkManager/SecretAgent` on the system bus,
+  `AgentManager.RegisterWithCapabilities("ctui-wm", 0)` whenever NM
+  (re)appears; a refused registration (a pre-re-exec agent of ours not
+  dropped yet) retries 5 times, 1..5 s apart. Only calls from NM's
+  unique name count. `ctui_wm_nmagent_plan()` (pure, tested): psk
+  (wpa-psk/sae), wep-key0, leap-password; 802-1x password or EAP-TLS
+  private-key-password; gsm/cdma/pppoe/adsl password; VPN/wireguard/
+  anything else and no ALLOW_INTERACTION -> NoSecrets. REQUEST_NEW ->
+  "The saved password didn't work.". A WPA psk under 8 / over 63 (non-hex
+  64) chars is refused in the prompt (error + new round), not sent.
+  Cancel -> UserCanceled; NM's CancelGetSecrets -> AgentCanceled and the
+  prompt goes; the agent switched off -> NoSecrets (NM may ask another)
+  + Unregister. Nothing stored: NM keeps secrets per the connection's
+  flags (the user's two Wi-Fi connections: psk-flags 0, NM-owned).
+- Verified: `tests/agents_test.c` (42: queue, plan/check, popup keys,
+  wiping, render, config); a private-bus supervisor on DP-1 with
+  `tools/nm_fake.py` (now an AgentManager that really calls GetSecrets,
+  re-asks with REQUEST_NEW on the psk "wrongpass", SIGUSR2 =
+  CancelGetSecrets): prompt drawn (via `get-text`), short psk refused
+  in place, wrong psk -> re-asked with the error line, right psk ->
+  connected, Esc -> UserCanceled, SIGUSR2 -> AgentCanceled + popup gone,
+  fake NM restarted -> re-registered, `"network": false` + SIGHUP ->
+  Unregister.
+- Test gotcha: a second supervisor with the real `XDG_RUNTIME_DIR`
+  **unlinks and re-binds the live supervisor's hub.sock** (hub_open
+  replaces the socket). Since phase 7 that breaks the live shell's new
+  popups. Run test supervisors with a short private runtime dir and an
+  absolute Wayland socket: `XDG_RUNTIME_DIR=/run/user/1000/cwt
+  WAYLAND_DISPLAY=/run/user/1000/wayland-0` (kitty follows it; paths
+  stay far under 108 bytes).
+- **Live** (session 24): `make install` + `systemctl --user reload
+  ctui-wm` (re-exec, same pid) with `"agents": {"network": true,
+  "screen": "DP-1"}` in the user's config -> NM logged "agent registered"
+  for `ctui-wm`; plasma-nm unloaded for the session (`busctl --user call
+  org.kde.kded6 /kded org.kde.kded6 unloadModule s networkmanagement`;
+  `loadModule` undoes it). The user clicked a new secured network in a
+  `network` widget: our prompt came up, a short password was refused in
+  place, ctrl+r worked, Esc cancelled, NM went back to HomeWLAN on its
+  own and dropped the half-made connection ("All good"). plasma-nm comes
+  back at the next login unless its module is turned off in System
+  Settings > Background Services; with both registered, NM asks only one.
 
 ### Still open / parked
 

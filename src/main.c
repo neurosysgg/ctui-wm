@@ -46,6 +46,8 @@ static void usage(FILE *f) {
           "       ctui-wm launcher-popup [-c CONFIG] [-v]\n"
           "                                              the launcher popup "
           "(ditto)\n"
+          "       ctui-wm prompt-popup [-c CONFIG] [-v]  an agent's question "
+          "(ditto)\n"
           "       ctui-wm launcher                       show/hide the "
           "launcher\n"
           "                                              (Meta once "
@@ -191,6 +193,7 @@ int main(int argc, char **argv) {
                    strcmp(argv[i], "menu") == 0 ||
                    strcmp(argv[i], "clip-popup") == 0 ||
                    strcmp(argv[i], "launcher-popup") == 0 ||
+                   strcmp(argv[i], "prompt-popup") == 0 ||
                    strcmp(argv[i], "widget-popup") == 0 ||
                    strcmp(argv[i], "check") == 0)) {
     mode = argv[i++];
@@ -235,7 +238,8 @@ int main(int argc, char **argv) {
 
   if (strcmp(mode, "popup") == 0 || strcmp(mode, "osd") == 0 ||
       strcmp(mode, "menu") == 0 || strcmp(mode, "clip-popup") == 0 ||
-      strcmp(mode, "launcher-popup") == 0) {
+      strcmp(mode, "launcher-popup") == 0 ||
+      strcmp(mode, "prompt-popup") == 0) {
     char err[512];
     CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
     if (!cfg) {
@@ -248,6 +252,8 @@ int main(int argc, char **argv) {
                  ? ctui_wm_clippopup_run(cfg, verbosity)
              : strcmp(mode, "launcher-popup") == 0
                  ? ctui_wm_launcher_popup_run(cfg, verbosity)
+             : strcmp(mode, "prompt-popup") == 0
+                 ? ctui_wm_prompt_popup_run(cfg, verbosity)
                  : ctui_wm_popup_run(cfg, verbosity);
     ctui_wm_config_free(cfg);
     return rc;

@@ -385,6 +385,35 @@ static int load_clipboard(CTUI_WM_CLIPBOARD_CFG *cc, const CTUI_WM_JSON *v,
   return 0;
 }
 
+static int load_agents(CTUI_WM_AGENTS_CFG *ac, const CTUI_WM_JSON *v,
+                       char *err, size_t err_cap) {
+  *ac = (CTUI_WM_AGENTS_CFG){.width = {520, 0}, .lines = 8, .max_lines = 20};
+  if (!v) {
+    return 0;
+  }
+  if (v->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "\"agents\" must be an object");
+    return -1;
+  }
+  ac->settings = v;
+  ac->network = ctui_wm_json_bool(ctui_wm_json_get(v, "network"), 0);
+  ac->screen = ctui_wm_json_str(ctui_wm_json_get(v, "screen"), NULL);
+  ac->lines = (int)ctui_wm_json_num(ctui_wm_json_get(v, "lines"), ac->lines);
+  ac->max_lines =
+      (int)ctui_wm_json_num(ctui_wm_json_get(v, "max_lines"), ac->max_lines);
+  const CTUI_WM_JSON *w = ctui_wm_json_get(v, "width");
+  if (w && (ctui_wm_len_parse(w, &ac->width) != 0 || ac->width.value <= 0)) {
+    snprintf(err, err_cap, "agents: \"width\" must be \"520px\" or \"40%%\"");
+    return -1;
+  }
+  if (ac->lines < 4 || ac->max_lines < ac->lines) {
+    snprintf(err, err_cap, "agents: \"lines\" must be at least 4, "
+                           "\"max_lines\" at least \"lines\"");
+    return -1;
+  }
+  return 0;
+}
+
 static int load_launcher(CTUI_WM_LAUNCHER_CFG *lc, const CTUI_WM_JSON *v,
                          char *err, size_t err_cap) {
   *lc = (CTUI_WM_LAUNCHER_CFG){.width = {720, 0}, .lines = 14, .history = 200};
@@ -575,6 +604,11 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     ctui_wm_config_free(cfg);
     return NULL;
   }
+  if (load_agents(&cfg->agents, ctui_wm_json_get(doc, "agents"), err,
+                  err_cap)) {
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
   const CTUI_WM_JSON *docs = ctui_wm_json_get(doc, "docs");
   const CTUI_WM_JSON *viewer = ctui_wm_json_get(docs, "viewer");
   if ((docs && docs->type != CTUI_WM_JSON_OBJECT) ||
@@ -596,7 +630,8 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
   } popups[] = {{"notifications", cfg->notifications.screen},
                 {"osd", cfg->osd.screen},
                 {"clipboard", cfg->clipboard.screen},
-                {"launcher", cfg->launcher.screen}};
+                {"launcher", cfg->launcher.screen},
+                {"agents", cfg->agents.screen}};
   for (size_t i = 0; i < sizeof popups / sizeof *popups; i++) {
     int found = !popups[i].screen;
     for (int k = 0; !found && k < cfg->screen_count; k++) {
