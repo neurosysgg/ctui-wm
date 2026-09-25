@@ -1631,6 +1631,27 @@ user from test panels on DP-1, installed, and a `viz` added left of the
 tray in both of their top bars. **Phase 9 is done.** Next: whatever the
 user picks (the own-GUI-stack path in STACK.md is parked).
 
+Session 44 (2026-09-26): the greetd login works. The user's btop after
+a fresh login read **2.10 GiB** used of 31.2 (17 min up): whole-machine
+breakdown + other desktops' published idle numbers in docs/resources.md
+"The whole machine, as btop sees it" (screenshots in docs/img/). Session
+~730 MB (ctui-wm's 13 processes 18 MB), root daemons ~0.5 GB, kernel +
+NVIDIA ~0.9 GB. Findings acted on: every GL process loaded Mesa's EGL
+(libgallium + libLLVM) next to NVIDIA's (libglvnd loads every vendor):
+`__EGL_VENDOR_LIBRARY_FILENAMES=.../10_nvidia.json` in the user's
+~/.zprofile + ~/.config/environment.d (machine config, not the repo;
+ctui-wm-start passes it on), ~20 MB PSS less per GL process, no Mesa
+mapped anywhere; `trim` += hyprland portal, welcome, wallpaper-once,
+xapp-sn-watcher, firewall-applet (plus an unescaped-unit-name bug); the
+user's remmina/jetbrains autostarts set Hidden=true by hand. After a
+reboot: **1.83 GiB** at 49 s up with the screenshot overlay, ~1.7
+without. The first relogin gave black panels: river SIGTERMs init's
+process group, so ctui-wm-start never stopped the target, the user
+manager outlived the logout, the old ctui-wm kept the dead display and
+the next `start` was a no-op. Fixed in ctui-wm-start (trap + a pidfile:
+a target without a live owner is stopped first); the next real
+logout/login is its first live test.
+
 Session 43 (2026-09-25): a **session menu** before the greetd switch
 (the user asked how to log out/lock/reboot under river: only an instant
 super+shift+e exit existed, ctrl+alt+del is ksmserver's = KWin only).

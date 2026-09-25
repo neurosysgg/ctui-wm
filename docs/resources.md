@@ -34,6 +34,120 @@ river 0.4.8.
   visualizer, so this isn't the same workload as your ctui-wm config.
   Compare it with ctui-wm's 0.0-0.9 %.
 
+## The whole machine, as btop sees it
+
+The numbers above cover only the desktop. This is the whole machine
+right after a real login (2026-09-25, greetd + river + ctui-wm, 17 min
+after a reboot, btop open in the main zone): **2.10 GiB used of 31.2 GiB**
+("used" = total minus available, what btop and `free` show), 0 swap,
+889 MiB VRAM, 2 % CPU.
+
+After the trim below and NVIDIA-only EGL (2026-09-26, a fresh boot,
+49 s up, a screenshot tool's overlay still open): **1.83 GiB**, about 1.7 GiB
+without the overlay. Nothing on the machine maps Mesa any more. The two
+shots were taken at different uptimes (the first after 17 min, with more
+caches filled in), so the gap is only roughly what the changes saved.
+
+Where the 2.1 GiB goes. PSS was measured a few minutes later, with the
+apps opened after the screenshot left out. The main kitty was holding a
+Claude Code tab by then instead of btop, so the kitty figure is a little
+high:
+
+| part | memory | notes |
+|---|---:|---|
+| ctui-wm: 2 kitties + 2 kittens | ~320 MB | ~50 MB of each kitty is the NVIDIA GL driver |
+| ctui-wm: supervisor, wm, 10 zones | 18 MB | |
+| river | ~140 MB | 65 MB `/dev/nvidiactl` + GL libraries |
+| Xwayland | 65 MB | |
+| portals (5 backends + the frontend) | 61 MB | the hyprland backend is unused under river (now trimmed) |
+| firewall-applet (XDG autostart) | 58 MB | a PyQt tray icon, the only item in ctui-wm's tray (now trimmed) |
+| PipeWire, WirePlumber, pulse, focusrite tap | 56 MB | |
+| dbus, gvfs, at-spi, dconf | 9 MB | |
+| **user session** | **~730 MB** | |
+| system daemons (root) | ~0.4-0.5 GB | mullvad-daemon 161 MB, firewalld 51, php-fpm + httpd 45, NetworkManager 27, libvirt 22, ... (RSS, an upper bound: root's smaps need sudo) |
+| kernel, NVIDIA driver, pinned memory | ~0.9 GB | the remainder: slab 160 MB, vmalloc 127 MB, unevictable 320 MB, page tables, the driver's own allocations |
+
+So ctui-wm and its terminals come to about 340 MB, or 16 % of what btop
+shows. The kernel and NVIDIA driver weigh more than the whole desktop.
+
+On an NVIDIA-only machine, every GL process (river, both kitties,
+Xwayland) also loads Mesa's EGL (`libgallium` + `libLLVM`) next to
+NVIDIA's, because libglvnd loads every vendor in
+`/usr/share/glvnd/egl_vendor.d/`. Point it at NVIDIA alone and Mesa isn't
+mapped at all. river still renders with NVIDIA's GLES2, and its GBM comes
+from `libnvidia-egl-gbm` either way. Measured on a headless river with one
+kitty:
+
+| process | PSS, both vendors | PSS, NVIDIA only | USS |
+|---|---:|---:|---:|
+| river | 50 MB | 30 MB | 20 → 15 MB |
+| kitty | 77 MB | 58 MB | 46 → 40 MB |
+
+That's about 20 MB per GL process, ~80-90 MB over the session plus
+whatever GL apps you open. The variable must reach both river (the
+login shell, so `~/.zprofile`) and the systemd user services that start
+the kitties (`~/.config/environment.d/*.conf`):
+
+```sh
+# ~/.zprofile
+export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
+# ~/.config/environment.d/nvidia-egl.conf
+__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
+```
+
+Leave it out on a machine with an AMD/Intel GPU: EGL would never find
+the Mesa one. Vulkan (games, Steam) has a loader of its own and doesn't
+care either way.
+
+The pieces above that do nothing under ctui-wm (the Hyprland portal
+backend; EndeavourOS's `welcome` and `wallpaper-once` and Cinnamon's
+`xapp-sn-watcher` autostarts), and firewall-applet, are part of
+`ctui-wm-session trim` now
+([cutover.md](cutover.md#trimming-the-rest-of-kde)).
+
+### Next to other desktops
+
+Published idle numbers after login (Linux "used" = total minus
+available). They come from other machines, mostly 8-16 GB without
+NVIDIA, so read them as ranges, not as a benchmark. Idle usage grows with
+installed RAM, and on macOS and Windows much more than on Linux.
+
+| setup | idle "used" | source |
+|---|---:|---|
+| **ctui-wm on river (this machine, 32 GB, NVIDIA, 2 screens)** | **1.7-2.1 GB** | above |
+| sway | 0.5-1.0 GB | [manjaro-sway #293][s4] |
+| i3 (X11) | ~0.75 GB | [itsfoss forum][s5] |
+| Hyprland | ~1.0-1.3 GB (low confidence) | [grigio.org][s6] |
+| XFCE 4.20 | 0.6-1.4 GB | [EOS forum / The Linux Experiment][s1], [itvision][s2] |
+| LXQt | 0.5-1.4 GB | [s1], [s2] |
+| GNOME 46-48 | 1.4-2.1 GB (Arch: 0.85-1.2) | [s1], [s2] |
+| COSMIC | ~2.0 GB | [s1] |
+| KDE Plasma 6 | 1.4-2.7 GB | [s1], [s2] |
+| Windows 10 22H2 | 2.5 GB "In use" (8 GB) | [lemonpyhub][s9] |
+| Windows 11 25H2 | 3.3 GB "In use" (8 GB), 5-10 GB on 32 GB | [s9], [digitaltrends][s10] |
+| macOS Sequoia / Tahoe | 4-6.5 GB "Memory Used" (16 GB) | [macrumors][s7], [ifixit][s8] |
+
+- The Fedora 42 row set ([s1]: The Linux Experiment, 16 GB laptop) is the
+  only one measured by one person under the same conditions: Plasma 2,670
+  MiB, GNOME 2,100, COSMIC 1,970, LXQt 1,370, XFCE 1,360.
+- macOS "Memory Used" (app + wired + compressed, without cached files) is
+  the closest to Linux "used". Windows "In use" leaves out standby
+  (SysMain's prefetch) but counts every default service's working set.
+- None of these ran the proprietary NVIDIA driver or two screens. Here
+  those two account for a large part of the ~0.9 GB kernel share and of
+  the ~50 MB in each GL process. Compare the desktop share (~730 MB) with
+  the tiling WMs, not the 2.1 GB.
+
+[s1]: https://forum.endeavouros.com/t/linux-des-resource-usage-compared/70060
+[s2]: https://itvision.altervista.org/linux-desktop-environments-system-usage.html
+[s4]: https://github.com/manjaro-sway/manjaro-sway/discussions/293
+[s5]: https://itsfoss.community/t/i3-tiling-window-manager-to-lower-ram-consumption/10118
+[s6]: https://grigio.org/i-dont-understand-the-hyprland-hype/
+[s7]: https://forums.macrumors.com/threads/tahoe-using-too-much-memory-doing-nothing-is-it-okay.2481387/
+[s8]: https://www.ifixit.com/Answers/View/887378/MacBook+Pro+-+RAM+usage+while+idle
+[s9]: https://lemonpyhub.github.io/blog/windows-11-vs-10-ram-usage-2026/
+[s10]: https://www.digitaltrends.com/computing/how-much-ram-does-windows-11-use/
+
 ## How it's measured
 
 `tools/memprobe.py compare` starts each desktop headless, one after the
