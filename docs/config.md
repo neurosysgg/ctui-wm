@@ -693,7 +693,7 @@ by itself; elsewhere it's ignored.
 | `border` | px | `2` | the border around those windows (0: none) |
 | `active`, `inactive` | `"#rrggbb"` | `"#88c0d0"`, `"#3b4252"` | its color, and the title bar's, on the focused window and the others |
 | `padding` | px | `0` | the gap between a window filling its area and the area's edge (its frame included) |
-| `switcher` | object | | the Alt+Tab switcher's colors: `fg`, `bg`, `sel_fg`, `sel_bg` (the selection, default black on cyan), `dim_fg` (minimized windows, blue) |
+| `switcher` | object | | the Alt+Tab switcher: `delay` (ms a switch lasts before its list shows, default 120: a quick Alt+Tab shows none), its colors `fg`, `bg`, `sel_fg`, `sel_bg` (the selection, default black on cyan), `dim_fg` (minimized windows, blue) |
 
 Keys are `mod+mod+key`: modifiers `super` (or `meta`), `ctrl`, `alt`,
 `shift`, keys by their xkb names in any case (`q`, `return`, `tab`,

@@ -3,7 +3,8 @@
  * and tells us {"cmd":"switcher","action":"show","ids":[...],"sel":N,
  * "output"}, then "select" (a new "sel", maybe new "ids") and "hide". We
  * show the list as a `ctui-wm switcher-popup` overlay once the switch has
- * lasted SWITCHER_DELAY_MS, so a quick Alt+Tab never flashes one. */
+ * lasted SWITCHER_DELAY_MS ("delay" under "wm" "switcher"), so a quick
+ * Alt+Tab never flashes one. */
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
@@ -96,7 +97,11 @@ long ctui_wm_super_switcher_next_ms(const SUPER *sv, long now) {
   if (!sv->sw.since || sv->sw.launched_at) {
     return -1;
   }
-  long at = sv->sw.since + SWITCHER_DELAY_MS;
+  /* "wm": {"switcher": {"delay": ms}} */
+  double delay = ctui_wm_json_num(
+      ctui_wm_json_get(ctui_wm_json_get(sv->cfg->wm, "switcher"), "delay"),
+      SWITCHER_DELAY_MS);
+  long at = sv->sw.since + (delay > 0 ? (long)delay : 0);
   return at > now ? at - now : 0;
 }
 
