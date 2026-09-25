@@ -1,0 +1,9 @@
+#!/bin/sh
+# ctui-wm-login-shell CMD [ARGS...]: run a session the way plasmalogin
+# does, through the user's login shell, so ~/.zprofile (river's keymap:
+# XKB_DEFAULT_LAYOUT) is read. tuigreet runs it as --session-wrapper and
+# in --cmd; a second pass is a plain exec.
+[ -n "$CTUI_WM_LOGIN_SHELL" ] && exec "$@"
+export CTUI_WM_LOGIN_SHELL=1
+sh=${SHELL:-$(getent passwd "$(id -un)" | cut -d: -f7)}
+exec "${sh:-/bin/sh}" -l -c 'exec "$@"' "$sh" "$@"

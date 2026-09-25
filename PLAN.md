@@ -1631,6 +1631,58 @@ user from test panels on DP-1, installed, and a `viz` added left of the
 tray in both of their top bars. **Phase 9 is done.** Next: whatever the
 user picks (the own-GUI-stack path in STACK.md is parked).
 
+Session 42 (2026-09-25): the login screen, step 1 prepared (nothing
+installed: every step needs root, so the user runs it). `contrib/greetd/`:
+`config.toml` (tuigreet on tty1, River by default via `--cmd`, F3 +
+`--remember-session` for others), `pam-greetd` (the package's stack +
+plasmalogin's `pam_kwallet5` lines), `ctui-wm-login-shell` (runs the
+session through the login shell for `~/.zprofile`'s keymap; used as
+`--session-wrapper` and in `--cmd`, a second pass is a plain exec),
+`setup install|test|untest|switch|revert|status`; `docs/login.md`.
+Checked against the real packages (greetd 0.10.3, tuigreet 0.11.1,
+unpacked in a scratch dir): greetd sets HOME/SHELL/LOGNAME and runs
+the session as `sh -c '. /etc/profile; . ~/.profile; exec <cmd joined>'`;
+tuigreet `--mock` renders headless. `test` runs greetd on tty5 next to
+plasmalogin with a check shell instead of River (a second River for the
+same user would fight the live ctui-wm) that prints keymap, kwallet var,
+session type. **Next**: the user runs install + test, then switch and a
+reboot; unverified until then: tuigreet passing XDG_SESSION_TYPE=wayland
+for `--cmd` (check `loginctl show-session` after the first real login),
+and the wallet opening. Later: a ctui greeter over greetd's IPC.
+**The test went wrong** (user, same evening): greetd on tty5 worked, but
+switching back left zombie panels and then the whole desktop dead (hard
+reset). Cause, from the previous boot's journal: river takes every
+output back on a VT switch, closing every layer surface; kitty answers
+each with its "Close OS window?" overlay (a closed layer surface never
+comes back to kitty: hide/show, os-panel, toggle-visibility all tried in
+a headless sway). The supervisor, reloading for the output change, got 0
+outputs and fell back to a blocking `kscreen-doctor -j`, which never exits
+under river: supervisor frozen (hub, notifications, reload, respawns).
+The WM's blocking hub socket then filled and blocked `ctui-wm wm`; river
+waits on its WM, so input died. Fixed (uncommitted, not installed):
+outputs.c (0 outputs is an answer; kscreen-doctor only without Wayland,
+`timeout 3`), rwm.c (hub socket SOCK_NONBLOCK: a full buffer drops the
+link, the reconnect resets), and the user's design: **teardown/restore**
+(super_zones.c `ctui_wm_super_teardown/_restore`): all outputs gone ->
+every zone kitty stopped hard; outputs back -> start_all from the config;
+`ctui-wm restore` does both on demand. General failure path: a systemd
+**watchdog** (sd_notify by hand in super.c, env taken out so children
+don't inherit it, given back for re-exec; unit: WatchdogSec=30s,
+WatchdogSignal=SIGTERM -- SIGABRT went to the whole cgroup and every
+kitty/shell dumped core --, TimeoutAbortSec=5s, NotifyAccess=main; retry
+limit = the unit's StartLimitBurst=5/60s). Verified in a headless sway:
+output off -> kitties gone, on -> fresh zones drawn; `ctui-wm restore`;
+watchdog pings, and a SIGSTOPped supervisor in a transient user unit was
+killed and restarted without core dumps. daemon-reload does not arm the
+watchdog on a running process (probed), so install + reload is safe; it
+arms at the next login.
+**Immediate next step**: the user installed the fixes, restarted, and ran
+`sudo contrib/greetd/setup untest` (plasmalogin still enabled). Next:
+`sudo contrib/greetd/setup switch` + reboot, then check the first greetd
+login: `loginctl show-session $XDG_SESSION_ID -p Type` (want wayland),
+`$PAM_KWALLET5_LOGIN` set and `gh auth token` works (wallet opened),
+`XKB_DEFAULT_LAYOUT=de`. Revert: `sudo contrib/greetd/setup revert`.
+
 Session 39 (2026-09-25): see "Session 39: app menus, WiZ lights, what's
 left of KDE" and "Session 39, part 2: screenshots". Uncommitted, not
 installed (installing = `make install && systemctl --user reload

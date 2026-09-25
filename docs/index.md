@@ -18,6 +18,8 @@ can keep your config open in the tab next to it.
   where the logs are.
 - [Switching from plasmashell](cutover.md): turning plasmashell off and
   ctui-wm on, the keys that carry over, and going back.
+- [The login screen](login.md): greetd + tuigreet instead of
+  plasmalogin, and going back.
 - [The config file](config.md): screens, zones, rects, layers, and every
   top-level section.
 - [Widgets](widgets.md): every widget and its options.

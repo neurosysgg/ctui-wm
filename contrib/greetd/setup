@@ -1,0 +1,100 @@
+#!/bin/sh
+# setup: move the login screen from plasmalogin to greetd + tuigreet, one
+# step at a time (docs/login.md). Run as root, from the repo:
+#
+#   sudo contrib/greetd/setup install  packages + files; nothing enabled
+#   sudo contrib/greetd/setup test     a test greeter on tty5 next to
+#                                      plasmalogin (ctrl+alt+F5); it only
+#                                      offers a check shell, not River
+#   sudo contrib/greetd/setup untest   stop the test greeter
+#   sudo contrib/greetd/setup switch   greetd is the login screen from the
+#                                      next boot; plasmalogin stays installed
+#   sudo contrib/greetd/setup revert   plasmalogin again from the next boot
+#   contrib/greetd/setup status        which one is enabled / running
+#
+# Nothing here stops the running display manager: your session lives on
+# until you log out, and `switch`/`revert` take effect at the next boot.
+set -e
+
+here=$(dirname "$(readlink -f "$0")")
+WRAP=/usr/local/bin/ctui-wm-login-shell
+TEST_UNIT=greetd-test
+TEST_VT=5
+TEST_DIR=/etc/greetd/test
+
+need_root() {
+	[ "$(id -u)" = 0 ] || { echo "setup $1: run it with sudo" >&2; exit 1; }
+}
+
+case "$1" in
+install)
+	need_root install
+	pacman -S --needed greetd greetd-tuigreet
+	install -Dm755 "$here/ctui-wm-login-shell" "$WRAP"
+	[ -f /etc/greetd/config.toml ] && cp -n /etc/greetd/config.toml /etc/greetd/config.toml.orig
+	install -Dm644 "$here/config.toml" /etc/greetd/config.toml
+	[ -f /etc/pam.d/greetd ] && cp -n /etc/pam.d/greetd /etc/pam.d/greetd.orig
+	install -Dm644 "$here/pam-greetd" /etc/pam.d/greetd
+	echo "installed; next: sudo $0 test"
+	;;
+test)
+	need_root test
+	[ -x /usr/bin/greetd ] && [ -x "$WRAP" ] || { echo "run '$0 install' first" >&2; exit 1; }
+	# The check shell prints what the real session will see, then stays
+	# a shell; `exit` returns to the greeter. No session files: a second
+	# River for the same user would fight the live one over ctui-wm.
+	mkdir -p "$TEST_DIR/sessions"
+	cat > "$TEST_DIR/check" <<-'EOF'
+	#!/bin/sh
+	echo "keymap:  XKB_DEFAULT_LAYOUT=${XKB_DEFAULT_LAYOUT:-(unset)}"
+	echo "kwallet: PAM_KWALLET5_LOGIN=${PAM_KWALLET5_LOGIN:-(unset)}"
+	echo "session: $(loginctl show-session "$XDG_SESSION_ID" -p Type -p Class -p TTY --value | tr '\n' ' ')"
+	echo "shell:   $SHELL, home $HOME"
+	echo; echo "exit returns to the greeter"
+	exec "$SHELL" -i
+	EOF
+	chmod 755 "$TEST_DIR/check"
+	cat > "$TEST_DIR/config.toml" <<-EOF
+	[terminal]
+	vt = $TEST_VT
+	[default_session]
+	command = "tuigreet --time --asterisks --greeting 'ctui-wm (test)' --sessions $TEST_DIR/sessions --session-wrapper $WRAP --cmd '$WRAP $TEST_DIR/check'"
+	user = "greeter"
+	EOF
+	systemd-run --unit=$TEST_UNIT -p KeyringMode=shared -p SendSIGHUP=yes \
+		/usr/bin/greetd --config "$TEST_DIR/config.toml"
+	echo "test greeter on tty$TEST_VT: ctrl+alt+F$TEST_VT; back here with ctrl+alt+F$(cat /sys/class/tty/tty0/active | tr -dc 0-9)"
+	echo "done testing: sudo $0 untest"
+	;;
+untest)
+	need_root untest
+	systemctl stop $TEST_UNIT 2>/dev/null || true
+	systemctl reset-failed $TEST_UNIT 2>/dev/null || true
+	rm -rf "$TEST_DIR"
+	echo "test greeter stopped"
+	;;
+switch)
+	need_root switch
+	[ -x /usr/bin/greetd ] && [ -x "$WRAP" ] || { echo "run '$0 install' first" >&2; exit 1; }
+	systemctl disable plasmalogin.service
+	systemctl enable greetd.service
+	echo "greetd is the login screen from the next boot (revert: sudo $0 revert)"
+	;;
+revert)
+	need_root revert
+	systemctl disable greetd.service
+	systemctl enable plasmalogin.service
+	echo "plasmalogin is the login screen from the next boot"
+	;;
+status)
+	for u in plasmalogin greetd $TEST_UNIT; do
+		printf '%-12s enabled=%-9s active=%s\n' "$u" \
+			"$(systemctl is-enabled $u.service 2>/dev/null || true)" \
+			"$(systemctl is-active $u.service 2>/dev/null || true)"
+	done
+	;;
+*)
+	sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
+	exit 2
+	;;
+esac
