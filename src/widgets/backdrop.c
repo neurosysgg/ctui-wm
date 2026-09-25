@@ -208,13 +208,25 @@ static void make_images(CTUI_WM_BACKDROP *bd, int cols, int rows, int cw,
     line_px(bd, &bd->lines[i], r);
     canvas_fill(&cv, r[0], r[1], r[2], r[3]);
   }
-  /* long vertical lines in pieces: placeholders address so many rows */
+  /* long vertical lines in pieces: placeholders address so many rows.
+   * Vertical lines first, so horizontal ones are placed over them where
+   * they cross: kitty counts a placeholder's image column along its run
+   * of cells (there's no column diacritic), and a foreign cell in the
+   * middle of a horizontal run would restart the image after it, drawn
+   * shifted. A vertical image is a column or two wide with a row
+   * diacritic per row, so losing the crossing cell costs it nothing: the
+   * horizontal image has the vertical's pixels there too (canvas). */
   int step = 200 * ch;
-  for (int i = 0; i < bd->line_count; i++) {
-    line_px(bd, &bd->lines[i], r);
-    for (int y = r[1]; y < r[3]; y += step) {
-      add_image(bd, &cv, r[0], y, r[2], y + step < r[3] ? y + step : r[3],
-                cw, ch);
+  for (int pass = 0; pass < 2; pass++) {
+    for (int i = 0; i < bd->line_count; i++) {
+      if (vertical(&bd->lines[i]) != (pass == 0)) {
+        continue;
+      }
+      line_px(bd, &bd->lines[i], r);
+      for (int y = r[1]; y < r[3]; y += step) {
+        add_image(bd, &cv, r[0], y, r[2], y + step < r[3] ? y + step : r[3],
+                  cw, ch);
+      }
     }
   }
   free(cv.px);
