@@ -6,7 +6,7 @@
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "volume.h"
+#include "services/volume.h"
 #include "widgets/volview.h"
 
 #include "ctui.h"

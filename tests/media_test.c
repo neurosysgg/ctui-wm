@@ -6,7 +6,7 @@
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "media.h"
+#include "services/media.h"
 #include "widgets/mediaview.h"
 
 #include "ctui.h"

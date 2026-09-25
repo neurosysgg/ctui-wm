@@ -1,0 +1,460 @@
+/* the plain services: a store kept up to date, mirrored to its widgets
+ * over the hub, and their commands (KWin, MPRIS, volume, NetworkManager,
+ * UPower, bluez) */
+#define _GNU_SOURCE
+
+#include "super/super_internal.h"
+
+/* window list snapshots go out at most this often: a window retitling
+ * itself several times a second (a spinner) would otherwise redraw every
+ * window list as often */
+#define CTUI_WM_WINDOWS_MIN_MS 150
+/* ... and network ones: a scan changes every access point at once */
+#define CTUI_WM_NETWORK_MIN_MS 200
+
+/* --- the window list --- */
+
+void ctui_wm_super_windows_send(SUPER *sv, int client) {
+  for (int i = 0; i < sv->windows.count; i++) {
+    CTUI_WM_WINDOW *w = &sv->windows.windows[i];
+    ctui_wm_super_set_path(
+        &w->icon_path,
+        ctui_wm_icons_app(ctui_wm_super_icons(sv), w->app, w->cls));
+  }
+  CTUI_WM_BUF b = {0};
+  ctui_wm_windows_json(&sv->windows, &b);
+  ctui_wm_super_pinned_json(sv, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "windows", b.s);
+    sv->windows_dirty = 0;
+    sv->windows_sent_ms = ctui_wm_super_now_ms();
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void windows_changed(CTUI_WM_WINDOWS *ws, void *userdata) {
+  (void)ws;
+  SUPER *sv = userdata;
+  sv->windows_dirty = 1;
+  ctui_wm_super_place_check(sv);
+}
+
+/* ms until an owed snapshot may go out (-1: none owed) */
+long ctui_wm_super_windows_due(const SUPER *sv, long now) {
+  if (!sv->windows_dirty) {
+    return -1;
+  }
+  long at = sv->windows_sent_ms + CTUI_WM_WINDOWS_MIN_MS;
+  return at > now ? at - now : 0;
+}
+
+/* starts/stops the window list to match the config: a changed "backend"
+ * starts it over */
+void ctui_wm_super_windows_apply(SUPER *sv) {
+  const char *want = sv->cfg->windows ? sv->cfg->windows_backend : NULL;
+  if (sv->windows_on &&
+      (!want || (strcmp(want, "auto") != 0 &&
+                 strcmp(want, sv->windows.backend->name) != 0))) {
+    ctui_wm_windows_free(&sv->windows);
+    sv->windows_on = 0;
+    ctui_wm_super_windows_send(sv, -1);
+  }
+  if (sv->wm_wanted &&
+      (!sv->windows_on || strcmp(sv->windows.backend->name, "river") != 0)) {
+    ctui_wm_super_wm_stop(sv);
+  }
+  if (!want || sv->windows_on) {
+    return;
+  }
+  ctui_wm_windows_init(&sv->windows);
+  sv->windows.changed = windows_changed;
+  sv->windows.userdata = sv;
+  /* river first: it offers foreign-toplevel too, but only its WM can act
+   * on windows */
+  if (strcmp(want, "river") == 0 ||
+      (strcmp(want, "auto") == 0 && ctui_wm_super_wm_river())) {
+    sv->windows_on = ctui_wm_super_wm_open(sv) == 0;
+  } else if (strcmp(want, "kwin") != 0 &&
+             ctui_wm_wltop_open(&sv->windows) == 0) {
+    sv->windows_on = 1;
+  } else if (strcmp(want, "wlr") != 0) {
+    if (!sv->bus) {
+      sv->bus = ctui_wm_bus_open();
+    }
+    ctui_wm_kwin_attach(&sv->kwin, &sv->windows);
+    sv->windows_on =
+        sv->bus && ctui_wm_kwin_bus(&sv->kwin, sv->bus, sv->runtime_dir) == 0;
+  }
+  if (!sv->windows_on) {
+    ctui_wm_windows_free(&sv->windows);
+  }
+  ctui_logf(E_INF, "[CTUI_WM:SUPER] - window list: %s @ tick %d\n",
+            sv->windows_on ? sv->windows.backend->name : "off",
+            ctui_tick_advance());
+}
+
+/* {"cmd":"window","action","id"} */
+void ctui_wm_super_window_command(SUPER *sv, int client,
+                                  const CTUI_WM_JSON *msg) {
+  (void)client;
+  if (sv->windows_on) {
+    ctui_wm_windows_command(
+        &sv->windows, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
+        ctui_wm_json_str(ctui_wm_json_get(msg, "id"), ""));
+  }
+}
+
+/* --- media players (MPRIS) --- */
+
+void ctui_wm_super_media_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_media_json(&sv->media, ctui_wm_super_now_ms(), &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "media", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void media_changed(CTUI_WM_MEDIA *m, void *userdata) {
+  (void)m;
+  ctui_wm_super_media_send(userdata, -1);
+}
+
+/* starts/stops following the players to match the config */
+void ctui_wm_super_media_apply(SUPER *sv) {
+  if (sv->cfg->media && !sv->media_on) {
+    if (!sv->bus) {
+      sv->bus = ctui_wm_bus_open();
+    }
+    ctui_wm_media_init(&sv->media);
+    sv->media.changed = media_changed;
+    sv->media.userdata = sv;
+    sv->media_on = sv->bus && ctui_wm_media_bus(&sv->media, sv->bus) == 0;
+  } else if (!sv->cfg->media && sv->media_on) {
+    ctui_wm_media_free(&sv->media);
+    sv->media_on = 0;
+    ctui_wm_super_media_send(sv, -1);
+  }
+}
+
+/* {"cmd":"media","name","action"} */
+void ctui_wm_super_media_command(SUPER *sv, int client,
+                                 const CTUI_WM_JSON *msg) {
+  (void)client;
+  if (sv->media_on) {
+    ctui_wm_media_action(&sv->media,
+                         ctui_wm_json_str(ctui_wm_json_get(msg, "name"), ""),
+                         ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""));
+  }
+}
+
+/* --- volume (pactl) --- */
+
+void ctui_wm_super_volume_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_volume_json(&sv->volume, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "volume", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void volume_changed(CTUI_WM_VOLUME *v, void *userdata) {
+  ctui_wm_super_osd_volume(userdata);
+  (void)v;
+  ctui_wm_super_volume_send(userdata, -1);
+}
+
+/* starts/stops following the audio state to match the config */
+void ctui_wm_super_volume_apply(SUPER *sv) {
+  if (sv->cfg->volume && !sv->volume_on) {
+    ctui_wm_volume_init(&sv->volume);
+    sv->volume.changed = volume_changed;
+    sv->volume.userdata = sv;
+    if (ctui_wm_volume_start(&sv->volume) != 0) {
+      ctui_log(E_WRN, "[CTUI_WM:SUPER] - can't run pactl; retrying\n");
+    }
+    sv->volume_on = 1;
+  } else if (!sv->cfg->volume && sv->volume_on) {
+    ctui_wm_volume_free(&sv->volume);
+    sv->volume_on = 0;
+    ctui_wm_super_volume_send(sv, -1);
+  }
+}
+
+/* {"cmd":"volume","action","kind","key","value","max"} */
+void ctui_wm_super_volume_command(SUPER *sv, int client,
+                                  const CTUI_WM_JSON *msg) {
+  (void)client;
+  if (sv->volume_on) {
+    sv->volume_cmd_at = ctui_wm_super_now_ms();
+    ctui_wm_volume_command(
+        &sv->volume, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
+        ctui_wm_json_str(ctui_wm_json_get(msg, "kind"), ""),
+        ctui_wm_json_str(ctui_wm_json_get(msg, "key"), ""),
+        (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0),
+        (int)ctui_wm_json_num(ctui_wm_json_get(msg, "max"), 0));
+  }
+}
+
+/* --- network (NetworkManager) --- */
+
+void ctui_wm_super_network_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_network_json(&sv->network, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "network", b.s);
+    sv->network_dirty = 0;
+    sv->network_sent_ms = ctui_wm_super_now_ms();
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void network_changed(CTUI_WM_NETWORK *n, void *userdata) {
+  (void)n;
+  SUPER *sv = userdata;
+  sv->network_dirty = 1;
+}
+
+/* ms until an owed snapshot may go out (-1: none owed) */
+long ctui_wm_super_network_due(const SUPER *sv, long now) {
+  if (!sv->network_dirty) {
+    return -1;
+  }
+  long at = sv->network_sent_ms + CTUI_WM_NETWORK_MIN_MS;
+  return at > now ? at - now : 0;
+}
+
+/* starts/stops following NetworkManager to match the config */
+void ctui_wm_super_network_apply(SUPER *sv) {
+  if (sv->cfg->network && !sv->network_on) {
+    if (!sv->sysbus) {
+      sv->sysbus = ctui_wm_bus_open_system();
+    }
+    ctui_wm_network_init(&sv->network);
+    sv->network.changed = network_changed;
+    sv->network.userdata = sv;
+    sv->network_on =
+        sv->sysbus && ctui_wm_network_bus(&sv->network, sv->sysbus) == 0;
+  } else if (!sv->cfg->network && sv->network_on) {
+    ctui_wm_network_free(&sv->network);
+    sv->network_on = 0;
+    ctui_wm_super_network_send(sv, -1);
+  }
+}
+
+/* {"cmd":"network","action","ssid","device","value"} */
+void ctui_wm_super_network_command(SUPER *sv, int client,
+                                   const CTUI_WM_JSON *msg) {
+  (void)client;
+  if (sv->network_on) {
+    ctui_wm_network_command(
+        &sv->network, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
+        ctui_wm_json_str(ctui_wm_json_get(msg, "ssid"), ""),
+        ctui_wm_json_str(ctui_wm_json_get(msg, "device"), ""),
+        (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0));
+  }
+}
+
+/* --- batteries and the power profile (UPower) --- */
+
+void ctui_wm_super_battery_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_battery_json(&sv->battery, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "battery", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+/* the kernel's id for this boot ("" if unreadable) */
+static void boot_id(char *out, size_t cap) {
+  out[0] = '\0';
+  FILE *f = fopen("/proc/sys/kernel/random/boot_id", "r");
+  if (f) {
+    if (fgets(out, (int)cap, f)) {
+      out[strcspn(out, "\n")] = '\0';
+    }
+    fclose(f);
+  }
+}
+
+static void block_path(const SUPER *sv, char *out, size_t cap) {
+  snprintf(out, cap, "%s/block.json", sv->state_dir);
+}
+
+static void battery_changed(CTUI_WM_BATTERY *b, void *userdata) {
+  SUPER *sv = userdata;
+  if (b->block != sv->block_saved) {
+    char path[4200], boot[64];
+    block_path(sv, path, sizeof path);
+    boot_id(boot, sizeof boot);
+    if (ctui_wm_battery_block_save(path, b->block, boot) == 0) {
+      sv->block_saved = b->block;
+    }
+  }
+  ctui_wm_super_battery_send(sv, -1);
+}
+
+/* starts/stops following UPower to match the config */
+void ctui_wm_super_battery_apply(SUPER *sv) {
+  if (sv->cfg->battery && !sv->battery_on) {
+    if (!sv->sysbus) {
+      sv->sysbus = ctui_wm_bus_open_system();
+    }
+    ctui_wm_battery_init(&sv->battery);
+    sv->battery.changed = battery_changed;
+    sv->battery.userdata = sv;
+    sv->battery_on =
+        sv->sysbus && ctui_wm_battery_bus(&sv->battery, sv->sysbus) == 0;
+    /* the sleep/lock block is powerdevil's, on the session bus */
+    if (sv->battery_on && !sv->bus) {
+      sv->bus = ctui_wm_bus_open();
+    }
+    if (sv->battery_on && sv->bus) {
+      ctui_wm_battery_session(&sv->battery, sv->bus);
+    }
+    /* switched on before a restart or re-exec (this boot): take it back */
+    char path[4200], boot[64];
+    block_path(sv, path, sizeof path);
+    boot_id(boot, sizeof boot);
+    sv->block_saved = ctui_wm_battery_block_load(path, boot);
+    if (sv->battery_on && sv->block_saved) {
+      ctui_wm_battery_want_block(&sv->battery);
+    }
+  } else if (!sv->cfg->battery && sv->battery_on) {
+    ctui_wm_battery_free(&sv->battery);
+    sv->battery_on = 0;
+    ctui_wm_super_battery_send(sv, -1);
+  }
+}
+
+/* --- idle handling --- */
+
+static int idle_blocked(void *userdata) {
+  SUPER *sv = userdata;
+  return sv->battery_on && sv->battery.block;
+}
+
+/* starts/stops idle handling to match the config; a changed "idle" starts
+ * it over (its timers too) */
+void ctui_wm_super_idle_apply(SUPER *sv) {
+  const CTUI_WM_IDLE_CFG *ic = &sv->cfg->idle;
+  CTUI_WM_BUF now = {0};
+  if (ic->enabled) {
+    ctui_wm_json_write(&now, ic->settings);
+  }
+  if (sv->idle_on &&
+      (!ic->enabled || strcmp(now.s, sv->idle_settings) != 0)) {
+    ctui_wm_idle_close(&sv->idle);
+    sv->idle_on = 0;
+    free(sv->idle_settings);
+    sv->idle_settings = NULL;
+  }
+  if (ic->enabled && !sv->idle_on) {
+    if (!sv->sysbus) {
+      sv->sysbus = ctui_wm_bus_open_system();
+    }
+    const char *desktop = getenv("XDG_CURRENT_DESKTOP");
+    if (desktop && strstr(desktop, "KDE")) {
+      ctui_log(E_WRN, "[CTUI_WM:IDLE] - on KDE, powerdevil handles idleness "
+                      "too: both will act\n");
+    }
+    sv->idle.blocked = idle_blocked;
+    sv->idle.userdata = sv;
+    sv->idle.self_exe = sv->self_exe;
+    sv->idle.config_path = sv->config_path;
+    sv->idle_on = ctui_wm_idle_open(&sv->idle, ic, sv->sysbus) == 0;
+    if (sv->idle_on) {
+      sv->idle_settings = now.s;
+      now.s = NULL;
+    }
+  }
+  free(now.s);
+}
+
+/* {"cmd":"battery","action":"profile"|"brightness"|"block",...} */
+void ctui_wm_super_battery_command(SUPER *sv, int client,
+                                   const CTUI_WM_JSON *msg) {
+  (void)client;
+  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  if (sv->battery_on && strcmp(action, "profile") == 0) {
+    ctui_wm_battery_set_profile(
+        &sv->battery, ctui_wm_json_str(ctui_wm_json_get(msg, "value"), ""));
+  } else if (sv->battery_on && strcmp(action, "brightness") == 0) {
+    /* "delta": a wheel step, from wherever the last one left it */
+    const char *display =
+        ctui_wm_json_str(ctui_wm_json_get(msg, "display"), "");
+    const CTUI_WM_JSON *delta = ctui_wm_json_get(msg, "delta");
+    if (delta) {
+      ctui_wm_brightness_step(&sv->battery.brightness, display,
+                              (int)ctui_wm_json_num(delta, 0));
+    } else {
+      ctui_wm_brightness_set(
+          &sv->battery.brightness, display,
+          (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0));
+    }
+  } else if (sv->battery_on && strcmp(action, "block") == 0) {
+    ctui_wm_battery_set_block(
+        &sv->battery, (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0));
+  }
+}
+
+/* --- bluetooth (bluez) --- */
+
+void ctui_wm_super_bluetooth_send(SUPER *sv, int client) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_bluetooth_json(&sv->bluetooth, &b);
+  if (client < 0) {
+    ctui_wm_hub_broadcast(sv->hub, "bluetooth", b.s);
+  } else {
+    ctui_wm_hub_send(sv->hub, client, b.s);
+  }
+  free(b.s);
+}
+
+static void bluetooth_changed(CTUI_WM_BLUETOOTH *bt, void *userdata) {
+  (void)bt;
+  ctui_wm_super_bluetooth_send(userdata, -1);
+}
+
+/* starts/stops following bluez to match the config */
+void ctui_wm_super_bluetooth_apply(SUPER *sv) {
+  if (sv->cfg->bluetooth && !sv->bluetooth_on) {
+    if (!sv->sysbus) {
+      sv->sysbus = ctui_wm_bus_open_system();
+    }
+    ctui_wm_bluetooth_init(&sv->bluetooth);
+    sv->bluetooth.changed = bluetooth_changed;
+    sv->bluetooth.userdata = sv;
+    sv->bluetooth_on =
+        sv->sysbus && ctui_wm_bluetooth_bus(&sv->bluetooth, sv->sysbus) == 0;
+  } else if (!sv->cfg->bluetooth && sv->bluetooth_on) {
+    ctui_wm_bluetooth_free(&sv->bluetooth);
+    sv->bluetooth_on = 0;
+    ctui_wm_super_bluetooth_send(sv, -1);
+  }
+}
+
+/* {"cmd":"bluetooth","action","address","value"} */
+void ctui_wm_super_bluetooth_command(SUPER *sv, int client,
+                                     const CTUI_WM_JSON *msg) {
+  (void)client;
+  if (sv->bluetooth_on) {
+    ctui_wm_bluetooth_command(
+        &sv->bluetooth, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
+        ctui_wm_json_str(ctui_wm_json_get(msg, "address"), ""),
+        (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0),
+        ctui_wm_super_now_ms());
+  }
+}

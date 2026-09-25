@@ -7,10 +7,10 @@
 /* strdup/mkdtemp/setenv are POSIX, not C11 */
 #define _DEFAULT_SOURCE
 
-#include "apps.h"
+#include "xdg/apps.h"
 #include "config.h"
-#include "kwin.h"
-#include "launcher.h"
+#include "compositor/kwin.h"
+#include "launcher/launcher.h"
 #include "widgets/icon.h"
 #include "widgets/launchview.h"
 #include "widgets/winlist.h"

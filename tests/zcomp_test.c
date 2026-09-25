@@ -5,8 +5,8 @@
 /* mkdtemp/setenv are POSIX, not C11 */
 #define _DEFAULT_SOURCE
 
-#include "launcher.h"
-#include "zcomp.h"
+#include "launcher/launcher.h"
+#include "launcher/zcomp.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

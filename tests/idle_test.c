@@ -7,7 +7,7 @@
 #define _GNU_SOURCE
 
 #include "config.h"
-#include "idle.h"
+#include "services/idle.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

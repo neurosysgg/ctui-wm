@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A fake logind for testing ctui-wm's idle handling (src/idle.c) without
+"""A fake logind for testing ctui-wm's idle handling (src/services/idle.c) without
 suspending or locking the real machine.
 
 Owns org.freedesktop.login1 on $DBUS_SESSION_BUS_ADDRESS (use a

@@ -3,7 +3,7 @@
 
 #include "widgets/backdrop.h"
 
-#include "icons.h"
+#include "xdg/icons.h"
 #include "widgets/icon.h"
 
 #include <math.h>

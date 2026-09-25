@@ -14,8 +14,8 @@ vs. DESIGN.md" at the bottom.
 | 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
 | 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
 | 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
-| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
-| 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/compositor/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
+| 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/launcher/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
 | 8 de-KDE | **done** (sessions 22-30, 2026-09-24/25): in-place upgrades (re-exec keeping every zone), outputs over Wayland + hotplug, own icon lookup, logind sleep block, automount, OSD triggers; agents (NM secrets, bluez pairing, polkit) behind a shared prompt popup; the window list's kwin|wlr backend seam + sway placement; idle handling, session startup, portal/theming notes; `make BUS=basu`; the smaller swaps (`ctui-wm open`, brightness without powerdevil, notes over DBus); **a lock screen of our own** (`ctui-wm lock`, ext-session-lock, PAM) as the first **plugin**. Phase bench headless (`memprobe bench --headless`): no regression. See "Phase 8: wrap-up" |
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
@@ -858,7 +858,7 @@ can't do fullscreen or tiling, so stage 0 wants our WM anyway).
     `stop_repeat` (another key), fires on release. Windows a restarted
     WM inherits don't steal focus. SIGHUP re-reads the config.
   - `spawn` runs `ctui-wm run -- /bin/sh -c CMD` (own scope).
-- `src/super_wm.c`: probes the registry for river
+- `src/super/super_wm.c`: probes the registry for river
   (`ctui_wm_super_wm_river()`), the `"river"` backend (`command`/`place`
   as `{"wm":...}` hub lines), the WM child (spawned into
   `<state>/wm/`, `wm_await()` polls the hub up to 3 s for its hello,
@@ -947,7 +947,7 @@ drag neutralised):
   write-back: `CTUI_WM_JSON` values now carry their source span
   (`start`/`end`), so only changed rect values are replaced, each in its
   unit (percent with the fewest decimals that resolve to the px).
-- `src/super_layout.c`: `layout_text` = the config text with the edits
+- `src/super/super_layout.c`: `layout_text` = the config text with the edits
   until saved (reloads and output changes run it; SIGHUP drops it, the
   file wins); `set` -> rewrite -> validate -> deferred reload +
   apply_all in the main loop (zones move in place); `save` writes via
@@ -1645,7 +1645,7 @@ Fixes that came out of it (all in place):
 
 - `src/bus.c`: sd-bus on the supervisor's own `poll()` (`sd_bus_get_fd/
   events/timeout`, `sd_bus_process` until drained). No sd-event.
-- `src/notify.c`: the store (add/replace/close/invoke/hide/clear/tick,
+- `src/services/notify.c`: the store (add/replace/close/invoke/hide/clear/tick,
   JSON) is plain C with no bus (`tests/notify_test.c`), and the DBus
   vtable sits on top. Spec 1.2: `Notify`, `CloseNotification`,
   `GetCapabilities` (`body`, `actions`, `persistence`),
@@ -1674,7 +1674,7 @@ Fixes that came out of it (all in place):
 
 ### Phase 4 tray: what exists (session 5, verified)
 
-- `src/tray.c`: the host. It registers `org.kde.StatusNotifierHost-<pid>`
+- `src/services/tray.c`: the host. It registers `org.kde.StatusNotifierHost-<pid>`
   with whoever owns `org.kde.StatusNotifierWatcher`, reads
   `RegisteredStatusNotifierItems`, and follows `...ItemRegistered/
   Unregistered`. It reads each item with `GetAll`: Electron items don't
@@ -1719,7 +1719,7 @@ Fixes that came out of it (all in place):
   /org/kde/osdService`. powerdevil's brightness calls weren't found and
   are unverified. The full interface is copied from plasmashell's
   introspection. It includes overloads (`volumeChanged` is both `(i)`
-  and `(ii)`), which sd-bus vtables can't express, so `src/osd.c` takes
+  and `(ii)`), which sd-bus vtables can't express, so `src/services/osd.c` takes
   raw calls on the path (`sd_bus_add_object`), reads arguments by type,
   and answers `Introspect` itself.
 - **The name is plasmashell's.** plasmashell claims `org.kde.plasmashell`
@@ -1759,7 +1759,7 @@ Fixes that came out of it (all in place):
 
 ### Phase 4 tray menus: what exists (session 6, verified)
 
-- `src/menu.c` (supervisor): one open menu at a time. Opening it sends
+- `src/services/menu.c` (supervisor): one open menu at a time. Opening it sends
   `Event(0, "opened")` and `AboutToShow(0)`, then `GetLayout(0, -1, [])`
   for the whole tree (`(u, (ia{sv}av))`; props read: `label` with `_`
   mnemonics stripped, `enabled`, `visible`, `type`=separator,
@@ -1815,7 +1815,7 @@ Fixes that came out of it (all in place):
 
 ### Phase 5 window list: what exists (session 7, verified)
 
-- `src/kwin.c` (supervisor, on with a top-level `"windows": {}`): writes
+- `src/compositor/kwin.c` (supervisor, on with a top-level `"windows": {}`): writes
   `$XDG_RUNTIME_DIR/ctui-wm/kwin-bridge.js` with its unique bus name
   baked in, then does `unloadScript("ctui-wm")` (replacing a crashed
   predecessor's script) -> `loadScript(path, "ctui-wm")` -> `/Scripting/
@@ -1858,7 +1858,7 @@ Fixes that came out of it (all in place):
 
 ### Phase 5 media: what exists (session 7, verified)
 
-- `src/media.c` (supervisor, on with a top-level `"media": {}`): an MPRIS
+- `src/services/media.c` (supervisor, on with a top-level `"media": {}`): an MPRIS
   client, no names owned. `ListNames` + `GetNameOwner` at start, then
   `NameOwnerChanged` (match with `arg0namespace='org.mpris.MediaPlayer2'`)
   for players coming and going. playerctld is skipped, since it only mirrors
@@ -1895,7 +1895,7 @@ Fixes that came out of it (all in place):
 
 ### Phase 5 volume: what exists (session 8, verified)
 
-- `src/volume.c` (supervisor, on with a top-level `"volume": {}`), no bus:
+- `src/services/volume.c` (supervisor, on with a top-level `"volume": {}`), no bus:
   pactl children on the supervisor's `poll()` (`ctui_wm_volume_prepare/
   dispatch/next_ms/tick`, the hub's pattern). All run with `LC_ALL=C`
   (subscribe's lines are translated otherwise), stdin/stderr on
@@ -1985,7 +1985,7 @@ Fixes that came out of it (all in place):
 
 ### Phase 5 network: what exists (session 10, verified)
 
-- `src/network.c` (supervisor, on with a top-level `"network": {}`): a
+- `src/services/network.c` (supervisor, on with a top-level `"network": {}`): a
   NetworkManager client on the **system bus** (`ctui_wm_bus_open_system()`,
   a second sd-bus connection in the supervisor's poll loop, `sv->sysbus`).
   `CTUI_WM_SYSTEM_BUS=session` puts it on the session bus instead, for
@@ -2049,7 +2049,7 @@ Fixes that came out of it (all in place):
 
 ### Phase 5 battery: what exists (session 10, verified)
 
-- `src/battery.c` (supervisor, on with a top-level `"battery": {}`), on
+- `src/services/battery.c` (supervisor, on with a top-level `"battery": {}`), on
   `sv->sysbus` like network. `CTUI_WM_SYSTEM_BUS=session` (now handled in
   `ctui_wm_bus_open_system()` for every system-bus client; it was
   `CTUI_WM_NETWORK_BUS` for a moment) runs it against
@@ -2103,7 +2103,7 @@ Fixes that came out of it (all in place):
   block counts on its own, and plasmashell's goes away with plasmashell at
   cutover. Verified against the fake (incl. the in-flight race) and live
   with the user on DP-1.
-- Monitor brightness (session 10, asked for by the user): `src/brightness.c`,
+- Monitor brightness (session 10, asked for by the user): `src/services/brightness.c`,
   a store embedded in the battery one (`b->brightness`), started with the
   block by `ctui_wm_battery_session()`. powerdevil's
   `org.kde.ScreenBrightness` (session bus): `DisplaysDBusNames` ->
@@ -2126,7 +2126,7 @@ Fixes that came out of it (all in place):
 
 ### Phase 5 bluetooth: what exists (session 10, verified)
 
-- `src/bluetooth.c` (supervisor, on with a top-level `"bluetooth": {}`), on
+- `src/services/bluetooth.c` (supervisor, on with a top-level `"bluetooth": {}`), on
   `sv->sysbus`. bluez has an ObjectManager at `/`: `GetManagedObjects`,
   then `InterfacesAdded/Removed` (path `/`) and `PropertiesChanged`
   (`path_namespace=/org/bluez`), filtered by bluetoothd's unique name;
@@ -2177,7 +2177,7 @@ Fixes that came out of it (all in place):
   explicit bg under the transparent parts) in `b2563db`, with tests, docs
   and a PROGRESS entry. Checked after: a scratch ctui-mus builds
   warning-free against it and its 14 suites pass.
-- `src/icons.c` (supervisor, used by tray/windows whenever they're on):
+- `src/xdg/icons.c` (supervisor, used by tray/windows whenever they're on):
   a cache under `$XDG_CACHE_HOME/ctui-wm/icons`. Lookups are one `sh -c`
   child at a time (`kiconfinder6` -- follows the user's theme,
   MacTahoeLiquidKde-Icons-dark here -- then `rsvg-convert -w 64 -h 64 -a`
@@ -2221,7 +2221,7 @@ Fixes that came out of it (all in place):
 The user's klipper use (asked): the Meta+V popup and picking entries from
 a list; no images, no starred items, and no import of klipper's history.
 
-- `src/wlclip.c` (supervisor): a Wayland client of **ext-data-control-v1**
+- `src/compositor/wlclip.c` (supervisor): a Wayland client of **ext-data-control-v1**
   (KWin 6.7 has it; no wlr-data-control, no `wl-clipboard` installed),
   on the supervisor's `poll()` with the usual `wl_display_prepare_read()`
   / `read_events()` / `cancel_read()` pairing (prepare in `_prepare()`,
@@ -2247,7 +2247,7 @@ a list; no images, no starred items, and no import of klipper's history.
     500 ms: **apps clear the selection right before setting new content**,
     and restoring at once overwrote every fresh copy (the user needed two
     ctrl+c per copy, session 11).
-- `src/clipboard.c`: the store (plain C, `tests/clipboard_test.c`): newest
+- `src/services/clipboard.c`: the store (plain C, `tests/clipboard_test.c`): newest
   first, dedup by moving to the top (same id), `history` cap (50),
   entries over 1 MiB and empty ones not kept, a text ends at its first
   NUL. Saved to `<state>/clipboard.json` 1 s after a change and at exit
@@ -2282,7 +2282,7 @@ a list; no images, no starred items, and no import of klipper's history.
 
 ### Phase 5 devices: what exists (session 12, verified)
 
-- `src/devices.c` (supervisor, on with a top-level `"devices": {}`, `"all":
+- `src/services/devices.c` (supervisor, on with a top-level `"devices": {}`, `"all":
   true` for fixed disks too), on `sv->sysbus`. udisks has an ObjectManager
   at `/org/freedesktop/UDisks2`: same shape as bluez (GetManagedObjects,
   InterfacesAdded/Removed, PropertiesChanged in `path_namespace`, filtered
@@ -2406,7 +2406,7 @@ org.rncbc.qpwgraph (each `.desktop`).
   ctrl+Enter alike; flag 1 gives `CSI 13;2u` / `CSI 13;5u`, Esc `CSI 27u`,
   ctrl+c `CSI 99;5u`. In the popup, `kitten @ send-key` (kitty's real
   encoder) drove ctrl+u / shift+Enter / ctrl+Enter end to end.
-- `src/apps.c`: the desktop-entry index (XDG dirs in precedence order,
+- `src/xdg/apps.c`: the desktop-entry index (XDG dirs in precedence order,
   desktop ids from subdirs with `-`, Hidden=true shadows, NoDisplay /
   OnlyShowIn / NotShowIn against `$XDG_CURRENT_DESKTOP` / missing TryExec
   -> `hidden`, i.e. not offered but still startable by id; Name/GenericName/
@@ -2419,7 +2419,7 @@ org.rncbc.qpwgraph (each `.desktop`).
   entries in `~/.local/share/applications`: zen.desktop, zen-2.desktop,
   userapp-Zen-*.desktop), so krunner-style filtering hides Zen. Fix: pinned
   apps and apps in the history are offered anyway.
-- `src/launcher.c` (plain C, `tests/launcher_test.c`): Tier 1 completion.
+- `src/launcher/launcher.c` (plain C, `tests/launcher_test.c`): Tier 1 completion.
   First word: apps (tiers: name prefix 60, word-in-name or Exec program
   prefix 45, name substring 20, generic/keywords/id 10), history lines
   starting with it (50), `$PATH` commands (exact 55, prefix 30, at most 50);
@@ -2475,7 +2475,7 @@ org.rncbc.qpwgraph (each `.desktop`).
 
 Arguments (the line has a space) are completed by zsh itself; the first
 word stays Tier 1 (apps + history + `$PATH`, where zsh has nothing better).
-- `src/zcomp.c`: the popup starts `zsh -d -i` on a pty (`posix_openpt`,
+- `src/launcher/zcomp.c`: the popup starts `zsh -d -i` on a pty (`posix_openpt`,
   OPOST off so rows end in `\n`, 1000 columns so zle never wraps) with
   `ZDOTDIR=$XDG_RUNTIME_DIR/ctui-wm/zsh`, where it writes the rc each time.
   **Not the user's `~/.zshrc`**: it sources zsh-autocomplete (rebinds
@@ -2526,7 +2526,7 @@ word stays Tier 1 (apps + history + `$PATH`, where zsh has nothing better).
 
 ### Phase 6 launcher: leftovers (session 16, verified)
 
-- **Failed launches** (`src/run.c`, `tests/run_test.c`): detached launches
+- **Failed launches** (`src/launcher/run.c`, `tests/run_test.c`): detached launches
   (app, line, open) go through `ctui-wm run --name=N -- argv`, a small
   process of their own that runs the command with stderr on a pipe,
   passes it on to its own stderr (the journal) and keeps the last line; a
@@ -2564,7 +2564,7 @@ word stays Tier 1 (apps + history + `$PATH`, where zsh has nothing better).
 
 ### Phase 7 cutover: what exists (session 20)
 
-- **plasmashell stand-in** (`src/plasma.c`, `tests/plasma_test.c`): the
+- **plasmashell stand-in** (`src/services/plasma.c`, `tests/plasma_test.c`): the
   name dance around `plasma-plasmashell.service` moved here from osd.c
   (the OSD object just sits on our connection). Holds `org.kde.plasmashell`
   while osd, launcher or clipboard is on and the unit is down; exports
@@ -2872,7 +2872,7 @@ our children -- only the bookkeeping has to cross.
 
 ### Phase 8: icons without kiconfinder6 (session 22)
 
-- `src/icontheme.c`: the freedesktop Icon Theme Spec in C. Base dirs
+- `src/xdg/icontheme.c`: the freedesktop Icon Theme Spec in C. Base dirs
   `~/.icons`, `$XDG_DATA_HOME/icons`, `$XDG_DATA_DIRS/*/icons`,
   `/usr/share/pixmaps`; index.theme parsed in one pass per theme and
   cached per lookup (the user's theme has 170 directories; the first draft
@@ -2985,7 +2985,7 @@ Step 2, part 1. The user's calls: every agent opt-in (`"agents":
 {"network": true, ...}`; plasma-nm/bluedevil/polkit-kde-agent stay the
 default under KDE), NM first, then bluez, then polkit.
 
-- `src/prompt.c`: the question queue in the supervisor (title, text,
+- `src/agents/prompt.c`: the question queue in the supervisor (title, text,
   error, accept label, up to 4 fields plain/secret, `busy`, `round`).
   Owners get the answer or cancel through a callback and remove the
   prompt themselves, or keep it (error + new round for another go, busy
@@ -3006,7 +3006,7 @@ default under KDE), NM first, then bluez, then polkit.
   callback; the NM reply is `sd_bus_message_sensitive()`. Not wiped:
   ctui's own input buffers, the JSON parser's intermediates, realloc'd
   hub buffers -- same-user memory anyway, as with plasma-nm.
-- `src/nmagent.c`: `org.freedesktop.NetworkManager.SecretAgent` at
+- `src/agents/nmagent.c`: `org.freedesktop.NetworkManager.SecretAgent` at
   `/org/freedesktop/NetworkManager/SecretAgent` on the system bus,
   `AgentManager.RegisterWithCapabilities("ctui-wm", 0)` whenever NM
   (re)appears; a refused registration (a pre-re-exec agent of ours not
@@ -3051,7 +3051,7 @@ default under KDE), NM first, then bluez, then polkit.
 
 ### Phase 8: agents -- bluez pairing (session 24)
 
-- `src/btagent.c`: `org.bluez.Agent1` at `/org/ctui_wm/BluezAgent`,
+- `src/agents/btagent.c`: `org.bluez.Agent1` at `/org/ctui_wm/BluezAgent`,
   capability KeyboardDisplay; `AgentManager1.RegisterAgent` then
   `RequestDefaultAgent` whenever bluez (re)appears (NM agent's retries).
   Only bluez's calls count. Requests are heap objects (the device-name
@@ -3110,7 +3110,7 @@ default under KDE), NM first, then bluez, then polkit.
   for `sd_pid_get_session(0)` or else that. One agent per subject: the
   second gets "An authentication agent already exists", retried 5x like
   the others.
-- `src/pkagent.c`: `org.freedesktop.PolicyKit1.AuthenticationAgent` at
+- `src/agents/pkagent.c`: `org.freedesktop.PolicyKit1.AuthenticationAgent` at
   `/org/ctui_wm/PolkitAgent`; only polkitd's calls count. Per
   BeginAuthentication (at most 4 at once): identity = own uid if offered,
   else the first (the text then names whose password); the prompt (title,
@@ -3201,7 +3201,7 @@ default under KDE), NM first, then bluez, then polkit.
 
 ### Phase 8: the window list off KWin (session 27)
 
-- **The seam**: `src/windows.c` is the store (moved out of `kwin.c`:
+- **The seam**: `src/compositor/windows.c` is the store (moved out of `kwin.c`:
   windows, active, desktop, seq; typed setters plus the KWin script's
   JSON events) and a small backend table (`CTUI_WM_WINDOWS_BACKEND`:
   command, place, next_ms/tick, prepare/dispatch for a pollfd, close).
@@ -3209,7 +3209,7 @@ default under KDE), NM first, then bluez, then polkit.
 - **KWin backend** (`kwin.c`): unchanged behaviour. Its storage stays in
   `SUPER` (`ctui_wm_kwin_attach()`), because async bus replies may land
   after a close and rely on finding it zeroed.
-- **wlr backend** (`src/wltop.c`): `zwlr_foreign_toplevel_manager_v1`
+- **wlr backend** (`src/compositor/wltop.c`): `zwlr_foreign_toplevel_manager_v1`
   (v3; XML vendored in `protocols/`, the Makefile generates the glue) on a
   Wayland connection of its own. Ids `wlr-N`; `cls` = `app` = the
   app_id; output = the first entered `wl_output`'s v4 name; toplevels
@@ -3222,7 +3222,7 @@ default under KDE), NM first, then bluez, then polkit.
   tries wlr first: KWin doesn't advertise the wlr protocol (checked with
   `wayland-info` on the live KWin 6.7), so it falls through to the
   script. A changed backend on reload starts the list over.
-- **Placement** (`src/sway.c`): ctrl+Enter on wlr goes to sway's IPC
+- **Placement** (`src/compositor/sway.c`): ctrl+Enter on wlr goes to sway's IPC
   (`$SWAYSOCK`, i3 protocol: GET_OUTPUTS for the output's origin,
   GET_TREE for the newest con with that app_id/X11 class, preferring an
   exact title, then `[con_id=N] floating enable, resize set ..., move
@@ -3285,7 +3285,7 @@ default under KDE), NM first, then bluez, then polkit.
   `AddInhibition` after the restart). Note: powerdevil's
   `ActiveInhibitions` merges holders with the same app+reason, so the
   live supervisor's block and a test one's look like one entry.
-- **Idle** (`src/idle.c`, `"idle"`: `lock` 300 s, `screen_off` 600 s,
+- **Idle** (`src/services/idle.c`, `"idle"`: `lock` 300 s, `screen_off` 600 s,
   `suspend` 0, `lock_command` `["swaylock","-f"]`, `lock_before_sleep`):
   a swayidle replacement on its own Wayland connection.
   `ext_idle_notifier_v1.get_idle_notification` (v1: honours Wayland idle
@@ -3378,7 +3378,7 @@ default under KDE), NM first, then bluez, then polkit.
   `sd_bus_open_user`, no notify-send; no server: said on stderr.
   `run_test` now starts a private dbus-daemon with a forked sd-bus fake
   server.
-- **`src/mime.c`, xdg-open's job**: the type (a URL's scheme -> 
+- **`src/xdg/mime.c`, xdg-open's job**: the type (a URL's scheme -> 
   `x-scheme-handler/...`, `file:` URLs decoded to paths, directories,
   globs2 from every data dir: weight, then a case-exact match, then the
   longest glob, then a parent over its subclass -- the user's own

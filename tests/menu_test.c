@@ -6,7 +6,7 @@
  * rendering that JSON. Reading GetLayout and the Event/AboutToShow calls
  * are covered by the private-bus run with tools/sni_item.py --menu (see
  * PLAN.md). */
-#include "menu.h"
+#include "services/menu.h"
 #include "widgets/menuview.h"
 
 #include "ctui.h"

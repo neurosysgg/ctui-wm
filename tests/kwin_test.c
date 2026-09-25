@@ -3,8 +3,8 @@
  * (widgets/winlist.c) filtering, rendering and hit-testing its JSON. The
  * bus side and the script itself run against the live KWin (see
  * PLAN.md). */
-#include "kwin.h"
-#include "windows.h"
+#include "compositor/kwin.h"
+#include "compositor/windows.h"
 #include "widgets/winlist.h"
 
 #include "ctui.h"

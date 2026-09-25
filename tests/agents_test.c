@@ -9,11 +9,11 @@
 /* mkstemp() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "btagent.h"
+#include "agents/btagent.h"
 #include "config.h"
-#include "nmagent.h"
-#include "pkagent.h"
-#include "prompt.h"
+#include "agents/nmagent.h"
+#include "agents/pkagent.h"
+#include "agents/prompt.h"
 #include "widgets/promptview.h"
 
 #include "ctui.h"

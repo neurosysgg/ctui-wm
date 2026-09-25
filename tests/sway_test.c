@@ -7,8 +7,8 @@
 #define _GNU_SOURCE
 
 #include "config.h"
-#include "sway.h"
-#include "windows.h"
+#include "compositor/sway.h"
+#include "compositor/windows.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

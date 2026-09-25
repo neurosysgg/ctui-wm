@@ -2,7 +2,7 @@
  * layer would, its JSON, and the popup widget (widgets/osdview.c)
  * rendering it. The bus side (the name dance around plasmashell's unit)
  * is covered live -- see PLAN.md. */
-#include "osd.h"
+#include "services/osd.h"
 #include "widgets/osdview.h"
 
 #include "ctui.h"

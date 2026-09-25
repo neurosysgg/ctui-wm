@@ -5,7 +5,7 @@
 /* mkdtemp/setenv are POSIX, not C11 */
 #define _DEFAULT_SOURCE
 
-#include "mime.h"
+#include "xdg/mime.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

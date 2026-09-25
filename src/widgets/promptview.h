@@ -3,7 +3,7 @@
 
 #include "hubconn.h"
 #include "kittyctl.h"
-#include "prompt.h"
+#include "agents/prompt.h"
 
 #include "ctui.h"
 

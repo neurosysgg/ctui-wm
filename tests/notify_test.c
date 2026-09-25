@@ -2,7 +2,7 @@
  * sends it, and the notifications widget (widgets/notelist.c) rendering
  * and hit-testing that JSON -- everything short of DBus and a live kitty,
  * which the private-bus run on DP-1 covers (see PLAN.md). */
-#include "notify.h"
+#include "services/notify.h"
 #include "widgets/notelist.h"
 
 #include "ctui.h"

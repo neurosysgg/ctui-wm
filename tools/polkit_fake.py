@@ -7,7 +7,7 @@ an Authority at /org/freedesktop/PolicyKit1/Authority taking
 (Un)RegisterAuthenticationAgent, and serves the helper's socket at the
 path given as the first argument (point CTUI_WM_POLKIT_HELPER at it).
 
-The helper speaks polkit's protocol (see src/pkagent.h): it reads the user
+The helper speaks polkit's protocol (see src/agents/pkagent.h): it reads the user
 and the cookie, asks "Password: " (PAM_PROMPT_ECHO_OFF) and says SUCCESS
 for "hunter2" (marking the cookie authenticated, as the real helper tells
 polkitd), PAM_ERROR_MSG + FAILURE for "locked", FAILURE for anything else.

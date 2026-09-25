@@ -4,7 +4,7 @@
 /* mkdtemp/setenv/dup/kill are POSIX, not C11 */
 #define _DEFAULT_SOURCE
 
-#include "run.h"
+#include "launcher/run.h"
 
 #include "bus.h"
 #include "ctui.h"

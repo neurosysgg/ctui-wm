@@ -5,8 +5,8 @@
  * of themes (HOME and the XDG dirs pointed into a scratch dir): sizes,
  * Inherits, hicolor last, the dash fallback, loops, the user's theme from
  * kdeglobals/GTK. Then icons.c running a real lookup child with it. */
-#include "icons.h"
-#include "icontheme.h"
+#include "xdg/icons.h"
+#include "xdg/icontheme.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

@@ -5,7 +5,7 @@
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "devices.h"
+#include "services/devices.h"
 #include "widgets/devview.h"
 
 #include "ctui.h"

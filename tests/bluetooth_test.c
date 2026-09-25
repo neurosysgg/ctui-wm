@@ -5,7 +5,7 @@
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "bluetooth.h"
+#include "services/bluetooth.h"
 #include "widgets/btview.h"
 
 #include "ctui.h"

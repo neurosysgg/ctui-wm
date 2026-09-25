@@ -30,7 +30,7 @@
 #include "hub.h"
 #include "hubconn.h"
 #include "layout.h"
-#include "outputs.h"
+#include "compositor/outputs.h"
 #include "plugin.h"
 
 #include <fcntl.h>

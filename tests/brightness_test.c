@@ -6,7 +6,7 @@
 /* mkdtemp/setenv are POSIX, not C11 */
 #define _DEFAULT_SOURCE
 
-#include "brightness.h"
+#include "services/brightness.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

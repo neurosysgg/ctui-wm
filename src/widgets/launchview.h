@@ -2,8 +2,8 @@
 #define CTUI_WM_LAUNCHVIEW_H
 
 #include "hubconn.h"
-#include "launcher.h"
-#include "zcomp.h"
+#include "launcher/launcher.h"
+#include "launcher/zcomp.h"
 
 #include "ctui.h"
 

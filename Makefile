@@ -89,8 +89,8 @@ gen/%-protocol.c: %.xml
 
 CTUI_SRC = $(wildcard $(CTUI_DIR)/src/*.c $(CTUI_DIR)/src/core/*.c $(CTUI_DIR)/src/widgets/*.c)
 CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/src/widgets/*.h)
-WM_SRC = $(wildcard src/*.c src/widgets/*.c) $(GEN_C)
-WM_HDR = $(wildcard src/*.h src/widgets/*.h)
+WM_SRC = $(wildcard src/*.c src/*/*.c) $(GEN_C)
+WM_HDR = $(wildcard src/*.h src/*/*.h)
 
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so

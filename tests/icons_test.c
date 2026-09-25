@@ -6,7 +6,7 @@
 /* mkdtemp() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "icons.h"
+#include "xdg/icons.h"
 #include "widgets/icon.h"
 #include "widgets/traybar.h"
 #include "widgets/winlist.h"

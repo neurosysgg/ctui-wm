@@ -5,7 +5,7 @@
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "network.h"
+#include "services/network.h"
 #include "widgets/netview.h"
 
 #include "ctui.h"

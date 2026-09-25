@@ -6,9 +6,9 @@
 /* strdup/mkdtemp are POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "clipboard.h"
+#include "services/clipboard.h"
 #include "widgets/clipview.h"
-#include "wlclip.h"
+#include "compositor/wlclip.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

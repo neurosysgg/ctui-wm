@@ -1,0 +1,473 @@
+#ifndef CTUI_WM_SUPER_INTERNAL_H
+#define CTUI_WM_SUPER_INTERNAL_H
+
+/* the supervisor's state, shared between its translation units (super.c
+ * and super_*.c, one per service). Private: nothing else includes this;
+ * the public side is super.h. */
+
+#include "super/super.h"
+
+#include "services/battery.h"
+#include "services/bluetooth.h"
+#include "agents/btagent.h"
+#include "bus.h"
+#include "services/clipboard.h"
+#include "ctui.h"
+#include "services/devices.h"
+#include "hub.h"
+#include "xdg/icons.h"
+#include "kittyctl.h"
+#include "services/idle.h"
+#include "compositor/kwin.h"
+#include "compositor/windows.h"
+#include "compositor/wltop.h"
+#include "launcher/launcher.h"
+#include "services/media.h"
+#include "services/menu.h"
+#include "xdg/mime.h"
+#include "mux.h"
+#include "services/network.h"
+#include "agents/nmagent.h"
+#include "agents/pkagent.h"
+#include "services/notify.h"
+#include "services/osd.h"
+#include "services/plasma.h"
+#include "agents/prompt.h"
+#include "compositor/outputs.h"
+#include "services/tray.h"
+#include "services/volume.h"
+#include "compositor/wlclip.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <poll.h>
+#include <string.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+#define CTUI_WM_MAX_ARGS 128
+/* shared zones whose exit the main loop watches (pidfds) */
+#define CTUI_WM_MAX_SHARED 64
+
+/* argv storage for one child: pointers into a flat string arena */
+typedef struct {
+  char *argv[CTUI_WM_MAX_ARGS];
+  int argc;
+  char arena[8192];
+  size_t used;
+} ARGV;
+
+typedef struct {
+  char screen[64];
+  char zone[64];
+  CTUI_WM_RECT rect;
+  int out_w, out_h; /* the output's logical size */
+  double out_scale; /* and its scale (1 for a configured "size") */
+  const CTUI_WM_ZONE *cfg;
+  /* its own `kitten panel` (our child), or for a shared zone the zone
+   * process in its host's kitty (kitty's child: watched by pidfd).
+   * 0 = not running */
+  pid_t pid;
+  int pidfd;          /* a running shared zone's, else -1 */
+  int host;           /* its HOST in sv->hosts, -1 = a kitty of its own */
+  long started_ms;
+  long respawn_at_ms; /* 0 = no respawn scheduled */
+  int crashes;
+  /* its screen's monitor is gone. Only terminal zones are kept for that
+   * (their shells go on running); never respawned, restarted once the
+   * monitor is back (kitty loses the surface by then) */
+  int parked;
+} CHILD;
+
+/* a kitty the shared zones live in, as os-panels: a hidden `kitten panel`
+ * started by us, one per distinct set of zone "kitty" options */
+typedef struct {
+  ARGV opts;      /* those options, as `-o name=value` pairs */
+  char sock[4096 + 32]; /* its remote-control socket */
+  pid_t pid;      /* 0 = not running */
+  int ready;      /* its socket answered since it started */
+  long started_ms;
+  long respawn_at_ms; /* 0 = no respawn scheduled */
+  int crashes;
+} HOST;
+
+/* a keyboard popup shown/hidden by a one-shot command (the clipboard's,
+ * the launcher): wanted = launch one, cancel = one is launching but was
+ * toggled off already */
+typedef struct {
+  const char *role;      /* its hub role */
+  const char *close_msg; /* what tells it to close */
+  int wanted, cancel;
+  long launched_at;
+} POPUP;
+
+/* a window to move into the terminal zone once it shows up (the
+ * launcher's ctrl+Enter): one from pid (or a child of it), or of app */
+typedef struct {
+  pid_t pid;
+  char *app;    /* an app id, NULL for a command line */
+  unsigned seq; /* only windows arriving after the launch */
+  long until;
+} PLACE;
+#define CTUI_WM_MAX_PLACES 8
+
+typedef struct {
+  const char *config_path;
+  int verbosity;
+  CTUI_WM_CONFIG *cfg;
+  CHILD *children;
+  int child_count;
+  HOST *hosts; /* the shared zones' kittys */
+  int host_count;
+  char self_exe[4096];
+  char runtime_dir[4096];
+  char state_dir[4096];
+  char watcher[4096 + 16];
+  CTUI_WM_HUB *hub;
+  sd_bus *bus; /* NULL until a service needs it */
+  CTUI_WM_NOTIFY notify;
+  int notify_on;
+  CTUI_WM_TRAY tray;
+  int tray_on;
+  /* the tray menu (menu.h) and where the click that asks for it came from:
+   * the tray widget's zone, the column it hit and its cell grid */
+  CTUI_WM_MENU menu;
+  struct {
+    char screen[64], zone[64];
+    int col, cols, rows, xpixel, ypixel;
+  } click;
+  long menu_not_before; /* like popup_not_before, for the menu popup */
+  unsigned menu_gen[CTUI_WM_HUB_MAX_CLIENTS]; /* the menu each popup shows */
+  char menu_closed_key[512]; /* the menu the popup just closed, and when */
+  long menu_closed_at;
+  CTUI_WM_OSD osd;
+  int osd_on;
+  long osd_not_before; /* like popup_not_before, for the OSD */
+  /* the OSD's own volume triggers: the default output's and input's level
+   * as last seen (valid = seen once), and when a widget last changed the
+   * volume (its own changes don't pop up the OSD) */
+  struct {
+    char name[256];
+    int value, valid;
+  } osd_seen[2];
+  long volume_cmd_at;
+  /* plasmashell's name and shortcuts while it's gone (plasma.h): for the
+   * OSD, the launcher and the clipboard popup */
+  CTUI_WM_PLASMA plasma;
+  int plasma_on;
+  /* popups: while notes are popped up and no popup process has said hello,
+   * (re)launch one -- but not before this (monotonic ms), so a launch in
+   * flight gets time to connect */
+  long popup_not_before;
+  /* the window list (windows.h) and the KWin backend's storage (kwin.h:
+   * it has to outlive a close); snapshots are throttled: windows_dirty says
+   * one is owed, windows_sent_ms when the last went out */
+  CTUI_WM_WINDOWS windows;
+  int windows_on;
+  CTUI_WM_KWIN kwin;
+  /* river's window manager (super_wm.c), our child while the window list's
+   * backend is "river": wanted = keep it running; restart = the exit we're
+   * waiting for is one we asked for (an upgrade), respawn at once */
+  pid_t wm_pid;
+  long wm_started_ms, wm_respawn_at_ms;
+  int wm_crashes, wm_wanted, wm_restart;
+  int windows_dirty;
+  long windows_sent_ms;
+  CTUI_WM_MEDIA media; /* MPRIS players (media.h) */
+  int media_on;
+  CTUI_WM_VOLUME volume; /* audio devices and streams (volume.h) */
+  int volume_on;
+  /* NetworkManager (network.h), on the system bus; snapshots throttled
+   * like the window list's */
+  sd_bus *sysbus;
+  CTUI_WM_NETWORK network;
+  int network_on;
+  int network_dirty;
+  long network_sent_ms;
+  CTUI_WM_BATTERY battery; /* UPower + power profiles (battery.h), sysbus */
+  int battery_on;
+  /* the sleep/lock block as block.json last had it (on for this boot) */
+  int block_saved;
+  /* idle handling (idle.h); idle_settings is its config as JSON, to spot a
+   * change on reload */
+  CTUI_WM_IDLE idle;
+  int idle_on;
+  char *idle_settings;
+  CTUI_WM_BLUETOOTH bluetooth; /* bluez (bluetooth.h), sysbus */
+  int bluetooth_on;
+  CTUI_WM_DEVICES devices; /* UDisks2 (devices.h), sysbus */
+  int devices_on;
+  /* the plug-in notes we posted (newest last), and a volume to open once
+   * it's mounted (a note's "Open" on an unmounted one) */
+  struct {
+    unsigned id;
+    char *drive;
+  } dev_notes[8];
+  int dev_note_count;
+  char *dev_open;
+  CTUI_WM_ICONS icons; /* tray/window icons as PNGs (icons.h) */
+  int icons_on;
+  /* the clipboard history (clipboard.h) and the Wayland side (wlclip.h);
+   * saves are debounced to clip_save_at. The popup: wanted = launch one,
+   * cancel = one is launching but was toggled off already */
+  CTUI_WM_CLIPBOARD clip;
+  CTUI_WM_WLCLIP wlclip;
+  int clip_on;
+  long clip_save_at;
+  POPUP clip_pop;
+  /* the launcher (launcher.h): the history (saved at every launch; the
+   * popup gets a copy) and the app index; its popup; windows to place */
+  CTUI_WM_LAUNCHER launcher;
+  int launcher_on;
+  char launcher_path[4096 + 32];
+  POPUP launch_pop;
+  /* the icons its popup asked for (Icon= names; sent: answered already) */
+  struct {
+    char *name;
+    int sent;
+  } *launch_icons;
+  int launch_icon_count, launch_icon_client;
+  PLACE places[CTUI_WM_MAX_PLACES];
+  int place_count;
+  /* the widget popup (a clicked one-row widget in full): the one shown
+   * (SCREEN/ZONE/N) and since when, and the one that last closed itself
+   * and when (the click that took its focus away mustn't reopen it) */
+  struct {
+    char key[200], closed_key[200];
+    long launched_at, closed_at;
+  } wpop;
+  /* the agents' questions (prompt.h), sent coalesced (prompt_dirty); a
+   * prompt popup is launched while some are queued and none is up, not
+   * before prompt_not_before. NM's secret agent (nmagent.h), sysbus */
+  CTUI_WM_PROMPTS prompts;
+  int prompt_dirty;
+  long prompt_not_before;
+  POPUP prompt_pop;
+  CTUI_WM_NMAGENT nmagent;
+  int nmagent_on;
+  CTUI_WM_BTAGENT btagent; /* bluez's pairing agent (btagent.h), sysbus */
+  int btagent_on;
+  CTUI_WM_PKAGENT pkagent; /* polkit's authentication agent (pkagent.h) */
+  int pkagent_on;
+  /* monitors coming and going (outputs.h): a change reloads the zones once
+   * the compositor has settled, at outputs_reload_at */
+  CTUI_WM_OUTPUTS_WATCH *outputs;
+  long outputs_reload_at;
+  /* every output seen since start, as last seen: what a parked zone's rect
+   * stays resolved against */
+  CTUI_WM_OUTPUT known[16];
+  int known_count;
+  /* the layout editor (super_layout.c): the config text with its edits
+   * while they aren't saved (NULL: the file is what runs), a reload owed
+   * to a new edit, and when its overlays were launched */
+  char *layout_text;
+  int layout_pending;
+  long layout_launched_at;
+} SUPER;
+
+/* each service's side of the supervisor: _apply starts/stops/retunes it to
+ * match the config, _send hands its snapshot to one hub client (client <
+ * 0: broadcasts it), _command runs a {"cmd": ...} from a zone or popup */
+
+/* super_zones.c: the zones and their kittys, and spawning in general */
+long ctui_wm_super_now_ms(void); /* monotonic */
+void ctui_wm_super_mkdir_p(const char *path);
+/* runs argv detached: own session, $HOME as cwd; the pid, -1 on failure */
+pid_t ctui_wm_super_spawn_detached(const char *const *argv);
+void ctui_wm_super_init_dirs(SUPER *sv);
+/* the kitty watcher every terminal zone loads (tab strip nudges) */
+void ctui_wm_super_write_watcher(const SUPER *sv);
+/* every zone of every connected configured screen, into *out (malloc'd) */
+int ctui_wm_super_plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out);
+/* the kittys the shared ones among children need, into *out (malloc'd),
+ * setting each child's host */
+int ctui_wm_super_plan_hosts(const SUPER *sv, CHILD *children, int n,
+                             HOST **out);
+/* how c is started: its full `kitten panel` command line, or for a shared
+ * zone the equivalent `kitten @` command for its host: `launch
+ * --type=os-panel ...` */
+void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a);
+/* host h's hidden `kitten panel` command line */
+void ctui_wm_super_build_host_argv(const HOST *h, ARGV *a);
+/* the remote-control socket of the kitty c lives in */
+const char *ctui_wm_super_child_socket(const SUPER *sv, const CHILD *c);
+void ctui_wm_super_spawn(SUPER *sv, CHILD *c);
+/* collects exited children, scheduling respawns with backoff */
+void ctui_wm_super_reap(SUPER *sv);
+/* the main loop's side: the running shared zones' pidfds into pfds (at
+ * most max; the count), then noticing the ones that exited; the ms until
+ * a zone or host is due to (re)start (-1: none), and starting them */
+int ctui_wm_super_zones_prepare(const SUPER *sv, struct pollfd *pfds, int max);
+void ctui_wm_super_zones_dispatch(SUPER *sv, const struct pollfd *pfds, int n);
+long ctui_wm_super_zones_next_ms(const SUPER *sv, long now);
+void ctui_wm_super_zones_tick(SUPER *sv, long now);
+int ctui_wm_super_start_all(SUPER *sv);
+void ctui_wm_super_stop_all(SUPER *sv);
+/* re-reads the config, restarting only the zones that changed */
+void ctui_wm_super_reload(SUPER *sv);
+/* a zone signature (screen/zone, argv, content, ...) with the values of
+ * its geometry settings blanked, malloc'd: equal ones differ in geometry at
+ * most, so the zone is moved in place (reload and re-exec) */
+char *ctui_wm_super_geo_free(const char *sig);
+/* re-exec (super.c): the running zones and hosts as JSON for the new
+ * binary (pids, pidfds, signatures), and the pidfds it has to keep open
+ * across the exec (appended to fds[*n..max)) */
+void ctui_wm_super_handoff_write(const SUPER *sv, CTUI_WM_BUF *b);
+void ctui_wm_super_handoff_fds(const SUPER *sv, int *fds, int max, int *n);
+/* start_all, but taking over the zones and hosts in handoff that the
+ * config still wants unchanged, and stopping the rest */
+int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff);
+/* SIGUSR2s every zone process (and tab strip) running another binary than
+ * ours: they re-exec themselves in place (zone.h) */
+void ctui_wm_super_upgrade_zones(SUPER *sv);
+/* whether the file we were started from is another binary by now */
+int ctui_wm_super_binary_changed(const SUPER *sv);
+/* the running zone screen/zone, or NULL */
+const CHILD *ctui_wm_super_find_child(const SUPER *sv, const char *screen,
+                                      const char *zone);
+
+/* super_overlay.c: windows opened in a running zone's kitty */
+const CHILD *ctui_wm_super_overlay_host(const SUPER *sv, const char *screen);
+/* len in px of a length of `of` px */
+int ctui_wm_super_px(CTUI_WM_LEN len, int of);
+int ctui_wm_super_overlay_launch(const SUPER *sv, const CHILD *host,
+                                 const char *subcmd, const char *window_class,
+                                 const char *const *panel, int keep_focus);
+/* {"cmd":"widget_popup"} from a one-row widget's click (zone, index and
+ * where: col, cols, rows, xpixel, ypixel), or "action":"closing" from the
+ * popup */
+void ctui_wm_super_wpopup_command(SUPER *sv, int client,
+                                  const CTUI_WM_JSON *msg);
+void ctui_wm_super_kbd_popup_toggle(SUPER *sv, POPUP *p, int toggle);
+void ctui_wm_super_kbd_popup_hello(SUPER *sv, POPUP *p, int client);
+void ctui_wm_super_kbd_popup_launch(SUPER *sv, POPUP *p, const char *subcmd,
+                                    const char *screen, CTUI_WM_LEN len,
+                                    int rows);
+
+/* super_notify.c: notifications and their popup; the OSD; plasmashell */
+void ctui_wm_super_notify_apply(SUPER *sv);
+void ctui_wm_super_notify_send(SUPER *sv, int client);
+void ctui_wm_super_notify_command(SUPER *sv, int client,
+                                  const CTUI_WM_JSON *msg);
+/* (re)launches the popup if notes are up and none is showing them */
+void ctui_wm_super_popup_check(SUPER *sv);
+void ctui_wm_super_osd_apply(SUPER *sv);
+void ctui_wm_super_osd_send(SUPER *sv, int client);
+void ctui_wm_super_osd_check(SUPER *sv);
+/* after a volume change: shows it on the OSD unless someone else does
+ * (KDE) or a widget made it */
+void ctui_wm_super_osd_volume(SUPER *sv);
+/* standing in for plasmashell (plasma.h), after the services it serves */
+void ctui_wm_super_plasma_apply(SUPER *sv);
+
+/* super_tray.c: the tray host, its menus, the icon cache */
+void ctui_wm_super_tray_apply(SUPER *sv);
+void ctui_wm_super_tray_send(SUPER *sv, int client);
+void ctui_wm_super_tray_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+void ctui_wm_super_menu_send(SUPER *sv, int client);
+void ctui_wm_super_menu_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+/* launches the menu popup for a loaded menu nothing's showing */
+void ctui_wm_super_menu_check(SUPER *sv);
+/* the icon cache, started on first use */
+CTUI_WM_ICONS *ctui_wm_super_icons(SUPER *sv);
+/* *field = strdup(path), unless it's that already */
+void ctui_wm_super_set_path(char **field, const char *path);
+
+/* super_services.c: KWin, MPRIS, volume, NetworkManager, UPower, bluez.
+ * The window list and network snapshots are throttled: _due is the ms
+ * until an owed one may go out (-1: none owed) */
+void ctui_wm_super_windows_apply(SUPER *sv);
+/* river's window manager (super_wm.c) */
+int ctui_wm_super_wm_river(void); /* the compositor is river 0.4 */
+int ctui_wm_super_wm_open(SUPER *sv); /* backend + process, zones may start */
+void ctui_wm_super_wm_stop(SUPER *sv);
+int ctui_wm_super_wm_reaped(SUPER *sv, pid_t pid, int status);
+long ctui_wm_super_wm_next_ms(const SUPER *sv, long now);
+void ctui_wm_super_wm_tick(SUPER *sv, long now);
+void ctui_wm_super_wm_reload(SUPER *sv);  /* the config changed */
+void ctui_wm_super_wm_upgrade(SUPER *sv); /* a new binary: restart it */
+void ctui_wm_super_wm_hub(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+void ctui_wm_super_windows_send(SUPER *sv, int client);
+long ctui_wm_super_windows_due(const SUPER *sv, long now);
+void ctui_wm_super_window_command(SUPER *sv, int client,
+                                  const CTUI_WM_JSON *msg);
+void ctui_wm_super_media_apply(SUPER *sv);
+void ctui_wm_super_media_send(SUPER *sv, int client);
+void ctui_wm_super_media_command(SUPER *sv, int client,
+                                 const CTUI_WM_JSON *msg);
+void ctui_wm_super_volume_apply(SUPER *sv);
+void ctui_wm_super_volume_send(SUPER *sv, int client);
+void ctui_wm_super_volume_command(SUPER *sv, int client,
+                                  const CTUI_WM_JSON *msg);
+void ctui_wm_super_network_apply(SUPER *sv);
+void ctui_wm_super_network_send(SUPER *sv, int client);
+long ctui_wm_super_network_due(const SUPER *sv, long now);
+void ctui_wm_super_network_command(SUPER *sv, int client,
+                                   const CTUI_WM_JSON *msg);
+void ctui_wm_super_battery_apply(SUPER *sv);
+void ctui_wm_super_idle_apply(SUPER *sv);
+void ctui_wm_super_battery_send(SUPER *sv, int client);
+void ctui_wm_super_battery_command(SUPER *sv, int client,
+                                   const CTUI_WM_JSON *msg);
+void ctui_wm_super_bluetooth_apply(SUPER *sv);
+void ctui_wm_super_bluetooth_send(SUPER *sv, int client);
+void ctui_wm_super_bluetooth_command(SUPER *sv, int client,
+                                     const CTUI_WM_JSON *msg);
+
+/* super_devices.c: UDisks2 and the plug-in notes */
+void ctui_wm_super_devices_apply(SUPER *sv);
+void ctui_wm_super_devices_send(SUPER *sv, int client);
+void ctui_wm_super_devices_command(SUPER *sv, int client,
+                                   const CTUI_WM_JSON *msg);
+/* a notification action: acts on it if it's one of our plug-in notes */
+void ctui_wm_super_dev_note_action(SUPER *sv, unsigned note, const char *key);
+void ctui_wm_super_dev_notes_clear(SUPER *sv);
+
+/* super_clip.c: the clipboard history */
+void ctui_wm_super_clip_apply(SUPER *sv);
+void ctui_wm_super_clip_send(SUPER *sv, int client);
+void ctui_wm_super_clip_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+/* writes the history file now if it has changes */
+void ctui_wm_super_clip_save_now(SUPER *sv);
+
+/* super_agents.c: the agents and their prompt popup */
+void ctui_wm_super_agents_apply(SUPER *sv);
+/* stops them, answering what they had pending */
+void ctui_wm_super_agents_stop(SUPER *sv);
+void ctui_wm_super_prompt_send(SUPER *sv, int client);
+void ctui_wm_super_prompt_command(SUPER *sv, int client,
+                                  const CTUI_WM_JSON *msg);
+void ctui_wm_super_prompt_hello(SUPER *sv, int client);
+void ctui_wm_super_prompt_gone(SUPER *sv);
+/* the ms until something's due (-1: nothing), and doing it: sending the
+ * prompts, launching their popup, NM agent registration retries */
+long ctui_wm_super_agents_next_ms(const SUPER *sv, long now);
+void ctui_wm_super_agents_tick(SUPER *sv, long now);
+
+/* super_layout.c: the zone layout editor, and the running layout for it
+ * and the backdrops (hub roles "layout:SCREEN", "backdrop:SCREEN") */
+void ctui_wm_super_layout_command(SUPER *sv, int client,
+                                  const CTUI_WM_JSON *msg);
+void ctui_wm_super_layout_hello(SUPER *sv, int client, const char *screen);
+/* after the zones changed: every screen's layout to its editor/backdrop */
+void ctui_wm_super_layout_broadcast(SUPER *sv);
+/* the config to run: the edited layout's text if there is one, else the
+ * file (NULL + err if neither loads) */
+CTUI_WM_CONFIG *ctui_wm_super_layout_config(SUPER *sv, char *err,
+                                            size_t err_cap);
+/* drops an unsaved edited layout (a SIGHUP: the file wins) */
+void ctui_wm_super_layout_forget(SUPER *sv);
+
+/* super_launcher.c: the launcher, window placement, pinned apps */
+void ctui_wm_super_launcher_apply(SUPER *sv);
+void ctui_wm_super_launcher_send(SUPER *sv, int client);
+void ctui_wm_super_launcher_command(SUPER *sv, int client,
+                                    const CTUI_WM_JSON *msg);
+void ctui_wm_super_launcher_icons_send(SUPER *sv);
+void ctui_wm_super_launcher_icons_clear(SUPER *sv);
+/* moves windows that arrived for a pending ctrl+Enter into the zone */
+void ctui_wm_super_place_check(SUPER *sv);
+/* appends the pinned apps to a windows snapshot */
+void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b);
+
+#endif

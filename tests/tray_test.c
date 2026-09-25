@@ -2,7 +2,7 @@
  * and the tray widget (widgets/traybar.c) rendering and hit-testing that
  * JSON. The bus side (host + fallback watcher) is covered by the
  * private-bus run with tools/sni_item.py (see PLAN.md). */
-#include "tray.h"
+#include "services/tray.h"
 #include "widgets/traybar.h"
 
 #include "ctui.h"

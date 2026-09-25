@@ -1,6 +1,6 @@
 /* super_zones.c: what lets a reload (or re-exec) move a zone in place
  * instead of restarting it -- its signature without the geometry. */
-#include "super_internal.h"
+#include "super/super_internal.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

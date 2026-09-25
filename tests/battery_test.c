@@ -5,7 +5,7 @@
 /* strdup() is POSIX, not C11 */
 #define _GNU_SOURCE
 
-#include "battery.h"
+#include "services/battery.h"
 #include "widgets/batview.h"
 
 #include "ctui.h"

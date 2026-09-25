@@ -93,13 +93,29 @@ step, not a current requirement.
 
 ## Layout
 
+`src/` holds the core (CLI, config, JSON, hub, zones, kitty control,
+plugins) at its top, the rest grouped by what it is:
+
+- `src/super/`: the supervisor (`super.c` + one `super_*.c` per service)
+- `src/services/`: what the supervisor follows or serves (UPower,
+  NetworkManager, bluez, UDisks2, MPRIS, audio, notifications, tray,
+  clipboard, OSD, idle, the plasmashell stand-in)
+- `src/agents/`: the NM / bluez / polkit agents and their prompt queue
+- `src/compositor/`: the compositor seam (outputs, window list with its
+  KWin / wlroots / sway backends, the Wayland clipboard)
+- `src/launcher/`: the launcher's completion, zsh capture, `ctui-wm run`
+- `src/xdg/`: freedesktop specs (desktop entries, icon themes, MIME)
+- `src/widgets/`: ctui widgets only ctui-wm needs
+
+Sources include each other by path under `src/` (`"services/notify.h"`).
+
 - `src/main.c`: CLI (`ctui-wm` / `check` / `zone` / `popup` / `ctl` /
   `clipboard` / `launcher` / `docs`, ...)
-- `src/plasma.c`: standing in for plasmashell while it's stopped (its bus
+- `src/services/plasma.c`: standing in for plasmashell while it's stopped (its bus
   name, `/PlasmaShell`, its Meta / Alt+F1 / Meta+V shortcuts)
 - `src/docs.c`: `ctui-wm docs`; `docs/`: the manual
-- `src/super.c`: the supervisor's main loop and hub dispatch; the rest
-  of it is split by service behind the private `src/super_internal.h`:
+- `src/super/super.c`: the supervisor's main loop and hub dispatch; the rest
+  of it is split by service behind the private `src/super/super_internal.h`:
   `super_zones.c` (spawn/restart/reload, `kitten panel` argv, the shared
   kitty and its os-panel zones),
   `super_overlay.c` (popups in a zone's kitty), `super_notify.c`
@@ -113,25 +129,25 @@ step, not a current requirement.
   actions; `src/widgets/tabstrip.c` is its tab strip
 - `src/bus.c`: sd-bus glue for the supervisor's poll loop; `src/bus.h`
   is where sd-bus comes from (libsystemd, or basu with `make BUS=basu`)
-- `src/notify.c`: the notification store and its DBus server;
+- `src/services/notify.c`: the notification store and its DBus server;
   `src/widgets/notelist.c` shows it (history widget and popup)
-- `src/windows.c`: the window list's store and its backend seam;
-  `src/kwin.c` is the KWin backend (the script, its DBus object),
-  `src/wltop.c` the wlroots one (`wlr-foreign-toplevel-management`,
-  vendored in `protocols/`), `src/sway.c` places windows over sway's IPC;
+- `src/compositor/windows.c`: the window list's store and its backend seam;
+  `src/compositor/kwin.c` is the KWin backend (the script, its DBus object),
+  `src/compositor/wltop.c` the wlroots one (`wlr-foreign-toplevel-management`,
+  vendored in `protocols/`), `src/compositor/sway.c` places windows over sway's IPC;
   `src/widgets/winlist.c` shows it
-- `src/media.c`: the MPRIS client (players, their properties and
+- `src/services/media.c`: the MPRIS client (players, their properties and
   signals); `src/widgets/mediaview.c` shows it
-- `src/network.c`: the NetworkManager client (devices, access points,
+- `src/services/network.c`: the NetworkManager client (devices, access points,
   connections, commands); `src/widgets/netview.c` shows it
-- `src/prompt.c`: the agents' questions (queue, answers);
-  `src/widgets/promptview.c`: the prompt popup; `src/nmagent.c`:
-  NetworkManager's secret agent; `src/btagent.c`: bluez's pairing agent;
-  `src/pkagent.c`: polkit's authentication agent
-- `src/battery.c`: the UPower and power-profiles-daemon client, the
+- `src/agents/prompt.c`: the agents' questions (queue, answers);
+  `src/widgets/promptview.c`: the prompt popup; `src/agents/nmagent.c`:
+  NetworkManager's secret agent; `src/agents/btagent.c`: bluez's pairing agent;
+  `src/agents/pkagent.c`: polkit's authentication agent
+- `src/services/battery.c`: the UPower and power-profiles-daemon client, the
   sleep block (kept across restarts in `block.json`);
   `src/widgets/batview.c` shows it
-- `src/idle.c`: idle handling off KDE (ext-idle-notify, monitors off via
+- `src/services/idle.c`: idle handling off KDE (ext-idle-notify, monitors off via
   wlr-output-power-management, logind: suspend, lock before sleep,
   lock-session); `contrib/ctui-wm-start` + `ctui-wm-session.target`
   start a session on a wlroots compositor
@@ -151,24 +167,24 @@ step, not a current requirement.
   its settings, `plugin.c` its vtable. A widget name no built-in has is
   looked up as a plugin (`zone.c`), and such a zone negotiates kitty
   graphics
-- `src/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
-- `src/devices.c`: the UDisks2 client (drives, filesystems, mount,
+- `src/services/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
+- `src/services/devices.c`: the UDisks2 client (drives, filesystems, mount,
   unmount, safely remove, the plug-in note's text); `src/widgets/devview.c`
   shows it
-- `src/clipboard.c`: the clipboard history (store, save file, klipper's
-  DBus interface); `src/wlclip.c` follows and sets the clipboard
+- `src/services/clipboard.c`: the clipboard history (store, save file, klipper's
+  DBus interface); `src/compositor/wlclip.c` follows and sets the clipboard
   (ext-data-control-v1, glue generated into `gen/` by `wayland-scanner`);
   `src/widgets/clipview.c` shows it (widget and popup)
 - `src/widgets/art.c`: the `art` widget (text art parser, image
   conversion)
-- `src/apps.c`: the desktop-entry index and Exec parsing; `src/mime.c`:
+- `src/xdg/apps.c`: the desktop-entry index and Exec parsing; `src/xdg/mime.c`:
   `ctui-wm open` (a file's type and default app, xdg-open's job);
-  `src/launcher.c`: completion, Tab/Enter and the launch history;
-  `src/zcomp.c`: zsh's completion captured on a pty (Tier 2);
-  `src/run.c`: `ctui-wm run`, the wrapper that gives a launch its own
+  `src/launcher/launcher.c`: completion, Tab/Enter and the launch history;
+  `src/launcher/zcomp.c`: zsh's completion captured on a pty (Tier 2);
+  `src/launcher/run.c`: `ctui-wm run`, the wrapper that gives a launch its own
   systemd scope and tells about failed launches;
   `src/widgets/launchview.c`: the launcher popup
-- `src/icons.c`: icon lookup and the PNG cache (supervisor);
+- `src/xdg/icons.c`: icon lookup and the PNG cache (supervisor);
   `src/widgets/icon.c` puts them in cells (zones)
 - `src/hub.c`, `src/hubconn.c`: the supervisor's state socket (one JSON
   object per line) and the zone-side client that feeds widgets from it
@@ -177,7 +193,7 @@ step, not a current requirement.
   scaling benchmark (zones, tabs, scrollback, widgets) that starts its own
   supervisor on DP-1
 - `src/config.c`, `src/json.c`: config model and JSONC parser
-- `src/outputs.c`: output sizes from the compositor
+- `src/compositor/outputs.c`: output sizes from the compositor
 - `contrib/ctui-wm.service`: systemd user unit; `contrib/ctui-wm-session`:
   the plasmashell/ctui-wm switch; `contrib/ctui-wm-docs.desktop`: the
   manual's launcher entry
