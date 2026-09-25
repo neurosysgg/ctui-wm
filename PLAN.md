@@ -1049,6 +1049,13 @@ release. Causes and fixes:
   green (rwm_test 65).
 - Not done: a window menu (right-click on the title), frames for X11
   apps that ask for decorations but draw none, per-app rules.
+- Then, at the user's ask (after committing `7c800f9`): macOS-style
+  traffic lights on the left instead of ─ □ ✕ on the right: ● close red
+  `#ff5f57`, minimize yellow `#febc2e`, maximize green `#28c840`, 2 cells
+  each, title after them; ⊗ ⊖ ⊕ on all three while one is hovered; grey
+  on unfocused windows; lights a window lacks (dialogs: close only) stay
+  in place dimmed and count as title. Checked in the nested river
+  (focused/unfocused/dialog/hover, close and minimize clicks).
 
 ## Decisions log
 

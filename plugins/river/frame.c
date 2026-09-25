@@ -199,9 +199,8 @@ static int bar_draw(CTUI_WM_RWM_FRAME *fr, int sync) {
   const uint8_t *bg = fr->look.bg;
   ctui_wm_raster_fill(b->pixels, pw, pw, ph, 0, 0, pw, ph,
                       (uint32_t)bg[0] << 16 | (uint32_t)bg[1] << 8 | bg[2]);
-  /* the buttons sit flush right: the spare pixels go left of the title */
   ctui_wm_raster_draw(fr->raster, fr->screen, NULL, &f->pal, b->pixels, pw,
-                      pw, ph, pw - cols * cw, (ph - ch) / 2);
+                      pw, ph, 0, (ph - ch) / 2);
   if (sync) {
     river_decoration_v1_sync_next_commit(fr->bar);
   }
@@ -258,13 +257,13 @@ void ctui_wm_rwm_frame_render(CTUI_WM_RWM_FRAME *fr, int show, int w, int h,
     fr->drawn = 0;
   }
   if (bar->buttons != fr->look.buttons ||
-      bar->maximized != fr->look.maximized ||
+      bar->active != fr->look.active ||
       memcmp(bar->bg, fr->look.bg, sizeof bar->bg) != 0) {
     fr->drawn = 0;
   }
   fr->look.title = fr->title;
   fr->look.buttons = bar->buttons;
-  fr->look.maximized = bar->maximized;
+  fr->look.active = bar->active;
   memcpy(fr->look.bg, bar->bg, sizeof bar->bg);
   if (moved) {
     river_decoration_v1_set_offset(fr->bar, -border, -border - t);
@@ -428,7 +427,7 @@ static CTUI_WM_RWM_PART bar_part(const CTUI_WM_RWM_FRAME *fr, double x) {
   if (!fr->screen || fr->bar_w <= 0) {
     return CTUI_WM_RWM_PART_NONE;
   }
-  /* the cells are flush right in the bar's pixels (bar_draw) */
+  /* the cells start at the bar's left edge (bar_draw) */
   int cols = fr->screen->cols;
   double cell = (double)fr->bar_w / cols;
   if (fr->raster) {
@@ -436,7 +435,7 @@ static CTUI_WM_RWM_PART bar_part(const CTUI_WM_RWM_FRAME *fr, double x) {
     ctui_wm_raster_cell(fr->raster, &cw, &ch);
     cell = cw * 120.0 / fr->scale120;
   }
-  int col = (int)((x - (fr->bar_w - cols * cell)) / cell);
+  int col = (int)(x / cell);
   return ctui_wm_rwm_titlebar_hit(cols, fr->look.buttons, col < 0 ? 0 : col);
 }
 

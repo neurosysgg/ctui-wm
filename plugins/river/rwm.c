@@ -1753,7 +1753,7 @@ static void win_render(RWM *r, WIN *w, int focused) {
         .buttons = w->parent ? CTUI_WM_RWM_BTN_CLOSE
                    : fixed   ? CTUI_WM_RWM_BTN_MINIMIZE | CTUI_WM_RWM_BTN_CLOSE
                              : CTUI_WM_RWM_BTN_ALL,
-        .maximized = w->mode == MODE_TILE,
+        .active = focused,
     };
     memcpy(bar.bg, focused ? r->rules.active : r->rules.inactive, 3);
     ctui_wm_rwm_frame_render(w->frame, win_framed(r, w), w->w, w->h,

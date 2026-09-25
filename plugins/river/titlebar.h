@@ -6,9 +6,12 @@
 #include <stdint.h>
 
 /* A window frame's title bar as one row of cells (rasterized by the WM
- * into a river decoration surface): the title on the left, then the
- * buttons, 3 cells each: " ─ " minimize, " □ " maximize (" ▣ " while it
- * fills its area), " ✕ " close. No compositor needed. */
+ * into a river decoration surface): macOS-style traffic lights on the
+ * left, "●" close (red), minimize (yellow), maximize (green), 2 cells
+ * each, then the title. Under the pointer they show what they do (⊗ ⊖ ⊕,
+ * all three at once); on a window without the focus they're grey, and a
+ * button the window doesn't have is dim and part of the title. No
+ * compositor needed. */
 
 typedef enum {
   CTUI_WM_RWM_PART_NONE,
@@ -27,7 +30,7 @@ typedef enum {
 typedef struct {
   const char *title;
   unsigned buttons;
-  int maximized;
+  int active;             /* the focused window: coloured lights */
   uint8_t bg[3];          /* the frame's colour (its border's) */
   CTUI_WM_RWM_PART hover; /* drawn lit */
 } CTUI_WM_RWM_TITLEBAR;
