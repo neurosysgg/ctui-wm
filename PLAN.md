@@ -18,6 +18,7 @@ vs. DESIGN.md" at the bottom.
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
 | 8 de-KDE | **done** (sessions 22-30, 2026-09-24/25): in-place upgrades (re-exec keeping every zone), outputs over Wayland + hotplug, own icon lookup, logind sleep block, automount, OSD triggers; agents (NM secrets, bluez pairing, polkit) behind a shared prompt popup; the window list's kwin|wlr backend seam + sway placement; idle handling, session startup, portal/theming notes; `make BUS=basu`; the smaller swaps (`ctui-wm open`, brightness without powerdevil, notes over DBus); **a lock screen of our own** (`ctui-wm lock`, ext-session-lock, PAM) as the first **plugin**. Phase bench headless (`memprobe bench --headless`): no regression. See "Phase 8: wrap-up" |
+| 9 plugins + what's left of KDE | **planned** (session 30, 2026-09-25): three independent steps, see "Phase 9": the audio visualizer plugin (with the widget slot), a survey of what's left of KDE/Plasma on this install, the own-compositor study |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -548,6 +549,67 @@ activates can outlive the test (see CLAUDE.md); benches no longer need a
 monitor (`--headless`); the headless bench against an older commit in a
 worktree is the like-for-like comparison.
 
+### Phase 9: plugins, and what's left of KDE (planned session 30)
+
+Planned with the user at the end of phase 8. Three steps, **independent**
+of each other (any order, each done on its own):
+
+1. **The audio visualizer plugin** (`plugins/viz/`), the first plugin the
+   user had in mind: an FFT view inspired by ctui-mus, in the top bar left
+   of the tray (Mullvad & co.), as bars, a waveform or a dB meter
+   (configurable). Brings the **widget slot** with it. Design below.
+2. **KDE survey, round 2**: what of KDE/Plasma is still installed and
+   running on this machine now that phase 8 is done, what each piece
+   still does for us, and "can we throw it out?" per piece. Expected
+   outcome (the user's words): the compositor study.
+3. **Own compositor study** (planning only, no code): KWin vs. an
+   existing wlroots compositor with ctui-wm on top vs. a wlroots
+   compositor of our own (zones as real tiling, native placement and
+   keybinds, the lock screen and idle native), with what each costs.
+
+Only what these need gets built: no service or popup slot and no
+out-of-tree SDK until a plugin needs one.
+
+#### Step 1: the visualizer (the user's calls, session 30)
+
+- **Source**: the default sink's monitor, i.e. everything that's heard
+  (their Scarlett), following a default-device switch; a `"source"` key
+  can name another sink or a mic.
+- **Capture**: PipeWire natively (`pw_stream`, capture of the sink's
+  monitor, F32 mono at the graph rate, PipeWire downmixing), its loop fd
+  watched by the zone's ctui loop (`ctui_io_watch`): no thread. The
+  default sink and its state come over the same connection (the
+  `default` metadata's `default.audio.sink`, the node's info `state`).
+- **Idle**: follow the sink: the stream is only connected while the sink
+  is `running` (something plays), so an idle desktop costs 0 CPU and the
+  sink can still suspend; on stop the view decays to flat, then stops
+  redrawing.
+- **Drawing**: kitty pixels with a text fallback, as in ctui-mus: a small
+  RGBA image per frame at the widget's real pixel size (cell size from
+  `TIOCGWINSZ`, like traybar/backdrop; about 23 px high in the user's
+  top bar) through ctui's kitty renderer, skipped when unchanged; in text
+  tiers eighth blocks for bars/meter and braille for the waveform.
+- **DSP**: **c-µdsp** (the user's own library, `neurosysgg/c-udsp`, what
+  ctui-mus vendors): vendored as a submodule like ctui (ASCII dir name),
+  changed only in `../c-µdsp` with its tests, pushed, then bumped. It has
+  the FFT (radix-2, Hann), log bands (max per band), dBFS, RMS/peak/LUFS,
+  a triggered scope; it lacks **smoothing (attack/release) and peak
+  hold**, which a bar in a panel needs: added there as c-µdsp work.
+- **Modes** (`"mode"`): `bars` (log bands 20 Hz..Nyquist, one per column
+  or per N px), `wave` (the scope), `meter` (RMS + peak in dBFS, a
+  horizontal bar). Keys sketch: `mode`, `fps` (default 30), `range`
+  (dB floor, -60), colours (low/high of a gradient, or palette indices),
+  `source`, `size` like any widget. Pinned down when built.
+- **Widget slot**: a plugin fills `widget` to build a `CTUI_WIDGET` from
+  its config object; the zone loads the plugin only if a zone uses it,
+  and `ctui-wm check` loads it to validate. How a config names it
+  (`"widget": "viz"` falling back to a plugin of that name, or an
+  explicit `"plugin"` key) is decided when building.
+- **Tests**: c-µdsp's own for smoothing/peak hold; the plugin's text
+  rendering from synthetic spectra, the sink-state logic against a
+  fake; live: a private PipeWire, or `pw-play` of a sine on the real
+  sink with the user. Bench: CPU while playing and 0 while idle.
+
 ## Decisions log
 
 - 2026-09-23: top panel and dock are **separate zones**, not folded
@@ -805,6 +867,13 @@ regression). **Next**: `make install && systemctl --user reload ctui-wm`
 (installs `~/.local/lib/ctui-wm/lock.so` next to the new binary), then
 phase 8 wrap-up / what the user picks (external widget plugins are the
 idea the vtable prepares for).
+
+Session 30, end: the user installed + reloaded (the lock plugin is
+live-installed), phase 8 closed ("Phase 8: wrap-up", 904c4a8), phase 9
+planned with them ("Phase 9": visualizer plugin, KDE survey round 2,
+compositor study; independent steps). **Next**: whichever step the user
+picks; step 1 starts by vendoring c-µdsp and deciding the widget slot's
+config shape.
 
 Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
 (see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on
