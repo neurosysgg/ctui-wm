@@ -51,6 +51,7 @@ typedef struct {
   CTUI_WM_HUBCONN conn;
   CTUI_WM_KITTY kitty; /* popup: the kitty hosting our os-panel */
   int panel_lines;     /* popup: the height last asked for */
+  int frame_lines;     /* popup: rows its frame adds (widgets/frame.h) */
 
   CTUI_WM_NOTELIST_HIT hits[CTUI_WM_NOTELIST_MAX_HITS];
   int hit_count;

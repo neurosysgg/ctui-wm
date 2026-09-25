@@ -5,7 +5,7 @@ Written 2026-09-23 after a recon pass against the live system (kitty
 HDMI-A-1 primary). Supersedes parts of `DESIGN.md` — see "What changed
 vs. DESIGN.md" at the bottom.
 
-## Status (2026-09-24)
+## Status (2026-09-25)
 
 | Phase | State |
 |---|---|
@@ -17,7 +17,7 @@ vs. DESIGN.md" at the bottom.
 | 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
-| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, not live yet (the running supervisor predates re-exec: one last restart needed). See the "Phase 8: ..." sections |
+| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, then live (session 23: re-exec with every zone kept, Meta/Meta+V/OSD/icons after it). Session 23 also framed every overlay (**popup frames**: ctui's border + padding). See the "Phase 8: ..." sections |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
 Makefile doesn't link `-lm`, which ctui's border widget has needed
@@ -675,6 +675,14 @@ kglobalaccel), icons still showing in tray/window list/tasks/launcher
 pairing, polkit -- polkit is security-sensitive, plan it with the user).
 Session 22 also did the rest of step 1: icons, logind sleep block,
 automount (opt-in), OSD volume triggers outside KDE (see their sections).
+
+Session 23 (2026-09-25): the live re-exec **works** (see "Phase 8:
+in-place upgrades"; upgrade = `make install && systemctl --user reload
+ctui-wm`, no restart needed any more), Meta/Meta+V/OSD/icons confirmed
+after it; session 22 committed. Then **popup frames** (see "Phase 8:
+popup frames"). **Next session starts with** phase 8 step 2: the agents
+(NM secrets, bluez pairing, polkit -- polkit is security-sensitive, plan
+it with the user).
 
 Session 19 (before phase 7): **widget zones share one kitty** (see
 "Shared kitty for widget zones" below, and "Resource usage"): 8 zones
@@ -2098,10 +2106,14 @@ our children -- only the bookkeeping has to cross.
 - Costs: bus names free for ~1 s; widgets reconnect within 2 s (hubconn
   retry); **the notification history is lost** (could go into the
   handoff); open popups stay on the old binary until they close.
-- **The running live supervisor predates this**: SIGUSR2 would kill it
-  (default action), and its SIGHUP only reloads. One more real restart
-  (`make install && systemctl --user restart ctui-wm`, the user's call:
-  it kills this chat) and later upgrades are reloads.
+- **Live since session 23** (the user restarted once onto this code):
+  a dummy binary (the build plus a trailing marker, installed by rename)
+  + `systemctl --user reload ctui-wm` -> same supervisor pid on the new
+  inode, all 6 zone processes re-exec'd with their pids, the main zone's
+  kitty/shell/Claude Code chat untouched, within a second; Meta, Meta+V,
+  the OSD and icons confirmed by the user after it. The re-exec is only
+  logged with `-v` (the unit runs without): the check is `/proc/PID/exe`'s
+  inode, not the journal.
 - Not covered: a supervisor *crash* (or `systemctl restart`) still takes
   the zones down (Restart=on-failure stops the cgroup). Possible later:
   `KillMode=process` + the handoff written to `$XDG_RUNTIME_DIR` on every
@@ -2223,6 +2235,40 @@ our children -- only the bookkeeping has to cross.
   change through the hub (a widget's command) -> no popup.
 - Brightness isn't covered (off KDE there's no brightness backend yet:
   logind SetBrightness / DDC is the "Brightness" row of the survey).
+
+### Phase 8: popup frames (session 23)
+
+The user's ask before phase 8 step 2: a border and padding on everything
+that sits on top of the desktop, with ctui's border utils.
+
+- `src/widgets/frame.c`: `ctui_wm_frame_wrap(content, rgb, rounded, bg)`
+  fills its box with the overlay's bg, puts a `CTUI_BORDER` widget on the
+  whole box and insets the content with `ctui_util_inset()` by
+  `CTUI_WM_FRAME_MARGIN` (1 row, 2 columns: the stroke sits at the outer
+  edge of the border cells, so those read as padding; the extra column
+  evens it out across vs. down). Too small for the margin: the content
+  gets the whole box.
+- The line is `ctui_border_kitty_gfx_render()` (text tier: the border
+  cells are plain bg). It only dispatches when kitty is the *negotiated*
+  gfx mode, so overlays now `ctui_init()` asking for `CTUI_GFX_KITTY`
+  (`overlay_init()` in zone.c; zones keep TRUECOLOR). All six overlays
+  (notification popup, OSD, tray menu, clipboard, launcher, widget popup)
+  run through `run_overlay()`; bg = the overlay's own settings' `"bg"`.
+- Sizes: `CTUI_WM_POPUPS_CFG` rows/cols (2/4, 0 with `"border": false`)
+  are added by the supervisor (kbd popups' lines, widget popup and tray
+  menu cols+lines, notification/OSD initial lines) and by the two
+  self-fitting popups (`frame_lines` in notelist/menuview). Popups sized
+  in px across keep their width: content 4 columns narrower.
+- Config: top-level `"popups": {"border", "color" (#rrggbb, default the
+  kitty's color8 via `kitten @ get-colors` like the backdrop), "rounded"
+  (false: the window stays square, so a rounded line leaves bg corners)}`.
+- Verified: `tests/frame_test.c` (inset, bg fill, too small, config);
+  live after install + reload (a notification's text inset by 1 row / 2
+  columns via `get-text`); the user looked at all of them ("all
+  confirmed working").
+- ctui's stroke assumes 8x16 px cells (kitty scales the image to the
+  real cells); fine by the user's eye. A cell-size query would be ctui
+  work.
 
 ### Still open / parked
 

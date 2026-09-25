@@ -320,6 +320,7 @@ static void fit(CTUI_WM_MENUVIEW *mv) {
   if (lines < 1) {
     lines = 1;
   }
+  lines += mv->frame_lines;
   if (lines == mv->panel_lines || !mv->kitty.self_id) {
     return;
   }

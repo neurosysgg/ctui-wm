@@ -9,6 +9,7 @@
 #include "widgets/btview.h"
 #include "widgets/clock.h"
 #include "widgets/devview.h"
+#include "widgets/frame.h"
 #include "widgets/icon.h"
 #include "widgets/label.h"
 #include "widgets/launchview.h"
@@ -1095,6 +1096,38 @@ int ctui_wm_zone_check(const CTUI_WM_CONFIG *cfg, const char *screen,
   return z->backdrop || root ? 0 : -1;
 }
 
+/* --- overlays: popups, the OSD, the tray menu --- */
+
+/* an overlay asks for kitty's graphics tier (its frame's stroke is a kitty
+ * image), falling back to the best the terminal has */
+static int overlay_init(int verbosity) {
+  CTUI_GFX_MODE mode = CTUI_GFX_KITTY;
+  if (ctui_init(verbosity, &mode) != 0) {
+    fprintf(stderr, "ctui-wm: failed to init terminal\n");
+    return 1;
+  }
+  return 0;
+}
+
+/* runs content framed (widgets/frame.h) unless "popups" says "border":
+ * false; bg is the overlay's own "bg" in settings, under the padding */
+static int run_overlay(const CTUI_WM_CONFIG *cfg, CTUI_WIDGET *content,
+                       const CTUI_WM_JSON *settings) {
+  const CTUI_WM_POPUPS_CFG *pc = &cfg->popups;
+  if (!pc->border) {
+    return run_root(content);
+  }
+  unsigned char rgb[3];
+  if (pc->has_rgb) {
+    memcpy(rgb, pc->rgb, sizeof rgb);
+  } else if (kitty_color8(rgb) != 0) {
+    rgb[0] = rgb[1] = rgb[2] = 0x55;
+  }
+  unsigned char bg =
+      ctui_wm_color(ctui_wm_json_get(settings, "bg"), CTUI_COLOR_DEFAULT);
+  return run_root(ctui_wm_frame_wrap(content, rgb, pc->rounded, bg));
+}
+
 /* the widget popup's frame (one per process): a one-child split around
  * the widget, plus what makes it a popup -- Esc or losing the focus
  * closes it, and so does the supervisor (a second click on the widget) */
@@ -1157,9 +1190,7 @@ static void wpopup_setup(CTUI_WIDGET *self) {
 
 int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
                              const char *zone, int index, int verbosity) {
-  CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
-  if (ctui_init(verbosity, &mode) != 0) {
-    fprintf(stderr, "ctui-wm: failed to init terminal\n");
+  if (overlay_init(verbosity) != 0) {
     return 1;
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the widget popup %s/%s/%d @ "
@@ -1194,24 +1225,22 @@ int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   CTUI_WIDGET *w = new_widget(split, ctui_split_render);
   w->layout = ctui_split_layout;
   ctui_wm_after_init(w, wpopup_setup);
-  return run_root(w);
+  return run_overlay(cfg, w, content);
 }
 
 int ctui_wm_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
-  CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
-  if (ctui_init(verbosity, &mode) != 0) {
-    fprintf(stderr, "ctui-wm: failed to init terminal\n");
+  if (overlay_init(verbosity) != 0) {
     return 1;
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the popup @ tick %d\n",
             ctui_tick_advance());
-  return run_root(make_notelist(cfg->notifications.settings, 1));
+  CTUI_WIDGET *w = make_notelist(cfg->notifications.settings, 1);
+  ((CTUI_WM_NOTELIST *)w->widget_data)->frame_lines = cfg->popups.rows;
+  return run_overlay(cfg, w, cfg->notifications.settings);
 }
 
 int ctui_wm_osd_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
-  CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
-  if (ctui_init(verbosity, &mode) != 0) {
-    fprintf(stderr, "ctui-wm: failed to init terminal\n");
+  if (overlay_init(verbosity) != 0) {
     return 1;
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the OSD @ tick %d\n",
@@ -1225,13 +1254,11 @@ int ctui_wm_osd_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   ov->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), ov->dim_fg);
   CTUI_WIDGET *w = new_widget(ov, ctui_wm_osdview_render);
   ctui_wm_after_init(w, ctui_wm_osdview_setup);
-  return run_root(w);
+  return run_overlay(cfg, w, s);
 }
 
 int ctui_wm_menu_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
-  CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
-  if (ctui_init(verbosity, &mode) != 0) {
-    fprintf(stderr, "ctui-wm: failed to init terminal\n");
+  if (overlay_init(verbosity) != 0) {
     return 1;
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the tray menu @ tick %d\n",
@@ -1244,15 +1271,14 @@ int ctui_wm_menu_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   mv->sel_fg = ctui_wm_color(ctui_wm_json_get(s, "sel_fg"), mv->sel_fg);
   mv->sel_bg = ctui_wm_color(ctui_wm_json_get(s, "sel_bg"), mv->sel_bg);
   mv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), mv->dim_fg);
+  mv->frame_lines = cfg->popups.rows;
   CTUI_WIDGET *w = new_widget(mv, ctui_wm_menuview_render);
   ctui_wm_after_init(w, ctui_wm_menuview_setup);
-  return run_root(w);
+  return run_overlay(cfg, w, s);
 }
 
 int ctui_wm_clippopup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
-  CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
-  if (ctui_init(verbosity, &mode) != 0) {
-    fprintf(stderr, "ctui-wm: failed to init terminal\n");
+  if (overlay_init(verbosity) != 0) {
     return 1;
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the clipboard popup @ tick %d\n",
@@ -1260,13 +1286,11 @@ int ctui_wm_clippopup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   const CTUI_WM_JSON *s = cfg->clipboard.settings;
   /* the popup's colors live under "popup", falling back to the top level */
   const CTUI_WM_JSON *p = ctui_wm_json_get(s, "popup");
-  return run_root(make_clipview(p ? p : s, 1));
+  return run_overlay(cfg, make_clipview(p ? p : s, 1), p ? p : s);
 }
 
 int ctui_wm_launcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
-  CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
-  if (ctui_init(verbosity, &mode) != 0) {
-    fprintf(stderr, "ctui-wm: failed to init terminal\n");
+  if (overlay_init(verbosity) != 0) {
     return 1;
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the launcher popup @ tick %d\n",
@@ -1291,7 +1315,7 @@ int ctui_wm_launcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
       ctui_wm_color(ctui_wm_json_get(s, "prompt_fg"), lv->prompt_fg);
   CTUI_WIDGET *w = new_widget(lv, ctui_wm_launchview_render);
   ctui_wm_after_init(w, ctui_wm_launchview_setup);
-  int rc = run_root(w);
+  int rc = run_overlay(cfg, w, s);
   ctui_wm_launchview_free(lv);
   return rc;
 }

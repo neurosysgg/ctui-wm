@@ -50,6 +50,7 @@ typedef struct {
   int sel;
 
   int panel_lines; /* what we last resized the panel to */
+  int frame_lines; /* rows the popup's frame adds (widgets/frame.h) */
   CTUI_WM_KITTY kitty;
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_MENUVIEW;

@@ -110,6 +110,18 @@ typedef struct {
   const CTUI_WM_JSON *settings; /* the whole object, for the popup widget */
 } CTUI_WM_LAUNCHER_CFG;
 
+/* the top-level "popups" object: the frame around every overlay
+ * (widgets/frame.h) */
+typedef struct {
+  int border;           /* "border": draw it, true */
+  int rounded;          /* "rounded": round its corners, false */
+  int has_rgb;          /* "color" given; else the kitty's color8 */
+  unsigned char rgb[3]; /* "color": "#rrggbb" */
+  /* what the frame adds around a popup's content (0 without a border):
+   * the supervisor makes each overlay this much larger */
+  int rows, cols;
+} CTUI_WM_POPUPS_CFG;
+
 typedef struct {
   CTUI_WM_JSON *doc; /* owns every string/pointer above */
   CTUI_WM_NOTIFY_CFG notifications;
@@ -133,6 +145,7 @@ typedef struct {
   /* a top-level "docs" object's "viewer": the command `ctui-wm docs`
    * opens a page with (docs.h); NULL = the first one installed */
   const char *docs_viewer;
+  CTUI_WM_POPUPS_CFG popups;
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;

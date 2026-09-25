@@ -232,4 +232,7 @@
   // this command, the page's path appended. Default: the first installed
   // of frogmouth, glow -p, bat, less.
   // "docs": { "viewer": "nvim -R" },
+  // the frame (a line + padding) around popups, the OSD, menus and the
+  // launcher. Default: on, square, the kitty's color8.
+  // "popups": { "color": "#5e81ac", "rounded": false, "border": true },
 }

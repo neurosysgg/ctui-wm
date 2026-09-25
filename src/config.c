@@ -1,6 +1,8 @@
 #include "config.h"
 
 #include "ctui.h"
+#include "widgets/backdrop.h"
+#include "widgets/frame.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -294,6 +296,32 @@ static int load_notifications(CTUI_WM_NOTIFY_CFG *nc, const CTUI_WM_JSON *v,
   return 0;
 }
 
+static int load_popups(CTUI_WM_POPUPS_CFG *pc, const CTUI_WM_JSON *v,
+                       char *err, size_t err_cap) {
+  *pc = (CTUI_WM_POPUPS_CFG){.border = 1};
+  if (v && v->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "\"popups\" must be an object");
+    return -1;
+  }
+  pc->border = ctui_wm_json_bool(ctui_wm_json_get(v, "border"), 1);
+  pc->rounded = ctui_wm_json_bool(ctui_wm_json_get(v, "rounded"), 0);
+  const CTUI_WM_JSON *c = ctui_wm_json_get(v, "color");
+  if (c) {
+    if (c->type != CTUI_WM_JSON_STRING ||
+        ctui_wm_backdrop_parse_rgb(ctui_wm_json_str(c, ""), pc->rgb) != 0) {
+      snprintf(err, err_cap, "popups: \"color\" is \"#rrggbb\"");
+      return -1;
+    }
+    pc->has_rgb = 1;
+  }
+  if (pc->border) {
+    CTUI_MARGIN m = CTUI_WM_FRAME_MARGIN;
+    pc->rows = m.top + m.bottom;
+    pc->cols = m.left + m.right;
+  }
+  return 0;
+}
+
 static int load_osd(CTUI_WM_OSD_CFG *oc, const CTUI_WM_JSON *v, char *err,
                     size_t err_cap) {
   *oc = (CTUI_WM_OSD_CFG){
@@ -558,6 +586,11 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     return NULL;
   }
   cfg->docs_viewer = ctui_wm_json_str(viewer, NULL);
+  if (load_popups(&cfg->popups, ctui_wm_json_get(doc, "popups"), err,
+                  err_cap)) {
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
   const struct {
     const char *key, *screen;
   } popups[] = {{"notifications", cfg->notifications.screen},

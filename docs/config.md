@@ -136,11 +136,12 @@ reload. Its rectangle and kitty options only change with a reload.
   "clipboard": { ... },
   "launcher": { ... },
   "docs": { ... },
+  "popups": { ... },
 }
 ```
 
 A section that is present (even as `{}`) turns its service on; leaving
-it out turns it off (`docs` only holds settings). Each must be an object. Unknown top-level keys are
+it out turns it off (`docs` and `popups` only hold settings). Each must be an object. Unknown top-level keys are
 ignored.
 
 ## Screens
@@ -578,6 +579,30 @@ service on.
 ```jsonc
 "docs": { "viewer": "glow -p" },
 ```
+
+## popups
+
+The frame around everything ctui-wm shows on top of the desktop:
+notification popups, the OSD, tray menus, the launcher, the clipboard
+popup and widget popups. Each one gets a thin line along its edge (in
+kitty, a pixel-exact line from ctui's border widget) and padding
+inside it: a row above and below the content, two columns on either
+side. The popup grows by that much, so the content keeps its rows (and,
+where its size is in cells, its columns; a width in px is the whole
+popup). The padding takes the popup's own `bg`. Unlike most sections
+above, it switches no service on: popups are framed without it.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `border` | bool | `true` | `false`: no frame, popups as before |
+| `color` | `"#rrggbb"` | the kitty's `color8` | the line's color |
+| `rounded` | bool | `false` | rounded corners (the popup window itself stays square) |
+
+```jsonc
+"popups": { "color": "#5e81ac", "rounded": true },
+```
+
+Changes apply to the next popup that opens after a reload.
 
 ## Files and directories
 

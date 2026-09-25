@@ -118,6 +118,7 @@ void ctui_wm_super_kbd_popup_launch(SUPER *sv, POPUP *p, const char *subcmd,
                                     const char *screen, CTUI_WM_LEN len,
                                     int rows) {
   p->wanted = 0;
+  rows += sv->cfg->popups.rows;
   const CHILD *host = ctui_wm_super_overlay_host(sv, screen);
   if (!host) {
     ctui_logf(E_WRN, "[CTUI_WM:SUPER] - no running zone to show %s in\n",
@@ -218,8 +219,8 @@ void ctui_wm_super_wpopup_command(SUPER *sv, int client,
   const CTUI_WM_JSON *pop = ctui_wm_json_get(content, "popup");
   cols = (int)ctui_wm_json_num(ctui_wm_json_get(pop, "columns"), cols);
   lines = (int)ctui_wm_json_num(ctui_wm_json_get(pop, "lines"), lines);
-  cols = cols > 10 ? cols : 10;
-  lines = lines > 2 ? lines : 2;
+  cols = (cols > 10 ? cols : 10) + sv->cfg->popups.cols;
+  lines = (lines > 2 ? lines : 2) + sv->cfg->popups.rows;
 
   /* the zone's cell size in logical px (kitty reports device px), as for
    * the tray menu; a zone in the lower half gets the popup above it */

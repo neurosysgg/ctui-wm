@@ -362,6 +362,7 @@ static void popup_fit(CTUI_WIDGET *self, CTUI_WM_NOTELIST *nl) {
   if (lines > nl->max_lines) {
     lines = nl->max_lines;
   }
+  lines += nl->frame_lines;
   if (lines != nl->panel_lines && nl->kitty.self_id) {
     char setting[32];
     snprintf(setting, sizeof setting, "lines=%d", lines);

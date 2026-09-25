@@ -121,6 +121,8 @@ static void menu_launch(SUPER *sv) {
   }
   int cols, lines;
   ctui_wm_menu_size(&sv->menu, &cols, &lines);
+  cols += sv->cfg->popups.cols;
+  lines += sv->cfg->popups.rows;
   int max_lines = host->out_h / sv->menu.cell_h - 2;
   if (lines > max_lines) {
     lines = max_lines > 1 ? max_lines : 1;

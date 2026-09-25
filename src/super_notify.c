@@ -30,11 +30,13 @@ static void popup_launch(SUPER *sv) {
   const CTUI_WM_NOTIFY_CFG *nc = &sv->cfg->notifications;
   int width = ctui_wm_super_px(nc->width, host->out_w),
       margin = ctui_wm_super_px(nc->margin, host->out_w);
-  char output[80], left[32], top[32], columns[32];
+  char output[80], left[32], top[32], columns[32], lines[32];
   snprintf(output, sizeof output, "output-name=%s", host->screen);
   snprintf(left, sizeof left, "margin-left=%d", host->out_w - width - margin);
   snprintf(top, sizeof top, "margin-top=%d", margin);
   snprintf(columns, sizeof columns, "columns=%dpx", width);
+  /* the popup fits itself to its cards once it's up */
+  snprintf(lines, sizeof lines, "lines=%d", 4 + sv->cfg->popups.rows);
   /* "notification" is KWin's layer-shell namespace for that window type:
    * above everything, survives Show Desktop, not in Alt+Tab */
   const char *panel[] = {"edge=none",
@@ -44,7 +46,7 @@ static void popup_launch(SUPER *sv) {
                          left,
                          top,
                          columns,
-                         "lines=4",
+                         lines,
                          NULL};
   /* a failure is usually a zone that's still starting up */
   sv->popup_not_before =
@@ -120,12 +122,13 @@ static void osd_launch(SUPER *sv) {
   const CTUI_WM_OSD_CFG *oc = &sv->cfg->osd;
   int width = ctui_wm_super_px(oc->width, host->out_w);
   int side = (host->out_w - width) / 2;
-  char output[80], left[32], right[32], bottom[32];
+  char output[80], left[32], right[32], bottom[32], lines[32];
   snprintf(output, sizeof output, "output-name=%s", host->screen);
   snprintf(left, sizeof left, "margin-left=%d", side > 0 ? side : 0);
   snprintf(right, sizeof right, "margin-right=%d", side > 0 ? side : 0);
   snprintf(bottom, sizeof bottom, "margin-bottom=%d",
            ctui_wm_super_px(oc->margin, host->out_h));
+  snprintf(lines, sizeof lines, "lines=%d", 3 + sv->cfg->popups.rows);
   const char *panel[] = {"edge=bottom",
                          "layer=overlay",
                          "focus-policy=not-allowed",
@@ -135,7 +138,7 @@ static void osd_launch(SUPER *sv) {
                          left,
                          right,
                          bottom,
-                         "lines=3",
+                         lines,
                          NULL};
   sv->osd_not_before = ctui_wm_super_now_ms() +
                        (ctui_wm_super_overlay_launch(
