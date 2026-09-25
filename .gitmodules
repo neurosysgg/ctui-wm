@@ -1,3 +1,6 @@
 [submodule "ctui"]
 	path = ctui
 	url = https://github.com/neurosysgg/ctui.git
+[submodule "c-udsp"]
+	path = c-udsp
+	url = https://github.com/neurosysgg/c-udsp.git

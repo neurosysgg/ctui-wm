@@ -58,7 +58,9 @@ int ctui_wm_prompt_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity);
 typedef CTUI_WIDGET *(*CTUI_WM_BUILDER)(const CTUI_WM_JSON *settings,
                                         char *err, size_t err_cap);
 
-/* builds any content object by dispatching on its "widget" name */
+/* builds any content object by dispatching on its "widget" name; a name
+ * no built-in widget has is a plugin's (plugins/NAME.so, its widget
+ * slot: plugin.h) */
 CTUI_WIDGET *ctui_wm_build(const CTUI_WM_JSON *content, char *err,
                            size_t err_cap);
 
@@ -67,6 +69,11 @@ CTUI_WIDGET *ctui_wm_build(const CTUI_WM_JSON *content, char *err,
  * watches, which must happen after init, not while building */
 void ctui_wm_after_init(CTUI_WIDGET *widget,
                         void (*setup)(CTUI_WIDGET *widget));
+
+/* whether this process negotiated kitty graphics: zones only do when
+ * their content has a plugin widget, overlays always try. A widget with a
+ * kitty gfx_render sets it only then (a top-level one would fail init) */
+int ctui_wm_zone_kitty(void);
 
 /* "red", "cyan", "default", ... -> CTUI_COLOR_*; fallback if absent.
  * An unknown name also gives fallback, and ctui_wm_build() then fails

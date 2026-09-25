@@ -14,6 +14,19 @@ LOCK_PKGS = freetype2 fontconfig xkbcommon
 LOCK_CFLAGS = -Iplugins/lock $(shell pkg-config --cflags $(LOCK_PKGS))
 LOCK_LIBS = -lpam $(shell pkg-config --libs $(LOCK_PKGS))
 
+# the visualizer plugin (plugins/viz/): PipeWire for its audio, c-µdsp
+# (a submodule like ctui, ASCII name; changes go to ../c-µdsp first) for
+# the FFT and the rest. Only it links them.
+UDSP_DIR = c-udsp
+ifeq ($(wildcard $(UDSP_DIR)/src/fft.h),)
+$(error $(UDSP_DIR)/ is empty: run `git submodule update --init`)
+endif
+VIZ_PKGS = libpipewire-0.3
+VIZ_CFLAGS = -Iplugins/viz -I$(UDSP_DIR)/src $(shell pkg-config --cflags $(VIZ_PKGS))
+VIZ_LIBS = $(shell pkg-config --libs $(VIZ_PKGS))
+UDSP_SRC = $(wildcard $(UDSP_DIR)/src/*.c)
+UDSP_HDR = $(wildcard $(UDSP_DIR)/src/*.h)
+
 # sd-bus: libsystemd, or `make BUS=basu` for basu (sd-bus without systemd,
 # src/bus.h). `make clean` when switching: the objects don't track it.
 BUS ?= systemd
@@ -64,7 +77,7 @@ WM_SRC = $(wildcard src/*.c src/widgets/*.c) $(GEN_C)
 WM_HDR = $(wildcard src/*.h src/widgets/*.h)
 
 .DEFAULT_GOAL := all
-all: ctui-wm plugins/lock.so
+all: ctui-wm plugins/lock.so plugins/viz.so
 
 ctui-wm: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(GEN)
 	$(CC) $(CFLAGS) -o ctui-wm $(CTUI_SRC) $(WM_SRC) $(LDLIBS)
@@ -79,20 +92,28 @@ plugins/lock.so: $(LOCK_SRC) $(LOCK_HDR) $(WM_HDR) $(CTUI_HDR) $(GEN)
 	$(CC) $(CFLAGS) $(LOCK_CFLAGS) -fPIC -shared -Wl,-Bsymbolic -o $@ $(LOCK_SRC) \
 		$(LOCK_GEN_C) $(LOCK_LIBS) -lwayland-client
 
+VIZ_SRC = $(wildcard plugins/viz/*.c)
+VIZ_HDR = $(wildcard plugins/viz/*.h)
+
+plugins/viz.so: $(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(WM_HDR) $(CTUI_HDR)
+	$(CC) $(CFLAGS) $(VIZ_CFLAGS) -fPIC -shared -Wl,-Bsymbolic -o $@ $(VIZ_SRC) \
+		$(UDSP_SRC) $(VIZ_LIBS) -lm
+
 # tests/*.c against every source but main.c and the plugins' vtables (the
 # plugins' code linked in directly), with ctui's test driver
 TEST_SRC = $(wildcard tests/*.c)
 TEST_BIN = $(patsubst tests/%.c,test-%,$(TEST_SRC))
 LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) \
-	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C)
+	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C) \
+	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC)
 
 test-%: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(LOCK_SRC) $(LOCK_HDR) \
-		$(GEN) tests/%.c
-	$(CC) $(CFLAGS) $(LOCK_CFLAGS) -I$(CTUI_DIR)/tools -o $@ $(CTUI_SRC) \
-		$(LIB_SRC) tests/$*.c $(LDLIBS) $(LOCK_LIBS)
+		$(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(GEN) tests/%.c
+	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) -I$(CTUI_DIR)/tools -o $@ \
+		$(CTUI_SRC) $(LIB_SRC) tests/$*.c $(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS)
 
-# the loader against the real plugin
-test-plugin_test: plugins/lock.so
+# the loader and the zones against the real plugins
+test-plugin_test test-zone_test: plugins/lock.so plugins/viz.so
 
 test: $(TEST_BIN)
 	@for t in $(TEST_BIN); do echo "-- $$t --"; ./$$t || exit 1; done
@@ -110,9 +131,10 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 # the binary and its plugins, the unit, the session switch, the wlroots session starter
 # (ctui-wm-start + its target), the manual (`ctui-wm docs`) and
 # its launcher entry. The config isn't touched (docs/getting-started.md).
-install: ctui-wm plugins/lock.so
+install: ctui-wm plugins/lock.so plugins/viz.so
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
+	install -Dm755 plugins/viz.so $(PREFIX)/lib/ctui-wm/viz.so
 	install -Dm755 contrib/ctui-wm-session $(PREFIX)/bin/ctui-wm-session
 	install -Dm755 contrib/ctui-wm-start $(PREFIX)/bin/ctui-wm-start
 	install -Dm644 contrib/ctui-wm.service $(UNIT_DIR)/ctui-wm.service

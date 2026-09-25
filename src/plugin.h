@@ -3,6 +3,8 @@
 
 #include "config.h"
 
+#include "ctui.h"
+
 #include <stddef.h>
 
 /* Plugins: shared objects (plugins/NAME.so, installed in
@@ -40,6 +42,15 @@ typedef struct {
 
   /* `ctui-wm lock` (plugins/lock/lock.h): the exit status */
   int (*lock)(const CTUI_WM_CONFIG *cfg, int preview, int ready_fd);
+
+  /* a widget: `"widget": "NAME"` in a zone's content, when no built-in
+   * widget has that name. Like a zone.h builder: the widget built from
+   * settings (its content object), or NULL with why in err. Called by
+   * `ctui-wm check` too, so it only builds: anything it starts (fds,
+   * timers) goes through ctui_wm_after_init(). A zone using it negotiates
+   * kitty graphics (ctui_wm_zone_kitty()) */
+  CTUI_WIDGET *(*widget)(const CTUI_WM_JSON *settings, char *err,
+                         size_t err_cap);
 } CTUI_WM_PLUGIN;
 
 /* how a plugin fills in the fields every one has */

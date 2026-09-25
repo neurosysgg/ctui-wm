@@ -149,6 +149,11 @@
               { "widget": "bluetooth", "size": 20 },
               // one row: "⏏ STICK" (empty when nothing's plugged in)
               { "widget": "devices", "empty": "", "size": 14 },
+              // what's playing (a plugin, PipeWire): "mode": "bars" |
+              // "wave" | "meter", "source" (default: the default sink),
+              // "fps", "range": [-60, 0], "low"/"high": "#rrggbb"; idle
+              // while nothing plays
+              { "widget": "viz", "size": 24 },
               // icons (kitty); labels: rename items by their Id ("" hides
               // one), shown where there's no icon or with "icons": false
               { "widget": "tray", "align": "right",

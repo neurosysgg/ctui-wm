@@ -107,6 +107,21 @@ After `terminate-session`, wait until the login screen has been up for
   `WAYLAND_DISPLAY=wayland-1 XDG_RUNTIME_DIR=/run/user/$UID ctui-wm lock`
   (the socket name is in `ls /run/user/$UID`), switch back, and unlock.
 
+## The visualizer stays flat
+
+- **The zone shows `unknown widget "viz" (viz: no viz.so ...)`**: it's a
+  plugin, installed by `make install` into `~/.local/lib/ctui-wm/`; "built
+  against another ctui-wm": `make install` again, then reload.
+- **Something plays, nothing moves**: it follows the *default* sink
+  (`pactl get-default-sink`) unless `"source"` names another; a player
+  sending to a different sink isn't seen. With `"source"`, the name must
+  be a `node.name` exactly (`pactl list short sinks`). The zone's
+  `ctui.log` (`~/.local/state/ctui-wm/<screen>.<zone>/`, run with `-v`)
+  says what it captures: `[CTUI_WM:VIZ] - capturing ...`.
+- **Very low bars**: the signal really is quiet there (a player's own
+  volume is applied before the sink); lift the floor with `"range":
+  [-48, 0]`.
+
 ## Getting plasmashell back quickly
 
 ```sh

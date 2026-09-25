@@ -31,6 +31,11 @@ Differences specific to this repo:
   commit the new `ctui` pointer with what uses it). ctui-wm itself is a
   local-only repo for now; a fresh clone needs
   `git submodule update --init`.
+- c-µdsp (the viz plugin's DSP) is vendored the same way as `c-udsp/`
+  (its GitHub name): change it in `../c-µdsp` with its tests (its own
+  CLAUDE.md: commit and push only when asked), then `git -C c-udsp pull
+  origin main` and commit the pointer here. Only `plugins/viz.so` links
+  it; `make UDSP_DIR=../c-µdsp` builds against the checkout meanwhile.
 - Commit when asked; stage files explicitly. ctui-mus
   (`~/Projects/ctui-mus`) vendors ctui as a submodule pinned to an
   older commit -- after any ctui API change, re-run the compatibility

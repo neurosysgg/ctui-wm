@@ -18,7 +18,8 @@ zones and reloads on SIGHUP. After `make install`, the same SIGHUP
 switches to the new binary in place, without closing any zone or shell. Widgets: `clock`, `label`, `text`, `column`/`row`, `terminal` (a
 multiplexer of real kitty windows), `windowlist`, `tasks`,
 `notifications`, `tray`, `media`, `volume`, `network`, `battery`,
-`bluetooth`, `devices`, `clipboard`, `weather`, `art`. Services: the
+`bluetooth`, `devices`, `clipboard`, `weather`, `art`, `viz` (an audio
+visualizer, a plugin). Services: the
 notification server, the system tray host, the OSD, a clipboard history
 (klipper's replacement), the device notifier, and a launcher with zsh
 completion, and prompts for NetworkManager passwords, bluetooth
@@ -30,13 +31,14 @@ Needs kitty, KWin, libsystemd (sd-bus; or basu with `make BUS=basu`),
 libwayland-client (plus
 `wayland-scanner` and wayland-protocols to build) and ctui, vendored as
 the `ctui/` submodule (`git clone --recursive`, or `git submodule update
---init`). Optional: `pactl`, `curl`, `rsvg-convert` (SVG icons),
+--init`); the plugins: freetype, fontconfig, xkbcommon and PAM (lock),
+libpipewire and c-µdsp, vendored as the `c-udsp/` submodule (viz). Optional: `pactl`, `curl`, `rsvg-convert` (SVG icons),
 `magick`, `zsh` ([docs/getting-started.md](docs/getting-started.md)).
 
 ## Build and try
 
 ```sh
-make                                     # needs the ctui/ submodule
+make                                     # needs the ctui/ and c-udsp/ submodules
 ./ctui-wm check -c config.example.json  # validate, print each zone's panel command
 ./ctui-wm zone -c config.example.json DP-1/widgets   # one zone, right here
 ./ctui-wm -c config.example.json        # the real thing: panels on your outputs
@@ -141,6 +143,14 @@ step, not a current requirement.
   draws it, `raster.c` turns its cells into pixels (freetype + fontconfig,
   the widget kitty's colours), `lockauth.c` checks the password with PAM
   in a child, `plugin.c` its vtable; `contrib/pam.d/ctui-wm-lock`
+- `plugins/viz/`: the visualizer plugin (`"widget": "viz"`, the widget
+  slot): `pwcap.c` (PipeWire on the zone's own loop: the default sink
+  from the metadata, a passive capture only while the node runs),
+  `vizview.c` (the frames with c-µdsp: FFT bands, the triggered scope,
+  RMS/peak, attack/release and peak hold; kitty pixels or text), `viz.c`
+  its settings, `plugin.c` its vtable. A widget name no built-in has is
+  looked up as a plugin (`zone.c`), and such a zone negotiates kitty
+  graphics
 - `src/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
 - `src/devices.c`: the UDisks2 client (drives, filesystems, mount,
   unmount, safely remove, the plug-in note's text); `src/widgets/devview.c`

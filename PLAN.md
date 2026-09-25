@@ -18,7 +18,7 @@ vs. DESIGN.md" at the bottom.
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
 | 8 de-KDE | **done** (sessions 22-30, 2026-09-24/25): in-place upgrades (re-exec keeping every zone), outputs over Wayland + hotplug, own icon lookup, logind sleep block, automount, OSD triggers; agents (NM secrets, bluez pairing, polkit) behind a shared prompt popup; the window list's kwin|wlr backend seam + sway placement; idle handling, session startup, portal/theming notes; `make BUS=basu`; the smaller swaps (`ctui-wm open`, brightness without powerdevil, notes over DBus); **a lock screen of our own** (`ctui-wm lock`, ext-session-lock, PAM) as the first **plugin**. Phase bench headless (`memprobe bench --headless`): no regression. See "Phase 8: wrap-up" |
-| 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Open: step 1 (the audio visualizer plugin, with the widget slot) |
+| 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -610,6 +610,92 @@ out-of-tree SDK until a plugin needs one.
   fake; live: a private PipeWire, or `pw-play` of a sine on the real
   sink with the user. Bench: CPU while playing and 0 while idle.
 
+### Phase 9 step 1: the visualizer (session 32)
+
+Built as planned above; what was decided while building:
+
+- **The widget slot**: `CTUI_WM_PLUGIN.widget` (appended, ABI stays 1),
+  the zone.h builder signature. A config names it `"widget": "NAME"`: a
+  name no built-in builder has goes to `ctui_wm_plugin_load(NAME)`
+  (`zone.c` `build_plugin()`), so no `"plugin"` key. Only
+  `[a-z0-9_-]{1,32}` names are looked up as files; errors keep the
+  loader's reason (`unknown widget "clcok" (clcok: no clcok.so (make
+  install?))`, `... (its plugin has no widget)` for `lock`). A zone whose
+  content has such a widget anywhere negotiates **kitty graphics**
+  (`uses_plugin()` before `ctui_init()`; other zones stay truecolor, no
+  shm probe); `ctui_wm_zone_kitty()` says what was negotiated, and a
+  widget registers its kitty `gfx_render` only then (a top-level one
+  would fail `ctui_app_init()` otherwise). `ctui-wm check` loads the
+  plugin and builds the widget, nothing more (setup is after_init).
+- **c-µdsp**: vendored as the `c-udsp/` submodule (GitHub name), built
+  into `viz.so` only. Added there (c-µdsp dc5ae84, pushed): `ballistics.{h,c}`, `udsp_ballistics()` (one-pole
+  attack/release, dt-based) and `udsp_peak_hold()` (hold, then fall in
+  units/s), caller-owned state so the library stays stateless; 10 tests,
+  README/DESIGN. `make UDSP_DIR=../c-µdsp` builds against the checkout
+  while a c-µdsp change isn't pushed yet.
+- **PipeWire** (`plugins/viz/pwcap.c`): `pw_loop` fd watched by ctui,
+  `pw_loop_iterate(loop, 0)` on readable; `context.num-data-loops = 0`
+  (the stream's process runs on that loop) and **no client.conf**
+  (`config.name = "null"`, loading only protocol-native, client-node,
+  adapter, metadata): client.conf's module-rt added a thread and RTKit
+  for nothing. So a zone with `viz` has **one thread**. Registry: the
+  `default` metadata (`default.audio.sink` -> `{"name": ...}` via
+  `spa_json_str_object_find`), every Audio/Sink + Audio/Source node
+  bound for its info `state`. `ctui_wm_viz_pick()` (pure, tested):
+  `"source"` by node.name (sink = its monitor, source = a mic) or the
+  default sink, only while `running`. The stream is made per capture and
+  destroyed when the node stops/the default switches: F32 mono, no rate
+  (the graph's), `stream.capture.sink`, **`node.passive`** (never keeps a
+  sink/mic awake), `node.dont-reconnect`, `node.latency 4096/48000` (asks
+  for no smaller quantum than the players'). PipeWire going away: tear
+  down, retry every 3 s.
+- **Frames** (`plugins/viz/vizview.c`): a 2048-sample ring (UDSP_FFT_N),
+  a ctui timer at `fps` started when the stream streams and cancelled
+  once it's gone and everything has fallen to the floor (so idle = no
+  timer, no stream, 0 CPU). bars: `udsp_spectrum_bars()` with as many
+  bands as fit (`bar_width` + `gap` px, or one per column in text),
+  attack 15 ms / release 250 ms, peak hold 0.7 s then 30 dB/s. meter:
+  RMS + peak over the last frame's samples, the held peak as a mark.
+  wave: `udsp_scope_extract()` scaled by a gain that follows its own
+  loudness (fast up, 1.5 s down), fades out when stopped. Kitty: an RGBA
+  image at the widget's pixel size (cell size by TIOCGWINSZ), sent with
+  `ctui_gfx_kitty_display()` (ids from 0x7B0000) only when it differs
+  from the last one sent (a steady tone sent 9 of 466 meter frames).
+  Text: eighth blocks up (bars) / from the left (meter, `▕` the peak),
+  braille for the wave, truecolor fg over `bg`.
+- **Settings**: `mode`, `source`, `fps` (1-120), `range` [floor, top]
+  within -60..0 dBFS, `low`/`high` `#rrggbb` (default #3d8ed6 ->
+  #d05cc0), `bar_width`/`gap`, `peaks`, `bg`. One viz per zone (the
+  PipeWire side is a process singleton). Documented in docs/widgets.md
+  "viz", troubleshooting "The visualizer stays flat", README, example
+  config (top bar, left of the tray).
+- **Tests**: tests/viz_test.c (32: pick, the metadata JSON, settings, a
+  1 kHz tone in bar 15/28 at 48 kHz, the fall to idle, meter -3 dBFS RMS
+  of a full-scale sine, a triggered wave, text tiers, the painter),
+  zone_test (the plugin fallback and its errors), plugin_test (viz.so's
+  widget slot). Test gotcha: ffmpeg's `sine` source is 1/8 amplitude and
+  wireplumber restores `pw-play`'s saved stream volume (0.33 here), so a
+  "quiet" live test is really -50 dB: generate with `aevalsrc` and play
+  with `pw-play -P '{ application.name = "something-new" }'`.
+- **Live**: a null sink (`pactl load-module module-null-sink
+  sink_name=...`, inaudible; unload after) + `pw-play --target` it:
+  text tiers through `pty_harness` against the real PipeWire, then a
+  test supervisor (private bus, `XDG_RUNTIME_DIR=/run/user/1000/cwt`,
+  **`PIPEWIRE_RUNTIME_DIR=/run/user/1000`** or it finds no PipeWire) with
+  three kitty panels on DP-1 following the real default sink (the
+  Scarlett, Zen playing): capture starts/stops with the sink, idle
+  after the fall, 0 CPU idle. Playing, on screen: ~2% CPU per viz zone
+  and ~2% per viz in the host kitty (300 px panels, 30 fps).
+- **Bench**: `memprobe bench viz` (new: a null sink, a 240 px slot,
+  idle -> a tone -> stopped; headless keeps PipeWire the session's via
+  PIPEWIRE_RUNTIME_DIR/PULSE_RUNTIME_PATH): 0.0% / 0.6-0.8% / 0.0% CPU,
+  the zone 1.5 MB PSS idle, 2.9 MB playing. **Phase-end bench**
+  (headless, logged as `05f9cd7-dirty`) against 67dc949: ctui-wm's own
+  processes unchanged (8 zone processes 3.3 MB, 60 strips 26.0 -> 26.1
+  MB, 10 x 2000 strips 4.5 MB, 400 widgets 0.1% CPU); kitty +3..12 MB
+  (8 zones 151 -> 156, 60 tabs 508 -> 521), kitty's own noise as before
+  (nothing changed on its side). No regression.
+
 ### Phase 9 step 2: KDE survey, round 2 (session 30)
 
 Measured on the live session (KWin + ctui-wm, plasmashell masked) after
@@ -987,6 +1073,14 @@ STACK.md "Without any KDE". **Parked for later** by the user (the
 direction is agreed, nothing scheduled). **Next**: step 1, the
 visualizer, or whatever the user picks; when the stack comes back, start
 at STACK.md "The path", stage 0.
+
+Session 32 (2026-09-25): phase 9 step 1, the visualizer (see "Phase 9
+step 1: the visualizer (session 32)"): `plugins/viz.so` + the widget
+slot, c-µdsp vendored as `c-udsp/` with ballistics added there
+(dc5ae84, pushed). Verified against the real PipeWire, approved by the
+user from test panels on DP-1, installed, and a `viz` added left of the
+tray in both of their top bars. **Phase 9 is done.** Next: whatever the
+user picks (the own-GUI-stack path in STACK.md is parked).
 
 Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
 (see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on

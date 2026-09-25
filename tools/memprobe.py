@@ -14,6 +14,8 @@ a time:
   tabs        tabs in one terminal zone           1 10 20 40 60
   scrollback  10 tabs, each shell printing lines  0 1000 2000 (x230 cols)
   widgets     widgets in one zone (half clocks)   1 64 400
+  viz         the visualizer in a top-bar slot    idle, playing, stopped
+              (a tone into a null sink it adds to PipeWire, never heard)
 
 Numbers are PSS (smaps_rollup: shared pages split between their users),
 summed per role over the supervisor's process tree, plus kitty's VRAM
@@ -326,8 +328,59 @@ def sc_widgets(a, emit):
             emit(f'{n} widgets', after, f'{cpu * 10:.1f}% CPU over 10s', dict(cpu_pct=cpu * 10))
 
 
+def tone(path, secs):
+    """secs of a 440 Hz sine at -6 dBFS, 48 kHz stereo, as a WAV"""
+    import math, struct, wave
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(48000)
+        frame = [int(16384 * math.sin(2 * math.pi * 440 * i / 48000)) for i in range(48000)]
+        second = b''.join(struct.pack('<hh', v, v) for v in frame)
+        w.writeframes(second * secs)
+
+
+def sc_viz(a, emit):
+    sink = 'memprobe_viz'
+    mod = subprocess.run(['pactl', 'load-module', 'module-null-sink', f'sink_name={sink}'],
+                         capture_output=True, text=True).stdout.strip()
+    if not mod:
+        sys.exit('memprobe: viz needs pactl (pipewire-pulse) to add a null sink')
+    atexit.register(lambda: subprocess.run(['pactl', 'unload-module', mod]))
+    wav = os.path.join(a.state, 'memprobe-tone.wav')
+    tone(wav, 30)
+    zones = {'viz': {'rect': {'x': '20%', 'y': '10%', 'w': '240px', 'h': '28px'},
+                     'layer': 'bottom',
+                     'content': {'widget': 'viz', 'source': sink}}}
+    secs = 5 if a.quick else 10
+
+    def cpu_over(sv):
+        before = sv.measure()
+        time.sleep(secs)
+        after = sv.measure()
+        return after, sum(after[r]['cpu'] - before.get(r, {'cpu': 0})['cpu'] for r in after)
+
+    with Supervisor(a.screen, zones, a.state) as sv:
+        for step in ('idle', 'playing', 'stopped'):
+            player = None
+            if step == 'playing':
+                # its own app name: wireplumber restores pw-play's volume
+                player = subprocess.Popen(['pw-play', '-P', '{ application.name = "memprobe" }',
+                                           '--target', sink, wav])
+                time.sleep(1)
+            if step == 'stopped':
+                time.sleep(6)  # the sink goes idle, the view falls flat
+            after, cpu = cpu_over(sv)
+            if player:
+                player.terminate()
+                player.wait()
+            emit(step, after, f'{cpu * 100 / secs:.1f}% CPU over {secs}s',
+                 dict(cpu_pct=cpu * 100 / secs))
+    os.unlink(wav)
+
+
 SCENARIOS = {'zones': sc_zones, 'tabs': sc_tabs, 'scrollback': sc_scrollback,
-             'widgets': sc_widgets}
+             'widgets': sc_widgets, 'viz': sc_viz}
 
 # --- CLI ---------------------------------------------------------------
 
@@ -353,8 +406,11 @@ def headless(size):
     conf = os.path.join(run, 'sway.conf')
     with open(conf, 'w') as f:
         f.write(f'output HEADLESS-1 resolution {size} scale 1\n')
+    real = os.environ.get('XDG_RUNTIME_DIR') or '/tmp'
+    # PipeWire stays the session's (the viz scenario plays into it)
     env = dict(os.environ, XDG_RUNTIME_DIR=run, WLR_BACKENDS='headless',
-               WLR_HEADLESS_OUTPUTS='1')
+               WLR_HEADLESS_OUTPUTS='1', PIPEWIRE_RUNTIME_DIR=real,
+               PULSE_RUNTIME_PATH=os.path.join(real, 'pulse'))
     for k in ('WAYLAND_DISPLAY', 'DISPLAY', 'SWAYSOCK', 'XDG_CURRENT_DESKTOP'):
         env.pop(k, None)
     before = set(os.listdir(run))

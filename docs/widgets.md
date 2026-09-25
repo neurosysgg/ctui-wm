@@ -531,6 +531,41 @@ block bigger than the widget shows its middle.
 }
 ```
 
+## viz
+
+What's playing, drawn live: spectrum bars, a waveform or a level meter.
+A plugin (`viz.so`, installed next to the binary by `make install`): the
+first zone that uses it loads it, so PipeWire's libraries stay out of
+every other zone. Needs PipeWire (no top-level section). In kitty (every
+zone) it draws pixels; in a plain terminal (`ctui-wm zone` for
+development) eighth blocks, or braille for the waveform.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `mode` | string | `"bars"` | `"bars"` (log-spaced frequency bands, 20 Hz up), `"wave"` (the waveform, triggered so it stands still, scaled to its loudness) or `"meter"` (the level: RMS as the bar, the peak as a mark) |
+| `source` | string | the default sink | a PipeWire `node.name`: a sink shows what it plays, a source (a mic) what it records. `pactl list short sinks` / `sources` lists them |
+| `fps` | number | 30 | frames a second while something plays, 1 to 120 |
+| `range` | [floor, top] | [-60, 0] | the dBFS the height (bars) or width (meter) spans, within -60..0 |
+| `low`, `high` | `"#rrggbb"` | `"#3d8ed6"`, `"#d05cc0"` | the gradient: bottom to top (bars), left to right (meter), middle to edge (wave) |
+| `bar_width`, `gap` | number (px) | 3, 1 | the bars' width and the space between them (kitty; in text a bar is a column) |
+| `peaks` | bool | true | peak hold marks on the bars and the meter |
+| `bg` | color | `default` | the background in text |
+
+It only listens while its node is running, i.e. something plays (or,
+for a mic, something else records): when nothing does, it holds no
+stream, the view falls flat within a second or two and stops drawing,
+and it costs no CPU. The stream is passive, so it never keeps a sound
+card awake either. A switched default sink is followed. One `viz` per
+zone.
+
+```jsonc
+// in the top bar, left of the tray
+{ "widget": "viz", "size": 24 },
+// a level meter in a mic's colours
+{ "widget": "viz", "mode": "meter", "source": "alsa_input.usb-Elgato_Wave_XLR-00.mono-fallback",
+  "low": "#2e7d32", "high": "#ff5252", "size": 12 },
+```
+
 ## terminal
 
 A multiplexer of real kitty windows with a tab strip. It must be a

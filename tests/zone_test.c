@@ -1,10 +1,11 @@
-/* mkstemp() is POSIX, not C11 */
+/* mkstemp(), setenv() are POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
 /* The widget factory (zone.c): colour names, and that a bad one fails the
  * build (the zone shows the error, `ctui-wm check` reports it) instead of
  * silently falling back. Also config.c's check of the popups' "screen",
- * and ctui_wm_content_nth() (how a widget popup names its widget). */
+ * and ctui_wm_content_nth() (how a widget popup names its widget), and a
+ * widget name no builder has going to a plugin (plugins/viz.so). */
 #include "zone.h"
 
 #include "ctui.h"
@@ -139,10 +140,47 @@ static void test_content_nth(void) {
   ctui_wm_json_free(v);
 }
 
+static void test_plugin_widget(void) {
+  char err[256] = "";
+  setenv("CTUI_WM_PLUGIN_PATH", "plugins", 1);
+  CTUI_WM_JSON *v = parse("{\"widget\": \"viz\", \"mode\": \"wave\"}");
+  CTUI_WIDGET *w = ctui_wm_build(v, err, sizeof err);
+  CTUI_TEST_ASSERT(w && w->render && !w->gfx_render,
+                   "\"viz\" builds through plugins/viz.so; text only while "
+                   "kitty wasn't negotiated (%s)", err);
+  ctui_wm_json_free(v);
+
+  v = parse("{\"widget\": \"viz\", \"mode\": \"fire\"}");
+  CTUI_TEST_ASSERT(!ctui_wm_build(v, err, sizeof err) &&
+                       strstr(err, "viz: \"mode\""),
+                   "the plugin's own errors come through: %s", err);
+  ctui_wm_json_free(v);
+
+  v = parse("{\"widget\": \"lock\"}");
+  CTUI_TEST_ASSERT(!ctui_wm_build(v, err, sizeof err) &&
+                       strstr(err, "has no widget"),
+                   "a plugin without the widget slot: %s", err);
+  ctui_wm_json_free(v);
+
+  v = parse("{\"widget\": \"clcok\"}");
+  CTUI_TEST_ASSERT(!ctui_wm_build(v, err, sizeof err) &&
+                       strstr(err, "unknown widget \"clcok\" (clcok: no "
+                                   "clcok.so"),
+                   "an unknown name: %s", err);
+  ctui_wm_json_free(v);
+
+  v = parse("{\"widget\": \"../lock\"}");
+  CTUI_TEST_ASSERT(!ctui_wm_build(v, err, sizeof err) &&
+                       strcmp(err, "unknown widget \"../lock\"") == 0,
+                   "only a plain name is looked up as a file");
+  ctui_wm_json_free(v);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   test_color();
   test_build();
+  test_plugin_widget();
   test_popup_screen();
   test_content_nth();
   ctui_log_shutdown();

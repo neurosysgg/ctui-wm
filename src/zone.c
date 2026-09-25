@@ -29,6 +29,7 @@
 #include "hub.h"
 #include "hubconn.h"
 #include "outputs.h"
+#include "plugin.h"
 
 #include <fcntl.h>
 #include <signal.h>
@@ -40,6 +41,13 @@
 
 /* the first unknown colour name since ctui_wm_build() last looked */
 static char g_bad_color[64];
+
+/* the config being built from: what a plugin widget's plugin gets */
+static const CTUI_WM_CONFIG *g_cfg;
+/* whether this process negotiated kitty graphics (ctui_wm_zone_kitty()) */
+static int g_kitty;
+
+int ctui_wm_zone_kitty(void) { return g_kitty; }
 
 unsigned char ctui_wm_color(const CTUI_WM_JSON *v, unsigned char fallback) {
   static const struct {
@@ -860,6 +868,79 @@ static void add_opener(CTUI_WIDGET *w, const char *name, int index) {
   }
 }
 
+/* --- plugin widgets: a name no builder has is a plugin's (plugin.h) --- */
+
+static int builtin(const char *name) {
+  for (size_t i = 0; i < sizeof g_builders / sizeof *g_builders; i++) {
+    if (strcmp(name, g_builders[i].name) == 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* a plugin's name is its file's: [a-z0-9_-] only, so it stays a name */
+static int plugin_name(const char *name) {
+  if (!*name || strlen(name) > 32) {
+    return 0;
+  }
+  for (const char *c = name; *c; c++) {
+    if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_' ||
+          *c == '-')) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+static CTUI_WIDGET *build_plugin(const char *name, const CTUI_WM_JSON *s,
+                                 char *err, size_t cap) {
+  static const CTUI_WM_CONFIG empty;
+  if (!plugin_name(name)) {
+    snprintf(err, cap, "unknown widget \"%s\"", name);
+    return NULL;
+  }
+  char why[400];
+  const CTUI_WM_PLUGIN *p =
+      ctui_wm_plugin_load(name, g_cfg ? g_cfg : &empty, why, sizeof why);
+  if (!p || !p->widget) {
+    snprintf(err, cap, "unknown widget \"%s\" (%s)", name,
+             p ? "its plugin has no widget" : why);
+    return NULL;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - building \"%s\" (plugin) @ tick %d\n",
+            name, ctui_tick_advance());
+  CTUI_WIDGET *w = p->widget(s, err, cap);
+  if (w && g_bad_color[0]) {
+    snprintf(err, cap, "%s: unknown color \"%s\"", name, g_bad_color);
+    w = NULL;
+  }
+  g_bad_color[0] = '\0';
+  return w;
+}
+
+/* whether content uses a plugin widget anywhere: those may draw kitty
+ * pixels, so the zone negotiates kitty graphics for them */
+static int uses_plugin(const CTUI_WM_JSON *v) {
+  if (!v) {
+    return 0;
+  }
+  if (v->type == CTUI_WM_JSON_OBJECT) {
+    const char *name = ctui_wm_json_str(ctui_wm_json_get(v, "widget"), NULL);
+    if (name && !builtin(name)) {
+      return 1;
+    }
+  }
+  if (v->type == CTUI_WM_JSON_OBJECT || v->type == CTUI_WM_JSON_ARRAY) {
+    for (int i = 0; i < v->count; i++) {
+      if (uses_plugin(&v->items[i])) {
+        return 1;
+      }
+    }
+  }
+  return 0;
+}
+
 CTUI_WIDGET *ctui_wm_build(const CTUI_WM_JSON *content, char *err,
                            size_t err_cap) {
   int index = g_build_count++;
@@ -888,8 +969,7 @@ CTUI_WIDGET *ctui_wm_build(const CTUI_WM_JSON *content, char *err,
       return w;
     }
   }
-  snprintf(err, err_cap, "unknown widget \"%s\"", name);
-  return NULL;
+  return build_plugin(name, content, err, err_cap);
 }
 
 /* --- a screen's backdrop (widgets/backdrop.h) --- */
@@ -1079,11 +1159,18 @@ static int run_root(CTUI_WIDGET *root) {
 
 int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
                      const char *zone, int verbosity) {
-  CTUI_GFX_MODE mode = CTUI_GFX_TRUECOLOR;
+  const CTUI_WM_ZONE *z = ctui_wm_config_find(cfg, screen, zone);
+  /* text stays truecolor; kitty graphics only for a plugin widget's
+   * pixels (the icons are placeholders, fine in either) */
+  CTUI_GFX_MODE mode = z && !z->backdrop && uses_plugin(z->content)
+                           ? CTUI_GFX_KITTY
+                           : CTUI_GFX_TRUECOLOR;
   if (ctui_init(verbosity, &mode) != 0) {
     fprintf(stderr, "ctui-wm: failed to init terminal\n");
     return 1;
   }
+  g_kitty = mode == CTUI_GFX_KITTY;
+  g_cfg = cfg;
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting %s/%s @ tick %d\n", screen,
             zone, ctui_tick_advance());
   /* icons are kitty images (widgets/icon.h); the text stays truecolor */
@@ -1093,7 +1180,6 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   g_screen = screen;
   g_zone = zone;
   g_build_count = g_opener_count = 0;
-  const CTUI_WM_ZONE *z = ctui_wm_config_find(cfg, screen, zone);
   CTUI_WIDGET *root = NULL;
   if (!z) {
     snprintf(err, sizeof err, "ctui-wm: no zone \"%s/%s\" in the config",
@@ -1116,6 +1202,7 @@ int ctui_wm_zone_check(const CTUI_WM_CONFIG *cfg, const char *screen,
                        const char *zone, char *err, size_t err_cap) {
   g_screen = screen;
   g_zone = zone;
+  g_cfg = cfg;
   g_build_count = g_opener_count = 0;
   const CTUI_WM_ZONE *z = ctui_wm_config_find(cfg, screen, zone);
   if (!z) {
@@ -1139,6 +1226,7 @@ static int overlay_init(int verbosity) {
     fprintf(stderr, "ctui-wm: failed to init terminal\n");
     return 1;
   }
+  g_kitty = mode == CTUI_GFX_KITTY;
   return 0;
 }
 
@@ -1231,6 +1319,7 @@ int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   g_screen = screen;
   g_zone = zone;
+  g_cfg = cfg;
   const CTUI_WM_ZONE *z = ctui_wm_config_find(cfg, screen, zone);
   const CTUI_WM_JSON *content =
       z && !z->backdrop ? ctui_wm_content_nth(z->content, index) : NULL;

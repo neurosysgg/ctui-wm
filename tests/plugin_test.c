@@ -2,7 +2,8 @@
  * another CTUI_WM_CONFIG, a wrong name, no init, too small to be a
  * plugin), a plugin built with fewer slots (the rest read as NULL), and
  * loading the real plugins/lock.so: found through CTUI_WM_PLUGIN_PATH,
- * its lock slot there, loaded once, a missing plugin said so. */
+ * its lock slot there, loaded once, a missing plugin said so; and
+ * plugins/viz.so's widget slot. */
 /* setenv() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
@@ -65,6 +66,10 @@ static void test_load(void) {
   CTUI_TEST_ASSERT(!ctui_wm_plugin_load("nope", &cfg, err, sizeof err) &&
                        strstr(err, "no nope.so"),
                    "a missing plugin: %s", err);
+  const CTUI_WM_PLUGIN *viz = ctui_wm_plugin_load("viz", &cfg, err,
+                                                  sizeof err);
+  CTUI_TEST_ASSERT(viz && viz->widget && !viz->lock,
+                   "plugins/viz.so loads, with its widget slot (%s)", err);
   ctui_wm_plugin_unload_all();
   CTUI_TEST_ASSERT(ctui_wm_plugin_load("lock", &cfg, err, sizeof err) != NULL,
                    "loads again after unloading");
