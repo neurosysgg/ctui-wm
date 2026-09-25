@@ -350,6 +350,7 @@ them left to right. They nest.
 | key | type | default | meaning |
 |---|---|---|---|
 | `children` | array of widgets | required, not empty | the contents, in order |
+| `gap` | number | 0 | blank cells between neighbouring children (rows in a `column`, columns in a `row`), taken before the percentages share out the rest |
 
 Each child can have a `"size"`, along the container's direction (rows in
 a `column`, columns in a `row`):

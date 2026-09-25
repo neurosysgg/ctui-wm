@@ -214,10 +214,17 @@ static CTUI_WIDGET *build_clock(const CTUI_WM_JSON *s, char *err,
 
 /* --- "column"/"row": CTUI_SPLIT over "children", sized per child --- */
 
+/* the blank cells "gap" puts between a split's children */
+static void spacer_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  (void)self;
+  (void)comp;
+}
+
 /* a child's "size": "40%" is a proportional share (weight 4000), a plain
  * number or "3px" pins it to that many cells (rows for a column, columns
  * for a row), absent shares whatever's left evenly with the other
- * absent ones */
+ * absent ones. "gap": N blank cells between neighbours, as fixed-size
+ * spacers */
 static CTUI_WIDGET *build_split(const CTUI_WM_JSON *s, CTUI_SPLIT_MODE mode,
                                 char *err, size_t cap) {
   const CTUI_WM_JSON *children = ctui_wm_json_get(s, "children");
@@ -257,6 +264,31 @@ static CTUI_WIDGET *build_split(const CTUI_WM_JSON *s, CTUI_SPLIT_MODE mode,
     if (!ctui_wm_json_get(&children->items[i], "size")) {
       weights[i] = share > 0 ? share : 1;
     }
+  }
+
+  int gap = (int)ctui_wm_json_num(ctui_wm_json_get(s, "gap"), 0);
+  if (gap < 0) {
+    snprintf(err, cap, "%s: \"gap\" can't be negative",
+             mode == CTUI_SPLIT_V ? "column" : "row");
+    return NULL;
+  }
+  if (gap > 0 && n > 1) {
+    int total = 2 * n - 1;
+    CTUI_WIDGET **all = calloc((size_t)total, sizeof(*all));
+    int *all_w = calloc((size_t)total, sizeof(*all_w));
+    for (int i = 0; i < n; i++) {
+      all[2 * i] = kids[i];
+      all_w[2 * i] = weights[i];
+      if (i + 1 < n) {
+        all[2 * i + 1] = new_widget(NULL, spacer_render);
+        all_w[2 * i + 1] = -gap;
+      }
+    }
+    free(kids);
+    free(weights);
+    kids = all;
+    weights = all_w;
+    n = total;
   }
 
   CTUI_SPLIT *split = malloc(sizeof(*split));

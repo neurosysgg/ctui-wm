@@ -68,6 +68,23 @@ static void test_build(void) {
   CTUI_TEST_ASSERT(ctui_wm_build(v, err, sizeof err) != NULL,
                    "a failed build leaves nothing behind for the next one");
   ctui_wm_json_free(v);
+  v = parse("{\"widget\": \"column\", \"gap\": 2, \"children\": ["
+            "{\"widget\": \"clock\", \"size\": 3}, {\"widget\": \"clock\"}, "
+            "{\"widget\": \"clock\", \"size\": \"40%\"}]}");
+  CTUI_WIDGET *w = ctui_wm_build(v, err, sizeof err);
+  CTUI_SPLIT *sp = w ? w->widget_data : NULL;
+  CTUI_TEST_ASSERT(sp && sp->count == 5 && sp->weights[0] == -3 &&
+                       sp->weights[1] == -2 && sp->weights[3] == -2 &&
+                       sp->weights[4] == 4000,
+                   "\"gap\": fixed-size spacers between the children");
+  ctui_wm_json_free(v);
+
+  v = parse("{\"widget\": \"row\", \"gap\": -1, \"children\": ["
+            "{\"widget\": \"clock\"}]}");
+  CTUI_TEST_ASSERT(ctui_wm_build(v, err, sizeof err) == NULL &&
+                       strstr(err, "row: \"gap\" can't be negative"),
+                   "a negative gap fails");
+  ctui_wm_json_free(v);
 }
 
 static CTUI_WM_CONFIG *load(const char *text, char *err, size_t cap) {
