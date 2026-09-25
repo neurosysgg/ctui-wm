@@ -109,7 +109,8 @@ Edit `~/.config/ctui-wm/config.json`, run `ctui-wm check`, then:
 systemctl --user reload ctui-wm     # SIGHUP to the supervisor
 ```
 
-A reload restarts only the zones whose settings changed. Services are
+A reload restarts only the zones whose settings changed; a zone that
+only moved or changed size is moved in place. Services are
 switched on and off to match. A zone that changes its `"kitty"` options
 restarts every zone sharing its kitty (see
 [the config file](config.md#reloading)).

@@ -967,6 +967,86 @@ static char **plan_sigs(const SUPER *sv, const CHILD *children, int n,
   return sigs;
 }
 
+/* works on a signature an older binary handed over, too. A backdrop's
+ * still carries the other zones' rects: it restarts to redraw its lines */
+char *ctui_wm_super_geo_free(const char *sig) {
+  static const char *keys[] = {"margin-left=", "margin-top=",
+                               "margin-right=", "margin-bottom=",
+                               "columns=", "lines="};
+  size_t len = strlen(sig);
+  char *out = malloc(len + 1);
+  size_t o = 0;
+  const char *p = strchr(sig, '\x1e'); /* the argv: up to the next one */
+  const char *end = p ? strchr(p + 1, '\x1e') : NULL;
+  if (!p || !end) {
+    memcpy(out, sig, len + 1);
+    return out;
+  }
+  p++;
+  memcpy(out, sig, (size_t)(p - sig));
+  o = (size_t)(p - sig);
+  while (p < end) {
+    const char *tok_end = memchr(p, '\x1f', (size_t)(end - p));
+    tok_end = tok_end ? tok_end : end;
+    const char *k = p + (strncmp(p, "--", 2) == 0 ? 2 : 0);
+    size_t keep = (size_t)(tok_end - p);
+    for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) {
+      size_t kl = strlen(keys[i]);
+      if ((size_t)(tok_end - k) >= kl && strncmp(k, keys[i], kl) == 0) {
+        keep = (size_t)(k - p) + kl;
+      }
+    }
+    memcpy(out + o, p, keep);
+    o += keep;
+    p = tok_end;
+    if (p < end) {
+      out[o++] = *p++; /* the \x1f */
+    }
+  }
+  memcpy(out + o, end, len - (size_t)(end - sig) + 1);
+  return out;
+}
+
+/* moves a running zone's surface to c's rect in place (kitty's
+ * resize-os-window --action=os-panel with the full panel settings), so its
+ * shells and tabs live on. 0, or -1 if kitty refused (logged). */
+static int move_zone(const SUPER *sv, const CHILD *c) {
+  ARGV set;
+  panel_settings(c, &set);
+  CTUI_WM_BUF p = {0};
+  ctui_wm_buf_printf(&p, "{\"action\":\"os-panel\",\"os_panel\":[");
+  for (int i = 0; i < set.argc; i++) {
+    if (i) {
+      ctui_wm_buf_add(&p, ",", 1);
+    }
+    ctui_wm_json_quote(&p, set.argv[i]);
+  }
+  ctui_wm_buf_add(&p, "]", 1);
+  if (c->host >= 0) {
+    char match[160];
+    snprintf(match, sizeof match, "var:" CTUI_WM_ZONE_VAR "=%s/%s",
+             c->screen, c->zone);
+    ctui_wm_buf_printf(&p, ",\"match\":");
+    ctui_wm_json_quote(&p, match);
+  } else {
+    /* a kitty of its own: its one OS window (kitty dedups by it) */
+    ctui_wm_buf_printf(&p, ",\"all\":true");
+  }
+  ctui_wm_buf_add(&p, "}", 1);
+
+  CTUI_WM_KITTY k = {0};
+  snprintf(k.path, sizeof k.path, "%s", ctui_wm_super_child_socket(sv, c));
+  CTUI_WM_JSON *data = NULL;
+  int rc = ctui_wm_kitty_call(&k, "resize-os-window", p.s, &data);
+  ctui_wm_json_free(data);
+  free(p.s);
+  ctui_logf(rc == 0 ? E_INF : E_WRN,
+            "[CTUI_WM:SUPER] - %s/%s moved to %dx%d @ %d,%d: %s\n", c->screen,
+            c->zone, c->rect.w, c->rect.h, c->rect.x, c->rect.y,
+            rc == 0 ? "ok" : "failed");
+  return rc;
+}
+
 static void sigs_free(char **sigs, int n) {
   for (int i = 0; i < n; i++) {
     free(sigs[i]);
@@ -1026,12 +1106,35 @@ void ctui_wm_super_reload(SUPER *sv) {
       }
     }
   }
+  /* one that only moved keeps running, moved in place below */
+  int *moved = calloc((size_t)(n ? n : 1), sizeof(*moved));
+  int move_count = 0;
+  for (int i = 0; i < n; i++) {
+    char *geo = ctui_wm_super_geo_free(new_sigs[i]);
+    for (int j = 0; j < sv->child_count && !next[i].pid; j++) {
+      CHILD *old = &sv->children[j];
+      char *old_geo = old->pid > 0 ? ctui_wm_super_geo_free(old_sigs[j]) : NULL;
+      int same = old_geo && strcmp(old_geo, geo) == 0;
+      free(old_geo);
+      if (same && !old->parked && !next[i].parked) {
+        next[i].pid = old->pid;
+        next[i].pidfd = old->pidfd;
+        next[i].started_ms = old->started_ms;
+        next[i].crashes = old->crashes;
+        old->pid = 0;
+        old->pidfd = -1;
+        moved[i] = 1;
+        move_count++;
+      }
+    }
+    free(geo);
+  }
   sigs_free(old_sigs, sv->child_count);
   sigs_free(new_sigs, n);
   ctui_logf(E_INF,
             "[CTUI_WM:SUPER] - reloading config: %d zone(s) unchanged, %d "
-            "old one(s) stopped\n",
-            kept, sv->child_count - kept);
+            "moved, %d old one(s) stopped\n",
+            kept, move_count, sv->child_count - kept - move_count);
   /* stop first: a changed zone's replacement reuses its socket path */
   ctui_wm_super_stop_all(sv);
   ctui_wm_config_free(sv->cfg);
@@ -1046,10 +1149,13 @@ void ctui_wm_super_reload(SUPER *sv) {
     }
   }
   for (int i = 0; i < n; i++) {
-    if (!next[i].pid && !next[i].parked) {
+    if (moved[i]) {
+      move_zone(sv, &next[i]);
+    } else if (!next[i].pid && !next[i].parked) {
       ctui_wm_super_spawn(sv, &next[i]);
     }
   }
+  free(moved);
 }
 
 const CHILD *ctui_wm_super_find_child(const SUPER *sv, const char *screen,
@@ -1177,25 +1283,47 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
   }
 
   char **sigs = plan_sigs(sv, sv->children, sv->child_count, sv->hosts);
-  int kept = 0;
+  int kept = 0, move_count = 0;
+  int *moved = calloc((size_t)sv->child_count + 1, sizeof(*moved));
+  CHILD **took = calloc((size_t)nz + 1, sizeof(*took));
+  /* first the zones the config still describes the same way, then (as
+   * in a reload) the ones that only moved */
+  for (int pass = 0; pass < 2; pass++) {
+    for (int j = 0; j < nz; j++) {
+      const CTUI_WM_JSON *o = &old_zones->items[j];
+      const char *sig = ctui_wm_json_str(ctui_wm_json_get(o, "sig"), "");
+      int parked = (int)ctui_wm_json_num(ctui_wm_json_get(o, "parked"), 0);
+      char *geo = pass ? ctui_wm_super_geo_free(sig) : NULL;
+      for (int i = 0; !took[j] && i < sv->child_count; i++) {
+        CHILD *n = &sv->children[i];
+        int taken = 0;
+        for (int k = 0; k < nz; k++) {
+          taken = taken || took[k] == n;
+        }
+        if (taken) {
+          continue;
+        }
+        char *ngeo = pass ? ctui_wm_super_geo_free(sigs[i]) : NULL;
+        int same = pass ? strcmp(ngeo, geo) == 0 && !parked && !n->parked
+                        : strcmp(sigs[i], sig) == 0;
+        free(ngeo);
+        /* a shared zone also needs its host taken over; a parked one is
+         * kept only while it stays parked (as in a reload) */
+        if (same && (n->host < 0 || sv->hosts[n->host].pid > 0) &&
+            !(parked && !n->parked)) {
+          took[j] = n;
+          moved[i] = pass;
+          pass ? move_count++ : kept++;
+        }
+      }
+      free(geo);
+    }
+  }
   for (int j = 0; j < nz; j++) {
     const CTUI_WM_JSON *o = &old_zones->items[j];
     pid_t pid = (pid_t)ctui_wm_json_num(ctui_wm_json_get(o, "pid"), 0);
     int fd = (int)ctui_wm_json_num(ctui_wm_json_get(o, "pidfd"), -1);
-    const char *sig = ctui_wm_json_str(ctui_wm_json_get(o, "sig"), "");
-    int parked = (int)ctui_wm_json_num(ctui_wm_json_get(o, "parked"), 0);
-    CHILD *c = NULL;
-    for (int i = 0; !c && i < sv->child_count; i++) {
-      CHILD *n = &sv->children[i];
-      /* a shared zone also needs its host taken over; a parked one is
-       * kept only while it stays parked (as in a reload) */
-      if (!n->pid && strcmp(sigs[i], sig) == 0 &&
-          (n->host < 0 || sv->hosts[n->host].pid > 0) &&
-          !(parked && !n->parked)) {
-        c = n;
-        kept++;
-      }
-    }
+    CHILD *c = took[j];
     if (!c) {
       c = &gone[ng++];
       c->host = fd >= 0 ? 0 : -1; /* only whether it's ours to wait for */
@@ -1208,11 +1336,13 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
       c->pid = 0; /* gone during the exec: respawned below */
     }
   }
+  free(took);
   sigs_free(sigs, sv->child_count);
   ctui_logf(E_INF,
-            "[CTUI_WM:SUPER] - re-exec: took over %d of %d zone(s), stopping "
-            "%d zone(s) and %d shared kitty(s) the config dropped\n",
-            kept, sv->child_count, ng, ngh);
+            "[CTUI_WM:SUPER] - re-exec: took over %d of %d zone(s) (%d "
+            "moved), stopping %d zone(s) and %d shared kitty(s) the config "
+            "dropped\n",
+            kept + move_count, sv->child_count, move_count, ng, ngh);
   stop_running(gone, ng, gone_hosts, ngh);
   free(gone);
   free(gone_hosts);
@@ -1223,10 +1353,13 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
     }
   }
   for (int i = 0; i < sv->child_count; i++) {
-    if (!sv->children[i].pid && !sv->children[i].parked) {
+    if (moved[i] && sv->children[i].pid > 0) {
+      move_zone(sv, &sv->children[i]);
+    } else if (!sv->children[i].pid && !sv->children[i].parked) {
       ctui_wm_super_spawn(sv, &sv->children[i]);
     }
   }
+  free(moved);
   /* whatever exited while the old binary was handing over */
   ctui_wm_super_reap(sv);
   return sv->child_count;

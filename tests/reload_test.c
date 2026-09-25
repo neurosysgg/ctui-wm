@@ -1,0 +1,70 @@
+/* super_zones.c: what lets a reload (or re-exec) move a zone in place
+ * instead of restarting it -- its signature without the geometry. */
+#include "super_internal.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+/* a signature as child_sig() writes it: screen/zone, argv, content */
+static char *sig(const char *argv, const char *content) {
+  static char buf[1024];
+  snprintf(buf, sizeof buf, "DP-1/main\x1e%s\x1e%s", argv, content);
+  return buf;
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+  char *a = ctui_wm_super_geo_free(sig(
+      "kitten\x1fpanel\x1f--edge=none\x1f--margin-left=435\x1f"
+      "--margin-top=23\x1f--columns=2112px\x1f--lines=1310px\x1f-o\x1f"
+      "map=ctrl+shift+t launch\x1f",
+      "{\"widget\":\"terminal\",\"lines\":3}"));
+  char *b = ctui_wm_super_geo_free(sig(
+      "kitten\x1fpanel\x1f--edge=none\x1f--margin-left=10\x1f"
+      "--margin-top=40\x1f--columns=2115px\x1f--lines=1360px\x1f-o\x1f"
+      "map=ctrl+shift+t launch\x1f",
+      "{\"widget\":\"terminal\",\"lines\":3}"));
+  CTUI_TEST_ASSERT(strcmp(a, b) == 0, "a panel moved and resized: equal");
+  CTUI_TEST_ASSERT(strstr(a, "--margin-left=\x1f") &&
+                       strstr(a, "\"lines\":3"),
+                   "only the argv's geometry values go, not the content's");
+  free(b);
+
+  b = ctui_wm_super_geo_free(sig(
+      "kitten\x1fpanel\x1f--edge=bottom\x1f--margin-left=435\x1f"
+      "--margin-top=23\x1f--columns=2112px\x1f--lines=1310px\x1f-o\x1f"
+      "map=ctrl+shift+t launch\x1f",
+      "{\"widget\":\"terminal\",\"lines\":3}"));
+  CTUI_TEST_ASSERT(strcmp(a, b) != 0, "another edge: not equal");
+  free(b);
+
+  b = ctui_wm_super_geo_free(sig(
+      "kitten\x1fpanel\x1f--edge=none\x1f--margin-left=435\x1f"
+      "--margin-top=23\x1f--columns=2112px\x1f--lines=1310px\x1f-o\x1f"
+      "map=ctrl+shift+t launch\x1f",
+      "{\"widget\":\"terminal\",\"lines\":4}"));
+  CTUI_TEST_ASSERT(strcmp(a, b) != 0, "other content: not equal");
+  free(b);
+  free(a);
+
+  a = ctui_wm_super_geo_free(sig(
+      "launch\x1f--type=os-panel\x1f--os-panel\x1f" "edge=bottom\x1f"
+      "--os-panel\x1flines=56px\x1f",
+      "{}"));
+  b = ctui_wm_super_geo_free(sig(
+      "launch\x1f--type=os-panel\x1f--os-panel\x1f" "edge=bottom\x1f"
+      "--os-panel\x1flines=28px\x1f",
+      "{}"));
+  CTUI_TEST_ASSERT(strcmp(a, b) == 0,
+                   "an os-panel's settings (no dashes) count too");
+  free(a);
+  free(b);
+
+  a = ctui_wm_super_geo_free("no separators");
+  CTUI_TEST_ASSERT(strcmp(a, "no separators") == 0, "garbage comes back as is");
+  free(a);
+  return ctui_test_summary();
+}

@@ -280,6 +280,10 @@ int ctui_wm_super_start_all(SUPER *sv);
 void ctui_wm_super_stop_all(SUPER *sv);
 /* re-reads the config, restarting only the zones that changed */
 void ctui_wm_super_reload(SUPER *sv);
+/* a zone signature (screen/zone, argv, content, ...) with the values of
+ * its geometry settings blanked, malloc'd: equal ones differ in geometry at
+ * most, so the zone is moved in place (reload and re-exec) */
+char *ctui_wm_super_geo_free(const char *sig);
 /* re-exec (super.c): the running zones and hosts as JSON for the new
  * binary (pids, pidfds, signatures), and the pidfds it has to keep open
  * across the exec (appended to fds[*n..max)) */

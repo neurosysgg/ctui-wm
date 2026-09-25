@@ -93,10 +93,15 @@ What a reload does:
   config stays.
 - A zone keeps running only if it would be started exactly the same way
   and shows exactly the same content. Anything else restarts it: a change
-  anywhere in its `content` (any widget option), its `rect` (as resolved
-  to pixels), `layer`, `type`, `reserve`, `shared` or its `kitty`
-  options. Editing one zone doesn't touch the others, so the shells in a
-  terminal zone survive edits elsewhere.
+  anywhere in its `content` (any widget option), `layer`, `type`,
+  `reserve`, `shared` or its `kitty` options. Editing one zone doesn't
+  touch the others, so the shells in a terminal zone survive edits
+  elsewhere.
+- A zone whose `rect` alone changed (position or size, as resolved to
+  pixels) is moved in place instead: its kitty stays, and so do a
+  terminal zone's tabs and shells. Switching between an `edge` strip and
+  a free rectangle, or to another edge, still restarts it. The backdrop
+  restarts whenever a zone on its screen moves, to redraw its lines.
 - Shared zones: the shared kitty they live in gets the union of their
   `kitty` options (see [shared](#shared)). If that set changes (you add,
   remove or change a `kitty` option on any shared zone), a new shared

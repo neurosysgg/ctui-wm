@@ -101,8 +101,9 @@ in them:
    process ID stays the same, so systemd doesn't notice and the zones'
    kittys stay its children. The zones' process IDs go to the new binary.
 3. The new binary reads the config and keeps every zone that the config
-   still describes the same way, as a reload would. Zones that changed
-   restart, and zones that were removed stop.
+   still describes the same way, as a reload would, moving the ones whose
+   rect alone changed. Zones that changed otherwise restart, and zones
+   that were removed stop.
 4. Every zone process and tab strip still running the old binary gets
    SIGUSR2 and re-executes itself in its own window. The window doesn't
    close: a strip stays in its tab.
