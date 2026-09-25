@@ -7,6 +7,12 @@
 # ctui-wm.service and the XDG autostart apps), then waits for the
 # compositor to go away and stops it all again. Not for KDE Plasma, which
 # runs its own session. See docs/compositors.md.
+#
+# river SIGTERMs init's process group (this script) as it exits, so the
+# cleanup also runs on a signal. And if a previous session's ctui-wm-start
+# died without cleaning up (SIGKILL, a crash), its target would still be
+# active at the next login, the start below a no-op and ctui-wm stuck on
+# the old display: a target whose ctui-wm-start is gone is stopped first.
 set -e
 
 [ -n "$WAYLAND_DISPLAY" ] || {
@@ -19,9 +25,28 @@ vars=""
 for v in WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE \
 	XDG_SESSION_DESKTOP SWAYSOCK I3SOCK LABWC_PID \
 	HYPRLAND_INSTANCE_SIGNATURE NIRI_SOCKET \
-	QT_QPA_PLATFORMTHEME XCURSOR_THEME XCURSOR_SIZE; do
+	QT_QPA_PLATFORMTHEME XCURSOR_THEME XCURSOR_SIZE \
+	__EGL_VENDOR_LIBRARY_FILENAMES; do
 	eval "[ -n \"\${$v+x}\" ]" && vars="$vars $v"
 done
+
+pidfile="$XDG_RUNTIME_DIR/ctui-wm-start.pid"
+owner=$(cat "$pidfile" 2>/dev/null || true)
+# (bash's `kill -0 ""` succeeds: an empty owner is checked apart)
+if systemctl --user -q is-active ctui-wm-session.target &&
+	! { [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; }; then
+	echo "ctui-wm-start: stopping a previous session's ctui-wm" >&2
+	systemctl --user stop ctui-wm-session.target
+fi
+echo $$ >"$pidfile"
+
+stop() {
+	systemctl --user stop ctui-wm-session.target
+	systemctl --user unset-environment $vars
+	rm -f "$pidfile"
+}
+trap 'stop; exit 0' TERM HUP INT
+
 dbus-update-activation-environment --systemd $vars
 systemctl --user start ctui-wm-session.target
 
@@ -31,5 +56,4 @@ case "$socket" in /*) ;; *) socket="$XDG_RUNTIME_DIR/$socket" ;; esac
 while [ -S "$socket" ]; do
 	sleep 2
 done
-systemctl --user stop ctui-wm-session.target
-systemctl --user unset-environment $vars
+stop

@@ -88,6 +88,14 @@ and log in again from the login screen (ctrl+alt+F1 or F2), or reboot.
 After `terminate-session`, wait until the login screen has been up for
 10 seconds before logging in.
 
+Under river, `ctui-wm-start` handles this itself. It stops ctui-wm when
+river exits, and if the user manager outlived the logout with a
+previous session's ctui-wm still running (on a display that's gone), the
+next login stops that one before starting its own. An install from
+before 2026-09-26 didn't: the panels stayed black while river's own
+keys (super+enter) still worked. Run `systemctl --user restart
+ctui-wm.service` from that session to get them back.
+
 ## Zones gone or stuck (switching to a text console, a hang)
 
 Switching the VT away from river (ctrl+alt+F2, a greeter on another
