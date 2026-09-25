@@ -980,16 +980,19 @@ static void logind_stop(CTUI_WM_BATTERY *b) {
 }
 
 long ctui_wm_battery_next_ms(const CTUI_WM_BATTERY *b, long now_ms) {
+  long next = ctui_wm_brightness_next_ms(&b->brightness, now_ms);
   if (!b->logind) {
-    return -1;
+    return next;
   }
-  return b->logind_poll_at > now_ms ? b->logind_poll_at - now_ms : 0;
+  long poll = b->logind_poll_at > now_ms ? b->logind_poll_at - now_ms : 0;
+  return next < 0 || poll < next ? poll : next;
 }
 
 void ctui_wm_battery_tick(CTUI_WM_BATTERY *b, long now_ms) {
   if (b->logind && now_ms >= b->logind_poll_at) {
     logind_poll(b, now_ms);
   }
+  ctui_wm_brightness_tick(&b->brightness, now_ms);
 }
 
 static void agent_appeared(CTUI_WM_BATTERY *b, const char *owner) {
@@ -1063,6 +1066,8 @@ int ctui_wm_battery_session(CTUI_WM_BATTERY *b, sd_bus *bus) {
   b->session = bus;
   b->brightness.changed = brightness_changed;
   b->brightness.userdata = b;
+  /* without powerdevil, a backlight is set through logind */
+  b->brightness.system = b->bus;
   ctui_wm_brightness_bus(&b->brightness, bus);
   g_pa_generation++;
   int r = sd_bus_add_match(bus, &b->session_slots[0],

@@ -256,8 +256,22 @@ static void launcher_run(SUPER *sv, const char *kind, const char *arg,
       }
     }
   } else if (strcmp(kind, "open") == 0 && *arg) {
-    const char *argv[] = {"xdg-open", arg, NULL};
-    spawn_run(sv, arg, "xdg-open", argv);
+    /* its default app (mime.h), as a pinned app is started */
+    ctui_wm_apps_scan(&sv->launcher.apps, NULL);
+    const CTUI_WM_APP *app = NULL;
+    char **argv = ctui_wm_mime_open_argv(&sv->launcher.apps, arg, &app);
+    if (!argv) {
+      ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - can't open \"%s\"\n", arg);
+    } else if (app && app->terminal) {
+      CTUI_WM_BUF line = {0};
+      quote_argv(argv, &line);
+      launcher_tab(sv, line.s);
+      free(line.s);
+    } else {
+      spawn_run(sv, arg, app ? app->id : "xdg-open",
+                (const char *const *)argv);
+    }
+    ctui_wm_apps_argv_free(argv);
     return;
   } else {
     return;

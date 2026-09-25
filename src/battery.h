@@ -149,8 +149,9 @@ void ctui_wm_battery_want_block(CTUI_WM_BATTERY *b);
 int ctui_wm_battery_block_save(const char *path, int on, const char *boot);
 int ctui_wm_battery_block_load(const char *path, const char *boot);
 
-/* without powerdevil, the other blockers come from polling logind: ms
- * until that's due (-1: never), and doing it */
+/* without powerdevil, the other blockers come from polling logind, and the
+ * displays' brightness is driven locally (brightness.h): ms until one of
+ * them is due (-1: never), and doing it */
 long ctui_wm_battery_next_ms(const CTUI_WM_BATTERY *b, long now_ms);
 void ctui_wm_battery_tick(CTUI_WM_BATTERY *b, long now_ms);
 

@@ -153,7 +153,7 @@ Apps show their icons when the supervisor finds them (see
 | an app | its `Exec` line (field codes `%f %F %u %U` dropped, `%i` = `--icon ICON`, `%c` = the name, `%k` = the file). A `Terminal=true` app opens in a new tab of the terminal zone. |
 | a command line | `$SHELL -c LINE` (`/bin/sh` without `$SHELL`), from `$HOME` |
 | an executable file (first word) | the same, as a command line |
-| any other path (first word) | `xdg-open PATH` (a directory opens in the file manager) |
+| any other path (first word) | its default app, as [`ctui-wm open`](cli.md#open) finds it (a directory opens in the file manager) |
 
 Everything runs detached: its own session, `$HOME` as the working
 directory, stdin on `/dev/null`, wrapped in `ctui-wm run` (below).
@@ -161,8 +161,8 @@ directory, stdin on `/dev/null`, wrapped in `ctui-wm run` (below).
 shift+Enter opens a new tab in the terminal zone (`zone`, else the first
 `terminal` zone) and runs the command there in an interactive shell (so
 aliases work); when it ends, that shell stays with its output. An app
-runs its `Exec` line the same way. Paths opened with `xdg-open` ignore
-shift and ctrl. Without a running terminal zone nothing happens (a
+runs its `Exec` line the same way. Opened paths ignore shift and ctrl
+(one whose default app is `Terminal=true` opens in a tab anyway). Without a running terminal zone nothing happens (a
 warning in the log); that includes `Terminal=true` apps on plain Enter.
 
 ctrl+Enter starts the command normally, then waits up to 20 seconds for
@@ -217,9 +217,9 @@ If COMMAND fails within 10 seconds, a notification says so:
 
 A non-zero exit or a crash (SEGV, BUS, ABRT, FPE, ILL) counts. Being
 killed by another signal (TERM, INT, KILL) does not, and neither does
-anything after 10 seconds. The note is sent with `notify-send`, so it
-needs `notify-send` installed and a notification server (ctui-wm's own
-with `"notifications"` on).
+anything after 10 seconds. The note goes over DBus to whatever serves
+notifications (ctui-wm's own with `"notifications"` on); with none, it
+is only written to stderr.
 
 `ctui-wm run` stays until COMMAND's stderr is closed (by whatever it
 started too), independent of the supervisor.

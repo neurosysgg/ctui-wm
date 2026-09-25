@@ -24,6 +24,7 @@
 #include "launcher.h"
 #include "media.h"
 #include "menu.h"
+#include "mime.h"
 #include "mux.h"
 #include "network.h"
 #include "nmagent.h"

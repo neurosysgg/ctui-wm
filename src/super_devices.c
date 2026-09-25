@@ -165,16 +165,23 @@ void ctui_wm_super_devices_apply(SUPER *sv) {
   }
 }
 
-/* opens a mounted volume in the file manager: xdg-open, detached */
+/* opens a mounted volume in the file manager (inode/directory's default
+ * app, mime.h), detached */
 static void devices_open(SUPER *sv, const char *id) {
   const char *mount = ctui_wm_devices_mount_of(&sv->devices, id);
   if (!mount) {
     return;
   }
-  ctui_logf(E_INF, "[CTUI_WM:DEVICES] - xdg-open %s @ tick %d\n", mount,
+  ctui_wm_apps_scan(&sv->launcher.apps, NULL);
+  const CTUI_WM_APP *app = NULL;
+  char **argv = ctui_wm_mime_open_argv(&sv->launcher.apps, mount, &app);
+  if (!argv) {
+    return;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:DEVICES] - %s %s @ tick %d\n", argv[0], mount,
             ctui_tick_advance());
-  const char *argv[] = {"xdg-open", mount, NULL};
-  ctui_wm_super_spawn_detached(argv);
+  ctui_wm_super_spawn_detached((const char *const *)argv);
+  ctui_wm_apps_argv_free(argv);
 }
 
 /* a plug-in note's action: "open:<id>" (mounting it first if needed) or

@@ -8,17 +8,17 @@ To make ctui-wm your desktop shell for good, see
 
 - kitty with `kitten panel` and os-panels (developed against 0.48).
   Everything is drawn in kitty.
-- A Wayland compositor with `wlr-layer-shell`. For now that means KWin:
-  the window list, window placement and brightness go through KDE
-  services.
+- A Wayland compositor with `wlr-layer-shell`: KWin, or a wlroots one
+  such as sway or labwc (see [other compositors](compositors.md)).
 - libsystemd (sd-bus) and libwayland-client. Building also needs
   `wayland-scanner` and wayland-protocols. Without systemd, basu stands
   in for libsystemd: `make BUS=basu` (see "Without systemd" in
   compositors.md).
 - Optional, per feature: `pactl` (volume), `curl` (weather),
   `rsvg-convert` (SVG icons), `magick` (non-PNG pictures
-  in `art`), `zsh` (launcher argument completion), `notify-send` (notes
-  about failed launches), `xdg-open` (opening files and drives).
+  in `art`), `zsh` (launcher argument completion), `ddcutil` (monitor
+  brightness without powerdevil, with access to `/dev/i2c-*`),
+  `xdg-open` (only for files no app claims).
 - A markdown viewer for this manual: frogmouth, glow, bat or less.
 
 ## Build and install

@@ -139,7 +139,8 @@ step, not a current requirement.
   `src/widgets/clipview.c` shows it (widget and popup)
 - `src/widgets/art.c`: the `art` widget (text art parser, image
   conversion)
-- `src/apps.c`: the desktop-entry index and Exec parsing;
+- `src/apps.c`: the desktop-entry index and Exec parsing; `src/mime.c`:
+  `ctui-wm open` (a file's type and default app, xdg-open's job);
   `src/launcher.c`: completion, Tab/Enter and the launch history;
   `src/zcomp.c`: zsh's completion captured on a pty (Tier 2);
   `src/run.c`: `ctui-wm run`, the wrapper that gives a launch its own

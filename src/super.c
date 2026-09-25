@@ -516,7 +516,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       timeout = network_next;
     }
 
-    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 + 1 + 2 +
+    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 + 1 + 3 +
                        CTUI_WM_WLCLIP_MAX_WRITES + CTUI_WM_MAX_SHARED +
                        CTUI_WM_PKAGENT_MAX];
     int npfd = 0;
@@ -528,7 +528,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     int bus_at = -1, sysbus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
     int icons_at = -1, icons_n = 0, wlclip_at = -1, wlclip_n = 0;
     int outputs_at = -1, pkagent_at = -1, pkagent_n = 0, windows_at = -1;
-    int idle_at = -1;
+    int idle_at = -1, brightness_at = -1;
     if (sv.bus) {
       bus_at = npfd;
       ctui_wm_bus_prepare(sv.bus, &pfds[npfd++], &timeout);
@@ -569,6 +569,10 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     }
     if (sv.idle_on && ctui_wm_idle_prepare(&sv.idle, &pfds[npfd])) {
       idle_at = npfd++;
+    }
+    if (sv.battery_on &&
+        ctui_wm_brightness_prepare(&sv.battery.brightness, &pfds[npfd])) {
+      brightness_at = npfd++;
     }
     /* last: volume takes the rest */
     if (sv.volume_on) {
@@ -632,6 +636,10 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     }
     if (idle_at >= 0 && sv.idle_on) {
       ctui_wm_idle_dispatch(&sv.idle, &pfds[idle_at]);
+    }
+    if (brightness_at >= 0 && sv.battery_on) {
+      ctui_wm_brightness_dispatch(&sv.battery.brightness, &pfds[brightness_at],
+                                  ctui_wm_super_now_ms());
     }
     now = ctui_wm_super_now_ms();
     if (outputs_at >= 0 &&

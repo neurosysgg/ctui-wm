@@ -6,12 +6,21 @@
 #   ctui-wm-session status    which one runs, and which one comes up at login
 #
 # Both switches take effect now and stick across logins. Works from a text
-# console (ctrl+alt+F3) too: it only talks to your systemd user manager.
-# See docs/cutover.md.
+# console (ctrl+alt+F3) too: it only talks to your systemd user manager
+# (and kded6 if it runs; its config file otherwise).
+#
+# KDE's agents: with ctui-wm's own "agents" on, plasma-polkit-agent is
+# masked and plasma-nm/bluedevil don't autoload in kded6 (docs/cutover.md).
+# `plasma` hands back whichever of them are off and notes them in
+# $STATE; `ctui-wm` takes back exactly those, so something you turned off
+# yourself stays off. See docs/cutover.md.
 set -e
 
 PLASMA=plasma-plasmashell.service
 CTUI=ctui-wm.service
+POLKIT=plasma-polkit-agent.service
+KDED_MODULES="networkmanagement bluedevil"
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/ctui-wm/kde-agents
 
 state() { systemctl --user is-active "$1" 2>/dev/null || true; }
 # plasmashell counts as "disabled" but plasma-core.target pulls it in
@@ -25,21 +34,98 @@ ctui_login() {
 		echo yes || echo no
 }
 
+# a kded6 module's autoload, as kded6rc has it ("true" when unset)
+kded_autoload() {
+	kreadconfig6 --file kded6rc --group "Module-$1" --key autoload \
+		--default true 2>/dev/null || echo true
+}
+# on/off for good (kded6rc) and now (the running kded6, if there is one)
+kded_set() {
+	kwriteconfig6 --file kded6rc --group "Module-$1" --key autoload \
+		--type bool "$2"
+	if [ "$2" = true ]; then call=loadModule; else call=unloadModule; fi
+	busctl --user call org.kde.kded6 /kded org.kde.kded6 \
+		setModuleAutoloading sb "$1" "$2" >/dev/null 2>&1 || true
+	busctl --user call org.kde.kded6 /kded org.kde.kded6 \
+		"$call" s "$1" >/dev/null 2>&1 || true
+}
+
+# KDE's agents that are off: back on, and noted in $STATE
+kde_agents_back() {
+	back=""
+	if [ "$(systemctl --user is-enabled $POLKIT 2>/dev/null)" = masked ]; then
+		systemctl --user unmask "$POLKIT"
+		systemctl --user start "$POLKIT" || true
+		back="polkit"
+	fi
+	for m in $KDED_MODULES; do
+		if [ "$(kded_autoload "$m")" = false ]; then
+			kded_set "$m" true
+			back="$back kded:$m"
+		fi
+	done
+	# nothing handed back (already on): keep an earlier note
+	if [ -n "$back" ]; then
+		mkdir -p "$(dirname "$STATE")"
+		echo $back >"$STATE"
+	fi
+}
+
+# the ones `plasma` handed back: off again
+kde_agents_take() {
+	[ -f "$STATE" ] || return 0
+	for a in $(cat "$STATE"); do
+		case "$a" in
+		polkit)
+			systemctl --user mask "$POLKIT"
+			systemctl --user stop "$POLKIT" || true
+			;;
+		kded:*) kded_set "${a#kded:}" false ;;
+		esac
+	done
+	rm -f "$STATE"
+}
+
+kde_agents() {
+	on=""
+	off=""
+	if [ "$(systemctl --user is-enabled $POLKIT 2>/dev/null)" = masked ]; then
+		off="polkit"
+	else
+		on="polkit"
+	fi
+	for m in $KDED_MODULES; do
+		if [ "$(kded_autoload "$m")" = false ]; then
+			off="$off $m"
+		else
+			on="$on $m"
+		fi
+	done
+	echo "KDE agents:  on: ${on:-none}; off: ${off:-none}"
+	if [ -f "$STATE" ]; then
+		echo "             (ctui-wm takes back: $(cat "$STATE"))"
+	fi
+}
+
 case "$1" in
 ctui-wm)
 	# mask = plasma-core.target's Wants= can't start it at login either
 	systemctl --user mask "$PLASMA"
 	systemctl --user stop "$PLASMA"
+	# before ctui-wm starts: one polkit agent per session
+	kde_agents_take
 	systemctl --user enable --now "$CTUI"
 	;;
 plasma)
 	systemctl --user disable --now "$CTUI"
+	kde_agents_back
 	systemctl --user unmask "$PLASMA"
 	systemctl --user start "$PLASMA"
 	;;
 status)
 	echo "plasmashell: $(state $PLASMA) (starts at login: $(plasma_login))"
 	echo "ctui-wm:     $(state $CTUI) (starts at login: $(ctui_login))"
+	kde_agents
 	exit 0
 	;;
 *)

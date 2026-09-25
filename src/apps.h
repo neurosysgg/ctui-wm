@@ -15,6 +15,7 @@ typedef struct {
   char *path; /* the file */
   char *name, *generic, *keywords; /* keywords ';'-separated, "" if none */
   char *exec, *icon, *wmclass;     /* "" if none */
+  char *mimetypes; /* MimeType=, ';'-separated, "" if none */
   int terminal;
   /* NoDisplay, not shown in $XDG_CURRENT_DESKTOP (OnlyShowIn/NotShowIn),
    * or TryExec not installed: the launcher doesn't offer it, but it can
@@ -49,6 +50,11 @@ const CTUI_WM_APP *ctui_wm_apps_find(const CTUI_WM_APPS *a, const char *id);
  * no files: %f %F %u %U dropped, %i = --icon <Icon>, %c = the name, %k =
  * the file. NULL for an Exec that doesn't parse (an open quote). */
 char **ctui_wm_apps_argv(const CTUI_WM_APP *app);
+
+/* the same, opening target (a path or a URL): the first of %f %F %u %U
+ * becomes target (as it's given: mime.h passes paths for file: URLs), or,
+ * without one, target is added as the last argument */
+char **ctui_wm_apps_argv_for(const CTUI_WM_APP *app, const char *target);
 void ctui_wm_apps_argv_free(char **argv);
 
 /* whether a KWin window (its desktopFileName, resourceClass) belongs to

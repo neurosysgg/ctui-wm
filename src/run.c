@@ -168,16 +168,25 @@ static void own_scope(const char *app) {
   sd_bus_flush_close_unref(bus);
 }
 
+/* a note through whatever serves org.freedesktop.Notifications (the
+ * supervisor's own notifications, usually), as notify-send would send it */
 static void notify(const char *summary, const char *body) {
-  pid_t pid = fork();
-  if (pid == 0) {
-    execlp("notify-send", "notify-send", "-a", "ctui-wm", "-i", "dialog-error",
-           summary, body, (char *)NULL);
-    _exit(127);
+  sd_bus *bus = NULL;
+  sd_bus_error err = SD_BUS_ERROR_NULL;
+  int r = sd_bus_open_user(&bus);
+  if (r >= 0) {
+    r = sd_bus_call_method(bus, "org.freedesktop.Notifications",
+                           "/org/freedesktop/Notifications",
+                           "org.freedesktop.Notifications", "Notify", &err,
+                           NULL, "susssasa{sv}i", "ctui-wm", (uint32_t)0,
+                           "dialog-error", summary, body, 0, 0, -1);
   }
-  if (pid > 0) {
-    waitpid(pid, NULL, 0);
+  if (r < 0) {
+    fprintf(stderr, "ctui-wm run: no note (%s): %s\n",
+            err.message ? err.message : strerror(-r), summary);
   }
+  sd_bus_error_free(&err);
+  sd_bus_flush_close_unref(bus);
 }
 
 /* the stderr lines going by: the last non-empty one */

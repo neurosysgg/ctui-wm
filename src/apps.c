@@ -22,6 +22,7 @@ void ctui_wm_app_free(CTUI_WM_APP *app) {
   free(app->exec);
   free(app->icon);
   free(app->wmclass);
+  free(app->mimetypes);
   *app = (CTUI_WM_APP){0};
 }
 
@@ -119,11 +120,11 @@ static int in_path(const char *prog) {
 int ctui_wm_apps_parse(CTUI_WM_APP *app, const char *text, const char *lang,
                        const char *desktops) {
   /* the localized keys keep the best-ranked value seen so far */
-  enum { NAME, GENERIC, KEYWORDS, EXEC, ICON, WMCLASS, TYPE, TRYEXEC, ONLY,
-         NOT, NKEYS };
+  enum { NAME, GENERIC, KEYWORDS, EXEC, ICON, WMCLASS, MIMETYPE, TYPE,
+         TRYEXEC, ONLY, NOT, NKEYS };
   static const char *const keys[NKEYS] = {
       "Name", "GenericName", "Keywords", "Exec", "Icon", "StartupWMClass",
-      "Type", "TryExec", "OnlyShowIn", "NotShowIn"};
+      "MimeType", "Type", "TryExec", "OnlyShowIn", "NotShowIn"};
   char *val[NKEYS] = {0};
   int rank[NKEYS] = {0};
   int in_entry = 0, seen_entry = 0, hidden = 0, nodisplay = 0, terminal = 0;
@@ -192,13 +193,14 @@ int ctui_wm_apps_parse(CTUI_WM_APP *app, const char *text, const char *lang,
     app->exec = val[EXEC];
     app->icon = val[ICON] ? val[ICON] : strdup("");
     app->wmclass = val[WMCLASS] ? val[WMCLASS] : strdup("");
+    app->mimetypes = val[MIMETYPE] ? val[MIMETYPE] : strdup("");
     app->terminal = terminal;
     app->hidden = nodisplay ||
                   (val[ONLY] && !shown_in(val[ONLY], desktops)) ||
                   (val[NOT] && shown_in(val[NOT], desktops)) ||
                   (val[TRYEXEC] && *val[TRYEXEC] && !in_path(val[TRYEXEC]));
     val[NAME] = val[GENERIC] = val[KEYWORDS] = val[EXEC] = val[ICON] =
-        val[WMCLASS] = NULL;
+        val[WMCLASS] = val[MIMETYPE] = NULL;
   }
   for (int k = 0; k < NKEYS; k++) {
     free(val[k]);
@@ -398,8 +400,13 @@ static void word_add(char **w, size_t *n, const char *s, size_t len) {
 }
 
 char **ctui_wm_apps_argv(const CTUI_WM_APP *app) {
+  return ctui_wm_apps_argv_for(app, NULL);
+}
+
+char **ctui_wm_apps_argv_for(const CTUI_WM_APP *app, const char *target) {
   ARGS a = {0};
   const char *p = app->exec;
+  int placed = 0; /* target went in through a field code */
   for (;;) {
     while (*p == ' ' || *p == '\t') {
       p++;
@@ -437,8 +444,14 @@ char **ctui_wm_apps_argv(const CTUI_WM_APP *app) {
           args_push(&a, strdup("--icon"));
           word_add(&w, &n, app->icon, strlen(app->icon));
           codes_only = 0;
+        } else if (target && !placed && strchr("fFuU", c)) {
+          word_add(&w, &n, target, strlen(target));
+          codes_only = 0;
+          placed = 1;
         } else {
-          dropped = 1; /* %f %F %u %U and the deprecated ones: no files */
+          /* %f %F %u %U without a target (or a second one), and the
+           * deprecated ones */
+          dropped = 1;
         }
       } else {
         word_add(&w, &n, p, 1);
@@ -463,6 +476,10 @@ char **ctui_wm_apps_argv(const CTUI_WM_APP *app) {
   if (!a.n) {
     free(a.v);
     return NULL;
+  }
+  /* an Exec that takes no file: the target goes last, as KDE's does */
+  if (target && !placed) {
+    args_push(&a, strdup(target));
   }
   return a.v;
 }

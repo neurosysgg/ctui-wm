@@ -419,7 +419,7 @@ Both show `empty` when there's nothing to list.
 | `bad_fg` | color | `red` | errors |
 
 Mouse: a left click on a row mounts it, or opens a mounted one in the
-file manager (`xdg-open`). `⏏` safely removes the drive: unmounts every
+file manager (`inode/directory`'s default app, see [`ctui-wm open`](cli.md#open)). `⏏` safely removes the drive: unmounts every
 filesystem on it, then powers it off (a disc is ejected); on a fixed disk
 it only unmounts. A right click on a mounted row unmounts only that
 filesystem. The wheel scrolls. These work in the 2+ row form; in one

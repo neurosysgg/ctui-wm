@@ -20,6 +20,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm launcher` | show/hide the launcher | you (a key binding) |
 | `ctui-wm ctl [--to=unix:SOCKET] [-v] COMMAND [ARG]` | drive a terminal zone | its key bindings; you |
 | `ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...` | run a command in its own scope, report a quick failure | the launcher; you |
+| `ctui-wm open [--print] FILE\|DIRECTORY\|URL` | open it in its default app | you; anything wanting xdg-open |
 | `ctui-wm docs [-c CONFIG] [--viewer=CMD] [--path] [PAGE]` | read this manual | you; the launcher's "ctui-wm manual" |
 | `ctui-wm popup [-c CONFIG] [-v]` | notification popups | internal |
 | `ctui-wm osd [-c CONFIG] [-v]` | the OSD | internal |
@@ -30,7 +31,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm widget-popup [-c CONFIG] [-v] SCREEN/ZONE/N` | a bar widget's full form (N: the widget's place in the zone's content, counted depth-first from 0) | internal |
 | `ctui-wm -h`, `ctui-wm --help` | print the usage | you |
 
-`ctl`, `run`, `docs`, `clipboard` and `launcher` must come first on the command
+`ctl`, `run`, `open`, `docs`, `clipboard` and `launcher` must come first on the command
 line and take only the options shown. The others take their options
 anywhere after the subcommand.
 
@@ -201,11 +202,35 @@ ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...
 
 Runs COMMAND, passes its stderr through, and if it fails within 10
 seconds (non-zero exit or a crash) sends a `Failed: NAME` notification
-with its last stderr line. Under `ctui-wm.service` it first moves into a
+with its last stderr line (over DBus to whatever serves notifications). Under `ctui-wm.service` it first moves into a
 systemd scope of its own (named after `--app`), so stopping the service
 doesn't kill what it started. Exits with COMMAND's status (128 + the
 signal if it was killed), 2 for a usage error. Details in
 [launcher](launcher.md#ctui-wm-run).
+
+## open
+
+```sh
+ctui-wm open [--print] FILE|DIRECTORY|URL
+```
+
+Opens it in its default app, what `xdg-open` does, without depending on
+the desktop: the type from a URL's scheme (`x-scheme-handler/https`), a
+directory (`inode/directory`) or the file name (shared-mime-info's
+globs, then text or not by its content); the app from your
+`mimeapps.list` files (Default Applications, then Added Associations
+minus Removed ones, the `$XDG_CURRENT_DESKTOP`-specific ones first),
+then `mimeinfo.cache` and the apps' own `MimeType=`, then the type's
+parents (`text/x-csrc` falls back to `text/plain`'s app). The app's
+`Exec` line gets the target for its `%f`/`%u` (a `file:` URL as its
+path), or at its end without one. With no app for the type it runs
+`xdg-open` after all. It runs the app in place (a `Terminal=true` one
+in the current terminal). `--print` prints the type, the app and the
+command instead. Exit status 1 for a path that doesn't exist, 2 for a
+usage error.
+
+The launcher's paths and the devices widget's "open" go the same way
+(from the supervisor, so a terminal app opens in a terminal-zone tab).
 
 ## icon
 
@@ -273,6 +298,8 @@ window and in every terminal tab's strip.
 | `CTUI_WM_CONFIG` | the config file, when `-c` isn't given |
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR` | where the config, state (logs, histories), caches and sockets live; see [config](config.md#files-and-directories) |
 | `CTUI_WM_SYSTEM_BUS=session` | look for the system-bus services (NetworkManager, UPower, bluez, UDisks2, polkit, logind) on the session bus; for testing with the fakes in `tools/` |
+| `CTUI_WM_DDCUTIL=PATH` | the program run as `ddcutil` for monitor brightness without powerdevil; for testing |
+| `CTUI_WM_BACKLIGHT_DIR=PATH` | read backlights there instead of `/sys/class/backlight`; for testing |
 | `CTUI_WM_POLKIT_HELPER=PATH` | the polkit agent's helper socket instead of `/run/polkit/agent-helper.socket`; for testing with `tools/polkit_fake.py` |
 | `SHELL` | the shell launcher command lines run in |
 | `KITTY_LISTEN_ON` | `ctl`'s default target |

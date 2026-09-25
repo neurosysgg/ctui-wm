@@ -5,6 +5,7 @@
 #include "docs.h"
 #include "hub.h"
 #include "icontheme.h"
+#include "mime.h"
 #include "mux.h"
 #include "run.h"
 #include "super.h"
@@ -63,6 +64,9 @@ static void usage(FILE *f) {
           "       ctui-wm icon [--theme=NAME] [--size=PX] NAME...\n"
           "                                              print an icon "
           "name's file\n"
+          "       ctui-wm open [--print] FILE|DIRECTORY|URL\n"
+          "                                              open it in its "
+          "default app\n"
           "       ctui-wm docs [--viewer=CMD] [--path] [PAGE]\n"
           "                                              read the manual "
           "(PAGE: index,\n"
@@ -170,6 +174,9 @@ int main(int argc, char **argv) {
   }
   if (i < argc && strcmp(argv[i], "icon") == 0) {
     return run_icon(argc - 2, argv + 2);
+  }
+  if (i < argc && strcmp(argv[i], "open") == 0) {
+    return ctui_wm_mime_main(argc - 2, argv + 2);
   }
   if (i < argc && strcmp(argv[i], "docs") == 0) {
     return ctui_wm_docs_main(argc - 2, argv + 2);

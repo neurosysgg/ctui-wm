@@ -26,8 +26,8 @@ starts at login.
 ctui-wm-session plasma
 ```
 
-This disables and stops ctui-wm, unmasks plasmashell and starts it. It
-also works from a text console (ctrl+alt+F3, log in, run it, then
+This disables and stops ctui-wm, hands KDE's agents back (below),
+unmasks plasmashell and starts it. It also works from a text console (ctrl+alt+F3, log in, run it, then
 ctrl+alt+F1 or F2 back), which helps if the desktop is unusable. Without
 the script:
 
@@ -37,8 +37,32 @@ systemctl --user unmask plasma-plasmashell
 systemctl --user start plasma-plasmashell
 ```
 
-Nothing in your KDE config is changed by switching, so plasmashell comes
-back exactly as you left it.
+(and, if you turned KDE's agents off, the steps under "KDE's agents").
+Apart from those agents, nothing in your KDE config is changed by
+switching, so plasmashell comes back exactly as you left it.
+
+### KDE's agents
+
+With ctui-wm's own [agents](config.md#agents) on, KDE's are best off:
+`plasma-polkit-agent.service` masked (one polkit agent per session), and
+plasma-nm and bluedevil not loaded in kded6 (`networkmanagement` and
+`bluedevil` with autoload off, System Settings > Background Services).
+Plasma without them asks for no passwords at all, so `ctui-wm-session
+plasma` turns whichever of them are off back on, and notes which in
+`~/.local/state/ctui-wm/kde-agents`. `ctui-wm-session ctui-wm` turns
+exactly those off again (before ctui-wm starts), so an agent you had
+off for your own reasons stays off. `ctui-wm-session status` lists
+them. By hand:
+
+```sh
+systemctl --user unmask plasma-polkit-agent
+systemctl --user start plasma-polkit-agent
+kwriteconfig6 --file kded6rc --group Module-networkmanagement --key autoload --type bool true
+kwriteconfig6 --file kded6rc --group Module-bluedevil --key autoload --type bool true
+```
+
+(then log out and back in, or load the modules: `busctl --user call
+org.kde.kded6 /kded org.kde.kded6 loadModule s networkmanagement`).
 
 ## What takes over what
 

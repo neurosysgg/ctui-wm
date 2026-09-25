@@ -21,10 +21,10 @@ and what it needs on the system. The config keys are also listed in
 | `media` | MPRIS players | session bus |
 | `volume` | audio devices and streams | `pactl` (pipewire-pulse or PulseAudio) |
 | `network` | NetworkManager | system bus |
-| `battery` | UPower, power profiles, brightness, sleep block | system bus: UPower, power-profiles-daemon; session bus: powerdevil |
+| `battery` | UPower, power profiles, brightness, sleep block | system bus: UPower, power-profiles-daemon; session bus: powerdevil (without it: logind, `ddcutil`, `/sys/class/backlight`) |
 | `idle` | lock, monitors off, suspend when idle; lock before sleep | off KDE: a compositor with `ext-idle-notify-v1`, logind, a screen locker |
 | `bluetooth` | bluez | system bus |
-| `devices` | UDisks2, plug-in notes | system bus; `xdg-open` to open a drive |
+| `devices` | UDisks2, plug-in notes | system bus; the file manager ([`ctui-wm open`](cli.md#open)) to open a drive |
 | `clipboard` | clipboard history, Meta+V popup, klipper's DBus API | a compositor with `ext-data-control-v1` (KWin) |
 | `launcher` | the launcher popup, pinned apps | see [launcher](launcher.md) |
 | `agents` | password and pairing prompts for NetworkManager, bluez and polkit | system bus; polkit 126+ |
@@ -299,7 +299,18 @@ true}` (see [agents](#agents)).
   (`PolicyAgent.AddInhibition`), what else blocks sleep, and monitor
   brightness (`org.kde.ScreenBrightness`: a laptop backlight, KWin's
   dimming or DDC/CI for external monitors);
-- without powerdevil (outside KDE), logind (system bus) holds the block
+- without powerdevil (outside KDE; after 3 seconds, so a powerdevil
+  restart doesn't count), brightness is driven by ctui-wm itself:
+  external monitors over DDC/CI through `ddcutil` (`detect` once, then
+  `getvcp`/`setvcp 10` per monitor, one at a time, a fast wheel sending
+  only its latest level; named by connector, `DP-1`; a monitor that
+  won't tell its brightness is left out), laptop panels from
+  `/sys/class/backlight` (re-read every 5 seconds, since brightness keys
+  change it) and set through logind's `SetBrightness` (no root needed).
+  ddcutil needs access to `/dev/i2c-*` (the `i2c` group or a uaccess
+  rule) and the `i2c-dev` module. A monitor's own buttons aren't
+  noticed until ctui-wm restarts;
+- without powerdevil, logind (system bus) holds the block
   instead: an `Inhibit("sleep:idle", ..., "block")` inhibitor, as
   `systemd-inhibit --list` shows it. What else blocks sleep or idle is
   read from logind every 10 seconds. The switch then keeps the machine

@@ -7,8 +7,9 @@
  * detached launch in (the launcher's Enter, a pinned app's click). Runs
  * COMMAND with its stderr through a pipe, passed on to ours (the journal
  * under systemd, as before) with the last line kept. If COMMAND fails
- * within CTUI_WM_RUN_QUICK_MS (a non-zero exit, or a crash), `notify-send`
- * says so with that line, instead of the launch failing silently. Stays
+ * within CTUI_WM_RUN_QUICK_MS (a non-zero exit, or a crash), a note
+ * (org.freedesktop.Notifications, as notify-send) says so with that line,
+ * instead of the launch failing silently. Stays
  * until COMMAND's stderr is closed (by whatever it started, too), on its
  * own: the supervisor stopping doesn't cut the pipe.
  *

@@ -20,7 +20,10 @@ vs. DESIGN.md" at the bottom.
 | 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, then live (session 23: re-exec with every zone kept, Meta/Meta+V/OSD/icons after it). Session 23 also framed every overlay (**popup frames**: ctui's border + padding). Session 24 started step 2 (agents): the shared **prompt popup**, **NM's secret agent** and **bluez's pairing agent**, opt-in via `"agents"`, verified against the fakes on a private bus, NM's live too. Session 25: **polkit's authentication agent** (the helper socket spoken in C), verified against a fake polkitd + helper. Session 27 did step 3: the **window list's backend seam** (`windows.c`; KWin script or `wlr-foreign-toplevel-management`, auto-picked), ctrl+Enter placement over **sway's IPC**, verified in a headless sway and labwc and hands-on in a nested sway on DP-1; the manual's "Other compositors" page with keybind snippets. Session 28 did step 4: the **sleep block kept across restarts** (`block.json`, this boot), **idle handling** (`idle.c`: ext-idle-notify, monitors off, suspend, lock before sleep and on lock-session, a fake logind), **session startup** (`ctui-wm-start` + `ctui-wm-session.target`), portals/theming in the manual. Session 29 did step 5: **`make BUS=basu`**
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
-build. See the "Phase 8: ..." sections |
+build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
+back and forth, failed-launch notes over DBus, **`ctui-wm open`**
+(xdg-open's job, `mime.c`), **brightness without powerdevil** (ddcutil,
+backlights through logind). See the "Phase 8: ..." sections |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
 Makefile doesn't link `-lm`, which ctui's border widget has needed
@@ -485,10 +488,11 @@ probably simpler.
 **Non-KDE, non-core dependencies:** kitty (hard, by design).
 libsystemd/sd-bus stays (the user runs systemd), but keep it behind
 `bus.c` so basu (standalone sd-bus, same API; sway/mako use it on
-non-systemd distros) is a build flag away. Replaceable: `notify-send`
-(`run.c`; post to our own server), `xdg-open` (a `mimeapps.list` lookup
-on the apps index), `rsvg-convert` (PNG-only fallback). Optional:
-`curl`, `magick`.
+non-systemd distros) is a build flag away (`make BUS=basu`, session 29).
+Replaceable: `notify-send` (done session 29: `run.c` posts over DBus),
+`xdg-open` (done session 29: `mime.c`, xdg-open only as the fallback),
+`rsvg-convert` (PNG-only fallback). Optional: `curl`, `magick`,
+`ddcutil` (brightness without powerdevil, session 29).
 
 **Order** (triaged session 22: in-place upgrades first, since every later
 item needs live tests and a restart kills the user's terminal zone):
@@ -745,11 +749,14 @@ Session 29 (2026-09-25): phase 8 **step 5** (see "Phase 8: basu"):
 against a local basu build (suite + a headless sway run). Only the build
 and one lookup changed; the installed libsystemd build is unaffected.
 Session 28's install: done by the user, block back after the re-exec
-(confirmed). **Next**: what's left of phase 8:
-a lock screen of our own (plan with the user: PAM, ext-session-lock,
-self-rendering), or the smaller swaps (brightness via DDC/CI, own
-notify-send/xdg-open, `ctui-wm-session plasma` unmasking
-plasma-polkit-agent), or the phase-end bench.
+(confirmed). Committed dc1d5f3. Then the smaller swaps (see "Phase 8:
+smaller swaps"): `ctui-wm-session` hands KDE's agents back and takes
+them again, failed-launch notes over DBus, `ctui-wm open` instead of
+xdg-open, brightness via ddcutil/backlight without powerdevil.
+**Next**: install + reload, the user tries the launcher opening a path
+and a drive's open (both through mime.c now); then a lock screen of our
+own (plan with the user: PAM, ext-session-lock, self-rendering) or the
+phase-end bench.
 
 Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
 (see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on
@@ -2725,6 +2732,51 @@ default under KDE), NM first, then bluez, then polkit.
 - Without systemd also: `ctui-wm run` runs in place (no scope), no
   user unit/`ctui-wm-start`. Documented in compositors.md "Without
   systemd".
+
+### Phase 8: smaller swaps (session 29)
+
+- **`ctui-wm-session` and KDE's agents**: `plasma` turns back on whichever
+  of plasma-polkit-agent (masked), plasma-nm and bluedevil (kded6
+  autoload off) are off, noting them in
+  `$XDG_STATE_HOME/ctui-wm/kde-agents`; `ctui-wm` turns exactly those off
+  again before starting ctui-wm (one polkit agent per session). kded6rc
+  via kwriteconfig6, the running kded6 via busctl
+  (setModuleAutoloading + load/unloadModule, failures ignored). `status`
+  lists them. Tested with stub systemctl/busctl and a scratch
+  XDG_CONFIG_HOME (real kreadconfig6/kwriteconfig6): plasma, plasma
+  again (keeps the note), ctui-wm; read-only `status` against the real
+  system shows all three off.
+- **Failed-launch notes over DBus** (`run.c`): `Notify` through
+  `sd_bus_open_user`, no notify-send; no server: said on stderr.
+  `run_test` now starts a private dbus-daemon with a forked sd-bus fake
+  server.
+- **`src/mime.c`, xdg-open's job**: the type (a URL's scheme -> 
+  `x-scheme-handler/...`, `file:` URLs decoded to paths, directories,
+  globs2 from every data dir: weight, then a case-exact match, then the
+  longest glob, then a parent over its subclass -- the user's own
+  `~/.local/share/mime` ties image/apng with image/png at 50 -- then a
+  UTF-8 sniff), the app (the mime-apps spec: `$desktop-mimeapps.list`
+  and `mimeapps.list` in config then data dirs; Default Applications,
+  Added minus Removed, `mimeinfo.cache`, the entries' `MimeType=` (new
+  field in `apps.c`), parents via `subclasses` + text/plain),
+  `ctui_wm_apps_argv_for()` fills the first `%f %F %u %U` or appends.
+  Used by the launcher's paths (a Terminal=true app in a tab), the
+  devices widget's open, and `ctui-wm open [--print]`. No app: xdg-open.
+  All 10 common types gave the same default as `xdg-mime query default`
+  on the user's machine. `tests/mime_test.c`.
+- **Brightness without powerdevil** (`brightness.c`): 3 s after
+  powerdevil is found missing or leaves, monitors through `ddcutil`
+  children (detect, getvcp, setvcp --noverify; one job at a time on a
+  pipe in the poll loop, output parsed at EOF since the supervisor
+  reaps everything; a set in flight collapses later steps into the
+  latest), backlights from sysfs (re-read every 5 s) set through
+  logind's `session/auto` (resolves from a user service; `self` doesn't).
+  powerdevil appearing stops it. `tests/brightness_test.c` with a fake
+  ddcutil script + backlight dir. Live on a private bus (no powerdevil):
+  both of the user's monitors detected by connector with their real
+  levels, a hub set of DP-1 to its current 70 went out as setvcp.
+  Not done: noticing a monitor's own buttons (no polling of DDC).
+- 937 assertions; the basu build compiles it all too.
 
 ### Session 26: UI pass
 

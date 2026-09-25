@@ -1,11 +1,12 @@
 /* `ctui-wm run`: which endings are worth a note, and real runs against a
- * fake notify-send (a script on $PATH writing its arguments down), with
- * the command's stderr passed on. */
-/* mkdtemp/setenv/dup are POSIX, not C11 */
+ * fake notification server (a child on a private dbus-daemon writing each
+ * Notify down), with the command's stderr passed on. */
+/* mkdtemp/setenv/dup/kill are POSIX, not C11 */
 #define _DEFAULT_SOURCE
 
 #include "run.h"
 
+#include "bus.h"
 #include "ctui.h"
 #include "ctui_test.h"
 
@@ -95,18 +96,76 @@ static int run_sh(const char *name, const char *script, char **notes,
   return rc;
 }
 
-static void test_run(void) {
-  /* the fake notify-send: one line per note, its arguments joined by | */
-  char bin[4200], fake[4300], path[8500];
-  snprintf(bin, sizeof bin, "%s/bin", g_dir);
-  mkdir(bin, 0700);
-  snprintf(fake, sizeof fake, "%s/notify-send", bin);
-  FILE *f = fopen(fake, "w");
-  fprintf(f, "#!/bin/sh\nIFS='|'\necho \"$*\" >> '%s/notes'\n", g_dir);
+/* the fake server's Notify: app|icon|summary|body, one per line */
+static int fake_notify(sd_bus_message *m, void *userdata, sd_bus_error *err) {
+  (void)userdata;
+  (void)err;
+  const char *app, *icon, *summary, *body;
+  uint32_t replaces;
+  sd_bus_message_read(m, "susss", &app, &replaces, &icon, &summary, &body);
+  char path[4200];
+  snprintf(path, sizeof path, "%s/notes", g_dir);
+  FILE *f = fopen(path, "a");
+  fprintf(f, "%s|%s|%s|%s\n", app, icon, summary, body);
   fclose(f);
-  chmod(fake, 0755);
-  snprintf(path, sizeof path, "%s:%s", bin, getenv("PATH"));
-  setenv("PATH", path, 1);
+  return sd_bus_reply_method_return(m, "u", (uint32_t)1);
+}
+
+static const sd_bus_vtable FAKE_VTABLE[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_METHOD("Notify", "susssasa{sv}i", "u", fake_notify, 0),
+    SD_BUS_VTABLE_END};
+
+/* a private dbus-daemon with the fake server on it: the daemon's pid, and
+ * the server's in *server; -1 if there's no dbus-daemon */
+static pid_t fake_bus(pid_t *server) {
+  FILE *p = popen("dbus-daemon --session --fork --print-address=1 "
+                  "--print-pid=1", "r");
+  char addr[1024] = "", pid[64] = "";
+  if (!p || !fgets(addr, sizeof addr, p) || !fgets(pid, sizeof pid, p)) {
+    if (p) {
+      pclose(p);
+    }
+    return -1;
+  }
+  pclose(p);
+  addr[strcspn(addr, "\n")] = '\0';
+  setenv("DBUS_SESSION_BUS_ADDRESS", addr, 1);
+  int ready[2];
+  if (pipe(ready) != 0) {
+    return -1;
+  }
+  *server = fork();
+  if (*server == 0) {
+    sd_bus *bus = NULL;
+    sd_bus_slot *slot = NULL;
+    if (sd_bus_open_user(&bus) < 0 ||
+        sd_bus_add_object_vtable(bus, &slot, "/org/freedesktop/Notifications",
+                                 "org.freedesktop.Notifications", FAKE_VTABLE,
+                                 NULL) < 0 ||
+        sd_bus_request_name(bus, "org.freedesktop.Notifications", 0) < 0) {
+      _exit(1);
+    }
+    if (write(ready[1], "", 1) != 1) {
+      _exit(1);
+    }
+    for (;;) {
+      if (sd_bus_process(bus, NULL) == 0) {
+        sd_bus_wait(bus, UINT64_MAX);
+      }
+    }
+  }
+  char c;
+  close(ready[1]);
+  int ok = read(ready[0], &c, 1) == 1;
+  close(ready[0]);
+  return ok ? (pid_t)atol(pid) : -1;
+}
+
+static void test_run(void) {
+  pid_t server = -1;
+  pid_t daemon = fake_bus(&server);
+  CTUI_TEST_ASSERT(daemon > 0, "a private bus with a fake server");
 
   char *notes, *err;
   int rc = run_sh("fine", "echo chatter >&2", &notes, &err);
@@ -116,7 +175,7 @@ static void test_run(void) {
               &notes, &err);
   CTUI_TEST_ASSERT(rc == 3 && strcmp(err, "one\nfo: not here\n") == 0,
                    "the exit status comes back (%d)", rc);
-  CTUI_TEST_ASSERT(strcmp(notes, "-a|ctui-wm|-i|dialog-error|Failed: fo --x|"
+  CTUI_TEST_ASSERT(strcmp(notes, "ctui-wm|dialog-error|Failed: fo --x|"
                                  "fo: not here\n(exit status 3)\n") == 0,
                    "a quick failure: a note with the last line (%s)", notes);
   rc = run_sh("bg", "sleep 0.3 >/dev/null 2>&1 & exit 4", &notes, &err);
@@ -132,6 +191,20 @@ static void test_run(void) {
   CTUI_TEST_ASSERT(rc == 127, "a missing program: 127");
   char *bad[] = {"--oops", NULL};
   CTUI_TEST_ASSERT(ctui_wm_run_main(1, bad) == 2, "bad arguments: 2");
+
+  if (server > 0) {
+    kill(server, SIGTERM);
+    waitpid(server, NULL, 0);
+  }
+  if (daemon > 0) {
+    kill(daemon, SIGTERM);
+  }
+  /* no server at all: the run still ends, just without a note */
+  unsetenv("DBUS_SESSION_BUS_ADDRESS");
+  setenv("XDG_RUNTIME_DIR", g_dir, 1);
+  rc = run_sh("nobus", "exit 6", &notes, &err);
+  CTUI_TEST_ASSERT(rc == 6 && strstr(err, "no note"),
+                   "no bus: said on stderr (%s)", err);
 }
 
 int main(void) {
