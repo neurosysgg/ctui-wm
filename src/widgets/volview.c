@@ -239,6 +239,61 @@ void ctui_wm_volview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
+/* the level at col on a bar spanning hit's columns, clamped */
+static int bar_value(const CTUI_WM_VOLVIEW *vv, const CTUI_WM_VOLVIEW_HIT *hit,
+                     int col) {
+  int n = hit->col1 - hit->col0;
+  col = col < hit->col0 ? hit->col0 : col >= hit->col1 ? hit->col1 - 1 : col;
+  return n > 1 ? (int)((double)(col - hit->col0) * vv->max / (n - 1) + 0.5)
+               : vv->max;
+}
+
+static void command(const CTUI_WM_VOLVIEW *vv, const char *action, int list,
+                    const char *key, int value, char *out, size_t cap) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_printf(&b,
+                     "{\"cmd\":\"volume\",\"action\":\"%s\",\"kind\":\"%s\","
+                     "\"value\":%d,\"max\":%d,\"key\":",
+                     action, g_kind[list], value, vv->max);
+  ctui_wm_json_quote(&b, key);
+  ctui_wm_buf_add(&b, "}", 1);
+  snprintf(out, cap, "%s", b.s);
+  free(b.s);
+}
+
+int ctui_wm_volview_drag(CTUI_WM_VOLVIEW *vv, int action, int row, int col,
+                         char *out, size_t cap) {
+  if (action == CTUI_MOUSE_PRESS) {
+    free(vv->drag_key);
+    vv->drag_key = NULL;
+    for (int h = 0; h < vv->hit_count; h++) {
+      const CTUI_WM_VOLVIEW_HIT *hit = &vv->hits[h];
+      if (hit->what == CTUI_WM_VOLVIEW_BAR && row == hit->row &&
+          col >= hit->col0 && col < hit->col1) {
+        vv->drag = *hit;
+        vv->drag_key = strdup(vv->lists[hit->list].items[hit->item].key);
+        vv->drag_value = bar_value(vv, hit, col);
+      }
+    }
+    return 0;
+  }
+  if (action == CTUI_MOUSE_RELEASE) {
+    free(vv->drag_key);
+    vv->drag_key = NULL;
+    return 0;
+  }
+  if (action != CTUI_MOUSE_MOTION || !vv->drag_key) {
+    return 0;
+  }
+  int value = bar_value(vv, &vv->drag, col);
+  if (value == vv->drag_value) {
+    return 0;
+  }
+  vv->drag_value = value;
+  command(vv, "set", vv->drag.list, vv->drag_key, value, out, cap);
+  return 1;
+}
+
 int ctui_wm_volview_mouse(const CTUI_WM_VOLVIEW *vv, int row, int col,
                           int button, int wheel, char *out, size_t cap) {
   for (int h = 0; h < vv->hit_count; h++) {
@@ -257,8 +312,7 @@ int ctui_wm_volview_mouse(const CTUI_WM_VOLVIEW *vv, int row, int col,
       action = "mute";
     } else if (button == 0 && hit->what == CTUI_WM_VOLVIEW_BAR) {
       action = "set";
-      int n = hit->col1 - hit->col0;
-      value = (int)((double)(col - hit->col0) * vv->max / (n - 1) + 0.5);
+      value = bar_value(vv, hit, col);
     } else if (button == 0 && hit->what == CTUI_WM_VOLVIEW_CYCLE) {
       action = "default";
       key = list->items[(hit->item + 1) % list->count].key;
@@ -266,15 +320,7 @@ int ctui_wm_volview_mouse(const CTUI_WM_VOLVIEW *vv, int row, int col,
       /* a left click on the rest of the entry: try the next hit */
       continue;
     }
-    CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b,
-                       "{\"cmd\":\"volume\",\"action\":\"%s\",\"kind\":\"%s\","
-                       "\"value\":%d,\"max\":%d,\"key\":",
-                       action, g_kind[hit->list], value, vv->max);
-    ctui_wm_json_quote(&b, key);
-    ctui_wm_buf_add(&b, "}", 1);
-    snprintf(out, cap, "%s", b.s);
-    free(b.s);
+    command(vv, action, hit->list, key, value, out, cap);
     return 1;
   }
   return 0;
@@ -283,6 +329,16 @@ int ctui_wm_volview_mouse(const CTUI_WM_VOLVIEW *vv, int row, int col,
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_VOLVIEW *vv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  char cmd[1024];
+  /* a drag follows the pointer outside the widget too */
+  if ((m->button == 0 &&
+       (m->action == CTUI_MOUSE_PRESS || m->action == CTUI_MOUSE_MOTION)) ||
+      m->action == CTUI_MOUSE_RELEASE) {
+    if (ctui_wm_volview_drag(vv, m->action, m->row - self->y,
+                             m->col - self->x, cmd, sizeof cmd)) {
+      ctui_wm_hubconn_send(&vv->conn, cmd);
+    }
+  }
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
@@ -292,7 +348,6 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (!wheel && m->action != CTUI_MOUSE_PRESS) {
     return 0;
   }
-  char cmd[1024];
   if (ctui_wm_volview_mouse(vv, m->row - self->y, m->col - self->x, m->button,
                             wheel, cmd, sizeof cmd)) {
     ctui_wm_hubconn_send(&vv->conn, cmd);
@@ -313,7 +368,7 @@ void ctui_wm_volview_setup(CTUI_WIDGET *self) {
   CTUI_WM_VOLVIEW *vv = self->widget_data;
   vv->conn = (CTUI_WM_HUBCONN){
       .role = "volume", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_DRAG);
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_wm_hubconn_start(&vv->conn);
 }

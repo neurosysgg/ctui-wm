@@ -753,8 +753,9 @@ Session 28's install: done by the user, block back after the re-exec
 smaller swaps"): `ctui-wm-session` hands KDE's agents back and takes
 them again, failed-launch notes over DBus, `ctui-wm open` instead of
 xdg-open, brightness via ddcutil/backlight without powerdevil.
-**Next**: install + reload, the user tries the launcher opening a path
-and a drive's open (both through mime.c now); then a lock screen of our
+Confirmed live by the user (launcher path, drive open), committed
+ef0dd8d. Then dragging the sliders (see "Session 29: dragging the
+sliders"), confirmed live by the user. **Next**: a lock screen of our
 own (plan with the user: PAM, ext-session-lock, self-rendering) or the
 phase-end bench.
 
@@ -2777,6 +2778,22 @@ default under KDE), NM first, then bluez, then polkit.
   levels, a hub set of DP-1 to its current 70 went out as setvcp.
   Not done: noticing a monitor's own buttons (no polling of DDC).
 - 937 assertions; the basu build compiles it all too.
+
+### Session 29: dragging the sliders
+
+- The user asked for click+drag on the volume and brightness bars.
+  ctui (399002f, pushed): `ctui_mouse_enable()` takes
+  `CTUI_MOUSE_TRACK_DRAG` (1002: motion only while a button is held; 0/1
+  unchanged), and only ever raises the terminal's single tracking mode
+  (a later lower call used to be able to narrow it). ctui-mus doesn't
+  call it; a scratch build against the new ctui is clean.
+- volview/batview: a left press on a bar remembers the bar's columns and
+  target (`drag`, `drag_key`/`drag_display`); motion with the left
+  button maps the column (clamped, any row, even outside the widget) to
+  a level and sends a `set` when it changed; release ends it. The
+  stores already apply a set at once and coalesce the backend calls
+  (pactl queue, ddcutil want), so the widgets only send. Tests in
+  `volume_test`/`battery_test`. 945 assertions.
 
 ### Session 26: UI pass
 

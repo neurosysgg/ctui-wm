@@ -274,7 +274,8 @@ pulse modules (loopbacks, combine sinks) are left out. Needs
 | `mute_fg` | color | `red` | muted entries |
 
 Mouse: the wheel over an entry changes its volume by `step` (up =
-louder). A left click on the bar sets the volume to that point. A left
+louder). A left click on the bar sets the volume to that point; hold
+the button and drag to slide it (the pointer can leave the row). A left
 click on the glyph, or a middle click anywhere on the entry, toggles
 mute. A left click on a device's name makes the next device of that kind
 the default (only shown as clickable when there is another). In the
@@ -354,7 +355,8 @@ Mouse (left button): a click on a profile switches to it. A click on the
 block switch holds or drops a "block sleep and screen locking" with
 powerdevil (logind off KDE); it stays on across restarts of ctui-wm until
 switched off or the machine reboots. On a brightness row the
-wheel steps it by `step` (up = brighter) and a click on the bar sets it.
+wheel steps it by `step` (up = brighter) and a click on the bar sets it
+(or drag along it).
 In one row, a left click opens the popup (see
 [Common rules](#common-rules)).
 

@@ -14,7 +14,8 @@
  *    "application · media"), then 🔊 ━━━━━━──── 45%.
  *  - 1 row: the devices only, as "🔊 45%  🎤 30%" (a top bar).
  * Mouse: the wheel changes the volume under it by "step" % (at most
- * "max" %), a click on the bar sets it, a click on the glyph or a middle
+ * "max" %), a click on the bar sets it (and dragging from there keeps
+ * setting it, anywhere along the bar's columns), a click on the glyph or a middle
  * click anywhere mutes, and a click on a device's name makes the next
  * device of that kind the default. */
 
@@ -62,6 +63,11 @@ typedef struct {
 
   CTUI_WM_VOLVIEW_HIT hits[CTUI_WM_VOLVIEW_MAX_HITS];
   int hit_count;
+  /* a drag from a left press on a bar: that bar's span, its item's key
+   * (NULL: none going), the last value sent */
+  CTUI_WM_VOLVIEW_HIT drag;
+  char *drag_key;
+  int drag_value;
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_VOLVIEW;
 
@@ -79,6 +85,13 @@ void ctui_wm_volview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
  * ignored), 0 for a click. */
 int ctui_wm_volview_mouse(const CTUI_WM_VOLVIEW *vv, int row, int col,
                           int button, int wheel, char *out, size_t cap);
+
+/* a drag on a bar: CTUI_MOUSE_PRESS starts one if (row, col) is on a bar,
+ * CTUI_MOUSE_MOTION (the left button held) sets the level under col,
+ * clamped to the bar, whatever the row; CTUI_MOUSE_RELEASE ends it. 1 and
+ * the hub command in out when the level changed, else 0. */
+int ctui_wm_volview_drag(CTUI_WM_VOLVIEW *vv, int action, int row, int col,
+                         char *out, size_t cap);
 
 /* registers the hub connection and mouse handling; run after
  * ctui_app_init() (ctui_wm_after_init()) */

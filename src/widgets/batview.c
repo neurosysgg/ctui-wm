@@ -331,6 +331,52 @@ void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
+/* the level at col on a bar spanning hit's columns, clamped */
+static int bar_value(const CTUI_WM_BATVIEW_HIT *hit, int col) {
+  int n = hit->col1 - hit->col0;
+  col = col < hit->col0 ? hit->col0 : col >= hit->col1 ? hit->col1 - 1 : col;
+  return n > 1 ? (int)((double)(col - hit->col0) * 100 / (n - 1) + 0.5) : 100;
+}
+
+int ctui_wm_batview_drag(CTUI_WM_BATVIEW *bv, int action, int row, int col,
+                         char *out, size_t cap) {
+  if (action == CTUI_MOUSE_PRESS) {
+    free(bv->drag_display);
+    bv->drag_display = NULL;
+    for (int h = 0; h < bv->hit_count; h++) {
+      const CTUI_WM_BATVIEW_HIT *hit = &bv->hits[h];
+      if (hit->what == CTUI_WM_BATVIEW_DISPLAY_BAR && row == hit->row &&
+          col >= hit->col0 && col < hit->col1) {
+        bv->drag = *hit;
+        bv->drag_display = strdup(bv->displays[hit->index].name);
+        bv->drag_value = bar_value(hit, col);
+      }
+    }
+    return 0;
+  }
+  if (action == CTUI_MOUSE_RELEASE) {
+    free(bv->drag_display);
+    bv->drag_display = NULL;
+    return 0;
+  }
+  if (action != CTUI_MOUSE_MOTION || !bv->drag_display) {
+    return 0;
+  }
+  int value = bar_value(&bv->drag, col);
+  if (value == bv->drag_value) {
+    return 0;
+  }
+  bv->drag_value = value;
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_printf(&b, "{\"cmd\":\"battery\",\"action\":\"brightness\","
+                         "\"display\":");
+  ctui_wm_json_quote(&b, bv->drag_display);
+  ctui_wm_buf_printf(&b, ",\"value\":%d}", value);
+  snprintf(out, cap, "%s", b.s);
+  free(b.s);
+  return 1;
+}
+
 int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
                           int wheel, char *out, size_t cap) {
   for (int h = 0; h < bv->hit_count; h++) {
@@ -351,11 +397,7 @@ int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
       if (wheel) {
         ctui_wm_buf_printf(&b, ",\"delta\":%d}", wheel * bv->step);
       } else {
-        int n = hit->col1 - hit->col0;
-        ctui_wm_buf_printf(
-            &b, ",\"value\":%d}",
-            n > 1 ? (int)((double)(col - hit->col0) * 100 / (n - 1) + 0.5)
-                  : 100);
+        ctui_wm_buf_printf(&b, ",\"value\":%d}", bar_value(hit, col));
       }
     } else if (is_display) {
       /* a click on the rest of the row: try the next hit */
@@ -386,6 +428,16 @@ int ctui_wm_batview_click(const CTUI_WM_BATVIEW *bv, int row, int col,
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_BATVIEW *bv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  char cmd[256];
+  /* a drag follows the pointer outside the widget too */
+  if ((m->button == 0 &&
+       (m->action == CTUI_MOUSE_PRESS || m->action == CTUI_MOUSE_MOTION)) ||
+      m->action == CTUI_MOUSE_RELEASE) {
+    if (ctui_wm_batview_drag(bv, m->action, m->row - self->y,
+                             m->col - self->x, cmd, sizeof cmd)) {
+      ctui_wm_hubconn_send(&bv->conn, cmd);
+    }
+  }
   int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? 1
               : m->action == CTUI_MOUSE_SCROLL_DOWN ? -1
                                                     : 0;
@@ -393,7 +445,6 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       (!wheel && (m->action != CTUI_MOUSE_PRESS || m->button != 0))) {
     return 0;
   }
-  char cmd[256];
   if (ctui_wm_batview_mouse(bv, m->row - self->y, m->col - self->x, wheel, cmd,
                             sizeof cmd)) {
     ctui_wm_hubconn_send(&bv->conn, cmd);
@@ -414,7 +465,7 @@ void ctui_wm_batview_setup(CTUI_WIDGET *self) {
   CTUI_WM_BATVIEW *bv = self->widget_data;
   bv->conn = (CTUI_WM_HUBCONN){
       .role = "battery", .widget = self, .on_message = on_message};
-  ctui_mouse_enable(0);
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_DRAG);
   ctui_event_register("input", CTUI_MOUSE_EVENT, self, handle_mouse);
   ctui_wm_hubconn_start(&bv->conn);
 }

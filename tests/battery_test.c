@@ -352,6 +352,36 @@ int main(void) {
   CTUI_TEST_ASSERT(!ctui_wm_batview_mouse(&bv, 2, 3, 0, cmd, sizeof cmd) &&
                        !ctui_wm_batview_mouse(&bv, 0, 0, 1, cmd, sizeof cmd),
                    "a click on the name, the wheel on a profile: nothing");
+  /* a drag: pressed on the bar (cols 16..34), then moved, off it too */
+  CTUI_TEST_ASSERT(!ctui_wm_batview_drag(&bv, CTUI_MOUSE_PRESS, 2, 25, cmd,
+                                         sizeof cmd) &&
+                       !ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 25,
+                                             cmd, sizeof cmd),
+                   "a press starts a drag; no move, nothing to send");
+  CTUI_TEST_ASSERT(ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 5, 30, cmd,
+                                        sizeof cmd) &&
+                       strcmp(cmd, "{\"cmd\":\"battery\",\"action\":"
+                                   "\"brightness\",\"display\":\"display1\","
+                                   "\"value\":78}") == 0,
+                   "a move sets the level under it, whatever the row (%s)",
+                   cmd);
+  CTUI_TEST_ASSERT(ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 60, cmd,
+                                        sizeof cmd) &&
+                       strstr(cmd, "\"value\":100}") &&
+                       !ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 70,
+                                             cmd, sizeof cmd) &&
+                       ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, -3,
+                                            cmd, sizeof cmd) &&
+                       strstr(cmd, "\"value\":0}"),
+                   "past its ends: clamped, and only sent once");
+  ctui_wm_batview_drag(&bv, CTUI_MOUSE_RELEASE, 2, 20, cmd, sizeof cmd);
+  CTUI_TEST_ASSERT(!ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 25, cmd,
+                                         sizeof cmd),
+                   "released: moves do nothing");
+  ctui_wm_batview_drag(&bv, CTUI_MOUSE_PRESS, 2, 3, cmd, sizeof cmd);
+  CTUI_TEST_ASSERT(!ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 25, cmd,
+                                         sizeof cmd),
+                   "a press on the name starts no drag");
 
   /* no profile daemon, no batteries */
   ctui_wm_battery_free(&b);

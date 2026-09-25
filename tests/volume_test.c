@@ -248,6 +248,25 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_volview_mouse(&vv, 1, 24, 0, 0, cmd, sizeof cmd) &&
                        strstr(cmd, "\"value\":100,"),
                    "... its last one max");
+  /* a drag on the output's bar (cols 3..24, 22 cells) */
+  ctui_wm_volview_drag(&vv, CTUI_MOUSE_PRESS, 1, 3, cmd, sizeof cmd);
+  CTUI_TEST_ASSERT(ctui_wm_volview_drag(&vv, CTUI_MOUSE_MOTION, 0, 14, cmd,
+                                        sizeof cmd) &&
+                       strstr(cmd, "\"action\":\"set\",\"kind\":\"sink\","
+                                   "\"value\":52,") &&
+                       strstr(cmd, "\"key\":\"alsa_output.scarlett\""),
+                   "a drag sets the level under the pointer, off the row "
+                   "too (%s)", cmd);
+  CTUI_TEST_ASSERT(ctui_wm_volview_drag(&vv, CTUI_MOUSE_MOTION, 1, 99, cmd,
+                                        sizeof cmd) &&
+                       strstr(cmd, "\"value\":100,") &&
+                       !ctui_wm_volview_drag(&vv, CTUI_MOUSE_MOTION, 1, 40,
+                                             cmd, sizeof cmd),
+                   "clamped to the bar's end, sent once");
+  ctui_wm_volview_drag(&vv, CTUI_MOUSE_RELEASE, 1, 40, cmd, sizeof cmd);
+  CTUI_TEST_ASSERT(!ctui_wm_volview_drag(&vv, CTUI_MOUSE_MOTION, 1, 5, cmd,
+                                         sizeof cmd),
+                   "released: nothing");
   CTUI_TEST_ASSERT(ctui_wm_volview_mouse(&vv, 0, 2, 0, 0, cmd, sizeof cmd) &&
                        strstr(cmd, "\"action\":\"default\"") &&
                        strstr(cmd, "\"key\":\"openwave_personal_mix\""),

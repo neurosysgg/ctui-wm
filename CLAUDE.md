@@ -66,8 +66,8 @@ make clean && make BUS=basu            # sd-bus from basu, no libsystemd (PLAN.m
   (starts its own supervisor on DP-1, ~1 min quick / ~5 min full).
   Re-run the full bench at the end of every phase, append with
   `--log`, and compare phases with `show`.
-- ctui itself: `make test` in `../ctui` (the checkout you change; 248 assertions across 14
-  suites as of 2026-09-24).
+- ctui itself: `make test` in `../ctui` (the checkout you change; 254 assertions across 14
+  suites as of 2026-09-25).
 
 ## Shell gotchas (zsh, seen in practice)
 
