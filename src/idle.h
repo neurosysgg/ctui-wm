@@ -1,11 +1,11 @@
 #ifndef CTUI_WM_IDLE_H
 #define CTUI_WM_IDLE_H
 
+#include "bus.h"
 #include "config.h"
 
 #include <poll.h>
 #include <sys/types.h>
-#include <systemd/sd-bus.h>
 
 /* What an idle session does, off KDE (powerdevil does it there; swayidle
  * elsewhere, which this replaces): run by the supervisor on a Wayland

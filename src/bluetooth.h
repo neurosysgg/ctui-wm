@@ -1,9 +1,8 @@
 #ifndef CTUI_WM_BLUETOOTH_H
 #define CTUI_WM_BLUETOOTH_H
 
+#include "bus.h"
 #include "json.h"
-
-#include <systemd/sd-bus.h>
 
 /* Bluetooth, followed by the supervisor through bluez on the system bus:
  * the adapter (on/off, discovering), the paired devices (connected or not,

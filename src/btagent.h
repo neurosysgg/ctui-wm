@@ -1,10 +1,10 @@
 #ifndef CTUI_WM_BTAGENT_H
 #define CTUI_WM_BTAGENT_H
 
+#include "bus.h"
 #include "prompt.h"
 
 #include <stdint.h>
-#include <systemd/sd-bus.h>
 
 /* bluez's pairing agent (bluedevil's job under KDE): bluetoothd calls the
  * default agent when pairing needs the user -- a PIN or passkey to enter,

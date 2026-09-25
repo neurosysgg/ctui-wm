@@ -5,7 +5,19 @@ ifeq ($(wildcard $(CTUI_DIR)/src/ctui.h),)
 $(error $(CTUI_DIR)/ is empty: run `git submodule update --init`)
 endif
 CFLAGS = -Wall -Wextra -std=c11 -I$(CTUI_DIR)/src -Isrc -Igen -g
-LDLIBS = -lm -lsystemd -lwayland-client
+LDLIBS = -lm -lwayland-client
+
+# sd-bus: libsystemd, or `make BUS=basu` for basu (sd-bus without systemd,
+# src/bus.h). `make clean` when switching: the objects don't track it.
+BUS ?= systemd
+ifeq ($(BUS),basu)
+CFLAGS += -DCTUI_WM_BASU $(shell pkg-config --cflags basu)
+LDLIBS += $(shell pkg-config --libs basu)
+else ifeq ($(BUS),systemd)
+LDLIBS += -lsystemd
+else
+$(error BUS=$(BUS): systemd or basu)
+endif
 
 # Wayland protocol glue, generated: the clipboard's ext-data-control-v1,
 # the outputs' xdg-output, idle's ext-idle-notify, and (not in

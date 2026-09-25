@@ -14,7 +14,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <systemd/sd-login.h>
 #include <time.h>
 #include <unistd.h>
 #include <wayland-client.h>
@@ -484,8 +483,7 @@ static int bus_open(CTUI_WM_IDLE *w, sd_bus *bus) {
   /* the graphical session of ours: the supervisor itself may run outside
    * it (a systemd user service) */
   char *session = NULL;
-  if (sd_pid_get_session(0, &session) < 0 &&
-      sd_uid_get_display(getuid(), &session) < 0) {
+  if (ctui_wm_bus_login_session(bus, &session) < 0) {
     ctui_log(E_WRN, "[CTUI_WM:IDLE] - no logind session: `loginctl "
                     "lock-session` won't lock\n");
     return 0;

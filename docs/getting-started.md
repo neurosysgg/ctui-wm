@@ -12,7 +12,9 @@ To make ctui-wm your desktop shell for good, see
   the window list, window placement and brightness go through KDE
   services.
 - libsystemd (sd-bus) and libwayland-client. Building also needs
-  `wayland-scanner` and wayland-protocols.
+  `wayland-scanner` and wayland-protocols. Without systemd, basu stands
+  in for libsystemd: `make BUS=basu` (see "Without systemd" in
+  compositors.md).
 - Optional, per feature: `pactl` (volume), `curl` (weather),
   `rsvg-convert` (SVG icons), `magick` (non-PNG pictures
   in `art`), `zsh` (launcher argument completion), `notify-send` (notes

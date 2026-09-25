@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_PLASMA_H
 #define CTUI_WM_PLASMA_H
 
-#include <systemd/sd-bus.h>
+#include "bus.h"
 
 /* Standing in for plasmashell while it isn't running (its unit stopped or
  * masked, PLAN.md phase 7). KDE keeps calling plasmashell's bus name,

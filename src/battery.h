@@ -2,9 +2,8 @@
 #define CTUI_WM_BATTERY_H
 
 #include "brightness.h"
+#include "bus.h"
 #include "json.h"
-
-#include <systemd/sd-bus.h>
 
 /* Batteries and the power profile, followed by the supervisor on the
  * system bus: every device UPower reports a battery for (the laptop's own,

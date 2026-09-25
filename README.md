@@ -26,7 +26,8 @@ pairing and polkit authentication (opt-in agents).
 Once plasmashell is stopped, it takes over plasmashell's Meta,
 Alt+F1 and Meta+V shortcuts.
 
-Needs kitty, KWin, libsystemd (sd-bus), libwayland-client (plus
+Needs kitty, KWin, libsystemd (sd-bus; or basu with `make BUS=basu`),
+libwayland-client (plus
 `wayland-scanner` and wayland-protocols to build) and ctui, vendored as
 the `ctui/` submodule (`git clone --recursive`, or `git submodule update
 --init`). Optional: `pactl`, `curl`, `rsvg-convert` (SVG icons),
@@ -104,7 +105,8 @@ step, not a current requirement.
 - `src/kittyctl.c`: kitty remote-control client (the wire protocol, in C)
 - `src/mux.c`: the terminal multiplexer's model (from kitty's `ls`) and
   actions; `src/widgets/tabstrip.c` is its tab strip
-- `src/bus.c`: sd-bus glue for the supervisor's poll loop
+- `src/bus.c`: sd-bus glue for the supervisor's poll loop; `src/bus.h`
+  is where sd-bus comes from (libsystemd, or basu with `make BUS=basu`)
 - `src/notify.c`: the notification store and its DBus server;
   `src/widgets/notelist.c` shows it (history widget and popup)
 - `src/windows.c`: the window list's store and its backend seam;

@@ -1,12 +1,12 @@
 #ifndef CTUI_WM_PKAGENT_H
 #define CTUI_WM_PKAGENT_H
 
+#include "bus.h"
 #include "prompt.h"
 
 #include <poll.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <systemd/sd-bus.h>
 
 /* polkit's authentication agent (polkit-kde-agent's job under KDE): when
  * something asks polkitd for an action that needs the user to prove who

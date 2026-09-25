@@ -1,10 +1,10 @@
 #ifndef CTUI_WM_CLIPBOARD_H
 #define CTUI_WM_CLIPBOARD_H
 
+#include "bus.h"
 #include "json.h"
 
 #include <stddef.h>
-#include <systemd/sd-bus.h>
 
 /* Clipboard history, klipper's job in Plasma 6: every text that becomes
  * the clipboard's content, newest first, deduplicated (copying something

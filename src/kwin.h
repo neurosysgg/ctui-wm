@@ -1,9 +1,8 @@
 #ifndef CTUI_WM_KWIN_H
 #define CTUI_WM_KWIN_H
 
+#include "bus.h"
 #include "windows.h"
-
-#include <systemd/sd-bus.h>
 
 /* The KWin backend of the window list (windows.h). Wayland's
  * foreign-toplevel protocols are privileged on KWin, so this goes through

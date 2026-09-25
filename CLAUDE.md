@@ -34,6 +34,7 @@ Differences specific to this repo:
 ```sh
 make                                   # ctui-wm (compiles ctui/ sources in)
 make test                              # tests/*.c via ctui/tools/ctui_test.h
+make clean && make BUS=basu            # sd-bus from basu, no libsystemd (PLAN.md "Phase 8: basu")
 ./ctui-wm check -c config.example.json # validate config, print panel argv
 ```
 

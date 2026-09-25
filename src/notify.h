@@ -1,9 +1,9 @@
 #ifndef CTUI_WM_NOTIFY_H
 #define CTUI_WM_NOTIFY_H
 
+#include "bus.h"
 #include "json.h"
 
-#include <systemd/sd-bus.h>
 #include <time.h>
 
 /* The notification server (org.freedesktop.Notifications, spec 1.2), run

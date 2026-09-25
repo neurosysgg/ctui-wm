@@ -14,7 +14,6 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/un.h>
-#include <systemd/sd-login.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -697,8 +696,7 @@ int ctui_wm_pkagent_start(CTUI_WM_PKAGENT *a, sd_bus *bus,
   /* this process's session, or (a user service is in none) the user's
    * graphical one: what polkitd will find for us */
   char *session = NULL;
-  if (sd_pid_get_session(0, &session) < 0 &&
-      sd_uid_get_display(getuid(), &session) < 0) {
+  if (ctui_wm_bus_login_session(bus, &session) < 0) {
     ctui_log(E_ERR, "[CTUI_WM:PKAGENT] - no login session to register for\n");
     return -1;
   }

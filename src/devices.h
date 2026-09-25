@@ -1,10 +1,10 @@
 #ifndef CTUI_WM_DEVICES_H
 #define CTUI_WM_DEVICES_H
 
+#include "bus.h"
 #include "json.h"
 
 #include <stdint.h>
-#include <systemd/sd-bus.h>
 
 /* Disks and devices (Plasma's device notifier), followed by the supervisor
  * through UDisks2 on the system bus: the filesystems on removable drives

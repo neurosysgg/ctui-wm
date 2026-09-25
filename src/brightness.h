@@ -1,9 +1,8 @@
 #ifndef CTUI_WM_BRIGHTNESS_H
 #define CTUI_WM_BRIGHTNESS_H
 
+#include "bus.h"
 #include "json.h"
-
-#include <systemd/sd-bus.h>
 
 /* Monitor brightness, the way Plasma's brightness sliders do it:
  * powerdevil's org.kde.ScreenBrightness on the session bus, one object per

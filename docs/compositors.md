@@ -90,6 +90,26 @@ Without systemd, or to keep it simple: `exec ctui-wm` in the compositor's
 config runs the supervisor directly (no autostart apps, no restart on a
 crash).
 
+### Without systemd
+
+ctui-wm talks DBus through sd-bus. On a distro without systemd (and so
+without libsystemd), build it against [basu](https://git.sr.ht/~emersion/basu),
+sd-bus on its own, as sway and mako do:
+
+```sh
+make clean && make BUS=basu    # finds basu through pkg-config
+```
+
+What changes: the login session (for `"idle"`'s lock-session and the
+polkit agent) is asked of logind over DBus instead of read by sd-login,
+so it needs a logind on the system bus (elogind is one; without one,
+`"idle"` still locks on its timeouts but not on `loginctl
+lock-session`, and the polkit agent doesn't start). Secrets handed to
+NetworkManager aren't wiped from memory when the message is freed (basu
+predates that). `ctui-wm run` runs apps where it is instead of in a
+systemd scope, and `ctui-wm-start`/the user unit don't apply: start
+`ctui-wm` from the compositor's config.
+
 ## Idle and locking
 
 Off KDE nothing locks the screen or turns the monitors off unless

@@ -6,7 +6,9 @@ Owns org.freedesktop.login1 on $DBUS_SESSION_BUS_ADDRESS (use a
 `dbus-run-session` bus and CTUI_WM_SYSTEM_BUS=session -- see PLAN.md):
 the Manager's Inhibit (the fd handed out is a pipe; it notices when the
 caller closes it), Suspend (only printed), GetSession (any id answers
-with one session object), BlockInhibited (Properties.Get), and the
+with one session object), GetSessionByPID (that session, Id "fake": what
+a `make BUS=basu` build asks instead of sd-login), BlockInhibited
+(Properties.Get), and the
 PrepareForSleep and Session.Lock signals. Prints every call.
 
   SIGUSR1  go to "sleep": PrepareForSleep(true), wait up to 5 s for every
@@ -50,6 +52,13 @@ class Session(dbus.service.Object):
     def Lock(self):
         log("signal Lock")
 
+    @dbus.service.method(PROPS, in_signature="ss", out_signature="v")
+    def Get(self, iface, name):
+        log("Session Get", name)
+        if name == "Id":
+            return dbus.String("fake", variant_level=1)
+        raise dbus.exceptions.DBusException("no such property " + name)
+
 
 class Manager(dbus.service.Object):
     def __init__(self, bus):
@@ -88,6 +97,11 @@ class Manager(dbus.service.Object):
     @dbus.service.method(MANAGER, in_signature="s", out_signature="o")
     def GetSession(self, sid):
         log("GetSession", sid)
+        return dbus.ObjectPath(SESSION_PATH)
+
+    @dbus.service.method(MANAGER, in_signature="u", out_signature="o")
+    def GetSessionByPID(self, pid):
+        log("GetSessionByPID", pid)
         return dbus.ObjectPath(SESSION_PATH)
 
     @dbus.service.method(PROPS, in_signature="ss", out_signature="v")
