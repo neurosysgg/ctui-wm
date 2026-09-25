@@ -3,7 +3,8 @@
 Read `PLAN.md` first: goal, recon findings, architecture, phase status,
 and the **Handoff** section at the bottom with the concrete next steps.
 `README.md` covers building/running; `DESIGN.md` is the original
-(partly superseded) design log.
+(partly superseded) design log; `STACK.md` is the own-GUI-stack study
+(compositor, frames, TUI apps: where this is heading after phase 9).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,

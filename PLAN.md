@@ -18,7 +18,7 @@ vs. DESIGN.md" at the bottom.
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
 | 8 de-KDE | **done** (sessions 22-30, 2026-09-24/25): in-place upgrades (re-exec keeping every zone), outputs over Wayland + hotplug, own icon lookup, logind sleep block, automount, OSD triggers; agents (NM secrets, bluez pairing, polkit) behind a shared prompt popup; the window list's kwin|wlr backend seam + sway placement; idle handling, session startup, portal/theming notes; `make BUS=basu`; the smaller swaps (`ctui-wm open`, brightness without powerdevil, notes over DBus); **a lock screen of our own** (`ctui-wm lock`, ext-session-lock, PAM) as the first **plugin**. Phase bench headless (`memprobe bench --headless`): no regression. See "Phase 8: wrap-up" |
-| 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Open: step 1 (the audio visualizer plugin, with the widget slot) and step 3 (the own-compositor study, where step 2 points) |
+| 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Open: step 1 (the audio visualizer plugin, with the widget slot) |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -675,6 +675,42 @@ after a switch (plasma-workspace carries the running session); apps
 (kate, okular, gwenview, ark, spectacle, ...) are the user's call either
 way.
 
+### Phase 9 step 3: the compositor study (session 31)
+
+The user widened it: "rolling our own usermode GUI stack" (compositor,
+bar, kitty, frames for GUI windows like Zen), every piece surveyed with
+its cost and whether DIY fits a quirky-opinionated side project, plus the
+secondary idea of our own TUI apps. Written up in **`STACK.md`** (planning
+only, no code). The gist:
+
+- Ours to build (weekends to weeks each): window management (zones as
+  real tiling), keybinds, frames, greeter, session glue, settings pages,
+  the TUI apps. Borrowed for good: renderer/KMS/HDR (wlroots), Xwayland's
+  X11 WM, screen capture, secrets, IME, a11y, terminal emulation (kitty).
+- river 0.4 (in Arch, 0.4.8) splits compositor and WM with a stable
+  protocol (`river-window-management-v1`): the WM is a client that sizes,
+  places, stacks, focuses and **decorates** windows and owns keybinds.
+  Recommended over writing a compositor; own compositor (dwl-sized, on
+  wlroots 0.20) only if river gets in the way.
+- The veto: HDMI-A-1 (4K@240 HDR, scale 1.45) on NVIDIA. KWin 6.7 is
+  clearly ahead on HDR; wlroots HDR needs the "experimental" Vulkan
+  renderer, and HDR on NVIDIA/river is unverified.
+- Path: stage 0 a river (or sway+Vulkan) login session, measured with
+  the user (HDR, 240 Hz, scale, Steam, looking-glass, OBS, Zen) ->
+  go/no-go; stage 1 `"windows": {"backend": "river"}` + frames drawn
+  with `raster.c`; stage 2 widget zones without kitty (optional, any
+  compositor); stage 3 own compositor only if needed.
+- TUI apps: a file manager first (`ctui-wm files`, termfilechooser
+  chooser mode, FileManager1, thumbnails via kitty placeholders, trash,
+  kitty's OSC 72 drag and drop), needing ctui text input / table / modal
+  / text viewer widgets. Launch btop, neovim, aerc rather than rewrite.
+
+Found live: Zen is native Wayland with KWin-drawn frames
+(`browser.tabs.inTitlebar = 0`) and on ksmserver's XSMP session restore;
+KWin 6.7.5 advertises no screencopy, gamma, output-management or
+foreign-toplevel to clients; headless sway's Vulkan renderer starts on
+this GPU.
+
 ## Decisions log
 
 - 2026-09-23: top panel and dock are **separate zones**, not folded
@@ -942,6 +978,13 @@ test-bus leak fixed. **Next** (new sessions, the user's plan): step 3,
 the compositor study, and step 1, the visualizer (vendor c-µdsp, decide
 the widget slot's config shape). `make install` first puts the new
 `ctui-wm-session` (trim) in ~/.local/bin.
+
+Session 31 (2026-09-25): phase 9 step 3, the compositor study, widened
+by the user to the whole own-GUI-stack question plus TUI apps: `STACK.md`
+(see "Phase 9 step 3"). **Next** (the user's pick): stage 0 of STACK.md's
+path (a river/sway login session, measured with the user; needs them at
+the machine, HDR on the main monitor), the TUI file manager, or step 1,
+the visualizer.
 
 Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
 (see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on
