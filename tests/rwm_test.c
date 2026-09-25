@@ -107,6 +107,9 @@ static void test_rules(void) {
     taps += r.keys[i].tap && r.keys[i].action == CTUI_WM_RWM_LAUNCHER;
   }
   CTUI_TEST_ASSERT(taps == 1, "and a Super tap the launcher");
+  k = find_key(&r, CTUI_WM_RWM_SUPER | CTUI_WM_RWM_SHIFT, XKB_KEY_l);
+  CTUI_TEST_ASSERT(k && k->action == CTUI_WM_RWM_LAYOUT,
+                   "super+shift+l the layout editor");
   ctui_wm_rwm_rules_free(&r);
 
   CTUI_WM_CONFIG *cfg = load(

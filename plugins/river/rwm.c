@@ -1248,6 +1248,9 @@ static void seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
   case CTUI_WM_RWM_EXIT:
     river_window_manager_v1_exit_session(r->wm);
     break;
+  case CTUI_WM_RWM_LAYOUT:
+    hub_send(r, "{\"cmd\":\"layout\",\"action\":\"toggle\"}");
+    break;
   }
 }
 

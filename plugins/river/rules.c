@@ -24,6 +24,7 @@ static const struct {
     {"super+h", "minimize"},
     {"super+o", "output"},
     {"super+shift+e", "exit"},
+    {"super+shift+l", "layout"},
     {"XF86AudioRaiseVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ +5%"},
     {"XF86AudioLowerVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ -5%"},
     {"XF86AudioMute", "spawn pactl set-sink-mute @DEFAULT_SINK@ toggle"},
@@ -56,6 +57,7 @@ static const struct {
     {"zone", CTUI_WM_RWM_ZONE, 1},
     {"output", CTUI_WM_RWM_OUTPUT, 0},
     {"exit", CTUI_WM_RWM_EXIT, 0},
+    {"layout", CTUI_WM_RWM_LAYOUT, 0},
 };
 
 int ctui_wm_rwm_key_parse(const char *spec, CTUI_WM_RWM_KEY *out) {

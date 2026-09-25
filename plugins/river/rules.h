@@ -29,6 +29,7 @@ typedef enum {
   CTUI_WM_RWM_ZONE,       /* "zone NAME": fill that zone of its screen */
   CTUI_WM_RWM_OUTPUT,     /* the next output, keeping its mode */
   CTUI_WM_RWM_EXIT,       /* ends the session (river exits) */
+  CTUI_WM_RWM_LAYOUT,     /* the zone layout editor, on/off */
 } CTUI_WM_RWM_ACTION;
 
 typedef struct {

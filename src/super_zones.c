@@ -927,13 +927,13 @@ int ctui_wm_super_start_all(SUPER *sv) {
 }
 
 /* what decides whether a running zone can stay: how it's started (its
- * whole command line; a shared one's host options too), what it shows,
- * and for a backdrop where its screen's other zones are (its border lines
- * come from them). Equal signatures, equal zone -- across a reload, and
- * across a re-exec, where the new binary compares its own signatures
- * against the ones the old one handed over. hosts/all/n: c's plan. */
+ * whole command line; a shared one's host options too) and what it shows.
+ * A backdrop's lines follow the other zones by the hub (the layout
+ * broadcast), not by a restart. Equal signatures, equal zone -- across a
+ * reload, and across a re-exec, where the new binary compares its own
+ * signatures against the ones the old one handed over. */
 static void child_sig(const SUPER *sv, const CHILD *c, const HOST *hosts,
-                      const CHILD *all, int n, CTUI_WM_BUF *b) {
+                      CTUI_WM_BUF *b) {
   ARGV a;
   ctui_wm_super_build_argv(sv, c, &a);
   ctui_wm_buf_printf(b, "%s/%s\x1e", c->screen, c->zone);
@@ -949,16 +949,6 @@ static void child_sig(const SUPER *sv, const CHILD *c, const HOST *hosts,
       ctui_wm_buf_printf(b, "\x1f%s", o->argv[i]);
     }
   }
-  if (c->cfg->backdrop) {
-    ctui_wm_buf_add(b, "\x1e" "backdrop", 9);
-    for (int i = 0; i < n; i++) {
-      const CHILD *z = &all[i];
-      if (strcmp(z->screen, c->screen) == 0 && !z->cfg->backdrop) {
-        ctui_wm_buf_printf(b, "\x1f%s %d,%d,%d,%d", z->zone, z->rect.x,
-                           z->rect.y, z->rect.w, z->rect.h);
-      }
-    }
-  }
 }
 
 /* the signatures of n planned children, malloc'd (free with sigs_free) */
@@ -967,14 +957,15 @@ static char **plan_sigs(const SUPER *sv, const CHILD *children, int n,
   char **sigs = calloc((size_t)(n ? n : 1), sizeof(*sigs));
   for (int i = 0; i < n; i++) {
     CTUI_WM_BUF b = {0};
-    child_sig(sv, &children[i], hosts, children, n, &b);
+    child_sig(sv, &children[i], hosts, &b);
     sigs[i] = b.s;
   }
   return sigs;
 }
 
-/* works on a signature an older binary handed over, too. A backdrop's
- * still carries the other zones' rects: it restarts to redraw its lines */
+/* works on a signature an older binary handed over, too (one whose
+ * backdrop signatures still carried the other zones' rects: those restart
+ * once) */
 char *ctui_wm_super_geo_free(const char *sig) {
   static const char *keys[] = {"margin-left=", "margin-top=",
                                "margin-right=", "margin-bottom=",
@@ -1062,7 +1053,7 @@ static void sigs_free(char **sigs, int n) {
 
 void ctui_wm_super_reload(SUPER *sv) {
   char err[512];
-  CTUI_WM_CONFIG *cfg = ctui_wm_config_load(sv->config_path, err, sizeof err);
+  CTUI_WM_CONFIG *cfg = ctui_wm_super_layout_config(sv, err, sizeof err);
   if (!cfg) {
     ctui_logf(E_ERR,
               "[CTUI_WM:SUPER] - reload failed, keeping the running "
@@ -1162,6 +1153,7 @@ void ctui_wm_super_reload(SUPER *sv) {
     }
   }
   free(moved);
+  ctui_wm_super_layout_broadcast(sv);
 }
 
 const CHILD *ctui_wm_super_find_child(const SUPER *sv, const char *screen,

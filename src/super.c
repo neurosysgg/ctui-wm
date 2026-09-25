@@ -34,6 +34,7 @@ static const struct {
     {"battery", ctui_wm_super_battery_command},
     {"bluetooth", ctui_wm_super_bluetooth_command},
     {"devices", ctui_wm_super_devices_command},
+    {"layout", ctui_wm_super_layout_command},
     {"dismiss", ctui_wm_super_notify_command},
     {"hide", ctui_wm_super_notify_command},
     {"invoke", ctui_wm_super_notify_command},
@@ -72,6 +73,11 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
     return;
   }
   if (ctui_wm_json_get(msg, "hello")) {
+    if (strncmp(role, "layout:", 7) == 0) {
+      ctui_wm_super_layout_hello(sv, client, role + 7);
+    } else if (strncmp(role, "backdrop:", 9) == 0) {
+      ctui_wm_super_layout_hello(sv, client, role + 9);
+    }
     if (strcmp(role, "popup") == 0) {
       sv->popup_not_before = 0;
     }
@@ -611,6 +617,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
            * way, this round's pollfds are stale */
           stale = reexec(&sv);
         } else if (si.ssi_signo == SIGHUP) {
+          ctui_wm_super_layout_forget(&sv);
           ctui_wm_super_reload(&sv);
           apply_all(&sv);
           ctui_wm_super_wm_reload(&sv);
@@ -668,6 +675,13 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       sv.outputs_reload_at = 0;
       ctui_logf(E_INF, "[CTUI_WM:SUPER] - the outputs changed: reloading\n");
       ctui_wm_super_reload(&sv);
+    }
+    if (running && sv.layout_pending) {
+      /* the layout editor's edit (or its revert): a reload from its text,
+       * the services retuned to the new config like after a SIGHUP */
+      sv.layout_pending = 0;
+      ctui_wm_super_reload(&sv);
+      apply_all(&sv);
     }
     if (wlclip_at >= 0 && sv.clip_on) {
       ctui_wm_wlclip_dispatch(&sv.wlclip, &pfds[wlclip_at], wlclip_n, now);

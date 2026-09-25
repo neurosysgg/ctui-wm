@@ -554,6 +554,8 @@ static int load_launcher(CTUI_WM_LAUNCHER_CFG *lc, const CTUI_WM_JSON *v,
   return 0;
 }
 
+char *ctui_wm_config_read(const char *path) { return read_file(path); }
+
 CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
                                     size_t err_cap) {
   char *text = read_file(path);
@@ -561,9 +563,15 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     snprintf(err, err_cap, "%s: can't read file", path);
     return NULL;
   }
+  CTUI_WM_CONFIG *cfg = ctui_wm_config_parse(text, path, err, err_cap);
+  free(text);
+  return cfg;
+}
+
+CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
+                                     char *err, size_t err_cap) {
   char perr[256];
   CTUI_WM_JSON *doc = ctui_wm_json_parse(text, perr, sizeof perr);
-  free(text);
   if (!doc) {
     snprintf(err, err_cap, "%s: %s", path, perr);
     return NULL;

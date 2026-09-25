@@ -926,6 +926,55 @@ river (`pacman -S river`) for stage 0 in a fresh session.
 - Window rules (app_id -> float/zone/output), a `ctui-wm ctl`-like way to
   send WM actions from scripts.
 
+### Session 34: river stage 0, the zone layout editor
+
+**Stage 0 findings** (the user logged into river): no scale, wrong monitor
+order, maximized windows under the top bar, fullscreen refused on the 4K.
+All one cause: init's `wlr-randr` had failed as a whole on `@120` (the
+mode is 119.998001 Hz; wlr-randr wants the listed rate) -- applied live
+by hand, then init fixed (exact rates, retried 5 s while the outputs
+appear). Zen needed a restart to fullscreen after the output change.
+
+**Layout editor** (the user's idea, from noticing kitty's border drag in
+the main zone; their choices: an edit mode, explicit save, the strip
+drag neutralised):
+
+- `ctui-wm layout [edit|close|save|revert]` (hub cmd `layout`), river WM
+  action `layout` on `super+shift+l`.
+- `src/layout.c`: handles (zone sides; sides facing across <= the
+  backdrop's `gap` joined, union-find), clamped moves (min 16 px, an
+  undersized zone isn't forced to grow), the hub state message, and the
+  write-back: `CTUI_WM_JSON` values now carry their source span
+  (`start`/`end`), so only changed rect values are replaced, each in its
+  unit (percent with the fewest decimals that resolve to the px).
+- `src/super_layout.c`: `layout_text` = the config text with the edits
+  until saved (reloads and output changes run it; SIGHUP drops it, the
+  file wins); `set` -> rewrite -> validate -> deferred reload +
+  apply_all in the main loop (zones move in place); `save` writes via
+  realpath + tmp + rename, old file as `.bak`, then SIGHUPs the WM.
+  Editors: one `kitten panel` per screen (overlay, exclusive focus,
+  `background_opacity=0.55` -- a shared kitty's opacity is kitty-wide),
+  with a listen socket for tests; they quit on `layout_close` or when the
+  hub goes.
+- The backdrop joins the hub (`backdrop:SCREEN`) and redraws its lines
+  from the broadcast rects; its signature no longer has them, so it's no
+  longer restarted when zones move (a re-exec from an older binary
+  restarts it once).
+- `src/widgets/layoutview.c`: lines via the backdrop's image code (new:
+  per-line highlight colour/width, `ctui_wm_backdrop_draw`,
+  `_invalidate`), labels, help line; drag in cells, arrows 1/10 px (sent
+  after 300 ms), Enter save, Esc revert, q leave.
+- The strip: kitty's own border drag (0.4x) is what the user saw; the
+  strip already re-pins on release (kitty holds its resize until then).
+  `"kitty": {"window_drag_tolerance": -200}` on the zone turns dragging
+  off (documented in terminal.md; not applied: it restarts the zone).
+- Verified in a headless sway with a copy of DP-1's layout: drag ->
+  zones moved in place (terminal kept its windows), arrows, Esc revert
+  (file untouched), Enter save (comments + units kept, .bak written),
+  backdrop line followed without a restart. Found on the way: the
+  backdrop's lines sit ~2 px right on DP-1 (kitty centres its cell grid,
+  2556 of 2560 px), pre-existing. Suite: 1126.
+
 ## Decisions log
 
 - 2026-09-23: top panel and dock are **separate zones**, not folded
@@ -1224,6 +1273,27 @@ real river login session -- the user has installed river via pacman:
 before), a river session file is shipped by the package. Check 240 Hz,
 scale 1.45 (wlr-randr/kanshi: river has no output config), Steam,
 OBS/portal-wlr, Zen. Commit phase 10 when the user asks.
+
+Session 34 (2026-09-25): stage 0 prepared, with the user's OK: `make
+install` + reload (live re-exec on KWin, kwin backend as before; river.so
+in ~/.local/lib/ctui-wm), `~/.config/river/init` (XDG_CURRENT_DESKTOP=river,
+wlr-randr for the KWin layout: DP-1 2560x1440@120 at 0,50, HDMI-A-1
+3840x2160@240 scale 1.45 at 2560,0; then `exec ~/.local/bin/ctui-wm-start`,
+full path: ~/.local/bin is only on PATH in ~/.zshrc), `~/.zprofile` with
+`XKB_DEFAULT_LAYOUT=de` (river's default keymap is
+`xkb_keymap_new_from_names(NULL)`, so libxkbcommon's env; Plasma Login
+starts sessions through `zsh --login`, KWin ignores it),
+`~/.config/xdg-desktop-portal/river-portals.conf` (gtk default, kde file
+and app chooser like their kde-portals.conf, wlr screenshot/screencast).
+The user installs `wlr-randr xdg-desktop-portal-wlr`, then logs out
+(ctrl+alt+del) and picks River. Escape hatches: super+shift+e (WM exit),
+ctrl+alt+F2 for a TTY. Then, in the river session: the output setup had
+failed (see "Session 34: river stage 0, the zone layout editor"), fixed;
+and the zone layout editor built at the user's ask (same section),
+verified headless, not installed, uncommitted. **Next**: `make install
+&& systemctl --user reload ctui-wm` (ask), the user tries `super+shift+l`
+on the real layout; then the rest of the stage-0 checklist (Steam, OBS,
+Zen), commit phase 10 follow-ups when asked.
 
 Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
 (see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on

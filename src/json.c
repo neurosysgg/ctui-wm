@@ -154,6 +154,8 @@ static char *parse_string(PARSER *ps) {
 }
 
 static void parse_value(PARSER *ps, CTUI_WM_JSON *v, int depth);
+static void parse_scalar_or_container(PARSER *ps, CTUI_WM_JSON *v,
+                                      int depth);
 
 static void push_item(CTUI_WM_JSON *v, int *cap) {
   if (v->count == *cap) {
@@ -220,6 +222,13 @@ static void parse_value(PARSER *ps, CTUI_WM_JSON *v, int depth) {
     return;
   }
   skip_ws(ps);
+  v->start = (size_t)(ps->p - ps->start);
+  parse_scalar_or_container(ps, v, depth);
+  v->end = (size_t)(ps->p - ps->start);
+}
+
+static void parse_scalar_or_container(PARSER *ps, CTUI_WM_JSON *v,
+                                      int depth) {
   char c = *ps->p;
   if (c == '{' || c == '[') {
     parse_container(ps, v, depth);

@@ -29,6 +29,10 @@ struct CTUI_WM_JSON {
   CTUI_WM_JSON *items;
   char **keys;
   int count;
+  /* where the value was in the parsed text: bytes [start, end) (so a
+   * value can be replaced in the text without touching the comments and
+   * layout around it); 0, 0 for a tree built by hand */
+  size_t start, end;
 };
 
 /* parses text into a freshly allocated tree, or returns NULL and writes a

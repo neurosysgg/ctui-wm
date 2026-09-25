@@ -101,7 +101,8 @@ What a reload does:
   pixels) is moved in place instead: its kitty stays, and so do a
   terminal zone's tabs and shells. Switching between an `edge` strip and
   a free rectangle, or to another edge, still restarts it. The backdrop
-  restarts whenever a zone on its screen moves, to redraw its lines.
+  stays too: the supervisor sends it the new rects and it redraws its
+  lines.
 - Shared zones: the shared kitty they live in gets the union of their
   `kitty` options (see [shared](#shared)). If that set changes (you add,
   remove or change a `kitty` option on any shared zone), a new shared
@@ -232,9 +233,10 @@ narrower than a cell.
 | `shared` | bool | true | as for any zone, see [shared](#shared) |
 | `kitty` | object | none | as for any zone, see [kitty](#kitty) |
 
-The lines are worked out from the zones' rects when the backdrop starts.
-A reload that changes any zone on the screen restarts the backdrop too, so
-its lines follow. A zone of your own can't be called `backdrop` on a
+The lines follow the running layout: whenever a zone on the screen moves
+(a reload, the [layout editor](cli.md#layout)), the supervisor sends the
+backdrop the new rects and it redraws its lines, without a restart. A
+zone of your own can't be called `backdrop` on a
 screen that has one. It costs one os-panel in the shared kitty, about
 4 MB.
 
@@ -293,6 +295,11 @@ Lengths:
 Negative values are rejected. Fractions are fine (`"0.4%"`, `"12.5px"`);
 the result is rounded to whole pixels. Rectangles may overlap; nothing
 checks that they fit the screen.
+
+Instead of editing the numbers, you can drag the zones' edges on screen
+with the layout editor (`ctui-wm layout`, see
+[the command line](cli.md#layout)); saving writes the new values back
+into this file, each in the unit it was written in.
 
 ## layer
 
@@ -704,11 +711,13 @@ key with nothing else pressed. Actions:
 | `zone NAME` | makes it fill zone NAME of its screen |
 | `output` | moves it to the next monitor |
 | `exit` | ends the session (river exits) |
+| `layout` | the zone layout editor on/off (`ctui-wm layout`, see [the command line](cli.md#layout)) |
 
 The defaults: `super` launcher, `super+v` clipboard, `super+return`
 `spawn kitty`, `super+q` close, `alt+tab`/`alt+shift+tab`
 focus-next/prev, `super+f` fullscreen, `super+m` maximize, `super+h`
-minimize, `super+o` output, `super+shift+e` exit, and the volume/mute
+minimize, `super+o` output, `super+shift+e` exit, `super+shift+l` the
+layout editor, and the volume/mute
 keys through `pactl`. Super+drag moves a window, Super+right-drag resizes
 it (both make it float).
 

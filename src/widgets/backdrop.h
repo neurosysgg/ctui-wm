@@ -22,6 +22,7 @@
  * (y0 == y1); x0 <= x1, y0 <= y1 */
 typedef struct {
   double x0, y0, x1, y1;
+  int hl; /* drawn in hl_rgb, hl_width wide (the layout editor's pick) */
 } CTUI_WM_BD_LINE;
 
 #define CTUI_WM_BD_MAX_LINES 64
@@ -39,6 +40,8 @@ typedef struct {
   double scale;     /* device px per logical px */
   unsigned char rgb[3];
   int width;        /* line width in device px */
+  unsigned char hl_rgb[3]; /* the highlighted lines' */
+  int hl_width;
   char dir[4096];   /* where the line PNGs go */
   char name[128];   /* their file name prefix (screen) */
   /* the line images for the current cell grid */
@@ -51,6 +54,13 @@ typedef struct {
 } CTUI_WM_BACKDROP;
 
 void ctui_wm_backdrop_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+/* the same for a CTUI_WM_BACKDROP that isn't self's widget_data (the
+ * layout editor draws its handles with it): self is a full-output widget */
+void ctui_wm_backdrop_draw(CTUI_WM_BACKDROP *bd, CTUI_WIDGET *self,
+                           CTUI_COMPOSITOR *comp);
+
+/* the lines changed: make the images again at the next render */
+void ctui_wm_backdrop_invalidate(CTUI_WM_BACKDROP *bd);
 
 /* "#rrggbb" -> rgb; 0, or -1 if it isn't one */
 int ctui_wm_backdrop_parse_rgb(const char *s, unsigned char rgb[3]);

@@ -232,6 +232,11 @@ const char *ctui_wm_hub_socket(void);
  * semantic ones name the screen/zone). */
 CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
                                     size_t err_cap);
+/* the same from the file's text (path only names it in messages) */
+CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
+                                     char *err, size_t err_cap);
+/* path's contents, malloc'd; NULL if it can't be read */
+char *ctui_wm_config_read(const char *path);
 void ctui_wm_config_free(CTUI_WM_CONFIG *cfg);
 
 /* "DP-1/widgets" style lookup; NULL if absent */

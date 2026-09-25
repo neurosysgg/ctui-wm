@@ -18,6 +18,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm zone [-c CONFIG] [-v] SCREEN/ZONE` | run one zone | the supervisor; you, to test |
 | `ctui-wm clipboard` | show/hide the clipboard popup | you (a key binding) |
 | `ctui-wm launcher` | show/hide the launcher | you (a key binding) |
+| `ctui-wm layout [edit\|close\|save\|revert]` | the zone layout editor | you (a key binding; river: `super+shift+l`) |
 | `ctui-wm ctl [--to=unix:SOCKET] [-v] COMMAND [ARG]` | drive a terminal zone | its key bindings; you |
 | `ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...` | run a command in its own scope, report a quick failure | the launcher; you |
 | `ctui-wm open [--print] FILE\|DIRECTORY\|URL` | open it in its default app | you; anything wanting xdg-open |
@@ -30,9 +31,10 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm prompt-popup [-c CONFIG] [-v]` | an agent's question | internal |
 | `ctui-wm widget-popup [-c CONFIG] [-v] SCREEN/ZONE/N` | a bar widget's full form (N: the widget's place in the zone's content, counted depth-first from 0) | internal |
 | `ctui-wm wm [-c CONFIG] [-v]` | river's window manager | the supervisor, under river |
+| `ctui-wm layout-editor [-c CONFIG] [-v] SCREEN` | the layout editor's overlay on SCREEN | internal |
 | `ctui-wm -h`, `ctui-wm --help` | print the usage | you |
 
-`ctl`, `run`, `open`, `docs`, `clipboard` and `launcher` must come first on the command
+`ctl`, `run`, `open`, `docs`, `clipboard`, `launcher` and `layout` must come first on the command
 line and take only the options shown. The others take their options
 anywhere after the subcommand.
 
@@ -185,6 +187,49 @@ The same for the launcher popup. Once plasmashell is stopped, Meta and
 Alt+F1 do this already (see [services](services.md#standing-in-for-plasmashell)). Does nothing without `"launcher"` in the config.
 See [launcher](launcher.md).
 
+## layout
+
+```sh
+ctui-wm layout            # the editor on, or off again
+ctui-wm layout edit       # on (nothing if it is)
+ctui-wm layout close      # off, keeping what it changed running
+ctui-wm layout save       # write what it changed into the config, off
+ctui-wm layout revert     # back to the config's layout, off
+```
+
+The zone layout editor: resize and move zones by dragging their edges on
+screen instead of editing their `rect`s. It covers every screen that has
+zones with a see-through overlay showing a line for each edge you can
+move, and each zone's name, size and position.
+
+- **Drag a line** to move it. Where two zones face each other across a
+  gap (the widget column and the main terminal), one line moves both
+  edges, so the gap stays. An `edge` strip (a bar, a dock) only has its
+  inner edge.
+- **Tab** / **shift+Tab** pick the next / previous line, the **arrow
+  keys** move the picked one by 1 px, **shift+arrow** by 10.
+- **Enter** saves and leaves, **Esc** drops the changes and leaves,
+  **q** leaves with the changes still running, unsaved.
+
+Each finished drag (or pause in the arrow keys) is applied at once:
+the zones move in place, like after a reload that only changed a
+`rect`, so a terminal zone keeps its tabs and shells. Nothing is written
+until you save. Saving rewrites only the changed values in the config
+file, each in the unit it was written in (`"17%"` stays a percentage,
+`"40px"` stays pixels), and leaves comments and formatting alone; the
+file as it was is kept as `config.json.bak`. A symlinked config is
+written through the link.
+
+An unsaved layout keeps running until you save it, revert it or reload:
+a reload (SIGHUP, `systemctl --user reload ctui-wm`) goes back to the
+file. Changing monitors doesn't lose it.
+
+Under river the window manager binds it to `super+shift+l` (the `layout`
+action, see [wm](config.md#wm)); elsewhere bind the command to a key.
+Mouse drags move in whole cells of the overlay's font (about 9 by 20 px
+here); the arrow keys do the single pixels. Exits 1 with `no supervisor
+running (PATH)` if the supervisor's socket doesn't answer.
+
 ## ctl
 
 ```sh
@@ -315,6 +360,11 @@ logs are in `~/.local/state/ctui-wm/SUBCOMMAND/ctui.log`.
 
 `zone` is also started by the supervisor, as the program in every zone's
 window and in every terminal tab's strip.
+
+`layout-editor` isn't in a zone's kitty either: the editor needs a
+see-through background, which is a kitty-wide setting, so each screen's
+editor is a `kitten panel` of its own (about 80 MB, only while editing).
+Its log is in `~/.local/state/ctui-wm/layout/ctui.log`.
 
 `wm` is the other one that isn't an overlay: under river it is the
 window manager, a Wayland client of river's own (the river plugin), which

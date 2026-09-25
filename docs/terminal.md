@@ -88,6 +88,11 @@ The strip keeps its tab in shape:
   straight back to the tab's last window. The strip is for clicking, not
   typing.
 - If something resizes the strip, it pins itself back to `rows` lines.
+  kitty lets you drag the border between two windows, the strip's too;
+  kitty holds the strip's resize back until you let go, so it stretches
+  while you drag and snaps back after. To turn border dragging off for
+  the zone (your own splits included), give it
+  `"kitty": {"window_drag_tolerance": -200}` (this restarts the zone once).
 
 ## Keys
 

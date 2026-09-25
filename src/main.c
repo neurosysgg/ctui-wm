@@ -54,6 +54,16 @@ static void usage(FILE *f) {
           "launcher\n"
           "                                              (Meta once "
           "plasmashell is gone)\n"
+          "       ctui-wm layout [edit|close|save|revert]\n"
+          "                                              the zone layout "
+          "editor: toggle it,\n"
+          "                                              or save/drop what "
+          "it changed\n"
+          "       ctui-wm layout-editor [-c CONFIG] [-v] SCREEN\n"
+          "                                              its overlay on "
+          "SCREEN (the\n"
+          "                                              supervisor starts "
+          "it)\n"
           "       ctui-wm lock [-c CONFIG] [-v] [--preview] [--ready-fd=N]\n"
           "                                              lock the screen "
           "(--preview: in a\n"
@@ -205,7 +215,31 @@ int main(int argc, char **argv) {
     }
     return 0;
   }
+  if (i < argc && strcmp(argv[i], "layout") == 0) {
+    const char *action = i + 1 < argc ? argv[i + 1] : "toggle";
+    static const char *actions[] = {"toggle", "edit", "close", "save",
+                                    "revert"};
+    size_t k = 0;
+    while (k < sizeof actions / sizeof *actions &&
+           strcmp(action, actions[k]) != 0) {
+      k++;
+    }
+    if (k == sizeof actions / sizeof *actions || i + 2 < argc) {
+      usage(stderr);
+      return 2;
+    }
+    char cmd[96];
+    snprintf(cmd, sizeof cmd, "{\"cmd\":\"layout\",\"action\":\"%s\"}",
+             action);
+    if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
+      fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
+              ctui_wm_hub_socket());
+      return 1;
+    }
+    return 0;
+  }
   if (i < argc && (strcmp(argv[i], "zone") == 0 ||
+                   strcmp(argv[i], "layout-editor") == 0 ||
                    strcmp(argv[i], "popup") == 0 ||
                    strcmp(argv[i], "osd") == 0 ||
                    strcmp(argv[i], "menu") == 0 ||
@@ -281,6 +315,19 @@ int main(int argc, char **argv) {
              : strcmp(mode, "prompt-popup") == 0
                  ? ctui_wm_prompt_popup_run(cfg, verbosity)
                  : ctui_wm_popup_run(cfg, verbosity);
+    ctui_wm_config_free(cfg);
+    return rc;
+  }
+
+  if (strcmp(mode, "layout-editor") == 0) {
+    char err[512];
+    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
+    if (!cfg || !target) {
+      fprintf(stderr, "ctui-wm: %s\n", cfg ? "which SCREEN?" : err);
+      ctui_wm_config_free(cfg);
+      return cfg ? 2 : 1;
+    }
+    int rc = ctui_wm_layout_editor_run(cfg, target, verbosity);
     ctui_wm_config_free(cfg);
     return rc;
   }

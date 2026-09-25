@@ -257,6 +257,12 @@ typedef struct {
    * stays resolved against */
   CTUI_WM_OUTPUT known[16];
   int known_count;
+  /* the layout editor (super_layout.c): the config text with its edits
+   * while they aren't saved (NULL: the file is what runs), a reload owed
+   * to a new edit, and when its overlays were launched */
+  char *layout_text;
+  int layout_pending;
+  long layout_launched_at;
 } SUPER;
 
 /* each service's side of the supervisor: _apply starts/stops/retunes it to
@@ -437,6 +443,20 @@ void ctui_wm_super_prompt_gone(SUPER *sv);
  * prompts, launching their popup, NM agent registration retries */
 long ctui_wm_super_agents_next_ms(const SUPER *sv, long now);
 void ctui_wm_super_agents_tick(SUPER *sv, long now);
+
+/* super_layout.c: the zone layout editor, and the running layout for it
+ * and the backdrops (hub roles "layout:SCREEN", "backdrop:SCREEN") */
+void ctui_wm_super_layout_command(SUPER *sv, int client,
+                                  const CTUI_WM_JSON *msg);
+void ctui_wm_super_layout_hello(SUPER *sv, int client, const char *screen);
+/* after the zones changed: every screen's layout to its editor/backdrop */
+void ctui_wm_super_layout_broadcast(SUPER *sv);
+/* the config to run: the edited layout's text if there is one, else the
+ * file (NULL + err if neither loads) */
+CTUI_WM_CONFIG *ctui_wm_super_layout_config(SUPER *sv, char *err,
+                                            size_t err_cap);
+/* drops an unsaved edited layout (a SIGHUP: the file wins) */
+void ctui_wm_super_layout_forget(SUPER *sv);
 
 /* super_launcher.c: the launcher, window placement, pinned apps */
 void ctui_wm_super_launcher_apply(SUPER *sv);

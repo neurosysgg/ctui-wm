@@ -13,6 +13,7 @@
 #include "widgets/icon.h"
 #include "widgets/label.h"
 #include "widgets/launchview.h"
+#include "widgets/layoutview.h"
 #include "widgets/mediaview.h"
 #include "widgets/clipview.h"
 #include "widgets/menuview.h"
@@ -28,6 +29,7 @@
 
 #include "hub.h"
 #include "hubconn.h"
+#include "layout.h"
 #include "outputs.h"
 #include "plugin.h"
 
@@ -999,6 +1001,54 @@ static int kitty_color8(unsigned char rgb[3]) {
   return found;
 }
 
+/* its zone rects come from the supervisor too (hub role
+ * "backdrop:SCREEN"): the running layout, which the layout editor may have
+ * changed since the config was read. One backdrop per process */
+static struct {
+  CTUI_WM_BACKDROP *bd;
+  int gap, borders;
+  char role[80];
+  CTUI_WM_HUBCONN conn;
+} g_backdrop;
+
+static int backdrop_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+  (void)conn;
+  static CTUI_WM_LAYOUT_STATE st;
+  CTUI_WM_BACKDROP *bd = g_backdrop.bd;
+  if (!msg || !g_backdrop.borders ||
+      ctui_wm_layout_state_read(msg, &st) != 0) {
+    return 0;
+  }
+  CTUI_WM_RECT rects[CTUI_WM_LAYOUT_MAX_ZONES];
+  for (int i = 0; i < st.count; i++) {
+    const CTUI_WM_LZONE *z = &st.zones[i];
+    rects[i] = (CTUI_WM_RECT){z->x, z->y, z->w, z->h};
+  }
+  CTUI_WM_BD_LINE lines[CTUI_WM_BD_MAX_LINES];
+  int n = ctui_wm_backdrop_lines(rects, st.count, g_backdrop.gap, lines,
+                                 CTUI_WM_BD_MAX_LINES);
+  int same = n == bd->line_count;
+  for (int i = 0; same && i < n; i++) {
+    const CTUI_WM_BD_LINE *a = &lines[i], *b = &bd->lines[i];
+    same = a->x0 == b->x0 && a->y0 == b->y0 && a->x1 == b->x1 &&
+           a->y1 == b->y1;
+  }
+  if (same) {
+    return 0; /* the images stand */
+  }
+  memcpy(bd->lines, lines, (size_t)n * sizeof *lines);
+  bd->line_count = n;
+  ctui_wm_backdrop_invalidate(bd);
+  return 1;
+}
+
+static void backdrop_setup(CTUI_WIDGET *self) {
+  g_backdrop.conn = (CTUI_WM_HUBCONN){.role = g_backdrop.role,
+                                      .widget = self,
+                                      .on_message = backdrop_message};
+  ctui_wm_hubconn_start(&g_backdrop.conn);
+}
+
 static CTUI_WIDGET *build_backdrop(const CTUI_WM_CONFIG *cfg,
                                    const char *screen,
                                    const CTUI_WM_ZONE *zone, char *err,
@@ -1051,7 +1101,13 @@ static CTUI_WIDGET *build_backdrop(const CTUI_WM_CONFIG *cfg,
   const char *rt = getenv("XDG_RUNTIME_DIR");
   snprintf(bd->dir, sizeof bd->dir, "%s/ctui-wm", rt && *rt ? rt : "/tmp");
   snprintf(bd->name, sizeof bd->name, "backdrop-%s", screen);
-  return new_widget(bd, ctui_wm_backdrop_render);
+  g_backdrop.bd = bd;
+  g_backdrop.gap = gap;
+  g_backdrop.borders = ctui_wm_json_bool(ctui_wm_json_get(s, "borders"), 1);
+  snprintf(g_backdrop.role, sizeof g_backdrop.role, "backdrop:%s", screen);
+  CTUI_WIDGET *self = new_widget(bd, ctui_wm_backdrop_render);
+  ctui_wm_after_init(self, backdrop_setup);
+  return self;
 }
 
 /* --- the zone app --- */
@@ -1228,6 +1284,21 @@ static int overlay_init(int verbosity) {
   }
   g_kitty = mode == CTUI_GFX_KITTY;
   return 0;
+}
+
+int ctui_wm_layout_editor_run(const CTUI_WM_CONFIG *cfg, const char *screen,
+                              int verbosity) {
+  if (overlay_init(verbosity) != 0) {
+    return 1;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the layout editor on %s @ tick "
+            "%d\n", screen, ctui_tick_advance());
+  /* its lines are kitty images, like the backdrop's */
+  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  g_screen = screen;
+  g_zone = "layout";
+  g_cfg = cfg;
+  return run_root(ctui_wm_layoutview_new(cfg, screen));
 }
 
 /* runs content framed (widgets/frame.h) unless "popups" says "border":
