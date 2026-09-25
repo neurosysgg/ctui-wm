@@ -1,8 +1,11 @@
 # /etc/greetd/config.toml: tuigreet on tty1, River by default (F3 picks
 # another session, remembered). `contrib/greetd/setup` installs it.
+# ctui-wm-greeter loads kitty's palette into the console first, so the
+# --theme names are kitty's colours (for Base2Tone Mall Dark: red and
+# blue purples, green light blue, cyan lavender).
 [terminal]
 vt = 1
 
 [default_session]
-command = "tuigreet --time --remember --remember-session --asterisks --greeting ctui-wm --session-wrapper /usr/local/bin/ctui-wm-login-shell --cmd '/usr/local/bin/ctui-wm-login-shell river'"
+command = "/usr/local/bin/ctui-wm-greeter --time --remember --remember-session --asterisks --greeting ctui-wm --theme 'border=red;title=red;greet=blue;time=cyan;text=gray;prompt=green;input=white;action=gray;button=green;container=black' --session-wrapper /usr/local/bin/ctui-wm-login-shell --cmd '/usr/local/bin/ctui-wm-login-shell river'"
 user = "greeter"

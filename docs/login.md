@@ -62,3 +62,20 @@ tuigreet's options go on its command line in `config.toml`
 (`tuigreet --help`; `--theme`, `--greeting`, `--width`, ...). Try them
 in any terminal without greetd: `tuigreet --mock --no-config ...` fakes
 the login.
+
+The colours are your kitty theme's. tuigreet draws on the text console,
+whose 16 colours are plain VGA ones (a pitch-black background), so
+greetd starts it through `ctui-wm-greeter`, which first loads
+`/etc/greetd/palette` into the console: kitty's `color0`..`color15`,
+with its background as colour 0 and its foreground as colour 7.
+`--theme` then picks from those by name (`red` is kitty's `color1`,
+`white` its `color15`, and so on). `setup install` writes the palette
+from your kitty config; after changing kitty's theme, run
+
+```sh
+sudo contrib/greetd/setup palette   # used from the next logout
+```
+
+and adjust `--theme` in `/etc/greetd/config.toml` if the new theme's
+colours sit in other slots. In a kitty with the same theme, `tuigreet
+--mock --no-config --theme '...'` shows what the greeter will look like.

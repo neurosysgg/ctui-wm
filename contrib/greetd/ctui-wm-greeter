@@ -1,0 +1,21 @@
+#!/bin/sh
+# ctui-wm-greeter [TUIGREET ARGS...]: tuigreet in kitty's colours. On a
+# text console it first loads /etc/greetd/palette (kitty-palette's
+# output) into its 16 colours (the console's own ESC ] P, per VT, no root
+# needed), so tuigreet's named colours (--theme) and its background come
+# out as kitty's instead of VGA's. Elsewhere (a terminal, --mock) it's a
+# plain tuigreet.
+pal=/etc/greetd/palette
+case $(tty 2>/dev/null) in
+/dev/tty[0-9]*)
+	if [ -r "$pal" ]; then
+		i=0
+		while read -r c && [ "$i" -lt 16 ]; do
+			printf '\033]P%X%s' "$i" "${c#\#}"
+			i=$((i + 1))
+		done < "$pal"
+		printf '\033[0m\033[H\033[2J' # repaint in the new background
+	fi
+	;;
+esac
+exec tuigreet "$@"

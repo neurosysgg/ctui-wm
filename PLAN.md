@@ -1631,6 +1631,41 @@ user from test panels on DP-1, installed, and a `viz` added left of the
 tray in both of their top bars. **Phase 9 is done.** Next: whatever the
 user picks (the own-GUI-stack path in STACK.md is parked).
 
+Session 43 (2026-09-25): a **session menu** before the greetd switch
+(the user asked how to log out/lock/reboot under river: only an instant
+super+shift+e exit existed, ctrl+alt+del is ksmserver's = KWin only).
+`src/super/super_session.c`: a local menu (the tray menu's popup) with
+Lock, Suspend, then Log out / Reboot / Power off each behind a one-item
+"... now" submenu (the confirmation). Opened by `{"cmd":"session"}`
+(`ctui-wm session [lock|suspend|logout|reboot|poweroff]`, the river
+actions `session` = super+shift+e, replacing `exit` there, and `lock` =
+super+escape). A key-opened menu has no click to place it by:
+`sv->menu_center` puts it centered a quarter down the WM's focused
+output (else the launcher's screen) with a px width (16%, >= 260), like
+the switcher. Log out: river -> `{"wm":"exit"}` to the WM (hub_commands
+handles it before the window lookup); KDE -> ksmserver over busctl;
+else `loginctl terminate-session`. Lock: `"idle"`'s locker if on, else
+`ctui-wm lock`. `spawn_run` is now `ctui_wm_super_spawn_run()` (the
+session commands run under `ctui-wm run`, so failures notify). Verified
+in a headless sway with a scratch supervisor: menu drawn (screenshot),
+separator skipped, → opens "Log out now", Esc backs out and closes, a
+second `ctui-wm session` closes it, `session lock` starts the locker.
+Not verified: the river exit path and the real reboot/poweroff (the
+user, after install). Docs: cli.md "session", config.md keys,
+troubleshooting.md logging out. Not installed (`make install &&
+systemctl --user reload ctui-wm`; the WM restarts with its new keys).
+The user installed it and did the greetd switch: log out lands on
+tuigreet, confirmed. Then **greeter colours**: tuigreet on the VT had
+VGA's black. `contrib/greetd/kitty-palette` (python, run as the user)
+reads kitty's config (includes followed) into 16 `#rrggbb` lines (0 =
+background, 7 = foreground) -> `/etc/greetd/palette` (`setup install`,
+or `setup palette` after a theme change); `ctui-wm-greeter` (the new
+greetd command) loads it with the console's `ESC ] P n rrggbb` on a
+`/dev/ttyN` and execs tuigreet, whose `--theme` names then map to
+kitty's slots (set for Base2Tone Mall Dark). Palette checked against
+kitty.conf; the VT rendering itself is the user's to see (needs root +
+a logout).
+
 Session 42 (2026-09-25): the login screen, step 1 prepared (nothing
 installed: every step needs root, so the user runs it). `contrib/greetd/`:
 `config.toml` (tuigreet on tty1, River by default via `--cmd`, F3 +

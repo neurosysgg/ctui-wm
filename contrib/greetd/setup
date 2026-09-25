@@ -10,6 +10,8 @@
 #   sudo contrib/greetd/setup switch   greetd is the login screen from the
 #                                      next boot; plasmalogin stays installed
 #   sudo contrib/greetd/setup revert   plasmalogin again from the next boot
+#   sudo contrib/greetd/setup palette  the greeter's colours from your kitty
+#                                      theme again (install does it once)
 #   contrib/greetd/setup status        which one is enabled / running
 #
 # Nothing here stops the running display manager: your session lives on
@@ -18,9 +20,20 @@ set -e
 
 here=$(dirname "$(readlink -f "$0")")
 WRAP=/usr/local/bin/ctui-wm-login-shell
+GREETER=/usr/local/bin/ctui-wm-greeter
 TEST_UNIT=greetd-test
 TEST_VT=5
 TEST_DIR=/etc/greetd/test
+
+# kitty's colours for the console the greeter draws on (ctui-wm-greeter),
+# read as the user who ran sudo: it's their kitty
+palette() {
+	user=${SUDO_USER:-$(id -un)}
+	sudo -u "$user" "$here/kitty-palette" > /etc/greetd/palette.new
+	mv /etc/greetd/palette.new /etc/greetd/palette
+	chmod 644 /etc/greetd/palette
+	echo "greeter palette from $user's kitty theme: /etc/greetd/palette"
+}
 
 need_root() {
 	[ "$(id -u)" = 0 ] || { echo "setup $1: run it with sudo" >&2; exit 1; }
@@ -31,10 +44,12 @@ install)
 	need_root install
 	pacman -S --needed greetd greetd-tuigreet
 	install -Dm755 "$here/ctui-wm-login-shell" "$WRAP"
+	install -Dm755 "$here/ctui-wm-greeter" "$GREETER"
 	[ -f /etc/greetd/config.toml ] && cp -n /etc/greetd/config.toml /etc/greetd/config.toml.orig
 	install -Dm644 "$here/config.toml" /etc/greetd/config.toml
 	[ -f /etc/pam.d/greetd ] && cp -n /etc/pam.d/greetd /etc/pam.d/greetd.orig
 	install -Dm644 "$here/pam-greetd" /etc/pam.d/greetd
+	palette
 	echo "installed; next: sudo $0 test"
 	;;
 test)
@@ -58,7 +73,7 @@ test)
 	[terminal]
 	vt = $TEST_VT
 	[default_session]
-	command = "tuigreet --time --asterisks --greeting 'ctui-wm (test)' --sessions $TEST_DIR/sessions --session-wrapper $WRAP --cmd '$WRAP $TEST_DIR/check'"
+	command = "$GREETER --time --asterisks --greeting 'ctui-wm (test)' --sessions $TEST_DIR/sessions --session-wrapper $WRAP --cmd '$WRAP $TEST_DIR/check'"
 	user = "greeter"
 	EOF
 	systemd-run --unit=$TEST_UNIT -p KeyringMode=shared -p SendSIGHUP=yes \
@@ -86,6 +101,11 @@ revert)
 	systemctl enable plasmalogin.service
 	echo "plasmalogin is the login screen from the next boot"
 	;;
+palette)
+	need_root palette
+	palette
+	echo "the greeter uses it from its next start (a logout)"
+	;;
 status)
 	for u in plasmalogin greetd $TEST_UNIT; do
 		printf '%-12s enabled=%-9s active=%s\n' "$u" \
@@ -94,7 +114,7 @@ status)
 	done
 	;;
 *)
-	sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
+	sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2
 	exit 2
 	;;
 esac
