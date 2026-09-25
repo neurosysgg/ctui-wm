@@ -276,6 +276,9 @@ typedef struct {
    * the compositor has settled, at outputs_reload_at */
   CTUI_WM_OUTPUTS_WATCH *outputs;
   long outputs_reload_at;
+  /* every kitty stopped (ctui_wm_super_teardown) until the outputs are
+   * back or `ctui-wm restore` */
+  int torn_down;
   /* every output seen since start, as last seen: what a parked zone's rect
    * stays resolved against */
   CTUI_WM_OUTPUT known[16];
@@ -328,6 +331,15 @@ int ctui_wm_super_start_all(SUPER *sv);
 void ctui_wm_super_stop_all(SUPER *sv);
 /* re-reads the config, restarting only the zones that changed */
 void ctui_wm_super_reload(SUPER *sv);
+/* the way out when surfaces are gone for good: every zone kitty (hosts,
+ * terminal zones, and the overlays living in them) stopped hard, so a
+ * pending "close this window?" can't hold one. Every output gone at once
+ * (river takes them back when the VT switches away) tears down; their
+ * return, or `ctui-wm restore`, starts everything again from the config,
+ * like at login -- a compositor-closed layer surface never comes back to
+ * kitty, and a reload would keep such zones as they are */
+void ctui_wm_super_teardown(SUPER *sv, const char *why);
+void ctui_wm_super_restore(SUPER *sv);
 /* a zone signature (screen/zone, argv, content, ...) with the values of
  * its geometry settings blanked, malloc'd: equal ones differ in geometry at
  * most, so the zone is moved in place (reload and re-exec) */

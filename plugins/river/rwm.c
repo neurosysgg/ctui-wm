@@ -231,8 +231,10 @@ static void hub_send(RWM *r, const char *line) {
     return;
   }
   size_t n = strlen(line);
-  /* short lines on a local socket: a partial write means the supervisor
-   * stopped reading, and it drops clients that do that anyway */
+  /* short lines on a non-blocking local socket: a full buffer (EAGAIN,
+   * or a partial write) means the supervisor stopped reading -- drop the
+   * link rather than wait, river can't manage windows while we block.
+   * The reconnect sends a reset and everything again */
   if (write(r->hub_fd, line, n) != (ssize_t)n || write(r->hub_fd, "\n", 1) != 1) {
     hub_close(r);
   }
@@ -245,7 +247,9 @@ static void hub_connect(RWM *r) {
     return;
   }
   strcpy(a.sun_path, path);
-  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  /* non-blocking: a stuck supervisor (a full backlog) must not stall
+   * the WM, not even in connect */
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
   if (fd < 0 || connect(fd, (struct sockaddr *)&a, sizeof a) != 0) {
     if (fd >= 0) {
       close(fd);

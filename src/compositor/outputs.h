@@ -16,8 +16,10 @@ typedef struct {
 /* fills out[0..max) with every enabled output; returns the count, or -1
  * (logged) if the compositor couldn't be asked. Asks Wayland: wl_output
  * (v4, for the connector name) and xdg-output (the logical size), which
- * every layer-shell compositor has; `kscreen-doctor -j` only if that
- * fails. A screen's "size" in the config skips this. */
+ * every layer-shell compositor has; `kscreen-doctor -j` (at most 3 s)
+ * only if there's no Wayland connection. 0 when the compositor has no
+ * outputs right now (all off, a VT switch). A screen's "size" in the
+ * config skips this. */
 int ctui_wm_outputs_query(CTUI_WM_OUTPUT *out, int max);
 
 /* --- watching for hotplug: a Wayland connection of its own that notices

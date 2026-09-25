@@ -19,6 +19,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm clipboard` | show/hide the clipboard popup | you (a key binding) |
 | `ctui-wm launcher` | show/hide the launcher | you (a key binding) |
 | `ctui-wm screenshot` | select an area, capture it, the shot popup over it (see [config](config.md#screenshot)) | you (a key binding; river: `super+shift+s`) |
+| `ctui-wm restore` | stop every zone and start them again from the config, like at login: the way out of zones a reload keeps as they are (a terminal zone's tabs and shells go too) | you |
 | `ctui-wm layout [edit\|close\|save\|revert]` | the zone layout editor | you (a key binding; river: `super+shift+l`) |
 | `ctui-wm ctl [--to=unix:SOCKET] [-v] COMMAND [ARG]` | drive a terminal zone | its key bindings; you |
 | `ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...` | run a command in its own scope, report a quick failure | the launcher; you |

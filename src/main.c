@@ -66,6 +66,10 @@ static void usage(FILE *f) {
           "launcher\n"
           "                                              (Meta once "
           "plasmashell is gone)\n"
+          "       ctui-wm restore                        stop every zone "
+          "and start them\n"
+          "                                              again from the "
+          "config (tabs lost)\n"
           "       ctui-wm layout [edit|close|save|revert]\n"
           "                                              the zone layout "
           "editor: toggle it,\n"
@@ -220,12 +224,15 @@ int main(int argc, char **argv) {
   }
   if (i < argc && (strcmp(argv[i], "clipboard") == 0 ||
                    strcmp(argv[i], "launcher") == 0 ||
-                   strcmp(argv[i], "screenshot") == 0)) {
+                   strcmp(argv[i], "screenshot") == 0 ||
+                   strcmp(argv[i], "restore") == 0)) {
     const char *cmd =
         argv[i][0] == 'c'
             ? "{\"cmd\":\"clipboard\",\"action\":\"popup\"}"
         : argv[i][0] == 's'
             ? "{\"cmd\":\"screenshot\",\"action\":\"take\"}"
+        : argv[i][0] == 'r'
+            ? "{\"cmd\":\"restore\"}"
             : "{\"cmd\":\"launcher\",\"action\":\"popup\"}";
     if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
       fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",

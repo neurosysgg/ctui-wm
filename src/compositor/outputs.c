@@ -305,9 +305,11 @@ static char *slurp_command(const char *cmd) {
   return buf;
 }
 
-/* the old way, KDE only: `kscreen-doctor -j` */
+/* the old way, KDE only: `kscreen-doctor -j`. Bounded: without a KScreen
+ * backend (river, a VT switched away) it never exits, and the supervisor
+ * runs this in its main loop */
 static int kscreen_query(CTUI_WM_OUTPUT *out, int max) {
-  char *text = slurp_command("kscreen-doctor -j 2>/dev/null");
+  char *text = slurp_command("timeout 3 kscreen-doctor -j 2>/dev/null");
   if (!text) {
     ctui_log(E_ERR, "[CTUI_WM:OUTPUTS] - kscreen-doctor -j failed; set "
                     "\"size\" on each screen in the config instead\n");
@@ -374,13 +376,15 @@ static int kscreen_query(CTUI_WM_OUTPUT *out, int max) {
 
 int ctui_wm_outputs_query(CTUI_WM_OUTPUT *out, int max) {
   CTUI_WM_OUTPUTS_WATCH *w = connect_outputs();
-  int n = w ? ctui_wm_outputs_watch_list(w, out, max) : 0;
-  ctui_wm_outputs_watch_close(w);
-  if (n <= 0) {
-    ctui_log(E_WRN, "[CTUI_WM:OUTPUTS] - no outputs from Wayland; asking "
+  if (!w) {
+    ctui_log(E_WRN, "[CTUI_WM:OUTPUTS] - no Wayland compositor; asking "
                     "kscreen-doctor\n");
     return kscreen_query(out, max);
   }
+  /* none is an answer too: every monitor off, or the session's VT
+   * switched away (river takes its outputs back then) */
+  int n = ctui_wm_outputs_watch_list(w, out, max);
+  ctui_wm_outputs_watch_close(w);
   for (int i = 0; i < n; i++) {
     ctui_logf(E_INF, "[CTUI_WM:OUTPUTS] - %s is %dx%d logical, scale %g @ "
                      "tick %d\n",

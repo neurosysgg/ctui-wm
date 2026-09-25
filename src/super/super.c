@@ -12,9 +12,89 @@
 #include <poll.h>
 #include <signal.h>
 #include <sys/mman.h>
+#include <stddef.h>
+#include <stdlib.h>
 #include <sys/signalfd.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
 #include <sys/wait.h>
 #include <time.h>
+
+/* systemd's watchdog (WatchdogSec= in ctui-wm.service): the main loop says
+ * it's alive every half period; a loop stuck somewhere (a child that
+ * never exits, a socket that never drains) misses it, and systemd kills
+ * us and starts over -- every zone from scratch, up to the unit's start
+ * limit. sd_notify by hand, so a basu build has it too. Its variables
+ * are taken out of the environment (every shell and app we start would
+ * inherit them) and put back only for a re-exec */
+static struct {
+  char socket[108], usec[24], pid[24];
+} WATCHDOG;
+
+/* the ping period in ms, 0: no watchdog */
+static long watchdog_take(void) {
+  static const struct {
+    const char *name;
+    char *dst;
+    size_t cap;
+  } VARS[] = {{"NOTIFY_SOCKET", WATCHDOG.socket, sizeof WATCHDOG.socket},
+              {"WATCHDOG_USEC", WATCHDOG.usec, sizeof WATCHDOG.usec},
+              {"WATCHDOG_PID", WATCHDOG.pid, sizeof WATCHDOG.pid}};
+  for (size_t i = 0; i < sizeof VARS / sizeof *VARS; i++) {
+    const char *v = getenv(VARS[i].name);
+    if (v && strlen(v) < VARS[i].cap) {
+      strcpy(VARS[i].dst, v);
+    }
+    unsetenv(VARS[i].name);
+  }
+  if (!WATCHDOG.socket[0] || !WATCHDOG.usec[0] ||
+      (WATCHDOG.pid[0] && atol(WATCHDOG.pid) != (long)getpid())) {
+    return 0;
+  }
+  return atol(WATCHDOG.usec) / 1000 / 2;
+}
+
+/* for the re-exec: the same pid, so the new image pings on */
+static void watchdog_give_back(int back) {
+  const char *names[] = {"NOTIFY_SOCKET", "WATCHDOG_USEC", "WATCHDOG_PID"};
+  const char *vals[] = {WATCHDOG.socket, WATCHDOG.usec, WATCHDOG.pid};
+  for (int i = 0; i < 3; i++) {
+    if (back && vals[i][0]) {
+      setenv(names[i], vals[i], 1);
+    } else {
+      unsetenv(names[i]);
+    }
+  }
+}
+
+static void notify_systemd(const char *msg) {
+  const char *path = WATCHDOG.socket;
+  struct sockaddr_un a = {.sun_family = AF_UNIX};
+  size_t len = strlen(path);
+  if (!len || len >= sizeof a.sun_path || (path[0] != '/' && path[0] != '@')) {
+    return;
+  }
+  memcpy(a.sun_path, path, len);
+  if (a.sun_path[0] == '@') {
+    a.sun_path[0] = '\0'; /* abstract */
+  }
+  int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+  if (fd >= 0) {
+    sendto(fd, msg, strlen(msg), MSG_NOSIGNAL, (struct sockaddr *)&a,
+           (socklen_t)(offsetof(struct sockaddr_un, sun_path) + len));
+    close(fd);
+  }
+}
+
+/* {"cmd":"restore"} (`ctui-wm restore`): everything from scratch, the
+ * hard way out of zones a reload would keep as they are */
+static void restore_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
+  (void)client;
+  (void)msg;
+  ctui_wm_super_teardown(sv, "`ctui-wm restore`");
+  ctui_wm_super_restore(sv);
+}
 
 /* {"cmd": ...} from a zone or a popup, to the service it's for */
 static const struct {
@@ -42,6 +122,7 @@ static const struct {
     {"hide", ctui_wm_super_notify_command},
     {"invoke", ctui_wm_super_notify_command},
     {"clear", ctui_wm_super_notify_command},
+    {"restore", restore_command},
 };
 
 static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
@@ -334,7 +415,9 @@ static int reexec(SUPER *sv) {
   char *argv[] = {sv->self_exe, config, handoff,
                   sv->verbosity & E_INF ? "-v" : NULL, NULL};
   ctui_log_shutdown();
+  watchdog_give_back(1);
   execv(sv->self_exe, argv);
+  watchdog_give_back(0);
 
   ctui_log_init(sv->verbosity);
   ctui_logf(E_ERR, "[CTUI_WM:SUPER] - re-exec: %s: %s\n", sv->self_exe,
@@ -385,6 +468,8 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       .launch_pop = {.role = "launcher", .close_msg = "{\"launcher_close\":1}"},
       .prompt_pop = {.role = "prompt", .close_msg = "{\"prompt\":null}"},
       .launch_icon_client = -1};
+  /* before anything is started, so nothing inherits them */
+  long watchdog_ms = watchdog_take();
   ctui_wm_super_init_dirs(&sv);
   ctui_wm_super_write_watcher(&sv);
   if (chdir(sv.state_dir) != 0) {
@@ -430,8 +515,13 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   }
 
   int running = 1;
+  long watchdog_at = 0;
   while (running) {
     long now = ctui_wm_super_now_ms();
+    if (watchdog_ms && now >= watchdog_at) {
+      notify_systemd("WATCHDOG=1");
+      watchdog_at = now + watchdog_ms;
+    }
     long timeout = ctui_wm_super_zones_next_ms(&sv, now);
     {
       long next = ctui_wm_super_wm_next_ms(&sv, now);
@@ -555,6 +645,12 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
 
     if (sv.outputs_reload_at) {
       long in = sv.outputs_reload_at > now ? sv.outputs_reload_at - now : 0;
+      if (timeout < 0 || in < timeout) {
+        timeout = in;
+      }
+    }
+    if (watchdog_ms) {
+      long in = watchdog_at > now ? watchdog_at - now : 0;
       if (timeout < 0 || in < timeout) {
         timeout = in;
       }
@@ -708,8 +804,21 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     }
     if (running && sv.outputs_reload_at && now >= sv.outputs_reload_at) {
       sv.outputs_reload_at = 0;
-      ctui_logf(E_INF, "[CTUI_WM:SUPER] - the outputs changed: reloading\n");
-      ctui_wm_super_reload(&sv);
+      CTUI_WM_OUTPUT any[1];
+      if (ctui_wm_outputs_watch_list(sv.outputs, any, 1) == 0) {
+        /* all gone at once: the VT switched away (river takes every
+         * output back, closing every surface) or all monitors off --
+         * not an unplug. Nothing can draw now; their return restores */
+        if (!sv.torn_down) {
+          ctui_wm_super_teardown(&sv, "no outputs at all (VT switch?)");
+        }
+      } else if (sv.torn_down) {
+        ctui_wm_super_restore(&sv);
+      } else {
+        ctui_logf(E_INF, "[CTUI_WM:SUPER] - the outputs changed: "
+                         "reloading\n");
+        ctui_wm_super_reload(&sv);
+      }
     }
     if (running && sv.layout_pending) {
       /* the layout editor's edit (or its revert): a reload from its text,

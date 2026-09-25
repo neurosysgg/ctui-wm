@@ -972,6 +972,22 @@ int ctui_wm_super_start_all(SUPER *sv) {
   return sv->child_count;
 }
 
+void ctui_wm_super_teardown(SUPER *sv, const char *why) {
+  ctui_logf(E_WRN, "[CTUI_WM:SUPER] - %s: stopping every zone\n", why);
+  ctui_wm_super_stop_all(sv);
+  sv->torn_down = 1;
+}
+
+void ctui_wm_super_restore(SUPER *sv) {
+  ctui_logf(E_WRN, "[CTUI_WM:SUPER] - restoring every zone from the "
+                   "config\n");
+  /* whatever a reload in between planned (parked zones) goes too */
+  ctui_wm_super_stop_all(sv);
+  sv->torn_down = 0;
+  ctui_wm_super_start_all(sv);
+  ctui_wm_super_layout_broadcast(sv);
+}
+
 /* what decides whether a running zone can stay: how it's started (its
  * whole command line; a shared one's host options too) and what it shows.
  * A backdrop's lines follow the other zones by the hub (the layout

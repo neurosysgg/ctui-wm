@@ -87,6 +87,29 @@ and log in again from the login screen (ctrl+alt+F1 or F2), or reboot.
 After `terminate-session`, wait until the login screen has been up for
 10 seconds before logging in.
 
+## Zones gone or stuck (switching to a text console, a hang)
+
+Switching the VT away from river (ctrl+alt+F2, a greeter on another
+VT) takes every output away, and with them every zone's surface: kitty
+can't get a closed surface back. So ctui-wm stops every zone when all
+outputs are gone and starts them again from the config once they're
+back, like at login. A terminal zone's tabs and shells don't survive
+that; apps you launched do (they run in scopes of their own).
+
+When zones are there but broken and a reload keeps them as they are:
+
+```sh
+ctui-wm restore     # every zone stopped and started again from the config
+```
+
+If the supervisor itself stops answering (no notifications, `ctui-wm`
+commands say nothing), systemd's watchdog restarts it after 30 s:
+`journalctl --user -u ctui-wm` then says `Failed with result
+'watchdog'`. More than 5 restarts in a minute and systemd gives up;
+`systemctl --user restart ctui-wm` starts it again. The watchdog
+arms when the service starts, so it needs one real start (a login)
+after installing it.
+
 ## The lock screen
 
 - **It doesn't lock**: `ctui-wm lock` says why. "no PAM service": run

@@ -22,6 +22,15 @@ ExecStart=%h/.local/bin/ctui-wm
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=2
+# a main loop stuck for 30 s (a VT switch once hung it on kscreen-doctor)
+# is killed and started over: every zone from scratch, within the start
+# limit above. SIGTERM, not the default SIGABRT: that goes to the whole
+# cgroup, and every kitty and shell would dump core. The stuck supervisor
+# can't take it; SIGKILL follows after TimeoutAbortSec
+WatchdogSec=30s
+WatchdogSignal=SIGTERM
+TimeoutAbortSec=5s
+NotifyAccess=main
 # where plasmashell ran; apps launched from ctui-wm get scopes of their own
 # (app-ctui\x2dwm-*.scope), so stopping this doesn't take them down
 Slice=session.slice
