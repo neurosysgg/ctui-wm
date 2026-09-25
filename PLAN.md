@@ -981,10 +981,12 @@ the widget slot's config shape). `make install` first puts the new
 
 Session 31 (2026-09-25): phase 9 step 3, the compositor study, widened
 by the user to the whole own-GUI-stack question plus TUI apps: `STACK.md`
-(see "Phase 9 step 3"). **Next** (the user's pick): stage 0 of STACK.md's
-path (a river/sway login session, measured with the user; needs them at
-the machine, HDR on the main monitor), the TUI file manager, or step 1,
-the visualizer.
+(see "Phase 9 step 3"). The user agreed on river first, accepts losing
+HDR (river has none), and asked about a session without any KDE:
+STACK.md "Without any KDE". **Parked for later** by the user (the
+direction is agreed, nothing scheduled). **Next**: step 1, the
+visualizer, or whatever the user picks; when the stack comes back, start
+at STACK.md "The path", stage 0.
 
 Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
 (see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on
