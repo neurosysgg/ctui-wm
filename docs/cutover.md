@@ -71,11 +71,17 @@ org.kde.kded6 /kded org.kde.kded6 loadModule s networkmanagement`).
 
 - baloo, Plasma's file index (`balooctl6 disable`, the index purged;
   Dolphin's and KRunner's file search stop, nautilus's doesn't),
-- the kalendarac and kdeconnect autostarts (a `Hidden=true` copy in
-  `~/.config/autostart/`, marked as ctui-wm-session's),
+- the kalendarac and kdeconnect autostarts, plus four that aren't KDE's:
+  EndeavourOS's `welcome` and `wallpaper-once`, which run at every login,
+  Cinnamon's `xapp-sn-watcher`, and `firewall-applet` (firewalld's tray
+  icon, ~58 MB of PyQt; firewalld itself keeps running) (a `Hidden=true` copy in
+  `~/.config/autostart/`, marked as ctui-wm-session's; an autostart file
+  of your own there is left alone),
 - kaccess, knighttimed (night light), kactivitymanagerd (activities),
   gmenudbusmenuproxy (global menu) and xembedsniproxy (tray icons of old
-  X11 apps): their `plasma-*.service` units masked,
+  X11 apps): their `plasma-*.service` units masked, and the Hyprland
+  portal backend (`xdg-desktop-portal-hyprland.service`, which starts
+  though river's portals.conf never picks it),
 - idle kded6 modules (autoload off): baloosearchmodule, donationmessage,
   browserintegrationreminder, lookandfeelautoswitcher, kameleon, appmenu,
   plasma_accentcolor_service, smbwatcher, remotenotifier, wpad_detector,

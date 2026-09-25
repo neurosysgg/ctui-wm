@@ -17,10 +17,10 @@
 # $STATE; `ctui-wm` takes back exactly those, so something you turned off
 # yourself stays off. See docs/cutover.md.
 #
-# `trim` turns off what of KDE does nothing for ctui-wm (PLAN.md, "KDE
-# survey, round 2"): baloo's file index, the kalendarac and kdeconnect
-# autostarts, the Plasma daemons in $TRIM_UNITS (masked) and the kded6
-# modules in $TRIM_KDED. `plasma` hands those back like the agents (all
+# `trim` turns off what of KDE (and the distro) does nothing for ctui-wm
+# (PLAN.md, "KDE survey, round 2"; docs/resources.md): baloo's file
+# index, the autostarts in $TRIM_AUTOSTART, the daemons in $TRIM_UNITS
+# (masked) and the kded6 modules in $TRIM_KDED. `plasma` hands those back like the agents (all
 # of them that are off, noted in $STATE) and `ctui-wm` takes them again.
 set -e
 
@@ -30,11 +30,16 @@ POLKIT=plasma-polkit-agent.service
 KDED_MODULES="networkmanagement bluedevil"
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/ctui-wm/kde-agents
 TRIM_UNITS="plasma-kaccess plasma-knighttimed plasma-kactivitymanagerd
-	plasma-gmenudbusmenuproxy plasma-xembedsniproxy"
+	plasma-gmenudbusmenuproxy plasma-xembedsniproxy
+	xdg-desktop-portal-hyprland"
 TRIM_KDED="baloosearchmodule donationmessage browserintegrationreminder
 	lookandfeelautoswitcher kameleon appmenu plasma_accentcolor_service
 	smbwatcher remotenotifier wpad_detector kded_accounts"
-TRIM_AUTOSTART="org.kde.kalendarac org.kde.kdeconnect.daemon"
+# welcome, wallpaper-once: EndeavourOS's first-login helpers;
+# xapp-sn-watcher: Cinnamon's tray bridge (ctui-wm hosts the tray itself);
+# firewall-applet: firewalld's tray icon, ~58 MB of PyQt
+TRIM_AUTOSTART="org.kde.kalendarac org.kde.kdeconnect.daemon
+	welcome wallpaper-once xapp-sn-watcher firewall-applet"
 AUTOSTART=${XDG_CONFIG_HOME:-$HOME/.config}/autostart
 # the autostart overrides trim writes (and only those get deleted again)
 HIDDEN_MARK="# ctui-wm-session trim"
@@ -81,6 +86,10 @@ unit_on() {
 	systemctl --user start "$1.service" || true
 }
 
+# the unit systemd's XDG autostart generator makes of NAME.desktop
+# (dashes escaped: firewall-applet -> app-firewall\x2dapplet@autostart)
+autostart_unit() { printf 'app-%s@autostart.service\n' "$(systemd-escape "$1")"; }
+
 # only an override we wrote counts: one of your own stays yours
 autostart_is_off() {
 	grep -qs "^$HIDDEN_MARK" "$AUTOSTART/$1.desktop"
@@ -90,12 +99,12 @@ autostart_off() {
 	mkdir -p "$AUTOSTART"
 	printf '%s\n[Desktop Entry]\nHidden=true\n' "$HIDDEN_MARK" \
 		>"$AUTOSTART/$1.desktop"
-	systemctl --user stop "app-$1@autostart.service" 2>/dev/null || true
+	systemctl --user stop "$(autostart_unit "$1")" 2>/dev/null || true
 }
 autostart_on() {
 	autostart_is_off "$1" && rm -f "$AUTOSTART/$1.desktop"
 	systemctl --user daemon-reload
-	systemctl --user start "app-$1@autostart.service" 2>/dev/null || true
+	systemctl --user start "$(autostart_unit "$1")" 2>/dev/null || true
 }
 
 baloo_is_off() {
