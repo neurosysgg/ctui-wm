@@ -71,10 +71,11 @@ widgets look it up (`--theme=NAME` to try another theme).
 
 ## Logging out, or a black screen after logging back in
 
-ctui-wm has no Leave menu. Log out with **ctrl+alt+del** (ksmserver's
-logout screen, which is part of KDE's session, not of plasmashell). It
-stops the whole session (KWin, ctui-wm, the rest) before the login
-screen appears.
+Log out from the session menu (`ctui-wm session`, **super+shift+e**
+under river; see [the command line](cli.md#session)). Under KDE it
+goes through ksmserver, like **ctrl+alt+del** (its logout screen, part
+of KDE's session, not of plasmashell): both stop the whole session
+(KWin, ctui-wm, the rest) before the login screen appears.
 
 `loginctl terminate-session $XDG_SESSION_ID` skips that step. It only
 kills the login session, and your systemd user services keep running

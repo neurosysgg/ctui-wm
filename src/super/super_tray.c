@@ -66,7 +66,7 @@ void ctui_wm_super_menu_send(SUPER *sv, int client) {
   free(b.s);
 }
 
-static void menu_changed(CTUI_WM_MENU *m, void *userdata) {
+void ctui_wm_super_menu_changed(CTUI_WM_MENU *m, void *userdata) {
   (void)m;
   ctui_wm_super_menu_send(userdata, -1);
 }
@@ -87,8 +87,9 @@ void ctui_wm_super_menu_click_from(SUPER *sv, const CTUI_WM_JSON *msg) {
 }
 
 int ctui_wm_super_menu_anchor(SUPER *sv, const char *key) {
-  sv->menu.changed = menu_changed;
+  sv->menu.changed = ctui_wm_super_menu_changed;
   sv->menu.userdata = sv;
+  sv->menu_center = 0;
   /* clicking the item whose menu is open closes it -- whichever of the
    * click and the popup's focus-out reaches us first */
   if (sv->menu.open && strcmp(sv->menu.key, key) == 0) {
@@ -145,10 +146,15 @@ static void tray_menu(CTUI_WM_TRAY *t, CTUI_WM_TRAY_ITEM *item,
                     item->service, item->menu);
 }
 
-/* the menu popup: under/over the click, as wide as the widest label */
+/* the menu popup: under/over the click, as wide as the widest label; or
+ * one a key opened centered, a quarter down (no click to know the cell
+ * size from, so a width in px, like the switcher's) */
 static void menu_launch(SUPER *sv) {
   const CHILD *host =
-      ctui_wm_super_find_child(sv, sv->click.screen, sv->click.zone);
+      sv->menu_center
+          ? ctui_wm_super_overlay_host(sv, sv->menu_screen[0] ? sv->menu_screen
+                                                              : NULL)
+          : ctui_wm_super_find_child(sv, sv->click.screen, sv->click.zone);
   if (!host) {
     ctui_wm_menu_close(&sv->menu);
     return;
@@ -157,25 +163,34 @@ static void menu_launch(SUPER *sv) {
   ctui_wm_menu_size(&sv->menu, &cols, &lines);
   cols += sv->cfg->popups.cols;
   lines += sv->cfg->popups.rows;
-  int max_lines = host->out_h / sv->menu.cell_h - 2;
-  if (lines > max_lines) {
-    lines = max_lines > 1 ? max_lines : 1;
-  }
-  int zcols = sv->click.cols > 0 ? sv->click.cols : 1;
-  int cell_w = sv->click.xpixel > 0
-                   ? (int)ceil(sv->click.xpixel / host->out_scale / zcols)
-                   : host->rect.w / zcols;
-  int x = host->rect.x + sv->click.col * cell_w;
-  if (x + cols * cell_w > host->out_w) {
-    x = host->out_w - cols * cell_w;
-  }
-  int y = sv->menu.up ? sv->menu.anchor_y - lines * sv->menu.cell_h
-                      : sv->menu.anchor_y;
   char output[80], left[32], top[32], columns[32], nlines[32];
   snprintf(output, sizeof output, "output-name=%s", host->screen);
-  snprintf(left, sizeof left, "margin-left=%d", x > 0 ? x : 0);
-  snprintf(top, sizeof top, "margin-top=%d", y > 0 ? y : 0);
-  snprintf(columns, sizeof columns, "columns=%d", cols);
+  if (sv->menu_center) {
+    int width = host->out_w * 16 / 100;
+    width = width > 260 ? width : 260;
+    width = width < host->out_w ? width : host->out_w;
+    snprintf(left, sizeof left, "margin-left=%d", (host->out_w - width) / 2);
+    snprintf(top, sizeof top, "margin-top=%d", host->out_h / 4);
+    snprintf(columns, sizeof columns, "columns=%dpx", width);
+  } else {
+    int max_lines = host->out_h / sv->menu.cell_h - 2;
+    if (lines > max_lines) {
+      lines = max_lines > 1 ? max_lines : 1;
+    }
+    int zcols = sv->click.cols > 0 ? sv->click.cols : 1;
+    int cell_w = sv->click.xpixel > 0
+                     ? (int)ceil(sv->click.xpixel / host->out_scale / zcols)
+                     : host->rect.w / zcols;
+    int x = host->rect.x + sv->click.col * cell_w;
+    if (x + cols * cell_w > host->out_w) {
+      x = host->out_w - cols * cell_w;
+    }
+    int y = sv->menu.up ? sv->menu.anchor_y - lines * sv->menu.cell_h
+                        : sv->menu.anchor_y;
+    snprintf(left, sizeof left, "margin-left=%d", x > 0 ? x : 0);
+    snprintf(top, sizeof top, "margin-top=%d", y > 0 ? y : 0);
+    snprintf(columns, sizeof columns, "columns=%d", cols);
+  }
   snprintf(nlines, sizeof nlines, "lines=%d", lines);
   /* on-demand: the popup focuses itself, so the keyboard works and a
    * click anywhere else takes the focus away (which closes it) */
@@ -250,7 +265,7 @@ void ctui_wm_super_tray_apply(SUPER *sv) {
     sv->tray.changed = tray_changed;
     sv->tray.menu = tray_menu;
     sv->tray.userdata = sv;
-    sv->menu.changed = menu_changed;
+    sv->menu.changed = ctui_wm_super_menu_changed;
     sv->menu.userdata = sv;
     sv->tray_on = sv->bus && ctui_wm_tray_bus(&sv->tray, sv->bus) == 0;
   } else if (!sv->cfg->tray && sv->tray_on) {

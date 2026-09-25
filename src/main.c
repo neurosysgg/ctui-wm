@@ -70,6 +70,10 @@ static void usage(FILE *f) {
           "and start them\n"
           "                                              again from the "
           "config (tabs lost)\n"
+          "       ctui-wm session [lock|suspend|logout|reboot|poweroff]\n"
+          "                                              the session menu, "
+          "or one of its\n"
+          "                                              items right away\n"
           "       ctui-wm layout [edit|close|save|revert]\n"
           "                                              the zone layout "
           "editor: toggle it,\n"
@@ -234,6 +238,29 @@ int main(int argc, char **argv) {
         : argv[i][0] == 'r'
             ? "{\"cmd\":\"restore\"}"
             : "{\"cmd\":\"launcher\",\"action\":\"popup\"}";
+    if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
+      fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
+              ctui_wm_hub_socket());
+      return 1;
+    }
+    return 0;
+  }
+  if (i < argc && strcmp(argv[i], "session") == 0) {
+    const char *action = i + 1 < argc ? argv[i + 1] : "menu";
+    static const char *actions[] = {"menu",   "lock",   "suspend",
+                                    "logout", "reboot", "poweroff"};
+    size_t k = 0;
+    while (k < sizeof actions / sizeof *actions &&
+           strcmp(action, actions[k]) != 0) {
+      k++;
+    }
+    if (k == sizeof actions / sizeof *actions || i + 2 < argc) {
+      usage(stderr);
+      return 2;
+    }
+    char cmd[96];
+    snprintf(cmd, sizeof cmd, "{\"cmd\":\"session\",\"action\":\"%s\"}",
+             action);
     if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
       fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
               ctui_wm_hub_socket());

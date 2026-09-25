@@ -182,11 +182,10 @@ void ctui_wm_super_place_check(SUPER *sv) {
   }
 }
 
-/* ctui_wm_super_spawn_detached() under `ctui-wm run` (run.h), so a launch that
- * fails right away says so in a notification, and lives in a systemd scope
- * named after app (a desktop id or a command name) rather than ours */
-static pid_t spawn_run(SUPER *sv, const char *name, const char *app,
-                       const char *const *argv) {
+/* under `ctui-wm run`, so a launch that fails right away says so, and
+ * lives in a systemd scope named after app rather than ours */
+pid_t ctui_wm_super_spawn_run(SUPER *sv, const char *name, const char *app,
+                              const char *const *argv) {
   int n = 0;
   while (argv[n]) {
     n++;
@@ -230,8 +229,9 @@ static int run_app(SUPER *sv, const CTUI_WM_APP *app, int action, int tab,
     launcher_tab(sv, line.s);
     free(line.s);
   } else {
-    pid_t pid = spawn_run(sv, action < 0 ? app->name : app->actions[action].name,
-                          app->id, (const char *const *)argv);
+    pid_t pid = ctui_wm_super_spawn_run(
+        sv, action < 0 ? app->name : app->actions[action].name, app->id,
+        (const char *const *)argv);
     if (pid > 0 && place) {
       place_add(sv, pid, app->id);
     }
@@ -262,7 +262,7 @@ static void launcher_run(SUPER *sv, const char *kind, const char *arg,
     } else {
       const char *sh = getenv("SHELL");
       const char *argv[] = {sh && *sh ? sh : "/bin/sh", "-c", arg, NULL};
-      pid_t pid = spawn_run(sv, arg, arg, argv);
+      pid_t pid = ctui_wm_super_spawn_run(sv, arg, arg, argv);
       if (pid > 0 && place) {
         place_add(sv, pid, NULL);
       }
@@ -280,8 +280,8 @@ static void launcher_run(SUPER *sv, const char *kind, const char *arg,
       launcher_tab(sv, line.s);
       free(line.s);
     } else {
-      spawn_run(sv, arg, app ? app->id : "xdg-open",
-                (const char *const *)argv);
+      ctui_wm_super_spawn_run(sv, arg, app ? app->id : "xdg-open",
+                              (const char *const *)argv);
     }
     ctui_wm_apps_argv_free(argv);
     return;
@@ -463,8 +463,9 @@ static void task_menu_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
     if (*line) {
       const char *sh = getenv("SHELL");
       const char *argv[] = {sh && *sh ? sh : "/bin/sh", "-c", line, NULL};
-      spawn_run(sv, ctui_wm_json_str(ctui_wm_json_get(a, "name"), line),
-                app->id, argv);
+      ctui_wm_super_spawn_run(
+          sv, ctui_wm_json_str(ctui_wm_json_get(a, "name"), line), app->id,
+          argv);
     }
     return;
   }

@@ -118,6 +118,7 @@ static const struct {
     {"devices", ctui_wm_super_devices_command},
     {"layout", ctui_wm_super_layout_command},
     {"switcher", ctui_wm_super_switcher_command},
+    {"session", ctui_wm_super_session_command},
     {"dismiss", ctui_wm_super_notify_command},
     {"hide", ctui_wm_super_notify_command},
     {"invoke", ctui_wm_super_notify_command},

@@ -20,6 +20,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm launcher` | show/hide the launcher | you (a key binding) |
 | `ctui-wm screenshot` | select an area, capture it, the shot popup over it (see [config](config.md#screenshot)) | you (a key binding; river: `super+shift+s`) |
 | `ctui-wm restore` | stop every zone and start them again from the config, like at login: the way out of zones a reload keeps as they are (a terminal zone's tabs and shells go too) | you |
+| `ctui-wm session [lock\|suspend\|logout\|reboot\|poweroff]` | the session menu, or one of its items right away | you (a key binding; river: `super+shift+e`, `super+escape` locks) |
 | `ctui-wm layout [edit\|close\|save\|revert]` | the zone layout editor | you (a key binding; river: `super+shift+l`) |
 | `ctui-wm ctl [--to=unix:SOCKET] [-v] COMMAND [ARG]` | drive a terminal zone | its key bindings; you |
 | `ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...` | run a command in its own scope, report a quick failure | the launcher; you |
@@ -39,7 +40,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm shot-popup [-c CONFIG] [-v] FILE` | a screenshot's popup (the shot plugin) | internal |
 | `ctui-wm -h`, `ctui-wm --help` | print the usage | you |
 
-`ctl`, `run`, `open`, `docs`, `clipboard`, `launcher` and `layout` must come first on the command
+`ctl`, `run`, `open`, `docs`, `clipboard`, `launcher`, `session` and `layout` must come first on the command
 line and take only the options shown. The others take their options
 anywhere after the subcommand.
 
@@ -191,6 +192,30 @@ ctui-wm launcher
 The same for the launcher popup. Once plasmashell is stopped, Meta and
 Alt+F1 do this already (see [services](services.md#standing-in-for-plasmashell)). Does nothing without `"launcher"` in the config.
 See [launcher](launcher.md).
+
+## session
+
+```sh
+ctui-wm session            # the session menu, or closes it again
+ctui-wm session lock       # or suspend, logout, reboot, poweroff: at once
+```
+
+The session menu: Lock, Suspend, then Log out, Reboot and Power off,
+each of those three behind a submenu with one "... now" item, so ending
+the session takes a second Enter or click. It pops up centered a quarter
+down the screen (under river the focused window's; else the launcher's
+`"screen"`) and works like a tray menu: arrows, Enter or → into a
+submenu, Esc back and closed.
+
+| item | does |
+|---|---|
+| Lock | `"idle"`'s locker when `"idle"` is on (so it knows the screen is locked), else [`ctui-wm lock`](#lock) |
+| Suspend | `systemctl suspend` (`"idle"` locks first with `"lock_before_sleep"`) |
+| Log out | under river: river ends the session (back to the login screen); under KDE: ksmserver's logout; else `loginctl terminate-session` |
+| Reboot, Power off | `systemctl reboot`, `systemctl poweroff` |
+
+The commands run like the launcher's, so one that fails says so in a
+notification.
 
 ## layout
 

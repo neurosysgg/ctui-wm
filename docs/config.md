@@ -789,14 +789,17 @@ key with nothing else pressed. Actions:
 | `minimize` | hides it (the window list brings it back) |
 | `zone NAME` | makes it fill zone NAME of its screen |
 | `output` | moves it to the next monitor |
-| `exit` | ends the session (river exits) |
+| `session` | the session menu: lock, suspend, log out, reboot, power off (`ctui-wm session`, see [the command line](cli.md#session)) |
+| `lock` | locks the screen (`ctui-wm session lock`) |
+| `exit` | ends the session at once, no questions (river exits) |
 | `layout` | the zone layout editor on/off (`ctui-wm layout`, see [the command line](cli.md#layout)) |
 | `screenshot` | select an area and capture it (`ctui-wm screenshot`, see [screenshot](#screenshot)) |
 
 The defaults: `super` launcher, `super+v` clipboard, `super+return`
 `spawn kitty`, `super+q` close, `alt+tab`/`alt+shift+tab`
 switch/switch-prev, `super+f` fullscreen, `super+m` maximize, `super+h`
-minimize, `super+o` output, `super+shift+e` exit, `super+shift+l` the
+minimize, `super+o` output, `super+shift+e` the session menu,
+`super+escape` lock, `super+shift+l` the
 layout editor, `super+shift+s` a screenshot, and the volume/mute
 keys through `pactl`. Super+drag moves a window, Super+right-drag resizes
 it (both make it float). With a title bar: drag it to move the window,

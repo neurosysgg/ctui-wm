@@ -126,6 +126,11 @@ static void test_rules(void) {
   k = find_key(&r, CTUI_WM_RWM_SUPER | CTUI_WM_RWM_SHIFT, XKB_KEY_s);
   CTUI_TEST_ASSERT(k && k->action == CTUI_WM_RWM_SCREENSHOT,
                    "super+shift+s a screenshot");
+  k = find_key(&r, CTUI_WM_RWM_SUPER | CTUI_WM_RWM_SHIFT, XKB_KEY_e);
+  CTUI_TEST_ASSERT(k && k->action == CTUI_WM_RWM_SESSION,
+                   "super+shift+e the session menu, not straight out");
+  k = find_key(&r, CTUI_WM_RWM_SUPER, XKB_KEY_Escape);
+  CTUI_TEST_ASSERT(k && k->action == CTUI_WM_RWM_LOCK, "super+escape locks");
   k = find_key(&r, CTUI_WM_RWM_ALT, XKB_KEY_Tab);
   const CTUI_WM_RWM_KEY *back =
       find_key(&r, CTUI_WM_RWM_ALT | CTUI_WM_RWM_SHIFT, XKB_KEY_Tab);

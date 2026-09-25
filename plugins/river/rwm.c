@@ -1532,6 +1532,21 @@ static void seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
   case CTUI_WM_RWM_SCREENSHOT:
     hub_send(r, "{\"cmd\":\"screenshot\",\"action\":\"take\"}");
     break;
+  case CTUI_WM_RWM_SESSION: {
+    /* on the monitor the focus (else the pointer) is on */
+    OUT *out = f && f->out ? f->out : out_at(r, s->px, s->py);
+    CTUI_WM_BUF b = {0};
+    ctui_wm_buf_printf(&b, "{\"cmd\":\"session\",\"action\":\"menu\","
+                           "\"output\":");
+    ctui_wm_json_quote(&b, out ? out->name : "");
+    ctui_wm_buf_add(&b, "}", 1);
+    hub_send(r, b.s);
+    free(b.s);
+    break;
+  }
+  case CTUI_WM_RWM_LOCK:
+    hub_send(r, "{\"cmd\":\"session\",\"action\":\"lock\"}");
+    break;
   case CTUI_WM_RWM_SWITCH:
   case CTUI_WM_RWM_SWITCH_PREV:
     switch_key(s, k, k->action == CTUI_WM_RWM_SWITCH ? 1 : -1);
@@ -1608,6 +1623,11 @@ static void seat_manage(RWM *r, SEAT *s) {
 static void hub_commands(RWM *r, SEAT *seat) {
   for (int i = 0; i < r->cmd_count; i++) {
     HUBCMD *c = &r->cmds[i];
+    if (strcmp(c->action, "exit") == 0) {
+      /* the session menu's Log out */
+      river_window_manager_v1_exit_session(r->wm);
+      continue;
+    }
     WIN *w = win_by_id(r, c->id);
     if (!w || w->closed) {
       continue;

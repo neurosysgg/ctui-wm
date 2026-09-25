@@ -34,6 +34,8 @@ typedef enum {
                              first, while the modifiers are held */
   CTUI_WM_RWM_SWITCH_PREV,
   CTUI_WM_RWM_SCREENSHOT, /* select an area, capture it, the shot popup */
+  CTUI_WM_RWM_SESSION,    /* the session menu: lock, log out, reboot, ... */
+  CTUI_WM_RWM_LOCK,       /* the lock screen */
 } CTUI_WM_RWM_ACTION;
 
 typedef struct {

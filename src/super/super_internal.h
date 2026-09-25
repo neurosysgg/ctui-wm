@@ -147,6 +147,10 @@ typedef struct {
   unsigned menu_gen[CTUI_WM_HUB_MAX_CLIENTS]; /* the menu each popup shows */
   char menu_closed_key[512]; /* the menu the popup just closed, and when */
   long menu_closed_at;
+  /* the menu isn't at a click (a key opened it: the session menu):
+   * centered on menu_screen ("" = any), a quarter down */
+  int menu_center;
+  char menu_screen[64];
   CTUI_WM_OSD osd;
   int osd_on;
   long osd_not_before; /* like popup_not_before, for the OSD */
@@ -300,6 +304,11 @@ long ctui_wm_super_now_ms(void); /* monotonic */
 void ctui_wm_super_mkdir_p(const char *path);
 /* runs argv detached: own session, $HOME as cwd; the pid, -1 on failure */
 pid_t ctui_wm_super_spawn_detached(const char *const *argv);
+/* ctui_wm_super_spawn_detached() under `ctui-wm run` (run.h): a launch
+ * that fails says so in a notification (name), in a scope named after
+ * app (a desktop id or a command line) */
+pid_t ctui_wm_super_spawn_run(SUPER *sv, const char *name, const char *app,
+                              const char *const *argv);
 void ctui_wm_super_init_dirs(SUPER *sv);
 /* the kitty watcher every terminal zone loads (tab strip nudges) */
 void ctui_wm_super_write_watcher(const SUPER *sv);
@@ -405,6 +414,8 @@ void ctui_wm_super_tray_apply(SUPER *sv);
 void ctui_wm_super_tray_send(SUPER *sv, int client);
 void ctui_wm_super_tray_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 void ctui_wm_super_menu_send(SUPER *sv, int client);
+/* sv->menu.changed: pushes the menu to the popups */
+void ctui_wm_super_menu_changed(CTUI_WM_MENU *m, void *userdata);
 /* where a click that may open a menu was (the widget's message) */
 void ctui_wm_super_menu_click_from(SUPER *sv, const CTUI_WM_JSON *msg);
 /* gets key's menu ready to open at that click: 0, or -1 when it
@@ -538,5 +549,11 @@ void ctui_wm_super_lights_command(SUPER *sv, int client,
 /* {"cmd":"window","action":"menu","id","launcher"} + where: the tasks
  * row's app menu (New window, the desktop actions, Minimize, Close) */
 void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg);
+
+/* super_session.c: {"cmd":"session","action":"menu"|"lock"|"suspend"|
+ * "logout"|"reboot"|"poweroff","output"?}: the session menu (a local menu,
+ * centered on output) or one of its items right away */
+void ctui_wm_super_session_command(SUPER *sv, int client,
+                                   const CTUI_WM_JSON *msg);
 
 #endif
