@@ -1341,6 +1341,12 @@ static void spawn(RWM *r, const char *cmd) {
     sigemptyset(&none);
     sigprocmask(SIG_SETMASK, &none, NULL);
     signal(SIGCHLD, SIG_DFL);
+    /* the WM runs in its state dir (for ctui.log); what it starts gets
+     * $HOME, like everything the supervisor starts */
+    const char *home = getenv("HOME");
+    if (!home || chdir(home) != 0) {
+      (void)!chdir("/");
+    }
     execl(r->self_exe, r->self_exe, "run", "--", "/bin/sh", "-c", cmd,
           (char *)NULL);
     execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
