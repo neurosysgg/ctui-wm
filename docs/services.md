@@ -102,9 +102,13 @@ To try it without touching plasmashell, run the supervisor on a private
 bus and send to that one:
 
 ```sh
-dbus-run-session -- sh -c 'echo $DBUS_SESSION_BUS_ADDRESS > /tmp/bus; exec ctui-wm -c my.json'
+PRIVATE_BUS_FILE=/tmp/bus tools/private-bus ctui-wm -c my.json
 DBUS_SESSION_BUS_ADDRESS=$(cat /tmp/bus) notify-send -A ok=OK "hi" "there"
 ```
+
+`tools/private-bus` (in the source tree) is `dbus-run-session` that also
+stops what the private bus started (portals, the secret service) once
+it's done; a bare `dbus-run-session` leaves those running.
 
 ## tray
 

@@ -1,0 +1,49 @@
+#!/bin/sh
+# tools/private-bus COMMAND [ARG...]: runs COMMAND under a session bus of
+# its own (dbus-run-session), then stops every process that bus left
+# behind. What a private bus activates (xdg-desktop-portal-kde, ksecretd,
+# knighttimed, ...) outlives dbus-run-session: it reparents to systemd
+# --user, keeps the caller's stdout open ("a shell still running") and
+# ~90 MB each. They're found by the bus address in their environment,
+# so nothing on the real bus is touched. Exits with COMMAND's status.
+#
+# Inside, $DBUS_SESSION_BUS_ADDRESS is the private bus; it's also written
+# to $PRIVATE_BUS_FILE when that's set (for notify-send/busctl from
+# outside).
+set -u
+[ $# -gt 0 ] || { echo "usage: tools/private-bus COMMAND [ARG...]" >&2; exit 2; }
+
+addr_file=$(mktemp)
+trap 'rm -f "$addr_file"' EXIT
+# shellcheck disable=SC2016 # expanded by the inner shell
+dbus-run-session -- sh -c '
+	echo "$DBUS_SESSION_BUS_ADDRESS" >"$0"
+	[ -n "${PRIVATE_BUS_FILE:-}" ] && echo "$DBUS_SESSION_BUS_ADDRESS" >"$PRIVATE_BUS_FILE"
+	exec "$@"' "$addr_file" "$@"
+rc=$?
+
+addr=$(cat "$addr_file")
+[ -n "$addr" ] || exit $rc
+# every process of ours whose environment names this bus
+left() {
+	for env in /proc/[0-9]*/environ; do
+		pid=${env#/proc/}
+		pid=${pid%/environ}
+		[ "$pid" = $$ ] && continue
+		tr '\0' '\n' <"$env" 2>/dev/null |
+			grep -qxF "DBUS_SESSION_BUS_ADDRESS=$addr" && echo "$pid"
+	done
+}
+pids=$(left)
+if [ -n "$pids" ]; then
+	for p in $pids; do
+		echo "private-bus: stopping $p $(cat /proc/"$p"/comm 2>/dev/null)" >&2
+	done
+	# shellcheck disable=SC2086 # a list of pids
+	kill $pids 2>/dev/null
+	sleep 1
+	pids=$(left)
+	# shellcheck disable=SC2086
+	[ -n "$pids" ] && kill -KILL $pids 2>/dev/null
+fi
+exit $rc

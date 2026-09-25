@@ -4,6 +4,8 @@
 #   ctui-wm-session ctui-wm   mask plasmashell, start + enable ctui-wm
 #   ctui-wm-session plasma    stop + disable ctui-wm, unmask + start plasmashell
 #   ctui-wm-session status    which one runs, and which one comes up at login
+#   ctui-wm-session trim      turn off the KDE pieces that do nothing under
+#                             ctui-wm (below)
 #
 # Both switches take effect now and stick across logins. Works from a text
 # console (ctrl+alt+F3) too: it only talks to your systemd user manager
@@ -14,6 +16,12 @@
 # `plasma` hands back whichever of them are off and notes them in
 # $STATE; `ctui-wm` takes back exactly those, so something you turned off
 # yourself stays off. See docs/cutover.md.
+#
+# `trim` turns off what of KDE does nothing for ctui-wm (PLAN.md, "KDE
+# survey, round 2"): baloo's file index, the kalendarac and kdeconnect
+# autostarts, the Plasma daemons in $TRIM_UNITS (masked) and the kded6
+# modules in $TRIM_KDED. `plasma` hands those back like the agents (all
+# of them that are off, noted in $STATE) and `ctui-wm` takes them again.
 set -e
 
 PLASMA=plasma-plasmashell.service
@@ -21,6 +29,15 @@ CTUI=ctui-wm.service
 POLKIT=plasma-polkit-agent.service
 KDED_MODULES="networkmanagement bluedevil"
 STATE=${XDG_STATE_HOME:-$HOME/.local/state}/ctui-wm/kde-agents
+TRIM_UNITS="plasma-kaccess plasma-knighttimed plasma-kactivitymanagerd
+	plasma-gmenudbusmenuproxy plasma-xembedsniproxy"
+TRIM_KDED="baloosearchmodule donationmessage browserintegrationreminder
+	lookandfeelautoswitcher kameleon appmenu plasma_accentcolor_service
+	smbwatcher remotenotifier wpad_detector kded_accounts"
+TRIM_AUTOSTART="org.kde.kalendarac org.kde.kdeconnect.daemon"
+AUTOSTART=${XDG_CONFIG_HOME:-$HOME/.config}/autostart
+# the autostart overrides trim writes (and only those get deleted again)
+HIDDEN_MARK="# ctui-wm-session trim"
 
 state() { systemctl --user is-active "$1" 2>/dev/null || true; }
 # plasmashell counts as "disabled" but plasma-core.target pulls it in
@@ -50,9 +67,88 @@ kded_set() {
 		"$call" s "$1" >/dev/null 2>&1 || true
 }
 
+# --- the trimmed pieces, one at a time: *_off / *_on / *_is_off ---
+
+unit_is_off() {
+	[ "$(systemctl --user is-enabled "$1.service" 2>/dev/null)" = masked ]
+}
+unit_off() {
+	systemctl --user mask "$1.service" >/dev/null
+	systemctl --user stop "$1.service" || true
+}
+unit_on() {
+	systemctl --user unmask "$1.service" >/dev/null
+	systemctl --user start "$1.service" || true
+}
+
+# only an override we wrote counts: one of your own stays yours
+autostart_is_off() {
+	grep -qs "^$HIDDEN_MARK" "$AUTOSTART/$1.desktop"
+}
+autostart_off() {
+	[ -e "$AUTOSTART/$1.desktop" ] && return 0
+	mkdir -p "$AUTOSTART"
+	printf '%s\n[Desktop Entry]\nHidden=true\n' "$HIDDEN_MARK" \
+		>"$AUTOSTART/$1.desktop"
+	systemctl --user stop "app-$1@autostart.service" 2>/dev/null || true
+}
+autostart_on() {
+	autostart_is_off "$1" && rm -f "$AUTOSTART/$1.desktop"
+	systemctl --user daemon-reload
+	systemctl --user start "app-$1@autostart.service" 2>/dev/null || true
+}
+
+baloo_is_off() {
+	[ "$(kreadconfig6 --file baloofilerc --group 'Basic Settings' \
+		--key Indexing-Enabled --default true 2>/dev/null)" = false ]
+}
+baloo_off() {
+	balooctl6 disable >/dev/null 2>&1 || true
+	balooctl6 purge >/dev/null 2>&1 || true
+}
+baloo_on() { balooctl6 enable >/dev/null 2>&1 || true; }
+
+# everything trim turns off, as $STATE words
+trim_words() {
+	echo baloo
+	for u in $TRIM_UNITS; do echo "unit:$u"; done
+	for m in $TRIM_KDED; do echo "kded:$m"; done
+	for a in $TRIM_AUTOSTART; do echo "autostart:$a"; done
+}
+is_off() {
+	case "$1" in
+	baloo) baloo_is_off ;;
+	unit:*) unit_is_off "${1#unit:}" ;;
+	kded:*) [ "$(kded_autoload "${1#kded:}")" = false ] ;;
+	autostart:*) autostart_is_off "${1#autostart:}" ;;
+	esac
+}
+turn() {
+	case "$2" in
+	baloo) "baloo_$1" ;;
+	unit:*) "unit_$1" "${2#unit:}" ;;
+	kded:*) [ "$1" = off ] && kded_set "${2#kded:}" false ||
+		kded_set "${2#kded:}" true ;;
+	autostart:*) "autostart_$1" "${2#autostart:}" ;;
+	esac
+}
+
+trim() {
+	for w in $(trim_words); do
+		is_off "$w" || turn off "$w"
+	done
+	systemctl --user daemon-reload
+}
+
 # KDE's agents that are off: back on, and noted in $STATE
 kde_agents_back() {
 	back=""
+	for w in $(trim_words); do
+		if is_off "$w"; then
+			turn on "$w"
+			back="$back $w"
+		fi
+	done
 	if [ "$(systemctl --user is-enabled $POLKIT 2>/dev/null)" = masked ]; then
 		systemctl --user unmask "$POLKIT"
 		systemctl --user start "$POLKIT" || true
@@ -81,6 +177,7 @@ kde_agents_take() {
 			systemctl --user stop "$POLKIT" || true
 			;;
 		kded:*) kded_set "${a#kded:}" false ;;
+		*) turn off "$a" ;;
 		esac
 	done
 	rm -f "$STATE"
@@ -102,6 +199,13 @@ kde_agents() {
 		fi
 	done
 	echo "KDE agents:  on: ${on:-none}; off: ${off:-none}"
+	n=0
+	t=0
+	for w in $(trim_words); do
+		t=$((t + 1))
+		is_off "$w" && n=$((n + 1))
+	done
+	echo "KDE trimmed: $n of $t pieces off (ctui-wm-session trim)"
 	if [ -f "$STATE" ]; then
 		echo "             (ctui-wm takes back: $(cat "$STATE"))"
 	fi
@@ -122,6 +226,9 @@ plasma)
 	systemctl --user unmask "$PLASMA"
 	systemctl --user start "$PLASMA"
 	;;
+trim)
+	trim
+	;;
 status)
 	echo "plasmashell: $(state $PLASMA) (starts at login: $(plasma_login))"
 	echo "ctui-wm:     $(state $CTUI) (starts at login: $(ctui_login))"
@@ -129,7 +236,7 @@ status)
 	exit 0
 	;;
 *)
-	echo "usage: ctui-wm-session ctui-wm | plasma | status" >&2
+	echo "usage: ctui-wm-session ctui-wm | plasma | status | trim" >&2
 	exit 2
 	;;
 esac

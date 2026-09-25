@@ -18,7 +18,7 @@ vs. DESIGN.md" at the bottom.
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
 | 8 de-KDE | **done** (sessions 22-30, 2026-09-24/25): in-place upgrades (re-exec keeping every zone), outputs over Wayland + hotplug, own icon lookup, logind sleep block, automount, OSD triggers; agents (NM secrets, bluez pairing, polkit) behind a shared prompt popup; the window list's kwin|wlr backend seam + sway placement; idle handling, session startup, portal/theming notes; `make BUS=basu`; the smaller swaps (`ctui-wm open`, brightness without powerdevil, notes over DBus); **a lock screen of our own** (`ctui-wm lock`, ext-session-lock, PAM) as the first **plugin**. Phase bench headless (`memprobe bench --headless`): no regression. See "Phase 8: wrap-up" |
-| 9 plugins + what's left of KDE | **planned** (session 30, 2026-09-25): three independent steps, see "Phase 9": the audio visualizer plugin (with the widget slot), a survey of what's left of KDE/Plasma on this install, the own-compositor study |
+| 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Open: step 1 (the audio visualizer plugin, with the widget slot) and step 3 (the own-compositor study, where step 2 points) |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -610,6 +610,71 @@ out-of-tree SDK until a plugin needs one.
   fake; live: a private PipeWire, or `pw-play` of a sine on the real
   sink with the user. Bench: CPU while playing and 0 while idle.
 
+### Phase 9 step 2: KDE survey, round 2 (session 30)
+
+Measured on the live session (KWin + ctui-wm, plasmashell masked) after
+phase 8. PSS from smaps_rollup. 179 KDE-ish packages installed (plasma
+group 49, kf6 69); what matters is what still **runs**.
+
+**First find: leaked test services.** 11 pairs of
+`xdg-desktop-portal-kde` + `ksecretd` (~2 GB RSS), one pair per
+`dbus-run-session` test run over the day: kitty (or the supervisor) asks
+the private bus for the portal, the bus activates portal-kde (which pulls
+ksecretd), and both outlive the bus. Killed (only those on dead
+`/tmp/dbus-*` buses). Needs a fix in the test loop (a wrapper that kills
+whatever the private bus activated), not just the CLAUDE.md note.
+
+**Still doing something for us** (stays while KWin does):
+
+| process | PSS | what it does for us |
+|---|---|---|
+| kwin_wayland, Xwayland | (not readable) + 30M | the compositor, X11 apps, its lock screen, night light (unset) |
+| startplasma-wayland, ksmserver | 10M + 12M | session startup/shutdown, the ctrl+alt+del logout screen |
+| kded6 | 44M | `statusnotifierwatcher` (our tray; we have a fallback), `devicenotifications` (USB plug-in notes), `device_automounter`, `gtkconfig` (GTK theme sync), `mprisservice` + `audioshortcutsservice` (media/mute keys), `ktimezoned`, `plasma_session_shortcuts`, `smart`, `freespacenotifier`, `printmanager` |
+| powerdevil | 13M | monitors off/dim and idle on KDE (our `"idle"` is off here), lid/power keys |
+| xdg-desktop-portal-kde | ~44M (3 portals) | screenshots/screencast on KWin (wlr's portal can't), file chooser, Settings (colour scheme) |
+| kwalletd6 + ksecretd | 24M + 33M | Secret Service (kwallet-pam unlocks it at login) |
+| plasmalogin | (system) | the login screen (plasma-login-manager) |
+
+**Doing nothing for us** (cheap to turn off, all reversible):
+
+| process | PSS | why it can go |
+|---|---|---|
+| baloo_file (+ kded `baloosearchmodule`) | **442M** | file index for Plasma search/Dolphin; the user uses nautilus (GNOME's localsearch indexes for it) |
+| kalendarac | 56M | Merkuro/Akonadi calendar reminders (autostart) |
+| kdeconnectd | 26M | KDE Connect, no paired device (the widget was dropped in phase 5) |
+| kaccess | 23M | accessibility (sticky/slow keys, ...) |
+| knighttimed | 11M | night light schedule; night light isn't configured |
+| kactivitymanagerd | 8M | Plasma activities |
+| gmenudbusmenuproxy | 4M | global menu for GTK apps; nothing shows a global menu |
+| xembedsniproxy | 4M | XEmbed tray icons for old X11 apps; none registered (Mullvad is native SNI) |
+| kded modules | (in kded6) | donationmessage, browserintegrationreminder, lookandfeelautoswitcher, kameleon, appmenu, plasma_accentcolor_service, smbwatcher, remotenotifier, wpad_detector, kded_accounts |
+
+Not KDE, noticed: firewall-applet 57M (firewalld's Qt tray icon; our tray
+shows it), localsearch-3 21M (keep: nautilus search).
+
+**Applied** (the user picked all four groups): `ctui-wm-session trim`
+(masks the units, hides the autostarts with a marked `Hidden=true`
+copy, kded autoload off, `balooctl6 disable` + purge); `plasma` hands
+them back with the agents (noted in the same state file), `ctui-wm`
+takes them again, `status` counts them (19 pieces). Run live: 19 of 19
+off, kded6 down to its useful modules, KWin/ctui-wm untouched. The two
+knighttimed still up were test leftovers too (dead private buses), now
+gone. And the leak's fix: `tools/private-bus` (dbus-run-session, then
+stops whatever still names that bus), verified by provoking it (a portal
+colour-scheme query: portal-kde + ksecretd stopped, the real four kept).
+
+**Conclusion**: after these cleanups (~570 MB PSS, baloo alone 442 MB),
+what's left of KDE is KWin and the session around it (startplasma,
+ksmserver, kded's handful of useful modules, powerdevil, portal-kde,
+kwallet, plasmalogin). None of it can go without replacing the
+compositor and its session, which ctui-wm already supports on wlroots
+(phase 8): so the next question is step 3, the compositor study, as the
+user expected. Packages: removing the Plasma packages only makes sense
+after a switch (plasma-workspace carries the running session); apps
+(kate, okular, gwenview, ark, spectacle, ...) are the user's call either
+way.
+
 ## Decisions log
 
 - 2026-09-23: top panel and dock are **separate zones**, not folded
@@ -871,9 +936,12 @@ idea the vtable prepares for).
 Session 30, end: the user installed + reloaded (the lock plugin is
 live-installed), phase 8 closed ("Phase 8: wrap-up", 904c4a8), phase 9
 planned with them ("Phase 9": visualizer plugin, KDE survey round 2,
-compositor study; independent steps). **Next**: whichever step the user
-picks; step 1 starts by vendoring c-µdsp and deciding the widget slot's
-config shape.
+compositor study; independent steps). Then step 2, the KDE survey
+round 2, done with the user (see "Phase 9 step 2"): trim applied live,
+test-bus leak fixed. **Next** (new sessions, the user's plan): step 3,
+the compositor study, and step 1, the visualizer (vendor c-µdsp, decide
+the widget slot's config shape). `make install` first puts the new
+`ctui-wm-session` (trim) in ~/.local/bin.
 
 Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
 (see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on

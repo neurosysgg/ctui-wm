@@ -64,6 +64,28 @@ kwriteconfig6 --file kded6rc --group Module-bluedevil --key autoload --type bool
 (then log out and back in, or load the modules: `busctl --user call
 org.kde.kded6 /kded org.kde.kded6 loadModule s networkmanagement`).
 
+### Trimming the rest of KDE
+
+`ctui-wm-session trim` turns off what of KDE does nothing under ctui-wm
+(about 570 MB on the machine it was measured on, baloo alone 440):
+
+- baloo, Plasma's file index (`balooctl6 disable`, the index purged;
+  Dolphin's and KRunner's file search stop, nautilus's doesn't),
+- the kalendarac and kdeconnect autostarts (a `Hidden=true` copy in
+  `~/.config/autostart/`, marked as ctui-wm-session's),
+- kaccess, knighttimed (night light), kactivitymanagerd (activities),
+  gmenudbusmenuproxy (global menu) and xembedsniproxy (tray icons of old
+  X11 apps): their `plasma-*.service` units masked,
+- idle kded6 modules (autoload off): baloosearchmodule, donationmessage,
+  browserintegrationreminder, lookandfeelautoswitcher, kameleon, appmenu,
+  plasma_accentcolor_service, smbwatcher, remotenotifier, wpad_detector,
+  kded_accounts.
+
+`ctui-wm-session plasma` turns all of these back on with the agents
+(and notes them, so `ctui-wm-session ctui-wm` trims exactly those
+again); `status` says how many are off. Baloo re-indexes from scratch
+when it's back.
+
 ## What takes over what
 
 | plasmashell did | ctui-wm |

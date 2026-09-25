@@ -60,18 +60,21 @@ make clean && make BUS=basu            # sd-bus from basu, no libsystemd (PLAN.m
   clicks can be faked by `send-text`ing an SGR report into a strip
   (`\x1b[<0;COL;1M`, 1-based). A standalone `ctui-wm zone .../main`
   stays inert (its strip only acts inside its own zone's kitty).
-- DBus services (notifications, ...): run the supervisor under
-  `dbus-run-session` so plasmashell keeps the real names, write
-  `$DBUS_SESSION_BUS_ADDRESS` to a file from inside, and point
-  `notify-send`/`busctl` at it. Popups still appear on DP-1.
+- DBus services (notifications, ...): run the supervisor on a private
+  bus, always through `tools/private-bus CMD...` (dbus-run-session plus
+  cleanup, below; `PRIVATE_BUS_FILE=f` writes the address to f), so
+  plasmashell keeps the real names, and point `notify-send`/`busctl` at
+  it. Popups still appear on DP-1.
   `notify-send -A key=Label` prints the invoked action (an end-to-end
   check). On the real bus the supervisor only queues for a name until
   the user stops plasmashell -- ask them, don't do it yourself.
-  Services a private bus activates (portals, ksecretd, gvfsd) can outlive
-  `dbus-run-session`, keep its stdout open and leave "a shell still
-  running": afterwards find them by what holds the pipe (`ls -l
-  /proc/*/fd`) or by the test's `XDG_RUNTIME_DIR` in their environ, and
-  kill only those.
+  Why the wrapper: what a private bus activates (portal-kde, ksecretd,
+  knighttimed) outlives a bare `dbus-run-session`, keeps its stdout open
+  ("a shell still running") and ~90 MB each; session 30 found 24 such
+  leftovers (~2 GB) from a day of tests. `tools/private-bus` stops
+  whatever still names its bus afterwards. If a bare one slipped through:
+  find leftovers by a `/tmp/dbus-*` bus address in their environ whose
+  socket is gone (`ss -xl`), and kill only those.
 - Headless: a headless sway (`WLR_BACKENDS=headless`, the GPU renderer;
   `--unsupported-gpu` on nvidia) draws kitty panels fine; give it a
   scratch `XDG_RUNTIME_DIR`. `tools/memprobe.py bench --headless` does
