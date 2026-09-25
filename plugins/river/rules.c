@@ -17,8 +17,8 @@ static const struct {
     {"super+v", "clipboard"},
     {"super+return", "spawn kitty"},
     {"super+q", "close"},
-    {"alt+tab", "focus-next"},
-    {"alt+shift+tab", "focus-prev"},
+    {"alt+tab", "switch"},
+    {"alt+shift+tab", "switch-prev"},
     {"super+f", "fullscreen"},
     {"super+m", "maximize"},
     {"super+h", "minimize"},
@@ -58,6 +58,8 @@ static const struct {
     {"output", CTUI_WM_RWM_OUTPUT, 0},
     {"exit", CTUI_WM_RWM_EXIT, 0},
     {"layout", CTUI_WM_RWM_LAYOUT, 0},
+    {"switch", CTUI_WM_RWM_SWITCH, 0},
+    {"switch-prev", CTUI_WM_RWM_SWITCH_PREV, 0},
 };
 
 int ctui_wm_rwm_key_parse(const char *spec, CTUI_WM_RWM_KEY *out) {

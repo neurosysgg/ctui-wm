@@ -30,6 +30,9 @@ typedef enum {
   CTUI_WM_RWM_OUTPUT,     /* the next output, keeping its mode */
   CTUI_WM_RWM_EXIT,       /* ends the session (river exits) */
   CTUI_WM_RWM_LAYOUT,     /* the zone layout editor, on/off */
+  CTUI_WM_RWM_SWITCH,     /* Alt+Tab: through the windows, most recent
+                             first, while the modifiers are held */
+  CTUI_WM_RWM_SWITCH_PREV,
 } CTUI_WM_RWM_ACTION;
 
 typedef struct {

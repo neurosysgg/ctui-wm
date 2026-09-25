@@ -103,6 +103,17 @@ int main(void) {
                        strstr(b.s, "\"active\":\"{a}\",\"desktop\":\"d1\"}"),
                    "JSON: ASCII-escaped captions, desktops, active/desktop");
   free(b.s);
+  b = (CTUI_WM_BUF){0};
+  char *pick[] = {"{c}", "{gone}", "{a}"};
+  ctui_wm_windows_json_pick(&k, pick, 3, "{c}", &b);
+  char *c_at = strstr(b.s, "\"id\":\"{c}\""),
+       *a_at = strstr(b.s, "\"id\":\"{a}\"");
+  CTUI_TEST_ASSERT(c_at && a_at && c_at < a_at && !strstr(b.s, "{b}") &&
+                       !strstr(b.s, "{gone}") &&
+                       strstr(b.s, "\"active\":\"{c}\"") && !strstr(b.s, "},]"),
+                   "a pick: those windows in that order, unknown ids left "
+                   "out, the given one active");
+  free(b.s);
 
   /* --- commands --- */
   char *line;
@@ -202,6 +213,23 @@ int main(void) {
                        !ctui_test_row_contains(screen, 0, "zsh") &&
                        ctui_test_row_contains(screen, 1, "zen"),
                    "label \"class\" lists classes");
+  wl.use_class = 0;
+  wl.title = "windows";
+  wl.follow = 1;
+  char *was_active = wl.active;
+  wl.active = wl.items[2].id;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(wl.first == 1 &&
+                       ctui_test_row_contains(screen, 2, "steam") &&
+                       screen->cells[2 * cols + cols - 1].bg == CTUI_COLOR_CYAN,
+                   "follow: the list scrolls the active window into view");
+  wl.active = wl.items[0].id;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(wl.first == 0, "... back up too");
+  wl.active = was_active;
+  wl.follow = 0;
+  wl.title = "";
+  wl.use_class = 1;
   wl.use_class = 0;
   wl.icon_only = 1;
   ctui_app_render(&app, screen);

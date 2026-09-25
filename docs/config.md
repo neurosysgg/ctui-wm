@@ -693,6 +693,7 @@ by itself; elsewhere it's ignored.
 | `border` | px | `2` | the border around those windows (0: none) |
 | `active`, `inactive` | `"#rrggbb"` | `"#88c0d0"`, `"#3b4252"` | its color, and the title bar's, on the focused window and the others |
 | `padding` | px | `0` | the gap between a window filling its area and the area's edge (its frame included) |
+| `switcher` | object | | the Alt+Tab switcher's colors: `fg`, `bg`, `sel_fg`, `sel_bg` (the selection, default black on cyan), `dim_fg` (minimized windows, blue) |
 
 Keys are `mod+mod+key`: modifiers `super` (or `meta`), `ctrl`, `alt`,
 `shift`, keys by their xkb names in any case (`q`, `return`, `tab`,
@@ -705,7 +706,8 @@ key with nothing else pressed. Actions:
 | `clipboard` | the clipboard popup |
 | `spawn CMD` | runs `sh -c CMD` (in its own systemd scope, as `ctui-wm run`) |
 | `close` | asks the focused window to close |
-| `focus-next`, `focus-prev` | cycles the focus through the windows, raising each |
+| `switch`, `switch-prev` | the window switcher: the first press selects the window used before this one (`switch-prev`: the least recent), each further press the next (previous) one, and letting go of the key's modifiers focuses the selection (Esc cancels). Held longer than a moment, a popup lists the windows, most recent first, with their icons and titles |
+| `focus-next`, `focus-prev` | cycles the focus through the windows, raising each, at once |
 | `fullscreen` | toggles fullscreen |
 | `maximize` | toggles between filling its area and floating |
 | `minimize` | hides it (the window list brings it back) |
@@ -716,7 +718,7 @@ key with nothing else pressed. Actions:
 
 The defaults: `super` launcher, `super+v` clipboard, `super+return`
 `spawn kitty`, `super+q` close, `alt+tab`/`alt+shift+tab`
-focus-next/prev, `super+f` fullscreen, `super+m` maximize, `super+h`
+switch/switch-prev, `super+f` fullscreen, `super+m` maximize, `super+h`
 minimize, `super+o` output, `super+shift+e` exit, `super+shift+l` the
 layout editor, and the volume/mute
 keys through `pactl`. Super+drag moves a window, Super+right-drag resizes

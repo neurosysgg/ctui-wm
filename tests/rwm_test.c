@@ -92,6 +92,13 @@ static void test_actions(void) {
   CTUI_TEST_ASSERT(ctui_wm_rwm_action_parse("close", &k) == 0 &&
                        k.action == CTUI_WM_RWM_CLOSE && !k.arg,
                    "close takes nothing");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_action_parse("switch", &k) == 0 &&
+                       k.action == CTUI_WM_RWM_SWITCH &&
+                       ctui_wm_rwm_action_parse("switch-prev", &k) == 0 &&
+                       k.action == CTUI_WM_RWM_SWITCH_PREV &&
+                       ctui_wm_rwm_action_parse("focus-next", &k) == 0 &&
+                       k.action == CTUI_WM_RWM_FOCUS_NEXT,
+                   "switch/switch-prev, and focus-next still there");
   CTUI_TEST_ASSERT(ctui_wm_rwm_action_parse("spawn", &k) != 0 &&
                        ctui_wm_rwm_action_parse("close now", &k) != 0 &&
                        ctui_wm_rwm_action_parse("teleport", &k) != 0,
@@ -116,6 +123,12 @@ static void test_rules(void) {
   k = find_key(&r, CTUI_WM_RWM_SUPER | CTUI_WM_RWM_SHIFT, XKB_KEY_l);
   CTUI_TEST_ASSERT(k && k->action == CTUI_WM_RWM_LAYOUT,
                    "super+shift+l the layout editor");
+  k = find_key(&r, CTUI_WM_RWM_ALT, XKB_KEY_Tab);
+  const CTUI_WM_RWM_KEY *back =
+      find_key(&r, CTUI_WM_RWM_ALT | CTUI_WM_RWM_SHIFT, XKB_KEY_Tab);
+  CTUI_TEST_ASSERT(k && k->action == CTUI_WM_RWM_SWITCH && back &&
+                       back->action == CTUI_WM_RWM_SWITCH_PREV,
+                   "alt+tab / alt+shift+tab the window switcher");
   ctui_wm_rwm_rules_free(&r);
 
   CTUI_WM_CONFIG *cfg = load(

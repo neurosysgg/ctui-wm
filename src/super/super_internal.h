@@ -236,6 +236,15 @@ typedef struct {
     char key[200], closed_key[200];
     long launched_at, closed_at;
   } wpop;
+  /* the Alt+Tab switcher (super_switcher.c): the windows river's WM cycles
+   * through, most recent first, and the selected one; since = when the
+   * switch began (0: none), launched_at = its popup's launch (0: none) */
+  struct {
+    char **ids;
+    int count, sel;
+    char output[64];
+    long since, launched_at;
+  } sw;
   /* the agents' questions (prompt.h), sent coalesced (prompt_dirty); a
    * prompt popup is launched while some are queued and none is up, not
    * before prompt_not_before. NM's secret agent (nmagent.h), sysbus */
@@ -388,6 +397,17 @@ void ctui_wm_super_wm_reload(SUPER *sv);  /* the config changed */
 void ctui_wm_super_wm_upgrade(SUPER *sv); /* a new binary: restart it */
 void ctui_wm_super_wm_hub(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 void ctui_wm_super_windows_send(SUPER *sv, int client);
+void ctui_wm_super_windows_icons(SUPER *sv); /* resolve every icon_path */
+
+/* super_switcher.c: the Alt+Tab switcher's popup */
+void ctui_wm_super_switcher_command(SUPER *sv, int client,
+                                    const CTUI_WM_JSON *msg);
+void ctui_wm_super_switcher_send(SUPER *sv, int client);
+void ctui_wm_super_switcher_hello(SUPER *sv, int client);
+void ctui_wm_super_switcher_gone(SUPER *sv);
+long ctui_wm_super_switcher_next_ms(const SUPER *sv, long now);
+void ctui_wm_super_switcher_tick(SUPER *sv, long now);
+void ctui_wm_super_switcher_free(SUPER *sv);
 long ctui_wm_super_windows_due(const SUPER *sv, long now);
 void ctui_wm_super_window_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg);

@@ -14,18 +14,23 @@
 
 /* --- the window list --- */
 
-void ctui_wm_super_windows_send(SUPER *sv, int client) {
+void ctui_wm_super_windows_icons(SUPER *sv) {
   for (int i = 0; i < sv->windows.count; i++) {
     CTUI_WM_WINDOW *w = &sv->windows.windows[i];
     ctui_wm_super_set_path(
         &w->icon_path,
         ctui_wm_icons_app(ctui_wm_super_icons(sv), w->app, w->cls));
   }
+}
+
+void ctui_wm_super_windows_send(SUPER *sv, int client) {
+  ctui_wm_super_windows_icons(sv);
   CTUI_WM_BUF b = {0};
   ctui_wm_windows_json(&sv->windows, &b);
   ctui_wm_super_pinned_json(sv, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "windows", b.s);
+    ctui_wm_super_switcher_send(sv, -1); /* titles, icons, closed ones */
     sv->windows_dirty = 0;
     sv->windows_sent_ms = ctui_wm_super_now_ms();
   } else {

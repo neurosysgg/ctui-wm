@@ -58,6 +58,7 @@ typedef struct {
   int count;
   char *active;
   int first; /* index of the topmost item shown */
+  int follow; /* list mode: scroll so the active window stays in view */
   int top;   /* widget row items[first] was drawn at (last render) */
   int rows;  /* item rows that fit (last render) */
   CTUI_WM_WINLIST_HIT hits[CTUI_WM_WINLIST_MAX_HITS]; /* row mode */

@@ -50,6 +50,9 @@ static void usage(FILE *f) {
           "(ditto)\n"
           "       ctui-wm prompt-popup [-c CONFIG] [-v]  an agent's question "
           "(ditto)\n"
+          "       ctui-wm switcher-popup [-c CONFIG] [-v]\n"
+          "                                              the Alt+Tab window "
+          "switcher (ditto)\n"
           "       ctui-wm launcher                       show/hide the "
           "launcher\n"
           "                                              (Meta once "
@@ -238,18 +241,15 @@ int main(int argc, char **argv) {
     }
     return 0;
   }
-  if (i < argc && (strcmp(argv[i], "zone") == 0 ||
-                   strcmp(argv[i], "layout-editor") == 0 ||
-                   strcmp(argv[i], "popup") == 0 ||
-                   strcmp(argv[i], "osd") == 0 ||
-                   strcmp(argv[i], "menu") == 0 ||
-                   strcmp(argv[i], "clip-popup") == 0 ||
-                   strcmp(argv[i], "launcher-popup") == 0 ||
-                   strcmp(argv[i], "prompt-popup") == 0 ||
-                   strcmp(argv[i], "widget-popup") == 0 ||
-                   strcmp(argv[i], "lock") == 0 ||
-                   strcmp(argv[i], "wm") == 0 ||
-                   strcmp(argv[i], "check") == 0)) {
+  if (i < argc &&
+      (strcmp(argv[i], "zone") == 0 || strcmp(argv[i], "layout-editor") == 0 ||
+       strcmp(argv[i], "popup") == 0 || strcmp(argv[i], "osd") == 0 ||
+       strcmp(argv[i], "menu") == 0 || strcmp(argv[i], "clip-popup") == 0 ||
+       strcmp(argv[i], "launcher-popup") == 0 ||
+       strcmp(argv[i], "prompt-popup") == 0 ||
+       strcmp(argv[i], "switcher-popup") == 0 ||
+       strcmp(argv[i], "widget-popup") == 0 || strcmp(argv[i], "lock") == 0 ||
+       strcmp(argv[i], "wm") == 0 || strcmp(argv[i], "check") == 0)) {
     mode = argv[i++];
   }
   for (; i < argc; i++) {
@@ -299,7 +299,8 @@ int main(int argc, char **argv) {
   if (strcmp(mode, "popup") == 0 || strcmp(mode, "osd") == 0 ||
       strcmp(mode, "menu") == 0 || strcmp(mode, "clip-popup") == 0 ||
       strcmp(mode, "launcher-popup") == 0 ||
-      strcmp(mode, "prompt-popup") == 0) {
+      strcmp(mode, "prompt-popup") == 0 ||
+      strcmp(mode, "switcher-popup") == 0) {
     char err[512];
     CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
     if (!cfg) {
@@ -314,6 +315,8 @@ int main(int argc, char **argv) {
                  ? ctui_wm_launcher_popup_run(cfg, verbosity)
              : strcmp(mode, "prompt-popup") == 0
                  ? ctui_wm_prompt_popup_run(cfg, verbosity)
+             : strcmp(mode, "switcher-popup") == 0
+                 ? ctui_wm_switcher_popup_run(cfg, verbosity)
                  : ctui_wm_popup_run(cfg, verbosity);
     ctui_wm_config_free(cfg);
     return rc;

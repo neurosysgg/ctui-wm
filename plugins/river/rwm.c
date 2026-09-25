@@ -25,6 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <wayland-client.h>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 #define RWM_PENDING 8 /* key actions queued per seat between manages */
 #define RWM_HUB_QUEUE 16
@@ -123,6 +124,16 @@ struct SEAT {
   CTUI_WM_RWM_BOX op_start;
   int op_dx, op_dy, op_release;
   uint32_t op_edges;
+  /* Alt+Tab: the windows being switched through (most recent first), the
+   * selected one, the modifiers whose release ends it and an Esc binding
+   * that cancels it. end: 1 = focus the selection, 2 = cancel; dirty: a
+   * window in the list closed. xkb_seat is NULL before river 0.4's xkb
+   * bindings v3 (no modifier events: Alt+Tab just focuses the next) */
+  struct river_xkb_bindings_seat_v1 *xkb_seat;
+  WIN **sw;
+  int sw_count, sw_sel, sw_end, sw_dirty;
+  uint32_t sw_mods;
+  struct river_xkb_binding_v1 *sw_esc;
 };
 
 /* a hub command waiting for the next manage */
@@ -725,6 +736,16 @@ static void win_destroy(RWM *r, WIN *w) {
       s->op = OP_NONE;
       s->op_win = NULL;
     }
+    for (int k = 0; k < s->sw_count; k++) {
+      if (s->sw[k] == w) {
+        memmove(&s->sw[k], &s->sw[k + 1],
+                (size_t)(s->sw_count - 1 - k) * sizeof *s->sw);
+        s->sw_count--;
+        s->sw_sel -= s->sw_sel > k;
+        s->sw_dirty = 1;
+        break;
+      }
+    }
   }
   hub_removed(r, w);
   ctui_wm_rwm_frame_free(w->frame); /* before its window */
@@ -1149,6 +1170,37 @@ static const struct river_xkb_binding_v1_listener BINDING = {
     .stop_repeat = bind_stop_repeat,
 };
 
+static void xseat_ate(void *d, struct river_xkb_bindings_seat_v1 *o) {
+  (void)d, (void)o;
+}
+static void xseat_modifiers(void *d, struct river_xkb_bindings_seat_v1 *o,
+                            uint32_t old, uint32_t now) {
+  (void)o;
+  SEAT *s = d;
+  ctui_logf(E_DBG, "[CTUI_WM:RIVER] - modifiers %#x -> %#x\n", old, now);
+  if (s->sw_count && !(now & s->sw_mods) && !s->sw_end) {
+    s->sw_end = 1;
+  }
+}
+static const struct river_xkb_bindings_seat_v1_listener XSEAT = {
+    .ate_unbound_key = xseat_ate,
+    .modifiers_update = xseat_modifiers,
+};
+
+static void esc_pressed(void *d, struct river_xkb_binding_v1 *o) {
+  (void)o;
+  ctui_logf(E_DBG, "[CTUI_WM:RIVER] - switch: esc\n");
+  ((SEAT *)d)->sw_end = 2;
+}
+static void esc_other(void *d, struct river_xkb_binding_v1 *o) {
+  (void)d, (void)o;
+}
+static const struct river_xkb_binding_v1_listener SWITCH_ESC = {
+    .pressed = esc_pressed,
+    .released = esc_other,
+    .stop_repeat = esc_other,
+};
+
 static void pbind_pressed(void *d, struct river_pointer_binding_v1 *o) {
   SEAT *s = d;
   /* a Super+drag is not a Super tap */
@@ -1224,6 +1276,13 @@ static void wm_seat(void *d, struct river_window_manager_v1 *m,
 
 static void seat_destroy(RWM *r, SEAT *s) {
   seat_unbind(s);
+  if (s->sw_esc) {
+    river_xkb_binding_v1_destroy(s->sw_esc);
+  }
+  free(s->sw);
+  if (s->xkb_seat) {
+    river_xkb_bindings_seat_v1_destroy(s->xkb_seat);
+  }
   if (s->move_btn) {
     river_pointer_binding_v1_destroy(s->move_btn);
     river_pointer_binding_v1_destroy(s->resize_btn);
@@ -1287,6 +1346,92 @@ static void spawn(RWM *r, const char *cmd) {
     execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
     _exit(127);
   }
+}
+
+/* --- Alt+Tab --- */
+
+/* {"cmd":"switcher","action",...} to the supervisor, which shows the list */
+static void switch_send(RWM *r, SEAT *s, const char *action) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_printf(&b, "{\"cmd\":\"switcher\",\"action\":\"%s\"", action);
+  if (s->sw_count) {
+    ctui_wm_buf_printf(&b, ",\"sel\":%d,\"ids\":[", s->sw_sel);
+    for (int i = 0; i < s->sw_count; i++) {
+      ctui_wm_buf_add(&b, ",", i ? 1 : 0);
+      ctui_wm_json_quote(&b, s->sw[i]->ident);
+    }
+    OUT *out = s->focused && s->focused->out ? s->focused->out
+                                             : out_at(r, s->px, s->py);
+    ctui_wm_buf_printf(&b, "],\"output\":");
+    ctui_wm_json_quote(&b, out ? out->name : "");
+  }
+  ctui_wm_buf_add(&b, "}", 1);
+  hub_send(r, b.s);
+  free(b.s);
+}
+
+/* focus = the selection gets the focus (unminimized); else it's cancelled */
+static void switch_end(SEAT *s, int focus) {
+  WIN *target = focus && s->sw_sel >= 0 && s->sw_sel < s->sw_count
+                    ? s->sw[s->sw_sel]
+                    : NULL;
+  river_xkb_bindings_seat_v1_modifiers_watch(s->xkb_seat, 0);
+  if (s->sw_esc) {
+    river_xkb_binding_v1_destroy(s->sw_esc);
+    s->sw_esc = NULL;
+  }
+  free(s->sw);
+  s->sw = NULL;
+  s->sw_count = s->sw_sel = s->sw_end = s->sw_dirty = 0;
+  switch_send(s->rwm, s, "hide");
+  ctui_logf(E_DBG, "[CTUI_WM:RIVER] - switch ends on %s\n",
+            target ? target->ident : "-");
+  if (target) {
+    target->minimized = 0;
+    target->dirty = 1;
+    seat_focus(s, target);
+  }
+}
+
+/* a press of the switch key (dir 1, -1 for switch-prev): the first starts
+ * a switch through the windows, most recent first (the stack: focusing
+ * raises), selecting the one after the focused; later ones move on. It
+ * ends when the key's modifiers are all released */
+static void switch_key(SEAT *s, const CTUI_WM_RWM_KEY *k, int dir) {
+  RWM *r = s->rwm;
+  if (s->sw_count) {
+    s->sw_sel = ((s->sw_sel + dir) % s->sw_count + s->sw_count) % s->sw_count;
+    switch_send(r, s, "select");
+    return;
+  }
+  uint32_t mods = k->mods & ~CTUI_WM_RWM_SHIFT;
+  WIN **list = calloc((size_t)(r->win_count ? r->win_count : 1), sizeof *list);
+  int n = 0;
+  for (int i = r->win_count - 1; list && i >= 0; i--) {
+    WIN *w = r->wins[i];
+    if (!w->closed && !w->is_new && !w->parent && w->ident) {
+      list[n++] = w;
+    }
+  }
+  if (!s->xkb_seat || !mods || n < 2) {
+    /* nothing to hold on to: straight to the next one */
+    if (n >= 2) {
+      seat_focus(s, list[dir > 0 ? 1 : n - 1]);
+    }
+    free(list);
+    return;
+  }
+  s->sw = list;
+  s->sw_count = n;
+  s->sw_sel = dir > 0 ? 1 : n - 1;
+  s->sw_mods = mods;
+  river_xkb_bindings_seat_v1_modifiers_watch(s->xkb_seat, mods);
+  s->sw_esc = river_xkb_bindings_v1_get_xkb_binding(r->xkb, s->obj,
+                                                    XKB_KEY_Escape, mods);
+  river_xkb_binding_v1_add_listener(s->sw_esc, &SWITCH_ESC, s);
+  river_xkb_binding_v1_enable(s->sw_esc);
+  ctui_logf(E_DBG, "[CTUI_WM:RIVER] - switch starts, %d windows\n", n);
+  switch_send(r, s, "show");
 }
 
 static void seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
@@ -1368,13 +1513,25 @@ static void seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
   case CTUI_WM_RWM_LAYOUT:
     hub_send(r, "{\"cmd\":\"layout\",\"action\":\"toggle\"}");
     break;
+  case CTUI_WM_RWM_SWITCH:
+  case CTUI_WM_RWM_SWITCH_PREV:
+    switch_key(s, k, k->action == CTUI_WM_RWM_SWITCH ? 1 : -1);
+    break;
   }
 }
 
 static void seat_manage(RWM *r, SEAT *s) {
   if (s->is_new || s->rebind) {
     s->is_new = s->rebind = 0;
+    if (s->sw_count) {
+      switch_end(s, 0); /* its binding is going away */
+    }
     seat_bind(r, s);
+    if (!s->xkb_seat && r->xkb &&
+        river_xkb_bindings_v1_get_version(r->xkb) >= 3) {
+      s->xkb_seat = river_xkb_bindings_v1_get_seat(r->xkb, s->obj);
+      river_xkb_bindings_seat_v1_add_listener(s->xkb_seat, &XSEAT, s);
+    }
     if (!s->move_btn) {
       s->move_btn = river_seat_v1_get_pointer_binding(s->obj, BTN_LEFT,
                                                       CTUI_WM_RWM_SUPER);
@@ -1401,6 +1558,18 @@ static void seat_manage(RWM *r, SEAT *s) {
     seat_action(s, &s->pending[i]);
   }
   s->pending_count = 0;
+  if (s->sw_count && s->sw_dirty) {
+    s->sw_dirty = 0;
+    s->sw_sel = s->sw_sel < s->sw_count ? s->sw_sel : s->sw_count - 1;
+    if (s->sw_count < 2) {
+      s->sw_end = s->sw_end ? s->sw_end : 2;
+    } else {
+      switch_send(r, s, "select");
+    }
+  }
+  if (s->sw_end || (s->sw && !s->sw_count)) {
+    switch_end(s, s->sw_end == 1);
+  }
   if (s->move_pressed) {
     op_start(s, s->hovered, OP_MOVE, 0);
   }

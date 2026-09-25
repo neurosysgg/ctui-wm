@@ -98,6 +98,13 @@ CTUI_WM_WINDOW *ctui_wm_windows_find(CTUI_WM_WINDOWS *ws, const char *id);
  * "active","desktop"} */
 void ctui_wm_windows_json(const CTUI_WM_WINDOWS *ws, CTUI_WM_BUF *out);
 
+/* the same snapshot for just the windows ids names (n of them), in that
+ * order (unknown ids left out), with active as the active one: the Alt+Tab
+ * switcher's list */
+void ctui_wm_windows_json_pick(const CTUI_WM_WINDOWS *ws,
+                               char *const *ids, int n, const char *active,
+                               CTUI_WM_BUF *out);
+
 /* --- the backend's side, -1 (logged) without one that can --- */
 
 int ctui_wm_windows_command(CTUI_WM_WINDOWS *ws, const char *action,

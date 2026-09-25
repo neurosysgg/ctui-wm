@@ -1538,3 +1538,48 @@ int ctui_wm_prompt_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   ctui_wm_promptview_wipe(pv);
   return rc;
 }
+
+/* the Alt+Tab switcher: a "windowlist" of the windows the WM cycles through,
+ * most recent first, the selected one highlighted as the active one. It
+ * never has the keyboard (the WM's bindings drive it); the supervisor
+ * sends each change and closes it */
+static int switcher_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+  if (!msg || ctui_wm_json_get(msg, "switcher_close")) {
+    ctui_app_quit();
+    return 0;
+  }
+  return ctui_wm_winlist_load(conn->widget->widget_data, msg);
+}
+
+static void switcher_setup(CTUI_WIDGET *self) {
+  CTUI_WM_WINLIST *wl = self->widget_data;
+  wl->conn = (CTUI_WM_HUBCONN){
+      .role = "switcher", .widget = self, .on_message = switcher_message};
+  ctui_wm_hubconn_start(&wl->conn);
+  if (!ctui_wm_hubconn_connected(&wl->conn)) {
+    ctui_app_quit();
+  }
+}
+
+int ctui_wm_switcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
+  if (overlay_init(verbosity) != 0) {
+    return 1;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the window switcher @ tick %d\n",
+            ctui_tick_advance());
+  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  const CTUI_WM_JSON *s = ctui_wm_json_get(cfg->wm, "switcher");
+  CTUI_WM_WINLIST *wl = malloc(sizeof(*wl));
+  *wl = ctui_wm_winlist_make(0);
+  wl->title = NULL;
+  wl->pinned = 0;
+  wl->follow = 1;
+  wl->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), wl->fg);
+  wl->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), wl->bg);
+  wl->active_fg = ctui_wm_color(ctui_wm_json_get(s, "sel_fg"), wl->active_fg);
+  wl->active_bg = ctui_wm_color(ctui_wm_json_get(s, "sel_bg"), wl->active_bg);
+  wl->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), wl->dim_fg);
+  CTUI_WIDGET *w = new_widget(wl, ctui_wm_winlist_render);
+  ctui_wm_after_init(w, switcher_setup);
+  return run_overlay(cfg, w, s);
+}

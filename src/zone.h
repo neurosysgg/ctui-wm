@@ -49,6 +49,11 @@ int ctui_wm_clippopup_run(const CTUI_WM_CONFIG *cfg, int verbosity);
 int ctui_wm_launcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity);
 /* the prompt popup: the agents' questions (widgets/promptview.h) */
 int ctui_wm_prompt_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity);
+
+/* the Alt+Tab window switcher (river): a "windowlist" of the windows the
+ * WM is cycling through, alone in the overlay os-panel the supervisor
+ * launched it in; colors from "wm" "switcher" */
+int ctui_wm_switcher_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity);
 /* the zone layout editor's overlay on screen (widgets/layoutview.h) */
 int ctui_wm_layout_editor_run(const CTUI_WM_CONFIG *cfg, const char *screen,
                               int verbosity);

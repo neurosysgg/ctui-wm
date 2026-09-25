@@ -35,6 +35,7 @@ static const struct {
     {"bluetooth", ctui_wm_super_bluetooth_command},
     {"devices", ctui_wm_super_devices_command},
     {"layout", ctui_wm_super_layout_command},
+    {"switcher", ctui_wm_super_switcher_command},
     {"dismiss", ctui_wm_super_notify_command},
     {"hide", ctui_wm_super_notify_command},
     {"invoke", ctui_wm_super_notify_command},
@@ -65,6 +66,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       ctui_wm_super_launcher_icons_clear(sv);
     } else if (strcmp(role, "prompt") == 0) {
       ctui_wm_super_prompt_gone(sv);
+    } else if (strcmp(role, "switcher") == 0) {
+      ctui_wm_super_switcher_gone(sv);
     } else if (strcmp(role, "menu") == 0 && sv->menu.open &&
                sv->menu_gen[client] == sv->menu.gen) {
       /* the popup showing this menu went away without closing it */
@@ -114,6 +117,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       ctui_wm_super_kbd_popup_hello(sv, &sv->launch_pop, client);
     } else if (strcmp(role, "prompt") == 0) {
       ctui_wm_super_prompt_hello(sv, client);
+    } else if (strcmp(role, "switcher") == 0) {
+      ctui_wm_super_switcher_hello(sv, client);
     } else if (strcmp(role, "menu") == 0) {
       sv->menu_gen[client] = sv->menu.gen;
       sv->menu_not_before = 0;
@@ -417,6 +422,10 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     long timeout = ctui_wm_super_zones_next_ms(&sv, now);
     {
       long next = ctui_wm_super_wm_next_ms(&sv, now);
+      if (next >= 0 && (timeout < 0 || next < timeout)) {
+        timeout = next;
+      }
+      next = ctui_wm_super_switcher_next_ms(&sv, now);
       if (next >= 0 && (timeout < 0 || next < timeout)) {
         timeout = next;
       }
@@ -742,12 +751,14 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     }
     if (running) {
       ctui_wm_super_wm_tick(&sv, ctui_wm_super_now_ms());
+      ctui_wm_super_switcher_tick(&sv, ctui_wm_super_now_ms());
       ctui_wm_super_zones_tick(&sv, ctui_wm_super_now_ms());
     }
   }
 
   services_stop(&sv);
   ctui_wm_super_wm_stop(&sv);
+  ctui_wm_super_switcher_free(&sv);
   ctui_wm_super_stop_all(&sv);
   ctui_wm_config_free(sv.cfg);
   close(sfd);

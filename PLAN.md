@@ -19,7 +19,7 @@ vs. DESIGN.md" at the bottom.
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
 | 8 de-KDE | **done** (sessions 22-30, 2026-09-24/25): in-place upgrades (re-exec keeping every zone), outputs over Wayland + hotplug, own icon lookup, logind sleep block, automount, OSD triggers; agents (NM secrets, bluez pairing, polkit) behind a shared prompt popup; the window list's kwin|wlr backend seam + sway placement; idle handling, session startup, portal/theming notes; `make BUS=basu`; the smaller swaps (`ctui-wm open`, brightness without powerdevil, notes over DBus); **a lock screen of our own** (`ctui-wm lock`, ext-session-lock, PAM) as the first **plugin**. Phase bench headless (`memprobe bench --headless`): no regression. See "Phase 8: wrap-up" |
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
-| 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. Not installed; river itself not installed (run from an unpacked package). See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames") |
+| 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. Not installed; river itself not installed (run from an unpacked package). See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher") |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -1060,6 +1060,90 @@ release. Causes and fixes:
   in place dimmed and count as title. Checked in the nested river
   (focused/unfocused/dialog/hover, close and minimize clicks).
 
+### Session 37: UI refinement, rain graph, Alt+Tab switcher
+
+The user's list: spacing in the top bar, "…" on anything that can
+outgrow its room, the network rows' 🔒/✕ in fixed columns, what the
+weather API offers (a truecolor rain graph), recon on kitty's
+`__atexit__`; then, mid-session, an Alt+Tab switcher (icons + titles,
+no previews).
+
+- **ctui `ctui_widget_puts_cut()`** (ctui `25b3552`, committed in
+  `../ctui`, **not pushed**: no GitHub credentials in the session's
+  shell; the submodule points at the local commit): `puts` cut to a
+  width, ending in one "…" (U+2026) glyph, spaces before the cut
+  dropped, never splitting a wide glyph; returns the columns written.
+  `ctui_util_truncate_str()` works in place and can't fit a 3-byte "…"
+  into a 1-2 byte tail, hence the new call. Replaces the seven identical
+  `put_cut()` copies (net/media/vol/bat/bt/dev/weather views) and backs
+  the menu/clip/launch/prompt/notelist cut helpers, the window list and
+  tasks row (`max_width`), tray labels and tab strip titles (the tab
+  strip builds its label as a string, so "…" goes in there).
+  ctui-mus recheck: 14 suites, 308 passed against it.
+- **Network rows**: the ✕ column is reserved on every row, so every 🔒
+  sits in one column (and lines up with the header's ↻).
+- **Top bar spacing**: the `row`'s existing `"gap"`; the user's config
+  got `"gap": 2` on both top bars (backup
+  `config.json.bak-2026-09-25-gap`).
+- **Volume**: Zen reports `media.name` "(null)" (literally) for unnamed
+  streams; now treated as no media name.
+- **Weather**: the reply only held `precipitation_probability_max` per
+  day. Open-meteo's `hourly=precipitation_probability` (also
+  `precipitation` in mm, not used) gives 24 values a day; each day row
+  now has a graph between the temperatures and the percentage: one cell
+  per 1-3 hours (a cell = the highest chance of its hours), ▁..█ by
+  chance, colour ramp slate (96,108,128) -> blue (40,150,255) by chance,
+  a faint grey ▁ for 0 %, today's past hours at half brightness (the
+  place's hour from `current.time`). Truecolor fg over the zone's bg
+  (`ctui_widget_putc_rgb_fg`). No config knob.
+- **Alt+Tab switcher** (river only; KWin keeps its own):
+  - WM (`plugins/river/rwm.c`): actions `switch`/`switch-prev`, now the
+    defaults for `alt+tab`/`alt+shift+tab` (`focus-next/prev` stay as
+    actions). The first press snapshots the windows top of the stack
+    first (focusing raises, so that's most recent first; minimized
+    included, dialogs not), selects the next; `modifiers_watch` (river
+    xkb-bindings v3, `river_xkb_bindings_seat_v1`) on the key's
+    modifiers minus shift; their release focuses the selection
+    (unminimizing); an Esc binding with the same modifiers, alive only
+    during the switch, cancels. A window closing mid-switch leaves the
+    list. Without v3 or modifiers it falls back to focusing the next at
+    once.
+  - Hub: `{"cmd":"switcher","action":"show"|"select"|"hide","ids",
+    "sel","output"}`. Supervisor (`src/super/super_switcher.c`): launches
+    `ctui-wm switcher-popup` once a switch has lasted 120 ms (a quick
+    tap never shows one), centered, a quarter down the output of the
+    focused window, 30 % wide (at least 320 px), up to 12 rows,
+    `focus-policy=not-allowed`; sends it
+    `ctui_wm_windows_json_pick()` (the store's snapshot for those ids in
+    that order, the selection as `active`), again on every window-store
+    broadcast (titles, closes).
+  - Popup (`zone.c`): a `windowlist` in list mode (no title, no pinned,
+    `follow`: scrolls the active row into view), colors from
+    `"wm": {"switcher": {fg, bg, sel_fg, sel_bg, dim_fg}}`.
+  - Verified headless: river with `WLR_HEADLESS_OUTPUTS=1` in a short
+    scratch `XDG_RUNTIME_DIR` (`/run/user/1000/cwsw`: a long one breaks
+    the 108-byte socket path), supervisor on a private bus, 3 kitty
+    windows, keys by wtype. Held (Tab, Tab): popup with icons, MRU
+    order, selection moving; release focused the 3rd. Tap: straight
+    back to the previous window, no popup. Esc: cancelled. Gotcha:
+    wtype exiting drops its virtual keyboard without a modifiers event,
+    so one wtype run must press and release Alt.
+  - Known gap: Alt released within the same manage as the first Tab
+    press (before the watch starts) leaves the switch open until the
+    next Alt press/release. Not seen in practice; a timer would close it.
+- **kitty `__atexit__` recon** (the 37 MB in docs/resources.md): kitty
+  (`boss.py` `Atexit`) spawns `kitten __atexit__` lazily on the first
+  cleanup registration, but every kitty registers one at start (its
+  `effective-config/<pid>` file), so it's always there. The Go program
+  reads `unlink`/`shm_unlink`/`rmtree` lines on stdin and runs them on
+  EOF, i.e. when kitty dies, even by SIGKILL. ~22 MB PSS each: 10 MB Go
+  heap from the monolithic `kitten` binary's init, 2 MB relro, runtime
+  metadata, 12 threads (GOMAXPROCS=16). No option turns it off or shares
+  it; `GOGC=20` in kitty's env saves ~4 MB each (`GOMAXPROCS=1` about
+  the same, fewer threads; GOMEMLIMIT doesn't help); pass
+  `--override=env=GOGC` so terminal children don't inherit it. The real
+  lever is fewer kitty processes (one worker per kitty). Not acted on.
+
 ## Decisions log
 
 - 2026-09-23: top panel and dock are **separate zones**, not folded
@@ -1344,6 +1428,37 @@ slot, c-µdsp vendored as `c-udsp/` with ballistics added there
 user from test panels on DP-1, installed, and a `viz` added left of the
 tray in both of their top bars. **Phase 9 is done.** Next: whatever the
 user picks (the own-GUI-stack path in STACK.md is parked).
+
+Session 37 (2026-09-25): UI refinement + the rain graph + the Alt+Tab
+switcher (see "Session 37: UI refinement, rain graph, Alt+Tab
+switcher"), plus the kitty `__atexit__` recon. ctui `25b3552` committed
+locally, **not pushed** (no credentials in the session): push `../ctui`
+first. Uncommitted here, not installed: installing is the user's call
+(`make install && systemctl --user reload ctui-wm`); their config
+already has the top bars' `"gap": 2`. Committed at the user's ask (they
+were happy with it). **Next session, the user's list:**
+1. `__atexit__`: set `GOGC=20` for our kitties (with
+   `--override=env=GOGC` so shells don't inherit it); then look for
+   anything else worth doing for memory/CPU (GOMAXPROCS=1 for the
+   worker, fewer kitty processes, kitty's own knobs, the viz idle).
+2. Popups come up slowly, Alt+Tab most of all ("too much"). Each popup
+   is a fresh `ctui-wm *-popup` process launched into a kitty over
+   remote control (+ hub hello + first frame); the switcher adds its
+   120 ms delay on top. Measure where the time goes; options: a
+   pre-started hidden popup shown/hidden on demand, drop or shorten the
+   delay, a persistent switcher.
+3. Bigger window action buttons (the river frames' traffic lights,
+   plugins/river/frame.c).
+4. New windows should open with the main zone's size/position, over
+   the terminal. The user's DP-1 main zone has no `"windows": true`
+   yet: check whether that's all it takes, and what HDMI-A-1 does.
+5. Firefox (Zen) still draws its own decorations: find out why
+   (decoration_hint / CSD asked for, xdg-decoration, `use_ssd`), and
+   whether we can make it take ours.
+6. The monitor brightness sliders don't line up: the name is cut to
+   w/3 and the bar starts after it, so "MSI MPG322UX O…" and "LEN
+   G27qc-30" differ; give the names one column width (batview.c
+   render_display).
 
 Session 36 (2026-09-25): `src/` grouped into super/, services/, agents/,
 compositor/, launcher/, xdg/ (09ec1c6). `tools/memprobe.py compare`

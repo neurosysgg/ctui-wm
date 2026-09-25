@@ -244,6 +244,13 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     wl->top = 1;
   }
   wl->rows = self->h - wl->top;
+  for (int i = 0; wl->follow && wl->active && i < wl->count; i++) {
+    if (strcmp(wl->items[i].id, wl->active) == 0) {
+      wl->first = i < wl->first               ? i
+                  : i >= wl->first + wl->rows ? i - wl->rows + 1
+                                              : wl->first;
+    }
+  }
   /* captions line up: an icon column once any window has an icon */
   int icon_w = 0;
   for (int i = 0; wl->icons && i < wl->count; i++) {
