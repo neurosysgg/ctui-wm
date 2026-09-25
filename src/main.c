@@ -10,6 +10,7 @@
 #include "plugin.h"
 #include "launcher/run.h"
 #include "super/super.h"
+#include "shot.h"
 #include "zone.h"
 
 #include "ctui.h"
@@ -53,6 +54,14 @@ static void usage(FILE *f) {
           "       ctui-wm switcher-popup [-c CONFIG] [-v]\n"
           "                                              the Alt+Tab window "
           "switcher (ditto)\n"
+          "       ctui-wm screenshot                     select an area and "
+          "capture it:\n"
+          "                                              the shot popup "
+          "over it\n"
+          "       ctui-wm shot-capture [-c CONFIG]       its capture (the "
+          "supervisor runs it)\n"
+          "       ctui-wm shot-popup [-c CONFIG] [-v] FILE\n"
+          "                                              its popup (ditto)\n"
           "       ctui-wm launcher                       show/hide the "
           "launcher\n"
           "                                              (Meta once "
@@ -210,10 +219,13 @@ int main(int argc, char **argv) {
     return ctui_wm_docs_main(argc - 2, argv + 2);
   }
   if (i < argc && (strcmp(argv[i], "clipboard") == 0 ||
-                   strcmp(argv[i], "launcher") == 0)) {
+                   strcmp(argv[i], "launcher") == 0 ||
+                   strcmp(argv[i], "screenshot") == 0)) {
     const char *cmd =
         argv[i][0] == 'c'
             ? "{\"cmd\":\"clipboard\",\"action\":\"popup\"}"
+        : argv[i][0] == 's'
+            ? "{\"cmd\":\"screenshot\",\"action\":\"take\"}"
             : "{\"cmd\":\"launcher\",\"action\":\"popup\"}";
     if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
       fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
@@ -252,6 +264,8 @@ int main(int argc, char **argv) {
        strcmp(argv[i], "launcher-popup") == 0 ||
        strcmp(argv[i], "prompt-popup") == 0 ||
        strcmp(argv[i], "switcher-popup") == 0 ||
+       strcmp(argv[i], "shot-capture") == 0 ||
+       strcmp(argv[i], "shot-popup") == 0 ||
        strcmp(argv[i], "widget-popup") == 0 || strcmp(argv[i], "lock") == 0 ||
        strcmp(argv[i], "wm") == 0 || strcmp(argv[i], "check") == 0)) {
     mode = argv[i++];
@@ -322,6 +336,24 @@ int main(int argc, char **argv) {
              : strcmp(mode, "switcher-popup") == 0
                  ? ctui_wm_switcher_popup_run(cfg, verbosity)
                  : ctui_wm_popup_run(cfg, verbosity);
+    ctui_wm_config_free(cfg);
+    return rc;
+  }
+
+  if (strcmp(mode, "shot-capture") == 0 || strcmp(mode, "shot-popup") == 0) {
+    if (strcmp(mode, "shot-popup") == 0 && !target) {
+      usage(stderr);
+      return 2;
+    }
+    char err[512];
+    CTUI_WM_CONFIG *cfg = ctui_wm_config_load(config, err, sizeof err);
+    if (!cfg) {
+      fprintf(stderr, "ctui-wm: %s\n", err);
+      return 1;
+    }
+    int rc = strcmp(mode, "shot-capture") == 0
+                 ? ctui_wm_shot_capture_main(cfg)
+                 : ctui_wm_shot_popup_run(cfg, target, verbosity);
     ctui_wm_config_free(cfg);
     return rc;
   }

@@ -138,6 +138,7 @@ reload. Its rectangle and kitty options only change with a reload.
   "network": {},
   "battery": {},
   "lights": { ... },
+  "screenshot": { ... },
   "bluetooth": {},
   "devices": { ... },
   "clipboard": { ... },
@@ -570,6 +571,50 @@ plugin (`~/.local/lib/ctui-wm/wiz.so`, loaded only with this section).
 A bulb's MAC shows in the WiZ app (bulb settings, "Device info"), and
 its address in the router's DHCP list.
 
+## screenshot
+
+Screenshots: `super+shift+s` under river (the `screenshot` key action,
+see [wm](#wm)), `ctui-wm screenshot` anywhere else (bind it yourself).
+You pick an area, and the shot then lies over it exactly: a popup the
+size of the area, showing the capture at its own pixels (so it looks
+like the screen stopped) in a light polaroid-like frame with a soft
+shadow inside, so a still screen still reads as a picture; the frame's
+wide bottom holds the toolbar:
+
+```
+saved Screenshot_2026-09-25_21-40-03.png      Copy  Delete  Save as…  Folder  ✕
+```
+
+Copy puts the PNG on the clipboard and closes (needs `"clipboard"`: the
+supervisor serves the image from then on); Save (or Delete, once saved);
+Save as… edits the path right in the toolbar (Enter saves there and moves
+an autosaved copy, Esc goes back); Folder opens the directory. Keys:
+Enter or `c` copy, `s` save, `a` save as, `d` delete, `o` folder, Esc or
+`q` close. The capture itself is delegated: `slurp` to pick the area,
+`grim` to take it (both from the wlroots world; river, sway, labwc...).
+PNG only. An area across monitors is cut to the one holding its
+top-left corner. The whole section is optional:
+
+```jsonc
+"screenshot": {
+  "dir": "~/Pictures/Screenshots",
+  "name": "Screenshot_%Y-%m-%d_%H-%M-%S.png",
+  "autosave": true,
+  // "select": "slurp -d",                    // prints "X,Y WxH"
+  // "capture": "grim -g \"$GEOMETRY\" \"$FILE\"",
+},
+```
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `dir` | string | `"~/Pictures/Screenshots"` | where shots are saved (made when needed) |
+| `name` | string | `"Screenshot_%Y-%m-%d_%H-%M-%S.png"` | the file name, `strftime` codes |
+| `autosave` | bool | `true` | save each shot as it's taken; `false`: only on Save |
+| `select` | string | `"slurp"` | a shell command printing the area as `X,Y WxH` (layout coordinates); nothing or an error = cancelled |
+| `capture` | string | `grim -g "$GEOMETRY" "$FILE"` | a shell command writing the area (`$GEOMETRY`) as a PNG to `$FILE` |
+| `frame` | `"#rrggbb"` | `"#f1efe9"` | the polaroid frame around the shot (its bottom holds the toolbar) |
+| `fg`, `dim_fg`, `sel_fg` | `"#rrggbb"` | `"#2b2b2b"`, `"#6e6a64"`, `"#1d5bd6"` | the toolbar's buttons, status, and Copy (RGB: the frame is light whatever the theme) |
+
 ## bluetooth
 
 `"bluetooth": {}`: follow bluez (system bus) for `bluetooth` widgets. No
@@ -746,12 +791,13 @@ key with nothing else pressed. Actions:
 | `output` | moves it to the next monitor |
 | `exit` | ends the session (river exits) |
 | `layout` | the zone layout editor on/off (`ctui-wm layout`, see [the command line](cli.md#layout)) |
+| `screenshot` | select an area and capture it (`ctui-wm screenshot`, see [screenshot](#screenshot)) |
 
 The defaults: `super` launcher, `super+v` clipboard, `super+return`
 `spawn kitty`, `super+q` close, `alt+tab`/`alt+shift+tab`
 switch/switch-prev, `super+f` fullscreen, `super+m` maximize, `super+h`
 minimize, `super+o` output, `super+shift+e` exit, `super+shift+l` the
-layout editor, and the volume/mute
+layout editor, `super+shift+s` a screenshot, and the volume/mute
 keys through `pactl`. Super+drag moves a window, Super+right-drag resizes
 it (both make it float). With a title bar: drag it to move the window,
 double-click it to maximize or float, drag the frame's edges to resize;

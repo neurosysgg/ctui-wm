@@ -19,7 +19,7 @@ vs. DESIGN.md" at the bottom.
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
 | 8 de-KDE | **done** (sessions 22-30, 2026-09-24/25): in-place upgrades (re-exec keeping every zone), outputs over Wayland + hotplug, own icon lookup, logind sleep block, automount, OSD triggers; agents (NM secrets, bluez pairing, polkit) behind a shared prompt popup; the window list's kwin|wlr backend seam + sway placement; idle handling, session startup, portal/theming notes; `make BUS=basu`; the smaller swaps (`ctui-wm open`, brightness without powerdevil, notes over DBus); **a lock screen of our own** (`ctui-wm lock`, ext-session-lock, PAM) as the first **plugin**. Phase bench headless (`memprobe bench --headless`): no regression. See "Phase 8: wrap-up" |
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
-| 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. Not installed; river itself not installed (run from an unpacked package). See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot) (see "Session 39") |
+| 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. Not installed; river itself not installed (run from an unpacked package). See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot), screenshots (the shot plugin, super+shift+s) (see "Session 39") |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -1288,6 +1288,64 @@ app actions from the taskbar.
   sweep): the user says they're on another subnet / IoT Wi-Fi; they'll
   give the addresses (`"hosts"`, `"discover"`).
 
+### Session 39, part 2: screenshots
+
+The user's spec: capture delegated, PNG only, a WM key (super+shift+s,
+configurable), the popup laid exactly over the captured area showing the
+capture as a kitty image with our GUI on it, file options + copy to the
+clipboard, autosave.
+
+- **Flow** (`src/shot.h`): the river WM's new `screenshot` action
+  (default `super+shift+s`) or `ctui-wm screenshot` -> hub
+  `{"cmd":"screenshot","action":"take"}` -> the supervisor
+  (`super_shot.c`) runs `ctui-wm shot-capture` detached: `"select"`
+  (default `slurp`, prints `X,Y WxH`) then `"capture"` (default `grim -g
+  "$GEOMETRY" "$FILE"`) into `$XDG_RUNTIME_DIR/ctui-wm/shot.png`; the
+  area is mapped to the output holding its top-left corner (outputs.c
+  now reports xdg-output's logical position) and cropped to it ->
+  "captured" -> an overlay os-panel on exactly that rect (grown to
+  520x48 px if smaller) running `ctui-wm shot-popup FILE`: the shot
+  plugin (`plugins/shot.so`, `"widget": "shot"`, shotview.c).
+- **The illusion**: the capture is placed at its own pixel size from
+  the top-left cell (`a=t,t=f` once, `a=p` every render, z=-2: under the
+  text) -- ctui's placements always scale to cells, so it's written
+  raw from the text render (a gfx renderer replaces the text render,
+  which hid the toolbar at first). Two kitty details made it exact: the
+  shared host kitty now runs `placement_strategy=top-left` (kitty
+  centers the grid by default: a few px off at 1.5) and
+  `dynamic_background_opacity=yes`, and the popup sets its own window's
+  background opacity to 0, so the <1-cell rest at the right/bottom
+  edges shows the screen instead of a bar (kitty doesn't draw images
+  past the grid). The toolbar's strip is a 1x1 RGBA pixel stretched
+  under the bottom row at z=-1 (replaced by the frame, below). Verified
+  by capturing the area again with the popup up: identical to the
+  capture except the toolbar rows, on DP-1 (scale 1) and in a headless
+  sway at scale 1.5 (before the frame).
+- **Polaroid frame** (the user, seeing it live: "too transparent" on a
+  still screen): light edges (`"frame"`, #f1efe9) around the capture
+  with a soft dark shadow inside, the toolbar's row the frame's wide
+  bottom; five RGBA pieces sent once per grid size (chunked), placed
+  pixel-exact at a cell plus `X=`/`Y=` offsets, z=-1. The toolbar's
+  first strip was one pixel stretched, which kitty filters into a
+  vignette (looked translucent): now a real image the row's size. Inks
+  are RGB (`fg`/`dim_fg`/`sel_fg`) since the frame is light whatever
+  the theme. Checked in a headless sway at 1.5 with a red window under
+  the popup: the capture stays opaque.
+- **GUI**: status (size, "saved NAME"), Copy / Save or Delete / Save
+  as… (the path edited in the toolbar; moves an autosaved copy) /
+  Folder (`ctui-wm open`) / ✕; keys Enter/c, s, a, d, o, Esc/q.
+  `"screenshot": {"dir", "name", "autosave" (default true), "select",
+  "capture", colors}`.
+- **Copy**: the supervisor owns the clipboard, so it serves the PNG
+  after the popup is gone: `ctui_wm_wlclip_set_data()` (wlclip.c,
+  binary-safe now) offers `image/png`. Needs `"clipboard"`. Verified
+  headless (`tools/wlclip_tool paste`: image/png offered, all bytes).
+- `tests/shot_test.c` (20), rwm_test (the default key). docs:
+  config.md "screenshot", cli.md.
+- **Install note**: the host kitty's argv changed (the two options), so
+  the first reload after `make install` restarts the shared widget
+  kitty once (its zones respawn); terminal zones are untouched.
+
 ## Decisions log
 
 - 2026-09-23: top panel and dock are **separate zones**, not folded
@@ -1574,9 +1632,10 @@ tray in both of their top bars. **Phase 9 is done.** Next: whatever the
 user picks (the own-GUI-stack path in STACK.md is parked).
 
 Session 39 (2026-09-25): see "Session 39: app menus, WiZ lights, what's
-left of KDE". Uncommitted, not installed (installing = `make install &&
-systemctl --user reload ctui-wm`: `wiz.so` goes next to the binary; a
-re-exec keeps the zones).
+left of KDE" and "Session 39, part 2: screenshots". Uncommitted, not
+installed (installing = `make install && systemctl --user reload
+ctui-wm`: `wiz.so` and `shot.so` go next to the binary; a re-exec keeps
+the zones, the shared widget kitty restarts once for its new options).
 The user added the pam_kwallet_init line to `~/.config/river/init`
 (git push after the next login). **Next session starts with the login
 screen** (the user's pick): greetd + tuigreet first, keeping plasmalogin

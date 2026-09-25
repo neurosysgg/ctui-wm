@@ -10,6 +10,7 @@ typedef struct {
   char name[64];
   int width, height;
   double scale; /* device px per logical px */
+  int x, y;     /* logical position in the compositor's layout */
 } CTUI_WM_OUTPUT;
 
 /* fills out[0..max) with every enabled output; returns the count, or -1

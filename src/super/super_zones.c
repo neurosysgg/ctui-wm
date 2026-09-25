@@ -463,6 +463,15 @@ void ctui_wm_super_build_host_argv(const HOST *h, ARGV *a) {
   arg(a, "allow_remote_control=socket-only");
   arg(a, "-o");
   arg(a, "auto_reload_config=-1");
+  /* the cell grid from the window's top-left pixel, not centered in it:
+   * the screenshot popup lays its capture over the screen pixel for pixel
+   * from there (a zone's "kitty" options, after this, still win) */
+  arg(a, "-o");
+  arg(a, "placement_strategy=top-left");
+  /* and it turns its window's background see-through, so what the grid
+   * leaves at the right and bottom edges shows the screen, not a bar */
+  arg(a, "-o");
+  arg(a, "dynamic_background_opacity=yes");
   for (int i = 0; i < h->opts.argc; i++) {
     arg(a, "%s", h->opts.argv[i]);
   }

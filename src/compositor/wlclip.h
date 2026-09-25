@@ -72,6 +72,9 @@ int ctui_wm_wlclip_connected(const CTUI_WM_WLCLIP *w);
 /* makes text the selection (we serve it from then on); NULL empties the
  * selection */
 void ctui_wm_wlclip_set(CTUI_WM_WLCLIP *w, const char *text, size_t len);
+/* ... or any data under one MIME type ("image/png": a screenshot) */
+void ctui_wm_wlclip_set_data(CTUI_WM_WLCLIP *w, const char *data, size_t len,
+                             const char *mime);
 
 /* fills up to cap pollfds (the display, a read in flight, pastes being
  * written); returns how many. Every prepare() needs its dispatch(). */

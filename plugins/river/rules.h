@@ -33,6 +33,7 @@ typedef enum {
   CTUI_WM_RWM_SWITCH,     /* Alt+Tab: through the windows, most recent
                              first, while the modifiers are held */
   CTUI_WM_RWM_SWITCH_PREV,
+  CTUI_WM_RWM_SCREENSHOT, /* select an area, capture it, the shot popup */
 } CTUI_WM_RWM_ACTION;
 
 typedef struct {

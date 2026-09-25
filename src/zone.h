@@ -29,6 +29,12 @@ int ctui_wm_zone_check(const CTUI_WM_CONFIG *cfg, const char *screen,
  * clicked. Or, with named "NAME=ARG" (index unused), a widget that isn't
  * in the config: {"widget": NAME, "arg": ARG} (the lights' popup, "wiz",
  * opened from a brightness row) */
+/* a screenshot's popup (shot.h): the shot plugin's "shot" widget on
+ * file, alone and unframed -- its panel lies exactly over the captured
+ * area */
+int ctui_wm_shot_popup_run(const CTUI_WM_CONFIG *cfg, const char *file,
+                           int verbosity);
+
 int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
                              const char *zone, int index, const char *named,
                              int verbosity);

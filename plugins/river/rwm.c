@@ -1513,6 +1513,9 @@ static void seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
   case CTUI_WM_RWM_LAYOUT:
     hub_send(r, "{\"cmd\":\"layout\",\"action\":\"toggle\"}");
     break;
+  case CTUI_WM_RWM_SCREENSHOT:
+    hub_send(r, "{\"cmd\":\"screenshot\",\"action\":\"take\"}");
+    break;
   case CTUI_WM_RWM_SWITCH:
   case CTUI_WM_RWM_SWITCH_PREV:
     switch_key(s, k, k->action == CTUI_WM_RWM_SWITCH ? 1 : -1);

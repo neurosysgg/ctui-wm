@@ -1,0 +1,110 @@
+/* screenshots (shot.h): the capture helper, the popup over the shot, and
+ * the clipboard for it */
+#define _GNU_SOURCE
+
+#include "super/super_internal.h"
+
+#include "shot.h"
+
+#include <sys/stat.h>
+
+/* how long a capture may take before another key press starts over (the
+ * user may sit in slurp's selection for a while) */
+#define SHOT_BUSY_MS 120000
+/* the popup's least size, logical px: room for its toolbar */
+#define SHOT_MIN_W 520
+#define SHOT_MIN_H 48
+/* a PNG bigger than this isn't put on the clipboard */
+#define SHOT_MAX_BYTES (64u << 20)
+
+static void take(SUPER *sv) {
+  long now = ctui_wm_super_now_ms();
+  if (now < sv->shot_busy_until) {
+    return; /* selecting already */
+  }
+  /* one shot at a time: an open popup goes */
+  ctui_wm_hub_broadcast(sv->hub, "shot", "{\"shot_close\":true}");
+  const char *argv[] = {sv->self_exe, "shot-capture", "-c", sv->config_path,
+                        NULL};
+  if (ctui_wm_super_spawn_detached(argv) > 0) {
+    sv->shot_busy_until = now + SHOT_BUSY_MS;
+  }
+}
+
+/* the popup, exactly over the area (grown to fit its toolbar if the area
+ * is smaller) */
+static void show(SUPER *sv, const CTUI_WM_JSON *msg) {
+  const char *file = ctui_wm_json_str(ctui_wm_json_get(msg, "file"), "");
+  const char *output = ctui_wm_json_str(ctui_wm_json_get(msg, "output"), "");
+  int x = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "x"), 0);
+  int y = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "y"), 0);
+  int w = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "w"), 0);
+  int h = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "h"), 0);
+  const CHILD *host = ctui_wm_super_overlay_host(sv, output);
+  if (!*file || !host) {
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - screenshot: nowhere to show %s\n",
+              file);
+    return;
+  }
+  w = w < SHOT_MIN_W ? SHOT_MIN_W : w;
+  h = h < SHOT_MIN_H ? SHOT_MIN_H : h;
+  char out[80], left[32], top[32], cols[32], lines[32];
+  snprintf(out, sizeof out, "output-name=%s", output);
+  snprintf(left, sizeof left, "margin-left=%d", x);
+  snprintf(top, sizeof top, "margin-top=%d", y);
+  snprintf(cols, sizeof cols, "columns=%dpx", w);
+  snprintf(lines, sizeof lines, "lines=%dpx", h);
+  const char *panel[] = {"edge=none",
+                         "layer=overlay",
+                         "focus-policy=on-demand",
+                         out,
+                         left,
+                         top,
+                         cols,
+                         lines,
+                         NULL};
+  ctui_wm_super_overlay_launch_target(sv, host, "shot-popup", file, "dialog",
+                                      panel);
+}
+
+/* the PNG at file becomes the clipboard (we serve it) */
+static void copy(SUPER *sv, const char *file) {
+  if (!sv->clip_on) {
+    ctui_log(E_WRN, "[CTUI_WM:SUPER] - screenshot: no \"clipboard\" in the "
+                    "config, nothing to copy with\n");
+    return;
+  }
+  FILE *f = fopen(file, "rb");
+  struct stat st;
+  if (!f || fstat(fileno(f), &st) != 0 || st.st_size <= 0 ||
+      (unsigned long long)st.st_size > SHOT_MAX_BYTES) {
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - screenshot: can't copy %s\n", file);
+    if (f) {
+      fclose(f);
+    }
+    return;
+  }
+  char *data = malloc((size_t)st.st_size);
+  size_t n = fread(data, 1, (size_t)st.st_size, f);
+  fclose(f);
+  ctui_wm_wlclip_set_data(&sv->wlclip, data, n, "image/png");
+  free(data);
+  ctui_logf(E_INF, "[CTUI_WM:SUPER] - screenshot: %zu bytes on the "
+            "clipboard @ tick %d\n", n, ctui_tick_advance());
+}
+
+void ctui_wm_super_shot_command(SUPER *sv, int client,
+                                const CTUI_WM_JSON *msg) {
+  (void)client;
+  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  if (strcmp(action, "take") == 0) {
+    take(sv);
+  } else if (strcmp(action, "captured") == 0) {
+    sv->shot_busy_until = 0;
+    show(sv, msg);
+  } else if (strcmp(action, "failed") == 0) {
+    sv->shot_busy_until = 0; /* cancelled, or no capture */
+  } else if (strcmp(action, "copy") == 0) {
+    copy(sv, ctui_wm_json_str(ctui_wm_json_get(msg, "file"), ""));
+  }
+}

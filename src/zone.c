@@ -1445,6 +1445,33 @@ int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   return run_overlay(cfg, w, content);
 }
 
+int ctui_wm_shot_popup_run(const CTUI_WM_CONFIG *cfg, const char *file,
+                           int verbosity) {
+  if (overlay_init(verbosity) != 0) {
+    return 1;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the shot popup on %s @ tick "
+            "%d\n", file, ctui_tick_advance());
+  g_screen = "shot";
+  g_zone = "popup";
+  g_cfg = cfg;
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_printf(&b, "{\"widget\":\"shot\",\"file\":");
+  ctui_wm_json_quote(&b, file);
+  ctui_wm_buf_add(&b, "}", 1);
+  static char err[512];
+  CTUI_WM_JSON *content = ctui_wm_json_parse(b.s, err, sizeof err);
+  free(b.s);
+  CTUI_WIDGET *w = content ? ctui_wm_build(content, err, sizeof err) : NULL;
+  if (!w) {
+    g_setup_count = 0;
+    w = make_text(err, CTUI_COLOR_RED, CTUI_COLOR_DEFAULT, 0);
+  }
+  int rc = run_root(w);
+  ctui_wm_json_free(content);
+  return rc;
+}
+
 int ctui_wm_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   if (overlay_init(verbosity) != 0) {
     return 1;

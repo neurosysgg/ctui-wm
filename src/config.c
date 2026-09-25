@@ -758,6 +758,12 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     return NULL;
   }
   cfg->docs_viewer = ctui_wm_json_str(viewer, NULL);
+  cfg->screenshot = ctui_wm_json_get(doc, "screenshot");
+  if (cfg->screenshot && cfg->screenshot->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: \"screenshot\" must be an object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
   cfg->lights = ctui_wm_json_get(doc, "lights");
   if (cfg->lights && cfg->lights->type != CTUI_WM_JSON_OBJECT) {
     snprintf(err, err_cap, "%s: \"lights\" must be an object", path);

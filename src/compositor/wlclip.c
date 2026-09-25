@@ -303,7 +303,9 @@ static void source_send(void *data, struct ext_data_control_source_v1 *src,
   fcntl(fd, F_SETFL, O_NONBLOCK);
   int i = w->nwrites++;
   w->writes[i].fd = fd;
-  w->writes[i].data = strndup(w->text, w->len);
+  /* binary-safe: an image's bytes hold NULs */
+  w->writes[i].data = malloc(w->len ? w->len : 1);
+  memcpy(w->writes[i].data, w->text, w->len);
   w->writes[i].len = w->len;
   w->writes[i].off = 0;
   write_some(w, i);
@@ -322,6 +324,11 @@ static const struct ext_data_control_source_v1_listener SOURCE_LISTENER = {
     .send = source_send, .cancelled = source_cancelled};
 
 void ctui_wm_wlclip_set(CTUI_WM_WLCLIP *w, const char *text, size_t len) {
+  ctui_wm_wlclip_set_data(w, text, len, NULL);
+}
+
+void ctui_wm_wlclip_set_data(CTUI_WM_WLCLIP *w, const char *text, size_t len,
+                             const char *mime) {
   if (!w->display || !w->device) {
     return;
   }
@@ -333,16 +340,22 @@ void ctui_wm_wlclip_set(CTUI_WM_WLCLIP *w, const char *text, size_t len) {
     ext_data_control_device_v1_set_selection(w->device, NULL);
   } else {
     free(w->text);
-    w->text = strndup(text, len);
+    w->text = malloc(len + 1);
+    memcpy(w->text, text, len);
+    w->text[len] = '\0';
     w->len = len;
     w->source = ext_data_control_manager_v1_create_data_source(w->manager);
     ext_data_control_source_v1_add_listener(w->source, &SOURCE_LISTENER, w);
     static const char *const mimes[] = {
         "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING",
-        "TEXT", CTUI_WM_WLCLIP_OURS};
-    for (size_t i = 0; i < sizeof mimes / sizeof *mimes; i++) {
+        "TEXT"};
+    if (mime) {
+      ext_data_control_source_v1_offer(w->source, mime);
+    }
+    for (size_t i = 0; !mime && i < sizeof mimes / sizeof *mimes; i++) {
       ext_data_control_source_v1_offer(w->source, mimes[i]);
     }
+    ext_data_control_source_v1_offer(w->source, CTUI_WM_WLCLIP_OURS);
     ext_data_control_device_v1_set_selection(w->device, w->source);
   }
   /* the old one's cancelled event would find nobody: drop it now */

@@ -29,6 +29,7 @@ static const struct {
     {"prompt", ctui_wm_super_prompt_command},
     {"window", ctui_wm_super_window_command},
     {"lights", ctui_wm_super_lights_command},
+    {"screenshot", ctui_wm_super_shot_command},
     {"media", ctui_wm_super_media_command},
     {"volume", ctui_wm_super_volume_command},
     {"network", ctui_wm_super_network_command},

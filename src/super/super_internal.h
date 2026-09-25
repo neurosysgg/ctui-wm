@@ -197,6 +197,9 @@ typedef struct {
    * rows; lights_settings: the "lights" object it was started with */
   CTUI_WM_SERVICE *lights;
   char *lights_settings;
+  /* a screenshot being taken (shot.h): the capture helper runs until
+   * then (0: none) */
+  long shot_busy_until;
   /* the sleep/lock block as block.json last had it (on for this boot) */
   int block_saved;
   /* idle handling (idle.h); idle_settings is its config as JSON, to spot a
@@ -350,6 +353,11 @@ const CHILD *ctui_wm_super_find_child(const SUPER *sv, const char *screen,
 const CHILD *ctui_wm_super_overlay_host(const SUPER *sv, const char *screen);
 /* len in px of a length of `of` px */
 int ctui_wm_super_px(CTUI_WM_LEN len, int of);
+/* ... with a target argument after the options (a file, a key) */
+int ctui_wm_super_overlay_launch_target(const SUPER *sv, const CHILD *host,
+                                        const char *subcmd, const char *target,
+                                        const char *window_class,
+                                        const char *const *panel);
 int ctui_wm_super_overlay_launch(const SUPER *sv, const CHILD *host,
                                  const char *subcmd, const char *window_class,
                                  const char *const *panel, int keep_focus);
@@ -505,6 +513,10 @@ void ctui_wm_super_launcher_icons_clear(SUPER *sv);
 void ctui_wm_super_place_check(SUPER *sv);
 /* appends the pinned apps to a windows snapshot */
 void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b);
+/* super_shot.c: {"cmd":"screenshot","action":"take"|"captured"|
+ * "failed"|"copy"} */
+void ctui_wm_super_shot_command(SUPER *sv, int client,
+                                const CTUI_WM_JSON *msg);
 /* the "lights" service (the wiz plugin) to match the config */
 void ctui_wm_super_lights_apply(SUPER *sv);
 void ctui_wm_super_lights_stop(SUPER *sv);

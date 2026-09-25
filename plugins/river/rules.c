@@ -25,6 +25,7 @@ static const struct {
     {"super+o", "output"},
     {"super+shift+e", "exit"},
     {"super+shift+l", "layout"},
+    {"super+shift+s", "screenshot"},
     {"XF86AudioRaiseVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ +5%"},
     {"XF86AudioLowerVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ -5%"},
     {"XF86AudioMute", "spawn pactl set-sink-mute @DEFAULT_SINK@ toggle"},
@@ -58,6 +59,7 @@ static const struct {
     {"output", CTUI_WM_RWM_OUTPUT, 0},
     {"exit", CTUI_WM_RWM_EXIT, 0},
     {"layout", CTUI_WM_RWM_LAYOUT, 0},
+    {"screenshot", CTUI_WM_RWM_SCREENSHOT, 0},
     {"switch", CTUI_WM_RWM_SWITCH, 0},
     {"switch-prev", CTUI_WM_RWM_SWITCH_PREV, 0},
 };

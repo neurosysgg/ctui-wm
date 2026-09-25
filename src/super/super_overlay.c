@@ -75,6 +75,13 @@ static int overlay_launch(const SUPER *sv, const CHILD *host,
   return id > 0;
 }
 
+int ctui_wm_super_overlay_launch_target(const SUPER *sv, const CHILD *host,
+                                        const char *subcmd, const char *target,
+                                        const char *window_class,
+                                        const char *const *panel) {
+  return overlay_launch(sv, host, subcmd, target, window_class, panel, 0);
+}
+
 int ctui_wm_super_overlay_launch(const SUPER *sv, const CHILD *host,
                                  const char *subcmd, const char *window_class,
                                  const char *const *panel, int keep_focus) {

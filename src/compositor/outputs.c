@@ -27,6 +27,7 @@ typedef struct {
   int transform;      /* wl_output_transform */
   int int_scale;      /* wl_output.scale: only used without xdg-output */
   int logical_w, logical_h; /* from xdg-output, 0 until known */
+  int logical_x, logical_y;
   int done;                 /* a wl_output.done arrived */
 } OUT;
 
@@ -91,7 +92,10 @@ static const struct wl_output_listener OUTPUT_LISTENER = {
 
 static void on_xdg_position(void *data, struct zxdg_output_v1 *x, int32_t px,
                             int32_t py) {
-  (void)data, (void)x, (void)px, (void)py;
+  (void)x;
+  OUT *out = data;
+  out->logical_x = px;
+  out->logical_y = py;
 }
 
 static void on_xdg_size(void *data, struct zxdg_output_v1 *x, int32_t w,
@@ -229,6 +233,8 @@ int ctui_wm_outputs_watch_list(const CTUI_WM_OUTPUTS_WATCH *w,
     }
     CTUI_WM_OUTPUT *dst = &out[n++];
     snprintf(dst->name, sizeof dst->name, "%s", o->name);
+    dst->x = o->logical_x;
+    dst->y = o->logical_y;
     if (o->logical_w > 0 && o->logical_h > 0) {
       dst->width = o->logical_w;
       dst->height = o->logical_h;
@@ -356,6 +362,9 @@ static int kscreen_query(CTUI_WM_OUTPUT *out, int max) {
     dst->width = (int)lround(w);
     dst->height = (int)lround(h);
     dst->scale = scale > 0 ? scale : 1.0;
+    const CTUI_WM_JSON *pos = ctui_wm_json_get(o, "pos");
+    dst->x = (int)ctui_wm_json_num(ctui_wm_json_get(pos, "x"), 0);
+    dst->y = (int)ctui_wm_json_num(ctui_wm_json_get(pos, "y"), 0);
     ctui_logf(E_INF, "[CTUI_WM:OUTPUTS] - %s is %dx%d logical @ tick %d\n",
               dst->name, dst->width, dst->height, ctui_tick_advance());
   }

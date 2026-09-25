@@ -199,6 +199,9 @@
   //   "hosts": ["192.168.3.20"],
   //   "names": { "a8bb50aabbcc": "Desk lamp" },
   // },
+  // screenshots (super+shift+s under river, else `ctui-wm screenshot`):
+  // slurp picks the area, grim takes it, the popup lies over it
+  // "screenshot": { "dir": "~/Pictures/Screenshots", "autosave": true },
   // follow bluez (system bus) for "bluetooth" widgets
   "bluetooth": {},
   // follow UDisks2 (system bus) for "devices" widgets: the filesystems on
