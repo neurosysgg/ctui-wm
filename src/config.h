@@ -145,7 +145,11 @@ typedef struct {
   int tray; /* a top-level "tray" object: be a system tray host (tray.h) */
   const CTUI_WM_JSON *tray_menu; /* its "menu" object (the popup's colors) */
   CTUI_WM_OSD_CFG osd;
-  int windows; /* a top-level "windows" object: run the KWin bridge (kwin.h) */
+  /* a top-level "windows" object: follow the windows (windows.h), through
+   * its "backend": "auto" (wlr where the compositor offers it, else
+   * kwin), "kwin" or "wlr" */
+  int windows;
+  const char *windows_backend;
   int media;   /* a top-level "media" object: follow MPRIS players (media.h) */
   int volume;  /* a top-level "volume" object: follow audio (volume.h) */
   int network; /* a top-level "network" object: follow NM (network.h) */

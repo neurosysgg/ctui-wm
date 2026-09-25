@@ -755,29 +755,31 @@ static void test_tasks(void) {
 }
 
 static void test_kwin(void) {
-  CTUI_WM_KWIN k;
-  ctui_wm_kwin_init(&k);
+  CTUI_WM_WINDOWS k;
+  CTUI_WM_KWIN kw;
+  ctui_wm_windows_init(&k);
+  ctui_wm_kwin_attach(&kw, &k);
   char err[128];
   CTUI_WM_JSON *e1 = ctui_wm_json_parse(
       "{\"ev\":\"window\",\"id\":\"{a}\",\"caption\":\"A\"}", err, sizeof err);
   CTUI_WM_JSON *e2 = ctui_wm_json_parse(
       "{\"ev\":\"window\",\"id\":\"{b}\",\"caption\":\"B\"}", err, sizeof err);
-  ctui_wm_kwin_event(&k, e1);
+  ctui_wm_windows_event(&k, e1);
   unsigned before = k.next_seq;
-  ctui_wm_kwin_event(&k, e2);
-  ctui_wm_kwin_event(&k, e1);
+  ctui_wm_windows_event(&k, e2);
+  ctui_wm_windows_event(&k, e1);
   CTUI_TEST_ASSERT(k.windows[1].seq == before && k.windows[0].seq < before &&
                        k.next_seq == before + 1,
                    "each new window gets the next seq; updates keep theirs");
-  CTUI_TEST_ASSERT(ctui_wm_kwin_place(&k, "{b}", "DP-1", 425, 32, 2112, 1310) ==
+  CTUI_TEST_ASSERT(ctui_wm_windows_place(&k, "{b}", "DP-1", 425, 32, 2112, 1310) ==
                            0 &&
-                       k.queued == 1,
+                       kw.queued == 1,
                    "a place command queues");
-  CTUI_TEST_ASSERT(strcmp(k.queue[0], "{\"action\":\"place\",\"id\":\"{b}\","
+  CTUI_TEST_ASSERT(strcmp(kw.queue[0], "{\"action\":\"place\",\"id\":\"{b}\","
                                       "\"output\":\"DP-1\",\"x\":425,"
                                       "\"y\":32,\"w\":2112,\"h\":1310}") == 0,
-                   "as JSON the script reads: %s", k.queue[0]);
-  CTUI_TEST_ASSERT(ctui_wm_kwin_place(&k, "{nope}", "DP-1", 0, 0, 1, 1) == -1,
+                   "as JSON the script reads: %s", kw.queue[0]);
+  CTUI_TEST_ASSERT(ctui_wm_windows_place(&k, "{nope}", "DP-1", 0, 0, 1, 1) == -1,
                    "not for an unknown window");
   CTUI_WM_BUF script = {0};
   ctui_wm_kwin_script(&script, "org.test");
@@ -787,7 +789,7 @@ static void test_kwin(void) {
   free(script.s);
   ctui_wm_json_free(e1);
   ctui_wm_json_free(e2);
-  ctui_wm_kwin_free(&k);
+  ctui_wm_windows_free(&k);
 }
 
 static void test_config(void) {

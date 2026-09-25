@@ -503,9 +503,13 @@ on its own (`volume`). See [services](services.md).
 
 ## windows
 
-`"windows": {}`: run the KWin bridge (a KWin script) that `windowlist` and
-`tasks` widgets show, and that the launcher's ctrl+Enter uses. No keys.
-See [services](services.md).
+`"windows": {}`: follow the windows that `windowlist` and `tasks` widgets
+show, and that the launcher's ctrl+Enter places. See
+[services](services.md#windows).
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `backend` | string | `"auto"` | `"kwin"` (a KWin script), `"wlr"` (`wlr-foreign-toplevel-management`, wlroots compositors), or `"auto"`: wlr where the compositor offers it, else kwin. See [other compositors](compositors.md#the-window-list-backend) |
 
 ## media
 

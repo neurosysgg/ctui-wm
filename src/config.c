@@ -551,6 +551,18 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
     return NULL;
   }
   cfg->windows = windows != NULL;
+  cfg->windows_backend =
+      ctui_wm_json_str(ctui_wm_json_get(windows, "backend"), "auto");
+  if (strcmp(cfg->windows_backend, "auto") != 0 &&
+      strcmp(cfg->windows_backend, "kwin") != 0 &&
+      strcmp(cfg->windows_backend, "wlr") != 0) {
+    snprintf(err, err_cap,
+             "%s: \"windows\" \"backend\" must be \"auto\", \"kwin\" or "
+             "\"wlr\"",
+             path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
   const CTUI_WM_JSON *media = ctui_wm_json_get(doc, "media");
   if (media && media->type != CTUI_WM_JSON_OBJECT) {
     snprintf(err, err_cap, "%s: \"media\" must be an object", path);

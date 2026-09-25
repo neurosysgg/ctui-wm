@@ -17,7 +17,7 @@ vs. DESIGN.md" at the bottom.
 | 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
-| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, then live (session 23: re-exec with every zone kept, Meta/Meta+V/OSD/icons after it). Session 23 also framed every overlay (**popup frames**: ctui's border + padding). Session 24 started step 2 (agents): the shared **prompt popup**, **NM's secret agent** and **bluez's pairing agent**, opt-in via `"agents"`, verified against the fakes on a private bus, NM's live too. Session 25: **polkit's authentication agent** (the helper socket spoken in C), verified against a fake polkitd + helper. See the "Phase 8: ..." sections |
+| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, then live (session 23: re-exec with every zone kept, Meta/Meta+V/OSD/icons after it). Session 23 also framed every overlay (**popup frames**: ctui's border + padding). Session 24 started step 2 (agents): the shared **prompt popup**, **NM's secret agent** and **bluez's pairing agent**, opt-in via `"agents"`, verified against the fakes on a private bus, NM's live too. Session 25: **polkit's authentication agent** (the helper socket spoken in C), verified against a fake polkitd + helper. Session 27 did step 3: the **window list's backend seam** (`windows.c`; KWin script or `wlr-foreign-toplevel-management`, auto-picked), ctrl+Enter placement over **sway's IPC**, verified in a headless sway and labwc and hands-on in a nested sway on DP-1; the manual's "Other compositors" page with keybind snippets. See the "Phase 8: ..." sections |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
 Makefile doesn't link `-lm`, which ctui's border widget has needed
@@ -499,7 +499,8 @@ item needs live tests and a restart kills the user's terminal zone):
    polkit speaks polkit's helper socket in C (no libpolkit-agent/GLib).
 3. Toplevel backend seam (kwin | wlr) + a nested labwc/sway session;
    re-check the layer-shell findings there. Per-compositor keybind
-   snippets.
+   snippets. **Done** session 27 (see "Phase 8: the window list off
+   KWin").
 4. Idle, lock, session startup, portals/theming notes.
 5. Build scaffolding: a `BUS=basu` Makefile switch (untested unless
    someone needs it).
@@ -709,6 +710,17 @@ in a nested labwc/sway + keybind snippets (recommended), 4 = idle, lock,
 session startup, portals/theming, 5 = basu build switch; smaller:
 brightness via DDC/CI, own notify-send/xdg-open. Maybe also: make
 `ctui-wm-session plasma` unmask plasma-polkit-agent.
+
+Session 27 (2026-09-25): phase 8 **step 3** (see "Phase 8: the window
+list off KWin"): the window list has a backend seam (`windows.c`), a
+wlroots backend (`wltop.c`), ctrl+Enter placement over sway's IPC
+(`sway.c`), a manual page for other compositors (`docs/compositors.md`,
+keybind snippets for sway and labwc). Verified headless (sway, labwc)
+and hands-on by the user in a nested sway on DP-1. The live session is
+untouched (KWin: `"auto"` picks the KWin script as before; not yet
+installed). **Next**: `make install && systemctl --user reload ctui-wm`
+(re-exec; the window list must keep working on KWin), then step 4
+(idle, lock, session startup, portals/theming) or step 5 (basu switch).
 
 Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
 (see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on
@@ -2522,6 +2534,76 @@ default under KDE), NM first, then bluez, then polkit.
 - Session 15 changed ctui core (ctui `5a38b67`; additive: `ctui_kitty_keys_enable()`, `CSI
   ... u` decoding; terminals only send those once an app opts in). Same
   recheck: scratch ctui-mus builds warning-free, its 14 suites pass.
+
+### Phase 8: the window list off KWin (session 27)
+
+- **The seam**: `src/windows.c` is the store (moved out of `kwin.c`:
+  windows, active, desktop, seq; typed setters plus the KWin script's
+  JSON events) and a small backend table (`CTUI_WM_WINDOWS_BACKEND`:
+  command, place, next_ms/tick, prepare/dispatch for a pollfd, close).
+  The supervisor only talks to `ctui_wm_windows_*()`.
+- **KWin backend** (`kwin.c`): unchanged behaviour. Its storage stays in
+  `SUPER` (`ctui_wm_kwin_attach()`), because async bus replies may land
+  after a close and rely on finding it zeroed.
+- **wlr backend** (`src/wltop.c`): `zwlr_foreign_toplevel_manager_v1`
+  (v3; XML vendored in `protocols/`, the Makefile generates the glue) on a
+  Wayland connection of its own. Ids `wlr-N`; `cls` = `app` = the
+  app_id; output = the first entered `wl_output`'s v4 name; toplevels
+  with a parent (dialogs) left out; no pid, no desktops (the store's
+  desktop stays "", windows have none = on all). `toggle` is done in C
+  like the KWin script does it (active and not minimized -> minimize,
+  else unminimize + activate). A lost compositor empties the store and
+  leaves the backend inert.
+- **Picking**: `"windows": {"backend": "auto"|"kwin"|"wlr"}`. `auto`
+  tries wlr first: KWin doesn't advertise the wlr protocol (checked with
+  `wayland-info` on the live KWin 6.7), so it falls through to the
+  script. A changed backend on reload starts the list over.
+- **Placement** (`src/sway.c`): ctrl+Enter on wlr goes to sway's IPC
+  (`$SWAYSOCK`, i3 protocol: GET_OUTPUTS for the output's origin,
+  GET_TREE for the newest con with that app_id/X11 class, preferring an
+  exact title, then `[con_id=N] floating enable, resize set ..., move
+  absolute position ..., focus`). Blocking, 1 s cap. Elsewhere refused
+  with a log line. `place_check()` also got a fallback: a window with no
+  pid for a launch with no desktop entry = the first new window after
+  the launch (a raw `zenity ...` command line).
+- **Tests**: `tests/sway_test.c` (tree lookup, output origin, command,
+  `ctui_wm_sway_place()` against a forked fake sway on a socket, the
+  typed store, the config key); `kwin_test`/`launcher_test` moved to the
+  new API. 871 assertions.
+- **Verified** in a headless sway 1.12 and labwc 0.20
+  (`WLR_BACKENDS=headless WLR_RENDERER=pixman`, `XDG_RUNTIME_DIR=
+  /run/user/1000/cwt`; zenity/yad as test windows): listing, titles,
+  outputs, active, activate, close, place (sway: floating at the right
+  layout position, focused), toggle-minimize and restore (labwc; sway has
+  no minimize). Then the whole supervisor inside the headless labwc
+  (`auto` -> wlr): zones render (kitty panels are fine there), the
+  window list and tasks row show both windows with icons, a faked click
+  in the tasks row toggles. Then hands-on by the user in a **nested
+  sway** window on DP-1 (`WLR_BACKENDS=wayland`, placed there with a
+  one-shot KWin script; keys on Alt because KWin keeps Meta): launcher
+  takes typing without a click, ctrl+Enter floats zenity over the
+  terminal zone, clipboard popup, a notification popup that leaves the
+  keyboard alone.
+- **Layer-shell finding on sway**: with `focus_follows_mouse` on (sway's
+  default), any pointer motion over something else hands it the
+  keyboard, so an `on-demand` popup gets a focus-out and closes as soon
+  as the mouse moves. `focus_follows_mouse no` fixes it (the user
+  confirmed). Documented in the sway snippet rather than changed in
+  code: the alternative (`exclusive` popups on wlroots) would break
+  closing on a click elsewhere. labwc doesn't follow the mouse by
+  default. The KWin-specific `tooltip`-namespace finding doesn't arise
+  on sway (the popups that take the keyboard are `dialog`s, except the
+  tray menu); the tray menu
+  wasn't tried there (no tray items in the nested session).
+- **Not done**: `ext-workspace-v1` (it has no window-to-workspace
+  mapping, so the desktop filter couldn't use it anyway), placement IPC
+  for Hyprland/niri, `bindsym --release Super_L` for a lone Super press
+  (untested).
+- Test loop gotcha: a supervisor on a private bus inside a nested
+  compositor makes that bus activate portals, gvfsd and the like as
+  children of the real `systemd --user` with the test runtime dir: kill
+  them afterwards (find them by `XDG_RUNTIME_DIR=/run/user/1000/cwt` in
+  `/proc/PID/environ`).
 
 ### Session 26: UI pass
 

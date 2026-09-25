@@ -276,3 +276,4 @@ window and in every terminal tab's strip.
 | `CTUI_WM_POLKIT_HELPER=PATH` | the polkit agent's helper socket instead of `/run/polkit/agent-helper.socket`; for testing with `tools/polkit_fake.py` |
 | `SHELL` | the shell launcher command lines run in |
 | `KITTY_LISTEN_ON` | `ctl`'s default target |
+| `SWAYSOCK` | sway's IPC socket: ctrl+Enter places windows through it on sway (see [other compositors](compositors.md)) |

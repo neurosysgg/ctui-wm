@@ -17,7 +17,7 @@ and what it needs on the system. The config keys are also listed in
 | `notifications` | notification server, popups, history | session bus |
 | `tray` | system tray host, item menus | session bus; `rsvg-convert` for SVG icons |
 | `osd` | volume/brightness/layout OSD | session bus; plasmashell's unit stopped |
-| `windows` | window list via a KWin script | KWin on the session bus |
+| `windows` | window list | KWin on the session bus, or a wlroots compositor |
 | `media` | MPRIS players | session bus |
 | `volume` | audio devices and streams | `pactl` (pipewire-pulse or PulseAudio) |
 | `network` | NetworkManager | system bus |
@@ -231,8 +231,12 @@ kglobalaccel).
 
 ## windows
 
-`"windows": {}` starts the KWin bridge for `windowlist` and `tasks`
-widgets and for the launcher's ctrl+Enter. No keys.
+`"windows": {}` follows the windows for `windowlist` and `tasks`
+widgets and for the launcher's ctrl+Enter. It has two backends
+(`"backend"`, see [config](config.md#windows)): on wlroots compositors
+the `wlr-foreign-toplevel-management` protocol (see
+[other compositors](compositors.md#the-window-list-backend) for what it
+lacks), on KWin a KWin script, described here.
 
 Wayland's window-list protocols are privileged on KWin, so this goes
 through KWin scripting: the supervisor writes a script to

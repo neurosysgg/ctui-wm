@@ -27,6 +27,8 @@ can keep your config open in the tab next to it.
   keys, `ctui-wm ctl`.
 - [The launcher](launcher.md): the Meta popup, completion, pinned apps.
 - [Command line](cli.md): every `ctui-wm` subcommand.
+- [Other compositors](compositors.md): sway, labwc and other wlroots
+  compositors: what works, starting ctui-wm, binding its keys.
 - [Troubleshooting](troubleshooting.md): when something doesn't show up.
 
 ## Quick reference

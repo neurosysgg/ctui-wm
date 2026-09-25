@@ -17,173 +17,6 @@
  * (and unloads) its predecessor's */
 #define CTUI_WM_KWIN_PLUGIN "ctui-wm"
 
-/* --- the store --- */
-
-void ctui_wm_kwin_init(CTUI_WM_KWIN *k) { *k = (CTUI_WM_KWIN){0}; }
-
-static void window_free(CTUI_WM_WINDOW *w) {
-  free(w->id);
-  free(w->caption);
-  free(w->cls);
-  free(w->app);
-  free(w->output);
-  free(w->icon_path);
-  for (int i = 0; i < w->desktop_count; i++) {
-    free(w->desktops[i]);
-  }
-  free(w->desktops);
-}
-
-static void clear(CTUI_WM_KWIN *k) {
-  for (int i = 0; i < k->count; i++) {
-    window_free(&k->windows[i]);
-  }
-  k->count = 0;
-  free(k->active);
-  k->active = NULL;
-}
-
-CTUI_WM_WINDOW *ctui_wm_kwin_find(CTUI_WM_KWIN *k, const char *id) {
-  for (int i = 0; id && i < k->count; i++) {
-    if (strcmp(k->windows[i].id, id) == 0) {
-      return &k->windows[i];
-    }
-  }
-  return NULL;
-}
-
-/* replaces *field with a copy of value; 1 if that changed it */
-static int set_str(char **field, const char *value) {
-  if (*field && strcmp(*field, value) == 0) {
-    return 0;
-  }
-  free(*field);
-  *field = strdup(value);
-  return 1;
-}
-
-static int set_desktops(CTUI_WM_WINDOW *w, const CTUI_WM_JSON *list) {
-  int n = list && list->type == CTUI_WM_JSON_ARRAY ? list->count : 0;
-  int same = n == w->desktop_count;
-  for (int i = 0; same && i < n; i++) {
-    same = strcmp(w->desktops[i], ctui_wm_json_str(&list->items[i], "")) == 0;
-  }
-  if (same) {
-    return 0;
-  }
-  for (int i = 0; i < w->desktop_count; i++) {
-    free(w->desktops[i]);
-  }
-  free(w->desktops);
-  w->desktops = n ? calloc((size_t)n, sizeof *w->desktops) : NULL;
-  for (int i = 0; i < n; i++) {
-    w->desktops[i] = strdup(ctui_wm_json_str(&list->items[i], ""));
-  }
-  w->desktop_count = n;
-  return 1;
-}
-
-static int update_window(CTUI_WM_KWIN *k, const char *id,
-                         const CTUI_WM_JSON *ev) {
-  CTUI_WM_WINDOW *w = ctui_wm_kwin_find(k, id);
-  int changed = 0;
-  if (!w) {
-    if (k->count == k->cap) {
-      k->cap = k->cap ? k->cap * 2 : 16;
-      k->windows = realloc(k->windows, (size_t)k->cap * sizeof *k->windows);
-    }
-    w = &k->windows[k->count++];
-    *w = (CTUI_WM_WINDOW){.id = strdup(id), .seq = k->next_seq++};
-    changed = 1;
-  }
-  changed |= set_str(&w->caption,
-                     ctui_wm_json_str(ctui_wm_json_get(ev, "caption"), ""));
-  changed |=
-      set_str(&w->cls, ctui_wm_json_str(ctui_wm_json_get(ev, "class"), ""));
-  changed |=
-      set_str(&w->app, ctui_wm_json_str(ctui_wm_json_get(ev, "app"), ""));
-  changed |= set_str(&w->output,
-                     ctui_wm_json_str(ctui_wm_json_get(ev, "output"), ""));
-  changed |= set_desktops(w, ctui_wm_json_get(ev, "desktops"));
-  int minimized = ctui_wm_json_bool(ctui_wm_json_get(ev, "minimized"), 0);
-  int pid = (int)ctui_wm_json_num(ctui_wm_json_get(ev, "pid"), 0);
-  changed |= minimized != w->minimized || pid != w->pid;
-  w->minimized = minimized;
-  w->pid = pid;
-  return changed;
-}
-
-static int remove_window(CTUI_WM_KWIN *k, const char *id) {
-  CTUI_WM_WINDOW *w = ctui_wm_kwin_find(k, id);
-  if (!w) {
-    return 0;
-  }
-  window_free(w);
-  int i = (int)(w - k->windows);
-  memmove(w, w + 1, (size_t)(k->count - i - 1) * sizeof *w);
-  k->count--;
-  /* "active" stays: the id just matches nothing until KWin names the
-   * next one */
-  return 1;
-}
-
-int ctui_wm_kwin_event(CTUI_WM_KWIN *k, const CTUI_WM_JSON *ev) {
-  const char *what = ctui_wm_json_str(ctui_wm_json_get(ev, "ev"), "");
-  const char *id = ctui_wm_json_str(ctui_wm_json_get(ev, "id"), NULL);
-  int changed = 0;
-  if (strcmp(what, "reset") == 0) {
-    changed = k->count > 0 || k->active;
-    clear(k);
-  } else if (!id) {
-    return 0;
-  } else if (strcmp(what, "window") == 0) {
-    changed = update_window(k, id, ev);
-  } else if (strcmp(what, "remove") == 0) {
-    changed = remove_window(k, id);
-  } else if (strcmp(what, "active") == 0) {
-    changed = set_str(&k->active, id);
-  } else if (strcmp(what, "desktop") == 0) {
-    changed = set_str(&k->desktop, id);
-  }
-  if (changed && k->changed) {
-    k->changed(k, k->userdata);
-  }
-  return changed;
-}
-
-void ctui_wm_kwin_json(const CTUI_WM_KWIN *k, CTUI_WM_BUF *out) {
-  ctui_wm_buf_add(out, "{\"windows\":[", 12);
-  for (int i = 0; i < k->count; i++) {
-    const CTUI_WM_WINDOW *w = &k->windows[i];
-    ctui_wm_buf_add(out, i ? ",{\"id\":" : "{\"id\":", i ? 7 : 6);
-    ctui_wm_json_quote(out, w->id);
-    ctui_wm_buf_add(out, ",\"caption\":", 11);
-    ctui_wm_json_quote(out, w->caption);
-    ctui_wm_buf_add(out, ",\"class\":", 9);
-    ctui_wm_json_quote(out, w->cls);
-    ctui_wm_buf_add(out, ",\"app\":", 7);
-    ctui_wm_json_quote(out, w->app);
-    ctui_wm_buf_add(out, ",\"output\":", 10);
-    ctui_wm_json_quote(out, w->output);
-    ctui_wm_buf_printf(out, ",\"icon_path\":");
-    ctui_wm_json_quote(out, w->icon_path ? w->icon_path : "");
-    ctui_wm_buf_add(out, ",\"desktops\":[", 13);
-    for (int d = 0; d < w->desktop_count; d++) {
-      if (d) {
-        ctui_wm_buf_add(out, ",", 1);
-      }
-      ctui_wm_json_quote(out, w->desktops[d]);
-    }
-    ctui_wm_buf_printf(out, "],\"minimized\":%s}",
-                       w->minimized ? "true" : "false");
-  }
-  ctui_wm_buf_add(out, "],\"active\":", 11);
-  ctui_wm_json_quote(out, k->active ? k->active : "");
-  ctui_wm_buf_add(out, ",\"desktop\":", 11);
-  ctui_wm_json_quote(out, k->desktop ? k->desktop : "");
-  ctui_wm_buf_add(out, "}", 1);
-}
-
 /* --- the script --- */
 
 /* Only taskbar windows are reported (normal, not skipTaskbar), so layer
@@ -301,15 +134,15 @@ static void pump(CTUI_WM_KWIN *k) {
   free(line);
 }
 
-int ctui_wm_kwin_command(CTUI_WM_KWIN *k, const char *action,
-                         const char *id) {
+static int kwin_command(void *impl, const char *action, const char *id) {
+  CTUI_WM_KWIN *k = impl;
   static const char *const actions[] = {"activate", "toggle", "minimize",
                                         "close"};
   int known = 0;
   for (size_t i = 0; i < sizeof actions / sizeof *actions; i++) {
     known |= strcmp(action, actions[i]) == 0;
   }
-  if (!known || !ctui_wm_kwin_find(k, id) ||
+  if (!known || !ctui_wm_windows_find(k->ws, id) ||
       k->queued == CTUI_WM_KWIN_QUEUE) {
     return -1;
   }
@@ -324,9 +157,10 @@ int ctui_wm_kwin_command(CTUI_WM_KWIN *k, const char *action,
   return 0;
 }
 
-int ctui_wm_kwin_place(CTUI_WM_KWIN *k, const char *id, const char *output,
-                       int x, int y, int w, int h) {
-  if (!ctui_wm_kwin_find(k, id) || k->queued == CTUI_WM_KWIN_QUEUE) {
+static int kwin_place(void *impl, const char *id, const char *output, int x,
+                      int y, int w, int h) {
+  CTUI_WM_KWIN *k = impl;
+  if (!ctui_wm_windows_find(k->ws, id) || k->queued == CTUI_WM_KWIN_QUEUE) {
     return -1;
   }
   CTUI_WM_BUF b = {0};
@@ -343,7 +177,8 @@ int ctui_wm_kwin_place(CTUI_WM_KWIN *k, const char *id, const char *output,
   return 0;
 }
 
-long ctui_wm_kwin_next_ms(const CTUI_WM_KWIN *k, long now_ms) {
+static long kwin_next_ms(void *impl, long now_ms) {
+  const CTUI_WM_KWIN *k = impl;
   if (!k->poll) {
     return -1;
   }
@@ -351,8 +186,9 @@ long ctui_wm_kwin_next_ms(const CTUI_WM_KWIN *k, long now_ms) {
   return due > 0 ? due : 0;
 }
 
-void ctui_wm_kwin_tick(CTUI_WM_KWIN *k, long now_ms) {
-  if (k->poll && ctui_wm_kwin_next_ms(k, now_ms) == 0) {
+static void kwin_tick(void *impl, long now_ms) {
+  CTUI_WM_KWIN *k = impl;
+  if (k->poll && kwin_next_ms(k, now_ms) == 0) {
     answer_poll(k, "");
   }
 }
@@ -377,7 +213,7 @@ static int method_event(sd_bus_message *m, void *userdata,
   char perr[128];
   CTUI_WM_JSON *ev = ctui_wm_json_parse(line, perr, sizeof perr);
   if (ev) {
-    ctui_wm_kwin_event(k, ev);
+    ctui_wm_windows_event(k->ws, ev);
     ctui_wm_json_free(ev);
   } else {
     ctui_logf(E_WRN, "[CTUI_WM:KWIN] - bad event from the script: %s\n",
@@ -501,8 +337,8 @@ int ctui_wm_kwin_bus(CTUI_WM_KWIN *k, sd_bus *bus, const char *dir) {
   /* a previous supervisor's script (a crash skips the unload) calls back
    * to a name that's gone: replace it. The async chain continues in
    * unload_reply() -> load_reply() -> run_reply(). The calls hold no slot:
-   * k lives in the supervisor for good, and a reply after a free finds it
-   * zeroed and bails. */
+   * k's storage outlives it (ctui_wm_kwin_attach()), and a reply after a
+   * close finds it zeroed and bails. */
   r = sd_bus_call_method_async(bus, NULL, "org.kde.KWin", "/Scripting",
                                "org.kde.kwin.Scripting", "unloadScript",
                                unload_reply, k, "s", CTUI_WM_KWIN_PLUGIN);
@@ -515,7 +351,8 @@ int ctui_wm_kwin_bus(CTUI_WM_KWIN *k, sd_bus *bus, const char *dir) {
   return 0;
 }
 
-void ctui_wm_kwin_free(CTUI_WM_KWIN *k) {
+static void kwin_close(void *impl) {
+  CTUI_WM_KWIN *k = impl;
   if (k->bus) {
     answer_poll(k, "");
     if (k->loaded) {
@@ -535,11 +372,22 @@ void ctui_wm_kwin_free(CTUI_WM_KWIN *k) {
     sd_bus_slot_unref(k->slot);
     sd_bus_unref(k->bus);
   }
-  clear(k);
-  free(k->windows);
-  free(k->desktop);
   for (int i = 0; i < k->queued; i++) {
     free(k->queue[i]);
   }
   *k = (CTUI_WM_KWIN){0};
+}
+
+static const CTUI_WM_WINDOWS_BACKEND KWIN_BACKEND = {
+    .name = "kwin",
+    .command = kwin_command,
+    .place = kwin_place,
+    .next_ms = kwin_next_ms,
+    .tick = kwin_tick,
+    .close = kwin_close};
+
+void ctui_wm_kwin_attach(CTUI_WM_KWIN *k, CTUI_WM_WINDOWS *ws) {
+  *k = (CTUI_WM_KWIN){.ws = ws};
+  ws->backend = &KWIN_BACKEND;
+  ws->impl = k;
 }

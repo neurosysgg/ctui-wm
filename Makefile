@@ -8,10 +8,13 @@ CFLAGS = -Wall -Wextra -std=c11 -I$(CTUI_DIR)/src -Isrc -Igen -g
 LDLIBS = -lm -lsystemd -lwayland-client
 
 # Wayland protocol glue, generated: the clipboard's ext-data-control-v1,
-# the outputs' xdg-output
+# the outputs' xdg-output, the wlroots window list's
+# wlr-foreign-toplevel-management (not in wayland-protocols: vendored in
+# protocols/)
 WL_PROTOCOLS = $(shell pkg-config --variable=pkgdatadir wayland-protocols)
 WL_XML = $(WL_PROTOCOLS)/staging/ext-data-control/ext-data-control-v1.xml \
-	$(WL_PROTOCOLS)/unstable/xdg-output/xdg-output-unstable-v1.xml
+	$(WL_PROTOCOLS)/unstable/xdg-output/xdg-output-unstable-v1.xml \
+	protocols/wlr-foreign-toplevel-management-unstable-v1.xml
 WL_NAMES = $(basename $(notdir $(WL_XML)))
 GEN_C = $(patsubst %,gen/%-protocol.c,$(WL_NAMES))
 GEN = $(patsubst %,gen/%-client-protocol.h,$(WL_NAMES)) $(GEN_C)

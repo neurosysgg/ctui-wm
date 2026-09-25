@@ -18,6 +18,8 @@
 #include "icons.h"
 #include "kittyctl.h"
 #include "kwin.h"
+#include "windows.h"
+#include "wltop.h"
 #include "launcher.h"
 #include "media.h"
 #include "menu.h"
@@ -155,10 +157,12 @@ typedef struct {
    * (re)launch one -- but not before this (monotonic ms), so a launch in
    * flight gets time to connect */
   long popup_not_before;
-  /* the KWin bridge (kwin.h); snapshots are throttled: windows_dirty says
+  /* the window list (windows.h) and the KWin backend's storage (kwin.h:
+   * it has to outlive a close); snapshots are throttled: windows_dirty says
    * one is owed, windows_sent_ms when the last went out */
+  CTUI_WM_WINDOWS windows;
+  int windows_on;
   CTUI_WM_KWIN kwin;
-  int kwin_on;
   int windows_dirty;
   long windows_sent_ms;
   CTUI_WM_MEDIA media; /* MPRIS players (media.h) */
@@ -351,7 +355,7 @@ void ctui_wm_super_set_path(char **field, const char *path);
 /* super_services.c: KWin, MPRIS, volume, NetworkManager, UPower, bluez.
  * The window list and network snapshots are throttled: _due is the ms
  * until an owed one may go out (-1: none owed) */
-void ctui_wm_super_kwin_apply(SUPER *sv);
+void ctui_wm_super_windows_apply(SUPER *sv);
 void ctui_wm_super_windows_send(SUPER *sv, int client);
 long ctui_wm_super_windows_due(const SUPER *sv, long now);
 void ctui_wm_super_window_command(SUPER *sv, int client,

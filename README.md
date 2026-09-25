@@ -107,8 +107,11 @@ step, not a current requirement.
 - `src/bus.c`: sd-bus glue for the supervisor's poll loop
 - `src/notify.c`: the notification store and its DBus server;
   `src/widgets/notelist.c` shows it (history widget and popup)
-- `src/kwin.c`: the KWin bridge (window store, the script, its DBus
-  object); `src/widgets/winlist.c` shows it
+- `src/windows.c`: the window list's store and its backend seam;
+  `src/kwin.c` is the KWin backend (the script, its DBus object),
+  `src/wltop.c` the wlroots one (`wlr-foreign-toplevel-management`,
+  vendored in `protocols/`), `src/sway.c` places windows over sway's IPC;
+  `src/widgets/winlist.c` shows it
 - `src/media.c`: the MPRIS client (players, their properties and
   signals); `src/widgets/mediaview.c` shows it
 - `src/network.c`: the NetworkManager client (devices, access points,

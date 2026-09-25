@@ -37,7 +37,7 @@ void ctui_wm_super_launcher_apply(SUPER *sv) {
     sv->launcher.hist_max = lc->history;
     /* for the pinned apps: a reload is also how a new pin gets its app */
     ctui_wm_apps_scan(&sv->launcher.apps, NULL);
-    sv->windows_dirty = sv->kwin_on;
+    sv->windows_dirty = sv->windows_on;
   }
 }
 
@@ -99,8 +99,8 @@ static void quote_argv(char *const *argv, CTUI_WM_BUF *b) {
 }
 
 static void place_add(SUPER *sv, pid_t pid, const char *app) {
-  if (!sv->kwin_on) {
-    ctui_log(E_WRN, "[CTUI_WM:LAUNCHER] - ctrl+Enter needs the KWin bridge "
+  if (!sv->windows_on) {
+    ctui_log(E_WRN, "[CTUI_WM:LAUNCHER] - ctrl+Enter needs the window list "
                     "(a top-level \"windows\" object)\n");
     return;
   }
@@ -113,7 +113,7 @@ static void place_add(SUPER *sv, pid_t pid, const char *app) {
   sv->places[sv->place_count++] =
       (PLACE){.pid = pid,
               .app = app ? strdup(app) : NULL,
-              .seq = sv->kwin.next_seq,
+              .seq = sv->windows.next_seq,
               .until = ctui_wm_super_now_ms() + CTUI_WM_PLACE_MS};
 }
 
@@ -153,17 +153,20 @@ void ctui_wm_super_place_check(SUPER *sv) {
     const CTUI_WM_APP *app = p->app && sv->launcher_on
                                  ? ctui_wm_apps_find(&sv->launcher.apps, p->app)
                                  : NULL;
-    for (int k = 0; z && !hit && k < sv->kwin.count; k++) {
-      const CTUI_WM_WINDOW *w = &sv->kwin.windows[k];
+    for (int k = 0; z && !hit && k < sv->windows.count; k++) {
+      const CTUI_WM_WINDOW *w = &sv->windows.windows[k];
+      /* no pid (the wlr backend) and no app to go by: the first window
+       * that shows up after the launch is the best guess there is */
       if (w->seq >= p->seq &&
           ((w->pid > 0 && p->pid > 0 && descends_from(w->pid, p->pid)) ||
-           (app && ctui_wm_apps_owns(app, w->app, w->cls)))) {
+           (app && ctui_wm_apps_owns(app, w->app, w->cls)) ||
+           (w->pid <= 0 && !app))) {
         hit = w;
       }
     }
     if (hit) {
-      ctui_wm_kwin_place(&sv->kwin, hit->id, z->screen, z->rect.x, z->rect.y,
-                         z->rect.w, z->rect.h);
+      ctui_wm_windows_place(&sv->windows, hit->id, z->screen, z->rect.x,
+                            z->rect.y, z->rect.w, z->rect.h);
     } else if (z && now < p->until) {
       continue;
     } else {
@@ -374,8 +377,8 @@ void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b) {
     ctui_wm_json_quote(b, icon ? icon : "");
     ctui_wm_buf_add(b, ",\"windows\":[", 12);
     int m = 0;
-    for (int k = 0; k < sv->kwin.count; k++) {
-      const CTUI_WM_WINDOW *w = &sv->kwin.windows[k];
+    for (int k = 0; k < sv->windows.count; k++) {
+      const CTUI_WM_WINDOW *w = &sv->windows.windows[k];
       if (ctui_wm_apps_owns(app, w->app, w->cls)) {
         if (m++) {
           ctui_wm_buf_add(b, ",", 1);

@@ -104,8 +104,8 @@ The full rules are in [config](config.md#column-and-row).
 
 ## windowlist
 
-The taskbar windows KWin knows (normal windows that don't skip the
-taskbar), one per row, under a title row with their count. The active
+The taskbar windows the compositor knows (normal windows that don't skip
+the taskbar, no dialogs), one per row, under a title row with their count. The active
 window is highlighted, minimized ones are dimmed. With `icons` on, each
 row starts with the app's icon. Needs `"windows": {}`.
 

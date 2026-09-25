@@ -247,7 +247,7 @@ static void icons_changed(CTUI_WM_ICONS *ic, void *userdata) {
   if (sv->tray_on) {
     ctui_wm_super_tray_send(sv, -1);
   }
-  if (sv->kwin_on) {
+  if (sv->windows_on) {
     sv->windows_dirty = 1;
   }
 }

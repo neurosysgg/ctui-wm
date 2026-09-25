@@ -1,9 +1,10 @@
-/* The KWin bridge's store (kwin.c) fed script events without a bus, its
- * command queue, the generated script, and the window list widget
+/* The window list's store (windows.c) fed KWin script events without a
+ * bus, the KWin backend's command queue (kwin.c), the generated script, and the window list widget
  * (widgets/winlist.c) filtering, rendering and hit-testing its JSON. The
  * bus side and the script itself run against the live KWin (see
  * PLAN.md). */
 #include "kwin.h"
+#include "windows.h"
 #include "widgets/winlist.h"
 
 #include "ctui.h"
@@ -13,7 +14,7 @@
 #include <string.h>
 
 static int g_changes;
-static void count_change(CTUI_WM_KWIN *k, void *userdata) {
+static void count_change(CTUI_WM_WINDOWS *k, void *userdata) {
   (void)k;
   (void)userdata;
   g_changes++;
@@ -24,17 +25,17 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->h = comp->rows;
 }
 
-static int event(CTUI_WM_KWIN *k, const char *json) {
+static int event(CTUI_WM_WINDOWS *k, const char *json) {
   char err[128];
   CTUI_WM_JSON *ev = ctui_wm_json_parse(json, err, sizeof err);
-  int changed = ctui_wm_kwin_event(k, ev);
+  int changed = ctui_wm_windows_event(k, ev);
   ctui_wm_json_free(ev);
   return changed;
 }
 
-static void load(const CTUI_WM_KWIN *k, CTUI_WM_WINLIST *wl) {
+static void load(const CTUI_WM_WINDOWS *k, CTUI_WM_WINLIST *wl) {
   CTUI_WM_BUF b = {0};
-  ctui_wm_kwin_json(k, &b);
+  ctui_wm_windows_json(k, &b);
   char err[128];
   CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
@@ -48,8 +49,10 @@ int main(void) {
   ctui_log_init(E_ALL);
 
   /* --- the store --- */
-  CTUI_WM_KWIN k;
-  ctui_wm_kwin_init(&k);
+  CTUI_WM_WINDOWS k;
+  CTUI_WM_KWIN kw;
+  ctui_wm_windows_init(&k);
+  ctui_wm_kwin_attach(&kw, &k);
   k.changed = count_change;
   event(&k, "{\"ev\":\"reset\"}");
   CTUI_TEST_ASSERT(g_changes == 0, "reset of an empty store changes nothing");
@@ -78,8 +81,8 @@ int main(void) {
       event(&k, "{\"ev\":\"window\",\"id\":\"{b}\",\"caption\":\"Zen 2\","
                 "\"class\":\"zen\",\"output\":\"HDMI-A-1\",\"desktops\":"
                 "[\"d1\"],\"minimized\":true}") &&
-          strcmp(ctui_wm_kwin_find(&k, "{b}")->caption, "Zen 2") == 0 &&
-          k.windows[1].id == ctui_wm_kwin_find(&k, "{b}")->id,
+          strcmp(ctui_wm_windows_find(&k, "{b}")->caption, "Zen 2") == 0 &&
+          k.windows[1].id == ctui_wm_windows_find(&k, "{b}")->id,
       "an update changes the window in place");
   CTUI_TEST_ASSERT(event(&k, "{\"ev\":\"active\",\"id\":\"{a}\"}") &&
                        event(&k, "{\"ev\":\"desktop\",\"id\":\"d1\"}") &&
@@ -89,12 +92,12 @@ int main(void) {
                        !event(&k, "{\"ev\":\"window\"}") &&
                        !event(&k, "{\"ev\":\"bogus\",\"id\":\"x\"}"),
                    "unknown ids, missing ids and unknown events are no-ops");
-  CTUI_TEST_ASSERT(ctui_wm_kwin_find(&k, "{c}")->desktop_count == 0 &&
-                       ctui_wm_kwin_find(&k, "{a}")->pid == 10,
+  CTUI_TEST_ASSERT(ctui_wm_windows_find(&k, "{c}")->desktop_count == 0 &&
+                       ctui_wm_windows_find(&k, "{a}")->pid == 10,
                    "desktops and pid kept");
 
   CTUI_WM_BUF b = {0};
-  ctui_wm_kwin_json(&k, &b);
+  ctui_wm_windows_json(&k, &b);
   CTUI_TEST_ASSERT(strstr(b.s, "\"caption\":\"zsh \\u2014 kitty\"") &&
                        strstr(b.s, "\"desktops\":[\"d1\"],\"minimized\":true") &&
                        strstr(b.s, "\"active\":\"{a}\",\"desktop\":\"d1\"}"),
@@ -103,18 +106,18 @@ int main(void) {
 
   /* --- commands --- */
   char *line;
-  CTUI_TEST_ASSERT(ctui_wm_kwin_command(&k, "toggle", "{a}") == 0 &&
-                       ctui_wm_kwin_command(&k, "close", "{b}") == 0 &&
-                       k.queued == 2,
+  CTUI_TEST_ASSERT(ctui_wm_windows_command(&k, "toggle", "{a}") == 0 &&
+                       ctui_wm_windows_command(&k, "close", "{b}") == 0 &&
+                       kw.queued == 2,
                    "commands queue while nobody polls");
-  line = k.queue[0];
+  line = kw.queue[0];
   CTUI_TEST_ASSERT(strcmp(line, "{\"action\":\"toggle\",\"id\":\"{a}\"}") == 0,
                    "a command is a JSON line for the script");
-  CTUI_TEST_ASSERT(ctui_wm_kwin_command(&k, "explode", "{a}") == -1 &&
-                       ctui_wm_kwin_command(&k, "close", "{nope}") == -1 &&
-                       k.queued == 2,
+  CTUI_TEST_ASSERT(ctui_wm_windows_command(&k, "explode", "{a}") == -1 &&
+                       ctui_wm_windows_command(&k, "close", "{nope}") == -1 &&
+                       kw.queued == 2,
                    "unknown actions and windows are refused");
-  CTUI_TEST_ASSERT(ctui_wm_kwin_next_ms(&k, 0) == -1,
+  CTUI_TEST_ASSERT(ctui_wm_windows_next_ms(&k, 0) == -1,
                    "no poll pending, no deadline");
 
   /* --- the script --- */
@@ -265,8 +268,8 @@ int main(void) {
                        !k.active && k.desktop,
                    "reset drops windows and active, keeps the desktop");
   ctui_wm_winlist_clear(&wl);
-  ctui_wm_kwin_free(&k);
-  CTUI_TEST_ASSERT(k.count == 0 && k.windows == NULL && k.queued == 0,
+  ctui_wm_windows_free(&k);
+  CTUI_TEST_ASSERT(k.count == 0 && k.windows == NULL && kw.queued == 0,
                    "free resets the store and the queue");
   return ctui_test_summary();
 }

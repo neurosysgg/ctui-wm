@@ -124,7 +124,7 @@ static void apply_all(SUPER *sv) {
   ctui_wm_super_notify_apply(sv);
   ctui_wm_super_tray_apply(sv);
   ctui_wm_super_osd_apply(sv);
-  ctui_wm_super_kwin_apply(sv);
+  ctui_wm_super_windows_apply(sv);
   ctui_wm_super_media_apply(sv);
   ctui_wm_super_volume_apply(sv);
   ctui_wm_super_network_apply(sv);
@@ -161,9 +161,9 @@ static void services_stop(SUPER *sv) {
     ctui_wm_osd_free(&sv->osd);
     sv->osd_on = 0;
   }
-  if (sv->kwin_on) {
-    ctui_wm_kwin_free(&sv->kwin);
-    sv->kwin_on = 0;
+  if (sv->windows_on) {
+    ctui_wm_windows_free(&sv->windows);
+    sv->windows_on = 0;
   }
   if (sv->media_on) {
     ctui_wm_media_free(&sv->media);
@@ -428,8 +428,8 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       }
     }
 
-    if (sv.kwin_on) {
-      long next = ctui_wm_kwin_next_ms(&sv.kwin, now);
+    if (sv.windows_on) {
+      long next = ctui_wm_windows_next_ms(&sv.windows, now);
       long due = ctui_wm_super_windows_due(&sv, now);
       if (due >= 0 && (next < 0 || due < next)) {
         next = due;
@@ -503,7 +503,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       timeout = network_next;
     }
 
-    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 + 1 +
+    struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 + 1 + 1 +
                        CTUI_WM_WLCLIP_MAX_WRITES + CTUI_WM_MAX_SHARED +
                        CTUI_WM_PKAGENT_MAX];
     int npfd = 0;
@@ -514,7 +514,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     npfd += zones_n;
     int bus_at = -1, sysbus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
     int icons_at = -1, icons_n = 0, wlclip_at = -1, wlclip_n = 0;
-    int outputs_at = -1, pkagent_at = -1, pkagent_n = 0;
+    int outputs_at = -1, pkagent_at = -1, pkagent_n = 0, windows_at = -1;
     if (sv.bus) {
       bus_at = npfd;
       ctui_wm_bus_prepare(sv.bus, &pfds[npfd++], &timeout);
@@ -549,6 +549,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     }
     if (ctui_wm_outputs_watch_prepare(sv.outputs, &pfds[npfd])) {
       outputs_at = npfd++;
+    }
+    if (sv.windows_on && ctui_wm_windows_prepare(&sv.windows, &pfds[npfd])) {
+      windows_at = npfd++;
     }
     /* last: volume takes the rest */
     if (sv.volume_on) {
@@ -606,6 +609,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     }
     if (icons_at >= 0) {
       ctui_wm_icons_dispatch(&sv.icons, &pfds[icons_at], icons_n);
+    }
+    if (windows_at >= 0 && sv.windows_on) {
+      ctui_wm_windows_dispatch(&sv.windows, &pfds[windows_at]);
     }
     now = ctui_wm_super_now_ms();
     if (outputs_at >= 0 &&
@@ -667,8 +673,8 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     if (sv.battery_on) {
       ctui_wm_battery_tick(&sv.battery, now);
     }
-    if (sv.kwin_on) {
-      ctui_wm_kwin_tick(&sv.kwin, now);
+    if (sv.windows_on) {
+      ctui_wm_windows_tick(&sv.windows, now);
       if (ctui_wm_super_windows_due(&sv, now) == 0) {
         ctui_wm_super_windows_send(&sv, -1);
       }

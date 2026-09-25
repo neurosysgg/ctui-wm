@@ -12,17 +12,17 @@
 /* ... and network ones: a scan changes every access point at once */
 #define CTUI_WM_NETWORK_MIN_MS 200
 
-/* --- the window list (KWin bridge) --- */
+/* --- the window list --- */
 
 void ctui_wm_super_windows_send(SUPER *sv, int client) {
-  for (int i = 0; i < sv->kwin.count; i++) {
-    CTUI_WM_WINDOW *w = &sv->kwin.windows[i];
+  for (int i = 0; i < sv->windows.count; i++) {
+    CTUI_WM_WINDOW *w = &sv->windows.windows[i];
     ctui_wm_super_set_path(
         &w->icon_path,
         ctui_wm_icons_app(ctui_wm_super_icons(sv), w->app, w->cls));
   }
   CTUI_WM_BUF b = {0};
-  ctui_wm_kwin_json(&sv->kwin, &b);
+  ctui_wm_windows_json(&sv->windows, &b);
   ctui_wm_super_pinned_json(sv, &b);
   if (client < 0) {
     ctui_wm_hub_broadcast(sv->hub, "windows", b.s);
@@ -34,8 +34,8 @@ void ctui_wm_super_windows_send(SUPER *sv, int client) {
   free(b.s);
 }
 
-static void kwin_changed(CTUI_WM_KWIN *k, void *userdata) {
-  (void)k;
+static void windows_changed(CTUI_WM_WINDOWS *ws, void *userdata) {
+  (void)ws;
   SUPER *sv = userdata;
   sv->windows_dirty = 1;
   ctui_wm_super_place_check(sv);
@@ -50,32 +50,49 @@ long ctui_wm_super_windows_due(const SUPER *sv, long now) {
   return at > now ? at - now : 0;
 }
 
-/* starts/stops the KWin bridge to match the config */
-void ctui_wm_super_kwin_apply(SUPER *sv) {
-  if (sv->cfg->windows && !sv->kwin_on) {
+/* starts/stops the window list to match the config: a changed "backend"
+ * starts it over */
+void ctui_wm_super_windows_apply(SUPER *sv) {
+  const char *want = sv->cfg->windows ? sv->cfg->windows_backend : NULL;
+  if (sv->windows_on &&
+      (!want || (strcmp(want, "auto") != 0 &&
+                 strcmp(want, sv->windows.backend->name) != 0))) {
+    ctui_wm_windows_free(&sv->windows);
+    sv->windows_on = 0;
+    ctui_wm_super_windows_send(sv, -1);
+  }
+  if (!want || sv->windows_on) {
+    return;
+  }
+  ctui_wm_windows_init(&sv->windows);
+  sv->windows.changed = windows_changed;
+  sv->windows.userdata = sv;
+  if (strcmp(want, "kwin") != 0 && ctui_wm_wltop_open(&sv->windows) == 0) {
+    sv->windows_on = 1;
+  } else if (strcmp(want, "wlr") != 0) {
     if (!sv->bus) {
       sv->bus = ctui_wm_bus_open();
     }
-    ctui_wm_kwin_init(&sv->kwin);
-    sv->kwin.changed = kwin_changed;
-    sv->kwin.userdata = sv;
-    sv->kwin_on =
+    ctui_wm_kwin_attach(&sv->kwin, &sv->windows);
+    sv->windows_on =
         sv->bus && ctui_wm_kwin_bus(&sv->kwin, sv->bus, sv->runtime_dir) == 0;
-  } else if (!sv->cfg->windows && sv->kwin_on) {
-    ctui_wm_kwin_free(&sv->kwin);
-    sv->kwin_on = 0;
-    ctui_wm_super_windows_send(sv, -1);
   }
+  if (!sv->windows_on) {
+    ctui_wm_windows_free(&sv->windows);
+  }
+  ctui_logf(E_INF, "[CTUI_WM:SUPER] - window list: %s @ tick %d\n",
+            sv->windows_on ? sv->windows.backend->name : "off",
+            ctui_tick_advance());
 }
 
 /* {"cmd":"window","action","id"} */
 void ctui_wm_super_window_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg) {
   (void)client;
-  if (sv->kwin_on) {
-    ctui_wm_kwin_command(&sv->kwin,
-                         ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
-                         ctui_wm_json_str(ctui_wm_json_get(msg, "id"), ""));
+  if (sv->windows_on) {
+    ctui_wm_windows_command(
+        &sv->windows, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
+        ctui_wm_json_str(ctui_wm_json_get(msg, "id"), ""));
   }
 }
 

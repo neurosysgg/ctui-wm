@@ -174,8 +174,10 @@
   "tray": {
     // "menu": { "sel_fg": "black", "sel_bg": "cyan", "dim_fg": "blue" },
   },
-  // run the KWin bridge that "windowlist" widgets show (a KWin script
-  // the supervisor loads over DBus)
+  // follow the windows "windowlist" and "tasks" widgets show: through
+  // wlr-foreign-toplevel-management on wlroots compositors (sway, labwc,
+  // ...), else a KWin script the supervisor loads over DBus.
+  // "backend": "auto" | "kwin" | "wlr"
   "windows": {},
   // follow MPRIS media players for "media" widgets
   "media": {},

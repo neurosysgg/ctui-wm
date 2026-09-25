@@ -168,8 +168,10 @@ warning in the log); that includes `Terminal=true` apps on plain Enter.
 ctrl+Enter starts the command normally, then waits up to 20 seconds for
 a new window from it (a process descended from the launch, or a window
 of the same app) and moves that window into the terminal zone's
-rectangle. It needs the KWin bridge (`"windows": {}`); without it the
-command still runs, and a warning goes to the log.
+rectangle. It needs the window list (`"windows": {}`); without it the
+command still runs, and a warning goes to the log. On wlroots
+compositors only sway can place windows, see
+[other compositors](compositors.md#the-window-list-backend).
 
 ## History
 
