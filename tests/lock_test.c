@@ -13,7 +13,7 @@
 #include "config.h"
 #include "lockauth.h"
 #include "raster.h"
-#include "widgets/lockview.h"
+#include "lockview.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

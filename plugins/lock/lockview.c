@@ -1,7 +1,7 @@
 /* explicit_bzero() is BSD/glibc: not C11 */
 #define _DEFAULT_SOURCE
 
-#include "widgets/lockview.h"
+#include "lockview.h"
 
 #include <stdio.h>
 #include <string.h>

@@ -5,7 +5,7 @@
 
 #include "lockauth.h"
 #include "raster.h"
-#include "widgets/lockview.h"
+#include "lockview.h"
 
 #include "ext-session-lock-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
@@ -893,9 +893,7 @@ static int loop(LOCK *lk) {
   return 0;
 }
 
-int ctui_wm_lock_main(const CTUI_WM_CONFIG *cfg, int preview, int ready_fd,
-                      int verbosity) {
-  ctui_log_init(verbosity);
+int ctui_wm_lock_main(const CTUI_WM_CONFIG *cfg, int preview, int ready_fd) {
   static LOCK lk;
   /* what's typed stays out of swap */
   if (mlock(&lk, sizeof lk) != 0) {
@@ -932,14 +930,12 @@ int ctui_wm_lock_main(const CTUI_WM_CONFIG *cfg, int preview, int ready_fd,
               "ctui-wm lock: no PAM service %s, not locking "
               "(sudo make install-pam)\n",
               lk.service);
-      ctui_log_shutdown();
       return 2;
     }
     snprintf(lk.view.message, sizeof lk.view.message,
              "no PAM service %s: sudo make install-pam", lk.service);
   } else if (ctui_wm_lockauth_start(&lk.auth, lk.service, NULL) != 0) {
     /* forked before the Wayland connection, so the checker holds none */
-    ctui_log_shutdown();
     return 2;
   }
 
@@ -1021,6 +1017,5 @@ out:
   if (lk.display) {
     wl_display_disconnect(lk.display);
   }
-  ctui_log_shutdown();
   return rc;
 }

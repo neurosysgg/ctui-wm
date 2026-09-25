@@ -90,7 +90,10 @@ After `terminate-session`, wait until the login screen has been up for
 ## The lock screen
 
 - **It doesn't lock**: `ctui-wm lock` says why. "no PAM service": run
-  `sudo make install-pam` in the source tree. "can't be locked by a
+  `sudo make install-pam` in the source tree. "no lock.so": the lock
+  screen is a plugin, installed by `make install` into
+  `~/.local/lib/ctui-wm/`; "built against another ctui-wm": the binary
+  and the plugin come from different builds, `make install` both. "can't be locked by a
   client": the compositor lacks `ext-session-lock-v1` (KWin; its own lock
   screen is in charge there).
 - **The right password is refused**: after 3 wrong ones in a row,

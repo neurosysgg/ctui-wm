@@ -17,8 +17,8 @@
  * With preview it is an ordinary window instead, which checks the
  * password (when PAM's service is installed) but locks nothing: how the
  * look and PAM get tried out, on any compositor. Returns the exit
- * status. */
-int ctui_wm_lock_main(const CTUI_WM_CONFIG *cfg, int preview, int ready_fd,
-                      int verbosity);
+ * status. Logs through ctui's log, which the caller has opened. Reached
+ * through the lock plugin's `lock` slot (plugin.h). */
+int ctui_wm_lock_main(const CTUI_WM_CONFIG *cfg, int preview, int ready_fd);
 
 #endif

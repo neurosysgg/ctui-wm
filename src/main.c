@@ -5,9 +5,9 @@
 #include "docs.h"
 #include "hub.h"
 #include "icontheme.h"
-#include "lock.h"
 #include "mime.h"
 #include "mux.h"
+#include "plugin.h"
 #include "run.h"
 #include "super.h"
 #include "zone.h"
@@ -288,7 +288,21 @@ int main(int argc, char **argv) {
     if (!cfg) {
       fprintf(stderr, "ctui-wm: %s\n", err);
     }
-    int rc = ctui_wm_lock_main(cfg ? cfg : &empty, preview, ready_fd, verbosity);
+    const CTUI_WM_CONFIG *use = cfg ? cfg : &empty;
+    ctui_log_init(verbosity);
+    char perr[512];
+    const CTUI_WM_PLUGIN *lock = ctui_wm_plugin_load("lock", use, perr,
+                                                     sizeof perr);
+    int rc = 2; /* nothing locked */
+    if (!lock || !lock->lock) {
+      fprintf(stderr, "ctui-wm lock: %s\n",
+              lock ? "the lock plugin can't lock" : perr);
+      ctui_logf(E_ERR, "[CTUI_WM:PLUGIN] - %s\n", lock ? "no lock slot" : perr);
+    } else {
+      rc = lock->lock(use, preview, ready_fd);
+    }
+    ctui_wm_plugin_unload_all();
+    ctui_log_shutdown();
     if (cfg) {
       ctui_wm_config_free(cfg);
     }

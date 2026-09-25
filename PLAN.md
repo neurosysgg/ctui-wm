@@ -767,9 +767,15 @@ Session 30 (2026-09-25): planned the lock screen with the user (see
 verified in a nested sway (KWin has no ext-session-lock, so it never
 replaces kscreenlocker there). All five steps done and verified (the
 user: preview look, PAM in the preview, the real lock in a nested sway),
-uncommitted. **Next**: commit when the user asks, `make install` (the
-live supervisor's idle is off, so nothing changes live), then the
-phase-8 bench.
+committed 42bca22; the user installed it. Then the phase-8 bench, now
+headless (`memprobe bench --headless`, 6edd168; see "Phase 8 bench,
+headless"): it found the lock libs in every process, so the lock screen
+became the first **plugin** (`plugins/lock.so`, vtable per the user's
+design), uncommitted. **Next**: commit, `make install` (installs
+`~/.local/lib/ctui-wm/lock.so`; the old binary's lock needs nothing, the
+new one needs the plugin), log a clean headless bench, then phase 8
+wrap-up / what the user picks (external widget plugins are the idea the
+vtable prepares for).
 
 Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
 (see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on
@@ -2958,12 +2964,54 @@ built **now** and verified in a nested sway on DP-1.
   the locker at 1600x900 x1.5 is 18.5 MB PSS (32 MB RSS; mostly the shm
   buffer, shared with the compositor); the checker isn't dumpable, so
   unmeasurable by design. No ctui change was needed (ctui-mus unaffected).
+- **Plugins** (session 30, after the bench below found the lock libs in
+  every process): the lock screen moved to `plugins/lock/` and builds as
+  `plugins/lock.so`, loaded by `src/plugin.c` with dlopen only for `ctui-wm
+  lock`. The user's calls, as groundwork for external plugins (injected
+  widgets later): **a vtable per plugin, a NULL slot = not implemented**,
+  a validator requires `init` (plus ABI, `sizeof(CTUI_WM_CONFIG)` against
+  a partial install, the name), **the filled slots are the capabilities**
+  (the host checks `p->lock`, no separate list), **GUI slots deal in ctui
+  types** (a `CTUI_WIDGET` for a whole element). Mine: `size` in the
+  vtable so slots can be appended without an ABI bump (an older plugin's
+  missing slots read NULL); the host is `-rdynamic` (plugins call ctui /
+  ctui-wm directly; a host-side vtable only if plugins ever need a stable
+  surface), plugins `-Bsymbolic`; only slots something uses (`init`,
+  `fini`, `lock`: no speculative widget/popup slot yet); the host owns
+  logging (the loader runs before any plugin); search `$CTUI_WM_PLUGIN_PATH`,
+  `plugins/` by the binary, `../lib/ctui-wm/` (installed); a missing
+  plugin = exit 2 (nothing locked). tests/plugin_test.c (validator, the
+  real lock.so through the path, unload/reload).
 - **Order**: 1) rasterizer + palette + a `ctui-wm lock --preview` that
   draws the lock screen into a normal xdg-toplevel window (no lock,
   safe on KWin, and it's how the look gets reviewed) 2) lockauth + PAM
   file 3) ext-session-lock + keyboard 4) idle.c default + restart 5) docs
   (config.md `lock`, services.md, compositors.md "Idle and locking"),
   README, example config, bench (the locker's RSS).
+
+### Phase 8 bench, headless (session 30)
+
+The user asked for a bench that doesn't put panels on a monitor:
+`tools/memprobe.py bench --headless [WxH]` starts its own headless sway
+(one HEADLESS-1 output, default 2560x1440 like DP-1, the GPU renderer so
+kitty draws as on screen, runtime dir `$XDG_RUNTIME_DIR/memprobe`), logs
+`"compositor": "sway-headless"`, and `show` groups by it. Numbers are
+within noise of the on-screen KWin ones (1 zone ~120 MB either way).
+For a like-for-like phase comparison the oldest commit that runs headless
+(`9fee91b`, the first with outputs over Wayland; before it kscreen-doctor
+was needed) was built in a throwaway worktree with the new memprobe
+copied in; both runs are in `mem.jsonl` (`6edd168`, `9fee91b-dirty`).
+
+- kitty, kitten, shells, VRAM, CPU: unchanged (8 zones 150 -> 152 MB,
+  60 tabs 512 -> 519 MB, 10 x 2000 scrollback 364 -> 358 MB, 400 widgets
+  0.1% CPU).
+- **Regression found**: +0.2 MB per ctui-wm process (8 zone processes 3.1
+  -> 4.9 MB, 60 strips 25.5 -> 37.5 MB): the lock screen's libraries
+  (fontconfig, freetype, xkbcommon, PAM and their deps: expat, png, z,
+  bz2, brotli, audit, cap-ng) mapped into every process, ~170 kB private
+  each (smaps of a live zone). Fixed by the lock plugin (above): 3.3 MB
+  and 26.0 MB again (unlogged run on the split; log a clean one after the
+  commit).
 
 ### Session 29: dragging the sliders
 

@@ -288,7 +288,7 @@ descriptor N once the compositor has locked (the supervisor uses it).
 |---|---|
 | 0 | unlocked (or the preview closed) |
 | 1 | the compositor can't be locked by a client (KWin), refused (another locker holds it), or went away |
-| 2 | no PAM service (`sudo make install-pam`): nothing was locked |
+| 2 | no PAM service (`sudo make install-pam`) or no lock plugin (`lock.so`, `make install`): nothing was locked |
 
 A broken config doesn't stop it: it locks with the defaults.
 
@@ -318,6 +318,7 @@ window and in every terminal tab's strip.
 |---|---|
 | `CTUI_WM_CONFIG` | the config file, when `-c` isn't given |
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_RUNTIME_DIR` | where the config, state (logs, histories), caches and sockets live; see [config](config.md#files-and-directories) |
+| `CTUI_WM_PLUGIN_PATH` | directories (`:`-separated) searched first for plugins (`NAME.so`); then `plugins/` next to the binary, then `../lib/ctui-wm/` from it |
 | `CTUI_WM_SYSTEM_BUS=session` | look for the system-bus services (NetworkManager, UPower, bluez, UDisks2, polkit, logind) on the session bus; for testing with the fakes in `tools/` |
 | `CTUI_WM_DDCUTIL=PATH` | the program run as `ddcutil` for monitor brightness without powerdevil; for testing |
 | `CTUI_WM_BACKLIGHT_DIR=PATH` | read backlights there instead of `/sys/class/backlight`; for testing |

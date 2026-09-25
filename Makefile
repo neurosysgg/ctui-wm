@@ -4,13 +4,15 @@ CTUI_DIR = ctui
 ifeq ($(wildcard $(CTUI_DIR)/src/ctui.h),)
 $(error $(CTUI_DIR)/ is empty: run `git submodule update --init`)
 endif
-# freetype/fontconfig/xkbcommon: the lock screen draws its own text and
-# reads its own keys (raster.c, lock.c); PAM checks its password
-# (lockauth.c)
+CFLAGS = -Wall -Wextra -std=c11 -I$(CTUI_DIR)/src -Isrc -Igen -g
+# -rdynamic: plugins (src/plugin.h) use ctui and ctui-wm from the binary
+LDLIBS = -lm -lwayland-client -rdynamic
+
+# the lock plugin (plugins/lock/): freetype/fontconfig/xkbcommon draw its
+# text and read its keys, PAM checks its password. Only it links them.
 LOCK_PKGS = freetype2 fontconfig xkbcommon
-CFLAGS = -Wall -Wextra -std=c11 -I$(CTUI_DIR)/src -Isrc -Igen -g \
-	$(shell pkg-config --cflags $(LOCK_PKGS))
-LDLIBS = -lm -lwayland-client -lpam $(shell pkg-config --libs $(LOCK_PKGS))
+LOCK_CFLAGS = -Iplugins/lock $(shell pkg-config --cflags $(LOCK_PKGS))
+LOCK_LIBS = -lpam $(shell pkg-config --libs $(LOCK_PKGS))
 
 # sd-bus: libsystemd, or `make BUS=basu` for basu (sd-bus without systemd,
 # src/bus.h). `make clean` when switching: the objects don't track it.
@@ -25,25 +27,28 @@ $(error BUS=$(BUS): systemd or basu)
 endif
 
 # Wayland protocol glue, generated: the clipboard's ext-data-control-v1,
-# the outputs' xdg-output, idle's ext-idle-notify, the lock screen's
-# ext-session-lock, xdg-shell (its preview), fractional-scale and
-# viewporter, and (not in
+# the outputs' xdg-output, idle's ext-idle-notify, and (not in
 # wayland-protocols: vendored in protocols/) the wlroots window list's
-# wlr-foreign-toplevel-management and idle's wlr-output-power-management
+# wlr-foreign-toplevel-management and idle's wlr-output-power-management;
+# for the lock plugin, ext-session-lock, xdg-shell (its preview),
+# fractional-scale and viewporter
 WL_PROTOCOLS = $(shell pkg-config --variable=pkgdatadir wayland-protocols)
 WL_XML = $(WL_PROTOCOLS)/staging/ext-data-control/ext-data-control-v1.xml \
 	$(WL_PROTOCOLS)/unstable/xdg-output/xdg-output-unstable-v1.xml \
 	$(WL_PROTOCOLS)/staging/ext-idle-notify/ext-idle-notify-v1.xml \
-	$(WL_PROTOCOLS)/staging/ext-session-lock/ext-session-lock-v1.xml \
-	$(WL_PROTOCOLS)/stable/xdg-shell/xdg-shell.xml \
-	$(WL_PROTOCOLS)/staging/fractional-scale/fractional-scale-v1.xml \
-	$(WL_PROTOCOLS)/stable/viewporter/viewporter.xml \
 	protocols/wlr-foreign-toplevel-management-unstable-v1.xml \
 	protocols/wlr-output-power-management-unstable-v1.xml
+LOCK_XML = $(WL_PROTOCOLS)/staging/ext-session-lock/ext-session-lock-v1.xml \
+	$(WL_PROTOCOLS)/stable/xdg-shell/xdg-shell.xml \
+	$(WL_PROTOCOLS)/staging/fractional-scale/fractional-scale-v1.xml \
+	$(WL_PROTOCOLS)/stable/viewporter/viewporter.xml
 WL_NAMES = $(basename $(notdir $(WL_XML)))
+LOCK_NAMES = $(basename $(notdir $(LOCK_XML)))
 GEN_C = $(patsubst %,gen/%-protocol.c,$(WL_NAMES))
-GEN = $(patsubst %,gen/%-client-protocol.h,$(WL_NAMES)) $(GEN_C)
-vpath %.xml $(dir $(WL_XML))
+LOCK_GEN_C = $(patsubst %,gen/%-protocol.c,$(LOCK_NAMES))
+GEN = $(patsubst %,gen/%-client-protocol.h,$(WL_NAMES) $(LOCK_NAMES)) \
+	$(GEN_C) $(LOCK_GEN_C)
+vpath %.xml $(dir $(WL_XML) $(LOCK_XML))
 
 gen/%-client-protocol.h: %.xml
 	@mkdir -p gen
@@ -58,37 +63,56 @@ CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/s
 WM_SRC = $(wildcard src/*.c src/widgets/*.c) $(GEN_C)
 WM_HDR = $(wildcard src/*.h src/widgets/*.h)
 
-.DEFAULT_GOAL := ctui-wm
+.DEFAULT_GOAL := all
+all: ctui-wm plugins/lock.so
 
 ctui-wm: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(GEN)
 	$(CC) $(CFLAGS) -o ctui-wm $(CTUI_SRC) $(WM_SRC) $(LDLIBS)
 
-# tests/*.c against every source but main.c, with ctui's test driver
+# plugins/NAME/*.c -> plugins/NAME.so; plugin.c holds its vtable.
+# -Bsymbolic: its calls to its own functions stay its own, whatever the
+# binary exports
+LOCK_SRC = $(wildcard plugins/lock/*.c)
+LOCK_HDR = $(wildcard plugins/lock/*.h)
+
+plugins/lock.so: $(LOCK_SRC) $(LOCK_HDR) $(WM_HDR) $(CTUI_HDR) $(GEN)
+	$(CC) $(CFLAGS) $(LOCK_CFLAGS) -fPIC -shared -Wl,-Bsymbolic -o $@ $(LOCK_SRC) \
+		$(LOCK_GEN_C) $(LOCK_LIBS) -lwayland-client
+
+# tests/*.c against every source but main.c and the plugins' vtables (the
+# plugins' code linked in directly), with ctui's test driver
 TEST_SRC = $(wildcard tests/*.c)
 TEST_BIN = $(patsubst tests/%.c,test-%,$(TEST_SRC))
-LIB_SRC = $(filter-out src/main.c,$(WM_SRC))
+LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) \
+	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C)
 
-test-%: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(GEN) tests/%.c
-	$(CC) $(CFLAGS) -I$(CTUI_DIR)/tools -o $@ $(CTUI_SRC) $(LIB_SRC) tests/$*.c $(LDLIBS)
+test-%: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(LOCK_SRC) $(LOCK_HDR) \
+		$(GEN) tests/%.c
+	$(CC) $(CFLAGS) $(LOCK_CFLAGS) -I$(CTUI_DIR)/tools -o $@ $(CTUI_SRC) \
+		$(LIB_SRC) tests/$*.c $(LDLIBS) $(LOCK_LIBS)
+
+# the loader against the real plugin
+test-plugin_test: plugins/lock.so
 
 test: $(TEST_BIN)
 	@for t in $(TEST_BIN); do echo "-- $$t --"; ./$$t || exit 1; done
 
 clean:
-	rm -f ctui-wm $(TEST_BIN)
+	rm -f ctui-wm plugins/*.so $(TEST_BIN)
 	rm -rf gen
 
-.PHONY: clean test
+.PHONY: all clean test
 
 PREFIX ?= $(HOME)/.local
 UNIT_DIR ?= $(HOME)/.config/systemd/user
 DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 
-# the binary, the unit, the session switch, the wlroots session starter
+# the binary and its plugins, the unit, the session switch, the wlroots session starter
 # (ctui-wm-start + its target), the manual (`ctui-wm docs`) and
 # its launcher entry. The config isn't touched (docs/getting-started.md).
-install: ctui-wm
+install: ctui-wm plugins/lock.so
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
+	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
 	install -Dm755 contrib/ctui-wm-session $(PREFIX)/bin/ctui-wm-session
 	install -Dm755 contrib/ctui-wm-start $(PREFIX)/bin/ctui-wm-start
 	install -Dm644 contrib/ctui-wm.service $(UNIT_DIR)/ctui-wm.service
