@@ -2,21 +2,20 @@
 
 #include <string.h>
 
-#define SLOT_W 2 /* cells per light: a space, then the light */
-#define SLOTS 3
+#define SLOT_W 3 /* cells per light: a space, then the light's 2 */
+#define SLOTS CTUI_WM_RWM_LIGHTS
 
 /* left to right, as on macOS */
 static const struct {
   unsigned flag;
   CTUI_WM_RWM_PART part;
-  uint32_t symbol; /* shown under the pointer */
+  char sign; /* shown under the pointer */
   uint8_t rgb[3];
 } LIGHTS[SLOTS] = {
-    {CTUI_WM_RWM_BTN_CLOSE, CTUI_WM_RWM_PART_CLOSE, 0x2297 /* ⊗ */,
-     {0xff, 0x5f, 0x57}},
-    {CTUI_WM_RWM_BTN_MINIMIZE, CTUI_WM_RWM_PART_MINIMIZE, 0x2296 /* ⊖ */,
+    {CTUI_WM_RWM_BTN_CLOSE, CTUI_WM_RWM_PART_CLOSE, 'x', {0xff, 0x5f, 0x57}},
+    {CTUI_WM_RWM_BTN_MINIMIZE, CTUI_WM_RWM_PART_MINIMIZE, '-',
      {0xfe, 0xbc, 0x2e}},
-    {CTUI_WM_RWM_BTN_MAXIMIZE, CTUI_WM_RWM_PART_MAXIMIZE, 0x2295 /* ⊕ */,
+    {CTUI_WM_RWM_BTN_MAXIMIZE, CTUI_WM_RWM_PART_MAXIMIZE, '+',
      {0x28, 0xc8, 0x40}},
 };
 
@@ -51,35 +50,44 @@ static void mix(uint8_t out[3], const uint8_t a[3], const uint8_t b[3],
   }
 }
 
-void ctui_wm_rwm_titlebar_render(CTUI_SCREEN *s,
-                                 const CTUI_WM_RWM_TITLEBAR *bar) {
+/* the bar's text colour and the frame's, in whichever of dark and light
+ * stands out */
+static const uint8_t *text_fg(const uint8_t bg[3]) {
   static const uint8_t DARK[3] = {0x1c, 0x1f, 0x26};
   static const uint8_t LIGHT[3] = {0xec, 0xef, 0xf4};
-  const uint8_t *bg = bar->bg;
-  /* text in whichever of dark and light stands out */
   int luma = (bg[0] * 299 + bg[1] * 587 + bg[2] * 114) / 1000;
-  const uint8_t *fg = luma > 140 ? DARK : LIGHT;
+  return luma > 140 ? DARK : LIGHT;
+}
+
+void ctui_wm_rwm_titlebar_light(const CTUI_WM_RWM_TITLEBAR *bar, int i,
+                                CTUI_WM_RWM_LIGHT *out) {
+  const uint8_t *fg = text_fg(bar->bg);
   uint8_t grey[3], dim[3];
-  mix(grey, fg, bg, 96);
-  mix(dim, fg, bg, 40);
+  mix(grey, fg, bar->bg, 96);
+  mix(dim, fg, bar->bg, 40);
+  int lit = bar->hover == CTUI_WM_RWM_PART_CLOSE ||
+            bar->hover == CTUI_WM_RWM_PART_MINIMIZE ||
+            bar->hover == CTUI_WM_RWM_PART_MAXIMIZE;
+  int has = (bar->buttons & LIGHTS[i].flag) != 0;
+  const uint8_t *c = !has                  ? dim
+                     : bar->active || lit ? LIGHTS[i].rgb
+                                           : grey;
+  out->col = i * SLOT_W + 1;
+  memcpy(out->rgb, c, sizeof out->rgb);
+  out->sign = has && lit ? LIGHTS[i].sign : 0;
+}
+
+void ctui_wm_rwm_titlebar_render(CTUI_SCREEN *s,
+                                 const CTUI_WM_RWM_TITLEBAR *bar) {
+  const uint8_t *bg = bar->bg;
+  const uint8_t *fg = text_fg(bg);
   int cols = s->cols;
   for (int x = 0; x < cols; x++) {
     put(s, x, ' ', fg, bg);
   }
-  int lit = bar->hover == CTUI_WM_RWM_PART_CLOSE ||
-            bar->hover == CTUI_WM_RWM_PART_MINIMIZE ||
-            bar->hover == CTUI_WM_RWM_PART_MAXIMIZE;
-  for (int i = 0; i < SLOTS; i++) {
-    int has = (bar->buttons & LIGHTS[i].flag) != 0;
-    const uint8_t *c = !has                  ? dim
-                       : bar->active || lit ? LIGHTS[i].rgb
-                                             : grey;
-    put(s, i * SLOT_W + 1, has && lit ? LIGHTS[i].symbol : 0x25CF /* ● */, c,
-        bg);
-  }
   /* the title after the lights, cut with … at the right edge */
   const char *t = bar->title ? bar->title : "";
-  int x = SLOTS * SLOT_W + 2, room = cols - x - 1;
+  int x = SLOTS * SLOT_W + 1, room = cols - x - 1;
   int width = ctui_utf8_width(t);
   while (*t && room > 0) {
     uint32_t cp;

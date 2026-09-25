@@ -14,6 +14,7 @@
 
 #include <errno.h>
 #include <linux/input-event-codes.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -154,6 +155,68 @@ static int buf_make(CTUI_WM_RWM_FRAMES *f, BUF *b, int width, int height) {
 
 /* --- drawing --- */
 
+/* 0..1 of a pixel covered by a shape at signed distance d (inside < 0) */
+static double coverage(double d) {
+  return d <= -0.5 ? 1 : d >= 0.5 ? 0 : 0.5 - d;
+}
+
+static uint32_t blend(uint32_t px, const uint8_t rgb[3], double a) {
+  uint32_t out = 0;
+  for (int k = 0; k < 3; k++) {
+    int sh = 16 - 8 * k;
+    double v = ((px >> sh) & 0xff) * (1 - a) + rgb[k] * a;
+    out |= (uint32_t)(v + 0.5) << sh;
+  }
+  return out;
+}
+
+/* distance from (x, y) to the segment (ax, ay)-(bx, by) */
+static double seg_dist(double x, double y, double ax, double ay, double bx,
+                       double by) {
+  double dx = bx - ax, dy = by - ay;
+  double t = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy);
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  double ex = x - ax - t * dx, ey = y - ay - t * dy;
+  return sqrt(ex * ex + ey * ey);
+}
+
+/* a traffic light: a filled circle of radius r at (cx, cy), antialiased,
+ * with its sign (x - +) drawn dark on it */
+static void paint_light(uint32_t *px, int stride, int w, int h, double cx,
+                        double cy, double r, const CTUI_WM_RWM_LIGHT *l) {
+  static const uint8_t INK[3] = {0x4d, 0x10, 0x08};
+  double arm = r * 0.5, pen = r / 6 > 0.75 ? r / 6 : 0.75;
+  double d45 = arm * 0.7071;
+  for (int y = (int)(cy - r - 1); y <= (int)(cy + r + 1); y++) {
+    for (int x = (int)(cx - r - 1); x <= (int)(cx + r + 1); x++) {
+      if (x < 0 || y < 0 || x >= w || y >= h) {
+        continue;
+      }
+      double fx = x + 0.5, fy = y + 0.5;
+      double a = coverage(hypot(fx - cx, fy - cy) - r);
+      if (a <= 0) {
+        continue;
+      }
+      uint32_t *p = &px[y * stride + x];
+      *p = blend(*p, l->rgb, a);
+      double sd = 1e9;
+      if (l->sign == 'x') {
+        sd = fmin(seg_dist(fx, fy, cx - d45, cy - d45, cx + d45, cy + d45),
+                  seg_dist(fx, fy, cx - d45, cy + d45, cx + d45, cy - d45));
+      } else if (l->sign == '-' || l->sign == '+') {
+        sd = seg_dist(fx, fy, cx - arm, cy, cx + arm, cy);
+        if (l->sign == '+') {
+          sd = fmin(sd, seg_dist(fx, fy, cx, cy - arm, cx, cy + arm));
+        }
+      }
+      double ink = coverage(sd - pen / 2) * a * 0.8;
+      if (ink > 0) {
+        *p = blend(*p, INK, ink);
+      }
+    }
+  }
+}
+
 /* draws the bar at its size and scale and commits it (sync: as part of
  * the render sequence under way): 0, or -1 when it couldn't */
 static int bar_draw(CTUI_WM_RWM_FRAME *fr, int sync) {
@@ -201,6 +264,17 @@ static int bar_draw(CTUI_WM_RWM_FRAME *fr, int sync) {
                       (uint32_t)bg[0] << 16 | (uint32_t)bg[1] << 8 | bg[2]);
   ctui_wm_raster_draw(fr->raster, fr->screen, NULL, &f->pal, b->pixels, pw,
                       pw, ph, 0, (ph - ch) / 2);
+  /* the lights, each centered on its cells, as big as they allow */
+  double span = CTUI_WM_RWM_LIGHT_CELLS * cw;
+  double r = (span < ch ? span : ch) * 0.4;
+  for (int i = 0; i < CTUI_WM_RWM_LIGHTS; i++) {
+    CTUI_WM_RWM_LIGHT l;
+    ctui_wm_rwm_titlebar_light(&fr->look, i, &l);
+    if ((l.col + CTUI_WM_RWM_LIGHT_CELLS) * cw <= pw) {
+      paint_light(b->pixels, pw, pw, ph, l.col * cw + span / 2, ph / 2.0, r,
+                  &l);
+    }
+  }
   if (sync) {
     river_decoration_v1_sync_next_commit(fr->bar);
   }

@@ -91,7 +91,7 @@ What it does (a prototype; settings in [config](config.md#wm)):
 - Windows that leave their decorations to the window manager (Qt and
   KDE apps: OBS, System Monitor, ...) get a frame: a title bar with
   macOS-style traffic lights on the left (red close, yellow minimize,
-  green maximize; ⊗ ⊖ ⊕ under the pointer, grey on unfocused windows),
+  green maximize; × − + under the pointer, grey on unfocused windows),
   drag it to move, double-click to maximize/float, and a border whose
   edges resize. Apps that draw their own (GTK, browsers, kitty) keep
   theirs. Minimizing a window takes its dialogs with it.

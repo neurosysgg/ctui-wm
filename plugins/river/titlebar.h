@@ -7,11 +7,13 @@
 
 /* A window frame's title bar as one row of cells (rasterized by the WM
  * into a river decoration surface): macOS-style traffic lights on the
- * left, "●" close (red), minimize (yellow), maximize (green), 2 cells
- * each, then the title. Under the pointer they show what they do (⊗ ⊖ ⊕,
- * all three at once); on a window without the focus they're grey, and a
- * button the window doesn't have is dim and part of the title. No
- * compositor needed. */
+ * left, close (red), minimize (yellow), maximize (green), then the title.
+ * A light is a filled circle over 2 blank cells (3 with the gap after
+ * it), painted in pixels by the WM from ctui_wm_rwm_titlebar_light() --
+ * a font's "●" came out too small to hit. Under the pointer they show
+ * what they do (× − +, all three at once); on a window without the focus
+ * they're grey, and a button the window doesn't have is dim and part of
+ * the title. No compositor needed. */
 
 typedef enum {
   CTUI_WM_RWM_PART_NONE,
@@ -38,7 +40,20 @@ typedef struct {
 /* the part under column col of a cols-wide bar */
 CTUI_WM_RWM_PART ctui_wm_rwm_titlebar_hit(int cols, unsigned buttons,
                                           int col);
-/* fills row 0 of s (s->cols wide) */
+/* light i (0 close, 1 minimize, 2 maximize) of bar: the first of its
+ * CTUI_WM_RWM_LIGHT_CELLS cells, its colour, and the sign on it (0, or
+ * 'x', '-', '+' under the pointer) */
+#define CTUI_WM_RWM_LIGHTS 3
+#define CTUI_WM_RWM_LIGHT_CELLS 2
+typedef struct {
+  int col;
+  uint8_t rgb[3];
+  char sign;
+} CTUI_WM_RWM_LIGHT;
+void ctui_wm_rwm_titlebar_light(const CTUI_WM_RWM_TITLEBAR *bar, int i,
+                                CTUI_WM_RWM_LIGHT *out);
+
+/* fills row 0 of s (s->cols wide), the lights' cells blank */
 void ctui_wm_rwm_titlebar_render(CTUI_SCREEN *s,
                                  const CTUI_WM_RWM_TITLEBAR *bar);
 

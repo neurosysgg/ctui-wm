@@ -329,15 +329,16 @@ static void row_text(const CTUI_SCREEN *s, char *out, size_t cap) {
 static void test_titlebar(void) {
   CTUI_TEST_ASSERT(ctui_wm_rwm_titlebar_hit(30, CTUI_WM_RWM_BTN_ALL, 0) ==
                            CTUI_WM_RWM_PART_CLOSE &&
-                       ctui_wm_rwm_titlebar_hit(30, CTUI_WM_RWM_BTN_ALL, 1) ==
+                       ctui_wm_rwm_titlebar_hit(30, CTUI_WM_RWM_BTN_ALL, 2) ==
                            CTUI_WM_RWM_PART_CLOSE &&
                        ctui_wm_rwm_titlebar_hit(30, CTUI_WM_RWM_BTN_ALL, 3) ==
                            CTUI_WM_RWM_PART_MINIMIZE &&
-                       ctui_wm_rwm_titlebar_hit(30, CTUI_WM_RWM_BTN_ALL, 5) ==
+                       ctui_wm_rwm_titlebar_hit(30, CTUI_WM_RWM_BTN_ALL, 8) ==
                            CTUI_WM_RWM_PART_MAXIMIZE &&
-                       ctui_wm_rwm_titlebar_hit(30, CTUI_WM_RWM_BTN_ALL, 6) ==
+                       ctui_wm_rwm_titlebar_hit(30, CTUI_WM_RWM_BTN_ALL, 9) ==
                            CTUI_WM_RWM_PART_TITLE,
-                   "lights from the left: close, minimize, maximize");
+                   "lights from the left, 3 cells each: close, minimize, "
+                   "maximize");
   CTUI_TEST_ASSERT(ctui_wm_rwm_titlebar_hit(30, CTUI_WM_RWM_BTN_CLOSE, 3) ==
                            CTUI_WM_RWM_PART_TITLE &&
                        ctui_wm_rwm_titlebar_hit(30, CTUI_WM_RWM_BTN_CLOSE, 1) ==
@@ -351,53 +352,66 @@ static void test_titlebar(void) {
 
   CTUI_SCREEN *s = ctui_screen_create(1, 24);
   char text[256];
+  CTUI_WM_RWM_LIGHT l[3];
   CTUI_WM_RWM_TITLEBAR bar = {.title = "Files",
                               .buttons = CTUI_WM_RWM_BTN_ALL,
                               .active = 1,
                               .bg = {0x3b, 0x42, 0x52}};
+#define LIGHTS_OF(bar)                                                         \
+  for (int i = 0; i < 3; i++) {                                                \
+    ctui_wm_rwm_titlebar_light(&(bar), i, &l[i]);                              \
+  }
   ctui_wm_rwm_titlebar_render(s, &bar);
+  LIGHTS_OF(bar);
   row_text(s, text, sizeof text);
-  CTUI_TEST_ASSERT(strcmp(text, " ● ● ●  Files           ") == 0,
-                   "lights left, then the title");
-  CTUI_TEST_ASSERT(s->cells[1].fg_r == 0xff && s->cells[3].fg_g == 0xbc &&
-                       s->cells[5].fg_g == 0xc8,
-                   "red, yellow, green");
+  CTUI_TEST_ASSERT(strcmp(text, "          Files         ") == 0,
+                   "the lights' cells blank (painted in pixels), then the "
+                   "title");
+  CTUI_TEST_ASSERT(l[0].col == 1 && l[1].col == 4 && l[2].col == 7 &&
+                       l[0].rgb[0] == 0xff && l[1].rgb[1] == 0xbc &&
+                       l[2].rgb[1] == 0xc8 && !l[0].sign,
+                   "red, yellow, green, 2 cells each with a gap");
   CTUI_TEST_ASSERT(s->cells[0].color_mode == CTUI_COLOR_MODE_RGB &&
-                       s->cells[0].bg_r == 0x3b && s->cells[8].fg_r > 0xc0,
+                       s->cells[0].bg_r == 0x3b && s->cells[10].fg_r > 0xc0,
                    "the frame colour, light text on a dark one");
   bar.active = 0;
-  ctui_wm_rwm_titlebar_render(s, &bar);
-  CTUI_TEST_ASSERT(s->cells[1].fg_r != 0xff && s->cells[5].fg_g != 0xc8 &&
-                       s->cells[1].fg_r == s->cells[5].fg_r,
+  LIGHTS_OF(bar);
+  CTUI_TEST_ASSERT(l[0].rgb[0] != 0xff && l[2].rgb[1] != 0xc8 &&
+                       l[0].rgb[0] == l[2].rgb[0],
                    "not focused: the lights all one grey");
   bar.hover = CTUI_WM_RWM_PART_MINIMIZE;
-  ctui_wm_rwm_titlebar_render(s, &bar);
-  row_text(s, text, sizeof text);
-  CTUI_TEST_ASSERT(strncmp(text, " ⊗ ⊖ ⊕", strlen(" ⊗ ⊖ ⊕")) == 0 &&
-                       s->cells[1].fg_r == 0xff,
+  LIGHTS_OF(bar);
+  CTUI_TEST_ASSERT(l[0].sign == 'x' && l[1].sign == '-' && l[2].sign == '+' &&
+                       l[0].rgb[0] == 0xff,
                    "under the pointer: all three show what they do, coloured");
   bar.hover = CTUI_WM_RWM_PART_NONE;
   bar.buttons = CTUI_WM_RWM_BTN_CLOSE;
   bar.active = 1;
-  ctui_wm_rwm_titlebar_render(s, &bar);
-  row_text(s, text, sizeof text);
-  CTUI_TEST_ASSERT(strncmp(text, " ● ● ●", strlen(" ● ● ●")) == 0 &&
-                       s->cells[1].fg_r == 0xff && s->cells[3].fg_g != 0xbc,
+  LIGHTS_OF(bar);
+  CTUI_TEST_ASSERT(l[0].rgb[0] == 0xff && l[1].rgb[1] != 0xbc &&
+                       l[1].col == 4,
                    "a dialog: close lit, the others dim in place");
+  bar.hover = CTUI_WM_RWM_PART_CLOSE;
+  LIGHTS_OF(bar);
+  CTUI_TEST_ASSERT(l[0].sign == 'x' && !l[1].sign,
+                   "no sign on a light the window lacks");
+  bar.hover = CTUI_WM_RWM_PART_NONE;
+#undef LIGHTS_OF
   bar.bg[0] = bar.bg[1] = bar.bg[2] = 0xe0;
   bar.buttons = CTUI_WM_RWM_BTN_ALL;
   ctui_wm_rwm_titlebar_render(s, &bar);
-  CTUI_TEST_ASSERT(s->cells[8].fg_r < 0x40, "dark text on a light frame");
+  CTUI_TEST_ASSERT(s->cells[10].fg_r < 0x40, "dark text on a light frame");
   bar.title = "a very long window title indeed";
   ctui_wm_rwm_titlebar_render(s, &bar);
   row_text(s, text, sizeof text);
-  CTUI_TEST_ASSERT(strcmp(text, " ● ● ●  a very long wi… ") == 0,
-                   "a long title cut with … at the right edge");
+  CTUI_TEST_ASSERT(strcmp(text, "          a very long … ") == 0,
+                   "a long title cut with … at the right edge (%s)", text);
   bar.title = "日本語のタイトル";
   ctui_wm_rwm_titlebar_render(s, &bar);
   row_text(s, text, sizeof text);
-  CTUI_TEST_ASSERT(strncmp(text, " ● ● ●  日本語のタ", strlen(" ● ● ●  日本語のタ")) == 0,
-                   "wide characters take two cells");
+  CTUI_TEST_ASSERT(strncmp(text, "          日本語のタイ…",
+                           strlen("          日本語のタイ…")) == 0,
+                   "wide characters take two cells (%s)", text);
   ctui_screen_free(s);
 }
 

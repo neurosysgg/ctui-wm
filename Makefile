@@ -125,7 +125,7 @@ RIVER_SHARED = plugins/lock/raster.c gen/fractional-scale-v1-protocol.c \
 plugins/river.so: $(RIVER_SRC) $(RIVER_HDR) $(WM_HDR) $(CTUI_HDR) $(GEN) \
 		plugins/lock/raster.h $(RIVER_SHARED)
 	$(CC) $(CFLAGS) $(RIVER_CFLAGS) -fPIC -shared -Wl,-Bsymbolic -o $@ \
-		$(RIVER_SRC) $(RIVER_SHARED) $(RIVER_GEN_C) $(RIVER_LIBS) -lwayland-client
+		$(RIVER_SRC) $(RIVER_SHARED) $(RIVER_GEN_C) $(RIVER_LIBS) -lwayland-client -lm
 
 # tests/*.c against every source but main.c and the plugins' vtables (the
 # plugins' code linked in directly), with ctui's test driver
