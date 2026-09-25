@@ -153,7 +153,10 @@ What that shows:
   visualizer adds about 2 MB to each zone that has one (PipeWire).
 - **The `kitten __atexit__` helpers cost 37 MB**, more than twice
   ctui-wm's own processes. kitty starts one per instance to
-  clean up after itself. They're worth a look if memory ever matters.
+  clean up after itself. Since session 38 ctui-wm starts its kitties
+  with `GOGC=20 GOMAXPROCS=1` (removed again for their shells), which
+  takes about 4 MB and 9 threads off each helper (headless widgets
+  bench: 19.6 -> 16.0 MB). Nothing turns the helper off.
 
 ### Idle CPU by config
 
