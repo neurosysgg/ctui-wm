@@ -29,6 +29,8 @@
 
 #define RWM_PENDING 8 /* key actions queued per seat between manages */
 #define RWM_HUB_QUEUE 16
+#define LAYER_EXCLUSIVE 1
+#define LAYER_ON_DEMAND 2
 
 typedef struct RWM RWM;
 
@@ -116,7 +118,10 @@ struct SEAT {
   int is_new, removed, rebind;
   WIN *focused, *hovered, *interacted;
   int px, py;
-  int layer_focus; /* a layer surface holds the keyboard exclusively */
+  /* a layer surface holds the keyboard: LAYER_EXCLUSIVE (focus requests
+   * are ignored) or LAYER_ON_DEMAND (a click on a zone; the next focus
+   * request takes it back, even to the window `focused` still names) */
+  int layer_focus;
   CTUI_WM_RWM_KEY pending[RWM_PENDING];
   int pending_count;
   OP op;
@@ -1117,12 +1122,12 @@ static const struct river_seat_v1_listener SEAT_LISTENER = {
 
 static void ls_seat_exclusive(void *d, struct river_layer_shell_seat_v1 *o) {
   (void)o;
-  ((SEAT *)d)->layer_focus = 1;
+  ((SEAT *)d)->layer_focus = LAYER_EXCLUSIVE;
 }
 static void ls_seat_non_exclusive(void *d,
                                   struct river_layer_shell_seat_v1 *o) {
   (void)o;
-  ((SEAT *)d)->layer_focus = 0;
+  ((SEAT *)d)->layer_focus = LAYER_ON_DEMAND;
 }
 static void ls_seat_none(void *d, struct river_layer_shell_seat_v1 *o) {
   (void)o;
@@ -1301,16 +1306,17 @@ static void seat_destroy(RWM *r, SEAT *s) {
 
 static void seat_focus(SEAT *s, WIN *w) {
   RWM *r = s->rwm;
-  if (s->layer_focus) {
+  if (s->layer_focus == LAYER_EXCLUSIVE) {
     return;
   }
   if (w) {
     w->minimized = 0;
     win_raise(r, w);
   }
-  if (s->focused == w) {
+  if (s->focused == w && !s->layer_focus) {
     return;
   }
+  s->layer_focus = 0; /* focus_none follows */
   if (w) {
     river_seat_v1_focus_window(s->obj, w->obj);
   } else {
@@ -1588,7 +1594,7 @@ static void seat_manage(RWM *r, SEAT *s) {
   }
   s->move_pressed = s->resize_pressed = 0;
   op_manage(s);
-  if (!s->focused || !win_visible(s->focused)) {
+  if (!s->layer_focus && (!s->focused || !win_visible(s->focused))) {
     seat_focus(s, top_window(r, out_at(r, s->px, s->py)));
   }
 }
@@ -1951,7 +1957,8 @@ static void wm_render_start(void *d, struct river_window_manager_v1 *m) {
     }
   }
   for (int i = 0; i < r->win_count; i++) {
-    win_render(r, r->wins[i], seat && seat->focused == r->wins[i]);
+    win_render(r, r->wins[i],
+               seat && seat->focused == r->wins[i] && !seat->layer_focus);
   }
   if (r->restack) {
     for (int i = 0; i < r->win_count; i++) {
