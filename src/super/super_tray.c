@@ -71,20 +71,33 @@ static void menu_changed(CTUI_WM_MENU *m, void *userdata) {
   ctui_wm_super_menu_send(userdata, -1);
 }
 
-/* the tray host wants item's menu shown (a click on the tray widget) */
-static void tray_menu(CTUI_WM_TRAY *t, CTUI_WM_TRAY_ITEM *item,
-                      void *userdata) {
-  (void)t;
-  SUPER *sv = userdata;
+/* where a click that may open a menu was: {"zone", "col", "row"?, "cols",
+ * "rows", "xpixel", "ypixel"} from the widget */
+void ctui_wm_super_menu_click_from(SUPER *sv, const CTUI_WM_JSON *msg) {
+  const char *zone = ctui_wm_json_str(ctui_wm_json_get(msg, "zone"), "");
+  if (sscanf(zone, "%63[^/]/%63s", sv->click.screen, sv->click.zone) != 2) {
+    sv->click.screen[0] = sv->click.zone[0] = '\0';
+  }
+  sv->click.col = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "col"), 0);
+  sv->click.row = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "row"), -1);
+  sv->click.cols = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "cols"), 0);
+  sv->click.rows = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "rows"), 0);
+  sv->click.xpixel = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "xpixel"), 0);
+  sv->click.ypixel = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "ypixel"), 0);
+}
+
+int ctui_wm_super_menu_anchor(SUPER *sv, const char *key) {
+  sv->menu.changed = menu_changed;
+  sv->menu.userdata = sv;
   /* clicking the item whose menu is open closes it -- whichever of the
    * click and the popup's focus-out reaches us first */
-  if (sv->menu.open && strcmp(sv->menu.key, item->key) == 0) {
+  if (sv->menu.open && strcmp(sv->menu.key, key) == 0) {
     ctui_wm_menu_close(&sv->menu);
-    return;
+    return -1;
   }
-  if (strcmp(sv->menu_closed_key, item->key) == 0 &&
+  if (strcmp(sv->menu_closed_key, key) == 0 &&
       ctui_wm_super_now_ms() - sv->menu_closed_at < 500) {
-    return;
+    return -1;
   }
   const CHILD *host =
       ctui_wm_super_find_child(sv, sv->click.screen, sv->click.zone);
@@ -92,8 +105,8 @@ static void tray_menu(CTUI_WM_TRAY *t, CTUI_WM_TRAY_ITEM *item,
     ctui_logf(E_WRN,
               "[CTUI_WM:SUPER] - menu of %s: no zone %s/%s to show "
               "it at\n",
-              item->key, sv->click.screen, sv->click.zone);
-    return;
+              key, sv->click.screen, sv->click.zone);
+    return -1;
   }
   /* the zone's cell height in logical px (kitty reports device px),
    * rounded up: rounded down, a menu over a bottom bar covers its top */
@@ -101,11 +114,32 @@ static void tray_menu(CTUI_WM_TRAY *t, CTUI_WM_TRAY_ITEM *item,
   int cell_h = sv->click.ypixel > 0
                    ? (int)ceil(sv->click.ypixel / host->out_scale / rows)
                    : host->rect.h / rows;
-  /* a zone in the upper half gets the menu below it, else above */
-  sv->menu.up = host->rect.y + host->rect.h / 2 > host->out_h / 2;
-  sv->menu.anchor_y = sv->menu.up ? host->rect.y : host->rect.y + host->rect.h;
   sv->menu.cell_h = cell_h > 0 ? cell_h : 16;
+  if (sv->click.row >= 0 && rows > 2) {
+    /* a tall zone (a window list): at the clicked row, below it in the
+     * upper half, else above */
+    sv->menu.up = sv->click.row >= rows / 2;
+    sv->menu.anchor_y =
+        host->rect.y + (sv->click.row + !sv->menu.up) * sv->menu.cell_h;
+  } else {
+    /* a zone in the upper half gets the menu below it, else above */
+    sv->menu.up = host->rect.y + host->rect.h / 2 > host->out_h / 2;
+    sv->menu.anchor_y =
+        sv->menu.up ? host->rect.y : host->rect.y + host->rect.h;
+  }
   sv->menu_not_before = 0;
+  return 0;
+}
+
+/* the tray host wants item's menu shown (a click on the tray widget) */
+static void tray_menu(CTUI_WM_TRAY *t, CTUI_WM_TRAY_ITEM *item,
+                      void *userdata) {
+  (void)t;
+  SUPER *sv = userdata;
+  if (ctui_wm_super_menu_anchor(sv, item->key) != 0) {
+    return;
+  }
+  sv->menu.clicked = NULL;
   ctui_wm_menu_open(&sv->menu, sv->bus, item->key,
                     item->title && item->title[0] ? item->title : item->id,
                     item->service, item->menu);
@@ -197,15 +231,7 @@ void ctui_wm_super_menu_command(SUPER *sv, int client,
 void ctui_wm_super_tray_command(SUPER *sv, int client,
                                 const CTUI_WM_JSON *msg) {
   (void)client;
-  const char *zone = ctui_wm_json_str(ctui_wm_json_get(msg, "zone"), "");
-  if (sscanf(zone, "%63[^/]/%63s", sv->click.screen, sv->click.zone) != 2) {
-    sv->click.screen[0] = sv->click.zone[0] = '\0';
-  }
-  sv->click.col = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "col"), 0);
-  sv->click.cols = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "cols"), 0);
-  sv->click.rows = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "rows"), 0);
-  sv->click.xpixel = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "xpixel"), 0);
-  sv->click.ypixel = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "ypixel"), 0);
+  ctui_wm_super_menu_click_from(sv, msg);
   if (sv->tray_on) {
     ctui_wm_tray_action(
         &sv->tray, ctui_wm_json_str(ctui_wm_json_get(msg, "key"), ""),

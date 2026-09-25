@@ -257,6 +257,9 @@ static int layout_reply(sd_bus_message *msg, void *userdata,
 /* (re)reads the whole tree; while a read is in flight, one more is queued
  * instead, so a burst of updates costs two reads */
 static void fetch(CTUI_WM_MENU *m) {
+  if (!m->bus) {
+    return;
+  }
   if (m->fetching) {
     m->refetch = 1;
     return;
@@ -297,6 +300,9 @@ static unsigned timestamp(void) {
 
 /* Event(id, what, v, timestamp); fire and forget */
 static void send_event(CTUI_WM_MENU *m, int id, const char *what) {
+  if (!m->bus) {
+    return;
+  }
   sd_bus_call_method_async(m->bus, NULL, m->service, m->path,
                            CTUI_WM_DBUSMENU_IFACE, "Event", NULL, NULL,
                            "isvu", id, what, "i", 0, timestamp());
@@ -316,6 +322,9 @@ static int about_reply(sd_bus_message *msg, void *userdata,
 }
 
 static void about_to_show(CTUI_WM_MENU *m, int id) {
+  if (!m->bus) {
+    return;
+  }
   sd_bus_call_method_async(m->bus, &m->slots[1], m->service, m->path,
                            CTUI_WM_DBUSMENU_IFACE, "AboutToShow", about_reply,
                            m, "i", id);
@@ -366,6 +375,24 @@ int ctui_wm_menu_open(CTUI_WM_MENU *m, sd_bus *bus, const char *key,
   return 0;
 }
 
+CTUI_WM_MENU_NODE *ctui_wm_menu_open_local(CTUI_WM_MENU *m, const char *key,
+                                           const char *title) {
+  ctui_wm_menu_close(m);
+  m->bus = NULL;
+  m->gen++;
+  m->open = 1;
+  m->key = strdup(key);
+  m->title = strdup(title ? title : "");
+  ctui_logf(E_INF, "[CTUI_WM:MENU] - opening %s (local) @ tick %d\n", key,
+            ctui_tick_advance());
+  return &m->root;
+}
+
+void ctui_wm_menu_loaded(CTUI_WM_MENU *m) {
+  m->loaded = 1;
+  changed(m);
+}
+
 void ctui_wm_menu_close(CTUI_WM_MENU *m) {
   if (!m->open) {
     return;
@@ -386,6 +413,9 @@ int ctui_wm_menu_click(CTUI_WM_MENU *m, int id) {
   ctui_logf(E_INF, "[CTUI_WM:MENU] - %s: clicked %d \"%s\" @ tick %d\n",
             m->key, id, node->label ? node->label : "", ctui_tick_advance());
   send_event(m, id, "clicked");
+  if (!m->bus && m->clicked) {
+    m->clicked(m, id, m->userdata);
+  }
   ctui_wm_menu_close(m);
   return 0;
 }

@@ -196,7 +196,7 @@ int main(void) {
             *ahead = &screen->cells[4 * 34 + 28];
   CTUI_TEST_ASSERT(past->color_mode == CTUI_COLOR_MODE_RGB_FG &&
                        past->fg_r == 36 && ahead->fg_b == 255,
-                   "today's past hours dimmed, 100 % the full blue");
+                   "today's past hours dimmed, 100 %% the full blue");
   ctui_screen_free(screen);
 
   screen = render(&t, 4, 34);

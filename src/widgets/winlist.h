@@ -24,7 +24,9 @@
  * The active window is highlighted, minimized ones are dimmed. "screen":
  * "all" (default), "this" (the zone's own output) or an output name;
  * "desktop": "current" (default) or "all". Mouse: left = activate
- * (minimize if it's the active one), middle = close, right = minimize. */
+ * (minimize if it's the active one), middle = close, right = the app
+ * menu (the supervisor's: New window, the app's desktop actions,
+ * Minimize, Close). */
 
 typedef struct {
   char *id; /* the window's; for a launcher entry the app id */
@@ -63,6 +65,10 @@ typedef struct {
   int rows;  /* item rows that fit (last render) */
   CTUI_WM_WINLIST_HIT hits[CTUI_WM_WINLIST_MAX_HITS]; /* row mode */
   int hit_count;
+  /* "<screen>/<zone>" we run in, where the widget sits and our cell grid
+   * (TIOCGWINSZ): sent with a right click, so the menu opens there */
+  const char *zone;
+  int x, y, cols, lines, xpixel, ypixel;
 
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_WINLIST;

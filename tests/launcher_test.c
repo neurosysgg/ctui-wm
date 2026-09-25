@@ -132,7 +132,36 @@ static void test_parse(void) {
                        strcmp(a.exec, "nautilus --new-window %U") == 0 &&
                        strcmp(a.wmclass, "org.gnome.Nautilus") == 0 &&
                        !a.terminal && !a.hidden,
-                   "an entry parses: the ll_CC name wins, actions ignored");
+                   "an entry parses: the ll_CC name wins");
+  CTUI_TEST_ASSERT(a.action_count == 0,
+                   "an action group Actions= doesn't list is ignored");
+  ctui_wm_app_free(&a);
+  rc = ctui_wm_apps_parse(&a,
+                          "[Desktop Entry]\nType=Application\nName=Zen\n"
+                          "Exec=zen %u\nIcon=zen\n"
+                          "Actions=new-private-window;broken;new-window;\n"
+                          "[Desktop Action new-window]\n"
+                          "Name=New Window\nName[de]=Neues Fenster\n"
+                          "Exec=zen --new-window %u\n"
+                          "[Desktop Action broken]\nName=No Exec\n"
+                          "[Desktop Action new-private-window]\n"
+                          "Name=New Private Window\n"
+                          "Exec=zen --private-window %u --class %c\n"
+                          "Icon=private\n",
+                          "de_DE", "");
+  CTUI_TEST_ASSERT(rc == 0 && a.action_count == 2 &&
+                       strcmp(a.actions[0].id, "new-private-window") == 0 &&
+                       strcmp(a.actions[0].icon, "private") == 0 &&
+                       strcmp(a.actions[1].name, "Neues Fenster") == 0 &&
+                       strcmp(a.actions[1].exec, "zen --new-window %u") == 0 &&
+                       !*a.actions[1].icon,
+                   "actions in Actions= order, localized, without Exec left out");
+  char **av = ctui_wm_apps_action_argv(&a, 0);
+  CTUI_TEST_ASSERT(argv_is(av, (const char *[]){"zen", "--private-window",
+                                                "--class", "Zen", NULL}) &&
+                       !ctui_wm_apps_action_argv(&a, 2),
+                   "an action's argv takes the app's field codes");
+  ctui_wm_apps_argv_free(av);
   ctui_wm_app_free(&a);
   rc = ctui_wm_apps_parse(&a,
                           "[Desktop Entry]\nType=Application\nName=Files\n"

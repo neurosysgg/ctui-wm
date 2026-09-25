@@ -215,6 +215,31 @@ static pid_t spawn_run(SUPER *sv, const char *name, const char *app,
   return pid;
 }
 
+/* app's Exec (action -1) or its desktop action; in a terminal-zone tab
+ * for a terminal app or tab, placed into the main zone with place */
+static int run_app(SUPER *sv, const CTUI_WM_APP *app, int action, int tab,
+                   int place) {
+  char **argv = action < 0 ? ctui_wm_apps_argv(app)
+                           : ctui_wm_apps_action_argv(app, action);
+  if (!argv) {
+    return -1;
+  }
+  if (app->terminal || tab) {
+    CTUI_WM_BUF line = {0};
+    quote_argv(argv, &line);
+    launcher_tab(sv, line.s);
+    free(line.s);
+  } else {
+    pid_t pid = spawn_run(sv, action < 0 ? app->name : app->actions[action].name,
+                          app->id, (const char *const *)argv);
+    if (pid > 0 && place) {
+      place_add(sv, pid, app->id);
+    }
+  }
+  ctui_wm_apps_argv_free(argv);
+  return 0;
+}
+
 /* {"cmd":"launcher","action":"run","kind":"app"|"line"|"open","arg",
  * "mode":""|"tab"|"place"} from the popup (or a pinned app's click) */
 static void launcher_run(SUPER *sv, const char *kind, const char *arg,
@@ -225,24 +250,11 @@ static void launcher_run(SUPER *sv, const char *kind, const char *arg,
     /* rescanned each time: it's ~20 ms, and catches new installs */
     ctui_wm_apps_scan(&sv->launcher.apps, NULL);
     const CTUI_WM_APP *app = ctui_wm_apps_find(&sv->launcher.apps, arg);
-    char **argv = app ? ctui_wm_apps_argv(app) : NULL;
-    if (!argv) {
+    if (!app || run_app(sv, app, -1, tab, place) != 0) {
       ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - can't start app \"%s\"\n", arg);
       return;
     }
     ctui_wm_launcher_hist_add(&sv->launcher, 1, app->id, now);
-    if (app->terminal || tab) {
-      CTUI_WM_BUF line = {0};
-      quote_argv(argv, &line);
-      launcher_tab(sv, line.s);
-      free(line.s);
-    } else {
-      pid_t pid = spawn_run(sv, app->name, app->id, (const char *const *)argv);
-      if (pid > 0 && place) {
-        place_add(sv, pid, app->id);
-      }
-    }
-    ctui_wm_apps_argv_free(argv);
   } else if (strcmp(kind, "line") == 0 && *arg) {
     ctui_wm_launcher_hist_add(&sv->launcher, 0, arg, now);
     if (tab) {
@@ -403,4 +415,123 @@ void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b) {
     ctui_wm_buf_add(b, "]}", 2);
   }
   ctui_wm_buf_add(b, "]}", 2);
+}
+
+/* --- the tasks row's app menu --- */
+
+enum { TASK_NEW = 1, TASK_MINIMIZE, TASK_CLOSE, TASK_ACTION = 100,
+       TASK_OWN = 200 };
+
+/* the config's own actions for app ("launcher": {"actions"}), keyed by
+ * its id with or without ".desktop"; NULL if none */
+static const CTUI_WM_JSON *own_actions(const SUPER *sv, const char *id) {
+  const CTUI_WM_JSON *all = sv->cfg->launcher.actions;
+  const CTUI_WM_JSON *list = ctui_wm_json_get(all, id);
+  size_t n = strlen(id);
+  if (!list && n > 8 && strcmp(id + n - 8, ".desktop") == 0) {
+    char bare[256];
+    snprintf(bare, sizeof bare, "%.*s", (int)(n - 8), id);
+    list = ctui_wm_json_get(all, bare);
+  }
+  return list && list->type == CTUI_WM_JSON_ARRAY ? list : NULL;
+}
+
+static void task_menu_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
+  (void)m;
+  SUPER *sv = userdata;
+  if (id == TASK_MINIMIZE || id == TASK_CLOSE) {
+    if (sv->windows_on && sv->task_menu.window[0]) {
+      ctui_wm_windows_command(&sv->windows,
+                              id == TASK_CLOSE          ? "close"
+                              : sv->task_menu.minimized ? "activate"
+                                                        : "minimize",
+                              sv->task_menu.window);
+    }
+    return;
+  }
+  const CTUI_WM_APP *app =
+      sv->task_menu.app[0]
+          ? ctui_wm_apps_find(&sv->launcher.apps, sv->task_menu.app)
+          : NULL;
+  if (app && id >= TASK_OWN) {
+    /* one of the config's: a command line, like the launcher's */
+    const CTUI_WM_JSON *list = own_actions(sv, app->id);
+    const CTUI_WM_JSON *a =
+        list && id - TASK_OWN < list->count ? &list->items[id - TASK_OWN]
+                                            : NULL;
+    const char *line = ctui_wm_json_str(ctui_wm_json_get(a, "exec"), "");
+    if (*line) {
+      const char *sh = getenv("SHELL");
+      const char *argv[] = {sh && *sh ? sh : "/bin/sh", "-c", line, NULL};
+      spawn_run(sv, ctui_wm_json_str(ctui_wm_json_get(a, "name"), line),
+                app->id, argv);
+    }
+    return;
+  }
+  int action = id == TASK_NEW ? -1 : id - TASK_ACTION;
+  if (!app || (action >= 0 && action >= app->action_count) ||
+      run_app(sv, app, action, 0, 0) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - can't start %s's item %d\n",
+              sv->task_menu.app, id);
+    return;
+  }
+  ctui_wm_launcher_hist_add(&sv->launcher, 1, app->id, (long)time(NULL));
+}
+
+static void task_item(CTUI_WM_MENU_NODE *root, int id, const char *label) {
+  CTUI_WM_MENU_NODE *n = ctui_wm_menu_node_add(root, id);
+  n->label = strdup(label);
+}
+
+void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
+  const char *id = ctui_wm_json_str(ctui_wm_json_get(msg, "id"), "");
+  int launcher = ctui_wm_json_bool(ctui_wm_json_get(msg, "launcher"), 0);
+  const CTUI_WM_WINDOW *win = NULL;
+  for (int k = 0; !launcher && sv->windows_on && k < sv->windows.count; k++) {
+    if (strcmp(sv->windows.windows[k].id, id) == 0) {
+      win = &sv->windows.windows[k];
+    }
+  }
+  if (!*id || (!launcher && !win)) {
+    return;
+  }
+  char key[512];
+  snprintf(key, sizeof key, "task:%s", id);
+  ctui_wm_super_menu_click_from(sv, msg);
+  if (ctui_wm_super_menu_anchor(sv, key) != 0) {
+    return;
+  }
+  /* rescanned: catches new installs, like a launch does */
+  ctui_wm_apps_scan(&sv->launcher.apps, NULL);
+  const CTUI_WM_APP *app =
+      launcher ? ctui_wm_apps_find(&sv->launcher.apps, id)
+               : ctui_wm_apps_owner(&sv->launcher.apps, win->app, win->cls);
+  snprintf(sv->task_menu.app, sizeof sv->task_menu.app, "%s",
+           app ? app->id : "");
+  snprintf(sv->task_menu.window, sizeof sv->task_menu.window, "%s",
+           win ? win->id : "");
+  sv->task_menu.minimized = win && win->minimized;
+  const char *title = app ? app->name : win->cls && *win->cls ? win->cls
+                                                               : win->caption;
+  sv->menu.clicked = task_menu_clicked;
+  CTUI_WM_MENU_NODE *root = ctui_wm_menu_open_local(&sv->menu, key, title);
+  if (app) {
+    task_item(root, TASK_NEW, win ? "New window" : "Open");
+    for (int i = 0; i < app->action_count; i++) {
+      task_item(root, TASK_ACTION + i, app->actions[i].name);
+    }
+    const CTUI_WM_JSON *own = own_actions(sv, app->id);
+    for (int i = 0; own && i < own->count && i < TASK_OWN; i++) {
+      task_item(root, TASK_OWN + i,
+                ctui_wm_json_str(ctui_wm_json_get(&own->items[i], "name"), "?"));
+    }
+  }
+  if (win) {
+    if (app) {
+      ctui_wm_menu_node_add(root, TASK_ACTION - 1)->separator = 1;
+    }
+    task_item(root, TASK_MINIMIZE, win->minimized ? "Restore" : "Minimize");
+    task_item(root, TASK_CLOSE, "Close");
+  }
+  ctui_wm_menu_loaded(&sv->menu);
 }

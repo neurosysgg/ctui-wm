@@ -19,7 +19,7 @@ vs. DESIGN.md" at the bottom.
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
 | 8 de-KDE | **done** (sessions 22-30, 2026-09-24/25): in-place upgrades (re-exec keeping every zone), outputs over Wayland + hotplug, own icon lookup, logind sleep block, automount, OSD triggers; agents (NM secrets, bluez pairing, polkit) behind a shared prompt popup; the window list's kwin|wlr backend seam + sway placement; idle handling, session startup, portal/theming notes; `make BUS=basu`; the smaller swaps (`ctui-wm open`, brightness without powerdevil, notes over DBus); **a lock screen of our own** (`ctui-wm lock`, ext-session-lock, PAM) as the first **plugin**. Phase bench headless (`memprobe bench --headless`): no regression. See "Phase 8: wrap-up" |
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
-| 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. Not installed; river itself not installed (run from an unpacked package). See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher") |
+| 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. Not installed; river itself not installed (run from an unpacked package). See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot) (see "Session 39") |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -1206,6 +1206,88 @@ The six items from session 37's handoff, plus an accident on the way.
 - **6. Brightness rows**: the names share one column (the widest name,
   at most a third), so the bars start together. battery_test.
 
+### Session 39: app menus, WiZ lights, what's left of KDE
+
+The user's list: a highlight bug, git push, what's left besides us +
+river (the login screen), a WiZ lights plugin, more windows per app and
+app actions from the taskbar.
+
+- **Highlight of a cut title** (the tasks row): `ctui_widget_puts_cut()`
+  trims trailing spaces before its "…" (`"zsh —"` -> `"zsh…"`) and a
+  wide glyph at the edge leaves a column; the row painted only what
+  the cut returned, so the active entry's colour stopped short. The
+  entry is now padded in its colours to its end (winlist.c;
+  kwin_test).
+- **git push**: gh keeps its token in the Secret Service keyring
+  (`gh auth token`: "no oauth token found"), and under river nothing
+  owns `org.freedesktop.secrets`: pam_kwallet5 starts `ksecretd
+  --pam-login`, which waits for `/usr/lib/pam_kwallet_init` to hand it
+  the session's bus; Plasma runs that (autostart with
+  `X-systemd-skip=true` / `plasma-kwallet-pam.service`), river doesn't,
+  and no DBus activation file names the secrets service. Fix for the
+  user (next login): `[ -n "$PAM_KWALLET5_LOGIN" ] &&
+  /usr/lib/pam_kwallet_init &` in `~/.config/river/init` before the
+  `exec`. Not applied: the auto-mode classifier blocks reading the
+  keyring side, and it's the user's login.
+- **What's left besides ctui-wm + river** (a read-only survey): the DM
+  (plasmalogin 28 MB + its helper 37 MB, root; a KWin+Plasma greeter
+  only at the login screen), ksecretd (27 MB, idle, above), portals
+  (kde 62 MB kept on purpose for the file chooser, gtk 62, wlr, and an
+  unused hyprland one 10 MB via its `UseIn`), gvfs ~100 MB (nautilus),
+  at-spi ~21 MB, firewall-applet 100 MB (autostart), Xwayland 386 MB.
+  No kded6/kwalletd6/powerdevil/kglobalaccel/ksmserver/baloo/kwin.
+  **Login screen**: feasible. Recommended: greetd + tuigreet first
+  (`--cmd 'zsh -lc river'` keeps `~/.zprofile`'s keymap; copy
+  plasmalogin's PAM stack incl. pam_kwallet5; test on another VT, keep
+  plasmalogin installed, root shell on tty2 first), later a ctui
+  greeter speaking greetd's JSON IPC that reuses the lock plugin's
+  lockview/raster (greetd does the PAM). Not started: the user's call.
+  **Side finding**: `ctui-wm-start` is a zombie under river (exited
+  early, river doesn't reap it): its wait loop won't stop
+  `ctui-wm-session.target` at logout. Cause not found yet (the target
+  was reached; `install` replaces the file, so not an in-place
+  rewrite). Open.
+- **App menus** (right click in `tasks`/`windowlist`; right was
+  minimize): the supervisor builds a *local* menu (menu.c
+  `ctui_wm_menu_open_local()`: no bus, clicks to `m->clicked`) shown by
+  the tray menu's popup: New window / Open (the app's Exec again), the
+  desktop file's actions (apps.c now parses `Actions=` + `[Desktop
+  Action X]`, localized; `ctui_wm_apps_action_argv()`), the config's
+  own (`"launcher": {"actions": {"<app id>": [{"name","exec"}]}}`, run
+  by `$SHELL -c`), then Minimize/Restore and Close for a window. The
+  app for a window: `ctui_wm_apps_owner()` (desktop file name first,
+  then class). Menu placement factored out of the tray
+  (`ctui_wm_super_menu_click_from()`/`_anchor()`); a tall zone anchors
+  at the clicked row. **The user's Zen `.desktop` files have no
+  actions** (the /opt tarball), so Zen gets New window plus whatever
+  goes into `"actions"` (docs/launcher.md "App menus" has Zen and
+  Thunderbird examples). Verified in a headless sway: kitty's menu
+  (New window opened a second one, Close closed it), pinned
+  Thunderbird's (Open / Write new message / Open address book).
+- **WiZ lights** (`plugins/wiz.so`, the user's pick: in the brightness
+  widget, advanced controls in a popup). A new plugin slot,
+  `service`: a supervisor service driven by its main loop
+  (`CTUI_WM_SERVICE` in plugin.h: displays/command/prepare/dispatch/
+  next_ms/tick/free), loaded only with a top-level `"lights"`. wiz.c
+  speaks the bulbs' UDP JSON (getPilot/setPilot, port 38899): broadcast
+  discovery (`"discover"`) plus `"hosts"` (another subnet), a poll every
+  `"poll"` s, offline after 3 unanswered, names by MAC/IP. Its lights
+  become brightness rows (`brightness.h`'s new `more` hook: `"kind":
+  "light"` in the battery snapshot), so the monitors' slider, wheel and
+  drag work unchanged; the supervisor hands a `wiz:` display's command
+  to the service. batview: `●` in the light's colour (switch), `○`/off/
+  offline, the name opens `ctui-wm widget-popup SCREEN/ZONE/wiz=<id>`
+  (a new by-name form: a widget not in the config) = the plugin's
+  `"widget": "wiz"` (wizview.c: ‹ › lights, switch, brightness, a white
+  bar painted in the whites, 9 swatches, the 32 scenes; mouse, drag,
+  keys). `tests/wiz_test.c` (48, incl. a loopback round trip against a
+  fake bulb), `tools/wiz_fake.py`. Verified live on DP-1 with a
+  scratch supervisor + 3 fake bulbs: rows, switch, bar, wheel from off,
+  a change behind our back, offline, the popup's every control.
+  **No real bulb answered** on 192.168.2.0/24 (broadcast + a unicast
+  sweep): the user says they're on another subnet / IoT Wi-Fi; they'll
+  give the addresses (`"hosts"`, `"discover"`).
+
 ## Decisions log
 
 - 2026-09-23: top panel and dock are **separate zones**, not folded
@@ -1490,6 +1572,18 @@ slot, c-µdsp vendored as `c-udsp/` with ballistics added there
 user from test panels on DP-1, installed, and a `viz` added left of the
 tray in both of their top bars. **Phase 9 is done.** Next: whatever the
 user picks (the own-GUI-stack path in STACK.md is parked).
+
+Session 39 (2026-09-25): see "Session 39: app menus, WiZ lights, what's
+left of KDE". Uncommitted, not installed (installing = `make install &&
+systemctl --user reload ctui-wm`: `wiz.so` goes next to the binary; a
+re-exec keeps the zones).
+The user added the pam_kwallet_init line to `~/.config/river/init`
+(git push after the next login). **Next session starts with the login
+screen** (the user's pick): greetd + tuigreet first, keeping plasmalogin
+installed, tested on another VT with a root shell on tty2; later a ctui
+greeter over greetd's IPC (see the survey in "Session 39"). Also open:
+the bulbs' addresses -> `"lights"` in their config; their Zen/Thunderbird
+`"actions"` if wanted; the `ctui-wm-start` zombie.
 
 Session 38 (2026-09-25): the user's six items (see "Session 38: the
 user's list"). Done, uncommitted, not installed: GOGC/GOMAXPROCS for

@@ -137,6 +137,7 @@ reload. Its rectangle and kitty options only change with a reload.
   "volume": {},
   "network": {},
   "battery": {},
+  "lights": { ... },
   "bluetooth": {},
   "devices": { ... },
   "clipboard": { ... },
@@ -540,6 +541,35 @@ widgets. No keys.
 `"battery": {}`: follow UPower, power-profiles-daemon and powerdevil
 (brightness, the sleep block) for `battery` widgets. No keys.
 
+## lights
+
+WiZ smart lights as brightness rows in `battery` widgets (which need
+`"battery": {}` too) and the [wiz](widgets.md#wiz) popup, run by the wiz
+plugin (`~/.local/lib/ctui-wm/wiz.so`, loaded only with this section).
+
+```jsonc
+"lights": {
+  // the bulbs' addresses, for a subnet broadcasts don't reach
+  "hosts": ["192.168.3.20", "192.168.3.21"],
+  // where to broadcast for more (default: 255.255.255.255; [] = none)
+  "discover": ["192.168.3.255"],
+  // the bulbs don't know their app names: by MAC or by address
+  "names": { "a8bb50aabbcc": "Desk lamp", "192.168.3.21": "Shelf" },
+  // "poll": 10, "temp": [2200, 6500]
+},
+```
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `hosts` | array of IPv4 addresses | `[]` | bulbs to ask directly |
+| `discover` | address or array | `"255.255.255.255"` | broadcast addresses to look for bulbs at (again every minute) |
+| `names` | object | none | `"<mac or address>": "name"`; unnamed bulbs are `WiZ <end of the MAC>` |
+| `poll` | number | `10` | seconds between asking each bulb for its state, at least 1 |
+| `temp` | `[warmest, coolest]` | `[2200, 6500]` | the white range, in K |
+
+A bulb's MAC shows in the WiZ app (bulb settings, "Device info"), and
+its address in the router's DHCP list.
+
 ## bluetooth
 
 `"bluetooth": {}`: follow bluez (system bus) for `bluetooth` widgets. No
@@ -584,6 +614,7 @@ in `tasks` widgets. All keys are in [launcher](launcher.md).
 | `lines` | number | `14` (at least 3) |
 | `zone` | string `"SCREEN/ZONE"` | the first `terminal` zone |
 | `pinned` | array of app ids | `[]` |
+| `actions` | object | none: `{"<app id>": [{"name", "exec"}]}` |
 | `history` | number | `200` (at least 1) |
 | `zsh` | bool | `true` |
 | `popup` | object | colors and `hints` |

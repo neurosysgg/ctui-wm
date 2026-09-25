@@ -22,7 +22,9 @@ Differences specific to this repo:
   every zone process (the lock screen's freetype/PAM cost 0.2 MB in each).
   One vtable per plugin (`plugins/NAME/plugin.c`), a NULL slot = not
   implemented, slots only appended; the tests link the plugin's other
-  sources directly.
+  sources directly. Besides widgets, the lock and the WM, a plugin can
+  run a supervisor service (`service` slot: `plugins/wiz`'s lights,
+  loaded only with `"lights"`).
 - ctui changes (a core fix, a promoted widget, ...) are ctui work: never
   edit the `ctui/` submodule in place. Make them in the standalone
   checkout `../ctui` with its tests, `PROGRESS.md` entry and docs, as

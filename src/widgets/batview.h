@@ -17,11 +17,15 @@
  *    the time left (the computer's own, when UPower knows it), ⚡ while
  *    charging, ▰▰▰▱▱ and the percentage; then, dimmed, whatever else blocks
  *    sleep ("zen: Playing video"). Between the switch and the batteries,
- *    a brightness row per monitor: ☀ name ━━━━━──── 80%.
+ *    a brightness row per monitor: ☀ name ━━━━━──── 80%, then one per
+ *    smart light (the wiz plugin, "lights"): ● in the light's colour
+ *    (○ off), its name, the same bar, "off" or "offline".
  * Colors: charging good_fg, a low warning warn_fg, critical bad_fg.
  * Mouse: a click on a profile switches to it, on the switch flips it; on
  * a brightness row the wheel steps it by "step" % (default 5) and a click
- * on the bar sets it (dragging from there keeps setting it). */
+ * on the bar sets it (dragging from there keeps setting it); a light's ●
+ * switches it on/off, its name opens the lights' popup ("widget": "wiz":
+ * colour, white, scenes). */
 
 typedef struct {
   char kind[24], level[16], state[24], warning[16];
@@ -34,6 +38,9 @@ typedef struct {
 typedef struct {
   char *name, *label;
   int percent;
+  /* a smart light ("kind": "light"): on, answering, its colour */
+  int light, on, online;
+  unsigned char rgb[3];
 } CTUI_WM_BATVIEW_DISPLAY;
 
 typedef enum {
@@ -41,6 +48,8 @@ typedef enum {
   CTUI_WM_BATVIEW_BLOCK,
   CTUI_WM_BATVIEW_DISPLAY_ROW, /* the wheel */
   CTUI_WM_BATVIEW_DISPLAY_BAR, /* a click sets */
+  CTUI_WM_BATVIEW_LIGHT_SWITCH, /* a light's ●: on/off */
+  CTUI_WM_BATVIEW_LIGHT_NAME,   /* a light's name: its popup */
 } CTUI_WM_BATVIEW_WHAT;
 
 /* a clickable span (widget-relative, col1 exclusive) */
@@ -51,7 +60,7 @@ typedef struct {
 } CTUI_WM_BATVIEW_HIT;
 
 #define CTUI_WM_BATVIEW_MAX_PROFILES 8
-#define CTUI_WM_BATVIEW_MAX_HITS 32
+#define CTUI_WM_BATVIEW_MAX_HITS 64
 
 typedef struct {
   unsigned char fg, bg, dim_fg, good_fg, warn_fg, bad_fg;
@@ -77,6 +86,11 @@ typedef struct {
   CTUI_WM_BATVIEW_HIT drag;
   char *drag_display;
   int drag_value;
+  /* "<screen>/<zone>" we run in, and our cell grid (TIOCGWINSZ): sent
+   * with a click that opens the lights' popup, so it opens there */
+  const char *zone;
+  int x, cols, rows, xpixel, ypixel;
+
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_BATVIEW;
 

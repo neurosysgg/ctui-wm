@@ -10,6 +10,13 @@
  * Name). Used by the launcher (launcher.h) to offer apps and by the
  * supervisor to start them and to show pinned apps in the tasks row. */
 
+/* a [Desktop Action NAME] group: "New Private Window", "Compose" */
+typedef struct {
+  char *id;         /* NAME */
+  char *name, *exec; /* Name (localized), Exec */
+  char *icon;        /* "" if none */
+} CTUI_WM_APP_ACTION;
+
 typedef struct {
   char *id;   /* "org.gnome.Nautilus.desktop" */
   char *path; /* the file */
@@ -21,6 +28,10 @@ typedef struct {
    * or TryExec not installed: the launcher doesn't offer it, but it can
    * still be started (and pinned) by id */
   int hidden;
+  /* the actions listed in Actions=, in its order; one without Name or
+   * Exec is left out */
+  CTUI_WM_APP_ACTION *actions;
+  int action_count;
 } CTUI_WM_APP;
 
 typedef struct {
@@ -57,10 +68,17 @@ char **ctui_wm_apps_argv(const CTUI_WM_APP *app);
 char **ctui_wm_apps_argv_for(const CTUI_WM_APP *app, const char *target);
 void ctui_wm_apps_argv_free(char **argv);
 
+/* action i's Exec as argv, like ctui_wm_apps_argv() (%i, %c, %k are the
+ * app's); NULL for a bad index or an Exec that doesn't parse */
+char **ctui_wm_apps_action_argv(const CTUI_WM_APP *app, int i);
+
 /* whether a KWin window (its desktopFileName, resourceClass) belongs to
  * app: the file name matches the id, or the class matches StartupWMClass
  * or the id (case-insensitive, without ".desktop") */
 int ctui_wm_apps_owns(const CTUI_WM_APP *app, const char *win_app,
                       const char *cls);
+/* the first app that owns such a window, or NULL */
+const CTUI_WM_APP *ctui_wm_apps_owner(const CTUI_WM_APPS *a,
+                                      const char *win_app, const char *cls);
 
 #endif

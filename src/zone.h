@@ -26,9 +26,12 @@ int ctui_wm_zone_check(const CTUI_WM_CONFIG *cfg, const char *screen,
 /* a widget popup: the index-th content object of screen/zone (see
  * ctui_wm_content_nth()), built alone in the overlay os-panel the
  * supervisor launched it in -- the full form of a one-row widget that was
- * clicked */
+ * clicked. Or, with named "NAME=ARG" (index unused), a widget that isn't
+ * in the config: {"widget": NAME, "arg": ARG} (the lights' popup, "wiz",
+ * opened from a brightness row) */
 int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
-                             const char *zone, int index, int verbosity);
+                             const char *zone, int index, const char *named,
+                             int verbosity);
 
 /* the notification popup: a "notifications" widget in popup mode, alone
  * in the overlay os-panel the supervisor launched it in */

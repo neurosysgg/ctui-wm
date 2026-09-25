@@ -23,6 +23,7 @@
 #include "compositor/wltop.h"
 #include "launcher/launcher.h"
 #include "services/media.h"
+#include "plugin.h"
 #include "services/menu.h"
 #include "xdg/mime.h"
 #include "mux.h"
@@ -134,8 +135,14 @@ typedef struct {
   CTUI_WM_MENU menu;
   struct {
     char screen[64], zone[64];
-    int col, cols, rows, xpixel, ypixel;
+    int col, row, cols, rows, xpixel, ypixel; /* row -1: the whole zone */
   } click;
+  /* the tasks row's app menu (a local menu): whose it is */
+  struct {
+    char app[256];    /* desktop id, "" = none known */
+    char window[256]; /* the window's id, "" for a pinned app's entry */
+    int minimized;    /* it was: the menu offers Restore */
+  } task_menu;
   long menu_not_before; /* like popup_not_before, for the menu popup */
   unsigned menu_gen[CTUI_WM_HUB_MAX_CLIENTS]; /* the menu each popup shows */
   char menu_closed_key[512]; /* the menu the popup just closed, and when */
@@ -186,6 +193,10 @@ typedef struct {
   long network_sent_ms;
   CTUI_WM_BATTERY battery; /* UPower + power profiles (battery.h), sysbus */
   int battery_on;
+  /* the wiz plugin's lights (plugin.h's service), shown as brightness
+   * rows; lights_settings: the "lights" object it was started with */
+  CTUI_WM_SERVICE *lights;
+  char *lights_settings;
   /* the sleep/lock block as block.json last had it (on for this boot) */
   int block_saved;
   /* idle handling (idle.h); idle_settings is its config as JSON, to spot a
@@ -374,6 +385,11 @@ void ctui_wm_super_tray_apply(SUPER *sv);
 void ctui_wm_super_tray_send(SUPER *sv, int client);
 void ctui_wm_super_tray_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 void ctui_wm_super_menu_send(SUPER *sv, int client);
+/* where a click that may open a menu was (the widget's message) */
+void ctui_wm_super_menu_click_from(SUPER *sv, const CTUI_WM_JSON *msg);
+/* gets key's menu ready to open at that click: 0, or -1 when it
+ * shouldn't open (it was open and this click closes it, or no zone) */
+int ctui_wm_super_menu_anchor(SUPER *sv, const char *key);
 void ctui_wm_super_menu_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 /* launches the menu popup for a loaded menu nothing's showing */
 void ctui_wm_super_menu_check(SUPER *sv);
@@ -489,5 +505,14 @@ void ctui_wm_super_launcher_icons_clear(SUPER *sv);
 void ctui_wm_super_place_check(SUPER *sv);
 /* appends the pinned apps to a windows snapshot */
 void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b);
+/* the "lights" service (the wiz plugin) to match the config */
+void ctui_wm_super_lights_apply(SUPER *sv);
+void ctui_wm_super_lights_stop(SUPER *sv);
+/* {"cmd":"lights",...} from a widget */
+void ctui_wm_super_lights_command(SUPER *sv, int client,
+                                  const CTUI_WM_JSON *msg);
+/* {"cmd":"window","action":"menu","id","launcher"} + where: the tasks
+ * row's app menu (New window, the desktop actions, Minimize, Close) */
+void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg);
 
 #endif

@@ -28,6 +28,7 @@ static const struct {
     {"launcher", ctui_wm_super_launcher_command},
     {"prompt", ctui_wm_super_prompt_command},
     {"window", ctui_wm_super_window_command},
+    {"lights", ctui_wm_super_lights_command},
     {"media", ctui_wm_super_media_command},
     {"volume", ctui_wm_super_volume_command},
     {"network", ctui_wm_super_network_command},
@@ -146,6 +147,7 @@ static void apply_all(SUPER *sv) {
   ctui_wm_super_volume_apply(sv);
   ctui_wm_super_network_apply(sv);
   ctui_wm_super_battery_apply(sv);
+  ctui_wm_super_lights_apply(sv);
   ctui_wm_super_idle_apply(sv);
   ctui_wm_super_bluetooth_apply(sv);
   ctui_wm_super_devices_apply(sv);
@@ -195,6 +197,7 @@ static void services_stop(SUPER *sv) {
     ctui_wm_network_free(&sv->network);
     sv->network_on = 0;
   }
+  ctui_wm_super_lights_stop(sv);
   if (sv->battery_on) {
     ctui_wm_battery_free(&sv->battery);
     sv->battery_on = 0;
@@ -498,6 +501,12 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
         timeout = next;
       }
     }
+    if (sv.lights && sv.lights->next_ms) {
+      long next = sv.lights->next_ms(sv.lights, now);
+      if (next >= 0 && (timeout < 0 || next < timeout)) {
+        timeout = next;
+      }
+    }
     if (sv.idle_on) {
       long next = ctui_wm_idle_next_ms(&sv.idle, now);
       if (next >= 0 && (timeout < 0 || next < timeout)) {
@@ -557,7 +566,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
 
     struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 + 1 + 3 +
                        CTUI_WM_WLCLIP_MAX_WRITES + CTUI_WM_MAX_SHARED +
-                       CTUI_WM_PKAGENT_MAX];
+                       CTUI_WM_PKAGENT_MAX + 1 /* lights */];
     int npfd = 0;
     pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
     int zones_at = npfd;
@@ -567,7 +576,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     int bus_at = -1, sysbus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
     int icons_at = -1, icons_n = 0, wlclip_at = -1, wlclip_n = 0;
     int outputs_at = -1, pkagent_at = -1, pkagent_n = 0, windows_at = -1;
-    int idle_at = -1, brightness_at = -1;
+    int idle_at = -1, brightness_at = -1, lights_at = -1;
     if (sv.bus) {
       bus_at = npfd;
       ctui_wm_bus_prepare(sv.bus, &pfds[npfd++], &timeout);
@@ -612,6 +621,10 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     if (sv.battery_on &&
         ctui_wm_brightness_prepare(&sv.battery.brightness, &pfds[npfd])) {
       brightness_at = npfd++;
+    }
+    if (sv.lights && sv.lights->prepare &&
+        sv.lights->prepare(sv.lights, &pfds[npfd])) {
+      lights_at = npfd++;
     }
     /* last: volume takes the rest */
     if (sv.volume_on) {
@@ -682,6 +695,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       ctui_wm_brightness_dispatch(&sv.battery.brightness, &pfds[brightness_at],
                                   ctui_wm_super_now_ms());
     }
+    if (lights_at >= 0 && sv.lights && sv.lights->dispatch) {
+      sv.lights->dispatch(sv.lights, &pfds[lights_at], ctui_wm_super_now_ms());
+    }
     now = ctui_wm_super_now_ms();
     if (outputs_at >= 0 &&
         ctui_wm_outputs_watch_dispatch(sv.outputs, &pfds[outputs_at])) {
@@ -748,6 +764,9 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     }
     if (sv.battery_on) {
       ctui_wm_battery_tick(&sv.battery, now);
+    }
+    if (sv.lights && sv.lights->tick) {
+      sv.lights->tick(sv.lights, now);
     }
     if (sv.idle_on) {
       ctui_wm_idle_tick(&sv.idle, now);

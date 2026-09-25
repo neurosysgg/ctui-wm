@@ -1,5 +1,5 @@
-/* strdup() is POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+/* strdup() and ioctl(TIOCGWINSZ) aren't C11 */
+#define _DEFAULT_SOURCE
 
 #include "widgets/winlist.h"
 
@@ -8,6 +8,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
 
 CTUI_WM_WINLIST ctui_wm_winlist_make(int row_mode) {
   return (CTUI_WM_WINLIST){.row_mode = row_mode,
@@ -212,10 +214,14 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
         ctui_widget_putc(self, comp, row, col++, ' ', fg, bg);
       }
     }
-    ctui_widget_puts_cut(self, comp, row, col,
-                         ids[k] && wl->icon_only ? "" : text, ends[k] - 1 - col,
-                         fg, bg);
-    ctui_widget_putc(self, comp, row, ends[k] - 1, ' ', fg, bg);
+    col += ctui_widget_puts_cut(self, comp, row, col,
+                                ids[k] && wl->icon_only ? "" : text,
+                                ends[k] - 1 - col, fg, bg);
+    /* a cut can come up short ("zsh…" for "zsh —", a wide glyph at the
+     * edge): the colours still span the whole entry */
+    while (col < ends[k]) {
+      ctui_widget_putc(self, comp, row, col++, ' ', fg, bg);
+    }
     wl->hits[wl->hit_count++] =
         (CTUI_WM_WINLIST_HIT){.col0 = col0, .col1 = ends[k], .item = k};
   }
@@ -230,6 +236,8 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   wl->top = 0;
   wl->rows = 0;
   wl->hit_count = 0;
+  wl->x = self->x;
+  wl->y = self->y;
   if (self->w <= 0 || self->h <= 0) {
     return;
   }
@@ -302,7 +310,7 @@ static void command(const char *action, const char *id, char *out,
 
 int ctui_wm_winlist_click(const CTUI_WM_WINLIST *wl, int row, int col,
                           int button, char *out, size_t cap) {
-  static const char *const actions[] = {"toggle", "close", "minimize"};
+  static const char *const actions[] = {"toggle", "close"};
   if (button < 0 || button > 2) {
     return 0;
   }
@@ -318,6 +326,33 @@ int ctui_wm_winlist_click(const CTUI_WM_WINLIST *wl, int row, int col,
   }
   if (i < 0 || i >= wl->count) {
     return 0;
+  }
+  if (button == 2) {
+    /* the app menu, opened where the click was */
+    int col0 = col;
+    for (int h = 0; wl->row_mode && h < wl->hit_count; h++) {
+      if (wl->hits[h].item == i) {
+        col0 = wl->hits[h].col0;
+      }
+    }
+    CTUI_WM_BUF b = {0};
+    ctui_wm_buf_printf(&b, "{\"cmd\":\"window\",\"action\":\"menu\","
+                           "\"launcher\":%s,\"id\":",
+                       wl->items[i].launcher ? "true" : "false");
+    ctui_wm_json_quote(&b, wl->items[i].id);
+    if (wl->zone) {
+      ctui_wm_buf_add(&b, ",\"zone\":", 8);
+      ctui_wm_json_quote(&b, wl->zone);
+      ctui_wm_buf_printf(&b,
+                         ",\"col\":%d,\"row\":%d,\"cols\":%d,\"rows\":%d,"
+                         "\"xpixel\":%d,\"ypixel\":%d",
+                         wl->x + col0, wl->y + row, wl->cols, wl->lines,
+                         wl->xpixel, wl->ypixel);
+    }
+    ctui_wm_buf_add(&b, "}", 1);
+    snprintf(out, cap, "%s", b.s);
+    free(b.s);
+    return 1;
   }
   if (wl->items[i].launcher) {
     if (button != 0) {
@@ -393,6 +428,13 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (m->action != CTUI_MOUSE_PRESS) {
     return 0;
+  }
+  struct winsize ws;
+  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
+    wl->cols = ws.ws_col;
+    wl->lines = ws.ws_row;
+    wl->xpixel = ws.ws_xpixel;
+    wl->ypixel = ws.ws_ypixel;
   }
   if (ctui_wm_winlist_click(wl, m->row - self->y, m->col - self->x,
                             m->button, cmd, sizeof cmd)) {

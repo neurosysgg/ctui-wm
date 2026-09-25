@@ -464,6 +464,9 @@ static CTUI_WIDGET *make_winlist(const CTUI_WM_JSON *s, int row_mode,
                                 wl->active_bg);
   wl->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), wl->dim_fg);
   wl->title_fg = ctui_wm_color(ctui_wm_json_get(s, "title_fg"), wl->title_fg);
+  static char where[160];
+  snprintf(where, sizeof where, "%s/%s", g_screen, g_zone);
+  wl->zone = where;
   CTUI_WIDGET *w = new_widget(wl, ctui_wm_winlist_render);
   ctui_wm_after_init(w, ctui_wm_winlist_setup);
   return w;
@@ -601,6 +604,9 @@ static CTUI_WIDGET *build_battery(const CTUI_WM_JSON *s, char *err,
   bv->good_fg = ctui_wm_color(ctui_wm_json_get(s, "good_fg"), bv->good_fg);
   bv->warn_fg = ctui_wm_color(ctui_wm_json_get(s, "warn_fg"), bv->warn_fg);
   bv->bad_fg = ctui_wm_color(ctui_wm_json_get(s, "bad_fg"), bv->bad_fg);
+  static char where[160];
+  snprintf(where, sizeof where, "%s/%s", g_screen, g_zone);
+  bv->zone = where;
   CTUI_WIDGET *w = new_widget(bv, ctui_wm_batview_render);
   ctui_wm_after_init(w, ctui_wm_batview_setup);
   return w;
@@ -1381,7 +1387,8 @@ static void wpopup_setup(CTUI_WIDGET *self) {
 }
 
 int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
-                             const char *zone, int index, int verbosity) {
+                             const char *zone, int index, const char *named,
+                             int verbosity) {
   if (overlay_init(verbosity) != 0) {
     return 1;
   }
@@ -1393,8 +1400,20 @@ int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   g_cfg = cfg;
   const CTUI_WM_ZONE *z = ctui_wm_config_find(cfg, screen, zone);
   const CTUI_WM_JSON *content =
-      z && !z->backdrop ? ctui_wm_content_nth(z->content, index) : NULL;
+      z && !z->backdrop && !named ? ctui_wm_content_nth(z->content, index)
+                                  : NULL;
   static char err[512];
+  static CTUI_WM_JSON *made; /* a named one's content, for the process */
+  if (named) {
+    size_t n = strcspn(named, "=");
+    CTUI_WM_BUF b = {0};
+    ctui_wm_buf_printf(&b, "{\"widget\":\"%.*s\",\"arg\":", (int)n, named);
+    ctui_wm_json_quote(&b, named[n] ? named + n + 1 : "");
+    ctui_wm_buf_add(&b, "}", 1);
+    made = ctui_wm_json_parse(b.s, err, sizeof err);
+    free(b.s);
+    content = made;
+  }
   CTUI_WIDGET *child = NULL;
   if (!content) {
     snprintf(err, sizeof err, "ctui-wm: no widget %s/%s/%d in the config",
@@ -1406,8 +1425,13 @@ int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
     g_setup_count = 0;
     child = make_text(err, CTUI_COLOR_RED, CTUI_COLOR_DEFAULT, 0);
   }
-  snprintf(g_wpopup.key, sizeof g_wpopup.key, "%s/%s/%d", screen, zone,
-           index);
+  if (named) {
+    snprintf(g_wpopup.key, sizeof g_wpopup.key, "%s/%s/%s", screen, zone,
+             named);
+  } else {
+    snprintf(g_wpopup.key, sizeof g_wpopup.key, "%s/%s/%d", screen, zone,
+             index);
+  }
   CTUI_WIDGET **kids = calloc(1, sizeof(*kids));
   int *weights = calloc(1, sizeof(*weights));
   kids[0] = child;

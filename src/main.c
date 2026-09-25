@@ -38,7 +38,7 @@ static void usage(FILE *f) {
           "(ditto)\n"
           "       ctui-wm clip-popup [-c CONFIG] [-v]    the clipboard popup "
           "(ditto)\n"
-          "       ctui-wm widget-popup [-c CONFIG] [-v] SCREEN/ZONE/N\n"
+          "       ctui-wm widget-popup [-c CONFIG] [-v] SCREEN/ZONE/N|NAME=ARG\n"
           "                                              a clicked widget "
           "in full (ditto)\n"
           "       ctui-wm clipboard                      show/hide the "
@@ -398,10 +398,12 @@ int main(int argc, char **argv) {
   }
 
   if (strcmp(mode, "widget-popup") == 0) {
-    char screen[64], zone[64];
-    int index;
+    char screen[64], zone[64], which[200];
+    int index = -1;
+    /* SCREEN/ZONE/N, or SCREEN/ZONE/NAME=ARG: a widget not in the config */
     if (!target ||
-        sscanf(target, "%63[^/]/%63[^/]/%d", screen, zone, &index) != 3) {
+        sscanf(target, "%63[^/]/%63[^/]/%199s", screen, zone, which) != 3 ||
+        (!strchr(which, '=') && sscanf(which, "%d", &index) != 1)) {
       usage(stderr);
       return 2;
     }
@@ -411,7 +413,9 @@ int main(int argc, char **argv) {
       fprintf(stderr, "ctui-wm: %s\n", err);
       return 1;
     }
-    int rc = ctui_wm_widget_popup_run(cfg, screen, zone, index, verbosity);
+    int rc = ctui_wm_widget_popup_run(cfg, screen, zone, index,
+                                      strchr(which, '=') ? which : NULL,
+                                      verbosity);
     ctui_wm_config_free(cfg);
     return rc;
   }

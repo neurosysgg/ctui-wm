@@ -159,7 +159,8 @@ static const struct {
 } WPOP_SIZES[] = {{"network", 48, 14},
                   {"battery", 40, 8},
                   {"bluetooth", 44, 10},
-                  {"devices", 48, 8}};
+                  {"devices", 48, 8},
+                  {"wiz", 46, 12}};
 
 void ctui_wm_super_wpopup_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg) {
@@ -178,12 +179,22 @@ void ctui_wm_super_wpopup_command(SUPER *sv, int client,
   }
   char screen[64], zone[64], key[200];
   int index = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "index"), -1);
+  /* or a widget by name, not in the config ("wiz", the lights' popup),
+   * with an argument for it: SCREEN/ZONE/NAME=ARG */
+  const char *named =
+      ctui_wm_json_str(ctui_wm_json_get(msg, "widget"), NULL);
+  const char *arg = ctui_wm_json_str(ctui_wm_json_get(msg, "arg"), "");
   if (sscanf(ctui_wm_json_str(ctui_wm_json_get(msg, "zone"), ""),
              "%63[^/]/%63s", screen, zone) != 2 ||
-      index < 0) {
+      (index < 0 && !named) || (named && strpbrk(named, "/= ")) ||
+      strpbrk(arg, "/ ")) {
     return;
   }
-  snprintf(key, sizeof key, "%s/%s/%d", screen, zone, index);
+  if (named) {
+    snprintf(key, sizeof key, "%s/%s/%s=%s", screen, zone, named, arg);
+  } else {
+    snprintf(key, sizeof key, "%s/%s/%d", screen, zone, index);
+  }
   int up = ctui_wm_hub_count(sv->hub, "widgetpopup") > 0;
   int same = strcmp(sv->wpop.key, key) == 0;
   if (same && !up && now - sv->wpop.launched_at < 2000) {
@@ -202,13 +213,13 @@ void ctui_wm_super_wpopup_command(SUPER *sv, int client,
   }
   const CHILD *host = ctui_wm_super_find_child(sv, screen, zone);
   const CTUI_WM_JSON *content =
-      host ? ctui_wm_content_nth(host->cfg->content, index) : NULL;
-  if (!content) {
+      host && !named ? ctui_wm_content_nth(host->cfg->content, index) : NULL;
+  if (!host || (!content && !named)) {
     ctui_logf(E_WRN, "[CTUI_WM:SUPER] - widget popup: no %s\n", key);
     return;
   }
   const char *widget =
-      ctui_wm_json_str(ctui_wm_json_get(content, "widget"), "");
+      named ? named : ctui_wm_json_str(ctui_wm_json_get(content, "widget"), "");
   int cols = 44, lines = 10;
   for (size_t i = 0; i < sizeof WPOP_SIZES / sizeof *WPOP_SIZES; i++) {
     if (strcmp(widget, WPOP_SIZES[i].widget) == 0) {

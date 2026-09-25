@@ -30,7 +30,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm launcher-popup [-c CONFIG] [-v]` | the launcher popup | internal |
 | `ctui-wm prompt-popup [-c CONFIG] [-v]` | an agent's question | internal |
 | `ctui-wm switcher-popup [-c CONFIG] [-v]` | the Alt+Tab window switcher | internal |
-| `ctui-wm widget-popup [-c CONFIG] [-v] SCREEN/ZONE/N` | a bar widget's full form (N: the widget's place in the zone's content, counted depth-first from 0) | internal |
+| `ctui-wm widget-popup [-c CONFIG] [-v] SCREEN/ZONE/N` | a bar widget's full form (N: the widget's place in the zone's content, counted depth-first from 0), or `SCREEN/ZONE/NAME=ARG`: a widget that isn't in the config (`wiz=wiz:<mac>`, a light's popup) | internal |
 | `ctui-wm wm [-c CONFIG] [-v]` | river's window manager | the supervisor, under river |
 | `ctui-wm layout-editor [-c CONFIG] [-v] SCREEN` | the layout editor's overlay on SCREEN | internal |
 | `ctui-wm -h`, `ctui-wm --help` | print the usage | you |

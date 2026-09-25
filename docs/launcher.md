@@ -33,6 +33,7 @@ A top-level `"launcher"` object turns it on:
 | `lines` | number | `14` | popup height in rows (command line, list, hint row), at least 3 |
 | `zone` | string `"SCREEN/ZONE"` | the first `terminal` zone | the terminal zone for shift+Enter and ctrl+Enter |
 | `pinned` | array of strings | `[]` | desktop ids (`"zen.desktop"`; the `.desktop` may be left out) for the `tasks` row |
+| `actions` | object | none | your own entries in apps' menus in the `tasks` row, below |
 | `history` | number | `200` | launches remembered, at least 1 |
 | `zsh` | bool | `true` | complete arguments with zsh; `false`: the last word completes as a path |
 | `popup` | object | none | the popup's look, below |
@@ -197,6 +198,39 @@ Pinned apps with no desktop entry are left out. Showing them needs
 The desktop entries for pinned apps are read at start and on every
 reload; after installing an app you pin, reload the config (see
 [config](config.md#reloading)).
+
+## App menus
+
+A right click on an app in the `tasks` row (a window, or a pinned app
+that isn't running) opens its menu: **New window** (or **Open**) runs
+the app's command again, which most apps answer with another window;
+then the actions its desktop file lists (`Actions=`: Thunderbird's
+*Write new message*, Nautilus' *New Window*, a browser's *New private
+window*), then your own, then Minimize and Close for a window.
+
+Your own go in `"actions"`, by desktop id (with or without `.desktop`),
+each a name and a command line run by `$SHELL -c` (like the launcher's,
+through `ctui-wm run`):
+
+```jsonc
+"launcher": {
+  "actions": {
+    "zen": [
+      { "name": "New tab", "exec": "/opt/zen/zen --new-tab about:newtab" },
+      { "name": "New private window", "exec": "/opt/zen/zen --private-window" },
+    ],
+    "org.mozilla.Thunderbird": [
+      { "name": "Inbox", "exec": "thunderbird -mail" },
+      { "name": "Calendar", "exec": "thunderbird -calendar" },
+    ],
+  },
+},
+```
+
+A desktop file of your own in `~/.local/share/applications` can carry
+the actions instead (`Actions=` plus a `[Desktop Action NAME]` group
+each, with `Name=` and `Exec=`); the launcher and other desktops see
+those too.
 
 ## ctui-wm run
 

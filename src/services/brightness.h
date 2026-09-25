@@ -53,6 +53,10 @@ struct CTUI_WM_BRIGHTNESS {
   int count;
   void (*changed)(CTUI_WM_BRIGHTNESS *br, void *userdata);
   void *userdata;
+  /* more rows after the monitors' (a plugin's lights): display objects,
+   * each after a ',' when *n is non-zero (counted up) */
+  void (*more)(CTUI_WM_BUF *out, int *n, void *userdata);
+  void *more_data;
   /* set by ctui_wm_brightness_bus() */
   sd_bus *bus;
   char *owner;

@@ -23,6 +23,13 @@ void ctui_wm_app_free(CTUI_WM_APP *app) {
   free(app->icon);
   free(app->wmclass);
   free(app->mimetypes);
+  for (int i = 0; i < app->action_count; i++) {
+    free(app->actions[i].id);
+    free(app->actions[i].name);
+    free(app->actions[i].exec);
+    free(app->actions[i].icon);
+  }
+  free(app->actions);
   *app = (CTUI_WM_APP){0};
 }
 
@@ -117,14 +124,75 @@ static int in_path(const char *prog) {
   return 0;
 }
 
+/* the [Desktop Action NAME] group (NAME the n bytes at name) appended to
+ * app's actions, if it has a Name and an Exec */
+static void parse_action(CTUI_WM_APP *app, const char *text, const char *name,
+                         size_t n, const char *lang) {
+  enum { NAME, EXEC, ICON, NKEYS };
+  static const char *const keys[NKEYS] = {"Name", "Exec", "Icon"};
+  char *val[NKEYS] = {0};
+  int rank[NKEYS] = {0};
+  int in_group = 0;
+  for (const char *line = text; *line;) {
+    size_t len = strcspn(line, "\n");
+    const char *next = line + len + (line[len] == '\n');
+    while (len && (line[len - 1] == '\r' || line[len - 1] == ' ')) {
+      len--;
+    }
+    if (len && line[0] == '[') {
+      in_group = len == 16 + n + 1 &&
+                 strncmp(line, "[Desktop Action ", 16) == 0 &&
+                 strncmp(line + 16, name, n) == 0 && line[16 + n] == ']';
+    } else if (in_group && len && line[0] != '#') {
+      const char *eq = memchr(line, '=', len);
+      size_t klen = eq ? (size_t)(eq - line) : 0;
+      while (klen && line[klen - 1] == ' ') {
+        klen--;
+      }
+      const char *v = eq ? eq + 1 : line;
+      while (v < line + len && *v == ' ') {
+        v++;
+      }
+      const char *br = eq ? memchr(line, '[', klen) : NULL;
+      size_t base = br ? (size_t)(br - line) : klen;
+      size_t slen = br && line[klen - 1] == ']' ? klen - base - 2 : 0;
+      for (int k = 0; eq && k < NKEYS; k++) {
+        if (strlen(keys[k]) != base || strncmp(line, keys[k], base) != 0) {
+          continue;
+        }
+        int r = k == NAME ? locale_rank(br ? br + 1 : "", slen, lang) : !br;
+        if (r > rank[k]) {
+          free(val[k]);
+          val[k] = unescape(v, (size_t)(line + len - v));
+          rank[k] = r;
+        }
+      }
+    }
+    line = next;
+  }
+  if (val[NAME] && val[EXEC] && *val[EXEC]) {
+    app->actions = realloc(app->actions, (size_t)(app->action_count + 1) *
+                                             sizeof *app->actions);
+    app->actions[app->action_count++] = (CTUI_WM_APP_ACTION){
+        .id = strndup(name, n),
+        .name = val[NAME],
+        .exec = val[EXEC],
+        .icon = val[ICON] ? val[ICON] : strdup("")};
+  } else {
+    free(val[NAME]);
+    free(val[EXEC]);
+    free(val[ICON]);
+  }
+}
+
 int ctui_wm_apps_parse(CTUI_WM_APP *app, const char *text, const char *lang,
                        const char *desktops) {
   /* the localized keys keep the best-ranked value seen so far */
   enum { NAME, GENERIC, KEYWORDS, EXEC, ICON, WMCLASS, MIMETYPE, TYPE,
-         TRYEXEC, ONLY, NOT, NKEYS };
+         TRYEXEC, ONLY, NOT, ACTIONS, NKEYS };
   static const char *const keys[NKEYS] = {
       "Name", "GenericName", "Keywords", "Exec", "Icon", "StartupWMClass",
-      "MimeType", "Type", "TryExec", "OnlyShowIn", "NotShowIn"};
+      "MimeType", "Type", "TryExec", "OnlyShowIn", "NotShowIn", "Actions"};
   char *val[NKEYS] = {0};
   int rank[NKEYS] = {0};
   int in_entry = 0, seen_entry = 0, hidden = 0, nodisplay = 0, terminal = 0;
@@ -201,6 +269,14 @@ int ctui_wm_apps_parse(CTUI_WM_APP *app, const char *text, const char *lang,
                   (val[TRYEXEC] && *val[TRYEXEC] && !in_path(val[TRYEXEC]));
     val[NAME] = val[GENERIC] = val[KEYWORDS] = val[EXEC] = val[ICON] =
         val[WMCLASS] = val[MIMETYPE] = NULL;
+    for (const char *p = val[ACTIONS] ? val[ACTIONS] : ""; *p;) {
+      size_t len = strcspn(p, ";");
+      if (len) {
+        parse_action(app, text, p, len, lang);
+      }
+      p += len;
+      p += *p == ';';
+    }
   }
   for (int k = 0; k < NKEYS; k++) {
     free(val[k]);
@@ -403,6 +479,15 @@ char **ctui_wm_apps_argv(const CTUI_WM_APP *app) {
   return ctui_wm_apps_argv_for(app, NULL);
 }
 
+char **ctui_wm_apps_action_argv(const CTUI_WM_APP *app, int i) {
+  if (i < 0 || i >= app->action_count) {
+    return NULL;
+  }
+  CTUI_WM_APP a = *app;
+  a.exec = app->actions[i].exec;
+  return ctui_wm_apps_argv_for(&a, NULL);
+}
+
 char **ctui_wm_apps_argv_for(const CTUI_WM_APP *app, const char *target) {
   ARGS a = {0};
   const char *p = app->exec;
@@ -504,4 +589,18 @@ int ctui_wm_apps_owns(const CTUI_WM_APP *app, const char *win_app,
     return 1;
   }
   return strlen(cls) == n && strncasecmp(cls, app->id, n) == 0;
+}
+
+const CTUI_WM_APP *ctui_wm_apps_owner(const CTUI_WM_APPS *a,
+                                      const char *win_app, const char *cls) {
+  /* the desktop file name first: a class can match more than one app */
+  for (int pass = 0; pass < 2; pass++) {
+    for (int i = 0; i < a->count; i++) {
+      if (a->apps[i].exec &&
+          ctui_wm_apps_owns(&a->apps[i], win_app, pass ? cls : NULL)) {
+        return &a->apps[i];
+      }
+    }
+  }
+  return NULL;
 }

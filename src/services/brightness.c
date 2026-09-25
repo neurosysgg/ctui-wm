@@ -97,6 +97,9 @@ void ctui_wm_brightness_json(const CTUI_WM_BRIGHTNESS *br, CTUI_WM_BUF *out) {
                        ctui_wm_brightness_percent(d),
                        d->internal ? "true" : "false");
   }
+  if (br->more) {
+    br->more(out, &n, br->more_data);
+  }
   ctui_wm_buf_printf(out, "]");
 }
 

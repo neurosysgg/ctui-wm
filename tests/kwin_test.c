@@ -189,8 +189,18 @@ int main(void) {
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 2, "steam") &&
                        ctui_wm_winlist_click(&wl, 1, 0, 2, cmd, sizeof cmd) &&
-                       strstr(cmd, "\"minimize\"") && strstr(cmd, "{b}"),
-                   "scrolled rows hit the right window, right = minimize");
+                       strstr(cmd, "\"menu\"") && strstr(cmd, "{b}") &&
+                       strstr(cmd, "\"launcher\":false") &&
+                       !strstr(cmd, "\"zone\""),
+                   "scrolled rows hit the right window, right = the menu");
+  wl.zone = "DP-1/widgets";
+  wl.cols = 40;
+  wl.lines = 20;
+  CTUI_TEST_ASSERT(ctui_wm_winlist_click(&wl, 1, 3, 2, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"zone\":\"DP-1/widgets\"") &&
+                       strstr(cmd, "\"row\":1,\"cols\":40,\"rows\":20"),
+                   "the menu request says where the click was");
+  wl.zone = NULL;
 
   wl.title = "";
   wl.first = 0;
@@ -272,6 +282,15 @@ int main(void) {
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, " ki…   zen   st… "),
                    "labels by class, cut to max_width with \"…\"");
+  row.use_class = 0;
+  row.max_width = 5;
+  load(&k, &row);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, " zsh…  ") &&
+                       screen->cells[5].bg == CTUI_COLOR_CYAN &&
+                       screen->cells[6].bg == CTUI_COLOR_CYAN &&
+                       screen->cells[7].bg != CTUI_COLOR_CYAN,
+                   "a cut that comes up short is still highlighted to its end");
   ctui_app_free(&app);
   ctui_screen_free(screen);
 

@@ -193,6 +193,12 @@
   // follow UPower and power-profiles-daemon (system bus) for "battery"
   // widgets
   "battery": {},
+  // WiZ smart lights as brightness rows under the monitors' (the wiz
+  // plugin): found by a broadcast, or by address in another subnet
+  // "lights": {
+  //   "hosts": ["192.168.3.20"],
+  //   "names": { "a8bb50aabbcc": "Desk lamp" },
+  // },
   // follow bluez (system bus) for "bluetooth" widgets
   "bluetooth": {},
   // follow UDisks2 (system bus) for "devices" widgets: the filesystems on
@@ -232,6 +238,11 @@
     "screen": "DP-1",
     "pinned": ["org.gnome.Nautilus.desktop", "kitty.desktop", "zen.desktop",
                "steam.desktop", "org.mozilla.Thunderbird.desktop"],
+    // your own entries in an app's right-click menu in the "tasks" row,
+    // after its desktop file's actions
+    // "actions": {
+    //   "zen": [{ "name": "New tab", "exec": "/opt/zen/zen --new-tab about:newtab" }],
+    // },
     // "zone": "DP-1/main",  // default: the first "terminal" zone
     // "history": 200, "width": "720px", "lines": 14,
     // "zsh": true,  // arguments completed by zsh (false: paths only)

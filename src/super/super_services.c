@@ -100,11 +100,14 @@ void ctui_wm_super_windows_apply(SUPER *sv) {
             ctui_tick_advance());
 }
 
-/* {"cmd":"window","action","id"} */
+/* {"cmd":"window","action","id"}; "menu" opens the app menu */
 void ctui_wm_super_window_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg) {
   (void)client;
-  if (sv->windows_on) {
+  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  if (strcmp(action, "menu") == 0) {
+    ctui_wm_super_task_menu(sv, msg);
+  } else if (sv->windows_on) {
     ctui_wm_windows_command(
         &sv->windows, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
         ctui_wm_json_str(ctui_wm_json_get(msg, "id"), ""));
@@ -396,6 +399,10 @@ void ctui_wm_super_battery_command(SUPER *sv, int client,
   if (sv->battery_on && strcmp(action, "profile") == 0) {
     ctui_wm_battery_set_profile(
         &sv->battery, ctui_wm_json_str(ctui_wm_json_get(msg, "value"), ""));
+  } else if (sv->battery_on && strcmp(action, "brightness") == 0 &&
+             sv->lights && sv->lights->command &&
+             sv->lights->command(sv->lights, msg)) {
+    /* one of the lights' rows */
   } else if (sv->battery_on && strcmp(action, "brightness") == 0) {
     /* "delta": a wheel step, from wherever the last one left it */
     const char *display =
@@ -412,6 +419,87 @@ void ctui_wm_super_battery_command(SUPER *sv, int client,
   } else if (sv->battery_on && strcmp(action, "block") == 0) {
     ctui_wm_battery_set_block(
         &sv->battery, (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0));
+  }
+}
+
+/* --- smart lights: the wiz plugin's service, as brightness rows --- */
+
+static void lights_rows(CTUI_WM_BUF *out, int *n, void *userdata) {
+  SUPER *sv = userdata;
+  if (sv->lights && sv->lights->displays) {
+    sv->lights->displays(sv->lights, out, n);
+  }
+}
+
+static void lights_changed(CTUI_WM_SERVICE *s, void *userdata) {
+  (void)s;
+  SUPER *sv = userdata;
+  if (sv->battery_on) {
+    ctui_wm_super_battery_send(sv, -1);
+  }
+}
+
+void ctui_wm_super_lights_stop(SUPER *sv) {
+  if (sv->lights) {
+    sv->lights->free(sv->lights);
+    sv->lights = NULL;
+  }
+  free(sv->lights_settings);
+  sv->lights_settings = NULL;
+  sv->battery.brightness.more = NULL;
+}
+
+/* starts the service when "lights" is there, stops it when it's gone, and
+ * starts it over when it changed */
+void ctui_wm_super_lights_apply(SUPER *sv) {
+  CTUI_WM_BUF now = {0};
+  if (sv->cfg->lights) {
+    ctui_wm_json_write(&now, sv->cfg->lights);
+  }
+  if (sv->lights_settings && now.s &&
+      strcmp(sv->lights_settings, now.s) == 0) {
+    free(now.s);
+    sv->battery.brightness.more = sv->battery_on ? lights_rows : NULL;
+    sv->battery.brightness.more_data = sv;
+    return;
+  }
+  int had = sv->lights != NULL;
+  ctui_wm_super_lights_stop(sv);
+  if (!sv->cfg->lights) {
+    if (had) {
+      lights_changed(NULL, sv);
+    }
+    return;
+  }
+  sv->lights_settings = now.s;
+  char err[512];
+  const CTUI_WM_PLUGIN *p =
+      ctui_wm_plugin_load("wiz", sv->cfg, err, sizeof err);
+  if (!p || !p->service) {
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - lights: %s\n",
+              p ? "the wiz plugin has no service" : err);
+    return;
+  }
+  sv->lights = p->service(sv->cfg, ctui_wm_super_now_ms(), err, sizeof err);
+  if (!sv->lights) {
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - %s\n", err);
+    return;
+  }
+  sv->lights->changed = lights_changed;
+  sv->lights->userdata = sv;
+  sv->battery.brightness.more = sv->battery_on ? lights_rows : NULL;
+  sv->battery.brightness.more_data = sv;
+  ctui_logf(E_INF, "[CTUI_WM:SUPER] - lights: on%s @ tick %d\n",
+            sv->battery_on ? "" : " (no \"battery\": nothing shows them)",
+            ctui_tick_advance());
+}
+
+/* {"cmd":"lights","id","action",...} */
+void ctui_wm_super_lights_command(SUPER *sv, int client,
+                                  const CTUI_WM_JSON *msg) {
+  (void)client;
+  if (sv->lights && sv->lights->command) {
+    sv->lights->command(sv->lights, msg);
   }
 }
 

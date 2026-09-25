@@ -50,6 +50,8 @@ struct CTUI_WM_MENU {
 
   /* called after every change, e.g. to push the new state to the hub */
   void (*changed)(CTUI_WM_MENU *m, void *userdata);
+  /* a local menu's item was clicked (before the menu closes) */
+  void (*clicked)(CTUI_WM_MENU *m, int id, void *userdata);
   void *userdata;
 
   /* internal */
@@ -94,6 +96,14 @@ int ctui_wm_menu_read_layout(sd_bus_message *msg, CTUI_WM_MENU_NODE *node);
 int ctui_wm_menu_open(CTUI_WM_MENU *m, sd_bus *bus, const char *key,
                       const char *title, const char *service,
                       const char *path);
+/* a local menu: one of ours, no app or bus behind it (the tasks row's
+ * app menu). Closes any open menu and returns the root to fill in with
+ * ctui_wm_menu_node_add(); ctui_wm_menu_loaded() then shows it. A click
+ * goes to m->clicked. */
+CTUI_WM_MENU_NODE *ctui_wm_menu_open_local(CTUI_WM_MENU *m, const char *key,
+                                           const char *title);
+void ctui_wm_menu_loaded(CTUI_WM_MENU *m);
+
 /* closes it, telling the app; no-op if it's not open */
 void ctui_wm_menu_close(CTUI_WM_MENU *m);
 /* the user clicked item id: tells the app and closes the menu. -1 if

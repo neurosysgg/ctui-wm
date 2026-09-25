@@ -109,6 +109,9 @@ typedef struct {
    * ctrl+Enter moves windows into; NULL = the first "terminal" zone */
   const char *zone;
   const char **pinned; /* app ids, NULL-terminated (never NULL itself) */
+  /* "actions": {"<app id>": [{"name", "exec"}]}: the user's own entries in
+   * an app's menu in the tasks row, after its desktop file's; NULL = none */
+  const CTUI_WM_JSON *actions;
   int history;         /* entries kept, 200 */
   const CTUI_WM_JSON *settings; /* the whole object, for the popup widget */
 } CTUI_WM_LAUNCHER_CFG;
@@ -200,6 +203,9 @@ typedef struct {
   /* the top-level "wm" object, read by the river plugin (its keys,
    * borders, padding: plugins/river/rules.h); NULL = its defaults */
   const CTUI_WM_JSON *wm;
+  /* the top-level "lights" object: smart lights, run by the wiz plugin's
+   * service (plugins/wiz/wiz.h) as brightness rows; NULL = none */
+  const CTUI_WM_JSON *lights;
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;

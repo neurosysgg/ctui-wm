@@ -2,9 +2,11 @@
 #define CTUI_WM_PLUGIN_H
 
 #include "config.h"
+#include "json.h"
 
 #include "ctui.h"
 
+#include <poll.h>
 #include <stddef.h>
 
 /* Plugins: shared objects (plugins/NAME.so, installed in
@@ -27,6 +29,31 @@
  * build tree), ../lib/ctui-wm/ from it (installed). */
 
 #define CTUI_WM_PLUGIN_ABI 1
+
+/* a service a plugin runs inside the supervisor (the `service` slot), driven
+ * from its main loop like the built-in ones. Its state reaches widgets as
+ * brightness rows (brightness.h's "displays" in the battery snapshot:
+ * plugins/wiz's lights); widgets' commands about them come back through
+ * `command`. Every function may be NULL but free. */
+typedef struct CTUI_WM_SERVICE CTUI_WM_SERVICE;
+struct CTUI_WM_SERVICE {
+  void *impl;
+  /* display objects for the "displays" array, each after a ',' when *n is
+   * non-zero (counted up) */
+  void (*displays)(CTUI_WM_SERVICE *s, CTUI_WM_BUF *out, int *n);
+  /* a widget's hub command: 1 if it was the service's (and handled) */
+  int (*command)(CTUI_WM_SERVICE *s, const CTUI_WM_JSON *msg);
+  /* one pollfd for the main loop (0: none), and handling it */
+  int (*prepare)(CTUI_WM_SERVICE *s, struct pollfd *pfd);
+  void (*dispatch)(CTUI_WM_SERVICE *s, const struct pollfd *pfd, long now_ms);
+  /* ms until tick wants to run (-1: never), and running it */
+  long (*next_ms)(CTUI_WM_SERVICE *s, long now_ms);
+  void (*tick)(CTUI_WM_SERVICE *s, long now_ms);
+  void (*free)(CTUI_WM_SERVICE *s); /* the service itself too */
+  /* the host's: called after something shown changed */
+  void (*changed)(CTUI_WM_SERVICE *s, void *userdata);
+  void *userdata;
+};
 
 typedef struct {
   /* what the plugin was built against */
@@ -55,6 +82,11 @@ typedef struct {
   /* `ctui-wm wm` (plugins/river/rwm.h): river's window manager, re-reading
    * config_path on SIGHUP; the exit status */
   int (*wm)(const CTUI_WM_CONFIG *cfg, const char *config_path);
+
+  /* the supervisor's service for this plugin's top-level config object
+   * (plugins/wiz: "lights"), started now; NULL with why in err */
+  CTUI_WM_SERVICE *(*service)(const CTUI_WM_CONFIG *cfg, long now_ms,
+                              char *err, size_t err_cap);
 } CTUI_WM_PLUGIN;
 
 /* how a plugin fills in the fields every one has */

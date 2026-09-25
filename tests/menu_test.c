@@ -179,10 +179,47 @@ static void test_popup(void) {
   ctui_wm_menu_free(&m);
 }
 
+static int g_clicked, g_changes;
+static void on_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
+  (void)m;
+  (void)userdata;
+  g_clicked = id;
+}
+static void on_changed(CTUI_WM_MENU *m, void *userdata) {
+  (void)m;
+  (void)userdata;
+  g_changes++;
+}
+
+/* a local menu (the tasks row's): no bus, clicks go to a callback */
+static void test_local(void) {
+  CTUI_WM_MENU m = {.clicked = on_clicked, .changed = on_changed};
+  CTUI_WM_MENU_NODE *root = ctui_wm_menu_open_local(&m, "task:{a}", "Zen");
+  ctui_wm_menu_node_add(root, 1)->label = strdup("New window");
+  ctui_wm_menu_node_add(root, 99)->separator = 1;
+  ctui_wm_menu_node_add(root, 3)->label = strdup("Close");
+  CTUI_TEST_ASSERT(m.open && !m.loaded && g_changes == 0,
+                   "a local menu isn't shown until it's filled in");
+  ctui_wm_menu_loaded(&m);
+  CTUI_WM_BUF b = {0};
+  ctui_wm_menu_json(&m, &b);
+  CTUI_TEST_ASSERT(m.loaded && g_changes == 1 &&
+                       strstr(b.s, "\"title\":\"Zen\"") &&
+                       strstr(b.s, "\"label\":\"New window\""),
+                   "loaded: it goes out like an app's menu");
+  free(b.s);
+  CTUI_TEST_ASSERT(ctui_wm_menu_click(&m, 99) == -1 && g_clicked == 0,
+                   "a separator isn't clickable");
+  CTUI_TEST_ASSERT(ctui_wm_menu_click(&m, 3) == 0 && g_clicked == 3 && !m.open,
+                   "a click reaches the callback and closes the menu");
+  ctui_wm_menu_free(&m);
+}
+
 int main(void) {
   ctui_log_init(E_WRN | E_ERR);
   test_tree();
   test_popup();
+  test_local();
   ctui_log_shutdown();
   return ctui_test_summary();
 }

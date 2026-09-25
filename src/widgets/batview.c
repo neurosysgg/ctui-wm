@@ -1,11 +1,13 @@
-/* strdup() is POSIX, not C11 */
-#define _POSIX_C_SOURCE 200809L
+/* strdup() and ioctl(TIOCGWINSZ) aren't C11 */
+#define _DEFAULT_SOURCE
 
 #include "widgets/batview.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
 
 #define GLYPH_CHARGING "⚡"
 #define GLYPH_BLOCK "☕"
@@ -96,6 +98,16 @@ int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_WM_JSON *msg) {
       d->name = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "name"), ""));
       d->label = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
       d->percent = (int)ctui_wm_json_num(ctui_wm_json_get(j, "percent"), 0);
+      d->light = strcmp(ctui_wm_json_str(ctui_wm_json_get(j, "kind"), ""),
+                        "light") == 0;
+      d->on = ctui_wm_json_bool(ctui_wm_json_get(j, "on"), 1);
+      d->online = ctui_wm_json_bool(ctui_wm_json_get(j, "online"), 1);
+      unsigned rgb = 0xffffff;
+      sscanf(ctui_wm_json_str(ctui_wm_json_get(j, "rgb"), "#ffffff"), "#%6x",
+             &rgb);
+      d->rgb[0] = (unsigned char)(rgb >> 16);
+      d->rgb[1] = (unsigned char)(rgb >> 8);
+      d->rgb[2] = (unsigned char)rgb;
     }
   }
   const CTUI_WM_JSON *block = ctui_wm_json_get(b, "block");
@@ -210,22 +222,46 @@ static int display_name_width(const CTUI_WIDGET *self,
 static void render_display(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                            CTUI_WM_BATVIEW *bv, int row, int i, int name_w) {
   const CTUI_WM_BATVIEW_DISPLAY *d = &bv->displays[i];
-  ctui_widget_puts_cut(self, comp, row, 0, "☀", 1, bv->fg, bv->bg);
-  ctui_widget_puts_cut(self, comp, row, 2, d->label, name_w, bv->fg, bv->bg);
+  int lit = !d->light || (d->on && d->online);
+  if (!d->light) {
+    ctui_widget_puts_cut(self, comp, row, 0, "☀", 1, bv->fg, bv->bg);
+  } else if (lit) {
+    /* ● in the light's own colour */
+    ctui_widget_putc_rgb_fg(self, comp, row, 0, 0x25cf, d->rgb[0], d->rgb[1],
+                            d->rgb[2], bv->bg);
+  } else {
+    ctui_widget_puts_cut(self, comp, row, 0, "○", 1, bv->dim_fg, bv->bg);
+  }
+  int name_end =
+      2 + ctui_widget_puts_cut(self, comp, row, 2, d->label, name_w,
+                               lit ? bv->fg : bv->dim_fg, bv->bg);
+  if (d->light && d->online) {
+    add_hit(bv, row, 0, 1, CTUI_WM_BATVIEW_LIGHT_SWITCH, i);
+  }
+  if (d->light) {
+    add_hit(bv, row, 2, name_end, CTUI_WM_BATVIEW_LIGHT_NAME, i);
+  }
   char pct[8];
   snprintf(pct, sizeof pct, "%d%%", d->percent);
-  ctui_widget_puts_cut(self, comp, row, self->w - (int)strlen(pct), pct, 4,
-                       bv->dim_fg, bv->bg);
+  const char *level = !d->light || lit ? pct
+                      : d->online      ? "off"
+                                       : "offline";
+  ctui_widget_puts_cut(self, comp, row, self->w - (int)strlen(level), level,
+                       (int)strlen(level), bv->dim_fg, bv->bg);
   int bar0 = 2 + name_w + 1, bar = self->w - 5 - bar0;
-  if (bar >= 3) {
-    int filled = (int)((double)bar * d->percent / 100 + 0.5);
+  if (d->light && !d->online) {
+    /* nothing to set: no bar, no wheel */
+  } else if (bar >= 3) {
+    int filled = lit ? (int)((double)bar * d->percent / 100 + 0.5) : 0;
     for (int k = 0; k < bar; k++) {
       ctui_widget_puts(self, comp, row, bar0 + k, k < filled ? "━" : "─",
                        k < filled ? bv->good_fg : bv->dim_fg, bv->bg);
     }
     add_hit(bv, row, bar0, bar0 + bar, CTUI_WM_BATVIEW_DISPLAY_BAR, i);
   }
-  add_hit(bv, row, 0, self->w, CTUI_WM_BATVIEW_DISPLAY_ROW, i);
+  if (!d->light || d->online) {
+    add_hit(bv, row, 0, self->w, CTUI_WM_BATVIEW_DISPLAY_ROW, i);
+  }
 }
 
 /* "power-saver" -> "saver" */
@@ -294,6 +330,7 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_BATVIEW *bv = self->widget_data;
   bv->hit_count = 0;
+  bv->x = self->x;
   if (self->w <= 0 || self->h <= 0) {
     return;
   }
@@ -393,7 +430,7 @@ int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
     int is_display = hit->what == CTUI_WM_BATVIEW_DISPLAY_ROW ||
                      hit->what == CTUI_WM_BATVIEW_DISPLAY_BAR;
     if (wheel && !is_display) {
-      return 0;
+      continue; /* a light's name: its row's wheel is further on */
     }
     CTUI_WM_BUF b = {0};
     if (is_display && (wheel || hit->what == CTUI_WM_BATVIEW_DISPLAY_BAR)) {
@@ -408,6 +445,26 @@ int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
     } else if (is_display) {
       /* a click on the rest of the row: try the next hit */
       continue;
+    } else if (hit->what == CTUI_WM_BATVIEW_LIGHT_SWITCH) {
+      ctui_wm_buf_printf(&b, "{\"cmd\":\"lights\",\"action\":\"toggle\","
+                             "\"id\":");
+      ctui_wm_json_quote(&b, bv->displays[hit->index].name);
+      ctui_wm_buf_add(&b, "}", 1);
+    } else if (hit->what == CTUI_WM_BATVIEW_LIGHT_NAME) {
+      /* the lights' popup, under (or over) this row */
+      if (!bv->zone) {
+        return 0;
+      }
+      ctui_wm_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"widget\":"
+                             "\"wiz\",\"arg\":");
+      ctui_wm_json_quote(&b, bv->displays[hit->index].name);
+      ctui_wm_buf_add(&b, ",\"zone\":", 8);
+      ctui_wm_json_quote(&b, bv->zone);
+      ctui_wm_buf_printf(&b,
+                         ",\"col\":%d,\"cols\":%d,\"rows\":%d,"
+                         "\"xpixel\":%d,\"ypixel\":%d}",
+                         bv->x + hit->col0, bv->cols, bv->rows, bv->xpixel,
+                         bv->ypixel);
     } else if (hit->what == CTUI_WM_BATVIEW_BLOCK) {
       ctui_wm_buf_printf(&b,
                          "{\"cmd\":\"battery\",\"action\":\"block\","
@@ -434,7 +491,7 @@ int ctui_wm_batview_click(const CTUI_WM_BATVIEW *bv, int row, int col,
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_BATVIEW *bv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
-  char cmd[256];
+  char cmd[512];
   /* a drag follows the pointer outside the widget too */
   if ((m->button == 0 &&
        (m->action == CTUI_MOUSE_PRESS || m->action == CTUI_MOUSE_MOTION)) ||
@@ -450,6 +507,13 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (!ctui_widget_contains(self, m->row, m->col) ||
       (!wheel && (m->action != CTUI_MOUSE_PRESS || m->button != 0))) {
     return 0;
+  }
+  struct winsize ws;
+  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
+    bv->cols = ws.ws_col;
+    bv->rows = ws.ws_row;
+    bv->xpixel = ws.ws_xpixel;
+    bv->ypixel = ws.ws_ypixel;
   }
   if (ctui_wm_batview_mouse(bv, m->row - self->y, m->col - self->x, wheel, cmd,
                             sizeof cmd)) {

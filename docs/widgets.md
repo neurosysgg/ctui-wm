@@ -42,7 +42,7 @@ Widget list: [clock](#clock), [label](#label), [text](#text),
 [column and row](#column-and-row), [windowlist](#windowlist),
 [tasks](#tasks), [notifications](#notifications), [tray](#tray),
 [media](#media), [volume](#volume), [network](#network),
-[battery](#battery), [bluetooth](#bluetooth), [devices](#devices),
+[battery](#battery), [wiz](#wiz), [bluetooth](#bluetooth), [devices](#devices),
 [clipboard](#clipboard), [weather](#weather), [art](#art),
 [terminal](#terminal).
 
@@ -126,8 +126,9 @@ row starts with the app's icon. Needs `"windows": {}`.
 | `title_fg` | color | `blue` | the title row |
 
 Mouse: left click activates a window, or minimizes it if it's the active
-one. Middle click closes it. Right click minimizes it. The wheel scrolls
-the list.
+one. Middle click closes it. Right click opens its app menu (New window,
+the app's actions, Minimize, Close: see [tasks](#tasks)). The wheel
+scrolls the list.
 
 ```jsonc
 { "widget": "windowlist", "screen": "this", "title": "", "size": "45%" }
@@ -152,10 +153,19 @@ it on a click. Needs `"windows": {}`; the pinned apps also need
 | `fg`, `bg`, `active_fg`, `active_bg`, `dim_fg` | color | as for `windowlist` | |
 
 Mouse: as in `windowlist` (left = activate or minimize, middle = close,
-right = minimize), except the wheel: down activates the next window,
+right = the app menu), except the wheel: down activates the next window,
 up the previous one (wrapping; pinned entries that aren't running are
-skipped). A left click on a dimmed pinned entry starts the app; other
-buttons do nothing there.
+skipped). A left click on a dimmed pinned entry starts the app.
+
+The app menu (right click, on a window or a pinned entry): **New window**
+(the app's command again: another window for browsers, file managers,
+terminals; **Open** on an entry that isn't running), the actions its
+desktop file offers (Thunderbird's *Write new message*, a browser's *New
+private window*), your own (`"launcher": {"actions"}`, see
+[launcher](launcher.md#app-menus)), then **Minimize** / **Restore** and
+**Close** for a window. The app is found by the window's desktop file
+name or class, as for pinned apps; a window no app claims gets only
+Minimize and Close.
 
 ```jsonc
 { "widget": "tasks", "label": "icon", "max_width": 30 }
@@ -338,7 +348,9 @@ brightness. Needs `"battery": {}`.
   are no batteries.
 - 2+ rows, top to bottom: the power profiles as buttons
   (`saver  balanced  performance`, the active one lit); `block sleep &
-  lock: on/off`; a brightness row per monitor (`☀ name ━━━━━──── 80%`);
+  lock: on/off`; a brightness row per monitor (`☀ name ━━━━━──── 80%`),
+  then one per smart light (`"lights"`, below: `●` in the light's
+  colour, `○` when off, `off` or `offline` in place of the level);
   a row per battery (glyph, name, time left or to full for the
   computer's own, `⚡` while charging, `▰▰▰▱▱` and the percentage); then,
   dimmed, whatever else blocks sleep (`zen: Playing video`).
@@ -358,13 +370,65 @@ block switch holds or drops a "block sleep and screen locking" with
 powerdevil (logind off KDE); it stays on across restarts of ctui-wm until
 switched off or the machine reboots. On a brightness row the
 wheel steps it by `step` (up = brighter) and a click on the bar sets it
-(or drag along it).
+(or drag along it). A light's row works the same (down to 0 % turns it
+off, a step up from off turns it on); its `●` switches it on or off, and
+its name opens the light's popup, the [wiz](#wiz) widget.
 In one row, a left click opens the popup (see
 [Common rules](#common-rules)).
 
 ```jsonc
 { "widget": "battery", "empty": "", "size": 10 }   // bar
 { "widget": "battery", "size": 6 }                 // column
+```
+
+### Smart lights
+
+WiZ bulbs (Philips' Wi-Fi lights) join the brightness rows when the
+top-level `"lights"` object is there (see [config](config.md#lights));
+the wiz plugin (`wiz.so`) runs them inside the supervisor. They talk
+plain UDP on the local network, no cloud and no account: the bulbs are
+found by a broadcast and by the addresses in `"hosts"` (a broadcast
+doesn't cross into another subnet, such as a separate IoT Wi-Fi), then
+asked for their state every `"poll"` seconds, so a change from the WiZ
+app or a wall switch shows up here too. A bulb that stops answering
+shows as `offline`. The bulbs don't know the names given in the WiZ app:
+name them with `"names"`.
+
+## wiz
+
+The smart lights' full controls, one light at a time (the wiz plugin,
+`"lights"`): what a light's name opens from the brightness rows, or a
+zone's widget of its own.
+
+```
+‹ Desk lamp 1/3 ›                     ● on
+brightness ━━━━━━━━━━━━━━━──────────  70%
+white      ━━━━━━━━━━━━━━━━━━━━━━━━━ 3200K
+colour     ██ ██ ██ ██ ██ ██ ██ ██ ██
+scene      ‹ Fireplace ›
+```
+
+The white bar is drawn in the whites themselves, warm to cool (the range
+from `"lights": {"temp"}`), and is empty while the light shows a colour
+or a scene.
+
+Mouse: `‹ ›` (or the wheel on the first row) = the other lights; `● on`
+= switch; a click on a bar sets it, dragging keeps setting it, the wheel
+on its row steps it by 5 %; a swatch = that colour; the scene's `‹ ›`
+(or the wheel) pick one of the 32 WiZ scenes, a click on its name
+plays it. Keys: up/down pick a row, left/right step it, space/enter
+switch the light (or apply the colour / the scene on their rows), tab
+= the next light, Esc closes the popup.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `arg` | string | the first light | the light to start on (`"wiz:<mac>"`) |
+| `fg`, `bg` | color | `default` | |
+| `dim_fg` | color | `blue` | labels, levels |
+| `sel_fg` | color | `cyan` | arrows, the row the keys act on |
+
+```jsonc
+{ "widget": "wiz" }
 ```
 
 ## bluetooth

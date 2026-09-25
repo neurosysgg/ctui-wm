@@ -536,6 +536,25 @@ static int load_launcher(CTUI_WM_LAUNCHER_CFG *lc, const CTUI_WM_JSON *v,
       return -1;
     }
   }
+  lc->actions = ctui_wm_json_get(v, "actions");
+  for (int i = 0; lc->actions && i < lc->actions->count; i++) {
+    const CTUI_WM_JSON *list = &lc->actions->items[i];
+    int ok = lc->actions->type == CTUI_WM_JSON_OBJECT &&
+             list->type == CTUI_WM_JSON_ARRAY;
+    for (int k = 0; ok && k < list->count; k++) {
+      ok = *ctui_wm_json_str(ctui_wm_json_get(&list->items[k], "name"), "") &&
+           *ctui_wm_json_str(ctui_wm_json_get(&list->items[k], "exec"), "");
+    }
+    if (!ok) {
+      snprintf(err, err_cap, "launcher: \"actions\" is {\"<app id>\": "
+                             "[{\"name\": ..., \"exec\": ...}]}");
+      return -1;
+    }
+  }
+  if (lc->actions && lc->actions->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "launcher: \"actions\" must be an object");
+    return -1;
+  }
   const CTUI_WM_JSON *w = ctui_wm_json_get(v, "width");
   if (w && (ctui_wm_len_parse(w, &lc->width) != 0 || lc->width.value <= 0)) {
     snprintf(err, err_cap, "launcher: \"width\" must be \"720px\" or \"40%%\"");
@@ -739,6 +758,12 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     return NULL;
   }
   cfg->docs_viewer = ctui_wm_json_str(viewer, NULL);
+  cfg->lights = ctui_wm_json_get(doc, "lights");
+  if (cfg->lights && cfg->lights->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: \"lights\" must be an object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
   cfg->wm = ctui_wm_json_get(doc, "wm");
   if (cfg->wm && cfg->wm->type != CTUI_WM_JSON_OBJECT) {
     snprintf(err, err_cap, "%s: \"wm\" must be an object", path);

@@ -93,7 +93,7 @@ WM_SRC = $(wildcard src/*.c src/*/*.c) $(GEN_C)
 WM_HDR = $(wildcard src/*.h src/*/*.h)
 
 .DEFAULT_GOAL := all
-all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so
+all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so
 
 ctui-wm: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(GEN)
 	$(CC) $(CFLAGS) -o ctui-wm $(CTUI_SRC) $(WM_SRC) $(LDLIBS)
@@ -115,6 +115,14 @@ plugins/viz.so: $(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(WM_HDR) $(CTUI_H
 	$(CC) $(CFLAGS) $(VIZ_CFLAGS) -fPIC -shared -Wl,-Bsymbolic -o $@ $(VIZ_SRC) \
 		$(UDSP_SRC) $(VIZ_LIBS) -lm
 
+# the WiZ lights plugin: plain UDP, nothing to link but libm
+WIZ_SRC = $(wildcard plugins/wiz/*.c)
+WIZ_HDR = $(wildcard plugins/wiz/*.h)
+
+plugins/wiz.so: $(WIZ_SRC) $(WIZ_HDR) $(WM_HDR) $(CTUI_HDR)
+	$(CC) $(CFLAGS) -Iplugins/wiz -fPIC -shared -Wl,-Bsymbolic -o $@ \
+		$(WIZ_SRC) -lm
+
 RIVER_SRC = $(wildcard plugins/river/*.c)
 RIVER_HDR = $(wildcard plugins/river/*.h)
 
@@ -134,17 +142,19 @@ TEST_BIN = $(patsubst tests/%.c,test-%,$(TEST_SRC))
 LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) \
 	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C) \
 	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC) \
-	$(filter-out plugins/river/plugin.c,$(RIVER_SRC)) $(RIVER_GEN_C)
+	$(filter-out plugins/river/plugin.c,$(RIVER_SRC)) $(RIVER_GEN_C) \
+	$(filter-out plugins/wiz/plugin.c,$(WIZ_SRC))
 
 test-%: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(LOCK_SRC) $(LOCK_HDR) \
 		$(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(RIVER_SRC) $(RIVER_HDR) \
-		$(GEN) tests/%.c
-	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
+		$(WIZ_SRC) $(WIZ_HDR) $(GEN) tests/%.c
+	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) -Iplugins/wiz \
 		-I$(CTUI_DIR)/tools -o $@ $(CTUI_SRC) $(LIB_SRC) tests/$*.c $(LDLIBS) \
 		$(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS)
 
 # the loader and the zones against the real plugins
-test-plugin_test test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so
+test-plugin_test test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so \
+		plugins/wiz.so
 
 test: $(TEST_BIN)
 	@for t in $(TEST_BIN); do echo "-- $$t --"; ./$$t || exit 1; done
@@ -162,11 +172,12 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 # the binary and its plugins, the unit, the session switch, the wlroots session starter
 # (ctui-wm-start + its target), the manual (`ctui-wm docs`) and
 # its launcher entry. The config isn't touched (docs/getting-started.md).
-install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so
+install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
 	install -Dm755 plugins/viz.so $(PREFIX)/lib/ctui-wm/viz.so
 	install -Dm755 plugins/river.so $(PREFIX)/lib/ctui-wm/river.so
+	install -Dm755 plugins/wiz.so $(PREFIX)/lib/ctui-wm/wiz.so
 	install -Dm755 contrib/ctui-wm-session $(PREFIX)/bin/ctui-wm-session
 	install -Dm755 contrib/ctui-wm-start $(PREFIX)/bin/ctui-wm-start
 	install -Dm644 contrib/ctui-wm.service $(UNIT_DIR)/ctui-wm.service
