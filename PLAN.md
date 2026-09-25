@@ -771,11 +771,11 @@ committed 42bca22; the user installed it. Then the phase-8 bench, now
 headless (`memprobe bench --headless`, 6edd168; see "Phase 8 bench,
 headless"): it found the lock libs in every process, so the lock screen
 became the first **plugin** (`plugins/lock.so`, vtable per the user's
-design), uncommitted. **Next**: commit, `make install` (installs
-`~/.local/lib/ctui-wm/lock.so`; the old binary's lock needs nothing, the
-new one needs the plugin), log a clean headless bench, then phase 8
-wrap-up / what the user picks (external widget plugins are the idea the
-vtable prepares for).
+design), committed 67dc949, and its headless bench is logged (no
+regression). **Next**: `make install && systemctl --user reload ctui-wm`
+(installs `~/.local/lib/ctui-wm/lock.so` next to the new binary), then
+phase 8 wrap-up / what the user picks (external widget plugins are the
+idea the vtable prepares for).
 
 Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
 (see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on
@@ -3009,9 +3009,10 @@ copied in; both runs are in `mem.jsonl` (`6edd168`, `9fee91b-dirty`).
   -> 4.9 MB, 60 strips 25.5 -> 37.5 MB): the lock screen's libraries
   (fontconfig, freetype, xkbcommon, PAM and their deps: expat, png, z,
   bz2, brotli, audit, cap-ng) mapped into every process, ~170 kB private
-  each (smaps of a live zone). Fixed by the lock plugin (above): 3.3 MB
-  and 26.0 MB again (unlogged run on the split; log a clean one after the
-  commit).
+  each (smaps of a live zone). Fixed by the lock plugin (above, 67dc949,
+  logged): 8 zone processes 3.3 MB, 60 strips 26.0 MB, everything else
+  as 9fee91b (8 zones 151 MB, 60 tabs 508 MB, 10 x 2000 scrollback
+  363 MB, 400 widgets 0.1% CPU). **Phase 8 bench: no regression.**
 
 ### Session 29: dragging the sliders
 
