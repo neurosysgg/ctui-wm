@@ -117,6 +117,7 @@ typedef struct {
 typedef struct {
   int network;        /* "network": NM's secret agent (nmagent.h) */
   int bluetooth;      /* "bluetooth": bluez's pairing agent (btagent.h) */
+  int polkit;         /* "polkit": polkit's authentication agent (pkagent.h) */
   const char *screen; /* where the popup goes; NULL = the first screen with
                          a running zone */
   CTUI_WM_LEN width;  /* popup width, 520px */

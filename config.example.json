@@ -222,12 +222,13 @@
   },
   // agents: ctui-wm answers system services' questions through a prompt
   // popup. "network": NetworkManager's Wi-Fi (and other) passwords;
-  // "bluetooth": bluez's pairing codes. Off by default: on KDE, plasma-nm
-  // and bluedevil do it (unload their kded6 modules first,
+  // "bluetooth": bluez's pairing codes; "polkit": the password for admin
+  // actions. Off by default: on KDE, plasma-nm, bluedevil and
+  // polkit-kde-agent do it (unload/stop them first,
   // docs/services.md#agents).
   "agents": {
     "screen": "DP-1",
-    // "network": true, "bluetooth": true,
+    // "network": true, "bluetooth": true, "polkit": true,
     // "width": "520px", "lines": 8, "max_lines": 20,
   },
   // the volume/brightness/layout OSD kded6 asks plasmashell for. Only

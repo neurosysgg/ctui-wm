@@ -1,4 +1,4 @@
-/* the agents (NM secrets, bluez pairing) and the prompt popup they ask
+/* the agents (NM secrets, bluez pairing, polkit) and the prompt popup they ask
  * through */
 #define _GNU_SOURCE
 
@@ -57,6 +57,17 @@ void ctui_wm_super_agents_apply(SUPER *sv) {
     ctui_wm_btagent_stop(&sv->btagent);
     sv->btagent_on = 0;
   }
+  if (ac->polkit && !sv->pkagent_on) {
+    if (!sv->sysbus) {
+      sv->sysbus = ctui_wm_bus_open_system();
+    }
+    sv->pkagent_on =
+        sv->sysbus &&
+        ctui_wm_pkagent_start(&sv->pkagent, sv->sysbus, &sv->prompts) == 0;
+  } else if (!ac->polkit && sv->pkagent_on) {
+    ctui_wm_pkagent_stop(&sv->pkagent);
+    sv->pkagent_on = 0;
+  }
 }
 
 void ctui_wm_super_agents_stop(SUPER *sv) {
@@ -67,6 +78,10 @@ void ctui_wm_super_agents_stop(SUPER *sv) {
   if (sv->btagent_on) {
     ctui_wm_btagent_stop(&sv->btagent);
     sv->btagent_on = 0;
+  }
+  if (sv->pkagent_on) {
+    ctui_wm_pkagent_stop(&sv->pkagent);
+    sv->pkagent_on = 0;
   }
   ctui_wm_prompts_free(&sv->prompts);
   if (sv->prompt_dirty) {
@@ -133,6 +148,10 @@ long ctui_wm_super_agents_next_ms(const SUPER *sv, long now) {
     long in = ctui_wm_btagent_next_ms(&sv->btagent, now);
     next = in >= 0 && (next < 0 || in < next) ? in : next;
   }
+  if (sv->pkagent_on) {
+    long in = ctui_wm_pkagent_next_ms(&sv->pkagent, now);
+    next = in >= 0 && (next < 0 || in < next) ? in : next;
+  }
   return next;
 }
 
@@ -142,6 +161,9 @@ void ctui_wm_super_agents_tick(SUPER *sv, long now) {
   }
   if (sv->btagent_on) {
     ctui_wm_btagent_tick(&sv->btagent, now);
+  }
+  if (sv->pkagent_on) {
+    ctui_wm_pkagent_tick(&sv->pkagent, now);
   }
   if (sv->prompt_dirty) {
     ctui_wm_super_prompt_send(sv, -1);

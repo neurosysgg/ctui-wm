@@ -21,8 +21,8 @@ multiplexer of real kitty windows), `windowlist`, `tasks`,
 `bluetooth`, `devices`, `clipboard`, `weather`, `art`. Services: the
 notification server, the system tray host, the OSD, a clipboard history
 (klipper's replacement), the device notifier, and a launcher with zsh
-completion, and prompts for NetworkManager passwords and bluetooth
-pairing (opt-in agents).
+completion, and prompts for NetworkManager passwords, bluetooth
+pairing and polkit authentication (opt-in agents).
 Once plasmashell is stopped, it takes over plasmashell's Meta,
 Alt+F1 and Meta+V shortcuts.
 
@@ -115,7 +115,8 @@ step, not a current requirement.
   connections, commands); `src/widgets/netview.c` shows it
 - `src/prompt.c`: the agents' questions (queue, answers);
   `src/widgets/promptview.c`: the prompt popup; `src/nmagent.c`:
-  NetworkManager's secret agent; `src/btagent.c`: bluez's pairing agent
+  NetworkManager's secret agent; `src/btagent.c`: bluez's pairing agent;
+  `src/pkagent.c`: polkit's authentication agent
 - `src/battery.c`: the UPower and power-profiles-daemon client;
   `src/widgets/batview.c` shows it
 - `src/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it

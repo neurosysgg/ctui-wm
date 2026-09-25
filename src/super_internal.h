@@ -24,6 +24,7 @@
 #include "mux.h"
 #include "network.h"
 #include "nmagent.h"
+#include "pkagent.h"
 #include "notify.h"
 #include "osd.h"
 #include "plasma.h"
@@ -227,6 +228,8 @@ typedef struct {
   int nmagent_on;
   CTUI_WM_BTAGENT btagent; /* bluez's pairing agent (btagent.h), sysbus */
   int btagent_on;
+  CTUI_WM_PKAGENT pkagent; /* polkit's authentication agent (pkagent.h) */
+  int pkagent_on;
   /* monitors coming and going (outputs.h): a change reloads the zones once
    * the compositor has settled, at outputs_reload_at */
   CTUI_WM_OUTPUTS_WATCH *outputs;

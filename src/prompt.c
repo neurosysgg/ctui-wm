@@ -102,6 +102,16 @@ void ctui_wm_prompts_set_text(CTUI_WM_PROMPTS *p, unsigned id,
   }
 }
 
+void ctui_wm_prompts_set_accept(CTUI_WM_PROMPTS *p, unsigned id,
+                                const char *accept) {
+  CTUI_WM_PROMPT *q = ctui_wm_prompts_find(p, id);
+  if (q) {
+    free(q->accept);
+    q->accept = strdup(accept ? accept : "OK");
+    changed(p);
+  }
+}
+
 void ctui_wm_prompts_set_error(CTUI_WM_PROMPTS *p, unsigned id,
                                const char *error) {
   CTUI_WM_PROMPT *q = ctui_wm_prompts_find(p, id);

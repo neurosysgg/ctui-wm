@@ -77,6 +77,9 @@ CTUI_WM_PROMPT *ctui_wm_prompts_find(CTUI_WM_PROMPTS *p, unsigned id);
 /* sets prompt id's text */
 void ctui_wm_prompts_set_text(CTUI_WM_PROMPTS *p, unsigned id,
                               const char *text);
+/* sets prompt id's accept button label (NULL = "OK") */
+void ctui_wm_prompts_set_accept(CTUI_WM_PROMPTS *p, unsigned id,
+                                const char *accept);
 /* sets prompt id's error line (NULL clears it) / busy flag; new_round
  * bumps its round */
 void ctui_wm_prompts_set_error(CTUI_WM_PROMPTS *p, unsigned id,

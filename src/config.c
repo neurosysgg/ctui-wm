@@ -398,6 +398,7 @@ static int load_agents(CTUI_WM_AGENTS_CFG *ac, const CTUI_WM_JSON *v,
   ac->settings = v;
   ac->network = ctui_wm_json_bool(ctui_wm_json_get(v, "network"), 0);
   ac->bluetooth = ctui_wm_json_bool(ctui_wm_json_get(v, "bluetooth"), 0);
+  ac->polkit = ctui_wm_json_bool(ctui_wm_json_get(v, "polkit"), 0);
   ac->screen = ctui_wm_json_str(ctui_wm_json_get(v, "screen"), NULL);
   ac->lines = (int)ctui_wm_json_num(ctui_wm_json_get(v, "lines"), ac->lines);
   ac->max_lines =

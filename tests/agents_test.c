@@ -1,7 +1,9 @@
 /* The agents' prompts (prompt.c): the queue, answers and cancels, the
  * JSON the popup gets (never a secret); NM's secret agent (nmagent.c):
  * what it asks for which connection, and the answers it refuses; bluez's
- * pairing agent (btagent.c): its prompts, checks and service names; the
+ * pairing agent (btagent.c): its prompts, checks and service names;
+ * polkit's agent (pkagent.c): the helper's lines, who to authenticate as,
+ * its prompt; the
  * prompt popup (widgets/promptview.c): loading, typing, answering,
  * wiping, its layout; and "agents" in the config. */
 /* mkstemp() is POSIX, not C11 */
@@ -10,6 +12,7 @@
 #include "btagent.h"
 #include "config.h"
 #include "nmagent.h"
+#include "pkagent.h"
 #include "prompt.h"
 #include "widgets/promptview.h"
 
@@ -283,6 +286,72 @@ static const char *PROMPT_MSG =
     "{\"label\":\"Identity\",\"value\":\"me\",\"secret\":false},"
     "{\"label\":\"Password\",\"value\":\"\",\"secret\":true}]},\"queued\":1}";
 
+static void test_pk(void) {
+  char line[256];
+  const char *text;
+  snprintf(line, sizeof line, "PAM_PROMPT_ECHO_OFF Password: ");
+  CTUI_TEST_ASSERT(ctui_wm_pkagent_line(line, &text) == CTUI_WM_PK_ECHO_OFF &&
+                       strcmp(text, "Password: ") == 0,
+                   "pk: a hidden question");
+  snprintf(line, sizeof line, "PAM_PROMPT_ECHO_ON Login:");
+  CTUI_TEST_ASSERT(ctui_wm_pkagent_line(line, &text) == CTUI_WM_PK_ECHO_ON &&
+                       strcmp(text, "Login:") == 0,
+                   "pk: a plain one");
+  /* g_strescape(): UTF-8 as octal, quotes and backslashes escaped */
+  snprintf(line, sizeof line,
+           "PAM_ERROR_MSG Konto gesperrt \\342\\200\\224 \\\"10 min\\\"\\t\\\\");
+  CTUI_TEST_ASSERT(ctui_wm_pkagent_line(line, &text) == CTUI_WM_PK_ERROR &&
+                       strcmp(text, "Konto gesperrt \xe2\x80\x94 \"10 min\"\t\\") ==
+                           0,
+                   "pk: an error, unescaped (octal UTF-8, \\\" \\t \\\\)");
+  snprintf(line, sizeof line, "PAM_TEXT_INFO Touch the key\\nnow");
+  CTUI_TEST_ASSERT(ctui_wm_pkagent_line(line, &text) == CTUI_WM_PK_INFO &&
+                       strcmp(text, "Touch the key\nnow") == 0,
+                   "pk: info with an escaped line break");
+  snprintf(line, sizeof line, "SUCCESS");
+  CTUI_TEST_ASSERT(ctui_wm_pkagent_line(line, &text) == CTUI_WM_PK_SUCCESS,
+                   "pk: SUCCESS");
+  snprintf(line, sizeof line, "FAILURE");
+  CTUI_TEST_ASSERT(ctui_wm_pkagent_line(line, &text) == CTUI_WM_PK_FAILURE,
+                   "pk: FAILURE");
+  snprintf(line, sizeof line, "PAM_PROMPT_ECHO_OFFPassword");
+  CTUI_TEST_ASSERT(ctui_wm_pkagent_line(line, &text) == CTUI_WM_PK_UNKNOWN,
+                   "pk: a prefix without its space is unknown");
+  snprintf(line, sizeof line, "a\\101\\7x\\");
+  ctui_wm_pkagent_unescape(line);
+  CTUI_TEST_ASSERT(strcmp(line, "aA\ax") == 0,
+                   "pk: short octals; a trailing backslash ends it");
+
+  uint32_t uids[] = {0, 1000, 1001};
+  CTUI_TEST_ASSERT(ctui_wm_pkagent_pick(uids, 3, 1000) == 1,
+                   "pk: the logged-in user when offered");
+  CTUI_TEST_ASSERT(ctui_wm_pkagent_pick(uids, 3, 1002) == 0 &&
+                       ctui_wm_pkagent_pick(uids, 0, 1000) == -1,
+                   "pk: else the first; none: -1");
+
+  char label[64];
+  ctui_wm_pkagent_label("Password: ", label, sizeof label);
+  CTUI_TEST_ASSERT(strcmp(label, "Password") == 0, "pk: label trimmed");
+  ctui_wm_pkagent_label("  : ", label, sizeof label);
+  CTUI_TEST_ASSERT(strcmp(label, "Password") == 0, "pk: empty -> Password");
+
+  CTUI_WM_PKAGENT_ASK ask;
+  ctui_wm_pkagent_plan("Authentication is required to restart 'x'.",
+                       "org.freedesktop.systemd1.manage-units",
+                       "systemctl (pid 42)", "neuro", 0, &ask);
+  CTUI_TEST_ASSERT(strstr(ask.text, "restart 'x'") &&
+                       strstr(ask.text, "Asked by: systemctl (pid 42)") &&
+                       strstr(ask.text, "Action: org.freedesktop.systemd1") &&
+                       !strstr(ask.text, "neuro") &&
+                       strcmp(ask.accept, "Authenticate") == 0,
+                   "pk: message, asker, action; own password not named");
+  ctui_wm_pkagent_plan("", "a.b", NULL, "root", 1, &ask);
+  CTUI_TEST_ASSERT(strstr(ask.text, "needs your password") &&
+                       !strstr(ask.text, "Asked by") &&
+                       strstr(ask.text, "root's"),
+                   "pk: no message, no asker; another user's password");
+}
+
 static void test_view_input(void) {
   CTUI_WM_PROMPTVIEW pv = ctui_wm_promptview_make();
   CTUI_WM_JSON *m = parse(PROMPT_MSG);
@@ -452,6 +521,7 @@ static void test_config(void) {
            screens);
   cfg = load(json, err, sizeof err);
   CTUI_TEST_ASSERT(cfg && cfg->agents.network && !cfg->agents.bluetooth &&
+                       !cfg->agents.polkit &&
                        strcmp(cfg->agents.screen, "DP-1") == 0 &&
                        cfg->agents.width.percent,
                    "\"network\": true turns NM's agent on");
@@ -470,6 +540,7 @@ int main(void) {
   test_queue();
   test_nm_plan();
   test_bt_plan();
+  test_pk();
   test_view_input();
   test_view_render();
   test_config();

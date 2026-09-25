@@ -17,7 +17,7 @@ vs. DESIGN.md" at the bottom.
 | 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
-| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, then live (session 23: re-exec with every zone kept, Meta/Meta+V/OSD/icons after it). Session 23 also framed every overlay (**popup frames**: ctui's border + padding). Session 24 started step 2 (agents): the shared **prompt popup**, **NM's secret agent** and **bluez's pairing agent**, opt-in via `"agents"`, verified against the fakes on a private bus, NM's live too. See the "Phase 8: ..." sections |
+| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, then live (session 23: re-exec with every zone kept, Meta/Meta+V/OSD/icons after it). Session 23 also framed every overlay (**popup frames**: ctui's border + padding). Session 24 started step 2 (agents): the shared **prompt popup**, **NM's secret agent** and **bluez's pairing agent**, opt-in via `"agents"`, verified against the fakes on a private bus, NM's live too. Session 25: **polkit's authentication agent** (the helper socket spoken in C), verified against a fake polkitd + helper. See the "Phase 8: ..." sections |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
 Makefile doesn't link `-lm`, which ctui's border widget has needed
@@ -494,7 +494,7 @@ item needs live tests and a restart kills the user's terminal zone):
    OSD triggers, logind inhibit, automount. Each keeps the KDE path where KDE
    provides it.
 2. Agents: NM secrets and bluez pairing (**done** session 24, with the
-   shared prompt popup), polkit (next, a fresh session). User's calls (session 24): each opt-in under
+   shared prompt popup), polkit (**done** session 25). User's calls (session 24): each opt-in under
    `"agents"` (KDE's stay the default), order NM -> bluez -> polkit, and
    polkit speaks polkit's helper socket in C (no libpolkit-agent/GLib).
 3. Toplevel backend seam (kwin | wlr) + a nested labwc/sway session;
@@ -698,6 +698,11 @@ isn't setuid; what libpolkit-agent-1 writes to it -- username and cookie,
 then the PAM_PROMPT_*/SUCCESS/FAILURE lines, as its strings suggest -- is
 to be checked against polkit's source first; the prompt's busy and round
 are for its rounds).
+
+Session 25 (2026-09-25): the polkit agent (see "Phase 8: agents --
+polkit"): protocol checked against polkit 127's source, built, tested
+against `tools/polkit_fake.py` on a private bus, then live (the user
+authenticated `systemctl restart bluetooth`). Step 2's agents are done.
 
 Session 19 (before phase 7): **widget zones share one kitty** (see
 "Shared kitty for widget zones" below, and "Resource usage"): 8 zones
@@ -2391,6 +2396,72 @@ default under KDE), NM first, then bluez, then polkit.
   iPhone and paired it again from a `bluetooth` widget: our prompt showed
   the passkey the phone showed, confirmed on both, and it's paired,
   trusted and connected again ("All good").
+
+### Phase 8: agents -- polkit (session 25)
+
+- Protocol, from polkit 127's `polkitagentsession.c` (client) and
+  `polkitagenthelper-pam.c` (helper): connect to
+  `/run/polkit/agent-helper.socket` (systemd `Accept=yes`, one
+  `polkit-agent-helper-1 --socket-activated` per connection), write the
+  user name and the cookie, a line each. The helper runs PAM `polkit-1`
+  for that user and sends `PAM_PROMPT_ECHO_OFF|ECHO_ON|ERROR_MSG|TEXT_INFO
+  <text>` lines (text g_strescape()d: UTF-8 arrives as `\ooo`; libpolkit
+  unescapes the whole line before matching the prefix), reads one answer
+  line per prompt (fgets into 512 bytes: longer answers are refused
+  here), then tells polkitd itself (AuthenticationAgentResponse3 with
+  our pidfd + uid from SO_PEERPIDFD/SO_PEERCRED; polkitd checks the uid
+  against the agent's session and the user against the identities it
+  offered) and ends with `SUCCESS` or `FAILURE`. BeginAuthentication's
+  plain return only means "done": polkitd uses what the helper told it;
+  an `org.freedesktop.PolicyKit1.Error.Cancelled` reply is "dismissed".
+- Registration: `RegisterAuthenticationAgent(("unix-session",
+  {"session-id"}), locale, path)`. polkitd requires the subject to equal
+  the caller's session, and for a process outside any session (a user
+  service: us) it falls back to `sd_uid_get_display()` -- so we register
+  for `sd_pid_get_session(0)` or else that. One agent per subject: the
+  second gets "An authentication agent already exists", retried 5x like
+  the others.
+- `src/pkagent.c`: `org.freedesktop.PolicyKit1.AuthenticationAgent` at
+  `/org/ctui_wm/PolkitAgent`; only polkitd's calls count. Per
+  BeginAuthentication (at most 4 at once): identity = own uid if offered,
+  else the first (the text then names whose password); the prompt (title,
+  polkit's message, "Asked by:" pkexec's `command_line` or
+  `/proc/<subject-pid>/comm`, "Action:"), busy until PAM asks; a question
+  becomes the one field (label = PAM's text minus ": "), a new round.
+  The answer is sent with `\n` from a stack buffer that's wiped; busy
+  until the next line. FAILURE (or EOF) after an answer -> a new helper
+  connection with "That didn't work. Try again." (or PAM's last error)
+  shown; a failure without an answer (no helper, it hung up) -> the
+  prompt says why with "Try again" and no fields, never looping by
+  itself. Esc -> Cancelled (closing the connection makes the helper
+  fail). CancelAuthentication -> Cancelled + prompt gone. polkitd gone
+  -> everything cancelled, re-register when it's back. Switched off ->
+  Unregister. The helper connections are polled by the main loop
+  (`ctui_wm_pkagent_prepare/dispatch`, matched by fd, so a closed one
+  is harmless). No setuid-helper fallback (polkit < 126).
+- `CTUI_WM_POLKIT_HELPER` points it at another socket (tests; logged as a
+  warning). `tools/polkit_fake.py SOCKET`: an Authority taking
+  registrations, a helper serving the protocol ("hunter2" -> SUCCESS,
+  "locked" -> PAM_ERROR_MSG + FAILURE, else FAILURE), SIGUSR1/SIGUSR2/
+  SIGHUP = ask / cancel / ask for root with a PAM_TEXT_INFO and a UTF-8
+  message.
+- Verified: `tests/agents_test.c` (65: unescape incl. octal UTF-8, line
+  kinds, identity pick, labels, the prompt's text, config); a
+  private-bus supervisor on DP-1 with the fake (prompts read with
+  `get-text`): registered for session 2 (the display fallback); wrong
+  password -> "That didn't work" + asked again; "locked" -> PAM's message
+  (em dash intact); hunter2 -> authorized, popup gone; Esc and
+  CancelAuthentication -> dismissed; root-only + info line; socket
+  missing -> "No polkit helper: ..." + Try again, which worked once it
+  was back; `"polkit": false` + SIGHUP -> Unregister; re-exec ->
+  re-registered from the new bus name.
+- **Live** (session 25): `systemctl --user stop plasma-polkit-agent`
+  (until the next login; not masked), `"polkit": true` in the user's
+  config, `make install` + reload (re-exec, same pid). The user ran
+  `systemctl restart bluetooth`: our prompt asked, a wrong password was
+  refused and asked again, the right one worked, Esc cancelled ("confirmed
+  working"). At the next login plasma-polkit-agent starts again and ours
+  is refused (5 retries, then quiet) unless it's masked.
 
 ### Still open / parked
 

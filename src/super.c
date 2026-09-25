@@ -504,7 +504,8 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     }
 
     struct pollfd pfds[3 + CTUI_WM_HUB_MAX_CLIENTS + 1 + 3 + 1 + 2 + 1 +
-                       CTUI_WM_WLCLIP_MAX_WRITES + CTUI_WM_MAX_SHARED];
+                       CTUI_WM_WLCLIP_MAX_WRITES + CTUI_WM_MAX_SHARED +
+                       CTUI_WM_PKAGENT_MAX];
     int npfd = 0;
     pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
     int zones_at = npfd;
@@ -513,7 +514,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     npfd += zones_n;
     int bus_at = -1, sysbus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
     int icons_at = -1, icons_n = 0, wlclip_at = -1, wlclip_n = 0;
-    int outputs_at = -1;
+    int outputs_at = -1, pkagent_at = -1, pkagent_n = 0;
     if (sv.bus) {
       bus_at = npfd;
       ctui_wm_bus_prepare(sv.bus, &pfds[npfd++], &timeout);
@@ -539,6 +540,12 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       wlclip_n = ctui_wm_wlclip_prepare(
           &sv.wlclip, &pfds[npfd], (int)(sizeof pfds / sizeof *pfds) - npfd);
       npfd += wlclip_n;
+    }
+    if (sv.pkagent_on) {
+      pkagent_at = npfd;
+      pkagent_n = ctui_wm_pkagent_prepare(
+          &sv.pkagent, &pfds[npfd], (int)(sizeof pfds / sizeof *pfds) - npfd);
+      npfd += pkagent_n;
     }
     if (ctui_wm_outputs_watch_prepare(sv.outputs, &pfds[npfd])) {
       outputs_at = npfd++;
@@ -582,6 +589,11 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     }
     if (running) {
       ctui_wm_super_zones_dispatch(&sv, &pfds[zones_at], zones_n);
+    }
+    /* before the bus: a call there may end an authentication (its fd is
+     * then closed; the stale pollfd matches no connection) */
+    if (pkagent_at >= 0 && sv.pkagent_on) {
+      ctui_wm_pkagent_dispatch(&sv.pkagent, &pfds[pkagent_at], pkagent_n);
     }
     if (bus_at >= 0) {
       ctui_wm_bus_dispatch(sv.bus);

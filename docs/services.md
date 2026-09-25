@@ -26,7 +26,7 @@ and what it needs on the system. The config keys are also listed in
 | `devices` | UDisks2, plug-in notes | system bus; `xdg-open` to open a drive |
 | `clipboard` | clipboard history, Meta+V popup, klipper's DBus API | a compositor with `ext-data-control-v1` (KWin) |
 | `launcher` | the launcher popup, pinned apps | see [launcher](launcher.md) |
-| `agents` | password and pairing prompts for NetworkManager and bluez | system bus |
+| `agents` | password and pairing prompts for NetworkManager, bluez and polkit | system bus; polkit 126+ |
 
 Every service starts and stops with a config reload (see
 [config](config.md#reloading)). A service whose daemon is missing
@@ -428,7 +428,8 @@ The launcher popup, its history and the pinned apps are described in
 ## agents
 
 Some system services need the user to answer a question: NetworkManager
-a Wi-Fi password it has no copy of, bluez a pairing code. They ask an *agent* registered with
+a Wi-Fi password it has no copy of, bluez a pairing code, polkit your
+password before an admin action. They ask an *agent* registered with
 them, and `"agents"` (see [config](config.md#agents)) makes ctui-wm
 one. The questions queue in the supervisor and show one at a time in the
 prompt popup (`ctui-wm prompt-popup`), centered a quarter down the
@@ -506,6 +507,42 @@ busctl --user call org.kde.kded6 /kded org.kde.kded6 unloadModule s bluedevil
 then reload ctui-wm (`systemctl --user reload ctui-wm`) so it asks to
 be the default again.
 
+### polkit
+
+`"polkit": true` registers ctui-wm as the polkit authentication agent of
+your login session. When a program asks polkit for something that needs
+you to prove who you are (`systemctl restart ...`, `pkexec`, mounting a
+system disk, changing a system setting), the prompt shows polkit's
+message, the program that asked (pkexec's command line, else its name
+and pid), the action's id, and a field for PAM's question (usually
+"Password").
+
+- A wrong password says so and asks again, as often as you like (PAM
+  may lock the account after a few: its message shows in the prompt).
+  Cancel or Esc refuses the action.
+- If polkit offers several users to authenticate as (an admin group),
+  it's you when you're one of them, else the first (usually root); the
+  prompt then says whose password it wants.
+- ctui-wm never checks the password itself: it hands it to polkit's own
+  helper over `/run/polkit/agent-helper.socket` (polkit 126 and later,
+  started by `polkit-agent-helper.socket`), which runs PAM as root and
+  tells polkitd the outcome. Older polkits, which only have the setuid
+  helper, aren't supported.
+
+polkitd takes one agent per session. Under KDE that's polkit-kde-agent
+(`plasma-polkit-agent.service`, started with the Plasma session), and
+ctui-wm's registration is refused while it runs. Stop it, then reload
+ctui-wm:
+
+```sh
+systemctl --user stop plasma-polkit-agent
+systemctl --user reload ctui-wm
+```
+
+It stays stopped until the next login; `systemctl --user mask
+plasma-polkit-agent` keeps it from starting then (unmask it before going
+back to Plasma).
+
 ## Testing on a private bus
 
 The source tree's `tools/` has fake services for trying things without
@@ -513,7 +550,8 @@ touching the real session: `sni_item.py` (a tray item), `mpris_player.py`
 (a media player), `nm_fake.py` (NetworkManager, with a secret agent's
 `GetSecrets`), `upower_fake.py`
 (UPower, power profiles, powerdevil), `bluez_fake.py` (pairing asks
-the agent), `udisks_fake.py`.
+the agent), `udisks_fake.py`, `polkit_fake.py` (polkitd and its helper
+socket: set `CTUI_WM_POLKIT_HELPER` to the socket it serves).
 Run the supervisor under `dbus-run-session` as in
 [notifications](#notifications), and point the fakes at that bus. For the
 system-bus services, start the supervisor with `CTUI_WM_SYSTEM_BUS=session`
