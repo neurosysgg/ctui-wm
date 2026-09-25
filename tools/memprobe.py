@@ -3,6 +3,7 @@
 
   tools/memprobe.py snapshot [PID]      what a running supervisor costs now
   tools/memprobe.py bench [SCENARIO...] [--quick] [--screen DP-1] [--log FILE]
+                        [--headless [WxH]]
   tools/memprobe.py show FILE           re-print a --log, grouped by commit
 
 bench starts its own supervisor per scenario (scratch XDG_STATE_HOME, one
@@ -22,8 +23,15 @@ per step, tagged with the git commit, so phases can be compared with
 if a ctui-wm already runs on the chosen screen or has a shared kitty (they'd
 share sockets). --own-kitty starts widget zones the pre-sharing way ("shared":
 false), for comparison.
+
+--headless runs it all in a headless sway of its own instead (one output,
+HEADLESS-1, default 2560x1440 like DP-1, GPU renderer so kitty draws as it
+would on screen; its own runtime dir under $XDG_RUNTIME_DIR/memprobe):
+nothing shows up on a monitor and nothing is shared with the running
+session. Logged lines say so ("compositor": "sway-headless"), and `show`
+keeps them apart from on-screen runs, since the compositor differs.
 """
-import argparse, json, os, re, signal, socket, subprocess, sys, tempfile, time
+import argparse, atexit, json, os, re, signal, socket, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, 'ctui-wm')
@@ -170,7 +178,8 @@ def ls_raw(s):
 def shared_zones():
     """"screen/zone" of every zone running as an os-panel in a shared kitty"""
     up = set()
-    for f in os.listdir(RUNTIME):
+    # a fresh runtime dir (--headless) gets ctui-wm/ once the supervisor is up
+    for f in os.listdir(RUNTIME) if os.path.isdir(RUNTIME) else []:
         if not (f.startswith('host-') and f.endswith('.sock')):
             continue
         try:
@@ -219,13 +228,16 @@ class Supervisor:
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                      start_new_session=True)
         deadline = time.time() + 15
-        for z in self.zones:
-            while not (os.path.exists(sock(self.screen, z)) or
-                       f'{self.screen}/{z}' in shared_zones()):
-                if time.time() > deadline or self.proc.poll() is not None:
-                    self.stop()
-                    sys.exit(f'memprobe: zone {z} never came up (see {self.dir})')
-                time.sleep(0.1)
+        try:
+            for z in self.zones:
+                while not (os.path.exists(sock(self.screen, z)) or
+                           f'{self.screen}/{z}' in shared_zones()):
+                    if time.time() > deadline or self.proc.poll() is not None:
+                        sys.exit(f'memprobe: zone {z} never came up (see {self.dir})')
+                    time.sleep(0.1)
+        except BaseException:
+            self.stop()  # __exit__ doesn't run when __enter__ fails
+            raise
         time.sleep(2.5)  # let the zones finish drawing/starting shells
         return self
 
@@ -332,6 +344,40 @@ def find_super():
     return None
 
 
+def headless(size):
+    """starts a headless sway (stopped at exit) and points this process and
+    everything it starts at it; the screen's name"""
+    global RUNTIME
+    run = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/tmp', 'memprobe')
+    os.makedirs(run, mode=0o700, exist_ok=True)
+    conf = os.path.join(run, 'sway.conf')
+    with open(conf, 'w') as f:
+        f.write(f'output HEADLESS-1 resolution {size} scale 1\n')
+    env = dict(os.environ, XDG_RUNTIME_DIR=run, WLR_BACKENDS='headless',
+               WLR_HEADLESS_OUTPUTS='1')
+    for k in ('WAYLAND_DISPLAY', 'DISPLAY', 'SWAYSOCK', 'XDG_CURRENT_DESKTOP'):
+        env.pop(k, None)
+    before = set(os.listdir(run))
+    sway = subprocess.Popen(['sway', '--unsupported-gpu', '-c', conf], env=env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=True)
+    atexit.register(lambda: (sway.terminate(), sway.wait(10)))
+    deadline = time.time() + 10
+    while True:
+        new = [n for n in set(os.listdir(run)) - before
+               if re.fullmatch(r'wayland-\d+', n)]
+        if new:
+            break
+        if time.time() > deadline or sway.poll() is not None:
+            sys.exit('memprobe: the headless sway never came up')
+        time.sleep(0.1)
+    env['WAYLAND_DISPLAY'] = new[0]
+    os.environ.clear()
+    os.environ.update(env)
+    RUNTIME = os.path.join(run, 'ctui-wm')
+    return 'HEADLESS-1'
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -345,6 +391,8 @@ def main():
     b.add_argument('--log', help='append JSON lines here')
     b.add_argument('--own-kitty', action='store_true',
                    help='widget zones get a kitty each ("shared": false), as before')
+    b.add_argument('--headless', nargs='?', const='2560x1440', metavar='WxH',
+                   help='in a headless sway of its own (default 2560x1440)')
     sh = sub.add_parser('show')
     sh.add_argument('log')
     a = ap.parse_args()
@@ -361,15 +409,23 @@ def main():
         last = None
         for line in open(a.log):
             r = json.loads(line)
-            key = (r['rev'], r['scenario'])
+            where = r.get('compositor', 'on screen')
+            key = (r['rev'], r['scenario'], where)
             if key != last:
-                print(f"\n== {r['scenario']} @ {r['rev']} ({r['time']})\n" + header())
+                print(f"\n== {r['scenario']} @ {r['rev']} ({r['time']}, {where})\n"
+                      + header())
                 last = key
             print(row(r['step'], r['roles'], r.get('notes', '')))
         return
 
     if not os.access(EXE, os.X_OK):
         sys.exit(f'memprobe: build {EXE} first (make)')
+    compositor = None
+    if a.headless:
+        if not re.fullmatch(r'\d+x\d+', a.headless):
+            sys.exit('memprobe: --headless takes WxH (2560x1440)')
+        a.screen = headless(a.headless)
+        compositor = 'sway-headless'
     busy = [p for p in procs().values()
             if any(f'--listen-on=unix:{RUNTIME}/{a.screen}.' in c or
                    f'--listen-on=unix:{RUNTIME}/host-' in c for c in p['cmd'])]
@@ -383,7 +439,8 @@ def main():
     OWN_KITTY = a.own_kitty
     rev, stamp = git_rev(), time.strftime('%Y-%m-%d %H:%M')
     for name in a.scenarios or list(SCENARIOS):
-        print(f'\n== {name} @ {rev}\n' + header(), flush=True)
+        print(f'\n== {name} @ {rev}{" (headless sway)" if compositor else ""}\n'
+              + header(), flush=True)
 
         def emit(step, roles, notes='', extra=None):
             if OWN_KITTY:
@@ -391,8 +448,11 @@ def main():
             print(row(step, roles, notes), flush=True)
             if a.log:
                 with open(a.log, 'a') as f:
-                    f.write(json.dumps(dict(time=stamp, rev=rev, scenario=name, step=step,
-                                            roles=roles, notes=notes, extra=extra or {})) + '\n')
+                    line = dict(time=stamp, rev=rev, scenario=name, step=step,
+                                roles=roles, notes=notes, extra=extra or {})
+                    if compositor:
+                        line['compositor'] = compositor
+                    f.write(json.dumps(line) + '\n')
         SCENARIOS[name](a, emit)
 
 
