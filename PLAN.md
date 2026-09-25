@@ -17,7 +17,7 @@ vs. DESIGN.md" at the bottom.
 | 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
-| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, then live (session 23: re-exec with every zone kept, Meta/Meta+V/OSD/icons after it). Session 23 also framed every overlay (**popup frames**: ctui's border + padding). Session 24 started step 2 (agents): the shared **prompt popup**, **NM's secret agent** and **bluez's pairing agent**, opt-in via `"agents"`, verified against the fakes on a private bus, NM's live too. Session 25: **polkit's authentication agent** (the helper socket spoken in C), verified against a fake polkitd + helper. Session 27 did step 3: the **window list's backend seam** (`windows.c`; KWin script or `wlr-foreign-toplevel-management`, auto-picked), ctrl+Enter placement over **sway's IPC**, verified in a headless sway and labwc and hands-on in a nested sway on DP-1; the manual's "Other compositors" page with keybind snippets. Session 28 did step 4: the **sleep block kept across restarts** (`block.json`, this boot), **idle handling** (`idle.c`: ext-idle-notify, monitors off, suspend, lock before sleep and on lock-session, a fake logind), **session startup** (`ctui-wm-start` + `ctui-wm-session.target`), portals/theming in the manual. Session 29 did step 5: **`make BUS=basu`**
+| 8 de-KDE | **done** (sessions 22-30, 2026-09-24/25): in-place upgrades (re-exec keeping every zone), outputs over Wayland + hotplug, own icon lookup, logind sleep block, automount, OSD triggers; agents (NM secrets, bluez pairing, polkit) behind a shared prompt popup; the window list's kwin|wlr backend seam + sway placement; idle handling, session startup, portal/theming notes; `make BUS=basu`; the smaller swaps (`ctui-wm open`, brightness without powerdevil, notes over DBus); **a lock screen of our own** (`ctui-wm lock`, ext-session-lock, PAM) as the first **plugin**. Phase bench headless (`memprobe bench --headless`): no regression. See "Phase 8: wrap-up" |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -518,6 +518,35 @@ item needs live tests and a restart kills the user's terminal zone):
    session 30 (see "Phase 8: a lock screen of our own"); not on KWin
    (no ext-session-lock there), so kscreenlocker stays on the live
    session.
+
+### Phase 8: wrap-up (session 30)
+
+Everything in the order above is done, each verified live or hands-on by
+the user where it touches their session. ctui-wm now runs on KWin or any
+wlroots compositor (headless sway/labwc in tests, a nested sway
+hands-on), with KDE's services as the default where the user runs KDE
+and our own where they don't. Left out on purpose (not forgotten):
+
+- The compositor itself: KWin stays, and so do its lock screen, night
+  light, input/display settings and Xwayland on the live session. Our
+  own wlroots compositor stays a "when we feel like it".
+- `ext-workspace-v1` (no window-to-workspace mapping, useless for the
+  desktop filter), placement IPC for Hyprland/niri, a lone-Super
+  keybind on sway (untested).
+- KWallet / Secret Service (gnome-keyring or KeePassXC, the user's
+  pick), Qt/GTK theming (documented, not automated), keyboard layout
+  switching (compositor config).
+- Small known issues: "KZones Overlay" shows in the window list while
+  it's up (the KWin script's filter); a fractional-scale output draws the
+  lock screen's first frame at the integer scale.
+- The lock screen doesn't replace kscreenlocker on KWin (no
+  ext-session-lock there): it only takes over on another compositor.
+
+Lessons worth keeping: every live test runs in a scratch runtime dir /
+private bus / nested or headless compositor, and whatever a private bus
+activates can outlive the test (see CLAUDE.md); benches no longer need a
+monitor (`--headless`); the headless bench against an older commit in a
+worktree is the like-for-like comparison.
 
 ## Decisions log
 

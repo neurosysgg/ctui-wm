@@ -67,11 +67,22 @@ make clean && make BUS=basu            # sd-bus from basu, no libsystemd (PLAN.m
   `notify-send -A key=Label` prints the invoked action (an end-to-end
   check). On the real bus the supervisor only queues for a name until
   the user stops plasmashell -- ask them, don't do it yourself.
+  Services a private bus activates (portals, ksecretd, gvfsd) can outlive
+  `dbus-run-session`, keep its stdout open and leave "a shell still
+  running": afterwards find them by what holds the pipe (`ls -l
+  /proc/*/fd`) or by the test's `XDG_RUNTIME_DIR` in their environ, and
+  kill only those.
+- Headless: a headless sway (`WLR_BACKENDS=headless`, the GPU renderer;
+  `--unsupported-gpu` on nvidia) draws kitty panels fine; give it a
+  scratch `XDG_RUNTIME_DIR`. `tools/memprobe.py bench --headless` does
+  all of that for the bench.
 - Memory/CPU: `tools/memprobe.py snapshot` (running supervisor) or
   `tools/memprobe.py bench [zones|tabs|scrollback|widgets] [--quick]`
-  (starts its own supervisor on DP-1, ~1 min quick / ~5 min full).
-  Re-run the full bench at the end of every phase, append with
-  `--log`, and compare phases with `show`.
+  (starts its own supervisor on DP-1, ~1 min quick / ~5 min full;
+  `--headless` runs it in a headless sway of its own, nothing on screen:
+  the default since phase 8). Re-run the full bench at the end of every
+  phase, append with `--log`, and compare phases with `show` (headless
+  and on-screen runs are grouped apart).
 - ctui itself: `make test` in `../ctui` (the checkout you change; 254 assertions across 14
   suites as of 2026-09-25).
 
