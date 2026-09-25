@@ -710,6 +710,13 @@ session startup, portals/theming, 5 = basu build switch; smaller:
 brightness via DDC/CI, own notify-send/xdg-open. Maybe also: make
 `ctui-wm-session plasma` unmask plasma-polkit-agent.
 
+Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
+(see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on
+`column`/`row`, reloads move zones in place, and their config reshuffled
+(top bar mirrored onto DP-1, a one-row dock on both screens, no clock in
+the widget column). Live. **Next**: the user's verdict on the look, then
+the phase 8 pick above.
+
 Session 19 (before phase 7): **widget zones share one kitty** (see
 "Shared kitty for widget zones" below, and "Resource usage"): 8 zones
 166 MB instead of 690. `"shared": false` opts a zone out.
@@ -2515,3 +2522,48 @@ default under KDE), NM first, then bluez, then polkit.
 - Session 15 changed ctui core (ctui `5a38b67`; additive: `ctui_kitty_keys_enable()`, `CSI
   ... u` decoding; terminals only send those once an app opts in). Same
   recheck: scratch ctui-mus builds warning-free, its 14 suites pass.
+
+### Session 26: UI pass
+
+- **Backdrop crossings** (the user's screenshot: a short stub of the
+  vertical border sticking up out of the dock's line, ~420 px right of
+  the real one). A line image is a run of Unicode placeholders without
+  column diacritics: kitty counts the image column along the run. The
+  vertical line's image was placed after the horizontal one and took the
+  crossing cell, which broke the horizontal run in two. Kitty restarted
+  the image at column 0 after it, so the horizontal image (whose cells
+  hold the vertical's end, from the shared canvas) came out shifted
+  right by the crossing's column. Fix: vertical images first,
+  horizontal ones over them. A vertical image has a row diacritic per
+  row, so losing the crossing cell costs it nothing. The real fix would
+  be column diacritics in ctui's flush (a `kitty_col`, like `kitty_row`)
+  -- only if another placeholder user runs into the same thing.
+- **`"gap": N`** on `column`/`row`: N blank cells between neighbours
+  (fixed-size spacer widgets, not counted as content, so widget-popup
+  indices don't shift). Test in `tests/zone_test.c`.
+- **Reloads move zones in place.** A reload restarts a zone whose
+  signature changed, and the rect is part of the argv, so resizing the
+  main zone would have killed its tabs (and this chat). Now zones whose
+  signatures differ only in geometry values (`margin-*`, `columns`,
+  `lines`: `ctui_wm_super_geo_free()`, `tests/reload_test.c`) keep their
+  process and get `resize-os-window --action=os-panel` with the full new
+  panel settings (non-incremental; `all` for a kitty of its own, the
+  zone var for a shared one). Also in the re-exec takeover, where it
+  works on the old binary's signatures as they are. The backdrop still
+  restarts (its signature carries the other zones' rects). Verified on a
+  private supervisor, both plain reload and re-exec (same pids, new
+  sizes, a content change still restarts), then live: main zone and
+  this chat survived. The live switch itself went in two steps (re-exec
+  on the old config, then a plain reload with the new one) because the
+  running binary predated the move.
+- **User config** (`~/.config/ctui-wm/config.json`, backup
+  `config.json.bak-2026-09-25`): DP-1 got HDMI-A-1's top bar (no
+  `reserve` there, like the dock: the zones leave the room), HDMI-A-1 got
+  the dock (with `reserve`), both docks 28px (one row), the widget column
+  lost its clock and got `"gap": 1`. The DP-1 rects are now in px:
+  widgets 10,40 415x1360, main 435,40 2115x1360 (12px to the bars, 10px
+  between the columns and on the right). Then (second ask): the widget
+  column lost `bluetooth` and `clipboard` (the bars' bluetooth popup and
+  Meta+V do), and both top bars' clock moved to the right corner, after
+  the tray, as `"%a %d | %I:%M:%S %p"` (size 23). Backup of the step
+  before: `config.json.bak-2026-09-25b`.
