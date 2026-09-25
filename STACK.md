@@ -40,7 +40,9 @@ Yes, but with a clear line through it:
   does HDR10 only through its Vulkan renderer, which still calls itself
   experimental, and wlroots HDR on NVIDIA is **unverified**. Nothing in
   this study is worth making that monitor worse; the first experiment
-  answers exactly that question.
+  answers exactly that question. **Update, session 31**: river has no HDR
+  output at all, and the user accepted losing HDR -- see "Without any
+  KDE".
 
 The recommended path, each stage with an exit (details in "The path"):
 
@@ -193,8 +195,7 @@ What this means for ctui-wm, concretely:
   config or plasmashell's kglobalaccel actions.
 - **The window list is exact**: we hold the list (no KWin script, no
   foreign-toplevel guessing), and workspaces are whatever we say they
-  are. Whether it hands the WM a window's pid (for ctrl+Enter) is
-  **to check** in the XML.
+  are. The protocol gives an `unreliable_pid`, enough for ctrl+Enter.
 - **Frames**: decoration surfaces are ours to draw -- see "Frames".
 - Our lock screen and idle work (river has ext-session-lock and
   ext-idle-notify).
@@ -207,11 +208,18 @@ Reka, Rhine, Tarazed, ...) to read.
 
 Risks: river is one main developer's project in Zig (we'd consume it, not
 patch it); NVIDIA is "unsupported" in wlroots terms (works in practice:
-egl-gbm + explicit sync since 0.19); **HDR in river is unverified** --
-it's on wlroots 0.20, so the pieces exist, but whether river exposes HDR
-output config the way sway's `output hdr on` does is the first thing to
-check (its output config lives in side protocols, **to check**). If river
-lacks it, that's the argument for D.
+egl-gbm + explicit sync since 0.19). **river has no HDR output** (checked
+in its source at HEAD, session 31): it offers color-management-v1 to
+clients but never switches an output to HDR; adaptive sync yes, tearing
+per the WM's presentation mode. The user accepted losing HDR (session
+31). What river does offer (from its source): wlr-output-management,
+output power, screencopy + ext-image-copy-capture (+ per-window
+sources), gamma control, both foreign-toplevel protocols, ext/wlr
+data-control, ext-session-lock, ext-idle-notify, input-method-v2,
+virtual keyboard/pointer, text-input-v3, fractional scale, drm-syncobj,
+cursor-shape, xdg-decoration, security-context, Xwayland. The WM
+protocol hands the WM a window's `app_id`, an `unreliable_pid` (since
+v2) and a unique `identifier` (since v4).
 
 ### D. Our own compositor on wlroots
 
@@ -246,7 +254,7 @@ protocols).
 | Code we write | 0 | 0 | weeks (C) | months (C) |
 | Placement, tiling, keybinds | KWin script | their config | **ours** | **ours** |
 | Frames | Aurorae theme | theirs | **ours** (decoration surfaces) | **ours** |
-| HDR on HDMI-A-1 | **best** | basic, Vulkan renderer | **unverified** | basic (wlroots) |
+| HDR on HDMI-A-1 | **best** | basic, Vulkan renderer | **none** | basic (wlroots) |
 | Our lock screen | no | yes | yes | yes |
 | Screenshots/sharing | portal-kde | portal-wlr | portal-wlr | portal-wlr |
 | Zen tab tear-out, fifo pacing | yes | no | no | no (not in wlroots) |
@@ -344,7 +352,8 @@ bench. Not a prerequisite for anything else.
 Each stage is useful on its own and has an exit back to KWin
 (`ctui-wm-session plasma`).
 
-**Stage 0 -- measure (an evening, needs the user, no code).**
+**Stage 0 -- measure (an evening, needs the user, no code).** With HDR
+given up (session 31) this is a daily-use check rather than a veto.
 Install river 0.4.8 and one existing river WM (or sway with
 `WLR_RENDERER=vulkan` as the known quantity), start it as a second
 session from the login screen, `ctui-wm-start` from its init. Check, in
@@ -450,6 +459,52 @@ progress; inotify refresh; a filter line; the chooser mode.
 Estimate: a read-only browser with previews in a **weekend**; the MVP
 with the ctui widgets **weeks**; nautilus parity (DnD, archives,
 FileManager1, robust copy conflicts) **1-2 months**.
+
+## Without any KDE (session 31, the user's follow-up)
+
+With HDR given up, the question becomes: how far does river + ctui-wm go
+with **no KDE services at all**? Almost all the way; phase 8 already did
+most of it. Every KDE piece still running (the round-2 survey), what it
+does for us, and what takes over:
+
+| KDE piece | Does for us | Off KDE | State |
+|---|---|---|---|
+| kwin_wayland | compositor, WM, frames | river + ctui-wm as its WM | **stage 1: weeks** |
+| Xwayland (KWin's XWM) | Steam, games | the same Xwayland, river's XWM (wlroots) | free |
+| kscreenlocker | lock screen | `ctui-wm lock` (ext-session-lock) | done |
+| kglobalaccel + plasmashell's actions | Meta, Meta+V, media/volume keys | WM keybinds (river-xkb-bindings) calling what ctui-wm has (launcher, clipboard, `media`, `volume`) | stage 1 |
+| startplasma + ksmserver | session start/stop, logout screen, XSMP restore | `ctui-wm-start` + `ctui-wm-session.target` (phase 8); a logout popup | done / weekend; XSMP restore **lost** |
+| kded `statusnotifierwatcher` | tray watcher | ctui-wm's fallback watcher | done |
+| kded `device_automounter` | automount | `"devices": {"automount"}` | done |
+| kded `devicenotifications` | "USB device connected" notes | disks: ours already; any USB device: a udev monitor in the supervisor | small, new |
+| kded `mprisservice`, `audioshortcutsservice` | media/mute keys | WM keybinds (above) | stage 1 |
+| kded `gtkconfig` | GTK theme sync | gsettings + xsettingsd set once (documented in phase 8) | glue |
+| kded `ktimezoned`, `plasma_session_shortcuts` | nothing we need | -- | drop |
+| kded `smart`, `freespacenotifier`, `printmanager` | disk health, low space, printer notes | smartd (system), a statvfs check in the supervisor, nothing (no printer use known) | optional, small |
+| powerdevil | idle, dim/off, brightness, sleep block, power key | `"idle"`, `battery` brightness + block (phase 8); logind's `HandlePowerKey` | done |
+| portal-kde | screenshots/screencast, file chooser, settings | portal-wlr (river has screencopy + image-copy-capture), portal-gtk (settings, fallback chooser), termfilechooser + our file manager | glue |
+| kwallet + ksecretd | Secret Service (unlocked by kwallet-pam) | oo7 or gnome-keyring with PAM unlock; **migrate** `kdewallet` (it holds entries, ~14 KB) | an evening, carefully |
+| KScreen | output layout, scale | wlr-output-management (river has it): wlr-randr/kanshi now, a ctui page later | glue / weekend |
+| night light (KWin) | unset | wlsunset (gamma control; fine without HDR) | glue, if wanted |
+| plasma-polkit-agent, plasma-nm, bluedevil agents | prompts | ctui-wm's agents | done |
+| plasmalogin | login screen | keep it at first (it starts any session); later greetd + tuigreet or our greeter | last, optional |
+
+Libraries and apps are not services: KDE apps (okular, gwenview, kate,
+spectacle, ...) run anywhere with KF6 installed, and Qt apps look right
+with the Breeze style + qt6ct. systemsettings is the one that's useless
+off Plasma (settings pages, above). Dropping the packages is a separate,
+later step once the session has been stable for a while; until then
+`ctui-wm-session plasma` is the way back.
+
+Lost for good off KWin: HDR (accepted), XSMP session restore (Zen still
+restores its own tabs; relaunching it at login is an autostart entry),
+xdg-toplevel-drag (Zen's tab tear-out falls back to its older path),
+fifo/commit-timing frame pacing, KWin's effects, screen-reader support.
+
+So the new code for a KDE-free session is: the river WM backend (the one
+real piece, weeks), keybinds for what used to be KDE's shortcuts, a
+logout popup, USB plug-in notes; everything else is done or glue. The
+riskiest step is not code but the wallet migration.
 
 ## Is it within the realm?
 
