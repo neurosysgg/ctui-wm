@@ -1144,6 +1144,68 @@ no previews).
   `--override=env=GOGC` so terminal children don't inherit it. The real
   lever is fewer kitty processes (one worker per kitty). Not acted on.
 
+### Session 38: the user's list (memory, popups, frames, windows)
+
+The six items from session 37's handoff, plus an accident on the way.
+
+- **Accident, and a guard**: `./ctui-wm help` (not a subcommand then)
+  started a second supervisor with the user's config on their live
+  session; stopping it removed `hub.sock`, `DP-1.main.sock` and
+  `host-*.sock`, which the live processes still listened on. Repaired
+  with the user's OK: SIGUSR2 to the live supervisor (a re-exec reopens
+  the hub), the shared widget kitty killed (respawned with its zones).
+  **`DP-1.main.sock` stays gone until the user restarts that zone**
+  (kitty can't re-listen): until then the main zone's tab strip actions,
+  new tabs and `ctui-wm ctl` fail. Fixes: `ctui_wm_hub_alive()` (hub.c)
+  -- a supervisor refuses to start while another's `hub.sock` answers
+  (not on a re-exec); a stray word is a usage error for the supervisor,
+  `help` prints the usage. `tests/hub_test.c`. CLAUDE.md: test
+  supervisors need a scratch `XDG_RUNTIME_DIR` now that ctui-wm is live.
+- **1. GOGC**: every kitty runs `kitten __atexit__` (~20 MB, 12
+  threads). Measured under a kitty in a headless river: `GOGC=20` alone
+  saves ~2 MB, with `GOMAXPROCS=1` ~4 MB and 9 threads. `spawn_in()`
+  (super_zones.c) sets both for `kitten panel` children and adds `-o
+  env=GOGC -o env=GOMAXPROCS` right after `kitten panel` so shells don't
+  inherit them (checked: the helper has them, a shell doesn't); a
+  user's own setting is left alone. Added at spawn rather than in
+  `build_argv` so zone signatures don't change (an upgrade doesn't
+  restart the main zone); each kitty picks it up when it next starts.
+  Headless widgets bench: kitten 19.6 -> 16.0 MB.
+- **2. Slow popups**: timed headless (river + supervisor on a private
+  bus, a hub "show" as the WM sends it, monotonic-ms marks, screenshots
+  polled): show -> launch 120 ms (the switcher's delay), kitty launch
+  13 ms, then **250 ms in `ctui_init()`**: ctui's kitty shm probe read
+  until its timeout even after kitty's reply was in. Fixed in ctui
+  (`ctui_gfx_kitty_apc_complete()`, the probe stops at a complete
+  reply; tests against a pty playing the terminal), ctui `72212d9`. Show -> first frame: ~450 ms -> 158 ms, 120 of them the
+  delay; every popup and every zone start is 250 ms faster. The delay
+  is now `"wm": {"switcher": {"delay": ms}}` (default 120;
+  `tests/switcher_test.c`). A pre-started hidden popup was not needed.
+- **3. Bigger buttons**: the lights are antialiased circles painted in
+  pixels (frame.c `paint_light`: radius 0.4 of min(2 cells, cell
+  height), × − + as strokes in a dark ink on hover) instead of a font's
+  "●"; 2 cells each plus a gap (3-cell slots: hit areas 3 cells wide),
+  title from column 10. titlebar.c keeps the layout and colours
+  (`ctui_wm_rwm_titlebar_light()`), the cells under the lights blank.
+  Checked headless at scale 1 and 1.5 (kitty windows, a Designer
+  dialog).
+- **4. Windows over the main zone**: the WM already does it for a zone
+  with `"windows": true`; the user's DP-1 main zone got it (config
+  backup `config.json.bak-2026-09-25-windows`). Not part of the zone's
+  signature, so a reload doesn't restart the terminal; the WM re-reads
+  it on reload and moves tiled windows there too. HDMI-A-1 has no such
+  zone: windows fill what its top bar and dock leave free.
+- **5. Zen's own decorations**: Zen binds no decoration protocol (checked
+  with WAYLAND_DEBUG in a headless river). River offers
+  `zxdg_decoration_manager_v1`; GTK3 only speaks KDE's
+  `org_kde_kwin_server_decoration` (why it could take KWin's), GTK4
+  neither. So no protocol gets Zen onto our frames. What would work:
+  Zen's `zen.view.experimental-no-window-controls` (its buttons off) +
+  a WM rule drawing our frame on a CSD window anyway (river lets the WM
+  decorate any window). Not built: the user's call.
+- **6. Brightness rows**: the names share one column (the widest name,
+  at most a third), so the bars start together. battery_test.
+
 ## Decisions log
 
 - 2026-09-23: top panel and dock are **separate zones**, not folded
@@ -1428,6 +1490,20 @@ slot, c-µdsp vendored as `c-udsp/` with ballistics added there
 user from test panels on DP-1, installed, and a `viz` added left of the
 tray in both of their top bars. **Phase 9 is done.** Next: whatever the
 user picks (the own-GUI-stack path in STACK.md is parked).
+
+Session 38 (2026-09-25): the user's six items (see "Session 38: the
+user's list"). Done, uncommitted, not installed: GOGC/GOMAXPROCS for
+our kitties, the ctui probe fix (in `../ctui`, uncommitted; build here
+with `make CTUI_DIR=../ctui` until the submodule is bumped), the
+switcher delay knob, pixel traffic lights, aligned brightness rows, the
+second-supervisor guard. The user's config has `"windows": true` on
+DP-1 main. Zen: explained, a frame-anyway rule offered. Committed at
+the user's ask; ctui `72212d9` committed in `../ctui` (not pushed, like
+`25b3552`: the user pushes) and the submodule points at it. The user
+installed and reloaded (a re-exec: zones kept), so the old main kitty
+still has no `DP-1.main.sock` and its tab strip says kitty isn't
+answering: **a restart of the main zone** (`systemctl --user restart
+ctui-wm`, or killing that zone's kitty) fixes it -- the user's call.
 
 Session 37 (2026-09-25): UI refinement + the rain graph + the Alt+Tab
 switcher (see "Session 37: UI refinement, rain graph, Alt+Tab
