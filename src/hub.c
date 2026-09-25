@@ -31,6 +31,21 @@ struct CTUI_WM_HUB {
   CLIENT clients[CTUI_WM_HUB_MAX_CLIENTS];
 };
 
+int ctui_wm_hub_alive(const char *path) {
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  if (strlen(path) >= sizeof addr.sun_path) {
+    return 0;
+  }
+  snprintf(addr.sun_path, sizeof addr.sun_path, "%s", path);
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  if (fd < 0) {
+    return 0;
+  }
+  int alive = connect(fd, (struct sockaddr *)&addr, sizeof addr) == 0;
+  close(fd);
+  return alive;
+}
+
 CTUI_WM_HUB *ctui_wm_hub_open(const char *path, CTUI_WM_HUB_FN fn,
                               void *userdata) {
   struct sockaddr_un addr = {.sun_family = AF_UNIX};

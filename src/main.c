@@ -190,6 +190,10 @@ int main(int argc, char **argv) {
   int preview = 0, ready_fd = -1;
 
   int i = 1;
+  if (i < argc && strcmp(argv[i], "help") == 0) {
+    usage(stdout);
+    return 0;
+  }
   if (i < argc && strcmp(argv[i], "ctl") == 0) {
     return run_ctl(argc - 2, argv + 2);
   }
@@ -272,7 +276,7 @@ int main(int argc, char **argv) {
     } else if (strcmp(mode, "lock") == 0 &&
                strncmp(argv[i], "--ready-fd=", 11) == 0) {
       ready_fd = atoi(argv[i] + 11);
-    } else if (!target && argv[i][0] != '-') {
+    } else if (!target && argv[i][0] != '-' && strcmp(mode, "super") != 0) {
       target = argv[i];
     } else {
       usage(stderr);

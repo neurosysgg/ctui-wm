@@ -53,8 +53,16 @@ make clean && make BUS=basu            # sd-bus from basu, no libsystemd (PLAN.m
 - One zone headless: `ctui/tools/pty_harness.py` only takes a bare
   binary, so wrap the call in a script (`exec ./ctui-wm zone -c ... DP-1/widgets`)
   and pass the script. `dump` renders UTF-8 by column width.
-- Live panels: run the supervisor with a **DP-1-only** config and a
-  scratch `XDG_STATE_HOME`, read zone contents back with
+- ctui-wm is the user's live shell: a second supervisor in the real
+  `$XDG_RUNTIME_DIR` takes over the live one's sockets and removes them
+  on exit (session 38: a stray `./ctui-wm help` did; the kitties can't
+  re-listen, so only restarting them brought the paths back). It now
+  refuses to start while `hub.sock` answers, and an unknown word is a
+  usage error -- still, never run a bare `./ctui-wm [-c ...]` here.
+- Live panels: run the supervisor with a **DP-1-only** config, a
+  scratch `XDG_STATE_HOME` and a scratch short `XDG_RUNTIME_DIR` (with
+  `WAYLAND_DISPLAY` as an absolute path to the real socket), read zone
+  contents back with
   `kitten @ --to unix:$XDG_RUNTIME_DIR/ctui-wm/host-<hash>.sock get-text
   --match var:ctui_wm_zone=DP-1/<zone>` (widget zones live in a shared
   kitty; `ctui-wm check` prints its socket) or, for a terminal / `"shared":
@@ -95,7 +103,7 @@ make clean && make BUS=basu            # sd-bus from basu, no libsystemd (PLAN.m
   [plasma ctui-wm ctui-wm-kwin]` measures whole desktops side by side,
   each headless in a sandbox of its own (~1 min per stack; stock Plasma
   gets the user's panels from copies of their configs).
-- ctui itself: `make test` in `../ctui` (the checkout you change; 259 assertions across 14
+- ctui itself: `make test` in `../ctui` (the checkout you change; 264 assertions across 14
   suites as of 2026-09-25).
 
 ## Shell gotchas (zsh, seen in practice)

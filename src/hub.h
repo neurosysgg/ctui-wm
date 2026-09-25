@@ -25,6 +25,10 @@ typedef struct CTUI_WM_HUB CTUI_WM_HUB;
 typedef void (*CTUI_WM_HUB_FN)(CTUI_WM_HUB *hub, int client,
                                const CTUI_WM_JSON *msg, void *userdata);
 
+/* 1 if something listens on path (another supervisor's hub), 0 for no
+ * socket or a stale one */
+int ctui_wm_hub_alive(const char *path);
+
 /* listens on path (replacing a stale socket); NULL (logged) on failure */
 CTUI_WM_HUB *ctui_wm_hub_open(const char *path, CTUI_WM_HUB_FN fn,
                               void *userdata);

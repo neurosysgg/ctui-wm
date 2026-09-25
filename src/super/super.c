@@ -365,6 +365,15 @@ static CTUI_WM_JSON *handoff_read(int fd) {
 }
 
 int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
+  /* a second supervisor would take over the sockets and state files the
+   * live one's zones use, and remove them on its way out */
+  if (handoff_fd < 0 && ctui_wm_hub_alive(ctui_wm_hub_socket())) {
+    fprintf(stderr,
+            "ctui-wm: a supervisor is already running (%s answers); "
+            "`systemctl --user reload ctui-wm` reloads it\n",
+            ctui_wm_hub_socket());
+    return 1;
+  }
   SUPER sv = {
       .config_path = config_path,
       .verbosity = verbosity,
