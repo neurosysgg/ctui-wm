@@ -3,7 +3,9 @@
 
 #include "rwm.h"
 
+#include "frame.h"
 #include "json.h"
+#include "memory.h"
 #include "rules.h"
 #include "river-layer-shell-v1-client-protocol.h"
 #include "river-window-management-v1-client-protocol.h"
@@ -44,7 +46,10 @@ typedef struct {
   int has_free, removed;
 } OUT;
 
-typedef enum { MODE_TILE, MODE_FLOAT, MODE_FULLSCREEN } MODE;
+typedef CTUI_WM_RWM_MODE MODE;
+#define MODE_TILE CTUI_WM_RWM_MODE_TILE
+#define MODE_FLOAT CTUI_WM_RWM_MODE_FLOAT
+#define MODE_FULLSCREEN CTUI_WM_RWM_MODE_FULLSCREEN
 
 typedef struct WIN WIN;
 struct WIN {
@@ -73,6 +78,19 @@ struct WIN {
   OUT *req_fs_out;
   struct river_seat_v1 *req_move, *req_resize;
   uint32_t req_edges;
+  /* where a window inherited from an earlier WM was: applied once its
+   * output has a name */
+  CTUI_WM_RWM_MEM restore;
+  int restoring;
+  /* its frame (frames.c), and what was done to it since the last manage */
+  CTUI_WM_RWM_FRAME *frame;
+  CTUI_WM_RWM_PART frame_press, frame_click;
+  uint32_t frame_resize; /* a press on the ring: the edges it drags */
+  int frame_double;
+  /* a resize from the left or top: the box it started from, so the
+   * opposite edges stay put whatever size the window takes */
+  uint32_t resize_edges;
+  CTUI_WM_RWM_BOX resize_from;
 };
 
 typedef struct SEAT SEAT;
@@ -145,7 +163,14 @@ struct RWM {
   HUBCMD cmds[RWM_HUB_QUEUE];
   int cmd_count;
   char self_exe[4096];
+  /* where the windows are, for a WM restarted after this one */
+  CTUI_WM_RWM_MEMORY memory;
+  char *mem_saved; /* the file's text as last written */
+  CTUI_WM_RWM_FRAMES *frames; /* NULL: no font */
 };
+
+/* in the WM's cwd, its state dir */
+#define RWM_MEMORY_FILE "windows.json"
 
 static volatile sig_atomic_t quit_flag, reload_flag;
 
@@ -511,6 +536,9 @@ static void win_title(void *d, struct river_window_v1 *o, const char *s) {
   WIN *w = d;
   set_str(&w->title, s);
   w->dirty = 1;
+  if (w->frame) {
+    river_window_manager_v1_manage_dirty(w->rwm->wm);
+  }
 }
 static void win_parent(void *d, struct river_window_v1 *o,
                        struct river_window_v1 *parent) {
@@ -661,8 +689,18 @@ static void win_lower(RWM *r, WIN *w) {
   r->restack = 1;
 }
 
+/* minimized, or a dialog of a minimized window (they go with it) */
+static int win_minimized(const WIN *w) {
+  for (int depth = 0; w && depth < 32; w = w->parent, depth++) {
+    if (w->minimized) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 static int win_visible(const WIN *w) {
-  return !w->closed && !w->minimized;
+  return !w->closed && !win_minimized(w);
 }
 
 static void win_destroy(RWM *r, WIN *w) {
@@ -689,6 +727,7 @@ static void win_destroy(RWM *r, WIN *w) {
     }
   }
   hub_removed(r, w);
+  ctui_wm_rwm_frame_free(w->frame); /* before its window */
   int i = win_index(r, w);
   memmove(&r->wins[i], &r->wins[i + 1],
           (size_t)(r->win_count - 1 - i) * sizeof *r->wins);
@@ -701,13 +740,34 @@ static void win_destroy(RWM *r, WIN *w) {
   free(w);
 }
 
-/* the box a tiled window fills */
+/* w has a frame drawn around it: a title bar over its border */
+static int win_framed(RWM *r, WIN *w) {
+  return r->frames && r->rules.frames && w->ssd && w->mode != MODE_FULLSCREEN;
+}
+
+/* how far a window's frame reaches past its content: above, and on the
+ * other three sides */
+static void win_extents(RWM *r, WIN *w, int *top, int *side) {
+  *top = *side = 0;
+  if (win_framed(r, w)) {
+    *side = r->rules.border;
+    *top = r->rules.border + ctui_wm_rwm_frames_title_h(r->frames);
+  }
+}
+
+/* the box a tiled window's content fills (its frame around it) */
 static CTUI_WM_RWM_BOX tile_box(RWM *r, WIN *w) {
   CTUI_WM_RWM_BOX area = out_area(r, w->out);
   if (w->zone[0]) {
     ctui_wm_rwm_zone_box(r->cfg, w->out->name, w->zone, w->out->box, &area);
   }
-  return ctui_wm_rwm_inset(area, r->rules.padding);
+  CTUI_WM_RWM_BOX b = ctui_wm_rwm_inset(area, r->rules.padding);
+  int top, side;
+  win_extents(r, w, &top, &side);
+  b.x += side, b.y += top;
+  b.w = b.w - 2 * side > 1 ? b.w - 2 * side : 1;
+  b.h = b.h - top - side > 1 ? b.h - top - side : 1;
+  return b;
 }
 
 static void win_float(RWM *r, WIN *w) {
@@ -845,10 +905,60 @@ static void win_first_manage(RWM *r, WIN *w, SEAT *seat) {
     win_tile(w, NULL);
   }
   w->dirty = 1;
+  const CTUI_WM_RWM_MEM *was = ctui_wm_rwm_mem_find(&r->memory, w->ident);
+  if (was) {
+    w->restore = *was;
+    w->restoring = 1;
+  }
   ctui_logf(E_INF, "[CTUI_WM:RIVER] - window %s (%s) on %s: %s\n",
             w->ident ? w->ident : "?", w->app_id ? w->app_id : "",
             w->out ? w->out->name : "-",
             w->mode == MODE_TILE ? "tiled" : "floating");
+}
+
+/* puts an inherited window back where the WM before this one had it, once
+ * its output is known by name; one that's gone leaves it where it is */
+static void win_restore(RWM *r, WIN *w) {
+  const CTUI_WM_RWM_MEM *e = &w->restore;
+  OUT *out = NULL;
+  int unnamed = 0;
+  for (int i = 0; i < r->out_count; i++) {
+    OUT *o = r->outs[i];
+    if (o->removed) {
+      continue;
+    }
+    unnamed |= !o->name[0];
+    if (strcmp(o->name, e->output) == 0) {
+      out = o;
+    }
+  }
+  if (!out && unnamed) {
+    return; /* a wl_output name still on its way */
+  }
+  w->restoring = 0;
+  if (!w->parent && e->parent[0]) {
+    w->parent = win_by_id(r, e->parent);
+    r->restack = 1;
+  }
+  if (!out) {
+    return;
+  }
+  w->out = out;
+  w->dirty = 1;
+  MODE mode = e->mode == MODE_FULLSCREEN ? e->before_fs : e->mode;
+  if (mode == MODE_FLOAT) {
+    w->box = (CTUI_WM_RWM_BOX){out->box.x + e->box.x, out->box.y + e->box.y,
+                               e->box.w, e->box.h};
+    w->center = 0;
+    win_float(r, w);
+  } else {
+    win_tile(w, e->zone);
+  }
+  if (e->mode == MODE_FULLSCREEN) {
+    win_fullscreen(w, out);
+  }
+  ctui_logf(E_INF, "[CTUI_WM:RIVER] - window %s back on %s\n", w->ident,
+            out->name);
 }
 
 /* what the window asked for since the last manage */
@@ -892,6 +1002,8 @@ static void op_start(SEAT *s, WIN *w, OP op, uint32_t edges) {
   s->op_edges = edges;
   if (op == OP_RESIZE) {
     river_window_v1_inform_resize_start(w->obj);
+    w->resize_edges = edges;
+    w->resize_from = w->box;
   }
   river_seat_v1_op_start_pointer(s->obj);
 }
@@ -904,6 +1016,7 @@ static void op_manage(SEAT *s) {
   if (s->op_release) {
     if (s->op == OP_RESIZE) {
       river_window_v1_inform_resize_end(w->obj);
+      w->resize_edges = 0;
     }
     river_seat_v1_op_end(s->obj);
     s->op = OP_NONE;
@@ -1038,6 +1151,10 @@ static const struct river_xkb_binding_v1_listener BINDING = {
 
 static void pbind_pressed(void *d, struct river_pointer_binding_v1 *o) {
   SEAT *s = d;
+  /* a Super+drag is not a Super tap */
+  for (int i = 0; i < s->bind_count; i++) {
+    s->binds[i].armed = 0;
+  }
   if (o == s->move_btn) {
     s->move_pressed = 1;
   } else {
@@ -1350,6 +1467,134 @@ static void hub_commands(RWM *r, SEAT *seat) {
   r->cmd_count = 0;
 }
 
+/* fills its area, or floats again */
+static void win_toggle_max(RWM *r, WIN *w) {
+  if (w->mode == MODE_TILE) {
+    win_float(r, w);
+  } else if (w->mode == MODE_FLOAT) {
+    win_tile(w, NULL);
+  }
+}
+
+/* what the pointer did to w's frame since the last manage */
+static void win_frame_input(RWM *r, WIN *w, SEAT *seat) {
+  CTUI_WM_RWM_PART press = w->frame_press, click = w->frame_click;
+  uint32_t resize = w->frame_resize;
+  w->frame_press = w->frame_click = CTUI_WM_RWM_PART_NONE;
+  w->frame_resize = 0;
+  if (!seat) {
+    return;
+  }
+  if (press != CTUI_WM_RWM_PART_NONE || resize) {
+    seat->interacted = w; /* focused and raised in seat_manage */
+  }
+  if (press == CTUI_WM_RWM_PART_TITLE && w->frame_double) {
+    win_toggle_max(r, w);
+  } else if (press == CTUI_WM_RWM_PART_TITLE) {
+    op_start(seat, w, OP_MOVE, 0);
+  } else if (resize) {
+    op_start(seat, w, OP_RESIZE, resize);
+  }
+  switch (click) {
+  case CTUI_WM_RWM_PART_MINIMIZE:
+    w->minimized = 1;
+    w->dirty = 1;
+    if (seat->focused == w) {
+      seat->focused = NULL;
+    }
+    if (seat->interacted == w) {
+      seat->interacted = NULL;
+    }
+    break;
+  case CTUI_WM_RWM_PART_MAXIMIZE:
+    win_toggle_max(r, w);
+    break;
+  case CTUI_WM_RWM_PART_CLOSE:
+    river_window_v1_close(w->obj);
+    break;
+  default:
+    break;
+  }
+}
+
+/* the frames' callbacks: remembered for the next manage */
+static void frame_pressed(void *ctx, void *win, CTUI_WM_RWM_PART part,
+                          uint32_t edges, int double_click) {
+  RWM *r = ctx;
+  WIN *w = win;
+  if (part == CTUI_WM_RWM_PART_NONE) {
+    w->frame_resize = edges;
+  } else {
+    w->frame_press = part;
+    w->frame_double = double_click;
+  }
+  river_window_manager_v1_manage_dirty(r->wm);
+}
+
+static void frame_clicked(void *ctx, void *win, CTUI_WM_RWM_PART part) {
+  RWM *r = ctx;
+  WIN *w = win;
+  w->frame_click = part;
+  river_window_manager_v1_manage_dirty(r->wm);
+}
+
+/* writes where the windows are when that changed (not mid-drag) */
+static void memory_save(RWM *r) {
+  if (!r->memory.instance[0]) {
+    return;
+  }
+  for (int i = 0; i < r->seat_count; i++) {
+    if (r->seats[i]->op != OP_NONE) {
+      return;
+    }
+  }
+  CTUI_WM_RWM_MEMORY m = {0};
+  memcpy(m.instance, r->memory.instance, sizeof m.instance);
+  for (int i = 0; i < r->win_count; i++) {
+    WIN *w = r->wins[i];
+    if (!w->ident || w->closed || w->is_new) {
+      continue;
+    }
+    if (w->restoring || !w->out || !w->out->name[0]) {
+      /* not placed by this WM yet: what the last one knew */
+      const CTUI_WM_RWM_MEM *was = w->restoring
+                                       ? &w->restore
+                                       : ctui_wm_rwm_mem_find(&r->memory,
+                                                              w->ident);
+      if (was) {
+        ctui_wm_rwm_mem_add(&m, was);
+      }
+      continue;
+    }
+    CTUI_WM_RWM_MEM e = {0};
+    snprintf(e.id, sizeof e.id, "%s", w->ident);
+    snprintf(e.output, sizeof e.output, "%s", w->out->name);
+    e.mode = w->mode;
+    e.before_fs = w->mode == MODE_FULLSCREEN ? w->before_fs : w->mode;
+    snprintf(e.zone, sizeof e.zone, "%s", w->zone);
+    if (w->parent && w->parent->ident) {
+      snprintf(e.parent, sizeof e.parent, "%s", w->parent->ident);
+    }
+    if (e.before_fs == MODE_FLOAT) {
+      e.box = (CTUI_WM_RWM_BOX){w->box.x - w->out->box.x,
+                                w->box.y - w->out->box.y, w->box.w, w->box.h};
+    }
+    ctui_wm_rwm_mem_add(&m, &e);
+  }
+  char *json = ctui_wm_rwm_mem_json(&m);
+  if (json && (!r->mem_saved || strcmp(json, r->mem_saved) != 0)) {
+    if (ctui_wm_rwm_mem_save(RWM_MEMORY_FILE, json) != 0) {
+      ctui_logf(E_WRN, "[CTUI_WM:RIVER] - can't write %s\n", RWM_MEMORY_FILE);
+    }
+    free(r->mem_saved);
+    r->mem_saved = json;
+    json = NULL;
+  }
+  free(json);
+  ctui_wm_rwm_mem_clear(&r->memory);
+  r->memory = m;
+}
+
 static void wm_manage_start(void *d, struct river_window_manager_v1 *m) {
   (void)m;
   RWM *r = d;
@@ -1408,6 +1653,9 @@ static void wm_manage_start(void *d, struct river_window_manager_v1 *m) {
     if (!w->out) {
       w->out = out_at(r, 0, 0);
     }
+    if (w->restoring) {
+      win_restore(r, w);
+    }
     win_requests(r, w);
     if (w->req_move || w->req_resize) {
       SEAT *s = river_seat_v1_get_user_data(w->req_move ? w->req_move
@@ -1415,6 +1663,7 @@ static void wm_manage_start(void *d, struct river_window_manager_v1 *m) {
       op_start(s, w, w->req_move ? OP_MOVE : OP_RESIZE, w->req_edges);
       w->req_move = w->req_resize = NULL;
     }
+    win_frame_input(r, w, seat);
   }
   hub_commands(r, seat);
   for (int i = 0; i < r->seat_count; i++) {
@@ -1429,10 +1678,11 @@ static void wm_manage_start(void *d, struct river_window_manager_v1 *m) {
   r->managed = 1;
   river_window_manager_v1_manage_finish(r->wm);
   hub_report(r, seat);
+  memory_save(r);
 }
 
 static void win_render(RWM *r, WIN *w, int focused) {
-  int show = !w->minimized;
+  int show = !win_minimized(w);
   if (show != w->shown) {
     if (show) {
       river_window_v1_show(w->obj);
@@ -1442,8 +1692,13 @@ static void win_render(RWM *r, WIN *w, int focused) {
     w->shown = show;
   }
   if (!show || !w->out || w->mode == MODE_FULLSCREEN || w->w <= 0) {
+    if (w->frame) {
+      ctui_wm_rwm_frame_render(w->frame, 0, 0, 0, 0, NULL);
+    }
     return;
   }
+  int top, side;
+  win_extents(r, w, &top, &side);
   int x, y;
   if (w->mode == MODE_TILE) {
     CTUI_WM_RWM_BOX b = tile_box(r, w);
@@ -1456,9 +1711,18 @@ static void win_render(RWM *r, WIN *w, int focused) {
                                                        w->parent->w,
                                                        w->parent->h}
                                    : out_area(r, w->out);
-      CTUI_WM_RWM_BOX c = ctui_wm_rwm_center(within, w->w, w->h);
-      w->box.x = c.x, w->box.y = c.y;
+      /* the frame centered, and kept on screen */
+      CTUI_WM_RWM_BOX c =
+          ctui_wm_rwm_center(within, w->w + 2 * side, w->h + top + side);
+      w->box.x = c.x + side, w->box.y = c.y + top;
       w->center = 0;
+    }
+    /* resizing from the left or top: the right or bottom edge stays */
+    if (w->resize_edges & RIVER_WINDOW_V1_EDGES_LEFT) {
+      w->box.x = w->resize_from.x + w->resize_from.w - w->w;
+    }
+    if (w->resize_edges & RIVER_WINDOW_V1_EDGES_TOP) {
+      w->box.y = w->resize_from.y + w->resize_from.h - w->h;
     }
     w->box.w = w->w, w->box.h = w->h;
     x = w->box.x, y = w->box.y;
@@ -1477,6 +1741,23 @@ static void win_render(RWM *r, WIN *w, int focused) {
             RIVER_WINDOW_V1_EDGES_LEFT | RIVER_WINDOW_V1_EDGES_RIGHT,
         r->rules.border, c[0] * 0x01010101u, c[1] * 0x01010101u,
         c[2] * 0x01010101u, c[3] * 0x01010101u);
+  }
+  if (win_framed(r, w) && !w->frame) {
+    w->frame = ctui_wm_rwm_frame_new(r->frames, w->obj, w);
+  }
+  if (w->frame) {
+    int fixed = w->max_w > 0 && w->max_h > 0 && w->min_w == w->max_w &&
+                w->min_h == w->max_h;
+    CTUI_WM_RWM_TITLEBAR bar = {
+        .title = w->title ? w->title : (w->app_id ? w->app_id : ""),
+        .buttons = w->parent ? CTUI_WM_RWM_BTN_CLOSE
+                   : fixed   ? CTUI_WM_RWM_BTN_MINIMIZE | CTUI_WM_RWM_BTN_CLOSE
+                             : CTUI_WM_RWM_BTN_ALL,
+        .maximized = w->mode == MODE_TILE,
+    };
+    memcpy(bar.bg, focused ? r->rules.active : r->rules.inactive, 3);
+    ctui_wm_rwm_frame_render(w->frame, win_framed(r, w), w->w, w->h,
+                             r->rules.border, &bar);
   }
 }
 
@@ -1550,6 +1831,9 @@ static void reg_global(void *d, struct wl_registry *reg, uint32_t name,
     g->name = name;
     g->version = version;
     snprintf(g->iface, sizeof g->iface, "%s", iface);
+  }
+  if (r->frames) {
+    ctui_wm_rwm_frames_global(r->frames, reg, name, iface, version);
   }
   if (strcmp(iface, river_window_manager_v1_interface.name) == 0 &&
       version >= 4) {
@@ -1628,6 +1912,12 @@ int ctui_wm_rwm_main(const CTUI_WM_CONFIG *cfg, const char *config_path) {
     fprintf(stderr, "ctui-wm wm: no Wayland compositor\n");
     return 1;
   }
+  static const CTUI_WM_RWM_FRAME_CB FRAME_CB = {.press = frame_pressed,
+                                                .click = frame_clicked};
+  r->frames = ctui_wm_rwm_frames_new(r->display, &FRAME_CB, r);
+  if (!r->frames) {
+    ctui_logf(E_WRN, "[CTUI_WM:RIVER] - no font: windows get no frames\n");
+  }
   r->registry = wl_display_get_registry(r->display);
   wl_registry_add_listener(r->registry, &REGISTRY, r);
   wl_display_roundtrip(r->display);
@@ -1638,6 +1928,10 @@ int ctui_wm_rwm_main(const CTUI_WM_CONFIG *cfg, const char *config_path) {
     return 1;
   }
   river_window_manager_v1_add_listener(r->wm, &WM, r);
+  char instance[64];
+  ctui_wm_rwm_instance(wl_display_get_fd(r->display), instance,
+                       sizeof instance);
+  ctui_wm_rwm_mem_load(RWM_MEMORY_FILE, instance, &r->memory);
 
   struct sigaction sa = {.sa_handler = on_signal};
   sigemptyset(&sa.sa_mask);
@@ -1709,8 +2003,15 @@ int ctui_wm_rwm_main(const CTUI_WM_CONFIG *cfg, const char *config_path) {
 done:
   ctui_logf(E_INF, "[CTUI_WM:RIVER] - window manager down\n");
   hub_close(r);
+  for (int i = 0; i < r->win_count; i++) {
+    ctui_wm_rwm_frame_free(r->wins[i]->frame);
+    r->wins[i]->frame = NULL;
+  }
+  ctui_wm_rwm_frames_free(r->frames);
   wl_display_disconnect(r->display);
   ctui_wm_rwm_rules_free(&r->rules);
+  ctui_wm_rwm_mem_clear(&r->memory);
+  free(r->mem_saved);
   if (r->own_cfg) {
     ctui_wm_config_free(r->own_cfg);
   }

@@ -172,6 +172,7 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
                            char *err, size_t err_cap) {
   memset(out, 0, sizeof *out);
   out->border = 2;
+  out->frames = 1;
   parse_rgb("#88c0d0", out->active);
   parse_rgb("#3b4252", out->inactive);
   for (size_t i = 0; i < sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS; i++) {
@@ -183,6 +184,7 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
   }
   out->border = (int)ctui_wm_json_num(ctui_wm_json_get(wm, "border"), 2);
   out->padding = (int)ctui_wm_json_num(ctui_wm_json_get(wm, "padding"), 0);
+  out->frames = ctui_wm_json_bool(ctui_wm_json_get(wm, "frames"), 1);
   if (out->border < 0 || out->padding < 0) {
     snprintf(err, err_cap, "\"wm\": \"border\" and \"padding\" are px >= 0");
     return -1;

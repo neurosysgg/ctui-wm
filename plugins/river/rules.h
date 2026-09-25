@@ -47,6 +47,7 @@ typedef struct {
   int border;                    /* px, 0 = none */
   uint8_t active[4], inactive[4]; /* RGBA */
   int padding;                   /* px around a window filling its area */
+  int frames; /* title bars on windows that leave decorations to the WM */
 } CTUI_WM_RWM_RULES;
 
 typedef struct {

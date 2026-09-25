@@ -2,13 +2,17 @@
  * (plugins/river/rules.c): key specs, actions, the "wm" config over the
  * default keys, where windows go (a "windows" zone, the free area, the
  * output), centering and float sizes; plus the config's side ("windows"
- * zones, the "river" backend, "wm"). The Wayland side (rwm.c) runs against
+ * zones, the "river" backend, "wm"); and the window memory a restarted WM
+ * reads (plugins/river/memory.c); the frames' title bar (titlebar.c). The
+ * Wayland side (rwm.c) runs against
  * a real river nested in a headless sway (see PLAN.md). */
 /* mkdtemp() is POSIX, not C11 */
 #define _GNU_SOURCE
 
 #include "config.h"
+#include "memory.h"
 #include "rules.h"
+#include "titlebar.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -16,6 +20,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 static char g_dir[] = "/tmp/ctui-wm-rwm-XXXXXX";
@@ -225,6 +231,151 @@ static void test_geometry(void) {
   CTUI_TEST_ASSERT(w == 700 && h == 300, "within the window's min/max");
 }
 
+static void test_memory(void) {
+  CTUI_WM_RWM_MEMORY m = {0};
+  snprintf(m.instance, sizeof m.instance, "%s", "42:1000");
+  ctui_wm_rwm_mem_add(&m, &(CTUI_WM_RWM_MEM){.id = "a1",
+                                             .output = "HDMI-A-1",
+                                             .mode = CTUI_WM_RWM_MODE_FULLSCREEN,
+                                             .before_fs = CTUI_WM_RWM_MODE_TILE,
+                                             .zone = "main"});
+  ctui_wm_rwm_mem_add(&m, &(CTUI_WM_RWM_MEM){.id = "b\"2",
+                                             .output = "DP-1",
+                                             .mode = CTUI_WM_RWM_MODE_FLOAT,
+                                             .before_fs = CTUI_WM_RWM_MODE_FLOAT,
+                                             .box = {10, -5, 640, 480},
+                                             .parent = "a1"});
+  char *json = ctui_wm_rwm_mem_json(&m);
+  char path[128];
+  snprintf(path, sizeof path, "%s/windows.json", g_dir);
+  CTUI_TEST_ASSERT(ctui_wm_rwm_mem_save(path, json) == 0, "memory written");
+  CTUI_WM_RWM_MEMORY back = {0};
+  ctui_wm_rwm_mem_load(path, "42:1000", &back);
+  const CTUI_WM_RWM_MEM *a = ctui_wm_rwm_mem_find(&back, "a1");
+  const CTUI_WM_RWM_MEM *b = ctui_wm_rwm_mem_find(&back, "b\"2");
+  CTUI_TEST_ASSERT(back.count == 2 && a && b, "both windows read back");
+  CTUI_TEST_ASSERT(a && strcmp(a->output, "HDMI-A-1") == 0 &&
+                       a->mode == CTUI_WM_RWM_MODE_FULLSCREEN &&
+                       a->before_fs == CTUI_WM_RWM_MODE_TILE &&
+                       strcmp(a->zone, "main") == 0,
+                   "fullscreen over a tiled zone");
+  CTUI_TEST_ASSERT(b && b->mode == CTUI_WM_RWM_MODE_FLOAT && b->box.x == 10 &&
+                       b->box.y == -5 && b->box.w == 640 && b->box.h == 480 &&
+                       strcmp(b->parent, "a1") == 0,
+                   "floating box, relative to its output; its parent");
+  CTUI_TEST_ASSERT(!ctui_wm_rwm_mem_find(&back, "c3"), "unknown id: none");
+  ctui_wm_rwm_mem_clear(&back);
+  ctui_wm_rwm_mem_load(path, "42:2000", &back);
+  CTUI_TEST_ASSERT(back.count == 0, "another river's memory is ignored");
+  ctui_wm_rwm_mem_clear(&back);
+  ctui_wm_rwm_mem_load(path, "", &back);
+  CTUI_TEST_ASSERT(back.count == 0, "no instance known: nothing");
+  ctui_wm_rwm_mem_clear(&back);
+  snprintf(path, sizeof path, "%s/missing.json", g_dir);
+  ctui_wm_rwm_mem_load(path, "42:1000", &back);
+  CTUI_TEST_ASSERT(back.count == 0, "no file: empty");
+  ctui_wm_rwm_mem_parse("{\"instance\":\"42:1000\",\"windows\":["
+                        "{\"id\":\"x\",\"mode\":\"float\",\"box\":[0,0,0,0]},"
+                        "{\"mode\":\"tile\"}, 7]}",
+                        "42:1000", &back);
+  CTUI_TEST_ASSERT(back.count == 1 &&
+                       back.items[0].mode == CTUI_WM_RWM_MODE_TILE,
+                   "a float without a size tiles; entries without an id skip");
+  ctui_wm_rwm_mem_clear(&back);
+  ctui_wm_rwm_mem_parse("not json", "42:1000", &back);
+  CTUI_TEST_ASSERT(back.count == 0, "a bad file: empty");
+  ctui_wm_rwm_mem_clear(&back);
+  free(json);
+  ctui_wm_rwm_mem_clear(&m);
+
+  int sv[2];
+  char inst[64];
+  CTUI_TEST_ASSERT(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0 &&
+                       ctui_wm_rwm_instance(sv[0], inst, sizeof inst) == 0,
+                   "the peer's instance");
+  char want[32];
+  snprintf(want, sizeof want, "%d:", (int)getpid());
+  CTUI_TEST_ASSERT(strncmp(inst, want, strlen(want)) == 0 &&
+                       strlen(inst) > strlen(want),
+                   "pid:starttime");
+  close(sv[0]);
+  close(sv[1]);
+}
+
+static void row_text(const CTUI_SCREEN *s, char *out, size_t cap) {
+  size_t n = 0;
+  for (int x = 0; x < s->cols && n + 5 < cap; x++) {
+    uint32_t cp = s->cells[x].ch;
+    if (cp != CTUI_CELL_CONT) {
+      n += (size_t)ctui_utf8_encode(cp, out + n);
+    }
+  }
+  out[n] = '\0';
+}
+
+static void test_titlebar(void) {
+  CTUI_TEST_ASSERT(ctui_wm_rwm_titlebar_hit(20, CTUI_WM_RWM_BTN_ALL, 19) ==
+                           CTUI_WM_RWM_PART_CLOSE &&
+                       ctui_wm_rwm_titlebar_hit(20, CTUI_WM_RWM_BTN_ALL, 17) ==
+                           CTUI_WM_RWM_PART_CLOSE &&
+                       ctui_wm_rwm_titlebar_hit(20, CTUI_WM_RWM_BTN_ALL, 16) ==
+                           CTUI_WM_RWM_PART_MAXIMIZE &&
+                       ctui_wm_rwm_titlebar_hit(20, CTUI_WM_RWM_BTN_ALL, 13) ==
+                           CTUI_WM_RWM_PART_MINIMIZE &&
+                       ctui_wm_rwm_titlebar_hit(20, CTUI_WM_RWM_BTN_ALL, 10) ==
+                           CTUI_WM_RWM_PART_TITLE,
+                   "buttons from the right: close, maximize, minimize");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_titlebar_hit(20, CTUI_WM_RWM_BTN_CLOSE, 16) ==
+                           CTUI_WM_RWM_PART_TITLE &&
+                       ctui_wm_rwm_titlebar_hit(20, CTUI_WM_RWM_BTN_CLOSE, 18) ==
+                           CTUI_WM_RWM_PART_CLOSE,
+                   "close alone (a dialog)");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_titlebar_hit(20, CTUI_WM_RWM_BTN_ALL, 20) ==
+                           CTUI_WM_RWM_PART_NONE &&
+                       ctui_wm_rwm_titlebar_hit(20, CTUI_WM_RWM_BTN_ALL, -1) ==
+                           CTUI_WM_RWM_PART_NONE,
+                   "outside the bar: nothing");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_titlebar_hit(4, CTUI_WM_RWM_BTN_ALL, 1) ==
+                       CTUI_WM_RWM_PART_CLOSE,
+                   "too narrow: the buttons that fit, close first");
+
+  CTUI_SCREEN *s = ctui_screen_create(1, 24);
+  char text[256];
+  CTUI_WM_RWM_TITLEBAR bar = {.title = "Files",
+                              .buttons = CTUI_WM_RWM_BTN_ALL,
+                              .bg = {0x3b, 0x42, 0x52}};
+  ctui_wm_rwm_titlebar_render(s, &bar);
+  row_text(s, text, sizeof text);
+  CTUI_TEST_ASSERT(strcmp(text, " Files          ─  □  ✕ ") == 0,
+                   "title left, buttons right");
+  CTUI_TEST_ASSERT(s->cells[0].color_mode == CTUI_COLOR_MODE_RGB &&
+                       s->cells[0].bg_r == 0x3b && s->cells[1].fg_r > 0xc0,
+                   "the frame colour, light text on a dark one");
+  bar.bg[0] = bar.bg[1] = bar.bg[2] = 0xe0;
+  bar.maximized = 1;
+  bar.hover = CTUI_WM_RWM_PART_CLOSE;
+  ctui_wm_rwm_titlebar_render(s, &bar);
+  row_text(s, text, sizeof text);
+  CTUI_TEST_ASSERT(strstr(text, "▣") != NULL, "filling its area: ▣");
+  CTUI_TEST_ASSERT(s->cells[1].fg_r < 0x40, "dark text on a light frame");
+  CTUI_TEST_ASSERT(s->cells[22].bg_r > s->cells[22].bg_g,
+                   "close lit red under the pointer");
+  CTUI_TEST_ASSERT(s->cells[19].bg_r == 0xe0,
+                   "the other buttons stay unlit");
+  bar.hover = CTUI_WM_RWM_PART_NONE;
+  bar.title = "a very long window title indeed";
+  ctui_wm_rwm_titlebar_render(s, &bar);
+  row_text(s, text, sizeof text);
+  CTUI_TEST_ASSERT(strcmp(text, " a very long …  ─  ▣  ✕ ") == 0,
+                   "a long title cut with … before the buttons");
+  bar.title = "日本語のタイトル";
+  ctui_wm_rwm_titlebar_render(s, &bar);
+  row_text(s, text, sizeof text);
+  CTUI_TEST_ASSERT(strncmp(text, " 日本語のタ", strlen(" 日本語のタ")) == 0,
+                   "wide characters take two cells");
+  ctui_screen_free(s);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   if (!mkdtemp(g_dir)) {
@@ -236,6 +387,8 @@ int main(void) {
   test_rules();
   test_area();
   test_geometry();
+  test_memory();
+  test_titlebar();
   char cmd[160];
   snprintf(cmd, sizeof cmd, "rm -rf %s", g_dir);
   if (system(cmd) != 0) {

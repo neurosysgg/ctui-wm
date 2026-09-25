@@ -27,10 +27,13 @@ VIZ_LIBS = $(shell pkg-config --libs $(VIZ_PKGS))
 UDSP_SRC = $(wildcard $(UDSP_DIR)/src/*.c)
 
 # the river plugin (plugins/river/): ctui-wm as river 0.4's window manager
-# (`ctui-wm wm`); xkbcommon names its keys. river's protocols come with
-# river (river-protocols.pc), vendored in protocols/ for building without it.
-RIVER_CFLAGS = -Iplugins/river $(shell pkg-config --cflags xkbcommon)
-RIVER_LIBS = $(shell pkg-config --libs xkbcommon)
+# (`ctui-wm wm`); xkbcommon names its keys, and its window frames are
+# drawn with the lock plugin's raster.c (freetype/fontconfig: in the WM
+# process only). river's protocols come with river (river-protocols.pc),
+# vendored in protocols/ for building without it.
+RIVER_PKGS = freetype2 fontconfig xkbcommon
+RIVER_CFLAGS = -Iplugins/river -Iplugins/lock $(shell pkg-config --cflags $(RIVER_PKGS))
+RIVER_LIBS = $(shell pkg-config --libs $(RIVER_PKGS))
 UDSP_HDR = $(wildcard $(UDSP_DIR)/src/*.h)
 
 # sd-bus: libsystemd, or `make BUS=basu` for basu (sd-bus without systemd,
@@ -62,7 +65,10 @@ LOCK_XML = $(WL_PROTOCOLS)/staging/ext-session-lock/ext-session-lock-v1.xml \
 	$(WL_PROTOCOLS)/staging/fractional-scale/fractional-scale-v1.xml \
 	$(WL_PROTOCOLS)/stable/viewporter/viewporter.xml
 RIVER_XML = protocols/river-window-management-v1.xml \
-	protocols/river-xkb-bindings-v1.xml protocols/river-layer-shell-v1.xml
+	protocols/river-xkb-bindings-v1.xml protocols/river-layer-shell-v1.xml \
+	$(WL_PROTOCOLS)/staging/single-pixel-buffer/single-pixel-buffer-v1.xml \
+	$(WL_PROTOCOLS)/staging/cursor-shape/cursor-shape-v1.xml \
+	$(WL_PROTOCOLS)/stable/tablet/tablet-v2.xml
 WL_NAMES = $(basename $(notdir $(WL_XML)))
 LOCK_NAMES = $(basename $(notdir $(LOCK_XML)))
 RIVER_NAMES = $(basename $(notdir $(RIVER_XML)))
@@ -71,7 +77,7 @@ LOCK_GEN_C = $(patsubst %,gen/%-protocol.c,$(LOCK_NAMES))
 RIVER_GEN_C = $(patsubst %,gen/%-protocol.c,$(RIVER_NAMES))
 GEN = $(patsubst %,gen/%-client-protocol.h,$(WL_NAMES) $(LOCK_NAMES) \
 	$(RIVER_NAMES)) $(GEN_C) $(LOCK_GEN_C) $(RIVER_GEN_C)
-vpath %.xml $(dir $(WL_XML) $(LOCK_XML))
+vpath %.xml $(dir $(WL_XML) $(LOCK_XML) $(RIVER_XML))
 
 gen/%-client-protocol.h: %.xml
 	@mkdir -p gen
@@ -112,9 +118,14 @@ plugins/viz.so: $(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(WM_HDR) $(CTUI_H
 RIVER_SRC = $(wildcard plugins/river/*.c)
 RIVER_HDR = $(wildcard plugins/river/*.h)
 
-plugins/river.so: $(RIVER_SRC) $(RIVER_HDR) $(WM_HDR) $(CTUI_HDR) $(GEN)
+# the frames' fractional scale + viewporter glue comes from the lock's
+RIVER_SHARED = plugins/lock/raster.c gen/fractional-scale-v1-protocol.c \
+	gen/viewporter-protocol.c
+
+plugins/river.so: $(RIVER_SRC) $(RIVER_HDR) $(WM_HDR) $(CTUI_HDR) $(GEN) \
+		plugins/lock/raster.h $(RIVER_SHARED)
 	$(CC) $(CFLAGS) $(RIVER_CFLAGS) -fPIC -shared -Wl,-Bsymbolic -o $@ \
-		$(RIVER_SRC) $(RIVER_GEN_C) $(RIVER_LIBS) -lwayland-client
+		$(RIVER_SRC) $(RIVER_SHARED) $(RIVER_GEN_C) $(RIVER_LIBS) -lwayland-client
 
 # tests/*.c against every source but main.c and the plugins' vtables (the
 # plugins' code linked in directly), with ctui's test driver

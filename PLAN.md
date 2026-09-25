@@ -19,7 +19,7 @@ vs. DESIGN.md" at the bottom.
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
 | 8 de-KDE | **done** (sessions 22-30, 2026-09-24/25): in-place upgrades (re-exec keeping every zone), outputs over Wayland + hotplug, own icon lookup, logind sleep block, automount, OSD triggers; agents (NM secrets, bluez pairing, polkit) behind a shared prompt popup; the window list's kwin|wlr backend seam + sway placement; idle handling, session startup, portal/theming notes; `make BUS=basu`; the smaller swaps (`ctui-wm open`, brightness without powerdevil, notes over DBus); **a lock screen of our own** (`ctui-wm lock`, ext-session-lock, PAM) as the first **plugin**. Phase bench headless (`memprobe bench --headless`): no regression. See "Phase 8: wrap-up" |
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
-| 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. Not installed; river itself not installed (run from an unpacked package). See "Phase 10: ctui-wm as river's window manager (session 33)" |
+| 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. Not installed; river itself not installed (run from an unpacked package). See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames") |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -916,10 +916,10 @@ river (`pacman -S river`) for stage 0 in a fresh session.
   (river has fractional scale; Xwayland apps blur), Steam + a game
   (fullscreen, tearing via `set_presentation_mode`), OBS/portal-wlr, Zen.
   Output config: river has none of its own -> wlr-randr/kanshi in init.
-- Frames (title bars) as decoration surfaces drawn with `raster.c`; until
-  then SSD windows have only the border.
-- Per-window memory across WM restarts (floating geometry is lost: every
-  inherited window re-tiles). Could ride the supervisor's store too.
+- ~~Frames (title bars)~~ done in session 35 (see "Session 35: river
+  findings, frames").
+- ~~Per-window memory across WM restarts~~ done in session 35
+  (`windows.json`).
 - Keyboard layout/repeat (river-xkb-config), libinput settings, cursor
   theme via `XCURSOR_*` only; output presentation mode for games.
 - Multiple seats: only the first gets hub-driven focus.
@@ -974,6 +974,81 @@ drag neutralised):
   backdrop line followed without a restart. Found on the way: the
   backdrop's lines sit ~2 px right on DP-1 (kitty centres its cell grid,
   2556 of 2560 px), pre-existing. Suite: 1126.
+
+### Session 35: river findings, frames
+
+The user's findings from living in river (their words, abridged): the 4K's
+bottom pixel row "sticky"; OBS and System Monitor without window controls,
+not movable (System Monitor not resizable either); Steam not movable or
+resizable; the last session's reload moved Zen off HDMI-A-1 and it needed
+a restart to fullscreen there again; Super+drag opened the launcher on
+release. Causes and fixes:
+
+- **Seam**: river rounds the scale to 1/120 and truncates the logical
+  size (`Output.zig`): 2160/1.45 = 1489.66 -> 1489 px covers 2159.05
+  physical rows; nothing ever draws the last one (river/wlroots damage),
+  so it keeps stale pixels (the right column too: 2648.3). The user
+  picked **scale 1.5** (2560x1440 logical, like DP-1): `~/.config/river/init`
+  changed (with a comment why) and applied live with wlr-randr. Their
+  HDMI-A-1 zones are all edge-anchored, nothing to adjust.
+  Documented in compositors.md.
+- **Super+drag -> launcher**: the Super tap was only cancelled by another
+  key (`stop_repeat`); a pointer binding press now disarms the seat's
+  taps.
+- **Zen moved**: a restarted WM (re-exec/upgrade/crash) got every window
+  as new and put it on the monitor under the pointer, re-tiled; Zen's
+  fullscreen/maximize then went to DP-1. Now `plugins/river/memory.c`:
+  the WM writes `windows.json` in its state dir (`~/.local/state/ctui-wm/wm/`)
+  after each manage when something changed (not mid-drag): per river
+  window identifier its output, mode (tile/float/fullscreen), the mode
+  under fullscreen, zone, floating box relative to the output, parent.
+  Scoped to river's instance ("pid:starttime" of the Wayland socket's
+  peer, SO_PEERCRED): identifiers are only unique within one river. A
+  new WM restores each inherited window once its output has a name (the
+  wl_output name comes a roundtrip late: first manage has "on :"), and
+  relinks its parent (river re-sent the dialog's parent as null to a new
+  WM: a river ordering quirk, not chased).
+- **No window controls**: those Qt apps prefer SSD, and our SSD was a
+  2 px border. The user chose **simple frames of our own** over Qt's
+  fallback CSD. `plugins/river/titlebar.c` (compositor-free: one row of
+  cells, title left with …, buttons ─ □/▣ ✕ 3 cells each, colour = the
+  border colour, text dark/light by luma, hover lit, close red) and
+  `plugins/river/frame.c` (Wayland side): a title bar as
+  `get_decoration_above` at (-border, -border - title_h), drawn with the
+  lock plugin's `raster.c` in kitty's font (title_h = cell height + 6 at
+  scale 1), fractional scale + viewporter for crisp text; an invisible
+  resize ring as `get_decoration_below` (a transparent single-pixel
+  buffer stretched by the viewport, 6 px around the frame, corners 16 px
+  along the edges), cursor shapes via cursor-shape-v1; the WM's own
+  wl_seat pointer (river routes pointer input on decorations to the WM:
+  they're in the window's scene tree). Presses/clicks go back to rwm.c
+  through callbacks and act in the next manage: title drag = move op,
+  double-click = maximize/float, ring drag = resize op with its edges,
+  buttons act on release over the same button. Dialogs get ✕ only,
+  fixed-size windows ─ ✕. Tiled windows' content box is the tile less the
+  frame; floating ones are centered frame included. Resizing from the
+  left/top now keeps the right/bottom edge (was wrong for CSD resizes
+  too). Minimizing a window hides its dialogs (`win_minimized` walks up
+  the parents). `"wm": {"frames": false}` turns frames off. Commits
+  during a render sequence use `sync_next_commit`; hover redraws commit
+  on their own.
+  river.so now links freetype/fontconfig (plus raster.c and the lock's
+  fractional-scale/viewporter glue); only the WM process loads it.
+- **Steam**: X11. river 0.4.8's `XwaylandWindow.zig` has no
+  request_move/request_resize handlers at all, so X11 apps can't move or
+  resize themselves; its decorations hint is prefers_csd (no frame).
+  Super+drag/right-drag work. Documented.
+- Verified in a headless sway hosting river (river's init = `sleep`, the
+  WM started separately so it can be restarted; `designer6` as the SSD
+  app with `DBUS_SESSION_BUS_ADDRESS=disabled:`; a throwaway
+  zwlr-virtual-pointer tool for drags/clicks; `wtype -P/-p Super_L` for a
+  real Super tap -- `-M logo` only changes modifier state): frames on the
+  tiled window and the dialog, title drag, corner resizes both ways,
+  ▣/─/✕ hover and clicks, WM restart restoring float boxes, fullscreen and
+  the dialog's parent, Super tap fires and Super+drag doesn't. Suite
+  green (rwm_test 65).
+- Not done: a window menu (right-click on the title), frames for X11
+  apps that ask for decorations but draw none, per-app rules.
 
 ## Decisions log
 
@@ -1259,6 +1334,15 @@ slot, c-µdsp vendored as `c-udsp/` with ballistics added there
 user from test panels on DP-1, installed, and a `viz` added left of the
 tray in both of their top bars. **Phase 9 is done.** Next: whatever the
 user picks (the own-GUI-stack path in STACK.md is parked).
+
+Session 35 (2026-09-25): the user's river findings (see "Session 35:
+river findings, frames"): scale 1.5 applied live + init; Super+drag no
+longer opens the launcher; window memory across WM restarts; title-bar
+frames for SSD windows. Uncommitted, not installed. **Next**: `make
+install && systemctl --user reload ctui-wm` (ask; the old WM wrote no
+memory, so this one reload still re-tiles windows onto the monitor
+under the pointer), the user tries OBS/System Monitor frames; commit
+when asked.
 
 Session 33 (2026-09-25): the user resumed the STACK.md path, "give river
 a shot": **phase 10**, ctui-wm as river's window manager (see "Phase 10:

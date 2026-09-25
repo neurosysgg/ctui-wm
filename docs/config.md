@@ -689,9 +689,10 @@ by itself; elsewhere it's ignored.
 | key | type | default | meaning |
 |---|---|---|---|
 | `keys` | object | see below | key → action; adds to and overrides the defaults, `""` unbinds one |
-| `border` | px | `2` | the border around windows without their own title bar (0: none) |
-| `active`, `inactive` | `"#rrggbb"` | `"#88c0d0"`, `"#3b4252"` | its color on the focused window and the others |
-| `padding` | px | `0` | the gap between a window filling its area and the area's edge |
+| `frames` | bool | `true` | a title bar (title, ─ minimize, □ maximize, ✕ close) on windows that leave their decorations to the window manager |
+| `border` | px | `2` | the border around those windows (0: none) |
+| `active`, `inactive` | `"#rrggbb"` | `"#88c0d0"`, `"#3b4252"` | its color, and the title bar's, on the focused window and the others |
+| `padding` | px | `0` | the gap between a window filling its area and the area's edge (its frame included) |
 
 Keys are `mod+mod+key`: modifiers `super` (or `meta`), `ctrl`, `alt`,
 `shift`, keys by their xkb names in any case (`q`, `return`, `tab`,
@@ -719,7 +720,9 @@ focus-next/prev, `super+f` fullscreen, `super+m` maximize, `super+h`
 minimize, `super+o` output, `super+shift+e` exit, `super+shift+l` the
 layout editor, and the volume/mute
 keys through `pactl`. Super+drag moves a window, Super+right-drag resizes
-it (both make it float).
+it (both make it float). With a title bar: drag it to move the window,
+double-click it to maximize or float, drag the frame's edges to resize;
+the title bar's font is kitty's.
 
 ```jsonc
 "wm": {
@@ -732,7 +735,10 @@ Where windows go: a new window fills its screen's zone marked
 `"windows": true` (on DP-1 here: the main zone, over the terminal), or
 without one the part of the screen the zones' `reserve` leaves free, on
 the monitor under the pointer. Dialogs and fixed-size windows float
-centered, over their parent. A reload re-reads keys and colors.
+centered, over their parent. A reload re-reads keys, colors and
+`frames`. Where each window is (screen, zone, floating box, fullscreen)
+is kept in `~/.local/state/ctui-wm/wm/windows.json`, so a restarted
+window manager (an upgrade, a crash) puts them back.
 
 ## Files and directories
 

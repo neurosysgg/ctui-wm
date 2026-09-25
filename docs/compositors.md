@@ -68,8 +68,9 @@ client: `"windows"` (backend `"auto"` or `"river"`) makes the supervisor
 start `ctui-wm wm` (the river plugin, `river.so`) before any zone, and
 restart it if it dies. river keeps the windows meanwhile and hands them
 to the new one, so a crash or an upgrade (`make install` + reload)
-costs no windows; which window was active and which were minimized
-come back too.
+costs no windows, and each one comes back where it was: its monitor,
+zone or floating box, fullscreen; which window was active and which were
+minimized too.
 
 What it does (a prototype; settings in [config](config.md#wm)):
 
@@ -87,8 +88,19 @@ What it does (a prototype; settings in [config](config.md#wm)):
 - The window list and tasks row get their windows from it, exactly (no
   foreign-toplevel guessing); activate, minimize, close and the
   launcher's ctrl+Enter placement all work.
-- Windows without their own title bar (kitty, most terminals) get a thin
-  border, colored for the focused one. No title bars of ours yet.
+- Windows that leave their decorations to the window manager (Qt and
+  KDE apps: OBS, System Monitor, ...) get a frame: a title bar with ─ □ ✕
+  (drag it to move, double-click to maximize/float) and a border whose
+  edges resize. Apps that draw their own (GTK, browsers, kitty) keep
+  theirs. Minimizing a window takes its dialogs with it.
+- X11 apps (Steam, games through Xwayland) can't move or resize
+  themselves: river 0.4.8 drops their requests for it. Super+drag and
+  Super+right-drag work on them.
+
+Monitor scale: river truncates a monitor's size in logical pixels, and a
+fractional last row or column is never redrawn (it keeps whatever was
+drawn there: a "sticky" 1 px seam). Pick a scale that divides the mode
+evenly: for 3840x2160, 1.5 (2560x1440) or 1.25, not 1.45.
 
 What river doesn't have (0.4.8): HDR output, `xdg-activation` (an app
 can't raise itself, e.g. a browser when a link is opened elsewhere),
