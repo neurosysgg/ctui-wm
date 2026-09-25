@@ -193,14 +193,25 @@ static void add_hit(CTUI_WM_BATVIEW *bv, int row, int col0, int col1,
   }
 }
 
-/* ☀ Lenovo G27qc ━━━━━━━──── 80%: the name gets at most a third, the
+/* the names' column: as wide as the widest, at most a third, so every
+ * display's bar starts in the same column */
+static int display_name_width(const CTUI_WIDGET *self,
+                              const CTUI_WM_BATVIEW *bv) {
+  int w = 0;
+  for (int i = 0; i < bv->display_count; i++) {
+    int lw = ctui_utf8_width(bv->displays[i].label);
+    w = lw > w ? lw : w;
+  }
+  return w < self->w / 3 ? w : self->w / 3;
+}
+
+/* ☀ Lenovo G27qc ━━━━━━━──── 80%: the name gets its column (name_w), the
  * level a 4-wide field, the bar what's between */
 static void render_display(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                           CTUI_WM_BATVIEW *bv, int row, int i) {
+                           CTUI_WM_BATVIEW *bv, int row, int i, int name_w) {
   const CTUI_WM_BATVIEW_DISPLAY *d = &bv->displays[i];
   ctui_widget_puts_cut(self, comp, row, 0, "☀", 1, bv->fg, bv->bg);
-  int name_w = ctui_widget_puts_cut(self, comp, row, 2, d->label, self->w / 3,
-                                    bv->fg, bv->bg);
+  ctui_widget_puts_cut(self, comp, row, 2, d->label, name_w, bv->fg, bv->bg);
   char pct[8];
   snprintf(pct, sizeof pct, "%d%%", d->percent);
   ctui_widget_puts_cut(self, comp, row, self->w - (int)strlen(pct), pct, 4,
@@ -309,8 +320,9 @@ void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     add_hit(bv, row, 0, col, CTUI_WM_BATVIEW_BLOCK, 0);
     row++;
   }
+  int name_w = display_name_width(self, bv);
   for (int i = 0; i < bv->display_count && row < self->h; i++) {
-    render_display(self, comp, bv, row++, i);
+    render_display(self, comp, bv, row++, i, name_w);
   }
   if (!bv->count && row < self->h && bv->empty[0]) {
     ctui_widget_puts_cut(self, comp, row++, 0, bv->empty, self->w, bv->dim_fg,

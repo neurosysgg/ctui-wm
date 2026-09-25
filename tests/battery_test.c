@@ -378,6 +378,26 @@ int main(void) {
   CTUI_TEST_ASSERT(!ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 25, cmd,
                                          sizeof cmd),
                    "released: moves do nothing");
+
+  /* a second monitor with a shorter name: both bars start in one column */
+  CTUI_WM_DISPLAY *mon2 = ctui_wm_brightness_display(&b.brightness, "display0");
+  mon2->label = strdup("LEN");
+  mon2->value = 50;
+  mon2->max = 100;
+  mon2->loaded = 1;
+  load(&b, &bv);
+  screen = render(&bv, 8, 40);
+  int first = -1, second = -1;
+  for (int c = 39; c >= 0; c--) {
+    uint32_t a = ctui_test_cell(screen, 2, c), z = ctui_test_cell(screen, 3, c);
+    first = a == 0x2501 || a == 0x2500 ? c : first; /* ━ ─ */
+    second = z == 0x2501 || z == 0x2500 ? c : second;
+  }
+  CTUI_TEST_ASSERT(first == 16 && second == 16,
+                   "names get one column (the widest, cut to a third): the "
+                   "bars line up (%d, %d)",
+                   first, second);
+  ctui_screen_free(screen);
   ctui_wm_batview_drag(&bv, CTUI_MOUSE_PRESS, 2, 3, cmd, sizeof cmd);
   CTUI_TEST_ASSERT(!ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 25, cmd,
                                          sizeof cmd),
