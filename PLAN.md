@@ -702,7 +702,13 @@ are for its rounds).
 Session 25 (2026-09-25): the polkit agent (see "Phase 8: agents --
 polkit"): protocol checked against polkit 127's source, built, tested
 against `tools/polkit_fake.py` on a private bus, then live (the user
-authenticated `systemctl restart bluetooth`). Step 2's agents are done.
+authenticated `systemctl restart bluetooth`). Step 2's agents are done. **Next (fresh
+session)**: the user's pick among the remaining phase 8 steps (see
+"Order" under "Phase 8: de-KDE"): 3 = toplevel backend seam (kwin | wlr)
+in a nested labwc/sway + keybind snippets (recommended), 4 = idle, lock,
+session startup, portals/theming, 5 = basu build switch; smaller:
+brightness via DDC/CI, own notify-send/xdg-open. Maybe also: make
+`ctui-wm-session plasma` unmask plasma-polkit-agent.
 
 Session 19 (before phase 7): **widget zones share one kitty** (see
 "Shared kitty for widget zones" below, and "Resource usage"): 8 zones
@@ -2460,8 +2466,9 @@ default under KDE), NM first, then bluez, then polkit.
   config, `make install` + reload (re-exec, same pid). The user ran
   `systemctl restart bluetooth`: our prompt asked, a wrong password was
   refused and asked again, the right one worked, Esc cancelled ("confirmed
-  working"). At the next login plasma-polkit-agent starts again and ours
-  is refused (5 retries, then quiet) unless it's masked.
+  working"). The user then masked it (`systemctl --user mask
+  plasma-polkit-agent`), so ours stays the agent across logins; unmask it
+  before going back to Plasma (`ctui-wm-session plasma` doesn't yet).
 
 ### Still open / parked
 
