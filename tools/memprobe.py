@@ -4,6 +4,8 @@
   tools/memprobe.py snapshot [PID]      what a running supervisor costs now
   tools/memprobe.py bench [SCENARIO...] [--quick] [--screen DP-1] [--log FILE]
                         [--headless [WxH]]
+  tools/memprobe.py compare [STACK...] [--settle S] [--window S] [--shots DIR]
+                        [--keep] [--log FILE]
   tools/memprobe.py show FILE           re-print a --log, grouped by commit
 
 bench starts its own supervisor per scenario (scratch XDG_STATE_HOME, one
@@ -32,6 +34,29 @@ would on screen; its own runtime dir under $XDG_RUNTIME_DIR/memprobe):
 nothing shows up on a monitor and nothing is shared with the running
 session. Logged lines say so ("compositor": "sway-headless"), and `show`
 keeps them apart from on-screen runs, since the compositor differs.
+
+compare runs whole desktops headless, one after the other, and measures
+everything each one runs once it has settled (memory, and idle CPU over
+--window seconds):
+
+  plasma        stock Plasma (upstream's plasma-workspace.target, baloo
+                left out) on a virtual KWin, with the user's panels
+  ctui-wm       ctui-wm on a headless river (the user's session)
+  ctui-wm-kwin  ctui-wm on KWin as run in phases 7-9 (kded6, powerdevil,
+                ksmserver, ... still there, plasmashell gone)
+
+Each gets two 2560x1440 outputs and a sandbox: its own session bus,
+runtime dir and XDG config/data/cache/state dirs holding copies of the
+user's configs (never the real ones; the ctui-wm config's DP-1/HDMI-A-1
+renamed to the headless outputs). Both sides leave bluez's default agent
+alone (bluedevil off, "agents": {"bluetooth": false}); the polkit agents
+fail to register next to the live session's, alike. Every process a stack
+starts, or its bus activates, carries MEMPROBE_DESK=<token>: that's what
+is measured and stopped afterwards. KWin makes itself non-dumpable, so its
+smaps is root-only: it's counted by its anonymous + shmem RSS (the "anon"
+column, given for every process for comparison) and marked *. The virtual
+KWin renders in software while the headless river uses the GPU, so their
+compositor rows differ in kind; compare the shells and services first.
 """
 import argparse, atexit, json, os, re, signal, socket, subprocess, sys, tempfile, time
 
@@ -382,6 +407,430 @@ def sc_viz(a, emit):
 SCENARIOS = {'zones': sc_zones, 'tabs': sc_tabs, 'scrollback': sc_scrollback,
              'widgets': sc_widgets, 'viz': sc_viz}
 
+# --- comparing whole desktops (compare) ---------------------------------
+#
+# Each stack is a whole headless session in a sandbox of its own: its own
+# session bus, runtime dir and config/data/cache/state dirs (copies of the
+# user's configs, never the real ones), two 2560x1440 outputs. Every
+# process it starts -- and everything those start or the bus activates,
+# daemonized or not -- carries MEMPROBE_DESK=<token> in its environment:
+# that's what gets measured and, at the end, stopped.
+
+DESK_SIZE = (2560, 1440)
+# what Plasma reads, copied into the sandbox (kded6rc isn't: ctui-wm's
+# trim of it would leave Plasma without its network/bluetooth modules)
+KDE_CONFIG = ['kdeglobals', 'kwinrc', 'kwinrulesrc', 'kglobalshortcutsrc',
+              'ksmserverrc', 'krunnerrc', 'kxkbrc', 'kcminputrc', 'breezerc',
+              'plasmarc', 'plasmashellrc', 'plasma-localerc', 'plasmanotifyrc',
+              'plasmaparc', 'plasma-org.kde.plasma.desktop-appletsrc',
+              'powerdevilrc', 'kactivitymanagerdrc', 'kactivitymanagerd-pluginsrc',
+              'kdedefaults', 'KDE', 'plasma-workspace', 'Kvantum', 'fontconfig',
+              'gtk-3.0', 'gtk-4.0', 'Trolltech.conf', 'kitty']
+# stock plasma-workspace.target (upstream's, not the user's trimmed one),
+# baloo left out: in a fresh index it would crawl $HOME. krunner starts on
+# demand. X11 ones get DISPLAY once Xwayland is up.
+PLASMA_SERVICES = [['kcminit_startup'], ['ksmserver'], ['kded6'],
+                   ['/usr/lib/kglobalacceld'], ['plasmashell'],
+                   ['/usr/lib/polkit-kde-authentication-agent-1'],
+                   ['/usr/lib/org_kde_powerdevil'], ['kaccess'],
+                   ['/usr/lib/xdg-desktop-portal-kde'],
+                   ['xembedsniproxy'], ['gmenudbusmenuproxy']]
+# ctui-wm on KWin as the user ran it (phases 7-9): plasmashell and the
+# units the cutover masked (polkit agent, xembedsniproxy, ...) replaced
+CTUI_KWIN_SERVICES = [['kcminit_startup'], ['ksmserver'], ['kded6'],
+                      ['/usr/lib/kglobalacceld'], ['/usr/lib/org_kde_powerdevil'],
+                      ['/usr/lib/xdg-desktop-portal-kde']]
+DESK_GROUPS = [('compositor', {'kwin_wayland', 'kwin_wayland_wr', 'river', 'sway',
+                               'Xwayland'}),
+               ('shell', {'plasmashell', 'ctui-wm', 'kitty', 'kitten', 'zsh'}),
+               ('bus', {'dbus-daemon'})]
+
+
+def desk_group(comm):
+    return next((g for g, names in DESK_GROUPS if comm in names), 'services')
+
+
+def smaps(pid):
+    """KiB: PSS/USS/RSS, and anon (anonymous + shmem RSS, from
+    /proc/PID/status: readable for every process). A non-dumpable process
+    (KWin makes itself one) has a root-only smaps_rollup: then its anon
+    stands in for its PSS and USS (its file pages, mostly shared
+    libraries, left out) and exact is False"""
+    out = dict(pss=0, uss=0, rss=0, anon=0, exact=True)
+    try:
+        for line in open(f'/proc/{pid}/status'):
+            k, _, v = line.partition(':')
+            if k == 'VmRSS':
+                out['rss'] = int(v.split()[0])
+            elif k in ('RssAnon', 'RssShmem'):
+                out['anon'] += int(v.split()[0])
+    except OSError:
+        return out
+    try:
+        rss = 0
+        for line in open(f'/proc/{pid}/smaps_rollup'):
+            k, _, v = line.partition(':')
+            if k == 'Pss':
+                out['pss'] += int(v.split()[0])
+            elif k == 'Rss':
+                rss += int(v.split()[0])
+            elif k in ('Private_Clean', 'Private_Dirty'):
+                out['uss'] += int(v.split()[0])
+        out['rss'] = rss
+    except PermissionError:
+        out['uss'] = out['pss'] = out['anon']
+        out['exact'] = False
+    except OSError:
+        pass
+    return out
+
+
+class Desk:
+    """one sandboxed headless session; stop() ends everything it started"""
+
+    def __init__(self, name, keep):
+        self.name, self.keep = name, keep
+        self.token = f'{name}-{os.getpid()}-{int(time.time())}'
+        real = os.environ.get('XDG_RUNTIME_DIR') or '/tmp'
+        # short: a Wayland socket path must fit in 108 bytes
+        self.run = os.path.join(real, f'mpd-{name}')
+        subprocess.run(['rm', '-rf', self.run])
+        os.makedirs(self.run, mode=0o700)
+        self.home = tempfile.mkdtemp(prefix=f'memprobe-{name}-')
+        for d in ('config', 'data', 'cache', 'state', 'log'):
+            os.makedirs(os.path.join(self.home, d))
+        data_dirs = os.environ.get('XDG_DATA_DIRS') or '/usr/local/share:/usr/share'
+        self.env = {k: v for k, v in os.environ.items()
+                    if not k.startswith(('WAYLAND_', 'SWAY', 'I3SOCK', 'XDG_SESSION',
+                                         'XDG_CURRENT', 'KDE_', 'QT_', 'DBUS_',
+                                         'DESKTOP_SESSION', 'NIRI', 'HYPRLAND'))
+                    and k not in ('DISPLAY', 'XAUTHORITY')}
+        self.env.update(
+            MEMPROBE_DESK=self.token, XDG_RUNTIME_DIR=self.run,
+            XDG_CONFIG_HOME=f'{self.home}/config', XDG_DATA_HOME=f'{self.home}/data',
+            XDG_CACHE_HOME=f'{self.home}/cache', XDG_STATE_HOME=f'{self.home}/state',
+            # the user's plasmoids, fonts, icons: read, never written
+            XDG_DATA_DIRS=os.path.expanduser('~/.local/share') + ':' + data_dirs,
+            XDG_SESSION_TYPE='wayland',
+            # sound stays the session's
+            PIPEWIRE_RUNTIME_DIR=real, PULSE_RUNTIME_PATH=os.path.join(real, 'pulse'),
+            # powerdevil: no DDC/CI on the real monitors
+            POWERDEVIL_NO_DDCUTIL='1',
+            # KDE logs to the journal otherwise: into the sandbox's logs
+            QT_FORCE_STDERR_LOGGING='1')
+        self.xdisplay = None
+
+    def log(self, what):
+        return open(os.path.join(self.home, 'log', what + '.log'), 'ab')
+
+    def start(self, argv, **env):
+        name = os.path.basename(argv[0])
+        try:
+            return subprocess.Popen(argv, env=dict(self.env, **env), cwd=self.home,
+                                    stdin=subprocess.DEVNULL, stdout=self.log(name),
+                                    stderr=subprocess.STDOUT)
+        except OSError as e:
+            print(f'  {name}: {e}', file=sys.stderr)
+            return None
+
+    def bus(self):
+        p = subprocess.Popen(['dbus-daemon', '--session', '--nofork', '--print-address=1'],
+                             env=self.env, stdout=subprocess.PIPE,
+                             stderr=self.log('dbus-daemon'), stdin=subprocess.DEVNULL)
+        self.env['DBUS_SESSION_BUS_ADDRESS'] = p.stdout.readline().decode().strip()
+
+    def activation_env(self, **env):
+        """what the bus hands the services it activates from now on"""
+        self.env.update(env)
+        subprocess.run(['dbus-update-activation-environment'] +
+                       [f'{k}={v}' for k, v in env.items()], env=self.env,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def wait_socket(self, secs=15):
+        deadline = time.time() + secs
+        while time.time() < deadline:
+            for n in os.listdir(self.run):
+                if re.fullmatch(r'wayland-\d+', n):
+                    return n
+            time.sleep(0.1)
+        sys.exit(f'memprobe: {self.name}: the compositor never came up '
+                 f'(logs in {self.home}/log)')
+
+    def wait_xwayland(self, secs=10):
+        deadline = time.time() + secs
+        while time.time() < deadline:
+            for p in self.procs().values():
+                if p['comm'] == 'Xwayland':
+                    d = next((c for c in p['cmd'][1:] if re.fullmatch(r':\d+', c)), None)
+                    if d:
+                        self.xdisplay = d
+                        return d
+            time.sleep(0.2)
+        return None
+
+    def procs(self):
+        """everything carrying our token, and our own descendants (a
+        non-dumpable process's environ can't be read)"""
+        mark = f'MEMPROBE_DESK={self.token}'.encode()
+        ps, out, kids = procs(), {}, {}
+        for pid, p in ps.items():
+            kids.setdefault(p['ppid'], []).append(pid)
+            try:
+                if mark in open(f'/proc/{pid}/environ', 'rb').read().split(b'\0'):
+                    out[pid] = p
+            except OSError:
+                pass
+        todo = list(kids.get(os.getpid(), []))
+        while todo:
+            pid = todo.pop()
+            todo += kids.get(pid, [])
+            if pid in ps:
+                out[pid] = ps[pid]
+        return out
+
+    def measure(self, window):
+        """per process: memory now, CPU % over `window` seconds"""
+        before = {pid: p['cpu'] for pid, p in self.procs().items()}
+        time.sleep(window)
+        ps, vram, seen, out = self.procs(), vram_by_pid(), set(), []
+        for pid, p in ps.items():
+            m = smaps(pid)
+            m.update(pid=pid, comm=p['comm'], cmd=' '.join(p['cmd'])[:120],
+                     cpu=100 * (p['cpu'] - before.get(pid, p['cpu'])) / window,
+                     vram=vram.get(pid, 0) + drm_kib(pid, seen))
+            out.append(m)
+        return out
+
+    def screenshot(self, path):
+        """best effort, to see that the desktop drew (wlroots only: KWin
+        doesn't offer ext-image-copy-capture)"""
+        exe = os.path.join(ROOT, 'tools', 'wlshot')
+        if not os.access(exe, os.X_OK):
+            return False
+        ppm = path + '.ppm'
+        try:
+            subprocess.run([exe, ppm], env=self.env, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=10)
+        except subprocess.TimeoutExpired:
+            return False
+        if os.path.exists(ppm):
+            subprocess.run(['magick', ppm, path], stderr=subprocess.DEVNULL)
+            os.unlink(ppm)
+        return os.path.exists(path)
+
+    def plasma_panels(self):
+        """what plasmashell says it loaded ("4 panels, 50 widgets")"""
+        js = ('var n = 0; panels().forEach(function (p) { n += p.widgets().length; });'
+              'print(panels().length + " panels, " + n + " widgets");')
+        try:
+            r = subprocess.run(['/usr/lib/qt6/bin/qdbus', 'org.kde.plasmashell', '/PlasmaShell',
+                                'org.kde.PlasmaShell.evaluateScript', js], env=self.env,
+                               capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return r.stdout.strip() or r.stderr.strip() or None
+
+    def stop(self):
+        for sig, wait in ((signal.SIGTERM, 3), (signal.SIGKILL, 1)):
+            ps = self.procs()
+            for pid in ps:
+                try:
+                    os.kill(pid, sig)
+                except OSError:
+                    pass
+            deadline = time.time() + wait
+            while ps and time.time() < deadline:
+                time.sleep(0.1)
+                ps = self.procs()
+        # reap our own children
+        while True:
+            try:
+                if os.waitpid(-1, os.WNOHANG) == (0, 0):
+                    break
+            except ChildProcessError:
+                break
+        subprocess.run(['rm', '-rf', self.run])
+        if not self.keep:
+            subprocess.run(['rm', '-rf', self.home])
+
+    # --- what goes into the sandbox ---
+
+    def copy_config(self, names):
+        src = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
+        for n in names:
+            s = os.path.join(src, n)
+            if os.path.isdir(s):
+                subprocess.run(['cp', '-r', s, os.path.join(self.home, 'config', n)])
+            elif os.path.isfile(s):
+                subprocess.run(['cp', s, os.path.join(self.home, 'config', n)])
+
+    def ctui_config(self, outputs):
+        """the user's ctui-wm config, its screens renamed to the headless
+        outputs (DP-1 the first, HDMI-A-1 the second); the bluetooth agent
+        off, or it would take bluez's default agent from the live session"""
+        src = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
+        text = open(os.path.join(src, 'ctui-wm', 'config.json')).read()
+        text = text.replace('HDMI-A-1', outputs[1]).replace('DP-1', outputs[0])
+        text = re.sub(r'("agents"\s*:\s*\{[^}]*"bluetooth"\s*:\s*)true', r'\1false', text)
+        path = os.path.join(self.home, 'config', 'ctui-wm', 'config.json')
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, 'w').write(text)
+        return path
+
+
+def desk_kwin(d, services, kded6rc):
+    d.copy_config(KDE_CONFIG)
+    with open(os.path.join(d.home, 'config', 'kded6rc'), 'w') as f:
+        f.write(kded6rc)
+    d.env.update(XDG_CURRENT_DESKTOP='KDE', KDE_FULL_SESSION='true',
+                 KDE_SESSION_VERSION='6', XDG_SESSION_DESKTOP='KDE')
+    d.bus()
+    xsock = '/tmp/.X11-unix'
+    xbefore = set(os.listdir(xsock)) if os.path.isdir(xsock) else set()
+    w, h = DESK_SIZE
+    d.start(['kwin_wayland', '--virtual', '--xwayland', '--no-lockscreen',
+             '--output-count', '2', '--width', str(w), '--height', str(h),
+             '--socket', 'wayland-0'])
+    d.wait_socket()
+    env = dict(WAYLAND_DISPLAY='wayland-0', QT_QPA_PLATFORM='wayland')
+    # KWin starts Xwayland on the first X client; its socket is there at once
+    # (ksmserver and kaccess are X11 clients)
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        new = [n for n in set(os.listdir(xsock)) - xbefore if re.fullmatch(r'X\d+', n)]
+        if new:
+            env['DISPLAY'] = ':' + new[0][1:]
+            break
+        time.sleep(0.1)
+    d.activation_env(**env)
+    for argv in services:
+        d.start(argv)
+        time.sleep(0.3)
+    return ['Virtual-1', 'Virtual-2']
+
+
+def desk_plasma(d):
+    # bluedevil off like ctui-wm's bluetooth agent (bluez's default agent)
+    desk_kwin(d, PLASMA_SERVICES, '[Module-bluedevil]\nautoload=false\n')
+
+
+def desk_ctui_kwin(d):
+    src = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
+    try:
+        kded6rc = open(os.path.join(src, 'kded6rc')).read()
+    except OSError:
+        kded6rc = ''
+    outputs = desk_kwin(d, CTUI_KWIN_SERVICES, kded6rc)
+    d.start([EXE, '-c', d.ctui_config(outputs)])
+
+
+def desk_ctui_river(d):
+    d.copy_config(['kitty', 'fontconfig', 'gtk-3.0', 'gtk-4.0', 'kdeglobals'])
+    d.env.update(XDG_CURRENT_DESKTOP='river', XDG_SESSION_DESKTOP='river')
+    d.bus()
+    w, h = DESK_SIZE
+    mode = f'{w}x{h}'
+    d.start(['river', '-c',
+             f'wlr-randr --output HEADLESS-1 --custom-mode {mode} --pos 0,0 '
+             f'--output HEADLESS-2 --custom-mode {mode} --pos {w},0; '
+             'exec sleep infinity'],
+            WLR_BACKENDS='headless', WLR_HEADLESS_OUTPUTS='2')
+    sock = d.wait_socket()
+    env = dict(WAYLAND_DISPLAY=sock)
+    x = d.wait_xwayland()
+    if x:
+        env['DISPLAY'] = x
+    d.activation_env(**env)
+    time.sleep(1)  # wlr-randr
+    d.start([EXE, '-c', d.ctui_config(['HEADLESS-1', 'HEADLESS-2'])])
+
+
+DESKS = {'plasma': desk_plasma, 'ctui-wm': desk_ctui_river, 'ctui-wm-kwin': desk_ctui_kwin}
+
+
+def desk_table(name, rows):
+    print(f'\n== {name}: per process (MiB; anon = anonymous + shmem RSS; CPU % of one core)\n'
+          f"{'process':>28} | {'n':>2} | {'PSS':>7} | {'USS':>7} | {'anon':>7} | {'RSS':>7} | "
+          f"{'VRAM':>5} | {'CPU':>5}")
+    by = {}
+    for r in rows:
+        k = (desk_group(r['comm']), r['comm'])
+        a = by.setdefault(k, dict(n=0, pss=0, uss=0, anon=0, rss=0, vram=0, cpu=0.0, exact=True))
+        a['n'] += 1
+        a['exact'] &= r.get('exact', True)
+        for f in ('pss', 'uss', 'anon', 'rss', 'vram', 'cpu'):
+            a[f] += r[f]
+    for (g, comm), a in sorted(by.items(), key=lambda kv: (kv[0][0], -kv[1]['pss'])):
+        name = g + ': ' + comm + ('' if a['exact'] else ' *')
+        print(f"{name:>28} | {a['n']:>2} | {a['pss'] / 1024:7.1f} | "
+              f"{a['uss'] / 1024:7.1f} | {a['anon'] / 1024:7.1f} | {a['rss'] / 1024:7.1f} | "
+              f"{a['vram'] / 1024:5.0f} | {a['cpu']:5.1f}")
+    if not all(a['exact'] for a in by.values()):
+        print('  * non-dumpable (its smaps is root-only): PSS and USS are its '
+              'anonymous + shmem RSS, its shared libraries left out')
+
+
+def desk_totals(rows):
+    t = {}
+    for r in rows:
+        for key in ('all', desk_group(r['comm'])):
+            a = t.setdefault(key, dict(n=0, pss=0, uss=0, anon=0, rss=0, vram=0, cpu=0.0))
+            a['n'] += 1
+            for f in ('pss', 'uss', 'anon', 'rss', 'vram', 'cpu'):
+                a[f] += r[f]
+    return t
+
+
+def desk_summary(results):
+    groups = ['all', 'compositor', 'shell', 'services', 'bus']
+    print('\n== totals (MiB; CPU % of one core, idle)')
+    print(f"{'':>18} | " + ' | '.join(f'{n:>22}' for n in results))
+    for g in groups:
+        for f, label in (('pss', 'PSS'), ('uss', 'USS'), ('anon', 'anon'), ('vram', 'VRAM'),
+                         ('cpu', 'CPU %'), ('n', 'processes')):
+            if g != 'all' and f in ('vram', 'n'):
+                continue
+            cells = []
+            for rows in results.values():
+                a = desk_totals(rows).get(g)
+                v = a[f] if a else 0
+                cells.append(f'{v:22.1f}' if f == 'cpu' else
+                             f'{v:22d}' if f == 'n' else f'{v / 1024:22.1f}')
+            print(f"{(g + ' ' + label):>18} | " + ' | '.join(cells))
+
+
+def compare(a):
+    names = a.stacks or ['plasma', 'ctui-wm']
+    bad = [n for n in names if n not in DESKS]
+    if bad:
+        sys.exit(f"memprobe: unknown stack {', '.join(bad)} ({' | '.join(DESKS)})")
+    if not os.access(EXE, os.X_OK) and any(n.startswith('ctui') for n in names):
+        sys.exit(f'memprobe: build {EXE} first (make)')
+    rev, stamp, results = git_rev(), time.strftime('%Y-%m-%d %H:%M'), {}
+    for name in names:
+        d = Desk(name, a.keep)
+        try:
+            print(f'{name}: starting (sandbox {d.home}), settling {a.settle}s ...',
+                  flush=True)
+            DESKS[name](d)
+            time.sleep(a.settle)
+            rows = d.measure(a.window)
+            if name == 'plasma':
+                print(f'  plasmashell: {d.plasma_panels()}')
+            if a.shots and 'kwin' not in name and name != 'plasma':
+                os.makedirs(a.shots, exist_ok=True)
+                shot = os.path.join(os.path.abspath(a.shots), f'{name}.png')
+                print(f'  screenshot: {shot if d.screenshot(shot) else "none"}')
+        finally:
+            d.stop()
+        results[name] = rows
+        desk_table(name, rows)
+        if a.log:
+            with open(a.log, 'a') as f:
+                f.write(json.dumps(dict(time=stamp, rev=rev, kind='compare', stack=name,
+                                        settle=a.settle, procs=rows)) + '\n')
+    desk_summary(results)
+
 # --- CLI ---------------------------------------------------------------
 
 def git_rev():
@@ -449,9 +898,24 @@ def main():
                    help='widget zones get a kitty each ("shared": false), as before')
     b.add_argument('--headless', nargs='?', const='2560x1440', metavar='WxH',
                    help='in a headless sway of its own (default 2560x1440)')
+    c = sub.add_parser('compare')
+    c.add_argument('stacks', nargs='*', metavar='STACK',
+                   help=' | '.join(DESKS) + ' (default: plasma ctui-wm)')
+    c.add_argument('--settle', type=int, default=30, metavar='S',
+                   help='seconds to let a desktop settle before measuring (30)')
+    c.add_argument('--window', type=int, default=10, metavar='S',
+                   help='seconds the idle CPU is measured over (10)')
+    c.add_argument('--shots', metavar='DIR', help='a screenshot of each desktop here')
+    c.add_argument('--keep', action='store_true',
+                   help="keep each sandbox's dirs (its logs) afterwards")
+    c.add_argument('--log', help='append JSON lines here')
     sh = sub.add_parser('show')
     sh.add_argument('log')
     a = ap.parse_args()
+
+    if a.cmd == 'compare':
+        compare(a)
+        return
 
     if a.cmd == 'snapshot':
         pid = a.pid or find_super()
@@ -462,9 +926,12 @@ def main():
         return
 
     if a.cmd == 'show':
-        last = None
+        last, compared = None, {}
         for line in open(a.log):
             r = json.loads(line)
+            if r.get('kind') == 'compare':
+                compared.setdefault(f"{r['rev']} ({r['time']})", {})[r['stack']] = r['procs']
+                continue
             where = r.get('compositor', 'on screen')
             key = (r['rev'], r['scenario'], where)
             if key != last:
@@ -472,6 +939,9 @@ def main():
                       + header())
                 last = key
             print(row(r['step'], r['roles'], r.get('notes', '')))
+        for when, results in compared.items():
+            print(f'\n== compare @ {when}', end='')
+            desk_summary(results)
         return
 
     if not os.access(EXE, os.X_OK):
