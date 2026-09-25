@@ -32,8 +32,14 @@ static int label_for(const CTUI_WM_MUX_TAB *t, int index, char *out,
                      size_t cap) {
   char title[CTUI_WM_TABSTRIP_TITLE_COLS * 4 + 1];
   size_t n = ctui_utf8_prefix(t->title, CTUI_WM_TABSTRIP_TITLE_COLS, NULL);
-  memcpy(title, t->title, n);
-  title[n] = '\0';
+  if (t->title[n]) {
+    n = ctui_utf8_prefix(t->title, CTUI_WM_TABSTRIP_TITLE_COLS - 1, NULL);
+    memcpy(title, t->title, n);
+    memcpy(title + n, "\xe2\x80\xa6", 4); /* … */
+  } else {
+    memcpy(title, t->title, n);
+    title[n] = '\0';
+  }
   snprintf(out, cap, " %d %s ", index + 1, title);
   return ctui_utf8_width(out);
 }

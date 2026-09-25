@@ -92,22 +92,6 @@ static int default_of(const CTUI_WM_VOLVIEW_LIST *list) {
   return -1;
 }
 
-/* s cut to width columns, at (row, col); returns the columns used */
-static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
-                   const char *s, int width, unsigned char fg,
-                   unsigned char bg) {
-  if (width <= 0) {
-    return 0;
-  }
-  int w;
-  size_t n = ctui_utf8_prefix(s, width, &w);
-  char buf[n + 1];
-  memcpy(buf, s, n);
-  buf[n] = '\0';
-  ctui_widget_puts(self, comp, row, col, buf, fg, bg);
-  return w;
-}
-
 static void add_hit(CTUI_WM_VOLVIEW *vv, int row, int col0, int col1,
                     CTUI_WM_VOLVIEW_WHAT what, int list, int item) {
   if (vv->hit_count < CTUI_WM_VOLVIEW_MAX_HITS && col1 > col0) {
@@ -139,7 +123,7 @@ static void put_bar_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                         CTUI_WM_VOLVIEW *vv, int row, int list, int item) {
   const CTUI_WM_VOLVIEW_ITEM *it = &vv->lists[list].items[item];
   unsigned char tone = it->mute ? vv->mute_fg : vv->fg;
-  put_cut(self, comp, row, 0, glyph(list, it), 2, tone, vv->bg);
+  ctui_widget_puts_cut(self, comp, row, 0, glyph(list, it), 2, tone, vv->bg);
   add_hit(vv, row, 0, 2, CTUI_WM_VOLVIEW_MUTE, list, item);
   char lv[16], widest[16];
   level(it, lv, sizeof lv);
@@ -147,8 +131,8 @@ static void put_bar_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int fw = (int)strlen(widest) > 4 ? (int)strlen(widest) : 4;
   int lw = (int)strlen(lv);
   if (self->w >= 3 + fw) {
-    put_cut(self, comp, row, self->w - lw, lv, lw,
-            it->mute ? vv->mute_fg : vv->dim_fg, vv->bg);
+    ctui_widget_puts_cut(self, comp, row, self->w - lw, lv, lw,
+                         it->mute ? vv->mute_fg : vv->dim_fg, vv->bg);
   }
   int bar0 = 3, bar = self->w - bar0 - fw - 1;
   if (bar >= 3) {
@@ -169,13 +153,15 @@ static void put_bar_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 static void put_label_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                           CTUI_WM_VOLVIEW *vv, int row, int list, int item) {
   const CTUI_WM_VOLVIEW_ITEM *it = &vv->lists[list].items[item];
-  int w = put_cut(self, comp, row, 0, it->label, self->w, vv->fg, vv->bg);
+  int w = ctui_widget_puts_cut(self, comp, row, 0, it->label, self->w, vv->fg,
+                               vv->bg);
   if (list != LIST_STREAMS && vv->lists[list].count > 1) {
     add_hit(vv, row, 0, w, CTUI_WM_VOLVIEW_CYCLE, list, item);
   }
   if (it->detail[0] && w + 3 < self->w) {
-    w += put_cut(self, comp, row, w, " · ", 3, vv->dim_fg, vv->bg);
-    put_cut(self, comp, row, w, it->detail, self->w - w, vv->dim_fg, vv->bg);
+    w += ctui_widget_puts_cut(self, comp, row, w, " · ", 3, vv->dim_fg, vv->bg);
+    ctui_widget_puts_cut(self, comp, row, w, it->detail, self->w - w,
+                         vv->dim_fg, vv->bg);
   }
   add_hit(vv, row, 0, self->w, CTUI_WM_VOLVIEW_ENTRY, list, item);
 }
@@ -202,8 +188,8 @@ void ctui_wm_volview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (!vv->loaded) {
-    put_cut(self, comp, (self->h - 1) / 2 * (self->h < 3), 0, vv->empty,
-            self->w, vv->dim_fg, vv->bg);
+    ctui_widget_puts_cut(self, comp, (self->h - 1) / 2 * (self->h < 3), 0,
+                         vv->empty, self->w, vv->dim_fg, vv->bg);
     return;
   }
   if (self->h < 2) {
@@ -216,13 +202,15 @@ void ctui_wm_volview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         const CTUI_WM_VOLVIEW_ITEM *it = &vv->lists[list].items[i];
         int c0 = col;
         col += col ? 2 : 0;
-        col += put_cut(self, comp, 0, col, glyph(list, it), self->w - col,
-                       it->mute ? vv->mute_fg : vv->fg, vv->bg);
+        col += ctui_widget_puts_cut(self, comp, 0, col, glyph(list, it),
+                                    self->w - col,
+                                    it->mute ? vv->mute_fg : vv->fg, vv->bg);
         char lv[16];
         level(it, lv, sizeof lv);
         col += 1;
-        col += put_cut(self, comp, 0, col, lv, self->w - col,
-                       it->mute ? vv->mute_fg : vv->dim_fg, vv->bg);
+        col +=
+            ctui_widget_puts_cut(self, comp, 0, col, lv, self->w - col,
+                                 it->mute ? vv->mute_fg : vv->dim_fg, vv->bg);
         add_hit(vv, 0, c0, col, CTUI_WM_VOLVIEW_MUTE, list, i);
       }
     }

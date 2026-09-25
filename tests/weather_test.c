@@ -33,7 +33,21 @@ static const char FORECAST[] =
     "\"2026-09-26\",\"2026-09-27\"],\"weather_code\":[3,80,0,61,95],"
     "\"temperature_2m_max\":[20.3,15.9,17.6,19.8,23.6],"
     "\"temperature_2m_min\":[5.6,12.9,8.1,-0.4,10.4],"
-    "\"precipitation_probability_max\":[0,83,0,null,40]}}";
+    "\"precipitation_probability_max\":[0,83,0,null,40]},"
+    "\"hourly\":{\"time\":["
+    /* 2026-09-23 from 18:00 (it is 20:00), then all of 2026-09-24 */
+    "\"2026-09-23T18:00\",\"2026-09-23T19:00\",\"2026-09-23T20:00\","
+    "\"2026-09-23T21:00\",\"2026-09-23T22:00\",\"2026-09-23T23:00\","
+    "\"2026-09-24T00:00\",\"2026-09-24T01:00\",\"2026-09-24T02:00\","
+    "\"2026-09-24T03:00\",\"2026-09-24T04:00\",\"2026-09-24T05:00\","
+    "\"2026-09-24T06:00\",\"2026-09-24T07:00\",\"2026-09-24T08:00\","
+    "\"2026-09-24T09:00\",\"2026-09-24T10:00\",\"2026-09-24T11:00\","
+    "\"2026-09-24T12:00\",\"2026-09-24T13:00\",\"2026-09-24T14:00\","
+    "\"2026-09-24T15:00\",\"2026-09-24T16:00\",\"2026-09-24T17:00\","
+    "\"2026-09-24T18:00\",\"2026-09-24T19:00\",\"2026-09-24T20:00\","
+    "\"2026-09-24T21:00\",\"2026-09-24T22:00\",\"2026-09-24T23:00\""
+    "],\"precipitation_probability\":[0,0,0,0,50,100,"
+    "0,0,0,0,0,0,0,0,0,0,0,0,80,80,80,80,20,20,20,20,20,20,20,20]}}";
 
 static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->w = comp->cols;
@@ -107,8 +121,10 @@ int main(void) {
   CTUI_TEST_ASSERT(url_has(&w, "api.open-meteo.com/v1/forecast?latitude="
                                "-27.6500&longitude=152.9167") &&
                        url_has(&w, "&forecast_days=3") &&
-                       url_has(&w, "temperature_unit=fahrenheit"),
-                   "coordinates: the forecast, days and units asked for");
+                       url_has(&w, "temperature_unit=fahrenheit") &&
+                       url_has(&w, "&hourly=precipitation_probability"),
+                   "coordinates: the forecast, days, units and hourly rain "
+                   "asked for");
 
   /* --- the forecast --- */
   CTUI_WM_WEATHER t = ctui_wm_weather_make();
@@ -127,6 +143,12 @@ int main(void) {
                        t.day[1].precip == 83 && t.day[3].precip == -1 &&
                        t.day[3].tmin == 0 && t.day[4].mday == 27,
                    "daily rows read, a null probability is unknown");
+  CTUI_TEST_ASSERT(t.hour == 20 && t.day[0].rain[17] == -1 &&
+                       t.day[0].rain[22] == 50 && t.day[0].rain[23] == 100 &&
+                       t.day[1].rain[0] == 0 && t.day[1].rain[13] == 80 &&
+                       t.day[1].rain[23] == 20 && t.day[2].rain[0] == -1,
+                   "hourly chances land on their day and hour; the local hour "
+                   "comes from current.time");
 
   CTUI_WM_WEATHER err = t;
   CTUI_TEST_ASSERT(ctui_wm_weather_load(&err, "{\"error\":true,\"reason\":"
@@ -163,6 +185,18 @@ int main(void) {
                        ctui_test_row_contains(screen, 7, "Sat   🌧   0°  20°") &&
                        ctui_test_row_contains(screen, 8, "Sun   🌩  10°  24°"),
                    "a gap, then the days with weekdays and probabilities");
+  /* 34 cols: the graph fills cols 19-28, 10 cells of 2-3 hours each */
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 4, "20°  ") &&
+                       ctui_test_row_contains(screen, 4, " ▁▁█") &&
+                       ctui_test_row_contains(screen, 5, "▁▁▁▁▁▇▇▂▂▂  83%") &&
+                       !ctui_test_row_contains(screen, 6, "▁"),
+                   "rain graphs: unknown hours blank, a cell's highest "
+                   "chance as its bar, no graph without hourly data");
+  CTUI_CELL *past = &screen->cells[4 * 34 + 26],
+            *ahead = &screen->cells[4 * 34 + 28];
+  CTUI_TEST_ASSERT(past->color_mode == CTUI_COLOR_MODE_RGB_FG &&
+                       past->fg_r == 36 && ahead->fg_b == 255,
+                   "today's past hours dimmed, 100 % the full blue");
   ctui_screen_free(screen);
 
   screen = render(&t, 4, 34);

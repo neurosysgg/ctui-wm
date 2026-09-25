@@ -222,18 +222,11 @@ static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
   }
 }
 
-/* s at row/col, cut to end before column `end` */
+/* s at row/col, cut ("…") to end before column `end` */
 static void put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                     int col, int end, const char *s, unsigned char fg,
                     unsigned char bg) {
-  if (end <= col) {
-    return;
-  }
-  size_t n = ctui_utf8_prefix(s, end - col, NULL);
-  char buf[n + 1];
-  memcpy(buf, s, n);
-  buf[n] = '\0';
-  ctui_widget_puts(self, comp, row, col, buf, fg, bg);
+  ctui_widget_puts_cut(self, comp, row, col, s, end - col, fg, bg);
 }
 
 void ctui_wm_menuview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {

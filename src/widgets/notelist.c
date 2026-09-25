@@ -152,18 +152,11 @@ static void format_time(long long t, char *out, size_t cap) {
            &tw);
 }
 
-/* puts at most the columns left of limit, cutting mid-string if needed */
+/* puts at most the columns left of limit, "…" where it cuts */
 static void put_clipped(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                         int col, int limit, const char *s, unsigned char fg,
                         unsigned char bg) {
-  if (col >= limit) {
-    return;
-  }
-  size_t take = ctui_utf8_prefix(s, limit - col, NULL);
-  char buf[take + 1];
-  memcpy(buf, s, take);
-  buf[take] = '\0';
-  ctui_widget_puts(self, comp, row, col, buf, fg, bg);
+  ctui_widget_puts_cut(self, comp, row, col, s, limit - col, fg, bg);
 }
 
 /* draws note i from row on, clipped at the widget's bottom; returns the

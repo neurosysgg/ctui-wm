@@ -245,13 +245,7 @@ static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
   if (end <= col) {
     return col;
   }
-  int width;
-  size_t n = ctui_utf8_prefix(s, end - col, &width);
-  char buf[n + 1];
-  memcpy(buf, s, n);
-  buf[n] = '\0';
-  ctui_widget_puts(self, comp, row, col, buf, fg, bg);
-  return col + width;
+  return col + ctui_widget_puts_cut(self, comp, row, col, s, end - col, fg, bg);
 }
 
 void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {

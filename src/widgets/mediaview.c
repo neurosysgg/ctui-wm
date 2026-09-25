@@ -126,22 +126,6 @@ static long long position(const CTUI_WM_MEDIAVIEW *mv,
   return pos;
 }
 
-/* s cut to width columns, at (row, col); returns the columns used */
-static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
-                   const char *s, int width, unsigned char fg,
-                   unsigned char bg) {
-  if (width <= 0) {
-    return 0;
-  }
-  int w;
-  size_t n = ctui_utf8_prefix(s, width, &w);
-  char buf[n + 1];
-  memcpy(buf, s, n);
-  buf[n] = '\0';
-  ctui_widget_puts(self, comp, row, col, buf, fg, bg);
-  return w;
-}
-
 static void add_hit(CTUI_WM_MEDIAVIEW *mv, int row, int col0, int col1,
                     const char *action) {
   if (mv->hit_count < CTUI_WM_MEDIAVIEW_MAX_HITS) {
@@ -197,7 +181,8 @@ static void put_progress(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   char at[16], len[16];
   long long pos = position(mv, p);
   ctui_wm_mediaview_time(pos, at, sizeof at);
-  int col = put_cut(self, comp, row, 0, at, self->w, mv->dim_fg, mv->bg);
+  int col =
+      ctui_widget_puts_cut(self, comp, row, 0, at, self->w, mv->dim_fg, mv->bg);
   ctui_wm_mediaview_time(p->length, len, sizeof len);
   int lw = (int)strlen(len);
   int bar = self->w - col - lw - 2;
@@ -210,7 +195,8 @@ static void put_progress(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                      i < filled ? "━" : "─",
                      i < filled ? mv->bar_fg : mv->dim_fg, mv->bg);
   }
-  put_cut(self, comp, row, self->w - lw, len, lw, mv->dim_fg, mv->bg);
+  ctui_widget_puts_cut(self, comp, row, self->w - lw, len, lw, mv->dim_fg,
+                       mv->bg);
 }
 
 void ctui_wm_mediaview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -221,8 +207,8 @@ void ctui_wm_mediaview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   const CTUI_WM_MEDIAVIEW_PLAYER *p = ctui_wm_mediaview_shown(mv);
   if (!p) {
-    put_cut(self, comp, (self->h - 1) / 2 * (self->h < 3), 0, mv->empty,
-            self->w, mv->dim_fg, mv->bg);
+    ctui_widget_puts_cut(self, comp, (self->h - 1) / 2 * (self->h < 3), 0,
+                         mv->empty, self->w, mv->dim_fg, mv->bg);
     return;
   }
   const char *title = p->title[0] ? p->title : p->identity;
@@ -230,16 +216,17 @@ void ctui_wm_mediaview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (self->h < 3) {
     int row = (self->h - 1) / 2;
     int col = put_buttons(self, comp, mv, p, row, 0, 1) + 1;
-    int w = put_cut(self, comp, row, col, title, self->w - col, mv->fg,
-                    mv->bg);
+    int w = ctui_widget_puts_cut(self, comp, row, col, title, self->w - col,
+                                 mv->fg, mv->bg);
     if (p->can_raise) {
       add_hit(mv, row, col, col + w, "raise");
     }
     col += w;
     if (p->artist[0] && col + 3 < self->w) {
-      col += put_cut(self, comp, row, col, " – ", 3, mv->dim_fg, mv->bg);
-      put_cut(self, comp, row, col, p->artist, self->w - col, mv->dim_fg,
-              mv->bg);
+      col += ctui_widget_puts_cut(self, comp, row, col, " – ", 3, mv->dim_fg,
+                                  mv->bg);
+      ctui_widget_puts_cut(self, comp, row, col, p->artist, self->w - col,
+                           mv->dim_fg, mv->bg);
     }
     return;
   }
@@ -250,9 +237,12 @@ void ctui_wm_mediaview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     snprintf(which, sizeof which, " %d/%d", shown_index(mv) + 1, mv->count);
   }
   int ww = (int)strlen(which);
-  int w = put_cut(self, comp, 0, 0, title, self->w - ww, mv->fg, mv->bg);
-  put_cut(self, comp, 0, self->w - ww, which, ww, mv->dim_fg, mv->bg);
-  int w2 = put_cut(self, comp, 1, 0, sub, self->w, mv->dim_fg, mv->bg);
+  int w = ctui_widget_puts_cut(self, comp, 0, 0, title, self->w - ww, mv->fg,
+                               mv->bg);
+  ctui_widget_puts_cut(self, comp, 0, self->w - ww, which, ww, mv->dim_fg,
+                       mv->bg);
+  int w2 =
+      ctui_widget_puts_cut(self, comp, 1, 0, sub, self->w, mv->dim_fg, mv->bg);
   if (p->can_raise) {
     add_hit(mv, 0, 0, w, "raise");
     add_hit(mv, 1, 0, w2, "raise");

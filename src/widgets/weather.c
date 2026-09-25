@@ -26,6 +26,7 @@ CTUI_WM_WEATHER ctui_wm_weather_make(void) {
                            .bg = CTUI_COLOR_DEFAULT,
                            .dim_fg = CTUI_COLOR_BLUE,
                            .code = -1,
+                           .hour = -1,
                            .pid = -1,
                            .fd = -1};
 }
@@ -83,7 +84,8 @@ void ctui_wm_weather_url(const CTUI_WM_WEATHER *w, CTUI_WM_BUF *out) {
       "&current=temperature_2m,apparent_temperature,relative_humidity_2m,"
       "weather_code,wind_speed_10m,wind_direction_10m,is_day"
       "&daily=weather_code,temperature_2m_max,temperature_2m_min,"
-      "precipitation_probability_max&timezone=auto&forecast_days=%d%s",
+      "precipitation_probability_max&hourly=precipitation_probability"
+      "&timezone=auto&forecast_days=%d%s",
       w->lat, w->lon, days,
       w->imperial ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
 }
@@ -180,6 +182,9 @@ int ctui_wm_weather_load(CTUI_WM_WEATHER *w, const char *reply, time_t now) {
   w->is_day = round_num(ctui_wm_json_get(cur, "is_day"), 1);
   w->wind = round_num(ctui_wm_json_get(cur, "wind_speed_10m"), -1);
   w->wind_dir = round_num(ctui_wm_json_get(cur, "wind_direction_10m"), -1);
+  const char *now_s = ctui_wm_json_str(ctui_wm_json_get(cur, "time"), "");
+  int y, mo, d, h;
+  w->hour = sscanf(now_s, "%d-%d-%dT%d", &y, &mo, &d, &h) == 4 ? h : -1;
 
   const CTUI_WM_JSON *units = ctui_wm_json_get(doc, "current_units");
   snprintf(w->temp_unit, sizeof w->temp_unit, "%s",
@@ -211,7 +216,32 @@ int ctui_wm_weather_load(CTUI_WM_WEATHER *w, const char *reply, time_t now) {
     d->tmax = round_num(at(tmax, i), 0);
     d->tmin = round_num(at(tmin, i), 0);
     d->precip = round_num(at(rain, i), -1);
+    memset(d->rain, -1, sizeof d->rain);
     w->day_count++;
+  }
+  /* "2026-09-25T14:00" -> day[date].rain[14] */
+  const CTUI_WM_JSON *hourly = ctui_wm_json_get(doc, "hourly");
+  const CTUI_WM_JSON *hours = ctui_wm_json_get(hourly, "time");
+  const CTUI_WM_JSON *chance =
+      ctui_wm_json_get(hourly, "precipitation_probability");
+  for (int i = 0, k = 0; k < w->day_count; i++) {
+    const char *t = ctui_wm_json_str(at(hours, i), NULL);
+    if (!t) {
+      break;
+    }
+    int hy, hm, hd, hh;
+    if (sscanf(t, "%d-%d-%dT%d", &hy, &hm, &hd, &hh) != 4 || hh < 0 ||
+        hh > 23) {
+      continue;
+    }
+    while (k < w->day_count && (w->day[k].year != hy || w->day[k].month != hm ||
+                                w->day[k].mday != hd)) {
+      k++;
+    }
+    int p = round_num(at(chance, i), -1);
+    if (k < w->day_count && p >= 0) {
+      w->day[k].rain[hh] = (signed char)(p > 100 ? 100 : p);
+    }
   }
   ctui_wm_json_free(doc);
 
@@ -285,29 +315,13 @@ void ctui_wm_weather_describe(int code, int is_day, const char **glyph,
 
 /* --- rendering --- */
 
-/* s cut to width columns, at (row, col); returns the columns used */
-static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
-                   const char *s, int width, unsigned char fg,
-                   unsigned char bg) {
-  if (width <= 0) {
-    return 0;
-  }
-  int w;
-  size_t n = ctui_utf8_prefix(s, width, &w);
-  char buf[n + 1];
-  memcpy(buf, s, n);
-  buf[n] = '\0';
-  ctui_widget_puts(self, comp, row, col, buf, fg, bg);
-  return w;
-}
-
 /* the glyph in a 2-column cell, whatever its own width */
 static void put_glyph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                       int col, int code, int is_day, unsigned char bg) {
   const char *glyph, *text;
   unsigned char color;
   ctui_wm_weather_describe(code, is_day, &glyph, &text, &color);
-  put_cut(self, comp, row, col, glyph, self->w - col, color, bg);
+  ctui_widget_puts_cut(self, comp, row, col, glyph, self->w - col, color, bg);
 }
 
 /* Sakamoto's day of the week, 0 = Sunday */
@@ -338,10 +352,53 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   }
   int ww = (int)strlen(when);
   int room = self->w - ww - 1;
-  put_cut(self, comp, 0, 0, w->place, room > 0 ? room : self->w, w->fg,
-          w->bg);
+  ctui_widget_puts_cut(self, comp, 0, 0, w->place, room > 0 ? room : self->w,
+                       w->fg, w->bg);
   if (room > 0) {
-    put_cut(self, comp, 0, self->w - ww, when, ww, w->dim_fg, w->bg);
+    ctui_widget_puts_cut(self, comp, 0, self->w - ww, when, ww, w->dim_fg,
+                         w->bg);
+  }
+}
+
+/* the day's hourly rain chances squeezed into cols cells from col: each
+ * cell the highest chance of its hours, as a bar ▁..█ on a slate-to-blue
+ * ramp; hours before `now` (today's) dimmed. Nothing when no hour is
+ * known. */
+static void put_rain(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
+                     int cols, const CTUI_WM_WEATHER_DAY *d, int now,
+                     unsigned char bg) {
+  static const uint32_t bars[] = {0x2581, 0x2582, 0x2583, 0x2584,
+                                  0x2585, 0x2586, 0x2587, 0x2588};
+  int known = 0;
+  for (int h = 0; h < 24; h++) {
+    known |= d->rain[h] >= 0;
+  }
+  if (cols < 6 || !known) {
+    return;
+  }
+  for (int c = 0; c < cols; c++) {
+    int h0 = c * 24 / cols, h1 = (c + 1) * 24 / cols;
+    h1 = h1 > h0 ? h1 : h0 + 1;
+    int p = -1;
+    for (int h = h0; h < h1; h++) {
+      p = d->rain[h] > p ? d->rain[h] : p;
+    }
+    if (p < 0) {
+      continue;
+    }
+    /* 0 %: the lowest bar, faint, so the day's span stays visible */
+    int lvl = p ? 1 + (p * 7 + 50) / 100 : 0;
+    int r = 96 + (40 - 96) * p / 100, g = 108 + (150 - 108) * p / 100,
+        b = 128 + (255 - 128) * p / 100;
+    if (!p) {
+      r = g = b = 72;
+    }
+    if (h1 <= now) {
+      r /= 2, g /= 2, b /= 2;
+    }
+    ctui_widget_putc_rgb_fg(self, comp, row, col + c, bars[lvl ? lvl - 1 : 0],
+                            (unsigned char)r, (unsigned char)g,
+                            (unsigned char)b, bg);
   }
 }
 
@@ -350,22 +407,29 @@ static void render_day(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   static const char *const names[] = {"Sun", "Mon", "Tue", "Wed",
                                       "Thu", "Fri", "Sat"};
   const CTUI_WM_WEATHER_DAY *d = &w->day[i];
-  put_cut(self, comp, row, 0,
-          i == 0 ? "Today" : names[weekday(d->year, d->month, d->mday)],
-          self->w, w->fg, w->bg);
+  ctui_widget_puts_cut(self, comp, row, 0,
+                       i == 0 ? "Today"
+                              : names[weekday(d->year, d->month, d->mday)],
+                       self->w, w->fg, w->bg);
   put_glyph(self, comp, row, 6, d->code, 1, w->bg);
   char lo[16], hi[16];
   snprintf(lo, sizeof lo, "%3d°", d->tmin);
   snprintf(hi, sizeof hi, " %3d°", d->tmax);
   int col = 8;
-  col += put_cut(self, comp, row, col, lo, self->w - col, w->dim_fg, w->bg);
-  col += put_cut(self, comp, row, col, hi, self->w - col, w->fg, w->bg);
+  col += ctui_widget_puts_cut(self, comp, row, col, lo, self->w - col,
+                              w->dim_fg, w->bg);
+  col += ctui_widget_puts_cut(self, comp, row, col, hi, self->w - col, w->fg,
+                              w->bg);
+  /* the graph ends where the widest percentage (100%) would start */
+  put_rain(self, comp, row, col + 2, self->w - 5 - (col + 2), d,
+           i == 0 ? w->hour : -1, w->bg);
   if (d->precip > 0) {
     char p[16];
     snprintf(p, sizeof p, "%d%%", d->precip);
     int pw = (int)strlen(p);
     if (col + 2 + pw <= self->w) {
-      put_cut(self, comp, row, self->w - pw, p, pw, w->dim_fg, w->bg);
+      ctui_widget_puts_cut(self, comp, row, self->w - pw, p, pw, w->dim_fg,
+                           w->bg);
     }
   }
 }
@@ -378,13 +442,14 @@ void ctui_wm_weather_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (!w->loaded) {
     const char *msg = w->error[0] ? w->error : "weather…";
     if (self->h < 2) {
-      put_cut(self, comp, 0, 0, msg, self->w, w->dim_fg, w->bg);
+      ctui_widget_puts_cut(self, comp, 0, 0, msg, self->w, w->dim_fg, w->bg);
       return;
     }
-    put_cut(self, comp, 0, 0,
-            w->location ? w->location : (w->title ? w->title : "weather"),
-            self->w, w->fg, w->bg);
-    put_cut(self, comp, 1, 0, msg, self->w, w->dim_fg, w->bg);
+    ctui_widget_puts_cut(self, comp, 0, 0,
+                         w->location ? w->location
+                                     : (w->title ? w->title : "weather"),
+                         self->w, w->fg, w->bg);
+    ctui_widget_puts_cut(self, comp, 1, 0, msg, self->w, w->dim_fg, w->bg);
     return;
   }
 
@@ -396,16 +461,18 @@ void ctui_wm_weather_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (self->h < 2) {
     /* ☁ 17°C */
     put_glyph(self, comp, 0, 0, w->code, w->is_day, w->bg);
-    put_cut(self, comp, 0, 2, temp, self->w - 2,
-            w->error[0] ? w->dim_fg : w->fg, w->bg);
+    ctui_widget_puts_cut(self, comp, 0, 2, temp, self->w - 2,
+                         w->error[0] ? w->dim_fg : w->fg, w->bg);
     return;
   }
 
   render_header(self, comp, w);
   /* ☁ 17°C  Overcast */
   put_glyph(self, comp, 1, 0, w->code, w->is_day, w->bg);
-  int col = 2 + put_cut(self, comp, 1, 2, temp, self->w - 2, w->fg, w->bg);
-  put_cut(self, comp, 1, col + 2, text, self->w - col - 2, w->fg, w->bg);
+  int col = 2 + ctui_widget_puts_cut(self, comp, 1, 2, temp, self->w - 2, w->fg,
+                                     w->bg);
+  ctui_widget_puts_cut(self, comp, 1, col + 2, text, self->w - col - 2, w->fg,
+                       w->bg);
   int row = 2;
   if (self->h > row) {
     /* feels 15°  💧 50%  4 km/h SW */
@@ -420,7 +487,7 @@ void ctui_wm_weather_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         ctui_wm_buf_printf(&b, " %s", compass(w->wind_dir));
       }
     }
-    put_cut(self, comp, row++, 0, b.s, self->w, w->dim_fg, w->bg);
+    ctui_widget_puts_cut(self, comp, row++, 0, b.s, self->w, w->dim_fg, w->bg);
     free(b.s);
   }
   int shown = w->days < w->day_count ? w->days : w->day_count;

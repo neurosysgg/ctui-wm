@@ -70,22 +70,6 @@ int ctui_wm_btview_load(CTUI_WM_BTVIEW *bv, const CTUI_WM_JSON *msg) {
   return 1;
 }
 
-/* s cut to width columns, at (row, col); returns the columns used */
-static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
-                   const char *s, int width, unsigned char fg,
-                   unsigned char bg) {
-  if (width <= 0) {
-    return 0;
-  }
-  int w;
-  size_t n = ctui_utf8_prefix(s, width, &w);
-  char buf[n + 1];
-  memcpy(buf, s, n);
-  buf[n] = '\0';
-  ctui_widget_puts(self, comp, row, col, buf, fg, bg);
-  return w;
-}
-
 static void add_hit(CTUI_WM_BTVIEW *bv, int row, int col0, int col1,
                     CTUI_WM_BTVIEW_WHAT what, int item) {
   if (bv->hit_count < CTUI_WM_BTVIEW_MAX_HITS && col1 > col0) {
@@ -116,18 +100,18 @@ static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   for (int i = 0; i < bv->count; i++) {
     any |= bv->devices[i].connected;
   }
-  int col = put_cut(self, comp, 0, 0, GLYPH_BT, self->w,
-                    any           ? bv->good_fg
-                    : bv->powered ? bv->fg
-                                  : bv->dim_fg,
-                    bv->bg);
+  int col = ctui_widget_puts_cut(self, comp, 0, 0, GLYPH_BT, self->w,
+                                 any           ? bv->good_fg
+                                 : bv->powered ? bv->fg
+                                               : bv->dim_fg,
+                                 bv->bg);
   col += 1;
   if (!any) {
-    put_cut(self, comp, 0, col,
-            bv->blocked   ? "blocked"
-            : bv->powered ? "on"
-                          : "off",
-            self->w - col, bv->dim_fg, bv->bg);
+    ctui_widget_puts_cut(self, comp, 0, col,
+                         bv->blocked   ? "blocked"
+                         : bv->powered ? "on"
+                                       : "off",
+                         self->w - col, bv->dim_fg, bv->bg);
     return;
   }
   int n = 0;
@@ -137,15 +121,16 @@ static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       continue;
     }
     if (n++) {
-      col +=
-          put_cut(self, comp, 0, col, ", ", self->w - col, bv->dim_fg, bv->bg);
+      col += ctui_widget_puts_cut(self, comp, 0, col, ", ", self->w - col,
+                                  bv->dim_fg, bv->bg);
     }
-    col += put_cut(self, comp, 0, col, d->name, self->w - col, bv->fg, bv->bg);
+    col += ctui_widget_puts_cut(self, comp, 0, col, d->name, self->w - col,
+                                bv->fg, bv->bg);
     if (d->battery >= 0) {
       char pct[16];
       snprintf(pct, sizeof pct, " %d%%", d->battery);
-      col +=
-          put_cut(self, comp, 0, col, pct, self->w - col, bv->dim_fg, bv->bg);
+      col += ctui_widget_puts_cut(self, comp, 0, col, pct, self->w - col,
+                                  bv->dim_fg, bv->bg);
     }
   }
 }
@@ -153,18 +138,19 @@ static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 /* Bluetooth on                ↻ */
 static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                           CTUI_WM_BTVIEW *bv) {
-  int col = put_cut(self, comp, 0, 0, "Bluetooth ", self->w, bv->fg, bv->bg);
+  int col = ctui_widget_puts_cut(self, comp, 0, 0, "Bluetooth ", self->w,
+                                 bv->fg, bv->bg);
   const char *sw = bv->blocked ? "off (blocked)" : bv->powered ? "on" : "off";
-  int w = put_cut(self, comp, 0, col, sw, self->w - col,
-                  bv->powered ? bv->good_fg : bv->dim_fg, bv->bg);
+  int w = ctui_widget_puts_cut(self, comp, 0, col, sw, self->w - col,
+                               bv->powered ? bv->good_fg : bv->dim_fg, bv->bg);
   /* rfkill: switching it back on is rfkill's (or the key's) job */
   if (!bv->blocked) {
     add_hit(bv, 0, 0, col + w, CTUI_WM_BTVIEW_POWER, 0);
   }
   if (bv->powered && self->w >= col + w + 3) {
-    put_cut(self, comp, 0, self->w - 1,
-            bv->discovering ? GLYPH_BUSY : GLYPH_SCAN, 1,
-            bv->discovering ? bv->warn_fg : bv->fg, bv->bg);
+    ctui_widget_puts_cut(self, comp, 0, self->w - 1,
+                         bv->discovering ? GLYPH_BUSY : GLYPH_SCAN, 1,
+                         bv->discovering ? bv->warn_fg : bv->fg, bv->bg);
     add_hit(bv, 0, self->w - 2, self->w, CTUI_WM_BTVIEW_SCAN, 0);
   }
 }
@@ -178,12 +164,12 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        : d->connecting ? bv->warn_fg
                        : d->paired     ? bv->fg
                                        : bv->dim_fg;
-  put_cut(self, comp, row, 0, glyph(d), 2, tone, bv->bg);
+  ctui_widget_puts_cut(self, comp, row, 0, glyph(d), 2, tone, bv->bg);
   int end = self->w;
   if (on) {
-    put_cut(self, comp, row, self->w - 1,
-            d->connecting ? GLYPH_BUSY : GLYPH_DISCONNECT, 1,
-            d->connecting ? bv->warn_fg : bv->fg, bv->bg);
+    ctui_widget_puts_cut(self, comp, row, self->w - 1,
+                         d->connecting ? GLYPH_BUSY : GLYPH_DISCONNECT, 1,
+                         d->connecting ? bv->warn_fg : bv->fg, bv->bg);
     add_hit(bv, row, self->w - 2, self->w, CTUI_WM_BTVIEW_DISCONNECT, i);
     end -= 2;
   }
@@ -193,10 +179,11 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     int pw = (int)strlen(pct);
     if (end - pw - 1 > 8) {
       end -= pw + 1;
-      put_cut(self, comp, row, end + 1, pct, pw, bv->dim_fg, bv->bg);
+      ctui_widget_puts_cut(self, comp, row, end + 1, pct, pw, bv->dim_fg,
+                           bv->bg);
     }
   }
-  put_cut(self, comp, row, 3, d->name, end - 3, tone, bv->bg);
+  ctui_widget_puts_cut(self, comp, row, 3, d->name, end - 3, tone, bv->bg);
   add_hit(bv, row, 0, self->w, CTUI_WM_BTVIEW_CONNECT, i);
 }
 
@@ -207,7 +194,8 @@ void ctui_wm_btview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (!bv->loaded || !bv->has_adapter) {
-    put_cut(self, comp, 0, 0, bv->empty, self->w, bv->dim_fg, bv->bg);
+    ctui_widget_puts_cut(self, comp, 0, 0, bv->empty, self->w, bv->dim_fg,
+                         bv->bg);
     return;
   }
   if (self->h < 2) {

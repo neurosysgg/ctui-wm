@@ -84,22 +84,6 @@ int ctui_wm_devview_load(CTUI_WM_DEVVIEW *dv, const CTUI_WM_JSON *msg) {
   return 1;
 }
 
-/* s cut to width columns, at (row, col); returns the columns used */
-static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
-                   const char *s, int width, unsigned char fg,
-                   unsigned char bg) {
-  if (width <= 0) {
-    return 0;
-  }
-  int w;
-  size_t n = ctui_utf8_prefix(s, width, &w);
-  char buf[n + 1];
-  memcpy(buf, s, n);
-  buf[n] = '\0';
-  ctui_widget_puts(self, comp, row, col, buf, fg, bg);
-  return w;
-}
-
 static void add_hit(CTUI_WM_DEVVIEW *dv, int row, int col0, int col1,
                     CTUI_WM_DEVVIEW_WHAT what, int item) {
   if (dv->hit_count < CTUI_WM_DEVVIEW_MAX_HITS && col1 > col0) {
@@ -111,19 +95,20 @@ static void add_hit(CTUI_WM_DEVVIEW *dv, int row, int col0, int col1,
 /* one row: ⏏ STICK, Photos */
 static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        CTUI_WM_DEVVIEW *dv) {
-  int col = put_cut(self, comp, 0, 0, GLYPH_EJECT, self->w, dv->fg, dv->bg);
+  int col = ctui_widget_puts_cut(self, comp, 0, 0, GLYPH_EJECT, self->w, dv->fg,
+                                 dv->bg);
   col += 1;
   for (int i = 0; i < dv->count && col < self->w; i++) {
     const CTUI_WM_DEVVIEW_VOL *v = &dv->volumes[i];
     if (i) {
-      col +=
-          put_cut(self, comp, 0, col, ", ", self->w - col, dv->dim_fg, dv->bg);
+      col += ctui_widget_puts_cut(self, comp, 0, col, ", ", self->w - col,
+                                  dv->dim_fg, dv->bg);
     }
-    col += put_cut(self, comp, 0, col, v->name, self->w - col,
-                   v->busy ? dv->warn_fg
-                   : v->mounted ? dv->fg
-                                : dv->dim_fg,
-                   dv->bg);
+    col += ctui_widget_puts_cut(self, comp, 0, col, v->name, self->w - col,
+                                v->busy      ? dv->warn_fg
+                                : v->mounted ? dv->fg
+                                             : dv->dim_fg,
+                                dv->bg);
   }
 }
 
@@ -134,12 +119,13 @@ static void render_volume(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   unsigned char tone = v->busy      ? dv->warn_fg
                        : v->mounted ? dv->good_fg
                                     : dv->fg;
-  put_cut(self, comp, row, 0, v->optical ? GLYPH_DISC : GLYPH_DRIVE, 2, tone,
-          dv->bg);
+  ctui_widget_puts_cut(self, comp, row, 0,
+                       v->optical ? GLYPH_DISC : GLYPH_DRIVE, 2, tone, dv->bg);
   int end = self->w;
   if (v->busy || v->removable || v->mounted) {
-    put_cut(self, comp, row, self->w - 1, v->busy ? GLYPH_BUSY : GLYPH_EJECT,
-            1, v->busy ? dv->warn_fg : dv->fg, dv->bg);
+    ctui_widget_puts_cut(self, comp, row, self->w - 1,
+                         v->busy ? GLYPH_BUSY : GLYPH_EJECT, 1,
+                         v->busy ? dv->warn_fg : dv->fg, dv->bg);
     if (!v->busy) {
       add_hit(dv, row, self->w - 2, self->w, CTUI_WM_DEVVIEW_REMOVE, i);
     }
@@ -150,10 +136,10 @@ static void render_volume(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int nw = (int)ctui_utf8_width(note);
   if (nw && end - nw - 1 > 8) {
     end -= nw + 1;
-    put_cut(self, comp, row, end + 1, note, nw,
-            v->error[0] ? dv->bad_fg : dv->dim_fg, dv->bg);
+    ctui_widget_puts_cut(self, comp, row, end + 1, note, nw,
+                         v->error[0] ? dv->bad_fg : dv->dim_fg, dv->bg);
   }
-  put_cut(self, comp, row, 3, v->name, end - 3, tone, dv->bg);
+  ctui_widget_puts_cut(self, comp, row, 3, v->name, end - 3, tone, dv->bg);
   if (!v->busy) {
     add_hit(dv, row, 0, end, CTUI_WM_DEVVIEW_ROW, i);
   }
@@ -166,7 +152,8 @@ void ctui_wm_devview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (!dv->loaded || dv->count == 0) {
-    put_cut(self, comp, 0, 0, dv->empty, self->w, dv->dim_fg, dv->bg);
+    ctui_widget_puts_cut(self, comp, 0, 0, dv->empty, self->w, dv->dim_fg,
+                         dv->bg);
     return;
   }
   if (self->h < 2) {

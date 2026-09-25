@@ -111,9 +111,9 @@ int main(void) {
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);
   ctui_app_render(&app, screen);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "Firewall steam") &&
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "Firewal… steam") &&
                        !ctui_test_row_contains(screen, 0, "Mic"),
-                   "titles cut to max_width, passive hidden");
+                   "titles cut to max_width with \"…\", passive hidden");
   CTUI_TEST_ASSERT(screen->cells[9].fg == CTUI_COLOR_RED,
                    "attention in attention_fg");
 
@@ -140,7 +140,7 @@ int main(void) {
   tb.show_passive = 1;
   tb.align_right = 1;
   ctui_app_render(&app, screen);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "Firewall steam Mic") &&
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "Firewal… steam Mic") &&
                        ctui_test_cell(screen, 0, cols - 1) == 'c',
                    "passive shown on request, right aligned");
 

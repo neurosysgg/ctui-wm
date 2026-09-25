@@ -77,7 +77,6 @@ void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   /* lay out first (widths), then place: right alignment needs the total */
   int widths[CTUI_WM_TRAYBAR_MAX_HITS];
-  size_t bytes[CTUI_WM_TRAYBAR_MAX_HITS];
   int shown[CTUI_WM_TRAYBAR_MAX_HITS];
   unsigned int ids[CTUI_WM_TRAYBAR_MAX_HITS];
   int n = 0, total = 0;
@@ -87,19 +86,18 @@ void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       continue;
     }
     int w;
-    size_t b = 0;
     unsigned int id = tb->icons ? ctui_wm_icon_id(item->icon) : 0;
     if (id) {
       w = CTUI_WM_ICON_COLS;
     } else {
-      b = ctui_utf8_prefix(item->label, tb->max_width, &w);
+      w = ctui_utf8_width(item->label);
+      w = w < tb->max_width ? w : tb->max_width;
     }
     if (total + (n ? 1 : 0) + w > self->w) {
       break; /* whatever doesn't fit is left out whole */
     }
     total += (n ? 1 : 0) + w;
     widths[n] = w;
-    bytes[n] = b;
     ids[n] = id;
     shown[n++] = i;
   }
@@ -110,11 +108,8 @@ void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     if (ids[k]) {
       ctui_wm_icon_put(self, comp, row, col, ids[k], tb->bg);
     } else {
-      char label[bytes[k] + 1];
-      memcpy(label, item->label, bytes[k]);
-      label[bytes[k]] = '\0';
-      ctui_widget_puts(self, comp, row, col, label,
-                       item->attention ? tb->attention_fg : tb->fg, tb->bg);
+      ctui_widget_puts_cut(self, comp, row, col, item->label, widths[k],
+                           item->attention ? tb->attention_fg : tb->fg, tb->bg);
     }
     tb->hits[tb->hit_count++] =
         (CTUI_WM_TRAYBAR_HIT){.col0 = col, .col1 = col + widths[k],

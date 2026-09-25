@@ -190,10 +190,11 @@ int main(void) {
                    "no title row with title \"\"");
   wl.max_width = 3;
   ctui_app_render(&app, screen);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "zsh") &&
-                       !ctui_test_row_contains(screen, 0, "zsh —") &&
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "zs…") &&
+                       !ctui_test_row_contains(screen, 0, "zsh") &&
                        screen->cells[cols - 1].bg == CTUI_COLOR_CYAN,
-                   "max_width cuts the label, the highlight still spans");
+                   "max_width cuts the label with \"…\", the highlight "
+                   "still spans");
   wl.max_width = 0;
   wl.use_class = 1;
   ctui_app_render(&app, screen);
@@ -241,8 +242,8 @@ int main(void) {
   row.max_width = 3;
   load(&k, &row);
   ctui_app_render(&app, screen);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, " kit   zen   ste "),
-                   "labels by class, cut to max_width");
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, " ki…   zen   st… "),
+                   "labels by class, cut to max_width with \"…\"");
   ctui_app_free(&app);
   ctui_screen_free(screen);
 

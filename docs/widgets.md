@@ -23,6 +23,8 @@ when they get two or more rows. How zones and `column`/`row` work, the
 - Icons (tray, window list, tasks, launcher) are kitty images drawn as two
   text cells. They need kitty's graphics (and `rsvg-convert` for SVG
   icons, which most themes are); without an icon the widget shows text.
+- Text longer than its room (a title, a network or device name) is cut
+  and ends in `…`.
 - A widget option that is wrong (`"units": "kelvin"`) or a widget name
   that doesn't exist makes the zone show the error in red instead.
   `ctui-wm check` reports these too.
@@ -468,8 +470,13 @@ API key). The zone fetches it itself with `curl`; no service needed.
 - 1 row: `☁ 17°C`.
 - 2+ rows: the place and the time of the last update; `☁ 17°C
   Overcast`; feels-like, humidity and wind; then, after a blank row while
-  there's room, one row per day: `Thu   🌦  13°  16°   83%` (low, high,
-  chance of rain when above 0).
+  there's room, one row per day: `Thu   🌦  13°  16°  ▁▁▁▅▇█▅▂▁▁  83%`
+  (low, high, the day's rain, the highest chance of rain when above 0).
+  The rain graph is the chance of rain hour by hour, midnight to
+  midnight, squeezed into the room there is (a cell shows the highest
+  chance of its hours): taller and a brighter blue the likelier rain is,
+  a faint `▁` for a dry hour, today's past hours dimmed. It needs a
+  truecolor terminal, which kitty is.
 
 Give either `location` or both `lat` and `lon`.
 

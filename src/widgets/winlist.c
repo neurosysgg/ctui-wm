@@ -165,7 +165,6 @@ static void colors(const CTUI_WM_WINLIST *wl, const CTUI_WM_WINLIST_ITEM *item,
 static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        CTUI_WM_WINLIST *wl) {
   int widths[CTUI_WM_WINLIST_MAX_HITS];
-  size_t bytes[CTUI_WM_WINLIST_MAX_HITS];
   int ends[CTUI_WM_WINLIST_MAX_HITS]; /* column after entry i */
   unsigned int ids[CTUI_WM_WINLIST_MAX_HITS];
   int n = 0, end = 0;
@@ -175,11 +174,10 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     ids[n] = wl->icons ? ctui_wm_icon_id(item->icon) : 0;
     /* " [icon ]label ": the icon and its gap in front of the text */
     int icon_w = ids[n] ? CTUI_WM_ICON_COLS + !wl->icon_only : 0;
-    bytes[n] = 0;
     if (!ids[n] || !wl->icon_only) {
-      bytes[n] = ctui_utf8_prefix(wl->use_class || wl->icon_only ? item->cls
-                                                                 : item->caption,
-                                  wl->max_width, &w);
+      w = ctui_utf8_width(wl->use_class || wl->icon_only ? item->cls
+                                                         : item->caption);
+      w = w < wl->max_width ? w : wl->max_width;
     }
     w += icon_w;
     int e = end + (n ? 1 : 0) + w + 2;
@@ -205,9 +203,6 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     colors(wl, item, &fg, &bg);
     const char *text =
         wl->use_class || wl->icon_only ? item->cls : item->caption;
-    char label[bytes[k] + 1];
-    memcpy(label, text, bytes[k]);
-    label[bytes[k]] = '\0';
     int col = col0 + 1;
     ctui_widget_putc(self, comp, row, col0, ' ', fg, bg);
     if (ids[k]) {
@@ -217,7 +212,9 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
         ctui_widget_putc(self, comp, row, col++, ' ', fg, bg);
       }
     }
-    ctui_widget_puts(self, comp, row, col, label, fg, bg);
+    ctui_widget_puts_cut(self, comp, row, col,
+                         ids[k] && wl->icon_only ? "" : text, ends[k] - 1 - col,
+                         fg, bg);
     ctui_widget_putc(self, comp, row, ends[k] - 1, ' ', fg, bg);
     wl->hits[wl->hit_count++] =
         (CTUI_WM_WINLIST_HIT){.col0 = col0, .col1 = ends[k], .item = k};
@@ -271,17 +268,13 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     if (wl->max_width > 0 && wl->max_width < limit) {
       limit = wl->max_width;
     }
-    int width;
-    size_t bytes = ctui_utf8_prefix(text, limit, &width);
-    char line[bytes + 1];
-    memcpy(line, text, bytes);
-    line[bytes] = '\0';
     int row = wl->top + r;
     if (icon_w) {
       ctui_widget_puts(self, comp, row, 0, "   ", fg, bg);
       ctui_wm_icon_put(self, comp, row, 0, id, bg);
     }
-    ctui_widget_puts(self, comp, row, icon_w, line, fg, bg);
+    int width =
+        ctui_widget_puts_cut(self, comp, row, icon_w, text, limit, fg, bg);
     /* the highlight spans the whole row */
     for (int col = icon_w + width; active && col < self->w; col++) {
       ctui_widget_putc(self, comp, row, col, ' ', fg, bg);

@@ -161,22 +161,6 @@ int ctui_wm_promptview_height(const CTUI_WM_PROMPTVIEW *pv, int w) {
   return 1 + text_lines(pv->text, w) + 1 + (extra ? extra + 1 : 0) + 1;
 }
 
-/* s cut to at most cols columns at (row, col) */
-static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
-                   const char *s, int cols, unsigned char fg,
-                   unsigned char bg) {
-  if (cols <= 0) {
-    return 0;
-  }
-  int w;
-  size_t n = ctui_utf8_prefix(s, cols, &w);
-  char buf[n + 1];
-  memcpy(buf, s, n);
-  buf[n] = '\0';
-  ctui_widget_puts(self, comp, row, col, buf, fg, bg);
-  return w;
-}
-
 static int label_width(const CTUI_WM_PROMPTVIEW *pv) {
   int lw = 0;
   for (int i = 0; i < pv->field_count; i++) {
@@ -219,7 +203,7 @@ static void render_input(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
       int k = ctui_utf8_decode(s, &cp);
       s += k > 0 ? k : 1;
     }
-    w = put_cut(self, comp, row, col, s, room, pv->fg, pv->bg);
+    w = ctui_widget_puts_cut(self, comp, row, col, s, room, pv->fg, pv->bg);
   }
   if (focused) {
     ctui_widget_puts(self, comp, row, col + w, " ", pv->sel_fg, pv->sel_bg);
@@ -233,23 +217,25 @@ void ctui_wm_promptview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   int w = self->w, row = 0;
-  put_cut(self, comp, row++, 0, pv->title, w, pv->title_fg, pv->bg);
+  ctui_widget_puts_cut(self, comp, row++, 0, pv->title, w, pv->title_fg,
+                       pv->bg);
   const char *text = pv->text;
   char line[1024];
   while (row < self->h && wrap_next(&text, w, line, sizeof line)) {
-    put_cut(self, comp, row++, 0, line, w, pv->fg, pv->bg);
+    ctui_widget_puts_cut(self, comp, row++, 0, line, w, pv->fg, pv->bg);
   }
   row++;
   int lw = label_width(pv);
   pv->field_row = row;
   for (int i = 0; i < pv->field_count && row < self->h; i++, row++) {
     const CTUI_WM_PROMPTVIEW_FIELD *f = &pv->fields[i];
-    put_cut(self, comp, row, 0, f->label, w, pv->dim_fg, pv->bg);
+    ctui_widget_puts_cut(self, comp, row, 0, f->label, w, pv->dim_fg, pv->bg);
     render_input(self, comp, row, lw + 2, w - lw - 2, pv, f,
                  i == pv->focus && !pv->busy && !pv->sent);
   }
   if (pv->error[0] && row < self->h) {
-    put_cut(self, comp, row++, 0, pv->error, w, pv->error_fg, pv->bg);
+    ctui_widget_puts_cut(self, comp, row++, 0, pv->error, w, pv->error_fg,
+                         pv->bg);
   }
   if (pv->field_count || pv->error[0]) {
     row++;
@@ -264,18 +250,19 @@ void ctui_wm_promptview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   char label[80];
   pv->accept_from = pv->accept_to = -1;
   if (pv->busy || pv->sent) {
-    col += put_cut(self, comp, row, col, "Checking\xe2\x80\xa6", w, pv->dim_fg,
-                   pv->bg);
+    col += ctui_widget_puts_cut(self, comp, row, col, "Checking\xe2\x80\xa6", w,
+                                pv->dim_fg, pv->bg);
   } else {
     snprintf(label, sizeof label, " %s ", pv->accept);
     pv->accept_from = col;
-    col += put_cut(self, comp, row, col, label, w - col, pv->sel_fg,
-                   pv->sel_bg);
+    col += ctui_widget_puts_cut(self, comp, row, col, label, w - col,
+                                pv->sel_fg, pv->sel_bg);
     pv->accept_to = col;
   }
   col += 2;
   pv->cancel_from = col;
-  col += put_cut(self, comp, row, col, " Cancel ", w - col, pv->fg, pv->bg);
+  col += ctui_widget_puts_cut(self, comp, row, col, " Cancel ", w - col, pv->fg,
+                              pv->bg);
   pv->cancel_to = col;
   int secrets = 0;
   for (int i = 0; i < pv->field_count; i++) {
@@ -288,7 +275,7 @@ void ctui_wm_promptview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                              : "Enter \xc2\xb7 Esc";
   int hw = ctui_utf8_width(hint);
   if (col + 2 + hw <= w) {
-    put_cut(self, comp, row, w - hw, hint, hw, pv->dim_fg, pv->bg);
+    ctui_widget_puts_cut(self, comp, row, w - hw, hint, hw, pv->dim_fg, pv->bg);
   }
 }
 

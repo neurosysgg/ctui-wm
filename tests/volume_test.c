@@ -41,15 +41,27 @@ static const char SOURCES[] =
     "\"properties\":{\"device.class\":\"sound\"}}]";
 
 static const char STREAMS[] =
-    "[{\"index\":44,\"client\":null,\"sink\":2990,\"mute\":false,"
-    VOL(65536, 65536) ",\"properties\":{\"media.name\":\"Audacity Loopback "
-    "Sink output\",\"node.virtual\":\"true\"}},"
-    "{\"index\":3066,\"client\":\"1154\",\"sink\":2990,\"mute\":false,"
-    VOL(52429, 52429) ",\"properties\":{\"application.name\":\"Zen\","
-    "\"media.name\":\"Time \\u2013 YouTube\"}},"
-    "{\"index\":3100,\"client\":\"1200\",\"sink\":34,\"mute\":true,"
-    VOL(65536, 65536) ",\"properties\":{\"application.process.binary\":"
-    "\"pw-cat\",\"media.name\":\"beep.wav\"}}]";
+    "[{\"index\":44,\"client\":null,\"sink\":2990,\"mute\":false," VOL(
+        65536,
+        65536) ",\"properties\":{\"media.name\":\"Audacity Loopback "
+               "Sink output\",\"node.virtual\":\"true\"}},"
+               "{\"index\":3066,\"client\":\"1154\",\"sink\":2990,\"mute\":"
+               "false," VOL(
+                   52429,
+                   52429) ",\"properties\":{\"application.name\":\"Zen\","
+                          "\"media.name\":\"Time \\u2013 YouTube\"}},"
+                          "{\"index\":3100,\"client\":\"1200\",\"sink\":34,"
+                          "\"mute\":true," VOL(
+                              65536,
+                              65536) ",\"properties\":{\"application.process."
+                                     "binary\":"
+                                     "\"pw-cat\",\"media.name\":\"beep.wav\"}},"
+                                     "{\"index\":3200,\"client\":\"1154\","
+                                     "\"sink\":2990,\"mute\":false," VOL(
+                                         65536,
+                                         65536) ",\"properties\":{"
+                                                "\"application.name\":\"Zen\","
+                                                "\"media.name\":\"(null)\"}}]";
 
 static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->w = comp->cols;
@@ -101,7 +113,7 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_volume_parse(&v, INFO, SINKS, SOURCES, STREAMS) ==
                        0 && v.loaded,
                    "a pactl round parses");
-  CTUI_TEST_ASSERT(v.count == 5, "2 sinks, 1 source (no monitor), 2 streams "
+  CTUI_TEST_ASSERT(v.count == 6, "2 sinks, 1 source (no monitor), 3 streams "
                                  "(no loopback)");
   CTUI_WM_AUDIO *out = ctui_wm_volume_find(&v, "sink", "alsa_output.scarlett");
   CTUI_TEST_ASSERT(out && out->is_default && out->percent == 46 &&
@@ -121,6 +133,9 @@ int main(void) {
   CTUI_WM_AUDIO *cat = ctui_wm_volume_find(&v, "stream", "3100");
   CTUI_TEST_ASSERT(cat && strcmp(cat->label, "pw-cat") == 0,
                    "no application.name: the binary");
+  CTUI_WM_AUDIO *unnamed = ctui_wm_volume_find(&v, "stream", "3200");
+  CTUI_TEST_ASSERT(unnamed && strcmp(unnamed->detail, "") == 0,
+                   "a media name of \"(null)\" (Zen's) is no media name");
   CTUI_TEST_ASSERT(!ctui_wm_volume_find(&v, "stream", "44") &&
                        !ctui_wm_volume_find(&v, "stream", "") &&
                        !ctui_wm_volume_find(&v, "speaker", "3066"),

@@ -115,22 +115,6 @@ int ctui_wm_netview_load(CTUI_WM_NETVIEW *nv, const CTUI_WM_JSON *msg) {
   return 1;
 }
 
-/* s cut to width columns, at (row, col); returns the columns used */
-static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
-                   const char *s, int width, unsigned char fg,
-                   unsigned char bg) {
-  if (width <= 0) {
-    return 0;
-  }
-  int w;
-  size_t n = ctui_utf8_prefix(s, width, &w);
-  char buf[n + 1];
-  memcpy(buf, s, n);
-  buf[n] = '\0';
-  ctui_widget_puts(self, comp, row, col, buf, fg, bg);
-  return w;
-}
-
 static void add_hit(CTUI_WM_NETVIEW *nv, int row, int col0, int col1,
                     CTUI_WM_NETVIEW_WHAT what, int wired, int item) {
   if (nv->hit_count < CTUI_WM_NETVIEW_MAX_HITS && col1 > col0) {
@@ -190,29 +174,32 @@ static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     if (nv->primary_strength >= 0) {
       col += put_bars(self, comp, nv, 0, 0, nv->primary_strength, nv->fg);
     } else {
-      col +=
-          put_cut(self, comp, 0, 0,
-                  strcmp(nv->primary_type, "ethernet") == 0 ? GLYPH_WIRED : "⇅",
-                  self->w, nv->fg, nv->bg);
+      col += ctui_widget_puts_cut(
+          self, comp, 0, 0,
+          strcmp(nv->primary_type, "ethernet") == 0 ? GLYPH_WIRED : "⇅",
+          self->w, nv->fg, nv->bg);
     }
     col += 1;
-    col += put_cut(self, comp, 0, col, nv->primary_name, self->w - col, nv->fg,
-                   nv->bg);
+    col += ctui_widget_puts_cut(self, comp, 0, col, nv->primary_name,
+                                self->w - col, nv->fg, nv->bg);
     const char *note = connectivity_note(nv);
     if (note) {
       char buf[32];
       snprintf(buf, sizeof buf, " (%s)", note);
-      put_cut(self, comp, 0, col, buf, self->w - col, nv->warn_fg, nv->bg);
+      ctui_widget_puts_cut(self, comp, 0, col, buf, self->w - col, nv->warn_fg,
+                           nv->bg);
     }
     return;
   }
   if (strcmp(nv->state, "connecting") == 0) {
-    put_cut(self, comp, 0, 0, GLYPH_CONNECTING " connecting", self->w,
-            nv->warn_fg, nv->bg);
+    ctui_widget_puts_cut(self, comp, 0, 0, GLYPH_CONNECTING " connecting",
+                         self->w, nv->warn_fg, nv->bg);
   } else if (nv->wifi_device && !nv->wifi_enabled && !nv->wired_count) {
-    put_cut(self, comp, 0, 0, "wifi off", self->w, nv->dim_fg, nv->bg);
+    ctui_widget_puts_cut(self, comp, 0, 0, "wifi off", self->w, nv->dim_fg,
+                         nv->bg);
   } else {
-    put_cut(self, comp, 0, 0, "offline", self->w, nv->bad_fg, nv->bg);
+    ctui_widget_puts_cut(self, comp, 0, 0, "offline", self->w, nv->bad_fg,
+                         nv->bg);
   }
 }
 
@@ -221,23 +208,27 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                           CTUI_WM_NETVIEW *nv) {
   int col = 0;
   if (nv->wifi_device) {
-    col += put_cut(self, comp, 0, 0, "Wi-Fi ", self->w, nv->fg, nv->bg);
+    col += ctui_widget_puts_cut(self, comp, 0, 0, "Wi-Fi ", self->w, nv->fg,
+                                nv->bg);
     const char *sw = !nv->wifi_hardware ? "off (switch)"
                      : nv->wifi_enabled ? "on"
                                         : "off";
-    int w = put_cut(self, comp, 0, col, sw, self->w - col,
-                    nv->wifi_enabled ? nv->good_fg : nv->dim_fg, nv->bg);
+    int w = ctui_widget_puts_cut(self, comp, 0, col, sw, self->w - col,
+                                 nv->wifi_enabled ? nv->good_fg : nv->dim_fg,
+                                 nv->bg);
     /* the hardware switch can't be flipped from here */
     if (nv->wifi_hardware) {
       add_hit(nv, 0, 0, col + w, CTUI_WM_NETVIEW_WIFI, 0, 0);
     }
     col += w;
     if (nv->wifi_enabled && self->w >= col + 3) {
-      put_cut(self, comp, 0, self->w - 1, GLYPH_SCAN, 1, nv->fg, nv->bg);
+      ctui_widget_puts_cut(self, comp, 0, self->w - 1, GLYPH_SCAN, 1, nv->fg,
+                           nv->bg);
       add_hit(nv, 0, self->w - 2, self->w, CTUI_WM_NETVIEW_SCAN, 0, 0);
     }
   } else {
-    col += put_cut(self, comp, 0, 0, "Network", self->w, nv->fg, nv->bg);
+    col += ctui_widget_puts_cut(self, comp, 0, 0, "Network", self->w, nv->fg,
+                                nv->bg);
   }
   const char *note = connectivity_note(nv);
   if (!note && strcmp(nv->state, "connected") != 0) {
@@ -245,9 +236,9 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   }
   if (note && self->w - col > 4) {
     col += 2;
-    put_cut(self, comp, 0, col, note, self->w - col - 2,
-            strcmp(nv->state, "connected") == 0 ? nv->warn_fg : nv->bad_fg,
-            nv->bg);
+    ctui_widget_puts_cut(
+        self, comp, 0, col, note, self->w - col - 2,
+        strcmp(nv->state, "connected") == 0 ? nv->warn_fg : nv->bad_fg, nv->bg);
   }
 }
 
@@ -255,9 +246,9 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 static void put_end(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                     CTUI_WM_NETVIEW *nv, int row, int connecting, int wired,
                     int item) {
-  put_cut(self, comp, row, self->w - 1,
-          connecting ? GLYPH_CONNECTING : GLYPH_DISCONNECT, 1,
-          connecting ? nv->warn_fg : nv->fg, nv->bg);
+  ctui_widget_puts_cut(self, comp, row, self->w - 1,
+                       connecting ? GLYPH_CONNECTING : GLYPH_DISCONNECT, 1,
+                       connecting ? nv->warn_fg : nv->fg, nv->bg);
   add_hit(nv, row, self->w - 2, self->w, CTUI_WM_NETVIEW_DISCONNECT, wired,
           item);
 }
@@ -268,9 +259,9 @@ static void render_wired(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   const CTUI_WM_NETVIEW_WIRED *w = &nv->wired[i];
   int on = w->connected || w->connecting;
   unsigned char tone = w->connected ? nv->good_fg : on ? nv->warn_fg : nv->fg;
-  put_cut(self, comp, row, 0, GLYPH_WIRED, 1, tone, nv->bg);
+  ctui_widget_puts_cut(self, comp, row, 0, GLYPH_WIRED, 1, tone, nv->bg);
   const char *name = w->connection[0] ? w->connection : w->device;
-  put_cut(self, comp, row, 5, name, self->w - 5 - 2 * on, tone, nv->bg);
+  ctui_widget_puts_cut(self, comp, row, 5, name, self->w - 5 - 2, tone, nv->bg);
   if (on) {
     put_end(self, comp, nv, row, w->connecting, 1, i);
   }
@@ -288,12 +279,14 @@ static void render_net(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                                          : nv->dim_fg;
   put_bars(self, comp, nv, row, 0, net->strength,
            net->active ? nv->good_fg : nv->fg);
-  int end = self->w - 2 * on; /* the ✕/… column and a space */
+  /* the ✕/… column and a space, kept on every row so the 🔒s line up */
+  int end = self->w - 2;
   if (net->secure && end - 2 > 5) {
-    put_cut(self, comp, row, end - 2, GLYPH_LOCK, 2, nv->dim_fg, nv->bg);
+    ctui_widget_puts_cut(self, comp, row, end - 2, GLYPH_LOCK, 2, nv->dim_fg,
+                         nv->bg);
     end -= 3;
   }
-  put_cut(self, comp, row, 5, net->ssid, end - 5, tone, nv->bg);
+  ctui_widget_puts_cut(self, comp, row, 5, net->ssid, end - 5, tone, nv->bg);
   if (on) {
     put_end(self, comp, nv, row, net->connecting, 0, i);
   }
@@ -307,7 +300,8 @@ void ctui_wm_netview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (!nv->loaded) {
-    put_cut(self, comp, 0, 0, nv->empty, self->w, nv->dim_fg, nv->bg);
+    ctui_widget_puts_cut(self, comp, 0, 0, nv->empty, self->w, nv->dim_fg,
+                         nv->bg);
     return;
   }
   if (self->h < 2) {

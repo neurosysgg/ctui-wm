@@ -15,7 +15,9 @@
  * "Springfield, US" to pick among several), "lat"/"lon" skip that.
  *  - 2+ rows: the place and the time of the last update, the conditions
  *    (☁ 17°C  Overcast), then feels-like/humidity/wind, then one row per
- *    day while they fit: Thu  🌧  13°  16°  83%.
+ *    day while they fit: Thu  🌧  13°  16°  ▁▂▅█▅▂▁  83%, the graph the
+ *    day's hourly precipitation probability (height and a truecolor
+ *    ramp; today's past hours dimmed).
  *  - 1 row: ☁ 17°C (a top bar).
  * A click refreshes now. A failed fetch keeps the last data (the time in
  * the header gets a "!") and retries after 1, 2, 4 ... minutes, at most
@@ -28,6 +30,7 @@ typedef struct {
   int code;       /* WMO weather code, -1 unknown */
   int tmin, tmax; /* rounded */
   int precip;     /* max precipitation probability %, -1 unknown */
+  signed char rain[24]; /* hourly precipitation probability %, -1 unknown */
 } CTUI_WM_WEATHER_DAY;
 
 typedef enum {
@@ -52,6 +55,7 @@ typedef struct {
   time_t updated;
   char place[96];
   int temp, feels, humidity, code, is_day, wind, wind_dir;
+  int hour; /* the place's local hour at the fetch, -1 unknown */
   char temp_unit[8], wind_unit[16];
   CTUI_WM_WEATHER_DAY day[CTUI_WM_WEATHER_MAX_DAYS];
   int day_count;

@@ -95,7 +95,7 @@ make clean && make BUS=basu            # sd-bus from basu, no libsystemd (PLAN.m
   [plasma ctui-wm ctui-wm-kwin]` measures whole desktops side by side,
   each headless in a sandbox of its own (~1 min per stack; stock Plasma
   gets the user's panels from copies of their configs).
-- ctui itself: `make test` in `../ctui` (the checkout you change; 254 assertions across 14
+- ctui itself: `make test` in `../ctui` (the checkout you change; 259 assertions across 14
   suites as of 2026-09-25).
 
 ## Shell gotchas (zsh, seen in practice)

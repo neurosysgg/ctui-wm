@@ -112,6 +112,9 @@ static void add_streams(CTUI_WM_AUDIO **items, int *count,
       app = prop(j, "application.process.binary");
     }
     const char *media = prop(j, "media.name");
+    if (strcmp(media, "(null)") == 0) {
+      media = ""; /* Firefox-based browsers' unnamed streams */
+    }
     add(items, count,
         (CTUI_WM_AUDIO){
             .kind = CTUI_WM_AUDIO_STREAM,
