@@ -74,6 +74,9 @@ int ctui_wm_prompts_field(CTUI_WM_PROMPTS *p, unsigned id, const char *label,
 /* drops prompt id's fields (a new set of questions comes next) */
 void ctui_wm_prompts_clear_fields(CTUI_WM_PROMPTS *p, unsigned id);
 CTUI_WM_PROMPT *ctui_wm_prompts_find(CTUI_WM_PROMPTS *p, unsigned id);
+/* sets prompt id's text */
+void ctui_wm_prompts_set_text(CTUI_WM_PROMPTS *p, unsigned id,
+                              const char *text);
 /* sets prompt id's error line (NULL clears it) / busy flag; new_round
  * bumps its round */
 void ctui_wm_prompts_set_error(CTUI_WM_PROMPTS *p, unsigned id,

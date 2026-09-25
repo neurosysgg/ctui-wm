@@ -92,6 +92,16 @@ void ctui_wm_prompts_clear_fields(CTUI_WM_PROMPTS *p, unsigned id) {
   }
 }
 
+void ctui_wm_prompts_set_text(CTUI_WM_PROMPTS *p, unsigned id,
+                              const char *text) {
+  CTUI_WM_PROMPT *q = ctui_wm_prompts_find(p, id);
+  if (q) {
+    free(q->text);
+    q->text = strdup(text ? text : "");
+    changed(p);
+  }
+}
+
 void ctui_wm_prompts_set_error(CTUI_WM_PROMPTS *p, unsigned id,
                                const char *error) {
   CTUI_WM_PROMPT *q = ctui_wm_prompts_find(p, id);

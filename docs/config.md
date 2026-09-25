@@ -572,12 +572,13 @@ in `tasks` widgets. All keys are in [launcher](launcher.md).
 
 The agents answer the questions system services ask the user; see
 [services](services.md#agents). Each one is off unless its key says
-`true`: under KDE, plasma-nm (in kded6) does the same job, and only
-one of them should.
+`true`: under KDE, plasma-nm and bluedevil (in kded6) do the same jobs,
+and only one of each should.
 
 | key | type | default | meaning |
 |---|---|---|---|
 | `network` | bool | `false` | NetworkManager's secret agent: Wi-Fi and other network passwords |
+| `bluetooth` | bool | `false` | bluez's pairing agent: PINs, passkeys, allowing pairings and services |
 | `screen` | string | a screen with a running zone | where the prompt appears |
 | `width` | length | `520px` | prompt width; `%` of the output's width |
 | `lines` | number | `8` | the prompt's height when it opens, at least 4 (it then fits itself to the question) |
@@ -585,7 +586,7 @@ one of them should.
 | `fg`, `bg`, `dim_fg`, `title_fg`, `error_fg`, `sel_fg`, `sel_bg` | color | | the prompt's colors (labels and hints are `dim_fg`, the accept button `sel_fg` on `sel_bg`) |
 
 ```jsonc
-"agents": { "network": true, "screen": "DP-1" },
+"agents": { "network": true, "bluetooth": true, "screen": "DP-1" },
 ```
 
 ## docs

@@ -17,7 +17,7 @@ vs. DESIGN.md" at the bottom.
 | 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
 | 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
-| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, then live (session 23: re-exec with every zone kept, Meta/Meta+V/OSD/icons after it). Session 23 also framed every overlay (**popup frames**: ctui's border + padding). Session 24 started step 2 (agents): the shared **prompt popup** and **NM's secret agent**, opt-in via `"agents"`, verified against `nm_fake.py` on a private bus. See the "Phase 8: ..." sections |
+| 8 de-KDE | **started** (session 22, 2026-09-24). First, not in the survey but asked for by the user: **in-place upgrades** (the supervisor re-execs a new binary keeping every zone, zone processes and tab strips re-exec in their windows, so a terminal zone's shells survive). Then all of survey step 1 ("cheap swaps"): **outputs over Wayland** (`wl_output` + `xdg-output`, `kscreen-doctor` only as a fallback) with **hotplug** (terminal zones parked while their monitor is gone), **icons** without kiconfinder6 (own icon-theme lookup), the **sleep block through logind** without powerdevil, opt-in **automount**, **OSD volume triggers** outside KDE. All verified on a private bus / nested KWin / fakes, then live (session 23: re-exec with every zone kept, Meta/Meta+V/OSD/icons after it). Session 23 also framed every overlay (**popup frames**: ctui's border + padding). Session 24 started step 2 (agents): the shared **prompt popup**, **NM's secret agent** and **bluez's pairing agent**, opt-in via `"agents"`, verified against the fakes on a private bus, NM's live too. See the "Phase 8: ..." sections |
 
 Known downstream breakage, not caused by this work: `ctui-sh`'s
 Makefile doesn't link `-lm`, which ctui's border widget has needed
@@ -493,8 +493,8 @@ item needs live tests and a restart kills the user's terminal zone):
 1. Cheap swaps, **all done** session 22: outputs (with hotplug), icons,
    OSD triggers, logind inhibit, automount. Each keeps the KDE path where KDE
    provides it.
-2. Agents: NM secrets (**done** session 24, with the shared prompt
-   popup), bluez, polkit. User's calls (session 24): each opt-in under
+2. Agents: NM secrets and bluez pairing (**done** session 24, with the
+   shared prompt popup), polkit (next, a fresh session). User's calls (session 24): each opt-in under
    `"agents"` (KDE's stay the default), order NM -> bluez -> polkit, and
    polkit speaks polkit's helper socket in C (no libpolkit-agent/GLib).
 3. Toplevel backend seam (kwin | wlr) + a nested labwc/sway session;
@@ -690,12 +690,8 @@ it with the user).
 Session 24 (2026-09-25): step 2 planned with the user (opt-in agents,
 NM -> bluez -> polkit, polkit over the helper socket in C) and its first
 part done: the shared prompt popup and NM's secret agent (see "Phase 8:
-agents"). **Next**: the bluez agent (`org.bluez.Agent1` on the prompt:
-RequestConfirmation = a passkey to confirm with no fields,
-RequestPinCode/Passkey = one field, Display* = a text-only prompt,
-AuthorizeService = accept/cancel; `RegisterAgent` +
-`RequestDefaultAgent`, opt-in `"agents": {"bluetooth": true}`, bluedevil
-is the default agent until then), then polkit (plan in the session-24
+agents"), then the bluez agent (see "Phase 8: agents -- bluez
+pairing"). **Next (fresh session)**: polkit (plan in the session-24
 answers: `AuthenticationAgent` registered for the session,
 `/run/polkit/agent-helper.socket` -- polkit 127 here, the helper binary
 isn't setuid; what libpolkit-agent-1 writes to it -- username and cookie,
@@ -2358,6 +2354,43 @@ default under KDE), NM first, then bluez, then polkit.
   own and dropped the half-made connection ("All good"). plasma-nm comes
   back at the next login unless its module is turned off in System
   Settings > Background Services; with both registered, NM asks only one.
+
+### Phase 8: agents -- bluez pairing (session 24)
+
+- `src/btagent.c`: `org.bluez.Agent1` at `/org/ctui_wm/BluezAgent`,
+  capability KeyboardDisplay; `AgentManager1.RegisterAgent` then
+  `RequestDefaultAgent` whenever bluez (re)appears (NM agent's retries).
+  Only bluez's calls count. Requests are heap objects (the device-name
+  lookup, an async `Get Device1.Alias`, holds a pointer; dropping one
+  unrefs that slot). `ctui_wm_btagent_plan()` (tested): PIN / Passkey get
+  one plain field (checked: PIN 1-16 chars, passkey digits <= 6);
+  RequestConfirmation ("Does X show 123456?"), RequestAuthorization and
+  AuthorizeService (UUID -> words for the common profiles, else the UUID)
+  are Pair/Allow + Cancel; DisplayPinCode/DisplayPasskey reply at once
+  and show a text prompt (OK), updated in place as `entered` grows, gone
+  on OK/Esc, bluez's Cancel, a new request for that device, or a
+  PropertiesChanged Paired/Connected = true on it. User cancel ->
+  `org.bluez.Error.Rejected`; superseded -> Canceled; Cancel()/Release()
+  drop everything unanswered; switched off -> Rejected + UnregisterAgent.
+- `tools/bluez_fake.py`: AgentManager1, `Pair` really asks the default
+  agent (Speaker: confirmation; LED strip: passkey, 000000 fails; others:
+  authorization), SIGUSR2 = Cancel, SIGHUP = AuthorizeService(Phone,
+  A2DP sink) + a DisplayPasskey run on the Mouse ending in Connected.
+- Verified on a private bus (widget `pair` via the hub, prompts read
+  with `get-text`): confirm -> paired -> trusted + connected; passkey
+  "12a" refused in place, 000000 -> AuthenticationFailed, 424242 ->
+  paired; service Allow -> allowed / Esc -> Rejected; the display prompt
+  counted 2 -> 4 of 6 and closed on connect (also when queued behind
+  another prompt); Cancel closed a pairing prompt; `"bluetooth": false` +
+  SIGHUP -> UnregisterAgent. `tests/agents_test.c` now 51.
+- Coexistence: bluez keeps one default agent, the last to ask; bluedevil
+  asks when kded6 loads it. Live: unload it (`unloadModule s bluedevil`)
+  then reload ctui-wm.
+- **Live** (session 24): bluedevil unloaded, `"bluetooth": true` added,
+  `make install` + reload (re-exec, same pid). The user removed their
+  iPhone and paired it again from a `bluetooth` widget: our prompt showed
+  the passkey the phone showed, confirmed on both, and it's paired,
+  trusted and connected again ("All good").
 
 ### Still open / parked
 

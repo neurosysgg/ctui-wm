@@ -1,11 +1,13 @@
 /* The agents' prompts (prompt.c): the queue, answers and cancels, the
  * JSON the popup gets (never a secret); NM's secret agent (nmagent.c):
- * what it asks for which connection, and the answers it refuses; the
+ * what it asks for which connection, and the answers it refuses; bluez's
+ * pairing agent (btagent.c): its prompts, checks and service names; the
  * prompt popup (widgets/promptview.c): loading, typing, answering,
  * wiping, its layout; and "agents" in the config. */
 /* mkstemp() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
+#include "btagent.h"
 #include "config.h"
 #include "nmagent.h"
 #include "prompt.h"
@@ -208,6 +210,52 @@ static void test_nm_plan(void) {
                    "... a WPA3 (SAE) one doesn't");
 }
 
+/* --- bluez's pairing agent --- */
+
+static void test_bt_plan(void) {
+  CTUI_WM_BTAGENT_ASK ask;
+  ctui_wm_btagent_plan(CTUI_WM_BT_CONFIRM, "Speaker", NULL, 4213, 0, NULL,
+                       &ask);
+  CTUI_TEST_ASSERT(!ask.label && strstr(ask.text, "\"Speaker\"") &&
+                       strstr(ask.text, "004213") &&
+                       strcmp(ask.accept, "Pair") == 0,
+                   "a passkey to confirm: no field, zero-padded to 6 digits");
+  ctui_wm_btagent_plan(CTUI_WM_BT_PIN, "Keyboard", NULL, 0, 0, NULL, &ask);
+  CTUI_TEST_ASSERT(ask.label && strcmp(ask.label, "PIN") == 0,
+                   "a PIN request has a field");
+  ctui_wm_btagent_plan(CTUI_WM_BT_PASSKEY, "Keyboard", NULL, 0, 0, NULL,
+                       &ask);
+  CTUI_TEST_ASSERT(ask.label && strcmp(ask.label, "Passkey") == 0,
+                   "... and a passkey request");
+  ctui_wm_btagent_plan(CTUI_WM_BT_DISPLAY_PASSKEY, "Keyboard", NULL, 123456,
+                       3, NULL, &ask);
+  CTUI_TEST_ASSERT(!ask.label && strstr(ask.text, "123456") &&
+                       strstr(ask.text, "3 of 6") &&
+                       strcmp(ask.accept, "OK") == 0,
+                   "a passkey to type on the device, with progress");
+  ctui_wm_btagent_plan(CTUI_WM_BT_DISPLAY_PIN, "Car", "0000", 0, 0, NULL,
+                       &ask);
+  CTUI_TEST_ASSERT(strstr(ask.text, "0000"), "a PIN to type on the device");
+  ctui_wm_btagent_plan(CTUI_WM_BT_SERVICE, "Phone", NULL, 0, 0,
+                       "0000110B-0000-1000-8000-00805F9B34FB", &ask);
+  CTUI_TEST_ASSERT(strstr(ask.text, "audio playback") &&
+                       strcmp(ask.accept, "Allow") == 0,
+                   "a known service by name (any case)");
+  ctui_wm_btagent_plan(CTUI_WM_BT_SERVICE, "Phone", NULL, 0, 0,
+                       "12345678-1234-1234-1234-123456789abc", &ask);
+  CTUI_TEST_ASSERT(strstr(ask.text, "12345678-1234"),
+                   "an unknown one by its UUID");
+  CTUI_TEST_ASSERT(!ctui_wm_btagent_check(CTUI_WM_BT_PIN, "0000") &&
+                       ctui_wm_btagent_check(CTUI_WM_BT_PIN, "") &&
+                       ctui_wm_btagent_check(CTUI_WM_BT_PIN,
+                                             "12345678901234567"),
+                   "a PIN has 1 to 16 characters");
+  CTUI_TEST_ASSERT(!ctui_wm_btagent_check(CTUI_WM_BT_PASSKEY, "012345") &&
+                       ctui_wm_btagent_check(CTUI_WM_BT_PASSKEY, "12a") &&
+                       ctui_wm_btagent_check(CTUI_WM_BT_PASSKEY, "1234567"),
+                   "a passkey is up to 6 digits");
+}
+
 /* --- the popup --- */
 
 static CTUI_WM_JSON *parse(const char *s) {
@@ -403,7 +451,7 @@ static void test_config(void) {
            "\"width\": \"40%%\"}, %s}",
            screens);
   cfg = load(json, err, sizeof err);
-  CTUI_TEST_ASSERT(cfg && cfg->agents.network &&
+  CTUI_TEST_ASSERT(cfg && cfg->agents.network && !cfg->agents.bluetooth &&
                        strcmp(cfg->agents.screen, "DP-1") == 0 &&
                        cfg->agents.width.percent,
                    "\"network\": true turns NM's agent on");
@@ -421,6 +469,7 @@ int main(void) {
   ctui_log_init(E_ALL);
   test_queue();
   test_nm_plan();
+  test_bt_plan();
   test_view_input();
   test_view_render();
   test_config();

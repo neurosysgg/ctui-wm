@@ -26,7 +26,7 @@ and what it needs on the system. The config keys are also listed in
 | `devices` | UDisks2, plug-in notes | system bus; `xdg-open` to open a drive |
 | `clipboard` | clipboard history, Meta+V popup, klipper's DBus API | a compositor with `ext-data-control-v1` (KWin) |
 | `launcher` | the launcher popup, pinned apps | see [launcher](launcher.md) |
-| `agents` | password prompts for NetworkManager | system bus |
+| `agents` | password and pairing prompts for NetworkManager and bluez | system bus |
 
 Every service starts and stops with a config reload (see
 [config](config.md#reloading)). A service whose daemon is missing
@@ -428,7 +428,7 @@ The launcher popup, its history and the pinned apps are described in
 ## agents
 
 Some system services need the user to answer a question: NetworkManager
-a Wi-Fi password it has no copy of. They ask an *agent* registered with
+a Wi-Fi password it has no copy of, bluez a pairing code. They ask an *agent* registered with
 them, and `"agents"` (see [config](config.md#agents)) makes ctui-wm
 one. The questions queue in the supervisor and show one at a time in the
 prompt popup (`ctui-wm prompt-popup`), centered a quarter down the
@@ -476,13 +476,44 @@ busctl --user call org.kde.kded6 /kded org.kde.kded6 unloadModule s networkmanag
 (`loadModule` brings it back; to keep it off, turn off "Network
 Management" under System Settings > Background Services.)
 
+### bluetooth
+
+`"bluetooth": true` registers ctui-wm with bluez as the default pairing
+agent (it can show and take codes). What pairing asks depends on the
+device:
+
+| bluez asks | the prompt |
+|---|---|
+| a PIN (older keyboards, car kits) | a PIN field (1 to 16 characters): the one the device shows, or one you pick and enter on both |
+| a passkey | a passkey field (up to 6 digits) |
+| to confirm a passkey (phones, most modern devices) | "Does X show 123456?": Pair or Cancel |
+| to allow a pairing the device started | Pair or Cancel |
+| to allow a service of a paired but untrusted device | "X wants to use audio playback": Allow or Cancel |
+| to type a code on the device (keyboards) | the code, and how many digits have been typed; it closes once the device is paired or connected |
+
+Cancel (or Esc) refuses. If the device or bluez gives up first, the
+prompt goes. The `bluetooth` widget's pair action trusts and connects
+the device once it's paired.
+
+bluedevil is KDE's agent. Whichever agent registered last is the
+default, and bluedevil registers again when kded6 loads it, so unload
+it too:
+
+```sh
+busctl --user call org.kde.kded6 /kded org.kde.kded6 unloadModule s bluedevil
+```
+
+then reload ctui-wm (`systemctl --user reload ctui-wm`) so it asks to
+be the default again.
+
 ## Testing on a private bus
 
 The source tree's `tools/` has fake services for trying things without
 touching the real session: `sni_item.py` (a tray item), `mpris_player.py`
 (a media player), `nm_fake.py` (NetworkManager, with a secret agent's
 `GetSecrets`), `upower_fake.py`
-(UPower, power profiles, powerdevil), `bluez_fake.py`, `udisks_fake.py`.
+(UPower, power profiles, powerdevil), `bluez_fake.py` (pairing asks
+the agent), `udisks_fake.py`.
 Run the supervisor under `dbus-run-session` as in
 [notifications](#notifications), and point the fakes at that bus. For the
 system-bus services, start the supervisor with `CTUI_WM_SYSTEM_BUS=session`

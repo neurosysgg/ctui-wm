@@ -1,4 +1,5 @@
-/* the agents (NM secrets, ...) and the prompt popup they ask through */
+/* the agents (NM secrets, bluez pairing) and the prompt popup they ask
+ * through */
 #define _GNU_SOURCE
 
 #include "super_internal.h"
@@ -45,12 +46,27 @@ void ctui_wm_super_agents_apply(SUPER *sv) {
     ctui_wm_nmagent_stop(&sv->nmagent);
     sv->nmagent_on = 0;
   }
+  if (ac->bluetooth && !sv->btagent_on) {
+    if (!sv->sysbus) {
+      sv->sysbus = ctui_wm_bus_open_system();
+    }
+    sv->btagent_on =
+        sv->sysbus &&
+        ctui_wm_btagent_start(&sv->btagent, sv->sysbus, &sv->prompts) == 0;
+  } else if (!ac->bluetooth && sv->btagent_on) {
+    ctui_wm_btagent_stop(&sv->btagent);
+    sv->btagent_on = 0;
+  }
 }
 
 void ctui_wm_super_agents_stop(SUPER *sv) {
   if (sv->nmagent_on) {
     ctui_wm_nmagent_stop(&sv->nmagent);
     sv->nmagent_on = 0;
+  }
+  if (sv->btagent_on) {
+    ctui_wm_btagent_stop(&sv->btagent);
+    sv->btagent_on = 0;
   }
   ctui_wm_prompts_free(&sv->prompts);
   if (sv->prompt_dirty) {
@@ -113,12 +129,19 @@ long ctui_wm_super_agents_next_ms(const SUPER *sv, long now) {
     long in = ctui_wm_nmagent_next_ms(&sv->nmagent, now);
     next = in >= 0 && (next < 0 || in < next) ? in : next;
   }
+  if (sv->btagent_on) {
+    long in = ctui_wm_btagent_next_ms(&sv->btagent, now);
+    next = in >= 0 && (next < 0 || in < next) ? in : next;
+  }
   return next;
 }
 
 void ctui_wm_super_agents_tick(SUPER *sv, long now) {
   if (sv->nmagent_on) {
     ctui_wm_nmagent_tick(&sv->nmagent, now);
+  }
+  if (sv->btagent_on) {
+    ctui_wm_btagent_tick(&sv->btagent, now);
   }
   if (sv->prompt_dirty) {
     ctui_wm_super_prompt_send(sv, -1);

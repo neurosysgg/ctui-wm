@@ -9,6 +9,7 @@
 
 #include "battery.h"
 #include "bluetooth.h"
+#include "btagent.h"
 #include "bus.h"
 #include "clipboard.h"
 #include "ctui.h"
@@ -224,6 +225,8 @@ typedef struct {
   POPUP prompt_pop;
   CTUI_WM_NMAGENT nmagent;
   int nmagent_on;
+  CTUI_WM_BTAGENT btagent; /* bluez's pairing agent (btagent.h), sysbus */
+  int btagent_on;
   /* monitors coming and going (outputs.h): a change reloads the zones once
    * the compositor has settled, at outputs_reload_at */
   CTUI_WM_OUTPUTS_WATCH *outputs;

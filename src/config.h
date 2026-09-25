@@ -116,6 +116,7 @@ typedef struct {
  * plasma-nm, bluedevil and polkit-kde-agent do the same job. */
 typedef struct {
   int network;        /* "network": NM's secret agent (nmagent.h) */
+  int bluetooth;      /* "bluetooth": bluez's pairing agent (btagent.h) */
   const char *screen; /* where the popup goes; NULL = the first screen with
                          a running zone */
   CTUI_WM_LEN width;  /* popup width, 520px */
