@@ -19,7 +19,7 @@ vs. DESIGN.md" at the bottom.
 | 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
 | 8 de-KDE | **done** (sessions 22-30, 2026-09-24/25): in-place upgrades (re-exec keeping every zone), outputs over Wayland + hotplug, own icon lookup, logind sleep block, automount, OSD triggers; agents (NM secrets, bluez pairing, polkit) behind a shared prompt popup; the window list's kwin|wlr backend seam + sway placement; idle handling, session startup, portal/theming notes; `make BUS=basu`; the smaller swaps (`ctui-wm open`, brightness without powerdevil, notes over DBus); **a lock screen of our own** (`ctui-wm lock`, ext-session-lock, PAM) as the first **plugin**. Phase bench headless (`memprobe bench --headless`): no regression. See "Phase 8: wrap-up" |
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
-| 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. Not installed; river itself not installed (run from an unpacked package). See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot), screenshots (the shot plugin, super+shift+s) (see "Session 39") |
+| 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. (Prototype then; since session 34 river is the real session, since session 44 logged into through greetd + tuigreet.) See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot), screenshots (the shot plugin, super+shift+s) (see "Session 39") |
 | 11 lean VM host (study) | **stages 0-4 done** (session 51, 2026-09-26): the user's brief (`minimal-hypervisor-vm.md`) as a study, `HOST.md`: ctui-wm as the desktop of a lean hypervisor host, off the GPU. Rootless VM tooling `tools/vmhost/` (build alpine\|arch t0/t1/t1x/t2/p, run = boot + probe + poweroff, headless). Results: same Arch VM, ctui-wm 623 MB used vs Plasma 887; Alpine floor 211 vs Arch 324; kitty 80 % of ctui-wm's share, the widget kitty alone ~113 MB (the next trim); console viewing needs no X11 (remote-viewer 46 MB); ctui-wm builds on musl now (`src/libc.h`). Manual: resources.md "As a lean VM host", compositors.md Alpine + "Without a GPU". Stage 5 open (bare metal, widget kitty, `vms` widget) |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
@@ -1598,7 +1598,7 @@ clipboard, autosave.
 
 ## Handoff: next session
 
-State as of 2026-09-26, session 45: **every phase is done**; ctui-wm is
+State as of 2026-09-26, session 54: **every phase is done** (phase 11 is a study, stages 0-4); ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet. What's left is polish, listed under "Open" below;
 session 45 swept the open points (see "Session 45: open-points sweep").
@@ -1608,10 +1608,12 @@ session 45 swept the open points (see "Session 45: open-points sweep").
   status` good: the wallet opens under greetd).
 - ~~`make install` + reload~~ done in session 46 (installed and
   reloaded live, `"graph": "pixels"` in their weather widget).
-- Try the Super+middle sweep and Zen's frame (session 46); Zen's own
-  title bar/buttons off, or it shows two. Also new overnight (session
-  46, part 2): the title-bar right-click window menu, icons in
-  notifications and tray menus, `ctui-wm window ACTION`, more rule keys.
+- ~~Try the sweep, Zen's frame and session 46 part 2~~ confirmed
+  live in session 47.
+- Later, the user's call: the tested-by comment on NVIDIA's egl-wayland2
+  PR #56 (session 53's draft; add that the packaged fork was verified
+  too, session 54). `minimal-hypervisor-vm.md` (the study's brief,
+  untracked) is theirs to delete.
 
 **Open** (polish; none blocking):
 - Weather: the pixel graph's rain bars haven't been seen live yet (the
@@ -1623,6 +1625,14 @@ session 45 swept the open points (see "Session 45: open-points sweep").
   draw none; keyboard/libinput settings (env only); only the first seat
   follows hub focus; the window menu can't reach a window without a
   frame (CSD apps without a rule: `ctui-wm window` / keys instead).
+- egl-wayland2: the fork (`contrib/nvidia/egl-wayland2/`) stays until
+  a repo release carries PR #56; a release without it replaces the fork
+  on `-Syu` and brings the leak back (then `__NV_DISABLE_EXPLICIT_SYNC=1`
+  session-wide again, or rebuild the fork on top).
+- HOST.md stage 5 (each its own decision): bare metal with the GPU on
+  vfio-pci, the kiosk tier, a `vms` widget; the widget kitty trim
+  (~113 MB on llvmpipe; settings can't, session 52) means widget zones
+  without a kitty of their own.
 - Volume limits the user accepted (see "Still open / parked").
 - The user's: the WiZ bulbs' addresses for `"lights"`, Zen/Thunderbird
   `"actions"` if wanted. Later: a ctui greeter over greetd's IPC.
@@ -1639,8 +1649,9 @@ explicit sync on: heap flat at 11 MB over 240 s (1.0.2 went 11 -> 14).
 The supervisor no longer sets `__NV_DISABLE_EXPLICIT_SYNC` for its
 kitties (docs/resources.md updated; `ctui-wm-start` still forwards it
 if set). The user's `~/.zprofile` and
-`~/.config/environment.d/nvidia-egl.conf` still set it: theirs to
-remove (auto mode won't edit dotfiles), effective at the next login.
+`~/.config/environment.d/nvidia-egl.conf` no longer set it (the user
+removed it; explicit sync from the next login). Committed a67fdcb,
+installed + reloaded.
 Watch: a repo egl-wayland2 release replaces the fork on `-Syu`; check it
 has PR #56 before trusting it (else put the variable back).
 
