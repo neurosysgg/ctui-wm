@@ -216,6 +216,41 @@ static int spawn_detached(char *const argv[]) {
   return 0;
 }
 
+static char g_title[256];
+
+static void title_pop(void) {
+  printf("\x1b[23;2t"); /* the title from before ours */
+  fflush(stdout);
+}
+
+static void title_write(void) {
+  printf("\x1b]2;%s\x1b\\", g_title);
+  fflush(stdout);
+}
+
+void ctui_wm_appshell_title(const char *title) {
+  char clean[sizeof g_title];
+  size_t n = 0;
+  for (const char *p = title; *p && n + 1 < sizeof clean; p++) {
+    unsigned char c = (unsigned char)*p;
+    if (c >= 0x20 && c != 0x7f) {
+      clean[n++] = *p;
+    }
+  }
+  clean[n] = '\0';
+  if (strcmp(clean, g_title) == 0) {
+    return;
+  }
+  static int pushed;
+  if (!pushed) {
+    pushed = 1;
+    printf("\x1b[22;2t"); /* the terminal's title onto its stack */
+    atexit(title_pop);
+  }
+  memcpy(g_title, clean, n + 1);
+  title_write();
+}
+
 int ctui_wm_appshell_run_here(const char *cwd, char *const argv[]) {
   ctui_suspend();
   pid_t pid = fork();
@@ -233,6 +268,9 @@ int ctui_wm_appshell_run_here(const char *cwd, char *const argv[]) {
     }
   }
   ctui_resume();
+  if (g_title[0]) {
+    title_write(); /* an editor or a shell may have set its own */
+  }
   int rc = pid < 0 ? -1 : WIFEXITED(st) ? WEXITSTATUS(st) : 128;
   ctui_logf(rc == 0 ? E_INF : E_WRN, "[CTUI_WM:APP] - ran %s here: %d\n",
             argv[0], rc);

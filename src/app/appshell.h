@@ -53,6 +53,13 @@ int ctui_wm_appshell_init(CTUI_WM_APPSHELL *sh, const char *name, int *argc,
 void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
                             CTUI_WIDGET *owner);
 
+/* the terminal's window title (kitty's tab title too, in the terminal
+ * zone's strip): title, control bytes dropped. The first call saves the
+ * title the terminal had (xterm's title stack, which kitty keeps too),
+ * given back when the app exits; a program run here meanwhile
+ * (ctui_wm_appshell_run_here) gets ours set again after it. */
+void ctui_wm_appshell_title(const char *title);
+
 /* whether Esc with nothing else to cancel should quit: in a popup */
 int ctui_wm_appshell_esc_quits(const CTUI_WM_APPSHELL *sh);
 

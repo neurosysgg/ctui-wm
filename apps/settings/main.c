@@ -760,6 +760,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   ctui_wm_appshell_setup(&g_sh, &g_app, &g_side_w);
+  ctui_wm_appshell_title("Settings");
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &g_side_w, on_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, &g_side_w, on_mouse);
 

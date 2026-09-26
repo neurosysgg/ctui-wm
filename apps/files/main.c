@@ -367,6 +367,21 @@ static int in_trash(void) { return in_trash_path(g_dir.path); }
 
 /* reads path; the selection on select (a name) if given and there, else
  * the first row. 0, or -1 (the directory shown stays as it was) */
+/* the window title: the folder, like the header shows it */
+static void title_sync(void) {
+  char title[PATH_MAX + 16];
+  size_t hl = strlen(g_home);
+  if (in_trash()) {
+    snprintf(title, sizeof title, "Trash — Files");
+  } else if (hl > 1 && !strncmp(g_dir.path, g_home, hl) &&
+             (g_dir.path[hl] == '/' || !g_dir.path[hl])) {
+    snprintf(title, sizeof title, "~%s — Files", g_dir.path + hl);
+  } else {
+    snprintf(title, sizeof title, "%s — Files", g_dir.path);
+  }
+  ctui_wm_appshell_title(title);
+}
+
 static int go(const char *path, const char *select) {
   CTUI_WM_FILES_DIR next = {.keep = g_dir.keep,
                             .keep_ctx = g_dir.keep_ctx,
@@ -411,6 +426,7 @@ static int go(const char *path, const char *select) {
   if (!same) {
     watch_dir();
     side_sync();
+    title_sync();
   }
   return 0;
 }
@@ -1992,7 +2008,11 @@ int main(int argc, char **argv) {
   g_frame.rounded = g_sh.frame_rounded;
   g_frame_w = ctui_widget_make(0, 0, 0, 0, &g_frame, frame_render,
                                frame_layout);
-  ctui_widget_set_gfx_renderer(&g_frame_w, CTUI_GFX_KITTY, frame_gfx);
+  if (g_sh.frame) {
+    /* only then: ctui refuses a top-level widget whose gfx mode wasn't
+     * negotiated, and a window's ANSI16 isn't kitty's */
+    ctui_widget_set_gfx_renderer(&g_frame_w, CTUI_GFX_KITTY, frame_gfx);
+  }
   /* the frame first: it sets the inner area the others lay out in */
   CTUI_WIDGET *widgets[] = {&g_frame_w,  &g_header_w, &g_rules_w,
                             &g_side_w_,  &g_table_w_, &g_pv_w_,
