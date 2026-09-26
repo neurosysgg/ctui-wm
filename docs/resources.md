@@ -367,14 +367,17 @@ built library (`{"file_format_version": "1.0.0", "ICD":
 {"library_path": "/path/to/libnvidia-egl-wayland2.so.1"}}`); that list
 replaces the system's, so only that platform loads.
 
-`__NV_DISABLE_EXPLICIT_SYNC=1` stops it (implicit sync, as before
-explicit sync existed). ctui-wm sets it for the kitties it starts, and
-for their children; `contrib/ctui-wm-start` passes it on. For browsers
-and other GL apps, set it for the whole session: in
-`~/.config/environment.d/` for the systemd user services, and where
-your compositor gets its environment (`~/.zprofile` for river from a
-login shell). Drop it once the fixed library is installed (the fork
-above, or a release with PR #56).
+With the fork installed, the same run with explicit sync on stays at
+11 MB of heap for 4 minutes: nothing more to do.
+
+Without the fixed library, `__NV_DISABLE_EXPLICIT_SYNC=1` stops the
+leak (implicit sync, as before explicit sync existed). Set it for the
+whole session, so browsers and other GL apps get it too: in
+`~/.config/environment.d/` for the systemd user services (ctui-wm's
+kitties among them), and where your compositor gets its environment
+(`~/.zprofile` for river from a login shell); `contrib/ctui-wm-start`
+passes it on. ctui-wm set it for its own kitties until the fork was
+installed (sessions 52-53).
 
 [nv51]: https://github.com/NVIDIA/egl-wayland2/issues/51
 [nv56]: https://github.com/NVIDIA/egl-wayland2/pull/56

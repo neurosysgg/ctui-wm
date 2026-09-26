@@ -1632,6 +1632,18 @@ session 45 swept the open points (see "Session 45: open-points sweep").
 
 ### Session history (newest first)
 
+Session 54 (2026-09-26): the user installed the fork's package
+(`egl-wayland2 1.0.2.r16.g37fbaa5-1`) and relogged; river and both
+kitties map it. Session 53's repro against the installed library with
+explicit sync on: heap flat at 11 MB over 240 s (1.0.2 went 11 -> 14).
+The supervisor no longer sets `__NV_DISABLE_EXPLICIT_SYNC` for its
+kitties (docs/resources.md updated; `ctui-wm-start` still forwards it
+if set). The user's `~/.zprofile` and
+`~/.config/environment.d/nvidia-egl.conf` still set it: theirs to
+remove (auto mode won't edit dotfiles), effective at the next login.
+Watch: a repo egl-wayland2 release replaces the fork on `-Syu`; check it
+has PR #56 before trusting it (else put the variable back).
+
 Session 53 (2026-09-26): the egl-wayland2 leak's root cause. heaptrack
 on a kitten panel in a headless sway (explicit sync, 60 frames/s,
 symbols from debuginfod.archlinux.org): the growth is `wl_closure`s
