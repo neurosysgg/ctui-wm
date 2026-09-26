@@ -1615,7 +1615,10 @@ config editor (`src/jsonedit.c`), the app (apps/settings/, docs/settings.md)
 with pages as data (`settings.c`: a row = a config path + kind), saving
 a moment after the last change + `{"cmd":"reload"}` over the hub, and
 the pages Keyboard (xkb's list to pick from), Mouse & pointer, Touchpad,
-Idle & lock. Next: 4b the ctui-wm pages, then displays, sound/network/
+Idle & lock. **4b done (session 63)**: the Desktop pages Window manager,
+Services, Popups, App colours (rows), Zones, Keys, Window rules (lists);
+saves also run the WM's own check of `"wm"`; jsonedit edits arrays item
+by item, comments kept. Next: 4c displays, then sound/network/
 bluetooth, system, appearance. The plan:
 - *ctui-wm*: screens/zones (the layout editor), widgets per zone,
   keybinds, wm rules, popups/colours. **Edited in place** (the user's
@@ -1825,11 +1828,10 @@ Session 60 did **step 5a**, `ctui-vms`' first slice (apps/vms/,
 docs/vms.md), ahead of step 4 at the user's call; session 61 **5b**
 (snapshots, edit XML) and **5c** (new-VM form, networks/pools): **step 5
 is done**. Session 62 did **step 4a** (`ctui-settings`: the in-place
-config editor, the app, input + idle pages; see "Session 62" below).
-Next: **step 4b**, the ctui-wm pages (screens/zones via the layout
-editor, widgets per zone, keybinds, wm rules, popups/colours: the
-arrays among them are written whole), then 4c displays, 4d sound/
-network/bluetooth, 4e system + appearance; small leftovers whenever (tab group rename/move, the
+config editor, the app, input + idle pages; see "Session 62" below),
+session 63 **step 4b** (the ctui-wm pages; see "Session 63").
+Next: **step 4c** displays, then 4d sound/network/bluetooth, 4e
+system + appearance; small leftovers whenever (tab group rename/move, the
 widget-kitty trim, a headless check of open/edit through the hub,
 ctui-files: archives as folders, drag and drop, other drives' trashes). Group renaming/moving (step 1 leftovers)
 whenever the user wants them.
@@ -1878,6 +1880,40 @@ whenever the user wants them.
   missing `-lm` and `char` typing (see "Still open / parked").
 
 ### Session history (newest first)
+
+Session 63 (2026-09-27, overnight, the user asleep: "open points, as
+much as you want, commit once verified"): phase 12 **step 4b**, five
+commits e625394..6d8e680. `ctui-settings` got a "Desktop" group:
+*Window manager* (frames, border, gap, focused/other colours checked as
+`#rrggbb`, sweep command, Alt+Tab delay), *Services* (a toggle per
+section; turning off one with settings in it asks first, a dialog;
+`"windows"` left out on purpose: under river it is the WM), *Popups*
+(frame, a screen per popup from the config's screens: new row kind
+SCREEN; timeouts; rows `inside` a service are greyed while it's off and
+never switch it on), *App colours* (applied to the app at once),
+*Zones*, *Keys*, *Window rules* (list pages, the app draws them).
+Keys (keys.c): the WM's defaults (rules.c exports them, action names,
+key comparison) with `"keys"` over them, marked yours / unbound /
+refused; change, add, unbind (`""` for a default, the line for one of
+yours), back to the default; a binding equal to the default removes the
+line. Rules (wmrules.c): a box with the rule's fields, add / delete /
+move. Zones (zones.c): zones with where and what; a zone's widgets,
+into nested rows/columns; add from a picker (label/text/art/weather ask
+for their one required key), remove, move, size; `e` = the zone's
+settings box (layer, reserve, windows, shared, gap: settings rows on
+the zone's paths); `l` = the layout editor over the hub. Saves now run
+the river plugin's own `ctui_wm_rwm_rules_load()` too (it drops all of
+`"wm"` over one bad key): its input config parsing moved to
+plugins/river/inputconf.c so ctui-settings links rules.c + inputconf.c
+(+ xkbcommon) without river's protocols. jsonedit (ad2b40a): `"[N]"`
+path steps, `ctui_wm_jsonedit_insert()` / `_swap()`, an item's removal
+takes the comment lines right above it; so moving/removing a widget in
+the user's commented `children` keeps each doc comment with its widget
+(checked on a copy of the real config), and the rules page edits item
+by item too (4aa0989). Pages re-read the file when entered. Tests
+1813/0 (settings_test 61, jsonedit_test 37). Verified by pty on copies
+of the user's config (scratch XDG_RUNTIME_DIR: no hub, nothing live
+touched): every page's edits diffed. Not installed.
 
 Session 62, part 2 (2026-09-27): 4a committed (91abfa6); the user's
 three small ones. Window titles: `ctui_wm_appshell_title()` (xterm's
