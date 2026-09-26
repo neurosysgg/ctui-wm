@@ -1618,8 +1618,10 @@ the pages Keyboard (xkb's list to pick from), Mouse & pointer, Touchpad,
 Idle & lock. **4b done (session 63)**: the Desktop pages Window manager,
 Services, Popups, App colours (rows), Zones, Keys, Window rules (lists);
 saves also run the WM's own check of `"wm"`; jsonedit edits arrays item
-by item, comments kept. Next: 4c displays, then sound/network/
-bluetooth, system, appearance. The plan:
+by item, comments kept. **4c done (session 63)**: the `"outputs"`
+section (supervisor applies it: start, reload, plug-in), `ctui-wm
+outputs`, the Displays page (try, keep or go back after 15 s). Next: 4d
+sound/network/bluetooth, then system, appearance. The plan:
 - *ctui-wm*: screens/zones (the layout editor), widgets per zone,
   keybinds, wm rules, popups/colours. **Edited in place** (the user's
   call): config.json is hand-written JSONC and its comments must survive
@@ -1829,8 +1831,8 @@ docs/vms.md), ahead of step 4 at the user's call; session 61 **5b**
 (snapshots, edit XML) and **5c** (new-VM form, networks/pools): **step 5
 is done**. Session 62 did **step 4a** (`ctui-settings`: the in-place
 config editor, the app, input + idle pages; see "Session 62" below),
-session 63 **step 4b** (the ctui-wm pages; see "Session 63").
-Next: **step 4c** displays, then 4d sound/network/bluetooth, 4e
+session 63 **steps 4b and 4c** (the ctui-wm pages, displays; see
+"Session 63"). Next: **step 4d** sound/network/bluetooth, then 4e
 system + appearance; small leftovers whenever (tab group rename/move, the
 widget-kitty trim, a headless check of open/edit through the hub,
 ctui-files: archives as folders, drag and drop, other drives' trashes). Group renaming/moving (step 1 leftovers)
@@ -1914,6 +1916,25 @@ by item too (4aa0989). Pages re-read the file when entered. Tests
 1813/0 (settings_test 61, jsonedit_test 37). Verified by pty on copies
 of the user's config (scratch XDG_RUNTIME_DIR: no hub, nothing live
 touched): every page's edits diffed. Not installed.
+Then **step 4c** (a5f2f07): src/compositor/outman.c, a synchronous
+wlr-output-management client (heads + modes, test/apply, 3 s per
+answer; sway sends the new state's `done` *before* `succeeded`, so both
+orders are waited for). Config `"outputs"` (config.c
+`ctui_wm_output_cfg_parse`: mode `"WxH@HZ"` matched to the nearest
+listed refresh within 1 Hz, so `@120` finds 119.998 -- the trap river's
+init once fell into; x/y, scale, transform names, adaptive_sync,
+enabled). The supervisor (super_outputs.c) applies what differs at
+start and reload, and on an outputs change only to monitors not seen
+before (a plug-in), so a preview or another tool isn't fought; never
+all off. `ctui-wm outputs` prints heads, modes and the lines that keep
+them. Displays page: live list + config status; a box (on, mode, scale,
+x/y, rotation, VRR) -> test, apply, "Keep them?" with a 15 s countdown
+(ctui timer) that reverts every head; Keep writes `"outputs" "NAME"`;
+`s` saves as is, `d` forgets. Verified in a headless sway (pixman,
+`create_output` for plug-ins, scratch runtime dir, private bus). The
+user's config has no `"outputs"`: nothing changes until they add it
+(`ctui-wm outputs` prints their two lines; then the wlr-randr in
+`~/.config/river/init` can go). Tests 1831/0 (outman_test 18).
 
 Session 62, part 2 (2026-09-27): 4a committed (91abfa6); the user's
 three small ones. Window titles: `ctui_wm_appshell_title()` (xterm's
