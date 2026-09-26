@@ -348,8 +348,12 @@ static int fill_tab(CTUI_WM_TABSTRIP *ts, int total_lines) {
   double bias = total_lines > ts->rows
                     ? 100.0 * (total_lines - ts->rows) / total_lines
                     : 90;
+  /* the tab named too: kitty launches into the active tab otherwise
+   * (dropping next_to), which is another new tab's when two are opened
+   * back to back */
   CTUI_WM_LAUNCH spec = {.location = "hsplit",
                          .bias = bias,
+                         .tab = ts->self_tab,
                          .next_to = ts->kitty.self_id,
                          .cwd = cwd,
                          .args = args[0] ? args : NULL};
