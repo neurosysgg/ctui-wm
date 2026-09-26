@@ -268,7 +268,7 @@ int main(void) {
              "/dev/sdc1 /mnt/backup ext4 rw 0 0\n");
   fclose(f);
   CTUI_WM_FILES_PLACES pl;
-  ctui_wm_files_places_load(&pl, home, config, mounts);
+  ctui_wm_files_places_load(&pl, home, config, mounts, NULL);
   CTUI_TEST_ASSERT(pl.count == 10, "places: %d", pl.count);
   CTUI_TEST_ASSERT(!strcmp(pl.items[0].label, "Places") &&
                        !pl.items[0].path[0] &&
@@ -287,6 +287,10 @@ int main(void) {
                        !strcmp(pl.items[8].label, "USB STICK") &&
                        !strcmp(pl.items[9].path, "/mnt/backup"),
                    "devices: removable mounts, blanks decoded");
+  ctui_wm_files_places_load(&pl, home, config, mounts, "/t/Trash/files");
+  CTUI_TEST_ASSERT(pl.count == 11 && !strcmp(pl.items[4].label, "Trash") &&
+                       !strcmp(pl.items[4].path, "/t/Trash/files"),
+                   "the trash, last under Places");
 
   ctui_wm_files_free(&d);
   char rm[600];

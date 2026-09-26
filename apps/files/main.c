@@ -10,6 +10,7 @@
 #include "ops.h"
 #include "places.h"
 #include "preview.h"
+#include "thumb.h"
 
 #include "app/appshell.h"
 #include "compositor/wlsel.h"
@@ -23,12 +24,15 @@
 #include "widgets/textview.h"
 
 #include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/inotify.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define RELOAD_MS 150 /* a burst of changes, read once */
@@ -43,7 +47,7 @@ static CTUI_WM_FILES_DIR g_dir;
 static CTUI_WM_FILES_PLACES g_places;
 static CTUI_TABS_ITEM g_place_items[CTUI_WM_FILES_PLACES_MAX];
 static CTUI_TABS g_side = {.items = g_place_items, .vertical = 1};
-static const CTUI_TABLE_COLUMN g_columns[] = {
+static CTUI_TABLE_COLUMN g_columns[] = {
     {.title = "Name"},
     {.title = "Size", .width = 7, .align_right = 1},
     {.title = "Modified", .width = 12},
@@ -55,6 +59,22 @@ static CTUI_TABLE g_table = {.columns = g_columns,
 static CTUI_TEXTVIEW g_text = {.wrap = 1};
 static CTUI_WM_FILES_PREVIEW g_pv;
 static char g_pv_name[256];
+
+/* the preview's picture (in kitty): a PNG kitty loads itself -- the file,
+ * or its thumbnail from the freedesktop cache, made in a child when
+ * missing (thumb.h), one at a time */
+#define PV_IMAGE_ID 0x7F11E5u
+#define PV_PNG_DIRECT (4 << 20) /* a PNG this small shows as it is */
+static int g_kitty;
+static char g_thumbs[PATH_MAX]; /* the cache: ~/.cache/thumbnails */
+static char g_pv_path[PATH_MAX];
+static char g_img[PATH_MAX]; /* shown now, "" = none */
+static char g_placed[PATH_MAX];
+static int g_placed_w, g_placed_h;
+static pid_t g_thumb_pid;
+static int g_thumb_fd = -1;
+static CTUI_IO_WATCH *g_thumb_watch;
+static char g_thumb_for[PATH_MAX], g_thumb_failed[PATH_MAX];
 static CTUI_ENTRY g_filter = {.buf = g_dir.filter,
                               .cap = sizeof g_dir.filter,
                               .placeholder = "filter"};
@@ -84,6 +104,7 @@ enum {
   DLG_PROGRESS,
   DLG_CONFLICT,
   DLG_REPLACE, /* a chooser's save onto an existing file */
+  DLG_EMPTY,   /* empty the trash */
 };
 static CTUI_DIALOG g_dlg = {.progress = -1};
 static int g_dlg_mode;
@@ -100,6 +121,7 @@ static int g_job_cut;    /* it pastes a cut: the clipboard empties after */
 static int g_job_cut_wl; /* ... and that cut came from the clipboard */
 static int g_quit_armed; /* q during a job: once more stops it */
 static char g_trash[PATH_MAX];
+static char g_trash_files[PATH_MAX + 8]; /* the trash view: g_trash/files */
 
 /* chooser mode (--chooser=MODE, chooser.h): what's being chosen, for
  * which of the supervisor's requests, the portal's filters, a save's name
@@ -141,6 +163,25 @@ static CTUI_WM_FILE *selected(void) {
              : NULL;
 }
 
+static void thumb_start(const char *path, int kind, time_t mtime);
+static int in_trash(void);
+
+/* the selection's picture: the PNG itself, a cached thumbnail, or one
+ * being made */
+static void image_for(const char *path, const CTUI_WM_FILE *f) {
+  int kind = ctui_wm_files_thumb_kind(g_pv.type);
+  if (!kind || f->is_dir) {
+    return;
+  }
+  if (!strcmp(g_pv.type, "image/png") && f->size < PV_PNG_DIRECT) {
+    snprintf(g_img, sizeof g_img, "%s", path);
+  } else if (ctui_wm_files_thumb_find(g_thumbs, path, f->mtime, g_img,
+                                      sizeof g_img) != 0 &&
+             strcmp(path, g_thumb_failed) != 0) {
+    thumb_start(path, kind, f->mtime);
+  }
+}
+
 static void preview_update(void) {
   CTUI_WM_FILE *f = selected();
   if (f && !strcmp(g_pv_name, f->name) && g_pv.info[0]) {
@@ -150,6 +191,8 @@ static void preview_update(void) {
   ctui_textview_free(&g_text);
   g_pv = (CTUI_WM_FILES_PREVIEW){0};
   g_pv_name[0] = '\0';
+  g_pv_path[0] = '\0';
+  g_img[0] = '\0';
   if (!f || !g_pv_w) {
     return;
   }
@@ -158,13 +201,102 @@ static void preview_update(void) {
     return;
   }
   snprintf(g_pv_name, sizeof g_pv_name, "%s", f->name);
+  snprintf(g_pv_path, sizeof g_pv_path, "%s", path);
   ctui_wm_files_preview(&g_pv, path, f, time(NULL));
-  if (g_pv.body) {
+  char from[PATH_MAX];
+  time_t deleted;
+  if (in_trash() && ctui_wm_files_trash_info(g_trash, f->name, from,
+                                             sizeof from, &deleted) == 0) {
+    /* the second line: where it goes back to */
+    char first[256];
+    snprintf(first, sizeof first, "%.*s", (int)strcspn(g_pv.info, "\n"),
+             g_pv.info);
+    char *slash = strrchr(from, '/');
+    slash[slash == from ? 1 : 0] = '\0';
+    size_t hl = strlen(g_home);
+    int home = hl > 1 && !strncmp(from, g_home, hl) &&
+               (from[hl] == '/' || !from[hl]);
+    snprintf(g_pv.info, sizeof g_pv.info, "%.100s\nfrom %s%.380s", first,
+             home ? "~" : "", home ? from + hl : from);
+  }
+  if (g_kitty && g_thumbs[0]) {
+    image_for(path, f);
+  }
+  if (g_pv.body && !g_img[0]) {
     ctui_textview_set(&g_text, g_pv.body, g_pv.len);
   }
 }
 
+/* --- thumbnails --- */
+
+static int on_thumb(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  (void)ev;
+  char buf[256];
+  if (read(g_thumb_fd, buf, sizeof buf) > 0) {
+    return 0; /* its output: not ours to show */
+  }
+  ctui_io_unwatch(g_thumb_watch);
+  g_thumb_watch = NULL;
+  close(g_thumb_fd);
+  g_thumb_fd = -1;
+  int st = -1;
+  while (waitpid(g_thumb_pid, &st, 0) < 0 && errno == EINTR) {
+  }
+  g_thumb_pid = 0;
+  int ok = WIFEXITED(st) && WEXITSTATUS(st) == 0;
+  ctui_logf(ok ? E_INF : E_WRN, "[CTUI_WM:FILES] - thumbnail of %s: %s\n",
+            g_thumb_for, ok ? "made" : "failed");
+  if (!ok) {
+    snprintf(g_thumb_failed, sizeof g_thumb_failed, "%s", g_thumb_for);
+  }
+  /* shown if it's still selected; else the selection's own, if needed */
+  g_pv_name[0] = '\0';
+  preview_update();
+  return 1;
+}
+
+/* makes path's thumbnail in a child; the output (and its end) comes
+ * through a pipe the io loop watches */
+static void thumb_start(const char *path, int kind, time_t mtime) {
+  if (g_thumb_pid > 0) {
+    return; /* one at a time: the next preview_update() asks again */
+  }
+  char target[PATH_MAX];
+  if (ctui_wm_files_thumb_target(g_thumbs, path, target, sizeof target) !=
+      0) {
+    return;
+  }
+  char **argv = ctui_wm_files_thumb_argv(path, kind, mtime, target);
+  int p[2];
+  if (!argv || pipe2(p, O_CLOEXEC) != 0) {
+    ctui_wm_files_thumb_argv_free(argv);
+    return;
+  }
+  pid_t pid = fork();
+  if (pid == 0) {
+    int null = open("/dev/null", O_RDWR);
+    dup2(null, 0);
+    dup2(p[1], 1);
+    dup2(p[1], 2);
+    setpgid(0, 0); /* a stuck ffmpeg gets the whole group's kill */
+    execvp(argv[0], argv);
+    _exit(127);
+  }
+  close(p[1]);
+  ctui_wm_files_thumb_argv_free(argv);
+  if (pid < 0) {
+    close(p[0]);
+    return;
+  }
+  g_thumb_pid = pid;
+  g_thumb_fd = p[0];
+  snprintf(g_thumb_for, sizeof g_thumb_for, "%s", path);
+  g_thumb_watch = ctui_io_watch(g_thumb_fd, CTUI_IO_READ, &g_pv_w_, on_thumb);
+}
+
 static void table_sync(void) {
+  g_columns[2].title = in_trash() ? "Deleted" : "Modified";
   free(g_marks);
   g_marks = calloc((size_t)g_dir.shown_count + 1, 1);
   for (int i = 0; g_marks && i < g_dir.shown_count; i++) {
@@ -219,6 +351,14 @@ static void watch_dir(void) {
                                IN_DELETE_SELF | IN_MOVE_SELF);
 }
 
+/* showing the trash (its files/): restore instead of paste, the deletion
+ * date instead of the modified one */
+static int in_trash_path(const char *path) {
+  return g_trash_files[0] && !strcmp(path, g_trash_files);
+}
+
+static int in_trash(void) { return in_trash_path(g_dir.path); }
+
 /* reads path; the selection on select (a name) if given and there, else
  * the first row. 0, or -1 (the directory shown stays as it was) */
 static int go(const char *path, const char *select) {
@@ -231,6 +371,19 @@ static int go(const char *path, const char *select) {
     status("%s: %s", path, strerror(next.error));
     ctui_wm_files_free(&next);
     return -1;
+  }
+  if (in_trash_path(next.path)) {
+    ctui_wm_files_trash_tidy(g_trash);
+    for (int i = 0; i < next.all_count; i++) {
+      char from[PATH_MAX];
+      time_t deleted;
+      if (ctui_wm_files_trash_info(g_trash, next.all[i].name, from,
+                                   sizeof from, &deleted) == 0 &&
+          deleted) {
+        next.all[i].mtime = deleted;
+      }
+    }
+    ctui_wm_files_view(&next);
   }
   int same = strcmp(next.path, g_dir.path) == 0;
   if (same) { /* a reload keeps the filter and the marks */
@@ -557,6 +710,49 @@ static void trash(void) {
   }
 }
 
+/* the trash: the marked entries (or the selection) back where they came
+ * from */
+static void restore(void) {
+  int n;
+  char **paths = targets(&n);
+  int ok = 0, bad = 0, err = 0;
+  char last[PATH_MAX] = "";
+  for (int i = 0; i < n; i++) {
+    const char *name = strrchr(paths[i], '/') + 1;
+    int rc = ctui_wm_files_restore(g_trash, name, last, sizeof last);
+    if (rc == 0) {
+      ok++;
+    } else {
+      bad++;
+      err = -rc;
+    }
+  }
+  paths_free(paths, n);
+  marks_clear();
+  go(g_dir.path, NULL);
+  if (bad) {
+    status("restored %d, %d failed: %s", ok, bad, strerror(err));
+  } else if (ok == 1) {
+    size_t hl = strlen(g_home);
+    int home = hl > 1 && !strncmp(last, g_home, hl) && last[hl] == '/';
+    status("restored to %s%s", home ? "~" : "", home ? last + hl : last);
+  } else if (ok) {
+    status("restored %d items", ok);
+  }
+}
+
+static void empty_ask(void) {
+  if (!g_dir.all_count) {
+    status("the trash is empty");
+    return;
+  }
+  snprintf(g_dlg_text, sizeof g_dlg_text,
+           "%d item%s will be gone for good.", g_dir.all_count,
+           g_dir.all_count == 1 ? "" : "s");
+  dialog_open(DLG_EMPTY, "Empty the trash?", NULL, 1, "Empty", "Cancel",
+              NULL);
+}
+
 /* --- the job --- */
 
 static const char *job_verb(int kind, int done) {
@@ -638,6 +834,9 @@ static void job_end(void) {
   if (g_job.kind == CTUI_WM_FILES_JOB_TRASH ||
       g_job.kind == CTUI_WM_FILES_JOB_DELETE) {
     marks_clear();
+  }
+  if (g_trash[0]) {
+    ctui_wm_files_trash_tidy(g_trash); /* deleted for good, moved out */
   }
   ctui_wm_files_job_free(&g_job);
   char keep[sizeof g_status];
@@ -730,6 +929,20 @@ static void dialog_done(int pick) {
                                        ? "that name is taken"
                                        : strerror(-rc));
       }
+    }
+    break;
+  case DLG_EMPTY:
+    if (pick == 0) {
+      char **all = calloc((size_t)g_dir.all_count + 1, sizeof *all);
+      int n = 0;
+      for (int i = 0; all && i < g_dir.all_count; i++) {
+        char p[PATH_MAX];
+        if (ctui_wm_files_join(&g_dir, g_dir.all[i].name, p, sizeof p) ==
+            0) {
+          all[n++] = strdup(p);
+        }
+      }
+      job_begin(CTUI_WM_FILES_JOB_DELETE, all, n, NULL);
     }
     break;
   case DLG_DELETE:
@@ -995,6 +1208,9 @@ static void header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   } else {
     snprintf(path, sizeof path, "%s", g_dir.path);
   }
+  if (in_trash()) {
+    snprintf(path, sizeof path, "Trash");
+  }
   if (g_choose && g_choose_title && g_choose_title[0]) {
     char both[PATH_MAX + 256];
     snprintf(both, sizeof both, "%s \xc2\xb7 %s", g_choose_title, path);
@@ -1091,7 +1307,30 @@ static void pv_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 static void text_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  if (self->w > 0 && self->h > 0 && g_text.lines) {
+  const CTUI_STYLE *st = &g_sh.style;
+  if (self->w <= 0 || self->h <= 0) {
+    return;
+  }
+  if (g_img[0]) {
+    int h = self->h < CTUI_GFX_KITTY_MAX_ROWS ? self->h
+                                              : CTUI_GFX_KITTY_MAX_ROWS;
+    /* kitty fits the picture into the cells, keeping its shape */
+    if (strcmp(g_placed, g_img) || g_placed_w != self->w || g_placed_h != h) {
+      ctui_gfx_kitty_place_file(PV_IMAGE_ID, g_img, self->w, h);
+      snprintf(g_placed, sizeof g_placed, "%s", g_img);
+      g_placed_w = self->w;
+      g_placed_h = h;
+    }
+    ctui_widget_put_kitty_placeholder(self, comp, 0, 0, PV_IMAGE_ID, self->w,
+                                      h, st->bg);
+    return;
+  }
+  if (g_thumb_pid > 0 && !strcmp(g_thumb_for, g_pv_path)) {
+    ctui_widget_puts_cut(self, comp, 0, 0, "making a preview\xe2\x80\xa6",
+                         self->w, st->dim_fg, st->bg);
+    return;
+  }
+  if (g_text.lines) {
     ctui_textview_render(self, comp);
   }
 }
@@ -1158,6 +1397,10 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   const char *text =
       g_status[0] ? g_status
+      : in_trash()
+          ? "u restore \xc2\xb7 space mark \xc2\xb7 D delete for good "
+            "\xc2\xb7 E empty the trash \xc2\xb7 y copy \xc2\xb7 / filter "
+            "\xc2\xb7 q quit"
                   : "enter open \xc2\xb7 \xe2\x8c\xab up \xc2\xb7 space mark "
                     "\xc2\xb7 y x p copy cut paste \xc2\xb7 r rename "
                     "\xc2\xb7 n folder \xc2\xb7 d trash \xc2\xb7 / filter "
@@ -1231,6 +1474,26 @@ static int filter_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
 
 static int table_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   uint32_t ch = kp->type == CTUI_KEY_CHAR ? kp->ch : 0;
+  if (in_trash() && !g_choose) {
+    if (ch == 'u') {
+      restore();
+      return 1;
+    }
+    if (ch == 'E') {
+      empty_ask();
+      return 1;
+    }
+    if (ch == 'd' || kp->type == CTUI_KEY_DELETE) {
+      delete_ask(); /* from the trash: for good */
+      return 1;
+    }
+    /* nothing goes into the trash but by trashing */
+    if ((ch && strchr("pnrx\x16\x18", (int)ch)) ||
+        kp->type == CTUI_KEY_F2 || kp->type == CTUI_KEY_F7) {
+      status("not in the trash: u restores, y copies out");
+      return 1;
+    }
+  }
   if (g_choose) {
     /* a chooser picks; it doesn't copy, move or delete */
     if (ch == 0x13 || kp->type == CTUI_KEY_F10) { /* ctrl+s */
@@ -1544,7 +1807,8 @@ static void places_load(void) {
   if (!config[0]) {
     snprintf(config, sizeof config, "%s/.config", g_home);
   }
-  ctui_wm_files_places_load(&g_places, g_home, config, "/proc/self/mounts");
+  ctui_wm_files_places_load(&g_places, g_home, config, "/proc/self/mounts",
+                            g_trash_files[0] ? g_trash_files : NULL);
   for (int i = 0; i < g_places.count; i++) {
     g_place_items[i] = (CTUI_TABS_ITEM){.label = g_places.items[i].label,
                                         .heading = !g_places.items[i].path[0]};
@@ -1645,6 +1909,15 @@ int main(int argc, char **argv) {
   g_filter.style = &g_sh.style;
   g_dlg.style = &g_sh.style;
   g_name_entry.style = &g_sh.style;
+  g_kitty = (ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0;
+  const char *cache = getenv("XDG_CACHE_HOME");
+  int tn = cache && cache[0] == '/'
+               ? snprintf(g_thumbs, sizeof g_thumbs, "%s/thumbnails", cache)
+               : snprintf(g_thumbs, sizeof g_thumbs, "%s/.cache/thumbnails",
+                          g_home);
+  if (tn < 0 || (size_t)tn >= sizeof g_thumbs) {
+    g_thumbs[0] = '\0';
+  }
   const char *data = getenv("XDG_DATA_HOME");
   int n = data && data[0] == '/'
               ? snprintf(g_trash, sizeof g_trash, "%s/Trash", data)
@@ -1652,6 +1925,9 @@ int main(int argc, char **argv) {
                          g_home);
   if (n < 0 || (size_t)n >= sizeof g_trash) {
     g_trash[0] = '\0'; /* no trash, rather than someone else's */
+  }
+  if (g_trash[0]) {
+    snprintf(g_trash_files, sizeof g_trash_files, "%s/files", g_trash);
   }
   places_load();
 
@@ -1708,6 +1984,10 @@ int main(int argc, char **argv) {
 
   ctui_wm_files_job_free(&g_job);
   ctui_wm_files_clip_free(&g_clip);
+  if (g_thumb_pid > 0) {
+    kill(-g_thumb_pid, SIGTERM);
+    waitpid(g_thumb_pid, NULL, 0);
+  }
   free(g_marks);
   ctui_wm_files_preview_free(&g_pv);
   ctui_textview_free(&g_text);

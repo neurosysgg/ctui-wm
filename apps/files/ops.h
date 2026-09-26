@@ -71,6 +71,21 @@ int ctui_wm_files_trash_dir(const char *path, const char *home_trash,
 int ctui_wm_files_trash(const char *path, const char *home_trash,
                         time_t now);
 
+/* trash's (a trash directory: files/, info/) record of name: the path it
+ * came from (absolute) and when. 0, or -1 without a readable .trashinfo */
+int ctui_wm_files_trash_info(const char *trash, const char *name, char *path,
+                             size_t cap, time_t *deleted);
+
+/* name back where it came from (its folder made again if gone; a taken
+ * name gets a free one, "a (2).txt"), its .trashinfo removed. 0 with the
+ * path it went to in out, or -errno */
+int ctui_wm_files_restore(const char *trash, const char *name, char *out,
+                          size_t cap);
+
+/* removes .trashinfo files whose entry in files/ is gone (deleted for good,
+ * moved out): how many */
+int ctui_wm_files_trash_tidy(const char *trash);
+
 /* --- the job --- */
 
 enum {

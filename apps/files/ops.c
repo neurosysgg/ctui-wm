@@ -398,6 +398,135 @@ int ctui_wm_files_trash(const char *path, const char *home_trash,
   return -EEXIST;
 }
 
+int ctui_wm_files_trash_info(const char *trash, const char *name, char *path,
+                             size_t cap, time_t *deleted) {
+  char ipath[PATH_MAX + 32];
+  snprintf(ipath, sizeof ipath, "%s/info/%s.trashinfo", trash, name);
+  FILE *f = fopen(ipath, "r");
+  if (!f) {
+    return -1;
+  }
+  char line[PATH_MAX * 3 + 32], raw[PATH_MAX * 3 + 32] = "";
+  *deleted = 0;
+  while (fgets(line, sizeof line, f)) {
+    line[strcspn(line, "\n")] = '\0';
+    if (!strncmp(line, "Path=", 5)) {
+      snprintf(raw, sizeof raw, "%s", line + 5);
+    } else if (!strncmp(line, "DeletionDate=", 13)) {
+      struct tm tm = {0};
+      if (strptime(line + 13, "%Y-%m-%dT%H:%M:%S", &tm)) {
+        tm.tm_isdst = -1;
+        *deleted = mktime(&tm);
+      }
+    }
+  }
+  fclose(f);
+  if (!raw[0]) {
+    return -1;
+  }
+  /* %XX-decoded; a relative one is below the trash's top directory (the
+   * folder holding .Trash-UID, or .Trash/UID's parent's parent) */
+  char dec[PATH_MAX];
+  size_t o = 0;
+  for (size_t i = 0; raw[i] && o + 1 < sizeof dec; i++) {
+    int hi, lo;
+    if (raw[i] == '%' && raw[i + 1] && raw[i + 2] &&
+        (hi = unhex(raw[i + 1])) >= 0 && (lo = unhex(raw[i + 2])) >= 0) {
+      dec[o++] = (char)(hi << 4 | lo);
+      i += 2;
+    } else {
+      dec[o++] = raw[i];
+    }
+  }
+  dec[o] = '\0';
+  if (dec[0] == '/') {
+    snprintf(path, cap, "%s", dec);
+    return 0;
+  }
+  char top[PATH_MAX];
+  snprintf(top, sizeof top, "%s", trash);
+  char *slash = strrchr(top, '/');
+  if (slash && !strncmp(slash + 1, ".Trash-", 7)) {
+    *slash = '\0';
+  } else if (slash) { /* .Trash/UID */
+    *slash = '\0';
+    slash = strrchr(top, '/');
+    if (slash) {
+      *slash = '\0';
+    }
+  }
+  int n = snprintf(path, cap, "%s/%s", top[0] ? top : "", dec);
+  return n < 0 || (size_t)n >= cap ? -1 : 0;
+}
+
+int ctui_wm_files_restore(const char *trash, const char *name, char *out,
+                          size_t cap) {
+  char orig[PATH_MAX], from[PATH_MAX + 16], ipath[PATH_MAX + 32];
+  time_t when;
+  if (ctui_wm_files_trash_info(trash, name, orig, sizeof orig, &when) != 0) {
+    return -ENOENT;
+  }
+  snprintf(from, sizeof from, "%s/files/%s", trash, name);
+  snprintf(ipath, sizeof ipath, "%s/info/%s.trashinfo", trash, name);
+  struct stat st;
+  if (lstat(from, &st) != 0) {
+    return -errno;
+  }
+  char dir[PATH_MAX], base[NAME_MAX + 1];
+  const char *slash = strrchr(orig, '/');
+  snprintf(dir, sizeof dir, "%.*s", (int)(slash == orig ? 1 : slash - orig),
+           orig);
+  snprintf(base, sizeof base, "%s", slash + 1);
+  int rc = mkdirs(dir, 0777);
+  if (rc) {
+    return rc;
+  }
+  char to[PATH_MAX + NAME_MAX + 2];
+  snprintf(to, sizeof to, "%s", orig);
+  struct stat taken;
+  if (lstat(to, &taken) == 0) {
+    char free_name[NAME_MAX + 1];
+    ctui_wm_files_free_name(dir, base, S_ISDIR(st.st_mode), 0, free_name,
+                            sizeof free_name);
+    join(dir, free_name, to, sizeof to);
+  }
+  if (renameat2(AT_FDCWD, from, AT_FDCWD, to, RENAME_NOREPLACE) != 0 &&
+      (errno != EINVAL || rename(from, to) != 0)) {
+    return -errno;
+  }
+  unlink(ipath);
+  snprintf(out, cap, "%s", to);
+  return 0;
+}
+
+int ctui_wm_files_trash_tidy(const char *trash) {
+  char info[PATH_MAX + 8];
+  snprintf(info, sizeof info, "%s/info", trash);
+  DIR *d = opendir(info);
+  if (!d) {
+    return 0;
+  }
+  int gone = 0;
+  struct dirent *e;
+  while ((e = readdir(d))) {
+    size_t n = strlen(e->d_name);
+    if (n <= 10 || strcmp(e->d_name + n - 10, ".trashinfo")) {
+      continue;
+    }
+    char entry[PATH_MAX * 2];
+    snprintf(entry, sizeof entry, "%s/files/%.*s", trash, (int)(n - 10),
+             e->d_name);
+    struct stat st;
+    if (lstat(entry, &st) != 0 && errno == ENOENT) {
+      char ipath[PATH_MAX * 2];
+      snprintf(ipath, sizeof ipath, "%s/%s", info, e->d_name);
+      gone += unlink(ipath) == 0;
+    }
+  }
+  closedir(d);
+  return gone;
+}
+
 /* --- the job: the child's side --- */
 
 static volatile sig_atomic_t g_cancel;

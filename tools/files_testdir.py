@@ -16,7 +16,9 @@ What's in it:
   links/     links to a file, to a folder, a broken one, a loop
   text/      a README, C, a script (executable), a long-line file, a
              200 KB log (the preview cuts at 64 KB), an empty file
-  images/    PNG, SVG, a JPEG-named non-image (previews: MIME vs bytes)
+  images/    PNG, SVG, a JPEG-named non-image (previews: MIME vs bytes);
+             with magick/ffmpeg also a JPEG photo, a PDF and a video
+             (thumbnails)
   binary/    random bytes, a zip-named file, a FIFO
   conflict/  the same names as text/ with other contents: paste text/'s
              files here for the Replace/Skip/Keep both box; a sub folder
@@ -32,6 +34,7 @@ import os
 import random
 import shutil
 import struct
+import subprocess
 import sys
 import zlib
 
@@ -100,6 +103,19 @@ def build(root, big_mb):
           '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">'
           '<circle cx="32" cy="32" r="28" fill="#c678dd"/></svg>\n')
     write(os.path.join(i, 'not-really.jpg'), 'plain text, named .jpg\n')
+    # thumbnail kinds, made by the tools that also make their previews
+    quiet = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if shutil.which('magick'):
+        subprocess.run(['magick', '-size', '1200x800', 'plasma:fractal',
+                        os.path.join(i, 'photo.jpg')], **quiet)
+        subprocess.run(['magick', '-size', '300x400', 'xc:white', '-fill',
+                        'black', '-pointsize', '30', '-annotate', '+20+60',
+                        'PDF page', os.path.join(i, 'doc.pdf')], **quiet)
+    if shutil.which('ffmpeg'):
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                        'testsrc=duration=5:size=640x360:rate=25',
+                        '-pix_fmt', 'yuv420p', os.path.join(i, 'clip.mp4')],
+                       **quiet)
 
     b = os.path.join(root, 'binary')
     write(os.path.join(b, 'random.bin'), rnd.randbytes(64 * 1024))

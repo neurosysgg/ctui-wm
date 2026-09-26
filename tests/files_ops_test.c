@@ -187,6 +187,43 @@ int main(void) {
                        -ENOENT,
                    "nothing to trash: ENOENT");
 
+  /* the record, restoring, tidying */
+  char orig[PATH_MAX], back_to[PATH_MAX];
+  time_t deleted;
+  CTUI_TEST_ASSERT(ctui_wm_files_trash_info(at("Trash"), "gone (2).txt", orig,
+                                            sizeof orig, &deleted) == 0 &&
+                       !strcmp(orig, at("gone.txt")) && deleted == when,
+                   "the record: where from, when");
+  CTUI_TEST_ASSERT(ctui_wm_files_restore(at("Trash"), "gone.txt", back_to,
+                                         sizeof back_to) == 0 &&
+                       !strcmp(back_to, at("gone.txt")) &&
+                       !strcmp(text_of("gone.txt"), "G") &&
+                       !there("Trash/info/gone.txt.trashinfo"),
+                   "restored, its record gone");
+  CTUI_TEST_ASSERT(ctui_wm_files_restore(at("Trash"), "gone (2).txt",
+                                         back_to, sizeof back_to) == 0 &&
+                       !strcmp(back_to, at("gone (2).txt")) &&
+                       !strcmp(text_of("gone (2).txt"), "G2"),
+                   "the name taken: a free one (%s)", back_to);
+  mkdir(at("away"), 0755);
+  put("away/far.txt", "F");
+  ctui_wm_files_trash(at("away/far.txt"), at("Trash"), when);
+  rmdir(at("away"));
+  CTUI_TEST_ASSERT(ctui_wm_files_restore(at("Trash"), "far.txt", back_to,
+                                         sizeof back_to) == 0 &&
+                       !strcmp(text_of("away/far.txt"), "F"),
+                   "its folder gone: made again");
+  put("Trash/info/stray.txt.trashinfo", "[Trash Info]\nPath=/x\n");
+  put("tidy.txt", "T");
+  ctui_wm_files_trash(at("tidy.txt"), at("Trash"), when);
+  CTUI_TEST_ASSERT(ctui_wm_files_trash_tidy(at("Trash")) == 1 &&
+                       !there("Trash/info/stray.txt.trashinfo") &&
+                       there("Trash/info/tidy.txt.trashinfo"),
+                   "tidy: records without a file only");
+  CTUI_TEST_ASSERT(ctui_wm_files_restore(at("Trash"), "nothing", back_to,
+                                         sizeof back_to) == -ENOENT,
+                   "no record: ENOENT");
+
   /* --- the job --- */
   mkdir(at("src"), 0755);
   mkdir(at("src/sub"), 0750);

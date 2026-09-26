@@ -143,12 +143,16 @@ static void devices(CTUI_WM_FILES_PLACES *pl, const char *mounts) {
 }
 
 void ctui_wm_files_places_load(CTUI_WM_FILES_PLACES *pl, const char *home,
-                               const char *config, const char *mounts) {
+                               const char *config, const char *mounts,
+                               const char *trash) {
   pl->count = 0;
   add(pl, "Places", NULL);
   add(pl, "Home", home);
   user_dirs(pl, home, config);
   add(pl, "Root", "/");
+  if (trash) {
+    add(pl, "Trash", trash);
+  }
   bookmarks(pl, config);
   devices(pl, mounts);
 }

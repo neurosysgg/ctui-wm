@@ -58,12 +58,22 @@ modified time; where a link points), then:
 - a directory: the names in it;
 - a text file (by its type, or any file without a NUL byte in its first
   64 KB): its head, wrapped, cut at the last whole line;
+- in kitty, a picture of an image, an SVG, a PDF's first page or a
+  video's frame at 3 s (below);
 - anything else: just the lines about it.
+
+Pictures come from the thumbnail cache nautilus and dolphin share
+(`~/.cache/thumbnails`), so what they've seen shows at once. A missing
+one is made in the background (a moment's "making a preview…") with
+ImageMagick (`magick`), `rsvg-convert`, `pdftoppm` or `ffmpeg`, whichever
+the file needs, and kept there for them too. A small PNG shows as it is.
+Outside kitty the preview stays text.
 
 ## Places
 
 - **Places**: home, the XDG user directories that exist
-  (`~/.config/user-dirs.dirs`, without templates and public), the root.
+  (`~/.config/user-dirs.dirs`, without templates and public), the root,
+  the trash.
 - **Bookmarks**: GTK's bookmarks file (`~/.config/gtk-3.0/bookmarks`),
   the one nautilus and the file choosers share: add bookmarks there and
   they show up here. Only local (`file://`) ones.
@@ -118,6 +128,22 @@ the launcher (`mimeapps.list`, then the desktop entries for its type):
 
 `e` works the same way with your editor: a tab when ctui-wm answers,
 here otherwise.
+
+## The trash
+
+"Trash" in the sidebar shows what's been moved to the trash (the home
+trash, the one nautilus shows too), with when each item was deleted and,
+in the preview, where it came from.
+
+| Key | Does |
+|---|---|
+| `u` | restore the marked items (or the selection) where they came from; a taken name gets a free one (`a (2).txt`), a folder that's gone is made again |
+| `D`, `d`, Delete | delete for good (asks first) |
+| `E` | empty the trash (asks first) |
+| `y` | copy out (paste somewhere else) |
+
+Pasting, new folders and renaming don't work in there. Trashes on other
+drives (`.Trash-UID` at their top) aren't shown yet.
 
 ## As your file manager
 
@@ -180,5 +206,4 @@ The log goes to `~/.local/state/ctui-wm/apps/files.log`.
 
 ## Not yet
 
-Coming next: image previews through kitty, and a trash view with
-restore.
+Later: archives as folders, drag and drop, the other drives' trashes.
