@@ -100,9 +100,10 @@ What it does (a prototype; settings in [config](config.md#wm)):
   runs any `"wm"` key action on the focused window from a script. Apps that draw their own (GTK, browsers, kitty) keep
   theirs; a `"wm"` `"rules"` entry frames one anyway (Zen with its own
   title bar and buttons turned off). Minimizing a window takes its dialogs with it.
-- X11 apps (Steam, games through Xwayland) can't move or resize
-  themselves: river 0.4.8 drops their requests for it. Super+drag and
-  Super+right-drag work on them.
+- X11 apps get a frame unless they turn decorations off themselves
+  (Motif hints: Steam, most games), also when they change their mind
+  while open. They can't move or resize themselves: river 0.4.8 drops
+  their requests for it. Super+drag and Super+right-drag work on them.
 
 Monitor scale: river truncates a monitor's size in logical pixels, and a
 fractional last row or column is never redrawn (it keeps whatever was

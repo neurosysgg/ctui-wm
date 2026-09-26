@@ -76,8 +76,10 @@ struct WIN {
   CTUI_WM_RWM_BOX box; /* a floating one's place; a tiled one's target */
   int center;          /* float: center it once its size is known */
   int proposed_w, proposed_h, placed_x, placed_y, fs_sent;
-  int border; /* the border colors last sent: 1 active, 0 not, -1 none */
+  /* the border colors last sent: 1 active, 0 not, -1 none, -2 resend */
+  int border;
   int is_new, closed, minimized, shown, ssd;
+  int redecorate; /* CSD or ours again, next manage: a new hint, a reload */
   int reported; /* the hub has it */
   int dirty;    /* the hub's copy is stale */
   /* what the window asked for since the last manage */
@@ -590,6 +592,8 @@ static void win_decoration_hint(void *d, struct river_window_v1 *o,
                                 uint32_t hint) {
   (void)o;
   WIN *w = d;
+  /* X11 apps may change their Motif hints at any time */
+  w->redecorate |= w->deco != hint && !w->is_new;
   w->deco = hint;
 }
 static void win_move_requested(void *d, struct river_window_v1 *o,
@@ -922,6 +926,29 @@ static void win_to_output(RWM *r, WIN *w, OUT *out) {
   }
 }
 
+/* CSD or our frame: the window's hint (an X11 window without Motif hints
+ * prefers SSD), unless a rule's "frame" says. On a window drawing its own
+ * decorations, ours go around them (river lets the WM decorate any
+ * window). */
+static void win_decorate(RWM *r, WIN *w, int first) {
+  int ssd = w->deco == RIVER_WINDOW_V1_DECORATION_HINT_PREFERS_SSD ||
+            w->deco == RIVER_WINDOW_V1_DECORATION_HINT_NO_PREFERENCE;
+  CTUI_WM_RWM_RULE rule;
+  ctui_wm_rwm_rule_match(&r->rules, w->app_id, &rule);
+  if (rule.frame >= 0) {
+    ssd = rule.frame;
+  }
+  if (!first && ssd == w->ssd) {
+    return;
+  }
+  w->ssd = ssd;
+  if (ssd) {
+    river_window_v1_use_ssd(w->obj);
+  } else {
+    river_window_v1_use_csd(w->obj);
+  }
+}
+
 /* the first time a window takes part in a manage: where it goes */
 static void win_first_manage(RWM *r, WIN *w, SEAT *seat) {
   w->is_new = 0;
@@ -933,24 +960,13 @@ static void win_first_manage(RWM *r, WIN *w, SEAT *seat) {
       w->obj, RIVER_WINDOW_V1_CAPABILITIES_MAXIMIZE |
                   RIVER_WINDOW_V1_CAPABILITIES_FULLSCREEN |
                   RIVER_WINDOW_V1_CAPABILITIES_MINIMIZE);
-  w->ssd = w->deco == RIVER_WINDOW_V1_DECORATION_HINT_PREFERS_SSD ||
-           w->deco == RIVER_WINDOW_V1_DECORATION_HINT_NO_PREFERENCE;
   CTUI_WM_RWM_RULE rule;
   ctui_wm_rwm_rule_match(&r->rules, w->app_id, &rule);
-  /* a rule's frame: on a window drawing its own decorations, ours go
-   * around them (river lets the WM decorate any window) */
-  if (rule.frame >= 0) {
-    w->ssd = rule.frame;
-  }
+  win_decorate(r, w, 1);
   for (int i = 0; rule.output && !w->parent && i < r->out_count; i++) {
     if (!r->outs[i]->removed && strcmp(r->outs[i]->name, rule.output) == 0) {
       w->out = r->outs[i];
     }
-  }
-  if (w->ssd) {
-    river_window_v1_use_ssd(w->obj);
-  } else {
-    river_window_v1_use_csd(w->obj);
   }
   int fixed = w->max_w > 0 && w->max_h > 0 && w->min_w == w->max_w &&
               w->min_h == w->max_h;
@@ -2073,6 +2089,10 @@ static void wm_manage_start(void *d, struct river_window_manager_v1 *m) {
         seat->interacted = w;
       }
     }
+    if (w->redecorate) {
+      w->redecorate = 0;
+      win_decorate(r, w, 0);
+    }
     if (!w->out) {
       w->out = out_at(r, 0, 0);
     }
@@ -2154,16 +2174,18 @@ static void win_render(RWM *r, WIN *w, int focused) {
     river_node_v1_set_position(w->node, x, y);
     w->placed_x = x, w->placed_y = y;
   }
-  if (w->ssd && r->rules.border > 0 && w->border != focused) {
-    w->border = focused;
+  int border = w->ssd && r->rules.border > 0 ? focused : -1;
+  if (border != w->border) {
+    w->border = border;
     const uint8_t *c = focused ? r->rules.active : r->rules.inactive;
-    /* the protocol's colors are 32-bit, premultiplied alpha */
+    /* the protocol's colors are 32-bit, premultiplied alpha; none = width
+     * 0 (a window gone CSD, borders off in the config) */
     river_window_v1_set_borders(
         w->obj,
         RIVER_WINDOW_V1_EDGES_TOP | RIVER_WINDOW_V1_EDGES_BOTTOM |
             RIVER_WINDOW_V1_EDGES_LEFT | RIVER_WINDOW_V1_EDGES_RIGHT,
-        r->rules.border, c[0] * 0x01010101u, c[1] * 0x01010101u,
-        c[2] * 0x01010101u, c[3] * 0x01010101u);
+        border >= 0 ? r->rules.border : 0, c[0] * 0x01010101u,
+        c[1] * 0x01010101u, c[2] * 0x01010101u, c[3] * 0x01010101u);
   }
   if (win_framed(r, w) && !w->frame) {
     w->frame = ctui_wm_rwm_frame_new(r->frames, w->obj, w);
@@ -2323,7 +2345,8 @@ static void reload(RWM *r) {
     r->seats[i]->rebind = 1;
   }
   for (int i = 0; i < r->win_count; i++) {
-    r->wins[i]->border = -1;
+    r->wins[i]->border = -2;
+    r->wins[i]->redecorate = 1; /* the rules' "frame" may have changed */
   }
   r->outputs_changed = r->restack = 1;
   river_window_manager_v1_manage_dirty(r->wm);

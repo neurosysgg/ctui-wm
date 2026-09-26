@@ -1530,9 +1530,15 @@ self-contained TUI apps for the basics.
   title bar. Add a key (`window-menu`, default super+m?) and
   super+right-click anywhere on a window, both at the pointer or the
   window's centre.
-- *X11 apps that want decorations but draw none*: read what river's
-  window-management protocol says for Xwayland windows (decoration
-  hint), frame them like `"frame"` rules do.
+- **Done (session 56)** *X11 apps that want decorations but draw none*:
+  they had frames already. river sends an Xwayland window's hint from
+  its `_MOTIF_WM_HINTS`, and wlroots reads a missing property as "all
+  decorations", so xmessage and glxgears come as prefers_ssd (seen in
+  a nested river); only windows that turn decorations off get
+  prefers_csd (Steam). The gap was hints changing later (the WM decided
+  once, at the first manage): now `win_decorate()` runs again on a new
+  hint, and on a reload (a changed `"frame"` rule reaches open windows;
+  borders go when a window turns CSD or `"border"` goes to 0).
 - *Only the first seat follows hub focus*: fix only if it's cheap
   (single-seat machine); otherwise document it and drop it.
 - *Terminal zones*: "Arrange as..." (kitty's `goto_layout` +
@@ -1757,8 +1763,9 @@ session 45 swept the open points (see "Session 45: open-points sweep").
 **Next: phase 12** (planned session 54): step 1, polish, then the
 built-in apps; see "Phase 12: a full desktop in TUI". Session 55 did
 step 1's first two items (keyboard/pointer config, the window menu on
-any window; installed and confirmed by the user); **next is step 1's
-X11 frames item**, then the first-seat question, then terminal zones.
+any window; installed and confirmed by the user), session 56 the X11
+frames item; **next is step 1's first-seat question**, then terminal
+zones.
 
 **Waiting on the user**:
 - ~~pam-greetd install~~ done (session 46: installed, relogin, `gh auth
@@ -1778,9 +1785,7 @@ X11 frames item**, then the first-seat question, then terminal zones.
 - Terminal zones: no "rearrange the tab into layout X" (kitty's
   `layout_action` might cover some); a zone whose every strip died has
   nobody to repair it (restart the zone). The rest done session 46.
-- River WM leftovers: frames for X11 apps that ask for decorations but
-  draw none; only the first seat
-  follows hub focus.
+- River WM leftovers: only the first seat follows hub focus.
 - egl-wayland2: the fork (`contrib/nvidia/egl-wayland2/`) stays until
   a repo release carries PR #56; a release without it replaces the fork
   on `-Syu` and brings the leak back (then `__NV_DISABLE_EXPLICIT_SYNC=1`
@@ -1797,6 +1802,19 @@ X11 frames item**, then the first-seat question, then terminal zones.
   missing `-lm` and `char` typing (see "Still open / parked").
 
 ### Session history (newest first)
+
+Session 56 (2026-09-26): phase 12 step 1, X11 frames. Plain X11 apps
+were framed already: wlroots reads a missing `_MOTIF_WM_HINTS` as "all
+decorations" and river sends prefers_ssd (xmessage, glxgears in a
+river nested in a headless sway); a first try that asked Xwayland's
+XRes for X clients' pids was dropped as never needed. What was missing:
+the WM decided CSD/SSD once. `win_decorate()` (rwm.c) now runs at the
+first manage, on a later hint and on reload; borders are sent as a
+wanted state (none = width 0, -2 = resend after a reload). Verified
+nested with a scratch xcb client toggling its Motif hints (framed ->
+none, no border, tile regrown -> framed -> reload with a `"frame":
+false` rule: none). Tests 1422/0. docs: compositors.md, config.md.
+Uncommitted, not installed.
 
 Session 55 (2026-09-26): phase 12 step 1, keyboard and pointer through
 river. `plugins/river/input.c`: `"wm"` `"keyboard"` (xkb names, compiled

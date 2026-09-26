@@ -849,8 +849,8 @@ windows keep floating over their parent whatever the rules say:
 ```
 
 The window manager's log (`~/.local/state/ctui-wm/wm/ctui.log`, with
-`-v`) names each new window's app id. A rule applies to windows opened
-after a reload.
+`-v`) names each new window's app id. After a reload, `frame` applies
+to the open windows too; the other keys to windows opened after it.
 
 ### Keyboard, mouse, touchpad
 
