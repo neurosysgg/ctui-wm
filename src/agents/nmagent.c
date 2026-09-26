@@ -3,6 +3,8 @@
 
 #include "agents/nmagent.h"
 
+#include "agents/prompt.h"
+
 #include "services/network.h"
 
 #include "ctui.h"
@@ -42,7 +44,12 @@ int ctui_wm_nmagent_plan(const CTUI_WM_NMAGENT_CONN *c, const char *setting,
     return 0;
   }
   int wifi = eq(c->type, "802-11-wireless");
-  const char *name = c->ssid && c->ssid[0] ? c->ssid : c->id ? c->id : "";
+  /* an SSID is whatever the access point broadcasts */
+  char name[64];
+  ctui_wm_prompt_untrusted(c->ssid && c->ssid[0] ? c->ssid
+                           : c->id                ? c->id
+                                                  : "",
+                           40, name, sizeof name);
   const char *km = c->key_mgmt ? c->key_mgmt : "wpa-psk";
   if (strcmp(setting, "802-11-wireless-security") == 0) {
     if (eq(km, "wpa-psk") || eq(km, "sae")) {

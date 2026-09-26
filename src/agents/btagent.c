@@ -3,6 +3,8 @@
 
 #include "agents/btagent.h"
 
+#include "agents/prompt.h"
+
 #include "ctui.h"
 
 #include <ctype.h>
@@ -64,7 +66,11 @@ void ctui_wm_btagent_plan(CTUI_WM_BT_KIND kind, const char *name,
                           const char *code, uint32_t passkey, int entered,
                           const char *uuid, CTUI_WM_BTAGENT_ASK *out) {
   *out = (CTUI_WM_BTAGENT_ASK){0};
-  name = name ? name : "";
+  /* the name is the remote device's choice (up to 248 bytes, any bytes):
+   * one line, short, and after the facts it could otherwise hide */
+  char safe_name[64], safe_code[24];
+  name = ctui_wm_prompt_untrusted(name, 40, safe_name, sizeof safe_name);
+  code = ctui_wm_prompt_untrusted(code, 16, safe_code, sizeof safe_code);
   snprintf(out->title, sizeof out->title, "Bluetooth pairing");
   snprintf(out->accept, sizeof out->accept, "Pair");
   switch (kind) {
@@ -81,8 +87,8 @@ void ctui_wm_btagent_plan(CTUI_WM_BT_KIND kind, const char *name,
     break;
   case CTUI_WM_BT_CONFIRM:
     snprintf(out->text, sizeof out->text,
-             "Does \"%s\" show %06u? Pair only if it does.", name,
-             (unsigned)passkey);
+             "Does it show %06u? Pair with \"%s\" only if it does.",
+             (unsigned)passkey, name);
     break;
   case CTUI_WM_BT_AUTHORIZE:
     snprintf(out->text, sizeof out->text, "\"%s\" wants to pair.", name);
@@ -92,12 +98,15 @@ void ctui_wm_btagent_plan(CTUI_WM_BT_KIND kind, const char *name,
     snprintf(out->title, sizeof out->title, "Bluetooth");
     snprintf(out->accept, sizeof out->accept, "Allow");
     if (words) {
-      snprintf(out->text, sizeof out->text, "\"%s\" wants to use %s.", name,
-               words);
+      snprintf(out->text, sizeof out->text, "Use of %s, asked by \"%s\".",
+               words, name);
     } else {
+      char safe_uuid[48];
       snprintf(out->text, sizeof out->text,
-               "\"%s\" wants to use a service (%s).", name,
-               uuid ? uuid : "?");
+               "Use of a service (%s), asked by \"%s\".",
+               ctui_wm_prompt_untrusted(uuid ? uuid : "?", 36, safe_uuid,
+                                        sizeof safe_uuid),
+               name);
     }
     break;
   }
@@ -105,7 +114,7 @@ void ctui_wm_btagent_plan(CTUI_WM_BT_KIND kind, const char *name,
     snprintf(out->accept, sizeof out->accept, "OK");
     snprintf(out->text, sizeof out->text,
              "Type the PIN %s on \"%s\", then press its Enter key.",
-             code ? code : "", name);
+             code, name);
     break;
   case CTUI_WM_BT_DISPLAY_PASSKEY:
     snprintf(out->accept, sizeof out->accept, "OK");

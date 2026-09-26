@@ -105,4 +105,12 @@ int ctui_wm_prompts_cancel(CTUI_WM_PROMPTS *p, unsigned id);
  * never in it. */
 void ctui_wm_prompts_json(const CTUI_WM_PROMPTS *p, CTUI_WM_BUF *out);
 
+/* untrusted text for a prompt's text: a device's name, a command line,
+ * an SSID. Control characters (C0, DEL, C1: a newline could push the
+ * prompt's facts out of the popup) become spaces, and past max bytes it
+ * is cut at a character boundary, ending in "…". out has cap bytes;
+ * returns out. */
+char *ctui_wm_prompt_untrusted(const char *in, size_t max, char *out,
+                               size_t cap);
+
 #endif

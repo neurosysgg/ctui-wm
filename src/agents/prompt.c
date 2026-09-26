@@ -206,3 +206,40 @@ void ctui_wm_prompts_json(const CTUI_WM_PROMPTS *p, CTUI_WM_BUF *out) {
   }
   ctui_wm_buf_printf(out, "]},\"queued\":%d}", p->count);
 }
+
+char *ctui_wm_prompt_untrusted(const char *in, size_t max, char *out,
+                               size_t cap) {
+  static const char ELLIPSIS[] = "\xe2\x80\xa6";
+  if (cap < sizeof ELLIPSIS) {
+    if (cap) {
+      out[0] = '\0';
+    }
+    return out;
+  }
+  if (max > cap - sizeof ELLIPSIS) {
+    max = cap - sizeof ELLIPSIS;
+  }
+  const unsigned char *p = (const unsigned char *)(in ? in : "");
+  size_t n = 0;
+  while (*p) {
+    int c1 = p[0] == 0xc2 && p[1] >= 0x80 && p[1] <= 0x9f;
+    if (n == max && (*p & 0xc0) != 0x80) {
+      /* at a character's start with no room left: cut here */
+      memcpy(out + n, ELLIPSIS, sizeof ELLIPSIS);
+      return out;
+    }
+    if (n == max) {
+      /* inside a character that doesn't fit: drop its start too */
+      while (n && ((unsigned char)out[n - 1] & 0xc0) == 0x80) {
+        n--;
+      }
+      n -= n > 0;
+      memcpy(out + n, ELLIPSIS, sizeof ELLIPSIS);
+      return out;
+    }
+    out[n++] = *p < 0x20 || *p == 0x7f || c1 ? ' ' : (char)*p;
+    p += c1 ? 2 : 1;
+  }
+  out[n] = '\0';
+  return out;
+}

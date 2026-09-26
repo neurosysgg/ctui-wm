@@ -3,6 +3,8 @@
 
 #include "agents/pkagent.h"
 
+#include "agents/prompt.h"
+
 #include "ctui.h"
 
 #include <ctype.h>
@@ -118,25 +120,32 @@ void ctui_wm_pkagent_plan(const char *message, const char *action,
   *out = (CTUI_WM_PKAGENT_ASK){0};
   snprintf(out->title, sizeof out->title, "Authentication required");
   snprintf(out->accept, sizeof out->accept, "Authenticate");
+  /* the message can quote the caller too (pkexec's "$(program)") */
+  char safe_msg[400];
   int n = snprintf(out->text, sizeof out->text, "%s\n",
                    message && message[0]
-                       ? message
+                       ? ctui_wm_prompt_untrusted(message, 360, safe_msg,
+                                                  sizeof safe_msg)
                        : "Something needs your password to go on.");
   size_t at = n < 0 ? 0 : (size_t)n < sizeof out->text ? (size_t)n
                                                          : sizeof out->text;
-  if (program && program[0] && at < sizeof out->text) {
-    n = snprintf(out->text + at, sizeof out->text - at, "\nAsked by: %s",
-                 program);
-    at += n < 0 ? 0 : (size_t)n;
-  }
+  /* the facts before the program: its command line is the caller's
+   * choice (pkexec's arguments), so one line, short, and last */
   if (action && action[0] && at < sizeof out->text) {
     n = snprintf(out->text + at, sizeof out->text - at, "\nAction: %s",
                  action);
     at += n < 0 ? 0 : (size_t)n;
   }
   if (other_user && at < sizeof out->text) {
-    snprintf(out->text + at, sizeof out->text - at,
-             "\nThe password asked for is %s's.", user ? user : "?");
+    n = snprintf(out->text + at, sizeof out->text - at,
+                 "\nThe password asked for is %s's.", user ? user : "?");
+    at += n < 0 ? 0 : (size_t)n;
+  }
+  if (program && program[0] && at < sizeof out->text) {
+    char safe[200];
+    n = snprintf(out->text + at, sizeof out->text - at, "\nAsked by: %s",
+                 ctui_wm_prompt_untrusted(program, 160, safe, sizeof safe));
+    at += n < 0 ? 0 : (size_t)n;
   }
 }
 

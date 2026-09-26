@@ -213,6 +213,36 @@ static void test_nm_plan(void) {
                    "... a WPA3 (SAE) one doesn't");
 }
 
+static void test_untrusted(void) {
+  char out[16];
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_prompt_untrusted("a\nb\tc\x7f" "d", 64, out,
+                                                   sizeof out),
+                          "a b c d") == 0,
+                   "untrusted: C0 and DEL become spaces");
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_prompt_untrusted("a\xc2\x85" "b", 64, out,
+                                                   sizeof out),
+                          "a b") == 0,
+                   "untrusted: so does a C1 control (NEL)");
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_prompt_untrusted("abcdefgh", 4, out,
+                                                   sizeof out),
+                          "abcd\xe2\x80\xa6") == 0 &&
+                       strcmp(ctui_wm_prompt_untrusted("abcd", 4, out,
+                                                       sizeof out),
+                              "abcd") == 0,
+                   "untrusted: cut past max, with an ellipsis; exactly max "
+                   "is left alone");
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_prompt_untrusted("ab\xc3\xa9z", 3, out,
+                                                   sizeof out),
+                          "ab\xe2\x80\xa6") == 0,
+                   "untrusted: never half a character");
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_prompt_untrusted(NULL, 4, out, sizeof out),
+                          "") == 0 &&
+                       strlen(ctui_wm_prompt_untrusted("0123456789abcdefgh",
+                                                       99, out, sizeof out)) <
+                           sizeof out,
+                   "untrusted: NULL is empty, and cap bounds max");
+}
+
 /* --- bluez's pairing agent --- */
 
 static void test_bt_plan(void) {
@@ -248,6 +278,22 @@ static void test_bt_plan(void) {
                        "12345678-1234-1234-1234-123456789abc", &ask);
   CTUI_TEST_ASSERT(strstr(ask.text, "12345678-1234"),
                    "an unknown one by its UUID");
+  /* M8: a remote alias with line breaks and a lot of padding tried to
+   * push the passkey / the service out of the popup */
+  char evil[300];
+  snprintf(evil, sizeof evil, "Mouse\n\n\n\n\n\n\n\n\n\n\n\n%0200d", 7);
+  ctui_wm_btagent_plan(CTUI_WM_BT_CONFIRM, evil, NULL, 4213, 0, NULL, &ask);
+  CTUI_TEST_ASSERT(!strchr(ask.text, '\n') && strlen(ask.text) < 120 &&
+                       strstr(ask.text, "004213") <
+                           strstr(ask.text, "Mouse"),
+                   "bt: a name's line breaks are spaces, it's cut short, and "
+                   "the passkey comes first (%s)", ask.text);
+  ctui_wm_btagent_plan(CTUI_WM_BT_SERVICE, evil, NULL, 0, 0,
+                       "00001124-0000-1000-8000-00805f9b34fb", &ask);
+  const char *svc = strstr(ask.text, "input");
+  CTUI_TEST_ASSERT(svc && svc < strstr(ask.text, "Mouse") &&
+                       !strchr(ask.text, '\n'),
+                   "bt: ... and the service before the name (%s)", ask.text);
   CTUI_TEST_ASSERT(!ctui_wm_btagent_check(CTUI_WM_BT_PIN, "0000") &&
                        ctui_wm_btagent_check(CTUI_WM_BT_PIN, "") &&
                        ctui_wm_btagent_check(CTUI_WM_BT_PIN,
@@ -345,6 +391,14 @@ static void test_pk(void) {
                        !strstr(ask.text, "neuro") &&
                        strcmp(ask.accept, "Authenticate") == 0,
                    "pk: message, asker, action; own password not named");
+  ctui_wm_pkagent_plan("Run it?", "org.x.act",
+                       "/bin/sh -c x\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+                       "neuro", 0, &ask);
+  CTUI_TEST_ASSERT(strstr(ask.text, "Action: org.x.act") <
+                           strstr(ask.text, "Asked by") &&
+                       !strstr(ask.text, "x\n"),
+                   "pk: the action before the asker, whose command line "
+                   "stays one line");
   ctui_wm_pkagent_plan("", "a.b", NULL, "root", 1, &ask);
   CTUI_TEST_ASSERT(strstr(ask.text, "needs your password") &&
                        !strstr(ask.text, "Asked by") &&
@@ -539,6 +593,7 @@ int main(void) {
   ctui_log_init(E_ALL);
   test_queue();
   test_nm_plan();
+  test_untrusted();
   test_bt_plan();
   test_pk();
   test_view_input();
