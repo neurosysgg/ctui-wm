@@ -153,6 +153,55 @@ installed RAM, and on macOS and Windows much more than on Linux.
 [s9]: https://lemonpyhub.github.io/blog/windows-11-vs-10-ram-usage-2026/
 [s10]: https://www.digitaltrends.com/computing/how-much-ram-does-windows-11-use/
 
+## As a lean VM host
+
+The same question in a VM, for a machine whose job is running guests:
+how much does the host's desktop take from them? Each build is the same
+virtual machine (KVM, 2 vCPUs, 2 GiB, a plain framebuffer and no GPU,
+1920x1080), booted from nothing but a kernel, init, the package manager
+and QEMU + libvirt, with a desktop on top or not, measured from inside
+after login (2026-09-26, medians of three boots):
+
+| | used | processes | on disk |
+|---|---:|---:|---:|
+| Alpine, no desktop (a getty) | 211 MB | 19 | 275 MB |
+| **Alpine + ctui-wm** (top bar + terminal zone) | **527 MB** | 32 | 589 MB |
+| Alpine + ctui-wm, terminal zone only | 414 MB | 28 | 589 MB |
+| Arch, no desktop | 324 MB | 15 | 1.05 GB |
+| **Arch + ctui-wm** | **623 MB** | 30 | 1.50 GB |
+| **Arch + Plasma** (plasma-meta, Konsole open) | **887 MB** | 60 | 4.17 GB |
+
+- On the same Arch VM, ctui-wm leaves the guests **264 MB more** than
+  Plasma. What the desktop adds to the bare system: ~300 MB for
+  ctui-wm, 563 MB for Plasma. plasmashell alone (322 MB) is more than
+  all of ctui-wm's.
+- **kitty is 80 % of ctui-wm's share** here too: two kitties at ~150 MB
+  each (one for the widget zones, one for the terminal zone), their
+  helpers 42 MB, river 20-33 MB, ctui-wm's own processes 3.5 MB. The
+  top bar alone costs ~113 MB, because it's a kitty of its own.
+- Alpine's floor is 113 MB under Arch's (a smaller kernel, OpenRC
+  instead of systemd's services); ctui-wm costs the same on both.
+- Everything idles at 0.1 % CPU. No GPU: river draws with Pixman, kitty
+  with Mesa's llvmpipe ([compositors.md](compositors.md#without-a-gpu)),
+  and kitty costs about what it does on NVIDIA, with its video memory
+  now ordinary memory.
+- Looking at a guest's screen: remote-viewer (GTK3, native Wayland, no
+  Xwayland needed) costs ~46 MB.
+
+![remote-viewer showing a guest in ctui-wm's terminal zone, in a VM
+without a GPU](img/vmhost-console.png)
+
+A VM is a stand-in: no NVIDIA driver (on the live machine the kernel's
+share was ~0.9 GB, mostly that), and a smaller kernel footprint than 32
+GB of RAM brings. The study behind these numbers, with every tier and
+what to trim next, is `HOST.md` in the source tree; the builds are
+reproducible without root:
+
+```sh
+tools/vmhost/build alpine t1                  # alpine|arch, t0 t1 t1x t2 (arch: p)
+tools/vmhost/run ~/.cache/ctui-wm-vmhost/alpine-t1 --wait kitty --shot t1.png
+```
+
 ## How it's measured
 
 `tools/memprobe.py compare` starts each desktop headless, one after the

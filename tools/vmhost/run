@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Boot a tools/vmhost/build image headless and measure it (HOST.md).
+
+    tools/vmhost/run DIR [--wait NAME] [--label L] [--log FILE] [--shot PNG]
+    tools/vmhost/run DIR --interactive      # serial console, no probe
+
+Every run is the same VM (HOST.md "Method"): KVM, 2 vCPUs, 2 GiB, virtio
+disk (a snapshot: the image stays as built), user-mode net, virtio-gpu
+without 3D at 1920x1080, no display on the host. The guest's probe
+(probe.sh) measures itself after --settle s and a --window s CPU window,
+prints VMPROBE lines on the serial console and powers off; this collects
+them, adds QEMU's own memory as the host sees it, takes a screenshot over
+QMP, prints a summary and appends a JSON line to --log.
+"""
+import argparse
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def qmp(path, *cmds):
+    s = socket.socket(socket.AF_UNIX)
+    s.connect(path)
+    f = s.makefile("rw")
+    f.readline()
+    out = []
+    for c in [{"execute": "qmp_capabilities"}] + list(cmds):
+        f.write(json.dumps(c) + "\n")
+        f.flush()
+        while True:
+            r = json.loads(f.readline())
+            if "event" not in r:
+                out.append(r)
+                break
+    s.close()
+    return out[1:]
+
+
+def smaps(pid):
+    r = {}
+    try:
+        for line in open(f"/proc/{pid}/smaps_rollup"):
+            k, _, v = line.partition(":")
+            if k in ("Rss", "Pss", "Private_Clean", "Private_Dirty"):
+                r[k] = int(v.split()[0])
+    except OSError:
+        return {}
+    return {"rss": r.get("Rss", 0), "pss": r.get("Pss", 0),
+            "uss": r.get("Private_Clean", 0) + r.get("Private_Dirty", 0)}
+
+
+def group_name(p):
+    """Name a process the way docs/resources.md groups them."""
+    c, cmd = p["comm"], p["cmd"]
+    if c == "ctui-wm" or cmd.startswith("ctui-wm"):
+        w = cmd.split()
+        if len(w) > 1 and w[1] == "zone":
+            return "ctui-wm zone " + w[-1]
+        if len(w) > 1 and w[1] in ("wm", "menu", "popup"):
+            return "ctui-wm " + w[1]
+        return "ctui-wm supervisor"
+    if c == "kitty" or "kitty" in cmd.split()[0:1]:
+        return "kitty"
+    if c.startswith("kitten"):
+        return "kitten"
+    return c
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("dir")
+    ap.add_argument("--wait", default="", help="process to wait for (T1: kitty)")
+    ap.add_argument("--settle", type=int, default=30)
+    ap.add_argument("--window", type=int, default=20)
+    ap.add_argument("--mem", default="2048")
+    ap.add_argument("--label", default="")
+    ap.add_argument("--log")
+    ap.add_argument("--shot")
+    ap.add_argument("--serial-log")
+    ap.add_argument("--interactive", action="store_true")
+    ap.add_argument("--timeout", type=int, default=420)
+    ap.add_argument("--detail", action="store_true", help="every process")
+    ap.add_argument("--env", action="append", default=[],
+                    help="K=V for the session (T1+), repeatable")
+    ap.add_argument("--maps", default="", help="PSS by mapping for processes of this name")
+    ap.add_argument("--dump", default="", help="guest files to print, comma-separated globs")
+    a = ap.parse_args()
+
+    d = a.dir
+    tier = open(os.path.join(d, "tier")).read().strip()
+    cmdline = open(os.path.join(d, "cmdline")).read().strip()
+    tmp = tempfile.mkdtemp(prefix="vmhost-")
+    qsock = os.path.join(tmp, "qmp.sock")
+    if not a.interactive:
+        cmdline += (f" quiet vmprobe vmprobe.off vmprobe.settle={a.settle}"
+                    f" vmprobe.window={a.window}")
+        if a.wait:
+            cmdline += f" vmprobe.wait={a.wait}"
+        if a.env:
+            cmdline += " vmhost.env=" + ",".join(a.env)
+        if a.maps:
+            cmdline += f" vmprobe.maps={a.maps}"
+        if a.dump:
+            cmdline += f" vmprobe.dump={a.dump}"
+    q = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "2",
+         "-m", a.mem, "-kernel", os.path.join(d, "vmlinuz"),
+         "-initrd", os.path.join(d, "initramfs"), "-append", cmdline,
+         "-drive", f"file={os.path.join(d, 'root.img')},if=virtio,format=raw,snapshot=on",
+         "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
+         "-vga", "none", "-device", "virtio-gpu-pci,xres=1920,yres=1080",
+         "-display", "none", "-qmp", f"unix:{qsock},server,nowait",
+         "-no-reboot"]
+    if a.interactive:
+        os.execvp(q[0], q + ["-serial", "mon:stdio"])
+
+    t0 = time.time()
+    p = subprocess.Popen(q + ["-serial", "stdio"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=sys.stderr, text=True,
+                         errors="replace")
+    serial = open(a.serial_log, "w") if a.serial_log else None
+    procs, maps, ready, done, host = [], [], None, None, {}
+    os.set_blocking(p.stdout.fileno(), True)
+    for line in p.stdout:
+        if serial:
+            serial.write(line)
+        if time.time() - t0 > a.timeout:
+            print("vmhost: timeout", file=sys.stderr)
+            break
+        if "VMPROBE-LOG " in line:
+            print(line[line.find("VMPROBE-LOG ") + 12:], end="", file=sys.stderr)
+        i = line.find("VMPROBE ")
+        if i < 0:
+            continue
+        try:
+            r = json.loads(line[i + 8:])
+        except ValueError:
+            continue
+        if "map" in r:
+            maps.append(r)
+        elif "error" in r:
+            print("vmhost: guest:", r["error"], file=sys.stderr)
+        elif r.get("event") == "ready":
+            ready = r
+        elif "proc" in r:
+            if not procs:  # the window is over: the host's view of QEMU now
+                host = smaps(p.pid)
+                if a.shot:
+                    qmp(qsock, {"execute": "screendump", "arguments": {
+                        "filename": os.path.abspath(a.shot), "format": "png"}})
+            procs.append(r["proc"])
+        elif r.get("event") == "done":
+            done = r
+            if not host:
+                host = smaps(p.pid)
+            if a.shot and not procs:
+                qmp(qsock, {"execute": "screendump", "arguments": {
+                    "filename": os.path.abspath(a.shot), "format": "png"}})
+    try:
+        p.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        p.kill()
+    if not done:
+        print("vmhost: no probe result", file=sys.stderr)
+        return 1
+
+    groups = {}
+    for pr in procs:
+        g = groups.setdefault(group_name(pr), {"n": 0, "pss": 0, "uss": 0, "cpu": 0.0})
+        g["n"] += 1
+        g["pss"] += pr["pss"]
+        g["uss"] += pr["uss"]
+        g["cpu"] += pr["cpu"]
+    m = done["mem"]
+    pss = sum(pr["pss"] for pr in procs)
+    rootfs = int(open(os.path.join(d, "rootfs-kib")).read())
+    rec = {"t": time.strftime("%Y-%m-%dT%H:%M:%S"), "tier": tier, "env": a.env,
+           "label": a.label, "kernel": done["kernel"],
+           "ready_s": ready and ready["uptime"], "rootfs_kib": rootfs,
+           "used_kib": m["used"], "mem": m, "pss_kib": pss,
+           "procs": len(procs), "cpu": done["cpu"],
+           "qemu_host": host, "groups": groups}
+    if a.detail:
+        rec["detail"] = procs
+    if maps:
+        rec["maps"] = maps
+    if a.log:
+        with open(a.log, "a") as f:
+            f.write(json.dumps(rec) + "\n")
+
+    mb = lambda k: f"{k / 1024:.1f} MB"
+    print(f"{tier} {a.label}  kernel {done['kernel']}  ready at {rec['ready_s']} s")
+    print(f"  used (total - available) {mb(m['used'])}   userland PSS {mb(pss)}"
+          f"   processes {len(procs)}   CPU {done['cpu']} % (all cores, of one)")
+    kern = m["slab"] + m["kstack"] + m["pagetables"] + m["percpu"]
+    print(f"  kernel: slab {mb(m['slab'])} kstack {mb(m['kstack'])} pagetables"
+          f" {mb(m['pagetables'])} percpu {mb(m['percpu'])} = {mb(kern)};"
+          f" page cache {mb(m['cached'])}, shmem {mb(m['shmem'])}")
+    print(f"  rootfs on disk {mb(rootfs)}   QEMU on the host: RSS {mb(host.get('rss', 0))}"
+          f" PSS {mb(host.get('pss', 0))}")
+    for name, g in sorted(groups.items(), key=lambda kv: -kv[1]["pss"]):
+        n = f" x{g['n']}" if g["n"] > 1 else ""
+        print(f"    {name + n:<34} PSS {g['pss'] / 1024:7.1f} MB  USS {g['uss'] / 1024:7.1f} MB"
+              f"  CPU {g['cpu']:5.2f} %")
+    for mp in maps:
+        print(f"      {mp['proc']}: {mp['pss'] / 1024:7.1f} MB  {mp['map']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

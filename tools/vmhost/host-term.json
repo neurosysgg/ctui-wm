@@ -1,0 +1,17 @@
+// HOST.md trim variant: the terminal zone alone, so one kitty instead of
+// two (no widget zone, so no shared widget kitty)
+{
+  "screens": {
+    "Virtual-1": {
+      "zones": {
+        "main": {
+          "rect": { "x": "0", "y": "0", "w": "100%", "h": "100%" },
+          "layer": "bottom",
+          "windows": true,
+          "content": { "widget": "terminal", "shell": "sh" },
+        },
+      },
+    },
+  },
+  "windows": {},
+}

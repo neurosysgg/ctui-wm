@@ -1,0 +1,374 @@
+#!/bin/sh
+# Build a VM image for HOST.md's lean-host study, without root: the
+# packages go into a directory inside a user namespace (unshare -r),
+# which is packed into an ext4 image with mkfs.ext4 -d; the kernel and
+# initramfs come out next to it for a direct kernel boot (tools/vmhost/run).
+#
+#   tools/vmhost/build alpine|arch TIER [OUT]
+#
+# TIER: t0 (kernel, init -- OpenRC or systemd --, udev, the package
+# manager, QEMU + libvirt), t1 (t0 + river with Pixman, kitty on
+# llvmpipe, ctui-wm with host.json, autologin on tty1), t1x (t1 +
+# Xwayland), t2 (t1 + remote-viewer showing a nested guest, no Xwayland:
+# GTK3 on Wayland), p (arch only: t0 + Plasma, plasma-meta as a normal
+# install has it, with Konsole open, KWin on llvmpipe).
+# OUT defaults to $XDG_CACHE_HOME/ctui-wm-vmhost/DISTRO-TIER. Downloads
+# are cached in $XDG_CACHE_HOME/ctui-wm-vmhost/. VMHOST_CONFIG=FILE puts
+# another ctui-wm config in (t1 and up), VMHOST_IMAGE_SIZE the image size
+# (default 4G; p needs 8G).
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/ctui-wm-vmhost
+
+# everything below runs as root of a user namespace of our own
+if [ "$(id -u)" != 0 ]; then
+  exec unshare -rm "$0" "$@"
+fi
+
+distro=${1:?usage: build alpine|arch TIER [OUT]}
+tier=${2:?usage: build alpine|arch TIER [OUT]}
+out=${3:-$cache/$distro-$tier}
+size=${VMHOST_IMAGE_SIZE:-4G}
+
+mirror=${ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}
+branch=edge # river 0.4 and kitty 0.48 are only in edge (2026-09)
+repos="-X $mirror/$branch/main -X $mirror/$branch/community"
+
+log() { echo "[vmhost] $*" >&2; }
+
+apk_static() {
+  a=$cache/apk.static
+  if [ ! -x "$a" ]; then
+    log "fetching apk.static"
+    mkdir -p "$cache/tmp"
+    idx=$cache/tmp/APKINDEX
+    curl -sfL "$mirror/$branch/main/x86_64/APKINDEX.tar.gz" | tar -xzO APKINDEX > "$idx"
+    v=$(awk '/^P:/{n=substr($0,3)} /^V:/{if(n=="apk-tools-static")print substr($0,3)}' "$idx")
+    curl -sfL "$mirror/$branch/main/x86_64/apk-tools-static-$v.apk" |
+      tar -xzO sbin/apk.static > "$a"
+    chmod +x "$a"
+  fi
+  echo "$a"
+}
+
+# apk into a root directory; the signing keys are skipped (TLS from the
+# CDN is what we trust here, it's a throwaway measurement image)
+apk_add() {
+  root=$1; shift
+  mkdir -p "$cache/apk"
+  "$(apk_static)" --root "$root" --arch x86_64 --allow-untrusted \
+    --cache-dir "$cache/apk" $repos --no-progress --quiet \
+    $( [ -e "$root/lib/apk/db/installed" ] || echo --initdb ) add "$@" ||
+    true # it counts the owners it can't set here as errors
+  # so check what's really there
+  "$(apk_static)" --root "$root" info -e "$@" >/dev/null ||
+    { log "packages missing in $root"; exit 1; }
+}
+
+mount_root() { # /dev, /proc and /sys for what runs chrooted in a root
+  for m in dev proc sys; do
+    mkdir -p "$1/$m"
+    mountpoint -q "$1/$m" || mount --rbind "/$m" "$1/$m"
+  done
+}
+
+# never leave these mounted: mkfs.ext4 -d and rm -rf would go through.
+# Detached whole (-l): in a user namespace the sub-mounts the rbind
+# brought along are locked to it, so umount -R stops at the first one
+unmount_root() {
+  for m in sys proc dev; do
+    while mountpoint -q "$1/$m"; do umount -l "$1/$m" || break; done
+    if mountpoint -q "$1/$m"; then
+      log "$1/$m still mounted, giving up"
+      exit 1
+    fi
+  done
+}
+
+in_root() { # run a command chrooted in a root
+  root=$1; shift
+  mount_root "$root"
+  chroot "$root" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root "$@"
+}
+
+# pacman into a root directory: the host's mirrors, core + extra only.
+# Signatures are skipped for the same reason as apk's keys.
+pacman_add() {
+  root=$1; shift
+  mkdir -p "$root/var/lib/pacman" "$cache/pacman"
+  cat > "$cache/pacman.conf" <<'EOF'
+[options]
+Architecture = x86_64
+SigLevel = Never
+LocalFileSigLevel = Never
+DisableSandbox
+ParallelDownloads = 5
+NoExtract = usr/share/doc/* usr/share/man/* usr/share/info/* usr/share/gtk-doc/*
+[core]
+Include = /etc/pacman.d/mirrorlist
+[extra]
+Include = /etc/pacman.d/mirrorlist
+EOF
+  # its hooks (sysusers, mkinitcpio) chroot into the root
+  mount_root "$root"
+  pacman --noconfirm --config "$cache/pacman.conf" -r "$root" \
+    --cachedir "$cache/pacman" --dbpath "$root/var/lib/pacman" \
+    -Sy --needed "$@" >&2
+  unmount_root "$root"
+}
+
+# ctui-wm for musl, built in a builder root of its own (kept between runs)
+build_ctui_wm() {
+  b=$cache/alpine-builder
+  if [ ! -e "$b/usr/bin/cc" ]; then
+    log "builder root"
+    rm -rf "$b"; mkdir -p "$b"
+    apk_add "$b" alpine-base build-base pkgconf wayland-dev wayland-protocols \
+      basu-dev freetype-dev fontconfig-dev libxkbcommon-dev linux-pam-dev
+  fi
+  log "building ctui-wm (BUS=basu, musl)"
+  rm -rf "$b/src"; mkdir -p "$b/src"
+  # the working tree as it is, new files included
+  (cd "$repo" && {
+    git ls-files -z --cached --others --exclude-standard
+    git submodule --quiet foreach 'git ls-files -z | sed -z "s|^|$sm_path/|"'
+  } | xargs -0 tar -cf - --no-recursion 2>/dev/null) | tar -xf - -C "$b/src"
+  in_root "$b" sh -c 'cd /src && make -s BUS=basu ctui-wm plugins/river.so' >&2
+  unmount_root "$b"
+  echo "$b/src"
+}
+
+# --- packages per distro and tier ---
+
+alpine_t0="alpine-base linux-virt eudev udev-init-scripts udev-init-scripts-openrc
+  openrc util-linux-login agetty e2fsprogs ifupdown-ng dhcpcd
+  qemu-system-x86_64 qemu-img libvirt-daemon libvirt-daemon-openrc libvirt-qemu libvirt-client"
+# kitty's GLFW dlopens libwayland-cursor/-egl, which Alpine's kitty
+# doesn't depend on (2026-09: "Failed to open libwayland-cursor")
+alpine_t1="seatd seatd-openrc river kitty kitty-kitten mesa-dri-gallium mesa-egl
+  wayland-libs-cursor wayland-libs-egl
+  mesa-gl font-dejavu basu freetype fontconfig libxkbcommon linux-pam"
+alpine_t1x="xwayland"
+alpine_t2="virt-viewer"
+# Arch's river depends on xorg-xwayland: on disk in every tier, running
+# only in t1x
+arch_t0="base linux mkinitcpio e2fsprogs qemu-base libvirt dnsmasq"
+arch_t1="river kitty mesa ttf-dejavu"
+arch_t1x=""
+arch_t2="virt-viewer"
+arch_p="plasma-meta konsole ttf-dejavu"
+
+case $distro in alpine|arch) ;; *) echo "unknown distro $distro" >&2; exit 2 ;; esac
+eval "p0=\$${distro}_t0 p1=\$${distro}_t1 p1x=\$${distro}_t1x p2=\$${distro}_t2"
+case $tier in
+  t0) pkgs=$p0 ;;
+  t1) pkgs="$p0 $p1" ;;
+  t1x) pkgs="$p0 $p1 $p1x" ;;
+  t2) pkgs="$p0 $p1 $p2" ;;
+  p) [ "$distro" = arch ] || { echo "p: arch only" >&2; exit 2; }
+     pkgs="$p0 $arch_p" ;;
+  *) echo "unknown tier $tier" >&2; exit 2 ;;
+esac
+
+r=$out/root
+rm -rf "$out"; mkdir -p "$r"
+log "installing $distro $tier into $r"
+
+if [ "$distro" = arch ]; then
+  # no autodetect: in here it would see the host's hardware
+  mkdir -p "$r/etc"
+  cat > "$r/etc/mkinitcpio.conf" <<'EOF'
+MODULES=(virtio_pci virtio_blk ext4)
+HOOKS=(base systemd modconf block filesystems fsck)
+EOF
+  # shellcheck disable=SC2086
+  pacman_add "$r" $pkgs
+else
+  # shellcheck disable=SC2086
+  apk_add "$r" $pkgs
+fi
+
+log "configuring"
+echo vmhost > "$r/etc/hostname"
+printf '127.0.0.1\tlocalhost vmhost\n' > "$r/etc/hosts"
+echo '/dev/vda / ext4 rw,noatime 0 1' > "$r/etc/fstab"
+# a serial console for the runner, root without a password (a lab VM)
+sed -i 's/^root:[^:]*:/root::/' "$r/etc/shadow"
+install -Dm755 "$here/probe.sh" "$r/usr/local/sbin/vmprobe"
+
+if [ "$distro" = alpine ]; then
+  cat > "$r/etc/network/interfaces" <<'EOF'
+auto lo
+iface lo inet loopback
+auto eth0
+iface eth0 inet dhcp
+EOF
+  # what setup-alpine enables, with udev instead of mdev (libinput needs it)
+  rl() { mkdir -p "$r/etc/runlevels/$2"; ln -sf "/etc/init.d/$1" "$r/etc/runlevels/$2/$1"; }
+  for s in devfs dmesg udev udev-trigger udev-settle; do rl $s sysinit; done
+  for s in modules sysctl hostname bootmisc syslog networking; do rl $s boot; done
+  for s in acpid crond libvirtd local; do [ -e "$r/etc/init.d/$s" ] && rl $s default; done
+  for s in mount-ro killprocs savecache; do rl $s shutdown; done
+  [ "$tier" = t0 ] || rl seatd default
+  sed -i '/^tty[2-6]/d; /^#ttyS0/d; /ttyS0/d' "$r/etc/inittab"
+  echo 'ttyS0::respawn:/sbin/getty -L 115200 ttyS0 vt100' >> "$r/etc/inittab"
+  cat > "$r/etc/local.d/vmprobe.start" <<'EOF'
+#!/bin/sh
+grep -qw vmprobe /proc/cmdline && setsid /usr/local/sbin/vmprobe </dev/null >/dev/null 2>&1 &
+EOF
+  chmod +x "$r/etc/local.d/vmprobe.start"
+else
+  # a default Arch install's services, networkd for DHCP, and libvirtd
+  # running (as on Alpine) instead of socket-activated
+  mkdir -p "$r/etc/systemd/network"
+  printf '[Match]\nName=en*\n[Network]\nDHCP=yes\n' > "$r/etc/systemd/network/20-wired.network"
+  cat > "$r/etc/systemd/system/vmprobe.service" <<'EOF'
+[Unit]
+Description=HOST.md probe
+ConditionKernelCommandLine=vmprobe
+After=multi-user.target
+[Service]
+ExecStart=/usr/local/sbin/vmprobe
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl --root="$r" enable systemd-networkd.service vmprobe.service \
+    virtlogd.socket virtlockd.socket libvirtd.socket libvirtd-ro.socket \
+    libvirtd-admin.socket >/dev/null 2>&1
+  # `enable libvirtd.service` itself fails offline in here ("Channel
+  # number out of range"); and without --timeout it stays up
+  mkdir -p "$r/etc/systemd/system/multi-user.target.wants" "$r/etc/conf.d"
+  ln -sf /usr/lib/systemd/system/libvirtd.service \
+    "$r/etc/systemd/system/multi-user.target.wants/libvirtd.service"
+  echo 'LIBVIRTD_ARGS=""' > "$r/etc/conf.d/libvirtd"
+fi
+
+if [ "$tier" != t0 ]; then
+  if [ "$tier" = p ]; then
+    :
+  elif [ "$distro" = alpine ]; then
+    src=$(build_ctui_wm)
+  else
+    # the host is Arch: its own build fits
+    log "building ctui-wm (glibc)"
+    make -s -C "$repo" ctui-wm plugins/river.so >&2
+    src=$repo
+  fi
+  if [ "$tier" != p ]; then
+    install -Dm755 "$src/ctui-wm" "$r/usr/local/bin/ctui-wm"
+    install -Dm755 "$src/plugins/river.so" "$r/usr/local/lib/ctui-wm/river.so"
+  fi
+
+  # the console user: autologin on tty1 starts river, as a break-glass
+  # console would (no display manager)
+  echo 'host:x:1000:1000:host:/home/host:/bin/sh' >> "$r/etc/passwd"
+  echo 'host:x:1000:' >> "$r/etc/group"
+  echo 'host::20000:0:99999:7:::' >> "$r/etc/shadow"
+  for g in seat video input kvm libvirt; do
+    grep -q "^$g:" "$r/etc/group" || continue
+    sed -i "/^$g:/ s/\$/,host/; /^$g:/ s/:,host\$/:host/" "$r/etc/group"
+  done
+  h=$r/home/host
+  # VMHOST_CONFIG=FILE: another ctui-wm config (a trim variant)
+  install -Dm644 "${VMHOST_CONFIG:-$here/host.json}" "$h/.config/ctui-wm/config.json"
+  xw=-no-xwayland
+  [ "$tier" = t1x ] && xw=
+  init='exec ctui-wm'
+  if [ "$tier" = t2 ]; then
+    # a guest to look at: the image's own kernel, stopping in its
+    # initramfs (no disk), its screen on VNC (localhost: remote-viewer
+    # 11 rejects vnc+unix:// without a host)
+    k=$(ls "$r"/boot/vmlinuz-* | head -1)
+    i=$(ls "$r"/boot/initramfs-* | grep -v fallback | head -1)
+    install -Dm644 "$k" "$r/usr/local/share/vmhost/vmlinuz"
+    install -Dm644 "$i" "$r/usr/local/share/vmhost/initramfs"
+    cat > "$r/usr/local/bin/vmhost-guest" <<'EOF'
+#!/bin/sh
+exec qemu-system-x86_64 -enable-kvm -m 256 \
+  -kernel /usr/local/share/vmhost/vmlinuz \
+  -initrd /usr/local/share/vmhost/initramfs -append "console=tty0" \
+  -display none -vnc 127.0.0.1:0 > /tmp/guest.log 2>&1
+EOF
+    chmod +x "$r/usr/local/bin/vmhost-guest"
+    init='vmhost-guest & sleep 1; NO_AT_BRIDGE=1 remote-viewer vnc://127.0.0.1:5900 > /tmp/viewer.log 2>&1 & exec ctui-wm'
+  fi
+  cat > "$h/.profile" <<EOF
+if [ "\$(tty)" = /dev/tty1 ] && [ -z "\${WAYLAND_DISPLAY:-}" ]; then
+  # logind sets it on Arch; nothing does on Alpine
+  export XDG_RUNTIME_DIR=\${XDG_RUNTIME_DIR:-/tmp/xdg-\$(id -u)}
+  mkdir -p -m 0700 "\$XDG_RUNTIME_DIR"
+  export WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1
+  # variants from the runner (run --env K=V): vmhost.env=K=V,K=V
+  for kv in \$(tr ' ' '\\n' < /proc/cmdline | sed -n 's/^vmhost.env=//p' | tr ',' ' '); do
+    export "\$kv"
+  done
+  exec river $xw -c '$init' > /tmp/river.log 2>&1
+fi
+EOF
+  if [ "$tier" = p ]; then
+    # Plasma as a normal box starts it, minus the login manager; the
+    # terminal zone's counterpart is an open Konsole; the first-login
+    # welcome window is skipped
+    cat > "$h/.profile" <<'EOF'
+if [ "$(tty)" = /dev/tty1 ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  export LIBGL_ALWAYS_SOFTWARE=1
+  for kv in $(tr ' ' '\n' < /proc/cmdline | sed -n 's/^vmhost.env=//p' | tr ',' ' '); do
+    export "$kv"
+  done
+  exec startplasma-wayland > /tmp/plasma.log 2>&1
+fi
+EOF
+    mkdir -p "$h/.config/autostart"
+    cp "$r/usr/share/applications/org.kde.konsole.desktop" "$h/.config/autostart/"
+    # (a kded module starts it, which autoload=false in kded6rc doesn't
+    # stop; a normal box shows it once)
+    rm -f "$r/usr/lib/qt6/plugins/kf6/kded/kded_plasma_welcome.so"
+  fi
+  # uid 1000 doesn't exist in our namespace: hand the home over at boot,
+  # before the autologin
+  if [ "$distro" = alpine ]; then
+    printf '#!/bin/sh\nchown -R host:host /home/host\n' > "$r/etc/local.d/00-home.start"
+    chmod +x "$r/etc/local.d/00-home.start"
+    sed -i 's|^tty1::.*|tty1::respawn:/sbin/agetty --autologin host --noclear tty1 linux|' "$r/etc/inittab"
+  else
+    cat > "$r/etc/systemd/system/vmhost-home.service" <<'EOF'
+[Unit]
+Before=getty@tty1.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/chown -R host:host /home/host
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl --root="$r" enable vmhost-home.service >/dev/null 2>&1
+    mkdir -p "$r/etc/systemd/system/getty@tty1.service.d"
+    cat > "$r/etc/systemd/system/getty@tty1.service.d/autologin.conf" <<'EOF'
+[Service]
+ExecStart=
+ExecStart=-/sbin/agetty -o '-p -f -- \\u' --noclear --autologin host %I $TERM
+EOF
+  fi
+elif [ "$distro" = alpine ]; then
+  sed -i 's|^tty1::.*|tty1::respawn:/sbin/getty 38400 tty1|' "$r/etc/inittab"
+fi
+
+log "packing"
+unmount_root "$r"
+if [ "$distro" = alpine ]; then
+  cp "$r/boot/vmlinuz-virt" "$out/vmlinuz"
+  cp "$r/boot/initramfs-virt" "$out/initramfs"
+  echo "root=/dev/vda rootfstype=ext4 modules=ext4,virtio_blk rw console=tty1 console=ttyS0,115200" > "$out/cmdline"
+else
+  cp "$r/boot/vmlinuz-linux" "$out/vmlinuz"
+  cp "$r/boot/initramfs-linux.img" "$out/initramfs"
+  echo "root=/dev/vda rw console=tty1 console=ttyS0,115200" > "$out/cmdline"
+fi
+rm -f "$out/root.img"
+mkfs.ext4 -q -L vmhost -d "$r" "$out/root.img" "$size"
+du -sk "$r" 2>/dev/null | awk '{print $1}' > "$out/rootfs-kib"
+log "rootfs $(cat "$out/rootfs-kib") KiB"
+echo "$distro $tier" > "$out/tier"
+rm -rf "$r"
+log "done: $out"

@@ -182,6 +182,47 @@ predates that). `ctui-wm run` runs apps where it is instead of in a
 systemd scope, and `ctui-wm-start`/the user unit don't apply: start
 `ctui-wm` from the compositor's config.
 
+ctui-wm builds with musl too, so this covers Alpine (OpenRC, no
+systemd): `apk add build-base pkgconf wayland-dev wayland-protocols
+basu-dev freetype-dev fontconfig-dev libxkbcommon-dev linux-pam-dev`,
+then `make BUS=basu`. river 0.4 and kitty 0.48 are in Alpine edge (not
+3.22, which still has river 0.3). Alpine's kitty doesn't pull in the
+libraries its GLFW opens at run time: without `wayland-libs-cursor` and
+`wayland-libs-egl` every kitty exits with "Failed to open
+libwayland-cursor". Without elogind, river gets the seat from `seatd`
+(`rc-update add seatd`, the user in the `seat` group), and nothing
+creates `XDG_RUNTIME_DIR`: make one (mode 0700) before starting river.
+A console autologin that goes straight into river, from `~/.profile`:
+
+```sh
+if [ "$(tty)" = /dev/tty1 ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/tmp/xdg-$(id -u)}
+  mkdir -p -m 0700 "$XDG_RUNTIME_DIR"
+  exec river -c 'exec ctui-wm'
+fi
+```
+
+## Without a GPU
+
+ctui-wm doesn't need GPU acceleration, which matters on a machine whose
+GPU belongs to someone else (a VM host passing it through to a guest,
+see `HOST.md` in the source tree) or that has none (a VM, a server's
+BMC framebuffer). wlroots compositors draw with Pixman on the CPU, and
+kitty gets its OpenGL from Mesa's llvmpipe:
+
+```sh
+export WLR_RENDERER=pixman        # river, sway, labwc: no EGL/GBM at all
+export LIBGL_ALWAYS_SOFTWARE=1    # kitty: Mesa's llvmpipe, even next to a GPU
+```
+
+Measured in a VM with a plain framebuffer (virtio-gpu without 3D,
+1920x1080, see [resources.md](resources.md#as-a-lean-vm-host)): the
+desktop idles at 0.1 % CPU, and memory is about what it is on the GPU:
+each kitty is ~150 MB either way, because what was video memory
+(framebuffers, glyph atlases) becomes ordinary memory, and Mesa's
+libLLVM (~54 MB, shared) takes the place of the GPU driver. Xwayland on
+Pixman is small (~20 MB).
+
 ## Idle and locking
 
 Off KDE nothing locks the screen or turns the monitors off unless
