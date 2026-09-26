@@ -10,12 +10,24 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 /* the watcher fires in bursts (a tab closing is focus + close + tab bar
  * changes); one `ls` after the burst is enough */
 #define CTUI_WM_TABSTRIP_DEBOUNCE_MS 25
 #define CTUI_WM_TABSTRIP_TITLE_COLS 24
+/* at most one refresh this often: a program retitling its window many
+ * times a second costs one `ls` per interval, not one per title */
+#define CTUI_WM_TABSTRIP_MIN_INTERVAL_MS 100
+/* how long a repaired tab waits for its new strip to tag itself */
+#define CTUI_WM_TABSTRIP_REPAIR_WAIT_MS 3000
+
+static long now_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
 
 CTUI_WM_TABSTRIP ctui_wm_tabstrip_make(void) {
   return (CTUI_WM_TABSTRIP){.rows = 1,
@@ -190,11 +202,56 @@ static int fill_tab(CTUI_WM_TABSTRIP *ts, int total_lines) {
   return rc;
 }
 
+/* the repairer gives the visible tab a strip if it has none (but has a
+ * real window); reloads if it did */
+static void repair_tabs(CTUI_WM_TABSTRIP *ts) {
+  if (ctui_wm_mux_repairer(&ts->mux) != ts->kitty.self_id) {
+    return;
+  }
+  long now = now_ms();
+  int added = 0;
+  for (int i = 0; i < ts->mux.tab_count; i++) {
+    const CTUI_WM_MUX_TAB *t = &ts->mux.tabs[i];
+    /* only the visible tab: the new strip moves itself to the top with a
+     * layout action, which acts on its tab's active window -- itself only
+     * where the tab is the one shown. A hidden tab is repaired when it's
+     * switched to (the watcher nudges us then) */
+    if (t->strip || !t->last || !t->is_active) {
+      continue;
+    }
+    int n = (int)(sizeof ts->repaired / sizeof *ts->repaired), slot = 0;
+    int recent = 0;
+    for (int r = 0; r < n; r++) {
+      if (ts->repaired[r].tab_id == t->id &&
+          now - ts->repaired[r].at_ms < CTUI_WM_TABSTRIP_REPAIR_WAIT_MS) {
+        recent = 1;
+      }
+      if (ts->repaired[r].at_ms < ts->repaired[slot].at_ms) {
+        slot = r;
+      }
+    }
+    if (recent) {
+      continue;
+    }
+    ctui_logf(E_INF, "[CTUI_WM:TABSTRIP] - tab %d has no strip, adding one\n",
+              t->id);
+    if (ctui_wm_mux_add_strip(&ts->kitty, &ts->mux, t->id, t->last) > 0) {
+      ts->repaired[slot].tab_id = t->id;
+      ts->repaired[slot].at_ms = now;
+      added = 1;
+    }
+  }
+  if (added) {
+    reload(ts);
+  }
+}
+
 int ctui_wm_tabstrip_refresh(CTUI_WIDGET *self) {
   CTUI_WM_TABSTRIP *ts = self->widget_data;
   if (!ts->in_kitty) {
     return 0;
   }
+  ts->refreshed_ms = now_ms();
   if (reload(ts) != 0) {
     return 1;
   }
@@ -224,6 +281,7 @@ int ctui_wm_tabstrip_refresh(CTUI_WIDGET *self) {
   }
   ts->had_windows = 1;
   fit_height(ts);
+  repair_tabs(ts);
 
   /* the strip is for clicking, not typing: hand focus straight back */
   me = ctui_wm_mux_window(&ts->mux, ts->kitty.self_id);
@@ -262,8 +320,11 @@ static int handle_nudge(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   while (read(ts->pipe_rd, buf, sizeof buf) > 0) {
   }
   if (!ts->debounce) {
-    ts->debounce = ctui_timer_register(CTUI_WM_TABSTRIP_DEBOUNCE_MS, self,
-                                       handle_debounced);
+    long wait = CTUI_WM_TABSTRIP_MIN_INTERVAL_MS - (now_ms() - ts->refreshed_ms);
+    ts->debounce = ctui_timer_register(
+        wait > CTUI_WM_TABSTRIP_DEBOUNCE_MS ? (int)wait
+                                            : CTUI_WM_TABSTRIP_DEBOUNCE_MS,
+        self, handle_debounced);
   }
   return 0;
 }
@@ -360,5 +421,12 @@ void ctui_wm_tabstrip_setup(CTUI_WIDGET *self) {
   /* launched strips come tagged; the panel's first window tags itself */
   ctui_wm_kitty_set_var(&ts->kitty, ts->kitty.self_id,
                         CTUI_WM_STRIP_VAR "=" CTUI_WM_STRIP_VALUE);
+  /* a repair (ctui_wm_mux_add_strip()): we were split off a window
+   * somewhere in the tab; go to the top, full width */
+  const char *repair = getenv("CTUI_WM_STRIP_REPAIR");
+  if (repair && *repair) {
+    ctui_wm_kitty_action(&ts->kitty, ts->kitty.self_id,
+                         "layout_action move_to_screen_edge top");
+  }
   ctui_wm_tabstrip_refresh(self);
 }

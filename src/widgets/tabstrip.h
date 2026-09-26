@@ -10,7 +10,9 @@
  * SIGUSR1, and it keeps its own tab healthy: a fresh tab gets a shell, a
  * tab whose last shell exited closes (or gets a new shell if it's the only
  * tab), and focus that lands on the strip goes back to the tab's last
- * window. Clicks: left = switch tab, middle = close tab, "+" = new tab,
+ * window. One strip (ctui_wm_mux_repairer()) also gives the visible tab a
+ * strip if it lacks one: a strip that crashed, or a tab kitty's own
+ * new_tab made (a hidden tab gets its strip once it's switched to). Clicks: left = switch tab, middle = close tab, "+" = new tab,
  * wheel = previous/next tab. */
 
 typedef struct {
@@ -31,6 +33,13 @@ typedef struct {
   int self_tab;     /* id of the tab we live in */
   int pipe_rd;      /* SIGUSR1 self-pipe, read end */
   CTUI_TIMER *debounce;
+  long refreshed_ms; /* when the last refresh ran (monotonic) */
+  /* tabs this strip gave a strip lately, so a refresh before the new one
+   * has tagged itself doesn't add another */
+  struct {
+    int tab_id;
+    long at_ms;
+  } repaired[8];
   struct {
     int row;        /* on this line of the strip */
     int col0, col1; /* [col0, col1) */

@@ -236,6 +236,9 @@ int ctui_wm_kitty_launch(const CTUI_WM_KITTY *k, const CTUI_WM_LAUNCH *spec) {
   if (spec->next_to) {
     ctui_wm_buf_printf(&p, ",\"next_to\":\"id:%d\"", spec->next_to);
   }
+  if (spec->tab) {
+    ctui_wm_buf_printf(&p, ",\"match\":\"id:%d\"", spec->tab);
+  }
   if (spec->keep_focus) {
     ctui_wm_buf_printf(&p, ",\"keep_focus\":true");
   }
@@ -314,6 +317,17 @@ int ctui_wm_kitty_resize(const CTUI_WM_KITTY *k, int window_id,
            "{\"match\":\"id:%d\",\"axis\":\"%s\",\"increment\":%d}",
            window_id, axis, increment);
   return call_void(k, "resize-window", payload, 1);
+}
+
+int ctui_wm_kitty_action(const CTUI_WM_KITTY *k, int window_id,
+                         const char *action) {
+  CTUI_WM_BUF p = {0};
+  ctui_wm_buf_printf(&p, "{\"match_window\":\"id:%d\",\"action\":", window_id);
+  ctui_wm_json_quote(&p, action);
+  ctui_wm_buf_add(&p, "}", 1);
+  int rc = call_void(k, "action", p.s, 1);
+  free(p.s);
+  return rc;
 }
 
 int ctui_wm_kitty_set_var(const CTUI_WM_KITTY *k, int window_id,

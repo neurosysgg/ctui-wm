@@ -231,6 +231,33 @@ int ctui_wm_mux_new_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
   return rc;
 }
 
+int ctui_wm_mux_repairer(const CTUI_WM_MUX *mux) {
+  int id = 0;
+  for (int i = 0; i < mux->tab_count; i++) {
+    int s = mux->tabs[i].strip;
+    if (s && (!id || s < id)) {
+      id = s;
+    }
+  }
+  return id;
+}
+
+int ctui_wm_mux_add_strip(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                          int tab_id, int next_to) {
+  if (!mux->strip_argv || !mux->strip_argv[0]) {
+    return -1;
+  }
+  const char *env[] = {"CTUI_WM_STRIP_REPAIR=1", NULL};
+  /* keep_focus off: move_to_screen_edge acts on the tab's active window,
+   * and the strip hands focus back once it's in place */
+  CTUI_WM_LAUNCH spec = {.tab = tab_id,
+                         .location = "hsplit",
+                         .next_to = next_to,
+                         .env = env,
+                         .args = (const char *const *)mux->strip_argv};
+  return ctui_wm_kitty_launch(k, &spec);
+}
+
 int ctui_wm_mux_focus_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
                           int tab_id) {
   for (int i = 0; i < mux->tab_count; i++) {

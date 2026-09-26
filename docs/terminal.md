@@ -93,6 +93,13 @@ The strip keeps its tab in shape:
   while you drag and snaps back after. To turn border dragging off for
   the zone (your own splits included), give it
   `"kitty": {"window_drag_tolerance": -200}` (this restarts the zone once).
+- A tab without a strip (its strip crashed or was closed, or kitty's own
+  `new_tab` made the tab) gets a new one at the top as soon as it's the
+  tab on screen. The strips agree on one of them to do it. A zone whose
+  every strip is gone has nobody left to do it (and ctrl+shift+t has no
+  strip to copy); only restarting the zone brings them back.
+- A program that retitles its window many times a second costs one
+  refresh of the strip every 100 ms at most.
 
 ## Keys
 
@@ -114,9 +121,10 @@ directory, and focus stays where it was.
 Everything else is kitty's own keys, from kitty's defaults and your
 kitty.conf. With kitty's defaults: ctrl+shift+enter opens a new window
 (a split, in the `splits` layout), ctrl+shift+w closes a window,
-ctrl+shift+left / right switch tabs, ctrl+shift+q closes a tab. Don't use
-kitty's own `new_tab` action: a tab made that way has no strip. The
-default ctrl+shift+t map replaces it for that reason.
+ctrl+shift+left / right switch tabs, ctrl+shift+q closes a tab. kitty's
+own `new_tab` action works too, but its tab only gets its strip a moment
+later (see above) and its shell starts in `$HOME`. The default
+ctrl+shift+t map replaces it for that reason.
 
 ### Rebinding
 
@@ -176,7 +184,7 @@ kitten @ --to unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.main.sock ls
 ```
 
 The strip windows carry the user variable `ctui_wm=strip`; leave them
-alone (closing one leaves its tab without a strip).
+alone (closing one makes its tab get a new strip).
 
 ## Outside the zone
 

@@ -77,6 +77,12 @@ int main(void) {
                        strcmp(mux.strip_argv[2], "DP-1/main") == 0 &&
                        !mux.strip_argv[3],
                    "strip argv kept for cloning");
+  CTUI_TEST_ASSERT(ctui_wm_mux_repairer(&mux) == 1,
+                   "the lowest strip id repairs stripless tabs");
+  t1->strip = 0;
+  CTUI_TEST_ASSERT(ctui_wm_mux_repairer(&mux) == 7,
+                   "its strip gone: the next one does");
+  t1->strip = 1;
 
   /* the strip, rendered from that model */
   int rows = 1, cols = 40;

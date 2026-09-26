@@ -38,6 +38,7 @@ typedef struct {
   const char *location; /* "hsplit", "vsplit", ... NULL = kitty default */
   double bias;          /* 0 = kitty default */
   int next_to;          /* window id to place relative to, 0 = active */
+  int tab;              /* tab id to open the window in, 0 = the active one */
   int keep_focus;
   const char *cwd;
   const char *var;          /* one "name=value" user var, or NULL */
@@ -71,6 +72,11 @@ int ctui_wm_kitty_resize(const CTUI_WM_KITTY *k, int window_id,
  * "lines=12") of the os-panel holding window_id; kitty applies it async */
 int ctui_wm_kitty_panel_set(const CTUI_WM_KITTY *k, int window_id,
                             const char *const *settings);
+
+/* runs a mappable action ("layout_action move_to_screen_edge top") on
+ * window_id */
+int ctui_wm_kitty_action(const CTUI_WM_KITTY *k, int window_id,
+                         const char *action);
 
 /* sets one "name=value" user var on window_id */
 int ctui_wm_kitty_set_var(const CTUI_WM_KITTY *k, int window_id,

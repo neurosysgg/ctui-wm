@@ -69,6 +69,16 @@ CTUI_WM_MUX_WINDOW *ctui_wm_mux_focused(const CTUI_WM_MUX *mux);
 int ctui_wm_mux_new_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
                         const char *cwd, const char *cmd);
 
+/* the strip that repairs tabs without one: the lowest strip window id, so
+ * exactly one strip acts however many were nudged (0 if none) */
+int ctui_wm_mux_repairer(const CTUI_WM_MUX *mux);
+
+/* gives tab_id (which has no strip but a real window, next_to) a strip
+ * cloned from another tab's; the new strip moves itself to the top (it
+ * sees CTUI_WM_STRIP_REPAIR in its environment). Its window id, or -1 */
+int ctui_wm_mux_add_strip(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                          int tab_id, int next_to);
+
 /* switches to tab_id and puts focus on its last real window, not its
  * strip */
 int ctui_wm_mux_focus_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
