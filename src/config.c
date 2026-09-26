@@ -656,6 +656,16 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     CTUI_WM_SCREEN *scr = &cfg->screens[s];
     const CTUI_WM_JSON *sv = &screens->items[s];
     scr->name = screens->keys[s];
+    /* the parser keeps both of a key given twice, and lookups find the
+     * first: a second "DP-1" (or "main" below) would be half-ignored */
+    for (int k = 0; k < s; k++) {
+      if (strcmp(screens->keys[k], scr->name) == 0) {
+        snprintf(err, err_cap, "%s: screen \"%s\" given twice", path,
+                 scr->name);
+        ctui_wm_config_free(cfg);
+        return NULL;
+      }
+    }
     if (!good_name(scr->name)) {
       snprintf(err, err_cap,
                "%s: screen \"%s\": an output name, without \"/\" or a "
@@ -683,6 +693,14 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     scr->zones = calloc((size_t)zones->count, sizeof(*scr->zones));
     scr->zone_count = zones->count;
     for (int z = 0; z < zones->count; z++) {
+      for (int k = 0; k < z; k++) {
+        if (strcmp(zones->keys[k], zones->keys[z]) == 0) {
+          snprintf(err, err_cap, "%s: zone \"%s\" given twice", scr->name,
+                   zones->keys[z]);
+          ctui_wm_config_free(cfg);
+          return NULL;
+        }
+      }
       if (!good_name(zones->keys[z])) {
         snprintf(err, err_cap,
                  "%s: zone \"%s\": a name without \"/\" or a leading "

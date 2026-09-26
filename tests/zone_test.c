@@ -144,6 +144,23 @@ static void test_names(void) {
   CTUI_TEST_ASSERT(!cfg && strstr(err, "\"size\" must look like"),
                    "a size of 0 or less is an error: %s", err);
   ctui_wm_config_free(cfg);
+
+  const char *zone = "{\"rect\": {\"x\": 0, \"y\": 0, \"w\": 10, \"h\": 10}, "
+                     "\"content\": {\"widget\": \"clock\"}}";
+  snprintf(text, sizeof text,
+           "{\"screens\": {\"DP-1\": {\"zones\": {\"a\": %s, \"a\": %s}}}}",
+           zone, zone);
+  cfg = load(text, err, sizeof err);
+  CTUI_TEST_ASSERT(!cfg && strstr(err, "zone \"a\" given twice"),
+                   "a zone given twice is an error: %s", err);
+  ctui_wm_config_free(cfg);
+  snprintf(text, sizeof text,
+           "{\"screens\": {\"DP-1\": {\"zones\": {}}, \"DP-1\": "
+           "{\"zones\": {}}}}");
+  cfg = load(text, err, sizeof err);
+  CTUI_TEST_ASSERT(!cfg && strstr(err, "screen \"DP-1\" given twice"),
+                   "a screen given twice is an error: %s", err);
+  ctui_wm_config_free(cfg);
 }
 
 static void test_content_nth(void) {
