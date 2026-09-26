@@ -43,4 +43,32 @@ typedef struct {
 int ctui_wm_vms_details_parse(const char *xml, size_t len,
                               CTUI_WM_VMS_DETAILS *d);
 
+/* one snapshot of a domain, from its XML (virDomainSnapshotGetXMLDesc) and
+ * where it sits in the snapshot tree (virt.c) */
+typedef struct {
+  char name[128];
+  char parent[128]; /* "" = a root */
+  char description[256];
+  long long created;  /* unix seconds; 0 = unsaid */
+  char state[16];     /* the domain's then: running, shutoff, paused, ... */
+  char memory[12];    /* its memory: internal, external, no; "" = unsaid */
+  int disks, external; /* disks in it, of them kept in overlay files */
+  int current;        /* the one the domain runs on from */
+  int depth, children; /* in the tree */
+} CTUI_WM_VMS_SNAP;
+
+/* fills s from a snapshot's XML (current, depth, children stay 0). 0, or
+ * -1 if it doesn't parse (s zeroed) */
+int ctui_wm_vms_snap_parse(const char *xml, size_t len, CTUI_WM_VMS_SNAP *s);
+
+/* the XML that takes a snapshot named name, with a description (NULL or
+ * "" = none), escaped. 0, or -1 if it didn't fit in cap */
+int ctui_wm_vms_snap_xml(const char *name, const char *description,
+                         char *out, size_t cap);
+
+/* puts n snapshots in tree order: roots oldest first, each followed by its
+ * children (oldest first), depth and children counted. A parent that isn't
+ * among them counts as none. */
+void ctui_wm_vms_snap_order(CTUI_WM_VMS_SNAP *s, int n);
+
 #endif

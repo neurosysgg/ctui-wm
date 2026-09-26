@@ -220,6 +220,43 @@ int ctui_wm_vms_details(CTUI_WM_VMS *v, int i, CTUI_WM_VMS_DETAILS *d) {
   return rc;
 }
 
+int ctui_wm_vms_snapshots(CTUI_WM_VMS *v, int i, CTUI_WM_VMS_SNAP **out) {
+  *out = NULL;
+  virDomainSnapshotPtr *snaps = NULL;
+  int n = virDomainListAllSnapshots(v->vms[i].dom, &snaps, 0);
+  if (n < 0) {
+    error_set(v, "can't list its snapshots");
+    return -1;
+  }
+  CTUI_WM_VMS_SNAP *s = n ? calloc((size_t)n, sizeof *s) : NULL;
+  int count = 0;
+  for (int k = 0; k < n; k++) {
+    char *xml = s ? virDomainSnapshotGetXMLDesc(snaps[k], 0) : NULL;
+    if (xml && ctui_wm_vms_snap_parse(xml, strlen(xml), &s[count]) == 0) {
+      s[count++].current = virDomainSnapshotIsCurrent(snaps[k], 0) == 1;
+    }
+    free(xml);
+    virDomainSnapshotFree(snaps[k]);
+  }
+  free(snaps);
+  if (n && !s) {
+    snprintf(v->error, sizeof v->error, "out of memory");
+    return -1;
+  }
+  ctui_wm_vms_snap_order(s, count);
+  *out = s;
+  return count;
+}
+
+char *ctui_wm_vms_xml(CTUI_WM_VMS *v, int i) {
+  char *xml = virDomainGetXMLDesc(
+      v->vms[i].dom, VIR_DOMAIN_XML_INACTIVE | VIR_DOMAIN_XML_SECURE);
+  if (!xml) {
+    error_set(v, "can't read its XML");
+  }
+  return xml;
+}
+
 /* a name like "block.3.rd.bytes": prefix, a number, suffix */
 static int counter(const char *name, const char *prefix, const char *suffix) {
   size_t pl = strlen(prefix);
@@ -403,16 +440,54 @@ const char *ctui_wm_vms_reason_name(int state, int reason) {
 
 const char *ctui_wm_vms_action_name(CTUI_WM_VMS_ACTION a) {
   static const char *const names[] = {
-      "start",  "shut down", "reboot",          "force off",
-      "pause",  "resume",    "turn autostart on", "turn autostart off",
+      "start",
+      "shut down",
+      "reboot",
+      "force off",
+      "pause",
+      "resume",
+      "turn autostart on",
+      "turn autostart off",
+      "take a snapshot of",
+      "revert",
+      "delete a snapshot of",
+      "delete snapshots of",
+      "save the XML of",
   };
   return (unsigned)a < sizeof names / sizeof *names ? names[a] : "?";
 }
 
+/* the snapshot actions (a named one, or a new one from its XML) */
+static int snap_do(virDomainPtr dom, CTUI_WM_VMS_ACTION a, const char *arg) {
+  if (a == CTUI_WM_VMS_SNAP_TAKE) {
+    virDomainSnapshotPtr s = virDomainSnapshotCreateXML(dom, arg, 0);
+    if (s) {
+      virDomainSnapshotFree(s);
+    }
+    return s ? 0 : -1;
+  }
+  virDomainSnapshotPtr s = virDomainSnapshotLookupByName(dom, arg, 0);
+  if (!s) {
+    return -1;
+  }
+  int rc = a == CTUI_WM_VMS_SNAP_REVERT
+               ? virDomainRevertToSnapshot(s, 0)
+               : virDomainSnapshotDelete(
+                     s, a == CTUI_WM_VMS_SNAP_DELETE_TREE
+                            ? VIR_DOMAIN_SNAPSHOT_DELETE_CHILDREN
+                            : 0);
+  virDomainSnapshotFree(s);
+  return rc;
+}
+
 int ctui_wm_vms_do(virConnectPtr conn, const char *uuid, CTUI_WM_VMS_ACTION a,
-                   char *err, size_t cap) {
+                   const char *arg, char *err, size_t cap) {
   virSetErrorFunc(NULL, quiet);
   err[0] = '\0';
+  if (a >= CTUI_WM_VMS_SNAP_TAKE && (!arg || !arg[0])) {
+    snprintf(err, cap, "nothing to %s it with", ctui_wm_vms_action_name(a));
+    return -1;
+  }
   virDomainPtr dom = virDomainLookupByUUIDString(conn, uuid);
   int rc = -1;
   if (dom) {
@@ -439,6 +514,29 @@ int ctui_wm_vms_do(virConnectPtr conn, const char *uuid, CTUI_WM_VMS_ACTION a,
     case CTUI_WM_VMS_AUTOSTART_OFF:
       rc = virDomainSetAutostart(dom, a == CTUI_WM_VMS_AUTOSTART_ON);
       break;
+    case CTUI_WM_VMS_SNAP_TAKE:
+    case CTUI_WM_VMS_SNAP_REVERT:
+    case CTUI_WM_VMS_SNAP_DELETE:
+    case CTUI_WM_VMS_SNAP_DELETE_TREE:
+      rc = snap_do(dom, a, arg);
+      break;
+    case CTUI_WM_VMS_DEFINE: {
+      /* checked against libvirt's schema first, like virsh edit: a
+       * misspelt element fails instead of silently going away. The XML
+       * names the domain itself: one with another uuid is a new domain. */
+      virDomainPtr def =
+          virDomainDefineXMLFlags(conn, arg, VIR_DOMAIN_DEFINE_VALIDATE);
+      char got[VIR_UUID_STRING_BUFLEN] = "";
+      if (def && virDomainGetUUIDString(def, got) == 0 && strcmp(got, uuid)) {
+        ctui_logf(E_WRN, "[CTUI_WM:VIRT] the XML defined another domain, %s\n",
+                  virDomainGetName(def));
+      }
+      rc = def ? 0 : -1;
+      if (def) {
+        virDomainFree(def);
+      }
+      break;
+    }
     }
   }
   if (rc < 0) {
@@ -453,7 +551,8 @@ int ctui_wm_vms_do(virConnectPtr conn, const char *uuid, CTUI_WM_VMS_ACTION a,
 
 int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri,
                           const char *uuid, const char *name,
-                          CTUI_WM_VMS_ACTION a) {
+                          CTUI_WM_VMS_ACTION a, const char *arg,
+                          const char *snap) {
   int p[2];
   if (pipe2(p, O_CLOEXEC) < 0) {
     return -1;
@@ -470,6 +569,11 @@ int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri,
      * never used here), the message out, _exit (ctui's atexit restores
      * the terminal: the parent's business) */
     signal(SIGPIPE, SIG_IGN);
+    int null = open("/dev/null", O_WRONLY);
+    if (null >= 0) {
+      dup2(null, 2); /* libxml2's schema checks print: never over the UI */
+      close(null);
+    }
     char err[512] = "";
     virSetErrorFunc(NULL, quiet);
     virConnectPtr c = virConnectOpen(uri && uri[0] ? uri : NULL);
@@ -477,7 +581,7 @@ int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri,
       const char *msg = virGetLastErrorMessage();
       snprintf(err, sizeof err, "can't connect: %s", msg ? msg : "?");
     } else {
-      ctui_wm_vms_do(c, uuid, a, err, sizeof err);
+      ctui_wm_vms_do(c, uuid, a, arg, err, sizeof err);
       virConnectClose(c);
     }
     size_t len = strlen(err);
@@ -497,6 +601,7 @@ int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri,
   j->action = a;
   snprintf(j->name, sizeof j->name, "%s", name);
   snprintf(j->uuid, sizeof j->uuid, "%s", uuid);
+  snprintf(j->snap, sizeof j->snap, "%s", snap ? snap : "");
   ctui_logf(E_INF, "[CTUI_WM:VIRT] %s %s: pid %d\n",
             ctui_wm_vms_action_name(a), name, (int)pid);
   return 0;
@@ -524,6 +629,19 @@ int ctui_wm_vms_job_read(CTUI_WM_VMS_JOB *j) {
     break; /* EOF (or an error): the child is done */
   }
   j->err[j->len] = '\0';
+  /* one line (a schema error spans several): "a\nb\n" -> "a; b" */
+  char one[sizeof j->err];
+  size_t w = 0;
+  for (const char *r = j->err; *r && w + 3 < sizeof one; r++) {
+    if (*r != '\n') {
+      one[w++] = *r;
+    } else if (w && r[1] && r[1] != '\n') {
+      one[w++] = ';';
+      one[w++] = ' ';
+    }
+  }
+  one[w] = '\0';
+  memcpy(j->err, one, w + 1);
   close(j->fd);
   j->fd = -1;
   int status = 0;

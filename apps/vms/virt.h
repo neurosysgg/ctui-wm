@@ -119,15 +119,31 @@ typedef enum {
   CTUI_WM_VMS_RESUME,
   CTUI_WM_VMS_AUTOSTART_ON,
   CTUI_WM_VMS_AUTOSTART_OFF,
+  /* these take an argument: */
+  CTUI_WM_VMS_SNAP_TAKE,   /* the snapshot's XML (ctui_wm_vms_snap_xml) */
+  CTUI_WM_VMS_SNAP_REVERT, /* a snapshot's name */
+  CTUI_WM_VMS_SNAP_DELETE, /* a snapshot's name; its children stay */
+  CTUI_WM_VMS_SNAP_DELETE_TREE, /* a snapshot's name, and its children */
+  CTUI_WM_VMS_DEFINE,      /* the domain's new XML (virsh edit's define) */
 } CTUI_WM_VMS_ACTION;
 
 /* "start", "shut down", ... (for messages: "can't %s win10") */
 const char *ctui_wm_vms_action_name(CTUI_WM_VMS_ACTION a);
 
 /* does a on the domain uuid over conn, in this process (a job's child;
- * the tests). 0, or -1 with libvirt's message in err */
+ * the tests); arg as the action says (NULL for the others). 0, or -1 with
+ * libvirt's message in err */
 int ctui_wm_vms_do(virConnectPtr conn, const char *uuid, CTUI_WM_VMS_ACTION a,
-                   char *err, size_t cap);
+                   const char *arg, char *err, size_t cap);
+
+/* domain i's snapshots in tree order (details.h), the current one marked:
+ * *out malloc'd (free() it; NULL for none). The count, or -1 with
+ * v->error set */
+int ctui_wm_vms_snapshots(CTUI_WM_VMS *v, int i, CTUI_WM_VMS_SNAP **out);
+
+/* domain i's persistent XML, what virsh edit edits (inactive, with its
+ * secrets: a graphics password). malloc'd, or NULL with v->error set */
+char *ctui_wm_vms_xml(CTUI_WM_VMS *v, int i);
 
 /* an action running in a child: fd is its pipe (read it when readable:
  * ctui_wm_vms_job_read()) */
@@ -136,15 +152,18 @@ typedef struct {
   int fd;
   CTUI_WM_VMS_ACTION action;
   char name[128];
+  char snap[128]; /* the snapshot it's about ("" = none; for messages) */
   char uuid[VIR_UUID_STRING_BUFLEN];
   char err[512];
   size_t len;
 } CTUI_WM_VMS_JOB;
 
-/* forks a child that opens uri and does a on uuid. 0, or -1 */
+/* forks a child that opens uri and does a (with arg) on uuid; snap names
+ * the snapshot it's about, for messages (NULL = none). 0, or -1 */
 int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri,
                           const char *uuid, const char *name,
-                          CTUI_WM_VMS_ACTION a);
+                          CTUI_WM_VMS_ACTION a, const char *arg,
+                          const char *snap);
 
 /* reads what the child said: 1 when it's done (reaped, fd closed, err
  * holds its message or ""), 0 while it isn't */

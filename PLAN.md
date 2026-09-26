@@ -21,7 +21,7 @@ vs. DESIGN.md" at the bottom.
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
 | 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. (Prototype then; since session 34 river is the real session, since session 44 logged into through greetd + tuigreet.) See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot), screenshots (the shot plugin, super+shift+s) (see "Session 39") |
 | 11 lean VM host (study) | **stages 0-4 done** (session 51, 2026-09-26): the user's brief (`minimal-hypervisor-vm.md`) as a study, `HOST.md`: ctui-wm as the desktop of a lean hypervisor host, off the GPU. Rootless VM tooling `tools/vmhost/` (build alpine\|arch t0/t1/t1x/t2/p, run = boot + probe + poweroff, headless). Results: same Arch VM, ctui-wm 623 MB used vs Plasma 887; Alpine floor 211 vs Arch 324; kitty 80 % of ctui-wm's share, the widget kitty alone ~113 MB (the next trim); console viewing needs no X11 (remote-viewer 46 MB); ctui-wm builds on musl now (`src/libc.h`). Manual: resources.md "As a lean VM host", compositors.md Alpine + "Without a GPU". Stage 5 open (bare metal, widget kitty, `vms` widget) |
-| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57), **step 2 (foundations) done** (session 58), **step 3a (ctui-files browsing) done** (session 59), **step 3b (file operations) done** (session 59), **step 3 (ctui-files) done** (session 59: 3c's previews and trash view last), **step 5a (ctui-vms: list, lifecycle, stats, viewers) done** (session 60); **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
+| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57), **step 2 (foundations) done** (session 58), **step 3a (ctui-files browsing) done** (session 59), **step 3b (file operations) done** (session 59), **step 3 (ctui-files) done** (session 59: 3c's previews and trash view last), **step 5a (ctui-vms: list, lifecycle, stats, viewers) done** (session 60), **step 5b (snapshots, edit XML) done** (session 61); **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -1643,8 +1643,9 @@ state and writes one place:
 libvirt group, the modular daemons run). **5a done (session 60)**: the
 event loop on ctui's, the list with live state and stats, the details
 pane, the lifecycle actions + autostart (each in a child), viewers.
-**Next, 5b**: snapshots, the XML in `$EDITOR`; **5c**: the new-VM form,
-networks and pools.
+**5b done (session 61)**: snapshots (a tree view: take, revert, delete),
+the XML in `$EDITOR` (validated define, edit again on an error).
+**Next, 5c**: the new-VM form, networks and pools.
 - The libvirt C API (its own binary, so its cost stays out of ctui-wm),
   its event loop mapped onto ctui's fd watches and timers
   (`virEventRegisterImpl`), domain lifecycle events for live state.
@@ -1813,8 +1814,9 @@ citizen parts (`ctui-files FILE` selects it, `inode/directory`, the
 supervisor's FileManager1, our own file chooser portal backend), then
 image previews + thumbnails and the trash view: **step 3 is done**.
 Session 60 did **step 5a**, `ctui-vms`' first slice (apps/vms/,
-docs/vms.md), ahead of step 4 at the user's call. Next: **5b** (snapshots,
-edit XML) and **5c** (new-VM form, networks/pools), and **step 4**
+docs/vms.md), ahead of step 4 at the user's call; session 61 **5b**
+(snapshots, edit XML). Next: **5c** (new-VM form, networks/pools), and
+**step 4**
 `ctui-settings`; small leftovers whenever (tab group rename/move, the
 widget-kitty trim, a headless check of open/edit through the hub,
 ctui-files: archives as folders, drag and drop, other drives' trashes). Group renaming/moving (step 1 leftovers)
@@ -1864,6 +1866,33 @@ whenever the user wants them.
   missing `-lm` and `char` typing (see "Still open / parked").
 
 ### Session history (newest first)
+
+Session 61 (2026-09-26): committed the chooser popup frame (2fd4396, WIP
+found in session 60, the user's go) and 5a (fbc0f7b). Then phase 12
+**step 5b**. Snapshots: `n` swaps the list for the machine's snapshots
+as a tree (details.c `ctui_wm_vms_snap_order`: roots oldest first, each
+followed by its children; a missing parent = a root, a cycle kept), the
+right pane the selected one (`ctui_wm_vms_snap_parse`: taken, state then,
+memory internal/external/no, disks, parent, children, description);
+`t` take (a dialog with a name entry, the time by default, to the
+second: a minute collided), `r`/Enter revert, `D` delete (+ "with what
+came after" = DELETE_CHILDREN), each asked first and run as a job
+(`CTUI_WM_VMS_JOB` gained an argument, copied into the child by the
+fork, and `snap` for messages). libvirt's default snapshot kind
+(internal; raw disks / passthrough fail with libvirt's message). Edit
+XML: `e` = `virsh edit`: inactive + secure XML into a 0600 file in
+`$XDG_RUNTIME_DIR`, `sh -c 'exec ${VISUAL:-${EDITOR:-vi}} "$1"'` via
+`ctui_wm_appshell_run_here`, unchanged = nothing, else a DEFINE job
+(`virDomainDefineXMLFlags` + `VIR_DOMAIN_DEFINE_VALIDATE`); refused ->
+dialog "Edit again" (same file) / "Discard". A job's stderr is /dev/null
+(libxml2's schema errors printed over the UI) and its message flattened
+to one line ("a; b"). The machine menu got "More…" (Snapshots, Edit XML,
+Autostart): a dialog holds one row of 6 buttons. Verified: pty on a
+scratch qcow2 domain on qemu:///session (snapshots off and running with
+memory, revert back to running, delete, edit ok / refused + edit again /
+no change, a 40 s edit: the connection dropped by keepalive and came
+back, the save went through); tests `vms_test` 85, all 1677/0. Not
+committed.
 
 Session 60 (2026-09-26): phase 12 **step 5a**, `ctui-vms` (apps/vms/,
 the user asked for it before settings). `virtev.c`: libvirt's event

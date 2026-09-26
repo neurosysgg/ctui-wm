@@ -36,7 +36,10 @@ The load is read once a second while something runs.
 | `F` | force off: like pulling the plug; asks first (Enter = Cancel) |
 | `a` | autostart on or off (starts with the host) |
 | `v`, Enter | view: open its screen in its viewer (Enter on a machine that's off just says how to start it) |
-| `m`, right click | a menu of what fits its state |
+| `n` | its snapshots (below) |
+| `t` | take a snapshot |
+| `e` | edit its XML in `$EDITOR` (below) |
+| `m`, right click | a menu of what fits its state; the rest (snapshots, edit XML, autostart) under More… |
 | click | select; a click on the selected one views it (or, when it's off, opens the menu) |
 | `q`, Ctrl+C | quit |
 
@@ -54,7 +57,54 @@ memory (and what its process takes on the host), disk and network rates.
 Then its disks (target, kind, source), network interfaces (network or
 bridge, model, MAC, and the address the guest got from libvirt's DHCP),
 display (spice, vnc with its port once running, looking-glass), the
-devices passed through to it, its snapshots, and the viewer `v` runs.
+devices passed through to it, how many snapshots it has, and the viewer
+`v` runs.
+
+## Snapshots
+
+`n` shows the selected machine's snapshots in the list's place, as a
+tree: each one under the snapshot it was taken after, the oldest first.
+The one marked ● is current: the machine went on from there, and the
+next snapshot hangs under it. The pane on the right shows the selected
+one: when it was taken, what the machine was doing then (running, shut
+off), whether its memory was kept, how its disks were kept, its parent
+and children, its description.
+
+| Key | Does |
+|---|---|
+| `t` | take a snapshot: asks for a name (the time, to start with) |
+| `r`, Enter | revert to it: asks first (Enter = Cancel) |
+| `D`, Delete | delete it: asks first; with children it offers to delete them too |
+| `m`, right click, click | its menu |
+| Esc, ←, `n` | back to the machines |
+
+A snapshot of a running machine keeps its memory too: reverting to it
+brings the machine back running, where it was. Taking one pauses the
+machine while its memory is written. A snapshot of a machine that's off
+keeps only its disks; reverting to it leaves the machine shut off.
+Reverting loses what the machine is now (take a snapshot first to keep
+it); deleting a snapshot leaves the machine as it is.
+
+ctui-vms takes libvirt's default kind of snapshot: kept inside the disk
+images, which works for qcow2 disks. Raw disks, a disk passed through
+from the host and (with older libvirt) UEFI firmware can't have those:
+libvirt says so in the status line. External snapshots and anything else
+deeper: `virsh snapshot-create-as` and its friends, or virt-manager.
+
+## Editing a machine's XML
+
+`e` opens the machine's definition, its libvirt XML, in `$VISUAL` or
+`$EDITOR` (else `vi`) in this terminal, like `virsh edit`. Save and quit
+the editor and ctui-vms saves it back (checked against libvirt's schema
+first, so a misspelt element fails instead of silently going away). A
+running machine takes the change at its next start. When libvirt refuses
+it, the status box says why and offers to edit it again (your changes
+still there) or to discard them. Quitting the editor without saving
+changes nothing; so does an editor that exits with an error (vim's
+`:cq`).
+
+The file lives in `$XDG_RUNTIME_DIR` while you edit, readable only by
+you (the XML can hold a display password), and is removed afterwards.
 
 ## Viewing a machine
 
@@ -96,7 +146,5 @@ The log goes to `~/.local/state/ctui-wm/apps/vms.log`.
 
 ## Not yet
 
-Snapshots (list, take, revert, delete), editing a machine's XML in
-`$EDITOR`, a form for a new machine (handed to virt-install), networks
-and storage pools, a `vms` bar widget. Anything deeper: `virsh` or
-virt-manager.
+A form for a new machine (handed to virt-install), networks and storage
+pools, a `vms` bar widget. Anything deeper: `virsh` or virt-manager.
