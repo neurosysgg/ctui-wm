@@ -83,12 +83,16 @@ static void launcher_tab(SUPER *sv, const char *line) {
   ctui_wm_mux_free(&mux);
 }
 
-/* argv as one shell line, every word single-quoted */
+/* argv as one shell line, every word single-quoted; a quote or a
+ * backslash steps outside the quotes (`'\''`, `'\\'`), which reads the
+ * same in POSIX shells and fish (fish escapes both inside '...') */
 static void quote_argv(char *const *argv, CTUI_WM_BUF *b) {
   for (int i = 0; argv[i]; i++) {
     ctui_wm_buf_add(b, i ? " '" : "'", i ? 2 : 1);
     for (const char *p = argv[i]; *p; p++) {
-      if (*p == '\'') {
+      if (*p == '\\') {
+        ctui_wm_buf_add(b, "'\\\\'", 4);
+      } else if (*p == '\'') {
         ctui_wm_buf_add(b, "'\\''", 4);
       } else {
         ctui_wm_buf_add(b, p, 1);

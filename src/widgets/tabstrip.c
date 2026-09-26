@@ -192,7 +192,7 @@ static int fill_tab(CTUI_WM_TABSTRIP *ts, int total_lines) {
   if (!cwd || !*cwd || ts->had_windows) {
     cwd = getenv("HOME");
   }
-  const char *args[] = {ts->shell, NULL, NULL, NULL};
+  const char *args[] = {ts->shell, NULL, NULL, NULL, NULL, NULL};
   /* the launcher's shift+Enter: the command first, in an interactive shell
    * (aliases work), then that shell stays, so the output does too */
   const char *cmd = ts->had_windows ? NULL : getenv("CTUI_WM_SHELL_CMD");
@@ -201,8 +201,16 @@ static int fill_tab(CTUI_WM_TABSTRIP *ts, int total_lines) {
     const char *sh = ts->shell ? ts->shell : getenv("SHELL");
     args[0] = sh && *sh ? sh : "/bin/sh";
     args[1] = "-ic";
-    ctui_wm_buf_printf(&line, "%s\nexec '%s'", cmd, args[0]);
+    /* the command as an argument, not spliced into the script: eval'd, so
+     * a trailing backslash or an open quote in it can't eat the exec (the
+     * shell reports the error and stays) */
+    const char *base = strrchr(args[0], '/');
+    int fish = strcmp(base ? base + 1 : args[0], "fish") == 0;
+    ctui_wm_buf_printf(&line, "%s", fish ? "eval $argv[2]; exec $argv[1]"
+                                         : "eval \"$1\"; exec \"$0\"");
     args[2] = line.s;
+    args[3] = args[0];
+    args[4] = cmd;
   }
   double bias = total_lines > ts->rows
                     ? 100.0 * (total_lines - ts->rows) / total_lines
