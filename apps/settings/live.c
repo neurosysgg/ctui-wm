@@ -9,6 +9,7 @@
 const char *ctui_wm_live_role(CTUI_WM_LIVE_PAGE page) {
   return page == CTUI_WM_LIVE_SOUND     ? "volume"
          : page == CTUI_WM_LIVE_NETWORK ? "network"
+         : page == CTUI_WM_LIVE_POWER   ? "battery"
                                         : "bluetooth";
 }
 
@@ -96,6 +97,22 @@ int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_WM_JSON *msg) {
         add(l, CTUI_WM_LIVE_NET, &nets->items[i], NULL);
       }
     }
+    break;
+  }
+  case CTUI_WM_LIVE_POWER: {
+    add_list(l, ctui_wm_json_get(doc, "profiles"), CTUI_WM_LIVE_PROFILE,
+             "Power profile", 0);
+    const CTUI_WM_JSON *block = ctui_wm_json_get(doc, "block");
+    if (flag(block, "available")) {
+      add(l, CTUI_WM_LIVE_HEAD, NULL, "Sleep");
+      add(l, CTUI_WM_LIVE_BLOCK, block, NULL);
+    }
+    add_list(l, ctui_wm_json_get(doc, "displays"), CTUI_WM_LIVE_DISPLAY,
+             "Brightness", 0);
+    add_list(l, ctui_wm_json_get(doc, "devices"), CTUI_WM_LIVE_BATTERY,
+             "Batteries", 0);
+    add_list(l, ctui_wm_json_get(block, "others"), CTUI_WM_LIVE_AWAKE,
+             "Keeping it awake", 0);
     break;
   }
   case CTUI_WM_LIVE_BLUETOOTH: {
@@ -202,6 +219,53 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
                                                 : "off")
              : flag(o, "discovering") ? "looking for devices…"
                                       : "");
+    break;
+  case CTUI_WM_LIVE_PROFILE: {
+    const char *name = ctui_wm_json_str(o, "");
+    int on = strcmp(name, str(l->doc, "profile")) == 0;
+    if (col == 0) {
+      snprintf(out, cap, "%s %s", on ? "●" : " ", name);
+    } else if (col == 2 && on && str(l->doc, "degraded")[0]) {
+      snprintf(out, cap, "held back: %s", str(l->doc, "degraded"));
+    }
+    break;
+  }
+  case CTUI_WM_LIVE_BLOCK:
+    snprintf(out, cap, "%s",
+             col == 0   ? "Block sleep and the lock"
+             : col == 1 ? (flag(o, "on") ? "on" : "off")
+                        : "till turned off (it stays across restarts)");
+    break;
+  case CTUI_WM_LIVE_DISPLAY:
+    if (col == 0) {
+      snprintf(out, cap, "%s", str(o, "label"));
+    } else if (col == 1) {
+      bar(num(o, "percent"), out, cap);
+    } else {
+      snprintf(out, cap, "%s", flag(o, "internal") ? "built in" : "");
+    }
+    break;
+  case CTUI_WM_LIVE_BATTERY:
+    if (col == 0) {
+      snprintf(out, cap, "%s", str(o, "name"));
+    } else if (col == 1) {
+      snprintf(out, cap, "%d%% %s", num(o, "percent"), str(o, "state"));
+    } else {
+      long long t = ctui_wm_json_llong(ctui_wm_json_get(o, "time"), 0);
+      if (t > 0) {
+        snprintf(out, cap, "%s, %lld:%02lld h %s", str(o, "kind"), t / 3600,
+                 t / 60 % 60,
+                 strcmp(str(o, "state"), "charging") == 0 ? "to full"
+                                                          : "left");
+      } else {
+        snprintf(out, cap, "%s", str(o, "kind"));
+      }
+    }
+    break;
+  case CTUI_WM_LIVE_AWAKE:
+    snprintf(out, cap, "%s", col == 0   ? str(o, "app")
+                             : col == 2 ? str(o, "reason")
+                                        : "");
     break;
   case CTUI_WM_LIVE_DEVICE:
     if (col == 0) {
@@ -378,6 +442,30 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
     }
     return -1;
   }
+  case CTUI_WM_LIVE_PROFILE:
+    if (strcmp(verb, "enter") == 0) {
+      const char *name = ctui_wm_json_str(o, "");
+      WHAT("Power profile: %s", name);
+      return build(out, cap, "battery", "profile", "value", name, NULL);
+    }
+    return -1;
+  case CTUI_WM_LIVE_BLOCK:
+    if (strcmp(verb, "enter") == 0) {
+      int on = !flag(o, "on");
+      WHAT("Sleep and the lock %s", on ? "blocked" : "allowed again");
+      return build(out, cap, "battery", "block", NULL, NULL,
+                   on ? "\"value\":1" : "\"value\":0");
+    }
+    return -1;
+  case CTUI_WM_LIVE_DISPLAY:
+    if (strcmp(verb, "up") == 0 || strcmp(verb, "down") == 0) {
+      return build(out, cap, "battery", "brightness", "display",
+                   str(o, "name"),
+                   strcmp(verb, "up") == 0 ? "\"delta\":5" : "\"delta\":-5");
+    }
+    return -1;
+  case CTUI_WM_LIVE_BATTERY:
+  case CTUI_WM_LIVE_AWAKE:
   case CTUI_WM_LIVE_HEAD:
     break;
   }

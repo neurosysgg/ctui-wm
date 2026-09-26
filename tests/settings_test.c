@@ -6,6 +6,8 @@
 #include "settings/keys.h"
 #include "settings/live.h"
 #include "settings/settings.h"
+#include "settings/system.h"
+#include "xdg/mime.h"
 #include "settings/wmrules.h"
 #include "settings/zones.h"
 #include "settings/xkb.h"
@@ -14,6 +16,7 @@
 #include "input.h" /* plugins/river's */
 #include "rules.h"
 #include "jsonedit.h"
+#include "xdg/ini.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -21,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #define MAX 64
@@ -762,6 +766,147 @@ static void test_live(void) {
           strstr(c, "\"scan\",\"value\":1"),
       "disconnect, pair a new one, remove only a paired one, power, scan");
   ctui_wm_live_clear(&bt);
+
+  CTUI_WM_LIVE pw = {.page = CTUI_WM_LIVE_POWER};
+  take(&pw, "{\"battery\":{\"loaded\":true,\"on_battery\":false,\"devices\":"
+            "[{\"kind\":\"mouse\",\"name\":\"MX\",\"percent\":55,\"level\":"
+            "\"\",\"state\":\"discharging\",\"time\":0,\"supply\":false,"
+            "\"warning\":\"none\"}],\"profile\":\"balanced\",\"profiles\":"
+            "[\"power-saver\",\"balanced\",\"performance\"],\"degraded\":\"\","
+            "\"block\":{\"available\":true,\"on\":false,\"others\":[{\"app\":"
+            "\"Zen\",\"reason\":\"playing audio\"}]},\"displays\":[{\"name\":"
+            "\"ddc:1\",\"label\":\"G27qc\",\"percent\":60,\"internal\":"
+            "false}]}}");
+  ctui_wm_live_cell(&pw, 2, 0, c, sizeof c);
+  CTUI_TEST_ASSERT(pw.count == 12 && strcmp(c, "● balanced") == 0 &&
+                       pw.rows[5].kind == CTUI_WM_LIVE_BLOCK &&
+                       pw.rows[11].kind == CTUI_WM_LIVE_AWAKE,
+                   "power: profiles (the one on marked), sleep, brightness, "
+                   "batteries, what keeps it awake");
+  CTUI_TEST_ASSERT(
+      ctui_wm_live_command(&pw, 3, "enter", c, sizeof c, NULL, 0) == 0 &&
+          strcmp(c, "{\"cmd\":\"battery\",\"action\":\"profile\","
+                    "\"value\":\"performance\"}") == 0 &&
+          ctui_wm_live_command(&pw, 5, "enter", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"block\",\"value\":1") &&
+          ctui_wm_live_command(&pw, 7, "up", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"display\":\"ddc:1\",\"delta\":5") &&
+          ctui_wm_live_command(&pw, 9, "enter", c, sizeof c, NULL, 0) == -1,
+      "a profile, the block, brightness; a battery is only shown");
+  ctui_wm_live_clear(&pw);
+}
+
+static void put(const char *path, const char *text) {
+  FILE *f = fopen(path, "w");
+  if (f) {
+    fputs(text, f);
+    fclose(f);
+  }
+}
+
+/* the System pages' models, in scratch XDG directories */
+static void test_system(void) {
+  char root[] = "/tmp/settings-sys-XXXXXX";
+  if (!mkdtemp(root)) {
+    CTUI_TEST_ASSERT(0, "a scratch directory");
+    return;
+  }
+  char p[512], cfg[300], sys[300], apps_dir[300];
+  snprintf(cfg, sizeof cfg, "%s/config", root);
+  snprintf(sys, sizeof sys, "%s/xdg", root);
+  snprintf(apps_dir, sizeof apps_dir, "%s/applications", root);
+  mkdir(cfg, 0700);
+  mkdir(sys, 0700);
+  mkdir(apps_dir, 0700);
+  snprintf(p, sizeof p, "%s/autostart", cfg);
+  mkdir(p, 0700);
+  snprintf(p, sizeof p, "%s/autostart", sys);
+  mkdir(p, 0700);
+  setenv("XDG_CONFIG_HOME", cfg, 1);
+  setenv("XDG_CONFIG_DIRS", sys, 1);
+  setenv("XDG_CURRENT_DESKTOP", "river", 1);
+
+  /* default apps */
+  const char *entry = "[Desktop Entry]\nType=Application\nName=%s\n"
+                      "Exec=%s %%u\nMimeType=%s\n";
+  const char *browsers[][2] = {{"zen", "text/html;x-scheme-handler/https;"},
+                               {"firefox", "x-scheme-handler/https;"},
+                               {"feh", "image/png;"}};
+  for (int i = 0; i < 3; i++) {
+    char text[300];
+    snprintf(text, sizeof text, entry, browsers[i][0], browsers[i][0],
+             browsers[i][1]);
+    snprintf(p, sizeof p, "%s/%s.desktop", apps_dir, browsers[i][0]);
+    put(p, text);
+  }
+  CTUI_WM_APPS apps = {0};
+  const char *dirs[] = {apps_dir, NULL};
+  ctui_wm_apps_scan(&apps, dirs);
+  char list[300];
+  ctui_wm_defaults_path(list, sizeof list);
+  put(list, "[Default Applications]\nx-scheme-handler/https=firefox.desktop;\n");
+  const CTUI_WM_APP *c[8];
+  int n = ctui_wm_defaults_candidates(&apps, &ctui_wm_default_kinds[0], c, 8);
+  CTUI_TEST_ASSERT(n == 2 && strcmp(c[0]->id, "firefox.desktop") == 0 &&
+                       strcmp(c[1]->id, "zen.desktop") == 0,
+                   "a browser's candidates: the default first");
+  char *text = ctui_wm_ini_load(list);
+  char *out = ctui_wm_defaults_write(text, &ctui_wm_default_kinds[0],
+                                     "zen.desktop");
+  ctui_wm_ini_save(list, out);
+  char v[64];
+  CTUI_TEST_ASSERT(out &&
+                       ctui_wm_ini_get(out, "Default Applications",
+                                       "text/html", v, sizeof v) &&
+                       strcmp(v, "zen.desktop;") == 0 &&
+                       ctui_wm_mime_default(&apps, "x-scheme-handler/http") ==
+                           ctui_wm_apps_find(&apps, "zen.desktop"),
+                   "written for every type of the kind, and in effect");
+  free(text);
+  free(out);
+  ctui_wm_apps_free(&apps);
+
+  /* autostart */
+  snprintf(p, sizeof p, "%s/autostart/applet.desktop", sys);
+  put(p, "[Desktop Entry]\nName=Applet\nExec=applet\n");
+  snprintf(p, sizeof p, "%s/autostart/kde.desktop", sys);
+  put(p, "[Desktop Entry]\nName=KDE thing\nExec=k\nOnlyShowIn=KDE;\n");
+  snprintf(p, sizeof p, "%s/autostart/mine.desktop", cfg);
+  put(p, "[Desktop Entry]\nName=Mine\nExec=m\nHidden=true\n");
+  int count;
+  CTUI_WM_AUTOSTART *a = ctui_wm_autostart_list(&count);
+  CTUI_TEST_ASSERT(count == 3 && strcmp(a[0].name, "Applet") == 0 &&
+                       a[0].enabled && a[0].system && !a[0].user &&
+                       !a[1].here && !a[2].enabled && a[2].user,
+                   "autostart: by name, on/off, where they start");
+  CTUI_TEST_ASSERT(a && ctui_wm_autostart_set(&a[0], 0) == 0,
+                   "a system one turned off");
+  free(a);
+  a = ctui_wm_autostart_list(&count);
+  CTUI_TEST_ASSERT(count == 3 && !a[0].enabled && a[0].user && a[0].system,
+                   "... through a user copy saying Hidden");
+  CTUI_TEST_ASSERT(a && ctui_wm_autostart_set(&a[2], 1) == 0, "mine on");
+  free(a);
+  a = ctui_wm_autostart_list(&count);
+  CTUI_TEST_ASSERT(count == 3 && a[2].enabled, "... its Hidden gone");
+  free(a);
+
+  CTUI_WM_TIMEINFO t;
+  CTUI_TEST_ASSERT(ctui_wm_time_parse("Timezone=Europe/Berlin\nLocalRTC=no\n"
+                                      "CanNTP=yes\nNTP=yes\n"
+                                      "NTPSynchronized=no\n",
+                                      &t) == 0 &&
+                       strcmp(t.zone, "Europe/Berlin") == 0 && t.ntp &&
+                       t.can_ntp && !t.synced && !t.local_rtc &&
+                       ctui_wm_time_parse("", &t) == -1,
+                   "timedatectl show read");
+  char cmd[600];
+  snprintf(cmd, sizeof cmd, "rm -rf '%s'", root);
+  if (system(cmd) != 0) {
+    printf("  couldn't remove %s\n", root);
+  }
+  unsetenv("XDG_CONFIG_HOME");
+  unsetenv("XDG_CONFIG_DIRS");
 }
 
 static void test_xkb(void) {
@@ -845,6 +990,7 @@ int main(void) {
   test_rules();
   test_zones();
   test_live();
+  test_system();
   test_xkb();
   ctui_log_shutdown();
   return ctui_test_summary();

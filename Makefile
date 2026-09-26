@@ -122,7 +122,8 @@ APP_LIBS_files = -lwayland-client
 # ctui-settings: the window manager's own check of "wm" before a save, the
 # monitors (wlr-output-management)
 APP_EXTRA_settings = plugins/river/rules.c plugins/river/inputconf.c \
-	src/compositor/outman.c gen/wlr-output-management-unstable-v1-protocol.c
+	src/compositor/outman.c gen/wlr-output-management-unstable-v1-protocol.c \
+	src/xdg/ini.c
 APP_CFLAGS_settings = -Iplugins/river $(shell pkg-config --cflags xkbcommon)
 APP_LIBS_settings = $(shell pkg-config --libs xkbcommon) -lwayland-client
 APP_CFLAGS_vms = $(VMS_CFLAGS)

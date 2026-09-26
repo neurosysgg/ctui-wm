@@ -15,6 +15,7 @@ typedef enum {
   CTUI_WM_LIVE_SOUND,
   CTUI_WM_LIVE_NETWORK,
   CTUI_WM_LIVE_BLUETOOTH,
+  CTUI_WM_LIVE_POWER, /* the "battery" service: profiles, sleep, brightness */
 } CTUI_WM_LIVE_PAGE;
 
 typedef enum {
@@ -27,6 +28,11 @@ typedef enum {
   CTUI_WM_LIVE_NET,     /* a Wi-Fi network */
   CTUI_WM_LIVE_ADAPTER, /* the Bluetooth adapter */
   CTUI_WM_LIVE_DEVICE,  /* a Bluetooth device */
+  CTUI_WM_LIVE_PROFILE, /* a power profile */
+  CTUI_WM_LIVE_BLOCK,   /* "block sleep & lock" */
+  CTUI_WM_LIVE_DISPLAY, /* a monitor's brightness */
+  CTUI_WM_LIVE_BATTERY, /* a battery (read only) */
+  CTUI_WM_LIVE_AWAKE,   /* something else keeping it awake (read only) */
 } CTUI_WM_LIVE_KIND;
 
 typedef struct {
@@ -44,7 +50,8 @@ typedef struct {
   int got;    /* a state message arrived at all */
 } CTUI_WM_LIVE;
 
-/* the hub role and state key of page: "volume", "network", "bluetooth" */
+/* the hub role and state key of page: "volume", "network", "bluetooth",
+ * "battery" */
 const char *ctui_wm_live_role(CTUI_WM_LIVE_PAGE page);
 
 /* msg (a hub message) taken in if it's page's state: 1, else 0 */

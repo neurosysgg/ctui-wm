@@ -221,6 +221,14 @@ The colours of ctui-wm's apps (Files, Settings, Virtual Machines), the
 config's `"apps"`: names of the kitty theme's colours. Settings shows a
 change at once; the other apps when they next start.
 
+### Power
+
+The running ctui-wm's `"battery"` service, as the battery widget has it:
+the power profiles (● the one on; Enter picks one), "block sleep and the
+lock" (Enter switches it; it stays across restarts), each monitor's
+brightness (← → by 5 %), the batteries (a mouse's too) and what else
+keeps the machine awake.
+
 ### Idle & lock
 
 What an idle session does, the config's `"idle"`: **When idle** turns it
@@ -231,11 +239,38 @@ before sleeping. Times the config gives in seconds show rounded to
 minutes, and stay as written until you change them. Under KDE, its
 powerdevil does this instead.
 
+### Default apps
+
+What opens web links, mail links, folders, text, pictures, videos,
+music, PDFs and archives: Enter lists the installed apps that say they
+open it (the current one first), and a pick is written into
+`~/.config/mimeapps.list`'s `[Default Applications]` for every type of
+that kind (a browser: `https`, `http`, `text/html`, ...), in place. It's
+what `ctui-wm open`, the launcher and every other app going by the XDG
+spec use. A desktop's own list (`river-mimeapps.list`) wins over it; the
+status line says so when one does.
+
+### Autostart
+
+The XDG autostart entries (`~/.config/autostart`, then the system's in
+`/etc/xdg/autostart`), by name: on or off, and whether they start in this
+desktop at all (`OnlyShowIn`/`NotShowIn`: KDE's own are listed but don't
+start here). Enter switches one from the next login: turning a system
+entry off writes a copy of it into `~/.config/autostart` with
+`Hidden=true` (what `ctui-wm-session trim` does too); turning it on again
+takes that out.
+
+### Date & time
+
+The time zone, network time (NTP) and whether the clock is in sync,
+from systemd's timedated. Enter on the time zone lists them all (type to
+filter); on network time switches it. Both run `timedatectl` in this
+terminal, which asks for your password the way it does (polkit).
+
 ## Not yet
 
-New zones and screens, a widget's own settings, brightness, the
-system's (power profile, default apps, autostart, date and time) and
-appearance come in the next steps. Meanwhile: the config by hand
+New zones and screens, a widget's own settings, and appearance come in
+the next steps. Meanwhile: the config by hand
 ([the config](config.md)).
 
 ## Options

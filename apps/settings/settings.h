@@ -63,6 +63,10 @@ typedef enum {
   CTUI_WM_SET_SOUND,    /* the supervisor's services, live (live.h) */
   CTUI_WM_SET_NETWORK,
   CTUI_WM_SET_BLUETOOTH,
+  CTUI_WM_SET_POWER,
+  CTUI_WM_SET_DEFAULTS,  /* default apps (system.h) */
+  CTUI_WM_SET_AUTOSTART, /* what starts with the session */
+  CTUI_WM_SET_TIME,      /* date and time (timedatectl) */
 } CTUI_WM_SET_PAGE_KIND;
 
 typedef struct {

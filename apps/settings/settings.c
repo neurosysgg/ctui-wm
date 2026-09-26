@@ -279,9 +279,22 @@ const CTUI_WM_SETTINGS_PAGE ctui_wm_settings_pages[] = {
          POPUPS),
     PAGE("Desktop", "App colours",
          "ctui-wm's own apps; each reads them when it starts.", APP_COLORS),
+    LIST("System", "Power",
+         "Power profile, sleep, brightness, batteries (ctui-wm's "
+         "\"battery\").",
+         CTUI_WM_SET_POWER),
     PAGE("System", "Idle & lock",
          "What an idle session does (off KDE: powerdevil's job there).",
          IDLE_PAGE),
+    LIST("System", "Default apps",
+         "What opens links, folders, text, pictures, ... (mimeapps.list).",
+         CTUI_WM_SET_DEFAULTS),
+    LIST("System", "Autostart",
+         "What starts with the session (XDG autostart entries).",
+         CTUI_WM_SET_AUTOSTART),
+    LIST("System", "Date & time",
+         "The time zone and network time (systemd's timedated).",
+         CTUI_WM_SET_TIME),
 };
 const int ctui_wm_settings_page_count =
     sizeof ctui_wm_settings_pages / sizeof *ctui_wm_settings_pages;
