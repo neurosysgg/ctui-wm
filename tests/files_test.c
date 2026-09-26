@@ -129,6 +129,21 @@ int main(void) {
   CTUI_TEST_ASSERT(!strncmp(names(&d) + strlen("Dir|ln|"), "a2|a10|b.txt", 12),
                    "by time, oldest first: %s", names(&d));
   CTUI_TEST_ASSERT(ctui_wm_files_find(&d, "nope") == -1, "find: not there");
+  ctui_wm_files_at(&d, ctui_wm_files_find(&d, "a2"))->marked = 1;
+  ctui_wm_files_at(&d, ctui_wm_files_find(&d, "run.sh"))->marked = 1;
+  CTUI_WM_FILES_DIR again = {0};
+  snprintf(path, sizeof path, "%s/run.sh", g_root);
+  unlink(path);
+  ctui_wm_files_load(&again, g_root);
+  CTUI_TEST_ASSERT(ctui_wm_files_marks_carry(&again, &d) == 1 &&
+                       ctui_wm_files_marked(&again) == 1 &&
+                       ctui_wm_files_at(&again,
+                                        ctui_wm_files_find(&again, "a2"))
+                           ->marked,
+                   "marks carried over a reload, by name (a gone one: not)");
+  ctui_wm_files_free(&again);
+  put("run.sh", "#!/bin/sh\n", 10);
+  chmod(path, 0755);
 
   CTUI_WM_FILES_DIR root = {0};
   snprintf(root.path, sizeof root.path, "/");

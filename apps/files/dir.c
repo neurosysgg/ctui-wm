@@ -152,6 +152,32 @@ int ctui_wm_files_load(CTUI_WM_FILES_DIR *d, const char *path) {
   return 0;
 }
 
+int ctui_wm_files_marks_carry(CTUI_WM_FILES_DIR *d,
+                              const CTUI_WM_FILES_DIR *old) {
+  int found = 0;
+  for (int i = 0; i < old->all_count; i++) {
+    if (!old->all[i].marked) {
+      continue;
+    }
+    for (int k = 0; k < d->all_count; k++) {
+      if (!strcmp(d->all[k].name, old->all[i].name)) {
+        d->all[k].marked = 1;
+        found++;
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+int ctui_wm_files_marked(const CTUI_WM_FILES_DIR *d) {
+  int n = 0;
+  for (int i = 0; i < d->shown_count; i++) {
+    n += ctui_wm_files_at(d, i)->marked;
+  }
+  return n;
+}
+
 int ctui_wm_files_natcmp(const char *a, const char *b) {
   while (*a && *b) {
     if (isdigit((unsigned char)*a) && isdigit((unsigned char)*b)) {

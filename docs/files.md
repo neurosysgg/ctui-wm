@@ -23,10 +23,18 @@ the places below 50.
 | `S` | reverse the sort |
 | `~` | home |
 | `e` | edit the selection with `$VISUAL` / `$EDITOR` (else `vi`) |
+| Space, Insert | mark the selection (and move down); ctrl+a marks all, again none |
+| `y`, ctrl+c | copy the marked files (or the selection) |
+| `x`, ctrl+x | cut them |
+| `p`, ctrl+v | paste here |
+| `r`, F2 | rename the selection |
+| `n`, F7 | new folder |
+| `d`, Delete | move to the trash |
+| `D`, shift+Delete | delete for good (asks first) |
 | ctrl+r | read the directory again |
 | Tab, shift+Tab | table → preview → places (scroll the preview, pick a place with Enter) |
-| Esc | clear the filter, back to the table; in a popup, close |
-| `q`, ctrl+c | quit |
+| Esc | clear the filter, then the marks, back to the table; in a popup, close |
+| `q` | quit (ctrl+c too, when there's nothing to copy) |
 
 Mouse: click a row to select it, click it again to open, click a column
 heading to sort by it (again to reverse), the wheel scrolls whichever
@@ -62,6 +70,40 @@ modified time; where a link points), then:
 - **Devices**: whatever is mounted under `/run/media`, `/media` or
   `/mnt` (a USB stick mounted from the devices widget, for one).
 
+## Working with files
+
+Operations work on the **marked** files when there are any (the header
+counts them), else on the selection. Marks survive the directory
+changing under them; moving to another directory drops them.
+
+- **Copy / cut / paste** go through the Wayland clipboard in the formats
+  nautilus and dolphin use, so files copied here paste in nautilus, and
+  files copied (or cut) in nautilus or dolphin paste here. A copy stays
+  pasteable after ctui-files quits (a small helper process holds it until
+  something else is copied, like `wl-copy`). Without Wayland (a TTY,
+  ssh) the clipboard is this window's own. Pasting a cut moves the
+  files and empties the clipboard.
+- **Pasting** into the folder the files came from makes copies:
+  `a (copy).txt`, `a (copy 2).txt`. When a name is taken, a box asks:
+  **Replace**, **Replace all**, **Skip**, **Skip all**, **Keep both**
+  (the new one as `a (2).txt`), **Cancel**. A folder pasted onto a
+  folder of the same name is merged, asking about each file inside. A
+  file never replaces a folder or the other way round.
+- **The trash** is the freedesktop one, the same nautilus and dolphin
+  show (`~/.local/share/Trash`). Files on another drive go to that
+  drive's own trash (`.Trash-UID` at its top), where one can be made;
+  where it can't, the status line says so and `D` deletes instead.
+- **Copying, moving, trashing and deleting** run in the background: the
+  list stays usable, and a progress box (with **Cancel**) shows up when
+  it takes longer than a moment. Cancelling keeps what's done and
+  removes the file that was half copied. A move within one drive is a
+  rename; across drives it's a copy, then the originals are removed.
+  One at a time: while one runs, starting another is refused (the
+  status line says so). `q` while one runs asks first (`q` again stops
+  it).
+- **Rename** and **new folder** ask for the name in a box; a rename
+  never replaces an existing file.
+
 ## Opening files
 
 Enter opens a file with its default application, the same lookup as
@@ -86,7 +128,6 @@ The log goes to `~/.local/state/ctui-wm/apps/files.log`.
 
 ## Not yet
 
-Coming in the next steps: file operations (new folder, rename, trash,
-delete, copy/move with progress), image previews through kitty,
-ctui-files as the default for folders (`inode/directory`, "show in
-folder" from browsers) and as the file chooser.
+Coming in the next steps: image previews through kitty, restoring from
+the trash, ctui-files as the default for folders (`inode/directory`,
+"show in folder" from browsers) and as the file chooser.

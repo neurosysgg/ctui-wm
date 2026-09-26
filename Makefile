@@ -103,6 +103,9 @@ APPS = $(notdir $(wildcard apps/*))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
 APP_LIB = $(wildcard src/app/*.c) src/json.c src/config.c src/hub.c \
 	src/hubconn.c src/xdg/mime.c src/xdg/apps.c
+# ctui-files: the clipboard (copying and pasting files)
+APP_EXTRA_files = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c
+APP_LIBS_files = -lwayland-client
 
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so \
@@ -113,9 +116,9 @@ ctui-wm: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(GEN)
 
 .SECONDEXPANSION:
 $(APP_BINS): ctui-%: $$(wildcard apps/%/*.c apps/%/*.h) $(APP_LIB) $(CTUI_SRC) \
-		$(CTUI_HDR) $(WM_HDR)
+		$(CTUI_HDR) $(WM_HDR) $(GEN) $$(APP_EXTRA_$$*)
 	$(CC) $(CFLAGS) -Iapps/$* -o $@ $(CTUI_SRC) $(APP_LIB) \
-		$(wildcard apps/$*/*.c) $(APP_EXTRA_$*) -lm
+		$(wildcard apps/$*/*.c) $(APP_EXTRA_$*) -lm $(APP_LIBS_$*)
 
 # plugins/NAME/*.c -> plugins/NAME.so; plugin.c holds its vtable.
 # -Bsymbolic: its calls to its own functions stay its own, whatever the

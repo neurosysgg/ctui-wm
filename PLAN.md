@@ -21,7 +21,7 @@ vs. DESIGN.md" at the bottom.
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
 | 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. (Prototype then; since session 34 river is the real session, since session 44 logged into through greetd + tuigreet.) See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot), screenshots (the shot plugin, super+shift+s) (see "Session 39") |
 | 11 lean VM host (study) | **stages 0-4 done** (session 51, 2026-09-26): the user's brief (`minimal-hypervisor-vm.md`) as a study, `HOST.md`: ctui-wm as the desktop of a lean hypervisor host, off the GPU. Rootless VM tooling `tools/vmhost/` (build alpine\|arch t0/t1/t1x/t2/p, run = boot + probe + poweroff, headless). Results: same Arch VM, ctui-wm 623 MB used vs Plasma 887; Alpine floor 211 vs Arch 324; kitty 80 % of ctui-wm's share, the widget kitty alone ~113 MB (the next trim); console viewing needs no X11 (remote-viewer 46 MB); ctui-wm builds on musl now (`src/libc.h`). Manual: resources.md "As a lean VM host", compositors.md Alpine + "Without a GPU". Stage 5 open (bare metal, widget kitty, `vms` widget) |
-| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57), **step 2 (foundations) done** (session 58), **step 3a (ctui-files browsing) done** (session 59); **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
+| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57), **step 2 (foundations) done** (session 58), **step 3a (ctui-files browsing) done** (session 59), **step 3b (file operations) done** (session 59); **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -1802,14 +1802,19 @@ frames item, session 57 the first-seat question and terminal zones
 is done**. Session 58 did **step 2** (the ctui app widgets + gallery,
 `src/app/` shell, the `"app"` hub command, two kitty launch fixes).
 Sessions 58-59 did **step 3a**, `ctui-files` browsing (apps/files/,
-docs/files.md). Next: **step 3b**, file operations (mkdir, rename,
-trash, delete, marks + copy/move with progress); 3a's leftovers (image
-previews through kitty, a headless check of open/edit through the hub)
-fit in there. Group renaming/moving (step 1 leftovers) whenever the
-user wants them.
+docs/files.md), and **step 3b**, file operations (marks, the Wayland
+clipboard as nautilus/dolphin speak it, new folder, rename, trash,
+delete, copy/move in a child with progress and conflicts). Next: **step
+3c** (ctui-files as a citizen: `inode/directory` default, FileManager1,
+the portal file chooser, thumbnails) with 3a's leftovers (image previews
+through kitty, a headless check of open/edit through the hub) and
+restoring from the trash. Group renaming/moving (step 1 leftovers)
+whenever the user wants them.
 
 **Waiting on the user**:
 - ~~push ctui~~ done (origin/main at b93032d, session 59).
+- Session 59: **push ctui** 1eff527 (F1-F12: `git -C ../ctui push origin
+  main`) before committing the submodule pointer that names it.
 - `make install` + reload for session 58's `$` and back-to-back-tab
   fixes (the terminal zone's strips pick them up as new strips start);
   it also installs `ctui-files` + its launcher entry now (session 59).
@@ -1845,6 +1850,44 @@ user wants them.
   missing `-lm` and `char` typing (see "Still open / parked").
 
 ### Session history (newest first)
+
+Session 59, part 2 (2026-09-26): phase 12 **step 3b**, ctui-files'
+operations (the user: both key sets, the Wayland clipboard). ctui
+1eff527 (local, **not pushed**: ctui's rule): `CTUI_KEY_F1`-`F12` (SS3
+P-S, CSI 1;mP-S, CSI 11-24~ with modifiers; a first param other than 1
+stays NONE so a cursor report can't pass for F3); ctui 21 suites / 416,
+ctui-mus recheck 14 / 308. Here: `apps/files/ops.c` = names (check,
+mkdir, rename with RENAME_NOREPLACE, free names "a (2).txt" / "a
+(copy).txt"), the clipboard's formats (x-special/gnome-copied-files,
+text/uri-list + application/x-kde-cutselection, text/plain; parse
+drops non-local URIs and %00), the freedesktop trash (home trash on the
+same device, else the top dir's sticky .Trash/UID or .Trash-UID owned
+by us; the .trashinfo claims the name with O_EXCL, Path relative at a
+top dir), and the job: a forked child speaking lines (T/P/C/E/A/D) on a
+pipe, one answer byte back per conflict (replace/skip + all, keep both,
+cancel; a file never replaces a folder; folders merge), copies through
+copy_file_range into `.NAME.ctui-part-PID` renamed into place (modes,
+times, links, fifos), moves by rename else copy + remove, SIGTERM or a
+broken pipe cancel with the part file removed.
+`src/compositor/wlsel.c`: one-shot ext-data-control for apps (get the
+selection as the first of some types; serve types from a detached
+double-forked child until the selection is taken, like wl-copy; clear).
+main.c: marks (table's marks mirrored from `CTUI_WM_FILE.marked`,
+carried over reloads by name), y/x/p + ctrl+c/x/v (ctrl+c quits only
+with nothing to copy), r/F2, n/F7, d/Delete, D/shift+Delete, ctrl+a,
+Esc clears marks; one CTUI_DIALOG for new folder / rename (cursor
+before the extension) / delete confirm / progress (after 300 ms) /
+conflicts; q during a job asks, again cancels and quits after. Makefile:
+`APP_EXTRA_files` / `APP_LIBS_files` (wlsel + the protocol,
+-lwayland-client). Verified: tests/files_ops_test (37, the fork path
+with scripted answers), pty (marks, copy into a subfolder, conflict ->
+keep both -> Esc, new folder, rename, trash + .trashinfo, delete after
+the confirm, cut -> paste, progress box on /usr/share/doc to ~/.cache
+at 25 % -> Cancel, no part file), headless sway (a copy serves all six
+types and outlives the app; a second ctui-files pastes; a nautilus-
+style cut via tools/wlclip_tool moves the file and empties the
+clipboard; no process left). Tests 1555/0. Not committed, not
+installed.
 
 Session 59 (2026-09-26): phase 12 step 3a, `ctui-files` (browsing),
 started at the end of session 58. apps/files/: `dir.c` (tidy paths,

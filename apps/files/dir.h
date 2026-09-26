@@ -17,6 +17,8 @@ typedef struct {
   int is_link;
   int broken;  /* a link to nothing */
   int exec;    /* a regular file someone may run */
+  int marked;  /* picked for an operation (the app's; kept by name over a
+                * reload through ctui_wm_files_marks_carry()) */
   long long size;
   time_t mtime;
   mode_t mode;
@@ -51,6 +53,14 @@ static inline CTUI_WM_FILE *ctui_wm_files_at(const CTUI_WM_FILES_DIR *d,
                                              int i) {
   return &d->all[d->shown[i]];
 }
+
+/* marks old's marked names in d (d: the same directory read again);
+ * returns how many it found */
+int ctui_wm_files_marks_carry(CTUI_WM_FILES_DIR *d,
+                              const CTUI_WM_FILES_DIR *old);
+
+/* how many entries the view shows marked */
+int ctui_wm_files_marked(const CTUI_WM_FILES_DIR *d);
 
 /* the view row showing name, or -1 */
 int ctui_wm_files_find(const CTUI_WM_FILES_DIR *d, const char *name);

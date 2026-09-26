@@ -1,0 +1,284 @@
+/* ctui-files' operations (apps/files/ops.c): names, new folders and
+ * renames, the clipboard's formats, the trash (freedesktop spec), and
+ * the job (copy, move, trash, delete in a child, conflicts answered). On
+ * a scratch tree. */
+#define _GNU_SOURCE
+
+#include "files/ops.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <errno.h>
+#include <poll.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static char g_root[] = "/tmp/ctui-wm-files-ops-XXXXXX";
+
+static const char *at(const char *rel) {
+  static char buf[4][PATH_MAX];
+  static int i;
+  i = (i + 1) % 4;
+  snprintf(buf[i], sizeof buf[i], "%s/%s", g_root, rel);
+  return buf[i];
+}
+
+static void put(const char *rel, const char *text) {
+  FILE *f = fopen(at(rel), "w");
+  fputs(text, f);
+  fclose(f);
+}
+
+/* a file's text ("" if it's not there) */
+static const char *text_of(const char *rel) {
+  static char buf[256];
+  buf[0] = '\0';
+  FILE *f = fopen(at(rel), "r");
+  if (f) {
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    buf[n] = '\0';
+    fclose(f);
+  }
+  return buf;
+}
+
+static int there(const char *rel) {
+  struct stat st;
+  return lstat(at(rel), &st) == 0;
+}
+
+/* runs a job to its end, answering conflicts from answers in turn */
+static CTUI_WM_FILES_JOB *run(int kind, const char *dest, const char *answers,
+                              int nsrc, ...) {
+  static CTUI_WM_FILES_JOB j = {.from_child = -1, .to_child = -1};
+  ctui_wm_files_job_free(&j);
+  j.kind = kind;
+  if (dest) {
+    snprintf(j.dest, sizeof j.dest, "%s", at(dest));
+  }
+  snprintf(j.home_trash, sizeof j.home_trash, "%s", at("Trash"));
+  j.srcs = calloc((size_t)nsrc, sizeof *j.srcs);
+  va_list ap;
+  va_start(ap, nsrc);
+  for (int i = 0; i < nsrc; i++) {
+    j.srcs[j.count++] = strdup(at(va_arg(ap, const char *)));
+  }
+  va_end(ap);
+  if (ctui_wm_files_job_start(&j) != 0) {
+    return &j;
+  }
+  for (int guard = 0; guard < 1000; guard++) {
+    struct pollfd p = {.fd = j.from_child, .events = POLLIN};
+    poll(&p, 1, 2000);
+    int what = ctui_wm_files_job_read(&j);
+    if (what == CTUI_WM_FILES_JOB_CONFLICT) {
+      ctui_wm_files_job_answer(&j, *answers ? *answers++ : 'c');
+    } else if (what == CTUI_WM_FILES_JOB_DONE) {
+      break;
+    }
+  }
+  return &j;
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+  CTUI_TEST_ASSERT(mkdtemp(g_root) != NULL, "a scratch tree");
+
+  /* --- names, folders, renames --- */
+  CTUI_TEST_ASSERT(ctui_wm_files_name_check("a b") == 0 &&
+                       ctui_wm_files_name_check("") == EINVAL &&
+                       ctui_wm_files_name_check("..") == EINVAL &&
+                       ctui_wm_files_name_check("a/b") == EINVAL,
+                   "names: blanks fine; empty, .., a '/' not");
+  CTUI_TEST_ASSERT(ctui_wm_files_mkdir(g_root, "New") == 0 && there("New"),
+                   "a new folder");
+  CTUI_TEST_ASSERT(ctui_wm_files_mkdir(g_root, "New") == -EEXIST,
+                   "a folder that's there already: EEXIST");
+  put("a.txt", "A");
+  put("b.txt", "B");
+  CTUI_TEST_ASSERT(ctui_wm_files_rename(g_root, "a.txt", "b.txt") == -EEXIST &&
+                       !strcmp(text_of("b.txt"), "B"),
+                   "a rename never lands on something");
+  CTUI_TEST_ASSERT(ctui_wm_files_rename(g_root, "a.txt", "c.txt") == 0 &&
+                       !there("a.txt") && !strcmp(text_of("c.txt"), "A"),
+                   "a rename");
+  char name[NAME_MAX + 1];
+  ctui_wm_files_free_name(g_root, "b.txt", 0, 0, name, sizeof name);
+  CTUI_TEST_ASSERT(!strcmp(name, "b (2).txt"), "a free name: %s", name);
+  ctui_wm_files_free_name(g_root, "b.txt", 0, 1, name, sizeof name);
+  CTUI_TEST_ASSERT(!strcmp(name, "b (copy).txt"), "a copy's name: %s", name);
+  ctui_wm_files_free_name(g_root, ".rc", 0, 0, name, sizeof name);
+  CTUI_TEST_ASSERT(!strcmp(name, ".rc (2)"), "a dotfile has no extension: %s",
+                   name);
+  ctui_wm_files_free_name(g_root, "New", 1, 1, name, sizeof name);
+  CTUI_TEST_ASSERT(!strcmp(name, "New (copy)"), "a folder's copy: %s", name);
+
+  /* --- the clipboard --- */
+  char *paths[] = {"/home/me/obs recs", "/tmp/ü%.txt"};
+  CTUI_WM_FILES_CLIP c = {.op = CTUI_WM_FILES_CUT, .paths = paths, .count = 2};
+  char *g = ctui_wm_files_clip_gnome(&c);
+  char *u = ctui_wm_files_clip_uris(&c);
+  char *t = ctui_wm_files_clip_text(&c);
+  CTUI_TEST_ASSERT(!strcmp(g, "cut\nfile:///home/me/obs%20recs\n"
+                              "file:///tmp/%C3%BC%25.txt"),
+                   "gnome-copied-files: %s", g);
+  CTUI_TEST_ASSERT(!strcmp(u, "file:///home/me/obs%20recs\r\n"
+                              "file:///tmp/%C3%BC%25.txt\r\n"),
+                   "uri-list");
+  CTUI_TEST_ASSERT(!strcmp(t, "/home/me/obs recs\n/tmp/ü%.txt"), "text");
+  CTUI_WM_FILES_CLIP back = {0};
+  CTUI_TEST_ASSERT(ctui_wm_files_clip_parse(&back, g, 1) == 0 &&
+                       back.op == CTUI_WM_FILES_CUT && back.count == 2 &&
+                       !strcmp(back.paths[0], paths[0]) &&
+                       !strcmp(back.paths[1], paths[1]),
+                   "gnome-copied-files back: cut, both paths decoded");
+  back.op = CTUI_WM_FILES_COPY;
+  CTUI_TEST_ASSERT(ctui_wm_files_clip_parse(
+                       &back,
+                       "# comment\r\nfile://localhost/etc/x\r\n"
+                       "sftp://host/y\r\nfile:///a%00b\r\nhttps://z\r\n",
+                       0) == 0 &&
+                       back.count == 1 && !strcmp(back.paths[0], "/etc/x") &&
+                       back.op == CTUI_WM_FILES_COPY,
+                   "a uri-list: local files only, no %%00, op kept");
+  CTUI_TEST_ASSERT(ctui_wm_files_clip_parse(&back, "hello world", 0) == -1,
+                   "plain text isn't files");
+  ctui_wm_files_clip_free(&back);
+  free(g);
+  free(u);
+  free(t);
+
+  /* --- the trash --- */
+  put("gone.txt", "G");
+  char trash[PATH_MAX], top[PATH_MAX];
+  CTUI_TEST_ASSERT(ctui_wm_files_trash_dir(at("gone.txt"), at("Trash"), trash,
+                                           sizeof trash, top,
+                                           sizeof top) == 0 &&
+                       !strcmp(trash, at("Trash")) &&
+                       there("Trash/files") && there("Trash/info"),
+                   "the same file system: the home trash, made");
+  time_t when = 1790000000;
+  CTUI_TEST_ASSERT(ctui_wm_files_trash(at("gone.txt"), at("Trash"), when) ==
+                           0 &&
+                       !there("gone.txt") &&
+                       !strcmp(text_of("Trash/files/gone.txt"), "G"),
+                   "trashed: moved into files/");
+  char want[PATH_MAX * 2];
+  struct tm tm;
+  localtime_r(&when, &tm);
+  char stamp[32];
+  strftime(stamp, sizeof stamp, "%Y-%m-%dT%H:%M:%S", &tm);
+  snprintf(want, sizeof want, "[Trash Info]\nPath=%s\nDeletionDate=%s\n",
+           at("gone.txt"), stamp);
+  CTUI_TEST_ASSERT(!strcmp(text_of("Trash/info/gone.txt.trashinfo"), want),
+                   "its .trashinfo: %s", text_of("Trash/info/gone.txt.trashinfo"));
+  put("gone.txt", "G2");
+  CTUI_TEST_ASSERT(ctui_wm_files_trash(at("gone.txt"), at("Trash"), when) ==
+                           0 &&
+                       !strcmp(text_of("Trash/files/gone (2).txt"), "G2") &&
+                       there("Trash/info/gone (2).txt.trashinfo"),
+                   "the same name again: a free one");
+  CTUI_TEST_ASSERT(ctui_wm_files_trash(at("nope"), at("Trash"), when) ==
+                       -ENOENT,
+                   "nothing to trash: ENOENT");
+
+  /* --- the job --- */
+  mkdir(at("src"), 0755);
+  mkdir(at("src/sub"), 0750);
+  put("src/one.txt", "one");
+  put("src/sub/two.txt", "two");
+  symlink("one.txt", at("src/ln"));
+  chmod(at("src/one.txt"), 0640);
+  mkdir(at("dst"), 0755);
+
+  CTUI_WM_FILES_JOB *j = run(CTUI_WM_FILES_JOB_COPY, "dst", "", 1, "src");
+  struct stat st;
+  char link[64] = "";
+  readlink(at("dst/src/ln"), link, sizeof link - 1);
+  stat(at("dst/src/one.txt"), &st);
+  CTUI_TEST_ASSERT(j->done && !j->errors && !strcmp(j->first, "src") &&
+                       !strcmp(text_of("dst/src/one.txt"), "one") &&
+                       !strcmp(text_of("dst/src/sub/two.txt"), "two") &&
+                       !strcmp(link, "one.txt") &&
+                       (st.st_mode & 0777) == 0640,
+                   "a tree copied: files, a folder, a link, modes (%s)",
+                   j->error);
+  CTUI_TEST_ASSERT(j->bytes_total == 6 && j->bytes_done == 6 &&
+                       j->items_total == 5 &&
+                       ctui_wm_files_job_permille(j) == 1000,
+                   "totals: %lld/%lld bytes, %d items", j->bytes_done,
+                   j->bytes_total, j->items_total);
+  CTUI_TEST_ASSERT(!there("dst/src/.one.txt.ctui-part-0") && there("src/ln"),
+                   "no temp files left, the source untouched");
+
+  j = run(CTUI_WM_FILES_JOB_COPY, ".", "", 1, "c.txt");
+  CTUI_TEST_ASSERT(!strcmp(text_of("c (copy).txt"), "A") &&
+                       !strcmp(j->first, "c (copy).txt"),
+                   "a copy into its own folder: \"(copy)\" (%s)", j->first);
+
+  put("src/one.txt", "ONE");
+  j = run(CTUI_WM_FILES_JOB_COPY, "dst", "k", 1, "src/one.txt");
+  CTUI_TEST_ASSERT(!strcmp(text_of("dst/one.txt"), "ONE"),
+                   "no conflict: copied");
+  put("src/one.txt", "uno");
+  j = run(CTUI_WM_FILES_JOB_COPY, "dst", "k", 1, "src/one.txt");
+  CTUI_TEST_ASSERT(!strcmp(text_of("dst/one.txt"), "ONE") &&
+                       !strcmp(text_of("dst/one (2).txt"), "uno"),
+                   "keep both: a free name");
+  j = run(CTUI_WM_FILES_JOB_COPY, "dst", "s", 1, "src/one.txt");
+  CTUI_TEST_ASSERT(!strcmp(text_of("dst/one.txt"), "ONE") && !j->errors,
+                   "skip: left alone");
+  j = run(CTUI_WM_FILES_JOB_COPY, "dst", "r", 1, "src/one.txt");
+  CTUI_TEST_ASSERT(!strcmp(text_of("dst/one.txt"), "uno"), "replace");
+
+  /* a folder onto a folder merges; replace-all answers once */
+  put("src/sub/two.txt", "TWO");
+  put("src/sub/three.txt", "three");
+  j = run(CTUI_WM_FILES_JOB_COPY, "dst", "R", 1, "src");
+  CTUI_TEST_ASSERT(!strcmp(text_of("dst/src/sub/two.txt"), "TWO") &&
+                       !strcmp(text_of("dst/src/sub/three.txt"), "three") &&
+                       !strcmp(text_of("dst/src/one.txt"), "uno") && !j->errors,
+                   "merged, replace-all answered once (%s)", j->error);
+
+  /* a file against a folder: replace becomes keep both */
+  mkdir(at("dst/c.txt"), 0755);
+  j = run(CTUI_WM_FILES_JOB_COPY, "dst", "r", 1, "c.txt");
+  CTUI_TEST_ASSERT(j->conflict_mixed == 1 &&
+                       !strcmp(text_of("dst/c (2).txt"), "A"),
+                   "a file against a folder: never replaced");
+
+  j = run(CTUI_WM_FILES_JOB_COPY, "src/sub", "", 1, "src");
+  CTUI_TEST_ASSERT(j->errors == 1 && strstr(j->error, "Invalid") &&
+                       !there("src/sub/src"),
+                   "a folder into itself: refused (%s)", j->error);
+
+  j = run(CTUI_WM_FILES_JOB_COPY, "dst", "c", 1, "src");
+  CTUI_TEST_ASSERT(j->done && j->cancelled, "cancel at a conflict");
+
+  /* move, trash, delete */
+  mkdir(at("moved"), 0755);
+  j = run(CTUI_WM_FILES_JOB_MOVE, "moved", "", 2, "c.txt", "b.txt");
+  CTUI_TEST_ASSERT(!there("c.txt") && !there("b.txt") &&
+                       !strcmp(text_of("moved/c.txt"), "A") &&
+                       j->items_done == 2 && !j->errors,
+                   "moved (renames)");
+  j = run(CTUI_WM_FILES_JOB_TRASH, NULL, "", 1, "moved");
+  CTUI_TEST_ASSERT(!there("moved") && there("Trash/files/moved/c.txt") &&
+                       there("Trash/info/moved.trashinfo") && !j->errors,
+                   "a folder trashed");
+  j = run(CTUI_WM_FILES_JOB_DELETE, NULL, "", 1, "dst");
+  CTUI_TEST_ASSERT(!there("dst") && !j->errors &&
+                       j->items_done == j->items_total,
+                   "a tree deleted: %d/%d", j->items_done, j->items_total);
+  ctui_wm_files_job_free(j);
+
+  char rm[PATH_MAX];
+  snprintf(rm, sizeof rm, "rm -rf '%s'", g_root);
+  CTUI_TEST_ASSERT(system(rm) == 0, "cleaned up");
+  return ctui_test_summary();
+}
