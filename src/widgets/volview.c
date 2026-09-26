@@ -245,8 +245,7 @@ static void command(const CTUI_WM_VOLVIEW *vv, const char *action, int list,
                      action, g_kind[list], value, vv->max);
   ctui_wm_json_quote(&b, key);
   ctui_wm_buf_add(&b, "}", 1);
-  snprintf(out, cap, "%s", b.s);
-  free(b.s);
+  ctui_wm_buf_move(&b, out, cap);
 }
 
 int ctui_wm_volview_drag(CTUI_WM_VOLVIEW *vv, int action, int row, int col,
@@ -317,7 +316,7 @@ int ctui_wm_volview_mouse(const CTUI_WM_VOLVIEW *vv, int row, int col,
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_VOLVIEW *vv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
-  char cmd[1024];
+  char cmd[CTUI_WM_HUBCONN_CMD_MAX];
   /* a drag follows the pointer outside the widget too */
   if ((m->button == 0 &&
        (m->action == CTUI_MOUSE_PRESS || m->action == CTUI_MOUSE_MOTION)) ||

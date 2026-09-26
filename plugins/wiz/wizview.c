@@ -260,9 +260,7 @@ static int set_cmd(const CTUI_WM_WIZVIEW_LIGHT *l, const char *what,
   ctui_wm_buf_printf(&b, "{\"cmd\":\"lights\",\"id\":");
   ctui_wm_json_quote(&b, l->id);
   ctui_wm_buf_printf(&b, ",\"action\":\"set\",%s}", what);
-  snprintf(out, cap, "%s", b.s);
-  free(b.s);
-  return 1;
+  return ctui_wm_buf_move(&b, out, cap);
 }
 
 static int bar_value(const CTUI_WM_WIZVIEW_HIT *hit, int col) {
@@ -289,9 +287,7 @@ static int toggle_cmd(const CTUI_WM_WIZVIEW_LIGHT *l, char *out, size_t cap) {
   ctui_wm_buf_printf(&b, "{\"cmd\":\"lights\",\"action\":\"toggle\",\"id\":");
   ctui_wm_json_quote(&b, l->id);
   ctui_wm_buf_add(&b, "}", 1);
-  snprintf(out, cap, "%s", b.s);
-  free(b.s);
-  return 1;
+  return ctui_wm_buf_move(&b, out, cap);
 }
 
 static int swatch_cmd(const CTUI_WM_WIZVIEW_LIGHT *l, int i, char *out,
@@ -458,7 +454,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (m->action == CTUI_MOUSE_PRESS && m->button != 0) {
     return 0;
   }
-  char cmd[512];
+  char cmd[CTUI_WM_HUBCONN_CMD_MAX];
   if (ctui_wm_wizview_mouse(v, m->action, m->row - self->y, m->col - self->x,
                             wheel, cmd, sizeof cmd)) {
     ctui_wm_hubconn_send(&v->conn, cmd);
@@ -472,7 +468,7 @@ static int handle_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (kp->type == CTUI_KEY_ESC) {
     return 0; /* the popup's */
   }
-  char cmd[512];
+  char cmd[CTUI_WM_HUBCONN_CMD_MAX];
   if (ctui_wm_wizview_key(v, kp->type, kp->ch, cmd, sizeof cmd)) {
     ctui_wm_hubconn_send(&v->conn, cmd);
   }

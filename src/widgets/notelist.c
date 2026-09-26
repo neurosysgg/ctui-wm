@@ -311,8 +311,7 @@ int ctui_wm_notelist_click(const CTUI_WM_NOTELIST *nl, int row, int col,
       ctui_wm_json_quote(
           &b, hit->action >= 0 ? n->actions[hit->action * 2] : "default");
       ctui_wm_buf_add(&b, "}", 1);
-      snprintf(out, cap, "%s", b.s);
-      free(b.s);
+      ctui_wm_buf_move(&b, out, cap);
     } else if (nl->popup_mode) {
       snprintf(out, cap, "{\"cmd\":\"hide\",\"id\":%u}", hit->id);
     } else {
@@ -343,7 +342,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (m->action != CTUI_MOUSE_PRESS) {
     return 0;
   }
-  char cmd[256];
+  char cmd[CTUI_WM_HUBCONN_CMD_MAX];
   if (ctui_wm_notelist_click(nl, m->row - self->y, m->col - self->x,
                              m->button, cmd, sizeof cmd)) {
     ctui_wm_hubconn_send(&nl->conn, cmd);

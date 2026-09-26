@@ -151,9 +151,7 @@ int ctui_wm_traybar_click(const CTUI_WM_TRAYBAR *tb, int col,
                          tb->ypixel);
     }
     ctui_wm_buf_add(&b, "}", 1);
-    snprintf(out, cap, "%s", b.s);
-    free(b.s);
-    return 1;
+    return ctui_wm_buf_move(&b, out, cap);
   }
   return 0;
 }
@@ -171,7 +169,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     tb->xpixel = ws.ws_xpixel;
     tb->ypixel = ws.ws_ypixel;
   }
-  char cmd[1024];
+  char cmd[CTUI_WM_HUBCONN_CMD_MAX];
   if (ctui_wm_traybar_click(tb, m->col - self->x, m->action, m->button, cmd,
                             sizeof cmd)) {
     ctui_wm_hubconn_send(&tb->conn, cmd);

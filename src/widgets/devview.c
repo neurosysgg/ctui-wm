@@ -190,9 +190,7 @@ int ctui_wm_devview_click(const CTUI_WM_DEVVIEW *dv, int row, int col,
                        action);
     ctui_wm_json_quote(&b, v->id);
     ctui_wm_buf_add(&b, "}", 1);
-    snprintf(out, cap, "%s", b.s);
-    free(b.s);
-    return 1;
+    return ctui_wm_buf_move(&b, out, cap);
   }
   return 0;
 }
@@ -215,7 +213,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (m->action != CTUI_MOUSE_PRESS || (m->button != 0 && m->button != 2)) {
     return 0;
   }
-  char cmd[1024];
+  char cmd[CTUI_WM_HUBCONN_CMD_MAX];
   if (ctui_wm_devview_click(dv, m->row - self->y, m->col - self->x, m->button,
                             cmd, sizeof cmd)) {
     ctui_wm_hubconn_send(&dv->conn, cmd);

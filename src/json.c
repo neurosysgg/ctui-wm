@@ -420,6 +420,25 @@ void ctui_wm_buf_add(CTUI_WM_BUF *b, const char *s, size_t n) {
   b->s[b->len] = '\0';
 }
 
+int ctui_wm_buf_move(CTUI_WM_BUF *b, char *out, size_t cap) {
+  int fits = b->s && b->len < cap;
+  if (fits) {
+    memcpy(out, b->s, b->len + 1);
+  } else {
+    if (cap) {
+      out[0] = '\0';
+    }
+    if (b->s) {
+      ctui_logf(E_WRN, "[CTUI_WM:JSON] - a %zu-byte command doesn't fit in "
+                       "%zu: not sent\n",
+                b->len, cap);
+    }
+  }
+  free(b->s);
+  *b = (CTUI_WM_BUF){0};
+  return fits;
+}
+
 void ctui_wm_buf_printf(CTUI_WM_BUF *b, const char *fmt, ...) {
   va_list ap;
   va_start(ap, fmt);

@@ -148,7 +148,7 @@ void ctui_wm_hubconn_start(CTUI_WM_HUBCONN *conn) {
 }
 
 int ctui_wm_hubconn_send(CTUI_WM_HUBCONN *conn, const char *line) {
-  if (conn->fd < 0) {
+  if (conn->fd < 0 || !line[0]) {
     return -1;
   }
   size_t len = strlen(line);

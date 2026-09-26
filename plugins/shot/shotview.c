@@ -121,9 +121,7 @@ static int copy_cmd(const CTUI_WM_SHOTVIEW *v, char *out, size_t cap) {
                          "\"file\":");
   ctui_wm_json_quote(&b, v->saved[0] ? v->saved : v->file);
   ctui_wm_buf_add(&b, "}", 1);
-  snprintf(out, cap, "%s", b.s);
-  free(b.s);
-  return 1;
+  return ctui_wm_buf_move(&b, out, cap);
 }
 
 int ctui_wm_shotview_press(CTUI_WM_SHOTVIEW *v, CTUI_WM_SHOT_BUTTON b,

@@ -268,9 +268,7 @@ int ctui_wm_mediaview_click(const CTUI_WM_MEDIAVIEW *mv, int row, int col,
                        hit->action);
     ctui_wm_json_quote(&b, p->name);
     ctui_wm_buf_add(&b, "}", 1);
-    snprintf(out, cap, "%s", b.s);
-    free(b.s);
-    return 1;
+    return ctui_wm_buf_move(&b, out, cap);
   }
   return 0;
 }
@@ -295,7 +293,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return ctui_wm_mediaview_cycle(
         mv, m->action == CTUI_MOUSE_SCROLL_DOWN ? 1 : -1);
   }
-  char cmd[512];
+  char cmd[CTUI_WM_HUBCONN_CMD_MAX];
   if (m->action == CTUI_MOUSE_PRESS && m->button == 0 &&
       ctui_wm_mediaview_click(mv, m->row - self->y, m->col - self->x, cmd,
                               sizeof cmd)) {

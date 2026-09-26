@@ -34,7 +34,12 @@ struct CTUI_WM_HUBCONN {
  * widget) */
 void ctui_wm_hubconn_start(CTUI_WM_HUBCONN *conn);
 
-/* sends one message (a JSON object, no newline); -1 if not connected */
+/* room for a command a widget builds (its keys can be app-given: a
+ * notification's action, a tray item's bus path) */
+#define CTUI_WM_HUBCONN_CMD_MAX 4096
+
+/* sends one message (a JSON object, no newline); -1 if not connected or
+ * the line is empty (a command that didn't fit, see ctui_wm_buf_move()) */
 int ctui_wm_hubconn_send(CTUI_WM_HUBCONN *conn, const char *line);
 
 int ctui_wm_hubconn_connected(const CTUI_WM_HUBCONN *conn);

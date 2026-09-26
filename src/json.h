@@ -67,6 +67,10 @@ typedef struct {
 } CTUI_WM_BUF;
 
 void ctui_wm_buf_add(CTUI_WM_BUF *b, const char *s, size_t n);
+/* b's text into out (cap bytes) if it fits whole: a command cut short
+ * would be broken JSON, so one that doesn't fit leaves out "" (logged).
+ * Frees b either way; 1 if copied. */
+int ctui_wm_buf_move(CTUI_WM_BUF *b, char *out, size_t cap);
 void ctui_wm_buf_printf(CTUI_WM_BUF *b, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
 

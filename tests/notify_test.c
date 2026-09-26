@@ -144,6 +144,11 @@ int main(void) {
                        strcmp(cmd, "{\"cmd\":\"invoke\",\"id\":1,"
                                    "\"action\":\"later\"}") == 0,
                    "button click invokes its action");
+  char tiny[20] = "x";
+  ctui_wm_notelist_click(&hist, 7, 2, 0, tiny, sizeof tiny);
+  CTUI_TEST_ASSERT(tiny[0] == '\0',
+                   "a command that doesn't fit is left out, not cut into "
+                   "broken JSON (%s)", tiny);
   CTUI_TEST_ASSERT(ctui_wm_notelist_click(&hist, 5, 20, 0, cmd, sizeof cmd) &&
                        strstr(cmd, "\"action\":\"default\""),
                    "card click invokes the default action");

@@ -415,9 +415,7 @@ int ctui_wm_batview_drag(CTUI_WM_BATVIEW *bv, int action, int row, int col,
                          "\"display\":");
   ctui_wm_json_quote(&b, bv->drag_display);
   ctui_wm_buf_printf(&b, ",\"value\":%d}", value);
-  snprintf(out, cap, "%s", b.s);
-  free(b.s);
-  return 1;
+  return ctui_wm_buf_move(&b, out, cap);
 }
 
 int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
@@ -476,9 +474,7 @@ int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
       ctui_wm_json_quote(&b, bv->profiles[hit->index]);
       ctui_wm_buf_add(&b, "}", 1);
     }
-    snprintf(out, cap, "%s", b.s);
-    free(b.s);
-    return 1;
+    return ctui_wm_buf_move(&b, out, cap);
   }
   return 0;
 }
@@ -491,7 +487,7 @@ int ctui_wm_batview_click(const CTUI_WM_BATVIEW *bv, int row, int col,
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_BATVIEW *bv = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
-  char cmd[512];
+  char cmd[CTUI_WM_HUBCONN_CMD_MAX];
   /* a drag follows the pointer outside the widget too */
   if ((m->button == 0 &&
        (m->action == CTUI_MOUSE_PRESS || m->action == CTUI_MOUSE_MOTION)) ||

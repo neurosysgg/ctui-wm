@@ -304,8 +304,7 @@ static void command(const char *action, const char *id, char *out,
                      action);
   ctui_wm_json_quote(&b, id);
   ctui_wm_buf_add(&b, "}", 1);
-  snprintf(out, cap, "%s", b.s);
-  free(b.s);
+  ctui_wm_buf_move(&b, out, cap);
 }
 
 int ctui_wm_winlist_click(const CTUI_WM_WINLIST *wl, int row, int col,
@@ -350,9 +349,7 @@ int ctui_wm_winlist_click(const CTUI_WM_WINLIST *wl, int row, int col,
                          wl->xpixel, wl->ypixel);
     }
     ctui_wm_buf_add(&b, "}", 1);
-    snprintf(out, cap, "%s", b.s);
-    free(b.s);
-    return 1;
+    return ctui_wm_buf_move(&b, out, cap);
   }
   if (wl->items[i].launcher) {
     if (button != 0) {
@@ -363,9 +360,7 @@ int ctui_wm_winlist_click(const CTUI_WM_WINLIST *wl, int row, int col,
                            "\"kind\":\"app\",\"mode\":\"\",\"arg\":");
     ctui_wm_json_quote(&b, wl->items[i].id);
     ctui_wm_buf_add(&b, "}", 1);
-    snprintf(out, cap, "%s", b.s);
-    free(b.s);
-    return 1;
+    return ctui_wm_buf_move(&b, out, cap);
   }
   command(actions[button], wl->items[i].id, out, cap);
   return 1;
@@ -415,7 +410,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
-  char cmd[512];
+  char cmd[CTUI_WM_HUBCONN_CMD_MAX];
   if (m->action == CTUI_MOUSE_SCROLL_UP || m->action == CTUI_MOUSE_SCROLL_DOWN) {
     int delta = m->action == CTUI_MOUSE_SCROLL_DOWN ? 1 : -1;
     if (!wl->row_mode) {
