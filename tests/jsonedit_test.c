@@ -307,10 +307,165 @@ static void test_files(void) {
   rmdir(dir);
 }
 
+/* arrays item by item: the comments over the items kept with them */
+static const char *LIST =
+    "{\n"
+    "  \"children\": [\n"
+    "    // the clock\n"
+    "    { \"widget\": \"clock\", \"size\": 8 },\n"
+    "    // the weather,\n"
+    "    // two lines about it\n"
+    "    { \"widget\": \"weather\" },\n"
+    "    { \"widget\": \"media\" }, // no doc\n"
+    "  ],\n"
+    "  \"inline\": [1, 2, 3],\n"
+    "  \"tight\": [ { \"a\": 1 },\n"
+    "             { \"a\": 2 } ],\n"
+    "  \"none\": [],\n"
+    "}\n";
+
+static void test_arrays(void) {
+  char err[256];
+  const char *kids[] = {"children", NULL};
+  CTUI_WM_JSON v = num(12);
+  check(ctui_wm_jsonedit_set(LIST,
+                             (const char *[]){"children", "[1]", "size", NULL},
+                             &v, err, sizeof err),
+        "{\n"
+        "  \"children\": [\n"
+        "    // the clock\n"
+        "    { \"widget\": \"clock\", \"size\": 8 },\n"
+        "    // the weather,\n"
+        "    // two lines about it\n"
+        "    { \"widget\": \"weather\", \"size\": 12 },\n"
+        "    { \"widget\": \"media\" }, // no doc\n"
+        "  ],\n"
+        "  \"inline\": [1, 2, 3],\n"
+        "  \"tight\": [ { \"a\": 1 },\n"
+        "             { \"a\": 2 } ],\n"
+        "  \"none\": [],\n"
+        "}\n",
+        "a member of an item: set through [N]");
+  check(ctui_wm_jsonedit_remove(LIST,
+                                (const char *[]){"children", "[1]", NULL},
+                                err, sizeof err),
+        "{\n"
+        "  \"children\": [\n"
+        "    // the clock\n"
+        "    { \"widget\": \"clock\", \"size\": 8 },\n"
+        "    { \"widget\": \"media\" }, // no doc\n"
+        "  ],\n"
+        "  \"inline\": [1, 2, 3],\n"
+        "  \"tight\": [ { \"a\": 1 },\n"
+        "             { \"a\": 2 } ],\n"
+        "  \"none\": [],\n"
+        "}\n",
+        "an item removed with its comment lines");
+  check(ctui_wm_jsonedit_swap(LIST, kids, 0, err, sizeof err),
+        "{\n"
+        "  \"children\": [\n"
+        "    // the weather,\n"
+        "    // two lines about it\n"
+        "    { \"widget\": \"weather\" },\n"
+        "    // the clock\n"
+        "    { \"widget\": \"clock\", \"size\": 8 },\n"
+        "    { \"widget\": \"media\" }, // no doc\n"
+        "  ],\n"
+        "  \"inline\": [1, 2, 3],\n"
+        "  \"tight\": [ { \"a\": 1 },\n"
+        "             { \"a\": 2 } ],\n"
+        "  \"none\": [],\n"
+        "}\n",
+        "swapped, each with its comments, the commas in place");
+  CTUI_WM_JSON w = {.type = CTUI_WM_JSON_OBJECT, .count = 1};
+  CTUI_WM_JSON wv = str("viz");
+  char *wk = "widget";
+  w.items = &wv;
+  w.keys = &wk;
+  check(ctui_wm_jsonedit_insert(LIST, kids, 1, &w, err, sizeof err),
+        "{\n"
+        "  \"children\": [\n"
+        "    // the clock\n"
+        "    { \"widget\": \"clock\", \"size\": 8 },\n"
+        "    { \"widget\": \"viz\" },\n"
+        "    // the weather,\n"
+        "    // two lines about it\n"
+        "    { \"widget\": \"weather\" },\n"
+        "    { \"widget\": \"media\" }, // no doc\n"
+        "  ],\n"
+        "  \"inline\": [1, 2, 3],\n"
+        "  \"tight\": [ { \"a\": 1 },\n"
+        "             { \"a\": 2 } ],\n"
+        "  \"none\": [],\n"
+        "}\n",
+        "inserted before an item and its comment");
+  char *got = ctui_wm_jsonedit_insert(LIST, kids, 3, &w, err, sizeof err);
+  CTUI_TEST_ASSERT(got && strstr(got, "    { \"widget\": \"media\" }, // no "
+                                      "doc\n    { \"widget\": \"viz\" },\n  ],"),
+                   "appended after the last, the trailing comma style kept");
+  free(got);
+  CTUI_WM_JSON four = num(4), zero = num(0);
+  got = ctui_wm_jsonedit_insert(LIST, (const char *[]){"inline", NULL}, 3,
+                                &four, err, sizeof err);
+  char *got2 = ctui_wm_jsonedit_insert(LIST, (const char *[]){"inline", NULL},
+                                       0, &zero, err, sizeof err);
+  CTUI_TEST_ASSERT(got && strstr(got, "[1, 2, 3, 4]") && got2 &&
+                       strstr(got2, "[0, 1, 2, 3]"),
+                   "an inline list: at the end, at the start");
+  free(got);
+  free(got2);
+  got = ctui_wm_jsonedit_remove(LIST, (const char *[]){"inline", "[2]", NULL},
+                                err, sizeof err);
+  got2 = ctui_wm_jsonedit_swap(LIST, (const char *[]){"inline", NULL}, 1,
+                               err, sizeof err);
+  CTUI_TEST_ASSERT(got && strstr(got, "[1, 2]") && got2 &&
+                       strstr(got2, "[1, 3, 2]"),
+                   "an inline list: the last removed, two swapped");
+  free(got);
+  free(got2);
+  CTUI_WM_JSON three = {.type = CTUI_WM_JSON_OBJECT, .count = 1};
+  CTUI_WM_JSON tv = num(3);
+  char *ak = "a";
+  three.items = &tv;
+  three.keys = &ak;
+  got = ctui_wm_jsonedit_insert(LIST, (const char *[]){"tight", NULL}, 2,
+                                &three, err, sizeof err);
+  got2 = ctui_wm_jsonedit_swap(LIST, (const char *[]){"tight", NULL}, 0, err,
+                               sizeof err);
+  CTUI_TEST_ASSERT(got && strstr(got, "{ \"a\": 2 },\n             "
+                                      "{ \"a\": 3 } ],") &&
+                       got2 && strstr(got2, "[ { \"a\": 2 },\n             "
+                                            "{ \"a\": 1 } ],"),
+                   "the closing bracket on the last item's line");
+  free(got);
+  free(got2);
+  got = ctui_wm_jsonedit_insert(LIST, (const char *[]){"none", NULL}, 0, &four,
+                                err, sizeof err);
+  CTUI_TEST_ASSERT(got && strstr(got, "\"none\": [ 4 ],"),
+                   "into an empty list");
+  free(got);
+  CTUI_TEST_ASSERT(
+      !ctui_wm_jsonedit_swap(LIST, kids, 2, err, sizeof err) &&
+          !ctui_wm_jsonedit_insert(LIST, kids, 9, &four, err, sizeof err) &&
+          !ctui_wm_jsonedit_set(LIST, (const char *[]){"children", "[7]", NULL},
+                                &four, err, sizeof err) &&
+          !ctui_wm_jsonedit_set(LIST, (const char *[]){"children", "x", NULL},
+                                &four, err, sizeof err) &&
+          !ctui_wm_jsonedit_insert(LIST, (const char *[]){"none", "x", NULL}, 0,
+                                   &four, err, sizeof err),
+      "past the end, a key into a list, no list: refused");
+  got = ctui_wm_jsonedit_remove(LIST, (const char *[]){"children", "[9]", NULL},
+                                err, sizeof err);
+  CTUI_TEST_ASSERT(got && strcmp(got, LIST) == 0,
+                   "removing what isn't there: the text as it was");
+  free(got);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   test_set();
   test_remove();
+  test_arrays();
   test_files();
   ctui_log_shutdown();
   return ctui_test_summary();
