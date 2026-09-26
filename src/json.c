@@ -1,8 +1,12 @@
+/* strtod_l()/newlocale() are GNU/POSIX, not C11 */
+#define _GNU_SOURCE
+
 #include "json.h"
 
 #include "ctui.h"
 
 #include <limits.h>
+#include <locale.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -141,6 +145,11 @@ static char *parse_string(PARSER *ps) {
         cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
         ps->p += 6;
       }
+      if (cp == 0) {
+        /* a C string would end there, silently dropping the rest: kept
+         * visible instead, as a lone surrogate is (3 bytes for 6) */
+        cp = 0xFFFD;
+      }
       n += (size_t)ctui_utf8_encode(cp, out + n);
       break;
     }
@@ -272,9 +281,17 @@ static void parse_scalar_or_container(PARSER *ps, CTUI_WM_JSON *v,
       ok = digit(*q);
       q += digits(q);
     }
+    /* in the C locale: under a comma-decimal LC_NUMERIC (a plugin or
+     * library may set it) plain strtod would stop at the "." */
+    static locale_t c_locale;
+    if (!c_locale) {
+      c_locale = newlocale(LC_NUMERIC_MASK, "C", (locale_t)0);
+    }
     char *end = NULL;
     v->type = CTUI_WM_JSON_NUMBER;
-    v->number = ok ? strtod(ps->p, &end) : 0;
+    v->number = !ok ? 0
+                : c_locale ? strtod_l(ps->p, &end, c_locale)
+                           : strtod(ps->p, &end);
     if (!ok || end != q) {
       fail(ps, "invalid number");
     } else if (!isfinite(v->number)) {
@@ -376,6 +393,9 @@ int ctui_wm_json_bool(const CTUI_WM_JSON *v, int fallback) {
   return v && v->type == CTUI_WM_JSON_BOOL ? v->boolean : fallback;
 }
 
+/* a hand-built tree may leave a string or key NULL: as "" */
+static const char *nz(const char *s) { return s ? s : ""; }
+
 int ctui_wm_json_equal(const CTUI_WM_JSON *a, const CTUI_WM_JSON *b) {
   if (!a || !b) {
     return a == b;
@@ -391,14 +411,14 @@ int ctui_wm_json_equal(const CTUI_WM_JSON *a, const CTUI_WM_JSON *b) {
   case CTUI_WM_JSON_NUMBER:
     return a->number == b->number;
   case CTUI_WM_JSON_STRING:
-    return strcmp(a->string, b->string) == 0;
+    return strcmp(nz(a->string), nz(b->string)) == 0;
   case CTUI_WM_JSON_ARRAY:
   case CTUI_WM_JSON_OBJECT:
     if (a->count != b->count) {
       return 0;
     }
     for (int i = 0; i < a->count; i++) {
-      if ((a->keys && strcmp(a->keys[i], b->keys[i]) != 0) ||
+      if ((a->keys && strcmp(nz(a->keys[i]), nz(b->keys[i])) != 0) ||
           !ctui_wm_json_equal(&a->items[i], &b->items[i])) {
         return 0;
       }
@@ -412,8 +432,14 @@ int ctui_wm_json_equal(const CTUI_WM_JSON *a, const CTUI_WM_JSON *b) {
 
 void ctui_wm_buf_add(CTUI_WM_BUF *b, const char *s, size_t n) {
   if (b->len + n + 1 > b->cap) {
+    /* s may point into b itself, which the realloc moves */
+    int own = b->s && s >= b->s && s < b->s + b->cap;
+    size_t at = own ? (size_t)(s - b->s) : 0;
     b->cap = (b->len + n + 1) * 2;
     b->s = realloc(b->s, b->cap);
+    if (own) {
+      s = b->s + at;
+    }
   }
   memcpy(b->s + b->len, s, n);
   b->len += n;
@@ -447,14 +473,20 @@ void ctui_wm_buf_printf(CTUI_WM_BUF *b, const char *fmt, ...) {
   if (n <= 0) {
     return;
   }
-  char tmp[n + 1];
+  /* straight into the grown buffer, not through a stack copy of it */
+  ctui_wm_buf_add(b, "", 0);
+  if (b->len + (size_t)n + 1 > b->cap) {
+    b->cap = (b->len + (size_t)n + 1) * 2;
+    b->s = realloc(b->s, b->cap);
+  }
   va_start(ap, fmt);
-  vsnprintf(tmp, sizeof tmp, fmt, ap);
+  vsnprintf(b->s + b->len, (size_t)n + 1, fmt, ap);
   va_end(ap);
-  ctui_wm_buf_add(b, tmp, (size_t)n);
+  b->len += (size_t)n;
 }
 
 void ctui_wm_json_quote(CTUI_WM_BUF *b, const char *s) {
+  s = s ? s : ""; /* a hand-built tree's missing string */
   ctui_wm_buf_add(b, "\"", 1);
   while (*s) {
     uint32_t cp;
@@ -493,7 +525,12 @@ void ctui_wm_json_write(CTUI_WM_BUF *b, const CTUI_WM_JSON *v) {
     ctui_wm_buf_printf(b, "%s", v->boolean ? "true" : "false");
   } else if (v->type == CTUI_WM_JSON_NUMBER) {
     if (isfinite(v->number)) {
+      /* "." whatever LC_NUMERIC says (%.17g never groups digits) */
+      size_t at = b->len;
       ctui_wm_buf_printf(b, "%.17g", v->number);
+      for (char *p = b->s + at; *p; p++) {
+        *p = *p == ',' ? '.' : *p;
+      }
     } else {
       ctui_wm_buf_add(b, "null", 4); /* JSON has no inf or nan */
     }

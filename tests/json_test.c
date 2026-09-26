@@ -8,6 +8,7 @@
 #include "ctui_test.h"
 
 #include <limits.h>
+#include <locale.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -100,10 +101,63 @@ static void test_numbers(void) {
   free(b.s);
 }
 
+/* REVIEW.md's parser notes */
+static void test_notes(void) {
+  char err[256];
+  CTUI_WM_JSON *v = ctui_wm_json_parse("\"a\\u0000b\"", err, sizeof err);
+  CTUI_TEST_ASSERT(v && strcmp(v->string, "a\xef\xbf\xbd" "b") == 0,
+                   "\\u0000 becomes U+FFFD, not a string cut short");
+  ctui_wm_json_free(v);
+
+  CTUI_WM_JSON hand = {.type = CTUI_WM_JSON_STRING}, empty = hand;
+  empty.string = "";
+  CTUI_WM_BUF b = {0};
+  ctui_wm_json_write(&b, &hand);
+  CTUI_TEST_ASSERT(b.s && strcmp(b.s, "\"\"") == 0 &&
+                       ctui_wm_json_equal(&hand, &empty),
+                   "a hand-built NULL string writes and compares as \"\"");
+  free(b.s);
+
+  b = (CTUI_WM_BUF){0};
+  ctui_wm_buf_add(&b, "abc", 3);
+  for (int i = 0; i < 4; i++) {
+    ctui_wm_buf_add(&b, b.s, b.len); /* each doubles it, past the cap */
+  }
+  CTUI_TEST_ASSERT(b.len == 48 && strncmp(b.s + 45, "abc", 3) == 0,
+                   "a buffer can be added to itself");
+  free(b.s);
+
+  size_t big = 1u << 20;
+  char *s = malloc(big + 1);
+  memset(s, 'y', big);
+  s[big] = '\0';
+  b = (CTUI_WM_BUF){0};
+  ctui_wm_buf_printf(&b, "<%s>", s);
+  CTUI_TEST_ASSERT(b.len == big + 2 && b.s[big + 1] == '>',
+                   "a 1 MiB %%s formats (on the heap)");
+  free(b.s);
+  free(s);
+
+  if (setlocale(LC_NUMERIC, "de_DE.UTF-8") ||
+      setlocale(LC_NUMERIC, "fr_FR.UTF-8")) {
+    v = ctui_wm_json_parse("0.5", err, sizeof err);
+    b = (CTUI_WM_BUF){0};
+    ctui_wm_json_write(&b, v);
+    CTUI_TEST_ASSERT(v && v->number == 0.5 && strcmp(b.s, "0.5") == 0,
+                     "a comma-decimal locale reads and writes 0.5 as JSON");
+    free(b.s);
+    ctui_wm_json_free(v);
+    setlocale(LC_NUMERIC, "C");
+  } else {
+    printf("  --  no comma-decimal locale installed: skipping that check\n");
+  }
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   test_round_trip();
   test_numbers();
+  test_notes();
   ctui_log_shutdown();
   return ctui_test_summary();
 }
