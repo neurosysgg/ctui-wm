@@ -228,6 +228,9 @@ static int handle_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     tell(lv, "save");
     return 1;
   case CTUI_KEY_ESC:
+    /* a move still waiting to go out would undo the revert */
+    cancel_send(lv);
+    lv->changed = 0;
     tell(lv, "revert");
     return 1;
   case CTUI_KEY_CHAR:
