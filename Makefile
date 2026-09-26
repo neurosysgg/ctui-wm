@@ -117,6 +117,10 @@ APP_LIB = $(wildcard src/app/*.c) src/json.c src/jsonedit.c src/config.c src/hub
 # ctui-files: the clipboard (copying and pasting files)
 APP_EXTRA_files = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c
 APP_LIBS_files = -lwayland-client
+# ctui-settings: the window manager's own check of "wm" before a save
+APP_EXTRA_settings = plugins/river/rules.c plugins/river/inputconf.c
+APP_CFLAGS_settings = -Iplugins/river $(shell pkg-config --cflags xkbcommon)
+APP_LIBS_settings = $(shell pkg-config --libs xkbcommon)
 APP_CFLAGS_vms = $(VMS_CFLAGS)
 APP_LIBS_vms = $(VMS_LIBS)
 

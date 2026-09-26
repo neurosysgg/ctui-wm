@@ -121,6 +121,120 @@ static const CTUI_WM_SETTING IDLE_PAGE[] = {
      .path = IDLE("lock_before_sleep"), .dflt = "on", .needs = 1},
 };
 
+/* the colour names ctui-wm's config takes (docs/config.md "Colors");
+ * "default" is the choice's own first option */
+static const char *const COLORS[] = {"black", "red",     "green",
+                                     "yellow", "blue",   "magenta",
+                                     "cyan",   "white",  NULL};
+
+#define WM(key) {"wm", key, NULL}
+
+static const CTUI_WM_SETTING WM_PAGE[] = {
+    {.kind = CTUI_WM_SET_HEADING, .label = "Windows"},
+    {.kind = CTUI_WM_SET_BOOL, .label = "Title bars", .path = WM("frames"),
+     .dflt = "on, for windows that draw none"},
+    {.kind = CTUI_WM_SET_NUMBER, .label = "Border", .path = WM("border"),
+     .min = 0, .max = 12, .step = 1, .unset = 2, .unit = " px",
+     .zero = "none"},
+    {.kind = CTUI_WM_SET_NUMBER, .label = "Gap around windows",
+     .path = WM("padding"), .min = 0, .max = 48, .step = 1, .unset = 0,
+     .unit = " px", .zero = "none"},
+    {.kind = CTUI_WM_SET_TEXT, .label = "Focused window",
+     .path = WM("active"), .check = CTUI_WM_CHECK_RGB,
+     .dflt = "#88c0d0"},
+    {.kind = CTUI_WM_SET_TEXT, .label = "Other windows",
+     .path = WM("inactive"), .check = CTUI_WM_CHECK_RGB, .dflt = "#3b4252"},
+    {.kind = CTUI_WM_SET_HEADING, .label = ""},
+    {.kind = CTUI_WM_SET_HEADING, .label = "Mouse and switcher"},
+    {.kind = CTUI_WM_SET_TEXT, .label = "Super+middle drag opens",
+     .path = WM("sweep"), .dflt = "kitty, in the box you drag"},
+    {.kind = CTUI_WM_SET_NUMBER, .label = "Alt+Tab list after",
+     .path = {"wm", "switcher", "delay", NULL}, .min = 0, .max = 1000,
+     .step = 20, .unset = 120, .unit = " ms", .zero = "at once"},
+};
+
+#define ON(key, l, what)                                                     \
+  {.kind = CTUI_WM_SET_SECTION, .label = l, .path = {key}, .dflt = what}
+
+static const CTUI_WM_SETTING SERVICES[] = {
+    {.kind = CTUI_WM_SET_HEADING, .label = "For the widgets and popups"},
+    ON("notifications", "Notifications", "off: another server's popups"),
+    ON("tray", "System tray", "off: no tray icons"),
+    ON("media", "Media players", "off"),
+    ON("volume", "Volume", "off"),
+    ON("network", "Network", "off"),
+    ON("battery", "Battery and power", "off"),
+    ON("bluetooth", "Bluetooth", "off"),
+    ON("devices", "Drives", "off"),
+    ON("clipboard", "Clipboard history", "off: no Super+V"),
+    ON("launcher", "Launcher", "off: no launcher popup"),
+    ON("osd", "On-screen display", "off: no volume popup"),
+    {.kind = CTUI_WM_SET_HEADING, .label = ""},
+    {.kind = CTUI_WM_SET_HEADING, .label = "Files"},
+    {.kind = CTUI_WM_SET_BOOL, .label = "File manager",
+     .path = {"files", "manager", NULL},
+     .dflt = "off: \"show in folder\" opens another"},
+    {.kind = CTUI_WM_SET_BOOL, .label = "File chooser",
+     .path = {"files", "chooser", NULL}, .dflt = "off (portals.conf too)"},
+    {.kind = CTUI_WM_SET_HEADING, .label = ""},
+    {.kind = CTUI_WM_SET_HEADING, .label = "Agents: questions services ask"},
+    {.kind = CTUI_WM_SET_BOOL, .label = "Network passwords",
+     .path = {"agents", "network", NULL}, .dflt = "off: KDE's plasma-nm"},
+    {.kind = CTUI_WM_SET_BOOL, .label = "Bluetooth pairing",
+     .path = {"agents", "bluetooth", NULL}, .dflt = "off: KDE's bluedevil"},
+    {.kind = CTUI_WM_SET_BOOL, .label = "Admin passwords (polkit)",
+     .path = {"agents", "polkit", NULL}, .dflt = "off: KDE's agent"},
+};
+
+#define WHERE(key, l)                                                        \
+  {.kind = CTUI_WM_SET_SCREEN, .label = l, .path = {key, "screen", NULL}, \
+   .dflt = "a screen with a zone running", .inside = 1}
+
+static const CTUI_WM_SETTING POPUPS[] = {
+    {.kind = CTUI_WM_SET_HEADING, .label = "The frame around every popup"},
+    {.kind = CTUI_WM_SET_BOOL, .label = "Frame",
+     .path = {"popups", "border", NULL}, .dflt = "on"},
+    {.kind = CTUI_WM_SET_TEXT, .label = "Its colour",
+     .path = {"popups", "color", NULL}, .check = CTUI_WM_CHECK_RGB,
+     .dflt = "the kitty's color8"},
+    {.kind = CTUI_WM_SET_BOOL, .label = "Rounded corners",
+     .path = {"popups", "rounded", NULL}, .dflt = "off"},
+    {.kind = CTUI_WM_SET_HEADING, .label = ""},
+    {.kind = CTUI_WM_SET_HEADING, .label = "Where they show"},
+    WHERE("notifications", "Notifications"),
+    WHERE("launcher", "Launcher"),
+    WHERE("clipboard", "Clipboard"),
+    WHERE("osd", "On-screen display"),
+    WHERE("agents", "Password prompts"),
+    {.kind = CTUI_WM_SET_HEADING, .label = ""},
+    {.kind = CTUI_WM_SET_HEADING, .label = "How long"},
+    {.kind = CTUI_WM_SET_NUMBER, .label = "Notifications stay",
+     .path = {"notifications", "timeout", NULL}, .min = 0, .max = 60,
+     .step = 1, .mul = 1000, .unset = 5, .unit = " s",
+     .zero = "until dismissed", .dflt = "unless the app says",
+     .inside = 1},
+    {.kind = CTUI_WM_SET_NUMBER, .label = "On-screen display stays",
+     .path = {"osd", "timeout", NULL}, .min = 100, .max = 5000,
+     .step = 100, .unset = 1500, .unit = " ms", .inside = 1},
+};
+
+#define APPCOL(key, l, d)                                                    \
+  {.kind = CTUI_WM_SET_WORD, .label = l, .path = {"apps", key, NULL},    \
+   .words = COLORS, .dflt = d}
+
+static const CTUI_WM_SETTING APP_COLORS[] = {
+    {.kind = CTUI_WM_SET_HEADING,
+     .label = "Files, Settings, Virtual Machines (the kitty theme's colours)"},
+    APPCOL("fg", "Text", "the terminal's"),
+    APPCOL("bg", "Background", "the terminal's"),
+    APPCOL("dim_fg", "Hints, frames", "blue"),
+    APPCOL("title_fg", "Titles, headings", "cyan"),
+    APPCOL("sel_fg", "Selection text", "black"),
+    APPCOL("sel_bg", "Selection", "cyan"),
+    APPCOL("mark_fg", "Marked", "yellow"),
+    APPCOL("error_fg", "Errors", "red"),
+};
+
 #define PAGE(g, t, a, s) {g, t, a, s, sizeof s / sizeof *s}
 
 const CTUI_WM_SETTINGS_PAGE ctui_wm_settings_pages[] = {
@@ -130,6 +244,16 @@ const CTUI_WM_SETTINGS_PAGE ctui_wm_settings_pages[] = {
          "Every pointer, touchpads too unless set there.", POINTER),
     PAGE("Devices", "Touchpad", "Touchpads, over the pointer settings.",
          TOUCHPAD),
+    PAGE("Desktop", "Window manager",
+         "Windows under river: frames, borders, gaps.", WM_PAGE),
+    PAGE("Desktop", "Services",
+         "What ctui-wm does for the desktop. Off takes a section's settings "
+         "along.",
+         SERVICES),
+    PAGE("Desktop", "Popups", "Their frame, where they show, how long.",
+         POPUPS),
+    PAGE("Desktop", "App colours",
+         "ctui-wm's own apps; each reads them when it starts.", APP_COLORS),
     PAGE("System", "Idle & lock",
          "What an idle session does (off KDE: powerdevil's job there).",
          IDLE_PAGE),
@@ -144,7 +268,7 @@ static const char *const BOOLS[] = {"default", "on", "off"};
 /* a WORD row's options: "default", then the words; one static list per
  * words list (a page's rows share them) */
 #define MAX_WORD_LISTS 16
-#define MAX_WORDS 8
+#define MAX_WORDS 12
 
 static const char *const *word_options(const char *const *words,
                                        int *count) {
@@ -171,6 +295,24 @@ static const char *const *word_options(const char *const *words,
   }
   *count = counts[i];
   return lists[i];
+}
+
+/* the SCREEN rows' options: "default", then the config's screens */
+#define MAX_SCREENS 16
+static char g_screen_names[MAX_SCREENS][64];
+static const char *g_screens[MAX_SCREENS + 1] = {"default"};
+static int g_screen_count = 1;
+
+void ctui_wm_settings_screens(const CTUI_WM_JSON *doc) {
+  const CTUI_WM_JSON *sc = ctui_wm_json_get(doc, "screens");
+  g_screen_count = 1;
+  for (int i = 0; sc && sc->type == CTUI_WM_JSON_OBJECT && i < sc->count &&
+                  g_screen_count <= MAX_SCREENS;
+       i++) {
+    char *n = g_screen_names[g_screen_count - 1];
+    snprintf(n, sizeof g_screen_names[0], "%s", sc->keys[i]);
+    g_screens[g_screen_count++] = n;
+  }
 }
 
 static int mul_of(const CTUI_WM_SETTING *s) { return s->mul ? s->mul : 1; }
@@ -212,6 +354,11 @@ void ctui_wm_settings_rows(const CTUI_WM_SETTING *s, int n,
     case CTUI_WM_SET_SECTION:
       r->kind = CTUI_FORM_TOGGLE;
       break;
+    case CTUI_WM_SET_SCREEN:
+      r->kind = CTUI_FORM_CHOICE;
+      r->options = g_screens;
+      r->option_count = g_screen_count;
+      break;
     }
   }
 }
@@ -223,6 +370,41 @@ static const CTUI_WM_JSON *lookup(const CTUI_WM_JSON *doc,
     v = ctui_wm_json_get(v, s->path[i]);
   }
   return s->path[0] ? v : NULL;
+}
+
+int ctui_wm_settings_there(const CTUI_WM_JSON *doc,
+                           const CTUI_WM_SETTING *s) {
+  if (!s->inside) {
+    return 1;
+  }
+  const CTUI_WM_JSON *v = doc;
+  for (int i = 0; v && s->path[i] && s->path[i + 1]; i++) {
+    v = ctui_wm_json_get(v, s->path[i]);
+  }
+  return v && v->type == CTUI_WM_JSON_OBJECT;
+}
+
+int ctui_wm_settings_members(const CTUI_WM_JSON *doc,
+                             const CTUI_WM_SETTING *s) {
+  const CTUI_WM_JSON *v = lookup(doc, s);
+  return v && v->type == CTUI_WM_JSON_OBJECT ? v->count : 0;
+}
+
+int ctui_wm_settings_check(const CTUI_WM_SETTING *s, const char *text,
+                           char *out, size_t cap) {
+  out[0] = '\0';
+  if (s->check != CTUI_WM_CHECK_RGB || !text[0]) {
+    return 0;
+  }
+  int ok = text[0] == '#' && strlen(text) == 7;
+  for (int i = 1; ok && i < 7; i++) {
+    ok = strchr("0123456789abcdefABCDEF", text[i]) != NULL;
+  }
+  if (!ok) {
+    snprintf(out, cap, "a colour is #rrggbb (#5e81ac)");
+    return -1;
+  }
+  return 0;
 }
 
 void ctui_wm_settings_show(const CTUI_WM_JSON *doc, const CTUI_WM_SETTING *s,
@@ -249,6 +431,7 @@ void ctui_wm_settings_show(const CTUI_WM_JSON *doc, const CTUI_WM_SETTING *s,
     row->value = !v || v->type != CTUI_WM_JSON_BOOL ? 0 : v->boolean ? 1 : 2;
     break;
   case CTUI_WM_SET_WORD:
+  case CTUI_WM_SET_SCREEN:
     row->value = 0;
     for (int i = 1; i < row->option_count; i++) {
       if (strcmp(ctui_wm_json_str(v, ""), row->options[i]) == 0) {
@@ -291,6 +474,7 @@ int ctui_wm_settings_value(const CTUI_WM_SETTING *s, const CTUI_FORM_ROW *row,
                           .boolean = row->value == 1};
     return 1;
   case CTUI_WM_SET_WORD:
+  case CTUI_WM_SET_SCREEN:
     if (row->value <= 0 || row->value >= row->option_count) {
       return 0;
     }
@@ -316,6 +500,15 @@ char *ctui_wm_settings_write(const char *text, const CTUI_WM_SETTING *s,
     if (!dirty[i] || !s[i].path[0] ||
         (s[i].needs > 0 && !rows[s[i].needs - 1].value)) {
       continue; /* a row of a section that's off: it went with it */
+    }
+    if (s[i].inside) {
+      /* never the service switched on by its "screen" */
+      CTUI_WM_JSON *doc = ctui_wm_json_parse(cur, NULL, 0);
+      int there = ctui_wm_settings_there(doc, &s[i]);
+      ctui_wm_json_free(doc);
+      if (!there) {
+        continue;
+      }
     }
     CTUI_WM_JSON v;
     char *next;
@@ -359,6 +552,7 @@ void ctui_wm_settings_hint(const CTUI_WM_SETTING *s, const CTUI_FORM_ROW *row,
   }
   case CTUI_WM_SET_BOOL:
   case CTUI_WM_SET_WORD:
+  case CTUI_WM_SET_SCREEN:
     if (row->value == 0 && s->dflt) {
       snprintf(out, cap, "%s", s->dflt);
     }

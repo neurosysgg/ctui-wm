@@ -13,10 +13,12 @@
 #include "config.h"
 #include "hub.h"
 #include "jsonedit.h"
+#include "rules.h" /* the river plugin's: "wm" checked as it will be */
 #include "settings.h"
 #include "xkb.h"
 
 #include "ctui.h"
+#include "widgets/dialog.h"
 #include "widgets/entry.h"
 #include "widgets/form.h"
 #include "widgets/table.h"
@@ -41,6 +43,7 @@ typedef struct {
   char texts[MAX_ROWS][CTUI_WM_SET_TEXT_CAP];
   char hints[MAX_ROWS][200];
   unsigned char dirty[MAX_ROWS];
+  unsigned char absent[MAX_ROWS]; /* an `inside` row, its object not there */
   CTUI_FORM form;
 } PAGE;
 
@@ -57,7 +60,13 @@ static char g_status[512];
 static int g_status_err;
 static CTUI_TIMER *g_save_timer;
 static CTUI_WIDGET g_side_w, g_rule_w, g_page_w, g_form_w, g_status_w,
-    g_pick_w, g_pick_table_w;
+    g_pick_w, g_pick_table_w, g_dlg_w;
+
+/* the dialog: one question at a time; done(pick) gets the button picked,
+ * -1 for Esc */
+static CTUI_DIALOG g_dlg;
+static char g_dlg_text[512];
+static void (*g_dlg_done)(int pick);
 
 static PAGE *cur_page(void) {
   int p = g_side_page[g_side.selected];
@@ -85,6 +94,11 @@ static int layout_row(const PAGE *p) {
   return -1;
 }
 
+static int xkb_check(CTUI_WM_CHECK c) {
+  return c == CTUI_WM_CHECK_XKB_LAYOUT || c == CTUI_WM_CHECK_XKB_VARIANT ||
+         c == CTUI_WM_CHECK_XKB_OPTIONS;
+}
+
 /* row i's text checked (xkb): 0 with what it means in out, -1 with the
  * problem; 0 and "" for rows without a check */
 static int check_row(const PAGE *p, int i, char *out, size_t cap) {
@@ -94,7 +108,10 @@ static int check_row(const PAGE *p, int i, char *out, size_t cap) {
   if (s->kind != CTUI_WM_SET_TEXT || !text[0]) {
     return 0;
   }
-  if (!g_xkb.n_layouts && s->check != CTUI_WM_CHECK_NONE) {
+  if (!xkb_check(s->check)) {
+    return ctui_wm_settings_check(s, text, out, cap);
+  }
+  if (!g_xkb.n_layouts) {
     return 0; /* no rules list to check against */
   }
   switch (s->check) {
@@ -107,7 +124,7 @@ static int check_row(const PAGE *p, int i, char *out, size_t cap) {
   }
   case CTUI_WM_CHECK_XKB_OPTIONS:
     return ctui_wm_xkb_describe_options(&g_xkb, text, out, cap);
-  case CTUI_WM_CHECK_NONE:
+  default:
     break;
   }
   return 0;
@@ -125,8 +142,13 @@ static void refresh(PAGE *p) {
     } else {
       ctui_wm_settings_hint(s, r, p->hints[i], sizeof p->hints[i]);
     }
+    if (p->absent[i]) {
+      snprintf(p->hints[i], sizeof p->hints[i], "%s is off (Services)",
+               s->path[0]);
+    }
     r->hint = p->hints[i][0] ? p->hints[i] : NULL;
-    r->disabled = s->needs > 0 && !p->rows[s->needs - 1].value;
+    r->disabled = (s->needs > 0 && !p->rows[s->needs - 1].value) ||
+                  p->absent[i];
   }
 }
 
@@ -140,6 +162,7 @@ static void show_all(const char *text, int keep_dirty) {
       if (!(keep_dirty && p->dirty[i])) {
         ctui_wm_settings_show(doc, &p->def->settings[i], &p->rows[i]);
       }
+      p->absent[i] = !ctui_wm_settings_there(doc, &p->def->settings[i]);
     }
     refresh(p);
   }
@@ -147,6 +170,15 @@ static void show_all(const char *text, int keep_dirty) {
 }
 
 /* --- saving --- */
+
+/* the river window manager's own check of "wm" (it refuses the whole
+ * section over one bad key: every binding back to the defaults) */
+static int wm_ok(const CTUI_WM_CONFIG *cfg, char *err, size_t cap) {
+  CTUI_WM_RWM_RULES r;
+  int ok = ctui_wm_rwm_rules_load(cfg, &r, err, cap) == 0;
+  ctui_wm_rwm_rules_free(&r);
+  return ok;
+}
 
 /* the rows changed since the last save, written into the config's text
  * as it is on disk now (edits made by hand meanwhile kept), checked the
@@ -194,6 +226,10 @@ static void save_now(void) {
   } else if (!cfg) {
     /* the supervisor's own check: a config it would refuse isn't written */
     status(1, "Not saved, ctui-wm would refuse the config: %s", err);
+  } else if (!wm_ok(cfg, err, sizeof err)) {
+    status(1, "Not saved, the window manager would refuse \"wm\": %s", err);
+    ctui_wm_config_free(cfg);
+    cfg = NULL;
   } else if (strcmp(cur, text) != 0 &&
              ctui_wm_jsonedit_save(g_sh.config, cur, err, sizeof err) != 0) {
     status(1, "Not saved: %s", err);
@@ -205,6 +241,7 @@ static void save_now(void) {
     free(text);
     return;
   }
+  g_sh.style = cfg->apps_style; /* "App colours" show at once */
   ctui_wm_config_free(cfg);
   const char *done;
   if (strcmp(cur, text) == 0) {
@@ -250,6 +287,85 @@ static void changed(PAGE *p, int i) {
   }
   g_save_timer = ctui_timer_register(SAVE_MS, &g_side_w, on_save_timer);
   g_status[0] = '\0';
+}
+
+/* --- the dialog --- */
+
+/* opens the dialog; buttons NULL-terminated, focus the one Enter picks */
+static void dialog_open(const char *title, void (*done)(int), int focus,
+                        ...) {
+  g_dlg.title = title;
+  g_dlg.text = g_dlg_text;
+  g_dlg.entry = NULL;
+  g_dlg.progress = -1;
+  g_dlg.style = &g_sh.style;
+  g_dlg.button_count = 0;
+  va_list ap;
+  va_start(ap, focus);
+  const char *b;
+  while ((b = va_arg(ap, const char *)) &&
+         g_dlg.button_count < CTUI_DIALOG_MAX_BUTTONS) {
+    g_dlg.buttons[g_dlg.button_count++] = b;
+  }
+  va_end(ap);
+  g_dlg.focus = focus;
+  g_dlg.open = 1;
+  g_dlg_done = done;
+}
+
+static void dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  if (g_dlg.open) {
+    ctui_dialog_render(self, comp);
+  }
+}
+
+static void dlg_result(int what) {
+  if (what == CTUI_DIALOG_CHOSEN || what == CTUI_DIALOG_CANCEL) {
+    void (*done)(int) = g_dlg_done;
+    g_dlg_done = NULL;
+    if (done) {
+      done(what == CTUI_DIALOG_CHOSEN ? g_dlg.focus : -1);
+    }
+  }
+}
+
+/* turning a section off takes what's in it along: asked first when
+ * there's something */
+static struct {
+  PAGE *page;
+  int row;
+} g_off;
+
+static void section_off_done(int pick) {
+  if (pick == 0) {
+    g_off.page->rows[g_off.row].value = 0;
+    changed(g_off.page, g_off.row);
+  }
+}
+
+/* 1 if row i of p (a SECTION just switched off) waits for the question */
+static int section_off_ask(PAGE *p, int i) {
+  const CTUI_WM_SETTING *s = &p->def->settings[i];
+  char err[256];
+  char *text = ctui_wm_jsonedit_load(g_sh.config, err, sizeof err);
+  CTUI_WM_JSON *doc = text ? ctui_wm_json_parse(text, NULL, 0) : NULL;
+  int n = ctui_wm_settings_members(doc, s);
+  ctui_wm_json_free(doc);
+  free(text);
+  if (n == 0) {
+    return 0;
+  }
+  p->rows[i].value = 1; /* until the answer */
+  g_off.page = p;
+  g_off.row = i;
+  snprintf(g_dlg_text, sizeof g_dlg_text,
+           "\"%s\" has %d setting%s in the config; turning it off takes "
+           "%s out with it (config.json.bak keeps the file as it was, until "
+           "the next save).",
+           s->path[0], n, n == 1 ? "" : "s", n == 1 ? "it" : "them");
+  dialog_open("Turn it off?", section_off_done, 1, "Turn off", "Keep it",
+              NULL);
+  return 1;
 }
 
 /* --- the picker: xkb's list for a keyboard row --- */
@@ -570,9 +686,12 @@ static void page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const char *s = g_status;
   if (!*s) {
-    s = g_in_page ? "changes are saved as you make them · enter on a "
-                    "keyboard row: a list to pick from · esc: back"
-                  : "up/down: a page · enter: into it · q: quit";
+    PAGE *p = cur_page();
+    s = !g_in_page ? "up/down: a page · enter: into it · q: quit"
+        : p && layout_row(p) >= 0
+            ? "changes are saved as you make them · enter on a keyboard "
+              "row: a list to pick from · esc: back"
+            : "changes are saved as you make them · esc: back";
   }
   ctui_widget_puts_cut(self, comp, 0, 1, s, self->w - 1,
                        g_status_err ? g_sh.style.error_fg : g_sh.style.dim_fg,
@@ -592,9 +711,12 @@ static void enter_page(void) {
 static void form_result(PAGE *p, int what) {
   const CTUI_WM_SETTING *s = &p->def->settings[p->form.focus];
   if (what == CTUI_FORM_CHANGED) {
-    changed(p, p->form.focus);
+    if (!(s->kind == CTUI_WM_SET_SECTION && !p->rows[p->form.focus].value &&
+          section_off_ask(p, p->form.focus))) {
+      changed(p, p->form.focus);
+    }
   } else if (what == CTUI_FORM_PRESSED && s->kind == CTUI_WM_SET_TEXT &&
-             s->check != CTUI_WM_CHECK_NONE) {
+             xkb_check(s->check)) {
     pick_open(p, p->form.focus);
   }
 }
@@ -602,6 +724,10 @@ static void form_result(PAGE *p, int what) {
 static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_KEYPRESS_EVENT_DATA *kp = ev->event_data;
+  if (g_dlg.open) {
+    dlg_result(ctui_dialog_key(&g_dlg, kp));
+    return 1;
+  }
   if (g_pick.open) {
     return pick_key(kp);
   }
@@ -638,6 +764,10 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (g_dlg.open) {
+    dlg_result(ctui_dialog_mouse(&g_dlg, m));
+    return 1;
+  }
   if (g_pick.open) {
     return pick_mouse(m);
   }
@@ -694,6 +824,10 @@ int main(int argc, char **argv) {
     ctui_logf(E_WRN, "[CTUI_WM:SETTINGS] - no xkb rules list: layouts "
                      "unchecked\n");
   }
+
+  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  ctui_wm_settings_screens(doc); /* before the rows: their choices */
+  ctui_wm_json_free(doc);
 
   /* the sidebar: a heading per group, the pages under it */
   int items = 0;
@@ -752,9 +886,10 @@ int main(int argc, char **argv) {
   g_form_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_form_render, form_layout);
   g_pick_table_w = ctui_widget_make(0, 0, 0, 0, &g_pick.table,
                                     ctui_table_render, pick_table_layout);
-  CTUI_WIDGET *widgets[] = {&g_side_w, &g_rule_w, &g_page_w, &g_status_w,
-                            &g_pick_w};
-  if (ctui_app_init(&g_app, widgets, 5, rows, cols) != 0) {
+  g_dlg_w = ctui_widget_make(0, 0, 0, 0, &g_dlg, dlg_render, full_layout);
+  CTUI_WIDGET *widgets[] = {&g_side_w, &g_rule_w,  &g_page_w,
+                            &g_status_w, &g_pick_w, &g_dlg_w};
+  if (ctui_app_init(&g_app, widgets, 6, rows, cols) != 0) {
     ctui_shutdown();
     fprintf(stderr, "ctui-settings: can't set up the app\n");
     return 1;

@@ -19,6 +19,8 @@ typedef enum {
   CTUI_WM_SET_BOOL,    /* a choice: default (unset) / on / off */
   CTUI_WM_SET_WORD,    /* a choice: default (unset) / one of words */
   CTUI_WM_SET_SECTION, /* a toggle: the object at path there ({}) or not */
+  CTUI_WM_SET_SCREEN,  /* a choice: default (unset) / one of the config's
+                          screens (ctui_wm_settings_screens) */
 } CTUI_WM_SET_KIND;
 
 /* what a text row holds, for its hint and its check before a save */
@@ -27,6 +29,7 @@ typedef enum {
   CTUI_WM_CHECK_XKB_LAYOUT,
   CTUI_WM_CHECK_XKB_VARIANT, /* against the page's layout row */
   CTUI_WM_CHECK_XKB_OPTIONS,
+  CTUI_WM_CHECK_RGB, /* "#rrggbb" */
 } CTUI_WM_CHECK;
 
 #define CTUI_WM_SET_DEPTH 4
@@ -45,6 +48,9 @@ typedef struct {
   CTUI_WM_CHECK check; /* TEXT */
   /* disabled while this page row (a SECTION) is off; 0 = never */
   int needs;
+  /* only while the object holding it is in the config: a setting of a
+   * service (its "screen") mustn't switch the service on */
+  int inside;
 } CTUI_WM_SETTING;
 
 typedef struct {
@@ -62,6 +68,10 @@ typedef struct {
 extern const CTUI_WM_SETTINGS_PAGE ctui_wm_settings_pages[];
 extern const int ctui_wm_settings_page_count;
 
+/* the SCREEN rows' choices from now on: doc's "screens" (the rows made
+ * before keep theirs) */
+void ctui_wm_settings_screens(const CTUI_WM_JSON *doc);
+
 /* an entry's buffer per text row */
 #define CTUI_WM_SET_TEXT_CAP 256
 
@@ -75,6 +85,19 @@ void ctui_wm_settings_rows(const CTUI_WM_SETTING *s, int n,
 /* row shows s's value in doc (the parsed config) */
 void ctui_wm_settings_show(const CTUI_WM_JSON *doc, const CTUI_WM_SETTING *s,
                            CTUI_FORM_ROW *row);
+
+/* 0 if s is `inside` and the object holding it isn't in doc; else 1 */
+int ctui_wm_settings_there(const CTUI_WM_JSON *doc, const CTUI_WM_SETTING *s);
+
+/* how many members the object at s's path has in doc (a SECTION's: what
+ * turning it off takes with it); 0 if it isn't there */
+int ctui_wm_settings_members(const CTUI_WM_JSON *doc,
+                             const CTUI_WM_SETTING *s);
+
+/* a text row's own check (CTUI_WM_CHECK_RGB; the xkb ones are the app's):
+ * 0, or -1 with the problem in out */
+int ctui_wm_settings_check(const CTUI_WM_SETTING *s, const char *text,
+                           char *out, size_t cap);
 
 /* row's value for the config: 1 with it in out (a string points into the
  * row's entry), or 0 = unset (the key goes) */

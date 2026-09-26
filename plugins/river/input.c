@@ -1,4 +1,4 @@
-/* memfd_create(), strdup(): not C11 */
+/* memfd_create(): not C11 */
 #define _GNU_SOURCE
 
 #include "input.h"
@@ -21,212 +21,6 @@
  * keyboard gets back when a reload drops "repeat_rate"/"repeat_delay" */
 #define RIVER_REPEAT_RATE 40
 #define RIVER_REPEAT_DELAY 400
-
-/* --- the config --- */
-
-typedef struct {
-  const char *name;
-  unsigned val;
-} WORD;
-
-static const WORD PROFILES[] = {{"flat", 1}, {"adaptive", 2}, {NULL, 0}};
-static const WORD SCROLL_METHODS[] = {
-    {"none", 0}, {"two_finger", 1}, {"edge", 2}, {"on_button_down", 4},
-    {NULL, 0}};
-static const WORD BUTTON_MAPS[] = {{"lrm", 0}, {"lmr", 1}, {NULL, 0}};
-static const WORD DRAG_LOCKS[] = {{"timeout", 1}, {"sticky", 2}, {NULL, 0}};
-static const WORD CLICK_METHODS[] = {
-    {"none", 0}, {"button_areas", 1}, {"clickfinger", 2}, {NULL, 0}};
-static const WORD EVENTS[] = {{"enabled", 0},
-                              {"disabled", 1},
-                              {"disabled_on_external_mouse", 2},
-                              {NULL, 0}};
-
-typedef enum { K_BOOL, K_WORD, K_NUM } KIND;
-
-static const struct {
-  const char *key;
-  KIND kind;
-  const WORD *words; /* K_WORD's names; for DRAG_LOCK a bool works too */
-  double lo, hi;     /* K_NUM's range */
-} SETTINGS[CTUI_WM_RWM_IN_COUNT] = {
-    [CTUI_WM_RWM_IN_ACCEL_PROFILE] = {"accel_profile", K_WORD, PROFILES, 0, 0},
-    [CTUI_WM_RWM_IN_ACCEL_SPEED] = {"accel_speed", K_NUM, NULL, -1, 1},
-    [CTUI_WM_RWM_IN_NATURAL_SCROLL] = {"natural_scroll", K_BOOL, NULL, 0, 0},
-    [CTUI_WM_RWM_IN_LEFT_HANDED] = {"left_handed", K_BOOL, NULL, 0, 0},
-    [CTUI_WM_RWM_IN_MIDDLE_EMULATION] = {"middle_emulation", K_BOOL, NULL, 0,
-                                         0},
-    [CTUI_WM_RWM_IN_SCROLL_METHOD] = {"scroll_method", K_WORD, SCROLL_METHODS,
-                                      0, 0},
-    [CTUI_WM_RWM_IN_SCROLL_BUTTON] = {"scroll_button", K_NUM, NULL, 0, 0x2ff},
-    [CTUI_WM_RWM_IN_TAP] = {"tap", K_BOOL, NULL, 0, 0},
-    [CTUI_WM_RWM_IN_TAP_BUTTON_MAP] = {"tap_button_map", K_WORD, BUTTON_MAPS, 0,
-                                       0},
-    [CTUI_WM_RWM_IN_DRAG] = {"drag", K_BOOL, NULL, 0, 0},
-    [CTUI_WM_RWM_IN_DRAG_LOCK] = {"drag_lock", K_WORD, DRAG_LOCKS, 0, 0},
-    [CTUI_WM_RWM_IN_CLICK_METHOD] = {"click_method", K_WORD, CLICK_METHODS, 0,
-                                     0},
-    [CTUI_WM_RWM_IN_DWT] = {"dwt", K_BOOL, NULL, 0, 0},
-    [CTUI_WM_RWM_IN_DWTP] = {"dwtp", K_BOOL, NULL, 0, 0},
-    [CTUI_WM_RWM_IN_EVENTS] = {"events", K_WORD, EVENTS, 0, 0},
-    [CTUI_WM_RWM_IN_SCROLL_FACTOR] = {"scroll_factor", K_NUM, NULL, 0.01, 100},
-};
-
-static int load_pointer(const CTUI_WM_JSON *o, const char *what,
-                        CTUI_WM_RWM_POINTER *out, char *err, size_t err_cap) {
-  if (!o) {
-    return 0;
-  }
-  if (o->type != CTUI_WM_JSON_OBJECT) {
-    snprintf(err, err_cap, "\"wm\" \"%s\" must be an object", what);
-    return -1;
-  }
-  for (int k = 0; k < o->count; k++) {
-    const CTUI_WM_JSON *v = &o->items[k];
-    int i = 0;
-    while (i < CTUI_WM_RWM_IN_COUNT && strcmp(SETTINGS[i].key, o->keys[k]) != 0) {
-      i++;
-    }
-    if (i == CTUI_WM_RWM_IN_COUNT) {
-      snprintf(err, err_cap, "\"wm\" \"%s\": unknown key \"%s\"", what,
-               o->keys[k]);
-      return -1;
-    }
-    int ok = 0;
-    if (SETTINGS[i].kind == K_BOOL || (i == CTUI_WM_RWM_IN_DRAG_LOCK &&
-                                       v->type == CTUI_WM_JSON_BOOL)) {
-      ok = v->type == CTUI_WM_JSON_BOOL;
-      out->val[i] = v->boolean ? 1 : 0;
-    } else if (SETTINGS[i].kind == K_NUM) {
-      ok = v->type == CTUI_WM_JSON_NUMBER && v->number >= SETTINGS[i].lo &&
-           v->number <= SETTINGS[i].hi;
-      out->val[i] = v->number;
-    } else if (v->type == CTUI_WM_JSON_STRING) {
-      for (const WORD *w = SETTINGS[i].words; w->name && !ok; w++) {
-        if (strcmp(w->name, v->string) == 0) {
-          ok = 1;
-          out->val[i] = w->val;
-        }
-      }
-    }
-    if (!ok) {
-      char words[160] = "";
-      for (const WORD *w = SETTINGS[i].words; w && w->name; w++) {
-        size_t n = strlen(words);
-        snprintf(words + n, sizeof words - n, "%s\"%s\"", n ? ", " : "",
-                 w->name);
-      }
-      if (SETTINGS[i].kind == K_BOOL) {
-        snprintf(err, err_cap, "\"wm\" \"%s\" \"%s\" must be true or false",
-                 what, o->keys[k]);
-      } else if (SETTINGS[i].kind == K_NUM) {
-        snprintf(err, err_cap, "\"wm\" \"%s\" \"%s\" must be a number from %g "
-                 "to %g", what, o->keys[k], SETTINGS[i].lo, SETTINGS[i].hi);
-      } else {
-        snprintf(err, err_cap, "\"wm\" \"%s\" \"%s\" must be one of %s", what,
-                 o->keys[k], words);
-      }
-      return -1;
-    }
-    out->has[i] = 1;
-  }
-  return 0;
-}
-
-int ctui_wm_rwm_input_load(const CTUI_WM_JSON *wm, CTUI_WM_RWM_INPUT *out,
-                           char *err, size_t err_cap) {
-  memset(out, 0, sizeof *out);
-  out->repeat_rate = out->repeat_delay = -1;
-  const CTUI_WM_JSON *kb = wm ? ctui_wm_json_get(wm, "keyboard") : NULL;
-  if (kb && kb->type != CTUI_WM_JSON_OBJECT) {
-    snprintf(err, err_cap, "\"wm\" \"keyboard\" must be an object");
-    return -1;
-  }
-  static const char *const NAMES[] = {"rules", "model", "layout", "variant",
-                                      "options"};
-  const char **fields[] = {&out->rules, &out->model, &out->layout,
-                           &out->variant, &out->options};
-  for (int k = 0; kb && k < kb->count; k++) {
-    const CTUI_WM_JSON *v = &kb->items[k];
-    size_t i = 0;
-    while (i < sizeof NAMES / sizeof *NAMES && strcmp(NAMES[i], kb->keys[k]) != 0) {
-      i++;
-    }
-    if (i < sizeof NAMES / sizeof *NAMES) {
-      if (v->type != CTUI_WM_JSON_STRING) {
-        snprintf(err, err_cap, "\"wm\" \"keyboard\" \"%s\" must be a string",
-                 kb->keys[k]);
-        return -1;
-      }
-      *fields[i] = v->string;
-      out->has_keymap = 1;
-      continue;
-    }
-    int *rep = strcmp(kb->keys[k], "repeat_rate") == 0    ? &out->repeat_rate
-               : strcmp(kb->keys[k], "repeat_delay") == 0 ? &out->repeat_delay
-                                                          : NULL;
-    if (!rep) {
-      snprintf(err, err_cap, "\"wm\" \"keyboard\": unknown key \"%s\"",
-               kb->keys[k]);
-      return -1;
-    }
-    *rep = ctui_wm_json_int(v, -1);
-    if (v->type != CTUI_WM_JSON_NUMBER || *rep != v->number || *rep < 0 ||
-        *rep > 10000) {
-      snprintf(err, err_cap, "\"wm\" \"keyboard\" \"%s\" must be a whole "
-               "number from 0 to 10000", kb->keys[k]);
-      return -1;
-    }
-  }
-  if (out->has_keymap) {
-    char *km = ctui_wm_rwm_input_keymap(out);
-    if (!km) {
-      snprintf(err, err_cap, "\"wm\" \"keyboard\": xkb has no keymap for "
-               "layout \"%s\" variant \"%s\" options \"%s\"",
-               out->layout ? out->layout : "", out->variant ? out->variant : "",
-               out->options ? out->options : "");
-      return -1;
-    }
-    free(km);
-  }
-  if (load_pointer(wm ? ctui_wm_json_get(wm, "pointer") : NULL, "pointer",
-                   &out->pointer, err, err_cap) != 0 ||
-      load_pointer(wm ? ctui_wm_json_get(wm, "touchpad") : NULL, "touchpad",
-                   &out->touchpad, err, err_cap) != 0) {
-    return -1;
-  }
-  return 0;
-}
-
-int ctui_wm_rwm_input_value(const CTUI_WM_RWM_INPUT *in, int touchpad,
-                            CTUI_WM_RWM_IN i, double *val) {
-  const CTUI_WM_RWM_POINTER *p =
-      touchpad && in->touchpad.has[i] ? &in->touchpad : &in->pointer;
-  if (!p->has[i]) {
-    return 0;
-  }
-  *val = p->val[i];
-  return 1;
-}
-
-char *ctui_wm_rwm_input_keymap(const CTUI_WM_RWM_INPUT *in) {
-  struct xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-  if (!ctx) {
-    return NULL;
-  }
-  /* a keymap that doesn't compile is reported by the caller */
-  xkb_context_set_log_level(ctx, XKB_LOG_LEVEL_CRITICAL);
-  /* NULL names take XKB_DEFAULT_* from the environment */
-  struct xkb_rule_names names = {in->rules, in->model, in->layout,
-                                 in->variant, in->options};
-  struct xkb_keymap *km =
-      xkb_keymap_new_from_names(ctx, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
-  char *text = km ? xkb_keymap_get_as_string(km, XKB_KEYMAP_FORMAT_TEXT_V1)
-                  : NULL;
-  xkb_keymap_unref(km);
-  xkb_context_unref(ctx);
-  return text;
-}
 
 /* --- against river --- */
 
@@ -449,7 +243,7 @@ static void ldev_apply(LDEV *l) {
     if (!ldev_supports(l, i, (unsigned)v)) {
       if (given) {
         ctui_logf(E_DBG, "[CTUI_WM:INPUT] - %s: no %s\n", name,
-                  SETTINGS[i].key);
+                  ctui_wm_rwm_input_key(i));
       }
       continue;
     }
@@ -459,13 +253,13 @@ static void ldev_apply(LDEV *l) {
     struct river_libinput_result_v1 *res = NULL;
     ldev_send(l, i, v, &res);
     if (res) {
-      /* SETTINGS' key outlives the result: a string constant */
+      /* the key's name outlives the result: a string constant */
       river_libinput_result_v1_add_listener(res, &RESULT,
-                                            (void *)SETTINGS[i].key);
+                                            (void *)ctui_wm_rwm_input_key(i));
     }
     l->cur[i] = v;
     l->has_cur[i] = 1;
-    ctui_logf(E_INF, "[CTUI_WM:INPUT] - %s: %s %g\n", name, SETTINGS[i].key, v);
+    ctui_logf(E_INF, "[CTUI_WM:INPUT] - %s: %s %g\n", name, ctui_wm_rwm_input_key(i), v);
   }
   if (d) {
     d->touchpad = touchpad;

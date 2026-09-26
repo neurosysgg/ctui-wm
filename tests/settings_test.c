@@ -8,6 +8,7 @@
 
 #include "config.h"
 #include "input.h" /* plugins/river's */
+#include "rules.h"
 #include "jsonedit.h"
 
 #include "ctui.h"
@@ -20,10 +21,14 @@
 
 #define MAX 64
 
-static const char *BASE = "{\n"
-                          "  // a screen, so the config loads\n"
-                          "  \"screens\": { \"DP-1\": { \"zones\": {} } },\n"
-                          "}\n";
+static const char *BASE =
+    "{\n"
+    "  // a screen, so the config loads\n"
+    "  \"screens\": { \"DP-1\": { \"zones\": {} } },\n"
+    "  // the services whose settings are `inside` them\n"
+    "  \"notifications\": {}, \"launcher\": {}, \"clipboard\": {},\n"
+    "  \"osd\": {}, \"agents\": {},\n"
+    "}\n";
 
 typedef struct {
   CTUI_FORM_ROW rows[MAX];
@@ -51,12 +56,11 @@ static int loads(const char *text, char *err, size_t cap) {
   if (!cfg) {
     return 0;
   }
+  /* the window manager's whole check (the input settings' included) */
+  CTUI_WM_RWM_RULES r;
+  int ok = ctui_wm_rwm_rules_load(cfg, &r, err, cap) == 0;
+  ctui_wm_rwm_rules_free(&r);
   ctui_wm_config_free(cfg);
-  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, err, cap);
-  CTUI_WM_RWM_INPUT in;
-  int ok = doc && ctui_wm_rwm_input_load(ctui_wm_json_get(doc, "wm"), &in,
-                                         err, cap) == 0;
-  ctui_wm_json_free(doc);
   return ok;
 }
 
@@ -65,6 +69,9 @@ static int loads(const char *text, char *err, size_t cap) {
 static void test_every_value(void) {
   int all_ok = 1, cases = 0;
   char err[256] = "";
+  CTUI_WM_JSON *base = ctui_wm_json_parse(BASE, NULL, 0);
+  ctui_wm_settings_screens(base); /* the SCREEN rows: DP-1 */
+  ctui_wm_json_free(base);
   for (int k = 0; k < ctui_wm_settings_page_count; k++) {
     const CTUI_WM_SETTINGS_PAGE *pg = &ctui_wm_settings_pages[k];
     ROWS r;
@@ -87,7 +94,8 @@ static void test_every_value(void) {
                            o->check == CTUI_WM_CHECK_XKB_LAYOUT ? "us,de"
                            : o->check == CTUI_WM_CHECK_XKB_VARIANT
                                ? ",nodeadkeys"
-                               : "caps:escape");
+                           : o->check == CTUI_WM_CHECK_RGB ? "#5e81ac"
+                                                           : "caps:escape");
           } else if (o->kind == CTUI_WM_SET_NUMBER) {
             orow->value = o->unset == o->min ? o->max : o->min;
           } else if (orow->kind == CTUI_FORM_CHOICE) {
@@ -126,8 +134,10 @@ static void test_pages(void) {
     titled &= pg->group && pg->title && pg->about;
     for (int i = 0; i < pg->count; i++) {
       const CTUI_WM_SETTING *s = &pg->settings[i];
-      /* a row needing a section: the section is an earlier row */
-      titled &= s->needs <= i &&
+      /* a row needing a section: the section is an earlier row; one
+       * inside an object: one below the top */
+      titled &= (!s->inside || (s->path[0] && s->path[1])) &&
+                s->needs <= i &&
                 (!s->needs ||
                  pg->settings[s->needs - 1].kind == CTUI_WM_SET_SECTION);
     }
@@ -265,6 +275,76 @@ static void test_round_trip(void) {
   ctui_wm_json_free(doc);
 }
 
+/* the ctui-wm pages' kinds: screens to pick from, colours checked, a
+ * service's settings never switching it on, what turning one off takes */
+static void test_desktop(void) {
+  const char *text = "{\n"
+                     "  \"screens\": { \"DP-1\": {}, \"HDMI-A-1\": {} },\n"
+                     "  \"launcher\": { \"screen\": \"HDMI-A-1\", "
+                     "\"pinned\": [\"a\"] },\n"
+                     "}\n";
+  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  ctui_wm_settings_screens(doc);
+  int popups = -1, services = -1;
+  for (int k = 0; k < ctui_wm_settings_page_count; k++) {
+    const char *t = ctui_wm_settings_pages[k].title;
+    popups = strcmp(t, "Popups") == 0 ? k : popups;
+    services = strcmp(t, "Services") == 0 ? k : services;
+  }
+  CTUI_TEST_ASSERT(popups >= 0 && services >= 0,
+                   "the popups and services pages are there");
+  const CTUI_WM_SETTINGS_PAGE *pg = &ctui_wm_settings_pages[popups];
+  ROWS r;
+  ctui_wm_settings_rows(pg->settings, pg->count, r.rows, r.entries, r.texts);
+  int launcher = -1, notif = -1, color = -1;
+  for (int i = 0; i < pg->count; i++) {
+    ctui_wm_settings_show(doc, &pg->settings[i], &r.rows[i]);
+    const char *l = pg->settings[i].label;
+    launcher = strcmp(l, "Launcher") == 0 ? i : launcher;
+    notif = strcmp(l, "Notifications") == 0 ? i : notif;
+    color = strcmp(l, "Its colour") == 0 ? i : color;
+  }
+  CTUI_TEST_ASSERT(r.rows[launcher].option_count == 3 &&
+                       strcmp(r.rows[launcher].options[2], "HDMI-A-1") == 0 &&
+                       r.rows[launcher].value == 2,
+                   "a screen row: default and the config's screens, the "
+                   "one set shown");
+  CTUI_TEST_ASSERT(ctui_wm_settings_there(doc, &pg->settings[launcher]) &&
+                       !ctui_wm_settings_there(doc, &pg->settings[notif]) &&
+                       ctui_wm_settings_there(doc, &pg->settings[color]),
+                   "a service's row is there only with the service");
+  memset(r.dirty, 0, sizeof r.dirty);
+  r.rows[launcher].value = 1;
+  r.rows[notif].value = 1;
+  r.dirty[launcher] = r.dirty[notif] = 1;
+  char err[256];
+  char *out = ctui_wm_settings_write(text, pg->settings, r.rows, r.dirty,
+                                     pg->count, err, sizeof err);
+  CTUI_TEST_ASSERT(out && strstr(out, "\"screen\": \"DP-1\"") &&
+                       !strstr(out, "notifications"),
+                   "written into its service, never switching one on");
+  free(out);
+  char why[128];
+  CTUI_TEST_ASSERT(ctui_wm_settings_check(&pg->settings[color], "#5E81ac",
+                                          why, sizeof why) == 0 &&
+                       ctui_wm_settings_check(&pg->settings[color], "#5e81a",
+                                              why, sizeof why) == -1 &&
+                       ctui_wm_settings_check(&pg->settings[color], "blue",
+                                              why, sizeof why) == -1,
+                   "colours are #rrggbb");
+  const CTUI_WM_SETTINGS_PAGE *sv = &ctui_wm_settings_pages[services];
+  int members = -1;
+  for (int i = 0; i < sv->count; i++) {
+    if (sv->settings[i].path[0] &&
+        strcmp(sv->settings[i].path[0], "launcher") == 0) {
+      members = ctui_wm_settings_members(doc, &sv->settings[i]);
+    }
+  }
+  CTUI_TEST_ASSERT(members == 2, "turning the launcher off would take its "
+                                 "2 settings");
+  ctui_wm_json_free(doc);
+}
+
 static void test_xkb(void) {
   char path[] = "/tmp/settings-xkb-XXXXXX";
   int fd = mkstemp(path);
@@ -341,6 +421,7 @@ int main(void) {
   test_pages();
   test_every_value();
   test_round_trip();
+  test_desktop();
   test_xkb();
   ctui_log_shutdown();
   return ctui_test_summary();

@@ -65,6 +65,9 @@ int ctui_wm_rwm_input_load(const CTUI_WM_JSON *wm, CTUI_WM_RWM_INPUT *out,
 int ctui_wm_rwm_input_value(const CTUI_WM_RWM_INPUT *in, int touchpad,
                             CTUI_WM_RWM_IN i, double *val);
 
+/* setting i's config key ("accel_speed"): a string constant */
+const char *ctui_wm_rwm_input_key(CTUI_WM_RWM_IN i);
+
 /* the keymap in's names give, as xkbcommon's text (v1); NULL if it
  * doesn't compile. free() it */
 char *ctui_wm_rwm_input_keymap(const CTUI_WM_RWM_INPUT *in);

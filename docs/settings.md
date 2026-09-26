@@ -14,8 +14,10 @@ change the file is saved (the old one kept as `config.json.bak`) and the
 running ctui-wm reloads it; the status line says so. Without a running
 ctui-wm the file is still saved, and read at its next start.
 
-Before a save the new file is checked the way ctui-wm will check it; a
-file it would refuse isn't written. A setting that doesn't check out (a
+Before a save the new file is checked the way ctui-wm will check it, and
+its `"wm"` section the way the window manager will (it would drop the
+whole section over one bad key, every binding back to its default); a
+file either would refuse isn't written. A setting that doesn't check out (a
 keyboard layout half typed) waits, marked `✗` with the reason, while
 the rest are saved. Quitting saves whatever is still waiting; a setting
 that still doesn't check out is left unsaved, and the status line's
@@ -34,7 +36,7 @@ Choosing "default" again removes the key from the file.
 | Esc | back to the sidebar |
 | ← → | change a choice or a slider |
 | Home, End | a slider's ends |
-| Space, Enter | switch a toggle |
+| Space, Enter | switch a toggle (turning off a section that has settings in it asks first) |
 | Enter | on the keyboard's layout, variant or options: a list to pick from |
 | `q`, Ctrl+C | quit (from the sidebar) |
 
@@ -75,6 +77,43 @@ drag, drag lock), the click and scroll method, disabling it while you
 type or use the trackpoint, turning it off (or off while a mouse is
 plugged in), and its own motion settings.
 
+### Window manager
+
+The window manager's looks under river (`"wm"`): title bars on windows
+that draw none, the border's width, the gap around a window filling its
+area, the focused and the other windows' colour (`#rrggbb`, their border
+and title bar), the command a Super+middle drag opens (empty: kitty; to
+turn it off, `"sweep": ""` by hand), and how long an Alt+Tab lasts
+before its list shows.
+
+### Services
+
+What ctui-wm does for the desktop, a toggle per section: the
+notification server, the tray, media players, volume, network, battery,
+Bluetooth, drives, the clipboard history, the launcher and the
+on-screen display (see [the config](config.md) for each). On = the
+section is there (`"media": {}`), off = it goes, **with the settings in
+it**: turning one off that has any (the launcher's pinned apps) asks
+first. The window list (`"windows"`) isn't here: under river it is the
+window manager. Then ctui-files as the file manager and the file chooser,
+and the three agents (network passwords, Bluetooth pairing, polkit),
+which under KDE its own do.
+
+### Popups
+
+The frame around every popup (on or off, its colour, rounded corners),
+which screen each popup shows on (the config's screens; "default" = the
+first with a zone running), and how long notifications (when the app
+doesn't say; 0 = until dismissed) and the on-screen display stay. A
+service's settings are greyed out while it's off on the Services page:
+choosing its screen doesn't switch it on.
+
+### App colours
+
+The colours of ctui-wm's apps (Files, Settings, Virtual Machines), the
+config's `"apps"`: names of the kitty theme's colours. Settings shows a
+change at once; the other apps when they next start.
+
 ### Idle & lock
 
 What an idle session does, the config's `"idle"`: **When idle** turns it
@@ -87,8 +126,7 @@ powerdevil does this instead.
 
 ## Not yet
 
-The ctui-wm pages (screens and zones, the widgets in a zone, keys,
-window rules, popups), displays, sound, network, Bluetooth, the
+Keys, window rules, screens and zones and the widgets in a zone, displays, sound, network, Bluetooth, the
 system's (power profile, default apps, autostart, date and time) and
 appearance come in the next steps. Meanwhile: the config by hand
 ([the config](config.md)), and `nmtui`, `wiremix` or `pavucontrol`,
