@@ -1,0 +1,27 @@
+egl-wayland2 1.0.2 (and master as of 2026-07): with explicit sync, the
+wl_buffer::release events pile up on the swapchain's private queue, one
+per presented frame (~220 bytes each). docs/resources.md "NVIDIA: a leak
+per frame". Apply with `patch -p0` in an egl-wayland2 checkout.
+
+diff --git src/wayland/wayland-swapchain.c src/wayland/wayland-swapchain.c
+index ee6f7b6..6ea0079 100644
+--- src/wayland/wayland-swapchain.c
++++ src/wayland/wayland-swapchain.c
+@@ -509,6 +509,17 @@ static int CheckBufferReleaseExplicit(WlDisplayInstance *inst, WlSwapChain *swap
+     uint32_t first;
+     int ret, err;
+ 
++    /*
++     * With explicit sync we don't listen for wl_buffer::release, but the
++     * compositor still sends it, and libwayland-client queues it on
++     * swapchain->queue. Dispatch that queue so those events get discarded
++     * instead of piling up, one per presented frame.
++     */
++    if (wl_display_dispatch_queue_pending(inst->wdpy, swapchain->queue) < 0)
++    {
++        return -1;
++    }
++
+     count = 0;
+     glvnd_list_for_each_entry(buffer, &swapchain->present_buffers, entry)
+     {

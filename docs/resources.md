@@ -341,6 +341,20 @@ neither egl-wayland 1.1.22 nor Mesa leaks. It was measured in a headless
 sway at 60 frames a second (driver 615.71.09, egl-wayland2 1.0.2; the
 same rate per frame as [NVIDIA's forum report][nvleak] on 610.43.02).
 
+The cause (heaptrack, confirmed with egl-wayland2 built from source):
+each presented buffer is a `wl_buffer` created on the swapchain's own
+event queue. The compositor sends `wl_buffer.release` for it; the
+application's event loop reads the event off the socket and
+libwayland-client parks it on that queue, where it stays, because
+egl-wayland2 only dispatches that queue on the implicit-sync path
+(with explicit sync it waits on the release timeline point instead
+and listens for no release). One queued event per frame, ~220 bytes.
+Dispatching the queue in the explicit path too
+(`contrib/nvidia/egl-wayland2-release-queue.patch`, one call) keeps
+the heap flat: 11 MB after 4 minutes at 60 frames a second, against
+11 -> 14 MB for both the packaged library and an unpatched build.
+Upstream master (July 2026) has the same code.
+
 `__NV_DISABLE_EXPLICIT_SYNC=1` stops it (implicit sync, as before
 explicit sync existed). ctui-wm sets it for the kitties it starts, and
 for their children; `contrib/ctui-wm-start` passes it on. For browsers

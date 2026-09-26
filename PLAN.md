@@ -1632,6 +1632,21 @@ session 45 swept the open points (see "Session 45: open-points sweep").
 
 ### Session history (newest first)
 
+Session 53 (2026-09-26): the egl-wayland2 leak's root cause. heaptrack
+on a kitten panel in a headless sway (explicit sync, 60 frames/s,
+symbols from debuginfod.archlinux.org): the growth is `wl_closure`s
+queued by kitty's `wl_display_read_events` and never dispatched, one
+per frame: `wl_buffer.release` on the swapchain's private queue, which
+egl-wayland2 1.0.2 dispatches only on the implicit-sync path
+(`CheckBufferReleaseImplicit`). A one-call fix
+(`contrib/nvidia/egl-wayland2-release-queue.patch`) built from source
+and loaded through `__EGL_EXTERNAL_PLATFORM_CONFIG_FILENAMES` keeps the
+heap flat (docs/resources.md "NVIDIA: a leak per frame"). Upstream
+master has the same code; reporting it (issue/PR at
+NVIDIA/egl-wayland2) is the user's call. The session-wide
+`__NV_DISABLE_EXPLICIT_SYNC=1` is live after the relogin (river, both
+kitties, Zen checked).
+
 Session 52 (2026-09-26): HOST.md stage 5's kitty tuning: nothing to
 win (the VM kittys' anonymous memory is allocator heaps, ±15 MB from
 boot to boot; HOST.md "kitty tuning"); `tools/vmhost/run` got
