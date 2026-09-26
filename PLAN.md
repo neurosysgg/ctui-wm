@@ -1749,13 +1749,16 @@ lifecycle and stats, more for snapshots and the form.
 
 ## Handoff: next session
 
-State as of 2026-09-26, session 54: **phases 0-10 are done** (11 is a study, stages 0-4; 12 is planned); ctui-wm is
+State as of 2026-09-26, session 55: **phases 0-10 are done** (11 is a study, stages 0-4; 12 is planned); ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet. What's left is polish, listed under "Open" below;
 session 45 swept the open points (see "Session 45: open-points sweep").
 
 **Next: phase 12** (planned session 54): step 1, polish, then the
-built-in apps; see "Phase 12: a full desktop in TUI".
+built-in apps; see "Phase 12: a full desktop in TUI". Session 55 did
+step 1's first two items (keyboard/pointer config, the window menu on
+any window; installed and confirmed by the user); **next is step 1's
+X11 frames item**, then the first-seat question, then terminal zones.
 
 **Waiting on the user**:
 - ~~pam-greetd install~~ done (session 46: installed, relogin, `gh auth
@@ -1825,6 +1828,7 @@ title bar too. Verified in a headless river with a fake hub socket
 (scratch virtual-pointer tool + wtype for Super/Alt): click -> menu at
 the click point, window still tiled; drag -200,-100 -> 1080x620 float,
 no menu; alt+f3 at the pointer / at the middle; fullscreen click.
+Committed 413a0e8; the user installed, reloaded and confirmed both.
 
 Session 54 (2026-09-26): the user installed the fork's package
 (`egl-wayland2 1.0.2.r16.g37fbaa5-1`) and relogged; river and both
