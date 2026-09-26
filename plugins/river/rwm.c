@@ -4,6 +4,7 @@
 #include "rwm.h"
 
 #include "frame.h"
+#include "input.h"
 #include "json.h"
 #include "memory.h"
 #include "rules.h"
@@ -196,6 +197,7 @@ struct RWM {
   CTUI_WM_RWM_MEMORY memory;
   char *mem_saved; /* the file's text as last written */
   CTUI_WM_RWM_FRAMES *frames; /* NULL: no font */
+  CTUI_WM_RWM_INPUTS *inputs;  /* NULL: out of memory */
 };
 
 /* in the WM's cwd, its state dir */
@@ -2202,6 +2204,9 @@ static void reg_global(void *d, struct wl_registry *reg, uint32_t name,
   if (r->frames) {
     ctui_wm_rwm_frames_global(r->frames, reg, name, iface, version);
   }
+  if (r->inputs) {
+    ctui_wm_rwm_inputs_global(r->inputs, reg, name, iface, version);
+  }
   if (strcmp(iface, river_window_manager_v1_interface.name) == 0 &&
       version >= 4) {
     r->wm = wl_registry_bind(reg, name, &river_window_manager_v1_interface,
@@ -2240,6 +2245,9 @@ static void reload(RWM *r) {
     return;
   }
   /* the keys point into the old config: rebind before it goes */
+  if (r->inputs) {
+    ctui_wm_rwm_inputs_set(r->inputs, &rules.input);
+  }
   ctui_wm_rwm_rules_free(&r->rules);
   r->rules = rules;
   if (r->own_cfg) {
@@ -2286,6 +2294,7 @@ int ctui_wm_rwm_main(const CTUI_WM_CONFIG *cfg, const char *config_path) {
   if (!r->frames) {
     ctui_logf(E_WRN, "[CTUI_WM:RIVER] - no font: windows get no frames\n");
   }
+  r->inputs = ctui_wm_rwm_inputs_new(&r->rules.input);
   r->registry = wl_display_get_registry(r->display);
   wl_registry_add_listener(r->registry, &REGISTRY, r);
   wl_display_roundtrip(r->display);
@@ -2376,6 +2385,7 @@ done:
     r->wins[i]->frame = NULL;
   }
   ctui_wm_rwm_frames_free(r->frames);
+  ctui_wm_rwm_inputs_free(r->inputs);
   wl_display_disconnect(r->display);
   ctui_wm_rwm_rules_free(&r->rules);
   ctui_wm_rwm_mem_clear(&r->memory);

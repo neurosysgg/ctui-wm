@@ -1517,7 +1517,7 @@ self-contained TUI apps for the basics.
   and so on.
 
 **Step 1: polish** (independent of the rest; first):
-- *Keyboard and pointer through river*: river 0.4.8 ships
+- **Done (session 55)** *Keyboard and pointer through river*: river 0.4.8 ships
   `river-xkb-config-v1` and `river-libinput-config-v1`. The WM applies
   `"wm": {"keyboard": {layout, variant, options, model, repeat_rate,
   repeat_delay}, "pointer": {...}, "touchpad": {tap, natural_scroll,
@@ -1774,7 +1774,7 @@ built-in apps; see "Phase 12: a full desktop in TUI".
   `layout_action` might cover some); a zone whose every strip died has
   nobody to repair it (restart the zone). The rest done session 46.
 - River WM leftovers: frames for X11 apps that ask for decorations but
-  draw none; keyboard/libinput settings (env only); only the first seat
+  draw none; only the first seat
   follows hub focus; the window menu can't reach a window without a
   frame (CSD apps without a rule: `ctui-wm window` / keys instead).
 - egl-wayland2: the fork (`contrib/nvidia/egl-wayland2/`) stays until
@@ -1793,6 +1793,25 @@ built-in apps; see "Phase 12: a full desktop in TUI".
   missing `-lm` and `char` typing (see "Still open / parked").
 
 ### Session history (newest first)
+
+Session 55 (2026-09-26): phase 12 step 1, keyboard and pointer through
+river. `plugins/river/input.c`: `"wm"` `"keyboard"` (xkb names, compiled
+in the WM and handed over as a keymap fd; `repeat_rate`/`repeat_delay`),
+`"pointer"` and `"touchpad"` (libinput settings over
+river-libinput-config, touchpad = a device that can tap, over
+`"pointer"`; `scroll_factor` is river's), applied per device when it
+appears and on reload; what the config leaves out goes back to the
+device's default (libinput's `*_default` events, river's repeat 40/400
+from its Keyboard.zig, the environment's keymap). Vendored the three
+protocols. Verified in a river nested in a headless sway (a wtype
+virtual keyboard in sway = a real keyboard for river; river doesn't
+announce virtual devices): clients get `de,us` + `caps:escape` and
+40/222, reload back to 40/400 and the environment's keymap, then dvorak
+with no repeat. **Not verified**: the libinput side and `scroll_factor`
+(needs real devices: the live session after `make install` + reload).
+docs/config.md "Keyboard, mouse, touchpad". Tests 1420/0. Uncommitted,
+not installed. The user's config sets nothing yet (`XKB_DEFAULT_LAYOUT=de`
+from `~/.zprofile` still applies).
 
 Session 54 (2026-09-26): the user installed the fork's package
 (`egl-wayland2 1.0.2.r16.g37fbaa5-1`) and relogged; river and both

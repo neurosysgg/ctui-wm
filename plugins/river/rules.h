@@ -2,6 +2,7 @@
 #define CTUI_WM_RWM_RULES_H
 
 #include "config.h"
+#include "input.h"
 
 #include <stdint.h>
 
@@ -71,6 +72,7 @@ typedef struct {
   uint8_t active[4], inactive[4]; /* RGBA */
   int padding;                   /* px around a window filling its area */
   int frames; /* title bars on windows that leave decorations to the WM */
+  CTUI_WM_RWM_INPUT input; /* "keyboard", "pointer", "touchpad" */
 } CTUI_WM_RWM_RULES;
 
 typedef struct {

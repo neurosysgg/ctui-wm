@@ -771,6 +771,7 @@ by itself; elsewhere it's ignored.
 | `padding` | px | `0` | the gap between a window filling its area and the area's edge (its frame included) |
 | `sweep` | string | `"kitty"` | the command a Super+middle drag opens, in the box the drag sweeps (Plan 9's rio); `""` turns it off |
 | `rules` | list | none | per-app settings, see below |
+| `keyboard`, `pointer`, `touchpad` | object | none | keymap, key repeat, mouse and touchpad settings, see [below](#keyboard-mouse-touchpad) |
 | `switcher` | object | | the Alt+Tab switcher: `delay` (ms a switch lasts before its list shows, default 120: a quick Alt+Tab shows none), its colors `fg`, `bg`, `sel_fg`, `sel_bg` (the selection, default black on cyan), `dim_fg` (minimized windows, blue) |
 
 Keys are `mod+mod+key`: modifiers `super` (or `meta`), `ctrl`, `alt`,
@@ -849,12 +850,60 @@ The window manager's log (`~/.local/state/ctui-wm/wm/ctui.log`, with
 `-v`) names each new window's app id. A rule applies to windows opened
 after a reload.
 
+### Keyboard, mouse, touchpad
+
+river leaves its input devices to the window manager, which sets them
+up from these three objects, at start, on every device plugged in later
+and again on a reload. Whatever they leave out stays river's: the keymap
+from `XKB_DEFAULT_*` in the session's environment, key repeat 40/s after
+400 ms, libinput's defaults per device; a key a reload drops goes back
+to that too.
+
+`keyboard`:
+
+| key | meaning |
+|---|---|
+| `layout`, `variant`, `options`, `model`, `rules` | xkb's names: `"de"`, `"de,us"` (two layouts), `"nodeadkeys"`, `"caps:escape,grp:alt_shift_toggle"`, `"pc105"`, `"evdev"`. What's left out still comes from `XKB_DEFAULT_*`, except that a `layout` given brings no variant along (`""` clears one: `"options": ""`) |
+| `repeat_rate` | key repeats per second, 0 = none |
+| `repeat_delay` | ms before a held key repeats |
+
+`pointer` applies to every mouse, trackball and touchpad; `touchpad`
+to touchpads (devices that can tap) over it. Both take the same keys,
+each set only where the device supports it:
+
+| key | values |
+|---|---|
+| `accel_profile` | `"flat"` (no acceleration), `"adaptive"` |
+| `accel_speed` | -1 (slowest) to 1 |
+| `natural_scroll` | `true`: content follows the fingers |
+| `scroll_factor` | how far a scroll goes, `1` as the device says, `0.5` half |
+| `scroll_method` | `"none"`, `"two_finger"`, `"edge"`, `"on_button_down"` (with `scroll_button`, a button code: 274 = middle) |
+| `left_handed` | swaps the buttons |
+| `middle_emulation` | left+right together is a middle click |
+| `tap`, `tap_button_map` | tap to click; `"lrm"` (1/2/3 fingers: left/right/middle) or `"lmr"` |
+| `drag`, `drag_lock` | tap-and-drag; `false`, `"timeout"` (`true`) or `"sticky"` to keep a drag across lifted fingers |
+| `click_method` | `"button_areas"` (the pad's bottom corners) or `"clickfinger"` (1/2/3 fingers) or `"none"` |
+| `dwt`, `dwtp` | off while typing, while using the trackpoint |
+| `events` | `"enabled"`, `"disabled"`, `"disabled_on_external_mouse"` |
+
+```jsonc
+"wm": {
+  "keyboard": { "layout": "de", "options": "caps:escape", "repeat_rate": 40, "repeat_delay": 250 },
+  "pointer": { "accel_profile": "flat" },
+  "touchpad": { "tap": true, "natural_scroll": true, "accel_profile": "adaptive" },
+},
+```
+
+A bad value refuses the whole `"wm"` section, as a bad key does. The log
+(`wm/ctui.log`) names each device and what it was set to; `-v` also
+says what a device doesn't support.
+
 Where windows go: a new window fills its screen's zone marked
 `"windows": true` (on DP-1 here: the main zone, over the terminal), or
 without one the part of the screen the zones' `reserve` leaves free, on
 the monitor under the pointer. Dialogs and fixed-size windows float
-centered, over their parent. A reload re-reads keys, colors and
-`frames`. Where each window is (screen, zone, floating box, fullscreen)
+centered, over their parent. A reload re-reads keys, colors,
+`frames` and the input settings. Where each window is (screen, zone, floating box, fullscreen)
 is kept in `~/.local/state/ctui-wm/wm/windows.json`, so a restarted
 window manager (an upgrade, a crash) puts them back.
 

@@ -209,6 +209,9 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
     bind(out, DEFAULT_KEYS[i].key, DEFAULT_KEYS[i].action, err, err_cap);
   }
   const CTUI_WM_JSON *wm = cfg ? cfg->wm : NULL;
+  if (ctui_wm_rwm_input_load(wm, &out->input, err, err_cap) != 0) {
+    return -1;
+  }
   if (!wm) {
     return 0;
   }

@@ -66,6 +66,8 @@ LOCK_XML = $(WL_PROTOCOLS)/staging/ext-session-lock/ext-session-lock-v1.xml \
 	$(WL_PROTOCOLS)/stable/viewporter/viewporter.xml
 RIVER_XML = protocols/river-window-management-v1.xml \
 	protocols/river-xkb-bindings-v1.xml protocols/river-layer-shell-v1.xml \
+	protocols/river-input-management-v1.xml protocols/river-xkb-config-v1.xml \
+	protocols/river-libinput-config-v1.xml \
 	$(WL_PROTOCOLS)/staging/single-pixel-buffer/single-pixel-buffer-v1.xml \
 	$(WL_PROTOCOLS)/staging/cursor-shape/cursor-shape-v1.xml \
 	$(WL_PROTOCOLS)/stable/tablet/tablet-v2.xml

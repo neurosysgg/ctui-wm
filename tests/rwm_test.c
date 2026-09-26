@@ -492,6 +492,116 @@ static void test_titlebar(void) {
   ctui_screen_free(s);
 }
 
+/* "wm" "keyboard" / "pointer" / "touchpad" (plugins/river/input.c) */
+static void test_input(void) {
+  char err[512];
+  CTUI_WM_RWM_RULES r;
+  CTUI_TEST_ASSERT(ctui_wm_rwm_rules_load(NULL, &r, err, sizeof err) == 0 &&
+                       !r.input.has_keymap && r.input.repeat_rate == -1 &&
+                       r.input.repeat_delay == -1,
+                   "no config: river's keymap and repeat stay");
+  double v = -5;
+  CTUI_TEST_ASSERT(!ctui_wm_rwm_input_value(&r.input, 1,
+                                            CTUI_WM_RWM_IN_TAP, &v) &&
+                       v == -5,
+                   "and no libinput setting is touched");
+  ctui_wm_rwm_rules_free(&r);
+
+  CTUI_WM_CONFIG *cfg = load(
+      "{\"screens\":{},\"wm\":{"
+      "\"keyboard\":{\"layout\":\"de,us\",\"options\":\"caps:escape\","
+      "\"repeat_rate\":40,\"repeat_delay\":250},"
+      "\"pointer\":{\"accel_profile\":\"flat\",\"accel_speed\":-0.25,"
+      "\"natural_scroll\":false,\"scroll_factor\":1.5},"
+      "\"touchpad\":{\"tap\":true,\"natural_scroll\":true,"
+      "\"click_method\":\"clickfinger\",\"drag_lock\":true,"
+      "\"scroll_method\":\"two_finger\",\"events\":"
+      "\"disabled_on_external_mouse\"}}}",
+      err, sizeof err);
+  CTUI_TEST_ASSERT(cfg != NULL, "a config with input settings loads (%s)",
+                   cfg ? "" : err);
+  int rc = ctui_wm_rwm_rules_load(cfg, &r, err, sizeof err);
+  CTUI_TEST_ASSERT(rc == 0 && r.input.has_keymap &&
+                       strcmp(r.input.layout, "de,us") == 0 &&
+                       strcmp(r.input.options, "caps:escape") == 0 &&
+                       !r.input.variant && r.input.repeat_rate == 40 &&
+                       r.input.repeat_delay == 250,
+                   "keyboard: names and repeat (%s)", rc ? err : "");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_input_value(&r.input, 0,
+                                           CTUI_WM_RWM_IN_ACCEL_PROFILE, &v) &&
+                       v == 1,
+                   "\"flat\" is the protocol's 1");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_input_value(&r.input, 0,
+                                           CTUI_WM_RWM_IN_ACCEL_SPEED, &v) &&
+                       v == -0.25,
+                   "accel_speed as given");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_input_value(&r.input, 0,
+                                           CTUI_WM_RWM_IN_NATURAL_SCROLL, &v) &&
+                       v == 0 &&
+                       ctui_wm_rwm_input_value(&r.input, 1,
+                                               CTUI_WM_RWM_IN_NATURAL_SCROLL,
+                                               &v) &&
+                       v == 1,
+                   "a mouse scrolls the classic way, the touchpad naturally");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_input_value(&r.input, 1,
+                                           CTUI_WM_RWM_IN_ACCEL_PROFILE, &v) &&
+                       v == 1,
+                   "the touchpad falls back to \"pointer\" where it's silent");
+  CTUI_TEST_ASSERT(!ctui_wm_rwm_input_value(&r.input, 0, CTUI_WM_RWM_IN_TAP,
+                                            &v),
+                   "a mouse gets no touchpad settings");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_input_value(&r.input, 1, CTUI_WM_RWM_IN_TAP,
+                                           &v) && v == 1 &&
+                       ctui_wm_rwm_input_value(&r.input, 1,
+                                               CTUI_WM_RWM_IN_CLICK_METHOD,
+                                               &v) && v == 2 &&
+                       ctui_wm_rwm_input_value(&r.input, 1,
+                                               CTUI_WM_RWM_IN_DRAG_LOCK,
+                                               &v) && v == 1 &&
+                       ctui_wm_rwm_input_value(&r.input, 1,
+                                               CTUI_WM_RWM_IN_EVENTS, &v) &&
+                       v == 2,
+                   "touchpad words -> protocol values (drag_lock true = "
+                   "timeout)");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_input_value(&r.input, 1,
+                                           CTUI_WM_RWM_IN_SCROLL_FACTOR, &v) &&
+                       v == 1.5,
+                   "scroll_factor is river's, for both");
+  char *km = ctui_wm_rwm_input_keymap(&r.input);
+  CTUI_TEST_ASSERT(km && strstr(km, "xkb_keymap") && strstr(km, "German") && strstr(km, "English"),
+                   "the keymap compiles, with both layouts");
+  free(km);
+  ctui_wm_rwm_rules_free(&r);
+  ctui_wm_config_free(cfg);
+
+  static const struct {
+    const char *wm, *why;
+  } BAD[] = {
+      {"{\"keyboard\":{\"layout\":\"no-such-layout\"}}", "no keymap"},
+      {"{\"keyboard\":{\"layout\":1}}", "must be a string"},
+      {"{\"keyboard\":{\"repeat_rate\":-1}}", "whole number"},
+      {"{\"keyboard\":{\"repeat_rate\":2.5}}", "whole number"},
+      {"{\"keyboard\":{\"lyout\":\"de\"}}", "unknown key \"lyout\""},
+      {"{\"keyboard\":[]}", "must be an object"},
+      {"{\"pointer\":{\"accel_profile\":\"fast\"}}", "\"flat\", \"adaptive\""},
+      {"{\"pointer\":{\"accel_speed\":2}}", "from -1 to 1"},
+      {"{\"pointer\":{\"natural_scroll\":\"yes\"}}", "true or false"},
+      {"{\"touchpad\":{\"tapp\":true}}", "unknown key \"tapp\""},
+      {"{\"touchpad\":{\"scroll_factor\":0}}", "from 0.01"},
+  };
+  for (size_t i = 0; i < sizeof BAD / sizeof *BAD; i++) {
+    char json[256];
+    snprintf(json, sizeof json, "{\"screens\":{},\"wm\":%s}", BAD[i].wm);
+    cfg = load(json, err, sizeof err);
+    err[0] = '\0';
+    rc = cfg ? ctui_wm_rwm_rules_load(cfg, &r, err, sizeof err) : 0;
+    CTUI_TEST_ASSERT(cfg && rc != 0 && strstr(err, BAD[i].why),
+                     "%s is refused: %s", BAD[i].wm, err);
+    ctui_wm_rwm_rules_free(&r);
+    ctui_wm_config_free(cfg);
+  }
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   if (!mkdtemp(g_dir)) {
@@ -506,6 +616,7 @@ int main(void) {
   test_geometry();
   test_memory();
   test_titlebar();
+  test_input();
   char cmd[160];
   snprintf(cmd, sizeof cmd, "rm -rf %s", g_dir);
   if (system(cmd) != 0) {
