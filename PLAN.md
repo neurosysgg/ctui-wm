@@ -1814,7 +1814,7 @@ wanted state (none = width 0, -2 = resend after a reload). Verified
 nested with a scratch xcb client toggling its Motif hints (framed ->
 none, no border, tile regrown -> framed -> reload with a `"frame":
 false` rule: none). Tests 1422/0. docs: compositors.md, config.md.
-Uncommitted, not installed.
+Committed dd945bf.
 
 Session 55 (2026-09-26): phase 12 step 1, keyboard and pointer through
 river. `plugins/river/input.c`: `"wm"` `"keyboard"` (xkb names, compiled
