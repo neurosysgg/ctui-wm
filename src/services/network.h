@@ -99,8 +99,10 @@ CTUI_WM_NET_ACTIVE *ctui_wm_network_active(CTUI_WM_NETWORK *n,
 CTUI_WM_NET_SAVED *ctui_wm_network_saved(CTUI_WM_NETWORK *n, const char *path);
 /* sets a string field to value (NULL = "") */
 void ctui_wm_network_set(char **field, const char *value);
-/* an SSID's bytes as a string: NUL and control bytes become '?' (the
- * JSON quoting deals with invalid UTF-8) */
+/* an SSID's bytes as a string, losslessly: valid printable UTF-8 as is,
+ * a backslash as "\\", any other byte (NUL, control, C1, not UTF-8) as
+ * "\xHH". Two networks never share a name, and the name the widget sends
+ * back matches the one it was shown. */
 char *ctui_wm_network_ssid(const unsigned char *bytes, size_t len);
 
 /* the state as one JSON object for the hub:

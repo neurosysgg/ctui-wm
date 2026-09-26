@@ -35,11 +35,28 @@ void ctui_wm_network_set(char **field, const char *value) {
 static const char *str(const char *s) { return s ? s : ""; }
 
 char *ctui_wm_network_ssid(const unsigned char *bytes, size_t len) {
-  char *s = malloc(len + 1);
-  for (size_t i = 0; i < len; i++) {
-    s[i] = bytes[i] < 0x20 || bytes[i] == 0x7f ? '?' : (char)bytes[i];
+  /* NUL-terminated, so decoding a sequence cut off at the end stops */
+  char *raw = malloc(len + 1);
+  memcpy(raw, bytes, len);
+  raw[len] = '\0';
+  char *s = malloc(4 * len + 1), *o = s;
+  for (size_t i = 0; i < len;) {
+    uint32_t cp;
+    int n = ctui_utf8_decode(raw + i, &cp);
+    int bad = n == 1 && (unsigned char)raw[i] >= 0x80;
+    if (cp == '\\') {
+      o += sprintf(o, "\\\\");
+    } else if (bad || cp < 0x20 || (cp >= 0x7f && cp < 0xa0)) {
+      o += sprintf(o, "\\x%02x", (unsigned char)raw[i]);
+      n = 1;
+    } else {
+      memcpy(o, raw + i, (size_t)n);
+      o += n;
+    }
+    i += (size_t)n;
   }
-  s[len] = '\0';
+  *o = '\0';
+  free(raw);
   return s;
 }
 

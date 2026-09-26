@@ -216,9 +216,23 @@ int main(void) {
 
   static const unsigned char raw[] = {'C', 'a', 'f', 0xc3, 0xa9, 0, '\a'};
   char *ssid = ctui_wm_network_ssid(raw, sizeof raw);
-  CTUI_TEST_ASSERT(strcmp(ssid, "Café??") == 0,
-                   "SSID bytes: NUL and control bytes become '?'");
+  CTUI_TEST_ASSERT(strcmp(ssid, "Café\\x00\\x07") == 0,
+                   "SSID bytes: NUL and control bytes escaped (%s)", ssid);
   free(ssid);
+  static const unsigned char odd[] = {'a', '\\', 0xff, 0xc3, 'b', 0xe2, 0x82};
+  ssid = ctui_wm_network_ssid(odd, sizeof odd);
+  CTUI_TEST_ASSERT(strcmp(ssid, "a\\\\\\xff\\xc3b\\xe2\\x82") == 0,
+                   "a backslash doubled, bytes that aren't UTF-8 escaped, a "
+                   "cut-off sequence too (%s)",
+                   ssid);
+  free(ssid);
+  static const unsigned char home_x[] = {'H', 'o', 'm', 'e', 0, 'x'};
+  char *with = ctui_wm_network_ssid(home_x, sizeof home_x);
+  char *without = ctui_wm_network_ssid(home_x, 4);
+  CTUI_TEST_ASSERT(strcmp(with, without) != 0,
+                   "\"Home\\0x\" and \"Home\" stay two networks (%s)", with);
+  free(with);
+  free(without);
 
   /* --- the widget, full layout --- */
   CTUI_WM_NETVIEW nv = ctui_wm_netview_make();
