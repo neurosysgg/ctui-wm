@@ -363,6 +363,9 @@ static void about_to_show(CTUI_WM_MENU *m, int id) {
   if (!m->bus) {
     return;
   }
+  /* one in flight: the last one's slot is let go (and its reply with it),
+   * not overwritten while still live */
+  m->slots[1] = sd_bus_slot_unref(m->slots[1]);
   sd_bus_call_method_async(m->bus, &m->slots[1], m->service, m->path,
                            CTUI_WM_DBUSMENU_IFACE, "AboutToShow", about_reply,
                            m, "i", id);
@@ -394,12 +397,11 @@ int ctui_wm_menu_open(CTUI_WM_MENU *m, sd_bus *bus, const char *key,
   m->title = strdup(title ? title : "");
   m->service = strdup(service);
   m->path = strdup(path);
-  /* one match for both signals: the app's object only */
-  char match[1024];
-  snprintf(match, sizeof match,
-           "type='signal',sender='%s',path='%s',interface='%s'", service, path,
-           CTUI_WM_DBUSMENU_IFACE);
-  int r = sd_bus_add_match(bus, &m->slots[0], match, on_update, m);
+  /* one match for both signals: the app's object only. Built by sd-bus,
+   * which refuses a service or path that isn't one (both come from the
+   * app: a quote in them would rewrite a hand-built rule) */
+  int r = sd_bus_match_signal(bus, &m->slots[0], service, path,
+                              CTUI_WM_DBUSMENU_IFACE, NULL, on_update, m);
   if (r < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:MENU] - can't follow %s's menu: %s\n", key,
               strerror(-r));
