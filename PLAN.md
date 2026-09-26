@@ -21,7 +21,7 @@ vs. DESIGN.md" at the bottom.
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
 | 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. (Prototype then; since session 34 river is the real session, since session 44 logged into through greetd + tuigreet.) See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot), screenshots (the shot plugin, super+shift+s) (see "Session 39") |
 | 11 lean VM host (study) | **stages 0-4 done** (session 51, 2026-09-26): the user's brief (`minimal-hypervisor-vm.md`) as a study, `HOST.md`: ctui-wm as the desktop of a lean hypervisor host, off the GPU. Rootless VM tooling `tools/vmhost/` (build alpine\|arch t0/t1/t1x/t2/p, run = boot + probe + poweroff, headless). Results: same Arch VM, ctui-wm 623 MB used vs Plasma 887; Alpine floor 211 vs Arch 324; kitty 80 % of ctui-wm's share, the widget kitty alone ~113 MB (the next trim); console viewing needs no X11 (remote-viewer 46 MB); ctui-wm builds on musl now (`src/libc.h`). Manual: resources.md "As a lean VM host", compositors.md Alpine + "Without a GPU". Stage 5 open (bare metal, widget kitty, `vms` widget) |
-| 12 a full desktop in TUI | **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
+| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57); **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -1547,11 +1547,26 @@ self-contained TUI apps for the basics.
   or a frame), else the first. Documented, not fixed: frame buttons
   and title bars answer only the first wl_seat's pointer (frame.c binds
   one).
-- *Terminal zones*: "Arrange as..." (kitty's `goto_layout` +
-  `layout_action`) from the tab strip's right-click menu and as `ctui-wm
-  ctl layout NAME`. A zone whose strips all died: the supervisor
-  notices (a periodic `ls` over the zone's socket, only while it has
-  tabs) and runs the strip repair itself.
+- **Done (session 57)** *Terminal zones*: "Arrange as..." (the tab
+  strip's right-click menu: Arrange as / New tab / Close tab, drawn by
+  the supervisor; `ctui-wm ctl arrange NAME`). kitty has no remote
+  command to rebuild a tab's splits (its `insert_window_next_to` is
+  drag-and-drop only), so `ctui_wm_mux_arrange()` parks every window but
+  the focused one in tabs of their own (`detach-window --stay-in-tab`:
+  never shown) and brings them back one by one next to the right cell,
+  turning each split with `layout_action rotate` where kitty's default
+  axis was wrong (read back from `ls`'s `layout_state`, which names
+  window *groups*). Missing cells get new shells, extra windows stack in
+  the last cell. Self-repair: no polling; the zone kitty's watcher,
+  seeing no strip left anywhere, sends `{"cmd":"tab","action":"repair"}`
+  to the hub, and the supervisor adds a strip to the tab on screen
+  (`zone_cmd()`'s argv, at most every 3 s per zone).
+- **v1.5 (the user's idea, session 57)** *Tab grouping*: meta+g in a
+  focused terminal zone groups the active tab into the one on its left
+  (tab 2 active -> its windows join tab 1, tab 2 closes), maybe arranged
+  after. `move_window()` in mux.c (detach-window to `id:N`) is most of
+  it. Check first: river's WM may already bind super+g before the
+  zone's kitty sees it.
 
 **Step 2: foundations** (before the apps, in `../ctui` by the promotion
 rule; push, bump, ctui-mus recheck):
@@ -1770,9 +1785,10 @@ session 45 swept the open points (see "Session 45: open-points sweep").
 built-in apps; see "Phase 12: a full desktop in TUI". Session 55 did
 step 1's first two items (keyboard/pointer config, the window menu on
 any window; installed and confirmed by the user), session 56 the X11
-frames item, session 57 the first-seat question; **next is step 1's
-last item, terminal zones** ("Arrange as...", the self-repair), then
-step 2.
+frames item, session 57 the first-seat question and terminal zones
+(Arrange as..., strip self-repair): **step 1 is done**. Next: the v1.5
+tab grouping if the user wants it first, else **step 2** (foundations:
+widgets in ../ctui, the app shell).
 
 **Waiting on the user**:
 - ~~pam-greetd install~~ done (session 46: installed, relogin, `gh auth
@@ -1789,9 +1805,6 @@ step 2.
 **Open** (polish; none blocking):
 - Weather: the pixel graph's rain bars haven't been seen live yet (the
   week was dry); tests pin their geometry.
-- Terminal zones: no "rearrange the tab into layout X" (kitty's
-  `layout_action` might cover some); a zone whose every strip died has
-  nobody to repair it (restart the zone). The rest done session 46.
 - River WM leftovers: frame buttons/title bars answer only the first
   seat's pointer (moot on one seat).
 - egl-wayland2: the fork (`contrib/nvidia/egl-wayland2/`) stays until
@@ -1810,6 +1823,23 @@ step 2.
   missing `-lm` and `char` typing (see "Still open / parked").
 
 ### Session history (newest first)
+
+Session 57, part 2 (2026-09-26): phase 12 step 1's last item, terminal
+zones. mux.c: `ctui_wm_mux_arrange()` (+ `_arrange_plan()`,
+`_split_of()`, tested in mux_test), `ctui-wm ctl arrange NAME`; the
+strip's right click -> `{"cmd":"tab","action":"menu"}` (one-shot
+`ctui_wm_hub_tell`) -> the supervisor's tab menu (super_winmenu.c),
+placed under the strip; a menu clicked in a terminal zone is now hosted
+by another zone's kitty (the strips read their kitty's `ls`). Watcher
+-> hub `repair` -> `ctui_wm_super_strip_repair()` (super_zones.c).
+Verified: a plain kitty in a headless sway (4 stacked windows -> quad,
+halves/stack/55-27.5 with extras, quad from 2 windows = 2 new shells in
+the anchor's cwd, window ids kept); then a scratch supervisor (private
+bus, headless sway): right click -> menu under the tab -> Arrange as ->
+Quarters, strip still on top at 1 line; closing the only strip -> new
+strip; two tabs, all strips closed -> the visible tab repaired by the
+supervisor, the other by the new strip when switched to; shutdown
+clean. docs: terminal.md "The tab menu", cli.md. Tests 1432/0.
 
 Session 57 (2026-09-26): phase 12 step 1, the first-seat question.
 rwm.c: `r->last`, the seat that last pressed a key, a pointer binding or

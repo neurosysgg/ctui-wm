@@ -38,6 +38,59 @@ static const char LS[] =
     "    \"title\": \"~/Projects\", \"cwd\": \"/home/u/Projects\","
     "    \"user_vars\": {}}]}]}]";
 
+/* Arrange as...: which cell each window goes next to, and which way */
+static void test_arrange_plan(void) {
+  CTUI_WM_MUX_CELL c[8];
+  double bias;
+  int n = ctui_wm_mux_arrange_plan("quad", 2, c, 8, &bias);
+  CTUI_TEST_ASSERT(n == 4 && bias == 0, "quad has four cells, whatever the "
+                                        "window count (got %d)", n);
+  CTUI_TEST_ASSERT(c[1].parent == 0 && c[1].horizontal && c[2].parent == 0 &&
+                       !c[2].horizontal && c[3].parent == 1 &&
+                       !c[3].horizontal,
+                   "quad: B right of A, C under A, D under B");
+  n = ctui_wm_mux_arrange_plan("halves", 4, c, 8, &bias);
+  CTUI_TEST_ASSERT(n == 4 && c[1].horizontal && c[2].parent == 1 &&
+                       !c[2].horizontal && c[3].parent == 2 &&
+                       !c[3].horizontal,
+                   "halves with four: the extras stack in the right half");
+  n = ctui_wm_mux_arrange_plan("55/27.5", 2, c, 8, &bias);
+  CTUI_TEST_ASSERT(n == 2 && bias > 66 && bias < 67,
+                   "55/27.5: the anchor keeps two thirds (%.1f)", bias);
+  n = ctui_wm_mux_arrange_plan("stack", 1, c, 8, &bias);
+  CTUI_TEST_ASSERT(n == 2 && !c[1].horizontal, "stack: one below the other");
+  CTUI_TEST_ASSERT(ctui_wm_mux_arrange_plan("grid", 2, c, 8, &bias) == -1 &&
+                       ctui_wm_mux_arrange_plan("halves", 9, c, 8, &bias) ==
+                           -1,
+                   "unknown names and too many windows are refused");
+}
+
+/* a tab's split tree from `ls`: pairs name window groups, not windows */
+static void test_split_of(void) {
+  char err[128];
+  CTUI_WM_JSON *tab = ctui_wm_json_parse(
+      "{\"groups\": [{\"id\": 1, \"windows\": [1]},"
+      " {\"id\": 9, \"windows\": [2]}, {\"id\": 4, \"windows\": [3]}],"
+      " \"layout_state\": {\"pairs\": {\"horizontal\": false, \"one\": 1,"
+      "  \"two\": {\"one\": 9, \"two\": 4}}}}",
+      err, sizeof err);
+  int top;
+  CTUI_TEST_ASSERT(ctui_wm_mux_split_of(tab, 1, &top) == 0 && top,
+                   "the strip: over the rest, the whole tab wide");
+  CTUI_TEST_ASSERT(ctui_wm_mux_split_of(tab, 3, &top) == 1 && !top,
+                   "window 3 (group 4) sits beside window 2");
+  CTUI_TEST_ASSERT(ctui_wm_mux_split_of(tab, 7, &top) == -1,
+                   "a window not in the tab has no split");
+  ctui_wm_json_free(tab);
+  tab = ctui_wm_json_parse(
+      "{\"groups\": [{\"id\": 1, \"windows\": [1]}],"
+      " \"layout_state\": {\"pairs\": {\"one\": 1}}}",
+      err, sizeof err);
+  CTUI_TEST_ASSERT(ctui_wm_mux_split_of(tab, 1, &top) == -1,
+                   "a lone window isn't in a split");
+  ctui_wm_json_free(tab);
+}
+
 static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->w = comp->cols;
   self->h = comp->rows;
@@ -146,5 +199,8 @@ int main(void) {
   ctui_app_free(&app);
   ctui_screen_free(screen);
   ctui_wm_mux_free(&mux);
+
+  test_arrange_plan();
+  test_split_of();
   return ctui_test_summary();
 }

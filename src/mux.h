@@ -94,4 +94,35 @@ int ctui_wm_mux_layout(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
 /* the list of layout names above, NULL-terminated */
 extern const char *const ctui_wm_mux_layouts[];
 
+/* one cell of an arrangement: split off cell `parent` (an earlier one),
+ * side by side (horizontal) or below it */
+typedef struct {
+  int parent;
+  int horizontal;
+} CTUI_WM_MUX_CELL;
+
+/* the cells for arranging n windows as layout name: the layout's own
+ * cells (cell 0 = the anchor, the rest in order), then one more for each
+ * window beyond them, each stacked below the one before. *bias gets
+ * cell 0's share of its first split in % (0 = even). The cell count, or
+ * -1 for an unknown name / more than cap cells. */
+int ctui_wm_mux_arrange_plan(const char *name, int n, CTUI_WM_MUX_CELL *cells,
+                             int cap, double *bias);
+
+/* in one tab of `ls` (with its "layout_state" and "groups"): 1 if
+ * window_id's split is side by side, 0 if one above the other, -1 if the
+ * window isn't in a split. top is set when window_id's split is the
+ * whole tab with the window on top (a strip where it belongs). */
+int ctui_wm_mux_split_of(const CTUI_WM_JSON *tab, int window_id, int *top);
+
+/* re-arranges the active tab's windows (the focused one first, then the
+ * rest in kitty's order) into one of the layouts above, keeping every
+ * window and its process: the others are parked in tabs of their own
+ * (never shown) and brought back one by one next to the right cell. A
+ * layout with more cells than windows gets new shells in the focused
+ * window's directory; windows beyond its cells stack in its last one.
+ * 0, or -1 (unknown name, nothing to arrange, kitty didn't answer). */
+int ctui_wm_mux_arrange(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                        const char *name);
+
 #endif

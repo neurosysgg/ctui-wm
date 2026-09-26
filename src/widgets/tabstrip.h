@@ -21,6 +21,7 @@ typedef struct {
                           * any other $KITTY_LISTEN_ON is someone else's
                           * kitty -- a dev run -- and is left alone */
   int rows;              /* strip height in lines */
+  const char *zone;      /* "SCREEN/ZONE", for the tab menu (supervisor) */
   const char *shell;     /* argv[0] for new shells, NULL = kitty's shell */
   unsigned char fg, bg;  /* inactive tabs */
   unsigned char active_fg, active_bg;

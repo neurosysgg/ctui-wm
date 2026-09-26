@@ -336,6 +336,9 @@ static CTUI_WIDGET *build_terminal(const CTUI_WM_JSON *s, char *err,
   }
   ts->shell = ctui_wm_json_str(ctui_wm_json_get(s, "shell"), NULL);
   ts->socket = strdup(ctui_wm_zone_socket(g_screen, g_zone));
+  char zone[160];
+  snprintf(zone, sizeof zone, "%s/%s", g_screen, g_zone);
+  ts->zone = strdup(zone);
   ts->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), ts->fg);
   ts->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), ts->bg);
   ts->active_fg = ctui_wm_color(ctui_wm_json_get(s, "active_fg"),

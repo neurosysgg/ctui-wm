@@ -83,6 +83,7 @@ typedef struct {
    * (their shells go on running); never respawned, restarted once the
    * monitor is back (kitty loses the surface by then) */
   int parked;
+  long strip_repair_ms; /* a terminal zone's last strip repair, 0 = none */
 } CHILD;
 
 /* a kitty the shared zones live in, as os-panels: a hidden `kitten panel`
@@ -159,6 +160,9 @@ typedef struct {
   char menu_screen[64];
   int menu_x, menu_y;
   char winmenu_id[64]; /* the window the window menu is for */
+  /* the terminal zone tab menu's zone ("SCREEN/ZONE") and tab */
+  char tabmenu_zone[128];
+  int tabmenu_tab;
   CTUI_WM_OSD osd;
   int osd_on;
   long osd_not_before; /* like popup_not_before, for the OSD */
@@ -335,6 +339,9 @@ void ctui_wm_super_build_host_argv(const HOST *h, ARGV *a);
 /* the remote-control socket of the kitty c lives in */
 const char *ctui_wm_super_child_socket(const SUPER *sv, const CHILD *c);
 void ctui_wm_super_spawn(SUPER *sv, CHILD *c);
+/* {"cmd":"tab","action":"repair","listen_on"} from a terminal zone's
+ * watcher: its last strip is gone, give the tab on screen a new one */
+void ctui_wm_super_strip_repair(SUPER *sv, const CTUI_WM_JSON *msg);
 /* collects exited children, scheduling respawns with backoff */
 void ctui_wm_super_reap(SUPER *sv);
 /* the main loop's side: the running shared zones' pidfds into pfds (at
@@ -565,6 +572,9 @@ void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg);
  * on a window */
 void ctui_wm_super_window_menu(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 void ctui_wm_super_window_do(SUPER *sv, const CTUI_WM_JSON *msg);
+/* {"cmd":"tab","action":"menu","zone","tab"} + where: a right click on
+ * a terminal zone's tab strip (Arrange as, New tab, Close tab) */
+void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 
 /* super_session.c: {"cmd":"session","action":"menu"|"lock"|"suspend"|
  * "logout"|"reboot"|"poweroff","output"?}: the session menu (a local menu,

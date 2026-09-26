@@ -198,6 +198,16 @@ static void menu_launch(SUPER *sv) {
     ctui_wm_menu_close(&sv->menu);
     return;
   }
+  /* placed by the zone clicked, but a terminal zone's kitty doesn't host
+   * it: its strips would see the popup in their `ls` */
+  const CHILD *in = host;
+  if (!sv->menu_center && host->cfg &&
+      strcmp(ctui_wm_json_str(ctui_wm_json_get(host->cfg->content, "widget"),
+                              ""),
+             "terminal") == 0) {
+    in = ctui_wm_super_overlay_host(sv, host->screen);
+    in = in ? in : host;
+  }
   int cols, lines;
   ctui_wm_menu_size(&sv->menu, &cols, &lines);
   cols += sv->cfg->popups.cols;
@@ -251,7 +261,7 @@ static void menu_launch(SUPER *sv) {
                          NULL};
   /* "tooltip" is the closest KWin namespace to a menu (it has none for
    * popup menus); without one the menu would be a Normal window */
-  int ok = ctui_wm_super_overlay_launch(sv, host, "menu", "tooltip", panel, 1);
+  int ok = ctui_wm_super_overlay_launch(sv, in, "menu", "tooltip", panel, 1);
   sv->menu_not_before = ctui_wm_super_now_ms() + (ok ? 3000 : 1000);
 }
 

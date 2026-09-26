@@ -314,3 +314,206 @@ int ctui_wm_mux_layout(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
   ctui_logf(E_WRN, "[CTUI_WM:MUX] - unknown layout \"%s\"\n", name);
   return -1;
 }
+
+/* --- arranging a tab's windows --- */
+
+int ctui_wm_mux_arrange_plan(const char *name, int n, CTUI_WM_MUX_CELL *cells,
+                             int cap, double *bias) {
+  /* the anchor's cell has no parent */
+  static const CTUI_WM_MUX_CELL SIDE[] = {{-1, 0}, {0, 1}};
+  static const CTUI_WM_MUX_CELL STACK[] = {{-1, 0}, {0, 0}};
+  /* (A|B) with A over C and B over D: quarters */
+  static const CTUI_WM_MUX_CELL QUAD[] = {{-1, 0}, {0, 1}, {0, 0}, {1, 0}};
+  const CTUI_WM_MUX_CELL *own;
+  int count = 2;
+  *bias = 0;
+  if (strcmp(name, "halves") == 0) {
+    own = SIDE;
+  } else if (strcmp(name, "stack") == 0) {
+    own = STACK;
+  } else if (strcmp(name, "55/27.5") == 0) {
+    own = SIDE;
+    *bias = 200.0 / 3;
+  } else if (strcmp(name, "quad") == 0) {
+    own = QUAD;
+    count = 4;
+  } else {
+    return -1;
+  }
+  int total = n > count ? n : count;
+  if (total > cap) {
+    return -1;
+  }
+  for (int i = 0; i < total; i++) {
+    cells[i] = i < count ? own[i] : (CTUI_WM_MUX_CELL){i - 1, 0};
+  }
+  return total;
+}
+
+static int group_of(const CTUI_WM_JSON *tab, int window_id) {
+  const CTUI_WM_JSON *groups = ctui_wm_json_get(tab, "groups");
+  for (int i = 0; groups && i < groups->count; i++) {
+    const CTUI_WM_JSON *wins = ctui_wm_json_get(&groups->items[i], "windows");
+    for (int j = 0; wins && j < wins->count; j++) {
+      if (ctui_wm_json_int(&wins->items[j], 0) == window_id) {
+        return json_int(&groups->items[i], "id");
+      }
+    }
+  }
+  return 0;
+}
+
+static int is_leaf(const CTUI_WM_JSON *v, int group) {
+  return v && v->type == CTUI_WM_JSON_NUMBER &&
+         ctui_wm_json_int(v, 0) == group;
+}
+
+/* the pair holding group as a direct child, both children present */
+static const CTUI_WM_JSON *pair_of(const CTUI_WM_JSON *pair, int group) {
+  if (!pair || pair->type != CTUI_WM_JSON_OBJECT) {
+    return NULL;
+  }
+  const CTUI_WM_JSON *one = ctui_wm_json_get(pair, "one");
+  const CTUI_WM_JSON *two = ctui_wm_json_get(pair, "two");
+  if ((is_leaf(one, group) || is_leaf(two, group)) && one && two) {
+    return pair;
+  }
+  const CTUI_WM_JSON *in = pair_of(one, group);
+  return in ? in : pair_of(two, group);
+}
+
+int ctui_wm_mux_split_of(const CTUI_WM_JSON *tab, int window_id, int *top) {
+  *top = 0;
+  int group = group_of(tab, window_id);
+  const CTUI_WM_JSON *root =
+      ctui_wm_json_get(ctui_wm_json_get(tab, "layout_state"), "pairs");
+  const CTUI_WM_JSON *pair = group ? pair_of(root, group) : NULL;
+  if (!pair) {
+    return -1;
+  }
+  int horizontal = ctui_wm_json_bool(ctui_wm_json_get(pair, "horizontal"), 1);
+  *top = pair == root && !horizontal &&
+         is_leaf(ctui_wm_json_get(pair, "one"), group);
+  return horizontal;
+}
+
+/* window_id's split in tab tab_id as kitty has it now (see
+ * ctui_wm_mux_split_of()); -2 if kitty didn't answer */
+static int split_now(const CTUI_WM_KITTY *k, int tab_id, int window_id,
+                     int *top) {
+  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(k);
+  const CTUI_WM_JSON *tabs =
+      ls && ls->type == CTUI_WM_JSON_ARRAY && ls->count
+          ? ctui_wm_json_get(&ls->items[0], "tabs")
+          : NULL;
+  int rc = -2;
+  for (int i = 0; tabs && i < tabs->count; i++) {
+    if (json_int(&tabs->items[i], "id") == tab_id) {
+      rc = ctui_wm_mux_split_of(&tabs->items[i], window_id, top);
+    }
+  }
+  ctui_wm_json_free(ls);
+  return rc;
+}
+
+/* moves window_id to tab `target` ("new", "id:N"), the tab on screen
+ * staying the one on screen */
+static int move_window(const CTUI_WM_KITTY *k, int window_id,
+                       const char *target) {
+  char payload[128];
+  snprintf(payload, sizeof payload,
+           "{\"match\":\"id:%d\",\"target_tab\":\"%s\",\"stay_in_tab\":true}",
+           window_id, target);
+  return ctui_wm_kitty_call(k, "detach-window", payload, NULL);
+}
+
+/* a layout action on window_id: they act on the tab's active window */
+static int layout_do(const CTUI_WM_KITTY *k, int window_id,
+                     const char *action) {
+  if (ctui_wm_kitty_match(k, "focus-window", "id", window_id, 1) != 0) {
+    return -1;
+  }
+  return ctui_wm_kitty_action(k, window_id, action);
+}
+
+#define MUX_ARRANGE_MAX 32
+
+int ctui_wm_mux_arrange(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                        const char *name) {
+  CTUI_WM_MUX_TAB *tab = ctui_wm_mux_active_tab(mux);
+  CTUI_WM_MUX_WINDOW *anchor = tab ? find_window(tab, tab->last) : NULL;
+  CTUI_WM_MUX_WINDOW *f = ctui_wm_mux_focused(mux);
+  if (f && !f->is_strip && tab && find_window(tab, f->id)) {
+    anchor = f;
+  }
+  if (!anchor) {
+    ctui_logf(E_WRN, "[CTUI_WM:MUX] - arrange %s: no window to arrange\n",
+              name);
+    return -1;
+  }
+  int ids[MUX_ARRANGE_MAX], n = 0;
+  ids[n++] = anchor->id;
+  for (int i = 0; i < tab->window_count && n < MUX_ARRANGE_MAX; i++) {
+    const CTUI_WM_MUX_WINDOW *w = &tab->windows[i];
+    if (!w->is_strip && w->id != anchor->id) {
+      ids[n++] = w->id;
+    }
+  }
+  CTUI_WM_MUX_CELL cells[MUX_ARRANGE_MAX];
+  double bias;
+  int count = ctui_wm_mux_arrange_plan(name, n, cells, MUX_ARRANGE_MAX, &bias);
+  if (count < 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:MUX] - unknown layout \"%s\"\n", name);
+    return -1;
+  }
+  ctui_logf(E_INF, "[CTUI_WM:MUX] - arrange tab %d as %s: %d window(s) @ tick %d\n",
+            tab->id, name, n, ctui_tick_advance());
+
+  /* everything but the anchor out of the way: the tab is the strip over
+   * the anchor now, whatever the splits were */
+  for (int i = 1; i < n; i++) {
+    if (move_window(k, ids[i], "new") != 0) {
+      return -1;
+    }
+  }
+  char home[32];
+  snprintf(home, sizeof home, "id:%d", tab->id);
+  for (int i = 1; i < count; i++) {
+    int parent = ids[cells[i].parent];
+    const char *location = cells[i].horizontal ? "vsplit" : "hsplit";
+    if (i >= n) {
+      /* a cell with no window for it: a new shell */
+      ids[i] = split(k, parent, location, 50, anchor->cwd);
+      if (ids[i] < 0) {
+        return -1;
+      }
+      continue;
+    }
+    /* a window comes back split off the tab's active one, along kitty's
+     * default axis ("split_axis", maybe "auto"): turn it if that's wrong */
+    int top;
+    if (ctui_wm_kitty_match(k, "focus-window", "id", parent, 1) != 0 ||
+        move_window(k, ids[i], home) != 0) {
+      return -1;
+    }
+    int horizontal = split_now(k, tab->id, ids[i], &top);
+    if (horizontal == -2) {
+      return -1;
+    }
+    if (horizontal != cells[i].horizontal &&
+        layout_do(k, ids[i], "layout_action rotate 90") != 0) {
+      return -1;
+    }
+  }
+  if (bias > 0) {
+    char action[48];
+    snprintf(action, sizeof action, "layout_action bias %d", (int)bias);
+    layout_do(k, ids[0], action);
+  }
+  /* the strip stays on top unless it wasn't there to begin with */
+  int top = 1;
+  if (tab->strip && split_now(k, tab->id, tab->strip, &top) != -2 && !top) {
+    layout_do(k, tab->strip, "layout_action move_to_screen_edge top");
+  }
+  return ctui_wm_kitty_match(k, "focus-window", "id", ids[0], 1);
+}

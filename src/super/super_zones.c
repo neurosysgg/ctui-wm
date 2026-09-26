@@ -7,6 +7,8 @@
 
 #include "super/super_internal.h"
 
+#include "mux.h"
+
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -98,9 +100,12 @@ void ctui_wm_super_init_dirs(SUPER *sv) {
  * so nudging every strip on every title change is quadratic and saturated
  * kitty at ~40 tabs. The visible strip follows titles/tabs; a hidden one
  * only hears about its own tab emptying or its window taking focus, and
- * catches up when its tab becomes active (a tab bar change). */
+ * catches up when its tab becomes active (a tab bar change). When no strip
+ * is left at all, the supervisor hears it and adds one
+ * (ctui_wm_super_strip_repair()). */
 static const char WATCHER_PY[] =
     "# written by ctui-wm at startup -- edits are overwritten\n"
+    "# (_HUB, the supervisor's socket, is set above)\n"
     "import os, signal\n"
     "\n"
     "def _is_strip(w):\n"
@@ -123,7 +128,21 @@ static const char WATCHER_PY[] =
     "def _has_strip(tab, gone=None):\n"
     "    return any(_is_strip(w) and w is not gone for w in (tab or ()))\n"
     "\n"
-    "def _nudge_repairer(tm, gone=None):\n"
+    "def _tell_super(boss):\n"
+    "    # no strip left to repair anything: the supervisor does it\n"
+    "    import json, socket\n"
+    "    try:\n"
+    "        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)\n"
+    "        s.settimeout(0.5)\n"
+    "        s.connect(_HUB)\n"
+    "        s.sendall((json.dumps({'cmd': 'tab', 'action': 'repair',\n"
+    "                               'listen_on': boss.listening_on}) +\n"
+    "                   '\\n').encode())\n"
+    "        s.close()\n"
+    "    except OSError:\n"
+    "        pass\n"
+    "\n"
+    "def _nudge_repairer(boss, tm, gone=None):\n"
     "    # the strip with the lowest id gives stripless tabs a strip\n"
     "    # (widgets/tabstrip.c): a crashed one, or kitty's own new_tab\n"
     "    best = None\n"
@@ -132,17 +151,19 @@ static const char WATCHER_PY[] =
     "            if _is_strip(w) and w is not gone and w.child.pid and \\\n"
     "                    (best is None or w.id < best.id):\n"
     "                best = w\n"
-    "    if best is not None:\n"
-    "        try:\n"
-    "            os.kill(best.child.pid, signal.SIGUSR1)\n"
-    "        except OSError:\n"
-    "            pass\n"
+    "    if best is None:\n"
+    "        _tell_super(boss)\n"
+    "        return\n"
+    "    try:\n"
+    "        os.kill(best.child.pid, signal.SIGUSR1)\n"
+    "    except OSError:\n"
+    "        pass\n"
     "\n"
     "def on_tab_bar_dirty(boss, window, data):\n"
     "    tm = data['tab_manager']\n"
     "    _nudge_tab(tm.active_tab)\n"
     "    if tm.active_tab is not None and not _has_strip(tm.active_tab):\n"
-    "        _nudge_repairer(tm)\n"
+    "        _nudge_repairer(boss, tm)\n"
     "\n"
     "def on_focus_change(boss, window, data):\n"
     "    if data.get('focused') and _is_strip(window):\n"
@@ -156,11 +177,12 @@ static const char WATCHER_PY[] =
     "        _nudge_tab(active)\n"
     "    if _is_strip(window) and tab is not None and \\\n"
     "            not _has_strip(tab, window):\n"
-    "        _nudge_repairer(tab.tab_manager_ref(), window)\n";
+    "        _nudge_repairer(boss, tab.tab_manager_ref(), window)\n";
 
 void ctui_wm_super_write_watcher(const SUPER *sv) {
   FILE *f = fopen(sv->watcher, "w");
-  if (!f || fputs(WATCHER_PY, f) < 0) {
+  if (!f || fprintf(f, "_HUB = '%s'\n", ctui_wm_hub_socket()) < 0 ||
+      fputs(WATCHER_PY, f) < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:SUPER] - can't write %s: %s\n", sv->watcher,
               strerror(errno));
   }
@@ -1602,4 +1624,53 @@ int ctui_wm_super_binary_changed(const SUPER *sv) {
          stat(sv->self_exe, &installed) == 0 &&
          (running.st_ino != installed.st_ino ||
           running.st_dev != installed.st_dev);
+}
+
+#define STRIP_REPAIR_GAP_MS 3000
+
+void ctui_wm_super_strip_repair(SUPER *sv, const CTUI_WM_JSON *msg) {
+  const char *on = ctui_wm_json_str(ctui_wm_json_get(msg, "listen_on"), "");
+  if (strncmp(on, "unix:", 5) == 0) {
+    on += 5;
+  }
+  CHILD *c = NULL;
+  for (int i = 0; i < sv->child_count; i++) {
+    CHILD *ci = &sv->children[i];
+    if (ci->pid > 0 && ci->cfg && is_terminal(ci->cfg) &&
+        strcmp(ctui_wm_zone_socket(ci->screen, ci->zone), on) == 0) {
+      c = ci;
+    }
+  }
+  long now = ctui_wm_super_now_ms();
+  /* a strip that dies at start mustn't make this a loop */
+  if (!c || (c->strip_repair_ms && now - c->strip_repair_ms <
+                                       STRIP_REPAIR_GAP_MS)) {
+    return;
+  }
+  c->strip_repair_ms = now;
+  CTUI_WM_KITTY k = {0};
+  snprintf(k.path, sizeof k.path, "%s", on);
+  CTUI_WM_MUX mux;
+  if (ctui_wm_mux_load(&mux, &k) != 0) {
+    return;
+  }
+  /* the tab on screen only: the new strip moves itself to the top with a
+   * layout action, which needs its tab shown; it then repairs the others
+   * as they're switched to */
+  CTUI_WM_MUX_TAB *t = ctui_wm_mux_active_tab(&mux);
+  if (t && !t->strip && t->last && !mux.strip_argv) {
+    ARGV a;
+    argv_reset(&a);
+    zone_cmd(sv, c, &a);
+    mux.strip_argv = calloc((size_t)a.argc + 1, sizeof *mux.strip_argv);
+    for (int i = 0; mux.strip_argv && i < a.argc; i++) {
+      mux.strip_argv[i] = strdup(a.argv[i]);
+    }
+    int id = ctui_wm_mux_add_strip(&k, &mux, t->id, t->last);
+    ctui_logf(id > 0 ? E_INF : E_WRN,
+              "[CTUI_WM:SUPER] - %s/%s had no strip left: %s @ tick %d\n",
+              c->screen, c->zone, id > 0 ? "added one" : "can't add one",
+              ctui_tick_advance());
+  }
+  ctui_wm_mux_free(&mux);
 }

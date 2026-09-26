@@ -3,6 +3,8 @@
 
 #include "widgets/tabstrip.h"
 
+#include "config.h"
+#include "hub.h"
 #include "libc.h"
 
 #include <errno.h>
@@ -12,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 
 /* the watcher fires in bursts (a tab closing is focus + close + tab bar
@@ -375,6 +378,29 @@ static int tab_index(const CTUI_WM_MUX *mux, int tab_id) {
   return -1;
 }
 
+/* a right click on tab_id: switch to it, then ask the supervisor for its
+ * menu (Arrange as, ...) under our row */
+static void tab_menu(CTUI_WM_TABSTRIP *ts, CTUI_WIDGET *self, int tab_id,
+                     int row, int col) {
+  ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, tab_id);
+  struct winsize ws = {0};
+  if (!ts->zone || ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0) {
+    return;
+  }
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":\"menu\",\"zone\":");
+  ctui_wm_json_quote(&b, ts->zone);
+  ctui_wm_buf_printf(&b,
+                     ",\"tab\":%d,\"col\":%d,\"row\":%d,\"cols\":%d,"
+                     "\"rows\":%d,\"xpixel\":%d,\"ypixel\":%d}",
+                     tab_id, self->x + col, self->y + row, ws.ws_col,
+                     ws.ws_row, ws.ws_xpixel, ws.ws_ypixel);
+  if (ctui_wm_hub_tell(ctui_wm_hub_socket(), b.s) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:TABSTRIP] - no supervisor for the tab menu\n");
+  }
+  free(b.s);
+}
+
 static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_TABSTRIP *ts = self->widget_data;
   CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
@@ -408,6 +434,8 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       }
     } else if (m->button == 1) {
       ctui_wm_kitty_match(&ts->kitty, "close-tab", "id", id, 0);
+    } else if (m->button == 2) {
+      tab_menu(ts, self, id, m->row - self->y, ts->hits[i].col0);
     } else if (m->button == 0) {
       ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, id);
     }

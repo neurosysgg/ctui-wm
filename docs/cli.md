@@ -266,6 +266,7 @@ running (PATH)` if the supervisor's socket doesn't answer.
 ```sh
 ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab
 ctui-wm ctl [--to=unix:SOCKET] [-v] layout halves|stack|55/27.5|quad
+ctui-wm ctl [--to=unix:SOCKET] [-v] arrange halves|stack|55/27.5|quad
 ```
 
 One multiplexer action against a terminal zone's kitty. Without `--to`

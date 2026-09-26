@@ -72,6 +72,7 @@ Mouse on the strip:
 |---|---|
 | left click on a tab | switch to it (focus goes to its last active window) |
 | middle click on a tab | close the tab and everything in it |
+| right click on a tab | switch to it and open the [tab menu](#the-tab-menu) |
 | left click on ` + ` | new tab |
 | wheel down / up | next / previous tab (wrapping) |
 | click on empty strip | nothing, focus goes back to the tab's window |
@@ -95,11 +96,30 @@ The strip keeps its tab in shape:
   `"kitty": {"window_drag_tolerance": -200}` (this restarts the zone once).
 - A tab without a strip (its strip crashed or was closed, or kitty's own
   `new_tab` made the tab) gets a new one at the top as soon as it's the
-  tab on screen. The strips agree on one of them to do it. A zone whose
-  every strip is gone has nobody left to do it (and ctrl+shift+t has no
-  strip to copy); only restarting the zone brings them back.
+  tab on screen. The strips agree on one of them to do it. When no strip
+  is left at all, the supervisor gives the tab on screen a new one (at
+  most once every 3 seconds), and that one repairs the rest as they're
+  shown.
 - A program that retitles its window many times a second costs one
   refresh of the strip every 100 ms at most.
+
+## The tab menu
+
+A right click on a tab switches to it and opens its menu under the
+strip:
+
+- **Arrange as**: re-arranges the windows already in the tab, keeping
+  them and what runs in them: `Halves` (left | right), `Stack`
+  (top / bottom), `Two thirds | one third`, `Quarters`. The focused
+  window takes the first cell (left, top, the two thirds, the top left
+  quarter), the others follow in kitty's order (`kitten @ ls`). If the
+  layout has more cells than the tab has windows, the empty ones get new
+  shells in the focused window's directory; windows beyond its cells
+  stack up in the last one. The same as `ctui-wm ctl arrange NAME`.
+- **New tab**, **Close tab**: as the `+` and a middle click.
+
+The menu needs the supervisor (it draws the popup); the strip does
+nothing on a right click without one.
 
 ## Keys
 
@@ -159,6 +179,7 @@ bindings above use it, and you can script it.
 |---|---|
 | `new-tab` | open a new tab with its strip; its shell starts in the focused window's working directory |
 | `layout NAME` | split the focused window: `halves`, `stack`, `55/27.5` or `quad` |
+| `arrange NAME` | re-arrange the tab's windows as one of those layouts (see [the tab menu](#the-tab-menu)) |
 
 - `--to=unix:SOCKET`: the zone's socket, e.g.
   `--to=unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.main.sock`. Only this `=` form
@@ -172,7 +193,12 @@ bindings above use it, and you can script it.
 ```sh
 ctui-wm ctl --to=unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.main.sock new-tab
 ctui-wm ctl --to=unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.main.sock layout quad
+ctui-wm ctl --to=unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.main.sock arrange halves
 ```
+
+`arrange` moves windows between tabs for a moment (kitty has no command
+to rebuild a tab's splits in place): the strip may show extra tabs for a
+blink while it runs.
 
 ## Driving it with kitten @
 

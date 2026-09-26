@@ -98,7 +98,8 @@ static void usage(FILE *f) {
           "manager (the\n"
           "                                              supervisor starts "
           "it under river)\n"
-          "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME\n"
+          "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME |\n"
+          "                                       arrange NAME\n"
           "                                              drive a terminal "
           "zone\n"
           "       ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...\n"
@@ -163,6 +164,8 @@ static int run_ctl(int argc, char **argv) {
     rc = ctui_wm_mux_new_tab(&k, &mux, NULL, NULL) == 0 ? 0 : 1;
   } else if (strcmp(action, "layout") == 0 && param) {
     rc = ctui_wm_mux_layout(&k, &mux, param) == 0 ? 0 : 1;
+  } else if (strcmp(action, "arrange") == 0 && param) {
+    rc = ctui_wm_mux_arrange(&k, &mux, param) == 0 ? 0 : 1;
   } else {
     fprintf(stderr, "ctui-wm ctl: unknown action \"%s\"\n", action);
     rc = 2;
