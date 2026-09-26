@@ -92,7 +92,7 @@ it too.
 
 ## Medium
 
-### M1. Layout editor: a duplicated zone crashes the supervisor [verified, ASan]
+### M1. Layout editor: a duplicated zone crashes the supervisor [verified, ASan] — FIXED (session 48)
 `src/layout.c:416-424`. `layout_set` (`super_layout.c:215-230`) accepts
 duplicate zone names from the hub message, which gives two edits over the
 same span. After sorting, `keep = tail - edits[i].end` underflows. ASan
@@ -101,7 +101,7 @@ client, or from a config with the same zone key twice.
 **Fix:** drop duplicates in `layout_set`, and reject any edit with
 `end > tail` before copying.
 
-### M2. `/tmp/ctui-wm` fallback trusts whatever is already there
+### M2. `/tmp/ctui-wm` fallback trusts whatever is already there — FIXED (session 48)
 `super_zones.c:79-90,163`, `config.c:31-42`, `shot.c:72`,
 `weather.c:580`, `layoutview.c:373`, `zone.c:1115`. Without
 `XDG_RUNTIME_DIR` every runtime path is `/tmp/ctui-wm/…`, and
@@ -121,7 +121,7 @@ the directory and require owner == `getuid()` and mode 0700; write files
 `O_NOFOLLOW|O_CREAT|O_TRUNC, 0600`; optionally add a `SO_PEERCRED` uid
 check in `hub.c` `accept_one`.
 
-### M3. JSON numbers: non-JSON forms accepted, `(int)` casts are UB [verified]
+### M3. JSON numbers: non-JSON forms accepted, `(int)` casts are UB [verified] — FIXED (session 48)
 `src/json.c:326-330` uses `strtod`, which accepts `-inf`, `-Infinity`,
 `-nan`, hex (`0x1F` → 31), `1e999` (→ inf), `01` and `1.`. Only a
 leading `-` or digit is gated, which is why bare `nan`/`inf` are
@@ -141,7 +141,7 @@ Related live bug (services): `media.c:165,371-377` stores a player's
 switch the casts to it; `isfinite`-check D-Bus doubles in `media.c`
 `read_number`.
 
-### M4. `popen()` children inherit the blocked signal mask
+### M4. `popen()` children inherit the blocked signal mask — FIXED (session 48)
 `src/compositor/outputs.c:287,313`, reached on every reload and every
 outputs change. The main loop keeps SIGTERM/SIGCHLD/… blocked for its
 signalfd, and glibc `popen` doesn't reset the mask. So
@@ -152,7 +152,7 @@ zone process, which doesn't block signals.)
 **Fix:** `timeout -s KILL 3`, or fork/exec with the mask reset as
 `spawn_in` does.
 
-### M5. Signals unblocked during supervisor startup
+### M5. Signals unblocked during supervisor startup — FIXED (session 48)
 `src/super/super.c:474-505`. `apply_all` (D-Bus, spawning the river WM,
 `wm_await` for up to 3 s) and `hub_open` run before
 `sigprocmask(SIG_BLOCK)`/`signalfd`. A SIGHUP (reload) or SIGTERM in that
@@ -354,6 +354,31 @@ failed parse frees cleanly (keys are NULLed on push). Beyond M3:
 H1-H4 fixed in session 47, each with a regression test that fails on
 the old code (mux_test under ASan, launcher_test/zcomp_test,
 kittyctl_test (new), taskmenu_test (new)).
+
+M1-M5 fixed in session 48:
+- M1: `ctui_wm_layout_rewrite` refuses a zone given twice and any two
+  edits over one value; `layout_set` keeps a name's first entry.
+  layout_test (ASan `negative-size-param` on the old code).
+- M3: the parser follows JSON's number grammar before `strtod` and
+  refuses non-finite results (also: `"-"` is now "invalid number" at
+  its column, and a comma-decimal locale fails loudly instead of reading
+  `0.5` as 0); the writer puts `null` for inf/nan.
+  `ctui_wm_json_int`/`_uint`/`_llong` truncate and clamp to the type,
+  and replace every `(int)`/`(unsigned)`/`(long long)`/`(long)`/`(pid_t)`
+  cast of `ctui_wm_json_num` (~155 sites, no per-site ranges yet: a
+  `1e20` is now `INT_MAX`, as if written so). `media.c` clamps D-Bus
+  numbers to +-1e15 (0 for inf/nan) and `Rate` to +-100. json_test.
+  Left: `(float)` of a config double in `plugins/viz/viz.c:48`.
+- M2: one `ctui_wm_runtime_dir()` (`$XDG_RUNTIME_DIR/ctui-wm`, else
+  `/tmp/ctui-wm-<uid>`) for every runtime path; the supervisor refuses
+  to start unless `ctui_wm_runtime_dir_trusted` finds it a real
+  directory, ours, mode 0700 (so its files need no `O_NOFOLLOW`).
+  hub_test. Not done: a `SO_PEERCRED` check in `hub.c` (moot while the
+  directory is 0700).
+- M4: `timeout -s KILL 3 kscreen-doctor` (reproduced: plain `timeout`
+  under the supervisor's mask waits the child out).
+- M5: `ctui_wm_super_run` blocks its signals before anything else; the
+  signalfd picks up what arrived during startup.
 
 1. H1-H4 (small, local fixes; three of them crash the live shell).
 2. M1, M3 (a strict number grammar plus `ctui_wm_json_int` removes a whole
