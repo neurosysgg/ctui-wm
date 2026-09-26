@@ -259,6 +259,30 @@ static void layout_set(SUPER *sv, const CTUI_WM_JSON *msg) {
   sv->layout_pending = 1;
 }
 
+/* text into path, created or truncated with mode, then fsync'd; 0 or -1 */
+static int write_file(const char *path, const char *text, mode_t mode) {
+  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode);
+  if (fd < 0) {
+    return -1;
+  }
+  size_t len = strlen(text);
+  int ok = fchmod(fd, mode) == 0;
+  while (ok && len) {
+    ssize_t w = write(fd, text, len);
+    if (w < 0 && errno == EINTR) {
+      continue;
+    }
+    ok = w > 0;
+    if (ok) {
+      text += w;
+      len -= (size_t)w;
+    }
+  }
+  ok = ok && fsync(fd) == 0;
+  ok = close(fd) == 0 && ok;
+  return ok ? 0 : -1;
+}
+
 /* the edited layout into the config file, the old one kept as .bak.
  * Written through a symlink (dotfiles) rather than replacing it */
 static int layout_save(SUPER *sv) {
@@ -272,16 +296,13 @@ static int layout_save(SUPER *sv) {
   snprintf(tmp, sizeof tmp, "%s.tmp", real);
   snprintf(bak, sizeof bak, "%s.bak", real);
   char *old = ctui_wm_config_read(real);
-  FILE *f = fopen(tmp, "w");
-  size_t len = strlen(sv->layout_text);
-  int ok = f && fwrite(sv->layout_text, 1, len, f) == len;
-  ok = f && fclose(f) == 0 && ok;
+  /* both keep the config's mode (a 0600 one stays private), and the new
+   * one is on disk before it replaces the old */
+  struct stat st;
+  mode_t mode = stat(real, &st) == 0 ? st.st_mode & 07777 : 0644;
+  int ok = write_file(tmp, sv->layout_text, mode) == 0;
   if (ok && old) {
-    FILE *b = fopen(bak, "w");
-    if (b) {
-      fwrite(old, 1, strlen(old), b);
-      fclose(b);
-    }
+    write_file(bak, old, mode);
   }
   ok = ok && rename(tmp, real) == 0;
   free(old);

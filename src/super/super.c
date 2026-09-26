@@ -356,17 +356,30 @@ static int binary_ok(const SUPER *sv) {
   if (pid < 0) {
     return 0;
   }
-  int status = 0;
+  /* a wait that fails leaves no status: that's no pass */
+  int status = -1;
   long deadline = ctui_wm_super_now_ms() + 10000;
-  while (waitpid(pid, &status, WNOHANG) == 0) {
+  for (;;) {
+    pid_t r = waitpid(pid, &status, WNOHANG);
+    if (r < 0 && errno == EINTR) {
+      continue;
+    }
+    if (r != 0) {
+      if (r < 0) {
+        status = -1;
+      }
+      break;
+    }
     if (ctui_wm_super_now_ms() > deadline) {
       kill(pid, SIGKILL);
-      waitpid(pid, &status, 0);
+      if (waitpid(pid, &status, 0) < 0) {
+        status = -1;
+      }
       break;
     }
     nanosleep(&(struct timespec){.tv_nsec = 20 * 1000 * 1000}, NULL);
   }
-  return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+  return status != -1 && WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 /* replaces this process with the binary at self_exe (a new build, or the
