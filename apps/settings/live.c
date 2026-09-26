@@ -1,0 +1,385 @@
+/* ctui-settings' Sound, Network and Bluetooth models: see live.h */
+#define _GNU_SOURCE /* strdup */
+#include "live.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+const char *ctui_wm_live_role(CTUI_WM_LIVE_PAGE page) {
+  return page == CTUI_WM_LIVE_SOUND     ? "volume"
+         : page == CTUI_WM_LIVE_NETWORK ? "network"
+                                        : "bluetooth";
+}
+
+void ctui_wm_live_clear(CTUI_WM_LIVE *l) {
+  ctui_wm_json_free(l->doc);
+  free(l->rows);
+  l->doc = NULL;
+  l->rows = NULL;
+  l->count = 0;
+  l->loaded = 0;
+}
+
+static void add(CTUI_WM_LIVE *l, CTUI_WM_LIVE_KIND kind,
+                const CTUI_WM_JSON *item, const char *title) {
+  CTUI_WM_LIVE_ROW *n = realloc(l->rows, (size_t)(l->count + 1) * sizeof *n);
+  if (!n) {
+    return;
+  }
+  l->rows = n;
+  l->rows[l->count++] = (CTUI_WM_LIVE_ROW){kind, item, title};
+}
+
+static void add_list(CTUI_WM_LIVE *l, const CTUI_WM_JSON *list,
+                     CTUI_WM_LIVE_KIND kind, const char *title,
+                     int even_empty) {
+  int n = list && list->type == CTUI_WM_JSON_ARRAY ? list->count : 0;
+  if (!n && !even_empty) {
+    return;
+  }
+  add(l, CTUI_WM_LIVE_HEAD, NULL, title);
+  for (int i = 0; i < n; i++) {
+    add(l, kind, &list->items[i], NULL);
+  }
+}
+
+static const char *str(const CTUI_WM_JSON *o, const char *key) {
+  return ctui_wm_json_str(ctui_wm_json_get(o, key), "");
+}
+
+static int flag(const CTUI_WM_JSON *o, const char *key) {
+  return ctui_wm_json_bool(ctui_wm_json_get(o, key), 0);
+}
+
+static int num(const CTUI_WM_JSON *o, const char *key) {
+  return ctui_wm_json_int(ctui_wm_json_get(o, key), 0);
+}
+
+int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_WM_JSON *msg) {
+  const CTUI_WM_JSON *st = ctui_wm_json_get(msg, ctui_wm_live_role(l->page));
+  if (!st || st->type != CTUI_WM_JSON_OBJECT) {
+    return 0;
+  }
+  /* the message goes when the handler returns: a copy of our own */
+  CTUI_WM_BUF b = {0};
+  ctui_wm_json_write(&b, st);
+  CTUI_WM_JSON *doc = b.s ? ctui_wm_json_parse(b.s, NULL, 0) : NULL;
+  free(b.s);
+  if (!doc) {
+    return 0;
+  }
+  ctui_wm_live_clear(l);
+  l->doc = doc;
+  l->got = 1;
+  l->loaded = flag(doc, "loaded");
+  switch (l->page) {
+  case CTUI_WM_LIVE_SOUND:
+    add_list(l, ctui_wm_json_get(doc, "sinks"), CTUI_WM_LIVE_SINK, "Output",
+             1);
+    add_list(l, ctui_wm_json_get(doc, "sources"), CTUI_WM_LIVE_SOURCE,
+             "Input", 1);
+    add_list(l, ctui_wm_json_get(doc, "streams"), CTUI_WM_LIVE_STREAM,
+             "Apps playing", 0);
+    break;
+  case CTUI_WM_LIVE_NETWORK: {
+    add_list(l, ctui_wm_json_get(doc, "wired"), CTUI_WM_LIVE_WIRED, "Wired",
+             0);
+    const CTUI_WM_JSON *wifi = ctui_wm_json_get(doc, "wifi");
+    if (flag(wifi, "hardware") || flag(wifi, "device")) {
+      add(l, CTUI_WM_LIVE_HEAD, NULL, "Wi-Fi");
+      add(l, CTUI_WM_LIVE_WIFI, wifi, NULL);
+      const CTUI_WM_JSON *nets = ctui_wm_json_get(doc, "networks");
+      for (int i = 0; flag(wifi, "enabled") && nets &&
+                      nets->type == CTUI_WM_JSON_ARRAY && i < nets->count;
+           i++) {
+        add(l, CTUI_WM_LIVE_NET, &nets->items[i], NULL);
+      }
+    }
+    break;
+  }
+  case CTUI_WM_LIVE_BLUETOOTH: {
+    const CTUI_WM_JSON *a = ctui_wm_json_get(doc, "adapter");
+    if (a && a->type == CTUI_WM_JSON_OBJECT) {
+      add(l, CTUI_WM_LIVE_HEAD, NULL, "Adapter");
+      add(l, CTUI_WM_LIVE_ADAPTER, a, NULL);
+      add_list(l, ctui_wm_json_get(doc, "devices"), CTUI_WM_LIVE_DEVICE,
+               "Devices", 1);
+    }
+    break;
+  }
+  }
+  return 1;
+}
+
+/* a bar of 10 cells for percent (past 100 the whole bar) */
+static void bar(int percent, char *out, size_t cap) {
+  int fill = (percent + 5) / 10;
+  size_t len = 0;
+  out[0] = '\0';
+  for (int i = 0; i < 10 && len + 4 < cap; i++) {
+    len += (size_t)snprintf(out + len, cap - len, "%s",
+                            i < fill ? "█" : "░");
+  }
+  snprintf(out + len, cap - len, " %3d%%", percent);
+}
+
+void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
+                       size_t cap) {
+  out[0] = '\0';
+  if (i < 0 || i >= l->count) {
+    return;
+  }
+  const CTUI_WM_LIVE_ROW *r = &l->rows[i];
+  const CTUI_WM_JSON *o = r->item;
+  switch (r->kind) {
+  case CTUI_WM_LIVE_HEAD:
+    if (col == 0) {
+      snprintf(out, cap, "%s", r->title);
+    }
+    break;
+  case CTUI_WM_LIVE_SINK:
+  case CTUI_WM_LIVE_SOURCE:
+  case CTUI_WM_LIVE_STREAM:
+    if (col == 0) {
+      snprintf(out, cap, "%s %s",
+               r->kind != CTUI_WM_LIVE_STREAM && flag(o, "default") ? "●"
+                                                                    : " ",
+               str(o, "label"));
+    } else if (col == 1) {
+      if (flag(o, "mute")) {
+        snprintf(out, cap, "muted (%d%%)", num(o, "percent"));
+      } else {
+        bar(num(o, "percent"), out, cap);
+      }
+    } else {
+      snprintf(out, cap, "%s",
+               r->kind == CTUI_WM_LIVE_STREAM ? str(o, "detail")
+               : flag(o, "default")           ? "the default"
+                                              : "");
+    }
+    break;
+  case CTUI_WM_LIVE_WIRED:
+    snprintf(out, cap, "%s",
+             col == 0   ? str(o, "device")
+             : col == 1 ? str(o, "state")
+                        : str(o, "connection"));
+    break;
+  case CTUI_WM_LIVE_WIFI:
+    snprintf(out, cap, "%s",
+             col == 0   ? "Wi-Fi"
+             : col == 1 ? (flag(o, "enabled") ? "on" : "off")
+             : !flag(o, "hardware") ? "switched off by a key or switch"
+                                    : "");
+    break;
+  case CTUI_WM_LIVE_NET: {
+    const char *st = str(o, "state");
+    if (col == 0) {
+      snprintf(out, cap, "%s %s", flag(o, "secure") ? "🔒" : "  ",
+               str(o, "ssid")[0] ? str(o, "ssid") : "(hidden)");
+    } else if (col == 1) {
+      int s = num(o, "strength");
+      snprintf(out, cap, "%s %3d%%",
+               s >= 75   ? "▂▄▆█"
+               : s >= 50 ? "▂▄▆ "
+               : s >= 25 ? "▂▄  "
+                         : "▂   ",
+               s);
+    } else {
+      snprintf(out, cap, "%s",
+               strcmp(st, "active") == 0       ? "connected"
+               : strcmp(st, "connecting") == 0 ? "connecting…"
+               : flag(o, "known")              ? "saved"
+                                               : "");
+    }
+    break;
+  }
+  case CTUI_WM_LIVE_ADAPTER:
+    snprintf(out, cap, "%s",
+             col == 0   ? str(o, "name")
+             : col == 1 ? (flag(o, "blocked")   ? "blocked (rfkill)"
+                           : flag(o, "powered") ? "on"
+                                                : "off")
+             : flag(o, "discovering") ? "looking for devices…"
+                                      : "");
+    break;
+  case CTUI_WM_LIVE_DEVICE:
+    if (col == 0) {
+      snprintf(out, cap, "%s", str(o, "name"));
+    } else if (col == 1) {
+      const char *st = str(o, "state");
+      snprintf(out, cap, "%s",
+               strcmp(st, "new") == 0 ? "not paired" : st);
+    } else if (num(o, "battery") >= 0) {
+      snprintf(out, cap, "%s, battery %d%%", str(o, "kind"),
+               num(o, "battery"));
+    } else {
+      snprintf(out, cap, "%s", str(o, "kind"));
+    }
+    break;
+  }
+}
+
+int ctui_wm_live_next(const CTUI_WM_LIVE *l, int i, int dir) {
+  for (; i >= 0 && i < l->count; i += dir) {
+    if (l->rows[i].kind != CTUI_WM_LIVE_HEAD) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/* {"cmd":cmd,"action":action,key:value} (+ extra, already JSON) */
+static int build(char *out, size_t cap, const char *cmd, const char *action,
+                 const char *key, const char *value, const char *extra) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_printf(&b, "{\"cmd\":\"%s\",\"action\":\"%s\"", cmd, action);
+  if (key) {
+    ctui_wm_buf_printf(&b, ",\"%s\":", key);
+    ctui_wm_json_quote(&b, value);
+  }
+  if (extra) {
+    ctui_wm_buf_printf(&b, ",%s", extra);
+  }
+  ctui_wm_buf_add(&b, "}", 1);
+  return ctui_wm_buf_move(&b, out, cap) ? 0 : -1;
+}
+
+#define WHAT(...)                                                            \
+  do {                                                                       \
+    if (what) {                                                              \
+      snprintf(what, what_cap, __VA_ARGS__);                                 \
+    }                                                                        \
+  } while (0)
+
+int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
+                         char *out, size_t cap, char *what,
+                         size_t what_cap) {
+  const CTUI_WM_LIVE_ROW *r = i >= 0 && i < l->count ? &l->rows[i] : NULL;
+  const CTUI_WM_JSON *o = r ? r->item : NULL;
+  if (what) {
+    what[0] = '\0';
+  }
+  /* page-wide: whichever row */
+  if (l->page == CTUI_WM_LIVE_NETWORK && strcmp(verb, "scan") == 0) {
+    WHAT("Looking for Wi-Fi networks…");
+    return build(out, cap, "network", "scan", NULL, NULL, NULL);
+  }
+  if (l->page == CTUI_WM_LIVE_NETWORK && strcmp(verb, "wifi") == 0) {
+    const CTUI_WM_JSON *wifi = ctui_wm_json_get(l->doc, "wifi");
+    int on = !flag(wifi, "enabled");
+    WHAT("Wi-Fi %s", on ? "on" : "off");
+    return build(out, cap, "network", "wifi", NULL, NULL,
+                 on ? "\"value\":1" : "\"value\":0");
+  }
+  if (l->page == CTUI_WM_LIVE_BLUETOOTH &&
+      (strcmp(verb, "power") == 0 || strcmp(verb, "scan") == 0)) {
+    const CTUI_WM_JSON *a = ctui_wm_json_get(l->doc, "adapter");
+    if (!a || a->type != CTUI_WM_JSON_OBJECT) {
+      return -1;
+    }
+    int power = strcmp(verb, "power") == 0;
+    int on = power ? !flag(a, "powered") : !flag(a, "discovering");
+    WHAT("%s %s", power ? "Bluetooth" : "Looking for devices",
+         on ? "on" : "off");
+    return build(out, cap, "bluetooth", verb, NULL, NULL,
+                 on ? "\"value\":1" : "\"value\":0");
+  }
+  if (!r || !o) {
+    return -1;
+  }
+  switch (r->kind) {
+  case CTUI_WM_LIVE_SINK:
+  case CTUI_WM_LIVE_SOURCE:
+  case CTUI_WM_LIVE_STREAM: {
+    const char *kind = r->kind == CTUI_WM_LIVE_SINK     ? "sink"
+                       : r->kind == CTUI_WM_LIVE_SOURCE ? "source"
+                                                        : "stream";
+    char key[32];
+    const char *k = str(o, "name");
+    if (r->kind == CTUI_WM_LIVE_STREAM) {
+      snprintf(key, sizeof key, "%d", num(o, "index"));
+      k = key;
+    }
+    char extra[64];
+    snprintf(extra, sizeof extra, "\"kind\":\"%s\"", kind);
+    if (strcmp(verb, "enter") == 0 && r->kind != CTUI_WM_LIVE_STREAM) {
+      WHAT("%s: the default %s now", str(o, "label"),
+           r->kind == CTUI_WM_LIVE_SINK ? "output" : "input");
+      return build(out, cap, "volume", "default", "key", k, extra);
+    }
+    if (strcmp(verb, "mute") == 0) {
+      WHAT("%s: %s", str(o, "label"), flag(o, "mute") ? "unmuted" : "muted");
+      return build(out, cap, "volume", "mute", "key", k, extra);
+    }
+    if (strcmp(verb, "up") == 0 || strcmp(verb, "down") == 0) {
+      snprintf(extra, sizeof extra, "\"kind\":\"%s\",\"value\":%d,\"max\":100",
+               kind, strcmp(verb, "up") == 0 ? 5 : -5);
+      return build(out, cap, "volume", "step", "key", k, extra);
+    }
+    return -1;
+  }
+  case CTUI_WM_LIVE_WIRED:
+    if (strcmp(verb, "enter") == 0) {
+      int on = strcmp(str(o, "state"), "connected") == 0 ||
+               strcmp(str(o, "state"), "connecting") == 0;
+      WHAT("%s: %s", str(o, "device"), on ? "disconnecting" : "connecting");
+      return build(out, cap, "network", on ? "disconnect" : "connect",
+                   "device", str(o, "device"), NULL);
+    }
+    return -1;
+  case CTUI_WM_LIVE_WIFI:
+    if (strcmp(verb, "enter") == 0) {
+      return ctui_wm_live_command(l, i, "wifi", out, cap, what, what_cap);
+    }
+    return -1;
+  case CTUI_WM_LIVE_NET: {
+    const char *ssid = str(o, "ssid");
+    if (!ssid[0]) {
+      return -1; /* a hidden one: nmtui's */
+    }
+    if (strcmp(verb, "enter") == 0) {
+      int on = strcmp(str(o, "state"), "") != 0;
+      WHAT("%s: %s", ssid, on ? "disconnecting" : "connecting");
+      return build(out, cap, "network", on ? "disconnect" : "connect",
+                   "ssid", ssid, NULL);
+    }
+    if (strcmp(verb, "forget") == 0 && flag(o, "known")) {
+      WHAT("%s: forgotten", ssid);
+      return build(out, cap, "network", "forget", "ssid", ssid, NULL);
+    }
+    return -1;
+  }
+  case CTUI_WM_LIVE_ADAPTER:
+    if (strcmp(verb, "enter") == 0) {
+      return ctui_wm_live_command(l, i, "power", out, cap, what, what_cap);
+    }
+    return -1;
+  case CTUI_WM_LIVE_DEVICE: {
+    const char *st = str(o, "state");
+    const char *addr = str(o, "address");
+    if (strcmp(verb, "enter") == 0) {
+      const char *action = strcmp(st, "connected") == 0 ? "disconnect"
+                           : strcmp(st, "paired") == 0  ? "connect"
+                           : strcmp(st, "new") == 0     ? "pair"
+                                                        : NULL;
+      if (!action) {
+        return -1;
+      }
+      WHAT("%s: %s", str(o, "name"),
+           strcmp(action, "pair") == 0 ? "pairing (confirm on both ends)"
+           : strcmp(action, "connect") == 0 ? "connecting"
+                                            : "disconnecting");
+      return build(out, cap, "bluetooth", action, "address", addr, NULL);
+    }
+    if (strcmp(verb, "remove") == 0 && strcmp(st, "new") != 0) {
+      WHAT("%s: removed", str(o, "name"));
+      return build(out, cap, "bluetooth", "remove", "address", addr, NULL);
+    }
+    return -1;
+  }
+  case CTUI_WM_LIVE_HEAD:
+    break;
+  }
+  return -1;
+}

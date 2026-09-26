@@ -13,8 +13,10 @@
 #include "compositor/outman.h"
 #include "config.h"
 #include "hub.h"
+#include "hubconn.h"
 #include "jsonedit.h"
 #include "keys.h"
+#include "live.h"
 #include "rules.h" /* the river plugin's: "wm" checked as it will be */
 #include "settings.h"
 #include "wmrules.h"
@@ -29,15 +31,19 @@
 #include "widgets/tabs.h"
 
 #include <math.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/wait.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
 
 #define SIDEBAR 20
 #define SAVE_MS 700
-#define MAX_PAGES 16
+#define MAX_PAGES 32
 #define MAX_ROWS CTUI_WM_SET_MAX_ROWS
 #define HEADER 3 /* the page's title, its line, a blank */
 
@@ -1662,6 +1668,236 @@ static int disp_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   return 1;
 }
 
+/* sound, network, bluetooth: the supervisor's services over the hub */
+
+enum { LIVE_N = 3 };
+static struct {
+  CTUI_WM_LIVE live;
+  CTUI_TABLE table;
+  CTUI_WM_HUBCONN conn;
+  CTUI_WIDGET owner; /* the hub connection's (its handlers run as it) */
+  int started;
+} g_lv[LIVE_N];
+static int g_lv_forget; /* the row a confirm is about */
+
+static const CTUI_TABLE_COLUMN LIVE_COLUMNS[] = {
+    {.title = "", .width = 34},
+    {.title = "", .width = 18},
+    {.title = ""},
+};
+
+static int live_of(const PAGE *p) {
+  switch (p ? p->def->kind : CTUI_WM_SET_ROWS) {
+  case CTUI_WM_SET_SOUND:
+    return CTUI_WM_LIVE_SOUND;
+  case CTUI_WM_SET_NETWORK:
+    return CTUI_WM_LIVE_NETWORK;
+  case CTUI_WM_SET_BLUETOOTH:
+    return CTUI_WM_LIVE_BLUETOOTH;
+  default:
+    return -1;
+  }
+}
+
+static const char *live_cell(void *ctx, int row, int col, char *scratch,
+                             size_t cap) {
+  ctui_wm_live_cell(ctx, row, col, scratch, cap);
+  return scratch;
+}
+
+static unsigned char live_fg(void *ctx, int row) {
+  const CTUI_WM_LIVE *l = ctx;
+  return l->rows[row].kind == CTUI_WM_LIVE_HEAD ? g_sh.style.title_fg : 0;
+}
+
+/* the cursor off a heading, in dir */
+static void live_fix(int k, int dir) {
+  CTUI_TABLE *t = &g_lv[k].table;
+  int at = ctui_wm_live_next(&g_lv[k].live, t->selected, dir);
+  if (at < 0) {
+    at = ctui_wm_live_next(&g_lv[k].live, t->selected, -dir);
+  }
+  if (at >= 0 && at != t->selected) {
+    ctui_table_select(t, at);
+  }
+}
+
+static int live_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+  int k = conn == &g_lv[0].conn ? 0 : conn == &g_lv[1].conn ? 1 : 2;
+  if (!msg) {
+    ctui_wm_live_clear(&g_lv[k].live);
+    g_lv[k].live.got = 0;
+    g_lv[k].table.count = 0;
+    return 1;
+  }
+  if (!ctui_wm_live_take(&g_lv[k].live, msg)) {
+    return 0;
+  }
+  g_lv[k].table.count = g_lv[k].live.count;
+  ctui_table_select(&g_lv[k].table, g_lv[k].table.selected);
+  live_fix(k, 1);
+  return 1;
+}
+
+/* the page's hub connection, from its first showing on */
+static void live_start(int k) {
+  if (g_lv[k].started) {
+    return;
+  }
+  g_lv[k].started = 1;
+  g_lv[k].live.page = (CTUI_WM_LIVE_PAGE)k;
+  g_lv[k].owner = ctui_widget_make(0, 0, 0, 0, NULL, NULL, NULL);
+  g_lv[k].conn = (CTUI_WM_HUBCONN){.role = ctui_wm_live_role(k),
+                                   .widget = &g_lv[k].owner,
+                                   .on_message = live_message};
+  g_lv[k].table = (CTUI_TABLE){.columns = LIVE_COLUMNS, .column_count = 3,
+                               .sort_col = -1, .cell = live_cell,
+                               .row_fg = live_fg, .ctx = &g_lv[k].live,
+                               .style = &g_sh.style};
+  ctui_wm_hubconn_start(&g_lv[k].conn);
+}
+
+static void live_send(int k, const char *verb) {
+  char line[CTUI_WM_HUBCONN_CMD_MAX], what[160];
+  if (ctui_wm_live_command(&g_lv[k].live, g_lv[k].table.selected, verb, line,
+                           sizeof line, what, sizeof what) != 0) {
+    return;
+  }
+  if (ctui_wm_hubconn_send(&g_lv[k].conn, line) != 0) {
+    status(1, "ctui-wm isn't answering.");
+  } else if (what[0]) {
+    status(0, "%s", what);
+  }
+}
+
+static void live_confirm_done(int pick) {
+  if (pick == 0) {
+    int k = g_lv_forget >> 16;
+    ctui_table_select(&g_lv[k].table, g_lv_forget & 0xffff);
+    live_send(k, k == CTUI_WM_LIVE_NETWORK ? "forget" : "remove");
+  }
+}
+
+static int in_path(const char *name) {
+  const char *path = getenv("PATH");
+  char buf[4096];
+  while (path && *path) {
+    size_t n = strcspn(path, ":");
+    snprintf(buf, sizeof buf, "%.*s/%s", (int)n, path, name);
+    if (n && access(buf, X_OK) == 0) {
+      return 1;
+    }
+    path += n + (path[n] == ':');
+  }
+  return 0;
+}
+
+/* a GUI program, on its own (not our child once it runs) */
+static int spawn_detached(const char *prog) {
+  pid_t pid = fork();
+  if (pid == 0) {
+    setsid();
+    if (fork() == 0) {
+      int fd = open("/dev/null", O_RDWR);
+      if (fd >= 0) {
+        dup2(fd, 0);
+        dup2(fd, 1);
+        dup2(fd, 2);
+      }
+      execlp(prog, prog, (char *)NULL);
+      _exit(127);
+    }
+    _exit(0);
+  }
+  if (pid > 0) {
+    waitpid(pid, NULL, 0);
+  }
+  return pid > 0 ? 0 : -1;
+}
+
+/* the page's full tool: a terminal one here, else a GUI one */
+static void live_tool(int k) {
+  static const char *const tui[LIVE_N][3] = {
+      {"wiremix", NULL}, {"nmtui", NULL}, {"bluetui", "bluetoothctl", NULL}};
+  static const char *const gui[LIVE_N][3] = {
+      {"pwvucontrol", "pavucontrol", NULL},
+      {"nm-connection-editor", NULL},
+      {"blueman-manager", NULL}};
+  for (int i = 0; tui[k][i]; i++) {
+    if (in_path(tui[k][i])) {
+      char *argv[] = {(char *)tui[k][i], NULL};
+      ctui_wm_appshell_run_here(NULL, argv);
+      status(0, "Back from %s.", tui[k][i]);
+      return;
+    }
+  }
+  for (int i = 0; gui[k][i]; i++) {
+    if (in_path(gui[k][i]) && spawn_detached(gui[k][i]) == 0) {
+      status(0, "%s opened.", gui[k][i]);
+      return;
+    }
+  }
+  status(1, "None of %s%s%s is installed.", tui[k][0],
+         gui[k][0] ? ", " : "", gui[k][0] ? gui[k][0] : "");
+}
+
+static int live_key(int k, const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  int ch = kp->type == CTUI_KEY_CHAR ? (int)kp->ch : 0;
+  CTUI_WM_LIVE *l = &g_lv[k].live;
+  int sel = g_lv[k].table.selected;
+  const CTUI_WM_LIVE_ROW *r = sel >= 0 && sel < l->count ? &l->rows[sel]
+                                                         : NULL;
+  if (ch == 'o') {
+    live_tool(k);
+  } else if (kp->type == CTUI_KEY_ENTER || ch == ' ') {
+    live_send(k, "enter");
+  } else if (k == CTUI_WM_LIVE_SOUND &&
+             (kp->type == CTUI_KEY_LEFT || kp->type == CTUI_KEY_RIGHT ||
+              ch == '-' || ch == '+')) {
+    live_send(k, kp->type == CTUI_KEY_RIGHT || ch == '+' ? "up" : "down");
+  } else if (k == CTUI_WM_LIVE_SOUND && ch == 'm') {
+    live_send(k, "mute");
+  } else if (k == CTUI_WM_LIVE_NETWORK && ch == 'w') {
+    live_send(k, "wifi");
+  } else if ((k == CTUI_WM_LIVE_NETWORK || k == CTUI_WM_LIVE_BLUETOOTH) &&
+             ch == 's') {
+    live_send(k, "scan");
+  } else if (k == CTUI_WM_LIVE_BLUETOOTH && ch == 'p') {
+    live_send(k, "power");
+  } else if (r && ((k == CTUI_WM_LIVE_NETWORK && ch == 'f') ||
+                   (k == CTUI_WM_LIVE_BLUETOOTH && ch == 'r'))) {
+    char line[CTUI_WM_HUBCONN_CMD_MAX];
+    if (ctui_wm_live_command(l, sel, k == CTUI_WM_LIVE_NETWORK ? "forget"
+                                                               : "remove",
+                             line, sizeof line, NULL, 0) != 0) {
+      status(0, "%s", k == CTUI_WM_LIVE_NETWORK
+                          ? "Only a saved network can be forgotten."
+                          : "Only a paired device can be removed.");
+      return 1;
+    }
+    char name[128];
+    ctui_wm_live_cell(l, sel, 0, name, sizeof name);
+    g_lv_forget = k << 16 | sel;
+    snprintf(g_dlg_text, sizeof g_dlg_text, "%s",
+             k == CTUI_WM_LIVE_NETWORK
+                 ? "Its saved settings go, the password too."
+                 : "It's unpaired: to use it again, pair it again.");
+    static char title[160];
+    snprintf(title, sizeof title, "%s %s?",
+             k == CTUI_WM_LIVE_NETWORK ? "Forget" : "Remove",
+             name + strspn(name, " "));
+    dialog_open(title, live_confirm_done, 1,
+                k == CTUI_WM_LIVE_NETWORK ? "Forget" : "Remove", "Keep it",
+                NULL);
+  } else {
+    int old = g_lv[k].table.selected;
+    int what = ctui_table_key(&g_lv[k].table, kp);
+    live_fix(k, g_lv[k].table.selected >= old ? 1 : -1);
+    return what != CTUI_TABLE_NONE;
+  }
+  return 1;
+}
+
 /* zones */
 
 static const CTUI_TABLE_COLUMN ZONE_COLUMNS[] = {
@@ -2167,6 +2403,32 @@ static void page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                        g_sh.style.title_fg, g_sh.style.bg);
   ctui_widget_puts_cut(self, comp, 1, 0, p->def->about, self->w,
                        g_sh.style.dim_fg, g_sh.style.bg);
+  int lk = live_of(p);
+  if (lk >= 0) {
+    live_start(lk);
+    const CTUI_WM_LIVE *l = &g_lv[lk].live;
+    const char *why = NULL;
+    static char off[160];
+    if (!ctui_wm_hubconn_connected(&g_lv[lk].conn)) {
+      why = "ctui-wm isn't running here: this page shows its services. "
+            "o: the full tool.";
+    } else if (!l->got || !l->loaded) {
+      snprintf(off, sizeof off,
+               "Nothing yet: \"%s\" is off (Services), or still starting. "
+               "o: the full tool.",
+               ctui_wm_live_role(lk));
+      why = off;
+    }
+    if (why) {
+      ctui_widget_puts_cut(self, comp, HEADER, 0, why, self->w,
+                           g_sh.style.dim_fg, g_sh.style.bg);
+      return;
+    }
+    g_list_w.widget_data = &g_lv[lk].table;
+    ctui_widget_init(&g_list_w, comp);
+    ctui_widget_dispatch_render(&g_list_w, comp);
+    return;
+  }
   if (p->def->kind == CTUI_WM_SET_DISPLAYS) {
     if (!g_om && !g_om_err[0]) {
       disp_open(); /* first shown */
@@ -2218,6 +2480,15 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     s = !g_in_page ? "up/down: a page · enter: into it · q: quit"
         : g_box.open ? "tab, up/down: a field · left/right: a choice · esc: "
                       "cancel"
+        : p && p->def->kind == CTUI_WM_SET_SOUND
+            ? "enter: the default · ←/→: volume · m: mute · o: the mixer "
+              "(wiremix, pavucontrol) · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_NETWORK
+            ? "enter: connect/disconnect · s: scan · w: Wi-Fi on/off · f: "
+              "forget · o: nmtui · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_BLUETOOTH
+            ? "enter: connect/disconnect/pair · s: look for devices · p: "
+              "on/off · r: remove · o: bluetui · esc: back"
         : p && p->def->kind == CTUI_WM_SET_DISPLAYS
             ? "enter: change (tried, then kept or not) · s: save as it is · "
               "d: out of the config · g: look again · esc: back"
@@ -2332,6 +2603,10 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     g_status[0] = '\0';
     return disp_key(kp);
   }
+  if (live_of(p) >= 0) {
+    g_status[0] = '\0';
+    return live_key(live_of(p), kp);
+  }
   if (p->def->kind == CTUI_WM_SET_RULES) {
     g_status[0] = '\0';
     return rules_key(kp);
@@ -2369,6 +2644,15 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   int was = g_in_page;
   if (m->action == CTUI_MOUSE_PRESS) {
     g_in_page = 1;
+  }
+  if (live_of(p) >= 0) {
+    int k = live_of(p);
+    int what = ctui_table_mouse(&g_lv[k].table, &g_list_w, m);
+    live_fix(k, 1);
+    if (what == CTUI_TABLE_ACTIVATE) {
+      live_send(k, "enter");
+    }
+    return !was || what != CTUI_TABLE_NONE;
   }
   if (p->def->kind == CTUI_WM_SET_DISPLAYS) {
     int what = g_om ? ctui_table_mouse(&g_disp_table, &g_list_w, m)
@@ -2565,5 +2849,8 @@ int main(int argc, char **argv) {
   ctui_wm_zones_free(&g_zones);
   ctui_wm_widgets_free(&g_widgets);
   ctui_wm_outman_close(g_om);
+  for (int k = 0; k < LIVE_N; k++) {
+    ctui_wm_live_clear(&g_lv[k].live);
+  }
   return unsaved ? 1 : 0;
 }

@@ -632,6 +632,8 @@ static int send_call(CTUI_WM_BLUETOOTH *bt, CALL *c, const char *path,
     sd_bus_message_set_allow_interactive_authorization(m, 1);
     if (is_set) {
       r = sd_bus_message_append(m, "ssv", iface, member, "b", c->value);
+    } else if (strcmp(member, "RemoveDevice") == 0) {
+      r = sd_bus_message_append(m, "o", c->what); /* the device's path */
     }
   }
   if (r >= 0) {
@@ -741,6 +743,12 @@ int ctui_wm_bluetooth_command(CTUI_WM_BLUETOOTH *bt, const char *action,
             str(d->name), ctui_tick_advance());
   if (strcmp(action, "disconnect") == 0) {
     return send_call(bt, c, d->path, CTUI_WM_BZ_DEVICE, "Disconnect");
+  }
+  if (strcmp(action, "remove") == 0) {
+    /* unpaired and forgotten: bluez drops its keys and the device */
+    return d->adapter ? send_call(bt, c, d->adapter, CTUI_WM_BZ_ADAPTER,
+                                  "RemoveDevice")
+                      : (free(c), -1);
   }
   int pair = strcmp(action, "pair") == 0;
   if (!pair && strcmp(action, "connect") != 0) {

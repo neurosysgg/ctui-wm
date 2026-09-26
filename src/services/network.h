@@ -122,7 +122,8 @@ int ctui_wm_network_bus(CTUI_WM_NETWORK *n, sd_bus *bus);
 
 /* the user asked: "wifi" (value 0/1: the Wi-Fi switch), "scan", "connect"
  * or "disconnect" a Wi-Fi network (ssid) or a wired device (device, its
- * interface name). Async; -1 if there's nothing to do it to or no bus. */
+ * interface name), "forget" a Wi-Fi network (ssid: its saved connections
+ * deleted, passwords too). Async; -1 if there's nothing to do it to or no bus. */
 int ctui_wm_network_command(CTUI_WM_NETWORK *n, const char *action,
                             const char *ssid, const char *device, int value);
 

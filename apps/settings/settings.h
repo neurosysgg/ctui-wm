@@ -60,6 +60,9 @@ typedef enum {
   CTUI_WM_SET_RULES, /* its window rules (wmrules.h) */
   CTUI_WM_SET_ZONES, /* the screens' zones and their widgets (zones.h) */
   CTUI_WM_SET_DISPLAYS, /* the monitors, live (compositor/outman.h) */
+  CTUI_WM_SET_SOUND,    /* the supervisor's services, live (live.h) */
+  CTUI_WM_SET_NETWORK,
+  CTUI_WM_SET_BLUETOOTH,
 } CTUI_WM_SET_PAGE_KIND;
 
 typedef struct {

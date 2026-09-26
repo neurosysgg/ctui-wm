@@ -92,6 +92,45 @@ whether the config's [`"outputs"`](config.md#outputs) has it:
 
 Turning every monitor off isn't offered.
 
+### Sound, Network, Bluetooth
+
+These three show what the running ctui-wm's services see, the same as
+the bar widgets (the config's `"volume"`, `"network"`, `"bluetooth"`;
+turned on in Services), and act through them. Without ctui-wm, or with
+the service off, the page says so; `o` still opens the full tool.
+
+**Sound**: the outputs, the inputs (● the default) and the apps playing,
+each with its volume.
+
+| Key | Does |
+|---|---|
+| Enter | make that output or input the default |
+| ← →, `-` `+` | volume down / up by 5 % (up to 100 %) |
+| `m` | mute / unmute |
+| `o` | the mixer for the rest (routing, profiles): wiremix here, else pwvucontrol or pavucontrol |
+
+**Network**: the wired devices, the Wi-Fi switch and the networks in
+reach (🔒 needs a password, "saved" has one).
+
+| Key | Does |
+|---|---|
+| Enter | connect or disconnect (a new secured network asks for its password through the network agent, see [the config](config.md#agents)) |
+| `s` | scan for networks |
+| `w` | Wi-Fi on / off |
+| `f` | forget a saved network (asked first): its settings and password go |
+| `o` | nmtui here (VPNs, static addresses, hidden networks, ...), else nm-connection-editor |
+
+**Bluetooth**: the adapter and its devices (paired ones, and new ones
+while looking).
+
+| Key | Does |
+|---|---|
+| Enter | connect a paired device, disconnect a connected one, pair a new one (confirm the code on both ends; it's trusted and connected after) |
+| `s` | look for devices (a while) |
+| `p` | Bluetooth on / off |
+| `r` | remove a paired device (asked first): unpaired and forgotten |
+| `o` | bluetui or bluetoothctl here, else blueman-manager |
+
 ### Window manager
 
 The window manager's looks under river (`"wm"`): title bars on windows
@@ -194,11 +233,10 @@ powerdevil does this instead.
 
 ## Not yet
 
-New zones and screens, a widget's own settings, brightness, sound, network, Bluetooth, the
+New zones and screens, a widget's own settings, brightness, the
 system's (power profile, default apps, autostart, date and time) and
 appearance come in the next steps. Meanwhile: the config by hand
-([the config](config.md)), and `nmtui`, `wiremix` or `pavucontrol`,
-`bluetoothctl`.
+([the config](config.md)).
 
 ## Options
 

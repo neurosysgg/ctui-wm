@@ -1,0 +1,71 @@
+#ifndef CTUI_WM_SETTINGS_LIVE_H
+#define CTUI_WM_SETTINGS_LIVE_H
+
+#include "json.h"
+
+#include <stddef.h>
+
+/* ctui-settings' Sound, Network and Bluetooth pages: the running
+ * supervisor's services as the bar widgets see them (the hub's "volume",
+ * "network" and "bluetooth" state), flattened into rows, and the hub
+ * commands the pages send back. Nothing here talks to PipeWire, NM or
+ * bluez itself. */
+
+typedef enum {
+  CTUI_WM_LIVE_SOUND,
+  CTUI_WM_LIVE_NETWORK,
+  CTUI_WM_LIVE_BLUETOOTH,
+} CTUI_WM_LIVE_PAGE;
+
+typedef enum {
+  CTUI_WM_LIVE_HEAD,    /* a section's title */
+  CTUI_WM_LIVE_SINK,    /* an output */
+  CTUI_WM_LIVE_SOURCE,  /* an input */
+  CTUI_WM_LIVE_STREAM,  /* an app playing */
+  CTUI_WM_LIVE_WIRED,   /* a wired device */
+  CTUI_WM_LIVE_WIFI,    /* the Wi-Fi switch */
+  CTUI_WM_LIVE_NET,     /* a Wi-Fi network */
+  CTUI_WM_LIVE_ADAPTER, /* the Bluetooth adapter */
+  CTUI_WM_LIVE_DEVICE,  /* a Bluetooth device */
+} CTUI_WM_LIVE_KIND;
+
+typedef struct {
+  CTUI_WM_LIVE_KIND kind;
+  const CTUI_WM_JSON *item; /* in the state's doc; NULL for a heading */
+  const char *title;        /* a heading's */
+} CTUI_WM_LIVE_ROW;
+
+typedef struct {
+  CTUI_WM_LIVE_PAGE page;
+  CTUI_WM_JSON *doc; /* the state, copied */
+  CTUI_WM_LIVE_ROW *rows;
+  int count;
+  int loaded; /* the service answered (has its data) */
+  int got;    /* a state message arrived at all */
+} CTUI_WM_LIVE;
+
+/* the hub role and state key of page: "volume", "network", "bluetooth" */
+const char *ctui_wm_live_role(CTUI_WM_LIVE_PAGE page);
+
+/* msg (a hub message) taken in if it's page's state: 1, else 0 */
+int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_WM_JSON *msg);
+void ctui_wm_live_clear(CTUI_WM_LIVE *l);
+
+/* row i's text in column col (0: what, 1: its state, 2: more) */
+void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
+                       size_t cap);
+
+/* the command for row i: "enter" (make default / connect / disconnect /
+ * pair, whichever fits), "up" / "down" (volume), "mute", "wifi" (the
+ * switch), "scan", "forget", "power", "remove". A JSON line in out: 0, or
+ * -1 when it doesn't apply to that row. what (may be NULL) gets what it
+ * does, for the status line */
+int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
+                         char *out, size_t cap, char *what,
+                         size_t what_cap);
+
+/* the first row the cursor can be on at or after i (dir 1) or before
+ * (dir -1): headings are skipped; -1 if none */
+int ctui_wm_live_next(const CTUI_WM_LIVE *l, int i, int dir);
+
+#endif

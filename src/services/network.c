@@ -1124,6 +1124,22 @@ static int connect_wifi(CTUI_WM_NETWORK *n, const char *ssid) {
   return m ? send_call(n, m, r, what) : -1;
 }
 
+/* every saved Wi-Fi connection for ssid deleted (its password too) */
+static int forget_wifi(CTUI_WM_NETWORK *n, const char *ssid) {
+  int sent = 0;
+  for (int i = 0; i < n->saved_count; i++) {
+    const CTUI_WM_NET_SAVED *s = &n->saved[i];
+    if (s->ssid && strcmp(str(s->type), CTUI_WM_NM_WIFI_TYPE) == 0 &&
+        strcmp(s->ssid, ssid) == 0) {
+      char what[160];
+      snprintf(what, sizeof what, "forget %.100s", ssid);
+      sd_bus_message *m = method(n, s->path, CTUI_WM_NM_SAVED, "Delete");
+      sent |= m && send_call(n, m, 0, what) == 0;
+    }
+  }
+  return sent ? 0 : -1;
+}
+
 static int disconnect_wifi(CTUI_WM_NETWORK *n, const char *ssid) {
   for (int i = 0; i < n->device_count; i++) {
     CTUI_WM_NET_DEVICE *d = &n->devices[i];
@@ -1165,6 +1181,9 @@ int ctui_wm_network_command(CTUI_WM_NETWORK *n, const char *action,
       }
     }
     return sent ? 0 : -1;
+  }
+  if (strcmp(action, "forget") == 0) {
+    return ssid && ssid[0] ? forget_wifi(n, ssid) : -1;
   }
   int connect = strcmp(action, "connect") == 0;
   if (!connect && strcmp(action, "disconnect") != 0) {

@@ -4,6 +4,7 @@
  * binding's show / write round trip, and xkb's rules list. */
 #define _GNU_SOURCE /* mkstemp */
 #include "settings/keys.h"
+#include "settings/live.h"
 #include "settings/settings.h"
 #include "settings/wmrules.h"
 #include "settings/zones.h"
@@ -647,6 +648,122 @@ static void test_zones(void) {
                           "what it needs");
 }
 
+/* the Sound, Network, Bluetooth pages: the services' hub state as rows,
+ * and the commands sent back */
+static int take(CTUI_WM_LIVE *l, const char *text) {
+  CTUI_WM_JSON *msg = ctui_wm_json_parse(text, NULL, 0);
+  int rc = ctui_wm_live_take(l, msg);
+  ctui_wm_json_free(msg);
+  return rc;
+}
+
+static void test_live(void) {
+  CTUI_WM_LIVE snd = {.page = CTUI_WM_LIVE_SOUND};
+  CTUI_TEST_ASSERT(!take(&snd, "{\"network\":{\"loaded\":true}}") &&
+                       take(&snd,
+                            "{\"volume\":{\"loaded\":true,\"sinks\":["
+                            "{\"default\":true,\"name\":\"alsa.hdmi\","
+                            "\"label\":\"HDMI\",\"percent\":40,"
+                            "\"mute\":false},"
+                            "{\"default\":false,\"name\":\"usb\","
+                            "\"label\":\"Headset\",\"percent\":100,"
+                            "\"mute\":true}],\"sources\":[],\"streams\":["
+                            "{\"index\":42,\"sink\":1,\"detail\":\"a song\","
+                            "\"label\":\"Firefox\",\"percent\":70,"
+                            "\"mute\":false}]}}") &&
+                       snd.loaded && snd.count == 6,
+                   "sound: another service's state ignored; outputs, "
+                   "inputs (even none), apps");
+  char c[256], what[128];
+  ctui_wm_live_cell(&snd, 1, 0, c, sizeof c);
+  char c2[256];
+  ctui_wm_live_cell(&snd, 1, 1, c2, sizeof c2);
+  char c3[64];
+  ctui_wm_live_cell(&snd, 2, 1, c3, sizeof c3);
+  CTUI_TEST_ASSERT(strcmp(c, "● HDMI") == 0 &&
+                       strcmp(c2, "████░░░░░░  40%") == 0 &&
+                       strcmp(c3, "muted (100%)") == 0,
+                   "the default marked, a bar, muted");
+  CTUI_TEST_ASSERT(ctui_wm_live_next(&snd, 0, 1) == 1 &&
+                       ctui_wm_live_next(&snd, 3, 1) == 5 &&
+                       ctui_wm_live_next(&snd, 4, -1) == 2,
+                   "headings skipped both ways");
+  CTUI_TEST_ASSERT(
+      ctui_wm_live_command(&snd, 2, "enter", c, sizeof c, what,
+                           sizeof what) == 0 &&
+          strcmp(c, "{\"cmd\":\"volume\",\"action\":\"default\",\"key\":"
+                    "\"usb\",\"kind\":\"sink\"}") == 0 &&
+          strcmp(what, "Headset: the default output now") == 0,
+      "enter on an output: the default");
+  CTUI_TEST_ASSERT(
+      ctui_wm_live_command(&snd, 5, "down", c, sizeof c, NULL, 0) == 0 &&
+          strcmp(c, "{\"cmd\":\"volume\",\"action\":\"step\",\"key\":"
+                    "\"42\",\"kind\":\"stream\",\"value\":-5,\"max\":100}") ==
+              0 &&
+          ctui_wm_live_command(&snd, 5, "enter", c, sizeof c, NULL, 0) ==
+              -1 &&
+          ctui_wm_live_command(&snd, 0, "mute", c, sizeof c, NULL, 0) == -1,
+      "an app by its index; no default for an app, nothing on a heading");
+  ctui_wm_live_clear(&snd);
+
+  CTUI_WM_LIVE net = {.page = CTUI_WM_LIVE_NETWORK};
+  take(&net, "{\"network\":{\"loaded\":true,\"state\":\"connected\","
+             "\"wifi\":{\"enabled\":true,\"hardware\":true,\"device\":"
+             "true},\"primary\":null,\"wired\":[{\"device\":\"enp5s0\","
+             "\"state\":\"connected\",\"connection\":\"Wired 1\"}],"
+             "\"networks\":[{\"ssid\":\"home\",\"strength\":80,\"secure\":"
+             "true,\"known\":true,\"state\":\"active\"},{\"ssid\":\"cafe\","
+             "\"strength\":30,\"secure\":false,\"known\":false,\"state\":"
+             "\"\"}]}}");
+  CTUI_TEST_ASSERT(net.count == 6 && net.rows[3].kind == CTUI_WM_LIVE_WIFI,
+                   "network: wired, the Wi-Fi switch, its networks");
+  ctui_wm_live_cell(&net, 4, 2, c, sizeof c);
+  CTUI_TEST_ASSERT(strcmp(c, "connected") == 0, "the one in use");
+  CTUI_TEST_ASSERT(
+      ctui_wm_live_command(&net, 4, "enter", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"action\":\"disconnect\",\"ssid\":\"home\"") &&
+          ctui_wm_live_command(&net, 5, "enter", c, sizeof c, NULL, 0) ==
+              0 &&
+          strstr(c, "\"action\":\"connect\",\"ssid\":\"cafe\"") &&
+          ctui_wm_live_command(&net, 4, "forget", c, sizeof c, NULL, 0) ==
+              0 &&
+          ctui_wm_live_command(&net, 5, "forget", c, sizeof c, NULL, 0) ==
+              -1 &&
+          ctui_wm_live_command(&net, 1, "enter", c, sizeof c, NULL, 0) ==
+              0 &&
+          strstr(c, "\"disconnect\",\"device\":\"enp5s0\"") &&
+          ctui_wm_live_command(&net, 1, "wifi", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"action\":\"wifi\",\"value\":0"),
+      "connect, disconnect, forget only a saved one, wired, the switch");
+  ctui_wm_live_clear(&net);
+
+  CTUI_WM_LIVE bt = {.page = CTUI_WM_LIVE_BLUETOOTH};
+  take(&bt, "{\"bluetooth\":{\"loaded\":true,\"adapter\":{\"name\":\"hci0\","
+            "\"powered\":true,\"blocked\":false,\"discovering\":false},"
+            "\"devices\":[{\"address\":\"AA\",\"name\":\"Buds\",\"kind\":"
+            "\"headset\",\"state\":\"connected\",\"battery\":80},"
+            "{\"address\":\"BB\",\"name\":\"Mouse\",\"kind\":\"mouse\","
+            "\"state\":\"new\",\"battery\":-1}]}}");
+  ctui_wm_live_cell(&bt, 3, 2, c, sizeof c);
+  CTUI_TEST_ASSERT(bt.count == 5 && strcmp(c, "headset, battery 80%") == 0,
+                   "bluetooth: the adapter, its devices");
+  CTUI_TEST_ASSERT(
+      ctui_wm_live_command(&bt, 3, "enter", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"disconnect\",\"address\":\"AA\"") &&
+          ctui_wm_live_command(&bt, 4, "enter", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"pair\",\"address\":\"BB\"") &&
+          ctui_wm_live_command(&bt, 4, "remove", c, sizeof c, NULL, 0) ==
+              -1 &&
+          ctui_wm_live_command(&bt, 3, "remove", c, sizeof c, NULL, 0) ==
+              0 &&
+          ctui_wm_live_command(&bt, 0, "power", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"power\",\"value\":0") &&
+          ctui_wm_live_command(&bt, 3, "scan", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"scan\",\"value\":1"),
+      "disconnect, pair a new one, remove only a paired one, power, scan");
+  ctui_wm_live_clear(&bt);
+}
+
 static void test_xkb(void) {
   char path[] = "/tmp/settings-xkb-XXXXXX";
   int fd = mkstemp(path);
@@ -727,6 +844,7 @@ int main(void) {
   test_keys();
   test_rules();
   test_zones();
+  test_live();
   test_xkb();
   ctui_log_shutdown();
   return ctui_test_summary();

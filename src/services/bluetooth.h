@@ -90,8 +90,9 @@ long ctui_wm_bluetooth_next_ms(const CTUI_WM_BLUETOOTH *bt, long now_ms);
 void ctui_wm_bluetooth_tick(CTUI_WM_BLUETOOTH *bt, long now_ms);
 
 /* the user asked: "power" (value 0/1), "scan" (value 1 starts one for
- * CTUI_WM_BT_SCAN_MS, 0 stops it), "connect", "disconnect" or "pair" the
- * device with that address (pair also trusts and connects). Async; -1 if
+ * CTUI_WM_BT_SCAN_MS, 0 stops it), "connect", "disconnect", "pair" or
+ * "remove" the device with that address (pair also trusts and connects;
+ * remove unpairs and forgets it). Async; -1 if
  * there's nothing to do it to or no bus. */
 int ctui_wm_bluetooth_command(CTUI_WM_BLUETOOTH *bt, const char *action,
                               const char *address, int value, long now_ms);
