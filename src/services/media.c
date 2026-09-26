@@ -55,15 +55,6 @@ CTUI_WM_PLAYER *ctui_wm_media_find(CTUI_WM_MEDIA *m, const char *name) {
   return NULL;
 }
 
-static CTUI_WM_PLAYER *find_owner(CTUI_WM_MEDIA *m, const char *owner) {
-  for (int i = 0; owner && i < m->count; i++) {
-    if (strcmp(m->players[i].owner, owner) == 0) {
-      return &m->players[i];
-    }
-  }
-  return NULL;
-}
-
 CTUI_WM_PLAYER *ctui_wm_media_add(CTUI_WM_MEDIA *m, const char *name,
                                   const char *owner, long now_ms) {
   CTUI_WM_PLAYER *p = ctui_wm_media_find(m, name);
@@ -511,20 +502,17 @@ static int on_owner_changed(sd_bus_message *msg, void *userdata,
   return 0;
 }
 
-static int on_props_changed(sd_bus_message *msg, void *userdata,
-                            sd_bus_error *err) {
-  (void)err;
-  CTUI_WM_MEDIA *m = userdata;
-  CTUI_WM_PLAYER *p = find_owner(m, sd_bus_message_get_sender(msg));
+static void props_changed(CTUI_WM_MEDIA *m, CTUI_WM_PLAYER *p,
+                          sd_bus_message *msg) {
   const char *iface;
-  if (!p || sd_bus_message_read(msg, "s", &iface) < 0 ||
+  if (sd_bus_message_read(msg, "s", &iface) < 0 ||
       (strcmp(iface, CTUI_WM_MPRIS_PLAYER) != 0 &&
        strcmp(iface, CTUI_WM_MPRIS_ROOT) != 0)) {
-    return 0;
+    return;
   }
   int track = 0;
   if (read_props(msg, p, mono_ms(), &track) < 0) {
-    return 0;
+    return;
   }
   /* properties that changed without saying to what: read them again */
   const char *gone;
@@ -543,21 +531,42 @@ static int on_props_changed(sd_bus_message *msg, void *userdata,
   if (p->loaded) {
     changed(m);
   }
+}
+
+/* a signal names its sender's connection, not which of its MPRIS names
+ * it's about (one process may hold several, on the same object path): it
+ * goes to each of them */
+static int on_props_changed(sd_bus_message *msg, void *userdata,
+                            sd_bus_error *err) {
+  (void)err;
+  CTUI_WM_MEDIA *m = userdata;
+  const char *sender = sd_bus_message_get_sender(msg);
+  for (int i = 0; sender && i < m->count; i++) {
+    if (strcmp(m->players[i].owner, sender) == 0 &&
+        sd_bus_message_rewind(msg, 1) >= 0) {
+      props_changed(m, &m->players[i], msg);
+    }
+  }
   return 0;
 }
 
 static int on_seeked(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
   CTUI_WM_MEDIA *m = userdata;
-  CTUI_WM_PLAYER *p = find_owner(m, sd_bus_message_get_sender(msg));
+  const char *sender = sd_bus_message_get_sender(msg);
   int64_t pos;
-  if (!p || sd_bus_message_read(msg, "x", &pos) < 0) {
+  if (!sender || sd_bus_message_read(msg, "x", &pos) < 0) {
     return 0;
   }
-  p->position_us = pos;
-  p->position_ms = mono_ms();
-  if (p->loaded) {
-    changed(m);
+  for (int i = 0; i < m->count; i++) {
+    CTUI_WM_PLAYER *p = &m->players[i];
+    if (strcmp(p->owner, sender) == 0) {
+      p->position_us = pos;
+      p->position_ms = mono_ms();
+      if (p->loaded) {
+        changed(m);
+      }
+    }
   }
   return 0;
 }
