@@ -1,9 +1,11 @@
 /* The hub's socket (hub.c): telling a live supervisor's hub from a stale
  * socket file, which keeps a second supervisor from taking over the live
- * one's sockets (super.c). */
+ * one's sockets (super.c). And the directory it lives in: only ever one
+ * of ours (config.c). */
 /* mkdtemp() is POSIX, not C11 */
 #define _GNU_SOURCE
 
+#include "config.h"
 #include "hub.h"
 
 #include "ctui.h"
@@ -11,7 +13,9 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
 
@@ -20,8 +24,40 @@ static void on_msg(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
   (void)hub, (void)client, (void)msg, (void)userdata;
 }
 
+static void test_runtime_dir(void) {
+  char base[] = "/tmp/ctui-wm-rt-XXXXXX", link[64], err[512];
+  CTUI_TEST_ASSERT(mkdtemp(base) != NULL, "a scratch runtime dir");
+  setenv("XDG_RUNTIME_DIR", base, 1);
+  const char *dir = ctui_wm_runtime_dir();
+  CTUI_TEST_ASSERT(strncmp(dir, base, strlen(base)) == 0 &&
+                       strcmp(dir + strlen(base), "/ctui-wm") == 0,
+                   "under $XDG_RUNTIME_DIR: %s", dir);
+  CTUI_TEST_ASSERT(ctui_wm_runtime_dir_trusted(err, sizeof err) == 0,
+                   "made, 0700, ours");
+  chmod(dir, 0755);
+  CTUI_TEST_ASSERT(ctui_wm_runtime_dir_trusted(err, sizeof err) != 0,
+                   "others may enter: refused (%s)", err);
+  rmdir(dir);
+  snprintf(link, sizeof link, "%s/elsewhere", base);
+  mkdir(link, 0700);
+  symlink(link, dir);
+  CTUI_TEST_ASSERT(ctui_wm_runtime_dir_trusted(err, sizeof err) != 0,
+                   "a link, even to a good directory: refused");
+  unlink(dir);
+  rmdir(link);
+  rmdir(base);
+
+  unsetenv("XDG_RUNTIME_DIR");
+  char want[64];
+  snprintf(want, sizeof want, "/tmp/ctui-wm-%u", (unsigned)getuid());
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_runtime_dir(), want) == 0 &&
+                       strncmp(ctui_wm_hub_socket(), want, strlen(want)) == 0,
+                   "without it: a /tmp dir per user (%s)", want);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
+  test_runtime_dir();
   char dir[] = "/tmp/ctui-wm-hub-XXXXXX";
   CTUI_TEST_ASSERT(mkdtemp(dir) != NULL, "a scratch dir");
   char path[64];

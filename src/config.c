@@ -1,3 +1,6 @@
+/* lstat is POSIX, not C11 */
+#define _DEFAULT_SOURCE
+
 #include "config.h"
 
 #include "ctui.h"
@@ -8,6 +11,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 const char *ctui_wm_config_default_path(void) {
   static char path[4096];
@@ -27,18 +32,46 @@ const char *ctui_wm_config_default_path(void) {
   return path;
 }
 
-const char *ctui_wm_zone_socket(const char *screen, const char *zone) {
+const char *ctui_wm_runtime_dir(void) {
   static char path[4096];
   const char *rt = getenv("XDG_RUNTIME_DIR");
-  snprintf(path, sizeof path, "%s/ctui-wm/%s.%s.sock",
-           rt && *rt ? rt : "/tmp", screen, zone);
+  if (rt && *rt) {
+    snprintf(path, sizeof path, "%s/ctui-wm", rt);
+  } else {
+    snprintf(path, sizeof path, "/tmp/ctui-wm-%u", (unsigned)getuid());
+  }
+  return path;
+}
+
+int ctui_wm_runtime_dir_trusted(char *err, size_t err_cap) {
+  const char *dir = ctui_wm_runtime_dir();
+  struct stat st;
+  mkdir(dir, 0700);
+  if (lstat(dir, &st) != 0) {
+    snprintf(err, err_cap, "%s: can't create it", dir);
+    return -1;
+  }
+  if (!S_ISDIR(st.st_mode) || st.st_uid != getuid() ||
+      (st.st_mode & 077) != 0) {
+    snprintf(err, err_cap,
+             "%s isn't a directory of ours (mode 0700): someone else's, or "
+             "a link",
+             dir);
+    return -1;
+  }
+  return 0;
+}
+
+const char *ctui_wm_zone_socket(const char *screen, const char *zone) {
+  static char path[4096 + 256];
+  snprintf(path, sizeof path, "%s/%s.%s.sock", ctui_wm_runtime_dir(), screen,
+           zone);
   return path;
 }
 
 const char *ctui_wm_hub_socket(void) {
-  static char path[4096];
-  const char *rt = getenv("XDG_RUNTIME_DIR");
-  snprintf(path, sizeof path, "%s/ctui-wm/hub.sock", rt && *rt ? rt : "/tmp");
+  static char path[4096 + 16];
+  snprintf(path, sizeof path, "%s/hub.sock", ctui_wm_runtime_dir());
   return path;
 }
 

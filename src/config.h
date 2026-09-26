@@ -229,6 +229,16 @@ const char *ctui_wm_zone_namespace(const char *screen, const CTUI_WM_ZONE *z);
  * ~/.config/ctui-wm/config.json. Returns a static buffer. */
 const char *ctui_wm_config_default_path(void);
 
+/* where the sockets and scratch files go: $XDG_RUNTIME_DIR/ctui-wm, else
+ * /tmp/ctui-wm-<uid>. Returns a static buffer. */
+const char *ctui_wm_runtime_dir(void);
+
+/* creates the runtime dir if missing; 0 if it is a directory of ours
+ * that nobody else can enter, else -1 with err set. The /tmp fallback
+ * could have been made by another user: their watcher.py would run in
+ * every terminal kitty, their hub.sock answer the polkit prompt */
+int ctui_wm_runtime_dir_trusted(char *err, size_t err_cap);
+
 /* where screen/zone's kitty listens for remote control:
  * $XDG_RUNTIME_DIR/ctui-wm/<screen>.<zone>.sock. Returns a static buffer. */
 const char *ctui_wm_zone_socket(const char *screen, const char *zone);

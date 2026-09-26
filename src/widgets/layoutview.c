@@ -368,9 +368,7 @@ CTUI_WIDGET *ctui_wm_layoutview_new(const CTUI_WM_CONFIG *cfg,
   lv->lines.width = 2;
   lv->lines.hl_width = 4;
   lv->lines.scale = 1;
-  const char *rt = getenv("XDG_RUNTIME_DIR");
-  snprintf(lv->lines.dir, sizeof lv->lines.dir, "%s/ctui-wm",
-           rt && *rt ? rt : "/tmp");
+  snprintf(lv->lines.dir, sizeof lv->lines.dir, "%s", ctui_wm_runtime_dir());
   snprintf(lv->lines.name, sizeof lv->lines.name, "layout-%s", screen);
   CTUI_WIDGET *w = malloc(sizeof(*w));
   *w = ctui_widget_make(0, 0, 0, 0, lv, render, NULL);

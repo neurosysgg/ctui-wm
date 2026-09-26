@@ -3,6 +3,7 @@
 
 #include "widgets/weather.h"
 
+#include "config.h"
 #include "widgets/icon.h"
 #include "xdg/icons.h"
 
@@ -575,9 +576,8 @@ static void place_graphs(CTUI_WIDGET *self, CTUI_WM_WEATHER *w, int n) {
   if (ctui_wm_weather_temp_range(w, n, &lo, &hi) != 0) {
     lo = hi = 0.0f;
   }
-  const char *rt = getenv("XDG_RUNTIME_DIR");
   char dir[4096], cwd[4096], path[8192];
-  snprintf(dir, sizeof dir, "%s/ctui-wm", rt && *rt ? rt : "/tmp");
+  snprintf(dir, sizeof dir, "%s", ctui_wm_runtime_dir());
   mkdir(dir, 0700);
   const char *zone = getcwd(cwd, sizeof cwd) ? strrchr(cwd, '/') : NULL;
   zone = zone && zone[1] ? zone + 1 : "zone";

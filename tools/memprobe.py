@@ -65,7 +65,9 @@ import argparse, atexit, json, os, re, signal, socket, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.path.join(ROOT, 'ctui-wm')
-RUNTIME = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or '/tmp', 'ctui-wm')
+RUNTIME = (os.path.join(os.environ['XDG_RUNTIME_DIR'], 'ctui-wm')
+           if os.environ.get('XDG_RUNTIME_DIR')
+           else '/tmp/ctui-wm-%d' % os.getuid())  # config.c's fallback
 HZ = os.sysconf('SC_CLK_TCK')
 ROLES = ['kitty', 'kitten', 'zone/strip', 'shells']
 OWN_KITTY = False  # bench --own-kitty

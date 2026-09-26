@@ -75,9 +75,8 @@ pid_t ctui_wm_super_spawn_detached(const char *const *argv) {
 }
 
 void ctui_wm_super_init_dirs(SUPER *sv) {
-  const char *rt = getenv("XDG_RUNTIME_DIR");
-  snprintf(sv->runtime_dir, sizeof sv->runtime_dir, "%s/ctui-wm",
-           rt && *rt ? rt : "/tmp");
+  snprintf(sv->runtime_dir, sizeof sv->runtime_dir, "%s",
+           ctui_wm_runtime_dir());
   const char *st = getenv("XDG_STATE_HOME");
   const char *home = getenv("HOME");
   if (st && *st) {

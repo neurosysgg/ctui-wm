@@ -3,6 +3,7 @@
 
 #include "shot.h"
 
+#include "config.h"
 #include "hub.h"
 #include "json.h"
 
@@ -68,8 +69,7 @@ void ctui_wm_shot_path(const CTUI_WM_SHOT_CFG *c, time_t when, char *out,
 }
 
 void ctui_wm_shot_tmp(char *out, size_t cap) {
-  const char *run = getenv("XDG_RUNTIME_DIR");
-  snprintf(out, cap, "%s/ctui-wm/shot.png", run && *run ? run : "/tmp");
+  snprintf(out, cap, "%s/shot.png", ctui_wm_runtime_dir());
 }
 
 static int tell(const char *json) {

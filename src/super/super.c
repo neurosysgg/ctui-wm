@@ -473,6 +473,11 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   /* before anything is started, so nothing inherits them */
   long watchdog_ms = watchdog_take();
   ctui_wm_super_init_dirs(&sv);
+  char err[512];
+  if (ctui_wm_runtime_dir_trusted(err, sizeof err) != 0) {
+    fprintf(stderr, "ctui-wm: %s\n", err);
+    return 1;
+  }
   ctui_wm_super_write_watcher(&sv);
   if (chdir(sv.state_dir) != 0) {
     fprintf(stderr, "ctui-wm: can't enter %s\n", sv.state_dir);
@@ -480,7 +485,6 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   }
   ctui_log_init(verbosity);
 
-  char err[512];
   sv.cfg = ctui_wm_config_load(config_path, err, sizeof err);
   if (!sv.cfg) {
     fprintf(stderr, "ctui-wm: %s\n", err);

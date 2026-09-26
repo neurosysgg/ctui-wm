@@ -1111,8 +1111,7 @@ static CTUI_WIDGET *build_backdrop(const CTUI_WM_CONFIG *cfg,
     bd->line_count =
         ctui_wm_backdrop_lines(rects, n, gap, bd->lines, CTUI_WM_BD_MAX_LINES);
   }
-  const char *rt = getenv("XDG_RUNTIME_DIR");
-  snprintf(bd->dir, sizeof bd->dir, "%s/ctui-wm", rt && *rt ? rt : "/tmp");
+  snprintf(bd->dir, sizeof bd->dir, "%s", ctui_wm_runtime_dir());
   snprintf(bd->name, sizeof bd->name, "backdrop-%s", screen);
   g_backdrop.bd = bd;
   g_backdrop.gap = gap;

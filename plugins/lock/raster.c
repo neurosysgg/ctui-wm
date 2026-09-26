@@ -3,6 +3,7 @@
 
 #include "raster.h"
 
+#include "config.h"
 #include "kittyctl.h"
 
 #include <fontconfig/fontconfig.h>
@@ -64,12 +65,8 @@ int ctui_wm_palette_parse(CTUI_WM_PALETTE *p, const char *text) {
 }
 
 int ctui_wm_palette_from_kitty(CTUI_WM_PALETTE *p) {
-  const char *run = getenv("XDG_RUNTIME_DIR");
-  if (!run) {
-    return -1;
-  }
-  char pattern[4096];
-  snprintf(pattern, sizeof pattern, "%s/ctui-wm/host-*.sock", run);
+  char pattern[4096 + 32];
+  snprintf(pattern, sizeof pattern, "%s/host-*.sock", ctui_wm_runtime_dir());
   glob_t g;
   if (glob(pattern, 0, NULL, &g) != 0) {
     return -1;
