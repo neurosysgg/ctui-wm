@@ -67,6 +67,7 @@ typedef enum {
   CTUI_WM_SET_DEFAULTS,  /* default apps (system.h) */
   CTUI_WM_SET_AUTOSTART, /* what starts with the session */
   CTUI_WM_SET_TIME,      /* date and time (timedatectl) */
+  CTUI_WM_SET_LOOK,      /* appearance (look.h): a form of its own */
 } CTUI_WM_SET_PAGE_KIND;
 
 typedef struct {

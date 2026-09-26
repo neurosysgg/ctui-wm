@@ -258,6 +258,10 @@ const CTUI_WM_SETTINGS_PAGE ctui_wm_settings_pages[] = {
     LIST("Connections", "Bluetooth",
          "The adapter and its devices (ctui-wm's \"bluetooth\").",
          CTUI_WM_SET_BLUETOOTH),
+    LIST("Desktop", "Appearance",
+         "Dark or light, themes, cursor, fonts: for the apps (GTK, "
+         "portal) and river's pointer.",
+         CTUI_WM_SET_LOOK),
     PAGE("Desktop", "Window manager",
          "Windows under river: frames, borders, gaps.", WM_PAGE),
     PAGE("Desktop", "Services",

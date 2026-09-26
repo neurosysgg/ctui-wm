@@ -5,6 +5,7 @@
 #define _GNU_SOURCE /* mkstemp */
 #include "settings/keys.h"
 #include "settings/live.h"
+#include "settings/look.h"
 #include "settings/settings.h"
 #include "settings/system.h"
 #include "xdg/mime.h"
@@ -909,6 +910,84 @@ static void test_system(void) {
   unsetenv("XDG_CONFIG_DIRS");
 }
 
+/* the Appearance page's model: themes found by kind, gsettings quoting;
+ * the window manager's cursor keys */
+static void test_look(void) {
+  char root[] = "/tmp/settings-look-XXXXXX";
+  if (!mkdtemp(root)) {
+    CTUI_TEST_ASSERT(0, "a scratch directory");
+    return;
+  }
+  char p[600];
+  const char *dirs[] = {"share/themes/Nice/gtk-3.0", "share/themes/Old/gtk-2.0",
+                        "share/icons/Pix/x", "share/icons/Arrows/cursors",
+                        "share/icons/Both/cursors", "home/.icons/Mine/cursors"};
+  for (size_t i = 0; i < sizeof dirs / sizeof *dirs; i++) {
+    snprintf(p, sizeof p, "mkdir -p '%s/%s'", root, dirs[i]);
+    if (system(p) != 0) {
+      printf("  mkdir failed\n");
+    }
+  }
+  snprintf(p, sizeof p, "%s/share/icons/Pix/index.theme", root);
+  put(p, "[Icon Theme]\nName=Pix\nDirectories=x\n");
+  snprintf(p, sizeof p, "%s/share/icons/Both/index.theme", root);
+  put(p, "[Icon Theme]\nName=Both\nDirectories=\n");
+  char home[300], data[300];
+  snprintf(home, sizeof home, "%s/home", root);
+  snprintf(data, sizeof data, "%s/share", root);
+  char *old_home = getenv("HOME") ? strdup(getenv("HOME")) : NULL;
+  setenv("HOME", home, 1);
+  setenv("XDG_DATA_HOME", home, 1);
+  setenv("XDG_DATA_DIRS", data, 1);
+  char **gtk = ctui_wm_look_themes(CTUI_WM_LOOK_GTK);
+  char **icons = ctui_wm_look_themes(CTUI_WM_LOOK_ICONS);
+  char **cursors = ctui_wm_look_themes(CTUI_WM_LOOK_CURSORS);
+  CTUI_TEST_ASSERT(gtk[0] && strcmp(gtk[0], "Nice") == 0 && !gtk[1] &&
+                       icons[0] && strcmp(icons[0], "Pix") == 0 && !icons[1] &&
+                       cursors[0] && strcmp(cursors[0], "Arrows") == 0 &&
+                       cursors[1] && strcmp(cursors[1], "Both") == 0 &&
+                       cursors[2] && strcmp(cursors[2], "Mine") == 0 &&
+                       !cursors[3],
+                   "themes by kind: GTK 3/4 ones, icon themes listing icons, "
+                   "cursor themes (~/.icons too), sorted");
+  ctui_wm_look_free(gtk);
+  ctui_wm_look_free(icons);
+  ctui_wm_look_free(cursors);
+  if (old_home) {
+    setenv("HOME", old_home, 1);
+    free(old_home);
+  }
+  unsetenv("XDG_DATA_HOME");
+  unsetenv("XDG_DATA_DIRS");
+  snprintf(p, sizeof p, "rm -rf '%s'", root);
+  if (system(p) != 0) {
+    printf("  couldn't remove %s\n", root);
+  }
+  char q[64], u[64];
+  ctui_wm_look_quote("it's", q, sizeof q);
+  ctui_wm_look_unquote("'SF Pro Text  10'\n", u, sizeof u);
+  char n[16];
+  ctui_wm_look_unquote("24\n", n, sizeof n);
+  CTUI_TEST_ASSERT(strcmp(q, "'it\\'s'") == 0 &&
+                       strcmp(u, "SF Pro Text  10") == 0 &&
+                       strcmp(n, "24") == 0 &&
+                       strcmp(ctui_wm_look_ini_key("icon-theme"),
+                              "gtk-icon-theme-name") == 0,
+                   "gsettings values both ways, settings.ini's keys");
+  char err[256];
+  CTUI_TEST_ASSERT(
+      loads("{ \"screens\": { \"A\": { \"zones\": {} } }, \"wm\": { \"cursor\": "
+            "\"Adwaita\", \"cursor_size\": 32 } }",
+            err, sizeof err) &&
+          !loads("{ \"screens\": { \"A\": { \"zones\": {} } }, \"wm\": { \"cursor_size\": "
+                 "4 } }",
+                 err, sizeof err) &&
+          !loads("{ \"screens\": { \"A\": { \"zones\": {} } }, \"wm\": { \"cursor\": "
+                 "\"\" } }",
+                 err, sizeof err),
+      "the window manager takes \"cursor\" and \"cursor_size\", checked");
+}
+
 static void test_xkb(void) {
   char path[] = "/tmp/settings-xkb-XXXXXX";
   int fd = mkstemp(path);
@@ -991,6 +1070,7 @@ int main(void) {
   test_zones();
   test_live();
   test_system();
+  test_look();
   test_xkb();
   ctui_log_shutdown();
   return ctui_test_summary();

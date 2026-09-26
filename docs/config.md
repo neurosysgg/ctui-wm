@@ -869,6 +869,7 @@ by itself; elsewhere it's ignored.
 | `border` | px | `2` | the border around those windows (0: none) |
 | `active`, `inactive` | `"#rrggbb"` | `"#88c0d0"`, `"#3b4252"` | its color, and the title bar's, on the focused window and the others |
 | `padding` | px | `0` | the gap between a window filling its area and the area's edge (its frame included) |
+| `cursor`, `cursor_size` | string, px | `$XCURSOR_THEME`, `$XCURSOR_SIZE` (else river's, 24) | the pointer's xcursor theme and size, on every seat; what the WM starts gets them in its environment. ctui-settings' Appearance page writes them |
 | `sweep` | string | `"kitty"` | the command a Super+middle drag opens, in the box the drag sweeps (Plan 9's rio); `""` turns it off |
 | `rules` | list | none | per-app settings, see below |
 | `keyboard`, `pointer`, `touchpad` | object | none | keymap, key repeat, mouse and touchpad settings, see [below](#keyboard-mouse-touchpad) |

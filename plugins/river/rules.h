@@ -74,6 +74,10 @@ typedef struct {
   uint8_t active[4], inactive[4]; /* RGBA */
   int padding;                   /* px around a window filling its area */
   int frames; /* title bars on windows that leave decorations to the WM */
+  /* the pointer's xcursor theme and size ("cursor", "cursor_size"); NULL
+   * = $XCURSOR_THEME / $XCURSOR_SIZE, else river's own */
+  const char *cursor;
+  int cursor_size; /* 0 = $XCURSOR_SIZE, else 24 */
   CTUI_WM_RWM_INPUT input; /* "keyboard", "pointer", "touchpad" */
 } CTUI_WM_RWM_RULES;
 

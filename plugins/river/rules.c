@@ -252,6 +252,23 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
     }
     out->sweep = *cmd ? cmd : NULL;
   }
+  const CTUI_WM_JSON *cursor = ctui_wm_json_get(wm, "cursor");
+  const CTUI_WM_JSON *cursor_size = ctui_wm_json_get(wm, "cursor_size");
+  if (cursor) {
+    out->cursor = ctui_wm_json_str(cursor, NULL);
+    if (!out->cursor || !*out->cursor) {
+      snprintf(err, err_cap, "\"wm\" \"cursor\" must be a theme's name");
+      return -1;
+    }
+  }
+  if (cursor_size) {
+    out->cursor_size = ctui_wm_json_int(cursor_size, 0);
+    if (cursor_size->type != CTUI_WM_JSON_NUMBER || out->cursor_size < 8 ||
+        out->cursor_size > 256) {
+      snprintf(err, err_cap, "\"wm\" \"cursor_size\" is px, 8 to 256");
+      return -1;
+    }
+  }
   if (out->border < 0 || out->padding < 0) {
     snprintf(err, err_cap, "\"wm\": \"border\" and \"padding\" are px >= 0");
     return -1;

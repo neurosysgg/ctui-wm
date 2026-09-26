@@ -131,6 +131,28 @@ while looking).
 | `r` | remove a paired device (asked first): unpaired and forgotten |
 | `o` | bluetui or bluetoothctl here, else blueman-manager |
 
+### Appearance
+
+What apps look like, written where they look for it: GNOME's interface
+settings (`gsettings`, `org.gnome.desktop.interface`: GTK 4, libadwaita,
+and the portal's colour scheme that browsers and most apps follow),
+GTK 3's `~/.config/gtk-3.0/settings.ini` (and GTK 4's, if you have one),
+in place.
+
+- **Style**: default, dark or light (`color-scheme`; GTK 3's
+  `gtk-application-prefer-dark-theme`). Apps following the portal switch
+  at once.
+- **Apps (GTK)**, **Icons**, **Cursor**: the installed themes (in
+  `~/.themes`, `~/.icons`, `~/.local/share/...`, `/usr/share/...`). GTK 3
+  apps pick a theme up when they next start. The cursor also goes into
+  the config's `"wm": {"cursor", "cursor_size"}` (river's own pointer,
+  at once) and `~/.icons/default/index.theme` (X11 apps).
+- **Cursor size**: in px, the same three places.
+- **Text**, **Monospace**: fonts as `"Family Size"`; Enter sets one.
+
+Each choice is set as you make it. `o` opens nwg-look or qt6ct, where
+installed (Qt apps: qt6ct with `QT_QPA_PLATFORMTHEME=qt6ct`).
+
 ### Window manager
 
 The window manager's looks under river (`"wm"`): title bars on windows
@@ -269,9 +291,7 @@ terminal, which asks for your password the way it does (polkit).
 
 ## Not yet
 
-New zones and screens, a widget's own settings, and appearance come in
-the next steps. Meanwhile: the config by hand
-([the config](config.md)).
+New zones and screens, a widget's own settings: the config by hand. See [the config](config.md).
 
 ## Options
 

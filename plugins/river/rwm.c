@@ -1769,11 +1769,22 @@ static void seat_manage(RWM *r, SEAT *s) {
       river_pointer_binding_v1_enable(s->resize_btn);
       river_pointer_binding_v1_enable(s->sweep_btn);
     }
-    const char *theme = getenv("XCURSOR_THEME");
-    const char *size = getenv("XCURSOR_SIZE");
+    /* the config's, else the environment's; what the WM starts gets it
+     * in its environment too */
+    const char *theme = r->rules.cursor ? r->rules.cursor
+                                        : getenv("XCURSOR_THEME");
+    const char *env_size = getenv("XCURSOR_SIZE");
+    int size = r->rules.cursor_size ? r->rules.cursor_size
+               : env_size && atoi(env_size) > 0 ? atoi(env_size)
+                                                : 24;
     if (theme && *theme) {
-      river_seat_v1_set_xcursor_theme(s->obj, theme,
-                                      size ? (uint32_t)atoi(size) : 24);
+      river_seat_v1_set_xcursor_theme(s->obj, theme, (uint32_t)size);
+      if (r->rules.cursor || r->rules.cursor_size) {
+        char num[16];
+        snprintf(num, sizeof num, "%d", size);
+        setenv("XCURSOR_THEME", theme, 1);
+        setenv("XCURSOR_SIZE", num, 1);
+      }
     }
   }
   if (s->interacted) {
