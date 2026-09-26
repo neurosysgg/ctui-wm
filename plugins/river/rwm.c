@@ -183,6 +183,10 @@ struct RWM {
   int win_count;
   SEAT **seats;
   int seat_count;
+  /* the seat that last pressed a key or clicked: the one hub commands
+   * focus with and whose focus the hub hears about (river 0.4 has one
+   * seat, "default", unless a client creates more) */
+  SEAT *last;
   int restack, outputs_changed;
   /* a swept box waiting for the window its command opens */
   CTUI_WM_RWM_BOX sweep_box;
@@ -1227,14 +1231,19 @@ static void seat_leave(void *d, struct river_seat_v1 *o) {
   (void)o;
   ((SEAT *)d)->hovered = NULL;
 }
+static void seat_used(SEAT *s) {
+  s->rwm->last = s;
+}
 static void seat_interaction(void *d, struct river_seat_v1 *o,
                              struct river_window_v1 *w) {
   (void)o;
   ((SEAT *)d)->interacted = w ? river_window_v1_get_user_data(w) : NULL;
+  seat_used(d);
 }
 static void seat_shell_interaction(void *d, struct river_seat_v1 *o,
                                    struct river_shell_surface_v1 *s) {
-  (void)d, (void)o, (void)s;
+  (void)o, (void)s;
+  seat_used(d);
 }
 static void seat_op_delta(void *d, struct river_seat_v1 *o, int32_t dx,
                           int32_t dy) {
@@ -1288,6 +1297,7 @@ static const struct river_layer_shell_seat_v1_listener LS_SEAT = {
 };
 
 static void seat_queue(SEAT *s, const CTUI_WM_RWM_KEY *k) {
+  seat_used(s);
   if (s->pending_count < RWM_PENDING) {
     s->pending[s->pending_count++] = *k;
   }
@@ -1355,6 +1365,7 @@ static const struct river_xkb_binding_v1_listener SWITCH_ESC = {
 
 static void pbind_pressed(void *d, struct river_pointer_binding_v1 *o) {
   SEAT *s = d;
+  seat_used(s);
   /* a Super+drag is not a Super tap */
   for (int i = 0; i < s->bind_count; i++) {
     s->binds[i].armed = 0;
@@ -1452,7 +1463,15 @@ static void seat_destroy(RWM *r, SEAT *s) {
     i++;
   }
   r->seats[i] = r->seats[--r->seat_count];
+  if (r->last == s) {
+    r->last = NULL;
+  }
   free(s);
+}
+
+/* the seat the hub's focus is: the last one used, else the first */
+static SEAT *seat_current(RWM *r) {
+  return r->last ? r->last : r->seat_count ? r->seats[0] : NULL;
 }
 
 static void seat_focus(SEAT *s, WIN *w) {
@@ -2075,7 +2094,7 @@ static void wm_manage_start(void *d, struct river_window_manager_v1 *m) {
       seat_destroy(r, r->seats[i]);
     }
   }
-  SEAT *seat = r->seat_count ? r->seats[0] : NULL;
+  SEAT *seat = seat_current(r);
   if (r->outputs_changed && r->ls && r->out_count) {
     river_layer_shell_output_v1_set_default(r->outs[0]->ls);
   }
@@ -2209,7 +2228,7 @@ static void win_render(RWM *r, WIN *w, int focused) {
 static void wm_render_start(void *d, struct river_window_manager_v1 *m) {
   (void)m;
   RWM *r = d;
-  SEAT *seat = r->seat_count ? r->seats[0] : NULL;
+  SEAT *seat = seat_current(r);
   for (int i = 0; i < r->seat_count; i++) {
     SEAT *s = r->seats[i];
     if (s->op == OP_MOVE && s->op_win) {

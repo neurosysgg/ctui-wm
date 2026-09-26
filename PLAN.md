@@ -1539,8 +1539,14 @@ self-contained TUI apps for the basics.
   once, at the first manage): now `win_decorate()` runs again on a new
   hint, and on a reload (a changed `"frame"` rule reaches open windows;
   borders go when a window turns CSD or `"border"` goes to 0).
-- *Only the first seat follows hub focus*: fix only if it's cheap
-  (single-seat machine); otherwise document it and drop it.
+- **Done (session 57)** *Only the first seat followed hub focus*: river
+  0.4 has one seat, "default", unless a client creates more
+  (`river-input-management-v1` `create_seat`). Cheap after all: hub
+  commands, the `active` report and the focused frame now follow the
+  seat last used (a key binding, a pointer binding, a click on a window
+  or a frame), else the first. Documented, not fixed: frame buttons
+  and title bars answer only the first wl_seat's pointer (frame.c binds
+  one).
 - *Terminal zones*: "Arrange as..." (kitty's `goto_layout` +
   `layout_action`) from the tab strip's right-click menu and as `ctui-wm
   ctl layout NAME`. A zone whose strips all died: the supervisor
@@ -1764,8 +1770,9 @@ session 45 swept the open points (see "Session 45: open-points sweep").
 built-in apps; see "Phase 12: a full desktop in TUI". Session 55 did
 step 1's first two items (keyboard/pointer config, the window menu on
 any window; installed and confirmed by the user), session 56 the X11
-frames item; **next is step 1's first-seat question**, then terminal
-zones.
+frames item, session 57 the first-seat question; **next is step 1's
+last item, terminal zones** ("Arrange as...", the self-repair), then
+step 2.
 
 **Waiting on the user**:
 - ~~pam-greetd install~~ done (session 46: installed, relogin, `gh auth
@@ -1785,7 +1792,8 @@ zones.
 - Terminal zones: no "rearrange the tab into layout X" (kitty's
   `layout_action` might cover some); a zone whose every strip died has
   nobody to repair it (restart the zone). The rest done session 46.
-- River WM leftovers: only the first seat follows hub focus.
+- River WM leftovers: frame buttons/title bars answer only the first
+  seat's pointer (moot on one seat).
 - egl-wayland2: the fork (`contrib/nvidia/egl-wayland2/`) stays until
   a repo release carries PR #56; a release without it replaces the fork
   on `-Syu` and brings the leak back (then `__NV_DISABLE_EXPLICIT_SYNC=1`
@@ -1802,6 +1810,18 @@ zones.
   missing `-lm` and `char` typing (see "Still open / parked").
 
 ### Session history (newest first)
+
+Session 57 (2026-09-26): phase 12 step 1, the first-seat question.
+rwm.c: `r->last`, the seat that last pressed a key, a pointer binding or
+clicked a window/frame (`seat_used()`), cleared when that seat goes;
+`seat_current()` (last, else the first) replaces `seats[0]` in manage
+(hub commands, new-window focus, the report) and render (the focused
+frame). Verified in a river nested in a headless sway with a fake hub
+socket: a scratch client made a seat "two" and moved river's (only)
+pointer to it; a seat-two click on window A reported `active` A while
+the default seat still had B, and A's frame turned active; hub
+`activate` B then A both reached seat two. docs/compositors.md "Several
+seats". Tests 1422/0.
 
 Session 56 (2026-09-26): phase 12 step 1, X11 frames. Plain X11 apps
 were framed already: wlroots reads a missing `_MOTIF_WM_HINTS` as "all

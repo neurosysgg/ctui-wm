@@ -104,6 +104,11 @@ What it does (a prototype; settings in [config](config.md#wm)):
   (Motif hints: Steam, most games), also when they change their mind
   while open. They can't move or resize themselves: river 0.4.8 drops
   their requests for it. Super+drag and Super+right-drag work on them.
+- Several seats (river has one, "default", unless a tool creates more
+  over `river-input-management-v1`): each keeps its own focus, and the
+  panels (tasks row, Alt+Tab list, window menu) follow the seat that
+  last pressed a key or clicked. Frame buttons and title bars answer
+  only the first seat's pointer; Super+drag works on every seat.
 
 Monitor scale: river truncates a monitor's size in logical pixels, and a
 fractional last row or column is never redrawn (it keeps whatever was
