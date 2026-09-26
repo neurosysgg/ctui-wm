@@ -16,11 +16,12 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static char g_dir[] = "/tmp/ctui-wm-kittyctl-XXXXXX";
 
-typedef enum { SERVE_REPLY, SERVE_HANG_UP } SERVE;
+typedef enum { SERVE_REPLY, SERVE_HANG_UP, SERVE_STALL, SERVE_SLOW } SERVE;
 
 /* a fake kitty at path answering one connection, forked; its pid */
 static pid_t serve(const char *path, SERVE how) {
@@ -44,6 +45,11 @@ static pid_t serve(const char *path, SERVE how) {
     close(fd);
     _exit(0);
   }
+  if (how == SERVE_STALL) {
+    /* a wedged kitty: connected, never reads */
+    pause();
+    _exit(0);
+  }
   char req[4096];
   size_t len = 0;
   while (len < sizeof req - 1) {
@@ -59,6 +65,15 @@ static pid_t serve(const char *path, SERVE how) {
   }
   static const char REPLY[] =
       "\x1bP@kitty-cmd{\"ok\": true, \"data\": \"[{\\\"id\\\": 4}]\"}\x1b\\";
+  if (how == SERVE_SLOW) {
+    /* one byte per write, so both markers arrive split across reads */
+    for (size_t i = 0; i < sizeof REPLY - 1; i++) {
+      (void)!write(fd, REPLY + i, 1);
+      nanosleep(&(struct timespec){.tv_nsec = 200000}, NULL);
+    }
+    close(fd);
+    _exit(0);
+  }
   static const char WANT[] = "\x1bP@kitty-cmd{\"cmd\":\"ls\",";
   int ok = strncmp(req, WANT, sizeof WANT - 1) == 0;
   (void)!write(fd, REPLY, ok ? sizeof REPLY - 1 : 0);
@@ -104,6 +119,38 @@ static void test_hang_up(void) {
                    "SIGPIPE");
 }
 
+static void test_split_reply(void) {
+  CTUI_WM_KITTY k = {0};
+  snprintf(k.path, sizeof k.path, "%s/slow.sock", g_dir);
+  pid_t pid = serve(k.path, SERVE_SLOW);
+  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(&k);
+  waitpid(pid, NULL, 0);
+  CTUI_TEST_ASSERT(ls && ls->type == CTUI_WM_JSON_ARRAY && ls->count == 1,
+                   "a reply trickling in byte by byte is still found");
+  ctui_wm_json_free(ls);
+}
+
+static void test_stall(void) {
+  CTUI_WM_KITTY k = {0};
+  snprintf(k.path, sizeof k.path, "%s/stall.sock", g_dir);
+  pid_t pid = serve(k.path, SERVE_STALL);
+  size_t n = 4 << 20;
+  char *payload = malloc(n + 16);
+  memcpy(payload, "{\"x\":\"", 6);
+  memset(payload + 6, 'a', n);
+  memcpy(payload + 6 + n, "\"}", 3);
+  struct timespec t0, t1;
+  clock_gettime(CLOCK_MONOTONIC, &t0);
+  int rc = ctui_wm_kitty_call(&k, "ls", payload, NULL);
+  clock_gettime(CLOCK_MONOTONIC, &t1);
+  kill(pid, SIGKILL);
+  waitpid(pid, NULL, 0);
+  free(payload);
+  CTUI_TEST_ASSERT(rc == -1 && t1.tv_sec - t0.tv_sec < 5,
+                   "a kitty that never reads fails the call in bounded "
+                   "time instead of blocking the caller");
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   if (!mkdtemp(g_dir)) {
@@ -112,6 +159,8 @@ int main(void) {
   }
   test_round_trip();
   test_hang_up();
+  test_split_reply();
+  test_stall();
   char rm[128];
   snprintf(rm, sizeof rm, "rm -rf '%s'", g_dir);
   (void)!system(rm);

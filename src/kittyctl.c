@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
@@ -44,11 +45,17 @@ static long now_ms(void) {
   return (long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+/* a wedged kitty (full listen backlog, a full socket buffer nobody
+ * drains) must not stall the supervisor's main loop past the reply
+ * timeout: SO_SNDTIMEO bounds a unix connect() as well as each send() */
 static int connect_to(const CTUI_WM_KITTY *k) {
   int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
   if (fd < 0) {
     return -1;
   }
+  struct timeval tv = {.tv_sec = CTUI_WM_KITTY_TIMEOUT_MS / 1000,
+                       .tv_usec = CTUI_WM_KITTY_TIMEOUT_MS % 1000 * 1000};
+  setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
   struct sockaddr_un addr = {.sun_family = AF_UNIX};
   size_t n = strlen(k->path);
   memcpy(addr.sun_path, k->path, n);
@@ -67,9 +74,15 @@ static int connect_to(const CTUI_WM_KITTY *k) {
 
 /* send(), not write(): a kitty exiting while we talk to it must not
  * SIGPIPE us -- the supervisor would take every zone down with it, and a
- * signal death counts as a clean exit to systemd (no restart) */
+ * signal death counts as a clean exit to systemd (no restart). Each send
+ * is bounded by SO_SNDTIMEO, the whole request by the reply timeout. */
 static int write_all(int fd, const char *s, size_t n) {
+  long deadline = now_ms() + CTUI_WM_KITTY_TIMEOUT_MS;
   while (n) {
+    if (now_ms() > deadline) {
+      errno = ETIMEDOUT;
+      return -1;
+    }
     ssize_t w = send(fd, s, n, MSG_NOSIGNAL);
     if (w < 0 && errno == EINTR) {
       continue;
@@ -84,14 +97,35 @@ static int write_all(int fd, const char *s, size_t n) {
 }
 
 /* reads until a whole ESC P @kitty-cmd ... ESC \ reply has arrived;
- * returns the JSON between the framing (heap, NUL-terminated) or NULL */
+ * returns the JSON between the framing (heap, NUL-terminated) or NULL.
+ * Each chunk is scanned once (a big `ls` is many chunks): from where the
+ * last scan stopped, less a marker's length for one split across reads. */
 static char *read_reply(int fd) {
   CTUI_WM_BUF b = {0};
   long deadline = now_ms() + CTUI_WM_KITTY_TIMEOUT_MS;
+  size_t open_at = (size_t)-1, scanned = 0;
   for (;;) {
-    char *open = b.s ? strstr(b.s, DCS_OPEN) : NULL;
-    char *close_ = open ? strstr(open, DCS_CLOSE) : NULL;
+    char *close_ = NULL;
+    if (b.s && open_at == (size_t)-1) {
+      size_t from = scanned >= sizeof DCS_OPEN ? scanned - sizeof DCS_OPEN : 0;
+      char *o = strstr(b.s + from, DCS_OPEN);
+      if (o) {
+        open_at = (size_t)(o - b.s);
+        scanned = open_at + sizeof DCS_OPEN - 1;
+      } else {
+        scanned = b.len;
+      }
+    }
+    if (open_at != (size_t)-1) {
+      size_t from = scanned >= sizeof DCS_CLOSE ? scanned - sizeof DCS_CLOSE : 0;
+      if (from < open_at + sizeof DCS_OPEN - 1) {
+        from = open_at + sizeof DCS_OPEN - 1;
+      }
+      close_ = strstr(b.s + from, DCS_CLOSE);
+      scanned = b.len;
+    }
     if (close_) {
+      char *open = b.s + open_at;
       size_t n = (size_t)(close_ - open) - (sizeof DCS_OPEN - 1);
       memmove(b.s, open + sizeof DCS_OPEN - 1, n);
       b.s[n] = '\0';
