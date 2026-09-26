@@ -24,12 +24,17 @@ river 0.4.8.
 - ctui-wm on KWin (how it ran during phases 7-9) keeps KWin and most of
   Plasma's services (kded6, powerdevil, ksmserver, ...), so it's only
   165 MB below Plasma.
-- **The visualizer is nearly all of ctui-wm's idle CPU.** With two `viz`
-  widgets drawing at 30 fps, the whole desktop uses 12-27 % of one core,
-  depending on what's playing. River pays about half of that, because it
-  composites every frame. Without the visualizer, ctui-wm idles at 0.9 %
-  with a seconds clock and at 0.0 % with a minutes clock, on both
-  compositors.
+- **The visualizer was nearly all of ctui-wm's idle CPU**, and no longer
+  is. With two `viz` widgets drawing at 30 fps, the whole desktop used
+  12-27 % of one core, depending on what's playing, river about half of
+  it (it composites every frame). The visualizer kept drawing while a
+  sink ran in silence, which your loopbacks and a paused browser tab
+  keep doing for good. Since 2026-09-26 it stops once the view is flat
+  and only starts again with sound loud enough to show: with the
+  default sink RUNNING and silent, the same config measured **1.0 %**
+  (river 0.6, the top bars 0.0). Without the visualizer, ctui-wm idles
+  at 0.9 % with a seconds clock and at 0.0 % with a minutes clock, on
+  both compositors.
 - Plasma idles at 0.2 % CPU. Its panels hold no seconds clock and no
   visualizer, so this isn't the same workload as your ctui-wm config.
   Compare it with ctui-wm's 0.0-0.9 %.
@@ -195,11 +200,13 @@ The columns:
   column is complete.
 - **The visualizer's CPU follows your audio.** The sandbox shares your
   session's PipeWire, and your loopbacks (Audacity, the aggregate device)
-  keep both sinks RUNNING at all times. The visualizer only stops drawing
-  when the audio is flat *and* nothing is capturing, so on this machine it
-  never stops. It ran at 30 fps in every measurement. How busy the bars
-  are depends on what's playing, which is why the same config measured
-  14 % in one run and 27 % in another.
+  keep both sinks RUNNING at all times. Before 2026-09-26 the visualizer
+  only stopped drawing when the audio was flat *and* nothing was
+  capturing, so on this machine it never stopped: it ran at 30 fps in
+  every measurement above, and how busy the bars were depended on what
+  was playing (14 % in one run, 27 % in another). It now idles on
+  silence too (1.0 % for the whole desktop), and still draws, at that
+  cost, while something really plays.
 - **Headless, not on screen.** The outputs are 2560x1440 at scale 1,
   while your HDMI-A-1 is 3840x2160 at 1.5. Real 4K buffers cost more on
   both sides. Numbers from a live session (`tools/memprobe.py snapshot`)

@@ -11,8 +11,9 @@
  * level meter. Kitty pixels when the zone negotiated kitty graphics (an
  * RGBA image the widget's size, sent only when it changed), else text:
  * eighth blocks for bars and the meter, braille for the waveform. Frames
- * come from a timer that only runs while something plays, and for as
- * long after as the view takes to fall flat. */
+ * come from a timer that only runs while something loud enough to show
+ * plays, and for as long after as the view takes to fall flat: a sink
+ * kept running in silence (a loopback) costs nothing. */
 
 typedef enum {
   CTUI_WM_VIZ_BARS,
@@ -38,6 +39,7 @@ typedef struct {
   int pos;
   int rate;
   int capturing;
+  int heard; /* a block reached the floor since the last frame */
 
   /* what's shown: dBFS per bar (or [0] for the meter), the trace */
   int n_bars;
@@ -61,8 +63,13 @@ typedef struct {
  * gradient) */
 void ctui_wm_viz_init(CTUI_WM_VIZ *v);
 
-/* n new mono samples at rate Hz into the ring */
+/* n new mono samples at rate Hz into the ring; sets heard if any of them
+ * reaches the floor (would show) */
 void ctui_wm_viz_feed(CTUI_WM_VIZ *v, const float *s, size_t n, int rate);
+
+/* after a frame whose step returned shown: whether frames go on (shown,
+ * or something heard while capturing); clears heard */
+int ctui_wm_viz_live(CTUI_WM_VIZ *v, int shown);
 
 /* one frame dt seconds after the last, n_bars wide (bars mode): the
  * levels follow the ring's spectrum/level/trace while capturing, else

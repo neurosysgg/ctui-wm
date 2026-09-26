@@ -167,6 +167,34 @@ static void test_frames(void) {
                    v.trace[0]);
 }
 
+/* a sink kept running in silence (a loopback) doesn't keep frames going,
+ * its noise floor neither; something loud enough to show does */
+static void test_idle(void) {
+  static CTUI_WM_VIZ v;
+  static float buf[1600];
+  ctui_wm_viz_init(&v);
+  v.capturing = 1;
+  ctui_wm_viz_feed(&v, buf, 1600, 48000);
+  int shown = ctui_wm_viz_step(&v, 1.0f / 30, 28);
+  CTUI_TEST_ASSERT(!v.heard && !ctui_wm_viz_live(&v, shown),
+                   "digital silence while capturing: frames stop");
+  for (int i = 0; i < 1600; i++) {
+    buf[i] = (i % 2 ? 1 : -1) * 3e-4f; /* about -70 dBFS */
+  }
+  ctui_wm_viz_feed(&v, buf, 1600, 48000);
+  shown = ctui_wm_viz_step(&v, 1.0f / 30, 28);
+  CTUI_TEST_ASSERT(!ctui_wm_viz_live(&v, shown),
+                   "a noise floor under the range's floor: frames stop");
+  play(&v, 1000, 48000, 1);
+  CTUI_TEST_ASSERT(v.heard && ctui_wm_viz_live(&v, 1) && !v.heard,
+                   "a tone is heard, keeps frames going, and heard clears");
+  v.capturing = 0;
+  ctui_wm_viz_feed(&v, buf, 1, 48000);
+  play(&v, 1000, 48000, 1);
+  CTUI_TEST_ASSERT(!ctui_wm_viz_live(&v, 0),
+                   "not capturing: only what's still shown counts");
+}
+
 static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->w = comp->cols;
   self->h = comp->rows;
@@ -284,6 +312,7 @@ int main(void) {
   test_default_name();
   test_settings();
   test_frames();
+  test_idle();
   test_text();
   test_paint();
   return ctui_test_summary();

@@ -625,8 +625,11 @@ development) eighth blocks, or braille for the waveform.
 It only listens while its node is running, i.e. something plays (or,
 for a mic, something else records): when nothing does, it holds no
 stream, the view falls flat within a second or two and stops drawing,
-and it costs no CPU. The stream is passive, so it never keeps a sound
-card awake either. A switched default sink is followed. One `viz` per
+and it costs no CPU. The same goes for a node that runs in silence (a
+loopback keeps its sink running for good): drawing stops once the view
+is flat and starts again with the first sound loud enough to show
+(above `range`'s floor). The stream is passive, so it never keeps a
+sound card awake either. A switched default sink is followed. One `viz` per
 zone.
 
 ```jsonc

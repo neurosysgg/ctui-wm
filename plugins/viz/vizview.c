@@ -60,6 +60,10 @@ void ctui_wm_viz_feed(CTUI_WM_VIZ *v, const float *s, size_t n, int rate) {
     memset(v->ring, 0, sizeof v->ring);
     v->rate = rate;
   }
+  if (!v->heard &&
+      udsp_analyze_dbfs(udsp_analyze_peak(s, n)) > v->floor_db) {
+    v->heard = 1;
+  }
   if (n > UDSP_FFT_N) {
     s += n - UDSP_FFT_N;
     n = UDSP_FFT_N;
@@ -68,6 +72,12 @@ void ctui_wm_viz_feed(CTUI_WM_VIZ *v, const float *s, size_t n, int rate) {
     v->ring[v->pos] = s[i];
     v->pos = (v->pos + 1) % UDSP_FFT_N;
   }
+}
+
+int ctui_wm_viz_live(CTUI_WM_VIZ *v, int shown) {
+  int heard = v->heard && v->capturing;
+  v->heard = 0;
+  return shown || heard;
 }
 
 int ctui_wm_viz_bars_px(const CTUI_WM_VIZ *v, int px_w) {
@@ -460,8 +470,10 @@ static int frame(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     n = ctui_wm_viz_bars_px(v, self->w * cw);
   }
   n = n < 1 ? 1 : n > CTUI_WM_VIZ_MAX_BARS ? CTUI_WM_VIZ_MAX_BARS : n;
-  if (!ctui_wm_viz_step(v, dt > 0.5f ? 0.5f : dt, n) && !v->capturing) {
-    /* flat: this is the last frame until something plays */
+  int shown = ctui_wm_viz_step(v, dt > 0.5f ? 0.5f : dt, n);
+  if (!ctui_wm_viz_live(v, shown)) {
+    /* flat and silent: the last frame until something loud enough
+     * arrives (on_samples() starts them again) */
     ctui_timer_cancel(v->timer);
     v->timer = NULL;
     ctui_logf(E_INF, "[CTUI_WM:VIZ] - idle @ tick %d\n", ctui_tick_advance());
@@ -469,18 +481,27 @@ static int frame(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 1;
 }
 
-static void on_samples(void *data, const float *s, size_t n, int rate) {
-  ctui_wm_viz_feed(((CTUI_WIDGET *)data)->widget_data, s, n, rate);
-}
-
-static void on_capturing(void *data, int on) {
-  CTUI_WIDGET *self = data;
+static void start_frames(CTUI_WIDGET *self) {
   CTUI_WM_VIZ *v = self->widget_data;
-  v->capturing = on;
-  if (on && !v->timer) {
+  if (!v->timer) {
     v->last_ns = now_ns();
     v->timer = ctui_timer_register(1000 / v->fps, self, frame);
   }
+}
+
+static void on_samples(void *data, const float *s, size_t n, int rate) {
+  CTUI_WIDGET *self = data;
+  CTUI_WM_VIZ *v = self->widget_data;
+  ctui_wm_viz_feed(v, s, n, rate);
+  if (v->heard && v->capturing) {
+    start_frames(self);
+  }
+}
+
+/* frames start with the first block loud enough to show: a sink kept
+ * running in silence never starts them */
+static void on_capturing(void *data, int on) {
+  ((CTUI_WM_VIZ *)((CTUI_WIDGET *)data)->widget_data)->capturing = on;
 }
 
 void ctui_wm_viz_setup(CTUI_WIDGET *self) {
