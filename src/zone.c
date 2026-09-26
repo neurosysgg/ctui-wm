@@ -691,6 +691,13 @@ static CTUI_WIDGET *build_weather(const CTUI_WM_JSON *s, char *err,
     free(w);
     return NULL;
   }
+  const char *graph = ctui_wm_json_str(ctui_wm_json_get(s, "graph"), "text");
+  if (strcmp(graph, "text") != 0 && strcmp(graph, "pixels") != 0) {
+    snprintf(err, cap, "weather: \"graph\" is \"text\" or \"pixels\"");
+    free(w);
+    return NULL;
+  }
+  w->pixels = strcmp(graph, "pixels") == 0;
   w->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), w->fg);
   w->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), w->bg);
   w->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), w->dim_fg);

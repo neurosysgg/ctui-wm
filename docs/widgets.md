@@ -542,6 +542,15 @@ API key). The zone fetches it itself with `curl`; no service needed.
   a faint `▁` for a dry hour, today's past hours dimmed. It needs a
   truecolor terminal, which kitty is.
 
+  With `"graph": "pixels"` the graph is a picture (kitty graphics), one
+  row tall, an hour per slot: a bar per hour as tall as the rain
+  expected then (mm/h; 5 mm/h, heavy rain, fills the row, and drizzle
+  still shows), coloured by its chance on the same ramp, a faint baseline
+  when dry; over it, the temperature hour by hour as an amber line. All
+  rows share one temperature scale (the coldest to the warmest hour
+  shown), so a warmer day's line sits higher. Where kitty graphics
+  aren't available it falls back to the text graph.
+
 Give either `location` or both `lat` and `lon`.
 
 | key | type | default | meaning |
@@ -552,6 +561,7 @@ Give either `location` or both `lat` and `lon`.
 | `units` | string | `"metric"` | `"metric"` or `"imperial"` (°F, mph) |
 | `days` | number | `5` | forecast rows at most, today first, 0 to 16 |
 | `refresh` | number | `30` | minutes between fetches, at least 5 |
+| `graph` | string | `"text"` | `"pixels"`: the day rows' graphs as pictures with rain amount and temperature (above) |
 | `fg`, `bg` | color | `default` | |
 | `dim_fg` | color | `blue` | |
 

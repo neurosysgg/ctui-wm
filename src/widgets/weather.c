@@ -3,6 +3,9 @@
 
 #include "widgets/weather.h"
 
+#include "widgets/icon.h"
+#include "xdg/icons.h"
+
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
@@ -11,7 +14,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/ioctl.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -19,7 +24,18 @@
 #define CTUI_WM_WEATHER_RETRY_S 60
 #define CTUI_WM_WEATHER_TIMEOUT "20"
 
+/* the kitty image ids the pixel graphs use, a block of MAX_DAYS per
+ * widget (backdrop.c, art.c and the viz plugin have their own ranges) */
+#define CTUI_WM_WEATHER_FIRST_ID 0x3E0000u
+
+/* rain amount that fills a graph's height (mm/h: heavy rain); below it
+ * the bar follows the square root, so drizzle still shows */
+#define CTUI_WM_WEATHER_FULL_MM 5.0f
+
 CTUI_WM_WEATHER ctui_wm_weather_make(void) {
+  static unsigned int next_id = CTUI_WM_WEATHER_FIRST_ID;
+  unsigned int id = next_id;
+  next_id += CTUI_WM_WEATHER_MAX_DAYS;
   return (CTUI_WM_WEATHER){.days = 5,
                            .refresh_min = 30,
                            .fg = CTUI_COLOR_DEFAULT,
@@ -28,7 +44,8 @@ CTUI_WM_WEATHER ctui_wm_weather_make(void) {
                            .code = -1,
                            .hour = -1,
                            .pid = -1,
-                           .fd = -1};
+                           .fd = -1,
+                           .image_id = id};
 }
 
 /* --- open-meteo: URLs and replies --- */
@@ -84,7 +101,8 @@ void ctui_wm_weather_url(const CTUI_WM_WEATHER *w, CTUI_WM_BUF *out) {
       "&current=temperature_2m,apparent_temperature,relative_humidity_2m,"
       "weather_code,wind_speed_10m,wind_direction_10m,is_day"
       "&daily=weather_code,temperature_2m_max,temperature_2m_min,"
-      "precipitation_probability_max&hourly=precipitation_probability"
+      "precipitation_probability_max&hourly=precipitation_probability,"
+      "precipitation,temperature_2m"
       "&timezone=auto&forecast_days=%d%s",
       w->lat, w->lon, days,
       w->imperial ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "");
@@ -217,6 +235,9 @@ int ctui_wm_weather_load(CTUI_WM_WEATHER *w, const char *reply, time_t now) {
     d->tmin = round_num(at(tmin, i), 0);
     d->precip = round_num(at(rain, i), -1);
     memset(d->rain, -1, sizeof d->rain);
+    for (int h = 0; h < 24; h++) {
+      d->mm[h] = d->temp[h] = NAN;
+    }
     w->day_count++;
   }
   /* "2026-09-25T14:00" -> day[date].rain[14] */
@@ -224,6 +245,8 @@ int ctui_wm_weather_load(CTUI_WM_WEATHER *w, const char *reply, time_t now) {
   const CTUI_WM_JSON *hours = ctui_wm_json_get(hourly, "time");
   const CTUI_WM_JSON *chance =
       ctui_wm_json_get(hourly, "precipitation_probability");
+  const CTUI_WM_JSON *amount = ctui_wm_json_get(hourly, "precipitation");
+  const CTUI_WM_JSON *temps = ctui_wm_json_get(hourly, "temperature_2m");
   for (int i = 0, k = 0; k < w->day_count; i++) {
     const char *t = ctui_wm_json_str(at(hours, i), NULL);
     if (!t) {
@@ -238,9 +261,19 @@ int ctui_wm_weather_load(CTUI_WM_WEATHER *w, const char *reply, time_t now) {
                                 w->day[k].mday != hd)) {
       k++;
     }
+    if (k >= w->day_count) {
+      break;
+    }
     int p = round_num(at(chance, i), -1);
-    if (k < w->day_count && p >= 0) {
+    if (p >= 0) {
       w->day[k].rain[hh] = (signed char)(p > 100 ? 100 : p);
+    }
+    const CTUI_WM_JSON *mm = at(amount, i), *temp = at(temps, i);
+    if (mm && mm->type == CTUI_WM_JSON_NUMBER) {
+      w->day[k].mm[hh] = (float)mm->number;
+    }
+    if (temp && temp->type == CTUI_WM_JSON_NUMBER) {
+      w->day[k].temp[hh] = (float)temp->number;
     }
   }
   ctui_wm_json_free(doc);
@@ -402,6 +435,173 @@ static void put_rain(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
   }
 }
 
+/* --- the pixel graphs --- */
+
+int ctui_wm_weather_temp_range(const CTUI_WM_WEATHER *w, int n, float *lo,
+                               float *hi) {
+  int known = 0;
+  for (int i = 0; i < n && i < w->day_count; i++) {
+    for (int h = 0; h < 24; h++) {
+      float t = w->day[i].temp[h];
+      if (isnan(t)) {
+        continue;
+      }
+      *lo = known && *lo < t ? *lo : t;
+      *hi = known && *hi > t ? *hi : t;
+      known = 1;
+    }
+  }
+  return known ? 0 : -1;
+}
+
+/* the text graph's slate-to-blue ramp for a chance of rain */
+static void rain_rgb(int p, unsigned char rgb[3]) {
+  p = p < 0 ? 50 : p;
+  rgb[0] = (unsigned char)(96 + (40 - 96) * p / 100);
+  rgb[1] = (unsigned char)(108 + (150 - 108) * p / 100);
+  rgb[2] = (unsigned char)(128 + (255 - 128) * p / 100);
+}
+
+static void paint_px(unsigned char *rgba, int pw, int ph, int x, int y,
+                     const unsigned char rgb[3], int dim) {
+  if (x < 0 || y < 0 || x >= pw || y >= ph) {
+    return;
+  }
+  unsigned char *p = rgba + ((size_t)y * (size_t)pw + (size_t)x) * 4;
+  for (int c = 0; c < 3; c++) {
+    p[c] = dim ? rgb[c] / 2 : rgb[c];
+  }
+  p[3] = 255;
+}
+
+void ctui_wm_weather_paint(const CTUI_WM_WEATHER *w, int i, int now,
+                           float lo, float hi, unsigned char *rgba, int pw,
+                           int ph) {
+  static const unsigned char dry[3] = {72, 72, 72},
+                             warm[3] = {255, 176, 80};
+  memset(rgba, 0, (size_t)pw * (size_t)ph * 4);
+  const CTUI_WM_WEATHER_DAY *d = &w->day[i];
+  for (int h = 0; h < 24; h++) {
+    int x0 = h * pw / 24, x1 = (h + 1) * pw / 24;
+    if (x1 - x0 >= 3) {
+      x1--; /* a gap between the bars */
+    }
+    int p = d->rain[h];
+    float mm = d->mm[h];
+    if (p < 0 && isnan(mm)) {
+      continue;
+    }
+    unsigned char rgb[3];
+    rain_rgb(p, rgb);
+    int top = ph - 1; /* dry: the baseline, faint when it's 0 % */
+    if (!isnan(mm) && mm > 0.0f) {
+      float f = sqrtf((mm < CTUI_WM_WEATHER_FULL_MM ? mm
+                                                    : CTUI_WM_WEATHER_FULL_MM) /
+                      CTUI_WM_WEATHER_FULL_MM);
+      int bar = (int)lroundf(f * (float)ph);
+      top = ph - (bar < 2 ? 2 : bar);
+    }
+    for (int y = top; y < ph; y++) {
+      for (int x = x0; x < x1; x++) {
+        paint_px(rgba, pw, ph, x, y, p == 0 && top == ph - 1 ? dry : rgb,
+                 h < now);
+      }
+    }
+  }
+  /* the temperature through the hours' middles, flat out to the edges,
+   * two px thick, 2 px clear of the top (the row above) and above the
+   * baseline; the column's hour decides the dimming */
+  float span = hi - lo;
+  int prev = -1;
+  for (int x = 0; x < pw; x++) {
+    float at = ((float)x + 0.5f) * 24.0f / (float)pw - 0.5f;
+    int h0 = (int)floorf(at), h1 = h0 + 1;
+    h0 = h0 < 0 ? 0 : h0 > 23 ? 23 : h0;
+    h1 = h1 < 0 ? 0 : h1 > 23 ? 23 : h1;
+    float t0 = d->temp[h0], t1 = d->temp[h1];
+    if (isnan(t0) || isnan(t1)) {
+      prev = -1;
+      continue;
+    }
+    float k = at - floorf(at);
+    k = at < 0.0f ? 0.0f : at > 23.0f ? 1.0f : k;
+    float t = t0 + (t1 - t0) * k;
+    float f = span >= 1.0f ? (t - lo) / span : 0.5f;
+    int room = ph - 5 > 0 ? ph - 5 : 0;
+    int y = (ph - 5 > 0 ? 2 : 0) + (int)lroundf((1.0f - f) * (float)room);
+    int y0 = prev < 0 ? y : prev < y ? prev + 1 : prev > y ? prev - 1 : y;
+    int a = y0 < y ? y0 : y, b = y0 < y ? y : y0;
+    int dim = (x * 24 / pw) < now;
+    for (int yy = a; yy <= b; yy++) {
+      paint_px(rgba, pw, ph, x, yy, warm, dim);
+      paint_px(rgba, pw, ph, x, yy + 1, warm, dim);
+    }
+    prev = y;
+  }
+}
+
+/* where day i's graph goes in a w-wide row: its first column, and its
+ * width into *cols (it ends where the widest percentage, 100%, would
+ * start) */
+static int graph_at(const CTUI_WM_WEATHER *w, int i, int width, int *cols) {
+  char lo[16], hi[16];
+  snprintf(lo, sizeof lo, "%3d°", w->day[i].tmin);
+  snprintf(hi, sizeof hi, " %3d°", w->day[i].tmax);
+  int col = 8 + ctui_utf8_width(lo) + ctui_utf8_width(hi) + 2;
+  *cols = width - 5 - col;
+  return col;
+}
+
+/* (re)places the pixel graphs of the first n days when the forecast, the
+ * width or the cell size changed; graph_cols[] then says which are shown */
+static void place_graphs(CTUI_WIDGET *self, CTUI_WM_WEATHER *w, int n) {
+  struct winsize ws;
+  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 || !ws.ws_col ||
+      !ws.ws_row || !ws.ws_xpixel || !ws.ws_ypixel) {
+    return;
+  }
+  int cw = ws.ws_xpixel / ws.ws_col, ch = ws.ws_ypixel / ws.ws_row;
+  if (w->drawn == w->updated && w->drawn_w == self->w && w->drawn_cw == cw &&
+      w->drawn_ch == ch && w->drawn_rows == n) {
+    return;
+  }
+  w->drawn = w->updated;
+  w->drawn_w = self->w;
+  w->drawn_cw = cw;
+  w->drawn_ch = ch;
+  w->drawn_rows = n;
+  memset(w->graph_cols, 0, sizeof w->graph_cols);
+  float lo, hi;
+  if (ctui_wm_weather_temp_range(w, n, &lo, &hi) != 0) {
+    lo = hi = 0.0f;
+  }
+  const char *rt = getenv("XDG_RUNTIME_DIR");
+  char dir[4096], cwd[4096], path[8192];
+  snprintf(dir, sizeof dir, "%s/ctui-wm", rt && *rt ? rt : "/tmp");
+  mkdir(dir, 0700);
+  const char *zone = getcwd(cwd, sizeof cwd) ? strrchr(cwd, '/') : NULL;
+  zone = zone && zone[1] ? zone + 1 : "zone";
+  for (int i = 0; i < n; i++) {
+    int cols;
+    graph_at(w, i, self->w, &cols);
+    if (cols < 6) {
+      continue;
+    }
+    int pw = cols * cw, ph = ch;
+    unsigned char *rgba = malloc((size_t)pw * (size_t)ph * 4);
+    ctui_wm_weather_paint(w, i, i == 0 ? w->hour : -1, lo, hi, rgba, pw, ph);
+    unsigned int id = w->image_id + (unsigned)i;
+    snprintf(path, sizeof path, "%s/weather-%s-%x.png", dir, zone, id);
+    if (ctui_wm_icons_write_png(path, rgba, pw, ph) == 0) {
+      ctui_gfx_kitty_place_file(id, path, cols, 1);
+      w->graph_cols[i] = cols;
+    } else {
+      ctui_logf(E_WRN, "[CTUI_WM:WEATHER] - can't write %s\n", path);
+    }
+    free(rgba);
+  }
+}
+
 static void render_day(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        CTUI_WM_WEATHER *w, int row, int i) {
   static const char *const names[] = {"Sun", "Mon", "Tue", "Wed",
@@ -420,9 +620,15 @@ static void render_day(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                               w->dim_fg, w->bg);
   col += ctui_widget_puts_cut(self, comp, row, col, hi, self->w - col, w->fg,
                               w->bg);
-  /* the graph ends where the widest percentage (100%) would start */
-  put_rain(self, comp, row, col + 2, self->w - 5 - (col + 2), d,
-           i == 0 ? w->hour : -1, w->bg);
+  int cols, gcol = graph_at(w, i, self->w, &cols);
+  if (w->pixels && ctui_wm_icon_enabled() && w->graph_cols[i] == cols &&
+      cols >= 6) {
+    ctui_widget_put_kitty_placeholder(self, comp, row, gcol,
+                                      w->image_id + (unsigned)i, cols, 1,
+                                      w->bg);
+  } else {
+    put_rain(self, comp, row, gcol, cols, d, i == 0 ? w->hour : -1, w->bg);
+  }
   if (d->precip > 0) {
     char p[16];
     snprintf(p, sizeof p, "%d%%", d->precip);
@@ -493,6 +699,10 @@ void ctui_wm_weather_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   int shown = w->days < w->day_count ? w->days : w->day_count;
   if (shown > 0 && self->h - row >= 2) {
     row++; /* a gap before the days, while there's room for one */
+  }
+  if (w->pixels && ctui_wm_icon_enabled()) {
+    int fit = self->h - row;
+    place_graphs(self, w, shown < fit ? shown : fit);
   }
   for (int i = 0; i < shown && row < self->h; i++) {
     render_day(self, comp, w, row++, i);

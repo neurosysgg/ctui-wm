@@ -10,6 +10,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -47,7 +48,11 @@ static const char FORECAST[] =
     "\"2026-09-24T18:00\",\"2026-09-24T19:00\",\"2026-09-24T20:00\","
     "\"2026-09-24T21:00\",\"2026-09-24T22:00\",\"2026-09-24T23:00\""
     "],\"precipitation_probability\":[0,0,0,0,50,100,"
-    "0,0,0,0,0,0,0,0,0,0,0,0,80,80,80,80,20,20,20,20,20,20,20,20]}}";
+    "0,0,0,0,0,0,0,0,0,0,0,0,80,80,80,80,20,20,20,20,20,20,20,20],"
+    "\"precipitation\":[0,0,0,0,0.2,3.0,"
+    "0,0,0,0,0,0,0,0,0,0,0,0,0.1,0.5,5.0,10.0,0,0,0,0,0,0,0,null],"
+    "\"temperature_2m\":[14,13,12.5,11,10,9,"
+    "8,8,7,7,6,6,7,8,9,11,13,15,17,18,20,19,18,16,14,12,11,10,9,9]}}";
 
 static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->w = comp->cols;
@@ -150,6 +155,18 @@ int main(void) {
                    "hourly chances land on their day and hour; the local hour "
                    "comes from current.time");
 
+  CTUI_TEST_ASSERT(t.day[0].mm[23] == 3.0f && t.day[0].temp[18] == 14.0f &&
+                       isnan(t.day[0].temp[17]) && isnan(t.day[1].mm[23]) &&
+                       t.day[1].temp[14] == 20.0f && isnan(t.day[2].temp[0]),
+                   "hourly amounts and temperatures too, null and missing "
+                   "hours unknown");
+  float lo = 0, hi = 0;
+  CTUI_TEST_ASSERT(ctui_wm_weather_temp_range(&t, 5, &lo, &hi) == 0 &&
+                       lo == 6.0f && hi == 20.0f &&
+                       ctui_wm_weather_temp_range(&t, 1, &lo, &hi) == 0 &&
+                       lo == 9.0f && hi == 14.0f,
+                   "the graphs' temperature scale spans the rows shown");
+
   CTUI_WM_WEATHER err = t;
   CTUI_TEST_ASSERT(ctui_wm_weather_load(&err, "{\"error\":true,\"reason\":"
                                               "\"Latitude out of range\"}",
@@ -169,6 +186,42 @@ int main(void) {
                    "rain: its text, blue, one column");
   ctui_wm_weather_describe(42, 1, &glyph, &text, &color);
   CTUI_TEST_ASSERT(strcmp(glyph, "?") == 0, "an unknown code: ?");
+
+  /* --- the pixel graphs: 240 x 20 px, 10 px an hour --- */
+  static unsigned char px[240 * 20 * 4];
+#define PX(x, y) (px + ((y) * 240 + (x)) * 4)
+#define RGBA(x, y, r, g, b, a)                                                 \
+  (PX(x, y)[0] == (r) && PX(x, y)[1] == (g) && PX(x, y)[2] == (b) &&           \
+   PX(x, y)[3] == (a))
+  ctui_wm_weather_paint(&t, 1, -1, 6.0f, 20.0f, px, 240, 20);
+  CTUI_TEST_ASSERT(RGBA(3, 19, 72, 72, 72, 255) && PX(3, 17)[3] == 0 &&
+                       PX(9, 19)[3] == 0,
+                   "a dry 0 %% hour: a faint baseline, a gap after its slot");
+  CTUI_TEST_ASSERT(RGBA(142, 19, 52, 141, 229, 255) &&
+                       RGBA(142, 5, 52, 141, 229, 255) &&
+                       RGBA(131, 14, 52, 141, 229, 255) &&
+                       PX(131, 13)[3] == 0,
+                   "rain: 5 mm/h fills the height, 0.5 mm/h a third "
+                   "(square root), coloured by the 80 %% chance");
+  CTUI_TEST_ASSERT(RGBA(145, 2, 255, 176, 80, 255) &&
+                       RGBA(145, 3, 255, 176, 80, 255) &&
+                       RGBA(145, 1, 52, 141, 229, 255) &&
+                       RGBA(45, 17, 255, 176, 80, 255) &&
+                       RGBA(45, 19, 72, 72, 72, 255) &&
+                       RGBA(3, 15, 255, 176, 80, 255),
+                   "the temperature line: 20 at the top (2 px down), 6 at "
+                   "the bottom (over the baseline), 8 in between, two px "
+                   "thick, over the bars");
+  ctui_wm_weather_paint(&t, 0, 20, 6.0f, 20.0f, px, 240, 20);
+  CTUI_TEST_ASSERT(PX(50, 10)[3] == 0 && PX(50, 19)[3] == 0 &&
+                       RGBA(183, 19, 36, 36, 36, 255) &&
+                       RGBA(232, 19, 40, 150, 255, 255) &&
+                       PX(232, 3)[3] == 0,
+                   "today: unknown hours empty, past ones dimmed, 3 mm/h at "
+                   "100 %% most of the height in full blue");
+  ctui_wm_weather_paint(&t, 1, -1, 12.0f, 12.0f, px, 240, 20);
+  CTUI_TEST_ASSERT(RGBA(45, 10, 255, 176, 80, 255),
+                   "a flat range: the line in the middle");
 
   /* --- rendering --- */
   CTUI_SCREEN *screen = render(&t, 9, 34);
@@ -226,6 +279,15 @@ int main(void) {
                        ctui_test_row_contains(screen, 1, "bad reply"),
                    "nothing loaded: the location and why");
   ctui_screen_free(screen);
+  t.pixels = 1;
+  t.days = 5;
+  screen = render(&t, 9, 34);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 5, "▁▁▁▁▁▇▇▂▂▂  83%"),
+                   "\"graph\": \"pixels\" without kitty graphics: the text "
+                   "graph");
+  ctui_screen_free(screen);
+  t.pixels = 0;
+
   CTUI_WM_WEATHER fresh = ctui_wm_weather_make();
   fresh.have_coords = 1;
   screen = render(&fresh, 1, 20);

@@ -17,7 +17,10 @@
  *    (☁ 17°C  Overcast), then feels-like/humidity/wind, then one row per
  *    day while they fit: Thu  🌧  13°  16°  ▁▂▅█▅▂▁  83%, the graph the
  *    day's hourly precipitation probability (height and a truecolor
- *    ramp; today's past hours dimmed).
+ *    ramp; today's past hours dimmed). With "graph": "pixels" and kitty
+ *    graphics, the graph is a picture instead: each hour's rain amount
+ *    as a bar coloured by its chance, and the temperature as a line on
+ *    one scale for all rows (ctui_wm_weather_paint()).
  *  - 1 row: ☁ 17°C (a top bar).
  * A click refreshes now. A failed fetch keeps the last data (the time in
  * the header gets a "!") and retries after 1, 2, 4 ... minutes, at most
@@ -31,6 +34,8 @@ typedef struct {
   int tmin, tmax; /* rounded */
   int precip;     /* max precipitation probability %, -1 unknown */
   signed char rain[24]; /* hourly precipitation probability %, -1 unknown */
+  float mm[24];         /* hourly precipitation (mm), NAN unknown */
+  float temp[24];       /* hourly temperature, NAN unknown */
 } CTUI_WM_WEATHER_DAY;
 
 typedef enum {
@@ -48,6 +53,7 @@ typedef struct {
   int imperial;
   int days;        /* forecast rows at most, today first */
   int refresh_min; /* between successful fetches */
+  int pixels;      /* "graph": "pixels" */
   unsigned char fg, bg, dim_fg;
 
   /* the last good forecast */
@@ -60,6 +66,14 @@ typedef struct {
   CTUI_WM_WEATHER_DAY day[CTUI_WM_WEATHER_MAX_DAYS];
   int day_count;
   char error[128]; /* why the last fetch failed, "" if it didn't */
+
+  /* the pixel graphs: day i is image image_id + i, graph_cols[i] cells
+   * wide (0: none placed), drawn for this forecast, widget width, cell
+   * size in px and row count */
+  unsigned int image_id;
+  int graph_cols[CTUI_WM_WEATHER_MAX_DAYS];
+  time_t drawn;
+  int drawn_w, drawn_cw, drawn_ch, drawn_rows;
 
   /* the curl child */
   CTUI_WM_WEATHER_STAGE stage;
@@ -86,6 +100,19 @@ int ctui_wm_weather_geocode(CTUI_WM_WEATHER *w, const char *reply);
 /* a forecast reply, fetched at `now`. 0, or -1 with w->error set (the
  * last good forecast stays). */
 int ctui_wm_weather_load(CTUI_WM_WEATHER *w, const char *reply, time_t now);
+
+/* the hourly temperatures' range over days [0, n): the pixel graphs'
+ * shared scale. 0, or -1 if none is known */
+int ctui_wm_weather_temp_range(const CTUI_WM_WEATHER *w, int n, float *lo,
+                               float *hi);
+
+/* day i's pixel graph into rgba (pw x ph, transparent where nothing is):
+ * 24 hourly slots, a rain bar each (height from the amount, a faint
+ * baseline when dry, colour from the chance), the temperature as a line
+ * over them on the [lo, hi] scale; hours before `now` dimmed (-1: none) */
+void ctui_wm_weather_paint(const CTUI_WM_WEATHER *w, int i, int now,
+                           float lo, float hi, unsigned char *rgba, int pw,
+                           int ph);
 
 /* a WMO code as a width-1 glyph, a short text and a color */
 void ctui_wm_weather_describe(int code, int is_day, const char **glyph,

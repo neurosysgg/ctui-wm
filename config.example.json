@@ -81,7 +81,9 @@
               // open-meteo.com via curl, no API key: the place, now, then a
               // row per day. Click = refresh. "location": "Springfield, US"
               // picks among namesakes, or "lat"/"lon" instead; "title",
-              // "units": "metric" | "imperial", "days": 5, "refresh": 30 (min)
+              // "units": "metric" | "imperial", "days": 5, "refresh": 30 (min),
+              // "graph": "pixels" = the rain graphs as pictures with the
+              // rain amount and a temperature line (kitty graphics)
               { "widget": "weather", "location": "Berlin" },
             ],
           },
