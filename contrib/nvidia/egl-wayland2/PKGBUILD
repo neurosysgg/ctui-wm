@@ -1,0 +1,55 @@
+# egl-wayland2 from the local fork (~/Projects/egl-wayland2, branch
+# "local": upstream main + NVIDIA/egl-wayland2 PR #56, the fix for the
+# wl_buffer.release leak under explicit sync; docs/resources.md "NVIDIA:
+# a leak per frame"). Arch's PKGBUILD with the source swapped.
+#
+#   cd contrib/nvidia/egl-wayland2 && makepkg -si
+#
+# Replaces the repo's egl-wayland2 (1.0.2.rN > 1.0.2). A newer repo
+# release replaces it back on -Syu: check its changelog for PR #56 before
+# dropping __NV_DISABLE_EXPLICIT_SYNC.
+
+pkgname=egl-wayland2
+pkgver=1.0.2.r16.g37fbaa5
+pkgrel=1
+pkgdesc="EGLStream-based Wayland external platform (2), local fork with the explicit-sync leak fix"
+url="https://github.com/NVIDIA/egl-wayland2"
+arch=(x86_64)
+license=(Apache-2.0)
+depends=(
+  eglexternalplatform
+  mesa
+  glibc
+  libdrm
+  wayland
+)
+makedepends=(
+  git
+  'libglvnd>=1.3.4'
+  meson
+  wayland-protocols
+)
+provides=(libnvidia-egl-wayland2.so)
+source=("$pkgname::git+file://${EGL_WAYLAND2_FORK:-$HOME/Projects/egl-wayland2}#branch=local")
+b2sums=('SKIP')
+
+pkgver() {
+  cd $pkgname
+  git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
+build() {
+  arch-meson $pkgname build
+  meson compile -C build
+}
+
+check() {
+  meson test -C build --print-errorlogs
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+  install -Dt "$pkgdir/usr/share/licenses/$pkgname" -m644 $pkgname/LICENSE
+}
+
+# vim:set sw=2 sts=-1 et:

@@ -1,0 +1,6 @@
+# makepkg output
+/src/
+/pkg/
+/egl-wayland2/
+*.pkg.tar.*
+*.log

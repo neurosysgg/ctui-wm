@@ -349,11 +349,23 @@ libwayland-client parks it on that queue, where it stays, because
 egl-wayland2 only dispatches that queue on the implicit-sync path
 (with explicit sync it waits on the release timeline point instead
 and listens for no release). One queued event per frame, ~220 bytes.
-Dispatching the queue in the explicit path too
-(`contrib/nvidia/egl-wayland2-release-queue.patch`, one call) keeps
-the heap flat: 11 MB after 4 minutes at 60 frames a second, against
-11 -> 14 MB for both the packaged library and an unpatched build.
-Upstream master (July 2026) has the same code.
+NVIDIA knows: [issue #51][nv51], and the maintainer's fix is
+[PR #56][nv56] (no per-swapchain queue under explicit sync; the
+`wl_buffer` goes back to the default queue, whose owner discards the
+event), open and not merged as of September 2026. Measured the same
+way, main + #56 keeps the heap flat (11 MB after 4 minutes at 60 frames
+a second), where both the packaged 1.0.2 and plain main go 11 -> 14 MB.
+
+Until a release has it, `contrib/nvidia/egl-wayland2/PKGBUILD` builds
+Arch's package from a local fork (`~/Projects/egl-wayland2`, branch
+`local` = upstream main + #56; `EGL_WAYLAND2_FORK=` points elsewhere):
+`makepkg -si` in that directory. It replaces the repo's egl-wayland2
+until a newer release comes in with `pacman -Syu`. To test a build
+without installing it, point
+`__EGL_EXTERNAL_PLATFORM_CONFIG_FILENAMES` at a JSON file naming the
+built library (`{"file_format_version": "1.0.0", "ICD":
+{"library_path": "/path/to/libnvidia-egl-wayland2.so.1"}}`); that list
+replaces the system's, so only that platform loads.
 
 `__NV_DISABLE_EXPLICIT_SYNC=1` stops it (implicit sync, as before
 explicit sync existed). ctui-wm sets it for the kitties it starts, and
@@ -361,8 +373,11 @@ for their children; `contrib/ctui-wm-start` passes it on. For browsers
 and other GL apps, set it for the whole session: in
 `~/.config/environment.d/` for the systemd user services, and where
 your compositor gets its environment (`~/.zprofile` for river from a
-login shell). Drop it once NVIDIA fixes the leak.
+login shell). Drop it once the fixed library is installed (the fork
+above, or a release with PR #56).
 
+[nv51]: https://github.com/NVIDIA/egl-wayland2/issues/51
+[nv56]: https://github.com/NVIDIA/egl-wayland2/pull/56
 [nvleak]: https://forums.developer.nvidia.com/t/host-memory-leak-in-wayland-explicit-sync-present-path-eglgears-wayland-repro-rtx-5080-610-43-02/371770
 
 ### Idle CPU by config

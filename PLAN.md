@@ -1642,8 +1642,13 @@ egl-wayland2 1.0.2 dispatches only on the implicit-sync path
 (`contrib/nvidia/egl-wayland2-release-queue.patch`) built from source
 and loaded through `__EGL_EXTERNAL_PLATFORM_CONFIG_FILENAMES` keeps the
 heap flat (docs/resources.md "NVIDIA: a leak per frame"). Upstream
-master has the same code; reporting it (issue/PR at
-NVIDIA/egl-wayland2) is the user's call. The session-wide
+already has it: issue #51, the maintainer's PR #56 (open; our
+drain-the-queue variant was PR #55, closed for #56). main + #56 measured
+flat too. Local fork `~/Projects/egl-wayland2` (branch `local` = main +
+#56), `contrib/nvidia/egl-wayland2/PKGBUILD` builds Arch's package from
+it (makepkg -si: the user's step; then the env var can go). A
+tested-by comment for #56 drafted, posting it is the user's call. The
+session-wide
 `__NV_DISABLE_EXPLICIT_SYNC=1` is live after the relogin (river, both
 kitties, Zen checked).
 
