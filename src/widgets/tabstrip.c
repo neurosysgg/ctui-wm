@@ -390,9 +390,10 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, ts->mux.tabs[i].id);
     return 0;
   }
-  if (m->action != CTUI_MOUSE_PRESS || m->row != self->y) {
+  if (m->action != CTUI_MOUSE_PRESS) {
     return 0;
   }
+  /* any row: a strip wraps its tabs onto as many as it has */
   int row = m->row - self->y, col = m->col - self->x;
   for (int i = 0; i < ts->hit_count; i++) {
     if (row != ts->hits[i].row || col < ts->hits[i].col0 ||
