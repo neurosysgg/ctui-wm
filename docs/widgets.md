@@ -280,7 +280,7 @@ pulse modules (loopbacks, combine sinks) are left out. Needs
 |---|---|---|---|
 | `show` | array | `["output", "input", "streams"]` | which entries, in order: `"output"`, `"input"`, `"streams"` |
 | `step` | number | `5` | percent per wheel step, at least 1; volumes snap to multiples of it |
-| `max` | number | `100` | the wheel stops here, and the bar spans 0 to `max`; at least 1 (use 150 to allow boost) |
+| `max` | number | `100` | the wheel and a click stop here, and the bar spans 0 to `max`; at least 1 (use 150 to allow boost; the supervisor never sets more than 150%) |
 | `empty` | string | `"no audio"` | shown until pactl has answered (no pulse server) |
 | `fg`, `bg` | color | `default` | |
 | `dim_fg` | color | `blue` | details, the level in the one-row form |

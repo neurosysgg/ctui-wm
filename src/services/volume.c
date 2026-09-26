@@ -286,6 +286,11 @@ int ctui_wm_volume_command(CTUI_WM_VOLUME *v, const char *action,
   static const char *const noun[] = {"sink", "source", "sink-input"};
   char verb[32], num[16];
   if (strcmp(action, "set") == 0 || strcmp(action, "step") == 0) {
+    /* from a hub message: bounded before any arithmetic */
+    if (max <= 0 || max > CTUI_WM_VOLUME_LIMIT) {
+      max = CTUI_WM_VOLUME_LIMIT;
+    }
+    value = value < -max ? -max : value > max ? max : value;
     int target = value;
     if (strcmp(action, "step") == 0) {
       int step = value < 0 ? -value : value;
@@ -293,11 +298,8 @@ int ctui_wm_volume_command(CTUI_WM_VOLUME *v, const char *action,
       if (step) {
         target = (target + step / 2) / step * step;
       }
-      if (max > 0 && target > max) {
-        target = max;
-      }
     }
-    a->percent = target < 0 ? 0 : target;
+    a->percent = target < 0 ? 0 : target > max ? max : target;
     snprintf(verb, sizeof verb, "set-%s-volume", noun[a->kind]);
     snprintf(num, sizeof num, "%d%%", a->percent);
   } else if (strcmp(action, "mute") == 0) {

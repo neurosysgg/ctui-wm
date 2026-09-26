@@ -99,9 +99,15 @@ CTUI_WM_AUDIO *ctui_wm_volume_find(CTUI_WM_VOLUME *v, const char *kind,
  * "streams":[{"index","label","detail","percent","mute","sink"}]}} */
 void ctui_wm_volume_json(const CTUI_WM_VOLUME *v, CTUI_WM_BUF *out);
 
+/* the loudest any "set"/"step" goes, in % (pavucontrol's slider ends at
+ * 153) */
+#define CTUI_WM_VOLUME_LIMIT 150
+
 /* the user asked to change something (kind/key as for find()):
- *  - "set": volume to value %
+ *  - "set": volume to value %, at most max %
  *  - "step": volume by value % (snapped to multiples of it), at most max %
+ * max is capped at CTUI_WM_VOLUME_LIMIT (0 = that): whoever asks, the
+ * speakers never get more
  *  - "mute": toggle mute
  *  - "default": make this device the default
  * Updates the store at once (calling changed) and queues the pactl run

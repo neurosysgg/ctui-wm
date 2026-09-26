@@ -12,6 +12,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -165,13 +166,23 @@ int main(void) {
                        strcmp(v.queue[0][3], "55%") == 0,
                    "a second step builds on the first; one queued run");
   ctui_wm_volume_command(&v, "mute", "stream", "3066", 0, 0);
-  ctui_wm_volume_command(&v, "set", "stream", "3066", 120, 100);
+  ctui_wm_volume_command(&v, "set", "stream", "3066", 120, 130);
   CTUI_TEST_ASSERT(zen->mute && zen->percent == 120 && v.queued == 3 &&
                        strcmp(v.queue[1][1], "set-sink-input-mute") == 0 &&
                        strcmp(v.queue[1][2], "3066") == 0 &&
                        strcmp(v.queue[1][3], "1") == 0 &&
                        strcmp(v.queue[2][3], "120%") == 0,
-                   "streams by index; set isn't capped by max");
+                   "streams by index");
+  ctui_wm_volume_command(&v, "set", "stream", "3066", 120, 100);
+  CTUI_TEST_ASSERT(zen->percent == 100 && strcmp(v.queue[2][3], "100%") == 0,
+                   "set is capped by max too");
+  ctui_wm_volume_command(&v, "set", "stream", "3066", 1000, 0);
+  CTUI_TEST_ASSERT(zen->percent == CTUI_WM_VOLUME_LIMIT,
+                   "no max, or a huge one: never past %d%%",
+                   CTUI_WM_VOLUME_LIMIT);
+  ctui_wm_volume_command(&v, "step", "stream", "3066", INT_MIN, 1000);
+  CTUI_TEST_ASSERT(zen->percent == 0, "a step of INT_MIN: silence, no UB");
+  ctui_wm_volume_command(&v, "set", "stream", "3066", 120, 130);
   ctui_wm_volume_command(&v, "mute", "stream", "3066", 0, 0);
   CTUI_TEST_ASSERT(!zen->mute && v.queued == 3 &&
                        strcmp(v.queue[1][3], "0") == 0,
@@ -200,7 +211,7 @@ int main(void) {
                                               0) == -1,
                    "no default stream, no such action or device");
   unsigned gen = v.action_gen;
-  CTUI_TEST_ASSERT(gen == 8, "every change counts toward the refetch check");
+  CTUI_TEST_ASSERT(gen == 12, "every change counts toward the refetch check");
 
   /* --- pactl subscribe lines --- */
   CTUI_TEST_ASSERT(ctui_wm_volume_event_matters("Event 'change' on sink #34") &&
