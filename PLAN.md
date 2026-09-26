@@ -21,7 +21,7 @@ vs. DESIGN.md" at the bottom.
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
 | 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. (Prototype then; since session 34 river is the real session, since session 44 logged into through greetd + tuigreet.) See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot), screenshots (the shot plugin, super+shift+s) (see "Session 39") |
 | 11 lean VM host (study) | **stages 0-4 done** (session 51, 2026-09-26): the user's brief (`minimal-hypervisor-vm.md`) as a study, `HOST.md`: ctui-wm as the desktop of a lean hypervisor host, off the GPU. Rootless VM tooling `tools/vmhost/` (build alpine\|arch t0/t1/t1x/t2/p, run = boot + probe + poweroff, headless). Results: same Arch VM, ctui-wm 623 MB used vs Plasma 887; Alpine floor 211 vs Arch 324; kitty 80 % of ctui-wm's share, the widget kitty alone ~113 MB (the next trim); console viewing needs no X11 (remote-viewer 46 MB); ctui-wm builds on musl now (`src/libc.h`). Manual: resources.md "As a lean VM host", compositors.md Alpine + "Without a GPU". Stage 5 open (bare metal, widget kitty, `vms` widget) |
-| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57), **step 2 (foundations) done** (session 58); **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
+| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57), **step 2 (foundations) done** (session 58), **step 3a (ctui-files browsing) done** (session 59); **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -1788,7 +1788,7 @@ lifecycle and stats, more for snapshots and the form.
 
 ## Handoff: next session
 
-State as of 2026-09-26, session 58: **phases 0-10 are done** (11 is a study, stages 0-4; 12 is planned); ctui-wm is
+State as of 2026-09-26, session 59: **phases 0-10 are done** (11 is a study, stages 0-4; 12 is planned); ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet. What's left is polish, listed under "Open" below;
 session 45 swept the open points (see "Session 45: open-points sweep").
@@ -1801,15 +1801,18 @@ frames item, session 57 the first-seat question and terminal zones
 (Arrange as..., strip self-repair) and the user's tab groups: **step 1
 is done**. Session 58 did **step 2** (the ctui app widgets + gallery,
 `src/app/` shell, the `"app"` hub command, two kitty launch fixes).
-Next: **step 3a**, `ctui-files` (apps/files/), on those widgets; group
-renaming/moving (step 1 leftovers) whenever the user wants them.
+Sessions 58-59 did **step 3a**, `ctui-files` browsing (apps/files/,
+docs/files.md). Next: **step 3b**, file operations (mkdir, rename,
+trash, delete, marks + copy/move with progress); 3a's leftovers (image
+previews through kitty, a headless check of open/edit through the hub)
+fit in there. Group renaming/moving (step 1 leftovers) whenever the
+user wants them.
 
 **Waiting on the user**:
-- Session 58: **push ctui** (`git -C ../ctui push origin main`: 5d8323b,
-  d1c9a50, 86070e9); the submodule pointer here names 86070e9, so push
-  before committing it anywhere a fresh clone could see. Then
-  `make install` + reload for the `$` and back-to-back-tab fixes (the
-  terminal zone's strips pick them up as new strips start).
+- ~~push ctui~~ done (origin/main at b93032d, session 59).
+- `make install` + reload for session 58's `$` and back-to-back-tab
+  fixes (the terminal zone's strips pick them up as new strips start);
+  it also installs `ctui-files` + its launcher entry now (session 59).
 - ~~pam-greetd install~~ done (session 46: installed, relogin, `gh auth
   status` good: the wallet opens under greetd).
 - ~~`make install` + reload~~ done in session 46 (installed and
@@ -1842,6 +1845,27 @@ renaming/moving (step 1 leftovers) whenever the user wants them.
   missing `-lm` and `char` typing (see "Still open / parked").
 
 ### Session history (newest first)
+
+Session 59 (2026-09-26): phase 12 step 3a, `ctui-files` (browsing),
+started at the end of session 58. apps/files/: `dir.c` (tidy paths,
+read a directory, the view: dotfiles, filter any case, sort by
+name/size/time with directories first and ties by name A-Z either
+way, natural order), `places.c` (home + XDG user dirs, GTK bookmarks,
+mounts under /run/media, /media, /mnt), `preview.c` (MIME, size,
+perms, a directory's names, a text file's head cut at a whole line),
+`main.c` (sidebar | table | preview | status, panes fold on narrow
+terminals, filter line, inotify reload keeping the selection, up to
+the nearest existing directory when one goes away, mouse). The app
+shell got local opening without a hub (mime.c: a terminal app runs
+here with ctui suspended, `ctui_suspend()`/`ctui_resume()` = ctui
+b93032d, pushed; others detached) and `ctui_wm_appshell_terminal()`
+(a tab, else here) for `e`. Makefile: tests link apps' non-main
+sources (`-Iapps`), `make install` installs `ctui-NAME` +
+`contrib/ctui-NAME.desktop`. Fixed while finishing: `"$HOME/"` in
+user-dirs.dirs added $HOME as an unnamed place. tests/files_test 41;
+whole suite 1517/0; ctui-mus recheck against b93032d: 14 suites / 308,
+warning-free. pty-checked (sort, open a directory, preview). Not yet:
+images in the preview, a headless open/edit through the hub.
 
 Session 58 (2026-09-26): phase 12 step 2, foundations. In `../ctui`
 (3 commits, **not pushed**: ctui's rule, the user pushes): the app
