@@ -463,6 +463,18 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
             ctui_wm_hub_socket());
     return 1;
   }
+  /* blocked from the start: startup (the WM spawn, its 3 s wait) is long
+   * enough for a reload or a stop to arrive, and the default action is a
+   * clean exit that systemd doesn't restart. The signalfd below picks up
+   * what came meanwhile (a re-exec'd image inherits mask and pending) */
+  sigset_t mask;
+  sigemptyset(&mask);
+  sigaddset(&mask, SIGCHLD);
+  sigaddset(&mask, SIGHUP);
+  sigaddset(&mask, SIGUSR2);
+  sigaddset(&mask, SIGTERM);
+  sigaddset(&mask, SIGINT);
+  sigprocmask(SIG_BLOCK, &mask, NULL);
   SUPER sv = {
       .config_path = config_path,
       .verbosity = verbosity,
@@ -499,14 +511,6 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   sv.wm_pid = (pid_t)ctui_wm_json_int(ctui_wm_json_get(handoff, "wm"), 0);
   apply_all(&sv);
 
-  sigset_t mask;
-  sigemptyset(&mask);
-  sigaddset(&mask, SIGCHLD);
-  sigaddset(&mask, SIGHUP);
-  sigaddset(&mask, SIGUSR2);
-  sigaddset(&mask, SIGTERM);
-  sigaddset(&mask, SIGINT);
-  sigprocmask(SIG_BLOCK, &mask, NULL);
   int sfd = signalfd(-1, &mask, SFD_CLOEXEC);
 
   int zones = handoff ? ctui_wm_super_adopt_all(&sv, handoff)
