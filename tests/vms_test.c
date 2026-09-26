@@ -1,12 +1,14 @@
 /* ctui-vms (apps/vms/): a stats record into a sample and two samples into
  * rates, a domain's XML into its details, snapshots' XML and their tree,
- * the viewer command, and against libvirt's in-process test driver
+ * networks' and pools' XML, a new machine's virt-install command, the
+ * viewer command, and against libvirt's in-process test driver
  * (test:///default, no daemon) the event loop on ctui's, the list,
- * lifecycle events and actions, snapshots, a define (virsh edit's), and an
- * action's child. */
+ * lifecycle events and actions, snapshots, a define (virsh edit's),
+ * networks and pools, an action's child and a command's. */
 #define _GNU_SOURCE
 
 #include "vms/details.h"
+#include "vms/install.h"
 #include "vms/viewer.h"
 #include "vms/virt.h"
 #include "vms/virtev.h"
@@ -237,6 +239,135 @@ static void test_snapshots(void) {
   ctui_wm_vms_snap_order(loop, 2);
   CTUI_TEST_ASSERT(!strcmp(loop[0].name, "a") && !strcmp(loop[1].name, "b"),
                    "snap order: a cycle is kept, not lost");
+}
+
+static void test_objects(void) {
+  CTUI_WM_VMS_NETINFO n;
+  const char *nat =
+      "<network><name>default</name><forward/>"
+      "<bridge name='virbr0' stp='on'/>"
+      "<ip family='ipv6' address='fd00::1' prefix='64'/>"
+      "<ip address='192.168.122.1' netmask='255.255.255.0'><dhcp>"
+      "<range start='192.168.122.2' end='192.168.122.254'/></dhcp></ip>"
+      "</network>";
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_parse(nat, strlen(nat), &n) == 0 &&
+                       !strcmp(n.name, "default") &&
+                       !strcmp(n.forward, "nat") &&
+                       !strcmp(n.bridge, "virbr0"),
+                   "net: name, <forward/> = nat, bridge");
+  CTUI_TEST_ASSERT(!strcmp(n.ip, "192.168.122.1/24") &&
+                       !strcmp(n.dhcp, "192.168.122.2 - 192.168.122.254"),
+                   "net: the IPv4 one over IPv6, netmask as a prefix, DHCP "
+                   "(%s, %s)",
+                   n.ip, n.dhcp);
+  const char *iso = "<network><name>lab</name>"
+                    "<ip family='ipv6' address='fd00::1' prefix='64'/>"
+                    "</network>";
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_parse(iso, strlen(iso), &n) == 0 &&
+                       !n.forward[0] && !strcmp(n.ip, "fd00::1/64") &&
+                       !n.dhcp[0],
+                   "net: no <forward> = isolated; only IPv6: that one");
+  const char *odd = "<network><name>x</name><forward mode='route'/>"
+                    "<ip address='10.0.0.1' netmask='255.0.255.0'/></network>";
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_parse(odd, strlen(odd), &n) == 0 &&
+                       !strcmp(n.forward, "route") &&
+                       !strcmp(n.ip, "10.0.0.1"),
+                   "net: a mask that isn't one: the address alone (%s)",
+                   n.ip);
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_parse("<pool/>", 7, &n) == -1,
+                   "net: not a network -> -1");
+
+  CTUI_WM_VMS_POOLINFO p;
+  const char *dir = "<pool type='dir'><name>default</name><target><path>"
+                    "/var/lib/libvirt/images</path></target></pool>";
+  CTUI_TEST_ASSERT(ctui_wm_vms_pool_parse(dir, strlen(dir), &p) == 0 &&
+                       !strcmp(p.type, "dir") &&
+                       !strcmp(p.path, "/var/lib/libvirt/images"),
+                   "pool: type, target path");
+  const char *rbd = "<pool type='rbd'><name>ceph</name><source>"
+                    "<name>rbdpool</name></source></pool>";
+  CTUI_TEST_ASSERT(ctui_wm_vms_pool_parse(rbd, strlen(rbd), &p) == 0 &&
+                       !strcmp(p.path, "rbdpool"),
+                   "pool: no target: its source's name");
+}
+
+static void test_install(void) {
+  CTUI_WM_VMS_NEW n = {.uri = "qemu:///system",
+                       .name = "arch",
+                       .iso = "/isos/arch.iso",
+                       .os = "",
+                       .mem_mib = 4096,
+                       .vcpus = 2,
+                       .disk_gib = 32,
+                       .pool = "default",
+                       .uefi = 1,
+                       .net = CTUI_WM_VMS_NET_NETWORK,
+                       .network = "default"};
+  CTUI_TEST_ASSERT(!ctui_wm_vms_new_check(&n), "new: a whole form passes");
+  CTUI_WM_VMS_ARGV a;
+  char line[2048];
+  CTUI_TEST_ASSERT(ctui_wm_vms_new_argv(&n, &a) == 0 &&
+                       ctui_wm_vms_argv_line(a.argv, line, sizeof line) == 0,
+                   "new: argv built");
+  CTUI_TEST_ASSERT(
+      !strcmp(line, "virt-install --connect qemu:///system --name arch "
+                    "--memory 4096 --vcpus 2 --osinfo detect=on,require=off "
+                    "--cdrom /isos/arch.iso --disk "
+                    "pool=default,size=32,format=qcow2 --network "
+                    "network=default --boot uefi --noautoconsole"),
+      "new: the command (%s)", line);
+  n.iso = "https://mirror/arch/";
+  n.os = "archlinux";
+  n.disk_gib = 0;
+  n.uefi = 0;
+  n.net = CTUI_WM_VMS_NET_USER;
+  n.name = "it's mine";
+  ctui_wm_vms_new_argv(&n, &a);
+  ctui_wm_vms_argv_line(a.argv, line, sizeof line);
+  CTUI_TEST_ASSERT(strstr(line, "--location https://mirror/arch/") &&
+                       strstr(line, "--osinfo archlinux") &&
+                       strstr(line, "--disk none") &&
+                       strstr(line, "--network user") &&
+                       !strstr(line, "--boot") &&
+                       strstr(line, "--name 'it'\\''s mine'"),
+                   "new: a URL, an OS, no disk, user net, BIOS, a quoted "
+                   "name (%s)",
+                   line);
+  n.pool = "";
+  n.disk_gib = 8;
+  n.net = CTUI_WM_VMS_NET_NONE;
+  ctui_wm_vms_new_argv(&n, &a);
+  ctui_wm_vms_argv_line(a.argv, line, sizeof line);
+  CTUI_TEST_ASSERT(strstr(line, "--disk size=8,format=qcow2") &&
+                       strstr(line, "--network none"),
+                   "new: no pool: libvirt's default; no network");
+  CTUI_WM_VMS_NEW bad = n;
+  bad.name = "";
+  CTUI_TEST_ASSERT(ctui_wm_vms_new_check(&bad) != NULL, "new: no name");
+  bad = n;
+  bad.name = "a/b";
+  CTUI_TEST_ASSERT(ctui_wm_vms_new_check(&bad) != NULL, "new: a / in it");
+  bad = n;
+  bad.name = "a,b";
+  CTUI_TEST_ASSERT(ctui_wm_vms_new_check(&bad) != NULL,
+                   "new: a , in it (virt-install's separator)");
+  bad = n;
+  bad.iso = "";
+  CTUI_TEST_ASSERT(ctui_wm_vms_new_check(&bad) != NULL, "new: no installer");
+  bad = n;
+  bad.mem_mib = 64;
+  CTUI_TEST_ASSERT(ctui_wm_vms_new_check(&bad) != NULL, "new: too little "
+                                                        "memory");
+  bad = n;
+  bad.net = CTUI_WM_VMS_NET_NETWORK;
+  bad.network = NULL;
+  CTUI_TEST_ASSERT(ctui_wm_vms_new_check(&bad) != NULL,
+                   "new: a network without its name");
+  char *const tiny[] = {"a", "b c", NULL};
+  CTUI_TEST_ASSERT(ctui_wm_vms_argv_line(tiny, line, 7) == -1 &&
+                       ctui_wm_vms_argv_line(tiny, line, 8) == 0 &&
+                       !strcmp(line, "a 'b c'"),
+                   "argv line: cut -> -1, else exact");
 }
 
 static char g_bin[] = "/tmp/ctui-wm-vms-XXXXXX";
@@ -523,6 +654,56 @@ static void test_libvirt(void) {
   free(edited);
   free(xml);
 
+  /* networks and pools: listed, stopped, started, autostarted, events */
+  CTUI_TEST_ASSERT(ctui_wm_vms_refresh_nets(&v) == 0 && v.net_count == 1 &&
+                       !strcmp(v.nets[0].info.name, "default") &&
+                       v.nets[0].active,
+                   "libvirt: the default network, active");
+  char nuuid[VIR_UUID_STRING_BUFLEN];
+  snprintf(nuuid, sizeof nuuid, "%s", v.nets[0].uuid);
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_find(&v, nuuid) == 0,
+                   "libvirt: a network found by uuid");
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, nuuid, CTUI_WM_VMS_NET_STOP, NULL,
+                                  err, sizeof err) == 0 &&
+                       pump(),
+                   "libvirt: network stopped, its event came (%s)", err);
+  ctui_wm_vms_refresh_nets(&v);
+  CTUI_TEST_ASSERT(!v.nets[0].active, "libvirt: refreshed: inactive");
+  ctui_wm_vms_do(v.conn, nuuid, CTUI_WM_VMS_NET_START, NULL, err, sizeof err);
+  ctui_wm_vms_do(v.conn, nuuid, CTUI_WM_VMS_NET_AUTOSTART_ON, NULL, err,
+                 sizeof err);
+  ctui_wm_vms_refresh_nets(&v);
+  CTUI_TEST_ASSERT(v.nets[0].active && v.nets[0].autostart,
+                   "libvirt: started again, autostart on");
+  CTUI_TEST_ASSERT(ctui_wm_vms_refresh_pools(&v) == 0 && v.pool_count == 1 &&
+                       v.pools[0].active && v.pools[0].capacity > 0 &&
+                       !strcmp(v.pools[0].info.type, "dir"),
+                   "libvirt: the default pool, active, sized");
+  char puuid[VIR_UUID_STRING_BUFLEN];
+  snprintf(puuid, sizeof puuid, "%s", v.pools[0].uuid);
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, puuid, CTUI_WM_VMS_POOL_REFRESH,
+                                  NULL, err, sizeof err) == 0,
+                   "libvirt: pool refreshed (%s)", err);
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, puuid, CTUI_WM_VMS_POOL_STOP, NULL,
+                                  err, sizeof err) == 0 &&
+                       pump(),
+                   "libvirt: pool stopped, its event came (%s)", err);
+  ctui_wm_vms_refresh_pools(&v);
+  CTUI_TEST_ASSERT(!v.pools[0].active && v.pools[0].volumes == -1,
+                   "libvirt: inactive, its volumes unknown");
+  ctui_wm_vms_do(v.conn, puuid, CTUI_WM_VMS_POOL_START, NULL, err, sizeof err);
+  ctui_wm_vms_refresh_pools(&v);
+  CTUI_TEST_ASSERT(v.pools[0].active && v.pools[0].volumes >= 0,
+                   "libvirt: pool started again");
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, nuuid, CTUI_WM_VMS_POOL_STOP, NULL,
+                                  err, sizeof err) == -1,
+                   "libvirt: a pool action on a network's uuid fails");
+  unsigned long long mem = 0;
+  int cpus = 0;
+  CTUI_TEST_ASSERT(ctui_wm_vms_node(&v, &mem, &cpus) == 0 && mem > 0 &&
+                       cpus > 0,
+                   "libvirt: the host's memory and CPUs");
+
   /* a job's child has its own test:///default: only what it says counts */
   CTUI_WM_VMS_JOB j;
   CTUI_TEST_ASSERT(ctui_wm_vms_job_start(&j, "test:///default", uuid, "test",
@@ -572,6 +753,52 @@ static void test_libvirt(void) {
                    "job: a message of several lines comes back as one (%s)",
                    j.err);
 
+  /* commands: their exit status decides, their words say why */
+  char *const fails[] = {"sh", "-c",
+                         "echo working; echo 'ERROR    Name is in use' >&2; "
+                         "echo more; exit 1",
+                         NULL};
+  CTUI_TEST_ASSERT(ctui_wm_vms_job_run(&j, fails, "x", CTUI_WM_VMS_INSTALL) ==
+                       0,
+                   "cmd: started");
+  pfd.fd = j.fd;
+  done = 0;
+  for (int i = 0; i < 50 && !done; i++) {
+    poll(&pfd, 1, 100);
+    done = ctui_wm_vms_job_read(&j);
+  }
+  CTUI_TEST_ASSERT(done && !strcmp(j.err, "Name is in use"),
+                   "cmd: failed: its ERROR line (%s)", j.err);
+  char *const talks[] = {"sh", "-c", "seq 1 3000; exit 3", NULL};
+  ctui_wm_vms_job_run(&j, talks, "x", CTUI_WM_VMS_INSTALL);
+  pfd.fd = j.fd;
+  done = 0;
+  for (int i = 0; i < 50 && !done; i++) {
+    poll(&pfd, 1, 100);
+    done = ctui_wm_vms_job_read(&j);
+  }
+  CTUI_TEST_ASSERT(done && !strcmp(j.err, "3000"),
+                   "cmd: a long output: its last line kept (%s)", j.err);
+  char *const fine[] = {"sh", "-c", "echo all good; exit 0", NULL};
+  ctui_wm_vms_job_run(&j, fine, "x", CTUI_WM_VMS_INSTALL);
+  pfd.fd = j.fd;
+  done = 0;
+  for (int i = 0; i < 50 && !done; i++) {
+    poll(&pfd, 1, 100);
+    done = ctui_wm_vms_job_read(&j);
+  }
+  CTUI_TEST_ASSERT(done && !j.err[0], "cmd: exit 0: nothing to say");
+  char *const none[] = {"/nonexistent/virt-install", NULL};
+  ctui_wm_vms_job_run(&j, none, "x", CTUI_WM_VMS_INSTALL);
+  pfd.fd = j.fd;
+  done = 0;
+  for (int i = 0; i < 50 && !done; i++) {
+    poll(&pfd, 1, 100);
+    done = ctui_wm_vms_job_read(&j);
+  }
+  CTUI_TEST_ASSERT(done && strstr(j.err, "can't run"),
+                   "cmd: not installed: said (%s)", j.err);
+
   ctui_wm_vms_close(&v);
   CTUI_TEST_ASSERT(!v.conn && !v.count, "libvirt: closed");
   ctui_wm_vms_event_free();
@@ -583,6 +810,8 @@ int main(void) {
   test_sample();
   test_details();
   test_snapshots();
+  test_objects();
+  test_install();
   test_viewer();
   test_config();
   test_libvirt();

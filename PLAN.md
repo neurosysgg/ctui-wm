@@ -21,7 +21,7 @@ vs. DESIGN.md" at the bottom.
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
 | 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. (Prototype then; since session 34 river is the real session, since session 44 logged into through greetd + tuigreet.) See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot), screenshots (the shot plugin, super+shift+s) (see "Session 39") |
 | 11 lean VM host (study) | **stages 0-4 done** (session 51, 2026-09-26): the user's brief (`minimal-hypervisor-vm.md`) as a study, `HOST.md`: ctui-wm as the desktop of a lean hypervisor host, off the GPU. Rootless VM tooling `tools/vmhost/` (build alpine\|arch t0/t1/t1x/t2/p, run = boot + probe + poweroff, headless). Results: same Arch VM, ctui-wm 623 MB used vs Plasma 887; Alpine floor 211 vs Arch 324; kitty 80 % of ctui-wm's share, the widget kitty alone ~113 MB (the next trim); console viewing needs no X11 (remote-viewer 46 MB); ctui-wm builds on musl now (`src/libc.h`). Manual: resources.md "As a lean VM host", compositors.md Alpine + "Without a GPU". Stage 5 open (bare metal, widget kitty, `vms` widget) |
-| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57), **step 2 (foundations) done** (session 58), **step 3a (ctui-files browsing) done** (session 59), **step 3b (file operations) done** (session 59), **step 3 (ctui-files) done** (session 59: 3c's previews and trash view last), **step 5a (ctui-vms: list, lifecycle, stats, viewers) done** (session 60), **step 5b (snapshots, edit XML) done** (session 61); **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
+| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57), **step 2 (foundations) done** (session 58), **step 3a (ctui-files browsing) done** (session 59), **step 3b (file operations) done** (session 59), **step 3 (ctui-files) done** (session 59: 3c's previews and trash view last), **step 5a (ctui-vms: list, lifecycle, stats, viewers) done** (session 60), **step 5b (snapshots, edit XML) done** (session 61), **step 5 (ctui-vms) done** (session 61: 5c's new-VM form, networks and pools last); **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -1645,7 +1645,9 @@ event loop on ctui's, the list with live state and stats, the details
 pane, the lifecycle actions + autostart (each in a child), viewers.
 **5b done (session 61)**: snapshots (a tree view: take, revert, delete),
 the XML in `$EDITOR` (validated define, edit again on an error).
-**Next, 5c**: the new-VM form, networks and pools.
+**5c done (session 61)**: pages (Machines / Networks / Storage), the
+new-VM form handed to virt-install. **Step 5 is done**; the `vms` bar
+widget stays "later".
 - The libvirt C API (its own binary, so its cost stays out of ctui-wm),
   its event loop mapped onto ctui's fd watches and timers
   (`virEventRegisterImpl`), domain lifecycle events for live state.
@@ -1815,8 +1817,8 @@ supervisor's FileManager1, our own file chooser portal backend), then
 image previews + thumbnails and the trash view: **step 3 is done**.
 Session 60 did **step 5a**, `ctui-vms`' first slice (apps/vms/,
 docs/vms.md), ahead of step 4 at the user's call; session 61 **5b**
-(snapshots, edit XML). Next: **5c** (new-VM form, networks/pools), and
-**step 4**
+(snapshots, edit XML) and **5c** (new-VM form, networks/pools): **step 5
+is done**. Next: **step 4**
 `ctui-settings`; small leftovers whenever (tab group rename/move, the
 widget-kitty trim, a headless check of open/edit through the hub,
 ctui-files: archives as folders, drag and drop, other drives' trashes). Group renaming/moving (step 1 leftovers)
@@ -1891,8 +1893,35 @@ Autostart): a dialog holds one row of 6 buttons. Verified: pty on a
 scratch qcow2 domain on qemu:///session (snapshots off and running with
 memory, revert back to running, delete, edit ok / refused + edit again /
 no change, a 40 s edit: the connection dropped by keepalive and came
-back, the save went through); tests `vms_test` 85, all 1677/0. Not
-committed.
+back, the save went through); tests `vms_test` 85, all 1677/0.
+Committed f7bc992 after the user tried it.
+
+Then **5c**. Pages: the header is a tab row (Machines / Networks /
+Storage; Tab, Shift+Tab, a click; Esc back to Machines), the left widget
+bound to the page's table or the form (`table_bind`). virt.c: networks
+and pools listed with their XML (`ctui_wm_vms_net_parse`: forward mode,
+`<forward/>` = nat, bridge, the IPv4 address with netmask -> prefix,
+DHCP range; `ctui_wm_vms_pool_parse`: type, target path or source),
+`virStoragePoolGetInfo` sizes, their lifecycle events (-> refresh), and
+actions start/stop/autostart (+ pool refresh) as jobs on the object's
+uuid (`job_go`); stopping asks first, a network naming the running
+machines on it (their NICs from the domain XML). New machine:
+`install.c` builds the virt-install argv (`--osinfo detect=on,require=off`
+when no OS is given, `--cdrom` / `--location` for a URL, `--disk
+pool=P,size=N,format=qcow2` / none, network / user / none, `--boot uefi`,
+`--noautoconsole`) and shows it quoted in the pane; the form (ctui's
+CTUI_FORM) has an ISO finder (~/Downloads, ~, dir pools, newest first,
+fills the name; shown as `~/…`). A **command job** (`ctui_wm_vms_job_run`,
+`cmd`): stdout+stderr into the pipe, its tail kept, exit 0 = fine, else
+its ERROR line or last line. Success: select the machine and open its
+viewer. Found: virt-install makes a pool for the ISO's folder (the
+user's "Downloads"/"Downloads-1" pools). Verified on qemu:///session:
+pages, a machine created from a scratch xorriso ISO (HOME pointed at a
+scratch dir with Downloads/; config viewer `true` -- a config needs
+"screens", the first try popped virt-manager up once), an unknown OS's
+error, pool start/stop/autostart; qemu:///system read only (pages).
+All scratch objects removed. Tests `vms_test` 121, all 1713/0.
+Committed after the user installed and verified it.
 
 Session 60 (2026-09-26): phase 12 **step 5a**, `ctui-vms` (apps/vms/,
 the user asked for it before settings). `virtev.c`: libvirt's event

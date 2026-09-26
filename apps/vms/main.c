@@ -2,12 +2,15 @@
  * 5). Management only: the domains as a table with live state and stats,
  * a details pane, start / shut down / reboot / force off / pause /
  * autostart, a domain's snapshots (a view of their own: take, revert,
- * delete), its XML in $EDITOR (like virsh edit) -- every change in a child
+ * delete), its XML in $EDITOR (like virsh edit), a new machine (a form
+ * handed to virt-install: install.h), the networks and storage pools
+ * (pages of their own: start, stop, autostart) -- every change in a child
  * (virt.h) -- and a guest's screen in an external viewer (viewer.h). See
  * docs/vms.md. */
 #define _GNU_SOURCE
 
 #include "details.h"
+#include "install.h"
 #include "viewer.h"
 #include "virt.h"
 #include "virtev.h"
@@ -18,14 +21,18 @@
 #include "ctui.h"
 #include "widgets/dialog.h"
 #include "widgets/entry.h"
+#include "widgets/form.h"
 #include "widgets/table.h"
 
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -57,8 +64,16 @@ static CTUI_WM_VMS_DETAILS g_det;
 static char g_det_uuid[VIR_UUID_STRING_BUFLEN];
 static char g_viewer[1024];
 static int g_ticks;
-/* the snapshots view: one domain's snapshots in the list's place */
-enum { VIEW_VMS, VIEW_SNAPS };
+/* the pages, a tab each in the header */
+enum { PAGE_VMS, PAGE_NETS, PAGE_POOLS, PAGES };
+static const char *const g_page_names[PAGES] = {"Machines", "Networks",
+                                                "Storage"};
+static int g_page;
+static int g_page_from[PAGES], g_page_to[PAGES]; /* the tabs' cells */
+
+/* the machines page's views: the list, one domain's snapshots, or the
+ * new-machine form in the list's place */
+enum { VIEW_VMS, VIEW_SNAPS, VIEW_NEW };
 static int g_view;
 static char g_snap_uuid[VIR_UUID_STRING_BUFLEN]; /* whose */
 static CTUI_WM_VMS_SNAP *g_snaps;
@@ -74,6 +89,77 @@ static CTUI_TABLE g_snap_table = {.columns = g_snap_columns,
                                   .column_count = 4,
                                   .header = 1,
                                   .sort_col = -1};
+/* the networks and storage pages */
+static CTUI_TABLE_COLUMN g_net_columns[] = {
+    {.title = "Network"},
+    {.title = "State", .width = 8},
+    {.title = "Auto", .width = 4},
+    {.title = "Mode", .width = 7},
+    {.title = "Address", .width = 18},
+};
+static CTUI_TABLE g_net_table = {.columns = g_net_columns,
+                                 .column_count = 5,
+                                 .header = 1,
+                                 .sort_col = -1};
+static char g_net_sel[VIR_UUID_STRING_BUFLEN];
+static char g_net_users[256]; /* the running machines on the selected one */
+static int g_net_user_count;
+static CTUI_TABLE_COLUMN g_pool_columns[] = {
+    {.title = "Pool"},
+    {.title = "State", .width = 9},
+    {.title = "Auto", .width = 4},
+    {.title = "Type", .width = 7},
+    {.title = "Size", .width = 6, .align_right = 1},
+    {.title = "Free", .width = 6, .align_right = 1},
+};
+static CTUI_TABLE g_pool_table = {.columns = g_pool_columns,
+                                  .column_count = 6,
+                                  .header = 1,
+                                  .sort_col = -1};
+static char g_pool_sel[VIR_UUID_STRING_BUFLEN];
+
+/* the new-machine form (install.h) */
+#define ISOS 24
+enum {
+  NEW_NAME,
+  NEW_ISO,
+  NEW_FOUND,
+  NEW_OS,
+  NEW_GAP1,
+  NEW_MEM,
+  NEW_CPUS,
+  NEW_DISK,
+  NEW_POOL,
+  NEW_FIRMWARE,
+  NEW_NET,
+  NEW_GAP2,
+  NEW_CREATE,
+  NEW_CANCEL,
+  NEW_ROWS
+};
+static char g_new_name[128], g_new_iso[PATH_MAX], g_new_os[64];
+static CTUI_ENTRY g_new_name_e = {.buf = g_new_name,
+                                  .cap = sizeof g_new_name,
+                                  .placeholder = "a name"};
+static CTUI_ENTRY g_new_iso_e = {.buf = g_new_iso,
+                                 .cap = sizeof g_new_iso,
+                                 .placeholder = "an ISO file, or a URL"};
+static CTUI_ENTRY g_new_os_e = {.buf = g_new_os,
+                                .cap = sizeof g_new_os,
+                                .placeholder = "detect"};
+static char *g_isos[ISOS];            /* found ISOs, newest first */
+static const char *g_iso_labels[ISOS + 1]; /* their names, then "-" */
+static int g_iso_count;
+static const char *g_pool_opts[32];
+static int g_pool_opt_count;
+static const char *g_net_opts[34]; /* networks, then user, none */
+static int g_net_opt_count, g_net_opt_user, g_net_opt_none;
+static const char *const g_firmwares[] = {"UEFI", "BIOS"};
+static CTUI_FORM_ROW g_new_rows[NEW_ROWS];
+static CTUI_FORM g_form = {.rows = g_new_rows, .count = NEW_ROWS, .drag = -1};
+static char g_new_cmd[2048]; /* what it runs, for the pane */
+static char g_new_err[160];  /* what's missing, for the pane */
+
 /* the XML being edited: a file of ours until it's saved or dropped */
 static struct {
   char path[PATH_MAX];
@@ -97,6 +183,8 @@ enum {
   DLG_SNAP_REVERT,
   DLG_SNAP_DELETE,
   DLG_EDIT_FAILED,
+  DLG_OBJ_MENU, /* a network's or a pool's */
+  DLG_OBJ_STOP,
 };
 static CTUI_DIALOG g_dlg = {.progress = -1};
 static int g_dlg_mode;
@@ -118,6 +206,7 @@ enum {
   ACT_BACK,
   ACT_DELETE_TREE,
   ACT_MORE,
+  ACT_NEW,
 };
 
 static int g_table_w, g_pv_x, g_pv_w;
@@ -215,14 +304,32 @@ static void table_sync(void) {
 }
 
 static void snaps_load(void);
+static void nets_sync(void);
+static void pools_sync(void);
+
+/* the left pane's widget shows the page's table (or the form) */
+static void table_bind(void) {
+  void *data = g_page == PAGE_NETS    ? (void *)&g_net_table
+               : g_page == PAGE_POOLS ? (void *)&g_pool_table
+               : g_view == VIEW_SNAPS ? (void *)&g_snap_table
+               : g_view == VIEW_NEW   ? (void *)&g_form
+                                      : (void *)&g_table;
+  g_table_w_.widget_data = data;
+}
 
 static void refresh(void) {
   if (ctui_wm_vms_refresh(&g_v) == 0) {
     table_sync();
     details_load(1);
-    if (g_view == VIEW_SNAPS) {
+    if (g_page == PAGE_VMS && g_view == VIEW_SNAPS) {
       snaps_load();
     }
+  }
+  if (g_page == PAGE_NETS && ctui_wm_vms_refresh_nets(&g_v) == 0) {
+    nets_sync();
+  }
+  if (g_page == PAGE_POOLS && ctui_wm_vms_refresh_pools(&g_v) == 0) {
+    pools_sync();
   }
 }
 
@@ -310,6 +417,7 @@ static void notify(void *ctx) {
 /* --- actions --- */
 
 static void edit_done(const CTUI_WM_VMS_JOB *j);
+static void new_done(const CTUI_WM_VMS_JOB *j);
 
 static int on_job(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
@@ -324,6 +432,9 @@ static int on_job(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     j->pid = 0;
     if (j->action == CTUI_WM_VMS_DEFINE) {
       edit_done(j);
+    } else if (j->action == CTUI_WM_VMS_INSTALL) {
+      new_done(j);
+      continue; /* it refreshed */
     } else if (j->err[0]) {
       status(1, "can't %s %s: %s", ctui_wm_vms_action_name(j->action),
              j->name, j->err);
@@ -348,29 +459,45 @@ static int on_job(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 1;
 }
 
-/* a in a child, with its argument (virt.h); snap names the snapshot for
- * messages. 0, or -1 (said in the status line) */
-static int act_arg(CTUI_WM_VM *vm, CTUI_WM_VMS_ACTION a, const char *arg,
-                   const char *snap) {
-  if (job_for(vm->uuid)) {
-    status(1, "%s is busy: wait for it", vm->name);
-    return -1;
+/* a free job slot, or -1 */
+static int job_slot(void) {
+  for (int i = 0; i < JOBS; i++) {
+    if (g_jobs[i].pid <= 0) {
+      return i;
+    }
   }
-  int slot = 0;
-  while (slot < JOBS && g_jobs[slot].pid > 0) {
-    slot++;
-  }
-  if (slot == JOBS || ctui_wm_vms_job_start(&g_jobs[slot], g_v.uri,
-                                             vm->uuid, vm->name, a, arg,
-                                             snap) != 0) {
-    status(1, "can't %s %s: no helper process", ctui_wm_vms_action_name(a),
-           vm->name);
-    return -1;
-  }
+  return -1;
+}
+
+static void job_watch(int slot) {
   g_job_watch[slot] =
       ctui_io_watch(g_jobs[slot].fd, CTUI_IO_READ, &g_status_w, on_job);
   g_status[0] = '\0';
+}
+
+/* a on the domain / network / pool uuid (named name) in a child, with its
+ * argument (virt.h); snap names the snapshot for messages. 0, or -1 (said
+ * in the status line) */
+static int job_go(const char *uuid, const char *name, CTUI_WM_VMS_ACTION a,
+                  const char *arg, const char *snap) {
+  if (job_for(uuid)) {
+    status(1, "%s is busy: wait for it", name);
+    return -1;
+  }
+  int slot = job_slot();
+  if (slot < 0 || ctui_wm_vms_job_start(&g_jobs[slot], g_v.uri, uuid, name,
+                                        a, arg, snap) != 0) {
+    status(1, "can't %s %s: no helper process", ctui_wm_vms_action_name(a),
+           name);
+    return -1;
+  }
+  job_watch(slot);
   return 0;
+}
+
+static int act_arg(CTUI_WM_VM *vm, CTUI_WM_VMS_ACTION a, const char *arg,
+                   const char *snap) {
+  return job_go(vm->uuid, vm->name, a, arg, snap);
 }
 
 static void act(CTUI_WM_VM *vm, CTUI_WM_VMS_ACTION a) {
@@ -446,7 +573,7 @@ static CTUI_WM_VM *snap_vm(void) {
 
 static void snaps_close(void) {
   g_view = VIEW_VMS;
-  g_table_w_.widget_data = &g_table;
+  table_bind();
   free(g_snaps);
   g_snaps = NULL;
   g_snap_count = 0;
@@ -487,7 +614,7 @@ static void snaps_load(void) {
 static void snaps_open(CTUI_WM_VM *vm) {
   snprintf(g_snap_uuid, sizeof g_snap_uuid, "%s", vm->uuid);
   g_view = VIEW_SNAPS;
-  g_table_w_.widget_data = &g_snap_table;
+  table_bind();
   g_snap_sel[0] = '\0';
   g_snap_table.selected = 0;
   g_snap_table.scroll = 0;
@@ -590,6 +717,529 @@ static void snap_menu_open(CTUI_WM_VM *vm) {
   g_dlg.width = 64;
   snprintf(g_dlg_snap, sizeof g_dlg_snap, "%s", sn ? sn->name : "");
   dialog_open(DLG_SNAP_MENU, vm->uuid, 0);
+}
+
+/* --- networks and storage pools --- */
+
+static CTUI_WM_VMS_NET *net_selected(void) {
+  return g_page == PAGE_NETS && g_net_table.selected >= 0 &&
+                 g_net_table.selected < g_v.net_count
+             ? &g_v.nets[g_net_table.selected]
+             : NULL;
+}
+
+static CTUI_WM_VMS_POOL *pool_selected(void) {
+  return g_page == PAGE_POOLS && g_pool_table.selected >= 0 &&
+                 g_pool_table.selected < g_v.pool_count
+             ? &g_v.pools[g_pool_table.selected]
+             : NULL;
+}
+
+/* the running machines with an interface on the selected network */
+static void net_users(void) {
+  g_net_users[0] = '\0';
+  g_net_user_count = 0;
+  const CTUI_WM_VMS_NET *n = net_selected();
+  for (int i = 0; n && i < g_v.count; i++) {
+    CTUI_WM_VMS_DETAILS d;
+    if (!active(&g_v.vms[i]) || ctui_wm_vms_details(&g_v, i, &d) != 0) {
+      continue;
+    }
+    for (int k = 0; k < d.nic_count && k < CTUI_WM_VMS_NICS; k++) {
+      if (!strcmp(d.nics[k].source, n->info.name)) {
+        size_t l = strlen(g_net_users);
+        snprintf(g_net_users + l, sizeof g_net_users - l, "%s%s",
+                 l ? ", " : "", g_v.vms[i].name);
+        g_net_user_count++;
+        break;
+      }
+    }
+  }
+}
+
+static void nets_sync(void) {
+  g_net_table.count = g_v.net_count;
+  int at = g_net_sel[0] ? ctui_wm_vms_net_find(&g_v, g_net_sel) : -1;
+  ctui_table_select(&g_net_table, at >= 0 ? at : g_net_table.selected);
+  CTUI_WM_VMS_NET *n = net_selected();
+  snprintf(g_net_sel, sizeof g_net_sel, "%s", n ? n->uuid : "");
+  net_users();
+}
+
+static void pools_sync(void) {
+  g_pool_table.count = g_v.pool_count;
+  int at = g_pool_sel[0] ? ctui_wm_vms_pool_find(&g_v, g_pool_sel) : -1;
+  ctui_table_select(&g_pool_table, at >= 0 ? at : g_pool_table.selected);
+  CTUI_WM_VMS_POOL *p = pool_selected();
+  snprintf(g_pool_sel, sizeof g_pool_sel, "%s", p ? p->uuid : "");
+}
+
+static void page_set(int page) {
+  g_page = (page + PAGES) % PAGES;
+  g_status[0] = '\0';
+  table_bind();
+  refresh();
+}
+
+/* the page's object: its uuid and name, 0; -1 if none is selected */
+static int obj_selected(const char **uuid, const char **name, int *active_,
+                        int *autostart) {
+  CTUI_WM_VMS_NET *n = net_selected();
+  CTUI_WM_VMS_POOL *p = pool_selected();
+  if (n) {
+    *uuid = n->uuid;
+    *name = n->info.name;
+    *active_ = n->active;
+    *autostart = n->autostart;
+    return 0;
+  }
+  if (p) {
+    *uuid = p->uuid;
+    *name = p->name;
+    *active_ = p->active;
+    *autostart = p->autostart;
+    return 0;
+  }
+  return -1;
+}
+
+/* start, stop, autostart, refresh on the page's object (a network's action,
+ * shifted to the pool's on the storage page) */
+static void obj_act(CTUI_WM_VMS_ACTION net_action) {
+  const char *uuid, *name;
+  int on, autostart;
+  if (obj_selected(&uuid, &name, &on, &autostart) != 0) {
+    return;
+  }
+  CTUI_WM_VMS_ACTION a =
+      g_page == PAGE_POOLS
+          ? (CTUI_WM_VMS_ACTION)(net_action - CTUI_WM_VMS_NET_START +
+                                 CTUI_WM_VMS_POOL_START)
+          : net_action;
+  job_go(uuid, name, a, NULL, NULL);
+}
+
+static void obj_stop_ask(void) {
+  const char *uuid, *name;
+  int on, autostart;
+  if (obj_selected(&uuid, &name, &on, &autostart) != 0) {
+    return;
+  }
+  if (!on) {
+    status(1, "%s isn't running", name);
+    return;
+  }
+  if (g_page == PAGE_NETS) {
+    snprintf(g_dlg_title, sizeof g_dlg_title, "Stop network %s?", name);
+    if (g_net_user_count) {
+      snprintf(g_dlg_text, sizeof g_dlg_text,
+               "%s %s on it and lose%s the network (their interfaces stay "
+               "cut off until they restart).",
+               g_net_users, g_net_user_count == 1 ? "runs" : "run",
+               g_net_user_count == 1 ? "s" : "");
+    } else {
+      snprintf(g_dlg_text, sizeof g_dlg_text,
+               "No running machine uses it. Machines on it can't start "
+               "until it runs again.");
+    }
+  } else {
+    snprintf(g_dlg_title, sizeof g_dlg_title, "Stop pool %s?", name);
+    snprintf(g_dlg_text, sizeof g_dlg_text,
+             "Its volumes can't be listed or made while it's stopped; "
+             "machines using its files keep running.");
+  }
+  g_dlg.buttons[0] = "Stop";
+  g_dlg.buttons[1] = "Cancel";
+  g_dlg.button_count = 2;
+  g_dlg.width = 0;
+  dialog_open(DLG_OBJ_STOP, uuid, 1);
+}
+
+static void obj_menu_open(void) {
+  const char *uuid, *name;
+  int on, autostart;
+  if (obj_selected(&uuid, &name, &on, &autostart) != 0) {
+    return;
+  }
+  snprintf(g_dlg_title, sizeof g_dlg_title, "%s %s \xc2\xb7 %s",
+           g_page == PAGE_NETS ? "network" : "pool", name,
+           on ? "active" : "inactive");
+  g_dlg_text[0] = '\0';
+  g_dlg.button_count = 0;
+  menu_add(on ? "Stop" : "Start",
+           on ? CTUI_WM_VMS_NET_STOP : CTUI_WM_VMS_NET_START);
+  menu_add(autostart ? "Autostart off" : "Autostart on",
+           autostart ? CTUI_WM_VMS_NET_AUTOSTART_OFF
+                     : CTUI_WM_VMS_NET_AUTOSTART_ON);
+  if (g_page == PAGE_POOLS && on) {
+    menu_add("Refresh", CTUI_WM_VMS_POOL_REFRESH);
+  }
+  menu_add("Cancel", ACT_CANCEL);
+  g_dlg.width = 56;
+  dialog_open(DLG_OBJ_MENU, uuid, 0);
+}
+
+static void obj_dialog_done(int pick) {
+  if (pick < 0) {
+    return;
+  }
+  if (g_dlg_mode == DLG_OBJ_STOP) {
+    if (pick == 0) {
+      obj_act(CTUI_WM_VMS_NET_STOP);
+    }
+    return;
+  }
+  int a = g_menu[pick];
+  if (a == CTUI_WM_VMS_NET_STOP) {
+    obj_stop_ask();
+  } else if (a == CTUI_WM_VMS_POOL_REFRESH) {
+    const char *uuid, *name;
+    int on, autostart;
+    if (obj_selected(&uuid, &name, &on, &autostart) == 0) {
+      job_go(uuid, name, CTUI_WM_VMS_POOL_REFRESH, NULL, NULL);
+    }
+  } else if (a != ACT_CANCEL) {
+    obj_act((CTUI_WM_VMS_ACTION)a);
+  }
+}
+
+/* --- a new machine (install.h) --- */
+
+typedef struct {
+  char *path;
+  time_t mtime;
+} ISO;
+
+static int iso_newer(const void *a, const void *b) {
+  const ISO *x = a, *y = b;
+  return x->mtime < y->mtime ? 1 : x->mtime > y->mtime ? -1 : 0;
+}
+
+/* the *.iso files in dir, into isos (up to cap) */
+static void isos_in(const char *dir, ISO *isos, int *n, int cap) {
+  DIR *d = opendir(dir);
+  struct dirent *e;
+  while (d && (e = readdir(d)) && *n < cap) {
+    size_t l = strlen(e->d_name);
+    if (l < 5 || strcasecmp(e->d_name + l - 4, ".iso")) {
+      continue;
+    }
+    char path[PATH_MAX];
+    struct stat st;
+    snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) {
+      continue;
+    }
+    for (int i = 0; i < *n; i++) {
+      if (!strcmp(isos[i].path, path)) {
+        goto next; /* a pool on ~/Downloads */
+      }
+    }
+    isos[*n].path = strdup(path);
+    isos[*n].mtime = st.st_mtime;
+    *n += isos[*n].path != NULL;
+  next:;
+  }
+  if (d) {
+    closedir(d);
+  }
+}
+
+/* installers lying around: ~/Downloads, ~, the directory pools */
+static void isos_scan(void) {
+  for (int i = 0; i < g_iso_count; i++) {
+    free(g_isos[i]);
+  }
+  g_iso_count = 0;
+  ISO found[128];
+  int n = 0;
+  const char *home = getenv("HOME");
+  char dir[PATH_MAX];
+  if (home) {
+    snprintf(dir, sizeof dir, "%s/Downloads", home);
+    isos_in(dir, found, &n, 128);
+    isos_in(home, found, &n, 128);
+  }
+  for (int i = 0; i < g_v.pool_count; i++) {
+    const CTUI_WM_VMS_POOL *p = &g_v.pools[i];
+    if (p->active && !strcmp(p->info.type, "dir") && p->info.path[0]) {
+      isos_in(p->info.path, found, &n, 128);
+    }
+  }
+  qsort(found, (size_t)n, sizeof *found, iso_newer);
+  for (int i = 0; i < n; i++) {
+    if (g_iso_count < ISOS) {
+      g_isos[g_iso_count] = found[i].path;
+      const char *slash = strrchr(found[i].path, '/');
+      g_iso_labels[g_iso_count++] = slash ? slash + 1 : found[i].path;
+    } else {
+      free(found[i].path);
+    }
+  }
+  g_iso_labels[g_iso_count] = "\xe2\x80\x94"; /* typed above */
+}
+
+/* "archlinux-2026.09.01-x86_64.iso" -> "archlinux" */
+static void name_from_iso(const char *path, char *out, size_t cap) {
+  const char *base = strrchr(path, '/');
+  base = base ? base + 1 : path;
+  size_t n = strcspn(base, "-_. ");
+  snprintf(out, cap, "%.*s", (int)n, base);
+}
+
+/* the form into n; iso gets the installer with ~ expanded */
+static void new_fill(CTUI_WM_VMS_NEW *n, char *iso, size_t cap) {
+  const char *home = getenv("HOME");
+  if (g_new_iso[0] == '~' && (g_new_iso[1] == '/' || !g_new_iso[1]) &&
+      home) {
+    snprintf(iso, cap, "%s%s", home, g_new_iso + 1);
+  } else {
+    snprintf(iso, cap, "%s", g_new_iso);
+  }
+  int net = g_new_rows[NEW_NET].value;
+  *n = (CTUI_WM_VMS_NEW){
+      .uri = g_v.uri,
+      .name = g_new_name,
+      .iso = iso,
+      .os = g_new_os,
+      .mem_mib = g_new_rows[NEW_MEM].value * 1024,
+      .vcpus = g_new_rows[NEW_CPUS].value,
+      .disk_gib = g_new_rows[NEW_DISK].value,
+      .pool = g_pool_opt_count ? g_pool_opts[g_new_rows[NEW_POOL].value] : "",
+      .uefi = g_new_rows[NEW_FIRMWARE].value == 0,
+      .net = net == g_net_opt_user   ? CTUI_WM_VMS_NET_USER
+             : net == g_net_opt_none ? CTUI_WM_VMS_NET_NONE
+                                     : CTUI_WM_VMS_NET_NETWORK,
+      .network = net < g_net_opt_user ? g_net_opts[net] : NULL,
+  };
+}
+
+/* the command it would run, or what's missing: for the pane */
+static void new_update(void) {
+  CTUI_WM_VMS_NEW n;
+  char iso[PATH_MAX];
+  new_fill(&n, iso, sizeof iso);
+  const char *why = ctui_wm_vms_new_check(&n);
+  snprintf(g_new_err, sizeof g_new_err, "%s", why ? why : "");
+  CTUI_WM_VMS_ARGV a;
+  if (ctui_wm_vms_new_argv(&n, &a) != 0 ||
+      ctui_wm_vms_argv_line(a.argv, g_new_cmd, sizeof g_new_cmd) != 0) {
+    snprintf(g_new_cmd, sizeof g_new_cmd, "(too long)");
+  }
+  g_new_rows[NEW_POOL].disabled = n.disk_gib == 0 || !g_pool_opt_count;
+}
+
+static void new_close(void) {
+  g_view = VIEW_VMS;
+  table_bind();
+}
+
+static void new_open(void) {
+  if (!g_v.conn) {
+    return;
+  }
+  ctui_wm_vms_refresh_nets(&g_v);
+  ctui_wm_vms_refresh_pools(&g_v);
+  isos_scan();
+  unsigned long long mem_kib = 8ull << 20;
+  int cpus = 4;
+  ctui_wm_vms_node(&g_v, &mem_kib, &cpus);
+  int mem_gib = (int)(mem_kib >> 20);
+  mem_gib = mem_gib < 1 ? 1 : mem_gib;
+
+  /* the active pools, "default" first; the largest free space bounds the
+   * disk slider */
+  g_pool_opt_count = 0;
+  unsigned long long most = 0;
+  for (int i = 0; i < g_v.pool_count && g_pool_opt_count < 32; i++) {
+    const CTUI_WM_VMS_POOL *p = &g_v.pools[i];
+    if (!p->active) {
+      continue;
+    }
+    most = p->available > most ? p->available : most;
+    if (!strcmp(p->name, "default") && g_pool_opt_count) {
+      g_pool_opts[g_pool_opt_count++] = g_pool_opts[0];
+      g_pool_opts[0] = p->name;
+    } else {
+      g_pool_opts[g_pool_opt_count++] = p->name;
+    }
+  }
+  int disk_max = most ? (int)(most >> 30) : 1024;
+  disk_max = disk_max > 4096 ? 4096 : disk_max < 8 ? 8 : disk_max;
+
+  /* the networks, "default" first, then user networking and none */
+  g_net_opt_count = 0;
+  for (int i = 0; i < g_v.net_count && g_net_opt_count < 32; i++) {
+    const char *name = g_v.nets[i].info.name;
+    if (!strcmp(name, "default") && g_net_opt_count) {
+      g_net_opts[g_net_opt_count++] = g_net_opts[0];
+      g_net_opts[0] = name;
+    } else {
+      g_net_opts[g_net_opt_count++] = name;
+    }
+  }
+  g_net_opt_user = g_net_opt_count;
+  g_net_opts[g_net_opt_count++] = "user networking";
+  g_net_opt_none = g_net_opt_count;
+  g_net_opts[g_net_opt_count++] = "none";
+
+  CTUI_FORM_ROW *r = g_new_rows;
+  memset(g_new_rows, 0, sizeof g_new_rows);
+  r[NEW_NAME] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = "Name",
+                                .entry = &g_new_name_e};
+  r[NEW_ISO] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = "Installer",
+                               .entry = &g_new_iso_e};
+  r[NEW_FOUND] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                                 .label = "  found",
+                                 .options = g_iso_labels,
+                                 .option_count = g_iso_count + 1,
+                                 .value = g_iso_count,
+                                 .disabled = !g_iso_count,
+                                 .hint = g_iso_count ? NULL
+                                                     : "no ISO in ~/Downloads, "
+                                                       "~ or a pool"};
+  r[NEW_OS] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = "OS",
+                              .entry = &g_new_os_e};
+  r[NEW_GAP1] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
+  r[NEW_MEM] = (CTUI_FORM_ROW){.kind = CTUI_FORM_SLIDER,
+                               .label = "Memory",
+                               .min = 1,
+                               .max = mem_gib,
+                               .value = mem_gib >= 8 ? 4 : (mem_gib + 1) / 2,
+                               .hint = "GiB"};
+  r[NEW_CPUS] = (CTUI_FORM_ROW){.kind = CTUI_FORM_SLIDER,
+                                .label = "vCPUs",
+                                .min = 1,
+                                .max = cpus,
+                                .value = cpus >= 4 ? 2 : 1};
+  r[NEW_DISK] = (CTUI_FORM_ROW){.kind = CTUI_FORM_SLIDER,
+                                .label = "Disk",
+                                .min = 0,
+                                .max = disk_max,
+                                .step = 8,
+                                .value = disk_max >= 32 ? 32 : disk_max,
+                                .hint = "GiB (0: none)"};
+  r[NEW_POOL] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                                .label = "  in pool",
+                                .options = g_pool_opts,
+                                .option_count = g_pool_opt_count,
+                                .hint = g_pool_opt_count ? NULL
+                                                         : "none active"};
+  r[NEW_FIRMWARE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                                    .label = "Firmware",
+                                    .options = g_firmwares,
+                                    .option_count = 2};
+  r[NEW_NET] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                               .label = "Network",
+                               .options = g_net_opts,
+                               .option_count = g_net_opt_count,
+                               .value = g_net_opt_user > 0 ? 0
+                                                           : g_net_opt_user};
+  r[NEW_GAP2] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
+  r[NEW_CREATE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON,
+                                  .label = "Create"};
+  r[NEW_CANCEL] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON,
+                                  .label = "Cancel"};
+  g_form.scroll = 0;
+  ctui_form_focus(&g_form, 0);
+  g_view = VIEW_NEW;
+  table_bind();
+  new_update();
+}
+
+static void new_create(void) {
+  CTUI_WM_VMS_NEW n;
+  char iso[PATH_MAX];
+  new_fill(&n, iso, sizeof iso);
+  const char *why = ctui_wm_vms_new_check(&n);
+  struct stat st;
+  if (!why && strstr(iso, "://") == NULL &&
+      (stat(iso, &st) != 0 || !S_ISREG(st.st_mode))) {
+    why = "no such installer file";
+  }
+  for (int i = 0; !why && i < g_v.count; i++) {
+    why = strcmp(g_v.vms[i].name, n.name) ? NULL : "that name is taken";
+  }
+  CTUI_WM_VMS_ARGV a;
+  if (!why && ctui_wm_vms_new_argv(&n, &a) != 0) {
+    why = "its command came out too long";
+  }
+  int slot = why ? -1 : job_slot();
+  if (!why && (slot < 0 || ctui_wm_vms_job_run(&g_jobs[slot], a.argv, n.name,
+                                               CTUI_WM_VMS_INSTALL) != 0)) {
+    why = "no helper process";
+  }
+  if (why) {
+    status(1, "can't create %s: %s", n.name[0] ? n.name : "it", why);
+    return;
+  }
+  job_watch(slot);
+  new_close();
+  status(0, "creating %s: virt-install runs\xe2\x80\xa6", n.name);
+}
+
+/* virt-install is done: the machine runs its installer, shown */
+static void new_done(const CTUI_WM_VMS_JOB *j) {
+  refresh();
+  if (j->err[0]) {
+    status(1, "can't create %s: %s", j->name, j->err);
+    return;
+  }
+  for (int i = 0; i < g_v.count; i++) {
+    if (!strcmp(g_v.vms[i].name, j->name)) {
+      if (g_page == PAGE_VMS && g_view == VIEW_VMS) {
+        ctui_table_select(&g_table, i);
+        select_moved();
+      }
+      view(&g_v.vms[i]);
+      break;
+    }
+  }
+  status(0, "%s created: its installer runs, in its viewer", j->name);
+}
+
+/* what a key or a click did to the form (the focused row's) */
+static void new_form_did(int what) {
+  int row = g_form.focus;
+  CTUI_FORM_ROW *found = &g_new_rows[NEW_FOUND];
+  if (what == CTUI_FORM_CHANGED && row == NEW_FOUND &&
+      found->value < g_iso_count) {
+    const char *path = g_isos[found->value], *home = getenv("HOME");
+    size_t hl = home ? strlen(home) : 0;
+    char shown[PATH_MAX];
+    if (hl > 1 && !strncmp(path, home, hl) && path[hl] == '/') {
+      snprintf(shown, sizeof shown, "~%s", path + hl); /* new_fill expands */
+      path = shown;
+    }
+    ctui_entry_set(&g_new_iso_e, path);
+    if (!g_new_name[0]) {
+      char name[64];
+      name_from_iso(g_isos[found->value], name, sizeof name);
+      ctui_entry_set(&g_new_name_e, name);
+    }
+  } else if (what == CTUI_FORM_CHANGED && row == NEW_ISO) {
+    found->value = g_iso_count; /* typed: none of the found */
+  } else if (what == CTUI_FORM_PRESSED) {
+    if (row == NEW_CREATE) {
+      new_create();
+      return;
+    }
+    if (row == NEW_CANCEL) {
+      new_close();
+      return;
+    }
+    ctui_form_focus(&g_form, row + 1); /* Enter in an entry: the next */
+  }
+  new_update();
+}
+
+static int new_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  if (kp->type == CTUI_KEY_ESC) {
+    new_close();
+    return 1;
+  }
+  new_form_did(ctui_form_key(&g_form, kp));
+  return 1;
 }
 
 /* --- the XML in $EDITOR (virsh edit) --- */
@@ -772,6 +1422,7 @@ static void menu_open(CTUI_WM_VM *vm) {
 static void more_open(CTUI_WM_VM *vm) {
   g_dlg.button_count = 0;
   menu_add("Snapshots", ACT_SNAPS);
+  menu_add("New machine", ACT_NEW);
   if (vm->persistent) {
     menu_add("Edit XML", ACT_EDIT);
     menu_add(vm->autostart ? "Autostart off" : "Autostart on",
@@ -784,6 +1435,10 @@ static void more_open(CTUI_WM_VM *vm) {
 }
 
 static void dialog_done(int pick) {
+  if (g_dlg_mode == DLG_OBJ_MENU || g_dlg_mode == DLG_OBJ_STOP) {
+    obj_dialog_done(pick);
+    return;
+  }
   if (g_dlg_mode == DLG_EDIT_FAILED) {
     if (pick == 0) {
       edit_run();
@@ -844,6 +1499,8 @@ static void dialog_done(int pick) {
     more_open(vm);
   } else if (a == ACT_SNAPS) {
     snaps_open(vm);
+  } else if (a == ACT_NEW) {
+    new_open();
   } else if (a == ACT_EDIT) {
     edit_start(vm);
   } else if (a != ACT_CANCEL) {
@@ -923,19 +1580,41 @@ static unsigned char state_fg(const CTUI_WM_VM *vm) {
 static void header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   int x = 1;
-  const CTUI_WM_VM *svm = g_view == VIEW_SNAPS ? snap_vm() : NULL;
-  char title[192];
-  snprintf(title, sizeof title, svm ? "Snapshots of %s" : "Virtual machines",
-           svm ? svm->name : "");
-  ctui_widget_puts_cut(self, comp, 0, x, title, self->w - 2, st->title_fg,
-                       st->bg);
-  x += ctui_utf8_width(title);
-  char right[160];
+  for (int p = 0; p < PAGES; p++) {
+    char tab[32];
+    snprintf(tab, sizeof tab, p == g_page ? "[%s]" : " %s ", g_page_names[p]);
+    g_page_from[p] = self->x + x;
+    ctui_widget_puts_cut(self, comp, 0, x, tab, self->w - x,
+                         p == g_page ? st->title_fg : st->dim_fg, st->bg);
+    x += ctui_utf8_width(tab);
+    g_page_to[p] = self->x + x;
+  }
+  const CTUI_WM_VM *svm =
+      g_page == PAGE_VMS && g_view == VIEW_SNAPS ? snap_vm() : NULL;
+  char title[192] = "";
   if (svm) {
+    snprintf(title, sizeof title, " \xe2\x80\xba Snapshots of %s",
+             svm->name);
+  } else if (g_page == PAGE_VMS && g_view == VIEW_NEW) {
+    snprintf(title, sizeof title, " \xe2\x80\xba New machine");
+  }
+  if (title[0] && x < self->w) {
+    ctui_widget_puts_cut(self, comp, 0, x, title, self->w - x, st->title_fg,
+                         st->bg);
+    x += ctui_utf8_width(title);
+  }
+  char right[160];
+  if (!g_v.conn) {
+    snprintf(right, sizeof right, "not connected");
+  } else if (svm) {
     snprintf(right, sizeof right, "%d snapshot%s \xc2\xb7 Esc: back",
              g_snap_count, g_snap_count == 1 ? "" : "s");
-  } else if (!g_v.conn) {
-    snprintf(right, sizeof right, "not connected");
+  } else if (g_page == PAGE_NETS) {
+    snprintf(right, sizeof right, "%d network%s", g_v.net_count,
+             g_v.net_count == 1 ? "" : "s");
+  } else if (g_page == PAGE_POOLS) {
+    snprintf(right, sizeof right, "%d pool%s", g_v.pool_count,
+             g_v.pool_count == 1 ? "" : "s");
   } else {
     int on = 0;
     for (int i = 0; i < g_v.count; i++) {
@@ -977,7 +1656,21 @@ static void table_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                          self->w, st->dim_fg, st->bg);
     return;
   }
+  if (g_page == PAGE_VMS && g_view == VIEW_NEW) {
+    ctui_form_render(self, comp);
+    return;
+  }
   ctui_table_render(self, comp);
+  if (g_page == PAGE_NETS || g_page == PAGE_POOLS) {
+    if (!(g_page == PAGE_NETS ? g_v.net_count : g_v.pool_count) &&
+        self->h > 1) {
+      ctui_widget_puts_cut(self, comp, 1, 0,
+                           g_page == PAGE_NETS ? "no networks here"
+                                               : "no storage pools here",
+                           self->w, st->dim_fg, st->bg);
+    }
+    return;
+  }
   if (g_view == VIEW_SNAPS) {
     if (!g_snap_count && self->h > 1) {
       ctui_widget_puts_cut(self, comp, 1, 0, "no snapshots: t takes one",
@@ -1094,12 +1787,134 @@ static void snap_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
+/* text wrapped to the pane from row on, in fg */
+static void wrapped(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int *row,
+                    const char *text, unsigned char fg) {
+  char buf[512];
+  for (const char *p = text; *p && *row < self->h;) {
+    const char *next;
+    size_t n = ctui_util_wrap(p, self->w, &next);
+    snprintf(buf, sizeof buf, "%.*s", (int)n, p);
+    line(self, comp, row, NULL, buf, fg);
+    if (next == p) {
+      break;
+    }
+    p = next;
+  }
+}
+
+static void net_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  const CTUI_WM_VMS_NET *n = net_selected();
+  if (!n) {
+    return;
+  }
+  char buf[320];
+  int row = 0;
+  line(self, comp, &row, NULL, n->info.name, st->title_fg);
+  snprintf(buf, sizeof buf, "%s \xc2\xb7 autostart %s%s",
+           n->active ? "active" : "inactive", n->autostart ? "on" : "off",
+           n->persistent ? "" : " \xc2\xb7 transient");
+  line(self, comp, &row, NULL, buf, n->active ? CTUI_COLOR_GREEN : 0);
+  row++;
+  const char *mode = !n->info.forward[0]            ? "isolated (no way out)"
+                     : !strcmp(n->info.forward, "nat") ? "NAT to the host's"
+                                                        " network"
+                     : !strcmp(n->info.forward, "route") ? "routed"
+                     : !strcmp(n->info.forward, "open")  ? "open (routed, no "
+                                                          "firewall)"
+                     : !strcmp(n->info.forward, "bridge")
+                         ? "a host bridge"
+                         : n->info.forward;
+  line(self, comp, &row, "Mode", mode, 0);
+  line(self, comp, &row, "Bridge", n->info.bridge[0] ? n->info.bridge : "-",
+       0);
+  line(self, comp, &row, "Address", n->info.ip[0] ? n->info.ip : "-", 0);
+  line(self, comp, &row, "DHCP", n->info.dhcp[0] ? n->info.dhcp : "off", 0);
+  row++;
+  line(self, comp, &row, "Used by",
+       g_net_user_count ? g_net_users : "no running machine",
+       g_net_user_count ? 0 : st->dim_fg);
+}
+
+static void pool_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  const CTUI_WM_VMS_POOL *p = pool_selected();
+  if (!p) {
+    return;
+  }
+  char buf[320], a[16], b[16], c[16];
+  int row = 0;
+  line(self, comp, &row, NULL, p->name, st->title_fg);
+  snprintf(buf, sizeof buf, "%s \xc2\xb7 autostart %s%s",
+           p->active ? "active" : "inactive", p->autostart ? "on" : "off",
+           p->persistent ? "" : " \xc2\xb7 transient");
+  line(self, comp, &row, NULL, buf, p->active ? CTUI_COLOR_GREEN : 0);
+  row++;
+  line(self, comp, &row, "Type", p->info.type[0] ? p->info.type : "?", 0);
+  line(self, comp, &row, "Path", p->info.path[0] ? p->info.path : "-", 0);
+  if (p->active && p->capacity) {
+    human((double)p->capacity, 1, a, sizeof a);
+    human((double)p->allocation, 1, b, sizeof b);
+    human((double)p->available, 1, c, sizeof c);
+    snprintf(buf, sizeof buf, "%s \xc2\xb7 %s used \xc2\xb7 %s free", a,
+             b, c);
+    line(self, comp, &row, "Size", buf, 0);
+    int bw = self->w - 10;
+    if (bw > 4 && row < self->h) {
+      int used = (int)((double)p->allocation / (double)p->capacity * bw + 0.5);
+      for (int i = 0; i < bw; i++) {
+        ctui_widget_putc(self, comp, row, 10 + i, i < used ? 0x2588 : 0x2591,
+                         i < used ? CTUI_COLOR_GREEN : st->dim_fg, st->bg);
+      }
+      row++;
+    }
+    snprintf(buf, sizeof buf, "%d", p->volumes);
+    line(self, comp, &row, "Volumes", p->volumes >= 0 ? buf : "?", 0);
+  } else if (!p->active) {
+    line(self, comp, &row, "Size", "unknown while it's stopped",
+         st->dim_fg);
+  }
+}
+
+/* what the form runs, instead of a machine's details */
+static void new_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  int row = 0;
+  line(self, comp, &row, NULL, "It runs", st->title_fg);
+  wrapped(self, comp, &row, g_new_cmd, st->dim_fg);
+  row++;
+  if (g_new_err[0]) {
+    wrapped(self, comp, &row, g_new_err, st->error_fg);
+    row++;
+  }
+  wrapped(self, comp, &row,
+          "The machine starts on its installer and its screen opens in its "
+          "viewer. OS: libosinfo's short id (osinfo-query os), empty = "
+          "guess from the installer. More options: virt-manager, or e to "
+          "edit its XML once it's made.",
+          st->dim_fg);
+}
+
 static void pv_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
+  if (self->w <= 0) {
+    return;
+  }
+  if (g_page == PAGE_NETS) {
+    net_render(self, comp);
+    return;
+  }
+  if (g_page == PAGE_POOLS) {
+    pool_render(self, comp);
+    return;
+  }
+  if (g_view == VIEW_NEW) {
+    new_render(self, comp);
+    return;
+  }
   if (g_view == VIEW_SNAPS) {
-    if (self->w > 0) {
-      snap_render(self, comp);
-    }
+    snap_render(self, comp);
     return;
   }
   CTUI_WM_VM *vm = selected();
@@ -1226,13 +2041,24 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   const char *text = g_status;
   CTUI_WM_VM *vm = selected();
+  if (!text[0] && g_page != PAGE_VMS) {
+    text = g_page == PAGE_NETS
+               ? "s start \xc2\xb7 S stop \xc2\xb7 a autostart \xc2\xb7 m menu "
+                 "\xc2\xb7 Tab page \xc2\xb7 q quit"
+               : "s start \xc2\xb7 S stop \xc2\xb7 a autostart \xc2\xb7 r "
+                 "refresh \xc2\xb7 m menu \xc2\xb7 Tab page \xc2\xb7 q quit";
+  }
+  if (!text[0] && g_view == VIEW_NEW) {
+    text = "\xe2\x86\x91\xe2\x86\x93 Tab move \xc2\xb7 \xe2\x86\x90\xe2\x86\x92 "
+           "change \xc2\xb7 Enter on Create \xc2\xb7 Esc cancel";
+  }
   if (!text[0] && g_view == VIEW_SNAPS) {
     text = snap_selected() ? "t take \xc2\xb7 r revert \xc2\xb7 D delete "
                              "\xc2\xb7 m menu \xc2\xb7 Esc back \xc2\xb7 q quit"
                            : "t take a snapshot \xc2\xb7 Esc back \xc2\xb7 q quit";
   }
   if (!text[0]) {
-    text = !vm ? "q quit"
+    text = !vm ? "c new machine \xc2\xb7 Tab page \xc2\xb7 q quit"
            : running(vm)
                ? "v view \xc2\xb7 S shut down \xc2\xb7 r reboot \xc2\xb7 p "
                  "pause \xc2\xb7 F force off \xc2\xb7 n snapshots \xc2\xb7 m "
@@ -1243,7 +2069,8 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
            : active(vm)
                ? "v view \xc2\xb7 F force off \xc2\xb7 m menu \xc2\xb7 q quit"
                : "s start \xc2\xb7 v view \xc2\xb7 a autostart \xc2\xb7 n "
-                 "snapshots \xc2\xb7 e edit XML \xc2\xb7 m menu \xc2\xb7 q quit";
+                 "snapshots \xc2\xb7 e edit XML \xc2\xb7 c new \xc2\xb7 m menu "
+                 "\xc2\xb7 Tab page \xc2\xb7 q quit";
   }
   ctui_widget_puts_cut(self, comp, 0, 1, text, self->w - 2,
                        g_status[0] ? g_status_error ? st->error_fg : st->fg
@@ -1312,6 +2139,63 @@ static const char *snap_cell(void *ctx, int row, int col, char *scratch,
   return "";
 }
 
+static const char *net_cell(void *ctx, int row, int col, char *scratch,
+                            size_t cap) {
+  (void)ctx;
+  (void)scratch;
+  (void)cap;
+  const CTUI_WM_VMS_NET *n = &g_v.nets[row];
+  const CTUI_WM_VMS_JOB *j = job_for(n->uuid);
+  switch (col) {
+  case 0:
+    return n->info.name;
+  case 1:
+    return j ? "busy\xe2\x80\xa6" : n->active ? "active" : "inactive";
+  case 2:
+    return n->autostart ? "yes" : "";
+  case 3:
+    return n->info.forward[0] ? n->info.forward : "isolated";
+  case 4:
+    return n->info.ip;
+  }
+  return "";
+}
+
+static const char *pool_cell(void *ctx, int row, int col, char *scratch,
+                             size_t cap) {
+  (void)ctx;
+  const CTUI_WM_VMS_POOL *p = &g_v.pools[row];
+  const CTUI_WM_VMS_JOB *j = job_for(p->uuid);
+  switch (col) {
+  case 0:
+    return p->name;
+  case 1:
+    return j                                           ? "busy\xe2\x80\xa6"
+           : p->state == VIR_STORAGE_POOL_BUILDING     ? "building"
+           : p->state == VIR_STORAGE_POOL_DEGRADED     ? "degraded"
+           : p->state == VIR_STORAGE_POOL_INACCESSIBLE ? "unreachable"
+           : p->active                                 ? "active"
+                                                       : "inactive";
+  case 2:
+    return p->autostart ? "yes" : "";
+  case 3:
+    return p->info.type;
+  case 4:
+  case 5:
+    if (!p->active || !p->capacity) {
+      return "";
+    }
+    human((double)(col == 4 ? p->capacity : p->available), 0, scratch, cap);
+    return scratch;
+  }
+  return "";
+}
+
+static unsigned char obj_row_fg(void *ctx, int row) {
+  int on = ctx == &g_net_table ? g_v.nets[row].active : g_v.pools[row].active;
+  return on ? CTUI_COLOR_GREEN : 0;
+}
+
 static unsigned char snap_row_fg(void *ctx, int row) {
   (void)ctx;
   return g_snaps[row].current ? CTUI_COLOR_GREEN : 0;
@@ -1369,6 +2253,10 @@ static unsigned char row_fg(void *ctx, int row) {
 static int list_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   CTUI_WM_VM *vm = selected();
   uint32_t ch = kp->type == CTUI_KEY_CHAR ? kp->ch : 0;
+  if (ch == 'c') {
+    new_open();
+    return 1;
+  }
   if (vm && ch) {
     switch (ch) {
     case 's':
@@ -1437,6 +2325,61 @@ static int list_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   return what != CTUI_TABLE_NONE;
 }
 
+/* the page's cursor moved: remember whose it is */
+static void obj_moved(void) {
+  if (g_page == PAGE_NETS) {
+    CTUI_WM_VMS_NET *n = net_selected();
+    snprintf(g_net_sel, sizeof g_net_sel, "%s", n ? n->uuid : "");
+    net_users();
+  } else {
+    CTUI_WM_VMS_POOL *p = pool_selected();
+    snprintf(g_pool_sel, sizeof g_pool_sel, "%s", p ? p->uuid : "");
+  }
+}
+
+/* the networks and storage pages */
+static int obj_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  const char *uuid, *name;
+  int on, autostart;
+  int have = obj_selected(&uuid, &name, &on, &autostart) == 0;
+  uint32_t ch = kp->type == CTUI_KEY_CHAR ? kp->ch : 0;
+  if (have && ch == 's') {
+    if (on) {
+      status(1, "%s is running already", name);
+    } else {
+      obj_act(CTUI_WM_VMS_NET_START);
+    }
+    return 1;
+  }
+  if (have && ch == 'S') {
+    obj_stop_ask();
+    return 1;
+  }
+  if (have && ch == 'a') {
+    obj_act(autostart ? CTUI_WM_VMS_NET_AUTOSTART_OFF
+                      : CTUI_WM_VMS_NET_AUTOSTART_ON);
+    return 1;
+  }
+  if (have && ch == 'r' && g_page == PAGE_POOLS) {
+    if (!on) {
+      status(1, "%s isn't running", name);
+    } else {
+      job_go(uuid, name, CTUI_WM_VMS_POOL_REFRESH, NULL, NULL);
+    }
+    return 1;
+  }
+  if (have && (ch == 'm' || kp->type == CTUI_KEY_ENTER)) {
+    obj_menu_open();
+    return 1;
+  }
+  CTUI_TABLE *t = g_page == PAGE_NETS ? &g_net_table : &g_pool_table;
+  int what = ctui_table_key(t, kp);
+  if (what == CTUI_TABLE_MOVED) {
+    obj_moved();
+  }
+  return what != CTUI_TABLE_NONE;
+}
+
 static int snap_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   CTUI_WM_VM *vm = snap_vm();
   CTUI_WM_VMS_SNAP *sn = snap_selected();
@@ -1481,9 +2424,28 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 1;
   }
   g_status[0] = '\0';
-  if (kp->type == CTUI_KEY_CHAR && (kp->ch == 'q' || kp->ch == 0x03)) {
+  if (kp->type == CTUI_KEY_CHAR && kp->ch == 0x03) {
     ctui_app_quit();
     return 0;
+  }
+  if (g_page == PAGE_VMS && g_view == VIEW_NEW && g_v.conn) {
+    return new_key(kp); /* q is a letter in a name here */
+  }
+  if (kp->type == CTUI_KEY_CHAR && kp->ch == 'q') {
+    ctui_app_quit();
+    return 0;
+  }
+  if ((kp->type == CTUI_KEY_TAB || kp->type == CTUI_KEY_BACKTAB) &&
+      g_v.conn) {
+    page_set(g_page + (kp->type == CTUI_KEY_TAB ? 1 : -1));
+    return 1;
+  }
+  if (g_page != PAGE_VMS && g_v.conn) {
+    if (kp->type == CTUI_KEY_ESC) {
+      page_set(PAGE_VMS);
+      return 1;
+    }
+    return obj_key(kp);
   }
   if (g_view == VIEW_SNAPS && g_v.conn) {
     return snap_key(kp);
@@ -1513,8 +2475,34 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return 1;
   }
+  if (g_v.conn && m->row == g_header_w.y && m->action == CTUI_MOUSE_PRESS &&
+      m->button == 0) {
+    for (int p = 0; p < PAGES; p++) {
+      if (m->col >= g_page_from[p] && m->col < g_page_to[p]) {
+        page_set(p);
+        return 1;
+      }
+    }
+  }
   if (!g_v.conn || !ctui_widget_contains(&g_table_w_, m->row, m->col)) {
     return 0;
+  }
+  if (g_page == PAGE_VMS && g_view == VIEW_NEW) {
+    new_form_did(ctui_form_mouse(&g_form, &g_table_w_, m));
+    return 1;
+  }
+  if (g_page != PAGE_VMS) {
+    CTUI_TABLE *t = g_page == PAGE_NETS ? &g_net_table : &g_pool_table;
+    int what = ctui_table_mouse(t, &g_table_w_, m);
+    if (what == CTUI_TABLE_SORT) {
+      t->sort_col = -1;
+    } else if (what == CTUI_TABLE_MOVED) {
+      obj_moved();
+    } else if (what == CTUI_TABLE_MENU || what == CTUI_TABLE_ACTIVATE) {
+      obj_moved();
+      obj_menu_open();
+    }
+    return what != CTUI_TABLE_NONE;
   }
   if (g_view == VIEW_SNAPS) {
     int what = ctui_table_mouse(&g_snap_table, &g_table_w_, m);
@@ -1556,7 +2544,8 @@ static void usage(FILE *f) {
   fprintf(f, "usage: ctui-vms [--config=PATH] [-c URI | --connect=URI]\n"
              "libvirt's virtual machines: their state and load, start, shut "
              "down,\npause, force off, autostart, snapshots, the XML in "
-             "$EDITOR, and a\nguest's screen in its viewer.\nURI: the config's \"vms\": {\"uri\"}, else "
+             "$EDITOR, new machines\n(virt-install), networks and storage "
+             "pools, and a guest's screen in its viewer.\nURI: the config's \"vms\": {\"uri\"}, else "
              DEFAULT_URI ". See docs/vms.md.\n");
 }
 
@@ -1602,6 +2591,15 @@ int main(int argc, char **argv) {
   g_snap_table.cell = snap_cell;
   g_snap_table.row_fg = snap_row_fg;
   g_snap_table.style = &g_sh.style;
+  g_net_table.cell = net_cell;
+  g_net_table.row_fg = obj_row_fg;
+  g_net_table.ctx = &g_net_table;
+  g_net_table.style = &g_sh.style;
+  g_pool_table.cell = pool_cell;
+  g_pool_table.row_fg = obj_row_fg;
+  g_pool_table.ctx = &g_pool_table;
+  g_pool_table.style = &g_sh.style;
+  g_form.style = &g_sh.style;
   g_dlg.style = &g_sh.style;
 
   g_header_w = ctui_widget_make(0, 0, 0, 0, NULL, header_render,
@@ -1634,6 +2632,9 @@ int main(int argc, char **argv) {
 
   edit_clear(); /* a save still running has the text already */
   snaps_close();
+  for (int i = 0; i < g_iso_count; i++) {
+    free(g_isos[i]);
+  }
   ctui_wm_vms_close(&g_v);
   ctui_wm_vms_event_free();
   for (int i = 0; i < JOBS; i++) {

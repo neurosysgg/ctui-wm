@@ -31,7 +31,8 @@ can keep your config open in the tab next to it.
 - [ctui-files](files.md): the file manager: keys, the preview, places,
   how files open.
 - [ctui-vms](vms.md): virtual machines: their state and load, actions,
-  snapshots, editing their XML, viewers.
+  snapshots, editing their XML, new machines, networks and storage,
+  viewers.
 - [Command line](cli.md): every `ctui-wm` subcommand.
 - [Other compositors](compositors.md): sway, labwc and other wlroots
   compositors: what works, starting ctui-wm, binding its keys; without

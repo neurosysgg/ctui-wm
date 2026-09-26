@@ -53,12 +53,35 @@ typedef struct {
   int hist_count;
 } CTUI_WM_VM;
 
+/* a virtual network: its state here, the rest from its XML */
+typedef struct {
+  char uuid[VIR_UUID_STRING_BUFLEN];
+  int active, autostart, persistent;
+  CTUI_WM_VMS_NETINFO info; /* info.name is its name */
+} CTUI_WM_VMS_NET;
+
+/* a storage pool */
+typedef struct {
+  char name[64];
+  char uuid[VIR_UUID_STRING_BUFLEN];
+  int active, autostart, persistent;
+  int state; /* VIR_STORAGE_POOL_* */
+  unsigned long long capacity, allocation, available; /* bytes */
+  int volumes; /* -1 = unknown (inactive) */
+  CTUI_WM_VMS_POOLINFO info;
+} CTUI_WM_VMS_POOL;
+
 typedef struct {
   virConnectPtr conn;
   char uri[256];
   CTUI_WM_VM *vms; /* by name */
   int count;
-  int lifecycle_id; /* the event registration, -1 = none */
+  CTUI_WM_VMS_NET *nets; /* by name; read by ctui_wm_vms_refresh_nets() */
+  int net_count;
+  CTUI_WM_VMS_POOL *pools; /* by name; ctui_wm_vms_refresh_pools() */
+  int pool_count;
+  /* the event registrations (domains, networks, pools), -1 = none */
+  int lifecycle_id, net_event_id, pool_event_id;
   /* called when an event came or the connection closed (from inside
    * libvirt's dispatch: note it, act later) */
   void (*notify)(void *ctx);
@@ -84,6 +107,18 @@ int ctui_wm_vms_refresh(CTUI_WM_VMS *v);
 /* samples every running domain's stats (now_ms: a monotonic clock) and
  * updates their rates and CPU history. 0, or -1 */
 int ctui_wm_vms_stats(CTUI_WM_VMS *v, long long now_ms);
+
+/* re-read the networks / the storage pools. 0, or -1 with v->error set */
+int ctui_wm_vms_refresh_nets(CTUI_WM_VMS *v);
+int ctui_wm_vms_refresh_pools(CTUI_WM_VMS *v);
+
+/* the network / pool with this uuid, or -1 */
+int ctui_wm_vms_net_find(const CTUI_WM_VMS *v, const char *uuid);
+int ctui_wm_vms_pool_find(const CTUI_WM_VMS *v, const char *uuid);
+
+/* the host's memory and CPU threads (the new-machine form's limits). 0, or
+ * -1 */
+int ctui_wm_vms_node(CTUI_WM_VMS *v, unsigned long long *mem_kib, int *cpus);
 
 /* domain i's details: its XML's, its snapshot count, and while it runs
  * the addresses its interfaces got (the DHCP leases). 0, or -1 */
@@ -125,6 +160,18 @@ typedef enum {
   CTUI_WM_VMS_SNAP_DELETE, /* a snapshot's name; its children stay */
   CTUI_WM_VMS_SNAP_DELETE_TREE, /* a snapshot's name, and its children */
   CTUI_WM_VMS_DEFINE,      /* the domain's new XML (virsh edit's define) */
+  /* on a network's / a pool's uuid, no argument: */
+  CTUI_WM_VMS_NET_START,
+  CTUI_WM_VMS_NET_STOP,
+  CTUI_WM_VMS_NET_AUTOSTART_ON,
+  CTUI_WM_VMS_NET_AUTOSTART_OFF,
+  CTUI_WM_VMS_POOL_START,
+  CTUI_WM_VMS_POOL_STOP,
+  CTUI_WM_VMS_POOL_AUTOSTART_ON,
+  CTUI_WM_VMS_POOL_AUTOSTART_OFF,
+  CTUI_WM_VMS_POOL_REFRESH,
+  /* no libvirt call: a command (virt-install), ctui_wm_vms_job_run() */
+  CTUI_WM_VMS_INSTALL,
 } CTUI_WM_VMS_ACTION;
 
 /* "start", "shut down", ... (for messages: "can't %s win10") */
@@ -156,6 +203,7 @@ typedef struct {
   char uuid[VIR_UUID_STRING_BUFLEN];
   char err[512];
   size_t len;
+  int cmd; /* a command's: its exit status decides, err its last words */
 } CTUI_WM_VMS_JOB;
 
 /* forks a child that opens uri and does a (with arg) on uuid; snap names
@@ -164,6 +212,12 @@ int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri,
                           const char *uuid, const char *name,
                           CTUI_WM_VMS_ACTION a, const char *arg,
                           const char *snap);
+
+/* forks argv (a command: virt-install), its output into the pipe; done,
+ * err is empty when it exited 0, else its ERROR line or its last line.
+ * name is the machine it's about, for messages. 0, or -1 */
+int ctui_wm_vms_job_run(CTUI_WM_VMS_JOB *j, char *const argv[],
+                        const char *name, CTUI_WM_VMS_ACTION a);
 
 /* reads what the child said: 1 when it's done (reaped, fd closed, err
  * holds its message or ""), 0 while it isn't */

@@ -71,4 +71,28 @@ int ctui_wm_vms_snap_xml(const char *name, const char *description,
  * among them counts as none. */
 void ctui_wm_vms_snap_order(CTUI_WM_VMS_SNAP *s, int n);
 
+/* a virtual network, from its XML (virNetworkGetXMLDesc); its state is
+ * virt.c's */
+typedef struct {
+  char name[64];
+  char forward[16]; /* nat, route, open, bridge, ...; "" = isolated */
+  char bridge[32];  /* the host's bridge device: virbr0 */
+  char ip[64];      /* its first IPv4 (else first) address: 192.168.122.1/24 */
+  char dhcp[96];    /* "192.168.122.2 - 192.168.122.254"; "" = none */
+} CTUI_WM_VMS_NETINFO;
+
+/* 0, or -1 if it doesn't parse (n zeroed) */
+int ctui_wm_vms_net_parse(const char *xml, size_t len,
+                          CTUI_WM_VMS_NETINFO *n);
+
+/* a storage pool's kind and place, from its XML (virStoragePoolGetXMLDesc);
+ * its sizes and state are virt.c's (virStoragePoolGetInfo) */
+typedef struct {
+  char type[16];  /* dir, logical, disk, netfs, ... */
+  char path[256]; /* its target: /var/lib/libvirt/images; "" = none */
+} CTUI_WM_VMS_POOLINFO;
+
+int ctui_wm_vms_pool_parse(const char *xml, size_t len,
+                           CTUI_WM_VMS_POOLINFO *p);
+
 #endif

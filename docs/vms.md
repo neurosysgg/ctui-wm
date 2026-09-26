@@ -2,9 +2,12 @@
 
 `ctui-vms` manages libvirt's virtual machines in the terminal: every
 machine as a row with its state and live load, the selected one's
-details on the right, and a status line with the keys. It manages only:
-a machine's screen opens in a viewer of its own (below). Open it from
-the launcher (Meta, type `vms`), or run it in any terminal.
+details on the right, and a status line with the keys. Two more pages
+hold the virtual networks and the storage pools; Tab (Shift+Tab back)
+or a click on the header's tabs switches between them. It manages only:
+a machine's screen opens in a viewer of its own (below), and a new
+machine is made by virt-install. Open it from the launcher (Meta, type
+`vms`), or run it in any terminal.
 
 It connects to `qemu:///system` (you need to be in the `libvirt` group),
 or the URI given with `-c` or in the config. A connection that goes away
@@ -39,7 +42,9 @@ The load is read once a second while something runs.
 | `n` | its snapshots (below) |
 | `t` | take a snapshot |
 | `e` | edit its XML in `$EDITOR` (below) |
-| `m`, right click | a menu of what fits its state; the rest (snapshots, edit XML, autostart) under More… |
+| `c` | a new machine (below) |
+| Tab, Shift+Tab | the next page: Networks, Storage |
+| `m`, right click | a menu of what fits its state; the rest (snapshots, new machine, edit XML, autostart) under More… |
 | click | select; a click on the selected one views it (or, when it's off, opens the menu) |
 | `q`, Ctrl+C | quit |
 
@@ -106,6 +111,61 @@ changes nothing; so does an editor that exits with an error (vim's
 The file lives in `$XDG_RUNTIME_DIR` while you edit, readable only by
 you (the XML can hold a display password), and is removed afterwards.
 
+## A new machine
+
+`c` (or More… → New machine) swaps the list for a short form; the pane
+on the right shows the `virt-install` command it makes, as you fill it
+in:
+
+| Row | Means |
+|---|---|
+| Name | the machine's name (no `/` or `,`) |
+| Installer | an ISO file (`~/` works) or an `http(s)://` / `ftp://` install tree |
+| found | the ISOs lying in `~/Downloads`, `~` and the directory pools, newest first: picking one fills in the installer, and the name when it's empty |
+| OS | libosinfo's short id (`win11`, `archlinux`, `debian12`; `osinfo-query os` lists them). Empty: guessed from the installer, else a generic machine |
+| Memory, vCPUs | up to what the host has |
+| Disk | a new qcow2 disk of that many GiB (0: none) |
+| in pool | the storage pool it goes into (the active ones, `default` first) |
+| Firmware | UEFI or BIOS |
+| Network | a libvirt network (`default` first), user networking (no setup; what `qemu:///session` has), or none |
+
+↑ ↓ and Tab move, ← → change a choice or a slider (a click works too),
+Enter on Create starts virt-install; Esc cancels. virt-install runs in
+the background: when it's done, the machine runs its installer and its
+screen opens in its viewer. When it fails, its ERROR line shows in the
+status line. Anything the form doesn't ask (more disks, passthrough,
+TPM, ...): edit its XML afterwards (`e`), or use virt-manager.
+
+virt-install makes a storage pool for an ISO's folder if none covers it
+yet (that's where pools named `Downloads` come from). For
+`qemu:///system` the ISO must be readable by the `qemu` user; ISOs under
+your home usually aren't unless virt-install fixed the permissions (it
+tries): a pool like `/var/lib/libvirt/images` always works.
+
+## Networks
+
+The Networks page lists libvirt's virtual networks: state, autostart,
+mode (`nat`, `route`, `open`, `bridge`; isolated without a way out) and
+the host's address on it. The pane shows its bridge, DHCP range and the
+running machines on it.
+
+| Key | Does |
+|---|---|
+| `s` | start it |
+| `S` | stop it: asks first, naming the running machines that lose their network |
+| `a` | autostart on or off |
+| `m`, Enter, click | its menu |
+| Esc | back to the machines |
+
+## Storage
+
+The Storage page lists the storage pools: state, autostart, type, size
+and free space; the pane shows its path, a bar of what's used, and how
+many volumes it holds. Keys as for networks, plus `r` to refresh a pool
+(it re-reads its folder: a file copied in by hand shows up). Stopping a
+pool asks first. Volumes themselves (listing, making, deleting):
+`virsh vol-*` or virt-manager.
+
 ## Viewing a machine
 
 `v` runs a viewer, detached (it outlives ctui-vms). Which one:
@@ -146,5 +206,5 @@ The log goes to `~/.local/state/ctui-wm/apps/vms.log`.
 
 ## Not yet
 
-A form for a new machine (handed to virt-install), networks and storage
-pools, a `vms` bar widget. Anything deeper: `virsh` or virt-manager.
+A `vms` bar widget (running machines, host load), volumes, making or
+editing networks and pools. Anything deeper: `virsh` or virt-manager.

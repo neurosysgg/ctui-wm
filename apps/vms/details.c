@@ -304,3 +304,110 @@ void ctui_wm_vms_snap_order(CTUI_WM_VMS_SNAP *s, int n) {
   free(out);
   free(used);
 }
+
+/* --- networks and pools --- */
+
+static xmlDoc *doc_of(const char *xml, size_t len, const char *root_name,
+                      const xmlNode **root) {
+  xmlDoc *doc = xmlReadMemory(xml, (int)len, "object.xml", NULL,
+                              XML_PARSE_NONET | XML_PARSE_NOERROR |
+                                  XML_PARSE_NOWARNING);
+  *root = doc ? xmlDocGetRootElement(doc) : NULL;
+  if (!*root || !is(*root, root_name)) {
+    xmlFreeDoc(doc);
+    *root = NULL;
+    return NULL;
+  }
+  return doc;
+}
+
+/* 255.255.255.0 -> 24; -1 if it isn't a netmask */
+static int prefix_of(const char *mask) {
+  unsigned a, b, c, d;
+  if (sscanf(mask, "%u.%u.%u.%u", &a, &b, &c, &d) != 4 || a > 255 ||
+      b > 255 || c > 255 || d > 255) {
+    return -1;
+  }
+  unsigned long m = (unsigned long)a << 24 | b << 16 | c << 8 | d;
+  int bits = 0;
+  while (bits < 32 && (m & (1ul << (31 - bits)))) {
+    bits++;
+  }
+  return (m & ((1ul << (32 - bits)) - 1)) ? -1 : bits;
+}
+
+int ctui_wm_vms_net_parse(const char *xml, size_t len,
+                          CTUI_WM_VMS_NETINFO *n) {
+  memset(n, 0, sizeof *n);
+  const xmlNode *root;
+  xmlDoc *doc = doc_of(xml, len, "network", &root);
+  if (!doc) {
+    return -1;
+  }
+  text(child(root, "name"), n->name, sizeof n->name);
+  attr(child(root, "forward"), "mode", n->forward, sizeof n->forward);
+  if (!n->forward[0] && child(root, "forward")) {
+    snprintf(n->forward, sizeof n->forward, "nat"); /* the default mode */
+  }
+  attr(child(root, "bridge"), "name", n->bridge, sizeof n->bridge);
+  const xmlNode *ip = NULL;
+  for (const xmlNode *c = root->children; c; c = c->next) {
+    char family[8];
+    if (!is(c, "ip")) {
+      continue;
+    }
+    attr(c, "family", family, sizeof family);
+    if (!ip || (!family[0] || !strcmp(family, "ipv4"))) {
+      ip = c;
+      if (!family[0] || !strcmp(family, "ipv4")) {
+        break;
+      }
+    }
+  }
+  if (ip) {
+    char addr[40], mask[20], pre[8];
+    attr(ip, "address", addr, sizeof addr);
+    attr(ip, "prefix", pre, sizeof pre);
+    int bits = pre[0] ? atoi(pre)
+               : attr(ip, "netmask", mask, sizeof mask)[0] ? prefix_of(mask)
+                                                            : -1;
+    if (bits >= 0 && bits <= 128) {
+      snprintf(n->ip, sizeof n->ip, "%.39s/%d", addr, bits);
+    } else {
+      snprintf(n->ip, sizeof n->ip, "%s", addr);
+    }
+    const xmlNode *range = child(child(ip, "dhcp"), "range");
+    if (range) {
+      char from[40], to[40];
+      attr(range, "start", from, sizeof from);
+      attr(range, "end", to, sizeof to);
+      snprintf(n->dhcp, sizeof n->dhcp, "%s - %s", from, to);
+    }
+  }
+  xmlFreeDoc(doc);
+  return 0;
+}
+
+int ctui_wm_vms_pool_parse(const char *xml, size_t len,
+                           CTUI_WM_VMS_POOLINFO *p) {
+  memset(p, 0, sizeof *p);
+  const xmlNode *root;
+  xmlDoc *doc = doc_of(xml, len, "pool", &root);
+  if (!doc) {
+    return -1;
+  }
+  attr(root, "type", p->type, sizeof p->type);
+  text(child(child(root, "target"), "path"), p->path, sizeof p->path);
+  if (!p->path[0]) { /* a pool without a target: its source */
+    const xmlNode *src = child(root, "source");
+    attr(child(src, "dir"), "path", p->path, sizeof p->path);
+    if (!p->path[0]) {
+      attr(child(src, "device"), "path", p->path, sizeof p->path);
+    }
+    if (!p->path[0]) {
+      text(child(src, "name"), p->path, sizeof p->path);
+    }
+  }
+  xmlFreeDoc(doc);
+  return 0;
+}
