@@ -88,6 +88,14 @@ int ctui_wm_rwm_key_parse(const char *spec, CTUI_WM_RWM_KEY *out);
  * into text); -1 if unknown or missing its argument */
 int ctui_wm_rwm_action_parse(const char *text, CTUI_WM_RWM_KEY *out);
 
+/* the i-th default binding ("super+q", "close"): 0, or -1 past the last */
+int ctui_wm_rwm_default_key(int i, const char **key, const char **action);
+/* the i-th action's name ("spawn"), has_arg set if it takes one (may be
+ * NULL); NULL past the last */
+const char *ctui_wm_rwm_action_name(int i, int *has_arg);
+/* 1 if a and b are the same key (as parsed: "Super+Q" is "super+q") */
+int ctui_wm_rwm_key_same(const CTUI_WM_RWM_KEY *a, const CTUI_WM_RWM_KEY *b);
+
 /* cfg's "wm" object (or none) over the defaults: its "keys" add to and
  * override the default keys ("" unbinds one). 0, or -1 with why in err
  * (a bad key or action names itself); out is set up either way and needs

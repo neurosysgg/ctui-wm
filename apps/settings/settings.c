@@ -235,7 +235,8 @@ static const CTUI_WM_SETTING APP_COLORS[] = {
     APPCOL("error_fg", "Errors", "red"),
 };
 
-#define PAGE(g, t, a, s) {g, t, a, s, sizeof s / sizeof *s}
+#define PAGE(g, t, a, s) {g, t, a, s, sizeof s / sizeof *s, CTUI_WM_SET_ROWS}
+#define LIST(g, t, a, kind) {g, t, a, NULL, 0, kind}
 
 const CTUI_WM_SETTINGS_PAGE ctui_wm_settings_pages[] = {
     PAGE("Devices", "Keyboard",
@@ -250,6 +251,13 @@ const CTUI_WM_SETTINGS_PAGE ctui_wm_settings_pages[] = {
          "What ctui-wm does for the desktop. Off takes a section's settings "
          "along.",
          SERVICES),
+    LIST("Desktop", "Keys",
+         "The window manager's key bindings: its own, and yours over them.",
+         CTUI_WM_SET_KEYS),
+    LIST("Desktop", "Window rules",
+         "Per app: a frame, floating, a zone, a monitor. The first rule "
+         "saying a thing wins.",
+         CTUI_WM_SET_RULES),
     PAGE("Desktop", "Popups", "Their frame, where they show, how long.",
          POPUPS),
     PAGE("Desktop", "App colours",

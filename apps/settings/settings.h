@@ -53,12 +53,20 @@ typedef struct {
   int inside;
 } CTUI_WM_SETTING;
 
+/* a page that's a list the app draws itself instead of rows */
+typedef enum {
+  CTUI_WM_SET_ROWS,  /* settings[0..count) */
+  CTUI_WM_SET_KEYS,  /* the window manager's key bindings (keys.h) */
+  CTUI_WM_SET_RULES, /* its window rules (wmrules.h) */
+} CTUI_WM_SET_PAGE_KIND;
+
 typedef struct {
   const char *group; /* the sidebar heading it's under */
   const char *title;
   const char *about; /* one line under the title */
   const CTUI_WM_SETTING *settings;
   int count;
+  CTUI_WM_SET_PAGE_KIND kind;
 } CTUI_WM_SETTINGS_PAGE;
 
 /* the most rows a page has (the app's arrays; the tests hold the pages

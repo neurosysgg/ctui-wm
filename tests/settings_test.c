@@ -3,7 +3,9 @@
  * key accepts (the river plugin's input loader, the config's own) -- the
  * binding's show / write round trip, and xkb's rules list. */
 #define _GNU_SOURCE /* mkstemp */
+#include "settings/keys.h"
 #include "settings/settings.h"
+#include "settings/wmrules.h"
 #include "settings/xkb.h"
 
 #include "config.h"
@@ -345,6 +347,145 @@ static void test_desktop(void) {
   ctui_wm_json_free(doc);
 }
 
+/* the Keys page: the defaults with the config's over them, and edits */
+static void test_keys(void) {
+  const char *text = "{\n"
+                     "  \"wm\": {\n"
+                     "    \"keys\": {\n"
+                     "      // mine\n"
+                     "      \"Super+Return\": \"spawn foot\",\n"
+                     "      \"super+h\": \"\",\n"
+                     "      \"super+t\": \"zone main\",\n"
+                     "    },\n"
+                     "  },\n"
+                     "}\n";
+  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_WM_KEYS k;
+  CTUI_TEST_ASSERT(ctui_wm_keys_load(doc, &k) == 0 && k.count > 20,
+                   "the defaults and the config's load");
+  int ret = ctui_wm_keys_find(&k, "super+return");
+  int h = ctui_wm_keys_find(&k, "SUPER+h");
+  int t = ctui_wm_keys_find(&k, "super+t");
+  int q = ctui_wm_keys_find(&k, "super+q");
+  CTUI_TEST_ASSERT(ret >= 0 && k.items[ret].from == CTUI_WM_KEYS_CHANGED &&
+                       strcmp(k.items[ret].key, "Super+Return") == 0 &&
+                       strcmp(k.items[ret].action, "spawn foot") == 0 &&
+                       strcmp(k.items[ret].dflt, "spawn kitty") == 0,
+                   "a default the config rebinds: its spelling, both "
+                   "actions");
+  CTUI_TEST_ASSERT(h >= 0 && k.items[h].from == CTUI_WM_KEYS_UNBOUND &&
+                       t == k.count - 1 &&
+                       k.items[t].from == CTUI_WM_KEYS_ADDED &&
+                       q >= 0 && k.items[q].from == CTUI_WM_KEYS_DEFAULT,
+                   "unbound, added (after the defaults), untouched");
+  ctui_wm_keys_free(&k);
+  ctui_wm_json_free(doc);
+
+  char err[256];
+  char *out = ctui_wm_keys_write(text, "super+return", "spawn kitty", err,
+                                 sizeof err);
+  CTUI_TEST_ASSERT(out && !strstr(out, "Return") && strstr(out, "// mine"),
+                   "bound back to its default: the config's line goes");
+  free(out);
+  out = ctui_wm_keys_write(text, "super+RETURN", "spawn alacritty", err,
+                           sizeof err);
+  CTUI_TEST_ASSERT(out && strstr(out, "\"Super+Return\": \"spawn "
+                                      "alacritty\""),
+                   "rebound in place, the config's spelling kept");
+  free(out);
+  out = ctui_wm_keys_write(text, "super+h", NULL, err, sizeof err);
+  CTUI_TEST_ASSERT(out && !strstr(out, "super+h"), "reset: the line goes");
+  free(out);
+  out = ctui_wm_keys_write(text, "super+q", "", err, sizeof err);
+  CTUI_TEST_ASSERT(out && strstr(out, "\"super+q\": \"\""),
+                   "a default unbound: \"\"");
+  free(out);
+  out = ctui_wm_keys_write(text, "super+t", "", err, sizeof err);
+  CTUI_TEST_ASSERT(out && !strstr(out, "super+t"),
+                   "one of the config's own unbound: it goes");
+  free(out);
+  out = ctui_wm_keys_write("{}", "ctrl+alt+x", "media next", err, sizeof err);
+  CTUI_TEST_ASSERT(out && strstr(out, "\"ctrl+alt+x\": \"media next\""),
+                   "a new one: wm and keys made");
+  char *out2 = out ? ctui_wm_keys_write(out, "ctrl+alt+x", NULL, err,
+                                        sizeof err)
+                   : NULL;
+  free(out);
+  free(out2);
+  CTUI_TEST_ASSERT(!ctui_wm_keys_write(text, "hyper+x", "close", err,
+                                       sizeof err) &&
+                       !ctui_wm_keys_write(text, "super+x", "fly", err,
+                                           sizeof err) &&
+                       !ctui_wm_keys_write(text, "super+x", "spawn", err,
+                                           sizeof err) &&
+                       !ctui_wm_keys_write(text, "super+x", "media dance",
+                                           err, sizeof err),
+                   "a bad key, action, missing or wrong argument: refused");
+  char acts[1024];
+  ctui_wm_keys_actions(acts, sizeof acts);
+  CTUI_TEST_ASSERT(strstr(acts, "launcher, ") && strstr(acts, "spawn CMD") &&
+                       strstr(acts, "zone NAME"),
+                   "the actions listed, with their arguments");
+}
+
+/* the Window rules page: the list read, edited, written whole */
+static void test_rules(void) {
+  const char *text =
+      "{\n"
+      "  \"screens\": { \"DP-1\": { \"zones\": {} } },\n"
+      "  \"wm\": {\n"
+      "    // mine\n"
+      "    \"rules\": [ { \"app_id\": \"zen\", \"frame\": true },\n"
+      "               { \"app_id\": \"mpv\", \"float\": true, \"output\": "
+      "\"DP-1\" } ],\n"
+      "    \"border\": 3,\n"
+      "  },\n"
+      "}\n";
+  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_WM_RULE_LIST l;
+  CTUI_TEST_ASSERT(ctui_wm_rules_load(doc, &l) == 0 && l.count == 2 &&
+                       strcmp(l.items[0].app_id, "zen") == 0 &&
+                       l.items[0].frame == 1 && l.items[0].floating == -1 &&
+                       l.items[1].floating == 1 &&
+                       strcmp(l.items[1].output, "DP-1") == 0,
+                   "rules read, what they don't say -1 / empty");
+  ctui_wm_json_free(doc);
+  char d[128];
+  ctui_wm_rules_describe(&l.items[1], d, sizeof d);
+  CTUI_TEST_ASSERT(strcmp(d, "floats, on DP-1") == 0, "a rule in a line");
+
+  int i = ctui_wm_rules_add(&l);
+  snprintf(l.items[i].app_id, sizeof l.items[i].app_id, "steam*");
+  snprintf(l.items[i].zone, sizeof l.items[i].zone, "main");
+  l.items[i].frame = 0;
+  CTUI_TEST_ASSERT(ctui_wm_rules_move(&l, i, -1) == 1 &&
+                       strcmp(l.items[2].app_id, "mpv") == 0 &&
+                       ctui_wm_rules_move(&l, 0, -1) == 0,
+                   "moved up; the first can't");
+  char err[256];
+  char *out = ctui_wm_rules_write(text, &l, err, sizeof err);
+  char lerr[256] = "";
+  CTUI_TEST_ASSERT(out && strstr(out, "// mine") &&
+                       strstr(out, "\"border\": 3") &&
+                       strstr(out, "{ \"app_id\": \"steam*\", \"frame\": "
+                                   "false, \"zone\": \"main\" }") &&
+                       strstr(out, "steam*") < strstr(out, "mpv") &&
+                       loads(out, lerr, sizeof lerr),
+                   "written whole, in order, the rest untouched, and loads");
+  if (lerr[0]) {
+    printf("  %s\n", lerr);
+  }
+  free(out);
+  while (l.count) {
+    ctui_wm_rules_remove(&l, 0);
+  }
+  out = ctui_wm_rules_write(text, &l, err, sizeof err);
+  CTUI_TEST_ASSERT(out && !strstr(out, "rules") && strstr(out, "// mine"),
+                   "none left: the key goes");
+  free(out);
+  ctui_wm_rules_free(&l);
+}
+
 static void test_xkb(void) {
   char path[] = "/tmp/settings-xkb-XXXXXX";
   int fd = mkstemp(path);
@@ -422,6 +563,8 @@ int main(void) {
   test_every_value();
   test_round_trip();
   test_desktop();
+  test_keys();
+  test_rules();
   test_xkb();
   ctui_log_shutdown();
   return ctui_test_summary();

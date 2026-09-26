@@ -1,0 +1,45 @@
+#ifndef CTUI_WM_SETTINGS_WMRULES_H
+#define CTUI_WM_SETTINGS_WMRULES_H
+
+#include "json.h"
+
+#include <stddef.h>
+
+/* ctui-settings' Window rules page: the config's "wm" "rules" as a list to
+ * edit, written back whole (an array that changes shape is: comments
+ * between its items go, docs/config.md says so) */
+
+typedef struct {
+  char app_id[128]; /* a glob */
+  int frame;        /* -1 = the rule doesn't say, 0, 1 */
+  int floating;     /* "float": -1, 0, 1 */
+  char zone[64];    /* "" = doesn't say */
+  char output[64];
+} CTUI_WM_RULE_ITEM;
+
+typedef struct {
+  CTUI_WM_RULE_ITEM *items;
+  int count;
+} CTUI_WM_RULE_LIST;
+
+/* doc's rules (a parsed config, may be NULL); a rule that isn't an object
+ * is left out. 0, or -1 (out of memory) */
+int ctui_wm_rules_load(const CTUI_WM_JSON *doc, CTUI_WM_RULE_LIST *out);
+void ctui_wm_rules_free(CTUI_WM_RULE_LIST *l);
+
+/* an empty rule appended (every key unsaid): its index, or -1 */
+int ctui_wm_rules_add(CTUI_WM_RULE_LIST *l);
+void ctui_wm_rules_remove(CTUI_WM_RULE_LIST *l, int i);
+/* rule i swapped with its neighbour by (-1 up, 1 down): the new index */
+int ctui_wm_rules_move(CTUI_WM_RULE_LIST *l, int i, int by);
+
+/* text with "wm" "rules" = l (none left: the key goes): a new string, or
+ * NULL with err */
+char *ctui_wm_rules_write(const char *text, const CTUI_WM_RULE_LIST *l,
+                          char *err, size_t cap);
+
+/* rule's settings in a line: "frame, floats, zone main" ("" = none) */
+void ctui_wm_rules_describe(const CTUI_WM_RULE_ITEM *r, char *out,
+                            size_t cap);
+
+#endif

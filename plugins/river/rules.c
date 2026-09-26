@@ -153,6 +153,29 @@ int ctui_wm_rwm_action_parse(const char *text, CTUI_WM_RWM_KEY *out) {
   return -1;
 }
 
+int ctui_wm_rwm_default_key(int i, const char **key, const char **action) {
+  if (i < 0 || (size_t)i >= sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS) {
+    return -1;
+  }
+  *key = DEFAULT_KEYS[i].key;
+  *action = DEFAULT_KEYS[i].action;
+  return 0;
+}
+
+const char *ctui_wm_rwm_action_name(int i, int *has_arg) {
+  if (i < 0 || (size_t)i >= sizeof ACTIONS / sizeof *ACTIONS) {
+    return NULL;
+  }
+  if (has_arg) {
+    *has_arg = ACTIONS[i].has_arg;
+  }
+  return ACTIONS[i].name;
+}
+
+int ctui_wm_rwm_key_same(const CTUI_WM_RWM_KEY *a, const CTUI_WM_RWM_KEY *b) {
+  return a->tap == b->tap && a->mods == b->mods && a->keysym == b->keysym;
+}
+
 /* key bound to action (NULL/"" = unbound) in r, replacing a binding of the
  * same key */
 static int bind(CTUI_WM_RWM_RULES *r, const char *spec, const char *action,
@@ -169,7 +192,7 @@ static int bind(CTUI_WM_RWM_RULES *r, const char *spec, const char *action,
   }
   for (int i = 0; i < r->key_count; i++) {
     CTUI_WM_RWM_KEY *o = &r->keys[i];
-    if (o->tap == k.tap && o->mods == k.mods && o->keysym == k.keysym) {
+    if (ctui_wm_rwm_key_same(o, &k)) {
       *o = r->keys[--r->key_count];
       break;
     }

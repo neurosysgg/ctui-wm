@@ -13,8 +13,10 @@
 #include "config.h"
 #include "hub.h"
 #include "jsonedit.h"
+#include "keys.h"
 #include "rules.h" /* the river plugin's: "wm" checked as it will be */
 #include "settings.h"
+#include "wmrules.h"
 #include "xkb.h"
 
 #include "ctui.h"
@@ -60,12 +62,12 @@ static char g_status[512];
 static int g_status_err;
 static CTUI_TIMER *g_save_timer;
 static CTUI_WIDGET g_side_w, g_rule_w, g_page_w, g_form_w, g_status_w,
-    g_pick_w, g_pick_table_w, g_dlg_w;
+    g_pick_w, g_pick_table_w, g_dlg_w, g_list_w;
 
 /* the dialog: one question at a time; done(pick) gets the button picked,
  * -1 for Esc */
 static CTUI_DIALOG g_dlg;
-static char g_dlg_text[512];
+static char g_dlg_text[1024];
 static void (*g_dlg_done)(int pick);
 
 static PAGE *cur_page(void) {
@@ -152,6 +154,55 @@ static void refresh(PAGE *p) {
   }
 }
 
+/* --- the list pages' state (drawn and worked further down) --- */
+
+static CTUI_WM_KEYS g_keys;
+static CTUI_WM_RULE_LIST g_rules;
+static CTUI_TABLE g_keys_table, g_rules_table;
+/* the rule editor's choices: the config's zones (by name, any screen's)
+ * and screens, "default" first */
+#define MAX_NAMES 32
+static char g_zone_names[MAX_NAMES][64], g_output_names[MAX_NAMES][64];
+static const char *g_zone_opts[MAX_NAMES + 2], *g_output_opts[MAX_NAMES + 2];
+static int g_zone_count, g_output_count;
+
+static void add_name(char (*names)[64], const char **opts, int *count,
+                     const char *name) {
+  for (int i = 1; i < *count; i++) {
+    if (strcmp(opts[i], name) == 0) {
+      return;
+    }
+  }
+  if (*count <= MAX_NAMES) {
+    snprintf(names[*count - 1], 64, "%s", name);
+    opts[*count] = names[*count - 1];
+    (*count)++;
+  }
+}
+
+static void lists_load(const CTUI_WM_JSON *doc) {
+  ctui_wm_keys_free(&g_keys);
+  ctui_wm_keys_load(doc, &g_keys);
+  g_keys_table.count = g_keys.count;
+  ctui_table_select(&g_keys_table, g_keys_table.selected);
+  ctui_wm_rules_free(&g_rules);
+  ctui_wm_rules_load(doc, &g_rules);
+  g_rules_table.count = g_rules.count;
+  ctui_table_select(&g_rules_table, g_rules_table.selected);
+  g_zone_opts[0] = g_output_opts[0] = "default";
+  g_zone_count = g_output_count = 1;
+  const CTUI_WM_JSON *sc = ctui_wm_json_get(doc, "screens");
+  for (int i = 0; sc && sc->type == CTUI_WM_JSON_OBJECT && i < sc->count;
+       i++) {
+    add_name(g_output_names, g_output_opts, &g_output_count, sc->keys[i]);
+    const CTUI_WM_JSON *z = ctui_wm_json_get(&sc->items[i], "zones");
+    for (int j = 0; z && z->type == CTUI_WM_JSON_OBJECT && j < z->count;
+         j++) {
+      add_name(g_zone_names, g_zone_opts, &g_zone_count, z->keys[j]);
+    }
+  }
+}
+
 /* every row from the config's text; with keep_dirty, the rows changed
  * since the last save stay as they are */
 static void show_all(const char *text, int keep_dirty) {
@@ -166,6 +217,7 @@ static void show_all(const char *text, int keep_dirty) {
     }
     refresh(p);
   }
+  lists_load(doc);
   ctui_wm_json_free(doc);
 }
 
@@ -178,6 +230,50 @@ static int wm_ok(const CTUI_WM_CONFIG *cfg, char *err, size_t cap) {
   int ok = ctui_wm_rwm_rules_load(cfg, &r, err, cap) == 0;
   ctui_wm_rwm_rules_free(&r);
   return ok;
+}
+
+/* cur (the config's new text; text = as it was on disk) checked the way
+ * the supervisor and the window manager will, saved, and the supervisor
+ * told; the status line says how it went (held: what still waits). 0, or
+ * -1 when nothing was written */
+static int commit(const char *text, const char *cur, const char *held) {
+  char err[512];
+  CTUI_WM_CONFIG *cfg = ctui_wm_config_parse(cur, g_sh.config, err, sizeof err);
+  if (!cfg) {
+    /* the supervisor's own check: a config it would refuse isn't written */
+    status(1, "Not saved, ctui-wm would refuse the config: %s", err);
+    return -1;
+  }
+  if (!wm_ok(cfg, err, sizeof err)) {
+    status(1, "Not saved, the window manager would refuse \"wm\": %s", err);
+    ctui_wm_config_free(cfg);
+    return -1;
+  }
+  if (strcmp(cur, text) != 0 &&
+      ctui_wm_jsonedit_save(g_sh.config, cur, err, sizeof err) != 0) {
+    status(1, "Not saved: %s", err);
+    ctui_wm_config_free(cfg);
+    return -1;
+  }
+  g_sh.style = cfg->apps_style; /* "App colours" show at once */
+  ctui_wm_config_free(cfg);
+  const char *done;
+  if (strcmp(cur, text) == 0) {
+    done = "Nothing changed in the config.";
+  } else if (ctui_wm_hub_alive(ctui_wm_hub_socket()) &&
+             ctui_wm_hub_tell(ctui_wm_hub_socket(),
+                              "{\"cmd\":\"reload\"}") == 0) {
+    done = "Saved; ctui-wm was told to reload.";
+  } else {
+    done = "Saved; ctui-wm isn't running, it reads it on its next start.";
+  }
+  if (held[0]) {
+    status(1, "%s Not yet: %s", done, held);
+  } else {
+    status(0, "%s", done);
+  }
+  ctui_logf(E_INF, "[CTUI_WM:SETTINGS] - %s (%s)\n", g_status, g_sh.config);
+  return 0;
 }
 
 /* the rows changed since the last save, written into the config's text
@@ -219,52 +315,16 @@ static void save_now(void) {
     free(cur);
     cur = next;
   }
-  CTUI_WM_CONFIG *cfg =
-      cur ? ctui_wm_config_parse(cur, g_sh.config, err, sizeof err) : NULL;
   if (!cur) {
     status(1, "Not saved: %s", err);
-  } else if (!cfg) {
-    /* the supervisor's own check: a config it would refuse isn't written */
-    status(1, "Not saved, ctui-wm would refuse the config: %s", err);
-  } else if (!wm_ok(cfg, err, sizeof err)) {
-    status(1, "Not saved, the window manager would refuse \"wm\": %s", err);
-    ctui_wm_config_free(cfg);
-    cfg = NULL;
-  } else if (strcmp(cur, text) != 0 &&
-             ctui_wm_jsonedit_save(g_sh.config, cur, err, sizeof err) != 0) {
-    status(1, "Not saved: %s", err);
-    ctui_wm_config_free(cfg);
-    cfg = NULL;
-  }
-  if (!cfg) {
-    free(cur);
-    free(text);
-    return;
-  }
-  g_sh.style = cfg->apps_style; /* "App colours" show at once */
-  ctui_wm_config_free(cfg);
-  const char *done;
-  if (strcmp(cur, text) == 0) {
-    done = "Nothing changed in the config.";
-  } else if (ctui_wm_hub_alive(ctui_wm_hub_socket()) &&
-             ctui_wm_hub_tell(ctui_wm_hub_socket(),
-                              "{\"cmd\":\"reload\"}") == 0) {
-    done = "Saved; ctui-wm was told to reload.";
-  } else {
-    done = "Saved; ctui-wm isn't running, it reads it on its next start.";
-  }
-  if (held[0]) {
-    status(1, "%s Not yet: %s", done, held);
-  } else {
-    status(0, "%s", done);
-  }
-  ctui_logf(E_INF, "[CTUI_WM:SETTINGS] - %s (%s)\n", g_status, g_sh.config);
-  for (int k = 0; k < g_page_count; k++) {
-    for (int i = 0; i < MAX_ROWS; i++) {
-      g_pages[k].dirty[i] &= !go[k][i];
+  } else if (commit(text, cur, held) == 0) {
+    for (int k = 0; k < g_page_count; k++) {
+      for (int i = 0; i < MAX_ROWS; i++) {
+        g_pages[k].dirty[i] &= !go[k][i];
+      }
     }
+    show_all(cur, 1); /* edits made by hand meanwhile show up too */
   }
-  show_all(cur, 1); /* edits made by hand meanwhile show up too */
   free(cur);
   free(text);
 }
@@ -366,6 +426,28 @@ static int section_off_ask(PAGE *p, int i) {
   dialog_open("Turn it off?", section_off_done, 1, "Turn off", "Keep it",
               NULL);
   return 1;
+}
+
+/* --- a box over the page (the picker, the rule editor) --- */
+
+static void draw_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int x, int y,
+                     int w, int h, const char *title) {
+  const CTUI_STYLE *st = &g_sh.style;
+  for (int r = 0; r < h; r++) {
+    for (int c = 0; c < w; c++) {
+      int top = r == 0, bot = r == h - 1, lft = c == 0, rgt = c == w - 1;
+      uint32_t ch = top && lft   ? 0x256d /* ╭ */
+                    : top && rgt ? 0x256e
+                    : bot && lft ? 0x2570
+                    : bot && rgt ? 0x256f
+                    : top || bot ? 0x2500
+                    : lft || rgt ? 0x2502
+                                 : ' ';
+      ctui_widget_putc(self, comp, y + r, x + c, ch, st->title_fg, st->bg);
+    }
+  }
+  ctui_widget_puts_cut(self, comp, y, x + 2, title, w - 4, st->title_fg,
+                       st->bg);
 }
 
 /* --- the picker: xkb's list for a keyboard row --- */
@@ -546,21 +628,6 @@ static void pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (g_pick.w < 20 || g_pick.h < 6) {
     return;
   }
-  for (int r = 0; r < g_pick.h; r++) {
-    for (int c = 0; c < g_pick.w; c++) {
-      int top = r == 0, bot = r == g_pick.h - 1, lft = c == 0,
-          rgt = c == g_pick.w - 1;
-      uint32_t ch = top && lft   ? 0x256d /* ╭ */
-                    : top && rgt ? 0x256e
-                    : bot && lft ? 0x2570
-                    : bot && rgt ? 0x256f
-                    : top || bot ? 0x2500
-                    : lft || rgt ? 0x2502
-                                 : ' ';
-      ctui_widget_putc(self, comp, g_pick.y + r, g_pick.x + c, ch,
-                       st->title_fg, st->bg);
-    }
-  }
   char title[128];
   snprintf(title, sizeof title, " %s%s%s ",
            g_pick.check == CTUI_WM_CHECK_XKB_LAYOUT    ? "Layouts"
@@ -568,8 +635,7 @@ static void pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                                                        : "Options",
            g_pick.check == CTUI_WM_CHECK_XKB_VARIANT ? g_pick.layout : "",
            "");
-  ctui_widget_puts_cut(self, comp, g_pick.y, g_pick.x + 2, title,
-                       g_pick.w - 4, st->title_fg, st->bg);
+  draw_box(self, comp, g_pick.x, g_pick.y, g_pick.w, g_pick.h, title);
   ctui_widget_puts(self, comp, g_pick.y + 1, g_pick.x + 2, "/", st->dim_fg,
                    st->bg);
   ctui_entry_draw(self, comp, g_pick.y + 1, g_pick.x + 4, g_pick.w - 6,
@@ -614,6 +680,426 @@ static int pick_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
   int what = ctui_table_mouse(&g_pick.table, &g_pick_table_w, m);
   if (what == CTUI_TABLE_ACTIVATE) {
     pick_choose();
+  }
+  return 1;
+}
+
+/* --- the list pages: keys, window rules --- */
+
+static char g_dlg_buf[256];
+static CTUI_ENTRY g_dlg_entry;
+static char g_edit_key[256]; /* the key the action dialog is about */
+
+/* text with the list edit made by write(), committed; the lists (and
+ * everything else) shown from the file after it */
+static void list_commit(char *(*write)(const char *text, char *err,
+                                       size_t cap)) {
+  char err[512];
+  char *text = ctui_wm_jsonedit_load(g_sh.config, err, sizeof err);
+  if (!text) {
+    status(1, "Can't read the config: %s", err);
+    return;
+  }
+  char *cur = write(text, err, sizeof err);
+  if (!cur) {
+    status(1, "Not saved: %s", err);
+  } else if (commit(text, cur, "") == 0) {
+    show_all(cur, 1);
+  } else {
+    show_all(text, 1); /* the lists back to what's saved */
+  }
+  free(cur);
+  free(text);
+}
+
+/* keys */
+
+static const CTUI_TABLE_COLUMN KEY_COLUMNS[] = {
+    {.title = "Key", .width = 24},
+    {.title = "Does"},
+    {.title = "", .width = 12},
+};
+
+static const char *key_cell(void *ctx, int row, int col, char *scratch,
+                            size_t cap) {
+  (void)ctx;
+  const CTUI_WM_KEYS_ITEM *it = &g_keys.items[row];
+  if (col == 0) {
+    return it->key;
+  }
+  if (col == 1) {
+    if (it->from == CTUI_WM_KEYS_UNBOUND) {
+      snprintf(scratch, cap, "nothing (was: %s)", it->dflt);
+      return scratch;
+    }
+    if (it->from == CTUI_WM_KEYS_CHANGED) {
+      snprintf(scratch, cap, "%s (was: %s)", it->action, it->dflt);
+      return scratch;
+    }
+    return it->action[0] ? it->action : "nothing";
+  }
+  return it->bad                                ? "✗ refused"
+         : it->from == CTUI_WM_KEYS_CHANGED     ? "yours"
+         : it->from == CTUI_WM_KEYS_UNBOUND     ? "unbound"
+         : it->from == CTUI_WM_KEYS_ADDED       ? "yours"
+                                                : "";
+}
+
+static unsigned char key_fg(void *ctx, int row) {
+  (void)ctx;
+  const CTUI_WM_KEYS_ITEM *it = &g_keys.items[row];
+  return it->bad                            ? g_sh.style.error_fg
+         : it->from == CTUI_WM_KEYS_UNBOUND ? g_sh.style.dim_fg
+         : it->from != CTUI_WM_KEYS_DEFAULT ? g_sh.style.mark_fg
+                                            : 0;
+}
+
+static const char *g_write_key, *g_write_action;
+
+static char *key_write(const char *text, char *err, size_t cap) {
+  return ctui_wm_keys_write(text, g_write_key, g_write_action, err, cap);
+}
+
+/* key bound to action ("" = nothing, NULL = its default again) */
+static void key_set(const char *key, const char *action) {
+  g_write_key = key;
+  g_write_action = action;
+  list_commit(key_write);
+  int i = ctui_wm_keys_find(&g_keys, key);
+  if (i >= 0) {
+    ctui_table_select(&g_keys_table, i);
+  }
+}
+
+static void key_action_ask(const char *key, const char *action,
+                           const char *problem);
+
+static void key_action_done(int pick) {
+  if (pick != 0) {
+    return;
+  }
+  char why[256];
+  if (g_dlg_buf[0] &&
+      ctui_wm_keys_check_action(g_dlg_buf, why, sizeof why) != 0) {
+    char again[256];
+    snprintf(again, sizeof again, "%s", g_dlg_buf);
+    key_action_ask(g_edit_key, again, why);
+    return;
+  }
+  key_set(g_edit_key, g_dlg_buf);
+}
+
+/* what key does, asked (problem: why the last answer wasn't taken) */
+static void key_action_ask(const char *key, const char *action,
+                           const char *problem) {
+  char acts[768];
+  ctui_wm_keys_actions(acts, sizeof acts);
+  snprintf(g_edit_key, sizeof g_edit_key, "%s", key);
+  snprintf(g_dlg_text, sizeof g_dlg_text, "%s%s%sEmpty: nothing. %s.",
+           problem ? "✗ " : "", problem ? problem : "", problem ? ". " : "",
+           acts);
+  static char title[96];
+  snprintf(title, sizeof title, "What %s does", key);
+  dialog_open(title, key_action_done, 0, "Save", "Cancel", NULL);
+  g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = sizeof g_dlg_buf,
+                             .placeholder = "an action",
+                             .style = &g_sh.style};
+  ctui_entry_set(&g_dlg_entry, action);
+  g_dlg.entry = &g_dlg_entry;
+  g_dlg.width = 70;
+}
+
+static void key_new_ask(const char *spec, const char *problem);
+
+static void key_new_done(int pick) {
+  if (pick != 0) {
+    return;
+  }
+  char why[256], spec[sizeof g_dlg_buf];
+  snprintf(spec, sizeof spec, "%s", g_dlg_buf);
+  if (ctui_wm_keys_check_key(spec, why, sizeof why) != 0) {
+    key_new_ask(spec, why);
+    return;
+  }
+  int i = ctui_wm_keys_find(&g_keys, spec);
+  if (i >= 0) { /* bound already: that one, to change */
+    ctui_table_select(&g_keys_table, i);
+    key_action_ask(g_keys.items[i].key, g_keys.items[i].action, NULL);
+    return;
+  }
+  key_action_ask(spec, "", NULL);
+}
+
+static void key_new_ask(const char *spec, const char *problem) {
+  snprintf(g_dlg_text, sizeof g_dlg_text,
+           "%s%s%smod+mod+key: super+t, ctrl+alt+delete, super+shift+f1, "
+           "XF86AudioPlay. Mods: super, ctrl, alt, shift; keys by xkb's "
+           "names. \"super\" alone is a tap of it.",
+           problem ? "✗ " : "", problem ? problem : "", problem ? ". " : "");
+  dialog_open("A new key", key_new_done, 0, "Next", "Cancel", NULL);
+  g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = sizeof g_dlg_buf,
+                             .placeholder = "super+t",
+                             .style = &g_sh.style};
+  ctui_entry_set(&g_dlg_entry, spec);
+  g_dlg.entry = &g_dlg_entry;
+  g_dlg.width = 64;
+}
+
+static int keys_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  const CTUI_WM_KEYS_ITEM *it =
+      g_keys.count ? &g_keys.items[g_keys_table.selected] : NULL;
+  int ch = kp->type == CTUI_KEY_CHAR ? (int)kp->ch : 0;
+  if (it && (kp->type == CTUI_KEY_ENTER || ch == 'e')) {
+    key_action_ask(it->key, it->action, NULL);
+  } else if (ch == 'a' || ch == 'n') {
+    key_new_ask("", NULL);
+  } else if (it && (ch == 'd' || kp->type == CTUI_KEY_DELETE)) {
+    if (!it->action[0] && it->from != CTUI_WM_KEYS_ADDED) {
+      status(0, "%s does nothing already.", it->key);
+    } else {
+      char key[64];
+      snprintf(key, sizeof key, "%s", it->key);
+      key_set(key, "");
+    }
+  } else if (it && ch == 'r') {
+    if (it->from == CTUI_WM_KEYS_CHANGED ||
+        it->from == CTUI_WM_KEYS_UNBOUND) {
+      char key[64];
+      snprintf(key, sizeof key, "%s", it->key);
+      key_set(key, NULL);
+    } else {
+      status(0, "%s", it->from == CTUI_WM_KEYS_ADDED
+                          ? "One of yours: no default to go back to (d "
+                            "removes it)."
+                          : "That's the default already.");
+    }
+  } else {
+    return ctui_table_key(&g_keys_table, kp) != CTUI_TABLE_NONE;
+  }
+  return 1;
+}
+
+/* window rules */
+
+static const CTUI_TABLE_COLUMN RULE_COLUMNS[] = {
+    {.title = "App id", .width = 30},
+    {.title = "Gets"},
+};
+
+static const char *rule_cell(void *ctx, int row, int col, char *scratch,
+                             size_t cap) {
+  (void)ctx;
+  const CTUI_WM_RULE_ITEM *r = &g_rules.items[row];
+  if (col == 0) {
+    return r->app_id;
+  }
+  ctui_wm_rules_describe(r, scratch, cap);
+  return scratch[0] ? scratch : "nothing";
+}
+
+static char *rules_write(const char *text, char *err, size_t cap) {
+  return ctui_wm_rules_write(text, &g_rules, err, cap);
+}
+
+/* the rule editor: a form over the page */
+enum { RE_APP, RE_FRAME, RE_FLOAT, RE_ZONE, RE_OUTPUT, RE_GAP, RE_SAVE,
+       RE_CANCEL, RE_ROWS };
+static const char *const FRAME_OPTS[] = {"default", "always", "never"};
+static const char *const FLOAT_OPTS[] = {"default", "floats", "tiled"};
+
+static struct {
+  int open;
+  int index; /* the rule edited; -1 = a new one */
+  char app[128];
+  CTUI_ENTRY app_entry;
+  CTUI_FORM_ROW rows[RE_ROWS];
+  CTUI_FORM form;
+  char problem[128];
+  int x, y, w, h;
+} g_re;
+static CTUI_WIDGET g_re_w, g_re_form_w;
+
+/* the choice showing name in opts (added to them if it isn't there) */
+static int opt_of(const char **opts, int *count, char (*names)[64],
+                  const char *name) {
+  if (!name[0]) {
+    return 0;
+  }
+  add_name(names, opts, count, name);
+  for (int i = 1; i < *count; i++) {
+    if (strcmp(opts[i], name) == 0) {
+      return i;
+    }
+  }
+  return 0;
+}
+
+static void rule_edit(int index) {
+  const CTUI_WM_RULE_ITEM blank = {.frame = -1, .floating = -1};
+  const CTUI_WM_RULE_ITEM *r = index >= 0 ? &g_rules.items[index] : &blank;
+  g_re.index = index;
+  g_re.problem[0] = '\0';
+  g_re.app_entry = (CTUI_ENTRY){.buf = g_re.app, .cap = sizeof g_re.app,
+                                .placeholder = "zen, org.kde.*, steam_app_*",
+                                .style = &g_sh.style};
+  ctui_entry_set(&g_re.app_entry, r->app_id);
+  CTUI_FORM_ROW *w = g_re.rows;
+  w[RE_APP] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = "App id",
+                              .entry = &g_re.app_entry};
+  w[RE_FRAME] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE, .label = "Frame",
+                                .options = FRAME_OPTS, .option_count = 3,
+                                .value = r->frame < 0 ? 0 : r->frame ? 1 : 2};
+  w[RE_FLOAT] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE, .label = "Opens",
+                                .options = FLOAT_OPTS, .option_count = 3,
+                                .value = r->floating < 0 ? 0
+                                         : r->floating   ? 1
+                                                         : 2};
+  w[RE_ZONE] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_CHOICE, .label = "Fills zone",
+      .value = opt_of(g_zone_opts, &g_zone_count, g_zone_names, r->zone)};
+  w[RE_ZONE].options = g_zone_opts;
+  w[RE_ZONE].option_count = g_zone_count;
+  w[RE_OUTPUT] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_CHOICE, .label = "On monitor",
+      .value =
+          opt_of(g_output_opts, &g_output_count, g_output_names, r->output)};
+  w[RE_OUTPUT].options = g_output_opts;
+  w[RE_OUTPUT].option_count = g_output_count;
+  w[RE_GAP] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
+  w[RE_SAVE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Save"};
+  w[RE_CANCEL] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Cancel"};
+  g_re.form = (CTUI_FORM){.rows = g_re.rows, .count = RE_ROWS, .drag = -1,
+                          .style = &g_sh.style};
+  ctui_form_focus(&g_re.form, 0);
+  g_re.open = 1;
+}
+
+static void rule_hints(void) {
+  CTUI_FORM_ROW *w = g_re.rows;
+  w[RE_APP].hint = g_re.problem[0] ? g_re.problem : "a glob: * ? [...]";
+  w[RE_FRAME].hint = w[RE_FRAME].value == 1   ? "even if it draws its own"
+                     : w[RE_FRAME].value == 2 ? "not even a border"
+                                              : NULL;
+  w[RE_FLOAT].hint = w[RE_FLOAT].value == 1 ? "centred, 2/3 of its area"
+                                            : NULL;
+  w[RE_ZONE].hint = w[RE_ZONE].value ? "of the screen it opens on" : NULL;
+}
+
+static void rule_save(void) {
+  if (!g_re.app[0]) {
+    snprintf(g_re.problem, sizeof g_re.problem, "✗ which app: an id");
+    ctui_form_focus(&g_re.form, RE_APP);
+    return;
+  }
+  int i = g_re.index >= 0 ? g_re.index : ctui_wm_rules_add(&g_rules);
+  if (i < 0) {
+    return;
+  }
+  CTUI_WM_RULE_ITEM *r = &g_rules.items[i];
+  const CTUI_FORM_ROW *w = g_re.rows;
+  snprintf(r->app_id, sizeof r->app_id, "%s", g_re.app);
+  r->frame = w[RE_FRAME].value == 0 ? -1 : w[RE_FRAME].value == 1;
+  r->floating = w[RE_FLOAT].value == 0 ? -1 : w[RE_FLOAT].value == 1;
+  snprintf(r->zone, sizeof r->zone, "%s",
+           w[RE_ZONE].value ? w[RE_ZONE].options[w[RE_ZONE].value] : "");
+  snprintf(r->output, sizeof r->output, "%s",
+           w[RE_OUTPUT].value ? w[RE_OUTPUT].options[w[RE_OUTPUT].value]
+                              : "");
+  g_re.open = 0;
+  list_commit(rules_write);
+  ctui_table_select(&g_rules_table, i);
+}
+
+static void rule_form_result(int what) {
+  if (what == CTUI_FORM_PRESSED) {
+    if (g_re.form.focus == RE_CANCEL) {
+      g_re.open = 0;
+    } else {
+      rule_save(); /* Save, or Enter in the app id */
+    }
+  }
+  rule_hints();
+}
+
+static int rule_edit_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  if (kp->type == CTUI_KEY_ESC) {
+    g_re.open = 0;
+    return 1;
+  }
+  rule_form_result(ctui_form_key(&g_re.form, kp));
+  return 1;
+}
+
+static int rule_edit_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
+  int inside = m->col >= g_re.x && m->col < g_re.x + g_re.w &&
+               m->row >= g_re.y && m->row < g_re.y + g_re.h;
+  if (!inside) {
+    return 1; /* a click beside it doesn't lose the edits */
+  }
+  rule_form_result(ctui_form_mouse(&g_re.form, &g_re_form_w, m));
+  return 1;
+}
+
+static void re_form_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  (void)comp;
+  self->x = g_re.x + 2;
+  self->y = g_re.y + 2;
+  self->w = g_re.w - 4;
+  self->h = g_re.h - 3;
+}
+
+static void re_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  if (!g_re.open) {
+    return;
+  }
+  g_re.w = self->w - 8 > 72 ? 72 : self->w - 8;
+  g_re.h = RE_ROWS + 4;
+  g_re.x = (self->w - g_re.w) / 2;
+  g_re.y = self->h > g_re.h + 4 ? 3 : 0;
+  if (g_re.w < 30 || g_re.h > self->h) {
+    return;
+  }
+  rule_hints();
+  draw_box(self, comp, g_re.x, g_re.y, g_re.w, g_re.h,
+           g_re.index >= 0 ? " A window rule " : " A new window rule ");
+  ctui_widget_puts_cut(self, comp, g_re.y + g_re.h - 1, g_re.x + 2,
+                       " enter on save · esc: cancel ", g_re.w - 4,
+                       g_sh.style.dim_fg, g_sh.style.bg);
+  ctui_widget_init(&g_re_form_w, comp);
+  ctui_widget_dispatch_render(&g_re_form_w, comp);
+}
+
+static int g_del_rule;
+
+static void rule_delete_done(int pick) {
+  if (pick == 0 && g_del_rule < g_rules.count) {
+    ctui_wm_rules_remove(&g_rules, g_del_rule);
+    list_commit(rules_write);
+  }
+}
+
+static int rules_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  int sel = g_rules_table.selected;
+  int have = g_rules.count > 0;
+  int ch = kp->type == CTUI_KEY_CHAR ? (int)kp->ch : 0;
+  if (have && (kp->type == CTUI_KEY_ENTER || ch == 'e')) {
+    rule_edit(sel);
+  } else if (ch == 'a' || ch == 'n') {
+    rule_edit(-1);
+  } else if (have && (ch == 'd' || kp->type == CTUI_KEY_DELETE)) {
+    g_del_rule = sel;
+    snprintf(g_dlg_text, sizeof g_dlg_text, "The rule for \"%s\" goes.",
+             g_rules.items[sel].app_id);
+    dialog_open("Delete the rule?", rule_delete_done, 1, "Delete", "Keep it",
+                NULL);
+  } else if (have && (ch == '[' || ch == ']')) {
+    int to = ctui_wm_rules_move(&g_rules, sel, ch == '[' ? -1 : 1);
+    if (to != sel) {
+      list_commit(rules_write);
+      ctui_table_select(&g_rules_table, to);
+    }
+  } else {
+    return ctui_table_key(&g_rules_table, kp) != CTUI_TABLE_NONE;
   }
   return 1;
 }
@@ -678,6 +1164,19 @@ static void page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                        g_sh.style.title_fg, g_sh.style.bg);
   ctui_widget_puts_cut(self, comp, 1, 0, p->def->about, self->w,
                        g_sh.style.dim_fg, g_sh.style.bg);
+  if (p->def->kind != CTUI_WM_SET_ROWS) {
+    g_list_w.widget_data = p->def->kind == CTUI_WM_SET_KEYS ? &g_keys_table
+                                                           : &g_rules_table;
+    ctui_widget_init(&g_list_w, comp);
+    ctui_widget_dispatch_render(&g_list_w, comp);
+    if (p->def->kind == CTUI_WM_SET_RULES && g_rules.count == 0) {
+      ctui_widget_puts_cut(self, comp, HEADER + 2, 0,
+                           "No rules: every window gets the defaults. a: a "
+                           "new one.",
+                           self->w, g_sh.style.dim_fg, g_sh.style.bg);
+    }
+    return;
+  }
   g_form_w.widget_data = &p->form;
   ctui_widget_init(&g_form_w, comp);
   ctui_widget_dispatch_render(&g_form_w, comp);
@@ -688,6 +1187,14 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (!*s) {
     PAGE *p = cur_page();
     s = !g_in_page ? "up/down: a page · enter: into it · q: quit"
+        : g_re.open ? "tab, up/down: a field · left/right: a choice · esc: "
+                      "cancel"
+        : p && p->def->kind == CTUI_WM_SET_KEYS
+            ? "enter: change · a: a new key · d: unbind · r: back to the "
+              "default · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_RULES
+            ? "enter: change · a: a new rule · d: delete · [ ]: move up/down "
+              "(the first rule saying a thing wins) · esc: back"
         : p && layout_row(p) >= 0
             ? "changes are saved as you make them · enter on a keyboard "
               "row: a list to pick from · esc: back"
@@ -704,7 +1211,9 @@ static void enter_page(void) {
   PAGE *p = cur_page();
   if (p) {
     g_in_page = 1;
-    ctui_form_focus(&p->form, p->form.focus);
+    if (p->def->kind == CTUI_WM_SET_ROWS) {
+      ctui_form_focus(&p->form, p->form.focus);
+    }
   }
 }
 
@@ -731,6 +1240,9 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (g_pick.open) {
     return pick_key(kp);
   }
+  if (g_re.open) {
+    return rule_edit_key(kp);
+  }
   if (kp->type == CTUI_KEY_CHAR && kp->ch == 0x03) {
     ctui_app_quit();
     return 0;
@@ -756,6 +1268,14 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 1;
   }
   PAGE *p = cur_page();
+  if (p->def->kind == CTUI_WM_SET_KEYS) {
+    g_status[0] = '\0';
+    return keys_key(kp);
+  }
+  if (p->def->kind == CTUI_WM_SET_RULES) {
+    g_status[0] = '\0';
+    return rules_key(kp);
+  }
   int what = ctui_form_key(&p->form, kp);
   form_result(p, what);
   return what != CTUI_FORM_NONE;
@@ -770,6 +1290,9 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (g_pick.open) {
     return pick_mouse(m);
+  }
+  if (g_re.open) {
+    return rule_edit_mouse(m);
   }
   if (m->col < SIDEBAR) {
     int what = ctui_tabs_mouse(&g_side, &g_side_w, m);
@@ -786,6 +1309,20 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   int was = g_in_page;
   if (m->action == CTUI_MOUSE_PRESS) {
     g_in_page = 1;
+  }
+  if (p->def->kind != CTUI_WM_SET_ROWS) {
+    int keys = p->def->kind == CTUI_WM_SET_KEYS;
+    CTUI_TABLE *t = keys ? &g_keys_table : &g_rules_table;
+    int what = ctui_table_mouse(t, &g_list_w, m);
+    if (what == CTUI_TABLE_ACTIVATE && t->count > 0) {
+      if (keys) {
+        const CTUI_WM_KEYS_ITEM *it = &g_keys.items[t->selected];
+        key_action_ask(it->key, it->action, NULL);
+      } else {
+        rule_edit(t->selected);
+      }
+    }
+    return !was || what != CTUI_TABLE_NONE;
   }
   int what = ctui_form_mouse(&p->form, &g_form_w, m);
   form_result(p, what);
@@ -864,6 +1401,12 @@ int main(int argc, char **argv) {
       break;
     }
   }
+  g_keys_table = (CTUI_TABLE){.columns = KEY_COLUMNS, .column_count = 3,
+                              .header = 1, .sort_col = -1, .cell = key_cell,
+                              .row_fg = key_fg, .style = &g_sh.style};
+  g_rules_table = (CTUI_TABLE){.columns = RULE_COLUMNS, .column_count = 2,
+                               .header = 1, .sort_col = -1,
+                               .cell = rule_cell, .style = &g_sh.style};
   show_all(text, 0);
   free(text);
 
@@ -887,9 +1430,14 @@ int main(int argc, char **argv) {
   g_pick_table_w = ctui_widget_make(0, 0, 0, 0, &g_pick.table,
                                     ctui_table_render, pick_table_layout);
   g_dlg_w = ctui_widget_make(0, 0, 0, 0, &g_dlg, dlg_render, full_layout);
-  CTUI_WIDGET *widgets[] = {&g_side_w, &g_rule_w,  &g_page_w,
-                            &g_status_w, &g_pick_w, &g_dlg_w};
-  if (ctui_app_init(&g_app, widgets, 6, rows, cols) != 0) {
+  g_list_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_table_render,
+                              form_layout);
+  g_re_w = ctui_widget_make(0, 0, 0, 0, NULL, re_render, full_layout);
+  g_re_form_w = ctui_widget_make(0, 0, 0, 0, &g_re.form, ctui_form_render,
+                                 re_form_layout);
+  CTUI_WIDGET *widgets[] = {&g_side_w, &g_rule_w, &g_page_w, &g_status_w,
+                            &g_pick_w, &g_re_w,   &g_dlg_w};
+  if (ctui_app_init(&g_app, widgets, 7, rows, cols) != 0) {
     ctui_shutdown();
     fprintf(stderr, "ctui-settings: can't set up the app\n");
     return 1;
@@ -920,5 +1468,7 @@ int main(int argc, char **argv) {
     fprintf(stderr, "ctui-settings: %s\n", g_status);
   }
   ctui_wm_xkb_free(&g_xkb);
+  ctui_wm_keys_free(&g_keys);
+  ctui_wm_rules_free(&g_rules);
   return unsaved ? 1 : 0;
 }

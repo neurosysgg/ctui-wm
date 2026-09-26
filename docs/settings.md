@@ -99,6 +99,34 @@ window manager. Then ctui-files as the file manager and the file chooser,
 and the three agents (network passwords, Bluetooth pairing, polkit),
 which under KDE its own do.
 
+### Keys
+
+The window manager's key bindings (`"wm": {"keys"}`): its own defaults,
+then yours, each saying where it comes from. A default you rebound shows
+what it was; one you unbound says "nothing".
+
+| Key | Does |
+|---|---|
+| Enter, `e` | change what the key does: type an action (`spawn foot`, `zone main`, `media next`; the dialog lists them all); empty = nothing |
+| `a` | a new key: type it as `mod+mod+key` (`super+t`, `ctrl+alt+delete`); one bound already opens that one |
+| `d`, Delete | unbind: a default is kept as `""` (nothing), one of yours goes |
+| `r` | back to the default (your line goes) |
+
+A binding set back to exactly the default's action removes your line
+instead of repeating the default. The terminal can't see the Super key
+alone, so keys are typed, not pressed.
+
+### Window rules
+
+The per-app rules (`"wm": {"rules"}`): what each app id (a glob: `*`,
+`?`, `[...]`) gets: a frame always or never, opening floating or tiled,
+filling a zone (by name, of the screen it opens on), opening on a
+monitor. Enter (or a click) edits one in a box, `a` adds one, `d` deletes
+one (asked first), `[` and `]` move it up and down: the first rule that
+says a thing wins it, so a catch-all `"*"` goes last. The list is
+written back whole: comments between the rules go (the rest of the file
+stays as it was).
+
 ### Popups
 
 The frame around every popup (on or off, its colour, rounded corners),
@@ -126,7 +154,7 @@ powerdevil does this instead.
 
 ## Not yet
 
-Keys, window rules, screens and zones and the widgets in a zone, displays, sound, network, Bluetooth, the
+Screens and zones and the widgets in a zone, displays, sound, network, Bluetooth, the
 system's (power profile, default apps, autostart, date and time) and
 appearance come in the next steps. Meanwhile: the config by hand
 ([the config](config.md)), and `nmtui`, `wiremix` or `pavucontrol`,
