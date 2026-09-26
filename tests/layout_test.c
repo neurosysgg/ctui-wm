@@ -168,6 +168,15 @@ int main(void) {
   ctui_wm_json_free(msg);
   free(b.s);
 
+  /* one zone twice (a hub message, or a config key given twice) would be
+     two edits over one value: refused, not written over each other */
+  CTUI_WM_LZONE twice[2] = {z[main], z[main]};
+  twice[0].w -= 20, twice[1].w -= 40;
+  CTUI_TEST_ASSERT(ctui_wm_layout_rewrite(CONFIG, "DP-1", twice, 2, 2560, 1440,
+                                          err, sizeof err) == NULL &&
+                       strstr(err, "twice"),
+                   "a zone given twice is an error: %s", err);
+
   CTUI_TEST_ASSERT(ctui_wm_layout_rewrite(CONFIG, "HDMI-A-1", z, n, 2560,
                                           1440, err, sizeof err) == NULL &&
                        strstr(err, "HDMI-A-1"),

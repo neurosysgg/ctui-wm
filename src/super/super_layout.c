@@ -218,7 +218,11 @@ static void layout_set(SUPER *sv, const CTUI_WM_JSON *msg) {
     const CTUI_WM_JSON *v = &zs->items[i];
     const char *name = ctui_wm_json_str(ctui_wm_json_get(v, "name"), "");
     const CHILD *c = ctui_wm_super_find_child(sv, screen, name);
-    if (!c || c->cfg->backdrop) {
+    int seen = 0;
+    for (int j = 0; j < n && !seen; j++) {
+      seen = strcmp(zones[j].name, name) == 0;
+    }
+    if (!c || c->cfg->backdrop || seen) {
       continue;
     }
     CTUI_WM_LZONE *z = &zones[n++];

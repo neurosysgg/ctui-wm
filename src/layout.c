@@ -365,6 +365,15 @@ char *ctui_wm_layout_rewrite(const char *text, const char *screen,
   }
   for (int i = 0; rc == 0 && i < n; i++) {
     const CTUI_WM_LZONE *z = &zones[i];
+    for (int j = 0; j < i; j++) {
+      if (strcmp(zones[j].name, z->name) == 0) {
+        snprintf(err, err_cap, "zone \"%s/%s\" given twice", screen, z->name);
+        rc = -1;
+      }
+    }
+    if (rc != 0) {
+      break;
+    }
     const CTUI_WM_JSON *rect =
         ctui_wm_json_get(ctui_wm_json_get(zs, z->name), "rect");
     if (!rect) {
@@ -408,6 +417,11 @@ char *ctui_wm_layout_rewrite(const char *text, const char *screen,
   qsort(edits, (size_t)count, sizeof(*edits), edit_cmp);
   size_t tail = strlen(text), total = tail;
   for (int i = 0; i < count; i++) {
+    if (edits[i].end > (i ? edits[i - 1].start : tail)) {
+      snprintf(err, err_cap, "two changes to one value");
+      free(edits);
+      return NULL;
+    }
     total = total - (edits[i].end - edits[i].start) + strlen(edits[i].text);
   }
   char *res = malloc(total + 1);
