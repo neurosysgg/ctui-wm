@@ -119,6 +119,33 @@ static void test_popup_screen(void) {
   ctui_wm_config_free(cfg);
 }
 
+/* names go into socket and state paths; a size into margins */
+static void test_names(void) {
+  static const char *const bad[][2] = {
+      {"DP-1", "../../x"}, {"..", "a"}, {"DP-1", ".hidden"},
+      {"a/b", "main"},     {"DP-1", ""},
+  };
+  char err[512], text[1024];
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+    snprintf(text, sizeof text,
+             "{\"screens\": {\"%s\": {\"zones\": {\"%s\": {\"rect\": "
+             "{\"x\": 0, \"y\": 0, \"w\": 10, \"h\": 10}, \"content\": "
+             "{\"widget\": \"clock\"}}}}}}",
+             bad[i][0], bad[i][1]);
+    CTUI_WM_CONFIG *cfg = load(text, err, sizeof err);
+    CTUI_TEST_ASSERT(!cfg && strstr(err, "without \"/\""),
+                     "\"%s\"/\"%s\" isn't a name for a file: %s", bad[i][0],
+                     bad[i][1], err);
+    ctui_wm_config_free(cfg);
+  }
+  CTUI_WM_CONFIG *cfg =
+      load("{\"screens\": {\"DP-1\": {\"size\": \"0x-5\", \"zones\": {}}}}",
+           err, sizeof err);
+  CTUI_TEST_ASSERT(!cfg && strstr(err, "\"size\" must look like"),
+                   "a size of 0 or less is an error: %s", err);
+  ctui_wm_config_free(cfg);
+}
+
 static void test_content_nth(void) {
   CTUI_WM_JSON *v = parse(
       "{\"widget\": \"row\", \"children\": [{\"widget\": \"clock\"}, "
@@ -182,6 +209,7 @@ int main(void) {
   test_build();
   test_plugin_widget();
   test_popup_screen();
+  test_names();
   test_content_nth();
   ctui_log_shutdown();
   return ctui_test_summary();

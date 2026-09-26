@@ -617,6 +617,21 @@ CTUI_WM_CONFIG *ctui_wm_config_load(const char *path, char *err,
   return cfg;
 }
 
+/* whether a screen or zone name can go into file names (sockets, state
+ * dirs "<screen>.<zone>"): not empty, no "/", no leading ".", no control
+ * bytes */
+static int good_name(const char *n) {
+  if (!n[0] || n[0] == '.') {
+    return 0;
+  }
+  for (const unsigned char *p = (const unsigned char *)n; *p; p++) {
+    if (*p == '/' || *p < 0x20 || *p == 0x7f) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
 CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
                                      char *err, size_t err_cap) {
   char perr[256];
@@ -641,9 +656,18 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     CTUI_WM_SCREEN *scr = &cfg->screens[s];
     const CTUI_WM_JSON *sv = &screens->items[s];
     scr->name = screens->keys[s];
+    if (!good_name(scr->name)) {
+      snprintf(err, err_cap,
+               "%s: screen \"%s\": an output name, without \"/\" or a "
+               "leading \".\"",
+               path, scr->name);
+      ctui_wm_config_free(cfg);
+      return NULL;
+    }
 
     const char *size = ctui_wm_json_str(ctui_wm_json_get(sv, "size"), NULL);
-    if (size && sscanf(size, "%dx%d", &scr->width, &scr->height) != 2) {
+    if (size && (sscanf(size, "%dx%d", &scr->width, &scr->height) != 2 ||
+                 scr->width <= 0 || scr->height <= 0)) {
       snprintf(err, err_cap, "%s: \"size\" must look like \"2560x1440\"",
                scr->name);
       ctui_wm_config_free(cfg);
@@ -659,6 +683,14 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     scr->zones = calloc((size_t)zones->count, sizeof(*scr->zones));
     scr->zone_count = zones->count;
     for (int z = 0; z < zones->count; z++) {
+      if (!good_name(zones->keys[z])) {
+        snprintf(err, err_cap,
+                 "%s: zone \"%s\": a name without \"/\" or a leading "
+                 "\".\"",
+                 scr->name, zones->keys[z]);
+        ctui_wm_config_free(cfg);
+        return NULL;
+      }
       if (load_zone(&scr->zones[z], scr->name, zones->keys[z],
                     &zones->items[z], err, err_cap)) {
         ctui_wm_config_free(cfg);
