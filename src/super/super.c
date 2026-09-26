@@ -516,7 +516,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     ctui_wm_super_wm_upgrade(&sv);
   }
 
-  int running = 1;
+  int running = 1, failed = 0;
   long watchdog_at = 0;
   while (running) {
     long now = ctui_wm_super_now_ms();
@@ -798,11 +798,19 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       sv.lights->dispatch(sv.lights, &pfds[lights_at], ctui_wm_super_now_ms());
     }
     now = ctui_wm_super_now_ms();
-    if (outputs_at >= 0 &&
-        ctui_wm_outputs_watch_dispatch(sv.outputs, &pfds[outputs_at])) {
+    int outputs = outputs_at >= 0 ? ctui_wm_outputs_watch_dispatch(
+                                         sv.outputs, &pfds[outputs_at])
+                                   : 0;
+    if (outputs > 0) {
       /* a monitor plugged in or out, or resized: the compositor sends
        * that in bursts, so wait for it to settle */
       sv.outputs_reload_at = now + 1000;
+    } else if (outputs < 0) {
+      /* no zone can draw or come back without it: stop, as a failure, so
+       * systemd starts us again (a few times) should it return */
+      ctui_log(E_ERR, "[CTUI_WM:SUPER] - the compositor is gone, stopping\n");
+      running = 0;
+      failed = 1;
     }
     if (running && sv.outputs_reload_at && now >= sv.outputs_reload_at) {
       sv.outputs_reload_at = 0;
@@ -903,7 +911,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   ctui_wm_config_free(sv.cfg);
   close(sfd);
   ctui_log_shutdown();
-  return 0;
+  return failed ? 1 : 0;
 }
 
 int ctui_wm_super_check(const char *config_path) {

@@ -38,6 +38,7 @@ struct CTUI_WM_OUTPUTS_WATCH {
   OUT outs[CTUI_WM_MAX_WL_OUTPUTS];
   int count;
   int reading;         /* between prepare_read and read/cancel */
+  int lost; /* the connection broke: nothing more to read */
   char reported[2048]; /* the outputs as last reported, as text */
 };
 
@@ -409,7 +410,7 @@ CTUI_WM_OUTPUTS_WATCH *ctui_wm_outputs_watch_open(void) {
 
 int ctui_wm_outputs_watch_prepare(CTUI_WM_OUTPUTS_WATCH *w,
                                   struct pollfd *pfd) {
-  if (!w || !w->display) {
+  if (!w || !w->display || w->lost) {
     return 0;
   }
   while (wl_display_prepare_read(w->display) != 0) {
@@ -435,10 +436,12 @@ int ctui_wm_outputs_watch_dispatch(CTUI_WM_OUTPUTS_WATCH *w,
     ok = wl_display_dispatch_pending(w->display) >= 0;
   }
   if (!ok) {
-    /* the compositor is gone: so is the session, nothing to watch */
+    /* the compositor is gone: so is the session, nothing to watch (and
+     * its fd would stay readable, a busy loop) */
     ctui_logf(E_ERR, "[CTUI_WM:OUTPUTS] - lost the compositor: %s\n",
               strerror(wl_display_get_error(w->display)));
-    return 0;
+    w->lost = 1;
+    return -1;
   }
   char now[sizeof w->reported];
   describe(w, now, sizeof now);

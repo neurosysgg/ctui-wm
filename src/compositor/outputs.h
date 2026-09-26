@@ -32,7 +32,9 @@ CTUI_WM_OUTPUTS_WATCH *ctui_wm_outputs_watch_open(void);
 void ctui_wm_outputs_watch_close(CTUI_WM_OUTPUTS_WATCH *w);
 /* the main loop's side: one pollfd (0 if the connection is gone), then
  * handling it. dispatch returns 1 when the outputs (names, sizes, scales)
- * differ from what it last reported -- not for the ones there at open */
+ * differ from what it last reported -- not for the ones there at open --,
+ * and -1 (logged) once when the compositor has gone away; after that
+ * prepare hands out no pollfd */
 int ctui_wm_outputs_watch_prepare(CTUI_WM_OUTPUTS_WATCH *w,
                                   struct pollfd *pfd);
 int ctui_wm_outputs_watch_dispatch(CTUI_WM_OUTPUTS_WATCH *w,
