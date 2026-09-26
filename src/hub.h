@@ -16,7 +16,8 @@
  * Lines are ASCII-only JSON (ctui_wm_json_quote()), so a newline never
  * occurs inside a message. */
 
-#define CTUI_WM_HUB_MAX_CLIENTS 32
+/* every hub widget, popup and the wm holds one: the live config uses ~25 */
+#define CTUI_WM_HUB_MAX_CLIENTS 128
 
 typedef struct CTUI_WM_HUB CTUI_WM_HUB;
 

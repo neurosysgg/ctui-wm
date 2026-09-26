@@ -57,7 +57,7 @@ CTUI_WM_HUB *ctui_wm_hub_open(const char *path, CTUI_WM_HUB_FN fn,
   int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
   unlink(path);
   if (fd < 0 || bind(fd, (struct sockaddr *)&addr, sizeof addr) != 0 ||
-      listen(fd, 8) != 0) {
+      listen(fd, SOMAXCONN) != 0) {
     ctui_logf(E_ERR, "[CTUI_WM:HUB] - can't listen on %s: %s\n", path,
               strerror(errno));
     if (fd >= 0) {

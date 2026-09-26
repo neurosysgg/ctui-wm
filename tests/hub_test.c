@@ -11,6 +11,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,6 +56,41 @@ static void test_runtime_dir(void) {
                    "without it: a /tmp dir per user (%s)", want);
 }
 
+/* M6: every hub widget of a zone holds its own connection, and the
+ * user's config alone has ~25 of them; the old cap of 32 left a popup or
+ * two refused */
+static void test_many_clients(const char *path) {
+  enum { N = 40 };
+  CTUI_WM_HUB *hub = ctui_wm_hub_open(path, on_msg, NULL);
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  snprintf(addr.sun_path, sizeof addr.sun_path, "%s", path);
+  int fds[N];
+  for (int i = 0, round = 0; round < 400 && ctui_wm_hub_count(hub, "w") < N;
+       round++) {
+    /* one at a time, the hub taking each: a blocking connect() past the
+     * backlog would wait on the hub forever */
+    if (i < N) {
+      fds[i] = socket(AF_UNIX, SOCK_STREAM, 0);
+      if (connect(fds[i], (struct sockaddr *)&addr, sizeof addr) == 0) {
+        (void)!write(fds[i], "{\"hello\":\"w\"}\n", 14);
+      }
+      i++;
+    }
+    struct pollfd pfds[CTUI_WM_HUB_MAX_CLIENTS + 1];
+    int n = ctui_wm_hub_prepare(hub, pfds, CTUI_WM_HUB_MAX_CLIENTS + 1);
+    if (poll(pfds, (nfds_t)n, 20) > 0) {
+      ctui_wm_hub_dispatch(hub, pfds, n);
+    }
+  }
+  CTUI_TEST_ASSERT(ctui_wm_hub_count(hub, "w") == N,
+                   "%d clients at once are all taken (%d)", N,
+                   ctui_wm_hub_count(hub, "w"));
+  for (int i = 0; i < N; i++) {
+    close(fds[i]);
+  }
+  ctui_wm_hub_close(hub);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   test_runtime_dir();
@@ -83,6 +119,8 @@ int main(void) {
   CTUI_TEST_ASSERT(hub && ctui_wm_hub_alive(path),
                    "a new hub replaces the stale file");
   ctui_wm_hub_close(hub);
+
+  test_many_clients(path);
 
   unlink(path);
   rmdir(dir);
