@@ -507,6 +507,12 @@ void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
   const CTUI_WM_APP *app =
       launcher ? ctui_wm_apps_find(&sv->launcher.apps, id)
                : ctui_wm_apps_owner(&sv->launcher.apps, win->app, win->cls);
+  if (!app && !win) {
+    /* a pinned app whose desktop file is gone (uninstalled, renamed by
+     * an update) since the tasks row was drawn */
+    ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - no app \"%s\" for a menu\n", id);
+    return;
+  }
   snprintf(sv->task_menu.app, sizeof sv->task_menu.app, "%s",
            app ? app->id : "");
   snprintf(sv->task_menu.window, sizeof sv->task_menu.window, "%s",
