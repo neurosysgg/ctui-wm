@@ -5,6 +5,7 @@
  * job in a child (ops.h) with a progress box. See docs/files.md. */
 #define _GNU_SOURCE
 
+#include "chooser.h"
 #include "dir.h"
 #include "ops.h"
 #include "places.h"
@@ -12,6 +13,7 @@
 
 #include "app/appshell.h"
 #include "compositor/wlsel.h"
+#include "hubconn.h"
 
 #include "ctui.h"
 #include "widgets/dialog.h"
@@ -26,13 +28,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/inotify.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #define RELOAD_MS 150 /* a burst of changes, read once */
 #define JOB_BOX_MS 300 /* a job's progress box, once it's taken this long */
 #define PASTE_MS 1000  /* the clipboard's owner has this long to answer */
 
-enum { FOCUS_TABLE, FOCUS_PREVIEW, FOCUS_PLACES, FOCUS_FILTER };
+enum { FOCUS_TABLE, FOCUS_PREVIEW, FOCUS_PLACES, FOCUS_FILTER, FOCUS_NAME };
 
 static CTUI_WM_APPSHELL g_sh;
 static CTUI_APP g_app;
@@ -73,7 +76,15 @@ static unsigned char *g_marks;
 
 /* the dialog: one at a time, for a new folder, a rename, a confirm, a
  * job's progress or its conflict */
-enum { DLG_NONE, DLG_MKDIR, DLG_RENAME, DLG_DELETE, DLG_PROGRESS, DLG_CONFLICT };
+enum {
+  DLG_NONE,
+  DLG_MKDIR,
+  DLG_RENAME,
+  DLG_DELETE,
+  DLG_PROGRESS,
+  DLG_CONFLICT,
+  DLG_REPLACE, /* a chooser's save onto an existing file */
+};
 static CTUI_DIALOG g_dlg = {.progress = -1};
 static int g_dlg_mode;
 static char g_dlg_text[768];
@@ -89,6 +100,25 @@ static int g_job_cut;    /* it pastes a cut: the clipboard empties after */
 static int g_job_cut_wl; /* ... and that cut came from the clipboard */
 static int g_quit_armed; /* q during a job: once more stops it */
 static char g_trash[PATH_MAX];
+
+/* chooser mode (--chooser=MODE, chooser.h): what's being chosen, for
+ * which of the supervisor's requests, the portal's filters, a save's name
+ * and the footer's buttons */
+#define CHOOSER_FILTERS 16
+static int g_choose;
+static unsigned g_choose_id;
+static const char *g_choose_title, *g_choose_accept;
+static CTUI_WM_FILES_FILTER g_filters[CHOOSER_FILTERS];
+static int g_nfilters, g_cur_filter = -1;
+static char g_save_name[NAME_MAX + 1];
+static CTUI_ENTRY g_save_entry = {.buf = g_save_name,
+                                  .cap = sizeof g_save_name,
+                                  .placeholder = "name"};
+static char g_replace_path[PATH_MAX];
+static CTUI_WM_HUBCONN g_choose_conn = {.fd = -1}; /* unstarted */
+static char **g_picked; /* for stdout when there's no supervisor */
+static int g_npicked;
+static int g_accept_x = -1, g_cancel_x = -1, g_buttons_w; /* clicks */
 
 /* the last copy/cut, for pasting when the clipboard couldn't take it (no
  * Wayland: a TTY, ssh) */
@@ -192,7 +222,9 @@ static void watch_dir(void) {
 /* reads path; the selection on select (a name) if given and there, else
  * the first row. 0, or -1 (the directory shown stays as it was) */
 static int go(const char *path, const char *select) {
-  CTUI_WM_FILES_DIR next = {.hidden = g_dir.hidden,
+  CTUI_WM_FILES_DIR next = {.keep = g_dir.keep,
+                            .keep_ctx = g_dir.keep_ctx,
+                            .hidden = g_dir.hidden,
                             .sort = g_dir.sort,
                             .desc = g_dir.desc};
   if (ctui_wm_files_load(&next, path) != 0) {
@@ -415,6 +447,7 @@ static void clip_set(int op) {
 }
 
 static void job_begin(int kind, char **paths, int n, const char *dest);
+static void choose_finish(char **paths, int n);
 
 /* paste into this directory: the clipboard's files (nautilus', dolphin's,
  * ours), else our own last copy when the clipboard couldn't take it */
@@ -706,6 +739,12 @@ static void dialog_done(int pick) {
       job_begin(CTUI_WM_FILES_JOB_DELETE, paths, n, NULL);
     }
     break;
+  case DLG_REPLACE:
+    if (pick == 0) {
+      char *one[] = {g_replace_path};
+      choose_finish(one, 1);
+    }
+    break;
   case DLG_PROGRESS:
     ctui_wm_files_job_cancel(&g_job);
     status("%s: cancelling...", job_verb(g_job.kind, 0));
@@ -740,6 +779,142 @@ static void dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (g_dlg.open) {
     ctui_dialog_render(self, comp);
   }
+}
+
+/* --- chooser mode --- */
+
+static int choosing_dir(void) {
+  return g_choose == CTUI_WM_FILES_CHOOSE_DIR ||
+         g_choose == CTUI_WM_FILES_CHOOSE_SAVE_FILES;
+}
+
+/* the view's file filter: a folder chooser shows folders only */
+static int keep_file(const CTUI_WM_FILE *f, void *ctx) {
+  (void)ctx;
+  if (choosing_dir()) {
+    return 0;
+  }
+  return g_cur_filter < 0 ||
+         ctui_wm_files_filter_match(&g_filters[g_cur_filter], f->name);
+}
+
+static const char *accept_label(void) {
+  if (g_choose_accept && g_choose_accept[0]) {
+    return g_choose_accept;
+  }
+  return g_choose == CTUI_WM_FILES_CHOOSE_SAVE        ? "Save"
+         : g_choose == CTUI_WM_FILES_CHOOSE_SAVE_FILES ? "Save here"
+         : g_choose == CTUI_WM_FILES_CHOOSE_DIR        ? "Select"
+                                                       : "Open";
+}
+
+/* the answer: to the supervisor, or kept for stdout; then quit */
+static void choose_finish(char **paths, int n) {
+  char *msg = ctui_wm_files_choose_msg(g_choose_id, paths, n);
+  if (!g_choose_id || !ctui_wm_hubconn_connected(&g_choose_conn) ||
+      ctui_wm_hubconn_send(&g_choose_conn, msg) != 0) {
+    for (int i = 0; i < n; i++) {
+      g_picked = realloc(g_picked, sizeof *g_picked * (size_t)(g_npicked + 1));
+      g_picked[g_npicked++] = strdup(paths[i]);
+    }
+  }
+  free(msg);
+  ctui_app_quit();
+}
+
+/* quitting: a chooser that quits has chosen nothing */
+static void quit_app(void) {
+  if (g_choose) {
+    choose_finish(NULL, 0);
+    return;
+  }
+  ctui_app_quit();
+}
+
+static void choose_filter_next(void) {
+  if (!g_nfilters) {
+    return;
+  }
+  g_cur_filter = g_cur_filter + 1 >= g_nfilters ? -1 : g_cur_filter + 1;
+  review();
+  status("showing %s", g_cur_filter < 0 ? "all files"
+                                        : g_filters[g_cur_filter].name);
+}
+
+/* the accept button, ctrl+s, F10, or Enter on a file */
+static void choose_accept(void) {
+  char path[PATH_MAX];
+  CTUI_WM_FILE *sel = selected();
+  switch (g_choose) {
+  case CTUI_WM_FILES_CHOOSE_DIR:
+  case CTUI_WM_FILES_CHOOSE_SAVE_FILES: {
+    char *one[] = {g_dir.path};
+    choose_finish(one, 1);
+    return;
+  }
+  case CTUI_WM_FILES_CHOOSE_SAVE: {
+    if (!g_save_name[0]) {
+      g_focus = FOCUS_NAME;
+      status("type a name");
+      return;
+    }
+    if (ctui_wm_files_name_check(g_save_name) != 0 ||
+        ctui_wm_files_join(&g_dir, g_save_name, path, sizeof path) != 0) {
+      status("\xe2\x80\x9c%s\xe2\x80\x9d can't be a file's name", g_save_name);
+      return;
+    }
+    struct stat st;
+    if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
+      go(path, NULL);
+      ctui_entry_clear(&g_save_entry);
+      return;
+    }
+    if (lstat(path, &st) == 0) {
+      snprintf(g_replace_path, sizeof g_replace_path, "%s", path);
+      snprintf(g_dlg_text, sizeof g_dlg_text,
+               "\xe2\x80\x9c%s\xe2\x80\x9d is already there. Replace it?",
+               g_save_name);
+      dialog_open(DLG_REPLACE, "Replace?", NULL, 1, "Replace", "Cancel",
+                  NULL);
+      return;
+    }
+    char *one[] = {path};
+    choose_finish(one, 1);
+    return;
+  }
+  default:
+    break;
+  }
+  /* open: the marked files (several allowed), else the selection */
+  int n;
+  char **paths = targets(&n);
+  int files = 0;
+  for (int i = 0; i < n; i++) {
+    struct stat st;
+    if (stat(paths[i], &st) == 0 && !S_ISDIR(st.st_mode)) {
+      paths[files++] = paths[i];
+    } else {
+      free(paths[i]);
+    }
+  }
+  if (!files && sel && sel->is_dir) {
+    open_selected(); /* a folder: into it */
+  } else if (!files) {
+    status("pick a file");
+  } else if (files > 1 && g_choose != CTUI_WM_FILES_CHOOSE_OPEN_MULTI) {
+    status("one file only");
+  } else {
+    choose_finish(paths, files);
+  }
+  paths_free(paths, files);
+}
+
+static int on_choose_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
+  (void)conn;
+  if (msg && ctui_wm_json_get(msg, "close")) {
+    ctui_app_quit(); /* the app gave up: no answer wanted */
+  }
+  return 0;
 }
 
 /* --- drawing --- */
@@ -820,16 +995,26 @@ static void header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   } else {
     snprintf(path, sizeof path, "%s", g_dir.path);
   }
+  if (g_choose && g_choose_title && g_choose_title[0]) {
+    char both[PATH_MAX + 256];
+    snprintf(both, sizeof both, "%s \xc2\xb7 %s", g_choose_title, path);
+    snprintf(path, sizeof path, "%.*s", (int)sizeof path - 1, both);
+  }
   int hidden = 0;
   for (int i = 0; i < g_dir.all_count; i++) {
     hidden += g_dir.all[i].name[0] == '.';
   }
   char right[160];
   int marked = ctui_wm_files_marked(&g_dir);
-  if (marked) {
-    snprintf(right, sizeof right, "%d marked \xc2\xb7 ", marked);
+  if (g_nfilters) {
+    snprintf(right, sizeof right, "%s (f) \xc2\xb7 ",
+             g_cur_filter < 0 ? "All files" : g_filters[g_cur_filter].name);
   } else {
     right[0] = '\0';
+  }
+  if (marked) {
+    size_t l = strlen(right);
+    snprintf(right + l, sizeof right - l, "%d marked \xc2\xb7 ", marked);
   }
   size_t rl = strlen(right);
   if (g_dir.filter[0]) {
@@ -911,8 +1096,52 @@ static void text_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
+/* a chooser's footer: [a save's name], the hints or the status, and the
+ * accept/cancel buttons on the right */
+static void chooser_footer(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  char accept[64];
+  snprintf(accept, sizeof accept, "[ %s ]", accept_label());
+  const char *cancel = "[ Cancel ]";
+  int aw = ctui_utf8_width(accept), cw = ctui_utf8_width(cancel);
+  g_buttons_w = aw + cw + 3;
+  g_cancel_x = self->w - cw - 1;
+  g_accept_x = g_cancel_x - aw - 2;
+  ctui_widget_puts(self, comp, 0, g_accept_x, accept, st->title_fg, st->bg);
+  ctui_widget_puts(self, comp, 0, g_cancel_x, cancel, st->dim_fg, st->bg);
+  int x = 1, room = g_accept_x - 2;
+  if (g_choose == CTUI_WM_FILES_CHOOSE_SAVE) {
+    ctui_widget_puts(self, comp, 0, x, "name:", st->title_fg, st->bg);
+    int ew = room / 2 > 12 ? room / 2 : 12;
+    ctui_entry_draw(self, comp, 0, x + 6, ew, &g_save_entry,
+                    g_focus == FOCUS_NAME);
+    x += ew + 8;
+  }
+  const char *hint =
+      g_status[0] ? g_status
+      : g_choose == CTUI_WM_FILES_CHOOSE_SAVE
+          ? "enter save \xc2\xb7 tab list \xc2\xb7 n folder \xc2\xb7 "
+            "esc cancel"
+      : choosing_dir()
+          ? "enter into \xc2\xb7 ctrl+s this folder \xc2\xb7 n folder "
+            "\xc2\xb7 esc cancel"
+      : g_choose == CTUI_WM_FILES_CHOOSE_OPEN_MULTI
+          ? "enter pick \xc2\xb7 space mark \xc2\xb7 ctrl+s the marked "
+            "\xc2\xb7 f filter \xc2\xb7 esc cancel"
+          : "enter pick \xc2\xb7 / search \xc2\xb7 f filter \xc2\xb7 . "
+            "hidden \xc2\xb7 esc cancel";
+  if (room - x > 4) {
+    ctui_widget_puts_cut(self, comp, 0, x, hint, room - x,
+                         g_status[0] ? st->fg : st->dim_fg, st->bg);
+  }
+}
+
 static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
+  if (g_choose && g_focus != FOCUS_FILTER && !g_dir.filter[0]) {
+    chooser_footer(self, comp);
+    return;
+  }
   if (g_focus == FOCUS_FILTER || g_dir.filter[0]) {
     ctui_widget_puts(self, comp, 0, 1, "/", st->title_fg, st->bg);
     ctui_entry_draw(self, comp, 0, 3, self->w / 2, &g_filter,
@@ -1002,6 +1231,33 @@ static int filter_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
 
 static int table_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   uint32_t ch = kp->type == CTUI_KEY_CHAR ? kp->ch : 0;
+  if (g_choose) {
+    /* a chooser picks; it doesn't copy, move or delete */
+    if (ch == 0x13 || kp->type == CTUI_KEY_F10) { /* ctrl+s */
+      choose_accept();
+      return 1;
+    }
+    if (ch == 'f') {
+      choose_filter_next();
+      return 1;
+    }
+    if ((ch && strchr("yxpdDre\x03\x18\x16", (int)ch)) ||
+        kp->type == CTUI_KEY_DELETE || kp->type == CTUI_KEY_F2) {
+      return 1;
+    }
+    CTUI_WM_FILE *f = selected();
+    if (f && !f->is_dir &&
+        (kp->type == CTUI_KEY_ENTER || kp->type == CTUI_KEY_RIGHT ||
+         ch == 'l')) {
+      if (g_choose == CTUI_WM_FILES_CHOOSE_SAVE) {
+        ctui_entry_set(&g_save_entry, f->name);
+      }
+      if (!choosing_dir()) {
+        choose_accept();
+      }
+      return 1;
+    }
+  }
   if (kp->type == CTUI_KEY_RIGHT || ch == 'l') {
     open_selected();
     return 1;
@@ -1135,20 +1391,41 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       ctui_wm_files_job_cancel(&g_job);
       return 1; /* quits once the job's child is done (job_end) */
     }
-    ctui_app_quit();
+    quit_app();
     return 0;
   }
   g_quit_armed = 0;
   if (g_focus == FOCUS_FILTER) {
     return filter_key(kp);
   }
+  if (g_focus == FOCUS_NAME) {
+    if (kp->type == CTUI_KEY_ENTER) {
+      choose_accept();
+      return 1;
+    }
+    if (kp->type == CTUI_KEY_ESC) {
+      quit_app();
+      return 0;
+    }
+    if (kp->type == CTUI_KEY_UP || kp->type == CTUI_KEY_DOWN ||
+        kp->type == CTUI_KEY_TAB || kp->type == CTUI_KEY_BACKTAB) {
+      g_focus = FOCUS_TABLE;
+      return 1;
+    }
+    if (kp->type == CTUI_KEY_CHAR && kp->ch == 0x13) {
+      choose_accept();
+      return 1;
+    }
+    return ctui_entry_key(&g_save_entry, kp);
+  }
   if (kp->type == CTUI_KEY_TAB || kp->type == CTUI_KEY_BACKTAB) {
-    int order[] = {FOCUS_TABLE, FOCUS_PREVIEW, FOCUS_PLACES};
+    int order[] = {FOCUS_TABLE, FOCUS_PREVIEW, FOCUS_PLACES, FOCUS_NAME};
     int n = 0, at = 0;
-    int shown[3];
-    for (int i = 0; i < 3; i++) {
+    int shown[4];
+    for (int i = 0; i < 4; i++) {
       if ((order[i] == FOCUS_PREVIEW && !g_pv_w) ||
-          (order[i] == FOCUS_PLACES && !g_side_w)) {
+          (order[i] == FOCUS_PLACES && !g_side_w) ||
+          (order[i] == FOCUS_NAME && g_choose != CTUI_WM_FILES_CHOOSE_SAVE)) {
         continue;
       }
       if (order[i] == g_focus) {
@@ -1173,8 +1450,8 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       g_focus = FOCUS_TABLE;
       return 1;
     }
-    if (ctui_wm_appshell_esc_quits(&g_sh)) {
-      ctui_app_quit();
+    if (g_choose || ctui_wm_appshell_esc_quits(&g_sh)) {
+      quit_app();
     }
     return 0;
   }
@@ -1208,6 +1485,18 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 1;
   }
   int press = m->action == CTUI_MOUSE_PRESS;
+  if (g_choose && press && m->button == 0 && in(&g_status_w, m) &&
+      !g_dir.filter[0]) {
+    int col = m->col - g_status_w.x;
+    if (g_accept_x >= 0 && col >= g_accept_x && col < g_cancel_x - 1) {
+      choose_accept();
+    } else if (g_cancel_x >= 0 && col >= g_cancel_x) {
+      quit_app();
+    } else if (g_choose == CTUI_WM_FILES_CHOOSE_SAVE && col < g_accept_x) {
+      g_focus = FOCUS_NAME;
+    }
+    return 1;
+  }
   if (in(&g_side_w_, m)) {
     int row = g_side.scroll + m->row - g_side_w_.y;
     ctui_tabs_mouse(&g_side, &g_side_w_, m);
@@ -1264,10 +1553,13 @@ static void places_load(void) {
 }
 
 static void usage(FILE *f) {
-  fprintf(f, "usage: ctui-files [--popup] [--config=PATH] [DIRECTORY]\n"
+  fprintf(f, "usage: ctui-files [--popup] [--config=PATH] [DIRECTORY|FILE]\n"
+             "       ctui-files --chooser=open|open-multiple|dir|save|save-files"
+             "\n                  [--title=T] [--accept=L] [--name=N] "
+             "[--filter=SPEC]... [DIR]\n"
              "A file manager: the directory (default: the current one) as a "
-             "table,\na preview of the selection, places on the left. "
-             "See docs/files.md.\n");
+             "table,\na preview of the selection, places on the left; a "
+             "FILE opens its folder\nwith it selected. See docs/files.md.\n");
 }
 
 int main(int argc, char **argv) {
@@ -1278,13 +1570,63 @@ int main(int argc, char **argv) {
     usage(stdout);
     return 0;
   }
-  if (argc > 2 || (argc == 2 && argv[1][0] == '-' && strcmp(argv[1], "-"))) {
-    usage(stderr);
-    return 2;
+  /* chooser flags (the supervisor's), then at most one place to start */
+  const char *where = NULL, *name = NULL;
+  int flags = 1, filter_index = -1;
+  for (int i = 1; i < argc; i++) {
+    const char *a = argv[i];
+    if (flags && !strcmp(a, "--")) {
+      flags = 0;
+    } else if (flags && !strncmp(a, "--chooser=", 10)) {
+      g_choose = ctui_wm_files_choose_mode(a + 10);
+      if (!g_choose) {
+        usage(stderr);
+        return 2;
+      }
+    } else if (flags && !strncmp(a, "--chooser-id=", 13)) {
+      g_choose_id = (unsigned)strtoul(a + 13, NULL, 10);
+    } else if (flags && !strncmp(a, "--title=", 8)) {
+      g_choose_title = a + 8;
+    } else if (flags && !strncmp(a, "--accept=", 9)) {
+      g_choose_accept = a + 9;
+    } else if (flags && !strncmp(a, "--name=", 7)) {
+      name = a + 7;
+    } else if (flags && !strncmp(a, "--filter=", 9)) {
+      if (g_nfilters < CHOOSER_FILTERS &&
+          ctui_wm_files_filter_parse(&g_filters[g_nfilters], a + 9, NULL) ==
+              0) {
+        g_nfilters++;
+      }
+    } else if (flags && !strncmp(a, "--filter-index=", 15)) {
+      filter_index = atoi(a + 15);
+    } else if ((flags && a[0] == '-' && strcmp(a, "-")) || where) {
+      usage(stderr);
+      return 2;
+    } else {
+      where = a;
+    }
+  }
+  if (g_choose) {
+    g_cur_filter = filter_index >= 0 && filter_index < g_nfilters
+                       ? filter_index
+                   : g_nfilters ? 0
+                                : -1;
+    g_dir.keep = keep_file;
+    if (name) {
+      ctui_entry_set(&g_save_entry, name);
+      /* the cursor before the extension, like a rename */
+      const char *dot = strrchr(name, '.');
+      if (dot && dot != name) {
+        g_save_entry.cursor = (size_t)(dot - name);
+      }
+    }
+    if (g_choose == CTUI_WM_FILES_CHOOSE_SAVE) {
+      g_focus = FOCUS_NAME;
+    }
   }
   const char *home = getenv("HOME");
   snprintf(g_home, sizeof g_home, "%s", home && *home ? home : "/");
-  const char *start = argc == 2 ? argv[1] : ".";
+  const char *start = where ? where : ".";
 
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
   if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
@@ -1340,7 +1682,25 @@ int main(int argc, char **argv) {
   if (g_inotify >= 0) {
     ctui_io_watch(g_inotify, CTUI_IO_READ, &g_header_w, on_inotify);
   }
-  if (go(start, NULL) != 0 && go(g_home, NULL) != 0) {
+  if (g_choose && g_choose_id) {
+    static char role[32];
+    snprintf(role, sizeof role, "chooser:%u", g_choose_id);
+    g_choose_conn = (CTUI_WM_HUBCONN){.role = role,
+                                      .widget = &g_status_w,
+                                      .on_message = on_choose_message};
+    ctui_wm_hubconn_start(&g_choose_conn);
+  }
+  /* a file: its folder, with it selected ("show in folder") */
+  char dir[PATH_MAX], pick[NAME_MAX + 1] = "";
+  struct stat st;
+  snprintf(dir, sizeof dir, "%s", start);
+  if (stat(start, &st) == 0 && !S_ISDIR(st.st_mode) &&
+      ctui_wm_files_tidy(start, dir, sizeof dir) == 0) {
+    char *slash = strrchr(dir, '/');
+    snprintf(pick, sizeof pick, "%s", slash + 1);
+    slash[slash == dir ? 1 : 0] = '\0';
+  }
+  if (go(dir, pick[0] ? pick : NULL) != 0 && go(g_home, NULL) != 0) {
     go("/", NULL);
   }
 
@@ -1358,5 +1718,14 @@ int main(int argc, char **argv) {
   if (g_inotify >= 0) {
     close(g_inotify);
   }
-  return 0;
+  for (int i = 0; i < g_nfilters; i++) {
+    ctui_wm_files_filter_free(&g_filters[i]);
+  }
+  /* a chooser without a supervisor: the picks on stdout, a line each */
+  for (int i = 0; i < g_npicked; i++) {
+    printf("%s\n", g_picked[i]);
+  }
+  int picked = g_npicked > 0;
+  paths_free(g_picked, g_npicked);
+  return g_choose && !picked ? 1 : 0;
 }

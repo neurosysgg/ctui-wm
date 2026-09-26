@@ -213,6 +213,10 @@
   // mounts a drive's filesystems when it's plugged in (off: on KDE, kded6
   // can do that)
   "devices": {},
+  // ctui-files as the desktop's file manager (docs/files.md): "manager" =
+  // "show in folder" from browsers opens it in a tab; "chooser" = the file
+  // chooser portal's popup (needs FileChooser=ctui-wm in portals.conf)
+  // "files": { "manager": true, "chooser": true },
   // keep a clipboard history (klipper's job) for "clipboard" widgets and
   // the popup `ctui-wm clipboard` shows (Meta+V once plasmashell is gone:
   // ctui-wm takes over klipper's shortcut, whatever key it has): type to

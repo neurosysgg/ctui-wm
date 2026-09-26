@@ -872,6 +872,16 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
   cfg->devices_all = ctui_wm_json_bool(ctui_wm_json_get(devices, "all"), 0);
   cfg->devices_automount =
       ctui_wm_json_bool(ctui_wm_json_get(devices, "automount"), 0);
+  const CTUI_WM_JSON *files = ctui_wm_json_get(doc, "files");
+  if (files && files->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: \"files\" must be an object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+  cfg->files_manager =
+      ctui_wm_json_bool(ctui_wm_json_get(files, "manager"), 0);
+  cfg->files_chooser =
+      ctui_wm_json_bool(ctui_wm_json_get(files, "chooser"), 0);
   if (load_clipboard(&cfg->clipboard, ctui_wm_json_get(doc, "clipboard"), err,
                      err_cap)) {
     ctui_wm_config_free(cfg);

@@ -204,7 +204,8 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 
 # the binary and its plugins, the unit, the session switch, the wlroots session starter
 # (ctui-wm-start + its target), the manual (`ctui-wm docs`) and
-# its launcher entry, the built-in apps (ctui-NAME, contrib/ctui-NAME.desktop).
+# its launcher entry, the built-in apps (ctui-NAME, contrib/ctui-NAME.desktop),
+# the file chooser portal's backend file (inert until portals.conf picks it).
 # The config isn't touched (docs/getting-started.md).
 install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so \
 	plugins/shot.so $(APP_BINS)
@@ -221,6 +222,8 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 		$(UNIT_DIR)/ctui-wm-session.target
 	install -Dm644 contrib/ctui-wm-docs.desktop \
 		$(PREFIX)/share/applications/ctui-wm-docs.desktop
+	install -Dm644 contrib/ctui-wm.portal \
+		$(PREFIX)/share/xdg-desktop-portal/portals/ctui-wm.portal
 	for a in $(APP_BINS); do \
 		install -Dm755 $$a $(PREFIX)/bin/$$a && \
 		install -Dm644 contrib/$$a.desktop \

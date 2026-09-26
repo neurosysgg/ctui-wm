@@ -193,6 +193,10 @@ typedef struct {
   /* "automount": mount what's plugged in (off: KDE's kded does it, if
    * wanted) */
   int devices_automount;
+  /* a top-level "files" object: ctui-files as the desktop's file manager.
+   * "manager": own org.freedesktop.FileManager1 ("show in folder");
+   * "chooser": the file chooser portal backend (both off unless set) */
+  int files_manager, files_chooser;
   CTUI_WM_CLIPBOARD_CFG clipboard;
   CTUI_WM_IDLE_CFG idle;
   CTUI_WM_LOCK_CFG lock;

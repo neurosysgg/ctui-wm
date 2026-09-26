@@ -259,6 +259,9 @@ void ctui_wm_files_view(CTUI_WM_FILES_DIR *d) {
     if (d->filter[0] && !strcasestr(name, d->filter)) {
       continue;
     }
+    if (d->keep && !d->all[i].is_dir && !d->keep(&d->all[i], d->keep_ctx)) {
+      continue;
+    }
     d->shown[d->shown_count++] = i;
   }
   g_sorting = d;

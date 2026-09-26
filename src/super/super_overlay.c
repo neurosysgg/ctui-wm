@@ -75,6 +75,27 @@ static int overlay_launch(const SUPER *sv, const CHILD *host,
   return id > 0;
 }
 
+int ctui_wm_super_overlay_launch_argv(const SUPER *sv, const CHILD *host,
+                                      const char *const *args,
+                                      const char *cwd,
+                                      const char *window_class,
+                                      const char *const *panel) {
+  CTUI_WM_KITTY k = {0};
+  snprintf(k.path, sizeof k.path, "%s",
+           ctui_wm_super_child_socket(sv, host));
+  CTUI_WM_LAUNCH spec = {.type = "os-panel",
+                         .cwd = cwd,
+                         .args = args,
+                         .os_panel = panel,
+                         .os_window_class = window_class};
+  int id = ctui_wm_kitty_launch(&k, &spec);
+  ctui_logf(id > 0 ? E_INF : E_WRN,
+            "[CTUI_WM:SUPER] - %s launch in %s/%s: %s @ tick %d\n", args[0],
+            host->screen, host->zone, id > 0 ? "ok" : "failed",
+            ctui_tick_advance());
+  return id > 0;
+}
+
 int ctui_wm_super_overlay_launch_target(const SUPER *sv, const CHILD *host,
                                         const char *subcmd, const char *target,
                                         const char *window_class,

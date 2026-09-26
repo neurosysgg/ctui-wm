@@ -123,6 +123,7 @@ static const struct {
     {"window-menu", ctui_wm_super_window_menu},
     {"tab", ctui_wm_super_tab_command},
     {"app", ctui_wm_super_app_command},
+    {"chooser", ctui_wm_super_chooser_command},
     {"dismiss", ctui_wm_super_notify_command},
     {"hide", ctui_wm_super_notify_command},
     {"invoke", ctui_wm_super_notify_command},
@@ -156,6 +157,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       ctui_wm_super_prompt_gone(sv);
     } else if (strcmp(role, "switcher") == 0) {
       ctui_wm_super_switcher_gone(sv);
+    } else if (strncmp(role, "chooser:", 8) == 0) {
+      ctui_wm_super_chooser_gone(sv, role);
     } else if (strcmp(role, "menu") == 0 && sv->menu.open &&
                sv->menu_gen[client] == sv->menu.gen) {
       /* the popup showing this menu went away without closing it */
@@ -164,6 +167,9 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
     return;
   }
   if (ctui_wm_json_get(msg, "hello")) {
+    if (strncmp(role, "chooser:", 8) == 0) {
+      ctui_wm_super_chooser_hello(sv, role);
+    }
     if (strncmp(role, "layout:", 7) == 0) {
       ctui_wm_super_layout_hello(sv, client, role + 7);
     } else if (strncmp(role, "backdrop:", 9) == 0) {
@@ -238,6 +244,7 @@ static void apply_all(SUPER *sv) {
   ctui_wm_super_idle_apply(sv);
   ctui_wm_super_bluetooth_apply(sv);
   ctui_wm_super_devices_apply(sv);
+  ctui_wm_super_files_apply(sv);
   ctui_wm_super_clip_apply(sv);
   ctui_wm_super_launcher_apply(sv);
   ctui_wm_super_agents_apply(sv);
@@ -299,6 +306,7 @@ static void services_stop(SUPER *sv) {
     ctui_wm_bluetooth_free(&sv->bluetooth);
     sv->bluetooth_on = 0;
   }
+  ctui_wm_super_files_stop(sv);
   if (sv->devices_on) {
     ctui_wm_devices_free(&sv->devices);
     sv->devices_on = 0;
@@ -900,6 +908,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       ctui_wm_super_place_check(&sv);
     }
     ctui_wm_super_agents_tick(&sv, now);
+    ctui_wm_super_files_tick(&sv, now);
     if (ctui_wm_super_network_due(&sv, now) == 0) {
       ctui_wm_super_network_send(&sv, -1);
     }

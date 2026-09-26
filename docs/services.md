@@ -25,6 +25,7 @@ and what it needs on the system. The config keys are also listed in
 | `idle` | lock, monitors off, suspend when idle; lock before sleep | off KDE: a compositor with `ext-idle-notify-v1`, logind, a screen locker |
 | `bluetooth` | bluez | system bus |
 | `devices` | UDisks2, plug-in notes | system bus; the file manager ([`ctui-wm open`](cli.md#open)) to open a drive |
+| `files` | "show in folder" (FileManager1), the file chooser portal | `ctui-files`; for the chooser, xdg-desktop-portal and a `portals.conf` line ([ctui-files](files.md#as-the-file-chooser)) |
 | `clipboard` | clipboard history, Meta+V popup, klipper's DBus API | a compositor with `ext-data-control-v1` (KWin) |
 | `launcher` | the launcher popup, pinned apps | see [launcher](launcher.md) |
 | `agents` | password and pairing prompts for NetworkManager, bluez and polkit | system bus; polkit 126+ |

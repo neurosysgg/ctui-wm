@@ -119,6 +119,58 @@ the launcher (`mimeapps.list`, then the desktop entries for its type):
 `e` works the same way with your editor: a tab when ctui-wm answers,
 here otherwise.
 
+## As your file manager
+
+Two switches make ctui-files the desktop's file manager; nautilus stays
+installed, and each is one line to undo.
+
+- **Folders** (the devices widget's "Open", `ctui-wm open DIR`, other
+  apps opening a folder): make it the default for `inode/directory`:
+  `xdg-mime default ctui-files.desktop inode/directory` (back:
+  `xdg-mime default org.gnome.Nautilus.desktop inode/directory`).
+- **"Show in folder"** (browsers' downloads, other apps): `"files":
+  {"manager": true}` in the config ([config](config.md#files)). The
+  supervisor then owns `org.freedesktop.FileManager1` and opens ctui-files
+  in a new tab of the terminal zone, in the folder, with the file
+  selected. Run by hand, `ctui-files FILE` does the same.
+
+## As the file chooser
+
+With `"files": {"chooser": true}` the supervisor serves the file chooser
+portal: when an app asks "Open" or "Save as" through xdg-desktop-portal
+(Firefox and Chromium uploads and downloads, GTK and Qt apps), ctui-files
+opens as a popup in the middle of the screen. To have the portal use it,
+`make install` puts `ctui-wm.portal` in
+`~/.local/share/xdg-desktop-portal/portals/`, and one line in your
+portals config picks it (`~/.config/xdg-desktop-portal/portals.conf`,
+and `river-portals.conf` if you have one: that one wins under river):
+
+    [preferred]
+    org.freedesktop.impl.portal.FileChooser=ctui-wm
+
+then `systemctl --user restart xdg-desktop-portal`. Back to KDE's dialog:
+`=kde` on that line.
+
+In the popup the header shows what the app asked ("Save the report")
+and the folder; the footer the accept and cancel buttons (click them, or
+the keys):
+
+| Key | Does |
+|---|---|
+| Enter | a file: pick it (open), or take its name (save); a folder: go in |
+| ctrl+s, F10 | accept: the selection (open), the marked files (open several), this folder (choosing a folder), the name typed (save) |
+| Space | mark (when the app takes several files) |
+| `f` | the next of the app's filters ("Images", ..., "All files"); the header shows which |
+| `n`, F7 | new folder |
+| Tab | between the list and the name (save) |
+| Esc | cancel |
+
+Saving asks before replacing a file. Browsing works as usual (places,
+filter with `/`, hidden files with `.`); copying, moving and deleting
+don't, in a chooser. Without ctui-wm running, `ctui-files
+--chooser=open|open-multiple|dir|save|save-files [DIR]` prints the
+picked paths, one per line (exit 1: cancelled), for scripts.
+
 ## Options
 
 - `--popup`: overlay mode (Esc on the table closes it).
@@ -128,6 +180,5 @@ The log goes to `~/.local/state/ctui-wm/apps/files.log`.
 
 ## Not yet
 
-Coming in the next steps: image previews through kitty, restoring from
-the trash, ctui-files as the default for folders (`inode/directory`,
-"show in folder" from browsers) and as the file chooser.
+Coming next: image previews through kitty, and a trash view with
+restore.

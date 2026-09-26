@@ -631,6 +631,18 @@ Present: follow UDisks2 (system bus) for `devices` widgets, and (with
 | `all` | bool | `false` | also list filesystems on fixed disks, except the ones the system mounted (anything mounted outside `/run/media` and `/media`) |
 | `automount` | bool | `false` | mount the filesystems of a drive when it's plugged in. Leave it off where something else does that already (KDE's device automounter, if you've switched it on) |
 
+## files
+
+ctui-files as the desktop's file manager ([ctui-files](files.md)). Both
+off unless set.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `manager` | bool | `false` | own `org.freedesktop.FileManager1`: "show in folder" from browsers and other apps opens ctui-files in a tab of the terminal zone, the file selected. Queued behind a running nautilus/dolphin |
+| `chooser` | bool | `false` | serve the file chooser portal (browsers' uploads and "Save as", GTK/Qt apps through the portal) as a ctui-files popup; also needs a line in `portals.conf` (see [ctui-files](files.md#as-the-file-chooser)) |
+
+The popup shows on the launcher's `screen`, 70 % by 65 % of it.
+
 ## clipboard
 
 Present: keep a clipboard history (klipper's job) for `clipboard`

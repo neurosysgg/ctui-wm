@@ -396,6 +396,13 @@ static void open_dir(const char *path, char *dir, size_t cap) {
   snprintf(dir, cap, "%.*s", (int)(n ? n : 1), n ? path : "/");
 }
 
+void ctui_wm_super_tab_argv(SUPER *sv, const char *cwd, char *const *argv) {
+  CTUI_WM_BUF line = {0};
+  quote_argv(argv, &line);
+  launcher_tab(sv, cwd, line.s);
+  free(line.s);
+}
+
 /* from a built-in app (app/appshell.h), whether the launcher is on or not:
  * {"cmd":"app","action":"open","path"}: path (absolute) with its default
  * app, a terminal one in a tab in its directory;

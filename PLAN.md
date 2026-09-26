@@ -21,7 +21,7 @@ vs. DESIGN.md" at the bottom.
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
 | 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. (Prototype then; since session 34 river is the real session, since session 44 logged into through greetd + tuigreet.) See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot), screenshots (the shot plugin, super+shift+s) (see "Session 39") |
 | 11 lean VM host (study) | **stages 0-4 done** (session 51, 2026-09-26): the user's brief (`minimal-hypervisor-vm.md`) as a study, `HOST.md`: ctui-wm as the desktop of a lean hypervisor host, off the GPU. Rootless VM tooling `tools/vmhost/` (build alpine\|arch t0/t1/t1x/t2/p, run = boot + probe + poweroff, headless). Results: same Arch VM, ctui-wm 623 MB used vs Plasma 887; Alpine floor 211 vs Arch 324; kitty 80 % of ctui-wm's share, the widget kitty alone ~113 MB (the next trim); console viewing needs no X11 (remote-viewer 46 MB); ctui-wm builds on musl now (`src/libc.h`). Manual: resources.md "As a lean VM host", compositors.md Alpine + "Without a GPU". Stage 5 open (bare metal, widget kitty, `vms` widget) |
-| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57), **step 2 (foundations) done** (session 58), **step 3a (ctui-files browsing) done** (session 59), **step 3b (file operations) done** (session 59); **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
+| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57), **step 2 (foundations) done** (session 58), **step 3a (ctui-files browsing) done** (session 59), **step 3b (file operations) done** (session 59), **step 3c parts A-C (folders, FileManager1, the chooser portal) done** (session 59); **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -1804,17 +1804,23 @@ is done**. Session 58 did **step 2** (the ctui app widgets + gallery,
 Sessions 58-59 did **step 3a**, `ctui-files` browsing (apps/files/,
 docs/files.md), and **step 3b**, file operations (marks, the Wayland
 clipboard as nautilus/dolphin speak it, new folder, rename, trash,
-delete, copy/move in a child with progress and conflicts). Next: **step
-3c** (ctui-files as a citizen: `inode/directory` default, FileManager1,
-the portal file chooser, thumbnails) with 3a's leftovers (image previews
-through kitty, a headless check of open/edit through the hub) and
-restoring from the trash. Group renaming/moving (step 1 leftovers)
+delete, copy/move in a child with progress and conflicts), and step 3c's
+citizen parts (`ctui-files FILE` selects it, `inode/directory`, the
+supervisor's FileManager1, our own file chooser portal backend). Next:
+the rest of **step 3c**: image previews through kitty + thumbnails
+(freedesktop cache, magick/pdftoppm/ffmpeg), a trash view with restore,
+a headless check of open/edit through the hub. Group renaming/moving (step 1 leftovers)
 whenever the user wants them.
 
 **Waiting on the user**:
 - ~~push ctui~~ done (origin/main at b93032d, session 59).
-- Session 59: **push ctui** 1eff527 (F1-F12: `git -C ../ctui push origin
-  main`) before committing the submodule pointer that names it.
+- ~~push ctui 1eff527~~ done (session 59).
+- Session 59, 3c: try the switch-over (docs/files.md "As your file
+  manager" / "As the file chooser"): `make install`, config `"files":
+  {"manager": true, "chooser": true}` + reload, `xdg-mime default
+  ctui-files.desktop inode/directory`, `FileChooser=ctui-wm` in
+  `~/.config/xdg-desktop-portal/river-portals.conf` (and portals.conf) +
+  `systemctl --user restart xdg-desktop-portal`; then commit.
 - `make install` + reload for session 58's `$` and back-to-back-tab
   fixes (the terminal zone's strips pick them up as new strips start);
   it also installs `ctui-files` + its launcher entry now (session 59).
@@ -1850,6 +1856,49 @@ whenever the user wants them.
   missing `-lm` and `char` typing (see "Still open / parked").
 
 ### Session history (newest first)
+
+Session 59, part 3 (2026-09-26): committed 3b (a13e280); the user asked
+for a test dir: `tools/files_testdir.py` -> `~/ctui-files-test` (odd
+names, links, conflicts, read-only, 2000 files, images, `--big MB`;
+`--reset` only removes a dir with its marker), in CLAUDE.md. Step 3c,
+the user's picks: ctui-files takes over folders (both) and **our own**
+portal backend (not termfilechooser). A: `ctui-files FILE` opens its
+folder with it selected; `MimeType=inode/directory`. B:
+`src/services/filemanager.c` (FileManager1 ShowFolders/ShowItems/
+ShowItemProperties, queued name; `ctui_wm_uri_path()`/`_from_path()`),
+`src/super/super_files.c` opens `ctui-files PATH` in a terminal-zone tab
+(`ctui_wm_super_tab_argv()`, ctui-files next to our binary else PATH).
+C: `src/services/chooser.c` = org.freedesktop.impl.portal.FileChooser
+(OpenFile/SaveFile/SaveFiles; options multiple, directory,
+accept_label, current_name/folder/file, files, filters + current_filter
+as "NAME\tglob:..\tmime:.."; replies later; Request.Close deferred to
+`ctui_wm_chooser_reap()` since a slot can't go from its own call), name
+org.freedesktop.impl.portal.desktop.ctuiwm; the supervisor launches
+`ctui-files --popup --chooser=MODE --chooser-id=N ...` as an overlay
+os-panel (70 %x65 %, `lines=Npx`, `ctui_wm_super_overlay_launch_argv()`),
+which says hello as `chooser:N` and answers `{"cmd":"chooser","id",
+"paths"}`; a disconnect without an answer = cancelled, no hello in 10 s
+= ended. `contrib/ctui-wm.portal` installs to
+`~/.local/share/xdg-desktop-portal/portals/` (xdg-desktop-portal 1.22
+reads the user data dir: no sudo); portals.conf names the .portal
+file's basename (`ctui-wm`), not the bus name. ctui-files chooser mode
+(apps/files/chooser.c: modes, MIME filters -> globs from globs2 once,
+fnmatch any case; the answer message): header title + filter (`f`
+cycles), footer name entry (save) + [Accept] [Cancel], ctrl+s/F10
+accept, Enter picks a file, folder modes show folders only, replace
+confirm, file ops off; without a supervisor it prints the paths (exit 1
+= cancelled). Config `"files": {"manager", "chooser"}` (off by
+default). Found on the way: an unstarted hubconn has fd 0 and "is
+connected" (start it at -1). Verified: unit tests (filemanager 9,
+files_chooser 9), pty (open with filters, save + replace, folder with
+ctrl+s, cancel; under ASan/UBSan), headless e2e on a private bus
+(scratch supervisor in a headless sway): ShowItems -> tab with main.c
+selected; backend OpenFile via busctl -> popup (title, Images filter)
+-> gradient.png + writable; SaveFile + Esc -> response 1; the real
+xdg-desktop-portal frontend with our .portal and portals.conf ->
+popup in the asked folder -> Enter -> Response 0 with the URI (client:
+PyGObject, it must stay on the bus: the frontend closes a request when
+its caller leaves). Tests 1571/0. Not committed, not installed.
 
 Session 59, part 2 (2026-09-26): phase 12 **step 3b**, ctui-files'
 operations (the user: both key sets, the Wayland clipboard). ctui

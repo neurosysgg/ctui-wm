@@ -14,6 +14,8 @@
 #include "services/clipboard.h"
 #include "ctui.h"
 #include "services/devices.h"
+#include "services/chooser.h"
+#include "services/filemanager.h"
 #include "hub.h"
 #include "xdg/icons.h"
 #include "kittyctl.h"
@@ -227,6 +229,10 @@ typedef struct {
   CTUI_WM_BLUETOOTH bluetooth; /* bluez (bluetooth.h), sysbus */
   int bluetooth_on;
   CTUI_WM_DEVICES devices; /* UDisks2 (devices.h), sysbus */
+  CTUI_WM_FILEMANAGER fm; /* "show in folder" (filemanager.h) */
+  int fm_on;
+  CTUI_WM_CHOOSER chooser; /* the file chooser portal (chooser.h) */
+  int chooser_on;
   int devices_on;
   /* the plug-in notes we posted (newest last), and a volume to open once
    * it's mounted (a note's "Open" on an unmounted one) */
@@ -506,6 +512,28 @@ void ctui_wm_super_bluetooth_command(SUPER *sv, int client,
 
 /* super_devices.c: UDisks2 and the plug-in notes */
 void ctui_wm_super_devices_apply(SUPER *sv);
+
+/* any argv (not `ctui-wm subcmd`) as an overlay os-panel in host's kitty,
+ * in cwd: 1 on success */
+int ctui_wm_super_overlay_launch_argv(const SUPER *sv, const CHILD *host,
+                                      const char *const *args,
+                                      const char *cwd,
+                                      const char *window_class,
+                                      const char *const *panel);
+
+/* super_files.c: ctui-files as the desktop's file manager ("files"):
+ * "show in folder", and the file chooser portal (its popups say hello as
+ * "chooser:ID" and answer with {"cmd":"chooser"}) */
+void ctui_wm_super_files_apply(SUPER *sv);
+void ctui_wm_super_files_stop(SUPER *sv);
+void ctui_wm_super_files_tick(SUPER *sv, long now);
+void ctui_wm_super_chooser_hello(SUPER *sv, const char *role);
+void ctui_wm_super_chooser_gone(SUPER *sv, const char *role);
+void ctui_wm_super_chooser_command(SUPER *sv, int client,
+                                   const CTUI_WM_JSON *msg);
+/* argv (shell-quoted) in a new tab of the terminal zone, in cwd (NULL:
+ * the launcher's home) -- super_launcher.c */
+void ctui_wm_super_tab_argv(SUPER *sv, const char *cwd, char *const *argv);
 void ctui_wm_super_devices_send(SUPER *sv, int client);
 void ctui_wm_super_devices_command(SUPER *sv, int client,
                                    const CTUI_WM_JSON *msg);

@@ -37,6 +37,10 @@ typedef struct {
   int desc;
   char filter[256]; /* case-insensitive substring of the name */
   int error;        /* errno of the last load, else 0 */
+  /* optional: which files (never folders) the view shows, e.g. a file
+   * chooser's filter */
+  int (*keep)(const CTUI_WM_FILE *f, void *ctx);
+  void *keep_ctx;
 } CTUI_WM_FILES_DIR;
 
 /* reads path (made absolute and tidied) into d, keeping d's view settings;
