@@ -24,11 +24,11 @@
  * it's newer than the SVG). Other formats: nothing */
 static const char CTUI_WM_ICONS_SCRIPT[] =
     "case \"$1\" in\n"
-    "  *.png) echo \"$1\" ;;\n"
+    "  *.png) printf '%s\\n' \"$1\" ;;\n"
     "  *.svg|*.svgz)\n"
     "    o=\"$2/$(printf %s \"$1\" | md5sum | cut -c1-16).png\"\n"
     "    { [ \"$o\" -nt \"$1\" ] || rsvg-convert -s \"$3\" -w 64 -h 64 -a "
-    "-o \"$o\" \"$1\"; } && echo \"$o\" ;;\n"
+    "-o \"$o\" \"$1\"; } && printf '%s\\n' \"$o\" ;;\n"
     "esac\n";
 
 /* a light fill/color for whatever doesn't set its own */
@@ -193,6 +193,14 @@ static int desktop_icon(const char *app, char *out, size_t cap) {
   return found;
 }
 
+/* whether an app id / window class can be a file name: they come from
+ * the windows themselves, so no path (a "/" or a leading one reaching
+ * any file) */
+static int plain_name(const char *n) {
+  return n && *n && !strchr(n, '/') && strcmp(n, ".") != 0 &&
+         strcmp(n, "..") != 0;
+}
+
 /* the lookup itself, in the child: kind "name" (a: icon name, b: theme
  * path) or "app" (a: desktop file name, b: window class) */
 static int resolve(const char *kind, const char *a, const char *b, char *out,
@@ -200,10 +208,13 @@ static int resolve(const char *kind, const char *a, const char *b, char *out,
   if (strcmp(kind, "app") != 0) {
     return find_icon(a, b, out, cap);
   }
+  a = plain_name(a) ? a : "";
+  b = plain_name(b) ? b : "";
   char icon[512] = "", lower[256];
-  for (const char *n = a; n && !icon[0]; n = n == a ? b : NULL) {
-    if (n && *n) {
-      desktop_icon(n, icon, sizeof icon);
+  const char *files[] = {a, b};
+  for (size_t i = 0; i < 2 && !icon[0]; i++) {
+    if (*files[i]) {
+      desktop_icon(files[i], icon, sizeof icon);
     }
   }
   snprintf(lower, sizeof lower, "%s", b);
