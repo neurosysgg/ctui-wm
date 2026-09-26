@@ -32,7 +32,7 @@ typedef enum {
   CTUI_WM_CHECK_RGB, /* "#rrggbb" */
 } CTUI_WM_CHECK;
 
-#define CTUI_WM_SET_DEPTH 4
+#define CTUI_WM_SET_DEPTH 6
 
 typedef struct {
   CTUI_WM_SET_KIND kind;
@@ -58,6 +58,7 @@ typedef enum {
   CTUI_WM_SET_ROWS,  /* settings[0..count) */
   CTUI_WM_SET_KEYS,  /* the window manager's key bindings (keys.h) */
   CTUI_WM_SET_RULES, /* its window rules (wmrules.h) */
+  CTUI_WM_SET_ZONES, /* the screens' zones and their widgets (zones.h) */
 } CTUI_WM_SET_PAGE_KIND;
 
 typedef struct {

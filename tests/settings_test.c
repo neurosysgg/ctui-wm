@@ -6,6 +6,7 @@
 #include "settings/keys.h"
 #include "settings/settings.h"
 #include "settings/wmrules.h"
+#include "settings/zones.h"
 #include "settings/xkb.h"
 
 #include "config.h"
@@ -524,6 +525,128 @@ static void test_rules(void) {
   ctui_wm_rules_free(&l);
 }
 
+/* the Zones page: zones summed up, a zone's widgets, their edits */
+static void test_zones(void) {
+  const char *text =
+      "{\n"
+      "  \"screens\": {\n"
+      "    \"DP-1\": {\n"
+      "      \"zones\": {\n"
+      "        \"side\": {\n"
+      "          \"rect\": { \"x\": \"10px\", \"y\": \"40px\", \"w\": "
+      "\"415px\", \"h\": \"50%\" },\n"
+      "          \"content\": {\n"
+      "            \"widget\": \"column\",\n"
+      "            \"children\": [\n"
+      "              // the time\n"
+      "              { \"widget\": \"clock\", \"size\": 3 },\n"
+      "              { \"widget\": \"weather\", \"location\": \"Here\" },\n"
+      "              { \"widget\": \"row\", \"children\": [\n"
+      "                { \"widget\": \"label\", \"text\": \"hi\" },\n"
+      "                { \"widget\": \"tray\" },\n"
+      "              ] },\n"
+      "            ],\n"
+      "          },\n"
+      "        },\n"
+      "        \"bar\": { \"rect\": { \"edge\": \"top\", \"height\": "
+      "\"28px\" },\n"
+      "                 \"content\": { \"widget\": \"tasks\" } },\n"
+      "      },\n"
+      "    },\n"
+      "  },\n"
+      "}\n";
+  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_WM_ZONE_LIST zl;
+  CTUI_TEST_ASSERT(ctui_wm_zones_load(doc, &zl) == 0 && zl.count == 2 &&
+                       strcmp(zl.items[0].where,
+                              "10px, 40px, 415px × 50%") == 0 &&
+                       strcmp(zl.items[0].holds,
+                              "column: clock, weather, row") == 0 &&
+                       zl.items[0].container && !zl.items[0].edge &&
+                       strcmp(zl.items[1].where, "top edge, 28px") == 0 &&
+                       strcmp(zl.items[1].holds, "tasks") == 0 &&
+                       zl.items[1].edge && !zl.items[1].container,
+                   "zones: where, what they hold");
+  ctui_wm_zones_free(&zl);
+
+  CTUI_WM_ZPATH at;
+  ctui_wm_zpath_content(&at, "DP-1", "side");
+  CTUI_WM_WIDGET_LIST wl;
+  CTUI_TEST_ASSERT(ctui_wm_widgets_load(doc, &at, &wl) == 0 &&
+                       wl.container && wl.count == 3 &&
+                       strcmp(wl.items[0].size, "3") == 0 &&
+                       strcmp(wl.items[1].options, "location: Here") == 0 &&
+                       wl.items[2].container &&
+                       strcmp(wl.items[2].options, "children: 2 widgets "
+                                                   "(enter)") == 0,
+                   "a column's children: sizes, options, a nested row");
+  ctui_wm_widgets_free(&wl);
+  CTUI_WM_ZPATH in = at;
+  ctui_wm_zpath_push(&in, "children", 0);
+  ctui_wm_zpath_push(&in, NULL, 2);
+  CTUI_TEST_ASSERT(ctui_wm_widgets_load(doc, &in, &wl) == 0 &&
+                       wl.count == 2 &&
+                       strcmp(wl.items[0].options, "text: hi") == 0,
+                   "into the nested row (a path copied and pushed)");
+  ctui_wm_widgets_free(&wl);
+  CTUI_WM_ZPATH bar;
+  ctui_wm_zpath_content(&bar, "DP-1", "bar");
+  CTUI_TEST_ASSERT(ctui_wm_widgets_load(doc, &bar, &wl) == 0 &&
+                       !wl.container && wl.count == 1 &&
+                       strcmp(wl.items[0].widget, "tasks") == 0,
+                   "a zone of one widget: that one");
+  ctui_wm_widgets_free(&wl);
+  ctui_wm_json_free(doc);
+
+  char err[256];
+  char *out = ctui_wm_widgets_swap(text, &at, 0, err, sizeof err);
+  CTUI_TEST_ASSERT(out && strstr(out, "Here\" },\n              // the time\n"
+                                      "              { \"widget\": \"clock\""),
+                   "a widget moved down with its comment");
+  free(out);
+  out = ctui_wm_widgets_remove(text, &at, 0, err, sizeof err);
+  CTUI_TEST_ASSERT(out && !strstr(out, "clock") && !strstr(out, "the time"),
+                   "removed with its comment");
+  free(out);
+  CTUI_TEST_ASSERT(!ctui_wm_widgets_remove(text, &bar, 0, err, sizeof err),
+                   "not out of a zone of one widget");
+  CTUI_WM_JSON name = {.type = CTUI_WM_JSON_STRING, .string = "media"};
+  char *wkey = "widget";
+  CTUI_WM_JSON w = {.type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &name,
+                    .keys = &wkey};
+  out = ctui_wm_widgets_insert(text, &in, 2, &w, err, sizeof err);
+  CTUI_TEST_ASSERT(out && strstr(out, "{ \"widget\": \"tray\" },\n"
+                                      "                { \"widget\": "
+                                      "\"media\" },\n"),
+                   "added at the end of the nested row, in its style");
+  free(out);
+  out = ctui_wm_widgets_size(text, &at, 1, "45%", err, sizeof err);
+  char *out2 = ctui_wm_widgets_size(text, &at, 0, "", err, sizeof err);
+  char *out3 = ctui_wm_widgets_size(text, &at, 1, "8", err, sizeof err);
+  CTUI_TEST_ASSERT(out && strstr(out, "\"location\": \"Here\", \"size\": "
+                                      "\"45%\" }") &&
+                       out2 && strstr(out2, "{ \"widget\": \"clock\" }") &&
+                       out3 && strstr(out3, "\"size\": 8 }"),
+                   "sizes: a share, none, cells as a number");
+  free(out);
+  free(out2);
+  free(out3);
+  CTUI_TEST_ASSERT(ctui_wm_widgets_check_size("3px", err, sizeof err) == 0 &&
+                       ctui_wm_widgets_check_size("12.5%", err, sizeof err) ==
+                           0 &&
+                       ctui_wm_widgets_check_size("big", err, sizeof err) ==
+                           -1 &&
+                       ctui_wm_widgets_check_size("-3", err, sizeof err) == -1,
+                   "sizes checked");
+  int named = 1;
+  for (int i = 0; i < ctui_wm_widget_kind_count; i++) {
+    const CTUI_WM_WIDGET_KIND *k = &ctui_wm_widget_kinds[i];
+    named &= k->name && k->about && (!k->needs || k->prompt);
+  }
+  CTUI_TEST_ASSERT(named, "each widget to add says what it is and asks for "
+                          "what it needs");
+}
+
 static void test_xkb(void) {
   char path[] = "/tmp/settings-xkb-XXXXXX";
   int fd = mkstemp(path);
@@ -603,6 +726,7 @@ int main(void) {
   test_desktop();
   test_keys();
   test_rules();
+  test_zones();
   test_xkb();
   ctui_log_shutdown();
   return ctui_test_summary();

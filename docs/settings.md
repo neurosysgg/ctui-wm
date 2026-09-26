@@ -99,6 +99,32 @@ window manager. Then ctui-files as the file manager and the file chooser,
 and the three agents (network passwords, Bluetooth pairing, polkit),
 which under KDE its own do.
 
+### Zones
+
+Every screen's zones: where each one is and what it holds. Enter on a
+zone lists its widgets (a row's or column's, each with its size and its
+settings in a line; Enter again goes into a row or column inside it,
+Esc back up):
+
+| Key | Does |
+|---|---|
+| `a` | add a widget after the selected one, picked from a list (type to filter); a label, text, art or weather asks for the one thing it needs first |
+| `d`, Delete | remove the widget (asked first) |
+| `[`, `]` | move it up / down (left / right in a row) |
+| `s` | its size along the row or column: cells (`8`), a share (`45%`), or empty for an even share of the rest |
+| `e` | the zone's settings: its layer, keeping maximized windows off it (edge strips), new windows filling it, the shared kitty (widget zones), the gap between its widgets |
+
+Each change is one in-place edit: the comment lines above a widget move
+and go with it. A widget's own settings (a clock's format, the weather's
+units) are still the config's, by hand; see [widgets](widgets.md). A
+zone whose content is a single widget (a dock's `tasks`, a terminal)
+shows just that.
+
+`l` (in the list of zones) turns on the layout editor, where you drag
+the zones' edges on screen (`ctui-wm layout`, see
+[the command line](cli.md#layout)); its save shows up here the next time
+you open the page.
+
 ### Keys
 
 The window manager's key bindings (`"wm": {"keys"}`): its own defaults,
@@ -153,7 +179,7 @@ powerdevil does this instead.
 
 ## Not yet
 
-Screens and zones and the widgets in a zone, displays, sound, network, Bluetooth, the
+New zones and screens, a widget's own settings, displays, sound, network, Bluetooth, the
 system's (power profile, default apps, autostart, date and time) and
 appearance come in the next steps. Meanwhile: the config by hand
 ([the config](config.md)), and `nmtui`, `wiremix` or `pavucontrol`,

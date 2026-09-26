@@ -251,6 +251,10 @@ const CTUI_WM_SETTINGS_PAGE ctui_wm_settings_pages[] = {
          "What ctui-wm does for the desktop. Off takes a section's settings "
          "along.",
          SERVICES),
+    LIST("Desktop", "Zones",
+         "Every screen's zones and the widgets in them. Where they are: l, "
+         "the layout editor.",
+         CTUI_WM_SET_ZONES),
     LIST("Desktop", "Keys",
          "The window manager's key bindings: its own, and yours over them.",
          CTUI_WM_SET_KEYS),
