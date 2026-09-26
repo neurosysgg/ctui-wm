@@ -308,9 +308,10 @@ static char *slurp_command(const char *cmd) {
 
 /* the old way, KDE only: `kscreen-doctor -j`. Bounded: without a KScreen
  * backend (river, a VT switched away) it never exits, and the supervisor
- * runs this in its main loop */
+ * runs this in its main loop. SIGKILL, since popen's child keeps the
+ * supervisor's signal mask, SIGTERM blocked */
 static int kscreen_query(CTUI_WM_OUTPUT *out, int max) {
-  char *text = slurp_command("timeout 3 kscreen-doctor -j 2>/dev/null");
+  char *text = slurp_command("timeout -s KILL 3 kscreen-doctor -j 2>/dev/null");
   if (!text) {
     ctui_log(E_ERR, "[CTUI_WM:OUTPUTS] - kscreen-doctor -j failed; set "
                     "\"size\" on each screen in the config instead\n");
