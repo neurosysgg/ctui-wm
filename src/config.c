@@ -934,6 +934,15 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     ctui_wm_config_free(cfg);
     return NULL;
   }
+  cfg->vms = ctui_wm_json_get(doc, "vms");
+  const CTUI_WM_JSON *viewers = ctui_wm_json_get(cfg->vms, "viewers");
+  if ((cfg->vms && cfg->vms->type != CTUI_WM_JSON_OBJECT) ||
+      (viewers && viewers->type != CTUI_WM_JSON_OBJECT)) {
+    snprintf(err, err_cap,
+             "%s: \"vms\" must be an object, its \"viewers\" too", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
   if (load_apps(&cfg->apps_style, ctui_wm_json_get(doc, "apps"), err,
                 err_cap)) {
     ctui_wm_config_free(cfg);

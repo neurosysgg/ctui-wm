@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ctui-vms
+GenericName=Virtual Machines
+Comment=Manage libvirt's virtual machines in the terminal
+Exec=ctui-vms
+Terminal=true
+Icon=virt-manager
+Categories=System;Emulator;
+Keywords=vm;virtual;machine;libvirt;qemu;kvm;ctui-wm;

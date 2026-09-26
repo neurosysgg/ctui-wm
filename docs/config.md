@@ -148,12 +148,13 @@ reload. Its rectangle and kitty options only change with a reload.
   "docs": { ... },
   "popups": { ... },
   "apps": { ... },
+  "vms": { ... },
   "wm": { ... },
 }
 ```
 
 A section that is present (even as `{}`) turns its service on; leaving
-it out turns it off (`docs`, `popups`, `apps` and `wm` only hold settings, and
+it out turns it off (`docs`, `popups`, `apps`, `vms` and `wm` only hold settings, and
 `agents` switches each agent on by its own key). Each must be an object. Unknown top-level keys are
 ignored.
 
@@ -790,6 +791,15 @@ whose config doesn't load keeps the defaults (and says so in its log).
 ```
 
 The apps read it when they start.
+
+## vms
+
+ctui-vms' settings ([ctui-vms](vms.md)).
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `uri` | string | `"qemu:///system"` | the libvirt connection (`-c` on the command line wins) |
+| `viewers` | object | none | a machine's name (or `"*"` for the rest) to the command that shows its screen; `{name}`, `{uuid}`, `{uri}` are filled in, quoted. Without one: looking-glass-client for a machine with a looking-glass region, else virt-viewer, else virt-manager's console |
 
 ## wm
 

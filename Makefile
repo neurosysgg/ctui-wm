@@ -36,6 +36,17 @@ RIVER_CFLAGS = -Iplugins/river -Iplugins/lock $(shell pkg-config --cflags $(RIVE
 RIVER_LIBS = $(shell pkg-config --libs $(RIVER_PKGS))
 UDSP_HDR = $(wildcard $(UDSP_DIR)/src/*.h)
 
+# ctui-vms (apps/vms/): libvirt's client, and libxml2 for a domain's XML
+# (libvirt loads it anyway). Without them it's left out, its test too.
+VMS_PKGS = libvirt libxml-2.0
+HAVE_VMS := $(shell pkg-config --exists $(VMS_PKGS) && echo 1)
+ifeq ($(HAVE_VMS),1)
+VMS_CFLAGS = $(shell pkg-config --cflags $(VMS_PKGS))
+VMS_LIBS = $(shell pkg-config --libs $(VMS_PKGS))
+else
+NO_APPS = vms
+endif
+
 # sd-bus: libsystemd, or `make BUS=basu` for basu (sd-bus without systemd,
 # src/bus.h). `make clean` when switching: the objects don't track it.
 BUS ?= systemd
@@ -99,13 +110,15 @@ WM_HDR = $(wildcard src/*.h src/*/*.h)
 # the few ctui-wm pieces it needs (config, JSON, the hub); nothing else of
 # ctui-wm's, so an app's binary stays small. An app naming more adds them
 # in APP_EXTRA_NAME.
-APPS = $(notdir $(wildcard apps/*))
+APPS = $(filter-out $(NO_APPS),$(notdir $(wildcard apps/*)))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
 APP_LIB = $(wildcard src/app/*.c) src/json.c src/config.c src/hub.c \
 	src/hubconn.c src/xdg/mime.c src/xdg/apps.c src/kittyctl.c
 # ctui-files: the clipboard (copying and pasting files)
 APP_EXTRA_files = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c
 APP_LIBS_files = -lwayland-client
+APP_CFLAGS_vms = $(VMS_CFLAGS)
+APP_LIBS_vms = $(VMS_LIBS)
 
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so \
@@ -117,7 +130,7 @@ ctui-wm: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(GEN)
 .SECONDEXPANSION:
 $(APP_BINS): ctui-%: $$(wildcard apps/%/*.c apps/%/*.h) $(APP_LIB) $(CTUI_SRC) \
 		$(CTUI_HDR) $(WM_HDR) $(GEN) $$(APP_EXTRA_$$*)
-	$(CC) $(CFLAGS) -Iapps/$* -o $@ $(CTUI_SRC) $(APP_LIB) \
+	$(CC) $(CFLAGS) $(APP_CFLAGS_$*) -Iapps/$* -o $@ $(CTUI_SRC) $(APP_LIB) \
 		$(wildcard apps/$*/*.c) $(APP_EXTRA_$*) -lm $(APP_LIBS_$*)
 
 # plugins/NAME/*.c -> plugins/NAME.so; plugin.c holds its vtable.
@@ -167,10 +180,10 @@ plugins/river.so: $(RIVER_SRC) $(RIVER_HDR) $(WM_HDR) $(CTUI_HDR) $(GEN) \
 
 # tests/*.c against every source but main.c and the plugins' vtables (the
 # plugins' code linked in directly), with ctui's test driver
-TEST_SRC = $(wildcard tests/*.c)
+TEST_SRC = $(filter-out $(patsubst %,tests/%_test.c,$(NO_APPS)),$(wildcard tests/*.c))
 TEST_BIN = $(patsubst tests/%.c,test-%,$(TEST_SRC))
 LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
-	$(filter-out apps/%/main.c,$(wildcard apps/*/*.c)) \
+	$(filter-out apps/%/main.c $(patsubst %,apps/%/%,$(NO_APPS)),$(wildcard apps/*/*.c)) \
 	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C) \
 	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC) \
 	$(filter-out plugins/river/plugin.c,$(RIVER_SRC)) $(RIVER_GEN_C) \
@@ -182,8 +195,8 @@ test-%: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(LOCK_SRC) $(LOCK_HDR) \
 		$(WIZ_SRC) $(WIZ_HDR) $(SHOT_SRC) $(SHOT_HDR) $(GEN) tests/%.c \
 		$(wildcard apps/*/*.c apps/*/*.h)
 	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) -Iplugins/wiz -Iplugins/shot -Iapps \
-		-I$(CTUI_DIR)/tools -o $@ $(CTUI_SRC) $(LIB_SRC) tests/$*.c $(LDLIBS) \
-		$(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS)
+		$(VMS_CFLAGS) -I$(CTUI_DIR)/tools -o $@ $(CTUI_SRC) $(LIB_SRC) tests/$*.c \
+		$(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS)
 
 # the loader and the zones against the real plugins
 test-plugin_test test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so \

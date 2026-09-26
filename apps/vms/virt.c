@@ -1,0 +1,539 @@
+/* ctui-vms' model (virt.h). */
+#define _GNU_SOURCE
+
+#include "virt.h"
+
+#include "ctui.h"
+
+#include <libvirt/virterror.h>
+
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+/* libvirt prints its errors on stderr unless told otherwise: over the UI */
+static void quiet(void *opaque, virErrorPtr e) {
+  (void)opaque;
+  ctui_logf(E_DBG, "[CTUI_WM:VIRT] %s\n", e && e->message ? e->message : "?");
+}
+
+static void error_set(CTUI_WM_VMS *v, const char *what) {
+  const char *msg = virGetLastErrorMessage();
+  snprintf(v->error, sizeof v->error, "%s: %s", what, msg ? msg : "?");
+  ctui_logf(E_WRN, "[CTUI_WM:VIRT] %s\n", v->error);
+}
+
+static void vm_free(CTUI_WM_VM *vm) {
+  if (vm->dom) {
+    virDomainFree(vm->dom);
+    vm->dom = NULL;
+  }
+}
+
+static void list_free(CTUI_WM_VMS *v) {
+  for (int i = 0; i < v->count; i++) {
+    vm_free(&v->vms[i]);
+  }
+  free(v->vms);
+  v->vms = NULL;
+  v->count = 0;
+}
+
+/* runs inside libvirt's dispatch: only notes it, the refresh runs later
+ * from a clean stack (main.c) */
+static int on_lifecycle(virConnectPtr conn, virDomainPtr dom, int event,
+                        int detail, void *opaque) {
+  (void)conn;
+  CTUI_WM_VMS *v = opaque;
+  v->changed = 1;
+  ctui_logf(E_DBG, "[CTUI_WM:VIRT] %s: event %d/%d\n",
+            virDomainGetName(dom), event, detail);
+  if (v->notify) {
+    v->notify(v->ctx);
+  }
+  return 0;
+}
+
+static void on_close(virConnectPtr conn, int reason, void *opaque) {
+  (void)conn;
+  CTUI_WM_VMS *v = opaque;
+  v->lost = 1;
+  ctui_logf(E_WRN, "[CTUI_WM:VIRT] connection closed (%d)\n", reason);
+  if (v->notify) {
+    v->notify(v->ctx);
+  }
+}
+
+int ctui_wm_vms_open(CTUI_WM_VMS *v, const char *uri) {
+  virSetErrorFunc(NULL, quiet);
+  v->lifecycle_id = -1;
+  v->lost = 0;
+  v->error[0] = '\0';
+  v->conn = virConnectOpen(uri);
+  if (!v->conn) {
+    error_set(v, "can't connect");
+    return -1;
+  }
+  char *real = virConnectGetURI(v->conn);
+  snprintf(v->uri, sizeof v->uri, "%s", real ? real : uri ? uri : "");
+  free(real);
+  v->lifecycle_id = virConnectDomainEventRegisterAny(
+      v->conn, NULL, VIR_DOMAIN_EVENT_ID_LIFECYCLE,
+      VIR_DOMAIN_EVENT_CALLBACK(on_lifecycle), v, NULL);
+  virConnectRegisterCloseCallback(v->conn, on_close, v, NULL);
+  /* a daemon that died unseen closes the connection within ~20 s; fails
+   * harmlessly on drivers without keepalives (test:///) */
+  virConnectSetKeepAlive(v->conn, 5, 3);
+  ctui_logf(E_INF, "[CTUI_WM:VIRT] connected to %s\n", v->uri);
+  return 0;
+}
+
+void ctui_wm_vms_close(CTUI_WM_VMS *v) {
+  list_free(v);
+  if (v->conn) {
+    if (v->lifecycle_id >= 0) {
+      virConnectDomainEventDeregisterAny(v->conn, v->lifecycle_id);
+    }
+    virConnectUnregisterCloseCallback(v->conn, on_close);
+    virConnectClose(v->conn);
+    v->conn = NULL;
+  }
+  v->lifecycle_id = -1;
+}
+
+static int by_name(const void *a, const void *b) {
+  const CTUI_WM_VM *x = a, *y = b;
+  int c = strcasecmp(x->name, y->name);
+  return c ? c : strcmp(x->name, y->name);
+}
+
+int ctui_wm_vms_find(const CTUI_WM_VMS *v, const char *uuid) {
+  for (int i = 0; i < v->count; i++) {
+    if (!strcmp(v->vms[i].uuid, uuid)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+int ctui_wm_vms_refresh(CTUI_WM_VMS *v) {
+  v->changed = 0;
+  if (!v->conn) {
+    return -1;
+  }
+  virDomainPtr *doms = NULL;
+  int n = virConnectListAllDomains(v->conn, &doms, 0);
+  if (n < 0) {
+    error_set(v, "can't list the domains");
+    return -1;
+  }
+  CTUI_WM_VM *vms = calloc(n ? (size_t)n : 1, sizeof *vms);
+  if (!vms) {
+    for (int i = 0; i < n; i++) {
+      virDomainFree(doms[i]);
+    }
+    free(doms);
+    return -1;
+  }
+  for (int i = 0; i < n; i++) {
+    CTUI_WM_VM *vm = &vms[i];
+    vm->dom = doms[i];
+    snprintf(vm->name, sizeof vm->name, "%s", virDomainGetName(doms[i]));
+    virDomainGetUUIDString(doms[i], vm->uuid);
+    /* the history survives the refresh; the domain pointer doesn't */
+    int old = ctui_wm_vms_find(v, vm->uuid);
+    if (old >= 0) {
+      virDomainPtr dom = vm->dom;
+      *vm = v->vms[old];
+      v->vms[old].dom = NULL;
+      vm_free(vm);
+      vm->dom = dom;
+    }
+    if (virDomainGetState(doms[i], &vm->state, &vm->reason, 0) < 0) {
+      vm->state = VIR_DOMAIN_NOSTATE;
+    }
+    virDomainInfo info;
+    if (virDomainGetInfo(doms[i], &info) == 0) {
+      vm->vcpus = info.nrVirtCpu;
+      vm->mem_kib = info.memory;
+      vm->max_kib = info.maxMem;
+    }
+    vm->persistent = virDomainIsPersistent(doms[i]) == 1;
+    if (!vm->persistent || virDomainGetAutostart(doms[i], &vm->autostart)) {
+      vm->autostart = 0;
+    }
+    if (vm->state != VIR_DOMAIN_RUNNING && vm->state != VIR_DOMAIN_PAUSED &&
+        vm->state != VIR_DOMAIN_BLOCKED) {
+      vm->have_last = vm->have_rates = 0; /* the next run starts afresh */
+    }
+  }
+  free(doms);
+  list_free(v);
+  v->vms = vms;
+  v->count = n;
+  qsort(v->vms, (size_t)n, sizeof *v->vms, by_name);
+  return 0;
+}
+
+int ctui_wm_vms_details(CTUI_WM_VMS *v, int i, CTUI_WM_VMS_DETAILS *d) {
+  CTUI_WM_VM *vm = &v->vms[i];
+  char *xml = virDomainGetXMLDesc(vm->dom, 0);
+  if (!xml) {
+    memset(d, 0, sizeof *d);
+    error_set(v, "can't read its XML");
+    return -1;
+  }
+  int rc = ctui_wm_vms_details_parse(xml, strlen(xml), d);
+  free(xml);
+  int snaps = virDomainSnapshotNum(vm->dom, 0);
+  d->snapshots = snaps > 0 ? snaps : 0;
+  if (vm->state != VIR_DOMAIN_RUNNING || !d->nic_count) {
+    return rc;
+  }
+  virDomainInterfacePtr *ifs = NULL;
+  int n = virDomainInterfaceAddresses(
+      vm->dom, &ifs, VIR_DOMAIN_INTERFACE_ADDRESSES_SRC_LEASE, 0);
+  for (int k = 0; k < n; k++) {
+    for (int c = 0; c < d->nic_count && c < CTUI_WM_VMS_NICS; c++) {
+      CTUI_WM_VMS_NIC *nic = &d->nics[c];
+      if (!ifs[k]->hwaddr || strcasecmp(ifs[k]->hwaddr, nic->mac) ||
+          nic->ip[0]) {
+        continue;
+      }
+      for (unsigned a = 0; a < ifs[k]->naddrs; a++) {
+        if (ifs[k]->addrs[a].type == VIR_IP_ADDR_TYPE_IPV4 ||
+            a + 1 == ifs[k]->naddrs) {
+          snprintf(nic->ip, sizeof nic->ip, "%s", ifs[k]->addrs[a].addr);
+          break;
+        }
+      }
+    }
+    virDomainInterfaceFree(ifs[k]);
+  }
+  free(ifs);
+  return rc;
+}
+
+/* a name like "block.3.rd.bytes": prefix, a number, suffix */
+static int counter(const char *name, const char *prefix, const char *suffix) {
+  size_t pl = strlen(prefix);
+  if (strncmp(name, prefix, pl)) {
+    return 0;
+  }
+  const char *p = name + pl;
+  if (*p < '0' || *p > '9') {
+    return 0;
+  }
+  while (*p >= '0' && *p <= '9') {
+    p++;
+  }
+  return !strcmp(p, suffix);
+}
+
+static unsigned long long ull(const virTypedParameter *p) {
+  switch (p->type) {
+  case VIR_TYPED_PARAM_ULLONG:
+    return p->value.ul;
+  case VIR_TYPED_PARAM_LLONG:
+    return p->value.l > 0 ? (unsigned long long)p->value.l : 0;
+  case VIR_TYPED_PARAM_UINT:
+    return p->value.ui;
+  case VIR_TYPED_PARAM_INT:
+    return p->value.i > 0 ? (unsigned long long)p->value.i : 0;
+  default:
+    return 0;
+  }
+}
+
+void ctui_wm_vms_sample_parse(const virTypedParameter *params, int n,
+                              CTUI_WM_VMS_SAMPLE *s) {
+  long long at = s->at_ms;
+  memset(s, 0, sizeof *s);
+  s->at_ms = at;
+  for (int i = 0; i < n; i++) {
+    const char *f = params[i].field;
+    unsigned long long x = ull(&params[i]);
+    if (!strcmp(f, "cpu.time")) {
+      s->cpu_ns = x;
+    } else if (!strcmp(f, "balloon.current")) {
+      s->balloon_kib = x;
+    } else if (!strcmp(f, "balloon.rss")) {
+      s->rss_kib = x;
+    } else if (!strcmp(f, "vcpu.current")) {
+      s->vcpus = (int)x;
+    } else if (counter(f, "block.", ".rd.bytes")) {
+      s->rd += x;
+    } else if (counter(f, "block.", ".wr.bytes")) {
+      s->wr += x;
+    } else if (counter(f, "net.", ".rx.bytes")) {
+      s->rx += x;
+    } else if (counter(f, "net.", ".tx.bytes")) {
+      s->tx += x;
+    }
+  }
+}
+
+static double per_s(unsigned long long prev, unsigned long long cur,
+                    double secs) {
+  return cur > prev ? (double)(cur - prev) / secs : 0;
+}
+
+void ctui_wm_vms_rates(const CTUI_WM_VMS_SAMPLE *prev,
+                       const CTUI_WM_VMS_SAMPLE *cur, CTUI_WM_VMS_RATES *out) {
+  memset(out, 0, sizeof *out);
+  double secs = (double)(cur->at_ms - prev->at_ms) / 1000.0;
+  if (secs <= 0) {
+    return;
+  }
+  int vcpus = cur->vcpus > 0 ? cur->vcpus : 1;
+  out->cpu = per_s(prev->cpu_ns, cur->cpu_ns, secs) / 1e9 / vcpus * 100.0;
+  if (out->cpu > 100) {
+    out->cpu = 100;
+  }
+  out->rd = per_s(prev->rd, cur->rd, secs);
+  out->wr = per_s(prev->wr, cur->wr, secs);
+  out->rx = per_s(prev->rx, cur->rx, secs);
+  out->tx = per_s(prev->tx, cur->tx, secs);
+}
+
+int ctui_wm_vms_stats(CTUI_WM_VMS *v, long long now_ms) {
+  if (!v->conn) {
+    return -1;
+  }
+  virDomainStatsRecordPtr *recs = NULL;
+  unsigned what = VIR_DOMAIN_STATS_CPU_TOTAL | VIR_DOMAIN_STATS_BALLOON |
+                  VIR_DOMAIN_STATS_VCPU | VIR_DOMAIN_STATS_INTERFACE |
+                  VIR_DOMAIN_STATS_BLOCK;
+  int n = virConnectGetAllDomainStats(
+      v->conn, what, &recs, VIR_CONNECT_GET_ALL_DOMAINS_STATS_ACTIVE);
+  if (n < 0) {
+    error_set(v, "can't read the stats");
+    return -1;
+  }
+  for (int i = 0; i < n; i++) {
+    char uuid[VIR_UUID_STRING_BUFLEN];
+    if (virDomainGetUUIDString(recs[i]->dom, uuid) < 0) {
+      continue;
+    }
+    int k = ctui_wm_vms_find(v, uuid);
+    if (k < 0) {
+      continue; /* started since the last refresh: next time */
+    }
+    CTUI_WM_VM *vm = &v->vms[k];
+    CTUI_WM_VMS_SAMPLE s = {.at_ms = now_ms};
+    ctui_wm_vms_sample_parse(recs[i]->params, recs[i]->nparams, &s);
+    if (vm->have_last) {
+      ctui_wm_vms_rates(&vm->last, &s, &vm->rates);
+      vm->have_rates = 1;
+      if (vm->hist_count == CTUI_WM_VMS_HISTORY) {
+        memmove(vm->hist, vm->hist + 1, CTUI_WM_VMS_HISTORY - 1);
+        vm->hist_count--;
+      }
+      vm->hist[vm->hist_count++] = (unsigned char)(vm->rates.cpu + 0.5);
+    }
+    vm->last = s;
+    vm->have_last = 1;
+    if (s.balloon_kib) {
+      vm->mem_kib = s.balloon_kib;
+    }
+  }
+  virDomainStatsRecordListFree(recs);
+  return 0;
+}
+
+const char *ctui_wm_vms_state_name(int state) {
+  switch (state) {
+  case VIR_DOMAIN_RUNNING:
+  case VIR_DOMAIN_BLOCKED:
+    return "running";
+  case VIR_DOMAIN_PAUSED:
+    return "paused";
+  case VIR_DOMAIN_SHUTDOWN:
+    return "stopping";
+  case VIR_DOMAIN_SHUTOFF:
+    return "shut off";
+  case VIR_DOMAIN_CRASHED:
+    return "crashed";
+  case VIR_DOMAIN_PMSUSPENDED:
+    return "suspended";
+  default:
+    return "unknown";
+  }
+}
+
+const char *ctui_wm_vms_reason_name(int state, int reason) {
+  if (state == VIR_DOMAIN_SHUTOFF) {
+    switch (reason) {
+    case VIR_DOMAIN_SHUTOFF_CRASHED:
+      return "crashed";
+    case VIR_DOMAIN_SHUTOFF_SAVED:
+      return "saved";
+    case VIR_DOMAIN_SHUTOFF_FAILED:
+      return "failed to start";
+    case VIR_DOMAIN_SHUTOFF_DESTROYED:
+      return "forced off";
+    default:
+      return NULL;
+    }
+  }
+  if (state == VIR_DOMAIN_PAUSED) {
+    switch (reason) {
+    case VIR_DOMAIN_PAUSED_IOERROR:
+      return "I/O error";
+    case VIR_DOMAIN_PAUSED_MIGRATION:
+      return "migrating";
+    case VIR_DOMAIN_PAUSED_SNAPSHOT:
+      return "snapshot";
+    case VIR_DOMAIN_PAUSED_SHUTTING_DOWN:
+      return "shutting down";
+    default:
+      return NULL;
+    }
+  }
+  return NULL;
+}
+
+/* --- actions --- */
+
+const char *ctui_wm_vms_action_name(CTUI_WM_VMS_ACTION a) {
+  static const char *const names[] = {
+      "start",  "shut down", "reboot",          "force off",
+      "pause",  "resume",    "turn autostart on", "turn autostart off",
+  };
+  return (unsigned)a < sizeof names / sizeof *names ? names[a] : "?";
+}
+
+int ctui_wm_vms_do(virConnectPtr conn, const char *uuid, CTUI_WM_VMS_ACTION a,
+                   char *err, size_t cap) {
+  virSetErrorFunc(NULL, quiet);
+  err[0] = '\0';
+  virDomainPtr dom = virDomainLookupByUUIDString(conn, uuid);
+  int rc = -1;
+  if (dom) {
+    switch (a) {
+    case CTUI_WM_VMS_START:
+      rc = virDomainCreate(dom);
+      break;
+    case CTUI_WM_VMS_SHUTDOWN:
+      rc = virDomainShutdown(dom);
+      break;
+    case CTUI_WM_VMS_REBOOT:
+      rc = virDomainReboot(dom, 0);
+      break;
+    case CTUI_WM_VMS_DESTROY:
+      rc = virDomainDestroy(dom);
+      break;
+    case CTUI_WM_VMS_SUSPEND:
+      rc = virDomainSuspend(dom);
+      break;
+    case CTUI_WM_VMS_RESUME:
+      rc = virDomainResume(dom);
+      break;
+    case CTUI_WM_VMS_AUTOSTART_ON:
+    case CTUI_WM_VMS_AUTOSTART_OFF:
+      rc = virDomainSetAutostart(dom, a == CTUI_WM_VMS_AUTOSTART_ON);
+      break;
+    }
+  }
+  if (rc < 0) {
+    const char *msg = virGetLastErrorMessage();
+    snprintf(err, cap, "%s", msg ? msg : "failed");
+  }
+  if (dom) {
+    virDomainFree(dom);
+  }
+  return rc < 0 ? -1 : 0;
+}
+
+int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri,
+                          const char *uuid, const char *name,
+                          CTUI_WM_VMS_ACTION a) {
+  int p[2];
+  if (pipe2(p, O_CLOEXEC) < 0) {
+    return -1;
+  }
+  fcntl(p[0], F_SETFL, O_NONBLOCK);
+  pid_t pid = fork();
+  if (pid < 0) {
+    close(p[0]);
+    close(p[1]);
+    return -1;
+  }
+  if (pid == 0) {
+    /* the child: a connection of its own (the parent's socket is shared,
+     * never used here), the message out, _exit (ctui's atexit restores
+     * the terminal: the parent's business) */
+    signal(SIGPIPE, SIG_IGN);
+    char err[512] = "";
+    virSetErrorFunc(NULL, quiet);
+    virConnectPtr c = virConnectOpen(uri && uri[0] ? uri : NULL);
+    if (!c) {
+      const char *msg = virGetLastErrorMessage();
+      snprintf(err, sizeof err, "can't connect: %s", msg ? msg : "?");
+    } else {
+      ctui_wm_vms_do(c, uuid, a, err, sizeof err);
+      virConnectClose(c);
+    }
+    size_t len = strlen(err);
+    for (size_t off = 0; off < len;) {
+      ssize_t w = write(p[1], err + off, len - off);
+      if (w <= 0) {
+        break;
+      }
+      off += (size_t)w;
+    }
+    _exit(err[0] ? 1 : 0);
+  }
+  close(p[1]);
+  memset(j, 0, sizeof *j);
+  j->pid = pid;
+  j->fd = p[0];
+  j->action = a;
+  snprintf(j->name, sizeof j->name, "%s", name);
+  snprintf(j->uuid, sizeof j->uuid, "%s", uuid);
+  ctui_logf(E_INF, "[CTUI_WM:VIRT] %s %s: pid %d\n",
+            ctui_wm_vms_action_name(a), name, (int)pid);
+  return 0;
+}
+
+int ctui_wm_vms_job_read(CTUI_WM_VMS_JOB *j) {
+  for (;;) {
+    ssize_t n = read(j->fd, j->err + j->len, sizeof j->err - 1 - j->len);
+    if (n > 0) {
+      j->len += (size_t)n;
+      if (j->len < sizeof j->err - 1) {
+        continue;
+      }
+      char sink[256]; /* a longer message: the rest dropped */
+      while (read(j->fd, sink, sizeof sink) > 0) {
+      }
+      n = 0;
+    }
+    if (n < 0 && errno == EINTR) {
+      continue;
+    }
+    if (n < 0 && errno == EAGAIN) {
+      return 0;
+    }
+    break; /* EOF (or an error): the child is done */
+  }
+  j->err[j->len] = '\0';
+  close(j->fd);
+  j->fd = -1;
+  int status = 0;
+  while (waitpid(j->pid, &status, 0) < 0 && errno == EINTR) {
+  }
+  if (!j->err[0] && !(WIFEXITED(status) && WEXITSTATUS(status) == 0)) {
+    snprintf(j->err, sizeof j->err, "its helper died");
+  }
+  ctui_logf(E_INF, "[CTUI_WM:VIRT] %s %s: %s\n",
+            ctui_wm_vms_action_name(j->action), j->name,
+            j->err[0] ? j->err : "done");
+  return 1;
+}

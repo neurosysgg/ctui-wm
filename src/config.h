@@ -216,6 +216,9 @@ typedef struct {
    * programs that select and capture (read by the shot plugin and the
    * supervisor); NULL = the defaults */
   const CTUI_WM_JSON *screenshot;
+  /* the top-level "vms" object: ctui-vms' connection and viewers
+   * (apps/vms/viewer.h); NULL = its defaults */
+  const CTUI_WM_JSON *vms;
   /* the top-level "apps" object: the built-in apps' colours (their
    * CTUI_STYLE, over ctui_style_default; src/app/appshell.h) */
   CTUI_STYLE apps_style;

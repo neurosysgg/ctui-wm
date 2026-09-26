@@ -30,6 +30,8 @@ can keep your config open in the tab next to it.
 - [The launcher](launcher.md): the Meta popup, completion, pinned apps.
 - [ctui-files](files.md): the file manager: keys, the preview, places,
   how files open.
+- [ctui-vms](vms.md): virtual machines: their state and load, actions,
+  viewers.
 - [Command line](cli.md): every `ctui-wm` subcommand.
 - [Other compositors](compositors.md): sway, labwc and other wlroots
   compositors: what works, starting ctui-wm, binding its keys; without
