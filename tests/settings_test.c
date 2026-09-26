@@ -484,6 +484,44 @@ static void test_rules(void) {
                    "none left: the key goes");
   free(out);
   ctui_wm_rules_free(&l);
+
+  /* item by item: the comments between rules stay */
+  const char *commented = "{\n"
+                          "  \"wm\": {\n"
+                          "    \"rules\": [\n"
+                          "      // my browser\n"
+                          "      { \"app_id\": \"zen\", \"frame\": true },\n"
+                          "      // videos\n"
+                          "      { \"app_id\": \"mpv\", \"float\": true },\n"
+                          "    ],\n"
+                          "  },\n"
+                          "}\n";
+  doc = ctui_wm_json_parse(commented, NULL, 0);
+  ctui_wm_rules_load(doc, &l);
+  ctui_wm_json_free(doc);
+  l.items[1].floating = 0;
+  out = ctui_wm_rules_edit(commented, &l, CTUI_WM_RULES_SET, 1, err,
+                           sizeof err);
+  CTUI_TEST_ASSERT(out && strstr(out, "      // videos\n      { \"app_id\": "
+                                      "\"mpv\", \"float\": false },"),
+                   "a rule changed in place, its comment kept");
+  free(out);
+  ctui_wm_rules_move(&l, 1, -1);
+  out = ctui_wm_rules_edit(commented, &l, CTUI_WM_RULES_SWAP, 0, err,
+                           sizeof err);
+  CTUI_TEST_ASSERT(out && strstr(out, "// videos") < strstr(out, "mpv") &&
+                       strstr(out, "mpv") < strstr(out, "// my browser") &&
+                       strstr(out, "// my browser") < strstr(out, "zen"),
+                   "moved with their comments");
+  free(out);
+  ctui_wm_rules_remove(&l, 1);
+  out = ctui_wm_rules_edit(commented, &l, CTUI_WM_RULES_REMOVE, 0, err,
+                           sizeof err);
+  CTUI_TEST_ASSERT(out && !strstr(out, "zen") && !strstr(out, "browser") &&
+                       strstr(out, "// videos"),
+                   "removed with its comment, the others' kept");
+  free(out);
+  ctui_wm_rules_free(&l);
 }
 
 static void test_xkb(void) {

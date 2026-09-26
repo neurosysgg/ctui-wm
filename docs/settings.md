@@ -123,9 +123,8 @@ The per-app rules (`"wm": {"rules"}`): what each app id (a glob: `*`,
 filling a zone (by name, of the screen it opens on), opening on a
 monitor. Enter (or a click) edits one in a box, `a` adds one, `d` deletes
 one (asked first), `[` and `]` move it up and down: the first rule that
-says a thing wins it, so a catch-all `"*"` goes last. The list is
-written back whole: comments between the rules go (the rest of the file
-stays as it was).
+says a thing wins it, so a catch-all `"*"` goes last. Each change
+touches only its rule; a comment above a rule moves and goes with it.
 
 ### Popups
 

@@ -77,48 +77,50 @@ int ctui_wm_rules_move(CTUI_WM_RULE_LIST *l, int i, int by) {
   return j;
 }
 
+/* rule r as a JSON object in o (vals, keys: 5 slots each, pointing into
+ * r), the members in the docs' order */
+static void rule_json(const CTUI_WM_RULE_ITEM *r, CTUI_WM_JSON *o,
+                      CTUI_WM_JSON *v, char **k) {
+  int n = 0;
+  k[n] = "app_id";
+  v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING,
+                          .string = (char *)r->app_id};
+  if (r->frame >= 0) {
+    k[n] = "frame";
+    v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_BOOL, .boolean = r->frame};
+  }
+  if (r->floating >= 0) {
+    k[n] = "float";
+    v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_BOOL,
+                            .boolean = r->floating};
+  }
+  if (r->zone[0]) {
+    k[n] = "zone";
+    v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING,
+                            .string = (char *)r->zone};
+  }
+  if (r->output[0]) {
+    k[n] = "output";
+    v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING,
+                            .string = (char *)r->output};
+  }
+  *o = (CTUI_WM_JSON){.type = CTUI_WM_JSON_OBJECT, .items = v, .keys = k,
+                      .count = n};
+}
+
 char *ctui_wm_rules_write(const char *text, const CTUI_WM_RULE_LIST *l,
                           char *err, size_t cap) {
   const char *path[] = {"wm", "rules", NULL};
   if (l->count == 0) {
     return ctui_wm_jsonedit_remove(text, path, err, cap);
   }
-  /* the tree by hand: at most 5 members a rule, in the docs' order */
   CTUI_WM_JSON *objs = calloc((size_t)l->count, sizeof *objs);
   CTUI_WM_JSON *vals = calloc((size_t)l->count * 5, sizeof *vals);
   char **keys = calloc((size_t)l->count * 5, sizeof *keys);
   char *out = NULL;
   if (objs && vals && keys) {
     for (int i = 0; i < l->count; i++) {
-      const CTUI_WM_RULE_ITEM *r = &l->items[i];
-      CTUI_WM_JSON *v = &vals[i * 5];
-      char **k = &keys[i * 5];
-      int n = 0;
-      k[n] = "app_id";
-      v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING,
-                              .string = (char *)r->app_id};
-      if (r->frame >= 0) {
-        k[n] = "frame";
-        v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_BOOL,
-                                .boolean = r->frame};
-      }
-      if (r->floating >= 0) {
-        k[n] = "float";
-        v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_BOOL,
-                                .boolean = r->floating};
-      }
-      if (r->zone[0]) {
-        k[n] = "zone";
-        v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING,
-                                .string = (char *)r->zone};
-      }
-      if (r->output[0]) {
-        k[n] = "output";
-        v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING,
-                                .string = (char *)r->output};
-      }
-      objs[i] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_OBJECT, .items = v,
-                               .keys = k, .count = n};
+      rule_json(&l->items[i], &objs[i], &vals[i * 5], &keys[i * 5]);
     }
     CTUI_WM_JSON arr = {.type = CTUI_WM_JSON_ARRAY, .items = objs,
                         .count = l->count};
@@ -130,6 +132,44 @@ char *ctui_wm_rules_write(const char *text, const CTUI_WM_RULE_LIST *l,
   free(vals);
   free(keys);
   return out;
+}
+
+char *ctui_wm_rules_edit(const char *text, const CTUI_WM_RULE_LIST *l,
+                         CTUI_WM_RULES_OP op, int i, char *err, size_t cap) {
+  const char *path[] = {"wm", "rules", NULL};
+  CTUI_WM_JSON *doc = ctui_wm_json_parse(text, err, cap);
+  const CTUI_WM_JSON *arr =
+      doc ? ctui_wm_json_get(ctui_wm_json_get(doc, "wm"), "rules") : NULL;
+  /* the config's list as l was before the change: else written whole */
+  int before = l->count + (op == CTUI_WM_RULES_REMOVE) -
+               (op == CTUI_WM_RULES_ADD);
+  int items = arr && arr->type == CTUI_WM_JSON_ARRAY ? arr->count : -1;
+  int objects = items >= 0;
+  for (int k = 0; k < items; k++) {
+    objects &= arr->items[k].type == CTUI_WM_JSON_OBJECT;
+  }
+  ctui_wm_json_free(doc);
+  if (!objects || items != before || l->count == 0) {
+    return ctui_wm_rules_write(text, l, err, cap);
+  }
+  CTUI_WM_JSON o, v[5];
+  char *k[5];
+  char idx[16];
+  snprintf(idx, sizeof idx, "[%d]", i);
+  const char *item[] = {"wm", "rules", idx, NULL};
+  switch (op) {
+  case CTUI_WM_RULES_SET:
+    rule_json(&l->items[i], &o, v, k);
+    return ctui_wm_jsonedit_set(text, item, &o, err, cap);
+  case CTUI_WM_RULES_ADD:
+    rule_json(&l->items[i], &o, v, k);
+    return ctui_wm_jsonedit_insert(text, path, i, &o, err, cap);
+  case CTUI_WM_RULES_REMOVE:
+    return ctui_wm_jsonedit_remove(text, item, err, cap);
+  case CTUI_WM_RULES_SWAP:
+    return ctui_wm_jsonedit_swap(text, path, i, err, cap);
+  }
+  return NULL;
 }
 
 void ctui_wm_rules_describe(const CTUI_WM_RULE_ITEM *r, char *out,

@@ -897,8 +897,18 @@ static const char *rule_cell(void *ctx, int row, int col, char *scratch,
   return scratch[0] ? scratch : "nothing";
 }
 
+static CTUI_WM_RULES_OP g_rule_op;
+static int g_rule_at;
+
 static char *rules_write(const char *text, char *err, size_t cap) {
-  return ctui_wm_rules_write(text, &g_rules, err, cap);
+  return ctui_wm_rules_edit(text, &g_rules, g_rule_op, g_rule_at, err, cap);
+}
+
+/* g_rules changed by op at i: into the config */
+static void rules_commit(CTUI_WM_RULES_OP op, int i) {
+  g_rule_op = op;
+  g_rule_at = i;
+  list_commit(rules_write);
 }
 
 /* the rule editor: a form over the page */
@@ -991,7 +1001,8 @@ static void rule_save(void) {
     ctui_form_focus(&g_re.form, RE_APP);
     return;
   }
-  int i = g_re.index >= 0 ? g_re.index : ctui_wm_rules_add(&g_rules);
+  int added = g_re.index < 0;
+  int i = added ? ctui_wm_rules_add(&g_rules) : g_re.index;
   if (i < 0) {
     return;
   }
@@ -1006,7 +1017,7 @@ static void rule_save(void) {
            w[RE_OUTPUT].value ? w[RE_OUTPUT].options[w[RE_OUTPUT].value]
                               : "");
   g_re.open = 0;
-  list_commit(rules_write);
+  rules_commit(added ? CTUI_WM_RULES_ADD : CTUI_WM_RULES_SET, i);
   ctui_table_select(&g_rules_table, i);
 }
 
@@ -1074,7 +1085,7 @@ static int g_del_rule;
 static void rule_delete_done(int pick) {
   if (pick == 0 && g_del_rule < g_rules.count) {
     ctui_wm_rules_remove(&g_rules, g_del_rule);
-    list_commit(rules_write);
+    rules_commit(CTUI_WM_RULES_REMOVE, g_del_rule);
   }
 }
 
@@ -1095,7 +1106,7 @@ static int rules_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   } else if (have && (ch == '[' || ch == ']')) {
     int to = ctui_wm_rules_move(&g_rules, sel, ch == '[' ? -1 : 1);
     if (to != sel) {
-      list_commit(rules_write);
+      rules_commit(CTUI_WM_RULES_SWAP, to < sel ? to : sel);
       ctui_table_select(&g_rules_table, to);
     }
   } else {

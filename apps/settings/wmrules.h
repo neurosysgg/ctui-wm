@@ -6,8 +6,7 @@
 #include <stddef.h>
 
 /* ctui-settings' Window rules page: the config's "wm" "rules" as a list to
- * edit, written back whole (an array that changes shape is: comments
- * between its items go, docs/config.md says so) */
+ * edit, each change made item by item in place (jsonedit.h) */
 
 typedef struct {
   char app_id[128]; /* a glob */
@@ -37,6 +36,19 @@ int ctui_wm_rules_move(CTUI_WM_RULE_LIST *l, int i, int by);
  * NULL with err */
 char *ctui_wm_rules_write(const char *text, const CTUI_WM_RULE_LIST *l,
                           char *err, size_t cap);
+
+typedef enum {
+  CTUI_WM_RULES_SET,    /* rule i changed */
+  CTUI_WM_RULES_ADD,    /* rule i is new */
+  CTUI_WM_RULES_REMOVE, /* rule i went */
+  CTUI_WM_RULES_SWAP,   /* rules i and i + 1 swapped */
+} CTUI_WM_RULES_OP;
+
+/* text with l's change op at i made in the config's list item by item
+ * (the comments between rules kept); written whole when the config's list
+ * isn't the one l came from. A new string, or NULL with err */
+char *ctui_wm_rules_edit(const char *text, const CTUI_WM_RULE_LIST *l,
+                         CTUI_WM_RULES_OP op, int i, char *err, size_t cap);
 
 /* rule's settings in a line: "frame, floats, zone main" ("" = none) */
 void ctui_wm_rules_describe(const CTUI_WM_RULE_ITEM *r, char *out,
