@@ -65,9 +65,12 @@ static int connect_to(const CTUI_WM_KITTY *k) {
   return fd;
 }
 
+/* send(), not write(): a kitty exiting while we talk to it must not
+ * SIGPIPE us -- the supervisor would take every zone down with it, and a
+ * signal death counts as a clean exit to systemd (no restart) */
 static int write_all(int fd, const char *s, size_t n) {
   while (n) {
-    ssize_t w = write(fd, s, n);
+    ssize_t w = send(fd, s, n, MSG_NOSIGNAL);
     if (w < 0 && errno == EINTR) {
       continue;
     }

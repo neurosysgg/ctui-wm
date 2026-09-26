@@ -1,0 +1,119 @@
+/* The kitty remote-control client (kittyctl.c) against a fake kitty: a
+ * unix socket served by a forked child, so the wire format and the
+ * transport's failure modes can be checked without a real kitty. */
+/* fork/sockets/mkdtemp are POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
+#include "kittyctl.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+static char g_dir[] = "/tmp/ctui-wm-kittyctl-XXXXXX";
+
+typedef enum { SERVE_REPLY, SERVE_HANG_UP } SERVE;
+
+/* a fake kitty at path answering one connection, forked; its pid */
+static pid_t serve(const char *path, SERVE how) {
+  int lfd = socket(AF_UNIX, SOCK_STREAM, 0);
+  struct sockaddr_un sa = {.sun_family = AF_UNIX};
+  snprintf(sa.sun_path, sizeof sa.sun_path, "%s", path);
+  unlink(path);
+  if (lfd < 0 || bind(lfd, (struct sockaddr *)&sa, sizeof sa) != 0 ||
+      listen(lfd, 1) != 0) {
+    perror("fake kitty");
+    exit(1);
+  }
+  pid_t pid = fork();
+  if (pid != 0) {
+    close(lfd);
+    return pid;
+  }
+  int fd = accept(lfd, NULL, NULL);
+  if (how == SERVE_HANG_UP) {
+    /* gone without reading a byte: the client's write hits EPIPE */
+    close(fd);
+    _exit(0);
+  }
+  char req[4096];
+  size_t len = 0;
+  while (len < sizeof req - 1) {
+    ssize_t r = read(fd, req + len, sizeof req - 1 - len);
+    if (r <= 0) {
+      break;
+    }
+    len += (size_t)r;
+    req[len] = '\0';
+    if (strstr(req, "\x1b\\")) {
+      break;
+    }
+  }
+  static const char REPLY[] =
+      "\x1bP@kitty-cmd{\"ok\": true, \"data\": \"[{\\\"id\\\": 4}]\"}\x1b\\";
+  static const char WANT[] = "\x1bP@kitty-cmd{\"cmd\":\"ls\",";
+  int ok = strncmp(req, WANT, sizeof WANT - 1) == 0;
+  (void)!write(fd, REPLY, ok ? sizeof REPLY - 1 : 0);
+  close(fd);
+  _exit(ok ? 0 : 1);
+}
+
+static void test_round_trip(void) {
+  CTUI_WM_KITTY k = {0};
+  snprintf(k.path, sizeof k.path, "%s/rt.sock", g_dir);
+  pid_t pid = serve(k.path, SERVE_REPLY);
+  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(&k);
+  int status = -1;
+  waitpid(pid, &status, 0);
+  CTUI_TEST_ASSERT(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+                   "the request is framed as ESC P @kitty-cmd {\"cmd\": ...}");
+  CTUI_TEST_ASSERT(ls && ls->type == CTUI_WM_JSON_ARRAY && ls->count == 1 &&
+                       ctui_wm_json_num(ctui_wm_json_get(&ls->items[0], "id"),
+                                        0) == 4,
+                   "ls's reply is unwrapped and its JSON string parsed");
+  ctui_wm_json_free(ls);
+}
+
+static void test_hang_up(void) {
+  /* the default disposition, as in the supervisor: a SIGPIPE would end
+   * this test process right here */
+  signal(SIGPIPE, SIG_DFL);
+  CTUI_WM_KITTY k = {0};
+  snprintf(k.path, sizeof k.path, "%s/hup.sock", g_dir);
+  pid_t pid = serve(k.path, SERVE_HANG_UP);
+  /* bigger than a socket buffer, so it's still being written when the
+   * peer is gone */
+  size_t n = 4 << 20;
+  char *payload = malloc(n + 16);
+  memcpy(payload, "{\"x\":\"", 6);
+  memset(payload + 6, 'a', n);
+  memcpy(payload + 6 + n, "\"}", 3);
+  int rc = ctui_wm_kitty_call(&k, "ls", payload, NULL);
+  waitpid(pid, NULL, 0);
+  free(payload);
+  CTUI_TEST_ASSERT(rc == -1,
+                   "a kitty hanging up mid-request is an error, not a "
+                   "SIGPIPE");
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+  if (!mkdtemp(g_dir)) {
+    perror("mkdtemp");
+    return 1;
+  }
+  test_round_trip();
+  test_hang_up();
+  char rm[128];
+  snprintf(rm, sizeof rm, "rm -rf '%s'", g_dir);
+  (void)!system(rm);
+  return ctui_test_summary();
+}

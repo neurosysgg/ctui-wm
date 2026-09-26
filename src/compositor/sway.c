@@ -109,8 +109,9 @@ static int io_all(int fd, char *buf, size_t n, int in, long deadline) {
     if (left <= 0 || poll(&pfd, 1, (int)left) <= 0) {
       return -1;
     }
+    /* send(): sway going away mustn't SIGPIPE the supervisor */
     ssize_t r = in ? read(fd, buf + off, n - off)
-                   : write(fd, buf + off, n - off);
+                   : send(fd, buf + off, n - off, MSG_NOSIGNAL);
     if (r < 0 && errno == EINTR) {
       continue;
     }
