@@ -102,7 +102,7 @@ WM_HDR = $(wildcard src/*.h src/*/*.h)
 APPS = $(notdir $(wildcard apps/*))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
 APP_LIB = $(wildcard src/app/*.c) src/json.c src/config.c src/hub.c \
-	src/hubconn.c
+	src/hubconn.c src/xdg/mime.c src/xdg/apps.c
 
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so \
@@ -167,6 +167,7 @@ plugins/river.so: $(RIVER_SRC) $(RIVER_HDR) $(WM_HDR) $(CTUI_HDR) $(GEN) \
 TEST_SRC = $(wildcard tests/*.c)
 TEST_BIN = $(patsubst tests/%.c,test-%,$(TEST_SRC))
 LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
+	$(filter-out apps/%/main.c,$(wildcard apps/*/*.c)) \
 	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C) \
 	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC) \
 	$(filter-out plugins/river/plugin.c,$(RIVER_SRC)) $(RIVER_GEN_C) \
@@ -175,8 +176,9 @@ LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
 
 test-%: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(LOCK_SRC) $(LOCK_HDR) \
 		$(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(RIVER_SRC) $(RIVER_HDR) \
-		$(WIZ_SRC) $(WIZ_HDR) $(SHOT_SRC) $(SHOT_HDR) $(GEN) tests/%.c
-	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) -Iplugins/wiz -Iplugins/shot \
+		$(WIZ_SRC) $(WIZ_HDR) $(SHOT_SRC) $(SHOT_HDR) $(GEN) tests/%.c \
+		$(wildcard apps/*/*.c apps/*/*.h)
+	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) -Iplugins/wiz -Iplugins/shot -Iapps \
 		-I$(CTUI_DIR)/tools -o $@ $(CTUI_SRC) $(LIB_SRC) tests/$*.c $(LDLIBS) \
 		$(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS)
 
@@ -199,9 +201,10 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 
 # the binary and its plugins, the unit, the session switch, the wlroots session starter
 # (ctui-wm-start + its target), the manual (`ctui-wm docs`) and
-# its launcher entry. The config isn't touched (docs/getting-started.md).
+# its launcher entry, the built-in apps (ctui-NAME, contrib/ctui-NAME.desktop).
+# The config isn't touched (docs/getting-started.md).
 install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so \
-	plugins/shot.so
+	plugins/shot.so $(APP_BINS)
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
 	install -Dm755 plugins/viz.so $(PREFIX)/lib/ctui-wm/viz.so
@@ -215,6 +218,11 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 		$(UNIT_DIR)/ctui-wm-session.target
 	install -Dm644 contrib/ctui-wm-docs.desktop \
 		$(PREFIX)/share/applications/ctui-wm-docs.desktop
+	for a in $(APP_BINS); do \
+		install -Dm755 $$a $(PREFIX)/bin/$$a && \
+		install -Dm644 contrib/$$a.desktop \
+			$(PREFIX)/share/applications/$$a.desktop || exit 1; \
+	done
 	rm -rf $(DOC_DIR)
 	install -Dm644 -t $(DOC_DIR) docs/*.md config.example.json
 

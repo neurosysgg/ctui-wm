@@ -28,6 +28,8 @@ can keep your config open in the tab next to it.
 - [The terminal zone](terminal.md): the multiplexer, its tab strips and
   keys, `ctui-wm ctl`.
 - [The launcher](launcher.md): the Meta popup, completion, pinned apps.
+- [ctui-files](files.md): the file manager: keys, the preview, places,
+  how files open.
 - [Command line](cli.md): every `ctui-wm` subcommand.
 - [Other compositors](compositors.md): sway, labwc and other wlroots
   compositors: what works, starting ctui-wm, binding its keys; without

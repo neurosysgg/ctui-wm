@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ctui-files
+GenericName=File Manager
+Comment=Browse files in the terminal: places, a table, a preview
+Exec=ctui-files %f
+Terminal=true
+Icon=system-file-manager
+Categories=System;FileTools;FileManager;
+Keywords=files;folders;browse;ctui-wm;

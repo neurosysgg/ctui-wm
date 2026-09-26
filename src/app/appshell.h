@@ -20,7 +20,9 @@
  *   router asks ctui_wm_appshell_esc_quits())
  * - opening: a file with its default app (a terminal app in a new tab of
  *   the terminal zone, in the file's directory), or a command in a tab,
- *   through the hub ({"cmd":"app"}, super_launcher.c)
+ *   through the hub ({"cmd":"app"}, super_launcher.c); without one, a
+ *   terminal program runs in the app's own terminal (ctui steps aside:
+ *   ctui_suspend()) and anything else detached
  *
  * Shell flags, taken out of argv (the rest is the app's): --popup,
  * --config=PATH. */
@@ -51,8 +53,19 @@ void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
 int ctui_wm_appshell_esc_quits(const CTUI_WM_APPSHELL *sh);
 
 /* opens path (made absolute) with its default app: through the hub, else
- * `xdg-open` detached. 0, or -1 if nothing could be started */
+ * here (mime.h): a terminal app in this terminal, others detached. 0, or
+ * -1 if nothing could be started */
 int ctui_wm_appshell_open(const CTUI_WM_APPSHELL *sh, const char *path);
+
+/* runs argv in this terminal, in cwd (NULL = ours), ctui suspended
+ * meanwhile (the app redraws once it's back); its exit status, or -1 if
+ * it couldn't be started */
+int ctui_wm_appshell_run_here(const char *cwd, char *const argv[]);
+
+/* a terminal program (an editor): in a tab when the hub answers, else
+ * here. 0, or -1 */
+int ctui_wm_appshell_terminal(const CTUI_WM_APPSHELL *sh, const char *cwd,
+                              char *const argv[]);
 
 /* runs argv in a new tab of the terminal zone, in cwd (made absolute;
  * NULL = the app's cwd): 0, or -1 without a hub (the caller runs it some

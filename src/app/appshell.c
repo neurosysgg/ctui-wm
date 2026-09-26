@@ -4,6 +4,7 @@
 
 #include "config.h"
 #include "hub.h"
+#include "xdg/mime.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -202,22 +203,73 @@ static int spawn_detached(char *const argv[]) {
   return 0;
 }
 
+int ctui_wm_appshell_run_here(const char *cwd, char *const argv[]) {
+  ctui_suspend();
+  pid_t pid = fork();
+  if (pid == 0) {
+    if (cwd && chdir(cwd) != 0) {
+      fprintf(stderr, "can't enter %s\n", cwd);
+    }
+    execvp(argv[0], argv);
+    fprintf(stderr, "can't run %s\n", argv[0]);
+    _exit(127);
+  }
+  int st = -1;
+  if (pid > 0) {
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {
+    }
+  }
+  ctui_resume();
+  int rc = pid < 0 ? -1 : WIFEXITED(st) ? WEXITSTATUS(st) : 128;
+  ctui_logf(rc == 0 ? E_INF : E_WRN, "[CTUI_WM:APP] - ran %s here: %d\n",
+            argv[0], rc);
+  return rc == 127 ? -1 : rc;
+}
+
+/* the directory a path opens in: itself for a directory, else its own */
+static void dir_of(const char *path, char *dir, size_t cap) {
+  struct stat st;
+  if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
+    snprintf(dir, cap, "%s", path);
+    return;
+  }
+  const char *slash = strrchr(path, '/');
+  size_t n = slash ? (size_t)(slash - path) : 0;
+  snprintf(dir, cap, "%.*s", (int)(n ? n : 1), n ? path : "/");
+}
+
 int ctui_wm_appshell_open(const CTUI_WM_APPSHELL *sh, const char *path) {
+  char abs[PATH_MAX];
+  if (absolute(path, abs, sizeof abs) != 0) {
+    return -1;
+  }
   if (sh->hub) {
     CTUI_WM_BUF msg = {0};
-    int rc = ctui_wm_appshell_open_msg(path, &msg) == 0 ? tell(&msg) : -1;
+    int rc = ctui_wm_appshell_open_msg(abs, &msg) == 0 ? tell(&msg) : -1;
     free(msg.s);
     ctui_logf(rc == 0 ? E_INF : E_WRN,
-              "[CTUI_WM:APP] - open %s through the hub: %s\n", path,
+              "[CTUI_WM:APP] - open %s through the hub: %s\n", abs,
               rc == 0 ? "sent" : "failed");
     if (rc == 0) {
       return 0;
     }
   }
-  char *const argv[] = {"xdg-open", (char *)path, NULL};
-  int rc = spawn_detached(argv);
-  ctui_logf(rc == 0 ? E_INF : E_WRN, "[CTUI_WM:APP] - xdg-open %s: %s\n",
-            path, rc == 0 ? "started" : "failed");
+  CTUI_WM_APPS apps = {0};
+  ctui_wm_apps_scan(&apps, NULL);
+  const CTUI_WM_APP *app = NULL;
+  char **argv = ctui_wm_mime_open_argv(&apps, abs, &app);
+  int rc = -1;
+  if (argv && app && app->terminal) {
+    char dir[PATH_MAX];
+    dir_of(abs, dir, sizeof dir);
+    rc = ctui_wm_appshell_run_here(dir, argv) < 0 ? -1 : 0;
+  } else if (argv) {
+    rc = spawn_detached(argv);
+  }
+  ctui_logf(rc == 0 ? E_INF : E_WRN, "[CTUI_WM:APP] - open %s here (%s): %s\n",
+            abs, app ? app->id : "xdg-open", rc == 0 ? "started" : "failed");
+  ctui_wm_apps_argv_free(argv);
+  ctui_wm_apps_free(&apps);
   return rc;
 }
 
@@ -232,4 +284,12 @@ int ctui_wm_appshell_tab(const CTUI_WM_APPSHELL *sh, const char *cwd,
   ctui_logf(rc == 0 ? E_INF : E_WRN, "[CTUI_WM:APP] - %s in a tab: %s\n",
             argv[0], rc == 0 ? "sent" : "failed");
   return rc;
+}
+
+int ctui_wm_appshell_terminal(const CTUI_WM_APPSHELL *sh, const char *cwd,
+                              char *const argv[]) {
+  if (ctui_wm_appshell_tab(sh, cwd, argv) == 0) {
+    return 0;
+  }
+  return ctui_wm_appshell_run_here(cwd, argv) < 0 ? -1 : 0;
 }

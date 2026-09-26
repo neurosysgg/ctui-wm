@@ -1,0 +1,76 @@
+#ifndef CTUI_WM_FILES_DIR_H
+#define CTUI_WM_FILES_DIR_H
+
+#include <limits.h>
+#include <stddef.h>
+#include <sys/types.h>
+#include <time.h>
+
+/* ctui-files' directory: every entry read once (lstat, then stat through
+ * a link), and the view over them the table shows -- the filter, dotfiles
+ * or not, sorted with directories first. Changing the view doesn't read
+ * the directory again. */
+
+typedef struct {
+  char *name;
+  int is_dir;  /* a directory, or a link to one */
+  int is_link;
+  int broken;  /* a link to nothing */
+  int exec;    /* a regular file someone may run */
+  long long size;
+  time_t mtime;
+  mode_t mode;
+} CTUI_WM_FILE;
+
+enum { CTUI_WM_FILES_BY_NAME, CTUI_WM_FILES_BY_SIZE, CTUI_WM_FILES_BY_TIME };
+
+typedef struct {
+  char path[PATH_MAX]; /* absolute, no "." / ".." / trailing '/' */
+  CTUI_WM_FILE *all;
+  int all_count;
+  int *shown; /* indexes into all: what the view shows, in order */
+  int shown_count;
+  int hidden; /* dotfiles too */
+  int sort;   /* CTUI_WM_FILES_BY_* */
+  int desc;
+  char filter[256]; /* case-insensitive substring of the name */
+  int error;        /* errno of the last load, else 0 */
+} CTUI_WM_FILES_DIR;
+
+/* reads path (made absolute and tidied) into d, keeping d's view settings;
+ * 0, or -1 with d->error set (d then holds nothing, path kept) */
+int ctui_wm_files_load(CTUI_WM_FILES_DIR *d, const char *path);
+
+/* recomputes shown from all and the view settings */
+void ctui_wm_files_view(CTUI_WM_FILES_DIR *d);
+
+void ctui_wm_files_free(CTUI_WM_FILES_DIR *d);
+
+/* the entry at view row i */
+static inline CTUI_WM_FILE *ctui_wm_files_at(const CTUI_WM_FILES_DIR *d,
+                                             int i) {
+  return &d->all[d->shown[i]];
+}
+
+/* the view row showing name, or -1 */
+int ctui_wm_files_find(const CTUI_WM_FILES_DIR *d, const char *name);
+
+/* d's path joined with name into out; 0, or -1 if it doesn't fit */
+int ctui_wm_files_join(const CTUI_WM_FILES_DIR *d, const char *name,
+                       char *out, size_t cap);
+
+/* path tidied: absolute (from the cwd), "." and ".." resolved by name
+ * (not through links, like a shell's cd), no doubled or trailing '/'.
+ * 0, or -1 if it doesn't fit */
+int ctui_wm_files_tidy(const char *path, char *out, size_t cap);
+
+/* "12 B", "4.2 K", "1.5 G" */
+void ctui_wm_files_size(long long size, char *out, size_t cap);
+
+/* "18:40" today, "Sep 24 18:40" this year, "2025-12-01" before */
+void ctui_wm_files_time(time_t t, time_t now, char *out, size_t cap);
+
+/* natural, case-insensitive name order ("a2" before "a10", "B" after "a") */
+int ctui_wm_files_natcmp(const char *a, const char *b);
+
+#endif
