@@ -164,5 +164,38 @@ int main(void) {
   char rm[128];
   snprintf(rm, sizeof rm, "rm -rf '%s'", g_dir);
   (void)!system(rm);
+  /* launch payloads: kitty expands $VAR in --env and --cwd */
+  {
+    const char *env[] = {"CTUI_WM_SHELL_CMD='nvim' 'a$HOME.txt'", NULL};
+    CTUI_WM_LAUNCH spec = {.type = "tab", .cwd = "/tmp/plain", .env = env};
+    CTUI_WM_BUF p = {0};
+    ctui_wm_kitty_launch_payload(&spec, &p);
+    CTUI_TEST_ASSERT(strstr(p.s, "'a$$HOME.txt'") &&
+                         strstr(p.s, "\"cwd\":\"/tmp/plain\"") &&
+                         !strstr(p.s, "\"args\""),
+                     "env values escaped, a plain cwd as is: %s", p.s);
+    free(p.s);
+
+    const char *args[] = {"nvim", "x", NULL};
+    CTUI_WM_LAUNCH dollar = {.cwd = "/tmp/d$HOME", .args = args};
+    p = (CTUI_WM_BUF){0};
+    ctui_wm_kitty_launch_payload(&dollar, &p);
+    CTUI_TEST_ASSERT(!strstr(p.s, "\"cwd\"") &&
+                         strstr(p.s, "\"args\":[\"/bin/sh\",\"-c\","
+                                     "\"cd -- \\\"$1\\\" || exit; shift; "
+                                     "exec \\\"$@\\\"\",\"sh\","
+                                     "\"/tmp/d$HOME\",\"nvim\",\"x\"]"),
+                     "a cwd with a $: cd'ed into by sh: %s", p.s);
+    free(p.s);
+
+    setenv("SHELL", "/usr/bin/zsh", 1);
+    CTUI_WM_LAUNCH shell = {.cwd = "/tmp/$x"};
+    p = (CTUI_WM_BUF){0};
+    ctui_wm_kitty_launch_payload(&shell, &p);
+    CTUI_TEST_ASSERT(strstr(p.s, "\"/tmp/$x\",\"/usr/bin/zsh\"]") != NULL,
+                     "no args: the user's shell after the cd: %s", p.s);
+    free(p.s);
+  }
+
   return ctui_test_summary();
 }

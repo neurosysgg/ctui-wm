@@ -55,8 +55,14 @@ typedef struct {
   const char *os_window_class;
 } CTUI_WM_LAUNCH;
 
-/* launches a window/tab; returns the new window's id, or -1 */
+/* launches a window/tab; returns the new window's id, or -1. Every value
+ * in spec is literal: kitty expands $VAR in --env values ($$ escapes it)
+ * and in --cwd (no escape), so env values are escaped, and a cwd holding
+ * a '$' is entered by an sh wrapper around args instead. */
 int ctui_wm_kitty_launch(const CTUI_WM_KITTY *k, const CTUI_WM_LAUNCH *spec);
+
+/* the launch command's payload for spec, appended to p (for the tests) */
+void ctui_wm_kitty_launch_payload(const CTUI_WM_LAUNCH *spec, CTUI_WM_BUF *p);
 
 /* cmd with a {"match": "<what>:<id>"} payload -- focus-window, focus-tab,
  * close-window, close-tab. wait = 0 fires and forgets. */

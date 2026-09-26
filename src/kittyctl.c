@@ -259,52 +259,99 @@ CTUI_WM_JSON *ctui_wm_kitty_ls(const CTUI_WM_KITTY *k) {
   return ls;
 }
 
-int ctui_wm_kitty_launch(const CTUI_WM_KITTY *k, const CTUI_WM_LAUNCH *spec) {
-  CTUI_WM_BUF p = {0};
-  ctui_wm_buf_printf(&p, "{\"type\":");
-  ctui_wm_json_quote(&p, spec->type ? spec->type : "window");
+/* list's strings into p as a JSON array, each '$' doubled (kitty's escape
+ * in expanded values) */
+static void quote_list_escaped(CTUI_WM_BUF *p, const char *const *list) {
+  ctui_wm_buf_add(p, "[", 1);
+  for (int i = 0; list[i]; i++) {
+    CTUI_WM_BUF v = {0};
+    for (const char *s = list[i]; *s; s++) {
+      ctui_wm_buf_add(&v, s, 1);
+      if (*s == '$') {
+        ctui_wm_buf_add(&v, "$", 1);
+      }
+    }
+    if (i) {
+      ctui_wm_buf_add(p, ",", 1);
+    }
+    ctui_wm_json_quote(p, v.s ? v.s : "");
+    free(v.s);
+  }
+  ctui_wm_buf_add(p, "]", 1);
+}
+
+void ctui_wm_kitty_launch_payload(const CTUI_WM_LAUNCH *spec,
+                                  CTUI_WM_BUF *p) {
+  ctui_wm_buf_printf(p, "{\"type\":");
+  ctui_wm_json_quote(p, spec->type ? spec->type : "window");
   if (spec->location) {
-    ctui_wm_buf_printf(&p, ",\"location\":");
-    ctui_wm_json_quote(&p, spec->location);
+    ctui_wm_buf_printf(p, ",\"location\":");
+    ctui_wm_json_quote(p, spec->location);
   }
   if (spec->bias) {
-    ctui_wm_buf_printf(&p, ",\"bias\":%g", spec->bias);
+    ctui_wm_buf_printf(p, ",\"bias\":%g", spec->bias);
   }
   if (spec->next_to) {
-    ctui_wm_buf_printf(&p, ",\"next_to\":\"id:%d\"", spec->next_to);
+    ctui_wm_buf_printf(p, ",\"next_to\":\"id:%d\"", spec->next_to);
   }
   if (spec->tab) {
-    ctui_wm_buf_printf(&p, ",\"match\":\"id:%d\"", spec->tab);
+    ctui_wm_buf_printf(p, ",\"match\":\"id:%d\"", spec->tab);
   }
   if (spec->keep_focus) {
-    ctui_wm_buf_printf(&p, ",\"keep_focus\":true");
+    ctui_wm_buf_printf(p, ",\"keep_focus\":true");
   }
-  if (spec->cwd) {
-    ctui_wm_buf_printf(&p, ",\"cwd\":");
-    ctui_wm_json_quote(&p, spec->cwd);
+  /* kitty's --cwd goes through os.path.expandvars, which has no escape:
+   * such a cwd is cd'ed into by sh, which then execs the command (the
+   * user's shell for none) */
+  const char *const *args = spec->args;
+  const char *wrapped[64];
+  int wrap = spec->cwd && strchr(spec->cwd, '$');
+  if (wrap) {
+    const char *sh = getenv("SHELL");
+    const char *shell[] = {sh && *sh ? sh : "/bin/sh", NULL};
+    const char *const *cmd = args ? args : shell;
+    int n = 0;
+    wrapped[n++] = "/bin/sh";
+    wrapped[n++] = "-c";
+    wrapped[n++] = "cd -- \"$1\" || exit; shift; exec \"$@\"";
+    wrapped[n++] = "sh";
+    wrapped[n++] = spec->cwd;
+    for (int i = 0; cmd[i] && n < 63; i++) {
+      wrapped[n++] = cmd[i];
+    }
+    wrapped[n] = NULL;
+    args = wrapped;
+  } else if (spec->cwd) {
+    ctui_wm_buf_printf(p, ",\"cwd\":");
+    ctui_wm_json_quote(p, spec->cwd);
   }
   if (spec->var) {
     const char *vars[] = {spec->var, NULL};
-    ctui_wm_buf_printf(&p, ",\"var\":");
-    ctui_wm_json_quote_list(&p, vars);
+    ctui_wm_buf_printf(p, ",\"var\":");
+    ctui_wm_json_quote_list(p, vars);
   }
   if (spec->env) {
-    ctui_wm_buf_printf(&p, ",\"env\":");
-    ctui_wm_json_quote_list(&p, spec->env);
+    ctui_wm_buf_printf(p, ",\"env\":");
+    quote_list_escaped(p, spec->env);
   }
-  if (spec->args) {
-    ctui_wm_buf_printf(&p, ",\"args\":");
-    ctui_wm_json_quote_list(&p, spec->args);
+  if (args) {
+    ctui_wm_buf_printf(p, ",\"args\":");
+    ctui_wm_json_quote_list(p, args);
   }
   if (spec->os_window_class) {
-    ctui_wm_buf_printf(&p, ",\"os_window_class\":");
-    ctui_wm_json_quote(&p, spec->os_window_class);
+    ctui_wm_buf_printf(p, ",\"os_window_class\":");
+    ctui_wm_json_quote(p, spec->os_window_class);
   }
   if (spec->os_panel) {
-    ctui_wm_buf_printf(&p, ",\"os_panel\":");
-    ctui_wm_json_quote_list(&p, spec->os_panel);
+    ctui_wm_buf_printf(p, ",\"os_panel\":");
+    ctui_wm_json_quote_list(p, spec->os_panel);
   }
-  ctui_wm_buf_add(&p, "}", 1);
+  ctui_wm_buf_add(p, "}", 1);
+}
+
+int ctui_wm_kitty_launch(const CTUI_WM_KITTY *k, const CTUI_WM_LAUNCH *spec) {
+  CTUI_WM_BUF p = {0};
+  ctui_wm_kitty_launch_payload(spec, &p);
 
   CTUI_WM_JSON *data;
   int id = -1;
