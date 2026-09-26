@@ -251,6 +251,27 @@ int main(void) {
   ctui_wm_winlist_clear(&wl);
   ctui_wm_winlist_clear(&row);
   ctui_wm_json_free(msg);
+  /* M11: an animating tray icon, a new file per frame */
+  ctui_wm_icon_reset();
+  unsigned int keep = ctui_wm_icon_id("/keep.png"), max_id = 0;
+  char frame[64];
+  for (int i = 0; i < 3 * CTUI_WM_ICON_MAX; i++) {
+    snprintf(frame, sizeof frame, "/frame-%d.png", i);
+    unsigned int id = ctui_wm_icon_id(frame);
+    max_id = id > max_id ? id : max_id;
+    if (i % 16 == 0) {
+      ctui_wm_icon_id("/keep.png"); /* still on screen */
+    }
+  }
+  CTUI_TEST_ASSERT(max_id == CTUI_WM_ICON_MAX &&
+                       ctui_wm_icon_id("/keep.png") == keep &&
+                       ctui_wm_icon_id(frame) != 0,
+                   "ids stay within %d, an icon still in use keeps its id",
+                   CTUI_WM_ICON_MAX);
+  snprintf(frame, sizeof frame, "/frame-%d.png", 0);
+  unsigned int again = ctui_wm_icon_id(frame);
+  CTUI_TEST_ASSERT(again >= 1 && again <= CTUI_WM_ICON_MAX && again != keep,
+                   "a path whose id went elsewhere gets one again");
   ctui_wm_icon_reset();
   return ctui_test_summary();
 }

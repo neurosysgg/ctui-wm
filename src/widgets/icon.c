@@ -6,27 +6,61 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* the paths placed so far; path i is image id i + 1 */
-static char **g_paths;
+/* the paths placed so far; slot i is image id i + 1. Tray pixmaps and
+ * notification images are files named by their content, so an animating
+ * tray icon brings a new path every frame: past CTUI_WM_ICON_MAX the
+ * least recently asked-for slot takes the new path, and placing it under
+ * that id replaces the old image in kitty. */
+typedef struct {
+  char *path;
+  unsigned long hash;
+  unsigned long used; /* g_clock when last asked for */
+} SLOT;
+
+static SLOT *g_slots;
 static int g_count;
+static unsigned long g_clock;
 static int g_enabled;
 
 void ctui_wm_icon_enable(int on) { g_enabled = on; }
 
 int ctui_wm_icon_enabled(void) { return g_enabled; }
 
+/* FNV-1a */
+static unsigned long hash_path(const char *s) {
+  unsigned long h = 2166136261u;
+  for (; *s; s++) {
+    h = (h ^ (unsigned char)*s) * 16777619u;
+  }
+  return h;
+}
+
 unsigned int ctui_wm_icon_id(const char *path) {
   if (!g_enabled || !path || !path[0]) {
     return 0;
   }
+  unsigned long h = hash_path(path);
+  int lru = 0;
   for (int i = 0; i < g_count; i++) {
-    if (strcmp(g_paths[i], path) == 0) {
+    if (g_slots[i].hash == h && strcmp(g_slots[i].path, path) == 0) {
+      g_slots[i].used = ++g_clock;
       return (unsigned int)i + 1;
     }
+    if (g_slots[i].used < g_slots[lru].used) {
+      lru = i;
+    }
   }
-  g_paths = realloc(g_paths, (size_t)(g_count + 1) * sizeof *g_paths);
-  g_paths[g_count++] = strdup(path);
-  unsigned int id = (unsigned int)g_count;
+  int i = lru;
+  if (g_count < CTUI_WM_ICON_MAX) {
+    if (!g_slots) {
+      g_slots = malloc(CTUI_WM_ICON_MAX * sizeof *g_slots);
+    }
+    i = g_count++;
+  } else {
+    free(g_slots[i].path);
+  }
+  g_slots[i] = (SLOT){.path = strdup(path), .hash = h, .used = ++g_clock};
+  unsigned int id = (unsigned int)i + 1;
   ctui_gfx_kitty_place_file(id, path, CTUI_WM_ICON_COLS, 1);
   return id;
 }
@@ -41,9 +75,10 @@ void ctui_wm_icon_put(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 
 void ctui_wm_icon_reset(void) {
   for (int i = 0; i < g_count; i++) {
-    free(g_paths[i]);
+    free(g_slots[i].path);
   }
-  free(g_paths);
-  g_paths = NULL;
+  free(g_slots);
+  g_slots = NULL;
   g_count = 0;
+  g_clock = 0;
 }

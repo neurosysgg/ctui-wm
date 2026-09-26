@@ -15,13 +15,18 @@
  * them; two columns of a usual cell are about square) */
 #define CTUI_WM_ICON_COLS 2
 
+/* image ids this process uses for icons (1..this): past it the least
+ * recently used one is replaced. Far more than one screen shows. */
+#define CTUI_WM_ICON_MAX 256
+
 /* whether icons are shown in this process; 1 by the zone when the
  * terminal speaks kitty's graphics protocol */
 void ctui_wm_icon_enable(int on);
 int ctui_wm_icon_enabled(void);
 
-/* the image id for the PNG at path, placing it the first time; 0 if icons
- * are off or path is empty */
+/* the image id for the PNG at path, placing it the first time (or again
+ * once its id went to another path); 0 if icons are off or path is empty.
+ * Widgets ask for it every render, which is what keeps it in use. */
 unsigned int ctui_wm_icon_id(const char *path);
 
 /* draws the icon (CTUI_WM_ICON_COLS cells) at (row, col) over bg; nothing
