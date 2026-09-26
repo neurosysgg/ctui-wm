@@ -215,7 +215,7 @@ quota, the cached id is never re-sent.
 **Fix:** a capped LRU that deletes evicted images (`a=d,d=I`), and hashed
 lookup.
 
-## Low
+## Low — FIXED (session 50), but the klipper note (kept, as klipper) and OOM
 
 ### Kitty interfacing
 - **L1. Supervisor blocks on kitty.** `kittyctl` calls are synchronous:
@@ -322,7 +322,7 @@ lookup.
   `traybar.c:174`, `winlist.c:418`, …) truncate long keys, and the click
   silently does nothing. Send `b.s` directly.
 
-## JSON parser: full notes (`src/json.c`)
+## JSON parser: full notes (`src/json.c`) — done (session 50), but OOM
 
 Sound: depth cap 64 (recursion elsewhere is bounded by it), `\u` hex
 reads can't pass the closing quote, the decoded length never exceeds
@@ -410,3 +410,52 @@ M6-M11 fixed in session 49:
 2. M1, M3 (a strict number grammar plus `ctui_wm_json_int` removes a whole
    class), M2, M4, M5.
 3. M6-M11, then Low as convenient.
+
+Low and the parser notes done in session 50, one commit per item or
+area (580264e..9f4603e):
+- Kitty: `kittyctl` bounds connect/send with `SO_SNDTIMEO` (and the whole
+  write by the reply timeout) and scans a reply once, markers split
+  across reads included (kittyctl_test: a stalled and a byte-by-byte
+  kitty). The backdrop asks `get-colors` over kittyctl. Map lines quote
+  `self_exe` and the socket for kitty's shlex (checked with kitty's own
+  `shlex_split`); an argv that doesn't fit marks itself overflowed, and
+  the zone (or host) stays down with a log line, `ctui-wm check` says so.
+  The launcher's tab command is `eval "$1"; exec "$0"` with the command
+  as an argument (fish: `$argv`), `quote_argv` puts a backslash outside
+  the quotes. Screenshots capture into `shot.<pid>.png`, renamed.
+- Supervisor: shared zones are signalled by pidfd; a re-exec past 64
+  pidfds hands `CTUI_WM_PIDFD_REOPEN` (-2) instead of a stale number.
+  Volume's pactl and brightness's ddcutil helpers are pidfds too
+  (`waitid(P_PIDFD)`), and `job_out` is emptied per job (brightness_test:
+  a silently failing monitor no longer reads the previous one's level).
+  `binary_ok` fails on a failed wait; `layout_save` keeps the config's
+  mode and fsyncs. The hub queues what a socket won't take (up to 8 MiB,
+  flushed on POLLOUT; hub_test sends 2 MiB); hubconn stops after a send
+  that failed inside its handler. The screenshot popup only goes to an
+  output that exists. An idle reload keeps watching a running locker
+  (idle_test).
+- Services: one AboutToShow slot at a time, the menu's match built by
+  `sd_bus_match_signal`; volume "set" honours max, and nothing goes past
+  `CTUI_WM_VOLUME_LIMIT` (150); SSIDs are escaped losslessly (`\xHH`,
+  `\\`), so two raw names never share a string; the KWin bridge refuses
+  callers other than `org.kde.KWin`'s owner (checked on a private bus);
+  an MPRIS signal reaches every name of its sender (private bus). Kept:
+  the klipper interface (same exposure as klipper).
+- xdg/launcher/config: no `%f/%u` expansion inside quotes (mime_test with
+  `$(boom).sh`); `compadd -d '(...)'` split like the builtin, never
+  eval'd (zcomp_test); app ids with "/" never become icon paths, the
+  helper prints with printf; screen/zone names without "/", a leading "."
+  or control bytes, sizes above 0, a name given twice is an error.
+- Widgets: tab strip clicks on every row; Esc cancels the pending layout
+  send; the backdrop's negative canvas index; docs lists pages with
+  scandir; art hands ImageMagick `./path` for a relative one (art_test:
+  `-d.ppm`); hub commands are built in `CTUI_WM_HUBCONN_CMD_MAX` (4 KiB)
+  and `ctui_wm_buf_move()` leaves out (and logs) one that doesn't fit
+  rather than sending it cut short.
+- Parser: `\u0000` decodes to U+FFFD; numbers are read with `strtod_l`
+  in the C locale and written with a "." whatever `LC_NUMERIC` says (no
+  comma locale installed here to test with); `ctui_wm_buf_add` survives
+  adding from its own buffer; `ctui_wm_buf_printf` formats on the heap;
+  NULL strings/keys write and compare as "". Also M3's leftover: the
+  viz range is checked as doubles before the float cast. Not done: OOM
+  checks (project-wide).

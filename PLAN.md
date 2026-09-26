@@ -1631,6 +1631,16 @@ session 45 swept the open points (see "Session 45: open-points sweep").
 
 ### Session history (newest first)
 
+Session 50 (2026-09-26): REVIEW.md's Low items and parser notes, all
+done but the klipper exposure (kept, as klipper) and OOM checks; details
+in REVIEW.md "Suggested order". One commit per item or area,
+580264e..9f4603e. Tests 1397/0; a headless quick bench (zones, tabs,
+widgets) ran clean on the result. Behaviour a user may notice: volume
+never goes past 150% (a widget's "max" above that is capped), a config
+with a screen or zone given twice, or a name with "/" or a leading ".",
+is an error now, and SSIDs with odd bytes show `\xHH` escapes. Not
+installed (`make install && systemctl --user reload ctui-wm`).
+
 Session 49 (2026-09-26): the user's keyboard media key (SteelSeries Apex
 Pro) did nothing under river: the WM bound only the volume keys, and
 Plasma's kglobalaccel used to take the rest. New WM action `media
