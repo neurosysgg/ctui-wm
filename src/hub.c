@@ -15,12 +15,17 @@
 
 /* a client line longer than this is garbage, not a command */
 #define CTUI_WM_HUB_MAX_LINE 65536
+/* what may wait for a slow client (a snapshot can outgrow the socket
+ * buffer: a long notification history); past this it's dropped */
+#define CTUI_WM_HUB_MAX_PENDING (8u << 20)
 
 typedef struct {
   int fd; /* -1 = free slot */
   char role[32];
   char *in; /* partial line */
   size_t len, cap;
+  char *out; /* what the socket hasn't taken yet, sent on POLLOUT */
+  size_t out_len, out_cap;
 } CLIENT;
 
 struct CTUI_WM_HUB {
@@ -87,6 +92,9 @@ static void drop(CTUI_WM_HUB *hub, int i, const char *why) {
   free(c->in);
   c->in = NULL;
   c->len = c->cap = 0;
+  free(c->out);
+  c->out = NULL;
+  c->out_len = c->out_cap = 0;
   /* the callback sees the role one last time, then it's cleared */
   if (hub->fn) {
     hub->fn(hub, i, NULL, hub->userdata);
@@ -102,6 +110,7 @@ void ctui_wm_hub_close(CTUI_WM_HUB *hub) {
     if (hub->clients[i].fd >= 0) {
       close(hub->clients[i].fd);
       free(hub->clients[i].in);
+      free(hub->clients[i].out);
     }
   }
   close(hub->listen_fd);
@@ -116,7 +125,9 @@ int ctui_wm_hub_prepare(CTUI_WM_HUB *hub, struct pollfd *pfds, int cap) {
   }
   for (int i = 0; i < CTUI_WM_HUB_MAX_CLIENTS && n < cap; i++) {
     if (hub->clients[i].fd >= 0) {
-      pfds[n++] = (struct pollfd){.fd = hub->clients[i].fd, .events = POLLIN};
+      short out = hub->clients[i].out_len ? POLLOUT : 0;
+      pfds[n++] =
+          (struct pollfd){.fd = hub->clients[i].fd, .events = POLLIN | out};
     }
   }
   return n;
@@ -210,6 +221,31 @@ static void read_client(CTUI_WM_HUB *hub, int i) {
   }
 }
 
+/* as much of c's pending output as the socket takes now; 0, or -1 if it
+ * was dropped */
+static int flush(CTUI_WM_HUB *hub, int i) {
+  CLIENT *c = &hub->clients[i];
+  size_t done = 0;
+  while (done < c->out_len) {
+    ssize_t sent = send(c->fd, c->out + done, c->out_len - done,
+                        MSG_NOSIGNAL | MSG_DONTWAIT);
+    if (sent < 0 && errno == EINTR) {
+      continue;
+    }
+    if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+      break;
+    }
+    if (sent <= 0) {
+      drop(hub, i, sent < 0 ? strerror(errno) : "closed");
+      return -1;
+    }
+    done += (size_t)sent;
+  }
+  c->out_len -= done;
+  memmove(c->out, c->out + done, c->out_len);
+  return 0;
+}
+
 void ctui_wm_hub_dispatch(CTUI_WM_HUB *hub, const struct pollfd *pfds, int n) {
   for (int p = 0; p < n; p++) {
     if (!pfds[p].revents) {
@@ -223,7 +259,12 @@ void ctui_wm_hub_dispatch(CTUI_WM_HUB *hub, const struct pollfd *pfds, int n) {
      * by an accept above: matching on the fd keeps that straight */
     for (int i = 0; i < CTUI_WM_HUB_MAX_CLIENTS; i++) {
       if (hub->clients[i].fd == pfds[p].fd) {
-        read_client(hub, i);
+        if (pfds[p].revents & POLLOUT) {
+          flush(hub, i);
+        }
+        if (hub->clients[i].fd >= 0 && (pfds[p].revents & ~POLLOUT)) {
+          read_client(hub, i);
+        }
         break;
       }
     }
@@ -238,17 +279,22 @@ void ctui_wm_hub_send(CTUI_WM_HUB *hub, int client, const char *line) {
   if (c->fd < 0) {
     return;
   }
+  /* queued behind what's pending, then as much sent as goes now; the
+   * rest goes out on POLLOUT (a client this far behind is dropped: it
+   * reconnects and gets a fresh snapshot) */
   size_t len = strlen(line);
-  char *msg = malloc(len + 1);
-  memcpy(msg, line, len);
-  msg[len] = '\n';
-  ssize_t sent = send(c->fd, msg, len + 1, MSG_NOSIGNAL);
-  free(msg);
-  if (sent != (ssize_t)(len + 1)) {
-    /* a partial line can't be finished later without buffering, and a
-     * client this far behind reconnects and gets a fresh snapshot */
-    drop(hub, client, sent < 0 ? strerror(errno) : "can't keep up");
+  if (c->out_len + len + 1 > CTUI_WM_HUB_MAX_PENDING) {
+    drop(hub, client, "can't keep up");
+    return;
   }
+  if (c->out_len + len + 1 > c->out_cap) {
+    c->out_cap = (c->out_len + len + 1) * 2;
+    c->out = realloc(c->out, c->out_cap);
+  }
+  memcpy(c->out + c->out_len, line, len);
+  c->out[c->out_len + len] = '\n';
+  c->out_len += len + 1;
+  flush(hub, client);
 }
 
 void ctui_wm_hub_broadcast(CTUI_WM_HUB *hub, const char *role,

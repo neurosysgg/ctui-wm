@@ -91,6 +91,58 @@ static void test_many_clients(const char *path) {
   ctui_wm_hub_close(hub);
 }
 
+/* a snapshot bigger than the socket buffer (a long notification history)
+ * used to drop its client, which reconnected for the same snapshot, and
+ * so on: it now waits in the hub and goes out as the client reads */
+static void test_big_snapshot(const char *path) {
+  CTUI_WM_HUB *hub = ctui_wm_hub_open(path, on_msg, NULL);
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  snprintf(addr.sun_path, sizeof addr.sun_path, "%s", path);
+  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  connect(fd, (struct sockaddr *)&addr, sizeof addr);
+  (void)!write(fd, "{\"hello\":\"w\"}\n", 14);
+  struct pollfd pfds[CTUI_WM_HUB_MAX_CLIENTS + 1];
+  for (int round = 0; round < 50 && ctui_wm_hub_count(hub, "w") < 1;
+       round++) {
+    int n = ctui_wm_hub_prepare(hub, pfds, CTUI_WM_HUB_MAX_CLIENTS + 1);
+    if (poll(pfds, (nfds_t)n, 20) > 0) {
+      ctui_wm_hub_dispatch(hub, pfds, n);
+    }
+  }
+  size_t big = 2u << 20;
+  char *line = malloc(big + 1);
+  memset(line, 'x', big);
+  line[big] = '\0';
+  ctui_wm_hub_broadcast(hub, "w", line);
+  ctui_wm_hub_broadcast(hub, "w", "after");
+  size_t got = 0, lines = 0;
+  char buf[65536];
+  for (int round = 0; round < 2000 && lines < 2; round++) {
+    int n = ctui_wm_hub_prepare(hub, pfds, CTUI_WM_HUB_MAX_CLIENTS + 1);
+    pfds[n++] = (struct pollfd){.fd = fd, .events = POLLIN};
+    poll(pfds, (nfds_t)n, 20);
+    ctui_wm_hub_dispatch(hub, pfds, n - 1);
+    if (pfds[n - 1].revents & POLLIN) {
+      ssize_t r = read(fd, buf, sizeof buf);
+      if (r <= 0) {
+        break;
+      }
+      for (ssize_t k = 0; k < r; k++) {
+        lines += buf[k] == '\n';
+      }
+      got += (size_t)r;
+    }
+  }
+  CTUI_TEST_ASSERT(lines == 2 && got == big + 1 + 6 &&
+                       ctui_wm_hub_count(hub, "w") == 1,
+                   "a 2 MiB line arrives whole, the next after it, the "
+                   "client kept (%zu bytes, %zu lines)",
+                   got, lines);
+  free(line);
+  close(fd);
+  ctui_wm_hub_close(hub);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   test_runtime_dir();
@@ -121,6 +173,7 @@ int main(void) {
   ctui_wm_hub_close(hub);
 
   test_many_clients(path);
+  test_big_snapshot(path);
 
   unlink(path);
   rmdir(dir);

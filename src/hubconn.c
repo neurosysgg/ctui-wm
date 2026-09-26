@@ -78,6 +78,11 @@ static int handle_readable(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     if (msg) {
       visible |= conn->on_message(conn, msg);
       ctui_wm_json_free(msg);
+      /* a send from the handler that failed disconnected us, emptying
+       * the buffer start points into */
+      if (conn->fd < 0) {
+        return visible;
+      }
     } else {
       ctui_logf(E_WRN, "[CTUI_WM:HUBCONN] - %s: bad message (%s)\n",
                 conn->role, err);
