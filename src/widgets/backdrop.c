@@ -158,7 +158,9 @@ static void add_image(CTUI_WM_BACKDROP *bd, const CANVAS *cv, int px0,
   for (int y = 0; y < h; y++) {
     for (int x = 0; x < w; x++) {
       int cx = col * cw + x, cy = row * ch + y;
-      unsigned char v = cx < cv->w && cy < cv->h
+      /* a line left or above the screen (a config's rect) has cells
+       * there too */
+      unsigned char v = cx >= 0 && cy >= 0 && cx < cv->w && cy < cv->h
                             ? cv->px[(size_t)cy * (size_t)cv->w + (size_t)cx]
                             : 0;
       if (!v) {
