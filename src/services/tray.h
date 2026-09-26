@@ -21,6 +21,10 @@
 typedef struct {
   char *key;           /* "<service>/<path>", as the watcher lists it */
   char *service, *path;
+  /* service's unique name (":1.x") when service is a well-known one
+   * (kded6 registers "org.kde.StatusNotifierItem-PID-N"): the sender of
+   * its signals. From its last GetAll reply; NULL until then. */
+  char *owner;
   char *id, *title, *icon, *status, *category, *tooltip, *menu;
   char *icon_theme_path; /* IconThemePath: the app's own icon dir */
   /* IconPixmap's pick (the biggest up to 64 px, else the smallest), as
@@ -71,6 +75,9 @@ void ctui_wm_tray_split_key(const char *key, char **service, char **path);
 
 /* the item with key, or NULL */
 CTUI_WM_TRAY_ITEM *ctui_wm_tray_find(CTUI_WM_TRAY *t, const char *key);
+/* whether a signal from sender (always a unique name) on path is item's */
+int ctui_wm_tray_item_sent(const CTUI_WM_TRAY_ITEM *item, const char *sender,
+                           const char *path);
 /* adds an item (no-op returning the existing one if it's there); it
  * stays hidden from the JSON until its properties are loaded */
 CTUI_WM_TRAY_ITEM *ctui_wm_tray_add(CTUI_WM_TRAY *t, const char *key);

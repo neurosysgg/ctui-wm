@@ -2,6 +2,9 @@
  * and the tray widget (widgets/traybar.c) rendering and hit-testing that
  * JSON. The bus side (host + fallback watcher) is covered by the
  * private-bus run with tools/sni_item.py (see PLAN.md). */
+/* strdup() is POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
 #include "services/tray.h"
 #include "widgets/traybar.h"
 
@@ -53,6 +56,24 @@ int main(void) {
                    "a bare service gets the default path");
   free(service);
   free(path);
+
+  /* M9: kded6's items are well-known names, their signals come from the
+   * owner's unique name */
+  CTUI_WM_TRAY kt;
+  ctui_wm_tray_init(&kt);
+  CTUI_WM_TRAY_ITEM *kde = ctui_wm_tray_add(&kt, "org.kde.StatusNotifierItem-12-1");
+  CTUI_TEST_ASSERT(!ctui_wm_tray_item_sent(kde, ":1.42", "/StatusNotifierItem"),
+                   "a well-known item: its owner unknown, no match");
+  kde->owner = strdup(":1.42");
+  CTUI_TEST_ASSERT(ctui_wm_tray_item_sent(kde, ":1.42", "/StatusNotifierItem") &&
+                       !ctui_wm_tray_item_sent(kde, ":1.43",
+                                               "/StatusNotifierItem") &&
+                       !ctui_wm_tray_item_sent(kde, ":1.42", "/Other"),
+                   "... then its owner's signals are its own, on its path");
+  CTUI_WM_TRAY_ITEM *uq = ctui_wm_tray_add(&kt, ":1.85/StatusNotifierItem");
+  CTUI_TEST_ASSERT(ctui_wm_tray_item_sent(uq, ":1.85", "/StatusNotifierItem"),
+                   "a unique-name item matches by its service");
+  ctui_wm_tray_free(&kt);
 
   /* --- the store --- */
   CTUI_WM_TRAY t;

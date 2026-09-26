@@ -59,6 +59,7 @@ void ctui_wm_tray_init(CTUI_WM_TRAY *t) { *t = (CTUI_WM_TRAY){0}; }
 static void item_free(CTUI_WM_TRAY_ITEM *item) {
   free(item->key);
   free(item->service);
+  free(item->owner);
   free(item->path);
   free(item->id);
   free(item->title);
@@ -336,6 +337,12 @@ static int props_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
     ctui_logf(E_WRN, "[CTUI_WM:TRAY] - can't read %s: %s\n", c->key,
               e->message);
   } else if (item) {
+    const char *owner = sd_bus_message_get_sender(m);
+    if (item->service[0] != ':' && owner &&
+        (!item->owner || strcmp(item->owner, owner) != 0)) {
+      free(item->owner);
+      item->owner = strdup(owner);
+    }
     int r = read_props(m, item);
     if (r < 0) {
       ctui_logf(E_WRN, "[CTUI_WM:TRAY] - %s sent malformed properties: %s\n",
@@ -480,6 +487,13 @@ static int on_watcher_signal(sd_bus_message *m, void *userdata,
   return 0;
 }
 
+int ctui_wm_tray_item_sent(const CTUI_WM_TRAY_ITEM *item, const char *sender,
+                           const char *path) {
+  return (strcmp(item->service, sender) == 0 ||
+          (item->owner && strcmp(item->owner, sender) == 0)) &&
+         strcmp(item->path, path) == 0;
+}
+
 /* NewTitle, NewIcon, NewStatus, ...: re-read the item */
 static int on_item_signal(sd_bus_message *m, void *userdata,
                           sd_bus_error *err) {
@@ -489,7 +503,7 @@ static int on_item_signal(sd_bus_message *m, void *userdata,
   const char *path = sd_bus_message_get_path(m);
   for (int i = 0; sender && path && i < t->count; i++) {
     CTUI_WM_TRAY_ITEM *item = &t->items[i];
-    if (strcmp(item->service, sender) == 0 && strcmp(item->path, path) == 0) {
+    if (ctui_wm_tray_item_sent(item, sender, path)) {
       fetch_props(t, item);
       break;
     }
