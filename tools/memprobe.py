@@ -60,6 +60,14 @@ prints what KWin reports), but nvidia-smi lists no VRAM for it: KWin's
 VRAM is unknown, not zero. The sandbox shares the session's PipeWire, so
 a visualizer animates whenever the session's sinks run (compare prints how
 many do); --config runs the ctui-wm stacks with a variant of the config.
+
+compare --apps (phase 12's study) measures each desktop a second time
+with its apps open, after --apps-settle seconds: Plasma's file manager
+(dolphin, else nautilus: whichever is installed), systemsettings and
+virt-manager; ctui-wm's ctui-files, ctui-settings and ctui-vms, each in a
+tab of the terminal zone (the hub's "app" command, as the launcher opens
+them). Both VM managers list the user's qemu:///system, read only. The
+second table is "<stack> + apps"; the apps are their own group.
 """
 import argparse, atexit, json, os, re, signal, socket, subprocess, sys, tempfile, time
 
@@ -447,6 +455,8 @@ CTUI_KWIN_SERVICES = [['kcminit_startup'], ['ksmserver'], ['kded6'],
                       ['/usr/lib/xdg-desktop-portal-kde']]
 DESK_GROUPS = [('compositor', {'kwin_wayland', 'kwin_wayland_wr', 'river', 'sway',
                                'Xwayland'}),
+               ('apps', {'dolphin', 'nautilus', 'systemsettings', 'virt-manager',
+                         'ctui-files', 'ctui-settings', 'ctui-vms'}),
                ('shell', {'plasmashell', 'ctui-wm', 'kitty', 'kitten', 'zsh'}),
                ('bus', {'dbus-daemon'})]
 
@@ -766,6 +776,45 @@ def desk_ctui_river(d):
 DESKS = {'plasma': desk_plasma, 'ctui-wm': desk_ctui_river, 'ctui-wm-kwin': desk_ctui_kwin}
 
 
+def which(name):
+    return any(os.access(os.path.join(p, name), os.X_OK)
+               for p in os.environ.get('PATH', '').split(':') if p)
+
+
+def hub_tell(d, msg):
+    """one message to the sandbox's supervisor, as ctui_wm_hub_tell does"""
+    path = os.path.join(d.run, 'ctui-wm', 'hub.sock')
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.connect(path)
+        s.sendall((json.dumps(msg) + '\n').encode())
+        s.close()
+        return True
+    except OSError as e:
+        print(f'  hub: {e}', file=sys.stderr)
+        return False
+
+
+def open_apps(d, stack):
+    """the stack's counterparts of the three apps, opened: the names"""
+    if stack.startswith('ctui'):
+        names = []
+        for app in ('files', 'settings', 'vms'):
+            exe = os.path.join(ROOT, 'ctui-' + app)
+            if os.access(exe, os.X_OK) and hub_tell(
+                    d, dict(cmd='app', action='tab', cwd=d.home, argv=[exe])):
+                names.append('ctui-' + app)
+            time.sleep(1)
+        return names
+    fm = next((n for n in ('dolphin', 'nautilus') if which(n)), None)
+    names = []
+    for app in (fm, 'systemsettings', 'virt-manager'):
+        if app and which(app) and d.start([app]):
+            names.append(app)
+        time.sleep(1)
+    return names
+
+
 def desk_table(name, rows):
     print(f'\n== {name}: per process (MiB; anon = anonymous + shmem RSS; CPU % of one core)\n'
           f"{'process':>28} | {'n':>2} | {'PSS':>7} | {'USS':>7} | {'anon':>7} | {'RSS':>7} | "
@@ -800,7 +849,7 @@ def desk_totals(rows):
 
 
 def desk_summary(results):
-    groups = ['all', 'compositor', 'shell', 'services', 'bus']
+    groups = ['all', 'compositor', 'shell', 'apps', 'services', 'bus']
     print('\n== totals (MiB; CPU % of one core, idle)')
     print(f"{'':>18} | " + ' | '.join(f'{n:>22}' for n in results))
     for g in groups:
@@ -870,6 +919,13 @@ def compare(a):
             DESKS[stack](d)
             time.sleep(a.settle)
             rows = d.measure(a.window)
+            apps_rows = None
+            if a.apps:
+                opened = open_apps(d, stack)
+                print(f"  apps: {', '.join(opened) or 'none'}; settling {a.apps_settle}s ...",
+                      flush=True)
+                time.sleep(a.apps_settle)
+                apps_rows = d.measure(a.window)
             print(f'  audio playing: {audio_running()} sink(s) running')
             if stack == 'plasma':
                 print(f'  plasmashell: {d.plasma_panels()}')
@@ -881,14 +937,16 @@ def compare(a):
                 print(f'  screenshot: {shot if d.screenshot(shot) else "none"}')
         finally:
             d.stop()
-        results[name] = rows
-        desk_table(name, rows)
-        if a.detail:
-            desk_detail(rows)
-        if a.log:
-            with open(a.log, 'a') as f:
-                f.write(json.dumps(dict(time=stamp, rev=rev, kind='compare', stack=name,
-                                        settle=a.settle, procs=rows)) + '\n')
+        runs = [(name, rows)] + ([(name + ' + apps', apps_rows)] if apps_rows else [])
+        for label, got in runs:
+            results[label] = got
+            desk_table(label, got)
+            if a.detail:
+                desk_detail(got)
+            if a.log:
+                with open(a.log, 'a') as f:
+                    f.write(json.dumps(dict(time=stamp, rev=rev, kind='compare', stack=label,
+                                            settle=a.settle, procs=got)) + '\n')
     desk_summary(results)
 
 # --- CLI ---------------------------------------------------------------
@@ -971,6 +1029,11 @@ def main():
     c.add_argument('--label', help='names this run (a config variant) in the tables and log')
     c.add_argument('--detail', action='store_true',
                    help='also every shell process on its own (zones, kitties, ...)')
+    c.add_argument('--apps', action='store_true',
+                   help='measure each again with its file manager, settings and VM '
+                        'manager open')
+    c.add_argument('--apps-settle', type=int, default=20, metavar='S',
+                   help='seconds the apps get before that (20)')
     c.add_argument('--keep', action='store_true',
                    help="keep each sandbox's dirs (its logs) afterwards")
     c.add_argument('--log', help='append JSON lines here')

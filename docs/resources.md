@@ -153,6 +153,34 @@ installed RAM, and on macOS and Windows much more than on Linux.
 [s9]: https://lemonpyhub.github.io/blog/windows-11-vs-10-ram-usage-2026/
 [s10]: https://www.digitaltrends.com/computing/how-much-ram-does-windows-11-use/
 
+## With the apps open
+
+Phase 12's study (2026-09-27, `compare --apps`): each desktop measured
+idle, then again 20 s after opening its file manager, settings and VM
+manager. Plasma got nautilus (dolphin isn't installed here),
+systemsettings and virt-manager; ctui-wm got ctui-files, ctui-settings
+and ctui-vms, each in a tab of the terminal zone, as the launcher opens
+them. Both VM managers listed the user's `qemu:///system`. PSS in MiB:
+
+| | Plasma | Plasma + apps | ctui-wm | ctui-wm + apps |
+|---|---:|---:|---:|---:|
+| everything | 1010 | 1513 (+504) | 550 | 574 (+24) |
+| the three apps themselves | | 398 | | 8.5 |
+| services they pulled in | | +186 | | 0 |
+| processes | 43 | 54 | 31 | 40 |
+
+- Plasma's apps: systemsettings 179, nautilus 158, virt-manager 62 (a
+  `python3`, counted from the services' `python3` total). Opening
+  nautilus started GNOME's file indexer (localsearch, 117 MB, 109 % CPU
+  while it crawled the sandbox's fresh home: startup, not steady state)
+  and four kioworkers came with systemsettings.
+- ctui-wm's apps: ctui-vms 5.3 (libvirt), ctui-settings 1.8, ctui-files
+  1.5. The rest of the +24 is the terminal zone's kitty holding three
+  more tabs (+15) and their tab strips (0.5 each).
+- CPU: audio was playing during the run, so ctui-wm's visualizers
+  animated (river 15 %, the widget kitty 7 %); that's the same with or
+  without the apps, which added 0.1 %.
+
 ## As a lean VM host
 
 The same question in a VM, for a machine whose job is running guests:
@@ -405,6 +433,7 @@ three.
 tools/memprobe.py compare                      # plasma + ctui-wm (river)
 tools/memprobe.py compare plasma ctui-wm ctui-wm-kwin --window 20 --detail
 tools/memprobe.py compare ctui-wm --config variant.json --label no-viz
+tools/memprobe.py compare --apps --window 20   # + each with its apps open
 tools/memprobe.py show mem.jsonl               # every logged run, totals
 ```
 
