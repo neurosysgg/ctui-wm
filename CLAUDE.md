@@ -110,6 +110,13 @@ make clean && make BUS=basu            # sd-bus from basu, no libsystemd (PLAN.m
   [plasma ctui-wm ctui-wm-kwin]` measures whole desktops side by side,
   each headless in a sandbox of its own (~1 min per stack; stock Plasma
   gets the user's panels from copies of their configs).
+- ctui-files by hand: `~/ctui-files-test` is its playground (odd names,
+  links, conflicts, a read-only folder, 2000 files, images, a 400 MB
+  file for the progress box), made by `tools/files_testdir.py [--big MB]`;
+  `--reset` remakes it (it only removes a directory holding its
+  `.ctui-files-test` marker). Headless runs: point `XDG_DATA_HOME` at a
+  scratch dir (the trash) and unset `WAYLAND_DISPLAY` (the clipboard),
+  or give it a headless sway.
 - ctui itself: `make test` in `../ctui` (the checkout you change; 411 assertions across 20
   suites as of 2026-09-26).
 
