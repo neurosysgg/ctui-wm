@@ -21,6 +21,7 @@ vs. DESIGN.md" at the bottom.
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
 | 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. (Prototype then; since session 34 river is the real session, since session 44 logged into through greetd + tuigreet.) See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot), screenshots (the shot plugin, super+shift+s) (see "Session 39") |
 | 11 lean VM host (study) | **stages 0-4 done** (session 51, 2026-09-26): the user's brief (`minimal-hypervisor-vm.md`) as a study, `HOST.md`: ctui-wm as the desktop of a lean hypervisor host, off the GPU. Rootless VM tooling `tools/vmhost/` (build alpine\|arch t0/t1/t1x/t2/p, run = boot + probe + poweroff, headless). Results: same Arch VM, ctui-wm 623 MB used vs Plasma 887; Alpine floor 211 vs Arch 324; kitty 80 % of ctui-wm's share, the widget kitty alone ~113 MB (the next trim); console viewing needs no X11 (remote-viewer 46 MB); ctui-wm builds on musl now (`src/libc.h`). Manual: resources.md "As a lean VM host", compositors.md Alpine + "Without a GPU". Stage 5 open (bare metal, widget kitty, `vms` widget) |
+| 12 a full desktop in TUI | **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -1486,6 +1487,146 @@ clipboard, autosave.
   supervisor exits with status 1 (systemd's Restart=on-failure retries
   if the compositor comes back).
 
+### Phase 12: a full desktop in TUI (planned session 54)
+
+The user's goal: a "full" desktop package, comparable to what
+Plasma or macOS ship, done entirely in TUI, then measured as a second
+resource study (the first was phase 11). Two lines of work: polish of
+what exists (usability, integration), and the first **built-ins**:
+self-contained TUI apps for the basics.
+
+**Decisions (the user's, session 54):**
+- **Packaging**: own binaries in this repo, one directory each under
+  `apps/NAME/` building `ctui-NAME` (`ctui-files`, `ctui-settings`,
+  `ctui-vms`). They run in any terminal on their own. They link ctui plus
+  the ctui-wm pieces they need (`mime.c`, `icons.c`, the hub client, ...)
+  and **integrate when the hub answers**: open things in a main-zone tab,
+  run as an overlay (`--popup`), take the ctui-wm theme. `make` builds
+  them, `make test` covers them, `make install` installs them plus
+  desktop entries. They can move to repos of their own later, if
+  something outside ctui-wm wants them.
+- **VMs**: `ctui-vms` is **management only**. Viewing a guest's screen
+  is a per-VM external command: looking-glass-client for the user's
+  passthrough VM, virt-viewer/virt-manager's console for the rest
+  (the hypervisor use case: the console is a separate program). No
+  in-kitty VNC. That supersedes HOST.md's console-widget idea.
+- **Settings**: all four areas (ctui-wm itself; input + displays;
+  sound + network + bluetooth; system + appearance), each **shallow**.
+  Anything exotic goes to an external tool, launched from the page:
+  audio routing -> wiremix/pavucontrol, VPN/802.1x editing -> nmtui,
+  and so on.
+
+**Step 1: polish** (independent of the rest; first):
+- *Keyboard and pointer through river*: river 0.4.8 ships
+  `river-xkb-config-v1` and `river-libinput-config-v1`. The WM applies
+  `"wm": {"keyboard": {layout, variant, options, model, repeat_rate,
+  repeat_delay}, "pointer": {...}, "touchpad": {tap, natural_scroll,
+  accel_profile, accel_speed, dwt, ...}}` at start and on reload, so
+  `XKB_DEFAULT_*` in `~/.zprofile` becomes a fallback. The settings
+  input page writes these keys.
+- *Window menu for every window*: today it only opens from a frame's
+  title bar. Add a key (`window-menu`, default super+m?) and
+  super+right-click anywhere on a window, both at the pointer or the
+  window's centre.
+- *X11 apps that want decorations but draw none*: read what river's
+  window-management protocol says for Xwayland windows (decoration
+  hint), frame them like `"frame"` rules do.
+- *Only the first seat follows hub focus*: fix only if it's cheap
+  (single-seat machine); otherwise document it and drop it.
+- *Terminal zones*: "Arrange as..." (kitty's `goto_layout` +
+  `layout_action`) from the tab strip's right-click menu and as `ctui-wm
+  ctl layout NAME`. A zone whose strips all died: the supervisor
+  notices (a periodic `ls` over the zone's socket, only while it has
+  tabs) and runs the strip repair itself.
+
+**Step 2: foundations** (before the apps, in `../ctui` by the promotion
+rule; push, bump, ctui-mus recheck):
+- Widgets: **text input** (lifted from launchview/promptview),
+  **table** (columns, sort key, marks, per-row colour, only the
+  visible slice drawn), **modal/dialog** (confirm, choice, progress),
+  **text viewer** (wrap, horizontal scroll), **form rows** (label +
+  input/toggle/choice/slider) for the settings pages, **sidebar/tabs**.
+- `src/app/` in ctui-wm: the app shell every built-in uses (hub
+  detection, `--popup` overlay mode, open-in-tab, theme colours from
+  the config, the log in the state dir, not the cwd).
+
+**Step 3: `ctui-files`** (STACK.md "The TUI apps" has the full list):
+- 3a: table of a directory (icon, name, size, mtime; dirs first, hidden
+  toggle, sort), preview pane (dir listing, text head, images through
+  kitty, MIME + size), open via `mime.c` (GUI via `ctui-wm run`,
+  terminal apps + `$EDITOR` in a tab), filter line, inotify refresh,
+  mounts from UDisks, bookmarks sidebar.
+- 3b: operations: mkdir, rename, trash (freedesktop spec, same trash as
+  nautilus), delete after a confirm, marks + copy/move in a child
+  process with progress and conflict prompts; file clipboard as
+  `text/uri-list`.
+- 3c: citizen: `inode/directory` default (devview "Open", `ctui-wm
+  open DIR`), `org.freedesktop.FileManager1` owned by the supervisor
+  (show in folder from browsers), the portal file chooser through
+  xdg-desktop-portal-termfilechooser (`--chooser-file=F --mode=...`, in
+  an overlay), thumbnails from `~/.cache/thumbnails`.
+- Later: archives as directories (libarchive plugin), drag and drop
+  (kitty OSC 72).
+
+**Step 4: `ctui-settings`**: a sidebar of pages; each reads the live
+state and writes one place:
+- *ctui-wm*: screens/zones (the layout editor), widgets per zone,
+  keybinds, wm rules, popups/colours. **Edited in place** (the user's
+  call): config.json is hand-written JSONC and its comments must survive
+  at the top and key level. `src/json.c` (ours) records each value's and
+  member's source span; an editor on top replaces a value's span, inserts
+  a member before the object's closing brace (indent copied from a
+  sibling), or deletes a member with its comma, leaving every other byte
+  alone. An array that changes shape (reordering widgets, adding a zone)
+  may be rewritten whole: comments *between array members* can go (the
+  user accepts that). Write = re-parse the result, compare it with the
+  intended tree, keep a `.bak`, rename into place, then reload through
+  the hub.
+- *Input*: keyboard layout/options/repeat, pointer + touchpad
+  (step 1's keys, applied on reload).
+- *Displays*: outputs (mode, scale, position, on/off) over
+  wlr-output-management, brightness.
+- *Sound*: default output/input, volumes (what volume.c does); routing
+  -> wiremix/pavucontrol.
+- *Network*: connections list, connect/forget, Wi-Fi scan (network.c +
+  the NM agent); editing -> nmtui in a tab.
+- *Bluetooth*: devices, pair/connect/remove (bluetooth.c + the bluez
+  agent).
+- *System*: idle/lock/suspend (the `"idle"` config), power profile,
+  default apps (mime.c), autostart (XDG autostart, `Hidden=true`),
+  date/time (timedated over DBus: timezone, NTP).
+- *Appearance*: GTK/Qt theme, icons, cursor, fonts, dark/light
+  (gsettings, qt6ct's conf, `XCURSOR_*`, the portal's color-scheme).
+
+**Step 5: `ctui-vms`** (libvirt, `qemu:///system`; the user is in the
+libvirt group, the modular daemons run):
+- The libvirt C API (its own binary, so its cost stays out of ctui-wm),
+  its event loop mapped onto ctui's fd watches and timers
+  (`virEventRegisterImpl`), domain lifecycle events for live state.
+- Domains: list (state, vCPUs, memory, autostart), start / shutdown /
+  reboot / force off / pause / resume, live CPU/memory/disk/network
+  stats, snapshots (list, create, revert, delete), autostart toggle,
+  the XML in `$EDITOR` (dumpxml -> edit -> define, like `virsh edit`).
+- New VM: a short form (name, ISO, disk, memory, vCPUs) handed to
+  virt-install; anything more -> virt-manager.
+- Networks and storage pools: list, start/stop; deeper -> virsh.
+- View: a per-VM command, `"vms": {"viewers": {"win11":
+  "looking-glass-client ...", "*": "virt-viewer -c qemu:///system
+  {name}"}}` (virt-viewer isn't installed; virt-manager's
+  `--show-domain-console` is the default until it is).
+- Later: a `vms` bar widget (running VMs, host load) over the hub.
+
+**Step 6: the study**: `memprobe compare` gets an "apps open" scenario:
+Plasma + dolphin + systemsettings + virt-manager against ctui-wm +
+ctui-files + ctui-settings + ctui-vms, idle and after one action
+each; results in docs/resources.md, method in the style of HOST.md.
+Manual pages per app in `docs/`.
+
+Order: 1 (polish), 2, 3, 4, 5, 6. Steps 3-5 are independent once 2 is
+done. Estimates: step 1 a session or two; 2 a session; 3a a weekend,
+3b-c weeks; 4 about a session per page group; 5 a weekend to the
+lifecycle and stats, more for snapshots and the form.
+
 ## Decisions log
 
 - 2026-09-23: top panel and dock are **separate zones**, not folded
@@ -1583,6 +1724,14 @@ clipboard, autosave.
   be a kitty process waiting for its window to close). Overlays prefer a
   shared zone's kitty, which keeps popups out of a terminal zone's `ls`.
 
+- 2026-09-26: phase 12 (session 54). Built-in apps are **own binaries
+  in this repo** (`apps/NAME/` -> `ctui-NAME`), standalone in any
+  terminal, integrated when the hub answers. `ctui-vms` is **management
+  only**; a guest's screen opens in a per-VM external viewer
+  (looking-glass for the passthrough VM). Settings cover everything,
+  shallowly; exotic features go to external tools. Settings edit
+  config.json **in place**, comments kept except between array members.
+
 ## What changed vs. DESIGN.md
 
 - **"Kiosk mode, not layer-shell"** is replaced by **layer-shell via
@@ -1598,10 +1747,13 @@ clipboard, autosave.
 
 ## Handoff: next session
 
-State as of 2026-09-26, session 54: **every phase is done** (phase 11 is a study, stages 0-4); ctui-wm is
+State as of 2026-09-26, session 54: **phases 0-10 are done** (11 is a study, stages 0-4; 12 is planned); ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet. What's left is polish, listed under "Open" below;
 session 45 swept the open points (see "Session 45: open-points sweep").
+
+**Next: phase 12** (planned session 54): step 1, polish, then the
+built-in apps; see "Phase 12: a full desktop in TUI".
 
 **Waiting on the user**:
 - ~~pam-greetd install~~ done (session 46: installed, relogin, `gh auth
