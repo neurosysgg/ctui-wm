@@ -943,6 +943,26 @@ int ctui_wm_super_check(const char *config_path) {
               children[i].zone, err);
       bad++;
     }
+    ARGV a;
+    ctui_wm_super_build_argv(&sv, &children[i], &a);
+    if (a.overflow) {
+      fprintf(stderr,
+              "ctui-wm: %s/%s: too many or too long \"keys\"/\"kitty\" "
+              "options (at most %d arguments, %zu bytes)\n",
+              children[i].screen, children[i].zone, CTUI_WM_MAX_ARGS - 1,
+              sizeof a.arena);
+      bad++;
+    }
+  }
+  for (int i = 0; i < nh; i++) {
+    ARGV a;
+    ctui_wm_super_build_host_argv(&hosts[i], &a);
+    if (a.overflow) {
+      fprintf(stderr, "ctui-wm: shared kitty %d: too many or too long "
+                      "\"kitty\" options\n",
+              i + 1);
+      bad++;
+    }
   }
   printf("config %s: %s\n", bad ? "has errors" : "OK", config_path);
   for (int i = 0; i < n; i++) {

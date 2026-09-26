@@ -56,6 +56,7 @@ typedef struct {
   int argc;
   char arena[8192];
   size_t used;
+  int overflow; /* an argument didn't fit: the argv is unusable */
 } ARGV;
 
 typedef struct {

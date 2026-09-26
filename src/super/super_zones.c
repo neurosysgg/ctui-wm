@@ -266,11 +266,15 @@ int ctui_wm_super_plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out) {
 static void argv_reset(ARGV *a) {
   a->argc = 0;
   a->used = 0;
+  a->overflow = 0;
   a->argv[0] = NULL;
 }
 
+/* an argument that doesn't fit marks the whole argv overflowed rather than
+ * going missing: a dropped value after `-o` would shift every later pair */
 static void arg(ARGV *a, const char *fmt, ...) {
-  if (a->argc >= CTUI_WM_MAX_ARGS - 1) {
+  if (a->overflow || a->argc >= CTUI_WM_MAX_ARGS - 1) {
+    a->overflow = 1;
     return;
   }
   va_list ap;
@@ -279,6 +283,7 @@ static void arg(ARGV *a, const char *fmt, ...) {
   int n = vsnprintf(dst, sizeof a->arena - a->used, fmt, ap);
   va_end(ap);
   if (n < 0 || a->used + (size_t)n + 1 > sizeof a->arena) {
+    a->overflow = 1;
     return;
   }
   a->used += (size_t)n + 1;
@@ -308,14 +313,39 @@ static const char *const DEFAULT_KEYS[][2] = {
     {"ctrl+shift+alt+4", "layout quad"},
 };
 
+/* s as one word for kitty's shlex split of a `launch` line: as is if it
+ * has nothing to split on, else single-quoted ('\'' for a quote) */
+static void kitty_word(CTUI_WM_BUF *b, const char *s) {
+  if (!s[strcspn(s, " \t\n'\"\\")]) {
+    ctui_wm_buf_add(b, s, strlen(s));
+    return;
+  }
+  ctui_wm_buf_add(b, "'", 1);
+  for (; *s; s++) {
+    if (*s == '\'') {
+      ctui_wm_buf_add(b, "'\\''", 4);
+    } else {
+      ctui_wm_buf_add(b, s, 1);
+    }
+  }
+  ctui_wm_buf_add(b, "'", 1);
+}
+
+/* the ctl words stay unquoted: they're meant to split ("layout halves") */
 static void map_key(const SUPER *sv, const CHILD *c, ARGV *a, const char *key,
                     const char *ctl) {
   if (!*ctl) {
     return;
   }
+  CTUI_WM_BUF exe = {0}, to = {0};
+  kitty_word(&exe, sv->self_exe);
+  ctui_wm_buf_add(&to, "--to=unix:", 10);
+  kitty_word(&to, ctui_wm_zone_socket(c->screen, c->zone));
   arg(a, "-o");
-  arg(a, "map=%s launch --type=background %s ctl --to=unix:%s %s", key,
-      sv->self_exe, ctui_wm_zone_socket(c->screen, c->zone), ctl);
+  arg(a, "map=%s launch --type=background %s ctl %s %s", key, exe.s, to.s,
+      ctl);
+  free(exe.s);
+  free(to.s);
 }
 
 /* the kitty side of mux.h: splits only, no native tab bar (the strips are
@@ -441,6 +471,7 @@ void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
       arg(a, "%s", set.argv[i]);
     }
     zone_cmd(sv, c, a);
+    a->overflow |= set.overflow;
     return;
   }
 
@@ -467,6 +498,7 @@ void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
   }
   kitty_opts(z, a);
   zone_cmd(sv, c, a);
+  a->overflow |= set.overflow;
 }
 
 /* a hidden panel (it only exists to host the zones' os-panels) whose own
@@ -500,6 +532,7 @@ void ctui_wm_super_build_host_argv(const HOST *h, ARGV *a) {
   }
   arg(a, "sleep");
   arg(a, "infinity");
+  a->overflow |= h->opts.overflow;
 }
 
 /* the -o pair of opts (`-o`, `name=value`, ...) that sets name=value's
@@ -544,6 +577,7 @@ int ctui_wm_super_plan_hosts(const SUPER *sv, CHILD *children, int n,
       argv_reset(&hosts[count++].opts);
     }
     ARGV *h = &hosts[c->host].opts;
+    h->overflow |= opts.overflow;
     for (int k = 1; k < opts.argc; k += 2) {
       if (opt_find(h, opts.argv[k]) < 0) {
         arg(h, "-o");
@@ -638,6 +672,14 @@ static void backoff(const char *what, long started_ms, int *crashes,
 static void host_spawn(SUPER *sv, HOST *h) {
   ARGV a;
   ctui_wm_super_build_host_argv(h, &a);
+  if (a.overflow) {
+    ctui_logf(E_ERR,
+              "[CTUI_WM:SUPER] - the kitty at %s: too many or too long "
+              "\"kitty\" options; leaving it (and its zones) down\n",
+              h->sock);
+    h->respawn_at_ms = 0;
+    return;
+  }
   unlink(h->sock);
   pid_t pid = spawn_in(sv->state_dir, &a);
   if (pid < 0) {
@@ -710,6 +752,14 @@ static void shared_spawn(SUPER *sv, CHILD *c, const char *logdir) {
   panel_settings(c, &set);
   argv_reset(&cmd);
   zone_cmd(sv, c, &cmd);
+  if (set.overflow || cmd.overflow) {
+    ctui_logf(E_ERR,
+              "[CTUI_WM:SUPER] - %s/%s: its kitty arguments don't fit; "
+              "leaving it down\n",
+              c->screen, c->zone);
+    c->respawn_at_ms = 0;
+    return;
+  }
   char var[160];
   snprintf(var, sizeof var, CTUI_WM_ZONE_VAR "=%s/%s", c->screen, c->zone);
   CTUI_WM_KITTY k = {0};
@@ -759,6 +809,15 @@ void ctui_wm_super_spawn(SUPER *sv, CHILD *c) {
 
   ARGV a;
   ctui_wm_super_build_argv(sv, c, &a);
+  if (a.overflow) {
+    ctui_logf(E_ERR,
+              "[CTUI_WM:SUPER] - %s/%s: too many or too long \"keys\"/"
+              "\"kitty\" options for one kitty command line; leaving it "
+              "down\n",
+              c->screen, c->zone);
+    c->respawn_at_ms = 0;
+    return;
+  }
   unlink(ctui_wm_zone_socket(c->screen, c->zone));
   pid_t pid = spawn_in(logdir, &a);
   if (pid < 0) {
