@@ -48,6 +48,12 @@ CTUI_WM_JSON *ctui_wm_json_get(const CTUI_WM_JSON *v, const char *key);
 const char *ctui_wm_json_str(const CTUI_WM_JSON *v, const char *fallback);
 double ctui_wm_json_num(const CTUI_WM_JSON *v, double fallback);
 int ctui_wm_json_bool(const CTUI_WM_JSON *v, int fallback);
+/* a number as an integer: truncated toward zero and clamped to the
+ * type's range, where a plain cast of an out-of-range double is
+ * undefined ("lines": 1e20 in a config, a peer's pid) */
+int ctui_wm_json_int(const CTUI_WM_JSON *v, int fallback);
+unsigned ctui_wm_json_uint(const CTUI_WM_JSON *v, unsigned fallback);
+long long ctui_wm_json_llong(const CTUI_WM_JSON *v, long long fallback);
 
 /* deep equality (object members compared in order); NULLs are equal to
  * each other only */

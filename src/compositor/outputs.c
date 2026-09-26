@@ -352,7 +352,7 @@ static int kscreen_query(CTUI_WM_OUTPUT *out, int max) {
     double w = ctui_wm_json_num(ctui_wm_json_get(size, "width"), 0) / scale;
     double h = ctui_wm_json_num(ctui_wm_json_get(size, "height"), 0) / scale;
     /* kscreen rotation: 1 none, 2 left, 4 inverted, 8 right */
-    int rot = (int)ctui_wm_json_num(ctui_wm_json_get(o, "rotation"), 1);
+    int rot = ctui_wm_json_int(ctui_wm_json_get(o, "rotation"), 1);
     if (rot == 2 || rot == 8) {
       double t = w;
       w = h;
@@ -366,8 +366,8 @@ static int kscreen_query(CTUI_WM_OUTPUT *out, int max) {
     dst->height = (int)lround(h);
     dst->scale = scale > 0 ? scale : 1.0;
     const CTUI_WM_JSON *pos = ctui_wm_json_get(o, "pos");
-    dst->x = (int)ctui_wm_json_num(ctui_wm_json_get(pos, "x"), 0);
-    dst->y = (int)ctui_wm_json_num(ctui_wm_json_get(pos, "y"), 0);
+    dst->x = ctui_wm_json_int(ctui_wm_json_get(pos, "x"), 0);
+    dst->y = ctui_wm_json_int(ctui_wm_json_get(pos, "y"), 0);
     ctui_logf(E_INF, "[CTUI_WM:OUTPUTS] - %s is %dx%d logical @ tick %d\n",
               dst->name, dst->width, dst->height, ctui_tick_advance());
   }

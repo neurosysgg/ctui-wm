@@ -111,8 +111,8 @@ void ctui_wm_super_window_menu(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   sv->menu.changed = ctui_wm_super_menu_changed;
   sv->menu.userdata = sv;
   sv->menu_center = 2;
-  sv->menu_x = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "x"), 0);
-  sv->menu_y = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "y"), 0);
+  sv->menu_x = ctui_wm_json_int(ctui_wm_json_get(msg, "x"), 0);
+  sv->menu_y = ctui_wm_json_int(ctui_wm_json_get(msg, "y"), 0);
   snprintf(sv->menu_screen, sizeof sv->menu_screen, "%s", output);
   sv->menu_not_before = 0;
   CTUI_WM_MENU_NODE *root = ctui_wm_menu_open_local(&sv->menu, KEY, "Window");

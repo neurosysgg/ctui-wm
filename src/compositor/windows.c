@@ -160,7 +160,7 @@ static int event_window(CTUI_WM_WINDOWS *ws, const char *id,
       .desktops = desktops,
       .desktop_count = n,
       .minimized = ctui_wm_json_bool(ctui_wm_json_get(ev, "minimized"), 0),
-      .pid = (int)ctui_wm_json_num(ctui_wm_json_get(ev, "pid"), 0)};
+      .pid = ctui_wm_json_int(ctui_wm_json_get(ev, "pid"), 0)};
   int c = ctui_wm_windows_set(ws, &w);
   free(desktops);
   return c;

@@ -117,12 +117,12 @@ void ctui_wm_super_menu_click_from(SUPER *sv, const CTUI_WM_JSON *msg) {
   if (sscanf(zone, "%63[^/]/%63s", sv->click.screen, sv->click.zone) != 2) {
     sv->click.screen[0] = sv->click.zone[0] = '\0';
   }
-  sv->click.col = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "col"), 0);
-  sv->click.row = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "row"), -1);
-  sv->click.cols = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "cols"), 0);
-  sv->click.rows = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "rows"), 0);
-  sv->click.xpixel = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "xpixel"), 0);
-  sv->click.ypixel = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "ypixel"), 0);
+  sv->click.col = ctui_wm_json_int(ctui_wm_json_get(msg, "col"), 0);
+  sv->click.row = ctui_wm_json_int(ctui_wm_json_get(msg, "row"), -1);
+  sv->click.cols = ctui_wm_json_int(ctui_wm_json_get(msg, "cols"), 0);
+  sv->click.rows = ctui_wm_json_int(ctui_wm_json_get(msg, "rows"), 0);
+  sv->click.xpixel = ctui_wm_json_int(ctui_wm_json_get(msg, "xpixel"), 0);
+  sv->click.ypixel = ctui_wm_json_int(ctui_wm_json_get(msg, "ypixel"), 0);
 }
 
 int ctui_wm_super_menu_anchor(SUPER *sv, const char *key) {
@@ -269,8 +269,8 @@ void ctui_wm_super_menu_command(SUPER *sv, int client,
                                 const CTUI_WM_JSON *msg) {
   (void)client;
   const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
-  unsigned gen = (unsigned)ctui_wm_json_num(ctui_wm_json_get(msg, "gen"), 0);
-  int id = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "id"), 0);
+  unsigned gen = ctui_wm_json_uint(ctui_wm_json_get(msg, "gen"), 0);
+  int id = ctui_wm_json_int(ctui_wm_json_get(msg, "id"), 0);
   if (!sv->menu.open || gen != sv->menu.gen) {
     return;
   }
@@ -294,10 +294,10 @@ void ctui_wm_super_tray_command(SUPER *sv, int client,
   (void)client;
   ctui_wm_super_menu_click_from(sv, msg);
   if (sv->tray_on) {
-    ctui_wm_tray_action(
-        &sv->tray, ctui_wm_json_str(ctui_wm_json_get(msg, "key"), ""),
-        ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
-        (int)ctui_wm_json_num(ctui_wm_json_get(msg, "delta"), 0));
+    ctui_wm_tray_action(&sv->tray,
+                        ctui_wm_json_str(ctui_wm_json_get(msg, "key"), ""),
+                        ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
+                        ctui_wm_json_int(ctui_wm_json_get(msg, "delta"), 0));
   }
 }
 

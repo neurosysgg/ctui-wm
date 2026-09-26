@@ -286,9 +286,8 @@ static int load_notifications(CTUI_WM_NOTIFY_CFG *nc, const CTUI_WM_JSON *v,
     return -1;
   }
   nc->timeout_ms =
-      (int)ctui_wm_json_num(ctui_wm_json_get(v, "timeout"), nc->timeout_ms);
-  nc->history =
-      (int)ctui_wm_json_num(ctui_wm_json_get(v, "history"), nc->history);
+      ctui_wm_json_int(ctui_wm_json_get(v, "timeout"), nc->timeout_ms);
+  nc->history = ctui_wm_json_int(ctui_wm_json_get(v, "history"), nc->history);
   if (nc->timeout_ms < 0 || nc->history < 1) {
     snprintf(err, err_cap,
              "notifications: \"timeout\" (ms) can't be negative, "
@@ -381,7 +380,7 @@ static int load_osd(CTUI_WM_OSD_CFG *oc, const CTUI_WM_JSON *v, char *err,
     return -1;
   }
   oc->timeout_ms =
-      (int)ctui_wm_json_num(ctui_wm_json_get(v, "timeout"), oc->timeout_ms);
+      ctui_wm_json_int(ctui_wm_json_get(v, "timeout"), oc->timeout_ms);
   if (oc->timeout_ms < 100) {
     snprintf(err, err_cap, "osd: \"timeout\" is in ms, at least 100");
     return -1;
@@ -456,10 +455,9 @@ static int load_clipboard(CTUI_WM_CLIPBOARD_CFG *cc, const CTUI_WM_JSON *v,
   cc->enabled = 1;
   cc->settings = v;
   cc->screen = ctui_wm_json_str(ctui_wm_json_get(v, "screen"), NULL);
-  cc->history =
-      (int)ctui_wm_json_num(ctui_wm_json_get(v, "history"), cc->history);
+  cc->history = ctui_wm_json_int(ctui_wm_json_get(v, "history"), cc->history);
   cc->save = ctui_wm_json_bool(ctui_wm_json_get(v, "save"), cc->save);
-  cc->lines = (int)ctui_wm_json_num(ctui_wm_json_get(v, "lines"), cc->lines);
+  cc->lines = ctui_wm_json_int(ctui_wm_json_get(v, "lines"), cc->lines);
   const CTUI_WM_JSON *w = ctui_wm_json_get(v, "width");
   if (w && (ctui_wm_len_parse(w, &cc->width) != 0 || cc->width.value <= 0)) {
     snprintf(err, err_cap, "clipboard: \"width\" must be \"600px\" or \"40%%\"");
@@ -488,9 +486,9 @@ static int load_agents(CTUI_WM_AGENTS_CFG *ac, const CTUI_WM_JSON *v,
   ac->bluetooth = ctui_wm_json_bool(ctui_wm_json_get(v, "bluetooth"), 0);
   ac->polkit = ctui_wm_json_bool(ctui_wm_json_get(v, "polkit"), 0);
   ac->screen = ctui_wm_json_str(ctui_wm_json_get(v, "screen"), NULL);
-  ac->lines = (int)ctui_wm_json_num(ctui_wm_json_get(v, "lines"), ac->lines);
+  ac->lines = ctui_wm_json_int(ctui_wm_json_get(v, "lines"), ac->lines);
   ac->max_lines =
-      (int)ctui_wm_json_num(ctui_wm_json_get(v, "max_lines"), ac->max_lines);
+      ctui_wm_json_int(ctui_wm_json_get(v, "max_lines"), ac->max_lines);
   const CTUI_WM_JSON *w = ctui_wm_json_get(v, "width");
   if (w && (ctui_wm_len_parse(w, &ac->width) != 0 || ac->width.value <= 0)) {
     snprintf(err, err_cap, "agents: \"width\" must be \"520px\" or \"40%%\"");
@@ -521,9 +519,8 @@ static int load_launcher(CTUI_WM_LAUNCHER_CFG *lc, const CTUI_WM_JSON *v,
   lc->settings = v;
   lc->screen = ctui_wm_json_str(ctui_wm_json_get(v, "screen"), NULL);
   lc->zone = ctui_wm_json_str(ctui_wm_json_get(v, "zone"), NULL);
-  lc->lines = (int)ctui_wm_json_num(ctui_wm_json_get(v, "lines"), lc->lines);
-  lc->history =
-      (int)ctui_wm_json_num(ctui_wm_json_get(v, "history"), lc->history);
+  lc->lines = ctui_wm_json_int(ctui_wm_json_get(v, "lines"), lc->lines);
+  lc->history = ctui_wm_json_int(ctui_wm_json_get(v, "history"), lc->history);
   if (pinned && pinned->type != CTUI_WM_JSON_ARRAY) {
     snprintf(err, err_cap, "launcher: \"pinned\" must be a list of app ids");
     return -1;

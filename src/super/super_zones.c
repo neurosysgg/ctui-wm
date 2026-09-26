@@ -683,8 +683,8 @@ static pid_t window_pid(const CTUI_WM_KITTY *k, int id) {
       const CTUI_WM_JSON *wins = ctui_wm_json_get(&tabs->items[t], "windows");
       for (int w = 0; wins && w < wins->count; w++) {
         const CTUI_WM_JSON *win = &wins->items[w];
-        if ((int)ctui_wm_json_num(ctui_wm_json_get(win, "id"), 0) == id) {
-          pid = (pid_t)ctui_wm_json_num(ctui_wm_json_get(win, "pid"), -1);
+        if (ctui_wm_json_int(ctui_wm_json_get(win, "id"), 0) == id) {
+          pid = (pid_t)ctui_wm_json_int(ctui_wm_json_get(win, "pid"), -1);
         }
       }
     }
@@ -1320,8 +1320,8 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
        i++) {
     const CTUI_WM_JSON *o = &known->items[i];
     CTUI_WM_OUTPUT out = {
-        .width = (int)ctui_wm_json_num(ctui_wm_json_get(o, "w"), 0),
-        .height = (int)ctui_wm_json_num(ctui_wm_json_get(o, "h"), 0),
+        .width = ctui_wm_json_int(ctui_wm_json_get(o, "w"), 0),
+        .height = ctui_wm_json_int(ctui_wm_json_get(o, "h"), 0),
         .scale = ctui_wm_json_num(ctui_wm_json_get(o, "scale"), 1)};
     snprintf(out.name, sizeof out.name, "%s",
              ctui_wm_json_str(ctui_wm_json_get(o, "name"), ""));
@@ -1343,7 +1343,7 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
 
   for (int j = 0; j < nh; j++) {
     const CTUI_WM_JSON *o = &old_hosts->items[j];
-    pid_t pid = (pid_t)ctui_wm_json_num(ctui_wm_json_get(o, "pid"), 0);
+    pid_t pid = (pid_t)ctui_wm_json_int(ctui_wm_json_get(o, "pid"), 0);
     const CTUI_WM_JSON *opts = ctui_wm_json_get(o, "opts");
     ARGV a;
     argv_reset(&a);
@@ -1361,9 +1361,9 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
       h = &gone_hosts[ngh++];
     }
     h->pid = pid;
-    h->ready = (int)ctui_wm_json_num(ctui_wm_json_get(o, "ready"), 0);
-    h->started_ms = (long)ctui_wm_json_num(ctui_wm_json_get(o, "started"), 0);
-    h->crashes = (int)ctui_wm_json_num(ctui_wm_json_get(o, "crashes"), 0);
+    h->ready = ctui_wm_json_int(ctui_wm_json_get(o, "ready"), 0);
+    h->started_ms = (long)ctui_wm_json_llong(ctui_wm_json_get(o, "started"), 0);
+    h->crashes = ctui_wm_json_int(ctui_wm_json_get(o, "crashes"), 0);
   }
 
   char **sigs = plan_sigs(sv, sv->children, sv->child_count, sv->hosts);
@@ -1376,7 +1376,7 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
     for (int j = 0; j < nz; j++) {
       const CTUI_WM_JSON *o = &old_zones->items[j];
       const char *sig = ctui_wm_json_str(ctui_wm_json_get(o, "sig"), "");
-      int parked = (int)ctui_wm_json_num(ctui_wm_json_get(o, "parked"), 0);
+      int parked = ctui_wm_json_int(ctui_wm_json_get(o, "parked"), 0);
       char *geo = pass ? ctui_wm_super_geo_free(sig) : NULL;
       for (int i = 0; !took[j] && i < sv->child_count; i++) {
         CHILD *n = &sv->children[i];
@@ -1405,8 +1405,8 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
   }
   for (int j = 0; j < nz; j++) {
     const CTUI_WM_JSON *o = &old_zones->items[j];
-    pid_t pid = (pid_t)ctui_wm_json_num(ctui_wm_json_get(o, "pid"), 0);
-    int fd = (int)ctui_wm_json_num(ctui_wm_json_get(o, "pidfd"), -1);
+    pid_t pid = (pid_t)ctui_wm_json_int(ctui_wm_json_get(o, "pid"), 0);
+    int fd = ctui_wm_json_int(ctui_wm_json_get(o, "pidfd"), -1);
     CHILD *c = took[j];
     if (!c) {
       c = &gone[ng++];
@@ -1414,8 +1414,8 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
     }
     c->pid = pid;
     c->pidfd = fd >= 0 ? adopt_pidfd(fd, pid) : -1;
-    c->started_ms = (long)ctui_wm_json_num(ctui_wm_json_get(o, "started"), 0);
-    c->crashes = (int)ctui_wm_json_num(ctui_wm_json_get(o, "crashes"), 0);
+    c->started_ms = (long)ctui_wm_json_llong(ctui_wm_json_get(o, "started"), 0);
+    c->crashes = ctui_wm_json_int(ctui_wm_json_get(o, "crashes"), 0);
     if (c->host >= 0 && c->pidfd < 0) {
       c->pid = 0; /* gone during the exec: respawned below */
     }
@@ -1480,7 +1480,7 @@ static int upgrade_kitty(const CTUI_WM_KITTY *k, const struct stat *self) {
     for (int t = 0; tabs && t < tabs->count; t++) {
       const CTUI_WM_JSON *wins = ctui_wm_json_get(&tabs->items[t], "windows");
       for (int w = 0; wins && w < wins->count; w++) {
-        pid_t pid = (pid_t)ctui_wm_json_num(
+        pid_t pid = (pid_t)ctui_wm_json_int(
             ctui_wm_json_get(&wins->items[w], "pid"), -1);
         if (pid > 0 && stale_zone(pid, self) && kill(pid, SIGUSR2) == 0) {
           n++;

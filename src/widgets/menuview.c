@@ -42,7 +42,7 @@ static void items_load(CTUI_WM_MENUVIEW_ITEM *parent,
   for (int i = 0; i < list->count; i++) {
     const CTUI_WM_JSON *j = &list->items[i];
     CTUI_WM_MENUVIEW_ITEM *item = &parent->items[parent->count++];
-    item->id = (int)ctui_wm_json_num(ctui_wm_json_get(j, "id"), 0);
+    item->id = ctui_wm_json_int(ctui_wm_json_get(j, "id"), 0);
     item->label =
         strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
     item->icon = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "icon"), ""));
@@ -53,7 +53,7 @@ static void items_load(CTUI_WM_MENUVIEW_ITEM *parent,
     item->toggle = strcmp(toggle, "check") == 0   ? 1
                    : strcmp(toggle, "radio") == 0 ? 2
                                                   : 0;
-    item->state = (int)ctui_wm_json_num(ctui_wm_json_get(j, "state"), -1);
+    item->state = ctui_wm_json_int(ctui_wm_json_get(j, "state"), -1);
     items_load(item, ctui_wm_json_get(j, "items"));
   }
 }
@@ -118,7 +118,7 @@ int ctui_wm_menuview_load(CTUI_WM_MENUVIEW *mv, const CTUI_WM_JSON *msg) {
   if (!m || m->type != CTUI_WM_JSON_OBJECT) {
     return 0;
   }
-  unsigned gen = (unsigned)ctui_wm_json_num(ctui_wm_json_get(m, "gen"), 0);
+  unsigned gen = ctui_wm_json_uint(ctui_wm_json_get(m, "gen"), 0);
   item_free(&mv->root);
   mv->open = ctui_wm_json_bool(ctui_wm_json_get(m, "open"), 0);
   if (mv->have_gen && gen != mv->gen) {
@@ -127,8 +127,8 @@ int ctui_wm_menuview_load(CTUI_WM_MENUVIEW *mv, const CTUI_WM_JSON *msg) {
   mv->gen = gen;
   mv->have_gen = 1;
   mv->up = ctui_wm_json_bool(ctui_wm_json_get(m, "up"), 0);
-  mv->anchor_y = (int)ctui_wm_json_num(ctui_wm_json_get(m, "anchor_y"), 0);
-  mv->cell_h = (int)ctui_wm_json_num(ctui_wm_json_get(m, "cell_h"), 0);
+  mv->anchor_y = ctui_wm_json_int(ctui_wm_json_get(m, "anchor_y"), 0);
+  mv->cell_h = ctui_wm_json_int(ctui_wm_json_get(m, "cell_h"), 0);
   items_load(&mv->root, ctui_wm_json_get(m, "items"));
 
   /* an update may have taken our submenu away: stay as deep as still

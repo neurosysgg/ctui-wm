@@ -191,8 +191,8 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
   if (!wm) {
     return 0;
   }
-  out->border = (int)ctui_wm_json_num(ctui_wm_json_get(wm, "border"), 2);
-  out->padding = (int)ctui_wm_json_num(ctui_wm_json_get(wm, "padding"), 0);
+  out->border = ctui_wm_json_int(ctui_wm_json_get(wm, "border"), 2);
+  out->padding = ctui_wm_json_int(ctui_wm_json_get(wm, "padding"), 0);
   out->frames = ctui_wm_json_bool(ctui_wm_json_get(wm, "frames"), 1);
   const CTUI_WM_JSON *sweep = ctui_wm_json_get(wm, "sweep");
   if (sweep) {

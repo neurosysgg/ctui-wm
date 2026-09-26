@@ -85,8 +85,7 @@ static void add_devices(CTUI_WM_AUDIO **items, int *count,
     add(items, count,
         (CTUI_WM_AUDIO){
             .kind = kind,
-            .index = (unsigned)ctui_wm_json_num(ctui_wm_json_get(j, "index"),
-                                                0),
+            .index = ctui_wm_json_uint(ctui_wm_json_get(j, "index"), 0),
             .name = strdup(name),
             .label = strdup(*desc ? desc : name),
             .detail = strdup(""),
@@ -118,15 +117,13 @@ static void add_streams(CTUI_WM_AUDIO **items, int *count,
     add(items, count,
         (CTUI_WM_AUDIO){
             .kind = CTUI_WM_AUDIO_STREAM,
-            .index = (unsigned)ctui_wm_json_num(ctui_wm_json_get(j, "index"),
-                                                0),
+            .index = ctui_wm_json_uint(ctui_wm_json_get(j, "index"), 0),
             .name = strdup(""),
             .label = strdup(*app ? app : media),
             .detail = strdup(*app ? media : ""),
             .percent = percent_of(ctui_wm_json_get(j, "volume")),
             .mute = ctui_wm_json_bool(ctui_wm_json_get(j, "mute"), 0),
-            .sink = (unsigned)ctui_wm_json_num(ctui_wm_json_get(j, "sink"),
-                                               0),
+            .sink = ctui_wm_json_uint(ctui_wm_json_get(j, "sink"), 0),
         });
   }
 }

@@ -5,6 +5,7 @@
 
 #include "ctui.h"
 
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -252,6 +253,10 @@ static int read_number(sd_bus_message *msg, const char *type, double *out) {
   default:
     *out = v.d;
   }
+  /* a player's inf/nan would reach the "media" broadcast as %g (no
+     longer JSON) and its huge values a (long long) cast; 1e15 us is 31
+     years */
+  *out = !isfinite(*out) ? 0 : fmax(-1e15, fmin(1e15, *out));
   return r;
 }
 
@@ -373,7 +378,7 @@ static int read_props(sd_bus_message *msg, CTUI_WM_PLAYER *p, long now,
       if ((r = read_number(msg, type, &num)) >= 0) {
         p->position_us = ctui_wm_media_position(p, now);
         p->position_ms = now;
-        p->rate = num;
+        p->rate = fmax(-100, fmin(100, num));
       }
     } else if (strcmp(type, "b") == 0) {
       for (size_t i = 0; i < sizeof flags / sizeof *flags; i++) {

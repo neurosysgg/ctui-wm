@@ -228,10 +228,10 @@ static void layout_set(SUPER *sv, const CTUI_WM_JSON *msg) {
     CTUI_WM_LZONE *z = &zones[n++];
     snprintf(z->name, sizeof z->name, "%s", name);
     z->edge = c->cfg->edge;
-    z->x = (int)ctui_wm_json_num(ctui_wm_json_get(v, "x"), c->rect.x);
-    z->y = (int)ctui_wm_json_num(ctui_wm_json_get(v, "y"), c->rect.y);
-    z->w = (int)ctui_wm_json_num(ctui_wm_json_get(v, "w"), c->rect.w);
-    z->h = (int)ctui_wm_json_num(ctui_wm_json_get(v, "h"), c->rect.h);
+    z->x = ctui_wm_json_int(ctui_wm_json_get(v, "x"), c->rect.x);
+    z->y = ctui_wm_json_int(ctui_wm_json_get(v, "y"), c->rect.y);
+    z->w = ctui_wm_json_int(ctui_wm_json_get(v, "w"), c->rect.w);
+    z->h = ctui_wm_json_int(ctui_wm_json_get(v, "h"), c->rect.h);
   }
   char *base = sv->layout_text ? strdup(sv->layout_text)
                                : ctui_wm_config_read(sv->config_path);

@@ -89,7 +89,7 @@ void ctui_wm_super_switcher_command(SUPER *sv, int client,
              ctui_wm_json_str(ctui_wm_json_get(msg, "output"), ""));
   }
   take_ids(sv, ctui_wm_json_get(msg, "ids"));
-  sv->sw.sel = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "sel"), 0);
+  sv->sw.sel = ctui_wm_json_int(ctui_wm_json_get(msg, "sel"), 0);
   ctui_wm_super_switcher_send(sv, -1);
 }
 

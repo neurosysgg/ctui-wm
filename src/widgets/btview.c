@@ -61,7 +61,7 @@ int ctui_wm_btview_load(CTUI_WM_BTVIEW *bv, const CTUI_WM_JSON *msg) {
       d->connected = strcmp(state, "connected") == 0;
       d->connecting = strcmp(state, "connecting") == 0;
       d->paired = strcmp(state, "new") != 0;
-      d->battery = (int)ctui_wm_json_num(ctui_wm_json_get(j, "battery"), -1);
+      d->battery = ctui_wm_json_int(ctui_wm_json_get(j, "battery"), -1);
     }
   }
   if (bv->first >= bv->count) {

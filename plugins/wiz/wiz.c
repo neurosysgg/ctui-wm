@@ -93,7 +93,7 @@ int ctui_wm_wiz_init(CTUI_WM_WIZ *w, const CTUI_WM_JSON *settings, char *err,
     w->names = ctui_wm_json_parse(b.s, perr, sizeof perr);
     free(b.s);
   }
-  w->port = (int)ctui_wm_json_num(ctui_wm_json_get(settings, "port"), w->port);
+  w->port = ctui_wm_json_int(ctui_wm_json_get(settings, "port"), w->port);
   double poll = ctui_wm_json_num(ctui_wm_json_get(settings, "poll"), 10);
   w->poll_ms = (int)(poll * 1000);
   if (w->poll_ms < 1000) {
@@ -111,8 +111,8 @@ int ctui_wm_wiz_init(CTUI_WM_WIZ *w, const CTUI_WM_JSON *settings, char *err,
       ctui_wm_wiz_free(w);
       return -1;
     }
-    w->temp_min = (int)ctui_wm_json_num(&temp->items[0], 0);
-    w->temp_max = (int)ctui_wm_json_num(&temp->items[1], 0);
+    w->temp_min = ctui_wm_json_int(&temp->items[0], 0);
+    w->temp_max = ctui_wm_json_int(&temp->items[1], 0);
   }
   return 0;
 }
@@ -193,17 +193,16 @@ int ctui_wm_wiz_reply(CTUI_WM_WIZ *w, const char *host, const char *text) {
   CTUI_WM_WIZ_LIGHT old = *l;
   l->on = ctui_wm_json_bool(ctui_wm_json_get(res, "state"), l->on);
   l->dimming = clamp(
-      (int)ctui_wm_json_num(ctui_wm_json_get(res, "dimming"), l->dimming), 0,
-      100);
-  l->scene = (int)ctui_wm_json_num(ctui_wm_json_get(res, "sceneId"), 0);
+      ctui_wm_json_int(ctui_wm_json_get(res, "dimming"), l->dimming), 0, 100);
+  l->scene = ctui_wm_json_int(ctui_wm_json_get(res, "sceneId"), 0);
   const CTUI_WM_JSON *temp = ctui_wm_json_get(res, "temp");
   if (temp) {
-    l->temp = (int)ctui_wm_json_num(temp, 0);
+    l->temp = ctui_wm_json_int(temp, 0);
   } else if (ctui_wm_json_get(res, "r")) {
     l->temp = 0;
-    l->r = clamp((int)ctui_wm_json_num(ctui_wm_json_get(res, "r"), 0), 0, 255);
-    l->g = clamp((int)ctui_wm_json_num(ctui_wm_json_get(res, "g"), 0), 0, 255);
-    l->b = clamp((int)ctui_wm_json_num(ctui_wm_json_get(res, "b"), 0), 0, 255);
+    l->r = clamp(ctui_wm_json_int(ctui_wm_json_get(res, "r"), 0), 0, 255);
+    l->g = clamp(ctui_wm_json_int(ctui_wm_json_get(res, "g"), 0), 0, 255);
+    l->b = clamp(ctui_wm_json_int(ctui_wm_json_get(res, "b"), 0), 0, 255);
   }
   changed |= old.missed >= CTUI_WM_WIZ_MISSES;
   l->missed = 0;
@@ -310,8 +309,8 @@ int ctui_wm_wiz_command(CTUI_WM_WIZ *w, const CTUI_WM_JSON *msg,
   if (strcmp(cmd, "battery") == 0 && (value || delta)) {
     /* a brightness row: 0 % turns it off, anything else on at that level
      * (the bulbs' own floor is 10 %) */
-    int v = value ? (int)ctui_wm_json_num(value, 0)
-                  : (l->on ? l->dimming : 0) + (int)ctui_wm_json_num(delta, 0);
+    int v = value ? ctui_wm_json_int(value, 0)
+                  : (l->on ? l->dimming : 0) + ctui_wm_json_int(delta, 0);
     v = clamp(v, 0, 100);
     if (v == 0) {
       l->on = 0;
@@ -333,19 +332,19 @@ int ctui_wm_wiz_command(CTUI_WM_WIZ *w, const CTUI_WM_JSON *msg,
     l->on = 1;
     ctui_wm_buf_printf(&p, "\"state\":true");
     if (dim) {
-      l->dimming = clamp((int)ctui_wm_json_num(dim, 100), 10, 100);
+      l->dimming = clamp(ctui_wm_json_int(dim, 100), 10, 100);
       ctui_wm_buf_printf(&p, ",\"dimming\":%d", l->dimming);
     }
     if (temp) {
-      l->temp = clamp((int)ctui_wm_json_num(temp, 0), w->temp_min, w->temp_max);
+      l->temp = clamp(ctui_wm_json_int(temp, 0), w->temp_min, w->temp_max);
       l->scene = 0;
       ctui_wm_buf_printf(&p, ",\"temp\":%d", l->temp);
     } else if (rgb && parse_rgb(rgb, &r, &g, &b) == 0) {
       l->temp = l->scene = 0;
       l->r = r, l->g = g, l->b = b;
       ctui_wm_buf_printf(&p, ",\"r\":%d,\"g\":%d,\"b\":%d", r, g, b);
-    } else if (scene && ctui_wm_wiz_scene_name((int)ctui_wm_json_num(scene, 0))) {
-      l->scene = (int)ctui_wm_json_num(scene, 0);
+    } else if (scene && ctui_wm_wiz_scene_name(ctui_wm_json_int(scene, 0))) {
+      l->scene = ctui_wm_json_int(scene, 0);
       ctui_wm_buf_printf(&p, ",\"sceneId\":%d", l->scene);
     }
   } else {

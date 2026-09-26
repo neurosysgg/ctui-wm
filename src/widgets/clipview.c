@@ -104,7 +104,7 @@ int ctui_wm_clipview_load(CTUI_WM_CLIPVIEW *cv, const CTUI_WM_JSON *msg) {
   unsigned keep = selected_id(cv);
   items_free(cv);
   cv->loaded = 1;
-  cv->current = (unsigned)ctui_wm_json_num(ctui_wm_json_get(c, "current"), 0);
+  cv->current = ctui_wm_json_uint(ctui_wm_json_get(c, "current"), 0);
   const CTUI_WM_JSON *items = ctui_wm_json_get(c, "items");
   if (items && items->type == CTUI_WM_JSON_ARRAY) {
     cv->items = calloc((size_t)(items->count ? items->count : 1),
@@ -112,9 +112,9 @@ int ctui_wm_clipview_load(CTUI_WM_CLIPVIEW *cv, const CTUI_WM_JSON *msg) {
     for (int i = 0; i < items->count; i++) {
       const CTUI_WM_JSON *j = &items->items[i];
       cv->items[cv->count++] = (CTUI_WM_CLIPVIEW_ITEM){
-          .id = (unsigned)ctui_wm_json_num(ctui_wm_json_get(j, "id"), 0),
+          .id = ctui_wm_json_uint(ctui_wm_json_get(j, "id"), 0),
           .text = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "text"), "")),
-          .lines = (int)ctui_wm_json_num(ctui_wm_json_get(j, "lines"), 1),
+          .lines = ctui_wm_json_int(ctui_wm_json_get(j, "lines"), 1),
       };
     }
   }

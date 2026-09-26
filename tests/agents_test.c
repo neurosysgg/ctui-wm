@@ -88,11 +88,11 @@ static void test_queue(void) {
   const CTUI_WM_JSON *q = ctui_wm_json_get(v, "prompt");
   const CTUI_WM_JSON *fields = ctui_wm_json_get(q, "fields");
   CTUI_TEST_ASSERT(
-      (unsigned)ctui_wm_json_num(ctui_wm_json_get(q, "id"), 0) == a &&
+      ctui_wm_json_uint(ctui_wm_json_get(q, "id"), 0) == a &&
           strcmp(ctui_wm_json_str(ctui_wm_json_get(q, "accept"), ""),
                  "Connect") == 0 &&
-          ctui_wm_json_num(ctui_wm_json_get(v, "queued"), 0) == 2 &&
-          fields && fields->count == 2,
+          ctui_wm_json_num(ctui_wm_json_get(v, "queued"), 0) == 2 && fields &&
+          fields->count == 2,
       "the oldest is the one shown, with its fields");
   CTUI_TEST_ASSERT(
       strcmp(ctui_wm_json_str(ctui_wm_json_get(&fields->items[0], "value"),

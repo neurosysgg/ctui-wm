@@ -23,9 +23,9 @@ int ctui_wm_osdview_load(CTUI_WM_OSDVIEW *ov, const CTUI_WM_JSON *msg) {
            ctui_wm_json_str(ctui_wm_json_get(o, "label"), ""));
   snprintf(s->text, sizeof s->text, "%s",
            ctui_wm_json_str(ctui_wm_json_get(o, "text"), ""));
-  s->value = (int)ctui_wm_json_num(ctui_wm_json_get(o, "value"), -1);
-  s->max = (int)ctui_wm_json_num(ctui_wm_json_get(o, "max"), 100);
-  s->seq = (unsigned)ctui_wm_json_num(ctui_wm_json_get(o, "seq"), 0);
+  s->value = ctui_wm_json_int(ctui_wm_json_get(o, "value"), -1);
+  s->max = ctui_wm_json_int(ctui_wm_json_get(o, "max"), 100);
+  s->seq = ctui_wm_json_uint(ctui_wm_json_get(o, "seq"), 0);
   if (s->max <= 0) {
     s->max = 100;
   }

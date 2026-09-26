@@ -36,10 +36,10 @@ static void take(SUPER *sv) {
 static void show(SUPER *sv, const CTUI_WM_JSON *msg) {
   const char *file = ctui_wm_json_str(ctui_wm_json_get(msg, "file"), "");
   const char *output = ctui_wm_json_str(ctui_wm_json_get(msg, "output"), "");
-  int x = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "x"), 0);
-  int y = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "y"), 0);
-  int w = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "w"), 0);
-  int h = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "h"), 0);
+  int x = ctui_wm_json_int(ctui_wm_json_get(msg, "x"), 0);
+  int y = ctui_wm_json_int(ctui_wm_json_get(msg, "y"), 0);
+  int w = ctui_wm_json_int(ctui_wm_json_get(msg, "w"), 0);
+  int h = ctui_wm_json_int(ctui_wm_json_get(msg, "h"), 0);
   const CHILD *host = ctui_wm_super_overlay_host(sv, output);
   if (!*file || !host) {
     ctui_logf(E_WRN, "[CTUI_WM:SUPER] - screenshot: nowhere to show %s\n",

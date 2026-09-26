@@ -60,13 +60,13 @@ int ctui_wm_notelist_load(CTUI_WM_NOTELIST *nl, const CTUI_WM_JSON *msg) {
       continue;
     }
     CTUI_WM_NOTELIST_NOTE *n = &nl->notes[nl->count++];
-    n->id = (unsigned)ctui_wm_json_num(ctui_wm_json_get(j, "id"), 0);
+    n->id = ctui_wm_json_uint(ctui_wm_json_get(j, "id"), 0);
     n->app = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "app"), ""));
     n->summary = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "summary"), ""));
     n->body = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "body"), ""));
     n->icon = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "icon_path"), ""));
-    n->urgency = (int)ctui_wm_json_num(ctui_wm_json_get(j, "urgency"), 1);
-    n->time = (long long)ctui_wm_json_num(ctui_wm_json_get(j, "time"), 0);
+    n->urgency = ctui_wm_json_int(ctui_wm_json_get(j, "urgency"), 1);
+    n->time = ctui_wm_json_llong(ctui_wm_json_get(j, "time"), 0);
     n->popup = popup;
     const CTUI_WM_JSON *acts = ctui_wm_json_get(j, "actions");
     int pairs = acts && acts->type == CTUI_WM_JSON_ARRAY ? acts->count : 0;

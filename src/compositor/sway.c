@@ -39,7 +39,7 @@ static void find_in(const CTUI_WM_JSON *node, const char *app_id,
                     const char *title, long *best, int *best_titled) {
   const char *app = app_of(node);
   if (app && strcmp(app, app_id) == 0) {
-    long id = (long)ctui_wm_json_num(ctui_wm_json_get(node, "id"), -1);
+    long id = (long)ctui_wm_json_llong(ctui_wm_json_get(node, "id"), -1);
     int titled = strcmp(ctui_wm_json_str(ctui_wm_json_get(node, "name"), ""),
                         title) == 0;
     if (titled > *best_titled || (titled == *best_titled && id > *best)) {
@@ -75,8 +75,8 @@ int ctui_wm_sway_output_origin(const CTUI_WM_JSON *outputs,
     if (strcmp(ctui_wm_json_str(ctui_wm_json_get(o, "name"), ""), output) ==
         0) {
       const CTUI_WM_JSON *rect = ctui_wm_json_get(o, "rect");
-      *x = (int)ctui_wm_json_num(ctui_wm_json_get(rect, "x"), 0);
-      *y = (int)ctui_wm_json_num(ctui_wm_json_get(rect, "y"), 0);
+      *x = ctui_wm_json_int(ctui_wm_json_get(rect, "x"), 0);
+      *y = ctui_wm_json_int(ctui_wm_json_get(rect, "y"), 0);
       return 0;
     }
   }

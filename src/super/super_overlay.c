@@ -185,7 +185,7 @@ void ctui_wm_super_wpopup_command(SUPER *sv, int client,
     return;
   }
   char screen[64], zone[64], key[200];
-  int index = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "index"), -1);
+  int index = ctui_wm_json_int(ctui_wm_json_get(msg, "index"), -1);
   /* or a widget by name, not in the config ("wiz", the lights' popup),
    * with an argument for it: SCREEN/ZONE/NAME=ARG */
   const char *named =
@@ -235,18 +235,18 @@ void ctui_wm_super_wpopup_command(SUPER *sv, int client,
     }
   }
   const CTUI_WM_JSON *pop = ctui_wm_json_get(content, "popup");
-  cols = (int)ctui_wm_json_num(ctui_wm_json_get(pop, "columns"), cols);
-  lines = (int)ctui_wm_json_num(ctui_wm_json_get(pop, "lines"), lines);
+  cols = ctui_wm_json_int(ctui_wm_json_get(pop, "columns"), cols);
+  lines = ctui_wm_json_int(ctui_wm_json_get(pop, "lines"), lines);
   cols = (cols > 10 ? cols : 10) + sv->cfg->popups.cols;
   lines = (lines > 2 ? lines : 2) + sv->cfg->popups.rows;
 
   /* the zone's cell size in logical px (kitty reports device px), as for
    * the tray menu; a zone in the lower half gets the popup above it */
-  int zcols = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "cols"), 0);
-  int zrows = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "rows"), 0);
-  int xpixel = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "xpixel"), 0);
-  int ypixel = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "ypixel"), 0);
-  int col = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "col"), 0);
+  int zcols = ctui_wm_json_int(ctui_wm_json_get(msg, "cols"), 0);
+  int zrows = ctui_wm_json_int(ctui_wm_json_get(msg, "rows"), 0);
+  int xpixel = ctui_wm_json_int(ctui_wm_json_get(msg, "xpixel"), 0);
+  int ypixel = ctui_wm_json_int(ctui_wm_json_get(msg, "ypixel"), 0);
+  int col = ctui_wm_json_int(ctui_wm_json_get(msg, "col"), 0);
   zcols = zcols > 0 ? zcols : 1;
   zrows = zrows > 0 ? zrows : 1;
   int cell_w = xpixel > 0 ? (int)ceil(xpixel / host->out_scale / zcols)

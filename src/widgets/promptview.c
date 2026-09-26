@@ -51,8 +51,8 @@ int ctui_wm_promptview_load(CTUI_WM_PROMPTVIEW *pv, const CTUI_WM_JSON *msg) {
     ctui_wm_promptview_wipe(pv);
     return 1;
   }
-  unsigned id = (unsigned)ctui_wm_json_num(ctui_wm_json_get(p, "id"), 0);
-  int round = (int)ctui_wm_json_num(ctui_wm_json_get(p, "round"), 0);
+  unsigned id = ctui_wm_json_uint(ctui_wm_json_get(p, "id"), 0);
+  int round = ctui_wm_json_int(ctui_wm_json_get(p, "round"), 0);
   int fresh = !pv->have || id != pv->id || round != pv->round;
   if (fresh) {
     ctui_wm_promptview_wipe(pv);

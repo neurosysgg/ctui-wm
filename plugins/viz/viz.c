@@ -34,7 +34,7 @@ int ctui_wm_viz_parse(CTUI_WM_VIZ *v, const CTUI_WM_JSON *s, char *err,
     snprintf(err, cap, "viz: \"mode\" is \"bars\", \"wave\" or \"meter\"");
     return -1;
   }
-  v->fps = (int)ctui_wm_json_num(ctui_wm_json_get(s, "fps"), v->fps);
+  v->fps = ctui_wm_json_int(ctui_wm_json_get(s, "fps"), v->fps);
   if (v->fps < 1 || v->fps > 120) {
     snprintf(err, cap, "viz: \"fps\" is 1 to 120");
     return -1;
@@ -58,9 +58,8 @@ int ctui_wm_viz_parse(CTUI_WM_VIZ *v, const CTUI_WM_JSON *s, char *err,
       rgb(s, "high", v->high, err, cap) != 0) {
     return -1;
   }
-  v->bar_px = (int)ctui_wm_json_num(ctui_wm_json_get(s, "bar_width"),
-                                    v->bar_px);
-  v->gap_px = (int)ctui_wm_json_num(ctui_wm_json_get(s, "gap"), v->gap_px);
+  v->bar_px = ctui_wm_json_int(ctui_wm_json_get(s, "bar_width"), v->bar_px);
+  v->gap_px = ctui_wm_json_int(ctui_wm_json_get(s, "gap"), v->gap_px);
   if (v->bar_px < 1 || v->gap_px < 0) {
     snprintf(err, cap, "viz: \"bar_width\" is at least 1 (px), \"gap\" not "
                        "negative");

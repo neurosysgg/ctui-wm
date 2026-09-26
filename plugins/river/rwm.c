@@ -299,10 +299,10 @@ static void hub_message(RWM *r, const char *line) {
              ctui_wm_json_str(ctui_wm_json_get(msg, "output"), ""));
     snprintf(c->arg, sizeof c->arg, "%s",
              ctui_wm_json_str(ctui_wm_json_get(msg, "do"), ""));
-    c->x = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "x"), 0);
-    c->y = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "y"), 0);
-    c->w = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "w"), 0);
-    c->h = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "h"), 0);
+    c->x = ctui_wm_json_int(ctui_wm_json_get(msg, "x"), 0);
+    c->y = ctui_wm_json_int(ctui_wm_json_get(msg, "y"), 0);
+    c->w = ctui_wm_json_int(ctui_wm_json_get(msg, "w"), 0);
+    c->h = ctui_wm_json_int(ctui_wm_json_get(msg, "h"), 0);
     river_window_manager_v1_manage_dirty(r->wm);
   }
   ctui_wm_json_free(msg);

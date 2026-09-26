@@ -492,7 +492,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   sv.hub = ctui_wm_hub_open(ctui_wm_hub_socket(), on_hub, &sv);
   CTUI_WM_JSON *handoff = handoff_fd >= 0 ? handoff_read(handoff_fd) : NULL;
   /* the window manager the old image ran is ours still (same pid) */
-  sv.wm_pid = (pid_t)ctui_wm_json_num(ctui_wm_json_get(handoff, "wm"), 0);
+  sv.wm_pid = (pid_t)ctui_wm_json_int(ctui_wm_json_get(handoff, "wm"), 0);
   apply_all(&sv);
 
   sigset_t mask;

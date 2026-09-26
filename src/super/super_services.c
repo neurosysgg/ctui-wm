@@ -208,8 +208,8 @@ void ctui_wm_super_volume_command(SUPER *sv, int client,
         &sv->volume, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
         ctui_wm_json_str(ctui_wm_json_get(msg, "kind"), ""),
         ctui_wm_json_str(ctui_wm_json_get(msg, "key"), ""),
-        (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0),
-        (int)ctui_wm_json_num(ctui_wm_json_get(msg, "max"), 0));
+        ctui_wm_json_int(ctui_wm_json_get(msg, "value"), 0),
+        ctui_wm_json_int(ctui_wm_json_get(msg, "max"), 0));
   }
 }
 
@@ -270,7 +270,7 @@ void ctui_wm_super_network_command(SUPER *sv, int client,
         &sv->network, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
         ctui_wm_json_str(ctui_wm_json_get(msg, "ssid"), ""),
         ctui_wm_json_str(ctui_wm_json_get(msg, "device"), ""),
-        (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0));
+        ctui_wm_json_int(ctui_wm_json_get(msg, "value"), 0));
   }
 }
 
@@ -412,15 +412,15 @@ void ctui_wm_super_battery_command(SUPER *sv, int client,
     const CTUI_WM_JSON *delta = ctui_wm_json_get(msg, "delta");
     if (delta) {
       ctui_wm_brightness_step(&sv->battery.brightness, display,
-                              (int)ctui_wm_json_num(delta, 0));
+                              ctui_wm_json_int(delta, 0));
     } else {
       ctui_wm_brightness_set(
           &sv->battery.brightness, display,
-          (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0));
+          ctui_wm_json_int(ctui_wm_json_get(msg, "value"), 0));
     }
   } else if (sv->battery_on && strcmp(action, "block") == 0) {
     ctui_wm_battery_set_block(
-        &sv->battery, (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0));
+        &sv->battery, ctui_wm_json_int(ctui_wm_json_get(msg, "value"), 0));
   }
 }
 
@@ -549,7 +549,7 @@ void ctui_wm_super_bluetooth_command(SUPER *sv, int client,
     ctui_wm_bluetooth_command(
         &sv->bluetooth, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),
         ctui_wm_json_str(ctui_wm_json_get(msg, "address"), ""),
-        (int)ctui_wm_json_num(ctui_wm_json_get(msg, "value"), 0),
+        ctui_wm_json_int(ctui_wm_json_get(msg, "value"), 0),
         ctui_wm_super_now_ms());
   }
 }

@@ -138,10 +138,10 @@ void ctui_wm_rwm_mem_parse(const char *text, const char *instance,
              ctui_wm_json_str(ctui_wm_json_get(w, "parent"), ""));
     const CTUI_WM_JSON *box = ctui_wm_json_get(w, "box");
     if (box && box->type == CTUI_WM_JSON_ARRAY && box->count == 4) {
-      e.box = (CTUI_WM_RWM_BOX){(int)ctui_wm_json_num(&box->items[0], 0),
-                                (int)ctui_wm_json_num(&box->items[1], 0),
-                                (int)ctui_wm_json_num(&box->items[2], 0),
-                                (int)ctui_wm_json_num(&box->items[3], 0)};
+      e.box = (CTUI_WM_RWM_BOX){ctui_wm_json_int(&box->items[0], 0),
+                                ctui_wm_json_int(&box->items[1], 0),
+                                ctui_wm_json_int(&box->items[2], 0),
+                                ctui_wm_json_int(&box->items[3], 0)};
     }
     if (e.mode == CTUI_WM_RWM_MODE_FLOAT && (e.box.w <= 0 || e.box.h <= 0)) {
       e.mode = CTUI_WM_RWM_MODE_TILE;

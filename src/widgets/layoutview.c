@@ -361,7 +361,7 @@ CTUI_WIDGET *ctui_wm_layoutview_new(const CTUI_WM_CONFIG *cfg,
   lv->gap = 64;
   const CTUI_WM_ZONE *bd = ctui_wm_config_find(cfg, screen, "backdrop");
   if (bd && bd->backdrop) {
-    lv->gap = (int)ctui_wm_json_num(ctui_wm_json_get(bd->content, "gap"), 64);
+    lv->gap = ctui_wm_json_int(ctui_wm_json_get(bd->content, "gap"), 64);
   }
   memcpy(lv->lines.rgb, LINE_RGB, 3);
   memcpy(lv->lines.hl_rgb, PICK_RGB, 3);

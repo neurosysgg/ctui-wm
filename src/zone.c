@@ -276,7 +276,7 @@ static CTUI_WIDGET *build_split(const CTUI_WM_JSON *s, CTUI_SPLIT_MODE mode,
     }
   }
 
-  int gap = (int)ctui_wm_json_num(ctui_wm_json_get(s, "gap"), 0);
+  int gap = ctui_wm_json_int(ctui_wm_json_get(s, "gap"), 0);
   if (gap < 0) {
     snprintf(err, cap, "%s: \"gap\" can't be negative",
              mode == CTUI_SPLIT_V ? "column" : "row");
@@ -327,7 +327,7 @@ static CTUI_WIDGET *build_terminal(const CTUI_WM_JSON *s, char *err,
                                    size_t cap) {
   CTUI_WM_TABSTRIP *ts = malloc(sizeof(*ts));
   *ts = ctui_wm_tabstrip_make();
-  ts->rows = (int)ctui_wm_json_num(ctui_wm_json_get(s, "rows"), ts->rows);
+  ts->rows = ctui_wm_json_int(ctui_wm_json_get(s, "rows"), ts->rows);
   if (ts->rows < 1) {
     snprintf(err, cap, "terminal: \"rows\" must be at least 1");
     free(ts);
@@ -351,10 +351,10 @@ static CTUI_WIDGET *build_terminal(const CTUI_WM_JSON *s, char *err,
 static CTUI_WIDGET *make_notelist(const CTUI_WM_JSON *s, int popup) {
   CTUI_WM_NOTELIST *nl = malloc(sizeof(*nl));
   *nl = ctui_wm_notelist_make(popup);
-  nl->body_lines = (int)ctui_wm_json_num(ctui_wm_json_get(s, "body_lines"),
-                                         nl->body_lines);
+  nl->body_lines =
+      ctui_wm_json_int(ctui_wm_json_get(s, "body_lines"), nl->body_lines);
   nl->max_lines =
-      (int)ctui_wm_json_num(ctui_wm_json_get(s, "max_lines"), nl->max_lines);
+      ctui_wm_json_int(ctui_wm_json_get(s, "max_lines"), nl->max_lines);
   if (nl->body_lines < 0) {
     nl->body_lines = 0;
   }
@@ -384,8 +384,8 @@ static CTUI_WIDGET *build_notifications(const CTUI_WM_JSON *s, char *err,
 static CTUI_WIDGET *build_tray(const CTUI_WM_JSON *s, char *err, size_t cap) {
   CTUI_WM_TRAYBAR *tb = malloc(sizeof(*tb));
   *tb = ctui_wm_traybar_make();
-  tb->max_width = (int)ctui_wm_json_num(ctui_wm_json_get(s, "max_width"),
-                                        tb->max_width);
+  tb->max_width =
+      ctui_wm_json_int(ctui_wm_json_get(s, "max_width"), tb->max_width);
   if (tb->max_width < 1) {
     snprintf(err, cap, "tray: \"max_width\" must be at least 1");
     free(tb);
@@ -448,7 +448,7 @@ static CTUI_WIDGET *make_winlist(const CTUI_WM_JSON *s, int row_mode,
   wl->pinned = row_mode &&
                ctui_wm_json_bool(ctui_wm_json_get(s, "pinned"), wl->pinned);
   const CTUI_WM_JSON *max_width = ctui_wm_json_get(s, "max_width");
-  wl->max_width = (int)ctui_wm_json_num(max_width, wl->max_width);
+  wl->max_width = ctui_wm_json_int(max_width, wl->max_width);
   if (max_width && wl->max_width < 1) {
     snprintf(err, cap, "%s: \"max_width\" must be at least 1", name);
     free(wl);
@@ -547,8 +547,8 @@ static CTUI_WIDGET *build_volume(const CTUI_WM_JSON *s, char *err,
       return NULL;
     }
   }
-  vv->step = (int)ctui_wm_json_num(ctui_wm_json_get(s, "step"), vv->step);
-  vv->max = (int)ctui_wm_json_num(ctui_wm_json_get(s, "max"), vv->max);
+  vv->step = ctui_wm_json_int(ctui_wm_json_get(s, "step"), vv->step);
+  vv->max = ctui_wm_json_int(ctui_wm_json_get(s, "max"), vv->max);
   if (vv->step < 1 || vv->max < 1) {
     snprintf(err, cap, "volume: \"step\" and \"max\" must be at least 1");
     free(vv);
@@ -592,7 +592,7 @@ static CTUI_WIDGET *build_battery(const CTUI_WM_JSON *s, char *err,
   CTUI_WM_BATVIEW *bv = malloc(sizeof(*bv));
   *bv = ctui_wm_batview_make();
   bv->empty = ctui_wm_json_str(ctui_wm_json_get(s, "empty"), bv->empty);
-  bv->step = (int)ctui_wm_json_num(ctui_wm_json_get(s, "step"), bv->step);
+  bv->step = ctui_wm_json_int(ctui_wm_json_get(s, "step"), bv->step);
   if (bv->step < 1) {
     snprintf(err, cap, "battery: \"step\" must be at least 1");
     free(bv);
@@ -677,15 +677,15 @@ static CTUI_WIDGET *build_weather(const CTUI_WM_JSON *s, char *err,
     return NULL;
   }
   w->imperial = strcmp(units, "imperial") == 0;
-  w->days = (int)ctui_wm_json_num(ctui_wm_json_get(s, "days"), w->days);
+  w->days = ctui_wm_json_int(ctui_wm_json_get(s, "days"), w->days);
   if (w->days < 0 || w->days > CTUI_WM_WEATHER_MAX_DAYS) {
     snprintf(err, cap, "weather: \"days\" goes from 0 to %d",
              CTUI_WM_WEATHER_MAX_DAYS);
     free(w);
     return NULL;
   }
-  w->refresh_min = (int)ctui_wm_json_num(ctui_wm_json_get(s, "refresh"),
-                                         w->refresh_min);
+  w->refresh_min =
+      ctui_wm_json_int(ctui_wm_json_get(s, "refresh"), w->refresh_min);
   if (w->refresh_min < 5) {
     snprintf(err, cap, "weather: \"refresh\" is at least 5 (minutes)");
     free(w);
@@ -1072,8 +1072,8 @@ static CTUI_WIDGET *build_backdrop(const CTUI_WM_CONFIG *cfg,
     scr = strcmp(cfg->screens[i].name, screen) == 0 ? &cfg->screens[i] : NULL;
   }
   CTUI_WM_BACKDROP *bd = calloc(1, sizeof(*bd));
-  bd->width = (int)ctui_wm_json_num(ctui_wm_json_get(s, "width"), 1);
-  int gap = (int)ctui_wm_json_num(ctui_wm_json_get(s, "gap"), 64);
+  bd->width = ctui_wm_json_int(ctui_wm_json_get(s, "width"), 1);
+  int gap = ctui_wm_json_int(ctui_wm_json_get(s, "gap"), 64);
   const char *color = ctui_wm_json_str(ctui_wm_json_get(s, "color"), NULL);
   if (bd->width < 1 || gap < 0 ||
       (color && ctui_wm_backdrop_parse_rgb(color, bd->rgb) != 0)) {

@@ -17,7 +17,7 @@ const char *const ctui_wm_mux_layouts[] = {"halves", "stack", "55/27.5",
                                            "quad", NULL};
 
 static int json_int(const CTUI_WM_JSON *obj, const char *key) {
-  return (int)ctui_wm_json_num(ctui_wm_json_get(obj, key), 0);
+  return ctui_wm_json_int(ctui_wm_json_get(obj, key), 0);
 }
 
 static int is_strip(const CTUI_WM_JSON *win) {
@@ -46,7 +46,7 @@ static int last_real_window(CTUI_WM_MUX_TAB *t, const CTUI_WM_JSON *tab,
   }
   const CTUI_WM_JSON *hist = ctui_wm_json_get(tab, "active_window_history");
   for (int i = hist ? hist->count - 1 : -1; i >= 0; i--) {
-    int id = (int)ctui_wm_json_num(&hist->items[i], 0);
+    int id = ctui_wm_json_int(&hist->items[i], 0);
     CTUI_WM_MUX_WINDOW *w = find_window(t, id);
     if (w && !w->is_strip) {
       return id;

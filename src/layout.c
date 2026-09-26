@@ -251,8 +251,8 @@ int ctui_wm_layout_state_read(const CTUI_WM_JSON *msg,
   memset(st, 0, sizeof *st);
   snprintf(st->screen, sizeof st->screen, "%s",
            ctui_wm_json_str(ctui_wm_json_get(l, "screen"), ""));
-  st->w = (int)ctui_wm_json_num(ctui_wm_json_get(l, "w"), 0);
-  st->h = (int)ctui_wm_json_num(ctui_wm_json_get(l, "h"), 0);
+  st->w = ctui_wm_json_int(ctui_wm_json_get(l, "w"), 0);
+  st->h = ctui_wm_json_int(ctui_wm_json_get(l, "h"), 0);
   st->scale = ctui_wm_json_num(ctui_wm_json_get(l, "scale"), 1);
   st->unsaved = ctui_wm_json_bool(ctui_wm_json_get(l, "unsaved"), 0);
   const CTUI_WM_JSON *zs = ctui_wm_json_get(l, "zones");
@@ -269,10 +269,10 @@ int ctui_wm_layout_state_read(const CTUI_WM_JSON *msg,
         z->edge = (CTUI_WM_EDGE)e;
       }
     }
-    z->x = (int)ctui_wm_json_num(ctui_wm_json_get(v, "x"), 0);
-    z->y = (int)ctui_wm_json_num(ctui_wm_json_get(v, "y"), 0);
-    z->w = (int)ctui_wm_json_num(ctui_wm_json_get(v, "w"), 0);
-    z->h = (int)ctui_wm_json_num(ctui_wm_json_get(v, "h"), 0);
+    z->x = ctui_wm_json_int(ctui_wm_json_get(v, "x"), 0);
+    z->y = ctui_wm_json_int(ctui_wm_json_get(v, "y"), 0);
+    z->w = ctui_wm_json_int(ctui_wm_json_get(v, "w"), 0);
+    z->h = ctui_wm_json_int(ctui_wm_json_get(v, "h"), 0);
   }
   return 0;
 }

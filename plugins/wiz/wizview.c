@@ -64,10 +64,10 @@ int ctui_wm_wizview_load(CTUI_WM_WIZVIEW *v, const CTUI_WM_JSON *msg) {
     l->label = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
     l->on = ctui_wm_json_bool(ctui_wm_json_get(j, "on"), 0);
     l->online = ctui_wm_json_bool(ctui_wm_json_get(j, "online"), 0);
-    l->dimming = (int)ctui_wm_json_num(ctui_wm_json_get(j, "percent"), 0);
-    l->temp = (int)ctui_wm_json_num(ctui_wm_json_get(j, "temp"), 0);
-    l->temp_min = (int)ctui_wm_json_num(ctui_wm_json_get(j, "temp_min"), 2200);
-    l->temp_max = (int)ctui_wm_json_num(ctui_wm_json_get(j, "temp_max"), 6500);
+    l->dimming = ctui_wm_json_int(ctui_wm_json_get(j, "percent"), 0);
+    l->temp = ctui_wm_json_int(ctui_wm_json_get(j, "temp"), 0);
+    l->temp_min = ctui_wm_json_int(ctui_wm_json_get(j, "temp_min"), 2200);
+    l->temp_max = ctui_wm_json_int(ctui_wm_json_get(j, "temp_max"), 6500);
     snprintf(l->scene, sizeof l->scene, "%s",
              ctui_wm_json_str(ctui_wm_json_get(j, "scene"), ""));
     unsigned rgb = 0xffffff;

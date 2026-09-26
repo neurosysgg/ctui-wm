@@ -120,7 +120,7 @@ void ctui_wm_super_notify_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg) {
   (void)client;
   const char *cmd = ctui_wm_json_str(ctui_wm_json_get(msg, "cmd"), "");
-  unsigned id = (unsigned)ctui_wm_json_num(ctui_wm_json_get(msg, "id"), 0);
+  unsigned id = ctui_wm_json_uint(ctui_wm_json_get(msg, "id"), 0);
   if (strcmp(cmd, "dismiss") == 0) {
     ctui_wm_notify_close(&sv->notify, id, CTUI_WM_CLOSED_DISMISSED);
   } else if (strcmp(cmd, "hide") == 0) {

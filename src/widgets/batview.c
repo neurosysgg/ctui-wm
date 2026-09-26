@@ -75,8 +75,8 @@ int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_WM_JSON *msg) {
       copy(d->state, sizeof d->state, ctui_wm_json_get(j, "state"));
       copy(d->warning, sizeof d->warning, ctui_wm_json_get(j, "warning"));
       d->name = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "name"), ""));
-      d->percent = (int)ctui_wm_json_num(ctui_wm_json_get(j, "percent"), 0);
-      d->time = (long long)ctui_wm_json_num(ctui_wm_json_get(j, "time"), 0);
+      d->percent = ctui_wm_json_int(ctui_wm_json_get(j, "percent"), 0);
+      d->time = ctui_wm_json_llong(ctui_wm_json_get(j, "time"), 0);
       d->supply = ctui_wm_json_bool(ctui_wm_json_get(j, "supply"), 0);
     }
   }
@@ -97,7 +97,7 @@ int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_WM_JSON *msg) {
       CTUI_WM_BATVIEW_DISPLAY *d = &bv->displays[bv->display_count++];
       d->name = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "name"), ""));
       d->label = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
-      d->percent = (int)ctui_wm_json_num(ctui_wm_json_get(j, "percent"), 0);
+      d->percent = ctui_wm_json_int(ctui_wm_json_get(j, "percent"), 0);
       d->light = strcmp(ctui_wm_json_str(ctui_wm_json_get(j, "kind"), ""),
                         "light") == 0;
       d->on = ctui_wm_json_bool(ctui_wm_json_get(j, "on"), 1);

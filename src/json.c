@@ -2,6 +2,8 @@
 
 #include "ctui.h"
 
+#include <limits.h>
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -153,6 +155,15 @@ static char *parse_string(PARSER *ps) {
   return out;
 }
 
+static int digit(char c) { return c >= '0' && c <= '9'; }
+
+static size_t digits(const char *s) {
+  size_t n = 0;
+  while (digit(s[n])) {
+    n++;
+  }
+  return n;
+}
 static void parse_value(PARSER *ps, CTUI_WM_JSON *v, int depth);
 static void parse_scalar_or_container(PARSER *ps, CTUI_WM_JSON *v,
                                       int depth);
@@ -246,10 +257,31 @@ static void parse_scalar_or_container(PARSER *ps, CTUI_WM_JSON *v,
     v->type = CTUI_WM_JSON_NULL;
     ps->p += 4;
   } else if (c == '-' || (c >= '0' && c <= '9')) {
-    char *end;
+    /* JSON's grammar first: strtod alone takes hex, inf, nan, 01 and 1. */
+    const char *q = ps->p + (c == '-');
+    int ok = digit(*q);
+    q += *q == '0' ? 1 : digits(q);
+    ok = ok && !digit(*q);
+    if (ok && *q == '.') {
+      q++;
+      ok = digit(*q);
+      q += digits(q);
+    }
+    if (ok && (*q == 'e' || *q == 'E')) {
+      q += q[1] == '+' || q[1] == '-' ? 2 : 1;
+      ok = digit(*q);
+      q += digits(q);
+    }
+    char *end = NULL;
     v->type = CTUI_WM_JSON_NUMBER;
-    v->number = strtod(ps->p, &end);
-    ps->p = end;
+    v->number = ok ? strtod(ps->p, &end) : 0;
+    if (!ok || end != q) {
+      fail(ps, "invalid number");
+    } else if (!isfinite(v->number)) {
+      fail(ps, "number out of range");
+    } else {
+      ps->p = q;
+    }
   } else {
     fail(ps, c ? "unexpected character" : "unexpected end of input");
   }
@@ -308,6 +340,36 @@ const char *ctui_wm_json_str(const CTUI_WM_JSON *v, const char *fallback) {
 
 double ctui_wm_json_num(const CTUI_WM_JSON *v, double fallback) {
   return v && v->type == CTUI_WM_JSON_NUMBER ? v->number : fallback;
+}
+
+/* v's number clamped to [lo, hi] into *out, 0 if it has none: a cast of
+   a double outside the target's range (or of NaN) is undefined */
+static int json_whole(const CTUI_WM_JSON *v, double lo, double hi,
+                      double *out) {
+  if (!v || v->type != CTUI_WM_JSON_NUMBER || isnan(v->number)) {
+    return 0;
+  }
+  *out = v->number < lo ? lo : v->number > hi ? hi : v->number;
+  return 1;
+}
+
+int ctui_wm_json_int(const CTUI_WM_JSON *v, int fallback) {
+  double d;
+  return json_whole(v, INT_MIN, INT_MAX, &d) ? (int)d : fallback;
+}
+
+unsigned ctui_wm_json_uint(const CTUI_WM_JSON *v, unsigned fallback) {
+  double d;
+  return json_whole(v, 0, UINT_MAX, &d) ? (unsigned)d : fallback;
+}
+
+long long ctui_wm_json_llong(const CTUI_WM_JSON *v, long long fallback) {
+  double d;
+  /* LLONG_MAX isn't a double: 2^63 is, and one past it */
+  if (!json_whole(v, -0x1p63, 0x1p63, &d)) {
+    return fallback;
+  }
+  return d >= 0x1p63 ? LLONG_MAX : (long long)d;
 }
 
 int ctui_wm_json_bool(const CTUI_WM_JSON *v, int fallback) {
@@ -411,7 +473,11 @@ void ctui_wm_json_write(CTUI_WM_BUF *b, const CTUI_WM_JSON *v) {
   } else if (v->type == CTUI_WM_JSON_BOOL) {
     ctui_wm_buf_printf(b, "%s", v->boolean ? "true" : "false");
   } else if (v->type == CTUI_WM_JSON_NUMBER) {
-    ctui_wm_buf_printf(b, "%.17g", v->number);
+    if (isfinite(v->number)) {
+      ctui_wm_buf_printf(b, "%.17g", v->number);
+    } else {
+      ctui_wm_buf_add(b, "null", 4); /* JSON has no inf or nan */
+    }
   } else if (v->type == CTUI_WM_JSON_STRING) {
     ctui_wm_json_quote(b, v->string);
   } else {

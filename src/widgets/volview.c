@@ -55,7 +55,7 @@ static void load_list(CTUI_WM_VOLVIEW_LIST *list, const CTUI_WM_JSON *arr,
     char key[32];
     if (streams) {
       snprintf(key, sizeof key, "%u",
-               (unsigned)ctui_wm_json_num(ctui_wm_json_get(j, "index"), 0));
+               ctui_wm_json_uint(ctui_wm_json_get(j, "index"), 0));
     }
     CTUI_WM_VOLVIEW_ITEM *it = &list->items[list->count++];
     it->key = strdup(streams ? key
@@ -63,7 +63,7 @@ static void load_list(CTUI_WM_VOLVIEW_LIST *list, const CTUI_WM_JSON *arr,
                                                 ""));
     it->label = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
     it->detail = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "detail"), ""));
-    it->percent = (int)ctui_wm_json_num(ctui_wm_json_get(j, "percent"), 0);
+    it->percent = ctui_wm_json_int(ctui_wm_json_get(j, "percent"), 0);
     it->mute = ctui_wm_json_bool(ctui_wm_json_get(j, "mute"), 0);
     it->is_default = ctui_wm_json_bool(ctui_wm_json_get(j, "default"), 0);
   }

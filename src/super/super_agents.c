@@ -95,7 +95,7 @@ void ctui_wm_super_prompt_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg) {
   (void)client;
   const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
-  unsigned id = (unsigned)ctui_wm_json_num(ctui_wm_json_get(msg, "id"), 0);
+  unsigned id = ctui_wm_json_uint(ctui_wm_json_get(msg, "id"), 0);
   if (strcmp(action, "cancel") == 0) {
     ctui_wm_prompts_cancel(&sv->prompts, id);
     return;
@@ -112,9 +112,9 @@ void ctui_wm_super_prompt_command(SUPER *sv, int client,
   for (int i = 0; i < n; i++) {
     values[i] = ctui_wm_json_str(&list->items[i], "");
   }
-  ctui_wm_prompts_answer(
-      &sv->prompts, id,
-      (int)ctui_wm_json_num(ctui_wm_json_get(msg, "round"), -1), values, n);
+  ctui_wm_prompts_answer(&sv->prompts, id,
+                         ctui_wm_json_int(ctui_wm_json_get(msg, "round"), -1),
+                         values, n);
   /* the parsed message is ours to wipe (the answer may be a password) */
   for (int i = 0; i < n; i++) {
     char *s = list->items[i].string;

@@ -72,9 +72,8 @@ int ctui_wm_mediaview_load(CTUI_WM_MEDIAVIEW *mv, const CTUI_WM_JSON *msg,
     p->status = field(j, "status");
     p->title = field(j, "title");
     p->artist = field(j, "artist");
-    p->length = (long long)ctui_wm_json_num(ctui_wm_json_get(j, "length"), 0);
-    p->position =
-        (long long)ctui_wm_json_num(ctui_wm_json_get(j, "position"), 0);
+    p->length = ctui_wm_json_llong(ctui_wm_json_get(j, "length"), 0);
+    p->position = ctui_wm_json_llong(ctui_wm_json_get(j, "position"), 0);
     p->rate = ctui_wm_json_num(ctui_wm_json_get(j, "rate"), 1.0);
     p->can_next = flag(j, "can_next");
     p->can_prev = flag(j, "can_prev");

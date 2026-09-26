@@ -72,7 +72,7 @@ int ctui_wm_netview_load(CTUI_WM_NETVIEW *nv, const CTUI_WM_JSON *msg) {
     copy(nv->primary_type, sizeof nv->primary_type,
          ctui_wm_json_get(p, "type"));
     nv->primary_strength =
-        (int)ctui_wm_json_num(ctui_wm_json_get(p, "strength"), -1);
+        ctui_wm_json_int(ctui_wm_json_get(p, "strength"), -1);
   }
 
   const CTUI_WM_JSON *wired = ctui_wm_json_get(n, "wired");
@@ -102,7 +102,7 @@ int ctui_wm_netview_load(CTUI_WM_NETVIEW *nv, const CTUI_WM_JSON *msg) {
       CTUI_WM_NETVIEW_NET *net = &nv->nets[nv->net_count++];
       const char *state = ctui_wm_json_str(ctui_wm_json_get(j, "state"), "");
       net->ssid = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "ssid"), ""));
-      net->strength = (int)ctui_wm_json_num(ctui_wm_json_get(j, "strength"), 0);
+      net->strength = ctui_wm_json_int(ctui_wm_json_get(j, "strength"), 0);
       net->secure = ctui_wm_json_bool(ctui_wm_json_get(j, "secure"), 0);
       net->known = ctui_wm_json_bool(ctui_wm_json_get(j, "known"), 0);
       net->active = strcmp(state, "active") == 0;

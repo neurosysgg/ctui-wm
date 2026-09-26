@@ -234,7 +234,7 @@ int ctui_wm_launcher_hist_load(CTUI_WM_LAUNCHER *l, const CTUI_WM_JSON *obj) {
   for (int i = 0; i < arr->count && l->hist_count < l->hist_max; i++) {
     const CTUI_WM_JSON *h = &arr->items[i];
     const char *key = ctui_wm_json_str(ctui_wm_json_get(h, "key"), NULL);
-    int count = (int)ctui_wm_json_num(ctui_wm_json_get(h, "count"), 0);
+    int count = ctui_wm_json_int(ctui_wm_json_get(h, "count"), 0);
     if (!key || !*key || count < 1) {
       continue;
     }
@@ -246,7 +246,7 @@ int ctui_wm_launcher_hist_load(CTUI_WM_LAUNCHER *l, const CTUI_WM_JSON *obj) {
         .key = strdup(key),
         .app = ctui_wm_json_bool(ctui_wm_json_get(h, "app"), 0),
         .count = count,
-        .last = (long)ctui_wm_json_num(ctui_wm_json_get(h, "last"), 0)};
+        .last = (long)ctui_wm_json_llong(ctui_wm_json_get(h, "last"), 0)};
   }
   return 1;
 }

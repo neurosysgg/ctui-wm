@@ -131,7 +131,7 @@ void ctui_wm_super_clip_command(SUPER *sv, int client,
     return;
   }
   const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
-  unsigned id = (unsigned)ctui_wm_json_num(ctui_wm_json_get(msg, "id"), 0);
+  unsigned id = ctui_wm_json_uint(ctui_wm_json_get(msg, "id"), 0);
   if (strcmp(action, "select") == 0) {
     ctui_wm_clipboard_select(&sv->clip, id);
   } else if (strcmp(action, "remove") == 0) {
