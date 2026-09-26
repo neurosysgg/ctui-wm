@@ -1631,6 +1631,15 @@ session 45 swept the open points (see "Session 45: open-points sweep").
 
 ### Session history (newest first)
 
+Session 49 (2026-09-26): the user's keyboard media key (SteelSeries Apex
+Pro) did nothing under river: the WM bound only the volume keys, and
+Plasma's kglobalaccel used to take the rest. New WM action `media
+ACTION` (play-pause/play/pause/stop/next/previous/raise, sent as the
+hub's `media` command, so it needs a top-level `"media"`), default on
+XF86AudioPlay/Pause/Stop/Next/Prev. REVIEW.md M6-M11 fixed (see its
+"Suggested order"). Tests 1370/0. Uncommitted, not installed; the media
+key hasn't been pressed live yet (not in the input group: no evtest).
+
 Session 46, part 2 (2026-09-26, overnight while the user slept; they
 confirmed the greetd wallet fix first: `gh auth status` good): see
 "Session 46, part 2". Rule keys `float`/`zone`/`output`, notification +

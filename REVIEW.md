@@ -160,14 +160,14 @@ window takes the default action, a clean exit, so no restart. A child
 dying in that window leaves a zombie until an unrelated SIGCHLD arrives.
 **Fix:** block first thing in `ctui_wm_super_run`.
 
-### M6. Hub client cap (32) is nearly used by the live config
+### M6. Hub client cap (32) is nearly used by the live config — FIXED (session 49)
 `hub.h:19`. Each hub widget holds its own connection. The user's config
 has ~23 such widgets, plus `wm`, the backdrops and short-lived popups.
 Near the cap a new popup (polkit prompt, tray menu) is refused, and
 refused clients retry every 2 s forever, flooding the log.
 **Fix:** raise or grow the limit, or share one connection per zone process.
 
-### M7. Notification store grows without bound
+### M7. Notification store grows without bound — FIXED (session 49)
 `src/services/notify.c:188,194-203`. History eviction only removes notes
 with `popup_until == 0`. A note with `expire_timeout=0` (or critical) gets
 `-1` and is never evicted. A client looping `Notify(timeout=0)` grows
@@ -176,7 +176,7 @@ memory forever, pops every note and rebroadcasts the full list each time
 **Fix:** a hard total cap that evicts the oldest note (signalling
 EXPIRED), plus a popup cap.
 
-### M8. Security prompts: untrusted text can push the facts off-screen
+### M8. Security prompts: untrusted text can push the facts off-screen — FIXED (session 49)
 `src/agents/btagent.c:63-121`, `pkagent.c:115-141`, rendered by
 `promptview.c:224`, which clips at the popup height. A remote Bluetooth
 alias (up to 248 bytes, chosen by the remote device) comes *first* in
@@ -188,7 +188,7 @@ is untested.)
 **Fix:** map C0/C1 in `alias`/`program`/`ssid` to spaces, cap their
 length, and put the trusted facts (service, passkey, action) first.
 
-### M9. KDE/Qt tray items never refresh under kded6
+### M9. KDE/Qt tray items never refresh under kded6 — FIXED (session 49)
 `src/services/tray.c:484-498`. Signals are matched by
 `strcmp(item->service, sender)`, but kded6 registers
 `org.kde.StatusNotifierItem-PID-N` (a well-known name) while the sender is
@@ -198,14 +198,14 @@ watcher (keyed by sender) is fine.
 **Fix:** resolve a non-`:` service with `GetNameOwner`, then match and
 track the owner.
 
-### M10. Weather: out-of-bounds read of the weekday names
+### M10. Weather: out-of-bounds read of the weekday names — FIXED (session 49)
 `src/widgets/weather.c:361-368` (used at :612). Sakamoto's `% 7` goes
 negative for a negative sum (`"-100-01-01"`, or a negative day parsed
 from the API's `daily.time`), and `names[negative]` crashes the zone.
 Needs a bad reply over verified HTTPS, so low odds.
 **Fix:** `((sum % 7) + 7) % 7`, and range-check y/m/d when loading.
 
-### M11. Icon id cache only grows
+### M11. Icon id cache only grows — FIXED (session 49)
 `src/widgets/icon.c:415-429`. `ctui_wm_icon_reset()` is never called.
 Tray and notification pixmaps are content-addressed files, so an
 animating tray icon or per-notification images add an entry (strdup, a
@@ -379,6 +379,32 @@ M1-M5 fixed in session 48:
   under the supervisor's mask waits the child out).
 - M5: `ctui_wm_super_run` blocks its signals before anything else; the
   signalfd picks up what arrived during startup.
+
+M6-M11 fixed in session 49:
+- M6: `CTUI_WM_HUB_MAX_CLIENTS` 128 (the live hub had 26 connections of
+  32), listen backlog `SOMAXCONN` (was 8). hub_test connects 40 (fails
+  at 32).
+- M7: at most `CTUI_WM_NOTIFY_MAX_SHOWN` (8) notes on screen; past that
+  the oldest go to the history (a transient one closes), so the store
+  holds at most history + 8. notify_test loops 100 `timeout=0` notes.
+- M8: `ctui_wm_prompt_untrusted()` (prompt.c) turns C0/DEL/C1 into
+  spaces and cuts at a character boundary with "…"; applied to the
+  Bluetooth alias (40 bytes), PIN code and UUID, polkit's message and
+  asker (pkexec quotes `$(program)` in its message), and the SSID. The
+  facts come first: "Does it show 004213? Pair with "x" only if it
+  does.", "Use of input (keyboard, mouse), asked by "x".", polkit's
+  Action and other-user lines before "Asked by". agents_test.
+- M9: an item under a well-known name records its owner's unique name
+  from the `GetAll` reply's sender; `ctui_wm_tray_item_sent()` matches
+  signals by either. tray_test. (Live, ctui-wm is the watcher, kded6
+  isn't running: this is for Plasma sessions.)
+- M10: `((sum % 7) + 7) % 7`, and daily rows with a year outside
+  1..9999, a month outside 1..12 or a day outside 1..31 are skipped.
+  weather_test.
+- M11: at most `CTUI_WM_ICON_MAX` (256) ids per process, least recently
+  used replaced (placing a file under a used id replaces the image in
+  kitty, so no delete), FNV hash before `strcmp`. icons_test. Not done:
+  the kitty-quota eviction theory (unverified; icons are tiny).
 
 1. H1-H4 (small, local fixes; three of them crash the live shell).
 2. M1, M3 (a strict number grammar plus `ctui_wm_json_int` removes a whole
