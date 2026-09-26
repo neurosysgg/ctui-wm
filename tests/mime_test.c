@@ -91,7 +91,8 @@ static void setup(void) {
                          "40:application/gzip:*.gz\n"
                          "40:image/apng:*.png\n"
                          "50:text/x-makefile:Makefile\n"
-                         "50:text/markdown:*.md\n");
+                         "50:text/markdown:*.md\n"
+                         "50:application/x-shellscript:*.sh\n");
   put("data/mime/globs2", "50:image/apng:*.png\n");
   put("sys/mime/subclasses", "image/apng image/png\n"
                              "text/markdown text/plain\n"
@@ -105,6 +106,9 @@ static void setup(void) {
       {"browser.desktop", "Exec=\"/opt/web browser\" %u --x %U\n"},
       {"archiver.desktop", "Exec=archiver %f\n"},
       {"mail.desktop", "Exec=mail %u\n"},
+      /* a field code inside quotes, which the spec forbids */
+      {"shell.desktop", "Exec=sh -c \"tool %f\"\n"
+                        "MimeType=application/x-shellscript;\n"},
   };
   for (size_t i = 0; i < sizeof entries / sizeof entries[0]; i++) {
     char rel[256], text[1024];
@@ -144,6 +148,7 @@ static void setup(void) {
   put("files/x.tar.gz", "");
   put("files/Makefile", "all:");
   put("files/a b.md", "# hi");
+  put("files/$(boom).sh", "");
 }
 
 static void test_type(void) {
@@ -224,6 +229,11 @@ static void test_open(const CTUI_WM_APPS *apps) {
   snprintf(want, sizeof want, "editor -b %s/files/main.c", g_dir);
   CTUI_TEST_ASSERT(strcmp(opens(apps, url), want) == 0,
                    "a file: URL is passed as its path (%s)", opens(apps, url));
+  snprintf(want, sizeof want, "sh -c tool  %s/files/$(boom).sh", g_dir);
+  CTUI_TEST_ASSERT(strcmp(opens(apps, at("files/$(boom).sh")), want) == 0,
+                   "not inside quotes: the target is an argument of its own, "
+                   "never part of a shell's script (%s)",
+                   opens(apps, at("files/$(boom).sh")));
   CTUI_TEST_ASSERT(strcmp(opens(apps, "ftp://x"), "xdg-open ftp://x") == 0,
                    "no app: xdg-open");
   CTUI_TEST_ASSERT(strcmp(opens(apps, at("files/nope")), "(none)") == 0,

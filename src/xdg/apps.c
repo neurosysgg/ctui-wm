@@ -529,7 +529,10 @@ char **ctui_wm_apps_argv_for(const CTUI_WM_APP *app, const char *target) {
           args_push(&a, strdup("--icon"));
           word_add(&w, &n, app->icon, strlen(app->icon));
           codes_only = 0;
-        } else if (target && !placed && strchr("fFuU", c)) {
+        } else if (target && !placed && !quoted && strchr("fFuU", c)) {
+          /* never inside quotes (the spec forbids it there): Exec=sh -c
+           * "tool %f" would make a file name part of a script. Dropped
+           * there, and the target goes last as a word of its own. */
           word_add(&w, &n, target, strlen(target));
           codes_only = 0;
           placed = 1;
