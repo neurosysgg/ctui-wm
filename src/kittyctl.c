@@ -428,6 +428,19 @@ int ctui_wm_kitty_set_var(const CTUI_WM_KITTY *k, int window_id,
   return rc;
 }
 
+int ctui_wm_kitty_set_padding(const CTUI_WM_KITTY *k, int window_id,
+                              const double pad[4]) {
+  CTUI_WM_BUF p = {0};
+  ctui_wm_buf_printf(&p,
+                     "{\"match_window\":\"id:%d\",\"settings\":{"
+                     "\"padding-top\":%g,\"padding-right\":%g,"
+                     "\"padding-bottom\":%g,\"padding-left\":%g}}",
+                     window_id, pad[0], pad[1], pad[2], pad[3]);
+  int rc = call_void(k, "set-spacing", p.s, 1);
+  free(p.s);
+  return rc;
+}
+
 int ctui_wm_kitty_color8(unsigned char rgb[3]) {
   CTUI_WM_KITTY k;
   CTUI_WM_JSON *data = NULL;

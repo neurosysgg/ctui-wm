@@ -187,6 +187,41 @@ static int zone_err(char *err, size_t cap, const char *screen,
   return -1;
 }
 
+/* z->padding into z->pad: 0, or -1 if it's neither a number nor an object
+ * of the four sides (each 0-100 pt) */
+static int load_padding(CTUI_WM_ZONE *z) {
+  static const char *const SIDES[] = {"top", "right", "bottom", "left"};
+  const CTUI_WM_JSON *v = z->padding;
+  memset(z->pad, 0, sizeof z->pad);
+  if (!v) {
+    return 0;
+  }
+  if (v->type == CTUI_WM_JSON_NUMBER) {
+    for (int i = 0; i < 4; i++) {
+      z->pad[i] = v->number;
+    }
+  } else if (v->type == CTUI_WM_JSON_OBJECT) {
+    for (int k = 0; k < v->count; k++) {
+      int i = 0;
+      while (i < 4 && strcmp(v->keys[k], SIDES[i]) != 0) {
+        i++;
+      }
+      if (i == 4 || v->items[k].type != CTUI_WM_JSON_NUMBER) {
+        return -1;
+      }
+      z->pad[i] = v->items[k].number;
+    }
+  } else {
+    return -1;
+  }
+  for (int i = 0; i < 4; i++) {
+    if (!(z->pad[i] >= 0 && z->pad[i] <= 100)) {
+      return -1;
+    }
+  }
+  return 0;
+}
+
 static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
                      const CTUI_WM_JSON *v, char *err, size_t cap) {
   *z = (CTUI_WM_ZONE){.name = name};
@@ -270,6 +305,12 @@ static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
   if (z->kitty && z->kitty->type != CTUI_WM_JSON_OBJECT) {
     return zone_err(err, cap, screen, name,
                     "\"kitty\" must be an object of option overrides");
+  }
+  z->padding = ctui_wm_json_get(v, "padding");
+  if (load_padding(z) != 0) {
+    return zone_err(err, cap, screen, name,
+                    "\"padding\" is a number of pt (0 to 100), or {\"top\", "
+                    "\"right\", \"bottom\", \"left\"} of them");
   }
   int terminal = strcmp(ctui_wm_json_str(ctui_wm_json_get(z->content, "widget"),
                                          ""),

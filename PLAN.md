@@ -1879,6 +1879,24 @@ whenever the user wants them.
 
 ### Session history (newest first)
 
+Session 62, part 2 (2026-09-27): 4a committed (91abfa6); the user's
+three small ones. Window titles: `ctui_wm_appshell_title()` (xterm's
+title stack: `CSI 22;2t` at the first call, `CSI 23;2t` at exit; set
+again after a program ran in the app's terminal): "~/dir — Files"
+(following the folder, "Trash — Files"), "Virtual Machines",
+"Settings". Found on the way: since 2fd4396 ctui-files didn't start
+outside a popup at all (its frame widget's kitty renderer made ctui's
+app init demand the kitty tier; now only set when framed). Zone
+`"padding"` (pt, a number or the sides by name): the zone process
+`set-spacing`s its own kitty window at start (per window, so a shared
+kitty's other zones keep theirs); in the zone signature only when set
+(older zones keep theirs across an upgrade). The user's top bars got
+`{"top": 3, "left": 7.5}`: the row lower in the 28 px bar, and the media
+controls at x = 10 px like the widgets zone's first column (config
+edited, .bak-2026-09-27-padding; not reloaded). Verified: pty for the
+titles, a headless sway for the padding (grid 142 -> 141 columns, the
+row mid-bar). Tests 1766/0. Not committed, not installed.
+
 Session 62 (2026-09-26): phase 12 **step 4a**, `ctui-settings`.
 `src/jsonedit.c`: edits of the hand-written config in place (`set` /
 `remove` by a key path; json.c now records each member's `key_start`).

@@ -266,6 +266,7 @@ zone in logs, sockets and commands as `SCREEN/ZONE` (`DP-1/widgets`).
 | `type` | string | by layer | `desktop`, `dock` or `normal` |
 | `reserve` | bool | `false` | keep maximized windows out of the zone; edge zones only |
 | `kitty` | object | none | kitty options for this zone, see [kitty](#kitty) |
+| `padding` | number or object | none | room around the zone's cells, see [padding](#padding) |
 | `shared` | bool | `true`, `false` for terminal zones | run in the shared kitty, see [shared](#shared) |
 | `windows` | bool | `false` | under river, GUI windows on this screen fill this zone instead of the whole screen, see [wm](#wm) |
 
@@ -332,6 +333,23 @@ maximized windows stay out of it. Layer-shell can only reserve along an
 edge, so this needs the edge form of `rect`; a free rectangle with
 `reserve` is a config error. Edge zones without `reserve` reserve
 nothing.
+
+## padding
+
+`"padding"` leaves room between the zone's edges and its character
+cells, in points like kitty's `window_padding_width` (10 px is 7.5 pt,
+at any scale): a number for every side, or the sides by name.
+
+```jsonc
+// a 28 px top bar: its row a little lower, and its first column in line
+// with a zone starting 10 px from the left
+"padding": { "top": 3, "left": 7.5 },
+```
+
+Each side is 0 to 100. The zone sets it on its own kitty window when it
+starts, so unlike `"kitty"` options it stays the zone's own in a shared
+kitty. Its rows have to fit in what the padding leaves: in a 28 px bar
+with an 11 pt font, a few points. Changing it restarts the zone.
 
 ## content
 

@@ -84,6 +84,11 @@ int ctui_wm_kitty_panel_set(const CTUI_WM_KITTY *k, int window_id,
 int ctui_wm_kitty_action(const CTUI_WM_KITTY *k, int window_id,
                          const char *action);
 
+/* window_id's padding, in pt: top, right, bottom, left (kitty's
+ * set-spacing; the grid shrinks to fit, the program gets a SIGWINCH) */
+int ctui_wm_kitty_set_padding(const CTUI_WM_KITTY *k, int window_id,
+                              const double pad[4]);
+
 /* sets one "name=value" user var on window_id */
 int ctui_wm_kitty_set_var(const CTUI_WM_KITTY *k, int window_id,
                           const char *var);

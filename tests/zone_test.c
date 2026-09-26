@@ -119,6 +119,41 @@ static void test_popup_screen(void) {
   ctui_wm_config_free(cfg);
 }
 
+/* "padding": pt per side, set by the zone on its own kitty window */
+static void test_padding(void) {
+  static const char *const cases[][2] = {
+      {"3", "3 3 3 3"},
+      {"{\"top\": 3, \"left\": 7.5}", "3 0 0 7.5"},
+      {"{\"top\": -1}", NULL},
+      {"{\"middle\": 1}", NULL},
+      {"\"3px\"", NULL},
+      {"101", NULL},
+  };
+  int ok = 1;
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+    char text[512], err[512] = "", got[64] = "";
+    snprintf(text, sizeof text,
+             "{\"screens\": {\"DP-1\": {\"zones\": {\"a\": {\"rect\": "
+             "{\"edge\": \"top\", \"height\": 28}, \"padding\": %s, "
+             "\"content\": {\"widget\": \"clock\"}}}}}}",
+             cases[i][0]);
+    CTUI_WM_CONFIG *cfg = load(text, err, sizeof err);
+    const CTUI_WM_ZONE *z = cfg ? ctui_wm_config_find(cfg, "DP-1", "a") : NULL;
+    if (z) {
+      snprintf(got, sizeof got, "%g %g %g %g", z->pad[0], z->pad[1],
+               z->pad[2], z->pad[3]);
+    }
+    if (cases[i][1] ? !z || strcmp(got, cases[i][1]) != 0
+                    : cfg || !strstr(err, "\"padding\" is a number")) {
+      printf("  padding %s: got \"%s\" / %s\n", cases[i][0], got, err);
+      ok = 0;
+    }
+    ctui_wm_config_free(cfg);
+  }
+  CTUI_TEST_ASSERT(ok, "padding: a number for every side, or the sides "
+                       "named; anything else is an error");
+}
+
 /* names go into socket and state paths; a size into margins */
 static void test_names(void) {
   static const char *const bad[][2] = {
@@ -227,6 +262,7 @@ int main(void) {
   test_plugin_widget();
   test_popup_screen();
   test_names();
+  test_padding();
   test_content_nth();
   ctui_log_shutdown();
   return ctui_test_summary();

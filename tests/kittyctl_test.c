@@ -21,7 +21,13 @@
 
 static char g_dir[] = "/tmp/ctui-wm-kittyctl-XXXXXX";
 
-typedef enum { SERVE_REPLY, SERVE_HANG_UP, SERVE_STALL, SERVE_SLOW } SERVE;
+typedef enum {
+  SERVE_REPLY,
+  SERVE_HANG_UP,
+  SERVE_STALL,
+  SERVE_SLOW,
+  SERVE_RECORD, /* the request into g_dir/req, then ok */
+} SERVE;
 
 /* a fake kitty at path answering one connection, forked; its pid */
 static pid_t serve(const char *path, SERVE how) {
@@ -63,6 +69,19 @@ static pid_t serve(const char *path, SERVE how) {
       break;
     }
   }
+  if (how == SERVE_RECORD) {
+    char out[256];
+    snprintf(out, sizeof out, "%s/req", g_dir);
+    FILE *f = fopen(out, "w");
+    if (f) {
+      fwrite(req, 1, len, f);
+      fclose(f);
+    }
+    static const char OK[] = "\x1bP@kitty-cmd{\"ok\": true}\x1b\\";
+    (void)!write(fd, OK, sizeof OK - 1);
+    close(fd);
+    _exit(0);
+  }
   static const char REPLY[] =
       "\x1bP@kitty-cmd{\"ok\": true, \"data\": \"[{\\\"id\\\": 4}]\"}\x1b\\";
   if (how == SERVE_SLOW) {
@@ -95,6 +114,27 @@ static void test_round_trip(void) {
                                         0) == 4,
                    "ls's reply is unwrapped and its JSON string parsed");
   ctui_wm_json_free(ls);
+}
+
+static void test_padding(void) {
+  CTUI_WM_KITTY k = {0};
+  snprintf(k.path, sizeof k.path, "%s/pad.sock", g_dir);
+  pid_t pid = serve(k.path, SERVE_RECORD);
+  int rc = ctui_wm_kitty_set_padding(&k, 7, (const double[4]){3, 0, 0, 7.5});
+  waitpid(pid, NULL, 0);
+  char path[256], req[1024] = "";
+  snprintf(path, sizeof path, "%s/req", g_dir);
+  FILE *f = fopen(path, "r");
+  if (f) {
+    req[fread(req, 1, sizeof req - 1, f)] = '\0';
+    fclose(f);
+  }
+  unlink(path);
+  CTUI_TEST_ASSERT(rc == 0 && strstr(req, "\"cmd\":\"set-spacing\"") &&
+                       strstr(req, "\"match_window\":\"id:7\",\"settings\":"
+                                   "{\"padding-top\":3,\"padding-right\":0,"
+                                   "\"padding-bottom\":0,\"padding-left\":7.5}"),
+                   "padding: set-spacing on the window, every side in pt");
 }
 
 static void test_hang_up(void) {
@@ -158,6 +198,7 @@ int main(void) {
     return 1;
   }
   test_round_trip();
+  test_padding();
   test_hang_up();
   test_split_reply();
   test_stall();

@@ -38,6 +38,12 @@ typedef struct {
                       * windows, dock above them */
   const CTUI_WM_JSON *content; /* {"widget": ..., settings...} */
   const CTUI_WM_JSON *kitty;   /* optional {"option": value} -> -o */
+  /* "padding": room between the zone's edges and its cells, in pt like
+   * kitty's window_padding_width: a number (every side) or {"top",
+   * "right", "bottom", "left"}. The zone sets it on its own kitty window
+   * (the shared kitty's options are every shared zone's). NULL = none */
+  const CTUI_WM_JSON *padding;
+  double pad[4]; /* top, right, bottom, left */
   int backdrop; /* the screen's "backdrop" (content = its settings, no
                  * "widget"): the whole output on the background layer,
                  * zone borders drawn in the gaps (widgets/backdrop.h) */

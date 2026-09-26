@@ -1133,6 +1133,12 @@ static void child_sig(const SUPER *sv, const CHILD *c, const HOST *hosts,
   }
   ctui_wm_buf_add(b, "\x1e", 1);
   ctui_wm_json_write(b, c->cfg->content);
+  if (c->cfg->padding) {
+    /* only when there is one: the zones without keep the signature an
+     * older binary handed over */
+    ctui_wm_buf_add(b, "\x1e" "padding", 8);
+    ctui_wm_json_write(b, c->cfg->padding);
+  }
   if (c->host >= 0) {
     ctui_wm_buf_add(b, "\x1e" "host", 5);
     const ARGV *o = &hosts[c->host].opts;

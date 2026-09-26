@@ -134,6 +134,9 @@
           "rect": { "edge": "top", "height": "28px" },
           "layer": "top",
           "reserve": true,
+          // room around the row, in pt like kitty's padding (7.5 pt = 10 px):
+          // a little from the top, and from the left like a zone at 10px
+          "padding": { "top": 3, "left": 7.5 },
           // clock on the left, the system tray (see "tray" below) on the right
           "content": {
             "widget": "row",
