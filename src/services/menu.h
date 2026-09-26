@@ -29,6 +29,11 @@ struct CTUI_WM_MENU_NODE {
   CTUI_WM_MENU_TOGGLE toggle;
   int state;   /* toggle-state: 1 on, 0 off, -1 neither */
   int submenu; /* children-display "submenu", or it has children */
+  /* its icon: icon-data (PNG bytes) or icon-name; the supervisor turns it
+   * into icon_path (a PNG, "" = none, NULL = not looked up yet) */
+  char *icon_name, *icon_path;
+  unsigned char *icon_data;
+  size_t icon_len;
   CTUI_WM_MENU_NODE *children;
   int count, cap;
 };
@@ -74,6 +79,9 @@ void ctui_wm_menu_node_clear(CTUI_WM_MENU_NODE *node);
 /* the node with id under (and including) node, or NULL */
 CTUI_WM_MENU_NODE *ctui_wm_menu_node_find(CTUI_WM_MENU_NODE *node, int id);
 
+/* a visible node under node has an icon (or one still to look up) */
+int ctui_wm_menu_has_icons(const CTUI_WM_MENU_NODE *node);
+
 /* how big the popup starts: as wide as the widest visible label in the
  * whole tree (plus room for a toggle and a submenu arrow), so it keeps its
  * width in a submenu, and as tall as the top level (a submenu resizes it) */
@@ -81,7 +89,8 @@ void ctui_wm_menu_size(const CTUI_WM_MENU *m, int *cols, int *lines);
 
 /* the state for the hub: {"menu": {"open", "gen", "key", "title", "up",
  * "anchor_y", "cell_h", "items": [{"id", "label", "enabled", "separator",
- * "toggle": ""|"check"|"radio", "state", "items"?: [...]}]}}; hidden items
+ * "toggle": ""|"check"|"radio", "state", "icon"?, "items"?: [...]}]}};
+ * "icon" is icon_path when there is one; hidden items
  * are left out, a submenu has "items" */
 void ctui_wm_menu_json(const CTUI_WM_MENU *m, CTUI_WM_BUF *out);
 

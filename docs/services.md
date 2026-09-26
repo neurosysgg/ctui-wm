@@ -62,7 +62,8 @@ or size shows from the next popup on.
 
 ctui-wm becomes the session's notification server
 (`org.freedesktop.Notifications`, spec 1.2; capabilities `body`,
-`actions`, `persistence`; plain text only, no body markup). `notify-send`
+`actions`, `persistence`, `icon-static`; plain text only, no body
+markup; icons as under [Icons](#icons)). `notify-send`
 and every app's notifications land here.
 
 A new notification pops up at the top right of `screen` until its
@@ -144,11 +145,15 @@ the item again. The wheel moves the selection.
 
 ## Icons
 
-Tray items, windows (window list, tasks) and launcher entries show app
-icons. The supervisor resolves each icon once and caches a PNG under
-`$XDG_CACHE_HOME/ctui-wm/icons`:
+Tray items and their menu entries, windows (window list, tasks),
+notifications and launcher entries show icons. The supervisor resolves
+each icon once and caches a PNG under `$XDG_CACHE_HOME/ctui-wm/icons`:
 
-- a tray item's pixmap is written as a PNG;
+- a tray item's pixmap is written as a PNG, and so is a menu entry's
+  `icon-data` (already a PNG);
+- a notification's icon is, best first, its `image-data` (scaled down to
+  64 px), its `image-path`, its `app_icon` (a name or a path, `file://`
+  URIs too), else the icon of its `desktop-entry`;
 - an icon name is looked up in the item's own icon directory, then in
   your icon theme (below); an absolute path is used as is;
 - a window's `.desktop` file (its `desktopFileName`, else its class)

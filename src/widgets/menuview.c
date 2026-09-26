@@ -3,6 +3,8 @@
 
 #include "widgets/menuview.h"
 
+#include "widgets/icon.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +27,7 @@ static void item_free(CTUI_WM_MENUVIEW_ITEM *item) {
   }
   free(item->items);
   free(item->label);
+  free(item->icon);
   *item = (CTUI_WM_MENUVIEW_ITEM){0};
 }
 
@@ -42,6 +45,7 @@ static void items_load(CTUI_WM_MENUVIEW_ITEM *parent,
     item->id = (int)ctui_wm_json_num(ctui_wm_json_get(j, "id"), 0);
     item->label =
         strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
+    item->icon = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "icon"), ""));
     item->enabled = ctui_wm_json_bool(ctui_wm_json_get(j, "enabled"), 1);
     item->separator = ctui_wm_json_bool(ctui_wm_json_get(j, "separator"), 0);
     const char *toggle =
@@ -235,9 +239,10 @@ void ctui_wm_menuview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   const CTUI_WM_MENUVIEW_ITEM *level = ctui_wm_menuview_level(mv);
-  int toggles = 0;
+  int toggles = 0, icons = 0;
   for (int i = 0; i < level->count; i++) {
     toggles |= level->items[i].toggle != 0;
+    icons |= ctui_wm_icon_id(level->items[i].icon) != 0;
   }
   int rows = ctui_wm_menuview_rows(mv);
   for (int row = 0; row < rows && row < self->h; row++) {
@@ -280,6 +285,11 @@ void ctui_wm_menuview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       }
       put_cut(self, comp, row, col, self->w - 1, mark, fg, bg);
       col += 4;
+    }
+    if (icons) {
+      /* one column for all: labels line up whether or not they have one */
+      ctui_wm_icon_put(self, comp, row, col, ctui_wm_icon_id(item->icon), bg);
+      col += CTUI_WM_ICON_COLS + 1;
     }
     int end = item->submenu ? self->w - 3 : self->w - 1;
     put_cut(self, comp, row, col, end, item->label, fg, bg);

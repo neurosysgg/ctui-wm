@@ -2,6 +2,9 @@
  * sends it, and the notifications widget (widgets/notelist.c) rendering
  * and hit-testing that JSON -- everything short of DBus and a live kitty,
  * which the private-bus run on DP-1 covers (see PLAN.md). */
+/* strdup() is POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
 #include "services/notify.h"
 #include "widgets/notelist.h"
 
@@ -199,6 +202,55 @@ int main(void) {
 
   ctui_wm_notelist_clear(&hist);
   ctui_wm_notelist_clear(&pop);
+
+  /* --- icons: what a note's icon is made from --- */
+  unsigned char big[128 * 64 * 3];
+  for (int i = 0; i < 128 * 64; i++) {
+    big[i * 3] = 200, big[i * 3 + 1] = 100, big[i * 3 + 2] = 0;
+  }
+  CTUI_WM_NOTE_SPEC pic = {.app = "Shot", .summary = "saved",
+                           .icon = "file:///tmp/a.png",
+                           .image = "file:///tmp/b.png",
+                           .desktop = "org.kde.spectacle",
+                           .data = big, .data_w = 128, .data_h = 64,
+                           .data_stride = 128 * 3, .data_channels = 3};
+  ctui_wm_notify_add(&n, &pic, 0);
+  CTUI_WM_NOTE *pn = &n.notes[n.count - 1];
+  CTUI_TEST_ASSERT(strcmp(pn->icon, "/tmp/a.png") == 0 &&
+                       strcmp(pn->image, "/tmp/b.png") == 0 &&
+                       strcmp(pn->desktop, "org.kde.spectacle") == 0,
+                   "file:// URIs become paths, the desktop entry is kept");
+  CTUI_TEST_ASSERT(pn->pixels && pn->pixels_w == 64 && pn->pixels_h == 32 &&
+                       pn->pixels[0] == 200 && pn->pixels[1] == 100 &&
+                       pn->pixels[3] == 255,
+                   "image-data scaled to 64 px, aspect kept, RGB made RGBA");
+  CTUI_WM_BUF jb = {0};
+  ctui_wm_notify_json(&n, &jb);
+  CTUI_TEST_ASSERT(!strstr(jb.s, "icon_path"), "no icon_path until resolved");
+  free(jb.s);
+  pn->icon_path = strdup("/cache/x.png");
+  jb = (CTUI_WM_BUF){0};
+  ctui_wm_notify_json(&n, &jb);
+  CTUI_TEST_ASSERT(strstr(jb.s, "\"icon_path\":\"/cache/x.png\""),
+                   "then it goes out with the note");
+  free(jb.s);
+  CTUI_WM_NOTELIST il = ctui_wm_notelist_make(0);
+  load(&n, &il);
+  CTUI_TEST_ASSERT(il.count == 1 && strcmp(il.notes[0].icon, "/cache/x.png") == 0,
+                   "and the widget reads it");
+  ctui_wm_notelist_clear(&il);
+
+  /* half-transparent pixels don't darken the average */
+  unsigned char edge[2 * 1 * 4] = {255, 0, 0, 255, 0, 0, 0, 0};
+  int ow, oh;
+  unsigned char *one = ctui_wm_notify_scale_rgba(edge, 2, 1, 8, 4, 1, &ow, &oh);
+  CTUI_TEST_ASSERT(one && ow == 1 && oh == 1 && one[0] == 255 && one[3] == 127,
+                   "scaling weighs colour by alpha (%d %d)", one ? one[0] : -1,
+                   one ? one[3] : -1);
+  free(one);
+  CTUI_TEST_ASSERT(!ctui_wm_notify_scale_rgba(edge, 2, 1, 4, 4, 8, &ow, &oh),
+                   "a stride shorter than a row is refused");
+
   ctui_wm_notify_free(&n);
   return ctui_test_summary();
 }

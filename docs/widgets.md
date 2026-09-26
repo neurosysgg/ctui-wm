@@ -173,8 +173,9 @@ Minimize and Close.
 
 ## notifications
 
-The notification history, newest first, as cards: summary and
-`app time` on the first row (critical notifications' summaries in red),
+The notification history, newest first, as cards: the notification's
+icon (see [Icons](services.md#icons)), summary and `app time` on the
+first row (critical notifications' summaries in red),
 then up to `body_lines` rows of body (cut with `…`), then the action
 buttons. A header row shows `Notifications (N)` and a ` clear ` button,
 then a separator. `nothing new` when empty, `Notifications (offline)`
@@ -226,7 +227,8 @@ supervisor's log (`-v`).
 
 Mouse: left click = the item's Activate (or its menu, for items that are
 only a menu), middle = SecondaryActivate, right = the item's menu (a
-ctui-wm popup; see [services](services.md)), wheel = Scroll.
+ctui-wm popup with the entries' own icons, if they have any; see
+[services](services.md)), wheel = Scroll.
 
 ```jsonc
 { "widget": "tray", "align": "right",

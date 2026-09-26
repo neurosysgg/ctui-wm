@@ -1485,6 +1485,7 @@ int ctui_wm_popup_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the popup @ tick %d\n",
             ctui_tick_advance());
+  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   CTUI_WIDGET *w = make_notelist(cfg->notifications.settings, 1);
   ((CTUI_WM_NOTELIST *)w->widget_data)->frame_lines = cfg->popups.rows;
   return run_overlay(cfg, w, cfg->notifications.settings);
@@ -1514,6 +1515,7 @@ int ctui_wm_menu_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the tray menu @ tick %d\n",
             ctui_tick_advance());
+  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   const CTUI_WM_JSON *s = cfg->tray_menu;
   CTUI_WM_MENUVIEW *mv = malloc(sizeof(*mv));
   *mv = ctui_wm_menuview_make();

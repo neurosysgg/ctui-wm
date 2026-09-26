@@ -49,6 +49,9 @@ void ctui_wm_menu_node_clear(CTUI_WM_MENU_NODE *node) {
   }
   free(node->children);
   free(node->label);
+  free(node->icon_name);
+  free(node->icon_path);
+  free(node->icon_data);
   *node = (CTUI_WM_MENU_NODE){
       .id = node->id, .enabled = 1, .visible = 1, .state = -1};
 }
@@ -84,13 +87,25 @@ static int widest(const CTUI_WM_MENU_NODE *node) {
   return w;
 }
 
+int ctui_wm_menu_has_icons(const CTUI_WM_MENU_NODE *node) {
+  for (int i = 0; i < node->count; i++) {
+    const CTUI_WM_MENU_NODE *c = &node->children[i];
+    if (c->visible &&
+        ((c->icon_path ? *c->icon_path : c->icon_name || c->icon_data) ||
+         ctui_wm_menu_has_icons(c))) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 void ctui_wm_menu_size(const CTUI_WM_MENU *m, int *cols, int *lines) {
   int n = 0;
   for (int i = 0; i < m->root.count; i++) {
     n += m->root.children[i].visible;
   }
   /* " [x] Label  > " */
-  *cols = widest(&m->root) + 8;
+  *cols = widest(&m->root) + 8 + (ctui_wm_menu_has_icons(&m->root) ? 3 : 0);
   *lines = n > 0 ? n : 1;
 }
 
@@ -111,6 +126,10 @@ static void node_json(const CTUI_WM_MENU_NODE *node, CTUI_WM_BUF *out) {
         out, ",\"enabled\":%s,\"separator\":%s,\"toggle\":\"%s\",\"state\":%d",
         c->enabled ? "true" : "false", c->separator ? "true" : "false",
         toggles[c->toggle], c->state);
+    if (c->icon_path && *c->icon_path) {
+      ctui_wm_buf_add(out, ",\"icon\":", 8);
+      ctui_wm_json_quote(out, c->icon_path);
+    }
     if (c->submenu) {
       ctui_wm_buf_add(out, ",\"items\":", 9);
       node_json(c, out);
@@ -160,6 +179,25 @@ static int read_prop(sd_bus_message *msg, CTUI_WM_MENU_NODE *node,
                                                  : CTUI_WM_MENU_TOGGLE_NONE;
     } else if (strcmp(key, "children-display") == 0) {
       node->submenu |= strcmp(v, "submenu") == 0;
+    } else if (strcmp(key, "icon-name") == 0) {
+      free(node->icon_name);
+      node->icon_name = *v ? strdup(v) : NULL;
+    }
+    return 0;
+  }
+  if (strcmp(contents, "ay") == 0 && strcmp(key, "icon-data") == 0) {
+    const void *data;
+    size_t len;
+    if ((r = sd_bus_message_enter_container(msg, 'v', "ay")) < 0 ||
+        (r = sd_bus_message_read_array(msg, 'y', &data, &len)) < 0 ||
+        (r = sd_bus_message_exit_container(msg)) < 0) {
+      return r;
+    }
+    free(node->icon_data);
+    node->icon_data = len ? malloc(len) : NULL;
+    node->icon_len = node->icon_data ? len : 0;
+    if (node->icon_data) {
+      memcpy(node->icon_data, data, len);
     }
     return 0;
   }

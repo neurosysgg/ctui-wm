@@ -20,6 +20,7 @@
 typedef struct {
   unsigned id;
   char *app, *summary, *body;
+  char *icon; /* its PNG, "" = none */
   int urgency;
   long long time;
   int popup;

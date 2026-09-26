@@ -55,7 +55,46 @@ static void tray_changed(CTUI_WM_TRAY *t, void *userdata) {
 
 /* --- the tray menu --- */
 
+/* each entry's PNG (icon-data, else icon-name in the tray item's own icon
+ * dir, then the theme); returns how many are still being looked up */
+static int menu_icons(SUPER *sv, CTUI_WM_MENU_NODE *node, const char *dir) {
+  int owed = 0;
+  for (int i = 0; i < node->count; i++) {
+    CTUI_WM_MENU_NODE *c = &node->children[i];
+    owed += menu_icons(sv, c, dir);
+    if (c->icon_path || (!c->icon_name && !c->icon_data)) {
+      continue;
+    }
+    CTUI_WM_ICONS *ic = ctui_wm_super_icons(sv);
+    const char *path =
+        c->icon_data ? ctui_wm_icons_png(ic, c->icon_data, c->icon_len) : NULL;
+    if (!path && c->icon_name) {
+      path = ctui_wm_icons_name(ic, c->icon_name, dir);
+    }
+    if (path || ctui_wm_icons_idle(ic)) {
+      c->icon_path = strdup(path ? path : "");
+    } else {
+      owed++;
+    }
+  }
+  return owed;
+}
+
+/* the open menu's icons, as far as they're known (icons_changed sends it
+ * again when a lookup ends); how many are still to come */
+static int menu_icons_resolve(SUPER *sv) {
+  if (!sv->menu.open) {
+    return 0;
+  }
+  const CTUI_WM_TRAY_ITEM *item =
+      sv->tray_on && sv->menu.key ? ctui_wm_tray_find(&sv->tray, sv->menu.key)
+                                  : NULL;
+  return menu_icons(sv, &sv->menu.root,
+                    item ? item->icon_theme_path : NULL);
+}
+
 void ctui_wm_super_menu_send(SUPER *sv, int client) {
+  menu_icons_resolve(sv);
   CTUI_WM_BUF b = {0};
   ctui_wm_menu_json(&sv->menu, &b);
   if (client < 0) {
@@ -290,6 +329,12 @@ static void icons_changed(CTUI_WM_ICONS *ic, void *userdata) {
   }
   if (sv->windows_on) {
     sv->windows_dirty = 1;
+  }
+  if (sv->menu.open && ctui_wm_menu_has_icons(&sv->menu.root)) {
+    ctui_wm_super_menu_send(sv, -1);
+  }
+  if (sv->notify_on && ctui_wm_super_notify_icons_owed(sv)) {
+    ctui_wm_super_notify_send(sv, -1);
   }
 }
 

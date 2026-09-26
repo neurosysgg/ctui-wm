@@ -23,6 +23,7 @@ typedef struct CTUI_WM_MENUVIEW_ITEM CTUI_WM_MENUVIEW_ITEM;
 struct CTUI_WM_MENUVIEW_ITEM {
   int id;
   char *label;
+  char *icon; /* its PNG, "" = none */
   int enabled, separator, submenu;
   int toggle; /* 0 none, 1 check, 2 radio */
   int state;

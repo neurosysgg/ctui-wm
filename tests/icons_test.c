@@ -144,6 +144,19 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_icons_write_png("/nonexistent/dir/x.png", rgba, 3,
                                            2) == -1,
                    "an unwritable path fails");
+  CTUI_TEST_ASSERT(ctui_wm_icons_idle(&ic), "no lookup waiting: idle");
+  const char *copy = ctui_wm_icons_png(&ic, png, len);
+  FILE *cf = copy ? fopen(copy, "rb") : NULL;
+  unsigned char back[4096];
+  size_t back_len = cf ? fread(back, 1, sizeof back, cf) : 0;
+  if (cf) {
+    fclose(cf);
+  }
+  CTUI_TEST_ASSERT(copy && strstr(copy, "/png-") && back_len == len &&
+                       memcmp(back, png, len) == 0,
+                   "PNG bytes (icon-data) are written as they are");
+  CTUI_TEST_ASSERT(!ctui_wm_icons_png(&ic, rgba, sizeof rgba),
+                   "bytes that aren't a PNG: nothing");
   ctui_wm_icons_free(&ic);
   free(first);
   char cmd[512];

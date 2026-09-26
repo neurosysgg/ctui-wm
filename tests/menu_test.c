@@ -7,6 +7,7 @@
  * are covered by the private-bus run with tools/sni_item.py --menu (see
  * PLAN.md). */
 #include "services/menu.h"
+#include "widgets/icon.h"
 #include "widgets/menuview.h"
 
 #include "ctui.h"
@@ -179,6 +180,58 @@ static void test_popup(void) {
   ctui_wm_menu_free(&m);
 }
 
+/* icon-name / icon-data: a column of icons in front of the labels */
+static void test_icons(void) {
+  CTUI_WM_MENU m;
+  build(&m);
+  int plain, cols, lines;
+  ctui_wm_menu_size(&m, &plain, &lines);
+  CTUI_WM_MENU_NODE *open = ctui_wm_menu_node_find(&m.root, 1);
+  open->icon_name = strdup("document-open");
+  CTUI_TEST_ASSERT(ctui_wm_menu_has_icons(&m.root), "an icon name counts");
+  ctui_wm_menu_size(&m, &cols, &lines);
+  CTUI_TEST_ASSERT(cols == plain + 3, "the popup is 3 columns wider for them");
+  CTUI_WM_BUF b = {0};
+  ctui_wm_menu_json(&m, &b);
+  CTUI_TEST_ASSERT(!strstr(b.s, "\"icon\""), "no icon until its PNG is known");
+  free(b.s);
+  open->icon_path = strdup("");
+  CTUI_TEST_ASSERT(!ctui_wm_menu_has_icons(&m.root),
+                   "looked up and found nothing: no icon column");
+  free(open->icon_path);
+  open->icon_path = strdup("/cache/open.png");
+  b = (CTUI_WM_BUF){0};
+  ctui_wm_menu_json(&m, &b);
+  CTUI_TEST_ASSERT(strstr(b.s, "\"icon\":\"/cache/open.png\""),
+                   "the PNG goes out with the entry");
+  free(b.s);
+
+  CTUI_WM_MENUVIEW mv = ctui_wm_menuview_make();
+  load(&mv, &m);
+  ctui_wm_icon_enable(1);
+  int rows = 3;
+  cols = 24;
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  CTUI_WIDGET w = ctui_widget_make(0, 0, 0, 0, &mv, ctui_wm_menuview_render,
+                                   fill_layout);
+  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  const CTUI_CELL *row0 = &screen->cells[0];
+  CTUI_TEST_ASSERT(row0[5].ch == CTUI_GFX_KITTY_PLACEHOLDER &&
+                       row0[6].ch == CTUI_GFX_KITTY_PLACEHOLDER &&
+                       ctui_test_row_contains(screen, 0, "Open") &&
+                       ctui_test_row_contains(screen, 2, "[x]    Check"),
+                   "the icon after the toggle column; others keep its room");
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+  ctui_wm_icon_enable(0);
+  ctui_wm_icon_reset();
+  ctui_wm_menuview_clear(&mv);
+  ctui_wm_menu_free(&m);
+}
+
 static int g_clicked, g_changes;
 static void on_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
   (void)m;
@@ -219,6 +272,7 @@ int main(void) {
   ctui_log_init(E_WRN | E_ERR);
   test_tree();
   test_popup();
+  test_icons();
   test_local();
   ctui_log_shutdown();
   return ctui_test_summary();

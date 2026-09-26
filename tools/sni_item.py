@@ -15,14 +15,18 @@ signals so the host's signal handling can be checked:
                     [--register-by-name]  # register the bus name, not the path
                     [--menu]          # export a com.canonical.dbusmenu at
                                       # /MenuBar: plain, checkbox, radio,
-                                      # disabled, separator and submenu items
+                                      # disabled, separator and submenu items;
+                                      # "Open window" has an icon-name, "Quit"
+                                      # icon-data (a tiny red PNG)
 
 Needs dbus-python and PyGObject.
 """
 import argparse
 import os
 import signal
+import struct
 import sys
+import zlib
 
 import dbus
 import dbus.service
@@ -36,6 +40,18 @@ except ImportError:
     signal_add = GLib.unix_signal_add
 
 IFACE = "org.kde.StatusNotifierItem"
+
+
+def red_png(size=16):
+    """a size x size opaque red PNG, for icon-data"""
+    def chunk(kind, data):
+        body = kind + data
+        return (struct.pack(">I", len(data)) + body +
+                struct.pack(">I", zlib.crc32(body)))
+    rows = b"".join(b"\0" + b"\xe0\x30\x30\xff" * size for _ in range(size))
+    return (b"\x89PNG\r\n\x1a\n" +
+            chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
 def main():
@@ -114,7 +130,7 @@ def main():
     # the menu: {id: (props, [child ids])}, id 0 is the root
     menu = {
         0: ({"children-display": "submenu"}, [1, 2, 3, 4, 5, 6, 7, 8, 9]),
-        1: ({"label": "_Open window"}, []),
+        1: ({"label": "_Open window", "icon-name": "document-open"}, []),
         2: ({"type": "separator"}, []),
         3: ({"label": "Show _hidden", "toggle-type": "checkmark",
              "toggle-state": 0}, []),
@@ -123,7 +139,8 @@ def main():
         6: ({"label": "Can't touch this", "enabled": False}, []),
         7: ({"label": "_More", "children-display": "submenu"}, [10, 11, 12]),
         8: ({"label": "Hidden", "visible": False}, []),
-        9: ({"label": "_Quit"}, []),
+        9: ({"label": "_Quit",
+             "icon-data": dbus.ByteArray(red_png())}, []),
         10: ({"label": "Sub one"}, []),
         11: ({"label": "Sub __two__"}, []),
         12: ({"label": "Deeper", "children-display": "submenu"}, [13]),

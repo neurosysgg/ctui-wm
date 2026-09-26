@@ -57,10 +57,18 @@ const char *ctui_wm_icons_name(CTUI_WM_ICONS *ic, const char *name,
 /* the PNG for an app: its .desktop file (app, else cls) or those names */
 const char *ctui_wm_icons_app(CTUI_WM_ICONS *ic, const char *app,
                               const char *cls);
+/* no lookup running or waiting: a NULL answer now means there's none */
+int ctui_wm_icons_idle(const CTUI_WM_ICONS *ic);
+
 /* the PNG for w x h RGBA pixels, written at once (named by their hash);
  * NULL if it can't be written */
 const char *ctui_wm_icons_pixmap(CTUI_WM_ICONS *ic, const unsigned char *rgba,
                                  int w, int h);
+
+/* the PNG for a PNG file's bytes (a menu entry's icon-data), written as
+ * is (named by their hash); NULL if they aren't a PNG or can't be written */
+const char *ctui_wm_icons_png(CTUI_WM_ICONS *ic, const unsigned char *png,
+                              size_t len);
 
 /* w x h RGBA as a PNG file (8-bit RGBA, no filtering, ctui's DEFLATE);
  * 0 on success */

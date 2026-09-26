@@ -396,6 +396,8 @@ void ctui_wm_super_kbd_popup_launch(SUPER *sv, POPUP *p, const char *subcmd,
 /* super_notify.c: notifications and their popup; the OSD; plasmashell */
 void ctui_wm_super_notify_apply(SUPER *sv);
 void ctui_wm_super_notify_send(SUPER *sv, int client);
+/* a note still waits for its icon (sends again once one arrives) */
+int ctui_wm_super_notify_icons_owed(const SUPER *sv);
 void ctui_wm_super_notify_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg);
 /* (re)launches the popup if notes are up and none is showing them */

@@ -3,6 +3,7 @@
 
 #include "widgets/notelist.h"
 
+#include "widgets/icon.h"
 #include "zone.h"
 
 #include <stdio.h>
@@ -32,6 +33,7 @@ void ctui_wm_notelist_clear(CTUI_WM_NOTELIST *nl) {
     CTUI_WM_NOTELIST_NOTE *n = &nl->notes[i];
     free(n->app);
     free(n->summary);
+    free(n->icon);
     free(n->body);
     for (int a = 0; a < n->action_count * 2; a++) {
       free(n->actions[a]);
@@ -62,6 +64,7 @@ int ctui_wm_notelist_load(CTUI_WM_NOTELIST *nl, const CTUI_WM_JSON *msg) {
     n->app = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "app"), ""));
     n->summary = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "summary"), ""));
     n->body = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "body"), ""));
+    n->icon = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "icon_path"), ""));
     n->urgency = (int)ctui_wm_json_num(ctui_wm_json_get(j, "urgency"), 1);
     n->time = (long long)ctui_wm_json_num(ctui_wm_json_get(j, "time"), 0);
     n->popup = popup;
@@ -175,9 +178,15 @@ static int render_card(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     snprintf(meta, sizeof meta, " %s", when);
     meta_w = ctui_utf8_width(meta);
   }
+  /* the app's icon leads the title row */
+  unsigned int icon = ctui_wm_icon_id(n->icon);
+  int title_col = icon ? CTUI_WM_ICON_COLS + 1 : 0;
   if (row < self->h) {
     unsigned char sfg = n->urgency == 2 ? nl->critical_fg : nl->fg;
-    put_clipped(self, comp, row, 0, w - meta_w,
+    if (icon) {
+      ctui_wm_icon_put(self, comp, row, 0, icon, nl->bg);
+    }
+    put_clipped(self, comp, row, title_col, w - meta_w,
                 n->summary[0] ? n->summary : "(no summary)", sfg, nl->bg);
     put_clipped(self, comp, row, w - meta_w, w, meta, nl->meta_fg, nl->bg);
   }

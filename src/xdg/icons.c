@@ -306,6 +306,15 @@ const char *ctui_wm_icons_app(CTUI_WM_ICONS *ic, const char *app,
                        : lookup(ic, "app", cls, "");
 }
 
+int ctui_wm_icons_idle(const CTUI_WM_ICONS *ic) {
+  for (int i = 0; i < ic->count; i++) {
+    if (!ic->icons[i].path) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
 int ctui_wm_icons_prepare(CTUI_WM_ICONS *ic, struct pollfd *pfds, int cap) {
   if (ic->fd < 0 || cap < 1) {
     return 0;
@@ -460,4 +469,40 @@ const char *ctui_wm_icons_pixmap(CTUI_WM_ICONS *ic, const unsigned char *rgba,
     icon = add(ic, key, ok ? path : "");
   }
   return icon->path[0] ? icon->path : NULL;
+}
+
+const char *ctui_wm_icons_png(CTUI_WM_ICONS *ic, const unsigned char *png,
+                              size_t len) {
+  static const unsigned char SIG[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a,
+                                       '\n'};
+  if (!png || len < 8 || memcmp(png, SIG, 8) != 0) {
+    return NULL;
+  }
+  uint64_t hash = 0xcbf29ce484222325u;
+  for (size_t i = 0; i < len; i++) {
+    hash = (hash ^ png[i]) * 0x100000001b3u;
+  }
+  char key[64];
+  snprintf(key, sizeof key, "png\t%016llx\t", (unsigned long long)hash);
+  CTUI_WM_ICON *icon = find(ic, key);
+  if (!icon) {
+    char path[4096 + 32];
+    snprintf(path, sizeof path, "%s/png-%016llx.png", ic->dir,
+             (unsigned long long)hash);
+    struct stat st;
+    int ok = stat(path, &st) == 0;
+    FILE *f = ok ? NULL : fopen(path, "wb");
+    if (f) {
+      ok = fwrite(png, 1, len, f) == len;
+      ok = fclose(f) == 0 && ok;
+      if (!ok) {
+        unlink(path);
+      }
+    }
+    if (!ok) {
+      ctui_logf(E_WRN, "[CTUI_WM:ICONS] - can't write %s\n", path);
+    }
+    icon = add(ic, key, ok ? path : "");
+  }
+  return icon && icon->path && icon->path[0] ? icon->path : NULL;
 }

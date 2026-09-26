@@ -5,8 +5,51 @@
 
 /* --- notifications: the service, its popup, and the hub --- */
 
+/* each note's PNG: its pixels, else the image hint, else app_icon, else
+ * its desktop entry's icon; one still being looked up comes with the next
+ * send (icons_changed) */
+static void notify_icons(SUPER *sv) {
+  for (int i = 0; i < sv->notify.count; i++) {
+    CTUI_WM_NOTE *n = &sv->notify.notes[i];
+    if (n->icon_path) {
+      continue;
+    }
+    CTUI_WM_ICONS *ic = ctui_wm_super_icons(sv);
+    const char *path = NULL;
+    if (n->pixels) {
+      path = ctui_wm_icons_pixmap(ic, n->pixels, n->pixels_w, n->pixels_h);
+    }
+    if (!path && *n->image) {
+      path = ctui_wm_icons_name(ic, n->image, NULL);
+    }
+    if (!path && *n->icon) {
+      path = ctui_wm_icons_name(ic, n->icon, NULL);
+    }
+    if (!path && *n->desktop) {
+      path = ctui_wm_icons_app(ic, n->desktop, NULL);
+    }
+    if (path || ctui_wm_icons_idle(ic)) {
+      n->icon_path = strdup(path ? path : ""); /* "": settled, none */
+      free(n->pixels); /* the PNG has them now */
+      n->pixels = NULL;
+    }
+  }
+}
+
+int ctui_wm_super_notify_icons_owed(const SUPER *sv) {
+  for (int i = 0; i < sv->notify.count; i++) {
+    const CTUI_WM_NOTE *n = &sv->notify.notes[i];
+    if (!n->icon_path &&
+        (n->pixels || *n->image || *n->icon || *n->desktop)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* to client, or (client < 0) every notification list and the popup */
 void ctui_wm_super_notify_send(SUPER *sv, int client) {
+  notify_icons(sv);
   CTUI_WM_BUF b = {0};
   ctui_wm_notify_json(&sv->notify, &b);
   if (client < 0) {

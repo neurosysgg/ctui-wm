@@ -28,6 +28,14 @@ enum {
 typedef struct {
   unsigned id;
   char *app, *icon, *summary, *body;
+  /* what its icon is made from, best first: pixels (the image-data hint,
+   * RGBA, scaled down to at most CTUI_WM_NOTE_ICON_PX), image (image-path,
+   * a path or icon name), icon (app_icon), desktop (desktop-entry: the
+   * app's own icon). The supervisor turns it into icon_path (a PNG, ""
+   * for none, NULL until looked up) and drops the pixels */
+  char *image, *desktop, *icon_path;
+  unsigned char *pixels;
+  int pixels_w, pixels_h;
   char **actions; /* key, label, key, label, ... */
   int action_count; /* pairs */
   int urgency;      /* 0 low, 1 normal, 2 critical */
@@ -37,9 +45,18 @@ typedef struct {
                       * pops up until dismissed */
 } CTUI_WM_NOTE;
 
+/* image-data larger than this is scaled down (a note shows it in two
+ * cells) */
+#define CTUI_WM_NOTE_ICON_PX 64
+
 /* what Notify() hands in; strings are copied */
 typedef struct {
   const char *app, *icon, *summary, *body;
+  const char *image, *desktop; /* hints image-path, desktop-entry */
+  /* hint image-data: w x h, rowstride bytes a row, 3 or 4 channels of 8
+   * bits (the spec's iiibiiay); NULL = none */
+  const unsigned char *data;
+  int data_w, data_h, data_stride, data_channels;
   const char *const *actions; /* NULL-terminated key, label, ... */
   unsigned replaces_id;
   int urgency;
@@ -97,6 +114,13 @@ int ctui_wm_notify_popups(const CTUI_WM_NOTIFY *n);
  * {"notifications":[{"id","app","summary","body","urgency","time",
  *  "popup","actions":[[key,label],...]}, ...]}, newest first */
 void ctui_wm_notify_json(const CTUI_WM_NOTIFY *n, CTUI_WM_BUF *out);
+
+/* w x h pixels (stride bytes a row, 3 or 4 channels) as RGBA no larger
+ * than max px either way (box-averaged, aspect kept); *ow, *oh set.
+ * NULL on bad input */
+unsigned char *ctui_wm_notify_scale_rgba(const unsigned char *px, int w, int h,
+                                         int stride, int channels, int max,
+                                         int *ow, int *oh);
 
 /* exports /org/freedesktop/Notifications on bus and asks for the name,
  * queueing behind a current owner (plasmashell): we take over as soon as

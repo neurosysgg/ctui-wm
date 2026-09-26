@@ -19,6 +19,10 @@ void ctui_wm_notify_init(CTUI_WM_NOTIFY *n) {
 static void note_free(CTUI_WM_NOTE *note) {
   free(note->app);
   free(note->icon);
+  free(note->image);
+  free(note->desktop);
+  free(note->icon_path);
+  free(note->pixels);
   free(note->summary);
   free(note->body);
   for (int i = 0; i < note->action_count * 2; i++) {
@@ -76,6 +80,61 @@ static void remove_at(CTUI_WM_NOTIFY *n, int i) {
 
 static char *dup_or_empty(const char *s) { return strdup(s ? s : ""); }
 
+/* a file:// URI as a path (the spec allows both); others as they are */
+static char *dup_path(const char *s) {
+  if (s && strncmp(s, "file://", 7) == 0) {
+    s += 7;
+  }
+  return dup_or_empty(s);
+}
+
+unsigned char *ctui_wm_notify_scale_rgba(const unsigned char *px, int w, int h,
+                                         int stride, int channels, int max,
+                                         int *ow, int *oh) {
+  if (!px || w <= 0 || h <= 0 || max <= 0 || (channels != 3 && channels != 4) ||
+      stride < w * channels) {
+    return NULL;
+  }
+  int nw = w, nh = h;
+  if (w > max || h > max) {
+    nw = w >= h ? max : (int)((long)w * max / h);
+    nh = h > w ? max : (int)((long)h * max / w);
+    nw = nw > 0 ? nw : 1;
+    nh = nh > 0 ? nh : 1;
+  }
+  unsigned char *out = malloc((size_t)nw * nh * 4);
+  if (!out) {
+    return NULL;
+  }
+  for (int y = 0; y < nh; y++) {
+    int y0 = (int)((long)y * h / nh), y1 = (int)((long)(y + 1) * h / nh);
+    y1 = y1 > y0 ? y1 : y0 + 1;
+    for (int x = 0; x < nw; x++) {
+      int x0 = (int)((long)x * w / nw), x1 = (int)((long)(x + 1) * w / nw);
+      x1 = x1 > x0 ? x1 : x0 + 1;
+      unsigned long sum[4] = {0}, count = 0;
+      for (int sy = y0; sy < y1; sy++) {
+        const unsigned char *row = px + (size_t)sy * stride;
+        for (int sx = x0; sx < x1; sx++) {
+          const unsigned char *p = row + (size_t)sx * channels;
+          unsigned a = channels == 4 ? p[3] : 255;
+          /* colors weighted by alpha, so transparent edges don't darken */
+          sum[0] += p[0] * a, sum[1] += p[1] * a, sum[2] += p[2] * a;
+          sum[3] += a;
+          count++;
+        }
+      }
+      unsigned char *o = out + ((size_t)y * nw + x) * 4;
+      for (int c = 0; c < 3; c++) {
+        o[c] = sum[3] ? (unsigned char)(sum[c] / sum[3]) : 0;
+      }
+      o[3] = (unsigned char)(sum[3] / count);
+    }
+  }
+  *ow = nw, *oh = nh;
+  return out;
+}
+
 unsigned ctui_wm_notify_add(CTUI_WM_NOTIFY *n, const CTUI_WM_NOTE_SPEC *spec,
                             long now_ms) {
   CTUI_WM_NOTE *note = spec->replaces_id ? find(n, spec->replaces_id) : NULL;
@@ -96,7 +155,15 @@ unsigned ctui_wm_notify_add(CTUI_WM_NOTIFY *n, const CTUI_WM_NOTE_SPEC *spec,
   }
 
   note->app = dup_or_empty(spec->app);
-  note->icon = dup_or_empty(spec->icon);
+  note->icon = dup_path(spec->icon);
+  note->image = dup_path(spec->image);
+  note->desktop = dup_or_empty(spec->desktop);
+  if (spec->data) {
+    note->pixels = ctui_wm_notify_scale_rgba(
+        spec->data, spec->data_w, spec->data_h, spec->data_stride,
+        spec->data_channels, CTUI_WM_NOTE_ICON_PX, &note->pixels_w,
+        &note->pixels_h);
+  }
   note->summary = dup_or_empty(spec->summary);
   note->body = dup_or_empty(spec->body);
   int pairs = 0;
@@ -258,6 +325,10 @@ void ctui_wm_notify_json(const CTUI_WM_NOTIFY *n, CTUI_WM_BUF *out) {
     ctui_wm_json_quote(out, note->app);
     ctui_wm_buf_add(out, ",\"summary\":", 11);
     ctui_wm_json_quote(out, note->summary);
+    if (note->icon_path && *note->icon_path) {
+      ctui_wm_buf_add(out, ",\"icon_path\":", 13);
+      ctui_wm_json_quote(out, note->icon_path);
+    }
     ctui_wm_buf_add(out, ",\"body\":", 8);
     ctui_wm_json_quote(out, note->body);
     ctui_wm_buf_printf(out,
@@ -283,6 +354,34 @@ static long mono_ms(void) {
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
   return (long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/* an image-data hint's (iiibiiay) into spec (pointing into m) */
+static int read_image(sd_bus_message *m, CTUI_WM_NOTE_SPEC *spec) {
+  int r = sd_bus_message_enter_container(m, 'v', "(iiibiiay)");
+  if (r < 0) {
+    return r;
+  }
+  int32_t w, h, stride, alpha, bits, channels;
+  const void *data;
+  size_t size;
+  if ((r = sd_bus_message_enter_container(m, 'r', "iiibiiay")) < 0 ||
+      (r = sd_bus_message_read(m, "iiibii", &w, &h, &stride, &alpha, &bits,
+                               &channels)) < 0 ||
+      (r = sd_bus_message_read_array(m, 'y', &data, &size)) < 0 ||
+      (r = sd_bus_message_exit_container(m)) < 0) {
+    return r;
+  }
+  /* 8 bits, 3 or 4 channels, and as many bytes as it says (the last row
+   * may be short of its stride) */
+  if (bits == 8 && (channels == 3 || channels == 4) && w > 0 && h > 0 &&
+      stride >= w * channels &&
+      size >= (size_t)stride * (size_t)(h - 1) + (size_t)w * channels) {
+    spec->data = data;
+    spec->data_w = w, spec->data_h = h;
+    spec->data_stride = stride, spec->data_channels = channels;
+  }
+  return sd_bus_message_exit_container(m);
 }
 
 /* reads the a{sv} hints we use and skips the rest */
@@ -315,6 +414,18 @@ static int read_hints(sd_bus_message *m, CTUI_WM_NOTE_SPEC *spec) {
       r = sd_bus_message_read(m, "v", "b", &spec->transient);
     } else if (strcmp(key, "resident") == 0 && strcmp(contents, "b") == 0) {
       r = sd_bus_message_read(m, "v", "b", &spec->resident);
+    } else if ((strcmp(key, "image-path") == 0 ||
+                strcmp(key, "image_path") == 0) &&
+               strcmp(contents, "s") == 0) {
+      r = sd_bus_message_read(m, "v", "s", &spec->image);
+    } else if (strcmp(key, "desktop-entry") == 0 &&
+               strcmp(contents, "s") == 0) {
+      r = sd_bus_message_read(m, "v", "s", &spec->desktop);
+    } else if ((strcmp(key, "image-data") == 0 ||
+                strcmp(key, "image_data") == 0 ||
+                (strcmp(key, "icon_data") == 0 && !spec->data)) &&
+               strcmp(contents, "(iiibiiay)") == 0) {
+      r = read_image(m, spec);
     } else {
       r = sd_bus_message_skip(m, "v");
     }
@@ -381,7 +492,8 @@ static int method_capabilities(sd_bus_message *m, void *userdata,
   (void)err;
   /* no "body-markup": clients then send plain text, which is all a cell
    * grid shows anyway */
-  static const char *caps[] = {"body", "actions", "persistence", NULL};
+  static const char *caps[] = {"body", "actions", "persistence",
+                               "icon-static", NULL};
   sd_bus_message *reply;
   int r = sd_bus_message_new_method_return(m, &reply);
   if (r >= 0) {
