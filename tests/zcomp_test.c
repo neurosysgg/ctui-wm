@@ -192,6 +192,13 @@ static void test_zsh(void) {
   snprintf(fpath_line, sizeof fpath_line, "fpath=(%s/fns $fpath)\n", g_dir);
   write_text("rc/.zshenv", fpath_line);
   write_text("fns/_slowcmd", "#compdef slowcmd\nsleep 5\ncompadd slowmatch\n");
+  /* descriptions as a literal list, one of them a command substitution */
+  char desc_fn[4600];
+  snprintf(desc_fn, sizeof desc_fn,
+           "#compdef desccmd\n"
+           "compadd -d '(first\\ desc,$(touch %s/pwned) x)' alpha beta\n",
+           g_dir);
+  write_text("fns/_desccmd", desc_fn);
 
   CTUI_WM_ZCOMP z;
   CTUI_TEST_ASSERT(ctui_wm_zcomp_start(&z, rc, home) == 0, "zsh starts");
@@ -232,6 +239,14 @@ static void test_zsh(void) {
                    cand_index(&l, "-n") >= 0
                        ? l.cands[cand_index(&l, "-n")].detail
                        : "none");
+  char pwned[4300];
+  snprintf(pwned, sizeof pwned, "%s/pwned", g_dir);
+  int alpha = ask(&z, &l, "desccmd ") ? cand_index(&l, "alpha") : -1;
+  CTUI_TEST_ASSERT(alpha >= 0 &&
+                       strcmp(l.cands[alpha].detail, "first desc") == 0 &&
+                       access(pwned, F_OK) != 0,
+                   "a (...) description list is split, never run (%s)",
+                   alpha >= 0 ? l.cands[alpha].detail : "none");
   CTUI_TEST_ASSERT(ask(&z, &l, "cat nothing-like-this") && l.cand_count == 0,
                    "no match: no rows");
   /* zsh quotes it itself ($'\r'); the launcher's own path tier, which

@@ -87,7 +87,19 @@ static const char RC[] =
     "  done\n"
     "  local -a __hits __dscr\n"
     "  if [[ -n $dvar ]]; then\n"
-    "    if [[ $dvar == \\(* ]]; then eval \"__dscr=$dvar\"\n"
+    /* a literal "(a b,c)" list, split as the builtin does (blanks and
+     * commas, a backslash escapes, the first ")" ends it): never eval'd,
+     * since a completer may pass text it didn't write */
+    "    if [[ $dvar == \\(* ]]; then\n"
+    "      local w= ch j\n"
+    "      for (( j = 2; j <= $#dvar; j++ )); do\n"
+    "        ch=$dvar[j]\n"
+    "        if [[ $ch == \\\\ && j -lt $#dvar ]]; then w+=$dvar[++j]\n"
+    "        elif [[ $ch == [,[:blank:]\\)] ]]; then\n"
+    "          [[ -n $w ]] && __dscr+=( \"${w#$'\\n'}\" ); w=\n"
+    "          [[ $ch == \\) ]] && break\n"
+    "        else w+=$ch; fi\n"
+    "      done\n"
     "    else __dscr=( \"${(@P)dvar}\" ); fi\n"
     "  fi\n"
     "  builtin compadd -A __hits -D __dscr \"$@\"\n"
