@@ -45,14 +45,16 @@ int ctui_wm_viz_parse(CTUI_WM_VIZ *v, const CTUI_WM_JSON *s, char *err,
       snprintf(err, cap, "viz: \"range\" is [floor, top] in dBFS");
       return -1;
     }
-    v->floor_db = (float)ctui_wm_json_num(&range->items[0], 1);
-    v->top_db = (float)ctui_wm_json_num(&range->items[1], 1);
-    if (v->floor_db < -60.0f || v->top_db > 0.0f ||
-        v->top_db - v->floor_db < 3.0f) {
+    /* checked as doubles: a 1e300 would be UB cast to float */
+    double floor_db = ctui_wm_json_num(&range->items[0], 1);
+    double top_db = ctui_wm_json_num(&range->items[1], 1);
+    if (floor_db < -60.0 || top_db > 0.0 || top_db - floor_db < 3.0) {
       snprintf(err, cap, "viz: \"range\" is [floor, top] within -60..0 dBFS, "
                          "at least 3 dB apart");
       return -1;
     }
+    v->floor_db = (float)floor_db;
+    v->top_db = (float)top_db;
   }
   if (rgb(s, "low", v->low, err, cap) != 0 ||
       rgb(s, "high", v->high, err, cap) != 0) {
