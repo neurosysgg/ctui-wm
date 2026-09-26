@@ -103,18 +103,6 @@ int ctui_wm_backdrop_lines(const CTUI_WM_RECT *rects, int n, int gap,
   return count;
 }
 
-int ctui_wm_backdrop_parse_rgb(const char *s, unsigned char rgb[3]) {
-  unsigned v;
-  int end = 0;
-  if (!s || sscanf(s, "#%6x%n", &v, &end) != 1 || end != 7 || s[7]) {
-    return -1;
-  }
-  rgb[0] = (unsigned char)(v >> 16);
-  rgb[1] = (unsigned char)(v >> 8);
-  rgb[2] = (unsigned char)v;
-  return 0;
-}
-
 /* --- the images --- */
 
 /* ids for the line images, above the art's and icons' */

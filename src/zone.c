@@ -53,22 +53,13 @@ static int g_kitty;
 int ctui_wm_zone_kitty(void) { return g_kitty; }
 
 unsigned char ctui_wm_color(const CTUI_WM_JSON *v, unsigned char fallback) {
-  static const struct {
-    const char *name;
-    unsigned char color;
-  } colors[] = {{"default", CTUI_COLOR_DEFAULT}, {"black", CTUI_COLOR_BLACK},
-                {"red", CTUI_COLOR_RED},         {"green", CTUI_COLOR_GREEN},
-                {"yellow", CTUI_COLOR_YELLOW},   {"blue", CTUI_COLOR_BLUE},
-                {"magenta", CTUI_COLOR_MAGENTA}, {"cyan", CTUI_COLOR_CYAN},
-                {"white", CTUI_COLOR_WHITE}};
   if (!v) {
     return fallback;
   }
   const char *name = ctui_wm_json_str(v, NULL);
-  for (size_t i = 0; name && i < sizeof colors / sizeof *colors; i++) {
-    if (strcmp(name, colors[i].name) == 0) {
-      return colors[i].color;
-    }
+  unsigned char color;
+  if (ctui_wm_color_name(name, &color) == 0) {
+    return color;
   }
   if (!g_bad_color[0]) {
     snprintf(g_bad_color, sizeof g_bad_color, "%s", name ? name : "(not a string)");
@@ -1008,7 +999,7 @@ static int kitty_color8(unsigned char rgb[3]) {
   for (const char *line = text; found != 0 && *line;) {
     char hex[16];
     if (sscanf(line, "color8 %15s", hex) == 1) {
-      found = ctui_wm_backdrop_parse_rgb(hex, rgb);
+      found = ctui_wm_parse_rgb(hex, rgb);
     }
     const char *nl = strchr(line, '\n');
     line = nl ? nl + 1 : line + strlen(line);
@@ -1079,7 +1070,7 @@ static CTUI_WIDGET *build_backdrop(const CTUI_WM_CONFIG *cfg,
   int gap = ctui_wm_json_int(ctui_wm_json_get(s, "gap"), 64);
   const char *color = ctui_wm_json_str(ctui_wm_json_get(s, "color"), NULL);
   if (bd->width < 1 || gap < 0 ||
-      (color && ctui_wm_backdrop_parse_rgb(color, bd->rgb) != 0)) {
+      (color && ctui_wm_parse_rgb(color, bd->rgb) != 0)) {
     snprintf(err, cap, "backdrop: \"color\" is \"#rrggbb\", \"width\" "
                        "at least 1 (px), \"gap\" not negative");
     free(bd);

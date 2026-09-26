@@ -3,6 +3,7 @@
 
 #include "super/super_internal.h"
 
+#include <sys/stat.h>
 #include <time.h>
 
 /* how long a launch has to show its window */
@@ -58,8 +59,8 @@ static const CHILD *launcher_zone(const SUPER *sv) {
   return NULL;
 }
 
-/* opens a tab in the terminal zone running line */
-static void launcher_tab(SUPER *sv, const char *line) {
+/* opens a tab in the terminal zone running line, in cwd (NULL: home) */
+static void launcher_tab(SUPER *sv, const char *cwd, const char *line) {
   const CHILD *z = launcher_zone(sv);
   if (!z || z->pid <= 0) {
     ctui_log(E_WRN, "[CTUI_WM:LAUNCHER] - no running terminal zone for a "
@@ -75,7 +76,10 @@ static void launcher_tab(SUPER *sv, const char *line) {
               z->screen, z->zone);
     return;
   }
-  int rc = ctui_wm_mux_new_tab(&k, &mux, sv->launcher.home, line);
+  if (!cwd) {
+    cwd = sv->launcher_on ? sv->launcher.home : getenv("HOME");
+  }
+  int rc = ctui_wm_mux_new_tab(&k, &mux, cwd, line);
   ctui_logf(rc == 0 ? E_INF : E_WRN,
             "[CTUI_WM:LAUNCHER] - tab in %s/%s for \"%s\": %s @ tick %d\n",
             z->screen, z->zone, line, rc == 0 ? "ok" : "failed",
@@ -230,7 +234,7 @@ static int run_app(SUPER *sv, const CTUI_WM_APP *app, int action, int tab,
   if (app->terminal || tab) {
     CTUI_WM_BUF line = {0};
     quote_argv(argv, &line);
-    launcher_tab(sv, line.s);
+    launcher_tab(sv, NULL, line.s);
     free(line.s);
   } else {
     pid_t pid = ctui_wm_super_spawn_run(
@@ -262,7 +266,7 @@ static void launcher_run(SUPER *sv, const char *kind, const char *arg,
   } else if (strcmp(kind, "line") == 0 && *arg) {
     ctui_wm_launcher_hist_add(&sv->launcher, 0, arg, now);
     if (tab) {
-      launcher_tab(sv, arg);
+      launcher_tab(sv, NULL, arg);
     } else {
       const char *sh = getenv("SHELL");
       const char *argv[] = {sh && *sh ? sh : "/bin/sh", "-c", arg, NULL};
@@ -281,7 +285,7 @@ static void launcher_run(SUPER *sv, const char *kind, const char *arg,
     } else if (app && app->terminal) {
       CTUI_WM_BUF line = {0};
       quote_argv(argv, &line);
-      launcher_tab(sv, line.s);
+      launcher_tab(sv, NULL, line.s);
       free(line.s);
     } else {
       ctui_wm_super_spawn_run(sv, arg, app ? app->id : "xdg-open",
@@ -378,6 +382,77 @@ void ctui_wm_super_launcher_command(SUPER *sv, int client,
                  ctui_wm_json_str(ctui_wm_json_get(msg, "mode"), ""));
   }
   /* "close": the popup is going; its hangup says the same */
+}
+
+/* the directory a file opens in: the file's own, or a directory itself */
+static void open_dir(const char *path, char *dir, size_t cap) {
+  struct stat st;
+  if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
+    snprintf(dir, cap, "%s", path);
+    return;
+  }
+  const char *slash = strrchr(path, '/');
+  size_t n = slash ? (size_t)(slash - path) : 0;
+  snprintf(dir, cap, "%.*s", (int)(n ? n : 1), n ? path : "/");
+}
+
+/* from a built-in app (app/appshell.h), whether the launcher is on or not:
+ * {"cmd":"app","action":"open","path"}: path (absolute) with its default
+ * app, a terminal one in a tab in its directory;
+ * {"cmd":"app","action":"tab","cwd","argv":[...]}: argv in a tab in cwd */
+void ctui_wm_super_app_command(SUPER *sv, int client,
+                               const CTUI_WM_JSON *msg) {
+  (void)client;
+  const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
+  if (strcmp(action, "open") == 0) {
+    const char *path = ctui_wm_json_str(ctui_wm_json_get(msg, "path"), "");
+    if (path[0] != '/') {
+      ctui_logf(E_WRN, "[CTUI_WM:APP] - open wants an absolute path, not "
+                       "\"%s\"\n", path);
+      return;
+    }
+    CTUI_WM_APPS apps = {0};
+    ctui_wm_apps_scan(&apps, NULL);
+    const CTUI_WM_APP *app = NULL;
+    char **argv = ctui_wm_mime_open_argv(&apps, path, &app);
+    if (!argv) {
+      ctui_logf(E_WRN, "[CTUI_WM:APP] - can't open \"%s\"\n", path);
+    } else if (app && app->terminal) {
+      char dir[4096];
+      open_dir(path, dir, sizeof dir);
+      CTUI_WM_BUF line = {0};
+      quote_argv(argv, &line);
+      launcher_tab(sv, dir, line.s);
+      free(line.s);
+    } else {
+      ctui_wm_super_spawn_run(sv, path, app ? app->id : "xdg-open",
+                              (const char *const *)argv);
+    }
+    ctui_wm_apps_argv_free(argv);
+    ctui_wm_apps_free(&apps);
+  } else if (strcmp(action, "tab") == 0) {
+    const char *cwd = ctui_wm_json_str(ctui_wm_json_get(msg, "cwd"), "");
+    const CTUI_WM_JSON *a = ctui_wm_json_get(msg, "argv");
+    if (cwd[0] != '/' || !a || a->type != CTUI_WM_JSON_ARRAY || !a->count ||
+        a->count > 256) {
+      ctui_log(E_WRN, "[CTUI_WM:APP] - tab wants an absolute cwd and an "
+                      "argv\n");
+      return;
+    }
+    char *argv[257];
+    for (int i = 0; i < a->count; i++) {
+      if (a->items[i].type != CTUI_WM_JSON_STRING) {
+        ctui_log(E_WRN, "[CTUI_WM:APP] - tab: argv holds strings\n");
+        return;
+      }
+      argv[i] = a->items[i].string;
+    }
+    argv[a->count] = NULL;
+    CTUI_WM_BUF line = {0};
+    quote_argv(argv, &line);
+    launcher_tab(sv, cwd, line.s);
+    free(line.s);
+  }
 }
 
 /* the pinned apps for the tasks row, appended to a windows snapshot:

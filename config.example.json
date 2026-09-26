@@ -279,4 +279,7 @@
   // the frame (a line + padding) around popups, the OSD, menus and the
   // launcher. Default: on, square, the kitty's color8.
   // "popups": { "color": "#5e81ac", "rounded": false, "border": true },
+  // ctui-wm's own apps (ctui-files, ...): their colours, by name.
+  // "apps": { "sel_fg": "black", "sel_bg": "cyan", "dim_fg": "blue",
+  //           "title_fg": "cyan", "mark_fg": "yellow", "error_fg": "red" },
 }

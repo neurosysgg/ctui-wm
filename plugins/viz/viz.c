@@ -14,7 +14,7 @@ static int rgb(const CTUI_WM_JSON *s, const char *key, unsigned char out[3],
     return 0;
   }
   const char *hex = ctui_wm_json_str(j, NULL);
-  if (!hex || ctui_wm_backdrop_parse_rgb(hex, out) != 0) {
+  if (!hex || ctui_wm_parse_rgb(hex, out) != 0) {
     snprintf(err, cap, "viz: \"%s\" is \"#rrggbb\"", key);
     return -1;
   }

@@ -3,6 +3,8 @@
 
 #include "json.h"
 
+#include "widgets/style.h" /* ctui's */
+
 #include <stddef.h>
 
 /* ctui-wm's configuration model: screens -> zones -> content. A zone is a
@@ -210,6 +212,9 @@ typedef struct {
    * programs that select and capture (read by the shot plugin and the
    * supervisor); NULL = the defaults */
   const CTUI_WM_JSON *screenshot;
+  /* the top-level "apps" object: the built-in apps' colours (their
+   * CTUI_STYLE, over ctui_style_default; src/app/appshell.h) */
+  CTUI_STYLE apps_style;
   CTUI_WM_SCREEN *screens;
   int screen_count;
 } CTUI_WM_CONFIG;
@@ -224,6 +229,13 @@ typedef struct {
  * Show Desktop hides), so "normal" zones get "ctui-wm.<screen>.<zone>".
  * Returns a static buffer. */
 const char *ctui_wm_zone_namespace(const char *screen, const CTUI_WM_ZONE *z);
+
+/* "#rrggbb" -> rgb; 0, or -1 if it isn't one */
+int ctui_wm_parse_rgb(const char *s, unsigned char rgb[3]);
+
+/* "red", "cyan", "default", ... -> CTUI_COLOR_* in *out; 0, or -1 for a
+ * name that isn't one */
+int ctui_wm_color_name(const char *name, unsigned char *out);
 
 /* $CTUI_WM_CONFIG, else $XDG_CONFIG_HOME/ctui-wm/config.json, else
  * ~/.config/ctui-wm/config.json. Returns a static buffer. */

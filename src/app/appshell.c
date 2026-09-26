@@ -1,0 +1,235 @@
+#define _GNU_SOURCE /* realpath() */
+
+#include "app/appshell.h"
+
+#include "config.h"
+#include "hub.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+/* mkdir -p for dir (a scratch copy is cut at each '/') */
+static void make_dirs(const char *dir) {
+  char p[PATH_MAX];
+  snprintf(p, sizeof p, "%s", dir);
+  for (char *s = p + 1; *s; s++) {
+    if (*s == '/') {
+      *s = '\0';
+      mkdir(p, 0700);
+      *s = '/';
+    }
+  }
+  mkdir(p, 0700);
+}
+
+static void log_path(CTUI_WM_APPSHELL *sh) {
+  const char *st = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
+  char dir[PATH_MAX / 2];
+  if (st && *st) {
+    snprintf(dir, sizeof dir, "%s/ctui-wm/apps", st);
+  } else {
+    snprintf(dir, sizeof dir, "%s/.local/state/ctui-wm/apps",
+             home && *home ? home : "/tmp");
+  }
+  make_dirs(dir);
+  snprintf(sh->log, sizeof sh->log, "%s/%s.log", dir, sh->name);
+}
+
+int ctui_wm_appshell_init(CTUI_WM_APPSHELL *sh, const char *name, int *argc,
+                          char **argv) {
+  *sh = (CTUI_WM_APPSHELL){.name = name, .style = ctui_style_default};
+  int out = 1;
+  for (int i = 1; i < *argc; i++) {
+    if (strcmp(argv[i], "--") == 0) {
+      while (i < *argc) {
+        argv[out++] = argv[i++];
+      }
+      break;
+    }
+    if (strcmp(argv[i], "--popup") == 0) {
+      sh->popup = 1;
+    } else if (strncmp(argv[i], "--config=", 9) == 0) {
+      if (!argv[i][9]) {
+        fprintf(stderr, "ctui-%s: --config=PATH\n", name);
+        return -1;
+      }
+      snprintf(sh->config, sizeof sh->config, "%s", argv[i] + 9);
+    } else {
+      argv[out++] = argv[i];
+    }
+  }
+  *argc = out;
+  argv[out] = NULL;
+  if (!sh->config[0]) {
+    snprintf(sh->config, sizeof sh->config, "%s",
+             ctui_wm_config_default_path());
+  }
+
+  log_path(sh);
+  ctui_log_set_path(sh->log);
+  char err[512] = "";
+  CTUI_WM_CONFIG *cfg = ctui_wm_config_load(sh->config, err, sizeof err);
+  if (cfg) {
+    sh->style = cfg->apps_style;
+    ctui_wm_config_free(cfg);
+  }
+  sh->hub = ctui_wm_hub_alive(ctui_wm_hub_socket());
+  /* ctui's log opens with ctui_init(): what went wrong waits till then */
+  if (!cfg) {
+    snprintf(sh->log_note, sizeof sh->log_note,
+             "[CTUI_WM:APP] - %s: config not loaded, default colours: %s\n",
+             name, err);
+  }
+  return 0;
+}
+
+/* focus reports only come in a popup */
+static int on_focus(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  const CTUI_FOCUS_EVENT_DATA *f = ev->event_data;
+  if (!f->focused) {
+    ctui_log(E_INF, "[CTUI_WM:APP] - popup lost the focus, closing\n");
+    ctui_app_quit();
+  }
+  return 0;
+}
+
+void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
+                            CTUI_WIDGET *owner) {
+  if (sh->log_note[0]) {
+    ctui_log(E_WRN, sh->log_note);
+  }
+  ctui_logf(E_INF,
+            "[CTUI_WM:APP] - %s up (hub %s, %s) @ tick %d\n", sh->name,
+            sh->hub ? "answers" : "away", sh->popup ? "popup" : "window",
+            ctui_tick_advance());
+  app->quit_on_esc = 0;
+  ctui_mouse_enable(CTUI_MOUSE_TRACK_DRAG);
+  ctui_kitty_keys_enable();
+  if (sh->popup) {
+    ctui_focus_enable();
+    ctui_event_register("input", CTUI_FOCUS_EVENT, owner, on_focus);
+  }
+}
+
+int ctui_wm_appshell_esc_quits(const CTUI_WM_APPSHELL *sh) {
+  return sh->popup;
+}
+
+/* path made absolute into out (it needn't exist: a file about to be made
+ * is still named from the cwd) */
+static int absolute(const char *path, char *out, size_t cap) {
+  if (path[0] == '/') {
+    return snprintf(out, cap, "%s", path) < (int)cap ? 0 : -1;
+  }
+  char cwd[PATH_MAX];
+  if (!getcwd(cwd, sizeof cwd)) {
+    return -1;
+  }
+  return snprintf(out, cap, "%s/%s", cwd, path) < (int)cap ? 0 : -1;
+}
+
+static void add(CTUI_WM_BUF *b, const char *s) { ctui_wm_buf_add(b, s, strlen(s)); }
+
+int ctui_wm_appshell_open_msg(const char *path, CTUI_WM_BUF *out) {
+  char abs[PATH_MAX];
+  if (absolute(path, abs, sizeof abs) != 0) {
+    return -1;
+  }
+  add(out, "{\"cmd\":\"app\",\"action\":\"open\",\"path\":");
+  ctui_wm_json_quote(out, abs);
+  add(out, "}");
+  return 0;
+}
+
+int ctui_wm_appshell_tab_msg(const char *cwd, char *const argv[],
+                             CTUI_WM_BUF *out) {
+  char abs[PATH_MAX];
+  if (!cwd ? !getcwd(abs, sizeof abs)
+           : absolute(cwd, abs, sizeof abs) != 0) {
+    return -1;
+  }
+  add(out, "{\"cmd\":\"app\",\"action\":\"tab\",\"cwd\":");
+  ctui_wm_json_quote(out, abs);
+  add(out, ",\"argv\":[");
+  for (int i = 0; argv[i]; i++) {
+    if (i) {
+      add(out, ",");
+    }
+    ctui_wm_json_quote(out, argv[i]);
+  }
+  add(out, "]}");
+  return 0;
+}
+
+static int tell(const CTUI_WM_BUF *msg) {
+  return msg->s && ctui_wm_hub_tell(ctui_wm_hub_socket(), msg->s) == 0 ? 0
+                                                                      : -1;
+}
+
+/* argv, detached: its own session, no terminal (it'd draw over ours), and
+ * a grandchild, so nothing is left to reap */
+static int spawn_detached(char *const argv[]) {
+  pid_t pid = fork();
+  if (pid < 0) {
+    return -1;
+  }
+  if (pid == 0) {
+    if (fork() != 0) {
+      _exit(0);
+    }
+    setsid();
+    int fd = open("/dev/null", O_RDWR);
+    if (fd >= 0) {
+      dup2(fd, 0);
+      dup2(fd, 1);
+      dup2(fd, 2);
+      if (fd > 2) {
+        close(fd);
+      }
+    }
+    execvp(argv[0], argv);
+    _exit(127);
+  }
+  while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {
+  }
+  return 0;
+}
+
+int ctui_wm_appshell_open(const CTUI_WM_APPSHELL *sh, const char *path) {
+  if (sh->hub) {
+    CTUI_WM_BUF msg = {0};
+    int rc = ctui_wm_appshell_open_msg(path, &msg) == 0 ? tell(&msg) : -1;
+    free(msg.s);
+    ctui_logf(rc == 0 ? E_INF : E_WRN,
+              "[CTUI_WM:APP] - open %s through the hub: %s\n", path,
+              rc == 0 ? "sent" : "failed");
+    if (rc == 0) {
+      return 0;
+    }
+  }
+  char *const argv[] = {"xdg-open", (char *)path, NULL};
+  int rc = spawn_detached(argv);
+  ctui_logf(rc == 0 ? E_INF : E_WRN, "[CTUI_WM:APP] - xdg-open %s: %s\n",
+            path, rc == 0 ? "started" : "failed");
+  return rc;
+}
+
+int ctui_wm_appshell_tab(const CTUI_WM_APPSHELL *sh, const char *cwd,
+                         char *const argv[]) {
+  if (!sh->hub) {
+    return -1;
+  }
+  CTUI_WM_BUF msg = {0};
+  int rc = ctui_wm_appshell_tab_msg(cwd, argv, &msg) == 0 ? tell(&msg) : -1;
+  free(msg.s);
+  ctui_logf(rc == 0 ? E_INF : E_WRN, "[CTUI_WM:APP] - %s in a tab: %s\n",
+            argv[0], rc == 0 ? "sent" : "failed");
+  return rc;
+}

@@ -62,12 +62,12 @@ int main(void) {
                    "zones that touch: a line on the seam, along the overlap");
 
   unsigned char rgb[3];
-  CTUI_TEST_ASSERT(ctui_wm_backdrop_parse_rgb("#5e5c60", rgb) == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_parse_rgb("#5e5c60", rgb) == 0 &&
                        rgb[0] == 0x5e && rgb[1] == 0x5c && rgb[2] == 0x60,
                    "#rrggbb parses");
-  CTUI_TEST_ASSERT(ctui_wm_backdrop_parse_rgb("5e5c60", rgb) == -1 &&
-                       ctui_wm_backdrop_parse_rgb("#5e5c6", rgb) == -1 &&
-                       ctui_wm_backdrop_parse_rgb("#5e5c600", rgb) == -1,
+  CTUI_TEST_ASSERT(ctui_wm_parse_rgb("5e5c60", rgb) == -1 &&
+                       ctui_wm_parse_rgb("#5e5c6", rgb) == -1 &&
+                       ctui_wm_parse_rgb("#5e5c600", rgb) == -1,
                    "anything else doesn't");
 
   /* the config side: "backdrop" adds a zone covering the screen */

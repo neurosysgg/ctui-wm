@@ -1,0 +1,69 @@
+#ifndef CTUI_WM_APPSHELL_H
+#define CTUI_WM_APPSHELL_H
+
+#include "json.h"
+
+#include "ctui.h"
+#include "widgets/style.h" /* ctui's */
+
+#include <limits.h>
+
+/* The shell every built-in app runs in (apps/NAME/ -> ctui-NAME: files,
+ * settings, vms). An app runs in any terminal on its own, and integrates
+ * when the supervisor's hub answers:
+ * - colours: the config's "apps" object (config.h), over ctui's defaults;
+ *   a config that doesn't load leaves the defaults (logged)
+ * - the log: $XDG_STATE_HOME/ctui-wm/apps/NAME.log, not the cwd (a file
+ *   manager's cwd is the user's)
+ * - --popup: an overlay the supervisor opened (a file chooser): it closes
+ *   when it loses the focus, and Esc should close it too (the app's
+ *   router asks ctui_wm_appshell_esc_quits())
+ * - opening: a file with its default app (a terminal app in a new tab of
+ *   the terminal zone, in the file's directory), or a command in a tab,
+ *   through the hub ({"cmd":"app"}, super_launcher.c)
+ *
+ * Shell flags, taken out of argv (the rest is the app's): --popup,
+ * --config=PATH. */
+typedef struct {
+  const char *name;
+  int popup;
+  int hub; /* the supervisor answered at init */
+  CTUI_STYLE style;
+  char config[PATH_MAX];
+  char log[PATH_MAX];
+  char log_note[768]; /* what init had to say, logged once the log opens */
+} CTUI_WM_APPSHELL;
+
+/* before ctui_init(): takes the shell flags out of argv, loads the colours,
+ * points ctui's log at the state dir (creating it). 0, or -1 for a bad
+ * flag (a message on stderr) */
+int ctui_wm_appshell_init(CTUI_WM_APPSHELL *sh, const char *name, int *argc,
+                          char **argv);
+
+/* after ctui_app_init(): mouse reports (with drags), the kitty keyboard
+ * protocol (ctrl/shift+Enter), and in a popup focus reports, closing it
+ * on focus loss (a focus handler registered on owner). Esc stops being
+ * ctui's quit key: apps have dialogs to cancel first. */
+void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
+                            CTUI_WIDGET *owner);
+
+/* whether Esc with nothing else to cancel should quit: in a popup */
+int ctui_wm_appshell_esc_quits(const CTUI_WM_APPSHELL *sh);
+
+/* opens path (made absolute) with its default app: through the hub, else
+ * `xdg-open` detached. 0, or -1 if nothing could be started */
+int ctui_wm_appshell_open(const CTUI_WM_APPSHELL *sh, const char *path);
+
+/* runs argv in a new tab of the terminal zone, in cwd (made absolute;
+ * NULL = the app's cwd): 0, or -1 without a hub (the caller runs it some
+ * other way) */
+int ctui_wm_appshell_tab(const CTUI_WM_APPSHELL *sh, const char *cwd,
+                         char *const argv[]);
+
+/* the hub messages the two above send (for the tests): 0, or -1 if a
+ * path can't be made absolute. out is freed by the caller. */
+int ctui_wm_appshell_open_msg(const char *path, CTUI_WM_BUF *out);
+int ctui_wm_appshell_tab_msg(const char *cwd, char *const argv[],
+                             CTUI_WM_BUF *out);
+
+#endif

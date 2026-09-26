@@ -4,7 +4,6 @@
 #include "config.h"
 
 #include "ctui.h"
-#include "widgets/backdrop.h"
 #include "widgets/frame.h"
 
 #include <math.h>
@@ -13,6 +12,36 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+
+int ctui_wm_parse_rgb(const char *s, unsigned char rgb[3]) {
+  unsigned v;
+  int end = 0;
+  if (!s || sscanf(s, "#%6x%n", &v, &end) != 1 || end != 7 || s[7]) {
+    return -1;
+  }
+  rgb[0] = (unsigned char)(v >> 16);
+  rgb[1] = (unsigned char)(v >> 8);
+  rgb[2] = (unsigned char)v;
+  return 0;
+}
+
+int ctui_wm_color_name(const char *name, unsigned char *out) {
+  static const struct {
+    const char *name;
+    unsigned char color;
+  } colors[] = {{"default", CTUI_COLOR_DEFAULT}, {"black", CTUI_COLOR_BLACK},
+                {"red", CTUI_COLOR_RED},         {"green", CTUI_COLOR_GREEN},
+                {"yellow", CTUI_COLOR_YELLOW},   {"blue", CTUI_COLOR_BLUE},
+                {"magenta", CTUI_COLOR_MAGENTA}, {"cyan", CTUI_COLOR_CYAN},
+                {"white", CTUI_COLOR_WHITE}};
+  for (size_t i = 0; name && i < sizeof colors / sizeof *colors; i++) {
+    if (strcmp(name, colors[i].name) == 0) {
+      *out = colors[i].color;
+      return 0;
+    }
+  }
+  return -1;
+}
 
 const char *ctui_wm_config_default_path(void) {
   static char path[4096];
@@ -342,7 +371,7 @@ static int load_popups(CTUI_WM_POPUPS_CFG *pc, const CTUI_WM_JSON *v,
   const CTUI_WM_JSON *c = ctui_wm_json_get(v, "color");
   if (c) {
     if (c->type != CTUI_WM_JSON_STRING ||
-        ctui_wm_backdrop_parse_rgb(ctui_wm_json_str(c, ""), pc->rgb) != 0) {
+        ctui_wm_parse_rgb(ctui_wm_json_str(c, ""), pc->rgb) != 0) {
       snprintf(err, err_cap, "popups: \"color\" is \"#rrggbb\"");
       return -1;
     }
@@ -352,6 +381,45 @@ static int load_popups(CTUI_WM_POPUPS_CFG *pc, const CTUI_WM_JSON *v,
     CTUI_MARGIN m = CTUI_WM_FRAME_MARGIN;
     pc->rows = m.top + m.bottom;
     pc->cols = m.left + m.right;
+  }
+  return 0;
+}
+
+/* "apps": {"fg": "default", "sel_bg": "cyan", ...}: the CTUI_STYLE of
+ * the built-in apps, each key a colour name */
+static int load_apps(CTUI_STYLE *st, const CTUI_WM_JSON *v, char *err,
+                     size_t err_cap) {
+  *st = ctui_style_default;
+  if (!v) {
+    return 0;
+  }
+  if (v->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "\"apps\" must be an object");
+    return -1;
+  }
+  const struct {
+    const char *key;
+    unsigned char *to;
+  } keys[] = {{"fg", &st->fg},         {"bg", &st->bg},
+              {"dim_fg", &st->dim_fg}, {"title_fg", &st->title_fg},
+              {"sel_fg", &st->sel_fg}, {"sel_bg", &st->sel_bg},
+              {"mark_fg", &st->mark_fg}, {"error_fg", &st->error_fg}};
+  for (int i = 0; i < v->count; i++) {
+    const char *key = v->keys[i];
+    size_t k = 0;
+    while (k < sizeof keys / sizeof *keys && strcmp(keys[k].key, key) != 0) {
+      k++;
+    }
+    if (k == sizeof keys / sizeof *keys) {
+      snprintf(err, err_cap, "apps: unknown key \"%s\"", key);
+      return -1;
+    }
+    if (ctui_wm_color_name(ctui_wm_json_str(&v->items[i], NULL),
+                           keys[k].to) != 0) {
+      snprintf(err, err_cap, "apps: \"%s\" is a colour name (red, cyan, "
+                             "default, ...)", key);
+      return -1;
+    }
   }
   return 0;
 }
@@ -853,6 +921,11 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
   cfg->wm = ctui_wm_json_get(doc, "wm");
   if (cfg->wm && cfg->wm->type != CTUI_WM_JSON_OBJECT) {
     snprintf(err, err_cap, "%s: \"wm\" must be an object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+  if (load_apps(&cfg->apps_style, ctui_wm_json_get(doc, "apps"), err,
+                err_cap)) {
     ctui_wm_config_free(cfg);
     return NULL;
   }

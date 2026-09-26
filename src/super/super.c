@@ -122,6 +122,7 @@ static const struct {
     {"session", ctui_wm_super_session_command},
     {"window-menu", ctui_wm_super_window_menu},
     {"tab", ctui_wm_super_tab_command},
+    {"app", ctui_wm_super_app_command},
     {"dismiss", ctui_wm_super_notify_command},
     {"hide", ctui_wm_super_notify_command},
     {"invoke", ctui_wm_super_notify_command},

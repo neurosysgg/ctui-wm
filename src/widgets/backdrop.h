@@ -62,7 +62,4 @@ void ctui_wm_backdrop_draw(CTUI_WM_BACKDROP *bd, CTUI_WIDGET *self,
 /* the lines changed: make the images again at the next render */
 void ctui_wm_backdrop_invalidate(CTUI_WM_BACKDROP *bd);
 
-/* "#rrggbb" -> rgb; 0, or -1 if it isn't one */
-int ctui_wm_backdrop_parse_rgb(const char *s, unsigned char rgb[3]);
-
 #endif

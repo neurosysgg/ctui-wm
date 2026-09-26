@@ -147,12 +147,13 @@ reload. Its rectangle and kitty options only change with a reload.
   "agents": { ... },
   "docs": { ... },
   "popups": { ... },
+  "apps": { ... },
   "wm": { ... },
 }
 ```
 
 A section that is present (even as `{}`) turns its service on; leaving
-it out turns it off (`docs`, `popups` and `wm` only hold settings, and
+it out turns it off (`docs`, `popups`, `apps` and `wm` only hold settings, and
 `agents` switches each agent on by its own key). Each must be an object. Unknown top-level keys are
 ignored.
 
@@ -755,6 +756,29 @@ above, it switches no service on: popups are framed without it.
 
 Changes apply to the next popup that opens after a reload.
 
+## apps
+
+The colors of ctui-wm's own apps (`ctui-files`, `ctui-settings`,
+`ctui-vms`; phase 12, in the works): their text, headers, selection,
+marks and errors, shared by every app. Settings only, like `popups`.
+Each key is a [color](#colors) name, checked by `ctui-wm check`; an app
+whose config doesn't load keeps the defaults (and says so in its log).
+
+| key | default | used for |
+|---|---|---|
+| `fg`, `bg` | `default` | text |
+| `dim_fg` | `blue` | hints, secondary text, frames |
+| `title_fg` | `cyan` | titles, headings, column headers |
+| `sel_fg`, `sel_bg` | `black` on `cyan` | the cursor row, the focused control |
+| `mark_fg` | `yellow` | marked rows, a toggle that's on |
+| `error_fg` | `red` | errors |
+
+```jsonc
+"apps": { "sel_bg": "magenta", "dim_fg": "white" },
+```
+
+The apps read it when they start.
+
 ## wm
 
 Under [river](compositors.md#river-ctui-wm-as-the-window-manager),
@@ -918,6 +942,7 @@ window manager (an upgrade, a crash) puts them back.
 | `~/.local/state/ctui-wm/clipboard.json` | the clipboard history (mode 0600) |
 | `~/.local/state/ctui-wm/launcher.json` | the launcher history |
 | `~/.local/state/ctui-wm/block.json` | the battery widget's sleep block, for this boot |
+| `~/.local/state/ctui-wm/apps/NAME.log` | an app's log (`ctui-files` -> `files.log`) |
 | `$XDG_CACHE_HOME/ctui-wm/icons/` | icon PNGs (converted SVGs, tray pixmaps) |
 | `$XDG_CACHE_HOME/ctui-wm/art/` | `art` images converted to PNG |
 | `$XDG_CACHE_HOME/ctui-wm/zcompdump` | the launcher's zsh completion dump |

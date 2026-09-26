@@ -91,15 +91,31 @@ gen/%-protocol.c: %.xml
 
 CTUI_SRC = $(wildcard $(CTUI_DIR)/src/*.c $(CTUI_DIR)/src/core/*.c $(CTUI_DIR)/src/widgets/*.c)
 CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/src/widgets/*.h)
-WM_SRC = $(wildcard src/*.c src/*/*.c) $(GEN_C)
+# src/app/ is the built-in apps' shell (app/appshell.h): theirs, not ctui-wm's
+WM_SRC = $(filter-out src/app/%,$(wildcard src/*.c src/*/*.c)) $(GEN_C)
 WM_HDR = $(wildcard src/*.h src/*/*.h)
+
+# the built-in apps: apps/NAME/*.c -> ctui-NAME, on ctui, the shell and
+# the few ctui-wm pieces it needs (config, JSON, the hub); nothing else of
+# ctui-wm's, so an app's binary stays small. An app naming more adds them
+# in APP_EXTRA_NAME.
+APPS = $(notdir $(wildcard apps/*))
+APP_BINS = $(patsubst %,ctui-%,$(APPS))
+APP_LIB = $(wildcard src/app/*.c) src/json.c src/config.c src/hub.c \
+	src/hubconn.c
 
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so \
-	plugins/shot.so
+	plugins/shot.so $(APP_BINS)
 
 ctui-wm: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(GEN)
 	$(CC) $(CFLAGS) -o ctui-wm $(CTUI_SRC) $(WM_SRC) $(LDLIBS)
+
+.SECONDEXPANSION:
+$(APP_BINS): ctui-%: $$(wildcard apps/%/*.c apps/%/*.h) $(APP_LIB) $(CTUI_SRC) \
+		$(CTUI_HDR) $(WM_HDR)
+	$(CC) $(CFLAGS) -Iapps/$* -o $@ $(CTUI_SRC) $(APP_LIB) \
+		$(wildcard apps/$*/*.c) $(APP_EXTRA_$*) -lm
 
 # plugins/NAME/*.c -> plugins/NAME.so; plugin.c holds its vtable.
 # -Bsymbolic: its calls to its own functions stay its own, whatever the
@@ -150,7 +166,7 @@ plugins/river.so: $(RIVER_SRC) $(RIVER_HDR) $(WM_HDR) $(CTUI_HDR) $(GEN) \
 # plugins' code linked in directly), with ctui's test driver
 TEST_SRC = $(wildcard tests/*.c)
 TEST_BIN = $(patsubst tests/%.c,test-%,$(TEST_SRC))
-LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) \
+LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
 	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C) \
 	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC) \
 	$(filter-out plugins/river/plugin.c,$(RIVER_SRC)) $(RIVER_GEN_C) \
@@ -172,7 +188,7 @@ test: $(TEST_BIN)
 	@for t in $(TEST_BIN); do echo "-- $$t --"; ./$$t || exit 1; done
 
 clean:
-	rm -f ctui-wm plugins/*.so $(TEST_BIN)
+	rm -f ctui-wm plugins/*.so $(TEST_BIN) $(APP_BINS)
 	rm -rf gen
 
 .PHONY: all clean test

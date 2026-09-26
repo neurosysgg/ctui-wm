@@ -19,6 +19,9 @@ Differences specific to this repo:
 - Widgets that only ctui-wm needs live in `src/widgets/` here (or
   inline in `zone.c` while tiny) and are promoted to ctui's `src/widgets/`
   only once a second app needs them -- same rule as ctui's examples_apps.
+  The built-in apps (`apps/NAME/` -> `ctui-NAME`, phase 12) build on
+  ctui's app widgets (entry, table, dialog, textview, form, tabs; one
+  `CTUI_STYLE`) and `src/app/appshell.h`, which only they link.
 - Plugins (`src/plugin.h`): `plugins/NAME/` builds `plugins/NAME.so`,
   loaded with dlopen only by what needs it, so heavy libraries stay out of
   every zone process (the lock screen's freetype/PAM cost 0.2 MB in each).
@@ -107,8 +110,8 @@ make clean && make BUS=basu            # sd-bus from basu, no libsystemd (PLAN.m
   [plasma ctui-wm ctui-wm-kwin]` measures whole desktops side by side,
   each headless in a sandbox of its own (~1 min per stack; stock Plasma
   gets the user's panels from copies of their configs).
-- ctui itself: `make test` in `../ctui` (the checkout you change; 264 assertions across 14
-  suites as of 2026-09-25).
+- ctui itself: `make test` in `../ctui` (the checkout you change; 411 assertions across 20
+  suites as of 2026-09-26).
 
 ## Shell gotchas (zsh, seen in practice)
 

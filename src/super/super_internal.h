@@ -553,6 +553,8 @@ void ctui_wm_super_launcher_apply(SUPER *sv);
 void ctui_wm_super_launcher_send(SUPER *sv, int client);
 void ctui_wm_super_launcher_command(SUPER *sv, int client,
                                     const CTUI_WM_JSON *msg);
+/* {"cmd":"app"} from a built-in app: open a file, a command in a tab */
+void ctui_wm_super_app_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 void ctui_wm_super_launcher_icons_send(SUPER *sv);
 void ctui_wm_super_launcher_icons_clear(SUPER *sv);
 /* moves windows that arrived for a pending ctrl+Enter into the zone */
