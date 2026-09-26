@@ -107,6 +107,8 @@ void ctui_wm_super_window_command(SUPER *sv, int client,
   const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
   if (strcmp(action, "menu") == 0) {
     ctui_wm_super_task_menu(sv, msg);
+  } else if (strcmp(action, "do") == 0) {
+    ctui_wm_super_window_do(sv, msg);
   } else if (sv->windows_on) {
     ctui_wm_windows_command(
         &sv->windows, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),

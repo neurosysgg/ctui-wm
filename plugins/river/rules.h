@@ -47,9 +47,24 @@ typedef struct {
   const char *arg; /* spawn's command, zone's name; points into the config */
 } CTUI_WM_RWM_KEY;
 
+/* "wm" "rules": what windows whose app_id matches get. -1 / NULL = the
+ * rule doesn't say */
+typedef struct {
+  const char *app_id; /* a glob (fnmatch); points into the config */
+  int frame;          /* 1 frame it even if it draws its own, 0 never */
+  int floating;       /* 1 floats (centered, two thirds of its area), 0 tiles */
+  const char *zone;   /* tiles into this zone of its screen */
+  const char *output; /* opens on this output */
+} CTUI_WM_RWM_RULE;
+
 typedef struct {
   CTUI_WM_RWM_KEY *keys;
   int key_count;
+  CTUI_WM_RWM_RULE *rules;
+  int rule_count;
+  /* Super+middle drag sweeps a box, this command's window fills it (Plan
+   * 9's rio); NULL = off. Points into the config or a default */
+  const char *sweep;
   int border;                    /* px, 0 = none */
   uint8_t active[4], inactive[4]; /* RGBA */
   int padding;                   /* px around a window filling its area */
@@ -74,6 +89,14 @@ int ctui_wm_rwm_action_parse(const char *text, CTUI_WM_RWM_KEY *out);
 int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
                            char *err, size_t err_cap);
 void ctui_wm_rwm_rules_free(CTUI_WM_RWM_RULES *r);
+
+/* what the rules matching app_id say, key by key: the first rule that has
+ * a key wins it. app_id in out is NULL */
+void ctui_wm_rwm_rule_match(const CTUI_WM_RWM_RULES *r, const char *app_id,
+                            CTUI_WM_RWM_RULE *out);
+
+/* the swept box from a drag starting at x, y by dx, dy: any direction */
+CTUI_WM_RWM_BOX ctui_wm_rwm_sweep_box(int x, int y, int dx, int dy);
 
 /* the area windows fill on screen (an output at out, in the layout's
  * coordinates): its zone with "windows": true if it has one, else what

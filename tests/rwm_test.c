@@ -171,6 +171,10 @@ static void test_rules(void) {
       "{\"screens\": {}, \"wm\": {\"keys\": {\"super+t\": 3}}}",
       "{\"screens\": {}, \"wm\": {\"active\": \"red\"}}",
       "{\"screens\": {}, \"wm\": {\"border\": -1}}",
+      "{\"screens\": {}, \"wm\": {\"sweep\": 3}}",
+      "{\"screens\": {}, \"wm\": {\"rules\": {\"app_id\": \"zen\"}}}",
+      "{\"screens\": {}, \"wm\": {\"rules\": [{\"frame\": true}]}}",
+      "{\"screens\": {}, \"wm\": {\"rules\": [{\"app_id\": \"a\", \"zone\": 3}]}}",
   };
   for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
     cfg = load(bad[i], err, sizeof err);
@@ -180,6 +184,57 @@ static void test_rules(void) {
     ctui_wm_rwm_rules_free(&r);
     ctui_wm_config_free(cfg);
   }
+}
+
+/* "rules" and "sweep" */
+static int frame_of(const CTUI_WM_RWM_RULES *r, const char *app_id) {
+  CTUI_WM_RWM_RULE m;
+  ctui_wm_rwm_rule_match(r, app_id, &m);
+  return m.frame;
+}
+
+static void test_window_rules(void) {
+  char err[512];
+  CTUI_WM_RWM_RULES r;
+  ctui_wm_rwm_rules_load(NULL, &r, err, sizeof err);
+  CTUI_TEST_ASSERT(r.sweep && strcmp(r.sweep, "kitty") == 0 &&
+                       frame_of(&r, "zen") == -1,
+                   "defaults: a sweep opens kitty, no rules");
+  ctui_wm_rwm_rules_free(&r);
+  CTUI_WM_CONFIG *cfg = load(
+      "{\"screens\": {}, \"wm\": {\"sweep\": \"\", \"rules\": ["
+      " {\"app_id\": \"zen*\", \"frame\": true},"
+      " {\"app_id\": \"mpv\", \"frame\": false, \"float\": true},"
+      " {\"app_id\": \"steam\", \"output\": \"HDMI-A-1\"},"
+      " {\"app_id\": \"*\", \"zone\": \"main\", \"frame\": true}]}}",
+      err, sizeof err);
+  CTUI_TEST_ASSERT(cfg && ctui_wm_rwm_rules_load(cfg, &r, err, sizeof err) == 0 &&
+                       r.rule_count == 4,
+                   "rules load: %s", cfg ? err : "");
+  CTUI_TEST_ASSERT(!r.sweep, "\"sweep\": \"\" turns it off");
+  CTUI_TEST_ASSERT(frame_of(&r, "zen") == 1 && frame_of(&r, "zen-browser") == 1,
+                   "a glob frames zen");
+  CTUI_WM_RWM_RULE m;
+  ctui_wm_rwm_rule_match(&r, "mpv", &m);
+  CTUI_TEST_ASSERT(m.frame == 0 && m.floating == 1 && strcmp(m.zone, "main") == 0 &&
+                       !m.output,
+                   "the first rule with a key wins it, later ones fill the rest");
+  ctui_wm_rwm_rule_match(&r, "steam", &m);
+  CTUI_TEST_ASSERT(m.frame == 1 && m.floating == -1 &&
+                       strcmp(m.output, "HDMI-A-1") == 0,
+                   "an output, and the catch-all's frame");
+  ctui_wm_rwm_rule_match(&r, NULL, &m);
+  CTUI_TEST_ASSERT(m.frame == -1 && m.floating == -1 && !m.zone && !m.output,
+                   "no app id: no rule says anything");
+  ctui_wm_rwm_rules_free(&r);
+  ctui_wm_config_free(cfg);
+
+  CTUI_WM_RWM_BOX b = ctui_wm_rwm_sweep_box(100, 200, 300, 150);
+  CTUI_WM_RWM_BOX up = ctui_wm_rwm_sweep_box(400, 350, -300, -150);
+  CTUI_TEST_ASSERT(b.x == 100 && b.y == 200 && b.w == 300 && b.h == 150 &&
+                       up.x == 100 && up.y == 200 && up.w == 300 &&
+                       up.h == 150,
+                   "a sweep is the same box dragged either way");
 }
 
 static void test_area(void) {
@@ -432,6 +487,7 @@ int main(void) {
   test_keys();
   test_actions();
   test_rules();
+  test_window_rules();
   test_area();
   test_geometry();
   test_memory();

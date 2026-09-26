@@ -3,6 +3,7 @@
 
 #include "rules.h"
 
+#include <fnmatch.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -180,6 +181,7 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
   memset(out, 0, sizeof *out);
   out->border = 2;
   out->frames = 1;
+  out->sweep = "kitty";
   parse_rgb("#88c0d0", out->active);
   parse_rgb("#3b4252", out->inactive);
   for (size_t i = 0; i < sizeof DEFAULT_KEYS / sizeof *DEFAULT_KEYS; i++) {
@@ -192,6 +194,15 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
   out->border = (int)ctui_wm_json_num(ctui_wm_json_get(wm, "border"), 2);
   out->padding = (int)ctui_wm_json_num(ctui_wm_json_get(wm, "padding"), 0);
   out->frames = ctui_wm_json_bool(ctui_wm_json_get(wm, "frames"), 1);
+  const CTUI_WM_JSON *sweep = ctui_wm_json_get(wm, "sweep");
+  if (sweep) {
+    const char *cmd = ctui_wm_json_str(sweep, NULL);
+    if (!cmd) {
+      snprintf(err, err_cap, "\"wm\" \"sweep\" must be a command (\"\" = off)");
+      return -1;
+    }
+    out->sweep = *cmd ? cmd : NULL;
+  }
   if (out->border < 0 || out->padding < 0) {
     snprintf(err, err_cap, "\"wm\": \"border\" and \"padding\" are px >= 0");
     return -1;
@@ -221,11 +232,67 @@ int ctui_wm_rwm_rules_load(const CTUI_WM_CONFIG *cfg, CTUI_WM_RWM_RULES *out,
       return -1;
     }
   }
+  const CTUI_WM_JSON *rules = ctui_wm_json_get(wm, "rules");
+  if (rules && rules->type != CTUI_WM_JSON_ARRAY) {
+    snprintf(err, err_cap, "\"wm\" \"rules\" must be a list");
+    return -1;
+  }
+  if (rules && rules->count > 0) {
+    out->rules = calloc((size_t)rules->count, sizeof *out->rules);
+    if (!out->rules) {
+      return -1;
+    }
+  }
+  for (int i = 0; rules && i < rules->count; i++) {
+    const CTUI_WM_JSON *o = &rules->items[i];
+    const char *app_id = ctui_wm_json_str(ctui_wm_json_get(o, "app_id"), NULL);
+    if (o->type != CTUI_WM_JSON_OBJECT || !app_id || !*app_id) {
+      snprintf(err, err_cap, "\"wm\" \"rules\" %d: needs an \"app_id\"", i + 1);
+      return -1;
+    }
+    CTUI_WM_RWM_RULE *rule = &out->rules[out->rule_count++];
+    *rule = (CTUI_WM_RWM_RULE){app_id, -1, -1, NULL, NULL};
+    const CTUI_WM_JSON *frame = ctui_wm_json_get(o, "frame");
+    const CTUI_WM_JSON *fl = ctui_wm_json_get(o, "float");
+    const CTUI_WM_JSON *zone = ctui_wm_json_get(o, "zone");
+    const CTUI_WM_JSON *output = ctui_wm_json_get(o, "output");
+    rule->frame = frame ? ctui_wm_json_bool(frame, 0) : -1;
+    rule->floating = fl ? ctui_wm_json_bool(fl, 0) : -1;
+    rule->zone = zone ? ctui_wm_json_str(zone, NULL) : NULL;
+    rule->output = output ? ctui_wm_json_str(output, NULL) : NULL;
+    if ((zone && (!rule->zone || !*rule->zone)) ||
+        (output && (!rule->output || !*rule->output))) {
+      snprintf(err, err_cap,
+               "\"wm\" \"rules\" %d: \"zone\" and \"output\" are names", i + 1);
+      return -1;
+    }
+  }
   return 0;
+}
+
+void ctui_wm_rwm_rule_match(const CTUI_WM_RWM_RULES *r, const char *app_id,
+                            CTUI_WM_RWM_RULE *out) {
+  *out = (CTUI_WM_RWM_RULE){NULL, -1, -1, NULL, NULL};
+  for (int i = 0; app_id && i < r->rule_count; i++) {
+    const CTUI_WM_RWM_RULE *o = &r->rules[i];
+    if (fnmatch(o->app_id, app_id, 0) != 0) {
+      continue;
+    }
+    out->frame = out->frame >= 0 ? out->frame : o->frame;
+    out->floating = out->floating >= 0 ? out->floating : o->floating;
+    out->zone = out->zone ? out->zone : o->zone;
+    out->output = out->output ? out->output : o->output;
+  }
+}
+
+CTUI_WM_RWM_BOX ctui_wm_rwm_sweep_box(int x, int y, int dx, int dy) {
+  return (CTUI_WM_RWM_BOX){dx < 0 ? x + dx : x, dy < 0 ? y + dy : y,
+                           dx < 0 ? -dx : dx, dy < 0 ? -dy : dy};
 }
 
 void ctui_wm_rwm_rules_free(CTUI_WM_RWM_RULES *r) {
   free(r->keys);
+  free(r->rules);
   memset(r, 0, sizeof *r);
 }
 

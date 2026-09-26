@@ -31,6 +31,8 @@
 #define RWM_HUB_QUEUE 16
 #define LAYER_EXCLUSIVE 1
 #define LAYER_ON_DEMAND 2
+#define SWEEP_MIN 32         /* px: a smaller sweep is a slip, not a box */
+#define SWEEP_WAIT_MS 10000 /* how long a swept box waits for its window */
 
 typedef struct RWM RWM;
 
@@ -90,6 +92,10 @@ struct WIN {
   CTUI_WM_RWM_PART frame_press, frame_click;
   uint32_t frame_resize; /* a press on the ring: the edges it drags */
   int frame_double;
+  /* a right press on the title bar, at this point of the bar: the window
+   * menu, next manage */
+  int frame_menu;
+  double menu_x, menu_y;
   /* a resize from the left or top: the box it started from, so the
    * opposite edges stay put whatever size the window takes */
   uint32_t resize_edges;
@@ -105,14 +111,15 @@ typedef struct {
   int armed; /* a tap key is down and nothing else was pressed */
 } BIND;
 
-typedef enum { OP_NONE, OP_MOVE, OP_RESIZE } OP;
+/* OP_SWEEP: Super+middle drag, a box for a new window */
+typedef enum { OP_NONE, OP_MOVE, OP_RESIZE, OP_SWEEP } OP;
 
 struct SEAT {
   RWM *rwm;
   struct river_seat_v1 *obj;
   struct river_layer_shell_seat_v1 *ls;
-  struct river_pointer_binding_v1 *move_btn, *resize_btn;
-  int move_pressed, resize_pressed;
+  struct river_pointer_binding_v1 *move_btn, *resize_btn, *sweep_btn;
+  int move_pressed, resize_pressed, sweep_pressed;
   BIND *binds;
   int bind_count;
   int is_new, removed, rebind;
@@ -129,6 +136,8 @@ struct SEAT {
   CTUI_WM_RWM_BOX op_start;
   int op_dx, op_dy, op_release;
   uint32_t op_edges;
+  int sweep_x, sweep_y; /* where OP_SWEEP started */
+  CTUI_WM_RWM_SWEEP *sweep;
   /* Alt+Tab: the windows being switched through (most recent first), the
    * selected one, the modifiers whose release ends it and an Esc binding
    * that cancels it. end: 1 = focus the selection, 2 = cancel; dirty: a
@@ -145,6 +154,7 @@ struct SEAT {
 typedef struct {
   char action[16];
   char id[48];
+  char arg[128]; /* "do": a key action ("zone main", "fullscreen", ...) */
   char output[64];
   int x, y, w, h;
 } HUBCMD;
@@ -168,6 +178,9 @@ struct RWM {
   SEAT **seats;
   int seat_count;
   int restack, outputs_changed;
+  /* a swept box waiting for the window its command opens */
+  CTUI_WM_RWM_BOX sweep_box;
+  long sweep_until; /* ms; 0 = none waiting */
   int managed; /* a manage sequence ran: later windows are really new */
   char active[48]; /* the id the hub was last told is active */
   int finished;
@@ -284,6 +297,8 @@ static void hub_message(RWM *r, const char *line) {
              ctui_wm_json_str(ctui_wm_json_get(msg, "id"), ""));
     snprintf(c->output, sizeof c->output, "%s",
              ctui_wm_json_str(ctui_wm_json_get(msg, "output"), ""));
+    snprintf(c->arg, sizeof c->arg, "%s",
+             ctui_wm_json_str(ctui_wm_json_get(msg, "do"), ""));
     c->x = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "x"), 0);
     c->y = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "y"), 0);
     c->w = (int)ctui_wm_json_num(ctui_wm_json_get(msg, "w"), 0);
@@ -915,6 +930,18 @@ static void win_first_manage(RWM *r, WIN *w, SEAT *seat) {
                   RIVER_WINDOW_V1_CAPABILITIES_MINIMIZE);
   w->ssd = w->deco == RIVER_WINDOW_V1_DECORATION_HINT_PREFERS_SSD ||
            w->deco == RIVER_WINDOW_V1_DECORATION_HINT_NO_PREFERENCE;
+  CTUI_WM_RWM_RULE rule;
+  ctui_wm_rwm_rule_match(&r->rules, w->app_id, &rule);
+  /* a rule's frame: on a window drawing its own decorations, ours go
+   * around them (river lets the WM decorate any window) */
+  if (rule.frame >= 0) {
+    w->ssd = rule.frame;
+  }
+  for (int i = 0; rule.output && !w->parent && i < r->out_count; i++) {
+    if (!r->outs[i]->removed && strcmp(r->outs[i]->name, rule.output) == 0) {
+      w->out = r->outs[i];
+    }
+  }
   if (w->ssd) {
     river_window_v1_use_ssd(w->obj);
   } else {
@@ -924,15 +951,31 @@ static void win_first_manage(RWM *r, WIN *w, SEAT *seat) {
               w->min_h == w->max_h;
   w->proposed_w = w->proposed_h = -1;
   w->placed_x = w->placed_y = -1000000;
-  if (w->parent || fixed) {
+  if (!w->parent && r->sweep_until && now_ms() < r->sweep_until) {
+    /* the swept box's window: the frame fills the box */
+    r->sweep_until = 0;
+    int top, side;
+    w->mode = MODE_FLOAT;
+    win_extents(r, w, &top, &side);
+    CTUI_WM_RWM_BOX b = r->sweep_box;
+    w->box = (CTUI_WM_RWM_BOX){b.x + side, b.y + top,
+                               b.w - 2 * side > 1 ? b.w - 2 * side : 1,
+                               b.h - top - side > 1 ? b.h - top - side : 1};
+    w->center = 0;
+    w->out = out_at(r, b.x + b.w / 2, b.y + b.h / 2);
+  } else if (w->parent || fixed) {
     /* its own size, centered once river says what that is */
     w->mode = MODE_FLOAT;
     w->center = 1;
     w->box.w = w->box.h = 0;
     river_window_v1_propose_dimensions(w->obj, 0, 0);
     w->proposed_w = w->proposed_h = 0;
+  } else if (rule.floating == 1) {
+    w->mode = MODE_FLOAT;
+    w->box.w = w->box.h = 0;
+    win_float(r, w); /* two thirds of its area, centered */
   } else {
-    win_tile(w, NULL);
+    win_tile(w, rule.zone);
   }
   w->dirty = 1;
   const CTUI_WM_RWM_MEM *was = ctui_wm_rwm_mem_find(&r->memory, w->ident);
@@ -1038,8 +1081,46 @@ static void op_start(SEAT *s, WIN *w, OP op, uint32_t edges) {
   river_seat_v1_op_start_pointer(s->obj);
 }
 
+static void spawn(RWM *r, const char *cmd);
+
+/* a Super+middle press: sweeps a box from the pointer */
+static void sweep_start(SEAT *s) {
+  if (s->op != OP_NONE || !s->rwm->rules.sweep) {
+    return;
+  }
+  s->op = OP_SWEEP;
+  s->op_win = NULL;
+  s->sweep_x = s->px, s->sweep_y = s->py;
+  s->op_dx = s->op_dy = s->op_release = 0;
+  river_seat_v1_op_start_pointer(s->obj);
+}
+
+/* the button's up: a box big enough opens the sweep command in it */
+static void sweep_end(SEAT *s) {
+  RWM *r = s->rwm;
+  CTUI_WM_RWM_BOX b =
+      ctui_wm_rwm_sweep_box(s->sweep_x, s->sweep_y, s->op_dx, s->op_dy);
+  ctui_wm_rwm_sweep_free(s->sweep);
+  s->sweep = NULL;
+  if (b.w < SWEEP_MIN || b.h < SWEEP_MIN || !r->rules.sweep) {
+    return; /* a click, or a slip: nothing */
+  }
+  r->sweep_box = b;
+  r->sweep_until = now_ms() + SWEEP_WAIT_MS;
+  spawn(r, r->rules.sweep);
+}
+
 static void op_manage(SEAT *s) {
   if (s->op == OP_NONE) {
+    return;
+  }
+  if (s->op == OP_SWEEP) {
+    if (s->op_release) {
+      sweep_end(s);
+      river_seat_v1_op_end(s->obj);
+      s->op = OP_NONE;
+      s->op_release = 0;
+    }
     return;
   }
   WIN *w = s->op_win;
@@ -1218,6 +1299,8 @@ static void pbind_pressed(void *d, struct river_pointer_binding_v1 *o) {
   }
   if (o == s->move_btn) {
     s->move_pressed = 1;
+  } else if (o == s->sweep_btn) {
+    s->sweep_pressed = 1;
   } else {
     s->resize_pressed = 1;
   }
@@ -1295,7 +1378,9 @@ static void seat_destroy(RWM *r, SEAT *s) {
   if (s->move_btn) {
     river_pointer_binding_v1_destroy(s->move_btn);
     river_pointer_binding_v1_destroy(s->resize_btn);
+    river_pointer_binding_v1_destroy(s->sweep_btn);
   }
+  ctui_wm_rwm_sweep_free(s->sweep);
   if (s->ls) {
     river_layer_shell_seat_v1_destroy(s->ls);
   }
@@ -1574,8 +1659,12 @@ static void seat_manage(RWM *r, SEAT *s) {
       river_pointer_binding_v1_add_listener(s->move_btn, &POINTER_BINDING, s);
       river_pointer_binding_v1_add_listener(s->resize_btn, &POINTER_BINDING,
                                             s);
+      s->sweep_btn = river_seat_v1_get_pointer_binding(s->obj, BTN_MIDDLE,
+                                                       CTUI_WM_RWM_SUPER);
+      river_pointer_binding_v1_add_listener(s->sweep_btn, &POINTER_BINDING, s);
       river_pointer_binding_v1_enable(s->move_btn);
       river_pointer_binding_v1_enable(s->resize_btn);
+      river_pointer_binding_v1_enable(s->sweep_btn);
     }
     const char *theme = getenv("XCURSOR_THEME");
     const char *size = getenv("XCURSOR_SIZE");
@@ -1611,7 +1700,10 @@ static void seat_manage(RWM *r, SEAT *s) {
     op_start(s, s->hovered, OP_RESIZE,
              RIVER_WINDOW_V1_EDGES_BOTTOM | RIVER_WINDOW_V1_EDGES_RIGHT);
   }
-  s->move_pressed = s->resize_pressed = 0;
+  if (s->sweep_pressed) {
+    sweep_start(s);
+  }
+  s->move_pressed = s->resize_pressed = s->sweep_pressed = 0;
   op_manage(s);
   if (!s->layer_focus && (!s->focused || !win_visible(s->focused))) {
     seat_focus(s, top_window(r, out_at(r, s->px, s->py)));
@@ -1626,6 +1718,24 @@ static void hub_commands(RWM *r, SEAT *seat) {
     if (strcmp(c->action, "exit") == 0) {
       /* the session menu's Log out */
       river_window_manager_v1_exit_session(r->wm);
+      continue;
+    }
+    if (strcmp(c->action, "do") == 0) {
+      /* a key action from elsewhere (the window menu, `ctui-wm window`):
+       * on window id, focused first, else on the focused window */
+      CTUI_WM_RWM_KEY k = {0};
+      WIN *on = c->id[0] ? win_by_id(r, c->id) : NULL;
+      if (!seat || ctui_wm_rwm_action_parse(c->arg, &k) != 0 ||
+          (c->id[0] && (!on || on->closed))) {
+        ctui_logf(E_WRN, "[CTUI_WM:RIVER] - can't do \"%s\" on %s\n", c->arg,
+                  c->id[0] ? c->id : "the focused window");
+        continue;
+      }
+      if (on) {
+        on->minimized = 0;
+        seat_focus(seat, on);
+      }
+      seat_action(seat, &k);
       continue;
     }
     WIN *w = win_by_id(r, c->id);
@@ -1693,9 +1803,31 @@ static void win_frame_input(RWM *r, WIN *w, SEAT *seat) {
   if (!seat) {
     return;
   }
+  /* not the window menu's press: focusing the window would take the
+   * keyboard from the menu popup, which closes on losing it (an item
+   * focuses the window anyway) */
   if (press != CTUI_WM_RWM_PART_NONE || resize) {
     seat->interacted = w; /* focused and raised in seat_manage */
   }
+  if (w->frame_menu && w->ident && w->out) {
+    /* the supervisor shows it, at the pointer on the window's output */
+    int top, side;
+    win_extents(r, w, &top, &side);
+    int x = w->placed_x - side + (int)w->menu_x - w->out->box.x;
+    int y = w->placed_y - top + (int)w->menu_y - w->out->box.y;
+    CTUI_WM_BUF b = {0};
+    ctui_wm_buf_printf(&b, "{\"cmd\":\"window-menu\",\"id\":");
+    ctui_wm_json_quote(&b, w->ident);
+    ctui_wm_buf_printf(&b, ",\"output\":");
+    ctui_wm_json_quote(&b, w->out->name);
+    ctui_wm_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"fullscreen\":%s,"
+                           "\"floating\":%s}",
+                       x, y, w->mode == MODE_FULLSCREEN ? "true" : "false",
+                       w->mode == MODE_FLOAT ? "true" : "false");
+    hub_send(r, b.s);
+    free(b.s);
+  }
+  w->frame_menu = 0;
   if (press == CTUI_WM_RWM_PART_TITLE && w->frame_double) {
     win_toggle_max(r, w);
   } else if (press == CTUI_WM_RWM_PART_TITLE) {
@@ -1736,6 +1868,14 @@ static void frame_pressed(void *ctx, void *win, CTUI_WM_RWM_PART part,
     w->frame_press = part;
     w->frame_double = double_click;
   }
+  river_window_manager_v1_manage_dirty(r->wm);
+}
+
+static void frame_menu(void *ctx, void *win, double x, double y) {
+  RWM *r = ctx;
+  WIN *w = win;
+  w->frame_menu = 1;
+  w->menu_x = x, w->menu_y = y;
   river_window_manager_v1_manage_dirty(r->wm);
 }
 
@@ -1979,6 +2119,15 @@ static void wm_render_start(void *d, struct river_window_manager_v1 *m) {
       s->op_win->box.x = s->op_start.x + s->op_dx;
       s->op_win->box.y = s->op_start.y + s->op_dy;
     }
+    if (s->op == OP_SWEEP) {
+      if (!s->sweep) {
+        s->sweep = ctui_wm_rwm_sweep_new(r->frames, r->wm, r->rules.active,
+                                         r->rules.border);
+      }
+      CTUI_WM_RWM_BOX b =
+          ctui_wm_rwm_sweep_box(s->sweep_x, s->sweep_y, s->op_dx, s->op_dy);
+      ctui_wm_rwm_sweep_render(s->sweep, b.x, b.y, b.w, b.h);
+    }
   }
   for (int i = 0; i < r->win_count; i++) {
     win_render(r, r->wins[i],
@@ -2122,7 +2271,8 @@ int ctui_wm_rwm_main(const CTUI_WM_CONFIG *cfg, const char *config_path) {
     return 1;
   }
   static const CTUI_WM_RWM_FRAME_CB FRAME_CB = {.press = frame_pressed,
-                                                .click = frame_clicked};
+                                                .click = frame_clicked,
+                                                .menu = frame_menu};
   r->frames = ctui_wm_rwm_frames_new(r->display, &FRAME_CB, r);
   if (!r->frames) {
     ctui_logf(E_WRN, "[CTUI_WM:RIVER] - no font: windows get no frames\n");

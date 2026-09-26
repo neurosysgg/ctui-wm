@@ -82,7 +82,8 @@ What it does (a prototype; settings in [config](config.md#wm)):
 - Dialogs and fixed-size windows float, centered over their parent.
   Fullscreen, maximize and minimize requests are honoured. Super+drag
   moves a window, Super+right-drag resizes it; both make it float, and
-  `maximize` (Super+M) puts it back.
+  `maximize` (Super+M) puts it back. Super+middle-drag sweeps a box and
+  opens a kitty in it, as in Plan 9's rio.
 - Keys are its own, no compositor config: Super tapped alone opens the
   launcher, Super+V the clipboard, and the rest in the `"wm"` section.
 - The window list and tasks row get their windows from it, exactly (no
@@ -92,9 +93,11 @@ What it does (a prototype; settings in [config](config.md#wm)):
   KDE apps: OBS, System Monitor, ...) get a frame: a title bar with
   macOS-style traffic lights on the left (red close, yellow minimize,
   green maximize; × − + under the pointer, grey on unfocused windows),
-  drag it to move, double-click to maximize/float, and a border whose
-  edges resize. Apps that draw their own (GTK, browsers, kitty) keep
-  theirs. Minimizing a window takes its dialogs with it.
+  drag it to move, double-click to maximize/float, right-click for the
+  window menu, and a border whose edges resize. `ctui-wm window ACTION`
+  runs any `"wm"` key action on the focused window from a script. Apps that draw their own (GTK, browsers, kitty) keep
+  theirs; a `"wm"` `"rules"` entry frames one anyway (Zen with its own
+  title bar and buttons turned off). Minimizing a window takes its dialogs with it.
 - X11 apps (Steam, games through Xwayland) can't move or resize
   themselves: river 0.4.8 drops their requests for it. Super+drag and
   Super+right-drag work on them.

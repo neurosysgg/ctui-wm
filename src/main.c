@@ -74,6 +74,10 @@ static void usage(FILE *f) {
           "                                              the session menu, "
           "or one of its\n"
           "                                              items right away\n"
+          "       ctui-wm window ACTION                  a window action on "
+          "the focused\n"
+          "                                              window (river): "
+          "fullscreen, zone main, ...\n"
           "       ctui-wm layout [edit|close|save|revert]\n"
           "                                              the zone layout "
           "editor: toggle it,\n"
@@ -262,6 +266,30 @@ int main(int argc, char **argv) {
     snprintf(cmd, sizeof cmd, "{\"cmd\":\"session\",\"action\":\"%s\"}",
              action);
     if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
+      fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
+              ctui_wm_hub_socket());
+      return 1;
+    }
+    return 0;
+  }
+  if (i < argc && strcmp(argv[i], "window") == 0) {
+    /* the rest is one action with its argument: "zone main" */
+    CTUI_WM_BUF what = {0};
+    for (int k = i + 1; k < argc; k++) {
+      ctui_wm_buf_printf(&what, "%s%s", k > i + 1 ? " " : "", argv[k]);
+    }
+    if (!what.s) {
+      usage(stderr);
+      return 2;
+    }
+    CTUI_WM_BUF cmd = {0};
+    ctui_wm_buf_printf(&cmd, "{\"cmd\":\"window\",\"action\":\"do\",\"do\":");
+    ctui_wm_json_quote(&cmd, what.s);
+    ctui_wm_buf_add(&cmd, "}", 1);
+    int rc = ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd.s);
+    free(what.s);
+    free(cmd.s);
+    if (rc != 0) {
       fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
               ctui_wm_hub_socket());
       return 1;

@@ -769,6 +769,8 @@ by itself; elsewhere it's ignored.
 | `border` | px | `2` | the border around those windows (0: none) |
 | `active`, `inactive` | `"#rrggbb"` | `"#88c0d0"`, `"#3b4252"` | its color, and the title bar's, on the focused window and the others |
 | `padding` | px | `0` | the gap between a window filling its area and the area's edge (its frame included) |
+| `sweep` | string | `"kitty"` | the command a Super+middle drag opens, in the box the drag sweeps (Plan 9's rio); `""` turns it off |
+| `rules` | list | none | per-app settings, see below |
 | `switcher` | object | | the Alt+Tab switcher: `delay` (ms a switch lasts before its list shows, default 120: a quick Alt+Tab shows none), its colors `fg`, `bg`, `sel_fg`, `sel_bg` (the selection, default black on cyan), `dim_fg` (minimized windows, blue) |
 
 Keys are `mod+mod+key`: modifiers `super` (or `meta`), `ctrl`, `alt`,
@@ -802,8 +804,12 @@ minimize, `super+o` output, `super+shift+e` the session menu,
 `super+escape` lock, `super+shift+l` the
 layout editor, `super+shift+s` a screenshot, and the volume/mute
 keys through `pactl`. Super+drag moves a window, Super+right-drag resizes
-it (both make it float). With a title bar: drag it to move the window,
-double-click it to maximize or float, drag the frame's edges to resize;
+it (both make it float). Super+middle-drag sweeps a box: letting go opens
+`sweep`'s command (kitty), and its window, frame included, fills the box,
+floating (a box smaller than 32 px each way is a slip and opens nothing). With a title bar: drag it to move the window,
+double-click it to maximize or float, right-click it for the window
+menu (minimize, maximize or float, fullscreen, fill one of the screen's
+big zones, to the next monitor, close), drag the frame's edges to resize;
 the title bar's font is kitty's.
 
 ```jsonc
@@ -812,6 +818,33 @@ the title bar's font is kitty's.
   "keys": { "super+return": "spawn foot", "super+t": "zone main", "super+h": "" },
 },
 ```
+
+`rules` match a window's app id (a glob: `*`, `?`, `[...]`). Each key is
+decided by the first matching rule that has it, so a catch-all `"*"` rule
+at the end fills in what earlier rules leave open. Dialogs and fixed-size
+windows keep floating over their parent whatever the rules say:
+
+| key | meaning |
+|---|---|
+| `app_id` | the app id it applies to (`"zen"`, `"org.kde.*"`) |
+| `frame` | `true`: a frame even around a window drawing its own decorations (Zen, other GTK apps); `false`: never one |
+| `float` | `true`: opens floating, centered, two thirds of its area; `false`: tiled (the default) |
+| `zone` | `"NAME"`: fills that zone of its screen instead of the windows area (as `zone NAME`) |
+| `output` | `"NAME"`: opens on that monitor instead of the one under the pointer |
+
+```jsonc
+"wm": {
+  "rules": [
+    { "app_id": "zen", "frame": true },
+    { "app_id": "mpv", "float": true },
+    { "app_id": "steam*", "output": "HDMI-A-1" },
+  ],
+},
+```
+
+The window manager's log (`~/.local/state/ctui-wm/wm/ctui.log`, with
+`-v`) names each new window's app id. A rule applies to windows opened
+after a reload.
 
 Where windows go: a new window fills its screen's zone marked
 `"windows": true` (on DP-1 here: the main zone, over the terminal), or

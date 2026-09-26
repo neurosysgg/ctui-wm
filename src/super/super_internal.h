@@ -147,10 +147,13 @@ typedef struct {
   unsigned menu_gen[CTUI_WM_HUB_MAX_CLIENTS]; /* the menu each popup shows */
   char menu_closed_key[512]; /* the menu the popup just closed, and when */
   long menu_closed_at;
-  /* the menu isn't at a click (a key opened it: the session menu):
-   * centered on menu_screen ("" = any), a quarter down */
+  /* the menu isn't at a click in a zone: 1 = a key opened it (the session
+   * menu), centered on menu_screen ("" = any), a quarter down; 2 = at
+   * menu_x/menu_y (logical px) on menu_screen (the window menu) */
   int menu_center;
   char menu_screen[64];
+  int menu_x, menu_y;
+  char winmenu_id[64]; /* the window the window menu is for */
   CTUI_WM_OSD osd;
   int osd_on;
   long osd_not_before; /* like popup_not_before, for the OSD */
@@ -551,6 +554,12 @@ void ctui_wm_super_lights_command(SUPER *sv, int client,
 /* {"cmd":"window","action":"menu","id","launcher"} + where: the tasks
  * row's app menu (New window, the desktop actions, Minimize, Close) */
 void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg);
+
+/* super_winmenu.c: {"cmd":"window-menu",...} from the WM: a right click
+ * on a title bar; {"cmd":"window","action":"do","do","id"?}: a key action
+ * on a window */
+void ctui_wm_super_window_menu(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+void ctui_wm_super_window_do(SUPER *sv, const CTUI_WM_JSON *msg);
 
 /* super_session.c: {"cmd":"session","action":"menu"|"lock"|"suspend"|
  * "logout"|"reboot"|"poweroff","output"?}: the session menu (a local menu,

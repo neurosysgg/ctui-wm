@@ -22,6 +22,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm restore` | stop every zone and start them again from the config, like at login: the way out of zones a reload keeps as they are (a terminal zone's tabs and shells go too) | you |
 | `ctui-wm session [lock\|suspend\|logout\|reboot\|poweroff]` | the session menu, or one of its items right away | you (a key binding; river: `super+shift+e`, `super+escape` locks) |
 | `ctui-wm layout [edit\|close\|save\|revert]` | the zone layout editor | you (a key binding; river: `super+shift+l`) |
+| `ctui-wm window ACTION` | a window action on the focused window (river) | you, scripts |
 | `ctui-wm ctl [--to=unix:SOCKET] [-v] COMMAND [ARG]` | drive a terminal zone | its key bindings; you |
 | `ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...` | run a command in its own scope, report a quick failure | the launcher; you |
 | `ctui-wm open [--print] FILE\|DIRECTORY\|URL` | open it in its default app | you; anything wanting xdg-open |
@@ -40,7 +41,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm shot-popup [-c CONFIG] [-v] FILE` | a screenshot's popup (the shot plugin) | internal |
 | `ctui-wm -h`, `ctui-wm --help` | print the usage | you |
 
-`ctl`, `run`, `open`, `docs`, `clipboard`, `launcher`, `session` and `layout` must come first on the command
+`ctl`, `run`, `open`, `docs`, `clipboard`, `launcher`, `session`, `layout` and `window` must come first on the command
 line and take only the options shown. The others take their options
 anywhere after the subcommand.
 

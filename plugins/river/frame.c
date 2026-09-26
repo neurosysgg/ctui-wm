@@ -581,6 +581,11 @@ static void ptr_button(void *d, struct wl_pointer *p, uint32_t serial,
   (void)p, (void)serial, (void)time;
   CTUI_WM_RWM_FRAMES *f = d;
   SURF_TAG *tag = f->over;
+  if (tag && !tag->ring && button == BTN_RIGHT && f->cb.menu &&
+      state == WL_POINTER_BUTTON_STATE_PRESSED) {
+    f->cb.menu(f->ctx, tag->frame->user, f->px, f->py);
+    return;
+  }
   if (!tag || button != BTN_LEFT) {
     return;
   }
@@ -737,4 +742,97 @@ int ctui_wm_rwm_frames_ready(const CTUI_WM_RWM_FRAMES *f) {
 
 int ctui_wm_rwm_frames_title_h(const CTUI_WM_RWM_FRAMES *f) {
   return f ? f->title_h : 0;
+}
+
+/* --- the sweep box --- */
+
+/* the tint, then the outline's top, bottom, left, right */
+#define SWEEP_PARTS 5
+
+struct CTUI_WM_RWM_SWEEP {
+  struct {
+    struct wl_surface *surface;
+    struct river_shell_surface_v1 *shell;
+    struct river_node_v1 *node;
+    struct wp_viewport *viewport;
+    struct wl_buffer *buffer;
+  } part[SWEEP_PARTS];
+  int line;
+};
+
+/* one channel of a premultiplied single-pixel buffer */
+static uint32_t pixel_channel(uint8_t c, double alpha) {
+  return (uint32_t)(c / 255.0 * alpha * UINT32_MAX);
+}
+
+CTUI_WM_RWM_SWEEP *ctui_wm_rwm_sweep_new(CTUI_WM_RWM_FRAMES *f,
+                                         struct river_window_manager_v1 *wm,
+                                         const uint8_t rgb[3], int line) {
+  if (!f || !f->compositor || !f->viewporter || !f->pixel) {
+    return NULL;
+  }
+  CTUI_WM_RWM_SWEEP *s = calloc(1, sizeof *s);
+  if (!s) {
+    return NULL;
+  }
+  s->line = line > 0 ? line : 2;
+  for (int i = 0; i < SWEEP_PARTS; i++) {
+    double a = i == 0 ? 0.18 : 1.0;
+    s->part[i].surface = wl_compositor_create_surface(f->compositor);
+    s->part[i].shell =
+        river_window_manager_v1_get_shell_surface(wm, s->part[i].surface);
+    s->part[i].node = river_shell_surface_v1_get_node(s->part[i].shell);
+    s->part[i].viewport =
+        wp_viewporter_get_viewport(f->viewporter, s->part[i].surface);
+    s->part[i].buffer =
+        wp_single_pixel_buffer_manager_v1_create_u32_rgba_buffer(
+            f->pixel, pixel_channel(rgb[0], a), pixel_channel(rgb[1], a),
+            pixel_channel(rgb[2], a), (uint32_t)(a * UINT32_MAX));
+    /* no input: the drag goes on under it */
+    struct wl_region *none = wl_compositor_create_region(f->compositor);
+    wl_surface_set_input_region(s->part[i].surface, none);
+    wl_region_destroy(none);
+    wl_surface_attach(s->part[i].surface, s->part[i].buffer, 0, 0);
+    wl_surface_damage_buffer(s->part[i].surface, 0, 0, 1, 1);
+  }
+  return s;
+}
+
+void ctui_wm_rwm_sweep_free(CTUI_WM_RWM_SWEEP *s) {
+  if (!s) {
+    return;
+  }
+  for (int i = 0; i < SWEEP_PARTS; i++) {
+    wp_viewport_destroy(s->part[i].viewport);
+    river_node_v1_destroy(s->part[i].node);
+    river_shell_surface_v1_destroy(s->part[i].shell);
+    wl_surface_destroy(s->part[i].surface);
+    wl_buffer_destroy(s->part[i].buffer);
+  }
+  free(s);
+}
+
+void ctui_wm_rwm_sweep_render(CTUI_WM_RWM_SWEEP *s, int x, int y, int w,
+                              int h) {
+  if (!s) {
+    return;
+  }
+  int l = s->line;
+  w = w > 1 ? w : 1;
+  h = h > 1 ? h : 1;
+  int box[SWEEP_PARTS][4] = {
+      {x, y, w, h},
+      {x, y, w, l},
+      {x, y + h - l, w, l},
+      {x, y, l, h},
+      {x + w - l, y, l, h},
+  };
+  for (int i = 0; i < SWEEP_PARTS; i++) {
+    river_node_v1_set_position(s->part[i].node, box[i][0], box[i][1]);
+    river_node_v1_place_top(s->part[i].node);
+    wp_viewport_set_destination(s->part[i].viewport,
+                                box[i][2] > 0 ? box[i][2] : 1,
+                                box[i][3] > 0 ? box[i][3] : 1);
+    wl_surface_commit(s->part[i].surface);
+  }
 }

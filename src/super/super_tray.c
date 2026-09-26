@@ -204,7 +204,14 @@ static void menu_launch(SUPER *sv) {
   lines += sv->cfg->popups.rows;
   char output[80], left[32], top[32], columns[32], nlines[32];
   snprintf(output, sizeof output, "output-name=%s", host->screen);
-  if (sv->menu_center) {
+  if (sv->menu_center == 2) {
+    int width = 260 < host->out_w ? 260 : host->out_w;
+    int x = sv->menu_x + width > host->out_w ? host->out_w - width
+                                              : sv->menu_x;
+    snprintf(left, sizeof left, "margin-left=%d", x > 0 ? x : 0);
+    snprintf(top, sizeof top, "margin-top=%d", sv->menu_y > 0 ? sv->menu_y : 0);
+    snprintf(columns, sizeof columns, "columns=%dpx", width);
+  } else if (sv->menu_center) {
     int width = host->out_w * 16 / 100;
     width = width > 260 ? width : 260;
     width = width < host->out_w ? width : host->out_w;

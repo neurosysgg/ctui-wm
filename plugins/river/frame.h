@@ -25,6 +25,9 @@ typedef struct {
                 int double_click);
   /* a button released where it was pressed */
   void (*click)(void *ctx, void *win, CTUI_WM_RWM_PART part);
+  /* a right press on the title bar, x/y from the bar's top left (logical
+   * px); NULL = none */
+  void (*menu)(void *ctx, void *win, double x, double y);
 } CTUI_WM_RWM_FRAME_CB;
 
 /* the font: kitty's (family, points) unless given; NULL if no font */
@@ -50,5 +53,19 @@ void ctui_wm_rwm_frame_free(CTUI_WM_RWM_FRAME *fr);
  * px wide, looking like bar (show 0: none) */
 void ctui_wm_rwm_frame_render(CTUI_WM_RWM_FRAME *fr, int show, int w, int h,
                               int border, const CTUI_WM_RWM_TITLEBAR *bar);
+
+/* The box a Super+middle drag sweeps (rwm.c): a tint with an outline in
+ * rgb, drawn as the WM's own shell surfaces. NULL without the viewporter
+ * and single-pixel buffers (the sweep still works, unseen) */
+typedef struct CTUI_WM_RWM_SWEEP CTUI_WM_RWM_SWEEP;
+struct river_window_manager_v1;
+
+CTUI_WM_RWM_SWEEP *ctui_wm_rwm_sweep_new(CTUI_WM_RWM_FRAMES *f,
+                                         struct river_window_manager_v1 *wm,
+                                         const uint8_t rgb[3], int line);
+void ctui_wm_rwm_sweep_free(CTUI_WM_RWM_SWEEP *s);
+/* in a render sequence: the box at x, y (layout px), on top */
+void ctui_wm_rwm_sweep_render(CTUI_WM_RWM_SWEEP *s, int x, int y, int w,
+                              int h);
 
 #endif
