@@ -328,6 +328,29 @@ What that shows:
   takes about 4 MB and 9 threads off each helper (headless widgets
   bench: 19.6 -> 16.0 MB). Nothing turns the helper off.
 
+### NVIDIA: a leak per frame
+
+On NVIDIA, every GL program drawing on Wayland through egl-wayland2
+(the default since driver 610) loses about 280 bytes of memory with
+each frame it presents, while explicit sync (`linux-drm-syncobj-v1`) is
+in use. It adds up for whatever redraws a lot: the shared widget kitty
+with two visualizers at 30 fps each had grown from 182 to 537 MB (322 MB
+of heap) after 12.5 hours, about 1 MB a minute while music plays. The
+content doesn't matter (text redraws leak the same as images), and
+neither egl-wayland 1.1.22 nor Mesa leaks. It was measured in a headless
+sway at 60 frames a second (driver 615.71.09, egl-wayland2 1.0.2; the
+same rate per frame as [NVIDIA's forum report][nvleak] on 610.43.02).
+
+`__NV_DISABLE_EXPLICIT_SYNC=1` stops it (implicit sync, as before
+explicit sync existed). ctui-wm sets it for the kitties it starts, and
+for their children; `contrib/ctui-wm-start` passes it on. For browsers
+and other GL apps, set it for the whole session: in
+`~/.config/environment.d/` for the systemd user services, and where
+your compositor gets its environment (`~/.zprofile` for river from a
+login shell). Drop it once NVIDIA fixes the leak.
+
+[nvleak]: https://forums.developer.nvidia.com/t/host-memory-leak-in-wayland-explicit-sync-present-path-eglgears-wayland-repro-rtx-5080-610-43-02/371770
+
 ### Idle CPU by config
 
 Your config with pieces swapped out, river, one run each (20 s):

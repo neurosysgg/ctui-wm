@@ -1632,6 +1632,18 @@ session 45 swept the open points (see "Session 45: open-points sweep").
 
 ### Session history (newest first)
 
+Session 52 (2026-09-26): HOST.md stage 5's kitty tuning: nothing to
+win (the VM kittys' anonymous memory is allocator heaps, ±15 MB from
+boot to boot; HOST.md "kitty tuning"); `tools/vmhost/run` got
+`--config` (fw_cfg) and `--anon`. On the way: the live widget kitty at
+537 MB after 12.5 h was NVIDIA's egl-wayland2 leaking ~280 bytes per
+presented frame under explicit sync (docs/resources.md "NVIDIA: a leak
+per frame"); the supervisor sets `__NV_DISABLE_EXPLICIT_SYNC=1` for its
+kitties, `ctui-wm-start` passes it on, the user's environment.d and
+.zprofile set it session-wide (from the next login). Tests 1397/0.
+Next, separately: the leak's root cause (heaptrack, egl-wayland2 from
+source, headless sway).
+
 Session 51 (2026-09-26): the lean-VM-host study (the user's
 `minimal-hypervisor-vm.md`, planned and run in one go): `HOST.md` (plan,
 method, results, what to trim next), `tools/vmhost/` (rootless image

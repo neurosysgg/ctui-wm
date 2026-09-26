@@ -600,6 +600,14 @@ int ctui_wm_super_plan_hosts(const SUPER *sv, CHILD *children, int n,
 static const char *const GO_ENV[][2] = {{"GOGC", "20"}, {"GOMAXPROCS", "1"}};
 #define GO_ENV_N (int)(sizeof GO_ENV / sizeof *GO_ENV)
 
+/* NVIDIA's egl-wayland2 (1.0.2, driver 615) leaks host memory on every
+ * present while explicit sync is on: ~1 MB/min for a kitty drawing 60
+ * frames/s (the shared widget kitty with two visualizers: 322 MB of heap
+ * after 12 h), none with implicit sync. Kept for the kitty's children, whose
+ * GL apps leak the same way; a user's own setting is left alone. Other
+ * drivers ignore it. */
+static const char *const NV_ENV[2] = {"__NV_DISABLE_EXPLICIT_SYNC", "1"};
+
 /* a kitten panel's argv with the -o pairs removing GO_ENV from its
  * children right after `kitten panel` */
 static void go_env_argv(const ARGV *a, const char **out, char opts[][32]) {
@@ -640,6 +648,9 @@ static pid_t spawn_in(const char *dir, ARGV *a) {
     }
     for (int i = 0; kitty && i < GO_ENV_N; i++) {
       setenv(GO_ENV[i][0], GO_ENV[i][1], 0);
+    }
+    if (kitty) {
+      setenv(NV_ENV[0], NV_ENV[1], 0);
     }
     execvp(kitty ? argv[0] : a->argv[0], kitty ? (char **)argv : a->argv);
     _exit(127);
