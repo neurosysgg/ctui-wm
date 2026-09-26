@@ -3,6 +3,8 @@
 
 #include "lockauth.h"
 
+#include "libc.h"
+
 #include "ctui.h"
 
 #include <errno.h>
@@ -99,9 +101,9 @@ static void child(int fd, pid_t parent, const char *service,
                   CTUI_WM_LOCKAUTH_CHECK check) {
   /* nothing inherited but stdio and our socket (a ready fd, the log) */
   if (fd > 3) {
-    close_range(3, (unsigned)fd - 1, 0);
+    ctui_wm_close_range(3, (unsigned)fd - 1, 0);
   }
-  close_range((unsigned)fd + 1, ~0U, 0);
+  ctui_wm_close_range((unsigned)fd + 1, ~0U, 0);
   prctl(PR_SET_DUMPABLE, 0);
   prctl(PR_SET_PDEATHSIG, SIGTERM);
   if (getppid() != parent) {

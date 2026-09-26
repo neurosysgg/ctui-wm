@@ -5,6 +5,7 @@
 
 #include "super/super_internal.h"
 
+#include "libc.h"
 #include "zone.h"
 
 #include <errno.h>
@@ -420,7 +421,7 @@ static int reexec(SUPER *sv) {
   ctui_wm_super_handoff_fds(sv, keep, CTUI_WM_MAX_SHARED + 1, &nkeep);
   /* nothing else of ours may leak into the new image (helper pipes would
    * keep their children alive forever) */
-  close_range(3, ~0U, CLOSE_RANGE_CLOEXEC);
+  ctui_wm_close_range(3, ~0U, CLOSE_RANGE_CLOEXEC);
   for (int i = 0; i < nkeep; i++) {
     fcntl(keep[i], F_SETFD, 0);
   }

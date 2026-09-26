@@ -3,9 +3,10 @@
 
 #include "widgets/tabstrip.h"
 
+#include "libc.h"
+
 #include <errno.h>
 #include <fcntl.h>
-#include <malloc.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -164,7 +165,7 @@ static int reload(CTUI_WM_TABSTRIP *ts) {
   int rc = ctui_wm_mux_load(&ts->mux, &ts->kitty);
   /* the parsed `ls` was thousands of small allocations; hand the pages
    * back instead of every strip idling at the size of its biggest ls */
-  malloc_trim(0);
+  ctui_wm_malloc_trim();
   return rc;
 }
 

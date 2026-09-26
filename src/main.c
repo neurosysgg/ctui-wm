@@ -11,6 +11,7 @@
 #include "launcher/run.h"
 #include "super/super.h"
 #include "shot.h"
+#include "libc.h"
 #include "zone.h"
 
 #include "ctui.h"
@@ -546,7 +547,7 @@ int main(int argc, char **argv) {
     signal(SIGUSR2, SIG_IGN);
     /* nothing but the pty may cross (a hub socket would stay a dead client
      * in the supervisor, once per upgrade) */
-    close_range(3, ~0U, CLOSE_RANGE_CLOEXEC);
+    ctui_wm_close_range(3, ~0U, CLOSE_RANGE_CLOEXEC);
     execv(self_exe, argv);
     fprintf(stderr, "ctui-wm: re-exec %s failed\n", self_exe);
   }

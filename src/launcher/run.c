@@ -3,6 +3,8 @@
 
 #include "launcher/run.h"
 
+#include "libc.h"
+
 #include "bus.h"
 
 #include <errno.h>
@@ -41,7 +43,7 @@ int ctui_wm_run_failed(int status, long lived_ms, const char *name,
            strlen(name) > 80 ? "\xe2\x80\xa6" : ""); /* … */
   char why[64];
   if (crashed) {
-    snprintf(why, sizeof why, "crashed (%s)", sigabbrev_np(sig));
+    snprintf(why, sizeof why, "crashed (%s)", ctui_wm_signame(sig));
   } else if (code == 127 && !*last) {
     snprintf(why, sizeof why, "command not found");
   } else {
