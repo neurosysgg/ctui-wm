@@ -40,15 +40,32 @@ CTUI_WM_TABSTRIP ctui_wm_tabstrip_make(void) {
 
 /* --- rendering --- */
 
+/* n, lowered to at most max bytes of s without splitting a UTF-8
+ * sequence: zero-width codepoints (combining marks, ZWJ, ...) cost no
+ * columns, so a column prefix of a title any program can set (OSC 2)
+ * isn't bounded in bytes */
+static size_t clamp_bytes(const char *s, size_t n, size_t max) {
+  if (n <= max) {
+    return n;
+  }
+  n = max;
+  while (n > 0 && ((unsigned char)s[n] & 0xC0) == 0x80) {
+    n--;
+  }
+  return n;
+}
+
 static int label_for(const CTUI_WM_MUX_TAB *t, int index, char *out,
                      size_t cap) {
   char title[CTUI_WM_TABSTRIP_TITLE_COLS * 4 + 1];
   size_t n = ctui_utf8_prefix(t->title, CTUI_WM_TABSTRIP_TITLE_COLS, NULL);
   if (t->title[n]) {
     n = ctui_utf8_prefix(t->title, CTUI_WM_TABSTRIP_TITLE_COLS - 1, NULL);
+    n = clamp_bytes(t->title, n, sizeof title - 4);
     memcpy(title, t->title, n);
     memcpy(title + n, "\xe2\x80\xa6", 4); /* … */
   } else {
+    n = clamp_bytes(t->title, n, sizeof title - 1);
     memcpy(title, t->title, n);
     title[n] = '\0';
   }

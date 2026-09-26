@@ -7,6 +7,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 /* two tabs, tab 2 visible. Tab 1's active window is its strip (someone
@@ -124,6 +125,23 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 1, " 2 ~/Projects  + ") &&
                        ts.hit_count == 3 && ts.hits[2].row == 1,
                    "with room, the \"+\" follows the last tab");
+
+  /* a title of zero-width codepoints: 24 columns are far more than the
+   * label's bytes (any program in the tab sets its title, OSC 2) */
+  char *zw = malloc(1 + 300 * 2 + 1);
+  size_t zn = 0;
+  zw[zn++] = 'a';
+  for (int i = 0; i < 300; i++) {
+    zw[zn++] = '\xcc'; /* U+0301 combining acute accent */
+    zw[zn++] = '\x81';
+  }
+  zw[zn] = '\0';
+  free(t1->title);
+  t1->title = zw;
+  ctui_test_resize(&app, screen, 1, 40);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, " 1 a") &&
+                       ctui_test_row_contains(screen, 0, "2 ~/Projects"),
+                   "a zero-width-heavy title is cut in bytes too");
 
   ctui_app_free(&app);
   ctui_screen_free(screen);
