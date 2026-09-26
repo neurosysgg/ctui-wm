@@ -2,10 +2,14 @@
 # /etc/pam.d/greetd: the package's stack plus plasmalogin's kwallet lines,
 # so ksecretd opens the wallet with the login password (git push via gh;
 # river's init runs pam_kwallet_init). `contrib/greetd/setup` installs it.
+# force_run: pam_kwallet5 only acts in a "graphical" session and greetd's
+# session type isn't set yet when PAM opens it ("not a graphical session,
+# skipping"); the greeter's own session has no password to use, so it's a
+# no-op there.
 auth       required     pam_securetty.so
 auth       requisite    pam_nologin.so
 auth       include      system-local-login
 -auth      optional     pam_kwallet5.so
 account    include      system-local-login
 session    include      system-local-login
--session   optional     pam_kwallet5.so         auto_start
+-session   optional     pam_kwallet5.so         auto_start force_run

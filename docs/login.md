@@ -13,7 +13,9 @@ The files are in `contrib/greetd/`:
 - `pam-greetd`: `/etc/pam.d/greetd`, the package's stack plus
   plasmalogin's `pam_kwallet5` lines, so the wallet opens at login
   (`gh`'s token for `git push`; `~/.config/river/init` runs
-  `pam_kwallet_init`).
+  `pam_kwallet_init`). They need `force_run`: greetd's session isn't
+  marked graphical yet when PAM opens it, and pam_kwallet5 skips it
+  otherwise.
 - `ctui-wm-login-shell`: `/usr/local/bin/`, runs a session through the
   login shell.
 - `setup`: does the steps below (run as root).
