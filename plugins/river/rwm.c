@@ -34,6 +34,7 @@
 #define LAYER_ON_DEMAND 2
 #define SWEEP_MIN 32         /* px: a smaller sweep is a slip, not a box */
 #define SWEEP_WAIT_MS 10000 /* how long a swept box waits for its window */
+#define CLICK_SLOP 4         /* px a Super+right click may move, not a drag */
 
 typedef struct RWM RWM;
 
@@ -112,8 +113,10 @@ typedef struct {
   int armed; /* a tap key is down and nothing else was pressed */
 } BIND;
 
-/* OP_SWEEP: Super+middle drag, a box for a new window */
-typedef enum { OP_NONE, OP_MOVE, OP_RESIZE, OP_SWEEP } OP;
+/* OP_SWEEP: Super+middle drag, a box for a new window. OP_CLICK: a
+ * Super+right press, the pointer held: a resize once it moves, the window
+ * menu if it's let go first */
+typedef enum { OP_NONE, OP_MOVE, OP_RESIZE, OP_SWEEP, OP_CLICK } OP;
 
 struct SEAT {
   RWM *rwm;
@@ -137,7 +140,7 @@ struct SEAT {
   CTUI_WM_RWM_BOX op_start;
   int op_dx, op_dy, op_release;
   uint32_t op_edges;
-  int sweep_x, sweep_y; /* where OP_SWEEP started */
+  int sweep_x, sweep_y; /* where OP_SWEEP or OP_CLICK started */
   CTUI_WM_RWM_SWEEP *sweep;
   /* Alt+Tab: the windows being switched through (most recent first), the
    * selected one, the modifiers whose release ends it and an Esc binding
@@ -1059,11 +1062,9 @@ static void win_requests(RWM *r, WIN *w) {
 
 /* --- seats --- */
 
-static void op_start(SEAT *s, WIN *w, OP op, uint32_t edges) {
+/* w moved or resized from here on (a tiled one floats where it is) */
+static void op_take(SEAT *s, WIN *w, OP op, uint32_t edges) {
   RWM *r = s->rwm;
-  if (!w || s->op != OP_NONE || w->mode == MODE_FULLSCREEN) {
-    return;
-  }
   if (w->mode == MODE_TILE) {
     /* leaves the tiling where it is, at its current size */
     w->box = (CTUI_WM_RWM_BOX){w->placed_x, w->placed_y, w->w, w->h};
@@ -1080,6 +1081,25 @@ static void op_start(SEAT *s, WIN *w, OP op, uint32_t edges) {
     w->resize_edges = edges;
     w->resize_from = w->box;
   }
+}
+
+static void op_start(SEAT *s, WIN *w, OP op, uint32_t edges) {
+  if (!w || s->op != OP_NONE || w->mode == MODE_FULLSCREEN) {
+    return;
+  }
+  op_take(s, w, op, edges);
+  river_seat_v1_op_start_pointer(s->obj);
+}
+
+/* a Super+right press on w: nothing changes until the pointer moves */
+static void click_start(SEAT *s, WIN *w) {
+  if (!w || s->op != OP_NONE) {
+    return;
+  }
+  s->op = OP_CLICK;
+  s->op_win = w;
+  s->sweep_x = s->px, s->sweep_y = s->py;
+  s->op_dx = s->op_dy = s->op_release = 0;
   river_seat_v1_op_start_pointer(s->obj);
 }
 
@@ -1112,9 +1132,33 @@ static void sweep_end(SEAT *s) {
   spawn(r, r->rules.sweep);
 }
 
+static void win_menu(RWM *r, WIN *w, int x, int y);
+
 static void op_manage(SEAT *s) {
   if (s->op == OP_NONE) {
     return;
+  }
+  if (s->op == OP_CLICK) {
+    WIN *w = s->op_win;
+    if (s->op_release) {
+      river_seat_v1_op_end(s->obj);
+      s->op = OP_NONE;
+      s->op_win = NULL;
+      s->op_release = 0;
+      win_menu(s->rwm, w, s->sweep_x, s->sweep_y);
+      return;
+    }
+    if (abs(s->op_dx) < CLICK_SLOP && abs(s->op_dy) < CLICK_SLOP) {
+      return;
+    }
+    if (w->mode == MODE_FULLSCREEN) {
+      return; /* no resizing it; letting go still opens the menu */
+    }
+    /* a drag after all: the resize, from where the press was */
+    int dx = s->op_dx, dy = s->op_dy;
+    op_take(s, w, OP_RESIZE,
+            RIVER_WINDOW_V1_EDGES_BOTTOM | RIVER_WINDOW_V1_EDGES_RIGHT);
+    s->op_dx = dx, s->op_dy = dy;
   }
   if (s->op == OP_SWEEP) {
     if (s->op_release) {
@@ -1647,6 +1691,19 @@ static void seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
   case CTUI_WM_RWM_SWITCH_PREV:
     switch_key(s, k, k->action == CTUI_WM_RWM_SWITCH ? 1 : -1);
     break;
+  case CTUI_WM_RWM_WINDOW_MENU:
+    if (f && f->out) {
+      /* at the pointer while it's on the window (its frame too), else
+       * over the window's middle */
+      int top, side;
+      win_extents(r, f, &top, &side);
+      CTUI_WM_RWM_BOX b = {f->placed_x - side, f->placed_y - top,
+                           f->w + 2 * side, f->h + top + side};
+      int in = s->px >= b.x && s->px < b.x + b.w && s->py >= b.y &&
+               s->py < b.y + b.h;
+      win_menu(r, f, in ? s->px : b.x + b.w / 2, in ? s->py : b.y + b.h / 2);
+    }
+    break;
   }
 }
 
@@ -1708,8 +1765,7 @@ static void seat_manage(RWM *r, SEAT *s) {
     op_start(s, s->hovered, OP_MOVE, 0);
   }
   if (s->resize_pressed) {
-    op_start(s, s->hovered, OP_RESIZE,
-             RIVER_WINDOW_V1_EDGES_BOTTOM | RIVER_WINDOW_V1_EDGES_RIGHT);
+    click_start(s, s->hovered);
   }
   if (s->sweep_pressed) {
     sweep_start(s);
@@ -1820,23 +1876,11 @@ static void win_frame_input(RWM *r, WIN *w, SEAT *seat) {
   if (press != CTUI_WM_RWM_PART_NONE || resize) {
     seat->interacted = w; /* focused and raised in seat_manage */
   }
-  if (w->frame_menu && w->ident && w->out) {
-    /* the supervisor shows it, at the pointer on the window's output */
+  if (w->frame_menu) {
     int top, side;
     win_extents(r, w, &top, &side);
-    int x = w->placed_x - side + (int)w->menu_x - w->out->box.x;
-    int y = w->placed_y - top + (int)w->menu_y - w->out->box.y;
-    CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b, "{\"cmd\":\"window-menu\",\"id\":");
-    ctui_wm_json_quote(&b, w->ident);
-    ctui_wm_buf_printf(&b, ",\"output\":");
-    ctui_wm_json_quote(&b, w->out->name);
-    ctui_wm_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"fullscreen\":%s,"
-                           "\"floating\":%s}",
-                       x, y, w->mode == MODE_FULLSCREEN ? "true" : "false",
-                       w->mode == MODE_FLOAT ? "true" : "false");
-    hub_send(r, b.s);
-    free(b.s);
+    win_menu(r, w, w->placed_x - side + (int)w->menu_x,
+             w->placed_y - top + (int)w->menu_y);
   }
   w->frame_menu = 0;
   if (press == CTUI_WM_RWM_PART_TITLE && w->frame_double) {
@@ -1866,6 +1910,26 @@ static void win_frame_input(RWM *r, WIN *w, SEAT *seat) {
   default:
     break;
   }
+}
+
+/* the window menu: the supervisor shows it at x/y (the layout's
+ * coordinates) on the window's output */
+static void win_menu(RWM *r, WIN *w, int x, int y) {
+  if (!w || !w->ident || !w->out || w->closed) {
+    return;
+  }
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_printf(&b, "{\"cmd\":\"window-menu\",\"id\":");
+  ctui_wm_json_quote(&b, w->ident);
+  ctui_wm_buf_printf(&b, ",\"output\":");
+  ctui_wm_json_quote(&b, w->out->name);
+  ctui_wm_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"fullscreen\":%s,"
+                         "\"floating\":%s}",
+                     x - w->out->box.x, y - w->out->box.y,
+                     w->mode == MODE_FULLSCREEN ? "true" : "false",
+                     w->mode == MODE_FLOAT ? "true" : "false");
+  hub_send(r, b.s);
+  free(b.s);
 }
 
 /* the frames' callbacks: remembered for the next manage */

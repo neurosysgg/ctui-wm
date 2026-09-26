@@ -39,6 +39,8 @@ typedef enum {
   CTUI_WM_RWM_LOCK,       /* the lock screen */
   CTUI_WM_RWM_MEDIA,      /* "media ACTION": play-pause, next, ... on the
                              current MPRIS player (the hub's "media") */
+  CTUI_WM_RWM_WINDOW_MENU, /* the focused window's menu (as a right click
+                              on its title bar) */
 } CTUI_WM_RWM_ACTION;
 
 typedef struct {

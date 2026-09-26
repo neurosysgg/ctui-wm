@@ -82,7 +82,9 @@ What it does (a prototype; settings in [config](config.md#wm)):
 - Dialogs and fixed-size windows float, centered over their parent.
   Fullscreen, maximize and minimize requests are honoured. Super+drag
   moves a window, Super+right-drag resizes it; both make it float, and
-  `maximize` (Super+M) puts it back. Super+middle-drag sweeps a box and
+  `maximize` (Super+M) puts it back. Super+right-click (no drag) opens
+  the window menu on any window, framed or not, as does Alt+F3 on the
+  focused one. Super+middle-drag sweeps a box and
   opens a kitty in it, as in Plan 9's rio.
 - Keys are its own, no compositor config: Super tapped alone opens the
   launcher, Super+V the clipboard, and the rest in the `"wm"` section.

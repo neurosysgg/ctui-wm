@@ -1524,7 +1524,9 @@ self-contained TUI apps for the basics.
   accel_profile, accel_speed, dwt, ...}}` at start and on reload, so
   `XKB_DEFAULT_*` in `~/.zprofile` becomes a fallback. The settings
   input page writes these keys.
-- *Window menu for every window*: today it only opens from a frame's
+- **Done (session 55)** *Window menu for every window* (`window-menu`
+  action on alt+f3, KDE's key, since super+m is maximize; Super+right
+  click without a drag): today it only opens from a frame's
   title bar. Add a key (`window-menu`, default super+m?) and
   super+right-click anywhere on a window, both at the pointer or the
   window's centre.
@@ -1775,8 +1777,7 @@ built-in apps; see "Phase 12: a full desktop in TUI".
   nobody to repair it (restart the zone). The rest done session 46.
 - River WM leftovers: frames for X11 apps that ask for decorations but
   draw none; only the first seat
-  follows hub focus; the window menu can't reach a window without a
-  frame (CSD apps without a rule: `ctui-wm window` / keys instead).
+  follows hub focus.
 - egl-wayland2: the fork (`contrib/nvidia/egl-wayland2/`) stays until
   a repo release carries PR #56; a release without it replaces the fork
   on `-Syu` and brings the leak back (then `__NV_DISABLE_EXPLICIT_SYNC=1`
@@ -1810,8 +1811,20 @@ announce virtual devices): clients get `de,us` + `caps:escape` and
 with no repeat. **Not verified**: the libinput side and `scroll_factor`
 (needs real devices: the live session after `make install` + reload).
 docs/config.md "Keyboard, mouse, touchpad". Tests 1420/0. Uncommitted,
-not installed. The user's config sets nothing yet (`XKB_DEFAULT_LAYOUT=de`
-from `~/.zprofile` still applies).
+not installed. Committed 9670b7e; the user's config got
+`"keyboard": {"layout": "de", "repeat_rate": 40, "repeat_delay": 250}`
+and `"pointer": {"accel_profile": "flat"}` (the user tries it later).
+Then the window menu on any window: a `window-menu` action (default
+alt+f3) opens it for the focused window, at the pointer when it's on
+the window, else over its middle; Super+right press is now `OP_CLICK`:
+the pointer op starts at once but the window stays as it is until the
+drag passes 4 px (then the resize, from the press, tiled windows
+floating as before), a release before that opens the menu there (also
+on fullscreen windows). One `win_menu()` sends the hub message for the
+title bar too. Verified in a headless river with a fake hub socket
+(scratch virtual-pointer tool + wtype for Super/Alt): click -> menu at
+the click point, window still tiled; drag -200,-100 -> 1080x620 float,
+no menu; alt+f3 at the pointer / at the middle; fullscreen click.
 
 Session 54 (2026-09-26): the user installed the fork's package
 (`egl-wayland2 1.0.2.r16.g37fbaa5-1`) and relogged; river and both

@@ -214,6 +214,8 @@ char *ctui_wm_rwm_input_keymap(const CTUI_WM_RWM_INPUT *in) {
   if (!ctx) {
     return NULL;
   }
+  /* a keymap that doesn't compile is reported by the caller */
+  xkb_context_set_log_level(ctx, XKB_LOG_LEVEL_CRITICAL);
   /* NULL names take XKB_DEFAULT_* from the environment */
   struct xkb_rule_names names = {in->rules, in->model, in->layout,
                                  in->variant, in->options};

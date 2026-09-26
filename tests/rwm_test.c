@@ -104,6 +104,9 @@ static void test_actions(void) {
                        strcmp(k.arg, "play-pause") == 0 &&
                        ctui_wm_rwm_action_parse("media previous", &k) == 0,
                    "media takes an MPRIS action");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_action_parse("window-menu", &k) == 0 &&
+                       k.action == CTUI_WM_RWM_WINDOW_MENU && !k.arg,
+                   "window-menu takes nothing");
   CTUI_TEST_ASSERT(ctui_wm_rwm_action_parse("media", &k) != 0 &&
                        ctui_wm_rwm_action_parse("media skip", &k) != 0,
                    "but only one the hub's media command knows");
@@ -137,6 +140,9 @@ static void test_rules(void) {
   k = find_key(&r, CTUI_WM_RWM_SUPER | CTUI_WM_RWM_SHIFT, XKB_KEY_e);
   CTUI_TEST_ASSERT(k && k->action == CTUI_WM_RWM_SESSION,
                    "super+shift+e the session menu, not straight out");
+  k = find_key(&r, CTUI_WM_RWM_ALT, XKB_KEY_F3);
+  CTUI_TEST_ASSERT(k && k->action == CTUI_WM_RWM_WINDOW_MENU,
+                   "alt+f3 the focused window's menu");
   k = find_key(&r, CTUI_WM_RWM_SUPER, XKB_KEY_Escape);
   CTUI_TEST_ASSERT(k && k->action == CTUI_WM_RWM_LOCK, "super+escape locks");
   k = find_key(&r, 0, XKB_KEY_XF86AudioPlay);

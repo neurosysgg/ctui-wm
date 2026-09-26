@@ -28,6 +28,7 @@ static const struct {
     {"super+escape", "lock"},
     {"super+shift+l", "layout"},
     {"super+shift+s", "screenshot"},
+    {"alt+f3", "window-menu"},
     {"XF86AudioRaiseVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ +5%"},
     {"XF86AudioLowerVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ -5%"},
     {"XF86AudioMute", "spawn pactl set-sink-mute @DEFAULT_SINK@ toggle"},
@@ -72,6 +73,7 @@ static const struct {
     {"switch", CTUI_WM_RWM_SWITCH, 0},
     {"switch-prev", CTUI_WM_RWM_SWITCH_PREV, 0},
     {"media", CTUI_WM_RWM_MEDIA, 1},
+    {"window-menu", CTUI_WM_RWM_WINDOW_MENU, 0},
 };
 
 /* what "media ACTION" takes: the MPRIS calls the hub's "media" command
