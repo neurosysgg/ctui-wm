@@ -6,6 +6,7 @@
 #include "config.h"
 #include "ctui.h"
 
+#include <dirent.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -95,13 +96,25 @@ static void usage(FILE *f) {
              "[PAGE]\n");
 }
 
+static int md_page(const struct dirent *e) {
+  size_t n = strlen(e->d_name);
+  return n > 3 && strcmp(e->d_name + n - 3, ".md") == 0;
+}
+
 /* the pages there are, for a PAGE that isn't one */
 static void list_pages(const char *dir) {
-  char cmd[PATH_MAX + 64];
-  snprintf(cmd, sizeof cmd, "ls '%s' | sed -n 's/\\.md$//p' >&2", dir);
-  if (system(cmd) != 0) {
+  struct dirent **pages;
+  int n = scandir(dir, &pages, md_page, alphasort);
+  if (n < 0) {
     fprintf(stderr, "(can't list %s)\n", dir);
+    return;
   }
+  for (int i = 0; i < n; i++) {
+    fprintf(stderr, "%.*s\n", (int)strlen(pages[i]->d_name) - 3,
+            pages[i]->d_name);
+    free(pages[i]);
+  }
+  free(pages);
 }
 
 int ctui_wm_docs_main(int argc, char **argv) {
