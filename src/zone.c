@@ -29,6 +29,7 @@
 
 #include "hub.h"
 #include "hubconn.h"
+#include "kittyctl.h"
 #include "layout.h"
 #include "compositor/outputs.h"
 #include "plugin.h"
@@ -990,27 +991,26 @@ CTUI_WIDGET *ctui_wm_build(const CTUI_WM_JSON *content, char *err,
 /* --- a screen's backdrop (widgets/backdrop.h) --- */
 
 /* the kitty's color8 (bright black), for the border lines: -1 if it can't
- * be asked */
+ * be asked. get-colors answers with `kitten @ get-colors`'s text, one
+ * "name #rrggbb" per line. */
 static int kitty_color8(unsigned char rgb[3]) {
-  const char *sock = getenv("KITTY_LISTEN_ON");
-  if (!sock || !*sock) {
+  CTUI_WM_KITTY k;
+  CTUI_WM_JSON *data = NULL;
+  if (ctui_wm_kitty_from_env(&k) != 0 ||
+      ctui_wm_kitty_call(&k, "get-colors", NULL, &data) != 0) {
     return -1;
   }
-  char cmd[4200];
-  snprintf(cmd, sizeof cmd, "kitten @ --to '%s' get-colors 2>/dev/null",
-           sock);
-  FILE *p = popen(cmd, "r");
-  if (!p) {
-    return -1;
-  }
-  char line[256], hex[16];
   int found = -1;
-  while (fgets(line, sizeof line, p)) {
-    if (found != 0 && sscanf(line, "color8 %15s", hex) == 1) {
+  const char *text = ctui_wm_json_str(data, "");
+  for (const char *line = text; found != 0 && *line;) {
+    char hex[16];
+    if (sscanf(line, "color8 %15s", hex) == 1) {
       found = ctui_wm_backdrop_parse_rgb(hex, rgb);
     }
+    const char *nl = strchr(line, '\n');
+    line = nl ? nl + 1 : line + strlen(line);
   }
-  pclose(p);
+  ctui_wm_json_free(data);
   return found;
 }
 
