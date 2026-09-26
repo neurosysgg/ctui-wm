@@ -27,6 +27,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...` | run a command in its own scope, report a quick failure | the launcher; you |
 | `ctui-wm open [--print] FILE\|DIRECTORY\|URL` | open it in its default app | you; anything wanting xdg-open |
 | `ctui-wm docs [-c CONFIG] [--viewer=CMD] [--path] [PAGE]` | read this manual | you; the launcher's "ctui-wm manual" |
+| `ctui-wm outputs` | the monitors, their modes, and the `"outputs"` lines that keep them as they are | you |
 | `ctui-wm popup [-c CONFIG] [-v]` | notification popups | internal |
 | `ctui-wm osd [-c CONFIG] [-v]` | the OSD | internal |
 | `ctui-wm menu [-c CONFIG] [-v]` | a tray item's menu | internal |
@@ -41,7 +42,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm shot-popup [-c CONFIG] [-v] FILE` | a screenshot's popup (the shot plugin) | internal |
 | `ctui-wm -h`, `ctui-wm --help` | print the usage | you |
 
-`ctl`, `run`, `open`, `docs`, `clipboard`, `launcher`, `session`, `layout` and `window` must come first on the command
+`ctl`, `run`, `open`, `docs`, `outputs`, `clipboard`, `launcher`, `session`, `layout` and `window` must come first on the command
 line and take only the options shown. The others take their options
 anywhere after the subcommand.
 
@@ -354,6 +355,26 @@ The manual is looked for in `$CTUI_WM_DOCS_DIR`, then
 In the launcher, "ctui-wm manual" (installed as
 `~/.local/share/applications/ctui-wm-docs.desktop`, a terminal app) opens
 it in a new tab of the terminal zone.
+
+## outputs
+
+```sh
+ctui-wm outputs
+```
+
+Lists the monitors as the compositor's wlr-output-management shows them
+(river, sway, labwc, ...; KWin has its own): each one's name and
+description, the [`"outputs"`](config.md#outputs) line that would keep
+it as it is now, then every mode it offers (`preferred`: the monitor's
+own, `current`: the one it's in). It changes nothing; to change them,
+edit `"outputs"` (or use ctui-settings' Displays page) and reload.
+
+```
+DP-1  Lenovo Group Limited G27qc-30 URB6H7N3 (DP-1)
+  "DP-1": { "mode": "2560x1440@119.998", "x": 0, "y": 50, "scale": 1 },
+    2560x1440@59.951       preferred
+    2560x1440@119.998      current
+```
 
 ## lock
 

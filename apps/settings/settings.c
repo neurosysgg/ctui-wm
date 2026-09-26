@@ -245,6 +245,10 @@ const CTUI_WM_SETTINGS_PAGE ctui_wm_settings_pages[] = {
          "Every pointer, touchpads too unless set there.", POINTER),
     PAGE("Devices", "Touchpad", "Touchpads, over the pointer settings.",
          TOUCHPAD),
+    LIST("Devices", "Displays",
+         "The monitors: mode, scale, position, rotation. Tried first, kept "
+         "only once you say so.",
+         CTUI_WM_SET_DISPLAYS),
     PAGE("Desktop", "Window manager",
          "Windows under river: frames, borders, gaps.", WM_PAGE),
     PAGE("Desktop", "Services",

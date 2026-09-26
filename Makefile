@@ -62,7 +62,8 @@ endif
 # Wayland protocol glue, generated: the clipboard's ext-data-control-v1,
 # the outputs' xdg-output, idle's ext-idle-notify, and (not in
 # wayland-protocols: vendored in protocols/) the wlroots window list's
-# wlr-foreign-toplevel-management and idle's wlr-output-power-management;
+# wlr-foreign-toplevel-management, idle's wlr-output-power-management and
+# the monitors' wlr-output-management;
 # for the lock plugin, ext-session-lock, xdg-shell (its preview),
 # fractional-scale and viewporter
 WL_PROTOCOLS = $(shell pkg-config --variable=pkgdatadir wayland-protocols)
@@ -70,7 +71,8 @@ WL_XML = $(WL_PROTOCOLS)/staging/ext-data-control/ext-data-control-v1.xml \
 	$(WL_PROTOCOLS)/unstable/xdg-output/xdg-output-unstable-v1.xml \
 	$(WL_PROTOCOLS)/staging/ext-idle-notify/ext-idle-notify-v1.xml \
 	protocols/wlr-foreign-toplevel-management-unstable-v1.xml \
-	protocols/wlr-output-power-management-unstable-v1.xml
+	protocols/wlr-output-power-management-unstable-v1.xml \
+	protocols/wlr-output-management-unstable-v1.xml
 LOCK_XML = $(WL_PROTOCOLS)/staging/ext-session-lock/ext-session-lock-v1.xml \
 	$(WL_PROTOCOLS)/stable/xdg-shell/xdg-shell.xml \
 	$(WL_PROTOCOLS)/staging/fractional-scale/fractional-scale-v1.xml \
@@ -117,10 +119,12 @@ APP_LIB = $(wildcard src/app/*.c) src/json.c src/jsonedit.c src/config.c src/hub
 # ctui-files: the clipboard (copying and pasting files)
 APP_EXTRA_files = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c
 APP_LIBS_files = -lwayland-client
-# ctui-settings: the window manager's own check of "wm" before a save
-APP_EXTRA_settings = plugins/river/rules.c plugins/river/inputconf.c
+# ctui-settings: the window manager's own check of "wm" before a save, the
+# monitors (wlr-output-management)
+APP_EXTRA_settings = plugins/river/rules.c plugins/river/inputconf.c \
+	src/compositor/outman.c gen/wlr-output-management-unstable-v1-protocol.c
 APP_CFLAGS_settings = -Iplugins/river $(shell pkg-config --cflags xkbcommon)
-APP_LIBS_settings = $(shell pkg-config --libs xkbcommon)
+APP_LIBS_settings = $(shell pkg-config --libs xkbcommon) -lwayland-client
 APP_CFLAGS_vms = $(VMS_CFLAGS)
 APP_LIBS_vms = $(VMS_LIBS)
 

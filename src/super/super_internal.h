@@ -502,6 +502,9 @@ void ctui_wm_super_network_command(SUPER *sv, int client,
                                    const CTUI_WM_JSON *msg);
 void ctui_wm_super_battery_apply(SUPER *sv);
 void ctui_wm_super_idle_apply(SUPER *sv);
+/* the config's "outputs" onto the monitors, what differs; plugged: only
+ * onto monitors that weren't there at the last call (super_outputs.c) */
+void ctui_wm_super_outputs_apply(SUPER *sv, int plugged);
 void ctui_wm_super_battery_send(SUPER *sv, int client);
 void ctui_wm_super_battery_command(SUPER *sv, int client,
                                    const CTUI_WM_JSON *msg);

@@ -150,11 +150,12 @@ reload. Its rectangle and kitty options only change with a reload.
   "apps": { ... },
   "vms": { ... },
   "wm": { ... },
+  "outputs": { ... },
 }
 ```
 
 A section that is present (even as `{}`) turns its service on; leaving
-it out turns it off (`docs`, `popups`, `apps`, `vms` and `wm` only hold settings, and
+it out turns it off (`docs`, `popups`, `apps`, `vms`, `wm` and `outputs` only hold settings, and
 `agents` switches each agent on by its own key). Each must be an object. Unknown top-level keys are
 ignored.
 
@@ -649,6 +650,41 @@ Present: follow UDisks2 (system bus) for `devices` widgets, and (with
 |---|---|---|---|
 | `all` | bool | `false` | also list filesystems on fixed disks, except the ones the system mounted (anything mounted outside `/run/media` and `/media`) |
 | `automount` | bool | `false` | mount the filesystems of a drive when it's plugged in. Leave it off where something else does that already (KDE's device automounter, if you've switched it on) |
+
+## outputs
+
+Each monitor's mode, position, scale, rotation and adaptive sync, by its
+connector name; what river has no config of its own for (kanshi's job
+elsewhere). The supervisor applies it through wlr-output-management at
+start, on every reload, and to a monitor when it's plugged in; a
+monitor it doesn't name stays as the compositor set it. Only what
+differs is changed. KWin has no wlr-output-management: there the
+section is ignored (its log says so once).
+
+```jsonc
+"outputs": {
+  "DP-1": { "mode": "2560x1440@120", "x": 0, "y": 50 },
+  "HDMI-A-1": { "mode": "3840x2160@240", "scale": 1.5, "x": 2560, "y": 0 },
+  "eDP-1": { "enabled": false },
+},
+```
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `mode` | `"WxH"` or `"WxH@HZ"` | as it is | the mode: the listed one of that size whose refresh is nearest (within 1 Hz: `@120` is a mode listed at 119.998 Hz); without `@HZ` the monitor's preferred one of that size, else the fastest. A size it doesn't list is asked for as a custom mode |
+| `x`, `y` | number | as it is | its top left corner in the layout, logical px (after the scale); both or neither |
+| `scale` | number | as it is | 0.25 to 8. Under river pick one that divides the mode evenly (see [other compositors](compositors.md)) |
+| `transform` | string | as it is | `"normal"`, `"90"`, `"180"`, `"270"`, `"flipped"`, `"flipped-90"`, `"flipped-180"`, `"flipped-270"` |
+| `adaptive_sync` | bool | as it is | variable refresh (VRR), where the monitor offers it |
+| `enabled` | bool | `true` | `false` turns it off. A config turning every monitor off isn't applied |
+
+`ctui-wm outputs` prints each monitor's line as it is now, with its
+modes; ctui-settings' Displays page tries a change, asks whether to keep
+it (going back by itself after 15 s) and writes it here.
+
+A change made meanwhile by another tool (wlr-randr) stays until the next
+reload or plug-in. Under river, `"outputs"` replaces a `wlr-randr` line
+in river's `init`: keep one of the two.
 
 ## files
 

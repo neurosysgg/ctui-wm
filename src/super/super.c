@@ -260,6 +260,7 @@ static void apply_all(SUPER *sv) {
   ctui_wm_super_launcher_apply(sv);
   ctui_wm_super_agents_apply(sv);
   ctui_wm_super_plasma_apply(sv);
+  ctui_wm_super_outputs_apply(sv, 0);
   if (!sv->outputs) {
     sv->outputs = ctui_wm_outputs_watch_open();
   }
@@ -870,6 +871,8 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       } else {
         ctui_logf(E_INF, "[CTUI_WM:SUPER] - the outputs changed: "
                          "reloading\n");
+        /* a monitor plugged in gets its "outputs" settings first */
+        ctui_wm_super_outputs_apply(&sv, 1);
         ctui_wm_super_reload(&sv);
       }
     }

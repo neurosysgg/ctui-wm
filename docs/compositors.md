@@ -110,6 +110,11 @@ What it does (a prototype; settings in [config](config.md#wm)):
   last pressed a key or clicked. Frame buttons and title bars answer
   only the first seat's pointer; Super+drag works on every seat.
 
+Monitors: river has no output config of its own; the config's
+[`"outputs"`](config.md#outputs) sets their modes, positions and scales
+(ctui-settings' Displays page writes it), or a `wlr-randr` line in
+river's `init`. Keep one of the two.
+
 Monitor scale: river truncates a monitor's size in logical pixels, and a
 fractional last row or column is never redrawn (it keeps whatever was
 drawn there: a "sticky" 1 px seam). Pick a scale that divides the mode

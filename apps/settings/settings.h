@@ -59,6 +59,7 @@ typedef enum {
   CTUI_WM_SET_KEYS,  /* the window manager's key bindings (keys.h) */
   CTUI_WM_SET_RULES, /* its window rules (wmrules.h) */
   CTUI_WM_SET_ZONES, /* the screens' zones and their widgets (zones.h) */
+  CTUI_WM_SET_DISPLAYS, /* the monitors, live (compositor/outman.h) */
 } CTUI_WM_SET_PAGE_KIND;
 
 typedef struct {

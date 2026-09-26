@@ -400,6 +400,129 @@ static int load_notifications(CTUI_WM_NOTIFY_CFG *nc, const CTUI_WM_JSON *v,
   return 0;
 }
 
+/* wl_output's transform enum, in its order */
+static const char *const TRANSFORMS[] = {
+    "normal",  "90",         "180",         "270",
+    "flipped", "flipped-90", "flipped-180", "flipped-270"};
+
+int ctui_wm_transform_parse(const char *name) {
+  for (int i = 0; name && i < 8; i++) {
+    if (strcmp(name, TRANSFORMS[i]) == 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+const char *ctui_wm_transform_name(int t) {
+  return t >= 0 && t < 8 ? TRANSFORMS[t] : "normal";
+}
+
+int ctui_wm_output_cfg_parse(const CTUI_WM_JSON *o, const char *name,
+                             CTUI_WM_OUTPUT_CFG *out, char *err,
+                             size_t err_cap) {
+  *out = (CTUI_WM_OUTPUT_CFG){.name = name, .enabled = 1, .transform = -1,
+                              .adaptive_sync = -1};
+  if (!o || o->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "\"outputs\" \"%s\" must be an object", name);
+    return -1;
+  }
+  static const char *const KEYS[] = {"enabled", "mode",      "x",
+                                     "y",       "scale",     "transform",
+                                     "adaptive_sync"};
+  for (int i = 0; i < o->count; i++) {
+    size_t k = 0;
+    while (k < sizeof KEYS / sizeof *KEYS && strcmp(o->keys[i], KEYS[k])) {
+      k++;
+    }
+    if (k == sizeof KEYS / sizeof *KEYS) {
+      snprintf(err, err_cap, "\"outputs\" \"%s\": unknown key \"%s\"",
+               name, o->keys[i]);
+      return -1;
+    }
+  }
+  const CTUI_WM_JSON *en = ctui_wm_json_get(o, "enabled");
+  const CTUI_WM_JSON *mode = ctui_wm_json_get(o, "mode");
+  const CTUI_WM_JSON *x = ctui_wm_json_get(o, "x");
+  const CTUI_WM_JSON *y = ctui_wm_json_get(o, "y");
+  const CTUI_WM_JSON *scale = ctui_wm_json_get(o, "scale");
+  const CTUI_WM_JSON *tr = ctui_wm_json_get(o, "transform");
+  const CTUI_WM_JSON *vrr = ctui_wm_json_get(o, "adaptive_sync");
+  if ((en && en->type != CTUI_WM_JSON_BOOL) ||
+      (vrr && vrr->type != CTUI_WM_JSON_BOOL)) {
+    snprintf(err, err_cap,
+             "\"outputs\" \"%s\": \"enabled\", \"adaptive_sync\" are "
+             "true or false",
+             name);
+    return -1;
+  }
+  out->enabled = ctui_wm_json_bool(en, 1);
+  out->adaptive_sync = vrr ? vrr->boolean : -1;
+  if (mode) {
+    /* "WxH" or "WxH@Hz": the refresh the nearest listed one (a mode
+     * listed at 119.998 Hz is "@120") */
+    const char *m = ctui_wm_json_str(mode, "");
+    char *end;
+    long w = strtol(m, &end, 10), h = 0;
+    double hz = 0;
+    int ok = end != m && *end == 'x';
+    if (ok) {
+      const char *hp = end + 1;
+      h = strtol(hp, &end, 10);
+      ok = end != hp;
+    }
+    if (ok && *end == '@') {
+      const char *rp = end + 1;
+      hz = strtod(rp, &end);
+      ok = end != rp && hz > 0 && hz < 1000;
+    }
+    if (!ok || *end || w <= 0 || h <= 0 || w > 16384 || h > 16384) {
+      snprintf(err, err_cap,
+               "\"outputs\" \"%s\": \"mode\" is \"WIDTHxHEIGHT\" or "
+               "\"WIDTHxHEIGHT@HZ\" (\"2560x1440@120\")",
+               name);
+      return -1;
+    }
+    out->width = (int)w;
+    out->height = (int)h;
+    out->refresh = (int)(hz * 1000 + 0.5);
+  }
+  if ((x && x->type != CTUI_WM_JSON_NUMBER) ||
+      (y && y->type != CTUI_WM_JSON_NUMBER) || (!x != !y)) {
+    snprintf(err, err_cap,
+             "\"outputs\" \"%s\": \"x\" and \"y\" go together, in "
+             "logical px",
+             name);
+    return -1;
+  }
+  if (x) {
+    out->has_pos = 1;
+    out->x = ctui_wm_json_int(x, 0);
+    out->y = ctui_wm_json_int(y, 0);
+  }
+  if (scale) {
+    out->scale = ctui_wm_json_num(scale, 0);
+    if (scale->type != CTUI_WM_JSON_NUMBER || out->scale < 0.25 ||
+        out->scale > 8) {
+      snprintf(err, err_cap,
+               "\"outputs\" \"%s\": \"scale\" is a number, 0.25 to 8",
+               name);
+      return -1;
+    }
+  }
+  if (tr) {
+    out->transform = ctui_wm_transform_parse(ctui_wm_json_str(tr, NULL));
+    if (out->transform < 0) {
+      snprintf(err, err_cap,
+               "\"outputs\" \"%s\": \"transform\" is \"normal\", \"90\", "
+               "\"180\", \"270\" or one \"flipped\" (\"flipped-90\")",
+               name);
+      return -1;
+    }
+  }
+  return 0;
+}
+
 static int load_popups(CTUI_WM_POPUPS_CFG *pc, const CTUI_WM_JSON *v,
                        char *err, size_t err_cap) {
   *pc = (CTUI_WM_POPUPS_CFG){.border = 1};
@@ -975,6 +1098,30 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     ctui_wm_config_free(cfg);
     return NULL;
   }
+  const CTUI_WM_JSON *outs = ctui_wm_json_get(doc, "outputs");
+  if (outs && outs->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: \"outputs\" must be an object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
+  if (outs && outs->count) {
+    cfg->outputs = calloc((size_t)outs->count, sizeof *cfg->outputs);
+    if (!cfg->outputs) {
+      ctui_wm_config_free(cfg);
+      return NULL;
+    }
+  }
+  for (int i = 0; outs && i < outs->count; i++) {
+    char why[256];
+    if (ctui_wm_output_cfg_parse(&outs->items[i], outs->keys[i],
+                                 &cfg->outputs[cfg->output_count], why,
+                                 sizeof why) != 0) {
+      snprintf(err, err_cap, "%s: %s", path, why);
+      ctui_wm_config_free(cfg);
+      return NULL;
+    }
+    cfg->output_count++;
+  }
   cfg->vms = ctui_wm_json_get(doc, "vms");
   const CTUI_WM_JSON *viewers = ctui_wm_json_get(cfg->vms, "viewers");
   if ((cfg->vms && cfg->vms->type != CTUI_WM_JSON_OBJECT) ||
@@ -1027,6 +1174,7 @@ void ctui_wm_config_free(CTUI_WM_CONFIG *cfg) {
     free(cfg->screens[s].zones);
   }
   free(cfg->screens);
+  free(cfg->outputs);
   free(cfg->launcher.pinned);
   free(cfg->idle.lock_command);
   ctui_wm_json_free(cfg->doc);

@@ -26,6 +26,31 @@ typedef enum {
   CTUI_WM_EDGE_RIGHT,
 } CTUI_WM_EDGE;
 
+/* one monitor's settings, from the top-level "outputs" object: what the
+ * supervisor applies through wlr-output-management (compositor/outman.h)
+ * at start, on a reload and when monitors come and go */
+typedef struct {
+  const char *name;  /* the connector, "DP-1"; points into the config */
+  int enabled;       /* 0: turned off */
+  int width, height; /* "mode": 0 = the one it has */
+  int refresh;       /* mHz; 0 = the best of that size */
+  int has_pos, x, y; /* the position in the layout, logical px */
+  double scale;      /* 0 = the one it has */
+  int transform;     /* wl_output's transform, -1 = the one it has */
+  int adaptive_sync; /* -1 = as it is, 0 off, 1 on */
+} CTUI_WM_OUTPUT_CFG;
+
+/* "outputs" "NAME" o into out (name pointing at name): 0, or -1 with why
+ * in err */
+int ctui_wm_output_cfg_parse(const CTUI_WM_JSON *o, const char *name,
+                             CTUI_WM_OUTPUT_CFG *out, char *err,
+                             size_t err_cap);
+/* wl_output's transform by the config's name ("normal", "90", ...,
+ * "flipped-270"): the enum, or -1 */
+int ctui_wm_transform_parse(const char *name);
+/* and back: the config's name for t, "normal" for anything else */
+const char *ctui_wm_transform_name(int t);
+
 typedef struct {
   const char *name;
   CTUI_WM_EDGE edge;
@@ -225,6 +250,11 @@ typedef struct {
   /* the top-level "vms" object: ctui-vms' connection and viewers
    * (apps/vms/viewer.h); NULL = its defaults */
   const CTUI_WM_JSON *vms;
+  /* the top-level "outputs": each monitor's mode, position, scale, ...,
+   * applied by the supervisor (compositor/outman.h); none = the
+   * compositor's own */
+  CTUI_WM_OUTPUT_CFG *outputs;
+  int output_count;
   /* the top-level "apps" object: the built-in apps' colours (their
    * CTUI_STYLE, over ctui_style_default; src/app/appshell.h) */
   CTUI_STYLE apps_style;

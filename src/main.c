@@ -1,6 +1,7 @@
 /* realpath() is XSI, close_range() Linux: not C11 */
 #define _GNU_SOURCE
 
+#include "compositor/outman.h"
 #include "config.h"
 #include "docs.h"
 #include "hub.h"
@@ -113,6 +114,10 @@ static void usage(FILE *f) {
           "       ctui-wm open [--print] FILE|DIRECTORY|URL\n"
           "                                              open it in its "
           "default app\n"
+          "       ctui-wm outputs                        the monitors, their "
+          "modes, and the\n"
+          "                                              \"outputs\" lines "
+          "that keep them\n"
           "       ctui-wm docs [--viewer=CMD] [--path] [PAGE]\n"
           "                                              read the manual "
           "(PAGE: index,\n"
@@ -122,6 +127,53 @@ static void usage(FILE *f) {
           "CONFIG defaults to $CTUI_WM_CONFIG, else "
           "$XDG_CONFIG_HOME/ctui-wm/config.json.\n"
           "The supervisor reloads its config on SIGHUP.\n");
+}
+
+/* `ctui-wm outputs`: the monitors as wlr-output-management shows them,
+ * each with its modes, and the "outputs" line that would keep it so */
+static int run_outputs(int argc, char **argv) {
+  (void)argv;
+  if (argc > 0) {
+    fprintf(stderr, "usage: ctui-wm outputs\n");
+    return 2;
+  }
+  char err[256];
+  CTUI_WM_OUTMAN *m = ctui_wm_outman_open(err, sizeof err);
+  if (!m) {
+    fprintf(stderr, "ctui-wm: %s\n", err);
+    return 1;
+  }
+  const CTUI_WM_OUTHEAD *heads;
+  int n = ctui_wm_outman_heads(m, &heads);
+  for (int i = 0; i < n; i++) {
+    const CTUI_WM_OUTHEAD *h = &heads[i];
+    printf("%s  %s\n", h->name, h->description);
+    CTUI_WM_OUTPUT_CFG st;
+    ctui_wm_outman_state(h, &st);
+    char mode[64] = "";
+    if (h->enabled) {
+      ctui_wm_outman_mode_text(st.width, st.height, st.refresh, mode,
+                               sizeof mode);
+      printf("  \"%s\": { \"mode\": \"%s\", \"x\": %d, \"y\": %d, "
+             "\"scale\": %g%s%s%s%s },\n",
+             h->name, mode, h->x, h->y, h->scale,
+             h->transform ? ", \"transform\": \"" : "",
+             h->transform ? ctui_wm_transform_name(h->transform) : "",
+             h->transform ? "\"" : "",
+             h->adaptive_sync == 1 ? ", \"adaptive_sync\": true" : "");
+    } else {
+      printf("  \"%s\": { \"enabled\": false },\n", h->name);
+    }
+    for (int k = 0; k < h->mode_count; k++) {
+      const CTUI_WM_OUTMODE *md = &h->modes[k];
+      ctui_wm_outman_mode_text(md->width, md->height, md->refresh, mode,
+                               sizeof mode);
+      printf("    %-22s%s%s\n", mode, md->preferred ? " preferred" : "",
+             k == h->current ? " current" : "");
+    }
+  }
+  ctui_wm_outman_close(m);
+  return 0;
 }
 
 /* `ctui-wm ctl ...`: one multiplexer action against a terminal zone's
@@ -237,6 +289,9 @@ int main(int argc, char **argv) {
   }
   if (i < argc && strcmp(argv[i], "docs") == 0) {
     return ctui_wm_docs_main(argc - 2, argv + 2);
+  }
+  if (i < argc && strcmp(argv[i], "outputs") == 0) {
+    return run_outputs(argc - 2, argv + 2);
   }
   if (i < argc && (strcmp(argv[i], "clipboard") == 0 ||
                    strcmp(argv[i], "launcher") == 0 ||

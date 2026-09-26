@@ -77,6 +77,21 @@ drag, drag lock), the click and scroll method, disabling it while you
 type or use the trackpoint, turning it off (or off while a mouse is
 plugged in), and its own motion settings.
 
+### Displays
+
+The monitors as the compositor has them now (wlroots compositors:
+river, sway, ...; not KWin), each with its mode, scale, position and
+whether the config's [`"outputs"`](config.md#outputs) has it:
+
+| Key | Does |
+|---|---|
+| Enter, `e` | change one: on or off, the mode (from its list), the scale, where its top left corner is (logical px), rotation, adaptive sync. **Try it** applies it at once and asks whether to keep it; without an answer (a black screen, a monitor out of range) it goes back by itself after 15 s. **Keep** writes it into `"outputs"` |
+| `s` | save it as it is into `"outputs"` (from a `wlr-randr` in river's init, say) |
+| `d` | take it out of `"outputs"` (the compositor's own settings from the next start) |
+| `g` | look again (a monitor plugged in meanwhile) |
+
+Turning every monitor off isn't offered.
+
 ### Window manager
 
 The window manager's looks under river (`"wm"`): title bars on windows
@@ -179,7 +194,7 @@ powerdevil does this instead.
 
 ## Not yet
 
-New zones and screens, a widget's own settings, displays, sound, network, Bluetooth, the
+New zones and screens, a widget's own settings, brightness, sound, network, Bluetooth, the
 system's (power profile, default apps, autostart, date and time) and
 appearance come in the next steps. Meanwhile: the config by hand
 ([the config](config.md)), and `nmtui`, `wiremix` or `pavucontrol`,
