@@ -47,8 +47,12 @@
 #include <unistd.h>
 
 #define CTUI_WM_MAX_ARGS 128
-/* shared zones whose exit the main loop watches (pidfds) */
+/* shared zones whose exit the main loop watches (pidfds), and whose
+ * pidfds a re-exec hands over as they are */
 #define CTUI_WM_MAX_SHARED 64
+/* a handoff's "pidfd" for a shared zone past those: the new image opens
+ * one of its own */
+#define CTUI_WM_PIDFD_REOPEN (-2)
 
 /* argv storage for one child: pointers into a flat string arena */
 typedef struct {

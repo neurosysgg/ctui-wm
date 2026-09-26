@@ -969,6 +969,14 @@ void ctui_wm_super_zones_tick(SUPER *sv, long now) {
   }
 }
 
+static void signal_proc(pid_t pid, const int *pidfd, int sig) {
+  if (pidfd && *pidfd >= 0) {
+    syscall(SYS_pidfd_send_signal, *pidfd, sig, NULL, 0);
+  } else {
+    kill(pid, sig);
+  }
+}
+
 /* SIGTERM every running zone and host, then SIGKILL whatever's still up
  * after 3s */
 static void stop_running(CHILD *children, int n, HOST *hosts, int nh) {
@@ -990,8 +998,10 @@ static void stop_running(CHILD *children, int n, HOST *hosts, int nh) {
       procs[count++] = (PROC){&hosts[i].pid, NULL};
     }
   }
+  /* a shared zone isn't our child, so its pid may be reused once it
+   * exits: signal it through its pidfd. Ours stay zombies until reaped. */
   for (int i = 0; i < count; i++) {
-    kill(*procs[i].pid, SIGTERM);
+    signal_proc(*procs[i].pid, procs[i].pidfd, SIGTERM);
   }
   long deadline = ctui_wm_super_now_ms() + 3000;
   for (;;) {
@@ -1012,7 +1022,7 @@ static void stop_running(CHILD *children, int n, HOST *hosts, int nh) {
   for (int i = 0; i < count; i++) {
     PROC *p = &procs[i];
     if (*p->pid > 0) {
-      kill(*p->pid, SIGKILL);
+      signal_proc(*p->pid, p->pidfd, SIGKILL);
       if (!p->pidfd) {
         waitpid(*p->pid, NULL, 0);
       }
@@ -1330,15 +1340,21 @@ void ctui_wm_super_handoff_write(const SUPER *sv, CTUI_WM_BUF *b) {
     ctui_wm_buf_add(b, "}", 1);
     first = 0;
   }
+  /* a pidfd past what ctui_wm_super_handoff_fds() keeps open goes over as
+   * CTUI_WM_PIDFD_REOPEN, not as a number some other fd may have by then */
   ctui_wm_buf_add(b, "],\"zones\":[", 11);
-  for (int i = 0, first = 1; i < sv->child_count; i++) {
+  for (int i = 0, first = 1, fds = 0; i < sv->child_count; i++) {
     const CHILD *c = &sv->children[i];
     if (c->pid <= 0) {
       continue;
     }
+    int pidfd = c->pidfd;
+    if (pidfd >= 0 && fds++ >= CTUI_WM_MAX_SHARED) {
+      pidfd = CTUI_WM_PIDFD_REOPEN;
+    }
     ctui_wm_buf_printf(b, "%s{\"pid\":%d,\"pidfd\":%d,\"started\":%ld,"
                           "\"crashes\":%d,\"parked\":%d,\"sig\":",
-                       first ? "" : ",", (int)c->pid, c->pidfd, c->started_ms,
+                       first ? "" : ",", (int)c->pid, pidfd, c->started_ms,
                        c->crashes, c->parked);
     ctui_wm_json_quote(b, sigs[i]);
     ctui_wm_buf_add(b, "}", 1);
@@ -1468,10 +1484,12 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
     CHILD *c = took[j];
     if (!c) {
       c = &gone[ng++];
-      c->host = fd >= 0 ? 0 : -1; /* only whether it's ours to wait for */
+      /* only whether it's ours to wait for */
+      c->host = fd >= 0 || fd == CTUI_WM_PIDFD_REOPEN ? 0 : -1;
     }
     c->pid = pid;
-    c->pidfd = fd >= 0 ? adopt_pidfd(fd, pid) : -1;
+    c->pidfd = fd >= 0 || fd == CTUI_WM_PIDFD_REOPEN ? adopt_pidfd(fd, pid)
+                                                     : -1;
     c->started_ms = (long)ctui_wm_json_llong(ctui_wm_json_get(o, "started"), 0);
     c->crashes = ctui_wm_json_int(ctui_wm_json_get(o, "crashes"), 0);
     if (c->host >= 0 && c->pidfd < 0) {
