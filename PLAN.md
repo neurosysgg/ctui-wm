@@ -21,7 +21,7 @@ vs. DESIGN.md" at the bottom.
 | 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
 | 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. (Prototype then; since session 34 river is the real session, since session 44 logged into through greetd + tuigreet.) See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot), screenshots (the shot plugin, super+shift+s) (see "Session 39") |
 | 11 lean VM host (study) | **stages 0-4 done** (session 51, 2026-09-26): the user's brief (`minimal-hypervisor-vm.md`) as a study, `HOST.md`: ctui-wm as the desktop of a lean hypervisor host, off the GPU. Rootless VM tooling `tools/vmhost/` (build alpine\|arch t0/t1/t1x/t2/p, run = boot + probe + poweroff, headless). Results: same Arch VM, ctui-wm 623 MB used vs Plasma 887; Alpine floor 211 vs Arch 324; kitty 80 % of ctui-wm's share, the widget kitty alone ~113 MB (the next trim); console viewing needs no X11 (remote-viewer 46 MB); ctui-wm builds on musl now (`src/libc.h`). Manual: resources.md "As a lean VM host", compositors.md Alpine + "Without a GPU". Stage 5 open (bare metal, widget kitty, `vms` widget) |
-| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57), **step 2 (foundations) done** (session 58), **step 3a (ctui-files browsing) done** (session 59), **step 3b (file operations) done** (session 59), **step 3 (ctui-files) done** (session 59: 3c's previews and trash view last), **step 5a (ctui-vms: list, lifecycle, stats, viewers) done** (session 60), **step 5b (snapshots, edit XML) done** (session 61), **step 5 (ctui-vms) done** (session 61: 5c's new-VM form, networks and pools last), **step 4 (ctui-settings) done** (sessions 62-63: 4a-4e); **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
+| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57), **step 2 (foundations) done** (session 58), **step 3a (ctui-files browsing) done** (session 59), **step 3b (file operations) done** (session 59), **step 3 (ctui-files) done** (session 59: 3c's previews and trash view last), **step 5a (ctui-vms: list, lifecycle, stats, viewers) done** (session 60), **step 5b (snapshots, edit XML) done** (session 61), **step 5 (ctui-vms) done** (session 61: 5c's new-VM form, networks and pools last), **step 4 (ctui-settings) done** (sessions 62-63: 4a-4e), **step 6 (study) done** (session 63): **phase 12 done**; **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
 (sd-bus from basu instead of libsystemd; the login session over logind's
 DBus), the whole suite and a headless sway run against a local basu
 build. Then the **smaller swaps**: `ctui-wm-session` hands KDE's agents
@@ -1837,8 +1837,9 @@ is done**. Session 62 did **step 4a** (`ctui-settings`: the in-place
 config editor, the app, input + idle pages; see "Session 62" below),
 session 63 **steps 4b-4e** (the ctui-wm pages, displays,
 sound/network/bluetooth, system, appearance; see "Session 63"): **step
-4 is done**. Next: **step 6**, the resource study with the apps open
-(`memprobe compare` scenario), or leftovers; small leftovers whenever (tab group rename/move, the
+4 is done**, and **step 6** (the study with the apps open,
+docs/resources.md "With the apps open"): **phase 12 is done**. Next:
+the user tries it all (install + reload), then leftovers; small leftovers whenever (tab group rename/move, the
 widget-kitty trim, a headless check of open/edit through the hub,
 ctui-files: archives as folders, drag and drop, other drives' trashes). Group renaming/moving (step 1 leftovers)
 whenever the user wants them.
@@ -1968,6 +1969,12 @@ exports to what it starts). Checked in sandboxes (scratch
 XDG_CONFIG_HOME/HOME, GSETTINGS_BACKEND=keyfile); timedatectl only read.
 Tests 1860/0. **Nothing installed**; the user's config has no
 `"outputs"` or `"cursor"` yet.
+Then **step 6** (e964811): `memprobe compare --apps` (apps opened after
+the idle measurement: Plasma's dolphin|nautilus, systemsettings,
+virt-manager; ctui-wm's three via the hub's "app" tab command). Plasma
+1010 -> 1513 MiB PSS, ctui-wm 550 -> 574; the apps 398 vs 8.5 MiB.
+Nautilus pulled in localsearch (indexing the fresh sandbox, 109 % CPU).
+Audio was playing (visualizers animating in both ctui-wm runs).
 
 Session 62, part 2 (2026-09-27): 4a committed (91abfa6); the user's
 three small ones. Window titles: `ctui_wm_appshell_title()` (xterm's
