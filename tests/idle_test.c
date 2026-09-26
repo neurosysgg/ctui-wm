@@ -201,6 +201,35 @@ static void test_own_locker(void) {
                    "... but only %d times in a row (%d)",
                    CTUI_WM_IDLE_RESTARTS, again);
 
+  /* a reload (close + open) while locked: the locker is still watched,
+   * and run again if it dies */
+  memset(w.restarts, 0, sizeof w.restarts);
+  ctui_wm_idle_lock(&w);
+  pid = w.lock_pid;
+  waitpid(pid, &status, 0);
+  ctui_wm_idle_tick(&w, ctui_wm_idle_now_ms());
+  const char *wl = getenv("WAYLAND_DISPLAY");
+  char *wl_was = wl ? strdup(wl) : NULL;
+  unsetenv("WAYLAND_DISPLAY"); /* no compositor, no bus: open fails */
+  CTUI_WM_IDLE_CFG cfg = {0};
+  ctui_wm_idle_close(&w);
+  ctui_wm_idle_open(&w, &cfg, NULL);
+  if (wl_was) {
+    setenv("WAYLAND_DISPLAY", wl_was, 1);
+    free(wl_was);
+  }
+  CTUI_TEST_ASSERT(w.lock_pid == pid && ctui_wm_idle_reaped(&w, pid, status) &&
+                       w.lock_pid > 0 && w.lock_pid != pid,
+                   "a locker from before a reload dying while locked: run "
+                   "again");
+  while (w.lock_pid > 0) { /* until the restart limit */
+    pid = w.lock_pid;
+    waitpid(pid, &status, 0);
+    ctui_wm_idle_tick(&w, ctui_wm_idle_now_ms());
+    ctui_wm_idle_reaped(&w, pid, status);
+  }
+  ctui_wm_idle_close(&w);
+
   /* never locked (no PAM service, KWin): not run again */
   memset(w.restarts, 0, sizeof w.restarts);
   setenv("LOCKER_MODE", "never", 1);

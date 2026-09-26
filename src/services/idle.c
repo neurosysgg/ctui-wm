@@ -614,6 +614,9 @@ int ctui_wm_idle_open(CTUI_WM_IDLE *w, const CTUI_WM_IDLE_CFG *cfg,
   void *userdata = w->userdata;
   const char *self_exe = w->self_exe, *config_path = w->config_path;
   unsigned generation = w->generation;
+  /* a locker from before a close (a reload) is still ours to watch: it
+   * gets run again if it dies while locked */
+  CTUI_WM_IDLE was = *w;
   *w = (CTUI_WM_IDLE){.blocked = blocked,
                       .userdata = userdata,
                       .self_exe = self_exe,
@@ -622,6 +625,13 @@ int ctui_wm_idle_open(CTUI_WM_IDLE *w, const CTUI_WM_IDLE_CFG *cfg,
                       .delay_fd = -1,
                       .ready_fd = -1,
                       .lock_before_sleep = cfg->lock_before_sleep};
+  if (was.lock_pid > 0) {
+    w->lock_pid = was.lock_pid;
+    w->own = was.own;
+    w->ready_fd = was.ready_fd;
+    w->lock_ready = was.lock_ready;
+    memcpy(w->restarts, was.restarts, sizeof w->restarts);
+  }
   int n = 0;
   while (cfg->lock_command && cfg->lock_command[n]) {
     n++;
@@ -663,9 +673,11 @@ void ctui_wm_idle_close(CTUI_WM_IDLE *w) {
   }
   free(w->lock_command);
   w->lock_command = NULL;
-  /* a running locker stays: it holds the screen */
-  w->lock_pid = 0;
-  ready_close(w);
+  /* a running locker stays (it holds the screen), and so does what we
+   * know of it: the next open takes it over */
+  if (w->lock_pid <= 0) {
+    ready_close(w);
+  }
   memset(w->idled, 0, sizeof w->idled);
 }
 
