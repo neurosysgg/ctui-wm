@@ -40,7 +40,13 @@ static void show(SUPER *sv, const CTUI_WM_JSON *msg) {
   int y = ctui_wm_json_int(ctui_wm_json_get(msg, "y"), 0);
   int w = ctui_wm_json_int(ctui_wm_json_get(msg, "w"), 0);
   int h = ctui_wm_json_int(ctui_wm_json_get(msg, "h"), 0);
-  const CHILD *host = ctui_wm_super_overlay_host(sv, output);
+  /* the popup may go to an output without zones of its own (hosted by
+   * another screen's kitty), but only to one that's there */
+  int known = 0;
+  for (int k = 0; k < sv->known_count; k++) {
+    known = known || strcmp(sv->known[k].name, output) == 0;
+  }
+  const CHILD *host = known ? ctui_wm_super_overlay_host(sv, output) : NULL;
   if (!*file || !host) {
     ctui_logf(E_WRN, "[CTUI_WM:SUPER] - screenshot: nowhere to show %s\n",
               file);
