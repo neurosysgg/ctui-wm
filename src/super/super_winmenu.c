@@ -159,56 +159,140 @@ void ctui_wm_super_window_do(SUPER *sv, const CTUI_WM_JSON *msg) {
   }
 }
 
-/* --- a terminal zone's tab menu --- */
+/* --- a terminal zone's tab menu and group menu --- */
 
 enum {
   TABMENU_NEW = 1,
   TABMENU_CLOSE,
   TABMENU_SEP,
-  TABMENU_ARRANGE,        /* the "Arrange as" submenu */
-  TABMENU_LAYOUT = 100,   /* + the index in ctui_wm_mux_layouts */
+  TABMENU_ARRANGE, /* the "Arrange as" submenu */
+  TABMENU_GROUP,   /* with the tab on the left */
+  TABMENU_UNGROUP,
+  TABMENU_FOLD, /* the group menu's */
+  TABMENU_DISSOLVE,
+  TABMENU_CLOSE_GROUP,
+  TABMENU_LAYOUT = 100, /* + the index in ctui_wm_mux_layouts */
 };
 
 static const char *const LAYOUT_LABELS[] = {
     "Halves (left | right)", "Stack (top / bottom)",
     "Two thirds | one third", "Quarters", NULL};
 
+/* the menu's zone kitty and its state; -1 if it isn't answering */
+static int tab_load(const SUPER *sv, CTUI_WM_KITTY *k, CTUI_WM_MUX *mux) {
+  char screen[64], zone[64];
+  if (sscanf(sv->tabmenu_zone, "%63[^/]/%63s", screen, zone) != 2) {
+    return -1;
+  }
+  memset(k, 0, sizeof *k);
+  snprintf(k->path, sizeof k->path, "%s", ctui_wm_zone_socket(screen, zone));
+  if (ctui_wm_mux_load(mux, k) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - tab menu: %s isn't answering\n",
+              sv->tabmenu_zone);
+    return -1;
+  }
+  return 0;
+}
+
+static int in_group(const CTUI_WM_MUX_TAB *t, int group) {
+  for (int d = 0; d < t->depth; d++) {
+    if (t->groups[d].id == group) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 static void tab_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
   (void)m;
   SUPER *sv = userdata;
-  char screen[64], zone[64];
-  if (sscanf(sv->tabmenu_zone, "%63[^/]/%63s", screen, zone) != 2) {
+  CTUI_WM_KITTY k;
+  CTUI_WM_MUX mux;
+  if (tab_load(sv, &k, &mux) != 0) {
     return;
   }
-  CTUI_WM_KITTY k = {0};
-  snprintf(k.path, sizeof k.path, "%s", ctui_wm_zone_socket(screen, zone));
-  CTUI_WM_MUX mux;
-  if (ctui_wm_mux_load(&mux, &k) != 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - tab menu: %s isn't answering\n",
-              sv->tabmenu_zone);
-    return;
+  /* the strip switched to the tab on the click; still that one? */
+  CTUI_WM_MUX_TAB *t = ctui_wm_mux_active_tab(&mux);
+  int same = t && t->id == sv->tabmenu_tab;
+  int n = 0;
+  while (ctui_wm_mux_layouts[n]) {
+    n++;
   }
   if (id == TABMENU_NEW) {
     ctui_wm_mux_new_tab(&k, &mux, NULL, NULL);
   } else if (id == TABMENU_CLOSE) {
     ctui_wm_kitty_match(&k, "close-tab", "id", sv->tabmenu_tab, 0);
-  } else if (id >= TABMENU_LAYOUT) {
-    int n = 0;
-    while (ctui_wm_mux_layouts[n]) {
-      n++;
+  } else if (id == TABMENU_GROUP && same) {
+    ctui_wm_mux_group_left(&k, &mux);
+  } else if (id == TABMENU_UNGROUP && same) {
+    ctui_wm_mux_ungroup(&k, &mux);
+  } else if (id == TABMENU_FOLD) {
+    ctui_wm_mux_fold(&k, &mux, sv->tabmenu_group, -1);
+  } else if (id == TABMENU_DISSOLVE) {
+    ctui_wm_mux_dissolve(&k, &mux, sv->tabmenu_group);
+  } else if (id == TABMENU_CLOSE_GROUP) {
+    for (int i = 0; i < mux.tab_count; i++) {
+      if (in_group(&mux.tabs[i], sv->tabmenu_group)) {
+        ctui_wm_kitty_match(&k, "close-tab", "id", mux.tabs[i].id, 0);
+      }
     }
-    /* the strip switched to the tab on the click; still that one? */
-    CTUI_WM_MUX_TAB *t = ctui_wm_mux_active_tab(&mux);
-    if (id - TABMENU_LAYOUT < n && t && t->id == sv->tabmenu_tab) {
-      ctui_wm_mux_arrange(&k, &mux, ctui_wm_mux_layouts[id - TABMENU_LAYOUT]);
-    }
+  } else if (id >= TABMENU_LAYOUT && id - TABMENU_LAYOUT < n && same) {
+    ctui_wm_mux_arrange(&k, &mux, ctui_wm_mux_layouts[id - TABMENU_LAYOUT]);
   }
   ctui_wm_mux_free(&mux);
 }
 
-/* {"cmd":"tab","action":"menu","zone","tab","col","row","cols","rows",
- * "xpixel","ypixel"}: the strip's own cells, the menu goes below them.
- * "repair": see ctui_wm_super_strip_repair() */
+/* the tab menu's items for tab (the active one) */
+static void tab_items(CTUI_WM_MENU_NODE *root, const CTUI_WM_MUX *mux,
+                      const CTUI_WM_MUX_TAB *t) {
+  CTUI_WM_MENU_NODE *arrange =
+      item(root, TABMENU_ARRANGE, "Arrange as", "view-split-left-right");
+  arrange->submenu = 1;
+  for (int i = 0; ctui_wm_mux_layouts[i] && LAYOUT_LABELS[i]; i++) {
+    item(arrange, TABMENU_LAYOUT + i, LAYOUT_LABELS[i], NULL);
+  }
+  item(root, TABMENU_NEW, "New tab", "tab-new");
+  if (t && t != &mux->tabs[0]) {
+    item(root, TABMENU_GROUP, "Group with the tab on the left", "folder-new");
+  }
+  if (t && t->depth) {
+    char label[96];
+    snprintf(label, sizeof label, "Leave %s", t->groups[t->depth - 1].name);
+    item(root, TABMENU_UNGROUP, label, "go-up");
+  }
+  ctui_wm_menu_node_add(root, TABMENU_SEP)->separator = 1;
+  item(root, TABMENU_CLOSE, "Close tab", "tab-close");
+}
+
+/* the group menu's items for group */
+static void group_items(CTUI_WM_MENU_NODE *root, const CTUI_WM_MUX *mux,
+                        int group) {
+  const CTUI_WM_MUX_GROUP *g = NULL;
+  int count = 0;
+  for (int i = 0; i < mux->tab_count; i++) {
+    for (int d = 0; d < mux->tabs[i].depth; d++) {
+      if (mux->tabs[i].groups[d].id == group) {
+        g = &mux->tabs[i].groups[d];
+        count++;
+      }
+    }
+  }
+  if (!g) {
+    return;
+  }
+  item(root, TABMENU_FOLD, g->folded ? "Unfold" : "Fold",
+       g->folded ? "go-down" : "go-up");
+  item(root, TABMENU_DISSOLVE, "Ungroup (keep the tabs)", "edit-undo");
+  ctui_wm_menu_node_add(root, TABMENU_SEP)->separator = 1;
+  char label[64];
+  snprintf(label, sizeof label, "Close its %d tab%s", count,
+           count == 1 ? "" : "s");
+  item(root, TABMENU_CLOSE_GROUP, label, "tab-close");
+}
+
+/* {"cmd":"tab","action":"menu"|"group-menu","zone","tab","group","col",
+ * "row","cols","rows","xpixel","ypixel"}: the strip's own cells, the menu
+ * goes below them. "repair": see ctui_wm_super_strip_repair() */
 void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   (void)client;
   const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
@@ -216,7 +300,8 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
     ctui_wm_super_strip_repair(sv, msg);
     return;
   }
-  if (strcmp(action, "menu") != 0) {
+  int group_menu = strcmp(action, "group-menu") == 0;
+  if (!group_menu && strcmp(action, "menu") != 0) {
     return;
   }
   ctui_wm_super_menu_click_from(sv, msg);
@@ -235,7 +320,8 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
     return;
   }
   char key[160];
-  snprintf(key, sizeof key, "tab:%s/%s", sv->click.screen, sv->click.zone);
+  snprintf(key, sizeof key, "%s:%s/%s", group_menu ? "group" : "tab",
+           sv->click.screen, sv->click.zone);
   if (ctui_wm_super_menu_anchor(sv, key) != 0) {
     return;
   }
@@ -246,16 +332,27 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   snprintf(sv->tabmenu_zone, sizeof sv->tabmenu_zone, "%s/%s",
            sv->click.screen, sv->click.zone);
   sv->tabmenu_tab = ctui_wm_json_int(ctui_wm_json_get(msg, "tab"), 0);
-  sv->menu.clicked = tab_clicked;
-  CTUI_WM_MENU_NODE *root = ctui_wm_menu_open_local(&sv->menu, key, "Tab");
-  CTUI_WM_MENU_NODE *arrange =
-      item(root, TABMENU_ARRANGE, "Arrange as", "view-split-left-right");
-  arrange->submenu = 1;
-  for (int i = 0; ctui_wm_mux_layouts[i] && LAYOUT_LABELS[i]; i++) {
-    item(arrange, TABMENU_LAYOUT + i, LAYOUT_LABELS[i], NULL);
+  sv->tabmenu_group = ctui_wm_json_int(ctui_wm_json_get(msg, "group"), 0);
+  CTUI_WM_KITTY k;
+  CTUI_WM_MUX mux;
+  if (tab_load(sv, &k, &mux) != 0) {
+    return;
   }
-  item(root, TABMENU_NEW, "New tab", "tab-new");
-  ctui_wm_menu_node_add(root, TABMENU_SEP)->separator = 1;
-  item(root, TABMENU_CLOSE, "Close tab", "tab-close");
+  sv->menu.clicked = tab_clicked;
+  CTUI_WM_MENU_NODE *root =
+      ctui_wm_menu_open_local(&sv->menu, key, group_menu ? "Group" : "Tab");
+  if (group_menu) {
+    group_items(root, &mux, sv->tabmenu_group);
+  } else {
+    /* the strip switched to the clicked tab; kitty may not have yet */
+    const CTUI_WM_MUX_TAB *t = NULL;
+    for (int i = 0; i < mux.tab_count; i++) {
+      if (mux.tabs[i].id == sv->tabmenu_tab) {
+        t = &mux.tabs[i];
+      }
+    }
+    tab_items(root, &mux, t);
+  }
+  ctui_wm_mux_free(&mux);
   ctui_wm_menu_loaded(&sv->menu);
 }

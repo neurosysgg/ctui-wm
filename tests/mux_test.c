@@ -7,6 +7,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -89,6 +90,189 @@ static void test_split_of(void) {
   CTUI_TEST_ASSERT(ctui_wm_mux_split_of(tab, 1, &top) == -1,
                    "a lone window isn't in a split");
   ctui_wm_json_free(tab);
+}
+
+static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+
+/* a model of tabs named by their group paths (the var's format), for
+ * the group tests; tab `active` (0-based) is the visible one */
+static void groups_model(CTUI_WM_MUX *mux, const char *const *paths, int n,
+                         int active) {
+  memset(mux, 0, sizeof *mux);
+  mux->tabs = calloc((size_t)n, sizeof *mux->tabs);
+  mux->tab_count = n;
+  for (int i = 0; i < n; i++) {
+    CTUI_WM_MUX_TAB *t = &mux->tabs[i];
+    char title[16];
+    snprintf(title, sizeof title, "t%d", i + 1);
+    t->id = 10 + i;
+    t->strip = 100 + i;
+    t->last = 200 + i;
+    t->is_active = i == active;
+    t->title = malloc(strlen(title) + 1);
+    strcpy(t->title, title);
+    t->depth = ctui_wm_mux_groups_parse(paths[i], &t->groups);
+  }
+}
+
+/* plan r's path of tab i, formatted, compared with want */
+static int path_is(const CTUI_WM_MUX_REGROUP *r, int i, const char *want) {
+  char *got = ctui_wm_mux_groups_format(r->paths[i], r->depths[i]);
+  int ok = strcmp(got, want) == 0;
+  if (!ok) {
+    printf("    tab %d: got \"%s\", want \"%s\"\n", i + 1, got, want);
+  }
+  free(got);
+  return ok;
+}
+
+static void test_groups(void) {
+  CTUI_WM_MUX_GROUP *g;
+  int d = ctui_wm_mux_groups_parse("3,0,build/7,1,a%2Cb%2F%25", &g);
+  CTUI_TEST_ASSERT(d == 2 && g[0].id == 3 && !g[0].folded &&
+                       strcmp(g[0].name, "build") == 0 && g[1].folded &&
+                       strcmp(g[1].name, "a,b/%") == 0,
+                   "a path parses, names unescaped");
+  char *back = ctui_wm_mux_groups_format(g, d);
+  CTUI_TEST_ASSERT(strcmp(back, "3,0,build/7,1,a%2Cb%2F%25") == 0,
+                   "and formats back the same (%s)", back);
+  free(back);
+  ctui_wm_mux_groups_free(g, d);
+  CTUI_TEST_ASSERT(ctui_wm_mux_groups_parse("", &g) == 0 &&
+                       ctui_wm_mux_groups_parse("x/2,0,ok", &g) == 1 &&
+                       g[0].id == 2,
+                   "empty = no group; a broken entry is skipped");
+  ctui_wm_mux_groups_free(g, 1);
+
+  CTUI_WM_MUX mux;
+  CTUI_WM_MUX_REGROUP r;
+  /* two loose tabs: a new group around them */
+  const char *loose[] = {"", "", "5,0,old"};
+  groups_model(&mux, loose, 3, 1);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_group_left(&mux, &r) == 0 &&
+                       path_is(&r, 0, "6,0,Group 6") &&
+                       path_is(&r, 1, "6,0,Group 6") &&
+                       path_is(&r, 2, "5,0,old"),
+                   "grouping two loose tabs makes a new group (next free id)");
+  ctui_wm_mux_regroup_free(&r);
+  ctui_wm_mux_free(&mux);
+
+  /* the left one is two levels deep: one level per press */
+  const char *deep[] = {"1,0,A/2,0,B", ""};
+  groups_model(&mux, deep, 2, 1);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_group_left(&mux, &r) == 0 &&
+                       path_is(&r, 1, "1,0,A"),
+                   "next to a nested group: join its outer group first");
+  ctui_wm_mux_regroup_free(&r);
+  ctui_wm_mux_free(&mux);
+  const char *deeper[] = {"1,0,A/2,0,B", "1,0,A"};
+  groups_model(&mux, deeper, 2, 1);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_group_left(&mux, &r) == 0 &&
+                       path_is(&r, 1, "1,0,A/2,0,B"),
+                   "then the inner one");
+  ctui_wm_mux_regroup_free(&r);
+  ctui_wm_mux_free(&mux);
+
+  /* we're first in a group, the left one is loose: it joins ours */
+  const char *first[] = {"", "4,0,G", "4,0,G"};
+  groups_model(&mux, first, 3, 1);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_group_left(&mux, &r) == 0 &&
+                       path_is(&r, 0, "4,0,G") && path_is(&r, 1, "4,0,G"),
+                   "a loose tab on the left joins our group");
+  ctui_wm_mux_regroup_free(&r);
+  ctui_wm_mux_free(&mux);
+
+  groups_model(&mux, first, 3, 0);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_group_left(&mux, &r) == -1,
+                   "the first tab has nothing on its left");
+  ctui_wm_mux_free(&mux);
+
+  /* leaving from the middle of a group moves past its end */
+  const char *mid[] = {"4,0,G", "4,0,G/8,0,H", "4,0,G/8,0,H", "4,0,G/8,0,H",
+                       ""};
+  groups_model(&mux, mid, 5, 2);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_ungroup(&mux, &r) == 0 &&
+                       path_is(&r, 2, "4,0,G") && r.move == 1,
+                   "leaving H from its middle: one level up, moved past H "
+                   "(move %d)",
+                   r.move);
+  ctui_wm_mux_regroup_free(&r);
+  ctui_wm_mux_free(&mux);
+  groups_model(&mux, mid, 5, 1);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_ungroup(&mux, &r) == 0 && r.move == 0,
+                   "from its first tab: no move");
+  ctui_wm_mux_regroup_free(&r);
+  ctui_wm_mux_free(&mux);
+  groups_model(&mux, mid, 5, 4);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_ungroup(&mux, &r) == -1,
+                   "a loose tab has no group to leave");
+  ctui_wm_mux_free(&mux);
+
+  /* fold and dissolve reach every member */
+  groups_model(&mux, mid, 5, 0);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_fold(&mux, 8, -1, &r) == 0 &&
+                       path_is(&r, 1, "4,0,G/8,1,H") &&
+                       path_is(&r, 3, "4,0,G/8,1,H") && path_is(&r, 0, "4,0,G"),
+                   "folding H marks all of its tabs");
+  ctui_wm_mux_regroup_free(&r);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_dissolve(&mux, 4, &r) == 0 &&
+                       path_is(&r, 0, "") && path_is(&r, 2, "8,0,H"),
+                   "dissolving G keeps H, one level up");
+  ctui_wm_mux_regroup_free(&r);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_fold(&mux, 99, -1, &r) == -1,
+                   "an unknown group: nothing to do");
+  ctui_wm_mux_free(&mux);
+
+  /* the strip */
+  const char *shown[] = {
+      "",          "3,0,build", "3,0,build/7,0,test", "3,0,build/7,0,test",
+      "3,0,build", ""};
+  groups_model(&mux, shown, 6, 5);
+  int rows = 1, cols = 80;
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  CTUI_WM_TABSTRIP ts = ctui_wm_tabstrip_make();
+  ts.in_kitty = 1;
+  ts.mux = mux;
+  CTUI_WIDGET strip =
+      ctui_widget_make(0, 0, 0, 0, &ts, ctui_wm_tabstrip_render, fill_layout);
+  CTUI_WIDGET *widgets[] = {&strip};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(
+                       screen, 0,
+                       " 1 t1  \xe2\x96\xbe build  2 t2  \xe2\x96\xbe test "
+                       " 3 t3  4 t4 \xe2\x94\x8a 5 t5 \xe2\x94\x8a 6 t6  + "),
+                   "groups open inline, each closed by a mark");
+  int header = -1;
+  for (int i = 0; i < ts.hit_count; i++) {
+    header = ts.hits[i].group == 7 && header < 0 ? i : header;
+  }
+  CTUI_TEST_ASSERT(header >= 0 && ts.hits[header].tab_id == 0,
+                   "a group's header is a click target of its own");
+
+  /* build folded, the active tab inside test: shown after the header */
+  for (int i = 1; i <= 4; i++) {
+    ts.mux.tabs[i].groups[0].folded = 1;
+  }
+  ts.mux.tabs[5].is_active = 0;
+  ts.mux.tabs[3].is_active = 1;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 0,
+                             " 1 t1  \xe2\x96\xb8 build (4)  4 t4 \xe2\x94\x8a"
+                             " 6 t6  + "),
+      "folded: name and count, only the active tab inside shows");
+  ts.mux.tabs[3].is_active = 0;
+  ts.mux.tabs[0].is_active = 1;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(
+                       screen, 0, " 1 t1  \xe2\x96\xb8 build (4)  6 t6  + "),
+                   "folded with nothing active inside: just the header");
+
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+  ctui_wm_mux_free(&ts.mux);
 }
 
 static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -201,6 +385,7 @@ int main(void) {
   ctui_wm_mux_free(&mux);
 
   test_arrange_plan();
+  test_groups();
   test_split_of();
   return ctui_test_summary();
 }

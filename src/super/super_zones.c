@@ -165,6 +165,11 @@ static const char WATCHER_PY[] =
     "    if tm.active_tab is not None and not _has_strip(tm.active_tab):\n"
     "        _nudge_repairer(boss, tm)\n"
     "\n"
+    "def on_set_user_var(boss, window, data):\n"
+    "    # a tab group changed: the visible strip draws every tab's\n"
+    "    if data.get('key') == '" CTUI_WM_GROUP_VAR "':\n"
+    "        _nudge_tab(_active_tab(window))\n"
+    "\n"
     "def on_focus_change(boss, window, data):\n"
     "    if data.get('focused') and _is_strip(window):\n"
     "        _nudge_tab(window.tabref())\n"
@@ -333,6 +338,8 @@ static const char *const DEFAULT_KEYS[][2] = {
     {"ctrl+shift+alt+2", "layout stack"},
     {"ctrl+shift+alt+3", "layout 55/27.5"},
     {"ctrl+shift+alt+4", "layout quad"},
+    {"super+g", "group"},
+    {"super+shift+g", "ungroup"},
 };
 
 /* s as one word for kitty's shlex split of a `launch` line: as is if it
@@ -1107,13 +1114,21 @@ void ctui_wm_super_restore(SUPER *sv) {
  * A backdrop's lines follow the other zones by the hub (the layout
  * broadcast), not by a restart. Equal signatures, equal zone -- across a
  * reload, and across a re-exec, where the new binary compares its own
- * signatures against the ones the old one handed over. */
+ * signatures against the ones the old one handed over. A terminal zone's
+ * key maps are left out: the zone's own "keys" are in its content
+ * anyway, and a new binary's new default keys mustn't end every shell in
+ * it (they come with the zone's next start). */
 static void child_sig(const SUPER *sv, const CHILD *c, const HOST *hosts,
                       CTUI_WM_BUF *b) {
   ARGV a;
   ctui_wm_super_build_argv(sv, c, &a);
   ctui_wm_buf_printf(b, "%s/%s\x1e", c->screen, c->zone);
   for (int i = 0; i < a.argc; i++) {
+    if (strcmp(a.argv[i], "-o") == 0 && i + 1 < a.argc &&
+        strncmp(a.argv[i + 1], "map=", 4) == 0) {
+      i++;
+      continue;
+    }
     ctui_wm_buf_printf(b, "%s\x1f", a.argv[i]);
   }
   ctui_wm_buf_add(b, "\x1e", 1);
@@ -1142,6 +1157,27 @@ static char **plan_sigs(const SUPER *sv, const CHILD *children, int n,
 /* works on a signature an older binary handed over, too (one whose
  * backdrop signatures still carried the other zones' rects: those restart
  * once) */
+char *ctui_wm_super_sig_without_maps(const char *sig) {
+  char *out = malloc(strlen(sig) + 1), *o = out;
+  const char *p = sig;
+  while (*p) {
+    int token = p == sig || p[-1] == '\x1e' || p[-1] == '\x1f';
+    if (token && strncmp(p,
+                         "-o\x1f"
+                         "map=",
+                         7) == 0) {
+      const char *end = strchr(p + 3, '\x1f');
+      if (end) {
+        p = end + 1;
+        continue;
+      }
+    }
+    *o++ = *p++;
+  }
+  *o = '\0';
+  return out;
+}
+
 char *ctui_wm_super_geo_free(const char *sig) {
   static const char *keys[] = {"margin-left=", "margin-top=",
                                "margin-right=", "margin-bottom=",
@@ -1471,7 +1507,8 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
   for (int pass = 0; pass < 2; pass++) {
     for (int j = 0; j < nz; j++) {
       const CTUI_WM_JSON *o = &old_zones->items[j];
-      const char *sig = ctui_wm_json_str(ctui_wm_json_get(o, "sig"), "");
+      char *sig = ctui_wm_super_sig_without_maps(
+          ctui_wm_json_str(ctui_wm_json_get(o, "sig"), ""));
       int parked = ctui_wm_json_int(ctui_wm_json_get(o, "parked"), 0);
       char *geo = pass ? ctui_wm_super_geo_free(sig) : NULL;
       for (int i = 0; !took[j] && i < sv->child_count; i++) {
@@ -1497,6 +1534,7 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
         }
       }
       free(geo);
+      free(sig);
     }
   }
   for (int j = 0; j < nz; j++) {

@@ -163,6 +163,7 @@ typedef struct {
   /* the terminal zone tab menu's zone ("SCREEN/ZONE") and tab */
   char tabmenu_zone[128];
   int tabmenu_tab;
+  int tabmenu_group; /* the group menu's group id */
   CTUI_WM_OSD osd;
   int osd_on;
   long osd_not_before; /* like popup_not_before, for the OSD */
@@ -310,6 +311,11 @@ typedef struct {
 /* each service's side of the supervisor: _apply starts/stops/retunes it to
  * match the config, _send hands its snapshot to one hub client (client <
  * 0: broadcasts it), _command runs a {"cmd": ...} from a zone or popup */
+
+/* an older binary's zone signature (handed over in a re-exec) without
+ * the terminal zones' key maps, which signatures leave out since session
+ * 57; malloc'd */
+char *ctui_wm_super_sig_without_maps(const char *sig);
 
 /* super_zones.c: the zones and their kittys, and spawning in general */
 long ctui_wm_super_now_ms(void); /* monotonic */
@@ -572,8 +578,10 @@ void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg);
  * on a window */
 void ctui_wm_super_window_menu(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 void ctui_wm_super_window_do(SUPER *sv, const CTUI_WM_JSON *msg);
-/* {"cmd":"tab","action":"menu","zone","tab"} + where: a right click on
- * a terminal zone's tab strip (Arrange as, New tab, Close tab) */
+/* {"cmd":"tab","action":"menu"|"group-menu","zone","tab","group"} +
+ * where: a right click on a terminal zone's tab strip, on a tab (Arrange
+ * as, New tab, grouping, Close tab) or a group's header (Fold, Ungroup,
+ * Close its tabs); "repair" (super_zones.c) */
 void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 
 /* super_session.c: {"cmd":"session","action":"menu"|"lock"|"suspend"|

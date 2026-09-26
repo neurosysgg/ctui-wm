@@ -13,8 +13,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #include <sys/ioctl.h>
+#include <time.h>
 #include <unistd.h>
 
 /* the watcher fires in bursts (a tab closing is focus + close + tab bar
@@ -77,6 +77,142 @@ static int label_for(const CTUI_WM_MUX_TAB *t, int index, char *out,
   return ctui_utf8_width(out);
 }
 
+/* what the strip shows, in order: tabs, group headers (" ▾ name " or,
+ * folded, " ▸ name (n) "), a "┊" where a group ends, then the "+" */
+enum { ITEM_TAB, ITEM_GROUP, ITEM_END, ITEM_PLUS };
+
+typedef struct {
+  int kind;
+  int tab;   /* ITEM_TAB: index in mux.tabs */
+  int group; /* ITEM_GROUP: the group's id */
+  const CTUI_WM_MUX_GROUP *g;
+  int count; /* ITEM_GROUP: tabs in it */
+  int width;
+} ITEM;
+
+/* a group on the way down the tabs */
+typedef struct {
+  int id, folded;
+  int shown;   /* its header is drawn (no folded group around it) */
+  int visible; /* a tab inside it is drawn (only the active one, folded) */
+} LEVEL;
+
+static int group_label(const ITEM *it, char *out, size_t cap) {
+  char name[CTUI_WM_TABSTRIP_TITLE_COLS * 4 + 1];
+  const char *nm = it->g->name && *it->g->name ? it->g->name : "group";
+  size_t n = ctui_utf8_prefix(nm, CTUI_WM_TABSTRIP_TITLE_COLS, NULL);
+  n = clamp_bytes(nm, n, sizeof name - 1);
+  memcpy(name, nm, n);
+  name[n] = '\0';
+  if (it->g->folded) {
+    snprintf(out, cap, " \xe2\x96\xb8 %s (%d) ", name, it->count); /* ▸ */
+  } else {
+    snprintf(out, cap, " \xe2\x96\xbe %s ", name); /* ▾ */
+  }
+  return ctui_utf8_width(out);
+}
+
+static int item_label(const CTUI_WM_TABSTRIP *ts, const ITEM *it, char *out,
+                      size_t cap) {
+  switch (it->kind) {
+  case ITEM_TAB:
+    return label_for(&ts->mux.tabs[it->tab], it->tab, out, cap);
+  case ITEM_GROUP:
+    return group_label(it, out, cap);
+  case ITEM_END:
+    snprintf(out, cap, "\xe2\x94\x8a"); /* ┊ */
+    return 1;
+  default:
+    snprintf(out, cap, " + ");
+    return 3;
+  }
+}
+
+static int run_length(const CTUI_WM_MUX *mux, int from, int level, int id) {
+  int n = 0;
+  while (from + n < mux->tab_count && mux->tabs[from + n].depth > level &&
+         mux->tabs[from + n].groups[level].id == id) {
+    n++;
+  }
+  return n;
+}
+
+/* the items for mux (malloc'd), their count in *count, the active tab's
+ * index among them in *active */
+static ITEM *build_items(const CTUI_WM_TABSTRIP *ts, int *count, int *active) {
+  const CTUI_WM_MUX *mux = &ts->mux;
+  int cap = 8, n = 0, depth = 0, level_cap = 8;
+  ITEM *items = malloc((size_t)cap * sizeof *items);
+  LEVEL *levels = malloc((size_t)level_cap * sizeof *levels);
+  *active = 0;
+#define PUSH_ITEM(...)                                                         \
+  do {                                                                         \
+    if (n == cap) {                                                            \
+      cap *= 2;                                                                \
+      items = realloc(items, (size_t)cap * sizeof *items);                     \
+    }                                                                          \
+    items[n++] = (ITEM){__VA_ARGS__};                                          \
+  } while (0)
+  for (int i = 0; i <= mux->tab_count; i++) {
+    const CTUI_WM_MUX_TAB *t = i < mux->tab_count ? &mux->tabs[i] : NULL;
+    int c = 0;
+    while (t && c < depth && c < t->depth && levels[c].id == t->groups[c].id) {
+      c++;
+    }
+    /* the groups we've left */
+    while (depth > c) {
+      LEVEL *l = &levels[--depth];
+      if (l->shown && (!l->folded || l->visible)) {
+        PUSH_ITEM(.kind = ITEM_END);
+      }
+    }
+    if (!t) {
+      break;
+    }
+    /* the groups we enter */
+    for (int d = depth; d < t->depth; d++) {
+      int hidden = 0;
+      for (int a = 0; a < depth; a++) {
+        hidden |= levels[a].folded;
+      }
+      if (depth == level_cap) {
+        level_cap *= 2;
+        levels = realloc(levels, (size_t)level_cap * sizeof *levels);
+      }
+      levels[depth++] = (LEVEL){.id = t->groups[d].id,
+                                .folded = t->groups[d].folded,
+                                .shown = !hidden};
+      if (!hidden) {
+        PUSH_ITEM(.kind = ITEM_GROUP, .group = t->groups[d].id,
+                  .g = &t->groups[d],
+                  .count = run_length(mux, i, d, t->groups[d].id));
+      }
+    }
+    int folded = 0;
+    for (int a = 0; a < depth; a++) {
+      folded |= levels[a].folded;
+    }
+    if (!folded || t->is_active) {
+      for (int a = 0; a < depth; a++) {
+        levels[a].visible = 1;
+      }
+      if (t->is_active) {
+        *active = n;
+      }
+      PUSH_ITEM(.kind = ITEM_TAB, .tab = i);
+    }
+  }
+  PUSH_ITEM(.kind = ITEM_PLUS);
+#undef PUSH_ITEM
+  free(levels);
+  char label[CTUI_WM_TABSTRIP_TITLE_COLS * 4 + 32];
+  for (int i = 0; i < n; i++) {
+    items[i].width = item_label(ts, &items[i], label, sizeof label);
+  }
+  *count = n;
+  return items;
+}
+
 void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_TABSTRIP *ts = self->widget_data;
   ts->hit_count = 0;
@@ -89,76 +225,69 @@ void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
 
-  char label[CTUI_WM_TABSTRIP_TITLE_COLS * 4 + 32];
-  int widths[ts->mux.tab_count + 1]; /* and the "+" */
-  int active = 0;
-  for (int i = 0; i < ts->mux.tab_count; i++) {
-    widths[i] = label_for(&ts->mux.tabs[i], i, label, sizeof label);
-    if (ts->mux.tabs[i].is_active) {
-      active = i;
-    }
-  }
-  /* where each tab (and the "+", index tab_count) goes: one line
-   * scrolled so the active tab and the "+" stay in view, or with more
-   * lines, wrapped, starting at the line that keeps the active tab in
-   * view */
-  int n = ts->mux.tab_count;
-  int rows[n + 1], cols[n + 1];
-  widths[n] = 3;
+  int n, active;
+  ITEM *items = build_items(ts, &n, &active);
+  /* where each item goes: one line scrolled so the active tab and the "+"
+   * (the last item) stay in view, or with more lines, wrapped, starting
+   * at the line that keeps the active tab in view */
+  int rows[n], cols[n];
   int first = 0, span = 0, first_row = 0;
   if (self->h <= 1) {
     for (int i = 0; i <= active; i++) {
-      span += widths[i];
+      span += items[i].width;
     }
     while (first < active && span > self->w - 3) {
-      span -= widths[first++];
+      span -= items[first++].width;
     }
-    for (int i = first, col = 0; i <= n; i++) {
+    for (int i = first, col = 0; i < n; i++) {
       rows[i] = 0;
       cols[i] = col;
-      col += widths[i];
+      col += items[i].width;
     }
   } else {
-    for (int i = 0, row = 0, col = 0; i <= n; i++) {
-      if (col > 0 && col + widths[i] > self->w) {
+    for (int i = 0, row = 0, col = 0; i < n; i++) {
+      if (col > 0 && col + items[i].width > self->w) {
         row++;
         col = 0;
       }
       rows[i] = row;
       cols[i] = col;
-      col += widths[i];
+      col += items[i].width;
     }
     if (rows[active] >= self->h) {
       first_row = rows[active] - self->h + 1;
     }
   }
 
-  for (int i = first; i <= n; i++) {
+  char label[CTUI_WM_TABSTRIP_TITLE_COLS * 4 + 32];
+  for (int i = first; i < n; i++) {
+    const ITEM *it = &items[i];
     int row = rows[i] - first_row;
     /* a tab may be cut at the edge, the "+" only shows whole */
     if (row < 0 || row >= self->h || cols[i] >= self->w ||
-        (i == n && cols[i] + widths[i] > self->w)) {
+        (it->kind == ITEM_PLUS && cols[i] + it->width > self->w)) {
       continue;
     }
-    int id = 0, on = 0;
-    if (i < n) {
-      const CTUI_WM_MUX_TAB *t = &ts->mux.tabs[i];
-      label_for(t, i, label, sizeof label);
-      id = t->id;
-      on = t->is_active;
-    } else {
-      snprintf(label, sizeof label, " + ");
+    item_label(ts, it, label, sizeof label);
+    unsigned char fg = ts->fg, bg = ts->bg;
+    if (it->kind == ITEM_TAB && ts->mux.tabs[it->tab].is_active) {
+      fg = ts->active_fg, bg = ts->active_bg;
+    } else if (it->kind == ITEM_GROUP || it->kind == ITEM_END) {
+      fg = ts->active_bg; /* groups in the accent colour */
     }
-    ctui_widget_puts(self, comp, row, cols[i], label,
-                     on ? ts->active_fg : ts->fg, on ? ts->active_bg : ts->bg);
-    if (ts->hit_count < (int)(sizeof ts->hits / sizeof *ts->hits)) {
+    ctui_widget_puts(self, comp, row, cols[i], label, fg, bg);
+    if (it->kind != ITEM_END &&
+        ts->hit_count < (int)(sizeof ts->hits / sizeof *ts->hits)) {
       ts->hits[ts->hit_count].row = row;
       ts->hits[ts->hit_count].col0 = cols[i];
-      ts->hits[ts->hit_count].col1 = cols[i] + widths[i];
-      ts->hits[ts->hit_count].tab_id = id;
+      ts->hits[ts->hit_count].col1 = cols[i] + it->width;
+      ts->hits[ts->hit_count].tab_id =
+          it->kind == ITEM_TAB ? ts->mux.tabs[it->tab].id : 0;
+      ts->hits[ts->hit_count].group = it->kind == ITEM_GROUP ? it->group : 0;
       ts->hit_count++;
     }
   }
+  free(items);
 }
 
 /* --- keeping our tab in shape --- */
@@ -378,22 +507,25 @@ static int tab_index(const CTUI_WM_MUX *mux, int tab_id) {
   return -1;
 }
 
-/* a right click on tab_id: switch to it, then ask the supervisor for its
- * menu (Arrange as, ...) under our row */
+/* a right click on tab_id (switched to first) or on group's header: ask
+ * the supervisor for its menu (Arrange as, ...; Fold, ...) under our row */
 static void tab_menu(CTUI_WM_TABSTRIP *ts, CTUI_WIDGET *self, int tab_id,
-                     int row, int col) {
-  ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, tab_id);
+                     int group, int row, int col) {
+  if (tab_id) {
+    ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, tab_id);
+  }
   struct winsize ws = {0};
   if (!ts->zone || ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0) {
     return;
   }
   CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":\"menu\",\"zone\":");
+  ctui_wm_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":\"%s\",\"zone\":",
+                     group ? "group-menu" : "menu");
   ctui_wm_json_quote(&b, ts->zone);
   ctui_wm_buf_printf(&b,
-                     ",\"tab\":%d,\"col\":%d,\"row\":%d,\"cols\":%d,"
-                     "\"rows\":%d,\"xpixel\":%d,\"ypixel\":%d}",
-                     tab_id, self->x + col, self->y + row, ws.ws_col,
+                     ",\"tab\":%d,\"group\":%d,\"col\":%d,\"row\":%d,"
+                     "\"cols\":%d,\"rows\":%d,\"xpixel\":%d,\"ypixel\":%d}",
+                     tab_id, group, self->x + col, self->y + row, ws.ws_col,
                      ws.ws_row, ws.ws_xpixel, ws.ws_ypixel);
   if (ctui_wm_hub_tell(ctui_wm_hub_socket(), b.s) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:TABSTRIP] - no supervisor for the tab menu\n");
@@ -427,15 +559,21 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
         col >= ts->hits[i].col1) {
       continue;
     }
-    int id = ts->hits[i].tab_id;
-    if (id == 0) {
+    int id = ts->hits[i].tab_id, group = ts->hits[i].group;
+    if (group) {
+      if (m->button == 0) {
+        ctui_wm_mux_fold(&ts->kitty, &ts->mux, group, -1);
+      } else if (m->button == 2) {
+        tab_menu(ts, self, 0, group, m->row - self->y, ts->hits[i].col0);
+      }
+    } else if (id == 0) {
       if (m->button == 0) {
         ctui_wm_mux_new_tab(&ts->kitty, &ts->mux, NULL, NULL);
       }
     } else if (m->button == 1) {
       ctui_wm_kitty_match(&ts->kitty, "close-tab", "id", id, 0);
     } else if (m->button == 2) {
-      tab_menu(ts, self, id, m->row - self->y, ts->hits[i].col0);
+      tab_menu(ts, self, id, 0, m->row - self->y, ts->hits[i].col0);
     } else if (m->button == 0) {
       ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, id);
     }

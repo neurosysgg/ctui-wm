@@ -2,6 +2,8 @@
 
 #include "ctui.h"
 
+#include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -60,6 +62,81 @@ static int last_real_window(CTUI_WM_MUX_TAB *t, const CTUI_WM_JSON *tab,
   return 0;
 }
 
+/* --- tab group paths --- */
+
+void ctui_wm_mux_groups_free(CTUI_WM_MUX_GROUP *g, int depth) {
+  for (int i = 0; i < depth; i++) {
+    free(g[i].name);
+  }
+  free(g);
+}
+
+/* name with %XX undone, n bytes of s */
+static char *unescape(const char *s, size_t n) {
+  char *out = malloc(n + 1), *o = out;
+  for (size_t i = 0; i < n; i++) {
+    if (s[i] == '%' && i + 2 < n && isxdigit((unsigned char)s[i + 1]) &&
+        isxdigit((unsigned char)s[i + 2])) {
+      char hex[3] = {s[i + 1], s[i + 2], '\0'};
+      *o++ = (char)strtol(hex, NULL, 16);
+      i += 2;
+    } else {
+      *o++ = s[i];
+    }
+  }
+  *o = '\0';
+  return out;
+}
+
+int ctui_wm_mux_groups_parse(const char *s, CTUI_WM_MUX_GROUP **out) {
+  *out = NULL;
+  int depth = 0, cap = 0;
+  while (s && *s) {
+    const char *end = strchr(s, '/');
+    size_t n = end ? (size_t)(end - s) : strlen(s);
+    int id, folded, used = 0;
+    if (sscanf(s, "%d,%d,%n", &id, &folded, &used) == 2 && used > 0 &&
+        (size_t)used <= n && id > 0) {
+      if (depth == cap) {
+        cap = cap ? cap * 2 : 4;
+        *out = realloc(*out, (size_t)cap * sizeof **out);
+      }
+      (*out)[depth++] =
+          (CTUI_WM_MUX_GROUP){.id = id,
+                              .folded = folded != 0,
+                              .name = unescape(s + used, n - (size_t)used)};
+    }
+    s = end ? end + 1 : NULL;
+  }
+  return depth;
+}
+
+char *ctui_wm_mux_groups_format(const CTUI_WM_MUX_GROUP *g, int depth) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_add(&b, "", 0);
+  for (int i = 0; i < depth; i++) {
+    ctui_wm_buf_printf(&b, "%s%d,%d,", i ? "/" : "", g[i].id,
+                       g[i].folded ? 1 : 0);
+    for (const char *c = g[i].name ? g[i].name : ""; *c; c++) {
+      if (*c == '%' || *c == ',' || *c == '/') {
+        ctui_wm_buf_printf(&b, "%%%02X", (unsigned char)*c);
+      } else {
+        ctui_wm_buf_add(&b, c, 1);
+      }
+    }
+  }
+  return b.s ? b.s : dup("");
+}
+
+static CTUI_WM_MUX_GROUP *groups_dup(const CTUI_WM_MUX_GROUP *g, int depth) {
+  CTUI_WM_MUX_GROUP *out = malloc((size_t)(depth ? depth : 1) * sizeof *out);
+  for (int i = 0; i < depth; i++) {
+    out[i] = g[i];
+    out[i].name = dup(g[i].name ? g[i].name : "");
+  }
+  return out;
+}
+
 static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs);
 
 int ctui_wm_mux_from_ls(CTUI_WM_MUX *mux, CTUI_WM_JSON *ls) {
@@ -110,6 +187,12 @@ static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs) {
       }
       if (w->is_strip) {
         t->strip = w->id;
+        t->depth = ctui_wm_mux_groups_parse(
+            ctui_wm_json_str(
+                ctui_wm_json_get(ctui_wm_json_get(win, "user_vars"),
+                                 CTUI_WM_GROUP_VAR),
+                ""),
+            &t->groups);
         const CTUI_WM_JSON *cmd = ctui_wm_json_get(win, "cmdline");
         if (cmd && cmd->type == CTUI_WM_JSON_ARRAY && cmd->count) {
           strip_cmdline = cmd;
@@ -148,6 +231,7 @@ void ctui_wm_mux_free(CTUI_WM_MUX *mux) {
     }
     free(mux->tabs[i].windows);
     free(mux->tabs[i].title);
+    ctui_wm_mux_groups_free(mux->tabs[i].groups, mux->tabs[i].depth);
   }
   free(mux->tabs);
   for (int i = 0; mux->strip_argv && mux->strip_argv[i]; i++) {
@@ -221,13 +305,26 @@ int ctui_wm_mux_new_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
     env[n++] = cmd_env.s;
   }
 
-  /* no --var here: the watcher signals tagged strips right away, so the
-   * strip tags itself once its SIGUSR1 handler is in place */
+  /* no strip --var here: the watcher signals tagged strips right away, so
+   * the strip tags itself once its SIGUSR1 handler is in place. The group
+   * var is fine: a new tab joins the active one's groups */
+  CTUI_WM_MUX_TAB *at = ctui_wm_mux_active_tab(mux);
+  CTUI_WM_BUF group = {0};
+  if (at && at->depth) {
+    char *path = ctui_wm_mux_groups_format(at->groups, at->depth);
+    ctui_wm_buf_printf(&group, "%s=%s", CTUI_WM_GROUP_VAR, path);
+    free(path);
+  }
   CTUI_WM_LAUNCH spec = {.type = "tab",
+                         /* kitty appends tabs; one in a group goes right
+                          * after ours, or the group would be split */
+                         .location = group.s ? "after" : NULL,
+                         .var = group.s,
                          .env = n ? env : NULL,
                          .args = (const char *const *)mux->strip_argv};
   int rc = ctui_wm_kitty_launch(k, &spec) > 0 ? 0 : -1;
   free(cmd_env.s);
+  free(group.s);
   return rc;
 }
 
@@ -516,4 +613,214 @@ int ctui_wm_mux_arrange(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
     layout_do(k, tab->strip, "layout_action move_to_screen_edge top");
   }
   return ctui_wm_kitty_match(k, "focus-window", "id", ids[0], 1);
+}
+
+/* --- tab groups: planning and applying --- */
+
+static int active_index(const CTUI_WM_MUX *mux) {
+  for (int i = 0; i < mux->tab_count; i++) {
+    if (mux->tabs[i].is_active) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/* a plan that changes nothing yet: every tab's path copied */
+static void plan_start(const CTUI_WM_MUX *mux, CTUI_WM_MUX_REGROUP *r) {
+  r->count = mux->tab_count;
+  r->move = 0;
+  r->paths = calloc((size_t)(r->count ? r->count : 1), sizeof *r->paths);
+  r->depths = calloc((size_t)(r->count ? r->count : 1), sizeof *r->depths);
+  for (int i = 0; i < r->count; i++) {
+    r->paths[i] = groups_dup(mux->tabs[i].groups, mux->tabs[i].depth);
+    r->depths[i] = mux->tabs[i].depth;
+  }
+}
+
+/* tab i's path becomes the first depth entries of from */
+static void plan_set(CTUI_WM_MUX_REGROUP *r, int i,
+                     const CTUI_WM_MUX_GROUP *from, int depth) {
+  CTUI_WM_MUX_GROUP *g = groups_dup(from, depth);
+  ctui_wm_mux_groups_free(r->paths[i], r->depths[i]);
+  r->paths[i] = g;
+  r->depths[i] = depth;
+}
+
+void ctui_wm_mux_regroup_free(CTUI_WM_MUX_REGROUP *r) {
+  for (int i = 0; i < r->count; i++) {
+    ctui_wm_mux_groups_free(r->paths[i], r->depths[i]);
+  }
+  free(r->paths);
+  free(r->depths);
+  memset(r, 0, sizeof *r);
+}
+
+static int common_depth(const CTUI_WM_MUX_TAB *a, const CTUI_WM_MUX_TAB *b) {
+  int c = 0;
+  while (c < a->depth && c < b->depth && a->groups[c].id == b->groups[c].id) {
+    c++;
+  }
+  return c;
+}
+
+int ctui_wm_mux_plan_group_left(const CTUI_WM_MUX *mux,
+                                CTUI_WM_MUX_REGROUP *r) {
+  memset(r, 0, sizeof *r);
+  int i = active_index(mux);
+  if (i < 1 || !mux->tabs[i].strip || !mux->tabs[i - 1].strip) {
+    return -1;
+  }
+  const CTUI_WM_MUX_TAB *a = &mux->tabs[i], *l = &mux->tabs[i - 1];
+  int c = common_depth(a, l);
+  plan_start(mux, r);
+  if (l->depth > c) {
+    /* the left one is in a group we're not in: join it (its outermost
+     * such group; the next call goes one level deeper) */
+    plan_set(r, i, l->groups, c + 1);
+  } else if (a->depth > c) {
+    /* we're first in a group the left one isn't in: it joins ours */
+    plan_set(r, i - 1, a->groups, c + 1);
+  } else {
+    /* side by side: a new group around the two */
+    int id = 0;
+    for (int t = 0; t < mux->tab_count; t++) {
+      for (int d = 0; d < mux->tabs[t].depth; d++) {
+        id = mux->tabs[t].groups[d].id > id ? mux->tabs[t].groups[d].id : id;
+      }
+    }
+    CTUI_WM_MUX_GROUP *g = groups_dup(a->groups, a->depth);
+    g = realloc(g, (size_t)(a->depth + 1) * sizeof *g);
+    char name[32];
+    snprintf(name, sizeof name, "Group %d", id + 1);
+    g[a->depth] = (CTUI_WM_MUX_GROUP){.id = id + 1, .name = dup(name)};
+    plan_set(r, i, g, a->depth + 1);
+    plan_set(r, i - 1, g, a->depth + 1);
+    ctui_wm_mux_groups_free(g, a->depth + 1);
+  }
+  return 0;
+}
+
+int ctui_wm_mux_plan_ungroup(const CTUI_WM_MUX *mux, CTUI_WM_MUX_REGROUP *r) {
+  memset(r, 0, sizeof *r);
+  int i = active_index(mux);
+  if (i < 0 || !mux->tabs[i].depth || !mux->tabs[i].strip) {
+    return -1;
+  }
+  const CTUI_WM_MUX_TAB *a = &mux->tabs[i];
+  int level = a->depth - 1, id = a->groups[level].id;
+  /* the run of the group around us */
+  int end = i;
+  while (end + 1 < mux->tab_count && mux->tabs[end + 1].depth > level &&
+         mux->tabs[end + 1].groups[level].id == id) {
+    end++;
+  }
+  int start = i;
+  while (start > 0 && mux->tabs[start - 1].depth > level &&
+         mux->tabs[start - 1].groups[level].id == id) {
+    start--;
+  }
+  plan_start(mux, r);
+  plan_set(r, i, a->groups, level);
+  /* out of the middle: past the group's end, so it stays one run */
+  r->move = i > start && i < end ? end - i : 0;
+  return 0;
+}
+
+/* every tab with group_id in its path: fn on that entry */
+static int plan_each(const CTUI_WM_MUX *mux, int group_id,
+                     CTUI_WM_MUX_REGROUP *r, int fold, int dissolve) {
+  memset(r, 0, sizeof *r);
+  int found = 0, to = fold;
+  plan_start(mux, r);
+  for (int t = 0; t < r->count; t++) {
+    for (int d = 0; d < r->depths[t]; d++) {
+      CTUI_WM_MUX_GROUP *g = &r->paths[t][d];
+      if (g->id != group_id) {
+        continue;
+      }
+      if (!found && to < 0) {
+        to = !g->folded;
+      }
+      found = 1;
+      if (dissolve) {
+        free(g->name);
+        memmove(g, g + 1, (size_t)(r->depths[t] - d - 1) * sizeof *g);
+        r->depths[t]--;
+      } else {
+        g->folded = to;
+      }
+      break;
+    }
+  }
+  if (!found) {
+    ctui_wm_mux_regroup_free(r);
+    return -1;
+  }
+  return 0;
+}
+
+int ctui_wm_mux_plan_fold(const CTUI_WM_MUX *mux, int group_id, int fold,
+                          CTUI_WM_MUX_REGROUP *r) {
+  return plan_each(mux, group_id, r, fold, 0);
+}
+
+int ctui_wm_mux_plan_dissolve(const CTUI_WM_MUX *mux, int group_id,
+                              CTUI_WM_MUX_REGROUP *r) {
+  return plan_each(mux, group_id, r, 0, 1);
+}
+
+int ctui_wm_mux_regroup_apply(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                              const CTUI_WM_MUX_REGROUP *r) {
+  int rc = 0;
+  for (int i = 0; i < r->count && i < mux->tab_count; i++) {
+    const CTUI_WM_MUX_TAB *t = &mux->tabs[i];
+    char *was = ctui_wm_mux_groups_format(t->groups, t->depth);
+    char *now = ctui_wm_mux_groups_format(r->paths[i], r->depths[i]);
+    if (strcmp(was, now) != 0 && t->strip) {
+      CTUI_WM_BUF var = {0};
+      ctui_wm_buf_printf(&var, "%s=%s", CTUI_WM_GROUP_VAR, now);
+      rc |= ctui_wm_kitty_set_var(k, t->strip, var.s);
+      free(var.s);
+    }
+    free(was);
+    free(now);
+  }
+  int i = active_index(mux);
+  for (int m = 0; m < r->move && i >= 0 && mux->tabs[i].last; m++) {
+    rc |= ctui_wm_kitty_action(k, mux->tabs[i].last, "move_tab_forward");
+  }
+  return rc ? -1 : 0;
+}
+
+static int plan_apply(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                      CTUI_WM_MUX_REGROUP *r, int planned) {
+  if (planned != 0) {
+    return -1;
+  }
+  int rc = ctui_wm_mux_regroup_apply(k, mux, r);
+  ctui_wm_mux_regroup_free(r);
+  return rc;
+}
+
+int ctui_wm_mux_group_left(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux) {
+  CTUI_WM_MUX_REGROUP r;
+  return plan_apply(k, mux, &r, ctui_wm_mux_plan_group_left(mux, &r));
+}
+
+int ctui_wm_mux_ungroup(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux) {
+  CTUI_WM_MUX_REGROUP r;
+  return plan_apply(k, mux, &r, ctui_wm_mux_plan_ungroup(mux, &r));
+}
+
+int ctui_wm_mux_fold(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                     int group_id, int fold) {
+  CTUI_WM_MUX_REGROUP r;
+  return plan_apply(k, mux, &r, ctui_wm_mux_plan_fold(mux, group_id, fold, &r));
+}
+
+int ctui_wm_mux_dissolve(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                         int group_id) {
+  CTUI_WM_MUX_REGROUP r;
+  return plan_apply(k, mux, &r, ctui_wm_mux_plan_dissolve(mux, group_id, &r));
 }

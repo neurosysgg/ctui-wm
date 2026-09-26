@@ -66,5 +66,21 @@ int main(void) {
   a = ctui_wm_super_geo_free("no separators");
   CTUI_TEST_ASSERT(strcmp(a, "no separators") == 0, "garbage comes back as is");
   free(a);
+
+  /* an older binary handed over signatures with the key maps in: a new
+   * default key must not look like a changed zone (it would end every
+   * shell in it) */
+  a = ctui_wm_super_sig_without_maps(sig(
+      "kitten\x1fpanel\x1f-o\x1fmap=ctrl+shift+t launch\x1f-o\x1f"
+      "watcher=/w.py\x1f-o\x1fmap=super+g launch\x1f",
+      "{\"widget\":\"terminal\"}"));
+  CTUI_TEST_ASSERT(strcmp(a, sig("kitten\x1fpanel\x1f-o\x1fwatcher=/w.py\x1f",
+                                 "{\"widget\":\"terminal\"}")) == 0,
+                   "key maps come out, other -o options stay");
+  free(a);
+  a = ctui_wm_super_sig_without_maps("no separators");
+  CTUI_TEST_ASSERT(strcmp(a, "no separators") == 0,
+                   "no maps: comes back as is");
+  free(a);
   return ctui_test_summary();
 }

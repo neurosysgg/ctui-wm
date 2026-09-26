@@ -44,7 +44,8 @@ typedef struct {
   struct {
     int row;        /* on this line of the strip */
     int col0, col1; /* [col0, col1) */
-    int tab_id;     /* 0 = the "+" button */
+    int tab_id;     /* 0 = the "+" button or a group */
+    int group;      /* a group's header: its id */
   } hits[64];
   int hit_count;
 } CTUI_WM_TABSTRIP;

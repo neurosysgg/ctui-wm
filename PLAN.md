@@ -1561,12 +1561,23 @@ self-contained TUI apps for the basics.
   seeing no strip left anywhere, sends `{"cmd":"tab","action":"repair"}`
   to the hub, and the supervisor adds a strip to the tab on screen
   (`zone_cmd()`'s argv, at most every 3 s per zone).
-- **v1.5 (the user's idea, session 57)** *Tab grouping*: meta+g in a
-  focused terminal zone groups the active tab into the one on its left
-  (tab 2 active -> its windows join tab 1, tab 2 closes), maybe arranged
-  after. `move_window()` in mux.c (detach-window to `id:N`) is most of
-  it. Check first: river's WM may already bind super+g before the
-  zone's kitty sees it.
+- **Done (session 57, the user's v1.5 idea)** *Tab groups*, as the
+  user described them: like DAW group tracks, nestable to any depth,
+  tree-like, shown in the strip, tabs untouched (windows, splits,
+  shells). Stored in kitty: user var `ctui_wm_group` on each tab's strip
+  = the path "ID,FOLDED,NAME/..." (mux.h). Strip: `▾ name` headers,
+  `┊` ends, folded = `▸ name (n)` plus the active tab if inside;
+  header click folds, right click = group menu (Fold, Ungroup, Close
+  its tabs). super+g / `ctl group`: join the left tab's group one
+  level per press, or a new "Group N" around two loose tabs;
+  super+shift+g / `ctl ungroup`: leave the innermost group, moved past
+  its end when leaving from the middle. New tabs from a grouped tab
+  open right after it (`--location=after`) in its groups. Zone
+  signatures leave the key maps out now (and strip them from an older
+  binary's handed-over ones), so new default keys never restart a
+  terminal zone on an upgrade (verified: old binary -> new, SIGUSR2,
+  same kitty and shell pids). Not done: renaming groups (needs a text
+  prompt), moving whole groups, keyboard fold.
 
 **Step 2: foundations** (before the apps, in `../ctui` by the promotion
 rule; push, bump, ctui-mus recheck):
@@ -1786,9 +1797,9 @@ built-in apps; see "Phase 12: a full desktop in TUI". Session 55 did
 step 1's first two items (keyboard/pointer config, the window menu on
 any window; installed and confirmed by the user), session 56 the X11
 frames item, session 57 the first-seat question and terminal zones
-(Arrange as..., strip self-repair): **step 1 is done**. Next: the v1.5
-tab grouping if the user wants it first, else **step 2** (foundations:
-widgets in ../ctui, the app shell).
+(Arrange as..., strip self-repair) and the user's tab groups: **step 1
+is done**. Next: **step 2** (foundations: widgets in ../ctui, the app
+shell), unless the user wants group renaming/moving first.
 
 **Waiting on the user**:
 - ~~pam-greetd install~~ done (session 46: installed, relogin, `gh auth
@@ -1823,6 +1834,25 @@ widgets in ../ctui, the app shell).
   missing `-lm` and `char` typing (see "Still open / parked").
 
 ### Session history (newest first)
+
+Session 57, part 3 (2026-09-26): tab groups (the user's spec: Ableton-
+like, nestable, tree, in the strip, window state kept). Asked two
+questions: tabs stay tabs (folders of tabs, not merged splits), inline
+foldable headers. mux.c: path parse/format, plans (group_left, ungroup,
+fold, dissolve; pure, tested), apply = set-user-vars + move_tab_forward;
+tabstrip.c: rendering rebuilt on an item list (tabs, headers, ends,
+"+"); watcher `on_set_user_var` nudges the visible strip; supervisor
+group menu + tab menu grouping items; `ctl group|ungroup`, super+g /
+super+shift+g. Found on the way: `launch --type=tab` appends (new tab
+from inside a group split it) -> `--location=after` for grouped tabs;
+new default keys would have restarted the terminal zone on the upgrade
+(signature = whole argv) -> maps left out of signatures, old ones
+normalised (`ctui_wm_super_sig_without_maps`, reload_test). Verified
+headless: group/nested/new-tab/fold/unfold/ungroup-from-middle, both
+menus, keys in the zone's argv, and an in-place upgrade old -> new
+keeping kitty + shell pids. A stray `clang-format -i` (no repo config)
+reformatted unrelated code; reverted hunk by hunk before committing.
+Tests 1452/0.
 
 Session 57, part 2 (2026-09-26): phase 12 step 1's last item, terminal
 zones. mux.c: `ctui_wm_mux_arrange()` (+ `_arrange_plan()`,

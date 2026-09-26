@@ -16,6 +16,15 @@
 #define CTUI_WM_STRIP_VAR "ctui_wm"
 #define CTUI_WM_STRIP_VALUE "strip"
 
+/* Tab groups: foldable folders of whole tabs, nested to any depth, each
+ * group a run of neighbouring tabs. Stored in kitty like everything else:
+ * the strip window of every tab carries its path, outermost group first,
+ * in this user var: "ID,FOLDED,NAME/ID,FOLDED,NAME..." (NAME with '%',
+ * ',' and '/' as %25, %2C, %2F). A group's id is unique in the zone; its
+ * folded flag and name are repeated in every member (all written
+ * together). A tab without a strip is in no group. */
+#define CTUI_WM_GROUP_VAR "ctui_wm_group"
+
 typedef struct {
   int id;
   int is_strip;
@@ -27,12 +36,20 @@ typedef struct {
 
 typedef struct {
   int id;
+  int folded;
+  char *name;
+} CTUI_WM_MUX_GROUP;
+
+typedef struct {
+  int id;
   int is_active;
   char *title; /* of `last` -- the strip's own title never shows */
   int strip; /* the strip window's id, 0 if the tab has none */
   int last;  /* most recently active non-strip window, 0 if none */
   CTUI_WM_MUX_WINDOW *windows;
   int window_count;
+  CTUI_WM_MUX_GROUP *groups; /* its group path, outermost first */
+  int depth;
 } CTUI_WM_MUX_TAB;
 
 /* owns everything it points to. Deliberately not the parsed `ls` itself:
@@ -62,7 +79,8 @@ CTUI_WM_MUX_WINDOW *ctui_wm_mux_focused(const CTUI_WM_MUX *mux);
 
 /* --- actions --- */
 
-/* opens a new tab (after the active one) with its own strip, which then
+/* opens a new tab with its own strip (at the end; right after the active
+ * one when that is in a group, whose groups it joins), which then
  * fills it with a shell in cwd (NULL: the focused window's) -- running
  * the command line cmd first, if not NULL (the launcher's shift+Enter).
  * 0/-1. */
@@ -90,6 +108,53 @@ int ctui_wm_mux_focus_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
  * for an unknown name / no window to split. */
 int ctui_wm_mux_layout(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
                        const char *name);
+
+/* --- tab groups --- */
+
+/* parses a CTUI_WM_GROUP_VAR value into *out (malloc'd, free with
+ * ctui_wm_mux_groups_free()); the depth. Broken entries are skipped. */
+int ctui_wm_mux_groups_parse(const char *s, CTUI_WM_MUX_GROUP **out);
+/* the var's value for a path (malloc'd) */
+char *ctui_wm_mux_groups_format(const CTUI_WM_MUX_GROUP *g, int depth);
+void ctui_wm_mux_groups_free(CTUI_WM_MUX_GROUP *g, int depth);
+
+/* what a group change does to each tab's path, worked out on the model
+ * alone (tested without kitty). new_paths/new_depths get one path per
+ * tab (a copy of the old one where unchanged); *move is how many places
+ * the active tab has to move right (ungroup from the middle of a group
+ * moves it past the group's end). 0, or -1 when there's nothing to do. */
+typedef struct {
+  CTUI_WM_MUX_GROUP **paths;
+  int *depths;
+  int count;
+  int move;
+} CTUI_WM_MUX_REGROUP;
+/* the active tab joins its left neighbour: into the neighbour's group one
+ * level deeper per call where the neighbour is deeper, else both into a
+ * new group ("Group N") */
+int ctui_wm_mux_plan_group_left(const CTUI_WM_MUX *mux, CTUI_WM_MUX_REGROUP *r);
+/* the active tab leaves its innermost group */
+int ctui_wm_mux_plan_ungroup(const CTUI_WM_MUX *mux, CTUI_WM_MUX_REGROUP *r);
+/* group_id folds (fold 1), unfolds (0) or toggles (-1) */
+int ctui_wm_mux_plan_fold(const CTUI_WM_MUX *mux, int group_id, int fold,
+                          CTUI_WM_MUX_REGROUP *r);
+/* group_id goes away, its tabs stay where they are one level up */
+int ctui_wm_mux_plan_dissolve(const CTUI_WM_MUX *mux, int group_id,
+                              CTUI_WM_MUX_REGROUP *r);
+void ctui_wm_mux_regroup_free(CTUI_WM_MUX_REGROUP *r);
+
+/* writes a plan to kitty: the paths that changed onto their strips, then
+ * the move. 0/-1 */
+int ctui_wm_mux_regroup_apply(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                              const CTUI_WM_MUX_REGROUP *r);
+
+/* plan + apply, for `ctui-wm ctl group|ungroup` and the menus */
+int ctui_wm_mux_group_left(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux);
+int ctui_wm_mux_ungroup(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux);
+int ctui_wm_mux_fold(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                     int group_id, int fold);
+int ctui_wm_mux_dissolve(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                         int group_id);
 
 /* the list of layout names above, NULL-terminated */
 extern const char *const ctui_wm_mux_layouts[];

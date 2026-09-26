@@ -73,6 +73,8 @@ Mouse on the strip:
 | left click on a tab | switch to it (focus goes to its last active window) |
 | middle click on a tab | close the tab and everything in it |
 | right click on a tab | switch to it and open the [tab menu](#the-tab-menu) |
+| left click on a group's `▾`/`▸` header | fold / unfold the [group](#tab-groups) |
+| right click on a group's header | its menu: Fold/Unfold, Ungroup (keep the tabs), Close its tabs |
 | left click on ` + ` | new tab |
 | wheel down / up | next / previous tab (wrapping) |
 | click on empty strip | nothing, focus goes back to the tab's window |
@@ -117,9 +119,49 @@ strip:
   shells in the focused window's directory; windows beyond its cells
   stack up in the last one. The same as `ctui-wm ctl arrange NAME`.
 - **New tab**, **Close tab**: as the `+` and a middle click.
+- **Group with the tab on the left**, **Leave GROUP**: see
+  [tab groups](#tab-groups).
 
 The menu needs the supervisor (it draws the popup); the strip does
 nothing on a right click without one.
+
+## Tab groups
+
+Tabs can be grouped, like group tracks in a DAW: a group is a run of
+neighbouring tabs under a header in the strip, groups nest to any depth,
+and a group folds down to its header. Grouping only changes the strip:
+every tab keeps its windows, splits and shells, whatever you group,
+fold, ungroup or close.
+
+```
+ 1 zsh  ▾ build  2 vim  ▾ test  3 a  4 b ┊ 5 make ┊ 6 htop  +
+ 1 zsh  ▸ build (4)  6 htop  +              build folded
+ 1 zsh  ▸ build (4)  4 b ┊ 6 htop  +        ... while you're in tab 4
+```
+
+`┊` marks where a group ends. A folded group shows its name and how
+many tabs it holds; the tab you're in stays visible even inside a
+folded group.
+
+- **super+g** (or `ctui-wm ctl group`, or the tab menu): the active tab
+  groups with the tab on its left. Both loose: a new group ("Group N")
+  around the two. The left one in a group you're not in: you join it,
+  one level deeper per press (so pressing again next to a nested group
+  walks you in). You first in a group, the left one loose: it joins
+  yours.
+- **super+shift+g** (or `ctui-wm ctl ungroup`): the active tab leaves its
+  innermost group. From the middle of a group it moves just past the
+  group's end, so every group stays one run of tabs.
+- A new tab opened from a tab in a group (ctrl+shift+t, the `+`) opens
+  right after it, in the same groups.
+- Closing tabs leaves their groups as they were; a group whose last tab
+  closes is gone. **Ungroup** on a group's header removes just the
+  group, its tabs stay where they are one level up.
+
+Groups live in kitty, like everything else here (a user var on each
+tab's strip window), so they last as long as the zone's kitty. A tab
+whose strip was replaced (it crashed) drops out of its groups. Groups
+can't be renamed yet.
 
 ## Keys
 
@@ -133,10 +175,17 @@ command against the zone:
 | ctrl+shift+alt+2 | `layout stack` | split it top / bottom, 50/50 |
 | ctrl+shift+alt+3 | `layout 55/27.5` | split it left / right, the new window on the right with one third |
 | ctrl+shift+alt+4 | `layout quad` | split it into four quarters |
+| super+g | `group` | group the tab with the one on its left ([tab groups](#tab-groups)) |
+| super+shift+g | `ungroup` | the tab leaves its innermost group |
 
 The layouts are the KZones "Docked to Widgets" sub-layouts. They split
 the focused window (not the strip); the new windows start in its working
 directory, and focus stays where it was.
+
+The zone's kitty gets its key maps when it starts. An in-place upgrade
+keeps the running kitty (and its shells), so keys a new version adds
+(super+g came in with tab groups) arrive with the zone's next start;
+the tab menu does the same meanwhile.
 
 Everything else is kitty's own keys, from kitty's defaults and your
 kitty.conf. With kitty's defaults: ctrl+shift+enter opens a new window
@@ -180,6 +229,8 @@ bindings above use it, and you can script it.
 | `new-tab` | open a new tab with its strip; its shell starts in the focused window's working directory |
 | `layout NAME` | split the focused window: `halves`, `stack`, `55/27.5` or `quad` |
 | `arrange NAME` | re-arrange the tab's windows as one of those layouts (see [the tab menu](#the-tab-menu)) |
+| `group` | group the active tab with the one on its left |
+| `ungroup` | the active tab leaves its innermost group |
 
 - `--to=unix:SOCKET`: the zone's socket, e.g.
   `--to=unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.main.sock`. Only this `=` form
