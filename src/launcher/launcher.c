@@ -126,6 +126,19 @@ void ctui_wm_launcher_scan_path(CTUI_WM_LAUNCHER *l, const char *path_env) {
 
 /* --- escaping --- */
 
+/* whether s has a control byte: no escaping keeps one from reaching the
+ * completion zsh's line editor as a keystroke (\r accepts the line, ^B
+ * moves back over the escapes, \t completes), so a candidate with one --
+ * a file name, say -- isn't offered at all */
+static int has_control(const char *s) {
+  for (; *s; s++) {
+    if ((unsigned char)*s < 0x20 || *s == 0x7f) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 void ctui_wm_launcher_escape(const char *s, char *out, size_t cap) {
   size_t n = 0;
   for (const char *p = s; *p && n + 2 < cap; p++) {
@@ -399,7 +412,8 @@ static void complete_path(CTUI_WM_LAUNCHER *l, const char *line_before,
   while ((e = readdir(d))) {
     const char *n = e->d_name;
     if (strcmp(n, ".") == 0 || strcmp(n, "..") == 0 ||
-        (n[0] == '.' && name[0] != '.') || strncasecmp(n, name, nlen) != 0) {
+        (n[0] == '.' && name[0] != '.') || strncasecmp(n, name, nlen) != 0 ||
+        has_control(n)) {
       continue;
     }
     struct stat st;
@@ -637,6 +651,10 @@ void ctui_wm_launcher_add_zsh(CTUI_WM_LAUNCHER *l, const char *input,
       ctui_wm_launcher_escape(f[4], esc[1], sizeof esc[1]);
       ctui_wm_launcher_escape(f[5], esc[2], sizeof esc[2]);
       snprintf(raw, sizeof raw, "%s", f[4]);
+    }
+    if (has_control(f[2]) || has_control(esc[0]) || has_control(esc[1]) ||
+        has_control(esc[2])) {
+      continue;
     }
     size_t hl = strlen(esc[1]);
     const char *tail = S                                         ? S + 2

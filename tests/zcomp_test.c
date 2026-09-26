@@ -176,6 +176,7 @@ static void test_zsh(void) {
   mkdirf("home/My Stuff");
   touch("home/prog.sh", 0755);
   touch("home/notes.txt", 0644);
+  touch("home/nasty\rid", 0644);
   char home[4200], rc[4200], cache[4200];
   snprintf(home, sizeof home, "%s/home", g_dir);
   snprintf(rc, sizeof rc, "%s/rc", g_dir);
@@ -233,6 +234,14 @@ static void test_zsh(void) {
                        : "none");
   CTUI_TEST_ASSERT(ask(&z, &l, "cat nothing-like-this") && l.cand_count == 0,
                    "no match: no rows");
+  /* zsh quotes it itself ($'\r'); the launcher's own path tier, which
+   * escapes with backslashes, drops it (launcher_test.c) */
+  CTUI_TEST_ASSERT(ask(&z, &l, "cat nas") && l.cand_count == 1 &&
+                       strcmp(l.cands[0].insert, "cat nasty$'\\r'id ") == 0,
+                   "a name with a control byte comes $'...'-quoted (%s)",
+                   l.cand_count ? l.cands[0].insert : "none");
+  CTUI_TEST_ASSERT(ctui_wm_zcomp_ask(&z, "cat x\rid ") == -1,
+                   "a line with a control byte isn't sent to zsh");
   CTUI_TEST_ASSERT(ctui_wm_zcomp_ask(&z, "slowcmd ") == 0 &&
                        ctui_wm_zcomp_wait(&z, 300) == 0,
                    "a slow query keeps zsh busy");

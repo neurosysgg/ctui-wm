@@ -412,6 +412,12 @@ static void test_complete(CTUI_WM_LAUNCHER *l) {
   CTUI_TEST_ASSERT(l->cand_count == 1 &&
                        strcmp(l->cands[0].insert, "cat Pitch.txt ") == 0,
                    "a file as an argument completes with a space");
+  write_file("home/Pitch\rid\x02\x02", "x", 0644);
+  ctui_wm_launcher_complete(l, "cat Pitch");
+  CTUI_TEST_ASSERT(l->cand_count == 1 &&
+                       strcmp(l->cands[0].insert, "cat Pitch.txt ") == 0,
+                   "a name with control bytes isn't offered (they'd reach "
+                   "zsh as keystrokes)");
   ctui_wm_launcher_complete(l, "cat My\\ Docs/../Pi");
   CTUI_TEST_ASSERT(l->cand_count == 2 &&
                        strcmp(l->cands[0].insert,

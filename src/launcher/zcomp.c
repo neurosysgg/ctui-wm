@@ -211,6 +211,13 @@ int ctui_wm_zcomp_ask(CTUI_WM_ZCOMP *z, const char *line) {
   if (z->fd < 0 || !z->ready) {
     return -1;
   }
+  /* the line goes to zsh's line editor as keystrokes: a control byte in
+   * it would be one of ours (\r runs what's there) */
+  for (const char *p = line; *p; p++) {
+    if ((unsigned char)*p < 0x20 || *p == 0x7f) {
+      return -1;
+    }
+  }
   /* ctrl+c aborts a query still running (zsh keeps what's typed after
    * it), ctrl+u (kill-whole-line) drops the last query's line */
   char buf[sizeof z->line + 3];

@@ -40,7 +40,8 @@ typedef struct {
 int ctui_wm_zcomp_start(CTUI_WM_ZCOMP *z, const char *dir, const char *cwd);
 
 /* asks for the completions at the end of line, aborting the last query
- * if it's still running; -1 if zsh isn't running or isn't ready yet */
+ * if it's still running; -1 if zsh isn't running or isn't ready yet, or
+ * if line has a control byte (it reaches zsh as keystrokes) */
 int ctui_wm_zcomp_ask(CTUI_WM_ZCOMP *z, const char *line);
 
 /* reads what the pty has (never blocks): 1 when the answer to z->line
