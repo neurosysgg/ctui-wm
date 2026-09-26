@@ -3,6 +3,7 @@
 
     tools/vmhost/run DIR [--wait NAME] [--label L] [--log FILE] [--shot PNG]
     tools/vmhost/run DIR --interactive      # serial console, no probe
+    tools/vmhost/run DIR --config FILE      # another ctui-wm config, no rebuild
 
 Every run is the same VM (HOST.md "Method"): KVM, 2 vCPUs, 2 GiB, virtio
 disk (a snapshot: the image stays as built), user-mode net, virtio-gpu
@@ -87,6 +88,8 @@ def main():
     ap.add_argument("--env", action="append", default=[],
                     help="K=V for the session (T1+), repeatable")
     ap.add_argument("--maps", default="", help="PSS by mapping for processes of this name")
+    ap.add_argument("--anon", default="", help="the biggest anonymous mappings of processes of this name")
+    ap.add_argument("--config", help="ctui-wm config for this boot (fw_cfg, copied in at boot)")
     ap.add_argument("--dump", default="", help="guest files to print, comma-separated globs")
     a = ap.parse_args()
 
@@ -104,6 +107,8 @@ def main():
             cmdline += " vmhost.env=" + ",".join(a.env)
         if a.maps:
             cmdline += f" vmprobe.maps={a.maps}"
+        if a.anon:
+            cmdline += f" vmprobe.anon={a.anon}"
         if a.dump:
             cmdline += f" vmprobe.dump={a.dump}"
     q = ["qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "2",
@@ -114,6 +119,8 @@ def main():
          "-vga", "none", "-device", "virtio-gpu-pci,xres=1920,yres=1080",
          "-display", "none", "-qmp", f"unix:{qsock},server,nowait",
          "-no-reboot"]
+    if a.config:
+        q += ["-fw_cfg", f"name=opt/vmhost/config,file={os.path.abspath(a.config)}"]
     if a.interactive:
         os.execvp(q[0], q + ["-serial", "mon:stdio"])
 
@@ -122,7 +129,7 @@ def main():
                          stdout=subprocess.PIPE, stderr=sys.stderr, text=True,
                          errors="replace")
     serial = open(a.serial_log, "w") if a.serial_log else None
-    procs, maps, ready, done, host = [], [], None, None, {}
+    procs, maps, anons, ready, done, host = [], [], [], None, None, {}
     os.set_blocking(p.stdout.fileno(), True)
     for line in p.stdout:
         if serial:
@@ -141,6 +148,8 @@ def main():
             continue
         if "map" in r:
             maps.append(r)
+        elif "anon" in r:
+            anons.append(r)
         elif "error" in r:
             print("vmhost: guest:", r["error"], file=sys.stderr)
         elif r.get("event") == "ready":
@@ -187,6 +196,10 @@ def main():
         rec["detail"] = procs
     if maps:
         rec["maps"] = maps
+    if anons:
+        rec["anon"] = anons
+    if a.config:
+        rec["config"] = os.path.basename(a.config)
     if a.log:
         with open(a.log, "a") as f:
             f.write(json.dumps(rec) + "\n")
@@ -207,6 +220,8 @@ def main():
               f"  CPU {g['cpu']:5.2f} %")
     for mp in maps:
         print(f"      {mp['proc']}: {mp['pss'] / 1024:7.1f} MB  {mp['map']}")
+    for an in anons:
+        print(f"      pid {an['pid']}: {an['pss'] / 1024:7.1f} MB of {an['size'] / 1024:7.1f} MB  {an['anon']}")
     return 0
 
 

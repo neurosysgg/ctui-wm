@@ -326,10 +326,19 @@ EOF
     # stop; a normal box shows it once)
     rm -f "$r/usr/lib/qt6/plugins/kf6/kded/kded_plasma_welcome.so"
   fi
+  # run --config FILE: a config for this boot, through QEMU's fw_cfg
+  cat > "$r/usr/local/sbin/vmhost-config" <<'EOF'
+#!/bin/sh
+modprobe qemu_fw_cfg 2>/dev/null
+f=/sys/firmware/qemu_fw_cfg/by_name/opt/vmhost/config/raw
+[ -r "$f" ] && cp "$f" /home/host/.config/ctui-wm/config.json
+exit 0
+EOF
+  chmod +x "$r/usr/local/sbin/vmhost-config"
   # uid 1000 doesn't exist in our namespace: hand the home over at boot,
   # before the autologin
   if [ "$distro" = alpine ]; then
-    printf '#!/bin/sh\nchown -R host:host /home/host\n' > "$r/etc/local.d/00-home.start"
+    printf '#!/bin/sh\n/usr/local/sbin/vmhost-config\nchown -R host:host /home/host\n' > "$r/etc/local.d/00-home.start"
     chmod +x "$r/etc/local.d/00-home.start"
     sed -i 's|^tty1::.*|tty1::respawn:/sbin/agetty --autologin host --noclear tty1 linux|' "$r/etc/inittab"
   else
@@ -338,6 +347,7 @@ EOF
 Before=getty@tty1.service
 [Service]
 Type=oneshot
+ExecStart=/usr/local/sbin/vmhost-config
 ExecStart=/usr/bin/chown -R host:host /home/host
 [Install]
 WantedBy=multi-user.target

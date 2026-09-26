@@ -11,6 +11,7 @@
 #   vmprobe.settle=S    then settle S seconds (default 30)
 #   vmprobe.window=S    CPU window (default 20)
 #   vmprobe.maps=NAME   PSS by mapping for the processes called NAME
+#   vmprobe.anon=NAME   NAME's biggest anonymous mappings, one by one
 #   vmprobe.dump=GLOBS  comma-separated files to print afterwards
 
 arg() { tr ' ' '\n' < /proc/cmdline | sed -n "s/^$1=//p"; }
@@ -108,6 +109,21 @@ if [ -n "$m" ]; then
     sort -rn | head -25 | while read -r kib name; do
       emit "{\"map\":\"$name\",\"proc\":\"$m\",\"pss\":$kib}"
     done
+fi
+
+# vmprobe.anon=NAME: NAME's anonymous mappings one by one, the biggest
+# by PSS (a framebuffer, a glyph atlas or a heap shows by its size)
+m=$(arg vmprobe.anon)
+if [ -n "$m" ]; then
+  for pid in $(pgrep -x "$m"); do
+    awk -v pid="$pid" '
+      /^[0-9a-f]+-[0-9a-f]+ / { anon = (NF < 6 || $6 ~ /^\[(heap|stack)/); name = (NF >= 6) ? $6 : ""; next }
+      /^Size:/ { size = $2 }
+      /^Pss:/ { if (anon && $2 >= 1024) printf "%d %d %d %s\n", $2, size, pid, name }' \
+      "/proc/$pid/smaps" 2>/dev/null
+  done | sort -rn | head -40 | while read -r kib size pid name; do
+    emit "{\"anon\":\"${name:-anon}\",\"pid\":$pid,\"size\":$size,\"pss\":$kib}"
+  done
 fi
 
 # vmprobe.dump=GLOB,GLOB: files to show on the console (logs, when

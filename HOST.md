@@ -314,13 +314,36 @@ Ranked by what the numbers say:
 2. **The rootfs: 113 MB** (Arch -> Alpine), for free once ctui-wm
    builds on musl (done this session, `src/libc.h`).
 3. **kitty's own ~105 MB of anonymous memory per instance** on
-   llvmpipe: worth a look with kitty's options (atlas size, scrollback,
-   a smaller window) before anything drastic.
+   llvmpipe: looked at in session 52 (below, "kitty tuning"): nothing
+   to win there.
 4. Not worth it: Xwayland (15-20 MB), the console viewer (46 MB), ctui-wm
    itself (3.5 MB).
 
 The kiosk tier (cage + one kitty, no zones) would land at about the
 terminal-only number minus river's share: it saves little over (1).
+
+### kitty tuning (session 52)
+
+Stage 5's cheap item: can kitty's ~105 MB of anonymous memory per
+instance on llvmpipe be trimmed with settings? No. `tools/vmhost/run
+--anon kitty` (new: the biggest anonymous mappings one by one) shows it
+as dozens of 2-28 MB regions, partly touched: allocator heaps (musl's
+mallocng, LLVM's JIT), not framebuffers or glyph atlases one could size
+down. And it's noisy: the same image flips between two states from boot
+to boot (the widget kitty at 96 or 126 MB anonymous, the terminal
+kitty the other way round), so one run per variant says nothing. Tried
+in Alpine T1, three to six boots each: `GALLIUM_THREAD=0`,
+`PYTHONMALLOC=malloc`, `LP_NUM_THREADS=0`, `MESA_SHADER_CACHE_DISABLE`,
+`scrollback_lines 0` (with `run --config`, new: a ctui-wm config per
+boot through QEMU's fw_cfg, no rebuild). None moved "used" outside the
+±15 MB the plain runs spread over.
+
+What it turned up instead was on the live machine: the shared widget
+kitty had grown to 537 MB PSS (322 MB of it heap) in 12.5 hours. That's
+NVIDIA's egl-wayland2 losing ~280 bytes per presented frame under
+explicit sync, the two visualizers presenting 60 frames a second; see
+docs/resources.md "NVIDIA: a leak per frame". Nothing a GPU-less host
+has: Mesa doesn't leak.
 
 ### Found along the way
 
