@@ -228,7 +228,9 @@ int ctui_wm_weather_load(CTUI_WM_WEATHER *w, const char *reply, time_t now) {
       break;
     }
     CTUI_WM_WEATHER_DAY *d = &w->day[w->day_count];
-    if (sscanf(date, "%d-%d-%d", &d->year, &d->month, &d->mday) != 3) {
+    if (sscanf(date, "%d-%d-%d", &d->year, &d->month, &d->mday) != 3 ||
+        d->year < 1 || d->year > 9999 || d->month < 1 || d->month > 12 ||
+        d->mday < 1 || d->mday > 31) {
       continue;
     }
     d->code = round_num(at(code, i), -1);
@@ -365,7 +367,8 @@ static int weekday(int y, int m, int d) {
     return 0;
   }
   y -= m < 3;
-  return (y + y / 4 - y / 100 + y / 400 + t[m - 1] + d) % 7;
+  /* C's % keeps the sign: a negative sum would index before names[] */
+  return ((y + y / 4 - y / 100 + y / 400 + t[m - 1] + d) % 7 + 7) % 7;
 }
 
 static const char *compass(int deg) {

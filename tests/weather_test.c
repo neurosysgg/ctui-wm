@@ -148,6 +148,18 @@ int main(void) {
                        t.day[1].precip == 83 && t.day[3].precip == -1 &&
                        t.day[3].tmin == 0 && t.day[4].mday == 27,
                    "daily rows read, a null probability is unknown");
+  {
+    /* M10: a negative year sent Sakamoto's weekday below names[] */
+    static char bad[sizeof FORECAST];
+    memcpy(bad, FORECAST, sizeof FORECAST);
+    memcpy(strstr(bad, "\"2026-09-25\"") + 1, "-100-01-01", 10);
+    memcpy(strstr(bad, "\"2026-09-26\"") + 1, "2026-13-26", 10);
+    CTUI_WM_WEATHER b = ctui_wm_weather_make();
+    CTUI_TEST_ASSERT(ctui_wm_weather_load(&b, bad, 1790000000) == 0 &&
+                         b.day_count == 3 && b.day[2].mday == 27 &&
+                         b.day[2].code == 95,
+                     "daily rows with an impossible date are skipped");
+  }
   CTUI_TEST_ASSERT(t.hour == 20 && t.day[0].rain[17] == -1 &&
                        t.day[0].rain[22] == 50 && t.day[0].rain[23] == 100 &&
                        t.day[1].rain[0] == 0 && t.day[1].rain[13] == 80 &&
