@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ctui-settings
+GenericName=Settings
+Comment=The desktop's settings in the terminal: keyboard, pointer, idle
+Exec=ctui-settings
+Terminal=true
+Icon=preferences-system
+Categories=Settings;System;
+Keywords=settings;preferences;keyboard;mouse;touchpad;idle;lock;ctui-wm;

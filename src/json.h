@@ -33,6 +33,9 @@ struct CTUI_WM_JSON {
    * value can be replaced in the text without touching the comments and
    * layout around it); 0, 0 for a tree built by hand */
   size_t start, end;
+  /* an object member's: where its "key" began (jsonedit.h deletes a
+   * member from there) */
+  size_t key_start;
 };
 
 /* parses text into a freshly allocated tree, or returns NULL and writes a

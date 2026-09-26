@@ -1,0 +1,104 @@
+# ctui-settings: settings
+
+`ctui-settings` changes the desktop's settings in the terminal: a
+sidebar of pages on the left, the selected page's settings on the right.
+Open it from the launcher (Meta, type `settings`), or run it in any
+terminal; `ctui-settings touchpad` opens on a page (by the start of its
+title).
+
+Every setting lives in the ctui-wm config (`config.json`), and the
+program edits that file for you **in place**: a change touches only the
+value it's about, so your comments, your layout and every setting you
+never changed stay exactly as you wrote them. A moment after your last
+change the file is saved (the old one kept as `config.json.bak`) and the
+running ctui-wm reloads it; the status line says so. Without a running
+ctui-wm the file is still saved, and read at its next start.
+
+Before a save the new file is checked the way ctui-wm will check it; a
+file it would refuse isn't written. A setting that doesn't check out (a
+keyboard layout half typed) waits, marked `✗` with the reason, while
+the rest are saved. Quitting saves whatever is still waiting; a setting
+that still doesn't check out is left unsaved, and the status line's
+reason is printed.
+
+"default" on a page means the setting isn't in the config at all:
+whatever reads it uses its own default (the hint next to it says whose).
+Choosing "default" again removes the key from the file.
+
+## Keys
+
+| Key | Does |
+|---|---|
+| ↑ ↓ | pick a page (the sidebar), or a setting (in a page) |
+| Enter, → | into the page |
+| Esc | back to the sidebar |
+| ← → | change a choice or a slider |
+| Home, End | a slider's ends |
+| Space, Enter | switch a toggle |
+| Enter | on the keyboard's layout, variant or options: a list to pick from |
+| `q`, Ctrl+C | quit (from the sidebar) |
+
+The mouse works too: click a page, a setting, a choice's `‹ ›`, drag a
+slider.
+
+## The pages
+
+### Keyboard
+
+River's keymap and key repeat for every keyboard, the config's
+`"wm": {"keyboard"}` (see [the config](config.md)).
+
+- **Layout**, **Variant**, **Options**: xkb's names, as a comma list for
+  more than one layout (`us,de`; the variants go with the layouts in
+  order, `,nodeadkeys` = the second one's). The hint says what they
+  mean (`English (US), German`). Enter opens xkb's list to pick from:
+  type to filter (names first, then descriptions), Enter picks. A pick
+  replaces the list's last item, so type a comma first to add one.
+  Unset, river falls back to `XKB_DEFAULT_*` from the environment,
+  else `us`.
+- **Rate**, **Delay**: key repeat, per second and after how many ms.
+  River's own is 40/s after 400 ms.
+
+### Mouse & pointer
+
+libinput's settings for every pointer (`"wm": {"pointer"}`): touchpads
+too, unless the touchpad page sets them. Acceleration (flat or
+adaptive) and its speed, scroll speed, natural scrolling, left-handed
+buttons, middle click from pressing both buttons, and the scroll method.
+A device without a setting ignores it; `ctui-wm wm -v`'s log says which.
+
+### Touchpad
+
+The same for touchpads only (`"wm": {"touchpad"}`), over the pointer
+page's: tapping (tap to click, what two and three fingers are, tap and
+drag, drag lock), the click and scroll method, disabling it while you
+type or use the trackpoint, turning it off (or off while a mouse is
+plugged in), and its own motion settings.
+
+### Idle & lock
+
+What an idle session does, the config's `"idle"`: **When idle** turns it
+on (an `"idle": {}` in the config) or off (the whole section goes, with
+what was in it). Then how many minutes until the screen locks, the
+screens go off, the machine suspends (0 = never), and whether it locks
+before sleeping. Times the config gives in seconds show rounded to
+minutes, and stay as written until you change them. Under KDE, its
+powerdevil does this instead.
+
+## Not yet
+
+The ctui-wm pages (screens and zones, the widgets in a zone, keys,
+window rules, popups), displays, sound, network, Bluetooth, the
+system's (power profile, default apps, autostart, date and time) and
+appearance come in the next steps. Meanwhile: the config by hand
+([the config](config.md)), and `nmtui`, `wiremix` or `pavucontrol`,
+`bluetoothctl`.
+
+## Options
+
+- `--config=PATH`: another ctui-wm config to edit (and read the `"apps"`
+  colours from).
+- `--popup`: as an overlay the supervisor opened (closes when it loses
+  the focus, Esc quits).
+
+The log goes to `$XDG_STATE_HOME/ctui-wm/apps/settings.log`.

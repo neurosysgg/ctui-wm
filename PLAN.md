@@ -1610,7 +1610,13 @@ rule; push, bump, ctui-mus recheck). **Done (session 58)**, see "Session
   (kitty OSC 72).
 
 **Step 4: `ctui-settings`**: a sidebar of pages; each reads the live
-state and writes one place:
+state and writes one place. **4a done (session 62)**: the in-place
+config editor (`src/jsonedit.c`), the app (apps/settings/, docs/settings.md)
+with pages as data (`settings.c`: a row = a config path + kind), saving
+a moment after the last change + `{"cmd":"reload"}` over the hub, and
+the pages Keyboard (xkb's list to pick from), Mouse & pointer, Touchpad,
+Idle & lock. Next: 4b the ctui-wm pages, then displays, sound/network/
+bluetooth, system, appearance. The plan:
 - *ctui-wm*: screens/zones (the layout editor), widgets per zone,
   keybinds, wm rules, popups/colours. **Edited in place** (the user's
   call): config.json is hand-written JSONC and its comments must survive
@@ -1795,7 +1801,7 @@ lifecycle and stats, more for snapshots and the form.
 
 ## Handoff: next session
 
-State as of 2026-09-26, session 59: **phases 0-10 are done** (11 is a study, stages 0-4; 12 is planned); ctui-wm is
+State as of 2026-09-26, session 62: **phases 0-10 are done** (11 is a study, stages 0-4; 12 is planned); ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet. What's left is polish, listed under "Open" below;
 session 45 swept the open points (see "Session 45: open-points sweep").
@@ -1818,8 +1824,12 @@ image previews + thumbnails and the trash view: **step 3 is done**.
 Session 60 did **step 5a**, `ctui-vms`' first slice (apps/vms/,
 docs/vms.md), ahead of step 4 at the user's call; session 61 **5b**
 (snapshots, edit XML) and **5c** (new-VM form, networks/pools): **step 5
-is done**. Next: **step 4**
-`ctui-settings`; small leftovers whenever (tab group rename/move, the
+is done**. Session 62 did **step 4a** (`ctui-settings`: the in-place
+config editor, the app, input + idle pages; see "Session 62" below).
+Next: **step 4b**, the ctui-wm pages (screens/zones via the layout
+editor, widgets per zone, keybinds, wm rules, popups/colours: the
+arrays among them are written whole), then 4c displays, 4d sound/
+network/bluetooth, 4e system + appearance; small leftovers whenever (tab group rename/move, the
 widget-kitty trim, a headless check of open/edit through the hub,
 ctui-files: archives as folders, drag and drop, other drives' trashes). Group renaming/moving (step 1 leftovers)
 whenever the user wants them.
@@ -1868,6 +1878,47 @@ whenever the user wants them.
   missing `-lm` and `char` typing (see "Still open / parked").
 
 ### Session history (newest first)
+
+Session 62 (2026-09-26): phase 12 **step 4a**, `ctui-settings`.
+`src/jsonedit.c`: edits of the hand-written config in place (`set` /
+`remove` by a key path; json.c now records each member's `key_start`).
+A replace touches the value's bytes only; a new member goes on a line of
+its own before the closing brace (indent copied from the last member,
+its comma style kept: trailing comma or not, a comma added to the old
+last one before its `//` comment), or inline on a one-line object; a
+removal takes the member's line (and the comment after it on that
+line), or the member and its comma inline, and the comma before a
+removed last member. Missing objects on the path are made. Every result
+is parsed again and compared with the old tree changed the same way
+(refused if not). Values written for people: UTF-8 kept, `600` not
+`6e+02`, `0.1` not `0.10000000000000001`, short containers one line
+(`{ "a": 1 }`), long ones a member per line. `save`: parsed first, the
+old file to `PATH.bak`, a temp file renamed in, the mode kept, a
+symlink's target written. The supervisor: `{"cmd":"reload"}` on the
+hub = SIGHUP (it `kill`s itself; the signalfd loop does the rest).
+apps/settings/: `settings.c` = pages as data (a row: kind TEXT / NUMBER
+slider with mul/div scaling and an `unset` position / BOOL = default,
+on, off / WORD = default + words / SECTION toggle = the object there or
+not, rows `needs` it), show / value / write (dirty rows only, so what
+the user never touched stays byte for byte), hints; `xkb.c` = xkb's
+evdev.lst (layouts, variants by layout, options with their group),
+describing/checking comma lists; `main.c` = sidebar (CTUI_TABS) + form
+(CTUI_FORM) + a picker overlay (filter entry + CTUI_TABLE, ranked:
+exact name, name start, in name, in description; a pick replaces the
+list's last item). Saving: 700 ms after the last change, from the
+file as it is on disk then (hand edits meanwhile kept), a row that
+doesn't check (a layout half typed) waits while the rest go,
+`ctui_wm_config_parse` first, then the hub's reload. Pages: Keyboard
+(layout, variant, options, repeat), Mouse & pointer, Touchpad (the
+river plugin's libinput keys), Idle & lock (minutes in the page,
+seconds in the file). Tests: `jsonedit_test` 26 (exact texts),
+`settings_test` 25 (every value each page can write, 92 configs, loads
+through `ctui_wm_config_parse` *and* the river plugin's
+`ctui_wm_rwm_input_load`; round trips; xkb). All 1764/0. Verified: pty
+on a copy of the user's config (a layout picked, options, variant list,
+an invalid layout held while idle saved; diffs one line each); a
+scratch supervisor in a headless sway got the reload over the hub
+("1 zone(s) unchanged"). Not committed, not installed.
 
 Session 61 (2026-09-26): committed the chooser popup frame (2fd4396, WIP
 found in session 60, the user's go) and 5a (fbc0f7b). Then phase 12

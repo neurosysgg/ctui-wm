@@ -205,6 +205,7 @@ static void parse_container(PARSER *ps, CTUI_WM_JSON *v, int depth) {
       return;
     }
     push_item(v, &cap);
+    size_t key_start = (size_t)(ps->p - ps->start);
     if (is_obj) {
       v->keys[v->count - 1] = NULL;
       if (*ps->p != '"') {
@@ -223,6 +224,7 @@ static void parse_container(PARSER *ps, CTUI_WM_JSON *v, int depth) {
       ps->p++;
     }
     parse_value(ps, &v->items[v->count - 1], depth + 1);
+    v->items[v->count - 1].key_start = is_obj ? key_start : 0;
     if (ps->failed) {
       return;
     }

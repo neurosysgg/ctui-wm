@@ -1,0 +1,96 @@
+#ifndef CTUI_WM_SETTINGS_H
+#define CTUI_WM_SETTINGS_H
+
+#include "json.h"
+
+#include "widgets/form.h" /* ctui's */
+
+#include <stddef.h>
+
+/* ctui-settings' pages as data: each row of a page is a setting bound to
+ * one path of the config, shown as a form row (ctui's CTUI_FORM) and
+ * written back in place (jsonedit.h) only once it was changed, so what
+ * the user never touched stays as they wrote it. "Unset" means the key
+ * isn't in the config: the default of whatever reads it. */
+typedef enum {
+  CTUI_WM_SET_HEADING, /* a title; label "" = a blank row */
+  CTUI_WM_SET_TEXT,    /* an entry; empty = unset */
+  CTUI_WM_SET_NUMBER,  /* a slider; at `unset` = unset */
+  CTUI_WM_SET_BOOL,    /* a choice: default (unset) / on / off */
+  CTUI_WM_SET_WORD,    /* a choice: default (unset) / one of words */
+  CTUI_WM_SET_SECTION, /* a toggle: the object at path there ({}) or not */
+} CTUI_WM_SET_KIND;
+
+/* what a text row holds, for its hint and its check before a save */
+typedef enum {
+  CTUI_WM_CHECK_NONE,
+  CTUI_WM_CHECK_XKB_LAYOUT,
+  CTUI_WM_CHECK_XKB_VARIANT, /* against the page's layout row */
+  CTUI_WM_CHECK_XKB_OPTIONS,
+} CTUI_WM_CHECK;
+
+#define CTUI_WM_SET_DEPTH 4
+
+typedef struct {
+  CTUI_WM_SET_KIND kind;
+  const char *label;
+  const char *path[CTUI_WM_SET_DEPTH + 1]; /* NULL-terminated */
+  const char *const *words; /* WORD: the config's words, NULL-terminated */
+  /* NUMBER: the slider's range; config value = slider * mul / div (0 = 1) */
+  int min, max, step, mul, div;
+  int unset;           /* NUMBER: the slider value written as "unset" */
+  const char *unit;    /* NUMBER: after the value in the hint ("ms") */
+  const char *zero;    /* NUMBER: the hint at 0 instead ("never") */
+  const char *dflt;    /* the hint while unset ("river's: 40/s") */
+  CTUI_WM_CHECK check; /* TEXT */
+  /* disabled while this page row (a SECTION) is off; 0 = never */
+  int needs;
+} CTUI_WM_SETTING;
+
+typedef struct {
+  const char *group; /* the sidebar heading it's under */
+  const char *title;
+  const char *about; /* one line under the title */
+  const CTUI_WM_SETTING *settings;
+  int count;
+} CTUI_WM_SETTINGS_PAGE;
+
+/* the most rows a page has (the app's arrays; the tests hold the pages
+ * to it) */
+#define CTUI_WM_SET_MAX_ROWS 32
+
+extern const CTUI_WM_SETTINGS_PAGE ctui_wm_settings_pages[];
+extern const int ctui_wm_settings_page_count;
+
+/* an entry's buffer per text row */
+#define CTUI_WM_SET_TEXT_CAP 256
+
+/* rows[0..n) made for settings (the choices' option lists, a slider's
+ * range); texts[i] is row i's entry buffer when it's a text row. The rows
+ * point into s, texts and entries: keep them alive together. */
+void ctui_wm_settings_rows(const CTUI_WM_SETTING *s, int n,
+                           CTUI_FORM_ROW *rows, CTUI_ENTRY *entries,
+                           char (*texts)[CTUI_WM_SET_TEXT_CAP]);
+
+/* row shows s's value in doc (the parsed config) */
+void ctui_wm_settings_show(const CTUI_WM_JSON *doc, const CTUI_WM_SETTING *s,
+                           CTUI_FORM_ROW *row);
+
+/* row's value for the config: 1 with it in out (a string points into the
+ * row's entry), or 0 = unset (the key goes) */
+int ctui_wm_settings_value(const CTUI_WM_SETTING *s, const CTUI_FORM_ROW *row,
+                           CTUI_WM_JSON *out);
+
+/* text with rows i where dirty[i] written into it, in order: a new
+ * string, or NULL with err */
+char *ctui_wm_settings_write(const char *text, const CTUI_WM_SETTING *s,
+                             const CTUI_FORM_ROW *rows,
+                             const unsigned char *dirty, int n, char *err,
+                             size_t err_cap);
+
+/* the dim text after row's control for the generic kinds ("5 min",
+ * "never", "river's: 40/s"); "" for the rest */
+void ctui_wm_settings_hint(const CTUI_WM_SETTING *s, const CTUI_FORM_ROW *row,
+                           char *out, size_t cap);
+
+#endif

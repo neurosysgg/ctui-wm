@@ -74,7 +74,9 @@ it. With `-v`, the zones and popups log fully too.
   reload may add zones).
 - SIGHUP re-reads the config (see [config](config.md#reloading)). If the
   binary it was started from has been replaced since (`make install`),
-  SIGHUP upgrades it in place instead, like SIGUSR2.
+  SIGHUP upgrades it in place instead, like SIGUSR2. A
+  `{"cmd":"reload"}` on its hub does the same as a SIGHUP
+  ([ctui-settings](settings.md) sends it after a save).
 - SIGUSR2 re-executes the binary without stopping any zone: see
   [upgrading in place](#upgrading-in-place).
 - SIGTERM or SIGINT shut it down: every zone and shared kitty gets

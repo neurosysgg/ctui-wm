@@ -1,0 +1,317 @@
+/* jsonedit.c: config edits in place. Each case pins the exact text that
+ * comes out, since keeping the user's comments and layout is the point. */
+#define _GNU_SOURCE /* mkdtemp, symlink, lstat */
+#include "jsonedit.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static const char *CONFIG =
+    "// my config\n"
+    "{\n"
+    "  \"screens\": { \"DP-1\": {} }, // screens\n"
+    "  \"wm\": {\n"
+    "    // input\n"
+    "    \"keyboard\": { \"layout\": \"de\", \"repeat_rate\": 40 },\n"
+    "    \"pointer\": { \"accel_profile\": \"flat\" },\n"
+    "  },\n"
+    "  \"idle\": {\n"
+    "    \"lock\": 300,\n"
+    "    \"suspend\": 0 // never\n"
+    "  }\n"
+    "}\n";
+
+static CTUI_WM_JSON str(const char *s) {
+  return (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING, .string = (char *)s};
+}
+
+static CTUI_WM_JSON num(double n) {
+  return (CTUI_WM_JSON){.type = CTUI_WM_JSON_NUMBER, .number = n};
+}
+
+/* one edit's result against the text expected; frees it */
+static int same(char *got, const char *want) {
+  int ok = got && strcmp(got, want) == 0;
+  if (!ok) {
+    printf("---- got:\n%s\n---- want:\n%s\n----\n", got ? got : "(NULL)",
+           want);
+  }
+  free(got);
+  return ok;
+}
+
+#define check(got, want, what) CTUI_TEST_ASSERT(same(got, want), what)
+
+static void test_set(void) {
+  char err[256];
+  CTUI_WM_JSON v = str("us");
+  check(ctui_wm_jsonedit_set(CONFIG,
+                             (const char *[]){"wm", "keyboard", "layout", NULL},
+                             &v, err, sizeof err),
+        "// my config\n"
+        "{\n"
+        "  \"screens\": { \"DP-1\": {} }, // screens\n"
+        "  \"wm\": {\n"
+        "    // input\n"
+        "    \"keyboard\": { \"layout\": \"us\", \"repeat_rate\": 40 },\n"
+        "    \"pointer\": { \"accel_profile\": \"flat\" },\n"
+        "  },\n"
+        "  \"idle\": {\n"
+        "    \"lock\": 300,\n"
+        "    \"suspend\": 0 // never\n"
+        "  }\n"
+        "}\n",
+        "a value is replaced where it is, everything else kept");
+
+  v = num(250);
+  check(ctui_wm_jsonedit_set(
+            CONFIG, (const char *[]){"wm", "keyboard", "repeat_delay", NULL},
+            &v, err, sizeof err),
+        "// my config\n"
+        "{\n"
+        "  \"screens\": { \"DP-1\": {} }, // screens\n"
+        "  \"wm\": {\n"
+        "    // input\n"
+        "    \"keyboard\": { \"layout\": \"de\", \"repeat_rate\": 40, "
+        "\"repeat_delay\": 250 },\n"
+        "    \"pointer\": { \"accel_profile\": \"flat\" },\n"
+        "  },\n"
+        "  \"idle\": {\n"
+        "    \"lock\": 300,\n"
+        "    \"suspend\": 0 // never\n"
+        "  }\n"
+        "}\n",
+        "a member added to a one-line object stays on its line");
+
+  v = (CTUI_WM_JSON){.type = CTUI_WM_JSON_BOOL, .boolean = 1};
+  check(ctui_wm_jsonedit_set(
+            CONFIG, (const char *[]){"wm", "touchpad", "tap", NULL}, &v, err,
+            sizeof err),
+        "// my config\n"
+        "{\n"
+        "  \"screens\": { \"DP-1\": {} }, // screens\n"
+        "  \"wm\": {\n"
+        "    // input\n"
+        "    \"keyboard\": { \"layout\": \"de\", \"repeat_rate\": 40 },\n"
+        "    \"pointer\": { \"accel_profile\": \"flat\" },\n"
+        "    \"touchpad\": { \"tap\": true },\n"
+        "  },\n"
+        "  \"idle\": {\n"
+        "    \"lock\": 300,\n"
+        "    \"suspend\": 0 // never\n"
+        "  }\n"
+        "}\n",
+        "a missing object is made, on a line of its own, trailing comma "
+        "like its siblings");
+
+  v = num(600);
+  check(ctui_wm_jsonedit_set(CONFIG,
+                             (const char *[]){"idle", "screen_off", NULL}, &v,
+                             err, sizeof err),
+        "// my config\n"
+        "{\n"
+        "  \"screens\": { \"DP-1\": {} }, // screens\n"
+        "  \"wm\": {\n"
+        "    // input\n"
+        "    \"keyboard\": { \"layout\": \"de\", \"repeat_rate\": 40 },\n"
+        "    \"pointer\": { \"accel_profile\": \"flat\" },\n"
+        "  },\n"
+        "  \"idle\": {\n"
+        "    \"lock\": 300,\n"
+        "    \"suspend\": 0, // never\n"
+        "    \"screen_off\": 600\n"
+        "  }\n"
+        "}\n",
+        "no trailing comma: the last member gets one before its comment, "
+        "the new one none");
+
+  v = str("x");
+  check(ctui_wm_jsonedit_set(CONFIG,
+                             (const char *[]){"screens", "DP-1", "a", NULL},
+                             &v, err, sizeof err),
+        "// my config\n"
+        "{\n"
+        "  \"screens\": { \"DP-1\": { \"a\": \"x\" } }, // screens\n"
+        "  \"wm\": {\n"
+        "    // input\n"
+        "    \"keyboard\": { \"layout\": \"de\", \"repeat_rate\": 40 },\n"
+        "    \"pointer\": { \"accel_profile\": \"flat\" },\n"
+        "  },\n"
+        "  \"idle\": {\n"
+        "    \"lock\": 300,\n"
+        "    \"suspend\": 0 // never\n"
+        "  }\n"
+        "}\n",
+        "an empty object gets its first member");
+
+  /* a long value: a member per line, indented from its key's line */
+  CTUI_WM_JSON items[3] = {str("a long string number one"),
+                           str("a long string number two"),
+                           str("and a third, ünïcode kept")};
+  CTUI_WM_JSON arr = {.type = CTUI_WM_JSON_ARRAY, .items = items, .count = 3};
+  check(ctui_wm_jsonedit_set(CONFIG, (const char *[]){"idle", "lock", NULL},
+                             &arr, err, sizeof err),
+        "// my config\n"
+        "{\n"
+        "  \"screens\": { \"DP-1\": {} }, // screens\n"
+        "  \"wm\": {\n"
+        "    // input\n"
+        "    \"keyboard\": { \"layout\": \"de\", \"repeat_rate\": 40 },\n"
+        "    \"pointer\": { \"accel_profile\": \"flat\" },\n"
+        "  },\n"
+        "  \"idle\": {\n"
+        "    \"lock\": [\n"
+        "      \"a long string number one\",\n"
+        "      \"a long string number two\",\n"
+        "      \"and a third, ünïcode kept\"\n"
+        "    ],\n"
+        "    \"suspend\": 0 // never\n"
+        "  }\n"
+        "}\n",
+        "a long array goes an item per line");
+
+  v = num(0.1);
+  char *s = ctui_wm_jsonedit_set("{\"a\": 1}", (const char *[]){"a", NULL},
+                                 &v, err, sizeof err);
+  check(s, "{\"a\": 0.1}", "numbers with the fewest digits");
+
+  v = str("x");
+  s = ctui_wm_jsonedit_set(CONFIG, (const char *[]){"idle", "lock", "x", NULL},
+                           &v, err, sizeof err);
+  CTUI_TEST_ASSERT(!s && strstr(err, "\"lock\" isn't an object"),
+                   "a path through a number is refused");
+  s = ctui_wm_jsonedit_set("{\"a\": ", (const char *[]){"a", NULL}, &v, err,
+                           sizeof err);
+  CTUI_TEST_ASSERT(!s && strstr(err, "line 1"), "broken text: the parse error");
+  s = ctui_wm_jsonedit_set("[1]", (const char *[]){"a", NULL}, &v, err,
+                           sizeof err);
+  CTUI_TEST_ASSERT(!s, "a top that isn't an object is refused");
+
+  v = num(2);
+  check(ctui_wm_jsonedit_set("{}", (const char *[]){"a", "b", NULL}, &v, err,
+                             sizeof err),
+        "{ \"a\": { \"b\": 2 } }", "into an empty file object");
+  check(ctui_wm_jsonedit_set("{\n}\n", (const char *[]){"a", NULL}, &v, err,
+                             sizeof err),
+        "{\n  \"a\": 2\n}\n", "an empty multi-line object gets indented");
+  check(ctui_wm_jsonedit_set("{ \"a\": 1, }", (const char *[]){"b", NULL}, &v,
+                             err, sizeof err),
+        "{ \"a\": 1, \"b\": 2, }", "one line with a trailing comma");
+}
+
+static void test_remove(void) {
+  char err[256];
+  check(ctui_wm_jsonedit_remove(CONFIG, (const char *[]){"wm", "pointer", NULL},
+                                err, sizeof err),
+        "// my config\n"
+        "{\n"
+        "  \"screens\": { \"DP-1\": {} }, // screens\n"
+        "  \"wm\": {\n"
+        "    // input\n"
+        "    \"keyboard\": { \"layout\": \"de\", \"repeat_rate\": 40 },\n"
+        "  },\n"
+        "  \"idle\": {\n"
+        "    \"lock\": 300,\n"
+        "    \"suspend\": 0 // never\n"
+        "  }\n"
+        "}\n",
+        "a member with a line of its own goes with its line");
+
+  check(ctui_wm_jsonedit_remove(CONFIG,
+                                (const char *[]){"idle", "suspend", NULL}, err,
+                                sizeof err),
+        "// my config\n"
+        "{\n"
+        "  \"screens\": { \"DP-1\": {} }, // screens\n"
+        "  \"wm\": {\n"
+        "    // input\n"
+        "    \"keyboard\": { \"layout\": \"de\", \"repeat_rate\": 40 },\n"
+        "    \"pointer\": { \"accel_profile\": \"flat\" },\n"
+        "  },\n"
+        "  \"idle\": {\n"
+        "    \"lock\": 300\n"
+        "  }\n"
+        "}\n",
+        "the last member: its comment with it, the one before loses its "
+        "comma");
+
+  check(ctui_wm_jsonedit_remove(
+            CONFIG, (const char *[]){"wm", "keyboard", "layout", NULL}, err,
+            sizeof err),
+        "// my config\n"
+        "{\n"
+        "  \"screens\": { \"DP-1\": {} }, // screens\n"
+        "  \"wm\": {\n"
+        "    // input\n"
+        "    \"keyboard\": { \"repeat_rate\": 40 },\n"
+        "    \"pointer\": { \"accel_profile\": \"flat\" },\n"
+        "  },\n"
+        "  \"idle\": {\n"
+        "    \"lock\": 300,\n"
+        "    \"suspend\": 0 // never\n"
+        "  }\n"
+        "}\n",
+        "one line: the first member and its comma");
+  check(ctui_wm_jsonedit_remove("{ \"a\": 1, \"b\": 2 }",
+                                (const char *[]){"b", NULL}, err, sizeof err),
+        "{ \"a\": 1 }", "one line: the last member and the comma before");
+  check(ctui_wm_jsonedit_remove(CONFIG, (const char *[]){"nope", "x", NULL},
+                                err, sizeof err),
+        CONFIG, "a missing member: the text as it was");
+}
+
+static void test_files(void) {
+  char dir[] = "/tmp/jsonedit-test-XXXXXX";
+  CTUI_TEST_ASSERT(mkdtemp(dir) != NULL, "a scratch dir");
+  char path[200], link_path[200], bak[256], err[256];
+  snprintf(path, sizeof path, "%s/config.json", dir);
+  snprintf(link_path, sizeof link_path, "%s/link.json", dir);
+  snprintf(bak, sizeof bak, "%s.bak", path);
+  FILE *f = fopen(path, "w");
+  fputs("{\"a\": 1} // old\n", f);
+  fclose(f);
+  chmod(path, 0600);
+  symlink("config.json", link_path);
+
+  CTUI_TEST_ASSERT(ctui_wm_jsonedit_save(link_path, "{\"a\": ", err,
+                                         sizeof err) != 0,
+                   "text that doesn't parse isn't saved");
+  CTUI_TEST_ASSERT(ctui_wm_jsonedit_save(link_path, "{\"a\": 2}\n", err,
+                                         sizeof err) == 0,
+                   "saved through the symlink");
+  struct stat st;
+  CTUI_TEST_ASSERT(lstat(link_path, &st) == 0 && S_ISLNK(st.st_mode),
+                   "the link stays a link");
+  char *now = ctui_wm_jsonedit_load(path, err, sizeof err);
+  char *old = ctui_wm_jsonedit_load(bak, err, sizeof err);
+  CTUI_TEST_ASSERT(now && strcmp(now, "{\"a\": 2}\n") == 0,
+                   "the target has the new text");
+  CTUI_TEST_ASSERT(old && strcmp(old, "{\"a\": 1} // old\n") == 0,
+                   "the old one is in .bak");
+  CTUI_TEST_ASSERT(stat(path, &st) == 0 && (st.st_mode & 0777) == 0600,
+                   "the mode is kept");
+  free(now);
+  free(old);
+  CTUI_TEST_ASSERT(!ctui_wm_jsonedit_load("/nonexistent/x", err, sizeof err) &&
+                       strstr(err, "/nonexistent/x"),
+                   "a missing file: NULL and its name");
+  unlink(path);
+  unlink(bak);
+  unlink(link_path);
+  rmdir(dir);
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+  test_set();
+  test_remove();
+  test_files();
+  ctui_log_shutdown();
+  return ctui_test_summary();
+}

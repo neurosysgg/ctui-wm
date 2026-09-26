@@ -97,6 +97,16 @@ static void restore_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   ctui_wm_super_restore(sv);
 }
 
+/* {"cmd":"reload"} (ctui-settings, having saved the config): what a
+ * SIGHUP does, from the main loop's signal read like one */
+static void reload_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
+  (void)sv;
+  (void)client;
+  (void)msg;
+  ctui_logf(E_INF, "[CTUI_WM:SUPER] - reload asked over the hub\n");
+  kill(getpid(), SIGHUP);
+}
+
 /* {"cmd": ...} from a zone or a popup, to the service it's for */
 static const struct {
   const char *cmd;
@@ -129,6 +139,7 @@ static const struct {
     {"invoke", ctui_wm_super_notify_command},
     {"clear", ctui_wm_super_notify_command},
     {"restore", restore_command},
+    {"reload", reload_command},
 };
 
 static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
