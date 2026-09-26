@@ -1620,8 +1620,11 @@ Services, Popups, App colours (rows), Zones, Keys, Window rules (lists);
 saves also run the WM's own check of `"wm"`; jsonedit edits arrays item
 by item, comments kept. **4c done (session 63)**: the `"outputs"`
 section (supervisor applies it: start, reload, plug-in), `ctui-wm
-outputs`, the Displays page (try, keep or go back after 15 s). Next: 4d
-sound/network/bluetooth, then system, appearance. The plan:
+outputs`, the Displays page (try, keep or go back after 15 s). **4d done
+(session 63)**: Sound, Network, Bluetooth as hub clients of the
+supervisor's services (+ network "forget", bluetooth "remove"). Next:
+4e system (power profile, default apps, autostart, date/time) and
+appearance. The plan:
 - *ctui-wm*: screens/zones (the layout editor), widgets per zone,
   keybinds, wm rules, popups/colours. **Edited in place** (the user's
   call): config.json is hand-written JSONC and its comments must survive
@@ -1832,8 +1835,8 @@ docs/vms.md), ahead of step 4 at the user's call; session 61 **5b**
 is done**. Session 62 did **step 4a** (`ctui-settings`: the in-place
 config editor, the app, input + idle pages; see "Session 62" below),
 session 63 **steps 4b and 4c** (the ctui-wm pages, displays; see
-"Session 63"). Next: **step 4d** sound/network/bluetooth, then 4e
-system + appearance; small leftovers whenever (tab group rename/move, the
+"Session 63"), then **4d** (sound/network/bluetooth). Next: **step
+4e** system + appearance; small leftovers whenever (tab group rename/move, the
 widget-kitty trim, a headless check of open/edit through the hub,
 ctui-files: archives as folders, drag and drop, other drives' trashes). Group renaming/moving (step 1 leftovers)
 whenever the user wants them.
@@ -1935,6 +1938,18 @@ x/y, rotation, VRR) -> test, apply, "Keep them?" with a 15 s countdown
 user's config has no `"outputs"`: nothing changes until they add it
 (`ctui-wm outputs` prints their two lines; then the wlr-randr in
 `~/.config/river/init` can go). Tests 1831/0 (outman_test 18).
+Then **step 4d** (15eb446): Sound, Network, Bluetooth pages, each a
+`CTUI_WM_HUBCONN` with the widgets' role (apps/settings/live.c: state ->
+rows with headings skipped by the cursor, commands built from a verb:
+enter/up/down/mute/wifi/scan/forget/power/remove); `o` = the full tool
+(wiremix/nmtui/bluetui|bluetoothctl in the terminal via
+`ctui_wm_appshell_run_here`, else a GUI one detached). New service
+actions: network "forget" (Settings.Connection.Delete), bluetooth
+"remove" (Adapter1.RemoveDevice) -- **not run against the real NM/bluez**
+(the user's networks/devices): worth a try by the user. Pages checked
+read-only against a scratch supervisor (headless sway, private session
+bus, `PULSE_SERVER` pointed at the real PipeWire): real sinks, Wi-Fi,
+the paired iPhone shown. Tests 1841/0.
 
 Session 62, part 2 (2026-09-27): 4a committed (91abfa6); the user's
 three small ones. Window titles: `ctui_wm_appshell_title()` (xterm's
