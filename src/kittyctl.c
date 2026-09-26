@@ -3,6 +3,8 @@
 
 #include "kittyctl.h"
 
+#include "config.h"
+
 #include "ctui.h"
 
 #include <errno.h>
@@ -424,4 +426,25 @@ int ctui_wm_kitty_set_var(const CTUI_WM_KITTY *k, int window_id,
   int rc = call_void(k, "set-user-vars", p.s, 1);
   free(p.s);
   return rc;
+}
+
+int ctui_wm_kitty_color8(unsigned char rgb[3]) {
+  CTUI_WM_KITTY k;
+  CTUI_WM_JSON *data = NULL;
+  if (ctui_wm_kitty_from_env(&k) != 0 ||
+      ctui_wm_kitty_call(&k, "get-colors", NULL, &data) != 0) {
+    return -1;
+  }
+  int found = -1;
+  const char *text = ctui_wm_json_str(data, "");
+  for (const char *line = text; found != 0 && *line;) {
+    char hex[16];
+    if (sscanf(line, "color8 %15s", hex) == 1) {
+      found = ctui_wm_parse_rgb(hex, rgb);
+    }
+    const char *nl = strchr(line, '\n');
+    line = nl ? nl + 1 : line + strlen(line);
+  }
+  ctui_wm_json_free(data);
+  return found;
 }

@@ -984,30 +984,6 @@ CTUI_WIDGET *ctui_wm_build(const CTUI_WM_JSON *content, char *err,
 
 /* --- a screen's backdrop (widgets/backdrop.h) --- */
 
-/* the kitty's color8 (bright black), for the border lines: -1 if it can't
- * be asked. get-colors answers with `kitten @ get-colors`'s text, one
- * "name #rrggbb" per line. */
-static int kitty_color8(unsigned char rgb[3]) {
-  CTUI_WM_KITTY k;
-  CTUI_WM_JSON *data = NULL;
-  if (ctui_wm_kitty_from_env(&k) != 0 ||
-      ctui_wm_kitty_call(&k, "get-colors", NULL, &data) != 0) {
-    return -1;
-  }
-  int found = -1;
-  const char *text = ctui_wm_json_str(data, "");
-  for (const char *line = text; found != 0 && *line;) {
-    char hex[16];
-    if (sscanf(line, "color8 %15s", hex) == 1) {
-      found = ctui_wm_parse_rgb(hex, rgb);
-    }
-    const char *nl = strchr(line, '\n');
-    line = nl ? nl + 1 : line + strlen(line);
-  }
-  ctui_wm_json_free(data);
-  return found;
-}
-
 /* its zone rects come from the supervisor too (hub role
  * "backdrop:SCREEN"): the running layout, which the layout editor may have
  * changed since the config was read. One backdrop per process */
@@ -1076,7 +1052,7 @@ static CTUI_WIDGET *build_backdrop(const CTUI_WM_CONFIG *cfg,
     free(bd);
     return NULL;
   }
-  if (!color && kitty_color8(bd->rgb) != 0) {
+  if (!color && ctui_wm_kitty_color8(bd->rgb) != 0) {
     bd->rgb[0] = bd->rgb[1] = bd->rgb[2] = 0x55;
   }
   /* the output, as the supervisor resolved the zones against it */
@@ -1318,7 +1294,7 @@ static int run_overlay(const CTUI_WM_CONFIG *cfg, CTUI_WIDGET *content,
   unsigned char rgb[3];
   if (pc->has_rgb) {
     memcpy(rgb, pc->rgb, sizeof rgb);
-  } else if (kitty_color8(rgb) != 0) {
+  } else if (ctui_wm_kitty_color8(rgb) != 0) {
     rgb[0] = rgb[1] = rgb[2] = 0x55;
   }
   unsigned char bg =

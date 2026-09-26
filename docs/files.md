@@ -177,7 +177,9 @@ and `river-portals.conf` if you have one: that one wins under river):
 then `systemctl --user restart xdg-desktop-portal`. Back to KDE's dialog:
 `=kde` on that line.
 
-In the popup the header shows what the app asked ("Save the report")
+The popup is framed like the other popups (the config's `"popups"`:
+`border`, `color`, `rounded`). In it the header shows what the app asked
+("Save the report")
 and the folder; the footer the accept and cancel buttons (click them, or
 the keys):
 

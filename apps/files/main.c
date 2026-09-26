@@ -17,6 +17,7 @@
 #include "hubconn.h"
 
 #include "ctui.h"
+#include "widgets/border.h"
 #include "widgets/dialog.h"
 #include "widgets/entry.h"
 #include "widgets/table.h"
@@ -84,8 +85,13 @@ static char g_home[PATH_MAX];
 static int g_inotify = -1, g_wd = -1;
 static CTUI_TIMER *g_reload;
 
-/* geometry, from the terminal's size: the columns each pane starts at
- * and its width (0 = hidden) */
+/* the area inside a popup's frame (the whole terminal without one) */
+static int g_ox, g_oy, g_iw, g_ih;
+static CTUI_BORDER g_frame;
+static CTUI_WIDGET g_frame_w;
+
+/* geometry, from the inner area: the columns each pane starts at (from
+ * g_ox) and its width (0 = hidden) */
 static int g_side_w, g_table_x, g_table_w, g_pv_x, g_pv_w;
 
 static CTUI_WIDGET g_header_w, g_side_w_, g_table_w_, g_pv_w_, g_text_w,
@@ -1141,60 +1147,96 @@ static void layout_panes(int cols) {
   g_pv_x = g_table_x + g_table_w + 1;
 }
 
-/* first in the widgets: the panes' columns for the layouts after it */
-static void header_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  layout_panes(comp->cols);
+/* the frame: the whole terminal, its ring drawn by the border widget
+ * (kitty's pixel stroke, like the supervisor's popups: widgets/frame.h);
+ * everything else inside it -- a row above and below, a ring plus a
+ * column of padding at the sides */
+static void frame_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  int framed = g_sh.frame && comp->cols >= 24 && comp->rows >= 8;
+  g_ox = framed ? 2 : 0;
+  g_oy = framed ? 1 : 0;
+  g_iw = comp->cols - 2 * g_ox;
+  g_ih = comp->rows - 2 * g_oy;
   self->x = 0;
   self->y = 0;
-  self->w = comp->cols;
+  self->w = framed ? comp->cols : 0;
+  self->h = framed ? comp->rows : 0;
+}
+
+static void frame_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  if (self->w > 0) {
+    ctui_border_render(self, comp);
+  }
+}
+
+static void frame_gfx(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  if (self->w > 0) {
+    ctui_border_kitty_gfx_render(self, comp);
+  }
+}
+
+/* the first of the rest: the panes' columns for the layouts after it */
+static void header_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  (void)comp;
+  layout_panes(g_iw);
+  self->x = g_ox;
+  self->y = g_oy;
+  self->w = g_iw;
   self->h = 1;
 }
 
 static void side_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  self->x = 0;
-  self->y = 1;
+  (void)comp;
+  self->x = g_ox;
+  self->y = g_oy + 1;
   self->w = g_side_w;
-  self->h = comp->rows - 2;
+  self->h = g_ih - 2;
 }
 
 static void table_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  self->x = g_table_x;
-  self->y = 1;
+  (void)comp;
+  self->x = g_ox + g_table_x;
+  self->y = g_oy + 1;
   self->w = g_pv_w && g_table_w > 1 ? g_table_w - 1 : g_table_w;
-  self->h = comp->rows - 2;
+  self->h = g_ih - 2;
 }
 
 #define PV_INFO 4 /* rows above the body: name, two info lines, a blank */
 
 static void pv_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  self->x = g_pv_x;
-  self->y = 1;
+  (void)comp;
+  self->x = g_ox + g_pv_x;
+  self->y = g_oy + 1;
   self->w = g_pv_w;
-  self->h = comp->rows - 2;
+  self->h = g_ih - 2;
 }
 
 /* a column's margin from the rule */
 static void text_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  self->x = g_pv_x + 1;
-  self->y = 1 + PV_INFO;
+  (void)comp;
+  self->x = g_ox + g_pv_x + 1;
+  self->y = g_oy + 1 + PV_INFO;
   self->w = g_pv_w > 1 ? g_pv_w - 1 : 0;
-  self->h = comp->rows - 2 - PV_INFO;
+  self->h = g_ih - 2 - PV_INFO;
   if (self->h < 0) {
     self->h = 0;
   }
 }
 
+/* the inner area whole: the rules between the panes, the dialog */
 static void full_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  self->x = 0;
-  self->y = 0;
-  self->w = comp->cols;
-  self->h = comp->rows;
+  (void)comp;
+  self->x = g_ox;
+  self->y = g_oy;
+  self->w = g_iw;
+  self->h = g_ih;
 }
 
 static void status_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  self->x = 0;
-  self->y = comp->rows - 1;
-  self->w = comp->cols;
+  (void)comp;
+  self->x = g_ox;
+  self->y = g_oy + g_ih - 1;
+  self->w = g_iw;
   self->h = 1;
 }
 
@@ -1892,7 +1934,8 @@ int main(int argc, char **argv) {
   snprintf(g_home, sizeof g_home, "%s", home && *home ? home : "/");
   const char *start = where ? where : ".";
 
-  CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
+  /* a framed popup's stroke is a kitty image: ask for kitty's tier */
+  CTUI_GFX_MODE gfx = g_sh.frame ? CTUI_GFX_KITTY : CTUI_GFX_ANSI16;
   if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
     fprintf(stderr, "ctui-files: can't set up the terminal\n");
     return 1;
@@ -1942,10 +1985,19 @@ int main(int argc, char **argv) {
                                 status_layout);
   g_rules_w = ctui_widget_make(0, 0, 0, 0, NULL, rules_render, full_layout);
   g_dlg_w = ctui_widget_make(0, 0, 0, 0, &g_dlg, dlg_render, full_layout);
-  CTUI_WIDGET *widgets[] = {&g_header_w, &g_rules_w, &g_side_w_,
-                            &g_table_w_, &g_pv_w_,   &g_text_w,
-                            &g_status_w, &g_dlg_w};
-  if (ctui_app_init(&g_app, widgets, 8, rows, cols) != 0) {
+  g_frame = ctui_border_make(g_sh.style.bg);
+  g_frame.stroke_r = g_frame.accent_r = g_sh.frame_rgb[0];
+  g_frame.stroke_g = g_frame.accent_g = g_sh.frame_rgb[1];
+  g_frame.stroke_b = g_frame.accent_b = g_sh.frame_rgb[2];
+  g_frame.rounded = g_sh.frame_rounded;
+  g_frame_w = ctui_widget_make(0, 0, 0, 0, &g_frame, frame_render,
+                               frame_layout);
+  ctui_widget_set_gfx_renderer(&g_frame_w, CTUI_GFX_KITTY, frame_gfx);
+  /* the frame first: it sets the inner area the others lay out in */
+  CTUI_WIDGET *widgets[] = {&g_frame_w,  &g_header_w, &g_rules_w,
+                            &g_side_w_,  &g_table_w_, &g_pv_w_,
+                            &g_text_w,   &g_status_w, &g_dlg_w};
+  if (ctui_app_init(&g_app, widgets, 9, rows, cols) != 0) {
     ctui_shutdown();
     fprintf(stderr, "ctui-files: can't set up the app\n");
     return 1;

@@ -88,4 +88,8 @@ int ctui_wm_kitty_action(const CTUI_WM_KITTY *k, int window_id,
 int ctui_wm_kitty_set_var(const CTUI_WM_KITTY *k, int window_id,
                           const char *var);
 
+/* the kitty we run in (KITTY_LISTEN_ON): its color8, the colour popups'
+ * frames default to. 0, or -1 */
+int ctui_wm_kitty_color8(unsigned char rgb[3]);
+
 #endif

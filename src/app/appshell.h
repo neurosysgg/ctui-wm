@@ -30,6 +30,10 @@ typedef struct {
   const char *name;
   int popup;
   int hub; /* the supervisor answered at init */
+  /* a popup's frame, like the supervisor's other popups (the config's
+   * "popups"; widgets/frame.h): drawn or not, its stroke, round corners */
+  int frame, frame_rounded;
+  unsigned char frame_rgb[3];
   CTUI_STYLE style;
   char config[PATH_MAX];
   char log[PATH_MAX];

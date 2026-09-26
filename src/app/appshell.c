@@ -4,6 +4,7 @@
 
 #include "config.h"
 #include "hub.h"
+#include "kittyctl.h"
 #include "xdg/mime.h"
 
 #include <errno.h>
@@ -76,8 +77,20 @@ int ctui_wm_appshell_init(CTUI_WM_APPSHELL *sh, const char *name, int *argc,
   ctui_log_set_path(sh->log);
   char err[512] = "";
   CTUI_WM_CONFIG *cfg = ctui_wm_config_load(sh->config, err, sizeof err);
+  sh->frame = sh->popup;
+  sh->frame_rgb[0] = sh->frame_rgb[1] = sh->frame_rgb[2] = 0x55;
   if (cfg) {
     sh->style = cfg->apps_style;
+    sh->frame = sh->popup && cfg->popups.border;
+    sh->frame_rounded = cfg->popups.rounded;
+    if (cfg->popups.has_rgb) {
+      memcpy(sh->frame_rgb, cfg->popups.rgb, sizeof sh->frame_rgb);
+    }
+  }
+  if (sh->frame && (!cfg || !cfg->popups.has_rgb)) {
+    ctui_wm_kitty_color8(sh->frame_rgb); /* kept grey if kitty won't say */
+  }
+  if (cfg) {
     ctui_wm_config_free(cfg);
   }
   sh->hub = ctui_wm_hub_alive(ctui_wm_hub_socket());

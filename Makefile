@@ -102,7 +102,7 @@ WM_HDR = $(wildcard src/*.h src/*/*.h)
 APPS = $(notdir $(wildcard apps/*))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
 APP_LIB = $(wildcard src/app/*.c) src/json.c src/config.c src/hub.c \
-	src/hubconn.c src/xdg/mime.c src/xdg/apps.c
+	src/hubconn.c src/xdg/mime.c src/xdg/apps.c src/kittyctl.c
 # ctui-files: the clipboard (copying and pasting files)
 APP_EXTRA_files = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c
 APP_LIBS_files = -lwayland-client
