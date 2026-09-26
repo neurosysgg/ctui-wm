@@ -477,7 +477,7 @@ Present: ctui-wm is the notification server
 | `width` | length | `420px` | popup width; `%` of the output's width |
 | `margin` | length | `12px` | distance from the top and right edges; `%` of the output's width |
 | `timeout` | number (ms) | `5000` | how long a popup stays when the app doesn't say; `0` = until dismissed. Critical ones always stay. |
-| `history` | number | `50` | notifications kept, at least 1 |
+| `history` | number | `50` | notifications kept, at least 1 (past 8 on screen at once, the oldest leave the screen for the history) |
 | `body_lines` | number | `4` | body lines per popup card |
 | `max_lines` | number | `30` | the popup's height limit, in rows |
 | `fg`, `meta_fg`, `button_fg`, `button_bg` | color | see [widgets](widgets.md) | popup colors, as for the `notifications` widget |

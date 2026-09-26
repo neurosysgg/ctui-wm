@@ -191,6 +191,25 @@ unsigned ctui_wm_notify_add(CTUI_WM_NOTIFY *n, const CTUI_WM_NOTE_SPEC *spec,
   ctui_logf(E_INF, "[CTUI_WM:NOTIFY] - %u from \"%s\": \"%s\" @ tick %d\n", id,
             note->app, note->summary, ctui_tick_advance());
 
+  /* too many on screen: the oldest but this one go to the history (a
+   * transient one, which skips the history, closes) */
+  int shown = ctui_wm_notify_popups(n);
+  for (int i = 0; shown > CTUI_WM_NOTIFY_MAX_SHOWN && i < n->count;) {
+    CTUI_WM_NOTE *old = &n->notes[i];
+    if (old->popup_until == 0 || old->id == id) {
+      i++;
+      continue;
+    }
+    shown--;
+    if (old->transient) {
+      unsigned old_id = old->id;
+      remove_at(n, i);
+      signal_closed(n, old_id, CTUI_WM_CLOSED_EXPIRED);
+    } else {
+      old->popup_until = 0;
+      i++;
+    }
+  }
   /* history overflow: the oldest notes that aren't on screen go first */
   for (int i = 0; n->count > n->history && i < n->count;) {
     if (n->notes[i].popup_until == 0) {

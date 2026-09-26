@@ -64,6 +64,11 @@ typedef struct {
   int timeout_ms; /* the spec's expire_timeout: -1 default, 0 never */
 } CTUI_WM_NOTE_SPEC;
 
+/* notes on screen at once: past this the oldest go to the history, so
+ * notes that never time out (expire_timeout 0, critical) can't pile up;
+ * the store holds at most history + this many */
+#define CTUI_WM_NOTIFY_MAX_SHOWN 8
+
 typedef struct CTUI_WM_NOTIFY CTUI_WM_NOTIFY;
 struct CTUI_WM_NOTIFY {
   CTUI_WM_NOTE *notes; /* oldest first */

@@ -196,6 +196,18 @@ int main(void) {
   ctui_wm_notify_add(&n, &more, 0);
   CTUI_TEST_ASSERT(n.count == 2 && n.notes[0].id == r,
                    "past the history cap the oldest off-screen note goes");
+  /* M7: a client looping Notify(expire_timeout=0) */
+  CTUI_WM_NOTE_SPEC sticky = {.app = "spam", .summary = "again",
+                              .timeout_ms = 0};
+  unsigned last = 0;
+  for (int i = 0; i < 100; i++) {
+    last = ctui_wm_notify_add(&n, &sticky, 0);
+  }
+  CTUI_TEST_ASSERT(n.count <= n.history + CTUI_WM_NOTIFY_MAX_SHOWN &&
+                       ctui_wm_notify_popups(&n) == CTUI_WM_NOTIFY_MAX_SHOWN &&
+                       ctui_wm_notify_get(&n, last)->popup_until != 0,
+                   "notes that never time out: the store stays bounded "
+                   "(%d), the newest on screen", n.count);
   g_changes = 0;
   ctui_wm_notify_clear(&n);
   CTUI_TEST_ASSERT(n.count == 0 && g_changes == 1, "clear empties, one update");
