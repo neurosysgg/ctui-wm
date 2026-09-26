@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 void ctui_wm_shot_settings(const CTUI_WM_JSON *s, CTUI_WM_SHOT_CFG *out) {
   const char *home = getenv("HOME");
@@ -113,18 +114,26 @@ int ctui_wm_shot_capture_main(const CTUI_WM_CONFIG *cfg) {
   }
 
   /* the area as cropped to that output: the popup covers one output */
-  char geometry[96], file[4200];
+  /* captured under a name of its own, then renamed over the one tmp
+   * file: two captures in flight (run by hand; the supervisor has one at
+   * a time) can't write into or remove each other's file */
+  char geometry[96], file[4200], part[4300];
   snprintf(geometry, sizeof geometry, "%d,%d %dx%d", x, y, lw, lh);
   ctui_wm_shot_tmp(file, sizeof file);
-  remove(file);
+  /* ".png" kept last, for capture commands going by the extension */
+  snprintf(part, sizeof part, "%s/shot.%d.png", ctui_wm_runtime_dir(),
+           (int)getpid());
+  remove(part);
   setenv("GEOMETRY", geometry, 1);
-  setenv("FILE", file, 1);
+  setenv("FILE", part, 1);
   st = system(c.capture);
-  FILE *f = fopen(file, "rb");
-  if (!WIFEXITED(st) || WEXITSTATUS(st) != 0 || !f) {
+  FILE *f = fopen(part, "rb");
+  if (!WIFEXITED(st) || WEXITSTATUS(st) != 0 || !f ||
+      rename(part, file) != 0) {
     if (f) {
       fclose(f);
     }
+    remove(part);
     fprintf(stderr, "ctui-wm: the capture failed (%s)\n", c.capture);
     tell(FAILED);
     return 1;
