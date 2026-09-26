@@ -67,7 +67,7 @@ struct CTUI_WM_BRIGHTNESS {
   sd_bus *system;
   long local_at_ms, reread_at_ms;
   int local, job, job_fd;
-  pid_t job_pid;
+  int job_pidfd; /* a pidfd: the supervisor's waitpid(-1) may reap it */
   char *job_display;
   CTUI_WM_BUF job_out;
 };

@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -276,11 +277,24 @@ static int job_run(CTUI_WM_BRIGHTNESS *br, int job, char *const argv[]) {
     _exit(127);
   }
   close(p[1]);
+  /* not reaped yet: nothing between the fork and here waits */
+  int pidfd = (int)syscall(SYS_pidfd_open, pid, 0);
+  if (pidfd < 0) {
+    kill(pid, SIGKILL);
+    waitpid(pid, NULL, 0);
+    close(p[0]);
+    return -1;
+  }
   fcntl(p[0], F_SETFL, fcntl(p[0], F_GETFL) | O_NONBLOCK);
   br->job = job;
   br->job_fd = p[0];
-  br->job_pid = pid;
+  br->job_pidfd = pidfd;
+  /* emptied, not just shortened: a job printing nothing must not parse
+   * the last one's output */
   br->job_out.len = 0;
+  if (br->job_out.s) {
+    br->job_out.s[0] = '\0';
+  }
   return 0;
 }
 
@@ -325,9 +339,12 @@ static void job_next(CTUI_WM_BRIGHTNESS *br) {
 static void job_stop(CTUI_WM_BRIGHTNESS *br) {
   if (br->job) {
     close(br->job_fd);
-    kill(br->job_pid, SIGTERM);
-    /* the supervisor's waitpid(-1) may have it already */
-    waitpid(br->job_pid, NULL, 0);
+    /* through the pidfd: the supervisor's waitpid(-1) may have reaped it
+     * already, and its pid be someone else's by now */
+    siginfo_t si;
+    syscall(SYS_pidfd_send_signal, br->job_pidfd, SIGTERM, NULL, 0);
+    waitid(P_PIDFD, (id_t)br->job_pidfd, &si, WEXITED);
+    close(br->job_pidfd);
     br->job = JOB_NONE;
   }
 }
@@ -335,6 +352,7 @@ static void job_stop(CTUI_WM_BRIGHTNESS *br) {
 static void job_done(CTUI_WM_BRIGHTNESS *br) {
   int job = br->job;
   close(br->job_fd);
+  close(br->job_pidfd);
   br->job = JOB_NONE;
   const char *out = br->job_out.s ? br->job_out.s : "";
   CTUI_WM_DISPLAY *d = find(br, br->job_display);

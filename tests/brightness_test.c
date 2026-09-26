@@ -115,7 +115,8 @@ static void test_local(void) {
   snprintf(log, sizeof log, "%s/calls", g_dir);
   snprintf(det, sizeof det, "%s/detect", g_dir);
   put(det, DETECT);
-  /* the fake: HDMI-A-1 at 40, DP-1 tells nothing, i2c-7 at 10/50; a set
+  /* the fake: HDMI-A-1 at 40, DP-1 fails silently (no output: not the
+   * previous job's), i2c-7 at 10/50; a set
    * takes a moment, so the wheel's next steps pile up behind it */
   snprintf(path, sizeof path, "%s/ddcutil", g_dir);
   FILE *f = fopen(path, "w");
@@ -125,7 +126,7 @@ static void test_local(void) {
           "case \"$*\" in\n"
           "detect*) cat '%s' ;;\n"
           "'--bus 2 getvcp'*) echo 'VCP 10 C 40 100' ;;\n"
-          "'--bus 3 getvcp'*) echo 'VCP 10 ERR' ;;\n"
+          "'--bus 3 getvcp'*) exit 1 ;;\n"
           "'--bus 7 getvcp'*) echo 'VCP 10 C 10 50' ;;\n"
           "*setvcp*) sleep 0.3 ;;\n"
           "esac\n",

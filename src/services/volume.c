@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -31,7 +32,12 @@ static const char CTUI_WM_VOLUME_FETCH[] =
 /* --- the store --- */
 
 void ctui_wm_volume_init(CTUI_WM_VOLUME *v) {
-  *v = (CTUI_WM_VOLUME){.sub_fd = -1, .fetch_fd = -1, .act_fd = -1};
+  *v = (CTUI_WM_VOLUME){.sub_fd = -1,
+                        .fetch_fd = -1,
+                        .act_fd = -1,
+                        .sub_pidfd = -1,
+                        .fetch_pidfd = -1,
+                        .act_pidfd = -1};
 }
 
 static void items_free(CTUI_WM_AUDIO *items, int count) {
@@ -336,8 +342,9 @@ int ctui_wm_volume_event_matters(const char *line) {
 /* --- the pactl children --- */
 
 /* runs argv with its stdout on a pipe (returned in *fd, non-blocking) and
- * stdin/stderr on /dev/null; the pipe EOFs when it exits */
-static pid_t run(char *const argv[], int *fd) {
+ * stdin/stderr on /dev/null; the pipe EOFs when it exits. Returns a pidfd
+ * for it, or -1. */
+static int run(char *const argv[], int *fd) {
   int p[2];
   if (pipe2(p, O_CLOEXEC) != 0) {
     return -1;
@@ -364,9 +371,17 @@ static pid_t run(char *const argv[], int *fd) {
     _exit(127);
   }
   close(p[1]);
+  /* not reaped yet: nothing between the fork and here waits */
+  int pidfd = (int)syscall(SYS_pidfd_open, pid, 0);
+  if (pidfd < 0) {
+    kill(pid, SIGKILL);
+    waitpid(pid, NULL, 0);
+    close(p[0]);
+    return -1;
+  }
   fcntl(p[0], F_SETFL, fcntl(p[0], F_GETFL) | O_NONBLOCK);
   *fd = p[0];
-  return pid;
+  return pidfd;
 }
 
 /* reads what's there into b (NULL: throw it away); 1 once it's EOF */
@@ -384,16 +399,25 @@ static int drain(int fd, CTUI_WM_BUF *b) {
   }
 }
 
-static void stop(pid_t *pid, int *fd) {
+static void release(int *pidfd) {
+  if (*pidfd >= 0) {
+    close(*pidfd);
+    *pidfd = -1;
+  }
+}
+
+/* through the pidfd: the process itself, reaped already or not */
+static void stop(int *pidfd, int *fd) {
   if (*fd >= 0) {
     close(*fd);
     *fd = -1;
-    if (*pid > 0) {
-      kill(*pid, SIGTERM);
-      waitpid(*pid, NULL, 0);
+    if (*pidfd >= 0) {
+      siginfo_t si;
+      syscall(SYS_pidfd_send_signal, *pidfd, SIGTERM, NULL, 0);
+      waitid(P_PIDFD, (id_t)*pidfd, &si, WEXITED);
     }
   }
-  *pid = 0;
+  release(pidfd);
 }
 
 static void want_fetch(CTUI_WM_VOLUME *v, long now_ms) {
@@ -406,8 +430,8 @@ static void sub_spawn(CTUI_WM_VOLUME *v, long now_ms) {
   char *argv[] = {"pactl", "subscribe", NULL};
   v->sub_restart_ms = 0;
   v->sub_line.len = 0;
-  v->sub_pid = run(argv, &v->sub_fd);
-  if (v->sub_pid < 0) {
+  v->sub_pidfd = run(argv, &v->sub_fd);
+  if (v->sub_pidfd < 0) {
     v->sub_fd = -1;
     v->sub_restart_ms = now_ms + 1000;
     return;
@@ -423,9 +447,9 @@ int ctui_wm_volume_start(CTUI_WM_VOLUME *v) {
 }
 
 void ctui_wm_volume_free(CTUI_WM_VOLUME *v) {
-  stop(&v->sub_pid, &v->sub_fd);
-  stop(&v->fetch_pid, &v->fetch_fd);
-  stop(&v->act_pid, &v->act_fd);
+  stop(&v->sub_pidfd, &v->sub_fd);
+  stop(&v->fetch_pidfd, &v->fetch_fd);
+  stop(&v->act_pidfd, &v->act_fd);
   free(v->sub_line.s);
   free(v->fetch_out.s);
   for (int i = 0; i < v->queued; i++) {
@@ -467,7 +491,7 @@ static void sub_read(CTUI_WM_VOLUME *v, long now_ms) {
     /* pipewire-pulse restarted, or there's no pactl/server at all */
     close(v->sub_fd);
     v->sub_fd = -1;
-    v->sub_pid = 0;
+    release(&v->sub_pidfd);
     long delay = 1000L << (v->sub_fails < 5 ? v->sub_fails : 5);
     if (delay > CTUI_WM_VOLUME_RESPAWN_MAX_MS) {
       delay = CTUI_WM_VOLUME_RESPAWN_MAX_MS;
@@ -484,7 +508,7 @@ static void sub_read(CTUI_WM_VOLUME *v, long now_ms) {
 static void fetch_done(CTUI_WM_VOLUME *v, long now_ms) {
   close(v->fetch_fd);
   v->fetch_fd = -1;
-  v->fetch_pid = 0;
+  release(&v->fetch_pidfd);
   if (v->fetch_gen != v->action_gen || v->queued || v->act_fd >= 0) {
     /* a change went out meanwhile: this may predate it */
     want_fetch(v, now_ms);
@@ -519,8 +543,8 @@ static void act_next(CTUI_WM_VOLUME *v) {
   char **args = v->queue[0];
   ctui_logf(E_DBG, "[CTUI_WM:VOLUME] - pactl %s %s %s\n", args[1], args[2],
             args[3] ? args[3] : "");
-  v->act_pid = run(args, &v->act_fd);
-  if (v->act_pid < 0) {
+  v->act_pidfd = run(args, &v->act_fd);
+  if (v->act_pidfd < 0) {
     v->act_fd = -1;
     ctui_logf(E_WRN, "[CTUI_WM:VOLUME] - can't run pactl %s\n", args[1]);
   }
@@ -546,7 +570,7 @@ void ctui_wm_volume_dispatch(CTUI_WM_VOLUME *v, const struct pollfd *pfds,
     } else if (pfds[i].fd == v->act_fd && drain(v->act_fd, NULL)) {
       close(v->act_fd);
       v->act_fd = -1;
-      v->act_pid = 0;
+      release(&v->act_pidfd);
       act_next(v);
     }
   }
@@ -584,8 +608,8 @@ void ctui_wm_volume_tick(CTUI_WM_VOLUME *v, long now_ms) {
       v->fetch_out.s[0] = '\0';
     }
     v->fetch_gen = v->action_gen;
-    v->fetch_pid = run(argv, &v->fetch_fd);
-    if (v->fetch_pid < 0) {
+    v->fetch_pidfd = run(argv, &v->fetch_fd);
+    if (v->fetch_pidfd < 0) {
       v->fetch_fd = -1;
       v->fetch_at_ms = now_ms + 1000;
     }

@@ -58,17 +58,18 @@ struct CTUI_WM_VOLUME {
 
   /* the pactl side, ctui_wm_volume_start() on; all fds -1 when idle */
   int started;
-  pid_t sub_pid;     /* pactl subscribe */
+  int sub_pidfd;     /* pactl subscribe (a pidfd: the supervisor's
+                      * waitpid(-1) may reap it, and its pid be reused) */
   int sub_fd;
   CTUI_WM_BUF sub_line; /* its partial line */
   long sub_restart_ms;  /* respawn it at (0 = not scheduled) */
   int sub_fails;
-  pid_t fetch_pid;   /* the pactl -f json round */
+  int fetch_pidfd;   /* the pactl -f json round */
   int fetch_fd;
   CTUI_WM_BUF fetch_out;
   unsigned fetch_gen; /* action_gen when it started */
   long fetch_at_ms;   /* start a fetch at (0 = none wanted) */
-  pid_t act_pid;     /* the pactl set-* running; its stdout EOFs on exit */
+  int act_pidfd;     /* the pactl set-* running; its stdout EOFs on exit */
   int act_fd;
   unsigned action_gen; /* bumped by every change the user asks for */
   char *queue[CTUI_WM_VOLUME_QUEUE][CTUI_WM_VOLUME_ARGS]; /* pactl args */
