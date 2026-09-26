@@ -172,6 +172,18 @@ static void test_png(const char *dir) {
                        before.st_ino == after.st_ino,
                    "a conversion newer than its source is reused");
 
+  /* a relative name starting with "-" is a file, not an option */
+  char cwd[512];
+  if (getcwd(cwd, sizeof cwd) && chdir(dir) == 0) {
+    f = fopen("-d.ppm", "wb");
+    fwrite("P6 1 1 255\n\x00\xff\x00", 1, 14, f);
+    fclose(f);
+    CTUI_TEST_ASSERT(ctui_wm_art_png("-d.ppm", cache, out, sizeof out, err,
+                                     sizeof err) == 0,
+                     "a relative \"-d.ppm\" converts (%s)", err);
+    CTUI_TEST_ASSERT(chdir(cwd) == 0, "back");
+  }
+
   snprintf(path, sizeof path, "%s/c.jpg", dir);
   f = fopen(path, "wb");
   fwrite("not an image", 1, 12, f);

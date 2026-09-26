@@ -303,8 +303,10 @@ int ctui_wm_art_png(const char *path, const char *cache_dir, char *out,
   make_dirs(cache_dir);
   char tmp[4200], in[4200];
   snprintf(tmp, sizeof tmp, "png:%s.tmp", out);
-  /* [0]: the first frame of a GIF, the first page of a PDF */
-  snprintf(in, sizeof in, "%s[0]", path);
+  /* [0]: the first frame of a GIF, the first page of a PDF. A relative
+   * path gets "./": ImageMagick would take a leading "-" for an option
+   * and "msl:..." or "text:..." for a coder */
+  snprintf(in, sizeof in, "%s%s[0]", path[0] == '/' ? "" : "./", path);
   ctui_logf(E_INF, "[CTUI_WM:ART] - converting %s @ tick %d\n", path,
             ctui_tick_advance());
   pid_t pid = fork();
