@@ -201,10 +201,41 @@ static long mono_ms(void) {
   return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+/* whether m comes from KWin itself: anyone on the session bus could
+ * otherwise feed us windows, or take the Poll() (and with it the
+ * activate/close commands). The owner is asked again only on a mismatch
+ * (KWin restarted), synchronously: the bus answers that itself. */
+static int from_kwin(CTUI_WM_KWIN *k, sd_bus_message *m,
+                     sd_bus_error *err) {
+  const char *sender = sd_bus_message_get_sender(m);
+  if (sender && k->owner && strcmp(sender, k->owner) == 0) {
+    return 1;
+  }
+  sd_bus_creds *creds = NULL;
+  const char *unique;
+  if (sd_bus_get_name_creds(k->bus, "org.kde.KWin", SD_BUS_CREDS_UNIQUE_NAME,
+                            &creds) >= 0 &&
+      sd_bus_creds_get_unique_name(creds, &unique) >= 0) {
+    free(k->owner);
+    k->owner = strdup(unique);
+  }
+  sd_bus_creds_unref(creds);
+  if (sender && k->owner && strcmp(sender, k->owner) == 0) {
+    return 1;
+  }
+  ctui_logf(E_WRN, "[CTUI_WM:KWIN] - a call from %s, not KWin (%s): "
+                   "refused\n",
+            sender ? sender : "?", k->owner ? k->owner : "not running");
+  sd_bus_error_set(err, SD_BUS_ERROR_ACCESS_DENIED, "only KWin may call this");
+  return 0;
+}
+
 static int method_event(sd_bus_message *m, void *userdata,
                         sd_bus_error *err) {
-  (void)err;
   CTUI_WM_KWIN *k = userdata;
+  if (!from_kwin(k, m, err)) {
+    return -EACCES;
+  }
   const char *line;
   int r = sd_bus_message_read(m, "s", &line);
   if (r < 0) {
@@ -223,8 +254,10 @@ static int method_event(sd_bus_message *m, void *userdata,
 }
 
 static int method_poll(sd_bus_message *m, void *userdata, sd_bus_error *err) {
-  (void)err;
   CTUI_WM_KWIN *k = userdata;
+  if (!from_kwin(k, m, err)) {
+    return -EACCES;
+  }
   /* a second poller (a script we failed to unload) replaces the first */
   answer_poll(k, "");
   k->poll = sd_bus_message_ref(m);
@@ -375,6 +408,7 @@ static void kwin_close(void *impl) {
   for (int i = 0; i < k->queued; i++) {
     free(k->queue[i]);
   }
+  free(k->owner);
   *k = (CTUI_WM_KWIN){0};
 }
 

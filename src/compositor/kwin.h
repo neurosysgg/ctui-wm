@@ -35,6 +35,8 @@ struct CTUI_WM_KWIN {
   /* commands (JSON lines) waiting for a Poll() */
   char *queue[CTUI_WM_KWIN_QUEUE];
   int queued;
+  /* org.kde.KWin's unique name, the only caller we take */
+  char *owner;
 };
 
 /* makes k ws's backend, queueing commands; closing ws zeroes k. k's
