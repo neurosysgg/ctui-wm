@@ -36,6 +36,8 @@ typedef enum {
   CTUI_WM_RWM_SCREENSHOT, /* select an area, capture it, the shot popup */
   CTUI_WM_RWM_SESSION,    /* the session menu: lock, log out, reboot, ... */
   CTUI_WM_RWM_LOCK,       /* the lock screen */
+  CTUI_WM_RWM_MEDIA,      /* "media ACTION": play-pause, next, ... on the
+                             current MPRIS player (the hub's "media") */
 } CTUI_WM_RWM_ACTION;
 
 typedef struct {

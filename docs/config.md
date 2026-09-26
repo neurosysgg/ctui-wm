@@ -796,6 +796,7 @@ key with nothing else pressed. Actions:
 | `exit` | ends the session at once, no questions (river exits) |
 | `layout` | the zone layout editor on/off (`ctui-wm layout`, see [the command line](cli.md#layout)) |
 | `screenshot` | select an area and capture it (`ctui-wm screenshot`, see [screenshot](#screenshot)) |
+| `media ACTION` | `play-pause`, `play`, `pause`, `stop`, `next`, `previous` or `raise` on the current player (the one the `media` widget shows; needs a top-level [`"media"`](#media)) |
 
 The defaults: `super` launcher, `super+v` clipboard, `super+return`
 `spawn kitty`, `super+q` close, `alt+tab`/`alt+shift+tab`
@@ -803,7 +804,9 @@ switch/switch-prev, `super+f` fullscreen, `super+m` maximize, `super+h`
 minimize, `super+o` output, `super+shift+e` the session menu,
 `super+escape` lock, `super+shift+l` the
 layout editor, `super+shift+s` a screenshot, and the volume/mute
-keys through `pactl`. Super+drag moves a window, Super+right-drag resizes
+keys through `pactl`, and the media keys (`XF86AudioPlay` play-pause,
+`XF86AudioPause`, `XF86AudioStop`, `XF86AudioNext`, `XF86AudioPrev`)
+on the current player. Super+drag moves a window, Super+right-drag resizes
 it (both make it float). Super+middle-drag sweeps a box: letting go opens
 `sweep`'s command (kitty), and its window, frame included, fills the box,
 floating (a box smaller than 32 px each way is a slip and opens nothing). With a title bar: drag it to move the window,

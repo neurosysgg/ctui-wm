@@ -1632,6 +1632,15 @@ static void seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
   case CTUI_WM_RWM_LOCK:
     hub_send(r, "{\"cmd\":\"session\",\"action\":\"lock\"}");
     break;
+  case CTUI_WM_RWM_MEDIA: {
+    CTUI_WM_BUF b = {0};
+    ctui_wm_buf_printf(&b, "{\"cmd\":\"media\",\"action\":");
+    ctui_wm_json_quote(&b, k->arg);
+    ctui_wm_buf_add(&b, "}", 1);
+    hub_send(r, b.s);
+    free(b.s);
+    break;
+  }
   case CTUI_WM_RWM_SWITCH:
   case CTUI_WM_RWM_SWITCH_PREV:
     switch_key(s, k, k->action == CTUI_WM_RWM_SWITCH ? 1 : -1);

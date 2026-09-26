@@ -99,6 +99,14 @@ static void test_actions(void) {
                        ctui_wm_rwm_action_parse("focus-next", &k) == 0 &&
                        k.action == CTUI_WM_RWM_FOCUS_NEXT,
                    "switch/switch-prev, and focus-next still there");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_action_parse("media play-pause", &k) == 0 &&
+                       k.action == CTUI_WM_RWM_MEDIA &&
+                       strcmp(k.arg, "play-pause") == 0 &&
+                       ctui_wm_rwm_action_parse("media previous", &k) == 0,
+                   "media takes an MPRIS action");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_action_parse("media", &k) != 0 &&
+                       ctui_wm_rwm_action_parse("media skip", &k) != 0,
+                   "but only one the hub's media command knows");
   CTUI_TEST_ASSERT(ctui_wm_rwm_action_parse("spawn", &k) != 0 &&
                        ctui_wm_rwm_action_parse("close now", &k) != 0 &&
                        ctui_wm_rwm_action_parse("teleport", &k) != 0,
@@ -131,6 +139,12 @@ static void test_rules(void) {
                    "super+shift+e the session menu, not straight out");
   k = find_key(&r, CTUI_WM_RWM_SUPER, XKB_KEY_Escape);
   CTUI_TEST_ASSERT(k && k->action == CTUI_WM_RWM_LOCK, "super+escape locks");
+  k = find_key(&r, 0, XKB_KEY_XF86AudioPlay);
+  const CTUI_WM_RWM_KEY *next = find_key(&r, 0, XKB_KEY_XF86AudioNext);
+  CTUI_TEST_ASSERT(k && k->action == CTUI_WM_RWM_MEDIA &&
+                       strcmp(k->arg, "play-pause") == 0 && next &&
+                       strcmp(next->arg, "next") == 0,
+                   "the media keys drive the current player");
   k = find_key(&r, CTUI_WM_RWM_ALT, XKB_KEY_Tab);
   const CTUI_WM_RWM_KEY *back =
       find_key(&r, CTUI_WM_RWM_ALT | CTUI_WM_RWM_SHIFT, XKB_KEY_Tab);

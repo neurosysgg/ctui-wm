@@ -32,6 +32,11 @@ static const struct {
     {"XF86AudioLowerVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ -5%"},
     {"XF86AudioMute", "spawn pactl set-sink-mute @DEFAULT_SINK@ toggle"},
     {"XF86AudioMicMute", "spawn pactl set-source-mute @DEFAULT_SOURCE@ toggle"},
+    {"XF86AudioPlay", "media play-pause"},
+    {"XF86AudioPause", "media pause"},
+    {"XF86AudioStop", "media stop"},
+    {"XF86AudioNext", "media next"},
+    {"XF86AudioPrev", "media previous"},
 };
 
 static const struct {
@@ -66,7 +71,13 @@ static const struct {
     {"lock", CTUI_WM_RWM_LOCK, 0},
     {"switch", CTUI_WM_RWM_SWITCH, 0},
     {"switch-prev", CTUI_WM_RWM_SWITCH_PREV, 0},
+    {"media", CTUI_WM_RWM_MEDIA, 1},
 };
+
+/* what "media ACTION" takes: the MPRIS calls the hub's "media" command
+ * makes (services/media.c) */
+static const char *const MEDIA_ACTIONS[] = {
+    "play-pause", "play", "pause", "stop", "next", "previous", "raise"};
 
 int ctui_wm_rwm_key_parse(const char *spec, CTUI_WM_RWM_KEY *out) {
   uint32_t mods = 0;
@@ -121,6 +132,16 @@ int ctui_wm_rwm_action_parse(const char *text, CTUI_WM_RWM_KEY *out) {
     if (strlen(ACTIONS[i].name) == n && strncmp(text, ACTIONS[i].name, n) == 0) {
       if (ACTIONS[i].has_arg != (*arg != '\0')) {
         return -1;
+      }
+      if (ACTIONS[i].action == CTUI_WM_RWM_MEDIA) {
+        size_t j = 0;
+        while (j < sizeof MEDIA_ACTIONS / sizeof *MEDIA_ACTIONS &&
+               strcmp(arg, MEDIA_ACTIONS[j]) != 0) {
+          j++;
+        }
+        if (j == sizeof MEDIA_ACTIONS / sizeof *MEDIA_ACTIONS) {
+          return -1;
+        }
       }
       out->action = ACTIONS[i].action;
       out->arg = ACTIONS[i].has_arg ? arg : NULL;
