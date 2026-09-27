@@ -341,3 +341,168 @@ char *ctui_wm_widgets_size(const char *text, const CTUI_WM_ZPATH *at, int i,
                                            .number = v};
   return ctui_wm_jsonedit_set(text, p, &val, err, cap);
 }
+
+/* --- a widget's own settings --- */
+
+/* the widget object: at itself, or child i of it */
+static const CTUI_WM_JSON *widget_at(const CTUI_WM_JSON *doc,
+                                     const CTUI_WM_ZPATH *at, int container,
+                                     int i) {
+  const CTUI_WM_JSON *w = walk(doc, at);
+  if (w && container) {
+    const CTUI_WM_JSON *c = ctui_wm_json_get(w, "children");
+    w = c && c->type == CTUI_WM_JSON_ARRAY && i >= 0 && i < c->count
+            ? &c->items[i]
+            : NULL;
+  }
+  return w && w->type == CTUI_WM_JSON_OBJECT ? w : NULL;
+}
+
+int ctui_wm_widget_opts(const CTUI_WM_JSON *doc, const CTUI_WM_ZPATH *at,
+                        int container, int i, CTUI_WM_WIDGET_OPT *out,
+                        int max) {
+  const CTUI_WM_JSON *w = widget_at(doc, at, container, i);
+  if (!w) {
+    return -1;
+  }
+  int n = 0;
+  for (int k = 0; k < w->count && n < max; k++) {
+    const char *key = w->keys[k];
+    if (!strcmp(key, "widget") || !strcmp(key, "children") ||
+        !strcmp(key, "size")) {
+      continue;
+    }
+    CTUI_WM_WIDGET_OPT *o = &out[n++];
+    snprintf(o->key, sizeof o->key, "%s", key);
+    o->is_string = w->items[k].type == CTUI_WM_JSON_STRING;
+    if (o->is_string) {
+      snprintf(o->value, sizeof o->value, "%s", w->items[k].string);
+    } else {
+      CTUI_WM_BUF b = {0};
+      ctui_wm_json_write(&b, &w->items[k]);
+      snprintf(o->value, sizeof o->value, "%s", b.s ? b.s : "");
+      free(b.s);
+    }
+  }
+  return n;
+}
+
+char *ctui_wm_widget_opt_set(const char *text, const CTUI_WM_ZPATH *at,
+                             int container, int i, const char *key,
+                             const char *value, int is_string, char *err,
+                             size_t cap) {
+  if (!key[0] || !strcmp(key, "widget") || !strcmp(key, "children")) {
+    snprintf(err, cap, "not a setting of its own: \"%s\"", key);
+    return NULL;
+  }
+  char idx[16];
+  snprintf(idx, sizeof idx, "[%d]", i);
+  const char *p[CTUI_WM_ZPATH_MAX + 4];
+  if (container) {
+    ptrs(at, p, "children", idx, key);
+  } else {
+    ptrs(at, p, key, NULL, NULL);
+  }
+  if (!value[0]) {
+    return ctui_wm_jsonedit_remove(text, p, err, cap);
+  }
+  CTUI_WM_JSON str = {.type = CTUI_WM_JSON_STRING, .string = (char *)value};
+  if (is_string == 1) {
+    return ctui_wm_jsonedit_set(text, p, &str, err, cap);
+  }
+  char why[128];
+  CTUI_WM_JSON *v = ctui_wm_json_parse(value, why, sizeof why);
+  if (!v && is_string == 0) {
+    snprintf(err, cap, "%s: not JSON (%s)", key, why);
+    return NULL;
+  }
+  char *out = ctui_wm_jsonedit_set(text, p, v ? v : &str, err, cap);
+  ctui_wm_json_free(v);
+  return out;
+}
+
+/* --- zones and screens --- */
+
+int ctui_wm_zone_check_name(const char *name, char *err, size_t cap) {
+  if (!name[0] || name[0] == '.' || strchr(name, '/') || strlen(name) > 60) {
+    snprintf(err, cap, "a name without \"/\", not starting with \".\"");
+    return -1;
+  }
+  return 0;
+}
+
+char *ctui_wm_zone_new(const char *text, const CTUI_WM_JSON *doc,
+                       const char *screen, const char *zone,
+                       const CTUI_WM_JSON *content, char *err, size_t cap) {
+  if (ctui_wm_zone_check_name(zone, err, cap) != 0) {
+    return NULL;
+  }
+  const CTUI_WM_JSON *zones = ctui_wm_json_get(
+      ctui_wm_json_get(ctui_wm_json_get(doc, "screens"), screen), "zones");
+  if (ctui_wm_json_get(zones, zone)) {
+    snprintf(err, cap, "%s has a zone called %s", screen, zone);
+    return NULL;
+  }
+  /* {"rect": {"x": "40%", "y": "40%", "w": "20%", "h": "20%"},
+   *  "content": content} */
+  static const char *const RK[] = {"x", "y", "w", "h"};
+  static const char *const RV[] = {"40%", "40%", "20%", "20%"};
+  CTUI_WM_JSON rv[4];
+  char *rk[4];
+  for (int k = 0; k < 4; k++) {
+    rk[k] = (char *)RK[k];
+    rv[k] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING, .string = (char *)RV[k]};
+  }
+  CTUI_WM_JSON zv[2] = {
+      {.type = CTUI_WM_JSON_OBJECT, .count = 4, .items = rv, .keys = rk},
+      *content};
+  char *zk[2] = {"rect", "content"};
+  CTUI_WM_JSON z = {.type = CTUI_WM_JSON_OBJECT, .count = 2, .items = zv,
+                    .keys = zk};
+  const char *p[] = {"screens", screen, "zones", zone, NULL};
+  return ctui_wm_jsonedit_set(text, p, &z, err, cap);
+}
+
+char *ctui_wm_zone_delete(const char *text, const char *screen,
+                          const char *zone, char *err, size_t cap) {
+  const char *p[] = {"screens", screen, "zones", zone, NULL};
+  return ctui_wm_jsonedit_remove(text, p, err, cap);
+}
+
+char *ctui_wm_screen_new(const char *text, const CTUI_WM_JSON *doc,
+                         const char *screen, char *err, size_t cap) {
+  if (ctui_wm_zone_check_name(screen, err, cap) != 0) {
+    return NULL;
+  }
+  if (ctui_wm_json_get(ctui_wm_json_get(doc, "screens"), screen)) {
+    snprintf(err, cap, "%s is set up already", screen);
+    return NULL;
+  }
+  /* {"zones": {"top": {"rect": {"edge": "top", "height": "28px"},
+   *                    "content": {"widget": "clock"}}}} */
+  CTUI_WM_JSON rv[2] = {{.type = CTUI_WM_JSON_STRING, .string = "top"},
+                        {.type = CTUI_WM_JSON_STRING, .string = "28px"}};
+  char *rk[2] = {"edge", "height"};
+  CTUI_WM_JSON clock = {.type = CTUI_WM_JSON_STRING, .string = "clock"};
+  char *ck[1] = {"widget"};
+  CTUI_WM_JSON tv[2] = {
+      {.type = CTUI_WM_JSON_OBJECT, .count = 2, .items = rv, .keys = rk},
+      {.type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &clock, .keys = ck}};
+  char *tk[2] = {"rect", "content"};
+  CTUI_WM_JSON top = {.type = CTUI_WM_JSON_OBJECT, .count = 2, .items = tv,
+                      .keys = tk};
+  char *zsk[1] = {"top"};
+  CTUI_WM_JSON zones = {.type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &top,
+                        .keys = zsk};
+  char *sk[1] = {"zones"};
+  CTUI_WM_JSON scr = {.type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &zones,
+                      .keys = sk};
+  const char *p[] = {"screens", screen, NULL};
+  return ctui_wm_jsonedit_set(text, p, &scr, err, cap);
+}
+
+char *ctui_wm_screen_delete(const char *text, const char *screen, char *err,
+                            size_t cap) {
+  const char *p[] = {"screens", screen, NULL};
+  return ctui_wm_jsonedit_remove(text, p, err, cap);
+}

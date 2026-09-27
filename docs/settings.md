@@ -189,12 +189,26 @@ Esc back up):
 | `[`, `]` | move it up / down (left / right in a row) |
 | `s` | its size along the row or column: cells (`8`), a share (`45%`), or empty for an even share of the rest |
 | `e` | the zone's settings: its layer, keeping maximized windows off it (edge strips), new windows filling it, the shared kitty (widget zones), the gap between its widgets |
+| `o` | the widget's own settings (a clock's `format`, the weather's `units`, ...): a field per setting it has, empty to remove one, and "Add a setting..." for one it doesn't have yet (`name = value`) |
 
 Each change is one in-place edit: the comment lines above a widget move
-and go with it. A widget's own settings (a clock's format, the weather's
-units) are still the config's, by hand; see [widgets](widgets.md). A
-zone whose content is a single widget (a dock's `tasks`, a terminal)
-shows just that.
+and go with it. A zone whose content is a single widget (a dock's
+`tasks`, a terminal) shows just that.
+
+In the widget's own settings, a setting that's text stays text whatever
+you type (`%H:%M`, `45%`); any other value is JSON (`5`, `true`,
+`["output", "input"]`), and a mistyped one isn't saved. A new setting is
+JSON when it reads as such, else text. Which settings each widget has:
+its section in [widgets](widgets.md).
+
+In the list of zones:
+
+| Key | Does |
+|---|---|
+| `a` | a new zone on the selected zone's screen: its name, then its widget from the list (as adding a widget); it starts as a box in the middle of the screen, for the layout editor (`l`) |
+| `d`, Delete | delete the zone, with its widgets (asks first; a terminal zone's shells end with it) |
+| `A` | a new screen: a monitor's connector name (the first one the compositor has and the config doesn't is filled in), starting with a top bar and a clock |
+| `D` | delete the selected zone's whole screen (asks first); the monitor stays, ctui-wm leaves it alone |
 
 `l` (in the list of zones) turns on the layout editor, where you drag
 the zones' edges on screen (`ctui-wm layout`, see
@@ -288,10 +302,6 @@ The time zone, network time (NTP) and whether the clock is in sync,
 from systemd's timedated. Enter on the time zone lists them all (type to
 filter); on network time switches it. Both run `timedatectl` in this
 terminal, which asks for your password the way it does (polkit).
-
-## Not yet
-
-New zones and screens, a widget's own settings: the config by hand. See [the config](config.md).
 
 ## Options
 

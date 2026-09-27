@@ -79,6 +79,49 @@ char *ctui_wm_widgets_size(const char *text, const CTUI_WM_ZPATH *at, int i,
 /* a size as the container takes it: 0, or -1 with why */
 int ctui_wm_widgets_check_size(const char *size, char *err, size_t cap);
 
+/* --- a widget's own settings --- */
+
+#define CTUI_WM_WIDGET_OPTS 24
+
+typedef struct {
+  char key[64];
+  char value[512]; /* strings bare, the rest as JSON */
+  int is_string;
+} CTUI_WM_WIDGET_OPT;
+
+/* the widget's own settings (every key but "widget", "children" and
+ * "size"): the widget at at, or child i of it when container. Their
+ * count (at most max), or -1 if there's no such widget */
+int ctui_wm_widget_opts(const CTUI_WM_JSON *doc, const CTUI_WM_ZPATH *at,
+                        int container, int i, CTUI_WM_WIDGET_OPT *out,
+                        int max);
+/* text with the widget's key set to value, as typed: a string stays one
+ * (is_string), anything else must be JSON; a new key (is_string -1) is
+ * JSON when it parses as such, else a string. "" removes the key. A new
+ * string, or NULL with err */
+char *ctui_wm_widget_opt_set(const char *text, const CTUI_WM_ZPATH *at,
+                             int container, int i, const char *key,
+                             const char *value, int is_string, char *err,
+                             size_t cap);
+
+/* --- zones and screens --- */
+
+/* a name a zone or screen may have: 0, or -1 with why */
+int ctui_wm_zone_check_name(const char *name, char *err, size_t cap);
+/* text with screen's new zone (a box in the middle, to drag in the layout
+ * editor) holding content; NULL with err when it's taken */
+char *ctui_wm_zone_new(const char *text, const CTUI_WM_JSON *doc,
+                       const char *screen, const char *zone,
+                       const CTUI_WM_JSON *content, char *err, size_t cap);
+char *ctui_wm_zone_delete(const char *text, const char *screen,
+                          const char *zone, char *err, size_t cap);
+/* text with a new screen (a monitor's name) and a top bar with a clock
+ * to start from; NULL with err when it's there already */
+char *ctui_wm_screen_new(const char *text, const CTUI_WM_JSON *doc,
+                         const char *screen, char *err, size_t cap);
+char *ctui_wm_screen_delete(const char *text, const char *screen, char *err,
+                            size_t cap);
+
 /* the widgets one can add, with what each needs asked first */
 typedef struct {
   const char *name;

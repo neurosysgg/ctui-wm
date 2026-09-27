@@ -651,6 +651,114 @@ static void test_zones(void) {
   }
   CTUI_TEST_ASSERT(named, "each widget to add says what it is and asks for "
                           "what it needs");
+
+  /* a widget's own settings */
+  doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_WM_WIDGET_OPT opts[CTUI_WM_WIDGET_OPTS];
+  CTUI_TEST_ASSERT(ctui_wm_widget_opts(doc, &at, 1, 1, opts,
+                                       CTUI_WM_WIDGET_OPTS) == 1 &&
+                       !strcmp(opts[0].key, "location") &&
+                       !strcmp(opts[0].value, "Here") && opts[0].is_string,
+                   "the weather's own settings: its location (not widget, "
+                   "size)");
+  CTUI_TEST_ASSERT(ctui_wm_widget_opts(doc, &at, 1, 0, opts,
+                                       CTUI_WM_WIDGET_OPTS) == 0 &&
+                       ctui_wm_widget_opts(doc, &bar, 0, 0, opts,
+                                           CTUI_WM_WIDGET_OPTS) == 0 &&
+                       ctui_wm_widget_opts(doc, &at, 1, 9, opts,
+                                           CTUI_WM_WIDGET_OPTS) == -1,
+                   "none for the clock (its size isn't one) or the tasks; no "
+                   "child 9");
+  ctui_wm_json_free(doc);
+  out = ctui_wm_widget_opt_set(text, &at, 1, 1, "location", "Göttingen", 1, err,
+                               sizeof err);
+  CTUI_TEST_ASSERT(out && strstr(out, "\"location\": \"Göttingen\""),
+                   "a string setting stays a string");
+  free(out);
+  out = ctui_wm_widget_opt_set(text, &at, 1, 1, "units", "\"imperial\"", -1,
+                               err, sizeof err);
+  out2 = ctui_wm_widget_opt_set(text, &at, 1, 1, "days", "5", -1, err,
+                                sizeof err);
+  out3 = ctui_wm_widget_opt_set(text, &at, 1, 1, "graph", "pixels", -1, err,
+                                sizeof err);
+  CTUI_TEST_ASSERT(out && strstr(out, "\"units\": \"imperial\"") && out2 &&
+                       strstr(out2, "\"days\": 5") && out3 &&
+                       strstr(out3, "\"graph\": \"pixels\""),
+                   "a new one: JSON when it parses, else a string");
+  free(out);
+  free(out2);
+  free(out3);
+  out = ctui_wm_widget_opt_set(text, &bar, 0, 0, "pinned", "[\"a\", \"b\"]", 0,
+                               err, sizeof err);
+  CTUI_TEST_ASSERT(out && strstr(out, "\"widget\": \"tasks\", \"pinned\": "
+                                      "[ \"a\", \"b\" ]"),
+                   "a zone of one widget: on that widget (%s)", out ? out : err);
+  free(out);
+  CTUI_TEST_ASSERT(!ctui_wm_widget_opt_set(text, &bar, 0, 0, "pinned", "[a", 0,
+                                           err, sizeof err) &&
+                       strstr(err, "not JSON") &&
+                       !ctui_wm_widget_opt_set(text, &bar, 0, 0, "widget",
+                                               "x", 1, err, sizeof err),
+                   "a JSON value that isn't: refused; \"widget\" isn't one "
+                   "to set");
+  out = ctui_wm_widget_opt_set(text, &at, 1, 1, "location", "", 1, err,
+                               sizeof err);
+  CTUI_TEST_ASSERT(out && !strstr(out, "location"), "empty: removed");
+  free(out);
+
+  /* zones and screens */
+  doc = ctui_wm_json_parse(text, NULL, 0);
+  CTUI_WM_JSON term = {.type = CTUI_WM_JSON_STRING, .string = "terminal"};
+  char *tkey = "widget";
+  CTUI_WM_JSON tc = {.type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &term,
+                     .keys = &tkey};
+  out = ctui_wm_zone_new(text, doc, "DP-1", "main", &tc, err, sizeof err);
+  CTUI_WM_JSON *nd = out ? ctui_wm_json_parse(out, NULL, 0) : NULL;
+  const CTUI_WM_JSON *mz = ctui_wm_json_get(
+      ctui_wm_json_get(ctui_wm_json_get(ctui_wm_json_get(nd, "screens"),
+                                        "DP-1"),
+                       "zones"),
+      "main");
+  CTUI_TEST_ASSERT(mz && !strcmp(ctui_wm_json_str(ctui_wm_json_get(
+                                     ctui_wm_json_get(mz, "rect"), "w"),
+                                                  ""),
+                                 "20%") &&
+                       !strcmp(ctui_wm_json_str(ctui_wm_json_get(
+                                   ctui_wm_json_get(mz, "content"), "widget"),
+                                                ""),
+                               "terminal"),
+                   "a new zone: a box in the middle, its content");
+  ctui_wm_json_free(nd);
+  free(out);
+  CTUI_TEST_ASSERT(!ctui_wm_zone_new(text, doc, "DP-1", "bar", &tc, err,
+                                     sizeof err) &&
+                       !ctui_wm_zone_new(text, doc, "DP-1", "a/b", &tc, err,
+                                         sizeof err),
+                   "a taken name, a slash: refused");
+  out = ctui_wm_zone_delete(text, "DP-1", "bar", err, sizeof err);
+  CTUI_TEST_ASSERT(out && !strstr(out, "\"bar\"") && strstr(out, "\"side\""),
+                   "a zone deleted, the other kept");
+  free(out);
+  out = ctui_wm_screen_new(text, doc, "HDMI-A-1", err, sizeof err);
+  nd = out ? ctui_wm_json_parse(out, NULL, 0) : NULL;
+  const CTUI_WM_JSON *top = ctui_wm_json_get(
+      ctui_wm_json_get(ctui_wm_json_get(ctui_wm_json_get(nd, "screens"),
+                                        "HDMI-A-1"),
+                       "zones"),
+      "top");
+  CTUI_TEST_ASSERT(top && !strcmp(ctui_wm_json_str(ctui_wm_json_get(
+                                      ctui_wm_json_get(top, "rect"), "edge"),
+                                                   ""),
+                                  "top"),
+                   "a new screen with a top bar to start from");
+  ctui_wm_json_free(nd);
+  free(out);
+  CTUI_TEST_ASSERT(!ctui_wm_screen_new(text, doc, "DP-1", err, sizeof err),
+                   "a screen that's there: refused");
+  out = ctui_wm_screen_delete(text, "DP-1", err, sizeof err);
+  CTUI_TEST_ASSERT(out && !strstr(out, "DP-1"), "a screen deleted");
+  free(out);
+  ctui_wm_json_free(doc);
 }
 
 /* the Sound, Network, Bluetooth pages: the services' hub state as rows,
