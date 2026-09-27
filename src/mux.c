@@ -1125,3 +1125,63 @@ int ctui_wm_mux_move_group(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
   }
   return rc ? -1 : 0;
 }
+
+/* in the pair tree under node: whether group is there, and whether it's
+ * on the tree's top edge (in the first child of every stack on the way) */
+static int find_top(const CTUI_WM_JSON *node, int group, int *top) {
+  if (is_leaf(node, group)) {
+    *top = 1;
+    return 1;
+  }
+  if (!node || node->type != CTUI_WM_JSON_OBJECT) {
+    return 0;
+  }
+  int stacked = !ctui_wm_json_bool(ctui_wm_json_get(node, "horizontal"), 1);
+  if (find_top(ctui_wm_json_get(node, "one"), group, top)) {
+    return 1;
+  }
+  if (find_top(ctui_wm_json_get(node, "two"), group, top)) {
+    *top &= !stacked;
+    return 1;
+  }
+  return 0;
+}
+
+int ctui_wm_mux_at_top(const CTUI_WM_JSON *tab, int window_id) {
+  int group = group_of(tab, window_id);
+  const CTUI_WM_JSON *root =
+      ctui_wm_json_get(ctui_wm_json_get(tab, "layout_state"), "pairs");
+  /* the root is the strip over the rest: the panes' top is the rest's */
+  const CTUI_WM_JSON *rest = ctui_wm_json_get(root, "two");
+  int top = 0;
+  return group && find_top(rest, group, &top) && top;
+}
+
+int ctui_wm_mux_move_pane(const CTUI_WM_KITTY *k, const char *dir) {
+  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(k);
+  const CTUI_WM_JSON *tabs = ls && ls->type == CTUI_WM_JSON_ARRAY && ls->count
+                                 ? ctui_wm_json_get(&ls->items[0], "tabs")
+                                 : NULL;
+  int rc = -1;
+  for (int i = 0; tabs && i < tabs->count; i++) {
+    const CTUI_WM_JSON *tab = &tabs->items[i];
+    if (!ctui_wm_json_bool(ctui_wm_json_get(tab, "is_active"), 0)) {
+      continue;
+    }
+    const CTUI_WM_JSON *wins = ctui_wm_json_get(tab, "windows");
+    for (int j = 0; wins && j < wins->count; j++) {
+      const CTUI_WM_JSON *w = &wins->items[j];
+      int id = json_int(w, "id");
+      if (!ctui_wm_json_bool(ctui_wm_json_get(w, "is_active"), 0) ||
+          is_strip(w) ||
+          (strcmp(dir, "top") == 0 && ctui_wm_mux_at_top(tab, id))) {
+        continue;
+      }
+      char action[32];
+      snprintf(action, sizeof action, "move_window %s", dir);
+      rc = ctui_wm_kitty_action(k, id, action);
+    }
+  }
+  ctui_wm_json_free(ls);
+  return rc;
+}

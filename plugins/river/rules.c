@@ -29,6 +29,10 @@ static const struct {
     {"super+shift+l", "layout"},
     {"super+shift+s", "screenshot"},
     {"alt+f3", "window-menu"},
+    {"super+shift+Left", "move left"},
+    {"super+shift+Right", "move right"},
+    {"super+shift+Up", "move up"},
+    {"super+shift+Down", "move down"},
     {"XF86AudioRaiseVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ +5%"},
     {"XF86AudioLowerVolume", "spawn pactl set-sink-volume @DEFAULT_SINK@ -5%"},
     {"XF86AudioMute", "spawn pactl set-sink-mute @DEFAULT_SINK@ toggle"},
@@ -74,6 +78,7 @@ static const struct {
     {"switch-prev", CTUI_WM_RWM_SWITCH_PREV, 0},
     {"media", CTUI_WM_RWM_MEDIA, 1},
     {"window-menu", CTUI_WM_RWM_WINDOW_MENU, 0},
+    {"move", CTUI_WM_RWM_MOVE, 1},
 };
 
 /* what "media ACTION" takes: the MPRIS calls the hub's "media" command
@@ -138,6 +143,11 @@ int ctui_wm_rwm_action_parse(const char *text, CTUI_WM_RWM_KEY *out) {
       if (ACTIONS[i].has_arg != (*arg != '\0')) {
         return -1;
       }
+      int dx, dy;
+      if (ACTIONS[i].action == CTUI_WM_RWM_MOVE &&
+          ctui_wm_rwm_move_dir(arg, &dx, &dy) != 0) {
+        return -1;
+      }
       if (ACTIONS[i].action == CTUI_WM_RWM_MEDIA) {
         size_t j = 0;
         while (j < sizeof MEDIA_ACTIONS / sizeof *MEDIA_ACTIONS &&
@@ -154,6 +164,53 @@ int ctui_wm_rwm_action_parse(const char *text, CTUI_WM_RWM_KEY *out) {
     }
   }
   return -1;
+}
+
+int ctui_wm_rwm_move_dir(const char *arg, int *dx, int *dy) {
+  static const struct {
+    const char *name;
+    int dx, dy;
+  } DIRS[] = {{"left", -1, 0}, {"right", 1, 0}, {"up", 0, -1}, {"down", 0, 1}};
+  for (size_t i = 0; arg && i < sizeof DIRS / sizeof *DIRS; i++) {
+    if (strcmp(arg, DIRS[i].name) == 0) {
+      *dx = DIRS[i].dx;
+      *dy = DIRS[i].dy;
+      return 0;
+    }
+  }
+  return -1;
+}
+
+int ctui_wm_rwm_box_toward(const CTUI_WM_RWM_BOX *boxes, int n, int from,
+                           int dx, int dy) {
+  const CTUI_WM_RWM_BOX *f = &boxes[from];
+  int best = -1;
+  long best_touch = 0, best_dist = 0;
+  for (int i = 0; i < n; i++) {
+    const CTUI_WM_RWM_BOX *b = &boxes[i];
+    /* doubled middles: no halves */
+    long along = dx ? (long)(2 * b->x + b->w) - (2 * f->x + f->w)
+                    : (long)(2 * b->y + b->h) - (2 * f->y + f->h);
+    along *= dx ? dx : dy;
+    if (i == from || along <= 0) {
+      continue;
+    }
+    /* sharing a stretch of the edge between them: the one right there */
+    int lo = dx ? (b->y > f->y ? b->y : f->y) : (b->x > f->x ? b->x : f->x);
+    int hi = dx ? (b->y + b->h < f->y + f->h ? b->y + b->h : f->y + f->h)
+                : (b->x + b->w < f->x + f->w ? b->x + b->w : f->x + f->w);
+    long touch = hi > lo;
+    long across = dx ? (long)(2 * b->y + b->h) - (2 * f->y + f->h)
+                     : (long)(2 * b->x + b->w) - (2 * f->x + f->w);
+    long dist = along + (across < 0 ? -across : across);
+    if (best < 0 || touch > best_touch ||
+        (touch == best_touch && dist < best_dist)) {
+      best = i;
+      best_touch = touch;
+      best_dist = dist;
+    }
+  }
+  return best;
 }
 
 int ctui_wm_rwm_default_key(int i, const char **key, const char **action) {

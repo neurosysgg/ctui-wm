@@ -229,6 +229,12 @@ command against the zone:
 | super+1 ... super+9 | `pane N` | focus the tab's Nth pane, counted as the strip shows them (nothing past the last) |
 | super+ctrl+1 ... super+ctrl+9 | `tab N` | switch to tab N, the number the strip shows |
 
+Under river, **super+shift+arrow** (the WM's `move` action, see
+[config](config.md#wm)) swaps the pane you're in with the one next to it
+that way, while the zone has the keyboard (never with the strip);
+anywhere else it moves the focused window to the monitor that way.
+
+
 The layouts are the KZones "Docked to Widgets" sub-layouts. They split
 the focused window (not the strip); the new windows start in its working
 directory, and focus stays where it was.

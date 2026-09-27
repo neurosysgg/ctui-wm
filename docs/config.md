@@ -946,6 +946,7 @@ key with nothing else pressed. Actions:
 | `exit` | ends the session at once, no questions (river exits) |
 | `layout` | the zone layout editor on/off (`ctui-wm layout`, see [the command line](cli.md#layout)) |
 | `screenshot` | select an area and capture it (`ctui-wm screenshot`, see [screenshot](#screenshot)) |
+| `move DIR` | `left`, `right`, `up` or `down`: while the [terminal zone](terminal.md) has the keyboard, its pane swaps with the one that way (never with the tab strip); else the focused window goes to the monitor that way (one sharing an edge with its own first) |
 | `window-menu` | the focused window's menu (as a right click on its title bar): at the pointer while it's on the window, else over the window's middle; pressed again it closes |
 | `media ACTION` | `play-pause`, `play`, `pause`, `stop`, `next`, `previous` or `raise` on the current player (the one the `media` widget shows; needs a top-level [`"media"`](#media)) |
 
@@ -954,7 +955,8 @@ The defaults: `super` launcher, `super+v` clipboard, `super+return`
 switch/switch-prev, `super+f` fullscreen, `super+m` maximize, `super+h`
 minimize, `super+o` output, `super+shift+e` the session menu,
 `super+escape` lock, `super+shift+l` the
-layout editor, `super+shift+s` a screenshot, `alt+f3` the window menu, and the volume/mute
+layout editor, `super+shift+s` a screenshot, `alt+f3` the window menu,
+`super+shift+left`/`right`/`up`/`down` move, and the volume/mute
 keys through `pactl`, and the media keys (`XF86AudioPlay` play-pause,
 `XF86AudioPause`, `XF86AudioStop`, `XF86AudioNext`, `XF86AudioPrev`)
 on the current player. Super+drag moves a window, Super+right-drag resizes

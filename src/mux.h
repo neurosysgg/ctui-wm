@@ -196,6 +196,14 @@ int ctui_wm_mux_rename(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
 int ctui_wm_mux_move_group(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
                            int group_id, int dir);
 
+/* whether window_id touches the top of its tab's panes in a parsed `ls`
+ * tab (layout_state): moving it up would swap it with the strip */
+int ctui_wm_mux_at_top(const CTUI_WM_JSON *tab, int window_id);
+/* swaps the active tab's focused pane with its neighbour towards dir
+ * ("left", "right", "top", "bottom"; never with the strip). 0, or -1 if
+ * there's nothing there */
+int ctui_wm_mux_move_pane(const CTUI_WM_KITTY *k, const char *dir);
+
 /* the list of layout names above, NULL-terminated */
 extern const char *const ctui_wm_mux_layouts[];
 

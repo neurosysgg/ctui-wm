@@ -168,6 +168,7 @@ void ctui_wm_keys_actions(char *out, size_t cap) {
                             : strcmp(name, "zone") == 0 ? " NAME"
                             : strcmp(name, "media") == 0
                                 ? " play-pause|next|previous|..."
-                                : " CMD");
+                            : strcmp(name, "move") == 0 ? " left|right|up|down"
+                                                        : " CMD");
   }
 }

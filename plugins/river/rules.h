@@ -41,6 +41,10 @@ typedef enum {
                               current MPRIS player (the hub's "media") */
   CTUI_WM_RWM_WINDOW_MENU, /* the focused window's menu (as a right click
                               on its title bar) */
+  CTUI_WM_RWM_MOVE,        /* "move left|right|up|down": the terminal zone
+                              having the keyboard, its pane swaps with the
+                              one that way; else the focused window goes to
+                              the output that way */
 } CTUI_WM_RWM_ACTION;
 
 typedef struct {
@@ -94,6 +98,16 @@ int ctui_wm_rwm_action_parse(const char *text, CTUI_WM_RWM_KEY *out);
 
 /* the i-th default binding ("super+q", "close"): 0, or -1 past the last */
 int ctui_wm_rwm_default_key(int i, const char **key, const char **action);
+
+/* the box (an output) among boxes[0..n) lying from boxes[from] towards
+ * (dx, dy) (one of them -1 or 1, the other 0): its middle past from's that
+ * way, one sharing a stretch of from's edge first, then the nearest; -1 if
+ * none */
+int ctui_wm_rwm_box_toward(const CTUI_WM_RWM_BOX *boxes, int n, int from,
+                           int dx, int dy);
+/* "move"'s direction: dx/dy of "left", "right", "up", "down"; -1 if it's
+ * none of them */
+int ctui_wm_rwm_move_dir(const char *arg, int *dx, int *dy);
 /* the i-th action's name ("spawn"), has_arg set if it takes one (may be
  * NULL); NULL past the last */
 const char *ctui_wm_rwm_action_name(int i, int *has_arg);

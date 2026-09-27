@@ -505,7 +505,8 @@ static void arrange_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
  * "row","cols","rows","xpixel","ypixel"}: the strip's own cells, the menu
  * goes below them. "arrange-menu": arrange_menu(), "rename" and
  * "rename-group": rename_ask(). "repair": see
- * ctui_wm_super_strip_repair(); "state": ctui_wm_super_terminal_state() */
+ * ctui_wm_super_strip_repair(); "state": ctui_wm_super_terminal_state();
+ * "move-pane" ("dir"): ctui_wm_mux_move_pane() in the terminal zone */
 void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   (void)client;
   const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
@@ -515,6 +516,19 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   }
   if (strcmp(action, "state") == 0) {
     ctui_wm_super_terminal_state(sv, msg);
+    return;
+  }
+  if (strcmp(action, "move-pane") == 0) {
+    /* shift+super+arrow while the terminal has the keyboard (the WM) */
+    const CHILD *c = ctui_wm_super_terminal_zone(sv);
+    if (c && c->pid > 0) {
+      CTUI_WM_KITTY k;
+      memset(&k, 0, sizeof k);
+      snprintf(k.path, sizeof k.path, "%s",
+               ctui_wm_zone_socket(c->screen, c->zone));
+      ctui_wm_mux_move_pane(&k,
+                            ctui_wm_json_str(ctui_wm_json_get(msg, "dir"), ""));
+    }
     return;
   }
   if (strcmp(action, "arrange-menu") == 0) {

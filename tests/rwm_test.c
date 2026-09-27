@@ -99,6 +99,26 @@ static void test_actions(void) {
                        ctui_wm_rwm_action_parse("focus-next", &k) == 0 &&
                        k.action == CTUI_WM_RWM_FOCUS_NEXT,
                    "switch/switch-prev, and focus-next still there");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_action_parse("move left", &k) == 0 &&
+                       k.action == CTUI_WM_RWM_MOVE &&
+                       strcmp(k.arg, "left") == 0 &&
+                       ctui_wm_rwm_action_parse("move sideways", &k) != 0 &&
+                       ctui_wm_rwm_action_parse("move", &k) != 0,
+                   "move takes left, right, up or down");
+
+  /* A | B side by side (B taller), C under A */
+  CTUI_WM_RWM_BOX outs[] = {
+      {0, 0, 2560, 1440}, {2560, 0, 3840, 2160}, {0, 1440, 2560, 1440}};
+  CTUI_TEST_ASSERT(ctui_wm_rwm_box_toward(outs, 3, 0, 1, 0) == 1 &&
+                       ctui_wm_rwm_box_toward(outs, 3, 0, 0, 1) == 2 &&
+                       ctui_wm_rwm_box_toward(outs, 3, 0, -1, 0) == -1 &&
+                       ctui_wm_rwm_box_toward(outs, 3, 0, 0, -1) == -1,
+                   "from A: B right, C down, nothing left or up");
+  CTUI_TEST_ASSERT(ctui_wm_rwm_box_toward(outs, 3, 1, -1, 0) == 0 &&
+                       ctui_wm_rwm_box_toward(outs, 3, 2, 1, 0) == 1 &&
+                       ctui_wm_rwm_box_toward(outs, 3, 2, 0, -1) == 0,
+                   "from B left: A (C shares less and is farther); from C: "
+                   "B right, A up");
   CTUI_TEST_ASSERT(ctui_wm_rwm_action_parse("media play-pause", &k) == 0 &&
                        k.action == CTUI_WM_RWM_MEDIA &&
                        strcmp(k.arg, "play-pause") == 0 &&

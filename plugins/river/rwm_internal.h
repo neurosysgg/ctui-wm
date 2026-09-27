@@ -257,6 +257,9 @@ void ctui_wm_rwm_win_fullscreen(WIN *w, OUT *out);
 void ctui_wm_rwm_win_exit_fullscreen(RWM *r, WIN *w);
 void ctui_wm_rwm_win_propose(RWM *r, WIN *w);
 OUT *ctui_wm_rwm_next_output(RWM *r, OUT *o);
+/* the output lying from o towards (dx, dy) (ctui_wm_rwm_box_toward()),
+ * NULL if none */
+OUT *ctui_wm_rwm_output_toward(RWM *r, OUT *o, int dx, int dy);
 void ctui_wm_rwm_win_to_output(RWM *r, WIN *w, OUT *out);
 void ctui_wm_rwm_win_decorate(RWM *r, WIN *w, int first);
 void ctui_wm_rwm_win_first_manage(RWM *r, WIN *w, SEAT *seat);

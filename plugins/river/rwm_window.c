@@ -368,6 +368,21 @@ OUT *ctui_wm_rwm_next_output(RWM *r, OUT *o) {
   return o;
 }
 
+OUT *ctui_wm_rwm_output_toward(RWM *r, OUT *o, int dx, int dy) {
+  CTUI_WM_RWM_BOX boxes[r->out_count ? r->out_count : 1];
+  OUT *outs[r->out_count ? r->out_count : 1];
+  int n = 0, from = -1;
+  for (int i = 0; i < r->out_count; i++) {
+    if (!r->outs[i]->removed) {
+      from = r->outs[i] == o ? n : from;
+      outs[n] = r->outs[i];
+      boxes[n++] = r->outs[i]->box;
+    }
+  }
+  int to = from < 0 ? -1 : ctui_wm_rwm_box_toward(boxes, n, from, dx, dy);
+  return to < 0 ? NULL : outs[to];
+}
+
 void ctui_wm_rwm_win_to_output(RWM *r, WIN *w, OUT *out) {
   if (!out || out == w->out) {
     return;

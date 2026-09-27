@@ -252,6 +252,27 @@ void ctui_wm_rwm_seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
   case CTUI_WM_RWM_SWITCH_PREV:
     switch_key(s, k, k->action == CTUI_WM_RWM_SWITCH ? 1 : -1);
     break;
+  case CTUI_WM_RWM_MOVE: {
+    int dx = 0, dy = 0;
+    ctui_wm_rwm_move_dir(k->arg, &dx, &dy);
+    if (r->term_focused) {
+      /* the terminal has the keyboard: its panes, the supervisor's */
+      CTUI_WM_BUF b = {0};
+      ctui_wm_buf_printf(&b,
+                         "{\"cmd\":\"tab\",\"action\":\"move-pane\","
+                         "\"dir\":\"%s\"}",
+                         dx < 0   ? "left"
+                         : dx > 0 ? "right"
+                         : dy < 0 ? "top"
+                                  : "bottom");
+      ctui_wm_rwm_hub_send(r, b.s);
+      free(b.s);
+    } else if (f && f->out) {
+      ctui_wm_rwm_win_to_output(r, f,
+                                ctui_wm_rwm_output_toward(r, f->out, dx, dy));
+    }
+    break;
+  }
   case CTUI_WM_RWM_WINDOW_MENU:
     if (f && f->out) {
       /* at the pointer while it's on the window (its frame too), else

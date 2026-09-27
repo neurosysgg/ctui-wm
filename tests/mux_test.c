@@ -511,6 +511,24 @@ static void test_groups(void) {
   ctui_wm_mux_free(&ts.mux);
 }
 
+/* the strip (1) over panes 2 | (3 over 4) */
+static void test_at_top(void) {
+  char err[128];
+  CTUI_WM_JSON *tab = ctui_wm_json_parse(
+      "{\"groups\": [{\"id\": 1, \"windows\": [1]}, {\"id\": 2, "
+      "\"windows\": [2]}, {\"id\": 3, \"windows\": [3]}, {\"id\": 4, "
+      "\"windows\": [4]}], \"layout_state\": {\"pairs\": {\"horizontal\": "
+      "false, \"one\": 1, \"two\": {\"horizontal\": true, \"one\": 2, "
+      "\"two\": {\"horizontal\": false, \"one\": 3, \"two\": 4}}}}}",
+      err, sizeof err);
+  CTUI_TEST_ASSERT(ctui_wm_mux_at_top(tab, 2) && ctui_wm_mux_at_top(tab, 3) &&
+                       !ctui_wm_mux_at_top(tab, 4) &&
+                       !ctui_wm_mux_at_top(tab, 1) &&
+                       !ctui_wm_mux_at_top(tab, 9),
+                   "up from 2 or 3 would hit the strip, from 4 it's 3");
+  ctui_wm_json_free(tab);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
 
@@ -565,6 +583,7 @@ int main(void) {
                        ctui_wm_mux_tab_name(t2) == t2->title,
                    "a tab is renamed from its header if split, else its title");
   test_panes(&mux);
+  test_at_top();
   /* the tests below are about tabs: tab 1 as one of them */
   t1->panes = 1;
 
