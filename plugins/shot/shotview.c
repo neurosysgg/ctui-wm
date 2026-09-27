@@ -368,22 +368,45 @@ void ctui_wm_shotview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
  * the placement), and the strip under the toolbar's row. Written from
  * the text render: placements written before the text flush stay (a gfx
  * renderer would replace the text render, toolbar and all) */
+/* one kitty command (ctui's builder: what kitty would refuse is logged,
+ * not sent) */
+static void gfx(CTUI_WM_BUF *b, const CTUI_KITTY_GFX *g, const void *p,
+                size_t n) {
+  size_t cap = ctui_util_base64_len(n) + 128;
+  char *out = malloc(cap);
+  const char *err = NULL;
+  size_t len = out ? ctui_kitty_gfx_build(g, p, n, out, cap, &err) : 0;
+  if (len) {
+    ctui_wm_buf_add(b, out, len);
+  } else {
+    ctui_logf(E_ERR, "[CTUI_WM:SHOT] - kitty command not sent: %s\n",
+              err ? err : "out of memory");
+  }
+  free(out);
+}
+
 /* an RGBA image as id, sent in the protocol's 4096-byte chunks */
 static void send_rgba(CTUI_WM_BUF *b, unsigned id, const unsigned char *rgba,
                       int w, int h) {
   size_t n = (size_t)w * (size_t)h * 4;
+  CTUI_KITTY_GFX g = {
+      .a = 't', .f = 32, .s = (uint32_t)w, .v = (uint32_t)h, .i = id, .q = 1};
+  const char *err = ctui_kitty_gfx_check(&g, rgba, n);
   size_t cap = ctui_util_base64_len(n) + 1;
-  char *b64 = malloc(cap);
+  char *b64 = err ? NULL : malloc(cap);
+  if (b64 == NULL) {
+    ctui_logf(E_ERR, "[CTUI_WM:SHOT] - frame piece not sent: %s\n",
+              err ? err : "out of memory");
+    return;
+  }
   size_t len = ctui_util_base64_encode(rgba, n, b64, cap);
   for (size_t off = 0; off < len; off += 4096) {
     size_t chunk = len - off < 4096 ? len - off : 4096;
-    int more = off + chunk < len;
-    if (off == 0) {
-      ctui_wm_buf_printf(b, "\x1b_Ga=t,f=32,s=%d,v=%d,i=%u,q=2,m=%d;", w, h, id,
-                         more);
-    } else {
-      ctui_wm_buf_printf(b, "\x1b_Gm=%d;", more);
-    }
+    CTUI_KITTY_GFX cont = {.m = off + chunk < len};
+    g.m = cont.m;
+    char head[128];
+    size_t hn = ctui_kitty_gfx_head(off ? &cont : &g, 1, head, sizeof head);
+    ctui_wm_buf_add(b, head, hn);
     ctui_wm_buf_add(b, b64 + off, chunk);
     ctui_wm_buf_add(b, "\x1b\\", 2);
   }
@@ -449,12 +472,17 @@ static void frame(CTUI_WIDGET *self, CTUI_WM_BUF *b) {
       send_rgba(b, id, px, piece[i].w, piece[i].h);
       free(px);
     }
-    ctui_wm_buf_printf(b,
-                       "\x1b[%d;%dH\x1b_Ga=p,i=%u,p=1,X=%d,Y=%d,C=1,z=%d,"
-                       "q=2\x1b\\",
-                       self->y + 1 + piece[i].y / ch,
-                       self->x + 1 + piece[i].x / cw, id, piece[i].x % cw,
-                       piece[i].y % ch, SHOT_BAR_Z);
+    ctui_wm_buf_printf(b, "\x1b[%d;%dH", self->y + 1 + piece[i].y / ch,
+                       self->x + 1 + piece[i].x / cw);
+    CTUI_KITTY_GFX put = {.a = 'p',
+                          .i = id,
+                          .p = 1,
+                          .X = (uint32_t)(piece[i].x % cw),
+                          .Y = (uint32_t)(piece[i].y % ch),
+                          .C = 1,
+                          .z = SHOT_BAR_Z,
+                          .q = 1};
+    gfx(b, &put, NULL, 0);
   }
   v->frame_w = gw;
   v->frame_h = gh;
@@ -464,17 +492,15 @@ static void place(CTUI_WIDGET *self) {
   CTUI_WM_SHOTVIEW *v = self->widget_data;
   CTUI_WM_BUF b = {0};
   if (!v->placed) {
-    size_t n = strlen(v->file);
-    size_t cap = ctui_util_base64_len(n) + 1;
-    char *b64 = malloc(cap);
-    ctui_util_base64_encode((const unsigned char *)v->file, n, b64, cap);
-    ctui_wm_buf_printf(&b, "\x1b_Ga=t,t=f,f=100,i=%u,q=2;%s\x1b\\",
-                       SHOT_IMAGE_ID, b64);
-    free(b64);
+    CTUI_KITTY_GFX load = {
+        .a = 't', .t = 'f', .f = 100, .i = SHOT_IMAGE_ID, .q = 1};
+    gfx(&b, &load, v->file, strlen(v->file));
     v->placed = 1;
   }
-  ctui_wm_buf_printf(&b, "\x1b[%d;%dH\x1b_Ga=p,i=%u,p=1,C=1,z=%d,q=2\x1b\\",
-                     self->y + 1, self->x + 1, SHOT_IMAGE_ID, SHOT_IMAGE_Z);
+  ctui_wm_buf_printf(&b, "\x1b[%d;%dH", self->y + 1, self->x + 1);
+  CTUI_KITTY_GFX put = {
+      .a = 'p', .i = SHOT_IMAGE_ID, .p = 1, .C = 1, .z = SHOT_IMAGE_Z, .q = 1};
+  gfx(&b, &put, NULL, 0);
   frame(self, &b);
   for (size_t off = 0; off < b.len;) {
     ssize_t w = write(STDOUT_FILENO, b.s + off, b.len - off);

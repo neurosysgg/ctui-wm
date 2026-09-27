@@ -96,13 +96,13 @@ int main(void) {
   CTUI_TEST_ASSERT(!g_out.s, "moving on, same answer: not repeated");
   g_target_ok = 0;
   ctui_wm_files_dnd_osc(&d, "t=m:x=4:y=9:X=40:Y=90:o=3");
-  CTUI_TEST_ASSERT(sent("\x1b]72;t=m:o=0\x1b\\"),
+  CTUI_TEST_ASSERT(sent("\x1b]72;t=m\x1b\\"),
                    "over something that takes nothing: refused");
   g_target_ok = 1;
   out_reset();
   ctui_wm_files_dnd_osc(&d, "t=m:x=-1:y=-1");
   ctui_wm_files_dnd_osc(&d, "t=m:x=1:y=1:o=3;text/plain");
-  CTUI_TEST_ASSERT(sent("t=m:o=0"),
+  CTUI_TEST_ASSERT(sent("\x1b]72;t=m\x1b\\"),
                    "after leaving, a new drag without a uri-list: refused");
 
   out_reset();
@@ -136,7 +136,7 @@ int main(void) {
 
   g_target_ok = 0;
   ctui_wm_files_dnd_osc(&d, "t=M:x=3:y=5:o=3;text/uri-list");
-  CTUI_TEST_ASSERT(sent("t=r:o=0") && !sent("t=r:x="),
+  CTUI_TEST_ASSERT(sent("\x1b]72;t=r\x1b\\") && !sent("t=r:x="),
                    "a drop where nothing goes: declined at once");
   g_target_ok = 1;
 
@@ -148,15 +148,15 @@ int main(void) {
   char *uri = b64("file:///tmp/x%20y\r\n");
   char *text = b64("/tmp/x y");
   char want[256];
-  snprintf(want, sizeof want, "\x1b]72;t=p:x=0:m=1;%s\x1b\\", uri);
+  snprintf(want, sizeof want, "\x1b]72;t=p:m=1;%s\x1b\\", uri);
   int has_uri = sent(want);
-  snprintf(want, sizeof want, "\x1b]72;t=p:x=1:m=1;%s\x1b\\", text);
+  snprintf(want, sizeof want, "\x1b]72;t=p:m=1:x=1;%s\x1b\\", text);
   int has_text = sent(want);
   CTUI_TEST_ASSERT(!strstr(g_out.s, "=\x1b\\"),
                    "no chunk ends in base64 padding");
   CTUI_TEST_ASSERT(sent("\x1b]72;t=o:o=1;text/uri-list text/plain\x1b\\") &&
-                       has_uri && sent("t=p:x=0:m=0") && has_text &&
-                       sent("t=p:x=-1:y=0:X=1:Y=1:o=1024:m=1;") &&
+                       has_uri && sent("\x1b]72;t=p\x1b\\") && has_text &&
+                       sent("t=p:m=1:o=1024:x=-1:X=1:Y=1;") &&
                        sent("\x1b]72;t=P:x=-1\x1b\\") &&
                        strstr(g_out.s, "t=o:o=1") < strstr(g_out.s, "t=P:x=-1"),
                    "a gesture on a file: offered (copy), both texts sent "
@@ -164,8 +164,8 @@ int main(void) {
   out_reset();
   ctui_wm_files_dnd_osc(&d, "t=E;OK");
   ctui_wm_files_dnd_osc(&d, "t=e:x=5:y=0");
-  snprintf(want, sizeof want, "\x1b]72;t=e:y=0:m=1;%s\x1b\\", uri);
-  CTUI_TEST_ASSERT(sent(want) && sent("t=e:y=0:m=0"),
+  snprintf(want, sizeof want, "\x1b]72;t=e:m=1;%s\x1b\\", uri);
+  CTUI_TEST_ASSERT(sent(want) && sent("\x1b]72;t=e\x1b\\"),
                    "asked for the uri-list again: sent again");
   out_reset();
   ctui_wm_files_dnd_osc(&d, "t=e:x=5:y=7");

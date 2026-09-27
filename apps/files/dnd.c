@@ -7,7 +7,6 @@
 
 #include "ctui.h"
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,31 +28,27 @@ static void put(CTUI_WM_FILES_DND *d, const char *s, size_t n) {
   }
 }
 
-/* one OSC 72 code: meta, then ";payload" when there is one */
-static void send(CTUI_WM_FILES_DND *d, const char *payload, const char *fmt,
-                 ...) {
-  CTUI_WM_BUF b = {0};
-  ctui_wm_buf_add(&b, "\x1b]72;", 5);
-  va_list ap;
-  va_start(ap, fmt);
-  char meta[128];
-  vsnprintf(meta, sizeof meta, fmt, ap);
-  va_end(ap);
-  ctui_wm_buf_add(&b, meta, strlen(meta));
-  if (payload) {
-    ctui_wm_buf_add(&b, ";", 1);
-    ctui_wm_buf_add(&b, payload, strlen(payload));
+/* one OSC 72 code, payload (if any) as is: ctui's builder, which logs
+ * what kitty's parser would refuse instead of sending it */
+static void send(CTUI_WM_FILES_DND *d, CTUI_KITTY_DND c, const char *payload) {
+  size_t n = payload ? strlen(payload) : 0;
+  char out[DND_CHUNK + 128];
+  const char *err = NULL;
+  size_t len = ctui_kitty_dnd_build(&c, payload, n, out, sizeof out, &err);
+  if (len == 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:FILES] - dnd code not sent (t=%c): %s\n", c.t,
+              err);
+    return;
   }
-  ctui_wm_buf_add(&b, "\x1b\\", 2);
-  put(d, b.s, b.len);
-  free(b.s);
+  put(d, out, len);
 }
 
-/* data for one MIME type (or image), base64 in chunks: "KIND:KEY=idx"
- * with m=1 on every chunk, then an empty m=0 one */
-static void send_data(CTUI_WM_FILES_DND *d, const char *head, const char *data,
+/* data for one MIME type (or image), base64 in chunks: c with m=1 on
+ * every chunk, then an empty m=0 one */
+static void send_data(CTUI_WM_FILES_DND *d, CTUI_KITTY_DND c, const char *data,
                       size_t len) {
   char b64[DND_CHUNK + 4];
+  c.m = 1;
   for (size_t at = 0; at < len; at += DND_CHUNK / 4 * 3) {
     size_t n = len - at < DND_CHUNK / 4 * 3 ? len - at : DND_CHUNK / 4 * 3;
     size_t len = ctui_util_base64_encode((const unsigned char *)data + at, n,
@@ -64,9 +59,10 @@ static void send_data(CTUI_WM_FILES_DND *d, const char *head, const char *data,
     while (len && b64[len - 1] == '=') {
       b64[--len] = '\0';
     }
-    send(d, b64, "%s:m=1", head);
+    send(d, c, b64);
   }
-  send(d, NULL, "%s:m=0", head);
+  c.m = 0;
+  send(d, c, NULL);
 }
 
 int ctui_wm_files_dnd_key(const char *meta, char key, long *out) {
@@ -168,11 +164,11 @@ void ctui_wm_files_dnd_enable(CTUI_WM_FILES_DND *d, int on) {
   d->on = on;
   if (on) {
     d->answered = -1;
-    send(d, URI_LIST, "t=a");
-    send(d, NULL, "t=o:x=1");
+    send(d, (CTUI_KITTY_DND){.t = 'a'}, URI_LIST);
+    send(d, (CTUI_KITTY_DND){.t = 'o', .x = 1}, NULL);
   } else {
-    send(d, NULL, "t=A");
-    send(d, NULL, "t=o:x=2");
+    send(d, (CTUI_KITTY_DND){.t = 'A'}, NULL);
+    send(d, (CTUI_KITTY_DND){.t = 'o', .x = 2}, NULL);
     ctui_wm_files_dnd_free(d);
   }
 }
@@ -199,7 +195,8 @@ static void over(CTUI_WM_FILES_DND *d, const char *meta, const char *payload) {
                : 0;
   if (op != d->answered) {
     d->answered = op;
-    send(d, op ? URI_LIST : NULL, "t=m:o=%d", op);
+    send(d, (CTUI_KITTY_DND){.t = 'm', .o = (uint32_t)op},
+         op ? URI_LIST : NULL);
   }
 }
 
@@ -213,13 +210,13 @@ static void drop_in(CTUI_WM_FILES_DND *d, const char *meta,
   if (!idx || !d->target ||
       d->target((int)x, (int)y, d->dir, sizeof d->dir, d->ud) != 0) {
     drop_free(d);
-    send(d, NULL, "t=r:o=0"); /* not taken */
+    send(d, (CTUI_KITTY_DND){.t = 'r'}, NULL); /* not taken (o=0) */
     return;
   }
   free(d->b64.s);
   memset(&d->b64, 0, sizeof d->b64);
   d->wanted = idx;
-  send(d, NULL, "t=r:x=%d", idx);
+  send(d, (CTUI_KITTY_DND){.t = 'r', .x = idx}, NULL);
 }
 
 /* the file list's data (t=r): collected until the empty m=0 chunk */
@@ -244,7 +241,7 @@ static int data(CTUI_WM_FILES_DND *d, const char *meta, const char *payload) {
   CTUI_WM_FILES_CLIP c = {.op = CTUI_WM_FILES_COPY};
   int ok = ctui_wm_files_clip_parse(&c, text, 0) == 0;
   free(text);
-  send(d, NULL, "t=r:o=%d", ok ? 1 : 0); /* the drop is done */
+  send(d, (CTUI_KITTY_DND){.t = 'r', .o = ok ? 1 : 0}, NULL); /* done */
   char dir[PATH_MAX];
   snprintf(dir, sizeof dir, "%s", d->dir);
   drop_free(d);
@@ -281,11 +278,14 @@ static void gesture(CTUI_WM_FILES_DND *d, const char *meta) {
     snprintf(label, sizeof label, "\xf0\x9f\x93\x84 %d files", n);
   }
   ctui_wm_files_clip_free(&c);
-  send(d, "text/uri-list text/plain", "t=o:o=1");
-  send_data(d, "t=p:x=0", d->out[0], strlen(d->out[0]));
-  send_data(d, "t=p:x=1", d->out[1], strlen(d->out[1]));
-  send_data(d, "t=p:x=-1:y=0:X=1:Y=1:o=1024", label, strlen(label));
-  send(d, NULL, "t=P:x=-1"); /* start it */
+  send(d, (CTUI_KITTY_DND){.t = 'o', .o = 1}, "text/uri-list text/plain");
+  send_data(d, (CTUI_KITTY_DND){.t = 'p'}, d->out[0], strlen(d->out[0]));
+  send_data(d, (CTUI_KITTY_DND){.t = 'p', .x = 1}, d->out[1],
+            strlen(d->out[1]));
+  /* the drag's thumbnail: format 0 (text), 1x1 cells, opacity 1024 */
+  send_data(d, (CTUI_KITTY_DND){.t = 'p', .x = -1, .X = 1, .Y = 1, .o = 1024},
+            label, strlen(label));
+  send(d, (CTUI_KITTY_DND){.t = 'P', .x = -1}, NULL); /* start it */
 }
 
 /* our drag's events (t=e) and answers (t=E) */
@@ -303,11 +303,10 @@ static void drag_event(CTUI_WM_FILES_DND *d, long t, const char *meta,
     return;
   }
   if (x == 5 && y >= 0 && y < 2 && d->out[y]) { /* data wanted again */
-    char head[32];
-    snprintf(head, sizeof head, "t=e:y=%ld", y);
-    send_data(d, head, d->out[y], strlen(d->out[y]));
+    send_data(d, (CTUI_KITTY_DND){.t = 'e', .y = (int32_t)y}, d->out[y],
+              strlen(d->out[y]));
   } else if (x == 5) {
-    send(d, "ENOENT", "t=E:y=%ld", y);
+    send(d, (CTUI_KITTY_DND){.t = 'E', .y = (int32_t)y}, "ENOENT");
   } else if (x == 4) { /* finished (or cancelled) */
     drag_free(d);
   }
