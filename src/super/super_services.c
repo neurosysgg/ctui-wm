@@ -198,11 +198,60 @@ void ctui_wm_super_volume_apply(SUPER *sv) {
   }
 }
 
+/* a pick from the device list: menu ids are the devices' pulse index + 1
+ * (0 is the root), looked up again since the list may have changed */
+static void volume_menu_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
+  (void)m;
+  SUPER *sv = userdata;
+  for (int i = 0; sv->volume_on && i < sv->volume.count; i++) {
+    const CTUI_WM_AUDIO *a = &sv->volume.items[i];
+    if ((int)a->kind == sv->volume_menu_kind && (int)a->index + 1 == id) {
+      ctui_wm_volume_command(&sv->volume, "default",
+                             a->kind == CTUI_WM_AUDIO_SINK ? "sink" : "source",
+                             a->name, 0, 0);
+      return;
+    }
+  }
+}
+
+/* {"cmd":"volume","action":"menu","kind":"sink"|"source", + the click}:
+ * that kind's devices to pick the default from, where the click was */
+static void volume_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
+  const char *kind = ctui_wm_json_str(ctui_wm_json_get(msg, "kind"), "");
+  int k = strcmp(kind, "sink") == 0     ? CTUI_WM_AUDIO_SINK
+          : strcmp(kind, "source") == 0 ? CTUI_WM_AUDIO_SOURCE
+                                        : -1;
+  char key[32];
+  snprintf(key, sizeof key, "volume:%s", kind);
+  ctui_wm_super_menu_click_from(sv, msg);
+  if (k < 0 || ctui_wm_super_menu_anchor(sv, key) != 0) {
+    return;
+  }
+  sv->volume_menu_kind = k;
+  sv->menu.clicked = volume_menu_clicked;
+  CTUI_WM_MENU_NODE *root = ctui_wm_menu_open_local(
+      &sv->menu, key, k == CTUI_WM_AUDIO_SINK ? "Output" : "Input");
+  for (int i = 0; i < sv->volume.count; i++) {
+    const CTUI_WM_AUDIO *a = &sv->volume.items[i];
+    if ((int)a->kind == k) {
+      CTUI_WM_MENU_NODE *n = ctui_wm_menu_node_add(root, (int)a->index + 1);
+      n->label = strdup(a->label);
+      n->toggle = CTUI_WM_MENU_TOGGLE_RADIO;
+      n->state = a->is_default;
+    }
+  }
+  ctui_wm_menu_loaded(&sv->menu);
+}
+
 /* {"cmd":"volume","action","kind","key","value","max"} */
 void ctui_wm_super_volume_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg) {
   (void)client;
-  if (sv->volume_on) {
+  if (sv->volume_on && strcmp(ctui_wm_json_str(ctui_wm_json_get(msg, "action"),
+                                               ""),
+                              "menu") == 0) {
+    volume_menu(sv, msg);
+  } else if (sv->volume_on) {
     sv->volume_cmd_at = ctui_wm_super_now_ms();
     ctui_wm_volume_command(
         &sv->volume, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),

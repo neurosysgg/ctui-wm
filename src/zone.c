@@ -555,6 +555,9 @@ static CTUI_WIDGET *build_volume(const CTUI_WM_JSON *s, char *err,
   vv->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), vv->dim_fg);
   vv->bar_fg = ctui_wm_color(ctui_wm_json_get(s, "bar_fg"), vv->bar_fg);
   vv->mute_fg = ctui_wm_color(ctui_wm_json_get(s, "mute_fg"), vv->mute_fg);
+  static char where[160];
+  snprintf(where, sizeof where, "%s/%s", g_screen, g_zone);
+  vv->zone = where;
   CTUI_WIDGET *w = new_widget(vv, ctui_wm_volview_render);
   ctui_wm_after_init(w, ctui_wm_volview_setup);
   return w;

@@ -7,6 +7,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,15 +56,21 @@ static void notify(CTUI_WM_VOLUME *v) {
   }
 }
 
-/* the loudest channel of a pactl "volume" object, in % */
-static int percent_of(const CTUI_WM_JSON *vol) {
-  double max = 0;
-  for (int i = 0; vol && vol->type == CTUI_WM_JSON_OBJECT && i < vol->count;
+/* a pactl "volume" object ({"front-left": {"value": 30000, ...}, ...}, in
+ * the channel map's order) into a's channels and percent (the loudest) */
+static void volume_of(CTUI_WM_AUDIO *a, const CTUI_WM_JSON *vol) {
+  unsigned max = 0;
+  a->channels = 0;
+  for (int i = 0; vol && vol->type == CTUI_WM_JSON_OBJECT && i < vol->count &&
+                  a->channels < CTUI_WM_AUDIO_CHANNELS;
        i++) {
-    double x = ctui_wm_json_num(ctui_wm_json_get(&vol->items[i], "value"), 0);
+    unsigned x =
+        ctui_wm_json_uint(ctui_wm_json_get(&vol->items[i], "value"), 0);
+    a->vol[a->channels++] = x;
     max = x > max ? x : max;
   }
-  return (int)(max * 100 / CTUI_WM_VOLUME_NORM + 0.5);
+  a->percent = (int)(((double)max * 100 + CTUI_WM_VOLUME_NORM / 2) /
+                     CTUI_WM_VOLUME_NORM);
 }
 
 static const char *prop(const CTUI_WM_JSON *j, const char *key) {
@@ -88,17 +95,17 @@ static void add_devices(CTUI_WM_AUDIO **items, int *count,
     }
     const char *desc =
         ctui_wm_json_str(ctui_wm_json_get(j, "description"), name);
-    add(items, count,
-        (CTUI_WM_AUDIO){
-            .kind = kind,
-            .index = ctui_wm_json_uint(ctui_wm_json_get(j, "index"), 0),
-            .name = strdup(name),
-            .label = strdup(*desc ? desc : name),
-            .detail = strdup(""),
-            .percent = percent_of(ctui_wm_json_get(j, "volume")),
-            .mute = ctui_wm_json_bool(ctui_wm_json_get(j, "mute"), 0),
-            .is_default = dflt && strcmp(name, dflt) == 0,
-        });
+    CTUI_WM_AUDIO a = {
+        .kind = kind,
+        .index = ctui_wm_json_uint(ctui_wm_json_get(j, "index"), 0),
+        .name = strdup(name),
+        .label = strdup(*desc ? desc : name),
+        .detail = strdup(""),
+        .mute = ctui_wm_json_bool(ctui_wm_json_get(j, "mute"), 0),
+        .is_default = dflt && strcmp(name, dflt) == 0,
+    };
+    volume_of(&a, ctui_wm_json_get(j, "volume"));
+    add(items, count, a);
   }
 }
 
@@ -120,17 +127,17 @@ static void add_streams(CTUI_WM_AUDIO **items, int *count,
     if (strcmp(media, "(null)") == 0) {
       media = ""; /* Firefox-based browsers' unnamed streams */
     }
-    add(items, count,
-        (CTUI_WM_AUDIO){
-            .kind = CTUI_WM_AUDIO_STREAM,
-            .index = ctui_wm_json_uint(ctui_wm_json_get(j, "index"), 0),
-            .name = strdup(""),
-            .label = strdup(*app ? app : media),
-            .detail = strdup(*app ? media : ""),
-            .percent = percent_of(ctui_wm_json_get(j, "volume")),
-            .mute = ctui_wm_json_bool(ctui_wm_json_get(j, "mute"), 0),
-            .sink = ctui_wm_json_uint(ctui_wm_json_get(j, "sink"), 0),
-        });
+    CTUI_WM_AUDIO a = {
+        .kind = CTUI_WM_AUDIO_STREAM,
+        .index = ctui_wm_json_uint(ctui_wm_json_get(j, "index"), 0),
+        .name = strdup(""),
+        .label = strdup(*app ? app : media),
+        .detail = strdup(*app ? media : ""),
+        .mute = ctui_wm_json_bool(ctui_wm_json_get(j, "mute"), 0),
+        .sink = ctui_wm_json_uint(ctui_wm_json_get(j, "sink"), 0),
+    };
+    volume_of(&a, ctui_wm_json_get(j, "volume"));
+    add(items, count, a);
   }
 }
 
@@ -247,8 +254,9 @@ static void queue_free(char **args) {
   }
 }
 
-/* queues `pactl verb target [value]`, replacing a queued run of the same
- * verb on the same target (the newer value wins, the order stays) */
+/* queues `pactl verb target [value...]` (value: words split on spaces),
+ * replacing a queued run of the same verb on the same target (the newer
+ * value wins, the order stays) */
 static void enqueue(CTUI_WM_VOLUME *v, const char *verb, const char *target,
                     const char *value) {
   v->action_gen++;
@@ -270,9 +278,40 @@ static void enqueue(CTUI_WM_VOLUME *v, const char *verb, const char *target,
   args[0] = strdup("pactl");
   args[1] = strdup(verb);
   args[2] = strdup(target);
-  args[3] = value ? strdup(value) : NULL;
+  for (int n = 3; value && *value && n < CTUI_WM_VOLUME_ARGS - 1; n++) {
+    size_t len = strcspn(value, " ");
+    args[n] = strndup(value, len);
+    value += len + (value[len] == ' ');
+  }
   if (at == v->queued) {
     v->queued++;
+  }
+}
+
+/* a's channels brought to a->percent for the loudest, the others kept in
+ * proportion, and pactl's value(s) for that into num: one "N%" while the
+ * channels are alike (or all silent: no balance left to keep), else each
+ * channel's pulse units */
+static void rescale(CTUI_WM_AUDIO *a, char *num, size_t cap) {
+  unsigned loudest = 0, quietest = UINT_MAX;
+  for (int i = 0; i < a->channels; i++) {
+    loudest = a->vol[i] > loudest ? a->vol[i] : loudest;
+    quietest = a->vol[i] < quietest ? a->vol[i] : quietest;
+  }
+  double target = (double)a->percent * CTUI_WM_VOLUME_NORM / 100;
+  if (a->channels < 2 || loudest == quietest || loudest == 0) {
+    for (int i = 0; i < a->channels; i++) {
+      a->vol[i] = (unsigned)(target + 0.5);
+    }
+    snprintf(num, cap, "%d%%", a->percent);
+    return;
+  }
+  size_t used = 0;
+  num[0] = '\0';
+  for (int i = 0; i < a->channels && used < cap; i++) {
+    a->vol[i] = (unsigned)((double)a->vol[i] * target / loudest + 0.5);
+    used += (size_t)snprintf(num + used, cap - used, "%s%u", i ? " " : "",
+                             a->vol[i]);
   }
 }
 
@@ -284,7 +323,7 @@ int ctui_wm_volume_command(CTUI_WM_VOLUME *v, const char *action,
     return -1;
   }
   static const char *const noun[] = {"sink", "source", "sink-input"};
-  char verb[32], num[16];
+  char verb[32], num[CTUI_WM_AUDIO_CHANNELS * 12];
   if (strcmp(action, "set") == 0 || strcmp(action, "step") == 0) {
     /* from a hub message: bounded before any arithmetic */
     if (max <= 0 || max > CTUI_WM_VOLUME_LIMIT) {
@@ -301,7 +340,7 @@ int ctui_wm_volume_command(CTUI_WM_VOLUME *v, const char *action,
     }
     a->percent = target < 0 ? 0 : target > max ? max : target;
     snprintf(verb, sizeof verb, "set-%s-volume", noun[a->kind]);
-    snprintf(num, sizeof num, "%d%%", a->percent);
+    rescale(a, num, sizeof num);
   } else if (strcmp(action, "mute") == 0) {
     a->mute = !a->mute;
     snprintf(verb, sizeof verb, "set-%s-mute", noun[a->kind]);

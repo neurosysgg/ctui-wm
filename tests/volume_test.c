@@ -163,8 +163,14 @@ int main(void) {
   CTUI_TEST_ASSERT(out->percent == 55 && v.queued == 1 &&
                        strcmp(v.queue[0][1], "set-sink-volume") == 0 &&
                        strcmp(v.queue[0][2], "alsa_output.scarlett") == 0 &&
-                       strcmp(v.queue[0][3], "55%") == 0,
+                       strcmp(v.queue[0][3], "35433") == 0 &&
+                       strcmp(v.queue[0][4], "36045") == 0 &&
+                       !v.queue[0][5],
                    "a second step builds on the first; one queued run");
+  CTUI_TEST_ASSERT(out->channels == 2 && out->vol[1] == 36045 &&
+                       out->vol[0] == 35433,
+                   "the loudest channel goes to 55%%, the other keeps its "
+                   "share: the balance stays");
   ctui_wm_volume_command(&v, "mute", "stream", "3066", 0, 0);
   ctui_wm_volume_command(&v, "set", "stream", "3066", 120, 130);
   CTUI_TEST_ASSERT(zen->mute && zen->percent == 120 && v.queued == 3 &&
@@ -192,15 +198,21 @@ int main(void) {
                          100);
   CTUI_TEST_ASSERT(out->percent == 100 && in->percent == 0,
                    "steps stop at max and at 0");
+  CTUI_WM_AUDIO *mix = ctui_wm_volume_find(&v, "sink", "openwave_personal_mix");
+  ctui_wm_volume_command(&v, "set", "sink", "openwave_personal_mix", 40, 100);
+  char **last = v.queue[v.queued - 1];
+  CTUI_TEST_ASSERT(mix->percent == 40 && strcmp(last[3], "40%") == 0 &&
+                       !last[4] && mix->vol[0] == 26214 && mix->vol[1] == 26214,
+                   "channels alike: one value in %%, as before");
   ctui_wm_volume_command(&v, "default", "sink", "openwave_personal_mix", 0,
                          0);
   CTUI_TEST_ASSERT(!out->is_default &&
                        ctui_wm_volume_find(&v, "sink",
                                            "openwave_personal_mix")
                            ->is_default &&
-                       in->is_default && v.queued == 5 &&
-                       strcmp(v.queue[4][1], "set-default-sink") == 0 &&
-                       !v.queue[4][3],
+                       in->is_default && v.queued == 6 &&
+                       strcmp(v.queue[5][1], "set-default-sink") == 0 &&
+                       !v.queue[5][3],
                    "a new default sink; the source's default stays");
   CTUI_TEST_ASSERT(ctui_wm_volume_command(&v, "default", "stream", "3066", 0,
                                           0) == -1 &&
@@ -211,7 +223,7 @@ int main(void) {
                                               0) == -1,
                    "no default stream, no such action or device");
   unsigned gen = v.action_gen;
-  CTUI_TEST_ASSERT(gen == 12, "every change counts toward the refetch check");
+  CTUI_TEST_ASSERT(gen == 13, "every change counts toward the refetch check");
 
   /* --- pactl subscribe lines --- */
   CTUI_TEST_ASSERT(ctui_wm_volume_event_matters("Event 'change' on sink #34") &&
@@ -297,6 +309,18 @@ int main(void) {
                        strstr(cmd, "\"action\":\"default\"") &&
                        strstr(cmd, "\"key\":\"openwave_personal_mix\""),
                    "a click on the output's name switches to the next sink");
+  vv.zone = "DP-1/widgets";
+  vv.x = 4;
+  vv.y = 10;
+  vv.cols = 80;
+  vv.lines = 40;
+  CTUI_TEST_ASSERT(ctui_wm_volview_mouse(&vv, 0, 2, 0, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"action\":\"menu\",\"kind\":\"sink\","
+                                   "\"zone\":\"DP-1/widgets\",\"col\":4,"
+                                   "\"row\":10,\"cols\":80,\"rows\":40"),
+                   "in a zone: the device list instead, opened under the "
+                   "name (%s)", cmd);
+  vv.zone = NULL;
   CTUI_TEST_ASSERT(!ctui_wm_volview_mouse(&vv, 2, 2, 0, 0, cmd, sizeof cmd) &&
                        !ctui_wm_volview_mouse(&vv, 0, 25, 0, 0, cmd,
                                               sizeof cmd) &&

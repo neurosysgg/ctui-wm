@@ -32,6 +32,9 @@ typedef enum {
   CTUI_WM_AUDIO_STREAM,
 } CTUI_WM_AUDIO_KIND;
 
+/* pulse's PA_CHANNELS_MAX */
+#define CTUI_WM_AUDIO_CHANNELS 32
+
 typedef struct {
   CTUI_WM_AUDIO_KIND kind;
   unsigned index; /* pulse index; what a stream is known by */
@@ -39,13 +42,18 @@ typedef struct {
   char *label;    /* device description / the stream's application */
   char *detail;   /* the stream's media.name ("" for a device) */
   int percent;    /* the loudest channel, in % of 100% (65536) */
+  /* each channel's volume in pulse units, in the channel map's order: a
+   * change scales them all alike, so a balance set elsewhere stays */
+  unsigned vol[CTUI_WM_AUDIO_CHANNELS];
+  int channels;
   int mute;
   int is_default; /* the default sink/source */
   unsigned sink;  /* a stream's sink index */
 } CTUI_WM_AUDIO;
 
 #define CTUI_WM_VOLUME_QUEUE 16
-#define CTUI_WM_VOLUME_ARGS 6
+/* pactl, verb, target, a value per channel, NULL */
+#define CTUI_WM_VOLUME_ARGS (3 + CTUI_WM_AUDIO_CHANNELS + 1)
 
 typedef struct CTUI_WM_VOLUME CTUI_WM_VOLUME;
 struct CTUI_WM_VOLUME {
@@ -106,6 +114,8 @@ void ctui_wm_volume_json(const CTUI_WM_VOLUME *v, CTUI_WM_BUF *out);
 /* the user asked to change something (kind/key as for find()):
  *  - "set": volume to value %, at most max %
  *  - "step": volume by value % (snapped to multiples of it), at most max %
+ *  (both for the loudest channel, the others scaled with it: pactl gets a
+ *  value per channel then, or one "N%" while they're all alike)
  * max is capped at CTUI_WM_VOLUME_LIMIT (0 = that): whoever asks, the
  * speakers never get more
  *  - "mute": toggle mute

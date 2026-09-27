@@ -151,6 +151,8 @@ typedef struct {
     char window[256]; /* the window's id, "" for a pinned app's entry */
     int minimized;    /* it was: the menu offers Restore */
   } task_menu;
+  /* the volume widget's device list (a local menu): sinks or sources */
+  int volume_menu_kind;
   long menu_not_before; /* like popup_not_before, for the menu popup */
   unsigned menu_gen[CTUI_WM_HUB_MAX_CLIENTS]; /* the menu each popup shows */
   char menu_closed_key[512]; /* the menu the popup just closed, and when */

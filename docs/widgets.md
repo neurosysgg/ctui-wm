@@ -291,12 +291,14 @@ Mouse: the wheel over an entry changes its volume by `step` (up =
 louder). A left click on the bar sets the volume to that point; hold
 the button and drag to slide it (the pointer can leave the row). A left
 click on the glyph, or a middle click anywhere on the entry, toggles
-mute. A left click on a device's name makes the next device of that kind
-the default (only shown as clickable when there is another). In the
-one-row form a click mutes and the wheel changes the volume.
+mute. A left click on a device's name opens the list of devices of that
+kind (a menu under the name, the default marked) to pick the default
+from; it's only clickable when there is another device. In the one-row
+form a click mutes and the wheel changes the volume.
 
-A volume change sets every channel to the same level, so a balance set
-elsewhere is lost.
+A volume change keeps the balance: the level shown is the loudest
+channel's, and the others move with it in proportion (a balance set in
+pavucontrol stays). Only turning a device all the way down loses it.
 
 ```jsonc
 { "widget": "volume", "show": ["output", "input"], "size": 16 }   // bar

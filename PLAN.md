@@ -1847,7 +1847,6 @@ open/edit through the hub.
   vfio-pci, the kiosk tier, a `vms` widget; the widget kitty trim
   (~113 MB on llvmpipe; settings can't, session 52) means widget zones
   without a kitty of their own.
-- Volume limits the user accepted (see "Still open / parked").
 - Later: a ctui greeter over greetd's IPC.
 - Outside this repo: ctui-mus's non-ASCII `header_title` (its own
   `src/gui/widgets/header.c`, when it bumps ctui), `../ctui-sh`'s
@@ -4610,12 +4609,9 @@ default under KDE), NM first, then bluez, then polkit.
     with non-ASCII names, `TERM=xterm-256color COLORTERM=truecolor` and
     `KITTY_WINDOW_ID` unset for a clean text diff, cwd `/tmp` so the path
     label fits.
-- Volume limits the user accepted for now (session 8; they rarely switch
-  devices and never set a balance): a change sets all channels alike
-  (balance lost), and the default device is switched by clicking through
-  every device of the kind. Fixes if ever needed: scale each channel
-  (`pactl set-sink-volume <name> <v1> <v2> ...`), and a device list in
-  the menu popup.
+- ~~Volume limits the user accepted for now (session 8)~~ fixed session
+  64: a change scales every channel (the balance stays), and a click on
+  a device's name opens a device list (a local menu) to pick from.
 - `../ctui-sh`'s Makefile lacks `-lm`, and its prompt reads
   `ev_data->ch` into a `char` (non-ASCII typing truncated).
 - Session 6 changed ctui core (additive: `ctui_focus_enable()` +

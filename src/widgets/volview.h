@@ -16,8 +16,9 @@
  * Mouse: the wheel changes the volume under it by "step" % (at most
  * "max" %), a click on the bar sets it (and dragging from there keeps
  * setting it, anywhere along the bar's columns), a click on the glyph or a middle
- * click anywhere mutes, and a click on a device's name makes the next
- * device of that kind the default. */
+ * click anywhere mutes, and a click on a device's name opens the list of
+ * that kind's devices to pick the default from (a menu popup by the
+ * supervisor; with no zone known, the next device becomes the default). */
 
 typedef struct {
   char *key;   /* device name, or the stream's index */
@@ -36,7 +37,7 @@ typedef enum {
   CTUI_WM_VOLVIEW_ENTRY, /* the wheel; a middle click mutes */
   CTUI_WM_VOLVIEW_MUTE,
   CTUI_WM_VOLVIEW_BAR,
-  CTUI_WM_VOLVIEW_CYCLE, /* the next device becomes the default */
+  CTUI_WM_VOLVIEW_CYCLE, /* the device list (or the next device) */
 } CTUI_WM_VOLVIEW_WHAT;
 
 /* a clickable span (widget-relative, col1 exclusive) */
@@ -68,6 +69,11 @@ typedef struct {
   CTUI_WM_VOLVIEW_HIT drag;
   char *drag_key;
   int drag_value;
+  /* "<screen>/<zone>" we run in (NULL: none, a click on a name cycles),
+   * where the widget sits and our cell grid (TIOCGWINSZ): sent with a
+   * click on a name, so the device list opens there */
+  const char *zone;
+  int x, y, cols, lines, xpixel, ypixel;
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_VOLVIEW;
 

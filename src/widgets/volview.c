@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
 
 #define GLYPH_SINK "🔊"
 #define GLYPH_SINK_MUTED "🔇"
@@ -184,6 +186,8 @@ static int entry_items(const CTUI_WM_VOLVIEW *vv, const char *what, int *from,
 void ctui_wm_volview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_VOLVIEW *vv = self->widget_data;
   vv->hit_count = 0;
+  vv->x = self->x;
+  vv->y = self->y;
   if (self->w <= 0 || self->h <= 0) {
     return;
   }
@@ -300,6 +304,22 @@ int ctui_wm_volview_mouse(const CTUI_WM_VOLVIEW *vv, int row, int col,
     } else if (button == 0 && hit->what == CTUI_WM_VOLVIEW_BAR) {
       action = "set";
       value = bar_value(vv, hit, col);
+    } else if (button == 0 && hit->what == CTUI_WM_VOLVIEW_CYCLE &&
+               vv->zone) {
+      /* the device list, opened under the name */
+      CTUI_WM_BUF b = {0};
+      ctui_wm_buf_printf(&b,
+                         "{\"cmd\":\"volume\",\"action\":\"menu\","
+                         "\"kind\":\"%s\",\"zone\":",
+                         g_kind[hit->list]);
+      ctui_wm_json_quote(&b, vv->zone);
+      ctui_wm_buf_printf(&b,
+                         ",\"col\":%d,\"row\":%d,\"cols\":%d,\"rows\":%d,"
+                         "\"xpixel\":%d,\"ypixel\":%d}",
+                         vv->x + hit->col0, vv->y + row, vv->cols, vv->lines,
+                         vv->xpixel, vv->ypixel);
+      ctui_wm_buf_move(&b, out, cap);
+      return 1;
     } else if (button == 0 && hit->what == CTUI_WM_VOLVIEW_CYCLE) {
       action = "default";
       key = list->items[(hit->item + 1) % list->count].key;
@@ -328,6 +348,14 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
+  }
+  struct winsize ws;
+  if (m->action == CTUI_MOUSE_PRESS &&
+      ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0) {
+    vv->cols = ws.ws_col;
+    vv->lines = ws.ws_row;
+    vv->xpixel = ws.ws_xpixel;
+    vv->ypixel = ws.ws_ypixel;
   }
   int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? 1
               : m->action == CTUI_MOUSE_SCROLL_DOWN ? -1
