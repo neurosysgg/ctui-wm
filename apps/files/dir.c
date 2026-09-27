@@ -284,8 +284,8 @@ void ctui_wm_files_size(long long size, char *out, size_t cap) {
     snprintf(out, cap, "%lld B", size);
     return;
   }
-  double v = (double)size;
-  int u = -1;
+  double v = (double)size / 1024;
+  int u = 0;
   while (v >= 1024 && u < 5) {
     v /= 1024;
     u++;

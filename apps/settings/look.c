@@ -105,12 +105,13 @@ char **ctui_wm_look_themes(CTUI_WM_LOOK_KIND kind) {
         continue;
       }
       if (count + 1 >= cap) {
-        cap = cap ? cap * 2 : 32;
-        char **g = realloc(names, (size_t)cap * sizeof *names);
+        int grown = cap ? cap * 2 : 32;
+        char **g = realloc(names, (size_t)grown * sizeof *names);
         if (!g) {
           break;
         }
         names = g;
+        cap = grown;
       }
       names[count++] = strdup(e->d_name);
     }

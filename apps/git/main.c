@@ -387,6 +387,24 @@ static void subs_add(REPO **out, int *count, int *cap, int parent) {
   free(paths);
 }
 
+/* root_of[from..count) = root, root_of grown to count; once a realloc
+ * fails it's NULL for good (every repo then named from ~), not a shorter
+ * array than paths */
+static void root_mark(int **root_of, int *lost, int from, int count,
+                      int root) {
+  int *ro = *lost ? NULL : realloc(*root_of, (count + 1) * sizeof *ro);
+  if (!ro) {
+    free(*root_of);
+    *root_of = NULL;
+    *lost = 1;
+    return;
+  }
+  *root_of = ro;
+  for (int k = from; k < count; k++) {
+    ro[k] = root;
+  }
+}
+
 /* the config's "git": {"scan": [dirs], "depth": N, "repos": [dirs]};
  * without it ~/Projects, else ~, two levels down */
 static void repos_scan(void) {
@@ -413,7 +431,7 @@ static void repos_scan(void) {
   int count = 0, cap = 0;
   int nroots = scan ? scan->count : 1;
   roots = calloc(nroots + (extra ? extra->count : 0) + 1, sizeof *roots);
-  int *root_of = NULL;
+  int *root_of = NULL, lost = 0;
   char def[4096];
   if (!scan) {
     tilde("~/Projects", def, sizeof def);
@@ -435,13 +453,7 @@ static void repos_scan(void) {
     }
     int from = count;
     ctui_wm_git_scan(dir, depth > 0 ? (int)depth : 1, &paths, &count, &cap);
-    int *ro = realloc(root_of, (count + 1) * sizeof *ro);
-    if (ro) {
-      root_of = ro;
-      for (int k = from; k < count; k++) {
-        root_of[k] = i;
-      }
-    }
+    root_mark(&root_of, &lost, from, count, i);
     roots[i] = strdup(dir);
   }
   for (int i = 0; extra && i < extra->count; i++) {
@@ -453,13 +465,7 @@ static void repos_scan(void) {
     tilde(s, dir, sizeof dir);
     int from = count;
     ctui_wm_git_scan(dir, 0, &paths, &count, &cap);
-    int *ro = realloc(root_of, (count + 1) * sizeof *ro);
-    if (ro) {
-      root_of = ro;
-      for (int k = from; k < count; k++) {
-        root_of[k] = -1;
-      }
-    }
+    root_mark(&root_of, &lost, from, count, -1);
   }
   g_repos = calloc(count ? count : 1, sizeof *g_repos);
   for (int i = 0; g_repos && i < count; i++) {
@@ -488,7 +494,9 @@ static void repos_scan(void) {
   free(roots);
   free(root_of);
   free(paths);
-  qsort(g_repos, g_repo_count, sizeof *g_repos, repo_cmp);
+  if (g_repo_count) {
+    qsort(g_repos, g_repo_count, sizeof *g_repos, repo_cmp);
+  }
   /* the tree: each repo, then its submodules */
   g_top_count = g_repo_count;
   int tcap = g_repo_count + 8, n = 0;

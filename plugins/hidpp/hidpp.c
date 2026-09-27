@@ -168,7 +168,9 @@ static void push(CTUI_WM_HIDPP_DEV *d, CTUI_WM_HIDPP_KIND kind,
   q->msg[1] = (unsigned char)d->index;
   q->msg[2] = feature;
   q->msg[3] = (unsigned char)(func << 4 | CTUI_WM_HIDPP_SWID);
-  memcpy(q->msg + 4, params, (size_t)(n > 16 ? 16 : n));
+  if (n > 0) { /* params may be NULL then */
+    memcpy(q->msg + 4, params, (size_t)(n > 16 ? 16 : n));
+  }
 }
 
 static void push_feature(CTUI_WM_HIDPP_DEV *d, CTUI_WM_HIDPP_KIND kind,

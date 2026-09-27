@@ -515,11 +515,13 @@ static void wm_output(void *d, struct river_window_manager_v1 *m,
   RWM *r = d;
   OUT *out = calloc(1, sizeof *out);
   OUT **grown = realloc(r->outs, (size_t)(r->out_count + 1) * sizeof *grown);
+  if (grown) { /* moved or not, the old block is gone */
+    r->outs = grown;
+  }
   if (!out || !grown) {
     free(out);
     return;
   }
-  r->outs = grown;
   r->outs[r->out_count++] = out;
   out->rwm = r;
   out->obj = obj;
@@ -695,11 +697,13 @@ static void wm_window(void *d, struct river_window_manager_v1 *m,
   RWM *r = d;
   WIN *w = calloc(1, sizeof *w);
   WIN **grown = realloc(r->wins, (size_t)(r->win_count + 1) * sizeof *grown);
+  if (grown) { /* moved or not, the old block is gone */
+    r->wins = grown;
+  }
   if (!w || !grown) {
     free(w);
     return;
   }
-  r->wins = grown;
   r->wins[r->win_count++] = w;
   w->rwm = r;
   w->obj = obj;
@@ -1428,11 +1432,13 @@ static void wm_seat(void *d, struct river_window_manager_v1 *m,
   RWM *r = d;
   SEAT *s = calloc(1, sizeof *s);
   SEAT **grown = realloc(r->seats, (size_t)(r->seat_count + 1) * sizeof *grown);
+  if (grown) { /* moved or not, the old block is gone */
+    r->seats = grown;
+  }
   if (!s || !grown) {
     free(s);
     return;
   }
-  r->seats = grown;
   r->seats[r->seat_count++] = s;
   s->rwm = r;
   s->obj = obj;

@@ -297,7 +297,7 @@ static const char *lookup(CTUI_WM_ICONS *ic, const char *kind, const char *a,
   ctui_wm_buf_printf(&key, "%s\t%s\t%s", kind, a, b ? b : "");
   CTUI_WM_ICON *icon = find(ic, key.s);
   if (!icon) {
-    icon = add(ic, key.s, NULL);
+    add(ic, key.s, NULL);
     start_next(ic);
     icon = find(ic, key.s);
   }

@@ -439,7 +439,9 @@ void ctui_wm_apps_scan(CTUI_WM_APPS *a, const char *const *dirs) {
     }
   }
   a->count = k;
-  qsort(a->apps, (size_t)a->count, sizeof *a->apps, by_name);
+  if (a->count) { /* apps is NULL without any */
+    qsort(a->apps, (size_t)a->count, sizeof *a->apps, by_name);
+  }
   ctui_logf(E_INF, "[CTUI_WM:APPS] - %d desktop entries indexed @ tick %d\n",
             a->count, ctui_tick_advance());
 }

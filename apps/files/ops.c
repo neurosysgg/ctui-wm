@@ -386,6 +386,12 @@ int ctui_wm_files_trash(const char *path, const char *home_trash,
       continue;
     }
     FILE *f = fdopen(fd, "w");
+    if (!f) {
+      int e = errno;
+      close(fd);
+      unlink(ipath);
+      return -e;
+    }
     fprintf(f, "[Trash Info]\nPath=%s\nDeletionDate=%s\n", uri + 7, when);
     int werr = fclose(f) != 0;
     if (werr || rename(path, fpath) != 0) {

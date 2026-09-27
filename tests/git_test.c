@@ -680,7 +680,9 @@ static void test_repo(void) {
   free(hp.s);
   ctui_wm_git_view_free(&v);
   const char *apply[] = {"apply", "--cached", pf, NULL};
-  int applied = ctui_wm_git_run(repo, apply, &(CTUI_WM_BUF){0});
+  out = (CTUI_WM_BUF){0};
+  int applied = ctui_wm_git_run(repo, apply, &out);
+  free(out.s);
   const char *cached[] = {"diff", "--cached", "-U0", "--", "h", NULL};
   out = (CTUI_WM_BUF){0};
   ctui_wm_git_run(repo, cached, &out);

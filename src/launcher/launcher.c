@@ -564,8 +564,10 @@ void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input) {
       }
     }
   }
-  qsort(l->cands + first, (size_t)(l->cand_count - first), sizeof *l->cands,
-        by_score);
+  if (l->cand_count > first) { /* cands may still be NULL */
+    qsort(l->cands + first, (size_t)(l->cand_count - first),
+          sizeof *l->cands, by_score);
+  }
 }
 
 /* --- Tier 2: zsh's matches --- */

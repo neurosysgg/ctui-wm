@@ -867,6 +867,7 @@ static void test_libvirt(void) {
                        vols[found].path[0],
                    "libvirt: listed with its size and path (%d volumes)", nv);
   free(vols);
+  vols = NULL; /* the delete below may fail before listing again */
   CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, iuuid, CTUI_WM_VMS_VOL_DELETE,
                                   "disk1.qcow2", err, sizeof err) == 0 &&
                        ctui_wm_vms_volumes(&v, imgs, &vols) >= 0,

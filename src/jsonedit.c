@@ -340,8 +340,9 @@ static int insert_edits(const char *text, const CTUI_WM_JSON *obj,
       indent = indent_at(text, last->key_start);
     } else {
       char *outer = indent_at(text, close);
-      indent = malloc(strlen(outer) + 3);
-      sprintf(indent, "%s  ", outer);
+      CTUI_WM_BUF in = {0};
+      ctui_wm_buf_printf(&in, "%s  ", outer);
+      indent = in.s;
       free(outer);
     }
     ctui_wm_buf_add(&b, indent, strlen(indent));
