@@ -1914,6 +1914,25 @@ Estimate: a session each.
 
 ## Session log
 
+Session 79 (2026-09-27): the ctui-audio plan (PLAN.md "ctui-audio").
+- The user's calls: audio in **spool files + an edit list** (sources
+  append-only f32 in $XDG_STATE_HOME/ctui-audio/, mmapped, crash
+  recovery from their sidecars; the document a list of pieces with gain
+  ramps, so no edit writes audio and undo is a list snapshot); **mono +
+  stereo**; **c-µdsp's speedups now**, with a vector pass over every
+  sample loop there and ours, flags decided by a bench on their Ryzen 7
+  5800X (Zen 3: AVX2+FMA, no AVX-512), -O3 considered.
+- Found on the way: viz's pwcap.c is a passive, UI-loop, mono stream,
+  so the recorder shares only its connection half and records on a
+  pw_thread_loop through an SPSC ring; libsndfile pulls 8 codec libraries
+  (only ctui-audio links it); `target_clones` is out (ifunc = glibc
+  only, and we build on musl), a runtime `__builtin_cpu_supports()`
+  switch instead; c-µdsp's FFT computes twiddles by recurrence (serial)
+  and Hann by cos() per sample; the user already records "what's
+  playing" through an `input.audacity-loopback` node, so sink monitors
+  are sources too.
+- Steps a (c-µdsp speed) .. e; NEXT = step a.
+
 Session 78 (2026-09-27): `base/spawn`, every fork+exec site on it.
 - **src/base/spawn.{h,c}**: `ctui_wm_spawn(&CTUI_WM_SPAWN, &CTUI_WM_PROC)`
   -- argv (execvp) or a function run in the fork; stdin/stdout/stderr

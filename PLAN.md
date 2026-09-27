@@ -6,13 +6,14 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-27, session 78)
+## State (2026-09-27, session 79)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 78 added `src/base/spawn` and moved every
+tried them). Latest: session 79 planned ctui-audio (below, nothing
+built yet); session 78 added `src/base/spawn` and moved every
 fork+exec site onto it (not installed: `make install` + reload); session
 77 fixed the chooser's Enter in save mode and ctui's early `ctui_log()`,
 and wrote our own HTTP(S) client as `plugins/net` (mbedtls 4.2), which
@@ -31,30 +32,184 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-Write the **ctui-audio plan** (the pile's next item, below; session 76's
-order, `base/spawn` done in session 78). Open questions for it:
-recording storage (RAM vs a file), c-µdsp speedups now or later.
-Decided already (session 71, see HISTORY.md): the live waveform while
-recording.
+**ctui-audio step a**: c-µdsp's speed + vector pass (the "ctui-audio"
+section below, planned session 79 with the user). c-µdsp work: in
+`../c-µdsp` with its tests and a bench there; commit/push only when the
+user asks, then bump `c-udsp/`.
 
-## The pile (the user's items, in this order)
+## ctui-audio (planned session 79)
 
-- **ctui-audio (v2)**: a minimal Audacity-like recorder/editor: record
-  from PipeWire (viz plugin's capture code), waveform + spectrogram via
-  c-µdsp's FFT, select/cut/copy/paste/gain/fade, undo, save WAV/FLAC
-  (libsndfile 1.2.2 installed), open through the files chooser. Pixel
-  waveform through kitty graphics like the weather graph/viz.
-  **Later version (the user, session 71): multithreaded loading and
-  analysis** for long takes and, once there are several, several tracks:
-  a configurable total of dedicated worker threads (default 1; 8 on the
-  user's machine, their config), split evenly across the tracks (2 tracks
-  -> 4 each, 3 -> 3,3,2), each track's share cutting its take into
-  contiguous block ranges. Only for the non-realtime passes: opening a
-  file at startup, a full re-analysis/redraw; the recording path stays
-  single-threaded and incremental. Its own benchmarks, like wavebench:
-  threads 1..N x tracks 1..M on generated takes, load + analyse time and
-  the scaling per thread count.
-  **Maybe, much later (the user, session 78): a GPU path as an optional
+A minimal Audacity-like recorder/editor, `apps/audio/` -> `ctui-audio`,
+on the shell the other apps use (appshell, one `CTUI_STYLE`, hub
+integration, `docs/audio.md`, a desktop entry). v1 = **one take, mono or
+stereo**: record it from any PipeWire source, or open a file; see it as a
+waveform or spectrogram; select/cut/copy/paste/delete, gain, fades,
+normalize, silence; undo; play; save WAV/FLAC. Anything beyond that
+(effects, several tracks, a project format) is later. What the user
+decided (session 71 and this session): the live waveform while recording
+(HISTORY.md "Session 71"), **a spool file + edit list** for the audio,
+**mono + stereo**, **c-µdsp's speedups now, with a vector pass**.
+
+**Audio storage: spool files + an edit list.** Audio never lives in the
+edit operations:
+- A **source** is an append-only raw file of interleaved f32 at its own
+  rate and channel count, in `$XDG_STATE_HOME/ctui-audio/` (disk, not
+  /tmp: that's tmpfs = RAM here), read back through `mmap`. A
+  recording appends to one. An opened file is decoded into one, on a
+  worker thread, once. WAV/FLAC/mp3/ogg read alike, and no codec seeks
+  later. Beside each source is a small sidecar (rate, channels, origin,
+  length so far), so a crash leaves a recoverable take: at start, leftover
+  spools are offered back (Recover / Discard). Sources are deleted when
+  the document closes (saved or discarded), never during editing.
+- The **document** is a list of pieces `{source, start frame, length,
+  gain_a, gain_b, curve}`: a piece plays its frames with a gain ramp
+  from `gain_a` to `gain_b` (linear or equal-power). So cut, copy,
+  paste and delete only split/move pieces, and gain, fade in/out,
+  normalize (a gain from the selection's peak) and silence (gain 0) only
+  set ramps. No edit writes audio. Saving renders the list.
+- **Undo**: a snapshot of the piece list per operation (a few hundred
+  bytes; the sources don't change), undo/redo stacks, capped by count.
+- The **clipboard** is a piece list too (in-app. Other apps would need a
+  WAV on the clipboard; that's later).
+
+**Summaries** (what the view draws from; wavebench's model): per source,
+per channel, per 2048-frame block: min, max, RMS, three band energies
+(<250 Hz, 250 Hz-4 kHz, above: the colour), and for the spectrogram a
+row of log-spaced magnitude bins quantized to bytes (128 bins: ~3.6 MB
+per 20 min channel). Made incrementally as audio arrives (recording) or
+in the decode pass (opening); a piece's gain ramp is applied at draw
+time (min/max/RMS scale by the gain, band energy by its square), so edits
+never re-analyse. Zoomed in past one block per column, the columns come
+from the mmapped samples directly (min/max), coloured by their block.
+The summary pyramid (a level per power-of-two zoom) waits until a bench
+says the flat blocks are too slow (a 20 min take at full view is 0.07 ms
+of columns today).
+
+**Capture and playback: PipeWire, on a data thread.** viz's
+`pwcap.c` runs its stream on the UI loop, passively. A recorder can't
+drop audio while the UI draws, saves or decodes, so:
+- The **connection part** of pwcap.c (the registry, the `default`
+  metadata, node states, the retry) becomes a shared piece linked only
+  by viz.so and ctui-audio (where it lives: tools/deps.py decides when
+  built). viz keeps its passive UI-loop stream.
+- ctui-audio's streams run on a `pw_thread_loop` (realtime). **Capture**:
+  an active stream (it keeps the source awake) from a mic
+  (Audio/Source) or "what's playing" (a sink's monitor, like the
+  Audacity loopback the user has now), F32 at the node's channel count
+  (1 or 2; more -> the first two), the graph's rate. It writes into a
+  lock-free SPSC ring (2 s). The UI loop drains that every ~50 ms into
+  the spool + summaries, and redraws the lane every 500 ms (decided). A
+  ring overrun counts as a dropout and shows in the status line, never
+  silently. **Playback**: an output stream to the default sink (or a
+  picked one) at the document's rate and channels (PipeWire resamples a
+  44.1k take on the 48k graph), rendering pieces on the data thread from
+  an immutable snapshot of the piece list swapped in atomically.
+- **Monitoring**: arming a source (before recording) shows its level
+  (RMS + held peak, c-µdsp ballistics like viz's meter) with nothing
+  kept.
+
+**The view** (one screen, no pages): a header with the source and
+transport state, the time ruler, the lane(s) (one per channel), a status
+line (selection start/length, zoom, rate/channels, dropouts, the
+message).
+- Lanes are **kitty images** (RGBA, shm transmit) at their real pixel
+  size: the min/max + RMS envelope coloured by band energy, or the
+  spectrogram (`s` toggles), with the selection tinted. The **playhead
+  and cursor are their own thin images**, re-placed, not re-sent, so
+  playback at 30 fps doesn't retransmit a 2100x1200 lane. How exactly
+  (a placement with a pixel offset, or a column of cells) is pinned
+  when built. Without kitty graphics: braille/eighth-block lanes in text
+  (viz's tiers).
+- Keys (Audacity's where they exist): space play/stop (the selection
+  if any, else from the cursor), `r` record (inserts at the cursor), `R`
+  arm/monitor, shift+arrows / a mouse drag select, ctrl+wheel or `+`/`-`
+  zoom, `f` fit, `z` zoom to the selection, home/end, ctrl+x/c/v,
+  delete, `g` gain (dB, an entry), `i`/`o` fade in/out, `n` normalize
+  (-1 dBFS), `0` silence, ctrl+z/ctrl+shift+z, ctrl+o open, ctrl+s save
+  (a form: WAV f32/24/16, FLAC 24/16), `S` source picker (a table of
+  the graph's sources and sink monitors, the default marked).
+- **Files**: `ctui-audio [FILE]`. Open/save through ctui-files'
+  chooser: via the hub (the supervisor's chooser popup, answering us like
+  it answers the portal), or without one `ctui-files --chooser=open|save`
+  in this terminal (ctui suspended, its stdout read): a new
+  `ctui_wm_appshell_choose()`. **libsndfile** reads and writes (only
+  this binary links it, and its 8 codec libraries: reading mp3/ogg/opus
+  comes free); decode and export run on a worker thread with a progress
+  line. The desktop entry lists audio MIME types without claiming to be
+  their default player.
+
+**c-µdsp speed pass** (step a; the user: "now, and a specific pass on any
+vector functions we already do / could use again". Reference: the
+user's **Ryzen 7 5800X**, Zen 3 = AVX2 + FMA, no AVX-512; gcc 16, clang
+22):
+- **Additions, not changes** (ctui-mus uses the current API), keeping
+  the library's rule (no allocation: tables are caller-owned buffers
+  filled once): a Hann table + apply (today `cos()` per sample: 460 ms of
+  wavebench's 1.2 s), an FFT twiddle table (today a per-stage recurrence:
+  serial, drifts, can't vectorize), and a **real-input FFT** (N real
+  points through an N/2 complex FFT + split: about half the work).
+  viz and wavebench move to them.
+- **The vector pass**: every loop over samples in c-µdsp (RMS, peak,
+  downmix, window, magnitude, spectrum bands, scope search; the
+  loudness biquad stays serial by nature) and ours (viz's painter,
+  wavebench's summarize/columns/raster: they become ctui-audio's) are
+  checked with `-fopt-info-vec-missed` / clang `-Rpass-missed=
+  loop-vectorize` and rewritten until they vectorize: `restrict`,
+  split re/im stays, and float reductions (sum of squares, min/max)
+  written with 8 independent accumulators, because without
+  `-ffast-math` (not used: NaN/determinism) the compiler won't
+  reassociate them.
+- **Flags, decided by numbers**: a bench in c-µdsp (`bench/`, each
+  kernel at N=2048 and a 20 min take) plus wavebench, over `-O2` vs
+  `-O3` vs each with `-march=x86-64-v3` (AVX2+FMA). The default build
+  stays portable (baseline x86-64, musl included). What might come out:
+  `-O3` only for the DSP objects if it pays (the tree stays `-O2`:
+  -O3 grows text, which the memory bench watches), and AVX2 kernels
+  picked at run time by `__builtin_cpu_supports()` + a function
+  pointer, **not `target_clones`** (ifunc: glibc only, and ctui-wm builds
+  on musl). FMA changes the last bits: c-µdsp's pinned-value tests get
+  explicit tolerances where they'd flip.
+
+**Steps** (about a session each):
+- **a** c-µdsp speed + vector pass: its bench, the additions with tests,
+  README/DESIGN; ctui-wm's hot loops; viz + wavebench on the new API;
+  the flag decision written down with its numbers (HISTORY.md). Then the
+  c-µdsp push (when the user says) and the bump.
+- **b** open + view + play: `apps/audio/` (sources/spool, summaries, the
+  piece list with no edits yet, the lane raster), a worker-thread
+  decode, the kitty lanes + playhead image, zoom/scroll/select, playback
+  on the thread loop, save/export, `ctui_wm_appshell_choose()`.
+- **c** record: the shared PipeWire piece out of viz, the capture
+  stream + ring + drain, the source picker, arm/meter, the live lane,
+  dropouts, crash recovery of spools.
+- **d** edit: pieces for cut/copy/paste/delete, gain/fade/normalize/
+  silence ramps, undo/redo, the render path's tests (a rendered list
+  equal to the same edit done on raw samples).
+- **e** spectrogram lane, text tiers, docs/audio.md, the desktop entry,
+  the bench (PSS/CPU recording and idle, vs Audacity) in
+  docs/resources.md.
+Tests throughout: the piece list and render (pure, against arrays), the
+summaries (known tones in known bands), the spool/sidecar round trip and
+recovery, the ring under a fake producer, the lane raster from crafted
+summaries, WAV/FLAC round trips in a tmpdir. Live: capture only from a
+monitor or a mic the user agrees on, with `pw-play` into a sink; **never
+fake clicks in the real source/sink pickers** (session 64 switched the
+default sink).
+
+**Later** (not v1):
+- **Multithreaded loading and analysis** (the user, session 71) for
+  long takes and, once there are several, several tracks: a configurable
+  total of dedicated worker threads (default 1; 8 on the user's machine,
+  their config), split evenly across the tracks (2 tracks -> 4 each, 3
+  -> 3,3,2), each track's share cutting its take into contiguous block
+  ranges. Only for the non-realtime passes: opening a file at startup, a
+  full re-analysis/redraw; the recording path stays single-threaded and
+  incremental. Its own benchmarks, like wavebench: threads 1..N x tracks
+  1..M on generated takes, load + analyse time and the scaling per
+  thread count. (v1's one worker thread is its seed.)
+- **Several tracks**, rendered effects, a project file (the piece lists
+  + sources kept), a WAV on the system clipboard.
+- **Maybe, much later (the user, session 78): a GPU path as an optional
   switch**, only once a heavy editor workload (many clips, frequent
   zoom/clip redraws) proves the CPU path too slow. Not for today's
   design: wavebench's redraw is 7-14 ms, of which compute is <= ~2.5 ms
@@ -71,6 +226,9 @@ recording.
   stays TUI; (3) Vulkan compute rather than CUDA (any vendor, shares
   buffers with the surface), as a dlopened `plugins/gpu.so` so it costs
   no other process anything.
+
+## The pile (the user's items, in this order)
+
 - **ctui-git follow-ups**: **GitHub support** (the user, session 70:
   "for future additions let's add github support as well" -- PRs,
   issues, CI status, push/pull; so far local-only by design: it breaks
