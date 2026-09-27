@@ -29,6 +29,47 @@ int ctui_wm_kitty_from_env(CTUI_WM_KITTY *k);
 int ctui_wm_kitty_call(const CTUI_WM_KITTY *k, const char *cmd,
                        const char *payload, CTUI_WM_JSON **data);
 
+/* one payload field, typed as kitty's protocol_spec types it: 's' str
+ * (and choices), 'b' bool, 'i' int, 'f' float, 'l' list.str (a
+ * NULL-terminated array), 'd' dict.spacing (four paddings, pt: top,
+ * right, bottom, left) */
+typedef struct {
+  const char *name;
+  char type;
+  const char *s;
+  long i; /* also a bool */
+  double f;
+  const char *const *l;
+  const double *d;
+} CTUI_WM_KITTY_FIELD;
+
+#define CTUI_WM_KF_STR(n, v) {.name = (n), .type = 's', .s = (v)}
+#define CTUI_WM_KF_BOOL(n, v) {.name = (n), .type = 'b', .i = (v)}
+#define CTUI_WM_KF_INT(n, v) {.name = (n), .type = 'i', .i = (v)}
+#define CTUI_WM_KF_FLOAT(n, v) {.name = (n), .type = 'f', .f = (v)}
+#define CTUI_WM_KF_LIST(n, v) {.name = (n), .type = 'l', .l = (v)}
+#define CTUI_WM_KF_SPACING(n, v) {.name = (n), .type = 'd', .d = (v)}
+
+/* cmd's payload from its fields, as a JSON object appended to out, in the
+ * given order: 0, or -1 (logged) when kitty's spec for cmd has no such
+ * field, gives it another type, or doesn't list the value among its
+ * choices. The spec is kittyctl.c's RC_SPECS: kitty's own protocol_spec
+ * lines for the fields ctui-wm sends (tools/check_kitty_rc.py compares
+ * them with the kitty installed, and sends every command to a real one). */
+int ctui_wm_kitty_payload(const char *cmd, const CTUI_WM_KITTY_FIELD *f, int n,
+                          CTUI_WM_BUF *out);
+
+/* ctui_wm_kitty_call() with the payload built from fields (n of them;
+ * n = 0: no payload). -1 without sending when the payload is refused. */
+int ctui_wm_kitty_send(const CTUI_WM_KITTY *k, const char *cmd,
+                       const CTUI_WM_KITTY_FIELD *f, int n,
+                       CTUI_WM_JSON **data);
+
+/* the spec of each command ctui-wm sends, NULL after the last: pairs of
+ * (command, space-separated protocol_spec field definitions) -- for the
+ * tests and the drift check */
+extern const char *const ctui_wm_kitty_rc_specs[];
+
 /* `ls` for our own kitty instance, parsed: an array of OS windows. NULL on
  * failure. */
 CTUI_WM_JSON *ctui_wm_kitty_ls(const CTUI_WM_KITTY *k);
@@ -61,8 +102,9 @@ typedef struct {
  * a '$' is entered by an sh wrapper around args instead. */
 int ctui_wm_kitty_launch(const CTUI_WM_KITTY *k, const CTUI_WM_LAUNCH *spec);
 
-/* the launch command's payload for spec, appended to p (for the tests) */
-void ctui_wm_kitty_launch_payload(const CTUI_WM_LAUNCH *spec, CTUI_WM_BUF *p);
+/* the launch command's payload for spec, appended to p (for the tests):
+ * 0, or -1 when a field is refused (ctui_wm_kitty_payload()) */
+int ctui_wm_kitty_launch_payload(const CTUI_WM_LAUNCH *spec, CTUI_WM_BUF *p);
 
 /* cmd with a {"match": "<what>:<id>"} payload -- focus-window, focus-tab,
  * close-window, close-tab. wait = 0 fires and forgets. */

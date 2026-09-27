@@ -561,10 +561,11 @@ static void see_through(void) {
   if (ctui_wm_kitty_from_env(&k) != 0 || !k.self_id) {
     return;
   }
-  char payload[96];
-  snprintf(payload, sizeof payload,
-           "{\"opacity\":0,\"match_window\":\"id:%d\"}", k.self_id);
-  ctui_wm_kitty_call(&k, "set-background-opacity", payload, NULL);
+  char match[32];
+  snprintf(match, sizeof match, "id:%d", k.self_id);
+  CTUI_WM_KITTY_FIELD f[] = {CTUI_WM_KF_FLOAT("opacity", 0),
+                             CTUI_WM_KF_STR("match_window", match)};
+  ctui_wm_kitty_send(&k, "set-background-opacity", f, 2, NULL);
 }
 
 static void setup(CTUI_WIDGET *self) {

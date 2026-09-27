@@ -535,17 +535,15 @@ int ctui_wm_mux_rename_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
   if (!tab->last) {
     return -1;
   }
-  CTUI_WM_BUF p = {0};
-  ctui_wm_buf_printf(&p, "{\"match\":\"id:%d\",\"temporary\":false", tab->last);
-  if (*name) {
-    ctui_wm_buf_printf(&p, ",\"title\":");
-    ctui_wm_json_quote(&p, name);
-  }
-  ctui_wm_buf_add(&p, "}", 1);
+  char match[32];
+  snprintf(match, sizeof match, "id:%d", tab->last);
+  /* no title: back to the program's own */
+  CTUI_WM_KITTY_FIELD f[] = {CTUI_WM_KF_STR("match", match),
+                             CTUI_WM_KF_BOOL("temporary", 0),
+                             CTUI_WM_KF_STR("title", name)};
   CTUI_WM_JSON *data = NULL;
-  int rc = ctui_wm_kitty_call(k, "set-window-title", p.s, &data);
+  int rc = ctui_wm_kitty_send(k, "set-window-title", f, *name ? 3 : 2, &data);
   ctui_wm_json_free(data);
-  free(p.s);
   return rc;
 }
 
@@ -724,11 +722,12 @@ static int split_now(const CTUI_WM_KITTY *k, int tab_id, int window_id,
  * staying the one on screen */
 static int move_window(const CTUI_WM_KITTY *k, int window_id,
                        const char *target) {
-  char payload[128];
-  snprintf(payload, sizeof payload,
-           "{\"match\":\"id:%d\",\"target_tab\":\"%s\",\"stay_in_tab\":true}",
-           window_id, target);
-  return ctui_wm_kitty_call(k, "detach-window", payload, NULL);
+  char match[32];
+  snprintf(match, sizeof match, "id:%d", window_id);
+  CTUI_WM_KITTY_FIELD f[] = {CTUI_WM_KF_STR("match", match),
+                             CTUI_WM_KF_STR("target_tab", target),
+                             CTUI_WM_KF_BOOL("stay_in_tab", 1)};
+  return ctui_wm_kitty_send(k, "detach-window", f, 3, NULL);
 }
 
 /* a layout action on window_id: they act on the tab's active window */

@@ -143,34 +143,32 @@ char *ctui_wm_super_geo_free(const char *sig) {
  * -1 if kitty refused */
 static int panel_call(const SUPER *sv, const CHILD *c, const ARGV *set,
                       int incremental) {
-  CTUI_WM_BUF p = {0};
-  ctui_wm_buf_printf(&p, "{\"action\":\"os-panel\",%s\"os_panel\":[",
-                     incremental ? "\"incremental\":true," : "");
+  const char **list = calloc((size_t)set->argc + 1, sizeof *list);
+  if (list == NULL) {
+    return -1;
+  }
   for (int i = 0; i < set->argc; i++) {
-    if (i) {
-      ctui_wm_buf_add(&p, ",", 1);
-    }
-    ctui_wm_json_quote(&p, set->argv[i]);
+    list[i] = set->argv[i];
   }
-  ctui_wm_buf_add(&p, "]", 1);
-  if (c->host >= 0) {
-    char match[160];
-    snprintf(match, sizeof match, "var:" CTUI_WM_ZONE_VAR "=%s/%s", c->screen,
-             c->zone);
-    ctui_wm_buf_printf(&p, ",\"match\":");
-    ctui_wm_json_quote(&p, match);
-  } else {
-    /* a kitty of its own: its one OS window (kitty dedups by it) */
-    ctui_wm_buf_printf(&p, ",\"all\":true");
+  char match[160];
+  snprintf(match, sizeof match, "var:" CTUI_WM_ZONE_VAR "=%s/%s", c->screen,
+           c->zone);
+  CTUI_WM_KITTY_FIELD f[4] = {CTUI_WM_KF_STR("action", "os-panel"),
+                              CTUI_WM_KF_LIST("os_panel", list)};
+  int n = 2;
+  if (incremental) {
+    f[n++] = (CTUI_WM_KITTY_FIELD)CTUI_WM_KF_BOOL("incremental", 1);
   }
-  ctui_wm_buf_add(&p, "}", 1);
+  /* a kitty of its own: its one OS window (kitty dedups by it) */
+  f[n++] = c->host >= 0 ? (CTUI_WM_KITTY_FIELD)CTUI_WM_KF_STR("match", match)
+                        : (CTUI_WM_KITTY_FIELD)CTUI_WM_KF_BOOL("all", 1);
 
   CTUI_WM_KITTY k = {0};
   snprintf(k.path, sizeof k.path, "%s", ctui_wm_super_child_socket(sv, c));
   CTUI_WM_JSON *data = NULL;
-  int rc = ctui_wm_kitty_call(&k, "resize-os-window", p.s, &data);
+  int rc = ctui_wm_kitty_send(&k, "resize-os-window", f, n, &data);
   ctui_wm_json_free(data);
-  free(p.s);
+  free(list);
   return rc;
 }
 

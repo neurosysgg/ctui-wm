@@ -239,5 +239,41 @@ int main(void) {
     free(p.s);
   }
 
+  /* payloads typed by kitty's protocol_spec */
+  {
+    CTUI_WM_BUF p = {0};
+    const double pad[4] = {1, 2, 3, 4.5};
+    CTUI_WM_KITTY_FIELD sp[] = {CTUI_WM_KF_STR("match_window", "id:3"),
+                                CTUI_WM_KF_SPACING("settings", pad)};
+    CTUI_TEST_ASSERT(ctui_wm_kitty_payload("set-spacing", sp, 2, &p) == 0 &&
+                         !strcmp(p.s,
+                                 "{\"match_window\":\"id:3\",\"settings\":{"
+                                 "\"padding-top\":1,\"padding-right\":2,"
+                                 "\"padding-bottom\":3,\"padding-left\":4.5}}"),
+                     "fields in the given order, a spacing dict: %s", p.s);
+    free(p.s);
+
+    p = (CTUI_WM_BUF){0};
+    CTUI_WM_KITTY_FIELD act[] = {CTUI_WM_KF_STR("action", "close_window")};
+    CTUI_TEST_ASSERT(ctui_wm_kitty_payload("action", act, 1, &p) == 0,
+                     "a required field (action+) by its plain name");
+    free(p.s);
+
+    p = (CTUI_WM_BUF){0};
+    CTUI_WM_KITTY_FIELD bad[] = {CTUI_WM_KF_STR("axis", "sideways")};
+    CTUI_WM_KITTY_FIELD typo[] = {CTUI_WM_KF_STR("matc", "id:1")};
+    CTUI_WM_KITTY_FIELD type[] = {CTUI_WM_KF_STR("increment", "2")};
+    CTUI_WM_KITTY_FIELD nul[] = {CTUI_WM_KF_LIST("var", NULL)};
+    CTUI_TEST_ASSERT(
+        ctui_wm_kitty_payload("resize-window", bad, 1, &p) == -1 &&
+            ctui_wm_kitty_payload("resize-window", typo, 1, &p) == -1 &&
+            ctui_wm_kitty_payload("resize-window", type, 1, &p) == -1 &&
+            ctui_wm_kitty_payload("set-user-vars", nul, 1, &p) == -1 &&
+            ctui_wm_kitty_payload("no-such-command", act, 1, &p) == -1,
+        "refused: a value outside the choices, an unknown field, another "
+        "type, no value, an unknown command");
+    free(p.s);
+  }
+
   return ctui_test_summary();
 }

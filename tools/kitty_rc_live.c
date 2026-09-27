@@ -1,0 +1,136 @@
+/* Every remote-control command ctui-wm sends, against a real kitty: run by
+ * tools/check_kitty_rc.py (a kitten panel with remote control in a
+ * headless sway, a proxy recording what goes over the socket). Each line
+ * of output is "ok NAME" or "FAIL NAME"; kitty's own error for a failure
+ * is in ctui.log. The calls are the client's own (src/base/kittyctl.c)
+ * or, where ctui-wm builds the payload elsewhere (mux.c, super_reload.c,
+ * the shot plugin), the same fields through ctui_wm_kitty_send().
+ *
+ *   tools/kitty_rc_live SOCKET */
+#define _POSIX_C_SOURCE 200809L
+
+#include "base/kittyctl.h"
+
+#include "ctui.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+static int g_fail;
+
+static void result(const char *name, int ok) {
+  printf("%s %s\n", ok ? "ok" : "FAIL", name);
+  fflush(stdout);
+  g_fail |= !ok;
+}
+
+/* an array's i-th item, NULL past its end */
+static CTUI_WM_JSON *at(const CTUI_WM_JSON *v, int i) {
+  return v && v->type == CTUI_WM_JSON_ARRAY && i < v->count ? &v->items[i]
+                                                           : NULL;
+}
+
+static int send0(const CTUI_WM_KITTY *k, const char *cmd,
+                 const CTUI_WM_KITTY_FIELD *f, int n) {
+  CTUI_WM_JSON *data = NULL;
+  int rc = ctui_wm_kitty_send(k, cmd, f, n, &data);
+  ctui_wm_json_free(data);
+  return rc;
+}
+
+int main(int argc, char **argv) {
+  if (argc != 2) {
+    fprintf(stderr, "usage: kitty_rc_live SOCKET\n");
+    return 2;
+  }
+  ctui_log_init(E_ALL);
+  CTUI_WM_KITTY k = {0};
+  snprintf(k.path, sizeof k.path, "%s", argv[1]);
+
+  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(&k);
+  result("ls", ls != NULL);
+  /* the panel's own window and tab */
+  CTUI_WM_JSON *tab0 =
+      at(ctui_wm_json_get(at(ls, 0), "tabs"), 0);
+  int tab_id = (int)ctui_wm_json_int(ctui_wm_json_get(tab0, "id"), 0);
+  int win0 = (int)ctui_wm_json_int(
+      ctui_wm_json_get(at(ctui_wm_json_get(tab0, "windows"), 0),
+                       "id"),
+      0);
+  ctui_wm_json_free(ls);
+
+  CTUI_WM_JSON *colors = NULL;
+  result("get-colors", ctui_wm_kitty_send(&k, "get-colors", NULL, 0,
+                                          &colors) == 0 &&
+                           colors != NULL);
+  ctui_wm_json_free(colors);
+
+  const char *sleep_args[] = {"sleep", "60", NULL};
+  const char *env[] = {"CTUI_RC=$HOME", NULL};
+  CTUI_WM_LAUNCH win = {.type = "window",
+                        .location = "vsplit",
+                        .bias = 0.4,
+                        .next_to = win0,
+                        .tab = tab_id,
+                        .keep_focus = 1,
+                        .cwd = "/tmp",
+                        .var = "ctui_rc=1",
+                        .env = env,
+                        .args = sleep_args};
+  int w1 = ctui_wm_kitty_launch(&k, &win);
+  result("launch window", w1 > 0);
+  CTUI_WM_LAUNCH tab = {.type = "tab", .args = sleep_args};
+  int w2 = ctui_wm_kitty_launch(&k, &tab);
+  result("launch tab", w2 > 0);
+  const char *panel[] = {"edge=none", "lines=2", "columns=10", NULL};
+  CTUI_WM_LAUNCH os_panel = {.type = "os-panel",
+                             .os_panel = panel,
+                             .os_window_class = "ctui-rc-test",
+                             .args = sleep_args};
+  int w3 = ctui_wm_kitty_launch(&k, &os_panel);
+  result("launch os-panel", w3 > 0);
+
+  result("set-user-vars", ctui_wm_kitty_set_var(&k, w1, "ctui_rc=2") == 0);
+  result("action", ctui_wm_kitty_action(&k, w1, "scroll_end") == 0);
+  result("resize-window", ctui_wm_kitty_resize(&k, w1, "horizontal", 1) == 0);
+  const double pad[4] = {1, 2, 3, 4};
+  result("set-spacing", ctui_wm_kitty_set_padding(&k, w1, pad) == 0);
+
+  char match[32];
+  snprintf(match, sizeof match, "id:%d", w1);
+  CTUI_WM_KITTY_FIELD title[] = {CTUI_WM_KF_STR("match", match),
+                                 CTUI_WM_KF_BOOL("temporary", 0),
+                                 CTUI_WM_KF_STR("title", "ctui rc")};
+  result("set-window-title", send0(&k, "set-window-title", title, 3) == 0);
+  CTUI_WM_KITTY_FIELD opacity[] = {CTUI_WM_KF_FLOAT("opacity", 0.5),
+                                   CTUI_WM_KF_STR("match_window", match)};
+  result("set-background-opacity",
+         send0(&k, "set-background-opacity", opacity, 2) == 0);
+  CTUI_WM_KITTY_FIELD detach[] = {CTUI_WM_KF_STR("match", match),
+                                  CTUI_WM_KF_STR("target_tab", "new"),
+                                  CTUI_WM_KF_BOOL("stay_in_tab", 1)};
+  result("detach-window", send0(&k, "detach-window", detach, 3) == 0);
+
+  result("focus-window",
+         ctui_wm_kitty_match(&k, "focus-window", "id", w1, 1) == 0);
+  result("focus-tab",
+         ctui_wm_kitty_match(&k, "focus-tab", "window_id", w2, 1) == 0);
+
+  const char *lines3[] = {"lines=3", NULL};
+  result("resize-os-window (a panel)",
+         ctui_wm_kitty_panel_set(&k, w3, lines3) == 0);
+  const char *lines2[] = {"lines=2", NULL};
+  CTUI_WM_KITTY_FIELD all[] = {CTUI_WM_KF_STR("action", "os-panel"),
+                               CTUI_WM_KF_LIST("os_panel", lines2),
+                               CTUI_WM_KF_BOOL("incremental", 1),
+                               CTUI_WM_KF_BOOL("all", 1)};
+  result("resize-os-window (all)", send0(&k, "resize-os-window", all, 4) == 0);
+
+  result("close-window",
+         ctui_wm_kitty_match(&k, "close-window", "id", w3, 1) == 0);
+  result("close-tab",
+         ctui_wm_kitty_match(&k, "close-tab", "window_id", w2, 1) == 0);
+  ctui_log_shutdown();
+  return g_fail;
+}

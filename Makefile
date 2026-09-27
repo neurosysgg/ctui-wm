@@ -383,7 +383,8 @@ endif
 # clangd's (and clang-tidy's) compile database: every source with its
 # target's flags, from a dry run of the whole build (tools/lint.py); the
 # directories as prerequisites: a source added or removed changes theirs
-TOOLS = tools/wlclip_tool tools/vptr tools/wavebench tools/vizbench tools/wlshot
+TOOLS = tools/wlclip_tool tools/vptr tools/wavebench tools/vizbench tools/wlshot \
+	tools/kitty_rc_live
 compile_commands.json: Makefile $(wildcard src src/*/ apps/*/ apps/*/ui/ plugins/*/) tests tools
 	$(MAKE) --no-print-directory -nB all test $(TOOLS) | \
 		tools/lint.py compdb --cc '$(CC)' > $@.tmp && mv $@.tmp $@
@@ -468,6 +469,12 @@ tools/vptr: tools/vptr.c gen/wlr-virtual-pointer-unstable-v1-client-protocol.h \
 		gen/wlr-virtual-pointer-unstable-v1-protocol.c
 	$(CC) $(CFLAGS) -o $@ $< gen/wlr-virtual-pointer-unstable-v1-protocol.c \
 		-lwayland-client
+
+# every remote-control command against a real kitty
+# (tools/check_kitty_rc.py runs it)
+tools/kitty_rc_live: tools/kitty_rc_live.c src/base/kittyctl.c src/base/json.c \
+		src/base/config.c $(CTUI_SRC)
+	$(CC) $(CFLAGS) -o $@ $^ -lm
 
 # one ctui-audio waveform redraw on a long take, stage by stage
 # (tools/wavebench.c)
