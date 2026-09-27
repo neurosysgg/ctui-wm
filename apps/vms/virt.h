@@ -170,6 +170,22 @@ typedef enum {
   CTUI_WM_VMS_POOL_AUTOSTART_ON,
   CTUI_WM_VMS_POOL_AUTOSTART_OFF,
   CTUI_WM_VMS_POOL_REFRESH,
+  /* on a network's / a pool's uuid, with its new XML (what virsh
+   * net-edit / pool-edit save): */
+  CTUI_WM_VMS_NET_DEFINE,
+  CTUI_WM_VMS_POOL_DEFINE,
+  /* on a network's / a pool's uuid: stopped if it runs, then forgotten (a
+   * pool's files stay where they are) */
+  CTUI_WM_VMS_NET_UNDEFINE,
+  CTUI_WM_VMS_POOL_UNDEFINE,
+  /* no uuid (""), a new one's XML: defined, (a pool's folder made,)
+   * started, autostart on */
+  CTUI_WM_VMS_NET_CREATE,
+  CTUI_WM_VMS_POOL_CREATE,
+  /* on a pool's uuid: a new volume from its XML; a volume (its name)
+   * deleted, its data with it */
+  CTUI_WM_VMS_VOL_CREATE,
+  CTUI_WM_VMS_VOL_DELETE,
   /* no libvirt call: a command (virt-install), ctui_wm_vms_job_run() */
   CTUI_WM_VMS_INSTALL,
 } CTUI_WM_VMS_ACTION;
@@ -191,6 +207,38 @@ int ctui_wm_vms_snapshots(CTUI_WM_VMS *v, int i, CTUI_WM_VMS_SNAP **out);
 /* domain i's persistent XML, what virsh edit edits (inactive, with its
  * secrets: a graphics password). malloc'd, or NULL with v->error set */
 char *ctui_wm_vms_xml(CTUI_WM_VMS *v, int i);
+/* network i's / pool i's persistent XML (net-edit's, pool-edit's).
+ * malloc'd, or NULL with v->error set */
+char *ctui_wm_vms_net_xml(CTUI_WM_VMS *v, int i);
+char *ctui_wm_vms_pool_xml(CTUI_WM_VMS *v, int i);
+
+/* a storage volume */
+typedef struct {
+  char name[256];
+  char path[4096];
+  char format[16]; /* "qcow2", "raw", ... ("" = not said) */
+  unsigned long long capacity, allocation; /* bytes */
+} CTUI_WM_VMS_VOL;
+
+/* pool i's volumes by name, *out malloc'd (free() it; NULL for none): the
+ * count, or -1 with v->error set (an inactive pool has none to list) */
+int ctui_wm_vms_volumes(CTUI_WM_VMS *v, int i, CTUI_WM_VMS_VOL **out);
+
+/* the XML for something new, into out: 0, or -1 with why in err.
+ *  - a network: name (letters, digits, "._-"), an IPv4 subnet
+ *    "a.b.c.d/p" (p 8-30; the host takes its first address, DHCP hands
+ *    out the rest), nat 1 (the machines reach out through the host) or 0
+ *    (isolated: the host and each other only)
+ *  - a pool: a folder (absolute) of image files
+ *  - a volume: size in bytes, format "qcow2" (grows as it's written) or
+ *    "raw" */
+int ctui_wm_vms_net_new_xml(const char *name, const char *subnet, int nat,
+                            char *out, size_t cap, char *err, size_t err_cap);
+int ctui_wm_vms_pool_new_xml(const char *name, const char *dir, char *out,
+                             size_t cap, char *err, size_t err_cap);
+int ctui_wm_vms_vol_new_xml(const char *name, unsigned long long bytes,
+                            const char *format, char *out, size_t cap,
+                            char *err, size_t err_cap);
 
 /* an action running in a child: fd is its pipe (read it when readable:
  * ctui_wm_vms_job_read()) */

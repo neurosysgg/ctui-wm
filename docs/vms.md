@@ -154,17 +154,44 @@ running machines on it.
 | `s` | start it |
 | `S` | stop it: asks first, naming the running machines that lose their network |
 | `a` | autostart on or off |
+| `n` | a new network (below) |
+| `e` | edit its XML in `$VISUAL` / `$EDITOR`, like a machine's (`virsh net-edit`) |
+| `D`, Delete | delete it: stopped and forgotten (asks first, naming the machines on it) |
 | `m`, Enter, click | its menu |
 | Esc | back to the machines |
+
+**A new network** (`n`): a name, a subnet (`192.168.100.0/24`, the first
+one no network here uses; the host takes its first address and hands
+the rest out by DHCP) and the mode: NAT (the machines reach out through
+the host) or isolated (the host and each other only). It starts at once
+and with the host. Anything else (routed, bridged to a real device, DHCP
+reservations): `e` on it afterwards. Networks need `qemu:///system`;
+under `qemu:///session` libvirt has none to make.
 
 ## Storage
 
 The Storage page lists the storage pools: state, autostart, type, size
 and free space; the pane shows its path, a bar of what's used, and how
 many volumes it holds. Keys as for networks, plus `r` to refresh a pool
-(it re-reads its folder: a file copied in by hand shows up). Stopping a
-pool asks first. Volumes themselves (listing, making, deleting):
-`virsh vol-*` or virt-manager.
+(it re-reads its folder: a file copied in by hand shows up) and `v` (or
+→) for its volumes. Stopping a pool asks first; deleting one forgets it
+but leaves its files where they are.
+
+**A new pool** (`n`): a name and a folder (made if it isn't there;
+`/var/lib/libvirt/images/...` under `qemu:///system`, `~/VMs` under
+`qemu:///session`). A folder of disk images (libvirt's `dir` pool); it
+starts at once and with the host. Other kinds (LVM, iSCSI, NFS, ...):
+`virsh pool-define`, then `e` here.
+
+**Volumes** (`v` on a running pool): its disk images with their format,
+size and what they take on disk; the pane shows the path.
+
+| Key | Does |
+|---|---|
+| `n` | a new volume: a name, the format (qcow2 grows as it's written; raw takes its whole size at once) and the size |
+| `D`, Delete, right click | delete it (asks first: its data is gone for good) |
+| `r` | read the list again |
+| Esc, ← | back to the pools |
 
 ## Viewing a machine
 
@@ -206,5 +233,5 @@ The log goes to `~/.local/state/ctui-wm/apps/vms.log`.
 
 ## Not yet
 
-A `vms` bar widget (running machines, host load), volumes, making or
-editing networks and pools. Anything deeper: `virsh` or virt-manager.
+A `vms` bar widget (running machines, host load). Anything deeper:
+`virsh` or virt-manager.

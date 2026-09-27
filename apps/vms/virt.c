@@ -7,6 +7,7 @@
 
 #include <libvirt/virterror.h>
 
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -406,6 +407,228 @@ int ctui_wm_vms_snapshots(CTUI_WM_VMS *v, int i, CTUI_WM_VMS_SNAP **out) {
   return count;
 }
 
+/* the persistent XML (a driver without the flag: the only one it has);
+ * the error said before the object is freed, which clears it */
+char *ctui_wm_vms_net_xml(CTUI_WM_VMS *v, int i) {
+  virNetworkPtr n = virNetworkLookupByUUIDString(v->conn, v->nets[i].uuid);
+  char *xml = n ? virNetworkGetXMLDesc(n, VIR_NETWORK_XML_INACTIVE) : NULL;
+  if (n && !xml) {
+    xml = virNetworkGetXMLDesc(n, 0);
+  }
+  if (!xml) {
+    error_set(v, "can't read its XML");
+  }
+  if (n) {
+    virNetworkFree(n);
+  }
+  return xml;
+}
+
+char *ctui_wm_vms_pool_xml(CTUI_WM_VMS *v, int i) {
+  virStoragePoolPtr p =
+      virStoragePoolLookupByUUIDString(v->conn, v->pools[i].uuid);
+  char *xml = p ? virStoragePoolGetXMLDesc(p, VIR_STORAGE_XML_INACTIVE) : NULL;
+  if (p && !xml) {
+    xml = virStoragePoolGetXMLDesc(p, 0);
+  }
+  if (!xml) {
+    error_set(v, "can't read its XML");
+  }
+  if (p) {
+    virStoragePoolFree(p);
+  }
+  return xml;
+}
+
+static int vol_cmp(const void *a, const void *b) {
+  return strcmp(((const CTUI_WM_VMS_VOL *)a)->name,
+                ((const CTUI_WM_VMS_VOL *)b)->name);
+}
+
+int ctui_wm_vms_volumes(CTUI_WM_VMS *v, int i, CTUI_WM_VMS_VOL **out) {
+  *out = NULL;
+  virStoragePoolPtr p =
+      virStoragePoolLookupByUUIDString(v->conn, v->pools[i].uuid);
+  virStorageVolPtr *vols = NULL;
+  int n = p ? virStoragePoolListAllVolumes(p, &vols, 0) : -1;
+  if (n < 0) {
+    error_set(v, "can't list its volumes"); /* before the free clears it */
+  }
+  if (p) {
+    virStoragePoolFree(p);
+  }
+  if (n < 0) {
+    return -1;
+  }
+  *out = n ? calloc((size_t)n, sizeof **out) : NULL;
+  for (int k = 0; k < n; k++) {
+    CTUI_WM_VMS_VOL *o = &(*out)[k];
+    snprintf(o->name, sizeof o->name, "%s", virStorageVolGetName(vols[k]));
+    char *path = virStorageVolGetPath(vols[k]);
+    snprintf(o->path, sizeof o->path, "%s", path ? path : "");
+    free(path);
+    virStorageVolInfo info;
+    if (virStorageVolGetInfo(vols[k], &info) == 0) {
+      o->capacity = info.capacity;
+      o->allocation = info.allocation;
+    }
+    /* the format: <target>'s <format type='qcow2'/> */
+    char *xml = virStorageVolGetXMLDesc(vols[k], 0);
+    const char *t = xml ? strstr(xml, "<target>") : NULL;
+    const char *f = t ? strstr(t, "<format type=") : NULL;
+    if (f && (f[13] == '\'' || f[13] == '"')) {
+      snprintf(o->format, sizeof o->format, "%.*s",
+               (int)strcspn(f + 14, "'\""), f + 14);
+    }
+    free(xml);
+    virStorageVolFree(vols[k]);
+  }
+  free(vols);
+  if (n > 1) {
+    qsort(*out, (size_t)n, sizeof **out, vol_cmp);
+  }
+  return n;
+}
+
+/* a name libvirt and a file system both take */
+static int plain_name(const char *s, size_t max) {
+  size_t n = strlen(s);
+  if (!n || n > max || s[0] == '.' || s[0] == '-') {
+    return 0;
+  }
+  for (size_t i = 0; i < n; i++) {
+    unsigned char c = (unsigned char)s[i];
+    if (!(isalnum(c) || c == '.' || c == '_' || c == '-')) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+/* s with &, <, >, ', " escaped for an XML attribute or text */
+static void xml_text(const char *s, char *out, size_t cap) {
+  size_t o = 0;
+  for (; *s && o + 7 < cap; s++) {
+    const char *e = *s == '&'    ? "&amp;"
+                    : *s == '<'  ? "&lt;"
+                    : *s == '>'  ? "&gt;"
+                    : *s == '\'' ? "&apos;"
+                    : *s == '"'  ? "&quot;"
+                                 : NULL;
+    if (e) {
+      o += (size_t)snprintf(out + o, cap - o, "%s", e);
+    } else {
+      out[o++] = *s;
+    }
+  }
+  out[o] = '\0';
+}
+
+int ctui_wm_vms_net_new_xml(const char *name, const char *subnet, int nat,
+                            char *out, size_t cap, char *err, size_t err_cap) {
+  if (!plain_name(name, 60)) {
+    snprintf(err, err_cap, "a name: letters, digits, \".\", \"_\", \"-\"");
+    return -1;
+  }
+  unsigned a, b, c, d, bits;
+  char tail;
+  if (sscanf(subnet, "%u.%u.%u.%u/%u%c", &a, &b, &c, &d, &bits, &tail) != 5 ||
+      a > 255 || b > 255 || c > 255 || d > 255 || bits < 8 || bits > 30) {
+    snprintf(err, err_cap, "a subnet like 192.168.150.0/24 (/8 to /30)");
+    return -1;
+  }
+  unsigned mask = bits ? 0xffffffffu << (32 - bits) : 0;
+  unsigned net = ((a << 24) | (b << 16) | (c << 8) | d) & mask;
+  unsigned last = net | ~mask;
+  char gw[16], m[16], lo[16], hi[16];
+#define IP(x, buf)                                                            \
+  snprintf(buf, sizeof buf, "%u.%u.%u.%u", (x) >> 24, ((x) >> 16) & 255,     \
+           ((x) >> 8) & 255, (x) & 255)
+  IP(net + 1, gw);
+  IP(mask, m);
+  IP(net + 2, lo);
+  IP(last - 1, hi);
+#undef IP
+  int n = snprintf(out, cap,
+                   "<network>\n"
+                   "  <name>%s</name>\n"
+                   "%s"
+                   "  <bridge stp='on' delay='0'/>\n"
+                   "  <ip address='%s' netmask='%s'>\n"
+                   "    <dhcp>\n"
+                   "      <range start='%s' end='%s'/>\n"
+                   "    </dhcp>\n"
+                   "  </ip>\n"
+                   "</network>\n",
+                   name, nat ? "  <forward mode='nat'/>\n" : "", gw, m, lo,
+                   hi);
+  if (n < 0 || (size_t)n >= cap) {
+    snprintf(err, err_cap, "too long");
+    return -1;
+  }
+  return 0;
+}
+
+int ctui_wm_vms_pool_new_xml(const char *name, const char *dir, char *out,
+                             size_t cap, char *err, size_t err_cap) {
+  if (!plain_name(name, 60)) {
+    snprintf(err, err_cap, "a name: letters, digits, \".\", \"_\", \"-\"");
+    return -1;
+  }
+  if (dir[0] != '/' || strstr(dir, "/../") || strlen(dir) > 1024) {
+    snprintf(err, err_cap, "a folder: a whole path, from /");
+    return -1;
+  }
+  char path[6200];
+  xml_text(dir, path, sizeof path);
+  int n = snprintf(out, cap,
+                   "<pool type='dir'>\n"
+                   "  <name>%s</name>\n"
+                   "  <target>\n"
+                   "    <path>%s</path>\n"
+                   "  </target>\n"
+                   "</pool>\n",
+                   name, path);
+  if (n < 0 || (size_t)n >= cap) {
+    snprintf(err, err_cap, "too long");
+    return -1;
+  }
+  return 0;
+}
+
+int ctui_wm_vms_vol_new_xml(const char *name, unsigned long long bytes,
+                            const char *format, char *out, size_t cap,
+                            char *err, size_t err_cap) {
+  if (!plain_name(name, 200)) {
+    snprintf(err, err_cap, "a name: letters, digits, \".\", \"_\", \"-\"");
+    return -1;
+  }
+  if (!bytes) {
+    snprintf(err, err_cap, "a size above 0");
+    return -1;
+  }
+  int qcow2 = !strcmp(format, "qcow2");
+  if (!qcow2 && strcmp(format, "raw")) {
+    snprintf(err, err_cap, "a format: qcow2 or raw");
+    return -1;
+  }
+  int n = snprintf(out, cap,
+                   "<volume>\n"
+                   "  <name>%s</name>\n"
+                   "  <capacity unit='bytes'>%llu</capacity>\n"
+                   "  <allocation unit='bytes'>%llu</allocation>\n"
+                   "  <target>\n"
+                   "    <format type='%s'/>\n"
+                   "  </target>\n"
+                   "</volume>\n",
+                   name, bytes, qcow2 ? 0ULL : bytes, format);
+  if (n < 0 || (size_t)n >= cap) {
+    snprintf(err, err_cap, "too long");
+    return -1;
+  }
+  return 0;
+}
+
 char *ctui_wm_vms_xml(CTUI_WM_VMS *v, int i) {
   char *xml = virDomainGetXMLDesc(
       v->vms[i].dom, VIR_DOMAIN_XML_INACTIVE | VIR_DOMAIN_XML_SECURE);
@@ -620,6 +843,14 @@ const char *ctui_wm_vms_action_name(CTUI_WM_VMS_ACTION a) {
       "turn autostart on for pool",
       "turn autostart off for pool",
       "refresh pool",
+      "save the XML of network",
+      "save the XML of pool",
+      "delete network",
+      "delete pool",
+      "create network",
+      "create pool",
+      "create a volume in",
+      "delete a volume in",
       "create",
   };
   return (unsigned)a < sizeof names / sizeof *names ? names[a] : "?";
@@ -648,9 +879,92 @@ static int snap_do(virDomainPtr dom, CTUI_WM_VMS_ACTION a, const char *arg) {
   return rc;
 }
 
+/* defining, forgetting, creating networks and pools; volumes */
+static int define_do(virConnectPtr conn, const char *uuid,
+                     CTUI_WM_VMS_ACTION a, const char *arg) {
+  int rc = -1;
+  switch (a) {
+  case CTUI_WM_VMS_NET_DEFINE:
+  case CTUI_WM_VMS_NET_CREATE: {
+    virNetworkPtr n = virNetworkDefineXML(conn, arg);
+    rc = n ? 0 : -1;
+    if (n && a == CTUI_WM_VMS_NET_CREATE) {
+      rc = virNetworkCreate(n) < 0 || virNetworkSetAutostart(n, 1) < 0 ? -1 : 0;
+    }
+    if (n) {
+      virNetworkFree(n);
+    }
+    break;
+  }
+  case CTUI_WM_VMS_POOL_DEFINE:
+  case CTUI_WM_VMS_POOL_CREATE: {
+    virStoragePoolPtr p = virStoragePoolDefineXML(conn, arg, 0);
+    rc = p ? 0 : -1;
+    if (p && a == CTUI_WM_VMS_POOL_CREATE) {
+      /* build: the folder made if it isn't there */
+      rc = virStoragePoolBuild(p, 0) < 0 || virStoragePoolCreate(p, 0) < 0 ||
+                   virStoragePoolSetAutostart(p, 1) < 0
+               ? -1
+               : 0;
+    }
+    if (p) {
+      virStoragePoolFree(p);
+    }
+    break;
+  }
+  case CTUI_WM_VMS_NET_UNDEFINE: {
+    virNetworkPtr n = virNetworkLookupByUUIDString(conn, uuid);
+    if (n) {
+      if (virNetworkIsActive(n) == 1) {
+        virNetworkDestroy(n);
+      }
+      rc = virNetworkUndefine(n);
+      virNetworkFree(n);
+    }
+    break;
+  }
+  case CTUI_WM_VMS_POOL_UNDEFINE: {
+    virStoragePoolPtr p = virStoragePoolLookupByUUIDString(conn, uuid);
+    if (p) {
+      if (virStoragePoolIsActive(p) == 1) {
+        virStoragePoolDestroy(p);
+      }
+      rc = virStoragePoolUndefine(p);
+      virStoragePoolFree(p);
+    }
+    break;
+  }
+  case CTUI_WM_VMS_VOL_CREATE:
+  case CTUI_WM_VMS_VOL_DELETE: {
+    virStoragePoolPtr p = virStoragePoolLookupByUUIDString(conn, uuid);
+    if (p && a == CTUI_WM_VMS_VOL_CREATE) {
+      virStorageVolPtr v = virStorageVolCreateXML(p, arg, 0);
+      rc = v ? 0 : -1;
+      if (v) {
+        virStorageVolFree(v);
+      }
+    } else if (p) {
+      virStorageVolPtr v = virStorageVolLookupByName(p, arg);
+      rc = v ? virStorageVolDelete(v, 0) : -1;
+      if (v) {
+        virStorageVolFree(v);
+      }
+    }
+    if (p) {
+      virStoragePoolFree(p);
+    }
+    break;
+  }
+  default:
+    break;
+  }
+  return rc;
+}
+
 /* a network's or a pool's action */
 static int object_do(virConnectPtr conn, const char *uuid,
-                     CTUI_WM_VMS_ACTION a, char *err, size_t cap) {
+                     CTUI_WM_VMS_ACTION a, const char *arg, char *err,
+                     size_t cap) {
   int rc = -1;
   if (a >= CTUI_WM_VMS_NET_START && a <= CTUI_WM_VMS_NET_AUTOSTART_OFF) {
     virNetworkPtr n = virNetworkLookupByUUIDString(conn, uuid);
@@ -671,6 +985,8 @@ static int object_do(virConnectPtr conn, const char *uuid,
                                                  p, a == CTUI_WM_VMS_POOL_AUTOSTART_ON);
       virStoragePoolFree(p);
     }
+  } else if (a >= CTUI_WM_VMS_NET_DEFINE && a <= CTUI_WM_VMS_VOL_DELETE) {
+    rc = define_do(conn, uuid, a, arg);
   } else {
     snprintf(err, cap, "not a libvirt action");
     return -1;
@@ -686,8 +1002,13 @@ int ctui_wm_vms_do(virConnectPtr conn, const char *uuid, CTUI_WM_VMS_ACTION a,
                    const char *arg, char *err, size_t cap) {
   virSetErrorFunc(NULL, quiet);
   err[0] = '\0';
+  if (a >= CTUI_WM_VMS_NET_DEFINE && a != CTUI_WM_VMS_NET_UNDEFINE &&
+      a != CTUI_WM_VMS_POOL_UNDEFINE && (!arg || !arg[0])) {
+    snprintf(err, cap, "nothing to %s it with", ctui_wm_vms_action_name(a));
+    return -1;
+  }
   if (a >= CTUI_WM_VMS_NET_START) {
-    return object_do(conn, uuid, a, err, cap);
+    return object_do(conn, uuid, a, arg, err, cap);
   }
   if (a >= CTUI_WM_VMS_SNAP_TAKE && (!arg || !arg[0])) {
     snprintf(err, cap, "nothing to %s it with", ctui_wm_vms_action_name(a));

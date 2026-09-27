@@ -116,6 +116,41 @@ static CTUI_TABLE g_pool_table = {.columns = g_pool_columns,
                                   .column_count = 6,
                                   .header = 1,
                                   .sort_col = -1};
+/* the networks and storage pages' views: the list, a form for a new
+ * network / pool / volume, or one pool's volumes, in the list's place */
+enum { OVIEW_LIST, OVIEW_FORM, OVIEW_VOLS };
+static int g_oview;
+enum { OFORM_NET, OFORM_POOL, OFORM_VOL };
+static int g_oform_kind;
+static int g_oform_back; /* the view it goes back to */
+static char g_of_name[64], g_of_text[1024];
+static CTUI_ENTRY g_of_name_e = {.buf = g_of_name,
+                                 .cap = sizeof g_of_name,
+                                 .placeholder = "its name"};
+static CTUI_ENTRY g_of_text_e = {.buf = g_of_text, .cap = sizeof g_of_text};
+static const char *const g_net_modes[] = {"NAT: reaches out through the host",
+                                          "isolated: host and machines only"};
+static const char *const g_vol_formats[] = {"qcow2", "raw"};
+enum { OF_NAME, OF_TEXT, OF_CHOICE, OF_SIZE, OF_GAP, OF_CREATE, OF_CANCEL,
+       OF_ROWS };
+static CTUI_FORM_ROW g_of_rows[OF_ROWS];
+static CTUI_FORM g_oform = {.rows = g_of_rows, .count = OF_ROWS, .drag = -1};
+static char g_oform_err[200];
+/* one pool's volumes */
+static char g_vol_pool[VIR_UUID_STRING_BUFLEN];
+static CTUI_WM_VMS_VOL *g_vols;
+static int g_vol_count;
+static char g_vol_sel[256];
+static CTUI_TABLE_COLUMN g_vol_columns[] = {
+    {.title = "Volume"},
+    {.title = "Format", .width = 6},
+    {.title = "Size", .width = 6, .align_right = 1},
+    {.title = "Used", .width = 6, .align_right = 1},
+};
+static CTUI_TABLE g_vol_table = {.columns = g_vol_columns,
+                                 .column_count = 4,
+                                 .header = 1,
+                                 .sort_col = -1};
 static char g_pool_sel[VIR_UUID_STRING_BUFLEN];
 
 /* the new-machine form (install.h) */
@@ -166,7 +201,9 @@ static struct {
   char uuid[VIR_UUID_STRING_BUFLEN];
   char name[128];
   char *orig; /* what libvirt gave: unchanged = nothing to save */
+  int kind;   /* EDIT_DOMAIN, EDIT_NET, EDIT_POOL */
 } g_edit;
+enum { EDIT_DOMAIN, EDIT_NET, EDIT_POOL };
 static CTUI_WM_VMS_JOB g_jobs[JOBS];
 static CTUI_IO_WATCH *g_job_watch[JOBS];
 static CTUI_TIMER *g_stats, *g_retry, *g_soon;
@@ -185,11 +222,13 @@ enum {
   DLG_EDIT_FAILED,
   DLG_OBJ_MENU, /* a network's or a pool's */
   DLG_OBJ_STOP,
+  DLG_OBJ_DELETE,
+  DLG_VOL_DELETE,
 };
 static CTUI_DIALOG g_dlg = {.progress = -1};
 static int g_dlg_mode;
 static char g_dlg_uuid[VIR_UUID_STRING_BUFLEN];
-static char g_dlg_snap[128]; /* the snapshot a question is about */
+static char g_dlg_snap[256]; /* the snapshot or volume a question is about */
 static char g_snap_name[128]; /* a new snapshot's, typed */
 static CTUI_ENTRY g_snap_entry = {.buf = g_snap_name,
                                   .cap = sizeof g_snap_name,
@@ -207,6 +246,8 @@ enum {
   ACT_DELETE_TREE,
   ACT_MORE,
   ACT_NEW,
+  ACT_VOLS,
+  ACT_OBJ_DELETE,
 };
 
 static int g_table_w, g_pv_x, g_pv_w;
@@ -309,7 +350,11 @@ static void pools_sync(void);
 
 /* the left pane's widget shows the page's table (or the form) */
 static void table_bind(void) {
-  void *data = g_page == PAGE_NETS    ? (void *)&g_net_table
+  void *data = g_page != PAGE_VMS && g_oview == OVIEW_FORM
+                   ? (void *)&g_oform
+               : g_page == PAGE_POOLS && g_oview == OVIEW_VOLS
+                   ? (void *)&g_vol_table
+               : g_page == PAGE_NETS  ? (void *)&g_net_table
                : g_page == PAGE_POOLS ? (void *)&g_pool_table
                : g_view == VIEW_SNAPS ? (void *)&g_snap_table
                : g_view == VIEW_NEW   ? (void *)&g_form
@@ -418,6 +463,11 @@ static void notify(void *ctx) {
 
 static void edit_done(const CTUI_WM_VMS_JOB *j);
 static void new_done(const CTUI_WM_VMS_JOB *j);
+static void vols_load(void);
+static void vols_open(void);
+static CTUI_WM_VMS_POOL *vol_pool(void);
+static void obj_edit(void);
+static void obj_delete_ask(void);
 
 static int on_job(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
@@ -430,8 +480,37 @@ static int on_job(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     ctui_io_unwatch(g_job_watch[i]);
     g_job_watch[i] = NULL;
     j->pid = 0;
-    if (j->action == CTUI_WM_VMS_DEFINE) {
+    if (j->action == CTUI_WM_VMS_DEFINE ||
+        j->action == CTUI_WM_VMS_NET_DEFINE ||
+        j->action == CTUI_WM_VMS_POOL_DEFINE) {
       edit_done(j);
+    } else if (j->err[0] && (j->action == CTUI_WM_VMS_VOL_CREATE ||
+                             j->action == CTUI_WM_VMS_VOL_DELETE)) {
+      status(1, "can't %s %s: %s", j->action == CTUI_WM_VMS_VOL_CREATE
+                                         ? "create volume"
+                                         : "delete volume",
+             j->snap, j->err);
+    } else if (j->action == CTUI_WM_VMS_VOL_CREATE ||
+               j->action == CTUI_WM_VMS_VOL_DELETE) {
+      status(0, "%s: volume %s %s", j->name, j->snap,
+             j->action == CTUI_WM_VMS_VOL_CREATE ? "created" : "deleted");
+    } else if (!j->err[0] && (j->action == CTUI_WM_VMS_NET_CREATE ||
+                              j->action == CTUI_WM_VMS_POOL_CREATE)) {
+      status(0, "%s created, running, starting with the host", j->name);
+      /* selected once the lists are read again (by its name: no uuid
+       * yet when it was asked for) */
+      int net = j->action == CTUI_WM_VMS_NET_CREATE;
+      net ? ctui_wm_vms_refresh_nets(&g_v) : ctui_wm_vms_refresh_pools(&g_v);
+      for (int k = 0; k < (net ? g_v.net_count : g_v.pool_count); k++) {
+        const char *nm = net ? g_v.nets[k].info.name : g_v.pools[k].name;
+        if (!strcmp(nm, j->name)) {
+          snprintf(net ? g_net_sel : g_pool_sel, VIR_UUID_STRING_BUFLEN, "%s",
+                   net ? g_v.nets[k].uuid : g_v.pools[k].uuid);
+        }
+      }
+    } else if (!j->err[0] && (j->action == CTUI_WM_VMS_NET_UNDEFINE ||
+                              j->action == CTUI_WM_VMS_POOL_UNDEFINE)) {
+      status(0, "%s deleted", j->name);
     } else if (j->action == CTUI_WM_VMS_INSTALL) {
       new_done(j);
       continue; /* it refreshed */
@@ -455,6 +534,9 @@ static int on_job(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     /* autostart and snapshots send no event; the rest are here already */
     refresh();
+    if (g_oview == OVIEW_VOLS) {
+      vols_load();
+    }
   }
   return 1;
 }
@@ -776,6 +858,7 @@ static void pools_sync(void) {
 
 static void page_set(int page) {
   g_page = (page + PAGES) % PAGES;
+  g_oview = OVIEW_LIST;
   g_status[0] = '\0';
   table_bind();
   refresh();
@@ -872,8 +955,10 @@ static void obj_menu_open(void) {
            autostart ? CTUI_WM_VMS_NET_AUTOSTART_OFF
                      : CTUI_WM_VMS_NET_AUTOSTART_ON);
   if (g_page == PAGE_POOLS && on) {
-    menu_add("Refresh", CTUI_WM_VMS_POOL_REFRESH);
+    menu_add("Volumes", ACT_VOLS);
   }
+  menu_add("Edit XML", ACT_EDIT);
+  menu_add("Delete", ACT_OBJ_DELETE);
   menu_add("Cancel", ACT_CANCEL);
   g_dlg.width = 56;
   dialog_open(DLG_OBJ_MENU, uuid, 0);
@@ -889,8 +974,32 @@ static void obj_dialog_done(int pick) {
     }
     return;
   }
+  if (g_dlg_mode == DLG_OBJ_DELETE) {
+    const char *uuid, *name;
+    int on, autostart;
+    if (pick == 0 && obj_selected(&uuid, &name, &on, &autostart) == 0) {
+      job_go(uuid, name,
+             g_page == PAGE_NETS ? CTUI_WM_VMS_NET_UNDEFINE
+                                 : CTUI_WM_VMS_POOL_UNDEFINE,
+             NULL, NULL);
+    }
+    return;
+  }
+  if (g_dlg_mode == DLG_VOL_DELETE) {
+    const CTUI_WM_VMS_POOL *p = vol_pool();
+    if (pick == 0 && p) {
+      job_go(p->uuid, p->name, CTUI_WM_VMS_VOL_DELETE, g_dlg_snap, g_dlg_snap);
+    }
+    return;
+  }
   int a = g_menu[pick];
-  if (a == CTUI_WM_VMS_NET_STOP) {
+  if (a == ACT_VOLS) {
+    vols_open();
+  } else if (a == ACT_EDIT) {
+    obj_edit();
+  } else if (a == ACT_OBJ_DELETE) {
+    obj_delete_ask();
+  } else if (a == CTUI_WM_VMS_NET_STOP) {
     obj_stop_ask();
   } else if (a == CTUI_WM_VMS_POOL_REFRESH) {
     const char *uuid, *name;
@@ -901,6 +1010,349 @@ static void obj_dialog_done(int pick) {
   } else if (a != ACT_CANCEL) {
     obj_act((CTUI_WM_VMS_ACTION)a);
   }
+}
+
+/* --- new networks, pools, volumes; a pool's volumes; deletes --- */
+
+static void edit_begin(int kind, const char *uuid, const char *name,
+                       char *xml);
+
+static CTUI_WM_VMS_POOL *vol_pool(void) {
+  int i = ctui_wm_vms_pool_find(&g_v, g_vol_pool);
+  return i >= 0 ? &g_v.pools[i] : NULL;
+}
+
+static CTUI_WM_VMS_VOL *vol_selected(void) {
+  return g_page == PAGE_POOLS && g_oview == OVIEW_VOLS &&
+                 g_vol_table.selected >= 0 && g_vol_table.selected < g_vol_count
+             ? &g_vols[g_vol_table.selected]
+             : NULL;
+}
+
+/* the pool's volumes read again, the selection kept by name */
+static void vols_load(void) {
+  free(g_vols);
+  g_vols = NULL;
+  g_vol_count = 0;
+  int i = ctui_wm_vms_pool_find(&g_v, g_vol_pool);
+  if (i >= 0 && g_v.pools[i].active) {
+    int n = ctui_wm_vms_volumes(&g_v, i, &g_vols);
+    g_vol_count = n > 0 ? n : 0;
+    if (n < 0) {
+      status(1, "%s", g_v.error);
+    }
+  }
+  g_vol_table.count = g_vol_count;
+  int at = -1;
+  for (int k = 0; k < g_vol_count; k++) {
+    at = !strcmp(g_vols[k].name, g_vol_sel) ? k : at;
+  }
+  ctui_table_select(&g_vol_table, at >= 0 ? at : g_vol_table.selected);
+  CTUI_WM_VMS_VOL *v = vol_selected();
+  snprintf(g_vol_sel, sizeof g_vol_sel, "%s", v ? v->name : "");
+}
+
+static void vols_open(void) {
+  CTUI_WM_VMS_POOL *p = pool_selected();
+  if (!p) {
+    return;
+  }
+  if (!p->active) {
+    status(1, "%s isn't running: s starts it", p->name);
+    return;
+  }
+  snprintf(g_vol_pool, sizeof g_vol_pool, "%s", p->uuid);
+  g_vol_sel[0] = '\0';
+  g_vol_table.selected = 0;
+  g_vol_table.scroll = 0;
+  g_oview = OVIEW_VOLS;
+  table_bind();
+  vols_load();
+}
+
+static void vols_close(void) {
+  g_oview = OVIEW_LIST;
+  table_bind();
+}
+
+/* a subnet no network here has yet: 192.168.100.0/24 and on */
+static void free_subnet(char *out, size_t cap) {
+  for (int k = 100; k < 250; k++) {
+    char prefix[24];
+    snprintf(prefix, sizeof prefix, "192.168.%d.", k);
+    int taken = 0;
+    for (int i = 0; i < g_v.net_count && !taken; i++) {
+      taken = !strncmp(g_v.nets[i].info.ip, prefix, strlen(prefix));
+    }
+    if (!taken) {
+      snprintf(out, cap, "192.168.%d.0/24", k);
+      return;
+    }
+  }
+  snprintf(out, cap, "10.77.0.0/24");
+}
+
+/* the form for a new network (OFORM_NET), pool or volume, in the list's
+ * place */
+static void oform_open(int kind) {
+  g_oform_kind = kind;
+  g_oform_back = g_oview;
+  g_oform_err[0] = '\0';
+  memset(g_of_rows, 0, sizeof g_of_rows);
+  ctui_entry_set(&g_of_name_e, kind == OFORM_VOL ? "disk.qcow2" : "");
+  g_of_rows[OF_NAME] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY,
+                                       .label = "Name",
+                                       .entry = &g_of_name_e};
+  for (int r = OF_TEXT; r <= OF_GAP; r++) {
+    g_of_rows[r] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
+  }
+  char text[1024] = "";
+  if (kind == OFORM_NET) {
+    free_subnet(text, sizeof text);
+    g_of_rows[OF_TEXT] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY,
+                                         .label = "Subnet",
+                                         .entry = &g_of_text_e};
+    g_of_rows[OF_CHOICE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                                           .label = "Mode",
+                                           .options = g_net_modes,
+                                           .option_count = 2};
+  } else if (kind == OFORM_POOL) {
+    const char *home = getenv("HOME");
+    snprintf(text, sizeof text, "%s",
+             strstr(g_v.uri, "session") && home ? home
+                                                : "/var/lib/libvirt/images/");
+    if (strstr(g_v.uri, "session") && home) {
+      snprintf(text, sizeof text, "%s/VMs", home);
+    }
+    g_of_rows[OF_TEXT] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY,
+                                         .label = "Folder",
+                                         .hint = "made if it isn't there",
+                                         .entry = &g_of_text_e};
+  } else {
+    const CTUI_WM_VMS_POOL *p = vol_pool();
+    int max = p && p->available ? (int)(p->available >> 30) : 64;
+    max = max < 1 ? 1 : max > 16384 ? 16384 : max;
+    g_of_rows[OF_CHOICE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                                           .label = "Format",
+                                           .options = g_vol_formats,
+                                           .option_count = 2};
+    g_of_rows[OF_SIZE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_SLIDER,
+                                         .label = "Size",
+                                         .hint = "GiB",
+                                         .value = max < 20 ? max : 20,
+                                         .min = 1,
+                                         .max = max};
+  }
+  ctui_entry_set(&g_of_text_e, text);
+  g_of_rows[OF_CREATE] =
+      (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Create"};
+  g_of_rows[OF_CANCEL] =
+      (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Cancel"};
+  g_oview = OVIEW_FORM;
+  table_bind();
+  ctui_form_focus(&g_oform, OF_NAME);
+}
+
+static void oform_close(void) {
+  g_oview = g_oform_back;
+  table_bind();
+  if (g_oview == OVIEW_VOLS) {
+    vols_load();
+  }
+}
+
+static void oform_create(void) {
+  char xml[8192], err[200] = "";
+  const char *name = g_of_name;
+  int rc = -1;
+  if (g_oform_kind == OFORM_NET) {
+    rc = ctui_wm_vms_net_new_xml(name, g_of_text,
+                                 g_of_rows[OF_CHOICE].value == 0, xml,
+                                 sizeof xml, err, sizeof err);
+    for (int i = 0; rc == 0 && i < g_v.net_count; i++) {
+      if (!strcmp(g_v.nets[i].info.name, name)) {
+        snprintf(err, sizeof err, "there's a network called %s", name);
+        rc = -1;
+      }
+    }
+    rc = rc == 0 ? job_go("", name, CTUI_WM_VMS_NET_CREATE, xml, NULL) : -1;
+  } else if (g_oform_kind == OFORM_POOL) {
+    char dir[1100];
+    const char *home = getenv("HOME");
+    if (g_of_text[0] == '~' && home) {
+      snprintf(dir, sizeof dir, "%s%s", home, g_of_text + 1);
+    } else {
+      snprintf(dir, sizeof dir, "%s", g_of_text);
+    }
+    size_t dl = strlen(dir);
+    while (dl > 1 && dir[dl - 1] == '/') {
+      dir[--dl] = '\0';
+    }
+    rc = ctui_wm_vms_pool_new_xml(name, dir, xml, sizeof xml, err,
+                                  sizeof err);
+    for (int i = 0; rc == 0 && i < g_v.pool_count; i++) {
+      if (!strcmp(g_v.pools[i].name, name)) {
+        snprintf(err, sizeof err, "there's a pool called %s", name);
+        rc = -1;
+      }
+    }
+    rc = rc == 0 ? job_go("", name, CTUI_WM_VMS_POOL_CREATE, xml, NULL) : -1;
+  } else {
+    const CTUI_WM_VMS_POOL *p = vol_pool();
+    rc = p ? ctui_wm_vms_vol_new_xml(
+                 name, (unsigned long long)g_of_rows[OF_SIZE].value << 30,
+                 g_vol_formats[g_of_rows[OF_CHOICE].value], xml, sizeof xml,
+                 err, sizeof err)
+           : -1;
+    for (int i = 0; rc == 0 && i < g_vol_count; i++) {
+      if (!strcmp(g_vols[i].name, name)) {
+        snprintf(err, sizeof err, "there's a volume called %s", name);
+        rc = -1;
+      }
+    }
+    if (rc == 0) {
+      snprintf(g_vol_sel, sizeof g_vol_sel, "%s", name);
+      rc = job_go(p->uuid, p->name, CTUI_WM_VMS_VOL_CREATE, xml, name);
+    }
+  }
+  if (rc != 0) {
+    if (err[0]) {
+      snprintf(g_oform_err, sizeof g_oform_err, "%s", err);
+      status(1, "can't create it: %s", err);
+    }
+    return;
+  }
+  oform_close();
+  status(0, "creating %s\xe2\x80\xa6", name);
+}
+
+/* what a key or a click did to the form */
+static void oform_did(int what) {
+  int row = g_oform.focus;
+  if (what == CTUI_FORM_CHANGED) {
+    g_oform_err[0] = '\0';
+  } else if (what == CTUI_FORM_PRESSED) {
+    if (row == OF_CREATE) {
+      oform_create();
+    } else if (row == OF_CANCEL) {
+      oform_close();
+    } else {
+      ctui_form_focus(&g_oform, row + 1); /* Enter in an entry: the next */
+    }
+  }
+}
+
+static int oform_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  if (kp->type == CTUI_KEY_ESC) {
+    oform_close();
+    return 1;
+  }
+  oform_did(ctui_form_key(&g_oform, kp));
+  return 1;
+}
+
+/* the page's network or pool: its XML in $EDITOR */
+static void obj_edit(void) {
+  const char *uuid, *name;
+  int on, autostart;
+  if (obj_selected(&uuid, &name, &on, &autostart) != 0) {
+    return;
+  }
+  if (job_for(uuid)) {
+    status(1, "%s is busy: wait for it", name);
+    return;
+  }
+  int net = g_page == PAGE_NETS;
+  int i = net ? ctui_wm_vms_net_find(&g_v, uuid)
+              : ctui_wm_vms_pool_find(&g_v, uuid);
+  char *xml = i < 0 ? NULL
+              : net ? ctui_wm_vms_net_xml(&g_v, i)
+                    : ctui_wm_vms_pool_xml(&g_v, i);
+  if (!xml) {
+    status(1, "%s", g_v.error);
+    return;
+  }
+  edit_begin(net ? EDIT_NET : EDIT_POOL, uuid, name, xml);
+}
+
+static void obj_delete_ask(void) {
+  const char *uuid, *name;
+  int on, autostart;
+  if (obj_selected(&uuid, &name, &on, &autostart) != 0) {
+    return;
+  }
+  if (g_page == PAGE_NETS) {
+    snprintf(g_dlg_title, sizeof g_dlg_title, "Delete network %s?", name);
+    if (g_net_user_count) {
+      snprintf(g_dlg_text, sizeof g_dlg_text,
+               "%s %s on it and lose%s it; machines set up for it won't "
+               "start until they get another network.",
+               g_net_users, g_net_user_count == 1 ? "runs" : "run",
+               g_net_user_count == 1 ? "s" : "");
+    } else {
+      snprintf(g_dlg_text, sizeof g_dlg_text,
+               "It stops and is forgotten; machines set up for it won't "
+               "start until they get another network.");
+    }
+  } else {
+    const CTUI_WM_VMS_POOL *p = pool_selected();
+    snprintf(g_dlg_title, sizeof g_dlg_title, "Delete pool %s?", name);
+    snprintf(g_dlg_text, sizeof g_dlg_text,
+             "It stops and is forgotten. Its files stay%s%s, volumes and "
+             "all.",
+             p && p->info.path[0] ? " in " : "",
+             p && p->info.path[0] ? p->info.path : "");
+  }
+  g_dlg.buttons[0] = "Delete";
+  g_dlg.buttons[1] = "Cancel";
+  g_dlg.button_count = 2;
+  g_dlg.width = 0;
+  dialog_open(DLG_OBJ_DELETE, uuid, 1);
+}
+
+static void vol_delete_ask(void) {
+  const CTUI_WM_VMS_VOL *v = vol_selected();
+  const CTUI_WM_VMS_POOL *p = vol_pool();
+  if (!v || !p) {
+    return;
+  }
+  snprintf(g_dlg_title, sizeof g_dlg_title, "Delete volume %s?", v->name);
+  snprintf(g_dlg_text, sizeof g_dlg_text,
+           "Its data is gone for good: a machine using it loses that disk.");
+  snprintf(g_dlg_snap, sizeof g_dlg_snap, "%s", v->name);
+  g_dlg.buttons[0] = "Delete";
+  g_dlg.buttons[1] = "Cancel";
+  g_dlg.button_count = 2;
+  g_dlg.width = 0;
+  dialog_open(DLG_VOL_DELETE, p->uuid, 1);
+}
+
+/* the volumes view's keys */
+static int vol_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  uint32_t ch = kp->type == CTUI_KEY_CHAR ? kp->ch : 0;
+  if (kp->type == CTUI_KEY_ESC || kp->type == CTUI_KEY_LEFT) {
+    vols_close();
+    return 1;
+  }
+  if (ch == 'n') {
+    oform_open(OFORM_VOL);
+    return 1;
+  }
+  if (ch == 'D' || kp->type == CTUI_KEY_DELETE) {
+    vol_delete_ask();
+    return 1;
+  }
+  if (ch == 'r') {
+    vols_load();
+    status(0, "read again");
+    return 1;
+  }
+  int what = ctui_table_key(&g_vol_table, kp);
+  if (what == CTUI_TABLE_MOVED) {
+    CTUI_WM_VMS_VOL *v = vol_selected();
+    snprintf(g_vol_sel, sizeof g_vol_sel, "%s", v ? v->name : "");
+  }
+  return what != CTUI_TABLE_NONE;
 }
 
 /* --- a new machine (install.h) --- */
@@ -1310,8 +1762,15 @@ static void edit_run(void) {
     edit_clear();
     return;
   }
-  int i = ctui_wm_vms_find(&g_v, g_edit.uuid);
-  if (i < 0 || act_arg(&g_v.vms[i], CTUI_WM_VMS_DEFINE, xml, NULL) != 0) {
+  int i = g_edit.kind == EDIT_DOMAIN ? ctui_wm_vms_find(&g_v, g_edit.uuid) : 0;
+  rc = i < 0 ? -1
+       : g_edit.kind == EDIT_DOMAIN
+               ? act_arg(&g_v.vms[i], CTUI_WM_VMS_DEFINE, xml, NULL)
+               : job_go(g_edit.uuid, g_edit.name,
+                        g_edit.kind == EDIT_NET ? CTUI_WM_VMS_NET_DEFINE
+                                                : CTUI_WM_VMS_POOL_DEFINE,
+                        xml, NULL);
+  if (rc != 0) {
     status(1, "can't save %s's XML now: your changes are in %s", g_edit.name,
            g_edit.path);
     g_edit.path[0] = '\0'; /* kept for them */
@@ -1338,9 +1797,20 @@ static void edit_start(CTUI_WM_VM *vm) {
     status(1, "%s", g_v.error);
     return;
   }
+  edit_begin(EDIT_DOMAIN, vm->uuid, vm->name, xml);
+}
+
+/* xml (malloc'd, taken over) into a file of ours, then the editor on it */
+static void edit_begin(int kind, const char *uuid, const char *name,
+                       char *xml) {
+  if (g_edit.path[0]) {
+    status(1, "%s's XML is still being saved", g_edit.name);
+    free(xml);
+    return;
+  }
   const char *dir = getenv("XDG_RUNTIME_DIR");
   snprintf(g_edit.path, sizeof g_edit.path, "%s/ctui-vms-%s-XXXXXX.xml",
-           dir && dir[0] ? dir : "/tmp", vm->name);
+           dir && dir[0] ? dir : "/tmp", name);
   int fd = mkstemps(g_edit.path, 4); /* 0600: it can hold a password */
   size_t len = strlen(xml), off = 0;
   while (fd >= 0 && off < len) {
@@ -1362,9 +1832,10 @@ static void edit_start(CTUI_WM_VM *vm) {
     edit_clear();
     return;
   }
-  snprintf(g_edit.uuid, sizeof g_edit.uuid, "%s", vm->uuid);
-  snprintf(g_edit.name, sizeof g_edit.name, "%s", vm->name);
+  snprintf(g_edit.uuid, sizeof g_edit.uuid, "%s", uuid);
+  snprintf(g_edit.name, sizeof g_edit.name, "%s", name);
   g_edit.orig = xml;
+  g_edit.kind = kind;
   edit_run();
 }
 
@@ -1372,9 +1843,12 @@ static void edit_start(CTUI_WM_VM *vm) {
 static void edit_done(const CTUI_WM_VMS_JOB *j) {
   if (!j->err[0]) {
     int i = ctui_wm_vms_find(&g_v, j->uuid);
+    int n = ctui_wm_vms_net_find(&g_v, j->uuid);
+    int p = ctui_wm_vms_pool_find(&g_v, j->uuid);
+    int on = (i >= 0 && active(&g_v.vms[i])) || (n >= 0 && g_v.nets[n].active) ||
+             (p >= 0 && g_v.pools[p].active);
     status(0, "%s: XML saved%s", j->name,
-           i >= 0 && active(&g_v.vms[i]) ? " (in effect from its next start)"
-                                         : "");
+           on ? " (in effect from its next start)" : "");
     edit_clear();
     return;
   }
@@ -1435,7 +1909,8 @@ static void more_open(CTUI_WM_VM *vm) {
 }
 
 static void dialog_done(int pick) {
-  if (g_dlg_mode == DLG_OBJ_MENU || g_dlg_mode == DLG_OBJ_STOP) {
+  if (g_dlg_mode == DLG_OBJ_MENU || g_dlg_mode == DLG_OBJ_STOP ||
+      g_dlg_mode == DLG_OBJ_DELETE || g_dlg_mode == DLG_VOL_DELETE) {
     obj_dialog_done(pick);
     return;
   }
@@ -1656,11 +2131,19 @@ static void table_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                          self->w, st->dim_fg, st->bg);
     return;
   }
-  if (g_page == PAGE_VMS && g_view == VIEW_NEW) {
+  if ((g_page == PAGE_VMS && g_view == VIEW_NEW) ||
+      (g_page != PAGE_VMS && g_oview == OVIEW_FORM)) {
     ctui_form_render(self, comp);
     return;
   }
   ctui_table_render(self, comp);
+  if (g_page == PAGE_POOLS && g_oview == OVIEW_VOLS) {
+    if (!g_vol_count && self->h > 1) {
+      ctui_widget_puts_cut(self, comp, 1, 0, "no volumes: n makes one",
+                           self->w, st->dim_fg, st->bg);
+    }
+    return;
+  }
   if (g_page == PAGE_NETS || g_page == PAGE_POOLS) {
     if (!(g_page == PAGE_NETS ? g_v.net_count : g_v.pool_count) &&
         self->h > 1) {
@@ -1877,6 +2360,64 @@ static void pool_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
+/* the new network / pool / volume form's side: what comes of it */
+static void oform_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  int row = 0;
+  const CTUI_WM_VMS_POOL *p = vol_pool();
+  char title[160];
+  snprintf(title, sizeof title, "%s",
+           g_oform_kind == OFORM_NET    ? "A new network"
+           : g_oform_kind == OFORM_POOL ? "A new storage pool"
+                                        : "A new volume");
+  if (g_oform_kind == OFORM_VOL && p) {
+    snprintf(title, sizeof title, "A new volume in %s", p->name);
+  }
+  line(self, comp, &row, NULL, title, st->title_fg);
+  row++;
+  if (g_oform_err[0]) {
+    wrapped(self, comp, &row, g_oform_err, st->error_fg);
+    row++;
+  }
+  wrapped(self, comp, &row,
+          g_oform_kind == OFORM_NET
+              ? "The host gets the subnet's first address and hands the "
+                "rest out by DHCP. It starts at once and with the host; "
+                "machines get it as their network source. More: e edits "
+                "its XML once it's made."
+          : g_oform_kind == OFORM_POOL
+              ? "A folder of disk images (a \"dir\" pool), made if it "
+                "isn't there. It starts at once and with the host. Other "
+                "kinds (LVM, iSCSI, ...): virsh pool-define, or e on one "
+                "to edit its XML."
+              : "qcow2 grows as the machine writes to it (snapshots too); "
+                "raw takes its whole size at once and is a little faster.",
+          st->dim_fg);
+}
+
+/* a volume's details */
+static void vol_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  const CTUI_WM_VMS_POOL *p = vol_pool();
+  int row = 0;
+  char buf[320], a[16], b[16];
+  snprintf(buf, sizeof buf, "pool %s \xc2\xb7 %d volume%s", p ? p->name : "?",
+           g_vol_count, g_vol_count == 1 ? "" : "s");
+  line(self, comp, &row, NULL, buf, st->title_fg);
+  const CTUI_WM_VMS_VOL *v = vol_selected();
+  if (!v) {
+    return;
+  }
+  row++;
+  line(self, comp, &row, "Volume", v->name, 0);
+  line(self, comp, &row, "Format", v->format[0] ? v->format : "?", 0);
+  human((double)v->capacity, 1, a, sizeof a);
+  human((double)v->allocation, 1, b, sizeof b);
+  snprintf(buf, sizeof buf, "%s \xc2\xb7 %s used", a, b);
+  line(self, comp, &row, "Size", buf, 0);
+  line(self, comp, &row, "Path", v->path, 0);
+}
+
 /* what the form runs, instead of a machine's details */
 static void new_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
@@ -1899,6 +2440,14 @@ static void new_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 static void pv_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   if (self->w <= 0) {
+    return;
+  }
+  if (g_page != PAGE_VMS && g_oview == OVIEW_FORM) {
+    oform_render(self, comp);
+    return;
+  }
+  if (g_page == PAGE_POOLS && g_oview == OVIEW_VOLS) {
+    vol_render(self, comp);
     return;
   }
   if (g_page == PAGE_NETS) {
@@ -2041,12 +2590,22 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   const char *text = g_status;
   CTUI_WM_VM *vm = selected();
+  if (!text[0] && g_page != PAGE_VMS && g_oview == OVIEW_FORM) {
+    text = "\xe2\x86\x91\xe2\x86\x93 Tab move \xc2\xb7 \xe2\x86\x90\xe2\x86\x92 "
+           "change \xc2\xb7 Enter on Create \xc2\xb7 Esc cancel";
+  }
+  if (!text[0] && g_page == PAGE_POOLS && g_oview == OVIEW_VOLS) {
+    text = "n new volume \xc2\xb7 D delete \xc2\xb7 r read again \xc2\xb7 "
+           "Esc back \xc2\xb7 q quit";
+  }
   if (!text[0] && g_page != PAGE_VMS) {
     text = g_page == PAGE_NETS
-               ? "s start \xc2\xb7 S stop \xc2\xb7 a autostart \xc2\xb7 m menu "
-                 "\xc2\xb7 Tab page \xc2\xb7 q quit"
-               : "s start \xc2\xb7 S stop \xc2\xb7 a autostart \xc2\xb7 r "
-                 "refresh \xc2\xb7 m menu \xc2\xb7 Tab page \xc2\xb7 q quit";
+               ? "s start \xc2\xb7 S stop \xc2\xb7 a autostart \xc2\xb7 n new "
+                 "\xc2\xb7 e edit \xc2\xb7 D delete \xc2\xb7 m menu \xc2\xb7 "
+                 "Tab page \xc2\xb7 q quit"
+               : "s start \xc2\xb7 S stop \xc2\xb7 v volumes \xc2\xb7 a "
+                 "autostart \xc2\xb7 n new \xc2\xb7 e edit \xc2\xb7 D delete "
+                 "\xc2\xb7 r refresh \xc2\xb7 m menu \xc2\xb7 q quit";
   }
   if (!text[0] && g_view == VIEW_NEW) {
     text = "\xe2\x86\x91\xe2\x86\x93 Tab move \xc2\xb7 \xe2\x86\x90\xe2\x86\x92 "
@@ -2186,6 +2745,23 @@ static const char *pool_cell(void *ctx, int row, int col, char *scratch,
       return "";
     }
     human((double)(col == 4 ? p->capacity : p->available), 0, scratch, cap);
+    return scratch;
+  }
+  return "";
+}
+
+static const char *vol_cell(void *ctx, int row, int col, char *scratch,
+                            size_t cap) {
+  (void)ctx;
+  const CTUI_WM_VMS_VOL *v = &g_vols[row];
+  switch (col) {
+  case 0:
+    return v->name;
+  case 1:
+    return v->format;
+  case 2:
+  case 3:
+    human((double)(col == 2 ? v->capacity : v->allocation), 0, scratch, cap);
     return scratch;
   }
   return "";
@@ -2372,6 +2948,23 @@ static int obj_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     obj_menu_open();
     return 1;
   }
+  if (ch == 'n') {
+    oform_open(g_page == PAGE_NETS ? OFORM_NET : OFORM_POOL);
+    return 1;
+  }
+  if (have && ch == 'e') {
+    obj_edit();
+    return 1;
+  }
+  if (have && (ch == 'D' || kp->type == CTUI_KEY_DELETE)) {
+    obj_delete_ask();
+    return 1;
+  }
+  if (have && (ch == 'v' || kp->type == CTUI_KEY_RIGHT) &&
+      g_page == PAGE_POOLS) {
+    vols_open();
+    return 1;
+  }
   CTUI_TABLE *t = g_page == PAGE_NETS ? &g_net_table : &g_pool_table;
   int what = ctui_table_key(t, kp);
   if (what == CTUI_TABLE_MOVED) {
@@ -2431,6 +3024,9 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (g_page == PAGE_VMS && g_view == VIEW_NEW && g_v.conn) {
     return new_key(kp); /* q is a letter in a name here */
   }
+  if (g_page != PAGE_VMS && g_oview == OVIEW_FORM && g_v.conn) {
+    return oform_key(kp); /* the same for the small forms */
+  }
   if (kp->type == CTUI_KEY_CHAR && kp->ch == 'q') {
     ctui_app_quit();
     return 0;
@@ -2439,6 +3035,9 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       g_v.conn) {
     page_set(g_page + (kp->type == CTUI_KEY_TAB ? 1 : -1));
     return 1;
+  }
+  if (g_page == PAGE_POOLS && g_oview == OVIEW_VOLS && g_v.conn) {
+    return vol_key(kp);
   }
   if (g_page != PAGE_VMS && g_v.conn) {
     if (kp->type == CTUI_KEY_ESC) {
@@ -2490,6 +3089,21 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (g_page == PAGE_VMS && g_view == VIEW_NEW) {
     new_form_did(ctui_form_mouse(&g_form, &g_table_w_, m));
     return 1;
+  }
+  if (g_page != PAGE_VMS && g_oview == OVIEW_FORM) {
+    oform_did(ctui_form_mouse(&g_oform, &g_table_w_, m));
+    return 1;
+  }
+  if (g_page == PAGE_POOLS && g_oview == OVIEW_VOLS) {
+    int what = ctui_table_mouse(&g_vol_table, &g_table_w_, m);
+    CTUI_WM_VMS_VOL *v = vol_selected();
+    snprintf(g_vol_sel, sizeof g_vol_sel, "%s", v ? v->name : "");
+    if (what == CTUI_TABLE_SORT) {
+      g_vol_table.sort_col = -1;
+    } else if (what == CTUI_TABLE_MENU && v) {
+      vol_delete_ask();
+    }
+    return what != CTUI_TABLE_NONE;
   }
   if (g_page != PAGE_VMS) {
     CTUI_TABLE *t = g_page == PAGE_NETS ? &g_net_table : &g_pool_table;
@@ -2600,6 +3214,9 @@ int main(int argc, char **argv) {
   g_pool_table.ctx = &g_pool_table;
   g_pool_table.style = &g_sh.style;
   g_form.style = &g_sh.style;
+  g_oform.style = &g_sh.style;
+  g_vol_table.cell = vol_cell;
+  g_vol_table.style = &g_sh.style;
   g_dlg.style = &g_sh.style;
 
   g_header_w = ctui_widget_make(0, 0, 0, 0, NULL, header_render,

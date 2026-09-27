@@ -799,14 +799,149 @@ static void test_libvirt(void) {
   CTUI_TEST_ASSERT(done && strstr(j.err, "can't run"),
                    "cmd: not installed: said (%s)", j.err);
 
+  /* making networks, pools and volumes (the test driver keeps them in
+   * memory) */
+  char mk[2048], why[128];
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_new_xml("lab", "10.20.30.0/24", 1, mk,
+                                           sizeof mk, why, sizeof why) == 0 &&
+                       ctui_wm_vms_do(v.conn, "", CTUI_WM_VMS_NET_CREATE, mk,
+                                      err, sizeof err) == 0,
+                   "libvirt: a new network created (%s)", err);
+  ctui_wm_vms_refresh_nets(&v);
+  int lab = -1;
+  for (int i = 0; i < v.net_count; i++) {
+    lab = !strcmp(v.nets[i].info.name, "lab") ? i : lab;
+  }
+  CTUI_TEST_ASSERT(lab >= 0 && v.nets[lab].active && v.nets[lab].autostart,
+                   "libvirt: ... running, autostart on");
+  char *nx = lab >= 0 ? ctui_wm_vms_net_xml(&v, lab) : NULL;
+  CTUI_TEST_ASSERT(nx && strstr(nx, "10.20.30.1"), "libvirt: its XML read (%s)", nx ? nx : v.error);
+  char luuid[VIR_UUID_STRING_BUFLEN];
+  snprintf(luuid, sizeof luuid, "%s", lab >= 0 ? v.nets[lab].uuid : "");
+  if (nx) {
+    char *at = strstr(nx, "10.20.30.254");
+    if (at) {
+      memcpy(at, "10.20.30.200", 12);
+    }
+  }
+  CTUI_TEST_ASSERT(nx && ctui_wm_vms_do(v.conn, luuid, CTUI_WM_VMS_NET_DEFINE,
+                                        nx, err, sizeof err) == 0,
+                   "libvirt: an edited network XML saved (%s)", err);
+  free(nx);
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, luuid, CTUI_WM_VMS_NET_UNDEFINE, NULL,
+                                  err, sizeof err) == 0 &&
+                       ctui_wm_vms_refresh_nets(&v) == 0 &&
+                       ctui_wm_vms_net_find(&v, luuid) == -1,
+                   "libvirt: deleted: stopped and forgotten (%s)", err);
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, "", CTUI_WM_VMS_NET_CREATE, "", err,
+                                  sizeof err) == -1,
+                   "libvirt: create without XML refused");
+
+  CTUI_TEST_ASSERT(ctui_wm_vms_pool_new_xml("imgs", "/tmp/ctui-vms-test-pool",
+                                            mk, sizeof mk, why,
+                                            sizeof why) == 0 &&
+                       ctui_wm_vms_do(v.conn, "", CTUI_WM_VMS_POOL_CREATE, mk,
+                                      err, sizeof err) == 0,
+                   "libvirt: a new pool created (%s)", err);
+  ctui_wm_vms_refresh_pools(&v);
+  int imgs = -1;
+  for (int i = 0; i < v.pool_count; i++) {
+    imgs = !strcmp(v.pools[i].name, "imgs") ? i : imgs;
+  }
+  CTUI_TEST_ASSERT(imgs >= 0 && v.pools[imgs].active, "libvirt: ... running");
+  char iuuid[VIR_UUID_STRING_BUFLEN];
+  snprintf(iuuid, sizeof iuuid, "%s", imgs >= 0 ? v.pools[imgs].uuid : "");
+  CTUI_TEST_ASSERT(ctui_wm_vms_vol_new_xml("disk1.qcow2", 1ULL << 30, "qcow2",
+                                           mk, sizeof mk, why,
+                                           sizeof why) == 0 &&
+                       ctui_wm_vms_do(v.conn, iuuid, CTUI_WM_VMS_VOL_CREATE, mk,
+                                      err, sizeof err) == 0,
+                   "libvirt: a volume made in it (%s)", err);
+  CTUI_WM_VMS_VOL *vols = NULL;
+  int nv = imgs >= 0 ? ctui_wm_vms_volumes(&v, imgs, &vols) : -1;
+  int found = -1;
+  for (int i = 0; i < nv; i++) {
+    found = !strcmp(vols[i].name, "disk1.qcow2") ? i : found;
+  }
+  CTUI_TEST_ASSERT(found >= 0 && vols[found].capacity == 1ULL << 30 &&
+                       vols[found].path[0],
+                   "libvirt: listed with its size and path (%d volumes)", nv);
+  free(vols);
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, iuuid, CTUI_WM_VMS_VOL_DELETE,
+                                  "disk1.qcow2", err, sizeof err) == 0 &&
+                       ctui_wm_vms_volumes(&v, imgs, &vols) >= 0,
+                   "libvirt: the volume deleted (%s)", err);
+  free(vols);
+  CTUI_TEST_ASSERT(ctui_wm_vms_do(v.conn, iuuid, CTUI_WM_VMS_POOL_UNDEFINE, NULL,
+                                  err, sizeof err) == 0 &&
+                       ctui_wm_vms_refresh_pools(&v) == 0 &&
+                       ctui_wm_vms_pool_find(&v, iuuid) == -1,
+                   "libvirt: the pool deleted (%s)", err);
+
   ctui_wm_vms_close(&v);
   CTUI_TEST_ASSERT(!v.conn && !v.count, "libvirt: closed");
   ctui_wm_vms_event_free();
   ctui_app_free(&app);
 }
 
+/* the XML for new networks, pools and volumes */
+static void test_new_xml(void) {
+  char xml[2048], err[128];
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_new_xml("lab", "192.168.150.7/24", 1, xml,
+                                           sizeof xml, err, sizeof err) == 0 &&
+                       strstr(xml, "<name>lab</name>") &&
+                       strstr(xml, "<forward mode='nat'/>") &&
+                       strstr(xml, "address='192.168.150.1' "
+                                   "netmask='255.255.255.0'") &&
+                       strstr(xml, "start='192.168.150.2' end='192.168.150.254'"),
+                   "net: NAT, the subnet's first address for the host, DHCP "
+                   "for the rest (a host bit in the input ignored)");
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_new_xml("iso", "10.0.0.0/30", 0, xml,
+                                           sizeof xml, err, sizeof err) == 0 &&
+                       !strstr(xml, "<forward") &&
+                       strstr(xml, "netmask='255.255.255.252'") &&
+                       strstr(xml, "start='10.0.0.2' end='10.0.0.2'"),
+                   "net: isolated, the smallest subnet");
+  CTUI_TEST_ASSERT(ctui_wm_vms_net_new_xml("a b", "10.0.0.0/24", 1, xml,
+                                           sizeof xml, err, sizeof err) == -1 &&
+                       ctui_wm_vms_net_new_xml("ok", "10.0.0.0/31", 1, xml,
+                                               sizeof xml, err,
+                                               sizeof err) == -1 &&
+                       ctui_wm_vms_net_new_xml("ok", "300.0.0.0/24", 1, xml,
+                                               sizeof xml, err,
+                                               sizeof err) == -1 &&
+                       ctui_wm_vms_net_new_xml("<x>", "10.0.0.0/24", 1, xml,
+                                               sizeof xml, err,
+                                               sizeof err) == -1,
+                   "net: a blank in the name, /31, 300.x, markup: refused");
+  CTUI_TEST_ASSERT(ctui_wm_vms_pool_new_xml("imgs", "/srv/vm & co", xml,
+                                            sizeof xml, err, sizeof err) == 0 &&
+                       strstr(xml, "<pool type='dir'>") &&
+                       strstr(xml, "<path>/srv/vm &amp; co</path>"),
+                   "pool: a folder, escaped");
+  CTUI_TEST_ASSERT(ctui_wm_vms_pool_new_xml("imgs", "relative", xml, sizeof xml,
+                                            err, sizeof err) == -1,
+                   "pool: a relative folder refused");
+  CTUI_TEST_ASSERT(ctui_wm_vms_vol_new_xml("d.qcow2", 20ULL << 30, "qcow2", xml,
+                                           sizeof xml, err, sizeof err) == 0 &&
+                       strstr(xml, "<capacity unit='bytes'>21474836480<") &&
+                       strstr(xml, "<allocation unit='bytes'>0<") &&
+                       strstr(xml, "<format type='qcow2'/>") &&
+                       ctui_wm_vms_vol_new_xml("d.img", 1024, "raw", xml,
+                                               sizeof xml, err,
+                                               sizeof err) == 0 &&
+                       strstr(xml, "<allocation unit='bytes'>1024<"),
+                   "vol: qcow2 grows, raw is allocated");
+  CTUI_TEST_ASSERT(ctui_wm_vms_vol_new_xml("d", 0, "raw", xml, sizeof xml, err,
+                                           sizeof err) == -1 &&
+                       ctui_wm_vms_vol_new_xml("d", 1, "vmdk", xml, sizeof xml,
+                                               err, sizeof err) == -1,
+                   "vol: no size, another format: refused");
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
+  test_new_xml();
   test_sample();
   test_details();
   test_snapshots();
