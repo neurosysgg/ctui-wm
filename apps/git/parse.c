@@ -155,6 +155,92 @@ void ctui_wm_git_status_sum(const char *buf, size_t len,
   }
 }
 
+/* p (n bytes) past its first k space-separated fields: the rest */
+static const char *past_fields(const char *p, size_t n, int k) {
+  const char *end = p + n;
+  while (k-- > 0) {
+    const char *sp = memchr(p, ' ', end - p);
+    if (!sp) {
+      return NULL;
+    }
+    p = sp + 1;
+  }
+  return p;
+}
+
+static char *dup_n(const char *p, size_t n) {
+  char *s = malloc(n + 1);
+  if (s) {
+    memcpy(s, p, n);
+    s[n] = '\0';
+  }
+  return s;
+}
+
+int ctui_wm_git_status_parse(const char *buf, size_t len,
+                             CTUI_WM_GIT_SUMMARY *s, CTUI_WM_GIT_ENTRY **out) {
+  ctui_wm_git_status_sum(buf, len, s);
+  *out = NULL;
+  int count = 0, cap = 0;
+  const char *p = buf, *end = buf + len;
+  while (p < end) {
+    const char *z = memchr(p, '\0', end - p);
+    size_t n = z ? (size_t)(z - p) : (size_t)(end - p);
+    const char *next = p + n + 1;
+    CTUI_WM_GIT_ENTRY e = {0};
+    const char *path = NULL;
+    if (n > 4 && (p[0] == '1' || p[0] == '2') && p[1] == ' ') {
+      /* 1 XY sub mH mI mW hH hI path; 2 ... Xscore path, NUL, orig */
+      e.kind = p[0] == '1' ? CTUI_WM_GIT_ST_CHANGED : CTUI_WM_GIT_ST_RENAMED;
+      e.x = p[2];
+      e.y = p[3];
+      path = past_fields(p, n, p[0] == '1' ? 8 : 9);
+      if (p[0] == '2' && next < end) {
+        const char *z2 = memchr(next, '\0', end - next);
+        size_t on = z2 ? (size_t)(z2 - next) : (size_t)(end - next);
+        e.orig = dup_n(next, on);
+        next += on + 1;
+      }
+    } else if (n > 4 && p[0] == 'u' && p[1] == ' ') {
+      e.kind = CTUI_WM_GIT_ST_CONFLICT; /* u XY sub m1 m2 m3 mW h1 h2 h3 path */
+      e.x = p[2];
+      e.y = p[3];
+      path = past_fields(p, n, 10);
+    } else if (n > 2 && p[0] == '?' && p[1] == ' ') {
+      e.kind = CTUI_WM_GIT_ST_UNTRACKED;
+      e.x = e.y = '?';
+      path = p + 2;
+    }
+    if (path && path < p + n) {
+      e.path = dup_n(path, p + n - path);
+      if (count == cap) {
+        int nc = cap ? cap * 2 : 64;
+        CTUI_WM_GIT_ENTRY *ne = realloc(*out, nc * sizeof *ne);
+        if (!ne) {
+          free(e.path);
+          free(e.orig);
+          break;
+        }
+        *out = ne;
+        cap = nc;
+      }
+      (*out)[count++] = e;
+    } else {
+      free(e.orig);
+    }
+    p = next;
+  }
+  return count;
+}
+
+void ctui_wm_git_entries_free(CTUI_WM_GIT_ENTRY *e, int n) {
+  for (int i = 0; i < n; i++) {
+    free(e[i].path);
+    free(e[i].orig);
+  }
+  free(e);
+}
+
 /* --- a commit's view --- */
 
 static void line_add(CTUI_WM_GIT_VIEW *v, size_t start, int len, int kind) {
@@ -427,6 +513,73 @@ int ctui_wm_git_view_build(CTUI_WM_GIT_VIEW *v, const char *buf, size_t len) {
               "(the rest is cut: too big to show here)");
   }
   pairs(v);
+  return 0;
+}
+
+void ctui_wm_git_view_patch(CTUI_WM_GIT_VIEW *v, const char *buf,
+                            size_t len) {
+  ctui_wm_git_view_free(v);
+  ctui_wm_buf_add(&v->text, buf, len);
+  patch_scan(v, v->text.s ? v->text.s : "", len, 0);
+  pairs(v);
+}
+
+int ctui_wm_git_hunk_at(const CTUI_WM_GIT_VIEW *v, int line, int *from,
+                        int *to) {
+  if (line < 0 || line >= v->line_count) {
+    return -1;
+  }
+  int k = v->lines[line].kind;
+  if (k != CTUI_WM_GIT_L_HUNK && k != CTUI_WM_GIT_L_ADD &&
+      k != CTUI_WM_GIT_L_DEL && k != CTUI_WM_GIT_L_CTX &&
+      k != CTUI_WM_GIT_L_NOTE) {
+    return -1;
+  }
+  int f = line;
+  while (f >= 0 && v->lines[f].kind != CTUI_WM_GIT_L_HUNK) {
+    if (v->lines[f].kind == CTUI_WM_GIT_L_FILE) {
+      return -1; /* a binary file's note */
+    }
+    f--;
+  }
+  if (f < 0) {
+    return -1;
+  }
+  int t = f + 1;
+  while (t < v->line_count && v->lines[t].kind != CTUI_WM_GIT_L_HUNK &&
+         v->lines[t].kind != CTUI_WM_GIT_L_FILE) {
+    t++;
+  }
+  *from = f;
+  *to = t;
+  return 0;
+}
+
+int ctui_wm_git_hunk_patch(const CTUI_WM_GIT_VIEW *v, int line,
+                           CTUI_WM_BUF *out) {
+  int from, to;
+  if (ctui_wm_git_hunk_at(v, line, &from, &to) != 0) {
+    return -1;
+  }
+  int head = -1;
+  for (int i = 0; i < v->file_count && v->files[i].line < from; i++) {
+    head = v->files[i].line;
+  }
+  if (head < 0) {
+    return -1;
+  }
+  int first_hunk = head + 1;
+  while (first_hunk < from &&
+         v->lines[first_hunk].kind != CTUI_WM_GIT_L_HUNK) {
+    first_hunk++;
+  }
+  for (int pass = 0; pass < 2; pass++) {
+    int a = pass ? from : head, b = pass ? to : first_hunk;
+    for (int i = a; i < b; i++) {
+      ctui_wm_buf_add(out, v->text.s + v->lines[i].start, v->lines[i].len);
+      ctui_wm_buf_add(out, "\n", 1);
+    }
+  }
   return 0;
 }
 

@@ -53,6 +53,26 @@ typedef struct {
 void ctui_wm_git_status_sum(const char *buf, size_t len,
                             CTUI_WM_GIT_SUMMARY *s);
 
+/* one path of `git status --porcelain=v2 -z`: what the index has against
+ * HEAD (x) and the worktree against the index (y), git's letters ('.' =
+ * the same); '?' both for an untracked one, conflicts as git gives them */
+enum {
+  CTUI_WM_GIT_ST_CHANGED = 1,
+  CTUI_WM_GIT_ST_RENAMED, /* orig is where it came from */
+  CTUI_WM_GIT_ST_CONFLICT,
+  CTUI_WM_GIT_ST_UNTRACKED, /* a directory's path ends in '/' */
+};
+typedef struct {
+  int kind;
+  char x, y;
+  char *path, *orig; /* malloc'd; orig NULL unless renamed or copied */
+} CTUI_WM_GIT_ENTRY;
+/* the summary (as ctui_wm_git_status_sum) and the paths, in git's order,
+ * into *out (malloc'd; ctui_wm_git_entries_free()). The count. */
+int ctui_wm_git_status_parse(const char *buf, size_t len,
+                             CTUI_WM_GIT_SUMMARY *s, CTUI_WM_GIT_ENTRY **out);
+void ctui_wm_git_entries_free(CTUI_WM_GIT_ENTRY *e, int n);
+
 /* `git show` of one commit: this header (hashes, author, committer, ref
  * names, the message) ended by RS, then the patch */
 #define CTUI_WM_GIT_SHOW_FORMAT                                               \
@@ -99,6 +119,17 @@ typedef struct {
 /* git show's output into v's lines: 0, or -1 if the header isn't there */
 int ctui_wm_git_view_build(CTUI_WM_GIT_VIEW *v, const char *buf, size_t len);
 void ctui_wm_git_view_free(CTUI_WM_GIT_VIEW *v);
+/* a bare patch (git diff's) into v's lines and files */
+void ctui_wm_git_view_patch(CTUI_WM_GIT_VIEW *v, const char *buf, size_t len);
+
+/* the hunk line is in: its @@ line into *from, one past its last line into
+ * *to. 0, or -1 when line isn't in a hunk */
+int ctui_wm_git_hunk_at(const CTUI_WM_GIT_VIEW *v, int line, int *from,
+                        int *to);
+/* the patch `git apply` takes for the hunk line is in: its file's header
+ * (diff --git up to the first @@) and that hunk alone. 0, or -1 */
+int ctui_wm_git_hunk_patch(const CTUI_WM_GIT_VIEW *v, int line,
+                           CTUI_WM_BUF *out);
 
 /* the repos under dir, depth levels down (1 = dir's children), hidden
  * dirs and a repo's insides skipped; each path is added to *paths

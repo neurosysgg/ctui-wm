@@ -1760,8 +1760,20 @@ them; ctui-files' preview could later want the diff colours -> then a
   scroll); `y` copies through OSC 52 (kitty), not the hub. Tests: parsers on canned
   output, graph layouts, a scratch repo made by the test (`git init`
   in a tmpdir: log/status/refs end to end).
-- **b (staging)**: Status page, stage/unstage file + hunk, discard,
-  commit (entry + in-terminal), the inotify refresh.
+- **b (staging)** -- DONE session 70: Status page (sections Conflicts /
+  Staged / Unstaged / Untracked, the file's diff beside with a line
+  cursor), space = stage/unstage file or the cursor's hunk (`git apply
+  --cached [-R]` of a patch cut from the diff: its file header + that
+  hunk, via a temp file in $XDG_RUNTIME_DIR), `d` discard (confirm:
+  `restore --worktree`, `clean -fd`, `apply -R` for a hunk), `a`/`u`
+  all, `c` commit/amend with a one-line entry, `C`/`A` `git commit
+  [--amend]` via appshell_run_here (a failure waits for Enter). The
+  diff runs with `--no-ext-diff --no-textconv --no-relative`, forced
+  a/ b/ prefixes (git apply reads it back), `--literal-pathspecs`.
+  Refresh: inotify on the git dir (index, HEAD; `.lock`s skipped),
+  its `logs/` and the common dir's `refs/heads` (debounced 200 ms; a
+  ref move marks the log stale, read again when shown), plus focus-in
+  (worktree edits aren't in .git). Lines not yet (hunks only).
 - **c (refs)**: Branches page, stash, tags; the hub integration
   (ctui-files: "Open in ctui-git" on a repo dir; the launcher knows
   the desktop entry anyway), docs/git.md, bench one app open.
@@ -1893,9 +1905,8 @@ apps `ctui-files`, `ctui-settings` and `ctui-vms` (phase 12, see "Phase
 12: a full desktop in TUI"; the user installed and tried it all, session
 64). Session history below has the details per session.
 
-**Next** (session 69: ctui-git planned and step a built, uncommitted
-until the user has tried it): ctui-git steps b (Status: stage/unstage
-file + hunk, discard, commit) and c (Branches, stash, tags, ctui-files
+**Next** (session 70: ctui-git step b built, the user tries it after
+`make install`): ctui-git step c (Branches, stash, tags, ctui-files
 "Open in ctui-git", bench), see "ctui-git (the pile; planned session
 69)"; then ctui-audio. heaptrack's recording ended with the reboot
 (session 69) without the 81 MB mapping coming back (no `BIG` lines):
@@ -1949,6 +1960,18 @@ fine for now); ctui-sh gets split out of ctui-wm eventually.
   uncommitted in ~/Projects/ctui-mus (session 64).
 
 ### Session history (newest first)
+
+Session 70 (2026-09-27): launcher focus, object-file build, ctui-git b.
+- **Launcher tabs take the keyboard** (eca78fa): launcher_tab hands the
+  terminal zone the keyboard (zone_focus_later, 150 ms) like its menus.
+- **Build** (7930e95): objects in build/BUS/ with -MMD; full build +
+  tests 915 -> 50 CPU-s (67 -> 3.6 s at -j16), a touched .c 0.3 s.
+- **ctui-git step b** (see the step list): the Status page. Checked in a
+  pty on a scratch repo (rename, deletion, untracked, two hunks: one
+  staged alone, one discarded; commit; an outside `git reset` shows up;
+  the log reads again after a commit). Tests git_test 81. Note: in
+  Claude's shell GIT_EDITOR=true, so `A`/`C` "succeed" without an
+  editor there.
 
 Session 69 (2026-09-27): ctui-git planned, step a built.
 - **Plan** ("ctui-git (the pile; planned session 69)"): the `git`

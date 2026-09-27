@@ -1,9 +1,10 @@
 # ctui-git: git repos
 
-`ctui-git` browses your git repos in the terminal: the repos under your
-project dirs with their branch and changes, a repo's log as a commit
-graph, and a commit's files and patch. It works on your local repos only:
-it never fetches, pulls or pushes. Open it from the launcher (Meta, type
+`ctui-git` browses and stages your git repos in the terminal: the repos
+under your project dirs with their branch and changes, a repo's log as a
+commit graph, a commit's files and patch, and its status: staging files
+or single hunks, discarding, committing. It works on your local repos
+only: it never fetches, pulls or pushes. Open it from the launcher (Meta, type
 `git`), or run it in any terminal:
 
 ```sh
@@ -11,12 +12,14 @@ ctui-git            # the cwd's repo, if it's in one; else the Repos page
 ctui-git ~/src/foo  # that repo's log
 ```
 
-Two pages, Repos and Log: Tab (Shift+Tab back) or a click on the
-header's tabs switches between them.
+Three pages, Repos, Log and Status: Tab (Shift+Tab back) or a click on
+the header's tabs switches between them.
 
 Every read is a `git` command run in the background, with your own git
 config (aliases aside). They never take the index lock, so a `git`
-you run in the terminal next to it doesn't trip over it.
+you run in the terminal next to it doesn't trip over it. What changes
+the index or your files (staging, discarding, committing) is plain
+`git add`, `git apply`, `git commit` and so on, hooks included.
 
 ## Repos
 
@@ -84,6 +87,59 @@ parent. A patch over 16 MB is cut.
 | `]` `[` (`n` `p`) | the next / previous file's patch |
 | `y` | copy the hash |
 | Esc | back to the log |
+
+## Status
+
+What `git status` says, in sections: **Conflicts**, **Staged** (in the
+index, what the next commit gets), **Unstaged** (changed in your files,
+not staged), **Untracked** (new files git doesn't know yet). A file
+that's partly staged is in both Staged and Unstaged. The letter is git's:
+`M` changed, `A` added, `D` deleted, `R` renamed (`old → new`), `T` type
+changed, `?` untracked, `U` a conflict. Beside the list: the selected
+file's diff, as staged (for Staged) or as not.
+
+It follows the repo: a `git` run elsewhere (staging, committing,
+switching branches) shows up at once, and a change to your files when
+you come back to the window (it reads the status again when the
+terminal gets the focus), or with `r`.
+
+On the list:
+
+| Key | Does |
+|---|---|
+| ↑ ↓, PgUp PgDn, Home End, the wheel | move (a click selects) |
+| Space | stage the file, or unstage it in Staged; on a conflict: mark it resolved (`git add`) |
+| Enter, → | into the diff (below), on its first hunk |
+| `d` | discard the file's unstaged changes (`git restore`), or delete an untracked file (`git clean`); asks first |
+| `a` | stage everything (`git add -A`) |
+| `u` | unstage everything (`git reset`) |
+| `c` | commit (below) |
+| `C` | `git commit` here, in your editor (hooks and all); `A` the same with `--amend` |
+| `r` | read the status again |
+
+In the diff, a cursor line; the hunk it's in is marked by a bar on the
+left:
+
+| Key | Does |
+|---|---|
+| ↑ ↓, PgUp PgDn, Home End | move the cursor (a click puts it there) |
+| `]` `[` (`n` `p`) | the next / previous hunk |
+| Space | stage the hunk (`git apply --cached`), or unstage it in Staged |
+| `d` | discard the hunk from your file (asks first) |
+| ← → | scroll sideways |
+| Esc | back to the list |
+
+An untracked file is staged whole (Space in its diff too); so is a
+binary one.
+
+**Committing**: `c` asks for a one-line message. Commit makes the commit
+from what's staged; Amend replaces the last commit with what's staged
+now, with this message, or the old one when the line is empty. For a
+longer message, `C` opens your editor. If `git commit` fails (a hook
+said no, nothing staged, ...) its first line shows in the status bar;
+from `C`, git's own words stay on screen until Enter.
+
+Discarding can't be undone: what wasn't staged or committed is gone.
 
 ## Everywhere
 

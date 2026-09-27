@@ -200,6 +200,78 @@ static void test_status(void) {
   ctui_wm_git_status_sum(none, sizeof none - 1, &s);
   CTUI_TEST_ASSERT(!s.upstream && !s.staged && !s.untracked,
                    "status: a new repo, no upstream");
+
+  CTUI_WM_GIT_ENTRY *e;
+  int n = ctui_wm_git_status_parse(buf, sizeof buf - 1, &s, &e);
+  CTUI_TEST_ASSERT(n == 5 && s.staged == 2 && s.conflicts == 1,
+                   "status entries: 5 paths (the ignored one left out: %d), "
+                   "the summary too",
+                   n);
+  if (n == 5) {
+    CTUI_TEST_ASSERT(e[0].kind == CTUI_WM_GIT_ST_CHANGED && e[0].x == 'M' &&
+                         e[0].y == '.' && !strcmp(e[0].path, "staged.c") &&
+                         !e[0].orig,
+                     "status entries: a staged change");
+    CTUI_TEST_ASSERT(e[2].kind == CTUI_WM_GIT_ST_RENAMED && e[2].x == 'R' &&
+                         !strcmp(e[2].path, "new.c") &&
+                         e[2].orig && !strcmp(e[2].orig, "old.c"),
+                     "status entries: a rename, both paths");
+    CTUI_TEST_ASSERT(e[3].kind == CTUI_WM_GIT_ST_CONFLICT &&
+                         !strcmp(e[3].path, "both.c") &&
+                         e[4].kind == CTUI_WM_GIT_ST_UNTRACKED &&
+                         e[4].x == '?' && !strcmp(e[4].path, "new.txt"),
+                     "status entries: a conflict, an untracked file");
+  }
+  ctui_wm_git_entries_free(e, n);
+  const char spaced[] = "1 .M N... 100644 100644 100644 a b a dir/with space.c\0"
+                        "? odd name \n.txt\0";
+  n = ctui_wm_git_status_parse(spaced, sizeof spaced - 1, &s, &e);
+  CTUI_TEST_ASSERT(n == 2 && !strcmp(e[0].path, "a dir/with space.c") &&
+                       !strcmp(e[1].path, "odd name \n.txt"),
+                   "status entries: spaces and a newline in a path");
+  ctui_wm_git_entries_free(e, n);
+}
+
+static void test_hunks(void) {
+  const char patch[] = "diff --git a/f b/f\n"
+                       "index 1..2 100644\n"
+                       "--- a/f\n"
+                       "+++ b/f\n"
+                       "@@ -1,3 +1,3 @@\n"
+                       " 1\n"
+                       "-2\n"
+                       "+two\n"
+                       "@@ -9,2 +9,2 @@\n"
+                       " 9\n"
+                       "-10\n"
+                       "+ten\n"
+                       "\\ No newline at end of file\n"
+                       "diff --git a/g b/g\n"
+                       "Binary files a/g and b/g differ\n";
+  CTUI_WM_GIT_VIEW v = {0};
+  ctui_wm_git_view_patch(&v, patch, sizeof patch - 1);
+  CTUI_TEST_ASSERT(v.file_count == 2 && v.line_count == 15 &&
+                       v.files[1].status == 'B' && v.files[0].adds == 2,
+                   "hunks: a bare patch into a view (%d files, %d lines)",
+                   v.file_count, v.line_count);
+  int f, t;
+  CTUI_TEST_ASSERT(ctui_wm_git_hunk_at(&v, 6, &f, &t) == 0 && f == 4 && t == 8,
+                   "hunks: line 6 is in the first hunk, 4..8");
+  CTUI_TEST_ASSERT(ctui_wm_git_hunk_at(&v, 12, &f, &t) == 0 && f == 8 &&
+                       t == 13,
+                   "hunks: the \"no newline\" note belongs to its hunk");
+  CTUI_TEST_ASSERT(ctui_wm_git_hunk_at(&v, 2, &f, &t) == -1 &&
+                       ctui_wm_git_hunk_at(&v, 14, &f, &t) == -1,
+                   "hunks: a file's header and a binary note are in none");
+  CTUI_WM_BUF out = {0};
+  CTUI_TEST_ASSERT(ctui_wm_git_hunk_patch(&v, 10, &out) == 0 && out.s &&
+                       !strcmp(out.s, "diff --git a/f b/f\nindex 1..2 100644\n"
+                                      "--- a/f\n+++ b/f\n@@ -9,2 +9,2 @@\n"
+                                      " 9\n-10\n+ten\n"
+                                      "\\ No newline at end of file\n"),
+                   "hunks: the second hunk's patch, its file's header first");
+  free(out.s);
+  ctui_wm_git_view_free(&v);
 }
 
 static int line_is(const CTUI_WM_GIT_VIEW *v, int i, const char *s) {
@@ -508,6 +580,42 @@ static void test_repo(void) {
                    "repo: a killed job is reaped, its fds closed");
   ctui_wm_git_clear(&j);
 
+  /* staging one hunk of two, the way the status page does */
+  sh("cd %s && seq 1 30 > h && git add h && "
+     "git -c user.name=T -c user.email=t@t commit -q -m h && "
+     "sed -i 's/^3$/three/; s/^25$/xxv/' h",
+     repo);
+  const char *diff[] = {"diff", "--no-ext-diff", "--no-textconv",
+                        "--src-prefix=a/", "--dst-prefix=b/", "--", "h", NULL};
+  out = (CTUI_WM_BUF){0};
+  ctui_wm_git_run(repo, diff, &out);
+  ctui_wm_git_view_patch(&v, out.s ? out.s : "", out.len);
+  free(out.s);
+  int second = -1;
+  for (int i = v.line_count - 1; i >= 0 && second < 0; i--) {
+    second = v.lines[i].kind == CTUI_WM_GIT_L_HUNK ? i + 1 : -1;
+  }
+  CTUI_WM_BUF hp = {0};
+  int made = ctui_wm_git_hunk_patch(&v, second, &hp);
+  char pf[600];
+  snprintf(pf, sizeof pf, "%s/hunk.patch", g_dir);
+  FILE *fp = fopen(pf, "w");
+  if (fp) {
+    fwrite(hp.s, 1, hp.len, fp);
+    fclose(fp);
+  }
+  free(hp.s);
+  ctui_wm_git_view_free(&v);
+  const char *apply[] = {"apply", "--cached", pf, NULL};
+  int applied = ctui_wm_git_run(repo, apply, &(CTUI_WM_BUF){0});
+  const char *cached[] = {"diff", "--cached", "-U0", "--", "h", NULL};
+  out = (CTUI_WM_BUF){0};
+  ctui_wm_git_run(repo, cached, &out);
+  CTUI_TEST_ASSERT(made == 0 && applied == 0 && out.s &&
+                       strstr(out.s, "+xxv") && !strstr(out.s, "+three"),
+                   "repo: one hunk of two staged through git apply --cached");
+  free(out.s);
+
   CTUI_WM_BUF top = {0};
   const char *rp[] = {"rev-parse", "--show-toplevel", NULL};
   char sub[600];
@@ -529,6 +637,7 @@ int main(void) {
   test_log_parse();
   test_refs();
   test_status();
+  test_hunks();
   test_view();
   test_age();
   test_config();
