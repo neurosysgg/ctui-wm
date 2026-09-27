@@ -255,8 +255,7 @@ static int exited_by(CTUI_WM_PROC *p, long deadline) {
     } else {
       /* no pidfd (a seccomp'd sandbox): peek every 10 ms */
       siginfo_t si = {0};
-      if (waitid(P_PID, (id_t)p->pid, &si, WEXITED | WNOHANG | WNOWAIT) !=
-              0 ||
+      if (waitid(P_PID, (id_t)p->pid, &si, WEXITED | WNOHANG | WNOWAIT) != 0 ||
           si.si_pid != 0) {
         return 1;
       }

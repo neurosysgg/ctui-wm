@@ -42,11 +42,11 @@ typedef struct {
   const char *const *argv; /* execvp()'d; NULL: fn runs instead */
   int (*fn)(void *arg);    /* in the fork; _exit()s with what it returns */
   void *arg;
-  const char *cwd;         /* NULL: ours; "~": $HOME (else /) */
-  const char *const *env;  /* NULL-terminated: "K=V" sets, "K" unsets */
+  const char *cwd;        /* NULL: ours; "~": $HOME (else /) */
+  const char *const *env; /* NULL-terminated: "K=V" sets, "K" unsets */
   CTUI_WM_SPAWN_IO in, out, err;
-  int pass_fd;             /* > 2: becomes its fd 3; 0: none */
-  unsigned flags;          /* CTUI_WM_SPAWN_* */
+  int pass_fd;    /* > 2: becomes its fd 3; 0: none */
+  unsigned flags; /* CTUI_WM_SPAWN_* */
 } CTUI_WM_SPAWN;
 
 typedef struct {

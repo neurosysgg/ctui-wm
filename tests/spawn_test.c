@@ -124,9 +124,8 @@ static void test_stdio(void) {
 
 static void test_failures(void) {
   CTUI_WM_PROC p = {.out = 5};
-  CTUI_WM_SPAWN s = {
-      .argv = (const char *[]){"ctui-wm-no-such-program", NULL},
-      .out = CTUI_WM_SPAWN_PIPE};
+  CTUI_WM_SPAWN s = {.argv = (const char *[]){"ctui-wm-no-such-program", NULL},
+                     .out = CTUI_WM_SPAWN_PIPE};
   errno = 0;
   CTUI_TEST_ASSERT(ctui_wm_spawn(&s, &p) == -1 && errno == ENOENT &&
                        p.pid == 0 && p.out == -1 && p.pidfd == -1,
@@ -147,8 +146,7 @@ static void test_failures(void) {
                        ctui_wm_spawn_run((const char *[]){"false", NULL}, -1) ==
                            1,
                    "spawn_run: the exit status");
-  CTUI_TEST_ASSERT(ctui_wm_spawn_wait(&p, -1) == -1,
-                   "waiting for nothing: -1");
+  CTUI_TEST_ASSERT(ctui_wm_spawn_wait(&p, -1) == -1, "waiting for nothing: -1");
 }
 
 static void test_cwd_env(void) {
@@ -167,8 +165,7 @@ static void test_cwd_env(void) {
   CTUI_TEST_ASSERT(strcmp(buf, want) == 0, "cwd ~: $HOME (%s)", buf);
   setenv("HOME", "/nonexistent/ctui-wm", 1);
   output(&s, buf, sizeof buf, &rc);
-  CTUI_TEST_ASSERT(strcmp(buf, "/\n") == 0, "a $HOME that's gone: / (%s)",
-                   buf);
+  CTUI_TEST_ASSERT(strcmp(buf, "/\n") == 0, "a $HOME that's gone: / (%s)", buf);
 
   s = (CTUI_WM_SPAWN){
       .argv = (const char *[]){"sh", "-c", "echo \"$CTUI_WM_T-${HOME-none}\"",
@@ -203,9 +200,9 @@ static void test_inherited(void) {
     return;
   }
   CTUI_WM_SPAWN s = {
-      .argv = (const char *[]){"sh", "-c",
-                               "echo passed >&3; test ! -e /proc/self/fd/50",
-                               NULL},
+      .argv =
+          (const char *[]){"sh", "-c",
+                           "echo passed >&3; test ! -e /proc/self/fd/50", NULL},
       .pass_fd = p[1]};
   CTUI_WM_PROC proc;
   ctui_wm_spawn(&s, &proc);
@@ -225,19 +222,18 @@ static void test_inherited(void) {
   sigprocmask(SIG_BLOCK, &block, &old);
   void (*pipe_was)(int) = signal(SIGPIPE, SIG_IGN);
   void (*chld_was)(int) = signal(SIGCHLD, SIG_IGN);
-  s = (CTUI_WM_SPAWN){.argv = (const char *[]){"cat", "/proc/self/status",
-                                               NULL}};
+  s = (CTUI_WM_SPAWN){.argv =
+                          (const char *[]){"cat", "/proc/self/status", NULL}};
   output(&s, buf, sizeof buf, &rc);
   signal(SIGCHLD, chld_was);
   signal(SIGPIPE, pipe_was);
   sigprocmask(SIG_SETMASK, &old, NULL);
-  CTUI_TEST_ASSERT(strncmp(status_field(buf, "SigBlk:"), "0000000000000000",
-                           16) == 0,
-                   "an empty signal mask (%.16s)", status_field(buf, "SigBlk:"));
-  CTUI_TEST_ASSERT(strncmp(status_field(buf, "SigIgn:"), "0000000000000000",
-                           16) == 0,
-                   "nothing ignored after the exec (%.16s)",
-                   status_field(buf, "SigIgn:"));
+  CTUI_TEST_ASSERT(
+      strncmp(status_field(buf, "SigBlk:"), "0000000000000000", 16) == 0,
+      "an empty signal mask (%.16s)", status_field(buf, "SigBlk:"));
+  CTUI_TEST_ASSERT(
+      strncmp(status_field(buf, "SigIgn:"), "0000000000000000", 16) == 0,
+      "nothing ignored after the exec (%.16s)", status_field(buf, "SigIgn:"));
   close(50);
 }
 
