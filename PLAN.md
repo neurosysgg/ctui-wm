@@ -1971,6 +1971,13 @@ the new tools/vptr (a virtual-pointer drag) in a headless sway, then a
 nested river with a terminal-zone panel + a normal window: both
 directions copy. CTUI_FILES_DEBUG=1 logs the OSC 72 traffic. Tests
 1960/0. Needs `make install`.
+Session 64, part 3 (2f33195): ctui-files `:` Go to (zsh via the
+launcher's zcomp + candidates; zsh flags ~user as "S=/", not d),
+focus feedback (one bright bar: the focused pane's; unfocused = black bg
++ focus-colour text -- the user's theme maps blue and cyan alike, black
+= background, so an unfocused selection is subtle), tabs (ctrl+t/w,
+[ ], alt+N; relayout() on a tab row change: ctui lays out on resize
+only). Tests 1965/0.
 A quick headless bench (not logged): no kitten column anywhere; widgets
 x1 68.8 MB total (the last logged headless run, 2026-09-25: 129.5 =
 kitty 107.5 + kitten 19.7; the kitty's own drop since is likely the
