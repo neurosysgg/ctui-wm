@@ -50,7 +50,7 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 /* a tab split into panes: a header, an entry per pane, a mark; folded, the
  * header alone (the mux itself is the fixture's, left as it was) */
 static void test_panes(CTUI_WM_MUX *mux) {
-  char err[256];
+  char err[256] = "";
   CTUI_WM_JSON *vars = ctui_wm_json_parse(
       "[{\"tabs\": [{\"id\": 1, \"is_active\": true, \"windows\": ["
       " {\"id\": 1, \"title\": \"s\", \"user_vars\": {\"ctui_wm\": "
@@ -165,7 +165,7 @@ static void test_arrange_plan(void) {
 
 /* a tab's split tree from `ls`: pairs name window groups, not windows */
 static void test_split_of(void) {
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *tab = ctui_wm_json_parse(
       "{\"groups\": [{\"id\": 1, \"windows\": [1]},"
       " {\"id\": 9, \"windows\": [2]}, {\"id\": 4, \"windows\": [3]}],"
@@ -465,7 +465,7 @@ static void test_groups(void) {
 int main(void) {
   ctui_log_init(E_ALL);
 
-  char err[256];
+  char err[256] = "";
   CTUI_WM_MUX mux;
   CTUI_TEST_ASSERT(
       ctui_wm_mux_from_ls(&mux, ctui_wm_json_parse(LS, err, sizeof err)) == 0,

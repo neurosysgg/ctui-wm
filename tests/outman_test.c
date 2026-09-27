@@ -32,7 +32,7 @@ static int parse(const char *json, CTUI_WM_OUTPUT_CFG *out, char *err,
 
 static void test_parse(void) {
   CTUI_WM_OUTPUT_CFG c;
-  char err[256];
+  char err[256] = "";
   CTUI_TEST_ASSERT(parse("{ \"mode\": \"2560x1440@120\", \"x\": 0, \"y\": 50, "
                          "\"scale\": 1.5, \"transform\": \"flipped-90\", "
                          "\"adaptive_sync\": true }",

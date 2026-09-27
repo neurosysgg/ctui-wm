@@ -1431,6 +1431,12 @@ static void paste(void) {
             c.paths, c.count, g_dir.path);
 }
 
+/* the buttons' end: a pointer, whatever the libc's NULL is (glibc,
+ * musl); `sentinel` has the compiler check every call ends with it */
+#define DLG_END ((const char *)NULL)
+static void dialog_open(int mode, const char *title, CTUI_ENTRY *entry,
+                        int focus, ...) __attribute__((sentinel));
+
 /* opens the dialog; buttons NULL-terminated, focus the one Enter picks */
 static void dialog_open(int mode, const char *title, CTUI_ENTRY *entry,
                         int focus, ...) {
@@ -1457,7 +1463,7 @@ static void mkdir_ask(void) {
   g_dlg_text[0] = '\0';
   g_name_entry.placeholder = "name";
   dialog_open(DLG_MKDIR, "New folder", &g_name_entry, 0, "Create", "Cancel",
-              NULL);
+              DLG_END);
 }
 
 static void rename_ask(void) {
@@ -1474,7 +1480,7 @@ static void rename_ask(void) {
   }
   g_dlg_text[0] = '\0';
   dialog_open(DLG_RENAME, "Rename", &g_name_entry, 0, "Rename", "Cancel",
-              NULL);
+              DLG_END);
 }
 
 static void delete_ask(void) {
@@ -1486,7 +1492,7 @@ static void delete_ask(void) {
     snprintf(g_dlg_text, sizeof g_dlg_text,
              "%s will be gone for good, not in the trash.", what);
     dialog_open(DLG_DELETE, "Delete for good?", NULL, 1, "Delete", "Cancel",
-                NULL);
+                DLG_END);
   }
   paths_free(paths, n);
 }
@@ -1541,7 +1547,7 @@ static void empty_ask(void) {
            "%d item%s will be gone for good.", g_dir.all_count,
            g_dir.all_count == 1 ? "" : "s");
   dialog_open(DLG_EMPTY, "Empty the trash?", NULL, 1, "Empty", "Cancel",
-              NULL);
+              DLG_END);
 }
 
 /* --- the job --- */
@@ -1573,7 +1579,7 @@ static void progress_text(void) {
 }
 
 static void progress_show(void) {
-  dialog_open(DLG_PROGRESS, job_verb(g_job.kind, 0), NULL, 0, "Cancel", NULL);
+  dialog_open(DLG_PROGRESS, job_verb(g_job.kind, 0), NULL, 0, "Cancel", DLG_END);
   progress_text();
 }
 
@@ -1584,11 +1590,11 @@ static void conflict_show(void) {
            g_job.conflict_mixed ? " (a folder against a file)" : "");
   if (g_job.conflict_mixed) {
     dialog_open(DLG_CONFLICT, "Already there", NULL, 2, "Skip", "Skip all",
-                "Keep both", "Cancel", NULL);
+                "Keep both", "Cancel", DLG_END);
   } else {
     dialog_open(DLG_CONFLICT, "Already there", NULL, 0, "Replace",
                 "Replace all", "Skip", "Skip all", "Keep both", "Cancel",
-                NULL);
+                DLG_END);
   }
 }
 
@@ -1890,7 +1896,7 @@ static void choose_accept(void) {
                "\xe2\x80\x9c%s\xe2\x80\x9d is already there. Replace it?",
                g_save_name);
       dialog_open(DLG_REPLACE, "Replace?", NULL, 1, "Replace", "Cancel",
-                  NULL);
+                  DLG_END);
       return;
     }
     char *one[] = {path};

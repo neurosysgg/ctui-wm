@@ -21,7 +21,7 @@ static CTUI_WM_CONFIG *load(const char *json) {
   FILE *f = fdopen(fd, "w");
   fputs(json, f);
   fclose(f);
-  char err[512];
+  char err[512] = "";
   CTUI_WM_CONFIG *cfg = ctui_wm_config_load(path, err, sizeof err);
   if (!cfg) {
     printf("config: %s\n", err);

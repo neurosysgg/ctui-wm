@@ -79,7 +79,7 @@ static void count_change(CTUI_WM_VOLUME *v, void *userdata) {
 static void load(const CTUI_WM_VOLUME *v, CTUI_WM_VOLVIEW *vv) {
   CTUI_WM_BUF b = {0};
   ctui_wm_volume_json(v, &b);
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "volume JSON parses and is one line");

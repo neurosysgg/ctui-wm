@@ -53,7 +53,7 @@ static CTUI_WM_CONFIG *load(const char *json, char *err, size_t cap) {
 }
 
 static void test_config(void) {
-  char err[512];
+  char err[512] = "";
   CTUI_WM_CONFIG *cfg = load("{\"screens\": {}}", err, sizeof err);
   CTUI_TEST_ASSERT(cfg && !cfg->idle.enabled, "absent: off");
   ctui_wm_config_free(cfg);

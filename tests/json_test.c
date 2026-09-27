@@ -21,7 +21,7 @@ static void test_round_trip(void) {
       " \"on\": true, \"off\": false, \"none\": null},"
       " \"tab\\there \\\"quoted\\\" \\u00e9 \\ud83d\\ude00\", [], {}],"
       " \"big\": 12345678901234,}";
-  char err[256];
+  char err[256] = "";
   CTUI_WM_JSON *a = ctui_wm_json_parse(text, err, sizeof err);
   CTUI_TEST_ASSERT(a != NULL, "the test JSON parses");
   CTUI_WM_BUF b = {0};
@@ -52,7 +52,7 @@ static void test_numbers(void) {
                               "+1",    "1e",    "1e+",       "0x1F", "-0x1F",
                               "inf",   "-inf",  "-Infinity", "nan",  "-nan",
                               "1e999", "-1e999"};
-  char err[256];
+  char err[256] = "";
   for (size_t i = 0; i < sizeof good / sizeof *good; i++) {
     CTUI_WM_JSON *v = ctui_wm_json_parse(good[i], err, sizeof err);
     CTUI_TEST_ASSERT(v && v->type == CTUI_WM_JSON_NUMBER &&
@@ -103,7 +103,7 @@ static void test_numbers(void) {
 
 /* REVIEW.md's parser notes */
 static void test_notes(void) {
-  char err[256];
+  char err[256] = "";
   CTUI_WM_JSON *v = ctui_wm_json_parse("\"a\\u0000b\"", err, sizeof err);
   CTUI_TEST_ASSERT(v && strcmp(v->string, "a\xef\xbf\xbd" "b") == 0,
                    "\\u0000 becomes U+FFFD, not a string cut short");

@@ -2024,9 +2024,52 @@ Session 72 (2026-09-27): static analysis, sanitizers.
   restated. Tests 2137/0 (plain and SAN).
 - Open: ctui's own sources have findings too (clang/gcc analyzers:
   deflate.c, gfx.c, ...) -- ctui work, linted in ../ctui if ever; not
-  triaged. Other tools worth a look later: cppcheck (not installed),
-  fuzzing the parsers (JSON, jsonedit, .desktop/ini, git output,
-  deflate) with libFuzzer + the SAN flags.
+  triaged.
+- **cppcheck** (pt3; installed by the user) in `make lint`: 606 raw
+  findings, ~560 of them the unchecked-allocation policy and NULL-ended
+  variadic lists (CPPCHECK_QUIET); the other 29 read through, all false
+  positives (out-parameters, arrays filled to n, checked bounds),
+  baselined with reasons. Its varFuncNullUB was still worth a change:
+  NULL as a variadic end marker is only a pointer because glibc and musl
+  both define it ((void*)0) -- ctui-files' and ctui-settings'
+  dialog_open lists now end with DLG_END ((const char *)NULL) under
+  __attribute__((sentinel)) (21 calls; the compiler checks each).
+- **valgrind** (`make test-valgrind`, ~30 s, 4 at a time): memcheck on
+  the plain build, for the uninitialised reads ASan can't see. Needs
+  glibc's symbols from debuginfod (Arch strips it; the target reads
+  /etc/debuginfod/*.urls). Found: tests printing an unfilled err buffer
+  in passing assertions' messages (every test's `char err[N]` now starts
+  ""); nothing in the code. vms_test's jobs/commands (fork without
+  exec into libvirt, a 5 s poll; a failed exec valgrind reports itself)
+  skip under it (CTUI_WM_TEST_VALGRIND).
+- **include-what-you-use**: not adopted. It wants ctui.h (the umbrella,
+  ctui's convention) split into core headers and bus.h (the
+  systemd/basu seam) replaced by sd-bus's own headers, and its "unused"
+  system headers are judged by glibc's layout -- removing them on its
+  word risks the musl build.
+- **Fuzzing, round 2**: 3 min each (8 jobs), no new crashes; corpora
+  161-1359 inputs, 218-1348 edges.
+- **Fuzzing** (pt2): tools/fuzz/NAME.c libFuzzer harnesses (`make FUZZ=1
+  fuzz-NAME`: clang, ASan+UBSan, build/BUS-OPT-fuzz/, a flavour guard of
+  its own) over every parser of outside input: json (+ config), jsonedit,
+  desktop (.desktop, Exec argv, INI), git (log/status/refs/show), files
+  (clipboard, base64, URLs, chooser filters), vmsxml, text (art, tab-group
+  var, palette, river keys, window memory, timedatectl, wpctl, ddcutil,
+  escapes). Properties beyond "no crash": JSON written once is stable,
+  jsonedit's results parse, ini_set reads back, our clipboard URI list
+  reads back the same paths, the tab-group var round-trips.
+  tools/fuzz.py runs them (seeds from real inputs: this repo's git
+  output, /usr/share/applications, virsh test:///, config.example.json;
+  corpus/crashes under build/fuzz/), --triage groups crashes by kind and
+  frame, --repro replays one. First minute each found: the clipboard's
+  URI writer cut a path at a fixed PATH_MAX*3 buffer (now straight into
+  the sized output), jsonedit's number() cast doubles past long long
+  (UB; range check first), art's SGR numbers overflowed int (capped);
+  regression tests for all three (the UB ones fail under SAN=1 only;
+  SAN now adds float-cast-overflow, which gcc's "undefined" leaves out).
+  Harness mistakes fixed on the way: the JSON round trip can't compare
+  trees (invalid UTF-8 comes back as U+FFFD), apps_parse sets
+  id/path after.
 
 Session 71 (2026-09-27): ctui-audio's waveform decision, -O2 build.
 - **ctui-audio live waveform** (the user's upfront decision): while

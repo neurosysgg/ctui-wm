@@ -691,7 +691,7 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
                    "(a NoDisplay app isn't offered by itself)");
   const char *pins[] = {"secret.desktop", NULL};
   lv.pinned = pins;
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *msg = ctui_wm_json_parse(
       "{\"launcher\":{\"history\":[{\"key\":\"fire-starter --x\","
       "\"app\":false,\"count\":3,\"last\":1}]}}",
@@ -743,7 +743,7 @@ static void test_tasks(void) {
       "\"icon_path\":\"\",\"windows\":[]},"
       "{\"id\":\"zen.desktop\",\"name\":\"Zen\",\"icon_path\":\"\","
       "\"windows\":[\"{c}\"]}]}";
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *msg = ctui_wm_json_parse(snap, err, sizeof err);
   CTUI_TEST_ASSERT(msg && ctui_wm_winlist_load(&wl, msg), "snapshot loads");
   CTUI_TEST_ASSERT(wl.count == 4 && wl.items[0].launcher &&
@@ -794,7 +794,7 @@ static void test_kwin(void) {
   CTUI_WM_KWIN kw;
   ctui_wm_windows_init(&k);
   ctui_wm_kwin_attach(&kw, &k);
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *e1 = ctui_wm_json_parse(
       "{\"ev\":\"window\",\"id\":\"{a}\",\"caption\":\"A\"}", err, sizeof err);
   CTUI_WM_JSON *e2 = ctui_wm_json_parse(

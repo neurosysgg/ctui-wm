@@ -55,7 +55,9 @@ make -j$(nproc)                        # everything, -O2; objects in build/BUS-O
 make OPT=-O0                           # unoptimized (own objects), e.g. for gdb stepping
 make test                              # tests/*.c via ctui/tools/ctui_test.h
 make SAN=1 test                        # the same under ASan+UBSan (own objects; tools/lsan.supp)
-make lint                              # clang warnings + static analyzer vs tools/lint-baseline.txt
+make test-valgrind                     # the tests under memcheck (uninitialised reads; build/valgrind/)
+make lint                              # clang warnings + analyzer + cppcheck vs tools/lint-baseline.txt
+tools/fuzz.py [NAME] --time S          # libFuzzer on the parsers (tools/fuzz/NAME.c); --triage groups crashes
 make compile_commands.json             # clangd's database (gitignored; lint makes it too)
 make BUS=basu                          # sd-bus from basu, no libsystemd (PLAN.md "Phase 8: basu")
 ./ctui-wm check -c config.example.json # validate config, print panel argv
@@ -64,7 +66,12 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (PLAN.m
 - Before committing C changes: `make lint` passes (only new findings
   fail; fix them, or add them to `tools/lint-baseline.txt` under a
   comment saying why they stay -- never `--update` alone), and
-  `make SAN=1 test` for anything touching memory handling. gcc's
+  `make SAN=1 test` for anything touching memory handling; a parser
+  change gets a few minutes of `tools/fuzz.py NAME` (a new parser of
+  outside input: a case in tools/fuzz/, its seeds in fuzz.py). A fuzz
+  crash that was a real bug gets a regression test (under SAN=1 for UB).
+  Objects don't track compiler flags: after changing SAN/FUZZ flags,
+  `rm -rf build/*-san` (or `-fuzz`). gcc's
   -O2-only warnings (-Wrestrict, -Wmaybe-uninitialized, ...) only show
   at -O2: the default build, so a plain `make` sees them.
 

@@ -40,7 +40,7 @@ static CTUI_SCREEN *render(void *data,
 }
 
 static CTUI_WM_JSON *parse(const char *s) {
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *msg = ctui_wm_json_parse(s, err, sizeof err);
   CTUI_TEST_ASSERT(msg != NULL, "test JSON parses");
   return msg;

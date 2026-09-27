@@ -90,7 +90,7 @@ static void test_tree(void) {
 static void load(CTUI_WM_MENUVIEW *mv, const CTUI_WM_MENU *m) {
   CTUI_WM_BUF b = {0};
   ctui_wm_menu_json(m, &b);
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && ctui_wm_menuview_load(mv, msg),
                    "popup takes the menu JSON");

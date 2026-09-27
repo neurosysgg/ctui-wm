@@ -37,7 +37,7 @@ int main(void) {
   sv.child_count = 1;
 
   /* a pinned app's button, its desktop file gone since the row was drawn */
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *msg = ctui_wm_json_parse(
       "{\"cmd\": \"task-menu\", \"id\": \"gone.desktop\", \"launcher\": true,"
       " \"zone\": \"DP-1/bar\", \"col\": 3, \"rows\": 1}",

@@ -11,3 +11,4 @@ tools/vptr
 build/
 tools/wavebench
 compile_commands.json
+/fuzz-*

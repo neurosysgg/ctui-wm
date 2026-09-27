@@ -47,7 +47,7 @@ static const char OUTPUTS[] =
     "\"width\":2560,\"height\":1440}}]";
 
 static void test_tree(void) {
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *tree = ctui_wm_json_parse(TREE, err, sizeof err);
   CTUI_TEST_ASSERT(tree != NULL, "the tree parses: %s", tree ? "" : err);
   CTUI_TEST_ASSERT(ctui_wm_sway_find(tree, "kitty", "zsh") == 4,
@@ -236,7 +236,7 @@ static CTUI_WM_CONFIG *load(const char *json, char *err, size_t cap) {
 }
 
 static void test_config(void) {
-  char err[512];
+  char err[512] = "";
   CTUI_WM_CONFIG *cfg = load("{\"windows\": {}, \"screens\": {}}", err,
                              sizeof err);
   CTUI_TEST_ASSERT(cfg && cfg->windows &&

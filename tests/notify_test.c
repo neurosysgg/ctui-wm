@@ -30,7 +30,7 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 static void load(const CTUI_WM_NOTIFY *n, CTUI_WM_NOTELIST *nl) {
   CTUI_WM_BUF b = {0};
   ctui_wm_notify_json(n, &b);
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "store JSON parses and is one line");

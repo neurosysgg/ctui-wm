@@ -44,7 +44,9 @@ make                                     # needs the ctui/ and c-udsp/ submodule
 ./ctui-wm -c config.example.json        # the real thing: panels on your outputs
 make test                                # headless tests (ctui's ctui_test.h)
 make SAN=1 test                          # the same under ASan+UBSan
-make lint                                # clang's warnings + static analyzer
+make test-valgrind                       # the same under valgrind's memcheck
+make lint                                # clang's warnings + analyzer, cppcheck
+tools/fuzz.py --time 60                  # libFuzzer on the parsers (clang)
 ```
 
 `sudo make install-pam` installs the lock screen's PAM service

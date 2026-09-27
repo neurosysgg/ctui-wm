@@ -17,7 +17,7 @@
 #include <unistd.h>
 
 static CTUI_WM_JSON *parse(const char *text) {
-  char err[256];
+  char err[256] = "";
   CTUI_WM_JSON *v = ctui_wm_json_parse(text, err, sizeof err);
   if (!v) {
     fprintf(stderr, "bad test JSON: %s\n", err);

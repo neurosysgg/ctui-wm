@@ -430,6 +430,12 @@ static void changed(PAGE *p, int i) {
 
 /* --- the dialog --- */
 
+/* the buttons' end: a pointer, whatever the libc's NULL is (glibc,
+ * musl); `sentinel` has the compiler check every call ends with it */
+#define DLG_END ((const char *)NULL)
+static void dialog_open(const char *title, void (*done)(int), int focus,
+                        ...) __attribute__((sentinel));
+
 /* opens the dialog; buttons NULL-terminated, focus the one Enter picks */
 static void dialog_open(const char *title, void (*done)(int), int focus,
                         ...) {
@@ -503,7 +509,7 @@ static int section_off_ask(PAGE *p, int i) {
            "the next save).",
            s->path[0], n, n == 1 ? "" : "s", n == 1 ? "it" : "them");
   dialog_open("Turn it off?", section_off_done, 1, "Turn off", "Keep it",
-              NULL);
+              DLG_END);
   return 1;
 }
 
@@ -895,7 +901,7 @@ static void key_action_ask(const char *key, const char *action,
            acts);
   static char title[96];
   snprintf(title, sizeof title, "What %s does", key);
-  dialog_open(title, key_action_done, 0, "Save", "Cancel", NULL);
+  dialog_open(title, key_action_done, 0, "Save", "Cancel", DLG_END);
   g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = sizeof g_dlg_buf,
                              .placeholder = "an action",
                              .style = &g_sh.style};
@@ -931,7 +937,7 @@ static void key_new_ask(const char *spec, const char *problem) {
            "XF86AudioPlay. Mods: super, ctrl, alt, shift; keys by xkb's "
            "names. \"super\" alone is a tap of it.",
            problem ? "✗ " : "", problem ? problem : "", problem ? ". " : "");
-  dialog_open("A new key", key_new_done, 0, "Next", "Cancel", NULL);
+  dialog_open("A new key", key_new_done, 0, "Next", "Cancel", DLG_END);
   g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = sizeof g_dlg_buf,
                              .placeholder = "super+t",
                              .style = &g_sh.style};
@@ -1221,7 +1227,7 @@ static int rules_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     snprintf(g_dlg_text, sizeof g_dlg_text, "The rule for \"%s\" goes.",
              g_rules.items[sel].app_id);
     dialog_open("Delete the rule?", rule_delete_done, 1, "Delete", "Keep it",
-                NULL);
+                DLG_END);
   } else if (have && (ch == '[' || ch == ']')) {
     int to = ctui_wm_rules_move(&g_rules, sel, ch == '[' ? -1 : 1);
     if (to != sel) {
@@ -1545,7 +1551,7 @@ static void de_apply(void) {
   g_de.tried = c;
   g_de.countdown = 15;
   de_countdown_text();
-  dialog_open("Keep them?", de_keep_done, 0, "Keep", "Go back", NULL);
+  dialog_open("Keep them?", de_keep_done, 0, "Keep", "Go back", DLG_END);
   de_timer_stop();
   g_de.timer = ctui_timer_register(1000, &g_side_w, de_tick);
 }
@@ -1909,7 +1915,7 @@ static int live_key(int k, const CTUI_KEYPRESS_EVENT_DATA *kp) {
              name + strspn(name, " "));
     dialog_open(title, live_confirm_done, 1,
                 k == CTUI_WM_LIVE_NETWORK ? "Forget" : "Remove", "Keep it",
-                NULL);
+                DLG_END);
   } else {
     int old = g_lv[k].table.selected;
     int what = ctui_table_key(&g_lv[k].table, kp);
@@ -2676,7 +2682,7 @@ static void zone_size_ask(int i, const char *size, const char *problem) {
                                               : "column (rows)");
   static char title[96];
   snprintf(title, sizeof title, "The %s's size", g_widgets.items[i].widget);
-  dialog_open(title, zone_size_done, 0, "Save", "Cancel", NULL);
+  dialog_open(title, zone_size_done, 0, "Save", "Cancel", DLG_END);
   g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = 32,
                              .placeholder = "share", .style = &g_sh.style};
   ctui_entry_set(&g_dlg_entry, size);
@@ -2768,7 +2774,7 @@ static void zone_add_chosen(const char *name) {
   snprintf(g_dlg_text, sizeof g_dlg_text, "%s", g_add_kind->prompt);
   static char title[64];
   snprintf(title, sizeof title, "A new %s", g_add_kind->name);
-  dialog_open(title, zone_add_value_done, 0, "Add", "Cancel", NULL);
+  dialog_open(title, zone_add_value_done, 0, "Add", "Cancel", DLG_END);
   g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = sizeof g_dlg_buf,
                              .style = &g_sh.style};
   ctui_entry_clear(&g_dlg_entry);
@@ -2841,7 +2847,7 @@ static void zone_new_ask(void) {
            "A new zone on %s: its name. Its widget comes next; it starts as "
            "a box in the middle of the screen, for the layout editor (l).",
            screen);
-  dialog_open("A new zone", zone_new_name_done, 0, "Next", "Cancel", NULL);
+  dialog_open("A new zone", zone_new_name_done, 0, "Next", "Cancel", DLG_END);
   g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = 60,
                              .placeholder = "its name", .style = &g_sh.style};
   ctui_entry_clear(&g_dlg_entry);
@@ -2891,7 +2897,7 @@ static void zone_delete_ask(int whole) {
              z->terminal ? " A terminal zone's tabs and shells end with it."
                          : "");
   }
-  dialog_open(title, zone_delete_done, 1, "Delete", "Keep it", NULL);
+  dialog_open(title, zone_delete_done, 1, "Delete", "Keep it", DLG_END);
 }
 
 static char g_screen_new[64];
@@ -2943,7 +2949,7 @@ static void screen_new_ask(void) {
       *dot = ')';
     }
   }
-  dialog_open("A new screen", screen_new_done, 0, "Add", "Cancel", NULL);
+  dialog_open("A new screen", screen_new_done, 0, "Add", "Cancel", DLG_END);
   g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = 60,
                              .placeholder = "DP-2", .style = &g_sh.style};
   ctui_entry_set(&g_dlg_entry, guess);
@@ -3026,7 +3032,7 @@ static void opts_save(void) {
              "name = value (JSON: 5, true, \"text\", [1, 2]; anything else "
              "is taken as text). The keys each widget knows: its section in "
              "the manual (ctui-wm docs widgets).");
-    dialog_open("Add a setting", opts_add_done, 0, "Add", "Cancel", NULL);
+    dialog_open("Add a setting", opts_add_done, 0, "Add", "Cancel", DLG_END);
     g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = sizeof g_dlg_buf,
                                .placeholder = "format = \"%H:%M\"",
                                .style = &g_sh.style};
@@ -3249,7 +3255,7 @@ static int zones_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
                "comment lines above it.",
                g_widgets.items[sel].widget);
       dialog_open("Remove the widget?", zone_remove_done, 1, "Remove",
-                  "Keep it", NULL);
+                  "Keep it", DLG_END);
     }
   } else if (ch == 's') {
     zone_size_ask(sel, g_widgets.items[sel].size, NULL);

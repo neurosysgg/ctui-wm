@@ -58,7 +58,7 @@ static void on_changed(CTUI_WM_PROMPTS *p, void *userdata) {
 static CTUI_WM_JSON *prompts_json(const CTUI_WM_PROMPTS *p) {
   CTUI_WM_BUF b = {0};
   ctui_wm_prompts_json(p, &b);
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *v = ctui_wm_json_parse(b.s, err, sizeof err);
   free(b.s);
   return v;
@@ -308,7 +308,7 @@ static void test_bt_plan(void) {
 /* --- the popup --- */
 
 static CTUI_WM_JSON *parse(const char *s) {
-  char err[128];
+  char err[128] = "";
   return ctui_wm_json_parse(s, err, sizeof err);
 }
 

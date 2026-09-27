@@ -98,6 +98,13 @@ int ctui_wm_vms_open(CTUI_WM_VMS *v, const char *uri) {
   char *real = virConnectGetURI(v->conn);
   snprintf(v->uri, sizeof v->uri, "%s", real ? real : uri ? uri : "");
   free(real);
+  /* libvirt's *_EVENT_CALLBACK macros are its documented way to register
+   * typed callbacks (it calls each with its own type); clang flags the
+   * cast */
+#ifdef __clang__
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wcast-function-type-mismatch"
+#endif
   v->lifecycle_id = virConnectDomainEventRegisterAny(
       v->conn, NULL, VIR_DOMAIN_EVENT_ID_LIFECYCLE,
       VIR_DOMAIN_EVENT_CALLBACK(on_lifecycle), v, NULL);
@@ -107,6 +114,9 @@ int ctui_wm_vms_open(CTUI_WM_VMS *v, const char *uri) {
   v->pool_event_id = virConnectStoragePoolEventRegisterAny(
       v->conn, NULL, VIR_STORAGE_POOL_EVENT_ID_LIFECYCLE,
       VIR_STORAGE_POOL_EVENT_CALLBACK(on_object), v, NULL);
+#ifdef __clang__
+#pragma clang diagnostic pop
+#endif
   virConnectRegisterCloseCallback(v->conn, on_close, v, NULL);
   /* a daemon that died unseen closes the connection within ~20 s; fails
    * harmlessly on drivers without keepalives (test:///) */

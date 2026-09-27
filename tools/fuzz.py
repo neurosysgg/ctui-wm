@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Runs the libFuzzer harnesses (tools/fuzz/NAME.c) against the parsers.
+
+  tools/fuzz.py [NAME|all] [--time SECONDS] [--jobs N] [--reseed]
+  tools/fuzz.py NAME --repro FILE      one input, its report (a crash's)
+  tools/fuzz.py [NAME|all] --triage    the crashes so far, grouped
+
+Builds `make FUZZ=1 fuzz-NAME` (clang, ASan+UBSan, objects in
+build/BUS-OPT-fuzz/), then fuzzes for --time seconds (default 60 each)
+with --jobs processes (default half the cores), carrying on past a
+crash. The corpus grows in build/fuzz/corpus/NAME/ (seeded the first
+time from real inputs: this repo's git output, the installed .desktop
+files, libvirt's test driver, config.example.json, ...), crashes land in
+build/fuzz/crash/NAME/ -- reproduce one with --repro, fix, add it to a
+test. Runs in build/fuzz/run/ (ctui apps write ctui.log into their cwd).
+
+The harnesses: json (+ the config on top), jsonedit, desktop (.desktop
+entries, Exec argv, INI), git (log/status/refs/show), files (clipboard,
+base64, URLs, chooser filters), vmsxml (libvirt XML), text (art, tab
+groups, palette, river keys, window memory, timedatectl, wpctl, ddcutil,
+escapes).
+"""
+import argparse
+import glob
+import hashlib
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, "build", "fuzz")
+US, RS = "\x1f", "\x1e"
+
+
+def sh(*argv, cwd=ROOT):
+    p = subprocess.run(argv, cwd=cwd, capture_output=True)
+    return p.stdout if p.returncode == 0 else b""
+
+
+def read(path, cap=1 << 16):
+    try:
+        with open(path, "rb") as f:
+            return f.read(cap)
+    except OSError:
+        return b""
+
+
+def git_format(name):
+    """a CTUI_WM_GIT_*_FORMAT from parse.h, as the argument git gets"""
+    text = read(os.path.join(ROOT, "apps", "git", "parse.h")).decode()
+    at = text.index(f"#define CTUI_WM_GIT_{name}_FORMAT")
+    body = text[at:].split("\n#define", 1)[0].split("\n\n", 1)[0]
+    return "".join(part for part in body.split('"')[1::2])
+
+
+def seeds(name):
+    j = lambda *parts: b"\0".join(
+        p if isinstance(p, bytes) else p.encode() for p in parts)
+    example = read(os.path.join(ROOT, "config.example.json"))
+    if name == "json":
+        return [example, b'{"cmd":"notify","id":3,"a":[1,2.5e3,-0,true,null]}',
+                b'["\\u00e9\\ud83d\\ude00", {"k": "v\\n"}, 1e-7]',
+                b"// comment\n{\"a\": /* c */ 1,}\n"]
+    if name == "jsonedit":
+        return [j(b"\x00", "zones/DP-1", '{"x": 1}', example),
+                j(b"\x01", "outputs", "", example),
+                j(b"\x02\x01", "bars/[0]/widgets", '"clock"', example),
+                j(b"\x03\x00", "a", "", '{"a": [1, // one\n 2, 3]}')]
+    if name == "desktop":
+        files = sorted(glob.glob("/usr/share/applications/*.desktop"))[:40]
+        mimeapps = os.path.expanduser("~/.config/mimeapps.list")
+        return [read(f) for f in files] + [
+            b"[Default Applications]\ntext/plain=a.desktop\n\n[X]\nk=v\n",
+            b"[Desktop Entry]\nType=Application\nName=q\nExec=sh -c "
+            b"\"echo \\\\\"%f\\\\\" \\$HOME\" %U %i %c %k %%\n"
+            b"Actions=a;\n[Desktop Action a]\nName=A\nExec='x y' %F\n"] + \
+            ([read(mimeapps)] if os.path.exists(mimeapps) else [])
+    if name == "git":
+        log = sh("git", "log", git_format("LOG"), "--date-order",
+                 "--decorate=full", "-n", "200")
+        status = sh("git", "status", "--porcelain=v2", "--branch", "-z")
+        refs = sh("git", "for-each-ref", git_format("REFS"), "refs/heads",
+                  "refs/remotes", "refs/tags")
+        stash = (f"stash@{{0}}{US}{'a' * 40}{US}1700000000{US}"
+                 f"WIP on main: x{RS}").encode()
+        out = [b"\x00" + log, b"\x01" + status, b"\x02" + refs,
+               b"\x03" + stash,
+               b"\x01# branch.oid abc\0# branch.head main\0# branch.ab +1 -2"
+               b"\0" b"1 .M N... 100644 100644 100644 a b f\0"
+               b"2 R. N... 100644 100644 100644 a b R100 new\0old\0"
+               b"u UU N... 100644 100644 100644 100644 a b c conflict\0"
+               b"? untracked/\0"]
+        for rev in ("HEAD", "HEAD~1", "HEAD~5"):
+            out.append(b"\x04" + sh("git", "show", "--patch",
+                                    "--diff-merges=first-parent", "-M",
+                                    "--no-ext-diff", "--decorate=full",
+                                    git_format("SHOW"), rev)[:1 << 16])
+        return out
+    if name == "files":
+        globs2 = read("/usr/share/mime/globs2", 1 << 14)
+        return [j(b"\x00", "file:///tmp/a%20b\r\nfile:///etc/x\r\n# c\r\n"),
+                j(b"\x01", "cut\nfile:///tmp/a\nfile:///tmp/%C3%A9"),
+                j(b"\x02", "aGVsbG8gd29ybGQ=\n YQ=="),
+                j(b"\x03", "Images\tmime:image/*\tglob:*.webp", globs2)]
+    if name == "vmsxml":
+        v = lambda *a: sh("virsh", "-c", "test:///default", *a)
+        return [b"\x00" + v("dumpxml", "test"),
+                b"\x02" + v("net-dumpxml", "default"),
+                b"\x03" + v("pool-dumpxml", "default-pool"),
+                b"\x01<domainsnapshot><name>s1</name><description>d"
+                b"</description><state>running</state><creationTime>"
+                b"1700000000</creationTime><parent><name>s0</name>"
+                b"</parent></domainsnapshot>"]
+    if name == "text":
+        return [b"\x00\x1b[38;2;1;2;3m\xe7\x8c\xab\x1b[48;5;200mx\x1b[0m\n"
+                b"\ta\x1b[91mb\x1b]0;t\x07\r\n",
+                b"\x01" + b"1,0,a%2Fb/2,1,c",
+                b"\x02foreground #ffffff\ncolor1 #cc0000\ncolor255 #00ff00\n",
+                j(b"\x03super+shift+Return", "spawn kitty -e sh"),
+                j(b"\x04" b'{"instance":"42:1000","windows":[{"id":"a",'
+                  b'"zone":"main","box":{"x":1,"y":2,"w":3,"h":4}}]}',
+                  "42:1000"),
+                b"\x05Timezone=Europe/Berlin\nLocalRTC=no\nNTP=yes\n"
+                b"TimeUSec=Sun 2026-09-27 12:00:00 CEST\n",
+                j(b"\x06" + sh("wpctl", "status")[:1 << 14], "", "", ""),
+                j(b"\x07Display 1\n   I2C bus:  /dev/i2c-3\n   Monitor:"
+                  b"             DEL:DELL U2720Q:ABC\n\nInvalid display\n",
+                  "VCP 10 C 70 100\n"),
+                b"\x08a\\sb\\\\c\\n\\t\\x",
+                b"\x09a\\x41\\\\ \\101"]
+    return []
+
+
+def build(name):
+    p = subprocess.run(["make", "-s", f"-j{os.cpu_count()}", "FUZZ=1",
+                        f"fuzz-{name}"], cwd=ROOT)
+    if p.returncode != 0:
+        sys.exit(f"fuzz-{name}: build failed")
+
+
+def run(name, args):
+    corpus = os.path.join(OUT, "corpus", name)
+    crash = os.path.join(OUT, "crash", name)
+    work = os.path.join(OUT, "run")
+    for d in (corpus, crash, work):
+        os.makedirs(d, exist_ok=True)
+    if args.reseed or not os.listdir(corpus):
+        for s in seeds(name):
+            if s:
+                h = hashlib.sha1(s).hexdigest()
+                with open(os.path.join(corpus, "seed-" + h), "wb") as f:
+                    f.write(s)
+    before = set(os.listdir(crash))
+    env = dict(os.environ,
+               UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1",
+               ASAN_OPTIONS="detect_leaks=1")
+    argv = [os.path.join(ROOT, f"fuzz-{name}"), corpus,
+            f"-max_total_time={args.time}", f"-fork={args.jobs}",
+            "-ignore_crashes=1", "-ignore_ooms=1", "-ignore_timeouts=1",
+            "-max_len=65536", "-timeout=10", "-rss_limit_mb=4096",
+            f"-artifact_prefix={crash}/", "-print_final_stats=0"]
+    p = subprocess.run(argv, cwd=work, env=env, capture_output=True,
+                       text=True, errors="replace")
+    new = sorted(set(os.listdir(crash)) - before)
+    stats = [l for l in p.stderr.splitlines() if "cov:" in l]
+    print(f"{name}: {len(os.listdir(corpus))} in the corpus, "
+          f"{stats[-1].split('cov:', 1)[1].split()[0] if stats else '?'} "
+          f"edges, {len(new)} new crash(es)"
+          + (f" in {os.path.relpath(crash)}/ (--triage groups them)"
+             if new else ""))
+    return len(new)
+
+
+def signature(name, path):
+    """a crash's kind and the first frame in our code under it"""
+    env = dict(os.environ, UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1")
+    p = subprocess.run([os.path.join(ROOT, f"fuzz-{name}"), path],
+                       cwd=os.path.join(OUT, "run"), env=env,
+                       capture_output=True, text=True, errors="replace")
+    if p.returncode == 0:
+        return "no longer reproduces", "-"
+    kind, frame = "?", "?"
+    for line in p.stderr.splitlines():
+        if kind == "?":
+            m = re.search(r"(?:ERROR: \w+: |runtime error: )(.*)", line)
+            if m:
+                kind = re.split(r" on address| \(pc |: 0x", m[1])[0]
+                kind = re.sub(r"-?\d[\d.e+]*", "N", kind)[:80]
+            elif line.startswith("check failed: "):
+                kind = re.split(r"[:(]", line[14:])[0].strip()[:80]
+        m = re.search(r" in (\S+) (\S+?\.[ch]):(\d+)", line)
+        if m and frame == "?" and not m[2].startswith(("/usr", "tools/fuzz",
+                                                       ROOT + "/tools/fuzz")):
+            frame = f"{m[1]} {m[2].replace(ROOT + '/', '')}:{m[3]}"
+    return kind, frame
+
+
+def triage(name):
+    crash = os.path.join(OUT, "crash", name)
+    groups = {}
+    for f in sorted(os.listdir(crash)) if os.path.isdir(crash) else []:
+        path = os.path.join(crash, f)
+        groups.setdefault(signature(name, path), []).append(path)
+    for (kind, frame), paths in sorted(groups.items(),
+                                       key=lambda g: -len(g[1])):
+        print(f"{name}: {len(paths)}x {kind}\n    at {frame}\n"
+              f"    e.g. {os.path.relpath(paths[0])}")
+    return len(groups)
+
+
+def repro(name, path):
+    env = dict(os.environ, UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1")
+    os.makedirs(os.path.join(OUT, "run"), exist_ok=True)
+    return subprocess.run([os.path.join(ROOT, f"fuzz-{name}"),
+                           os.path.abspath(path)],
+                          cwd=os.path.join(OUT, "run"), env=env).returncode
+
+
+def main():
+    names = sorted(os.path.basename(p)[:-2]
+                   for p in glob.glob(os.path.join(ROOT, "tools/fuzz/*.c")))
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("name", nargs="?", default="all",
+                    choices=names + ["all"])
+    ap.add_argument("--time", type=int, default=60)
+    ap.add_argument("--jobs", type=int, default=max(1, os.cpu_count() // 2))
+    ap.add_argument("--reseed", action="store_true")
+    ap.add_argument("--repro")
+    ap.add_argument("--triage", action="store_true",
+                    help="group the crashes found so far (fixed ones: "
+                    "'no longer reproduces', then delete them)")
+    args = ap.parse_args()
+    todo = names if args.name == "all" else [args.name]
+    for n in todo:
+        build(n)
+    if args.repro:
+        return repro(todo[0], args.repro)
+    if args.triage:
+        for n in todo:
+            triage(n)
+        return 0
+    crashes = sum(run(n, args) for n in todo)
+    return 1 if crashes else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

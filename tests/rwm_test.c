@@ -118,7 +118,7 @@ static void test_actions(void) {
 }
 
 static void test_rules(void) {
-  char err[512];
+  char err[512] = "";
   CTUI_WM_RWM_RULES r;
   CTUI_TEST_ASSERT(ctui_wm_rwm_rules_load(NULL, &r, err, sizeof err) == 0 &&
                        r.border == 2 && r.padding == 0 && r.key_count > 10,
@@ -214,7 +214,7 @@ static int frame_of(const CTUI_WM_RWM_RULES *r, const char *app_id) {
 }
 
 static void test_window_rules(void) {
-  char err[512];
+  char err[512] = "";
   CTUI_WM_RWM_RULES r;
   ctui_wm_rwm_rules_load(NULL, &r, err, sizeof err);
   CTUI_TEST_ASSERT(r.sweep && strcmp(r.sweep, "kitty") == 0 &&
@@ -258,7 +258,7 @@ static void test_window_rules(void) {
 }
 
 static void test_area(void) {
-  char err[512];
+  char err[512] = "";
   CTUI_WM_CONFIG *cfg = load(
       "{\"screens\": {"
       " \"DP-1\": {\"zones\": {"
@@ -500,7 +500,7 @@ static void test_titlebar(void) {
 
 /* "wm" "keyboard" / "pointer" / "touchpad" (plugins/river/input.c) */
 static void test_input(void) {
-  char err[512];
+  char err[512] = "";
   CTUI_WM_RWM_RULES r;
   CTUI_TEST_ASSERT(ctui_wm_rwm_rules_load(NULL, &r, err, sizeof err) == 0 &&
                        !r.input.has_keymap && r.input.repeat_rate == -1 &&

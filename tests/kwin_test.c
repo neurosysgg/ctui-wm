@@ -26,7 +26,7 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 static int event(CTUI_WM_WINDOWS *k, const char *json) {
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *ev = ctui_wm_json_parse(json, err, sizeof err);
   int changed = ctui_wm_windows_event(k, ev);
   ctui_wm_json_free(ev);
@@ -36,7 +36,7 @@ static int event(CTUI_WM_WINDOWS *k, const char *json) {
 static void load(const CTUI_WM_WINDOWS *k, CTUI_WM_WINLIST *wl) {
   CTUI_WM_BUF b = {0};
   ctui_wm_windows_json(k, &b);
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "windows JSON parses and is one line");

@@ -49,7 +49,7 @@ typedef struct {
 /* text with page's rows all written (dirty), else NULL */
 static char *write_all(const CTUI_WM_SETTINGS_PAGE *pg, ROWS *r,
                        const char *text) {
-  char err[256];
+  char err[256] = "";
   memset(r->dirty, 1, sizeof r->dirty);
   char *out = ctui_wm_settings_write(text, pg->settings, r->rows, r->dirty,
                                      pg->count, err, sizeof err);
@@ -212,7 +212,7 @@ static void test_round_trip(void) {
   memset(r.dirty, 0, sizeof r.dirty);
   r.rows[rate].value = 40;
   r.dirty[rate] = 1;
-  char err[256];
+  char err[256] = "";
   char *out = ctui_wm_settings_write(text, kb->settings, r.rows, r.dirty,
                                      kb->count, err, sizeof err);
   CTUI_TEST_ASSERT(out && strstr(out, "\"keyboard\": { \"layout\": \"de\" "
@@ -326,7 +326,7 @@ static void test_desktop(void) {
   r.rows[launcher].value = 1;
   r.rows[notif].value = 1;
   r.dirty[launcher] = r.dirty[notif] = 1;
-  char err[256];
+  char err[256] = "";
   char *out = ctui_wm_settings_write(text, pg->settings, r.rows, r.dirty,
                                      pg->count, err, sizeof err);
   CTUI_TEST_ASSERT(out && strstr(out, "\"screen\": \"DP-1\"") &&
@@ -388,7 +388,7 @@ static void test_keys(void) {
   ctui_wm_keys_free(&k);
   ctui_wm_json_free(doc);
 
-  char err[256];
+  char err[256] = "";
   char *out = ctui_wm_keys_write(text, "super+return", "spawn kitty", err,
                                  sizeof err);
   CTUI_TEST_ASSERT(out && !strstr(out, "Return") && strstr(out, "// mine"),
@@ -469,7 +469,7 @@ static void test_rules(void) {
                        strcmp(l.items[2].app_id, "mpv") == 0 &&
                        ctui_wm_rules_move(&l, 0, -1) == 0,
                    "moved up; the first can't");
-  char err[256];
+  char err[256] = "";
   char *out = ctui_wm_rules_write(text, &l, err, sizeof err);
   char lerr[256] = "";
   CTUI_TEST_ASSERT(out && strstr(out, "// mine") &&
@@ -604,7 +604,7 @@ static void test_zones(void) {
   ctui_wm_widgets_free(&wl);
   ctui_wm_json_free(doc);
 
-  char err[256];
+  char err[256] = "";
   char *out = ctui_wm_widgets_swap(text, &at, 0, err, sizeof err);
   CTUI_TEST_ASSERT(out && strstr(out, "Here\" },\n              // the time\n"
                                       "              { \"widget\": \"clock\""),
@@ -1146,7 +1146,7 @@ static void test_look(void) {
                        strcmp(ctui_wm_look_ini_key("icon-theme"),
                               "gtk-icon-theme-name") == 0,
                    "gsettings values both ways, settings.ini's keys");
-  char err[256];
+  char err[256] = "";
   CTUI_TEST_ASSERT(
       loads("{ \"screens\": { \"A\": { \"zones\": {} } }, \"wm\": { \"cursor\": "
             "\"Adwaita\", \"cursor_size\": 32 } }",

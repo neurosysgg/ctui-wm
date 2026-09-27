@@ -22,7 +22,7 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 static CTUI_WM_JSON *snapshot(const CTUI_WM_NETWORK *n) {
   CTUI_WM_BUF b = {0};
   ctui_wm_network_json(n, &b);
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "network JSON parses and is one line");

@@ -22,7 +22,7 @@
 #include <unistd.h>
 
 static CTUI_WM_JSON *parse(const char *text) {
-  char err[128];
+  char err[128] = "";
   return ctui_wm_json_parse(text, err, sizeof err);
 }
 

@@ -58,11 +58,21 @@ endif
 # (build/BUS-OPT-san/) beside the plain ones
 SAN ?=
 ifneq ($(SAN),)
-CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
+CFLAGS += -fsanitize=address,undefined,float-cast-overflow -fno-omit-frame-pointer
 # any undefined behaviour fails the test; tools/lsan.supp: the leaks that
 # are by design or libraries'
 export UBSAN_OPTIONS = print_stacktrace=1:halt_on_error=1
 export LSAN_OPTIONS = suppressions=$(CURDIR)/tools/lsan.supp:print_suppressions=0
+endif
+
+# `make FUZZ=1 fuzz-NAME`: tools/fuzz/NAME.c as a libFuzzer binary (clang,
+# with ASan+UBSan), objects of their own (build/BUS-OPT-fuzz/); run with
+# tools/fuzz.py
+FUZZ ?=
+FUZZ_BIN = $(patsubst tools/fuzz/%.c,fuzz-%,$(wildcard tools/fuzz/*.c))
+ifneq ($(FUZZ),)
+CC = clang
+CFLAGS += -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer
 endif
 
 # sd-bus: libsystemd, or `make BUS=basu` for basu (sd-bus without systemd,
@@ -157,7 +167,7 @@ APP_LIBS_vms = $(VMS_LIBS)
 # link. -fPIC: the plugins' objects are linked into the tests too (and
 # the binaries are PIE anyway). Each directory compiles with its target's
 # flags (OBJ_CFLAGS below).
-B = build/$(BUS)$(OPT)$(if $(SAN),-san)
+B = build/$(BUS)$(OPT)$(if $(SAN),-san)$(if $(FUZZ),-fuzz)
 obj = $(patsubst %.c,$(B)/%.o,$(1))
 ctui_obj = $(patsubst $(CTUI_DIR)/%.c,$(B)/ctui/%.o,$(1))
 udsp_obj = $(patsubst $(UDSP_DIR)/src/%.c,$(B)/udsp/%.o,$(1))
@@ -288,6 +298,18 @@ test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) \
 		$(VMS_LIBS) -larchive
 
+# the fuzzers link like the tests (every parser in reach); FUZZ=1 only
+$(B)/tools/fuzz/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
+	-Iplugins/lock -Iplugins/river -Iapps $(VMS_CFLAGS)
+fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
+	@[ -n "$(FUZZ)" ] || { echo "fuzzers build with FUZZ=1"; exit 1; }
+	$(CC) $(CFLAGS) -fsanitize=fuzzer -o $@ $^ $(LDLIBS) $(LOCK_LIBS) \
+		$(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS) -larchive
+
+fuzz: $(FUZZ_BIN)
+
+.PHONY: fuzz
+
 # the loader and the zones against the real plugins
 test-plugin_test test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so \
 		plugins/wiz.so
@@ -295,19 +317,40 @@ test-plugin_test test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so
 test: $(TEST_BIN)
 	@for t in $(TEST_BIN); do echo "-- $$t --"; ./$$t || exit 1; done
 
+# the tests under valgrind's memcheck (reads of uninitialised memory: what
+# ASan doesn't see), four at a time, each one's report in
+# build/valgrind/TEST.log; the plain build (no SAN). Arch's glibc is
+# stripped: valgrind needs its symbols from debuginfod (/etc/debuginfod)
+VALGRIND = valgrind -q --error-exitcode=99 --leak-check=no --track-origins=yes
+test-valgrind: $(TEST_BIN)
+	@mkdir -p build/valgrind
+	@export CTUI_WM_TEST_VALGRIND=1 DEBUGINFOD_URLS="$${DEBUGINFOD_URLS:-$$(cat \
+		/etc/debuginfod/*.urls 2>/dev/null | tr '\n' ' ')}"; \
+	echo $(TEST_BIN) | tr ' ' '\n' | xargs -P4 -I{} sh -c \
+		'$(VALGRIND) --log-file=build/valgrind/{}.log ./{} \
+			> build/valgrind/{}.out 2>&1 || echo "{}: see build/valgrind/{}.log"' \
+		| tee build/valgrind/failed; [ ! -s build/valgrind/failed ]
+
 clean:
-	rm -f ctui-wm plugins/*.so $(TEST_BIN) $(APP_BINS)
+	rm -f ctui-wm plugins/*.so $(TEST_BIN) $(APP_BINS) $(FUZZ_BIN)
 	rm -rf gen build
 
 # the binaries sit outside build/BUS-OPT/: another BUS or OPT than last
-# time removes them, or older objects of the new flavour wouldn't relink
+# time removes them, or older objects of the new flavour wouldn't relink.
+# The fuzzers keep a flavour of their own: a fuzz build and a plain one
+# leave each other's binaries alone (fuzz.py's workers rerun theirs)
 LINKED = ctui-wm plugins/*.so $(TEST_BIN) $(APP_BINS) tools/wavebench
 ifeq ($(filter clean,$(MAKECMDGOALS)),)
+ifeq ($(FUZZ),)
 $(shell mkdir -p build; [ "$$(cat build/flavour 2>/dev/null)" = "$(B)" ] || \
 	{ rm -f $(LINKED); echo "$(B)" > build/flavour; })
+else
+$(shell mkdir -p build; [ "$$(cat build/flavour-fuzz 2>/dev/null)" = "$(B)" ] || \
+	{ rm -f $(FUZZ_BIN); echo "$(B)" > build/flavour-fuzz; })
+endif
 endif
 
-.PHONY: all clean test
+.PHONY: all clean test test-valgrind
 
 # clangd's (and clang-tidy's) compile database: every source with its
 # target's flags, from a dry run of the whole build (tools/lint.py); the

@@ -55,7 +55,7 @@ static const CTUI_WM_LHANDLE *handle_of(const CTUI_WM_LHANDLE *h, int nh,
 
 int main(void) {
   ctui_log_init(E_ALL);
-  char err[512];
+  char err[512] = "";
   CTUI_WM_CONFIG *cfg = ctui_wm_config_parse(CONFIG, "test", err, sizeof err);
   CTUI_TEST_ASSERT(cfg != NULL, "the fixture parses (%s)", cfg ? "" : err);
   if (!cfg) {

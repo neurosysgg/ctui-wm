@@ -29,7 +29,7 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 static void load(const CTUI_WM_TRAY *t, CTUI_WM_TRAYBAR *tb) {
   CTUI_WM_BUF b = {0};
   ctui_wm_tray_json(t, &b);
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "tray JSON parses and is one line");
@@ -165,7 +165,7 @@ int main(void) {
                        ctui_test_cell(screen, 0, cols - 1) == 'c',
                    "passive shown on request, right aligned");
 
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *labels = ctui_wm_json_parse(
       "{\"steam\": \"St\", \"firewall-applet\": \"\"}", err, sizeof err);
   tb.labels = labels;

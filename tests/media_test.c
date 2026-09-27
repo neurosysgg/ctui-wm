@@ -28,7 +28,7 @@ static void set(char **field, const char *v) {
 static void load(const CTUI_WM_MEDIA *m, long now, CTUI_WM_MEDIAVIEW *mv) {
   CTUI_WM_BUF b = {0};
   ctui_wm_media_json(m, now, &b);
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(b.s, '\n'),
                    "media JSON parses and is one line");

@@ -11,7 +11,9 @@ its target builds it with, the first line naming a source wins.
 The default run (`make lint`) compiles every source of ours (not ctui/ or
 c-udsp/: those are their own repos, linted there) with clang twice: its
 warnings (a second compiler's view of the build's -Wall -Wextra;
---analyze leaves most of them out) and its static analyzer. A finding is keyed by file, message and
+--analyze leaves most of them out) and its static analyzer, then
+cppcheck (--enable=warning,portability, minus CPPCHECK_QUIET's policy
+kinds; skipped with a note when it isn't installed). A finding is keyed by file, message and
 checker, not by line, so edits elsewhere don't move it; the keys already
 triaged sit in tools/lint-baseline.txt, each under a comment saying why
 it stays. Only findings beyond the baseline fail the run; baseline keys
@@ -32,6 +34,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 
@@ -149,6 +152,45 @@ def write_baseline(counts, old):
             f.write((key + "\n") * counts[key])
 
 
+# cppcheck's kinds that only restate a policy here: allocations aren't
+# checked for NULL (out of memory ends the process soon enough), and NULL
+# ends variadic lists of library calls as their docs show (ours:
+# DLG_END); (void)a, (void)b
+CPPCHECK_QUIET = ("nullPointerOutOfMemory", "nullPointerOutOfResources",
+                  "nullPointerArithmeticOutOfMemory",
+                  "ctunullpointerOutOfMemory", "memleakOnRealloc",
+                  "varFuncNullUB", "constStatement")
+
+
+def cppcheck(entries):
+    """cppcheck over entries: {key: count}, {key: [lines]} like
+    findings(); its own cache in build/lint/ (only what changed reruns)"""
+    work = os.path.join(ROOT, "build", "lint")
+    os.makedirs(os.path.join(work, "cppcheck"), exist_ok=True)
+    db = os.path.join(work, "compile_commands.json")
+    with open(db, "w") as f:
+        json.dump(entries, f)
+    argv = ["cppcheck", f"--project={db}", f"-j{os.cpu_count()}",
+            "--enable=warning,portability", "--inline-suppr", "--quiet",
+            f"--cppcheck-build-dir={os.path.join(work, 'cppcheck')}",
+            "--template={file}\t{line}\t{message}\t{id}"]
+    argv += [f"--suppress={k}" for k in CPPCHECK_QUIET]
+    argv += [f"--suppress=*:{p}*" for p in FOREIGN + ("gen/", "/usr/")]
+    err = run(argv)
+    seen = set()
+    for line in err.splitlines():
+        parts = line.split("\t")
+        if len(parts) != 4 or not ours(parts[0]):
+            continue
+        path = os.path.relpath(os.path.join(ROOT, parts[0]), ROOT)
+        seen.add((path, parts[1], f"{path}: {parts[2]} [cppcheck:{parts[3]}]"))
+    counts = collections.Counter(k for _, _, k in seen)
+    lines = collections.defaultdict(list)
+    for path, ln, key in seen:
+        lines[key].append(int(ln))
+    return counts, lines
+
+
 def lint(args):
     db = os.path.join(ROOT, "compile_commands.json")
     if not os.path.exists(db):
@@ -164,6 +206,13 @@ def lint(args):
     counts += more
     for key, lns in more_where.items():
         where[key] += lns
+    if shutil.which("cppcheck"):
+        more, more_where = cppcheck(entries)
+        counts += more
+        for key, lns in more_where.items():
+            where[key] += lns
+    else:
+        print("cppcheck isn't installed: its findings left out")
     old = load_baseline()
     base = collections.Counter(k for _, k in old)
     new = counts - base
@@ -176,7 +225,7 @@ def lint(args):
     if not args.paths:
         for key in sorted(base - counts):
             print(f"gone (drop from the baseline): {key}")
-    print(f"clang: {len(entries)} sources, "
+    print(f"clang + cppcheck: {len(entries)} sources, "
           f"{sum(counts.values())} findings, {sum(new.values())} new")
     if args.update:
         write_baseline(counts, old)

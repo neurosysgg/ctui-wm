@@ -382,7 +382,7 @@ static void fake(const char *prog) {
 }
 
 static void test_viewer(void) {
-  char err[128], out[512];
+  char err[128] = "", out[512];
   CTUI_WM_JSON *cfg = ctui_wm_json_parse(
       "{\"win10\": \"looking-glass-client -F\", \"*\": \"remote-viewer "
       "{uri} --name {name}\"}",
@@ -517,7 +517,7 @@ static void test_libvirt(void) {
   CTUI_TEST_ASSERT(ctui_wm_vms_stats(&v, 1000) == 0,
                    "libvirt: stats read");
 
-  char err[256];
+  char err[256] = "";
   CTUI_TEST_ASSERT(
       ctui_wm_vms_do(v.conn, uuid, CTUI_WM_VMS_SUSPEND, NULL, err, sizeof err) == 0,
       "libvirt: pause (%s)", err);
@@ -704,100 +704,107 @@ static void test_libvirt(void) {
                        cpus > 0,
                    "libvirt: the host's memory and CPUs");
 
-  /* a job's child has its own test:///default: only what it says counts */
-  CTUI_WM_VMS_JOB j;
-  CTUI_TEST_ASSERT(ctui_wm_vms_job_start(&j, "test:///default", uuid, "test",
-                                         CTUI_WM_VMS_SUSPEND, NULL, NULL) == 0,
-                   "job: started");
-  struct pollfd pfd = {.fd = j.fd, .events = POLLIN};
-  int done = 0;
-  for (int i = 0; i < 50 && !done; i++) {
-    poll(&pfd, 1, 100);
-    done = ctui_wm_vms_job_read(&j);
-  }
-  CTUI_TEST_ASSERT(done && !j.err[0] && j.fd == -1,
-                   "job: done, no error (%s)", j.err);
-  ctui_wm_vms_job_start(&j, "test:///default", "nope", "test",
-                        CTUI_WM_VMS_START, NULL, NULL);
-  pfd.fd = j.fd;
-  done = 0;
-  for (int i = 0; i < 50 && !done; i++) {
-    poll(&pfd, 1, 100);
-    done = ctui_wm_vms_job_read(&j);
-  }
-  CTUI_TEST_ASSERT(done && j.err[0], "job: its error comes back (%s)", j.err);
-  ctui_wm_vms_snap_xml("in a child", NULL, sx, sizeof sx);
-  ctui_wm_vms_job_start(&j, "test:///default", uuid, "test",
-                        CTUI_WM_VMS_SNAP_TAKE, sx, "in a child");
-  pfd.fd = j.fd;
-  done = 0;
-  for (int i = 0; i < 50 && !done; i++) {
-    poll(&pfd, 1, 100);
-    done = ctui_wm_vms_job_read(&j);
-  }
-  CTUI_TEST_ASSERT(done && !j.err[0] && !strcmp(j.snap, "in a child"),
-                   "job: its argument reaches the child (%s)", j.err);
-  ctui_wm_vms_job_start(&j, "test:///default", uuid, "test",
-                        CTUI_WM_VMS_DEFINE,
-                        "<domain type='test'><name>test</name><nonsense/>"
-                        "</domain>",
-                        NULL);
-  pfd.fd = j.fd;
-  done = 0;
-  for (int i = 0; i < 50 && !done; i++) {
-    poll(&pfd, 1, 100);
-    done = ctui_wm_vms_job_read(&j);
-  }
-  CTUI_TEST_ASSERT(done && j.err[0] && !strchr(j.err, '\n') &&
-                       strstr(j.err, "; "),
-                   "job: a message of several lines comes back as one (%s)",
-                   j.err);
+  /* a job's child forks without exec and talks to libvirt, a command's
+   * runs one: under valgrind (make test-valgrind) both outrun the 5 s
+   * they're given, or valgrind speaks for a failed exec */
+  if (getenv("CTUI_WM_TEST_VALGRIND")) {
+    printf("  --  under valgrind: skipping the jobs and commands\n");
+  } else {
+    /* a job's child has its own test:///default: only what it says counts */
+    CTUI_WM_VMS_JOB j;
+    CTUI_TEST_ASSERT(ctui_wm_vms_job_start(&j, "test:///default", uuid, "test",
+                                           CTUI_WM_VMS_SUSPEND, NULL, NULL) == 0,
+                     "job: started");
+    struct pollfd pfd = {.fd = j.fd, .events = POLLIN};
+    int done = 0;
+    for (int i = 0; i < 50 && !done; i++) {
+      poll(&pfd, 1, 100);
+      done = ctui_wm_vms_job_read(&j);
+    }
+    CTUI_TEST_ASSERT(done && !j.err[0] && j.fd == -1,
+                     "job: done, no error (%s)", j.err);
+    ctui_wm_vms_job_start(&j, "test:///default", "nope", "test",
+                          CTUI_WM_VMS_START, NULL, NULL);
+    pfd.fd = j.fd;
+    done = 0;
+    for (int i = 0; i < 50 && !done; i++) {
+      poll(&pfd, 1, 100);
+      done = ctui_wm_vms_job_read(&j);
+    }
+    CTUI_TEST_ASSERT(done && j.err[0], "job: its error comes back (%s)", j.err);
+    ctui_wm_vms_snap_xml("in a child", NULL, sx, sizeof sx);
+    ctui_wm_vms_job_start(&j, "test:///default", uuid, "test",
+                          CTUI_WM_VMS_SNAP_TAKE, sx, "in a child");
+    pfd.fd = j.fd;
+    done = 0;
+    for (int i = 0; i < 50 && !done; i++) {
+      poll(&pfd, 1, 100);
+      done = ctui_wm_vms_job_read(&j);
+    }
+    CTUI_TEST_ASSERT(done && !j.err[0] && !strcmp(j.snap, "in a child"),
+                     "job: its argument reaches the child (%s)", j.err);
+    ctui_wm_vms_job_start(&j, "test:///default", uuid, "test",
+                          CTUI_WM_VMS_DEFINE,
+                          "<domain type='test'><name>test</name><nonsense/>"
+                          "</domain>",
+                          NULL);
+    pfd.fd = j.fd;
+    done = 0;
+    for (int i = 0; i < 50 && !done; i++) {
+      poll(&pfd, 1, 100);
+      done = ctui_wm_vms_job_read(&j);
+    }
+    CTUI_TEST_ASSERT(done && j.err[0] && !strchr(j.err, '\n') &&
+                         strstr(j.err, "; "),
+                     "job: a message of several lines comes back as one (%s)",
+                     j.err);
 
-  /* commands: their exit status decides, their words say why */
-  char *const fails[] = {"sh", "-c",
-                         "echo working; echo 'ERROR    Name is in use' >&2; "
-                         "echo more; exit 1",
-                         NULL};
-  CTUI_TEST_ASSERT(ctui_wm_vms_job_run(&j, fails, "x", CTUI_WM_VMS_INSTALL) ==
-                       0,
-                   "cmd: started");
-  pfd.fd = j.fd;
-  done = 0;
-  for (int i = 0; i < 50 && !done; i++) {
-    poll(&pfd, 1, 100);
-    done = ctui_wm_vms_job_read(&j);
+    /* commands: their exit status decides, their words say why */
+    char *const fails[] = {"sh", "-c",
+                           "echo working; echo 'ERROR    Name is in use' >&2; "
+                           "echo more; exit 1",
+                           NULL};
+    CTUI_TEST_ASSERT(ctui_wm_vms_job_run(&j, fails, "x", CTUI_WM_VMS_INSTALL) ==
+                         0,
+                     "cmd: started");
+    pfd.fd = j.fd;
+    done = 0;
+    for (int i = 0; i < 50 && !done; i++) {
+      poll(&pfd, 1, 100);
+      done = ctui_wm_vms_job_read(&j);
+    }
+    CTUI_TEST_ASSERT(done && !strcmp(j.err, "Name is in use"),
+                     "cmd: failed: its ERROR line (%s)", j.err);
+    char *const talks[] = {"sh", "-c", "seq 1 3000; exit 3", NULL};
+    ctui_wm_vms_job_run(&j, talks, "x", CTUI_WM_VMS_INSTALL);
+    pfd.fd = j.fd;
+    done = 0;
+    for (int i = 0; i < 50 && !done; i++) {
+      poll(&pfd, 1, 100);
+      done = ctui_wm_vms_job_read(&j);
+    }
+    CTUI_TEST_ASSERT(done && !strcmp(j.err, "3000"),
+                     "cmd: a long output: its last line kept (%s)", j.err);
+    char *const fine[] = {"sh", "-c", "echo all good; exit 0", NULL};
+    ctui_wm_vms_job_run(&j, fine, "x", CTUI_WM_VMS_INSTALL);
+    pfd.fd = j.fd;
+    done = 0;
+    for (int i = 0; i < 50 && !done; i++) {
+      poll(&pfd, 1, 100);
+      done = ctui_wm_vms_job_read(&j);
+    }
+    CTUI_TEST_ASSERT(done && !j.err[0], "cmd: exit 0: nothing to say");
+    char *const none[] = {"/nonexistent/virt-install", NULL};
+    ctui_wm_vms_job_run(&j, none, "x", CTUI_WM_VMS_INSTALL);
+    pfd.fd = j.fd;
+    done = 0;
+    for (int i = 0; i < 50 && !done; i++) {
+      poll(&pfd, 1, 100);
+      done = ctui_wm_vms_job_read(&j);
+    }
+    CTUI_TEST_ASSERT(done && strstr(j.err, "can't run"),
+                     "cmd: not installed: said (%s)", j.err);
   }
-  CTUI_TEST_ASSERT(done && !strcmp(j.err, "Name is in use"),
-                   "cmd: failed: its ERROR line (%s)", j.err);
-  char *const talks[] = {"sh", "-c", "seq 1 3000; exit 3", NULL};
-  ctui_wm_vms_job_run(&j, talks, "x", CTUI_WM_VMS_INSTALL);
-  pfd.fd = j.fd;
-  done = 0;
-  for (int i = 0; i < 50 && !done; i++) {
-    poll(&pfd, 1, 100);
-    done = ctui_wm_vms_job_read(&j);
-  }
-  CTUI_TEST_ASSERT(done && !strcmp(j.err, "3000"),
-                   "cmd: a long output: its last line kept (%s)", j.err);
-  char *const fine[] = {"sh", "-c", "echo all good; exit 0", NULL};
-  ctui_wm_vms_job_run(&j, fine, "x", CTUI_WM_VMS_INSTALL);
-  pfd.fd = j.fd;
-  done = 0;
-  for (int i = 0; i < 50 && !done; i++) {
-    poll(&pfd, 1, 100);
-    done = ctui_wm_vms_job_read(&j);
-  }
-  CTUI_TEST_ASSERT(done && !j.err[0], "cmd: exit 0: nothing to say");
-  char *const none[] = {"/nonexistent/virt-install", NULL};
-  ctui_wm_vms_job_run(&j, none, "x", CTUI_WM_VMS_INSTALL);
-  pfd.fd = j.fd;
-  done = 0;
-  for (int i = 0; i < 50 && !done; i++) {
-    poll(&pfd, 1, 100);
-    done = ctui_wm_vms_job_read(&j);
-  }
-  CTUI_TEST_ASSERT(done && strstr(j.err, "can't run"),
-                   "cmd: not installed: said (%s)", j.err);
 
   /* making networks, pools and volumes (the test driver keeps them in
    * memory) */

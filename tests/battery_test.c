@@ -59,7 +59,7 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 static CTUI_WM_JSON *snapshot(const CTUI_WM_BATTERY *b) {
   CTUI_WM_BUF buf = {0};
   ctui_wm_battery_json(b, &buf);
-  char err[128];
+  char err[128] = "";
   CTUI_WM_JSON *msg = ctui_wm_json_parse(buf.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && !strchr(buf.s, '\n'),
                    "battery JSON parses and is one line");
