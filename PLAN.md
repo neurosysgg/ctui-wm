@@ -54,6 +54,23 @@ recording.
   single-threaded and incremental. Its own benchmarks, like wavebench:
   threads 1..N x tracks 1..M on generated takes, load + analyse time and
   the scaling per thread count.
+  **Maybe, much later (the user, session 78): a GPU path as an optional
+  switch**, only once a heavy editor workload (many clips, frequent
+  zoom/clip redraws) proves the CPU path too slow. Not for today's
+  design: wavebench's redraw is 7-14 ms, of which compute is <= ~2.5 ms
+  and transmit + present (kitty graphics, DA1 round trip) 6-11 ms; a
+  GPU raster would have to copy ~10 MB back per 2100x1200 frame, and on
+  the one full pass (opening a long file) a Hann table, real FFT and
+  worker threads leave ~50-100 ms that a CUDA context's ~100-300 ms
+  start eats. In order: (1) a summary pyramid first (one level per
+  power-of-two zoom, like Audacity), so zoom and many clips cost screen
+  columns, not take length; (2) then the limit is the terminal pipe, so
+  the GPU switch only pays together with **native bitmap lanes**: the
+  GPU renders into a Wayland surface (dmabuf, zero-copy) laid over the
+  lane on the cell grid (layer-shell or a river-placed window), the rest
+  stays TUI; (3) Vulkan compute rather than CUDA (any vendor, shares
+  buffers with the surface), as a dlopened `plugins/gpu.so` so it costs
+  no other process anything.
 - **ctui-git follow-ups**: **GitHub support** (the user, session 70:
   "for future additions let's add github support as well" -- PRs,
   issues, CI status, push/pull; so far local-only by design: it breaks
