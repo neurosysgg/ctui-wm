@@ -628,6 +628,9 @@ char *ctui_wm_super_pin_text(const char *text, const char *id, int pin,
  * on a title bar; {"cmd":"window","action":"do","do","id"?}: a key action
  * on a window */
 void ctui_wm_super_window_menu(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+/* {"cmd":"zone-click","output","x","y"} from the WM: the pane of a
+ * terminal zone under a click that gave the zone the keyboard gets it */
+void ctui_wm_super_zone_click(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 void ctui_wm_super_window_do(SUPER *sv, const CTUI_WM_JSON *msg);
 /* {"cmd":"tab","action":"menu"|"group-menu","zone","tab","group"} +
  * where: a right click on a terminal zone's tab strip, on a tab (Arrange

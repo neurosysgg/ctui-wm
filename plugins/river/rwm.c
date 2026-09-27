@@ -135,6 +135,9 @@ struct SEAT {
    * are ignored) or LAYER_ON_DEMAND (a click on a zone; the next focus
    * request takes it back, even to the window `focused` still names) */
   int layer_focus;
+  /* a click just gave a layer surface on-demand focus: the supervisor
+   * hears where (the next manage), see ctui_wm_super_zone_click() */
+  int layer_clicked;
   CTUI_WM_RWM_KEY pending[RWM_PENDING];
   int pending_count;
   OP op;
@@ -1284,6 +1287,8 @@ static void ls_seat_non_exclusive(void *d,
                                   struct river_layer_shell_seat_v1 *o) {
   (void)o;
   ((SEAT *)d)->layer_focus = LAYER_ON_DEMAND;
+  /* river gives on-demand focus only for a click (Cursor.zig interact) */
+  ((SEAT *)d)->layer_clicked = 1;
 }
 static void ls_seat_none(void *d, struct river_layer_shell_seat_v1 *o) {
   (void)o;
@@ -1820,6 +1825,22 @@ static void seat_manage(RWM *r, SEAT *s) {
   op_manage(s);
   if (!s->layer_focus && (!s->focused || !win_visible(s->focused))) {
     seat_focus(s, top_window(r, out_at(r, s->px, s->py)));
+  }
+  if (s->layer_clicked) {
+    /* river sent that click before the keyboard, so a kitty zone saw it
+     * unfocused and kept its split's old pane: the supervisor puts the
+     * keyboard on the pane under the pointer */
+    s->layer_clicked = 0;
+    OUT *out = out_at(r, s->px, s->py);
+    if (out && s->layer_focus == LAYER_ON_DEMAND) {
+      CTUI_WM_BUF b = {0};
+      ctui_wm_buf_printf(&b, "{\"cmd\":\"zone-click\",\"output\":");
+      ctui_wm_json_quote(&b, out->name);
+      ctui_wm_buf_printf(&b, ",\"x\":%d,\"y\":%d}", s->px - out->box.x,
+                         s->py - out->box.y);
+      hub_send(r, b.s);
+      free(b.s);
+    }
   }
 }
 

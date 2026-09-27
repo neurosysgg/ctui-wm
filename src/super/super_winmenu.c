@@ -159,6 +159,35 @@ void ctui_wm_super_window_do(SUPER *sv, const CTUI_WM_JSON *msg) {
   }
 }
 
+/* {"cmd":"zone-click","output","x","y"} from the WM: a click gave a zone
+ * the keyboard at x/y (logical px on output). In a terminal zone, the
+ * pane there gets it (CTUI_WM_CLICK_VAR, the zone's kitty watcher) */
+void ctui_wm_super_zone_click(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
+  (void)client;
+  const char *output = ctui_wm_json_str(ctui_wm_json_get(msg, "output"), "");
+  int x = ctui_wm_json_int(ctui_wm_json_get(msg, "x"), -1);
+  int y = ctui_wm_json_int(ctui_wm_json_get(msg, "y"), -1);
+  for (int i = 0; i < sv->child_count; i++) {
+    const CHILD *c = &sv->children[i];
+    const char *widget =
+        ctui_wm_json_str(ctui_wm_json_get(c->cfg->content, "widget"), "");
+    if (c->parked || c->pid <= 0 || strcmp(c->screen, output) != 0 ||
+        strcmp(widget, "terminal") != 0 || x < c->rect.x || y < c->rect.y ||
+        x >= c->rect.x + c->rect.w || y >= c->rect.y + c->rect.h) {
+      continue;
+    }
+    CTUI_WM_KITTY k;
+    memset(&k, 0, sizeof k);
+    snprintf(k.path, sizeof k.path, "%s",
+             ctui_wm_zone_socket(c->screen, c->zone));
+    char var[64];
+    snprintf(var, sizeof var, "%s=%d,%d", CTUI_WM_CLICK_VAR, x - c->rect.x,
+             y - c->rect.y);
+    ctui_wm_kitty_set_var(&k, 0, var);
+    return;
+  }
+}
+
 /* --- a terminal zone's tab menu and group menu --- */
 
 enum {

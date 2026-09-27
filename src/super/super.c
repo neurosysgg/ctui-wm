@@ -131,6 +131,7 @@ static const struct {
     {"switcher", ctui_wm_super_switcher_command},
     {"session", ctui_wm_super_session_command},
     {"window-menu", ctui_wm_super_window_menu},
+    {"zone-click", ctui_wm_super_zone_click},
     {"tab", ctui_wm_super_tab_command},
     {"app", ctui_wm_super_app_command},
     {"chooser", ctui_wm_super_chooser_command},

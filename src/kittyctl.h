@@ -89,7 +89,7 @@ int ctui_wm_kitty_action(const CTUI_WM_KITTY *k, int window_id,
 int ctui_wm_kitty_set_padding(const CTUI_WM_KITTY *k, int window_id,
                               const double pad[4]);
 
-/* sets one "name=value" user var on window_id */
+/* sets one "name=value" user var on window_id (0: the active window) */
 int ctui_wm_kitty_set_var(const CTUI_WM_KITTY *k, int window_id,
                           const char *var);
 

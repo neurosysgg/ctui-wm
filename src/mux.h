@@ -31,6 +31,12 @@
  * ctui_wm_mux_layouts, set by an arrange; empty for a tab split by hand) */
 #define CTUI_WM_PANES_VAR "ctui_wm_panes"
 
+/* "X,Y" (logical px in the zone) set on a terminal zone's active window by
+ * the supervisor when a click gave the zone the keyboard: the zone's
+ * kitty watcher focuses the pane there (river sends the click before the
+ * keyboard, and kitty only switches panes on a click while focused) */
+#define CTUI_WM_CLICK_VAR "ctui_wm_click"
+
 typedef struct {
   int id;
   int is_strip;

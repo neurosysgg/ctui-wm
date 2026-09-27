@@ -127,6 +127,13 @@ works as on other wlroots compositors; its lock (`ext-session-lock`) and
 idle (`ext-idle-notify`) protocols are there for `ctui-wm lock` and
 `"idle"`.
 
+A click on a zone gives it the keyboard only after river has sent it the
+click, and kitty switches between a tab's panes on a click only while it
+has the keyboard: clicking straight into another pane of a terminal zone
+from another window would leave the keyboard on the pane that had it.
+The WM tells the supervisor where such a click was, and the zone's kitty
+moves the keyboard to the pane under it.
+
 Xwayland: river starts it at once and keeps it running, whether or not
 an X11 app is open (~23 MB PSS on NVIDIA, ~100 MB with Mesa's EGL; see
 [resources](resources.md)). `river -no-xwayland` turns it off, and every

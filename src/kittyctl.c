@@ -420,7 +420,11 @@ int ctui_wm_kitty_set_var(const CTUI_WM_KITTY *k, int window_id,
                           const char *var) {
   CTUI_WM_BUF p = {0};
   const char *vars[] = {var, NULL};
-  ctui_wm_buf_printf(&p, "{\"match\":\"id:%d\",\"var\":", window_id);
+  if (window_id > 0) {
+    ctui_wm_buf_printf(&p, "{\"match\":\"id:%d\",\"var\":", window_id);
+  } else {
+    ctui_wm_buf_printf(&p, "{\"match\":\"recent:0\",\"var\":");
+  }
   ctui_wm_json_quote_list(&p, vars);
   ctui_wm_buf_add(&p, "}", 1);
   int rc = call_void(k, "set-user-vars", p.s, 1);
