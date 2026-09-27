@@ -12,8 +12,10 @@ leaves this file.
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 79 planned ctui-audio (below, nothing
-built yet); session 78 added `src/base/spawn` and moved every
+tried them). Latest: session 79 planned ctui-audio (below) and did its
+step a, c-µdsp's speed pass (c-µdsp merged with ctui-mus's diverged line
+and pushed, 63e732f; viz 12x cheaper per frame; installed and reloaded
+live); session 78 added `src/base/spawn` and moved every
 fork+exec site onto it (not installed: `make install` + reload); session
 77 fixed the chooser's Enter in save mode and ctui's early `ctui_log()`,
 and wrote our own HTTP(S) client as `plugins/net` (mbedtls 4.2), which
@@ -32,10 +34,12 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**ctui-audio step a**: c-µdsp's speed + vector pass (the "ctui-audio"
-section below, planned session 79 with the user). c-µdsp work: in
-`../c-µdsp` with its tests and a bench there; commit/push only when the
-user asks, then bump `c-udsp/`.
+**ctui-audio step b** (below), starting with the ctui side the user
+asked for (session 79: "wait with ctui shm until the next session"): a
+kitty image the caller paints into directly (ctui's shm object mapped,
+painted, committed: no copy, no per-frame shm_open/ftruncate/mmap), ctui
+work in ../ctui first; viz moves onto it too (kitty is 85 % of a playing
+visualizer's CPU now, HISTORY.md session 79).
 
 ## ctui-audio (planned session 79)
 
@@ -96,14 +100,17 @@ drop audio while the UI draws, saves or decodes, so:
   an active stream (it keeps the source awake) from a mic
   (Audio/Source) or "what's playing" (a sink's monitor, like the
   Audacity loopback the user has now), F32 at the node's channel count
-  (1 or 2; more -> the first two), the graph's rate. It writes into a
-  lock-free SPSC ring (2 s). The UI loop drains that every ~50 ms into
-  the spool + summaries, and redraws the lane every 500 ms (decided). A
-  ring overrun counts as a dropout and shows in the status line, never
-  silently. **Playback**: an output stream to the default sink (or a
-  picked one) at the document's rate and channels (PipeWire resamples a
-  44.1k take on the 48k graph), rendering pieces on the data thread from
-  an immutable snapshot of the piece list swapped in atomically.
+  (1 or 2; more -> the first two), the graph's rate. It writes straight
+  into the mmapped spool (session 79, zero-copy: the spool is the ring;
+  its next stretch kept pre-faulted, so the realtime thread never
+  page-faults), publishing how far it got (an atomic frame count). The
+  UI loop turns new blocks into summaries every ~50 ms and redraws the
+  lane every 500 ms (decided). Falling behind on pre-faulting counts as a
+  dropout and shows in the status line, never silently. **Playback**: an
+  output stream to the default sink (or a picked one) at the document's
+  rate and channels (PipeWire resamples a 44.1k take on the 48k graph),
+  rendering pieces on the data thread straight into the dequeued buffer
+  from an immutable snapshot of the piece list swapped in atomically.
 - **Monitoring**: arming a source (before recording) shows its level
   (RMS + held peak, c-µdsp ballistics like viz's meter) with nothing
   kept.
@@ -171,17 +178,23 @@ user's **Ryzen 7 5800X**, Zen 3 = AVX2 + FMA, no AVX-512; gcc 16, clang
   explicit tolerances where they'd flip.
 
 **Steps** (about a session each):
-- **a** c-µdsp speed + vector pass: its bench, the additions with tests,
-  README/DESIGN; ctui-wm's hot loops; viz + wavebench on the new API;
-  the flag decision written down with its numbers (HISTORY.md). Then the
-  c-µdsp push (when the user says) and the bump.
-- **b** open + view + play: `apps/audio/` (sources/spool, summaries, the
-  piece list with no edits yet, the lane raster), a worker-thread
-  decode, the kitty lanes + playhead image, zoom/scroll/select, playback
-  on the thread loop, save/export, `ctui_wm_appshell_choose()`.
+- **a** c-µdsp speed + vector pass -- DONE session 79 (HISTORY.md: the
+  numbers, what -O3/AVX2/unrolling/FMA do; -O2 stays, `make ARCH=native`
+  added; c-µdsp 63e732f pushed and bumped).
+- **b** open + view + play: the ctui paint-into-shm image API first (see
+  Next), then `apps/audio/` (sources/spool, summaries, the piece list with
+  no edits yet, the lane raster: wavebench's row-major vector select,
+  painted into the shm image with non-temporal stores), a worker-thread
+  decode (libsndfile straight into the mmapped spool), the kitty lanes +
+  playhead image, zoom/scroll/select, playback on the thread loop
+  (pieces rendered straight into PipeWire's dequeued buffer), save/
+  export, `ctui_wm_appshell_choose()`.
 - **c** record: the shared PipeWire piece out of viz, the capture
-  stream + ring + drain, the source picker, arm/meter, the live lane,
-  dropouts, crash recovery of spools.
+  stream writing straight into the mmapped spool (the spool is the ring:
+  the one copy PipeWire's recycled buffers need; the next region
+  pre-faulted -- fallocate + MAP_POPULATE -- so the realtime thread never
+  page-faults) and the drain turning it into summaries, the source
+  picker, arm/meter, the live lane, dropouts, crash recovery of spools.
 - **d** edit: pieces for cut/copy/paste/delete, gain/fade/normalize/
   silence ramps, undo/redo, the render path's tests (a rendered list
   equal to the same edit done on raw samples).
@@ -338,6 +351,11 @@ default sink).
   ctui work, linted in ../ctui if ever; not triaged (session 72).
 
 ## Outside this repo
+
+- ctui-mus: bump its `vendor/c-µdsp` to the merged c-µdsp (session 79;
+  it builds and passes against it as is), then move its spectrum/
+  spectrogram onto `UDSP_SPECTRUM_PLAN` (8192 points: 180 -> 10 µs per
+  spectrum, c-µdsp bench/README.md). Its own repo, its own session.
 
 - `../ctui-sh`: its Makefile lacks `-lm` (ctui's border widget needs
   it), and its prompt reads `ev_data->ch` into a `char` (non-ASCII

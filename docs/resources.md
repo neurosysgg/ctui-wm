@@ -447,6 +447,35 @@ caveats). A seconds clock costs about 0.9 % of one core across the
 compositor, kitty and the zone, because each redraw goes through all
 three.
 
+### The visualizer's frames (2026-09-27)
+
+What a `viz` widget in bars mode costs per frame at 30 fps, playing
+music, before and after the DSP pass (c-µdsp's planned spectrum, the
+vector bar painter, the mirrored sample ring; `tools/vizbench`, Ryzen 7
+5800X, your two top bars' sizes):
+
+| widget | before | after | after, `make ARCH=native` |
+|---|---:|---:|---:|
+| DP-1, 216x20 px, 54 bars | 47.9 µs | 3.5 µs | 3.2 µs |
+| HDMI-A-1, 312x30 px, 78 bars | 51.5 µs | 4.6 µs | 4.1 µs |
+| DP-1 size, caches cold | 50.9 µs | 8.1 µs | |
+
+Whole processes (`tools/memprobe.py bench viz --headless --signal music`,
+one widget, 30 s, twice each):
+
+| | before | after |
+|---|---:|---:|
+| the zone process | 0.91-0.92 % | 0.74-0.76 % |
+| its kitty | 3.9-4.2 % | 4.0-4.1 % |
+
+The zone saves ~1.65 ms per second (55 µs a frame: more than the warm
+bench's 44, the old spectrum ran from colder caches in a real process).
+kitty -- decoding and drawing 30 images a second -- is now 85 % of what a
+playing visualizer costs, and on your desktop river compositing each of
+those frames is more again (the table above): the next lever is the
+image's way to kitty (painting straight into its shared memory), not the
+DSP.
+
 ## Reproducing
 
 ```sh
@@ -455,6 +484,8 @@ tools/memprobe.py compare plasma ctui-wm ctui-wm-kwin --window 20 --detail
 tools/memprobe.py compare ctui-wm --config variant.json --label no-viz
 tools/memprobe.py compare --apps --window 20   # + each with its apps open
 tools/memprobe.py show mem.jsonl               # every logged run, totals
+tools/memprobe.py bench viz --headless --signal music --secs 30
+make tools/vizbench && tools/vizbench -W 216 -H 20 [-c 65536]
 ```
 
 Add `--log mem.jsonl` to keep a run, `--shots DIR` for a screenshot of the

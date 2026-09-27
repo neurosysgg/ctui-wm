@@ -1914,24 +1914,99 @@ Estimate: a session each.
 
 ## Session log
 
-Session 79 (2026-09-27): the ctui-audio plan (PLAN.md "ctui-audio").
-- The user's calls: audio in **spool files + an edit list** (sources
-  append-only f32 in $XDG_STATE_HOME/ctui-audio/, mmapped, crash
-  recovery from their sidecars; the document a list of pieces with gain
-  ramps, so no edit writes audio and undo is a list snapshot); **mono +
-  stereo**; **c-µdsp's speedups now**, with a vector pass over every
-  sample loop there and ours, flags decided by a bench on their Ryzen 7
-  5800X (Zen 3: AVX2+FMA, no AVX-512), -O3 considered.
-- Found on the way: viz's pwcap.c is a passive, UI-loop, mono stream,
-  so the recorder shares only its connection half and records on a
-  pw_thread_loop through an SPSC ring; libsndfile pulls 8 codec libraries
-  (only ctui-audio links it); `target_clones` is out (ifunc = glibc
-  only, and we build on musl), a runtime `__builtin_cpu_supports()`
-  switch instead; c-µdsp's FFT computes twiddles by recurrence (serial)
-  and Hann by cos() per sample; the user already records "what's
-  playing" through an `input.audacity-loopback` node, so sink monitors
-  are sources too.
-- Steps a (c-µdsp speed) .. e; NEXT = step a.
+Session 79 (2026-09-27): the ctui-audio plan; step a, c-µdsp's speed pass.
+- **The plan** (PLAN.md "ctui-audio", committed b5f55bc). The user's
+  calls: audio in **spool files + an edit list** (sources append-only f32
+  in $XDG_STATE_HOME/ctui-audio/, mmapped, crash recovery from their
+  sidecars; the document a list of pieces with gain ramps, so no edit
+  writes audio and undo is a list snapshot); **mono + stereo**; **c-µdsp's
+  speedups now**, with a vector pass, flags decided by a bench on their
+  Ryzen 7 5800X (Zen 3: AVX2+FMA, no AVX-512), -O3 considered. Found:
+  viz's pwcap.c is a passive, UI-loop, mono stream (the recorder shares
+  only its connection half, records on a pw_thread_loop); libsndfile
+  pulls 8 codec libraries (only ctui-audio links it); `target_clones` is
+  out (ifunc = glibc only); the user records "what's playing" through an
+  `input.audacity-loopback` node today.
+- **c-µdsp** (../c-µdsp, pushed 63e732f, see the merge below): `bench/` (bench.c per kernel, matrix.py over
+  gcc/clang x -O2/-O3 x SSE2/AVX2 x unroll/FMA, reduce.c the reduction
+  study, README with the numbers and lessons), `src/simd.h` (GCC vector
+  extensions at the target's width, the target's max/min/abs/sqrt,
+  UDSP_ACC = 8 accumulators, UDSP_UNROLL; UDSP_SCALAR = plain C), table-
+  driven transforms (`udsp_fft_table`, `udsp_fft_real` = n real points
+  through an n/2 complex radix-4 FFT whose first pass fuses the split,
+  the bit reversal and the window, `udsp_fft_real_windowed`,
+  `udsp_fft_power`, `udsp_window_hann_table`/`_apply`), the planned
+  spectrum (`UDSP_SPECTRUM_PLAN`, `udsp_spectrum_bars_planned`,
+  `udsp_spectrum_power`), `udsp_analyze_minmax`/`_sum`, vector rms/peak/
+  magnitude/downmix, one-pass DF-II-T loudness. The old entry points keep
+  their behaviour (ctui-mus). `make test-variants`: the suites under 10
+  builds incl. the scalar one and ASan+UBSan, all pass. At -O2 (gcc):
+  a 2048-point spectrum 41.7 -> 1.8 µs (23x), bars 42.5 -> 2.0 µs, rms
+  15x, peak 4x (13x AVX2), LUFS 1.7x; twiddles exact now (1.4e-7 vs the
+  recurrence's 1.9e-5 at 4096 points).
+- **What the measurements taught** (c-udsp bench/README.md): a float
+  reduction is one dependency chain whatever the flags (-O3, AVX2,
+  -funroll-loops all ~0.62 ns/sample); independent accumulators are the
+  lever (8-26x), and gcc -O2 only keeps an accumulator array in
+  registers with `#pragma GCC unroll` on its little loop (2-3x otherwise)
+  -- the one place unrolling matters; gcc doesn't fold a vector blend
+  back into maxps (intrinsics for max/min/abs); a third of the FFT was
+  scalar setup before any vector stage (why AVX2 gained nothing until it
+  was fused); FMA contraction helps nothing and slows the IIR 15%; -O3 =
+  -O2 for the rewritten kernels. **Flags: -O2 stays; `make ARCH=native`
+  (or x86-64-v3) is new**, objects of its own, ~20-25% more on these
+  kernels; no run-time dispatch (not worth it at these absolute costs).
+  Measurement slip on the way: `-D$d` with spaces in zsh is one argument
+  (CLAUDE.md's gotcha) -- a phantom 2 µs "copy loop" until caught.
+- **viz** (plugins/viz): the planned spectrum; the bar painter a per-
+  pixel vector select row by row over cached per-size tables (row colours,
+  pixel->bar map; the user's idea: "pre-compute once, stamp bars"),
+  pixel-identical to the old painter (viz_test holds 480 random frames to
+  it, SSE2 and AVX2 builds); `ctui_wm_viz_frame_image()` (the widget and
+  vizbench): bars that land on the same pixels aren't painted or
+  compared; the sample ring mirrored (a memfd mapped twice, else a buffer
+  written twice): the spectrum reads it in place; the view 64-byte
+  aligned (`ctui_wm_viz_new`). `tools/vizbench` (the frame's work per
+  frame, `-c KB` evicts caches between frames): the user's bars 47.9 ->
+  3.5 µs (DP-1) / 51.5 -> 4.6 µs (HDMI) warm, 50.9 -> 8.1 µs cold.
+  memprobe's viz scenario (`--signal music`, `--secs`, CPU now from
+  schedstat ns over all threads, split per role): the zone 0.92 -> 0.75 %
+  of a core per widget, kitty ~4 % unchanged = 85 % of a playing viz (the
+  next lever: the image's way into kitty). docs/resources.md.
+- **wavebench** on the new kernels (`-o`: the old ones): the full pass
+  over 20 min 1234 -> 66 ms, a live redraw's compute 1.12 -> 0.32 ms
+  (2100x400) and 2.05 -> 0.75 ms (2100x1200), the raster a row-major
+  vector select, pixel-identical (checked every run).
+- **Cache/copies** (the user's questions): hot kernels are compute-bound
+  (4 MB = 2 KB per sample); cold, a viz frame doubles (the data and the
+  code come from RAM). Done: the window fused (no windowed copy), the
+  scratch halved with its halves on cache lines, the plan's tables first,
+  the mirrored ring, bars compared by their tops: ~10 % warm, ~6 % cold.
+  Not possible: pinning data in a cache. Left for ctui-audio step b (the
+  user: next session): a ctui API to paint straight into kitty's shm
+  image, then viz and ctui-audio's lane both use it.
+- **c-µdsp had diverged** (found building ctui-mus against the work):
+  ctui-mus's vendored copy carried 4 commits never pushed back to
+  ../c-µdsp (udsp_gain_apply, spectrum magnitude/bin split, UDSP_FFT_N
+  2048 -> 8192 + bars 128 + spectrogram 192, a period-locked scope)
+  while ../c-µdsp had README + ballistics. The user's pick: merge, with
+  the **FFT size per plan** (`udsp_spectrum_plan(&p, n, rate, bars)`, n a
+  power of two up to 8192; UDSP_FFT_N only sizes the old entry points).
+  Merged in ../c-µdsp (3dd4a60), the session's work on top (3ff0120,
+  63e732f; pushed, c-udsp/ bumped): plan band edges walk udsp_spectrum_bin()'s way (planned =
+  old bars to 0.0004 dB at 8192), `udsp_spectrum_bin_planned()` for one
+  power spectrum binned several ways, viz on `CTUI_WM_VIZ_N` = 2048 and
+  wavebench on BLOCK 2048 (not UDSP_FFT_N). The new scope's
+  autocorrelation made viz's wave mode 166 µs a frame: a vector dot
+  and one double prefix sum of squares for both windows' energies take
+  it to 25 µs (6.5x; 13.7 with AVX2), traces identical to the scalar one
+  over 400 signals (tests/scope_ref.h holds it to that). At 8192 points
+  the old bars cost 180 µs, planned 10 µs: ctui-mus's gain once it moves
+  to the plan. ctui-mus builds warning-free against the merged library,
+  its suites 308/0 (scratch copy).
+- Tests 2268/0 plain and SAN=1; lint 0 new (make format also rewrapped
+  session 78's spawn.{c,h} + spawn_test.c: formatting only, its own
+  commit).
 
 Session 78 (2026-09-27): `base/spawn`, every fork+exec site on it.
 - **src/base/spawn.{h,c}**: `ctui_wm_spawn(&CTUI_WM_SPAWN, &CTUI_WM_PROC)`
