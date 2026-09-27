@@ -40,8 +40,57 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 **The user installs the kitty fork** (`contrib/kitty`, below: `gpg
 --recv-keys 3CE1780F...` once, then `makepkg -sir`; the running kitties
-only pick it up when they restart: a relogin), then **ctui-audio step b**
-(below), the ctui image API now there: `apps/audio/`.
+only pick it up when they restart: a relogin).
+
+**Next session: the kitty-safe command builder** (below; the user,
+session 80: "the last batch of work before the audio app", in a fresh
+session). Then **ctui-audio step b** (below), its lane images built on
+the builder from the start: `apps/audio/`.
+
+## Kitty-safe command builder (next session; ctui work)
+
+The user's idea (session 80): derive our escape builder from kitty's
+parser so what ctui sends is guaranteed to parse. Found in ../kitty:
+- **Syntax = one declarative table**: `gen/apc_parsers.py` generates the
+  graphics (APC G), DnD (OSC 72) and multicell (OSC 66) parsers from a
+  keymap: 30 one-char graphics keys, each `flag` (exactly one char of a
+  set: `a` in `tTqpdfac`, `d` in `aAiIcCfFnNpPqQrRxXyYzZ`, `t` in `dfts`,
+  `o` in `z`), `uint` (<= 10 digits, <= UINT32_MAX) or `int` (optional
+  leading `-`, int32 in practice); `key=value` joined by `,` (`:` for
+  DnD/multicell), `;` then the payload. Each chunk's base64 is decoded
+  on its own (non-final chunks: a multiple of 4 chars; ours are 4096).
+  One escape <= MAX_ESCAPE_CODE_LENGTH = 256 KiB (vt-parser.c).
+- **Semantics = graphics.c's errors**, two kinds. Preventable by
+  construction: id and number both set (EINVAL), zero width/height,
+  a side > MAX_IMAGE_DIMENSION 10000, f not 24/32/100, t=s name without
+  a leading `/`, a t=f/t=s name > 2048 bytes ("Filename too long"),
+  raw data size != w*h*bpp (ENODATA), > MAX_DATA_SZ 400 MB (EFBIG), a
+  virtual placement (U=1) with a parent, a parent that is itself.
+  Terminal state: a put/animation on an id kitty doesn't have (ENOENT),
+  missing/cyclic parents, cache full (ENOSPC), file permissions: only a
+  model of our own ids (sent, not deleted) or kitty's replies catch those.
+- **A bug it already shows**: `ctui_gfx_kitty_place_file()` allows paths
+  up to 4096 bytes (CTUI_KITTY_PATH_MAX); kitty refuses > 2048, silently
+  under q=2.
+
+The plan (about a session for 1-3, 4 on top):
+1. **The builder**: a typed command (a field per key), one encoder that
+   validates all of the above and returns kitty's own error name instead
+   of emitting; every kitty escape in ctui's gfx.c goes through it
+   (display t=d/t=s, CTUI_GFX_KITTY_IMAGE, place_file, delete) and
+   ctui-files' OSC 72.
+2. **Drift check**: a script reading the keymaps out of
+   ../kitty/gen/apc_parsers.py and diffing them against ours; a step in
+   the kitty fork's update routine (a protocol change shows as a diff).
+3. **Oracle test**: the builder's output (random valid commands, plus
+   each rejection) through kitty's own parser in a separate process
+   (kitty's Python Screen, as kitty_tests does, q=0 replies): every
+   accepted command answers OK, every rejection is one kitty makes too.
+4. **The replies**: q=1 (errors only) instead of q=2 and kitty's error
+   replies read like OSC input and logged -- the state-dependent kind.
+License: our table and code are written from the published protocol;
+kitty's GPL code only runs at development time (drift check, oracle),
+nothing of it enters ctui (MIT).
 
 ## kitty fork (session 80)
 

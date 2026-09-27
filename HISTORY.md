@@ -1970,6 +1970,12 @@ profiled, its I/O thread's spin found and fixed locally.
   reference for protocol behaviour (as for t=s here), a profiling and
   debug build, and possibly an oracle for tests (kitty's own parser and
   graphics manager fed our output, in a separate process).
+- **The kitty-safe builder** (the user's inverse: derive our builder
+  from kitty's parser): studied, planned in PLAN.md (next session,
+  before ctui-audio b). Kitty's syntax is one table
+  (gen/apc_parsers.py), its semantics graphics.c's error list; found
+  that ctui's place_file allows 4096-byte paths where kitty stops at
+  2048.
 
 Session 79 (2026-09-27): the ctui-audio plan; step a, c-µdsp's speed pass.
 - **The plan** (PLAN.md "ctui-audio", committed b5f55bc). The user's
