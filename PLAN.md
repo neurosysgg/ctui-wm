@@ -42,12 +42,41 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 --recv-keys 3CE1780F...` once, then `makepkg -sir`; the running kitties
 only pick it up when they restart: a relogin).
 
-**Next session: the kitty-safe command builder** (below; the user,
-session 80: "the last batch of work before the audio app", in a fresh
-session). Then **ctui-audio step b** (below), its lane images built on
-the builder from the start: `apps/audio/`.
+**Next sessions: kitty as the spec** (below; the user, session 80: "the
+last batch of work before the audio app", in fresh sessions), in this
+order: **character widths** first (visible bugs now), then the
+**kitty-safe command builder** together with typed **remote-control**
+payloads (same technique, one session), then **option validation**, and
+the **watcher check** with the next kitty fork update. Then
+**ctui-audio step b** (below), its lane images built on the builder from
+the start: `apps/audio/`.
 
-## Kitty-safe command builder (next session; ctui work)
+## Character widths from kitty's tables (first; ctui work)
+
+ctui's `ctui_utf8_cpwidth()` uses libc `wcwidth()` ("so it agrees with
+the terminal"); kitty doesn't: its own tables from the Unicode data
+(`../kitty/gen/wcwidth.py`). Measured session 80 (kitty 0.49.1's
+`fast_data_types.wcwidth` via `kitty +runpy` vs glibc, every codepoint;
+kitty's negatives: -2 ambiguous and -3 private use = 1 cell, -4
+unassigned):
+- glibc -1 (unprintable), kitty 2: **56,166** (newer CJK and emoji,
+  U+FA6E...)
+- glibc 1, kitty 2: 35 (U+261D, 26F9, 270C, 270D: emoji-presentation)
+- glibc 1, kitty 0: 500 (U+00AD soft hyphen, U+0600.. Arabic number
+  signs, format characters)
+- glibc 0, kitty 1: 231 (Hangul vowel jamo U+1161..)
+- 16 more (U+302A.. 0 vs 2, U+3248.. 2 vs ambiguous 1)
+Each mismatch shifts the rest of its row by a cell, in every ctui app;
+musl's tables are older still. Plan: a width table in ctui generated
+from the Unicode data with kitty's rules (a generator script, the table
+checked in, no libc wcwidth), a drift check against
+../kitty/gen/wcwidth.py's output, and an oracle test (every codepoint vs
+kitty's `wcwidth`, dev-time only). Grapheme clusters (kitty segments
+them, ctui drops zero-width marks: docs/core-api.md) belong to the same
+study: ZWJ emoji and combining sequences are where rows still drift
+after this.
+
+## Kitty-safe command builder (after the widths; ctui work)
 
 The user's idea (session 80): derive our escape builder from kitty's
 parser so what ctui sends is guaranteed to parse. Found in ../kitty:
@@ -91,6 +120,49 @@ The plan (about a session for 1-3, 4 on top):
 License: our table and code are written from the published protocol;
 kitty's GPL code only runs at development time (drift check, oracle),
 nothing of it enters ctui (MIT).
+
+**Remote control, in the same session** (ctui-wm, src/base/kittyctl.c):
+we speak ~16 RC commands with hand-written JSON (launch, ls,
+focus-window, focus-tab, close-window, close-tab, detach-window,
+resize-window, resize-os-window, set-user-vars, set-window-title,
+set-background-opacity, get-colors, action, panel settings via launch's
+os_panel, set-spacing). Every command declares its fields in
+`../kitty/kitty/rc/*.py` `protocol_spec` (`name[+]/type[.choices...]
+[=default]: doc`, e.g. launch's `type/choices.window.tab.os-window.
+os-panel...`, `location/choices.first.after.before.neighbor...`); kitty's
+Go `kitten @` client is generated from them (gen/go_code.py), so they're
+authoritative. Same three steps: typed payload builders for the commands
+we use, a drift check over their specs, an oracle test (payloads through
+kitty's own RC handling). The `version` we send stays [0,26,0].
+
+## Option validation (after the builder)
+
+A zone's `"kitty"` options reach `kitten panel` / `--os-panel` as flags
+and `-o` overrides; one bad value kills the kitty at start and the
+supervisor can only say "died 5 times ... fix the config". kitty declares
+both: `kitty/simple_cli_definitions.py` (57 CLI options with choices,
+e.g. `--edge` in top,bottom,left,right,background,center,center-sized,
+none) and `kitty/options/definition.py` (239 kitty.conf options, types
+and choices). A table derived from them (generated, checked in, drift
+check) lets `ctui-wm check` and the reload name the bad option.
+
+## Watcher check (with the next kitty fork update)
+
+The watcher.py super_zones.c writes into our kitties uses kitty
+internals, no public API: `boss.listening_on`, `tab.tab_manager_ref`,
+`tab.active_window`, `tab.set_active_window`, `tab.os_window_id`,
+`tm.tabs`, `tm.active_tab`, `w.geometry`, `w.child.pid`,
+`window.user_vars`, `window.tabref`, `kitty.fast_data_types.
+get_os_window_size`/`shm_unlink`, `kitty.constants.cache_dir`, and the
+hooks on_focus_change/on_close/on_set_user_var/on_tab_bar_dirty. Nothing
+to derive a builder from; instead a check that loads the watcher into
+the new kitty (`kitty +runpy`) and confirms every name still exists
+(classes, attributes, the hook names window.py calls), run as a step of
+the fork's update routine (PLAN "kitty fork").
+
+Smaller, if ever needed: the keyboard protocol's key codes
+(gen/key_constants.py) vs ctui's input parser; the fields we read from
+`ls` (no schema, only Window/Tab's as_dict).
 
 ## kitty fork (session 80)
 

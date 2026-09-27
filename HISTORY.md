@@ -1976,6 +1976,15 @@ profiled, its I/O thread's spin found and fixed locally.
   (gen/apc_parsers.py), its semantics graphics.c's error list; found
   that ctui's place_file allows 4096-byte paths where kitty stops at
   2048.
+- **More of kitty as a spec** (the user: "pane / panel / kitten
+  control"): planned in PLAN.md, widths first. Measured: ctui's widths
+  (libc wcwidth) disagree with kitty's own tables on ~57,000 codepoints
+  (56,166 newer CJK/emoji glibc calls unprintable, kitty 2 cells; 35
+  emoji 1 vs 2; 500 format characters 1 vs 0; 231 Hangul jamo 0 vs 1).
+  RC commands declare their fields in kitty/rc/*.py protocol_spec (the
+  Go kitten @ is generated from them); panel CLI options and kitty.conf
+  options are declared too; the watcher uses undocumented internals
+  (a check, not a builder).
 
 Session 79 (2026-09-27): the ctui-audio plan; step a, c-µdsp's speed pass.
 - **The plan** (PLAN.md "ctui-audio", committed b5f55bc). The user's
