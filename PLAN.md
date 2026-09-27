@@ -1690,7 +1690,83 @@ done. Estimates: step 1 a session or two; 2 a session; 3a a weekend,
 3b-c weeks; 4 about a session per page group; 5 a weekend to the
 lifecycle and stats, more for snapshots and the form.
 
-## Decisions log
+### ctui-git (the pile; planned session 69)
+
+A local-only git browser and stager, `apps/git/` -> `ctui-git`, on the
+same shell as ctui-vms (appshell, one `CTUI_STYLE`, hub integration,
+`docs/git.md`, a desktop entry). **Local-only**: no fetch, pull or push
+(ahead/behind shows from the local refs only); anything exotic
+(rebase -i, merges with conflicts, remotes) -> the git CLI in a tab.
+
+**Backend: the `git` binary, not libgit2** (the user's pick, session
+69). `git` 2.55 is installed, libgit2 1.9.7 too. The subprocess
+wins on: no new dependency; behaviour identical to the CLI the user
+already runs (their config, hooks -- `git commit` runs pre-commit/
+commit-msg, signing, `core.fsmonitor`, `.gitattributes` diff drivers);
+repos libgit2 can't read (reftable -- git 3.0's default -- and
+SHA-256); writes the user can trust (the index is git's own). It costs a
+fork per query (a few ms; the log is streamed, not per commit) and
+parsing -- only machine formats: `log -z --format=...%x00`,
+`status --porcelain=v2 -z --branch`, `for-each-ref --format`,
+`diff --patch --no-color` (+ `--numstat -z`). Every git call is a child
+with its pipes on ctui's fd watches (`git.c`: a small job queue like
+ctui-vms' children; `GIT_OPTIONAL_LOCKS=0` for reads, so ctui-git never
+takes the index lock from a git running in the terminal next to it),
+killed when its view goes away.
+
+**Views** (pages in the header like ctui-vms: Repos / Log / Status /
+Branches; `ctui-git [PATH]` opens PATH's repo -- the cwd's if it's in
+one -- straight on its Log, else the Repos page):
+- **Repos**: dirs from config `"git": {"scan": ["~/Projects"], "depth":
+  2}` (+ `"repos"`: explicit ones), a table with branch, dirty
+  count, ahead/behind, last commit age; refreshed on focus/`r`.
+- **Log**: the commit graph + subject/author/date, streamed in pages
+  (2000 commits, more on scrolling near the end), all refs or HEAD
+  (`a`), `/` filters (`--grep`/author/path via `git log`), lane layout
+  computed here from `%H %P` (`graph.c`: pure, unit-tested on crafted
+  histories: merges, octopus, crossing lanes), drawn with box glyphs,
+  a colour per lane; ref labels (branches, tags, HEAD) inline.
+  Enter = the commit.
+- **Commit**: header (hashes, author/committer, dates, refs, message),
+  file list with +/- counts, the diff below; diff colouring by line
+  (headers, hunks, +/-) plus intra-line changed words ("syntax-ish",
+  no language grammars); `[`/`]` file to file, `w` wrap, `y` copy the
+  hash (clipboard via the hub, like ctui-files).
+- **Status**: staged / unstaged / untracked / conflicted lists, the
+  selected file's diff beside; stage/unstage a file (`space`),
+  **a hunk** (`git apply --cached [-R]` with the hunk as a patch; lines
+  later), discard (a confirm dialog; `restore`/`clean` of one file),
+  commit: a one-line message in an entry, or `C` = `git commit` in the
+  terminal (`$EDITOR`, hooks visible) through appshell_run_here/tab;
+  amend. Refreshed by an inotify watch on `.git/index` + `HEAD` + refs
+  (debounced), so edits from the terminal show up.
+- **Branches**: local branches + tags (+ remote-tracking, read-only):
+  checkout (refused with a dirty tree unless the user confirms git's
+  own error), create at the selection, rename, delete (confirm; `-D`
+  asks again), stash list with apply/pop/drop.
+
+**Widgets**: ctui's textview has no colours per line and the table
+none per cell, so the diff pane and the graph column are ctui-git's own
+renderers in `apps/git/` (rule: promote only when a second app needs
+them; ctui-files' preview could later want the diff colours -> then a
+`line_fg`-style hook in ctui's textview).
+
+**Steps**:
+- **a (read-only)** -- DONE session 69: `gitrun.c` jobs + `parse.c`
+  parsers, Repos page, Log with the graph (`graph.c`), Commit view with
+  the coloured diff. As built: the filter is words (`--grep`), `@name`
+  (`--author`; git ANDs the two, so one or the other) or `:path`; a
+  filtered log has no graph; no wrap in the commit view (sideways
+  scroll); `y` copies through OSC 52 (kitty), not the hub. Tests: parsers on canned
+  output, graph layouts, a scratch repo made by the test (`git init`
+  in a tmpdir: log/status/refs end to end).
+- **b (staging)**: Status page, stage/unstage file + hunk, discard,
+  commit (entry + in-terminal), the inotify refresh.
+- **c (refs)**: Branches page, stash, tags; the hub integration
+  (ctui-files: "Open in ctui-git" on a repo dir; the launcher knows
+  the desktop entry anyway), docs/git.md, bench one app open.
+Estimate: a session each.
+
 
 - 2026-09-23: top panel and dock are **separate zones**, not folded
   into the widget column. Screens get **independent zone layouts**
@@ -1817,13 +1893,13 @@ apps `ctui-files`, `ctui-settings` and `ctui-vms` (phase 12, see "Phase
 12: a full desktop in TUI"; the user installed and tried it all, session
 64). Session history below has the details per session.
 
-**Next** (session 68: the terminal zone takes the keyboard at login and
-after its menus: `make install` + reload for the menus, the login part
-at the next login; then ctui-git as planned): heaptrack is attached to the widget kitty and
-recording, waiting for the 81 MB mapping to come back (see session 66:
-watch.log's `BIG` lines, then heaptrack_print). The mouse plugin is done
-and live (user-confirmed). Next: the rest of the pile, in the user's
-order: ctui-git (plan it first), then ctui-audio. Deferred
+**Next** (session 69: ctui-git planned and step a built, uncommitted
+until the user has tried it): ctui-git steps b (Status: stage/unstage
+file + hunk, discard, commit) and c (Branches, stash, tags, ctui-files
+"Open in ctui-git", bench), see "ctui-git (the pile; planned session
+69)"; then ctui-audio. heaptrack's recording ended with the reboot
+(session 69) without the 81 MB mapping coming back (no `BIG` lines):
+re-attach only if the widget kitty grows again. Deferred
 (session 66): the rest of HOST.md stage 5, a ctui greeter (tuigreet is
 fine for now); ctui-sh gets split out of ctui-wm eventually.
 
@@ -1834,8 +1910,7 @@ fine for now); ctui-sh gets split out of ctui-wm eventually.
 - **ctui-git**: a local-only git browser/viewer, an app like ctui-vms
   (`apps/git/`): repos list (scan dirs from config), log graph, commit
   view (diff with syntax-ish colour), status/stage/unstage, branches.
-  libgit2 1.9.7 installed (or `git` subprocess with porcelain formats:
-  no new dep, simpler to trust; decide at planning).
+  **Planned session 69**: see "ctui-git (the pile; planned session 69)".
 - **ctui-audio (v2)**: a minimal Audacity-like recorder/editor: record
   from PipeWire (viz plugin's capture code), waveform + spectrogram via
   c-µdsp's FFT, select/cut/copy/paste/gain/fade, undo, save WAV/FLAC
@@ -1874,6 +1949,26 @@ fine for now); ctui-sh gets split out of ctui-wm eventually.
   uncommitted in ~/Projects/ctui-mus (session 64).
 
 ### Session history (newest first)
+
+Session 69 (2026-09-27): ctui-git planned, step a built.
+- **Plan** ("ctui-git (the pile; planned session 69)"): the `git`
+  binary over libgit2 (the user's pick: no dep, the user's config and
+  hooks, reftable/SHA-256 repos), pages Repos / Log / Status /
+  Branches, steps a (read-only) / b (staging) / c (refs).
+- **Step a** (`apps/git/`): `gitrun.c` (git children on ctui's fd
+  watches: `-c color.ui=never -c core.quotepath=false`,
+  `GIT_OPTIONAL_LOCKS=0`, stdin /dev/null; streaming with pause/resume,
+  a byte cap), `parse.c` (log records by US/RS, `%D` in full, `status
+  --porcelain=v2 -z` summed, `git show` into view lines + files + the
+  changed middle of -/+ pairs, repo scan, ages), `graph.c` (compact
+  lanes, one row per commit, a lane freed on a row reused only later),
+  `main.c` (Repos: 4 loaders, status then `log -1`; Log: `--date-order
+  --decorate=full`, 2000 ahead of the cursor via a paused pipe; commit
+  view). Config `"git"` (scan, depth, repos), `docs/git.md`,
+  `contrib/ctui-git.desktop`. Tests `git_test` 70 (graph layouts vs git
+  log --graph, parsers, a scratch repo sync + async, cut, kill).
+  Checked in a pty: this repo, a branchy scratch repo (graph identical
+  in shape to `git log --graph`), 6000 synthetic commits (End pages on).
 
 Session 68 (2026-09-27): terminal-zone keys, the keyboard to the zone.
 - **Keys** (53a56c4): super+a the tab menu's Arrange as on its own

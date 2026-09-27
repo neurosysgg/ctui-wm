@@ -254,6 +254,9 @@ typedef struct {
   /* the top-level "vms" object: ctui-vms' connection and viewers
    * (apps/vms/viewer.h); NULL = its defaults */
   const CTUI_WM_JSON *vms;
+  /* the top-level "git" object: ctui-git's repos ("scan", "depth",
+   * "repos"); NULL = its defaults */
+  const CTUI_WM_JSON *git;
   /* the top-level "outputs": each monitor's mode, position, scale, ...,
    * applied by the supervisor (compositor/outman.h); none = the
    * compositor's own */

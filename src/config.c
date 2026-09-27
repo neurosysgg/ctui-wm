@@ -1137,6 +1137,30 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     ctui_wm_config_free(cfg);
     return NULL;
   }
+  cfg->git = ctui_wm_json_get(doc, "git");
+  const CTUI_WM_JSON *scan = ctui_wm_json_get(cfg->git, "scan");
+  const CTUI_WM_JSON *repos = ctui_wm_json_get(cfg->git, "repos");
+  const CTUI_WM_JSON *depth = ctui_wm_json_get(cfg->git, "depth");
+  int bad = 0;
+  for (int i = 0; scan && scan->type == CTUI_WM_JSON_ARRAY && i < scan->count;
+       i++) {
+    bad |= scan->items[i].type != CTUI_WM_JSON_STRING;
+  }
+  for (int i = 0;
+       repos && repos->type == CTUI_WM_JSON_ARRAY && i < repos->count; i++) {
+    bad |= repos->items[i].type != CTUI_WM_JSON_STRING;
+  }
+  if ((cfg->git && cfg->git->type != CTUI_WM_JSON_OBJECT) ||
+      (scan && scan->type != CTUI_WM_JSON_ARRAY) ||
+      (repos && repos->type != CTUI_WM_JSON_ARRAY) || bad ||
+      (depth && ctui_wm_json_llong(depth, -1) < 1)) {
+    snprintf(err, err_cap,
+             "%s: \"git\" must be an object: \"scan\" and \"repos\" "
+             "lists of dirs, \"depth\" a number from 1",
+             path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
   if (load_apps(&cfg->apps_style, ctui_wm_json_get(doc, "apps"), err,
                 err_cap)) {
     ctui_wm_config_free(cfg);

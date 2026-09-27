@@ -1,0 +1,112 @@
+#ifndef CTUI_WM_GIT_PARSE_H
+#define CTUI_WM_GIT_PARSE_H
+
+#include "json.h"
+
+#include <stddef.h>
+
+/* ctui-git's readings of git's machine formats: the log's records, a
+ * commit's ref names, `status --porcelain=v2 --branch -z`, a commit
+ * (`git show` with CTUI_WM_GIT_SHOW_FORMAT) as the lines of its view, and
+ * the repos under a directory. Pure: the tests feed them canned output. */
+
+/* one commit a line: hash, parents, author, author time, ref names in
+ * full (--decorate=full), subject; fields split by US, records ended by
+ * RS (then git's newline) */
+#define CTUI_WM_GIT_LOG_FORMAT "--format=%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1e"
+
+typedef struct {
+  char *rec; /* the record, fields NUL-split: the others point into it */
+  const char *hash, *author, *refs, *subject;
+  const char *parents[8]; /* an octopus beyond 8 shows its first 8 */
+  int parent_count;
+  long long time;
+} CTUI_WM_GIT_COMMIT;
+
+/* one record from buf (len bytes) into c: the bytes it used, or 0 while
+ * the record isn't whole yet. A record that doesn't parse is used up and
+ * leaves c->rec NULL. */
+size_t ctui_wm_git_log_parse(const char *buf, size_t len,
+                             CTUI_WM_GIT_COMMIT *c);
+void ctui_wm_git_commit_free(CTUI_WM_GIT_COMMIT *c);
+
+/* a commit's ref names (%D, full), one at a time */
+enum {
+  CTUI_WM_GIT_REF_HEAD = 1, /* a detached HEAD */
+  CTUI_WM_GIT_REF_CURRENT,  /* the branch HEAD is on */
+  CTUI_WM_GIT_REF_BRANCH,
+  CTUI_WM_GIT_REF_REMOTE,
+  CTUI_WM_GIT_REF_TAG,
+  CTUI_WM_GIT_REF_OTHER, /* refs/stash, notes, ... */
+};
+/* the ref at *s: its kind, its short name into name; *s moves past it.
+ * 0 at the end. */
+int ctui_wm_git_ref_next(const char **s, char *name, size_t cap);
+
+/* `git status --porcelain=v2 --branch -z`, summed up */
+typedef struct {
+  char branch[128]; /* "(detached)" when detached */
+  int upstream;     /* has one: ahead/behind are against it */
+  int ahead, behind;
+  int staged, unstaged, untracked, conflicts;
+} CTUI_WM_GIT_SUMMARY;
+void ctui_wm_git_status_sum(const char *buf, size_t len,
+                            CTUI_WM_GIT_SUMMARY *s);
+
+/* `git show` of one commit: this header (hashes, author, committer, ref
+ * names, the message) ended by RS, then the patch */
+#define CTUI_WM_GIT_SHOW_FORMAT                                               \
+  "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%D%x1f%B%x1e"
+
+enum {
+  CTUI_WM_GIT_L_TEXT = 0, /* the message, blank lines */
+  CTUI_WM_GIT_L_META,     /* the header's fields */
+  CTUI_WM_GIT_L_TITLE,    /* the commit line, the message's subject */
+  CTUI_WM_GIT_L_STAT,     /* a file in the list of files */
+  CTUI_WM_GIT_L_FILE,     /* diff --git, index, ---, +++, mode, rename */
+  CTUI_WM_GIT_L_HUNK,     /* @@ ... @@ */
+  CTUI_WM_GIT_L_ADD,
+  CTUI_WM_GIT_L_DEL,
+  CTUI_WM_GIT_L_CTX,
+  CTUI_WM_GIT_L_NOTE, /* \ No newline..., Binary files ... differ */
+};
+
+typedef struct {
+  size_t start;
+  int len;
+  unsigned char kind;
+  /* an ADD/DEL line paired with its other half: the changed bytes */
+  int hl_from, hl_to; /* -1 = none */
+} CTUI_WM_GIT_LINE;
+
+typedef struct {
+  char path[512];
+  char status; /* 'M', 'A', 'D', 'R', 'B' (binary) */
+  int adds, dels;
+  int line; /* its diff --git line */
+} CTUI_WM_GIT_FILE;
+
+typedef struct {
+  CTUI_WM_BUF text;
+  CTUI_WM_GIT_LINE *lines;
+  int line_count, line_cap;
+  CTUI_WM_GIT_FILE *files;
+  int file_count;
+  char hash[65];
+  int cut; /* the output was cut short */
+} CTUI_WM_GIT_VIEW;
+
+/* git show's output into v's lines: 0, or -1 if the header isn't there */
+int ctui_wm_git_view_build(CTUI_WM_GIT_VIEW *v, const char *buf, size_t len);
+void ctui_wm_git_view_free(CTUI_WM_GIT_VIEW *v);
+
+/* the repos under dir, depth levels down (1 = dir's children), hidden
+ * dirs and a repo's insides skipped; each path is added to *paths
+ * (malloc'd, the caller frees them and the array). The count. */
+int ctui_wm_git_scan(const char *dir, int depth, char ***paths, int *count,
+                     int *cap);
+
+/* "3 min", "5 h", "2 d", "7 w", "4 mo", "2 y" since t, at now */
+void ctui_wm_git_age(long long t, long long now, char *out, size_t cap);
+
+#endif

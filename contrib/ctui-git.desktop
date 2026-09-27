@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ctui-git
+GenericName=Git Repositories
+Comment=Browse local git repos, their history and commits in the terminal
+Exec=ctui-git
+Terminal=true
+Icon=git
+Categories=Development;RevisionControl;
+Keywords=git;log;commit;diff;history;repository;ctui-wm;

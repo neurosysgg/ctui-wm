@@ -150,13 +150,14 @@ reload. Its rectangle and kitty options only change with a reload.
   "popups": { ... },
   "apps": { ... },
   "vms": { ... },
+  "git": { ... },
   "wm": { ... },
   "outputs": { ... },
 }
 ```
 
 A section that is present (even as `{}`) turns its service on; leaving
-it out turns it off (`docs`, `popups`, `apps`, `vms`, `wm` and `outputs` only hold settings, and
+it out turns it off (`docs`, `popups`, `apps`, `vms`, `git`, `wm` and `outputs` only hold settings, and
 `agents` switches each agent on by its own key). Each must be an object. Unknown top-level keys are
 ignored.
 
@@ -862,7 +863,7 @@ Changes apply to the next popup that opens after a reload.
 ## apps
 
 The colors of ctui-wm's own apps (`ctui-files`, `ctui-settings`,
-`ctui-vms`; phase 12, in the works): their text, headers, selection,
+`ctui-vms`, `ctui-git`): their text, headers, selection,
 marks and errors, shared by every app. Settings only, like `popups`.
 Each key is a [color](#colors) name, checked by `ctui-wm check`; an app
 whose config doesn't load keeps the defaults (and says so in its log).
@@ -890,6 +891,16 @@ ctui-vms' settings ([ctui-vms](vms.md)).
 |---|---|---|---|
 | `uri` | string | `"qemu:///system"` | the libvirt connection (`-c` on the command line wins) |
 | `viewers` | object | none | a machine's name (or `"*"` for the rest) to the command that shows its screen; `{name}`, `{uuid}`, `{uri}` are filled in, quoted. Without one: looking-glass-client for a machine with a looking-glass region, else virt-viewer, else virt-manager's console |
+
+## git
+
+ctui-git's repos ([ctui-git](git.md)).
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `scan` | list of dirs | `["~/Projects"]` (else `["~"]`) | where repos are looked for |
+| `depth` | number, from 1 | `2` | how many levels below a scan dir |
+| `repos` | list of dirs | none | repos shown wherever they are |
 
 ## wm
 

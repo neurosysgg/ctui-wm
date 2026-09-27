@@ -1,0 +1,539 @@
+/* ctui-git (apps/git/): the graph's lanes on crafted histories (merges, a
+ * crossing, a tee), the log's records, ref names, a status summary, a
+ * commit's view (files, counts, the changed words of a -/+ pair), the
+ * repo scan, ages, the config's "git", and against a scratch repo made
+ * here: git run and waited for, and a job on ctui's loop. */
+#define _GNU_SOURCE
+
+#include "git/gitrun.h"
+#include "git/graph.h"
+#include "git/parse.h"
+
+#include "config.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/select.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+/* --- the graph --- */
+
+/* a row as ASCII: glyphs and fills, trailing blanks cut */
+static void row_ascii(const CTUI_WM_GIT_GCELL *c, int n, char *out) {
+  static const char g[] = " |*JL7F{}+-";
+  int k = 0;
+  for (int i = 0; i < n; i++) {
+    out[k++] = g[c[i].glyph];
+    out[k++] = c[i].fill ? '-' : ' ';
+  }
+  while (k > 0 && out[k - 1] == ' ') {
+    k--;
+  }
+  out[k] = '\0';
+}
+
+typedef struct {
+  const char *hash, *p1, *p2;
+  const char *want;
+} GROW;
+
+static void graph_check(const char *name, const GROW *rows, int n) {
+  CTUI_WM_GIT_GRAPH g = {0};
+  for (int i = 0; i < n; i++) {
+    const char *ps[2] = {rows[i].p1, rows[i].p2};
+    int pc = rows[i].p2 ? 2 : rows[i].p1 ? 1 : 0;
+    CTUI_WM_GIT_GCELL *c;
+    int cn, col;
+    char got[128];
+    int ok = ctui_wm_git_graph_add(&g, rows[i].hash, ps, pc, &c, &cn, &col);
+    row_ascii(c, cn, got);
+    CTUI_TEST_ASSERT(ok == 0 && !strcmp(got, rows[i].want),
+                     "graph %s: %s is \"%s\" (got \"%s\")", name,
+                     rows[i].hash, rows[i].want, got);
+    free(c);
+  }
+  CTUI_TEST_ASSERT(g.count == 0, "graph %s: every lane ended", name);
+  ctui_wm_git_graph_free(&g);
+}
+
+static void test_graph(void) {
+  const GROW linear[] = {
+      {"c", "b", NULL, "*"}, {"b", "a", NULL, "*"}, {"a", NULL, NULL, "*"}};
+  graph_check("linear", linear, 3);
+  /* git log --graph --date-order --all of: main a1-a2-a3-(merge feat
+   * f1-f2)-(merge fix x1-x2)-a4, side off merge feat */
+  const GROW branchy[] = {
+      {"s1", "mfeat", NULL, "*"},
+      {"a4", "mfix", NULL, "| *"},
+      {"mfix", "mfeat", "x2", "| *-7"},
+      {"x2", "x1", NULL, "| | *"},
+      {"mfeat", "a3", "f2", "*-J-+-7"},
+      {"a3", "a2", NULL, "*   | |"},
+      {"x1", "a1", NULL, "|   * |"},
+      {"f2", "f1", NULL, "|   | *"},
+      {"f1", "a1", NULL, "|   | *"},
+      {"a2", "a1", NULL, "*   | |"},
+      {"a1", "root", NULL, "*---J-J"},
+      {"root", NULL, NULL, "*"},
+  };
+  graph_check("branchy", branchy, 12);
+  /* a merge whose second parent a lane waits for already: a tee */
+  const GROW tee[] = {
+      {"t1", "q", NULL, "*"},
+      {"m", "p", "q", "}-*"},
+      {"p", "q", NULL, "| *"},
+      {"q", NULL, NULL, "*-J"},
+  };
+  graph_check("tee", tee, 4);
+  /* the colours: the commit keeps its lane's, a new lane its own */
+  CTUI_WM_GIT_GRAPH g = {0};
+  const char *ps[2] = {"p", "q"};
+  CTUI_WM_GIT_GCELL *c;
+  int n, col;
+  ctui_wm_git_graph_add(&g, "m", ps, 2, &c, &n, &col);
+  CTUI_TEST_ASSERT(n == 2 && col == 0 && c[0].color && c[1].color &&
+                       c[0].color != c[1].color &&
+                       c[0].fill_color == c[1].color,
+                   "graph: a merge's new lane has its own colour, and so "
+                   "has the line to it");
+  free(c);
+  ctui_wm_git_graph_free(&g);
+}
+
+/* --- parsers --- */
+
+static void test_log_parse(void) {
+  const char buf[] = "aaa\x1f"
+                     "p1 p2\x1f"
+                     "Ann\x1f"
+                     "1700000000\x1f"
+                     "HEAD -> refs/heads/main\x1f"
+                     "subject one\x1e\n"
+                     "bbb\x1f\x1f"
+                     "Bob\x1f"
+                     "5\x1f\x1f"
+                     "root\x1e\n"
+                     "ccc\x1f"
+                     "half";
+  CTUI_WM_GIT_COMMIT c;
+  size_t at = 0, used = ctui_wm_git_log_parse(buf, sizeof buf - 1, &c);
+  CTUI_TEST_ASSERT(used > 0 && c.rec && !strcmp(c.hash, "aaa") &&
+                       c.parent_count == 2 && !strcmp(c.parents[1], "p2") &&
+                       !strcmp(c.author, "Ann") && c.time == 1700000000 &&
+                       !strcmp(c.subject, "subject one"),
+                   "log: a record's fields, two parents");
+  ctui_wm_git_commit_free(&c);
+  at += used;
+  used = ctui_wm_git_log_parse(buf + at, sizeof buf - 1 - at, &c);
+  CTUI_TEST_ASSERT(used > 0 && c.rec && c.parent_count == 0 &&
+                       !strcmp(c.hash, "bbb") && !c.refs[0],
+                   "log: a root commit, git's newline before it skipped");
+  ctui_wm_git_commit_free(&c);
+  at += used;
+  CTUI_TEST_ASSERT(ctui_wm_git_log_parse(buf + at, sizeof buf - 1 - at, &c) ==
+                           0 &&
+                       !c.rec,
+                   "log: half a record waits for the rest");
+  const char bad[] = "only\x1ftwo\x1e";
+  CTUI_TEST_ASSERT(ctui_wm_git_log_parse(bad, sizeof bad - 1, &c) ==
+                           sizeof bad - 1 &&
+                       !c.rec,
+                   "log: a record short of fields is used up, skipped");
+}
+
+static void test_refs(void) {
+  const char *s = "HEAD -> refs/heads/main, tag: refs/tags/v1, "
+                  "refs/remotes/origin/main, refs/remotes/origin/HEAD, "
+                  "refs/stash, refs/heads/feat/x";
+  char name[64];
+  int k1 = ctui_wm_git_ref_next(&s, name, sizeof name);
+  CTUI_TEST_ASSERT(k1 == CTUI_WM_GIT_REF_CURRENT && !strcmp(name, "main"),
+                   "refs: HEAD's branch (%s)", name);
+  int k2 = ctui_wm_git_ref_next(&s, name, sizeof name);
+  CTUI_TEST_ASSERT(k2 == CTUI_WM_GIT_REF_TAG && !strcmp(name, "v1"),
+                   "refs: a tag (%s)", name);
+  int k3 = ctui_wm_git_ref_next(&s, name, sizeof name);
+  CTUI_TEST_ASSERT(k3 == CTUI_WM_GIT_REF_REMOTE &&
+                       !strcmp(name, "origin/main"),
+                   "refs: a remote branch (%s)", name);
+  int k4 = ctui_wm_git_ref_next(&s, name, sizeof name);
+  CTUI_TEST_ASSERT(k4 == CTUI_WM_GIT_REF_OTHER && !strcmp(name, "stash"),
+                   "refs: origin/HEAD skipped, the stash (%s)", name);
+  int k5 = ctui_wm_git_ref_next(&s, name, sizeof name);
+  CTUI_TEST_ASSERT(k5 == CTUI_WM_GIT_REF_BRANCH && !strcmp(name, "feat/x"),
+                   "refs: a branch with a slash (%s)", name);
+  CTUI_TEST_ASSERT(!ctui_wm_git_ref_next(&s, name, sizeof name),
+                   "refs: the end");
+  s = "HEAD, refs/heads/x";
+  CTUI_TEST_ASSERT(ctui_wm_git_ref_next(&s, name, sizeof name) ==
+                           CTUI_WM_GIT_REF_HEAD &&
+                       ctui_wm_git_ref_next(&s, name, sizeof name) ==
+                           CTUI_WM_GIT_REF_BRANCH,
+                   "refs: a detached HEAD");
+}
+
+static void test_status(void) {
+  const char buf[] =
+      "# branch.oid 0123\0# branch.head main\0"
+      "# branch.upstream origin/main\0# branch.ab +2 -1\0"
+      "1 M. N... 100644 100644 100644 a b staged.c\0"
+      "1 .M N... 100644 100644 100644 a b changed.c\0"
+      "2 R. N... 100644 100644 100644 a b R100 new.c\0old.c\0"
+      "u UU N... 100644 100644 100644 100644 a b c both.c\0"
+      "? new.txt\0! ignored.o\0";
+  CTUI_WM_GIT_SUMMARY s;
+  ctui_wm_git_status_sum(buf, sizeof buf - 1, &s);
+  CTUI_TEST_ASSERT(!strcmp(s.branch, "main") && s.upstream && s.ahead == 2 &&
+                       s.behind == 1,
+                   "status: branch, upstream, ahead/behind");
+  CTUI_TEST_ASSERT(s.staged == 2 && s.unstaged == 1 && s.conflicts == 1 &&
+                       s.untracked == 1,
+                   "status: staged %d unstaged %d conflicts %d untracked %d "
+                   "(a rename's old path isn't an entry)",
+                   s.staged, s.unstaged, s.conflicts, s.untracked);
+  const char none[] = "# branch.oid (initial)\0# branch.head main\0";
+  ctui_wm_git_status_sum(none, sizeof none - 1, &s);
+  CTUI_TEST_ASSERT(!s.upstream && !s.staged && !s.untracked,
+                   "status: a new repo, no upstream");
+}
+
+static int line_is(const CTUI_WM_GIT_VIEW *v, int i, const char *s) {
+  const CTUI_WM_GIT_LINE *l = &v->lines[i];
+  return l->len == (int)strlen(s) && !strncmp(v->text.s + l->start, s, l->len);
+}
+
+static void test_view(void) {
+  const char buf[] = "abc123\x1f"
+                     "p1\x1f"
+                     "Ann\x1f"
+                     "a@x\x1f"
+                     "100\x1f"
+                     "Ann\x1f"
+                     "a@x\x1f"
+                     "100\x1f"
+                     "HEAD -> refs/heads/main\x1f"
+                     "Subject\n\nBody line\n\n\x1e\n"
+                     "diff --git a/src/x.c b/src/x.c\n"
+                     "index 1..2 100644\n"
+                     "--- a/src/x.c\n"
+                     "+++ b/src/x.c\n"
+                     "@@ -1,3 +1,3 @@\n"
+                     " ctx\n"
+                     "-int x = 1;\n"
+                     "+int x = 2;\n"
+                     "-gone\n"
+                     "\\ No newline at end of file\n"
+                     "diff --git a/img.png b/img.png\n"
+                     "new file mode 100644\n"
+                     "Binary files /dev/null and b/img.png differ\n";
+  CTUI_WM_GIT_VIEW v = {0};
+  CTUI_TEST_ASSERT(ctui_wm_git_view_build(&v, buf, sizeof buf - 1) == 0,
+                   "view: built");
+  CTUI_TEST_ASSERT(!strcmp(v.hash, "abc123") && line_is(&v, 0,
+                                                        "commit abc123"),
+                   "view: the commit line first");
+  CTUI_TEST_ASSERT(v.file_count == 2 && !strcmp(v.files[0].path, "src/x.c") &&
+                       v.files[0].status == 'M' && v.files[0].adds == 1 &&
+                       v.files[0].dels == 2,
+                   "view: a modified file, +1 -2 (%s %c +%d -%d)",
+                   v.file_count ? v.files[0].path : "",
+                   v.file_count ? v.files[0].status : '?',
+                   v.file_count ? v.files[0].adds : 0,
+                   v.file_count ? v.files[0].dels : 0);
+  CTUI_TEST_ASSERT(v.file_count == 2 && !strcmp(v.files[1].path, "img.png") &&
+                       v.files[1].status == 'A',
+                   "view: a new binary file (%s %c)",
+                   v.file_count > 1 ? v.files[1].path : "",
+                   v.file_count > 1 ? v.files[1].status : '?');
+  int f0 = v.file_count ? v.files[0].line : 0;
+  CTUI_TEST_ASSERT(line_is(&v, f0, "diff --git a/src/x.c b/src/x.c") &&
+                       v.lines[f0].kind == CTUI_WM_GIT_L_FILE,
+                   "view: a file's line is its diff --git");
+  int stats = 0, committer = 0, subject = -1;
+  for (int i = 0; i < v.line_count; i++) {
+    stats += v.lines[i].kind == CTUI_WM_GIT_L_STAT;
+    committer += !strncmp(v.text.s + v.lines[i].start, "Commit:", 7);
+    if (line_is(&v, i, "    Subject")) {
+      subject = i;
+    }
+  }
+  CTUI_TEST_ASSERT(stats == 2 && !committer,
+                   "view: two files listed; the committer only when not "
+                   "the author");
+  CTUI_TEST_ASSERT(subject > 0 && v.lines[subject].kind == CTUI_WM_GIT_L_TITLE,
+                   "view: the message indented, its subject a title");
+  const CTUI_WM_GIT_LINE *del = &v.lines[f0 + 6], *add = &v.lines[f0 + 7];
+  CTUI_TEST_ASSERT(del->kind == CTUI_WM_GIT_L_DEL &&
+                       add->kind == CTUI_WM_GIT_L_ADD &&
+                       v.lines[f0 + 5].kind == CTUI_WM_GIT_L_CTX &&
+                       v.lines[f0 + 4].kind == CTUI_WM_GIT_L_HUNK &&
+                       v.lines[f0 + 3].kind == CTUI_WM_GIT_L_FILE,
+                   "view: the patch's kinds (+++ is a file line, not an add)");
+  CTUI_TEST_ASSERT(del->hl_from == 9 && del->hl_to == 10 &&
+                       add->hl_from == 9 && add->hl_to == 10,
+                   "view: -int x = 1; / +int x = 2; mark the digit only "
+                   "(%d-%d, %d-%d)",
+                   del->hl_from, del->hl_to, add->hl_from, add->hl_to);
+  CTUI_TEST_ASSERT(v.lines[f0 + 8].kind == CTUI_WM_GIT_L_DEL &&
+                       v.lines[f0 + 8].hl_from == -1 &&
+                       v.lines[f0 + 9].kind == CTUI_WM_GIT_L_NOTE,
+                   "view: an unpaired - line unmarked; the no-newline note");
+  ctui_wm_git_view_free(&v);
+
+  /* the changed middle never splits a glyph */
+  const char utf[] = "h\x1f\x1f"
+                     "A\x1fm\x1f"
+                     "1\x1f"
+                     "A\x1fm\x1f"
+                     "1\x1f\x1fs\x1e\n"
+                     "diff --git a/t b/t\n"
+                     "@@ -1 +1 @@\n"
+                     "-x\xc3\xa4y\n"
+                     "+x\xc3\xb6y\n";
+  ctui_wm_git_view_build(&v, utf, sizeof utf - 1);
+  int d = v.files ? v.files[0].line + 2 : 0;
+  CTUI_TEST_ASSERT(v.line_count > d + 1 && v.lines[d].hl_from == 2 &&
+                       v.lines[d].hl_to == 4 && v.lines[d + 1].hl_to == 4,
+                   "view: ä -> ö marks both bytes (%d-%d)",
+                   v.line_count > d ? v.lines[d].hl_from : -9,
+                   v.line_count > d ? v.lines[d].hl_to : -9);
+  ctui_wm_git_view_free(&v);
+  CTUI_TEST_ASSERT(ctui_wm_git_view_build(&v, "no header", 9) == -1,
+                   "view: no header, no view");
+  ctui_wm_git_view_free(&v);
+}
+
+static void test_age(void) {
+  char s[16];
+  ctui_wm_git_age(1000, 1030, s, sizeof s);
+  CTUI_TEST_ASSERT(!strcmp(s, "now"), "age: now");
+  ctui_wm_git_age(0, 3 * 3600, s, sizeof s);
+  CTUI_TEST_ASSERT(!strcmp(s, "3 h"), "age: hours (%s)", s);
+  ctui_wm_git_age(0, 20 * 86400, s, sizeof s);
+  CTUI_TEST_ASSERT(!strcmp(s, "2 w"), "age: weeks (%s)", s);
+  ctui_wm_git_age(0, 800LL * 86400, s, sizeof s);
+  CTUI_TEST_ASSERT(!strcmp(s, "2 y"), "age: years (%s)", s);
+}
+
+static void test_config(void) {
+  char err[256] = "";
+  CTUI_WM_CONFIG *cfg = ctui_wm_config_parse(
+      "{ \"screens\": {}, \"git\": { \"scan\": [\"~/src\"], \"depth\": 3, "
+      "\"repos\": [\"/x\"] } }",
+      "t", err, sizeof err);
+  CTUI_TEST_ASSERT(cfg && ctui_wm_json_llong(ctui_wm_json_get(cfg->git,
+                                                              "depth"),
+                                             0) == 3,
+                   "config: \"git\" read (%s)", err);
+  ctui_wm_config_free(cfg);
+  const char *bad[] = {
+      "{ \"screens\": {}, \"git\": [] }",
+      "{ \"screens\": {}, \"git\": { \"scan\": \"~/src\" } }",
+      "{ \"screens\": {}, \"git\": { \"scan\": [1] } }",
+      "{ \"screens\": {}, \"git\": { \"depth\": 0 } }",
+  };
+  for (int i = 0; i < 4; i++) {
+    cfg = ctui_wm_config_parse(bad[i], "t", err, sizeof err);
+    CTUI_TEST_ASSERT(!cfg && strstr(err, "\"git\" must be"),
+                     "config: a bad \"git\" refused: %s", err);
+  }
+}
+
+/* --- against real git --- */
+
+static char g_dir[256];
+
+static int sh(const char *fmt, const char *arg) {
+  char cmd[1024];
+  snprintf(cmd, sizeof cmd, fmt, arg);
+  return system(cmd);
+}
+
+static void test_scan(void) {
+  char d[512];
+  snprintf(d, sizeof d, "%s/scan", g_dir);
+  char cmd[4096];
+  snprintf(cmd, sizeof cmd,
+           "mkdir -p %s/a/.git %s/b/c %s/.hid/r/.git %s/a/sub/.git && "
+           "touch %s/b/c/.git",
+           d, d, d, d, d);
+  CTUI_TEST_ASSERT(system(cmd) == 0, "scan: dirs made");
+  char **paths = NULL;
+  int count = 0, cap = 0;
+  ctui_wm_git_scan(d, 1, &paths, &count, &cap);
+  CTUI_TEST_ASSERT(count == 1 && strstr(paths[0], "/scan/a"),
+                   "scan: one level finds a (%d)", count);
+  ctui_wm_git_scan(d, 2, &paths, &count, &cap);
+  int b = 0;
+  for (int i = 1; i < count; i++) {
+    b += !!strstr(paths[i], "/scan/b/c");
+  }
+  CTUI_TEST_ASSERT(count == 3 && b == 1,
+                   "scan: two levels find b/c too (a .git file: a worktree "
+                   "or submodule); hidden dirs and a repo's insides are "
+                   "skipped (%d)",
+                   count);
+  for (int i = 0; i < count; i++) {
+    free(paths[i]);
+  }
+  free(paths);
+}
+
+static int g_done;
+
+static void job_done(CTUI_WM_GIT_JOB *j) {
+  (void)j;
+  g_done = 1;
+}
+
+/* ctui's loop, its fd watches only, until g_done (or it gives up) */
+static void pump(void) {
+  for (int i = 0; i < 500 && !g_done; i++) {
+    fd_set r, w;
+    FD_ZERO(&r);
+    FD_ZERO(&w);
+    int maxfd = -1;
+    ctui_io_fill(&r, &w, &maxfd);
+    struct timeval tv = {0, 10000};
+    if (maxfd < 0 || select(maxfd + 1, &r, &w, NULL, &tv) <= 0) {
+      continue;
+    }
+    CTUI_IO_EVENT_DATA d;
+    if (ctui_io_ready(&r, &w, &d)) {
+      CTUI_EVENT ev = {.type = CTUI_IO_EVENT, .ev_source = "io",
+                       .event_data = &d};
+      ctui_io_dispatch(&ev);
+    }
+  }
+}
+
+static void test_repo(void) {
+  char repo[512];
+  snprintf(repo, sizeof repo, "%s/repo", g_dir);
+  int rc = sh("cd %s 2>/dev/null || exit 1; git init -q -b main . && "
+              "git -c user.name=T -c user.email=t@t commit -q --allow-empty "
+              "-m first && echo x > f && git add f && "
+              "git -c user.name=T -c user.email=t@t commit -q -m 'second one' "
+              "&& echo y >> f && echo z > new",
+              (mkdir(repo, 0755), repo));
+  CTUI_TEST_ASSERT(rc == 0, "repo: a scratch repo made");
+
+  CTUI_WM_BUF out = {0};
+  const char *log[] = {"log", CTUI_WM_GIT_LOG_FORMAT, "--decorate=full",
+                       NULL};
+  int st = ctui_wm_git_run(repo, log, &out);
+  CTUI_WM_GIT_COMMIT c1, c2;
+  size_t u1 = out.s ? ctui_wm_git_log_parse(out.s, out.len, &c1) : 0;
+  size_t u2 = u1 ? ctui_wm_git_log_parse(out.s + u1, out.len - u1, &c2) : 0;
+  CTUI_TEST_ASSERT(st == 0 && u1 && u2 && c1.rec && c2.rec &&
+                       !strcmp(c1.subject, "second one") &&
+                       c1.parent_count == 1 &&
+                       !strcmp(c1.parents[0], c2.hash) &&
+                       c2.parent_count == 0 && strstr(c1.refs, "refs/heads/main"),
+                   "repo: git log, run and waited for: two commits, "
+                   "parent linked, the branch named");
+  if (u1) {
+    ctui_wm_git_commit_free(&c1);
+  }
+  if (u2) {
+    ctui_wm_git_commit_free(&c2);
+  }
+  free(out.s);
+
+  CTUI_WIDGET w = {0};
+  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, 10, 40);
+  CTUI_WM_GIT_JOB j = {.pid = 0};
+  j.on_done = job_done;
+  const char *status[] = {"status", "--porcelain=v2", "--branch", "-z", NULL};
+  g_done = 0;
+  CTUI_TEST_ASSERT(ctui_wm_git_start(&j, repo, status) == 0,
+                   "repo: a status job started");
+  pump();
+  CTUI_WM_GIT_SUMMARY s;
+  ctui_wm_git_status_sum(j.out.s ? j.out.s : "", j.out.len, &s);
+  CTUI_TEST_ASSERT(g_done && j.status == 0 && j.pid == 0 &&
+                       !strcmp(s.branch, "main") && s.unstaged == 1 &&
+                       s.untracked == 1 && !s.upstream,
+                   "repo: the job ran on ctui's loop: main, 1 changed, 1 "
+                   "untracked (%s %d %d)",
+                   s.branch, s.unstaged, s.untracked);
+  ctui_wm_git_clear(&j);
+
+  const char *show[] = {"show", "--patch", "--decorate=full",
+                        CTUI_WM_GIT_SHOW_FORMAT, "HEAD", NULL};
+  g_done = 0;
+  ctui_wm_git_start(&j, repo, show);
+  pump();
+  CTUI_WM_GIT_VIEW v = {0};
+  int built = ctui_wm_git_view_build(&v, j.out.s ? j.out.s : "", j.out.len);
+  CTUI_TEST_ASSERT(built == 0 && v.file_count == 1 && v.files[0].status == 'A' &&
+                       !strcmp(v.files[0].path, "f") && v.files[0].adds == 1,
+                   "repo: git show HEAD into a view: f added, +1");
+  ctui_wm_git_view_free(&v);
+  ctui_wm_git_clear(&j);
+
+  const char *bad[] = {"log", "no-such-ref", NULL};
+  g_done = 0;
+  ctui_wm_git_start(&j, repo, bad);
+  pump();
+  CTUI_TEST_ASSERT(g_done && j.status != 0 && strstr(j.err, "no-such-ref"),
+                   "repo: a failing git: its status and complaint (%s)",
+                   j.err);
+  ctui_wm_git_clear(&j);
+
+  /* a cut: out_max stops the reading, the job still ends */
+  const char *big[] = {"log", "--format=%H%n%H%n%H%n%H", NULL};
+  j.out_max = 64;
+  g_done = 0;
+  ctui_wm_git_start(&j, repo, big);
+  pump();
+  CTUI_TEST_ASSERT(g_done && j.cut && j.out.len == 64,
+                   "repo: output past out_max is cut (%zu bytes)", j.out.len);
+  ctui_wm_git_clear(&j);
+
+  /* a killed job: no on_done, nothing left running */
+  const char *slow[] = {"log", NULL};
+  j.out_max = 0;
+  g_done = 0;
+  ctui_wm_git_start(&j, repo, slow);
+  ctui_wm_git_kill(&j);
+  CTUI_TEST_ASSERT(!g_done && j.pid == 0 && j.fd < 0,
+                   "repo: a killed job is reaped, its fds closed");
+  ctui_wm_git_clear(&j);
+
+  CTUI_WM_BUF top = {0};
+  const char *rp[] = {"rev-parse", "--show-toplevel", NULL};
+  char sub[600];
+  snprintf(sub, sizeof sub, "%s/scan", g_dir);
+  CTUI_TEST_ASSERT(ctui_wm_git_run(sub, rp, &top) != 0,
+                   "repo: rev-parse outside a repo fails");
+  free(top.s);
+  ctui_app_free(&app);
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+  snprintf(g_dir, sizeof g_dir, "/tmp/ctui-git-test.XXXXXX");
+  if (!mkdtemp(g_dir)) {
+    perror("mkdtemp");
+    return 1;
+  }
+  test_graph();
+  test_log_parse();
+  test_refs();
+  test_status();
+  test_view();
+  test_age();
+  test_config();
+  test_scan();
+  test_repo();
+  sh("rm -rf %s", g_dir);
+  return ctui_test_summary();
+}

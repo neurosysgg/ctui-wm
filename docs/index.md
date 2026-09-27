@@ -33,6 +33,8 @@ can keep your config open in the tab next to it.
 - [ctui-vms](vms.md): virtual machines: their state and load, actions,
   snapshots, editing their XML, new machines, networks and storage,
   viewers.
+- [ctui-git](git.md): git repos: their state, a repo's log as a graph,
+  a commit's files and patch.
 - [ctui-settings](settings.md): settings: keyboard, pointer and
   touchpad, idle and lock, written into the config in place.
 - [Command line](cli.md): every `ctui-wm` subcommand.
