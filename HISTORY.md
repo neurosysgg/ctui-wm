@@ -1976,6 +1976,60 @@ in the window list, Alt+Tab to the terminal.
   while the terminal is focused, a click on a tab row in the list; the
   strip, the list and kitty's own `is_focused` agreed each time.
   Tests 2169/0 (SAN=1 too), lint 0 new.
+- **Part 2** (after the commits 7a54459..11eaa3b): the window list
+  opened split tabs into their panes (8541b32), then, the user's call,
+  **split tabs and groups became one concept in the GUI**, the only
+  difference being panes-in-a-tab vs tabs-in-a-group:
+  - strip: a split tab's header is a group's (` ▾ Halves `, no tab
+    number), its panes numbered as super+N counts them (` 1 nvim `);
+    folded, either keeps the member you're in (a split used to show the
+    header alone, lit). Panes now count in kitty's layout order (the
+    tab's `groups`), not creation order (`windows`): a `move_window`
+    swap only reorders the former.
+  - header clicks alike: left = go there (a group: its tab used last,
+    by the windows' `last_focused_at`; `ctui_wm_mux_group_target`), there
+    already fold/unfold; middle = close all of it (a group's tabs too).
+  - a split tab's header menu is shaped like the group menu: Fold,
+    Rename..., Move left/right (`ctui_wm_mux_move_tab`: past its
+    neighbour at its own level, a tab or a whole group -- the group
+    move's planner generalised), Arrange as, **Unsplit (panes to tabs)**
+    (`ctui_wm_mux_unsplit`, also `ctl unsplit`), Close its N panes.
+    Unsplit launches a strip tab per pane (after ours, in its groups,
+    `CTUI_WM_STRIP_ADOPT`: the strip waits up to 3 s for the pane instead
+    of starting a shell), `detach-window`s the pane in, and puts the
+    strip back on top (a moved window lands beside it; the layout action
+    only works in the tab on screen, so it flicks through the tabs).
+  - window list: the same (a folded split keeps its current pane; a
+    group header click goes to its tab used last).
+- **super+shift+arrows** (the WM's `move DIR`): with the terminal
+  focused (the WM's `term_focused`) the hub's tab `move-pane` swaps the
+  pane with its neighbour (kitty `move_window DIR`), never with the
+  strip (`ctui_wm_mux_at_top` walks `layout_state`: the root is strip
+  over the rest); else the focused window goes to the output that way
+  (`ctui_wm_rwm_box_toward`: past its middle, sharing an edge first,
+  then nearest).
+- **Focus fixes** the user and the headless run found:
+  - closing the launcher (super again, Esc) left the keyboard with
+    nobody: river sends `focus_none` when an on-demand surface unmaps
+    and gives the keyboard to no one. The WM now gives it back (the
+    terminal via the supervisor if it had it, else its window) when
+    `none` follows on-demand; after exclusive it's the supervisor's flip
+    and the zone keeps the keyboard.
+  - the flip itself (`ctui_wm_super_focus_zone`) is two-phase now:
+    exclusive, then on-demand 100 ms later from the zones tick (and
+    before a re-exec). Back to back, kitty's async panel changes could
+    land in one river round and lose the grab (Alt+Tab to the terminal
+    while its popup closed).
+  - the supervisor marks the terminal focused itself when it focuses it
+    or a click gives it the keyboard (`zone-click`), not only when the
+    strip reports a change (a strip that missed a transition left the
+    list stale).
+- Verified in a nested headless river with two outputs (WLR_WL_OUTPUTS=2):
+  split look in strip and list, swaps and the refused one up into the
+  strip, Unsplit (new tab, strip on top, no extra shell), group header
+  go-then-fold, a window to WL-2 and back, Alt+Tab x4, the launcher
+  closed by super and Esc from a window and from the terminal. Tests
+  2187/0, lint 0 new.
 
 Session 73 (2026-09-27): meta pass -- PLAN/HISTORY, big files, include graph.
 - **PLAN.md split**: PLAN.md keeps only the state, next, the pile, what

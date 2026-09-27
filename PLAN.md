@@ -15,9 +15,11 @@ greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 tried them). Latest: session 74 made the window list, tasks row and tab
 strip follow the keyboard between windows and the terminal zone, put
 the terminal's tabs into the window list ("kitties") and into Alt+Tab,
-and allows one terminal zone only (uncommitted, not installed: `make
-install` + reload; the re-exec upgrades the zones, strips and WM in
-place); session 73 split PLAN.md into PLAN.md + HISTORY.md
+allows one terminal zone only, made split tabs and groups one concept
+in the GUI (Unsplit, tab moves), added super+shift+arrows (swap panes /
+window to monitor) and fixed focus after the launcher closes (committed,
+not installed: `make install` + reload; the re-exec upgrades the zones,
+strips and WM in place); session 73 split PLAN.md into PLAN.md + HISTORY.md
 and the biggest sources by concern; session 72 set up static analysis,
 sanitizers, fuzzing and valgrind (`make lint`, `make SAN=1 test`,
 `tools/fuzz.py`, `make test-valgrind`); session 71 made -O2 the default
@@ -108,6 +110,10 @@ waveform while recording.
 - A ctui greeter over greetd's IPC (deferred: tuigreet is fine,
   session 66).
 - ctui-sh gets split out of ctui-wm eventually (session 66).
+- A password manager (recon session 75, notes/password-manager.md): a
+  plugin reading the local Firefox-based profile (Zen) via NSS,
+  read-only; a direct Firefox Sync backend as a sub-plugin later; no
+  iCloud route on Linux.
 - A supervisor *crash* (or `systemctl restart`) still takes the zones
   down; possible: `KillMode=process` + the handoff written to
   `$XDG_RUNTIME_DIR` on every change + adopting non-children by pidfd
