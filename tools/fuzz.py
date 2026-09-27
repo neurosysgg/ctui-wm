@@ -5,7 +5,7 @@
   tools/fuzz.py NAME --repro FILE      one input, its report (a crash's)
   tools/fuzz.py [NAME|all] --triage    the crashes so far, grouped
 
-Builds `make FUZZ=1 fuzz-NAME` (clang, ASan+UBSan, objects in
+Builds `make FUZZ=1 build/bin/fuzz-NAME` (clang, ASan+UBSan, objects in
 build/BUS-OPT-fuzz/), then fuzzes for --time seconds (default 60 each)
 with --jobs processes (default half the cores), carrying on past a
 crash. The corpus grows in build/fuzz/corpus/NAME/ (seeded the first
@@ -31,6 +31,10 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "build", "fuzz")
 US, RS = "\x1f", "\x1e"
+
+
+def fuzz_bin(name):
+    return os.path.join(ROOT, "build", "bin", f"fuzz-{name}")
 
 
 def sh(*argv, cwd=ROOT):
@@ -134,7 +138,7 @@ def seeds(name):
 
 def build(name):
     p = subprocess.run(["make", "-s", f"-j{os.cpu_count()}", "FUZZ=1",
-                        f"fuzz-{name}"], cwd=ROOT)
+                        os.path.relpath(fuzz_bin(name), ROOT)], cwd=ROOT)
     if p.returncode != 0:
         sys.exit(f"fuzz-{name}: build failed")
 
@@ -155,7 +159,7 @@ def run(name, args):
     env = dict(os.environ,
                UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1",
                ASAN_OPTIONS="detect_leaks=1")
-    argv = [os.path.join(ROOT, f"fuzz-{name}"), corpus,
+    argv = [fuzz_bin(name), corpus,
             f"-max_total_time={args.time}", f"-fork={args.jobs}",
             "-ignore_crashes=1", "-ignore_ooms=1", "-ignore_timeouts=1",
             "-max_len=65536", "-timeout=10", "-rss_limit_mb=4096",
@@ -175,7 +179,7 @@ def run(name, args):
 def signature(name, path):
     """a crash's kind and the first frame in our code under it"""
     env = dict(os.environ, UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1")
-    p = subprocess.run([os.path.join(ROOT, f"fuzz-{name}"), path],
+    p = subprocess.run([fuzz_bin(name), path],
                        cwd=os.path.join(OUT, "run"), env=env,
                        capture_output=True, text=True, errors="replace")
     if p.returncode == 0:
@@ -212,7 +216,7 @@ def triage(name):
 def repro(name, path):
     env = dict(os.environ, UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1")
     os.makedirs(os.path.join(OUT, "run"), exist_ok=True)
-    return subprocess.run([os.path.join(ROOT, f"fuzz-{name}"),
+    return subprocess.run([fuzz_bin(name),
                            os.path.abspath(path)],
                           cwd=os.path.join(OUT, "run"), env=env).returncode
 

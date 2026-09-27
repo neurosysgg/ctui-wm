@@ -65,11 +65,14 @@ export UBSAN_OPTIONS = print_stacktrace=1:halt_on_error=1
 export LSAN_OPTIONS = suppressions=$(CURDIR)/tools/lsan.supp:print_suppressions=0
 endif
 
-# `make FUZZ=1 fuzz-NAME`: tools/fuzz/NAME.c as a libFuzzer binary (clang,
+# the tests' and fuzzers' binaries: out of the top level, beside the objects
+BIN = build/bin
+
+# `make FUZZ=1 build/bin/fuzz-NAME`: tools/fuzz/NAME.c as a libFuzzer binary (clang,
 # with ASan+UBSan), objects of their own (build/BUS-OPT-fuzz/); run with
 # tools/fuzz.py
 FUZZ ?=
-FUZZ_BIN = $(patsubst tools/fuzz/%.c,fuzz-%,$(wildcard tools/fuzz/*.c))
+FUZZ_BIN = $(patsubst tools/fuzz/%.c,$(BIN)/fuzz-%,$(wildcard tools/fuzz/*.c))
 ifneq ($(FUZZ),)
 CC = clang
 CFLAGS += -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer
@@ -280,7 +283,10 @@ plugins/river.so: $(call obj,$(RIVER_SRC) $(RIVER_SHARED) $(RIVER_GEN_C))
 # plugins' vtables (the plugins' code linked in directly), with ctui's test
 # driver
 TEST_SRC = $(filter-out $(patsubst %,tests/%_test.c,$(NO_APPS)),$(wildcard tests/*.c))
-TEST_BIN = $(patsubst tests/%.c,test-%,$(TEST_SRC))
+TEST_BIN = $(patsubst tests/%.c,$(BIN)/test-%,$(TEST_SRC))
+# `make test T=zone`: only the tests whose name has "zone" in it
+TEST_RUN = $(if $(T),$(foreach t,$(TEST_BIN),\
+	$(if $(findstring $(T),$(notdir $t)),$t)),$(TEST_BIN))
 LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
 	$(filter-out $(patsubst %,apps/%/%,$(NO_APPS)),$(wildcard apps/*/*.c)) \
 	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C) \
@@ -297,14 +303,16 @@ LIB_OBJ = $(call obj,$(filter-out $(UDSP_SRC),$(LIB_SRC))) $(UDSP_OBJ)
 $(B)/tests/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/wiz -Iplugins/hidpp -Iplugins/shot -Iplugins/archive \
 	-Iplugins/vms -Iapps $(VMS_CFLAGS) -I$(CTUI_DIR)/tools
-test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
+$(BIN)/test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
+	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) \
 		$(VMS_LIBS) -larchive
 
 # the fuzzers link like the tests (every parser in reach); FUZZ=1 only
 $(B)/tools/fuzz/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/lock -Iplugins/river -Iapps $(VMS_CFLAGS)
-fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
+$(BIN)/fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
+	@mkdir -p $(@D)
 	@[ -n "$(FUZZ)" ] || { echo "fuzzers build with FUZZ=1"; exit 1; }
 	$(CC) $(CFLAGS) -fsanitize=fuzzer -o $@ $^ $(LDLIBS) $(LOCK_LIBS) \
 		$(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS) -larchive
@@ -314,11 +322,11 @@ fuzz: $(FUZZ_BIN)
 .PHONY: fuzz
 
 # the loader and the zones against the real plugins
-test-plugin_test test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so \
+$(BIN)/test-plugin_test $(BIN)/test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so \
 		plugins/wiz.so
 
-test: $(TEST_BIN)
-	@for t in $(TEST_BIN); do echo "-- $$t --"; ./$$t || exit 1; done
+test: $(TEST_RUN)
+	@for t in $(TEST_RUN); do echo "-- $${t#$(BIN)/} --"; $$t || exit 1; done
 
 # the tests under valgrind's memcheck (reads of uninitialised memory: what
 # ASan doesn't see), four at a time, each one's report in
@@ -329,8 +337,8 @@ test-valgrind: $(TEST_BIN)
 	@mkdir -p build/valgrind
 	@export CTUI_WM_TEST_VALGRIND=1 DEBUGINFOD_URLS="$${DEBUGINFOD_URLS:-$$(cat \
 		/etc/debuginfod/*.urls 2>/dev/null | tr '\n' ' ')}"; \
-	echo $(TEST_BIN) | tr ' ' '\n' | xargs -P4 -I{} sh -c \
-		'$(VALGRIND) --log-file=build/valgrind/{}.log ./{} \
+	echo $(notdir $(TEST_BIN)) | tr ' ' '\n' | xargs -P4 -I{} sh -c \
+		'$(VALGRIND) --log-file=build/valgrind/{}.log $(BIN)/{} \
 			> build/valgrind/{}.out 2>&1 || echo "{}: see build/valgrind/{}.log"' \
 		| tee build/valgrind/failed; [ ! -s build/valgrind/failed ]
 

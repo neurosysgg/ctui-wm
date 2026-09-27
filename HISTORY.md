@@ -9,7 +9,8 @@ Contents: phase status; the original goal, recon findings and
 architecture as designed (2026-09-23); the decisions log; what changed
 vs. `DESIGN.md`; the phases (0-12, ctui-git); the session log (newest
 first); feature notes (per phase: what exists, facts gathered,
-measurements).
+measurements). The studies and the old design log it names (DESIGN.md,
+STACK.md, HOST.md, REVIEW.md) are in `notes/` now.
 
 ## Phase status
 

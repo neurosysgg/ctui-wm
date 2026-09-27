@@ -2,7 +2,7 @@
 #define CTUI_WM_LIBC_H
 
 /* The few glibc extensions ctui-wm uses, with what musl has instead, so
- * it builds on Alpine too (HOST.md). Needs _GNU_SOURCE before the first
+ * it builds on Alpine too (notes/HOST.md). Needs _GNU_SOURCE before the first
  * system header, as every file using these has. */
 
 #include <signal.h>

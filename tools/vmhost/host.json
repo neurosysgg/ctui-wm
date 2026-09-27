@@ -1,4 +1,4 @@
-// ctui-wm on a lean hypervisor host (HOST.md, tier T1): one screen, a
+// ctui-wm on a lean hypervisor host (notes/HOST.md, tier T1): one screen, a
 // top bar and the terminal zone as the rest; river places GUI windows
 // (a console viewer) into the terminal zone. No bus services: nothing
 // here needs a session bus.

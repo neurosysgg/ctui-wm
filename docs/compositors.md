@@ -232,7 +232,7 @@ fi
 
 ctui-wm doesn't need GPU acceleration, which matters on a machine whose
 GPU belongs to someone else (a VM host passing it through to a guest,
-see `HOST.md` in the source tree) or that has none (a VM, a server's
+see `notes/HOST.md` in the source tree) or that has none (a VM, a server's
 BMC framebuffer). wlroots compositors draw with Pixman on the CPU, and
 kitty gets its OpenGL from Mesa's llvmpipe:
 

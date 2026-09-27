@@ -8,11 +8,12 @@ measurements) -- look things up there instead of re-deriving them. At
 the end of a session its entry goes on top of HISTORY.md's session log,
 PLAN.md's State/Next are brought up to date, and done items leave
 PLAN.md.
-`README.md` covers building/running; `DESIGN.md` is the original
-(partly superseded) design log; `STACK.md` is the own-GUI-stack study
-(compositor, frames, TUI apps: where this is heading after phase 9);
-`HOST.md` the lean-hypervisor-host study (phase 11: VM tiers measured
-with `tools/vmhost/`, rootless, nothing on screen).
+`README.md` covers building/running. `notes/` holds the studies and
+logs: `DESIGN.md` the original (partly superseded) design log,
+`STACK.md` the own-GUI-stack study (compositor, frames, TUI apps: where
+this went after phase 9), `HOST.md` the lean-hypervisor-host study
+(phase 11: VM tiers measured with `tools/vmhost/`, rootless, nothing on
+screen), `REVIEW.md` session 47's code review (all fixed).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
@@ -76,7 +77,8 @@ Differences specific to this repo:
 ```sh
 make -j$(nproc)                        # everything, -O2; objects in build/BUS-OPT/, only what changed recompiles
 make OPT=-O0                           # unoptimized (own objects), e.g. for gdb stepping
-make test                              # tests/*.c via ctui/tools/ctui_test.h
+make test                              # tests/*.c via ctui/tools/ctui_test.h (binaries in build/bin/)
+make test T=zone                       # only the tests whose name has "zone" in it
 make SAN=1 test                        # the same under ASan+UBSan (own objects; tools/lsan.supp)
 make test-valgrind                     # the tests under memcheck (uninitialised reads; build/valgrind/)
 make lint                              # clang warnings + analyzer + cppcheck vs tools/lint-baseline.txt

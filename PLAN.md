@@ -101,16 +101,13 @@ waveform while recording.
 - The sources don't follow ctui's `.clang-format` everywhere (~250 lines
   of ctui-files' old main.c differ); there's no repo-wide config. A
   decision: adopt ctui's and reformat once, or leave it.
-- `REVIEW.md` (session 47's review) is done: move it into HISTORY.md or
-  a `notes/` directory with DESIGN/STACK/HOST.md, to leave the top level
-  to README, CLAUDE, PLAN, HISTORY.
 - Build products in the top level: 59 `test-*` and 7 `fuzz-*` binaries
   next to the sources (gitignored); `build/bin/` would tidy it (Makefile
   TEST_BIN/FUZZ_BIN/LINKED, tools/fuzz.py).
 
 ## Deferred and ideas (not scheduled; each its own decision)
 
-- HOST.md stage 5 (deferred, session 66): bare metal with the GPU on
+- notes/HOST.md stage 5 (deferred, session 66): bare metal with the GPU on
   vfio-pci, the kiosk tier, a `vms` widget; the widget kitty trim
   (~113 MB on llvmpipe; settings can't, session 52) means widget zones
   without a kitty of their own.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# In-guest probe for HOST.md's VM builds: memory and CPU the way
+# In-guest probe for notes/HOST.md's VM builds: memory and CPU the way
 # tools/memprobe.py measures the live machine (PSS/USS per process, idle
 # CPU over a window after a settle time, "used" = MemTotal - MemAvailable),
 # with nothing but sh + awk + /proc, so it adds nothing to the image it

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build a VM image for HOST.md's lean-host study, without root: the
+# Build a VM image for notes/HOST.md's lean-host study, without root: the
 # packages go into a directory inside a user namespace (unshare -r),
 # which is packed into an ext4 image with mkfs.ext4 -d; the kernel and
 # initramfs come out next to it for a direct kernel boot (tools/vmhost/run).
@@ -226,7 +226,7 @@ else
   printf '[Match]\nName=en*\n[Network]\nDHCP=yes\n' > "$r/etc/systemd/network/20-wired.network"
   cat > "$r/etc/systemd/system/vmprobe.service" <<'EOF'
 [Unit]
-Description=HOST.md probe
+Description=notes/HOST.md probe
 ConditionKernelCommandLine=vmprobe
 After=multi-user.target
 [Service]

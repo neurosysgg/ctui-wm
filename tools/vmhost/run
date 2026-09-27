@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Boot a tools/vmhost/build image headless and measure it (HOST.md).
+"""Boot a tools/vmhost/build image headless and measure it (notes/HOST.md).
 
     tools/vmhost/run DIR [--wait NAME] [--label L] [--log FILE] [--shot PNG]
     tools/vmhost/run DIR --interactive      # serial console, no probe
     tools/vmhost/run DIR --config FILE      # another ctui-wm config, no rebuild
 
-Every run is the same VM (HOST.md "Method"): KVM, 2 vCPUs, 2 GiB, virtio
+Every run is the same VM (notes/HOST.md "Method"): KVM, 2 vCPUs, 2 GiB, virtio
 disk (a snapshot: the image stays as built), user-mode net, virtio-gpu
 without 3D at 1920x1080, no display on the host. The guest's probe
 (probe.sh) measures itself after --settle s and a --window s CPU window,

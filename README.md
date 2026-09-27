@@ -8,7 +8,7 @@ windows, and the DBus services plasmashell provides (notifications, tray,
 OSD).
 See `PLAN.md` for what's open and next, `HISTORY.md` for everything
 done (recon findings, architecture, phases, the session log), and
-`DESIGN.md` for the original design log.
+`notes/DESIGN.md` for the original design log.
 
 ## Status
 
@@ -44,6 +44,7 @@ make                                     # needs the ctui/ and c-udsp/ submodule
 ./ctui-wm zone -c config.example.json DP-1/widgets   # one zone, right here
 ./ctui-wm -c config.example.json        # the real thing: panels on your outputs
 make test                                # headless tests (ctui's ctui_test.h)
+make test T=zone                         # only the tests named like that
 make SAN=1 test                          # the same under ASan+UBSan
 make test-valgrind                       # the same under valgrind's memcheck
 make lint                                # clang's warnings + analyzer, cppcheck

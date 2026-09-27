@@ -1,6 +1,5 @@
 ctui-wm
 ctui.log
-test-*
 gen/
 tools/wlclip_tool
 .idea/
@@ -11,4 +10,3 @@ tools/vptr
 build/
 tools/wavebench
 compile_commands.json
-/fuzz-*

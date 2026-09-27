@@ -1,4 +1,4 @@
-// HOST.md trim variant: the terminal zone alone, so one kitty instead of
+// notes/HOST.md trim variant: the terminal zone alone, so one kitty instead of
 // two (no widget zone, so no shared widget kitty)
 {
   "screens": {

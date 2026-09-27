@@ -101,7 +101,7 @@ static void test_numbers(void) {
   free(b.s);
 }
 
-/* REVIEW.md's parser notes */
+/* notes/REVIEW.md's parser notes */
 static void test_notes(void) {
   char err[256] = "";
   CTUI_WM_JSON *v = ctui_wm_json_parse("\"a\\u0000b\"", err, sizeof err);

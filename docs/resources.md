@@ -236,7 +236,7 @@ without a GPU](img/vmhost-console.png)
 A VM is a stand-in: no NVIDIA driver (on the live machine the kernel's
 share was ~0.9 GB, mostly that), and a smaller kernel footprint than 32
 GB of RAM brings. The study behind these numbers, with every tier and
-what to trim next, is `HOST.md` in the source tree; the builds are
+what to trim next, is `notes/HOST.md` in the source tree; the builds are
 reproducible without root:
 
 ```sh
