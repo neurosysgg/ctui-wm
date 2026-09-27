@@ -30,6 +30,10 @@ Rules:
 
 - `terminal` must be the zone's whole content, not a child of a `column`
   or `row`.
+- One terminal zone in the whole config, on one screen: a second is an
+  error (`ctui-wm check` names both). The window list, Alt+Tab and the
+  launcher treat it as *the* terminal; several were never tested and
+  aren't planned for now.
 - The zone always has a kitty of its own (`"shared": true` is an error).
   Its remote-control socket is `$XDG_RUNTIME_DIR/ctui-wm/SCREEN.ZONE.sock`
   (`DP-1.main.sock`).

@@ -31,7 +31,7 @@ A top-level `"launcher"` object turns it on:
 | `screen` | string | a screen with a running zone | where the popup appears |
 | `width` | length | `720px` | popup width; `%` of the output's width |
 | `lines` | number | `14` | popup height in rows (command line, list, hint row), at least 3 |
-| `zone` | string `"SCREEN/ZONE"` | the first `terminal` zone | the terminal zone for shift+Enter and ctrl+Enter |
+| `zone` | string `"SCREEN/ZONE"` | the `terminal` zone | the terminal zone for shift+Enter and ctrl+Enter |
 | `pinned` | array of strings | `[]` | desktop ids (`"zen.desktop"`; the `.desktop` may be left out) for the `tasks` row |
 | `actions` | object | none | your own entries in apps' menus in the `tasks` row, below |
 | `history` | number | `200` | launches remembered, at least 1 |

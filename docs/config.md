@@ -365,7 +365,8 @@ holding more. The object has a `"widget"` name and that widget's options:
 
 All widgets and their options are in [widgets](widgets.md). A
 `"terminal"` widget must be the zone's whole content (not inside a
-`column` or `row`); see [terminal](terminal.md).
+`column` or `row`), and there is one terminal zone at most in the whole
+config; see [terminal](terminal.md).
 
 ## column and row
 
@@ -762,7 +763,7 @@ in `tasks` widgets. All keys are in [launcher](launcher.md).
 | `screen` | string | a screen with a running zone |
 | `width` | length | `720px` |
 | `lines` | number | `14` (at least 3) |
-| `zone` | string `"SCREEN/ZONE"` | the first `terminal` zone |
+| `zone` | string `"SCREEN/ZONE"` | the `terminal` zone |
 | `pinned` | array of app ids | `[]` |
 | `actions` | object | none: `{"<app id>": [{"name", "exec"}]}` |
 | `history` | number | `200` (at least 1) |

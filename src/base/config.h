@@ -140,7 +140,7 @@ typedef struct {
   CTUI_WM_LEN width;  /* popup width, 720px */
   int lines;          /* popup height in rows, 14 */
   /* "SCREEN/ZONE": the terminal zone shift+Enter opens tabs in and
-   * ctrl+Enter moves windows into; NULL = the first "terminal" zone */
+   * ctrl+Enter moves windows into; NULL = the "terminal" zone */
   const char *zone;
   const char **pinned; /* app ids, NULL-terminated (never NULL itself) */
   /* "actions": {"<app id>": [{"name", "exec"}]}: the user's own entries in

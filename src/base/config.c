@@ -887,6 +887,9 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
 
   cfg->screens = calloc((size_t)screens->count, sizeof(*cfg->screens));
   cfg->screen_count = screens->count;
+  /* one terminal zone at most: the window list, Alt+Tab and the launcher
+   * treat it as "the terminal" (docs/config.md) */
+  const char *term_screen = NULL, *term_zone = NULL;
   for (int s = 0; s < screens->count; s++) {
     CTUI_WM_SCREEN *scr = &cfg->screens[s];
     const CTUI_WM_JSON *sv = &screens->items[s];
@@ -949,6 +952,21 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
         ctui_wm_config_free(cfg);
         return NULL;
       }
+      if (strcmp(ctui_wm_json_str(
+                     ctui_wm_json_get(scr->zones[z].content, "widget"), ""),
+                 "terminal") != 0) {
+        continue;
+      }
+      if (term_zone) {
+        snprintf(err, err_cap,
+                 "%s/%s: only one \"terminal\" zone is supported (%s/%s "
+                 "is one)",
+                 scr->name, zones->keys[z], term_screen, term_zone);
+        ctui_wm_config_free(cfg);
+        return NULL;
+      }
+      term_screen = scr->name;
+      term_zone = zones->keys[z];
     }
     if (load_backdrop(scr, ctui_wm_json_get(sv, "backdrop"), err, err_cap)) {
       ctui_wm_config_free(cfg);

@@ -261,7 +261,7 @@
     // "actions": {
     //   "zen": [{ "name": "New tab", "exec": "/opt/zen/zen --new-tab about:newtab" }],
     // },
-    // "zone": "DP-1/main",  // default: the first "terminal" zone
+    // "zone": "DP-1/main",  // default: the "terminal" zone
     // "history": 200, "width": "720px", "lines": 14,
     // "zsh": true,  // arguments completed by zsh (false: paths only)
     // "popup": { "sel_fg": "black", "sel_bg": "cyan", "hints": true },

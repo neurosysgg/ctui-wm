@@ -192,6 +192,18 @@ static void test_names(void) {
   CTUI_TEST_ASSERT(!cfg && strstr(err, "screen \"DP-1\" given twice"),
                    "a screen given twice is an error: %s", err);
   ctui_wm_config_free(cfg);
+
+  const char *term = "{\"rect\": {\"x\": 0, \"y\": 0, \"w\": 10, \"h\": "
+                     "10}, \"content\": {\"widget\": \"terminal\"}}";
+  snprintf(text, sizeof text,
+           "{\"screens\": {\"DP-1\": {\"zones\": {\"a\": %s}}, \"DP-2\": "
+           "{\"zones\": {\"b\": %s}}}}",
+           term, term);
+  cfg = load(text, err, sizeof err);
+  CTUI_TEST_ASSERT(!cfg && strstr(err, "DP-2/b: only one \"terminal\" zone") &&
+                       strstr(err, "(DP-1/a is one)"),
+                   "a second terminal zone is an error: %s", err);
+  ctui_wm_config_free(cfg);
 }
 
 static void test_content_nth(void) {
