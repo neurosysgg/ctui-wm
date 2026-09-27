@@ -122,6 +122,10 @@ int ctui_wm_mux_add_strip(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
 int ctui_wm_mux_focus_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
                           int tab_id);
 
+/* the id of t's pane n (from 1, in the strip's order: kitty's, strip
+ * left out); 0 if t has fewer */
+int ctui_wm_mux_pane(const CTUI_WM_MUX_TAB *t, int n);
+
 /* splits the focused window into one of the main-zone sub-layouts
  * (KZones "Docked to Widgets"): "halves" (left | right), "stack"
  * (top / bottom), "55/27.5" (two thirds | one third) or "quad". 0, or -1

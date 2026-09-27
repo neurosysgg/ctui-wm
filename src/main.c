@@ -102,7 +102,8 @@ static void usage(FILE *f) {
           "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME |\n"
           "                                       arrange NAME | group | ungroup |\n"
           "                                       fold | move-group left|right |\n"
-          "                                       rename-group NAME\n"
+          "                                       rename-group NAME | tab N |\n"
+          "                                       pane N | arrange-menu\n"
           "                                              drive a terminal "
           "zone\n"
           "       ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...\n"
@@ -239,6 +240,30 @@ static int run_ctl(int argc, char **argv) {
                             param) == 0
              ? 0
              : 1;
+  } else if (strcmp(action, "tab") == 0 && param && atoi(param) > 0) {
+    /* one past the last tab is no error: the key just does nothing */
+    int n = atoi(param);
+    rc = n > mux.tab_count ||
+                 ctui_wm_mux_focus_tab(&k, &mux, mux.tabs[n - 1].id) == 0
+             ? 0
+             : 1;
+  } else if (strcmp(action, "pane") == 0 && param && atoi(param) > 0) {
+    int id = ctui_wm_mux_pane(ctui_wm_mux_active_tab(&mux), atoi(param));
+    rc = !id || ctui_wm_kitty_match(&k, "focus-window", "id", id, 0) == 0
+             ? 0
+             : 1;
+  } else if (strcmp(action, "arrange-menu") == 0 && !param) {
+    /* the supervisor draws menus; it knows the zone by its socket */
+    CTUI_WM_BUF b = {0};
+    ctui_wm_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":\"arrange-menu\","
+                           "\"socket\":");
+    ctui_wm_json_quote(&b, k.path);
+    ctui_wm_buf_printf(&b, "}");
+    rc = ctui_wm_hub_tell(ctui_wm_hub_socket(), b.s) == 0 ? 0 : 1;
+    if (rc) {
+      fprintf(stderr, "ctui-wm ctl: no supervisor to draw the menu\n");
+    }
+    free(b.s);
   } else {
     fprintf(stderr, "ctui-wm ctl: unknown action \"%s\"\n", action);
     rc = 2;

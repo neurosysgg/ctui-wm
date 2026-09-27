@@ -207,6 +207,9 @@ command against the zone:
 | ctrl+shift+alt+4 | `layout quad` | split it into four quarters |
 | super+g | `group` | group the tab with the one on its left ([tab groups](#tab-groups)) |
 | super+shift+g | `ungroup` | the tab leaves its innermost group |
+| super+a | `arrange-menu` | the tab menu's **Arrange as** on its own, centered on the screen: arranges the tab you're in, from the focused pane |
+| super+1 ... super+9 | `pane N` | focus the tab's Nth pane, counted as the strip shows them (nothing past the last) |
+| super+ctrl+1 ... super+ctrl+9 | `tab N` | switch to tab N, the number the strip shows |
 
 The layouts are the KZones "Docked to Widgets" sub-layouts. They split
 the focused window (not the strip); the new windows start in its working
@@ -214,7 +217,8 @@ directory, and focus stays where it was.
 
 The zone's kitty gets its key maps when it starts. An in-place upgrade
 keeps the running kitty (and its shells), so keys a new version adds
-(super+g came in with tab groups) arrive with the zone's next start;
+(super+g came in with tab groups, super+a and super+[ctrl+]1-9 later)
+arrive with the zone's next start;
 the tab menu does the same meanwhile.
 
 Everything else is kitty's own keys, from kitty's defaults and your
@@ -264,6 +268,9 @@ bindings above use it, and you can script it.
 | `fold` | fold / unfold the active tab's innermost group |
 | `move-group left\|right` | move the active tab's innermost group past its neighbour |
 | `rename-group NAME` | rename the active tab's innermost group |
+| `tab N` | switch to tab N (from 1); nothing if there are fewer |
+| `pane N` | focus the active tab's pane N (from 1, strip left out); nothing if it has fewer |
+| `arrange-menu` | ask the supervisor for the **Arrange as** menu of the active tab (needs the supervisor) |
 
 - `--to=unix:SOCKET`: the zone's socket, e.g.
   `--to=unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.main.sock`. Only this `=` form

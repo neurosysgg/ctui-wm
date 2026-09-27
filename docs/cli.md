@@ -273,6 +273,7 @@ ctui-wm ctl [--to=unix:SOCKET] [-v] arrange halves|stack|55/27.5|quad
 ctui-wm ctl [--to=unix:SOCKET] [-v] group | ungroup | fold
 ctui-wm ctl [--to=unix:SOCKET] [-v] move-group left|right
 ctui-wm ctl [--to=unix:SOCKET] [-v] rename-group NAME
+ctui-wm ctl [--to=unix:SOCKET] [-v] tab N | pane N | arrange-menu
 ```
 
 One multiplexer action against a terminal zone's kitty. Without `--to`

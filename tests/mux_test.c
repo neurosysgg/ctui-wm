@@ -506,6 +506,11 @@ int main(void) {
   CTUI_TEST_ASSERT(t1->panes == 2 && t2->panes == 1 && !t1->panes_folded &&
                        t1->panes_layout && !t1->panes_layout[0],
                    "panes counted, no header state without the var");
+  CTUI_TEST_ASSERT(ctui_wm_mux_pane(t1, 1) == 2 &&
+                       ctui_wm_mux_pane(t1, 2) == 5 &&
+                       !ctui_wm_mux_pane(t1, 3) && !ctui_wm_mux_pane(t1, 0) &&
+                       ctui_wm_mux_pane(t2, 1) == 8 && !ctui_wm_mux_pane(NULL, 1),
+                   "pane N counts the tab's windows without its strip");
   test_panes(&mux);
   /* the tests below are about tabs: tab 1 as one of them */
   t1->panes = 1;

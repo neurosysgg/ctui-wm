@@ -406,14 +406,75 @@ static void group_items(CTUI_WM_MENU_NODE *root, const CTUI_WM_MUX *mux,
   item(root, TABMENU_CLOSE_GROUP, label, "tab-close");
 }
 
+/* {"cmd":"tab","action":"arrange-menu","socket"} (`ctui-wm ctl
+ * arrange-menu`, a key): the tab menu's Arrange as on its own, for the
+ * zone with that kitty socket, centered like the other menus a key opens */
+static void arrange_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
+  const char *sock = ctui_wm_json_str(ctui_wm_json_get(msg, "socket"), "");
+  const CHILD *c = NULL;
+  for (int i = 0; i < sv->child_count && !c; i++) {
+    const CHILD *ci = &sv->children[i];
+    if (strcmp(ctui_wm_zone_socket(ci->screen, ci->zone), sock) == 0) {
+      c = ci;
+    }
+  }
+  if (!c) {
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - arrange menu: no zone at %s\n", sock);
+    return;
+  }
+  char key[160];
+  snprintf(key, sizeof key, "arrange:%s/%s", c->screen, c->zone);
+  /* pressed again: closes it, whether the popup's focus-out got here
+   * first or not */
+  if (sv->menu.open && strcmp(sv->menu.key, key) == 0) {
+    ctui_wm_menu_close(&sv->menu);
+    return;
+  }
+  if (strcmp(sv->menu_closed_key, key) == 0 &&
+      ctui_wm_super_now_ms() - sv->menu_closed_at < 500) {
+    return;
+  }
+  snprintf(sv->tabmenu_zone, sizeof sv->tabmenu_zone, "%s/%s", c->screen,
+           c->zone);
+  CTUI_WM_KITTY k;
+  CTUI_WM_MUX mux;
+  if (tab_load(sv, &k, &mux) != 0) {
+    return;
+  }
+  const CTUI_WM_MUX_TAB *t = ctui_wm_mux_active_tab(&mux);
+  sv->tabmenu_tab = t ? t->id : 0;
+  sv->tabmenu_group = 0;
+  ctui_wm_mux_free(&mux);
+  sv->menu.changed = ctui_wm_super_menu_changed;
+  sv->menu.userdata = sv;
+  sv->menu_center = 1;
+  snprintf(sv->menu_screen, sizeof sv->menu_screen, "%s", c->screen);
+  sv->menu_not_before = 0;
+  CTUI_WM_MENU_NODE *root =
+      ctui_wm_menu_open_local(&sv->menu, key, "Arrange as");
+  sv->menu.clicked = tab_clicked;
+  sv->menu.up = 0;
+  sv->menu.anchor_y = 0;
+  sv->menu.cell_h = 0; /* not known: the popup doesn't move itself */
+  for (int i = 0; ctui_wm_mux_layouts[i] && LAYOUT_LABELS[i]; i++) {
+    item(root, TABMENU_LAYOUT + i, LAYOUT_LABELS[i], NULL);
+  }
+  ctui_wm_menu_loaded(&sv->menu);
+}
+
 /* {"cmd":"tab","action":"menu"|"group-menu","zone","tab","group","col",
  * "row","cols","rows","xpixel","ypixel"}: the strip's own cells, the menu
- * goes below them. "repair": see ctui_wm_super_strip_repair() */
+ * goes below them. "arrange-menu": arrange_menu(). "repair": see
+ * ctui_wm_super_strip_repair() */
 void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   (void)client;
   const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
   if (strcmp(action, "repair") == 0) {
     ctui_wm_super_strip_repair(sv, msg);
+    return;
+  }
+  if (strcmp(action, "arrange-menu") == 0) {
+    arrange_menu(sv, msg);
     return;
   }
   int group_menu = strcmp(action, "group-menu") == 0;

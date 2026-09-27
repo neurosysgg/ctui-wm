@@ -418,6 +418,15 @@ int ctui_wm_mux_focus_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
   return -1;
 }
 
+int ctui_wm_mux_pane(const CTUI_WM_MUX_TAB *t, int n) {
+  for (int j = 0; t && n > 0 && j < t->window_count; j++) {
+    if (!t->windows[j].is_strip && --n == 0) {
+      return t->windows[j].id;
+    }
+  }
+  return 0;
+}
+
 static int split(const CTUI_WM_KITTY *k, int next_to, const char *location,
                  double bias, const char *cwd) {
   CTUI_WM_LAUNCH spec = {.location = location,
