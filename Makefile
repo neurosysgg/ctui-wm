@@ -289,7 +289,7 @@ clean:
 
 # the binaries sit outside build/BUS-OPT/: another BUS or OPT than last
 # time removes them, or older objects of the new flavour wouldn't relink
-LINKED = ctui-wm plugins/*.so $(TEST_BIN) $(APP_BINS)
+LINKED = ctui-wm plugins/*.so $(TEST_BIN) $(APP_BINS) tools/wavebench
 ifeq ($(filter clean,$(MAKECMDGOALS)),)
 $(shell mkdir -p build; [ "$$(cat build/flavour 2>/dev/null)" = "$(BUS)$(OPT)" ] || \
 	{ rm -f $(LINKED); echo "$(BUS)$(OPT)" > build/flavour; })
@@ -355,6 +355,11 @@ tools/vptr: tools/vptr.c gen/wlr-virtual-pointer-unstable-v1-client-protocol.h \
 		gen/wlr-virtual-pointer-unstable-v1-protocol.c
 	$(CC) $(CFLAGS) -o $@ $< gen/wlr-virtual-pointer-unstable-v1-protocol.c \
 		-lwayland-client
+
+# one ctui-audio waveform redraw on a long take, stage by stage
+# (tools/wavebench.c)
+tools/wavebench: tools/wavebench.c $(CTUI_SRC) $(UDSP_SRC)
+	$(CC) $(CFLAGS) -I$(UDSP_DIR)/src -o $@ $^ -lm
 
 # a screenshot of a headless/nested compositor (tools/wlshot.c;
 # ext-foreign-toplevel-list only for the capture source's types)

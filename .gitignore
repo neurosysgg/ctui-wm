@@ -9,3 +9,4 @@ tools/wlshot
 tools/vptr
 /ctui-*
 build/
+tools/wavebench

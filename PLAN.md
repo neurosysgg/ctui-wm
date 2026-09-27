@@ -1917,7 +1917,11 @@ apps `ctui-files`, `ctui-settings` and `ctui-vms` (phase 12, see "Phase
 12: a full desktop in TUI"; the user installed and tried it all, session
 64). Session history below has the details per session.
 
-**Next** (session 70: ctui-git done, steps a-c; the user tries step c
+**Next** (session 71: -O2 build done, uncommitted; ctui-audio's live
+waveform decided + benched, see session 71): write the ctui-audio plan
+(open: recording storage RAM vs file, c-µdsp speedups now or later;
+multithreaded loading/analysis noted for a later version, in the pile).
+Before that (session 70: ctui-git done, steps a-c; the user tries step c
 after `make install`): ctui-audio (the pile). ctui-git follow-ups:
 **GitHub support** (the user, session 70: "for future additions let's
 add github support as well" -- PRs, issues, CI status, push/pull; so
@@ -1942,6 +1946,17 @@ fine for now); ctui-sh gets split out of ctui-wm eventually.
   c-µdsp's FFT, select/cut/copy/paste/gain/fade, undo, save WAV/FLAC
   (libsndfile 1.2.2 installed), open through the files chooser. Pixel
   waveform through kitty graphics like the weather graph/viz.
+  Live waveform while recording: decided session 71 (see there).
+  **Later version (the user, session 71): multithreaded loading and
+  analysis** for long takes and, once there are several, several tracks:
+  a configurable total of dedicated worker threads (default 1; 8 on the
+  user's machine, their config), split evenly across the tracks (2 tracks
+  -> 4 each, 3 -> 3,3,2), each track's share cutting its take into
+  contiguous block ranges. Only for the non-realtime passes: opening a
+  file at startup, a full re-analysis/redraw; the recording path stays
+  single-threaded and incremental. Its own benchmarks, like wavebench:
+  threads 1..N x tracks 1..M on generated takes, load + analyse time and
+  the scaling per thread count.
 
 **Waiting on the user** (their call, no hurry):
 - Session 64: `make install` + reload for all of it (the `__atexit__`
@@ -1975,6 +1990,36 @@ fine for now); ctui-sh gets split out of ctui-wm eventually.
   uncommitted in ~/Projects/ctui-mus (session 64).
 
 ### Session history (newest first)
+
+Session 71 (2026-09-27): ctui-audio's waveform decision, -O2 build.
+- **ctui-audio live waveform** (the user's upfront decision): while
+  recording, the lane shows the whole take, redrawn ~every 500 ms from the
+  recording buffer, as a min/max + RMS envelope coloured per column by
+  FFT band energy (low/mid/high; the user confirmed that reading).
+  `tools/wavebench.c` (`make tools/wavebench`) times one redraw of a
+  generated 20 min 48 kHz mono take, stage by stage, in a real kitty
+  (headless sway). From scratch (FFT over all 28125 blocks of 2048) is
+  1.2 s at -O2 (Hann window's per-sample cos() 460 ms, FFT 660 ms), 3.7-4.8
+  s at -O0: too slow to redo per redraw. Keeping one summary per block as
+  audio arrives (<1 MB for 20 min), a redraw is 7 ms (2100x400 lane) to
+  14 ms (2100x1200 / 3800x600), flat in take length: analyse 0.5, columns
+  0.07, raster 0.7-1.9, transmit (shm, raw: over deflate's 512 KB cap)
+  1.8-5.5, present (DA1 round trip) 4-6. Opening a long file is the one
+  full pass: a Hann table + a real-input FFT in c-µdsp, a worker thread.
+- **-O2 by default** (the whole tree was -O0 -g): `OPT ?= -O2` in the
+  Makefile, objects in build/BUS-OPT/ (`make OPT=-O0` beside it), and a
+  different BUS/OPT than last time removes the linked binaries
+  (build/flavour) so older objects of the other flavour relink. -O2's new
+  warnings: 20 -Wformat-truncation (all intended snprintf bounds: off,
+  -Wno-format-truncation) and 3 false positives given a hand (viz's
+  target zeroed, super_zones calloc n > 0, ctui-git's submodule name
+  through a copy for -Wrestrict). ctui and c-µdsp compile clean. Tests
+  2137/0 both ways (~5.8 s, sleeps). Before/after, headless bench (same
+  commit): text -14% (ctui-wm 1148 -> 983 kB, apps -11..-15%, plugins
+  -4..-19%); PSS unchanged (zone/strip processes 0.6 MB each, kitty
+  within noise); viz playing 0.8% -> 0.4% CPU, widgets 0.2% both;
+  wavebench's FFT 4.1 s -> 0.66 s. The standalone ../ctui and ../c-µdsp
+  Makefiles stay -O0 (they only build their tests/demos).
 
 Session 70 (2026-09-27): launcher focus, object-file build, ctui-git b.
 - **Launcher tabs take the keyboard** (eca78fa): launcher_tab hands the
