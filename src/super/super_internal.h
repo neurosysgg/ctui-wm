@@ -88,6 +88,10 @@ typedef struct {
    * monitor is back (kitty loses the surface by then) */
   int parked;
   long strip_repair_ms; /* a terminal zone's last strip repair, 0 = none */
+  /* when to give it the keyboard (ctui_wm_super_zone_focus_later), 0 =
+   * not; retried while its kitty doesn't answer yet */
+  long focus_at_ms;
+  int focus_tries;
 } CHILD;
 
 /* a kitty the shared zones live in, as os-panels: a hidden `kitten panel`
@@ -380,6 +384,15 @@ void ctui_wm_super_reap(SUPER *sv);
 int ctui_wm_super_zones_prepare(const SUPER *sv, struct pollfd *pfds, int max);
 void ctui_wm_super_zones_dispatch(SUPER *sv, const struct pollfd *pfds, int n);
 long ctui_wm_super_zones_next_ms(const SUPER *sv, long now);
+/* gives the zone "SCREEN/ZONE" the keyboard in_ms from now (a menu's
+ * popup gone by then), or once its kitty answers */
+void ctui_wm_super_zone_focus_later(SUPER *sv, const char *name, long in_ms);
+/* how long a closing popup gets to go before its zone takes the focus */
+#define CTUI_WM_SUPER_REFOCUS_MS 150
+/* the terminal zone: the launcher's "zone", else the first "terminal"
+ * zone (shift/ctrl+Enter aim at it, it has the keyboard at login); NULL if
+ * there's none (or its monitor is gone) */
+const CHILD *ctui_wm_super_terminal_zone(const SUPER *sv);
 void ctui_wm_super_zones_tick(SUPER *sv, long now);
 int ctui_wm_super_start_all(SUPER *sv);
 void ctui_wm_super_stop_all(SUPER *sv);

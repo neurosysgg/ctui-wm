@@ -261,6 +261,10 @@ static void group_renamed(CTUI_WM_PROMPTS *p, unsigned id,
       ctui_wm_mux_free(&mux);
     }
   }
+  if (values) {
+    ctui_wm_super_zone_focus_later(sv, sv->group_rename.zone,
+                                   CTUI_WM_SUPER_REFOCUS_MS);
+  }
   ctui_wm_prompts_remove(p, id);
   sv->group_rename.prompt = 0;
 }
@@ -345,6 +349,12 @@ static void tab_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
     ctui_wm_mux_arrange(&k, &mux, ctui_wm_mux_layouts[id - TABMENU_LAYOUT]);
   }
   ctui_wm_mux_free(&mux);
+  /* the popup took the keyboard from the zone; a rename's prompt keeps it
+   * until answered */
+  if (id != TABMENU_RENAME && id != TABMENU_RENAME_PANES) {
+    ctui_wm_super_zone_focus_later(sv, sv->tabmenu_zone,
+                                   CTUI_WM_SUPER_REFOCUS_MS);
+  }
 }
 
 /* the tab menu's items for tab (the active one) */

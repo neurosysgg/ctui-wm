@@ -1105,9 +1105,16 @@ long ctui_wm_super_zones_next_ms(const SUPER *sv, long now) {
       long in = at > now ? at - now : 0;
       next = next < 0 || in < next ? in : next;
     }
+    at = i < sv->child_count ? sv->children[i].focus_at_ms : 0;
+    if (at) {
+      long in = at > now ? at - now : 0;
+      next = next < 0 || in < next ? in : next;
+    }
   }
   return next;
 }
+
+static int focus_zone(const SUPER *sv, const CHILD *c);
 
 void ctui_wm_super_zones_tick(SUPER *sv, long now) {
   for (int i = 0; i < sv->host_count; i++) {
@@ -1120,6 +1127,15 @@ void ctui_wm_super_zones_tick(SUPER *sv, long now) {
     CHILD *c = &sv->children[i];
     if (!c->pid && c->respawn_at_ms && now >= c->respawn_at_ms) {
       ctui_wm_super_spawn(sv, c);
+    }
+    if (c->focus_at_ms && now >= c->focus_at_ms) {
+      /* a zone just started answers once its kitty is up: 10 s of tries */
+      int ok = c->pid && focus_zone(sv, c) == 0;
+      c->focus_at_ms = !ok && ++c->focus_tries < 40 ? now + 250 : 0;
+      if (ok || !c->focus_at_ms) {
+        ctui_logf(ok ? E_INF : E_WRN, "[CTUI_WM:SUPER] - %s/%s focused: %s\n",
+                  c->screen, c->zone, ok ? "ok" : "gave up");
+      }
     }
   }
 }
@@ -1356,19 +1372,19 @@ char *ctui_wm_super_geo_free(const char *sig) {
   return out;
 }
 
-/* moves a running zone's surface to c's rect in place (kitty's
- * resize-os-window --action=os-panel with the full panel settings), so its
- * shells and tabs live on. 0, or -1 if kitty refused (logged). */
-static int move_zone(const SUPER *sv, const CHILD *c) {
-  ARGV set;
-  panel_settings(c, &set);
+/* kitty's resize-os-window --action=os-panel on c's surface with the
+ * panel settings set (all of them, or with incremental only those). 0, or
+ * -1 if kitty refused */
+static int panel_call(const SUPER *sv, const CHILD *c, const ARGV *set,
+                      int incremental) {
   CTUI_WM_BUF p = {0};
-  ctui_wm_buf_printf(&p, "{\"action\":\"os-panel\",\"os_panel\":[");
-  for (int i = 0; i < set.argc; i++) {
+  ctui_wm_buf_printf(&p, "{\"action\":\"os-panel\",%s\"os_panel\":[",
+                     incremental ? "\"incremental\":true," : "");
+  for (int i = 0; i < set->argc; i++) {
     if (i) {
       ctui_wm_buf_add(&p, ",", 1);
     }
-    ctui_wm_json_quote(&p, set.argv[i]);
+    ctui_wm_json_quote(&p, set->argv[i]);
   }
   ctui_wm_buf_add(&p, "]", 1);
   if (c->host >= 0) {
@@ -1389,11 +1405,53 @@ static int move_zone(const SUPER *sv, const CHILD *c) {
   int rc = ctui_wm_kitty_call(&k, "resize-os-window", p.s, &data);
   ctui_wm_json_free(data);
   free(p.s);
+  return rc;
+}
+
+/* moves a running zone's surface to c's rect in place (the full panel
+ * settings), so its shells and tabs live on. 0, or -1 if kitty refused
+ * (logged). */
+static int move_zone(const SUPER *sv, const CHILD *c) {
+  ARGV set;
+  panel_settings(c, &set);
+  int rc = panel_call(sv, c, &set, 0);
   ctui_logf(rc == 0 ? E_INF : E_WRN,
             "[CTUI_WM:SUPER] - %s/%s moved to %dx%d @ %d,%d: %s\n", c->screen,
             c->zone, c->rect.w, c->rect.h, c->rect.x, c->rect.y,
             rc == 0 ? "ok" : "failed");
   return rc;
+}
+
+/* gives c's surface the keyboard: an on-demand layer surface gets it only
+ * from a click (river has no request for it), and "exclusive" only takes
+ * it above the windows -- so for a moment the zone is an exclusive top
+ * (or overlay) surface, then back to its own layer, on demand, keeping
+ * the focus. 0, or -1 if kitty didn't answer */
+static int focus_zone(const SUPER *sv, const CHILD *c) {
+  ARGV set;
+  argv_reset(&set);
+  arg(&set, "layer=%s",
+      strcmp(c->cfg->layer, "overlay") == 0 ? "overlay" : "top");
+  arg(&set, "focus-policy=exclusive");
+  if (panel_call(sv, c, &set, 1) != 0) {
+    return -1;
+  }
+  argv_reset(&set);
+  arg(&set, "layer=%s", c->cfg->layer);
+  arg(&set, "focus-policy=on-demand");
+  return panel_call(sv, c, &set, 1);
+}
+
+void ctui_wm_super_zone_focus_later(SUPER *sv, const char *name, long in_ms) {
+  for (int i = 0; i < sv->child_count; i++) {
+    CHILD *c = &sv->children[i];
+    size_t n = strlen(c->screen);
+    if (!c->parked && strncmp(name, c->screen, n) == 0 && name[n] == '/' &&
+        strcmp(name + n + 1, c->zone) == 0) {
+      c->focus_at_ms = ctui_wm_super_now_ms() + in_ms;
+      c->focus_tries = 0;
+    }
+  }
 }
 
 static void sigs_free(char **sigs, int n) {

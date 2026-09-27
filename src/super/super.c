@@ -556,6 +556,16 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   if (zones == 0) {
     fprintf(stderr, "ctui-wm: no zones to run on the connected outputs\n");
   }
+  /* a fresh start (a login): the terminal zone has the keyboard, the way a
+   * click on it would give it; an upgrade leaves the focus where it is.
+   * Once the other zones are up: river hands the keyboard to each
+   * on-demand surface that maps */
+  const CHILD *term = handoff ? NULL : ctui_wm_super_terminal_zone(&sv);
+  if (term) {
+    char name[130];
+    snprintf(name, sizeof name, "%s/%s", term->screen, term->zone);
+    ctui_wm_super_zone_focus_later(&sv, name, 1500);
+  }
   if (handoff) {
     ctui_wm_json_free(handoff);
     ctui_wm_super_upgrade_zones(&sv);

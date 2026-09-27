@@ -43,6 +43,13 @@ Rules:
   crash. Edits to other zones don't touch it, and neither does
   [upgrading ctui-wm in place](cli.md#upgrading-in-place): the strips
   re-execute in their windows and the shells stay.
+- It has the keyboard when the session starts (1.5 s in, once the other
+  zones are up; the launcher's `"zone"`, else the first terminal zone),
+  and gets it back after its tab menu, group menu or super+a menu closes
+  on a pick or Escape (not when a click elsewhere closed it). A layer
+  surface otherwise only gets the keyboard from a click, under river,
+  so for that moment the zone is an exclusive top-layer surface, then
+  back on its own layer.
 
 ## Options
 

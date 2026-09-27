@@ -288,6 +288,15 @@ void ctui_wm_super_menu_command(SUPER *sv, int client,
     snprintf(sv->menu_closed_key, sizeof sv->menu_closed_key, "%s",
              sv->menu.key);
     sv->menu_closed_at = ctui_wm_super_now_ms();
+    /* a terminal zone's menu, left by a key: the keyboard back to the zone
+     * (a click elsewhere has taken it already) */
+    if (ctui_wm_json_bool(ctui_wm_json_get(msg, "key"), 0) &&
+        (strncmp(sv->menu.key, "tab:", 4) == 0 ||
+         strncmp(sv->menu.key, "group:", 6) == 0 ||
+         strncmp(sv->menu.key, "arrange:", 8) == 0)) {
+      ctui_wm_super_zone_focus_later(sv, sv->tabmenu_zone,
+                                     CTUI_WM_SUPER_REFOCUS_MS);
+    }
     ctui_wm_menu_close(&sv->menu);
   } else if (strcmp(action, "click") == 0) {
     ctui_wm_menu_click(&sv->menu, id);

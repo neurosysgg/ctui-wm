@@ -45,9 +45,7 @@ void ctui_wm_super_launcher_apply(SUPER *sv) {
   }
 }
 
-/* the terminal zone shift/ctrl+Enter aim at: the configured one, else the
- * first "terminal" zone; NULL if there's none (or its monitor is gone) */
-static const CHILD *launcher_zone(const SUPER *sv) {
+const CHILD *ctui_wm_super_terminal_zone(const SUPER *sv) {
   const char *want = sv->cfg->launcher.zone;
   for (int i = 0; i < sv->child_count; i++) {
     const CHILD *c = &sv->children[i];
@@ -64,7 +62,7 @@ static const CHILD *launcher_zone(const SUPER *sv) {
 
 /* opens a tab in the terminal zone running line, in cwd (NULL: home) */
 static void launcher_tab(SUPER *sv, const char *cwd, const char *line) {
-  const CHILD *z = launcher_zone(sv);
+  const CHILD *z = ctui_wm_super_terminal_zone(sv);
   if (!z || z->pid <= 0) {
     ctui_log(E_WRN, "[CTUI_WM:LAUNCHER] - no running terminal zone for a "
                     "tab\n");
@@ -157,7 +155,7 @@ static int descends_from(pid_t pid, pid_t ancestor) {
 /* moves windows that arrived for a pending ctrl+Enter into the zone */
 void ctui_wm_super_place_check(SUPER *sv) {
   long now = ctui_wm_super_now_ms();
-  const CHILD *z = sv->place_count ? launcher_zone(sv) : NULL;
+  const CHILD *z = sv->place_count ? ctui_wm_super_terminal_zone(sv) : NULL;
   for (int i = 0; i < sv->place_count; i++) {
     PLACE *p = &sv->places[i];
     const CTUI_WM_WINDOW *hit = NULL;

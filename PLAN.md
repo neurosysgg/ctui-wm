@@ -1817,7 +1817,9 @@ apps `ctui-files`, `ctui-settings` and `ctui-vms` (phase 12, see "Phase
 12: a full desktop in TUI"; the user installed and tried it all, session
 64). Session history below has the details per session.
 
-**Next** (session 66): heaptrack is attached to the widget kitty and
+**Next** (session 68: the terminal zone takes the keyboard at login and
+after its menus: `make install` + reload for the menus, the login part
+at the next login; then ctui-git as planned): heaptrack is attached to the widget kitty and
 recording, waiting for the 81 MB mapping to come back (see session 66:
 watch.log's `BIG` lines, then heaptrack_print). The mouse plugin is done
 and live (user-confirmed). Next: the rest of the pile, in the user's
@@ -1872,6 +1874,28 @@ fine for now); ctui-sh gets split out of ctui-wm eventually.
   uncommitted in ~/Projects/ctui-mus (session 64).
 
 ### Session history (newest first)
+
+Session 68 (2026-09-27): terminal-zone keys, the keyboard to the zone.
+- **Keys** (53a56c4): super+a the tab menu's Arrange as on its own
+  (centered), super+1-9 pane N, super+ctrl+1-9 tab N (`ctl tab N | pane
+  N | arrange-menu`, hub `tab` action `arrange-menu`); the user
+  confirmed them live after a re-login.
+- **The keyboard to the terminal zone**: at login (a fresh supervisor
+  start, 1.5 s in) and after its tab/group/Arrange menu closes on a pick
+  or Escape (the popup now says `"key":true`; a focus-out close leaves
+  the focus where the click put it) or a rename is answered. river gives
+  an on-demand layer surface the keyboard only on a click or when it
+  maps (and to none when the focused one unmaps: why focus was lost
+  after super+a), and `exclusive` only takes it on the top/overlay
+  layers -- so the supervisor flips the zone's panel to layer=top +
+  exclusive, then back to its layer + on-demand (kitty
+  `resize-os-window --action=os-panel --incremental`, back to back);
+  river keeps the focus on it. Per-CHILD `focus_at_ms`, retried every
+  250 ms (10 s) until the kitty answers. Verified in a headless river
+  (scratch runtime dir): keys typed with wtype reach the zone at start
+  and after a menu pick (clicked with tools/vptr). Test gotcha: every
+  new wtype run is a new keyboard = a leave/enter, which closes a menu
+  popup and eats the first key.
 
 Session 67 (2026-09-27): a split-out study, the settings' Mouse page.
 - **Study: more plugins / libctui.so / a minimal install?** Measured

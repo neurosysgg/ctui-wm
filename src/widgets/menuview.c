@@ -305,13 +305,15 @@ static void send(CTUI_WM_MENUVIEW *mv, const char *cmd) {
   ctui_wm_hubconn_send(&mv->conn, cmd);
 }
 
-/* tells the supervisor we're done, and goes */
-static void close_menu(CTUI_WM_MENUVIEW *mv, const char *why) {
+/* tells the supervisor we're done (on a key: the focus is still ours to
+ * give back), and goes */
+static void close_menu(CTUI_WM_MENUVIEW *mv, const char *why, int key) {
   ctui_logf(E_INF, "[CTUI_WM:MENU] - closing (%s) @ tick %d\n", why,
             ctui_tick_advance());
   char cmd[128];
   snprintf(cmd, sizeof cmd,
-           "{\"cmd\":\"menu\",\"action\":\"close\",\"gen\":%u}", mv->gen);
+           "{\"cmd\":\"menu\",\"action\":\"close\",\"gen\":%u%s}",
+           mv->gen, key ? ",\"key\":true" : "");
   send(mv, cmd);
   ctui_app_quit();
 }
@@ -347,7 +349,7 @@ static void activate(CTUI_WM_MENUVIEW *mv, int row) {
 
 static int back(CTUI_WM_MENUVIEW *mv) {
   if (!ctui_wm_menuview_back(mv)) {
-    close_menu(mv, "esc");
+    close_menu(mv, "esc", 1);
     return 0;
   }
   fit(mv);
@@ -418,7 +420,7 @@ static int handle_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       return back(mv);
     }
     if (kp->ch == 0x03) {
-      close_menu(mv, "ctrl+c");
+      close_menu(mv, "ctrl+c", 1);
     }
     return 0;
   default:
@@ -430,7 +432,7 @@ static int handle_focus(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   CTUI_WM_MENUVIEW *mv = self->widget_data;
   CTUI_FOCUS_EVENT_DATA *f = ev->event_data;
   if (!f->focused) {
-    close_menu(mv, "focus lost");
+    close_menu(mv, "focus lost", 0);
   }
   return 0;
 }
