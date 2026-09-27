@@ -133,7 +133,7 @@ APP_LIBS_vms = $(VMS_LIBS)
 
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so \
-	plugins/shot.so plugins/archive.so $(APP_BINS)
+	plugins/shot.so plugins/archive.so plugins/vms.so $(APP_BINS)
 
 ctui-wm: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(GEN)
 	$(CC) $(CFLAGS) -o ctui-wm $(CTUI_SRC) $(WM_SRC) $(LDLIBS)
@@ -186,6 +186,14 @@ plugins/archive.so: $(ARCH_SRC) $(ARCH_HDR) $(WM_HDR) $(CTUI_HDR)
 	$(CC) $(CFLAGS) -Iplugins/archive -fPIC -shared -Wl,-Bsymbolic -o $@ \
 		$(ARCH_SRC) -larchive
 
+# the vms bar widget: libvirt, only in a zone that shows it
+VMSW_SRC = $(wildcard plugins/vms/*.c)
+VMSW_HDR = $(wildcard plugins/vms/*.h)
+
+plugins/vms.so: $(VMSW_SRC) $(VMSW_HDR) $(WM_HDR) $(CTUI_HDR)
+	$(CC) $(CFLAGS) $(VMS_CFLAGS) -Iplugins/vms -fPIC -shared -Wl,-Bsymbolic \
+		-o $@ $(VMSW_SRC) $(VMS_LIBS)
+
 RIVER_SRC = $(wildcard plugins/river/*.c)
 RIVER_HDR = $(wildcard plugins/river/*.h)
 
@@ -209,14 +217,16 @@ LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
 	$(filter-out plugins/river/plugin.c,$(RIVER_SRC)) $(RIVER_GEN_C) \
 	$(filter-out plugins/wiz/plugin.c,$(WIZ_SRC)) \
 	$(filter-out plugins/shot/plugin.c,$(SHOT_SRC)) \
-	$(filter-out plugins/archive/plugin.c,$(ARCH_SRC))
+	$(filter-out plugins/archive/plugin.c,$(ARCH_SRC)) \
+	$(filter-out plugins/vms/plugin.c,$(VMSW_SRC))
 
 test-%: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(LOCK_SRC) $(LOCK_HDR) \
 		$(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(RIVER_SRC) $(RIVER_HDR) \
 		$(WIZ_SRC) $(WIZ_HDR) $(SHOT_SRC) $(SHOT_HDR) $(ARCH_SRC) $(ARCH_HDR) \
+		$(VMSW_SRC) $(VMSW_HDR) \
 		$(GEN) tests/%.c $(wildcard apps/*/*.c apps/*/*.h)
 	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) -Iplugins/wiz -Iplugins/shot \
-		-Iplugins/archive -Iapps \
+		-Iplugins/archive -Iplugins/vms -Iapps \
 		$(VMS_CFLAGS) -I$(CTUI_DIR)/tools -o $@ $(CTUI_SRC) $(LIB_SRC) tests/$*.c \
 		$(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS) -larchive
 
@@ -243,7 +253,7 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 # the file chooser portal's backend file (inert until portals.conf picks it).
 # The config isn't touched (docs/getting-started.md).
 install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so \
-	plugins/shot.so plugins/archive.so $(APP_BINS)
+	plugins/shot.so plugins/archive.so plugins/vms.so $(APP_BINS)
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
 	install -Dm755 plugins/viz.so $(PREFIX)/lib/ctui-wm/viz.so
@@ -251,6 +261,7 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 	install -Dm755 plugins/wiz.so $(PREFIX)/lib/ctui-wm/wiz.so
 	install -Dm755 plugins/shot.so $(PREFIX)/lib/ctui-wm/shot.so
 	install -Dm755 plugins/archive.so $(PREFIX)/lib/ctui-wm/archive.so
+	install -Dm755 plugins/vms.so $(PREFIX)/lib/ctui-wm/vms.so
 	install -Dm755 contrib/ctui-wm-session $(PREFIX)/bin/ctui-wm-session
 	install -Dm755 contrib/ctui-wm-start $(PREFIX)/bin/ctui-wm-start
 	install -Dm644 contrib/ctui-wm.service $(UNIT_DIR)/ctui-wm.service

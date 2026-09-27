@@ -231,7 +231,8 @@ shell; the command runs through `sh -c`. See [the config](config.md#vms).
 
 The log goes to `~/.local/state/ctui-wm/apps/vms.log`.
 
-## Not yet
+## In a bar
 
-A `vms` bar widget (running machines, host load). Anything deeper:
-`virsh` or virt-manager.
+The [`vms` widget](widgets.md#vms) shows the running machines and the
+host's load in a zone; a click on it opens ctui-vms. Anything deeper than
+ctui-vms does: `virsh` or virt-manager.

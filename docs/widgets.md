@@ -44,7 +44,7 @@ Widget list: [clock](#clock), [label](#label), [text](#text),
 [media](#media), [volume](#volume), [network](#network),
 [battery](#battery), [wiz](#wiz), [bluetooth](#bluetooth), [devices](#devices),
 [clipboard](#clipboard), [weather](#weather), [art](#art),
-[terminal](#terminal).
+[viz](#viz), [vms](#vms), [terminal](#terminal).
 
 ## clock
 
@@ -652,6 +652,35 @@ zone.
 // a level meter in a mic's colours
 { "widget": "viz", "mode": "meter", "source": "alsa_input.usb-Elgato_Wave_XLR-00.mono-fallback",
   "low": "#2e7d32", "high": "#ff5252", "size": 12 },
+```
+
+## vms
+
+The virtual machines running under libvirt and the host's load, for a
+bar. A plugin (`vms.so`): the zone that shows it is the only process
+with libvirt in it. It looks every `every` seconds, read-only, at the
+config's `"vms"` `"uri"` (as [ctui-vms](vms.md) does; libvirt's default
+without one). Without libvirt, or without the right to read it, it says
+"no libvirt" and tries again every 10 seconds.
+
+- 1 row: `⬢ win11 12% · arch 3% │ host 23%`, the busiest machine first
+  (each one's CPU is of its own vCPUs), or `⬢ none │ host 23%`.
+- 2+ rows: a row per running machine, its name, a bar of its CPU and its
+  memory; the last row the host's CPU and memory in use.
+
+A click opens ctui-vms in a tab of the terminal zone.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `every` | number | `2` | seconds between looks, 0.5 to 60 |
+| `uri` | string | the config's `"vms"` `"uri"` | another libvirt connection (`qemu:///session`, ...) |
+| `fg`, `bg` | color | `default` | |
+| `dim_fg` | color | `blue` | the numbers, the empty part of a bar |
+| `bar_fg` | color | `cyan` | the bars |
+
+```jsonc
+{ "widget": "vms", "size": 30 }                  // in a top bar
+{ "widget": "vms", "every": 1, "size": 6 }       // a box in a column
 ```
 
 ## terminal
