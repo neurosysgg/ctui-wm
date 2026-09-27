@@ -136,7 +136,7 @@ int main(int argc, char **argv) {
       ctui_wm_viz_feed(&v, audio + f * per, per, RATE);
       ctui_wm_viz_step(&v, 1.0f / (float)fps, n_bars);
       double t1 = now_ns();
-      changed += (size_t)ctui_wm_viz_frame_image(&v, pw, ph);
+      changed += (size_t)ctui_wm_viz_frame_image(&v, NULL, pw, ph);
       t_paint += now_ns() - t1;
       t_step += t1 - t0;
     }

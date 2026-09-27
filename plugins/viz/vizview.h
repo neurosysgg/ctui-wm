@@ -62,6 +62,8 @@ typedef struct {
   CTUI_TIMER *timer;
   long long last_ns;
   unsigned int image_id;
+  CTUI_GFX_KITTY_IMAGE *img;   /* the kitty tier's image, painted in place */
+  int unsent;                  /* a frame the terminal was too busy for */
   unsigned char *rgba, *spare; /* the current frame's image; a second one
                                   for the modes that compare pixels */
   size_t rgba_cap;
@@ -112,11 +114,14 @@ int ctui_wm_viz_bars_px(const CTUI_WM_VIZ *v, int px_w);
  * nothing is); keeps the bar painter's tables in v */
 void ctui_wm_viz_paint(CTUI_WM_VIZ *v, unsigned char *rgba, int px_w, int px_h);
 
-/* the kitty tier's frame: v->rgba (reallocated to px_w x px_h) holds this
- * frame's image afterwards. 1 if it differs from the one it held before
- * (send it), 0 if not: bars tell from their tops and marks without
- * painting, the other modes paint and compare the pixels */
-int ctui_wm_viz_frame_image(CTUI_WM_VIZ *v, int px_w, int px_h);
+/* the kitty tier's frame into out (px_w x px_h, holding the last frame
+ * this returned 1 for: bars only paint what moved), or with out NULL into
+ * v->rgba (reallocated to fit). 1 if it differs from the one before (send
+ * it), 0 if not: bars tell from their tops and marks without painting,
+ * the other modes paint and compare the pixels (in v->rgba/v->spare,
+ * copied into out when they differ) */
+int ctui_wm_viz_frame_image(CTUI_WM_VIZ *v, unsigned char *out, int px_w,
+                            int px_h);
 
 /* frees what painting and rendering allocated (the process's end frees it
  * otherwise; for the tests, which make and remake views) */

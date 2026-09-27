@@ -458,12 +458,12 @@ static void test_frame_image(void) {
     v.level[b] = v.peak[b] = -60.0f + (float)(b * 7 % 60);
   }
   unsigned char *ref = malloc((size_t)w * h * 4);
-  int first = ctui_wm_viz_frame_image(&v, w, h);
-  int again = ctui_wm_viz_frame_image(&v, w, h);
+  int first = ctui_wm_viz_frame_image(&v, NULL, w, h);
+  int again = ctui_wm_viz_frame_image(&v, NULL, w, h);
   v.level[2] += 0.01f; /* not a pixel's worth */
-  int tiny = ctui_wm_viz_frame_image(&v, w, h);
+  int tiny = ctui_wm_viz_frame_image(&v, NULL, w, h);
   v.level[2] = 0.0f;
-  int moved = ctui_wm_viz_frame_image(&v, w, h);
+  int moved = ctui_wm_viz_frame_image(&v, NULL, w, h);
   ctui_wm_viz_paint(&v, ref, w, h);
   CTUI_TEST_ASSERT(
       first == 1 && again == 0 && tiny == 0 && moved == 1,
@@ -472,15 +472,55 @@ static void test_frame_image(void) {
       first, again, tiny, moved);
   CTUI_TEST_ASSERT(!memcmp(v.rgba, ref, (size_t)w * h * 4),
                    "the frame's image is what ctui_wm_viz_paint() paints");
-  int resized = ctui_wm_viz_frame_image(&v, w + 8, h);
+  int resized = ctui_wm_viz_frame_image(&v, NULL, w + 8, h);
   CTUI_TEST_ASSERT(resized == 1, "a new size is a new frame");
   v.mode = CTUI_WM_VIZ_METER;
   v.level[0] = -20.0f;
-  int m1 = ctui_wm_viz_frame_image(&v, w, h),
-      m2 = ctui_wm_viz_frame_image(&v, w, h);
+  int m1 = ctui_wm_viz_frame_image(&v, NULL, w, h),
+      m2 = ctui_wm_viz_frame_image(&v, NULL, w, h);
   CTUI_TEST_ASSERT(m1 == 1 && m2 == 0,
                    "meter: compared by pixels, same result");
   ctui_wm_viz_release(&v);
+  free(ref);
+}
+
+/* the widget's way: frames painted over the last one in the terminal's
+ * buffer (out), bars only where they moved -- always the full image */
+static void test_frame_image_out(void) {
+  static CTUI_WM_VIZ v;
+  ctui_wm_viz_init(&v);
+  int w = 57, h = 13;
+  size_t len = (size_t)w * h * 4;
+  v.n_bars = ctui_wm_viz_bars_px(&v, w);
+  unsigned char *out = malloc(len), *ref = malloc(len);
+  memset(out, 0x5a, len); /* whatever the buffer held */
+  int ok = 1, sent = 0;
+  unsigned seed = 7;
+  for (int f = 0; f < 200; f++) {
+    for (int b = 0; b < v.n_bars; b++) {
+      seed = seed * 1103515245u + 12345u;
+      if (seed >> 28 < 5) {
+        v.level[b] = -60.0f + (float)(seed >> 16 & 63);
+        v.peak[b] = v.level[b] + (float)(seed >> 8 & 7);
+      }
+    }
+    sent += ctui_wm_viz_frame_image(&v, out, w, h);
+    ctui_wm_viz_paint(&v, ref, w, h);
+    ok &= !memcmp(out, ref, len);
+  }
+  CTUI_TEST_ASSERT(ok && sent > 0 && v.rgba == NULL,
+                   "bars into the terminal's buffer: every frame the full "
+                   "image (%d sent), no buffer of its own",
+                   sent);
+  v.mode = CTUI_WM_VIZ_WAVE;
+  int w1 = ctui_wm_viz_frame_image(&v, out, w, h);
+  ctui_wm_viz_paint(&v, ref, w, h);
+  CTUI_TEST_ASSERT(w1 == 1 && !memcmp(out, ref, len) &&
+                       ctui_wm_viz_frame_image(&v, out, w, h) == 0,
+                   "wave into it: compared in its own buffers, copied in "
+                   "when it differs");
+  ctui_wm_viz_release(&v);
+  free(out);
   free(ref);
 }
 
@@ -496,5 +536,6 @@ int main(void) {
   test_paint_bars_matches_reference();
   test_ring_view();
   test_frame_image();
+  test_frame_image_out();
   return ctui_test_summary();
 }

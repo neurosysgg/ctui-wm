@@ -463,9 +463,16 @@ void ctui_wm_viz_paint(CTUI_WM_VIZ *v, unsigned char *rgba, int px_w,
   }
 }
 
-int ctui_wm_viz_frame_image(CTUI_WM_VIZ *v, int px_w, int px_h) {
+int ctui_wm_viz_frame_image(CTUI_WM_VIZ *v, unsigned char *out, int px_w,
+                            int px_h) {
   size_t need = (size_t)px_w * (size_t)px_h * 4;
-  if (need > v->rgba_cap || !v->rgba) {
+  if (v->painted_w != px_w || v->painted_h != px_h) {
+    v->painted = 0;
+  }
+  v->painted_w = px_w;
+  v->painted_h = px_h;
+  int own = v->mode != CTUI_WM_VIZ_BARS || !out;
+  if (own && (need > v->rgba_cap || !v->rgba)) {
     free(v->rgba);
     free(v->spare);
     v->spare = NULL;
@@ -476,13 +483,8 @@ int ctui_wm_viz_frame_image(CTUI_WM_VIZ *v, int px_w, int px_h) {
       return 0;
     }
   }
-  if (v->painted_w != px_w || v->painted_h != px_h) {
-    v->painted = 0;
-  }
-  v->painted_w = px_w;
-  v->painted_h = px_h;
   if (v->mode == CTUI_WM_VIZ_BARS) {
-    return paint_bars(v, v->rgba, px_w, px_h, 1);
+    return paint_bars(v, out ? out : v->rgba, px_w, px_h, 1);
   }
   /* the others paint into the spare and compare it with the current */
   if (!v->spare && !(v->spare = malloc(v->rgba_cap))) {
@@ -494,6 +496,9 @@ int ctui_wm_viz_frame_image(CTUI_WM_VIZ *v, int px_w, int px_h) {
   v->rgba = v->spare;
   v->spare = t;
   v->painted = 1;
+  if (differs && out) {
+    memcpy(out, v->rgba, need);
+  }
   return differs;
 }
 
@@ -506,6 +511,8 @@ CTUI_WM_VIZ *ctui_wm_viz_new(void) {
 }
 
 void ctui_wm_viz_release(CTUI_WM_VIZ *v) {
+  ctui_gfx_kitty_image_free(v->img);
+  v->img = NULL;
   free(v->rgba);
   free(v->spare);
   free(v->geo);
@@ -538,16 +545,22 @@ void ctui_wm_viz_gfx_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   int cw, ch;
   cell_px(&cw, &ch);
   int pw = self->w * cw, ph = self->h * ch;
-  int send = ctui_wm_viz_frame_image(v, pw, ph);
-  if (!v->rgba) {
+  if (!v->img && !(v->img = ctui_gfx_kitty_image_new(v->image_id))) {
     return;
   }
+  /* the last frame sent, to paint this one over */
+  unsigned char *px = ctui_gfx_kitty_image_begin(v->img, pw, ph, 1);
+  v->unsent = !px;
+  if (!px) {
+    return; /* the terminal hasn't read the frames before yet */
+  }
+  int send = ctui_wm_viz_frame_image(v, px, pw, ph);
   if (!send && v->sent_pw == pw && v->sent_ph == ph && v->sent_x == self->x &&
       v->sent_y == self->y && v->sent_w == self->w && v->sent_h == self->h) {
     return;
   }
-  ctui_gfx_kitty_display(self->y + 1, self->x + 1, self->w, self->h, v->rgba,
-                         pw, ph, v->image_id, 0);
+  ctui_gfx_kitty_image_commit(v->img, self->y + 1, self->x + 1, self->w,
+                              self->h, 0);
   v->sent_pw = pw;
   v->sent_ph = ph;
   v->sent_x = self->x;
@@ -677,7 +690,7 @@ static int frame(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   n = n < 1 ? 1 : n > CTUI_WM_VIZ_MAX_BARS ? CTUI_WM_VIZ_MAX_BARS : n;
   int shown = ctui_wm_viz_step(v, dt > 0.5f ? 0.5f : dt, n);
-  if (!ctui_wm_viz_live(v, shown)) {
+  if (!ctui_wm_viz_live(v, shown) && !v->unsent) {
     /* flat and silent: the last frame until something loud enough
      * arrives (on_samples() starts them again) */
     ctui_timer_cancel(v->timer);
