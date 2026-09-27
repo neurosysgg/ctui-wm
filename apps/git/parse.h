@@ -169,6 +169,13 @@ int ctui_wm_git_hunk_patch(const CTUI_WM_GIT_VIEW *v, int line,
 int ctui_wm_git_scan(const char *dir, int depth, char ***paths, int *count,
                      int *cap);
 
+/* repo's submodules that are there (checked out: a .git inside), in its
+ * .gitmodules' order, added to *paths as absolute paths like
+ * ctui_wm_git_scan()'s. Only its own: a submodule's are its own call.
+ * The count. */
+int ctui_wm_git_submodules(const char *repo, char ***paths, int *count,
+                           int *cap);
+
 /* "3 min", "5 h", "2 d", "7 w", "4 mo", "2 y" since t, at now */
 void ctui_wm_git_age(long long t, long long now, char *out, size_t cap);
 

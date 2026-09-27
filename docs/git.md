@@ -29,8 +29,13 @@ the index or your files (staging, discarding, committing) is plain
 
 The repos under the config's `"git"` `"scan"` dirs (default:
 `~/Projects`, else your home), two levels down, plus any listed in
-`"repos"`. Hidden dirs and what's inside a repo (its submodules) are left
-out.
+`"repos"`. Hidden dirs are left out, and so is what's inside a repo, but
+for its submodules: a repo that has some (checked out) shows `▸`, and →
+(or Space, a click on `▸`) lists them under it, indented, with their own
+branch and changes; ← folds them again (on a submodule: folds its
+repo). A submodule shows only under its own repo, however many repos
+vendor the same project; the header counts them apart (`19 repos + 5
+submodules`). Submodules of submodules nest the same way.
 
 | Column | Shows |
 |---|---|
@@ -46,6 +51,7 @@ A repo with changes shows in yellow.
 |---|---|
 | ↑ ↓, PgUp PgDn, Home End | move |
 | Enter, a click on the selected row | its log |
+| → ←, Space | show / fold its submodules |
 | `r` | look again (new repos, new state) |
 
 ## Log

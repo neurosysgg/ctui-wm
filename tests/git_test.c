@@ -495,6 +495,40 @@ static void test_scan(void) {
   free(paths);
 }
 
+static void test_submodules(void) {
+  char d[512];
+  snprintf(d, sizeof d, "%s/subs", g_dir);
+  char cmd[4096];
+  snprintf(cmd, sizeof cmd,
+           "mkdir -p %s/lib/one/.git %s/'two words'/.git %s/deep/x/.git && "
+           "printf '[submodule \"one\"]\\n\\tpath = lib/one\\n"
+           "[submodule \"two\"]\\n  Path=\\\"two words\\\"  \\n"
+           "[submodule \"gone\"]\\n\\tpath = not/there\\n"
+           "[submodule \"out\"]\\n\\tpath = ../outside\\n"
+           "\\tpathx = deep/x\\n' > %s/.gitmodules",
+           d, d, d, d);
+  CTUI_TEST_ASSERT(system(cmd) == 0, "submodules: a .gitmodules made");
+  char **paths = NULL;
+  int count = 0, cap = 0;
+  int n = ctui_wm_git_submodules(d, &paths, &count, &cap);
+  char want1[600], want2[600];
+  snprintf(want1, sizeof want1, "%s/lib/one", d);
+  snprintf(want2, sizeof want2, "%s/two words", d);
+  CTUI_TEST_ASSERT(n == 2 && count == 2 && !strcmp(paths[0], want1) &&
+                       !strcmp(paths[1], want2),
+                   "submodules: the checked-out ones in order (any case, a "
+                   "quoted path); a missing one, one outside and a key "
+                   "that's only like path left out (%d)",
+                   n);
+  for (int i = 0; i < count; i++) {
+    free(paths[i]);
+  }
+  free(paths);
+  snprintf(d, sizeof d, "%s/scan", g_dir);
+  CTUI_TEST_ASSERT(ctui_wm_git_submodules(d, &paths, &count, &cap) == 0,
+                   "submodules: none without a .gitmodules");
+}
+
 static int g_done;
 
 static void job_done(CTUI_WM_GIT_JOB *j) {
@@ -708,6 +742,7 @@ int main(void) {
   test_age();
   test_config();
   test_scan();
+  test_submodules();
   test_repo();
   sh("rm -rf %s", g_dir);
   return ctui_test_summary();

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 
@@ -723,6 +724,59 @@ int ctui_wm_git_scan(const char *dir, int depth, char ***paths, int *count,
   } else {
     scan_in(dir, depth, paths, count, cap);
   }
+  return *count - before;
+}
+
+int ctui_wm_git_submodules(const char *repo, char ***paths, int *count,
+                           int *cap) {
+  char p[4096];
+  snprintf(p, sizeof p, "%s/.gitmodules", repo);
+  FILE *f = fopen(p, "r");
+  if (!f) {
+    return 0;
+  }
+  int before = *count;
+  char line[4096];
+  /* `path = sub/dir` lines (git config syntax: any case, spaces around,
+   * the value maybe quoted) */
+  while (fgets(line, sizeof line, f)) {
+    char *s = line;
+    while (*s == ' ' || *s == '\t') {
+      s++;
+    }
+    if (strncasecmp(s, "path", 4) != 0) {
+      continue;
+    }
+    s += 4;
+    while (*s == ' ' || *s == '\t') {
+      s++;
+    }
+    if (*s++ != '=') {
+      continue;
+    }
+    while (*s == ' ' || *s == '\t') {
+      s++;
+    }
+    size_t n = strcspn(s, "\r\n");
+    while (n && (s[n - 1] == ' ' || s[n - 1] == '\t')) {
+      n--;
+    }
+    if (n >= 2 && s[0] == '"' && s[n - 1] == '"') {
+      s++;
+      n -= 2;
+    }
+    while (n && s[n - 1] == '/') {
+      n--;
+    }
+    if (!n || s[0] == '/' || strstr(s, "..")) {
+      continue; /* outside the repo: not a submodule of it */
+    }
+    snprintf(p, sizeof p, "%s/%.*s", repo, (int)n, s);
+    if (is_repo(p)) {
+      repo_add(p, paths, count, cap);
+    }
+  }
+  fclose(f);
   return *count - before;
 }
 

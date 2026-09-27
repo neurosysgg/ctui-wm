@@ -1918,8 +1918,12 @@ apps `ctui-files`, `ctui-settings` and `ctui-vms` (phase 12, see "Phase
 64). Session history below has the details per session.
 
 **Next** (session 70: ctui-git done, steps a-c; the user tries step c
-after `make install`): ctui-audio (the pile). Possible ctui-git
-follow-ups: staging lines, not just hunks. heaptrack's recording ended with the reboot
+after `make install`): ctui-audio (the pile). ctui-git follow-ups:
+**GitHub support** (the user, session 70: "for future additions let's
+add github support as well" -- PRs, issues, CI status, push/pull; so
+far local-only by design: it breaks that rule on purpose, plan it
+first: `gh` CLI as the backend, like `git`, is the obvious pick);
+staging lines, not just hunks. heaptrack's recording ended with the reboot
 (session 69) without the 81 MB mapping coming back (no `BIG` lines):
 re-attach only if the widget kitty grows again. Deferred
 (session 66): the rest of HOST.md stage 5, a ctui greeter (tuigreet is
@@ -1982,6 +1986,15 @@ Session 70 (2026-09-27): launcher focus, object-file build, ctui-git b.
   unmerged branch (asked twice), switch to a remote-only branch (made
   tracking), new branch + tag, stash view + pop, rename, a ref's log.
   git_test 87. **ctui-git is done.**
+- **Repos: the whole home + submodules**: the user's config got `"git":
+  {"scan": ["~"], "depth": 3}` (backup config.json.bak-2026-09-27-git;
+  they wrote "~/++", read as ~). Submodules from each repo's
+  .gitmodules (checked-out ones, `ctui_wm_git_submodules`), nested up
+  to 4 deep, listed only under their repo (▸/▾, → ← Space, a click on
+  the marker); the repos in tree order with a visible-rows index
+  (`g_vis`), fold state kept over `r`; sort ignores case. Found 19
+  repos + 5 submodules live. Not listed: plain clones inside a repo
+  that aren't submodules (build-looking-glass/src/*). git_test 90.
 - **ctui-git step b** (see the step list): the Status page. Checked in a
   pty on a scratch repo (rename, deletion, untracked, two hunks: one
   staged alone, one discarded; commit; an outside `git reset` shows up;
