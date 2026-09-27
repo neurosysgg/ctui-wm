@@ -1819,13 +1819,20 @@ apps `ctui-files`, `ctui-settings` and `ctui-vms` (phase 12, see "Phase
 
 **Next** (the user's order, session 64): the active polish items are
 done (session 64: `__atexit__`, Xwayland kept, widget kitty looked at,
-volume, ctui-mus), so phase 12's leftovers: done in session 64: tab
-group rename/move, the hub open/edit check, ctui-files' drive trashes,
-drag and drop (the user tries it), archives. Left: ctui-vms: the `vms`
-bar widget, volumes, making/editing networks and pools; ctui-settings:
-new zones/screens and a widget's own settings.
+volume, ctui-mus) and phase 12's leftovers are all done (session 64:
+tab groups, the hub check, drive trashes, drag and drop, archives,
+ctui-vms networks/pools/volumes + the vms widget, ctui-settings
+zones/screens/widget options). Next: the user installs (`make install`,
+reload) and tries them (a real drag in and out of ctui-files first:
+no pointer drags headless); then whatever they pick (HOST.md stage 5,
+the widget kitty's extra 81 MB mapping with heaptrack, a ctui greeter,
+ctui-sh).
 
 **Waiting on the user** (their call, no hurry):
+- Session 64: `make install` + reload for all of it (the `__atexit__`
+  stop reaches running zones only at their next start); try ctui-files'
+  drag and drop both ways; commit (or not) ctui-mus's header fix + ctui
+  bump, left uncommitted in ~/Projects/ctui-mus.
 - The tested-by comment on NVIDIA's egl-wayland2 PR #56 (session 53's
   draft; add that the packaged fork was verified too, session 54).
 - `minimal-hypervisor-vm.md` (the study's brief, untracked) is theirs
@@ -1935,7 +1942,27 @@ Then phase 12's leftovers:
   folders, dated by their newest entry); open/preview/y/drag-out take
   copies out to ~/.cache/ctui-files/extract-PID-XXXXXX (swept when the
   pid is gone); X = extract here via the copy job. pty-checked.
-Tests 1918/0. Not installed.
+- **ctui-vms networks/pools/volumes** (10925fd): new actions (NET/POOL
+  DEFINE, UNDEFINE, CREATE; VOL CREATE/DELETE), XML builders (NAT or
+  isolated net from a CIDR, dir pool, qcow2/raw volume), volume listing;
+  tested on test:///default (in-process; its state is per connection, so
+  the UI's child jobs can't be checked there). UI: n (small forms in the
+  list's place), e (XML via the machines' edit flow, `g_edit.kind`), D;
+  `v` = a pool's volumes (new/delete). pty round trip on
+  qemu:///session: pool made, volume made/deleted, XML edited, pool
+  deleted (only the user's `default` pool left).
+- **The vms widget** (61ae264): plugins/vms.so (libvirt read-only, only
+  in a zone showing it): one row / a row per machine + the host; click =
+  ctui-vms in a tab (hub "app"). Checked in a zone on qemu:///system and
+  test:///default.
+- **ctui-settings zones/screens/widget options** (ca4b802): a/d/A/D in
+  the list of zones, o = a widget's own settings (text stays text, the
+  rest JSON, "Add a setting..."). pty-checked on a scratch config.
+**Phase 12's leftovers are done.** Tests 1959/0. Not installed.
+A quick headless bench (not logged): no kitten column anywhere; widgets
+x1 68.8 MB total (the last logged headless run, 2026-09-25: 129.5 =
+kitty 107.5 + kitten 19.7; the kitty's own drop since is likely the
+egl-wayland2 fork / kitty 0.49, not this session's).
 
 Session 63 (2026-09-27, overnight, the user asleep: "open points, as
 much as you want, commit once verified"): phase 12 **step 4b**, five
