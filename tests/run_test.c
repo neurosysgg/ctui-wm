@@ -6,7 +6,7 @@
 
 #include "launcher/run.h"
 
-#include "bus.h"
+#include "base/bus.h"
 #include "ctui.h"
 #include "ctui_test.h"
 

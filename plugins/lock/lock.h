@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_LOCK_H
 #define CTUI_WM_LOCK_H
 
-#include "config.h"
+#include "base/config.h"
 
 /* `ctui-wm lock`: the lock screen, a Wayland client of its own that
  * locks the session through ext-session-lock-v1 and draws ctui widgets

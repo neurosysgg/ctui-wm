@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_DEVICES_H
 #define CTUI_WM_DEVICES_H
 
-#include "bus.h"
-#include "json.h"
+#include "base/bus.h"
+#include "base/json.h"
 
 #include <stdint.h>
 

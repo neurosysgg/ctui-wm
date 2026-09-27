@@ -1,0 +1,524 @@
+/* the zones' processes: spawning a zone or its host kitty, noticing it
+ * exit and respawning it with backoff, stopping and starting them all.
+ * fork/exec/kill are POSIX, pidfds Linux; not C11 */
+#define _GNU_SOURCE
+
+#include "super/super_internal.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+
+/* a zone that dies within this long of starting counts as a crash */
+#define CTUI_WM_CRASH_WINDOW_MS 5000
+/* this many crashes in a row and the zone is left down */
+#define CTUI_WM_MAX_CRASHES 5
+
+/* Go settings for a kitty's `kitten __atexit__` helper (every kitty has
+ * one, ~20 MB): a smaller heap and one P save ~4 MB and 9 threads each.
+ * Its shells get them removed again (kitty's `env NAME`), and a user's
+ * own setting is left alone. Added at spawn, not by build_argv, so a
+ * zone's signature (child_sig) stays what an older binary handed over. */
+static const char *const GO_ENV[][2] = {{"GOGC", "20"}, {"GOMAXPROCS", "1"}};
+#define GO_ENV_N (int)(sizeof GO_ENV / sizeof *GO_ENV)
+
+/* a kitten panel's argv with the -o pairs removing GO_ENV from its
+ * children right after `kitten panel` */
+static void go_env_argv(const ARGV *a, const char **out, char opts[][32]) {
+  int n = 0, k = 0;
+  out[n++] = a->argv[0];
+  out[n++] = a->argv[1];
+  for (int i = 0; i < GO_ENV_N; i++) {
+    if (!getenv(GO_ENV[i][0])) {
+      snprintf(opts[k], 32, "env=%s", GO_ENV[i][0]);
+      out[n++] = "-o";
+      out[n++] = opts[k++];
+    }
+  }
+  for (int i = 2; i < a->argc; i++) {
+    out[n++] = a->argv[i];
+  }
+  out[n] = NULL;
+}
+
+/* fork + exec a in dir: its own session, the default signal mask (we
+ * block some for the signalfd; kitty must see SIGTERM). -1 on failure */
+static pid_t spawn_in(const char *dir, ARGV *a) {
+  const char *argv[CTUI_WM_MAX_ARGS + 2 * GO_ENV_N + 1];
+  char opts[GO_ENV_N][32];
+  int kitty = a->argc >= 2 && strcmp(a->argv[0], "kitten") == 0 &&
+              strcmp(a->argv[1], "panel") == 0;
+  if (kitty) {
+    go_env_argv(a, argv, opts);
+  }
+  pid_t pid = fork();
+  if (pid == 0) {
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+    setsid();
+    if (chdir(dir) != 0) {
+      _exit(127);
+    }
+    for (int i = 0; kitty && i < GO_ENV_N; i++) {
+      setenv(GO_ENV[i][0], GO_ENV[i][1], 0);
+    }
+    execvp(kitty ? argv[0] : a->argv[0], kitty ? (char **)argv : a->argv);
+    _exit(127);
+  }
+  return pid;
+}
+
+/* after something of ours exited (what: its name for the log): respawn it
+ * with backoff -- 0.2s after a long run; 0.5s, 1s, 2s ... after dying
+ * young -- or leave it down after CTUI_WM_MAX_CRASHES quick deaths */
+static void backoff(const char *what, long started_ms, int *crashes,
+                    long *respawn_at_ms) {
+  long now = ctui_wm_super_now_ms(), lived = now - started_ms;
+  *crashes = lived < CTUI_WM_CRASH_WINDOW_MS ? *crashes + 1 : 0;
+  if (*crashes >= CTUI_WM_MAX_CRASHES) {
+    *respawn_at_ms = 0;
+    ctui_logf(E_ERR,
+              "[CTUI_WM:SUPER] - %s died %d times within %dms of starting; "
+              "leaving it down (fix the config, then SIGHUP)\n",
+              what, *crashes, CTUI_WM_CRASH_WINDOW_MS);
+    return;
+  }
+  long delay = *crashes ? 500L << (*crashes - 1) : 200;
+  *respawn_at_ms = now + delay;
+  ctui_logf(E_WRN,
+            "[CTUI_WM:SUPER] - %s exited after %ldms; respawning in %ldms\n",
+            what, lived, delay);
+}
+
+void ctui_wm_super_host_spawn(SUPER *sv, HOST *h) {
+  ARGV a;
+  ctui_wm_super_build_host_argv(h, &a);
+  if (a.overflow) {
+    ctui_logf(E_ERR,
+              "[CTUI_WM:SUPER] - the kitty at %s: too many or too long "
+              "\"kitty\" options; leaving it (and its zones) down\n",
+              h->sock);
+    h->respawn_at_ms = 0;
+    return;
+  }
+  unlink(h->sock);
+  pid_t pid = spawn_in(sv->state_dir, &a);
+  if (pid < 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:SUPER] - fork failed for the kitty at %s: %s\n",
+              h->sock, strerror(errno));
+    h->respawn_at_ms = ctui_wm_super_now_ms() + 1000;
+    return;
+  }
+  h->pid = pid;
+  h->ready = 0;
+  h->started_ms = ctui_wm_super_now_ms();
+  h->respawn_at_ms = 0;
+  ctui_logf(E_INF, "[CTUI_WM:SUPER] - spawned the shared kitty at %s as pid %d\n",
+            h->sock, (int)pid);
+}
+
+/* whether h's socket takes connections yet (it does a moment after start) */
+static int host_ready(HOST *h) {
+  if (h->ready) {
+    return 1;
+  }
+  struct sockaddr_un sa = {.sun_family = AF_UNIX};
+  if (strlen(h->sock) >= sizeof sa.sun_path) {
+    return 0;
+  }
+  memcpy(sa.sun_path, h->sock, strlen(h->sock) + 1);
+  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+  h->ready = fd >= 0 && connect(fd, (struct sockaddr *)&sa, sizeof sa) == 0;
+  if (fd >= 0) {
+    close(fd);
+  }
+  return h->ready;
+}
+
+/* the pid of the process in window id of k's kitty, -1 if not found */
+static pid_t window_pid(const CTUI_WM_KITTY *k, int id) {
+  CTUI_WM_JSON *ls = ctui_wm_kitty_ls(k);
+  pid_t pid = -1;
+  for (int o = 0; ls && o < ls->count; o++) {
+    const CTUI_WM_JSON *tabs = ctui_wm_json_get(&ls->items[o], "tabs");
+    for (int t = 0; tabs && t < tabs->count; t++) {
+      const CTUI_WM_JSON *wins = ctui_wm_json_get(&tabs->items[t], "windows");
+      for (int w = 0; wins && w < wins->count; w++) {
+        const CTUI_WM_JSON *win = &wins->items[w];
+        if (ctui_wm_json_int(ctui_wm_json_get(win, "id"), 0) == id) {
+          pid = (pid_t)ctui_wm_json_int(ctui_wm_json_get(win, "pid"), -1);
+        }
+      }
+    }
+  }
+  ctui_wm_json_free(ls);
+  return pid;
+}
+
+/* a shared zone: an os-panel in its host, once the host is up. The zone
+ * process is kitty's child, not ours, so its exit comes from a pidfd */
+static void shared_spawn(SUPER *sv, CHILD *c, const char *logdir) {
+  HOST *h = &sv->hosts[c->host];
+  long now = ctui_wm_super_now_ms();
+  if (h->pid <= 0) {
+    /* follows its host back up (or stays down with it) */
+    c->respawn_at_ms = h->respawn_at_ms ? h->respawn_at_ms + 50 : 0;
+    return;
+  }
+  if (!host_ready(h)) {
+    c->respawn_at_ms = now + (now - h->started_ms < 5000 ? 50 : 1000);
+    return;
+  }
+  ARGV set, cmd;
+  ctui_wm_super_panel_settings(c, &set);
+  ctui_wm_super_argv_reset(&cmd);
+  ctui_wm_super_zone_cmd(sv, c, &cmd);
+  if (set.overflow || cmd.overflow) {
+    ctui_logf(E_ERR,
+              "[CTUI_WM:SUPER] - %s/%s: its kitty arguments don't fit; "
+              "leaving it down\n",
+              c->screen, c->zone);
+    c->respawn_at_ms = 0;
+    return;
+  }
+  char var[160];
+  snprintf(var, sizeof var, CTUI_WM_ZONE_VAR "=%s/%s", c->screen, c->zone);
+  CTUI_WM_KITTY k = {0};
+  /* fits: host_ready() checked its length */
+  snprintf(k.path, sizeof k.path, "%s", ctui_wm_super_child_socket(sv, c));
+  CTUI_WM_LAUNCH spec = {
+      .type = "os-panel",
+      .cwd = logdir,
+      .var = var,
+      .args = (const char *const *)cmd.argv,
+      .os_panel = (const char *const *)set.argv,
+      .os_window_class = ctui_wm_zone_namespace(c->screen, c->cfg)};
+  int id = ctui_wm_kitty_launch(&k, &spec);
+  pid_t pid = id > 0 ? window_pid(&k, id) : -1;
+  int fd = pid > 0 ? (int)syscall(SYS_pidfd_open, pid, 0) : -1;
+  c->started_ms = now;
+  if (fd < 0) {
+    if (id > 0) {
+      ctui_wm_kitty_match(&k, "close-window", "id", id, 0);
+    }
+    char what[320];
+    snprintf(what, sizeof what, "%s/%s (launch in %s failed)", c->screen,
+             c->zone, k.path);
+    backoff(what, c->started_ms, &c->crashes, &c->respawn_at_ms);
+    return;
+  }
+  c->pid = pid;
+  c->pidfd = fd;
+  c->respawn_at_ms = 0;
+  ctui_logf(E_INF,
+            "[CTUI_WM:SUPER] - started %s/%s in the shared kitty at %s: window "
+            "%d, pid %d (%dx%d @ %d,%d, layer %s)\n",
+            c->screen, c->zone, h->sock, id, (int)pid, c->rect.w, c->rect.h,
+            c->rect.x, c->rect.y, c->cfg->layer);
+}
+
+void ctui_wm_super_spawn(SUPER *sv, CHILD *c) {
+  char logdir[4096 + 160];
+  snprintf(logdir, sizeof logdir, "%s/%s.%s", sv->state_dir, c->screen,
+           c->zone);
+  /* each zone logs to its own ctui.log (ctui writes it to the cwd) */
+  ctui_wm_super_mkdir_p(logdir);
+  if (c->host >= 0) {
+    shared_spawn(sv, c, logdir);
+    return;
+  }
+
+  ARGV a;
+  ctui_wm_super_build_argv(sv, c, &a);
+  if (a.overflow) {
+    ctui_logf(E_ERR,
+              "[CTUI_WM:SUPER] - %s/%s: too many or too long \"keys\"/"
+              "\"kitty\" options for one kitty command line; leaving it "
+              "down\n",
+              c->screen, c->zone);
+    c->respawn_at_ms = 0;
+    return;
+  }
+  unlink(ctui_wm_zone_socket(c->screen, c->zone));
+  pid_t pid = spawn_in(logdir, &a);
+  if (pid < 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:SUPER] - fork failed for %s/%s: %s\n", c->screen,
+              c->zone, strerror(errno));
+    c->respawn_at_ms = ctui_wm_super_now_ms() + 1000;
+    return;
+  }
+  c->pid = pid;
+  c->started_ms = ctui_wm_super_now_ms();
+  c->respawn_at_ms = 0;
+  ctui_logf(E_INF,
+            "[CTUI_WM:SUPER] - spawned %s/%s as pid %d (%dx%d @ %d,%d, layer "
+            "%s)\n",
+            c->screen, c->zone, (int)pid, c->rect.w, c->rect.h, c->rect.x,
+            c->rect.y, c->cfg->layer);
+}
+
+/* status: its wait status, -1 for a shared zone (not our child) */
+static void child_exited(CHILD *c, int status) {
+  char what[200];
+  if (status >= 0) {
+    snprintf(what, sizeof what, "%s/%s (pid %d, status 0x%x)", c->screen,
+             c->zone, (int)c->pid, status);
+  } else {
+    snprintf(what, sizeof what, "%s/%s (pid %d, shared)", c->screen, c->zone,
+             (int)c->pid);
+  }
+  if (c->pidfd >= 0) {
+    close(c->pidfd);
+    c->pidfd = -1;
+  }
+  c->pid = 0;
+  if (c->parked) {
+    ctui_logf(E_INF, "[CTUI_WM:SUPER] - %s exited while parked\n", what);
+    c->respawn_at_ms = 0;
+    return;
+  }
+  backoff(what, c->started_ms, &c->crashes, &c->respawn_at_ms);
+}
+
+/* a host kitty exited, and so did every zone in it: they come back
+ * with it, without counting that as their crash */
+static void host_exited(SUPER *sv, int host, int status) {
+  HOST *h = &sv->hosts[host];
+  char what[4096 + 96];
+  snprintf(what, sizeof what, "the shared kitty at %s (pid %d, status 0x%x)",
+           h->sock, (int)h->pid, status);
+  h->pid = 0;
+  h->ready = 0;
+  backoff(what, h->started_ms, &h->crashes, &h->respawn_at_ms);
+  for (int i = 0; i < sv->child_count; i++) {
+    CHILD *c = &sv->children[i];
+    if (c->host != host) {
+      continue;
+    }
+    if (c->pidfd >= 0) {
+      close(c->pidfd);
+      c->pidfd = -1;
+    }
+    c->pid = 0;
+    c->crashes = 0;
+    c->respawn_at_ms = h->respawn_at_ms ? h->respawn_at_ms + 50 : 0;
+  }
+}
+
+void ctui_wm_super_reap(SUPER *sv) {
+  int status;
+  pid_t pid;
+  while ((pid = waitpid(-1, &status, WNOHANG)) > 0) {
+    if (sv->idle_on && ctui_wm_idle_reaped(&sv->idle, pid, status)) {
+      continue;
+    }
+    if (ctui_wm_super_wm_reaped(sv, pid, status)) {
+      continue;
+    }
+    for (int i = 0; i < sv->child_count; i++) {
+      CHILD *c = &sv->children[i];
+      if (c->host < 0 && c->pid == pid) {
+        ctui_wm_super_kitty_leftovers(pid);
+        child_exited(c, status);
+      }
+    }
+    for (int i = 0; i < sv->host_count; i++) {
+      if (sv->hosts[i].pid == pid) {
+        ctui_wm_super_kitty_leftovers(pid);
+        host_exited(sv, i, status);
+      }
+    }
+  }
+}
+
+int ctui_wm_super_exited(int pidfd) {
+  struct pollfd p = {.fd = pidfd, .events = POLLIN};
+  return poll(&p, 1, 0) > 0;
+}
+
+int ctui_wm_super_zones_prepare(const SUPER *sv, struct pollfd *pfds,
+                                int max) {
+  int n = 0;
+  for (int i = 0; i < sv->child_count && n < max; i++) {
+    if (sv->children[i].pidfd >= 0) {
+      pfds[n++] = (struct pollfd){.fd = sv->children[i].pidfd, .events = POLLIN};
+    }
+  }
+  return n;
+}
+
+void ctui_wm_super_zones_dispatch(SUPER *sv, const struct pollfd *pfds,
+                                  int n) {
+  for (int p = 0; p < n; p++) {
+    if (!pfds[p].revents) {
+      continue;
+    }
+    for (int i = 0; i < sv->child_count; i++) {
+      CHILD *c = &sv->children[i];
+      /* re-checked: a reload or host exit since the poll may have closed
+       * that fd, and a new pidfd may have its number now */
+      if (c->pidfd == pfds[p].fd && ctui_wm_super_exited(c->pidfd)) {
+        child_exited(c, -1);
+      }
+    }
+  }
+}
+
+long ctui_wm_super_zones_next_ms(const SUPER *sv, long now) {
+  long next = -1;
+  for (int i = 0; i < sv->child_count + sv->host_count; i++) {
+    long at = i < sv->child_count ? sv->children[i].respawn_at_ms
+                                  : sv->hosts[i - sv->child_count].respawn_at_ms;
+    if (at) {
+      long in = at > now ? at - now : 0;
+      next = next < 0 || in < next ? in : next;
+    }
+    at = i < sv->child_count ? sv->children[i].focus_at_ms : 0;
+    if (at) {
+      long in = at > now ? at - now : 0;
+      next = next < 0 || in < next ? in : next;
+    }
+  }
+  return next;
+}
+
+void ctui_wm_super_zones_tick(SUPER *sv, long now) {
+  for (int i = 0; i < sv->host_count; i++) {
+    HOST *h = &sv->hosts[i];
+    if (!h->pid && h->respawn_at_ms && now >= h->respawn_at_ms) {
+      ctui_wm_super_host_spawn(sv, h);
+    }
+  }
+  for (int i = 0; i < sv->child_count; i++) {
+    CHILD *c = &sv->children[i];
+    if (!c->pid && c->respawn_at_ms && now >= c->respawn_at_ms) {
+      ctui_wm_super_spawn(sv, c);
+    }
+    if (c->focus_at_ms && now >= c->focus_at_ms) {
+      /* a zone just started answers once its kitty is up: 10 s of tries */
+      int ok = c->pid && ctui_wm_super_focus_zone(sv, c) == 0;
+      c->focus_at_ms = !ok && ++c->focus_tries < 40 ? now + 250 : 0;
+      if (ok || !c->focus_at_ms) {
+        ctui_logf(ok ? E_INF : E_WRN, "[CTUI_WM:SUPER] - %s/%s focused: %s\n",
+                  c->screen, c->zone, ok ? "ok" : "gave up");
+      }
+    }
+  }
+}
+
+static void signal_proc(pid_t pid, const int *pidfd, int sig) {
+  if (pidfd && *pidfd >= 0) {
+    syscall(SYS_pidfd_send_signal, *pidfd, sig, NULL, 0);
+  } else {
+    kill(pid, sig);
+  }
+}
+
+/* SIGTERM every running zone and host, then SIGKILL whatever's still up
+ * after 3s */
+void ctui_wm_super_stop_running(CHILD *children, int n, HOST *hosts, int nh) {
+  typedef struct {
+    pid_t *pid;
+    int *pidfd; /* NULL: our child, waited for */
+  } PROC;
+  PROC *procs = calloc((size_t)(n + nh + 1), sizeof(*procs));
+  int count = 0;
+  for (int i = 0; i < n; i++) {
+    if (children[i].pid > 0) {
+      procs[count++] = (PROC){&children[i].pid,
+                              children[i].pidfd >= 0 ? &children[i].pidfd
+                                                     : NULL};
+    }
+  }
+  for (int i = 0; i < nh; i++) {
+    if (hosts[i].pid > 0) {
+      procs[count++] = (PROC){&hosts[i].pid, NULL};
+    }
+  }
+  /* a shared zone isn't our child, so its pid may be reused once it
+   * exits: signal it through its pidfd. Ours stay zombies until reaped. */
+  for (int i = 0; i < count; i++) {
+    signal_proc(*procs[i].pid, procs[i].pidfd, SIGTERM);
+  }
+  long deadline = ctui_wm_super_now_ms() + 3000;
+  for (;;) {
+    int alive = 0;
+    for (int i = 0; i < count; i++) {
+      PROC *p = &procs[i];
+      if (*p->pid > 0 && (p->pidfd ? ctui_wm_super_exited(*p->pidfd)
+                                   : waitpid(*p->pid, NULL, WNOHANG) == *p->pid)) {
+        *p->pid = 0;
+      }
+      alive += *p->pid > 0;
+    }
+    if (!alive || ctui_wm_super_now_ms() > deadline) {
+      break;
+    }
+    nanosleep(&(struct timespec){.tv_nsec = 50 * 1000 * 1000}, NULL);
+  }
+  for (int i = 0; i < count; i++) {
+    PROC *p = &procs[i];
+    if (*p->pid > 0) {
+      signal_proc(*p->pid, p->pidfd, SIGKILL);
+      if (!p->pidfd) {
+        waitpid(*p->pid, NULL, 0);
+      }
+      *p->pid = 0;
+    }
+    if (p->pidfd) {
+      close(*p->pidfd);
+      *p->pidfd = -1;
+    }
+  }
+  free(procs);
+}
+
+void ctui_wm_super_stop_all(SUPER *sv) {
+  ctui_wm_super_stop_running(sv->children, sv->child_count, sv->hosts,
+                             sv->host_count);
+  free(sv->children);
+  free(sv->hosts);
+  sv->children = NULL;
+  sv->child_count = 0;
+  sv->hosts = NULL;
+  sv->host_count = 0;
+}
+
+int ctui_wm_super_start_all(SUPER *sv) {
+  sv->child_count = ctui_wm_super_plan_children(sv, sv->cfg, &sv->children);
+  sv->host_count =
+      ctui_wm_super_plan_hosts(sv, sv->children, sv->child_count, &sv->hosts);
+  for (int i = 0; i < sv->host_count; i++) {
+    ctui_wm_super_host_spawn(sv, &sv->hosts[i]);
+  }
+  for (int i = 0; i < sv->child_count; i++) {
+    if (!sv->children[i].parked) {
+      ctui_wm_super_spawn(sv, &sv->children[i]);
+    }
+  }
+  ctui_logf(E_INF,
+            "[CTUI_WM:SUPER] - %d zone(s), %d shared kitty(s) @ tick %d\n",
+            sv->child_count, sv->host_count, ctui_tick_advance());
+  return sv->child_count;
+}
+
+void ctui_wm_super_teardown(SUPER *sv, const char *why) {
+  ctui_logf(E_WRN, "[CTUI_WM:SUPER] - %s: stopping every zone\n", why);
+  ctui_wm_super_stop_all(sv);
+  sv->torn_down = 1;
+}
+
+void ctui_wm_super_restore(SUPER *sv) {
+  ctui_logf(E_WRN, "[CTUI_WM:SUPER] - restoring every zone from the "
+                   "config\n");
+  /* whatever a reload in between planned (parked zones) goes too */
+  ctui_wm_super_stop_all(sv);
+  sv->torn_down = 0;
+  ctui_wm_super_start_all(sv);
+  ctui_wm_super_layout_broadcast(sv);
+}

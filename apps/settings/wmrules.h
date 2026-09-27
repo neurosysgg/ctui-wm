@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_SETTINGS_WMRULES_H
 #define CTUI_WM_SETTINGS_WMRULES_H
 
-#include "json.h"
+#include "base/json.h"
 
 #include <stddef.h>
 

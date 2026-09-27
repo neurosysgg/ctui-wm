@@ -54,7 +54,7 @@ void ctui_wm_rwm_frame_free(CTUI_WM_RWM_FRAME *fr);
 void ctui_wm_rwm_frame_render(CTUI_WM_RWM_FRAME *fr, int show, int w, int h,
                               int border, const CTUI_WM_RWM_TITLEBAR *bar);
 
-/* The box a Super+middle drag sweeps (rwm.c): a tint with an outline in
+/* The box a Super+middle drag sweeps (rwm_seat.c): a tint with an outline in
  * rgb, drawn as the WM's own shell surfaces. NULL without the viewporter
  * and single-pixel buffers (the sweep still works, unseen) */
 typedef struct CTUI_WM_RWM_SWEEP CTUI_WM_RWM_SWEEP;

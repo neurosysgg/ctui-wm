@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_LAUNCHVIEW_H
 #define CTUI_WM_LAUNCHVIEW_H
 
-#include "hubconn.h"
+#include "base/hubconn.h"
 #include "launcher/launcher.h"
 #include "launcher/zcomp.h"
 

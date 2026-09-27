@@ -10,7 +10,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "agents/btagent.h"
-#include "config.h"
+#include "base/config.h"
 #include "agents/nmagent.h"
 #include "agents/pkagent.h"
 #include "agents/prompt.h"

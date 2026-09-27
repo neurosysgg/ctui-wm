@@ -3,7 +3,7 @@
 
 #include "lockauth.h"
 
-#include "libc.h"
+#include "base/libc.h"
 
 #include "ctui.h"
 

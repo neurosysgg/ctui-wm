@@ -3,8 +3,8 @@
  * give JSON that parses (jsonedit checks its own tree too). */
 #include "fuzz.h"
 
-#include "json.h"
-#include "jsonedit.h"
+#include "base/json.h"
+#include "base/jsonedit.h"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   char *part[4];

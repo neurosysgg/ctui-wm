@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_HIDPP_H
 #define CTUI_WM_HIDPP_H
 
-#include "json.h"
+#include "base/json.h"
 
 #include <poll.h>
 

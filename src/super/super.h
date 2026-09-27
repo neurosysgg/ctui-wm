@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_SUPER_H
 #define CTUI_WM_SUPER_H
 
-#include "config.h"
+#include "base/config.h"
 
 /* the supervisor: one per session. Resolves every configured zone on every
  * connected output to a `kitten panel` command line, spawns them, restarts

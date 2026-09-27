@@ -2,11 +2,11 @@
  * ahead under which blocks, the "idle" config, and the locker (run once,
  * reaped; our own one's ready pipe, run again when it dies while locked,
  * but not forever). The timeouts, monitors off, suspend and logind's signals run
- * against a headless sway and tools/logind_fake.py (see PLAN.md). */
+ * against a headless sway and tools/logind_fake.py (see HISTORY.md). */
 /* mkdtemp */
 #define _GNU_SOURCE
 
-#include "config.h"
+#include "base/config.h"
 #include "services/idle.h"
 
 #include "ctui.h"

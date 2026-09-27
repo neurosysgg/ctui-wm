@@ -1,0 +1,56 @@
+#ifndef CTUI_WM_ZONE_INTERNAL_H
+#define CTUI_WM_ZONE_INTERNAL_H
+
+/* the zone process's pieces, shared between the zone/ sources (zone.c: the zone
+ * app; build.c: ctui_wm_build() and what it adds to a widget; builders.c:
+ * the built-in widgets; overlay.c: the popups). Private: nothing else
+ * includes this; the public side is zone/zone.h. */
+
+#include "zone/zone.h"
+
+/* where the tree being built runs: the config (what a plugin widget's
+ * plugin gets), the screen and zone (for builders that need to know) */
+typedef struct {
+  const CTUI_WM_CONFIG *cfg;
+  const char *screen, *zone;
+} CTUI_WM_ZONE_HERE;
+extern CTUI_WM_ZONE_HERE ctui_wm_zone_here;
+
+/* a fresh build of screen/zone from cfg: sets ctui_wm_zone_here, restarts
+ * the content count (ctui_wm_content_nth()) and the popup openers */
+void ctui_wm_zone_begin(const CTUI_WM_CONFIG *cfg, const char *screen,
+                        const char *zone);
+
+/* a built-in widget's name -> its builder (zone/builders.c) */
+typedef struct {
+  const char *name;
+  CTUI_WM_BUILDER build;
+} CTUI_WM_ZONE_BUILDER;
+extern const CTUI_WM_ZONE_BUILDER ctui_wm_zone_builders[];
+extern const size_t ctui_wm_zone_builder_count;
+
+/* whether content uses a plugin widget anywhere: those may draw kitty
+ * pixels, so the zone negotiates kitty graphics for them */
+int ctui_wm_zone_uses_plugin(const CTUI_WM_JSON *v);
+
+/* a heap widget around data (no layout, no free) */
+CTUI_WIDGET *ctui_wm_zone_new_widget(void *data,
+                                     void (*render)(CTUI_WIDGET *,
+                                                    CTUI_COMPOSITOR *));
+/* word-wrapped text; also how a zone shows its error */
+CTUI_WIDGET *ctui_wm_zone_make_text(const char *text, unsigned char fg,
+                                    unsigned char bg, int center);
+/* the notification list and the clipboard history, as a zone's widget
+ * (popup 0) or the popup's (1) */
+CTUI_WIDGET *ctui_wm_zone_make_notelist(const CTUI_WM_JSON *s, int popup);
+CTUI_WIDGET *ctui_wm_zone_make_clipview(const CTUI_WM_JSON *s, int popup);
+/* a screen's backdrop zone (widgets/backdrop.h) */
+CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *cfg,
+                                         const char *screen,
+                                         const CTUI_WM_ZONE *zone,
+                                         char *err, size_t cap);
+
+/* runs root as the whole app until quit/EOF (zone/zone.c) */
+int ctui_wm_zone_run_root(CTUI_WIDGET *root);
+
+#endif

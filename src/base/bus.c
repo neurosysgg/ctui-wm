@@ -1,7 +1,7 @@
 /* clock_gettime() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "bus.h"
+#include "base/bus.h"
 
 #include "ctui.h"
 

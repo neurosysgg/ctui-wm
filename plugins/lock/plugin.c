@@ -4,7 +4,7 @@
 
 #include "lock.h"
 
-#include "plugin.h"
+#include "base/plugin.h"
 
 static int lock_init(const CTUI_WM_CONFIG *cfg) {
   (void)cfg;

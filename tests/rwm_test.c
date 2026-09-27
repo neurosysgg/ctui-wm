@@ -4,12 +4,12 @@
  * output), centering and float sizes; plus the config's side ("windows"
  * zones, the "river" backend, "wm"); and the window memory a restarted WM
  * reads (plugins/river/memory.c); the frames' title bar (titlebar.c). The
- * Wayland side (rwm.c) runs against
- * a real river nested in a headless sway (see PLAN.md). */
+ * Wayland side (rwm*.c) runs against
+ * a real river nested in a headless sway (see HISTORY.md). */
 /* mkdtemp() is POSIX, not C11 */
 #define _GNU_SOURCE
 
-#include "config.h"
+#include "base/config.h"
 #include "memory.h"
 #include "rules.h"
 #include "titlebar.h"

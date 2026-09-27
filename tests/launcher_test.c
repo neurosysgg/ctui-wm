@@ -3,12 +3,12 @@
  * scratch $HOME/$PATH/applications dir, Tab/Enter, the history and its
  * file, the popup widget, pinned apps in the tasks row, the KWin bridge's
  * place command and the "launcher" config. The live parts (spawning,
- * tabs, placing a real window) are checked on DP-1, see PLAN.md. */
+ * tabs, placing a real window) are checked on DP-1, see HISTORY.md. */
 /* strdup/mkdtemp/setenv are POSIX, not C11 */
 #define _DEFAULT_SOURCE
 
 #include "xdg/apps.h"
-#include "config.h"
+#include "base/config.h"
 #include "compositor/kwin.h"
 #include "launcher/launcher.h"
 #include "widgets/icon.h"

@@ -5,7 +5,7 @@
 /* mkstemp() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "config.h"
+#include "base/config.h"
 #include "widgets/frame.h"
 
 #include "ctui.h"

@@ -1,4 +1,4 @@
-/* The Alt+Tab window switcher's popup. River's window manager (rwm.c) does
+/* The Alt+Tab window switcher's popup. River's WM (rwm_action.c) does
  * the switching -- the order, the selection, the focus on Alt's release --
  * and tells us {"cmd":"switcher","action":"show","ids":[...],"sel":N,
  * "output"}, then "select" (a new "sel", maybe new "ids") and "hide". We

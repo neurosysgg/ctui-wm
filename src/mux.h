@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_MUX_H
 #define CTUI_WM_MUX_H
 
-#include "kittyctl.h"
+#include "base/kittyctl.h"
 
 /* The terminal multiplexer of a "terminal" zone, as seen through kitty's
  * `ls`. kitty itself is the only owner of the state: every tab is a real

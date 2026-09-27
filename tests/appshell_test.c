@@ -5,7 +5,7 @@
 #define _GNU_SOURCE
 
 #include "app/appshell.h"
-#include "config.h"
+#include "base/config.h"
 
 #include "ctui_test.h"
 

@@ -1,6 +1,8 @@
 #ifndef CTUI_WM_FRAME_H
 #define CTUI_WM_FRAME_H
 
+#include "base/config.h"
+
 #include "ctui.h"
 #include "widgets/border.h"
 
@@ -12,10 +14,6 @@
  * border cells, so those cells read as padding); elsewhere the border
  * cells are just more bg. The supervisor sizes each popup this much larger
  * (config.h's CTUI_WM_POPUPS_CFG rows/cols). */
-
-/* the content's inset: the border ring plus a column of padding on each
- * side, so the line has about the same room across as down */
-#define CTUI_WM_FRAME_MARGIN ((CTUI_MARGIN){1, 2, 1, 2})
 
 typedef struct {
   CTUI_BORDER border;

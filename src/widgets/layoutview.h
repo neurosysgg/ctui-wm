@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_LAYOUTVIEW_H
 #define CTUI_WM_LAYOUTVIEW_H
 
-#include "hubconn.h"
+#include "base/hubconn.h"
 #include "layout.h"
 #include "widgets/backdrop.h"
 

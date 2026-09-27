@@ -13,10 +13,10 @@
 #include "settings/zones.h"
 #include "settings/xkb.h"
 
-#include "config.h"
+#include "base/config.h"
 #include "input.h" /* plugins/river's */
 #include "rules.h"
-#include "jsonedit.h"
+#include "base/jsonedit.h"
 #include "xdg/ini.h"
 
 #include "ctui.h"

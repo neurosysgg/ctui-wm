@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_LAYOUT_H
 #define CTUI_WM_LAYOUT_H
 
-#include "config.h"
+#include "base/config.h"
 
 /* The zone layout editor's model (`ctui-wm layout`): a screen's zones as
  * rectangles in logical px, the handles that resize them, and writing

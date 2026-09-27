@@ -2,7 +2,7 @@
 #define CTUI_WM_SHOT_H
 
 #include "compositor/outputs.h"
-#include "config.h"
+#include "base/config.h"
 
 #include <stddef.h>
 #include <time.h>

@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_OSD_H
 #define CTUI_WM_OSD_H
 
-#include "bus.h"
-#include "json.h"
+#include "base/bus.h"
+#include "base/json.h"
 
 /* The on-screen display: org.kde.osdService at /org/kde/osdService on the
  * name org.kde.plasmashell, run by the supervisor. Without plasmashell,

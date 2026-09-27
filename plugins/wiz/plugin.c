@@ -6,7 +6,7 @@
 #include "wiz.h"
 #include "wizview.h"
 
-#include "plugin.h"
+#include "base/plugin.h"
 
 #include <stdlib.h>
 

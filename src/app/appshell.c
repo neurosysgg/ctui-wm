@@ -2,9 +2,9 @@
 
 #include "app/appshell.h"
 
-#include "config.h"
-#include "hub.h"
-#include "kittyctl.h"
+#include "base/config.h"
+#include "base/hub.h"
+#include "base/kittyctl.h"
 #include "xdg/mime.h"
 
 #include <errno.h>

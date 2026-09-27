@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_TRAY_H
 #define CTUI_WM_TRAY_H
 
-#include "bus.h"
-#include "json.h"
+#include "base/bus.h"
+#include "base/json.h"
 
 /* The system tray (StatusNotifierItem), run by the supervisor. ctui-wm is
  * a *host*: it registers org.kde.StatusNotifierHost-<pid> with the

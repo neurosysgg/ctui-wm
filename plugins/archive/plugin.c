@@ -5,7 +5,7 @@
 
 #include "arcread.h"
 
-#include "plugin.h"
+#include "base/plugin.h"
 
 static int archive_init(const CTUI_WM_CONFIG *cfg) {
   (void)cfg;

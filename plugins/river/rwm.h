@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_RWM_H
 #define CTUI_WM_RWM_H
 
-#include "config.h"
+#include "base/config.h"
 
 /* `ctui-wm wm`: ctui-wm as river's window manager (river 0.4's
  * river-window-management-v1: river draws, the WM decides). A Wayland

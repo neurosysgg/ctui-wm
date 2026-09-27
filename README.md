@@ -6,12 +6,13 @@ kitty layer-shell surface running a `ctui` widget tree.
 Per-screen layouts, a built-in terminal multiplexer made of real kitty
 windows, and the DBus services plasmashell provides (notifications, tray,
 OSD).
-See `PLAN.md` for the plan, recon findings and phase status, and
+See `PLAN.md` for what's open and next, `HISTORY.md` for everything
+done (recon findings, architecture, phases, the session log), and
 `DESIGN.md` for the original design log.
 
 ## Status
 
-Phases 1-7 of `PLAN.md` are done: ctui-wm replaces plasmashell. Phase 8
+Phases 1-7 (`HISTORY.md`) are done: ctui-wm replaces plasmashell. Phase 8
 (running without KDE) has started. A supervisor reads `config.json`,
 starts a surface per zone on every connected output, restarts crashed
 zones and reloads on SIGHUP. After `make install`, the same SIGHUP
@@ -97,9 +98,16 @@ step, not a current requirement.
 
 ## Layout
 
-`src/` holds the core (CLI, config, JSON, hub, zones, kitty control,
-plugins) at its top, the rest grouped by what it is:
+`src/` holds `main.c` (the CLI) and a few top-level pieces (`mux.c`,
+`layout.c`, `shot.c`, `docs.c`) at its top, the rest grouped by what it
+is:
 
+- `src/base/`: what everything stands on: JSON (+ the in-place editor),
+  the config model, the hub socket and its client, kitty remote
+  control, sd-bus glue, the plugin loader, `libc.h` (glibc/musl)
+- `src/zone/`: the zone process (`zone.c`), building its widget tree
+  (`build.c`: the registry, popup openers, plugin widgets;
+  `builders.c`: the built-in widgets), the overlays (`overlay.c`)
 - `src/super/`: the supervisor (`super.c` + one `super_*.c` per service)
 - `src/services/`: what the supervisor follows or serves (UPower,
   NetworkManager, bluez, UDisks2, MPRIS, audio, notifications, tray,
@@ -109,7 +117,17 @@ plugins) at its top, the rest grouped by what it is:
   KWin / wlroots / sway backends, the Wayland clipboard)
 - `src/launcher/`: the launcher's completion, zsh capture, `ctui-wm run`
 - `src/xdg/`: freedesktop specs (desktop entries, icon themes, MIME)
-- `src/widgets/`: ctui widgets only ctui-wm needs
+- `src/widgets/`: ctui widgets only ctui-wm needs; `runtime.h` is what
+  any widget (a plugin's too) may use from the process it runs in
+- `src/app/`: the built-in apps' shell (only they link it)
+- `apps/NAME/` -> `ctui-NAME`: `apps/NAME/*.c` is the logic (the tests
+  link it), `apps/NAME/ui/` the screen (only the app links it; private
+  state behind `ui/NAME_internal.h`)
+- `plugins/NAME/` -> `plugins/NAME.so` (`plugin.c`: its vtable)
+
+`tools/deps.py` (part of `make lint`) checks the include graph against
+this layering: which directory may include which, no cycles, no header
+shadowing one of ctui's.
 
 Sources include each other by path under `src/` (`"services/notify.h"`).
 
@@ -120,18 +138,19 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
 - `src/docs.c`: `ctui-wm docs`; `docs/`: the manual
 - `src/super/super.c`: the supervisor's main loop and hub dispatch; the rest
   of it is split by service behind the private `src/super/super_internal.h`:
-  `super_zones.c` (spawn/restart/reload, `kitten panel` argv, the shared
-  kitty and its os-panel zones),
+  `super_zones.c` (planning the zones, `kitten panel` argv, the shared
+  kitty and its os-panel zones), `super_spawn.c` (spawn/restart with
+  backoff, stop/start all), `super_reload.c` (zone signatures, reload,
+  re-exec handoff),
   `super_overlay.c` (popups in a zone's kitty), `super_notify.c`
   (notifications, OSD), `super_tray.c` (tray, its menus, icon cache),
   `super_services.c` (KWin, MPRIS, volume, network, battery,
   bluetooth), `super_devices.c`, `super_clip.c`, `super_launcher.c`,
   `super_agents.c` (the agents, their prompt popup)
-- `src/zone.c`: the zone process, widget registry and builders
-- `src/kittyctl.c`: kitty remote-control client (the wire protocol, in C)
+- `src/base/kittyctl.c`: kitty remote-control client (the wire protocol, in C)
 - `src/mux.c`: the terminal multiplexer's model (from kitty's `ls`) and
   actions; `src/widgets/tabstrip.c` is its tab strip
-- `src/bus.c`: sd-bus glue for the supervisor's poll loop; `src/bus.h`
+- `src/base/bus.c`: sd-bus glue for the supervisor's poll loop; `src/base/bus.h`
   is where sd-bus comes from (libsystemd, or basu with `make BUS=basu`)
 - `src/services/notify.c`: the notification store and its DBus server;
   `src/widgets/notelist.c` shows it (history widget and popup)
@@ -155,7 +174,7 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
   wlr-output-power-management, logind: suspend, lock before sleep,
   lock-session); `contrib/ctui-wm-start` + `ctui-wm-session.target`
   start a session on a wlroots compositor
-- `src/plugin.c`: loads plugins (`plugins/NAME.so`, installed in
+- `src/base/plugin.c`: loads plugins (`plugins/NAME.so`, installed in
   `~/.local/lib/ctui-wm/`) with dlopen: a vtable per plugin, a NULL slot
   = not implemented, so their libraries stay out of every other process
 - `plugins/lock/`: the lock screen plugin (`ctui-wm lock`): `lock.c`
@@ -169,7 +188,7 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
   `vizview.c` (the frames with c-µdsp: FFT bands, the triggered scope,
   RMS/peak, attack/release and peak hold; kitty pixels or text), `viz.c`
   its settings, `plugin.c` its vtable. A widget name no built-in has is
-  looked up as a plugin (`zone.c`), and such a zone negotiates kitty
+  looked up as a plugin (`src/zone/build.c`), and such a zone negotiates kitty
   graphics
 - `src/services/bluetooth.c`: the bluez client; `src/widgets/btview.c` shows it
 - `src/services/devices.c`: the UDisks2 client (drives, filesystems, mount,
@@ -190,13 +209,13 @@ Sources include each other by path under `src/` (`"services/notify.h"`).
   `src/widgets/launchview.c`: the launcher popup
 - `src/xdg/icons.c`: icon lookup and the PNG cache (supervisor);
   `src/widgets/icon.c` puts them in cells (zones)
-- `src/hub.c`, `src/hubconn.c`: the supervisor's state socket (one JSON
+- `src/base/hub.c`, `src/base/hubconn.c`: the supervisor's state socket (one JSON
   object per line) and the zone-side client that feeds widgets from it
 - `tests/`: `make test`
 - `tools/memprobe.py`: memory/CPU snapshot of a running ctui-wm, and a
   scaling benchmark (zones, tabs, scrollback, widgets) that starts its own
   supervisor on DP-1
-- `src/config.c`, `src/json.c`: config model and JSONC parser
+- `src/base/config.c`, `src/base/json.c`: config model and JSONC parser
 - `src/compositor/outputs.c`: output sizes from the compositor
 - `contrib/ctui-wm.service`: systemd user unit; `contrib/ctui-wm-session`:
   the plasmashell/ctui-wm switch; `contrib/ctui-wm-docs.desktop`: the

@@ -1,7 +1,7 @@
 /* jsonedit.c: config edits in place. Each case pins the exact text that
  * comes out, since keeping the user's comments and layout is the point. */
 #define _GNU_SOURCE /* mkdtemp, symlink, lstat */
-#include "jsonedit.h"
+#include "base/jsonedit.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

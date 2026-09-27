@@ -3,7 +3,7 @@
 
 #include "chooser.h"
 
-#include "json.h"
+#include "base/json.h"
 
 #include <fnmatch.h>
 #include <stdio.h>

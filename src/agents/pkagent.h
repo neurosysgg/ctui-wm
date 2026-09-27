@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_PKAGENT_H
 #define CTUI_WM_PKAGENT_H
 
-#include "bus.h"
+#include "base/bus.h"
 #include "agents/prompt.h"
 
 #include <poll.h>

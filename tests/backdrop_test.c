@@ -1,9 +1,9 @@
 /* widgets/backdrop.c: the border lines between zones (the geometry; the
- * images are checked live -- see PLAN.md), and the config's backdrop
+ * images are checked live -- see HISTORY.md), and the config's backdrop
  * zone. */
 #define _POSIX_C_SOURCE 200809L
 
-#include "config.h"
+#include "base/config.h"
 #include "widgets/backdrop.h"
 
 #include "ctui.h"

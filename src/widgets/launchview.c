@@ -3,7 +3,7 @@
 
 #include "widgets/launchview.h"
 
-#include "config.h"
+#include "base/config.h"
 #include "widgets/icon.h"
 
 #include <stdio.h>

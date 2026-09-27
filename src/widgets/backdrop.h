@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_BACKDROP_H
 #define CTUI_WM_BACKDROP_H
 
-#include "config.h"
+#include "base/config.h"
 #include "ctui.h"
 
 /* A screen's "backdrop" zone: the whole output on the background layer,

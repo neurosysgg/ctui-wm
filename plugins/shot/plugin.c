@@ -5,7 +5,7 @@
 
 #include "shotview.h"
 
-#include "plugin.h"
+#include "base/plugin.h"
 
 static const CTUI_WM_CONFIG *g_cfg;
 

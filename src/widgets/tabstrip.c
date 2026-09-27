@@ -3,9 +3,9 @@
 
 #include "widgets/tabstrip.h"
 
-#include "config.h"
-#include "hub.h"
-#include "libc.h"
+#include "base/config.h"
+#include "base/hub.h"
+#include "base/libc.h"
 
 #include <errno.h>
 #include <fcntl.h>

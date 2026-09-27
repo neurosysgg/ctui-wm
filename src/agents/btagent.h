@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_BTAGENT_H
 #define CTUI_WM_BTAGENT_H
 
-#include "bus.h"
+#include "base/bus.h"
 #include "agents/prompt.h"
 
 #include <stdint.h>

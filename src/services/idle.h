@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_IDLE_H
 #define CTUI_WM_IDLE_H
 
-#include "bus.h"
-#include "config.h"
+#include "base/bus.h"
+#include "base/config.h"
 
 #include <poll.h>
 #include <sys/types.h>

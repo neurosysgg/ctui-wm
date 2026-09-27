@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_CONFIG_H
 #define CTUI_WM_CONFIG_H
 
-#include "json.h"
+#include "base/json.h"
 
 #include "widgets/style.h" /* ctui's */
 
@@ -9,8 +9,9 @@
 
 /* ctui-wm's configuration model: screens -> zones -> content. A zone is a
  * rectangle on one output, drawn as its own layer-shell surface (an
- * os-panel of a shared kitty, or a `kitten panel` of its own); its content is a widget tree built by zone.c. See
- * PLAN.md's Architecture section and config.example.json. */
+ * os-panel of a shared kitty, or a `kitten panel` of its own); its
+ * content is a widget tree built by zone/build.c. See HISTORY.md's
+ * Architecture section and config.example.json. */
 
 /* "28px" / "28" (px) or "17%" (of the output's logical size) */
 typedef struct {
@@ -165,6 +166,11 @@ typedef struct {
   int max_lines;      /* the most it grows to, 20 */
   const CTUI_WM_JSON *settings; /* the whole object, for its colors */
 } CTUI_WM_AGENTS_CFG;
+
+/* the frame's content inset (widgets/frame.h): the border ring plus a
+ * column of padding on each side, so the line has about the same room
+ * across as down. Here because the popups' sizes below follow from it */
+#define CTUI_WM_FRAME_MARGIN ((CTUI_MARGIN){1, 2, 1, 2})
 
 /* the top-level "popups" object: the frame around every overlay
  * (widgets/frame.h) */

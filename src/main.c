@@ -2,18 +2,18 @@
 #define _GNU_SOURCE
 
 #include "compositor/outman.h"
-#include "config.h"
+#include "base/config.h"
 #include "docs.h"
-#include "hub.h"
+#include "base/hub.h"
 #include "xdg/icontheme.h"
 #include "xdg/mime.h"
 #include "mux.h"
-#include "plugin.h"
+#include "base/plugin.h"
 #include "launcher/run.h"
 #include "super/super.h"
 #include "shot.h"
-#include "libc.h"
-#include "zone.h"
+#include "base/libc.h"
+#include "zone/zone.h"
 
 #include "ctui.h"
 

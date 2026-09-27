@@ -3,7 +3,7 @@
 
 #include "widgets/weather.h"
 
-#include "config.h"
+#include "base/config.h"
 #include "widgets/icon.h"
 #include "xdg/icons.h"
 

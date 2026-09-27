@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_VIZ_H
 #define CTUI_WM_VIZ_H
 
-#include "json.h"
+#include "base/json.h"
 #include "vizview.h"
 
 #include "ctui.h"

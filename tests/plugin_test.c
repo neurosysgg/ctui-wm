@@ -7,7 +7,7 @@
 /* setenv() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "plugin.h"
+#include "base/plugin.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

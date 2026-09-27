@@ -2,7 +2,7 @@
  * parsed, a mode matched as the config names it, what applying would
  * change; and config.c's parsing of the section */
 #include "compositor/outman.h"
-#include "config.h"
+#include "base/config.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_KWIN_H
 #define CTUI_WM_KWIN_H
 
-#include "bus.h"
+#include "base/bus.h"
 #include "compositor/windows.h"
 
 /* The KWin backend of the window list (windows.h). Wayland's

@@ -10,22 +10,22 @@
 #include "services/battery.h"
 #include "services/bluetooth.h"
 #include "agents/btagent.h"
-#include "bus.h"
+#include "base/bus.h"
 #include "services/clipboard.h"
 #include "ctui.h"
 #include "services/devices.h"
 #include "services/chooser.h"
 #include "services/filemanager.h"
-#include "hub.h"
+#include "base/hub.h"
 #include "xdg/icons.h"
-#include "kittyctl.h"
+#include "base/kittyctl.h"
 #include "services/idle.h"
 #include "compositor/kwin.h"
 #include "compositor/windows.h"
 #include "compositor/wltop.h"
 #include "launcher/launcher.h"
 #include "services/media.h"
-#include "plugin.h"
+#include "base/plugin.h"
 #include "services/menu.h"
 #include "xdg/mime.h"
 #include "mux.h"
@@ -344,7 +344,9 @@ char *ctui_wm_super_sig_without_maps(const char *sig);
  * the __atexit__ watcher (both come with the zone's next start) */
 int ctui_wm_super_sig_skips(const char *opt);
 
-/* super_zones.c: the zones and their kittys, and spawning in general */
+/* the zones and their kittys, and spawning in general: super_zones.c
+ * (planning, command lines), super_spawn.c (their processes),
+ * super_reload.c (signatures, reload, re-exec) */
 long ctui_wm_super_now_ms(void); /* monotonic */
 void ctui_wm_super_mkdir_p(const char *path);
 /* runs argv detached: own session, $HOME as cwd; the pid, -1 on failure */
@@ -427,6 +429,34 @@ int ctui_wm_super_binary_changed(const SUPER *sv);
 /* the running zone screen/zone, or NULL */
 const CHILD *ctui_wm_super_find_child(const SUPER *sv, const char *screen,
                                       const char *zone);
+
+/* shared between super_zones.c, super_spawn.c and super_reload.c */
+/* the user var naming a shared zone's window ("DP-1/clock"), so it can be
+ * found in its host (`kitten @ ... get-text --match var:ctui_wm_zone=...`) */
+#define CTUI_WM_ZONE_VAR "ctui_wm_zone"
+/* super_zones.c: building an ARGV (ctui_wm_super_arg: printf-style, one
+ * argument), comparing two */
+void ctui_wm_super_argv_reset(ARGV *a);
+void ctui_wm_super_arg(ARGV *a, const char *fmt, ...);
+int ctui_wm_super_argv_same(const ARGV *a, const ARGV *b);
+/* where c's surface goes, as `kitten panel` settings without the dashes */
+void ctui_wm_super_panel_settings(const CHILD *c, ARGV *a);
+/* what runs in c's window: `ctui-wm zone ... <screen>/<zone>` */
+void ctui_wm_super_zone_cmd(const SUPER *sv, const CHILD *c, ARGV *a);
+/* the path of the __atexit__ watcher (ATEXIT_PY) */
+const char *ctui_wm_super_atexit_watcher(void);
+/* removes what kitty's `__atexit__` helper would have after pid died */
+void ctui_wm_super_kitty_leftovers(pid_t pid);
+/* remembers what outputs looked like (for parking, see CHILD) */
+void ctui_wm_super_remember_outputs(SUPER *sv, const CTUI_WM_OUTPUT *outs,
+                                    int n);
+/* super_spawn.c: starting host h; whether pidfd says its process exited;
+ * stopping the children and hosts given (not sv's: a reload's old ones) */
+void ctui_wm_super_host_spawn(SUPER *sv, HOST *h);
+int ctui_wm_super_exited(int pidfd);
+void ctui_wm_super_stop_running(CHILD *children, int n, HOST *hosts, int nh);
+/* super_reload.c: gives c's surface the keyboard (0, or -1) */
+int ctui_wm_super_focus_zone(const SUPER *sv, const CHILD *c);
 
 /* super_overlay.c: windows opened in a running zone's kitty */
 const CHILD *ctui_wm_super_overlay_host(const SUPER *sv, const char *screen);

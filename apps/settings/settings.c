@@ -2,7 +2,7 @@
 #define _GNU_SOURCE /* strdup */
 #include "settings.h"
 
-#include "jsonedit.h"
+#include "base/jsonedit.h"
 
 #include <math.h>
 #include <stdio.h>

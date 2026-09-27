@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_PROMPTVIEW_H
 #define CTUI_WM_PROMPTVIEW_H
 
-#include "hubconn.h"
-#include "kittyctl.h"
+#include "base/hubconn.h"
+#include "base/kittyctl.h"
 #include "agents/prompt.h"
 
 #include "ctui.h"

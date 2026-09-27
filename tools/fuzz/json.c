@@ -4,8 +4,8 @@
  * the writer turns invalid UTF-8 into U+FFFD); and the config on top */
 #include "fuzz.h"
 
-#include "config.h"
-#include "json.h"
+#include "base/config.h"
+#include "base/json.h"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   char *text = fuzz_str(data, size);

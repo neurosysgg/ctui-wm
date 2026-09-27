@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_SETTINGS_H
 #define CTUI_WM_SETTINGS_H
 
-#include "json.h"
+#include "base/json.h"
 
 #include "widgets/form.h" /* ctui's */
 

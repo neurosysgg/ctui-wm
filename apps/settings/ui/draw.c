@@ -1,0 +1,229 @@
+/* ctui-settings' layout and drawing: the sidebar, the page, the status
+ * line (settings_internal.h) */
+#define _GNU_SOURCE /* PATH_MAX (appshell.h) */
+
+#include "settings_internal.h"
+
+#include <stdio.h>
+
+/* --- layout and drawing --- */
+
+void ctui_wm_settings_side_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->x = 0;
+  self->y = 1;
+  self->w = SIDEBAR;
+  self->h = comp->rows - 2;
+}
+
+void ctui_wm_settings_rule_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->x = SIDEBAR;
+  self->y = 0;
+  self->w = 1;
+  self->h = comp->rows - 1;
+}
+
+void ctui_wm_settings_page_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->x = SIDEBAR + 2;
+  self->y = 0;
+  self->w = comp->cols - SIDEBAR - 2;
+  self->h = comp->rows - 1;
+}
+
+void ctui_wm_settings_form_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->x = SIDEBAR + 2;
+  self->y = HEADER;
+  self->w = comp->cols - SIDEBAR - 3;
+  self->h = comp->rows - 1 - HEADER;
+}
+
+void ctui_wm_settings_status_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->x = 0;
+  self->y = comp->rows - 1;
+  self->w = comp->cols;
+  self->h = 1;
+}
+
+void ctui_wm_settings_full_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->x = self->y = 0;
+  self->w = comp->cols;
+  self->h = comp->rows;
+}
+
+void ctui_wm_settings_rule_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  for (int r = 0; r < self->h; r++) {
+    ctui_widget_putc(self, comp, r, 0, 0x2502,
+                     g_in_page ? g_sh.style.dim_fg : g_sh.style.title_fg,
+                     g_sh.style.bg);
+  }
+}
+
+void ctui_wm_settings_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  PAGE *p = ctui_wm_settings_cur_page();
+  if (!p) {
+    return;
+  }
+  ctui_widget_puts_cut(self, comp, 0, 0, p->def->title, self->w,
+                       g_sh.style.title_fg, g_sh.style.bg);
+  ctui_widget_puts_cut(self, comp, 1, 0, p->def->about, self->w,
+                       g_sh.style.dim_fg, g_sh.style.bg);
+  if (p->def->kind == CTUI_WM_SET_LOOK) {
+    if (!g_look.read) {
+      ctui_wm_settings_look_read();
+    }
+    g_form_w.widget_data = &g_look.form;
+    ctui_widget_init(&g_form_w, comp);
+    ctui_widget_dispatch_render(&g_form_w, comp);
+    return;
+  }
+  CTUI_TABLE *st = ctui_wm_settings_system_table(p->def->kind);
+  if (st) {
+    static int shown[3];
+    int k = p->def->kind == CTUI_WM_SET_DEFAULTS    ? 0
+            : p->def->kind == CTUI_WM_SET_AUTOSTART ? 1
+                                                    : 2;
+    if (!shown[k]) {
+      shown[k] = 1;
+      ctui_wm_settings_system_read(p->def->kind);
+    }
+    if (p->def->kind == CTUI_WM_SET_TIME && !g_time_ok) {
+      ctui_widget_puts_cut(self, comp, HEADER, 0,
+                           "timedatectl didn't answer (no systemd here?).",
+                           self->w, g_sh.style.dim_fg, g_sh.style.bg);
+      return;
+    }
+    g_list_w.widget_data = st;
+    ctui_widget_init(&g_list_w, comp);
+    ctui_widget_dispatch_render(&g_list_w, comp);
+    return;
+  }
+  int lk = ctui_wm_settings_live_of(p);
+  if (lk >= 0) {
+    ctui_wm_settings_live_start(lk);
+    const CTUI_WM_LIVE *l = &g_lv[lk].live;
+    const char *why = NULL;
+    static char off[160];
+    if (!ctui_wm_hubconn_connected(&g_lv[lk].conn)) {
+      why = "ctui-wm isn't running here: this page shows its services. "
+            "o: the full tool.";
+    } else if (!l->got || !l->loaded) {
+      snprintf(off, sizeof off,
+               "Nothing yet: \"%s\" is off (Services), or still starting. "
+               "o: the full tool.",
+               ctui_wm_live_service(lk));
+      why = off;
+    } else if (lk == CTUI_WM_LIVE_MOUSE && l->count == 0) {
+      why = "No Logitech mouse: \"mouse\" is off (Services), or it's been "
+            "asleep since ctui-wm started (move it).";
+    }
+    if (why) {
+      ctui_widget_puts_cut(self, comp, HEADER, 0, why, self->w,
+                           g_sh.style.dim_fg, g_sh.style.bg);
+      return;
+    }
+    g_list_w.widget_data = &g_lv[lk].table;
+    ctui_widget_init(&g_list_w, comp);
+    ctui_widget_dispatch_render(&g_list_w, comp);
+    return;
+  }
+  if (p->def->kind == CTUI_WM_SET_DISPLAYS) {
+    if (!g_om && !g_om_err[0]) {
+      ctui_wm_settings_disp_open(); /* first shown */
+    }
+    if (!g_om) {
+      ctui_widget_puts_cut(self, comp, HEADER, 0, g_om_err, self->w,
+                           g_sh.style.error_fg, g_sh.style.bg);
+      return;
+    }
+    g_list_w.widget_data = &g_disp_table;
+    ctui_widget_init(&g_list_w, comp);
+    ctui_widget_dispatch_render(&g_list_w, comp);
+    return;
+  }
+  if (p->def->kind == CTUI_WM_SET_ZONES) {
+    g_list_w.widget_data = g_zlevel ? &g_widgets_table : &g_zones_table;
+    if (g_zlevel) {
+      char crumb[256];
+      ctui_wm_settings_zone_crumb(crumb, sizeof crumb);
+      ctui_widget_puts_cut(self, comp, 2, 0, crumb, self->w,
+                           g_sh.style.title_fg, g_sh.style.bg);
+    }
+    ctui_widget_init(&g_list_w, comp);
+    ctui_widget_dispatch_render(&g_list_w, comp);
+    return;
+  }
+  if (p->def->kind != CTUI_WM_SET_ROWS) {
+    g_list_w.widget_data = p->def->kind == CTUI_WM_SET_KEYS ? &g_keys_table
+                                                           : &g_rules_table;
+    ctui_widget_init(&g_list_w, comp);
+    ctui_widget_dispatch_render(&g_list_w, comp);
+    if (p->def->kind == CTUI_WM_SET_RULES && g_rules.count == 0) {
+      ctui_widget_puts_cut(self, comp, HEADER + 2, 0,
+                           "No rules: every window gets the defaults. a: a "
+                           "new one.",
+                           self->w, g_sh.style.dim_fg, g_sh.style.bg);
+    }
+    return;
+  }
+  g_form_w.widget_data = &p->form;
+  ctui_widget_init(&g_form_w, comp);
+  ctui_widget_dispatch_render(&g_form_w, comp);
+}
+
+void ctui_wm_settings_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const char *s = g_status;
+  if (!*s) {
+    PAGE *p = ctui_wm_settings_cur_page();
+    s = !g_in_page   ? "up/down: a page · enter: into it · q: quit"
+        : g_box.open ? "tab, up/down: a field · left/right: a choice · esc: "
+                       "cancel"
+        : p && p->def->kind == CTUI_WM_SET_SOUND
+            ? "enter: the default · ←/→: volume · m: mute · o: the mixer "
+              "(wiremix, pavucontrol) · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_NETWORK
+            ? "enter: connect/disconnect · s: scan · w: Wi-Fi on/off · f: "
+              "forget · o: nmtui · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_LOOK
+            ? "left/right: a choice (set at once) · enter in a font: set it "
+              "· o: nwg-look / qt6ct · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_DEFAULTS
+            ? "enter: pick the app · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_AUTOSTART
+            ? "enter, space: on/off (from the next login) · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_TIME
+            ? "enter: pick the time zone / network time on/off (asks for "
+              "the password) · g: look again · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_POWER
+            ? "enter: that profile / sleep blocked or not · ←/→: brightness "
+              "· esc: back"
+        : p && p->def->kind == CTUI_WM_SET_MOUSE
+            ? "←/→: step it · enter: the next preset / rate / level, or "
+              "ctui-wm's settings / the mouse's profile · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_BLUETOOTH
+            ? "enter: connect/disconnect/pair · s: look for devices · p: "
+              "on/off · r: remove · o: bluetui · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_DISPLAYS
+            ? "enter: change (tried, then kept or not) · s: save as it is · "
+              "d: out of the config · g: look again · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_ZONES && !g_zlevel
+            ? "enter: its widgets · e: its settings · a/d: a new zone / "
+              "delete it · A/D: a new screen / delete it · l: the layout "
+              "editor · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_ZONES
+            ? "a: add · d: remove · [ ]: move · s: size · o: its own "
+              "settings · enter: into a row or column · e: the zone's "
+              "settings · esc: up"
+        : p && p->def->kind == CTUI_WM_SET_KEYS
+            ? "enter: change · a: a new key · d: unbind · r: back to the "
+              "default · esc: back"
+        : p && p->def->kind == CTUI_WM_SET_RULES
+            ? "enter: change · a: a new rule · d: delete · [ ]: move up/down "
+              "(the first rule saying a thing wins) · esc: back"
+        : p && ctui_wm_settings_layout_row(p) >= 0
+            ? "changes are saved as you make them · enter on a keyboard "
+              "row: a list to pick from · esc: back"
+            : "changes are saved as you make them · esc: back";
+  }
+  ctui_widget_puts_cut(self, comp, 0, 1, s, self->w - 1,
+                       g_status_err ? g_sh.style.error_fg : g_sh.style.dim_fg,
+                       g_sh.style.bg);
+}

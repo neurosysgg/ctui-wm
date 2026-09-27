@@ -9,7 +9,7 @@
 #include "git/graph.h"
 #include "git/parse.h"
 
-#include "config.h"
+#include "base/config.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

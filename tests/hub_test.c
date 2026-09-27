@@ -5,8 +5,8 @@
 /* mkdtemp() is POSIX, not C11 */
 #define _GNU_SOURCE
 
-#include "config.h"
-#include "hub.h"
+#include "base/config.h"
+#include "base/hub.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

@@ -1,14 +1,14 @@
 #ifndef CTUI_WM_RWM_RULES_H
 #define CTUI_WM_RWM_RULES_H
 
-#include "config.h"
+#include "base/config.h"
 #include "input.h"
 
 #include <stdint.h>
 
 /* The river window manager's pieces that need no compositor: the "wm"
  * config (keys and what they do, borders, padding), and where a window
- * goes. rwm.c runs them against river. */
+ * goes. rwm.c and rwm_*.c run them against river. */
 
 /* river_seat_v1's modifier bits (the protocol's enum) */
 #define CTUI_WM_RWM_SHIFT 1u

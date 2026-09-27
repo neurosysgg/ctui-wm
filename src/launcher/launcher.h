@@ -2,9 +2,9 @@
 #define CTUI_WM_LAUNCHER_H
 
 #include "xdg/apps.h"
-#include "json.h"
+#include "base/json.h"
 
-/* The launcher's brains (Tier 1 completion, see PLAN.md "Phase 6"): given
+/* The launcher's brains (Tier 1 completion, see HISTORY.md "Phase 6"): given
  * what's typed, the candidates to offer, and what Enter on one of them
  * runs. Plain C over plain data, so the tests drive it directly; the
  * popup (widgets/launchview.h) draws it and the supervisor runs the

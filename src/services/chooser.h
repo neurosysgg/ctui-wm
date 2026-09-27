@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_CHOOSER_H
 #define CTUI_WM_CHOOSER_H
 
-#include "bus.h"
+#include "base/bus.h"
 
 /* The file chooser portal's backend (org.freedesktop.impl.portal
  * .FileChooser): what xdg-desktop-portal calls when an app asks for "Open"

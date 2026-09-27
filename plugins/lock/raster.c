@@ -3,8 +3,8 @@
 
 #include "raster.h"
 
-#include "config.h"
-#include "kittyctl.h"
+#include "base/config.h"
+#include "base/kittyctl.h"
 
 #include <fontconfig/fontconfig.h>
 #include <ft2build.h>

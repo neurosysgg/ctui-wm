@@ -13,7 +13,7 @@
 #include "vms/virt.h"
 #include "vms/virtev.h"
 
-#include "config.h"
+#include "base/config.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

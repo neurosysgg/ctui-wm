@@ -3,9 +3,9 @@
 
 #include "vmsbar.h"
 
-#include "config.h"
-#include "hub.h"
-#include "zone.h"
+#include "base/config.h"
+#include "base/hub.h"
+#include "widgets/runtime.h"
 
 #include <libvirt/virterror.h>
 #include <stdio.h>

@@ -1,10 +1,10 @@
 #ifndef CTUI_WM_PLASMA_H
 #define CTUI_WM_PLASMA_H
 
-#include "bus.h"
+#include "base/bus.h"
 
 /* Standing in for plasmashell while it isn't running (its unit stopped or
- * masked, PLAN.md phase 7). KDE keeps calling plasmashell's bus name,
+ * masked, HISTORY.md phase 7). KDE keeps calling plasmashell's bus name,
  * org.kde.plasmashell: kded6 the OSD (osd.c puts /org/kde/osdService on
  * our connection), KWin a lone Meta press (/PlasmaShell
  * activateLauncherMenu). And two of plasmashell's global shortcuts go

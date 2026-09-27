@@ -1,9 +1,9 @@
 /* sockets are POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "hubconn.h"
+#include "base/hubconn.h"
 
-#include "config.h"
+#include "base/config.h"
 
 #include <errno.h>
 #include <stdio.h>

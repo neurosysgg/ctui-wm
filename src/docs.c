@@ -3,7 +3,7 @@
 
 #include "docs.h"
 
-#include "config.h"
+#include "base/config.h"
 #include "ctui.h"
 
 #include <dirent.h>

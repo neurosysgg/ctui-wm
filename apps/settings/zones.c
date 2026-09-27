@@ -2,7 +2,7 @@
 #define _GNU_SOURCE /* strdup */
 #include "zones.h"
 
-#include "jsonedit.h"
+#include "base/jsonedit.h"
 
 #include <ctype.h>
 #include <stdio.h>

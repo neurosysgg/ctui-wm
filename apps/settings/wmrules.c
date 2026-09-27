@@ -2,7 +2,7 @@
 #define _GNU_SOURCE /* strdup */
 #include "wmrules.h"
 
-#include "jsonedit.h"
+#include "base/jsonedit.h"
 
 #include <stdio.h>
 #include <stdlib.h>

@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_ARCREAD_H
 #define CTUI_WM_ARCREAD_H
 
-#include "plugin.h"
+#include "base/plugin.h"
 
 /* Archives through libarchive (zip, tar and its compressions, 7z, iso,
  * cpio, rar, ...): what's inside, and taking some of it out. The

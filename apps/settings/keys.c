@@ -2,7 +2,7 @@
 #define _GNU_SOURCE /* strdup */
 #include "keys.h"
 
-#include "jsonedit.h"
+#include "base/jsonedit.h"
 #include "rules.h" /* the river plugin's: its defaults and its parsing */
 
 #include <stdio.h>

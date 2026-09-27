@@ -3,7 +3,7 @@
 
 #include "dir.h"
 
-#include "plugin.h"
+#include "base/plugin.h"
 
 /* ctui-files' archive view: a folder inside an archive shown like any
  * directory, from the archive's listing (plugins/archive, plugin.h). */

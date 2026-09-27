@@ -1,10 +1,9 @@
 /* lstat is POSIX, not C11 */
 #define _DEFAULT_SOURCE
 
-#include "config.h"
+#include "base/config.h"
 
 #include "ctui.h"
-#include "widgets/frame.h"
 
 #include <math.h>
 #include <stdio.h>

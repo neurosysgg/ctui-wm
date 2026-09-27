@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_PLUGIN_H
 #define CTUI_WM_PLUGIN_H
 
-#include "config.h"
-#include "json.h"
+#include "base/config.h"
+#include "base/json.h"
 
 #include "ctui.h"
 

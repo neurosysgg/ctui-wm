@@ -1,9 +1,9 @@
 /* sockets/poll are POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "kittyctl.h"
+#include "base/kittyctl.h"
 
-#include "config.h"
+#include "base/config.h"
 
 #include "ctui.h"
 

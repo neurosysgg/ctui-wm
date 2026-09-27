@@ -2,7 +2,7 @@
  * tree, since a re-exec'd supervisor compares zone signatures (content
  * written by it) across binaries. And its numbers: JSON's grammar, not
  * strtod's, read into integers without an undefined cast. */
-#include "json.h"
+#include "base/json.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

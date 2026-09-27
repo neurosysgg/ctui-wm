@@ -1,7 +1,13 @@
 # Working on ctui-wm
 
-Read `PLAN.md` first: goal, recon findings, architecture, phase status,
-and the **Handoff** section at the bottom with the concrete next steps.
+Read `PLAN.md` first: the state, what's next, and everything still
+open (nothing else lives there). `HISTORY.md` is how it got here: recon
+findings, the architecture as designed, the decisions log, every phase,
+the session log (newest first) and per-feature notes (facts gathered,
+measurements) -- look things up there instead of re-deriving them. At
+the end of a session its entry goes on top of HISTORY.md's session log,
+PLAN.md's State/Next are brought up to date, and done items leave
+PLAN.md.
 `README.md` covers building/running; `DESIGN.md` is the original
 (partly superseded) design log; `STACK.md` is the own-GUI-stack study
 (compositor, frames, TUI apps: where this is heading after phase 9);
@@ -16,13 +22,25 @@ Differences specific to this repo:
 
 - Names: `ctui_wm_*` functions, `CTUI_WM_*` types, log tags
   `[CTUI_WM:SUBSYSTEM]` (`[CTUI_WM:SUPER]`, `[CTUI_WM:ZONE]`, ...).
+- Layout (README.md "Layout"): `src/base/` is the foundation, the rest
+  of `src/` is grouped by what it is; `tools/deps.py` (in `make lint`)
+  holds the layering -- a new include across directories either fits
+  its ALLOWED table or goes into KNOWN with the reason. A file growing
+  past ~1000 lines gets split by concern, the way `src/super/` is: a
+  private `X_internal.h` with the shared state, cross-file functions
+  prefixed (`ctui_wm_super_*`), the rest static.
 - Widgets that only ctui-wm needs live in `src/widgets/` here (or
-  inline in `zone.c` while tiny) and are promoted to ctui's `src/widgets/`
-  only once a second app needs them -- same rule as ctui's examples_apps.
+  inline in `src/zone/builders.c` while tiny) and are promoted to
+  ctui's `src/widgets/` only once a second app needs them -- same rule
+  as ctui's examples_apps; a promoted one's header leaves here
+  (`tools/deps.py` fails on a `"widgets/X.h"` both trees have).
   The built-in apps (`apps/NAME/` -> `ctui-NAME`, phase 12) build on
   ctui's app widgets (entry, table, dialog, textview, form, tabs; one
   `CTUI_STYLE`) and `src/app/appshell.h`, which only they link.
-- Plugins (`src/plugin.h`): `plugins/NAME/` builds `plugins/NAME.so`,
+  `apps/NAME/*.c` is their logic, linked into the tests too (names
+  unique repo-wide); `apps/NAME/ui/` is the screen, only the app links
+  it. Don't name a global `g_app`: ctui's core exports one.
+- Plugins (`src/base/plugin.h`): `plugins/NAME/` builds `plugins/NAME.so`,
   loaded with dlopen only by what needs it, so heavy libraries stay out of
   every zone process (the lock screen's freetype/PAM cost 0.2 MB in each).
   One vtable per plugin (`plugins/NAME/plugin.c`), a NULL slot = not
@@ -46,7 +64,12 @@ Differences specific to this repo:
 - Commit when asked; stage files explicitly. ctui-mus
   (`~/Projects/ctui-mus`) vendors ctui as a submodule pinned to an
   older commit -- after any ctui API change, re-run the compatibility
-  check described in PLAN.md's Handoff before calling it done.
+  check before calling it done: build a scratch copy of ctui-mus against
+  `../ctui` (warning-free, its test suites pass) and diff
+  `pty_harness.py` dumps against its pinned ctui with the same key script
+  (navigation, menu, search, ESC); `TERM=xterm-256color
+  COLORTERM=truecolor`, `KITTY_WINDOW_ID` unset, cwd `/tmp`
+  (HISTORY.md "Still open / parked" has the first run's recipe).
 
 ## Build / test
 
@@ -59,7 +82,7 @@ make test-valgrind                     # the tests under memcheck (uninitialised
 make lint                              # clang warnings + analyzer + cppcheck vs tools/lint-baseline.txt
 tools/fuzz.py [NAME] --time S          # libFuzzer on the parsers (tools/fuzz/NAME.c); --triage groups crashes
 make compile_commands.json             # clangd's database (gitignored; lint makes it too)
-make BUS=basu                          # sd-bus from basu, no libsystemd (PLAN.md "Phase 8: basu")
+make BUS=basu                          # sd-bus from basu, no libsystemd (HISTORY.md "Phase 8: basu")
 ./ctui-wm check -c config.example.json # validate config, print panel argv
 ```
 

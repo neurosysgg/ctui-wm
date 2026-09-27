@@ -11,7 +11,7 @@ endif
 OPT ?= -O2
 CFLAGS = -Wall -Wextra -Wno-format-truncation -std=c11 -I$(CTUI_DIR)/src -Isrc \
 	-Igen -g $(OPT)
-# -rdynamic: plugins (src/plugin.h) use ctui and ctui-wm from the binary
+# -rdynamic: plugins (src/base/plugin.h) use ctui and ctui-wm from the binary
 LDLIBS = -lm -lwayland-client -rdynamic
 
 # the lock plugin (plugins/lock/): freetype/fontconfig/xkbcommon draw its
@@ -76,7 +76,7 @@ CFLAGS += -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer
 endif
 
 # sd-bus: libsystemd, or `make BUS=basu` for basu (sd-bus without systemd,
-# src/bus.h). Each has its own objects (build/BUS-OPT/), so switching back
+# src/base/bus.h). Each has its own objects (build/BUS-OPT/), so switching back
 # and forth rebuilds only what changed since.
 BUS ?= systemd
 ifeq ($(BUS),basu)
@@ -137,19 +137,21 @@ CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/s
 WM_SRC = $(filter-out src/app/%,$(wildcard src/*.c src/*/*.c)) $(GEN_C)
 WM_HDR = $(wildcard src/*.h src/*/*.h)
 
-# the built-in apps: apps/NAME/*.c -> ctui-NAME, on ctui, the shell and
-# the few ctui-wm pieces it needs (config, JSON, the hub); nothing else of
-# ctui-wm's, so an app's binary stays small. An app naming more adds them
-# in APP_EXTRA_NAME.
+# the built-in apps: apps/NAME/*.c (the logic, which the tests link too)
+# and apps/NAME/ui/*.c (the screen: only the app links it) -> ctui-NAME,
+# on ctui, the shell and the few ctui-wm pieces it needs (config, JSON,
+# the hub); nothing else of ctui-wm's, so an app's binary stays small. An
+# app naming more adds them in APP_EXTRA_NAME.
 APPS = $(filter-out $(NO_APPS),$(notdir $(wildcard apps/*)))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
-APP_LIB = $(wildcard src/app/*.c) src/json.c src/jsonedit.c src/config.c src/hub.c \
-	src/hubconn.c src/xdg/mime.c src/xdg/apps.c src/kittyctl.c
+APP_LIB = $(wildcard src/app/*.c) src/base/json.c src/base/jsonedit.c \
+	src/base/config.c src/base/hub.c src/base/hubconn.c src/base/kittyctl.c \
+	src/xdg/mime.c src/xdg/apps.c
 # ctui-files: the clipboard (copying and pasting files), the plugin loader
 # (archives: plugins/archive.so), zsh's completion for "Go to" (the
 # launcher's)
 APP_EXTRA_files = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c \
-	src/plugin.c src/launcher/launcher.c src/launcher/zcomp.c
+	src/base/plugin.c src/launcher/launcher.c src/launcher/zcomp.c
 APP_LIBS_files = -lwayland-client
 # ctui-settings: the window manager's own check of "wm" before a save, the
 # monitors (wlr-output-management)
@@ -202,7 +204,7 @@ $(foreach a,$(APPS),$(eval $(B)/apps/$(a)/%.o: OBJ_CFLAGS = $$(APP_CFLAGS_$(a)) 
 
 .SECONDEXPANSION:
 $(APP_BINS): ctui-%: $(CTUI_OBJ) $(call obj,$(APP_LIB)) \
-		$$(call obj,$$(wildcard apps/%/*.c) $$(APP_EXTRA_$$*))
+		$$(call obj,$$(wildcard apps/%/*.c apps/%/ui/*.c) $$(APP_EXTRA_$$*))
 	$(CC) $(CFLAGS) -o $@ $^ -lm $(APP_LIBS_$*)
 
 # plugins/NAME/*.c -> plugins/NAME.so; plugin.c holds its vtable.
@@ -274,12 +276,13 @@ $(B)/plugins/river/%.o: OBJ_CFLAGS = $(RIVER_CFLAGS)
 plugins/river.so: $(call obj,$(RIVER_SRC) $(RIVER_SHARED) $(RIVER_GEN_C))
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(RIVER_LIBS) -lwayland-client -lm
 
-# tests/*.c against every source but main.c and the plugins' vtables (the
-# plugins' code linked in directly), with ctui's test driver
+# tests/*.c against every source but main.c, the apps' ui/ and the
+# plugins' vtables (the plugins' code linked in directly), with ctui's test
+# driver
 TEST_SRC = $(filter-out $(patsubst %,tests/%_test.c,$(NO_APPS)),$(wildcard tests/*.c))
 TEST_BIN = $(patsubst tests/%.c,test-%,$(TEST_SRC))
 LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
-	$(filter-out apps/%/main.c $(patsubst %,apps/%/%,$(NO_APPS)),$(wildcard apps/*/*.c)) \
+	$(filter-out $(patsubst %,apps/%/%,$(NO_APPS)),$(wildcard apps/*/*.c)) \
 	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C) \
 	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC) \
 	$(filter-out plugins/river/plugin.c,$(RIVER_SRC)) $(RIVER_GEN_C) \
@@ -356,14 +359,16 @@ endif
 # target's flags, from a dry run of the whole build (tools/lint.py); the
 # directories as prerequisites: a source added or removed changes theirs
 TOOLS = tools/wlclip_tool tools/vptr tools/wavebench tools/wlshot
-compile_commands.json: Makefile $(wildcard src src/*/ apps/*/ plugins/*/) tests tools
+compile_commands.json: Makefile $(wildcard src src/*/ apps/*/ apps/*/ui/ plugins/*/) tests tools
 	$(MAKE) --no-print-directory -nB all test $(TOOLS) | \
 		tools/lint.py compdb --cc '$(CC)' > $@.tmp && mv $@.tmp $@
 
 # clang's static analyzer over our sources, against tools/lint-baseline.txt
-# (only new findings fail; tools/lint.py --help)
+# (only new findings fail; tools/lint.py --help); then the include graph
+# against the layering (tools/deps.py --help)
 lint: compile_commands.json
 	tools/lint.py
+	tools/deps.py
 
 .PHONY: lint
 

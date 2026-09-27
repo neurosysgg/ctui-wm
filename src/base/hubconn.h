@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_HUBCONN_H
 #define CTUI_WM_HUBCONN_H
 
-#include "json.h"
+#include "base/json.h"
 
 #include "ctui.h"
 

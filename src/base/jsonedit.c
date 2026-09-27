@@ -3,7 +3,7 @@
  * (layout.c); the check at the end compares the result, parsed, with the
  * old tree changed the same way. */
 #define _GNU_SOURCE /* strdup, strndup, realpath, O_CLOEXEC */
-#include "jsonedit.h"
+#include "base/jsonedit.h"
 
 #include "ctui.h"
 

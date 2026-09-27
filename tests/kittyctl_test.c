@@ -4,7 +4,7 @@
 /* fork/sockets/mkdtemp are POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "kittyctl.h"
+#include "base/kittyctl.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

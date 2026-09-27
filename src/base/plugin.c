@@ -1,7 +1,7 @@
 /* dlopen(), readlink() are POSIX: not C11 */
 #define _GNU_SOURCE
 
-#include "plugin.h"
+#include "base/plugin.h"
 
 #include "ctui.h"
 

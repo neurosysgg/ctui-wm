@@ -3,7 +3,7 @@
 
 #include "xdg/mime.h"
 
-#include "json.h"
+#include "base/json.h"
 
 #include "ctui.h"
 

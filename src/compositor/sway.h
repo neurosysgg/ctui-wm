@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_SWAY_H
 #define CTUI_WM_SWAY_H
 
-#include "json.h"
+#include "base/json.h"
 
 /* What wlr-foreign-toplevel can't do on sway, over its IPC socket
  * ($SWAYSOCK, the i3 protocol): placing a window (ctrl+Enter in the

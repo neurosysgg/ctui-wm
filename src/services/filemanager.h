@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_FILEMANAGER_H
 #define CTUI_WM_FILEMANAGER_H
 
-#include "bus.h"
+#include "base/bus.h"
 
 /* org.freedesktop.FileManager1, the name nautilus and dolphin own: how
  * browsers and other apps ask for "show in folder". Owned (queued, like

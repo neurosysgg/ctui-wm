@@ -2,11 +2,11 @@
  * GET_TREE reply, an output's origin, the placing command, and
  * ctui_wm_sway_place() against a fake sway (a forked child answering the
  * i3 IPC protocol on a socket). The Wayland side (wltop.c) runs against a
- * real nested sway/labwc (see PLAN.md). */
+ * real nested sway/labwc (see HISTORY.md). */
 /* mkdtemp, fork */
 #define _GNU_SOURCE
 
-#include "config.h"
+#include "base/config.h"
 #include "compositor/sway.h"
 #include "compositor/windows.h"
 

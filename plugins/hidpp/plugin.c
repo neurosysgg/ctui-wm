@@ -10,7 +10,7 @@
 #include "hidpp.h"
 #include "hidppview.h"
 
-#include "plugin.h"
+#include "base/plugin.h"
 
 #include <stdlib.h>
 #include <time.h>

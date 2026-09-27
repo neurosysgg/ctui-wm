@@ -1,9 +1,9 @@
 #ifndef CTUI_WM_MENUVIEW_H
 #define CTUI_WM_MENUVIEW_H
 
-#include "hubconn.h"
-#include "json.h"
-#include "kittyctl.h"
+#include "base/hubconn.h"
+#include "base/json.h"
+#include "base/kittyctl.h"
 
 #include "ctui.h"
 

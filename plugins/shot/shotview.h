@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_SHOT_SHOTVIEW_H
 #define CTUI_WM_SHOT_SHOTVIEW_H
 
-#include "hubconn.h"
-#include "json.h"
+#include "base/hubconn.h"
+#include "base/json.h"
 #include "shot.h"
 
 #include "ctui.h"

@@ -7,7 +7,7 @@
 
 #include "ctui.h"
 #include "ctui_test.h"
-#include "jsonedit.h"
+#include "base/jsonedit.h"
 
 #include <stdio.h>
 #include <stdlib.h>

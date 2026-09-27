@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_OUTMAN_H
 #define CTUI_WM_OUTMAN_H
 
-#include "config.h"
+#include "base/config.h"
 
 #include <stddef.h>
 

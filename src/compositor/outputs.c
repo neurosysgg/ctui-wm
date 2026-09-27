@@ -4,7 +4,7 @@
 #include "compositor/outputs.h"
 
 #include "ctui.h"
-#include "json.h"
+#include "base/json.h"
 #include "xdg-output-unstable-v1-client-protocol.h"
 
 #include <errno.h>

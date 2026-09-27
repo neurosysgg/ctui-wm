@@ -3,8 +3,8 @@
 
 #include "shotview.h"
 
-#include "kittyctl.h"
-#include "zone.h"
+#include "base/kittyctl.h"
+#include "widgets/runtime.h"
 
 #include <errno.h>
 #include <stdio.h>

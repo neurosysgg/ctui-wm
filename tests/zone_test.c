@@ -1,12 +1,12 @@
 /* mkstemp(), setenv() are POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-/* The widget factory (zone.c): colour names, and that a bad one fails the
+/* The widget factory (zone/build.c): colour names, and that a bad one fails the
  * build (the zone shows the error, `ctui-wm check` reports it) instead of
  * silently falling back. Also config.c's check of the popups' "screen",
  * and ctui_wm_content_nth() (how a widget popup names its widget), and a
  * widget name no builder has going to a plugin (plugins/viz.so). */
-#include "zone.h"
+#include "zone/zone.h"
 
 #include "ctui.h"
 #include "ctui_test.h"

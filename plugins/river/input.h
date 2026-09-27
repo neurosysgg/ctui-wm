@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_RWM_INPUT_H
 #define CTUI_WM_RWM_INPUT_H
 
-#include "json.h"
+#include "base/json.h"
 
 #include <stddef.h>
 #include <wayland-client.h>

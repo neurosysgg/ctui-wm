@@ -4,7 +4,7 @@
 #include "wizview.h"
 
 #include "wiz.h"
-#include "zone.h"
+#include "widgets/runtime.h"
 
 #include <stdio.h>
 #include <stdlib.h>

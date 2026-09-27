@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_NMAGENT_H
 #define CTUI_WM_NMAGENT_H
 
-#include "bus.h"
+#include "base/bus.h"
 #include "agents/prompt.h"
 
 /* NetworkManager's secret agent (plasma-nm's job under KDE): when NM needs

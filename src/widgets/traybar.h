@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_TRAYBAR_H
 #define CTUI_WM_TRAYBAR_H
 
-#include "hubconn.h"
-#include "json.h"
+#include "base/hubconn.h"
+#include "base/json.h"
 
 #include "ctui.h"
 

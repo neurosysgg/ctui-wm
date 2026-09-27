@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_KITTYCTL_H
 #define CTUI_WM_KITTYCTL_H
 
-#include "json.h"
+#include "base/json.h"
 
 /* A kitty remote-control client, speaking the wire protocol directly (no
  * `kitten @` subprocess): each call opens the unix socket, writes one

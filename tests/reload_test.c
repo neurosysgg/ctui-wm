@@ -1,4 +1,4 @@
-/* super_zones.c: what lets a reload (or re-exec) move a zone in place
+/* super_reload.c: what lets a reload (or re-exec) move a zone in place
  * instead of restarting it -- its signature without the geometry. */
 #define _DEFAULT_SOURCE
 #include "super/super_internal.h"

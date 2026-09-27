@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_APPSHELL_H
 #define CTUI_WM_APPSHELL_H
 
-#include "json.h"
+#include "base/json.h"
 
 #include "ctui.h"
 #include "widgets/style.h" /* ctui's */

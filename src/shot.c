@@ -3,9 +3,9 @@
 
 #include "shot.h"
 
-#include "config.h"
-#include "hub.h"
-#include "json.h"
+#include "base/config.h"
+#include "base/hub.h"
+#include "base/json.h"
 
 #include "ctui.h"
 
