@@ -1893,7 +1893,7 @@ Session 67 (2026-09-27): a split-out study, the settings' Mouse page.
   `CTUI_WM_LIVE_MOUSE`, `ctui_wm_live_service()`); `"mouse"` added to
   the Services page; `o` = Solaar if installed. Tests 2045/0; rendered
   read-only against the live hub (the user's PRO X 2, host, 3000 dpi);
-  nothing sent to the mouse. Uncommitted, not installed.
+  nothing sent to the mouse. Committed 617b972; the user installed it and confirmed it live. Next session: ctui-git.
 
 Session 66 (2026-09-27): the pile, heaptrack, the mouse plugin.
 - **The pile + order** (8878654): mouse plugin, ctui-git, ctui-audio;
