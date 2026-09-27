@@ -119,6 +119,11 @@ static void test_panes(CTUI_WM_MUX *mux) {
                        screen->cells[ts.hits[pane - 1].col0 + 1].bg ==
                            CTUI_COLOR_DEFAULT,
                    "the active tab's focused pane is highlighted");
+  ts.mux.focused = 0;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(screen->cells[col].bg == CTUI_COLOR_WHITE &&
+                       screen->cells[col].fg == CTUI_COLOR_BLACK,
+                   "the keyboard elsewhere: the idle colours instead");
 
   t1->panes_folded = 1;
   free(t1->panes_layout);
@@ -421,6 +426,24 @@ static void test_groups(void) {
   CTUI_WIDGET *widgets[] = {&strip};
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);
+  CTUI_WM_BUF sum = {0};
+  ctui_wm_mux_summary(&mux, &sum);
+  CTUI_TEST_ASSERT(
+      sum.s &&
+          strcmp(sum.s,
+                 "[{\"tab\":10,\"title\":\"t1\",\"depth\":0,\"panes\":0,"
+                 "\"active\":false},{\"group\":3,\"name\":\"build\","
+                 "\"depth\":0,\"folded\":false,\"count\":4},{\"tab\":11,"
+                 "\"title\":\"t2\",\"depth\":1,\"panes\":0,\"active\":false},"
+                 "{\"group\":7,\"name\":\"test\",\"depth\":1,\"folded\":"
+                 "false,\"count\":2},{\"tab\":12,\"title\":\"t3\",\"depth\":2,"
+                 "\"panes\":0,\"active\":false},{\"tab\":13,\"title\":\"t4\","
+                 "\"depth\":2,\"panes\":0,\"active\":false},{\"tab\":14,"
+                 "\"title\":\"t5\",\"depth\":1,\"panes\":0,\"active\":false},"
+                 "{\"tab\":15,\"title\":\"t6\",\"depth\":0,\"panes\":0,"
+                 "\"active\":true}]") == 0,
+      "the summary: headers before their members, depths: %s", sum.s);
+  free(sum.s);
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(ctui_test_row_contains(
                        screen, 0,
@@ -448,6 +471,19 @@ static void test_groups(void) {
                              " 1 t1  \xe2\x96\xb8 build (4)  4 t4 \xe2\x94\x8a"
                              " 6 t6  + "),
       "folded: name and count, only the active tab inside shows");
+  sum = (CTUI_WM_BUF){0};
+  ctui_wm_mux_summary(&ts.mux, &sum);
+  CTUI_TEST_ASSERT(
+      sum.s &&
+          strcmp(sum.s,
+                 "[{\"tab\":10,\"title\":\"t1\",\"depth\":0,\"panes\":0,"
+                 "\"active\":false},{\"group\":3,\"name\":\"build\","
+                 "\"depth\":0,\"folded\":true,\"count\":4},{\"tab\":13,"
+                 "\"title\":\"t4\",\"depth\":2,\"panes\":0,\"active\":true},"
+                 "{\"tab\":15,\"title\":\"t6\",\"depth\":0,\"panes\":0,"
+                 "\"active\":false}]") == 0,
+      "the summary, folded: the header and the active tab inside: %s", sum.s);
+  free(sum.s);
   ts.mux.tabs[3].is_active = 0;
   ts.mux.tabs[0].is_active = 1;
   ctui_app_render(&app, screen);
@@ -490,6 +526,7 @@ int main(void) {
                    f ? f->id : -1);
   CTUI_TEST_ASSERT(!ctui_wm_mux_window(&mux, 1)->is_focused,
                    "hidden tab's active window isn't focused");
+  CTUI_TEST_ASSERT(mux.focused, "a focused window: the panel has the keyboard");
   CTUI_TEST_ASSERT(ctui_wm_mux_tab_of(&mux, 5) == t1, "window 5 in tab 1");
   CTUI_TEST_ASSERT(mux.strip_argv && mux.strip_argv[2] &&
                        strcmp(mux.strip_argv[2], "DP-1/main") == 0 &&

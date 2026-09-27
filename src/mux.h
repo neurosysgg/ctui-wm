@@ -79,6 +79,7 @@ typedef struct {
 typedef struct {
   CTUI_WM_MUX_TAB *tabs;
   int tab_count;
+  int focused;       /* the panel has the keyboard (a window is_focused) */
   char **strip_argv; /* NULL-terminated argv of some strip, to clone one */
 } CTUI_WM_MUX;
 
@@ -216,6 +217,15 @@ int ctui_wm_mux_rename_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
                            const char *name);
 /* what renaming tab starts from: the header's name or the tab's title */
 const char *ctui_wm_mux_tab_name(const CTUI_WM_MUX_TAB *tab);
+
+/* the tabs as the window list shows them (winlist.h), a JSON array into
+ * out: in order, each group's header {"group":ID,"name","depth","folded",
+ * "count"} before its tabs, each tab {"tab":ID,"title","depth","panes",
+ * "active"}. A folded group's tabs are left out (the active one stays, as
+ * in the strip), and so are the headers inside it. Titles are
+ * ctui_wm_mux_tab_name()'s, cut to CTUI_WM_MUX_SUMMARY_COLS columns. */
+#define CTUI_WM_MUX_SUMMARY_COLS 40
+void ctui_wm_mux_summary(const CTUI_WM_MUX *mux, CTUI_WM_BUF *out);
 
 /* one cell of an arrangement: split off cell `parent` (an earlier one),
  * side by side (horizontal) or below it */

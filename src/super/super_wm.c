@@ -257,6 +257,7 @@ void ctui_wm_super_wm_hub(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
       wm_command(sv, "activate", sv->windows.active);
     }
     ctui_wm_windows_reset(&sv->windows);
+    ctui_wm_super_terminal_wm(sv, 1);
     return;
   }
   ctui_wm_windows_event(&sv->windows, msg);

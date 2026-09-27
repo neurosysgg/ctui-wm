@@ -12,7 +12,9 @@
  * shell if it's the only tab), and focus that lands on the strip goes back to
  * the tab's last window. One strip (ctui_wm_mux_repairer()) also gives the
  * visible tab a strip if it lacks one: a strip that crashed, or a tab kitty's
- * own new_tab made (a hidden tab gets its strip once it's switched to). Clicks:
+ * own new_tab made (a hidden tab gets its strip once it's switched to). The
+ * visible strip also tells the supervisor the tabs and the zone's focus
+ * ({"cmd":"tab","action":"state"}: the window list, Alt+Tab). Clicks:
  * left = switch tab, middle = close tab, "+" = new tab, wheel = previous/next
  * tab. */
 
@@ -26,6 +28,8 @@ typedef struct {
   const char *shell;    /* argv[0] for new shells, NULL = kitty's shell */
   unsigned char fg, bg; /* inactive tabs */
   unsigned char active_fg, active_bg;
+  unsigned char idle_fg, idle_bg; /* the active tab while the keyboard is
+                                   * elsewhere (a window, a bar) */
 
   /* state */
   CTUI_WM_KITTY kitty;
@@ -51,6 +55,7 @@ typedef struct {
     int panes;      /* a split tab's header */
   } hits[64];
   int hit_count;
+  char *reported; /* the last state sent to the supervisor */
 } CTUI_WM_TABSTRIP;
 
 /* defaults for every setting above */

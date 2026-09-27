@@ -504,12 +504,16 @@ static void arrange_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
  * "row","cols","rows","xpixel","ypixel"}: the strip's own cells, the menu
  * goes below them. "arrange-menu": arrange_menu(), "rename" and
  * "rename-group": rename_ask(). "repair": see
- * ctui_wm_super_strip_repair() */
+ * ctui_wm_super_strip_repair(); "state": ctui_wm_super_terminal_state() */
 void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   (void)client;
   const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
   if (strcmp(action, "repair") == 0) {
     ctui_wm_super_strip_repair(sv, msg);
+    return;
+  }
+  if (strcmp(action, "state") == 0) {
+    ctui_wm_super_terminal_state(sv, msg);
     return;
   }
   if (strcmp(action, "arrange-menu") == 0) {

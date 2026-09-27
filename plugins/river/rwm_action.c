@@ -24,6 +24,26 @@ static const struct river_xkb_binding_v1_listener SWITCH_ESC = {
     .stop_repeat = esc_other,
 };
 
+/* the terminal zone's id in the switcher's list (windows.h) */
+#define TERMINAL_ID "terminal"
+
+/* the terminal zone gets the keyboard: the supervisor does that */
+static void focus_terminal(RWM *r) {
+  ctui_wm_rwm_hub_send(r, "{\"cmd\":\"window\",\"action\":\"activate\","
+                          "\"id\":\"" TERMINAL_ID "\"}");
+}
+
+/* an entry of a switch list: a window, or NULL for the terminal zone */
+static void focus_entry(SEAT *s, WIN *w) {
+  if (w) {
+    w->minimized = 0;
+    w->dirty = 1;
+    ctui_wm_rwm_seat_focus(s, w);
+  } else {
+    focus_terminal(s->rwm);
+  }
+}
+
 /* {"cmd":"switcher","action",...} to the supervisor, which shows the list */
 void ctui_wm_rwm_switch_send(RWM *r, SEAT *s, const char *action) {
   CTUI_WM_BUF b = {0};
@@ -32,7 +52,7 @@ void ctui_wm_rwm_switch_send(RWM *r, SEAT *s, const char *action) {
     ctui_wm_buf_printf(&b, ",\"sel\":%d,\"ids\":[", s->sw_sel);
     for (int i = 0; i < s->sw_count; i++) {
       ctui_wm_buf_add(&b, ",", i ? 1 : 0);
-      ctui_wm_json_quote(&b, s->sw[i]->ident);
+      ctui_wm_json_quote(&b, s->sw[i] ? s->sw[i]->ident : TERMINAL_ID);
     }
     OUT *out = s->focused && s->focused->out
                    ? s->focused->out
@@ -47,9 +67,8 @@ void ctui_wm_rwm_switch_send(RWM *r, SEAT *s, const char *action) {
 
 /* focus = the selection gets the focus (unminimized); else it's cancelled */
 void ctui_wm_rwm_switch_end(SEAT *s, int focus) {
-  WIN *target = focus && s->sw_sel >= 0 && s->sw_sel < s->sw_count
-                    ? s->sw[s->sw_sel]
-                    : NULL;
+  int picked = focus && s->sw_sel >= 0 && s->sw_sel < s->sw_count;
+  WIN *target = picked ? s->sw[s->sw_sel] : NULL;
   river_xkb_bindings_seat_v1_modifiers_watch(s->xkb_seat, 0);
   if (s->sw_esc) {
     river_xkb_binding_v1_destroy(s->sw_esc);
@@ -60,11 +79,11 @@ void ctui_wm_rwm_switch_end(SEAT *s, int focus) {
   s->sw_count = s->sw_sel = s->sw_end = s->sw_dirty = 0;
   ctui_wm_rwm_switch_send(s->rwm, s, "hide");
   ctui_logf(E_DBG, "[CTUI_WM:RIVER] - switch ends on %s\n",
-            target ? target->ident : "-");
-  if (target) {
-    target->minimized = 0;
-    target->dirty = 1;
-    ctui_wm_rwm_seat_focus(s, target);
+            target   ? target->ident
+            : picked ? TERMINAL_ID
+                     : "-");
+  if (picked) {
+    focus_entry(s, target);
   }
 }
 
@@ -80,18 +99,29 @@ static void switch_key(SEAT *s, const CTUI_WM_RWM_KEY *k, int dir) {
     return;
   }
   uint32_t mods = k->mods & ~CTUI_WM_RWM_SHIFT;
-  WIN **list = calloc((size_t)(r->win_count ? r->win_count : 1), sizeof *list);
-  int n = 0;
+  WIN **list = calloc((size_t)r->win_count + 1, sizeof *list);
+  int n = 0, term_at = 0;
   for (int i = r->win_count - 1; list && i >= 0; i--) {
     WIN *w = r->wins[i];
     if (!w->closed && !w->is_new && !w->parent && w->ident) {
+      /* the terminal goes after the windows focused since it was */
+      term_at += w->focus_seq > r->term_seq;
       list[n++] = w;
     }
+  }
+  if (list && r->term[0]) {
+    /* first while it has the keyboard, else never before the window
+     * that has it (the stamps can be stale: a restarted WM) */
+    term_at = r->term_focused ? 0 : term_at > 0 ? term_at : n > 0;
+    memmove(&list[term_at + 1], &list[term_at],
+            (size_t)(n - term_at) * sizeof *list);
+    list[term_at] = NULL;
+    n++;
   }
   if (!s->xkb_seat || !mods || n < 2) {
     /* nothing to hold on to: straight to the next one */
     if (n >= 2) {
-      ctui_wm_rwm_seat_focus(s, list[dir > 0 ? 1 : n - 1]);
+      focus_entry(s, list[dir > 0 ? 1 : n - 1]);
     }
     free(list);
     return;
@@ -105,7 +135,10 @@ static void switch_key(SEAT *s, const CTUI_WM_RWM_KEY *k, int dir) {
                                                     XKB_KEY_Escape, mods);
   river_xkb_binding_v1_add_listener(s->sw_esc, &SWITCH_ESC, s);
   river_xkb_binding_v1_enable(s->sw_esc);
-  ctui_logf(E_DBG, "[CTUI_WM:RIVER] - switch starts, %d windows\n", n);
+  ctui_logf(E_DBG,
+            "[CTUI_WM:RIVER] - switch starts, %d entries (terminal \"%s\"%s "
+            "at %d)\n",
+            n, r->term, r->term_focused ? ", focused," : "", term_at);
   ctui_wm_rwm_switch_send(r, s, "show");
 }
 

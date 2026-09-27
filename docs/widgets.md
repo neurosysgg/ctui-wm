@@ -142,6 +142,9 @@ fit. The launcher's pinned apps come first, in their order: a running
 one as its windows, one that isn't running as a dimmed entry that starts
 it on a click. Needs `"windows": {}`; the pinned apps also need
 `"launcher"` with `"pinned"` (see [launcher](launcher.md)).
+While the [terminal zone](terminal.md) has the keyboard, no window is
+highlighted (a click on the one used last brings it back rather than
+minimizing it).
 
 | key | type | default | meaning |
 |---|---|---|---|

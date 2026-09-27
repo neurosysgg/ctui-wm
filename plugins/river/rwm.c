@@ -149,6 +149,7 @@ int ctui_wm_rwm_main(const CTUI_WM_CONFIG *cfg, const char *config_path) {
   r->cfg = cfg;
   r->config_path = config_path;
   r->hub_fd = -1;
+  r->layer_told = -1;
   char err[512];
   if (ctui_wm_rwm_rules_load(cfg, &r->rules, err, sizeof err) != 0) {
     fprintf(stderr, "ctui-wm wm: %s\n", err);

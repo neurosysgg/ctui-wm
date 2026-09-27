@@ -205,17 +205,20 @@ static const struct river_seat_v1_listener SEAT_LISTENER = {
 
 static void ls_seat_exclusive(void *d, struct river_layer_shell_seat_v1 *o) {
   (void)o;
+  ctui_logf(E_DBG, "[CTUI_WM:RIVER] - layer focus: exclusive\n");
   ((SEAT *)d)->layer_focus = LAYER_EXCLUSIVE;
 }
 static void ls_seat_non_exclusive(void *d,
                                   struct river_layer_shell_seat_v1 *o) {
   (void)o;
+  ctui_logf(E_DBG, "[CTUI_WM:RIVER] - layer focus: on demand\n");
   ((SEAT *)d)->layer_focus = LAYER_ON_DEMAND;
   /* river gives on-demand focus only for a click (Cursor.zig interact) */
   ((SEAT *)d)->layer_clicked = 1;
 }
 static void ls_seat_none(void *d, struct river_layer_shell_seat_v1 *o) {
   (void)o;
+  ctui_logf(E_DBG, "[CTUI_WM:RIVER] - layer focus: none\n");
   ((SEAT *)d)->layer_focus = 0;
 }
 
@@ -399,8 +402,22 @@ void ctui_wm_rwm_seat_focus(SEAT *s, WIN *w) {
     w->minimized = 0;
     ctui_wm_rwm_win_raise(r, w);
   }
-  if (s->focused == w && !s->layer_focus) {
+  /* the keyboard in a zone: river says so for a click, but after the
+   * supervisor's exclusive flip (ctui_wm_super_focus_zone) it says
+   * focus_none while the zone keeps the keyboard -- the supervisor's word
+   * for the terminal covers that */
+  int away = s->layer_focus || r->term_focused;
+  if (s->focused == w && !away) {
     return;
+  }
+  if (w) {
+    w->focus_seq = ++r->focus_seq;
+    r->term_focused = 0;
+  }
+  if (away) {
+    /* back from a zone, maybe to the window the hub was last told of:
+     * tell it again, that's how it knows the zone lost the keyboard */
+    r->active[0] = '\0';
   }
   s->layer_focus = 0; /* focus_none follows */
   if (w) {

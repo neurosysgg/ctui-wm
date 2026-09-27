@@ -27,6 +27,7 @@ void ctui_wm_rwm_hub_close(RWM *r) {
     r->wins[i]->dirty = 1;
   }
   r->active[0] = '\0';
+  r->layer_told = -1; /* told again on the reconnect */
 }
 
 void ctui_wm_rwm_hub_send(RWM *r, const char *line) {
@@ -157,6 +158,12 @@ void ctui_wm_rwm_hub_report(RWM *r, SEAT *seat) {
     w->dirty = 0;
     w->reported = 1;
   }
+  int layer = seat && seat->layer_focus;
+  if (layer != r->layer_told) {
+    ctui_wm_rwm_hub_send(r, layer ? "{\"ev\":\"keyboard\",\"id\":\"layer\"}"
+                                  : "{\"ev\":\"keyboard\",\"id\":\"window\"}");
+    r->layer_told = layer;
+  }
   const char *active = seat && seat->focused && seat->focused->ident
                            ? seat->focused->ident
                            : NULL;
@@ -191,6 +198,16 @@ void ctui_wm_rwm_hub_removed(RWM *r, WIN *w) {
 void ctui_wm_rwm_hub_commands(RWM *r, SEAT *seat) {
   for (int i = 0; i < r->cmd_count; i++) {
     HUBCMD *c = &r->cmds[i];
+    if (strcmp(c->action, "terminal") == 0) {
+      snprintf(r->term, sizeof r->term, "%s", c->id);
+      if (c->x && !r->term_focused) {
+        r->term_seq = ++r->focus_seq;
+      }
+      r->term_focused = c->x && c->id[0];
+      ctui_logf(E_DBG, "[CTUI_WM:RIVER] - terminal \"%s\"%s\n", r->term,
+                r->term_focused ? ", focused" : "");
+      continue;
+    }
     if (strcmp(c->action, "exit") == 0) {
       /* the session menu's Log out */
       river_window_manager_v1_exit_session(r->wm);
@@ -218,7 +235,10 @@ void ctui_wm_rwm_hub_commands(RWM *r, SEAT *seat) {
     if (!w || w->closed) {
       continue;
     }
-    int is_focused = seat && seat->focused == w && !w->minimized;
+    /* the terminal zone having the keyboard: the window only looks
+     * active to us, so a taskbar click brings it back, not away */
+    int is_focused =
+        seat && seat->focused == w && !w->minimized && !r->term_focused;
     if (strcmp(c->action, "activate") == 0 ||
         (strcmp(c->action, "toggle") == 0 && !is_focused)) {
       w->minimized = 0;

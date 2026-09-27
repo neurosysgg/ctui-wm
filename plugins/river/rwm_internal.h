@@ -71,9 +71,10 @@ struct WIN {
   /* the border colors last sent: 1 active, 0 not, -1 none, -2 resend */
   int border;
   int is_new, closed, minimized, shown, ssd;
-  int redecorate; /* CSD or ours again, next manage: a new hint, a reload */
-  int reported;   /* the hub has it */
-  int dirty;      /* the hub's copy is stale */
+  int redecorate;     /* CSD or ours again, next manage: a new hint, a reload */
+  int reported;       /* the hub has it */
+  int dirty;          /* the hub's copy is stale */
+  unsigned focus_seq; /* RWM's focus_seq when it last got the focus */
   /* what the window asked for since the last manage */
   int req_fs, req_exit_fs, req_max, req_unmax, req_min;
   OUT *req_fs_out;
@@ -139,7 +140,8 @@ struct SEAT {
   uint32_t op_edges;
   int sweep_x, sweep_y; /* where OP_SWEEP or OP_CLICK started */
   CTUI_WM_RWM_SWEEP *sweep;
-  /* Alt+Tab: the windows being switched through (most recent first), the
+  /* Alt+Tab: the windows being switched through (most recent first; NULL
+   * is the terminal zone, RWM's term), the
    * selected one, the modifiers whose release ends it and an Esc binding
    * that cancels it. end: 1 = focus the selection, 2 = cancel; dirty: a
    * window in the list closed. xkb_seat is NULL before river 0.4's xkb
@@ -188,6 +190,14 @@ struct RWM {
   long sweep_until; /* ms; 0 = none waiting */
   int managed;      /* a manage sequence ran: later windows are really new */
   char active[48];  /* the id the hub was last told is active */
+  int layer_told;   /* ... and whether a layer surface has the keyboard */
+  /* the terminal zone, from the supervisor ({"wm":"terminal"}): its name
+   * ("" = none running), whether it has the keyboard, and focus_seq when
+   * it last got it -- an Alt+Tab entry between the windows focused before
+   * and after it. focus_seq counts focus changes */
+  char term[48];
+  int term_focused;
+  unsigned term_seq, focus_seq;
   int finished;
   /* the hub */
   int hub_fd;

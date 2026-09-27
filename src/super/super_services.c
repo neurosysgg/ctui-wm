@@ -21,6 +21,11 @@ void ctui_wm_super_windows_icons(SUPER *sv) {
         &w->icon_path,
         ctui_wm_icons_app(ctui_wm_super_icons(sv), w->app, w->cls));
   }
+  if (sv->windows.term_zone) {
+    ctui_wm_super_set_path(
+        &sv->windows.term_icon,
+        ctui_wm_icons_app(ctui_wm_super_icons(sv), "kitty", "kitty"));
+  }
 }
 
 void ctui_wm_super_windows_send(SUPER *sv, int client) {
@@ -44,6 +49,84 @@ static void windows_changed(CTUI_WM_WINDOWS *ws, void *userdata) {
   SUPER *sv = userdata;
   sv->windows_dirty = 1;
   ctui_wm_super_place_check(sv);
+  ctui_wm_super_terminal_wm(sv, 0);
+}
+
+/* --- the terminal zone in the window list --- */
+
+/* the terminal zone if it's running and named zone ("SCREEN/ZONE") */
+static const CHILD *terminal_named(const SUPER *sv, const char *zone) {
+  const CHILD *c = ctui_wm_super_terminal_zone(sv);
+  char name[130];
+  if (!c || c->pid <= 0) {
+    return NULL;
+  }
+  snprintf(name, sizeof name, "%s/%s", c->screen, c->zone);
+  return strcmp(name, zone) == 0 ? c : NULL;
+}
+
+void ctui_wm_super_terminal_state(SUPER *sv, const CTUI_WM_JSON *msg) {
+  const char *zone = ctui_wm_json_str(ctui_wm_json_get(msg, "zone"), "");
+  const CTUI_WM_JSON *tabs = ctui_wm_json_get(msg, "tabs");
+  if (!sv->windows_on || !terminal_named(sv, zone) || !tabs ||
+      tabs->type != CTUI_WM_JSON_ARRAY) {
+    return;
+  }
+  const char *title = "";
+  for (int i = 0; i < tabs->count; i++) {
+    if (ctui_wm_json_bool(ctui_wm_json_get(&tabs->items[i], "active"), 0)) {
+      title = ctui_wm_json_str(ctui_wm_json_get(&tabs->items[i], "title"), "");
+    }
+  }
+  /* written out again: the store keeps it as text, valid by construction */
+  CTUI_WM_BUF b = {0};
+  ctui_wm_json_write(&b, tabs);
+  ctui_wm_windows_set_terminal(
+      &sv->windows, zone, title, b.s,
+      ctui_wm_json_bool(ctui_wm_json_get(msg, "focused"), 0));
+  free(b.s);
+}
+
+void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id) {
+  const CHILD *c = ctui_wm_super_terminal_zone(sv);
+  if (!c || c->pid <= 0) {
+    ctui_log(E_WRN, "[CTUI_WM:SUPER] - no running terminal zone to focus\n");
+    return;
+  }
+  if (tab_id > 0) {
+    CTUI_WM_KITTY k = {0};
+    snprintf(k.path, sizeof k.path, "%s",
+             ctui_wm_zone_socket(c->screen, c->zone));
+    CTUI_WM_MUX mux;
+    if (ctui_wm_mux_load(&mux, &k) == 0) {
+      ctui_wm_mux_focus_tab(&k, &mux, tab_id);
+      ctui_wm_mux_free(&mux);
+    }
+  }
+  ctui_wm_super_focus_zone(sv, c);
+}
+
+void ctui_wm_super_terminal_wm(SUPER *sv, int force) {
+  if (!sv->windows_on || ctui_wm_hub_count(sv->hub, "wm") == 0) {
+    return;
+  }
+  const char *zone = sv->windows.term_zone ? sv->windows.term_zone : "";
+  if (*zone && !terminal_named(sv, zone)) {
+    zone = "";
+  }
+  int focused = *zone && sv->windows.term_focused;
+  char now[sizeof sv->wm_term_sent];
+  snprintf(now, sizeof now, "%s|%d", zone, focused);
+  if (!force && strcmp(now, sv->wm_term_sent) == 0) {
+    return;
+  }
+  snprintf(sv->wm_term_sent, sizeof sv->wm_term_sent, "%s", now);
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_printf(&b, "{\"wm\":\"terminal\",\"id\":");
+  ctui_wm_json_quote(&b, zone);
+  ctui_wm_buf_printf(&b, ",\"x\":%d}", focused);
+  ctui_wm_hub_broadcast(sv->hub, "wm", b.s);
+  free(b.s);
 }
 
 /* ms until an owed snapshot may go out (-1: none owed) */
@@ -109,6 +192,14 @@ void ctui_wm_super_window_command(SUPER *sv, int client,
     ctui_wm_super_task_menu(sv, msg);
   } else if (strcmp(action, "do") == 0) {
     ctui_wm_super_window_do(sv, msg);
+  } else if (strcmp(ctui_wm_json_str(ctui_wm_json_get(msg, "id"), ""),
+                    CTUI_WM_WINDOWS_TERMINAL) == 0) {
+    /* the terminal zone's entry (Alt+Tab, a window list): any action
+     * but close means go there */
+    if (strcmp(action, "close") != 0) {
+      ctui_wm_super_terminal_focus(
+          sv, ctui_wm_json_int(ctui_wm_json_get(msg, "tab"), 0));
+    }
   } else if (sv->windows_on) {
     ctui_wm_windows_command(
         &sv->windows, ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""),

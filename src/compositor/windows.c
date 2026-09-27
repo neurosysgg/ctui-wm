@@ -5,6 +5,7 @@
 
 #include "ctui.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -39,6 +40,10 @@ void ctui_wm_windows_free(CTUI_WM_WINDOWS *ws) {
   clear(ws);
   free(ws->windows);
   free(ws->desktop);
+  free(ws->term_zone);
+  free(ws->term_title);
+  free(ws->term_tabs);
+  free(ws->term_icon);
   *ws = (CTUI_WM_WINDOWS){0};
 }
 
@@ -135,7 +140,32 @@ int ctui_wm_windows_remove(CTUI_WM_WINDOWS *ws, const char *id) {
 }
 
 int ctui_wm_windows_set_active(CTUI_WM_WINDOWS *ws, const char *id) {
-  return changed(ws, set_str(&ws->active, id));
+  /* the same window again still counts: the keyboard came back to it */
+  int c = ws->term_focused;
+  ws->term_focused = 0;
+  return changed(ws, set_str(&ws->active, id) | c);
+}
+
+int ctui_wm_windows_set_terminal(CTUI_WM_WINDOWS *ws, const char *zone,
+                                 const char *title, const char *tabs,
+                                 int focused) {
+  if (!zone) {
+    int c = ws->term_zone != NULL;
+    free(ws->term_zone);
+    free(ws->term_title);
+    free(ws->term_tabs);
+    ws->term_zone = ws->term_title = ws->term_tabs = NULL;
+    ws->term_focused = 0;
+    return changed(ws, c);
+  }
+  int c = set_str(&ws->term_zone, zone);
+  c |= set_str(&ws->term_title, title);
+  c |= set_str(&ws->term_tabs, tabs && *tabs ? tabs : "[]");
+  if (focused != ws->term_focused && (focused || !ws->layer_focus)) {
+    ws->term_focused = focused;
+    c = 1;
+  }
+  return changed(ws, c);
 }
 
 int ctui_wm_windows_set_desktop(CTUI_WM_WINDOWS *ws, const char *id) {
@@ -186,6 +216,12 @@ int ctui_wm_windows_event(CTUI_WM_WINDOWS *ws, const CTUI_WM_JSON *ev) {
   if (strcmp(what, "desktop") == 0) {
     return ctui_wm_windows_set_desktop(ws, id);
   }
+  if (strcmp(what, "keyboard") == 0) {
+    /* no snapshot of its own: it only decides what the strip's next
+     * report does */
+    ws->layer_focus = strcmp(id, "layer") == 0;
+    return 0;
+  }
   return 0;
 }
 
@@ -219,7 +255,30 @@ static void json_tail(const CTUI_WM_WINDOWS *ws, const char *active,
   ctui_wm_json_quote(out, active ? active : "");
   ctui_wm_buf_add(out, ",\"desktop\":", 11);
   ctui_wm_json_quote(out, ws->desktop ? ws->desktop : "");
+  if (ws->term_zone) {
+    ctui_wm_buf_printf(out, ",\"terminal\":{\"zone\":");
+    ctui_wm_json_quote(out, ws->term_zone);
+    ctui_wm_buf_printf(
+        out, ",\"focused\":%s,\"title\":", ws->term_focused ? "true" : "false");
+    ctui_wm_json_quote(out, ws->term_title);
+    ctui_wm_buf_printf(out, ",\"icon_path\":");
+    ctui_wm_json_quote(out, ws->term_icon ? ws->term_icon : "");
+    ctui_wm_buf_printf(out, ",\"tabs\":%s}", ws->term_tabs);
+  }
   ctui_wm_buf_add(out, "}", 1);
+}
+
+/* the terminal zone as a window, for the switcher */
+static void terminal_json(const CTUI_WM_WINDOWS *ws, CTUI_WM_BUF *out) {
+  char screen[64] = "";
+  sscanf(ws->term_zone, "%63[^/]", screen);
+  CTUI_WM_WINDOW w = {.id = CTUI_WM_WINDOWS_TERMINAL,
+                      .caption = *ws->term_title ? ws->term_title : "terminal",
+                      .cls = "kitty",
+                      .app = "kitty",
+                      .output = screen,
+                      .icon_path = ws->term_icon};
+  window_json(&w, out);
 }
 
 void ctui_wm_windows_json(const CTUI_WM_WINDOWS *ws, CTUI_WM_BUF *out) {
@@ -230,7 +289,7 @@ void ctui_wm_windows_json(const CTUI_WM_WINDOWS *ws, CTUI_WM_BUF *out) {
     }
     window_json(&ws->windows[i], out);
   }
-  json_tail(ws, ws->active, out);
+  json_tail(ws, ws->term_focused ? "" : ws->active, out);
 }
 
 void ctui_wm_windows_json_pick(const CTUI_WM_WINDOWS *ws, char *const *ids,
@@ -238,6 +297,13 @@ void ctui_wm_windows_json_pick(const CTUI_WM_WINDOWS *ws, char *const *ids,
   ctui_wm_buf_add(out, "{\"windows\":[", 12);
   int sent = 0;
   for (int k = 0; k < n; k++) {
+    if (ws->term_zone && strcmp(ids[k], CTUI_WM_WINDOWS_TERMINAL) == 0) {
+      if (sent++) {
+        ctui_wm_buf_add(out, ",", 1);
+      }
+      terminal_json(ws, out);
+      continue;
+    }
     for (int i = 0; i < ws->count; i++) {
       if (strcmp(ws->windows[i].id, ids[k]) == 0) {
         if (sent++) {

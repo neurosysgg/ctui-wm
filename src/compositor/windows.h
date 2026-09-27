@@ -59,6 +59,16 @@ struct CTUI_WM_WINDOWS {
   /* the last taskbar window that was active (focus moving to a zone
    * doesn't clear it), and the current virtual desktop id */
   char *active, *desktop;
+  /* the terminal zone (one at most, config.c): "SCREEN/ZONE" (NULL: none
+   * reported), whether the keyboard went there after the active window
+   * (a window becoming active ends that; its strip reports it), its active
+   * tab's title, its tabs as a JSON array (ctui_wm_mux_summary()) and the
+   * icon the supervisor gives it */
+  char *term_zone, *term_title, *term_tabs, *term_icon;
+  int term_focused;
+  /* the backend says a layer surface (a zone, a bar, a popup) has the
+   * keyboard: {"ev":"keyboard","id":"layer"|"window"} (river's WM) */
+  int layer_focus;
   unsigned next_seq; /* the seq the next new window gets */
   /* called after every change, e.g. to push the new state to the hub */
   void (*changed)(CTUI_WM_WINDOWS *ws, void *userdata);
@@ -83,10 +93,21 @@ int ctui_wm_windows_set(CTUI_WM_WINDOWS *ws, const CTUI_WM_WINDOW *src);
 int ctui_wm_windows_remove(CTUI_WM_WINDOWS *ws, const char *id);
 int ctui_wm_windows_set_active(CTUI_WM_WINDOWS *ws, const char *id);
 int ctui_wm_windows_set_desktop(CTUI_WM_WINDOWS *ws, const char *id);
+/* the terminal zone's state from its strip: zone "SCREEN/ZONE", tabs a
+ * JSON array (kept as text), title its active tab's; focused 1 takes the
+ * focus from the active window. 0 gives it back only while no layer
+ * surface has the keyboard (layer_focus): the keyboard moving on from the
+ * terminal to a bar or a popup leaves the terminal the focused one, a
+ * window becoming active (set_active) always ends it. NULL zone forgets
+ * it all. */
+int ctui_wm_windows_set_terminal(CTUI_WM_WINDOWS *ws, const char *zone,
+                                 const char *title, const char *tabs,
+                                 int focused);
 
 /* the same as one JSON event (the KWin script's): {"ev":"reset"},
  * {"ev":"window","id",...fields} (add or update), {"ev":"remove","id"},
- * {"ev":"active","id"} or {"ev":"desktop","id"}. Unknown or malformed
+ * {"ev":"active","id"}, {"ev":"desktop","id"} or {"ev":"keyboard","id":
+ * "layer"|"window"} (layer_focus). Unknown or malformed
  * events are no change. */
 int ctui_wm_windows_event(CTUI_WM_WINDOWS *ws, const CTUI_WM_JSON *ev);
 
@@ -95,12 +116,17 @@ CTUI_WM_WINDOW *ctui_wm_windows_find(CTUI_WM_WINDOWS *ws, const char *id);
 
 /* the state as one JSON object for the hub: {"windows":[{"id","caption",
  * "class","app","output","icon_path","desktops":[...],"minimized"},...],
- * "active","desktop"} */
+ * "active","desktop"}, and with a terminal zone "terminal":{"zone",
+ * "focused","title","icon_path","tabs":[...]}. "active" is "" while the
+ * terminal has the focus. */
 void ctui_wm_windows_json(const CTUI_WM_WINDOWS *ws, CTUI_WM_BUF *out);
 
 /* the same snapshot for just the windows ids names (n of them), in that
  * order (unknown ids left out), with active as the active one: the Alt+Tab
- * switcher's list */
+ * switcher's list. CTUI_WM_WINDOWS_TERMINAL stands for the terminal zone,
+ * listed like a window (class "kitty", its active tab's title). */
+#define CTUI_WM_WINDOWS_TERMINAL "terminal"
+
 void ctui_wm_windows_json_pick(const CTUI_WM_WINDOWS *ws, char *const *ids,
                                int n, const char *active, CTUI_WM_BUF *out);
 

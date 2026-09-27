@@ -39,6 +39,8 @@ CTUI_WM_TABSTRIP ctui_wm_tabstrip_make(void) {
                             .bg = CTUI_COLOR_DEFAULT,
                             .active_fg = CTUI_COLOR_BLACK,
                             .active_bg = CTUI_COLOR_CYAN,
+                            .idle_fg = CTUI_COLOR_BLACK,
+                            .idle_bg = CTUI_COLOR_WHITE,
                             .pipe_rd = -1};
 }
 
@@ -347,7 +349,9 @@ void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
               (it->kind == ITEM_PANE && t->windows[it->pane].id == t->last) ||
               (it->kind == ITEM_PANES && t->panes_folded));
     if (on) {
-      fg = ts->active_fg, bg = ts->active_bg;
+      /* the keyboard elsewhere (a window, a bar): current, not focused */
+      fg = ts->mux.focused ? ts->active_fg : ts->idle_fg;
+      bg = ts->mux.focused ? ts->active_bg : ts->idle_bg;
     } else if (it->kind == ITEM_GROUP || it->kind == ITEM_END ||
                it->kind == ITEM_PANES) {
       fg = ts->active_bg; /* groups in the accent colour */
@@ -397,6 +401,31 @@ static void fit_height(CTUI_WM_TABSTRIP *ts) {
       return;
     }
   }
+}
+
+/* the visible strip tells the supervisor the tabs and whether the zone
+ * has the keyboard (the window list, Alt+Tab), when that changed */
+static void report(CTUI_WM_TABSTRIP *ts) {
+  if (!ts->zone) {
+    return;
+  }
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":\"state\",\"zone\":");
+  ctui_wm_json_quote(&b, ts->zone);
+  ctui_wm_buf_printf(
+      &b, ",\"focused\":%s,\"tabs\":", ts->mux.focused ? "true" : "false");
+  ctui_wm_mux_summary(&ts->mux, &b);
+  ctui_wm_buf_add(&b, "}", 1);
+  if (ts->reported && strcmp(ts->reported, b.s) == 0) {
+    free(b.s);
+    return;
+  }
+  if (ctui_wm_hub_tell(ctui_wm_hub_socket(), b.s) != 0) {
+    free(b.s); /* no supervisor: the next refresh tries again */
+    return;
+  }
+  free(ts->reported);
+  ts->reported = b.s;
 }
 
 static int fill_tab(CTUI_WM_TABSTRIP *ts, int total_lines) {
@@ -545,6 +574,9 @@ int ctui_wm_tabstrip_refresh(CTUI_WIDGET *self) {
   tab = ctui_wm_mux_tab_of(&ts->mux, ts->kitty.self_id);
   if (me && me->is_focused && tab && tab->last) {
     ctui_wm_kitty_match(&ts->kitty, "focus-window", "id", tab->last, 0);
+  }
+  if (tab && tab->is_active) {
+    report(ts);
   }
   return 1;
 }

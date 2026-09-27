@@ -190,6 +190,7 @@ static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs) {
        * keyboard focus; only the visible tab's counts */
       w->is_focused = t->is_active &&
                       ctui_wm_json_bool(ctui_wm_json_get(win, "is_focused"), 0);
+      mux->focused |= w->is_focused;
       w->lines = json_int(win, "lines");
       w->title = dup(ctui_wm_json_str(ctui_wm_json_get(win, "title"), ""));
       w->cwd = dup(ctui_wm_json_str(ctui_wm_json_get(win, "cwd"), NULL));
@@ -513,6 +514,56 @@ int ctui_wm_mux_rename_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
 
 const char *ctui_wm_mux_tab_name(const CTUI_WM_MUX_TAB *tab) {
   return tab->panes >= 2 ? ctui_wm_mux_panes_label(tab) : tab->title;
+}
+
+/* s cut to CTUI_WM_MUX_SUMMARY_COLS columns, quoted */
+static void quote_cut(CTUI_WM_BUF *out, const char *s) {
+  size_t n = ctui_utf8_prefix(s, CTUI_WM_MUX_SUMMARY_COLS, NULL);
+  char *cut = malloc(n + 1);
+  memcpy(cut, s, n);
+  cut[n] = '\0';
+  ctui_wm_json_quote(out, cut);
+  free(cut);
+}
+
+void ctui_wm_mux_summary(const CTUI_WM_MUX *mux, CTUI_WM_BUF *out) {
+  ctui_wm_buf_add(out, "[", 1);
+  int sent = 0;
+  for (int i = 0; i < mux->tab_count; i++) {
+    const CTUI_WM_MUX_TAB *t = &mux->tabs[i];
+    const CTUI_WM_MUX_TAB *prev = i ? &mux->tabs[i - 1] : NULL;
+    /* the groups this tab enters: those it doesn't share with the last */
+    int same = 0;
+    while (prev && same < t->depth && same < prev->depth &&
+           prev->groups[same].id == t->groups[same].id) {
+      same++;
+    }
+    int hidden = 0; /* inside a folded group */
+    for (int d = 0; d < t->depth; d++) {
+      if (d >= same && !hidden) {
+        int count = 0;
+        while (i + count < mux->tab_count && mux->tabs[i + count].depth > d &&
+               mux->tabs[i + count].groups[d].id == t->groups[d].id) {
+          count++;
+        }
+        ctui_wm_buf_printf(out, "%s{\"group\":%d,\"name\":", sent++ ? "," : "",
+                           t->groups[d].id);
+        quote_cut(out, t->groups[d].name ? t->groups[d].name : "");
+        ctui_wm_buf_printf(out, ",\"depth\":%d,\"folded\":%s,\"count\":%d}", d,
+                           t->groups[d].folded ? "true" : "false", count);
+      }
+      hidden |= t->groups[d].folded;
+    }
+    if (hidden && !t->is_active) {
+      continue;
+    }
+    ctui_wm_buf_printf(out, "%s{\"tab\":%d,\"title\":", sent++ ? "," : "",
+                       t->id);
+    quote_cut(out, ctui_wm_mux_tab_name(t));
+    ctui_wm_buf_printf(out, ",\"depth\":%d,\"panes\":%d,\"active\":%s}",
+                       t->depth, t->panes, t->is_active ? "true" : "false");
+  }
+  ctui_wm_buf_add(out, "]", 1);
 }
 
 /* --- arranging a tab's windows --- */

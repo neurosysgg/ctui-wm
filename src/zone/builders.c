@@ -208,6 +208,8 @@ static CTUI_WIDGET *build_terminal(const CTUI_WM_JSON *s, char *err,
       ctui_wm_color(ctui_wm_json_get(s, "active_fg"), ts->active_fg);
   ts->active_bg =
       ctui_wm_color(ctui_wm_json_get(s, "active_bg"), ts->active_bg);
+  ts->idle_fg = ctui_wm_color(ctui_wm_json_get(s, "idle_fg"), ts->idle_fg);
+  ts->idle_bg = ctui_wm_color(ctui_wm_json_get(s, "idle_bg"), ts->idle_bg);
   CTUI_WIDGET *w = ctui_wm_zone_new_widget(ts, ctui_wm_tabstrip_render);
   ctui_wm_after_init(w, ctui_wm_tabstrip_setup);
   return w;

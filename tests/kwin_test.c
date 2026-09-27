@@ -308,6 +308,51 @@ int main(void) {
   ctui_screen_free(screen);
   ctui_wm_winlist_clear(&row);
 
+  /* --- the terminal zone --- */
+  static const char *TABS =
+      "[{\"tab\":3,\"title\":\"zsh\",\"depth\":0,\"panes\":1,\"active\":"
+      "false},{\"group\":5,\"name\":\"work\",\"depth\":0,\"folded\":false,"
+      "\"count\":1},{\"tab\":4,\"title\":\"vim\",\"depth\":1,\"panes\":2,"
+      "\"active\":true}]";
+  CTUI_TEST_ASSERT(
+      ctui_wm_windows_set_terminal(&k, "DP-1/main", "vim", TABS, 1) &&
+          k.term_focused && strcmp(k.active, "{a}") == 0,
+      "the terminal takes the focus, the active window is remembered");
+  CTUI_WM_BUF tb = {0};
+  ctui_wm_windows_json(&k, &tb);
+  CTUI_TEST_ASSERT(strstr(tb.s, "\"active\":\"\"") &&
+                       strstr(tb.s, "\"terminal\":{\"zone\":\"DP-1/main\","
+                                    "\"focused\":true,\"title\":\"vim\""),
+                   "the snapshot: no active window, the terminal focused");
+  free(tb.s);
+  event(&k, "{\"ev\":\"keyboard\",\"id\":\"layer\"}");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_windows_set_terminal(&k, "DP-1/main", "vim", TABS, 0) &&
+          k.term_focused,
+      "the keyboard moving on from the terminal to a bar doesn't give it "
+      "back");
+  event(&k, "{\"ev\":\"keyboard\",\"id\":\"window\"}");
+  CTUI_TEST_ASSERT(
+      ctui_wm_windows_set_terminal(&k, "DP-1/main", "vim", TABS, 0) &&
+          !k.term_focused &&
+          ctui_wm_windows_set_terminal(&k, "DP-1/main", "vim", TABS, 1) &&
+          k.term_focused,
+      "to a window it does (a strip's late focused:true, after the "
+      "window's \"active\", is undone by its false)");
+  CTUI_TEST_ASSERT(ctui_wm_windows_set_active(&k, "{a}") && !k.term_focused,
+                   "the same window active again takes the focus back");
+  char *tpick[] = {"{a}", "terminal"};
+  tb = (CTUI_WM_BUF){0};
+  ctui_wm_windows_json_pick(&k, tpick, 2, "terminal", &tb);
+  CTUI_TEST_ASSERT(strstr(tb.s, "{\"id\":\"terminal\",\"caption\":\"vim\","
+                                "\"class\":\"kitty\"") &&
+                       strstr(tb.s, "\"output\":\"DP-1\""),
+                   "Alt+Tab's list: the terminal as a window");
+  free(tb.s);
+  CTUI_TEST_ASSERT(ctui_wm_windows_set_terminal(&k, NULL, NULL, NULL, 0) &&
+                       !k.term_zone,
+                   "forgotten");
+
   /* --- removal, reset --- */
   g_changes = 0;
   CTUI_TEST_ASSERT(event(&k, "{\"ev\":\"remove\",\"id\":\"{a}\"}") &&

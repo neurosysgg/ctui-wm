@@ -215,6 +215,9 @@ typedef struct {
   int wm_crashes, wm_wanted, wm_restart;
   int windows_dirty;
   long windows_sent_ms;
+  /* what the WM was last told about the terminal zone ("ZONE|focused"):
+   * its Alt+Tab entry (ctui_wm_super_terminal_wm()) */
+  char wm_term_sent[160];
   CTUI_WM_MEDIA media; /* MPRIS players (media.h) */
   int media_on;
   CTUI_WM_VOLUME volume; /* audio devices and streams (volume.h) */
@@ -548,6 +551,13 @@ void ctui_wm_super_switcher_free(SUPER *sv);
 long ctui_wm_super_windows_due(const SUPER *sv, long now);
 void ctui_wm_super_window_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg);
+/* the terminal zone in the window list: its strip's {"cmd":"tab",
+ * "action":"state","zone","focused","tabs"} into the store; giving it the
+ * keyboard (on tab tab_id first, 0 = the one it's on); telling the WM
+ * about it, if that changed (force: anyway, a new WM) */
+void ctui_wm_super_terminal_state(SUPER *sv, const CTUI_WM_JSON *msg);
+void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id);
+void ctui_wm_super_terminal_wm(SUPER *sv, int force);
 void ctui_wm_super_media_apply(SUPER *sv);
 void ctui_wm_super_media_send(SUPER *sv, int client);
 void ctui_wm_super_media_command(SUPER *sv, int client,

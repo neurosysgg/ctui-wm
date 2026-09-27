@@ -934,7 +934,7 @@ key with nothing else pressed. Actions:
 | `clipboard` | the clipboard popup |
 | `spawn CMD` | runs `sh -c CMD` (in its own systemd scope, as `ctui-wm run`) |
 | `close` | asks the focused window to close |
-| `switch`, `switch-prev` | the window switcher: the first press selects the window used before this one (`switch-prev`: the least recent), each further press the next (previous) one, and letting go of the key's modifiers focuses the selection (Esc cancels). Held longer than a moment, a popup lists the windows, most recent first, with their icons and titles |
+| `switch`, `switch-prev` | the window switcher: the first press selects the window used before this one (`switch-prev`: the least recent), each further press the next (previous) one, and letting go of the key's modifiers focuses the selection (Esc cancels). Held longer than a moment, a popup lists the windows, most recent first, with their icons and titles. The [terminal zone](terminal.md) is one entry among them, at its place in that order (first while it has the keyboard), titled by its active tab: switching lands on the zone as a whole, and tabs are switched inside it (ctrl+tab, ...) once it has the keyboard |
 | `focus-next`, `focus-prev` | cycles the focus through the windows, raising each, at once |
 | `fullscreen` | toggles fullscreen |
 | `maximize` | toggles between filling its area and floating |

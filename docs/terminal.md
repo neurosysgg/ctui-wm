@@ -65,6 +65,7 @@ Rules:
 | `fg`, `bg` | color | `default` | inactive tabs and the `+` |
 | `active_fg` | color | `black` | the active tab |
 | `active_bg` | color | `cyan` | the active tab |
+| `idle_fg`, `idle_bg` | color | `black`, `white` | the active tab while the keyboard is somewhere else (a window, a bar) |
 | `keys` | object | none | `{"KEY": "COMMAND"}`: extra or replaced key bindings, see [keys](#keys) |
 
 ## The tab strip
@@ -72,8 +73,9 @@ Rules:
 Every tab starts with a strip window: a `ctui-wm zone` process pinned to
 the top `rows` lines of the tab. It shows ` N title ` for each tab
 (`N` counting from 1, the title being the tab's last active window's,
-cut to 24 columns), the active tab in `active_fg`/`active_bg`, then
-` + `. If the tabs don't fit, the strip scrolls so the active tab and
+cut to 24 columns), the active tab in `active_fg`/`active_bg` while
+the zone has the keyboard and in `idle_fg`/`idle_bg` while it's
+somewhere else (a window, a bar), then ` + `. If the tabs don't fit, the strip scrolls so the active tab and
 the `+` stay visible. With `rows` above 1 the tabs wrap onto the next
 line instead, and if they need more lines than there are, the strip
 shows the lines up to the active tab's.
