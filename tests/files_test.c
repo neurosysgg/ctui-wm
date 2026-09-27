@@ -3,6 +3,7 @@
  * the places sidebar, and the preview. On a scratch tree. */
 #define _GNU_SOURCE
 
+#include "files/arcview.h"
 #include "files/dir.h"
 #include "files/ops.h"
 #include "files/places.h"
@@ -316,6 +317,54 @@ int main(void) {
                    "a drive's trash with something in it follows the home "
                    "trash; an empty one doesn't show (%d)",
                    pl.count);
+
+  /* an archive's folders, from its listing */
+  CTUI_WM_ARCHIVE_ENTRY ents[] = {
+      {.path = "docs", .is_dir = 1},
+      {.path = "docs/readme.txt", .size = 14, .mtime = 1700000000, .mode = 0644},
+      {.path = "src/deep/main.c", .size = 10, .mode = 0755},
+      {.path = "top.txt", .size = 3, .mode = 0644},
+  };
+  CTUI_WM_FILES_DIR ad = {0};
+  CTUI_TEST_ASSERT(ctui_wm_files_arc_dir(&ad, "/d/a.zip", ents, 4, "") == 0 &&
+                       !strcmp(ad.path, "/d/a.zip") && ad.all_count == 3 &&
+                       ad.shown_count == 3 &&
+                       ctui_wm_files_at(&ad, 0)->is_dir &&
+                       !strcmp(ctui_wm_files_at(&ad, 1)->name, "src") &&
+                       ctui_wm_files_at(&ad, 1)->is_dir &&
+                       !strcmp(ctui_wm_files_at(&ad, 2)->name, "top.txt") &&
+                       ctui_wm_files_at(&ad, 2)->size == 3,
+                   "the top: a listed folder, one only implied (src), a "
+                   "file; folders first");
+  ctui_wm_files_free(&ad);
+  ad = (CTUI_WM_FILES_DIR){0};
+  CTUI_TEST_ASSERT(ctui_wm_files_arc_dir(&ad, "/d/a.zip", ents, 4, "src") == 0 &&
+                       !strcmp(ad.path, "/d/a.zip/src") && ad.all_count == 1 &&
+                       !strcmp(ad.all[0].name, "deep") && ad.all[0].is_dir,
+                   "an implied folder opens too");
+  ctui_wm_files_free(&ad);
+  ad = (CTUI_WM_FILES_DIR){0};
+  CTUI_TEST_ASSERT(ctui_wm_files_arc_dir(&ad, "/d/a.zip", ents, 4,
+                                         "src/deep") == 0 &&
+                       ad.all_count == 1 && ad.all[0].exec &&
+                       !ad.all[0].is_dir,
+                   "a file inside, executable by its mode");
+  ctui_wm_files_free(&ad);
+  ad = (CTUI_WM_FILES_DIR){0};
+  CTUI_TEST_ASSERT(ctui_wm_files_arc_dir(&ad, "/d/a.zip", ents, 4,
+                                         "top.txt") == -1 &&
+                       ctui_wm_files_arc_dir(&ad, "/d/a.zip", ents, 4, "nope") ==
+                           -1,
+                   "a file or nothing isn't a folder");
+  ctui_wm_files_free(&ad);
+  CTUI_TEST_ASSERT(ctui_wm_files_arc_name("x.ZIP") &&
+                       ctui_wm_files_arc_name("a.tar.gz") &&
+                       ctui_wm_files_arc_name("b.tgz") &&
+                       ctui_wm_files_arc_name("c.7z") &&
+                       !ctui_wm_files_arc_name("notes.gz") &&
+                       !ctui_wm_files_arc_name("zip") &&
+                       !ctui_wm_files_arc_name("a.txt"),
+                   "archives by name, a plain .gz isn't one");
 
   /* which folders are a trash's files/ */
   char tr[PATH_MAX];

@@ -55,6 +55,33 @@ struct CTUI_WM_SERVICE {
   void *userdata;
 };
 
+/* reading archives (the `archive` slot, plugins/archive: libarchive), for
+ * ctui-files' archive view. Uses nothing of the host's: an app loading it
+ * isn't linked -rdynamic. */
+typedef struct {
+  char *path; /* inside the archive: no leading "./" or '/', no trailing
+               * '/'; '/' between folders */
+  long long size;
+  long long mtime;
+  unsigned mode; /* permission bits */
+  int is_dir, is_link;
+} CTUI_WM_ARCHIVE_ENTRY;
+
+typedef struct {
+  /* every entry of archive (a folder only implied by a path inside it is
+   * not listed), malloc'd into *out, count in *n: 0, or -1 with why in
+   * err */
+  int (*list)(const char *archive, CTUI_WM_ARCHIVE_ENTRY **out, int *n,
+              char *err, size_t err_cap);
+  void (*list_free)(CTUI_WM_ARCHIVE_ENTRY *e, int n);
+  /* the n entries named (paths as list() gives them; a folder brings
+   * everything below it) written below dest, their paths inside kept.
+   * Nothing lands outside dest (".." and absolute paths refused, links
+   * not followed). 0, or -1 with why in err */
+  int (*extract)(const char *archive, const char *const *members, int n,
+                 const char *dest, char *err, size_t err_cap);
+} CTUI_WM_ARCHIVE_OPS;
+
 typedef struct {
   /* what the plugin was built against */
   int abi;
@@ -87,6 +114,8 @@ typedef struct {
    * (plugins/wiz: "lights"), started now; NULL with why in err */
   CTUI_WM_SERVICE *(*service)(const CTUI_WM_CONFIG *cfg, long now_ms,
                               char *err, size_t err_cap);
+  /* reading archives (ctui-files) */
+  const CTUI_WM_ARCHIVE_OPS *archive;
 } CTUI_WM_PLUGIN;
 
 /* how a plugin fills in the fields every one has */

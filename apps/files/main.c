@@ -5,6 +5,7 @@
  * job in a child (ops.h) with a progress box. See docs/files.md. */
 #define _GNU_SOURCE
 
+#include "arcview.h"
 #include "chooser.h"
 #include "dir.h"
 #include "dnd.h"
@@ -16,6 +17,7 @@
 #include "app/appshell.h"
 #include "compositor/wlsel.h"
 #include "hubconn.h"
+#include "plugin.h"
 
 #include "ctui.h"
 #include "widgets/border.h"
@@ -25,6 +27,7 @@
 #include "widgets/tabs.h"
 #include "widgets/textview.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -33,6 +36,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/inotify.h>
+#include <ftw.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -131,6 +135,19 @@ static char g_trash[PATH_MAX];            /* the home trash */
 static char g_trash_files[PATH_MAX + 8]; /* g_trash/files */
 static char g_view_trash[PATH_MAX]; /* the trash shown (home's or a drive's:
                                      * its files/ is g_dir), "" if none */
+/* an archive shown as a folder (arcview.h): the file, the folder inside
+ * it, its listing, and where its files are taken out to (made on first
+ * use, removed at exit); file "" when none */
+static struct {
+  const CTUI_WM_ARCHIVE_OPS *ops;
+  char file[PATH_MAX];
+  char inner[PATH_MAX];
+  CTUI_WM_ARCHIVE_ENTRY *e;
+  int n;
+  char tmp[PATH_MAX];
+} g_arc;
+
+static int in_archive(void) { return g_arc.file[0] != '\0'; }
 /* kitty's drag and drop (dnd.h), on while running in a kitty */
 static CTUI_WM_FILES_DND g_dnd;
 static int g_dnd_ok;
@@ -194,6 +211,14 @@ static void image_for(const char *path, const CTUI_WM_FILE *f) {
   }
 }
 
+static void arc_member(const char *name, char *out, size_t cap);
+static char **arc_extract(char **members, int n);
+
+/* what the preview takes out of an archive to show: a member this big at
+ * most, from an archive this big at most */
+#define PREVIEW_ARC_MEMBER (1 << 20)
+#define PREVIEW_ARC_MAX (100LL << 20)
+
 static void preview_update(void) {
   CTUI_WM_FILE *f = selected();
   if (f && !strcmp(g_pv_name, f->name) && g_pv.info[0]) {
@@ -211,6 +236,21 @@ static void preview_update(void) {
   char path[PATH_MAX];
   if (ctui_wm_files_join(&g_dir, f->name, path, sizeof path) != 0) {
     return;
+  }
+  struct stat ast;
+  if (in_archive() && !f->is_dir && f->size <= PREVIEW_ARC_MEMBER &&
+      stat(g_arc.file, &ast) == 0 && ast.st_size <= PREVIEW_ARC_MAX) {
+    /* small enough to take out for a look (a .tar.gz is read from its
+     * start for every one) */
+    char member[PATH_MAX];
+    arc_member(f->name, member, sizeof member);
+    char *one[] = {member};
+    char **out = arc_extract(one, 1);
+    if (out) {
+      snprintf(path, sizeof path, "%s", out[0]);
+      free(out[0]);
+      free(out);
+    }
   }
   snprintf(g_pv_name, sizeof g_pv_name, "%s", f->name);
   snprintf(g_pv_path, sizeof g_pv_path, "%s", path);
@@ -356,6 +396,10 @@ static void watch_dir(void) {
   }
   if (g_wd >= 0) {
     inotify_rm_watch(g_inotify, g_wd);
+    g_wd = -1;
+  }
+  if (in_archive()) {
+    return; /* nothing on disk to follow */
   }
   g_wd = inotify_add_watch(g_inotify, g_dir.path,
                            IN_CREATE | IN_DELETE | IN_MOVED_FROM |
@@ -389,6 +433,10 @@ static void title_sync(void) {
   ctui_wm_appshell_title(title);
 }
 
+static void show(CTUI_WM_FILES_DIR *next, const char *select,
+                 const char *trash);
+static void arc_leave(void);
+
 static int go(const char *path, const char *select) {
   CTUI_WM_FILES_DIR next = {.keep = g_dir.keep,
                             .keep_ctx = g_dir.keep_ctx,
@@ -414,6 +462,15 @@ static int go(const char *path, const char *select) {
     }
     ctui_wm_files_view(&next);
   }
+  arc_leave();
+  show(&next, select, trash);
+  return 0;
+}
+
+/* next becomes the directory shown (a trash's files/: trash) */
+static void show(CTUI_WM_FILES_DIR *nextp, const char *select,
+                 const char *trash) {
+  CTUI_WM_FILES_DIR next = *nextp;
   int same = strcmp(next.path, g_dir.path) == 0;
   if (same) { /* a reload keeps the filter and the marks */
     memcpy(next.filter, g_dir.filter, sizeof next.filter);
@@ -437,10 +494,15 @@ static int go(const char *path, const char *select) {
     side_sync();
     title_sync();
   }
-  return 0;
 }
 
+static void arc_up(void);
+
 static void go_up(void) {
+  if (in_archive()) {
+    arc_up();
+    return;
+  }
   if (!strcmp(g_dir.path, "/")) {
     return;
   }
@@ -458,6 +520,9 @@ static int reload_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)ev;
   ctui_timer_cancel(g_reload);
   g_reload = NULL;
+  if (in_archive()) {
+    return 1; /* a change on disk from before it opened */
+  }
   CTUI_WM_FILE *f = selected();
   char keep[256] = "";
   if (f) {
@@ -485,6 +550,226 @@ static int on_inotify(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
+/* --- archives, shown as folders (arcview.h) --- */
+
+/* the copy job started by X in an archive: says "extracted" */
+static int g_job_extract;
+
+static void job_begin(int kind, char **paths, int n, const char *dest);
+
+static void arc_leave(void) {
+  if (g_arc.ops && g_arc.e) {
+    g_arc.ops->list_free(g_arc.e, g_arc.n);
+  }
+  g_arc.e = NULL;
+  g_arc.n = 0;
+  g_arc.file[0] = g_arc.inner[0] = '\0';
+}
+
+/* the folder inner of the archive shown; 0, or -1 (nothing changes) */
+static int arc_go(const char *inner, const char *select) {
+  CTUI_WM_FILES_DIR next = {.hidden = g_dir.hidden,
+                            .sort = g_dir.sort,
+                            .desc = g_dir.desc};
+  if (ctui_wm_files_arc_dir(&next, g_arc.file, g_arc.e, g_arc.n, inner) != 0) {
+    ctui_wm_files_free(&next);
+    return -1;
+  }
+  snprintf(g_arc.inner, sizeof g_arc.inner, "%s", inner);
+  show(&next, select, "");
+  return 0;
+}
+
+/* path (an archive by its name) opened as a folder: 0, or -1 when it
+ * can't be read as one (then it opens like any file) */
+static int arc_open(const char *path) {
+  char err[256] = "";
+  if (!g_arc.ops) {
+    const CTUI_WM_PLUGIN *p = ctui_wm_plugin_load("archive", NULL, err,
+                                                  sizeof err);
+    g_arc.ops = p ? p->archive : NULL;
+    if (!g_arc.ops) {
+      ctui_logf(E_WRN, "[CTUI_WM:FILES] - no archive plugin: %s\n", err);
+      return -1;
+    }
+  }
+  CTUI_WM_ARCHIVE_ENTRY *e;
+  int n;
+  if (g_arc.ops->list(path, &e, &n, err, sizeof err) != 0) {
+    ctui_logf(E_INF, "[CTUI_WM:FILES] - %s isn't readable as an archive: %s\n",
+              path, err);
+    return -1;
+  }
+  arc_leave();
+  g_arc.e = e;
+  g_arc.n = n;
+  snprintf(g_arc.file, sizeof g_arc.file, "%s", path);
+  g_dir.filter[0] = '\0';
+  if (arc_go("", NULL) != 0) {
+    arc_leave();
+    return -1;
+  }
+  status("%d entr%s, read-only: X extracts, y copies out", n,
+         n == 1 ? "y" : "ies");
+  return 0;
+}
+
+/* up one folder inside the archive, or out of it (it selected) */
+static void arc_up(void) {
+  char inner[PATH_MAX], child[256];
+  snprintf(inner, sizeof inner, "%s", g_arc.inner);
+  char *slash = strrchr(inner, '/');
+  if (!inner[0]) {
+    char file[PATH_MAX];
+    snprintf(file, sizeof file, "%s", g_arc.file);
+    char *s = strrchr(file, '/');
+    snprintf(child, sizeof child, "%.255s", s + 1);
+    s[s == file ? 1 : 0] = '\0';
+    go(file, child);
+    return;
+  }
+  snprintf(child, sizeof child, "%.255s", slash ? slash + 1 : inner);
+  if (slash) {
+    *slash = '\0';
+  } else {
+    inner[0] = '\0';
+  }
+  g_dir.filter[0] = '\0';
+  arc_go(inner, child);
+}
+
+/* name (in the folder shown) as a path inside the archive */
+static void arc_member(const char *name, char *out, size_t cap) {
+  snprintf(out, cap, "%s%s%s", g_arc.inner, g_arc.inner[0] ? "/" : "", name);
+}
+
+static int rm_one(const char *path, const struct stat *st, int flag,
+                  struct FTW *ftw);
+
+/* scratch folders left by a ctui-files that's gone (killed before its
+ * exit could remove them) */
+static void arc_sweep(const char *base) {
+  DIR *d = opendir(base);
+  struct dirent *e;
+  while (d && (e = readdir(d))) {
+    int pid;
+    char path[PATH_MAX + 300];
+    if (sscanf(e->d_name, "extract-%d-", &pid) == 1 && pid > 0 &&
+        kill(pid, 0) != 0 && errno == ESRCH) {
+      snprintf(path, sizeof path, "%s/%s", base, e->d_name);
+      nftw(path, rm_one, 16, FTW_DEPTH | FTW_PHYS);
+    }
+  }
+  if (d) {
+    closedir(d);
+  }
+}
+
+/* members (paths inside) taken out below the scratch folder: their paths
+ * there (malloc'd), n kept; NULL with a status when it fails */
+static char **arc_extract(char **members, int n) {
+  char err[256] = "";
+  if (!g_arc.tmp[0]) {
+    const char *cache = getenv("XDG_CACHE_HOME");
+    char base[PATH_MAX + 32];
+    if (cache && cache[0] == '/') {
+      snprintf(base, sizeof base, "%s/ctui-files", cache);
+    } else {
+      snprintf(base, sizeof base, "%s/.cache/ctui-files", g_home);
+    }
+    for (char *p = base + 1; *p; p++) { /* mkdir -p */
+      if (*p == '/') {
+        *p = '\0';
+        mkdir(base, 0700);
+        *p = '/';
+      }
+    }
+    mkdir(base, 0700);
+    arc_sweep(base);
+    snprintf(g_arc.tmp, sizeof g_arc.tmp, "%.*s/extract-%d-XXXXXX",
+             (int)(sizeof g_arc.tmp - 32), base, (int)getpid());
+    if (!mkdtemp(g_arc.tmp)) {
+      status("can't make a folder to extract to: %s", strerror(errno));
+      g_arc.tmp[0] = '\0';
+      return NULL;
+    }
+  }
+  if (g_arc.ops->extract(g_arc.file, (const char *const *)members, n,
+                         g_arc.tmp, err, sizeof err) != 0) {
+    status("can't extract: %s", err);
+    return NULL;
+  }
+  char **out = calloc((size_t)n + 1, sizeof *out);
+  for (int i = 0; out && i < n; i++) {
+    char p[PATH_MAX * 2];
+    snprintf(p, sizeof p, "%s/%s", g_arc.tmp, members[i]);
+    out[i] = strdup(p);
+  }
+  return out;
+}
+
+/* the marked entries (or the selection) taken out: their paths there */
+static char **arc_targets(int *n) {
+  *n = 0;
+  int marked = ctui_wm_files_marked(&g_dir);
+  CTUI_WM_FILE *sel = selected();
+  if (!marked && !sel) {
+    return NULL;
+  }
+  char **members = calloc((size_t)(marked ? marked : 1), sizeof *members);
+  int m = 0;
+  for (int i = 0; members && i < g_dir.shown_count; i++) {
+    CTUI_WM_FILE *f = ctui_wm_files_at(&g_dir, i);
+    if (marked ? !f->marked : f != sel) {
+      continue;
+    }
+    char p[PATH_MAX];
+    arc_member(f->name, p, sizeof p);
+    members[m++] = strdup(p);
+  }
+  char **out = m ? arc_extract(members, m) : NULL;
+  for (int i = 0; i < m; i++) {
+    free(members[i]);
+  }
+  free(members);
+  *n = out ? m : 0;
+  return out;
+}
+
+/* "X": the marked entries (or the selection) into the archive's folder,
+ * by the copy job (its progress, its questions about names taken) */
+static void arc_extract_here(void) {
+  int n;
+  char **paths = arc_targets(&n);
+  if (!n) {
+    free(paths);
+    return;
+  }
+  char dir[PATH_MAX];
+  snprintf(dir, sizeof dir, "%s", g_arc.file);
+  char *slash = strrchr(dir, '/');
+  slash[slash == dir ? 1 : 0] = '\0';
+  job_begin(CTUI_WM_FILES_JOB_COPY, paths, n, dir);
+  g_job_extract = g_job.from_child >= 0;
+}
+
+static int rm_one(const char *path, const struct stat *st, int flag,
+                  struct FTW *ftw) {
+  (void)st;
+  (void)flag;
+  (void)ftw;
+  remove(path);
+  return 0;
+}
+
+/* at exit: the scratch folder goes */
+static void arc_cleanup(void) {
+  arc_leave();
+  if (g_arc.tmp[0]) {
+    nftw(g_arc.tmp, rm_one, 16, FTW_DEPTH | FTW_PHYS);
+  }
+}
+
 /* --- opening --- */
 
 static void open_selected(void) {
@@ -496,9 +781,28 @@ static void open_selected(void) {
   if (ctui_wm_files_join(&g_dir, f->name, path, sizeof path) != 0) {
     return;
   }
-  if (f->is_dir) {
+  if (in_archive()) {
+    char member[PATH_MAX];
+    arc_member(f->name, member, sizeof member);
+    if (f->is_dir) {
+      g_dir.filter[0] = '\0';
+      arc_go(member, NULL);
+      return;
+    }
+    char *one[] = {member};
+    char **out = arc_extract(one, 1);
+    if (!out) {
+      return;
+    }
+    snprintf(path, sizeof path, "%s", out[0]);
+    free(out[0]);
+    free(out);
+  } else if (f->is_dir) {
     g_dir.filter[0] = '\0';
     go(path, NULL);
+    return;
+  } else if (!g_choose && ctui_wm_files_arc_name(f->name) &&
+             arc_open(path) == 0) {
     return;
   }
   ctui_wm_files_dnd_enable(&g_dnd, 0); /* a program may get the terminal */
@@ -542,6 +846,9 @@ static void go_place(int i) {
 /* what an operation works on: the marked entries shown, else the
  * selection. Absolute paths, malloc'd; *n = 0 for none */
 static char **targets(int *n) {
+  if (in_archive()) {
+    return arc_targets(n);
+  }
   *n = 0;
   int marked = ctui_wm_files_marked(&g_dir);
   CTUI_WM_FILE *sel = selected();
@@ -791,6 +1098,9 @@ static void empty_ask(void) {
 /* --- the job --- */
 
 static const char *job_verb(int kind, int done) {
+  if (g_job_extract && kind == CTUI_WM_FILES_JOB_COPY) {
+    return done ? "extracted" : "Extracting";
+  }
   static const char *const verbs[][2] = {{"Copying", "copied"},
                                          {"Moving", "moved"},
                                          {"Moving to the trash", "trashed"},
@@ -922,6 +1232,7 @@ static void job_begin(int kind, char **paths, int n, const char *dest) {
     return;
   }
   ctui_wm_files_job_free(&g_job);
+  g_job_extract = 0;
   g_job.kind = kind;
   g_job.srcs = paths;
   g_job.count = n;
@@ -1475,6 +1786,10 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
           ? "u restore \xc2\xb7 space mark \xc2\xb7 D delete for good "
             "\xc2\xb7 E empty the trash \xc2\xb7 y copy \xc2\xb7 / filter "
             "\xc2\xb7 q quit"
+      : in_archive()
+          ? "enter open \xc2\xb7 \xe2\x8c\xab up \xc2\xb7 space mark "
+            "\xc2\xb7 X extract here \xc2\xb7 y copy out \xc2\xb7 / filter "
+            "\xc2\xb7 q quit"
                   : "enter open \xc2\xb7 \xe2\x8c\xab up \xc2\xb7 space mark "
                     "\xc2\xb7 y x p copy cut paste \xc2\xb7 r rename "
                     "\xc2\xb7 n folder \xc2\xb7 d trash \xc2\xb7 / filter "
@@ -1565,6 +1880,28 @@ static int table_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     if ((ch && strchr("pnrx\x16\x18", (int)ch)) ||
         kp->type == CTUI_KEY_F2 || kp->type == CTUI_KEY_F7) {
       status("not in the trash: u restores, y copies out");
+      return 1;
+    }
+  }
+  if (in_archive()) {
+    if (ch == 'X') {
+      arc_extract_here();
+      return 1;
+    }
+    if (ch == 0x12) { /* ctrl+r: the archive read again */
+      char file[PATH_MAX], inner[PATH_MAX];
+      snprintf(file, sizeof file, "%s", g_arc.file);
+      snprintf(inner, sizeof inner, "%s", g_arc.inner);
+      if (arc_open(file) == 0 && inner[0]) {
+        arc_go(inner, NULL);
+      }
+      return 1;
+    }
+    /* read-only: nothing is written into an archive */
+    if ((ch && strchr("xpnrdDe\x16\x18", (int)ch)) ||
+        kp->type == CTUI_KEY_F2 || kp->type == CTUI_KEY_F7 ||
+        kp->type == CTUI_KEY_DELETE) {
+      status("an archive is read-only: X extracts, y copies out");
       return 1;
     }
   }
@@ -1888,7 +2225,7 @@ static CTUI_WM_FILE *entry_at(int x, int y) {
 static int dnd_target(int x, int y, char *out, size_t cap, void *ud) {
   (void)ud;
   char trash[PATH_MAX];
-  if (g_choose || in_trash() || g_dlg.open) {
+  if (g_choose || in_trash() || in_archive() || g_dlg.open) {
     return -1;
   }
   if (g_side_w_.w > 0 && ctui_widget_contains(&g_side_w_, y, x)) {
@@ -1928,6 +2265,18 @@ static int dnd_source(int x, int y, char ***paths, void *ud) {
     return n;
   }
   char path[PATH_MAX];
+  if (in_archive()) { /* a copy taken out */
+    char *one[1];
+    char member[PATH_MAX];
+    arc_member(f->name, member, sizeof member);
+    one[0] = member;
+    char **out = arc_extract(one, 1);
+    if (!out) {
+      return 0;
+    }
+    *paths = out;
+    return 1;
+  }
   if (ctui_wm_files_join(&g_dir, f->name, path, sizeof path) != 0) {
     return 0;
   }
@@ -2174,6 +2523,7 @@ int main(int argc, char **argv) {
   ctui_app_run(&g_app, screen, 0);
 
   ctui_wm_files_dnd_enable(&g_dnd, 0);
+  arc_cleanup();
   ctui_wm_files_job_free(&g_job);
   ctui_wm_files_clip_free(&g_clip);
   if (g_thumb_pid > 0) {

@@ -116,8 +116,10 @@ APPS = $(filter-out $(NO_APPS),$(notdir $(wildcard apps/*)))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
 APP_LIB = $(wildcard src/app/*.c) src/json.c src/jsonedit.c src/config.c src/hub.c \
 	src/hubconn.c src/xdg/mime.c src/xdg/apps.c src/kittyctl.c
-# ctui-files: the clipboard (copying and pasting files)
-APP_EXTRA_files = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c
+# ctui-files: the clipboard (copying and pasting files), the plugin loader
+# (archives: plugins/archive.so)
+APP_EXTRA_files = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c \
+	src/plugin.c
 APP_LIBS_files = -lwayland-client
 # ctui-settings: the window manager's own check of "wm" before a save, the
 # monitors (wlr-output-management)
@@ -131,7 +133,7 @@ APP_LIBS_vms = $(VMS_LIBS)
 
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so \
-	plugins/shot.so $(APP_BINS)
+	plugins/shot.so plugins/archive.so $(APP_BINS)
 
 ctui-wm: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(GEN)
 	$(CC) $(CFLAGS) -o ctui-wm $(CTUI_SRC) $(WM_SRC) $(LDLIBS)
@@ -175,6 +177,15 @@ plugins/shot.so: $(SHOT_SRC) $(SHOT_HDR) $(WM_HDR) $(CTUI_HDR)
 	$(CC) $(CFLAGS) -Iplugins/shot -fPIC -shared -Wl,-Bsymbolic -o $@ \
 		$(SHOT_SRC)
 
+# archives for ctui-files: libarchive, and what it pulls in (libcrypto,
+# libxml2, ICU), only once an archive is opened
+ARCH_SRC = $(wildcard plugins/archive/*.c)
+ARCH_HDR = $(wildcard plugins/archive/*.h)
+
+plugins/archive.so: $(ARCH_SRC) $(ARCH_HDR) $(WM_HDR) $(CTUI_HDR)
+	$(CC) $(CFLAGS) -Iplugins/archive -fPIC -shared -Wl,-Bsymbolic -o $@ \
+		$(ARCH_SRC) -larchive
+
 RIVER_SRC = $(wildcard plugins/river/*.c)
 RIVER_HDR = $(wildcard plugins/river/*.h)
 
@@ -197,15 +208,17 @@ LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
 	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC) \
 	$(filter-out plugins/river/plugin.c,$(RIVER_SRC)) $(RIVER_GEN_C) \
 	$(filter-out plugins/wiz/plugin.c,$(WIZ_SRC)) \
-	$(filter-out plugins/shot/plugin.c,$(SHOT_SRC))
+	$(filter-out plugins/shot/plugin.c,$(SHOT_SRC)) \
+	$(filter-out plugins/archive/plugin.c,$(ARCH_SRC))
 
 test-%: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(LOCK_SRC) $(LOCK_HDR) \
 		$(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(RIVER_SRC) $(RIVER_HDR) \
-		$(WIZ_SRC) $(WIZ_HDR) $(SHOT_SRC) $(SHOT_HDR) $(GEN) tests/%.c \
-		$(wildcard apps/*/*.c apps/*/*.h)
-	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) -Iplugins/wiz -Iplugins/shot -Iapps \
+		$(WIZ_SRC) $(WIZ_HDR) $(SHOT_SRC) $(SHOT_HDR) $(ARCH_SRC) $(ARCH_HDR) \
+		$(GEN) tests/%.c $(wildcard apps/*/*.c apps/*/*.h)
+	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) -Iplugins/wiz -Iplugins/shot \
+		-Iplugins/archive -Iapps \
 		$(VMS_CFLAGS) -I$(CTUI_DIR)/tools -o $@ $(CTUI_SRC) $(LIB_SRC) tests/$*.c \
-		$(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS)
+		$(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS) -larchive
 
 # the loader and the zones against the real plugins
 test-plugin_test test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so \
@@ -230,13 +243,14 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 # the file chooser portal's backend file (inert until portals.conf picks it).
 # The config isn't touched (docs/getting-started.md).
 install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so \
-	plugins/shot.so $(APP_BINS)
+	plugins/shot.so plugins/archive.so $(APP_BINS)
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
 	install -Dm755 plugins/viz.so $(PREFIX)/lib/ctui-wm/viz.so
 	install -Dm755 plugins/river.so $(PREFIX)/lib/ctui-wm/river.so
 	install -Dm755 plugins/wiz.so $(PREFIX)/lib/ctui-wm/wiz.so
 	install -Dm755 plugins/shot.so $(PREFIX)/lib/ctui-wm/shot.so
+	install -Dm755 plugins/archive.so $(PREFIX)/lib/ctui-wm/archive.so
 	install -Dm755 contrib/ctui-wm-session $(PREFIX)/bin/ctui-wm-session
 	install -Dm755 contrib/ctui-wm-start $(PREFIX)/bin/ctui-wm-start
 	install -Dm644 contrib/ctui-wm.service $(UNIT_DIR)/ctui-wm.service

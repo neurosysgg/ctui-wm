@@ -148,6 +148,30 @@ the launcher (`mimeapps.list`, then the desktop entries for its type):
 `e` works the same way with your editor: a tab when ctui-wm answers,
 here otherwise.
 
+## Archives
+
+An archive opens like a folder: Enter on a `.zip`, `.tar` (plain or
+`.gz`, `.bz2`, `.xz`, `.zst`, ...), `.7z`, `.rar`, `.iso`, `.jar`,
+`.cpio` shows what's inside, and folders inside open the same way. The
+path in the header runs on through the archive (`~/x/photos.zip/2024`);
+←, h or Backspace at its top leaves it, the archive selected.
+
+Inside, it's read-only:
+
+| Key | Does |
+|---|---|
+| Enter | a folder: go in; a file: open it (a copy taken out first) |
+| `X` | extract the marked entries (or the selection) into the folder the archive is in, with the progress box and the usual questions about names already there |
+| `y` | copy them out, to paste anywhere else |
+| ctrl+r | read the archive again |
+
+The preview shows small files (up to 1 MB, from archives up to 100 MB)
+as usual, and dragging a row out hands over a copy. Files taken out for
+opening, copying or dragging wait in `~/.cache/ctui-files/` until
+ctui-files quits. Reading archives needs libarchive, loaded (as the
+`archive` plugin) only once one is opened; a file that isn't readable
+as one simply opens with its app.
+
 ## The trash
 
 "Trash" in the sidebar shows what's been moved to the trash (the home
@@ -231,6 +255,3 @@ picked paths, one per line (exit 1: cancelled), for scripts.
 
 The log goes to `~/.local/state/ctui-wm/apps/files.log`.
 
-## Not yet
-
-Later: archives as folders.
