@@ -4,7 +4,13 @@ CTUI_DIR = ctui
 ifeq ($(wildcard $(CTUI_DIR)/src/ctui.h),)
 $(error $(CTUI_DIR)/ is empty: run `git submodule update --init`)
 endif
-CFLAGS = -Wall -Wextra -std=c11 -I$(CTUI_DIR)/src -Isrc -Igen -g
+# -O2 by default, debug info kept (gdb, heaptrack); `make OPT=-O0` for an
+# unoptimized build, in objects of its own (build/BUS-OPT/, below).
+# -Wno-format-truncation: snprintf's cut is the intended bound here (labels,
+# status lines, path joins), and -O2's value ranges flag every one of them
+OPT ?= -O2
+CFLAGS = -Wall -Wextra -Wno-format-truncation -std=c11 -I$(CTUI_DIR)/src -Isrc \
+	-Igen -g $(OPT)
 # -rdynamic: plugins (src/plugin.h) use ctui and ctui-wm from the binary
 LDLIBS = -lm -lwayland-client -rdynamic
 
@@ -48,8 +54,8 @@ NO_APPS = vms
 endif
 
 # sd-bus: libsystemd, or `make BUS=basu` for basu (sd-bus without systemd,
-# src/bus.h). Each has its own objects (build/BUS/), so switching back and
-# forth rebuilds only what changed since.
+# src/bus.h). Each has its own objects (build/BUS-OPT/), so switching back
+# and forth rebuilds only what changed since.
 BUS ?= systemd
 ifeq ($(BUS),basu)
 CFLAGS += -DCTUI_WM_BASU $(shell pkg-config --cflags basu)
@@ -133,13 +139,13 @@ APP_LIBS_settings = $(shell pkg-config --libs xkbcommon) -lwayland-client
 APP_CFLAGS_vms = $(VMS_CFLAGS)
 APP_LIBS_vms = $(VMS_LIBS)
 
-# every source compiles once, into build/BUS/ (the same path under it;
+# every source compiles once, into build/BUS-OPT/ (the same path under it;
 # ctui and c-µdsp under ctui/ and udsp/, wherever CTUI_DIR/UDSP_DIR point),
 # with -MMD's header dependencies; the binaries, plugins and tests only
 # link. -fPIC: the plugins' objects are linked into the tests too (and
 # the binaries are PIE anyway). Each directory compiles with its target's
 # flags (OBJ_CFLAGS below).
-B = build/$(BUS)
+B = build/$(BUS)$(OPT)
 obj = $(patsubst %.c,$(B)/%.o,$(1))
 ctui_obj = $(patsubst $(CTUI_DIR)/%.c,$(B)/ctui/%.o,$(1))
 udsp_obj = $(patsubst $(UDSP_DIR)/src/%.c,$(B)/udsp/%.o,$(1))
@@ -280,6 +286,14 @@ test: $(TEST_BIN)
 clean:
 	rm -f ctui-wm plugins/*.so $(TEST_BIN) $(APP_BINS)
 	rm -rf gen build
+
+# the binaries sit outside build/BUS-OPT/: another BUS or OPT than last
+# time removes them, or older objects of the new flavour wouldn't relink
+LINKED = ctui-wm plugins/*.so $(TEST_BIN) $(APP_BINS)
+ifeq ($(filter clean,$(MAKECMDGOALS)),)
+$(shell mkdir -p build; [ "$$(cat build/flavour 2>/dev/null)" = "$(BUS)$(OPT)" ] || \
+	{ rm -f $(LINKED); echo "$(BUS)$(OPT)" > build/flavour; })
+endif
 
 .PHONY: all clean test
 

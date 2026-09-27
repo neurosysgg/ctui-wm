@@ -93,7 +93,7 @@ static void unroll(CTUI_WM_VIZ *v) {
 }
 
 static int step_bars(CTUI_WM_VIZ *v, float dt, int n) {
-  float target[CTUI_WM_VIZ_MAX_BARS];
+  float target[CTUI_WM_VIZ_MAX_BARS] = {0};
   if (n != v->n_bars) {
     for (int i = 0; i < CTUI_WM_VIZ_MAX_BARS; i++) {
       v->level[i] = v->peak[i] = UDSP_DBFS_FLOOR;

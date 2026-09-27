@@ -1516,7 +1516,7 @@ void ctui_wm_super_reload(SUPER *sv) {
     }
   }
   /* one that only moved keeps running, moved in place below */
-  int *moved = calloc((size_t)(n ? n : 1), sizeof(*moved));
+  int *moved = calloc((size_t)(n > 0 ? n : 1), sizeof(*moved));
   int move_count = 0;
   for (int i = 0; i < n; i++) {
     char *geo = ctui_wm_super_geo_free(new_sigs[i]);

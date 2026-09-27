@@ -51,7 +51,8 @@ Differences specific to this repo:
 ## Build / test
 
 ```sh
-make -j$(nproc)                        # everything; objects in build/BUS/, only what changed recompiles
+make -j$(nproc)                        # everything, -O2; objects in build/BUS-OPT/, only what changed recompiles
+make OPT=-O0                           # unoptimized (own objects), e.g. for gdb stepping
 make test                              # tests/*.c via ctui/tools/ctui_test.h
 make BUS=basu                          # sd-bus from basu, no libsystemd (PLAN.md "Phase 8: basu")
 ./ctui-wm check -c config.example.json # validate config, print panel argv

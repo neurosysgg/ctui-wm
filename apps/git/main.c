@@ -375,8 +375,10 @@ static void subs_add(REPO **out, int *count, int *cap, int parent) {
     REPO *r = &(*out)[(*count)++];
     *r = (REPO){.path = paths[k], .parent = parent, .level = p->level + 1};
     size_t pl = strlen(p->path);
-    snprintf(r->name, sizeof r->name, "%.127s/%.127s", p->name,
-             r->path + pl + 1);
+    /* through a copy: gcc can't tell p and r apart (-Wrestrict) */
+    char name[sizeof r->name];
+    snprintf(name, sizeof name, "%.127s/%.127s", p->name, r->path + pl + 1);
+    memcpy(r->name, name, sizeof name);
     size_t nl = strlen(p->name) + 1;
     r->leaf = nl < strlen(r->name) ? (int)nl : 0;
     (*out)[parent].kids++;
