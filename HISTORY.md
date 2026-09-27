@@ -1946,6 +1946,18 @@ Session 73 (2026-09-27): meta pass -- PLAN/HISTORY, big files, include graph.
   new. Noticed on the way (PLAN.md "Code quality"): ctui exports a global
   `g_app`, lock_test's reap check flaky under load, appshell.h's
   PATH_MAX needs a feature macro in every includer.
+- **Part 2** (the user agreed to all of it): committed as 7831c2b
+  (docs), a905b80 (restructure); then `notes/` for DESIGN, STACK, HOST,
+  REVIEW.md, test/fuzz binaries in `build/bin/` + `make test T=NAME`
+  (2f9bef6); lock_test's race (waitid WNOWAIT: 40/40 under load),
+  appshell.h without PATH_MAX, ctui 39f8710 (its internal globals are
+  `ctui_g_*`, pushed; ctui-mus recheck warning-free, 14 / 308) in
+  cc4f64e; clang-format repo-wide (481e7f9: ctui's style +
+  `BreakStringLiterals: false` -- with it, 17 literals were split at
+  random, mid-word or inside zcomp's embedded zsh), `make format`, lint
+  fails on unformatted code, `.git-blame-ignore-revs` (56dc04f). Left
+  open (PLAN.md "Code quality"): `ctui_wm_super_run`'s 490 lines, a
+  `base/spawn` for the 16 fork+exec sites, the apps' global state.
 
 
 Session 72 (2026-09-27): static analysis, sanitizers.
