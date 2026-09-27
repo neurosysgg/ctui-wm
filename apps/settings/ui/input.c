@@ -1,6 +1,6 @@
 /* ctui-settings' keys and mouse, handed to what's open or the page
  * shown (settings_internal.h) */
-#define _GNU_SOURCE /* PATH_MAX (appshell.h) */
+#define _GNU_SOURCE /* PATH_MAX (system.h) */
 
 #include "settings_internal.h"
 

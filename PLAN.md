@@ -80,30 +80,19 @@ waveform while recording.
 
 ## Code quality (found in session 73's pass)
 
-- ctui exports a non-static `CTUI_APP *g_app` from core/app.c: any app
-  global of that name fails to link (ctui-files' became `g_files_app`).
-  ctui work: make it static or prefix it (then the ctui-mus check).
-- `tests/lock_test.c:355` ("a dead checker is noticed and reaped") failed
-  once under parallel load in three separate agents' runs, passed on
-  every rerun: a race after the SIGKILL (a 2 s poll in `attempt()`).
-- `src/app/appshell.h` uses `PATH_MAX`, so every includer needs
-  `_GNU_SOURCE` first (five ctui-settings ui/ files carry it only for
-  that): include `<linux/limits.h>`-free, e.g. a size of its own.
-- `ctui_wm_super_run` (src/super/super.c) is one ~490-line function; the
-  re-exec pieces (`binary_ok`, `reexec`, `handoff_read`) could join
-  super_reload.c, the loop wants a restructure rather than a move.
-- ctui-settings' `in_path()`/`spawn_detached()` (ui/page_system.c) and
-  `gset` (ui/page_look.c) repeat the fork + /dev/null + exec pattern: one
-  helper (appshell?).
+- `ctui_wm_super_run` (src/super/super.c) is one ~490-line function: the
+  supervisor's loop wants a restructure (setup / one poll round / the
+  timers / teardown), not a move. The re-exec pieces (`reexec`,
+  `binary_ok`) stay beside it: they need `on_hub`, `apply_all`,
+  `services_stop` and the watchdog, all local to super.c.
+- 16 fork+exec sites each wire /dev/null, pipes and waiting their own
+  way (services, widgets, xdg, super, the apps: `grep -rl
+  'open("/dev/null"'`). A small `base/spawn` (argv; stdin/out/err as
+  null | pipe | inherit; detached or waited for, with a deadline) would
+  take most of them -- a design task of its own.
 - The apps' ui/ files are one global state each (~50 shared globals in
   ctui-vms): fine as a split, a state struct passed around (like
   super's SUPER) would be the next step if they keep growing.
-- The sources don't follow ctui's `.clang-format` everywhere (~250 lines
-  of ctui-files' old main.c differ); there's no repo-wide config. A
-  decision: adopt ctui's and reformat once, or leave it.
-- Build products in the top level: 59 `test-*` and 7 `fuzz-*` binaries
-  next to the sources (gitignored); `build/bin/` would tidy it (Makefile
-  TEST_BIN/FUZZ_BIN/LINKED, tools/fuzz.py).
 
 ## Deferred and ideas (not scheduled; each its own decision)
 

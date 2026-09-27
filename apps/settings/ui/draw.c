@@ -1,6 +1,6 @@
 /* ctui-settings' layout and drawing: the sidebar, the page, the status
  * line (settings_internal.h) */
-#define _GNU_SOURCE /* PATH_MAX (appshell.h) */
+#define _GNU_SOURCE /* PATH_MAX (system.h) */
 
 #include "settings_internal.h"
 

@@ -6,7 +6,9 @@
 #include "ctui.h"
 #include "widgets/style.h" /* ctui's */
 
-#include <limits.h>
+/* a path's room here: PATH_MAX, without asking every includer for the
+ * feature macro <limits.h> hides it behind under -std=c11 */
+#define CTUI_WM_APPSHELL_PATH 4096
 
 /* The shell every built-in app runs in (apps/NAME/ -> ctui-NAME: files,
  * settings, vms). An app runs in any terminal on its own, and integrates
@@ -35,8 +37,8 @@ typedef struct {
   int frame, frame_rounded;
   unsigned char frame_rgb[3];
   CTUI_STYLE style;
-  char config[PATH_MAX];
-  char log[PATH_MAX];
+  char config[CTUI_WM_APPSHELL_PATH];
+  char log[CTUI_WM_APPSHELL_PATH];
   char log_note[768]; /* what init had to say, logged once the log opens */
 } CTUI_WM_APPSHELL;
 

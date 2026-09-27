@@ -40,7 +40,7 @@ Differences specific to this repo:
   `CTUI_STYLE`) and `src/app/appshell.h`, which only they link.
   `apps/NAME/*.c` is their logic, linked into the tests too (names
   unique repo-wide); `apps/NAME/ui/` is the screen, only the app links
-  it. Don't name a global `g_app`: ctui's core exports one.
+  it.
 - Plugins (`src/base/plugin.h`): `plugins/NAME/` builds `plugins/NAME.so`,
   loaded with dlopen only by what needs it, so heavy libraries stay out of
   every zone process (the lock screen's freetype/PAM cost 0.2 MB in each).

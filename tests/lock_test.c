@@ -23,6 +23,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -351,11 +352,18 @@ static void test_auth(void) {
   CTUI_TEST_ASSERT(attempt(&a, longpw, msg, sizeof msg) == 0,
                    "an overlong password is cut, not a crash");
 
-  kill(a.pid, SIGKILL);
-  CTUI_TEST_ASSERT(attempt(&a, "right", msg, sizeof msg) < 0 && a.fd < 0 &&
-                       a.pid < 0,
-                   "a dead checker is noticed and reaped");
+  /* dead but not yet reaped (WNOWAIT): a send only fails once the child
+   * is gone -- right after the kill it may still land, and then the read
+   * notices instead (both paths end in lock.c's checker_lost()) */
+  pid_t dead = a.pid;
+  kill(dead, SIGKILL);
+  siginfo_t si;
+  waitid(P_PID, (id_t)dead, &si, WEXITED | WNOWAIT);
+  CTUI_TEST_ASSERT(ctui_wm_lockauth_send(&a, "right") != 0,
+                   "a dead checker is noticed");
   ctui_wm_lockauth_stop(&a);
+  CTUI_TEST_ASSERT(a.fd < 0 && a.pid < 0 && kill(dead, 0) != 0,
+                   "and reaped");
 
   ctui_wm_lockauth_start(&a, "stub", stub_check);
   pid_t pid = a.pid;

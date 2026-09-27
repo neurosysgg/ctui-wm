@@ -1,6 +1,6 @@
 /* ctui-settings' Keys and Window rules pages: tables over the config's
  * lists, the rule editor (settings_internal.h) */
-#define _GNU_SOURCE /* PATH_MAX (appshell.h) */
+#define _GNU_SOURCE /* PATH_MAX (system.h) */
 
 #include "settings_internal.h"
 

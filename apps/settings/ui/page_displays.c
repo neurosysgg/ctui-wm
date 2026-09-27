@@ -1,6 +1,6 @@
 /* ctui-settings' Displays page: the monitors live, a change tried and
  * then kept or not, the config's "outputs" (settings_internal.h) */
-#define _GNU_SOURCE /* PATH_MAX (appshell.h) */
+#define _GNU_SOURCE /* PATH_MAX (system.h) */
 
 #include "settings_internal.h"
 

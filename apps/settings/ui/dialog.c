@@ -1,6 +1,6 @@
 /* ctui-settings' dialog, and the boxes over a page: a form in a box (a
  * rule, a zone's settings) (settings_internal.h) */
-#define _GNU_SOURCE /* PATH_MAX (appshell.h) */
+#define _GNU_SOURCE /* PATH_MAX (system.h) */
 
 #include "settings_internal.h"
 
