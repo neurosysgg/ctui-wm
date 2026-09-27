@@ -96,7 +96,7 @@ typedef struct {
   /* "<screen>/<zone>" we run in, and our cell grid (TIOCGWINSZ): sent
    * with a click that opens the lights' popup, so it opens there */
   const char *zone;
-  int x, cols, rows, xpixel, ypixel;
+  int x, y, cols, rows, xpixel, ypixel;
 
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_BATVIEW;

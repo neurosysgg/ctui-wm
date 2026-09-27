@@ -365,6 +365,7 @@ void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_BATVIEW *bv = self->widget_data;
   bv->hit_count = 0;
   bv->x = self->x;
+  bv->y = self->y;
   if (self->w <= 0 || self->h <= 0) {
     return;
   }
@@ -498,10 +499,10 @@ int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
       ctui_wm_buf_add(&b, ",\"zone\":", 8);
       ctui_wm_json_quote(&b, bv->zone);
       ctui_wm_buf_printf(&b,
-                         ",\"col\":%d,\"cols\":%d,\"rows\":%d,"
-                         "\"xpixel\":%d,\"ypixel\":%d}",
-                         bv->x + hit->col0, bv->cols, bv->rows, bv->xpixel,
-                         bv->ypixel);
+                         ",\"col\":%d,\"row\":%d,\"cols\":%d,"
+                         "\"rows\":%d,\"xpixel\":%d,\"ypixel\":%d}",
+                         bv->x + hit->col0, bv->y + hit->row, bv->cols,
+                         bv->rows, bv->xpixel, bv->ypixel);
     } else if (hit->what == CTUI_WM_BATVIEW_BLOCK) {
       ctui_wm_buf_printf(&b,
                          "{\"cmd\":\"battery\",\"action\":\"block\","

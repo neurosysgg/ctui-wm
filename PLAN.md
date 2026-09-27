@@ -1810,46 +1810,25 @@ lifecycle and stats, more for snapshots and the form.
 
 ## Handoff: next session
 
-State as of 2026-09-27, session 64: **phases 0-10 and 12 are done**
+State as of 2026-09-27, session 66: **phases 0-10 and 12 are done**
 (11 is a study, stages 0-4); ctui-wm is the user's desktop, as river's
 window manager, logged into through greetd + tuigreet, with the built-in
 apps `ctui-files`, `ctui-settings` and `ctui-vms` (phase 12, see "Phase
 12: a full desktop in TUI"; the user installed and tried it all, session
 64). Session history below has the details per session.
 
-**Next** (the user's order, session 64): the active polish items are
-done (session 64: `__atexit__`, Xwayland kept, widget kitty looked at,
-volume, ctui-mus) and phase 12's leftovers are all done (session 64:
-tab groups, the hub check, drive trashes, drag and drop, archives,
-ctui-vms networks/pools/volumes + the vms widget, ctui-settings
-zones/screens/widget options). Next: the user installs (`make install`,
-reload) and tries drag and drop again (fixed in ea147c9). **Next
-session (the user's pick): heaptrack on the widget kitty** (its extra
-81 MB anonymous mapping, session 64). heaptrack 1.5 is installed;
-ptrace_scope is 1, so `heaptrack -p` on the supervisor's kitty needs
-either the user (`sudo sysctl kernel.yama.ptrace_scope=0` for the run)
-or the kitty started under heaptrack (a debug hook in host_spawn, e.g. an
-env var prefixing the host kitty's argv, or a scratch supervisor in a
-headless sway with the same zones and a day of load). Then the pile
-below, in the user's order (session 66): mouse plugin, ctui-git,
-ctui-audio. Deferred (session 66): the rest of HOST.md stage 5, a ctui
-greeter (tuigreet is fine for now); ctui-sh gets split out of ctui-wm
-eventually.
+**Next** (session 66): heaptrack is attached to the widget kitty and
+recording, waiting for the 81 MB mapping to come back (see session 66:
+watch.log's `BIG` lines, then heaptrack_print). The mouse plugin is done
+and live (user-confirmed). Next: the rest of the pile, in the user's
+order: ctui-git (plan it first), then ctui-audio. Deferred
+(session 66): the rest of HOST.md stage 5, a ctui greeter (tuigreet is
+fine for now); ctui-sh gets split out of ctui-wm eventually.
 
 **The pile** (the user's new items, session 66; in this order, after heaptrack):
-- **Mouse settings (Logitech PRO X Superlight 2)**: "sonaar" = most
-  likely Solaar (Python/GTK, GPL-2; not installed). Linking it isn't
-  a fit (a Python process per zone); speak HID++ 2.0 ourselves, with
-  Solaar's `logitech_receiver/` as the reference: the mouse is
-  `hidraw10` ("Logitech PRO X 2", uaccess ACL, so no root/udev rule),
-  receiver on hidraw7-9. Features: root 0x0000 / feature set 0x0001
-  to find indices, DPI 0x2201 (or 0x2202 extended), report rate 0x8060
-  / 0x8061 (extended: 2k/4k/8k), onboard profiles 0x8100 (host vs
-  onboard mode: settings only stick in host mode or written to a
-  profile), battery 0x1004. Shape: `plugins/hidpp.so` (a widget slot:
-  battery + DPI stage in the bar, a popup with DPI/rate/lift-off) and
-  maybe a ctui-settings "Mouse" page on the same plugin. Tests: a fake
-  hidraw pair (socketpair) replaying recorded replies.
+- **Mouse settings** -- DONE session 66 (see its entry below):
+  `plugins/hidpp.so`, `"mouse": {}` in the user's config, user-confirmed
+  live.
 - **ctui-git**: a local-only git browser/viewer, an app like ctui-vms
   (`apps/git/`): repos list (scan dirs from config), log graph, commit
   view (diff with syntax-ish colour), status/stage/unstage, branches.
@@ -1893,6 +1872,82 @@ eventually.
   uncommitted in ~/Projects/ctui-mus (session 64).
 
 ### Session history (newest first)
+
+Session 66 (2026-09-27): the pile, heaptrack, the mouse plugin.
+- **The pile + order** (8878654): mouse plugin, ctui-git, ctui-audio;
+  HOST.md stage 5 and a ctui greeter deferred; ctui-sh split out later.
+- **heaptrack on the widget kitty**: the 81 MB anonymous mapping wasn't
+  there yet -- the kitty was 5 min 40 s old, not 5 h 40 (ps etime MM:SS,
+  misread at first; the user had logged in at 12:24) -- so heaptrack (`--record-only`,
+  the user set ptrace_scope 0 for the attach) was attached at 12:31 to
+  record from a clean state, with `watch.sh` logging PSS and any anon
+  rw-p mapping > 64 MB (`BIG`) every minute; all in
+  `~/.local/state/ctui-wm/heaptrack/`. When a BIG line shows: stop
+  heaptrack (its interpret process), `heaptrack_print` the .zst around
+  that time; if nothing big was malloc'd, it's a direct mmap (driver):
+  gdb with a conditional breakpoint on mmap len > 64 MB next.
+- **Mouse settings: plugins/hidpp** ("sonaar" = Solaar, used as the
+  reference only). HID++ 2.0 on the mouse's own hidraw node
+  (`DRIVER=logitech-hidpp-device`, device index from HID_PHYS "...:n",
+  0xff wired; uaccess, no root). One non-blocking request queue per
+  device (a reply matched by feature index + function/sw id 0x0b, the
+  kernel's own requests ignored), all devices behind one epoll fd = the
+  service's one pollfd. Probe: GetFeature 0x2202/0x8061/0x8100/0x1d4b,
+  then DPI caps + list (paged, 13 bytes a page; chained steps: the PRO X
+  2's is 100 +1 200 +2 500 +5 1000 ... +200 44000) + get, rate list +
+  get, onboard mode (+ profile). Timeout 1.5 s or the receiver's 0x8f
+  (0x08 unknown device = asleep) -> offline, probed every 10 s; a 0x1d4b
+  event (reconnect) re-probes. Wants per serial in
+  `$XDG_STATE_HOME/ctui-wm/mouse.json`; a mouse nobody changed is left
+  alone; the first change = host mode (8100 f1 = 2) with the current
+  values, then the wants, re-applied on every probe (host mode is lost
+  at power off); "onboard" = mode 1 + wants dropped, the profile's
+  values read back. Flash is never written.
+  Host side: `CTUI_WM_SERVICE.extras` (appended slot), UPower's Serial
+  in the battery snapshot + an `"extras"` array ({"serial","note",
+  "widget","arg",...}); batview puts the note after the battery's name
+  (`🖱 Logitech PRO X 2  2800 dpi`) and a click there opens
+  `widget_popup` widget/arg (`hidpp=<serial>`). The supervisor's lights
+  service became a table of plugin services (`PSERVICES`: "lights" ->
+  wiz, "mouse" -> hidpp; `psvc[]`, `ctui_wm_super_psvc_*`).
+  Popup `"widget": "hidpp"` (hidppview.c): host / onboard N, dpi ‹ › +
+  presets (snapped; "dpi_step" commands step on the service's list),
+  rate 125..8k, lift low/medium/high; keys as wizview's.
+  tests/hidpp_test.c (54): uevent, DPI lists (a synthetic two-page one
+  + the real chained one), a fake mouse on a SOCK_SEQPACKET socketpair
+  (probe, host mode, reconnect, timeout, 0x8f, a change while asleep,
+  onboard, a refused request, unplug), batview extras, the popup.
+  Live, read-only (no wants): a scratch supervisor in a headless sway
+  with `"mouse": {}` read the real mouse (2800 dpi, 1000 Hz, onboard
+  profile 1, 100-44000) and its battery row + popup rendered; the mouse
+  then slept (0x8f/0x08), handled. **Writing to the real mouse is the
+  user's try** (nothing was changed on it).
+  Then live on the user's supervisor (make install, `"mouse": {}` in
+  their config with a .bak-2026-09-27-mouse, reload): the note came up
+  once the mouse woke (`2800 dpi`), the asleep -> awake path verified.
+- **Reload flattened a split** (the user: their "main()" 55/27.5 tab went
+  top/bottom on the reload after make install, the strip half broken):
+  the tab had two strips since login (window 2 launched as a repair,
+  `CTUI_WM_STRIP_REPAIR=1`, the same second as the first; not
+  reproduced headless, a clean start gives one). The in-place upgrade
+  (SIGUSR2 -> exec) keeps the environment, so the repair strip ran its
+  `move_to_screen_edge top` again, which rebuilt the tab's splits.
+  Fixed: the strip unsets the variable after use and moves only if it
+  isn't already on top (`CTUI_WM_MUX_TAB.strip_top`); a tab with two
+  strips keeps the one on top (else the first) as `strip` (`strips`
+  counts them) and the other closes its own window. mux_test: the
+  user's live `ls` shape. Headless: 55/27.5 + a second repair strip ->
+  the old strip closes, split kept; SIGUSR2 -> split kept. Live: the
+  install + reload closed the user's extra bottom strip, their split
+  untouched.
+- **Widget popups by the row clicked** (the user: the mouse popup opened
+  at the bottom left, clipped): wpopup placed popups under the zone (above
+  it in the lower half), wrong for a tall column (the widgets zone: under
+  its bottom edge). batview now sends "row" (zone row); the popup goes
+  under that row, else above it; callers without a row as before. The
+  lights' popup too. `"hidpp"` sized 48x7. User-confirmed live.
+- Committed: ce6fae3 (strip fix), 034d3ff (hidpp plugin), then the popup
+  placement + this entry.
 
 Session 65 (2026-09-27): the user's polish list.
 - **Pin / Unpin in the tasks row's app menu**: `task_pin()`

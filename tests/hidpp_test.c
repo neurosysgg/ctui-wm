@@ -438,8 +438,10 @@ static void test_batview(void) {
   CTUI_TEST_ASSERT(ctui_wm_batview_click(&bv, 0, 5, cmd, sizeof cmd) &&
                        strstr(cmd, "\"widget_popup\"") &&
                        strstr(cmd, "\"widget\":\"hidpp\"") &&
-                       strstr(cmd, "\"arg\":\"54-71-1b-10\""),
-                   "batview: a click on it opens the mouse's popup");
+                       strstr(cmd, "\"arg\":\"54-71-1b-10\"") &&
+                       strstr(cmd, "\"row\":0"),
+                   "batview: a click on it opens the mouse's popup, by its "
+                   "row");
   CTUI_TEST_ASSERT(!ctui_wm_batview_click(&bv, 1, 5, cmd, sizeof cmd),
                    "batview: a battery without an extra has no popup");
   ctui_app_free(&app);

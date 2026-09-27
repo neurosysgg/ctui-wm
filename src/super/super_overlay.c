@@ -283,8 +283,18 @@ void ctui_wm_super_wpopup_command(SUPER *sv, int client,
   if (x + cols * cell_w > host->out_w) {
     x = host->out_w - cols * cell_w;
   }
-  int above = host->rect.y + host->rect.h / 2 > host->out_h / 2;
-  int y = above ? host->rect.y - lines * cell_h : host->rect.y + host->rect.h;
+  /* under the row clicked (a tall column's), else above it; without a
+   * row, under the zone -- above it for a zone in the lower half */
+  int row = ctui_wm_json_int(ctui_wm_json_get(msg, "row"), -1);
+  int y;
+  if (row >= 0) {
+    int at = host->rect.y + row * cell_h;
+    y = at + cell_h + lines * cell_h <= host->out_h ? at + cell_h
+                                                    : at - lines * cell_h;
+  } else {
+    int above = host->rect.y + host->rect.h / 2 > host->out_h / 2;
+    y = above ? host->rect.y - lines * cell_h : host->rect.y + host->rect.h;
+  }
   char output[80], left[32], top[32], ncols[32], nlines[32];
   snprintf(output, sizeof output, "output-name=%s", host->screen);
   snprintf(left, sizeof left, "margin-left=%d", x > 0 ? x : 0);
