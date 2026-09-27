@@ -49,7 +49,7 @@ static int same(char *got, const char *want) {
 #define check(got, want, what) CTUI_TEST_ASSERT(same(got, want), what)
 
 static void test_set(void) {
-  char err[256];
+  char err[256] = "";
   CTUI_WM_JSON v = str("us");
   check(ctui_wm_jsonedit_set(CONFIG,
                              (const char *[]){"wm", "keyboard", "layout", NULL},
@@ -68,6 +68,12 @@ static void test_set(void) {
         "  }\n"
         "}\n",
         "a value is replaced where it is, everything else kept");
+
+  v = num(1e300);
+  check(ctui_wm_jsonedit_set("{\"a\": 1}\n", (const char *[]){"a", NULL}, &v,
+                             err, sizeof err),
+        "{\"a\": 1e+300}\n",
+        "a number past long long's range written as it is (fuzz: the cast)");
 
   v = num(250);
   check(ctui_wm_jsonedit_set(
@@ -206,7 +212,7 @@ static void test_set(void) {
 }
 
 static void test_remove(void) {
-  char err[256];
+  char err[256] = "";
   check(ctui_wm_jsonedit_remove(CONFIG, (const char *[]){"wm", "pointer", NULL},
                                 err, sizeof err),
         "// my config\n"
@@ -325,7 +331,7 @@ static const char *LIST =
     "}\n";
 
 static void test_arrays(void) {
-  char err[256];
+  char err[256] = "";
   const char *kids[] = {"children", NULL};
   CTUI_WM_JSON v = num(12);
   check(ctui_wm_jsonedit_set(LIST,

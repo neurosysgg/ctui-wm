@@ -152,6 +152,19 @@ int main(void) {
   free(g);
   free(u);
   free(t);
+  /* longer than the PATH_MAX * 3 buffer each URI once went through */
+  char *longp = malloc(20001);
+  longp[0] = '/';
+  memset(longp + 1, ' ', 19999);
+  longp[20000] = '\0';
+  CTUI_WM_FILES_CLIP lc = {.paths = &longp, .count = 1};
+  u = ctui_wm_files_clip_uris(&lc);
+  CTUI_TEST_ASSERT(ctui_wm_files_clip_parse(&back, u, 0) == 0 &&
+                       !strcmp(back.paths[0], longp),
+                   "a long path's URI isn't cut short (fuzz)");
+  ctui_wm_files_clip_free(&back);
+  free(u);
+  free(longp);
 
   /* --- the trash --- */
   put("gone.txt", "G");

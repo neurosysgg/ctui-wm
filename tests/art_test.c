@@ -99,6 +99,12 @@ static void test_ansi(void) {
                    "38;5;196 is the 256-color cube's red");
   CTUI_TEST_ASSERT(cell(&art, 0, 4)->fg_r == 1 && cell(&art, 0, 4)->fg_b == 3,
                    "38;2;r;g;b is truecolor");
+  CTUI_WM_ART big = {.fg = CTUI_COLOR_DEFAULT, .bg = CTUI_COLOR_DEFAULT};
+  ctui_wm_art_parse(&big, "\x1b[99999999999;38;5;4444444444mQ");
+  CTUI_TEST_ASSERT(big.cols == 1 && big.cells[0].ch == 'Q' &&
+                       big.cells[0].fg == CTUI_COLOR_DEFAULT,
+                   "numbers too big for an int mean nothing (fuzz: overflow)");
+  free(big.cells);
   CTUI_CELL *x = cell(&art, 0, 5);
   CTUI_TEST_ASSERT(x->color_mode == CTUI_COLOR_MODE_RGB && x->fg_r == 1 &&
                        x->bg_r == 4 && x->bg_b == 6,

@@ -138,15 +138,15 @@ static char *clip_join(const CTUI_WM_FILES_CLIP *c, const char *head,
   char *out = malloc(cap);
   len = (size_t)snprintf(out, cap, "%s", head);
   for (int i = 0; i < c->count; i++) {
-    char one[PATH_MAX * 3 + 16];
+    /* straight into out, sized for it: no path cut at a buffer's end */
     if (uri) {
-      ctui_wm_files_uri(c->paths[i], one, sizeof one);
+      ctui_wm_files_uri(c->paths[i], out + len, cap - len);
     } else {
-      snprintf(one, sizeof one, "%s", c->paths[i]);
+      snprintf(out + len, cap - len, "%s", c->paths[i]);
     }
+    len += strlen(out + len);
     int more = i + 1 < c->count || last_sep;
-    len += (size_t)snprintf(out + len, cap - len, "%s%s", one,
-                            more ? sep : "");
+    len += (size_t)snprintf(out + len, cap - len, "%s", more ? sep : "");
   }
   return out;
 }

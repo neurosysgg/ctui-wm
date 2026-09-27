@@ -108,8 +108,8 @@ static void apply_sgr(const char *p, size_t len, ART_COLOR *fg,
       if (++n < 32) {
         v[n] = 0;
       }
-    } else if (p[i] >= '0' && p[i] <= '9') {
-      v[n] = v[n] * 10 + (p[i] - '0');
+    } else if (p[i] >= '0' && p[i] <= '9' && v[n] < 100000) {
+      v[n] = v[n] * 10 + (p[i] - '0'); /* past 255 it means nothing */
     }
   }
   if (n < 32) {

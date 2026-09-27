@@ -50,7 +50,7 @@ static void quote(CTUI_WM_BUF *b, const char *s) {
  * 0.10000000000000001 */
 static void number(CTUI_WM_BUF *b, double n) {
   char s[64];
-  if (n == (double)(long long)n && fabs(n) < 1e15) {
+  if (fabs(n) < 1e15 && n == (double)(long long)n) { /* the cast in range */
     snprintf(s, sizeof s, "%lld", (long long)n); /* 600, not 6e+02 */
     ctui_wm_buf_add(b, s, strlen(s));
     return;
