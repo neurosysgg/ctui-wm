@@ -1914,6 +1914,46 @@ Estimate: a session each.
 
 ## Session log
 
+Session 80 (2026-09-27): ctui's paint-in-place kitty image; kitty
+profiled, its I/O thread's spin found and fixed locally.
+- **ctui d32e8fa** (pushed, bumped e0d16d7): `CTUI_GFX_KITTY_IMAGE`
+  (`ctui_gfx_kitty_image_new/begin/commit/free`). The buffers are shm
+  objects mapped once; a commit `link(2)`s one under a fresh /dev/shm
+  name and sends that raw as t=s: no copy, no deflate, no per-frame
+  shm_open/ftruncate/mmap. kitty (graphics.c, 0.49.1) preads a t=s object
+  in full, closes it and only then shm_unlinks the name, so st_nlink back
+  to 1 = the buffer may be painted again (no tearing): 3 rotate, begin()
+  NULL while all unread (skip the frame), 2 s stale take-back, keep =
+  paint over the last frame. Fallback: one heap buffer through
+  ctui_gfx_kitty_display(). The test plays the terminal. ctui-mus
+  rechecked (scratch build vs ../ctui warning-free, 308/0).
+- **viz** on it: bars paint only the moved columns straight into the
+  buffer kitty has read; the other modes compare in their own buffers
+  and copy in; a skipped frame keeps the frames going until one is sent
+  (`v->unsent`). memprobe viz --signal music, headless: zone 0.75 ->
+  0.17 % of a core. kitty unchanged (4.8 %): not the transport.
+- **kitty** (the user: "is it worth cloning kitty and recompiling with
+  -march=native?"): cloned to `../kitty` (blob-less, branch
+  `local-0.49.1` on v0.49.1). Building it: the Symbols Nerd font and the
+  shaders copied from /usr/lib/kitty (no slangc here; same version),
+  `python3 setup.py build --profile --skip-code-generation`. A local
+  build is already `-O3 -march=znver3` (setup.py adds native itself):
+  **same CPU as the package (4.7 %)**, so -march=native buys nothing.
+  Profiling without perf: gperftools via `LD_PRELOAD=libprofiler.so
+  CPUPROFILE=...` on kitty only (on kitten, Go, SIGPROF kills it: status
+  0x1b), a copied `kitten` beside a `kitty` wrapper in a PATH dir with
+  `KITTY_PID` unset (kitten runs the kitty beside itself, or
+  KITTY_PID's), symbols by a small parser of the profile + addr2line
+  with debuginfod.archlinux.org for libc/libpython (go tool pprof didn't
+  symbolize). Per thread (schedstat): KittyChildMon 2.3 %, render 1.2 %,
+  DiskCacheWrite 0.14 %. The profile: half of kitty in the poll()
+  syscall, 12 % clock_gettime. **Cause** (child-monitor.c io_loop):
+  while a main-loop wakeup waits out input_delay, the poll timeout is
+  `monotonic_t_to_ms()` = truncated, so the last partial millisecond
+  polls with 0 and spins. Rounded up (../kitty 29e0c71, local only):
+  KittyChildMon 0.07 %, **kitty 4.7 -> 1.8 %**, the playing viz 5.6 ->
+  2.0 % in all. Still unfixed on kitty master (4136c93c3).
+
 Session 79 (2026-09-27): the ctui-audio plan; step a, c-µdsp's speed pass.
 - **The plan** (PLAN.md "ctui-audio", committed b5f55bc). The user's
   calls: audio in **spool files + an edit list** (sources append-only f32

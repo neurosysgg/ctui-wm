@@ -6,13 +6,17 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-27, session 79)
+## State (2026-09-27, session 80)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 79 planned ctui-audio (below) and did its
+tried them). Latest: session 80 added ctui's paint-in-place kitty image
+(`CTUI_GFX_KITTY_IMAGE`, ctui d32e8fa) and moved viz onto it (zone 0.75
+-> 0.17 %), then profiled kitty in `../kitty` and found its I/O thread
+spinning (a truncated poll timeout; fixed there locally: kitty 4.7 ->
+1.8 %; committed, not installed); session 79 planned ctui-audio (below) and did its
 step a, c-µdsp's speed pass (c-µdsp merged with ctui-mus's diverged line
 and pushed, 63e732f; viz 12x cheaper per frame; installed and reloaded
 live); session 78 added `src/base/spawn` and moved every
@@ -34,12 +38,13 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**ctui-audio step b** (below), starting with the ctui side the user
-asked for (session 79: "wait with ctui shm until the next session"): a
-kitty image the caller paints into directly (ctui's shm object mapped,
-painted, committed: no copy, no per-frame shm_open/ftruncate/mmap), ctui
-work in ../ctui first; viz moves onto it too (kitty is 85 % of a playing
-visualizer's CPU now, HISTORY.md session 79).
+**The kitty spin fix** (HISTORY.md session 80, ../kitty 29e0c71): the
+user decides between reporting it upstream (an issue or PR on
+kovidgoyal/kitty; outward-facing, their call and their account) and/or
+running the patched kitty meanwhile (a package from ../kitty, like
+contrib/nvidia/egl-wayland2: a fork to drop once a release has it).
+Then **ctui-audio step b** (below), the ctui image API now there:
+`apps/audio/`.
 
 ## ctui-audio (planned session 79)
 
@@ -181,8 +186,8 @@ user's **Ryzen 7 5800X**, Zen 3 = AVX2 + FMA, no AVX-512; gcc 16, clang
 - **a** c-µdsp speed + vector pass -- DONE session 79 (HISTORY.md: the
   numbers, what -O3/AVX2/unrolling/FMA do; -O2 stays, `make ARCH=native`
   added; c-µdsp 63e732f pushed and bumped).
-- **b** open + view + play: the ctui paint-into-shm image API first (see
-  Next), then `apps/audio/` (sources/spool, summaries, the piece list with
+- **b** open + view + play: the ctui paint-into-shm image API -- DONE
+  session 80 (`CTUI_GFX_KITTY_IMAGE`) -- then `apps/audio/` (sources/spool, summaries, the piece list with
   no edits yet, the lane raster: wavebench's row-major vector select,
   painted into the shm image with non-temporal stores), a worker-thread
   decode (libsndfile straight into the mmapped spool), the kitty lanes +
