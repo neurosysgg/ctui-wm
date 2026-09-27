@@ -4,6 +4,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "base/json.h"
+#include "base/spawn.h"
 #include "rwm_internal.h"
 
 #include <linux/input-event-codes.h>
@@ -449,23 +450,20 @@ static WIN *top_window(RWM *r, OUT *out) {
 }
 
 void ctui_wm_rwm_spawn(RWM *r, const char *cmd) {
-  pid_t pid = fork();
-  if (pid == 0) {
-    setsid();
-    sigset_t none;
-    sigemptyset(&none);
-    sigprocmask(SIG_SETMASK, &none, NULL);
-    signal(SIGCHLD, SIG_DFL);
-    /* the WM runs in its state dir (for ctui.log); what it starts gets
-     * $HOME, like everything the supervisor starts */
-    const char *home = getenv("HOME");
-    if (!home || chdir(home) != 0) {
-      (void)!chdir("/");
-    }
-    execl(r->self_exe, r->self_exe, "run", "--", "/bin/sh", "-c", cmd,
-          (char *)NULL);
-    execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
-    _exit(127);
+  /* the WM runs in its state dir (for ctui.log); what it starts gets
+   * $HOME, like everything the supervisor starts. Our SIGCHLD's SIG_IGN
+   * (it reaps them) is undone before the exec. */
+  CTUI_WM_SPAWN s = {.argv = (const char *[]){r->self_exe, "run", "--",
+                                              "/bin/sh", "-c", cmd, NULL},
+                     .cwd = "~",
+                     .in = CTUI_WM_SPAWN_INHERIT,
+                     .out = CTUI_WM_SPAWN_INHERIT,
+                     .err = CTUI_WM_SPAWN_INHERIT,
+                     .flags = CTUI_WM_SPAWN_SESSION};
+  CTUI_WM_PROC p;
+  if (ctui_wm_spawn(&s, &p) != 0) {
+    s.argv = (const char *[]){"/bin/sh", "-c", cmd, NULL};
+    ctui_wm_spawn(&s, &p);
   }
 }
 

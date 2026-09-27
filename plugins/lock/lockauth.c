@@ -4,6 +4,7 @@
 #include "lockauth.h"
 
 #include "base/libc.h"
+#include "base/spawn.h"
 
 #include "ctui.h"
 
@@ -97,18 +98,18 @@ int ctui_wm_lockauth_service_ok(const char *service) {
   return 0;
 }
 
-static void child(int fd, pid_t parent, const char *service,
-                  CTUI_WM_LOCKAUTH_CHECK check) {
-  /* nothing inherited but stdio and our socket (a ready fd, the log) */
-  if (fd > 3) {
-    ctui_wm_close_range(3, (unsigned)fd - 1, 0);
-  }
-  ctui_wm_close_range((unsigned)fd + 1, ~0U, 0);
+typedef struct {
+  const char *service;
+  CTUI_WM_LOCKAUTH_CHECK check;
+} CHECKER;
+
+/* the checker: passwords in on fd 3, verdicts out */
+static int checker(void *arg) {
+  const CHECKER *c = arg;
+  const char *service = c->service;
+  CTUI_WM_LOCKAUTH_CHECK check = c->check;
+  int fd = 3;
   prctl(PR_SET_DUMPABLE, 0);
-  prctl(PR_SET_PDEATHSIG, SIGTERM);
-  if (getppid() != parent) {
-    _exit(0);
-  }
   static char password[PASS_MAX + 1];
   static char reply[1 + MSG_MAX];
   mlock(password, sizeof password);
@@ -143,20 +144,26 @@ int ctui_wm_lockauth_start(CTUI_WM_LOCKAUTH *a, const char *service,
     ctui_logf(E_ERR, "[CTUI_WM:LOCK] - socketpair: %s\n", strerror(errno));
     return -1;
   }
-  pid_t parent = getpid();
-  pid_t pid = fork();
-  if (pid < 0) {
+  CHECKER c = {service, check ? check : ctui_wm_lockauth_pam};
+  /* nothing inherited but stdio and our socket, its fd 3 (not the ready
+   * fd, not the log) */
+  CTUI_WM_SPAWN s = {.fn = checker,
+                     .arg = &c,
+                     .in = CTUI_WM_SPAWN_INHERIT,
+                     .out = CTUI_WM_SPAWN_INHERIT,
+                     .err = CTUI_WM_SPAWN_INHERIT,
+                     .pass_fd = sv[1],
+                     .flags = CTUI_WM_SPAWN_TIED};
+  CTUI_WM_PROC p;
+  int rc = ctui_wm_spawn(&s, &p);
+  close(sv[1]);
+  if (rc != 0) {
     ctui_logf(E_ERR, "[CTUI_WM:LOCK] - can't fork the checker: %s\n",
               strerror(errno));
     close(sv[0]);
-    close(sv[1]);
     return -1;
   }
-  if (pid == 0) {
-    close(sv[0]);
-    child(sv[1], parent, service, check ? check : ctui_wm_lockauth_pam);
-  }
-  close(sv[1]);
+  pid_t pid = p.pid;
   a->pid = pid;
   a->fd = sv[0];
   ctui_logf(E_INF, "[CTUI_WM:LOCK] - checker %d for PAM service %s @ tick %d\n",

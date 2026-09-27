@@ -42,24 +42,13 @@ void ctui_wm_super_mkdir_p(const char *path) {
  * none of the signals we block for the signalfd. The pid, -1 on failure;
  * ctui_wm_super_reap() collects it like any other child. */
 pid_t ctui_wm_super_spawn_detached(const char *const *argv) {
-  pid_t pid = fork();
-  if (pid == 0) {
-    sigset_t none;
-    sigemptyset(&none);
-    sigprocmask(SIG_SETMASK, &none, NULL);
-    setsid();
-    const char *home = getenv("HOME");
-    if (!home || chdir(home) != 0) {
-      (void)!chdir("/");
-    }
-    int fd = open("/dev/null", O_RDONLY);
-    if (fd > 0) {
-      dup2(fd, 0);
-      close(fd);
-    }
-    execvp(argv[0], (char *const *)argv);
-    _exit(127);
-  }
+  CTUI_WM_SPAWN s = {.argv = argv,
+                     .cwd = "~",
+                     .out = CTUI_WM_SPAWN_INHERIT,
+                     .err = CTUI_WM_SPAWN_INHERIT,
+                     .flags = CTUI_WM_SPAWN_SESSION};
+  CTUI_WM_PROC p;
+  pid_t pid = ctui_wm_spawn(&s, &p) == 0 ? p.pid : -1;
   ctui_logf(pid > 0 ? E_INF : E_ERR,
             "[CTUI_WM:SUPER] - started %s (pid %d) @ tick %d\n", argv[0],
             (int)pid, ctui_tick_advance());

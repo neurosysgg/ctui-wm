@@ -3,6 +3,8 @@
 
 #include "services/idle.h"
 
+#include "base/spawn.h"
+
 #include "ext-idle-notify-v1-client-protocol.h"
 #include "wlr-output-power-management-unstable-v1-client-protocol.h"
 
@@ -350,9 +352,24 @@ int ctui_wm_idle_lock(CTUI_WM_IDLE *w) {
     ctui_logf(E_ERR, "[CTUI_WM:IDLE] - no ready pipe: %s\n", strerror(errno));
     return -1;
   }
-  pid_t pid = fork();
-  if (pid < 0) {
-    ctui_logf(E_ERR, "[CTUI_WM:IDLE] - can't fork the locker: %s\n",
+  char config[4200];
+  snprintf(config, sizeof config, "--config=%s",
+           w->config_path ? w->config_path : "");
+  /* our locker gets the ready pipe as its fd 3 */
+  const char *argv[5] = {w->self_exe, "lock"};
+  int n = 2;
+  if (w->config_path) {
+    argv[n++] = config;
+  }
+  argv[n] = "--ready-fd=3";
+  CTUI_WM_SPAWN s = {.argv = own ? argv : (const char *const *)w->lock_command,
+                     .out = CTUI_WM_SPAWN_INHERIT,
+                     .err = CTUI_WM_SPAWN_INHERIT,
+                     .pass_fd = own ? ready[1] : 0,
+                     .flags = CTUI_WM_SPAWN_SESSION};
+  CTUI_WM_PROC p;
+  if (ctui_wm_spawn(&s, &p) != 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:IDLE] - can't start the locker: %s\n",
               strerror(errno));
     if (own) {
       close(ready[0]);
@@ -360,33 +377,7 @@ int ctui_wm_idle_lock(CTUI_WM_IDLE *w) {
     }
     return -1;
   }
-  if (pid == 0) {
-    setsid();
-    sigset_t none;
-    sigemptyset(&none);
-    sigprocmask(SIG_SETMASK, &none, NULL);
-    int null = open("/dev/null", O_RDWR);
-    if (null >= 0) {
-      dup2(null, 0);
-    }
-    if (own) {
-      char config[4200], fd[32];
-      snprintf(config, sizeof config, "--config=%s",
-               w->config_path ? w->config_path : "");
-      /* dup(): the copy isn't close-on-exec */
-      snprintf(fd, sizeof fd, "--ready-fd=%d", dup(ready[1]));
-      char *argv[5] = {(char *)w->self_exe, "lock"};
-      int n = 2;
-      if (w->config_path) {
-        argv[n++] = config;
-      }
-      argv[n] = fd;
-      execv(w->self_exe, argv);
-    } else {
-      execvp(w->lock_command[0], (char *const *)w->lock_command);
-    }
-    _exit(127);
-  }
+  pid_t pid = p.pid;
   w->lock_pid = pid;
   w->own = own;
   w->lock_ready = 0;

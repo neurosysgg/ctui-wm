@@ -22,8 +22,10 @@
  * one, ~20 MB): a smaller heap and one P save ~4 MB and 9 threads each.
  * Its shells get them removed again (kitty's `env NAME`), and a user's
  * own setting is left alone. Added at spawn, not by build_argv, so a
- * zone's signature (child_sig) stays what an older binary handed over. */
-static const char *const GO_ENV[][2] = {{"GOGC", "20"}, {"GOMAXPROCS", "1"}};
+ * zone's signature (child_sig) stays what an older binary handed over.
+ * Name, value, and both as the child's environment takes them. */
+static const char *const GO_ENV[][3] = {{"GOGC", "20", "GOGC=20"},
+                                        {"GOMAXPROCS", "1", "GOMAXPROCS=1"}};
 #define GO_ENV_N (int)(sizeof GO_ENV / sizeof *GO_ENV)
 
 /* a kitten panel's argv with the -o pairs removing GO_ENV from its
@@ -45,32 +47,33 @@ static void go_env_argv(const ARGV *a, const char **out, char opts[][32]) {
   out[n] = NULL;
 }
 
-/* fork + exec a in dir: its own session, the default signal mask (we
- * block some for the signalfd; kitty must see SIGTERM). -1 on failure */
+/* a in dir: its own session, stdio ours, GO_ENV for kitty. -1 on
+ * failure */
 static pid_t spawn_in(const char *dir, ARGV *a) {
   const char *argv[CTUI_WM_MAX_ARGS + 2 * GO_ENV_N + 1];
   char opts[GO_ENV_N][32];
+  const char *env[GO_ENV_N + 1];
   int kitty = a->argc >= 2 && strcmp(a->argv[0], "kitten") == 0 &&
               strcmp(a->argv[1], "panel") == 0;
+  int n = 0;
   if (kitty) {
     go_env_argv(a, argv, opts);
-  }
-  pid_t pid = fork();
-  if (pid == 0) {
-    sigset_t none;
-    sigemptyset(&none);
-    sigprocmask(SIG_SETMASK, &none, NULL);
-    setsid();
-    if (chdir(dir) != 0) {
-      _exit(127);
+    for (int i = 0; i < GO_ENV_N; i++) {
+      if (!getenv(GO_ENV[i][0])) {
+        env[n++] = GO_ENV[i][2];
+      }
     }
-    for (int i = 0; kitty && i < GO_ENV_N; i++) {
-      setenv(GO_ENV[i][0], GO_ENV[i][1], 0);
-    }
-    execvp(kitty ? argv[0] : a->argv[0], kitty ? (char **)argv : a->argv);
-    _exit(127);
   }
-  return pid;
+  env[n] = NULL;
+  CTUI_WM_SPAWN s = {.argv = kitty ? argv : (const char *const *)a->argv,
+                     .cwd = dir,
+                     .env = env,
+                     .in = CTUI_WM_SPAWN_INHERIT,
+                     .out = CTUI_WM_SPAWN_INHERIT,
+                     .err = CTUI_WM_SPAWN_INHERIT,
+                     .flags = CTUI_WM_SPAWN_SESSION};
+  CTUI_WM_PROC p;
+  return ctui_wm_spawn(&s, &p) == 0 ? p.pid : -1;
 }
 
 /* after something of ours exited (what: its name for the log): respawn it

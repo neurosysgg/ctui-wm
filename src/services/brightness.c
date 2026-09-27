@@ -3,6 +3,8 @@
 
 #include "services/brightness.h"
 
+#include "base/spawn.h"
+
 #include "ctui.h"
 
 #include <dirent.h>
@@ -252,43 +254,18 @@ int ctui_wm_brightness_parse_vcp(CTUI_WM_DISPLAY *d, const char *out) {
 /* runs argv with its stdout on a pipe (non-blocking, in br->job_fd) and
  * stdin/stderr on /dev/null; the pipe EOFs when it exits */
 static int job_run(CTUI_WM_BRIGHTNESS *br, int job, char *const argv[]) {
-  int p[2];
-  if (pipe2(p, O_CLOEXEC) != 0) {
+  CTUI_WM_SPAWN s = {.argv = (const char *const *)argv,
+                     .env = (const char *[]){"LC_ALL=C", NULL},
+                     .out = CTUI_WM_SPAWN_PIPE,
+                     .flags = CTUI_WM_SPAWN_TIED | CTUI_WM_SPAWN_PIDFD |
+                              CTUI_WM_SPAWN_NONBLOCK};
+  CTUI_WM_PROC p;
+  if (ctui_wm_spawn(&s, &p) != 0) {
     return -1;
   }
-  pid_t pid = fork();
-  if (pid < 0) {
-    close(p[0]);
-    close(p[1]);
-    return -1;
-  }
-  if (pid == 0) {
-    /* the supervisor blocks these for signalfd */
-    sigset_t none;
-    sigemptyset(&none);
-    sigprocmask(SIG_SETMASK, &none, NULL);
-    prctl(PR_SET_PDEATHSIG, SIGTERM);
-    int null = open("/dev/null", O_RDWR);
-    dup2(null, 0);
-    dup2(p[1], 1);
-    dup2(null, 2);
-    setenv("LC_ALL", "C", 1);
-    execvp(argv[0], argv);
-    _exit(127);
-  }
-  close(p[1]);
-  /* not reaped yet: nothing between the fork and here waits */
-  int pidfd = (int)syscall(SYS_pidfd_open, pid, 0);
-  if (pidfd < 0) {
-    kill(pid, SIGKILL);
-    waitpid(pid, NULL, 0);
-    close(p[0]);
-    return -1;
-  }
-  fcntl(p[0], F_SETFL, fcntl(p[0], F_GETFL) | O_NONBLOCK);
   br->job = job;
-  br->job_fd = p[0];
-  br->job_pidfd = pidfd;
+  br->job_fd = p.out;
+  br->job_pidfd = p.pidfd;
   /* emptied, not just shortened: a job printing nothing must not parse
    * the last one's output */
   br->job_out.len = 0;

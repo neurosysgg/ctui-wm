@@ -53,22 +53,18 @@ static void wm_spawn(SUPER *sv) {
   char dir[4096 + 8];
   snprintf(dir, sizeof dir, "%s/wm", sv->state_dir);
   ctui_wm_super_mkdir_p(dir);
-  pid_t pid = fork();
-  if (pid == 0) {
-    sigset_t none;
-    sigemptyset(&none);
-    sigprocmask(SIG_SETMASK, &none, NULL);
-    /* ctui.log goes into the cwd */
-    if (chdir(dir) != 0) {
-      _exit(127);
-    }
-    char config[4096 + 16];
-    snprintf(config, sizeof config, "--config=%s", sv->config_path);
-    char *argv[] = {sv->self_exe, "wm", config,
-                    sv->verbosity & E_INF ? "-v" : NULL, NULL};
-    execv(sv->self_exe, argv);
-    _exit(127);
-  }
+  char config[4096 + 16];
+  snprintf(config, sizeof config, "--config=%s", sv->config_path);
+  /* ctui.log goes into the cwd */
+  CTUI_WM_SPAWN s = {
+      .argv = (const char *[]){sv->self_exe, "wm", config,
+                               sv->verbosity & E_INF ? "-v" : NULL, NULL},
+      .cwd = dir,
+      .in = CTUI_WM_SPAWN_INHERIT,
+      .out = CTUI_WM_SPAWN_INHERIT,
+      .err = CTUI_WM_SPAWN_INHERIT};
+  CTUI_WM_PROC p;
+  pid_t pid = ctui_wm_spawn(&s, &p) == 0 ? p.pid : -1;
   sv->wm_pid = pid > 0 ? pid : 0;
   sv->wm_started_ms = ctui_wm_super_now_ms();
   sv->wm_respawn_at_ms = pid > 0 ? 0 : sv->wm_started_ms + 1000;

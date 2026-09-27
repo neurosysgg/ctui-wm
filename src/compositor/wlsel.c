@@ -1,10 +1,11 @@
-/* pipe2 is Linux, close_range glibc 2.34 */
+/* pipe2 is Linux */
 #define _GNU_SOURCE
 
 #include "compositor/wlsel.h"
 
 #include "ext-data-control-v1-client-protocol.h"
 
+#include "base/spawn.h"
 #include "ctui.h"
 
 #include <errno.h>
@@ -282,7 +283,7 @@ static const struct ext_data_control_source_v1_listener SOURCE_LISTENER = {
 
 /* the detached child: holds the selection, answers pastes, exits when
  * it's taken (or the compositor goes) */
-static void serve(const CTUI_WM_WLSEL_ITEM *items, int n, int ready) {
+static _Noreturn void serve(const CTUI_WM_WLSEL_ITEM *items, int n, int ready) {
   signal(SIGPIPE, SIG_IGN);
   signal(SIGHUP, SIG_IGN);
   CONN c;
@@ -308,36 +309,34 @@ static void serve(const CTUI_WM_WLSEL_ITEM *items, int n, int ready) {
   _exit(0);
 }
 
+typedef struct {
+  const CTUI_WM_WLSEL_ITEM *items;
+  int n;
+} SERVE;
+
+static int serve_child(void *arg) {
+  const SERVE *sv = arg;
+  serve(sv->items, sv->n, 3);
+}
+
 int ctui_wm_wlsel_serve(const CTUI_WM_WLSEL_ITEM *items, int n) {
   int p[2];
   if (pipe2(p, O_CLOEXEC) != 0) {
     return -1;
   }
-  pid_t pid = fork();
-  if (pid == 0) {
-    /* a grandchild nobody waits for; out of the terminal's session */
-    if (fork() != 0) {
-      _exit(0);
-    }
-    setsid();
-    int null = open("/dev/null", O_RDWR);
-    if (null >= 0) {
-      dup2(null, 0);
-      dup2(null, 1);
-      dup2(null, 2);
-    }
-    dup2(p[1], 3);
-    close_range(4, ~0U, 0);
-    serve(items, n, 3);
-  }
+  /* a grandchild nobody waits for, out of the terminal's session; the
+   * pipe's write end its fd 3 */
+  SERVE sv = {items, n};
+  CTUI_WM_SPAWN s = {.fn = serve_child,
+                     .arg = &sv,
+                     .pass_fd = p[1],
+                     .flags = CTUI_WM_SPAWN_DETACH};
+  CTUI_WM_PROC proc;
+  int started = ctui_wm_spawn(&s, &proc) == 0;
   close(p[1]);
-  if (pid > 0) {
-    while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {
-    }
-  }
   struct pollfd pfd = {.fd = p[0], .events = POLLIN};
   char ok = 0;
-  int rc = pid > 0 && poll(&pfd, 1, WLSEL_READY_MS) > 0 &&
+  int rc = started && poll(&pfd, 1, WLSEL_READY_MS) > 0 &&
                    read(p[0], &ok, 1) == 1 && ok == '1'
                ? 0
                : -1;

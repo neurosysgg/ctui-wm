@@ -262,7 +262,8 @@ int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri, const char *uuid,
 
 /* forks argv (a command: virt-install), its output into the pipe; done,
  * err is empty when it exited 0, else its ERROR line or its last line.
- * name is the machine it's about, for messages. 0, or -1 */
+ * name is the machine it's about, for messages. 0, or -1 with errno
+ * (ENOENT: not installed) */
 int ctui_wm_vms_job_run(CTUI_WM_VMS_JOB *j, char *const argv[],
                         const char *name, CTUI_WM_VMS_ACTION a);
 

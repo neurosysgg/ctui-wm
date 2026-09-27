@@ -6,6 +6,7 @@
 #include "base/libc.h"
 
 #include "base/bus.h"
+#include "base/spawn.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -278,33 +279,36 @@ int ctui_wm_run_main(int argc, char **argv) {
   }
   own_scope(app);
 
-  int p[2];
-  if (pipe2(p, O_CLOEXEC) != 0) {
-    execvp(cmd[0], cmd);
-    return 127;
-  }
   long started = now_ms();
-  pid_t pid = fork();
-  if (pid == 0) {
-    dup2(p[1], 2);
-    execvp(cmd[0], cmd);
-    fprintf(stderr, "%s: %s\n", cmd[0], strerror(errno));
-    _exit(127);
-  }
-  close(p[1]);
-  if (pid < 0) {
-    close(p[0]);
+  CTUI_WM_SPAWN s = {.argv = (const char *const *)cmd,
+                     .in = CTUI_WM_SPAWN_INHERIT,
+                     .out = CTUI_WM_SPAWN_INHERIT,
+                     .err = CTUI_WM_SPAWN_PIPE,
+                     .flags = CTUI_WM_SPAWN_NONBLOCK};
+  CTUI_WM_PROC proc;
+  TAIL tail = {0};
+  if (ctui_wm_spawn(&s, &proc) != 0) {
+    /* said the way the shell would, and noted like its 127 */
+    char msg[512];
+    int len = snprintf(msg, sizeof msg, "%s: %s\n", cmd[0], strerror(errno));
+    fputs(msg, stderr);
+    tail_add(&tail, msg, len < (int)sizeof msg ? (size_t)len : sizeof msg - 1);
+    char summary[256], body[1024];
+    if (ctui_wm_run_failed(127 << 8, now_ms() - started, name, tail_get(&tail),
+                           summary, sizeof summary, body, sizeof body)) {
+      notify(summary, body);
+    }
     return 127;
   }
-  fcntl(p[0], F_SETFL, fcntl(p[0], F_GETFL) | O_NONBLOCK);
+  pid_t pid = proc.pid;
+  int err = proc.err;
   /* readable once the command exits, even while something it started
    * keeps the pipe open */
   int pidfd = (int)syscall(SYS_pidfd_open, pid, 0);
 
-  TAIL tail = {0};
   int piped = 1, exited = 0, status = 0;
   while (piped) {
-    struct pollfd pf[2] = {{.fd = p[0], .events = POLLIN},
+    struct pollfd pf[2] = {{.fd = err, .events = POLLIN},
                            {.fd = pidfd, .events = POLLIN}};
     int n = !exited && pidfd >= 0 ? 2 : 1;
     if (poll(pf, (nfds_t)n, -1) < 0) {
@@ -314,11 +318,11 @@ int ctui_wm_run_main(int argc, char **argv) {
       break;
     }
     if (pf[0].revents) {
-      piped = forward(p[0], &tail);
+      piped = forward(err, &tail);
     }
     if (n == 2 && pf[1].revents) {
       if (piped) {
-        piped = forward(p[0], &tail); /* what it wrote just before */
+        piped = forward(err, &tail); /* what it wrote just before */
       }
       exit_seen(pid, &status, started, name, &tail);
       exited = 1;
@@ -327,7 +331,7 @@ int ctui_wm_run_main(int argc, char **argv) {
   if (!exited) { /* no pidfd: the exit only shows after EOF */
     exit_seen(pid, &status, started, name, &tail);
   }
-  close(p[0]);
+  close(err);
   if (pidfd >= 0) {
     close(pidfd);
   }

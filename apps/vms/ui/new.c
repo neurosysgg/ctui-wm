@@ -6,6 +6,7 @@
 #include "install.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -287,9 +288,13 @@ static void new_create(void) {
     why = "its command came out too long";
   }
   int slot = why ? -1 : ctui_wm_vms_job_slot();
-  if (!why && (slot < 0 || ctui_wm_vms_job_run(&g_jobs[slot], a.argv, n.name,
-                                               CTUI_WM_VMS_INSTALL) != 0)) {
+  char cant[160];
+  if (!why && slot < 0) {
     why = "no helper process";
+  } else if (!why && ctui_wm_vms_job_run(&g_jobs[slot], a.argv, n.name,
+                                         CTUI_WM_VMS_INSTALL) != 0) {
+    snprintf(cant, sizeof cant, "can't run %s: %s", a.argv[0], strerror(errno));
+    why = cant;
   }
   if (why) {
     ctui_wm_vms_status(1, "can't create %s: %s", n.name[0] ? n.name : "it",

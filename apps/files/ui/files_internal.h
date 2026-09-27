@@ -20,6 +20,7 @@
 #include "base/config.h"
 #include "base/hubconn.h"
 #include "base/plugin.h"
+#include "base/spawn.h"
 #include "compositor/wlsel.h"
 #include "launcher/launcher.h"
 #include "launcher/zcomp.h"

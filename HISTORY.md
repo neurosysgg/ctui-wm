@@ -1914,6 +1914,53 @@ Estimate: a session each.
 
 ## Session log
 
+Session 78 (2026-09-27): `base/spawn`, every fork+exec site on it.
+- **src/base/spawn.{h,c}**: `ctui_wm_spawn(&CTUI_WM_SPAWN, &CTUI_WM_PROC)`
+  -- argv (execvp) or a function run in the fork; stdin/stdout/stderr
+  each NULL (default) | PIPE | INHERIT (| OUT: stderr onto stdout); cwd
+  (`"~"` = $HOME, else /); env ("K=V" sets, "K" unsets); one fd passed
+  as fd 3; flags SESSION, GROUP, DETACH (a grandchild in its own
+  session, pid 0), TIED (PDEATHSIG + the getppid check), PIDFD,
+  NONBLOCK (our reading ends). Always in the child: an empty signal mask,
+  every fd past 2 (3) closed -- close-on-exec via close_range for an
+  exec, closed for an fn -- and before an exec every signal back to
+  SIG_DFL. An exec (or cwd) failure comes back through a close-on-exec
+  report pipe: `ctui_wm_spawn()` returns -1 with the child's errno, so
+  "not installed" is ENOENT up front, not a 127 to decode later.
+  `ctui_wm_spawn_wait(p, timeout_ms)` (pidfd + poll, SIGKILL to the
+  group past the deadline), `ctui_wm_spawn_run(argv, timeout)`,
+  `ctui_wm_spawn_exec()` for an fn ending in an exec (icons: the slow
+  theme lookup in the fork, then the script).
+- **Moved onto it** (24 sites): brightness, volume, icons, art, weather,
+  wlsel, idle's locker (ready pipe now always `--ready-fd=3`), `ctui-wm
+  run`, the supervisor's kitty panels / detached launches / layout
+  editor / WM / `binary_ok` (its 20 ms WNOHANG polling became a pidfd
+  wait), appshell (detached, run-here), ctui-vms (viewer, job_start as
+  an fn, job_run), ctui-files (ops job as an fn on stdin/stdout,
+  thumbnails in their own group), ctui-git, ctui-settings (gsettings,
+  detached tools), the shot view, river's spawn, the lock checker (fn,
+  socket as fd 3). Left alone: zcomp (a pty), the exec-in-place ones
+  (docs, open, re-exec).
+- **Fixed on the way**: children inheriting our SIG_IGN (SIGPIPE; SIGCHLD
+  from river, which rwm_spawn undid by hand) and blocked mask (the apps'
+  sites never reset it); launched apps inheriting whatever of ours
+  wasn't close-on-exec; the shot view never reaping its middle child;
+  two waitpid()s without the EINTR retry (art, gsettings); wlsel calling
+  close_range() directly (no musl wrapper); a missing thumbnailer now
+  marks the file failed instead of retrying each selection; ctui-vms says
+  "can't run virt-install: No such file or directory" instead of "no
+  helper process".
+- Tests: spawn_test (31: stdio each way, exec/cwd errno, env, fds closed
+  and passed, mask and dispositions after exec via /proc/self/status, fn
+  children, DETACH, PIDFD, the deadline's SIGKILL and its group kill),
+  vms_test's not-installed case follows the new contract; 2261/0 plain
+  and under SAN=1. Lint: 0 new, 7 dup2 baseline entries gone; plugins/net
+  and net_test clang-formatted (session 77 left them unformatted,
+  whitespace only). Headless: the quick bench (a real supervisor: kitty
+  panels, zones, tabs, widgets, viz) as before; ctui_wm_wlsel_serve()
+  in a headless sway: serves, pastes back, a second serve replaces it,
+  the server holds only /dev/null x3 + its Wayland socket, own session.
+
 Session 77 (2026-09-27): the two small fixes, our own HTTP client, the
 weather widget on it.
 - ctui-files chooser, save mode: Enter saves (on a file under its name,

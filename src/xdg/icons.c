@@ -3,6 +3,7 @@
 
 #include "xdg/icons.h"
 
+#include "base/spawn.h"
 #include "ctui.h"
 #include "xdg/icontheme.h"
 
@@ -230,6 +231,24 @@ static int resolve(const char *kind, const char *a, const char *b, char *out,
   return 0;
 }
 
+typedef struct {
+  const CTUI_WM_ICONS *ic;
+  const char *key, *a, *b;
+} LOOKUP;
+
+/* in the fork: the lookup (slow: whole icon themes to search), then the
+ * script converting what it found */
+static int lookup_child(void *arg) {
+  const LOOKUP *l = arg;
+  char found[4096];
+  if (!resolve(l->key, l->a, l->b, found, sizeof found)) {
+    return 0;
+  }
+  ctui_wm_spawn_exec((const char *[]){"sh", "-c", CTUI_WM_ICONS_SCRIPT, "sh",
+                                      found, l->ic->dir, l->ic->css, NULL});
+  return 127;
+}
+
 static void start_next(CTUI_WM_ICONS *ic) {
   int next = -1;
   for (int i = 0; next < 0 && i < ic->count; i++) {
@@ -252,39 +271,19 @@ static void start_next(CTUI_WM_ICONS *ic) {
   }
   *a++ = '\0';
   *b++ = '\0';
-  int p[2];
-  if (pipe2(p, O_CLOEXEC) != 0) {
-    free(key);
-    return;
-  }
-  pid_t pid = fork();
-  if (pid == 0) {
-    /* the supervisor blocks these for signalfd */
-    sigset_t none;
-    sigemptyset(&none);
-    sigprocmask(SIG_SETMASK, &none, NULL);
-    prctl(PR_SET_PDEATHSIG, SIGTERM);
-    int null = open("/dev/null", O_RDWR);
-    dup2(null, 0);
-    dup2(p[1], 1);
-    dup2(null, 2);
-    char found[4096];
-    if (!resolve(key, a, b, found, sizeof found)) {
-      _exit(0);
-    }
-    execlp("sh", "sh", "-c", CTUI_WM_ICONS_SCRIPT, "sh", found, ic->dir,
-           ic->css, (char *)NULL);
-    _exit(127);
-  }
-  close(p[1]);
+  LOOKUP l = {ic, key, a, b};
+  CTUI_WM_SPAWN s = {.fn = lookup_child,
+                     .arg = &l,
+                     .out = CTUI_WM_SPAWN_PIPE,
+                     .flags = CTUI_WM_SPAWN_TIED | CTUI_WM_SPAWN_NONBLOCK};
+  CTUI_WM_PROC proc;
+  int rc = ctui_wm_spawn(&s, &proc);
   free(key);
-  if (pid < 0) {
-    close(p[0]);
+  if (rc != 0) {
     return;
   }
-  fcntl(p[0], F_SETFL, fcntl(p[0], F_GETFL) | O_NONBLOCK);
-  ic->pid = pid;
-  ic->fd = p[0];
+  ic->pid = proc.pid;
+  ic->fd = proc.out;
   ic->running = next;
 }
 

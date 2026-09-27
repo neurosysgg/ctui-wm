@@ -1,7 +1,9 @@
-/* fork() and mkdir()'s mode are POSIX, not C11 */
+/* mkdir()'s mode is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
 #include "widgets/art.h"
+
+#include "base/spawn.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -308,20 +310,11 @@ int ctui_wm_art_png(const char *path, const char *cache_dir, char *out,
   snprintf(in, sizeof in, "%s%s[0]", path[0] == '/' ? "" : "./", path);
   ctui_logf(E_INF, "[CTUI_WM:ART] - converting %s @ tick %d\n", path,
             ctui_tick_advance());
-  pid_t pid = fork();
-  if (pid == 0) {
-    int null = open("/dev/null", O_RDWR);
-    dup2(null, 0);
-    dup2(null, 1);
-    dup2(null, 2);
-    execlp("magick", "magick", in, "-auto-orient", tmp, (char *)NULL);
-    _exit(127);
-  }
-  int status = 0;
-  if (pid < 0 || waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) ||
-      WEXITSTATUS(status) != 0) {
+  int rc = ctui_wm_spawn_run(
+      (const char *[]){"magick", in, "-auto-orient", tmp, NULL}, -1);
+  if (rc != 0) {
     snprintf(err, err_cap, "art: %s: %s", path,
-             WIFEXITED(status) && WEXITSTATUS(status) == 127
+             rc < 0 && errno == ENOENT
                  ? "not a PNG, and ImageMagick (magick) isn't installed"
                  : "ImageMagick couldn't convert it");
     unlink(tmp + 4);

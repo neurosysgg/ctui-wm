@@ -15,6 +15,7 @@
 #include "base/hub.h"
 #include "base/kittyctl.h"
 #include "base/plugin.h"
+#include "base/spawn.h"
 #include "compositor/kwin.h"
 #include "compositor/outputs.h"
 #include "compositor/windows.h"

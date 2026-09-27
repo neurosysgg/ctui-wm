@@ -10,6 +10,7 @@
 
 #include "ops.h"
 
+#include "base/spawn.h"
 #include "ctui.h"
 
 #include <dirent.h>
@@ -987,45 +988,34 @@ static void job_run(CTUI_WM_FILES_JOB *j) {
 
 /* --- the job: the app's side --- */
 
+/* the child: its reports on stdout, our answers on stdin */
+static int job_child(void *arg) {
+  signal(SIGINT, SIG_IGN);
+  signal(SIGPIPE, SIG_IGN);
+  struct sigaction sa = {.sa_handler = on_term};
+  sigaction(SIGTERM, &sa, NULL);
+  g_out = 1;
+  g_in = 0;
+  job_run(arg);
+  return 0;
+}
+
 int ctui_wm_files_job_start(CTUI_WM_FILES_JOB *j) {
-  int up[2], down[2];
-  if (pipe2(up, O_CLOEXEC) != 0) {
+  CTUI_WM_SPAWN s = {.fn = job_child,
+                     .arg = j,
+                     .in = CTUI_WM_SPAWN_PIPE,
+                     .out = CTUI_WM_SPAWN_PIPE,
+                     .flags = CTUI_WM_SPAWN_NONBLOCK};
+  CTUI_WM_PROC p;
+  if (ctui_wm_spawn(&s, &p) != 0) {
     return -1;
   }
-  if (pipe2(down, O_CLOEXEC) != 0) {
-    close(up[0]);
-    close(up[1]);
-    return -1;
-  }
-  pid_t pid = fork();
-  if (pid < 0) {
-    close(up[0]);
-    close(up[1]);
-    close(down[0]);
-    close(down[1]);
-    return -1;
-  }
-  if (pid == 0) {
-    close(up[0]);
-    close(down[1]);
-    signal(SIGINT, SIG_IGN);
-    signal(SIGPIPE, SIG_IGN);
-    struct sigaction sa = {.sa_handler = on_term};
-    sigaction(SIGTERM, &sa, NULL);
-    g_out = up[1];
-    g_in = down[0];
-    job_run(j);
-    _exit(0);
-  }
-  close(up[1]);
-  close(down[0]);
-  fcntl(up[0], F_SETFL, O_NONBLOCK);
-  j->pid = pid;
-  j->from_child = up[0];
-  j->to_child = down[1];
+  j->pid = p.pid;
+  j->from_child = p.out;
+  j->to_child = p.in;
   j->line_len = 0;
   ctui_logf(E_INF, "[CTUI_WM:FILES] - job %d: %d item%s, pid %d\n", j->kind,
-            j->count, j->count == 1 ? "" : "s", (int)pid);
+            j->count, j->count == 1 ? "" : "s", (int)p.pid);
   return 0;
 }
 

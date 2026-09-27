@@ -5,6 +5,7 @@
 #include "base/config.h"
 #include "base/hub.h"
 #include "base/kittyctl.h"
+#include "base/spawn.h"
 #include "xdg/mime.h"
 
 #include <errno.h>
@@ -188,30 +189,10 @@ static int tell(const CTUI_WM_BUF *msg) {
 /* argv, detached: its own session, no terminal (it'd draw over ours), and
  * a grandchild, so nothing is left to reap */
 static int spawn_detached(char *const argv[]) {
-  pid_t pid = fork();
-  if (pid < 0) {
-    return -1;
-  }
-  if (pid == 0) {
-    if (fork() != 0) {
-      _exit(0);
-    }
-    setsid();
-    int fd = open("/dev/null", O_RDWR);
-    if (fd >= 0) {
-      dup2(fd, 0);
-      dup2(fd, 1);
-      dup2(fd, 2);
-      if (fd > 2) {
-        close(fd);
-      }
-    }
-    execvp(argv[0], argv);
-    _exit(127);
-  }
-  while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {
-  }
-  return 0;
+  CTUI_WM_SPAWN s = {.argv = (const char *const *)argv,
+                     .flags = CTUI_WM_SPAWN_DETACH};
+  CTUI_WM_PROC p;
+  return ctui_wm_spawn(&s, &p);
 }
 
 static char g_title[256];
@@ -251,25 +232,22 @@ void ctui_wm_appshell_title(const char *title) {
 
 int ctui_wm_appshell_run_here(const char *cwd, char *const argv[]) {
   ctui_suspend();
-  pid_t pid = fork();
-  if (pid == 0) {
-    if (cwd && chdir(cwd) != 0) {
-      fprintf(stderr, "can't enter %s\n", cwd);
-    }
-    execvp(argv[0], argv);
-    fprintf(stderr, "can't run %s\n", argv[0]);
-    _exit(127);
-  }
-  int st = -1;
-  if (pid > 0) {
-    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {
-    }
+  CTUI_WM_SPAWN s = {.argv = (const char *const *)argv,
+                     .cwd = cwd,
+                     .in = CTUI_WM_SPAWN_INHERIT,
+                     .out = CTUI_WM_SPAWN_INHERIT,
+                     .err = CTUI_WM_SPAWN_INHERIT};
+  CTUI_WM_PROC p;
+  int rc = 127;
+  if (ctui_wm_spawn(&s, &p) == 0) {
+    rc = ctui_wm_spawn_wait(&p, -1);
+  } else {
+    fprintf(stderr, "can't run %s: %s\n", argv[0], strerror(errno));
   }
   ctui_resume();
   if (g_title[0]) {
     title_write(); /* an editor or a shell may have set its own */
   }
-  int rc = pid < 0 ? -1 : WIFEXITED(st) ? WEXITSTATUS(st) : 128;
   ctui_logf(rc == 0 ? E_INF : E_WRN, "[CTUI_WM:APP] - ran %s here: %d\n",
             argv[0], rc);
   return rc == 127 ? -1 : rc;

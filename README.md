@@ -106,7 +106,8 @@ is:
 
 - `src/base/`: what everything stands on: JSON (+ the in-place editor),
   the config model, the hub socket and its client, kitty remote
-  control, sd-bus glue, the plugin loader, `libc.h` (glibc/musl)
+  control, sd-bus glue, the plugin loader, starting processes
+  (`spawn.c`), `libc.h` (glibc/musl)
 - `src/zone/`: the zone process (`zone.c`), building its widget tree
   (`build.c`: the registry, popup openers, plugin widgets;
   `builders.c`: the built-in widgets), the overlays (`overlay.c`)

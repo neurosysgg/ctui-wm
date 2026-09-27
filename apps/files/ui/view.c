@@ -180,29 +180,28 @@ static void thumb_start(const char *path, int kind, time_t mtime) {
     return;
   }
   char **argv = ctui_wm_files_thumb_argv(path, kind, mtime, target);
-  int p[2];
-  if (!argv || pipe2(p, O_CLOEXEC) != 0) {
-    ctui_wm_files_thumb_argv_free(argv);
+  if (!argv) {
     return;
   }
-  pid_t pid = fork();
-  if (pid == 0) {
-    int null = open("/dev/null", O_RDWR);
-    dup2(null, 0);
-    dup2(p[1], 1);
-    dup2(p[1], 2);
-    setpgid(0, 0); /* a stuck ffmpeg gets the whole group's kill */
-    execvp(argv[0], argv);
-    _exit(127);
+  /* its own group: a stuck ffmpeg gets the whole group's kill */
+  CTUI_WM_SPAWN s = {.argv = (const char *const *)argv,
+                     .out = CTUI_WM_SPAWN_PIPE,
+                     .err = CTUI_WM_SPAWN_OUT,
+                     .flags = CTUI_WM_SPAWN_GROUP};
+  CTUI_WM_PROC p;
+  int rc = ctui_wm_spawn(&s, &p);
+  if (rc != 0) {
+    /* not installed, say: no asking again for this one */
+    ctui_logf(E_WRN, "[CTUI_WM:FILES] - thumbnail of %s: can't run %s: %s\n",
+              path, argv[0], strerror(errno));
+    snprintf(g_thumb_failed, sizeof g_thumb_failed, "%s", path);
   }
-  close(p[1]);
   ctui_wm_files_thumb_argv_free(argv);
-  if (pid < 0) {
-    close(p[0]);
+  if (rc != 0) {
     return;
   }
-  g_thumb_pid = pid;
-  g_thumb_fd = p[0];
+  g_thumb_pid = p.pid;
+  g_thumb_fd = p.out;
   snprintf(g_thumb_for, sizeof g_thumb_for, "%s", path);
   g_thumb_watch = ctui_io_watch(g_thumb_fd, CTUI_IO_READ, &g_pv_w_, on_thumb);
 }

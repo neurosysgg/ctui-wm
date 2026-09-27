@@ -180,18 +180,14 @@ static void open_editors(SUPER *sv) {
       argv[argc++] = "-v";
     }
     argv[argc++] = c->screen;
-    pid_t pid = fork();
-    if (pid == 0) {
-      sigset_t none;
-      sigemptyset(&none);
-      sigprocmask(SIG_SETMASK, &none, NULL);
-      setsid();
-      if (chdir(dir) != 0) {
-        _exit(127);
-      }
-      execvp(argv[0], (char *const *)argv);
-      _exit(127);
-    }
+    CTUI_WM_SPAWN s = {.argv = argv,
+                       .cwd = dir,
+                       .in = CTUI_WM_SPAWN_INHERIT,
+                       .out = CTUI_WM_SPAWN_INHERIT,
+                       .err = CTUI_WM_SPAWN_INHERIT,
+                       .flags = CTUI_WM_SPAWN_SESSION};
+    CTUI_WM_PROC p;
+    pid_t pid = ctui_wm_spawn(&s, &p) == 0 ? p.pid : -1;
     ctui_logf(pid > 0 ? E_INF : E_ERR,
               "[CTUI_WM:LAYOUT] - editor on %s (pid %d)\n", c->screen,
               (int)pid);

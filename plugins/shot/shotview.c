@@ -4,6 +4,7 @@
 #include "shotview.h"
 
 #include "base/kittyctl.h"
+#include "base/spawn.h"
 #include "widgets/runtime.h"
 
 #include <errno.h>
@@ -165,14 +166,11 @@ int ctui_wm_shotview_press(CTUI_WM_SHOTVIEW *v, CTUI_WM_SHOT_BUTTON b,
       self[n] = '\0';
       mkdir_parents(v->cfg.dir);
       mkdir(v->cfg.dir, 0755);
-      pid_t pid = fork();
-      if (pid == 0) {
-        setsid();
-        if (fork() == 0) {
-          execl(self, self, "open", v->cfg.dir, (char *)NULL);
-        }
-        _exit(0);
-      }
+      CTUI_WM_SPAWN s = {.argv =
+                             (const char *[]){self, "open", v->cfg.dir, NULL},
+                         .flags = CTUI_WM_SPAWN_DETACH};
+      CTUI_WM_PROC p;
+      ctui_wm_spawn(&s, &p);
     }
     return 0;
   }

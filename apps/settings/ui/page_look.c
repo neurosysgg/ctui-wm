@@ -42,22 +42,8 @@ static int gset(const char *key, const char *value) {
   if (!g_look.have_gsettings) {
     return -1;
   }
-  pid_t pid = fork();
-  if (pid == 0) {
-    int fd = open("/dev/null", O_RDWR);
-    if (fd >= 0) {
-      dup2(fd, 0);
-      dup2(fd, 1);
-      dup2(fd, 2);
-    }
-    execlp("gsettings", "gsettings", "set", GSCHEMA, key, value, (char *)NULL);
-    _exit(127);
-  }
-  int st = 0;
-  if (pid < 0 || waitpid(pid, &st, 0) < 0) {
-    return -1;
-  }
-  return WIFEXITED(st) && WEXITSTATUS(st) == 0 ? 0 : -1;
+  const char *argv[] = {"gsettings", "set", GSCHEMA, key, value, NULL};
+  return ctui_wm_spawn_run(argv, -1) == 0 ? 0 : -1;
 }
 
 /* GTK 3's settings.ini (and GTK 4's where it has one): key = value, NULL

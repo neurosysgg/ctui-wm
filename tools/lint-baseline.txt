@@ -14,10 +14,6 @@ apps/files/chooser.c: Read function called when stream is in EOF state. Function
 apps/files/dir.c: Assigned value is uninitialized [core.uninitialized.Assign]
 apps/files/dir.c: Dereference of null pointer [core.NullDereference]
 
-# a child before exec: dup2(open("/dev/null"), ...) -- if /dev/null
-# can't open, the dup2 fails and the fd stays as it was, fine there
-apps/files/ui/view.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
-
 # trash_dir returns -errno on lstat failure: negative, never 0
 apps/files/ops.c: Branch condition evaluates to a garbage value [core.uninitialized.Branch]
 
@@ -28,10 +24,6 @@ apps/files/preview.c: The 1st argument to 'fstatat' is between -99 and -1 but sh
 # (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
 # pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
 apps/files/preview.c: Uninitialized variable: names [cppcheck:uninitvar]
-
-# a child before exec: dup2(open("/dev/null"), ...) -- if /dev/null
-# can't open, the dup2 fails and the fd stays as it was, fine there
-apps/git/gitrun.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
 
 # g_repos is a global: the checker loses that it's non-NULL whenever
 # g_repo_count > 0
@@ -145,10 +137,6 @@ src/services/bluetooth.c: Although the value stored to 'r' is used in the enclos
 # pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
 src/services/bluetooth.c: Uninitialized variables: order.path, order.name, order.address, order.icon, order.adapter, order.named, order.paired, order.connected, order.trusted, order.battery, order.rssi, order.connecting [cppcheck:uninitvar]
 
-# a child before exec: dup2(open("/dev/null"), ...) -- if /dev/null
-# can't open, the dup2 fails and the fd stays as it was, fine there
-src/services/brightness.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
-
 # fread/fgets loops: the stream checker models one more read after a
 # short one as a read at EOF, which just returns 0 (ferror is checked
 # after the loop where it matters)
@@ -172,10 +160,6 @@ src/services/network.c: Although the value stored to 'r' is used in the enclosin
 # (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
 # pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
 src/services/network.c: Uninitialized variable: out [cppcheck:uninitvar]
-
-# a child before exec: dup2(open("/dev/null"), ...) -- if /dev/null
-# can't open, the dup2 fails and the fd stays as it was, fine there
-src/services/volume.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
 
 # cppcheck: filled before use where it can't follow -- an out-parameter
 # (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
@@ -209,19 +193,10 @@ src/super/super_layout.c: Uninitialized variables: screens.rect, screens.out_w, 
 # strcmp on sigs), raw is an unchecked malloc (out of memory)
 src/super/super_reload.c: Possible null pointer dereference: ngeo [cppcheck:nullPointer]
 
-# a child before exec: dup2(open("/dev/null"), ...) -- if /dev/null
-# can't open, the dup2 fails and the fd stays as it was, fine there
-src/widgets/art.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
-src/widgets/weather.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
-
 # cppcheck: data/ngeo NULL only with len 0 / pass 0 (fwrite of 0 bytes;
 # strcmp on sigs), raw is an unchecked malloc (out of memory)
 src/xdg/icons.c: Pointer addition with NULL pointer. [cppcheck:nullPointerArithmetic]
 src/xdg/icons.c: Possible null pointer dereference: data [cppcheck:nullPointer]
-
-# a child before exec: dup2(open("/dev/null"), ...) -- if /dev/null
-# can't open, the dup2 fails and the fd stays as it was, fine there
-src/xdg/icons.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
 
 # load_theme's result is owned by the SEARCH cache (freed with it)
 src/xdg/icontheme.c: Potential memory leak [unix.Malloc]

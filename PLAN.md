@@ -6,16 +6,17 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-27, session 77)
+## State (2026-09-27, session 78)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 77 fixed the chooser's Enter in save mode
-and ctui's early `ctui_log()`, and wrote our own HTTP(S) client as
-`plugins/net` (mbedtls 4.2), which the weather widget now fetches through
-instead of curl (not installed: `make install` + reload); session 74 made the window list, tasks row and tab
+tried them). Latest: session 78 added `src/base/spawn` and moved every
+fork+exec site onto it (not installed: `make install` + reload); session
+77 fixed the chooser's Enter in save mode and ctui's early `ctui_log()`,
+and wrote our own HTTP(S) client as `plugins/net` (mbedtls 4.2), which
+the weather widget now fetches through instead of curl; session 74 made the window list, tasks row and tab
 strip follow the keyboard between windows and the terminal zone, put
 the terminal's tabs into the window list ("kitties") and into Alt+Tab,
 allows one terminal zone only, made split tabs and groups one concept
@@ -30,13 +31,11 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-Order agreed in session 76 (its two small fixes done in session 77):
-`base/spawn` (Code quality; ctui-mail adds more subprocesses), then
-write the **ctui-audio plan** (the pile's next
-item, below). Open
-questions for it: recording storage (RAM vs a file), c-µdsp speedups now
-or later. Decided already (session 71, see HISTORY.md): the live
-waveform while recording.
+Write the **ctui-audio plan** (the pile's next item, below; session 76's
+order, `base/spawn` done in session 78). Open questions for it:
+recording storage (RAM vs a file), c-µdsp speedups now or later.
+Decided already (session 71, see HISTORY.md): the live waveform while
+recording.
 
 ## The pile (the user's items, in this order)
 
@@ -122,11 +121,6 @@ waveform while recording.
   timers / teardown), not a move. The re-exec pieces (`reexec`,
   `binary_ok`) stay beside it: they need `on_hub`, `apply_all`,
   `services_stop` and the watchdog, all local to super.c.
-- 16 fork+exec sites each wire /dev/null, pipes and waiting their own
-  way (services, widgets, xdg, super, the apps: `grep -rl
-  'open("/dev/null"'`). A small `base/spawn` (argv; stdin/out/err as
-  null | pipe | inherit; detached or waited for, with a deadline) would
-  take most of them -- a design task of its own.
 - The apps' ui/ files are one global state each (~50 shared globals in
   ctui-vms): fine as a split, a state struct passed around (like
   super's SUPER) would be the next step if they keep growing.

@@ -366,45 +366,12 @@ static void services_stop(SUPER *sv) {
 static int binary_ok(const SUPER *sv) {
   char config[4096 + 16];
   snprintf(config, sizeof config, "--config=%s", sv->config_path);
-  pid_t pid = fork();
-  if (pid == 0) {
-    sigset_t none;
-    sigemptyset(&none);
-    sigprocmask(SIG_SETMASK, &none, NULL);
-    int fd = open("/dev/null", O_WRONLY);
-    if (fd > 0) {
-      dup2(fd, 1);
-    }
-    execl(sv->self_exe, sv->self_exe, "check", config, (char *)NULL);
-    _exit(127);
-  }
-  if (pid < 0) {
-    return 0;
-  }
-  /* a wait that fails leaves no status: that's no pass */
-  int status = -1;
-  long deadline = ctui_wm_super_now_ms() + 10000;
-  for (;;) {
-    pid_t r = waitpid(pid, &status, WNOHANG);
-    if (r < 0 && errno == EINTR) {
-      continue;
-    }
-    if (r != 0) {
-      if (r < 0) {
-        status = -1;
-      }
-      break;
-    }
-    if (ctui_wm_super_now_ms() > deadline) {
-      kill(pid, SIGKILL);
-      if (waitpid(pid, &status, 0) < 0) {
-        status = -1;
-      }
-      break;
-    }
-    nanosleep(&(struct timespec){.tv_nsec = 20 * 1000 * 1000}, NULL);
-  }
-  return status != -1 && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+  CTUI_WM_SPAWN s = {.argv =
+                         (const char *[]){sv->self_exe, "check", config, NULL},
+                     .in = CTUI_WM_SPAWN_INHERIT,
+                     .err = CTUI_WM_SPAWN_INHERIT};
+  CTUI_WM_PROC p;
+  return ctui_wm_spawn(&s, &p) == 0 && ctui_wm_spawn_wait(&p, 10000) == 0;
 }
 
 /* replaces this process with the binary at self_exe (a new build, or the

@@ -3,6 +3,8 @@
 
 #include "gitrun.h"
 
+#include "base/spawn.h"
+
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -40,45 +42,21 @@ static int argv_make(const char *repo, const char *const *args,
 
 /* err NULL: its stderr goes to /dev/null */
 static pid_t spawn(const char *const *argv, int *out, int *err) {
-  int po[2], pe[2] = {-1, -1};
-  if (pipe2(po, O_CLOEXEC) != 0) {
+  CTUI_WM_SPAWN s = {.argv = argv,
+                     .env = (const char *[]){"GIT_OPTIONAL_LOCKS=0",
+                                             "GIT_TERMINAL_PROMPT=0", "GIT_DIR",
+                                             "GIT_WORK_TREE", NULL},
+                     .out = CTUI_WM_SPAWN_PIPE,
+                     .err = err ? CTUI_WM_SPAWN_PIPE : CTUI_WM_SPAWN_NULL};
+  CTUI_WM_PROC p;
+  if (ctui_wm_spawn(&s, &p) != 0) {
     return -1;
   }
-  if (err && pipe2(pe, O_CLOEXEC) != 0) {
-    close(po[0]);
-    close(po[1]);
-    return -1;
-  }
-  pid_t pid = fork();
-  if (pid == 0) {
-    int null = open("/dev/null", O_RDWR);
-    dup2(null, 0);
-    dup2(po[1], 1);
-    dup2(err ? pe[1] : null, 2);
-    signal(SIGPIPE, SIG_DFL);
-    setenv("GIT_OPTIONAL_LOCKS", "0", 1);
-    setenv("GIT_TERMINAL_PROMPT", "0", 1);
-    unsetenv("GIT_DIR");
-    unsetenv("GIT_WORK_TREE");
-    execvp("git", (char *const *)argv);
-    _exit(127);
-  }
-  close(po[1]);
+  *out = p.out;
   if (err) {
-    close(pe[1]);
+    *err = p.err;
   }
-  if (pid < 0) {
-    close(po[0]);
-    if (err) {
-      close(pe[0]);
-    }
-    return -1;
-  }
-  *out = po[0];
-  if (err) {
-    *err = pe[0];
-  }
-  return pid;
+  return p.pid;
 }
 
 static int reap(pid_t pid) {

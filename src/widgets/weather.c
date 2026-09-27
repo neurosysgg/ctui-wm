@@ -1,10 +1,11 @@
-/* fork(), pipes and strcasecmp() are POSIX, not C11 */
+/* strcasecmp() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
 #include "widgets/weather.h"
 
 #include "base/config.h"
 #include "base/plugin.h"
+#include "base/spawn.h"
 #include "widgets/icon.h"
 #include "xdg/icons.h"
 
@@ -17,7 +18,6 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/ioctl.h>
-#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -746,7 +746,8 @@ static void write_all(int fd, const char *s, size_t n) {
 /* the fetch child: url's body on stdout and exit 0, or why on stdout
  * and exit 1. The net plugin (mbedtls) is loaded here, so the zone
  * itself never maps it */
-static void fetch_child(const char *url) {
+static int fetch_child(void *arg) {
+  const char *url = arg;
   char err[256];
   const CTUI_WM_PLUGIN *p = ctui_wm_plugin_load("net", NULL, err, sizeof err);
   if (!p || !p->net) {
@@ -784,42 +785,24 @@ static void start_fetch(CTUI_WIDGET *self) {
   }
   CTUI_WM_BUF url = {0};
   ctui_wm_weather_url(w, &url);
-  int fds[2];
-  if (pipe(fds) != 0) {
-    ctui_logf(E_ERR, "[CTUI_WM:WEATHER] - pipe: %s\n", strerror(errno));
-    free(url.s);
-    schedule(w, 0);
-    return;
-  }
-  pid_t parent = getpid();
-  pid_t pid = fork();
-  if (pid == 0) {
-    prctl(PR_SET_PDEATHSIG, SIGTERM);
-    if (getppid() != parent) {
-      _exit(1);
-    }
-    int null = open("/dev/null", O_RDWR);
-    dup2(null, 0);
-    dup2(fds[1], 1);
-    dup2(null, 2);
-    fetch_child(url.s);
-  }
-  close(fds[1]);
-  if (pid < 0) {
+  CTUI_WM_SPAWN s = {.fn = fetch_child,
+                     .arg = url.s,
+                     .out = CTUI_WM_SPAWN_PIPE,
+                     .flags = CTUI_WM_SPAWN_TIED};
+  CTUI_WM_PROC p;
+  if (ctui_wm_spawn(&s, &p) != 0) {
     ctui_logf(E_ERR, "[CTUI_WM:WEATHER] - fork: %s\n", strerror(errno));
-    close(fds[0]);
     free(url.s);
     schedule(w, 0);
     return;
   }
-  fcntl(fds[0], F_SETFD, FD_CLOEXEC);
   ctui_logf(E_INF, "[CTUI_WM:WEATHER] - fetching %s @ tick %d\n", url.s,
             ctui_tick_advance());
   free(url.s);
   w->stage =
       w->have_coords ? CTUI_WM_WEATHER_FORECAST : CTUI_WM_WEATHER_GEOCODE;
-  w->pid = pid;
-  w->fd = fds[0];
+  w->pid = p.pid;
+  w->fd = p.out;
   w->out.len = 0;
   if (w->out.s) {
     w->out.s[0] = '\0';

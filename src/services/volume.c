@@ -3,6 +3,8 @@
 
 #include "services/volume.h"
 
+#include "base/spawn.h"
+
 #include "ctui.h"
 
 #include <errno.h>
@@ -385,43 +387,18 @@ int ctui_wm_volume_event_matters(const char *line) {
  * stdin/stderr on /dev/null; the pipe EOFs when it exits. Returns a pidfd
  * for it, or -1. */
 static int run(char *const argv[], int *fd) {
-  int p[2];
-  if (pipe2(p, O_CLOEXEC) != 0) {
+  /* subscribe's "Event 'change' on sink" is translated otherwise */
+  CTUI_WM_SPAWN s = {.argv = (const char *const *)argv,
+                     .env = (const char *[]){"LC_ALL=C", NULL},
+                     .out = CTUI_WM_SPAWN_PIPE,
+                     .flags = CTUI_WM_SPAWN_TIED | CTUI_WM_SPAWN_PIDFD |
+                              CTUI_WM_SPAWN_NONBLOCK};
+  CTUI_WM_PROC p;
+  if (ctui_wm_spawn(&s, &p) != 0) {
     return -1;
   }
-  pid_t pid = fork();
-  if (pid < 0) {
-    close(p[0]);
-    close(p[1]);
-    return -1;
-  }
-  if (pid == 0) {
-    /* the supervisor blocks these for signalfd */
-    sigset_t none;
-    sigemptyset(&none);
-    sigprocmask(SIG_SETMASK, &none, NULL);
-    prctl(PR_SET_PDEATHSIG, SIGTERM);
-    int null = open("/dev/null", O_RDWR);
-    dup2(null, 0);
-    dup2(p[1], 1);
-    dup2(null, 2);
-    /* subscribe's "Event 'change' on sink" is translated otherwise */
-    setenv("LC_ALL", "C", 1);
-    execvp(argv[0], argv);
-    _exit(127);
-  }
-  close(p[1]);
-  /* not reaped yet: nothing between the fork and here waits */
-  int pidfd = (int)syscall(SYS_pidfd_open, pid, 0);
-  if (pidfd < 0) {
-    kill(pid, SIGKILL);
-    waitpid(pid, NULL, 0);
-    close(p[0]);
-    return -1;
-  }
-  fcntl(p[0], F_SETFL, fcntl(p[0], F_GETFL) | O_NONBLOCK);
-  *fd = p[0];
-  return pidfd;
+  *fd = p.out;
+  return p.pidfd;
 }
 
 /* reads what's there into b (NULL: throw it away); 1 once it's EOF */

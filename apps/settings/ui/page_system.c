@@ -144,25 +144,10 @@ int ctui_wm_settings_in_path(const char *name) {
 
 /* a GUI program, on its own (not our child once it runs) */
 int ctui_wm_settings_spawn_detached(const char *prog) {
-  pid_t pid = fork();
-  if (pid == 0) {
-    setsid();
-    if (fork() == 0) {
-      int fd = open("/dev/null", O_RDWR);
-      if (fd >= 0) {
-        dup2(fd, 0);
-        dup2(fd, 1);
-        dup2(fd, 2);
-      }
-      execlp(prog, prog, (char *)NULL);
-      _exit(127);
-    }
-    _exit(0);
-  }
-  if (pid > 0) {
-    waitpid(pid, NULL, 0);
-  }
-  return pid > 0 ? 0 : -1;
+  CTUI_WM_SPAWN s = {.argv = (const char *[]){prog, NULL},
+                     .flags = CTUI_WM_SPAWN_DETACH};
+  CTUI_WM_PROC p;
+  return ctui_wm_spawn(&s, &p);
 }
 
 /* the page's full tool: a terminal one here, else a GUI one */

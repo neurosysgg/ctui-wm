@@ -3,6 +3,7 @@
 
 #include "virt.h"
 
+#include "base/spawn.h"
 #include "ctui.h"
 
 #include <libvirt/virterror.h>
@@ -1084,98 +1085,84 @@ int ctui_wm_vms_do(virConnectPtr conn, const char *uuid, CTUI_WM_VMS_ACTION a,
   return rc < 0 ? -1 : 0;
 }
 
+typedef struct {
+  const char *uri, *uuid;
+  CTUI_WM_VMS_ACTION a;
+  const char *arg;
+} JOB_ARGS;
+
+/* the child: a connection of its own (the parent's socket is shared,
+ * never used here), the message out on stdout, _exit (ctui's atexit
+ * restores the terminal: the parent's business) */
+static int job_child(void *arg) {
+  const JOB_ARGS *ja = arg;
+  signal(SIGPIPE, SIG_IGN);
+  char err[512] = "";
+  virSetErrorFunc(NULL, quiet);
+  virConnectPtr c = virConnectOpen(ja->uri && ja->uri[0] ? ja->uri : NULL);
+  if (!c) {
+    const char *msg = virGetLastErrorMessage();
+    snprintf(err, sizeof err, "can't connect: %s", msg ? msg : "?");
+  } else {
+    ctui_wm_vms_do(c, ja->uuid, ja->a, ja->arg, err, sizeof err);
+    virConnectClose(c);
+  }
+  size_t len = strlen(err);
+  for (size_t off = 0; off < len;) {
+    ssize_t w = write(1, err + off, len - off);
+    if (w <= 0) {
+      break;
+    }
+    off += (size_t)w;
+  }
+  _exit(err[0] ? 1 : 0);
+}
+
 int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri, const char *uuid,
                           const char *name, CTUI_WM_VMS_ACTION a,
                           const char *arg, const char *snap) {
-  int p[2];
-  if (pipe2(p, O_CLOEXEC) < 0) {
+  JOB_ARGS args = {uri, uuid, a, arg};
+  /* stderr stays on /dev/null: libxml2's schema checks print, never over
+   * the UI */
+  CTUI_WM_SPAWN s = {.fn = job_child,
+                     .arg = &args,
+                     .out = CTUI_WM_SPAWN_PIPE,
+                     .flags = CTUI_WM_SPAWN_NONBLOCK};
+  CTUI_WM_PROC p;
+  if (ctui_wm_spawn(&s, &p) != 0) {
     return -1;
   }
-  fcntl(p[0], F_SETFL, O_NONBLOCK);
-  pid_t pid = fork();
-  if (pid < 0) {
-    close(p[0]);
-    close(p[1]);
-    return -1;
-  }
-  if (pid == 0) {
-    /* the child: a connection of its own (the parent's socket is shared,
-     * never used here), the message out, _exit (ctui's atexit restores
-     * the terminal: the parent's business) */
-    signal(SIGPIPE, SIG_IGN);
-    int null = open("/dev/null", O_WRONLY);
-    if (null >= 0) {
-      dup2(null, 2); /* libxml2's schema checks print: never over the UI */
-      close(null);
-    }
-    char err[512] = "";
-    virSetErrorFunc(NULL, quiet);
-    virConnectPtr c = virConnectOpen(uri && uri[0] ? uri : NULL);
-    if (!c) {
-      const char *msg = virGetLastErrorMessage();
-      snprintf(err, sizeof err, "can't connect: %s", msg ? msg : "?");
-    } else {
-      ctui_wm_vms_do(c, uuid, a, arg, err, sizeof err);
-      virConnectClose(c);
-    }
-    size_t len = strlen(err);
-    for (size_t off = 0; off < len;) {
-      ssize_t w = write(p[1], err + off, len - off);
-      if (w <= 0) {
-        break;
-      }
-      off += (size_t)w;
-    }
-    _exit(err[0] ? 1 : 0);
-  }
-  close(p[1]);
   memset(j, 0, sizeof *j);
-  j->pid = pid;
-  j->fd = p[0];
+  j->pid = p.pid;
+  j->fd = p.out;
   j->action = a;
   snprintf(j->name, sizeof j->name, "%s", name);
   snprintf(j->uuid, sizeof j->uuid, "%s", uuid);
   snprintf(j->snap, sizeof j->snap, "%s", snap ? snap : "");
   ctui_logf(E_INF, "[CTUI_WM:VIRT] %s %s: pid %d\n", ctui_wm_vms_action_name(a),
-            name, (int)pid);
+            name, (int)p.pid);
   return 0;
 }
 
 int ctui_wm_vms_job_run(CTUI_WM_VMS_JOB *j, char *const argv[],
                         const char *name, CTUI_WM_VMS_ACTION a) {
-  int p[2];
-  if (pipe2(p, O_CLOEXEC) < 0) {
+  /* stdin on /dev/null: it never asks, nothing to answer with */
+  CTUI_WM_SPAWN s = {.argv = (const char *const *)argv,
+                     .out = CTUI_WM_SPAWN_PIPE,
+                     .err = CTUI_WM_SPAWN_OUT,
+                     .flags = CTUI_WM_SPAWN_NONBLOCK};
+  CTUI_WM_PROC p;
+  if (ctui_wm_spawn(&s, &p) != 0) {
     return -1;
   }
-  fcntl(p[0], F_SETFL, O_NONBLOCK);
-  pid_t pid = fork();
-  if (pid < 0) {
-    close(p[0]);
-    close(p[1]);
-    return -1;
-  }
-  if (pid == 0) {
-    int null = open("/dev/null", O_RDONLY);
-    if (null >= 0) {
-      dup2(null, 0); /* it never asks: nothing to answer with */
-      close(null);
-    }
-    dup2(p[1], 1);
-    dup2(p[1], 2);
-    signal(SIGPIPE, SIG_DFL);
-    execvp(argv[0], argv);
-    dprintf(2, "ERROR can't run %s: %s\n", argv[0], strerror(errno));
-    _exit(127);
-  }
-  close(p[1]);
   memset(j, 0, sizeof *j);
-  j->pid = pid;
-  j->fd = p[0];
+  j->pid = p.pid;
+  j->fd = p.out;
   j->action = a;
   j->cmd = 1;
   snprintf(j->name, sizeof j->name, "%s", name);
   ctui_logf(E_INF, "[CTUI_WM:VIRT] %s %s: %s, pid %d\n",
-            ctui_wm_vms_action_name(a), name, argv[0], (int)pid);
+            ctui_wm_vms_action_name(a), name, argv[0], (int)p.pid);
   return 0;
 }
 

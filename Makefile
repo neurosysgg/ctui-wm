@@ -149,7 +149,7 @@ APPS = $(filter-out $(NO_APPS),$(notdir $(wildcard apps/*)))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
 APP_LIB = $(wildcard src/app/*.c) src/base/json.c src/base/jsonedit.c \
 	src/base/config.c src/base/hub.c src/base/hubconn.c src/base/kittyctl.c \
-	src/xdg/mime.c src/xdg/apps.c
+	src/base/spawn.c src/xdg/mime.c src/xdg/apps.c
 # ctui-files: the clipboard (copying and pasting files), the plugin loader
 # (archives: plugins/archive.so), zsh's completion for "Go to" (the
 # launcher's)

@@ -10,6 +10,7 @@
 #include "base/hub.h"
 #include "base/hubconn.h"
 #include "base/jsonedit.h"
+#include "base/spawn.h"
 #include "compositor/outman.h"
 #include "keys.h"
 #include "live.h"

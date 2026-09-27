@@ -1,6 +1,8 @@
 /* The command that shows a domain's screen (viewer.h). */
 #include "viewer.h"
 
+#include "base/spawn.h"
+
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -96,28 +98,8 @@ int ctui_wm_vms_viewer(const CTUI_WM_JSON *viewers, const char *name,
 }
 
 int ctui_wm_vms_spawn(const char *cmd) {
-  pid_t pid = fork();
-  if (pid < 0) {
-    return -1;
-  }
-  if (pid == 0) {
-    if (fork() != 0) {
-      _exit(0);
-    }
-    setsid();
-    int fd = open("/dev/null", O_RDWR);
-    if (fd >= 0) {
-      dup2(fd, 0);
-      dup2(fd, 1);
-      dup2(fd, 2);
-      if (fd > 2) {
-        close(fd);
-      }
-    }
-    execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
-    _exit(127);
-  }
-  while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {
-  }
-  return 0;
+  CTUI_WM_SPAWN s = {.argv = (const char *[]){"/bin/sh", "-c", cmd, NULL},
+                     .flags = CTUI_WM_SPAWN_DETACH};
+  CTUI_WM_PROC p;
+  return ctui_wm_spawn(&s, &p);
 }

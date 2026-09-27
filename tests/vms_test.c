@@ -18,6 +18,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include <errno.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -792,15 +793,11 @@ static void test_libvirt(void) {
     }
     CTUI_TEST_ASSERT(done && !j.err[0], "cmd: exit 0: nothing to say");
     char *const none[] = {"/nonexistent/virt-install", NULL};
-    ctui_wm_vms_job_run(&j, none, "x", CTUI_WM_VMS_INSTALL);
-    pfd.fd = j.fd;
-    done = 0;
-    for (int i = 0; i < 50 && !done; i++) {
-      poll(&pfd, 1, 100);
-      done = ctui_wm_vms_job_read(&j);
-    }
-    CTUI_TEST_ASSERT(done && strstr(j.err, "can't run"),
-                     "cmd: not installed: said (%s)", j.err);
+    errno = 0;
+    CTUI_TEST_ASSERT(ctui_wm_vms_job_run(&j, none, "x", CTUI_WM_VMS_INSTALL) ==
+                             -1 &&
+                         errno == ENOENT,
+                     "cmd: not installed: fails at once, with ENOENT");
   }
 
   /* making networks, pools and volumes (the test driver keeps them in
