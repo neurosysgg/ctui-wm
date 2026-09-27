@@ -172,8 +172,16 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   `.ctui-files-test` marker). Headless runs: point `XDG_DATA_HOME` at a
   scratch dir (the trash) and unset `WAYLAND_DISPLAY` (the clipboard),
   or give it a headless sway.
-- ctui itself: `make test` in `../ctui` (the checkout you change; 411 assertions across 20
-  suites as of 2026-09-26).
+- ctui itself: `make test` in `../ctui` (the checkout you change; 484 assertions across 22
+  suites as of 2026-09-28).
+- Against kitty itself (dev-time, the installed kitty; session 81):
+  `tools/check_kitty_rc.py [--live]` (remote-control payloads vs its
+  protocol_spec; live = a kitten panel in a headless sway),
+  `tools/check_kitty_watcher.py` (the watchers' kitty internals); in
+  ../ctui `tools/check_widths.py` (widths + grapheme clusters vs kitty's
+  own Screen) and `tools/check_kitty_protocol.py` (the graphics builder
+  vs kitty's parser). Run them after a width/cluster, builder, RC or
+  watcher change, and with every kitty update (PLAN.md "kitty fork").
 
 ## Shell gotchas (zsh, seen in practice)
 

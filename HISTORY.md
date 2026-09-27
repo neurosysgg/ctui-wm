@@ -1914,6 +1914,91 @@ Estimate: a session each.
 
 ## Session log
 
+Session 81 (2026-09-28): "kitty as the spec", the whole batch.
+- **Widths (ctui 61d5277)**: `ctui_utf8_cpwidth()` from a table
+  generated out of the Unicode 17.0.0 data with kitty's rules
+  (`core/utf8_props.h`, `tools/gen_utf8_props.py`, `--check` for
+  drift; UCD cached in ~/.cache/ctui/ucd-17.0.0/), no libc wcwidth or
+  setlocale. `tools/check_widths.py` (ctui): all 1,114,112 codepoints
+  agree with kitty 0.49.1's own wcwidth (NUL the one special case: 0 in
+  kitty's table, but its draw path skips it; ctui sends U+FFFD). The
+  flush sends noncharacters as U+FFFD too (kitty draws nothing).
+- **Grapheme clusters (ctui 285e3b8)**, the study the plan attached:
+  measured in kitty's own Screen (kitty +runpy, a Screen as kitty_tests
+  build one, no source tree needed), per-codepoint layout drifted on
+  flags (4 vs 2), 👍🏽 (4 vs 2: the modifier is itself wide), Hangul L+V
+  jamo, nonzero Prepend; ZWJ sequences and VS16 were only degraded (the
+  joiners dropped), decomposed accents lost. Now strings go through
+  `ctui_utf8_cluster()`: UAX #29 as kitty applies it, kitty's
+  draw_combining_char() width rules (VS16/VS15 on the codepoint before
+  them; SARA AM; a cell once wide stays "multicell"), a multi-codepoint
+  cluster interned and stored as `CTUI_CELL_CLUSTER | index` in the
+  existing uint32 ch (no struct growth, cells compare as before).
+  kitty quirks found and designed around: after a zero-width Control
+  (ZWSP) it doesn't pair regional indicators, so zero-width codepoints
+  UAX #29 doesn't join are dropped rather than glued on; a Prepend
+  before a control char would get kitty's U+FFFD joined, so it's
+  dropped. check_widths.py's cluster part: every GraphemeBreakTest.txt
+  sequence + 200k random mixes, kitty's cells == ctui's clusters. entry,
+  textview, wrap, and here art, ctui-git's text runs, the shot label, the
+  river title bar step by cluster (66cb1ba); ctui_test.h matches needles
+  by cluster (ctui 9054b9d). Found on the way: `ctui_app_init()` leaked
+  its compositor on the gfx hard-fail (ctui 28bfc3b).
+- **The graphics builder (ctui 7da80b8)**: `core/kitty.h`,
+  CTUI_KITTY_GFX (a field per key, named after it) + CTUI_KITTY_DND,
+  table-driven encoder (kitty's key order, zeros omitted: kitty's
+  default), `ctui_kitty_gfx_check()` naming kitty's refusal ("EINVAL:
+  Filename too long"), incl. kitty's 10/1024 spare bytes for raw data
+  (refusing any excess would be stricter than kitty). gfx.c's six
+  emitters on it; place_file's path limit now kitty's 2048.
+  `tools/check_kitty_protocol.py` (ctui): key tables vs
+  ../kitty/gen/apc_parsers.py (match), and 3000 random commands + every
+  refusal through kitty's parser agree. **kitty bug found**: "Image too
+  large" is never replied (the reply is keyed to currently_loading's
+  start_command, not recorded yet at that check: id 0) -- for the
+  upstream notes. DnD has no headless oracle (needs a window).
+- **Replies (ctui 03bb5bc)**: ctui's input parser had no APC branch, so
+  any kitty reply would have come in as Alt+_ and its text as keys; only
+  q=2 everywhere prevented it. Now APC is read to its ST and graphics
+  replies logged (refusals at E_WRN, repeats only as the count doubles);
+  commands go out with q=1. Verified live (kitty in a headless sway): a
+  place_file of a missing PNG -> "kitty refused a command:
+  i=7;EBADF:Failed to read image file", zero stray keys. ctui-wm's shot
+  plugin and ctui-files' OSC 72 on the builder too (bc371d8).
+- **RC payloads (d2ff34f)**: `ctui_wm_kitty_payload()` / `_send()`,
+  typed fields validated against `ctui_wm_kitty_rc_specs`, kitty's own
+  protocol_spec lines for the 39 fields of the 15 commands we send (+
+  "all", read by kitty's RemoteCommand base); every call site on it.
+  `tools/check_kitty_rc.py`: the lines vs the installed kitty's
+  protocol_spec (match); `--live`: a kitten panel in a headless sway,
+  `tools/kitty_rc_live` through a recording proxy -- every command ok,
+  every field sent (kitty doesn't type-check payloads itself, so this is
+  the only way a wrong field shows).
+- **Option validation (ff83ec0)**: measured first -- an unknown `-o`
+  name is ignored (one log line), a bad value keeps the panel up with
+  kitty's "errors in kitty.conf" window where the widget should be, a
+  bad CLI choice is fatal (ours come from validated config). kitty's
+  option types are ~240 Python parsers, so instead of the planned
+  generated table (approximate, a drift check to maintain): the options
+  go to the installed kitty's own parse_config() (`base/kittyconf.c`,
+  one `kitty +runpy`, ~50 ms), exact by construction. `ctui-wm check`
+  fails on them in kitty's words; start and reload log + post a note.
+- **Watcher check (5492f37)**: `tools/check_kitty_watcher.py`: both
+  watchers out of super_zones.c, compiled in kitty's Python; hooks vs
+  launch.py, data keys vs the call sites, every attribute (ast) must be
+  classified and present on its class, kitty imports, the
+  get_os_window_size() keys vs ../kitty/kitty/state.c. Mutations
+  (unknown hook, moved/unclassified attribute, wrong data key) caught.
+- **Checked**: ctui 484 assertions / 22 suites plain and ASan+UBSan
+  (+ a 300k-iteration cluster fuzz); ctui-wm 2278/0 plain and SAN, lint
+  0 new; headless bench (widgets, quick) runs, zone logs clean under q=1;
+  kitty_demo in a real kitty: probe + t=s frames, no refusals. ctui-mus
+  recheck: scratch build vs ../ctui warning-free, 14 suites / 308; the
+  pty_harness dumps (menu, toggle, search, ESC; a library of NFD,
+  flag, skin-tone, VS16, CJK names) identical but for the intended
+  fixes (accents and VS16 now sent). Not installed (make install +
+  reload; the zones pick up the new ctui on their re-exec).
+
 Session 80 (2026-09-27): ctui's paint-in-place kitty image; kitty
 profiled, its I/O thread's spin found and fixed locally.
 - **ctui d32e8fa** (pushed, bumped e0d16d7): `CTUI_GFX_KITTY_IMAGE`

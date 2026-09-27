@@ -6,13 +6,20 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-27, session 80)
+## State (2026-09-28, session 81)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 80 added ctui's paint-in-place kitty image
+tried them). Latest: session 81 did the whole "kitty as the spec" batch
+(HISTORY.md session 81): ctui's widths from kitty's rules plus grapheme
+clusters (every codepoint and 200k cluster mixes agree with kitty), a
+kitty command builder that names kitty's refusals (ctui `core/kitty.h`;
+q=1, replies logged instead of typed), typed remote-control payloads
+checked against kitty's protocol_spec (live too), the zones' "kitty"
+options checked by kitty's own parser, and a watcher check (committed,
+ctui pushed; not installed: `make install` + reload); session 80 added ctui's paint-in-place kitty image
 (`CTUI_GFX_KITTY_IMAGE`, ctui d32e8fa) and moved viz onto it (zone 0.75
 -> 0.17 %), then profiled kitty in `../kitty` and found its I/O thread
 spinning (a truncated poll timeout; fixed there locally: kitty 4.7 ->
@@ -38,131 +45,14 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**The user installs the kitty fork** (`contrib/kitty`, below: `gpg
---recv-keys 3CE1780F...` once, then `makepkg -sir`; the running kitties
-only pick it up when they restart: a relogin).
+**The user installs + reloads** (`make install`, then `systemctl --user
+reload ctui-wm`): the zones re-exec onto the new ctui (clusters, q=1).
+Worth a look after: `grep "kitty refused" ~/.local/state/ctui-wm/*/ctui.log`
+(state-dependent refusals kitty used to swallow under q=2), and `ctui-wm
+check` (now also asks kitty about every zone's "kitty" options).
 
-**Next sessions: kitty as the spec** (below; the user, session 80: "the
-last batch of work before the audio app", in fresh sessions), in this
-order: **character widths** first (visible bugs now), then the
-**kitty-safe command builder** together with typed **remote-control**
-payloads (same technique, one session), then **option validation**, and
-the **watcher check** with the next kitty fork update. Then
-**ctui-audio step b** (below), its lane images built on the builder from
-the start: `apps/audio/`.
-
-## Character widths from kitty's tables (first; ctui work)
-
-ctui's `ctui_utf8_cpwidth()` uses libc `wcwidth()` ("so it agrees with
-the terminal"); kitty doesn't: its own tables from the Unicode data
-(`../kitty/gen/wcwidth.py`). Measured session 80 (kitty 0.49.1's
-`fast_data_types.wcwidth` via `kitty +runpy` vs glibc, every codepoint;
-kitty's negatives: -2 ambiguous and -3 private use = 1 cell, -4
-unassigned):
-- glibc -1 (unprintable), kitty 2: **56,166** (newer CJK and emoji,
-  U+FA6E...)
-- glibc 1, kitty 2: 35 (U+261D, 26F9, 270C, 270D: emoji-presentation)
-- glibc 1, kitty 0: 500 (U+00AD soft hyphen, U+0600.. Arabic number
-  signs, format characters)
-- glibc 0, kitty 1: 231 (Hangul vowel jamo U+1161..)
-- 16 more (U+302A.. 0 vs 2, U+3248.. 2 vs ambiguous 1)
-Each mismatch shifts the rest of its row by a cell, in every ctui app;
-musl's tables are older still. Plan: a width table in ctui generated
-from the Unicode data with kitty's rules (a generator script, the table
-checked in, no libc wcwidth), a drift check against
-../kitty/gen/wcwidth.py's output, and an oracle test (every codepoint vs
-kitty's `wcwidth`, dev-time only). Grapheme clusters (kitty segments
-them, ctui drops zero-width marks: docs/core-api.md) belong to the same
-study: ZWJ emoji and combining sequences are where rows still drift
-after this.
-
-## Kitty-safe command builder (after the widths; ctui work)
-
-The user's idea (session 80): derive our escape builder from kitty's
-parser so what ctui sends is guaranteed to parse. Found in ../kitty:
-- **Syntax = one declarative table**: `gen/apc_parsers.py` generates the
-  graphics (APC G), DnD (OSC 72) and multicell (OSC 66) parsers from a
-  keymap: 30 one-char graphics keys, each `flag` (exactly one char of a
-  set: `a` in `tTqpdfac`, `d` in `aAiIcCfFnNpPqQrRxXyYzZ`, `t` in `dfts`,
-  `o` in `z`), `uint` (<= 10 digits, <= UINT32_MAX) or `int` (optional
-  leading `-`, int32 in practice); `key=value` joined by `,` (`:` for
-  DnD/multicell), `;` then the payload. Each chunk's base64 is decoded
-  on its own (non-final chunks: a multiple of 4 chars; ours are 4096).
-  One escape <= MAX_ESCAPE_CODE_LENGTH = 256 KiB (vt-parser.c).
-- **Semantics = graphics.c's errors**, two kinds. Preventable by
-  construction: id and number both set (EINVAL), zero width/height,
-  a side > MAX_IMAGE_DIMENSION 10000, f not 24/32/100, t=s name without
-  a leading `/`, a t=f/t=s name > 2048 bytes ("Filename too long"),
-  raw data size != w*h*bpp (ENODATA), > MAX_DATA_SZ 400 MB (EFBIG), a
-  virtual placement (U=1) with a parent, a parent that is itself.
-  Terminal state: a put/animation on an id kitty doesn't have (ENOENT),
-  missing/cyclic parents, cache full (ENOSPC), file permissions: only a
-  model of our own ids (sent, not deleted) or kitty's replies catch those.
-- **A bug it already shows**: `ctui_gfx_kitty_place_file()` allows paths
-  up to 4096 bytes (CTUI_KITTY_PATH_MAX); kitty refuses > 2048, silently
-  under q=2.
-
-The plan (about a session for 1-3, 4 on top):
-1. **The builder**: a typed command (a field per key), one encoder that
-   validates all of the above and returns kitty's own error name instead
-   of emitting; every kitty escape in ctui's gfx.c goes through it
-   (display t=d/t=s, CTUI_GFX_KITTY_IMAGE, place_file, delete) and
-   ctui-files' OSC 72.
-2. **Drift check**: a script reading the keymaps out of
-   ../kitty/gen/apc_parsers.py and diffing them against ours; a step in
-   the kitty fork's update routine (a protocol change shows as a diff).
-3. **Oracle test**: the builder's output (random valid commands, plus
-   each rejection) through kitty's own parser in a separate process
-   (kitty's Python Screen, as kitty_tests does, q=0 replies): every
-   accepted command answers OK, every rejection is one kitty makes too.
-4. **The replies**: q=1 (errors only) instead of q=2 and kitty's error
-   replies read like OSC input and logged -- the state-dependent kind.
-License: our table and code are written from the published protocol;
-kitty's GPL code only runs at development time (drift check, oracle),
-nothing of it enters ctui (MIT).
-
-**Remote control, in the same session** (ctui-wm, src/base/kittyctl.c):
-we speak ~16 RC commands with hand-written JSON (launch, ls,
-focus-window, focus-tab, close-window, close-tab, detach-window,
-resize-window, resize-os-window, set-user-vars, set-window-title,
-set-background-opacity, get-colors, action, panel settings via launch's
-os_panel, set-spacing). Every command declares its fields in
-`../kitty/kitty/rc/*.py` `protocol_spec` (`name[+]/type[.choices...]
-[=default]: doc`, e.g. launch's `type/choices.window.tab.os-window.
-os-panel...`, `location/choices.first.after.before.neighbor...`); kitty's
-Go `kitten @` client is generated from them (gen/go_code.py), so they're
-authoritative. Same three steps: typed payload builders for the commands
-we use, a drift check over their specs, an oracle test (payloads through
-kitty's own RC handling). The `version` we send stays [0,26,0].
-
-## Option validation (after the builder)
-
-A zone's `"kitty"` options reach `kitten panel` / `--os-panel` as flags
-and `-o` overrides; one bad value kills the kitty at start and the
-supervisor can only say "died 5 times ... fix the config". kitty declares
-both: `kitty/simple_cli_definitions.py` (57 CLI options with choices,
-e.g. `--edge` in top,bottom,left,right,background,center,center-sized,
-none) and `kitty/options/definition.py` (239 kitty.conf options, types
-and choices). A table derived from them (generated, checked in, drift
-check) lets `ctui-wm check` and the reload name the bad option.
-
-## Watcher check (with the next kitty fork update)
-
-The watcher.py super_zones.c writes into our kitties uses kitty
-internals, no public API: `boss.listening_on`, `tab.tab_manager_ref`,
-`tab.active_window`, `tab.set_active_window`, `tab.os_window_id`,
-`tm.tabs`, `tm.active_tab`, `w.geometry`, `w.child.pid`,
-`window.user_vars`, `window.tabref`, `kitty.fast_data_types.
-get_os_window_size`/`shm_unlink`, `kitty.constants.cache_dir`, and the
-hooks on_focus_change/on_close/on_set_user_var/on_tab_bar_dirty. Nothing
-to derive a builder from; instead a check that loads the watcher into
-the new kitty (`kitty +runpy`) and confirms every name still exists
-(classes, attributes, the hook names window.py calls), run as a step of
-the fork's update routine (PLAN "kitty fork").
-
-Smaller, if ever needed: the keyboard protocol's key codes
-(gen/key_constants.py) vs ctui's input parser; the fields we read from
-`ls` (no schema, only Window/Tab's as_dict).
+**Next session: ctui-audio step b** (below), its lane images built on
+ctui's `core/kitty.h` builder from the start: `apps/audio/`.
 
 ## kitty fork (session 80)
 
@@ -178,6 +68,13 @@ warning comes exactly when it matters. On that warning: the new
 version's changelog has the fix -> `pacman -R kitty-fork-watch`, done;
 it doesn't -> rebase the patch onto the new tag in ../kitty, export it
 (`git format-patch -1`), bump pkgver, `updpkgsums`, `makepkg -sir`.
+Either way, with the new kitty installed (and ../kitty on its tag), the
+"kitty as the spec" checks (session 81), each exit 1 on a difference:
+in ../ctui `tools/gen_utf8_props.py --check` (after bumping its
+UNICODE_VERSION to the one kitty's char-props-data.h names),
+`tools/check_widths.py`, `tools/check_kitty_protocol.py`; here
+`tools/check_kitty_rc.py --live`, `tools/check_kitty_watcher.py`, and
+`ctui-wm check` on the live config.
 
 **Report upstream** (the user's account, their call when; nothing sent
 yet). Still unfixed on master (4136c93c3, 2026-09-27). Draft, as an
@@ -198,6 +95,18 @@ issue or a PR with the patch:
 > samples in the poll syscall, 12 % in clock_gettime. (Rounding up
 > delays that wakeup by < 1 ms at most; `ppoll()` with the exact
 > timespec, as glfw's backend_utils.c does, would avoid even that.)
+
+Two smaller kitty bugs found in session 81 (0.49.1, worth a line each
+in the same report or their own):
+- graphics.c: a transmission refused as "Image too large" (a side past
+  10000) never gets its error reply -- handle_add_command() fails before
+  initialize_load_data() records start_command, and the reply is keyed
+  to that (id 0), so finish_command_response() sends nothing.
+- Grapheme segmentation: after a zero-width Control-class character
+  (U+200B, U+00AD) two regional indicators don't pair (the Control
+  branch doesn't turn the RI into Private_Expecting_RI), so a flag after
+  a ZWSP is drawn as two cells of one letter each; UAX #29 GB12/13 pair
+  them.
 
 ## ctui-audio (planned session 79)
 
@@ -472,6 +381,10 @@ default sink).
   super's SUPER) would be the next step if they keep growing.
 
 ## Deferred and ideas (not scheduled; each its own decision)
+
+- kitty as the spec, smaller, if ever needed: the keyboard protocol's
+  key codes (gen/key_constants.py) vs ctui's input parser; the fields we
+  read from `ls` (no schema, only Window/Tab's as_dict).
 
 - notes/HOST.md stage 5 (deferred, session 66): bare metal with the GPU on
   vfio-pci, the kiosk tier, a `vms` widget; the widget kitty trim
