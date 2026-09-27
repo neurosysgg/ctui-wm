@@ -46,6 +46,8 @@ typedef struct {
     int col0, col1; /* [col0, col1) */
     int tab_id;     /* 0 = the "+" button or a group */
     int group;      /* a group's header: its id */
+    int window;     /* a pane's entry: its window id */
+    int panes;      /* a split tab's header */
   } hits[64];
   int hit_count;
 } CTUI_WM_TABSTRIP;

@@ -66,6 +66,17 @@ the `+` stay visible. With `rows` above 1 the tabs wrap onto the next
 line instead, and if they need more lines than there are, the strip
 shows the lines up to the active tab's.
 
+A tab split into panes shows like a group of its own: a header with the
+tab's number and its layout's name (**Arrange as** sets it: `Halves`,
+`Stack`, `Two thirds`, `Quarters`; a tab split by hand is `Split`), one
+entry per pane (its title), then a `┊`. The pane with the focus is the
+highlighted one. The header folds the tab down to itself, like a group:
+
+```
+ ▾ 1 Halves  zsh  btop ┊ 2 nvim  +
+ ▸ 1 Halves (2)  2 nvim  +               folded
+```
+
 Mouse on the strip:
 
 | action | does |
@@ -73,6 +84,10 @@ Mouse on the strip:
 | left click on a tab | switch to it (focus goes to its last active window) |
 | middle click on a tab | close the tab and everything in it |
 | right click on a tab | switch to it and open the [tab menu](#the-tab-menu) |
+| left click on a pane | switch to its tab and put the focus on the pane |
+| middle click on a pane | close the pane (the tab stays while it has others) |
+| right click on a pane | focus it and open the [tab menu](#the-tab-menu) (**Arrange as** starts from that pane) |
+| left click on a split tab's header | switch to the tab; on the tab already, fold / unfold its panes |
 | left click on a group's `▾`/`▸` header | fold / unfold the [group](#tab-groups) |
 | right click on a group's header | its menu: Fold/Unfold, Rename..., Move left / right, Ungroup (keep the tabs), Close its tabs |
 | left click on ` + ` | new tab |

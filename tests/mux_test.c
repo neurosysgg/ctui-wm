@@ -1,6 +1,9 @@
 /* The multiplexer model (mux.c) built from a trimmed real `ls` capture,
  * and the tab strip rendering it -- everything short of talking to a live
  * kitty, which the zone's live test on DP-1 covers (see CLAUDE.md). */
+/* strdup is POSIX, not C11 */
+#define _DEFAULT_SOURCE
+
 #include "mux.h"
 #include "widgets/tabstrip.h"
 
@@ -38,6 +41,85 @@ static const char LS[] =
     "   {\"id\": 8, \"is_active\": true, \"is_focused\": true, \"lines\": 61,"
     "    \"title\": \"~/Projects\", \"cwd\": \"/home/u/Projects\","
     "    \"user_vars\": {}}]}]}]";
+
+static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->w = comp->cols;
+  self->h = comp->rows;
+}
+
+/* a tab split into panes: a header, an entry per pane, a mark; folded, the
+ * header alone (the mux itself is the fixture's, left as it was) */
+static void test_panes(CTUI_WM_MUX *mux) {
+  char err[256];
+  CTUI_WM_JSON *vars = ctui_wm_json_parse(
+      "[{\"tabs\": [{\"id\": 1, \"is_active\": true, \"windows\": ["
+      " {\"id\": 1, \"title\": \"s\", \"user_vars\": {\"ctui_wm\": "
+      "\"strip\", \"ctui_wm_panes\": \"1,quad\"}},"
+      " {\"id\": 2, \"title\": \"a\"}, {\"id\": 3, \"title\": \"b\"}]}]}]",
+      err, sizeof err);
+  CTUI_WM_MUX m2;
+  ctui_wm_mux_from_ls(&m2, vars);
+  CTUI_TEST_ASSERT(m2.tab_count == 1 && m2.tabs[0].panes_folded &&
+                       strcmp(m2.tabs[0].panes_layout, "quad") == 0,
+                   "the panes var: folded and the layout");
+  ctui_wm_mux_free(&m2);
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_mux_layout_label("55/27.5"),
+                          "Two thirds") == 0 &&
+                       strcmp(ctui_wm_mux_layout_label(""), "Split") == 0,
+                   "layout labels, \"Split\" for a tab split by hand");
+
+  CTUI_WM_MUX_TAB *t1 = &mux->tabs[0];
+  CTUI_SCREEN *screen = ctui_screen_create(1, 60);
+  CTUI_WM_TABSTRIP ts = ctui_wm_tabstrip_make();
+  ts.in_kitty = 1;
+  ts.mux = *mux;
+  CTUI_WIDGET strip =
+      ctui_widget_make(0, 0, 0, 0, &ts, ctui_wm_tabstrip_render, fill_layout);
+  CTUI_WIDGET *widgets[] = {&strip};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, 1, 60);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(
+                       screen, 0,
+                       " \xe2\x96\xbe 1 Split  vim notes  htop \xe2\x94\x8a"
+                       " 2 ~/Projects  + "),
+                   "a split tab: header, its panes, a mark");
+  int pane = -1, header = -1;
+  for (int i = 0; i < ts.hit_count; i++) {
+    pane = ts.hits[i].window == 5 ? i : pane;
+    header = ts.hits[i].panes ? i : header;
+  }
+  CTUI_TEST_ASSERT(pane >= 0 && ts.hits[pane].tab_id == 1 && header == 0 &&
+                       ts.hits[header].tab_id == 1,
+                   "panes and the header click as the tab's");
+
+  /* on screen: the tab's last pane is the highlighted one */
+  t1->is_active = 1;
+  mux->tabs[1].is_active = 0;
+  ts.mux = *mux;
+  ctui_app_render(&app, screen);
+  int col = ts.hits[pane].col0 + 1;
+  CTUI_TEST_ASSERT(screen->cells[col].bg == CTUI_COLOR_CYAN &&
+                       screen->cells[ts.hits[pane - 1].col0 + 1].bg ==
+                           CTUI_COLOR_DEFAULT,
+                   "the active tab's focused pane is highlighted");
+
+  t1->panes_folded = 1;
+  free(t1->panes_layout);
+  t1->panes_layout = strdup("halves");
+  ts.mux = *mux;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(
+                       screen, 0,
+                       " \xe2\x96\xb8 1 Halves (2)  2 ~/Projects  + ") &&
+                       screen->cells[1].bg == CTUI_COLOR_CYAN,
+                   "folded: the header alone, highlighted while on screen");
+  t1->panes_folded = 0;
+  t1->is_active = 0;
+  mux->tabs[1].is_active = 1;
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+}
 
 /* Arrange as...: which cell each window goes next to, and which way */
 static void test_arrange_plan(void) {
@@ -326,10 +408,6 @@ static void test_groups(void) {
   ctui_wm_mux_free(&ts.mux);
 }
 
-static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  self->w = comp->cols;
-  self->h = comp->rows;
-}
 
 int main(void) {
   ctui_log_init(E_ALL);
@@ -372,6 +450,12 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_mux_repairer(&mux) == 7,
                    "its strip gone: the next one does");
   t1->strip = 1;
+  CTUI_TEST_ASSERT(t1->panes == 2 && t2->panes == 1 && !t1->panes_folded &&
+                       t1->panes_layout && !t1->panes_layout[0],
+                   "panes counted, no header state without the var");
+  test_panes(&mux);
+  /* the tests below are about tabs: tab 1 as one of them */
+  t1->panes = 1;
 
   /* the strip, rendered from that model */
   int rows = 1, cols = 40;

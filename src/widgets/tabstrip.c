@@ -59,31 +59,39 @@ static size_t clamp_bytes(const char *s, size_t n, size_t max) {
   return n;
 }
 
+/* title cut to CTUI_WM_TABSTRIP_TITLE_COLS columns (… where cut) */
+static void short_title(const char *t, char *title, size_t cap) {
+  size_t n = ctui_utf8_prefix(t, CTUI_WM_TABSTRIP_TITLE_COLS, NULL);
+  if (t[n]) {
+    n = ctui_utf8_prefix(t, CTUI_WM_TABSTRIP_TITLE_COLS - 1, NULL);
+    n = clamp_bytes(t, n, cap - 4);
+    memcpy(title, t, n);
+    memcpy(title + n, "\xe2\x80\xa6", 4); /* … */
+  } else {
+    n = clamp_bytes(t, n, cap - 1);
+    memcpy(title, t, n);
+    title[n] = '\0';
+  }
+}
+
 static int label_for(const CTUI_WM_MUX_TAB *t, int index, char *out,
                      size_t cap) {
   char title[CTUI_WM_TABSTRIP_TITLE_COLS * 4 + 1];
-  size_t n = ctui_utf8_prefix(t->title, CTUI_WM_TABSTRIP_TITLE_COLS, NULL);
-  if (t->title[n]) {
-    n = ctui_utf8_prefix(t->title, CTUI_WM_TABSTRIP_TITLE_COLS - 1, NULL);
-    n = clamp_bytes(t->title, n, sizeof title - 4);
-    memcpy(title, t->title, n);
-    memcpy(title + n, "\xe2\x80\xa6", 4); /* … */
-  } else {
-    n = clamp_bytes(t->title, n, sizeof title - 1);
-    memcpy(title, t->title, n);
-    title[n] = '\0';
-  }
+  short_title(t->title, title, sizeof title);
   snprintf(out, cap, " %d %s ", index + 1, title);
   return ctui_utf8_width(out);
 }
 
 /* what the strip shows, in order: tabs, group headers (" ▾ name " or,
- * folded, " ▸ name (n) "), a "┊" where a group ends, then the "+" */
-enum { ITEM_TAB, ITEM_GROUP, ITEM_END, ITEM_PLUS };
+ * folded, " ▸ name (n) "), a "┊" where a group ends, then the "+". A tab
+ * split into panes is a header of its own (" ▾ N Halves ", folded
+ * " ▸ N Halves (n) ") and, unfolded, an entry per pane, then a "┊" */
+enum { ITEM_TAB, ITEM_GROUP, ITEM_END, ITEM_PLUS, ITEM_PANES, ITEM_PANE };
 
 typedef struct {
   int kind;
-  int tab;   /* ITEM_TAB: index in mux.tabs */
+  int tab;   /* ITEM_TAB, ITEM_PANES, ITEM_PANE: index in mux.tabs */
+  int pane;  /* ITEM_PANE: index in the tab's windows */
   int group; /* ITEM_GROUP: the group's id */
   const CTUI_WM_MUX_GROUP *g;
   int count; /* ITEM_GROUP: tabs in it */
@@ -112,11 +120,31 @@ static int group_label(const ITEM *it, char *out, size_t cap) {
   return ctui_utf8_width(out);
 }
 
+static int panes_label(const CTUI_WM_MUX_TAB *t, int index, char *out,
+                       size_t cap) {
+  const char *name = ctui_wm_mux_layout_label(t->panes_layout);
+  if (t->panes_folded) {
+    snprintf(out, cap, " \xe2\x96\xb8 %d %s (%d) ", index + 1, name,
+             t->panes); /* ▸ */
+  } else {
+    snprintf(out, cap, " \xe2\x96\xbe %d %s ", index + 1, name); /* ▾ */
+  }
+  return ctui_utf8_width(out);
+}
+
 static int item_label(const CTUI_WM_TABSTRIP *ts, const ITEM *it, char *out,
                       size_t cap) {
+  char title[CTUI_WM_TABSTRIP_TITLE_COLS * 4 + 1];
   switch (it->kind) {
   case ITEM_TAB:
     return label_for(&ts->mux.tabs[it->tab], it->tab, out, cap);
+  case ITEM_PANES:
+    return panes_label(&ts->mux.tabs[it->tab], it->tab, out, cap);
+  case ITEM_PANE:
+    short_title(ts->mux.tabs[it->tab].windows[it->pane].title, title,
+                sizeof title);
+    snprintf(out, cap, " %s ", title);
+    return ctui_utf8_width(out);
   case ITEM_GROUP:
     return group_label(it, out, cap);
   case ITEM_END:
@@ -199,7 +227,23 @@ static ITEM *build_items(const CTUI_WM_TABSTRIP *ts, int *count, int *active) {
       if (t->is_active) {
         *active = n;
       }
-      PUSH_ITEM(.kind = ITEM_TAB, .tab = i);
+      if (t->panes < 2) {
+        PUSH_ITEM(.kind = ITEM_TAB, .tab = i);
+        continue;
+      }
+      PUSH_ITEM(.kind = ITEM_PANES, .tab = i);
+      for (int j = 0; !t->panes_folded && j < t->window_count; j++) {
+        if (t->windows[j].is_strip) {
+          continue;
+        }
+        if (t->is_active && t->windows[j].id == t->last) {
+          *active = n;
+        }
+        PUSH_ITEM(.kind = ITEM_PANE, .tab = i, .pane = j);
+      }
+      if (!t->panes_folded) {
+        PUSH_ITEM(.kind = ITEM_END);
+      }
     }
   }
   PUSH_ITEM(.kind = ITEM_PLUS);
@@ -270,9 +314,20 @@ void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
     item_label(ts, it, label, sizeof label);
     unsigned char fg = ts->fg, bg = ts->bg;
-    if (it->kind == ITEM_TAB && ts->mux.tabs[it->tab].is_active) {
+    const CTUI_WM_MUX_TAB *t = it->kind == ITEM_TAB || it->kind == ITEM_PANES ||
+                                       it->kind == ITEM_PANE
+                                   ? &ts->mux.tabs[it->tab]
+                                   : NULL;
+    /* the tab on screen: its entry, its focused pane or its folded
+     * header */
+    int on = t && t->is_active &&
+             (it->kind == ITEM_TAB ||
+              (it->kind == ITEM_PANE && t->windows[it->pane].id == t->last) ||
+              (it->kind == ITEM_PANES && t->panes_folded));
+    if (on) {
       fg = ts->active_fg, bg = ts->active_bg;
-    } else if (it->kind == ITEM_GROUP || it->kind == ITEM_END) {
+    } else if (it->kind == ITEM_GROUP || it->kind == ITEM_END ||
+               it->kind == ITEM_PANES) {
       fg = ts->active_bg; /* groups in the accent colour */
     }
     ctui_widget_puts(self, comp, row, cols[i], label, fg, bg);
@@ -281,9 +336,11 @@ void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       ts->hits[ts->hit_count].row = row;
       ts->hits[ts->hit_count].col0 = cols[i];
       ts->hits[ts->hit_count].col1 = cols[i] + it->width;
-      ts->hits[ts->hit_count].tab_id =
-          it->kind == ITEM_TAB ? ts->mux.tabs[it->tab].id : 0;
+      ts->hits[ts->hit_count].tab_id = t ? t->id : 0;
       ts->hits[ts->hit_count].group = it->kind == ITEM_GROUP ? it->group : 0;
+      ts->hits[ts->hit_count].window =
+          it->kind == ITEM_PANE ? t->windows[it->pane].id : 0;
+      ts->hits[ts->hit_count].panes = it->kind == ITEM_PANES;
       ts->hit_count++;
     }
   }
@@ -442,6 +499,10 @@ int ctui_wm_tabstrip_refresh(CTUI_WIDGET *self) {
     }
   }
   ts->had_windows = 1;
+  if (tab->panes < 2 && (tab->panes_layout[0] || tab->panes_folded)) {
+    /* back to one pane: a later split starts with a plain header */
+    ctui_wm_mux_set_panes(&ts->kitty, tab, "", 0);
+  }
   fit_height(ts);
   repair_tabs(ts);
 
@@ -564,7 +625,25 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       continue;
     }
     int id = ts->hits[i].tab_id, group = ts->hits[i].group;
-    if (group) {
+    int window = ts->hits[i].window;
+    int is_active = active && active->id == id;
+    if (ts->hits[i].panes && m->button == 0) {
+      /* a split tab's header: to the tab, and on it, fold/unfold */
+      if (!is_active) {
+        ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, id);
+      } else if (ctui_wm_mux_set_panes(&ts->kitty, active, NULL, -1) == 0) {
+        /* an older kitty watcher doesn't nudge us for the var */
+        return ctui_wm_tabstrip_refresh(self);
+      }
+    } else if (window && m->button == 0) {
+      ctui_wm_kitty_match(&ts->kitty, "focus-window", "id", window, 0);
+    } else if (window && m->button == 1) {
+      ctui_wm_kitty_match(&ts->kitty, "close-window", "id", window, 0);
+    } else if (window && m->button == 2) {
+      /* the menu's Arrange as starts from the pane clicked */
+      ctui_wm_kitty_match(&ts->kitty, "focus-window", "id", window, 0);
+      tab_menu(ts, self, id, 0, m->row - self->y, ts->hits[i].col0);
+    } else if (group) {
       if (m->button == 0) {
         ctui_wm_mux_fold(&ts->kitty, &ts->mux, group, -1);
       } else if (m->button == 2) {
