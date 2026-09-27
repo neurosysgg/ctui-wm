@@ -2,7 +2,7 @@
  * bus, the KWin backend's command queue (kwin.c), the generated script, and the window list widget
  * (widgets/winlist.c) filtering, rendering and hit-testing its JSON. The
  * bus side and the script itself run against the live KWin (see
- * PLAN.md). */
+ * HISTORY.md). */
 #include "compositor/kwin.h"
 #include "compositor/windows.h"
 #include "widgets/winlist.h"

@@ -202,7 +202,7 @@ it true:
 - A new `docs/hypervisor.md` (linked from `docs/index.md`) once the
   break-glass console is something to set up: the host config, the
   autologin, the `vms` widget, the console route. Not before.
-- `PLAN.md`: the phase row and the handoff, as usual.
+- `PLAN.md` / `HISTORY.md`: the open items and the session log, as usual.
 
 ## Results
 
@@ -312,7 +312,7 @@ Ranked by what the numbers say:
    or widget zones as windows inside the terminal zone's kitty. The
    first also removes the second `kitten __atexit__` (21 MB).
 2. **The rootfs: 113 MB** (Arch -> Alpine), for free once ctui-wm
-   builds on musl (done this session, `src/libc.h`).
+   builds on musl (done this session, `src/base/libc.h`).
 3. **kitty's own ~105 MB of anonymous memory per instance** on
    llvmpipe: looked at in session 52 (below, "kitty tuning"): nothing
    to win there.
@@ -348,7 +348,7 @@ has: Mesa doesn't leak.
 ### Found along the way
 
 - **ctui-wm didn't build on musl**: `sigabbrev_np`, `malloc_trim` and
-  `close_range` are glibc-only. Fixed in `src/libc.h` (glibc keeps the
+  `close_range` are glibc-only. Fixed in `src/base/libc.h` (glibc keeps the
   real calls; `close_range` goes through `syscall()` on both).
 - **Alpine's kitty is missing run-time dependencies**:
   `wayland-libs-cursor` and `wayland-libs-egl` (GLFW dlopens them); every

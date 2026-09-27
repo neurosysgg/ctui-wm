@@ -2,7 +2,7 @@
 """A fake bluez (bluetoothd) for testing ctui-wm's bluetooth widget.
 
 Owns org.bluez on $DBUS_SESSION_BUS_ADDRESS (use a `dbus-run-session` bus
-and CTUI_WM_SYSTEM_BUS=session -- see PLAN.md) with an ObjectManager at
+and CTUI_WM_SYSTEM_BUS=session -- see HISTORY.md) with an ObjectManager at
 "/", one adapter (hci0) and three paired devices: headphones (connected,
 battery 80 %), a phone and a mouse. Prints every call it gets and acts
 like bluez, signalling with PropertiesChanged/InterfacesAdded/Removed:

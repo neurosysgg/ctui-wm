@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <sys/types.h>
 
-/* The launcher's Tier 2 (PLAN.md "Phase 6 launcher"): zsh's own completion
+/* The launcher's Tier 2 (HISTORY.md "Phase 6 launcher"): zsh's own completion
  * for a command line, from a headless zsh on a pty. Its rc (written into
  * a dir of ours, zsh runs with ZDOTDIR there and no global rcs) runs
  * compinit and replaces compadd with a function that prints the matches

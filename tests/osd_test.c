@@ -1,7 +1,7 @@
 /* The OSD state (osd.c) driven through ctui_wm_osd_call() as the DBus
  * layer would, its JSON, and the popup widget (widgets/osdview.c)
  * rendering it. The bus side (the name dance around plasmashell's unit)
- * is covered live -- see PLAN.md. */
+ * is covered live -- see HISTORY.md. */
 #include "services/osd.h"
 #include "widgets/osdview.h"
 

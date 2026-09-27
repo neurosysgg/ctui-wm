@@ -2,7 +2,7 @@
  * dedup, the size cap, picking/removing entries, its JSON and the save
  * file; wlclip.c's choice of MIME type; and the clipboard widget
  * (widgets/clipview.c) as a list and as the Meta+V popup. The Wayland
- * side runs live against a headless KWin (see PLAN.md). */
+ * side runs live against a headless KWin (see HISTORY.md). */
 /* strdup/mkdtemp are POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 

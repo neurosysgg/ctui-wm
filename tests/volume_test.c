@@ -2,7 +2,7 @@
  * from a real PipeWire 1.6 session), changes and their queue, the
  * subscribe filter, its JSON; and the volume widget (widgets/volview.c)
  * rendering both layouts and turning mouse actions into commands. The
- * pactl side runs live (see PLAN.md). */
+ * pactl side runs live (see HISTORY.md). */
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 

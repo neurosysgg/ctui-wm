@@ -1,7 +1,7 @@
 /* The launcher's Tier 2: zsh's captured matches as candidates (from
  * canned rows), then a real zsh on a pty against a scratch $HOME (skipped
  * without zsh). The popup's side (async answers, the grace period) is
- * checked live, see PLAN.md "Phase 6 launcher". */
+ * checked live, see HISTORY.md "Phase 6 launcher". */
 /* mkdtemp/setenv are POSIX, not C11 */
 #define _DEFAULT_SOURCE
 

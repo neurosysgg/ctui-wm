@@ -1,0 +1,5666 @@
+# ctui-wm — history
+
+Everything done so far, moved out of `PLAN.md` (which keeps only what's
+open and what's next). Newest detail is in the session log; the phase
+sections hold each phase's plan and what came of it, the feature notes
+the facts gathered per feature (kept so nobody re-derives them).
+
+Contents: phase status; the original goal, recon findings and
+architecture as designed (2026-09-23); the decisions log; what changed
+vs. `DESIGN.md`; the phases (0-12, ctui-git); the session log (newest
+first); feature notes (per phase: what exists, facts gathered,
+measurements).
+
+## Phase status
+
+| Phase | State |
+|---|---|
+| 0 spikes | S1 done (zone surfaces work, see below). S2 done (what survives without plasmashell, see below). S3 folds into phase 3. S4 is answered by the supervisor: a dead zone's whole panel is respawned with backoff |
+| 1 ctui prerequisites | **done**, pushed to ctui `main` (`daefa6c..d34e7b0`): UTF-8 cells, fd watches + timer-deadline wakeups, `quit_on_esc`/`ctui_app_quit()`, SGR mouse, weighted splits, handler/timer/watch unregistration. Also promoted `CTUI_CLOCK` |
+| 2 skeleton | **done**: JSONC config, supervisor (spawn/restart/SIGHUP reload), zone processes, systemd unit. Verified live on DP-1 |
+| 3 multiplexer | **core done** (2026-09-23): `kittyctl` rc client, per-tab ctui tab strips, sub-layout presets, keybinds via `ctui-wm ctl`, selective reload. Verified live on DP-1. Polish items in Handoff below |
+| 4 DBus core | **notifications done** (2026-09-23, session 4): sd-bus glue, `org.freedesktop.Notifications` server, popups as os-panels, history widget, supervisor hub socket. Verified live (private bus, then the real bus with plasmashell stopped). **Tray host done** (session 5): SNI host + fallback watcher + `tray` widget, verified on a private bus and against kded6 on the real bus. **OSD done** (session 5): `org.kde.osdService` popup, verified on a private bus and in a live plasmashell stop/start hand-over with the user. **Tray menus done** (session 6): dbusmenu client + `ctui-wm menu` popup, verified on a private bus and on the real bus (Steam, firewall-applet, Mullvad, plasmashell's mic) with the user. Phase-end bench: see Handoff |
+| 5 widget parity | **started** (session 7, 2026-09-23): KWin bridge (`src/compositor/kwin.c`, script + long poll), the `windowlist` widget and the `tasks` dock row, MPRIS `media`; `volume` (session 8, pactl), `weather` (session 9, open-meteo via curl), `network` (session 10, NetworkManager on the system bus), `battery` (session 10, UPower + power profiles), `bluetooth` (session 10, bluez), icons for the tray, window list and tasks (session 10, kitty Unicode placeholders); all verified live on DP-1 with the user clicking. `clipboard` (session 11, ext-data-control-v1 + a Meta+V popup), verified on a headless KWin and live with the user. `devices` (session 12, UDisks2), verified live with a USB stick; its plug-in popups (session 13). `art` (session 14, pictures and text art instead of a wallpaper), verified live. **Done**; phase-end bench in "Resource usage" |
+| 6 launcher + completion | **started** (session 15, 2026-09-24): the launcher with Tier 1 completion (desktop entries, `$PATH`, history, paths), a Meta popup, shift+Enter into a terminal-zone tab, ctrl+Enter placing the window into the zone, pinned apps in the tasks row; verified live on DP-1 with the user. Tier 2 (session 16): arguments completed by a headless zsh (`src/launcher/zcomp.c`), verified by tests and live on DP-1; then app icons in the popup, cursor editing and failed-launch notes (`ctui-wm run`), verified live. **Done**; phase-end bench in "Resource usage" |
+| 7 cutover | **done** (session 20, 2026-09-24): plasmashell masked, `ctui-wm.service` enabled, verified live with the user (Meta/Alt+F1/Meta+V via plasmashell's own shortcuts, OSD, a real logout/login, rollback and back). Plus the manual (`docs/`, `ctui-wm docs`), launched apps in their own scopes, and a per-screen `backdrop`. See "Phase 7 cutover: what exists" |
+| 8 de-KDE | **done** (sessions 22-30, 2026-09-24/25): in-place upgrades (re-exec keeping every zone), outputs over Wayland + hotplug, own icon lookup, logind sleep block, automount, OSD triggers; agents (NM secrets, bluez pairing, polkit) behind a shared prompt popup; the window list's kwin|wlr backend seam + sway placement; idle handling, session startup, portal/theming notes; `make BUS=basu`; the smaller swaps (`ctui-wm open`, brightness without powerdevil, notes over DBus); **a lock screen of our own** (`ctui-wm lock`, ext-session-lock, PAM) as the first **plugin**. Phase bench headless (`memprobe bench --headless`): no regression. See "Phase 8: wrap-up" |
+| 9 plugins + what's left of KDE | **started** (session 30, 2026-09-25): three independent steps, see "Phase 9". Step 2 **done**: the KDE survey round 2, `ctui-wm-session trim` applied live (~570 MB of do-nothing KDE off), the test-bus leak fixed (`tools/private-bus`). Step 3 **done** (session 31): the own-GUI-stack study, `STACK.md` (recommends a river 0.4 session test, then ctui-wm as a river window manager; plus a TUI file manager). Step 1 **built** (session 32): the audio visualizer plugin (`plugins/viz.so`, `"widget": "viz"`) and the plugins' widget slot, c-µdsp vendored (`c-udsp/`) with ballistics added there; verified against the real PipeWire (text tiers headless, kitty panels on DP-1), looked at and approved by the user, installed live in their top bars. **Phase 9 is done.** See "Phase 9 step 1: the visualizer (session 32)" |
+| 10 river WM | **started** (session 33, 2026-09-25): ctui-wm as river 0.4's window manager, the STACK.md path's stage 1 pulled forward (the user: "give river a shot"). Prototype built: `plugins/river.so` (`ctui-wm wm`: placement into the `"windows": true` zone or the free area, float/fullscreen/minimize, focus, keys from `"wm"`), the supervisor's `"river"` window-list backend (starts the WM before the zones, restarts it, keeps it over a re-exec), `tools/wlshot`. Verified headless (river nested in a headless sway) and nested on DP-1 with the user's layout. (Prototype then; since session 34 river is the real session, since session 44 logged into through greetd + tuigreet.) See "Phase 10: ctui-wm as river's window manager (session 33)". Session 34: stage 0 (a real river login) + the zone layout editor; session 35: title-bar frames, window memory across WM restarts, 4K scale 1.5 (see "Session 35: river findings, frames"); session 37: the Alt+Tab switcher (see "Session 37: UI refinement, rain graph, Alt+Tab switcher"); session 39: app menus in the tasks row, the WiZ lights plugin (a supervisor `service` slot), screenshots (the shot plugin, super+shift+s) (see "Session 39") |
+| 11 lean VM host (study) | **stages 0-4 done** (session 51, 2026-09-26): the user's brief (`minimal-hypervisor-vm.md`) as a study, `HOST.md`: ctui-wm as the desktop of a lean hypervisor host, off the GPU. Rootless VM tooling `tools/vmhost/` (build alpine\|arch t0/t1/t1x/t2/p, run = boot + probe + poweroff, headless). Results: same Arch VM, ctui-wm 623 MB used vs Plasma 887; Alpine floor 211 vs Arch 324; kitty 80 % of ctui-wm's share, the widget kitty alone ~113 MB (the next trim); console viewing needs no X11 (remote-viewer 46 MB); ctui-wm builds on musl now (`src/libc.h`). Manual: resources.md "As a lean VM host", compositors.md Alpine + "Without a GPU". Stage 5 open (bare metal, widget kitty, `vms` widget) |
+| 12 a full desktop in TUI | **step 1 (polish) done** (sessions 55-57), **step 2 (foundations) done** (session 58), **step 3a (ctui-files browsing) done** (session 59), **step 3b (file operations) done** (session 59), **step 3 (ctui-files) done** (session 59: 3c's previews and trash view last), **step 5a (ctui-vms: list, lifecycle, stats, viewers) done** (session 60), **step 5b (snapshots, edit XML) done** (session 61), **step 5 (ctui-vms) done** (session 61: 5c's new-VM form, networks and pools last), **step 4 (ctui-settings) done** (sessions 62-63: 4a-4e), **step 6 (study) done** (session 63): **phase 12 done**; **planned** (session 54, 2026-09-26): polish (river keyboard/pointer config, window menu everywhere, X11 frames, terminal zone arrange + self-repair), then built-ins as own binaries under `apps/` (`ctui-files`, `ctui-settings`, `ctui-vms` = libvirt management, viewing via external viewers), then a second resource study with apps open. See "Phase 12" |
+
+## Goal (as set out, 2026-09-23)
+
+Written 2026-09-23 after a recon pass against the live system (kitty
+0.48.2, Plasma/KWin 6.7.5 on Wayland, two outputs: DP-1 2560x1440 and
+HDMI-A-1 primary). Supersedes parts of `DESIGN.md` — see "What changed
+vs. DESIGN.md" below.
+
+
+Stop launching plasmashell. On each monitor, run a fullscreen ctui-wm
+inside kitty that provides:
+
+- the desktop itself (wallpaper via kitty graphics)
+- widgets mirroring the current Plasma setup
+- a "main zone" matching the KZones "Docked to Widgets" layout, acting
+  as a built-in terminal multiplexer backed by *real kitty windows/tabs*
+- a launcher for GUI apps (browser etc.) and shell commands, with
+  zsh-grade completion
+- DBus services plasmashell currently provides (notifications, tray,
+  OSD, ...)
+
+Each output has its own widget/zone config.
+
+## Recon findings
+
+### 1. kitty can be the desktop layer: `kitten panel` (verified)
+
+`kitten panel --edge=background --output-name=DP-1 ...` creates a
+wlr-layer-shell *background* surface on a given output, and KWin
+supports layer-shell. This is the "real desktop shell" route that
+DESIGN.md ruled out as needing a custom layer-shell client. kitty
+already is one. Other edges (`top`/`left`/...) give real docked
+panels with exclusive zones, and `--edge=none --layer=overlay` gives
+floating popups.
+
+Wayland limits: `--output-name` is fixed when the panel is created, so
+multi-monitor means one panel process per output. That's what we
+want anyway for per-screen config.
+
+### 2. Built-in multiplexer with real kitty windows: feasible (verified)
+
+Spike: started a background panel with
+`-o allow_remote_control=socket-only --listen-on=unix:... -o enabled_layouts=splits`,
+then drove it with `kitten @`:
+
+- `launch --location=vsplit --bias=83` added a real kitty window next
+  to the initial one. The result was 48 | 236 columns out of 284, which
+  is exactly the 17% widget column of "Docked to Widgets".
+- `launch --type=tab` created more tabs in the same panel instance.
+- The persistent-sidebar problem: kitty layouts are per tab, so
+  ordinary tab switching would hide the widget column. Solved by never
+  switching tabs. Instead, a hidden "parking" tab holds inactive zone
+  windows, and switching swaps them with
+  `detach-window --match id:A --target-tab <parking>` /
+  `detach-window --match id:B --target-tab <main>`. Verified: the widget
+  column keeps its width, the swapped-in window lands in the main zone,
+  and its process kept running and printing throughout.
+
+So the main zone gets native kitty rendering, native kitty graphics,
+kitty's own scrollback, hints and kittens, and zero terminal-emulation
+code in ctui-wm. ctui-wm is one window in that layout (the widget
+column). The main zone's windows and "tabs" are real kitty windows that
+ctui-wm manages over the remote-control socket. Sub-zones (halves,
+55/27.5, quadrants) map onto kitty `splits` layout + `--bias`.
+
+Caveats:
+
+- `detach-window` only works within one kitty instance. Windows of the
+  normal kitty (non-panel) can't be pulled in. Only text snapshots
+  (`get-text --ansi`) are possible, e.g. for a preview widget.
+- State sync: poll `ls` (cheap JSON), or better a kitty `watcher`
+  (Python hook in the panel instance: `on_focus_change`, `on_close`,
+  `on_title_change`) that pushes events down a socket to ctui-wm.
+- The remote-control wire format is simple (`ESC P @kitty-cmd <json> ESC \`
+  over the unix socket), so ctui-wm can speak it in C directly without
+  shelling out to `kitten @`.
+
+The libvterm route from DESIGN.md is now a **fallback only**. Embedding
+means re-implementing kitty-graphics passthrough for child apps (and
+everything else kitty already does), which is a much bigger job for a
+worse result. The "widgetize any TUI app" idea (btop, cmus, ...) is
+also solved natively: such a widget is just another kitty window
+placed in the widget column.
+
+### 3. DBus: straightforward
+
+`sd-bus` (libsystemd 261) is installed. One C API, no glib, and an
+fd-based event loop that fits ctui. Services and their shape:
+
+| Need | How | Notes |
+|---|---|---|
+| Notifications | *own* `org.freedesktop.Notifications` | Free once plasmashell is gone. Only one owner per session, so only one instance (the "primary") claims it. |
+| Tray | be a `StatusNotifierHost` | The watcher lives in kded6, which survives without plasmashell. Every instance can be a host. Icons arrive as ARGB32 pixmaps (convert to kitty f=32) or icon names. |
+| OSD (volume/brightness popups) | *own* `org.kde.osdService` | plasmashell provides this today; the keys themselves are handled by kded/kglobalaccel. |
+| Media (plasmusic-toolbar) | MPRIS client | `org.mpris.MediaPlayer2.*` |
+| Network | NetworkManager client | |
+| Battery | UPower client | |
+| Volume | PipeWire has no DBus volume API. For KISS, use a `pactl subscribe` child process for events + `wpctl` for set/get. | Revisit libpulse if that's too laggy. (Session 8: pactl for all of it, see "Phase 5 volume".) |
+| Window list / task manager | KWin scripting over DBus (`org.kde.KWin /Scripting`) | Foreign-toplevel Wayland protocols are privileged on KWin. A small loaded KWin script can `callDBus()` back into ctui-wm with window events and take activate/move commands. |
+| KDE Connect | `org.kde.kdeconnect` client | kdeconnectd is standalone. |
+
+Other things plasmashell does today that must be accounted for at
+cutover: **klipper** (clipboard history lives inside plasmashell in
+Plasma 6), the **OSD**, **wallpaper**, **desktop icons** (folder
+containment), and the **global menu** (drop it). kglobalaccel, krunner,
+the polkit agent, the screen locker, kded and KZones (a KWin script)
+all run outside plasmashell and keep working.
+
+### 4. GUI app launching: feasible
+
+- Launch: parse XDG `.desktop` files (`$XDG_DATA_DIRS/applications`),
+  then `fork` + `setsid` + `exec`, detached from the panel's pty.
+- Placement into the zone: KZones keeps working without plasmashell,
+  so snapping stays as-is. For automatic "open browser into main zone",
+  use the same KWin DBus script (set `frameGeometry` on the new window).
+- GUI windows are normal toplevels and always sit *above* the
+  background layer. That matches the current mental model: the zone is
+  where both terminals and snapped GUI apps live.
+
+### 5. zsh-like autocomplete: feasible, two tiers
+
+- Tier 1 (native, instant): `$PATH` executables, `.desktop` entries,
+  filesystem paths, history. Enough for a krunner-style launcher.
+- Tier 2 (real zsh completion): run a headless zsh via `zpty` with a
+  `compadd` hook to capture candidates (the "zsh-capture-completion"
+  technique fzf-tab/deoplete use). This gives full zsh completion
+  semantics for the prompt without reimplementing them. Commands
+  typed into real zsh windows in the main zone already have normal
+  zsh completion.
+- `ctui-sh` stays the long-term own shell. Nothing here blocks on it.
+
+### 6. ctui gaps (prerequisites, to be done in ../ctui)
+
+The current ctui can't host this yet. Concrete gaps found:
+
+1. **`CTUI_CELL.ch` is a single `char`.** No UTF-8, no wide chars. Nerd
+   font icons, box drawing, and any non-ASCII notification text or
+   window title need codepoint + width in the cell (and flush encoding
+   UTF-8). This is the largest core change.
+2. **Input loop `select()`s on stdin only** (`src/core/input.c`). Needs
+   an fd-watch registry (`ctui_io_watch(fd, events, cb)` or similar)
+   for the sd-bus fd, the kitty socket, child pipes and inotify.
+3. **ESC unconditionally quits** (`src/core/app.c:176`). A shell must
+   not; make quit an explicit app action.
+4. **No mouse input.** Needs SGR 1006 mouse decoding for clicking
+   tray icons, tabs and notifications.
+5. **Even-only `CTUI_SPLIT`.** The widget column needs weighted/fixed
+   heights. This is already on PROGRESS.md "Next up".
+6. **No handler/timer unregistration.** Notifications and popups come
+   and go at runtime.
+7. Reading input one byte at a time with `read()` is fine for now.
+   Revisit if kitty-keyboard-protocol or mouse-motion volume becomes
+   a problem.
+
+## Architecture
+
+### Model: screens → zones → content
+
+Decided 2026-09-23. Per screen, the config defines **zones**. A zone is
+a rectangle on that output, and each zone holds exactly one piece of
+**content**, which is a `CTUI_WIDGET` with its own settings. Screens are
+fully independent: DP-1 gets the widget column + main zone +
+bars. HDMI-A-1 (the main monitor, fullscreen YouTube/VMs) gets only a
+top bar. That's the first step toward per-screen layouts like a
+"proper" WM.
+
+**Each zone is its own layer-shell surface**, i.e. one `kitten panel`
+(since session 19: widget zones are os-panels of one shared kitty, only
+terminal zones get a panel of their own -- see "Shared kitty for widget
+zones"). This maps cleanly onto what layer-shell can express per surface:
+
+- `rect`: position + size. Translated to `--edge=none` + margins +
+  `--columns=<N>px --lines=<N>px`. Percent values are resolved against
+  the output size (`kitten panel --output-name listjson`).
+- `layer`: `background` | `bottom` | `top` | `overlay`. The desktop
+  zones sit below windows, bars above them.
+- `reserve`: exclusive zone, so maximized windows don't cover it. This
+  needs an edge-anchored panel (`--edge=top/left/...`), so a reserving
+  zone must touch a screen edge. Validate that at config load.
+
+A side effect is that the widget-column vs. multiplexer tangle from
+recon §2 goes away. The main zone is its own kitty instance, so kitty's
+native tabs just work and the parking-tab trick is only needed if we
+ever want tabs inside a shared surface. Cost: one kitty process per
+zone. Measure RSS in spike S1, and if it's heavy, allow zones on the
+same layer to share one surface (ctui-wm composites them internally).
+
+### Config: JSON (with `//` comments)
+
+The tree shape fits JSON well. The one real annoyance is no comments
+in a hand-edited config, so the loader strips `//` line comments
+first (JSONC, a small preprocessing step). Parser: small, own, in the
+ctui spirit (libc only). The needed subset is objects, arrays,
+strings, numbers and bools. If that turns into a project of its own,
+vendor a single-file parser instead.
+
+`~/.config/ctui-wm/config.json` (sketch, not final):
+
+```jsonc
+{
+  "screens": {
+    "DP-1": {
+      "zones": {
+        "topbar":  { "rect": { "edge": "top", "height": "28px" },
+                     "layer": "top", "reserve": true,
+                     "content": { "widget": "bar",
+                                  "left": ["menu"], "right": ["tray", "clock"] } },
+        "widgets": { "rect": { "x": "0%", "y": "1.6%", "w": "17%", "h": "91%" },
+                     "layer": "bottom",
+                     "content": { "widget": "column", "children": [
+                       { "widget": "windowlist",    "h": "40%" },
+                       { "widget": "notifications", "h": "30%" },
+                       { "widget": "weather",       "h": "30%", "location": "..." }
+                     ] } },
+        "main":    { "rect": { "x": "17%", "y": "1.6%", "w": "82.5%", "h": "91%" },
+                     "layer": "bottom",
+                     "content": { "widget": "terminal", "shell": "zsh",
+                                  "layouts": ["full", "halves", "55/27.5", "quad"] } },
+        "dock":    { "rect": { "edge": "bottom", "height": "56px" },
+                     "layer": "top", "reserve": true,
+                     "content": { "widget": "tasks" } }
+      }
+    },
+    "HDMI-A-1": {
+      "zones": {
+        "topbar": { "rect": { "edge": "top", "height": "28px" },
+                    "layer": "top", "reserve": true,
+                    "content": { "widget": "bar", "right": ["tray", "clock"] } }
+      }
+    }
+  },
+  "services": { "notifications": true, "osd": true }
+}
+```
+
+Units: `px`, `%` of the output, and later `c`/`l` for cells/lines. A
+composite widget (`column`, `bar`) arranges children. That's a
+`CTUI_SPLIT` with weights, which is why weighted splits are a Phase 1
+prerequisite.
+
+`terminal` is the special one. Its zone's kitty instance hosts real
+kitty windows under remote control (recon §2). ctui-wm there is a
+controller, a thin tab-strip/status window or none at all, plus the
+socket client.
+
+### Processes
+
+```
+ctui-wm (supervisor, one per session; systemd --user, Restart=always)
+  ├─ reads config.json, resolves rects per output
+  ├─ owns session-unique DBus names (Notifications, osdService)
+  ├─ spawns + restarts one surface per zone:
+  │    kitten panel --output-name=<out> --edge=... --layer=... \
+  │      --listen-on=unix:$XDG_RUNTIME_DIR/ctui-wm/<out>.<zone>.sock \
+  │      -o allow_remote_control=socket-only \
+  │      ctui-wm zone <out>/<zone>
+  └─ unix socket: pushes shared state (notifications, window list, …)
+     to the zone processes that asked for it
+
+ctui-wm zone <out>/<zone>   (one per zone, the actual ctui app)
+  └─ builds its CTUI_WIDGET tree from the zone's content
+```
+
+This reverses the recon-time "no central daemon" call. With several
+zone processes per screen, the notification popup + history widget
+and the window list all need one owner for the data. A supervisor is
+also needed anyway to spawn panels and restart them. It stays
+small: DBus owner + process manager + state fan-out. Stateless
+per-widget sources (clock, weather, tray: every SNI host may
+register) live in the zone process itself.
+
+Popups (notifications/OSD): short-lived overlay surfaces spawned by
+the supervisor (`--edge=none --layer=overlay`).
+
+- **Module split** (each a `.c/.h` pair, ctui naming and logging
+  conventions): `config` (JSONC + rect resolution), `super` (spawn,
+  restart, state socket), `kittyctl` (remote-control client + watcher
+  events), `bus` (sd-bus glue), `svc_notify`, `svc_osd`, ...,
+  `launcher` (desktop index + completion), `kwin` (KWin script bridge),
+  and `widgets/` (app-local per ctui convention, promoted to ctui only
+  when a second app needs one).
+
+## Plasma → ctui-wm widget map
+
+DP-1 desktop widgets (from `plasma-org.kde.plasma.desktop-appletsrc`,
+containment 445, `ItemGeometries-2560x1440`):
+
+| Plasma | ctui-wm widget | Data source |
+|---|---|---|
+| windowlist (512x592 @16,32) | window list | KWin script bridge |
+| notifications (400x352) | notification history | own Notifications server |
+| weather (400x320) | weather | open-meteo/wttr via a `curl` child |
+| wallpaper | "art" widgets in empty space (ASCII art / an image), no wallpaper layer (decided session 10) | a file |
+
+Top panel (both screens): panel colorizer / global menu → drop.
+systemtray → tray widget (SNI) plus native volume, network, battery,
+bluetooth, brightness, kdeconnect, device-notifier (UDisks2) and
+clipboard (needs a klipper replacement) indicators. digitalclock →
+clock (already exists in ctui examples, promote).
+
+Bottom dock (icontasks + launcher): its own `dock` zone (task strip via
+the KWin bridge + launcher), top panel likewise its own `topbar` zone.
+Both are separate zones, per the zones model above.
+
+## Decisions log
+
+- 2026-09-23: top panel and dock are **separate zones**, not folded
+  into the widget column. Screens get **independent zone layouts**
+  (HDMI-A-1: top bar only). Config is **JSON** (JSONC comments allowed).
+  Real/zsh-captured completion is **later**. v1 is zsh-*like* (Tier 1).
+
+- 2026-09-23: main-zone tabs use a **ctui-drawn tab strip** (option a),
+  not kitty's native tab bar. Implemented as **one strip window per
+  kitty tab** (pinned 1-line hsplit at the top of each tab) instead of
+  the parking-tab swap from recon §2: every tab is a real kitty tab, so
+  switching tabs keeps each tab's splits exactly (`detach-window`
+  can't restore a split tree), and kitty stays the only owner of state.
+
+- 2026-09-23 (session 4): **popups are os-panels, not panels.** kitty's
+  remote control can open a new layer-shell surface inside a *running*
+  kitty (`launch --type=os-panel --os-panel edge=... ...`) and change it
+  later (`resize-os-window --action=os-panel --incremental lines=N`).
+  That costs ~7 MB instead of ~113 MB for a `kitten panel` of its own.
+  One popup surface per screen shows the whole stack. It's a
+  `ctui-wm popup` process the supervisor launches into the first
+  running zone's kitty on that screen; the popup resizes its own panel
+  and exits (closing it) once nothing's popped up.
+- 2026-09-23 (session 4): **supervisor hub** = one unix socket
+  (`$XDG_RUNTIME_DIR/ctui-wm/hub.sock`), one ASCII JSON object per line
+  both ways. Clients say `{"hello": role}` and get state pushed
+  (`{"notifications": [...]}` snapshots, newest first); they send
+  `{"cmd": "dismiss"|"hide"|"invoke"|"clear", "id", "action"}`. Zone
+  widgets never talk DBus for supervisor-owned state.
+- 2026-09-23 (session 4): the notification name is requested with
+  **queue + allow-replacement**: ctui-wm waits behind plasmashell, takes
+  over the moment it stops, and yields to a restarted plasmashell (which
+  asks with replace) while staying queued. No manual switching during
+  the transition. Notifications stay in the history after their popup
+  times out (KDE-style); only dismiss/invoke/app-close/history overflow
+  sends `NotificationClosed`. No `body-markup` capability, so apps send
+  plain text.
+- 2026-09-23 (session 5): the OSD **only claims `org.kde.plasmashell`
+  while plasmashell's systemd unit is down** (see "Phase 4 OSD"), since
+  holding plasmashell's own unique name would block plasmashell from
+  starting. The alternative, watching volume/brightness ourselves (libpulse,
+  powerdevil), would duplicate plasma-pa and show two OSDs while
+  plasmashell runs.
+- 2026-09-23 (session 5): the tray is a **host in the supervisor plus a
+  fallback watcher**. The watcher queues behind kded6 the way the
+  notifications queue behind plasmashell, so a private bus, a kded6
+  restart or a session without kded6 still has a tray. The hub protocol
+  mirrors the notifications one (`tray` role, snapshot, `cmd`).
+- 2026-09-23 (session 6): tray menus are **ctui-wm's own popup, fed
+  from dbusmenu**, not `ContextMenu` (which lets the app pop a Qt/GTK
+  menu wherever it likes, and which libayatana items don't have). One
+  level at a time, drill-down instead of cascading submenus, since each
+  cascade would be another os-panel. The popup closes on focus-out, so
+  it has to take focus when it opens.
+- 2026-09-23 (session 7): the **KWin bridge is a script plus a long
+  poll**. The supervisor exports `org.ctuiwm.KWin` (`Event(s)`, `Poll() ->
+  s`) on its *unique* name, which it writes into the generated script
+  (`callDBus` takes unique names fine). Events are JSON strings, so the bus
+  side is two methods, not a mirrored object model. KWin scripts can't
+  export methods, so commands go back as replies to a pending `Poll()`,
+  and an empty reply every 20 s keeps it alive (KWin's call timeout is
+  25 s, and on an error it never calls the callback, which would end the
+  chain). Rejected: a one-shot script per command (write, load, run,
+  unload: 4 round-trips and a file per click).
+- 2026-09-23 (session 8): **volume is pactl for everything**, not
+  `wpctl` for set/get as planned: pactl's JSON gives pulse indices and
+  names, and so do its `set-*` commands, while wpctl speaks PipeWire
+  object ids (a second id space to map). Children, not libpulse: one
+  `pactl subscribe` for events, a `sh -c` round of four `pactl -f json`
+  calls to read, one `pactl set-*` per change (serialized, coalesced,
+  applied to the store at once). No lag seen; idle cost 0.
+- 2026-09-23: zones have a `"type"` (`desktop` | `dock` | `normal`),
+  passed as the layer-shell namespace. Default: `desktop` on
+  background/bottom layers, `dock` on top/overlay. Popups (phase 4)
+  will likely want KWin's `notification`/`on-screen-display`
+  namespaces too -- add them to `valid_type()` once tested. (Session
+  5: the popups use them, via launch's `os_window_class`, and they
+  work. Zones don't need them.)
+- 2026-09-24 (session 18): **de-KDE after cutover** (phase 8).
+  Compositor handling is protocol-generic (layer-shell + wlr/ext
+  protocols, KWin as one backend); our own compositor only "when we feel
+  like it". libsystemd stays a dependency, with scaffolding for basu.
+- 2026-09-24 (session 19): **widget zones share one kitty** (the os-panel
+  idea below, done). The supervisor starts a hidden host (`kitten panel
+  --start-as-hidden ... sleep infinity`, socket `host-<hash>.sock`) and
+  `launch --type=os-panel`s every zone with `"shared"` (default: all but
+  `terminal`) into it. The zone process is kitty's child, so its exit is
+  watched with a pidfd (`pidfd_open` on the pid from `ls`); a dead host
+  takes its zones along and they come back with it without counting as
+  their crash. The host gets the **union** of its zones' `"kitty"`
+  options; a zone setting one to a conflicting value opens a second host.
+  Rejected: grouping only zones with *identical* options (the example
+  config's weather `symbol_map` alone split 2 zones into 2 kittys, saving
+  nothing); `kitten panel --single-instance` (each invocation would still
+  be a kitty process waiting for its window to close). Overlays prefer a
+  shared zone's kitty, which keeps popups out of a terminal zone's `ls`.
+
+- 2026-09-26: phase 12 (session 54). Built-in apps are **own binaries
+  in this repo** (`apps/NAME/` -> `ctui-NAME`), standalone in any
+  terminal, integrated when the hub answers. `ctui-vms` is **management
+  only**; a guest's screen opens in a per-VM external viewer
+  (looking-glass for the passthrough VM). Settings cover everything,
+  shallowly; exotic features go to external tools. Settings edit
+  config.json **in place**, comments kept except between array members.
+
+## What changed vs. DESIGN.md
+
+- **"Kiosk mode, not layer-shell"** is replaced by **layer-shell via
+  `kitten panel`**, because kitty ships the layer-shell client, which
+  was the whole cost that argument was avoiding. It still runs as a
+  normal program for development: the same ctui-wm binary works in any
+  kitty window.
+- **"one config per output, INI"** is replaced by **one JSON config
+  with a screens → zones → content tree**.
+- **libvterm embedding** is demoted to a fallback. Real kitty windows
+  under remote control cover both the multiplexer and "widgetize any
+  TUI app".
+
+## Phases
+
+### Phase 0: spikes (hours each; nothing gets built on unverified ground)
+
+- **S1: a zone as a layer surface: DONE 2026-09-23, works.** A
+  `kitten panel --edge=none --layer=bottom` with margins + px size
+  landed exactly at the "Docked to Widgets" main-zone rect on DP-1,
+  above plasmashell's desktop. It took keyboard focus on click
+  (`--focus-policy=on-demand`), clicking between two kitty windows
+  inside it moved focus correctly, and input arrived in the right
+  window (verified via `get-text` over the socket). Findings:
+  - Meta+D (show desktop) hid every zone, whatever its layer. Cause
+    (found 2026-09-23): KWin picks a layer-shell surface's window type
+    from its *namespace* (`kitten panel --app-id`): `desktop` → Desktop,
+    `dock` → Dock, anything else → Normal, and Show Desktop hides
+    Normal windows. Fixed by the zone `"type"` (see Decisions log).
+  - Memory: about **105 MB PSS per panel, roughly independent of
+    size** (a 2112x1310 zone and a 400x28 bar cost the same). That's
+    kitty's per-process baseline. For comparison, plasmashell was at
+    669 MB PSS at the time. Five zones ≈ 530 MB is acceptable for v1.
+    "Zones on the same layer share one surface" is the optimization if
+    it matters.
+- **S2: life without plasmashell: DONE 2026-09-23** (user ran it).
+  `systemctl --user stop plasma-plasmashell.service`, revert with
+  `start`. Keeps working: global shortcuts, volume keys (the volume
+  changes), krunner, lock screen, KZones. Breaks/changes: **no volume
+  OSD popup** (plasmashell owns `org.kde.osdService` -> phase 4), KZones
+  zones shift slightly (the Plasma panels' reserved space is gone, so
+  the layout percentages resolve against a bigger work area; our zones
+  should `reserve` the same space once the top bar/dock exist), and no
+  wallpaper/notifications/klipper as expected.
+- **S3: C kitty remote-control client.** Talk JSON over the socket
+  directly (`ls`, `launch`, `detach-window`, `focus-window`), plus a
+  watcher `.py` that forwards events to a ctui-wm socket.
+- **S4: startup/restart path.** What happens when ctui-wm crashes? The
+  panel's first window exiting shouldn't take the zone windows with
+  it. Decide: ctui-wm re-execs itself, or the unit restarts the whole
+  panel.
+
+### Phase 1: ctui prerequisites (in ../ctui, normal ctui features with tests)
+
+UTF-8/wide cells → fd watches → configurable quit → mouse → weighted
+splits → unregistration. Each is independently useful to ctui, and
+each goes through ctui's own test harness and PROGRESS.md.
+
+### Phase 2: ctui-wm skeleton
+
+`config` (JSONC loader + rect resolution), the supervisor spawning one
+panel per zone, the systemd user unit, and zone processes building a
+static widget tree (clock only). Exit criterion: config.json drives
+both outputs with different zones, a killed zone gets restarted, and
+config edits apply on reload.
+
+### Phase 3: the main zone (multiplexer)
+
+The `terminal` content: the `kittyctl` client, tab model + tab-strip
+(kitty native tabs, since the zone owns its kitty instance), the KZones
+sub-layouts as kitty splits, and keybinds. Keybinds use kitty `map` in
+the panel config, which calls a tiny `ctui-wm-ctl` so bindings work
+while focus is inside a zone window. Exit criterion: daily-drivable
+as a terminal multiplexer on DP-1.
+
+### Phase 4: DBus core
+
+`bus` glue, then the notifications server (+ popup role), then the SNI
+tray, then OSD. Exit criterion: plasmashell can be stopped without
+losing notifications, tray or OSD.
+
+### Phase 5: widget parity
+
+Window list/tasks via the KWin bridge, weather, media (MPRIS), network,
+volume, battery, bluetooth, clipboard history (kdeconnect dropped
+2026-09-23: the user never got it working, nothing to replace). Icons: kitty
+can load PNGs by path (`f=100,t=f`), but Breeze is SVG, so they need
+rasterizing once to a cache (`rsvg-convert` child, or pick PNG sizes
+from `hicolor`).
+
+### Phase 6: launcher + completion
+
+The desktop-entry index and Tier 1 completion, then Tier 2 zsh capture.
+GUI placement into the zone via the KWin bridge.
+
+### Phase 7: cutover
+
+Mask `plasma-plasmashell.service`, enable `ctui-wm.service` (one
+supervisor for every screen; the per-screen `ctui-wm@` idea predates it),
+and keep a documented one-liner to bring plasmashell back
+(`ctui-wm-session plasma`). Plus, added by the user: a manual in `docs/`
+readable from a terminal-zone tab (`ctui-wm docs`, frogmouth). Details in
+"Phase 7 cutover: what exists" below.
+
+### Phase 8: de-KDE (surveyed session 18, 2026-09-24)
+
+Goal: ctui-wm runs on any Wayland compositor with wlr-layer-shell and
+leans only on freedesktop-standard services, as a step toward a full
+TUI-based DE. KDE stays a supported backend. Order: phase 7 cutover on
+KDE first (small, shakes out real-use bugs), then this.
+
+**Already generic (nothing to do):** notifications
+(`org.freedesktop.Notifications`), MPRIS, NetworkManager, UPower,
+power-profiles-daemon, bluez, UDisks2, volume (pactl works on
+pipewire-pulse and pulseaudio), the desktop-entry index, launcher +
+zcomp, hub, zones, kitty mux, weather, art. The tray's
+`org.kde.StatusNotifier*` names are the de-facto standard (waybar uses
+them) and the fallback watcher exists. The clipboard is plain
+`ext-data-control-v1`; `x-kde-passwordManagerHint` is just a MIME hint
+KeePassXC sets everywhere.
+
+**KDE touch points in our code:**
+
+| What | Where | Generic replacement | Effort |
+|---|---|---|---|
+| Output sizes: `kscreen-doctor -j` | `outputs.c` | `wl_output` + `xdg-output` (already linking wayland-client); gives hotplug for free. `kitten panel --output-name listjson` only has names, no sizes | S |
+| Icon lookup: `kiconfinder6` | `icons.c` | own freedesktop icon-theme lookup (index.theme, Inherits, hicolor), theme name in config | S-M |
+| Window list, activate/minimize/close, placement, desktops: KWin script bridge | `kwin.c` | `wlr-foreign-toplevel-management-v1` (list, title, app_id, state, activate, minimize, close; **no geometry, no pid**) + `ext-workspace-v1` for desktops. Placement (ctrl+Enter) needs compositor IPC (sway/Hyprland/niri sockets). KWin doesn't offer wlr-foreign-toplevel, so this is a backend seam with two implementations, not a swap | M |
+| Brightness: powerdevil `org.kde.ScreenBrightness` | `brightness.c` | internal panels: `/sys/class/backlight` via logind `Session.SetBrightness` (no root). External monitors (both of the user's) need DDC/CI: ddcutil or raw `/dev/i2c-*` with the `i2c` group | M |
+| Sleep/lock block: powerdevil `PolicyAgent` | `battery.c` | `org.freedesktop.login1.Manager.Inhibit` + our own idle handling (below) | S |
+| OSD: `org.kde.osdService`, gated on `plasma-plasmashell.service` | `osd.c` | off KDE nobody calls it: trigger it ourselves from volume.c's `pactl subscribe` and brightness changes, or from `ctui-wm ctl volume +5` bound to the media keys | S |
+| klipper DBus interface | `clipboard.c` | optional, drop off KDE | - |
+| Keybinds (Meta, Meta+V, `ctl`) set in KDE System Settings | README | compositor config (the GlobalShortcuts portal isn't on wlroots): ship a snippet per compositor, `ctui-wm ctl` stays the stable target | S |
+
+**What KDE does for us outside plasmashell** (the bulk of the work --
+S2 showed these keep running without plasmashell, and our code quietly
+relies on several):
+
+| Today | Generic | Notes |
+|---|---|---|
+| the compositor (KWin), KZones, lock screen, Xwayland, night light, input/display config | see "Compositor" below | the big one |
+| NM secret agent (plasma-nm in kded6): Wi-Fi passwords | own `org.freedesktop.NetworkManager.SecretAgent` + a password popup | M, same pattern as our popups |
+| bluez pairing agent (bluedevil) | own `org.bluez.Agent1` | S-M |
+| polkit agent (polkit-kde-agent): mount, NM, profiles | own `AuthenticationAgent` driving polkit's `polkit-agent-helper-1` | M, **security-sensitive** |
+| automount on plug-in (kded6) | devices.c mounts on InterfacesAdded, per a config policy | S |
+| screen locker (kscreenlocker in KWin) | `ext-session-lock-v1`. kitty can't be a lock client: needs a small self-rendering Wayland client, or swaylock/hyprlock as a dependency | M-L, the one real non-TUI gap |
+| idle dim/lock/suspend, low-battery actions (powerdevil) | `ext-idle-notify-v1` + logind; UPower does the critical action, logind lid/power button | S-M |
+| session startup (startplasma-wayland) | wayland-sessions `.desktop` + a small script: `dbus-update-activation-environment --systemd`, start `graphical-session.target` and `xdg-desktop-autostart.target` (systemd's generator already runs XDG autostart) | S |
+| portals (xdg-desktop-portal-kde): file chooser, screenshot, screencast | xdg-desktop-portal-wlr (screencast/screenshot); `xdg-desktop-portal-termfilechooser` is a TUI file chooser | S (config) |
+| KWallet / Secret Service | gnome-keyring or KeePassXC, or leave out | - |
+| Qt/GTK theming, dark mode, cursor, fonts (kdeglobals, plasma-integration) | env vars, gsettings, the portal `Settings` color-scheme | S, tedious |
+| keyboard layout switching + its OSD | compositor config | S |
+
+**Compositor** (decided 2026-09-24): **protocol-generic**. Target
+`{wlr-layer-shell, ext-data-control, wlr-foreign-toplevel,
+ext-workspace, ext-idle-notify, ext-session-lock}` -- KWin plus every
+wlroots compositor (sway, labwc, river, wayfire, Hyprland, niri); not
+GNOME/mutter (no layer-shell). KWin stays one backend, the others share
+the protocol backend, plus a small per-compositor IPC plugin only for
+window placement. Test compositor: labwc (closest to the floating +
+KZones model) or sway, run **nested** as a window in the KDE session
+(dev loop without touching HDMI-A-1). None is installed yet;
+`wlr-foreign-toplevel-management` isn't in wayland-protocols, vendor its
+XML. Our own wlroots compositor (zones as real tiling, native placement
+and keybinds) is a "when we feel like it", not planned.
+
+Re-check on another compositor: our layer-shell focus findings ("Keyboard
+focus for layer-shell popups"), the `notification`/`on-screen-display`
+namespaces and Show Desktop hiding `normal` zones are KWin behaviour.
+Others mostly follow `keyboard_interactivity` literally, which is
+probably simpler.
+
+**Non-KDE, non-core dependencies:** kitty (hard, by design).
+libsystemd/sd-bus stays (the user runs systemd), but keep it behind
+`bus.c` so basu (standalone sd-bus, same API; sway/mako use it on
+non-systemd distros) is a build flag away (`make BUS=basu`, session 29).
+Replaceable: `notify-send` (done session 29: `run.c` posts over DBus),
+`xdg-open` (done session 29: `mime.c`, xdg-open only as the fallback),
+`rsvg-convert` (PNG-only fallback). Optional: `curl`, `magick`,
+`ddcutil` (brightness without powerdevil, session 29).
+
+**Order** (triaged session 22: in-place upgrades first, since every later
+item needs live tests and a restart kills the user's terminal zone):
+0. In-place upgrades (re-exec keeping zones): **done** session 22.
+1. Cheap swaps, **all done** session 22: outputs (with hotplug), icons,
+   OSD triggers, logind inhibit, automount. Each keeps the KDE path where KDE
+   provides it.
+2. Agents: NM secrets and bluez pairing (**done** session 24, with the
+   shared prompt popup), polkit (**done** session 25). User's calls (session 24): each opt-in under
+   `"agents"` (KDE's stay the default), order NM -> bluez -> polkit, and
+   polkit speaks polkit's helper socket in C (no libpolkit-agent/GLib).
+3. Toplevel backend seam (kwin | wlr) + a nested labwc/sway session;
+   re-check the layer-shell findings there. Per-compositor keybind
+   snippets. **Done** session 27 (see "Phase 8: the window list off
+   KWin").
+4. Idle, lock, session startup, portals/theming notes. **Done** session
+   28 (see "Phase 8: idle, lock, session startup"); a lock screen of our
+   own is not done (swaylock & co. as `lock_command`).
+5. Build scaffolding: a `BUS=basu` Makefile switch. **Done** session
+   29 (see "Phase 8: basu"), built and tested against basu 0.2.1.
+6. A lock screen of our own: `ctui-wm lock`, ctui cells rasterized
+   onto `ext-session-lock-v1` surfaces, PAM in a child. **Done**
+   session 30 (see "Phase 8: a lock screen of our own"); not on KWin
+   (no ext-session-lock there), so kscreenlocker stays on the live
+   session.
+
+### Phase 8: wrap-up (session 30)
+
+Everything in the order above is done, each verified live or hands-on by
+the user where it touches their session. ctui-wm now runs on KWin or any
+wlroots compositor (headless sway/labwc in tests, a nested sway
+hands-on), with KDE's services as the default where the user runs KDE
+and our own where they don't. Left out on purpose (not forgotten):
+
+- The compositor itself: KWin stays, and so do its lock screen, night
+  light, input/display settings and Xwayland on the live session. Our
+  own wlroots compositor stays a "when we feel like it".
+- `ext-workspace-v1` (no window-to-workspace mapping, useless for the
+  desktop filter), placement IPC for Hyprland/niri, a lone-Super
+  keybind on sway (untested).
+- KWallet / Secret Service (gnome-keyring or KeePassXC, the user's
+  pick), Qt/GTK theming (documented, not automated), keyboard layout
+  switching (compositor config).
+- Small known issues: "KZones Overlay" shows in the window list while
+  it's up (the KWin script's filter); a fractional-scale output draws the
+  lock screen's first frame at the integer scale.
+- The lock screen doesn't replace kscreenlocker on KWin (no
+  ext-session-lock there): it only takes over on another compositor.
+
+Lessons worth keeping: every live test runs in a scratch runtime dir /
+private bus / nested or headless compositor, and whatever a private bus
+activates can outlive the test (see CLAUDE.md); benches no longer need a
+monitor (`--headless`); the headless bench against an older commit in a
+worktree is the like-for-like comparison.
+
+### Phase 9: plugins, and what's left of KDE (planned session 30)
+
+Planned with the user at the end of phase 8. Three steps, **independent**
+of each other (any order, each done on its own):
+
+1. **The audio visualizer plugin** (`plugins/viz/`), the first plugin the
+   user had in mind: an FFT view inspired by ctui-mus, in the top bar left
+   of the tray (Mullvad & co.), as bars, a waveform or a dB meter
+   (configurable). Brings the **widget slot** with it. Design below.
+2. **KDE survey, round 2**: what of KDE/Plasma is still installed and
+   running on this machine now that phase 8 is done, what each piece
+   still does for us, and "can we throw it out?" per piece. Expected
+   outcome (the user's words): the compositor study.
+3. **Own compositor study** (planning only, no code): KWin vs. an
+   existing wlroots compositor with ctui-wm on top vs. a wlroots
+   compositor of our own (zones as real tiling, native placement and
+   keybinds, the lock screen and idle native), with what each costs.
+
+Only what these need gets built: no service or popup slot and no
+out-of-tree SDK until a plugin needs one.
+
+#### Step 1: the visualizer (the user's calls, session 30)
+
+- **Source**: the default sink's monitor, i.e. everything that's heard
+  (their Scarlett), following a default-device switch; a `"source"` key
+  can name another sink or a mic.
+- **Capture**: PipeWire natively (`pw_stream`, capture of the sink's
+  monitor, F32 mono at the graph rate, PipeWire downmixing), its loop fd
+  watched by the zone's ctui loop (`ctui_io_watch`): no thread. The
+  default sink and its state come over the same connection (the
+  `default` metadata's `default.audio.sink`, the node's info `state`).
+- **Idle**: follow the sink: the stream is only connected while the sink
+  is `running` (something plays), so an idle desktop costs 0 CPU and the
+  sink can still suspend; on stop the view decays to flat, then stops
+  redrawing.
+- **Drawing**: kitty pixels with a text fallback, as in ctui-mus: a small
+  RGBA image per frame at the widget's real pixel size (cell size from
+  `TIOCGWINSZ`, like traybar/backdrop; about 23 px high in the user's
+  top bar) through ctui's kitty renderer, skipped when unchanged; in text
+  tiers eighth blocks for bars/meter and braille for the waveform.
+- **DSP**: **c-µdsp** (the user's own library, `neurosysgg/c-udsp`, what
+  ctui-mus vendors): vendored as a submodule like ctui (ASCII dir name),
+  changed only in `../c-µdsp` with its tests, pushed, then bumped. It has
+  the FFT (radix-2, Hann), log bands (max per band), dBFS, RMS/peak/LUFS,
+  a triggered scope; it lacks **smoothing (attack/release) and peak
+  hold**, which a bar in a panel needs: added there as c-µdsp work.
+- **Modes** (`"mode"`): `bars` (log bands 20 Hz..Nyquist, one per column
+  or per N px), `wave` (the scope), `meter` (RMS + peak in dBFS, a
+  horizontal bar). Keys sketch: `mode`, `fps` (default 30), `range`
+  (dB floor, -60), colours (low/high of a gradient, or palette indices),
+  `source`, `size` like any widget. Pinned down when built.
+- **Widget slot**: a plugin fills `widget` to build a `CTUI_WIDGET` from
+  its config object; the zone loads the plugin only if a zone uses it,
+  and `ctui-wm check` loads it to validate. How a config names it
+  (`"widget": "viz"` falling back to a plugin of that name, or an
+  explicit `"plugin"` key) is decided when building.
+- **Tests**: c-µdsp's own for smoothing/peak hold; the plugin's text
+  rendering from synthetic spectra, the sink-state logic against a
+  fake; live: a private PipeWire, or `pw-play` of a sine on the real
+  sink with the user. Bench: CPU while playing and 0 while idle.
+
+### Phase 9 step 1: the visualizer (session 32)
+
+Built as planned above; what was decided while building:
+
+- **The widget slot**: `CTUI_WM_PLUGIN.widget` (appended, ABI stays 1),
+  the zone.h builder signature. A config names it `"widget": "NAME"`: a
+  name no built-in builder has goes to `ctui_wm_plugin_load(NAME)`
+  (`zone.c` `build_plugin()`), so no `"plugin"` key. Only
+  `[a-z0-9_-]{1,32}` names are looked up as files; errors keep the
+  loader's reason (`unknown widget "clcok" (clcok: no clcok.so (make
+  install?))`, `... (its plugin has no widget)` for `lock`). A zone whose
+  content has such a widget anywhere negotiates **kitty graphics**
+  (`uses_plugin()` before `ctui_init()`; other zones stay truecolor, no
+  shm probe); `ctui_wm_zone_kitty()` says what was negotiated, and a
+  widget registers its kitty `gfx_render` only then (a top-level one
+  would fail `ctui_app_init()` otherwise). `ctui-wm check` loads the
+  plugin and builds the widget, nothing more (setup is after_init).
+- **c-µdsp**: vendored as the `c-udsp/` submodule (GitHub name), built
+  into `viz.so` only. Added there (c-µdsp dc5ae84, pushed): `ballistics.{h,c}`, `udsp_ballistics()` (one-pole
+  attack/release, dt-based) and `udsp_peak_hold()` (hold, then fall in
+  units/s), caller-owned state so the library stays stateless; 10 tests,
+  README/DESIGN. `make UDSP_DIR=../c-µdsp` builds against the checkout
+  while a c-µdsp change isn't pushed yet.
+- **PipeWire** (`plugins/viz/pwcap.c`): `pw_loop` fd watched by ctui,
+  `pw_loop_iterate(loop, 0)` on readable; `context.num-data-loops = 0`
+  (the stream's process runs on that loop) and **no client.conf**
+  (`config.name = "null"`, loading only protocol-native, client-node,
+  adapter, metadata): client.conf's module-rt added a thread and RTKit
+  for nothing. So a zone with `viz` has **one thread**. Registry: the
+  `default` metadata (`default.audio.sink` -> `{"name": ...}` via
+  `spa_json_str_object_find`), every Audio/Sink + Audio/Source node
+  bound for its info `state`. `ctui_wm_viz_pick()` (pure, tested):
+  `"source"` by node.name (sink = its monitor, source = a mic) or the
+  default sink, only while `running`. The stream is made per capture and
+  destroyed when the node stops/the default switches: F32 mono, no rate
+  (the graph's), `stream.capture.sink`, **`node.passive`** (never keeps a
+  sink/mic awake), `node.dont-reconnect`, `node.latency 4096/48000` (asks
+  for no smaller quantum than the players'). PipeWire going away: tear
+  down, retry every 3 s.
+- **Frames** (`plugins/viz/vizview.c`): a 2048-sample ring (UDSP_FFT_N),
+  a ctui timer at `fps` started when the stream streams and cancelled
+  once it's gone and everything has fallen to the floor (so idle = no
+  timer, no stream, 0 CPU). bars: `udsp_spectrum_bars()` with as many
+  bands as fit (`bar_width` + `gap` px, or one per column in text),
+  attack 15 ms / release 250 ms, peak hold 0.7 s then 30 dB/s. meter:
+  RMS + peak over the last frame's samples, the held peak as a mark.
+  wave: `udsp_scope_extract()` scaled by a gain that follows its own
+  loudness (fast up, 1.5 s down), fades out when stopped. Kitty: an RGBA
+  image at the widget's pixel size (cell size by TIOCGWINSZ), sent with
+  `ctui_gfx_kitty_display()` (ids from 0x7B0000) only when it differs
+  from the last one sent (a steady tone sent 9 of 466 meter frames).
+  Text: eighth blocks up (bars) / from the left (meter, `▕` the peak),
+  braille for the wave, truecolor fg over `bg`.
+- **Settings**: `mode`, `source`, `fps` (1-120), `range` [floor, top]
+  within -60..0 dBFS, `low`/`high` `#rrggbb` (default #3d8ed6 ->
+  #d05cc0), `bar_width`/`gap`, `peaks`, `bg`. One viz per zone (the
+  PipeWire side is a process singleton). Documented in docs/widgets.md
+  "viz", troubleshooting "The visualizer stays flat", README, example
+  config (top bar, left of the tray).
+- **Tests**: tests/viz_test.c (32: pick, the metadata JSON, settings, a
+  1 kHz tone in bar 15/28 at 48 kHz, the fall to idle, meter -3 dBFS RMS
+  of a full-scale sine, a triggered wave, text tiers, the painter),
+  zone_test (the plugin fallback and its errors), plugin_test (viz.so's
+  widget slot). Test gotcha: ffmpeg's `sine` source is 1/8 amplitude and
+  wireplumber restores `pw-play`'s saved stream volume (0.33 here), so a
+  "quiet" live test is really -50 dB: generate with `aevalsrc` and play
+  with `pw-play -P '{ application.name = "something-new" }'`.
+- **Live**: a null sink (`pactl load-module module-null-sink
+  sink_name=...`, inaudible; unload after) + `pw-play --target` it:
+  text tiers through `pty_harness` against the real PipeWire, then a
+  test supervisor (private bus, `XDG_RUNTIME_DIR=/run/user/1000/cwt`,
+  **`PIPEWIRE_RUNTIME_DIR=/run/user/1000`** or it finds no PipeWire) with
+  three kitty panels on DP-1 following the real default sink (the
+  Scarlett, Zen playing): capture starts/stops with the sink, idle
+  after the fall, 0 CPU idle. Playing, on screen: ~2% CPU per viz zone
+  and ~2% per viz in the host kitty (300 px panels, 30 fps).
+- **Bench**: `memprobe bench viz` (new: a null sink, a 240 px slot,
+  idle -> a tone -> stopped; headless keeps PipeWire the session's via
+  PIPEWIRE_RUNTIME_DIR/PULSE_RUNTIME_PATH): 0.0% / 0.6-0.8% / 0.0% CPU,
+  the zone 1.5 MB PSS idle, 2.9 MB playing. **Phase-end bench**
+  (headless, logged as `05f9cd7-dirty`) against 67dc949: ctui-wm's own
+  processes unchanged (8 zone processes 3.3 MB, 60 strips 26.0 -> 26.1
+  MB, 10 x 2000 strips 4.5 MB, 400 widgets 0.1% CPU); kitty +3..12 MB
+  (8 zones 151 -> 156, 60 tabs 508 -> 521), kitty's own noise as before
+  (nothing changed on its side). No regression.
+- **Open**: a sink that never stops `running` (loopbacks, as on the
+  user's machine) keeps the viz drawing at 30 fps in silence; see "Still
+  open / parked".
+
+### Phase 9 step 2: KDE survey, round 2 (session 30)
+
+Measured on the live session (KWin + ctui-wm, plasmashell masked) after
+phase 8. PSS from smaps_rollup. 179 KDE-ish packages installed (plasma
+group 49, kf6 69); what matters is what still **runs**.
+
+**First find: leaked test services.** 11 pairs of
+`xdg-desktop-portal-kde` + `ksecretd` (~2 GB RSS), one pair per
+`dbus-run-session` test run over the day: kitty (or the supervisor) asks
+the private bus for the portal, the bus activates portal-kde (which pulls
+ksecretd), and both outlive the bus. Killed (only those on dead
+`/tmp/dbus-*` buses). Needs a fix in the test loop (a wrapper that kills
+whatever the private bus activated), not just the CLAUDE.md note.
+
+**Still doing something for us** (stays while KWin does):
+
+| process | PSS | what it does for us |
+|---|---|---|
+| kwin_wayland, Xwayland | (not readable) + 30M | the compositor, X11 apps, its lock screen, night light (unset) |
+| startplasma-wayland, ksmserver | 10M + 12M | session startup/shutdown, the ctrl+alt+del logout screen |
+| kded6 | 44M | `statusnotifierwatcher` (our tray; we have a fallback), `devicenotifications` (USB plug-in notes), `device_automounter`, `gtkconfig` (GTK theme sync), `mprisservice` + `audioshortcutsservice` (media/mute keys), `ktimezoned`, `plasma_session_shortcuts`, `smart`, `freespacenotifier`, `printmanager` |
+| powerdevil | 13M | monitors off/dim and idle on KDE (our `"idle"` is off here), lid/power keys |
+| xdg-desktop-portal-kde | ~44M (3 portals) | screenshots/screencast on KWin (wlr's portal can't), file chooser, Settings (colour scheme) |
+| kwalletd6 + ksecretd | 24M + 33M | Secret Service (kwallet-pam unlocks it at login) |
+| plasmalogin | (system) | the login screen (plasma-login-manager) |
+
+**Doing nothing for us** (cheap to turn off, all reversible):
+
+| process | PSS | why it can go |
+|---|---|---|
+| baloo_file (+ kded `baloosearchmodule`) | **442M** | file index for Plasma search/Dolphin; the user uses nautilus (GNOME's localsearch indexes for it) |
+| kalendarac | 56M | Merkuro/Akonadi calendar reminders (autostart) |
+| kdeconnectd | 26M | KDE Connect, no paired device (the widget was dropped in phase 5) |
+| kaccess | 23M | accessibility (sticky/slow keys, ...) |
+| knighttimed | 11M | night light schedule; night light isn't configured |
+| kactivitymanagerd | 8M | Plasma activities |
+| gmenudbusmenuproxy | 4M | global menu for GTK apps; nothing shows a global menu |
+| xembedsniproxy | 4M | XEmbed tray icons for old X11 apps; none registered (Mullvad is native SNI) |
+| kded modules | (in kded6) | donationmessage, browserintegrationreminder, lookandfeelautoswitcher, kameleon, appmenu, plasma_accentcolor_service, smbwatcher, remotenotifier, wpad_detector, kded_accounts |
+
+Not KDE, noticed: firewall-applet 57M (firewalld's Qt tray icon; our tray
+shows it), localsearch-3 21M (keep: nautilus search).
+
+**Applied** (the user picked all four groups): `ctui-wm-session trim`
+(masks the units, hides the autostarts with a marked `Hidden=true`
+copy, kded autoload off, `balooctl6 disable` + purge); `plasma` hands
+them back with the agents (noted in the same state file), `ctui-wm`
+takes them again, `status` counts them (19 pieces). Run live: 19 of 19
+off, kded6 down to its useful modules, KWin/ctui-wm untouched. The two
+knighttimed still up were test leftovers too (dead private buses), now
+gone. And the leak's fix: `tools/private-bus` (dbus-run-session, then
+stops whatever still names that bus), verified by provoking it (a portal
+colour-scheme query: portal-kde + ksecretd stopped, the real four kept).
+
+**Conclusion**: after these cleanups (~570 MB PSS, baloo alone 442 MB),
+what's left of KDE is KWin and the session around it (startplasma,
+ksmserver, kded's handful of useful modules, powerdevil, portal-kde,
+kwallet, plasmalogin). None of it can go without replacing the
+compositor and its session, which ctui-wm already supports on wlroots
+(phase 8): so the next question is step 3, the compositor study, as the
+user expected. Packages: removing the Plasma packages only makes sense
+after a switch (plasma-workspace carries the running session); apps
+(kate, okular, gwenview, ark, spectacle, ...) are the user's call either
+way.
+
+### Phase 9 step 3: the compositor study (session 31)
+
+The user widened it: "rolling our own usermode GUI stack" (compositor,
+bar, kitty, frames for GUI windows like Zen), every piece surveyed with
+its cost and whether DIY fits a quirky-opinionated side project, plus the
+secondary idea of our own TUI apps. Written up in **`STACK.md`** (planning
+only, no code). The gist:
+
+- Ours to build (weekends to weeks each): window management (zones as
+  real tiling), keybinds, frames, greeter, session glue, settings pages,
+  the TUI apps. Borrowed for good: renderer/KMS/HDR (wlroots), Xwayland's
+  X11 WM, screen capture, secrets, IME, a11y, terminal emulation (kitty).
+- river 0.4 (in Arch, 0.4.8) splits compositor and WM with a stable
+  protocol (`river-window-management-v1`): the WM is a client that sizes,
+  places, stacks, focuses and **decorates** windows and owns keybinds.
+  Recommended over writing a compositor; own compositor (dwl-sized, on
+  wlroots 0.20) only if river gets in the way.
+- The veto: HDMI-A-1 (4K@240 HDR, scale 1.45) on NVIDIA. KWin 6.7 is
+  clearly ahead on HDR; wlroots HDR needs the "experimental" Vulkan
+  renderer, and HDR on NVIDIA/river is unverified.
+- Path: stage 0 a river (or sway+Vulkan) login session, measured with
+  the user (HDR, 240 Hz, scale, Steam, looking-glass, OBS, Zen) ->
+  go/no-go; stage 1 `"windows": {"backend": "river"}` + frames drawn
+  with `raster.c`; stage 2 widget zones without kitty (optional, any
+  compositor); stage 3 own compositor only if needed.
+- TUI apps: a file manager first (`ctui-wm files`, termfilechooser
+  chooser mode, FileManager1, thumbnails via kitty placeholders, trash,
+  kitty's OSC 72 drag and drop), needing ctui text input / table / modal
+  / text viewer widgets. Launch btop, neovim, aerc rather than rewrite.
+
+Found live: Zen is native Wayland with KWin-drawn frames
+(`browser.tabs.inTitlebar = 0`) and on ksmserver's XSMP session restore;
+KWin 6.7.5 advertises no screencopy, gamma, output-management or
+foreign-toplevel to clients; headless sway's Vulkan renderer starts on
+this GPU.
+
+### Phase 10: ctui-wm as river's window manager (session 33)
+
+The user picked up the parked STACK.md path ("continue the compositor
+study and give river a shot") and chose, when asked: the WM as **its own
+process** supervised like a zone (not inside the supervisor), and a
+**WM prototype first** rather than a bare stage-0 login test (tinyrwm
+can't do fullscreen or tiling, so stage 0 wants our WM anyway).
+
+**river facts, from its source (0.4.8, `c4b5f70`) and the protocol XML:**
+
+- The first client to bind `river_window_manager_v1` is the WM; later
+  ones get `unavailable`. When the WM goes, river keeps every window and
+  re-sends them all (as new `window` events, in creation order, not
+  stacking order) to the next one: WM crash/upgrade costs no windows.
+- river waits on the WM: key/pointer binding presses hold further input
+  until the manage sequence finishes, and configures time out after
+  100 ms ("imperfect frames"). The WM must never block -- hence its own
+  process, not the supervisor's loop (DBus calls, forks).
+- **Layer surfaces are destroyed on creation while the WM hasn't bound
+  `river_layer_shell_v1`** (LayerShell.zig): the supervisor has to start
+  the WM before any zone and wait for its hello. The WM also gets the
+  layer shells' non-exclusive area per output (the zones' `reserve`) and
+  the focus hand-over events (on-demand popups = non-exclusive: the WM
+  keeps control, and must not refocus a window meanwhile).
+- river offers wlr-foreign-toplevel but **ignores its activate/close
+  requests**, and **xdg-activation is a TODO** (Server.zig
+  `handleRequestActivate`): apps can't raise themselves. The window list
+  has to go through our WM.
+- River's screencopy offers only `BGR888` shm (tools/wlshot handles it).
+- The WM protocol splits requests: manage sequence (sizes, focus,
+  fullscreen, CSD/SSD, tiled edges, capabilities, close, ops) vs render
+  sequence (positions, stacking, borders, show/hide, clip boxes,
+  decorations). Borders take 32-bit premultiplied RGBA per channel.
+- river's own policy: no LLM-made contributions (bug reports included).
+  We consume river, we don't file anything upstream from here.
+
+**What exists:**
+
+- `plugins/river/` -> `plugins/river.so`, the plugin slot `wm` (appended
+  to `CTUI_WM_PLUGIN`), `ctui-wm wm [-c CONFIG] [-v]`:
+  - `rules.c`: no compositor needed. Key specs (`super+shift+q`, xkb
+    names, `super` alone = a tap), actions (`launcher`, `clipboard`,
+    `spawn CMD`, `close`, `focus-next/prev`, `fullscreen`, `maximize`,
+    `minimize`, `zone NAME`, `output`, `exit`), the `"wm"` config over
+    the default keys (`""` unbinds), where windows go
+    (`ctui_wm_rwm_area()`: the zone marked `"windows": true`, else the
+    layer shells' free area, else the output), centering, float size.
+  - `rwm.c`: the river client. Outputs (named through their wl_output,
+    which arrives a roundtrip late: `manage_dirty` then), windows in
+    render order, seats with xkb and pointer bindings, a hub client
+    (role `wm`). Policy: new windows tile into their area on the
+    output under the pointer (`set_tiled` all edges, `inform_maximized`)
+    and get focus; dialogs and fixed-size windows float centered (over
+    the parent); fullscreen/maximize/minimize requests honoured;
+    click-to-focus + raise; Super+drag move, Super+right-drag resize
+    (float); SSD for windows that prefer it with a 2 px border
+    (active/inactive colors); a Super tap arms on press, is cancelled by
+    `stop_repeat` (another key), fires on release. Windows a restarted
+    WM inherits don't steal focus. SIGHUP re-reads the config.
+  - `spawn` runs `ctui-wm run -- /bin/sh -c CMD` (own scope).
+- `src/super/super_wm.c`: probes the registry for river
+  (`ctui_wm_super_wm_river()`), the `"river"` backend (`command`/`place`
+  as `{"wm":...}` hub lines), the WM child (spawned into
+  `<state>/wm/`, `wm_await()` polls the hub up to 3 s for its hello,
+  respawn with backoff 0.5 s doubling to 10 s, forgiven after 30 s up).
+  On a WM hello it replays `minimize`/`activate` from the store, then
+  resets it (the WM re-sends everything). `"auto"` picks river first.
+  Reload forwards SIGHUP; exit stops it; a re-exec hands its pid over
+  (`"wm"` in the handoff JSON, read before `apply_all`) and then
+  restarts it with the new plugin (`wm_restart`: no backoff).
+- Config: zone key `"windows"`, top-level `"wm"` (object check only in
+  config.c; the plugin validates the rest), backend `"river"`.
+- `protocols/river-{window-management,xkb-bindings,layer-shell}-v1.xml`
+  vendored (MIT, from river 0.4.8's `river-protocols`).
+- `tools/wlshot` (`make tools/wlshot`): ext-image-copy-capture screenshot
+  to PPM for headless/nested compositors.
+- `tests/rwm_test.c` (40): keys, actions, rules over defaults, bad
+  configs, areas, geometry. Suite: 1099.
+- Docs: compositors.md "river: ctui-wm as the window manager", config.md
+  `wm` + zone `windows` + backend, cli.md `wm` + upgrade step 5.
+
+**Test loop (nothing installed):** river 0.4.8 unpacked from the Arch
+package (`curl` from the mirror, `tar -x`: depends only on wlroots0.20,
+installed) into the job's tmp dir. Headless: a headless sway
+(`WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1`, scratch
+`XDG_RUNTIME_DIR`) hosting river with `WLR_BACKENDS=wayland` (river's
+own headless backend creates no outputs); keys through wtype built from
+source (virtual-keyboard; its first key is sometimes lost, and when it
+exits the keyboard goes away, which a popup sees as a focus-out); clicks
+as SGR reports via `kitten @ send-text` into the side zone; `wlshot`
+for pictures. On screen: river nested in KWin, moved to DP-1 fullscreen
+by a KWin script (the window's class is **`river`**, caption `river -
+WL-1`; KWin scripts' console output doesn't reach the journal here --
+read values back by `callDBus` to an unowned name + `dbus-monitor`).
+**Load the placing script before starting river**: it first opened on
+HDMI-A-1, over the user's fullscreen video (moved within ~2 min).
+KWin keeps Meta and Alt+Tab, so the nested config binds Alt keys.
+
+**Verified:** tiling into the zone (4 px padding), float toggle (2/3,
+centered), fullscreen and back, close request reaching the app, focus
+by click in the list, WM kill -9 -> respawn with windows kept, focus
+and minimized state restored through the supervisor, supervisor re-exec
+(zones taken over, WM restarted), Super tap -> launcher -> Enter -> the
+new window tiled and focused, config reload reaching the WM, the user's
+whole DP-1 layout on a nested 2560x1440 river (zones moved in place on
+the output resize). WM: 0.5 MB PSS; river nested 87 MB (the GL driver).
+
+**The user's verdict** (nested on DP-1): "mostly working" -- everything
+they tried worked; Alt+Space never arrived because KDE on the host owns
+it (not a WM bug; untested there, verified headless). They're installing
+river (`pacman -S river`) for stage 0 in a fresh session.
+
+**Open / next:**
+- Stage 0 proper: `sudo pacman -S river` (the user), `~/.config/river/init`
+  with `ctui-wm-start`, a login session: 240 Hz, scale 1.45 on HDMI-A-1
+  (river has fractional scale; Xwayland apps blur), Steam + a game
+  (fullscreen, tearing via `set_presentation_mode`), OBS/portal-wlr, Zen.
+  Output config: river has none of its own -> wlr-randr/kanshi in init.
+- ~~Frames (title bars)~~ done in session 35 (see "Session 35: river
+  findings, frames").
+- ~~Per-window memory across WM restarts~~ done in session 35
+  (`windows.json`).
+- Keyboard layout/repeat (river-xkb-config), libinput settings, cursor
+  theme via `XCURSOR_*` only; output presentation mode for games.
+- Multiple seats: only the first gets hub-driven focus.
+- Window rules (app_id -> float/zone/output; `"frame"` exists since
+  session 46), a `ctui-wm ctl`-like way to send WM actions from scripts.
+
+### Session 34: river stage 0, the zone layout editor
+
+**Stage 0 findings** (the user logged into river): no scale, wrong monitor
+order, maximized windows under the top bar, fullscreen refused on the 4K.
+All one cause: init's `wlr-randr` had failed as a whole on `@120` (the
+mode is 119.998001 Hz; wlr-randr wants the listed rate) -- applied live
+by hand, then init fixed (exact rates, retried 5 s while the outputs
+appear). Zen needed a restart to fullscreen after the output change.
+
+**Layout editor** (the user's idea, from noticing kitty's border drag in
+the main zone; their choices: an edit mode, explicit save, the strip
+drag neutralised):
+
+- `ctui-wm layout [edit|close|save|revert]` (hub cmd `layout`), river WM
+  action `layout` on `super+shift+l`.
+- `src/layout.c`: handles (zone sides; sides facing across <= the
+  backdrop's `gap` joined, union-find), clamped moves (min 16 px, an
+  undersized zone isn't forced to grow), the hub state message, and the
+  write-back: `CTUI_WM_JSON` values now carry their source span
+  (`start`/`end`), so only changed rect values are replaced, each in its
+  unit (percent with the fewest decimals that resolve to the px).
+- `src/super/super_layout.c`: `layout_text` = the config text with the edits
+  until saved (reloads and output changes run it; SIGHUP drops it, the
+  file wins); `set` -> rewrite -> validate -> deferred reload +
+  apply_all in the main loop (zones move in place); `save` writes via
+  realpath + tmp + rename, old file as `.bak`, then SIGHUPs the WM.
+  Editors: one `kitten panel` per screen (overlay, exclusive focus,
+  `background_opacity=0.55` -- a shared kitty's opacity is kitty-wide),
+  with a listen socket for tests; they quit on `layout_close` or when the
+  hub goes.
+- The backdrop joins the hub (`backdrop:SCREEN`) and redraws its lines
+  from the broadcast rects; its signature no longer has them, so it's no
+  longer restarted when zones move (a re-exec from an older binary
+  restarts it once).
+- `src/widgets/layoutview.c`: lines via the backdrop's image code (new:
+  per-line highlight colour/width, `ctui_wm_backdrop_draw`,
+  `_invalidate`), labels, help line; drag in cells, arrows 1/10 px (sent
+  after 300 ms), Enter save, Esc revert, q leave.
+- The strip: kitty's own border drag (0.4x) is what the user saw; the
+  strip already re-pins on release (kitty holds its resize until then).
+  `"kitty": {"window_drag_tolerance": -200}` on the zone turns dragging
+  off (documented in terminal.md; not applied: it restarts the zone).
+- Verified in a headless sway with a copy of DP-1's layout: drag ->
+  zones moved in place (terminal kept its windows), arrows, Esc revert
+  (file untouched), Enter save (comments + units kept, .bak written),
+  backdrop line followed without a restart. Found on the way: the
+  backdrop's lines sit ~2 px right on DP-1 (kitty centres its cell grid,
+  2556 of 2560 px), pre-existing. Suite: 1126.
+
+### Session 35: river findings, frames
+
+The user's findings from living in river (their words, abridged): the 4K's
+bottom pixel row "sticky"; OBS and System Monitor without window controls,
+not movable (System Monitor not resizable either); Steam not movable or
+resizable; the last session's reload moved Zen off HDMI-A-1 and it needed
+a restart to fullscreen there again; Super+drag opened the launcher on
+release. Causes and fixes:
+
+- **Seam**: river rounds the scale to 1/120 and truncates the logical
+  size (`Output.zig`): 2160/1.45 = 1489.66 -> 1489 px covers 2159.05
+  physical rows; nothing ever draws the last one (river/wlroots damage),
+  so it keeps stale pixels (the right column too: 2648.3). The user
+  picked **scale 1.5** (2560x1440 logical, like DP-1): `~/.config/river/init`
+  changed (with a comment why) and applied live with wlr-randr. Their
+  HDMI-A-1 zones are all edge-anchored, nothing to adjust.
+  Documented in compositors.md.
+- **Super+drag -> launcher**: the Super tap was only cancelled by another
+  key (`stop_repeat`); a pointer binding press now disarms the seat's
+  taps.
+- **Zen moved**: a restarted WM (re-exec/upgrade/crash) got every window
+  as new and put it on the monitor under the pointer, re-tiled; Zen's
+  fullscreen/maximize then went to DP-1. Now `plugins/river/memory.c`:
+  the WM writes `windows.json` in its state dir (`~/.local/state/ctui-wm/wm/`)
+  after each manage when something changed (not mid-drag): per river
+  window identifier its output, mode (tile/float/fullscreen), the mode
+  under fullscreen, zone, floating box relative to the output, parent.
+  Scoped to river's instance ("pid:starttime" of the Wayland socket's
+  peer, SO_PEERCRED): identifiers are only unique within one river. A
+  new WM restores each inherited window once its output has a name (the
+  wl_output name comes a roundtrip late: first manage has "on :"), and
+  relinks its parent (river re-sent the dialog's parent as null to a new
+  WM: a river ordering quirk, not chased).
+- **No window controls**: those Qt apps prefer SSD, and our SSD was a
+  2 px border. The user chose **simple frames of our own** over Qt's
+  fallback CSD. `plugins/river/titlebar.c` (compositor-free: one row of
+  cells, title left with …, buttons ─ □/▣ ✕ 3 cells each, colour = the
+  border colour, text dark/light by luma, hover lit, close red) and
+  `plugins/river/frame.c` (Wayland side): a title bar as
+  `get_decoration_above` at (-border, -border - title_h), drawn with the
+  lock plugin's `raster.c` in kitty's font (title_h = cell height + 6 at
+  scale 1), fractional scale + viewporter for crisp text; an invisible
+  resize ring as `get_decoration_below` (a transparent single-pixel
+  buffer stretched by the viewport, 6 px around the frame, corners 16 px
+  along the edges), cursor shapes via cursor-shape-v1; the WM's own
+  wl_seat pointer (river routes pointer input on decorations to the WM:
+  they're in the window's scene tree). Presses/clicks go back to rwm.c
+  through callbacks and act in the next manage: title drag = move op,
+  double-click = maximize/float, ring drag = resize op with its edges,
+  buttons act on release over the same button. Dialogs get ✕ only,
+  fixed-size windows ─ ✕. Tiled windows' content box is the tile less the
+  frame; floating ones are centered frame included. Resizing from the
+  left/top now keeps the right/bottom edge (was wrong for CSD resizes
+  too). Minimizing a window hides its dialogs (`win_minimized` walks up
+  the parents). `"wm": {"frames": false}` turns frames off. Commits
+  during a render sequence use `sync_next_commit`; hover redraws commit
+  on their own.
+  river.so now links freetype/fontconfig (plus raster.c and the lock's
+  fractional-scale/viewporter glue); only the WM process loads it.
+- **Steam**: X11. river 0.4.8's `XwaylandWindow.zig` has no
+  request_move/request_resize handlers at all, so X11 apps can't move or
+  resize themselves; its decorations hint is prefers_csd (no frame).
+  Super+drag/right-drag work. Documented.
+- Verified in a headless sway hosting river (river's init = `sleep`, the
+  WM started separately so it can be restarted; `designer6` as the SSD
+  app with `DBUS_SESSION_BUS_ADDRESS=disabled:`; a throwaway
+  zwlr-virtual-pointer tool for drags/clicks; `wtype -P/-p Super_L` for a
+  real Super tap -- `-M logo` only changes modifier state): frames on the
+  tiled window and the dialog, title drag, corner resizes both ways,
+  ▣/─/✕ hover and clicks, WM restart restoring float boxes, fullscreen and
+  the dialog's parent, Super tap fires and Super+drag doesn't. Suite
+  green (rwm_test 65).
+- Not done: a window menu (right-click on the title), frames for X11
+  apps that ask for decorations but draw none, per-app rules.
+- Then, at the user's ask (after committing `7c800f9`): macOS-style
+  traffic lights on the left instead of ─ □ ✕ on the right: ● close red
+  `#ff5f57`, minimize yellow `#febc2e`, maximize green `#28c840`, 2 cells
+  each, title after them; ⊗ ⊖ ⊕ on all three while one is hovered; grey
+  on unfocused windows; lights a window lacks (dialogs: close only) stay
+  in place dimmed and count as title. Checked in the nested river
+  (focused/unfocused/dialog/hover, close and minimize clicks).
+
+### Session 37: UI refinement, rain graph, Alt+Tab switcher
+
+The user's list: spacing in the top bar, "…" on anything that can
+outgrow its room, the network rows' 🔒/✕ in fixed columns, what the
+weather API offers (a truecolor rain graph), recon on kitty's
+`__atexit__`; then, mid-session, an Alt+Tab switcher (icons + titles,
+no previews).
+
+- **ctui `ctui_widget_puts_cut()`** (ctui `25b3552`, committed in
+  `../ctui`, **not pushed**: no GitHub credentials in the session's
+  shell; the submodule points at the local commit): `puts` cut to a
+  width, ending in one "…" (U+2026) glyph, spaces before the cut
+  dropped, never splitting a wide glyph; returns the columns written.
+  `ctui_util_truncate_str()` works in place and can't fit a 3-byte "…"
+  into a 1-2 byte tail, hence the new call. Replaces the seven identical
+  `put_cut()` copies (net/media/vol/bat/bt/dev/weather views) and backs
+  the menu/clip/launch/prompt/notelist cut helpers, the window list and
+  tasks row (`max_width`), tray labels and tab strip titles (the tab
+  strip builds its label as a string, so "…" goes in there).
+  ctui-mus recheck: 14 suites, 308 passed against it.
+- **Network rows**: the ✕ column is reserved on every row, so every 🔒
+  sits in one column (and lines up with the header's ↻).
+- **Top bar spacing**: the `row`'s existing `"gap"`; the user's config
+  got `"gap": 2` on both top bars (backup
+  `config.json.bak-2026-09-25-gap`).
+- **Volume**: Zen reports `media.name` "(null)" (literally) for unnamed
+  streams; now treated as no media name.
+- **Weather**: the reply only held `precipitation_probability_max` per
+  day. Open-meteo's `hourly=precipitation_probability` (also
+  `precipitation` in mm, not used) gives 24 values a day; each day row
+  now has a graph between the temperatures and the percentage: one cell
+  per 1-3 hours (a cell = the highest chance of its hours), ▁..█ by
+  chance, colour ramp slate (96,108,128) -> blue (40,150,255) by chance,
+  a faint grey ▁ for 0 %, today's past hours at half brightness (the
+  place's hour from `current.time`). Truecolor fg over the zone's bg
+  (`ctui_widget_putc_rgb_fg`). No config knob.
+- **Alt+Tab switcher** (river only; KWin keeps its own):
+  - WM (`plugins/river/rwm.c`): actions `switch`/`switch-prev`, now the
+    defaults for `alt+tab`/`alt+shift+tab` (`focus-next/prev` stay as
+    actions). The first press snapshots the windows top of the stack
+    first (focusing raises, so that's most recent first; minimized
+    included, dialogs not), selects the next; `modifiers_watch` (river
+    xkb-bindings v3, `river_xkb_bindings_seat_v1`) on the key's
+    modifiers minus shift; their release focuses the selection
+    (unminimizing); an Esc binding with the same modifiers, alive only
+    during the switch, cancels. A window closing mid-switch leaves the
+    list. Without v3 or modifiers it falls back to focusing the next at
+    once.
+  - Hub: `{"cmd":"switcher","action":"show"|"select"|"hide","ids",
+    "sel","output"}`. Supervisor (`src/super/super_switcher.c`): launches
+    `ctui-wm switcher-popup` once a switch has lasted 120 ms (a quick
+    tap never shows one), centered, a quarter down the output of the
+    focused window, 30 % wide (at least 320 px), up to 12 rows,
+    `focus-policy=not-allowed`; sends it
+    `ctui_wm_windows_json_pick()` (the store's snapshot for those ids in
+    that order, the selection as `active`), again on every window-store
+    broadcast (titles, closes).
+  - Popup (`zone.c`): a `windowlist` in list mode (no title, no pinned,
+    `follow`: scrolls the active row into view), colors from
+    `"wm": {"switcher": {fg, bg, sel_fg, sel_bg, dim_fg}}`.
+  - Verified headless: river with `WLR_HEADLESS_OUTPUTS=1` in a short
+    scratch `XDG_RUNTIME_DIR` (`/run/user/1000/cwsw`: a long one breaks
+    the 108-byte socket path), supervisor on a private bus, 3 kitty
+    windows, keys by wtype. Held (Tab, Tab): popup with icons, MRU
+    order, selection moving; release focused the 3rd. Tap: straight
+    back to the previous window, no popup. Esc: cancelled. Gotcha:
+    wtype exiting drops its virtual keyboard without a modifiers event,
+    so one wtype run must press and release Alt.
+  - Known gap: Alt released within the same manage as the first Tab
+    press (before the watch starts) leaves the switch open until the
+    next Alt press/release. Not seen in practice; a timer would close it.
+- **kitty `__atexit__` recon** (the 37 MB in docs/resources.md): kitty
+  (`boss.py` `Atexit`) spawns `kitten __atexit__` lazily on the first
+  cleanup registration, but every kitty registers one at start (its
+  `effective-config/<pid>` file), so it's always there. The Go program
+  reads `unlink`/`shm_unlink`/`rmtree` lines on stdin and runs them on
+  EOF, i.e. when kitty dies, even by SIGKILL. ~22 MB PSS each: 10 MB Go
+  heap from the monolithic `kitten` binary's init, 2 MB relro, runtime
+  metadata, 12 threads (GOMAXPROCS=16). No option turns it off or shares
+  it; `GOGC=20` in kitty's env saves ~4 MB each (`GOMAXPROCS=1` about
+  the same, fewer threads; GOMEMLIMIT doesn't help); pass
+  `--override=env=GOGC` so terminal children don't inherit it. The real
+  lever is fewer kitty processes (one worker per kitty). Not acted on.
+
+### Session 38: the user's list (memory, popups, frames, windows)
+
+The six items from session 37's handoff, plus an accident on the way.
+
+- **Accident, and a guard**: `./ctui-wm help` (not a subcommand then)
+  started a second supervisor with the user's config on their live
+  session; stopping it removed `hub.sock`, `DP-1.main.sock` and
+  `host-*.sock`, which the live processes still listened on. Repaired
+  with the user's OK: SIGUSR2 to the live supervisor (a re-exec reopens
+  the hub), the shared widget kitty killed (respawned with its zones).
+  **`DP-1.main.sock` stays gone until the user restarts that zone**
+  (kitty can't re-listen): until then the main zone's tab strip actions,
+  new tabs and `ctui-wm ctl` fail. Fixes: `ctui_wm_hub_alive()` (hub.c)
+  -- a supervisor refuses to start while another's `hub.sock` answers
+  (not on a re-exec); a stray word is a usage error for the supervisor,
+  `help` prints the usage. `tests/hub_test.c`. CLAUDE.md: test
+  supervisors need a scratch `XDG_RUNTIME_DIR` now that ctui-wm is live.
+- **1. GOGC**: every kitty runs `kitten __atexit__` (~20 MB, 12
+  threads). Measured under a kitty in a headless river: `GOGC=20` alone
+  saves ~2 MB, with `GOMAXPROCS=1` ~4 MB and 9 threads. `spawn_in()`
+  (super_zones.c) sets both for `kitten panel` children and adds `-o
+  env=GOGC -o env=GOMAXPROCS` right after `kitten panel` so shells don't
+  inherit them (checked: the helper has them, a shell doesn't); a
+  user's own setting is left alone. Added at spawn rather than in
+  `build_argv` so zone signatures don't change (an upgrade doesn't
+  restart the main zone); each kitty picks it up when it next starts.
+  Headless widgets bench: kitten 19.6 -> 16.0 MB.
+- **2. Slow popups**: timed headless (river + supervisor on a private
+  bus, a hub "show" as the WM sends it, monotonic-ms marks, screenshots
+  polled): show -> launch 120 ms (the switcher's delay), kitty launch
+  13 ms, then **250 ms in `ctui_init()`**: ctui's kitty shm probe read
+  until its timeout even after kitty's reply was in. Fixed in ctui
+  (`ctui_gfx_kitty_apc_complete()`, the probe stops at a complete
+  reply; tests against a pty playing the terminal), ctui `72212d9`. Show -> first frame: ~450 ms -> 158 ms, 120 of them the
+  delay; every popup and every zone start is 250 ms faster. The delay
+  is now `"wm": {"switcher": {"delay": ms}}` (default 120;
+  `tests/switcher_test.c`). A pre-started hidden popup was not needed.
+- **3. Bigger buttons**: the lights are antialiased circles painted in
+  pixels (frame.c `paint_light`: radius 0.4 of min(2 cells, cell
+  height), × − + as strokes in a dark ink on hover) instead of a font's
+  "●"; 2 cells each plus a gap (3-cell slots: hit areas 3 cells wide),
+  title from column 10. titlebar.c keeps the layout and colours
+  (`ctui_wm_rwm_titlebar_light()`), the cells under the lights blank.
+  Checked headless at scale 1 and 1.5 (kitty windows, a Designer
+  dialog).
+- **4. Windows over the main zone**: the WM already does it for a zone
+  with `"windows": true`; the user's DP-1 main zone got it (config
+  backup `config.json.bak-2026-09-25-windows`). Not part of the zone's
+  signature, so a reload doesn't restart the terminal; the WM re-reads
+  it on reload and moves tiled windows there too. HDMI-A-1 has no such
+  zone: windows fill what its top bar and dock leave free.
+- **5. Zen's own decorations**: Zen binds no decoration protocol (checked
+  with WAYLAND_DEBUG in a headless river). River offers
+  `zxdg_decoration_manager_v1`; GTK3 only speaks KDE's
+  `org_kde_kwin_server_decoration` (why it could take KWin's), GTK4
+  neither. So no protocol gets Zen onto our frames. What would work:
+  Zen's `zen.view.experimental-no-window-controls` (its buttons off) +
+  a WM rule drawing our frame on a CSD window anyway (river lets the WM
+  decorate any window). Not built: the user's call.
+- **6. Brightness rows**: the names share one column (the widest name,
+  at most a third), so the bars start together. battery_test.
+
+### Session 39: app menus, WiZ lights, what's left of KDE
+
+The user's list: a highlight bug, git push, what's left besides us +
+river (the login screen), a WiZ lights plugin, more windows per app and
+app actions from the taskbar.
+
+- **Highlight of a cut title** (the tasks row): `ctui_widget_puts_cut()`
+  trims trailing spaces before its "…" (`"zsh —"` -> `"zsh…"`) and a
+  wide glyph at the edge leaves a column; the row painted only what
+  the cut returned, so the active entry's colour stopped short. The
+  entry is now padded in its colours to its end (winlist.c;
+  kwin_test).
+- **git push**: gh keeps its token in the Secret Service keyring
+  (`gh auth token`: "no oauth token found"), and under river nothing
+  owns `org.freedesktop.secrets`: pam_kwallet5 starts `ksecretd
+  --pam-login`, which waits for `/usr/lib/pam_kwallet_init` to hand it
+  the session's bus; Plasma runs that (autostart with
+  `X-systemd-skip=true` / `plasma-kwallet-pam.service`), river doesn't,
+  and no DBus activation file names the secrets service. Fix for the
+  user (next login): `[ -n "$PAM_KWALLET5_LOGIN" ] &&
+  /usr/lib/pam_kwallet_init &` in `~/.config/river/init` before the
+  `exec`. Not applied: the auto-mode classifier blocks reading the
+  keyring side, and it's the user's login.
+- **What's left besides ctui-wm + river** (a read-only survey): the DM
+  (plasmalogin 28 MB + its helper 37 MB, root; a KWin+Plasma greeter
+  only at the login screen), ksecretd (27 MB, idle, above), portals
+  (kde 62 MB kept on purpose for the file chooser, gtk 62, wlr, and an
+  unused hyprland one 10 MB via its `UseIn`), gvfs ~100 MB (nautilus),
+  at-spi ~21 MB, firewall-applet 100 MB (autostart), Xwayland 386 MB.
+  No kded6/kwalletd6/powerdevil/kglobalaccel/ksmserver/baloo/kwin.
+  **Login screen**: feasible. Recommended: greetd + tuigreet first
+  (`--cmd 'zsh -lc river'` keeps `~/.zprofile`'s keymap; copy
+  plasmalogin's PAM stack incl. pam_kwallet5; test on another VT, keep
+  plasmalogin installed, root shell on tty2 first), later a ctui
+  greeter speaking greetd's JSON IPC that reuses the lock plugin's
+  lockview/raster (greetd does the PAM). Not started: the user's call.
+  **Side finding**: `ctui-wm-start` is a zombie under river (exited
+  early, river doesn't reap it): its wait loop won't stop
+  `ctui-wm-session.target` at logout. Cause not found yet (the target
+  was reached; `install` replaces the file, so not an in-place
+  rewrite). **Gone** (session 45): ctui-wm-start is alive as `Ss` under
+  river since the session-44 rewrite, and the 00:27 relogin on
+  2026-09-26 stopped the target cleanly at logout.
+- **App menus** (right click in `tasks`/`windowlist`; right was
+  minimize): the supervisor builds a *local* menu (menu.c
+  `ctui_wm_menu_open_local()`: no bus, clicks to `m->clicked`) shown by
+  the tray menu's popup: New window / Open (the app's Exec again), the
+  desktop file's actions (apps.c now parses `Actions=` + `[Desktop
+  Action X]`, localized; `ctui_wm_apps_action_argv()`), the config's
+  own (`"launcher": {"actions": {"<app id>": [{"name","exec"}]}}`, run
+  by `$SHELL -c`), then Minimize/Restore and Close for a window. The
+  app for a window: `ctui_wm_apps_owner()` (desktop file name first,
+  then class). Menu placement factored out of the tray
+  (`ctui_wm_super_menu_click_from()`/`_anchor()`); a tall zone anchors
+  at the clicked row. **The user's Zen `.desktop` files have no
+  actions** (the /opt tarball), so Zen gets New window plus whatever
+  goes into `"actions"` (docs/launcher.md "App menus" has Zen and
+  Thunderbird examples). Verified in a headless sway: kitty's menu
+  (New window opened a second one, Close closed it), pinned
+  Thunderbird's (Open / Write new message / Open address book).
+- **WiZ lights** (`plugins/wiz.so`, the user's pick: in the brightness
+  widget, advanced controls in a popup). A new plugin slot,
+  `service`: a supervisor service driven by its main loop
+  (`CTUI_WM_SERVICE` in plugin.h: displays/command/prepare/dispatch/
+  next_ms/tick/free), loaded only with a top-level `"lights"`. wiz.c
+  speaks the bulbs' UDP JSON (getPilot/setPilot, port 38899): broadcast
+  discovery (`"discover"`) plus `"hosts"` (another subnet), a poll every
+  `"poll"` s, offline after 3 unanswered, names by MAC/IP. Its lights
+  become brightness rows (`brightness.h`'s new `more` hook: `"kind":
+  "light"` in the battery snapshot), so the monitors' slider, wheel and
+  drag work unchanged; the supervisor hands a `wiz:` display's command
+  to the service. batview: `●` in the light's colour (switch), `○`/off/
+  offline, the name opens `ctui-wm widget-popup SCREEN/ZONE/wiz=<id>`
+  (a new by-name form: a widget not in the config) = the plugin's
+  `"widget": "wiz"` (wizview.c: ‹ › lights, switch, brightness, a white
+  bar painted in the whites, 9 swatches, the 32 scenes; mouse, drag,
+  keys). `tests/wiz_test.c` (48, incl. a loopback round trip against a
+  fake bulb), `tools/wiz_fake.py`. Verified live on DP-1 with a
+  scratch supervisor + 3 fake bulbs: rows, switch, bar, wheel from off,
+  a change behind our back, offline, the popup's every control.
+  **No real bulb answered** on 192.168.2.0/24 (broadcast + a unicast
+  sweep): the user says they're on another subnet / IoT Wi-Fi; they'll
+  give the addresses (`"hosts"`, `"discover"`).
+
+### Session 39, part 2: screenshots
+
+The user's spec: capture delegated, PNG only, a WM key (super+shift+s,
+configurable), the popup laid exactly over the captured area showing the
+capture as a kitty image with our GUI on it, file options + copy to the
+clipboard, autosave.
+
+- **Flow** (`src/shot.h`): the river WM's new `screenshot` action
+  (default `super+shift+s`) or `ctui-wm screenshot` -> hub
+  `{"cmd":"screenshot","action":"take"}` -> the supervisor
+  (`super_shot.c`) runs `ctui-wm shot-capture` detached: `"select"`
+  (default `slurp`, prints `X,Y WxH`) then `"capture"` (default `grim -g
+  "$GEOMETRY" "$FILE"`) into `$XDG_RUNTIME_DIR/ctui-wm/shot.png`; the
+  area is mapped to the output holding its top-left corner (outputs.c
+  now reports xdg-output's logical position) and cropped to it ->
+  "captured" -> an overlay os-panel on exactly that rect (grown to
+  520x48 px if smaller) running `ctui-wm shot-popup FILE`: the shot
+  plugin (`plugins/shot.so`, `"widget": "shot"`, shotview.c).
+- **The illusion**: the capture is placed at its own pixel size from
+  the top-left cell (`a=t,t=f` once, `a=p` every render, z=-2: under the
+  text) -- ctui's placements always scale to cells, so it's written
+  raw from the text render (a gfx renderer replaces the text render,
+  which hid the toolbar at first). Two kitty details made it exact: the
+  shared host kitty now runs `placement_strategy=top-left` (kitty
+  centers the grid by default: a few px off at 1.5) and
+  `dynamic_background_opacity=yes`, and the popup sets its own window's
+  background opacity to 0, so the <1-cell rest at the right/bottom
+  edges shows the screen instead of a bar (kitty doesn't draw images
+  past the grid). The toolbar's strip is a 1x1 RGBA pixel stretched
+  under the bottom row at z=-1 (replaced by the frame, below). Verified
+  by capturing the area again with the popup up: identical to the
+  capture except the toolbar rows, on DP-1 (scale 1) and in a headless
+  sway at scale 1.5 (before the frame).
+- **Polaroid frame** (the user, seeing it live: "too transparent" on a
+  still screen): light edges (`"frame"`, #f1efe9) around the capture
+  with a soft dark shadow inside, the toolbar's row the frame's wide
+  bottom; five RGBA pieces sent once per grid size (chunked), placed
+  pixel-exact at a cell plus `X=`/`Y=` offsets, z=-1. The toolbar's
+  first strip was one pixel stretched, which kitty filters into a
+  vignette (looked translucent): now a real image the row's size. Inks
+  are RGB (`fg`/`dim_fg`/`sel_fg`) since the frame is light whatever
+  the theme. Checked in a headless sway at 1.5 with a red window under
+  the popup: the capture stays opaque.
+- **GUI**: status (size, "saved NAME"), Copy / Save or Delete / Save
+  as… (the path edited in the toolbar; moves an autosaved copy) /
+  Folder (`ctui-wm open`) / ✕; keys Enter/c, s, a, d, o, Esc/q.
+  `"screenshot": {"dir", "name", "autosave" (default true), "select",
+  "capture", colors}`.
+- **Copy**: the supervisor owns the clipboard, so it serves the PNG
+  after the popup is gone: `ctui_wm_wlclip_set_data()` (wlclip.c,
+  binary-safe now) offers `image/png`. Needs `"clipboard"`. Verified
+  headless (`tools/wlclip_tool paste`: image/png offered, all bytes).
+- `tests/shot_test.c` (20), rwm_test (the default key). docs:
+  config.md "screenshot", cli.md.
+- **Install note**: the host kitty's argv changed (the two options), so
+  the first reload after `make install` restarts the shared widget
+  kitty once (its zones respawn); terminal zones are untouched.
+
+### Session 45: open-points sweep, viz idle, weather pixels, wallet
+
+- **Sweep** of PLAN.md's open points against the code and the live
+  session (results in the Handoff's "Open"). Stale ones marked done:
+  ctui-wm-start's zombie, the first-relogin test of its fix (00:27
+  relogin: target stopped at logout, a fresh start), session 42's
+  session type (`loginctl` Type=wayland), the last-window close, the
+  slow first popup, tray labels. The Handoff is now a current state +
+  the session paragraphs in order.
+- **The wallet never opened under greetd**: every greetd PAM session
+  logs `pam_kwallet5: not a graphical session, skipping` (greetd's
+  session type isn't set yet when PAM opens it), so ksecretd never ran
+  and gh's keyring token read as invalid. `contrib/greetd/pam-greetd`:
+  `auto_start force_run` (the greeter's own session, same PAM service,
+  has no password stashed by auth: a no-op there). Needs root to install.
+- **Viz idles on silence** (plugins/viz/vizview.c): `ctui_wm_viz_feed()`
+  sets `heard` when a block's peak reaches the range's floor;
+  `ctui_wm_viz_live()` (shown, or heard while capturing) decides whether
+  frames go on; `on_samples()` starts them, `on_capturing()` no longer
+  does. A running silent sink (loopbacks, a paused Zen tab) costs
+  nothing: scratch zone on the real PipeWire, sink RUNNING, 0 CPU ticks
+  in 5 s; `memprobe compare ctui-wm --detail` 23.5 % (something was
+  playing) -> **1.0 %** (paused; river 0.6, top bars 0.0).
+  `tests/viz_test.c` test_idle.
+- **Weather: accuracy** (asked): open-meteo's `current` is a model
+  value, not a measurement (best_match = DWD ICON-D2 here, 2 km, 15-min
+  steps). At 00:30 on 2026-09-26, a clear calm night: ICON-D2 7.5 °C,
+  ICON-EU 8.0, ECMWF 9.3, GFS 10.5, the DWD station Demker (9 km, via
+  api.brightsky.dev) measured **5.6 °C**. Models run warm on radiative
+  nights; typical errors are 1-2 °C by day, more on such nights.
+- **Weather: `"graph": "pixels"`** (user's picks: per day row, rain
+  amount + chance): each day row's graph is a kitty image (PNG in
+  `$XDG_RUNTIME_DIR/ctui-wm/weather-<zone>-<id>.png`, placed with
+  `ctui_gfx_kitty_place_file()`, drawn as placeholders in the normal
+  render(), like backdrop.c; ids from 0x3E0000, MAX_DAYS per widget).
+  24 hourly slots: a bar as tall as sqrt(mm / 5 mm/h) (at least 2 px),
+  coloured by the chance on the text graph's ramp, a faint baseline
+  when dry; an amber temperature line (2 px, 2 px below the top, above
+  the baseline) on one scale over the rows shown; today's past hours
+  dimmed. Redrawn only when the forecast, the width, the cell size or
+  the row count change. Hourly `precipitation,temperature_2m` fetched
+  now too. No kitty graphics -> the text graph. Seen live on DP-1 in a
+  scratch zone (a dry week: lines and baselines only);
+  `tests/weather_test.c` pins the pixels.
+
+### Session 46: sweep, window rules
+
+- **Weather**: the user's DP-1 widget column weather has
+  `"graph": "pixels"` (backup `config.json.bak-2026-09-26-graph`); live
+  after `make install` + reload (kitty placeholders in the day rows).
+- **Sweep** (Plan 9's rio, the user's ask): a Super+middle pointer
+  binding starts `OP_SWEEP` (river's op_start_pointer, no window); each
+  render draws the box from the press point + op_delta
+  (`ctui_wm_rwm_sweep_box()`, either direction) as five WM shell
+  surfaces (a 18 % tint of `"active"` and a `"border"`-wide outline,
+  single-pixel buffers stretched by viewports, no input region:
+  `ctui_wm_rwm_sweep_*` in frame.c). The release spawns `"wm"`
+  `"sweep"` (default `kitty`, `""` off) and parks the box for 10 s: the
+  next new parentless window floats in it, its frame filling the box.
+  Under 32 px either way it's a slip and opens nothing.
+- **Window rules**: `"wm": {"rules": [{"app_id": GLOB, "frame":
+  bool}]}` (fnmatch, the first rule that has the key wins; more keys can
+  follow). `"frame": true` on a window that asks for CSD sets `ssd` in
+  win_first_manage, so it gets border + title bar (river lets the WM
+  decorate any window). The user's config: `{"app_id": "zen", "frame":
+  true}` (`/opt/zen/application.ini` RemotingName=zen).
+- Verified in a headless sway hosting river (river nested, the WM run
+  by hand; river itself offers zwlr_virtual_pointer + zwp_virtual_keyboard,
+  driven by a scratch C tool: modifiers(64) + BTN_MIDDLE + relative
+  motion): the box drawn mid-drag at exactly the swept rect, two kitties
+  opening framed in their boxes (300,200 600x430; 1000,500 900x550), a
+  10 px slip opening nothing; a rule framing yad (GTK3 CSD, like Zen:
+  our bar over its own header) while zenity without one stays unframed.
+  rwm_test 81. Docs: config.md `wm` (`sweep`, `rules`), compositors.md.
+
+### Session 46, part 2: icons, strips, window menu
+
+- **Rule keys** (`plugins/river/rules.c`): `"float"`, `"zone"`,
+  `"output"` next to `"frame"`; `ctui_wm_rwm_rule_match()` merges key by
+  key (the first matching rule that has a key wins it, so a trailing
+  `"*"` rule fills in). Dialogs/fixed-size windows ignore them. Headless
+  river: a `zone` window filled its zone, a `float` one floated at two
+  thirds. rwm_test 83.
+- **Notification icons**: notify.c reads the `image-data`/`image_data`/
+  `icon_data` (iiibiiay, scaled down to 64 px, alpha-weighted box
+  filter, RGB made RGBA), `image-path`/`image_path` and `desktop-entry`
+  hints; `file://` URIs become paths; capability `icon-static`. The
+  supervisor (super_notify.c) resolves each note once, best first
+  (pixels, image, app_icon, desktop entry) through icons.c; the JSON gets
+  `icon_path`; `ctui_wm_icons_idle()` tells "none" from "still looking"
+  (icon_path "" = settled). Cards draw it before the summary (popup and
+  history; the popup process now enables icons).
+- **Tray menu icons**: dbusmenu `icon-name` and `icon-data` (PNG bytes,
+  written as is by the new `ctui_wm_icons_png()`); the tray item's
+  IconThemePath is searched first; entries get `"icon"`; the popup keeps
+  one icon column so labels line up, 3 columns wider
+  (`ctui_wm_menu_has_icons()`). `tools/sni_item.py --menu` now has both.
+- **Headless end-to-end** (headless sway, a scratch supervisor on
+  `tools/private-bus`): notify-send with a theme name, with a PNG path and
+  without; the fake tray item's menu opened by a synthesized right click
+  -- all drawn (screenshots).
+- **Strip repair** (widgets/tabstrip.c, mux.c, the watcher): the strip
+  with the lowest window id (`ctui_wm_mux_repairer()`) gives the visible
+  tab a strip if it has none: `launch` into that tab (new `tab` field in
+  CTUI_WM_LAUNCH), hsplit next to its last window, env
+  `CTUI_WM_STRIP_REPAIR=1`; the new strip runs `layout_action
+  move_to_screen_edge top` on itself (new `ctui_wm_kitty_action()`) and
+  pins its height. Only the visible tab: that layout action works on the
+  tab's active window, which a launch into a hidden tab doesn't become
+  (tried: the shell moved up instead). The watcher nudges the repairer
+  when the active tab has no strip (a tab bar change) and when a strip
+  closes. Headless: a killed strip in the visible tab, `kitten @ launch
+  --type=tab` (kitty's own new tab) and a killed hidden strip (repaired
+  on switching to it) all came back at the top, focus on the shell.
+- **Retitle rate limit**: at most one strip refresh per 100 ms; 3000
+  retitles cost the strip 10 ms and kitty 50 ms of CPU.
+- **Window menu** (river): a right press on a title bar (frame.c `menu`
+  callback) -> the WM sends `{"cmd":"window-menu","id","output","x","y",
+  "fullscreen","floating"}` (bar-relative pointer + frame extents ->
+  output px); the supervisor (super_winmenu.c) opens a local menu at that
+  point (`menu_center` 2): Minimize, Maximize/Float, Fullscreen, Fill
+  zone > (zones at least 25% of the screen each way), To the next monitor
+  (with >1 output), Close, with theme icons. An item sends `{"wm":"do",
+  "id","do":ACTION}`; the WM's new `do` hub command focuses the window
+  and runs the key action (`seat_action`). The right press must not
+  focus the window: that took the keyboard from the popup, which closes
+  on losing it. `ctui-wm window ACTION...` sends the same without an id
+  (the focused window). Headless river: menu drawn at the pointer,
+  Fullscreen picked from it, `ctui-wm window fullscreen` and `window
+  zone side` worked.
+- **Bug found by accident**: a supervisor whose compositor died busy-
+  looped on the dead Wayland fd, logging "lost the compositor" (136 MB
+  in 5 s; a forgotten test supervisor filled /tmp with 16 GB). Now the
+  outputs watch reports the loss once (-1, no more pollfd) and the
+  supervisor exits with status 1 (systemd's Restart=on-failure retries
+  if the compositor comes back).
+
+### Phase 12: a full desktop in TUI (planned session 54)
+
+The user's goal: a "full" desktop package, comparable to what
+Plasma or macOS ship, done entirely in TUI, then measured as a second
+resource study (the first was phase 11). Two lines of work: polish of
+what exists (usability, integration), and the first **built-ins**:
+self-contained TUI apps for the basics.
+
+**Decisions (the user's, session 54):**
+- **Packaging**: own binaries in this repo, one directory each under
+  `apps/NAME/` building `ctui-NAME` (`ctui-files`, `ctui-settings`,
+  `ctui-vms`). They run in any terminal on their own. They link ctui plus
+  the ctui-wm pieces they need (`mime.c`, `icons.c`, the hub client, ...)
+  and **integrate when the hub answers**: open things in a main-zone tab,
+  run as an overlay (`--popup`), take the ctui-wm theme. `make` builds
+  them, `make test` covers them, `make install` installs them plus
+  desktop entries. They can move to repos of their own later, if
+  something outside ctui-wm wants them.
+- **VMs**: `ctui-vms` is **management only**. Viewing a guest's screen
+  is a per-VM external command: looking-glass-client for the user's
+  passthrough VM, virt-viewer/virt-manager's console for the rest
+  (the hypervisor use case: the console is a separate program). No
+  in-kitty VNC. That supersedes HOST.md's console-widget idea.
+- **Settings**: all four areas (ctui-wm itself; input + displays;
+  sound + network + bluetooth; system + appearance), each **shallow**.
+  Anything exotic goes to an external tool, launched from the page:
+  audio routing -> wiremix/pavucontrol, VPN/802.1x editing -> nmtui,
+  and so on.
+
+**Step 1: polish** (independent of the rest; first):
+- **Done (session 55)** *Keyboard and pointer through river*: river 0.4.8 ships
+  `river-xkb-config-v1` and `river-libinput-config-v1`. The WM applies
+  `"wm": {"keyboard": {layout, variant, options, model, repeat_rate,
+  repeat_delay}, "pointer": {...}, "touchpad": {tap, natural_scroll,
+  accel_profile, accel_speed, dwt, ...}}` at start and on reload, so
+  `XKB_DEFAULT_*` in `~/.zprofile` becomes a fallback. The settings
+  input page writes these keys.
+- **Done (session 55)** *Window menu for every window* (`window-menu`
+  action on alt+f3, KDE's key, since super+m is maximize; Super+right
+  click without a drag): today it only opens from a frame's
+  title bar. Add a key (`window-menu`, default super+m?) and
+  super+right-click anywhere on a window, both at the pointer or the
+  window's centre.
+- **Done (session 56)** *X11 apps that want decorations but draw none*:
+  they had frames already. river sends an Xwayland window's hint from
+  its `_MOTIF_WM_HINTS`, and wlroots reads a missing property as "all
+  decorations", so xmessage and glxgears come as prefers_ssd (seen in
+  a nested river); only windows that turn decorations off get
+  prefers_csd (Steam). The gap was hints changing later (the WM decided
+  once, at the first manage): now `win_decorate()` runs again on a new
+  hint, and on a reload (a changed `"frame"` rule reaches open windows;
+  borders go when a window turns CSD or `"border"` goes to 0).
+- **Done (session 57)** *Only the first seat followed hub focus*: river
+  0.4 has one seat, "default", unless a client creates more
+  (`river-input-management-v1` `create_seat`). Cheap after all: hub
+  commands, the `active` report and the focused frame now follow the
+  seat last used (a key binding, a pointer binding, a click on a window
+  or a frame), else the first. Documented, not fixed: frame buttons
+  and title bars answer only the first wl_seat's pointer (frame.c binds
+  one).
+- **Done (session 57)** *Terminal zones*: "Arrange as..." (the tab
+  strip's right-click menu: Arrange as / New tab / Close tab, drawn by
+  the supervisor; `ctui-wm ctl arrange NAME`). kitty has no remote
+  command to rebuild a tab's splits (its `insert_window_next_to` is
+  drag-and-drop only), so `ctui_wm_mux_arrange()` parks every window but
+  the focused one in tabs of their own (`detach-window --stay-in-tab`:
+  never shown) and brings them back one by one next to the right cell,
+  turning each split with `layout_action rotate` where kitty's default
+  axis was wrong (read back from `ls`'s `layout_state`, which names
+  window *groups*). Missing cells get new shells, extra windows stack in
+  the last cell. Self-repair: no polling; the zone kitty's watcher,
+  seeing no strip left anywhere, sends `{"cmd":"tab","action":"repair"}`
+  to the hub, and the supervisor adds a strip to the tab on screen
+  (`zone_cmd()`'s argv, at most every 3 s per zone).
+- **Done (session 57, the user's v1.5 idea)** *Tab groups*, as the
+  user described them: like DAW group tracks, nestable to any depth,
+  tree-like, shown in the strip, tabs untouched (windows, splits,
+  shells). Stored in kitty: user var `ctui_wm_group` on each tab's strip
+  = the path "ID,FOLDED,NAME/..." (mux.h). Strip: `▾ name` headers,
+  `┊` ends, folded = `▸ name (n)` plus the active tab if inside;
+  header click folds, right click = group menu (Fold, Ungroup, Close
+  its tabs). super+g / `ctl group`: join the left tab's group one
+  level per press, or a new "Group N" around two loose tabs;
+  super+shift+g / `ctl ungroup`: leave the innermost group, moved past
+  its end when leaving from the middle. New tabs from a grouped tab
+  open right after it (`--location=after`) in its groups. Zone
+  signatures leave the key maps out now (and strip them from an older
+  binary's handed-over ones), so new default keys never restart a
+  terminal zone on an upgrade (verified: old binary -> new, SIGUSR2,
+  same kitty and shell pids). Renaming (a prompt popup), moving whole
+  groups and `ctl fold` came in session 64.
+
+**Step 2: foundations** (before the apps, in `../ctui` by the promotion
+rule; push, bump, ctui-mus recheck). **Done (session 58)**, see "Session
+58" under the Handoff's history; the plan as it was:
+- Widgets: **text input** (lifted from launchview/promptview),
+  **table** (columns, sort key, marks, per-row colour, only the
+  visible slice drawn), **modal/dialog** (confirm, choice, progress),
+  **text viewer** (wrap, horizontal scroll), **form rows** (label +
+  input/toggle/choice/slider) for the settings pages, **sidebar/tabs**.
+- `src/app/` in ctui-wm: the app shell every built-in uses (hub
+  detection, `--popup` overlay mode, open-in-tab, theme colours from
+  the config, the log in the state dir, not the cwd).
+
+**Step 3: `ctui-files`** (STACK.md "The TUI apps" has the full list):
+- 3a: table of a directory (icon, name, size, mtime; dirs first, hidden
+  toggle, sort), preview pane (dir listing, text head, images through
+  kitty, MIME + size), open via `mime.c` (GUI via `ctui-wm run`,
+  terminal apps + `$EDITOR` in a tab), filter line, inotify refresh,
+  mounts from UDisks, bookmarks sidebar.
+- 3b: operations: mkdir, rename, trash (freedesktop spec, same trash as
+  nautilus), delete after a confirm, marks + copy/move in a child
+  process with progress and conflict prompts; file clipboard as
+  `text/uri-list`.
+- 3c: citizen: `inode/directory` default (devview "Open", `ctui-wm
+  open DIR`), `org.freedesktop.FileManager1` owned by the supervisor
+  (show in folder from browsers), the portal file chooser through
+  xdg-desktop-portal-termfilechooser (`--chooser-file=F --mode=...`, in
+  an overlay), thumbnails from `~/.cache/thumbnails`.
+- Later: archives as directories (libarchive plugin), drag and drop
+  (kitty OSC 72).
+
+**Step 4: `ctui-settings`**: a sidebar of pages; each reads the live
+state and writes one place. **4a done (session 62)**: the in-place
+config editor (`src/jsonedit.c`), the app (apps/settings/, docs/settings.md)
+with pages as data (`settings.c`: a row = a config path + kind), saving
+a moment after the last change + `{"cmd":"reload"}` over the hub, and
+the pages Keyboard (xkb's list to pick from), Mouse & pointer, Touchpad,
+Idle & lock. **4b done (session 63)**: the Desktop pages Window manager,
+Services, Popups, App colours (rows), Zones, Keys, Window rules (lists);
+saves also run the WM's own check of `"wm"`; jsonedit edits arrays item
+by item, comments kept. **4c done (session 63)**: the `"outputs"`
+section (supervisor applies it: start, reload, plug-in), `ctui-wm
+outputs`, the Displays page (try, keep or go back after 15 s). **4d done
+(session 63)**: Sound, Network, Bluetooth as hub clients of the
+supervisor's services (+ network "forget", bluetooth "remove"). **4e
+done (session 63)**: Power, Default apps, Autostart, Date & time,
+Appearance (+ the WM's `"cursor"`). **Step 4 is done.** The plan as it
+was:
+- *ctui-wm*: screens/zones (the layout editor), widgets per zone,
+  keybinds, wm rules, popups/colours. **Edited in place** (the user's
+  call): config.json is hand-written JSONC and its comments must survive
+  at the top and key level. `src/json.c` (ours) records each value's and
+  member's source span; an editor on top replaces a value's span, inserts
+  a member before the object's closing brace (indent copied from a
+  sibling), or deletes a member with its comma, leaving every other byte
+  alone. An array that changes shape (reordering widgets, adding a zone)
+  may be rewritten whole: comments *between array members* can go (the
+  user accepts that). Write = re-parse the result, compare it with the
+  intended tree, keep a `.bak`, rename into place, then reload through
+  the hub.
+- *Input*: keyboard layout/options/repeat, pointer + touchpad
+  (step 1's keys, applied on reload).
+- *Displays*: outputs (mode, scale, position, on/off) over
+  wlr-output-management, brightness.
+- *Sound*: default output/input, volumes (what volume.c does); routing
+  -> wiremix/pavucontrol.
+- *Network*: connections list, connect/forget, Wi-Fi scan (network.c +
+  the NM agent); editing -> nmtui in a tab.
+- *Bluetooth*: devices, pair/connect/remove (bluetooth.c + the bluez
+  agent).
+- *System*: idle/lock/suspend (the `"idle"` config), power profile,
+  default apps (mime.c), autostart (XDG autostart, `Hidden=true`),
+  date/time (timedated over DBus: timezone, NTP).
+- *Appearance*: GTK/Qt theme, icons, cursor, fonts, dark/light
+  (gsettings, qt6ct's conf, `XCURSOR_*`, the portal's color-scheme).
+
+**Step 5: `ctui-vms`** (libvirt, `qemu:///system`; the user is in the
+libvirt group, the modular daemons run). **5a done (session 60)**: the
+event loop on ctui's, the list with live state and stats, the details
+pane, the lifecycle actions + autostart (each in a child), viewers.
+**5b done (session 61)**: snapshots (a tree view: take, revert, delete),
+the XML in `$EDITOR` (validated define, edit again on an error).
+**5c done (session 61)**: pages (Machines / Networks / Storage), the
+new-VM form handed to virt-install. **Step 5 is done**; the `vms` bar
+widget stays "later".
+- The libvirt C API (its own binary, so its cost stays out of ctui-wm),
+  its event loop mapped onto ctui's fd watches and timers
+  (`virEventRegisterImpl`), domain lifecycle events for live state.
+- Domains: list (state, vCPUs, memory, autostart), start / shutdown /
+  reboot / force off / pause / resume, live CPU/memory/disk/network
+  stats, snapshots (list, create, revert, delete), autostart toggle,
+  the XML in `$EDITOR` (dumpxml -> edit -> define, like `virsh edit`).
+- New VM: a short form (name, ISO, disk, memory, vCPUs) handed to
+  virt-install; anything more -> virt-manager.
+- Networks and storage pools: list, start/stop; deeper -> virsh.
+- View: a per-VM command, `"vms": {"viewers": {"win11":
+  "looking-glass-client ...", "*": "virt-viewer -c qemu:///system
+  {name}"}}` (virt-viewer isn't installed; virt-manager's
+  `--show-domain-console` is the default until it is).
+- Later: a `vms` bar widget (running VMs, host load) over the hub.
+
+**Step 6: the study**: `memprobe compare` gets an "apps open" scenario:
+Plasma + dolphin + systemsettings + virt-manager against ctui-wm +
+ctui-files + ctui-settings + ctui-vms, idle and after one action
+each; results in docs/resources.md, method in the style of HOST.md.
+Manual pages per app in `docs/`.
+
+Order: 1 (polish), 2, 3, 4, 5, 6. Steps 3-5 are independent once 2 is
+done. Estimates: step 1 a session or two; 2 a session; 3a a weekend,
+3b-c weeks; 4 about a session per page group; 5 a weekend to the
+lifecycle and stats, more for snapshots and the form.
+
+### ctui-git (the pile; planned session 69)
+
+A local-only git browser and stager, `apps/git/` -> `ctui-git`, on the
+same shell as ctui-vms (appshell, one `CTUI_STYLE`, hub integration,
+`docs/git.md`, a desktop entry). **Local-only**: no fetch, pull or push
+(ahead/behind shows from the local refs only); anything exotic
+(rebase -i, merges with conflicts, remotes) -> the git CLI in a tab.
+
+**Backend: the `git` binary, not libgit2** (the user's pick, session
+69). `git` 2.55 is installed, libgit2 1.9.7 too. The subprocess
+wins on: no new dependency; behaviour identical to the CLI the user
+already runs (their config, hooks -- `git commit` runs pre-commit/
+commit-msg, signing, `core.fsmonitor`, `.gitattributes` diff drivers);
+repos libgit2 can't read (reftable -- git 3.0's default -- and
+SHA-256); writes the user can trust (the index is git's own). It costs a
+fork per query (a few ms; the log is streamed, not per commit) and
+parsing -- only machine formats: `log -z --format=...%x00`,
+`status --porcelain=v2 -z --branch`, `for-each-ref --format`,
+`diff --patch --no-color` (+ `--numstat -z`). Every git call is a child
+with its pipes on ctui's fd watches (`git.c`: a small job queue like
+ctui-vms' children; `GIT_OPTIONAL_LOCKS=0` for reads, so ctui-git never
+takes the index lock from a git running in the terminal next to it),
+killed when its view goes away.
+
+**Views** (pages in the header like ctui-vms: Repos / Log / Status /
+Branches; `ctui-git [PATH]` opens PATH's repo -- the cwd's if it's in
+one -- straight on its Log, else the Repos page):
+- **Repos**: dirs from config `"git": {"scan": ["~/Projects"], "depth":
+  2}` (+ `"repos"`: explicit ones), a table with branch, dirty
+  count, ahead/behind, last commit age; refreshed on focus/`r`.
+- **Log**: the commit graph + subject/author/date, streamed in pages
+  (2000 commits, more on scrolling near the end), all refs or HEAD
+  (`a`), `/` filters (`--grep`/author/path via `git log`), lane layout
+  computed here from `%H %P` (`graph.c`: pure, unit-tested on crafted
+  histories: merges, octopus, crossing lanes), drawn with box glyphs,
+  a colour per lane; ref labels (branches, tags, HEAD) inline.
+  Enter = the commit.
+- **Commit**: header (hashes, author/committer, dates, refs, message),
+  file list with +/- counts, the diff below; diff colouring by line
+  (headers, hunks, +/-) plus intra-line changed words ("syntax-ish",
+  no language grammars); `[`/`]` file to file, `w` wrap, `y` copy the
+  hash (clipboard via the hub, like ctui-files).
+- **Status**: staged / unstaged / untracked / conflicted lists, the
+  selected file's diff beside; stage/unstage a file (`space`),
+  **a hunk** (`git apply --cached [-R]` with the hunk as a patch; lines
+  later), discard (a confirm dialog; `restore`/`clean` of one file),
+  commit: a one-line message in an entry, or `C` = `git commit` in the
+  terminal (`$EDITOR`, hooks visible) through appshell_run_here/tab;
+  amend. Refreshed by an inotify watch on `.git/index` + `HEAD` + refs
+  (debounced), so edits from the terminal show up.
+- **Branches**: local branches + tags (+ remote-tracking, read-only):
+  checkout (refused with a dirty tree unless the user confirms git's
+  own error), create at the selection, rename, delete (confirm; `-D`
+  asks again), stash list with apply/pop/drop.
+
+**Widgets**: ctui's textview has no colours per line and the table
+none per cell, so the diff pane and the graph column are ctui-git's own
+renderers in `apps/git/` (rule: promote only when a second app needs
+them; ctui-files' preview could later want the diff colours -> then a
+`line_fg`-style hook in ctui's textview).
+
+**Steps**:
+- **a (read-only)** -- DONE session 69: `gitrun.c` jobs + `parse.c`
+  parsers, Repos page, Log with the graph (`graph.c`), Commit view with
+  the coloured diff. As built: the filter is words (`--grep`), `@name`
+  (`--author`; git ANDs the two, so one or the other) or `:path`; a
+  filtered log has no graph; no wrap in the commit view (sideways
+  scroll); `y` copies through OSC 52 (kitty), not the hub. Tests: parsers on canned
+  output, graph layouts, a scratch repo made by the test (`git init`
+  in a tmpdir: log/status/refs end to end).
+- **b (staging)** -- DONE session 70: Status page (sections Conflicts /
+  Staged / Unstaged / Untracked, the file's diff beside with a line
+  cursor), space = stage/unstage file or the cursor's hunk (`git apply
+  --cached [-R]` of a patch cut from the diff: its file header + that
+  hunk, via a temp file in $XDG_RUNTIME_DIR), `d` discard (confirm:
+  `restore --worktree`, `clean -fd`, `apply -R` for a hunk), `a`/`u`
+  all, `c` commit/amend with a one-line entry, `C`/`A` `git commit
+  [--amend]` via appshell_run_here (a failure waits for Enter). The
+  diff runs with `--no-ext-diff --no-textconv --no-relative`, forced
+  a/ b/ prefixes (git apply reads it back), `--literal-pathspecs`.
+  Refresh: inotify on the git dir (index, HEAD; `.lock`s skipped),
+  its `logs/` and the common dir's `refs/heads` (debounced 200 ms; a
+  ref move marks the log stale, read again when shown), plus focus-in
+  (worktree edits aren't in .git). Lines not yet (hunks only).
+- **c (refs)** -- DONE session 70: Branches page (sections Branches /
+  Remote branches / Tags / Stashes from `for-each-ref
+  --sort=-creatordate` + `stash list`, both jobs at once; upstream +
+  track, subject, age). Enter = `switch` (a remote branch through the
+  same-named local one, `switch -c X --track` if none; a tag
+  `--detach`; a stash opens in the commit view, which now remembers its
+  page: `g_cv_from`), `l` the ref's log (`g_log_ref`, Esc back to
+  HEAD's), `n` branch (create / create and switch), `t` lightweight
+  tag, `R` rename, `d` delete (confirm; `branch -d` failing "not fully
+  merged" asks again for `-D`), `s` stash (message, with untracked),
+  `a`/`p` apply/pop. Remote branches read only. inotify now also on
+  the common dir's refs/ and refs/tags (and packed-refs). ctui-files
+  `g` opens the folder's repo (a `.git` above it; ctui_wm_appshell_
+  terminal: a new tab). Bench (docs/resources.md): ctui-git 1.2-2.3
+  MiB PSS vs gitui ~14, lazygit ~30.
+Estimate: a session each.
+
+## Session log
+
+Session 73 (2026-09-27): meta pass -- PLAN/HISTORY, big files, include graph.
+- **PLAN.md split**: PLAN.md keeps only the state, next, the pile, what
+  waits on the user, open and deferred items; everything else moved here
+  verbatim (reordered: status, goal/recon/architecture, decisions,
+  phases, session log, feature notes). Restored the "Decisions log"
+  heading e11ffde dropped, and 6 orphaned lines after the status table.
+  "see PLAN.md" in sources, tests, tools and studies now says HISTORY.md;
+  the ctui-mus check's recipe moved into CLAUDE.md.
+- **Splits by concern** (pure moves, bodies script-compared; cross-file
+  functions prefixed, the rest static): `src/zone.c` 1624 -> `src/zone/`
+  (zone.c, build.c, builders.c, overlay.c, zone_internal.h) +
+  `src/widgets/runtime.c` (after_init, colours, wrap, the gfx tier: what
+  widgets and plugins use -- they no longer include the zone process's
+  header); `super_zones.c` 1914 -> super_zones/super_spawn/super_reload;
+  `plugins/river/rwm.c` 2541 -> rwm.c + rwm_{hub,output,window,seat,
+  action,manage}.c + rwm_internal.h; the four apps' main.c (3.1-3.9k)
+  -> `apps/NAME/ui/` (the screen, only the app links it; `apps/NAME/*.c`
+  stays the tested logic): files 9 files, git 9, settings 12, vms 7.
+- **`src/base/`**: json, jsonedit, config, bus, hub, hubconn, kittyctl,
+  plugin, libc.h (the foundation) out of `src/`'s top level;
+  `CTUI_WM_FRAME_MARGIN` moved into config.h (config.c included a
+  widget's header for it).
+- **`tools/deps.py`** (in `make lint`): the include graph by directory
+  against a layering table (ALLOWED; KNOWN = deliberate exceptions with
+  reasons: river's frames on the lock's raster.c, ctui-settings on the
+  WM's rules), module cycles, headers shadowing ctui's, own header first.
+  Before the moves: src <-> src/compositor cycle, widgets -> zone,
+  config -> widgets; now 0 findings.
+- Checks: gcc -O2 warning-free, tests 2140/0 (plain and SAN=1), lint 0
+  new. Noticed on the way (PLAN.md "Code quality"): ctui exports a global
+  `g_app`, lock_test's reap check flaky under load, appshell.h's
+  PATH_MAX needs a feature macro in every includer.
+
+
+Session 72 (2026-09-27): static analysis, sanitizers.
+- **Where it stood**: gcc -O2 and clang -Wall -Wextra clean (clang: 3
+  libvirt callback-macro casts); -O2's new warnings in session 71 were
+  foreseeable (gcc's -Wformat-truncation/-Wrestrict/-Wmaybe-uninitialized
+  only run with the optimizer's value ranges) -- the default build is
+  -O2 now, so they show up at once. clangd's compile_flags.txt was stale
+  (9 plugin/app sources didn't parse): removed.
+- **`make compile_commands.json`** (tools/lint.py compdb, from `make -nB`:
+  every source with its target's flags; gitignored) for clangd/clang-tidy.
+- **`make lint`** (tools/lint.py, ~45 s): clang -fsyntax-only + clang
+  --analyze over our sources (not ctui/, c-udsp/), keyed without line
+  numbers against tools/lint-baseline.txt (110 triaged findings, each
+  group under its reason: analyzer false positives, deliberate idioms,
+  test failure paths); only new ones fail. `--gcc` adds gcc -fanalyzer,
+  report only (259 findings, mostly unchecked malloc: too noisy to gate).
+  clang-tidy's bugprone/cert: 2486, style noise; the rare checks read
+  through, nothing real -- not in lint.
+- **`make SAN=1 test`**: ASan+UBSan (build/BUS-OPT-san/, halt on UB,
+  tools/lsan.supp: libvirt's once-per-process classes, zone widget trees
+  that live as long as the zone). 2137/0 clean after the fixes.
+- **Real finds, fixed** (all on OOM/error paths or UB-by-the-letter):
+  rwm.c's outs/wins/seats kept a freed array when realloc moved it but
+  the calloc beside it failed (3x); ctui-git's root_of shorter than paths
+  after a failed realloc (OOB read; root_mark()); ctui-settings' theme
+  list doubled cap before realloc succeeded (NULL write on the next dir);
+  trash's fdopen unchecked; qsort(NULL, 0) in apps.c, ctui-git and the
+  launcher (UBSan hit, glibc's nonnull); hidpp memcpy from NULL with n 0;
+  vms_test's double free when the volume delete fails; git_test's leaked
+  git apply output; icons.c dead store; ctui-files' size units loop
+  restated. Tests 2137/0 (plain and SAN).
+- Open: ctui's own sources have findings too (clang/gcc analyzers:
+  deflate.c, gfx.c, ...) -- ctui work, linted in ../ctui if ever; not
+  triaged.
+- **cppcheck** (pt3; installed by the user) in `make lint`: 606 raw
+  findings, ~560 of them the unchecked-allocation policy and NULL-ended
+  variadic lists (CPPCHECK_QUIET); the other 29 read through, all false
+  positives (out-parameters, arrays filled to n, checked bounds),
+  baselined with reasons. Its varFuncNullUB was still worth a change:
+  NULL as a variadic end marker is only a pointer because glibc and musl
+  both define it ((void*)0) -- ctui-files' and ctui-settings'
+  dialog_open lists now end with DLG_END ((const char *)NULL) under
+  __attribute__((sentinel)) (21 calls; the compiler checks each).
+- **valgrind** (`make test-valgrind`, ~30 s, 4 at a time): memcheck on
+  the plain build, for the uninitialised reads ASan can't see. Needs
+  glibc's symbols from debuginfod (Arch strips it; the target reads
+  /etc/debuginfod/*.urls). Found: tests printing an unfilled err buffer
+  in passing assertions' messages (every test's `char err[N]` now starts
+  ""); nothing in the code. vms_test's jobs/commands (fork without
+  exec into libvirt, a 5 s poll; a failed exec valgrind reports itself)
+  skip under it (CTUI_WM_TEST_VALGRIND).
+- **include-what-you-use**: not adopted. It wants ctui.h (the umbrella,
+  ctui's convention) split into core headers and bus.h (the
+  systemd/basu seam) replaced by sd-bus's own headers, and its "unused"
+  system headers are judged by glibc's layout -- removing them on its
+  word risks the musl build.
+- **Fuzzing, round 2**: 3 min each (8 jobs), no new crashes; corpora
+  161-1359 inputs, 218-1348 edges.
+- **Fuzzing** (pt2): tools/fuzz/NAME.c libFuzzer harnesses (`make FUZZ=1
+  fuzz-NAME`: clang, ASan+UBSan, build/BUS-OPT-fuzz/, a flavour guard of
+  its own) over every parser of outside input: json (+ config), jsonedit,
+  desktop (.desktop, Exec argv, INI), git (log/status/refs/show), files
+  (clipboard, base64, URLs, chooser filters), vmsxml, text (art, tab-group
+  var, palette, river keys, window memory, timedatectl, wpctl, ddcutil,
+  escapes). Properties beyond "no crash": JSON written once is stable,
+  jsonedit's results parse, ini_set reads back, our clipboard URI list
+  reads back the same paths, the tab-group var round-trips.
+  tools/fuzz.py runs them (seeds from real inputs: this repo's git
+  output, /usr/share/applications, virsh test:///, config.example.json;
+  corpus/crashes under build/fuzz/), --triage groups crashes by kind and
+  frame, --repro replays one. First minute each found: the clipboard's
+  URI writer cut a path at a fixed PATH_MAX*3 buffer (now straight into
+  the sized output), jsonedit's number() cast doubles past long long
+  (UB; range check first), art's SGR numbers overflowed int (capped);
+  regression tests for all three (the UB ones fail under SAN=1 only;
+  SAN now adds float-cast-overflow, which gcc's "undefined" leaves out).
+  Harness mistakes fixed on the way: the JSON round trip can't compare
+  trees (invalid UTF-8 comes back as U+FFFD), apps_parse sets
+  id/path after.
+
+Session 71 (2026-09-27): ctui-audio's waveform decision, -O2 build.
+- **ctui-audio live waveform** (the user's upfront decision): while
+  recording, the lane shows the whole take, redrawn ~every 500 ms from the
+  recording buffer, as a min/max + RMS envelope coloured per column by
+  FFT band energy (low/mid/high; the user confirmed that reading).
+  `tools/wavebench.c` (`make tools/wavebench`) times one redraw of a
+  generated 20 min 48 kHz mono take, stage by stage, in a real kitty
+  (headless sway). From scratch (FFT over all 28125 blocks of 2048) is
+  1.2 s at -O2 (Hann window's per-sample cos() 460 ms, FFT 660 ms), 3.7-4.8
+  s at -O0: too slow to redo per redraw. Keeping one summary per block as
+  audio arrives (<1 MB for 20 min), a redraw is 7 ms (2100x400 lane) to
+  14 ms (2100x1200 / 3800x600), flat in take length: analyse 0.5, columns
+  0.07, raster 0.7-1.9, transmit (shm, raw: over deflate's 512 KB cap)
+  1.8-5.5, present (DA1 round trip) 4-6. Opening a long file is the one
+  full pass: a Hann table + a real-input FFT in c-µdsp, a worker thread.
+- **-O2 by default** (the whole tree was -O0 -g): `OPT ?= -O2` in the
+  Makefile, objects in build/BUS-OPT/ (`make OPT=-O0` beside it), and a
+  different BUS/OPT than last time removes the linked binaries
+  (build/flavour) so older objects of the other flavour relink. -O2's new
+  warnings: 20 -Wformat-truncation (all intended snprintf bounds: off,
+  -Wno-format-truncation) and 3 false positives given a hand (viz's
+  target zeroed, super_zones calloc n > 0, ctui-git's submodule name
+  through a copy for -Wrestrict). ctui and c-µdsp compile clean. Tests
+  2137/0 both ways (~5.8 s, sleeps). Before/after, headless bench (same
+  commit): text -14% (ctui-wm 1148 -> 983 kB, apps -11..-15%, plugins
+  -4..-19%); PSS unchanged (zone/strip processes 0.6 MB each, kitty
+  within noise); viz playing 0.8% -> 0.4% CPU, widgets 0.2% both;
+  wavebench's FFT 4.1 s -> 0.66 s. The standalone ../ctui and ../c-µdsp
+  Makefiles stay -O0 (they only build their tests/demos).
+
+Session 70 (2026-09-27): launcher focus, object-file build, ctui-git b.
+- **Launcher tabs take the keyboard** (eca78fa): launcher_tab hands the
+  terminal zone the keyboard (zone_focus_later, 150 ms) like its menus.
+- **Build** (7930e95): objects in build/BUS/ with -MMD; full build +
+  tests 915 -> 50 CPU-s (67 -> 3.6 s at -j16), a touched .c 0.3 s.
+- **ctui-git step c** (see the step list): Branches page, ctui-files
+  `g`, bench. Checked in a pty on a clone with a remote: delete an
+  unmerged branch (asked twice), switch to a remote-only branch (made
+  tracking), new branch + tag, stash view + pop, rename, a ref's log.
+  git_test 87. **ctui-git is done.**
+- **Repos: the whole home + submodules**: the user's config got `"git":
+  {"scan": ["~"], "depth": 3}` (backup config.json.bak-2026-09-27-git;
+  they wrote "~/++", read as ~). Submodules from each repo's
+  .gitmodules (checked-out ones, `ctui_wm_git_submodules`), nested up
+  to 4 deep, listed only under their repo (▸/▾, → ← Space, a click on
+  the marker); the repos in tree order with a visible-rows index
+  (`g_vis`), fold state kept over `r`; sort ignores case. Found 19
+  repos + 5 submodules live. Not listed: plain clones inside a repo
+  that aren't submodules (build-looking-glass/src/*). git_test 90.
+- **ctui-git step b** (see the step list): the Status page. Checked in a
+  pty on a scratch repo (rename, deletion, untracked, two hunks: one
+  staged alone, one discarded; commit; an outside `git reset` shows up;
+  the log reads again after a commit). Tests git_test 81. Note: in
+  Claude's shell GIT_EDITOR=true, so `A`/`C` "succeed" without an
+  editor there.
+
+Session 69 (2026-09-27): ctui-git planned, step a built.
+- **Plan** ("ctui-git (the pile; planned session 69)"): the `git`
+  binary over libgit2 (the user's pick: no dep, the user's config and
+  hooks, reftable/SHA-256 repos), pages Repos / Log / Status /
+  Branches, steps a (read-only) / b (staging) / c (refs).
+- **Step a** (`apps/git/`): `gitrun.c` (git children on ctui's fd
+  watches: `-c color.ui=never -c core.quotepath=false`,
+  `GIT_OPTIONAL_LOCKS=0`, stdin /dev/null; streaming with pause/resume,
+  a byte cap), `parse.c` (log records by US/RS, `%D` in full, `status
+  --porcelain=v2 -z` summed, `git show` into view lines + files + the
+  changed middle of -/+ pairs, repo scan, ages), `graph.c` (compact
+  lanes, one row per commit, a lane freed on a row reused only later),
+  `main.c` (Repos: 4 loaders, status then `log -1`; Log: `--date-order
+  --decorate=full`, 2000 ahead of the cursor via a paused pipe; commit
+  view). Config `"git"` (scan, depth, repos), `docs/git.md`,
+  `contrib/ctui-git.desktop`. Tests `git_test` 70 (graph layouts vs git
+  log --graph, parsers, a scratch repo sync + async, cut, kill).
+  Checked in a pty: this repo, a branchy scratch repo (graph identical
+  in shape to `git log --graph`), 6000 synthetic commits (End pages on).
+
+Session 68 (2026-09-27): terminal-zone keys, the keyboard to the zone.
+- **Keys** (53a56c4): super+a the tab menu's Arrange as on its own
+  (centered), super+1-9 pane N, super+ctrl+1-9 tab N (`ctl tab N | pane
+  N | arrange-menu`, hub `tab` action `arrange-menu`); the user
+  confirmed them live after a re-login.
+- **The keyboard to the terminal zone**: at login (a fresh supervisor
+  start, 1.5 s in) and after its tab/group/Arrange menu closes on a pick
+  or Escape (the popup now says `"key":true`; a focus-out close leaves
+  the focus where the click put it) or a rename is answered. river gives
+  an on-demand layer surface the keyboard only on a click or when it
+  maps (and to none when the focused one unmaps: why focus was lost
+  after super+a), and `exclusive` only takes it on the top/overlay
+  layers -- so the supervisor flips the zone's panel to layer=top +
+  exclusive, then back to its layer + on-demand (kitty
+  `resize-os-window --action=os-panel --incremental`, back to back);
+  river keeps the focus on it. Per-CHILD `focus_at_ms`, retried every
+  250 ms (10 s) until the kitty answers. Verified in a headless river
+  (scratch runtime dir): keys typed with wtype reach the zone at start
+  and after a menu pick (clicked with tools/vptr). Test gotcha: every
+  new wtype run is a new keyboard = a leave/enter, which closes a menu
+  popup and eats the first key.
+- **Rename keys**: super+r renames the active tab's innermost group (the
+  tab if in none), super+ctrl+r the tab (ctrl = the non-group one, like
+  super+ctrl+N): `ctl rename-group [NAME]` / `rename [NAME]`, without
+  NAME the hub's tab action `rename[-group]` opens the tab menu's
+  rename prompt. A single-pane tab has no name of its own, so its
+  rename is kitty's persistent window title (`set-window-title`,
+  "" = the shell's again; `ctui_wm_mux_rename_tab`); a split tab's is
+  its header's. Verified in the headless river: prompt, tab, group.
+
+Session 67 (2026-09-27): a split-out study, the settings' Mouse page.
+- **Study: more plugins / libctui.so / a minimal install?** Measured
+  live (smaps): all 11 ctui-wm processes ~20 MB PSS together (0.5-4 MB
+  each; the binary's text ~141 kB PSS a zone, shared), the two kitties
+  ~300 MB. Splitting built-ins into plugins or ctui into a .so saves
+  < 1 MB system-wide (unused text is never faulted in) and costs ~8-20
+  kB private dirty per .so per process, PIC/no cross-lib inlining, and
+  -- the real cost -- one ctui ABI for ctui-wm, ctui-mus (pinned older)
+  and ctui-sh. Verdict: no. A minimal variant is packaging (stripped
+  binary 2.7 -> 1.17 MB, no plugins/apps, BUS=basu); the floor is kitty
+  (HOST.md stage 5). The one non-memory gain of a libctui-wm.so --
+  apps loading host-using plugins -- wasn't needed for the Mouse page:
+- **ctui-settings "Mouse hardware"** (Devices): a live page like Power,
+  on the hub's battery state: the hidpp extras (`"widget": "hidpp"`)
+  as rows per mouse (DPI, report rate, lift-off if any, "settings
+  from" host/onboard), sending the hidpp popup's own `{"cmd":"mouse"}`
+  commands, so the supervisor stays the mouse's only writer (live.c
+  `CTUI_WM_LIVE_MOUSE`, `ctui_wm_live_service()`); `"mouse"` added to
+  the Services page; `o` = Solaar if installed. Tests 2045/0; rendered
+  read-only against the live hub (the user's PRO X 2, host, 3000 dpi);
+  nothing sent to the mouse. Committed 617b972; the user installed it and confirmed it live. Next session: ctui-git.
+
+Session 66 (2026-09-27): the pile, heaptrack, the mouse plugin.
+- **The pile + order** (8878654): mouse plugin, ctui-git, ctui-audio;
+  HOST.md stage 5 and a ctui greeter deferred; ctui-sh split out later.
+- **heaptrack on the widget kitty**: the 81 MB anonymous mapping wasn't
+  there yet -- the kitty was 5 min 40 s old, not 5 h 40 (ps etime MM:SS,
+  misread at first; the user had logged in at 12:24) -- so heaptrack (`--record-only`,
+  the user set ptrace_scope 0 for the attach) was attached at 12:31 to
+  record from a clean state, with `watch.sh` logging PSS and any anon
+  rw-p mapping > 64 MB (`BIG`) every minute; all in
+  `~/.local/state/ctui-wm/heaptrack/`. When a BIG line shows: stop
+  heaptrack (its interpret process), `heaptrack_print` the .zst around
+  that time; if nothing big was malloc'd, it's a direct mmap (driver):
+  gdb with a conditional breakpoint on mmap len > 64 MB next.
+- **Mouse settings: plugins/hidpp** ("sonaar" = Solaar, used as the
+  reference only). HID++ 2.0 on the mouse's own hidraw node
+  (`DRIVER=logitech-hidpp-device`, device index from HID_PHYS "...:n",
+  0xff wired; uaccess, no root). One non-blocking request queue per
+  device (a reply matched by feature index + function/sw id 0x0b, the
+  kernel's own requests ignored), all devices behind one epoll fd = the
+  service's one pollfd. Probe: GetFeature 0x2202/0x8061/0x8100/0x1d4b,
+  then DPI caps + list (paged, 13 bytes a page; chained steps: the PRO X
+  2's is 100 +1 200 +2 500 +5 1000 ... +200 44000) + get, rate list +
+  get, onboard mode (+ profile). Timeout 1.5 s or the receiver's 0x8f
+  (0x08 unknown device = asleep) -> offline, probed every 10 s; a 0x1d4b
+  event (reconnect) re-probes. Wants per serial in
+  `$XDG_STATE_HOME/ctui-wm/mouse.json`; a mouse nobody changed is left
+  alone; the first change = host mode (8100 f1 = 2) with the current
+  values, then the wants, re-applied on every probe (host mode is lost
+  at power off); "onboard" = mode 1 + wants dropped, the profile's
+  values read back. Flash is never written.
+  Host side: `CTUI_WM_SERVICE.extras` (appended slot), UPower's Serial
+  in the battery snapshot + an `"extras"` array ({"serial","note",
+  "widget","arg",...}); batview puts the note after the battery's name
+  (`🖱 Logitech PRO X 2  2800 dpi`) and a click there opens
+  `widget_popup` widget/arg (`hidpp=<serial>`). The supervisor's lights
+  service became a table of plugin services (`PSERVICES`: "lights" ->
+  wiz, "mouse" -> hidpp; `psvc[]`, `ctui_wm_super_psvc_*`).
+  Popup `"widget": "hidpp"` (hidppview.c): host / onboard N, dpi ‹ › +
+  presets (snapped; "dpi_step" commands step on the service's list),
+  rate 125..8k, lift low/medium/high; keys as wizview's.
+  tests/hidpp_test.c (54): uevent, DPI lists (a synthetic two-page one
+  + the real chained one), a fake mouse on a SOCK_SEQPACKET socketpair
+  (probe, host mode, reconnect, timeout, 0x8f, a change while asleep,
+  onboard, a refused request, unplug), batview extras, the popup.
+  Live, read-only (no wants): a scratch supervisor in a headless sway
+  with `"mouse": {}` read the real mouse (2800 dpi, 1000 Hz, onboard
+  profile 1, 100-44000) and its battery row + popup rendered; the mouse
+  then slept (0x8f/0x08), handled. **Writing to the real mouse is the
+  user's try** (nothing was changed on it).
+  Then live on the user's supervisor (make install, `"mouse": {}` in
+  their config with a .bak-2026-09-27-mouse, reload): the note came up
+  once the mouse woke (`2800 dpi`), the asleep -> awake path verified.
+- **Reload flattened a split** (the user: their "main()" 55/27.5 tab went
+  top/bottom on the reload after make install, the strip half broken):
+  the tab had two strips since login (window 2 launched as a repair,
+  `CTUI_WM_STRIP_REPAIR=1`, the same second as the first; not
+  reproduced headless, a clean start gives one). The in-place upgrade
+  (SIGUSR2 -> exec) keeps the environment, so the repair strip ran its
+  `move_to_screen_edge top` again, which rebuilt the tab's splits.
+  Fixed: the strip unsets the variable after use and moves only if it
+  isn't already on top (`CTUI_WM_MUX_TAB.strip_top`); a tab with two
+  strips keeps the one on top (else the first) as `strip` (`strips`
+  counts them) and the other closes its own window. mux_test: the
+  user's live `ls` shape. Headless: 55/27.5 + a second repair strip ->
+  the old strip closes, split kept; SIGUSR2 -> split kept. Live: the
+  install + reload closed the user's extra bottom strip, their split
+  untouched.
+- **Widget popups by the row clicked** (the user: the mouse popup opened
+  at the bottom left, clipped): wpopup placed popups under the zone (above
+  it in the lower half), wrong for a tall column (the widgets zone: under
+  its bottom edge). batview now sends "row" (zone row); the popup goes
+  under that row, else above it; callers without a row as before. The
+  lights' popup too. `"hidpp"` sized 48x7. User-confirmed live.
+- Committed: ce6fae3 (strip fix), 034d3ff (hidpp plugin), then the popup
+  placement + this entry.
+
+Session 65 (2026-09-27): the user's polish list.
+- **Pin / Unpin in the tasks row's app menu**: `task_pin()`
+  (super_launcher.c) edits `"launcher": {"pinned"}` in the config file
+  in place (`ctui_wm_super_pin_text()`: jsonedit insert as the last
+  item / remove every entry naming the app, with or without ".desktop";
+  checked with config_parse, saved with .bak) and raises SIGHUP like
+  ctui-settings' reload; refused while the layout editor has unsaved
+  text. jsonedit's item removal now leaves no trailing blank when the
+  item was the last on a line with others, and the list's last item on
+  a line of its own takes the `]` up (the user's multi-item lines).
+- **Zen's private window**: the user's config got
+  `"actions": {"zen": [New private window]}` (their zen.desktop has no
+  Actions=).
+- **Split tabs show as pane groups in the strip** (the user's pick of
+  three readings): `▾ N Halves  pane  pane ┊`, folded `▸ N Halves (n)`;
+  header state in the strip's user var `ctui_wm_panes` = "FOLDED,LAYOUT"
+  (arrange sets it before moving windows so the tab changes redraw the
+  strip; the strip clears it when its tab is back to one pane; a
+  hand-made split is "Split"). Clicks: pane = focus it, middle = close
+  the pane, right = focus + tab menu; header = switch tab, or fold on the
+  active tab. The watcher also nudges on this var (new kitties only;
+  the clicked strip refreshes itself).
+- **Focus bug** (zsh | btop, click Zen, click btop, Ctrl+C -> zsh):
+  river sends `wl_pointer.button` before `wl_keyboard.enter` for an
+  on-demand layer surface (Cursor.zig `interact()` only schedules the
+  focus for the WM's next transaction; WAYLAND_DEBUG: 70 µs apart), and
+  kitty 0.49 switches panes on a press only `if (osw->is_focused ...)`
+  (mouse.c:911). Fix: the WM's `ls_seat_non_exclusive` marks
+  `layer_clicked`; seat_manage sends `{"cmd":"zone-click","output","x",
+  "y"}`; the supervisor sets `ctui_wm_click=X,Y` (zone-local logical px)
+  on the terminal zone's active window (`ctui_wm_kitty_set_var(k, 0, ..)`
+  = `recent:0`); the watcher maps it through `get_os_window_size`
+  (framebuffer/logical) onto the active tab's window geometries and
+  `tab.set_active_window()`. Reproduced and verified in a nested river
+  (headless sway, tools/vptr, a *persistent* wtype keyboard: without one
+  the seat has no keyboard and every click looks like the bug), scale 1
+  and 1.5, both directions. Live kitties get the new watcher only at
+  their next start (a terminal-zone restart).
+Committed 5 + 1 (jsonedit, pin, pane groups, focus fix; then:) the
+user found the focus bug still there after installing -- expected: the
+main zone's kitty still runs the old watcher.py until it restarts.
+- **Rename... for a split tab's header** (the user's ask; tab groups had
+  it since session 64): the tab menu offers it when the tab has panes;
+  the group rename's prompt (`group_rename.tab`, group 0), the name as
+  the panes var's third field ("FOLDED,LAYOUT,NAME", commas allowed),
+  `ctui_wm_mux_panes_label()`. Checked on a scratch supervisor in a
+  headless sway: menu -> prompt ("Rename split tab", "Halves" to edit)
+  -> ` ▾ 1 logs, live`.
+Tests 1985/0. Needs `make install` + reload; the fix and the pane-var nudge reach the
+main zone when its kitty restarts.
+
+Session 64 (2026-09-27): the user tried phase 12 (installed); handoff
+cleaned up (d951084). Then the active polish items, the user's picks:
+- **kitty's `__atexit__` helpers gone** (2f68f19): every kitty the
+  supervisor starts loads `atexit.py` (runtime dir, written with
+  watcher.py), whose `on_load` kills the helper (SIGKILL: its EOF would
+  delete the live socket), swaps `boss.atexit._write_line` for a list and
+  cleans that up with Python's atexit on a normal exit (SIGTERM too).
+  kitty 0.49 spawns the helper lazily but always (the effective config
+  file, `--listen-on` path); what it already had is known (those two).
+  After a crash: sockets were already unlinked before a spawn; the reap
+  now removes `<kitty cache>/effective-config/<pid>`. The watcher stays
+  out of zone signatures (`ctui_wm_super_sig_skips()`), so the upgrade
+  restarts no zone: the live kitties keep their helpers until their next
+  start. Verified in a headless sway (no helper, socket + effective
+  config gone after SIGTERM) and a scratch supervisor there. ~40 MB PSS
+  live (20.8 + 19.5).
+- **Xwayland: kept** (user's call): river 0.4.8 starts it eagerly (it
+  runs with no clients at all) and its own X11 WM connection keeps it up;
+  `-no-xwayland` is the only switch. ~23 MB PSS live. Mullvad's Electron
+  GPU process (ozone wayland) connects to X anyway. Documented in
+  docs/compositors.md. A lazy X (xwayland-satellite, niri-style) was
+  offered and declined.
+- **Widget kitty, investigated** (the user: "investigate first"): 265 MB
+  PSS after 14 h vs 182 fresh (step 6's study); sampled every minute for
+  15 min while music played: heap flat at 89 MB, one +2 MB anon step, so
+  the egl-wayland2 fork holds and nothing leaks now. The extra ~83 MB is
+  one anonymous mapping of 81 MB (69 MB resident, rw-p, not an arena:
+  >64 MB); plus 31 MB /dev/nvidiactl, 16 MB libnvidia-gpucomp. A 4K image
+  sent raw (f=32, as the shot popup does) or as PNG into a fresh headless
+  kitty left no such mapping. Can't look inside (ptrace_scope 1). Next,
+  if wanted: heaptrack/gdb on the widget kitty (needs the user: sudo or
+  a start under heaptrack), or just watch whether it recurs after a
+  fresh start. The terminal kitty: 149 vs 137 MB.
+- **Volume: balance kept + device list** (b0fb110): per-channel volumes
+  in the store, a change scales all with the loudest (raw values per
+  channel to pactl; "N%" while alike); a click on a device name sends
+  `{"cmd":"volume","action":"menu",...}` + the click, the supervisor
+  opens a local radio menu (ids = pulse index + 1). Checked on a scratch
+  supervisor in a headless sway: the menu lists the three sinks with the
+  default marked. (A faked click there landed a row off -- the popup's
+  frame row -- and switched the user's real default sink; restored at
+  once, Zen followed back. Memory: no real audio clicks.)
+- **ctui-mus header**: its `vendor/ctui` moved to ctui 1eff527 and
+  `src/gui/widgets/header.c` walks the title by codepoints
+  (`ctui_utf8_decode`/`cpwidth`, `ctui_util_center_col`), wide glyphs'
+  right halves skipped. 14 suites pass, no warnings; pty check with
+  `header_title=ctui-mus ♪ テスト` renders it centered. **Uncommitted in
+  ~/Projects/ctui-mus** (its CLAUDE.md: commit when asked).
+Then phase 12's leftovers:
+- **Tab groups** (68239c3): the group menu's Rename... (a prompt popup,
+  `sv->group_rename`) and Move left/right (`ctui_wm_mux_plan_move_group`:
+  swap two neighbouring runs; kitty moves only the active tab, so the
+  smaller run steps across tab by tab, the active tab refocused); `ctl
+  fold | move-group left|right | rename-group NAME`. Verified on a
+  scratch supervisor (headless sway): moves both ways + edge, escaped
+  rename, fold, the menu -> prompt -> rename.
+- **Open/edit through the hub**: checked headless (scratch supervisor,
+  terminal zone, ctui-files in it): `e` -> a new tab with `$EDITOR` on
+  the file in its folder; Enter -> the default app (a scratch
+  mimeapps.list: a Terminal=true entry) in a new tab. No code change.
+- **Drive trashes** (aff9436): "Trash on NAME" places for mounts whose
+  .Trash-UID / .Trash/UID holds something; the trash view works on the
+  trash shown (`ctui_wm_files_view_trash()`, `g_view_trash`). pty-checked
+  restore from a drive trash (relative Path= resolved).
+- **Drag and drop** (ebbdc9a): ctui e9cf8f9 (**pushed**; CTUI_OSC_EVENT:
+  an OSC from the terminal as one event, not alt+] + keys; 424/0 there,
+  ctui-mus 308/0 against it) bumped here; apps/files/dnd.c speaks kitty's
+  OSC 72 both ways (drops in: hover answers, t=M, the uri-list chunks ->
+  the copy job into the folder under the drop; drags out: t=o gesture ->
+  offer uri-list + text/plain (copy), both sent ahead, a text icon,
+  t=P:x=-1; later t=e:x=5 requests). tests/dnd_test (20). kitty answers
+  t=q as `72;t=q:i=7` (checked). **Needs the user**: a real drag in and
+  out (no pointer drags headless).
+- **Archives as folders** (a72d2ff): plugins/archive.so (libarchive:
+  libcrypto, libxml2, ICU -- ~30 MB of libicudata -- only once an archive
+  opens), a new plugin slot `archive` (list/extract, no host symbols:
+  apps aren't -rdynamic; extraction from inside dest so libarchive's
+  NODOTDOT/NOABSOLUTE/SYMLINK checks cover it). ctui-files: Enter on an
+  archive name -> read-only folder view (apps/files/arcview.c: implied
+  folders, dated by their newest entry); open/preview/y/drag-out take
+  copies out to ~/.cache/ctui-files/extract-PID-XXXXXX (swept when the
+  pid is gone); X = extract here via the copy job. pty-checked.
+- **ctui-vms networks/pools/volumes** (10925fd): new actions (NET/POOL
+  DEFINE, UNDEFINE, CREATE; VOL CREATE/DELETE), XML builders (NAT or
+  isolated net from a CIDR, dir pool, qcow2/raw volume), volume listing;
+  tested on test:///default (in-process; its state is per connection, so
+  the UI's child jobs can't be checked there). UI: n (small forms in the
+  list's place), e (XML via the machines' edit flow, `g_edit.kind`), D;
+  `v` = a pool's volumes (new/delete). pty round trip on
+  qemu:///session: pool made, volume made/deleted, XML edited, pool
+  deleted (only the user's `default` pool left).
+- **The vms widget** (61ae264): plugins/vms.so (libvirt read-only, only
+  in a zone showing it): one row / a row per machine + the host; click =
+  ctui-vms in a tab (hub "app"). Checked in a zone on qemu:///system and
+  test:///default.
+- **ctui-settings zones/screens/widget options** (ca4b802): a/d/A/D in
+  the list of zones, o = a widget's own settings (text stays text, the
+  rest JSON, "Add a setting..."). pty-checked on a scratch config.
+**Phase 12's leftovers are done.** Tests 1959/0. Not installed.
+Session 64, part 2: the user couldn't drag (ea147c9). Two bugs: a press
+on the selected row opened it at once (now on the release), and the
+base64 chunks carried '=' padding kitty rejects mid-stream. Found with
+the new tools/vptr (a virtual-pointer drag) in a headless sway, then a
+nested river with a terminal-zone panel + a normal window: both
+directions copy. CTUI_FILES_DEBUG=1 logs the OSC 72 traffic. Tests
+1960/0. Needs `make install`.
+Session 64, part 3 (2f33195): ctui-files `:` Go to (zsh via the
+launcher's zcomp + candidates; zsh flags ~user as "S=/", not d),
+focus feedback (one bright bar: the focused pane's; unfocused = black bg
++ focus-colour text -- the user's theme maps blue and cyan alike, black
+= background, so an unfocused selection is subtle), tabs (ctrl+t/w,
+[ ], alt+N; relayout() on a tab row change: ctui lays out on resize
+only). Tests 1965/0.
+A quick headless bench (not logged): no kitten column anywhere; widgets
+x1 68.8 MB total (the last logged headless run, 2026-09-25: 129.5 =
+kitty 107.5 + kitten 19.7; the kitty's own drop since is likely the
+egl-wayland2 fork / kitty 0.49, not this session's).
+
+Session 63 (2026-09-27, overnight, the user asleep: "open points, as
+much as you want, commit once verified"): phase 12 **step 4b**, five
+commits e625394..6d8e680. `ctui-settings` got a "Desktop" group:
+*Window manager* (frames, border, gap, focused/other colours checked as
+`#rrggbb`, sweep command, Alt+Tab delay), *Services* (a toggle per
+section; turning off one with settings in it asks first, a dialog;
+`"windows"` left out on purpose: under river it is the WM), *Popups*
+(frame, a screen per popup from the config's screens: new row kind
+SCREEN; timeouts; rows `inside` a service are greyed while it's off and
+never switch it on), *App colours* (applied to the app at once),
+*Zones*, *Keys*, *Window rules* (list pages, the app draws them).
+Keys (keys.c): the WM's defaults (rules.c exports them, action names,
+key comparison) with `"keys"` over them, marked yours / unbound /
+refused; change, add, unbind (`""` for a default, the line for one of
+yours), back to the default; a binding equal to the default removes the
+line. Rules (wmrules.c): a box with the rule's fields, add / delete /
+move. Zones (zones.c): zones with where and what; a zone's widgets,
+into nested rows/columns; add from a picker (label/text/art/weather ask
+for their one required key), remove, move, size; `e` = the zone's
+settings box (layer, reserve, windows, shared, gap: settings rows on
+the zone's paths); `l` = the layout editor over the hub. Saves now run
+the river plugin's own `ctui_wm_rwm_rules_load()` too (it drops all of
+`"wm"` over one bad key): its input config parsing moved to
+plugins/river/inputconf.c so ctui-settings links rules.c + inputconf.c
+(+ xkbcommon) without river's protocols. jsonedit (ad2b40a): `"[N]"`
+path steps, `ctui_wm_jsonedit_insert()` / `_swap()`, an item's removal
+takes the comment lines right above it; so moving/removing a widget in
+the user's commented `children` keeps each doc comment with its widget
+(checked on a copy of the real config), and the rules page edits item
+by item too (4aa0989). Pages re-read the file when entered. Tests
+1813/0 (settings_test 61, jsonedit_test 37). Verified by pty on copies
+of the user's config (scratch XDG_RUNTIME_DIR: no hub, nothing live
+touched): every page's edits diffed. Not installed.
+Then **step 4c** (a5f2f07): src/compositor/outman.c, a synchronous
+wlr-output-management client (heads + modes, test/apply, 3 s per
+answer; sway sends the new state's `done` *before* `succeeded`, so both
+orders are waited for). Config `"outputs"` (config.c
+`ctui_wm_output_cfg_parse`: mode `"WxH@HZ"` matched to the nearest
+listed refresh within 1 Hz, so `@120` finds 119.998 -- the trap river's
+init once fell into; x/y, scale, transform names, adaptive_sync,
+enabled). The supervisor (super_outputs.c) applies what differs at
+start and reload, and on an outputs change only to monitors not seen
+before (a plug-in), so a preview or another tool isn't fought; never
+all off. `ctui-wm outputs` prints heads, modes and the lines that keep
+them. Displays page: live list + config status; a box (on, mode, scale,
+x/y, rotation, VRR) -> test, apply, "Keep them?" with a 15 s countdown
+(ctui timer) that reverts every head; Keep writes `"outputs" "NAME"`;
+`s` saves as is, `d` forgets. Verified in a headless sway (pixman,
+`create_output` for plug-ins, scratch runtime dir, private bus). The
+user's config has no `"outputs"`: nothing changes until they add it
+(`ctui-wm outputs` prints their two lines; then the wlr-randr in
+`~/.config/river/init` can go). Tests 1831/0 (outman_test 18).
+Then **step 4d** (15eb446): Sound, Network, Bluetooth pages, each a
+`CTUI_WM_HUBCONN` with the widgets' role (apps/settings/live.c: state ->
+rows with headings skipped by the cursor, commands built from a verb:
+enter/up/down/mute/wifi/scan/forget/power/remove); `o` = the full tool
+(wiremix/nmtui/bluetui|bluetoothctl in the terminal via
+`ctui_wm_appshell_run_here`, else a GUI one detached). New service
+actions: network "forget" (Settings.Connection.Delete), bluetooth
+"remove" (Adapter1.RemoveDevice) -- **not run against the real NM/bluez**
+(the user's networks/devices): worth a try by the user. Pages checked
+read-only against a scratch supervisor (headless sway, private session
+bus, `PULSE_SERVER` pointed at the real PipeWire): real sinks, Wi-Fi,
+the paired iPhone shown. Tests 1841/0.
+Then **step 4e** (c4c1340, e1e6a23): src/xdg/ini.c (INI files edited in
+place); System pages Power (the "battery" service: profiles, sleep
+block, brightness), Default apps (candidates by MimeType=, written into
+mimeapps.list's [Default Applications] for all of a kind's types,
+checked in effect: a `river-mimeapps.list` would win), Autostart (user
+copy with Hidden), Date & time (timedatectl show; set-timezone/set-ntp
+run in the terminal via run_here so polkit's tty agent can ask);
+Appearance (apps/settings/look.c: themes by kind from the XDG dirs;
+gsettings `org.gnome.desktop.interface` via `gsettings set`, GTK 3's
+settings.ini, GTK 4's if present; the cursor also into
+`~/.icons/default/index.theme` and the new `"wm": {"cursor",
+"cursor_size"}` which rwm.c applies per seat over $XCURSOR_* and
+exports to what it starts). Checked in sandboxes (scratch
+XDG_CONFIG_HOME/HOME, GSETTINGS_BACKEND=keyfile); timedatectl only read.
+Tests 1860/0. **Nothing installed**; the user's config has no
+`"outputs"` or `"cursor"` yet.
+Then **step 6** (e964811): `memprobe compare --apps` (apps opened after
+the idle measurement: Plasma's dolphin|nautilus, systemsettings,
+virt-manager; ctui-wm's three via the hub's "app" tab command). Plasma
+1010 -> 1513 MiB PSS, ctui-wm 550 -> 574; the apps 398 vs 8.5 MiB.
+Nautilus pulled in localsearch (indexing the fresh sandbox, 109 % CPU).
+Audio was playing (visualizers animating in both ctui-wm runs).
+
+Session 62, part 2 (2026-09-27): 4a committed (91abfa6); the user's
+three small ones. Window titles: `ctui_wm_appshell_title()` (xterm's
+title stack: `CSI 22;2t` at the first call, `CSI 23;2t` at exit; set
+again after a program ran in the app's terminal): "~/dir — Files"
+(following the folder, "Trash — Files"), "Virtual Machines",
+"Settings". Found on the way: since 2fd4396 ctui-files didn't start
+outside a popup at all (its frame widget's kitty renderer made ctui's
+app init demand the kitty tier; now only set when framed). Zone
+`"padding"` (pt, a number or the sides by name): the zone process
+`set-spacing`s its own kitty window at start (per window, so a shared
+kitty's other zones keep theirs); in the zone signature only when set
+(older zones keep theirs across an upgrade). The user's top bars got
+`{"top": 3, "left": 7.5}`: the row lower in the 28 px bar, and the media
+controls at x = 10 px like the widgets zone's first column (config
+edited, .bak-2026-09-27-padding; not reloaded). Verified: pty for the
+titles, a headless sway for the padding (grid 142 -> 141 columns, the
+row mid-bar). Tests 1766/0. Not committed, not installed.
+
+Session 62 (2026-09-26): phase 12 **step 4a**, `ctui-settings`.
+`src/jsonedit.c`: edits of the hand-written config in place (`set` /
+`remove` by a key path; json.c now records each member's `key_start`).
+A replace touches the value's bytes only; a new member goes on a line of
+its own before the closing brace (indent copied from the last member,
+its comma style kept: trailing comma or not, a comma added to the old
+last one before its `//` comment), or inline on a one-line object; a
+removal takes the member's line (and the comment after it on that
+line), or the member and its comma inline, and the comma before a
+removed last member. Missing objects on the path are made. Every result
+is parsed again and compared with the old tree changed the same way
+(refused if not). Values written for people: UTF-8 kept, `600` not
+`6e+02`, `0.1` not `0.10000000000000001`, short containers one line
+(`{ "a": 1 }`), long ones a member per line. `save`: parsed first, the
+old file to `PATH.bak`, a temp file renamed in, the mode kept, a
+symlink's target written. The supervisor: `{"cmd":"reload"}` on the
+hub = SIGHUP (it `kill`s itself; the signalfd loop does the rest).
+apps/settings/: `settings.c` = pages as data (a row: kind TEXT / NUMBER
+slider with mul/div scaling and an `unset` position / BOOL = default,
+on, off / WORD = default + words / SECTION toggle = the object there or
+not, rows `needs` it), show / value / write (dirty rows only, so what
+the user never touched stays byte for byte), hints; `xkb.c` = xkb's
+evdev.lst (layouts, variants by layout, options with their group),
+describing/checking comma lists; `main.c` = sidebar (CTUI_TABS) + form
+(CTUI_FORM) + a picker overlay (filter entry + CTUI_TABLE, ranked:
+exact name, name start, in name, in description; a pick replaces the
+list's last item). Saving: 700 ms after the last change, from the
+file as it is on disk then (hand edits meanwhile kept), a row that
+doesn't check (a layout half typed) waits while the rest go,
+`ctui_wm_config_parse` first, then the hub's reload. Pages: Keyboard
+(layout, variant, options, repeat), Mouse & pointer, Touchpad (the
+river plugin's libinput keys), Idle & lock (minutes in the page,
+seconds in the file). Tests: `jsonedit_test` 26 (exact texts),
+`settings_test` 25 (every value each page can write, 92 configs, loads
+through `ctui_wm_config_parse` *and* the river plugin's
+`ctui_wm_rwm_input_load`; round trips; xkb). All 1764/0. Verified: pty
+on a copy of the user's config (a layout picked, options, variant list,
+an invalid layout held while idle saved; diffs one line each); a
+scratch supervisor in a headless sway got the reload over the hub
+("1 zone(s) unchanged"). Not committed, not installed.
+
+Session 61 (2026-09-26): committed the chooser popup frame (2fd4396, WIP
+found in session 60, the user's go) and 5a (fbc0f7b). Then phase 12
+**step 5b**. Snapshots: `n` swaps the list for the machine's snapshots
+as a tree (details.c `ctui_wm_vms_snap_order`: roots oldest first, each
+followed by its children; a missing parent = a root, a cycle kept), the
+right pane the selected one (`ctui_wm_vms_snap_parse`: taken, state then,
+memory internal/external/no, disks, parent, children, description);
+`t` take (a dialog with a name entry, the time by default, to the
+second: a minute collided), `r`/Enter revert, `D` delete (+ "with what
+came after" = DELETE_CHILDREN), each asked first and run as a job
+(`CTUI_WM_VMS_JOB` gained an argument, copied into the child by the
+fork, and `snap` for messages). libvirt's default snapshot kind
+(internal; raw disks / passthrough fail with libvirt's message). Edit
+XML: `e` = `virsh edit`: inactive + secure XML into a 0600 file in
+`$XDG_RUNTIME_DIR`, `sh -c 'exec ${VISUAL:-${EDITOR:-vi}} "$1"'` via
+`ctui_wm_appshell_run_here`, unchanged = nothing, else a DEFINE job
+(`virDomainDefineXMLFlags` + `VIR_DOMAIN_DEFINE_VALIDATE`); refused ->
+dialog "Edit again" (same file) / "Discard". A job's stderr is /dev/null
+(libxml2's schema errors printed over the UI) and its message flattened
+to one line ("a; b"). The machine menu got "More…" (Snapshots, Edit XML,
+Autostart): a dialog holds one row of 6 buttons. Verified: pty on a
+scratch qcow2 domain on qemu:///session (snapshots off and running with
+memory, revert back to running, delete, edit ok / refused + edit again /
+no change, a 40 s edit: the connection dropped by keepalive and came
+back, the save went through); tests `vms_test` 85, all 1677/0.
+Committed f7bc992 after the user tried it.
+
+Then **5c**. Pages: the header is a tab row (Machines / Networks /
+Storage; Tab, Shift+Tab, a click; Esc back to Machines), the left widget
+bound to the page's table or the form (`table_bind`). virt.c: networks
+and pools listed with their XML (`ctui_wm_vms_net_parse`: forward mode,
+`<forward/>` = nat, bridge, the IPv4 address with netmask -> prefix,
+DHCP range; `ctui_wm_vms_pool_parse`: type, target path or source),
+`virStoragePoolGetInfo` sizes, their lifecycle events (-> refresh), and
+actions start/stop/autostart (+ pool refresh) as jobs on the object's
+uuid (`job_go`); stopping asks first, a network naming the running
+machines on it (their NICs from the domain XML). New machine:
+`install.c` builds the virt-install argv (`--osinfo detect=on,require=off`
+when no OS is given, `--cdrom` / `--location` for a URL, `--disk
+pool=P,size=N,format=qcow2` / none, network / user / none, `--boot uefi`,
+`--noautoconsole`) and shows it quoted in the pane; the form (ctui's
+CTUI_FORM) has an ISO finder (~/Downloads, ~, dir pools, newest first,
+fills the name; shown as `~/…`). A **command job** (`ctui_wm_vms_job_run`,
+`cmd`): stdout+stderr into the pipe, its tail kept, exit 0 = fine, else
+its ERROR line or last line. Success: select the machine and open its
+viewer. Found: virt-install makes a pool for the ISO's folder (the
+user's "Downloads"/"Downloads-1" pools). Verified on qemu:///session:
+pages, a machine created from a scratch xorriso ISO (HOME pointed at a
+scratch dir with Downloads/; config viewer `true` -- a config needs
+"screens", the first try popped virt-manager up once), an unknown OS's
+error, pool start/stop/autostart; qemu:///system read only (pages).
+All scratch objects removed. Tests `vms_test` 121, all 1713/0.
+Committed after the user installed and verified it.
+
+Session 60 (2026-09-26): phase 12 **step 5a**, `ctui-vms` (apps/vms/,
+the user asked for it before settings). `virtev.c`: libvirt's event
+impl on ctui's loop (a slot per handle/timeout with its own widget, so
+a firing finds its slot through self; free callbacks from a 0 ms reaper
+timer, never inside the remove: libvirt deadlocks). `virt.c`: the
+connection (lifecycle events + close callback -> `notify` -> a 0 ms
+timer refreshes from a clean stack; keepalive 5 s x 3; reconnect every
+3 s), the list (by name, stats history kept across refreshes by uuid),
+`virConnectGetAllDomainStats` once a second while something runs ->
+samples -> rates (CPU % of its vCPUs), details (`details.c`, libxml2:
+libvirt maps it anyway; disks, NICs + DHCP-lease IPs, graphics,
+hostdevs, looking-glass as `<shmem>` or a qemu:arg), actions each in a
+forked child with its own connection (libvirt's client is
+single-threaded here: checked, 1 thread after open), errors over a pipe.
+`viewer.c`: config `"vms": {"viewers"}` by name / `"*"`, else
+looking-glass-client for a looking-glass domain, virt-viewer,
+virt-manager's console; `{name} {uuid} {uri}` shell-quoted; detached.
+Config `"vms"` (uri, viewers) in config.c. Makefile: libvirt + libxml2
+via pkg-config; without them ctui-vms and its test are left out.
+Verified: pty on qemu:///system read-only (the user's uOS/win10: win10
+detected as looking-glass), the full lifecycle on a disk-less scratch
+domain on qemu:///session (defined, driven, undefined); tests
+`vms_test` 59 (sample/rates, XML, viewers, config, and test:///default
+for the event loop, events, actions and a job's child). Tests 1651/0.
+Not committed, not installed.
+
+Session 59, part 4 (2026-09-26): 3c committed (761cb87, 48caaac) after
+the user switched over live and confirmed it. Then 3c's rest.
+Previews: `apps/files/thumb.c` (md5, a PNG's tEXt, the freedesktop cache
+lookup: xx-large..normal, valid while Thumb::MTime = the file's mtime;
+the name md5(URI) checked against 393 of the user's nautilus thumbnails;
+some KDE ones carry no Thumb::URI, only MTime), made in a child by a
+`sh -c` script: magick (`-thumbnail 512x512>`; **% doubled** in `-set`
+values, magick expands its own escapes), rsvg-convert for SVG (magick
+rasterised at the SVG's own size: blurry, white), pdftoppm, ffmpeg (a
+frame at 3 s, else the first); written next to the target, tagged,
+renamed in. main.c: `image_for()` (a PNG under 4 MB as it is, else a
+cached or new thumbnail, one child at a time, a failed file not
+retried), placed with ctui_gfx_kitty_place_file() into the preview's
+text area (kitty fits it keeping its shape), "making a preview…"
+meanwhile; only when the terminal is kitty (caps detection, the text
+stays ANSI16). Seen in real kitty in a headless sway (grim screenshots:
+SVG, JPEG, PDF, video). Trash view: "Trash" under Places (the home
+trash's files/), ops.c `ctui_wm_files_trash_info()` / `_restore()` (its
+folder made again, a free name if taken, the record removed) /
+`_trash_tidy()` (records without a file); in the trash the third column
+is "Deleted" (deletion dates as mtimes, so sorting by time works), the
+preview says "from DIR", u restores, D/d/Delete delete for good, E
+empties (a delete job, then tidy), paste/new/rename refused.
+`tools/files_testdir.py` also makes photo.jpg, doc.pdf, clip.mp4 when
+magick/ffmpeg exist. Tests 1592/0. Not committed, not installed.
+
+Session 59, part 3 (2026-09-26): committed 3b (a13e280); the user asked
+for a test dir: `tools/files_testdir.py` -> `~/ctui-files-test` (odd
+names, links, conflicts, read-only, 2000 files, images, `--big MB`;
+`--reset` only removes a dir with its marker), in CLAUDE.md. Step 3c,
+the user's picks: ctui-files takes over folders (both) and **our own**
+portal backend (not termfilechooser). A: `ctui-files FILE` opens its
+folder with it selected; `MimeType=inode/directory`. B:
+`src/services/filemanager.c` (FileManager1 ShowFolders/ShowItems/
+ShowItemProperties, queued name; `ctui_wm_uri_path()`/`_from_path()`),
+`src/super/super_files.c` opens `ctui-files PATH` in a terminal-zone tab
+(`ctui_wm_super_tab_argv()`, ctui-files next to our binary else PATH).
+C: `src/services/chooser.c` = org.freedesktop.impl.portal.FileChooser
+(OpenFile/SaveFile/SaveFiles; options multiple, directory,
+accept_label, current_name/folder/file, files, filters + current_filter
+as "NAME\tglob:..\tmime:.."; replies later; Request.Close deferred to
+`ctui_wm_chooser_reap()` since a slot can't go from its own call), name
+org.freedesktop.impl.portal.desktop.ctuiwm; the supervisor launches
+`ctui-files --popup --chooser=MODE --chooser-id=N ...` as an overlay
+os-panel (70 %x65 %, `lines=Npx`, `ctui_wm_super_overlay_launch_argv()`),
+which says hello as `chooser:N` and answers `{"cmd":"chooser","id",
+"paths"}`; a disconnect without an answer = cancelled, no hello in 10 s
+= ended. `contrib/ctui-wm.portal` installs to
+`~/.local/share/xdg-desktop-portal/portals/` (xdg-desktop-portal 1.22
+reads the user data dir: no sudo); portals.conf names the .portal
+file's basename (`ctui-wm`), not the bus name. ctui-files chooser mode
+(apps/files/chooser.c: modes, MIME filters -> globs from globs2 once,
+fnmatch any case; the answer message): header title + filter (`f`
+cycles), footer name entry (save) + [Accept] [Cancel], ctrl+s/F10
+accept, Enter picks a file, folder modes show folders only, replace
+confirm, file ops off; without a supervisor it prints the paths (exit 1
+= cancelled). Config `"files": {"manager", "chooser"}` (off by
+default). Found on the way: an unstarted hubconn has fd 0 and "is
+connected" (start it at -1). Verified: unit tests (filemanager 9,
+files_chooser 9), pty (open with filters, save + replace, folder with
+ctrl+s, cancel; under ASan/UBSan), headless e2e on a private bus
+(scratch supervisor in a headless sway): ShowItems -> tab with main.c
+selected; backend OpenFile via busctl -> popup (title, Images filter)
+-> gradient.png + writable; SaveFile + Esc -> response 1; the real
+xdg-desktop-portal frontend with our .portal and portals.conf ->
+popup in the asked folder -> Enter -> Response 0 with the URI (client:
+PyGObject, it must stay on the bus: the frontend closes a request when
+its caller leaves). Tests 1571/0. Not committed, not installed.
+
+Session 59, part 2 (2026-09-26): phase 12 **step 3b**, ctui-files'
+operations (the user: both key sets, the Wayland clipboard). ctui
+1eff527 (local, **not pushed**: ctui's rule): `CTUI_KEY_F1`-`F12` (SS3
+P-S, CSI 1;mP-S, CSI 11-24~ with modifiers; a first param other than 1
+stays NONE so a cursor report can't pass for F3); ctui 21 suites / 416,
+ctui-mus recheck 14 / 308. Here: `apps/files/ops.c` = names (check,
+mkdir, rename with RENAME_NOREPLACE, free names "a (2).txt" / "a
+(copy).txt"), the clipboard's formats (x-special/gnome-copied-files,
+text/uri-list + application/x-kde-cutselection, text/plain; parse
+drops non-local URIs and %00), the freedesktop trash (home trash on the
+same device, else the top dir's sticky .Trash/UID or .Trash-UID owned
+by us; the .trashinfo claims the name with O_EXCL, Path relative at a
+top dir), and the job: a forked child speaking lines (T/P/C/E/A/D) on a
+pipe, one answer byte back per conflict (replace/skip + all, keep both,
+cancel; a file never replaces a folder; folders merge), copies through
+copy_file_range into `.NAME.ctui-part-PID` renamed into place (modes,
+times, links, fifos), moves by rename else copy + remove, SIGTERM or a
+broken pipe cancel with the part file removed.
+`src/compositor/wlsel.c`: one-shot ext-data-control for apps (get the
+selection as the first of some types; serve types from a detached
+double-forked child until the selection is taken, like wl-copy; clear).
+main.c: marks (table's marks mirrored from `CTUI_WM_FILE.marked`,
+carried over reloads by name), y/x/p + ctrl+c/x/v (ctrl+c quits only
+with nothing to copy), r/F2, n/F7, d/Delete, D/shift+Delete, ctrl+a,
+Esc clears marks; one CTUI_DIALOG for new folder / rename (cursor
+before the extension) / delete confirm / progress (after 300 ms) /
+conflicts; q during a job asks, again cancels and quits after. Makefile:
+`APP_EXTRA_files` / `APP_LIBS_files` (wlsel + the protocol,
+-lwayland-client). Verified: tests/files_ops_test (37, the fork path
+with scripted answers), pty (marks, copy into a subfolder, conflict ->
+keep both -> Esc, new folder, rename, trash + .trashinfo, delete after
+the confirm, cut -> paste, progress box on /usr/share/doc to ~/.cache
+at 25 % -> Cancel, no part file), headless sway (a copy serves all six
+types and outlives the app; a second ctui-files pastes; a nautilus-
+style cut via tools/wlclip_tool moves the file and empties the
+clipboard; no process left). Tests 1555/0. Not committed, not
+installed.
+
+Session 59 (2026-09-26): phase 12 step 3a, `ctui-files` (browsing),
+started at the end of session 58. apps/files/: `dir.c` (tidy paths,
+read a directory, the view: dotfiles, filter any case, sort by
+name/size/time with directories first and ties by name A-Z either
+way, natural order), `places.c` (home + XDG user dirs, GTK bookmarks,
+mounts under /run/media, /media, /mnt), `preview.c` (MIME, size,
+perms, a directory's names, a text file's head cut at a whole line),
+`main.c` (sidebar | table | preview | status, panes fold on narrow
+terminals, filter line, inotify reload keeping the selection, up to
+the nearest existing directory when one goes away, mouse). The app
+shell got local opening without a hub (mime.c: a terminal app runs
+here with ctui suspended, `ctui_suspend()`/`ctui_resume()` = ctui
+b93032d, pushed; others detached) and `ctui_wm_appshell_terminal()`
+(a tab, else here) for `e`. Makefile: tests link apps' non-main
+sources (`-Iapps`), `make install` installs `ctui-NAME` +
+`contrib/ctui-NAME.desktop`. Fixed while finishing: `"$HOME/"` in
+user-dirs.dirs added $HOME as an unnamed place. tests/files_test 41;
+whole suite 1517/0; ctui-mus recheck against b93032d: 14 suites / 308,
+warning-free. pty-checked (sort, open a directory, preview). Not yet:
+images in the preview, a headless open/edit through the hub.
+
+Session 58 (2026-09-26): phase 12 step 2, foundations. In `../ctui`
+(3 commits, **not pushed**: ctui's rule, the user pushes): the app
+widgets sharing `CTUI_STYLE` (`widgets/style.h`, NULL = defaults) and one
+shape (a plain state struct; pure `ctui_X_key()`/`_mouse()` returning an
+action code, so a multi-pane app routes input itself; `_handle_*()`
+wrappers emitting value-changed with the action name): `entry` (the text
+input, from launchview/promptview: shell keys, secret, scroll; not
+`input`, that's core's read loop), `table` (cells from a callback, only
+visible rows; sorting stays the app's), `dialog` (modal box: text, entry,
+progress, buttons), `textview` (line index, word wrap or sideways
+scroll), `form` (heading/entry/toggle/choice/slider/button rows; sliders
+share a bar width), `tabs` (sidebar or tab bar); core `ctui_util_wrap()`,
+`ctui_widget_puts_n()`, `ctui_log_set_path()`; `examples_apps/gallery`
+(all of them, verified in a pty and under ASan/UBSan). ctui: 20 suites,
+411 assertions; ctui-mus recheck: builds warning-free, 14 suites / 308
+pass. The submodule here points at the local commit 86070e9 (fetched
+from ../ctui): **push ctui before committing/cloning elsewhere**.
+Here: `src/app/appshell.{c,h}` (flags `--popup` / `--config=`, the
+config's new `"apps"` colours (config.c, checked), the log in
+`~/.local/state/ctui-wm/apps/NAME.log`, hub detection, open a file /
+a command in a tab through a new `{"cmd":"app"}` hub command
+(super_launcher.c: a terminal app opens in a tab in the file's
+directory), `xdg-open` detached without a hub); src/app/ is linked only
+by apps (Makefile: `APP_LIB`, `apps/NAME/*.c -> ctui-NAME`, none yet).
+`ctui_wm_parse_rgb()` / `ctui_wm_color_name()` moved into config.c so
+an app links config/json/hub without the zone code. Verified headless
+(a scratch supervisor in a headless sway, private bus): open note.txt ->
+nvim in a tab in its directory; tab in /etc; relative paths refused.
+Found on the way (both pre-existing, both fixed): **kitty expands `$VAR`
+in `launch --env` values and `--cwd`** (a file `n$USER.txt` in
+`d$HOME/` reached nvim as `nUSER.txt`; the launcher's shift+Enter
+had it too): kittyctl now escapes env values (`$$`) and enters a cwd
+holding a `$` through an `sh -c 'cd -- "$1" ...'` wrapper (`--cwd` has
+no escape); and **two tabs opened back to back** put both shells in the
+second (a remote `launch` without `match` goes to the active tab and
+drops `next_to`): the strip's `fill_tab()` names its tab. Tests 1476/0.
+
+Session 57, part 3 (2026-09-26): tab groups (the user's spec: Ableton-
+like, nestable, tree, in the strip, window state kept). Asked two
+questions: tabs stay tabs (folders of tabs, not merged splits), inline
+foldable headers. mux.c: path parse/format, plans (group_left, ungroup,
+fold, dissolve; pure, tested), apply = set-user-vars + move_tab_forward;
+tabstrip.c: rendering rebuilt on an item list (tabs, headers, ends,
+"+"); watcher `on_set_user_var` nudges the visible strip; supervisor
+group menu + tab menu grouping items; `ctl group|ungroup`, super+g /
+super+shift+g. Found on the way: `launch --type=tab` appends (new tab
+from inside a group split it) -> `--location=after` for grouped tabs;
+new default keys would have restarted the terminal zone on the upgrade
+(signature = whole argv) -> maps left out of signatures, old ones
+normalised (`ctui_wm_super_sig_without_maps`, reload_test). Verified
+headless: group/nested/new-tab/fold/unfold/ungroup-from-middle, both
+menus, keys in the zone's argv, and an in-place upgrade old -> new
+keeping kitty + shell pids. A stray `clang-format -i` (no repo config)
+reformatted unrelated code; reverted hunk by hunk before committing.
+Tests 1452/0.
+
+Session 57, part 2 (2026-09-26): phase 12 step 1's last item, terminal
+zones. mux.c: `ctui_wm_mux_arrange()` (+ `_arrange_plan()`,
+`_split_of()`, tested in mux_test), `ctui-wm ctl arrange NAME`; the
+strip's right click -> `{"cmd":"tab","action":"menu"}` (one-shot
+`ctui_wm_hub_tell`) -> the supervisor's tab menu (super_winmenu.c),
+placed under the strip; a menu clicked in a terminal zone is now hosted
+by another zone's kitty (the strips read their kitty's `ls`). Watcher
+-> hub `repair` -> `ctui_wm_super_strip_repair()` (super_zones.c).
+Verified: a plain kitty in a headless sway (4 stacked windows -> quad,
+halves/stack/55-27.5 with extras, quad from 2 windows = 2 new shells in
+the anchor's cwd, window ids kept); then a scratch supervisor (private
+bus, headless sway): right click -> menu under the tab -> Arrange as ->
+Quarters, strip still on top at 1 line; closing the only strip -> new
+strip; two tabs, all strips closed -> the visible tab repaired by the
+supervisor, the other by the new strip when switched to; shutdown
+clean. docs: terminal.md "The tab menu", cli.md. Tests 1432/0.
+
+Session 57 (2026-09-26): phase 12 step 1, the first-seat question.
+rwm.c: `r->last`, the seat that last pressed a key, a pointer binding or
+clicked a window/frame (`seat_used()`), cleared when that seat goes;
+`seat_current()` (last, else the first) replaces `seats[0]` in manage
+(hub commands, new-window focus, the report) and render (the focused
+frame). Verified in a river nested in a headless sway with a fake hub
+socket: a scratch client made a seat "two" and moved river's (only)
+pointer to it; a seat-two click on window A reported `active` A while
+the default seat still had B, and A's frame turned active; hub
+`activate` B then A both reached seat two. docs/compositors.md "Several
+seats". Tests 1422/0.
+
+Session 56 (2026-09-26): phase 12 step 1, X11 frames. Plain X11 apps
+were framed already: wlroots reads a missing `_MOTIF_WM_HINTS` as "all
+decorations" and river sends prefers_ssd (xmessage, glxgears in a
+river nested in a headless sway); a first try that asked Xwayland's
+XRes for X clients' pids was dropped as never needed. What was missing:
+the WM decided CSD/SSD once. `win_decorate()` (rwm.c) now runs at the
+first manage, on a later hint and on reload; borders are sent as a
+wanted state (none = width 0, -2 = resend after a reload). Verified
+nested with a scratch xcb client toggling its Motif hints (framed ->
+none, no border, tile regrown -> framed -> reload with a `"frame":
+false` rule: none). Tests 1422/0. docs: compositors.md, config.md.
+Committed dd945bf.
+
+Session 55 (2026-09-26): phase 12 step 1, keyboard and pointer through
+river. `plugins/river/input.c`: `"wm"` `"keyboard"` (xkb names, compiled
+in the WM and handed over as a keymap fd; `repeat_rate`/`repeat_delay`),
+`"pointer"` and `"touchpad"` (libinput settings over
+river-libinput-config, touchpad = a device that can tap, over
+`"pointer"`; `scroll_factor` is river's), applied per device when it
+appears and on reload; what the config leaves out goes back to the
+device's default (libinput's `*_default` events, river's repeat 40/400
+from its Keyboard.zig, the environment's keymap). Vendored the three
+protocols. Verified in a river nested in a headless sway (a wtype
+virtual keyboard in sway = a real keyboard for river; river doesn't
+announce virtual devices): clients get `de,us` + `caps:escape` and
+40/222, reload back to 40/400 and the environment's keymap, then dvorak
+with no repeat. **Not verified**: the libinput side and `scroll_factor`
+(needs real devices: the live session after `make install` + reload).
+docs/config.md "Keyboard, mouse, touchpad". Tests 1420/0. Uncommitted,
+not installed. Committed 9670b7e; the user's config got
+`"keyboard": {"layout": "de", "repeat_rate": 40, "repeat_delay": 250}`
+and `"pointer": {"accel_profile": "flat"}` (the user tries it later).
+Then the window menu on any window: a `window-menu` action (default
+alt+f3) opens it for the focused window, at the pointer when it's on
+the window, else over its middle; Super+right press is now `OP_CLICK`:
+the pointer op starts at once but the window stays as it is until the
+drag passes 4 px (then the resize, from the press, tiled windows
+floating as before), a release before that opens the menu there (also
+on fullscreen windows). One `win_menu()` sends the hub message for the
+title bar too. Verified in a headless river with a fake hub socket
+(scratch virtual-pointer tool + wtype for Super/Alt): click -> menu at
+the click point, window still tiled; drag -200,-100 -> 1080x620 float,
+no menu; alt+f3 at the pointer / at the middle; fullscreen click.
+Committed 413a0e8; the user installed, reloaded and confirmed both.
+
+Session 54 (2026-09-26): the user installed the fork's package
+(`egl-wayland2 1.0.2.r16.g37fbaa5-1`) and relogged; river and both
+kitties map it. Session 53's repro against the installed library with
+explicit sync on: heap flat at 11 MB over 240 s (1.0.2 went 11 -> 14).
+The supervisor no longer sets `__NV_DISABLE_EXPLICIT_SYNC` for its
+kitties (docs/resources.md updated; `ctui-wm-start` still forwards it
+if set). The user's `~/.zprofile` and
+`~/.config/environment.d/nvidia-egl.conf` no longer set it (the user
+removed it; explicit sync from the next login). Committed a67fdcb,
+installed + reloaded.
+Watch: a repo egl-wayland2 release replaces the fork on `-Syu`; check it
+has PR #56 before trusting it (else put the variable back).
+
+Session 53 (2026-09-26): the egl-wayland2 leak's root cause. heaptrack
+on a kitten panel in a headless sway (explicit sync, 60 frames/s,
+symbols from debuginfod.archlinux.org): the growth is `wl_closure`s
+queued by kitty's `wl_display_read_events` and never dispatched, one
+per frame: `wl_buffer.release` on the swapchain's private queue, which
+egl-wayland2 1.0.2 dispatches only on the implicit-sync path
+(`CheckBufferReleaseImplicit`). A one-call fix
+(`contrib/nvidia/egl-wayland2-release-queue.patch`) built from source
+and loaded through `__EGL_EXTERNAL_PLATFORM_CONFIG_FILENAMES` keeps the
+heap flat (docs/resources.md "NVIDIA: a leak per frame"). Upstream
+already has it: issue #51, the maintainer's PR #56 (open; our
+drain-the-queue variant was PR #55, closed for #56). main + #56 measured
+flat too. Local fork `~/Projects/egl-wayland2` (branch `local` = main +
+#56), `contrib/nvidia/egl-wayland2/PKGBUILD` builds Arch's package from
+it (makepkg -si: the user's step; then the env var can go). A
+tested-by comment for #56 drafted, posting it is the user's call. The
+session-wide
+`__NV_DISABLE_EXPLICIT_SYNC=1` is live after the relogin (river, both
+kitties, Zen checked).
+
+Session 52 (2026-09-26): HOST.md stage 5's kitty tuning: nothing to
+win (the VM kittys' anonymous memory is allocator heaps, ±15 MB from
+boot to boot; HOST.md "kitty tuning"); `tools/vmhost/run` got
+`--config` (fw_cfg) and `--anon`. On the way: the live widget kitty at
+537 MB after 12.5 h was NVIDIA's egl-wayland2 leaking ~280 bytes per
+presented frame under explicit sync (docs/resources.md "NVIDIA: a leak
+per frame"); the supervisor sets `__NV_DISABLE_EXPLICIT_SYNC=1` for its
+kitties, `ctui-wm-start` passes it on, the user's environment.d and
+.zprofile set it session-wide (from the next login). Tests 1397/0.
+Next, separately: the leak's root cause (heaptrack, egl-wayland2 from
+source, headless sway).
+
+Session 51 (2026-09-26): the lean-VM-host study (the user's
+`minimal-hypervisor-vm.md`, planned and run in one go): `HOST.md` (plan,
+method, results, what to trim next), `tools/vmhost/` (rootless image
+builder for Alpine and Arch, headless runner, in-guest sh+awk probe;
+raw results in `tools/vmhost/results/`), ctui-wm portable to musl
+(`src/libc.h`: `sigabbrev_np`, `malloc_trim`, `close_range`), manual
+sections in resources.md and compositors.md. Tests 1397/0 (glibc);
+musl build verified in the Alpine images, where ctui-wm ran as river's
+WM on Pixman + llvmpipe. Next in that line (HOST.md stage 5): widget
+zones without their own kitty (~113 MB), bare metal with the GPU on
+vfio-pci. Uncommitted, nothing to install (no behaviour change).
+
+Session 50 (2026-09-26): REVIEW.md's Low items and parser notes, all
+done but the klipper exposure (kept, as klipper) and OOM checks; details
+in REVIEW.md "Suggested order". One commit per item or area,
+580264e..9f4603e. Tests 1397/0; a headless quick bench (zones, tabs,
+widgets) ran clean on the result. Behaviour a user may notice: volume
+never goes past 150% (a widget's "max" above that is capped), a config
+with a screen or zone given twice, or a name with "/" or a leading ".",
+is an error now, and SSIDs with odd bytes show `\xHH` escapes. Not
+installed (`make install && systemctl --user reload ctui-wm`).
+
+Session 49 (2026-09-26): the user's keyboard media key (SteelSeries Apex
+Pro) did nothing under river: the WM bound only the volume keys, and
+Plasma's kglobalaccel used to take the rest. New WM action `media
+ACTION` (play-pause/play/pause/stop/next/previous/raise, sent as the
+hub's `media` command, so it needs a top-level `"media"`), default on
+XF86AudioPlay/Pause/Stop/Next/Prev. REVIEW.md M6-M11 fixed (see its
+"Suggested order"). Tests 1370/0. Uncommitted, not installed; the media
+key hasn't been pressed live yet (not in the input group: no evtest).
+
+Session 46, part 2 (2026-09-26, overnight while the user slept; they
+confirmed the greetd wallet fix first: `gh auth status` good): see
+"Session 46, part 2". Rule keys `float`/`zone`/`output`, notification +
+tray menu icons, strip repair + retitle rate limit, the window menu and
+`ctui-wm window`, a busy-loop fix for a lost compositor. All
+headless-verified, installed + reloaded live (re-exec, zones kept),
+uncommitted.
+
+Session 46 (2026-09-26): see "Session 46: sweep, window rules". The
+weather widget on DP-1 got `"graph": "pixels"`; Super+middle-drag
+sweeps a box for a new kitty (rio); `"wm"` `"rules"` (app id glob ->
+`"frame"`), the user's config frames `zen`. Headless-verified,
+installed + reloaded live, uncommitted.
+
+Session 44 (2026-09-26): the greetd login works. The user's btop after
+a fresh login read **2.10 GiB** used of 31.2 (17 min up): whole-machine
+breakdown + other desktops' published idle numbers in docs/resources.md
+"The whole machine, as btop sees it" (screenshots in docs/img/). Session
+~730 MB (ctui-wm's 13 processes 18 MB), root daemons ~0.5 GB, kernel +
+NVIDIA ~0.9 GB. Findings acted on: every GL process loaded Mesa's EGL
+(libgallium + libLLVM) next to NVIDIA's (libglvnd loads every vendor):
+`__EGL_VENDOR_LIBRARY_FILENAMES=.../10_nvidia.json` in the user's
+~/.zprofile + ~/.config/environment.d (machine config, not the repo;
+ctui-wm-start passes it on), ~20 MB PSS less per GL process, no Mesa
+mapped anywhere; `trim` += hyprland portal, welcome, wallpaper-once,
+xapp-sn-watcher, firewall-applet (plus an unescaped-unit-name bug); the
+user's remmina/jetbrains autostarts set Hidden=true by hand. After a
+reboot: **1.83 GiB** at 49 s up with the screenshot overlay, ~1.7
+without. The first relogin gave black panels: river SIGTERMs init's
+process group, so ctui-wm-start never stopped the target, the user
+manager outlived the logout, the old ctui-wm kept the dead display and
+the next `start` was a no-op. Fixed in ctui-wm-start (trap + a pidfile:
+a target without a live owner is stopped first); the next real
+logout/login is its first live test.
+
+Session 43 (2026-09-25): a **session menu** before the greetd switch
+(the user asked how to log out/lock/reboot under river: only an instant
+super+shift+e exit existed, ctrl+alt+del is ksmserver's = KWin only).
+`src/super/super_session.c`: a local menu (the tray menu's popup) with
+Lock, Suspend, then Log out / Reboot / Power off each behind a one-item
+"... now" submenu (the confirmation). Opened by `{"cmd":"session"}`
+(`ctui-wm session [lock|suspend|logout|reboot|poweroff]`, the river
+actions `session` = super+shift+e, replacing `exit` there, and `lock` =
+super+escape). A key-opened menu has no click to place it by:
+`sv->menu_center` puts it centered a quarter down the WM's focused
+output (else the launcher's screen) with a px width (16%, >= 260), like
+the switcher. Log out: river -> `{"wm":"exit"}` to the WM (hub_commands
+handles it before the window lookup); KDE -> ksmserver over busctl;
+else `loginctl terminate-session`. Lock: `"idle"`'s locker if on, else
+`ctui-wm lock`. `spawn_run` is now `ctui_wm_super_spawn_run()` (the
+session commands run under `ctui-wm run`, so failures notify). Verified
+in a headless sway with a scratch supervisor: menu drawn (screenshot),
+separator skipped, → opens "Log out now", Esc backs out and closes, a
+second `ctui-wm session` closes it, `session lock` starts the locker.
+Not verified: the river exit path and the real reboot/poweroff (the
+user, after install). Docs: cli.md "session", config.md keys,
+troubleshooting.md logging out. Not installed (`make install &&
+systemctl --user reload ctui-wm`; the WM restarts with its new keys).
+The user installed it and did the greetd switch: log out lands on
+tuigreet, confirmed. Then **greeter colours**: tuigreet on the VT had
+VGA's black. `contrib/greetd/kitty-palette` (python, run as the user)
+reads kitty's config (includes followed) into 16 `#rrggbb` lines (0 =
+background, 7 = foreground) -> `/etc/greetd/palette` (`setup install`,
+or `setup palette` after a theme change); `ctui-wm-greeter` (the new
+greetd command) loads it with the console's `ESC ] P n rrggbb` on a
+`/dev/ttyN` and execs tuigreet, whose `--theme` names then map to
+kitty's slots (set for Base2Tone Mall Dark). Palette checked against
+kitty.conf; the VT rendering itself is the user's to see (needs root +
+a logout).
+
+Session 42 (2026-09-25): the login screen, step 1 prepared (nothing
+installed: every step needs root, so the user runs it). `contrib/greetd/`:
+`config.toml` (tuigreet on tty1, River by default via `--cmd`, F3 +
+`--remember-session` for others), `pam-greetd` (the package's stack +
+plasmalogin's `pam_kwallet5` lines), `ctui-wm-login-shell` (runs the
+session through the login shell for `~/.zprofile`'s keymap; used as
+`--session-wrapper` and in `--cmd`, a second pass is a plain exec),
+`setup install|test|untest|switch|revert|status`; `docs/login.md`.
+Checked against the real packages (greetd 0.10.3, tuigreet 0.11.1,
+unpacked in a scratch dir): greetd sets HOME/SHELL/LOGNAME and runs
+the session as `sh -c '. /etc/profile; . ~/.profile; exec <cmd joined>'`;
+tuigreet `--mock` renders headless. `test` runs greetd on tty5 next to
+plasmalogin with a check shell instead of River (a second River for the
+same user would fight the live ctui-wm) that prints keymap, kwallet var,
+session type. **Next**: the user runs install + test, then switch and a
+reboot; unverified until then: tuigreet passing XDG_SESSION_TYPE=wayland
+for `--cmd` (check `loginctl show-session` after the first real login),
+and the wallet opening. Later: a ctui greeter over greetd's IPC.
+**The test went wrong** (user, same evening): greetd on tty5 worked, but
+switching back left zombie panels and then the whole desktop dead (hard
+reset). Cause, from the previous boot's journal: river takes every
+output back on a VT switch, closing every layer surface; kitty answers
+each with its "Close OS window?" overlay (a closed layer surface never
+comes back to kitty: hide/show, os-panel, toggle-visibility all tried in
+a headless sway). The supervisor, reloading for the output change, got 0
+outputs and fell back to a blocking `kscreen-doctor -j`, which never exits
+under river: supervisor frozen (hub, notifications, reload, respawns).
+The WM's blocking hub socket then filled and blocked `ctui-wm wm`; river
+waits on its WM, so input died. Fixed (uncommitted, not installed):
+outputs.c (0 outputs is an answer; kscreen-doctor only without Wayland,
+`timeout 3`), rwm.c (hub socket SOCK_NONBLOCK: a full buffer drops the
+link, the reconnect resets), and the user's design: **teardown/restore**
+(super_zones.c `ctui_wm_super_teardown/_restore`): all outputs gone ->
+every zone kitty stopped hard; outputs back -> start_all from the config;
+`ctui-wm restore` does both on demand. General failure path: a systemd
+**watchdog** (sd_notify by hand in super.c, env taken out so children
+don't inherit it, given back for re-exec; unit: WatchdogSec=30s,
+WatchdogSignal=SIGTERM -- SIGABRT went to the whole cgroup and every
+kitty/shell dumped core --, TimeoutAbortSec=5s, NotifyAccess=main; retry
+limit = the unit's StartLimitBurst=5/60s). Verified in a headless sway:
+output off -> kitties gone, on -> fresh zones drawn; `ctui-wm restore`;
+watchdog pings, and a SIGSTOPped supervisor in a transient user unit was
+killed and restarted without core dumps. daemon-reload does not arm the
+watchdog on a running process (probed), so install + reload is safe; it
+arms at the next login.
+**Immediate next step**: the user installed the fixes, restarted, and ran
+`sudo contrib/greetd/setup untest` (plasmalogin still enabled). Next:
+`sudo contrib/greetd/setup switch` + reboot, then check the first greetd
+login: `loginctl show-session $XDG_SESSION_ID -p Type` (want wayland),
+`$PAM_KWALLET5_LOGIN` set and `gh auth token` works (wallet opened),
+`XKB_DEFAULT_LAYOUT=de`. Revert: `sudo contrib/greetd/setup revert`.
+
+Session 39 (2026-09-25): see "Session 39: app menus, WiZ lights, what's
+left of KDE" and "Session 39, part 2: screenshots". Uncommitted, not
+installed (installing = `make install && systemctl --user reload
+ctui-wm`: `wiz.so` and `shot.so` go next to the binary; a re-exec keeps
+the zones, the shared widget kitty restarts once for its new options).
+The user added the pam_kwallet_init line to `~/.config/river/init`
+(git push after the next login). **Next session starts with the login
+screen** (the user's pick): greetd + tuigreet first, keeping plasmalogin
+installed, tested on another VT with a root shell on tty2; later a ctui
+greeter over greetd's IPC (see the survey in "Session 39"). Also open:
+the bulbs' addresses -> `"lights"` in their config; their Zen/Thunderbird
+`"actions"` if wanted; the `ctui-wm-start` zombie.
+
+Session 38 (2026-09-25): the user's six items (see "Session 38: the
+user's list"). Done, uncommitted, not installed: GOGC/GOMAXPROCS for
+our kitties, the ctui probe fix (in `../ctui`, uncommitted; build here
+with `make CTUI_DIR=../ctui` until the submodule is bumped), the
+switcher delay knob, pixel traffic lights, aligned brightness rows, the
+second-supervisor guard. The user's config has `"windows": true` on
+DP-1 main. Zen: explained, a frame-anyway rule offered. Committed at
+the user's ask; ctui `72212d9` committed in `../ctui` (not pushed, like
+`25b3552`: the user pushes) and the submodule points at it. The user
+installed and reloaded (a re-exec: zones kept), so the old main kitty
+still has no `DP-1.main.sock` and its tab strip says kitty isn't
+answering: **a restart of the main zone** (`systemctl --user restart
+ctui-wm`, or killing that zone's kitty) fixes it -- the user's call.
+
+Session 37 (2026-09-25): UI refinement + the rain graph + the Alt+Tab
+switcher (see "Session 37: UI refinement, rain graph, Alt+Tab
+switcher"), plus the kitty `__atexit__` recon. ctui `25b3552` committed
+locally, **not pushed** (no credentials in the session): push `../ctui`
+first. Uncommitted here, not installed: installing is the user's call
+(`make install && systemctl --user reload ctui-wm`); their config
+already has the top bars' `"gap": 2`. Committed at the user's ask (they
+were happy with it). **Next session, the user's list:**
+1. `__atexit__`: set `GOGC=20` for our kitties (with
+   `--override=env=GOGC` so shells don't inherit it); then look for
+   anything else worth doing for memory/CPU (GOMAXPROCS=1 for the
+   worker, fewer kitty processes, kitty's own knobs, the viz idle).
+2. Popups come up slowly, Alt+Tab most of all ("too much"). Each popup
+   is a fresh `ctui-wm *-popup` process launched into a kitty over
+   remote control (+ hub hello + first frame); the switcher adds its
+   120 ms delay on top. Measure where the time goes; options: a
+   pre-started hidden popup shown/hidden on demand, drop or shorten the
+   delay, a persistent switcher.
+3. Bigger window action buttons (the river frames' traffic lights,
+   plugins/river/frame.c).
+4. New windows should open with the main zone's size/position, over
+   the terminal. The user's DP-1 main zone has no `"windows": true`
+   yet: check whether that's all it takes, and what HDMI-A-1 does.
+5. Firefox (Zen) still draws its own decorations: find out why
+   (decoration_hint / CSD asked for, xdg-decoration, `use_ssd`), and
+   whether we can make it take ours.
+6. The monitor brightness sliders don't line up: the name is cut to
+   w/3 and the bar starts after it, so "MSI MPG322UX O…" and "LEN
+   G27qc-30" differ; give the names one column width (batview.c
+   render_display).
+
+Session 36 (2026-09-25): `src/` grouped into super/, services/, agents/,
+compositor/, launcher/, xdg/ (09ec1c6). `tools/memprobe.py compare`
+(4d65812, then --config/--label/--detail): whole desktops headless in
+sandboxes; Plasma 961 MB PSS vs ctui-wm on river 599 MB, on KWin 796.
+Written up in docs/resources.md. Found: the visualizer never idles on
+the user's machine (see "Still open / parked"). **Next**: whatever the
+user picks; the viz silence idle is a small, self-contained one.
+
+Session 35 (2026-09-25): the user's river findings (see "Session 35:
+river findings, frames"): scale 1.5 applied live + init; Super+drag no
+longer opens the launcher; window memory across WM restarts; title-bar
+frames for SSD windows. Uncommitted, not installed. **Next**: `make
+install && systemctl --user reload ctui-wm` (ask; the old WM wrote no
+memory, so this one reload still re-tiles windows onto the monitor
+under the pointer), the user tries OBS/System Monitor frames; commit
+when asked.
+
+Session 34 (2026-09-25): stage 0 prepared, with the user's OK: `make
+install` + reload (live re-exec on KWin, kwin backend as before; river.so
+in ~/.local/lib/ctui-wm), `~/.config/river/init` (XDG_CURRENT_DESKTOP=river,
+wlr-randr for the KWin layout: DP-1 2560x1440@120 at 0,50, HDMI-A-1
+3840x2160@240 scale 1.45 at 2560,0; then `exec ~/.local/bin/ctui-wm-start`,
+full path: ~/.local/bin is only on PATH in ~/.zshrc), `~/.zprofile` with
+`XKB_DEFAULT_LAYOUT=de` (river's default keymap is
+`xkb_keymap_new_from_names(NULL)`, so libxkbcommon's env; Plasma Login
+starts sessions through `zsh --login`, KWin ignores it),
+`~/.config/xdg-desktop-portal/river-portals.conf` (gtk default, kde file
+and app chooser like their kde-portals.conf, wlr screenshot/screencast).
+The user installs `wlr-randr xdg-desktop-portal-wlr`, then logs out
+(ctrl+alt+del) and picks River. Escape hatches: super+shift+e (WM exit),
+ctrl+alt+F2 for a TTY. Then, in the river session: the output setup had
+failed (see "Session 34: river stage 0, the zone layout editor"), fixed;
+and the zone layout editor built at the user's ask (same section),
+verified headless, not installed, uncommitted. **Next**: `make install
+&& systemctl --user reload ctui-wm` (ask), the user tries `super+shift+l`
+on the real layout; then the rest of the stage-0 checklist (Steam, OBS,
+Zen), commit phase 10 follow-ups when asked.
+
+Session 33 (2026-09-25): the user resumed the STACK.md path, "give river
+a shot": **phase 10**, ctui-wm as river's window manager (see "Phase 10:
+ctui-wm as river's window manager (session 33)"). Prototype built and
+verified headless and nested (river run from an unpacked package, not
+installed; ctui-wm not installed either; uncommitted unless asked).
+The user confirmed it nested ("mostly working": Alt+Space is KDE's on
+the host). Nested session stopped. **Next** (fresh session): stage 0, a
+real river login session -- the user has installed river via pacman:
+`~/.config/river/init` with `ctui-wm-start`, `make install` first (river.so
++ the new binary; the live KWin session picks the kwin backend as
+before), a river session file is shipped by the package. Check 240 Hz,
+scale 1.45 (wlr-randr/kanshi: river has no output config), Steam,
+OBS/portal-wlr, Zen. Commit phase 10 when the user asks.
+
+Session 32 (2026-09-25): phase 9 step 1, the visualizer (see "Phase 9
+step 1: the visualizer (session 32)"): `plugins/viz.so` + the widget
+slot, c-µdsp vendored as `c-udsp/` with ballistics added there
+(dc5ae84, pushed). Verified against the real PipeWire, approved by the
+user from test panels on DP-1, installed, and a `viz` added left of the
+tray in both of their top bars. **Phase 9 is done.** Next: whatever the
+user picks (the own-GUI-stack path in STACK.md is parked).
+
+Session 31 (2026-09-25): phase 9 step 3, the compositor study, widened
+by the user to the whole own-GUI-stack question plus TUI apps: `STACK.md`
+(see "Phase 9 step 3"). The user agreed on river first, accepts losing
+HDR (river has none), and asked about a session without any KDE:
+STACK.md "Without any KDE". **Parked for later** by the user (the
+direction is agreed, nothing scheduled). **Next**: step 1, the
+visualizer, or whatever the user picks; when the stack comes back, start
+at STACK.md "The path", stage 0.
+
+Session 30 (2026-09-25): planned the lock screen with the user (see
+"Phase 8: a lock screen of our own"): ctui cells rasterized, built now,
+verified in a nested sway (KWin has no ext-session-lock, so it never
+replaces kscreenlocker there). All five steps done and verified (the
+user: preview look, PAM in the preview, the real lock in a nested sway),
+committed 42bca22; the user installed it. Then the phase-8 bench, now
+headless (`memprobe bench --headless`, 6edd168; see "Phase 8 bench,
+headless"): it found the lock libs in every process, so the lock screen
+became the first **plugin** (`plugins/lock.so`, vtable per the user's
+design), committed 67dc949, and its headless bench is logged (no
+regression). **Next**: `make install && systemctl --user reload ctui-wm`
+(installs `~/.local/lib/ctui-wm/lock.so` next to the new binary), then
+phase 8 wrap-up / what the user picks (external widget plugins are the
+idea the vtable prepares for).
+
+Session 30, end: the user installed + reloaded (the lock plugin is
+live-installed), phase 8 closed ("Phase 8: wrap-up", 904c4a8), phase 9
+planned with them ("Phase 9": visualizer plugin, KDE survey round 2,
+compositor study; independent steps). Then step 2, the KDE survey
+round 2, done with the user (see "Phase 9 step 2"): trim applied live,
+test-bus leak fixed. **Next** (new sessions, the user's plan): step 3,
+the compositor study, and step 1, the visualizer (vendor c-µdsp, decide
+the widget slot's config shape). `make install` first puts the new
+`ctui-wm-session` (trim) in ~/.local/bin.
+
+Session 29 (2026-09-25): phase 8 **step 5** (see "Phase 8: basu"):
+`make BUS=basu`, the sd-login stand-in over logind's DBus, tested
+against a local basu build (suite + a headless sway run). Only the build
+and one lookup changed; the installed libsystemd build is unaffected.
+Session 28's install: done by the user, block back after the re-exec
+(confirmed). Committed dc1d5f3. Then the smaller swaps (see "Phase 8:
+smaller swaps"): `ctui-wm-session` hands KDE's agents back and takes
+them again, failed-launch notes over DBus, `ctui-wm open` instead of
+xdg-open, brightness via ddcutil/backlight without powerdevil.
+Confirmed live by the user (launcher path, drive open), committed
+ef0dd8d. Then dragging the sliders (see "Session 29: dragging the
+sliders"), confirmed live by the user.
+
+Session 28 (2026-09-25): phase 8 **step 4** (see "Phase 8: idle, lock,
+session startup"), done while the user was away: the sleep block survives
+restarts and re-execs (the user's ask), `"idle"`, `ctui-wm-start` +
+`ctui-wm-session.target`, portals/theming docs. Verified with a private
+bus + `tools/logind_fake.py` + a headless sway, and the block against the
+real logind and powerdevil; committed 5cc624f, **not installed**. **Next**:
+`make install && systemctl --user reload ctui-wm` (re-exec: the block,
+which the user has on, must come back: check `busctl --user
+get-property org.kde.Solid.PowerManagement
+/org/kde/Solid/PowerManagement/PolicyAgent
+org.kde.Solid.PowerManagement.PolicyAgent ActiveInhibitions` and the
+widget's ☕), commit, then step 5 (basu) or a lock screen of our own.
+
+Session 27 (2026-09-25): phase 8 **step 3** (see "Phase 8: the window
+list off KWin"): the window list has a backend seam (`windows.c`), a
+wlroots backend (`wltop.c`), ctrl+Enter placement over sway's IPC
+(`sway.c`), a manual page for other compositors (`docs/compositors.md`,
+keybind snippets for sway and labwc). Verified headless (sway, labwc)
+and hands-on by the user in a nested sway on DP-1. The live session is
+untouched (KWin: `"auto"` picks the KWin script as before; not yet
+installed). **Next**: `make install && systemctl --user reload ctui-wm`
+(re-exec; the window list must keep working on KWin), then step 4
+(idle, lock, session startup, portals/theming) or step 5 (basu switch).
+
+Session 26 (2026-09-25): a UI pass the user asked for before more phase 8
+(see "Session 26: UI pass"): backdrop crossing fix, `"gap"` on
+`column`/`row`, reloads move zones in place, and their config reshuffled
+(top bar mirrored onto DP-1, a one-row dock on both screens, no clock in
+the widget column). Live. **Next**: the user's verdict on the look, then
+the phase 8 pick above.
+
+Session 25 (2026-09-25): the polkit agent (see "Phase 8: agents --
+polkit"): protocol checked against polkit 127's source, built, tested
+against `tools/polkit_fake.py` on a private bus, then live (the user
+authenticated `systemctl restart bluetooth`). Step 2's agents are done. **Next (fresh
+session)**: the user's pick among the remaining phase 8 steps (see
+"Order" under "Phase 8: de-KDE"): 3 = toplevel backend seam (kwin | wlr)
+in a nested labwc/sway + keybind snippets (recommended), 4 = idle, lock,
+session startup, portals/theming, 5 = basu build switch; smaller:
+brightness via DDC/CI, own notify-send/xdg-open. Maybe also: make
+`ctui-wm-session plasma` unmask plasma-polkit-agent.
+
+Session 24 (2026-09-25): step 2 planned with the user (opt-in agents,
+NM -> bluez -> polkit, polkit over the helper socket in C) and its first
+part done: the shared prompt popup and NM's secret agent (see "Phase 8:
+agents"), then the bluez agent (see "Phase 8: agents -- bluez
+pairing"). **Next (fresh session)**: polkit (plan in the session-24
+answers: `AuthenticationAgent` registered for the session,
+`/run/polkit/agent-helper.socket` -- polkit 127 here, the helper binary
+isn't setuid; what libpolkit-agent-1 writes to it -- username and cookie,
+then the PAM_PROMPT_*/SUCCESS/FAILURE lines, as its strings suggest -- is
+to be checked against polkit's source first; the prompt's busy and round
+are for its rounds).
+
+Session 23 (2026-09-25): the live re-exec **works** (see "Phase 8:
+in-place upgrades"; upgrade = `make install && systemctl --user reload
+ctui-wm`, no restart needed any more), Meta/Meta+V/OSD/icons confirmed
+after it; session 22 committed. Then **popup frames** (see "Phase 8:
+popup frames"). **Next session starts with** phase 8 step 2: the agents
+(NM secrets, bluez pairing, polkit -- polkit is security-sensitive, plan
+it with the user).
+
+Session 22: **phase 8 started**. In-place upgrades (see "Phase 8:
+in-place upgrades") and outputs over Wayland with hotplug (see "Phase 8:
+outputs"). Verified on a private bus and a nested KWin, **not yet live**:
+the running supervisor predates re-exec, so the user has to restart it
+once (`make install && systemctl --user restart ctui-wm` -- kills the main
+zone and this chat). **Next session starts with**: check the live re-exec
+(`make install && systemctl --user reload ctui-wm` from inside the main
+zone: tabs, shells and this chat survive; journal/`ctui.log` show
+`re-exec`), Meta/Meta+V/OSD still work after it (plasma.c re-registers
+kglobalaccel), icons still showing in tray/window list/tasks/launcher
+(now our own lookup), then phase 8 step 2: the agents (NM secrets, bluez
+pairing, polkit -- polkit is security-sensitive, plan it with the user).
+Session 22 also did the rest of step 1: icons, logind sleep block,
+automount (opt-in), OSD volume triggers outside KDE (see their sections).
+
+Session 20: **phase 7 is done** -- ctui-wm is the user's desktop shell
+(plasmashell masked; `ctui-wm-session plasma` goes back). See "Phase 7
+cutover: what exists". Session 21 verified the unit ordering at a real
+login (splash 2.1 s), explained a black screen after a quick relogin
+(terminate-session + UserStopDelaySec, see there), and did the docs-pass
+leftovers incl. widget popups (see "Session 21: docs-pass leftovers").
+**Next**: verify the widget popups live, then the phase-7 bench
+(done as a live snapshot instead, see "Resource usage"), then phase 8 (de-KDE), and real-use
+fixes as they come (Next steps 2, the docs leftovers).
+
+Session 19 (before phase 7): **widget zones share one kitty** (see
+"Shared kitty for widget zones" below, and "Resource usage"): 8 zones
+166 MB instead of 690. `"shared": false` opts a zone out.
+
+Session 17 (before phase 7): split `super.c` by service into
+`super_*.c` + a private `super_internal.h` (`b832128`), and vendored ctui
+as the git submodule `ctui/` (the Makefile builds against it). ctui
+changes are made in `../ctui`, committed and pushed there, then the
+submodule is bumped here (CLAUDE.md has the steps).
+
+State as of 2026-09-24, session 16: **phase 5 is done** (bench included). Session 7
+built the KWin bridge, `windowlist`, the `tasks` dock row and `media`
+(`b289088`, `0806151`, `1844402`), session 8 `volume` (`ea84188`),
+session 9 `weather` (`01f1c12`). Session 10 added `network` (`85a88ac`),
+`battery` (`09fa1bf`), `bluetooth` (`a9dc67d`), the sleep/lock block in
+the battery widget (`1f2990f`) and icons for the tray, window list and
+tasks (ctui `b2563db` + this repo), and monitor brightness in the
+battery widget; each has its "Phase 5 ..." section
+below. kdeconnect is dropped (the user never got it working). Phase 4 is
+done: notifications (session 4), the SNI tray host and the OSD (session
+5), tray menus (session 6), and the phase-end bench (`mem.jsonl`, see
+"Resource usage").
+
+Session 11 added **clipboard history** (a klipper replacement, see "Phase
+5 clipboard" below; verified live). Session 12 added the **device
+notifier** (`devices`, UDisks2, see "Phase 5 devices" below; verified live
+with a USB stick). Session 13 added its **plug-in popups** (kded6 already
+covers generic devices; disks get our own note with Open / Safely remove;
+verified live). Session 14 added **`art`** (see "Phase 5 art" below;
+verified live), in place of a wallpaper. **Decided with the user (session
+10): no real wallpaper** (no full-screen background layer with zones drawn
+over it): art zones sit in otherwise empty space on the `bottom` layer, the
+rest of the screen shows the compositor's background. Desktop icons and
+the global menu get dropped (the
+user doesn't use either). The phase-5-end bench is done (see "Resource
+usage"). Session 15 started **phase 6**: the launcher (see "Phase 6
+launcher" below; verified live), with a ctui core change for
+shift/ctrl+Enter (kitty keyboard protocol). Session 16 added Tier 2:
+arguments completed by a headless zsh (see "Phase 6 launcher Tier 2").
+Session 16 also did the launcher leftovers (icons, cursor editing,
+failed-launch notes; see "Phase 6 launcher: leftovers") and the phase-6
+bench (see "Resource usage"): **phase 6 is done**. **Next: phase 7**
+(cutover: bind `ctui-wm launcher` to Meta and `ctui-wm clipboard` to
+Meta+V; mind the cgroup note under the leftovers). Phase 3
+polish (Next steps 2) stays open, to be done as real use demands. Icons
+could also go to notifications (`app_icon`) and tray menus
+(`icon-name`/`icon-data`) with the same machinery.
+
+Testing tips from session 7:
+- The user does quick hands-on checks on DP-1 when asked (AskUserQuestion
+  with the steps). Use that for anything acting on their real windows or
+  players. Everything else goes on a private bus with a fake
+  (`tools/sni_item.py`, `tools/mpris_player.py`).
+- KWin only lives on the real bus: `windows` tests need a real-bus
+  supervisor. Keep that config to `"windows"`/`"media"` only (they take
+  no bus names) so nothing competes with plasmashell.
+- Start fake helpers with `setsid ... &` in the same call, and signal them
+  by an anchored pattern (`pkill -USR1 -f '^python3 .../mpris_player.py'`).
+  A background task's wrapper shell carries the script name on its
+  command line too, and an unanchored `pkill` kills the wrapper.
+- A column split gives leftover rows to its last child: put fixed-size
+  test widgets first.
+
+## Feature notes
+
+### Phase 3: what exists (all verified live on DP-1)
+
+- `src/kittyctl.c`: kitty remote control spoken directly over the unix
+  socket. Wire format verified by capturing `kitten @`:
+  `ESC P @kitty-cmd {"cmd","version":[0,26,0],"payload",
+  "no_response"?,"kitty_window_id"?} ESC \`, reply
+  `{"ok","data"|"error"}` in the same framing. Payload keys = option
+  names with `_`; missing keys take kitty's defaults. `ls` returns its
+  JSON *as a string*; `launch` returns the new window id as a string.
+  One connection per call, bounded 2s wait. **Gotcha**: a strip's own
+  window gets resized by its `launch`/`resize-window`, so SIGWINCH hits
+  the blocking `poll()` -- EINTR must retry, not fail (it did, and kitty
+  logged "Broken pipe").
+- `src/mux.c`: model built from `ls` (tabs, windows, strip per tab,
+  each tab's `last` real window via `active_window_history`, which
+  lists *previously* active windows, oldest first). **Gotcha**: kitty
+  sets `is_focused` on the active window of *every* tab while the OS
+  window has focus; only the active tab's counts. Actions: `new_tab`
+  (clones a strip's `cmdline` into `launch --type=tab`, the shell cwd
+  handed over as `$CTUI_WM_SHELL_CWD`), `focus_tab` (focuses the tab's
+  last real window), `layout` presets splitting the focused window:
+  `halves`, `stack`, `55/27.5` (bias 33.3), `quad`.
+- `src/widgets/tabstrip.c` (`"widget": "terminal"`): one per tab.
+  Tags itself with user var `ctui_wm=strip` **after** installing its
+  SIGUSR1 handler (the watcher signals tagged windows at once; tagging
+  at launch killed new strips). Fresh tab → launches a shell below
+  itself (hsplit) and pins itself to `rows` lines with
+  `resize-window` rounds (kitty resizes splits via bias, so one
+  increment can overshoot). Tab whose last real window closed → closes
+  the tab, or respawns a shell if it's the only tab. Takes focus →
+  hands it back. Mouse: left = switch, middle = close, "+" = new,
+  wheel = cycle. Only acts if `$KITTY_LISTEN_ON` is its own zone's
+  socket, so a dev run from another kitty stays inert.
+- Supervisor (`super.c`), for `terminal` zones: `-o enabled_layouts=
+  splits -o tab_bar_style=hidden -o watcher=$XDG_RUNTIME_DIR/ctui-wm/
+  watcher.py` (written at startup; `on_tab_bar_dirty`/`on_focus_change`/
+  `on_close` → SIGUSR1 to every strip, debounced 25ms in the strip) and
+  `map` entries running `launch --type=background ctui-wm ctl
+  --to=unix:<sock> ...`. Zone `"keys"` override/extend the defaults
+  (ctrl+shift+t new-tab, ctrl+shift+alt+1..4 layouts). kitty's own
+  window/tab keys work unchanged (next/prev tab, split, close).
+- Reload (SIGHUP) now keeps every zone whose argv + content are
+  unchanged (`ctui_wm_json_equal()`), so config edits don't kill the
+  main zone's shells.
+- `make test` (new): `tests/mux_test.c` -- model from a trimmed `ls`
+  fixture + strip rendering/hit-testing via ctui's `ctui_test.h`.
+
+### Facts gathered (don't re-derive)
+
+- kitty 0.48.2, KDE Plasma/KWin 6.7.5 Wayland. Outputs: DP-1 2560x1440
+  logical (the widgets monitor), HDMI-A-1 3840x2160 @ scale 1.45 =
+  2648x1490 logical (main monitor, keep test panels off it).
+- `kitten panel` = wlr-layer-shell client; `--edge=none` + margins +
+  `--columns/--lines=<N>px` places an arbitrary rect; `--focus-policy=
+  on-demand` gives click-to-focus (spike S1). ~105 MB PSS per panel
+  regardless of size (plasmashell: 669 MB). `--app-id` is the
+  layer-shell namespace, and KWin types the window by it: `desktop` and
+  `dock` survive Meta+D, stay out of Alt+Tab, and a `desktop` zone still
+  takes keyboard focus on click (verified by the user); other names are
+  Normal windows that Meta+D hides.
+- kitty anchors a `--layer=background` panel to all four edges even
+  with `--edge=none` (a 415x1310 zone came out 2550x1417: only
+  left/top margins applied). Free-rect zones therefore get all four
+  margins as well as `--columns/--lines`. Harmless on other layers.
+- Surfaces on the same layer stack in map order: plasmashell's
+  wallpaper is a `background` desktop surface, so a (re)started
+  plasmashell covers every `background` zone (geometry unchanged, just
+  hidden -- looked like "ctui-wm shrank" in S2). Use `bottom` for
+  zones until cutover; `background` is for our own wallpaper zone after.
+- Geometry check without screenshots: load a KWin script over DBus
+  (`qdbus6 org.kde.KWin /Scripting loadScript <js> <name>`, then
+  `/Scripting/Script<id> run`, `unloadScript <name>`) that
+  `console.info`s `workspace.windowList()` frameGeometry +
+  `desktopWindow`/`dock`, and read it back from `journalctl --user`.
+  DP-1 sits at global y=50 (so a zone at y=23 reports y=73).
+- A panel instance accepts remote control (`-o allow_remote_control=
+  socket-only --listen-on=unix:...`): `launch --location=vsplit
+  --bias=N`, `launch --type=tab`, `ls`, `get-text`, `focus-window`,
+  `detach-window --match id:X --target-tab id:Y` all work (tested).
+  Swapping windows between a visible tab and a hidden "parking" tab
+  keeps processes running and splits sized. Each zone already has a
+  socket at `$XDG_RUNTIME_DIR/ctui-wm/<screen>.<zone>.sock`.
+- KZones "Docked to Widgets" layout (from `~/.config/kwinrc`
+  `[Script-kzones]`), in % of the output: widget column x 0-17; main
+  zone x=17 y=1.6 w=82.5 h=91, sub-zones: full; left/right halves
+  (41.25 each); top/bottom halves (45.5 each); 55 | 27.5 split;
+  quadrants. `config.example.json` already uses these rects.
+- Plasma widgets on DP-1: windowlist (512x592 @16,32), notifications
+  (400x352), weather (400x320). Top panel (both screens): global menu,
+  systray, clock. Bottom dock: icontasks + launcher.
+- Phase 3 additions: `launch --bias` is a float and, in splits, the
+  *new* window's share in %; `ls` reports `lines`/`columns` per window,
+  `user_vars`, `cmdline`, `cwd`. kitty's `watcher` option (`-o
+  watcher=`) is global and the only place `on_tab_bar_dirty` fires.
+  `remote_control_script` hands the child `KITTY_LISTEN_ON=fd:N` (an
+  inherited socket), which kittyctl doesn't speak -- hence maps use
+  `launch --type=background ... ctl --to=unix:<sock>`.
+
+### Resource usage (measured 2026-09-23, PSS from smaps_rollup)
+
+Scaling test on DP-1 (one variable at a time, zsh as the shell).
+Reproduce/track with `tools/memprobe.py bench --log mem.jsonl` (see
+its `--help`); re-run it at the end of each phase and compare with
+`tools/memprobe.py show mem.jsonl`:
+
+| what | cost each | notes |
+|---|---|---|
+| zone (panel) | ~113 MB PSS + ~5 MB VRAM | kitty ~97 MB + its `__atexit__` kitten ~15 MB. Linear: 8 zones = 903 MB. Sharing libs barely helps (mostly private: Python, fonts, GL). This is the dominant cost; merging same-layer zones into one panel is the lever if it matters. |
+| tab in a terminal zone | ~3.8 MB kitty + 0.33 MB strip + ~2 MB zsh | flat per tab after the fixes below; 60 tabs = 500 MB total zone |
+| window (split) | ~1 MB (small) to ~4 MB (full-size, empty) in kitty | screen buffers scale with window size |
+| scrollback | up to ~20 MB per full-width (234 col) window at the default 2000 lines | the real driver of kitty memory in daily use (`scrollback_lines`) |
+| widget in a zone | <1 KB | 400 widgets (200 clocks on 1 s timers): +0.3 MB, ~0 CPU |
+
+**End of phase 4** (session 6, `mem.jsonl`, logged as `329a5ce-dirty`
+= the uncommitted tray-menu tree): no regressions. 1 zone 106 MB, 8 zones
+647 MB (81 MB each: kitty 66 + kitten 15 + zone 0.3; phase 3 measured
+903 MB, i.e. linear. Cause not investigated -- PSS splits shared pages,
+so more sharing between the kittys would look like this), 60 tabs
+487 MB, 10 tabs x 2000 lines of scrollback 345 MB, 400 widgets +0 MB at
+0.2% CPU. The services aren't in the bench: each popup (notification,
+OSD, menu) is ~0.3 MB plus ~7 MB in its host kitty while it's up, and the
+supervisor's bus work is idle between events.
+
+**End of phase 5** (session 14, `79b30e8`): no regression in anything
+ctui-wm owns. The zone/strip processes are flat (1.2 MB for 1 widget
+zone, 0.33-0.41 MB per strip), and so is each zone added (8 zones: (551 -
+112) / 7 = 63 MB of kitty per extra zone, same as phase 4). The first kitty
+is ~27 MB higher in every scenario (1 zone 133 MB vs. 106 MB; 60 tabs 511
+vs. 487 MB; 10 x 2000 scrollback 376 vs. 345 MB). The kitty version is
+unchanged (0.48.2), the offset shows up without any widgets or icons, and
+it doesn't grow with zones. That points to PSS accounting (shared pages
+split among fewer kitty processes: only one other kitty ran this time),
+not to ctui-wm. 400 widgets: +0.4 MB, 0.1% CPU. new-tab 15-38 ms, `ls`
+6-23 ms, as before.
+
+**End of phase 6** (session 16, logged as `bdad26f-dirty` = the
+uncommitted launcher leftovers): no regression. 1 zone 112 MB (phase 5:
+133), 8 zones 726 MB, 60 tabs 494 MB (511), 10 x 2000 scrollback 357 MB
+(376), 400 widgets +0.4 MB at 0.1% CPU; strips 0.4 MB each, new-tab
+15-38 ms, `ls` 6-24 ms. The phase-5 kitty offset is gone again, which
+fits the PSS-sharing explanation. Not in the bench: the launcher popup
+only lives while it's open (its zsh ~9 MB RSS idle, ~20 MB right after
+a `man ` list), and each `ctui-wm run` wrapper is a small process per
+launched app.
+
+**Real session after the cutover** (session 20, `memprobe.py snapshot`
+of the live unit; both screens: DP-1 widgets + dock + main terminal zone
++ backdrop, HDMI-A-1 topbar + backdrop, one shell): **263 MB PSS** in
+total (2 kittys 214 MB, 2 kitten wrappers 39 MB, 6 zone processes 5 MB,
+shell 3 MB), vs. plasmashell's 669 MB alone (S1). VRAM (nvidia-smi):
+shared kitty 193 MB, main-zone kitty 28 MB. The two full-screen backdrops
+are ~96 MB of that (the shared kitty drops to 97 MB with them commented
+out): ~48 MB per full-screen layer surface, presumably kitty's buffers
+at full resolution. The session-19 bench stays the "torture" reference;
+no new bench run for phase 7 (the user's call).
+
+**Shared kitty** (session 19, logged as `8c7b968-dirty`; `bench zones
+--own-kitty` runs the old way for comparison): 8 zones 165 MB (own
+kittys: 699 MB), i.e. ~4 MB per extra zone instead of ~80, and VRAM 19
+vs. 40 MB. 1 zone 137 MB (own: 136; the hidden host window and its
+`sleep` are noise). Tabs, scrollback and widgets unchanged (60 tabs 527
+MB, 10 x 2000 scrollback 374 MB, 400 widgets +0.2 MB at 0.1% CPU):
+terminal zones keep their own kitty.
+
+`ls` round-trip: 5 ms at 1 tab, 22 ms / 312 KiB at 60 tabs. Idle CPU
+of everything: ~0. 200 title changes at 40 tabs: kitty 1.6 CPU-s, the
+40 strips 0.4 s total (only the visible strip refreshes).
+
+Fixes that came out of it (all in place):
+- the watcher used to SIGUSR1 **every** strip on **every** event --
+  quadratic `ls` load that saturated kitty at ~40 tabs (new-tab calls
+  took >2 s and failed, tabs went missing). Now only the visible tab's
+  strip follows tab/title changes; hidden strips only hear about their
+  own tab (window closed, strip focused).
+- strips kept the whole parsed `ls` (memory quadratic in tabs, ~1 MB
+  per strip at 60 tabs); the model now copies the few strings it needs
+  and the strip `malloc_trim()`s after each refresh.
+- `-o auto_reload_config=-1` on every panel: kitty's config-watcher
+  kitten was another ~16 MB per zone.
+
+### Next steps
+
+1. ~~Try it for real~~ **done 2026-09-23** (session 3, user at the
+   keyboard): shell use, keybinds from a focused shell, strip mouse
+   actions all fine. Meta+D hid every zone -> fixed with zone `"type"`.
+2. Phase 3 polish, as real use demands:
+   - ~~Closing the zone's last window~~ done (the strip starts a fresh
+     shell in the last tab; docs/terminal.md). Was: (ctrl+shift+w on the only shell,
+     or ctrl+shift+q) exits kitty; the supervisor respawns a fresh zone
+     in 200ms, but every tab is gone. Seen when the user cleaned up
+     windows. Better: keep kitty alive and open a new shell (e.g. the
+     strip refuses to be the last window standing, or map
+     close_os_window away in terminal zones).
+   - A strip that crashes leaves its tab stripless (nothing re-creates
+     it; the tab still works). The panel's first window is a strip, and
+     kitty outlives it while other windows exist.
+   - Presets only split the focused window; there's no "rearrange the
+     tab into layout X". kitty's `layout_action` might cover some of it.
+   - kitty's own `new_tab` action (if someone binds it) makes a tab
+     without a strip; we only override ctrl+shift+t.
+   - Every title change triggers one `ls` by the visible strip (~20 ms of
+     kitty time at 60 tabs). Fine at prompt rates; a program that
+     retitles constantly would cost CPU -- rate-limit refreshes if seen.
+   - kitty's own config hot-reload is off in panels
+     (`auto_reload_config=-1`): kitty.conf edits reach a zone when it
+     restarts.
+3. **Phase 4 (DBus core)**: **done**. Notifications (session 4), tray
+   host and OSD (session 5), tray menus (session 6); all described below.
+   Leftovers, none blocking:
+   - ~~The first OSD/menu popup takes ~300 ms~~ done session 38 (the ctui
+     probe fix; a pre-started popup wasn't needed). Was: ~300 ms to appear (a fresh process in
+     a new os-panel). If it bothers: keep the process and toggle its
+     visibility instead of exiting.
+   - ~~Tray labels are text~~ (icons since session 10); still open: menu entries'
+     `icon-name`/`icon-data` and `shortcut` are ignored for the same
+     reason.
+   - **OSD** (done, notes kept): find out who calls it without plasmashell running (the
+     volume keys still work in S2, so kded/kglobalaccel/plasma-pa
+     calls `org.kde.osdService` on `org.kde.plasmashell` at
+     `/org/kde/osdService` -- verify with `busctl --user monitor` while
+     pressing a volume key). Owning `org.kde.plasmashell` only works
+     once plasmashell is gone (queue it like notifications). Show it
+     like a popup: an os-panel (`app-id=on-screen-display`, centered
+     bottom) with a short timeout.
+
+### Phase 4 notifications: what exists (verified live on DP-1)
+
+- `src/bus.c`: sd-bus on the supervisor's own `poll()` (`sd_bus_get_fd/
+  events/timeout`, `sd_bus_process` until drained). No sd-event.
+- `src/services/notify.c`: the store (add/replace/close/invoke/hide/clear/tick,
+  JSON) is plain C with no bus (`tests/notify_test.c`), and the DBus
+  vtable sits on top. Spec 1.2: `Notify`, `CloseNotification`,
+  `GetCapabilities` (`body`, `actions`, `persistence`),
+  `GetServerInformation`, signals `NotificationClosed`/
+  `ActionInvoked`. Hints read: urgency, transient, resident. Critical
+  = popup until clicked. Resident notes survive their action.
+- `src/hub.c` (supervisor) and `src/hubconn.c` (zones, a ctui fd watch
+  plus a 2s reconnect timer); see the Decisions log for the protocol.
+- `src/widgets/notelist.c`: `"widget": "notifications"` (history: header
+  with count + "clear", cards newest first, wheel scrolls by card) and
+  popup mode (`ctui-wm popup`, only popped-up cards, sizes its panel,
+  exits when empty or when the hub goes away).
+- Supervisor: opens the hub always and the bus only if a service needs
+  it; `"notifications"` in the config turns the server on/off/retunes it
+  on SIGHUP. Popups get (re)launched from the main loop (never inside
+  `Notify()`, since it's a blocking kitty call) whenever notes are popped up
+  and no popup has said hello, held back 5s after a launch (1s after a
+  failed one) so an in-flight popup can connect.
+- Test recipe without touching plasmashell: `dbus-run-session` around
+  the supervisor, `notify-send` against that bus (README). Live on the
+  real bus: the supervisor logs `queued`, then `acquired` when
+  plasmashell stops, `lost` when it's restarted. `notify-send -A k=Label`
+  prints the invoked key, which makes it an easy end-to-end check.
+- Measured: popup process 0.3 MB PSS, plus ~7 MB in the host kitty
+  while it's up.
+
+### Phase 4 tray: what exists (session 5, verified)
+
+- `src/services/tray.c`: the host. It registers `org.kde.StatusNotifierHost-<pid>`
+  with whoever owns `org.kde.StatusNotifierWatcher`, reads
+  `RegisteredStatusNotifierItems`, and follows `...ItemRegistered/
+  Unregistered`. It reads each item with `GetAll`: Electron items don't
+  introspect, and libayatana items (Steam) have no `ToolTip`/`ItemIsMenu`/
+  `Activate`, so `Get` per property would error. Any `org.kde.
+  StatusNotifierItem` signal from an item (NewTitle/NewIcon/NewStatus/
+  ...) makes it re-read the item. A `NameOwnerChanged` of the watcher
+  drops all items and registers with the new owner, and a vanished
+  unique name drops its items at once. Async calls carry a generation,
+  so a reply meant for an old watcher gets dropped.
+- The fallback watcher lives in the same file and has the same vtable as
+  kded6's. It asks for the name with queue + allow-replacement, like the
+  notifications, so it only serves while nobody else does. Items are
+  keyed `<sender unique name><path>` whether they register a path or a
+  bus name, which is how signal matching finds them. Verified: a
+  replacement watcher taking the name (as a restarted kded6 would) made
+  us yield, re-register with it, and the items came back via their own
+  re-registration. When it died, we took the name back and the same
+  happened again.
+- Hub: role `tray` gets `{"tray":[{key,id,title,icon,status,category,
+  tooltip,menu}]}` (loaded items only, registration order). The command
+  is `{"cmd":"tray","key","action":"activate"|"secondary"|"context"|
+  "scroll","delta"}`. `ItemIsMenu` turns activate into context. x/y are
+  sent as 0,0.
+- `src/widgets/traybar.c` (`"widget": "tray"`): see README. Labels are
+  title, else Id, and `"labels"` maps by Id. Mullvad's title is empty
+  and its Id is "Mullvad VPN_status_icon_1"; its tooltip is state
+  ("Disconnected"), so it makes no label.
+- Real bus 2026-09-23 (kded6 watcher, next to plasmashell's host):
+  firewall-applet, Steam, Mullvad (electron) and plasmashell's own
+  microphone item all showed up.
+- `tools/sni_item.py`: fake item (dbus-python + GLib). It prints the
+  calls it gets, SIGUSR1 retitles, SIGUSR2 toggles attention, and it has
+  `--no-activate` (Steam-like) and `--register-by-name`.
+
+### Phase 4 OSD: what exists (session 5)
+
+- Callers, found in the binaries (strings are UTF-16 `QStringLiteral`s,
+  so search with `strings -e l`): kded6's `audioshortcutsservice`
+  (plasma-pa: `volumeChanged`, `microphoneVolumeChanged`, `showText`) and
+  kded6's `keyboard` module (`kbdLayoutChanged`) call `org.kde.plasmashell
+  /org/kde/osdService`. powerdevil's brightness calls weren't found and
+  are unverified. The full interface is copied from plasmashell's
+  introspection. It includes overloads (`volumeChanged` is both `(i)`
+  and `(ii)`), which sd-bus vtables can't express, so `src/services/osd.c` takes
+  raw calls on the path (`sd_bus_add_object`), reads arguments by type,
+  and answers `Introspect` itself.
+- **The name is plasmashell's.** plasmashell claims `org.kde.plasmashell`
+  as a unique KDBusService without `--replace`, and its unit is
+  `Type=dbus BusName=org.kde.plasmashell`. If we held the name, a
+  `systemctl --user start plasma-plasmashell` would find it taken and the
+  new plasmashell would give up. So osd.c `LoadUnit`s
+  `plasma-plasmashell.service`, `Subscribe`s, follows the unit's
+  `ActiveState`, and only wants the name while the unit is `inactive`/
+  `failed`/`deactivating` (queue + allow-replacement). It releases the
+  name the moment the unit turns `activating`, before plasmashell has
+  exec'd. Without systemd on the bus (a private bus) it queues
+  unconditionally. Verified so far: private bus (acquired, calls work),
+  and the real bus with plasmashell running (`active` -> never asked).
+  **The stop/start hand-over was verified with the user (session 5):**
+  `deactivating` -> asked -> acquired, and volume keys showed our OSD.
+  Then `activating` -> released -> lost -> `active`, plasmashell came
+  up normally, and its own OSD was back.
+- The popup is `ctui-wm osd` (`src/widgets/osdview.c`, role `osd`,
+  `{"osd":{visible,icon,label,text,value,max,seq}}`). It's launched like
+  the notification popup (`overlay_launch()` in super.c, now shared by
+  both) as a bottom-edge os-panel narrowed by side margins
+  (`override-exclusive-zone=yes`, `exclusive-zone=0`), 3 lines. It exits
+  when the state goes invisible (timeout 1.5 s, extended by every call).
+  The number sits right-aligned in a field as wide as "max%", so the bar
+  doesn't lose a cell at 100% (the user spotted that jump).
+  Launch-to-window took ~330 ms on the first call, and calls while it's
+  up update in place. If the first-press lag bothers in real use: keep
+  the process and hide it (`resize-os-window --action=toggle-visibility`)
+  instead of exiting.
+- **os-panel namespaces**: kitty ignores the `app-id` panel setting for
+  `launch --type=os-panel`. The layer-shell namespace comes from
+  launch's `os_window_class` (kittyctl's `CTUI_WM_LAUNCH.
+  os_window_class`). Before this fix the session-4 notification popup
+  was a Normal window. Checked with the KWin script: popup = type 13
+  Notification, OSD = type 16 OnScreenDisplay, both on the overlay layer.
+
+### Phase 4 tray menus: what exists (session 6, verified)
+
+- `src/services/menu.c` (supervisor): one open menu at a time. Opening it sends
+  `Event(0, "opened")` and `AboutToShow(0)`, then `GetLayout(0, -1, [])`
+  for the whole tree (`(u, (ia{sv}av))`; props read: `label` with `_`
+  mnemonics stripped, `enabled`, `visible`, `type`=separator,
+  `toggle-type`/`toggle-state`, `children-display`). One match on the
+  app's object (sender + path + `com.canonical.dbusmenu`) refetches on
+  `LayoutUpdated`/`ItemsPropertiesUpdated`. A fetch already in flight
+  queues at most one more. A click sends `Event(id, "clicked", i 0,
+  ts)` and closes the menu (`Event(0, "closed")`). Entering a submenu
+  sends `opened` + `AboutToShow(id)`, and refetches if that says
+  needUpdate. The tree and its JSON are plain data (`tests/menu_test.c`).
+- `tray.c` hands `t->menu(item)` a menu request for a "context" click on
+  an item with a real `Menu` path, an "activate" on an `ItemIsMenu` item,
+  or an `Activate` that errors (libayatana has none: Steam). Items
+  without a dbusmenu still get `ContextMenu`.
+- Hub: role `menu` gets `{"menu":{open,gen,key,title,up,anchor_y,
+  cell_h,items:[{id,label,enabled,separator,toggle,state,items?}]}}`
+  (hidden entries left out). The popup sends `{"cmd":"menu","action":
+  "click"|"show"|"close","gen","id"}`, and commands for an older `gen`
+  are dropped. Tray clicks now carry `zone`, `col` and the widget's
+  TIOCGWINSZ (`cols`, `rows`, `xpixel`, `ypixel`), so the supervisor can
+  place the menu: x = the clicked label, below the zone if the zone sits
+  in the upper half of its output, else above it. Cell px come from
+  TIOCGWINSZ / the output's kscreen scale (`CTUI_WM_OUTPUT.scale`).
+  Deriving the scale from xpixel / zone width was off by 7 px, since
+  kitty's grid is narrower than the zone.
+- `src/widgets/menuview.c` = `ctui-wm menu`, an os-panel (`focus-policy=
+  on-demand`, namespace `tooltip`) in the clicked zone's kitty, as wide as
+  the widest label in the whole tree and as tall as the level shown.
+  A submenu replaces the list, topped by a `‹ Parent` row, and the popup
+  resizes itself (`lines=N`, plus `margin-top` when it grows upwards).
+  Hover selects (mouse motion on), click/Enter/Right/Space activates,
+  Left/Esc/Backspace goes back, and Esc at the top closes.
+- **Outside click closes it** (the open question from session 5): the
+  popup `focus-window`s itself on start (kitty doesn't give a new
+  os-panel focus on its own), turns on focus reporting, and closes on
+  `CSI O`. That needed a ctui core change: `ctui_focus_enable()` +
+  `CTUI_FOCUS_EVENT` (ctui PROGRESS.md "Focus events"). Spike result:
+  kitty sends `CSI O` to an os-panel when another window is clicked, and
+  a programmatic `focus-window` right after launch really takes
+  keyboard focus. `CSI I` isn't reliably reported, so only `O` is used.
+  Clicking the tray item again also closes it: the supervisor treats a
+  menu request for the open menu's item, or for one closed within 500 ms,
+  as "close" (whichever of the click and the focus-out arrives first).
+  An item that unregisters closes its open menu (and so its popup).
+- KWin types layer-shell surfaces by namespace. It has none for popup
+  menus: `popup` isn't one (it came out Normal, type 0). `tooltip` gives
+  type 12 (Tooltip), still takes keyboard focus, and the user verified
+  hover/keys/outside-click with it.
+- Live, real bus next to plasmashell (the host takes no names): Steam (16
+  entries), firewall-applet (checkboxes), Mullvad (Electron) and
+  plasmashell's microphone menu all render and work.
+  `tools/sni_item.py --menu` fakes a menu with every entry kind.
+
+### Phase 5 window list: what exists (session 7, verified)
+
+- `src/compositor/kwin.c` (supervisor, on with a top-level `"windows": {}`): writes
+  `$XDG_RUNTIME_DIR/ctui-wm/kwin-bridge.js` with its unique bus name
+  baked in, then does `unloadScript("ctui-wm")` (replacing a crashed
+  predecessor's script) -> `loadScript(path, "ctui-wm")` -> `/Scripting/
+  Script<id> run`, all async. On exit it does a synchronous `unloadScript`
+  (1 s cap). No KWin on the bus (dbus-run-session) is only logged.
+- The script reports only **taskbar windows** (`normalWindow &&
+  !skipTaskbar`): our zones and popups are layer surfaces and never show
+  up. `{"ev":"reset"}` first, then one `window` event per window (full
+  record: id = `internalId` "{uuid}", caption, class, app =
+  desktopFileName, output name, desktops ids (`[]` = all), minimized,
+  pid), `remove`, `active` (only for taskbar windows, so a zone taking
+  focus on a click doesn't clear it), `desktop`. Per-window signals:
+  caption/minimized/output/desktops/onAllDesktops/skipTaskbar/
+  desktopFileName changed.
+- Commands: `{"cmd":"window","action":"toggle"|"activate"|"minimize"|
+  "close","id"}` from the hub, queued (16) until the script's `Poll()`.
+  `toggle` minimizes if the window is the script's `last` active taskbar
+  window, is on the current desktop and isn't minimized. Otherwise it
+  un-minimizes and sets `workspace.activeWindow`.
+- Hub role `windows` gets `{"windows":[...],"active","desktop"}`
+  snapshots, throttled to one per 150 ms (`CTUI_WM_WINDOWS_MIN_MS`): a
+  spinner in a window title changes it several times a second.
+  Measured with one: supervisor and zone at 0 CPU-s after 76 s.
+- `src/widgets/winlist.c` (`"widget": "windowlist"`, and `"tasks"` =
+  its `row_mode`), see the README. Filters (`screen`, `desktop`) are
+  applied in the widget, so every list gets the same snapshot. The tasks
+  row's wheel sends `activate` for the neighbour of the active window
+  (wrapping), computed in the widget. Pinned launchers aren't in it yet:
+  they belong with the phase-6 desktop-entry index.
+- Verified live on DP-1 (session 7): the listing, both filters, a Poll
+  re-arriving after the 20 s keepalive, clean unload on SIGTERM, a stale
+  `ctui-wm` script replaced on start, and the user clicked through
+  activate / minimize-the-active / restore / close, and the tasks row
+  (bottom-edge dock on DP-1: clicks and wheel cycling).
+- KWin 6.7 scripting facts: `workspace.windowList()`, `windowAdded/
+  Removed/Activated`, `currentDesktop(.id)`, `activeWindow` is writable,
+  `window.output.name`, `window.desktops[].id`, `closeWindow()`.
+  `console.info` from a script lands in `journalctl --user` under
+  kwin_wayland.
+
+### Phase 5 media: what exists (session 7, verified)
+
+- `src/services/media.c` (supervisor, on with a top-level `"media": {}`): an MPRIS
+  client, no names owned. `ListNames` + `GetNameOwner` at start, then
+  `NameOwnerChanged` (match with `arg0namespace='org.mpris.MediaPlayer2'`)
+  for players coming and going. playerctld is skipped, since it only mirrors
+  another player. Per player: `GetAll` of the root interface (Identity,
+  CanRaise) and of the Player interface (status, Metadata, Position, Rate,
+  Can*). Only the latter makes it "loaded".
+- Changes come from `PropertiesChanged` on `/org/mpris/MediaPlayer2`,
+  routed by sender unique name. Its `a{sv}` is parsed with the same
+  code as `GetAll`, with no refetch. A Metadata change *does* refetch the
+  Player interface, since few players say that a new track starts at 0.
+  Invalidated properties refetch too. `Seeked` moves the position.
+  Metadata numbers come as `x`/`t`/`i`/`u`/`d` depending on the player,
+  all accepted. `xesam:artist` is `as`, joined with ", ".
+- Position is extrapolated (+ elapsed * Rate while Playing): in the store
+  for each snapshot (pinned at every status/rate change), and in the widget
+  between snapshots (1 s timer, only while playing with a length).
+- "Current" = playing beats not, then the most recent start
+  (`playing_ms`), then the newest. The JSON lists it first. Hub role
+  `media`, `{"media":[...]}`. Commands: `{"cmd":"media","action":
+  "play-pause"|"play"|"pause"|"stop"|"next"|"previous"|"raise","name"}`
+  (`""` = the current player).
+- `src/widgets/mediaview.c` (`"widget": "media"`), see the README.
+- Verified: private bus with `tools/mpris_player.py` (discovery, Next
+  resets the position, play/pause flips the glyph, Seeked, a CanGoPrevious
+  change dims ⏮, title/artist clicks Raise, the player leaving -> "no
+  media"). Real bus: Zen's YouTube tab is shown and the user drove play/pause
+  from both layouts and from Zen itself.
+- Firefox/Zen quirk: `Position` is 0 and `mpris:length` is missing unless
+  the page sets MediaSession position state, and the user has seen the
+  metadata come and go in Plasma's own media widget too (a Firefox bug,
+  not ours). So there's no progress row without a length (an extrapolated
+  clock from 0 would be made up), and a missing title falls back to the
+  player's Identity.
+
+### Phase 5 volume: what exists (session 8, verified)
+
+- `src/services/volume.c` (supervisor, on with a top-level `"volume": {}`), no bus:
+  pactl children on the supervisor's `poll()` (`ctui_wm_volume_prepare/
+  dispatch/next_ms/tick`, the hub's pattern). All run with `LC_ALL=C`
+  (subscribe's lines are translated otherwise), stdin/stderr on
+  /dev/null, `PR_SET_PDEATHSIG`, and are reaped by the supervisor's
+  `waitpid(-1)`; completion is the stdout pipe's EOF, not the pid.
+  - `pactl subscribe`: sink/source/sink-input/server/card events ask for
+    a refetch, 30 ms debounced. Client events don't: every pactl run of
+    ours is a client, so they would loop. On EOF (pipewire-pulse
+    restarted, no pactl) it respawns after 1, 2, 4 ... 30 s, and every
+    (re)spawn refetches.
+  - Fetch: `sh -c` running `pactl -f json info` + `list sinks` / `list
+    sources` / `list sink-inputs`, an `echo` after each (pactl writes no
+    newline), so there are four documents, one per line. A fetch waits
+    while changes are queued or running, and one that started before the
+    latest change is thrown away and redone.
+  - Changes (`set`, `step`, `mute`, `default`): applied to the store at
+    once and broadcast (so a fast wheel builds on its own steps), then
+    queued as `pactl set-{sink,source,sink-input}-{volume,mute}` /
+    `set-default-{sink,source}`, one at a time. A queued run of the same
+    verb and target is replaced in place: 8 fast wheel steps went out as
+    2 pactl runs. Volume is set as one percentage for all channels (a
+    balance is lost; nobody here uses one).
+- pactl JSON facts (PipeWire 1.6.8): volume per channel under `volume.
+  <channel>.value` (65536 = 100%; the store keeps the loudest channel).
+  Monitors are the sources whose `properties."device.class"` is
+  `monitor` (`monitor_of_sink` isn't in the JSON). A sink-input's
+  `client` is the index **as a string**, or `null` for a module's own
+  stream (loopback, combine sink: the user has several), and those are
+  left out. The app is `application.name`, else
+  `application.process.binary`; the track is `media.name`.
+- Hub role `volume`: `{"volume":{loaded,sinks:[{name,label,percent,mute,
+  default}],sources:[...],streams:[{index,sink,detail,label,percent,
+  mute}]}}`. Command `{"cmd":"volume","action","kind":"sink"|"source"|
+  "stream","key":<name or index>,"value","max"}`.
+- `src/widgets/volview.c` (`"widget": "volume"`), see the README.
+  Switching the default device cycles through the kind's devices by
+  clicking the name. With 7 sinks here that's clunky; if it bothers,
+  a device list in the menu popup (`ctui-wm menu`) would fit.
+- Verified live on DP-1: the real devices and Zen's stream show up; a
+  silent `pw-play` stream was driven by faked SGR reports (wheel, glyph
+  mute, bar set, middle-click unmute, a burst of 8 wheel steps), and
+  pactl read back the right values. An outside `pactl set-sink-input-
+  volume` showed up at once, and a stream ending dropped its rows. No
+  zombies, no pactl left after SIGTERM, idle 0 CPU, 3.5 MB RSS supervisor.
+  The user checked wheel/mute/bar on the real output and a Zen stream.
+
+### Phase 5 weather: what exists (session 9, verified)
+
+- `src/widgets/weather.c` (`"widget": "weather"`), all in the zone
+  process: no supervisor role, since there's nothing to share (two
+  weather widgets just fetch twice). open-meteo.com: free, no key, JSON.
+  wttr.in was the other candidate; it's slower and often rate-limited.
+  - A `curl -sfL --max-time 20` child per fetch (`PR_SET_PDEATHSIG`,
+    stdin/stderr on /dev/null), its stdout pipe watched with
+    `ctui_io_watch()`. At EOF the widget `waitpid()`s that pid (the zone
+    has no other children) and parses. Exit 127 = "no curl".
+  - `"location"` is geocoded once (`geocoding-api.open-meteo.com/v1/
+    search?name=`, the part before a comma). A qualifier after the comma
+    picks the result whose `country_code`/`country`/`admin1`/`admin2`
+    matches, else the first. `"lat"`/`"lon"` skip the lookup. The
+    forecast asks for `current=` (temperature, feels-like, humidity, WMO
+    code, wind, is_day) and `daily=` (code, min/max, precipitation
+    probability max) with `timezone=auto`, so day 0 is today *at the
+    place*.
+  - A 15 s ctui timer compares **wall-clock** time against the next due
+    time (after a resume from suspend, a refresh comes within 15 s).
+    Success: `refresh` minutes (default 30). Failure: 1, 2, 4 ... min,
+    capped at `refresh`, and the last forecast stays (a `!` after the
+    header time). A click fetches now.
+- Facts: imperial wind comes back as `"mp/h"` (shown as mph);
+  `precipitation_probability_max` can be `null` (shown as nothing). Weather
+  glyphs with Emoji_Presentation are 2 wide, the rest 1, and ctui drops
+  VS16 (zero-width), so only width-1 text glyphs are used: ☀ 🌤 🌥 ☁ 🌫 🌦
+  🌧 🌨 🌩 ⛈, ☾ for clear nights. kitty takes them from whatever fallback
+  font has them: ☁ from DejaVu came out visibly smaller than Noto Sans
+  Symbols 2's 🌦 (the user noticed). The zone's `"kitty": {"symbol_map":
+  "U+2600-U+2601,U+26C8,U+1F324-U+1F32B Noto Sans Symbols 2"}` fixes it
+  (the user confirmed), and the example config carries it. ☾ isn't in
+  that font.
+- `tests/weather_test.c`: URLs (encoding, qualifier, units), geocoding
+  picks, forecast parsing (rounding, nulls, API errors keep the last
+  data), both layouts and the empty/error states.
+- Verified: headless (`pty_harness`) against the live API with four
+  widgets (name, lat/lon + imperial, an unknown place, a qualifier), and
+  without curl on PATH. Live on DP-1: the user saw it render and a click
+  refresh. No curl left behind after SIGTERM.
+
+### Phase 5 network: what exists (session 10, verified)
+
+- `src/services/network.c` (supervisor, on with a top-level `"network": {}`): a
+  NetworkManager client on the **system bus** (`ctui_wm_bus_open_system()`,
+  a second sd-bus connection in the supervisor's poll loop, `sv->sysbus`).
+  `CTUI_WM_SYSTEM_BUS=session` puts it on the session bus instead, for
+  `tools/nm_fake.py` on a private bus.
+  - NM has an ObjectManager at `/org/freedesktop`: `GetNameOwner` then
+    `GetManagedObjects` (~40 KB here: 6 devices, 15 APs, 6 saved, plus
+    IP/DHCP configs that are skipped), then `InterfacesAdded/Removed` and
+    `PropertiesChanged` (`path_namespace=/org/freedesktop/NetworkManager`,
+    filtered by NM's unique name, since sd-bus's local match can't resolve a
+    well-known sender). `NameOwnerChanged` (arg0) clears and reloads on an
+    NM restart. A PropertiesChanged never creates an object; only the
+    ObjectManager does.
+  - Kept: the manager (State, Connectivity, WirelessEnabled/Hardware,
+    PrimaryConnection), devices (Interface, DeviceType, State, Managed,
+    ActiveConnection; Wireless: ActiveAccessPoint, AccessPoints), APs
+    (Ssid `ay`, Strength `y`, secure = Flags&1 or any Wpa/RsnFlags),
+    active connections (Id, Type, Connection, State). Saved connections have
+    no useful properties: `GetSettings` (id, type, `802-11-wireless.ssid`)
+    on arrival and on their `Updated` signal. Secrets never pass through.
+  - Signal traffic is low: AP `Strength`/`LastSeen` in bursts after a scan,
+    `LastScan`/`Bitrate` on the device. Snapshots go out throttled (200 ms,
+    like the window list's 150 ms).
+  - JSON (hub role `network`): state/connectivity names, `wifi{enabled,
+    hardware,device}`, `primary{name,type,strength}` (the strength of the
+    AP **in use**; one SSID has a 2.4 and a 5 GHz AP here, 75 vs 57),
+    `wired` (managed ethernet devices), `networks` (one per SSID from
+    managed Wi-Fi devices' AccessPoints, hidden ones left out, the one in
+    use added even if it's not in the scan; in use, then saved, then by
+    strength; at most 48).
+  - Commands `{"cmd":"network","action",...}`: `wifi` (value: Properties.Set
+    WirelessEnabled), `scan` (RequestScan on each Wi-Fi device), `connect`
+    by `ssid` (saved: ActivateConnection(saved, device, strongest AP); new:
+    AddAndActivateConnection({}, device, AP), NM fills in the rest and asks
+    its secret agent, plasma-nm's in kded6) or by `device`
+    (ActivateConnection("/", device, "/")), `disconnect` by ssid or device
+    (DeactivateConnection). All allow interactive polkit authorization
+    and wait up to 120 s for a reply.
+- `src/widgets/netview.c` (`"widget": "network"`), see the README. Glyphs:
+  ▂▄▆█ bars (nmcli's steps: >80/55/30/5), 🖧 (Noto Sans Symbols 2, width
+  1), 🔒 (emoji, width 2), ↻ ✕ …. Clicking the row of the network in use does
+  nothing; only ✕ drops it (an accidental click shouldn't cut the network).
+  Wired devices without a cable (`unavailable`) aren't shown.
+- `tests/network_test.c`: the store shaped like this machine (two APs per
+  SSID, hidden AP, unmanaged device, bridge), orderings, a hidden network in
+  use, SSID bytes, both layouts, every click target.
+- Verified: read-only against the real NM (the JSON matched `nmcli`); every
+  command against `tools/nm_fake.py` on a private bus (new open network,
+  scan with an AP coming, disconnect, wired, Wi-Fi off/on, saved network);
+  headless render via `pty_harness`; live on DP-1 the user scrolled, scanned
+  and switched HomeWLAN -> FRITZ!Box -> back from the widget. 4 MB RSS
+  supervisor, idle 0 CPU.
+- Not done: VPNs (Mullvad runs its own WireGuard outside NM, so NM has
+  nothing to show), a password prompt of our own (kded6's agent does it),
+  hidden-network connect, the "iPhone Network" bluetooth PAN connection,
+  per-device traffic rates.
+- Gotcha: a scratch `XDG_RUNTIME_DIR` breaks the supervisor twice: the hub
+  socket path gets too long for AF_UNIX (the scratchpad path is deep), and
+  `kscreen-doctor -j` hangs without the real runtime dir (blocking
+  `popen`). Use the real one and a scratch `XDG_STATE_HOME`, as CLAUDE.md
+  says.
+
+### Phase 5 battery: what exists (session 10, verified)
+
+- `src/services/battery.c` (supervisor, on with a top-level `"battery": {}`), on
+  `sv->sysbus` like network. `CTUI_WM_SYSTEM_BUS=session` (now handled in
+  `ctui_wm_bus_open_system()` for every system-bus client; it was
+  `CTUI_WM_NETWORK_BUS` for a moment) runs it against
+  `tools/upower_fake.py`.
+  - UPower: `GetNameOwner`, `GetAll` of the manager (OnBattery),
+    `EnumerateDevices` + a `GetAll` per device, then `DeviceAdded/Removed`
+    and `PropertiesChanged`. EnumerateDevices doesn't list DisplayDevice
+    (the composite), so it's never shown. Here: just the mouse
+    (`hidpp_battery_0`, "Logitech PRO X 2", Type 5).
+  - power-profiles-daemon (`org.freedesktop.UPower.PowerProfiles`,
+    `/org/freedesktop/UPower/PowerProfiles`): ActiveProfile, Profiles
+    (`aa{sv}`, the "Profile" key), PerformanceDegraded. Set ActiveProfile
+    (interactive polkit allowed) switches it. Here: power-saver, balanced,
+    performance (active).
+  - Both names are under `org.freedesktop.UPower` and both paths under
+    `/org/freedesktop/UPower`: one `arg0namespace` NameOwnerChanged match
+    and one `path_namespace` PropertiesChanged match cover them; the sender
+    says which. Each service has its own call generation, so one restarting
+    doesn't drop the other's replies.
+  - JSON (hub role `battery`) and the command `{"cmd":"battery","action":
+    "profile","value"}` are in `battery.h`. No throttle (changes are rare).
+- `src/widgets/batview.c` (`"widget": "battery"`), see the README. Glyphs by
+  UPower kind (🔋 🔌 🖱 ⌨ 🎧 📱 🎮 ...), ▰▱ bar, ⚡, the time as h:mm for the
+  computer's own batteries.
+- `tests/battery_test.c`: ordering (own first, then name, case-blind),
+  hidden/unloaded/line-power left out, levels, times, warnings, both
+  layouts, profile clicks.
+- Verified: read-only against the real UPower/ppd (mouse 55 %, performance);
+  every signal path and the profile switch against the fake; headless
+  render; live on DP-1 the user switched balanced -> performance from the
+  widget. Plugging the mouse's USB cable in made UPower drop and re-add it
+  twice (`hidpp_battery_0` -> `_1`, briefly Type keyboard -> `_2`, mouse
+  again), and the widget followed live. That was the user pulling the
+  wireless dongle to plug the mouse in by cable (hardware-level
+  re-enumeration, not ours). Afterwards UPower reported it "discharging"
+  (so no ⚡): the widget shows what UPower says.
+- Sleep/lock block (session 10, asked for by the user): powerdevil's
+  `org.kde.Solid.PowerManagement.PolicyAgent` on the **session** bus
+  (`ctui_wm_battery_session()`, `sv->bus`). `AddInhibition(1|4 =
+  InterruptSession|ChangeScreenSettings, "ctui-wm", reason)` -> cookie,
+  listed by powerdevil as a "sleep" and an "idle" block exactly like
+  Plasma's applet switch; `ReleaseInhibition(cookie)` drops it.
+  `ActiveInhibitions` (`a(ssssu)`: what, app, reason, mode, flags; emits
+  PropertiesChanged) gives the others, deduplicated per app+reason, ours
+  left out. powerdevil drops a block when its holder leaves the bus, so it
+  ends with the supervisor (and `ctui_wm_battery_free` releases it
+  explicitly for a config reload); if powerdevil restarts it's re-added. An
+  AddInhibition reply that arrives after the user switched off again is
+  released at once. Command `{"cmd":"battery","action":"block","value"}`.
+  Plasma's own switch (plasmashell's block) is independent: each holder's
+  block counts on its own, and plasmashell's goes away with plasmashell at
+  cutover. Verified against the fake (incl. the in-flight race) and live
+  with the user on DP-1.
+- Monitor brightness (session 10, asked for by the user): `src/services/brightness.c`,
+  a store embedded in the battery one (`b->brightness`), started with the
+  block by `ctui_wm_battery_session()`. powerdevil's
+  `org.kde.ScreenBrightness` (session bus): `DisplaysDBusNames` ->
+  `/org/kde/ScreenBrightness/displayN`, each with Label, Brightness,
+  MaxBrightness (10000 here), IsInternal and `SetBrightness(i value, u
+  flags)` (flags 1 = no OSD). Here: display0 "Microstep MPG322UX OLED",
+  display1 "Lenovo Group Limited G27qc-30"; both "supported" by KWin's
+  brightness control per `kscreen-doctor -o`. Followed by PropertiesChanged
+  (path_namespace) plus DisplayAdded/Removed, NameOwnerChanged reloads.
+  JSON `"displays":[{"name","label","percent","internal"}]`; commands
+  `{"cmd":"battery","action":"brightness","display", "value"|"delta"}` --
+  the wheel sends a delta applied to the store's current level (set at
+  once, before powerdevil answers), so a fast wheel doesn't lose steps.
+  Widget: a row per monitor under the block switch. Verified: real
+  powerdevil read-only, then the user wheeled/clicked both monitors on DP-1
+  (104 sets, no errors). No fake for it (untested: display hotplug).
+- Not done: charge thresholds, a "degraded" note in the widget (it's in the
+  JSON), keyboard backlight (EnumerateKbdBacklights), keeping the block
+  across a supervisor restart, brightness hotplug tested for real.
+
+### Phase 5 bluetooth: what exists (session 10, verified)
+
+- `src/services/bluetooth.c` (supervisor, on with a top-level `"bluetooth": {}`), on
+  `sv->sysbus`. bluez has an ObjectManager at `/`: `GetManagedObjects`,
+  then `InterfacesAdded/Removed` (path `/`) and `PropertiesChanged`
+  (`path_namespace=/org/bluez`), filtered by bluetoothd's unique name;
+  `NameOwnerChanged` reloads. Kept: Adapter1 (Alias, Powered, PowerState,
+  Discovering), Device1 (Alias, Name present?, Address, Icon, Adapter,
+  Paired, Connected, Trusted, RSSI `n`), Battery1 (Percentage `y`).
+  - Only the main adapter (first by path) is shown and switched. Unpaired
+    devices only while it's discovering, and only with a `Name` (bluez
+    makes the Alias of a nameless one its address).
+  - Commands `{"cmd":"bluetooth","action",...}`: `power` (Set Powered),
+    `scan` (value 1: StartDiscovery, stopped by the supervisor's tick after
+    `CTUI_WM_BT_SCAN_MS` = 30 s; value 0 stops now; bluez also ends a
+    client's discovery when it leaves the bus), `connect`, `disconnect`,
+    `pair` (Pair, then Set Trusted, then Connect, chained on the replies)
+    by `address`. `connecting` is ours: set at the call, cleared by
+    Connected=true or an error reply. Replies wait up to 120 s (pairing
+    codes go through bluedevil's agent in kded6).
+- `src/widgets/btview.c` (`"widget": "bluetooth"`): glyphs by bluez icon
+  (🎧 🖱 ⌨ 📱 🎮 💻, else ᛒ from Noto Sans Runic).
+- `tests/bluetooth_test.c`: main adapter, ordering (connected, connecting,
+  paired, new by RSSI), nameless/other-adapter devices left out, the scan
+  timer, both layouts, every click, rfkill-blocked.
+- Verified: real bluez read-only (adapter "neurosys", the paired iPhone),
+  a real 30 s scan (found two LE devices, stopped by itself); every command
+  against `tools/bluez_fake.py`; headless render; live on DP-1 the user
+  scanned, switched it off/on and connected/disconnected the iPhone. The
+  iPhone refused the first Connects (`br-connection-canceled`, then
+  `br-connection-busy` x3) before taking one: a refusal clears
+  "connecting", so another click retries. With a private bus: kill
+  the supervisor on its own; it outlives `dbus-run-session`.
+- Not done: forgetting a device (RemoveDevice), several adapters, audio
+  profile switching (that's pipewire's, via the volume widget).
+
+### Phase 5 icons: what exists (session 10, verified)
+
+- **How they're drawn: kitty's Unicode placeholders**, not
+  `gfx_render`. A ctui widget is either text or Kitty pixels (its
+  `gfx_render` replaces `render` and runs after the text flush), and the
+  tray/list/tasks mix both in one row. With placeholders an image is sent
+  once as a *virtual placement* (`a=T,U=1,f=100,t=f`: kitty loads the PNG
+  from the path itself) and shows wherever cells hold U+10EEEE with the
+  image id as their 24-bit fg; no row/column diacritics = row 0, columns
+  counted up along the run, so one-row images need nothing else. Icons
+  are therefore plain text cells: they scroll, highlight, clip and clear
+  with the widget, no delete bookkeeping. ctui got
+  `ctui_gfx_kitty_place_file()`, `ctui_widget_put_kitty_placeholder()` and
+  a cell mode `CTUI_COLOR_MODE_RGB_FG` (an RGB cell would force an
+  explicit bg under the transparent parts) in `b2563db`, with tests, docs
+  and a PROGRESS entry. Checked after: a scratch ctui-mus builds
+  warning-free against it and its 14 suites pass.
+- `src/xdg/icons.c` (supervisor, used by tray/windows whenever they're on):
+  a cache under `$XDG_CACHE_HOME/ctui-wm/icons`. Lookups are one `sh -c`
+  child at a time (`kiconfinder6` -- follows the user's theme,
+  MacTahoeLiquidKde-Icons-dark here -- then `rsvg-convert -w 64 -h 64 -a`
+  for SVGs into `<md5 of the source path>.png`, reused while newer than
+  the source; PNGs are used in place). Tray items: `IconPixmap` wins (the
+  biggest up to 64 px, ARGB32 network order -> RGBA -> our own PNG
+  writer: CRC32 + ctui's zlib-framed DEFLATE, `px-<fnv64>.png`, written
+  to `.tmp` and renamed), else `IconName` searched in `IconThemePath`
+  first (Steam: `steam_tray_mono.png` in its `public/` dir), else
+  kiconfinder6. Windows: the `.desktop` file (`desktopFileName`, else the
+  class) in `$XDG_DATA_HOME`/`$XDG_DATA_DIRS`, its `Icon=`, else the
+  names themselves. The JSON of tray items and windows carries
+  `icon_path`; a finished lookup re-sends the tray and marks the window
+  list dirty.
+- Symbolic icons (e.g. `microphone-sensitivity-high`) have no fill, so
+  they'd render black: `rsvg-convert -s symbolic.css` with `svg { fill:
+  #dcdcdc; color: #dcdcdc }` -- inherited only by shapes without their own
+  fill/currentColor, so colored icons are untouched (checked visually).
+  Assumes a dark panel; make it a setting if that ever changes.
+- Zone side, `src/widgets/icon.c`: path -> image id (1, 2, ...) placed on
+  first use; `ctui_wm_icon_put()` draws the 2x1 placeholder. On only when
+  `ctui_gfx_detect_caps()` says kitty (the zone keeps negotiating
+  TRUECOLOR for its text). An icon is 2 columns x 1 row; kitty scales the
+  64 px PNG into that (about square with the usual cell).
+- Widgets: `tray` (icon instead of the label; `"icons": false` = labels;
+  `labels` still hides with `""`), `windowlist` (an icon column once any
+  window has one, captions aligned, highlight under the icon), `tasks`
+  (`" icon caption "`, or `"label": "icon"` = icon only, class as the
+  fallback). `tests/icons_test.c`: PNG structure/CRCs, the pixmap cache,
+  all three widgets with and without icons, hit boxes.
+- Verified live on DP-1: the user saw real icons in all rows (firewall,
+  Steam, Mullvad's pixmap, the mic; kitty and Zen windows). Headless
+  `get-text` shows the U+10EEEE cells. Screenshots from here came out
+  empty (`spectacle -b` wrote 0 bytes), so visual checks need the user.
+- Not done: icons in notifications/menus, animated/attention icons
+  (`AttentionIconName`/`OverlayIconName`), `.xpm`/`.tga` icons, and
+  invalidating a cached SVG render when only the stylesheet changes.
+
+### Phase 5 clipboard: what exists (session 11)
+
+The user's klipper use (asked): the Meta+V popup and picking entries from
+a list; no images, no starred items, and no import of klipper's history.
+
+- `src/compositor/wlclip.c` (supervisor): a Wayland client of **ext-data-control-v1**
+  (KWin 6.7 has it; no wlr-data-control, no `wl-clipboard` installed),
+  on the supervisor's `poll()` with the usual `wl_display_prepare_read()`
+  / `read_events()` / `cancel_read()` pairing (prepare in `_prepare()`,
+  the other two always in `_dispatch()`). Protocol glue is generated by
+  `wayland-scanner` into `gen/` (Makefile; gitignored). Follows the seat's
+  selection only (the primary selection's offers are claimed and dropped,
+  as klipper's default ignores it).
+  - A new selection: its MIME types come as `offer` events before the
+    device's `selection` event. Text is read (`text/plain;charset=utf-8`,
+    else `UTF8_STRING`, `text/plain`, `STRING`, `TEXT`, else any
+    `text/plain;...`) through a pipe, non-blocking, at most 4 MiB and 2 s.
+    Not text (an image) or `x-kde-passwordManagerHint` offered (KeePassXC):
+    not read, the store just has no current entry.
+  - Owning: `ctui_wm_wlclip_set()` makes a data source offering the text
+    under the five text types plus `application/x-ctui-wm-clipboard`, so
+    its own selection event is recognized and ignored. Pastes (`send`) are
+    written non-blocking from `poll()` (up to 8 at once), SIGPIPE blocked
+    around the `write()` and a pending one consumed (a pipe can't take
+    `MSG_NOSIGNAL`, and an ignored SIGPIPE would be inherited by children).
+  - The selection going empty (its owner exited) puts the newest entry
+    back (klipper's "prevent empty clipboard"), unless we emptied it
+    (`clearClipboardContents`) -- but only once it has stayed empty for
+    500 ms: **apps clear the selection right before setting new content**,
+    and restoring at once overwrote every fresh copy (the user needed two
+    ctrl+c per copy, session 11).
+- `src/services/clipboard.c`: the store (plain C, `tests/clipboard_test.c`): newest
+  first, dedup by moving to the top (same id), `history` cap (50),
+  entries over 1 MiB and empty ones not kept, a text ends at its first
+  NUL. Saved to `<state>/clipboard.json` 1 s after a change and at exit
+  (temp file + rename, 0600); read back at start. Hub JSON carries a
+  240-byte preview per entry (cut on a UTF-8 boundary), its line count and
+  size -- 50 entries stay far below the socket buffer.
+  Also klipper's DBus interface on `/klipper` (`org.kde.klipper.klipper`),
+  name `org.kde.klipper` queued behind plasmashell.
+- `src/widgets/clipview.c`: `"widget": "clipboard"` (list) and the popup
+  (`ctui-wm clip-popup`, hub role `clippopup`). `ctui-wm clipboard` is a
+  one-shot hub client (`ctui_wm_hub_tell()`) sending
+  `{"cmd":"clipboard","action":"popup"}`: the supervisor toggles the
+  popup (an os-panel in a zone's kitty, ~0.35 s to appear; centered, a
+  quarter down). A second press while it's still launching is remembered
+  and closes it on its hello. Keyboard focus took three findings (below):
+  namespace **`dialog`**, `focus-policy=on-demand`, launched **without**
+  kitty's `--keep-focus`.
+- Verified (session 11) on a headless KWin (`kwin_wayland --virtual
+  --socket=wayland-ctuitest --no-lockscreen --no-global-shortcuts
+  --no-kactivities` under `dbus-run-session`, output `Virtual-0`; kitty
+  panels run on it too) with `tools/wlclip_tool` as the other client:
+  initial selection read, new copies, dedup, password hint, image-only,
+  owner exiting -> restored, a faked click in the zone and the popup
+  (filter, enter, toggle, double-tap) all set the real selection; DBus
+  methods; history back after a restart. Then live on DP-1 with the user
+  (real bus, klipper still running alongside): copies from real apps
+  with one ctrl+c, clicking an entry, the popup typed into without a
+  click, enter + paste, closing on an outside click ("All good").
+- Cutover (phase 7): Meta+V is plasmashell's (klipper's) shortcut today.
+  Bind `ctui-wm clipboard` as a custom command shortcut once plasmashell
+  is masked.
+
+### Phase 5 devices: what exists (session 12, verified)
+
+- `src/services/devices.c` (supervisor, on with a top-level `"devices": {}`, `"all":
+  true` for fixed disks too), on `sv->sysbus`. udisks has an ObjectManager
+  at `/org/freedesktop/UDisks2`: same shape as bluez (GetManagedObjects,
+  InterfacesAdded/Removed, PropertiesChanged in `path_namespace`, filtered
+  by udisksd's unique name; NameOwnerChanged reloads; without an owner a
+  Ping to the name bus-activates it). Kept: Drive (ConnectionBus,
+  Removable/MediaRemovable, Ejectable, CanPowerOff, Optical), Block (Drive,
+  PreferredDevice `ay`, IdLabel, HintName, IdUsage, HintIgnore, Size),
+  Filesystem (first of MountPoints `aay`).
+  - Listed: IdUsage "filesystem" with a Filesystem interface, not
+    HintIgnore, on a removable drive (Removable, MediaRemovable or bus
+    usb/sdio/ieee1394), any drive with "all", and not mounted outside
+    `/run/media`/`/media` (keeps `/`, `/boot/efi` out). Loop devices have
+    Drive "/" and are never listed.
+  - Commands `{"cmd":"devices","action","id"}` (id = block path): `mount`,
+    `unmount`, `remove` (Unmount every mounted fs on the drive, then
+    PowerOff if CanPowerOff, else Eject if Ejectable; a failed unmount
+    stops it), `open` (the supervisor forks `xdg-open <mount>`). Calls
+    allow interactive polkit, 120 s timeout. `busy` ("mounting", ...) and
+    `error` ("in use" = DeviceBusy, "not allowed", "cancelled", "failed")
+    are ours; the error clears on the next action or a mount change.
+- `src/widgets/devview.c` (`"widget": "devices"`): 1 row `⏏ names`; 2+
+  rows `💾/💿 name  size ⏏`, the refusal in place of the size. Click =
+  mount / open, ⏏ = remove (fixed disk: unmount), right click = unmount a
+  mounted one (nothing on an unmounted one), wheel scrolls.
+- `tests/devices_test.c`: sizes, filtering (removable, "all", system
+  mounts, swap, HintIgnore, loop), order, busy/error, both layouts, every
+  click.
+- Verified: real udisks read-only with `"all"` (the NTFS partition,
+  `nvme` at /run/media, BACKUP WD RED; / and EFI left out); every command,
+  a busy unmount, udisksd restarting and `open` (a stand-in xdg-open on
+  PATH) against `tools/udisks_fake.py`; live with the user and a USB stick
+  (the EndeavourOS ISO stick: mount, open in nautilus, safely remove,
+  replug, right-click unmount). That stick is *not* automounted on plug-in
+  despite `ForceAttachAutomount` (iso9660? not investigated), so it shows
+  unmounted until clicked.
+- Dropped (decided with the user, session 12): LUKS (Unlock/Lock and a
+  passphrase prompt) and phones over MTP (not udisks at all: kiod/gvfs).
+  The user uses neither, so there's nothing to replace. Revisit only if
+  that changes.
+- **Plug-in popups (session 13, verified live with the user's stick).**
+  - Generic devices: **kded6's `devicenotifications`**, no code of ours.
+    Watched on the real bus (the user's Elgato Wave XLR): `Notify` from
+    kded6 with app_name "System Notifications", icon
+    `drive-removable-media-usb`, "USB Device Detected" / "<vendor product>
+    has been connected." and "USB Device Removed" / "... disconnected."; no
+    actions; hints `desktop-entry` org.kde.kded6, `x-kde-appname`
+    plasma_workspace, `x-kde-eventId` deviceAdded/deviceRemoved, and
+    **`urgency` as `i`** (int32 0), not the spec's `y`. Removal sends a new
+    note; it doesn't close the "added" one. notify.c used to read urgency
+    only as `y`, so a KNotification's critical urgency got lost; it now
+    takes `y`, `i` and `u`.
+  - Storage: volumes created after the initial load are `fresh`;
+    `ctui_wm_devices_take_plugged()` reports each drive that got a fresh
+    *shown* volume once (a volume that's shown only later, e.g. once its
+    Filesystem interface arrives, counts then). `ctui_wm_devices_note()`
+    builds the note: summary = the names, body = "name  size" per volume,
+    actions `open:<volume>` ("Open", or "Open <name>" with several, up to
+    3) and `remove:<first volume>` ("Safely remove"). The supervisor
+    (`dev_note_post`/`dev_notes_update`/`dev_note_action` in super.c)
+    posts it into its own store (app "Devices"), updates it in place
+    (replaces_id) while it's still there, closes it (reason 3) when the
+    drive's volumes are gone, and routes the hub's `invoke` for its ids:
+    open = xdg-open, or mount first and open once the mount point shows
+    up (dropped if the mount fails); remove = `ctui_wm_devices_command
+    ("remove")`. Needs both `"notifications"` and `"devices"`.
+  - Verified: tests (take_plugged, note text/actions); against
+    `udisks_fake.py` (no note at startup, note on SIGUSR2, Open on an
+    unmounted volume mounts then xdg-opens, Open on a mounted one, Safely
+    remove, unplug behind our back closes the note); live on the real
+    system bus with a private session bus (EOS_202604 stick: popup, Open
+    in nautilus, Safely remove twice). With plasmashell's notifier gone
+    there will be two popups per stick (kded's + ours), as with Plasma.
+
+### Phase 5 art: what exists (session 14, verified)
+
+- ctui core (ctui work, own commit): `ctui_widget_put_kitty_placeholder()`
+  takes `rows` and draws a block; `CTUI_CELL` has a `kitty_row` byte (row
+  + 1, in the struct's padding: still 16 bytes) that `ctui_screen_flush()`
+  sends as kitty's row diacritic after U+10EEEE
+  (`ctui_gfx_kitty_diacritic()`, 255 rows max). No column diacritic: kitty
+  counts columns from the placeholder to the left, so a block's left edge
+  must be visible. One-row calls (the icons) send the same bytes as
+  before. That settles the open question from session 10 (diacritics vs. a
+  gfx widget): a zone negotiates truecolor, so `gfx_render` never runs
+  there anyway.
+- `src/widgets/art.c` (`"widget": "art"`, built in zone.c, no supervisor
+  role): `"image"` places the PNG under its own id (from `0xA70000`, clear
+  of the icons' 1..n) at the widget's size, re-placing when that changes;
+  kitty fits it with the aspect ratio kept and centers it. Non-PNGs (by
+  magic, not name) go through `magick '<src>[0]' -auto-orient` into
+  `$XDG_CACHE_HOME/ctui-wm/art/<fnv64 of the path>.png`, synchronously at
+  build time, reused while newer than the source. `"file"`/`"text"`:
+  parsed once into a cell grid (SGR 0/39/49, 30-37/40-47 as the terminal's
+  basic colors, 90-97/100-107 and 256-color as xterm RGB, truecolor; a
+  default fg over an RGB bg becomes xterm white since an RGB cell has no
+  default fg; other CSI/OSC/DCS/charset escapes dropped; tabs to 8),
+  centered, clipped to the middle.
+- Verified: `tests/art_test.c`; live on DP-1 with the user (an SVG through
+  magick, a 5120x2880 PNG, ANSI text with truecolor/256/basic and a wide
+  glyph). ~105 MB PSS per zone like any panel, so a few art zones rather
+  than many.
+
+### Phase 6 launcher: what exists (session 15, verified)
+
+The user's choices (asked): a krunner-style popup on Meta (not a dock
+menu); Enter runs a command detached, shift+Enter in a new tab of the
+terminal zone; GUI apps go into the main zone only with ctrl+Enter; the
+Plasma dock's pinned apps lead the tasks row. Their list, for the real
+config at cutover (from `plasma-org.kde.plasma.desktop-appletsrc`,
+`launchers=`; DP-1's also has qpwgraph): mullvad-vpn, org.gnome.Nautilus,
+kitty, org.remmina.Remmina, zen, cider, blender, steam, virt-manager,
+audacity, org.mozilla.Thunderbird, org.kde.plasma-systemmonitor,
+org.rncbc.qpwgraph (each `.desktop`).
+
+- ctui core (ctui work, own commit): `ctui_kitty_keys_enable()` pushes the
+  kitty keyboard protocol's disambiguate flag (`CSI > 1 u`, popped at
+  shutdown), and the decoder maps `CSI code;mods u` back to the legacy
+  events (ctrl+letter = its control byte, no CTRL bit), so only mods are
+  new. Checked with kitty's own encoder (`kitty +runpy` + 
+  `encode_key_for_tty`): legacy sends `\r` for Enter, shift+Enter and
+  ctrl+Enter alike; flag 1 gives `CSI 13;2u` / `CSI 13;5u`, Esc `CSI 27u`,
+  ctrl+c `CSI 99;5u`. In the popup, `kitten @ send-key` (kitty's real
+  encoder) drove ctrl+u / shift+Enter / ctrl+Enter end to end.
+- `src/xdg/apps.c`: the desktop-entry index (XDG dirs in precedence order,
+  desktop ids from subdirs with `-`, Hidden=true shadows, NoDisplay /
+  OnlyShowIn / NotShowIn against `$XDG_CURRENT_DESKTOP` / missing TryExec
+  -> `hidden`, i.e. not offered but still startable by id; Name/GenericName/
+  Keywords by `$LC_ALL`/`$LC_MESSAGES`/`$LANG`), Exec -> argv (quoting, %f
+  %F %u %U dropped, %i %c %k %%), and window ownership (desktopFileName ==
+  id, or class == StartupWMClass / id, case-insensitive). ~280 entries +
+  ~4700 `$PATH` executables index in ~40 ms, redone every time the popup
+  opens (no cache, no inotify: not needed at that speed).
+- **The user's Zen entries are all NoDisplay=true** (KDE's "open with"
+  entries in `~/.local/share/applications`: zen.desktop, zen-2.desktop,
+  userapp-Zen-*.desktop), so krunner-style filtering hides Zen. Fix: pinned
+  apps and apps in the history are offered anyway.
+- `src/launcher/launcher.c` (plain C, `tests/launcher_test.c`): Tier 1 completion.
+  First word: apps (tiers: name prefix 60, word-in-name or Exec program
+  prefix 45, name substring 20, generic/keywords/id 10), history lines
+  starting with it (50), `$PATH` commands (exact 55, prefix 30, at most 50);
+  score = tier * 1000 + a frecency weight (count * recency factor, <1000),
+  so history only reorders within a tier. `/ ~ .` = a path. Empty = the
+  history by frecency. After a space: the last word as a path (relative to
+  `$HOME`; exact-case matches, else case-insensitive; dotfiles only for a
+  `.` prefix; specials backslash-escaped, a leading `~` kept) plus history
+  lines extending the input; nothing preselected (`arg_mode`). Tab: the
+  selection's `insert`, else the candidates' common prefix (UTF-8 safe).
+  Enter: app -> `app` id, line/command -> `line`, path in first-word mode ->
+  `open` (dirs, non-executables) or `line` (executables). The history (app
+  ids and lines, count + last, max 200, evicting the weakest) is the
+  supervisor's `<state>/launcher.json`, written after every launch; the
+  popup gets it on hello.
+- `src/widgets/launchview.c` (`ctui-wm launcher-popup`, hub role
+  `launcher`): prompt row, candidates (label + dim detail), a key-hint row.
+  Keys and mouse as in the README. The popup is the clipboard's kind of
+  popup: `ctui-wm launcher` -> `{"cmd":"launcher","action":"popup"}` ->
+  toggle; super.c's clipboard popup logic became a shared `POPUP` +
+  `kbd_popup_toggle/hello/launch` for both.
+- Supervisor (`launcher_run`): `app` rescans the index, builds argv;
+  Terminal=true apps and shift+Enter go to `launcher_tab()` (mux load + 
+  `ctui_wm_mux_new_tab(..., cwd=$HOME, cmd)`: the strip gets
+  `CTUI_WM_SHELL_CMD` and starts `$SHELL -ic '<cmd>\nexec <shell>'`, so
+  aliases work and the shell stays with the output); otherwise
+  `spawn_detached()` (fork, setsid, `$HOME`, stdin /dev/null, stdout/err
+  inherited = the journal under systemd; devices_open uses it too). `line`
+  runs `$SHELL -c`. ctrl+Enter records a `PLACE` {pid, app id, KWin seq at
+  launch, 20 s}: the first window arriving after that (`CTUI_WM_WINDOW.seq`)
+  whose pid descends from ours (/proc ppid walk, 8 levels) or that the app
+  owns gets `ctui_wm_kwin_place()` -> the script sets `frameGeometry` to
+  the zone rect (output-relative + `output.geometry`), unmaximizes and
+  activates it. App ownership covers single-instance apps (nautilus, zen)
+  whose window comes from an existing process.
+- The target zone: `"launcher": {"zone": "DP-1/main"}`, default the first
+  `terminal` zone. DP-1 sits at y=50 in KWin's global layout; the script's
+  output-relative math handles it.
+- Pinned apps: the supervisor appends `"pinned":[{"id","name","icon_path",
+  "windows":[ids]}]` to the windows snapshot (icons via `ctui_wm_icons_name`
+  on the entry's Icon=); `winlist.c` (row mode) reorders: each pinned app's
+  windows (or a dimmed launcher entry that sends `launcher run app`) first,
+  then the rest. The wheel skips launcher entries.
+- Verified: `tests/launcher_test.c` (95 assertions); live on DP-1: typing,
+  ctrl+u and shift+Enter through `send-key`, a new tab running the command
+  with the shell left over, KWrite placed at exactly the zone rect (checked
+  with a KWin script reading `frameGeometry`), then the user: zen, htop in a
+  tab, nautilus with ctrl+Enter, `ls ~/Proj` + Tab + shift+Enter, a pinned
+  app from the dock ("All good").
+- The leftovers, done in session 16 (see "Phase 6 launcher: leftovers").
+
+### Phase 6 launcher Tier 2: zsh completion (session 16)
+
+Arguments (the line has a space) are completed by zsh itself; the first
+word stays Tier 1 (apps + history + `$PATH`, where zsh has nothing better).
+- `src/launcher/zcomp.c`: the popup starts `zsh -d -i` on a pty (`posix_openpt`,
+  OPOST off so rows end in `\n`, 1000 columns so zle never wraps) with
+  `ZDOTDIR=$XDG_RUNTIME_DIR/ctui-wm/zsh`, where it writes the rc each time.
+  **Not the user's `~/.zshrc`**: it sources zsh-autocomplete (rebinds
+  everything) and syntax-highlighting; their completion zstyles are just
+  compinstall's case-insensitive matcher, which the rc has too. `compinit
+  -i -d $XDG_CACHE_HOME/ctui-wm/zcompdump`: 15 ms with the dump (7 with
+  `-C`, but plain compinit notices new completion functions), ~275 ms the
+  first time. zsh is ready ~20 ms after the popup starts.
+- Capture: `compadd` is a function that parses its options (clusters like
+  `-Qf`, `-ld arr`; `-o nosort` takes its word as the *next* argument in
+  5.9), passes `-O/-A/-D` calls through, and prints a row per match
+  (group, sorted, `$IPREFIX`, `-P`+`-p`, the match, `-s`, flags Q/d/x/f/
+  `S=<-S suffix>`, description from `-d`'s display strings minus the match
+  and `-- `) instead of adding it, returning 0. Tab is a widget printing
+  `\x02 $BUFFER \x1f <rows> \x03` around `complete-word`.
+- Protocol: each query is `\x15 <line> \t` (ctrl+u first); if the last one
+  is still running, `\x03` (ctrl+c) goes first: **ctrl+c aborts a running
+  completion and zsh keeps the typeahead after it** (the next answer came
+  56 ms later). An aborted query leaves a `\x02` without `\x03`, and a
+  finished-but-unread answer can still arrive: the reader takes only the
+  last `\x02` before a `\x03`, and only if its `$BUFFER` is the line asked
+  about. Interactive zsh ignores SIGTERM (stop uses SIGKILL; closing the
+  pty hangs it up anyway).
+- Rows -> candidates (`ctui_wm_launcher_add_zsh()`, kind `ARG`): insert =
+  line up to our last word + `$IPREFIX` (as typed) + prefix/match/suffix
+  (escaped unless `Q`) + the `-S` suffix, else `/` for a dir, else a space.
+  Label = the match unquoted (+ `/`), detail = description or dir/file/
+  executable. Groups in zsh's order, sorted unless `-V`/`-o nosort`.
+  Duplicates are common (git adds each option once bare, once with its
+  description): sorted by insert to merge them (the first stays, with a
+  description) -- the first version compared pairwise and `man ` (60000
+  pages) cost the popup 4.7 s CPU. The rc also stops at 5000 rows a query.
+  Open quotes (`"My S`) aren't handled: zsh's view of the word differs
+  (`$BUFFER` is only the inside of the quote there).
+- The popup (`launchview.c`): each edit asks zsh and keeps the old list;
+  the answer replaces it, or after 150 ms (`CTUI_WM_LAUNCHVIEW_ZSH_MS`) the
+  list goes on without it (history lines only) until it comes. Tab waits
+  up to 500 ms for the answer first. zsh gone (EIO) -> Tier 1 paths for the
+  rest of the popup. `"launcher": {"zsh": false}` turns it off.
+- Timings here: most answers 1-60 ms (`git ch` 59, `ls Pro` 7, `kill ` 22),
+  `yay -S fire` 370 ms, `pacman -S ` 500 ms (15500 packages), `man ` 3.6 s.
+- Verified: `tests/zcomp_test.c` (36: canned rows, then a real zsh against
+  a scratch `$HOME`, including a 5 s completion function -- put in via
+  `$ZDOTDIR/.zshenv`'s fpath -- aborted by the next query); live on DP-1
+  through `kitten @ send-text`: `git ch`, `git checkout --con`, `systemctl
+  --user st`, `pacman -S firef`, `ls ~/Pro` + Tab, `man ` then typing on,
+  and the fallback after `kill -9` of the zsh.
+
+### Phase 6 launcher: leftovers (session 16, verified)
+
+- **Failed launches** (`src/launcher/run.c`, `tests/run_test.c`): detached launches
+  (app, line, open) go through `ctui-wm run --name=N -- argv`, a small
+  process of their own that runs the command with stderr on a pipe,
+  passes it on to its own stderr (the journal) and keeps the last line; a
+  pidfd tells it the command exited even while something it started keeps
+  the pipe open. A non-zero exit or a crash (SEGV/BUS/ABRT/FPE/ILL, not
+  TERM/KILL/INT/HUP) within 10 s -> `notify-send -a ctui-wm -i
+  dialog-error "Failed: <name>" "<last line>\n(exit status N)"` (127
+  without output: "Command not found."). Why a wrapper and not the
+  supervisor reading the pipes: if the supervisor went away, every app it
+  launched would get SIGPIPE on its next stderr write. ctrl+Enter placing
+  still works (the app is one level further down the /proc ppid walk).
+- **Cursor editing** (`launchview.c`): the cursor is kept as the bytes
+  after it (`after`, 0 = the end), so code that sets `input` directly
+  stays right. left/right (ctrl: words, `/` separates), home/end,
+  ctrl+a/e, delete, ctrl+k; backspace, ctrl+w and ctrl+u act before the
+  cursor. Completion (Tier 1 and zsh) sees only the text before it; with
+  text after it nothing is preselected, Tab splices, and Enter on a
+  non-app candidate runs its insert + the rest.
+- **Icons** (hub): renders collect the visible apps' `Icon=` names; the
+  popup sends `{"cmd":"launcher","action":"icons","names":[...]}` once per
+  name, the supervisor resolves them with its `CTUI_WM_ICONS` (lifetime
+  cache, the same PNGs as the tasks row) and answers `{"launcher_icons":
+  {name: png}}` as lookups finish (`icons_changed`); forgotten when the
+  popup hangs up. An icon column (2 cells + a gap) appears once a visible
+  row has one. The popup enables icons like a zone does (kitty only).
+- Live on DP-1 (private bus + our notification server): `fo --x` -> the
+  note "Failed: fo --x / zsh:1: command not found: fo / (exit status
+  127)"; icons in front of Files/Firewall; `git ceckout main` fixed in
+  place with zsh completing `git ch`. The user checked all three ("All
+  good").
+- **For phase 7**: under systemd, launched apps live in ctui-wm's cgroup,
+  so stopping/restarting the unit (default `KillMode=control-group`) kills
+  them. Launch through `systemd-run --user --scope` (or set
+  `KillMode=process`) at cutover.
+
+### Phase 7 cutover: what exists (session 20)
+
+- **plasmashell stand-in** (`src/services/plasma.c`, `tests/plasma_test.c`): the
+  name dance around `plasma-plasmashell.service` moved here from osd.c
+  (the OSD object just sits on our connection). Holds `org.kde.plasmashell`
+  while osd, launcher or clipboard is on and the unit is down; exports
+  `/PlasmaShell activateLauncherMenu` (KWin's lone Meta) and, while it
+  has the name, registers plasmashell's own kglobalaccel actions
+  `activate application launcher` (Alt+F1 and bare Meta in the user's
+  kglobalshortcutsrc) and klipper's `show-on-mouse-pos` (Meta+V):
+  `doRegister` + `setShortcut(keys=[], SetPresent)`, so the user's stored
+  keys stay; presses arrive as `globalShortcutPressed` on
+  `/component/plasmashell`. The same action within 300 ms counts once
+  (Meta can come both ways). Gives them back (`setInactive`) when the
+  unit starts activating, only forgets them on NameLost (plasmashell has
+  re-registered by then). Tells ksplash `setStage("desktop")` (no
+  auto-start) on acquiring the name, as plasmashell does, so the splash
+  doesn't sit out its timeout at login. No KDE config is written.
+- **Launched apps in their own scopes** (`run.c`): `ctui-wm run
+  --app=ID` moves itself into `app-ctui\x2dwm-<id>-<pid>.scope`
+  (`StartTransientUnit` over `$XDG_RUNTIME_DIR/systemd/private`, PIDs =
+  itself, `app.slice`, CollectMode inactive-or-failed) and waits until
+  `/proc/self/cgroup` shows it, before forking the command. Only inside a
+  `ctui-wm*.service` cgroup (tests and hand runs stay put). Verified: a
+  `systemd-run --user --unit=ctui-wm-scopetest.service ctui-wm run ...`
+  child survived `systemctl --user stop` of that unit.
+- **`ctui-wm docs [--viewer=CMD] [--path] [PAGE]`** (`src/docs.c`,
+  `tests/docs_test.c`): the manual from `$CTUI_WM_DOCS_DIR`,
+  `<bin>/../share/doc/ctui-wm` or `<bin>/docs`; viewer from `--viewer`,
+  the config's `"docs": {"viewer"}`, else frogmouth > glow -p > bat >
+  less; chdir()s into the docs dir (frogmouth's links). A broken config
+  doesn't stop it. `contrib/ctui-wm-docs.desktop` ("ctui-wm manual",
+  Terminal=true) makes the launcher open it in a terminal-zone tab.
+- **The manual** (`docs/`): index, getting-started, cutover,
+  troubleshooting, config, widgets, services, terminal, launcher, cli.
+  The reference pages were written from the code (a subagent, then
+  reviewed); README keeps the overview and points there.
+- **Install/switch**: `make install` adds `ctui-wm-session`, the desktop
+  entry and the manual (+ config.example.json) in
+  `~/.local/share/doc/ctui-wm`. `contrib/ctui-wm-session ctui-wm|plasma|
+  status` masks/stops plasmashell + enables/starts ctui-wm, or the
+  reverse. The unit: `Slice=session.slice`, After kwin, StartLimit 5/60s.
+- The user's config: `~/.config/ctui-wm/config.json`, the example with
+  the weather at Göttingen (from their Plasma weather applet) and a
+  backdrop on both screens.
+- **Backdrop** (`src/widgets/backdrop.c`, `tests/backdrop_test.c`), asked
+  for by the user at cutover: without plasmashell's desktop, the space
+  between zones is KWin's bare black. A screen's `"backdrop": {}` adds a
+  zone "backdrop" (config.c synthesizes it: 0,0,100%,100%, background
+  layer, desktop, shared; `zone->backdrop`, content = its settings, no
+  "widget") showing kitty's background, plus minimal borders: a line down
+  the middle of each gap (<= `gap`, 64 logical px) between facing zones,
+  collinear lines within `gap` merged, ends within `gap` of a crossing
+  line extended to it (T joins). Pixel-exact: all lines are rasterized into
+  one device-px canvas, then cut into cell-aligned PNGs (one per line,
+  long vertical ones in 200-row pieces) shown via placeholders, so images
+  sharing a crossing cell agree. Colour: `"color"`, else the host kitty's
+  color8 via `kitten @ --to $KITTY_LISTEN_ON get-colors`. Output
+  size/scale from the screen's "size" or outputs.c. A reload restarts a
+  backdrop when its screen's zone names/rects change (`same_layout()` in
+  super_zones.c); verified: a 1 px dock change restarted only the dock and
+  DP-1's backdrop. User: "Looks right".
+- **Live results**: all names moved to ctui-wm; Meta, Alt+F1, Meta+V, OSD,
+  the manual in a main-zone tab all worked for the user. Real logout/login
+  (`loginctl terminate-session`): everything came up; ksplash closed 0.14 s
+  after ctui-wm started, but that was 5.9 s in vs 3.9 s with plasmashell,
+  because the unit waited for graphical-session.target. Now ordered like
+  plasmashell (After kwin/ksmserver/kcminit, no After=graphical-session),
+  **verified at a login (session 21)**: ctui-wm up and ksplash closed
+  2.1 s after login.
+- **Black screen after a quick relogin** (session 21, the user had to
+  reboot): they logged out with `loginctl terminate-session` and logged
+  back in within 10 s. terminate-session only kills the session scope;
+  user@1000 lingers for `UserStopDelaySec` (10 s), so the old KWin (no
+  DRM master, "atomic commit failed") and plasma-workspace.target were
+  still active, and the new startplasma-wayland started no compositor.
+  Not ctui-wm's doing (plasmashell would hit it too), but ctui-wm has no
+  Leave menu: the way out is ctrl+alt+del (ksmserver, still running),
+  which stops the targets first. Documented in docs/troubleshooting.md.
+  A logout entry of our own (launcher/`ctl`) could call
+  `org.kde.LogoutPrompt /LogoutPrompt promptLogout`. Rollback (`ctui-wm-session plasma`)
+  and back: names and plasmashell's Meta+V move cleanly both ways. The
+  scope path under the real unit: a launcher run landed in
+  `app.slice/app-ctui\x2dwm-sleep-<pid>.scope`.
+- Leftovers from the docs pass (code vs. docs): all done in session 21
+  (below) except output hotplug (reload after plugging a monitor in),
+  which comes with phase 8's wl_output outputs. `tasks` ignoring `title`
+  is by design (a row has no title row; the docs never listed it).
+
+### Session 21: docs-pass leftovers
+
+- **Unknown colour names are errors**: `ctui_wm_color()` remembers the
+  first unknown name (or a non-string), `ctui_wm_build()` fails that
+  widget with `WIDGET: unknown color "x" (default, black, ...)`. Popup
+  colours (read outside `ctui_wm_build()`) still fall back silently.
+- **`ctui-wm check` builds every zone's widgets** (`ctui_wm_zone_check()`,
+  setups dropped, trees leaked; ctui's logger is a no-op before init, so
+  no ctui.log appears): errors go to stderr as `ctui-wm: S/Z: ...`, the
+  first line becomes `config has errors`, exit 1. Backdrops are skipped
+  (they ask kitty and the outputs); `art` converts images as a zone would.
+- **`windowlist` honours `label` and `max_width`** (list mode's default
+  max_width is 0 = the whole row; tasks keeps 24).
+- **terminal `rows` > 1**: the tabs wrap onto the extra lines (hits carry
+  a row); lines scroll so the active tab's line is visible. 1 row keeps
+  the old horizontal scrolling.
+- **Popup `screen`**: config.c rejects a `screen` that isn't in
+  `screens`; `ctui_wm_super_overlay_host()` falls back to any screen's
+  zone while the named one has none running (monitor unplugged).
+- **Widget popups** (the user's pick over quick actions): a left click on
+  one-row network/battery/bluetooth/devices opens the same config entry
+  in full as an overlay under (or over) the bar. Zone side (zone.c):
+  `ctui_wm_build()` counts content objects depth-first (`g_build_count`)
+  and adds a second mouse handler ("opener") to those four widgets; while
+  the widget is 1 row high a left press sends `{"cmd":"widget_popup",
+  "zone","index","col","cols","rows","xpixel","ypixel"}` by
+  `ctui_wm_hub_tell()` (no extra hub connection per widget). Supervisor
+  (super_overlay.c `ctui_wm_super_wpopup_command()`): sizes from
+  `"popup": {"columns","lines"}` or per-widget defaults, placed like the
+  tray menu, launched as `ctui-wm widget-popup S/Z/N` ("dialog" namespace,
+  no keep_focus, like the keyboard popups) in the clicked zone's kitty.
+  The popup (`ctui_wm_widget_popup_run()`): finds the entry with
+  `ctui_wm_content_nth()` (config.c), builds it in a one-child split with
+  a hubconn role `widgetpopup`; Esc/focus-out send `"action":"closing"`
+  with its key and quit; `{"widget_popup_close":true}` closes it. A click
+  on the same widget within 500 ms of its closing (the click that took the
+  focus) or while it's up closes instead of reopening. Verified headless
+  against the live hub (network/battery/bluetooth render in full, Esc
+  closes); verified live by the user. A blank one-row `devices` (no
+  device, `"empty": ""`) opens nothing (it used to pop up an empty list).
+- **Restarting the supervisor kills the main terminal zone, and the user
+  may run Claude Code in it**: never restart it from a session; `make
+  install` and let the user restart. Idea for later: re-exec the
+  supervisor on a signal while keeping zones (adopting children by pid /
+  pidfd) so new code needs no teardown.
+
+### Keyboard focus for layer-shell popups (found session 11)
+
+Ground truth comes from KWin, not kitty: a KWin script printing
+`workspace.activeWindow` (loadScript/run/unloadScript, read back with
+`journalctl --user`, as in "Facts gathered"). kitty's `ls` `is_focused`
+lied both ways. Findings:
+- **KWin never activates a `tooltip`-namespace layer surface** (window
+  type 12), whatever its focus policy; it only gets the keyboard on a
+  click. `dialog` (5), `on-screen-display` (16) and plain names (Normal)
+  get activated on map, even as `on-demand` os-panels of a running kitty.
+- **`launch --keep-focus` makes kitty swallow the new window's focus-out**
+  (verified with `od -c` behind `\e[?1004h`: `ESC [ O` arrives without it,
+  nothing with it). A popup that should close on a click elsewhere must be
+  launched without it.
+- `exclusive` isn't needed (and an os-panel of a running kitty didn't get
+  focus from it anyway, when it was a tooltip).
+- The **tray menu** is still a `tooltip` launched with `--keep-focus`: it
+  works because it's opened by a click, but its keyboard navigation only
+  works after clicking into it. Switching it to `dialog` without
+  keep-focus is probably all it takes (untested).
+
+### Shared kitty for widget zones (session 19, done)
+
+Was the "idea from the os-panel finding": every widget zone is an
+os-panel of **one** kitty process instead of its own `kitten panel`;
+terminal zones keep their own (their `ls`, `enabled_layouts`, `watcher`
+and `map`s are per kitty). Measured before building it (a hidden host +
+8 clock os-panels by hand: 163 MB), then with the bench (below).
+
+- `super_zones.c`: `HOST` = one hidden `kitten panel --start-as-hidden
+  --layer=background --edge=none --columns=1 --lines=1 ... sleep
+  infinity` per option set (`ctui_wm_super_plan_hosts()`: a zone joins
+  the first host none of whose `-o` names it sets differently, adding its
+  own). Socket `$XDG_RUNTIME_DIR/ctui-wm/host-<FNV-1a of the options>.sock`,
+  stable across reloads. The host panel's own `--output-name` isn't
+  needed (it's hidden) and zones set theirs.
+- A shared zone = `launch --type=os-panel --os-window-class=<namespace>
+  --var=ctui_wm_zone=<screen>/<zone> --cwd=<its state dir> --os-panel
+  <settings> ctui-wm zone ...`: the same settings list the own-panel
+  argv uses (`panel_settings()`, dashes added there). Its pid comes from
+  `ls`, then `pidfd_open`; the main loop polls the pidfds
+  (`ctui_wm_super_zones_prepare/dispatch`). While the host's socket
+  doesn't answer yet (`connect()`), launches retry every 50 ms.
+- A host's exit (SIGCHLD) closes its zones' pidfds and schedules them
+  after the host's own respawn, crash counters reset. Their pidfds
+  usually fire first (kitty closes their ptys before it exits), which
+  counts as one short-lived exit at most.
+- Reload keeps a host whose option set is unchanged; a zone is kept iff
+  its launch argv, content and its host's options are unchanged. A zone
+  adding/changing a `"kitty"` option therefore restarts every zone in
+  that host.
+- Verified live on DP-1 (the example's DP-1 zones): contents via
+  `get-text --match var:...`, a killed zone respawns into the host, a
+  killed host brings both zones back, SIGHUP unchanged keeps all, a
+  dock-only edit restarts only the dock, the launcher popup opens in the
+  host, SIGTERM leaves nothing behind.
+- Verified by the user on DP-1: both zones drawn in place, a maximized
+  window stops above a `reserve`d dock os-panel, both survive Meta+D.
+- Found on the way (pre-existing, fixed): `hubconn.c` kept at most 8 hub
+  connections per zone process, and the example's widget column has 9
+  hub widgets. The 9th (clipboard) was never registered, so its readable
+  fd was never read and the zone spun at 100% CPU (1.5 GB of `-v` log in
+  a minute). Now 32, and a connection past the limit stays offline
+  instead of spinning.
+
+### Phase 8: in-place upgrades (session 22)
+
+The user's ask: pick up new binaries without tearing down the main
+terminal zone (a Claude Code session may run in it). Built as a re-exec,
+not as adopting orphans after a restart: `execve` keeps the pid, so
+systemd sees nothing and the zones' kittys (`kitten panel`s, hosts) stay
+our children -- only the bookkeeping has to cross.
+
+- **Triggers** (super.c): SIGUSR2 always; SIGHUP when the file at
+  `self_exe` is another inode than `/proc/self/exe`
+  (`ctui_wm_super_binary_changed()`), else SIGHUP stays a reload. So
+  `make install && systemctl --user reload ctui-wm` upgrades.
+- **Gate**: `self_exe check --config=...` must exit 0 first
+  (`binary_ok()`, 10 s timeout); else logged and nothing happens. A
+  broken build or config can't take the zones down with it.
+- **Handoff** (super_zones.c): JSON in a memfd passed as `--handoff=FD`
+  (hidden super-mode flag): hosts (pid, options, ready/started/crashes),
+  zones (pid, pidfd, started, crashes, parked, **signature**), known
+  outputs. The pidfds and the memfd get FD_CLOEXEC cleared; everything else
+  is marked CLOEXEC by `close_range(3, ~0, CLOSE_RANGE_CLOEXEC)` (helper
+  pipes would otherwise keep pactl & co. alive forever). Services stop
+  first (`services_stop()`, the old shutdown teardown, now also used at
+  exit): bus names released, KWin script unloaded, clipboard saved, hub
+  closed. If `execv` fails, the hub and services come back (`apply_all`)
+  and the loop skips that round's stale pollfds.
+- **Signatures** replace `same_zone()`: `child_sig()` = screen/zone +
+  full launch argv + content (`ctui_wm_json_write()`, new in json.c) +
+  host options (shared) + the screen's zone rects (backdrop). Reload
+  compares old vs new signatures; the re-exec'd binary compares its own
+  against the handed-over ones (`ctui_wm_super_adopt_all()`: hosts matched
+  by options, zones by signature; unmatched ones stopped with
+  `stop_running()`, missing ones spawned, then a reap for exits during
+  the exec). A changed argv format between versions just restarts zones.
+- **Zones follow** (`ctui_wm_super_upgrade_zones()`): every zone process
+  whose `/proc/PID/cmdline` is `... zone ...` and whose `/proc/PID/exe`
+  inode differs from ours gets SIGUSR2 -- shared zones by pid, own
+  kittys' windows via `ls` (so every tab strip too). zone.c: SIGUSR2 ->
+  self-pipe -> `ctui_app_quit()`; main.c then `execv`s the path read from
+  `/proc/self/exe` at start (not "(deleted)") with the same argv, SIGUSR1
+  and SIGUSR2 set to SIG_IGN first (ignored dispositions survive exec,
+  handlers don't: the watcher nudges strips with SIGUSR1). Same pid, pty
+  and kitty window: a strip stays in its tab.
+- Verified with a private-bus supervisor on DP-1 (terminal zone with two
+  tabs, a shared clock, an own-kitty notifications zone): rebuild + SIGHUP
+  -> same supervisor pid, 3/3 zones taken over, 4 zone processes (2
+  strips) re-exec'd onto the new inode, shells untouched, clock ticking,
+  a notify-send lands in the widget. Repeated SIGUSR2: fds stay at 9-10,
+  no leaked children. Config edits across a re-exec apply like a reload
+  (dropped zone stopped, edited one restarted, terminal kept). A broken
+  config: refused, old binary keeps running.
+- Costs: bus names free for ~1 s; widgets reconnect within 2 s (hubconn
+  retry); **the notification history is lost** (could go into the
+  handoff); open popups stay on the old binary until they close.
+- **Live since session 23** (the user restarted once onto this code):
+  a dummy binary (the build plus a trailing marker, installed by rename)
+  + `systemctl --user reload ctui-wm` -> same supervisor pid on the new
+  inode, all 6 zone processes re-exec'd with their pids, the main zone's
+  kitty/shell/Claude Code chat untouched, within a second; Meta, Meta+V,
+  the OSD and icons confirmed by the user after it. The re-exec is only
+  logged with `-v` (the unit runs without): the check is `/proc/PID/exe`'s
+  inode, not the journal.
+- Not covered: a supervisor *crash* (or `systemctl restart`) still takes
+  the zones down (Restart=on-failure stops the cgroup). Possible later:
+  `KillMode=process` + the handoff written to `$XDG_RUNTIME_DIR` on every
+  change + adopting non-children by pidfd (own kittys too).
+
+### Phase 8: outputs over Wayland + hotplug (session 22)
+
+- `outputs.c`: `wl_output` (bound at v4 for the connector name; older:
+  name from xdg-output) + `zxdg_output_manager_v1` v3 (logical size),
+  two roundtrips. Size = xdg logical size; scale = current mode (swapped
+  for 90/270 transforms) / logical width, **snapped to n/120**
+  (wp-fractional-scale steps: the logical size is rounded, 3840/2648 =
+  1.45015 but kitty draws at 1.45). Without xdg-output: mode / integer
+  scale. `kscreen-doctor -j` only if Wayland gives nothing. Checked on the
+  live session: identical rects to the kscreen code for both monitors
+  (HDMI-A-1 2648x1490 @ 1.45). Makefile: protocol glue generated by
+  pattern rules from `WL_XML` (ext-data-control + xdg-output).
+- **Watcher** (`CTUI_WM_OUTPUTS_WATCH`, its own connection in the
+  supervisor, opened in `apply_all`, closed in `services_stop`): reports a
+  change when the text "name WxH@scale, ..." differs from the last
+  reported; the supervisor reloads the zones 1 s later
+  (`outputs_reload_at`, bursts coalesce) with `ctui_wm_super_reload()`:
+  that re-reads the config file too, but doesn't re-apply services.
+- **Found on a nested `kwin_wayland --virtual --output-count 2`** (a
+  private bus, a KWin script listing `workspace.stackingOrder` with
+  `QT_FORCE_STDERR_LOGGING=1 QT_LOGGING_RULES=js=true`; outputs toggled with
+  `WAYLAND_DISPLAY=wl-... kscreen-doctor output.Virtual-1.disable`): when
+  an output goes, KWin moves its layer surfaces to another output at their
+  old coordinates (off-screen, invisible) and kitty lives on; when it
+  comes back, KWin closes the surface, and kitty closes the OS window --
+  with a running program it opens its "Are you sure you want to close
+  this OS Window?" ask in a window nobody sees. So a terminal zone's shells
+  can't survive a replug, but can outlive the absence.
+- **Policy**: unplug -> widget zones stop (a parked `reserve` dock could
+  shrink another output's work area), terminal zones are **parked**
+  (`CHILD.parked`: kept running, resolved against the output's last known
+  size `sv->known[]`, never respawned, not a launcher/overlay target).
+  Replug -> parked zones restart (reload never keeps a parked zone into an
+  unparked plan), the rest start. Resolution/scale/rotation change ->
+  that screen's zones restart (signatures differ). Parking survives a
+  re-exec (`parked` + `known` in the handoff). Verified on the nested
+  KWin: unplug stops the clock, keeps the terminal (shell pid unchanged),
+  re-exec while parked keeps it, replug restarts it and starts the clock.
+- Idea for real survival across a replug: move the terminal zone's tabs
+  into a parking os-panel of the same kitty on unplug (`detach-tab`), and
+  back into a new os-panel on replug.
+
+### Phase 8: icons without kiconfinder6 (session 22)
+
+- `src/xdg/icontheme.c`: the freedesktop Icon Theme Spec in C. Base dirs
+  `~/.icons`, `$XDG_DATA_HOME/icons`, `$XDG_DATA_DIRS/*/icons`,
+  `/usr/share/pixmaps`; index.theme parsed in one pass per theme and
+  cached per lookup (the user's theme has 170 directories; the first draft
+  re-read the file per key); exact-size scale-1 directory first, else the
+  spec's DirectorySizeDistance minimum; png > svg > xpm. Two deliberate
+  KDE-isms (verified against `kiconfinder6` over all 199 `Icon=` names on
+  this machine: 180 identical, the rest size picks where we ask 64 px and
+  it asks 48, spec-correct): the **dash fallback runs inside each theme**
+  before the next (a theme's `jetbrains-clion` beats hicolor's exact
+  `jetbrains-clion-<uuid>`, `office-chart-line-symbolic` -> the theme's
+  `office-chart-line`), and **hicolor is searched last** even when a theme
+  lists it early in Inherits (MacTahoe: `Inherits=...,hicolor,breeze`).
+- Theme: kdeglobals `[Icons] Theme`, kdedefaults/kdeglobals (the user's
+  comes from there), GTK 3/4 settings.ini, hicolor. No config key (add
+  `"icons": {"theme"}` if someone wants a different one for the bar).
+- `icons.c`: the lookup child resolves in C after fork (item theme path
+  search, desktop `Icon=`, names, lowercase class); `sh -c` only runs the
+  SVG -> PNG step (rsvg-convert). `ctui-wm icon [--theme] [--size] NAME`
+  for debugging. Tests: `tests/icontheme_test.c` (22, a fake theme tree +
+  the lookup child end to end). Checked for real: firefox, dolphin, kitty,
+  steam, audio-volume-high-symbolic, nm-signal-75 all render from the
+  MacTahoe theme through the cache.
+
+### Phase 8: the sleep block through logind (session 22)
+
+- battery.c: powerdevil's PolicyAgent stays the path while it's on the
+  bus (it also stops screen locking on KDE). Once GetNameOwner says it's
+  missing, or it leaves, `logind_start()`: our block = `Inhibit("sleep:idle",
+  "ctui-wm", reason, "block")` on the system bus, the returned fd dup'd
+  (`F_DUPFD_CLOEXEC`) and held until switched off (closing it releases;
+  a re-exec closes it too, as the powerdevil block ends with the bus
+  connection). Others: `ListInhibitors` polled every 10 s
+  (`ctui_wm_battery_next_ms/_tick` in the main loop; logind has no signal
+  for it), blocking ones whose what has sleep/idle, ours skipped by pid.
+  powerdevil appearing takes the block back (fd closed, AddInhibition).
+  `block.available` = powerdevil there or known missing.
+- Verified: supervisor on a private session bus (no powerdevil) + the real
+  system bus: switch on -> `systemd-inhibit --list` shows `ctui-wm ...
+  sleep:idle block`, off -> gone; a `systemd-inhibit --who=cwt-probe`
+  showed up in the widget within the poll.
+
+### Phase 8: automount (session 22)
+
+- `"devices": {"automount": true}` (default off: the user's KDE
+  automounter is off, their ISO stick stays unmounted on purpose; on KDE
+  kded6 can do it and two automounters make the second fail "already
+  mounted"). super_devices.c `automount()`: the drives
+  `ctui_wm_devices_take_plugged()` reports (the plug-in note's source:
+  only volumes appearing after the initial load) get each shown,
+  unmounted filesystem mounted through `ctui_wm_devices_command("mount")`
+  (paths copied first: the call changes the store and re-enters
+  dev_notes_update). Verified with `tools/udisks_fake.py`: safely remove
+  the stick, SIGUSR2 replug -> only the unmounted sdc2 gets `Mount`.
+
+### Phase 8: OSD without being asked (session 22)
+
+- Outside KDE nothing calls `org.kde.osdService`. `"osd": {"volume":
+  bool}`, default = on unless `$XDG_CURRENT_DESKTOP` contains KDE
+  (plasma-pa asks there). `ctui_wm_super_osd_volume()` (super_notify.c),
+  run from the volume store's changed callback: the default sink's and
+  source's level (0 while muted) vs. the last seen (`sv->osd_seen[]`);
+  a change on the same device -> `ctui_wm_osd_call("volumeChanged" /
+  "microphoneVolumeChanged")`, the same path as a DBus call. Not for a
+  new default device, the first snapshot, or within 1.5 s of a widget's
+  volume command (`volume_cmd_at`). Media keys on another compositor just
+  need to run wpctl/pactl.
+- Verified on a private session bus without XDG_CURRENT_DESKTOP: `pactl
+  set-sink-volume +1%` -> the OSD popup (`Volume ███ 100%`); the same
+  change through the hub (a widget's command) -> no popup.
+- Brightness isn't covered (off KDE there's no brightness backend yet:
+  logind SetBrightness / DDC is the "Brightness" row of the survey).
+
+### Phase 8: popup frames (session 23)
+
+The user's ask before phase 8 step 2: a border and padding on everything
+that sits on top of the desktop, with ctui's border utils.
+
+- `src/widgets/frame.c`: `ctui_wm_frame_wrap(content, rgb, rounded, bg)`
+  fills its box with the overlay's bg, puts a `CTUI_BORDER` widget on the
+  whole box and insets the content with `ctui_util_inset()` by
+  `CTUI_WM_FRAME_MARGIN` (1 row, 2 columns: the stroke sits at the outer
+  edge of the border cells, so those read as padding; the extra column
+  evens it out across vs. down). Too small for the margin: the content
+  gets the whole box.
+- The line is `ctui_border_kitty_gfx_render()` (text tier: the border
+  cells are plain bg). It only dispatches when kitty is the *negotiated*
+  gfx mode, so overlays now `ctui_init()` asking for `CTUI_GFX_KITTY`
+  (`overlay_init()` in zone.c; zones keep TRUECOLOR). All six overlays
+  (notification popup, OSD, tray menu, clipboard, launcher, widget popup)
+  run through `run_overlay()`; bg = the overlay's own settings' `"bg"`.
+- Sizes: `CTUI_WM_POPUPS_CFG` rows/cols (2/4, 0 with `"border": false`)
+  are added by the supervisor (kbd popups' lines, widget popup and tray
+  menu cols+lines, notification/OSD initial lines) and by the two
+  self-fitting popups (`frame_lines` in notelist/menuview). Popups sized
+  in px across keep their width: content 4 columns narrower.
+- Config: top-level `"popups": {"border", "color" (#rrggbb, default the
+  kitty's color8 via `kitten @ get-colors` like the backdrop), "rounded"
+  (false: the window stays square, so a rounded line leaves bg corners)}`.
+- Verified: `tests/frame_test.c` (inset, bg fill, too small, config);
+  live after install + reload (a notification's text inset by 1 row / 2
+  columns via `get-text`); the user looked at all of them ("all
+  confirmed working").
+- ctui's stroke assumes 8x16 px cells (kitty scales the image to the
+  real cells); fine by the user's eye. A cell-size query would be ctui
+  work.
+
+### Phase 8: agents -- the prompt popup and NM secrets (session 24)
+
+Step 2, part 1. The user's calls: every agent opt-in (`"agents":
+{"network": true, ...}`; plasma-nm/bluedevil/polkit-kde-agent stay the
+default under KDE), NM first, then bluez, then polkit.
+
+- `src/agents/prompt.c`: the question queue in the supervisor (title, text,
+  error, accept label, up to 4 fields plain/secret, `busy`, `round`).
+  Owners get the answer or cancel through a callback and remove the
+  prompt themselves, or keep it (error + new round for another go, busy
+  while something checks it -- polkit will need both). JSON for the popup
+  never carries a secret field's value. `super_agents.c` sends it
+  coalesced (one broadcast per loop pass) to hub role `prompt`, launches
+  `ctui-wm prompt-popup` like a keyboard popup (centered, "dialog", no
+  keep_focus) while prompts are queued and none is up (3 s hello grace;
+  1 s after one went away with questions left).
+- `src/widgets/promptview.c`: the popup. Fits its panel to the question
+  (`kitty_panel_set lines=`, like the notification popup), closes on
+  `{"prompt":null}` or when the hub goes. Focus loss keeps it (unlike the
+  launcher): look something up, click back. Keys/mouse in its header.
+  Secrets: dots (ctrl+r reveals); the answer JSON is built in one
+  never-regrown 16 KB buffer and wiped (`explicit_bzero`) with the
+  inputs once sent; the hub wipes consumed line bytes and its read
+  buffer; the supervisor wipes the parsed answer strings after the
+  callback; the NM reply is `sd_bus_message_sensitive()`. Not wiped:
+  ctui's own input buffers, the JSON parser's intermediates, realloc'd
+  hub buffers -- same-user memory anyway, as with plasma-nm.
+- `src/agents/nmagent.c`: `org.freedesktop.NetworkManager.SecretAgent` at
+  `/org/freedesktop/NetworkManager/SecretAgent` on the system bus,
+  `AgentManager.RegisterWithCapabilities("ctui-wm", 0)` whenever NM
+  (re)appears; a refused registration (a pre-re-exec agent of ours not
+  dropped yet) retries 5 times, 1..5 s apart. Only calls from NM's
+  unique name count. `ctui_wm_nmagent_plan()` (pure, tested): psk
+  (wpa-psk/sae), wep-key0, leap-password; 802-1x password or EAP-TLS
+  private-key-password; gsm/cdma/pppoe/adsl password; VPN/wireguard/
+  anything else and no ALLOW_INTERACTION -> NoSecrets. REQUEST_NEW ->
+  "The saved password didn't work.". A WPA psk under 8 / over 63 (non-hex
+  64) chars is refused in the prompt (error + new round), not sent.
+  Cancel -> UserCanceled; NM's CancelGetSecrets -> AgentCanceled and the
+  prompt goes; the agent switched off -> NoSecrets (NM may ask another)
+  + Unregister. Nothing stored: NM keeps secrets per the connection's
+  flags (the user's two Wi-Fi connections: psk-flags 0, NM-owned).
+- Verified: `tests/agents_test.c` (42: queue, plan/check, popup keys,
+  wiping, render, config); a private-bus supervisor on DP-1 with
+  `tools/nm_fake.py` (now an AgentManager that really calls GetSecrets,
+  re-asks with REQUEST_NEW on the psk "wrongpass", SIGUSR2 =
+  CancelGetSecrets): prompt drawn (via `get-text`), short psk refused
+  in place, wrong psk -> re-asked with the error line, right psk ->
+  connected, Esc -> UserCanceled, SIGUSR2 -> AgentCanceled + popup gone,
+  fake NM restarted -> re-registered, `"network": false` + SIGHUP ->
+  Unregister.
+- Test gotcha: a second supervisor with the real `XDG_RUNTIME_DIR`
+  **unlinks and re-binds the live supervisor's hub.sock** (hub_open
+  replaces the socket). Since phase 7 that breaks the live shell's new
+  popups. Run test supervisors with a short private runtime dir and an
+  absolute Wayland socket: `XDG_RUNTIME_DIR=/run/user/1000/cwt
+  WAYLAND_DISPLAY=/run/user/1000/wayland-0` (kitty follows it; paths
+  stay far under 108 bytes).
+- **Live** (session 24): `make install` + `systemctl --user reload
+  ctui-wm` (re-exec, same pid) with `"agents": {"network": true,
+  "screen": "DP-1"}` in the user's config -> NM logged "agent registered"
+  for `ctui-wm`; plasma-nm unloaded for the session (`busctl --user call
+  org.kde.kded6 /kded org.kde.kded6 unloadModule s networkmanagement`;
+  `loadModule` undoes it). The user clicked a new secured network in a
+  `network` widget: our prompt came up, a short password was refused in
+  place, ctrl+r worked, Esc cancelled, NM went back to HomeWLAN on its
+  own and dropped the half-made connection ("All good"). plasma-nm comes
+  back at the next login unless its module is turned off in System
+  Settings > Background Services; with both registered, NM asks only one.
+
+### Phase 8: agents -- bluez pairing (session 24)
+
+- `src/agents/btagent.c`: `org.bluez.Agent1` at `/org/ctui_wm/BluezAgent`,
+  capability KeyboardDisplay; `AgentManager1.RegisterAgent` then
+  `RequestDefaultAgent` whenever bluez (re)appears (NM agent's retries).
+  Only bluez's calls count. Requests are heap objects (the device-name
+  lookup, an async `Get Device1.Alias`, holds a pointer; dropping one
+  unrefs that slot). `ctui_wm_btagent_plan()` (tested): PIN / Passkey get
+  one plain field (checked: PIN 1-16 chars, passkey digits <= 6);
+  RequestConfirmation ("Does X show 123456?"), RequestAuthorization and
+  AuthorizeService (UUID -> words for the common profiles, else the UUID)
+  are Pair/Allow + Cancel; DisplayPinCode/DisplayPasskey reply at once
+  and show a text prompt (OK), updated in place as `entered` grows, gone
+  on OK/Esc, bluez's Cancel, a new request for that device, or a
+  PropertiesChanged Paired/Connected = true on it. User cancel ->
+  `org.bluez.Error.Rejected`; superseded -> Canceled; Cancel()/Release()
+  drop everything unanswered; switched off -> Rejected + UnregisterAgent.
+- `tools/bluez_fake.py`: AgentManager1, `Pair` really asks the default
+  agent (Speaker: confirmation; LED strip: passkey, 000000 fails; others:
+  authorization), SIGUSR2 = Cancel, SIGHUP = AuthorizeService(Phone,
+  A2DP sink) + a DisplayPasskey run on the Mouse ending in Connected.
+- Verified on a private bus (widget `pair` via the hub, prompts read
+  with `get-text`): confirm -> paired -> trusted + connected; passkey
+  "12a" refused in place, 000000 -> AuthenticationFailed, 424242 ->
+  paired; service Allow -> allowed / Esc -> Rejected; the display prompt
+  counted 2 -> 4 of 6 and closed on connect (also when queued behind
+  another prompt); Cancel closed a pairing prompt; `"bluetooth": false` +
+  SIGHUP -> UnregisterAgent. `tests/agents_test.c` now 51.
+- Coexistence: bluez keeps one default agent, the last to ask; bluedevil
+  asks when kded6 loads it. Live: unload it (`unloadModule s bluedevil`)
+  then reload ctui-wm.
+- **Live** (session 24): bluedevil unloaded, `"bluetooth": true` added,
+  `make install` + reload (re-exec, same pid). The user removed their
+  iPhone and paired it again from a `bluetooth` widget: our prompt showed
+  the passkey the phone showed, confirmed on both, and it's paired,
+  trusted and connected again ("All good").
+
+### Phase 8: agents -- polkit (session 25)
+
+- Protocol, from polkit 127's `polkitagentsession.c` (client) and
+  `polkitagenthelper-pam.c` (helper): connect to
+  `/run/polkit/agent-helper.socket` (systemd `Accept=yes`, one
+  `polkit-agent-helper-1 --socket-activated` per connection), write the
+  user name and the cookie, a line each. The helper runs PAM `polkit-1`
+  for that user and sends `PAM_PROMPT_ECHO_OFF|ECHO_ON|ERROR_MSG|TEXT_INFO
+  <text>` lines (text g_strescape()d: UTF-8 arrives as `\ooo`; libpolkit
+  unescapes the whole line before matching the prefix), reads one answer
+  line per prompt (fgets into 512 bytes: longer answers are refused
+  here), then tells polkitd itself (AuthenticationAgentResponse3 with
+  our pidfd + uid from SO_PEERPIDFD/SO_PEERCRED; polkitd checks the uid
+  against the agent's session and the user against the identities it
+  offered) and ends with `SUCCESS` or `FAILURE`. BeginAuthentication's
+  plain return only means "done": polkitd uses what the helper told it;
+  an `org.freedesktop.PolicyKit1.Error.Cancelled` reply is "dismissed".
+- Registration: `RegisterAuthenticationAgent(("unix-session",
+  {"session-id"}), locale, path)`. polkitd requires the subject to equal
+  the caller's session, and for a process outside any session (a user
+  service: us) it falls back to `sd_uid_get_display()` -- so we register
+  for `sd_pid_get_session(0)` or else that. One agent per subject: the
+  second gets "An authentication agent already exists", retried 5x like
+  the others.
+- `src/agents/pkagent.c`: `org.freedesktop.PolicyKit1.AuthenticationAgent` at
+  `/org/ctui_wm/PolkitAgent`; only polkitd's calls count. Per
+  BeginAuthentication (at most 4 at once): identity = own uid if offered,
+  else the first (the text then names whose password); the prompt (title,
+  polkit's message, "Asked by:" pkexec's `command_line` or
+  `/proc/<subject-pid>/comm`, "Action:"), busy until PAM asks; a question
+  becomes the one field (label = PAM's text minus ": "), a new round.
+  The answer is sent with `\n` from a stack buffer that's wiped; busy
+  until the next line. FAILURE (or EOF) after an answer -> a new helper
+  connection with "That didn't work. Try again." (or PAM's last error)
+  shown; a failure without an answer (no helper, it hung up) -> the
+  prompt says why with "Try again" and no fields, never looping by
+  itself. Esc -> Cancelled (closing the connection makes the helper
+  fail). CancelAuthentication -> Cancelled + prompt gone. polkitd gone
+  -> everything cancelled, re-register when it's back. Switched off ->
+  Unregister. The helper connections are polled by the main loop
+  (`ctui_wm_pkagent_prepare/dispatch`, matched by fd, so a closed one
+  is harmless). No setuid-helper fallback (polkit < 126).
+- `CTUI_WM_POLKIT_HELPER` points it at another socket (tests; logged as a
+  warning). `tools/polkit_fake.py SOCKET`: an Authority taking
+  registrations, a helper serving the protocol ("hunter2" -> SUCCESS,
+  "locked" -> PAM_ERROR_MSG + FAILURE, else FAILURE), SIGUSR1/SIGUSR2/
+  SIGHUP = ask / cancel / ask for root with a PAM_TEXT_INFO and a UTF-8
+  message.
+- Verified: `tests/agents_test.c` (65: unescape incl. octal UTF-8, line
+  kinds, identity pick, labels, the prompt's text, config); a
+  private-bus supervisor on DP-1 with the fake (prompts read with
+  `get-text`): registered for session 2 (the display fallback); wrong
+  password -> "That didn't work" + asked again; "locked" -> PAM's message
+  (em dash intact); hunter2 -> authorized, popup gone; Esc and
+  CancelAuthentication -> dismissed; root-only + info line; socket
+  missing -> "No polkit helper: ..." + Try again, which worked once it
+  was back; `"polkit": false` + SIGHUP -> Unregister; re-exec ->
+  re-registered from the new bus name.
+- **Live** (session 25): `systemctl --user stop plasma-polkit-agent`
+  (until the next login; not masked), `"polkit": true` in the user's
+  config, `make install` + reload (re-exec, same pid). The user ran
+  `systemctl restart bluetooth`: our prompt asked, a wrong password was
+  refused and asked again, the right one worked, Esc cancelled ("confirmed
+  working"). The user then masked it (`systemctl --user mask
+  plasma-polkit-agent`), so ours stays the agent across logins; unmask it
+  before going back to Plasma (`ctui-wm-session plasma` doesn't yet).
+
+### Still open / parked
+
+- ~~**Visualizer: go idle on silence**~~ done session 45 (see "Session
+  45: open-points sweep").
+- ctui-mus vs. the new ctui (checked session 1):
+  - ctui-mus compatibility with the new ctui: checked by building a
+    scratch copy against `../ctui` and diffing `pty_harness.py` dumps
+    against the old vendored ctui with the same key script (navigation,
+    menu, search, ESC). Identical except (a) UTF-8 file names are now
+    correctly aligned, (b) an over-long label now shows clipped text
+    instead of nothing, (c) **regression**: a non-ASCII `header_title`
+    renders as U+FFFD because `src/gui/widgets/header.c` feeds its title
+    to `ctui_widget_putc*()` one byte at a time. Not fixed yet (ctui-mus
+    still pins the old ctui; fix when bumping its submodule): walk
+    `line` with `ctui_utf8_decode()` and advance `col` by
+    `ctui_utf8_cpwidth()` instead of indexing bytes. Repro recipe:
+    sandbox `HOME` with `.ctui-mus/.conf` = `library_dir=<dir>` /
+    `header_title=ctui-mus ♪ テスト` (key=value, no spaces), a few WAVs
+    with non-ASCII names, `TERM=xterm-256color COLORTERM=truecolor` and
+    `KITTY_WINDOW_ID` unset for a clean text diff, cwd `/tmp` so the path
+    label fits.
+- ~~Volume limits the user accepted for now (session 8)~~ fixed session
+  64: a change scales every channel (the balance stays), and a click on
+  a device's name opens a device list (a local menu) to pick from.
+- `../ctui-sh`'s Makefile lacks `-lm`, and its prompt reads
+  `ev_data->ch` into a `char` (non-ASCII typing truncated).
+- Session 6 changed ctui core (additive: `ctui_focus_enable()` +
+  `CTUI_FOCUS_EVENT`; a bare `CSI I`/`CSI O` used to come back as
+  `CTUI_KEY_NONE`, and terminals only send them once an app opts in).
+  Rechecked: a scratch ctui-mus builds warning-free against `../ctui` and
+  all its test suites pass. The known header-title regression above is
+  unchanged.
+- Session 10 changed ctui core (additive again: `CTUI_COLOR_MODE_RGB_FG`,
+  `ctui_widget_putc_rgb_fg()`, `ctui_widget_put_kitty_placeholder()`,
+  `ctui_gfx_kitty_place_file()`; ctui `b2563db`). Same recheck: scratch
+  ctui-mus builds warning-free, its 14 suites pass.
+- Session 14 changed ctui core (`kitty_row` in `CTUI_CELL`,
+  `ctui_gfx_kitty_diacritic()`, and a `rows` argument for (ctui `367fdb7`)
+  `ctui_widget_put_kitty_placeholder()`: an API change, but ctui-mus
+  doesn't call it). Same recheck: scratch ctui-mus builds warning-free,
+  its 14 suites pass.
+- Session 15 changed ctui core (ctui `5a38b67`; additive: `ctui_kitty_keys_enable()`, `CSI
+  ... u` decoding; terminals only send those once an app opts in). Same
+  recheck: scratch ctui-mus builds warning-free, its 14 suites pass.
+
+### Phase 8: the window list off KWin (session 27)
+
+- **The seam**: `src/compositor/windows.c` is the store (moved out of `kwin.c`:
+  windows, active, desktop, seq; typed setters plus the KWin script's
+  JSON events) and a small backend table (`CTUI_WM_WINDOWS_BACKEND`:
+  command, place, next_ms/tick, prepare/dispatch for a pollfd, close).
+  The supervisor only talks to `ctui_wm_windows_*()`.
+- **KWin backend** (`kwin.c`): unchanged behaviour. Its storage stays in
+  `SUPER` (`ctui_wm_kwin_attach()`), because async bus replies may land
+  after a close and rely on finding it zeroed.
+- **wlr backend** (`src/compositor/wltop.c`): `zwlr_foreign_toplevel_manager_v1`
+  (v3; XML vendored in `protocols/`, the Makefile generates the glue) on a
+  Wayland connection of its own. Ids `wlr-N`; `cls` = `app` = the
+  app_id; output = the first entered `wl_output`'s v4 name; toplevels
+  with a parent (dialogs) left out; no pid, no desktops (the store's
+  desktop stays "", windows have none = on all). `toggle` is done in C
+  like the KWin script does it (active and not minimized -> minimize,
+  else unminimize + activate). A lost compositor empties the store and
+  leaves the backend inert.
+- **Picking**: `"windows": {"backend": "auto"|"kwin"|"wlr"}`. `auto`
+  tries wlr first: KWin doesn't advertise the wlr protocol (checked with
+  `wayland-info` on the live KWin 6.7), so it falls through to the
+  script. A changed backend on reload starts the list over.
+- **Placement** (`src/compositor/sway.c`): ctrl+Enter on wlr goes to sway's IPC
+  (`$SWAYSOCK`, i3 protocol: GET_OUTPUTS for the output's origin,
+  GET_TREE for the newest con with that app_id/X11 class, preferring an
+  exact title, then `[con_id=N] floating enable, resize set ..., move
+  absolute position ..., focus`). Blocking, 1 s cap. Elsewhere refused
+  with a log line. `place_check()` also got a fallback: a window with no
+  pid for a launch with no desktop entry = the first new window after
+  the launch (a raw `zenity ...` command line).
+- **Tests**: `tests/sway_test.c` (tree lookup, output origin, command,
+  `ctui_wm_sway_place()` against a forked fake sway on a socket, the
+  typed store, the config key); `kwin_test`/`launcher_test` moved to the
+  new API. 871 assertions.
+- **Verified** in a headless sway 1.12 and labwc 0.20
+  (`WLR_BACKENDS=headless WLR_RENDERER=pixman`, `XDG_RUNTIME_DIR=
+  /run/user/1000/cwt`; zenity/yad as test windows): listing, titles,
+  outputs, active, activate, close, place (sway: floating at the right
+  layout position, focused), toggle-minimize and restore (labwc; sway has
+  no minimize). Then the whole supervisor inside the headless labwc
+  (`auto` -> wlr): zones render (kitty panels are fine there), the
+  window list and tasks row show both windows with icons, a faked click
+  in the tasks row toggles. Then hands-on by the user in a **nested
+  sway** window on DP-1 (`WLR_BACKENDS=wayland`, placed there with a
+  one-shot KWin script; keys on Alt because KWin keeps Meta): launcher
+  takes typing without a click, ctrl+Enter floats zenity over the
+  terminal zone, clipboard popup, a notification popup that leaves the
+  keyboard alone.
+- **Layer-shell finding on sway**: with `focus_follows_mouse` on (sway's
+  default), any pointer motion over something else hands it the
+  keyboard, so an `on-demand` popup gets a focus-out and closes as soon
+  as the mouse moves. `focus_follows_mouse no` fixes it (the user
+  confirmed). Documented in the sway snippet rather than changed in
+  code: the alternative (`exclusive` popups on wlroots) would break
+  closing on a click elsewhere. labwc doesn't follow the mouse by
+  default. The KWin-specific `tooltip`-namespace finding doesn't arise
+  on sway (the popups that take the keyboard are `dialog`s, except the
+  tray menu); the tray menu
+  wasn't tried there (no tray items in the nested session).
+- **Not done**: `ext-workspace-v1` (it has no window-to-workspace
+  mapping, so the desktop filter couldn't use it anyway), placement IPC
+  for Hyprland/niri, `bindsym --release Super_L` for a lone Super press
+  (untested).
+- Test loop gotcha: a supervisor on a private bus inside a nested
+  compositor makes that bus activate portals, gvfsd and the like as
+  children of the real `systemd --user` with the test runtime dir: kill
+  them afterwards (find them by `XDG_RUNTIME_DIR=/run/user/1000/cwt` in
+  `/proc/PID/environ`).
+
+### Phase 8: idle, lock, session startup (session 28)
+
+- **The sleep block across restarts** (the user's ask): the supervisor
+  writes `$XDG_STATE_HOME/ctui-wm/block.json` (`{"block","boot"}`, the
+  kernel's `boot_id`) whenever the battery store's `block` changes, and
+  at battery start calls `ctui_wm_battery_want_block()` if it's on for
+  this boot: held as wanted until powerdevil or logind is known, then
+  taken (`agent_appeared()`/`logind_start()` already applied `b->block`).
+  A reboot starts without it. Gap: the second or two of a restart. Verified
+  on the logind path (private session bus + the real system bus:
+  `systemd-inhibit --list` after SIGUSR2 re-exec and after stop/start;
+  off saved as off) and on the powerdevil path (real session bus,
+  battery-only config, no bus names taken: `dbus-monitor` saw
+  `AddInhibition` after the restart). Note: powerdevil's
+  `ActiveInhibitions` merges holders with the same app+reason, so the
+  live supervisor's block and a test one's look like one entry.
+- **Idle** (`src/services/idle.c`, `"idle"`: `lock` 300 s, `screen_off` 600 s,
+  `suspend` 0, `lock_command` `["swaylock","-f"]`, `lock_before_sleep`):
+  a swayidle replacement on its own Wayland connection.
+  `ext_idle_notifier_v1.get_idle_notification` (v1: honours Wayland idle
+  inhibitors) per timeout; monitors off/on through
+  `wlr-output-power-management-v1` (vendored XML; not on KWin). Before
+  acting it reads logind's `BlockInhibited` (async; `idle` holds lock and
+  monitors, `sleep` holds suspend) and the battery widget's block
+  (`idle_blocked()`); suspend = `Manager.Suspend(false)`. Lock before
+  sleep: a `delay` inhibitor, on `PrepareForSleep(true)` the locker runs
+  and the fd closes when it exits (a forking locker) or after 3 s; taken
+  again on `PrepareForSleep(false)`, monitors back on. The session's
+  `Lock` signal (session from `sd_pid_get_session` or
+  `sd_uid_get_display`) runs the locker too. The locker is fork+exec'd
+  (setsid), once at a time, reaped via `ctui_wm_idle_reaped()` in the
+  supervisor's SIGCHLD loop. A config change restarts it (settings
+  compared as JSON). On KDE it only warns (powerdevil acts too).
+- **No lock screen of our own**: ext-session-lock needs a client that
+  draws its own buffers and does PAM; kitty can't be one. `swaylock`
+  and co. via `lock_command`. A small self-rendering locker is the
+  remaining "real non-TUI gap" (security-sensitive: plan with the user).
+- **Tests**: `tests/idle_test.c` (what each block holds, the config, the
+  locker once + reaped), `battery_test` (block.json round trip, other
+  boot, wanting the block back). Live: a headless sway 1.12 + a private
+  bus with `tools/logind_fake.py` (SIGUSR1 sleep, SIGUSR2 toggles an
+  idle block, SIGHUP Lock) and `CTUI_WM_SYSTEM_BUS=session`: lock at 3 s,
+  both outputs `"power": false` at 5 s, `Suspend` at 8 s; sleep went on
+  0.45 s after PrepareForSleep (the stand-in locker's exit), the delay
+  taken again after; Lock ran the locker; with `sleep:idle` blocked and a
+  reload, all three "held back", monitors stayed on.
+- **Session startup**: `contrib/ctui-wm-start` (run from the compositor's
+  config: `dbus-update-activation-environment --systemd` for the
+  compositor's variables that are set, `systemctl --user start
+  ctui-wm-session.target`, then waits for the Wayland socket to vanish
+  and stops the target + unsets the variables) and
+  `contrib/ctui-wm-session.target` (`BindsTo=graphical-session.target`,
+  `Wants=` graphical-session-pre + xdg-desktop-autostart). Both
+  installed by `make install`. Checked with `systemd-analyze --user
+  verify` and a run against stub `systemctl`/`dbus-update-...` with a
+  headless sway killed underneath; **never started against the real user
+  manager** (stopping the target would stop the live ctui-wm.service).
+- **Docs**: config.md `idle`, services.md `idle` + the block's
+  persistence, compositors.md "Starting it" (ctui-wm-start), "Idle and
+  locking", "Portals" (wlr + gtk, `portals.conf`, termfilechooser),
+  "Theming" (gsettings color-scheme, Qt via `QT_QPA_PLATFORMTHEME=kde`
+  or qt6ct, cursor).
+
+### Phase 8: basu (session 29)
+
+- **`make BUS=basu`** (`BUS ?= systemd`; anything else is an error):
+  `-DCTUI_WM_BASU` + `pkg-config basu` instead of `-lsystemd`. Switching
+  needs `make clean` (the rule doesn't track flags). Every file gets
+  sd-bus through `src/bus.h`, which includes `<basu/sd-bus.h>` or
+  `<systemd/sd-bus.h>`.
+- **What basu lacks**, checked against its headers (0.2.1, from
+  systemd ~243): of the ~60 `sd_bus_*` names used, only
+  `sd_bus_message_sensitive` (nmagent's secrets reply): a no-op shim in
+  `bus.h` under basu. And sd-login altogether: its two calls (idle.c,
+  pkagent.c) became `ctui_wm_bus_login_session(system, &id)` in bus.c:
+  sd-login with libsystemd, else logind's `GetSessionByPID` + the
+  session's `Id`, falling back to `GetUser` + `Display` (the same two
+  answers). Sync calls, once per start. `tools/logind_fake.py` answers
+  `GetSessionByPID` (session `fake`).
+- **Verified** against basu built locally (meson from a venv, gperf from
+  the Arch package unpacked; nothing installed system-wide): warning-free
+  build, `ldd` shows libbasu and no libsystemd, all 893 assertions pass
+  in both builds. A probe: the real system bus gives session `2` both
+  ways; the fake answers `fake`. The basu supervisor in a headless sway
+  on a private bus with the fake: Notifications owned + a notify-send
+  shown, the delay inhibitor, idle lock at 3 s, `Lock` ran the locker,
+  `sleep may go on`. Nothing else, and not live: the installed build
+  stays libsystemd.
+- Without systemd also: `ctui-wm run` runs in place (no scope), no
+  user unit/`ctui-wm-start`. Documented in compositors.md "Without
+  systemd".
+
+### Phase 8: smaller swaps (session 29)
+
+- **`ctui-wm-session` and KDE's agents**: `plasma` turns back on whichever
+  of plasma-polkit-agent (masked), plasma-nm and bluedevil (kded6
+  autoload off) are off, noting them in
+  `$XDG_STATE_HOME/ctui-wm/kde-agents`; `ctui-wm` turns exactly those off
+  again before starting ctui-wm (one polkit agent per session). kded6rc
+  via kwriteconfig6, the running kded6 via busctl
+  (setModuleAutoloading + load/unloadModule, failures ignored). `status`
+  lists them. Tested with stub systemctl/busctl and a scratch
+  XDG_CONFIG_HOME (real kreadconfig6/kwriteconfig6): plasma, plasma
+  again (keeps the note), ctui-wm; read-only `status` against the real
+  system shows all three off.
+- **Failed-launch notes over DBus** (`run.c`): `Notify` through
+  `sd_bus_open_user`, no notify-send; no server: said on stderr.
+  `run_test` now starts a private dbus-daemon with a forked sd-bus fake
+  server.
+- **`src/xdg/mime.c`, xdg-open's job**: the type (a URL's scheme -> 
+  `x-scheme-handler/...`, `file:` URLs decoded to paths, directories,
+  globs2 from every data dir: weight, then a case-exact match, then the
+  longest glob, then a parent over its subclass -- the user's own
+  `~/.local/share/mime` ties image/apng with image/png at 50 -- then a
+  UTF-8 sniff), the app (the mime-apps spec: `$desktop-mimeapps.list`
+  and `mimeapps.list` in config then data dirs; Default Applications,
+  Added minus Removed, `mimeinfo.cache`, the entries' `MimeType=` (new
+  field in `apps.c`), parents via `subclasses` + text/plain),
+  `ctui_wm_apps_argv_for()` fills the first `%f %F %u %U` or appends.
+  Used by the launcher's paths (a Terminal=true app in a tab), the
+  devices widget's open, and `ctui-wm open [--print]`. No app: xdg-open.
+  All 10 common types gave the same default as `xdg-mime query default`
+  on the user's machine. `tests/mime_test.c`.
+- **Brightness without powerdevil** (`brightness.c`): 3 s after
+  powerdevil is found missing or leaves, monitors through `ddcutil`
+  children (detect, getvcp, setvcp --noverify; one job at a time on a
+  pipe in the poll loop, output parsed at EOF since the supervisor
+  reaps everything; a set in flight collapses later steps into the
+  latest), backlights from sysfs (re-read every 5 s) set through
+  logind's `session/auto` (resolves from a user service; `self` doesn't).
+  powerdevil appearing stops it. `tests/brightness_test.c` with a fake
+  ddcutil script + backlight dir. Live on a private bus (no powerdevil):
+  both of the user's monitors detected by connector with their real
+  levels, a hub set of DP-1 to its current 70 went out as setvcp.
+  Not done: noticing a monitor's own buttons (no polling of DDC).
+- 937 assertions; the basu build compiles it all too.
+
+### Phase 8: a lock screen of our own (planned session 30)
+
+Planned with the user in session 30 (2026-09-25). Their calls: **ctui
+cells rasterized** (not a hand-drawn swaylock clone, not "keep swaylock"),
+built **now** and verified in a nested sway on DP-1.
+
+- **Where it works**: `ext-session-lock-v1` only (sway, labwc, niri,
+  Hyprland, river). **KWin 6.7.5 doesn't advertise it** (checked with
+  `wayland-info`), so on the live session kscreenlocker stays the locker
+  (logind `Lock` -> KWin). A layer-shell overlay is not a lock (a crash
+  leaves the desktop open), so there is no KWin fallback on purpose.
+  `ctui-wm lock` on a compositor without the global exits non-zero with
+  a clear log line, and idle.c keeps warning on KDE as it does now.
+- **Shape**: `ctui-wm lock`, a subcommand of the same binary, becomes
+  the default `"idle": {"lock_command"}` (was `["swaylock", "-f"]`;
+  swaylock & co. stay configurable). idle.c already runs it on idle,
+  before sleep and on logind's `Lock`, and reaps it. It forks once the
+  compositor sends `locked` (like `swaylock -f`), so the delay inhibitor
+  is released as soon as the screen really is locked.
+- **Wayland** (`src/lock.c`, own connection): `ext_session_lock_manager_v1
+  .lock`, a `get_lock_surface` per `wl_output` (hotplugged outputs get
+  one too, a vanished one is dropped), `configure` -> size, `wl_shm`
+  double buffers (memfd), `wp_fractional_scale_v1` + `wp_viewporter`
+  where offered (else integer `wl_output.scale`). Keyboard via
+  `wl_keyboard` + xkbcommon (keymap fd, compose off, key repeat from
+  `repeat_info` on a ctui timer). `finished` before `locked` = someone
+  else holds the lock: exit 1. Unlock = `unlock_and_destroy` +
+  `wl_display_roundtrip`, then exit 0.
+- **Drawing = ctui unchanged + a rasterizer** (`src/raster.c` here;
+  promoted to ctui once ctui-sh needs it, the usual rule). The lock
+  screen is an ordinary ctui widget tree rendered with
+  `ctui_app_render()` into a `CTUI_SCREEN` whose size is the surface in
+  cells; `ctui_screen_flush()` is never called. The rasterizer walks
+  `screen->cells` (all three colour modes, `CTUI_CELL_CONT` for wide
+  glyphs) and draws into the ARGB buffer: freetype + fontconfig
+  (font from `"lock": {"font", "size"}`, default kitty's `font_family`/
+  `font_size` from kitty.conf, then `monospace`), a glyph cache per
+  (codepoint, font), fontconfig fallback for missing glyphs (icons,
+  ☕), cell size from the primary font's advance/height x scale.
+  Only damaged cells are redrawn (a diff against the last frame, like the
+  flush). Kitty graphics placeholders are not supported (nothing on the
+  lock screen needs them).
+  - **Palette**: kitty's, so it looks like the panels. The locker asks
+    the shared widget kitty itself (`get-colors` over
+    `$XDG_RUNTIME_DIR/ctui-wm/host-*.sock`, kittyctl.c: no `kitten`
+    process, no supervisor cache) before it locks, and falls back to
+    kitty's default colours.
+  - **Event loop**: `ctui_app_run()` expects a terminal; the locker runs
+    its own `poll()` on the Wayland fd, the PAM pipe and ctui's timer
+    deadline, dispatching into ctui (keys as `CTUI_KEY_EVENT`s built
+    from xkb keysyms, `CTUI_TICK_EVENT` for the clock). If that needs a
+    small public ctui hook (e.g. "run timers due now" / "next
+    deadline"), that is ctui work: ../ctui, tests, PROGRESS.md, push,
+    bump, ctui-mus recheck.
+- **Content** (`src/widgets/lockview.c`): the big clock + date (reuses
+  ctui's clock), the password field (a dot per character; no cursor
+  editing beyond backspace, ctrl+u clears, Esc clears), caps lock and the
+  xkb layout name, then status lines: "checking...", "wrong password (N)",
+  and PAM's own messages verbatim (faillock's "account locked" lands
+  here). Other outputs: clock + date only. Optional later: battery /
+  now-playing rows (the widgets already exist, but they need the hub;
+  left out of v1).
+- **Authentication** (`src/lockauth.c`): PAM in a child forked at start,
+  before the lock (so a later fork can't fail under memory pressure).
+  Parent -> child over a pipe: length + password; child ->
+  parent: ok / fail / PAM messages. Service `ctui-wm-lock`,
+  `/etc/pam.d/ctui-wm-lock` = `auth include system-auth` (so faillock,
+  pam_nologin-free, same policy as a tty login), installed by `make
+  install-pam` (needs sudo, printed rather than run). If the file is
+  missing, PAM falls back to `other` (deny on Arch): the locker checks
+  for it **before locking** and refuses to lock with a log line and a
+  note, instead of locking the user out. The password buffer is
+  `mlock`ed, `explicit_bzero`ed after every attempt, never logged; the
+  process sets `PR_SET_DUMPABLE 0`. A second attempt waits for the first
+  answer (pam_unix's ~2 s fail delay is the rate limit).
+  - **faillock** (Arch default: `deny=3`, `unlock_time=600`): three
+    typos lock the account for 10 min, and the locker can't do anything
+    about it (a tty login can't either). The locker shows PAM's message
+    and the attempt count; `lock_command` users can point `"lock"` at
+    their own PAM service if they want another policy.
+- **Crash safety**: if the locker dies while locked, the compositor keeps
+  the session locked (sway draws red). idle.c's reaper sees the exit: any
+  status other than 0 while it started a lock -> run `ctui-wm lock`
+  again at once (v1 of the protocol lets a new client lock an abandoned
+  session on sway/labwc; check niri/Hyprland). Throttled (3 restarts in
+  10 s -> give up and log: better a red screen than a busy loop).
+- **Config** (top-level `"lock"`): `font`, `size`, `clock` (format,
+  like the clock widget), `outputs` (`"all"` | a screen name for the
+  password field: the rest show the clock; default the first output),
+  `pam_service` (default `ctui-wm-lock`). `ctui-wm check` validates it.
+- **Tests**: `tests/lock_test.c` -- the password buffer (append,
+  backspace over UTF-8, clear, zeroed), the state machine (idle ->
+  checking -> wrong/ok, keys ignored while checking), palette parsing,
+  the rasterizer against a tiny in-memory surface (a cell's pixels,
+  wide glyphs, RGB/256/basic colours; font from fontconfig, skipped if
+  absent), lockauth over a socketpair with a stub PAM
+  (`CTUI_WM_LOCK_PAM_SERVICE` + a test service is root-only, so the
+  child's authenticate is a function pointer the test replaces), the
+  restart throttle. Live: a headless sway (`WLR_BACKENDS=headless`,
+  `grim` of the locked output; it has no keyboard to type into, which is
+  why the state machine is tested in-process), then hands-on in a nested sway on DP-1 with the user: lock via
+  `ctui-wm lock`, wrong password, right password, kill -9 the locker
+  (restart), hotplug a second nested output (`swaymsg create_output`).
+- **Step 1 done** (session 30): `src/raster.c` (palette, kitty.conf's
+  font, freetype + fontconfig fallback, block elements as rectangles,
+  per-buffer `shown` diff), `src/widgets/lockview.c` (5x7 block digits
+  scaled to fit, half-block rows; the field, status, caps/layout),
+  `src/lock.c` with `--preview` (xdg-toplevel, wl_shm double buffers,
+  fractional-scale + viewporter or integer buffer scale, xkbcommon keys +
+  repeat, a poll loop ticking each second), `"lock"` config (`font`,
+  `size`, `clock`, `date`), `tests/lock_test.c`. Each surface drives its
+  own compositor/widget/screen (no `CTUI_APP`: its registry is global).
+  Checked: rendered to an image through the rasterizer (the user's theme
+  and JetBrains Mono NL, no seams in the digits), and the preview in a
+  headless sway at scale 1.5 (first frame at 1, redrawn at 1.5 once
+  `preferred_scale` came).
+- **Step 2 done** (session 30): `src/lockauth.c` (the checker forked
+  before the Wayland connection, SOCK_SEQPACKET socketpair, PAM conv
+  answers every prompt with the password and keeps PAM's last message,
+  user from `getpwuid(getuid())` since the locker has no tty,
+  `PR_SET_DUMPABLE 0` + `PR_SET_PDEATHSIG`, the password mlocked and
+  wiped), `contrib/pam.d/ctui-wm-lock` (`auth include system-auth`) +
+  `sudo make install-pam`, `"lock": {"pam_service"}`. The preview now
+  checks for real when the service is installed (a right password closes
+  it: a safe PAM test on KWin), else says how to install it; `ctui-wm
+  lock` without the service exits 2 before touching the screen. A dead
+  checker is restarted and the attempt counts as failed. The dots got a
+  cell of spacing (the user's ask after reviewing step 1).
+  - faillock on this machine: `/run/faillock/<user>` is the user's own
+    file (rw), so the non-root locker's failures **do** count (3 -> 10
+    min, `faillock.conf` all defaults); `faillock --reset` as the user
+    clears it. Goes into the docs' troubleshooting.
+- **Step 3 done** (session 30): `ext_session_lock_manager_v1.lock` after
+  a roundtrip for the outputs' names, a lock surface per `wl_output` (v4)
+  on its `done` (hotplugged too; `global_remove` drops it), `locked` ->
+  `--ready-fd` gets a newline, `finished` -> exit 1; the loop ends only
+  on the right password once locked, then `unlock_and_destroy` +
+  roundtrip (no other path unlocks; errors just disconnect). `"lock":
+  {"screen"}`: the field there, else everywhere (`set_views()`; typing
+  always goes to the one field). The checker closes every inherited fd
+  but its socket. Verified: KWin refuses (exit 1, nothing happens);
+  headless sway with 2 outputs at 1.5/1: both covered, ready fd written,
+  a created output covered and its unplug dropped, `kill -9` -> sway
+  "session lock abandoned", a new `ctui-wm lock` "Replacing abandoned
+  lock". Then **hands-on by the user** in a nested sway on DP-1 (Alt+L;
+  wrong, then right: "worked perfectly"). Known: a fractional output
+  draws one frame at `wl_output`'s integer scale before `preferred_scale`
+  (cosmetic, left).
+- **Step 4 done** (session 30): no `lock_command` = our own locker
+  (`self_exe lock --config=... --ready-fd=N`, the supervisor's binary and
+  config via `CTUI_WM_IDLE.self_exe/config_path`); the ready pipe is read
+  from `ctui_wm_idle_tick()` (next_ms <= 100 while open: no extra pollfd)
+  and releases the sleep delay at once; `ctui_wm_idle_reaped()` takes the
+  status: our locker dead after locking and not exit 0 -> run again, at
+  most 3 times in 10 s; one that never locked (exit 1/2) is left alone.
+  Verified end to end: supervisor in a headless sway + logind_fake on a
+  private bus, `"idle": {"lock": 3}` -> locking, "the screen is locked",
+  `kill -9` -> run again and locked, PrepareForSleep -> delay released
+  after 0.05 s. tests/idle_test.c (fake locker script: args, ready,
+  restart throttle, never-locked).
+- **Step 5 done** (session 30): docs (config.md `lock` + `lock_command`'s
+  default, services.md "The lock screen", compositors.md, cli.md `lock`
+  with exit codes, troubleshooting.md "The lock screen": PAM missing,
+  faillock, a dead locker from a tty), README, example config. Memory:
+  the locker at 1600x900 x1.5 is 18.5 MB PSS (32 MB RSS; mostly the shm
+  buffer, shared with the compositor); the checker isn't dumpable, so
+  unmeasurable by design. No ctui change was needed (ctui-mus unaffected).
+- **Plugins** (session 30, after the bench below found the lock libs in
+  every process): the lock screen moved to `plugins/lock/` and builds as
+  `plugins/lock.so`, loaded by `src/plugin.c` with dlopen only for `ctui-wm
+  lock`. The user's calls, as groundwork for external plugins (injected
+  widgets later): **a vtable per plugin, a NULL slot = not implemented**,
+  a validator requires `init` (plus ABI, `sizeof(CTUI_WM_CONFIG)` against
+  a partial install, the name), **the filled slots are the capabilities**
+  (the host checks `p->lock`, no separate list), **GUI slots deal in ctui
+  types** (a `CTUI_WIDGET` for a whole element). Mine: `size` in the
+  vtable so slots can be appended without an ABI bump (an older plugin's
+  missing slots read NULL); the host is `-rdynamic` (plugins call ctui /
+  ctui-wm directly; a host-side vtable only if plugins ever need a stable
+  surface), plugins `-Bsymbolic`; only slots something uses (`init`,
+  `fini`, `lock`: no speculative widget/popup slot yet); the host owns
+  logging (the loader runs before any plugin); search `$CTUI_WM_PLUGIN_PATH`,
+  `plugins/` by the binary, `../lib/ctui-wm/` (installed); a missing
+  plugin = exit 2 (nothing locked). tests/plugin_test.c (validator, the
+  real lock.so through the path, unload/reload).
+- **Order**: 1) rasterizer + palette + a `ctui-wm lock --preview` that
+  draws the lock screen into a normal xdg-toplevel window (no lock,
+  safe on KWin, and it's how the look gets reviewed) 2) lockauth + PAM
+  file 3) ext-session-lock + keyboard 4) idle.c default + restart 5) docs
+  (config.md `lock`, services.md, compositors.md "Idle and locking"),
+  README, example config, bench (the locker's RSS).
+
+### Phase 8 bench, headless (session 30)
+
+The user asked for a bench that doesn't put panels on a monitor:
+`tools/memprobe.py bench --headless [WxH]` starts its own headless sway
+(one HEADLESS-1 output, default 2560x1440 like DP-1, the GPU renderer so
+kitty draws as on screen, runtime dir `$XDG_RUNTIME_DIR/memprobe`), logs
+`"compositor": "sway-headless"`, and `show` groups by it. Numbers are
+within noise of the on-screen KWin ones (1 zone ~120 MB either way).
+For a like-for-like phase comparison the oldest commit that runs headless
+(`9fee91b`, the first with outputs over Wayland; before it kscreen-doctor
+was needed) was built in a throwaway worktree with the new memprobe
+copied in; both runs are in `mem.jsonl` (`6edd168`, `9fee91b-dirty`).
+
+- kitty, kitten, shells, VRAM, CPU: unchanged (8 zones 150 -> 152 MB,
+  60 tabs 512 -> 519 MB, 10 x 2000 scrollback 364 -> 358 MB, 400 widgets
+  0.1% CPU).
+- **Regression found**: +0.2 MB per ctui-wm process (8 zone processes 3.1
+  -> 4.9 MB, 60 strips 25.5 -> 37.5 MB): the lock screen's libraries
+  (fontconfig, freetype, xkbcommon, PAM and their deps: expat, png, z,
+  bz2, brotli, audit, cap-ng) mapped into every process, ~170 kB private
+  each (smaps of a live zone). Fixed by the lock plugin (above, 67dc949,
+  logged): 8 zone processes 3.3 MB, 60 strips 26.0 MB, everything else
+  as 9fee91b (8 zones 151 MB, 60 tabs 508 MB, 10 x 2000 scrollback
+  363 MB, 400 widgets 0.1% CPU). **Phase 8 bench: no regression.**
+
+### Session 29: dragging the sliders
+
+- The user asked for click+drag on the volume and brightness bars.
+  ctui (399002f, pushed): `ctui_mouse_enable()` takes
+  `CTUI_MOUSE_TRACK_DRAG` (1002: motion only while a button is held; 0/1
+  unchanged), and only ever raises the terminal's single tracking mode
+  (a later lower call used to be able to narrow it). ctui-mus doesn't
+  call it; a scratch build against the new ctui is clean.
+- volview/batview: a left press on a bar remembers the bar's columns and
+  target (`drag`, `drag_key`/`drag_display`); motion with the left
+  button maps the column (clamped, any row, even outside the widget) to
+  a level and sends a `set` when it changed; release ends it. The
+  stores already apply a set at once and coalesce the backend calls
+  (pactl queue, ddcutil want), so the widgets only send. Tests in
+  `volume_test`/`battery_test`. 945 assertions.
+
+### Session 26: UI pass
+
+- **Backdrop crossings** (the user's screenshot: a short stub of the
+  vertical border sticking up out of the dock's line, ~420 px right of
+  the real one). A line image is a run of Unicode placeholders without
+  column diacritics: kitty counts the image column along the run. The
+  vertical line's image was placed after the horizontal one and took the
+  crossing cell, which broke the horizontal run in two. Kitty restarted
+  the image at column 0 after it, so the horizontal image (whose cells
+  hold the vertical's end, from the shared canvas) came out shifted
+  right by the crossing's column. Fix: vertical images first,
+  horizontal ones over them. A vertical image has a row diacritic per
+  row, so losing the crossing cell costs it nothing. The real fix would
+  be column diacritics in ctui's flush (a `kitty_col`, like `kitty_row`)
+  -- only if another placeholder user runs into the same thing.
+- **`"gap": N`** on `column`/`row`: N blank cells between neighbours
+  (fixed-size spacer widgets, not counted as content, so widget-popup
+  indices don't shift). Test in `tests/zone_test.c`.
+- **Reloads move zones in place.** A reload restarts a zone whose
+  signature changed, and the rect is part of the argv, so resizing the
+  main zone would have killed its tabs (and this chat). Now zones whose
+  signatures differ only in geometry values (`margin-*`, `columns`,
+  `lines`: `ctui_wm_super_geo_free()`, `tests/reload_test.c`) keep their
+  process and get `resize-os-window --action=os-panel` with the full new
+  panel settings (non-incremental; `all` for a kitty of its own, the
+  zone var for a shared one). Also in the re-exec takeover, where it
+  works on the old binary's signatures as they are. The backdrop still
+  restarts (its signature carries the other zones' rects). Verified on a
+  private supervisor, both plain reload and re-exec (same pids, new
+  sizes, a content change still restarts), then live: main zone and
+  this chat survived. The live switch itself went in two steps (re-exec
+  on the old config, then a plain reload with the new one) because the
+  running binary predated the move.
+- **User config** (`~/.config/ctui-wm/config.json`, backup
+  `config.json.bak-2026-09-25`): DP-1 got HDMI-A-1's top bar (no
+  `reserve` there, like the dock: the zones leave the room), HDMI-A-1 got
+  the dock (with `reserve`), both docks 28px (one row), the widget column
+  lost its clock and got `"gap": 1`. The DP-1 rects are now in px:
+  widgets 10,40 415x1360, main 435,40 2115x1360 (12px to the bars, 10px
+  between the columns and on the right). Then (second ask): the widget
+  column lost `bluetooth` and `clipboard` (the bars' bluetooth popup and
+  Meta+V do), and both top bars' clock moved to the right corner, after
+  the tray, as `"%a %d | %I:%M:%S %p"` (size 23). Backup of the step
+  before: `config.json.bak-2026-09-25b`.

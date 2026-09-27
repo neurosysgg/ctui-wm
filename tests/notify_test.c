@@ -1,7 +1,7 @@
 /* The notification store (notify.c) without a bus, its JSON as the hub
  * sends it, and the notifications widget (widgets/notelist.c) rendering
  * and hit-testing that JSON -- everything short of DBus and a live kitty,
- * which the private-bus run on DP-1 covers (see PLAN.md). */
+ * which the private-bus run on DP-1 covers (see HISTORY.md). */
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 

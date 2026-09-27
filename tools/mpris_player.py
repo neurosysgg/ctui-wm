@@ -2,7 +2,7 @@
 """A fake MPRIS media player for testing ctui-wm's media widget.
 
 Owns org.mpris.MediaPlayer2.<name> on $DBUS_SESSION_BUS_ADDRESS (use a
-`dbus-run-session` bus -- see PLAN.md), plays a playlist of fake tracks
+`dbus-run-session` bus -- see HISTORY.md), plays a playlist of fake tracks
 (time runs only while Playing), prints every method call it gets
 (PlayPause, Next, Raise, ...) on stdout, and signals its changes the way
 real players do (PropertiesChanged with the new values, Seeked).

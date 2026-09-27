@@ -1,7 +1,7 @@
 /* The battery store (battery.c) without a bus: what its JSON makes of
  * UPower's devices and power-profiles-daemon; and the battery widget
  * (widgets/batview.c) rendering both layouts and hit-testing. The bus side
- * runs against tools/upower_fake.py on a private bus (see PLAN.md). */
+ * runs against tools/upower_fake.py on a private bus (see HISTORY.md). */
 /* strdup() is POSIX, not C11 */
 #define _GNU_SOURCE
 

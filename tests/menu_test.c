@@ -5,7 +5,7 @@
  * sends it, and the popup (widgets/menuview.c) loading, navigating and
  * rendering that JSON. Reading GetLayout and the Event/AboutToShow calls
  * are covered by the private-bus run with tools/sni_item.py --menu (see
- * PLAN.md). */
+ * HISTORY.md). */
 #include "services/menu.h"
 #include "widgets/icon.h"
 #include "widgets/menuview.h"

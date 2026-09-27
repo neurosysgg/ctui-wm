@@ -2,7 +2,7 @@
  * window list and tasks widgets drawing an icon (kitty placeholder cells,
  * widgets/icon.c) where there's one, text where there isn't or icons are
  * off. Name lookups: tests/icontheme_test.c; SVG conversion (rsvg-convert)
- * is checked live (see PLAN.md), not here. */
+ * is checked live (see HISTORY.md), not here. */
 /* mkdtemp() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 

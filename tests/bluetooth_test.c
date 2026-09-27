@@ -1,7 +1,7 @@
 /* The Bluetooth store (bluetooth.c) without a bus: what its JSON makes of
  * bluez's objects, the scan timer; and the bluetooth widget
  * (widgets/btview.c) rendering both layouts and hit-testing. The bus side
- * runs against tools/bluez_fake.py on a private bus (see PLAN.md). */
+ * runs against tools/bluez_fake.py on a private bus (see HISTORY.md). */
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 

@@ -1,5 +1,5 @@
 /* filemanager.c: the URIs FileManager1 callers send, as paths. (The bus
- * side is checked end to end: PLAN.md, session 59.) */
+ * side is checked end to end: HISTORY.md, session 59.) */
 #include "services/filemanager.h"
 
 #include "ctui.h"

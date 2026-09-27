@@ -2,7 +2,7 @@
 """A fake polkitd and polkit agent helper for testing ctui-wm's polkit agent.
 
 Owns org.freedesktop.PolicyKit1 on $DBUS_SESSION_BUS_ADDRESS (use a
-`dbus-run-session` bus and CTUI_WM_SYSTEM_BUS=session -- see PLAN.md) with
+`dbus-run-session` bus and CTUI_WM_SYSTEM_BUS=session -- see HISTORY.md) with
 an Authority at /org/freedesktop/PolicyKit1/Authority taking
 (Un)RegisterAuthenticationAgent, and serves the helper's socket at the
 path given as the first argument (point CTUI_WM_POLKIT_HELPER at it).

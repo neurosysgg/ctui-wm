@@ -2,7 +2,7 @@
 """A fake StatusNotifierItem for testing ctui-wm's tray host.
 
 Registers with org.kde.StatusNotifierWatcher on $DBUS_SESSION_BUS_ADDRESS
-(use a `dbus-run-session` bus -- see PLAN.md), prints every method call it
+(use a `dbus-run-session` bus -- see HISTORY.md), prints every method call it
 gets (Activate, ContextMenu, Scroll, ...) on stdout, and changes itself on
 signals so the host's signal handling can be checked:
 

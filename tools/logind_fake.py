@@ -3,7 +3,7 @@
 suspending or locking the real machine.
 
 Owns org.freedesktop.login1 on $DBUS_SESSION_BUS_ADDRESS (use a
-`dbus-run-session` bus and CTUI_WM_SYSTEM_BUS=session -- see PLAN.md):
+`dbus-run-session` bus and CTUI_WM_SYSTEM_BUS=session -- see HISTORY.md):
 the Manager's Inhibit (the fd handed out is a pipe; it notices when the
 caller closes it), Suspend (only printed), GetSession (any id answers
 with one session object), GetSessionByPID (that session, Id "fake": what

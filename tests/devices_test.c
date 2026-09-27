@@ -1,7 +1,7 @@
 /* The disks-and-devices store (devices.c) without a bus: which volumes
  * its JSON lists and how; and the devices widget (widgets/devview.c)
  * rendering both layouts and hit-testing. The bus side runs against
- * tools/udisks_fake.py on a private bus (see PLAN.md). */
+ * tools/udisks_fake.py on a private bus (see HISTORY.md). */
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 

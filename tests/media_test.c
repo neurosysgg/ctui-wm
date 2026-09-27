@@ -2,7 +2,7 @@
  * position extrapolation, its JSON; and the media widget
  * (widgets/mediaview.c) rendering both layouts and hit-testing. The bus
  * side runs against tools/mpris_player.py on a private bus (see
- * PLAN.md). */
+ * HISTORY.md). */
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 

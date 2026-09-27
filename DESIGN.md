@@ -1,6 +1,6 @@
 # ctui-wm
 
-> **Superseded in part by `PLAN.md` (2026-09-23).** Recon found that
+> **Superseded in part by the plan of 2026-09-23 (now `HISTORY.md`).** Recon found that
 > kitty's `kitten panel` *is* a layer-shell client, so the "kiosk mode"
 > decision below was replaced by layer-shell zones. The libvterm
 > embedding idea was also demoted in favour of real kitty windows under

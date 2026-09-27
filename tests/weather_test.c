@@ -1,7 +1,7 @@
 /* The weather widget (widgets/weather.c) without curl: the URLs it asks
  * for, open-meteo's geocoding and forecast replies (trimmed from real
  * ones), and rendering both layouts plus the error states. The curl child
- * runs live (see PLAN.md). */
+ * runs live (see HISTORY.md). */
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 

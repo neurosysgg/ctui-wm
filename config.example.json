@@ -1,5 +1,5 @@
 // ctui-wm example config -- copy to ~/.config/ctui-wm/config.json.
-// Comments and trailing commas are fine. See PLAN.md for the model:
+// Comments and trailing commas are fine. See HISTORY.md for the model:
 // screens -> zones -> content. Each zone becomes one layer-shell surface.
 //
 // rect: either a free rectangle {"x","y","w","h"} ("12px" or "17%" of the

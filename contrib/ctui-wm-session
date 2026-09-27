@@ -18,7 +18,7 @@
 # yourself stays off. See docs/cutover.md.
 #
 # `trim` turns off what of KDE (and the distro) does nothing for ctui-wm
-# (PLAN.md, "KDE survey, round 2"; docs/resources.md): baloo's file
+# (HISTORY.md, "KDE survey, round 2"; docs/resources.md): baloo's file
 # index, the autostarts in $TRIM_AUTOSTART, the daemons in $TRIM_UNITS
 # (masked) and the kded6 modules in $TRIM_KDED. `plasma` hands those back like the agents (all
 # of them that are off, noted in $STATE) and `ctui-wm` takes them again.

@@ -1,7 +1,7 @@
 /* The tray store (tray.c) without a bus, its JSON as the hub sends it,
  * and the tray widget (widgets/traybar.c) rendering and hit-testing that
  * JSON. The bus side (host + fallback watcher) is covered by the
- * private-bus run with tools/sni_item.py (see PLAN.md). */
+ * private-bus run with tools/sni_item.py (see HISTORY.md). */
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 

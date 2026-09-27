@@ -368,14 +368,14 @@ this order: HDR on HDMI-A-1 (a known HDR video in mpv; SDR content next
 to it -- the brightness mapping is the known weak spot), 240 Hz and
 frame pacing, scale 1.45 (Xwayland apps blur at fractional scale on
 wlroots), Steam + one game, looking-glass, OBS capture through
-portal-wlr, Zen. Output: a go/no-go table in PLAN.md. **No-go on HDR =
+portal-wlr, Zen. Output: a go/no-go table in PLAN.md (now HISTORY.md). **No-go on HDR =
 stay on KWin for the main monitor**, and the rest of this study shrinks
 to frames-as-Aurorae, the TUI apps and the settings pages.
 
 **Stage 1 -- ctui-wm as a river WM (weeks).** *Started session 33,
 ahead of stage 0 (a real login session wants a WM that can do fullscreen
 and tiling, which tinyrwm can't): a prototype runs, nested -- see
-PLAN.md "Phase 10". Its own process (`ctui-wm wm`, the river plugin), not
+HISTORY.md "Phase 10". Its own process (`ctui-wm wm`, the river plugin), not
 the supervisor's loop: river waits on the WM for every key binding.*
 `"windows": {"backend": "river"}` next to kwin|wlr: `src/river.c` (XML
 vendored in `protocols/`), manage/render sequences, windows assigned to

@@ -2,7 +2,7 @@
 """A fake UDisks2 (udisksd) for testing ctui-wm's devices widget.
 
 Owns org.freedesktop.UDisks2 on $DBUS_SESSION_BUS_ADDRESS (use a
-`dbus-run-session` bus and CTUI_WM_SYSTEM_BUS=session -- see PLAN.md) with
+`dbus-run-session` bus and CTUI_WM_SYSTEM_BUS=session -- see HISTORY.md) with
 an ObjectManager at /org/freedesktop/UDisks2 and two drives: a USB stick
 (STICK, mounted, and an unlabeled second partition) and a DVD drive with a
 disc (HOLIDAY), plus a fixed disk with / on it. Prints every call it gets

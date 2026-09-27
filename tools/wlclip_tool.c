@@ -1,6 +1,6 @@
 /* A stand-in for wl-copy/wl-paste over ext-data-control-v1, to test the
  * clipboard history against a headless KWin without touching the real
- * clipboard (see PLAN.md, "Phase 5 clipboard"). `make tools/wlclip_tool`.
+ * clipboard (see HISTORY.md, "Phase 5 clipboard"). `make tools/wlclip_tool`.
  *
  *   wlclip_tool paste            prints the selection's text (or what it
  *                                offers, if it isn't text) and exits

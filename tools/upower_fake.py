@@ -4,7 +4,7 @@ testing ctui-wm's battery widget.
 
 Owns org.freedesktop.UPower and org.freedesktop.UPower.PowerProfiles on
 $DBUS_SESSION_BUS_ADDRESS (use a `dbus-run-session` bus and
-CTUI_WM_SYSTEM_BUS=session -- see PLAN.md) with a laptop battery (BAT0,
+CTUI_WM_SYSTEM_BUS=session -- see HISTORY.md) with a laptop battery (BAT0,
 on battery, 64 %, 2 h left), the AC adapter, a mouse (55 %) and a keyboard
 that only reports a level. Prints every call it gets; setting
 ActiveProfile switches it (PropertiesChanged). The PolicyAgent

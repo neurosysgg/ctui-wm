@@ -1,7 +1,7 @@
 /* plasma.c's press logic: which of plasmashell's shortcuts are ours, and
  * a double Meta (KWin's activateLauncherMenu plus kglobalaccel's shortcut)
  * counting once. The bus side (the name dance around plasmashell's unit,
- * kglobalaccel registration) is covered live -- see PLAN.md. */
+ * kglobalaccel registration) is covered live -- see HISTORY.md. */
 #include "services/plasma.h"
 
 #include "ctui.h"
