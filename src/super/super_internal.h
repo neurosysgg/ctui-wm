@@ -267,6 +267,7 @@ typedef struct {
   } dev_notes[8];
   int dev_note_count;
   char *dev_open;
+  unsigned kitty_note; /* the note naming kitty options kitty refuses */
   CTUI_WM_ICONS icons; /* tray/window icons as PNGs (icons.h) */
   int icons_on;
   /* the clipboard history (clipboard.h) and the Wayland side (wlclip.h);
@@ -448,6 +449,19 @@ void ctui_wm_super_arg(ARGV *a, const char *fmt, ...);
 int ctui_wm_super_argv_same(const ARGV *a, const ARGV *b);
 /* where c's surface goes, as `kitten panel` settings without the dashes */
 void ctui_wm_super_panel_settings(const CHILD *c, ARGV *a);
+/* a zone's "kitty" option as kitty takes it: "key=value" (sep '=', the
+ * -o form) or "key value" (sep ' ', kitty.conf's) */
+void ctui_wm_super_kitty_opt(const char *key, const CTUI_WM_JSON *v, char sep,
+                             char *out, size_t cap);
+/* every zone's "kitty" options checked by the kitty installed
+ * (base/kittyconf.h): a "screen/zone: kitty option "..": why" line in
+ * report for each it refuses. How many, or -1 when kitty couldn't be
+ * asked. */
+int ctui_wm_super_kitty_check(const CTUI_WM_CONFIG *cfg, CTUI_WM_BUF *report);
+/* at a start or a reload: what ctui_wm_super_kitty_check() finds, logged
+ * and as a note (replacing the last one), since such a zone shows kitty's
+ * error window instead of its content */
+void ctui_wm_super_kitty_warn(SUPER *sv, const CTUI_WM_CONFIG *cfg);
 /* what runs in c's window: `ctui-wm zone ... <screen>/<zone>` */
 void ctui_wm_super_zone_cmd(const SUPER *sv, const CHILD *c, ARGV *a);
 /* the path of the __atexit__ watcher (ATEXIT_PY) */

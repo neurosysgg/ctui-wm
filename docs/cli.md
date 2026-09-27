@@ -152,7 +152,17 @@ exact kitty command that would start it; for shared zones also the
 shared kitty's socket, and at the end each shared kitty's command.
 A zone whose widgets have an error gets a `ctui-wm: SCREEN/ZONE: ...`
 line on stderr, and the first line becomes `config has errors: PATH`.
-Exit status 0 if the config is fine, 1 otherwise.
+The zones' `"kitty"` options are checked by the kitty installed, with its
+own config parser (one `kitty +runpy`): an unknown name or a value it
+won't take is an error too, in kitty's words (`ctui-wm: DP-1/widgets:
+kitty option "cursor_shape square": Invalid cursor shape: square allowed
+values are block, beam, underline`). kitty wouldn't stop over one: it
+ignores an unknown name and shows its "errors in kitty.conf" window where
+the zone's widget should be. The supervisor runs the same check at a
+start and a reload, logs what it finds and posts a notification. When
+kitty can't be asked, a note says so and the options go unchecked.
+Exit status 0 if the config is fine, 1 otherwise (so a refused option
+also keeps an upgrade in place from happening, like any config error).
 
 Only zones on connected outputs are built, and a screen's `backdrop`
 isn't. `art` images are converted into the cache as a zone would. It

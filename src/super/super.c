@@ -522,6 +522,7 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
   /* the window manager the old image ran is ours still (same pid) */
   sv.wm_pid = (pid_t)ctui_wm_json_int(ctui_wm_json_get(handoff, "wm"), 0);
   apply_all(&sv);
+  ctui_wm_super_kitty_warn(&sv, sv.cfg);
 
   int sfd = signalfd(-1, &mask, SFD_CLOEXEC);
 
@@ -990,6 +991,19 @@ int ctui_wm_super_check(const char *config_path) {
       bad++;
     }
   }
+  CTUI_WM_BUF report = {0};
+  int refused = ctui_wm_super_kitty_check(cfg, &report);
+  for (const char *l = report.s; refused > 0 && l && *l;) {
+    const char *nl = strchr(l, '\n');
+    fprintf(stderr, "ctui-wm: %.*s\n", (int)(nl - l), l);
+    l = nl + 1;
+  }
+  if (refused < 0) {
+    fprintf(stderr, "ctui-wm: note: kitty couldn't be asked about the "
+                    "\"kitty\" options, not checked\n");
+  }
+  bad += refused > 0 ? refused : 0;
+  free(report.s);
   for (int i = 0; i < nh; i++) {
     ARGV a;
     ctui_wm_super_build_host_argv(&hosts[i], &a);

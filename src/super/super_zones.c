@@ -8,6 +8,8 @@
 
 #include "super/super_internal.h"
 
+#include "base/kittyconf.h"
+
 #include "mux.h"
 
 #include <errno.h>
@@ -502,19 +504,93 @@ static void terminal_args(const SUPER *sv, const CHILD *c, ARGV *a) {
 }
 
 /* the zone's "kitty" option overrides, as `-o name=value` pairs */
+void ctui_wm_super_kitty_opt(const char *key, const CTUI_WM_JSON *v, char sep,
+                             char *out, size_t cap) {
+  if (v->type == CTUI_WM_JSON_NUMBER) {
+    snprintf(out, cap, "%s%c%g", key, sep, v->number);
+  } else if (v->type == CTUI_WM_JSON_BOOL) {
+    snprintf(out, cap, "%s%c%s", key, sep, v->boolean ? "yes" : "no");
+  } else {
+    snprintf(out, cap, "%s%c%s", key, sep, ctui_wm_json_str(v, ""));
+  }
+}
+
 static void kitty_opts(const CTUI_WM_ZONE *z, ARGV *a) {
   for (int i = 0; z->kitty && i < z->kitty->count; i++) {
-    const CTUI_WM_JSON *v = &z->kitty->items[i];
+    char opt[1024];
+    ctui_wm_super_kitty_opt(z->kitty->keys[i], &z->kitty->items[i], '=', opt,
+                            sizeof opt);
     ctui_wm_super_arg(a, "-o");
-    if (v->type == CTUI_WM_JSON_NUMBER) {
-      ctui_wm_super_arg(a, "%s=%g", z->kitty->keys[i], v->number);
-    } else if (v->type == CTUI_WM_JSON_BOOL) {
-      ctui_wm_super_arg(a, "%s=%s", z->kitty->keys[i],
-                        v->boolean ? "yes" : "no");
-    } else {
-      ctui_wm_super_arg(a, "%s=%s", z->kitty->keys[i], ctui_wm_json_str(v, ""));
+    ctui_wm_super_arg(a, "%s", opt);
+  }
+}
+
+int ctui_wm_super_kitty_check(const CTUI_WM_CONFIG *cfg, CTUI_WM_BUF *report) {
+  int n = 0, cap = 0;
+  char **lines = NULL;
+  const char **names = NULL; /* "screen/zone" per line */
+  for (int s = 0; s < cfg->screen_count; s++) {
+    const CTUI_WM_SCREEN *scr = &cfg->screens[s];
+    for (int z = 0; z < scr->zone_count; z++) {
+      const CTUI_WM_JSON *k = scr->zones[z].kitty;
+      for (int i = 0; k && i < k->count; i++) {
+        if (n == cap) {
+          cap = cap ? cap * 2 : 16;
+          lines = realloc(lines, (size_t)cap * sizeof *lines);
+          names = realloc(names, (size_t)cap * 2 * sizeof *names);
+        }
+        char line[1024];
+        ctui_wm_super_kitty_opt(k->keys[i], &k->items[i], ' ', line,
+                                sizeof line);
+        lines[n] = strdup(line);
+        names[2 * n] = scr->name;
+        names[2 * n + 1] = scr->zones[z].name;
+        n++;
+      }
     }
   }
+  int bad = 0;
+  if (n > 0) {
+    char **why = calloc((size_t)n, sizeof *why);
+    if (ctui_wm_kitty_conf_check((const char *const *)lines, n, why) != 0) {
+      bad = -1;
+    }
+    for (int i = 0; i < n; i++) {
+      if (why[i]) {
+        ctui_wm_buf_printf(report, "%s/%s: kitty option \"%s\": %s\n",
+                           names[2 * i], names[2 * i + 1], lines[i], why[i]);
+        bad++;
+      }
+      free(why[i]);
+      free(lines[i]);
+    }
+    free(why);
+  }
+  free(lines);
+  free(names);
+  return bad;
+}
+
+void ctui_wm_super_kitty_warn(SUPER *sv, const CTUI_WM_CONFIG *cfg) {
+  CTUI_WM_BUF report = {0};
+  if (ctui_wm_super_kitty_check(cfg, &report) > 0) {
+    ctui_logf(E_ERR,
+              "[CTUI_WM:SUPER] - kitty refuses zone options (those zones "
+              "show kitty's error window):\n%s",
+              report.s);
+    if (sv->notify_on) {
+      CTUI_WM_NOTE_SPEC spec = {.app = "ctui-wm",
+                                .icon = "dialog-warning",
+                                .summary = "kitty refuses a zone option",
+                                .body = report.s,
+                                .replaces_id = sv->kitty_note,
+                                .urgency = 1,
+                                .timeout_ms = -1};
+      sv->kitty_note =
+          ctui_wm_notify_add(&sv->notify, &spec, ctui_wm_super_now_ms());
+    }
+  }
+  free(report.s);
 }
 
 /* where c's surface goes, as `kitten panel` settings without the dashes

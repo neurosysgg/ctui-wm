@@ -28,7 +28,7 @@ static void result(const char *name, int ok) {
 /* an array's i-th item, NULL past its end */
 static CTUI_WM_JSON *at(const CTUI_WM_JSON *v, int i) {
   return v && v->type == CTUI_WM_JSON_ARRAY && i < v->count ? &v->items[i]
-                                                           : NULL;
+                                                            : NULL;
 }
 
 static int send0(const CTUI_WM_KITTY *k, const char *cmd,
@@ -51,19 +51,16 @@ int main(int argc, char **argv) {
   CTUI_WM_JSON *ls = ctui_wm_kitty_ls(&k);
   result("ls", ls != NULL);
   /* the panel's own window and tab */
-  CTUI_WM_JSON *tab0 =
-      at(ctui_wm_json_get(at(ls, 0), "tabs"), 0);
+  CTUI_WM_JSON *tab0 = at(ctui_wm_json_get(at(ls, 0), "tabs"), 0);
   int tab_id = (int)ctui_wm_json_int(ctui_wm_json_get(tab0, "id"), 0);
   int win0 = (int)ctui_wm_json_int(
-      ctui_wm_json_get(at(ctui_wm_json_get(tab0, "windows"), 0),
-                       "id"),
-      0);
+      ctui_wm_json_get(at(ctui_wm_json_get(tab0, "windows"), 0), "id"), 0);
   ctui_wm_json_free(ls);
 
   CTUI_WM_JSON *colors = NULL;
-  result("get-colors", ctui_wm_kitty_send(&k, "get-colors", NULL, 0,
-                                          &colors) == 0 &&
-                           colors != NULL);
+  result("get-colors",
+         ctui_wm_kitty_send(&k, "get-colors", NULL, 0, &colors) == 0 &&
+             colors != NULL);
   ctui_wm_json_free(colors);
 
   const char *sleep_args[] = {"sleep", "60", NULL};
@@ -121,10 +118,9 @@ int main(int argc, char **argv) {
   result("resize-os-window (a panel)",
          ctui_wm_kitty_panel_set(&k, w3, lines3) == 0);
   const char *lines2[] = {"lines=2", NULL};
-  CTUI_WM_KITTY_FIELD all[] = {CTUI_WM_KF_STR("action", "os-panel"),
-                               CTUI_WM_KF_LIST("os_panel", lines2),
-                               CTUI_WM_KF_BOOL("incremental", 1),
-                               CTUI_WM_KF_BOOL("all", 1)};
+  CTUI_WM_KITTY_FIELD all[] = {
+      CTUI_WM_KF_STR("action", "os-panel"), CTUI_WM_KF_LIST("os_panel", lines2),
+      CTUI_WM_KF_BOOL("incremental", 1), CTUI_WM_KF_BOOL("all", 1)};
   result("resize-os-window (all)", send0(&k, "resize-os-window", all, 4) == 0);
 
   result("close-window",

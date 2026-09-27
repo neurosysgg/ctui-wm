@@ -245,6 +245,7 @@ void ctui_wm_super_reload(SUPER *sv) {
               err);
     return;
   }
+  ctui_wm_super_kitty_warn(sv, cfg);
   CHILD *next;
   HOST *hosts;
   int n = ctui_wm_super_plan_children(sv, cfg, &next);
