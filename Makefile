@@ -48,7 +48,8 @@ NO_APPS = vms
 endif
 
 # sd-bus: libsystemd, or `make BUS=basu` for basu (sd-bus without systemd,
-# src/bus.h). `make clean` when switching: the objects don't track it.
+# src/bus.h). Each has its own objects (build/BUS/), so switching back and
+# forth rebuilds only what changed since.
 BUS ?= systemd
 ifeq ($(BUS),basu)
 CFLAGS += -DCTUI_WM_BASU $(shell pkg-config --cflags basu)
@@ -132,18 +133,49 @@ APP_LIBS_settings = $(shell pkg-config --libs xkbcommon) -lwayland-client
 APP_CFLAGS_vms = $(VMS_CFLAGS)
 APP_LIBS_vms = $(VMS_LIBS)
 
+# every source compiles once, into build/BUS/ (the same path under it;
+# ctui and c-µdsp under ctui/ and udsp/, wherever CTUI_DIR/UDSP_DIR point),
+# with -MMD's header dependencies; the binaries, plugins and tests only
+# link. -fPIC: the plugins' objects are linked into the tests too (and
+# the binaries are PIE anyway). Each directory compiles with its target's
+# flags (OBJ_CFLAGS below).
+B = build/$(BUS)
+obj = $(patsubst %.c,$(B)/%.o,$(1))
+ctui_obj = $(patsubst $(CTUI_DIR)/%.c,$(B)/ctui/%.o,$(1))
+udsp_obj = $(patsubst $(UDSP_DIR)/src/%.c,$(B)/udsp/%.o,$(1))
+OBJ_FLAGS = $(CFLAGS) $(OBJ_CFLAGS) -fPIC -MMD -MP
+# the protocol headers first: before the first build there are no .d
+# files to say who includes them
+GEN_H = $(filter %.h,$(GEN))
+
+$(B)/%.o: %.c | $(GEN_H)
+	@mkdir -p $(@D)
+	$(CC) $(OBJ_FLAGS) -c -o $@ $<
+
+$(B)/ctui/%.o: $(CTUI_DIR)/%.c
+	@mkdir -p $(@D)
+	$(CC) $(OBJ_FLAGS) -c -o $@ $<
+
+$(B)/udsp/%.o: $(UDSP_DIR)/src/%.c
+	@mkdir -p $(@D)
+	$(CC) $(OBJ_FLAGS) -c -o $@ $<
+
+CTUI_OBJ = $(call ctui_obj,$(CTUI_SRC))
+UDSP_OBJ = $(call udsp_obj,$(UDSP_SRC))
+
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so $(APP_BINS)
 
-ctui-wm: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(GEN)
-	$(CC) $(CFLAGS) -o ctui-wm $(CTUI_SRC) $(WM_SRC) $(LDLIBS)
+ctui-wm: $(CTUI_OBJ) $(call obj,$(WM_SRC))
+	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
+
+$(foreach a,$(APPS),$(eval $(B)/apps/$(a)/%.o: OBJ_CFLAGS = $$(APP_CFLAGS_$(a)) -Iapps/$(a)))
 
 .SECONDEXPANSION:
-$(APP_BINS): ctui-%: $$(wildcard apps/%/*.c apps/%/*.h) $(APP_LIB) $(CTUI_SRC) \
-		$(CTUI_HDR) $(WM_HDR) $(GEN) $$(APP_EXTRA_$$*)
-	$(CC) $(CFLAGS) $(APP_CFLAGS_$*) -Iapps/$* -o $@ $(CTUI_SRC) $(APP_LIB) \
-		$(wildcard apps/$*/*.c) $(APP_EXTRA_$*) -lm $(APP_LIBS_$*)
+$(APP_BINS): ctui-%: $(CTUI_OBJ) $(call obj,$(APP_LIB)) \
+		$$(call obj,$$(wildcard apps/%/*.c) $$(APP_EXTRA_$$*))
+	$(CC) $(CFLAGS) -o $@ $^ -lm $(APP_LIBS_$*)
 
 # plugins/NAME/*.c -> plugins/NAME.so; plugin.c holds its vtable.
 # -Bsymbolic: its calls to its own functions stay its own, whatever the
@@ -151,57 +183,57 @@ $(APP_BINS): ctui-%: $$(wildcard apps/%/*.c apps/%/*.h) $(APP_LIB) $(CTUI_SRC) \
 LOCK_SRC = $(wildcard plugins/lock/*.c)
 LOCK_HDR = $(wildcard plugins/lock/*.h)
 
-plugins/lock.so: $(LOCK_SRC) $(LOCK_HDR) $(WM_HDR) $(CTUI_HDR) $(GEN)
-	$(CC) $(CFLAGS) $(LOCK_CFLAGS) -fPIC -shared -Wl,-Bsymbolic -o $@ $(LOCK_SRC) \
-		$(LOCK_GEN_C) $(LOCK_LIBS) -lwayland-client
+$(B)/plugins/lock/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS)
+plugins/lock.so: $(call obj,$(LOCK_SRC) $(LOCK_GEN_C))
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(LOCK_LIBS) -lwayland-client
 
 VIZ_SRC = $(wildcard plugins/viz/*.c)
 VIZ_HDR = $(wildcard plugins/viz/*.h)
 
-plugins/viz.so: $(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(WM_HDR) $(CTUI_HDR)
-	$(CC) $(CFLAGS) $(VIZ_CFLAGS) -fPIC -shared -Wl,-Bsymbolic -o $@ $(VIZ_SRC) \
-		$(UDSP_SRC) $(VIZ_LIBS) -lm
+$(B)/plugins/viz/%.o $(B)/udsp/%.o: OBJ_CFLAGS = $(VIZ_CFLAGS)
+plugins/viz.so: $(call obj,$(VIZ_SRC)) $(UDSP_OBJ)
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(VIZ_LIBS) -lm
 
 # the WiZ lights plugin: plain UDP, nothing to link but libm
 WIZ_SRC = $(wildcard plugins/wiz/*.c)
 WIZ_HDR = $(wildcard plugins/wiz/*.h)
 
-plugins/wiz.so: $(WIZ_SRC) $(WIZ_HDR) $(WM_HDR) $(CTUI_HDR)
-	$(CC) $(CFLAGS) -Iplugins/wiz -fPIC -shared -Wl,-Bsymbolic -o $@ \
-		$(WIZ_SRC) -lm
+$(B)/plugins/wiz/%.o: OBJ_CFLAGS = -Iplugins/wiz
+plugins/wiz.so: $(call obj,$(WIZ_SRC))
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ -lm
 
 # Logitech mice over HID++ (hidraw): nothing to link
 HIDPP_SRC = $(wildcard plugins/hidpp/*.c)
 HIDPP_HDR = $(wildcard plugins/hidpp/*.h)
 
-plugins/hidpp.so: $(HIDPP_SRC) $(HIDPP_HDR) $(WM_HDR) $(CTUI_HDR)
-	$(CC) $(CFLAGS) -Iplugins/hidpp -fPIC -shared -Wl,-Bsymbolic -o $@ \
-		$(HIDPP_SRC)
+$(B)/plugins/hidpp/%.o: OBJ_CFLAGS = -Iplugins/hidpp
+plugins/hidpp.so: $(call obj,$(HIDPP_SRC))
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^
 
 # the screenshot popup: nothing to link (grim and slurp do the capture)
 SHOT_SRC = $(wildcard plugins/shot/*.c)
 SHOT_HDR = $(wildcard plugins/shot/*.h)
 
-plugins/shot.so: $(SHOT_SRC) $(SHOT_HDR) $(WM_HDR) $(CTUI_HDR)
-	$(CC) $(CFLAGS) -Iplugins/shot -fPIC -shared -Wl,-Bsymbolic -o $@ \
-		$(SHOT_SRC)
+$(B)/plugins/shot/%.o: OBJ_CFLAGS = -Iplugins/shot
+plugins/shot.so: $(call obj,$(SHOT_SRC))
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^
 
 # archives for ctui-files: libarchive, and what it pulls in (libcrypto,
 # libxml2, ICU), only once an archive is opened
 ARCH_SRC = $(wildcard plugins/archive/*.c)
 ARCH_HDR = $(wildcard plugins/archive/*.h)
 
-plugins/archive.so: $(ARCH_SRC) $(ARCH_HDR) $(WM_HDR) $(CTUI_HDR)
-	$(CC) $(CFLAGS) -Iplugins/archive -fPIC -shared -Wl,-Bsymbolic -o $@ \
-		$(ARCH_SRC) -larchive
+$(B)/plugins/archive/%.o: OBJ_CFLAGS = -Iplugins/archive
+plugins/archive.so: $(call obj,$(ARCH_SRC))
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ -larchive
 
 # the vms bar widget: libvirt, only in a zone that shows it
 VMSW_SRC = $(wildcard plugins/vms/*.c)
 VMSW_HDR = $(wildcard plugins/vms/*.h)
 
-plugins/vms.so: $(VMSW_SRC) $(VMSW_HDR) $(WM_HDR) $(CTUI_HDR)
-	$(CC) $(CFLAGS) $(VMS_CFLAGS) -Iplugins/vms -fPIC -shared -Wl,-Bsymbolic \
-		-o $@ $(VMSW_SRC) $(VMS_LIBS)
+$(B)/plugins/vms/%.o: OBJ_CFLAGS = $(VMS_CFLAGS) -Iplugins/vms
+plugins/vms.so: $(call obj,$(VMSW_SRC))
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(VMS_LIBS)
 
 RIVER_SRC = $(wildcard plugins/river/*.c)
 RIVER_HDR = $(wildcard plugins/river/*.h)
@@ -210,10 +242,9 @@ RIVER_HDR = $(wildcard plugins/river/*.h)
 RIVER_SHARED = plugins/lock/raster.c gen/fractional-scale-v1-protocol.c \
 	gen/viewporter-protocol.c
 
-plugins/river.so: $(RIVER_SRC) $(RIVER_HDR) $(WM_HDR) $(CTUI_HDR) $(GEN) \
-		plugins/lock/raster.h $(RIVER_SHARED)
-	$(CC) $(CFLAGS) $(RIVER_CFLAGS) -fPIC -shared -Wl,-Bsymbolic -o $@ \
-		$(RIVER_SRC) $(RIVER_SHARED) $(RIVER_GEN_C) $(RIVER_LIBS) -lwayland-client -lm
+$(B)/plugins/river/%.o: OBJ_CFLAGS = $(RIVER_CFLAGS)
+plugins/river.so: $(call obj,$(RIVER_SRC) $(RIVER_SHARED) $(RIVER_GEN_C))
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(RIVER_LIBS) -lwayland-client -lm
 
 # tests/*.c against every source but main.c and the plugins' vtables (the
 # plugins' code linked in directly), with ctui's test driver
@@ -229,16 +260,15 @@ LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
 	$(filter-out plugins/shot/plugin.c,$(SHOT_SRC)) \
 	$(filter-out plugins/archive/plugin.c,$(ARCH_SRC)) \
 	$(filter-out plugins/vms/plugin.c,$(VMSW_SRC))
+# c-µdsp's objects are udsp/'s
+LIB_OBJ = $(call obj,$(filter-out $(UDSP_SRC),$(LIB_SRC))) $(UDSP_OBJ)
 
-test-%: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(LOCK_SRC) $(LOCK_HDR) \
-		$(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(RIVER_SRC) $(RIVER_HDR) \
-		$(WIZ_SRC) $(WIZ_HDR) $(HIDPP_SRC) $(HIDPP_HDR) $(SHOT_SRC) $(SHOT_HDR) $(ARCH_SRC) $(ARCH_HDR) \
-		$(VMSW_SRC) $(VMSW_HDR) \
-		$(GEN) tests/%.c $(wildcard apps/*/*.c apps/*/*.h)
-	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) -Iplugins/wiz -Iplugins/hidpp -Iplugins/shot \
-		-Iplugins/archive -Iplugins/vms -Iapps \
-		$(VMS_CFLAGS) -I$(CTUI_DIR)/tools -o $@ $(CTUI_SRC) $(LIB_SRC) tests/$*.c \
-		$(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS) -larchive
+$(B)/tests/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
+	-Iplugins/wiz -Iplugins/hidpp -Iplugins/shot -Iplugins/archive \
+	-Iplugins/vms -Iapps $(VMS_CFLAGS) -I$(CTUI_DIR)/tools
+test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
+	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) \
+		$(VMS_LIBS) -larchive
 
 # the loader and the zones against the real plugins
 test-plugin_test test-zone_test: plugins/lock.so plugins/viz.so plugins/river.so \
@@ -249,9 +279,11 @@ test: $(TEST_BIN)
 
 clean:
 	rm -f ctui-wm plugins/*.so $(TEST_BIN) $(APP_BINS)
-	rm -rf gen
+	rm -rf gen build
 
 .PHONY: all clean test
+
+-include $(shell find $(B) -name '*.d' 2>/dev/null)
 
 PREFIX ?= $(HOME)/.local
 UNIT_DIR ?= $(HOME)/.config/systemd/user

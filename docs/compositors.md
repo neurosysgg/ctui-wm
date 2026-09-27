@@ -195,7 +195,7 @@ without libsystemd), build it against [basu](https://git.sr.ht/~emersion/basu),
 sd-bus on its own, as sway and mako do:
 
 ```sh
-make clean && make BUS=basu    # finds basu through pkg-config
+make BUS=basu                  # finds basu through pkg-config
 ```
 
 What changes: the login session (for `"idle"`'s lock-session and the
