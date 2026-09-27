@@ -1914,6 +1914,24 @@ Estimate: a session each.
 
 ## Session log
 
+Session 76 (2026-09-27): triage, ctui-mail planned in outline.
+- Housekeeping: session 75's notes committed (password manager recon,
+  ctui-console plan); the three session-73 agent worktrees removed
+  (their `main.c` splits landed in a905b80); the user's running notes
+  filed into PLAN.md (the ctui-files chooser's Enter in save mode), their
+  streaming-mode write-up moved to notes/streaming-mode.md (Deferred).
+- ctui-mail added to the pile after the ctui-git follow-ups: credentials
+  from Thunderbird's profile via NSS (shared with the password manager),
+  a poller + tray item first, then a read-only reader, then sending.
+  Recon: a few IMAP accounts (OAuth2 and passwords).
+- Network: our own small client (connect + TLS, IMAP/SMTP, minimal
+  HTTP/1.1) instead of libcurl, whose `ldd` lists 25 libraries; TLS
+  stays a library (mbedtls 4.2 favoured over OpenSSL), decided when
+  ctui-mail is planned.
+- Triage order agreed: the chooser Enter bug + ctui's early `ctui_log()`
+  crash, then `base/spawn`, then the ctui-audio plan, the ctui-git
+  follow-ups, ctui-mail together with the password manager's NSS reader.
+
 Session 74 (2026-09-27): focus between windows and the terminal, kitties
 in the window list, Alt+Tab to the terminal.
 - **The problem**: the window list kept the last GUI window lit while
