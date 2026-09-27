@@ -254,7 +254,8 @@ the keys):
 
 | Key | Does |
 |---|---|
-| Enter | a file: pick it (open), or take its name (save); a folder: go in |
+| Enter | open: a file picks it, a folder goes in; save: saves (on a file under its name, asking before replacing it; on a folder into the one shown) |
+| →, `l` | a folder: go in (the way in while saving) |
 | ctrl+s, F10 | accept: the selection (open), the marked files (open several), this folder (choosing a folder), the name typed (save) |
 | Space | mark (when the app takes several files) |
 | `f` | the next of the app's filters ("Images", ..., "All files"); the header shows which |

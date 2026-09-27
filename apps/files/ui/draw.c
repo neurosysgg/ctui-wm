@@ -335,8 +335,8 @@ static void chooser_footer(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const char *hint =
       g_status[0] ? g_status
       : g_choose == CTUI_WM_FILES_CHOOSE_SAVE
-          ? "enter save \xc2\xb7 tab list \xc2\xb7 n folder \xc2\xb7 "
-            "esc cancel"
+          ? "enter save \xc2\xb7 \xe2\x86\x92 into \xc2\xb7 tab list \xc2\xb7 "
+            "n folder \xc2\xb7 esc cancel"
       : ctui_wm_files_ui_choosing_dir()
           ? "enter into \xc2\xb7 ctrl+s this folder \xc2\xb7 n folder "
             "\xc2\xb7 esc cancel"

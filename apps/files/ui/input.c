@@ -100,6 +100,15 @@ static int table_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
       return 1;
     }
     CTUI_WM_FILE *f = ctui_wm_files_ui_selected();
+    if (g_choose == CTUI_WM_FILES_CHOOSE_SAVE && kp->type == CTUI_KEY_ENTER) {
+      /* Enter saves, as the footer says: on a file under its name, on a
+       * folder into the one shown (Right goes into it) */
+      if (f && !f->is_dir) {
+        ctui_entry_set(&g_save_entry, f->name);
+      }
+      ctui_wm_files_ui_choose_accept();
+      return 1;
+    }
     if (f && !f->is_dir &&
         (kp->type == CTUI_KEY_ENTER || kp->type == CTUI_KEY_RIGHT ||
          ch == 'l')) {
