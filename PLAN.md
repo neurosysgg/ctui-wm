@@ -1830,8 +1830,36 @@ ptrace_scope is 1, so `heaptrack -p` on the supervisor's kitty needs
 either the user (`sudo sysctl kernel.yama.ptrace_scope=0` for the run)
 or the kitty started under heaptrack (a debug hook in host_spawn, e.g. an
 env var prefixing the host kitty's argv, or a scratch supervisor in a
-headless sway with the same zones and a day of load). Then HOST.md
-stage 5, a ctui greeter, ctui-sh.
+headless sway with the same zones and a day of load). Then the pile
+below, in the user's order (session 66): mouse plugin, ctui-git,
+ctui-audio. Deferred (session 66): the rest of HOST.md stage 5, a ctui
+greeter (tuigreet is fine for now); ctui-sh gets split out of ctui-wm
+eventually.
+
+**The pile** (the user's new items, session 66; in this order, after heaptrack):
+- **Mouse settings (Logitech PRO X Superlight 2)**: "sonaar" = most
+  likely Solaar (Python/GTK, GPL-2; not installed). Linking it isn't
+  a fit (a Python process per zone); speak HID++ 2.0 ourselves, with
+  Solaar's `logitech_receiver/` as the reference: the mouse is
+  `hidraw10` ("Logitech PRO X 2", uaccess ACL, so no root/udev rule),
+  receiver on hidraw7-9. Features: root 0x0000 / feature set 0x0001
+  to find indices, DPI 0x2201 (or 0x2202 extended), report rate 0x8060
+  / 0x8061 (extended: 2k/4k/8k), onboard profiles 0x8100 (host vs
+  onboard mode: settings only stick in host mode or written to a
+  profile), battery 0x1004. Shape: `plugins/hidpp.so` (a widget slot:
+  battery + DPI stage in the bar, a popup with DPI/rate/lift-off) and
+  maybe a ctui-settings "Mouse" page on the same plugin. Tests: a fake
+  hidraw pair (socketpair) replaying recorded replies.
+- **ctui-git**: a local-only git browser/viewer, an app like ctui-vms
+  (`apps/git/`): repos list (scan dirs from config), log graph, commit
+  view (diff with syntax-ish colour), status/stage/unstage, branches.
+  libgit2 1.9.7 installed (or `git` subprocess with porcelain formats:
+  no new dep, simpler to trust; decide at planning).
+- **ctui-audio (v2)**: a minimal Audacity-like recorder/editor: record
+  from PipeWire (viz plugin's capture code), waveform + spectrogram via
+  c-µdsp's FFT, select/cut/copy/paste/gain/fade, undo, save WAV/FLAC
+  (libsndfile 1.2.2 installed), open through the files chooser. Pixel
+  waveform through kitty graphics like the weather graph/viz.
 
 **Waiting on the user** (their call, no hurry):
 - Session 64: `make install` + reload for all of it (the `__atexit__`
@@ -1854,11 +1882,12 @@ stage 5, a ctui greeter, ctui-sh.
   a repo release carries PR #56; a release without it replaces the fork
   on `-Syu` and brings the leak back (then `__NV_DISABLE_EXPLICIT_SYNC=1`
   session-wide again, or rebuild the fork on top).
-- HOST.md stage 5 (each its own decision): bare metal with the GPU on
+- HOST.md stage 5 (deferred, session 66; each its own decision): bare metal with the GPU on
   vfio-pci, the kiosk tier, a `vms` widget; the widget kitty trim
   (~113 MB on llvmpipe; settings can't, session 52) means widget zones
   without a kitty of their own.
-- Later: a ctui greeter over greetd's IPC.
+- Later: a ctui greeter over greetd's IPC (deferred: tuigreet is fine,
+  session 66).
 - Outside this repo: `../ctui-sh`'s missing `-lm` and `char` typing
   (see "Still open / parked"); ctui-mus's header fix + ctui bump sit
   uncommitted in ~/Projects/ctui-mus (session 64).
