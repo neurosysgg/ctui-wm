@@ -122,7 +122,8 @@ static int group_label(const ITEM *it, char *out, size_t cap) {
 
 static int panes_label(const CTUI_WM_MUX_TAB *t, int index, char *out,
                        size_t cap) {
-  const char *name = ctui_wm_mux_layout_label(t->panes_layout);
+  char name[CTUI_WM_TABSTRIP_TITLE_COLS * 4 + 1];
+  short_title(ctui_wm_mux_panes_label(t), name, sizeof name);
   if (t->panes_folded) {
     snprintf(out, cap, " \xe2\x96\xb8 %d %s (%d) ", index + 1, name,
              t->panes); /* ▸ */
@@ -499,9 +500,10 @@ int ctui_wm_tabstrip_refresh(CTUI_WIDGET *self) {
     }
   }
   ts->had_windows = 1;
-  if (tab->panes < 2 && (tab->panes_layout[0] || tab->panes_folded)) {
+  if (tab->panes < 2 &&
+      (tab->panes_layout[0] || tab->panes_name[0] || tab->panes_folded)) {
     /* back to one pane: a later split starts with a plain header */
-    ctui_wm_mux_set_panes(&ts->kitty, tab, "", 0);
+    ctui_wm_mux_set_panes(&ts->kitty, tab, "", 0, "");
   }
   fit_height(ts);
   repair_tabs(ts);
@@ -631,7 +633,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       /* a split tab's header: to the tab, and on it, fold/unfold */
       if (!is_active) {
         ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, id);
-      } else if (ctui_wm_mux_set_panes(&ts->kitty, active, NULL, -1) == 0) {
+      } else if (ctui_wm_mux_set_panes(&ts->kitty, active, NULL, -1, NULL) == 0) {
         /* an older kitty watcher doesn't nudge us for the var */
         return ctui_wm_tabstrip_refresh(self);
       }

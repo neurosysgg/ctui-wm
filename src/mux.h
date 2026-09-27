@@ -27,8 +27,9 @@
 
 /* A tab split into panes shows in the strip like a group of its own: a
  * header, then one entry per pane. Its strip window carries the header's
- * state in this user var: "FOLDED,LAYOUT" (LAYOUT one of
- * ctui_wm_mux_layouts, set by an arrange; empty for a tab split by hand) */
+ * state in this user var: "FOLDED,LAYOUT,NAME" (LAYOUT one of
+ * ctui_wm_mux_layouts, set by an arrange, empty for a tab split by hand;
+ * NAME the user's, shown instead of the layout's, may hold commas) */
 #define CTUI_WM_PANES_VAR "ctui_wm_panes"
 
 /* "X,Y" (logical px in the zone) set on a terminal zone's active window by
@@ -65,6 +66,7 @@ typedef struct {
   int panes;         /* real (non-strip) windows */
   int panes_folded;  /* CTUI_WM_PANES_VAR's */
   char *panes_layout; /* CTUI_WM_PANES_VAR's, "" if none */
+  char *panes_name;   /* CTUI_WM_PANES_VAR's, "" if none */
 } CTUI_WM_MUX_TAB;
 
 /* owns everything it points to. Deliberately not the parsed `ls` itself:
@@ -194,10 +196,12 @@ extern const char *const ctui_wm_mux_layouts[];
  * or an unknown one */
 const char *ctui_wm_mux_layout_label(const char *name);
 
-/* tab's panes header: layout (NULL = keep the tab's), folded 0/1 (-1 =
- * toggle, else keep with layout set), written to its strip. 0/-1 */
+/* tab's panes header: layout and name (NULL = keep the tab's), folded 0/1
+ * (-1 = toggle), written to its strip. 0/-1 */
 int ctui_wm_mux_set_panes(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
-                          const char *layout, int folded);
+                          const char *layout, int folded, const char *name);
+/* what the header shows: the name, else the layout's label */
+const char *ctui_wm_mux_panes_label(const CTUI_WM_MUX_TAB *tab);
 
 /* one cell of an arrangement: split off cell `parent` (an earlier one),
  * side by side (horizontal) or below it */

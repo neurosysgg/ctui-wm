@@ -207,7 +207,12 @@ static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs) {
             "");
         t->panes_folded = panes[0] == '1';
         const char *comma = strchr(panes, ',');
-        t->panes_layout = dup(comma ? comma + 1 : "");
+        const char *name = comma ? strchr(comma + 1, ',') : NULL;
+        t->panes_layout =
+            comma ? name ? unescape(comma + 1, (size_t)(name - comma - 1))
+                         : dup(comma + 1)
+                  : dup("");
+        t->panes_name = dup(name ? name + 1 : "");
         t->depth = ctui_wm_mux_groups_parse(
             ctui_wm_json_str(
                 ctui_wm_json_get(ctui_wm_json_get(win, "user_vars"),
@@ -222,6 +227,7 @@ static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs) {
     }
     if (!t->panes_layout) {
       t->panes_layout = dup("");
+      t->panes_name = dup("");
     }
     t->last = last_real_window(t, tab, active);
     CTUI_WM_MUX_WINDOW *last = find_window(t, t->last);
@@ -256,6 +262,7 @@ void ctui_wm_mux_free(CTUI_WM_MUX *mux) {
     free(mux->tabs[i].windows);
     free(mux->tabs[i].title);
     free(mux->tabs[i].panes_layout);
+    free(mux->tabs[i].panes_name);
     ctui_wm_mux_groups_free(mux->tabs[i].groups, mux->tabs[i].depth);
   }
   free(mux->tabs);
@@ -437,8 +444,14 @@ int ctui_wm_mux_layout(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
   return -1;
 }
 
+const char *ctui_wm_mux_panes_label(const CTUI_WM_MUX_TAB *tab) {
+  return tab->panes_name && *tab->panes_name
+             ? tab->panes_name
+             : ctui_wm_mux_layout_label(tab->panes_layout);
+}
+
 int ctui_wm_mux_set_panes(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
-                          const char *layout, int folded) {
+                          const char *layout, int folded, const char *name) {
   if (!tab || !tab->strip) {
     return -1;
   }
@@ -446,8 +459,9 @@ int ctui_wm_mux_set_panes(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
     folded = !tab->panes_folded;
   }
   CTUI_WM_BUF var = {0};
-  ctui_wm_buf_printf(&var, "%s=%d,%s", CTUI_WM_PANES_VAR, folded,
-                     layout ? layout : tab->panes_layout);
+  ctui_wm_buf_printf(&var, "%s=%d,%s,%s", CTUI_WM_PANES_VAR, folded,
+                     layout ? layout : tab->panes_layout,
+                     name ? name : tab->panes_name);
   int rc = ctui_wm_kitty_set_var(k, tab->strip, var.s);
   free(var.s);
   return rc;
@@ -609,7 +623,7 @@ int ctui_wm_mux_arrange(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
 
   /* the strip shows the tab as its panes under the layout's name; set
    * first, so the tab changes below have its strip draw it */
-  ctui_wm_mux_set_panes(k, tab, name, tab->panes_folded);
+  ctui_wm_mux_set_panes(k, tab, name, tab->panes_folded, NULL);
 
   /* everything but the anchor out of the way: the tab is the strip over
    * the anchor now, whatever the splits were */

@@ -70,7 +70,10 @@ A tab split into panes shows like a group of its own: a header with the
 tab's number and its layout's name (**Arrange as** sets it: `Halves`,
 `Stack`, `Two thirds`, `Quarters`; a tab split by hand is `Split`), one
 entry per pane (its title), then a `┊`. The pane with the focus is the
-highlighted one. The header folds the tab down to itself, like a group:
+highlighted one. **Rename...** in the tab menu (a right click on the
+header or a pane) gives the header a name of your own instead of the
+layout's; it lasts until the tab is back to one pane. The header folds
+the tab down to itself, like a group:
 
 ```
  ▾ 1 Halves  zsh  btop ┊ 2 nvim  +
@@ -133,6 +136,8 @@ strip:
   layout has more cells than the tab has windows, the empty ones get new
   shells in the focused window's directory; windows beyond its cells
   stack up in the last one. The same as `ctui-wm ctl arrange NAME`.
+- **Rename...** (a tab split into panes only): the name its header
+  shows.
 - **New tab**, **Close tab**: as the `+` and a middle click.
 - **Group with the tab on the left**, **Leave GROUP**: see
   [tab groups](#tab-groups).

@@ -158,6 +158,7 @@ typedef struct {
   struct {
     char zone[160];
     int group;
+    int tab; /* or: this tab's panes header (group 0) */
     unsigned prompt;
   } group_rename;
   long menu_not_before; /* like popup_not_before, for the menu popup */

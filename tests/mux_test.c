@@ -62,6 +62,21 @@ static void test_panes(CTUI_WM_MUX *mux) {
   CTUI_TEST_ASSERT(m2.tab_count == 1 && m2.tabs[0].panes_folded &&
                        strcmp(m2.tabs[0].panes_layout, "quad") == 0,
                    "the panes var: folded and the layout");
+  CTUI_TEST_ASSERT(!m2.tabs[0].panes_name[0] &&
+                       strcmp(ctui_wm_mux_panes_label(&m2.tabs[0]),
+                              "Quarters") == 0,
+                   "no name: the layout's label");
+  ctui_wm_mux_free(&m2);
+  vars = ctui_wm_json_parse(
+      "[{\"tabs\": [{\"id\": 1, \"windows\": [{\"id\": 1, \"user_vars\":"
+      " {\"ctui_wm\": \"strip\", \"ctui_wm_panes\": \"0,halves,logs, live\"}}"
+      "]}]}]",
+      err, sizeof err);
+  ctui_wm_mux_from_ls(&m2, vars);
+  CTUI_TEST_ASSERT(strcmp(m2.tabs[0].panes_layout, "halves") == 0 &&
+                       strcmp(ctui_wm_mux_panes_label(&m2.tabs[0]),
+                              "logs, live") == 0,
+                   "a name (commas and all) shows instead of the layout");
   ctui_wm_mux_free(&m2);
   CTUI_TEST_ASSERT(strcmp(ctui_wm_mux_layout_label("55/27.5"),
                           "Two thirds") == 0 &&
