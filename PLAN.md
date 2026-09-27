@@ -1810,62 +1810,29 @@ lifecycle and stats, more for snapshots and the form.
 
 ## Handoff: next session
 
-State as of 2026-09-26, session 62: **phases 0-10 are done** (11 is a study, stages 0-4; 12 is planned); ctui-wm is
-the user's desktop, as river's window manager, logged into through
-greetd + tuigreet. What's left is polish, listed under "Open" below;
-session 45 swept the open points (see "Session 45: open-points sweep").
+State as of 2026-09-27, session 64: **phases 0-10 and 12 are done**
+(11 is a study, stages 0-4); ctui-wm is the user's desktop, as river's
+window manager, logged into through greetd + tuigreet, with the built-in
+apps `ctui-files`, `ctui-settings` and `ctui-vms` (phase 12, see "Phase
+12: a full desktop in TUI"; the user installed and tried it all, session
+64). Session history below has the details per session.
 
-**Next: phase 12** (planned session 54): step 1, polish, then the
-built-in apps; see "Phase 12: a full desktop in TUI". Session 55 did
-step 1's first two items (keyboard/pointer config, the window menu on
-any window; installed and confirmed by the user), session 56 the X11
-frames item, session 57 the first-seat question and terminal zones
-(Arrange as..., strip self-repair) and the user's tab groups: **step 1
-is done**. Session 58 did **step 2** (the ctui app widgets + gallery,
-`src/app/` shell, the `"app"` hub command, two kitty launch fixes).
-Sessions 58-59 did **step 3a**, `ctui-files` browsing (apps/files/,
-docs/files.md), and **step 3b**, file operations (marks, the Wayland
-clipboard as nautilus/dolphin speak it, new folder, rename, trash,
-delete, copy/move in a child with progress and conflicts), and step 3c's
-citizen parts (`ctui-files FILE` selects it, `inode/directory`, the
-supervisor's FileManager1, our own file chooser portal backend), then
-image previews + thumbnails and the trash view: **step 3 is done**.
-Session 60 did **step 5a**, `ctui-vms`' first slice (apps/vms/,
-docs/vms.md), ahead of step 4 at the user's call; session 61 **5b**
-(snapshots, edit XML) and **5c** (new-VM form, networks/pools): **step 5
-is done**. Session 62 did **step 4a** (`ctui-settings`: the in-place
-config editor, the app, input + idle pages; see "Session 62" below),
-session 63 **steps 4b-4e** (the ctui-wm pages, displays,
-sound/network/bluetooth, system, appearance; see "Session 63"): **step
-4 is done**, and **step 6** (the study with the apps open,
-docs/resources.md "With the apps open"): **phase 12 is done**. Next:
-the user tries it all (install + reload), then leftovers; small leftovers whenever (tab group rename/move, the
-widget-kitty trim, a headless check of open/edit through the hub,
-ctui-files: archives as folders, drag and drop, other drives' trashes). Group renaming/moving (step 1 leftovers)
-whenever the user wants them.
+**Next** (the user's order, session 64): the active polish items first
+(the trims: kitty's `__atexit__` helpers, Xwayland, the widget kitty;
+then the rest of "Open" below that needs work rather than waiting), then
+phase 12's leftovers: tab group rename/move; ctui-files: archives as
+folders, drag and drop, other drives' trashes; ctui-vms: the `vms` bar
+widget, volumes, making/editing networks and pools; ctui-settings: new
+zones/screens and a widget's own settings; a headless check of
+open/edit through the hub.
 
-**Waiting on the user**:
-- ~~push ctui~~ done (origin/main at b93032d, session 59).
-- ~~push ctui 1eff527~~ done (session 59).
-- Session 59, 3c: try the switch-over (docs/files.md "As your file
-  manager" / "As the file chooser"): `make install`, config `"files":
-  {"manager": true, "chooser": true}` + reload, `xdg-mime default
-  ctui-files.desktop inode/directory`, `FileChooser=ctui-wm` in
-  `~/.config/xdg-desktop-portal/river-portals.conf` (and portals.conf) +
-  `systemctl --user restart xdg-desktop-portal`; then commit.
-- `make install` + reload for session 58's `$` and back-to-back-tab
-  fixes (the terminal zone's strips pick them up as new strips start);
-  it also installs `ctui-files` + its launcher entry now (session 59).
-- ~~pam-greetd install~~ done (session 46: installed, relogin, `gh auth
-  status` good: the wallet opens under greetd).
-- ~~`make install` + reload~~ done in session 46 (installed and
-  reloaded live, `"graph": "pixels"` in their weather widget).
-- ~~Try the sweep, Zen's frame and session 46 part 2~~ confirmed
-  live in session 47.
-- Later, the user's call: the tested-by comment on NVIDIA's egl-wayland2
-  PR #56 (session 53's draft; add that the packaged fork was verified
-  too, session 54). `minimal-hypervisor-vm.md` (the study's brief,
-  untracked) is theirs to delete.
+**Waiting on the user** (their call, no hurry):
+- The tested-by comment on NVIDIA's egl-wayland2 PR #56 (session 53's
+  draft; add that the packaged fork was verified too, session 54).
+- `minimal-hypervisor-vm.md` (the study's brief, untracked) is theirs
+  to delete.
+- The WiZ bulbs' addresses for `"lights"`, Zen/Thunderbird `"actions"`
+  if wanted.
 
 **Open** (polish; none blocking):
 - Weather: the pixel graph's rain bars haven't been seen live yet (the
@@ -1881,8 +1848,7 @@ whenever the user wants them.
   (~113 MB on llvmpipe; settings can't, session 52) means widget zones
   without a kitty of their own.
 - Volume limits the user accepted (see "Still open / parked").
-- The user's: the WiZ bulbs' addresses for `"lights"`, Zen/Thunderbird
-  `"actions"` if wanted. Later: a ctui greeter over greetd's IPC.
+- Later: a ctui greeter over greetd's IPC.
 - Outside this repo: ctui-mus's non-ASCII `header_title` (its own
   `src/gui/widgets/header.c`, when it bumps ctui), `../ctui-sh`'s
   missing `-lm` and `char` typing (see "Still open / parked").
