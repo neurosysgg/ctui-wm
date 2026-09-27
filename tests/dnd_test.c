@@ -59,11 +59,16 @@ static void dropped(char **paths, int n, const char *dir, void *ud) {
   snprintf(g_got_dir, sizeof g_got_dir, "%s", dir);
 }
 
+/* base64 as we send it: no '=' padding (kitty takes it only at the very
+ * end, and our last chunk is an empty one) */
 static char *b64(const char *s) {
   size_t n = strlen(s);
   char *out = malloc(ctui_util_base64_len(n) + 1);
-  ctui_util_base64_encode((const unsigned char *)s, n, out,
-                          ctui_util_base64_len(n) + 1);
+  size_t len = ctui_util_base64_encode((const unsigned char *)s, n, out,
+                                       ctui_util_base64_len(n) + 1);
+  while (len && out[len - 1] == '=') {
+    out[--len] = '\0';
+  }
   return out;
 }
 
@@ -151,6 +156,8 @@ int main(void) {
   int has_uri = sent(want);
   snprintf(want, sizeof want, "\x1b]72;t=p:x=1:m=1;%s\x1b\\", text);
   int has_text = sent(want);
+  CTUI_TEST_ASSERT(!strstr(g_out.s, "=\x1b\\"),
+                   "no chunk ends in base64 padding");
   CTUI_TEST_ASSERT(sent("\x1b]72;t=o:o=1;text/uri-list text/plain\x1b\\") &&
                        has_uri && sent("t=p:x=0:m=0") && has_text &&
                        sent("t=p:x=-1:y=0:X=1:Y=1:o=1024:m=1;") &&

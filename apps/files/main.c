@@ -254,6 +254,20 @@ static void preview_update(void) {
   }
   snprintf(g_pv_name, sizeof g_pv_name, "%s", f->name);
   snprintf(g_pv_path, sizeof g_pv_path, "%s", path);
+  if (in_archive() && f->is_dir) {
+    /* nothing on disk to read: counted from the archive's listing */
+    char member[PATH_MAX];
+    arc_member(f->name, member, sizeof member);
+    CTUI_WM_FILES_DIR in = {.hidden = 1};
+    int n = ctui_wm_files_arc_dir(&in, g_arc.file, g_arc.e, g_arc.n, member) == 0
+                ? in.all_count
+                : 0;
+    ctui_wm_files_free(&in);
+    snprintf(g_pv.type, sizeof g_pv.type, "inode/directory");
+    snprintf(g_pv.info, sizeof g_pv.info, "folder, %d item%s", n,
+             n == 1 ? "" : "s");
+    return;
+  }
   ctui_wm_files_preview(&g_pv, path, f, time(NULL));
   char from[PATH_MAX];
   time_t deleted;
@@ -2148,6 +2162,11 @@ static int in(const CTUI_WIDGET *w, const CTUI_MOUSE_EVENT_DATA *m) {
   return w->w > 0 && ctui_widget_contains(w, m->row, m->col);
 }
 
+/* a press on the selected row: it opens on the release, on that row, so
+ * the press can start a drag instead (the terminal's drag and drop, which
+ * then keeps the release); -1 = none */
+static int g_open_row = -1;
+
 static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
@@ -2179,6 +2198,18 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return 1;
   }
+  if (m->action == CTUI_MOUSE_RELEASE && m->button == 0) {
+    int row = g_table.scroll + m->row - g_table_w_.y - g_table.header;
+    int open = g_open_row >= 0 && in(&g_table_w_, m) && row == g_open_row;
+    g_open_row = -1;
+    if (open) {
+      open_selected();
+    }
+    return open;
+  }
+  if (press) {
+    g_open_row = -1;
+  }
   if (in(&g_table_w_, m)) {
     if (press && g_focus != FOCUS_FILTER) {
       g_focus = FOCUS_TABLE;
@@ -2191,7 +2222,7 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       g_dir.desc = g_table.sort_desc;
       review();
     } else if (what == CTUI_TABLE_ACTIVATE) {
-      open_selected();
+      g_open_row = g_table.selected; /* on the release */
     } else if (what == CTUI_TABLE_MOVED || what == CTUI_TABLE_MENU) {
       preview_update();
     } else if (what == CTUI_TABLE_MARK) {
@@ -2256,6 +2287,7 @@ static int dnd_target(int x, int y, char *out, size_t cap, void *ud) {
 static int dnd_source(int x, int y, char ***paths, void *ud) {
   (void)ud;
   CTUI_WM_FILE *f = g_choose || g_dlg.open ? NULL : entry_at(x, y);
+  g_open_row = -1; /* a drag, not a click */
   if (!f) {
     return 0;
   }
@@ -2412,7 +2444,11 @@ int main(int argc, char **argv) {
 
   /* a framed popup's stroke is a kitty image: ask for kitty's tier */
   CTUI_GFX_MODE gfx = g_sh.frame ? CTUI_GFX_KITTY : CTUI_GFX_ANSI16;
-  if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
+  /* CTUI_FILES_DEBUG=1: info too (drag and drop's codes, ...) */
+  const char *debug = getenv("CTUI_FILES_DEBUG");
+  if (ctui_init(debug && *debug && strcmp(debug, "0") ? E_INF | E_WRN | E_ERR
+                                                      : E_WRN | E_ERR,
+                &gfx) != 0) {
     fprintf(stderr, "ctui-files: can't set up the terminal\n");
     return 1;
   }

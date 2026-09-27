@@ -131,7 +131,11 @@ protocol:
 
 Drops always copy (the job is the same as a paste's, with its progress
 and conflict questions); moving is cut and paste. In other terminals
-there is no drag and drop.
+there is no drag and drop. A click on the selected row opens it when the
+button comes up, so pressing on it and dragging starts a drag instead.
+`CTUI_FILES_DEBUG=1 ctui-files` logs what goes back and forth with kitty
+(to `~/.local/state/ctui-wm/apps/files.log`), for when a drag doesn't
+start.
 
 ## Opening files
 

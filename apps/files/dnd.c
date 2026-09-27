@@ -19,6 +19,9 @@
 static const char URI_LIST[] = "text/uri-list";
 
 static void put(CTUI_WM_FILES_DND *d, const char *s, size_t n) {
+  /* what goes out, without its ESC ] 72 ; and ESC \ (info level) */
+  ctui_logf(E_INF, "[CTUI_WM:FILES] - dnd out: %.*s\n",
+            n > 7 && n - 7 < 160 ? (int)(n - 7) : 160, s + (n > 5 ? 5 : 0));
   if (d->write) {
     d->write(s, n, d->ud);
   } else if (write(STDOUT_FILENO, s, n) < 0) {
@@ -53,8 +56,14 @@ static void send_data(CTUI_WM_FILES_DND *d, const char *head, const char *data,
   char b64[DND_CHUNK + 4];
   for (size_t at = 0; at < len; at += DND_CHUNK / 4 * 3) {
     size_t n = len - at < DND_CHUNK / 4 * 3 ? len - at : DND_CHUNK / 4 * 3;
-    ctui_util_base64_encode((const unsigned char *)data + at, n, b64,
-                            sizeof b64);
+    size_t len = ctui_util_base64_encode((const unsigned char *)data + at, n,
+                                         b64, sizeof b64);
+    /* no '=' padding: the empty m=0 chunk comes last, and kitty only takes
+     * padding at the very end (it's optional; chunks split on whole
+     * 3-byte groups, so nothing else needs it) */
+    while (len && b64[len - 1] == '=') {
+      b64[--len] = '\0';
+    }
     send(d, b64, "%s:m=1", head);
   }
   send(d, NULL, "%s:m=0", head);
@@ -306,6 +315,8 @@ static void drag_event(CTUI_WM_FILES_DND *d, long t, const char *meta,
 }
 
 int ctui_wm_files_dnd_osc(CTUI_WM_FILES_DND *d, const char *body) {
+  ctui_logf(E_INF, "[CTUI_WM:FILES] - dnd in: %.160s%s\n", body,
+            d->on ? "" : " (off)");
   if (!d->on) {
     return 0;
   }

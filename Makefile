@@ -293,6 +293,12 @@ install-pam:
 tools/wlclip_tool: tools/wlclip_tool.c $(GEN)
 	$(CC) $(CFLAGS) -o $@ $< gen/ext-data-control-v1-protocol.c -lwayland-client
 
+# a pointer drag (or click) in a headless/nested compositor (tools/vptr.c)
+tools/vptr: tools/vptr.c gen/wlr-virtual-pointer-unstable-v1-client-protocol.h \
+		gen/wlr-virtual-pointer-unstable-v1-protocol.c
+	$(CC) $(CFLAGS) -o $@ $< gen/wlr-virtual-pointer-unstable-v1-protocol.c \
+		-lwayland-client
+
 # a screenshot of a headless/nested compositor (tools/wlshot.c;
 # ext-foreign-toplevel-list only for the capture source's types)
 SHOT_XML = $(WL_PROTOCOLS)/staging/ext-image-capture-source/ext-image-capture-source-v1.xml \

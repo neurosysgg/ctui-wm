@@ -96,6 +96,13 @@ make clean && make BUS=basu            # sd-bus from basu, no libsystemd (PLAN.m
   whatever still names its bus afterwards. If a bare one slipped through:
   find leftovers by a `/tmp/dbus-*` bus address in their environ whose
   socket is gone (`ss -xl`), and kill only those.
+- Pointer input headless (drag and drop, a click at a spot): `make
+  tools/vptr`, then `vptr W H x1 y1 x2 y2` drags through the
+  compositor's virtual pointer (sway, river). For the user's setup nest
+  river in the headless sway (`WLR_BACKENDS=wayland river -c "ctui-wm -c
+  nest.json"`, a `"WL-1"` screen, its own short runtime dir). Never
+  `send-text` a command into a terminal without checking its foreground
+  process first: a TUI there takes it as keys.
 - Headless: a headless sway (`WLR_BACKENDS=headless`, the GPU renderer;
   `--unsupported-gpu` on nvidia) draws kitty panels fine; give it a
   scratch `XDG_RUNTIME_DIR`. `tools/memprobe.py bench --headless` does
