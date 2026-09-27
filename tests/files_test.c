@@ -5,6 +5,7 @@
 
 #include "files/arcview.h"
 #include "files/dir.h"
+#include "files/goto.h"
 #include "files/ops.h"
 #include "files/places.h"
 #include "files/preview.h"
@@ -365,6 +366,28 @@ int main(void) {
                        !ctui_wm_files_arc_name("zip") &&
                        !ctui_wm_files_arc_name("a.txt"),
                    "archives by name, a plain .gz isn't one");
+
+  /* "Go to": the box's text as zsh's line and back, and resolved */
+  char gl[512], gt[512], gp[PATH_MAX];
+  ctui_wm_files_goto_line("My Docs/x", "/home/me", gl, sizeof gl);
+  CTUI_TEST_ASSERT(!strcmp(gl, "cd /home/me/My\\ Docs/x"),
+                   "relative: made absolute, quoted for zsh (%s)", gl);
+  ctui_wm_files_goto_line("~/a b", "/x", gl, sizeof gl);
+  CTUI_TEST_ASSERT(!strcmp(gl, "cd ~/a\\ b"), "~ kept bare for zsh (%s)", gl);
+  ctui_wm_files_goto_line("x", "/", gl, sizeof gl);
+  CTUI_TEST_ASSERT(!strcmp(gl, "cd /x"), "from the root: one slash");
+  ctui_wm_files_goto_text("cd ~/My\\ Docs/", gt, sizeof gt);
+  CTUI_TEST_ASSERT(!strcmp(gt, "~/My Docs/"), "a completion back as text (%s)",
+                   gt);
+  CTUI_TEST_ASSERT(ctui_wm_files_goto_resolve("~/a/../b/", "/x", "/home/me", gp,
+                                              sizeof gp) == 0 &&
+                       !strcmp(gp, "/home/me/b") &&
+                       ctui_wm_files_goto_resolve("c", "/x/y", "/home/me", gp,
+                                                  sizeof gp) == 0 &&
+                       !strcmp(gp, "/x/y/c") &&
+                       ctui_wm_files_goto_resolve("  ", "/x", "/h", gp,
+                                                  sizeof gp) == -1,
+                   "resolved: ~ and .., relative to the folder; empty: no");
 
   /* which folders are a trash's files/ */
   char tr[PATH_MAX];

@@ -18,6 +18,7 @@ the places below 50.
 | Enter, →, l | open the selection (a directory: go in) |
 | ←, h, Backspace | up one directory (the one you came from stays selected) |
 | `/` | filter: type, Enter keeps it, Esc clears it |
+| `:` | go to a folder: type its path (it starts as the one shown), Tab completes it as zsh would (`~user`, named folders, ...), ↑↓ pick from the folders offered, Enter goes; a file's path goes to its folder with it selected |
 | `.` | hidden files on/off |
 | `s` | sort by name → size → time |
 | `S` | reverse the sort |
@@ -32,7 +33,10 @@ the places below 50.
 | `d`, Delete | move to the trash |
 | `D`, shift+Delete | delete for good (asks first) |
 | ctrl+r | read the directory again |
-| Tab, shift+Tab | table → preview → places (scroll the preview, pick a place with Enter) |
+| Tab, shift+Tab | table → preview → places (scroll the preview, pick a place with Enter); the pane with the focus has the one bright bar (the preview: its title) and the rules beside it lit, and the status line shows its keys |
+| ctrl+t | a new tab, on the folder shown |
+| ctrl+w | close the tab |
+| `[`, `]`, alt+1..9 | the tab before / after, tab N |
 | Esc | clear the filter, then the marks, back to the table; in a popup, close |
 | `q` | quit (ctrl+c too, when there's nothing to copy) |
 
@@ -113,6 +117,17 @@ changing under them; moving to another directory drops them.
   it).
 - **Rename** and **new folder** ask for the name in a box; a rename
   never replaces an existing file.
+
+## Tabs
+
+ctrl+t opens another tab on the folder shown, like the panels of Norton
+Commander but any number of them (up to 9). With two or more, a row of
+them sits under the path: `1 docs │ 2 ~ │ +`, the one shown as a bar.
+Each keeps its own folder (an archive it's in too) and its selection;
+marks stay with the tab they're made in only while it's shown. A click
+on a tab shows it, a middle click closes it, `+` opens another; ctrl+w
+closes the one shown, `[` `]` and alt+1..9 switch. Copying between two
+tabs: `y` in one, `p` in the other.
 
 ## Drag and drop
 

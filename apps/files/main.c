@@ -9,6 +9,7 @@
 #include "chooser.h"
 #include "dir.h"
 #include "dnd.h"
+#include "goto.h"
 #include "ops.h"
 #include "places.h"
 #include "preview.h"
@@ -16,7 +17,10 @@
 
 #include "app/appshell.h"
 #include "compositor/wlsel.h"
+#include "config.h"
 #include "hubconn.h"
+#include "launcher/launcher.h"
+#include "launcher/zcomp.h"
 #include "plugin.h"
 
 #include "ctui.h"
@@ -85,6 +89,9 @@ static CTUI_ENTRY g_filter = {.buf = g_dir.filter,
                               .cap = sizeof g_dir.filter,
                               .placeholder = "filter"};
 static int g_focus = FOCUS_TABLE;
+/* an unfocused pane's style: its selection as a muted bar (the focused
+ * pane's alone is bright, so Tab shows where it went) */
+static CTUI_STYLE g_blur;
 static char g_status[512];
 static char g_home[PATH_MAX];
 static int g_inotify = -1, g_wd = -1;
@@ -148,6 +155,22 @@ static struct {
 } g_arc;
 
 static int in_archive(void) { return g_arc.file[0] != '\0'; }
+
+/* tabs (Norton Commander style, in principle): each one a folder of its
+ * own, the one shown in g_dir; saved on leaving it, loaded on coming back.
+ * A row of them under the header once there are two. */
+#define TABS_MAX 9
+typedef struct {
+  char path[PATH_MAX];  /* the folder (an archive's: arc and inner too) */
+  char arc[PATH_MAX];
+  char inner[PATH_MAX];
+  char sel[NAME_MAX + 1]; /* the selected entry */
+} FTAB;
+static FTAB g_tabs[TABS_MAX];
+static int g_tab_count = 1, g_tab_cur;
+static int g_tab_from[TABS_MAX + 1], g_tab_to[TABS_MAX + 1]; /* [count]: + */
+
+static int tab_rows(void) { return g_tab_count > 1 ? 1 : 0; }
 /* kitty's drag and drop (dnd.h), on while running in a kitty */
 static CTUI_WM_FILES_DND g_dnd;
 static int g_dnd_ok;
@@ -784,6 +807,372 @@ static void arc_cleanup(void) {
   }
 }
 
+/* --- tabs --- */
+
+/* a tab's name: its folder's (or archive's), "~" for home */
+static void tab_label(const FTAB *t, char *out, size_t cap) {
+  const char *p = t->arc[0] ? t->arc : t->path;
+  if (!strcmp(p, g_home)) {
+    snprintf(out, cap, "~");
+    return;
+  }
+  const char *base = strrchr(p, '/');
+  snprintf(out, cap, "%s", base && base[1] ? base + 1 : "/");
+}
+
+/* the shown folder into t */
+static void tab_save(FTAB *t) {
+  snprintf(t->path, sizeof t->path, "%s", g_dir.path);
+  snprintf(t->arc, sizeof t->arc, "%s", g_arc.file);
+  snprintf(t->inner, sizeof t->inner, "%s", g_arc.inner);
+  CTUI_WM_FILE *f = selected();
+  snprintf(t->sel, sizeof t->sel, "%s", f ? f->name : "");
+}
+
+/* t shown (the nearest folder still there, if it went) */
+static void tab_show(const FTAB *t) {
+  g_dir.filter[0] = '\0';
+  if (t->arc[0] && arc_open(t->arc) == 0) {
+    if (t->inner[0] && arc_go(t->inner, t->sel[0] ? t->sel : NULL) != 0) {
+      arc_go("", NULL);
+    }
+    return;
+  }
+  char path[PATH_MAX];
+  snprintf(path, sizeof path, "%s", t->path);
+  const char *sel = t->sel[0] ? t->sel : NULL;
+  while (go(path, sel) != 0 && strcmp(path, "/")) {
+    char *slash = strrchr(path, '/');
+    slash[slash == path ? 1 : 0] = '\0';
+    sel = NULL;
+  }
+}
+
+static void tab_switch(int i) {
+  if (i < 0 || i >= g_tab_count || i == g_tab_cur) {
+    return;
+  }
+  tab_save(&g_tabs[g_tab_cur]);
+  g_tab_cur = i;
+  tab_show(&g_tabs[i]);
+}
+
+/* the panes laid out again: the tab row came or went (ctui lays out on a
+ * resize only); in the widgets' order, the frame's and header's first */
+static void relayout(void) {
+  for (int i = 0; i < g_app.count; i++) {
+    ctui_widget_init(g_app.widgets[i], g_app.comp);
+  }
+}
+
+/* a new tab after this one, on the same folder */
+static void tab_new(void) {
+  if (g_tab_count >= TABS_MAX) {
+    status("%d tabs at most", TABS_MAX);
+    return;
+  }
+  tab_save(&g_tabs[g_tab_cur]);
+  memmove(&g_tabs[g_tab_cur + 2], &g_tabs[g_tab_cur + 1],
+          (size_t)(g_tab_count - g_tab_cur - 1) * sizeof *g_tabs);
+  g_tabs[g_tab_cur + 1] = g_tabs[g_tab_cur];
+  g_tab_count++;
+  g_tab_cur++;
+  relayout();
+  status("tab %d: ctrl+w closes it, [ ] switch", g_tab_cur + 1);
+}
+
+static void tab_close(int i) {
+  if (g_tab_count <= 1) {
+    status("the last tab: q quits");
+    return;
+  }
+  if (i < 0 || i >= g_tab_count) {
+    return;
+  }
+  int was = g_tab_cur;
+  if (i != was) {
+    tab_save(&g_tabs[was]);
+  }
+  memmove(&g_tabs[i], &g_tabs[i + 1],
+          (size_t)(g_tab_count - i - 1) * sizeof *g_tabs);
+  g_tab_count--;
+  relayout();
+  if (i == was) { /* the one on its left (or right) comes up */
+    g_tab_cur = i > 0 ? i - 1 : 0;
+    tab_show(&g_tabs[g_tab_cur]);
+  } else if (i < was) {
+    g_tab_cur--;
+  }
+}
+
+/* the tab row: " 1 docs │ 2 ~ │ + ", this one as a bar */
+static void tabs_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  tab_save(&g_tabs[g_tab_cur]); /* its folder may have changed */
+  int x = 1;
+  for (int i = 0; i < g_tab_count; i++) {
+    char label[NAME_MAX + 8], name[NAME_MAX + 1];
+    tab_label(&g_tabs[i], name, sizeof name);
+    snprintf(label, sizeof label, " %d %.24s ", i + 1, name);
+    int w = ctui_utf8_width(label);
+    if (x + w + 4 >= self->w) {
+      break;
+    }
+    int cur = i == g_tab_cur;
+    ctui_widget_puts(self, comp, 1, x, label, cur ? st->sel_fg : st->fg,
+                     cur ? st->sel_bg : st->bg);
+    g_tab_from[i] = x;
+    g_tab_to[i] = x + w;
+    x += w;
+    ctui_widget_putc(self, comp, 1, x++, 0x2502, st->dim_fg, st->bg);
+  }
+  g_tab_from[g_tab_count] = x;
+  g_tab_to[g_tab_count] = x + 3;
+  ctui_widget_puts(self, comp, 1, x, " + ", st->dim_fg, st->bg);
+}
+
+/* a click on the tab row: which tab (count = the +), -1 none */
+static int tab_at(int col) {
+  for (int i = 0; i <= g_tab_count; i++) {
+    if (col >= g_tab_from[i] && col < g_tab_to[i]) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/* --- "Go to" (:), zsh completing the folder --- */
+
+#define GO_ROWS 10 /* candidates shown at once */
+
+static struct {
+  int open;
+  char buf[PATH_MAX];
+  CTUI_ENTRY entry;
+  CTUI_WM_LAUNCHER l; /* the candidates (zsh's rows through it) */
+  int l_ready;
+  CTUI_WM_ZCOMP z;
+  int zsh_tried;
+  CTUI_IO_WATCH *watch;
+  char line[PATH_MAX * 2]; /* buf as zsh's line */
+  int idx[CTUI_WM_LAUNCHER_MAX]; /* the candidates that are folders */
+  int n, sel, scroll;          /* sel: -1 = the typed text */
+} g_go = {.z = {.fd = -1}};    /* no zsh yet (fd 0 is our stdin) */
+
+/* the candidates for buf: zsh's once it answered this line, else the
+ * launcher's own paths meanwhile; folders only */
+static void go_refresh(void) {
+  ctui_wm_files_goto_line(g_go.buf, g_dir.path, g_go.line, sizeof g_go.line);
+  int zsh = g_go.watch && g_go.z.ready;
+  int have = zsh && g_go.z.answered && !strcmp(g_go.z.line, g_go.line);
+  if (zsh && !have && (!g_go.z.busy || strcmp(g_go.z.line, g_go.line))) {
+    ctui_wm_zcomp_ask(&g_go.z, g_go.line);
+  }
+  g_go.l.zsh = have;
+  g_go.l.now = (long)time(NULL);
+  ctui_wm_launcher_complete(&g_go.l, g_go.line);
+  if (have) {
+    ctui_wm_launcher_add_zsh(&g_go.l, g_go.line, g_go.z.rows);
+  }
+  g_go.n = 0;
+  for (int i = 0; i < g_go.l.cand_count && g_go.n < CTUI_WM_LAUNCHER_MAX;
+       i++) {
+    /* a folder, or what zsh completes with a '/' after it (~user) */
+    const CTUI_WM_CAND *c = &g_go.l.cands[i];
+    size_t il = c->insert ? strlen(c->insert) : 0;
+    if (c->is_dir || (il && c->insert[il - 1] == '/')) {
+      g_go.idx[g_go.n++] = i;
+    }
+  }
+  if (g_go.sel >= g_go.n) {
+    g_go.sel = g_go.n - 1;
+  }
+}
+
+static int on_go_zsh(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  (void)ev;
+  int r = ctui_wm_zcomp_read(&g_go.z);
+  if (r < 0) { /* zsh is gone: the launcher's paths go on alone */
+    ctui_io_unwatch(g_go.watch);
+    g_go.watch = NULL;
+    ctui_wm_zcomp_stop(&g_go.z);
+  }
+  if (g_go.open) {
+    go_refresh(); /* takes the answer, or (once it's ready) asks */
+    return 1;
+  }
+  return 0;
+}
+
+static void go_open(void) {
+  if (!g_go.l_ready) {
+    ctui_wm_launcher_init(&g_go.l);
+    g_go.l.home = g_home;
+    g_go.l_ready = 1;
+  }
+  if (!g_go.zsh_tried) { /* one zsh for the app's life, in / */
+    g_go.zsh_tried = 1;
+    char dir[PATH_MAX];
+    snprintf(dir, sizeof dir, "%.*s/files-zsh", PATH_MAX - 40,
+             ctui_wm_runtime_dir()); /* its rc: the same for every one */
+    if (ctui_wm_zcomp_start(&g_go.z, dir, "/") == 0) {
+      g_go.watch = ctui_io_watch(g_go.z.fd, CTUI_IO_READ, &g_dlg_w, on_go_zsh);
+    }
+  }
+  g_go.entry = (CTUI_ENTRY){.buf = g_go.buf, .cap = sizeof g_go.buf,
+                            .placeholder = "a folder", .style = &g_sh.style};
+  char text[PATH_MAX];
+  size_t hl = strlen(g_home);
+  const char *here = in_archive() ? "" : g_dir.path;
+  if (hl > 1 && !strncmp(here, g_home, hl) && (here[hl] == '/' || !here[hl])) {
+    snprintf(text, sizeof text, "~%s/", here + hl);
+  } else {
+    snprintf(text, sizeof text, "%s%s", here, strcmp(here, "/") ? "/" : "");
+  }
+  ctui_entry_set(&g_go.entry, text);
+  g_go.sel = -1;
+  g_go.scroll = 0;
+  g_go.open = 1;
+  go_refresh();
+}
+
+/* the box's text: the selected candidate's, else what's typed */
+static void go_text(char *out, size_t cap) {
+  if (g_go.sel >= 0 && g_go.sel < g_go.n) {
+    ctui_wm_files_goto_text(g_go.l.cands[g_go.idx[g_go.sel]].insert, out, cap);
+  } else {
+    snprintf(out, cap, "%s", g_go.buf);
+  }
+}
+
+static void go_accept(void) {
+  char text[PATH_MAX], path[PATH_MAX];
+  go_text(text, sizeof text);
+  g_go.open = 0;
+  if (ctui_wm_files_goto_resolve(text, in_archive() ? g_home : g_dir.path,
+                                 g_home, path, sizeof path) != 0) {
+    return;
+  }
+  struct stat st;
+  if (stat(path, &st) != 0) {
+    status("%s: %s", text, strerror(errno));
+    return;
+  }
+  g_dir.filter[0] = '\0';
+  if (S_ISDIR(st.st_mode)) {
+    go(path, NULL);
+    return;
+  }
+  /* a file: its folder, with it selected */
+  char *slash = strrchr(path, '/');
+  char name[NAME_MAX + 1];
+  snprintf(name, sizeof name, "%s", slash + 1);
+  slash[slash == path ? 1 : 0] = '\0';
+  go(path, name);
+}
+
+/* Tab: the selected candidate, else what the candidates have in common
+ * (zsh given a moment to answer first, as the launcher does) */
+static void go_complete(void) {
+  for (int tries = 0; g_go.watch && g_go.z.ready && tries < 25 &&
+                      !(g_go.z.answered && !strcmp(g_go.z.line, g_go.line));
+       tries++) {
+    if (ctui_wm_zcomp_wait(&g_go.z, 20) < 0) {
+      break;
+    }
+  }
+  go_refresh();
+  char out[PATH_MAX * 2], text[PATH_MAX];
+  int sel = g_go.sel >= 0 && g_go.sel < g_go.n ? g_go.idx[g_go.sel] : -1;
+  if (ctui_wm_launcher_tab(&g_go.l, g_go.line, sel, out, sizeof out)) {
+    ctui_wm_files_goto_text(out, text, sizeof text);
+    ctui_entry_set(&g_go.entry, text);
+    g_go.sel = -1;
+    go_refresh();
+  }
+}
+
+static int go_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  switch (kp->type) {
+  case CTUI_KEY_ESC:
+    g_go.open = 0;
+    return 1;
+  case CTUI_KEY_ENTER:
+    go_accept();
+    return 1;
+  case CTUI_KEY_TAB:
+    go_complete();
+    return 1;
+  case CTUI_KEY_UP:
+    g_go.sel = g_go.sel < 0 ? g_go.n - 1 : g_go.sel - 1;
+    return 1;
+  case CTUI_KEY_DOWN:
+    g_go.sel = g_go.sel + 1 < g_go.n ? g_go.sel + 1 : -1;
+    return 1;
+  default:
+    if (ctui_entry_key(&g_go.entry, kp)) {
+      g_go.sel = -1;
+      go_refresh();
+    }
+    return 1;
+  }
+}
+
+/* the box: over the list, the path on top, folders below */
+static void go_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  int w = self->w - 4 < 72 ? self->w - 4 : 72;
+  int rows = g_go.n < GO_ROWS ? g_go.n : GO_ROWS;
+  int h = 3 + (rows ? rows + 1 : 0);
+  if (w < 20 || h + 2 > self->h) {
+    return;
+  }
+  int x = (self->w - w) / 2, y = 2;
+  if (g_go.sel >= 0 && g_go.sel < g_go.scroll) {
+    g_go.scroll = g_go.sel;
+  } else if (g_go.sel >= g_go.scroll + rows) {
+    g_go.scroll = g_go.sel - rows + 1;
+  }
+  if (g_go.scroll > g_go.n - rows) {
+    g_go.scroll = g_go.n - rows > 0 ? g_go.n - rows : 0;
+  }
+  for (int r = 0; r < h; r++) {
+    for (int c = 0; c < w; c++) {
+      uint32_t ch = ' ';
+      if (r == 0 || r == h - 1 || (rows && r == 2)) {
+        ch = c == 0       ? (r == 0 ? 0x256d : r == h - 1 ? 0x2570 : 0x251c)
+             : c == w - 1 ? (r == 0 ? 0x256e : r == h - 1 ? 0x256f : 0x2524)
+                          : 0x2500;
+      } else if (c == 0 || c == w - 1) {
+        ch = 0x2502;
+      }
+      ctui_widget_putc(self, comp, y + r, x + c, ch, st->dim_fg, st->bg);
+    }
+  }
+  ctui_widget_puts(self, comp, y, x + 2, " Go to ", st->title_fg, st->bg);
+  ctui_entry_draw(self, comp, y + 1, x + 2, w - 4, &g_go.entry,
+                  g_go.sel < 0);
+  for (int i = 0; i < rows; i++) {
+    int k = g_go.scroll + i;
+    const CTUI_WM_CAND *c = &g_go.l.cands[g_go.idx[k]];
+    int sel = k == g_go.sel;
+    for (int cc = 1; sel && cc < w - 1; cc++) {
+      ctui_widget_putc(self, comp, y + 3 + i, x + cc, ' ', st->sel_fg,
+                       st->sel_bg);
+    }
+    ctui_widget_puts_cut(self, comp, y + 3 + i, x + 2, c->label, w - 4,
+                         sel ? st->sel_fg : st->fg, sel ? st->sel_bg : st->bg);
+  }
+  const char *hint = " tab complete \xc2\xb7 \xe2\x86\x91\xe2\x86\x93 pick \xc2\xb7 "
+                     "enter go \xc2\xb7 esc cancel ";
+  int hw = ctui_utf8_width(hint);
+  if (hw + 4 < w) {
+    ctui_widget_puts(self, comp, y + h - 1, x + w - hw - 2, hint, st->dim_fg,
+                     st->bg);
+  }
+}
+
 /* --- opening --- */
 
 static void open_selected(void) {
@@ -1351,9 +1740,13 @@ static void dialog_done(int pick) {
   }
 }
 
+static void go_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+
 static void dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (g_dlg.open) {
     ctui_dialog_render(self, comp);
+  } else if (g_go.open) {
+    go_render(self, comp);
   }
 }
 
@@ -1545,17 +1938,17 @@ static void header_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 static void side_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   (void)comp;
   self->x = g_ox;
-  self->y = g_oy + 1;
+  self->y = g_oy + 1 + tab_rows();
   self->w = g_side_w;
-  self->h = g_ih - 2;
+  self->h = g_ih - 2 - tab_rows();
 }
 
 static void table_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   (void)comp;
   self->x = g_ox + g_table_x;
-  self->y = g_oy + 1;
+  self->y = g_oy + 1 + tab_rows();
   self->w = g_pv_w && g_table_w > 1 ? g_table_w - 1 : g_table_w;
-  self->h = g_ih - 2;
+  self->h = g_ih - 2 - tab_rows();
 }
 
 #define PV_INFO 4 /* rows above the body: name, two info lines, a blank */
@@ -1563,18 +1956,18 @@ static void table_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 static void pv_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   (void)comp;
   self->x = g_ox + g_pv_x;
-  self->y = g_oy + 1;
+  self->y = g_oy + 1 + tab_rows();
   self->w = g_pv_w;
-  self->h = g_ih - 2;
+  self->h = g_ih - 2 - tab_rows();
 }
 
 /* a column's margin from the rule */
 static void text_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   (void)comp;
   self->x = g_ox + g_pv_x + 1;
-  self->y = g_oy + 1 + PV_INFO;
+  self->y = g_oy + 1 + tab_rows() + PV_INFO;
   self->w = g_pv_w > 1 ? g_pv_w - 1 : 0;
-  self->h = g_ih - 2 - PV_INFO;
+  self->h = g_ih - 2 - tab_rows() - PV_INFO;
   if (self->h < 0) {
     self->h = 0;
   }
@@ -1653,20 +2046,56 @@ static void header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
+/* the colour that marks where the focus is */
+static unsigned char focus_fg(void) {
+  const CTUI_STYLE *st = &g_sh.style;
+  return st->sel_bg != CTUI_COLOR_DEFAULT ? st->sel_bg : st->title_fg;
+}
+
+static int table_focused(void) {
+  return g_focus == FOCUS_TABLE || g_focus == FOCUS_FILTER ||
+         g_focus == FOCUS_NAME;
+}
+
+/* the panes' styles for where the focus is */
+static void focus_styles(void) {
+  /* a dark bar (the palette's black), its text in the focus colour: the
+   * row stands out even where black is the background, and never looks
+   * like the focused pane's bright bar (a theme's blue and cyan can be
+   * one colour) */
+  g_blur = g_sh.style;
+  g_blur.sel_bg = CTUI_COLOR_BLACK;
+  g_blur.sel_fg = focus_fg();
+  g_table.style = table_focused() ? &g_sh.style : &g_blur;
+  g_side.style = g_focus == FOCUS_PLACES ? &g_sh.style : &g_blur;
+}
+
+static void tabs_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+
+/* the rules between the panes, the focused pane's in the focus colour;
+ * the tab row above them when there are tabs */
 static void rules_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
-  for (int r = 1; r < self->h - 1; r++) {
+  /* a rule is lit when a pane beside it has the focus */
+  int left = g_focus == FOCUS_PLACES || table_focused();
+  int right = g_focus == FOCUS_PREVIEW || table_focused();
+  for (int r = 1 + tab_rows(); r < self->h - 1; r++) {
     if (g_side_w) {
-      ctui_widget_putc(self, comp, r, g_side_w, 0x2502, st->dim_fg, st->bg);
+      ctui_widget_putc(self, comp, r, g_side_w, 0x2502,
+                       left ? focus_fg() : st->dim_fg, st->bg);
     }
     if (g_pv_w) {
-      ctui_widget_putc(self, comp, r, g_pv_x - 1, 0x2502, st->dim_fg,
-                       st->bg);
+      ctui_widget_putc(self, comp, r, g_pv_x - 1, 0x2502,
+                       right ? focus_fg() : st->dim_fg, st->bg);
     }
+  }
+  if (tab_rows()) {
+    tabs_draw(self, comp);
   }
 }
 
 static void side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  focus_styles();
   if (self->w > 0) {
     ctui_tabs_render(self, comp);
   }
@@ -1679,6 +2108,7 @@ static void table_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                          st->error_fg, st->bg);
     return;
   }
+  focus_styles();
   ctui_table_render(self, comp);
   if (!g_dir.shown_count && self->h > 1) {
     ctui_widget_puts_cut(self, comp, 1, 1,
@@ -1692,8 +2122,16 @@ static void pv_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (self->w <= 0 || !g_pv_name[0]) {
     return;
   }
-  ctui_widget_puts_cut(self, comp, 0, 1, g_pv_name, self->w - 1,
-                       st->title_fg, st->bg);
+  if (g_focus == FOCUS_PREVIEW) { /* focused: its title as a bar */
+    for (int c = 1; c < self->w; c++) {
+      ctui_widget_putc(self, comp, 0, c, ' ', st->sel_fg, st->sel_bg);
+    }
+    ctui_widget_puts_cut(self, comp, 0, 1, g_pv_name, self->w - 1,
+                         st->sel_fg, st->sel_bg);
+  } else {
+    ctui_widget_puts_cut(self, comp, 0, 1, g_pv_name, self->w - 1,
+                         st->title_fg, st->bg);
+  }
   const char *s = g_pv.info;
   for (int r = 1; r < PV_INFO - 1 && *s; r++) {
     size_t n = strcspn(s, "\n");
@@ -1796,6 +2234,12 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   const char *text =
       g_status[0] ? g_status
+      : g_focus == FOCUS_PLACES
+          ? "places: \xe2\x86\x91\xe2\x86\x93 pick \xc2\xb7 enter go there "
+            "\xc2\xb7 tab next pane \xc2\xb7 esc back to the files"
+      : g_focus == FOCUS_PREVIEW
+          ? "preview: \xe2\x86\x91\xe2\x86\x93 PgUp PgDn scroll \xc2\xb7 tab "
+            "next pane \xc2\xb7 esc back to the files"
       : in_trash()
           ? "u restore \xc2\xb7 space mark \xc2\xb7 D delete for good "
             "\xc2\xb7 E empty the trash \xc2\xb7 y copy \xc2\xb7 / filter "
@@ -1807,7 +2251,7 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                   : "enter open \xc2\xb7 \xe2\x8c\xab up \xc2\xb7 space mark "
                     "\xc2\xb7 y x p copy cut paste \xc2\xb7 r rename "
                     "\xc2\xb7 n folder \xc2\xb7 d trash \xc2\xb7 / filter "
-                    "\xc2\xb7 e edit \xc2\xb7 q quit";
+                    "\xc2\xb7 : go to \xc2\xb7 ctrl+t tab \xc2\xb7 q quit";
   int x = g_dir.filter[0] ? self->w / 2 + 5 : 1;
   ctui_widget_puts_cut(self, comp, 0, x, text, self->w - x - 1,
                        g_status[0] ? st->fg : st->dim_fg, st->bg);
@@ -2065,6 +2509,9 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return 1;
   }
+  if (g_go.open) {
+    return go_key(kp);
+  }
   int quit = kp->type == CTUI_KEY_CHAR &&
              (kp->ch == 0x03 ? g_focus != FOCUS_TABLE || !selected()
                              : kp->ch == 'q' && g_focus != FOCUS_FILTER);
@@ -2106,6 +2553,29 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return ctui_entry_key(&g_save_entry, kp);
   }
+  /* anywhere but in a text field: go to, tabs */
+  uint32_t gch = kp->type == CTUI_KEY_CHAR ? kp->ch : 0;
+  if (gch == ':') {
+    go_open();
+    return 1;
+  }
+  if (!g_choose && gch == 0x14) { /* ctrl+t */
+    tab_new();
+    return 1;
+  }
+  if (!g_choose && gch == 0x17) { /* ctrl+w */
+    tab_close(g_tab_cur);
+    return 1;
+  }
+  if (!g_choose && (gch == '[' || gch == ']') && g_tab_count > 1) {
+    tab_switch((g_tab_cur + (gch == ']' ? 1 : g_tab_count - 1)) %
+               g_tab_count);
+    return 1;
+  }
+  if (!g_choose && gch >= '1' && gch <= '9' && (kp->mods & CTUI_MOD_ALT)) {
+    tab_switch((int)(gch - '1'));
+    return 1;
+  }
   if (kp->type == CTUI_KEY_TAB || kp->type == CTUI_KEY_BACKTAB) {
     int order[] = {FOCUS_TABLE, FOCUS_PREVIEW, FOCUS_PLACES, FOCUS_NAME};
     int n = 0, at = 0;
@@ -2122,6 +2592,10 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       shown[n++] = order[i];
     }
     g_focus = shown[(at + (kp->type == CTUI_KEY_TAB ? 1 : n - 1)) % n];
+    g_status[0] = '\0'; /* the new pane's keys show at once */
+    if (g_focus == FOCUS_PLACES) {
+      side_sync();
+    }
     return 1;
   }
   if (kp->type == CTUI_KEY_ESC) {
@@ -2178,6 +2652,23 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 1;
   }
   int press = m->action == CTUI_MOUSE_PRESS;
+  if (g_go.open) {
+    if (press) {
+      g_go.open = 0; /* a click elsewhere drops it */
+    }
+    return 1;
+  }
+  if (press && tab_rows() && m->row == g_oy + 1) {
+    int i = tab_at(m->col - g_ox);
+    if (i == g_tab_count && m->button == 0) {
+      tab_new();
+    } else if (i >= 0 && i < g_tab_count && m->button == 1) {
+      tab_close(i);
+    } else if (i >= 0 && i < g_tab_count && m->button == 0) {
+      tab_switch(i);
+    }
+    return 1;
+  }
   if (g_choose && press && m->button == 0 && in(&g_status_w, m) &&
       !g_dir.filter[0]) {
     int col = m->col - g_status_w.x;
@@ -2560,6 +3051,10 @@ int main(int argc, char **argv) {
 
   ctui_wm_files_dnd_enable(&g_dnd, 0);
   arc_cleanup();
+  ctui_wm_zcomp_stop(&g_go.z);
+  if (g_go.l_ready) {
+    ctui_wm_launcher_free(&g_go.l);
+  }
   ctui_wm_files_job_free(&g_job);
   ctui_wm_files_clip_free(&g_clip);
   if (g_thumb_pid > 0) {

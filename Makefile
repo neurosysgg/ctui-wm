@@ -117,9 +117,10 @@ APP_BINS = $(patsubst %,ctui-%,$(APPS))
 APP_LIB = $(wildcard src/app/*.c) src/json.c src/jsonedit.c src/config.c src/hub.c \
 	src/hubconn.c src/xdg/mime.c src/xdg/apps.c src/kittyctl.c
 # ctui-files: the clipboard (copying and pasting files), the plugin loader
-# (archives: plugins/archive.so)
+# (archives: plugins/archive.so), zsh's completion for "Go to" (the
+# launcher's)
 APP_EXTRA_files = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c \
-	src/plugin.c
+	src/plugin.c src/launcher/launcher.c src/launcher/zcomp.c
 APP_LIBS_files = -lwayland-client
 # ctui-settings: the window manager's own check of "wm" before a save, the
 # monitors (wlr-output-management)
