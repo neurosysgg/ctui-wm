@@ -51,7 +51,6 @@ char *ctui_wm_rules_edit(const char *text, const CTUI_WM_RULE_LIST *l,
                          CTUI_WM_RULES_OP op, int i, char *err, size_t cap);
 
 /* rule's settings in a line: "frame, floats, zone main" ("" = none) */
-void ctui_wm_rules_describe(const CTUI_WM_RULE_ITEM *r, char *out,
-                            size_t cap);
+void ctui_wm_rules_describe(const CTUI_WM_RULE_ITEM *r, char *out, size_t cap);
 
 #endif

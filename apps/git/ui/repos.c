@@ -12,7 +12,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 
-#define LOADERS 4       /* repos read at once */
+#define LOADERS 4    /* repos read at once */
 #define SUB_LEVELS 4 /* submodules in submodules, this deep */
 
 REPO *g_repos;
@@ -30,10 +30,8 @@ static CTUI_TABLE_COLUMN g_repo_columns[] = {
     {.title = "Sync", .width = 8},
     {.title = "Last", .width = 6, .align_right = 1},
 };
-CTUI_TABLE g_repo_table = {.columns = g_repo_columns,
-                           .column_count = 5,
-                           .header = 1,
-                           .sort_col = -1};
+CTUI_TABLE g_repo_table = {
+    .columns = g_repo_columns, .column_count = 5, .header = 1, .sort_col = -1};
 
 /* --- repos --- */
 
@@ -102,8 +100,7 @@ static void loader_next(int slot) {
     CTUI_WM_GIT_JOB *j = &g_loaders[slot].job;
     j->on_done = loader_done;
     j->ctx = (void *)(intptr_t)slot;
-    const char *args[] = {"status", "--porcelain=v2", "--branch", "-z",
-                          NULL};
+    const char *args[] = {"status", "--porcelain=v2", "--branch", "-z", NULL};
     if (ctui_wm_git_start(j, r->path, args) != 0) {
       snprintf(r->err, sizeof r->err, "%.159s", j->err);
       r->state = -1;
@@ -204,8 +201,7 @@ static void subs_add(REPO **out, int *count, int *cap, int parent) {
 /* root_of[from..count) = root, root_of grown to count; once a realloc
  * fails it's NULL for good (every repo then named from ~), not a shorter
  * array than paths */
-static void root_mark(int **root_of, int *lost, int from, int count,
-                      int root) {
+static void root_mark(int **root_of, int *lost, int from, int count, int root) {
   int *ro = *lost ? NULL : realloc(*root_of, (count + 1) * sizeof *ro);
   if (!ro) {
     free(*root_of);
@@ -238,8 +234,7 @@ void ctui_wm_git_repos_scan(void) {
   const CTUI_WM_JSON *git = g_cfg ? g_cfg->git : NULL;
   const CTUI_WM_JSON *scan = ctui_wm_json_get(git, "scan");
   const CTUI_WM_JSON *extra = ctui_wm_json_get(git, "repos");
-  long long depth =
-      ctui_wm_json_llong(ctui_wm_json_get(git, "depth"), 2);
+  long long depth = ctui_wm_json_llong(ctui_wm_json_get(git, "depth"), 2);
   char **paths = NULL;
   const char **roots = NULL;
   int count = 0, cap = 0;
@@ -347,6 +342,6 @@ void ctui_wm_git_repos_scan(void) {
   for (int s = 0; s < LOADERS; s++) {
     loader_next(s);
   }
-  ctui_logf(E_INF, "[CTUI_WM:GIT] %d repos found, %d submodules",
-            g_top_count, g_repo_count - g_top_count);
+  ctui_logf(E_INF, "[CTUI_WM:GIT] %d repos found, %d submodules", g_top_count,
+            g_repo_count - g_top_count);
 }

@@ -3,8 +3,8 @@
 
 #include <stddef.h>
 
-/* `ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...`: what the supervisor wraps a
- * detached launch in (the launcher's Enter, a pinned app's click). Runs
+/* `ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...`: what the supervisor
+ * wraps a detached launch in (the launcher's Enter, a pinned app's click). Runs
  * COMMAND with its stderr through a pipe, passed on to ours (the journal
  * under systemd, as before) with the last line kept. If COMMAND fails
  * within CTUI_WM_RUN_QUICK_MS (a non-zero exit, or a crash), a note

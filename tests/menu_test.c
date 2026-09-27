@@ -31,8 +31,8 @@ static CTUI_WM_MENU_NODE *item(CTUI_WM_MENU_NODE *parent, int id,
 /* Open | --- | [x] Check | Disabled | Hidden | More > (Sub, Deeper >
  * (Bottom)) | Quit */
 static void build(CTUI_WM_MENU *m) {
-  *m = (CTUI_WM_MENU){.open = 1, .gen = 7, .up = 1, .anchor_y = 1224,
-                      .cell_h = 20};
+  *m = (CTUI_WM_MENU){
+      .open = 1, .gen = 7, .up = 1, .anchor_y = 1224, .cell_h = 20};
   m->key = strdup(":1.5/StatusNotifierItem");
   m->title = strdup("Fake");
   item(&m->root, 1, "_Open");
@@ -59,11 +59,11 @@ static void test_tree(void) {
 
   CTUI_WM_MENU m;
   build(&m);
-  CTUI_TEST_ASSERT(ctui_wm_menu_node_find(&m.root, 12) &&
-                       strcmp(ctui_wm_menu_node_find(&m.root, 12)->label,
-                              "Bottom") == 0 &&
-                       !ctui_wm_menu_node_find(&m.root, 99),
-                   "find walks the whole tree");
+  CTUI_TEST_ASSERT(
+      ctui_wm_menu_node_find(&m.root, 12) &&
+          strcmp(ctui_wm_menu_node_find(&m.root, 12)->label, "Bottom") == 0 &&
+          !ctui_wm_menu_node_find(&m.root, 99),
+      "find walks the whole tree");
 
   int cols, lines;
   ctui_wm_menu_size(&m, &cols, &lines);
@@ -73,17 +73,16 @@ static void test_tree(void) {
 
   CTUI_WM_BUF b = {0};
   ctui_wm_menu_json(&m, &b);
-  CTUI_TEST_ASSERT(!strstr(b.s, "Hidden") && strstr(b.s, "\"gen\":7") &&
-                       strstr(b.s, "\"toggle\":\"check\",\"state\":1") &&
-                       strstr(b.s, "\"label\":\"Bottom\"") &&
-                       strstr(b.s,
-                              "\"up\":true,\"anchor_y\":1224,\"cell_h\":20"),
-                   "JSON: hidden items left out, toggles, nested submenus, "
-                   "placement");
+  CTUI_TEST_ASSERT(
+      !strstr(b.s, "Hidden") && strstr(b.s, "\"gen\":7") &&
+          strstr(b.s, "\"toggle\":\"check\",\"state\":1") &&
+          strstr(b.s, "\"label\":\"Bottom\"") &&
+          strstr(b.s, "\"up\":true,\"anchor_y\":1224,\"cell_h\":20"),
+      "JSON: hidden items left out, toggles, nested submenus, "
+      "placement");
   free(b.s);
   ctui_wm_menu_free(&m);
-  CTUI_TEST_ASSERT(!m.open && !m.root.count && !m.key,
-                   "free drops the tree");
+  CTUI_TEST_ASSERT(!m.open && !m.root.count && !m.key, "free drops the tree");
 }
 
 /* the menu's JSON into a popup */
@@ -138,8 +137,8 @@ static void test_popup(void) {
 
   int rows = 3, cols = 20;
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
-  CTUI_WIDGET w = ctui_widget_make(0, 0, 0, 0, &mv, ctui_wm_menuview_render,
-                                   fill_layout);
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, 0, 0, &mv, ctui_wm_menuview_render, fill_layout);
   CTUI_WIDGET *widgets[] = {&w};
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);
@@ -152,8 +151,7 @@ static void test_popup(void) {
                        mv.depth == 1 && mv.sel == 2,
                    "the back row goes up, onto the submenu we left");
   ctui_wm_menuview_back(&mv);
-  CTUI_TEST_ASSERT(mv.depth == 0 && mv.sel == 4 &&
-                       !ctui_wm_menuview_back(&mv),
+  CTUI_TEST_ASSERT(mv.depth == 0 && mv.sel == 4 && !ctui_wm_menuview_back(&mv),
                    "back to the top, onto 'More'; no further");
 
   ctui_app_render(&app, screen);
@@ -212,8 +210,8 @@ static void test_icons(void) {
   int rows = 3;
   cols = 24;
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
-  CTUI_WIDGET w = ctui_widget_make(0, 0, 0, 0, &mv, ctui_wm_menuview_render,
-                                   fill_layout);
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, 0, 0, &mv, ctui_wm_menuview_render, fill_layout);
   CTUI_WIDGET *widgets[] = {&w};
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);

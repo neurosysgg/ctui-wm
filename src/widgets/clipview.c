@@ -91,9 +91,8 @@ static void refilter(CTUI_WM_CLIPVIEW *cv, unsigned keep_id) {
 }
 
 static unsigned selected_id(const CTUI_WM_CLIPVIEW *cv) {
-  return cv->sel >= 0 && cv->sel < cv->nshown
-             ? cv->items[cv->shown[cv->sel]].id
-             : 0;
+  return cv->sel >= 0 && cv->sel < cv->nshown ? cv->items[cv->shown[cv->sel]].id
+                                              : 0;
 }
 
 int ctui_wm_clipview_load(CTUI_WM_CLIPVIEW *cv, const CTUI_WM_JSON *msg) {
@@ -107,8 +106,8 @@ int ctui_wm_clipview_load(CTUI_WM_CLIPVIEW *cv, const CTUI_WM_JSON *msg) {
   cv->current = ctui_wm_json_uint(ctui_wm_json_get(c, "current"), 0);
   const CTUI_WM_JSON *items = ctui_wm_json_get(c, "items");
   if (items && items->type == CTUI_WM_JSON_ARRAY) {
-    cv->items = calloc((size_t)(items->count ? items->count : 1),
-                       sizeof *cv->items);
+    cv->items =
+        calloc((size_t)(items->count ? items->count : 1), sizeof *cv->items);
     for (int i = 0; i < items->count; i++) {
       const CTUI_WM_JSON *j = &items->items[i];
       cv->items[cv->count++] = (CTUI_WM_CLIPVIEW_ITEM){
@@ -133,8 +132,7 @@ static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 
 /* s at row/col, cut to end before column `end`; returns the column after */
 static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
-                   int end, const char *s, unsigned char fg,
-                   unsigned char bg) {
+                   int end, const char *s, unsigned char fg, unsigned char bg) {
   if (end <= col) {
     return col;
   }
@@ -264,9 +262,8 @@ void ctui_wm_clipview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 static int command(char *out, size_t cap, const char *action, unsigned id) {
   if (id) {
-    snprintf(out, cap,
-             "{\"cmd\":\"clipboard\",\"action\":\"%s\",\"id\":%u}", action,
-             id);
+    snprintf(out, cap, "{\"cmd\":\"clipboard\",\"action\":\"%s\",\"id\":%u}",
+             action, id);
   } else {
     snprintf(out, cap, "{\"cmd\":\"clipboard\",\"action\":\"%s\"}", action);
   }
@@ -276,8 +273,8 @@ static int command(char *out, size_t cap, const char *action, unsigned id) {
 /* the shown entry at widget row, -1 if none */
 static int entry_at(const CTUI_WM_CLIPVIEW *cv, int row) {
   int i = cv->top + row - cv->list_row;
-  return row >= cv->list_row && row < cv->list_row + cv->list_rows &&
-                 i >= 0 && i < cv->nshown
+  return row >= cv->list_row && row < cv->list_row + cv->list_rows && i >= 0 &&
+                 i < cv->nshown
              ? i
              : -1;
 }
@@ -467,8 +464,10 @@ static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
     return 1;
   }
   if (cv->popup && ctui_wm_json_get(msg, "clipboard_close")) {
-    ctui_logf(E_INF, "[CTUI_WM:CLIP] - popup closed by the supervisor @ "
-              "tick %d\n", ctui_tick_advance());
+    ctui_logf(E_INF,
+              "[CTUI_WM:CLIP] - popup closed by the supervisor @ "
+              "tick %d\n",
+              ctui_tick_advance());
     ctui_app_quit();
     return 0;
   }

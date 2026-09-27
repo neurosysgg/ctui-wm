@@ -1,8 +1,8 @@
 /* Idle handling (idle.c) without a compositor or logind: what may go
  * ahead under which blocks, the "idle" config, and the locker (run once,
  * reaped; our own one's ready pipe, run again when it dies while locked,
- * but not forever). The timeouts, monitors off, suspend and logind's signals run
- * against a headless sway and tools/logind_fake.py (see HISTORY.md). */
+ * but not forever). The timeouts, monitors off, suspend and logind's signals
+ * run against a headless sway and tools/logind_fake.py (see HISTORY.md). */
 /* mkdtemp */
 #define _GNU_SOURCE
 
@@ -35,8 +35,8 @@ static void test_allowed(void) {
       "logind's idle block holds locking and the monitors, sleep suspend");
   CTUI_TEST_ASSERT(
       ctui_wm_idle_allowed(CTUI_WM_IDLE_LOCK, "sleep:handle-lid-switch", 0) &&
-          !ctui_wm_idle_allowed(CTUI_WM_IDLE_SUSPEND,
-                                "sleep:handle-lid-switch", 0),
+          !ctui_wm_idle_allowed(CTUI_WM_IDLE_SUSPEND, "sleep:handle-lid-switch",
+                                0),
       "a sleep block alone still lets the screen lock");
   CTUI_TEST_ASSERT(
       ctui_wm_idle_allowed(CTUI_WM_IDLE_LOCK, "shutdown:idleness", 0),
@@ -61,8 +61,7 @@ static void test_config(void) {
   CTUI_TEST_ASSERT(cfg && cfg->idle.enabled && cfg->idle.lock_s == 300 &&
                        cfg->idle.screen_off_s == 600 &&
                        cfg->idle.suspend_s == 0 &&
-                       cfg->idle.lock_before_sleep &&
-                       !cfg->idle.lock_command,
+                       cfg->idle.lock_before_sleep && !cfg->idle.lock_command,
                    "{}: lock at 5 min, monitors off at 10, no suspend, "
                    "our own locker");
   ctui_wm_config_free(cfg);
@@ -167,10 +166,13 @@ static void test_own_locker(void) {
     fclose(f);
   }
   CTUI_TEST_ASSERT(pid > 0 && w.own &&
-                       strncmp(line, "lock --config=/my/config.json "
-                                     "--ready-fd=", 38) == 0,
+                       strncmp(line,
+                               "lock --config=/my/config.json "
+                               "--ready-fd=",
+                               38) == 0,
                    "no command: `ctui-wm lock` with the config and a ready "
-                   "fd (%s)", line);
+                   "fd (%s)",
+                   line);
   CTUI_TEST_ASSERT(w.lock_ready && w.ready_fd < 0,
                    "its ready pipe says locked");
   CTUI_TEST_ASSERT(ctui_wm_idle_reaped(&w, pid, status) && w.lock_pid == 0,
@@ -198,8 +200,8 @@ static void test_own_locker(void) {
     again += w.lock_pid > 0;
   }
   CTUI_TEST_ASSERT(again == CTUI_WM_IDLE_RESTARTS && w.lock_pid == 0,
-                   "... but only %d times in a row (%d)",
-                   CTUI_WM_IDLE_RESTARTS, again);
+                   "... but only %d times in a row (%d)", CTUI_WM_IDLE_RESTARTS,
+                   again);
 
   /* a reload (close + open) while locked: the locker is still watched,
    * and run again if it dies */

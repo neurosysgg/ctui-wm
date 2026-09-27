@@ -109,10 +109,10 @@ static void test_round_trip(void) {
   waitpid(pid, &status, 0);
   CTUI_TEST_ASSERT(WIFEXITED(status) && WEXITSTATUS(status) == 0,
                    "the request is framed as ESC P @kitty-cmd {\"cmd\": ...}");
-  CTUI_TEST_ASSERT(ls && ls->type == CTUI_WM_JSON_ARRAY && ls->count == 1 &&
-                       ctui_wm_json_num(ctui_wm_json_get(&ls->items[0], "id"),
-                                        0) == 4,
-                   "ls's reply is unwrapped and its JSON string parsed");
+  CTUI_TEST_ASSERT(
+      ls && ls->type == CTUI_WM_JSON_ARRAY && ls->count == 1 &&
+          ctui_wm_json_num(ctui_wm_json_get(&ls->items[0], "id"), 0) == 4,
+      "ls's reply is unwrapped and its JSON string parsed");
   ctui_wm_json_free(ls);
 }
 
@@ -131,9 +131,10 @@ static void test_padding(void) {
   }
   unlink(path);
   CTUI_TEST_ASSERT(rc == 0 && strstr(req, "\"cmd\":\"set-spacing\"") &&
-                       strstr(req, "\"match_window\":\"id:7\",\"settings\":"
-                                   "{\"padding-top\":3,\"padding-right\":0,"
-                                   "\"padding-bottom\":0,\"padding-left\":7.5}"),
+                       strstr(req,
+                              "\"match_window\":\"id:7\",\"settings\":"
+                              "{\"padding-top\":3,\"padding-right\":0,"
+                              "\"padding-bottom\":0,\"padding-left\":7.5}"),
                    "padding: set-spacing on the window, every side in pt");
 }
 

@@ -65,8 +65,8 @@ CTUI_WIDGET *ctui_wm_zone_make_text(const char *text, unsigned char fg,
 static int g_build_count = 0;
 
 /* widgets that pop up their full form when clicked in one row */
-static const char *const POPUP_WIDGETS[] = {"network", "battery",
-                                            "bluetooth", "devices"};
+static const char *const POPUP_WIDGETS[] = {"network", "battery", "bluetooth",
+                                            "devices"};
 
 #define CTUI_WM_MAX_OPENERS 16
 static struct {

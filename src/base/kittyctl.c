@@ -119,7 +119,8 @@ static char *read_reply(int fd) {
       }
     }
     if (open_at != (size_t)-1) {
-      size_t from = scanned >= sizeof DCS_CLOSE ? scanned - sizeof DCS_CLOSE : 0;
+      size_t from =
+          scanned >= sizeof DCS_CLOSE ? scanned - sizeof DCS_CLOSE : 0;
       if (from < open_at + sizeof DCS_OPEN - 1) {
         from = open_at + sizeof DCS_OPEN - 1;
       }
@@ -165,7 +166,8 @@ int ctui_wm_kitty_call(const CTUI_WM_KITTY *k, const char *cmd,
   }
   CTUI_WM_BUF req = {0};
   ctui_wm_buf_add(&req, DCS_OPEN, sizeof DCS_OPEN - 1);
-  ctui_wm_buf_printf(&req, "{\"cmd\":\"%s\",\"version\":" CTUI_WM_KITTY_VERSION, cmd);
+  ctui_wm_buf_printf(&req, "{\"cmd\":\"%s\",\"version\":" CTUI_WM_KITTY_VERSION,
+                     cmd);
   if (!data) {
     ctui_wm_buf_printf(&req, ",\"no_response\":true");
   }
@@ -207,8 +209,7 @@ int ctui_wm_kitty_call(const CTUI_WM_KITTY *k, const char *cmd,
   char err[256];
   doc = ctui_wm_json_parse(reply, err, sizeof err);
   if (!doc) {
-    ctui_logf(E_ERR, "[CTUI_WM:KITTY] - %s: unparsable reply (%s)\n", cmd,
-              err);
+    ctui_logf(E_ERR, "[CTUI_WM:KITTY] - %s: unparsable reply (%s)\n", cmd, err);
     goto out;
   }
   if (!ctui_wm_json_bool(ctui_wm_json_get(doc, "ok"), 0)) {
@@ -242,8 +243,7 @@ out:
 
 CTUI_WM_JSON *ctui_wm_kitty_ls(const CTUI_WM_KITTY *k) {
   CTUI_WM_JSON *data;
-  if (ctui_wm_kitty_call(k, "ls", "{\"output_format\":\"json\"}", &data) !=
-      0) {
+  if (ctui_wm_kitty_call(k, "ls", "{\"output_format\":\"json\"}", &data) != 0) {
     return NULL;
   }
   /* ls answers with its JSON as a string */
@@ -253,8 +253,7 @@ CTUI_WM_JSON *ctui_wm_kitty_ls(const CTUI_WM_KITTY *k) {
   if (text) {
     ls = ctui_wm_json_parse(text, err, sizeof err);
     if (!ls) {
-      ctui_logf(E_ERR, "[CTUI_WM:KITTY] - ls: unparsable output (%s)\n",
-                err);
+      ctui_logf(E_ERR, "[CTUI_WM:KITTY] - ls: unparsable output (%s)\n", err);
     }
   }
   ctui_wm_json_free(data);
@@ -282,8 +281,7 @@ static void quote_list_escaped(CTUI_WM_BUF *p, const char *const *list) {
   ctui_wm_buf_add(p, "]", 1);
 }
 
-void ctui_wm_kitty_launch_payload(const CTUI_WM_LAUNCH *spec,
-                                  CTUI_WM_BUF *p) {
+void ctui_wm_kitty_launch_payload(const CTUI_WM_LAUNCH *spec, CTUI_WM_BUF *p) {
   ctui_wm_buf_printf(p, "{\"type\":");
   ctui_wm_json_quote(p, spec->type ? spec->type : "window");
   if (spec->location) {
@@ -400,8 +398,8 @@ int ctui_wm_kitty_resize(const CTUI_WM_KITTY *k, int window_id,
                          const char *axis, int increment) {
   char payload[128];
   snprintf(payload, sizeof payload,
-           "{\"match\":\"id:%d\",\"axis\":\"%s\",\"increment\":%d}",
-           window_id, axis, increment);
+           "{\"match\":\"id:%d\",\"axis\":\"%s\",\"increment\":%d}", window_id,
+           axis, increment);
   return call_void(k, "resize-window", payload, 1);
 }
 

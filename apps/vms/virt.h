@@ -65,7 +65,7 @@ typedef struct {
   char name[64];
   char uuid[VIR_UUID_STRING_BUFLEN];
   int active, autostart, persistent;
-  int state; /* VIR_STORAGE_POOL_* */
+  int state;                                          /* VIR_STORAGE_POOL_* */
   unsigned long long capacity, allocation, available; /* bytes */
   int volumes; /* -1 = unknown (inactive) */
   CTUI_WM_VMS_POOLINFO info;
@@ -86,8 +86,8 @@ typedef struct {
    * libvirt's dispatch: note it, act later) */
   void (*notify)(void *ctx);
   void *ctx;
-  int lost;         /* the connection closed under us: reconnect */
-  int changed;      /* an event came: refresh */
+  int lost;    /* the connection closed under us: reconnect */
+  int changed; /* an event came: refresh */
   char error[256];
 } CTUI_WM_VMS;
 
@@ -155,11 +155,11 @@ typedef enum {
   CTUI_WM_VMS_AUTOSTART_ON,
   CTUI_WM_VMS_AUTOSTART_OFF,
   /* these take an argument: */
-  CTUI_WM_VMS_SNAP_TAKE,   /* the snapshot's XML (ctui_wm_vms_snap_xml) */
-  CTUI_WM_VMS_SNAP_REVERT, /* a snapshot's name */
-  CTUI_WM_VMS_SNAP_DELETE, /* a snapshot's name; its children stay */
+  CTUI_WM_VMS_SNAP_TAKE,        /* the snapshot's XML (ctui_wm_vms_snap_xml) */
+  CTUI_WM_VMS_SNAP_REVERT,      /* a snapshot's name */
+  CTUI_WM_VMS_SNAP_DELETE,      /* a snapshot's name; its children stay */
   CTUI_WM_VMS_SNAP_DELETE_TREE, /* a snapshot's name, and its children */
-  CTUI_WM_VMS_DEFINE,      /* the domain's new XML (virsh edit's define) */
+  CTUI_WM_VMS_DEFINE,           /* the domain's new XML (virsh edit's define) */
   /* on a network's / a pool's uuid, no argument: */
   CTUI_WM_VMS_NET_START,
   CTUI_WM_VMS_NET_STOP,
@@ -256,10 +256,9 @@ typedef struct {
 
 /* forks a child that opens uri and does a (with arg) on uuid; snap names
  * the snapshot it's about, for messages (NULL = none). 0, or -1 */
-int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri,
-                          const char *uuid, const char *name,
-                          CTUI_WM_VMS_ACTION a, const char *arg,
-                          const char *snap);
+int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri, const char *uuid,
+                          const char *name, CTUI_WM_VMS_ACTION a,
+                          const char *arg, const char *snap);
 
 /* forks argv (a command: virt-install), its output into the pipe; done,
  * err is empty when it exited 0, else its ERROR line or its last line.

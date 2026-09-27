@@ -37,8 +37,8 @@ int ctui_wm_traybar_load(CTUI_WM_TRAYBAR *tb, const CTUI_WM_JSON *msg) {
     return 0;
   }
   ctui_wm_traybar_clear(tb);
-  tb->items = calloc((size_t)(list->count ? list->count : 1),
-                     sizeof *tb->items);
+  tb->items =
+      calloc((size_t)(list->count ? list->count : 1), sizeof *tb->items);
   for (int i = 0; i < list->count; i++) {
     const CTUI_WM_JSON *j = &list->items[i];
     const char *key = ctui_wm_json_str(ctui_wm_json_get(j, "key"), NULL);
@@ -111,9 +111,8 @@ void ctui_wm_traybar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       ctui_widget_puts_cut(self, comp, row, col, item->label, widths[k],
                            item->attention ? tb->attention_fg : tb->fg, tb->bg);
     }
-    tb->hits[tb->hit_count++] =
-        (CTUI_WM_TRAYBAR_HIT){.col0 = col, .col1 = col + widths[k],
-                              .item = shown[k]};
+    tb->hits[tb->hit_count++] = (CTUI_WM_TRAYBAR_HIT){
+        .col0 = col, .col1 = col + widths[k], .item = shown[k]};
     col += widths[k] + 1;
   }
 }

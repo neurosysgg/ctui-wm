@@ -17,10 +17,10 @@
 
 enum {
   CTUI_WM_GIT_G_NONE = 0,
-  CTUI_WM_GIT_G_VERT,     /* a lane passing by */
-  CTUI_WM_GIT_G_COMMIT,   /* the row's commit */
-  CTUI_WM_GIT_G_UP_LEFT,  /* ends, turning left to the commit */
-  CTUI_WM_GIT_G_UP_RIGHT, /* ends, turning right to it */
+  CTUI_WM_GIT_G_VERT,       /* a lane passing by */
+  CTUI_WM_GIT_G_COMMIT,     /* the row's commit */
+  CTUI_WM_GIT_G_UP_LEFT,    /* ends, turning left to the commit */
+  CTUI_WM_GIT_G_UP_RIGHT,   /* ends, turning right to it */
   CTUI_WM_GIT_G_DOWN_LEFT,  /* starts, coming from the commit on its left */
   CTUI_WM_GIT_G_DOWN_RIGHT, /* starts, from the commit on its right */
   CTUI_WM_GIT_G_TEE_LEFT,   /* a lane joined from the commit on its left */
@@ -30,7 +30,7 @@ enum {
 };
 
 typedef struct {
-  unsigned char glyph, color; /* color: 1..CTUI_WM_GIT_COLORS, per lane */
+  unsigned char glyph, color;     /* color: 1..CTUI_WM_GIT_COLORS, per lane */
   unsigned char fill, fill_color; /* the gap to the right: HORIZ or NONE */
 } CTUI_WM_GIT_GCELL;
 

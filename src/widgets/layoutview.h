@@ -38,8 +38,8 @@ typedef struct {
   int dragging, drag_col, drag_row;
   CTUI_WM_LZONE drag_base[CTUI_WM_LAYOUT_MAX_ZONES];
   CTUI_WM_LHANDLE drag_handle;
-  int changed;        /* moves the supervisor hasn't been sent */
-  CTUI_TIMER *send;   /* sends them after a pause in the key presses */
+  int changed;      /* moves the supervisor hasn't been sent */
+  CTUI_TIMER *send; /* sends them after a pause in the key presses */
   CTUI_WM_BACKDROP lines;
   CTUI_WM_HUBCONN conn;
   char role[80];

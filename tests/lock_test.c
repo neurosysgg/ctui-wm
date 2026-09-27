@@ -12,16 +12,16 @@
 
 #include "base/config.h"
 #include "lockauth.h"
-#include "raster.h"
 #include "lockview.h"
+#include "raster.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
 
-#include <stdio.h>
-#include <stdlib.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -218,10 +218,14 @@ static void test_palette(void) {
   CTUI_CELL basic = {.fg = CTUI_COLOR_RED, .bg = CTUI_COLOR_DEFAULT};
   CTUI_CELL c256 = {.color_mode = CTUI_COLOR_MODE_256, .fg = 8, .bg = 232};
   CTUI_CELL rgb = {.color_mode = CTUI_COLOR_MODE_RGB,
-                   .fg_r = 1, .fg_g = 2, .fg_b = 3,
-                   .bg_r = 4, .bg_g = 5, .bg_b = 6};
-  CTUI_CELL rgb_fg = {.color_mode = CTUI_COLOR_MODE_RGB_FG,
-                      .fg_r = 9, .bg = CTUI_COLOR_BLACK};
+                   .fg_r = 1,
+                   .fg_g = 2,
+                   .fg_b = 3,
+                   .bg_r = 4,
+                   .bg_g = 5,
+                   .bg_b = 6};
+  CTUI_CELL rgb_fg = {
+      .color_mode = CTUI_COLOR_MODE_RGB_FG, .fg_r = 9, .bg = CTUI_COLOR_BLACK};
   CTUI_TEST_ASSERT(ctui_wm_palette_fg(&p, &basic) == 0xa17efc &&
                        ctui_wm_palette_bg(&p, &basic) == 0x1e1e1f,
                    "basic: colour N is paletteN-1, default is fg/bg");
@@ -252,9 +256,9 @@ static void test_raster(void) {
   pal.fg = 0xffffff;
   pal.bg = 0x000000;
   CTUI_SCREEN *s = ctui_screen_create(1, 4);
-  s->cells[0] = (CTUI_CELL){.ch = 0x2580};                  /* upper half */
+  s->cells[0] = (CTUI_CELL){.ch = 0x2580}; /* upper half */
   s->cells[1] = (CTUI_CELL){.ch = 'M'};
-  s->cells[2] = (CTUI_CELL){.ch = 0x4e2d};                  /* wide */
+  s->cells[2] = (CTUI_CELL){.ch = 0x4e2d}; /* wide */
   s->cells[3] = (CTUI_CELL){.ch = CTUI_CELL_CONT};
   int pw = cw * 4 + 2, ph = ch + 2;
   uint32_t *px = calloc((size_t)pw * (size_t)ph, 4);
@@ -362,8 +366,7 @@ static void test_auth(void) {
   CTUI_TEST_ASSERT(ctui_wm_lockauth_send(&a, "right") != 0,
                    "a dead checker is noticed");
   ctui_wm_lockauth_stop(&a);
-  CTUI_TEST_ASSERT(a.fd < 0 && a.pid < 0 && kill(dead, 0) != 0,
-                   "and reaped");
+  CTUI_TEST_ASSERT(a.fd < 0 && a.pid < 0 && kill(dead, 0) != 0, "and reaped");
 
   ctui_wm_lockauth_start(&a, "stub", stub_check);
   pid_t pid = a.pid;
@@ -402,8 +405,7 @@ static void test_config(void) {
   CTUI_WM_CONFIG *cfg = load(json, err, sizeof err);
   CTUI_TEST_ASSERT(cfg && !cfg->lock.font && cfg->lock.size == 0 &&
                        !cfg->lock.clock,
-                   "no \"lock\": kitty's font, the widget's formats (%s)",
-                   err);
+                   "no \"lock\": kitty's font, the widget's formats (%s)", err);
   ctui_wm_config_free(cfg);
   snprintf(json, sizeof json,
            "{%s, \"lock\": {\"font\": \"Iosevka\", \"size\": 16, "

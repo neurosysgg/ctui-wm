@@ -236,9 +236,8 @@ static void layout_set(SUPER *sv, const CTUI_WM_JSON *msg) {
   char *base = sv->layout_text ? strdup(sv->layout_text)
                                : ctui_wm_config_read(sv->config_path);
   char err[512];
-  char *text = base ? ctui_wm_layout_rewrite(base, screen, zones, n,
-                                             any->out_w, any->out_h, err,
-                                             sizeof err)
+  char *text = base ? ctui_wm_layout_rewrite(base, screen, zones, n, any->out_w,
+                                             any->out_h, err, sizeof err)
                     : NULL;
   if (!base) {
     snprintf(err, sizeof err, "%s: can't read it", sv->config_path);
@@ -312,8 +311,8 @@ static int layout_save(SUPER *sv) {
     unlink(tmp);
     return -1;
   }
-  ctui_logf(E_INF, "[CTUI_WM:LAYOUT] - saved to %s (the old one: %s)\n",
-            real, bak);
+  ctui_logf(E_INF, "[CTUI_WM:LAYOUT] - saved to %s (the old one: %s)\n", real,
+            bak);
   free(sv->layout_text);
   sv->layout_text = NULL;
   /* river's window manager reads the zones marked "windows" from the file */
@@ -329,10 +328,12 @@ void ctui_wm_super_layout_command(SUPER *sv, int client,
       ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "toggle");
   int up = editing(sv);
   long now = ctui_wm_super_now_ms();
-  int launching = !up && sv->layout_launched_at &&
-                  now - sv->layout_launched_at < 3000;
+  int launching =
+      !up && sv->layout_launched_at && now - sv->layout_launched_at < 3000;
   ctui_logf(E_INF, "[CTUI_WM:LAYOUT] - %s%s\n", action,
-            up ? " (editing)" : launching ? " (starting)" : "");
+            up          ? " (editing)"
+            : launching ? " (starting)"
+                        : "");
   if (strcmp(action, "set") == 0) {
     layout_set(sv, msg);
   } else if (strcmp(action, "save") == 0) {

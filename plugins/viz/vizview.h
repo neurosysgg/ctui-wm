@@ -27,12 +27,12 @@ typedef struct {
   /* settings */
   CTUI_WM_VIZ_MODE mode;
   int fps;
-  float floor_db, top_db;          /* what the height/width spans */
-  unsigned char low[3], high[3];   /* the gradient, bottom/left to top/right */
-  int bar_px, gap_px;              /* bar and gap width in pixels (kitty) */
-  int peaks;                       /* peak hold marks (bars, meter) */
-  unsigned char bg;                /* text tiers */
-  char source[128];                /* "": the default sink */
+  float floor_db, top_db;        /* what the height/width spans */
+  unsigned char low[3], high[3]; /* the gradient, bottom/left to top/right */
+  int bar_px, gap_px;            /* bar and gap width in pixels (kitty) */
+  int peaks;                     /* peak hold marks (bars, meter) */
+  unsigned char bg;              /* text tiers */
+  char source[128];              /* "": the default sink */
 
   /* audio: the latest UDSP_FFT_N mono samples, oldest first from pos */
   float ring[UDSP_FFT_N];

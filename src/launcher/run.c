@@ -154,8 +154,9 @@ static void own_scope(const char *app) {
     r = sd_bus_call(bus, m, 0, &err, &reply);
   }
   if (r < 0) {
-    fprintf(stderr, "ctui-wm run: no scope of its own (%s), staying in "
-                    "ctui-wm's cgroup\n",
+    fprintf(stderr,
+            "ctui-wm run: no scope of its own (%s), staying in "
+            "ctui-wm's cgroup\n",
             err.message ? err.message : strerror(-r));
   } else {
     /* the move happens when the job runs: before forking, or COMMAND
@@ -177,11 +178,10 @@ static void notify(const char *summary, const char *body) {
   sd_bus_error err = SD_BUS_ERROR_NULL;
   int r = sd_bus_open_user(&bus);
   if (r >= 0) {
-    r = sd_bus_call_method(bus, "org.freedesktop.Notifications",
-                           "/org/freedesktop/Notifications",
-                           "org.freedesktop.Notifications", "Notify", &err,
-                           NULL, "susssasa{sv}i", "ctui-wm", (uint32_t)0,
-                           "dialog-error", summary, body, 0, 0, -1);
+    r = sd_bus_call_method(
+        bus, "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+        "org.freedesktop.Notifications", "Notify", &err, NULL, "susssasa{sv}i",
+        "ctui-wm", (uint32_t)0, "dialog-error", summary, body, 0, 0, -1);
   }
   if (r < 0) {
     fprintf(stderr, "ctui-wm run: no note (%s): %s\n",

@@ -55,8 +55,8 @@ static void test_load(void) {
   char err[512] = "";
   setenv("CTUI_WM_PLUGIN_PATH", "/nonexistent:plugins", 1);
   static CTUI_WM_CONFIG cfg;
-  const CTUI_WM_PLUGIN *lock = ctui_wm_plugin_load("lock", &cfg, err,
-                                                   sizeof err);
+  const CTUI_WM_PLUGIN *lock =
+      ctui_wm_plugin_load("lock", &cfg, err, sizeof err);
   CTUI_TEST_ASSERT(lock && strcmp(lock->name, "lock") == 0 && lock->lock &&
                        lock->init,
                    "plugins/lock.so loads, with its lock slot (%s)", err);
@@ -66,8 +66,7 @@ static void test_load(void) {
   CTUI_TEST_ASSERT(!ctui_wm_plugin_load("nope", &cfg, err, sizeof err) &&
                        strstr(err, "no nope.so"),
                    "a missing plugin: %s", err);
-  const CTUI_WM_PLUGIN *viz = ctui_wm_plugin_load("viz", &cfg, err,
-                                                  sizeof err);
+  const CTUI_WM_PLUGIN *viz = ctui_wm_plugin_load("viz", &cfg, err, sizeof err);
   CTUI_TEST_ASSERT(viz && viz->widget && !viz->lock,
                    "plugins/viz.so loads, with its widget slot (%s)", err);
   ctui_wm_plugin_unload_all();

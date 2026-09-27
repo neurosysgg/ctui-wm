@@ -103,8 +103,7 @@ int ctui_wm_windows_set(CTUI_WM_WINDOWS *ws, const CTUI_WM_WINDOW *src) {
   if (!w) {
     if (ws->count == ws->cap) {
       ws->cap = ws->cap ? ws->cap * 2 : 16;
-      ws->windows =
-          realloc(ws->windows, (size_t)ws->cap * sizeof *ws->windows);
+      ws->windows = realloc(ws->windows, (size_t)ws->cap * sizeof *ws->windows);
     }
     w = &ws->windows[ws->count++];
     *w = (CTUI_WM_WINDOW){.id = strdup(src->id), .seq = ws->next_seq++};
@@ -257,8 +256,7 @@ void ctui_wm_windows_json_pick(const CTUI_WM_WINDOWS *ws, char *const *ids,
 int ctui_wm_windows_command(CTUI_WM_WINDOWS *ws, const char *action,
                             const char *id) {
   if (!ws->backend || !ws->backend->command) {
-    ctui_logf(E_WRN, "[CTUI_WM:WINDOWS] - no backend for %s %s\n", action,
-              id);
+    ctui_logf(E_WRN, "[CTUI_WM:WINDOWS] - no backend for %s %s\n", action, id);
     return -1;
   }
   return ws->backend->command(ws->impl, action, id);
@@ -267,8 +265,7 @@ int ctui_wm_windows_command(CTUI_WM_WINDOWS *ws, const char *action,
 int ctui_wm_windows_place(CTUI_WM_WINDOWS *ws, const char *id,
                           const char *output, int x, int y, int w, int h) {
   if (!ws->backend || !ws->backend->place) {
-    ctui_logf(E_WRN,
-              "[CTUI_WM:WINDOWS] - the %s backend can't place windows\n",
+    ctui_logf(E_WRN, "[CTUI_WM:WINDOWS] - the %s backend can't place windows\n",
               ws->backend ? ws->backend->name : "(no)");
     return -1;
   }

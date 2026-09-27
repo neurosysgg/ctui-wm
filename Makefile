@@ -377,8 +377,20 @@ compile_commands.json: Makefile $(wildcard src src/*/ apps/*/ apps/*/ui/ plugins
 lint: compile_commands.json
 	tools/lint.py
 	tools/deps.py
+	@if command -v clang-format >/dev/null; then \
+		clang-format --dry-run -Werror $(FMT_SRC) && echo "clang-format: clean"; \
+	else echo "clang-format: not installed, skipped"; fi
 
-.PHONY: lint
+# ctui's style (.clang-format, a copy of ctui's): `make format` rewrites
+# our sources in place (not ctui/, c-udsp/, gen/, contrib/); lint fails
+# on a file that isn't. A block drawn to scale sits between
+# "// clang-format off" and "// clang-format on"
+FMT_SRC = $(filter src/% apps/% plugins/% tests/% tools/%,\
+	$(shell git ls-files '*.c' '*.h' 2>/dev/null))
+format:
+	clang-format -i $(FMT_SRC)
+
+.PHONY: lint format
 
 -include $(shell find $(B) -name '*.d' 2>/dev/null)
 

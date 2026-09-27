@@ -37,9 +37,8 @@ void ctui_wm_clipboard_free(CTUI_WM_CLIPBOARD *c) {
 static void changed(CTUI_WM_CLIPBOARD *c) {
   c->dirty = 1;
   if (c->bus) {
-    sd_bus_emit_signal(c->bus, CTUI_WM_CLIPBOARD_PATH,
-                       CTUI_WM_CLIPBOARD_IFACE, "clipboardHistoryUpdated",
-                       "");
+    sd_bus_emit_signal(c->bus, CTUI_WM_CLIPBOARD_PATH, CTUI_WM_CLIPBOARD_IFACE,
+                       "clipboardHistoryUpdated", "");
   }
   if (c->changed) {
     c->changed(c, c->userdata);
@@ -82,9 +81,8 @@ static unsigned push(CTUI_WM_CLIPBOARD *c, const char *text, size_t len) {
   c->items = realloc(c->items, (size_t)(c->count + 1) * sizeof *c->items);
   memmove(&c->items[1], &c->items[0], (size_t)c->count * sizeof *c->items);
   c->count++;
-  c->items[0] = (CTUI_WM_CLIP){.id = ++c->next_id,
-                               .text = strndup(text, len),
-                               .len = len};
+  c->items[0] = (CTUI_WM_CLIP){
+      .id = ++c->next_id, .text = strndup(text, len), .len = len};
   c->items[0].len = strlen(c->items[0].text);
   return c->items[0].id;
 }
@@ -376,8 +374,7 @@ static int method_clear_contents(sd_bus_message *m, void *userdata,
   return sd_bus_reply_method_return(m, "");
 }
 
-static int method_popup(sd_bus_message *m, void *userdata,
-                        sd_bus_error *err) {
+static int method_popup(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)err;
   CTUI_WM_CLIPBOARD *c = userdata;
   if (c->popup) {
@@ -414,11 +411,9 @@ static const sd_bus_vtable CLIPBOARD_VTABLE[] = {
                   SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("reloadConfig", "", "", method_nothing,
                   SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_SIGNAL("clipboardHistoryUpdated", "", 0),
-    SD_BUS_VTABLE_END};
+    SD_BUS_SIGNAL("clipboardHistoryUpdated", "", 0), SD_BUS_VTABLE_END};
 
-static int name_acquired(sd_bus_message *m, void *userdata,
-                         sd_bus_error *err) {
+static int name_acquired(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)userdata;
   (void)err;
   const sd_bus_error *e = sd_bus_message_get_error(m);
@@ -429,27 +424,25 @@ static int name_acquired(sd_bus_message *m, void *userdata,
   }
   unsigned result = 0;
   sd_bus_message_read(m, "u", &result);
-  ctui_logf(E_INF, "[CTUI_WM:CLIP] - %s: %s @ tick %d\n",
-            CTUI_WM_CLIPBOARD_NAME,
-            result == 1 ? "owned" : "queued (klipper has it)",
-            ctui_tick_advance());
+  ctui_logf(
+      E_INF, "[CTUI_WM:CLIP] - %s: %s @ tick %d\n", CTUI_WM_CLIPBOARD_NAME,
+      result == 1 ? "owned" : "queued (klipper has it)", ctui_tick_advance());
   return 0;
 }
 
 int ctui_wm_clipboard_bus(CTUI_WM_CLIPBOARD *c, sd_bus *bus) {
-  int r = sd_bus_add_object_vtable(bus, &c->slot, CTUI_WM_CLIPBOARD_PATH,
-                                   CTUI_WM_CLIPBOARD_IFACE, CLIPBOARD_VTABLE,
-                                   c);
+  int r =
+      sd_bus_add_object_vtable(bus, &c->slot, CTUI_WM_CLIPBOARD_PATH,
+                               CTUI_WM_CLIPBOARD_IFACE, CLIPBOARD_VTABLE, c);
   if (r < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:CLIP] - can't export %s: %s\n",
               CTUI_WM_CLIPBOARD_PATH, strerror(-r));
     return -1;
   }
   c->bus = bus;
-  r = sd_bus_request_name_async(bus, NULL, CTUI_WM_CLIPBOARD_NAME,
-                                SD_BUS_NAME_QUEUE |
-                                    SD_BUS_NAME_ALLOW_REPLACEMENT,
-                                name_acquired, c);
+  r = sd_bus_request_name_async(
+      bus, NULL, CTUI_WM_CLIPBOARD_NAME,
+      SD_BUS_NAME_QUEUE | SD_BUS_NAME_ALLOW_REPLACEMENT, name_acquired, c);
   if (r < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:CLIP] - can't request %s: %s\n",
               CTUI_WM_CLIPBOARD_NAME, strerror(-r));

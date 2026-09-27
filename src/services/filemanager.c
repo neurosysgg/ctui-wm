@@ -34,8 +34,8 @@ char *ctui_wm_uri_path(const char *uri) {
   size_t o = 0;
   for (size_t i = 0; i < n; i++) {
     int hi, lo;
-    if (p[i] == '%' && i + 2 < n &&
-        (hi = unhex(p[i + 1])) >= 0 && (lo = unhex(p[i + 2])) >= 0) {
+    if (p[i] == '%' && i + 2 < n && (hi = unhex(p[i + 1])) >= 0 &&
+        (lo = unhex(p[i + 2])) >= 0) {
       if (!hi && !lo) {
         free(out);
         return NULL; /* "%00" */
@@ -84,8 +84,8 @@ static int show_all(sd_bus_message *m, CTUI_WM_FILEMANAGER *fm, int select,
   while ((r = sd_bus_message_read(m, "s", &uri)) > 0) {
     char *path = ctui_wm_uri_path(uri);
     if (!path) {
-      ctui_logf(E_WRN, "[CTUI_WM:FILES] - %s: not a local file: %s\n",
-                method, uri);
+      ctui_logf(E_WRN, "[CTUI_WM:FILES] - %s: not a local file: %s\n", method,
+                uri);
     } else if (shown++ < CTUI_WM_FILEMANAGER_MAX && fm->show) {
       ctui_logf(E_INF, "[CTUI_WM:FILES] - %s %s @ tick %d\n", method, path,
                 ctui_tick_advance());
@@ -121,16 +121,21 @@ static int method_show_properties(sd_bus_message *m, void *userdata,
 
 static const sd_bus_vtable FM_VTABLE[] = {
     SD_BUS_VTABLE_START(0),
-    SD_BUS_METHOD("ShowFolders", "as" "s", "", method_show_folders,
-                  SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("ShowItems", "as" "s", "", method_show_items,
-                  SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("ShowItemProperties", "as" "s", "", method_show_properties,
-                  SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("ShowFolders",
+                  "as"
+                  "s",
+                  "", method_show_folders, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("ShowItems",
+                  "as"
+                  "s",
+                  "", method_show_items, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("ShowItemProperties",
+                  "as"
+                  "s",
+                  "", method_show_properties, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END};
 
-static int name_acquired(sd_bus_message *m, void *userdata,
-                         sd_bus_error *ret) {
+static int name_acquired(sd_bus_message *m, void *userdata, sd_bus_error *ret) {
   (void)userdata;
   (void)ret;
   const sd_bus_error *e = sd_bus_message_get_error(m);
@@ -158,10 +163,9 @@ int ctui_wm_filemanager_bus(CTUI_WM_FILEMANAGER *fm, sd_bus *bus) {
   }
   fm->bus = bus;
   /* queued: a running nautilus keeps it until it quits */
-  r = sd_bus_request_name_async(bus, NULL, CTUI_WM_FILEMANAGER_NAME,
-                                SD_BUS_NAME_QUEUE |
-                                    SD_BUS_NAME_ALLOW_REPLACEMENT,
-                                name_acquired, fm);
+  r = sd_bus_request_name_async(
+      bus, NULL, CTUI_WM_FILEMANAGER_NAME,
+      SD_BUS_NAME_QUEUE | SD_BUS_NAME_ALLOW_REPLACEMENT, name_acquired, fm);
   if (r < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:FILES] - can't request %s: %s\n",
               CTUI_WM_FILEMANAGER_NAME, strerror(-r));

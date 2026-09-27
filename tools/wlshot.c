@@ -65,9 +65,8 @@ static void global(void *d, struct wl_registry *r, uint32_t name,
     wl_output_add_listener(outs[out_count].o, &OUTPUT,
                            (void *)(intptr_t)out_count);
     out_count++;
-  } else if (strcmp(iface,
-                    ext_output_image_capture_source_manager_v1_interface.name) ==
-             0) {
+  } else if (strcmp(iface, ext_output_image_capture_source_manager_v1_interface
+                               .name) == 0) {
     sources = wl_registry_bind(
         r, name, &ext_output_image_capture_source_manager_v1_interface, 1);
   } else if (strcmp(iface, ext_image_copy_capture_manager_v1_interface.name) ==
@@ -212,8 +211,8 @@ int main(int argc, char **argv) {
   }
   for (size_t i = 0; bpp == 4 && i < (size_t)width * height; i++) {
     uint32_t p = ((uint32_t *)px)[i]; /* little-endian xRGB (or xBGR) */
-    int bgr = format == WL_SHM_FORMAT_XBGR8888 ||
-              format == WL_SHM_FORMAT_ABGR8888;
+    int bgr =
+        format == WL_SHM_FORMAT_XBGR8888 || format == WL_SHM_FORMAT_ABGR8888;
     unsigned char rgb[3] = {(unsigned char)(bgr ? p : p >> 16),
                             (unsigned char)(p >> 8),
                             (unsigned char)(bgr ? p >> 16 : p)};

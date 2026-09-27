@@ -393,8 +393,8 @@ static int read_prop(KIND kind, void *obj, const char *key, const char *type,
       int b, r = read_typed(msg, type, "b", &b);
       if (r > 0) {
         int other = key[0] == 'R' ? 2 : 1;
-        d->removable = (d->removable & other) | (b ? (key[0] == 'R' ? 1 : 2)
-                                                   : 0);
+        d->removable =
+            (d->removable & other) | (b ? (key[0] == 'R' ? 1 : 2) : 0);
       }
       return r;
     }
@@ -610,9 +610,9 @@ static int owner_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
      * NameOwnerChanged follows */
     ctui_logf(E_INF, "[CTUI_WM:DEVICES] - no udisksd yet (%s), starting it\n",
               e->message);
-    sd_bus_call_method_async(c->dv->bus, NULL, CTUI_WM_UD_NAME,
-                             CTUI_WM_UD_PATH, "org.freedesktop.DBus.Peer",
-                             "Ping", NULL, NULL, "");
+    sd_bus_call_method_async(c->dv->bus, NULL, CTUI_WM_UD_NAME, CTUI_WM_UD_PATH,
+                             "org.freedesktop.DBus.Peer", "Ping", NULL, NULL,
+                             "");
     changed(c->dv);
   } else if (sd_bus_message_read(msg, "s", &owner) >= 0) {
     udisks_appeared(c->dv, owner);
@@ -815,8 +815,7 @@ static int send_call(CTUI_WM_DEVICES *dv, CALL *c, const char *path,
   if (r >= 0) {
     /* an unmount flushes what's still unwritten: a slow stick takes a
      * while */
-    r = sd_bus_call_async(dv->bus, NULL, m, command_reply, c,
-                          120 * 1000000ULL);
+    r = sd_bus_call_async(dv->bus, NULL, m, command_reply, c, 120 * 1000000ULL);
   }
   sd_bus_message_unref(m);
   if (r < 0) {
@@ -945,7 +944,8 @@ int ctui_wm_devices_command(CTUI_WM_DEVICES *dv, const char *action,
     return remove_drive(dv, v);
   }
   int mount = strcmp(action, "mount") == 0;
-  if ((!mount && strcmp(action, "unmount") != 0) || mount == (v->mount != NULL)) {
+  if ((!mount && strcmp(action, "unmount") != 0) ||
+      mount == (v->mount != NULL)) {
     return -1;
   }
   free(v->error);

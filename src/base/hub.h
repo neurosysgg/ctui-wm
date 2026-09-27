@@ -44,8 +44,9 @@ void ctui_wm_hub_dispatch(CTUI_WM_HUB *hub, const struct pollfd *pfds, int n);
 /* sends line (without the newline) to one client / every client that
  * said hello as role (NULL = everyone). What its socket won't take yet
  * waits, and goes out as it drains (up to 8 MiB: a client further behind
- * is dropped, and gets a fresh snapshot when it reconnects). These and ctui_wm_hub_count() take a
- * NULL hub (one that failed to open) as a hub nobody is connected to. */
+ * is dropped, and gets a fresh snapshot when it reconnects). These and
+ * ctui_wm_hub_count() take a NULL hub (one that failed to open) as a hub nobody
+ * is connected to. */
 void ctui_wm_hub_send(CTUI_WM_HUB *hub, int client, const char *line);
 void ctui_wm_hub_broadcast(CTUI_WM_HUB *hub, const char *role,
                            const char *line);

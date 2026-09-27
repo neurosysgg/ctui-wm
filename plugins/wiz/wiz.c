@@ -17,12 +17,12 @@
 #include <unistd.h>
 
 static const char *const SCENES[] = {
-    "Ocean",      "Romance",    "Sunset",      "Party",      "Fireplace",
-    "Cozy",       "Forest",     "Pastel colors", "Wake up",  "Bedtime",
-    "Warm white", "Daylight",   "Cool white",  "Night light", "Focus",
-    "Relax",      "True colors", "TV time",    "Plantgrowth", "Spring",
-    "Summer",     "Fall",       "Deepdive",    "Jungle",     "Mojito",
-    "Club",       "Christmas",  "Halloween",   "Candlelight", "Golden white",
+    "Ocean",      "Romance",     "Sunset",        "Party",       "Fireplace",
+    "Cozy",       "Forest",      "Pastel colors", "Wake up",     "Bedtime",
+    "Warm white", "Daylight",    "Cool white",    "Night light", "Focus",
+    "Relax",      "True colors", "TV time",       "Plantgrowth", "Spring",
+    "Summer",     "Fall",        "Deepdive",      "Jungle",      "Mojito",
+    "Club",       "Christmas",   "Halloween",     "Candlelight", "Golden white",
     "Pulse",      "Steampunk"};
 
 const char *ctui_wm_wiz_scene_name(int scene) {
@@ -50,8 +50,8 @@ static int read_list(const CTUI_WM_JSON *v, char list[][64], int *count,
     struct in_addr a;
     const char *s = ctui_wm_json_str(&v->items[i], "");
     if (inet_pton(AF_INET, s, &a) != 1) {
-      snprintf(err, cap, "lights: \"%s\": \"%s\" isn't an IPv4 address",
-               what, s);
+      snprintf(err, cap, "lights: \"%s\": \"%s\" isn't an IPv4 address", what,
+               s);
       return -1;
     }
     snprintf(list[(*count)++], 64, "%s", s);
@@ -70,8 +70,8 @@ int ctui_wm_wiz_init(CTUI_WM_WIZ *w, const CTUI_WM_JSON *settings, char *err,
     snprintf(err, cap, "lights: must be an object");
     return -1;
   }
-  if (read_list(ctui_wm_json_get(settings, "hosts"), w->hosts,
-                &w->host_count, "hosts", err, cap) != 0 ||
+  if (read_list(ctui_wm_json_get(settings, "hosts"), w->hosts, &w->host_count,
+                "hosts", err, cap) != 0 ||
       read_list(ctui_wm_json_get(settings, "discover"), w->discover,
                 &w->discover_count, "discover", err, cap) != 0) {
     return -1;
@@ -165,8 +165,7 @@ int ctui_wm_wiz_reply(CTUI_WM_WIZ *w, const char *host, const char *text) {
   char err[128];
   CTUI_WM_JSON *msg = ctui_wm_json_parse(text, err, sizeof err);
   const CTUI_WM_JSON *res = ctui_wm_json_get(msg, "result");
-  const char *method =
-      ctui_wm_json_str(ctui_wm_json_get(msg, "method"), "");
+  const char *method = ctui_wm_json_str(ctui_wm_json_get(msg, "method"), "");
   const char *mac = ctui_wm_json_str(ctui_wm_json_get(res, "mac"), "");
   if (strcmp(method, "getPilot") != 0 || !*mac || strlen(mac) >= 16) {
     ctui_wm_json_free(msg);
@@ -258,8 +257,8 @@ void ctui_wm_wiz_displays(const CTUI_WM_WIZ *w, CTUI_WM_BUF *out, int *n) {
     const CTUI_WM_WIZ_LIGHT *l = &w->lights[i];
     char rgb[8];
     ctui_wm_wiz_rgb(l, rgb);
-    ctui_wm_buf_printf(out, "%s{\"name\":\"wiz:%s\",\"label\":",
-                       (*n)++ ? "," : "", l->mac);
+    ctui_wm_buf_printf(
+        out, "%s{\"name\":\"wiz:%s\",\"label\":", (*n)++ ? "," : "", l->mac);
     ctui_wm_json_quote(out, l->label);
     const char *scene = ctui_wm_wiz_scene_name(l->scene);
     ctui_wm_buf_printf(out,
@@ -291,8 +290,7 @@ int ctui_wm_wiz_command(CTUI_WM_WIZ *w, const CTUI_WM_JSON *msg,
   const char *cmd = ctui_wm_json_str(ctui_wm_json_get(msg, "cmd"), "");
   const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
   const char *id = ctui_wm_json_str(
-      ctui_wm_json_get(msg, strcmp(cmd, "lights") == 0 ? "id" : "display"),
-      "");
+      ctui_wm_json_get(msg, strcmp(cmd, "lights") == 0 ? "id" : "display"), "");
   if (!(strcmp(cmd, "lights") == 0 ||
         (strcmp(cmd, "battery") == 0 && strcmp(action, "brightness") == 0)) ||
       strncmp(id, "wiz:", 4) != 0) {
@@ -350,8 +348,7 @@ int ctui_wm_wiz_command(CTUI_WM_WIZ *w, const CTUI_WM_JSON *msg,
   } else {
     return 0;
   }
-  snprintf(out, cap, "{\"id\":1,\"method\":\"setPilot\",\"params\":{%s}}",
-           p.s);
+  snprintf(out, cap, "{\"id\":1,\"method\":\"setPilot\",\"params\":{%s}}", p.s);
   free(p.s);
   *host = l->host;
   return 1;
@@ -365,8 +362,8 @@ static void send_to(CTUI_WM_WIZ *w, const char *host, const char *text) {
   if (w->fd < 0 || inet_pton(AF_INET, host, &sa.sin_addr) != 1) {
     return;
   }
-  if (sendto(w->fd, text, strlen(text), 0, (struct sockaddr *)&sa,
-             sizeof sa) < 0 &&
+  if (sendto(w->fd, text, strlen(text), 0, (struct sockaddr *)&sa, sizeof sa) <
+          0 &&
       errno != EAGAIN) {
     ctui_logf(E_DBG, "[CTUI_WM:WIZ] - can't send to %s: %s\n", host,
               strerror(errno));
@@ -430,8 +427,8 @@ void ctui_wm_wiz_dispatch(CTUI_WM_WIZ *w, const struct pollfd *pfd,
     char buf[2048];
     struct sockaddr_in from;
     socklen_t len = sizeof from;
-    ssize_t n = recvfrom(w->fd, buf, sizeof buf - 1, 0,
-                         (struct sockaddr *)&from, &len);
+    ssize_t n =
+        recvfrom(w->fd, buf, sizeof buf - 1, 0, (struct sockaddr *)&from, &len);
     if (n <= 0) {
       break;
     }

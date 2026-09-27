@@ -10,9 +10,8 @@
 
 static int g_oform_back; /* the view it goes back to */
 static char g_of_name[64], g_of_text[1024];
-static CTUI_ENTRY g_of_name_e = {.buf = g_of_name,
-                                 .cap = sizeof g_of_name,
-                                 .placeholder = "its name"};
+static CTUI_ENTRY g_of_name_e = {
+    .buf = g_of_name, .cap = sizeof g_of_name, .placeholder = "its name"};
 static CTUI_ENTRY g_of_text_e = {.buf = g_of_text, .cap = sizeof g_of_text};
 static const char *const g_net_modes[] = {"NAT: reaches out through the host",
                                           "isolated: host and machines only"};
@@ -50,8 +49,8 @@ void ctui_wm_vms_net_users(void) {
     for (int k = 0; k < d.nic_count && k < CTUI_WM_VMS_NICS; k++) {
       if (!strcmp(d.nics[k].source, n->info.name)) {
         size_t l = strlen(g_net_users);
-        snprintf(g_net_users + l, sizeof g_net_users - l, "%s%s",
-                 l ? ", " : "", g_v.vms[i].name);
+        snprintf(g_net_users + l, sizeof g_net_users - l, "%s%s", l ? ", " : "",
+                 g_v.vms[i].name);
         g_net_user_count++;
         break;
       }
@@ -319,18 +318,16 @@ void ctui_wm_vms_oform_open(int kind) {
   g_oform_err[0] = '\0';
   memset(g_of_rows, 0, sizeof g_of_rows);
   ctui_entry_set(&g_of_name_e, kind == OFORM_VOL ? "disk.qcow2" : "");
-  g_of_rows[OF_NAME] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY,
-                                       .label = "Name",
-                                       .entry = &g_of_name_e};
+  g_of_rows[OF_NAME] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_ENTRY, .label = "Name", .entry = &g_of_name_e};
   for (int r = OF_TEXT; r <= OF_GAP; r++) {
     g_of_rows[r] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
   }
   char text[1024] = "";
   if (kind == OFORM_NET) {
     free_subnet(text, sizeof text);
-    g_of_rows[OF_TEXT] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY,
-                                         .label = "Subnet",
-                                         .entry = &g_of_text_e};
+    g_of_rows[OF_TEXT] = (CTUI_FORM_ROW){
+        .kind = CTUI_FORM_ENTRY, .label = "Subnet", .entry = &g_of_text_e};
     g_of_rows[OF_CHOICE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
                                            .label = "Mode",
                                            .options = g_net_modes,
@@ -409,8 +406,7 @@ static void oform_create(void) {
     while (dl > 1 && dir[dl - 1] == '/') {
       dir[--dl] = '\0';
     }
-    rc = ctui_wm_vms_pool_new_xml(name, dir, xml, sizeof xml, err,
-                                  sizeof err);
+    rc = ctui_wm_vms_pool_new_xml(name, dir, xml, sizeof xml, err, sizeof err);
     for (int i = 0; rc == 0 && i < g_v.pool_count; i++) {
       if (!strcmp(g_v.pools[i].name, name)) {
         snprintf(err, sizeof err, "there's a pool called %s", name);

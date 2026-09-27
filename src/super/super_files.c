@@ -54,8 +54,7 @@ static int chooser_start(CTUI_WM_CHOOSER *ch, CTUI_WM_CHOOSER_REQ *q,
                          void *userdata) {
   (void)ch;
   SUPER *sv = userdata;
-  const CHILD *host =
-      ctui_wm_super_overlay_host(sv, sv->cfg->launcher.screen);
+  const CHILD *host = ctui_wm_super_overlay_host(sv, sv->cfg->launcher.screen);
   if (!host) {
     ctui_log(E_WRN, "[CTUI_WM:FILES] - no running zone to show a chooser "
                     "in\n");
@@ -120,14 +119,20 @@ static int chooser_start(CTUI_WM_CHOOSER *ch, CTUI_WM_CHOOSER_REQ *q,
   snprintf(top, sizeof top, "margin-top=%d", (host->out_h - h) / 2);
   snprintf(columns, sizeof columns, "columns=%dpx", w);
   snprintf(lines, sizeof lines, "lines=%dpx", h);
-  const char *panel[] = {"edge=none", "layer=overlay",
-                         "focus-policy=on-demand", output, left, top,
-                         columns, lines, NULL};
+  const char *panel[] = {"edge=none",
+                         "layer=overlay",
+                         "focus-policy=on-demand",
+                         output,
+                         left,
+                         top,
+                         columns,
+                         lines,
+                         NULL};
   char cwd[4096 + 16];
   snprintf(cwd, sizeof cwd, "%s/chooser", sv->state_dir);
   ctui_wm_super_mkdir_p(cwd);
-  int ok = ctui_wm_super_overlay_launch_argv(sv, host, args, cwd, "dialog",
-                                             panel);
+  int ok =
+      ctui_wm_super_overlay_launch_argv(sv, host, args, cwd, "dialog", panel);
   for (int i = 0; i < o; i++) {
     free(own[i]);
   }
@@ -200,8 +205,7 @@ void ctui_wm_super_files_tick(SUPER *sv, long now) {
   for (int i = 0; i < sv->chooser.count; i++) {
     CTUI_WM_CHOOSER_REQ *q = sv->chooser.reqs[i];
     if (!q->seen && now - q->started_ms > CHOOSER_HELLO_MS) {
-      ctui_logf(E_WRN, "[CTUI_WM:FILES] - chooser %u never showed up\n",
-                q->id);
+      ctui_logf(E_WRN, "[CTUI_WM:FILES] - chooser %u never showed up\n", q->id);
       ctui_wm_chooser_cancel(&sv->chooser, q->id, CTUI_WM_CHOOSER_ENDED);
       i = -1;
     }

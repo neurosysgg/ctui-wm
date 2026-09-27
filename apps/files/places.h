@@ -4,8 +4,8 @@
 #include <limits.h>
 
 /* The sidebar's places, grouped: "Places" (home, the XDG user dirs that
- * exist, the root, the trash), "Bookmarks" (GTK's bookmarks file, the one nautilus
- * and the file choosers share) and "Devices" (what's mounted under
+ * exist, the root, the trash), "Bookmarks" (GTK's bookmarks file, the one
+ * nautilus and the file choosers share) and "Devices" (what's mounted under
  * /run/media, /media, /mnt). */
 
 #define CTUI_WM_FILES_PLACES_MAX 64

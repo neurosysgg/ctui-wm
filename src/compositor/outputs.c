@@ -3,8 +3,8 @@
 
 #include "compositor/outputs.h"
 
-#include "ctui.h"
 #include "base/json.h"
+#include "ctui.h"
 #include "xdg-output-unstable-v1-client-protocol.h"
 
 #include <errno.h>
@@ -23,12 +23,12 @@ typedef struct {
   struct wl_output *output;
   struct zxdg_output_v1 *xdg;
   char name[64];
-  int mode_w, mode_h; /* the current mode, device px, before transform */
-  int transform;      /* wl_output_transform */
-  int int_scale;      /* wl_output.scale: only used without xdg-output */
+  int mode_w, mode_h;       /* the current mode, device px, before transform */
+  int transform;            /* wl_output_transform */
+  int int_scale;            /* wl_output.scale: only used without xdg-output */
   int logical_w, logical_h; /* from xdg-output, 0 until known */
   int logical_x, logical_y;
-  int done;                 /* a wl_output.done arrived */
+  int done; /* a wl_output.done arrived */
 } OUT;
 
 struct CTUI_WM_OUTPUTS_WATCH {
@@ -38,7 +38,7 @@ struct CTUI_WM_OUTPUTS_WATCH {
   OUT outs[CTUI_WM_MAX_WL_OUTPUTS];
   int count;
   int reading;         /* between prepare_read and read/cancel */
-  int lost; /* the connection broke: nothing more to read */
+  int lost;            /* the connection broke: nothing more to read */
   char reported[2048]; /* the outputs as last reported, as text */
 };
 
@@ -258,9 +258,9 @@ static void describe(const CTUI_WM_OUTPUTS_WATCH *w, char *out, size_t cap) {
   size_t len = 0;
   out[0] = '\0';
   for (int i = 0; i < n && len < cap; i++) {
-    int k = snprintf(out + len, cap - len, "%s%s %dx%d@%g", i ? ", " : "",
-                     list[i].name, list[i].width, list[i].height,
-                     list[i].scale);
+    int k =
+        snprintf(out + len, cap - len, "%s%s %dx%d@%g", i ? ", " : "",
+                 list[i].name, list[i].width, list[i].height, list[i].scale);
     len += k > 0 ? (size_t)k : 0;
   }
 }
@@ -388,8 +388,9 @@ int ctui_wm_outputs_query(CTUI_WM_OUTPUT *out, int max) {
   int n = ctui_wm_outputs_watch_list(w, out, max);
   ctui_wm_outputs_watch_close(w);
   for (int i = 0; i < n; i++) {
-    ctui_logf(E_INF, "[CTUI_WM:OUTPUTS] - %s is %dx%d logical, scale %g @ "
-                     "tick %d\n",
+    ctui_logf(E_INF,
+              "[CTUI_WM:OUTPUTS] - %s is %dx%d logical, scale %g @ "
+              "tick %d\n",
               out[i].name, out[i].width, out[i].height, out[i].scale,
               ctui_tick_advance());
   }

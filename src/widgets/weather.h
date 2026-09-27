@@ -30,9 +30,9 @@
 
 typedef struct {
   int year, month, mday;
-  int code;       /* WMO weather code, -1 unknown */
-  int tmin, tmax; /* rounded */
-  int precip;     /* max precipitation probability %, -1 unknown */
+  int code;             /* WMO weather code, -1 unknown */
+  int tmin, tmax;       /* rounded */
+  int precip;           /* max precipitation probability %, -1 unknown */
   signed char rain[24]; /* hourly precipitation probability %, -1 unknown */
   float mm[24];         /* hourly precipitation (mm), NAN unknown */
   float temp[24];       /* hourly temperature, NAN unknown */
@@ -110,9 +110,8 @@ int ctui_wm_weather_temp_range(const CTUI_WM_WEATHER *w, int n, float *lo,
  * 24 hourly slots, a rain bar each (height from the amount, a faint
  * baseline when dry, colour from the chance), the temperature as a line
  * over them on the [lo, hi] scale; hours before `now` dimmed (-1: none) */
-void ctui_wm_weather_paint(const CTUI_WM_WEATHER *w, int i, int now,
-                           float lo, float hi, unsigned char *rgba, int pw,
-                           int ph);
+void ctui_wm_weather_paint(const CTUI_WM_WEATHER *w, int i, int now, float lo,
+                           float hi, unsigned char *rgba, int pw, int ph);
 
 /* a WMO code as a width-1 glyph, a short text and a color */
 void ctui_wm_weather_describe(int code, int is_day, const char **glyph,

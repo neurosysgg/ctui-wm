@@ -28,7 +28,7 @@ enum {
 };
 
 static const char *const ACTIONS[] = {
-    [WINMENU_MINIMIZE] = "minimize", [WINMENU_MAXIMIZE] = "maximize",
+    [WINMENU_MINIMIZE] = "minimize",     [WINMENU_MAXIMIZE] = "maximize",
     [WINMENU_FULLSCREEN] = "fullscreen", [WINMENU_OUTPUT] = "output",
     [WINMENU_CLOSE] = "close",
 };
@@ -208,8 +208,8 @@ enum {
 };
 
 static const char *const LAYOUT_LABELS[] = {
-    "Halves (left | right)", "Stack (top / bottom)",
-    "Two thirds | one third", "Quarters", NULL};
+    "Halves (left | right)", "Stack (top / bottom)", "Two thirds | one third",
+    "Quarters", NULL};
 
 /* the menu's zone kitty and its state; -1 if it isn't answering */
 static int tab_load(const SUPER *sv, CTUI_WM_KITTY *k, CTUI_WM_MUX *mux) {
@@ -299,11 +299,9 @@ static void group_rename_ask(SUPER *sv, const CTUI_WM_MUX *mux, int group,
            sv->tabmenu_zone);
   sv->group_rename.group = group;
   sv->group_rename.tab = tab;
-  sv->group_rename.prompt = ctui_wm_prompts_add(
-      &sv->prompts, title, "", "Rename",
-      group_renamed, sv);
-  ctui_wm_prompts_field(&sv->prompts, sv->group_rename.prompt, "Name", name,
-                        0);
+  sv->group_rename.prompt =
+      ctui_wm_prompts_add(&sv->prompts, title, "", "Rename", group_renamed, sv);
+  ctui_wm_prompts_field(&sv->prompts, sv->group_rename.prompt, "Name", name, 0);
   ctui_wm_prompts_touch(&sv->prompts);
 }
 
@@ -534,8 +532,7 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
       z = &s->zones[i];
     }
   }
-  if (!z || strcmp(ctui_wm_json_str(ctui_wm_json_get(z->content, "widget"),
-                                    ""),
+  if (!z || strcmp(ctui_wm_json_str(ctui_wm_json_get(z->content, "widget"), ""),
                    "terminal") != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:SUPER] - tab menu: %s/%s is no terminal zone\n",
               sv->click.screen, sv->click.zone);
@@ -551,8 +548,8 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
       ctui_wm_super_find_child(sv, sv->click.screen, sv->click.zone);
   sv->menu.up = 0;
   sv->menu.anchor_y = host->rect.y + (sv->click.row + 1) * sv->menu.cell_h;
-  snprintf(sv->tabmenu_zone, sizeof sv->tabmenu_zone, "%s/%s",
-           sv->click.screen, sv->click.zone);
+  snprintf(sv->tabmenu_zone, sizeof sv->tabmenu_zone, "%s/%s", sv->click.screen,
+           sv->click.zone);
   sv->tabmenu_tab = ctui_wm_json_int(ctui_wm_json_get(msg, "tab"), 0);
   sv->tabmenu_group = ctui_wm_json_int(ctui_wm_json_get(msg, "group"), 0);
   CTUI_WM_KITTY k;

@@ -231,9 +231,11 @@ static int looks_text(const char *path) {
   }
   for (ssize_t i = 0; i < n;) {
     unsigned char c = buf[i];
-    int more = c < 0x80 ? 0 : (c & 0xe0) == 0xc0 ? 1 : (c & 0xf0) == 0xe0 ? 2
-               : (c & 0xf8) == 0xf0                ? 3
-                                                   : -1;
+    int more = c < 0x80             ? 0
+               : (c & 0xe0) == 0xc0 ? 1
+               : (c & 0xf0) == 0xe0 ? 2
+               : (c & 0xf8) == 0xf0 ? 3
+                                    : -1;
     if (c == 0 || more < 0) {
       return 0;
     }
@@ -343,8 +345,7 @@ static const CTUI_WM_APP *first_of(const CTUI_WM_APPS *apps, const char *list,
  * mimeapps.list */
 static void mimeapps_files(DIRS *files) {
   DIRS d = {0};
-  dirs_xdg(&d, "XDG_CONFIG_HOME", ".config", "XDG_CONFIG_DIRS", "/etc/xdg",
-           "");
+  dirs_xdg(&d, "XDG_CONFIG_HOME", ".config", "XDG_CONFIG_DIRS", "/etc/xdg", "");
   data_dirs(&d, "/applications");
   const char *desktops = getenv("XDG_CURRENT_DESKTOP");
   for (int i = 0; i < d.n; i++) {
@@ -380,8 +381,8 @@ static const CTUI_WM_APP *default_of(const CTUI_WM_APPS *apps,
   const CTUI_WM_APP *app = NULL;
   /* a default, in the first file that names an installed one */
   for (int i = 0; !app && i < files.n; i++) {
-    char *list = texts[i] ? ini_get(texts[i], "Default Applications", type)
-                          : NULL;
+    char *list =
+        texts[i] ? ini_get(texts[i], "Default Applications", type) : NULL;
     app = first_of(apps, list, NULL);
     free(list);
   }

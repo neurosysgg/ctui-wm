@@ -173,8 +173,8 @@ int ctui_wm_settings_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return !was || what != CTUI_TABLE_NONE;
   }
   if (p->def->kind == CTUI_WM_SET_DISPLAYS) {
-    int what = g_om ? ctui_table_mouse(&g_disp_table, &g_list_w, m)
-                    : CTUI_TABLE_NONE;
+    int what =
+        g_om ? ctui_table_mouse(&g_disp_table, &g_list_w, m) : CTUI_TABLE_NONE;
     if (what == CTUI_TABLE_ACTIVATE && g_disp_table.count > 0) {
       ctui_wm_settings_disp_edit(g_disp_table.selected);
     }

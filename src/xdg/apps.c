@@ -50,8 +50,11 @@ static char *unescape(const char *s, size_t n) {
   for (size_t i = 0; i < n; i++) {
     if (s[i] == '\\' && i + 1 < n) {
       char c = s[++i];
-      out[k++] = c == 's' ? ' ' : c == 'n' ? '\n' : c == 't' ? '\t'
-                 : c == 'r' ? '\r' : c;
+      out[k++] = c == 's'   ? ' '
+                 : c == 'n' ? '\n'
+                 : c == 't' ? '\t'
+                 : c == 'r' ? '\r'
+                            : c;
     } else {
       out[k++] = s[i];
     }
@@ -113,8 +116,9 @@ static int in_path(const char *prog) {
   char buf[4096];
   for (const char *p = path ? path : "/usr/bin:/bin"; *p;) {
     size_t len = strcspn(p, ":");
-    if (len && (size_t)snprintf(buf, sizeof buf, "%.*s/%s", (int)len, p,
-                                prog) < sizeof buf &&
+    if (len &&
+        (size_t)snprintf(buf, sizeof buf, "%.*s/%s", (int)len, p, prog) <
+            sizeof buf &&
         access(buf, X_OK) == 0) {
       return 1;
     }
@@ -173,11 +177,11 @@ static void parse_action(CTUI_WM_APP *app, const char *text, const char *name,
   if (val[NAME] && val[EXEC] && *val[EXEC]) {
     app->actions = realloc(app->actions, (size_t)(app->action_count + 1) *
                                              sizeof *app->actions);
-    app->actions[app->action_count++] = (CTUI_WM_APP_ACTION){
-        .id = strndup(name, n),
-        .name = val[NAME],
-        .exec = val[EXEC],
-        .icon = val[ICON] ? val[ICON] : strdup("")};
+    app->actions[app->action_count++] =
+        (CTUI_WM_APP_ACTION){.id = strndup(name, n),
+                             .name = val[NAME],
+                             .exec = val[EXEC],
+                             .icon = val[ICON] ? val[ICON] : strdup("")};
   } else {
     free(val[NAME]);
     free(val[EXEC]);
@@ -188,11 +192,25 @@ static void parse_action(CTUI_WM_APP *app, const char *text, const char *name,
 int ctui_wm_apps_parse(CTUI_WM_APP *app, const char *text, const char *lang,
                        const char *desktops) {
   /* the localized keys keep the best-ranked value seen so far */
-  enum { NAME, GENERIC, KEYWORDS, EXEC, ICON, WMCLASS, MIMETYPE, TYPE,
-         TRYEXEC, ONLY, NOT, ACTIONS, NKEYS };
+  enum {
+    NAME,
+    GENERIC,
+    KEYWORDS,
+    EXEC,
+    ICON,
+    WMCLASS,
+    MIMETYPE,
+    TYPE,
+    TRYEXEC,
+    ONLY,
+    NOT,
+    ACTIONS,
+    NKEYS
+  };
   static const char *const keys[NKEYS] = {
-      "Name", "GenericName", "Keywords", "Exec", "Icon", "StartupWMClass",
-      "MimeType", "Type", "TryExec", "OnlyShowIn", "NotShowIn", "Actions"};
+      "Name",    "GenericName",    "Keywords",  "Exec",
+      "Icon",    "StartupWMClass", "MimeType",  "Type",
+      "TryExec", "OnlyShowIn",     "NotShowIn", "Actions"};
   char *val[NKEYS] = {0};
   int rank[NKEYS] = {0};
   int in_entry = 0, seen_entry = 0, hidden = 0, nodisplay = 0, terminal = 0;
@@ -263,8 +281,7 @@ int ctui_wm_apps_parse(CTUI_WM_APP *app, const char *text, const char *lang,
     app->wmclass = val[WMCLASS] ? val[WMCLASS] : strdup("");
     app->mimetypes = val[MIMETYPE] ? val[MIMETYPE] : strdup("");
     app->terminal = terminal;
-    app->hidden = nodisplay ||
-                  (val[ONLY] && !shown_in(val[ONLY], desktops)) ||
+    app->hidden = nodisplay || (val[ONLY] && !shown_in(val[ONLY], desktops)) ||
                   (val[NOT] && shown_in(val[NOT], desktops)) ||
                   (val[TRYEXEC] && *val[TRYEXEC] && !in_path(val[TRYEXEC]));
     val[NAME] = val[GENERIC] = val[KEYWORDS] = val[EXEC] = val[ICON] =

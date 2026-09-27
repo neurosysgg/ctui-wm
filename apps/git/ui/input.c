@@ -521,8 +521,8 @@ int ctui_wm_git_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     int on_fold = sel && sel->kids && m->col - g_body_w.x <= 2 * sel->level + 2;
     if (what == CTUI_TABLE_SORT) {
       g_repo_table.sort_col = -1;
-    } else if (on_fold && (what == CTUI_TABLE_ACTIVATE ||
-                           what == CTUI_TABLE_MOVED)) {
+    } else if (on_fold &&
+               (what == CTUI_TABLE_ACTIVATE || what == CTUI_TABLE_MOVED)) {
       ctui_wm_git_repo_fold((int)(sel - g_repos), !sel->open);
     } else if (what == CTUI_TABLE_ACTIVATE && sel) {
       ctui_wm_git_repo_open(sel->path);

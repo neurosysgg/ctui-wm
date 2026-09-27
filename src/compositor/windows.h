@@ -18,16 +18,16 @@
  * Zones get the windows as JSON from the hub. */
 
 typedef struct {
-  char *id;      /* backend-made: KWin's internalId "{uuid}", "wlr-N" */
+  char *id; /* backend-made: KWin's internalId "{uuid}", "wlr-N" */
   char *caption;
-  char *cls;     /* resourceClass (KWin), the app_id (wlr) */
-  char *app;     /* desktop file name (may be "") */
-  char *output;  /* connector name ("DP-1") */
+  char *cls;       /* resourceClass (KWin), the app_id (wlr) */
+  char *app;       /* desktop file name (may be "") */
+  char *output;    /* connector name ("DP-1") */
   char *icon_path; /* the PNG to show (icons.h), set by the supervisor */
   char **desktops; /* virtual desktop ids; none = on all desktops */
   int desktop_count;
   int minimized;
-  int pid; /* 0 = unknown */
+  int pid;      /* 0 = unknown */
   unsigned seq; /* order of arrival: later windows have higher ones */
 } CTUI_WM_WINDOW;
 
@@ -101,9 +101,8 @@ void ctui_wm_windows_json(const CTUI_WM_WINDOWS *ws, CTUI_WM_BUF *out);
 /* the same snapshot for just the windows ids names (n of them), in that
  * order (unknown ids left out), with active as the active one: the Alt+Tab
  * switcher's list */
-void ctui_wm_windows_json_pick(const CTUI_WM_WINDOWS *ws,
-                               char *const *ids, int n, const char *active,
-                               CTUI_WM_BUF *out);
+void ctui_wm_windows_json_pick(const CTUI_WM_WINDOWS *ws, char *const *ids,
+                               int n, const char *active, CTUI_WM_BUF *out);
 
 /* --- the backend's side, -1 (logged) without one that can --- */
 

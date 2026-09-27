@@ -14,8 +14,8 @@
 /* a builder turns one content object ({"widget": "clock", ...settings})
  * into a heap-allocated widget. On failure it returns NULL and writes why
  * into err; the zone then shows that message instead of the widget. */
-typedef CTUI_WIDGET *(*CTUI_WM_BUILDER)(const CTUI_WM_JSON *settings,
-                                        char *err, size_t err_cap);
+typedef CTUI_WIDGET *(*CTUI_WM_BUILDER)(const CTUI_WM_JSON *settings, char *err,
+                                        size_t err_cap);
 
 /* queues setup(widget) to run once ctui_app_init() has reset the
  * registries -- for builders that need to register events/timers/fd

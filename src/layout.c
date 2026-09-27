@@ -76,8 +76,9 @@ static int find(SIDE *s, int i) {
  * they overlap along the line */
 static int facing(const CTUI_WM_LZONE *zones, const SIDE *a, const SIDE *b,
                   int gap) {
-  int pair = (a->side == CTUI_WM_LSIDE_RIGHT && b->side == CTUI_WM_LSIDE_LEFT) ||
-             (a->side == CTUI_WM_LSIDE_BOTTOM && b->side == CTUI_WM_LSIDE_TOP);
+  int pair =
+      (a->side == CTUI_WM_LSIDE_RIGHT && b->side == CTUI_WM_LSIDE_LEFT) ||
+      (a->side == CTUI_WM_LSIDE_BOTTOM && b->side == CTUI_WM_LSIDE_TOP);
   if (!pair || a->zone == b->zone) {
     return 0;
   }
@@ -228,15 +229,17 @@ void ctui_wm_layout_state_write(CTUI_WM_BUF *b,
                                 const CTUI_WM_LAYOUT_STATE *st) {
   ctui_wm_buf_printf(b, "{\"layout\":{\"screen\":");
   ctui_wm_json_quote(b, st->screen);
-  ctui_wm_buf_printf(b, ",\"w\":%d,\"h\":%d,\"scale\":%g,\"unsaved\":%s,"
-                        "\"zones\":[",
+  ctui_wm_buf_printf(b,
+                     ",\"w\":%d,\"h\":%d,\"scale\":%g,\"unsaved\":%s,"
+                     "\"zones\":[",
                      st->w, st->h, st->scale, st->unsaved ? "true" : "false");
   for (int i = 0; i < st->count; i++) {
     const CTUI_WM_LZONE *z = &st->zones[i];
     ctui_wm_buf_printf(b, "%s{\"name\":", i ? "," : "");
     ctui_wm_json_quote(b, z->name);
-    ctui_wm_buf_printf(b, ",\"edge\":\"%s\",\"x\":%d,\"y\":%d,\"w\":%d,"
-                          "\"h\":%d}",
+    ctui_wm_buf_printf(b,
+                       ",\"edge\":\"%s\",\"x\":%d,\"y\":%d,\"w\":%d,"
+                       "\"h\":%d}",
                        EDGE_NAMES[z->edge], z->x, z->y, z->w, z->h);
   }
   ctui_wm_buf_add(b, "]}}", 3);
@@ -385,8 +388,8 @@ char *ctui_wm_layout_rewrite(const char *text, const char *screen,
     switch (z->edge) {
     case CTUI_WM_EDGE_TOP:
     case CTUI_WM_EDGE_BOTTOM:
-      rc = want(rect, "height", z->h, out_h, edits, &count, max, err,
-                err_cap, z->name);
+      rc = want(rect, "height", z->h, out_h, edits, &count, max, err, err_cap,
+                z->name);
       break;
     case CTUI_WM_EDGE_LEFT:
     case CTUI_WM_EDGE_RIGHT:
@@ -397,14 +400,14 @@ char *ctui_wm_layout_rewrite(const char *text, const char *screen,
       rc = want(rect, "x", z->x, out_w, edits, &count, max, err, err_cap,
                 z->name);
       rc = rc ? rc
-              : want(rect, "y", z->y, out_h, edits, &count, max, err,
-                     err_cap, z->name);
+              : want(rect, "y", z->y, out_h, edits, &count, max, err, err_cap,
+                     z->name);
       rc = rc ? rc
-              : want(rect, "w", z->w, out_w, edits, &count, max, err,
-                     err_cap, z->name);
+              : want(rect, "w", z->w, out_w, edits, &count, max, err, err_cap,
+                     z->name);
       rc = rc ? rc
-              : want(rect, "h", z->h, out_h, edits, &count, max, err,
-                     err_cap, z->name);
+              : want(rect, "h", z->h, out_h, edits, &count, max, err, err_cap,
+                     z->name);
       break;
     }
   }

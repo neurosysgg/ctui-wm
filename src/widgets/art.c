@@ -99,8 +99,7 @@ static CTUI_CELL make_cell(const CTUI_WM_ART *art, uint32_t ch, ART_COLOR fg,
 }
 
 /* applies an SGR parameter list ("38;2;1;2;3") to fg/bg */
-static void apply_sgr(const char *p, size_t len, ART_COLOR *fg,
-                      ART_COLOR *bg) {
+static void apply_sgr(const char *p, size_t len, ART_COLOR *fg, ART_COLOR *bg) {
   int v[32], n = 0;
   v[0] = 0;
   for (size_t i = 0; i < len && n < 32; i++) {
@@ -342,12 +341,12 @@ unsigned int ctui_wm_art_next_id(void) {
 
 /* --- render --- */
 
-static void put_cell(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
-                     int col, const CTUI_CELL *c) {
+static void put_cell(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
+                     const CTUI_CELL *c) {
   switch (c->color_mode) {
   case CTUI_COLOR_MODE_RGB:
-    ctui_widget_putc_rgb(self, comp, row, col, c->ch, c->fg_r, c->fg_g,
-                         c->fg_b, c->bg_r, c->bg_g, c->bg_b);
+    ctui_widget_putc_rgb(self, comp, row, col, c->ch, c->fg_r, c->fg_g, c->fg_b,
+                         c->bg_r, c->bg_g, c->bg_b);
     break;
   case CTUI_COLOR_MODE_RGB_FG:
     ctui_widget_putc_rgb_fg(self, comp, row, col, c->ch, c->fg_r, c->fg_g,
@@ -369,15 +368,15 @@ void ctui_wm_art_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     if (!art->image_id || self->w < 1 || self->h < 1) {
       return;
     }
-    int rows = self->h < CTUI_GFX_KITTY_MAX_ROWS ? self->h
-                                                 : CTUI_GFX_KITTY_MAX_ROWS;
+    int rows =
+        self->h < CTUI_GFX_KITTY_MAX_ROWS ? self->h : CTUI_GFX_KITTY_MAX_ROWS;
     if (art->placed_cols != self->w || art->placed_rows != rows) {
       ctui_gfx_kitty_place_file(art->image_id, art->png, self->w, rows);
       art->placed_cols = self->w;
       art->placed_rows = rows;
     }
-    ctui_widget_put_kitty_placeholder(self, comp, 0, 0, art->image_id,
-                                      self->w, rows, art->bg);
+    ctui_widget_put_kitty_placeholder(self, comp, 0, 0, art->image_id, self->w,
+                                      rows, art->bg);
     return;
   }
   /* centered; a block bigger than the widget shows its middle */

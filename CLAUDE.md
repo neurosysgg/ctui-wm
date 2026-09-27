@@ -81,7 +81,9 @@ make test                              # tests/*.c via ctui/tools/ctui_test.h (b
 make test T=zone                       # only the tests whose name has "zone" in it
 make SAN=1 test                        # the same under ASan+UBSan (own objects; tools/lsan.supp)
 make test-valgrind                     # the tests under memcheck (uninitialised reads; build/valgrind/)
-make lint                              # clang warnings + analyzer + cppcheck vs tools/lint-baseline.txt
+make lint                              # clang warnings + analyzer + cppcheck vs tools/lint-baseline.txt,
+                                       # the include layering (tools/deps.py), clang-format --dry-run
+make format                            # clang-format -i our sources (.clang-format: ctui's + whole string literals)
 tools/fuzz.py [NAME] --time S          # libFuzzer on the parsers (tools/fuzz/NAME.c); --triage groups crashes
 make compile_commands.json             # clangd's database (gitignored; lint makes it too)
 make BUS=basu                          # sd-bus from basu, no libsystemd (HISTORY.md "Phase 8: basu")

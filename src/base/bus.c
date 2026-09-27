@@ -87,9 +87,9 @@ static int logind_session(sd_bus *system, char **id) {
   sd_bus_error err = SD_BUS_ERROR_NULL;
   sd_bus_message *reply = NULL;
   const char *path = NULL;
-  int r = sd_bus_call_method(system, LOGIND, LOGIND_PATH,
-                             LOGIND ".Manager", "GetSessionByPID", &err,
-                             &reply, "u", (uint32_t)getpid());
+  int r = sd_bus_call_method(system, LOGIND, LOGIND_PATH, LOGIND ".Manager",
+                             "GetSessionByPID", &err, &reply, "u",
+                             (uint32_t)getpid());
   if (r >= 0) {
     r = sd_bus_message_read(reply, "o", &path);
   }

@@ -29,41 +29,41 @@ int main(void) {
   CTUI_WM_BD_LINE l[CTUI_WM_BD_MAX_LINES];
 
   /* the DP-1 layout: widget column, main zone, dock under both */
-  CTUI_WM_RECT dp1[] = {{10, 23, 415, 1310}, {435, 23, 2112, 1310},
-                        {0, 1384, 2560, 56}};
+  CTUI_WM_RECT dp1[] = {
+      {10, 23, 415, 1310}, {435, 23, 2112, 1310}, {0, 1384, 2560, 56}};
   int n = ctui_wm_backdrop_lines(dp1, 3, 64, l, CTUI_WM_BD_MAX_LINES);
-  CTUI_TEST_ASSERT(n == 2, "two lines: between the columns, above the dock "
-                           "(%d)",
+  CTUI_TEST_ASSERT(n == 2,
+                   "two lines: between the columns, above the dock "
+                   "(%d)",
                    n);
   const CTUI_WM_BD_LINE *v = find(l, n, 1, 430);
   CTUI_TEST_ASSERT(v && v->y0 == 23,
                    "the vertical one runs down the middle of the 10px gap, "
                    "from the zones' top");
-  CTUI_TEST_ASSERT(v && v->y1 == 1358.5,
-                   "and on to meet the dock's line (%g)", v ? v->y1 : -1);
+  CTUI_TEST_ASSERT(v && v->y1 == 1358.5, "and on to meet the dock's line (%g)",
+                   v ? v->y1 : -1);
   const CTUI_WM_BD_LINE *h = find(l, n, 0, 1358.5);
   CTUI_TEST_ASSERT(h && h->x0 == 10 && h->x1 == 2547,
                    "the dock's line is one, across both zones' gap (%g..%g)",
                    h ? h->x0 : -1, h ? h->x1 : -1);
 
   /* no outer borders, nothing across a wide gap, nothing for overlap */
-  CTUI_WM_RECT far[] = {{0, 0, 100, 100}, {300, 0, 100, 100},
-                        {50, 50, 100, 100}};
+  CTUI_WM_RECT far[] = {
+      {0, 0, 100, 100}, {300, 0, 100, 100}, {50, 50, 100, 100}};
   n = ctui_wm_backdrop_lines(far, 3, 64, l, CTUI_WM_BD_MAX_LINES);
-  CTUI_TEST_ASSERT(n == 0, "a 200px gap or overlapping zones: no line (%d)",
-                   n);
+  CTUI_TEST_ASSERT(n == 0, "a 200px gap or overlapping zones: no line (%d)", n);
   CTUI_WM_RECT one[] = {{0, 0, 2648, 28}};
-  CTUI_TEST_ASSERT(ctui_wm_backdrop_lines(one, 1, 64, l,
-                                          CTUI_WM_BD_MAX_LINES) == 0,
-                   "one zone alone: no line");
+  CTUI_TEST_ASSERT(
+      ctui_wm_backdrop_lines(one, 1, 64, l, CTUI_WM_BD_MAX_LINES) == 0,
+      "one zone alone: no line");
   CTUI_WM_RECT touching[] = {{0, 0, 100, 100}, {100, 20, 100, 50}};
   n = ctui_wm_backdrop_lines(touching, 2, 64, l, CTUI_WM_BD_MAX_LINES);
   CTUI_TEST_ASSERT(n == 1 && l[0].x0 == 100 && l[0].y0 == 20 && l[0].y1 == 70,
                    "zones that touch: a line on the seam, along the overlap");
 
   unsigned char rgb[3];
-  CTUI_TEST_ASSERT(ctui_wm_parse_rgb("#5e5c60", rgb) == 0 &&
-                       rgb[0] == 0x5e && rgb[1] == 0x5c && rgb[2] == 0x60,
+  CTUI_TEST_ASSERT(ctui_wm_parse_rgb("#5e5c60", rgb) == 0 && rgb[0] == 0x5e &&
+                       rgb[1] == 0x5c && rgb[2] == 0x60,
                    "#rrggbb parses");
   CTUI_TEST_ASSERT(ctui_wm_parse_rgb("5e5c60", rgb) == -1 &&
                        ctui_wm_parse_rgb("#5e5c6", rgb) == -1 &&
@@ -81,8 +81,8 @@ int main(void) {
   fclose(f);
   char err[512] = "";
   CTUI_WM_CONFIG *cfg = ctui_wm_config_load(path, err, sizeof err);
-  const CTUI_WM_ZONE *bz = cfg ? ctui_wm_config_find(cfg, "DP-1", "backdrop")
-                               : NULL;
+  const CTUI_WM_ZONE *bz =
+      cfg ? ctui_wm_config_find(cfg, "DP-1", "backdrop") : NULL;
   CTUI_TEST_ASSERT(bz && bz->backdrop && strcmp(bz->layer, "background") == 0 &&
                        strcmp(bz->type, "desktop") == 0 && bz->shared,
                    "a backdrop zone: background layer, desktop, shared (%s)",

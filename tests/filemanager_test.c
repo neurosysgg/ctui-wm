@@ -17,15 +17,14 @@ static int is(const char *uri, const char *want) {
 
 int main(void) {
   ctui_log_init(E_ALL);
-  CTUI_TEST_ASSERT(is("file:///home/me/obs%20recs/a.mkv",
-                      "/home/me/obs recs/a.mkv"),
-                   "a file URI, %%20 decoded");
+  CTUI_TEST_ASSERT(
+      is("file:///home/me/obs%20recs/a.mkv", "/home/me/obs recs/a.mkv"),
+      "a file URI, %%20 decoded");
   CTUI_TEST_ASSERT(is("file://localhost/etc/hosts", "/etc/hosts"),
                    "localhost is local");
   CTUI_TEST_ASSERT(is("file:///tmp/%C3%BC", "/tmp/\xc3\xbc"), "UTF-8 bytes");
   CTUI_TEST_ASSERT(is("/plain/path", "/plain/path"), "a plain path");
-  CTUI_TEST_ASSERT(is("file:///a/b?x=1#frag", "/a/b"),
-                   "no query or fragment");
+  CTUI_TEST_ASSERT(is("file:///a/b?x=1#frag", "/a/b"), "no query or fragment");
   CTUI_TEST_ASSERT(is("file:///a%2", "/a%2"), "a cut escape stays as is");
   CTUI_TEST_ASSERT(is("file://host/x", NULL) && is("sftp:///x", NULL) &&
                        is("file:///a%00b", NULL),

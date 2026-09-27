@@ -175,8 +175,9 @@ int ctui_wm_docs_main(int argc, char **argv) {
   }
   viewer = ctui_wm_docs_viewer(viewer, getenv("PATH"));
   if (!viewer) {
-    fprintf(stderr, "ctui-wm docs: no viewer installed (tried frogmouth, "
-                    "glow, bat, less); the manual is in %s\n",
+    fprintf(stderr,
+            "ctui-wm docs: no viewer installed (tried frogmouth, "
+            "glow, bat, less); the manual is in %s\n",
             dir);
     return 1;
   }

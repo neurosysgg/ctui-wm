@@ -37,10 +37,10 @@ typedef struct CTUI_WM_CLIPBOARD CTUI_WM_CLIPBOARD;
 struct CTUI_WM_CLIPBOARD {
   CTUI_WM_CLIP *items; /* newest first */
   int count;
-  int history;       /* entries kept, 50 */
-  unsigned next_id;  /* the last id handed out */
-  unsigned current;  /* the entry that is the clipboard's content; 0 =
-                        none or something that isn't text */
+  int history;      /* entries kept, 50 */
+  unsigned next_id; /* the last id handed out */
+  unsigned current; /* the entry that is the clipboard's content; 0 =
+                       none or something that isn't text */
   /* called after every change of items/current */
   void (*changed)(CTUI_WM_CLIPBOARD *c, void *userdata);
   /* called to make text the clipboard's content (select, the DBus

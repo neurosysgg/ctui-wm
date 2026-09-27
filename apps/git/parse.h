@@ -77,9 +77,9 @@ void ctui_wm_git_entries_free(CTUI_WM_GIT_ENTRY *e, int n);
  * CTUI_WM_GIT_REFS_FORMAT over refs/heads refs/remotes refs/tags) and the
  * stashes (`git stash list` with CTUI_WM_GIT_STASH_FORMAT): fields split
  * by US, records ended by RS */
-#define CTUI_WM_GIT_REFS_FORMAT                                               \
-  "--format=%(refname)%1f%(objectname)%1f%(HEAD)%1f%(upstream:short)%1f"     \
-  "%(upstream:track,nobracket)%1f%(creatordate:unix)%1f%(symref)%1f"        \
+#define CTUI_WM_GIT_REFS_FORMAT                                                \
+  "--format=%(refname)%1f%(objectname)%1f%(HEAD)%1f%(upstream:short)%1f"       \
+  "%(upstream:track,nobracket)%1f%(creatordate:unix)%1f%(symref)%1f"           \
   "%(contents:subject)%1e"
 #define CTUI_WM_GIT_STASH_FORMAT "--format=%gd%x1f%H%x1f%ct%x1f%gs%x1e"
 
@@ -96,7 +96,7 @@ typedef struct {
   const char *full; /* refs/heads/main; a stash's stash@{0} */
   const char *name; /* main, origin/main, v1, stash@{0} */
   const char *hash, *upstream, *track, *subject; /* "" = none */
-  int head; /* the branch HEAD is on */
+  int head;                                      /* the branch HEAD is on */
   long long time;
 } CTUI_WM_GIT_REF;
 /* appends buf's refs (stash: it's a stash list) to *refs; a symbolic one
@@ -107,7 +107,7 @@ void ctui_wm_git_refs_free(CTUI_WM_GIT_REF *refs, int count);
 
 /* `git show` of one commit: this header (hashes, author, committer, ref
  * names, the message) ended by RS, then the patch */
-#define CTUI_WM_GIT_SHOW_FORMAT                                               \
+#define CTUI_WM_GIT_SHOW_FORMAT                                                \
   "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%D%x1f%B%x1e"
 
 enum {

@@ -96,8 +96,7 @@ void ctui_wm_vms_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       g_page == PAGE_VMS && g_view == VIEW_SNAPS ? ctui_wm_vms_snap_vm() : NULL;
   char title[192] = "";
   if (svm) {
-    snprintf(title, sizeof title, " \xe2\x80\xba Snapshots of %s",
-             svm->name);
+    snprintf(title, sizeof title, " \xe2\x80\xba Snapshots of %s", svm->name);
   } else if (g_page == PAGE_VMS && g_view == VIEW_NEW) {
     snprintf(title, sizeof title, " \xe2\x80\xba New machine");
   }
@@ -123,8 +122,8 @@ void ctui_wm_vms_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     for (int i = 0; i < g_v.count; i++) {
       on += ctui_wm_vms_active(&g_v.vms[i]);
     }
-    snprintf(right, sizeof right, "%d running \xc2\xb7 %d VM%s", on,
-             g_v.count, g_v.count == 1 ? "" : "s");
+    snprintf(right, sizeof right, "%d running \xc2\xb7 %d VM%s", on, g_v.count,
+             g_v.count == 1 ? "" : "s");
   }
   int rw = ctui_utf8_width(right);
   char uri[300];
@@ -167,8 +166,8 @@ void ctui_wm_vms_table_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   ctui_table_render(self, comp);
   if (g_page == PAGE_POOLS && g_oview == OVIEW_VOLS) {
     if (!g_vol_count && self->h > 1) {
-      ctui_widget_puts_cut(self, comp, 1, 0, "no volumes: n makes one",
-                           self->w, st->dim_fg, st->bg);
+      ctui_widget_puts_cut(self, comp, 1, 0, "no volumes: n makes one", self->w,
+                           st->dim_fg, st->bg);
     }
     return;
   }
@@ -190,8 +189,8 @@ void ctui_wm_vms_table_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (!g_v.count && self->h > 1) {
-    ctui_widget_puts_cut(self, comp, 1, 0, "no virtual machines here",
-                         self->w, st->dim_fg, st->bg);
+    ctui_widget_puts_cut(self, comp, 1, 0, "no virtual machines here", self->w,
+                         st->dim_fg, st->bg);
   }
 }
 
@@ -276,8 +275,7 @@ static void snap_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     snprintf(buf, sizeof buf, "%d, %d in overlay files (external)", sn->disks,
              sn->external);
   } else {
-    snprintf(buf, sizeof buf, "%d, inside their images (internal)",
-             sn->disks);
+    snprintf(buf, sizeof buf, "%d, inside their images (internal)", sn->disks);
   }
   line(self, comp, &row, "Disks", buf, 0);
   line(self, comp, &row, "Parent", sn->parent[0] ? sn->parent : "none", 0);
@@ -328,18 +326,16 @@ static void net_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
            n->persistent ? "" : " \xc2\xb7 transient");
   line(self, comp, &row, NULL, buf, n->active ? CTUI_COLOR_GREEN : 0);
   row++;
-  const char *mode = !n->info.forward[0]            ? "isolated (no way out)"
+  const char *mode = !n->info.forward[0]               ? "isolated (no way out)"
                      : !strcmp(n->info.forward, "nat") ? "NAT to the host's"
-                                                        " network"
-                     : !strcmp(n->info.forward, "route") ? "routed"
-                     : !strcmp(n->info.forward, "open")  ? "open (routed, no "
-                                                          "firewall)"
-                     : !strcmp(n->info.forward, "bridge")
-                         ? "a host bridge"
-                         : n->info.forward;
+                                                         " network"
+                     : !strcmp(n->info.forward, "route")  ? "routed"
+                     : !strcmp(n->info.forward, "open")   ? "open (routed, no "
+                                                            "firewall)"
+                     : !strcmp(n->info.forward, "bridge") ? "a host bridge"
+                                                          : n->info.forward;
   line(self, comp, &row, "Mode", mode, 0);
-  line(self, comp, &row, "Bridge", n->info.bridge[0] ? n->info.bridge : "-",
-       0);
+  line(self, comp, &row, "Bridge", n->info.bridge[0] ? n->info.bridge : "-", 0);
   line(self, comp, &row, "Address", n->info.ip[0] ? n->info.ip : "-", 0);
   line(self, comp, &row, "DHCP", n->info.dhcp[0] ? n->info.dhcp : "off", 0);
   row++;
@@ -368,8 +364,7 @@ static void pool_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     ctui_wm_vms_human((double)p->capacity, 1, a, sizeof a);
     ctui_wm_vms_human((double)p->allocation, 1, b, sizeof b);
     ctui_wm_vms_human((double)p->available, 1, c, sizeof c);
-    snprintf(buf, sizeof buf, "%s \xc2\xb7 %s used \xc2\xb7 %s free", a,
-             b, c);
+    snprintf(buf, sizeof buf, "%s \xc2\xb7 %s used \xc2\xb7 %s free", a, b, c);
     line(self, comp, &row, "Size", buf, 0);
     int bw = self->w - 10;
     if (bw > 4 && row < self->h) {
@@ -383,8 +378,7 @@ static void pool_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     snprintf(buf, sizeof buf, "%d", p->volumes);
     line(self, comp, &row, "Volumes", p->volumes >= 0 ? buf : "?", 0);
   } else if (!p->active) {
-    line(self, comp, &row, "Size", "unknown while it's stopped",
-         st->dim_fg);
+    line(self, comp, &row, "Size", "unknown while it's stopped", st->dim_fg);
   }
 }
 
@@ -520,7 +514,9 @@ void ctui_wm_vms_pv_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   ctui_wm_vms_human((double)vm->max_kib * 1024, 1, a, sizeof a);
   snprintf(buf, sizeof buf, "%d vCPU%s \xc2\xb7 %s \xc2\xb7 autostart %s",
            vm->vcpus, vm->vcpus == 1 ? "" : "s", a,
-           !vm->persistent ? "n/a (transient)" : vm->autostart ? "on" : "off");
+           !vm->persistent ? "n/a (transient)"
+           : vm->autostart ? "on"
+                           : "off");
   line(self, comp, &row, NULL, buf, st->dim_fg);
   buf[0] = '\0';
   const char *parts[] = {g_det.os, g_det.machine, g_det.firmware};
@@ -592,8 +588,8 @@ void ctui_wm_vms_pv_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
              n->ip[0] ? " \xc2\xb7 " : "", n->ip);
     line(self, comp, &row, i ? NULL : "Network", buf, 0);
   }
-  snprintf(buf, sizeof buf, "%s%s%s", g_det.graphics[0] ? g_det.graphics
-                                                        : "none",
+  snprintf(buf, sizeof buf, "%s%s%s",
+           g_det.graphics[0] ? g_det.graphics : "none",
            g_det.looking_glass ? " \xc2\xb7 " : "",
            g_det.looking_glass ? "looking-glass" : "");
   line(self, comp, &row, "Display", buf, 0);
@@ -619,8 +615,9 @@ void ctui_wm_vms_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const char *text = g_status;
   CTUI_WM_VM *vm = ctui_wm_vms_selected();
   if (!text[0] && g_page != PAGE_VMS && g_oview == OVIEW_FORM) {
-    text = "\xe2\x86\x91\xe2\x86\x93 Tab move \xc2\xb7 \xe2\x86\x90\xe2\x86\x92 "
-           "change \xc2\xb7 Enter on Create \xc2\xb7 Esc cancel";
+    text =
+        "\xe2\x86\x91\xe2\x86\x93 Tab move \xc2\xb7 \xe2\x86\x90\xe2\x86\x92 "
+        "change \xc2\xb7 Enter on Create \xc2\xb7 Esc cancel";
   }
   if (!text[0] && g_page == PAGE_POOLS && g_oview == OVIEW_VOLS) {
     text = "n new volume \xc2\xb7 D delete \xc2\xb7 r read again \xc2\xb7 "
@@ -636,8 +633,9 @@ void ctui_wm_vms_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                  "\xc2\xb7 r refresh \xc2\xb7 m menu \xc2\xb7 q quit";
   }
   if (!text[0] && g_view == VIEW_NEW) {
-    text = "\xe2\x86\x91\xe2\x86\x93 Tab move \xc2\xb7 \xe2\x86\x90\xe2\x86\x92 "
-           "change \xc2\xb7 Enter on Create \xc2\xb7 Esc cancel";
+    text =
+        "\xe2\x86\x91\xe2\x86\x93 Tab move \xc2\xb7 \xe2\x86\x90\xe2\x86\x92 "
+        "change \xc2\xb7 Enter on Create \xc2\xb7 Esc cancel";
   }
   if (!text[0] && g_view == VIEW_SNAPS) {
     text = ctui_wm_vms_snap_selected()
@@ -837,8 +835,8 @@ const char *ctui_wm_vms_cell(void *ctx, int row, int col, char *scratch,
     if (!live) {
       return "";
     }
-    double r = col == 4 ? vm->rates.rd + vm->rates.wr
-                        : vm->rates.rx + vm->rates.tx;
+    double r =
+        col == 4 ? vm->rates.rd + vm->rates.wr : vm->rates.rx + vm->rates.tx;
     if (r < 1) {
       return "\xc2\xb7"; /* idle */
     }

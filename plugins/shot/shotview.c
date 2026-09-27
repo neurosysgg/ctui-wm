@@ -34,8 +34,8 @@ int ctui_wm_shot_png_size(const char *file, int *w, int *h) {
   if (f) {
     fclose(f);
   }
-  static const unsigned char SIG[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a,
-                                       '\n'};
+  static const unsigned char SIG[8] = {0x89, 'P',  'N',  'G',
+                                       '\r', '\n', 0x1a, '\n'};
   if (n < sizeof b || memcmp(b, SIG, 8) != 0 || memcmp(b + 12, "IHDR", 4)) {
     return -1;
   }
@@ -215,12 +215,12 @@ static int edit_key(CTUI_WM_SHOTVIEW *v, int type, uint32_t ch) {
     }
   } else if (type == CTUI_KEY_CHAR && ch >= 0x20) {
     char u[4];
-    int n = ch < 0x80 ? (u[0] = (char)ch, 1)
-            : ch < 0x800
-                ? (u[0] = (char)(0xc0 | ch >> 6), u[1] = (char)(0x80 | (ch & 0x3f)), 2)
-                : (u[0] = (char)(0xe0 | ch >> 12),
-                   u[1] = (char)(0x80 | ((ch >> 6) & 0x3f)),
-                   u[2] = (char)(0x80 | (ch & 0x3f)), 3);
+    int n = ch < 0x80    ? (u[0] = (char)ch, 1)
+            : ch < 0x800 ? (u[0] = (char)(0xc0 | ch >> 6),
+                            u[1] = (char)(0x80 | (ch & 0x3f)), 2)
+                         : (u[0] = (char)(0xe0 | ch >> 12),
+                            u[1] = (char)(0x80 | ((ch >> 6) & 0x3f)),
+                            u[2] = (char)(0x80 | (ch & 0x3f)), 3);
     if (v->edit_len + (size_t)n < sizeof v->edit - 1) {
       memcpy(v->edit + v->edit_len, u, (size_t)n);
       v->edit_len += (size_t)n;
@@ -380,8 +380,8 @@ static void send_rgba(CTUI_WM_BUF *b, unsigned id, const unsigned char *rgba,
     size_t chunk = len - off < 4096 ? len - off : 4096;
     int more = off + chunk < len;
     if (off == 0) {
-      ctui_wm_buf_printf(b, "\x1b_Ga=t,f=32,s=%d,v=%d,i=%u,q=2,m=%d;", w, h,
-                         id, more);
+      ctui_wm_buf_printf(b, "\x1b_Ga=t,f=32,s=%d,v=%d,i=%u,q=2,m=%d;", w, h, id,
+                         more);
     } else {
       ctui_wm_buf_printf(b, "\x1b_Gm=%d;", more);
     }
@@ -421,8 +421,8 @@ static unsigned char *frame_piece(const CTUI_WM_SHOTVIEW *v, int w, int h,
 static void frame(CTUI_WIDGET *self, CTUI_WM_BUF *b) {
   CTUI_WM_SHOTVIEW *v = self->widget_data;
   struct winsize ws;
-  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 || !ws.ws_col ||
-      !ws.ws_row || !ws.ws_xpixel || !ws.ws_ypixel) {
+  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 || !ws.ws_col || !ws.ws_row ||
+      !ws.ws_xpixel || !ws.ws_ypixel) {
     return;
   }
   int cw = ws.ws_xpixel / ws.ws_col, ch = ws.ws_ypixel / ws.ws_row;
@@ -496,8 +496,8 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   int b = ctui_wm_shotview_hit(v, m->row - self->y, m->col - self->x);
   char cmd[4400];
-  if (b >= 0 && ctui_wm_shotview_press(v, (CTUI_WM_SHOT_BUTTON)b, cmd,
-                                       sizeof cmd)) {
+  if (b >= 0 &&
+      ctui_wm_shotview_press(v, (CTUI_WM_SHOT_BUTTON)b, cmd, sizeof cmd)) {
     ctui_wm_hubconn_send(&v->conn, cmd);
   }
   if (v->quit) {

@@ -25,7 +25,7 @@
 
 typedef struct {
   char *path;
-  char *bus; /* ConnectionBus: "usb", "sdio", "ieee1394", "" */
+  char *bus;     /* ConnectionBus: "usb", "sdio", "ieee1394", "" */
   int removable; /* Removable or MediaRemovable */
   int ejectable, can_power_off, optical;
 } CTUI_WM_DEV_DRIVE;
@@ -51,7 +51,7 @@ typedef struct {
 
 typedef struct CTUI_WM_DEVICES CTUI_WM_DEVICES;
 struct CTUI_WM_DEVICES {
-  int loaded; /* udisksd is there and GetManagedObjects has answered */
+  int loaded;   /* udisksd is there and GetManagedObjects has answered */
   int show_all; /* also filesystems on fixed drives (config "all") */
   CTUI_WM_DEV_DRIVE *drives;
   CTUI_WM_DEV_VOLUME *volumes;
@@ -70,8 +70,7 @@ void ctui_wm_devices_init(CTUI_WM_DEVICES *dv);
 void ctui_wm_devices_free(CTUI_WM_DEVICES *dv);
 
 /* the store's objects by path, created empty if missing */
-CTUI_WM_DEV_DRIVE *ctui_wm_devices_drive(CTUI_WM_DEVICES *dv,
-                                         const char *path);
+CTUI_WM_DEV_DRIVE *ctui_wm_devices_drive(CTUI_WM_DEVICES *dv, const char *path);
 CTUI_WM_DEV_VOLUME *ctui_wm_devices_volume(CTUI_WM_DEVICES *dv,
                                            const char *path);
 
@@ -120,8 +119,7 @@ int ctui_wm_devices_note(const CTUI_WM_DEVICES *dv, const char *drive,
 int ctui_wm_devices_bus(CTUI_WM_DEVICES *dv, sd_bus *bus);
 
 /* the mount point of the volume with that id (path), NULL if none */
-const char *ctui_wm_devices_mount_of(const CTUI_WM_DEVICES *dv,
-                                     const char *id);
+const char *ctui_wm_devices_mount_of(const CTUI_WM_DEVICES *dv, const char *id);
 
 /* the user asked: "mount" or "unmount" the volume with that id, or
  * "remove" its drive (unmount everything on it, then power it off or

@@ -62,10 +62,10 @@ static void test_panes(CTUI_WM_MUX *mux) {
   CTUI_TEST_ASSERT(m2.tab_count == 1 && m2.tabs[0].panes_folded &&
                        strcmp(m2.tabs[0].panes_layout, "quad") == 0,
                    "the panes var: folded and the layout");
-  CTUI_TEST_ASSERT(!m2.tabs[0].panes_name[0] &&
-                       strcmp(ctui_wm_mux_panes_label(&m2.tabs[0]),
-                              "Quarters") == 0,
-                   "no name: the layout's label");
+  CTUI_TEST_ASSERT(
+      !m2.tabs[0].panes_name[0] &&
+          strcmp(ctui_wm_mux_panes_label(&m2.tabs[0]), "Quarters") == 0,
+      "no name: the layout's label");
   ctui_wm_mux_free(&m2);
   vars = ctui_wm_json_parse(
       "[{\"tabs\": [{\"id\": 1, \"windows\": [{\"id\": 1, \"user_vars\":"
@@ -73,13 +73,13 @@ static void test_panes(CTUI_WM_MUX *mux) {
       "]}]}]",
       err, sizeof err);
   ctui_wm_mux_from_ls(&m2, vars);
-  CTUI_TEST_ASSERT(strcmp(m2.tabs[0].panes_layout, "halves") == 0 &&
-                       strcmp(ctui_wm_mux_panes_label(&m2.tabs[0]),
-                              "logs, live") == 0,
-                   "a name (commas and all) shows instead of the layout");
+  CTUI_TEST_ASSERT(
+      strcmp(m2.tabs[0].panes_layout, "halves") == 0 &&
+          strcmp(ctui_wm_mux_panes_label(&m2.tabs[0]), "logs, live") == 0,
+      "a name (commas and all) shows instead of the layout");
   ctui_wm_mux_free(&m2);
-  CTUI_TEST_ASSERT(strcmp(ctui_wm_mux_layout_label("55/27.5"),
-                          "Two thirds") == 0 &&
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_mux_layout_label("55/27.5"), "Two thirds") ==
+                           0 &&
                        strcmp(ctui_wm_mux_layout_label(""), "Split") == 0,
                    "layout labels, \"Split\" for a tab split by hand");
 
@@ -124,11 +124,11 @@ static void test_panes(CTUI_WM_MUX *mux) {
   t1->panes_layout = strdup("halves");
   ts.mux = *mux;
   ctui_app_render(&app, screen);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(
-                       screen, 0,
-                       " \xe2\x96\xb8 1 Halves (2)  2 ~/Projects  + ") &&
-                       screen->cells[1].bg == CTUI_COLOR_CYAN,
-                   "folded: the header alone, highlighted while on screen");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 0,
+                             " \xe2\x96\xb8 1 Halves (2)  2 ~/Projects  + ") &&
+          screen->cells[1].bg == CTUI_COLOR_CYAN,
+      "folded: the header alone, highlighted while on screen");
   t1->panes_folded = 0;
   t1->is_active = 0;
   mux->tabs[1].is_active = 1;
@@ -141,16 +141,16 @@ static void test_arrange_plan(void) {
   CTUI_WM_MUX_CELL c[8];
   double bias;
   int n = ctui_wm_mux_arrange_plan("quad", 2, c, 8, &bias);
-  CTUI_TEST_ASSERT(n == 4 && bias == 0, "quad has four cells, whatever the "
-                                        "window count (got %d)", n);
+  CTUI_TEST_ASSERT(n == 4 && bias == 0,
+                   "quad has four cells, whatever the "
+                   "window count (got %d)",
+                   n);
   CTUI_TEST_ASSERT(c[1].parent == 0 && c[1].horizontal && c[2].parent == 0 &&
-                       !c[2].horizontal && c[3].parent == 1 &&
-                       !c[3].horizontal,
+                       !c[2].horizontal && c[3].parent == 1 && !c[3].horizontal,
                    "quad: B right of A, C under A, D under B");
   n = ctui_wm_mux_arrange_plan("halves", 4, c, 8, &bias);
   CTUI_TEST_ASSERT(n == 4 && c[1].horizontal && c[2].parent == 1 &&
-                       !c[2].horizontal && c[3].parent == 2 &&
-                       !c[3].horizontal,
+                       !c[2].horizontal && c[3].parent == 2 && !c[3].horizontal,
                    "halves with four: the extras stack in the right half");
   n = ctui_wm_mux_arrange_plan("55/27.5", 2, c, 8, &bias);
   CTUI_TEST_ASSERT(n == 2 && bias > 66 && bias < 67,
@@ -158,8 +158,7 @@ static void test_arrange_plan(void) {
   n = ctui_wm_mux_arrange_plan("stack", 1, c, 8, &bias);
   CTUI_TEST_ASSERT(n == 2 && !c[1].horizontal, "stack: one below the other");
   CTUI_TEST_ASSERT(ctui_wm_mux_arrange_plan("grid", 2, c, 8, &bias) == -1 &&
-                       ctui_wm_mux_arrange_plan("halves", 9, c, 8, &bias) ==
-                           -1,
+                       ctui_wm_mux_arrange_plan("halves", 9, c, 8, &bias) == -1,
                    "unknown names and too many windows are refused");
 }
 
@@ -180,10 +179,9 @@ static void test_split_of(void) {
   CTUI_TEST_ASSERT(ctui_wm_mux_split_of(tab, 7, &top) == -1,
                    "a window not in the tab has no split");
   ctui_wm_json_free(tab);
-  tab = ctui_wm_json_parse(
-      "{\"groups\": [{\"id\": 1, \"windows\": [1]}],"
-      " \"layout_state\": {\"pairs\": {\"one\": 1}}}",
-      err, sizeof err);
+  tab = ctui_wm_json_parse("{\"groups\": [{\"id\": 1, \"windows\": [1]}],"
+                           " \"layout_state\": {\"pairs\": {\"one\": 1}}}",
+                           err, sizeof err);
   CTUI_TEST_ASSERT(ctui_wm_mux_split_of(tab, 1, &top) == -1,
                    "a lone window isn't in a split");
   ctui_wm_json_free(tab);
@@ -207,12 +205,11 @@ static void test_split_of(void) {
               " {\"id\": 3, \"title\": \"a\"}, {\"id\": 4, \"title\": \"b\"}"
               "]}]}]",
               err, sizeof err));
-  CTUI_TEST_ASSERT(m.tabs[0].strips == 2 && m.tabs[0].strip == 2 &&
-                       m.tabs[0].strip_top &&
-                       strcmp(m.tabs[0].panes_name, "main()") == 0 &&
-                       m.tabs[0].panes == 2,
-                   "two strips: the one on top is the tab's (window 1 "
-                   "closes itself), its panes var read");
+  CTUI_TEST_ASSERT(
+      m.tabs[0].strips == 2 && m.tabs[0].strip == 2 && m.tabs[0].strip_top &&
+          strcmp(m.tabs[0].panes_name, "main()") == 0 && m.tabs[0].panes == 2,
+      "two strips: the one on top is the tab's (window 1 "
+      "closes itself), its panes var read");
   ctui_wm_mux_free(&m);
   ctui_wm_mux_from_ls(
       &m, ctui_wm_json_parse(
@@ -370,8 +367,9 @@ static void test_groups(void) {
 
   /* moving a group swaps it with its neighbour at the same level: a tab
    * or a whole group, never out of its parent */
-  const char *mv[] = {"", "1,0,A", "1,0,A", "1,0,A/2,0,B", "1,0,A/2,0,B",
-                      "1,0,A/3,0,C", "", "5,0,D"};
+  const char *mv[] = {
+      "", "1,0,A", "1,0,A", "1,0,A/2,0,B", "1,0,A/2,0,B", "1,0,A/3,0,C",
+      "", "5,0,D"};
   groups_model(&mux, mv, 8, 0);
   int a0, a1, b1;
   CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_group(&mux, 1, -1, &a0, &a1, &b1) ==
@@ -390,15 +388,13 @@ static void test_groups(void) {
                            0 &&
                        a0 == 3 && a1 == 5 && b1 == 6,
                    "B right: past the whole group C");
-  CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_group(&mux, 3, 1, &a0, &a1, &b1) ==
-                       -1,
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_group(&mux, 3, 1, &a0, &a1, &b1) == -1,
                    "C is last in A: can't leave it by moving");
-  CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_group(&mux, 5, 1, &a0, &a1, &b1) ==
-                           -1 &&
-                       ctui_wm_mux_plan_move_group(&mux, 5, -1, &a0, &a1,
-                                                   &b1) == 0 &&
-                       a0 == 6 && a1 == 7 && b1 == 8,
-                   "D: last overall, left past tab 6");
+  CTUI_TEST_ASSERT(
+      ctui_wm_mux_plan_move_group(&mux, 5, 1, &a0, &a1, &b1) == -1 &&
+          ctui_wm_mux_plan_move_group(&mux, 5, -1, &a0, &a1, &b1) == 0 &&
+          a0 == 6 && a1 == 7 && b1 == 8,
+      "D: last overall, left past tab 6");
   CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_group(&mux, 1, -1, &a0, &a1, &b1) ==
                            0 &&
                        ctui_wm_mux_innermost_group(&mux) == 0,
@@ -461,7 +457,6 @@ static void test_groups(void) {
   ctui_wm_mux_free(&ts.mux);
 }
 
-
 int main(void) {
   ctui_log_init(E_ALL);
 
@@ -506,11 +501,11 @@ int main(void) {
   CTUI_TEST_ASSERT(t1->panes == 2 && t2->panes == 1 && !t1->panes_folded &&
                        t1->panes_layout && !t1->panes_layout[0],
                    "panes counted, no header state without the var");
-  CTUI_TEST_ASSERT(ctui_wm_mux_pane(t1, 1) == 2 &&
-                       ctui_wm_mux_pane(t1, 2) == 5 &&
-                       !ctui_wm_mux_pane(t1, 3) && !ctui_wm_mux_pane(t1, 0) &&
-                       ctui_wm_mux_pane(t2, 1) == 8 && !ctui_wm_mux_pane(NULL, 1),
-                   "pane N counts the tab's windows without its strip");
+  CTUI_TEST_ASSERT(
+      ctui_wm_mux_pane(t1, 1) == 2 && ctui_wm_mux_pane(t1, 2) == 5 &&
+          !ctui_wm_mux_pane(t1, 3) && !ctui_wm_mux_pane(t1, 0) &&
+          ctui_wm_mux_pane(t2, 1) == 8 && !ctui_wm_mux_pane(NULL, 1),
+      "pane N counts the tab's windows without its strip");
   CTUI_TEST_ASSERT(ctui_wm_mux_tab_name(t1) == ctui_wm_mux_panes_label(t1) &&
                        ctui_wm_mux_tab_name(t2) == t2->title,
                    "a tab is renamed from its header if split, else its title");
@@ -531,8 +526,9 @@ int main(void) {
   ctui_app_init(&app, widgets, 1, rows, cols);
   ctui_app_render(&app, screen);
 
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, " 1 htop  2 ~/Projects  + "),
-                   "strip shows both tabs and the + button");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 0, " 1 htop  2 ~/Projects  + "),
+      "strip shows both tabs and the + button");
   CTUI_TEST_ASSERT(screen->cells[6].bg == CTUI_COLOR_DEFAULT &&
                        screen->cells[9].bg == CTUI_COLOR_CYAN,
                    "only the active tab is highlighted");

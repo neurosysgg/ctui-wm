@@ -6,9 +6,9 @@
 /* strdup/mkdtemp are POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
+#include "compositor/wlclip.h"
 #include "services/clipboard.h"
 #include "widgets/clipview.h"
-#include "compositor/wlclip.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -63,8 +63,8 @@ static CTUI_SCREEN *render(CTUI_WM_CLIPVIEW *cv, int rows, int cols) {
   return screen;
 }
 
-static int key(CTUI_WM_CLIPVIEW *cv, CTUI_KEYTYPE type, uint32_t ch,
-               char *out, size_t cap) {
+static int key(CTUI_WM_CLIPVIEW *cv, CTUI_KEYTYPE type, uint32_t ch, char *out,
+               size_t cap) {
   CTUI_KEYPRESS_EVENT_DATA kp = {.type = type, .ch = ch};
   out[0] = '\0';
   return ctui_wm_clipview_key(cv, &kp, out, cap);
@@ -144,16 +144,17 @@ int main(void) {
   const CTUI_WM_JSON *items =
       ctui_wm_json_get(ctui_wm_json_get(doc, "clipboard"), "items");
   CTUI_TEST_ASSERT(items && items->count == 3, "every entry in the JSON");
-  const char *preview = ctui_wm_json_str(ctui_wm_json_get(&items->items[0],
-                                                          "text"), "");
-  CTUI_TEST_ASSERT(strlen(preview) == CTUI_WM_CLIPBOARD_PREVIEW - 1 &&
-                       ctui_wm_json_num(ctui_wm_json_get(&items->items[0],
-                                                         "size"), 0) == 599,
-                   "the preview is cut before a split UTF-8 character; size "
-                   "is the whole");
-  CTUI_TEST_ASSERT(ctui_wm_json_num(ctui_wm_json_get(&items->items[1],
-                                                     "lines"), 0) == 3,
-                   "lines: a trailing newline doesn't count");
+  const char *preview =
+      ctui_wm_json_str(ctui_wm_json_get(&items->items[0], "text"), "");
+  CTUI_TEST_ASSERT(
+      strlen(preview) == CTUI_WM_CLIPBOARD_PREVIEW - 1 &&
+          ctui_wm_json_num(ctui_wm_json_get(&items->items[0], "size"), 0) ==
+              599,
+      "the preview is cut before a split UTF-8 character; size "
+      "is the whole");
+  CTUI_TEST_ASSERT(
+      ctui_wm_json_num(ctui_wm_json_get(&items->items[1], "lines"), 0) == 3,
+      "lines: a trailing newline doesn't count");
   ctui_wm_json_free(doc);
   free(j.s);
 
@@ -172,12 +173,12 @@ int main(void) {
   CTUI_WM_CLIPBOARD c2;
   ctui_wm_clipboard_init(&c2);
   c2.path = strdup(path);
-  CTUI_TEST_ASSERT(ctui_wm_clipboard_load(&c2) == 0 && c2.count == c.count &&
-                       strcmp(c2.items[0].text, c.items[0].text) == 0 &&
-                       strcmp(c2.items[c2.count - 1].text,
-                              c.items[c.count - 1].text) == 0 &&
-                       c2.current == 0,
-                   "loading gives back the same entries in the same order");
+  CTUI_TEST_ASSERT(
+      ctui_wm_clipboard_load(&c2) == 0 && c2.count == c.count &&
+          strcmp(c2.items[0].text, c.items[0].text) == 0 &&
+          strcmp(c2.items[c2.count - 1].text, c.items[c.count - 1].text) == 0 &&
+          c2.current == 0,
+      "loading gives back the same entries in the same order");
   c2.history = 2;
   CTUI_TEST_ASSERT(ctui_wm_clipboard_load(&c2) == 0 && c2.count == 2 &&
                        strcmp(c2.items[0].text, c.items[0].text) == 0,
@@ -214,8 +215,9 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "Clipboard (3)") &&
                        ctui_test_row_contains(screen, 0, "clear"),
                    "header: the count and \"clear\"");
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 1, "● a rather long entry t…"),
-                   "newest first, marked current, cut with an ellipsis");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 1, "● a rather long entry t…"),
+      "newest first, marked current, cut with an ellipsis");
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 2, "  echo one") &&
                        ctui_test_row_contains(screen, 2, "+2"),
                    "a multi-line entry: its first line and how many more");
@@ -224,24 +226,21 @@ int main(void) {
   ctui_screen_free(screen);
 
   char cmd[256];
-  CTUI_TEST_ASSERT(ctui_wm_clipview_mouse(&cv, 3, 5, 0, 0, 0, cmd,
-                                          sizeof cmd) ==
-                           CTUI_WM_CLIPVIEW_SEND &&
-                       strstr(cmd, "\"action\":\"select\"") &&
-                       strstr(cmd, (snprintf(want, sizeof want, "\"id\":%u}",
-                                             e1),
-                                    want)),
-                   "a click picks the entry");
-  CTUI_TEST_ASSERT(ctui_wm_clipview_mouse(&cv, 2, 5, 1, 0, 0, cmd,
-                                          sizeof cmd) &&
-                       strstr(cmd, "\"action\":\"remove\""),
-                   "a middle click drops it");
-  CTUI_TEST_ASSERT(ctui_wm_clipview_mouse(&cv, 0, 21, 0, 0, 0, cmd,
-                                          sizeof cmd) &&
-                       strstr(cmd, "\"action\":\"clear\""),
-                   "\"clear\" clears");
-  CTUI_TEST_ASSERT(!ctui_wm_clipview_mouse(&cv, 0, 3, 0, 0, 0, cmd,
-                                           sizeof cmd),
+  CTUI_TEST_ASSERT(
+      ctui_wm_clipview_mouse(&cv, 3, 5, 0, 0, 0, cmd, sizeof cmd) ==
+              CTUI_WM_CLIPVIEW_SEND &&
+          strstr(cmd, "\"action\":\"select\"") &&
+          strstr(cmd, (snprintf(want, sizeof want, "\"id\":%u}", e1), want)),
+      "a click picks the entry");
+  CTUI_TEST_ASSERT(
+      ctui_wm_clipview_mouse(&cv, 2, 5, 1, 0, 0, cmd, sizeof cmd) &&
+          strstr(cmd, "\"action\":\"remove\""),
+      "a middle click drops it");
+  CTUI_TEST_ASSERT(
+      ctui_wm_clipview_mouse(&cv, 0, 21, 0, 0, 0, cmd, sizeof cmd) &&
+          strstr(cmd, "\"action\":\"clear\""),
+      "\"clear\" clears");
+  CTUI_TEST_ASSERT(!ctui_wm_clipview_mouse(&cv, 0, 3, 0, 0, 0, cmd, sizeof cmd),
                    "the title does nothing");
   screen = render(&cv, 2, 24);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "a rather") &&
@@ -272,19 +271,18 @@ int main(void) {
   ctui_screen_free(screen);
   CTUI_TEST_ASSERT(pv.sel == 0, "the newest is selected");
   key(&pv, CTUI_KEY_DOWN, 0, cmd, sizeof cmd);
-  CTUI_TEST_ASSERT(key(&pv, CTUI_KEY_ENTER, 0, cmd, sizeof cmd) ==
-                           (CTUI_WM_CLIPVIEW_SEND | CTUI_WM_CLIPVIEW_CLOSE) &&
-                       strstr(cmd, (snprintf(want, sizeof want,
-                                             "\"select\",\"id\":%u", e2),
-                                    want)),
-                   "down + enter picks the second entry and closes");
+  CTUI_TEST_ASSERT(
+      key(&pv, CTUI_KEY_ENTER, 0, cmd, sizeof cmd) ==
+              (CTUI_WM_CLIPVIEW_SEND | CTUI_WM_CLIPVIEW_CLOSE) &&
+          strstr(cmd, (snprintf(want, sizeof want, "\"select\",\"id\":%u", e2),
+                       want)),
+      "down + enter picks the second entry and closes");
   key(&pv, CTUI_KEY_CHAR, 'E', cmd, sizeof cmd);
   key(&pv, CTUI_KEY_CHAR, 'n', cmd, sizeof cmd);
   key(&pv, CTUI_KEY_CHAR, 't', cmd, sizeof cmd);
   screen = render(&pv, 4, 30);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "› Ent") &&
-                       ctui_test_row_contains(screen, 0, "2/3") &&
-                       pv.sel == 0,
+                       ctui_test_row_contains(screen, 0, "2/3") && pv.sel == 0,
                    "typing filters, case-insensitively");
   ctui_screen_free(screen);
   key(&pv, CTUI_KEY_CHAR, 'x', cmd, sizeof cmd);
@@ -295,26 +293,25 @@ int main(void) {
   ctui_screen_free(screen);
   key(&pv, CTUI_KEY_CHAR, 0x7f, cmd, sizeof cmd);
   key(&pv, CTUI_KEY_END, 0, cmd, sizeof cmd);
-  CTUI_TEST_ASSERT(key(&pv, CTUI_KEY_DELETE, 0, cmd, sizeof cmd) ==
-                           CTUI_WM_CLIPVIEW_SEND &&
-                       strstr(cmd, (snprintf(want, sizeof want,
-                                             "\"remove\",\"id\":%u", e1),
-                                    want)),
-                   "backspace, end, delete: drops the last match");
+  CTUI_TEST_ASSERT(
+      key(&pv, CTUI_KEY_DELETE, 0, cmd, sizeof cmd) == CTUI_WM_CLIPVIEW_SEND &&
+          strstr(cmd, (snprintf(want, sizeof want, "\"remove\",\"id\":%u", e1),
+                       want)),
+      "backspace, end, delete: drops the last match");
   key(&pv, CTUI_KEY_CHAR, 0x15, cmd, sizeof cmd);
   CTUI_TEST_ASSERT(pv.filter[0] == '\0' && pv.nshown == 3,
                    "ctrl+u clears the filter");
   screen = render(&pv, 4, 30);
-  CTUI_TEST_ASSERT(ctui_wm_clipview_mouse(&pv, 3, 4, 0, 0, 1, cmd,
-                                          sizeof cmd) ==
-                           CTUI_WM_CLIPVIEW_REDRAW &&
-                       pv.sel == 2,
-                   "hovering selects");
+  CTUI_TEST_ASSERT(
+      ctui_wm_clipview_mouse(&pv, 3, 4, 0, 0, 1, cmd, sizeof cmd) ==
+              CTUI_WM_CLIPVIEW_REDRAW &&
+          pv.sel == 2,
+      "hovering selects");
   ctui_screen_free(screen);
-  CTUI_TEST_ASSERT(ctui_wm_clipview_mouse(&pv, 2, 4, 0, 0, 0, cmd,
-                                          sizeof cmd) ==
-                           (CTUI_WM_CLIPVIEW_SEND | CTUI_WM_CLIPVIEW_CLOSE),
-                   "a click picks and closes");
+  CTUI_TEST_ASSERT(
+      ctui_wm_clipview_mouse(&pv, 2, 4, 0, 0, 0, cmd, sizeof cmd) ==
+          (CTUI_WM_CLIPVIEW_SEND | CTUI_WM_CLIPVIEW_CLOSE),
+      "a click picks and closes");
   CTUI_TEST_ASSERT(key(&pv, CTUI_KEY_ESC, 0, cmd, sizeof cmd) ==
                        CTUI_WM_CLIPVIEW_CLOSE,
                    "esc closes");

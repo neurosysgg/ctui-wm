@@ -41,7 +41,7 @@
 #define CHUNK_MS 500
 
 typedef struct {
-  float lo, hi;  /* sample min/max */
+  float lo, hi; /* sample min/max */
   float rms;
   float band[3]; /* energy below 250 Hz, 250 Hz-4 kHz, above */
 } SUMMARY;
@@ -111,7 +111,8 @@ static void summarize(const float *s, int rate, SUMMARY *out) {
 /* blocks -> columns: min of mins, max of maxes, mean RMS and bands */
 static void columns(const SUMMARY *b, size_t nb, SUMMARY *col, int w) {
   for (int x = 0; x < w; x++) {
-    size_t b0 = nb * (size_t)x / (size_t)w, b1 = nb * (size_t)(x + 1) / (size_t)w;
+    size_t b0 = nb * (size_t)x / (size_t)w,
+           b1 = nb * (size_t)(x + 1) / (size_t)w;
     if (b1 <= b0) {
       b1 = b0 + 1;
     }
@@ -226,13 +227,25 @@ int main(int argc, char **argv) {
   int rate = 48000, w = 2100, h = 400, runs = 3, opt;
   while ((opt = getopt(argc, argv, "m:r:W:H:n:")) != -1) {
     switch (opt) {
-    case 'm': minutes = atof(optarg); break;
-    case 'r': rate = atoi(optarg); break;
-    case 'W': w = atoi(optarg); break;
-    case 'H': h = atoi(optarg); break;
-    case 'n': runs = atoi(optarg); break;
+    case 'm':
+      minutes = atof(optarg);
+      break;
+    case 'r':
+      rate = atoi(optarg);
+      break;
+    case 'W':
+      w = atoi(optarg);
+      break;
+    case 'H':
+      h = atoi(optarg);
+      break;
+    case 'n':
+      runs = atoi(optarg);
+      break;
     default:
-      fprintf(stderr, "usage: wavebench [-m MIN] [-r RATE] [-W PX] [-H PX] [-n RUNS]\n");
+      fprintf(
+          stderr,
+          "usage: wavebench [-m MIN] [-r RATE] [-W PX] [-H PX] [-n RUNS]\n");
       return 2;
     }
   }
@@ -317,7 +330,8 @@ int main(int argc, char **argv) {
   double z1 = now_ms();
   fprintf(stderr, "raw image %zu kB, deflate: %s (%.2f ms)\n",
           (size_t)w * h * 4 / 1000,
-          z ? "compressed" : "declined (over its input cap: sent raw)", z1 - z0);
+          z ? "compressed" : "declined (over its input cap: sent raw)",
+          z1 - z0);
   free(z);
 
   report("full", t[0], runs);
@@ -335,7 +349,8 @@ int main(int argc, char **argv) {
     udsp_fft_forward(scratch_re, scratch_im, BLOCK);
   }
   double w2 = now_ms();
-  fprintf(stderr, "of full's analyse: Hann window %.0f ms, FFT %.0f ms (%zu blocks)\n",
+  fprintf(stderr,
+          "of full's analyse: Hann window %.0f ms, FFT %.0f ms (%zu blocks)\n",
           w1 - w0, w2 - w1, nb);
 
   free(s);

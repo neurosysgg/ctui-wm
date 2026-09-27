@@ -33,8 +33,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   char *set = ctui_wm_ini_set(text, "Default Applications", "text/plain",
                               "fuzz.desktop");
   if (set) {
-    int got = ctui_wm_ini_get(set, "Default Applications", "text/plain",
-                              value, sizeof value);
+    int got = ctui_wm_ini_get(set, "Default Applications", "text/plain", value,
+                              sizeof value);
     FUZZ_CHECK(got == 1 && !strcmp(value, "fuzz.desktop"),
                "ini_set's value doesn't read back (%d, \"%s\")", got,
                got ? value : "");

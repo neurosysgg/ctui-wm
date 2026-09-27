@@ -30,8 +30,8 @@ void ctui_wm_settings_saved_load(const CTUI_WM_JSON *doc) {
     char err[128];
     int k = g_saved_count;
     snprintf(g_saved[k].name, sizeof g_saved[k].name, "%s", o->keys[i]);
-    if (ctui_wm_output_cfg_parse(&o->items[i], g_saved[k].name,
-                                 &g_saved[k].c, err, sizeof err) == 0) {
+    if (ctui_wm_output_cfg_parse(&o->items[i], g_saved[k].name, &g_saved[k].c,
+                                 err, sizeof err) == 0) {
       g_saved_count++;
     }
   }
@@ -82,8 +82,8 @@ static const char *disp_cell(void *ctx, int row, int col, char *scratch,
   ctui_wm_outman_state(h, &st);
   switch (col) {
   case 0:
-    snprintf(scratch, cap, "%s  %s", h->name, h->model[0] ? h->model
-                                                           : h->description);
+    snprintf(scratch, cap, "%s  %s", h->name,
+             h->model[0] ? h->model : h->description);
     return scratch;
   case 1:
     if (!h->enabled) {
@@ -105,7 +105,7 @@ static const char *disp_cell(void *ctx, int row, int col, char *scratch,
     return scratch;
   default: {
     const CTUI_WM_OUTPUT_CFG *c = saved_of(h->name);
-    return !c                            ? "not saved (the compositor's)"
+    return !c                             ? "not saved (the compositor's)"
            : ctui_wm_outman_differs(h, c) ? "differs from the config"
                                           : "saved";
   }
@@ -167,16 +167,16 @@ static char *disp_write(const char *text, char *err, size_t cap) {
     if (c->transform > 0) {
       k[n] = "transform";
       v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING,
-                              .string = (char *)ctui_wm_transform_name(
-                                  c->transform)};
+                              .string =
+                                  (char *)ctui_wm_transform_name(c->transform)};
     }
     if (c->adaptive_sync == 1) {
       k[n] = "adaptive_sync";
       v[n++] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_BOOL, .boolean = 1};
     }
   }
-  CTUI_WM_JSON obj = {.type = CTUI_WM_JSON_OBJECT, .items = v, .keys = k,
-                      .count = n};
+  CTUI_WM_JSON obj = {
+      .type = CTUI_WM_JSON_OBJECT, .items = v, .keys = k, .count = n};
   return ctui_wm_jsonedit_set(text, path, &obj, err, cap);
 }
 
@@ -187,11 +187,22 @@ static void disp_save(const char *name, const CTUI_WM_OUTPUT_CFG *c) {
 }
 
 /* the edit box */
-enum { DE_ON, DE_MODE, DE_SCALE, DE_X, DE_Y, DE_ROT, DE_VRR, DE_GAP,
-       DE_APPLY, DE_CANCEL, DE_ROWS };
+enum {
+  DE_ON,
+  DE_MODE,
+  DE_SCALE,
+  DE_X,
+  DE_Y,
+  DE_ROT,
+  DE_VRR,
+  DE_GAP,
+  DE_APPLY,
+  DE_CANCEL,
+  DE_ROWS
+};
 static const char *const ROTATIONS[] = {
-    "normal", "90°", "180°", "270°", "flipped", "flipped 90°",
-    "flipped 180°", "flipped 270°"};
+    "normal",  "90°",         "180°",         "270°",
+    "flipped", "flipped 90°", "flipped 180°", "flipped 270°"};
 static const double SCALES[] = {1, 1.25, 1.5, 1.75, 2, 2.5, 3};
 static const char *const OFF_ON[] = {"off", "on"};
 #define MAX_MODES 128
@@ -223,30 +234,29 @@ static struct {
 static void de_hints(void) {
   CTUI_FORM_ROW *r = g_de.rows;
   for (int i = DE_MODE; i <= DE_VRR; i++) {
-    r[i].disabled = !r[DE_ON].value || (i == DE_VRR &&
-                                        g_de.head.adaptive_sync < 0);
+    r[i].disabled =
+        !r[DE_ON].value || (i == DE_VRR && g_de.head.adaptive_sync < 0);
   }
   r[DE_ON].hint = g_de.problem[0] ? g_de.problem : NULL;
   r[DE_X].hint = "logical px (after the scale)";
   r[DE_VRR].hint = g_de.head.adaptive_sync < 0 ? "not offered" : NULL;
   int m = r[DE_MODE].value;
-  r[DE_MODE].hint = m >= 0 && m < g_de.head.mode_count &&
-                            g_de.modes[m].preferred
-                        ? "the monitor's own"
-                        : NULL;
+  r[DE_MODE].hint =
+      m >= 0 && m < g_de.head.mode_count && g_de.modes[m].preferred
+          ? "the monitor's own"
+          : NULL;
 }
 
 static void de_countdown_text(void) {
   snprintf(g_dlg_text, sizeof g_dlg_text,
-           "Keep these display settings? Going back in %d s.",
-           g_de.countdown);
+           "Keep these display settings? Going back in %d s.", g_de.countdown);
 }
 
 /* every head back as it was before the try */
 static void de_revert(void) {
   char err[256];
-  if (g_om && ctui_wm_outman_apply(g_om, g_de.before, g_de.before_count, 0,
-                                   err, sizeof err) != 0) {
+  if (g_om && ctui_wm_outman_apply(g_om, g_de.before, g_de.before_count, 0, err,
+                                   sizeof err) != 0) {
     ctui_wm_settings_status(1, "Couldn't go back: %s", err);
   } else {
     ctui_wm_settings_status(0, "Back as it was.");
@@ -298,8 +308,10 @@ static int de_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 
 static void de_apply(void) {
   const CTUI_FORM_ROW *r = g_de.rows;
-  CTUI_WM_OUTPUT_CFG c = {.name = g_de.name, .enabled = r[DE_ON].value,
-                          .transform = -1, .adaptive_sync = -1};
+  CTUI_WM_OUTPUT_CFG c = {.name = g_de.name,
+                          .enabled = r[DE_ON].value,
+                          .transform = -1,
+                          .adaptive_sync = -1};
   if (c.enabled) {
     int m = r[DE_MODE].value;
     c.width = g_de.modes[m].width;
@@ -308,8 +320,8 @@ static void de_apply(void) {
     c.scale = g_de.scale_val[r[DE_SCALE].value];
     char *e1, *e2;
     long x = strtol(g_de.xbuf, &e1, 10), y = strtol(g_de.ybuf, &e2, 10);
-    if (e1 == g_de.xbuf || *e1 || e2 == g_de.ybuf || *e2 || x < 0 ||
-        y < 0 || x > 65535 || y > 65535) {
+    if (e1 == g_de.xbuf || *e1 || e2 == g_de.ybuf || *e2 || x < 0 || y < 0 ||
+        x > 65535 || y > 65535) {
       snprintf(g_de.problem, sizeof g_de.problem,
                "✗ the position is two numbers, 0 or more");
       ctui_form_focus(&g_box.form, DE_X);
@@ -328,8 +340,7 @@ static void de_apply(void) {
   int on = 0;
   g_de.before_count = 0;
   for (int i = 0; i < n && i < 16; i++) {
-    on += strcmp(heads[i].name, g_de.name) == 0 ? c.enabled
-                                                : heads[i].enabled;
+    on += strcmp(heads[i].name, g_de.name) == 0 ? c.enabled : heads[i].enabled;
     snprintf(g_de.before_names[i], sizeof g_de.before_names[i], "%s",
              heads[i].name);
     ctui_wm_outman_state(&heads[i], &g_de.before[i]);
@@ -385,9 +396,8 @@ void ctui_wm_settings_disp_edit(int i) {
   }
   g_de.head.mode_count = nm;
   for (int k = 0; k < nm; k++) {
-    mode_label(g_de.modes[k].width, g_de.modes[k].height,
-               g_de.modes[k].refresh, g_de.mode_text[k],
-               sizeof g_de.mode_text[k]);
+    mode_label(g_de.modes[k].width, g_de.modes[k].height, g_de.modes[k].refresh,
+               g_de.mode_text[k], sizeof g_de.mode_text[k]);
     g_de.mode_opts[k] = g_de.mode_text[k];
   }
   if (cur < 0) {
@@ -414,36 +424,41 @@ void ctui_wm_settings_disp_edit(int i) {
       scale_at = k;
     }
   }
-  g_de.xe = (CTUI_ENTRY){.buf = g_de.xbuf, .cap = sizeof g_de.xbuf,
-                         .style = &g_sh.style};
-  g_de.ye = (CTUI_ENTRY){.buf = g_de.ybuf, .cap = sizeof g_de.ybuf,
-                         .style = &g_sh.style};
+  g_de.xe = (CTUI_ENTRY){
+      .buf = g_de.xbuf, .cap = sizeof g_de.xbuf, .style = &g_sh.style};
+  g_de.ye = (CTUI_ENTRY){
+      .buf = g_de.ybuf, .cap = sizeof g_de.ybuf, .style = &g_sh.style};
   char num[16];
   snprintf(num, sizeof num, "%d", h->x);
   ctui_entry_set(&g_de.xe, num);
   snprintf(num, sizeof num, "%d", h->y);
   ctui_entry_set(&g_de.ye, num);
   CTUI_FORM_ROW *r = g_de.rows;
-  r[DE_ON] = (CTUI_FORM_ROW){.kind = CTUI_FORM_TOGGLE, .label = "On",
-                             .value = h->enabled};
-  r[DE_MODE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE, .label = "Mode",
+  r[DE_ON] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_TOGGLE, .label = "On", .value = h->enabled};
+  r[DE_MODE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                               .label = "Mode",
                                .options = g_de.mode_opts,
-                               .option_count = nm, .value = cur};
-  r[DE_SCALE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE, .label = "Scale",
+                               .option_count = nm,
+                               .value = cur};
+  r[DE_SCALE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                                .label = "Scale",
                                 .options = g_de.scale_opts,
                                 .option_count = g_de.scale_count,
                                 .value = scale_at};
-  r[DE_X] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = "Left edge at",
-                            .entry = &g_de.xe};
-  r[DE_Y] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = "Top edge at",
-                            .entry = &g_de.ye};
-  r[DE_ROT] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE, .label = "Rotation",
-                              .options = ROTATIONS, .option_count = 8,
-                              .value = h->transform >= 0 && h->transform < 8
-                                           ? h->transform
-                                           : 0};
+  r[DE_X] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_ENTRY, .label = "Left edge at", .entry = &g_de.xe};
+  r[DE_Y] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_ENTRY, .label = "Top edge at", .entry = &g_de.ye};
+  r[DE_ROT] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_CHOICE,
+      .label = "Rotation",
+      .options = ROTATIONS,
+      .option_count = 8,
+      .value = h->transform >= 0 && h->transform < 8 ? h->transform : 0};
   r[DE_VRR] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
-                              .label = "Adaptive sync", .options = OFF_ON,
+                              .label = "Adaptive sync",
+                              .options = OFF_ON,
                               .option_count = 2,
                               .value = h->adaptive_sync == 1};
   r[DE_GAP] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
@@ -488,9 +503,12 @@ int ctui_wm_settings_disp_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
 }
 
 void ctui_wm_settings_displays_init(void) {
-  g_disp_table = (CTUI_TABLE){.columns = DISP_COLUMNS, .column_count = 5,
-                              .header = 1, .sort_col = -1,
-                              .cell = disp_cell, .style = &g_sh.style};
+  g_disp_table = (CTUI_TABLE){.columns = DISP_COLUMNS,
+                              .column_count = 5,
+                              .header = 1,
+                              .sort_col = -1,
+                              .cell = disp_cell,
+                              .style = &g_sh.style};
 }
 
 void ctui_wm_settings_displays_free(void) { ctui_wm_outman_close(g_om); }

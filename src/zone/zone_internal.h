@@ -47,8 +47,8 @@ CTUI_WIDGET *ctui_wm_zone_make_clipview(const CTUI_WM_JSON *s, int popup);
 /* a screen's backdrop zone (widgets/backdrop.h) */
 CTUI_WIDGET *ctui_wm_zone_build_backdrop(const CTUI_WM_CONFIG *cfg,
                                          const char *screen,
-                                         const CTUI_WM_ZONE *zone,
-                                         char *err, size_t cap);
+                                         const CTUI_WM_ZONE *zone, char *err,
+                                         size_t cap);
 
 /* runs root as the whole app until quit/EOF (zone/zone.c) */
 int ctui_wm_zone_run_root(CTUI_WIDGET *root);

@@ -59,8 +59,7 @@ static int overlay_launch(const SUPER *sv, const CHILD *host,
   ctui_wm_super_mkdir_p(cwd);
 
   CTUI_WM_KITTY k = {0};
-  snprintf(k.path, sizeof k.path, "%s",
-           ctui_wm_super_child_socket(sv, host));
+  snprintf(k.path, sizeof k.path, "%s", ctui_wm_super_child_socket(sv, host));
   CTUI_WM_LAUNCH spec = {.type = "os-panel",
                          .keep_focus = keep_focus,
                          .cwd = cwd,
@@ -76,13 +75,11 @@ static int overlay_launch(const SUPER *sv, const CHILD *host,
 }
 
 int ctui_wm_super_overlay_launch_argv(const SUPER *sv, const CHILD *host,
-                                      const char *const *args,
-                                      const char *cwd,
+                                      const char *const *args, const char *cwd,
                                       const char *window_class,
                                       const char *const *panel) {
   CTUI_WM_KITTY k = {0};
-  snprintf(k.path, sizeof k.path, "%s",
-           ctui_wm_super_child_socket(sv, host));
+  snprintf(k.path, sizeof k.path, "%s", ctui_wm_super_child_socket(sv, host));
   CTUI_WM_LAUNCH spec = {.type = "os-panel",
                          .cwd = cwd,
                          .args = args,
@@ -184,12 +181,9 @@ void ctui_wm_super_kbd_popup_launch(SUPER *sv, POPUP *p, const char *subcmd,
 static const struct {
   const char *widget;
   int cols, lines;
-} WPOP_SIZES[] = {{"network", 48, 14},
-                  {"battery", 40, 8},
-                  {"bluetooth", 44, 10},
-                  {"devices", 48, 8},
-                  {"wiz", 46, 12},
-                  {"hidpp", 48, 7}};
+} WPOP_SIZES[] = {{"network", 48, 14},   {"battery", 40, 8},
+                  {"bluetooth", 44, 10}, {"devices", 48, 8},
+                  {"wiz", 46, 12},       {"hidpp", 48, 7}};
 
 void ctui_wm_super_wpopup_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg) {
@@ -210,8 +204,7 @@ void ctui_wm_super_wpopup_command(SUPER *sv, int client,
   int index = ctui_wm_json_int(ctui_wm_json_get(msg, "index"), -1);
   /* or a widget by name, not in the config ("wiz", the lights' popup),
    * with an argument for it: SCREEN/ZONE/NAME=ARG */
-  const char *named =
-      ctui_wm_json_str(ctui_wm_json_get(msg, "widget"), NULL);
+  const char *named = ctui_wm_json_str(ctui_wm_json_get(msg, "widget"), NULL);
   const char *arg = ctui_wm_json_str(ctui_wm_json_get(msg, "arg"), "");
   if (sscanf(ctui_wm_json_str(ctui_wm_json_get(msg, "zone"), ""),
              "%63[^/]/%63s", screen, zone) != 2 ||

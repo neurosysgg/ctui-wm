@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_LAUNCHER_H
 #define CTUI_WM_LAUNCHER_H
 
-#include "xdg/apps.h"
 #include "base/json.h"
+#include "xdg/apps.h"
 
 /* The launcher's brains (Tier 1 completion, see HISTORY.md "Phase 6"): given
  * what's typed, the candidates to offer, and what Enter on one of them
@@ -104,14 +104,14 @@ void ctui_wm_launcher_add_zsh(CTUI_WM_LAUNCHER *l, const char *input,
  * input into out. With none selected, the candidates' longest common
  * insert (if it's longer than input), else the only candidate's. Returns
  * 1 if out differs from input. */
-int ctui_wm_launcher_tab(const CTUI_WM_LAUNCHER *l, const char *input,
-                         int sel, char *out, size_t cap);
+int ctui_wm_launcher_tab(const CTUI_WM_LAUNCHER *l, const char *input, int sel,
+                         char *out, size_t cap);
 
 /* Enter with candidate sel (-1 = the line as typed): what to run, the
  * argument (app id, line or path) written into arg */
 CTUI_WM_RUN_KIND ctui_wm_launcher_accept(const CTUI_WM_LAUNCHER *l,
-                                         const char *input, int sel,
-                                         char *arg, size_t cap);
+                                         const char *input, int sel, char *arg,
+                                         size_t cap);
 
 /* --- the history --- */
 

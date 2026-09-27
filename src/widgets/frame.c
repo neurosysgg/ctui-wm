@@ -2,8 +2,9 @@
 
 #include <stdlib.h>
 
-CTUI_WIDGET *ctui_wm_frame_wrap(CTUI_WIDGET *content, const unsigned char rgb[3],
-                                int rounded, unsigned char bg) {
+CTUI_WIDGET *ctui_wm_frame_wrap(CTUI_WIDGET *content,
+                                const unsigned char rgb[3], int rounded,
+                                unsigned char bg) {
   CTUI_WM_FRAME *f = calloc(1, sizeof(*f));
   f->content = content;
   f->bg = bg;

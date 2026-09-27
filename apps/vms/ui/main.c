@@ -35,10 +35,8 @@ static CTUI_TABLE_COLUMN g_columns[] = {
     {.title = "Disk", .width = 8, .align_right = 1},
     {.title = "Net", .width = 8, .align_right = 1},
 };
-CTUI_TABLE g_table = {.columns = g_columns,
-                      .column_count = 6,
-                      .header = 1,
-                      .sort_col = -1};
+CTUI_TABLE g_table = {
+    .columns = g_columns, .column_count = 6, .header = 1, .sort_col = -1};
 CTUI_WM_VMS_DETAILS g_det;
 char g_viewer[1024];
 int g_page;
@@ -54,10 +52,8 @@ static CTUI_TABLE_COLUMN g_snap_columns[] = {
     {.title = "State", .width = 9},
     {.title = "Memory", .width = 6},
 };
-CTUI_TABLE g_snap_table = {.columns = g_snap_columns,
-                           .column_count = 4,
-                           .header = 1,
-                           .sort_col = -1};
+CTUI_TABLE g_snap_table = {
+    .columns = g_snap_columns, .column_count = 4, .header = 1, .sort_col = -1};
 /* the networks and storage pages */
 static CTUI_TABLE_COLUMN g_net_columns[] = {
     {.title = "Network"},
@@ -66,10 +62,8 @@ static CTUI_TABLE_COLUMN g_net_columns[] = {
     {.title = "Mode", .width = 7},
     {.title = "Address", .width = 18},
 };
-CTUI_TABLE g_net_table = {.columns = g_net_columns,
-                          .column_count = 5,
-                          .header = 1,
-                          .sort_col = -1};
+CTUI_TABLE g_net_table = {
+    .columns = g_net_columns, .column_count = 5, .header = 1, .sort_col = -1};
 char g_net_sel[VIR_UUID_STRING_BUFLEN];
 char g_net_users[256]; /* the running machines on the selected one */
 int g_net_user_count;
@@ -81,10 +75,8 @@ static CTUI_TABLE_COLUMN g_pool_columns[] = {
     {.title = "Size", .width = 6, .align_right = 1},
     {.title = "Free", .width = 6, .align_right = 1},
 };
-CTUI_TABLE g_pool_table = {.columns = g_pool_columns,
-                           .column_count = 6,
-                           .header = 1,
-                           .sort_col = -1};
+CTUI_TABLE g_pool_table = {
+    .columns = g_pool_columns, .column_count = 6, .header = 1, .sort_col = -1};
 int g_oview;
 int g_oform_kind;
 CTUI_FORM_ROW g_of_rows[OF_ROWS];
@@ -99,10 +91,8 @@ static CTUI_TABLE_COLUMN g_vol_columns[] = {
     {.title = "Size", .width = 6, .align_right = 1},
     {.title = "Used", .width = 6, .align_right = 1},
 };
-CTUI_TABLE g_vol_table = {.columns = g_vol_columns,
-                          .column_count = 4,
-                          .header = 1,
-                          .sort_col = -1};
+CTUI_TABLE g_vol_table = {
+    .columns = g_vol_columns, .column_count = 4, .header = 1, .sort_col = -1};
 char g_pool_sel[VIR_UUID_STRING_BUFLEN];
 
 char *g_isos[ISOS]; /* found ISOs, newest first */
@@ -152,7 +142,8 @@ int ctui_wm_vms_running(const CTUI_WM_VM *vm) {
 
 int ctui_wm_vms_active(const CTUI_WM_VM *vm) {
   return ctui_wm_vms_running(vm) || vm->state == VIR_DOMAIN_PAUSED ||
-         vm->state == VIR_DOMAIN_SHUTDOWN || vm->state == VIR_DOMAIN_PMSUSPENDED;
+         vm->state == VIR_DOMAIN_SHUTDOWN ||
+         vm->state == VIR_DOMAIN_PMSUSPENDED;
 }
 
 const CTUI_WM_VMS_JOB *ctui_wm_vms_job_for(const char *uuid) {
@@ -185,12 +176,14 @@ void ctui_wm_vms_human(double bytes, int spelled, char *out, size_t cap) {
 /* --- setup --- */
 
 static void usage(FILE *f) {
-  fprintf(f, "usage: ctui-vms [--config=PATH] [-c URI | --connect=URI]\n"
-             "libvirt's virtual machines: their state and load, start, shut "
-             "down,\npause, force off, autostart, snapshots, the XML in "
-             "$EDITOR, new machines\n(virt-install), networks and storage "
-             "pools, and a guest's screen in its viewer.\nURI: the config's \"vms\": {\"uri\"}, else "
-             DEFAULT_URI ". See docs/vms.md.\n");
+  fprintf(
+      f,
+      "usage: ctui-vms [--config=PATH] [-c URI | --connect=URI]\n"
+      "libvirt's virtual machines: their state and load, start, shut "
+      "down,\npause, force off, autostart, snapshots, the XML in "
+      "$EDITOR, new machines\n(virt-install), networks and storage "
+      "pools, and a guest's screen in its viewer.\nURI: the config's \"vms\": {\"uri\"}, else " DEFAULT_URI
+      ". See docs/vms.md.\n");
 }
 
 int main(int argc, char **argv) {
@@ -215,9 +208,8 @@ int main(int argc, char **argv) {
   }
   char err[512] = "";
   g_cfg = ctui_wm_config_load(g_sh.config, err, sizeof err);
-  const char *cfg_uri =
-      ctui_wm_json_str(ctui_wm_json_get(g_cfg ? g_cfg->vms : NULL, "uri"),
-                       NULL);
+  const char *cfg_uri = ctui_wm_json_str(
+      ctui_wm_json_get(g_cfg ? g_cfg->vms : NULL, "uri"), NULL);
   g_uri = uri ? uri : cfg_uri ? cfg_uri : DEFAULT_URI;
 
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;

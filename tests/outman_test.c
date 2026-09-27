@@ -1,8 +1,8 @@
 /* compositor/outman.c without a compositor: the config's "outputs"
  * parsed, a mode matched as the config names it, what applying would
  * change; and config.c's parsing of the section */
-#include "compositor/outman.h"
 #include "base/config.h"
+#include "compositor/outman.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -16,9 +16,15 @@ static CTUI_WM_OUTMODE MODES[] = {
 };
 
 static CTUI_WM_OUTHEAD head(void) {
-  return (CTUI_WM_OUTHEAD){.name = "HDMI-A-1", .enabled = 1, .modes = MODES,
-                           .mode_count = 5, .current = 1, .x = 2560,
-                           .y = 0, .scale = 1.5, .transform = 0,
+  return (CTUI_WM_OUTHEAD){.name = "HDMI-A-1",
+                           .enabled = 1,
+                           .modes = MODES,
+                           .mode_count = 5,
+                           .current = 1,
+                           .x = 2560,
+                           .y = 0,
+                           .scale = 1.5,
+                           .transform = 0,
                            .adaptive_sync = 0};
 }
 
@@ -42,20 +48,20 @@ static void test_parse(void) {
                        c.scale == 1.5 && c.transform == 5 &&
                        c.adaptive_sync == 1,
                    "every key read");
-  CTUI_TEST_ASSERT(parse("{ \"mode\": \"1920x1080\" }", &c, err,
-                         sizeof err) == 0 &&
+  CTUI_TEST_ASSERT(parse("{ \"mode\": \"1920x1080\" }", &c, err, sizeof err) ==
+                           0 &&
                        c.refresh == 0 && !c.has_pos && c.scale == 0 &&
                        c.transform == -1 && c.adaptive_sync == -1,
                    "what's left out: as it is");
-  CTUI_TEST_ASSERT(parse("{ \"enabled\": false }", &c, err, sizeof err) ==
-                           0 &&
+  CTUI_TEST_ASSERT(parse("{ \"enabled\": false }", &c, err, sizeof err) == 0 &&
                        !c.enabled,
                    "off");
-  const char *bad[] = {"{ \"mode\": \"1920\" }", "{ \"mode\": \"1920x\" }",
-                       "{ \"mode\": \"axb\" }", "{ \"mode\": \"1920x1080@\" }",
-                       "{ \"x\": 5 }", "{ \"scale\": 0 }",
-                       "{ \"scale\": \"2\" }", "{ \"transform\": \"45\" }",
-                       "{ \"enabled\": 1 }", "{ \"modes\": \"1920x1080\" }"};
+  const char *bad[] = {
+      "{ \"mode\": \"1920\" }", "{ \"mode\": \"1920x\" }",
+      "{ \"mode\": \"axb\" }",  "{ \"mode\": \"1920x1080@\" }",
+      "{ \"x\": 5 }",           "{ \"scale\": 0 }",
+      "{ \"scale\": \"2\" }",   "{ \"transform\": \"45\" }",
+      "{ \"enabled\": 1 }",     "{ \"modes\": \"1920x1080\" }"};
   int refused = 1;
   for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
     int rc = parse(bad[i], &c, err, sizeof err);
@@ -112,9 +118,12 @@ static void test_differs(void) {
   CTUI_TEST_ASSERT(!ctui_wm_outman_differs(&h, &c) && c.width == 3840 &&
                        c.refresh == 240000 && c.has_pos && c.x == 2560,
                    "its own state changes nothing");
-  CTUI_WM_OUTPUT_CFG want = {.name = "HDMI-A-1", .enabled = 1,
-                             .width = 3840, .height = 2160,
-                             .refresh = 240000, .transform = -1,
+  CTUI_WM_OUTPUT_CFG want = {.name = "HDMI-A-1",
+                             .enabled = 1,
+                             .width = 3840,
+                             .height = 2160,
+                             .refresh = 240000,
+                             .transform = -1,
                              .adaptive_sync = -1};
   CTUI_TEST_ASSERT(!ctui_wm_outman_differs(&h, &want),
                    "a config leaving things out: the same");

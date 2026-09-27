@@ -3,8 +3,8 @@
 
 #include "wizview.h"
 
-#include "wiz.h"
 #include "widgets/runtime.h"
+#include "wiz.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,9 +14,8 @@
 
 /* the colour row's swatches */
 static const unsigned char SWATCHES[][3] = {
-    {255, 0, 0},   {255, 110, 0}, {255, 210, 0},  {0, 255, 60},
-    {0, 220, 255}, {0, 60, 255},  {150, 0, 255},  {255, 0, 170},
-    {255, 255, 255}};
+    {255, 0, 0},  {255, 110, 0}, {255, 210, 0}, {0, 255, 60},   {0, 220, 255},
+    {0, 60, 255}, {150, 0, 255}, {255, 0, 170}, {255, 255, 255}};
 #define NSWATCHES (int)(sizeof SWATCHES / sizeof *SWATCHES)
 
 CTUI_WM_WIZVIEW ctui_wm_wizview_make(void) {
@@ -103,16 +102,16 @@ static void add_hit(CTUI_WM_WIZVIEW *v, int row, int col0, int col1,
 /* label, then a bar from LABEL_W to the value's field; each cell's colour
  * from paint (NULL: the plain one) */
 static void bar_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                    CTUI_WM_WIZVIEW *v, int row, const char *label,
-                    int percent, const char *value, CTUI_WM_WIZVIEW_WHAT what,
+                    CTUI_WM_WIZVIEW *v, int row, const char *label, int percent,
+                    const char *value, CTUI_WM_WIZVIEW_WHAT what,
                     const CTUI_WM_WIZVIEW_LIGHT *l, int lit) {
-  int sel = v->row == (what == CTUI_WM_WIZVIEW_DIM ? WIZVIEW_ROW_DIM
-                                                   : WIZVIEW_ROW_TEMP);
+  int sel = v->row ==
+            (what == CTUI_WM_WIZVIEW_DIM ? WIZVIEW_ROW_DIM : WIZVIEW_ROW_TEMP);
   ctui_widget_puts_cut(self, comp, row, 0, label, LABEL_W - 1,
                        sel ? v->sel_fg : v->dim_fg, v->bg);
   int vw = 6;
-  ctui_widget_puts_cut(self, comp, row, self->w - (int)strlen(value), value,
-                       vw, v->dim_fg, v->bg);
+  ctui_widget_puts_cut(self, comp, row, self->w - (int)strlen(value), value, vw,
+                       v->dim_fg, v->bg);
   int bar = self->w - vw - LABEL_W;
   if (bar < 3) {
     return;
@@ -123,14 +122,15 @@ static void bar_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     if (what == CTUI_WM_WIZVIEW_TEMP) {
       /* the whites themselves, warm to cool; the level as ━ vs ─ */
       unsigned char rgb[3];
-      int kelvin = l->temp_min + (l->temp_max - l->temp_min) * k /
-                                     (bar > 1 ? bar - 1 : 1);
+      int kelvin = l->temp_min +
+                   (l->temp_max - l->temp_min) * k / (bar > 1 ? bar - 1 : 1);
       ctui_wm_wiz_kelvin_rgb(kelvin, rgb);
       if (!lit) {
         rgb[0] /= 3, rgb[1] /= 3, rgb[2] /= 3;
       }
-      ctui_widget_putc_rgb_fg(self, comp, row, col, k < filled ? 0x2501 : 0x2500,
-                              rgb[0], rgb[1], rgb[2], v->bg);
+      ctui_widget_putc_rgb_fg(self, comp, row, col,
+                              k < filled ? 0x2501 : 0x2500, rgb[0], rgb[1],
+                              rgb[2], v->bg);
     } else {
       ctui_widget_puts(self, comp, row, col, k < filled ? "━" : "─",
                        k < filled && lit ? v->fg : v->dim_fg, v->bg);
@@ -200,7 +200,10 @@ void ctui_wm_wizview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (l->temp) {
     snprintf(k, sizeof k, "%dK", l->temp);
   }
-  bar_row(self, comp, v, row++, "white", tp < 0 ? 0 : tp > 100 ? 100 : tp,
+  bar_row(self, comp, v, row++, "white",
+          tp < 0     ? 0
+          : tp > 100 ? 100
+                     : tp,
           l->temp ? k : "", CTUI_WM_WIZVIEW_TEMP, l, lit && l->temp);
   if (row >= self->h) {
     return;
@@ -234,12 +237,10 @@ void ctui_wm_wizview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   ctui_widget_puts(self, comp, row, col, "‹", v->sel_fg, v->bg);
   add_hit(v, row, col, col + 2, CTUI_WM_WIZVIEW_SCENE_PREV, 0);
   col += 2;
-  int w = ctui_widget_puts_cut(self, comp, row, col, name ? name : "?",
-                               self->w - col - 2,
-                               strcmp(l->scene, name ? name : "") == 0 && lit
-                                   ? v->sel_fg
-                                   : v->fg,
-                               v->bg);
+  int w = ctui_widget_puts_cut(
+      self, comp, row, col, name ? name : "?", self->w - col - 2,
+      strcmp(l->scene, name ? name : "") == 0 && lit ? v->sel_fg : v->fg,
+      v->bg);
   add_hit(v, row, col, col + w, CTUI_WM_WIZVIEW_SCENE, 0);
   col += w + 1;
   ctui_widget_puts(self, comp, row, col, "›", v->sel_fg, v->bg);
@@ -254,8 +255,8 @@ void ctui_wm_wizview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 /* {"cmd":"lights","id","action":"set",<what>} */
-static int set_cmd(const CTUI_WM_WIZVIEW_LIGHT *l, const char *what,
-                   char *out, size_t cap) {
+static int set_cmd(const CTUI_WM_WIZVIEW_LIGHT *l, const char *what, char *out,
+                   size_t cap) {
   CTUI_WM_BUF b = {0};
   ctui_wm_buf_printf(&b, "{\"cmd\":\"lights\",\"id\":");
   ctui_wm_json_quote(&b, l->id);
@@ -346,14 +347,16 @@ int ctui_wm_wizview_mouse(CTUI_WM_WIZVIEW *v, int action, int row, int col,
     switch (hit->what) {
     case CTUI_WM_WIZVIEW_PREV:
     case CTUI_WM_WIZVIEW_NEXT:
-      step_light(v, wheel ? -wheel : hit->what == CTUI_WM_WIZVIEW_NEXT ? 1 : -1);
+      step_light(v, wheel                               ? -wheel
+                    : hit->what == CTUI_WM_WIZVIEW_NEXT ? 1
+                                                        : -1);
       return 0;
     case CTUI_WM_WIZVIEW_SWITCH:
       return wheel ? 0 : toggle_cmd(l, out, cap);
     case CTUI_WM_WIZVIEW_DIM:
     case CTUI_WM_WIZVIEW_TEMP:
-      v->row = hit->what == CTUI_WM_WIZVIEW_DIM ? WIZVIEW_ROW_DIM
-                                                : WIZVIEW_ROW_TEMP;
+      v->row =
+          hit->what == CTUI_WM_WIZVIEW_DIM ? WIZVIEW_ROW_DIM : WIZVIEW_ROW_TEMP;
       if (wheel) {
         int now = bar_value(hit, col);
         if (hit->what == CTUI_WM_WIZVIEW_DIM) {

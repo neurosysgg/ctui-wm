@@ -45,8 +45,7 @@ static int is_file(const char *path) {
   return stat(path, &st) == 0 && S_ISREG(st.st_mode);
 }
 
-static void add_base(SEARCH *s, const char *fmt, const char *a,
-                     const char *b) {
+static void add_base(SEARCH *s, const char *fmt, const char *a, const char *b) {
   if (s->base_count >= CTUI_WM_ICON_MAX_BASES || !a || !*a) {
     return;
   }
@@ -184,8 +183,11 @@ static void parse_index(const char *index, THEME *t) {
       }
       secs = realloc(secs, (size_t)(nsec + 1) * sizeof(*secs));
       secs[nsec] = (SECTION){.name = strdup(l + 1),
-                             .d = {.threshold = 2, .scale = 1,
-                                   .type = THRESHOLD, .min = -1, .max = -1}};
+                             .d = {.threshold = 2,
+                                   .scale = 1,
+                                   .type = THRESHOLD,
+                                   .min = -1,
+                                   .max = -1}};
       cur = nsec++;
     } else if (cur != -1 && (eq = strchr(l, '='))) {
       *eq = '\0';

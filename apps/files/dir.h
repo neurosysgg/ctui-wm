@@ -13,12 +13,12 @@
 
 typedef struct {
   char *name;
-  int is_dir;  /* a directory, or a link to one */
+  int is_dir; /* a directory, or a link to one */
   int is_link;
-  int broken;  /* a link to nothing */
-  int exec;    /* a regular file someone may run */
-  int marked;  /* picked for an operation (the app's; kept by name over a
-                * reload through ctui_wm_files_marks_carry()) */
+  int broken; /* a link to nothing */
+  int exec;   /* a regular file someone may run */
+  int marked; /* picked for an operation (the app's; kept by name over a
+               * reload through ctui_wm_files_marks_carry()) */
   long long size;
   time_t mtime;
   mode_t mode;
@@ -70,8 +70,8 @@ int ctui_wm_files_marked(const CTUI_WM_FILES_DIR *d);
 int ctui_wm_files_find(const CTUI_WM_FILES_DIR *d, const char *name);
 
 /* d's path joined with name into out; 0, or -1 if it doesn't fit */
-int ctui_wm_files_join(const CTUI_WM_FILES_DIR *d, const char *name,
-                       char *out, size_t cap);
+int ctui_wm_files_join(const CTUI_WM_FILES_DIR *d, const char *name, char *out,
+                       size_t cap);
 
 /* path tidied: absolute (from the cwd), "." and ".." resolved by name
  * (not through links, like a shell's cd), no doubled or trailing '/'.

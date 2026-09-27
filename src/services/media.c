@@ -162,8 +162,7 @@ static void player_json(const CTUI_WM_PLAYER *p, long now_ms,
       p->can_raise ? "true" : "false");
 }
 
-void ctui_wm_media_json(const CTUI_WM_MEDIA *m, long now_ms,
-                        CTUI_WM_BUF *out) {
+void ctui_wm_media_json(const CTUI_WM_MEDIA *m, long now_ms, CTUI_WM_BUF *out) {
   ctui_wm_buf_add(out, "{\"media\":[", 10);
   const CTUI_WM_PLAYER *cur = ctui_wm_media_current(m);
   if (cur) {
@@ -275,8 +274,8 @@ static int read_metadata(sd_bus_message *msg, CTUI_WM_PLAYER *p) {
     }
     const char *s;
     double num;
-    if (strcmp(type, "s") == 0 && (strcmp(key, "xesam:title") == 0 ||
-                                   strcmp(key, "xesam:album") == 0)) {
+    if (strcmp(type, "s") == 0 &&
+        (strcmp(key, "xesam:title") == 0 || strcmp(key, "xesam:album") == 0)) {
       if ((r = sd_bus_message_read(msg, "v", "s", &s)) >= 0) {
         set_str(strcmp(key, "xesam:title") == 0 ? &p->title : &p->album, s);
       }
@@ -344,8 +343,8 @@ static int read_props(sd_bus_message *msg, CTUI_WM_PLAYER *p, long now,
     const char *s;
     double num;
     int handled = 0;
-    if (strcmp(type, "s") == 0 && (strcmp(key, "PlaybackStatus") == 0 ||
-                                   strcmp(key, "Identity") == 0)) {
+    if (strcmp(type, "s") == 0 &&
+        (strcmp(key, "PlaybackStatus") == 0 || strcmp(key, "Identity") == 0)) {
       handled = 1;
       if ((r = sd_bus_message_read(msg, "v", "s", &s)) >= 0) {
         if (key[0] == 'P') {
@@ -390,8 +389,7 @@ static int read_props(sd_bus_message *msg, CTUI_WM_PLAYER *p, long now,
   return r < 0 ? r : sd_bus_message_exit_container(msg);
 }
 
-static int props_reply(sd_bus_message *msg, void *userdata,
-                       sd_bus_error *err) {
+static int props_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
   CALL *c = userdata;
   CTUI_WM_PLAYER *p = call_player(c);
@@ -407,8 +405,8 @@ static int props_reply(sd_bus_message *msg, void *userdata,
     /* the root interface's reply (Identity) may come first: only the
      * player interface's makes it showable */
     if (!p->loaded && c->player_iface) {
-      ctui_logf(E_INF, "[CTUI_WM:MEDIA] - player %s (%s) @ tick %d\n",
-                p->name, p->status, ctui_tick_advance());
+      ctui_logf(E_INF, "[CTUI_WM:MEDIA] - player %s (%s) @ tick %d\n", p->name,
+                p->status, ctui_tick_advance());
     }
     p->loaded |= c->player_iface;
     if (p->loaded) {
@@ -431,8 +429,7 @@ static void get_all(CTUI_WM_MEDIA *m, CTUI_WM_PLAYER *p, const char *iface) {
 
 static void player_appeared(CTUI_WM_MEDIA *m, const char *name,
                             const char *owner) {
-  if (strncmp(name, CTUI_WM_MPRIS_PREFIX, strlen(CTUI_WM_MPRIS_PREFIX)) !=
-          0 ||
+  if (strncmp(name, CTUI_WM_MPRIS_PREFIX, strlen(CTUI_WM_MPRIS_PREFIX)) != 0 ||
       strcmp(name, CTUI_WM_MPRIS_PROXY) == 0) {
     return;
   }
@@ -441,8 +438,7 @@ static void player_appeared(CTUI_WM_MEDIA *m, const char *name,
   get_all(m, p, CTUI_WM_MPRIS_PLAYER);
 }
 
-static int owner_reply(sd_bus_message *msg, void *userdata,
-                       sd_bus_error *err) {
+static int owner_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
   CALL *c = userdata;
   const char *owner;
@@ -455,8 +451,7 @@ static int owner_reply(sd_bus_message *msg, void *userdata,
   return 0;
 }
 
-static int names_reply(sd_bus_message *msg, void *userdata,
-                       sd_bus_error *err) {
+static int names_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
   CALL *c = userdata;
   CTUI_WM_MEDIA *m = c->m;
@@ -465,8 +460,8 @@ static int names_reply(sd_bus_message *msg, void *userdata,
       !sd_bus_message_is_method_error(msg, NULL) &&
       sd_bus_message_enter_container(msg, 'a', "s") >= 0) {
     while (sd_bus_message_read(msg, "s", &name) > 0) {
-      if (strncmp(name, CTUI_WM_MPRIS_PREFIX,
-                  strlen(CTUI_WM_MPRIS_PREFIX)) != 0) {
+      if (strncmp(name, CTUI_WM_MPRIS_PREFIX, strlen(CTUI_WM_MPRIS_PREFIX)) !=
+          0) {
         continue;
       }
       CALL *oc = call_new(m, name);
@@ -488,8 +483,7 @@ static int on_owner_changed(sd_bus_message *msg, void *userdata,
   CTUI_WM_MEDIA *m = userdata;
   const char *name, *old, *owner;
   if (sd_bus_message_read(msg, "sss", &name, &old, &owner) < 0 ||
-      strncmp(name, CTUI_WM_MPRIS_PREFIX, strlen(CTUI_WM_MPRIS_PREFIX)) !=
-          0) {
+      strncmp(name, CTUI_WM_MPRIS_PREFIX, strlen(CTUI_WM_MPRIS_PREFIX)) != 0) {
     return 0;
   }
   if (owner[0]) {
@@ -594,10 +588,9 @@ int ctui_wm_media_bus(CTUI_WM_MEDIA *m, sd_bus *bus) {
   }
   CALL *c = call_new(m, "");
   if (r >= 0) {
-    r = sd_bus_call_method_async(bus, NULL, "org.freedesktop.DBus",
-                                 "/org/freedesktop/DBus",
-                                 "org.freedesktop.DBus", "ListNames",
-                                 names_reply, c, "");
+    r = sd_bus_call_method_async(
+        bus, NULL, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+        "org.freedesktop.DBus", "ListNames", names_reply, c, "");
   }
   if (r < 0) {
     free(c);
@@ -627,8 +620,7 @@ static int action_reply(sd_bus_message *msg, void *userdata,
   CALL *c = userdata;
   const sd_bus_error *e = sd_bus_message_get_error(msg);
   if (e) {
-    ctui_logf(E_WRN, "[CTUI_WM:MEDIA] - %s refused: %s\n", c->name,
-              e->message);
+    ctui_logf(E_WRN, "[CTUI_WM:MEDIA] - %s refused: %s\n", c->name, e->message);
   }
   free(c);
   return 0;
@@ -638,12 +630,15 @@ int ctui_wm_media_action(CTUI_WM_MEDIA *m, const char *name,
                          const char *action) {
   static const struct {
     const char *action, *method;
-  } methods[] = {{"play-pause", "PlayPause"}, {"play", "Play"},
-                 {"pause", "Pause"},          {"stop", "Stop"},
-                 {"next", "Next"},            {"previous", "Previous"},
+  } methods[] = {{"play-pause", "PlayPause"},
+                 {"play", "Play"},
+                 {"pause", "Pause"},
+                 {"stop", "Stop"},
+                 {"next", "Next"},
+                 {"previous", "Previous"},
                  {"raise", "Raise"}};
-  const CTUI_WM_PLAYER *p = name && name[0] ? ctui_wm_media_find(m, name)
-                                            : ctui_wm_media_current(m);
+  const CTUI_WM_PLAYER *p =
+      name && name[0] ? ctui_wm_media_find(m, name) : ctui_wm_media_current(m);
   const char *method = NULL;
   for (size_t i = 0; i < sizeof methods / sizeof *methods; i++) {
     if (strcmp(action, methods[i].action) == 0) {

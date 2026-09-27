@@ -34,8 +34,8 @@ int g_in_page;
 char g_status[512];
 int g_status_err;
 CTUI_TIMER *g_save_timer;
-CTUI_WIDGET g_side_w, g_rule_w, g_page_w, g_form_w, g_status_w,
-    g_pick_w, g_pick_table_w, g_dlg_w, g_list_w;
+CTUI_WIDGET g_side_w, g_rule_w, g_page_w, g_form_w, g_status_w, g_pick_w,
+    g_pick_table_w, g_dlg_w, g_list_w;
 
 PAGE *ctui_wm_settings_cur_page(void) {
   int p = g_side_page[g_side.selected];
@@ -101,8 +101,8 @@ int main(int argc, char **argv) {
     for (int i = 0; i < n; i++) {
       p->entries[i].style = &g_sh.style;
     }
-    p->form = (CTUI_FORM){.rows = p->rows, .count = n, .drag = -1,
-                          .style = &g_sh.style};
+    p->form = (CTUI_FORM){
+        .rows = p->rows, .count = n, .drag = -1, .style = &g_sh.style};
     if (!group || strcmp(group, p->def->group) != 0) {
       group = p->def->group;
       g_side_page[items] = -1;
@@ -115,8 +115,8 @@ int main(int argc, char **argv) {
   g_side.style = &g_sh.style;
   ctui_tabs_select(&g_side, 0);
   for (int i = 0; first && i < items; i++) {
-    if (g_side_page[i] >= 0 && strncasecmp(g_side_items[i].label, first,
-                                           strlen(first)) == 0) {
+    if (g_side_page[i] >= 0 &&
+        strncasecmp(g_side_items[i].label, first, strlen(first)) == 0) {
       ctui_tabs_select(&g_side, i);
       g_in_page = 1;
       break;

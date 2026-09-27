@@ -20,9 +20,9 @@
 
 typedef struct {
   unsigned int id;
-  char name[128];  /* node.name */
-  int sink;        /* media.class Audio/Sink (else Audio/Source) */
-  int running;     /* its info's state is PW_NODE_STATE_RUNNING */
+  char name[128]; /* node.name */
+  int sink;       /* media.class Audio/Sink (else Audio/Source) */
+  int running;    /* its info's state is PW_NODE_STATE_RUNNING */
 } CTUI_WM_VIZ_NODE;
 
 /* the node to capture right now: the one named source (NULL/"" = the

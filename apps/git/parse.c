@@ -507,8 +507,7 @@ int ctui_wm_git_view_build(CTUI_WM_GIT_VIEW *v, const char *buf, size_t len) {
   text_line(v, CTUI_WM_GIT_L_META, "Author: %s <%s>  %s", f[2], f[3], date);
   if (strcmp(f[2], f[5]) || strcmp(f[3], f[6]) || strcmp(f[4], f[7])) {
     when(strtoll(f[7], NULL, 10), date, sizeof date);
-    text_line(v, CTUI_WM_GIT_L_META, "Commit: %s <%s>  %s", f[5], f[6],
-              date);
+    text_line(v, CTUI_WM_GIT_L_META, "Commit: %s <%s>  %s", f[5], f[6], date);
   }
   if (f[8][0]) {
     char refs[512] = "", name[256];
@@ -561,8 +560,8 @@ int ctui_wm_git_view_build(CTUI_WM_GIT_VIEW *v, const char *buf, size_t len) {
       text_line(v, CTUI_WM_GIT_L_STAT, " %c %s  (binary)", fl->status,
                 fl->path);
     } else {
-      text_line(v, CTUI_WM_GIT_L_STAT, " %c %s  +%d -%d", fl->status,
-                fl->path, fl->adds, fl->dels);
+      text_line(v, CTUI_WM_GIT_L_STAT, " %c %s  +%d -%d", fl->status, fl->path,
+                fl->adds, fl->dels);
     }
   }
   if (v->file_count || v->cut) {
@@ -587,8 +586,7 @@ int ctui_wm_git_view_build(CTUI_WM_GIT_VIEW *v, const char *buf, size_t len) {
   return 0;
 }
 
-void ctui_wm_git_view_patch(CTUI_WM_GIT_VIEW *v, const char *buf,
-                            size_t len) {
+void ctui_wm_git_view_patch(CTUI_WM_GIT_VIEW *v, const char *buf, size_t len) {
   ctui_wm_git_view_free(v);
   ctui_wm_buf_add(&v->text, buf, len);
   patch_scan(v, v->text.s ? v->text.s : "", len, 0);
@@ -640,8 +638,7 @@ int ctui_wm_git_hunk_patch(const CTUI_WM_GIT_VIEW *v, int line,
     return -1;
   }
   int first_hunk = head + 1;
-  while (first_hunk < from &&
-         v->lines[first_hunk].kind != CTUI_WM_GIT_L_HUNK) {
+  while (first_hunk < from && v->lines[first_hunk].kind != CTUI_WM_GIT_L_HUNK) {
     first_hunk++;
   }
   for (int pass = 0; pass < 2; pass++) {

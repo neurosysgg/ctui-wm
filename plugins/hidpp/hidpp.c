@@ -135,8 +135,8 @@ int ctui_wm_hidpp_save(const CTUI_WM_HIDPP *h) {
     const CTUI_WM_HIDPP_WANT *w = &h->wants[i];
     ctui_wm_buf_add(&s, i ? ",\n  " : "\n  ", i ? 4 : 3);
     ctui_wm_json_quote(&s, w->serial);
-    ctui_wm_buf_printf(&s, ": {\"dpi\": %d, \"rate\": %d, \"lod\": %d}",
-                       w->dpi, w->rate, w->lod);
+    ctui_wm_buf_printf(&s, ": {\"dpi\": %d, \"rate\": %d, \"lod\": %d}", w->dpi,
+                       w->rate, w->lod);
   }
   ctui_wm_buf_add(&s, "\n}\n", 3);
   char tmp[600];
@@ -562,11 +562,10 @@ next:
     d->probing = 0;
     d->ready = 1;
     if (d->f_dpi) {
-      ctui_logf(E_INF,
-                "[CTUI_WM:MOUSE] - %s (%s): %d dpi, %d Hz, %s @ tick %d\n",
-                d->name, d->serial, d->dpi, d->rate,
-                d->onboard ? "onboard profile" : "host mode",
-                ctui_tick_advance());
+      ctui_logf(
+          E_INF, "[CTUI_WM:MOUSE] - %s (%s): %d dpi, %d Hz, %s @ tick %d\n",
+          d->name, d->serial, d->dpi, d->rate,
+          d->onboard ? "onboard profile" : "host mode", ctui_tick_advance());
     }
     apply(d, ctui_wm_hidpp_want(h, d->serial), now_ms);
   }
@@ -681,8 +680,8 @@ int ctui_wm_hidpp_command(CTUI_WM_HIDPP *h, const CTUI_WM_JSON *msg,
   if ((v = ctui_wm_json_get(msg, "dpi"))) {
     w->dpi = ctui_wm_hidpp_dpi_snap(d, ctui_wm_json_int(v, d->dpi));
   } else if ((v = ctui_wm_json_get(msg, "dpi_step"))) {
-    w->dpi = ctui_wm_hidpp_dpi_step(d, d->dpi,
-                                    ctui_wm_json_int(v, 0) < 0 ? -1 : 1);
+    w->dpi =
+        ctui_wm_hidpp_dpi_step(d, d->dpi, ctui_wm_json_int(v, 0) < 0 ? -1 : 1);
   }
   if ((v = ctui_wm_json_get(msg, "rate"))) {
     int bit = rate_bit(ctui_wm_json_int(v, 0));
@@ -792,8 +791,8 @@ static void rescan(CTUI_WM_HIDPP *h, long now_ms) {
     }
     snprintf(d->path, sizeof d->path, "%s", dev);
     watch(h, fd);
-    ctui_logf(E_DBG, "[CTUI_WM:MOUSE] - %s: %s (%s), device %d\n", dev,
-              d->name, serial, index);
+    ctui_logf(E_DBG, "[CTUI_WM:MOUSE] - %s: %s (%s), device %d\n", dev, d->name,
+              serial, index);
   }
   closedir(dir);
 }
@@ -858,9 +857,9 @@ long ctui_wm_hidpp_next_ms(const CTUI_WM_HIDPP *h, long now_ms) {
   long at = h->epfd >= 0 ? h->rescan_at : -1;
   for (int i = 0; i < h->count; i++) {
     const CTUI_WM_HIDPP_DEV *d = &h->devs[i];
-    long due = d->sent_at      ? d->sent_at + CTUI_WM_HIDPP_TIMEOUT_MS
-               : d->retry_at   ? d->retry_at
-                               : -1;
+    long due = d->sent_at    ? d->sent_at + CTUI_WM_HIDPP_TIMEOUT_MS
+               : d->retry_at ? d->retry_at
+                             : -1;
     if (due >= 0 && (at < 0 || due < at)) {
       at = due;
     }

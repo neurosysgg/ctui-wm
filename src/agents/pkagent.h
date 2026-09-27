@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_PKAGENT_H
 #define CTUI_WM_PKAGENT_H
 
-#include "base/bus.h"
 #include "agents/prompt.h"
+#include "base/bus.h"
 
 #include <poll.h>
 #include <stddef.h>
@@ -78,8 +78,8 @@ typedef struct {
  * program (pkexec's command line, else the asking process's name; NULL =
  * unknown), to be answered as user (other_user: not the one logged in) */
 void ctui_wm_pkagent_plan(const char *message, const char *action,
-                          const char *program, const char *user,
-                          int other_user, CTUI_WM_PKAGENT_ASK *out);
+                          const char *program, const char *user, int other_user,
+                          CTUI_WM_PKAGENT_ASK *out);
 
 typedef struct CTUI_WM_PKAGENT_REQ CTUI_WM_PKAGENT_REQ;
 
@@ -110,8 +110,7 @@ void ctui_wm_pkagent_stop(CTUI_WM_PKAGENT *a);
 /* the helper connections to poll (at most CTUI_WM_PKAGENT_MAX), and
  * reading them; pfds from an earlier prepare may be stale (a connection
  * closed since): they're matched by fd */
-int ctui_wm_pkagent_prepare(CTUI_WM_PKAGENT *a, struct pollfd *pfds,
-                            int cap);
+int ctui_wm_pkagent_prepare(CTUI_WM_PKAGENT *a, struct pollfd *pfds, int cap);
 void ctui_wm_pkagent_dispatch(CTUI_WM_PKAGENT *a, const struct pollfd *pfds,
                               int n);
 

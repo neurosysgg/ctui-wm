@@ -6,10 +6,10 @@
 
 #include "agents/pkagent.h"
 #include "launcher/launcher.h"
+#include "memory.h"
 #include "mux.h"
 #include "raster.h"
 #include "rules.h"
-#include "memory.h"
 #include "services/brightness.h"
 #include "services/volume.h"
 #include "settings/system.h"
@@ -35,8 +35,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     char *back = ctui_wm_mux_groups_format(g, depth);
     CTUI_WM_MUX_GROUP *g2 = NULL;
     int depth2 = ctui_wm_mux_groups_parse(back, &g2);
-    FUZZ_CHECK(depth2 == depth, "groups var %s -> %s: depth %d -> %d", s,
-               back, depth, depth2);
+    FUZZ_CHECK(depth2 == depth, "groups var %s -> %s: depth %d -> %d", s, back,
+               depth, depth2);
     ctui_wm_mux_groups_free(g2, depth2);
     free(back);
     ctui_wm_mux_groups_free(g, depth);

@@ -218,8 +218,8 @@ pid_t ctui_wm_super_spawn_run(SUPER *sv, const char *name, const char *app,
       base = app + i + 1;
     }
   }
-  snprintf(app_arg, sizeof app_arg, "--app=%.*s", (int)(len - (size_t)(base - app)),
-           base);
+  snprintf(app_arg, sizeof app_arg, "--app=%.*s",
+           (int)(len - (size_t)(base - app)), base);
   a[0] = sv->self_exe;
   a[1] = "run";
   a[2] = name_arg;
@@ -416,15 +416,16 @@ void ctui_wm_super_tab_argv(SUPER *sv, const char *cwd, char *const *argv) {
  * {"cmd":"app","action":"open","path"}: path (absolute) with its default
  * app, a terminal one in a tab in its directory;
  * {"cmd":"app","action":"tab","cwd","argv":[...]}: argv in a tab in cwd */
-void ctui_wm_super_app_command(SUPER *sv, int client,
-                               const CTUI_WM_JSON *msg) {
+void ctui_wm_super_app_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   (void)client;
   const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
   if (strcmp(action, "open") == 0) {
     const char *path = ctui_wm_json_str(ctui_wm_json_get(msg, "path"), "");
     if (path[0] != '/') {
-      ctui_logf(E_WRN, "[CTUI_WM:APP] - open wants an absolute path, not "
-                       "\"%s\"\n", path);
+      ctui_logf(E_WRN,
+                "[CTUI_WM:APP] - open wants an absolute path, not "
+                "\"%s\"\n",
+                path);
       return;
     }
     CTUI_WM_APPS apps = {0};
@@ -514,8 +515,15 @@ void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b) {
 
 /* --- the tasks row's app menu --- */
 
-enum { TASK_NEW = 1, TASK_MINIMIZE, TASK_CLOSE, TASK_PIN, TASK_UNPIN,
-       TASK_ACTION = 100, TASK_OWN = 200 };
+enum {
+  TASK_NEW = 1,
+  TASK_MINIMIZE,
+  TASK_CLOSE,
+  TASK_PIN,
+  TASK_UNPIN,
+  TASK_ACTION = 100,
+  TASK_OWN = 200
+};
 
 /* two desktop ids name the same app, with or without ".desktop" */
 static int same_app(const char *a, const char *b) {
@@ -653,9 +661,9 @@ static void task_menu_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
   if (app && id >= TASK_OWN) {
     /* one of the config's: a command line, like the launcher's */
     const CTUI_WM_JSON *list = own_actions(sv, app->id);
-    const CTUI_WM_JSON *a =
-        list && id - TASK_OWN < list->count ? &list->items[id - TASK_OWN]
-                                            : NULL;
+    const CTUI_WM_JSON *a = list && id - TASK_OWN < list->count
+                                ? &list->items[id - TASK_OWN]
+                                : NULL;
     const char *line = ctui_wm_json_str(ctui_wm_json_get(a, "exec"), "");
     if (*line) {
       const char *sh = getenv("SHELL");
@@ -715,8 +723,9 @@ void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
   snprintf(sv->task_menu.window, sizeof sv->task_menu.window, "%s",
            win ? win->id : "");
   sv->task_menu.minimized = win && win->minimized;
-  const char *title = app ? app->name : win->cls && *win->cls ? win->cls
-                                                               : win->caption;
+  const char *title = app                     ? app->name
+                      : win->cls && *win->cls ? win->cls
+                                              : win->caption;
   sv->menu.clicked = task_menu_clicked;
   CTUI_WM_MENU_NODE *root = ctui_wm_menu_open_local(&sv->menu, key, title);
   if (app) {
@@ -726,8 +735,9 @@ void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
     }
     const CTUI_WM_JSON *own = own_actions(sv, app->id);
     for (int i = 0; own && i < own->count && i < TASK_OWN; i++) {
-      task_item(root, TASK_OWN + i,
-                ctui_wm_json_str(ctui_wm_json_get(&own->items[i], "name"), "?"));
+      task_item(
+          root, TASK_OWN + i,
+          ctui_wm_json_str(ctui_wm_json_get(&own->items[i], "name"), "?"));
     }
     if (sv->launcher_on) {
       ctui_wm_menu_node_add(root, TASK_ACTION - 2)->separator = 1;

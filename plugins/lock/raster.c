@@ -18,10 +18,10 @@
 
 /* --- the palette --- */
 
-static const uint32_t KITTY_16[16] = {
-    0x000000, 0xcc0403, 0x19cb00, 0xcecb00, 0x0d73cc, 0xcb1ed1,
-    0x0dcdcd, 0xdddddd, 0x767676, 0xf2201f, 0x23fd00, 0xfffd00,
-    0x1a8fff, 0xfd28ff, 0x14ffff, 0xffffff};
+static const uint32_t KITTY_16[16] = {0x000000, 0xcc0403, 0x19cb00, 0xcecb00,
+                                      0x0d73cc, 0xcb1ed1, 0x0dcdcd, 0xdddddd,
+                                      0x767676, 0xf2201f, 0x23fd00, 0xfffd00,
+                                      0x1a8fff, 0xfd28ff, 0x14ffff, 0xffffff};
 
 void ctui_wm_palette_default(CTUI_WM_PALETTE *p) {
   static const int STEPS[6] = {0, 95, 135, 175, 215, 255};
@@ -30,8 +30,7 @@ void ctui_wm_palette_default(CTUI_WM_PALETTE *p) {
   memcpy(p->color, KITTY_16, sizeof KITTY_16);
   for (int i = 0; i < 216; i++) {
     p->color[16 + i] = (uint32_t)STEPS[i / 36] << 16 |
-                       (uint32_t)STEPS[i / 6 % 6] << 8 |
-                       (uint32_t)STEPS[i % 6];
+                       (uint32_t)STEPS[i / 6 % 6] << 8 | (uint32_t)STEPS[i % 6];
   }
   for (int i = 0; i < 24; i++) {
     uint32_t v = (uint32_t)(8 + 10 * i);
@@ -54,8 +53,7 @@ int ctui_wm_palette_parse(CTUI_WM_PALETTE *p, const char *text) {
         p->fg = rgb, n++;
       } else if (strcmp(name, "background") == 0) {
         p->bg = rgb, n++;
-      } else if (sscanf(name, "color%d", &idx) == 1 && idx >= 0 &&
-                 idx < 256) {
+      } else if (sscanf(name, "color%d", &idx) == 1 && idx >= 0 && idx < 256) {
         p->color[idx] = rgb, n++;
       }
     }
@@ -82,8 +80,8 @@ int ctui_wm_palette_from_kitty(CTUI_WM_PALETTE *p) {
     if (ctui_wm_kitty_call(&k, "get-colors", NULL, &data) == 0 && data &&
         data->type == CTUI_WM_JSON_STRING &&
         ctui_wm_palette_parse(p, data->string) > 0) {
-      ctui_logf(E_INF, "[CTUI_WM:RASTER] - colours from %s @ tick %d\n",
-                k.path, ctui_tick_advance());
+      ctui_logf(E_INF, "[CTUI_WM:RASTER] - colours from %s @ tick %d\n", k.path,
+                ctui_tick_advance());
       rc = 0;
     }
     ctui_wm_json_free(data);
@@ -330,8 +328,7 @@ CTUI_WM_RASTER *ctui_wm_raster_open(const char *family, double px) {
   if (r->cell_w < 1) {
     r->cell_w = 1;
   }
-  ctui_logf(E_INF,
-            "[CTUI_WM:RASTER] - %s at %d px: cells %dx%d @ tick %d\n",
+  ctui_logf(E_INF, "[CTUI_WM:RASTER] - %s at %d px: cells %dx%d @ tick %d\n",
             name ? (const char *)name : "?", r->px, r->cell_w, r->cell_h,
             ctui_tick_advance());
   FcPatternDestroy(best);
@@ -458,9 +455,8 @@ static void draw_cell(CTUI_WM_RASTER *r, const TARGET *t, const CTUI_CELL *c,
     return;
   }
   /* a wide glyph narrower than its two cells (an icon) sits centred */
-  int gx = x + g->left + (w > r->cell_w && g->advance < w
-                              ? (w - g->advance) / 2
-                              : 0);
+  int gx = x + g->left +
+           (w > r->cell_w && g->advance < w ? (w - g->advance) / 2 : 0);
   int gy = y + r->baseline - g->top;
   for (int j = 0; j < g->h; j++) {
     int py = gy + j;
@@ -504,8 +500,7 @@ void ctui_wm_raster_draw(CTUI_WM_RASTER *r, const CTUI_SCREEN *s,
     }
   }
   if (shown) {
-    memcpy(shown, s->cells,
-           (size_t)s->rows * (size_t)s->cols * sizeof *shown);
+    memcpy(shown, s->cells, (size_t)s->rows * (size_t)s->cols * sizeof *shown);
   }
   ctui_logf(E_DBG, "[CTUI_WM:RASTER] - %d cells drawn @ tick %d\n", drawn,
             ctui_tick_advance());

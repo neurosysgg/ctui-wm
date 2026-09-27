@@ -28,8 +28,7 @@ static const char *app_of(const CTUI_WM_JSON *node) {
   const char *app = ctui_wm_json_str(ctui_wm_json_get(node, "app_id"), NULL);
   if (!app) {
     app = ctui_wm_json_str(
-        ctui_wm_json_get(ctui_wm_json_get(node, "window_properties"),
-                         "class"),
+        ctui_wm_json_get(ctui_wm_json_get(node, "window_properties"), "class"),
         NULL);
   }
   return app;
@@ -50,8 +49,7 @@ static void find_in(const CTUI_WM_JSON *node, const char *app_id,
   static const char *const kids[] = {"nodes", "floating_nodes"};
   for (int k = 0; k < 2; k++) {
     const CTUI_WM_JSON *list = ctui_wm_json_get(node, kids[k]);
-    for (int i = 0; list && list->type == CTUI_WM_JSON_ARRAY &&
-                    i < list->count;
+    for (int i = 0; list && list->type == CTUI_WM_JSON_ARRAY && i < list->count;
          i++) {
       find_in(&list->items[i], app_id, title, best, best_titled);
     }
@@ -66,10 +64,10 @@ long ctui_wm_sway_find(const CTUI_WM_JSON *tree, const char *app_id,
   return best;
 }
 
-int ctui_wm_sway_output_origin(const CTUI_WM_JSON *outputs,
-                               const char *output, int *x, int *y) {
-  for (int i = 0; outputs && outputs->type == CTUI_WM_JSON_ARRAY &&
-                  i < outputs->count;
+int ctui_wm_sway_output_origin(const CTUI_WM_JSON *outputs, const char *output,
+                               int *x, int *y) {
+  for (int i = 0;
+       outputs && outputs->type == CTUI_WM_JSON_ARRAY && i < outputs->count;
        i++) {
     const CTUI_WM_JSON *o = &outputs->items[i];
     if (strcmp(ctui_wm_json_str(ctui_wm_json_get(o, "name"), ""), output) ==
@@ -172,9 +170,8 @@ static int ipc_connect(const char *sock) {
   return fd;
 }
 
-int ctui_wm_sway_place(const char *sock, const char *app_id,
-                       const char *title, const char *output, int x, int y,
-                       int w, int h) {
+int ctui_wm_sway_place(const char *sock, const char *app_id, const char *title,
+                       const char *output, int x, int y, int w, int h) {
   int fd = ipc_connect(sock);
   if (fd < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:SWAY] - can't reach %s: %s\n", sock,
@@ -191,21 +188,19 @@ int ctui_wm_sway_place(const char *sock, const char *app_id,
   } else if (ctui_wm_sway_output_origin(outputs, output, &ox, &oy) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:SWAY] - no output %s\n", output);
   } else if (con < 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:SWAY] - no window of %s in the tree\n",
-              app_id);
+    ctui_logf(E_WRN, "[CTUI_WM:SWAY] - no window of %s in the tree\n", app_id);
   } else {
     CTUI_WM_BUF cmd = {0};
     ctui_wm_sway_place_cmd(&cmd, con, ox + x, oy + y, w, h);
     CTUI_WM_JSON *reply = ipc(fd, IPC_RUN_COMMAND, cmd.s);
     rc = reply ? 0 : -1;
-    for (int i = 0; reply && reply->type == CTUI_WM_JSON_ARRAY &&
-                    i < reply->count;
-         i++) {
+    for (int i = 0;
+         reply && reply->type == CTUI_WM_JSON_ARRAY && i < reply->count; i++) {
       if (!ctui_wm_json_bool(ctui_wm_json_get(&reply->items[i], "success"),
                              0)) {
-        ctui_logf(E_WRN, "[CTUI_WM:SWAY] - \"%s\" failed: %s\n", cmd.s,
-                  ctui_wm_json_str(
-                      ctui_wm_json_get(&reply->items[i], "error"), "?"));
+        ctui_logf(
+            E_WRN, "[CTUI_WM:SWAY] - \"%s\" failed: %s\n", cmd.s,
+            ctui_wm_json_str(ctui_wm_json_get(&reply->items[i], "error"), "?"));
         rc = -1;
       }
     }

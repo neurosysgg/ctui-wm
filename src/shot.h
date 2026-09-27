@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_SHOT_H
 #define CTUI_WM_SHOT_H
 
-#include "compositor/outputs.h"
 #include "base/config.h"
+#include "compositor/outputs.h"
 
 #include <stddef.h>
 #include <time.h>
@@ -22,9 +22,9 @@
  * owns the clipboard). */
 
 typedef struct {
-  char dir[4096];   /* where shots are saved, ~ expanded */
-  char name[256];   /* strftime() pattern for a file name */
-  int autosave;     /* save every shot as it's taken */
+  char dir[4096];     /* where shots are saved, ~ expanded */
+  char name[256];     /* strftime() pattern for a file name */
+  int autosave;       /* save every shot as it's taken */
   char select[1024];  /* sh -c; prints "X,Y WxH" */
   char capture[1024]; /* sh -c; $GEOMETRY ("X,Y WxH"), $FILE */
 } CTUI_WM_SHOT_CFG;
@@ -37,8 +37,8 @@ int ctui_wm_shot_geometry(const char *text, int *x, int *y, int *w, int *h);
 
 /* the output holding the area's top-left corner, and the area on it
  * (output-relative, cropped to it); its index, or -1 if none has it */
-int ctui_wm_shot_locate(const CTUI_WM_OUTPUT *outs, int n, int x, int y,
-                        int w, int h, int *lx, int *ly, int *lw, int *lh);
+int ctui_wm_shot_locate(const CTUI_WM_OUTPUT *outs, int n, int x, int y, int w,
+                        int h, int *lx, int *ly, int *lw, int *lh);
 
 /* where the next shot saves: dir/strftime(name) */
 void ctui_wm_shot_path(const CTUI_WM_SHOT_CFG *c, time_t when, char *out,

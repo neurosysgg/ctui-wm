@@ -27,9 +27,9 @@ typedef struct {
   long position_ms; /* monotonic ms position_us was true at */
   double rate;
   int can_next, can_prev, can_play, can_pause, can_raise;
-  int loaded;       /* the player interface's GetAll has arrived */
-  long playing_ms;  /* monotonic ms it last started playing (0 = never) */
-  long seen_ms;     /* ... it was added: the tie-break for never-played */
+  int loaded;      /* the player interface's GetAll has arrived */
+  long playing_ms; /* monotonic ms it last started playing (0 = never) */
+  long seen_ms;    /* ... it was added: the tie-break for never-played */
 } CTUI_WM_PLAYER;
 
 #define CTUI_WM_MEDIA_SLOTS 4
@@ -75,8 +75,7 @@ const CTUI_WM_PLAYER *ctui_wm_media_current(const CTUI_WM_MEDIA *m);
  * "length","position","rate","can_next","can_prev","can_play",
  * "can_pause","can_raise"},...]}; length/position in microseconds,
  * position as of now_ms */
-void ctui_wm_media_json(const CTUI_WM_MEDIA *m, long now_ms,
-                        CTUI_WM_BUF *out);
+void ctui_wm_media_json(const CTUI_WM_MEDIA *m, long now_ms, CTUI_WM_BUF *out);
 
 /* follows the players on bus. 0 on success. */
 int ctui_wm_media_bus(CTUI_WM_MEDIA *m, sd_bus *bus);

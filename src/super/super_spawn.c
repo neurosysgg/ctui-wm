@@ -118,7 +118,8 @@ void ctui_wm_super_host_spawn(SUPER *sv, HOST *h) {
   h->ready = 0;
   h->started_ms = ctui_wm_super_now_ms();
   h->respawn_at_ms = 0;
-  ctui_logf(E_INF, "[CTUI_WM:SUPER] - spawned the shared kitty at %s as pid %d\n",
+  ctui_logf(E_INF,
+            "[CTUI_WM:SUPER] - spawned the shared kitty at %s as pid %d\n",
             h->sock, (int)pid);
 }
 
@@ -191,13 +192,13 @@ static void shared_spawn(SUPER *sv, CHILD *c, const char *logdir) {
   CTUI_WM_KITTY k = {0};
   /* fits: host_ready() checked its length */
   snprintf(k.path, sizeof k.path, "%s", ctui_wm_super_child_socket(sv, c));
-  CTUI_WM_LAUNCH spec = {
-      .type = "os-panel",
-      .cwd = logdir,
-      .var = var,
-      .args = (const char *const *)cmd.argv,
-      .os_panel = (const char *const *)set.argv,
-      .os_window_class = ctui_wm_zone_namespace(c->screen, c->cfg)};
+  CTUI_WM_LAUNCH spec = {.type = "os-panel",
+                         .cwd = logdir,
+                         .var = var,
+                         .args = (const char *const *)cmd.argv,
+                         .os_panel = (const char *const *)set.argv,
+                         .os_window_class =
+                             ctui_wm_zone_namespace(c->screen, c->cfg)};
   int id = ctui_wm_kitty_launch(&k, &spec);
   pid_t pid = id > 0 ? window_pid(&k, id) : -1;
   int fd = pid > 0 ? (int)syscall(SYS_pidfd_open, pid, 0) : -1;
@@ -341,19 +342,18 @@ int ctui_wm_super_exited(int pidfd) {
   return poll(&p, 1, 0) > 0;
 }
 
-int ctui_wm_super_zones_prepare(const SUPER *sv, struct pollfd *pfds,
-                                int max) {
+int ctui_wm_super_zones_prepare(const SUPER *sv, struct pollfd *pfds, int max) {
   int n = 0;
   for (int i = 0; i < sv->child_count && n < max; i++) {
     if (sv->children[i].pidfd >= 0) {
-      pfds[n++] = (struct pollfd){.fd = sv->children[i].pidfd, .events = POLLIN};
+      pfds[n++] =
+          (struct pollfd){.fd = sv->children[i].pidfd, .events = POLLIN};
     }
   }
   return n;
 }
 
-void ctui_wm_super_zones_dispatch(SUPER *sv, const struct pollfd *pfds,
-                                  int n) {
+void ctui_wm_super_zones_dispatch(SUPER *sv, const struct pollfd *pfds, int n) {
   for (int p = 0; p < n; p++) {
     if (!pfds[p].revents) {
       continue;
@@ -372,8 +372,9 @@ void ctui_wm_super_zones_dispatch(SUPER *sv, const struct pollfd *pfds,
 long ctui_wm_super_zones_next_ms(const SUPER *sv, long now) {
   long next = -1;
   for (int i = 0; i < sv->child_count + sv->host_count; i++) {
-    long at = i < sv->child_count ? sv->children[i].respawn_at_ms
-                                  : sv->hosts[i - sv->child_count].respawn_at_ms;
+    long at = i < sv->child_count
+                  ? sv->children[i].respawn_at_ms
+                  : sv->hosts[i - sv->child_count].respawn_at_ms;
     if (at) {
       long in = at > now ? at - now : 0;
       next = next < 0 || in < next ? in : next;
@@ -430,9 +431,8 @@ void ctui_wm_super_stop_running(CHILD *children, int n, HOST *hosts, int nh) {
   int count = 0;
   for (int i = 0; i < n; i++) {
     if (children[i].pid > 0) {
-      procs[count++] = (PROC){&children[i].pid,
-                              children[i].pidfd >= 0 ? &children[i].pidfd
-                                                     : NULL};
+      procs[count++] = (PROC){
+          &children[i].pid, children[i].pidfd >= 0 ? &children[i].pidfd : NULL};
     }
   }
   for (int i = 0; i < nh; i++) {
@@ -450,8 +450,9 @@ void ctui_wm_super_stop_running(CHILD *children, int n, HOST *hosts, int nh) {
     int alive = 0;
     for (int i = 0; i < count; i++) {
       PROC *p = &procs[i];
-      if (*p->pid > 0 && (p->pidfd ? ctui_wm_super_exited(*p->pidfd)
-                                   : waitpid(*p->pid, NULL, WNOHANG) == *p->pid)) {
+      if (*p->pid > 0 &&
+          (p->pidfd ? ctui_wm_super_exited(*p->pidfd)
+                    : waitpid(*p->pid, NULL, WNOHANG) == *p->pid)) {
         *p->pid = 0;
       }
       alive += *p->pid > 0;

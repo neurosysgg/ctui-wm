@@ -30,10 +30,10 @@ typedef struct {
 #define CTUI_WM_TRAYBAR_MAX_HITS 64
 
 typedef struct {
-  int max_width;    /* per label */
+  int max_width; /* per label */
   int show_passive;
   int align_right;
-  int icons; /* show icons where there are some (default 1) */
+  int icons;                  /* show icons where there are some (default 1) */
   const CTUI_WM_JSON *labels; /* {"<Id>": "label"}, or NULL */
   unsigned char fg, bg, attention_fg;
   /* "<screen>/<zone>" we run in, and our cell grid (TIOCGWINSZ): sent with

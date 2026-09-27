@@ -19,7 +19,6 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <unistd.h>
-#include <unistd.h>
 
 static char g_root[] = "/tmp/ctui-wm-files-XXXXXX";
 
@@ -122,7 +121,8 @@ int main(void) {
   ctui_wm_files_view(&d);
   CTUI_TEST_ASSERT(!strcmp(names(&d), "Dir|ln|b.txt|a10|run.sh|gone|a2"),
                    "by size, largest first (directories still first, ties "
-                   "by name): %s", names(&d));
+                   "by name): %s",
+                   names(&d));
   d.sort = CTUI_WM_FILES_BY_NAME;
   ctui_wm_files_view(&d);
   CTUI_TEST_ASSERT(!strcmp(names(&d), "ln|Dir|run.sh|gone|b.txt|a10|a2"),
@@ -139,12 +139,11 @@ int main(void) {
   snprintf(path, sizeof path, "%s/run.sh", g_root);
   unlink(path);
   ctui_wm_files_load(&again, g_root);
-  CTUI_TEST_ASSERT(ctui_wm_files_marks_carry(&again, &d) == 1 &&
-                       ctui_wm_files_marked(&again) == 1 &&
-                       ctui_wm_files_at(&again,
-                                        ctui_wm_files_find(&again, "a2"))
-                           ->marked,
-                   "marks carried over a reload, by name (a gone one: not)");
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_marks_carry(&again, &d) == 1 &&
+          ctui_wm_files_marked(&again) == 1 &&
+          ctui_wm_files_at(&again, ctui_wm_files_find(&again, "a2"))->marked,
+      "marks carried over a reload, by name (a gone one: not)");
   ctui_wm_files_free(&again);
   put("run.sh", "#!/bin/sh\n", 10);
   chmod(path, 0755);
@@ -156,9 +155,8 @@ int main(void) {
 
   CTUI_WM_FILES_DIR missing = {.hidden = 1};
   snprintf(path, sizeof path, "%s/none", g_root);
-  CTUI_TEST_ASSERT(ctui_wm_files_load(&missing, path) == -1 &&
-                       missing.error && missing.hidden &&
-                       missing.shown_count == 0,
+  CTUI_TEST_ASSERT(ctui_wm_files_load(&missing, path) == -1 && missing.error &&
+                       missing.hidden && missing.shown_count == 0,
                    "a missing directory: an error, settings kept");
 
   /* --- sizes, times, names --- */
@@ -171,8 +169,12 @@ int main(void) {
   CTUI_TEST_ASSERT(!strcmp(s, "1.5 G"), "size %s", s);
   ctui_wm_files_size(52428800LL, s, sizeof s);
   CTUI_TEST_ASSERT(!strcmp(s, "50 M"), "size %s", s);
-  struct tm tm = {.tm_year = 126, .tm_mon = 8, .tm_mday = 26, .tm_hour = 18,
-                  .tm_min = 40, .tm_isdst = -1};
+  struct tm tm = {.tm_year = 126,
+                  .tm_mon = 8,
+                  .tm_mday = 26,
+                  .tm_hour = 18,
+                  .tm_min = 40,
+                  .tm_isdst = -1};
   time_t t = mktime(&tm);
   ctui_wm_files_time(t, t + 60, s, sizeof s);
   CTUI_TEST_ASSERT(!strcmp(s, "18:40"), "today: %s", s);
@@ -206,8 +208,8 @@ int main(void) {
   CTUI_WM_FILE blob = {.name = "blob.bin", .size = 5, .mode = S_IFREG | 0644};
   snprintf(path, sizeof path, "%s/blob.bin", g_root);
   ctui_wm_files_preview(&p, path, &blob, now);
-  CTUI_TEST_ASSERT(!p.body && strstr(p.info, "5 B"),
-                   "a binary: no body (%s)", p.type);
+  CTUI_TEST_ASSERT(!p.body && strstr(p.info, "5 B"), "a binary: no body (%s)",
+                   p.type);
   ctui_wm_files_preview_free(&p);
   CTUI_WM_FILE *dir = ctui_wm_files_at(&d, ctui_wm_files_find(&d, "Dir"));
   snprintf(path, sizeof path, "%s/Dir", g_root);
@@ -231,8 +233,8 @@ int main(void) {
   text[CTUI_WM_FILES_PREVIEW_MAX - 3] = 'Y'; /* inside the cut line */
   put("big.txt", text, big);
   free(text);
-  CTUI_WM_FILE bigf = {.name = "big.txt", .size = (long long)big,
-                       .mode = S_IFREG | 0644};
+  CTUI_WM_FILE bigf = {
+      .name = "big.txt", .size = (long long)big, .mode = S_IFREG | 0644};
   snprintf(path, sizeof path, "%s/big.txt", g_root);
   ctui_wm_files_preview(&p, path, &bigf, now);
   CTUI_TEST_ASSERT(p.body && p.len < CTUI_WM_FILES_PREVIEW_MAX &&
@@ -274,13 +276,12 @@ int main(void) {
   CTUI_WM_FILES_PLACES pl;
   ctui_wm_files_places_load(&pl, home, config, mounts, NULL);
   CTUI_TEST_ASSERT(pl.count == 10, "places: %d", pl.count);
-  CTUI_TEST_ASSERT(!strcmp(pl.items[0].label, "Places") &&
-                       !pl.items[0].path[0] &&
-                       !strcmp(pl.items[1].path, home) &&
-                       !strcmp(pl.items[2].label, "Music") &&
-                       !strcmp(pl.items[3].path, "/"),
-                   "home, the user dirs that exist (not $HOME itself, not "
-                   "templates), the root");
+  CTUI_TEST_ASSERT(
+      !strcmp(pl.items[0].label, "Places") && !pl.items[0].path[0] &&
+          !strcmp(pl.items[1].path, home) &&
+          !strcmp(pl.items[2].label, "Music") && !strcmp(pl.items[3].path, "/"),
+      "home, the user dirs that exist (not $HOME itself, not "
+      "templates), the root");
   CTUI_TEST_ASSERT(!strcmp(pl.items[4].label, "Bookmarks") &&
                        !strcmp(pl.items[5].path, "/srv/obs recs") &&
                        !strcmp(pl.items[5].label, "obs recs") &&
@@ -312,7 +313,8 @@ int main(void) {
   ctui_wm_files_places_load(&pl, home, config, mounts, "/t/Trash/files");
   char want[800];
   snprintf(want, sizeof want, "%s/.Trash-%u/files", drive, uid);
-  CTUI_TEST_ASSERT(pl.count == 12 && !strcmp(pl.items[5].label, "Trash on drive") &&
+  CTUI_TEST_ASSERT(pl.count == 12 &&
+                       !strcmp(pl.items[5].label, "Trash on drive") &&
                        !strcmp(pl.items[5].path, want) &&
                        !strcmp(pl.items[6].label, "Bookmarks"),
                    "a drive's trash with something in it follows the home "
@@ -322,7 +324,10 @@ int main(void) {
   /* an archive's folders, from its listing */
   CTUI_WM_ARCHIVE_ENTRY ents[] = {
       {.path = "docs", .is_dir = 1},
-      {.path = "docs/readme.txt", .size = 14, .mtime = 1700000000, .mode = 0644},
+      {.path = "docs/readme.txt",
+       .size = 14,
+       .mtime = 1700000000,
+       .mode = 0644},
       {.path = "src/deep/main.c", .size = 10, .mode = 0755},
       {.path = "top.txt", .size = 3, .mode = 0644},
   };
@@ -339,33 +344,30 @@ int main(void) {
                    "file; folders first");
   ctui_wm_files_free(&ad);
   ad = (CTUI_WM_FILES_DIR){0};
-  CTUI_TEST_ASSERT(ctui_wm_files_arc_dir(&ad, "/d/a.zip", ents, 4, "src") == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_files_arc_dir(&ad, "/d/a.zip", ents, 4, "src") ==
+                           0 &&
                        !strcmp(ad.path, "/d/a.zip/src") && ad.all_count == 1 &&
                        !strcmp(ad.all[0].name, "deep") && ad.all[0].is_dir,
                    "an implied folder opens too");
   ctui_wm_files_free(&ad);
   ad = (CTUI_WM_FILES_DIR){0};
-  CTUI_TEST_ASSERT(ctui_wm_files_arc_dir(&ad, "/d/a.zip", ents, 4,
-                                         "src/deep") == 0 &&
-                       ad.all_count == 1 && ad.all[0].exec &&
-                       !ad.all[0].is_dir,
-                   "a file inside, executable by its mode");
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_arc_dir(&ad, "/d/a.zip", ents, 4, "src/deep") == 0 &&
+          ad.all_count == 1 && ad.all[0].exec && !ad.all[0].is_dir,
+      "a file inside, executable by its mode");
   ctui_wm_files_free(&ad);
   ad = (CTUI_WM_FILES_DIR){0};
-  CTUI_TEST_ASSERT(ctui_wm_files_arc_dir(&ad, "/d/a.zip", ents, 4,
-                                         "top.txt") == -1 &&
-                       ctui_wm_files_arc_dir(&ad, "/d/a.zip", ents, 4, "nope") ==
-                           -1,
-                   "a file or nothing isn't a folder");
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_arc_dir(&ad, "/d/a.zip", ents, 4, "top.txt") == -1 &&
+          ctui_wm_files_arc_dir(&ad, "/d/a.zip", ents, 4, "nope") == -1,
+      "a file or nothing isn't a folder");
   ctui_wm_files_free(&ad);
-  CTUI_TEST_ASSERT(ctui_wm_files_arc_name("x.ZIP") &&
-                       ctui_wm_files_arc_name("a.tar.gz") &&
-                       ctui_wm_files_arc_name("b.tgz") &&
-                       ctui_wm_files_arc_name("c.7z") &&
-                       !ctui_wm_files_arc_name("notes.gz") &&
-                       !ctui_wm_files_arc_name("zip") &&
-                       !ctui_wm_files_arc_name("a.txt"),
-                   "archives by name, a plain .gz isn't one");
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_arc_name("x.ZIP") && ctui_wm_files_arc_name("a.tar.gz") &&
+          ctui_wm_files_arc_name("b.tgz") && ctui_wm_files_arc_name("c.7z") &&
+          !ctui_wm_files_arc_name("notes.gz") &&
+          !ctui_wm_files_arc_name("zip") && !ctui_wm_files_arc_name("a.txt"),
+      "archives by name, a plain .gz isn't one");
 
   /* "Go to": the box's text as zsh's line and back, and resolved */
   char gl[512], gt[512], gp[PATH_MAX];
@@ -379,15 +381,15 @@ int main(void) {
   ctui_wm_files_goto_text("cd ~/My\\ Docs/", gt, sizeof gt);
   CTUI_TEST_ASSERT(!strcmp(gt, "~/My Docs/"), "a completion back as text (%s)",
                    gt);
-  CTUI_TEST_ASSERT(ctui_wm_files_goto_resolve("~/a/../b/", "/x", "/home/me", gp,
-                                              sizeof gp) == 0 &&
-                       !strcmp(gp, "/home/me/b") &&
-                       ctui_wm_files_goto_resolve("c", "/x/y", "/home/me", gp,
-                                                  sizeof gp) == 0 &&
-                       !strcmp(gp, "/x/y/c") &&
-                       ctui_wm_files_goto_resolve("  ", "/x", "/h", gp,
-                                                  sizeof gp) == -1,
-                   "resolved: ~ and .., relative to the folder; empty: no");
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_goto_resolve("~/a/../b/", "/x", "/home/me", gp,
+                                 sizeof gp) == 0 &&
+          !strcmp(gp, "/home/me/b") &&
+          ctui_wm_files_goto_resolve("c", "/x/y", "/home/me", gp, sizeof gp) ==
+              0 &&
+          !strcmp(gp, "/x/y/c") &&
+          ctui_wm_files_goto_resolve("  ", "/x", "/h", gp, sizeof gp) == -1,
+      "resolved: ~ and .., relative to the folder; empty: no");
 
   /* which folders are a trash's files/ */
   char tr[PATH_MAX];
@@ -406,15 +408,15 @@ int main(void) {
                                                 1000, tr, sizeof tr) &&
                        !strcmp(tr, "/.Trash-1000"),
                    "drives' trashes, both kinds, the root's too");
-  CTUI_TEST_ASSERT(!ctui_wm_files_view_trash("/mnt/d/.Trash-1001/files",
-                                             "/h/T", 1000, tr, sizeof tr) &&
-                       !ctui_wm_files_view_trash("/mnt/d/x/1000/files", "/h/T",
-                                                 1000, tr, sizeof tr) &&
-                       !ctui_wm_files_view_trash("/mnt/d/.Trash-1000/info",
-                                                 "/h/T", 1000, tr, sizeof tr) &&
-                       !ctui_wm_files_view_trash("/files", "", 1000, tr,
-                                                 sizeof tr),
-                   "someone else's, a plain folder, info/: no trash view");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_files_view_trash("/mnt/d/.Trash-1001/files", "/h/T", 1000, tr,
+                                sizeof tr) &&
+          !ctui_wm_files_view_trash("/mnt/d/x/1000/files", "/h/T", 1000, tr,
+                                    sizeof tr) &&
+          !ctui_wm_files_view_trash("/mnt/d/.Trash-1000/info", "/h/T", 1000, tr,
+                                    sizeof tr) &&
+          !ctui_wm_files_view_trash("/files", "", 1000, tr, sizeof tr),
+      "someone else's, a plain folder, info/: no trash view");
 
   ctui_wm_files_free(&d);
   char rm[600];

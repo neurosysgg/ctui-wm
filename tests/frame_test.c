@@ -52,8 +52,7 @@ static unsigned char bg_at(CTUI_SCREEN *s, int row, int col) {
 static void test_inset(void) {
   unsigned char rgb[3] = {0x55, 0x55, 0x55};
   CTUI_WIDGET content = ctui_widget_make(0, 0, 0, 0, NULL, xs_render, NULL);
-  CTUI_WIDGET *frame =
-      ctui_wm_frame_wrap(&content, rgb, 0, CTUI_COLOR_BLUE);
+  CTUI_WIDGET *frame = ctui_wm_frame_wrap(&content, rgb, 0, CTUI_COLOR_BLUE);
   CTUI_SCREEN *s = render(frame, 5, 10);
   CTUI_TEST_ASSERT(content.x == 2 && content.y == 1 && content.w == 6 &&
                        content.h == 3,
@@ -77,8 +76,7 @@ static void test_inset(void) {
 static void test_too_small(void) {
   unsigned char rgb[3] = {0, 0, 0};
   CTUI_WIDGET content = ctui_widget_make(0, 0, 0, 0, NULL, xs_render, NULL);
-  CTUI_WIDGET *frame =
-      ctui_wm_frame_wrap(&content, rgb, 1, CTUI_COLOR_DEFAULT);
+  CTUI_WIDGET *frame = ctui_wm_frame_wrap(&content, rgb, 1, CTUI_COLOR_DEFAULT);
   CTUI_SCREEN *s = render(frame, 2, 4);
   CTUI_TEST_ASSERT(content.x == 0 && content.y == 0 && content.w == 4 &&
                        content.h == 2 && ctui_test_row_contains(s, 0, "xxxx"),
@@ -103,9 +101,10 @@ static CTUI_WM_CONFIG *load(const char *json, char *err, size_t cap) {
 
 static void test_config(void) {
   char err[256] = "";
-  const char *screens = "\"screens\": {\"DP-1\": {\"zones\": {\"a\": "
-                        "{\"rect\": {\"x\": 0, \"y\": 0, \"w\": \"100%\", \"h\": \"30px\"}, \"content\": "
-                        "{\"widget\": \"clock\"}}}}}";
+  const char *screens =
+      "\"screens\": {\"DP-1\": {\"zones\": {\"a\": "
+      "{\"rect\": {\"x\": 0, \"y\": 0, \"w\": \"100%\", \"h\": \"30px\"}, \"content\": "
+      "{\"widget\": \"clock\"}}}}}";
   char json[512];
   snprintf(json, sizeof json, "{%s}", screens);
   CTUI_WM_CONFIG *cfg = load(json, err, sizeof err);
@@ -125,8 +124,7 @@ static void test_config(void) {
                    "\"color\" and \"rounded\" are read");
   ctui_wm_config_free(cfg);
 
-  snprintf(json, sizeof json, "{\"popups\": {\"border\": false}, %s}",
-           screens);
+  snprintf(json, sizeof json, "{\"popups\": {\"border\": false}, %s}", screens);
   cfg = load(json, err, sizeof err);
   CTUI_TEST_ASSERT(cfg && !cfg->popups.border && cfg->popups.rows == 0 &&
                        cfg->popups.cols == 0,

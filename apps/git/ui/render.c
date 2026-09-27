@@ -14,8 +14,8 @@
 
 static const char *const g_page_names[PAGES] = {"Repos", "Log", "Status",
                                                 "Branches"};
-static const char *const g_sec_names[SECS] = {"Conflicts", "Staged",
-                                              "Unstaged", "Untracked"};
+static const char *const g_sec_names[SECS] = {"Conflicts", "Staged", "Unstaged",
+                                              "Untracked"};
 static const char *const g_kind_names[CTUI_WM_GIT_R_KINDS] = {
     "Branches", "Remote branches", "Tags", "Stashes"};
 
@@ -52,7 +52,7 @@ void ctui_wm_git_status_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 /* --- rendering --- */
 
 static const unsigned char g_lane_fg[CTUI_WM_GIT_COLORS + 1] = {
-    CTUI_COLOR_DEFAULT, CTUI_COLOR_BLUE, CTUI_COLOR_GREEN,  CTUI_COLOR_YELLOW,
+    CTUI_COLOR_DEFAULT, CTUI_COLOR_BLUE, CTUI_COLOR_GREEN, CTUI_COLOR_YELLOW,
     CTUI_COLOR_MAGENTA, CTUI_COLOR_CYAN, CTUI_COLOR_RED,
 };
 
@@ -144,8 +144,8 @@ void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       n[g_refs[i].kind]++;
     }
     snprintf(right, sizeof right, "%s%d branch%s, %d tag%s, %d stash%s",
-             g_op_running ? "working… " : "", n[0], n[0] == 1 ? "" : "es",
-             n[2], n[2] == 1 ? "" : "s", n[3], n[3] == 1 ? "" : "es");
+             g_op_running ? "working… " : "", n[0], n[0] == 1 ? "" : "es", n[2],
+             n[2] == 1 ? "" : "s", n[3], n[3] == 1 ? "" : "es");
     if (!g_br_loaded) {
       snprintf(right, sizeof right, "reading…");
     }
@@ -155,7 +155,9 @@ void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   } else {
     snprintf(right, sizeof right, "%s%s%s%d%s commit%s",
              g_filter[0] ? "filter: " : "", g_filter,
-             g_filter[0] ? " \xc2\xb7 " : g_log_all ? "all \xc2\xb7 " : "",
+             g_filter[0] ? " \xc2\xb7 "
+             : g_log_all ? "all \xc2\xb7 "
+                         : "",
              g_row_count, g_log_running ? "+" : "",
              g_row_count == 1 ? "" : "s");
   }
@@ -174,7 +176,9 @@ const char *ctui_wm_git_repo_cell(void *ctx, int row, int col, char *scratch,
   case 0:
     /* the tree: two columns a level, ▸/▾ where there are submodules */
     snprintf(scratch, cap, "%*s%s%s", 2 * r->level, "",
-             !r->kids ? "  " : r->open ? "\xe2\x96\xbe " : "\xe2\x96\xb8 ",
+             !r->kids  ? "  "
+             : r->open ? "\xe2\x96\xbe "
+                       : "\xe2\x96\xb8 ",
              r->name + r->leaf);
     return scratch;
   case 1:
@@ -289,8 +293,8 @@ static void log_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   if (!g_row_count) {
     ctui_widget_puts_cut(self, comp, 1, 0,
-                         g_log_running ? "reading…" : "no commits",
-                         self->w, st->dim_fg, st->bg);
+                         g_log_running ? "reading…" : "no commits", self->w,
+                         st->dim_fg, st->bg);
     return;
   }
   CTUI_TABLE *t = &g_log_table;
@@ -322,8 +326,8 @@ static void log_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     char name[256];
     int kind;
     while ((kind = ctui_wm_git_ref_next(&rp, name, sizeof name))) {
-      is_head |= kind == CTUI_WM_GIT_REF_HEAD ||
-                 kind == CTUI_WM_GIT_REF_CURRENT;
+      is_head |=
+          kind == CTUI_WM_GIT_REF_HEAD || kind == CTUI_WM_GIT_REF_CURRENT;
     }
     if (!row->ncells) {
       ctui_widget_putc(self, comp, r, 0, is_head ? 0x25c9 : 0x25cf, fg, bg);
@@ -335,14 +339,13 @@ static void log_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       if (c->glyph == CTUI_WM_GIT_G_COMMIT && is_head) {
         ch = 0x25c9; /* ◉ */
       }
-      ctui_widget_putc(self, comp, r, x, ch,
-                       c->glyph == CTUI_WM_GIT_G_COMMIT && sel
-                           ? fg
-                           : g_lane_fg[c->color],
-                       bg);
+      ctui_widget_putc(
+          self, comp, r, x, ch,
+          c->glyph == CTUI_WM_GIT_G_COMMIT && sel ? fg : g_lane_fg[c->color],
+          bg);
       if (c->fill) {
-        ctui_widget_putc(self, comp, r, x + 1, 0x2500,
-                         g_lane_fg[c->fill_color], bg);
+        ctui_widget_putc(self, comp, r, x + 1, 0x2500, g_lane_fg[c->fill_color],
+                         bg);
       }
       x += 2;
     }
@@ -365,8 +368,7 @@ static void log_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     unsigned char dim = sel ? st->sel_fg : st->dim_fg;
     int rx = self->w - right_w + 1;
     if (author_w && rx > 0) {
-      ctui_widget_puts_cut(self, comp, r, rx, row->c.author, author_w, dim,
-                           bg);
+      ctui_widget_puts_cut(self, comp, r, rx, row->c.author, author_w, dim, bg);
       rx += author_w + 1;
     }
     char date[32];
@@ -384,8 +386,8 @@ typedef struct {
 
 /* draws s (n bytes) at virtual column *vcol, the view shifted left by
  * skip columns: tabs to the next multiple of 8, control bytes as '?' */
-static void text_run(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, AREA a,
-                     int row, const char *s, int n, int *vcol, int skip,
+static void text_run(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, AREA a, int row,
+                     const char *s, int n, int *vcol, int skip,
                      unsigned char fg, unsigned char bg) {
   const char *end = s + n;
   while (s < end) {
@@ -442,9 +444,9 @@ static unsigned char stat_fg(char s) {
 
 /* line li of v at row r, shifted left by skip columns, on bg; stat0: the
  * first line of v's list of files (-1: none) */
-static void view_line(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, AREA a,
-                      int r, const CTUI_WM_GIT_VIEW *v, int li, int stat0,
-                      int skip, unsigned char bg) {
+static void view_line(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, AREA a, int r,
+                      const CTUI_WM_GIT_VIEW *v, int li, int stat0, int skip,
+                      unsigned char bg) {
   const CTUI_STYLE *st = &g_sh.style;
   const CTUI_WM_GIT_LINE *l = &v->lines[li];
   const char *s = v->text.s + l->start;
@@ -478,8 +480,8 @@ static void view_line(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, AREA a,
       text_run(self, comp, a, r, s, 2, &vcol, skip, fg, bg);
       text_run(self, comp, a, r, s + 2, 1, &vcol, skip, stat_fg(f->status), bg);
       const char *counts = strstr(s + 3, "  +");
-      int pn = counts && counts < s + l->len ? (int)(counts - s) - 3
-                                            : l->len - 3;
+      int pn =
+          counts && counts < s + l->len ? (int)(counts - s) - 3 : l->len - 3;
       text_run(self, comp, a, r, s + 3, pn, &vcol, skip, fg, bg);
       if (counts && counts < s + l->len) {
         const char *minus = strstr(counts, " -");
@@ -580,10 +582,9 @@ static void st_list_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         count++;
       }
       snprintf(t, sizeof t, "%s (%d)", g_sec_names[sr->sec], count);
-      ctui_widget_puts_cut(self, comp, r, 0, t, self->w,
-                           sr->sec == SEC_CONFLICT ? st->error_fg
-                                                   : st->title_fg,
-                           st->bg);
+      ctui_widget_puts_cut(
+          self, comp, r, 0, t, self->w,
+          sr->sec == SEC_CONFLICT ? st->error_fg : st->title_fg, st->bg);
       continue;
     }
     const CTUI_WM_GIT_ENTRY *e = &g_ents[sr->entry];
@@ -633,11 +634,10 @@ static void dv_scroll_to_cursor(void) {
   g_dv_top = g_dv_top < 0 ? 0 : g_dv_top;
 }
 
-static void st_diff_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                           AREA a) {
+static void st_diff_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, AREA a) {
   const CTUI_STYLE *st = &g_sh.style;
   g_dv_page = self->h;
-  const char *note = g_dv_err[0]  ? g_dv_err
+  const char *note = g_dv_err[0]    ? g_dv_err
                      : g_dv_loading ? "reading…"
                      : !g_dv.line_count && g_dv_path[0]
                          ? "No changes to show (a mode change, or an empty "
@@ -746,8 +746,7 @@ static void branches_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         count++;
       }
       snprintf(t, sizeof t, "%s (%d)", g_kind_names[sr->sec], count);
-      ctui_widget_puts_cut(self, comp, r, 0, t, self->w, st->title_fg,
-                           st->bg);
+      ctui_widget_puts_cut(self, comp, r, 0, t, self->w, st->title_fg, st->bg);
       continue;
     }
     const CTUI_WM_GIT_REF *f = &g_refs[sr->entry];
@@ -765,8 +764,9 @@ static void branches_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                      sel ? fg : CTUI_COLOR_CYAN, bg);
     x += 2;
     ctui_widget_puts_cut(self, comp, r, x, f->name, name_w,
-                         sel ? fg : f->head ? CTUI_COLOR_CYAN
-                                            : kind_fg(f->kind),
+                         sel       ? fg
+                         : f->head ? CTUI_COLOR_CYAN
+                                   : kind_fg(f->kind),
                          bg);
     x += name_w + 2;
     if (up_w && x + up_w < self->w) {
@@ -783,8 +783,7 @@ static void branches_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     char age[16];
     ctui_wm_git_age(f->time, time(NULL), age, sizeof age);
     if (end > 0) {
-      ctui_widget_puts_cut(self, comp, r, self->w - age_w, age, age_w, dim,
-                           bg);
+      ctui_widget_puts_cut(self, comp, r, self->w - age_w, age, age_w, dim, bg);
     }
   }
 }
@@ -846,28 +845,29 @@ void ctui_wm_git_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   const char *text = g_status;
   if (!text[0]) {
-    text = g_page == PAGE_REPOS
-               ? "Enter log \xc2\xb7 r read again \xc2\xb7 Tab page \xc2\xb7 "
-                 "q quit"
-           : g_page == PAGE_STATUS && g_st_focus
-               ? "space stage/unstage hunk \xc2\xb7 d discard hunk \xc2\xb7 "
-                 "[ ] hunk \xc2\xb7 \xe2\x86\x90\xe2\x86\x92 sideways "
-                 "\xc2\xb7 Esc files"
-           : g_page == PAGE_STATUS
-               ? "space stage/unstage \xc2\xb7 Enter diff \xc2\xb7 d discard "
-                 "\xc2\xb7 a/u all \xc2\xb7 c commit \xc2\xb7 C/A in editor "
-                 "\xc2\xb7 Tab page"
-           : g_page == PAGE_BRANCHES && !ctui_wm_git_cv_shown()
-               ? "Enter switch \xc2\xb7 l log \xc2\xb7 n new branch \xc2\xb7 t tag "
-                 "\xc2\xb7 R rename \xc2\xb7 d delete \xc2\xb7 s stash \xc2\xb7 a/p "
-                 "apply/pop \xc2\xb7 Tab page"
-           : ctui_wm_git_cv_shown()
-               ? "\xe2\x86\x91\xe2\x86\x93 scroll \xc2\xb7 [ ] file \xc2\xb7 "
-                 "\xe2\x86\x90\xe2\x86\x92 sideways \xc2\xb7 y copy hash "
-                 "\xc2\xb7 Esc back \xc2\xb7 q quit"
-               : "Enter commit \xc2\xb7 / filter \xc2\xb7 a all branches "
-                 "\xc2\xb7 y copy hash \xc2\xb7 r read again \xc2\xb7 Tab "
-                 "page \xc2\xb7 q quit";
+    text =
+        g_page == PAGE_REPOS
+            ? "Enter log \xc2\xb7 r read again \xc2\xb7 Tab page \xc2\xb7 "
+              "q quit"
+        : g_page == PAGE_STATUS && g_st_focus
+            ? "space stage/unstage hunk \xc2\xb7 d discard hunk \xc2\xb7 "
+              "[ ] hunk \xc2\xb7 \xe2\x86\x90\xe2\x86\x92 sideways "
+              "\xc2\xb7 Esc files"
+        : g_page == PAGE_STATUS
+            ? "space stage/unstage \xc2\xb7 Enter diff \xc2\xb7 d discard "
+              "\xc2\xb7 a/u all \xc2\xb7 c commit \xc2\xb7 C/A in editor "
+              "\xc2\xb7 Tab page"
+        : g_page == PAGE_BRANCHES && !ctui_wm_git_cv_shown()
+            ? "Enter switch \xc2\xb7 l log \xc2\xb7 n new branch \xc2\xb7 t tag "
+              "\xc2\xb7 R rename \xc2\xb7 d delete \xc2\xb7 s stash \xc2\xb7 a/p "
+              "apply/pop \xc2\xb7 Tab page"
+        : ctui_wm_git_cv_shown()
+            ? "\xe2\x86\x91\xe2\x86\x93 scroll \xc2\xb7 [ ] file \xc2\xb7 "
+              "\xe2\x86\x90\xe2\x86\x92 sideways \xc2\xb7 y copy hash "
+              "\xc2\xb7 Esc back \xc2\xb7 q quit"
+            : "Enter commit \xc2\xb7 / filter \xc2\xb7 a all branches "
+              "\xc2\xb7 y copy hash \xc2\xb7 r read again \xc2\xb7 Tab "
+              "page \xc2\xb7 q quit";
   }
   ctui_widget_puts_cut(self, comp, 0, 1, text, self->w - 2,
                        g_status[0] ? g_status_error ? st->error_fg : st->fg

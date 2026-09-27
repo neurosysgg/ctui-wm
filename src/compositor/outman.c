@@ -162,8 +162,8 @@ static void head_current_mode(void *data, struct zwlr_output_head_v1 *o,
   }
 }
 
-static void head_position(void *data, struct zwlr_output_head_v1 *o,
-                          int32_t x, int32_t y) {
+static void head_position(void *data, struct zwlr_output_head_v1 *o, int32_t x,
+                          int32_t y) {
   (void)o;
   HEAD *hd = data;
   hd->h.x = x;
@@ -352,8 +352,7 @@ static void registry_global(void *data, struct wl_registry *r, uint32_t name,
   }
 }
 
-static void registry_remove(void *data, struct wl_registry *r,
-                            uint32_t name) {
+static void registry_remove(void *data, struct wl_registry *r, uint32_t name) {
   (void)data, (void)r, (void)name;
 }
 
@@ -393,8 +392,7 @@ static int wait_for(CTUI_WM_OUTMAN *m, const int *flag) {
       wl_display_cancel_read(m->display);
       return -1;
     }
-    struct pollfd pfd = {.fd = wl_display_get_fd(m->display),
-                         .events = POLLIN};
+    struct pollfd pfd = {.fd = wl_display_get_fd(m->display), .events = POLLIN};
     int rc = poll(&pfd, 1, (int)left);
     if (rc <= 0) {
       wl_display_cancel_read(m->display);
@@ -425,8 +423,9 @@ CTUI_WM_OUTMAN *ctui_wm_outman_open(char *err, size_t err_cap) {
   m->registry = wl_display_get_registry(m->display);
   wl_registry_add_listener(m->registry, &REGISTRY_LISTENER, m);
   if (wl_display_roundtrip(m->display) < 0 || !m->manager) {
-    snprintf(err, err_cap, "the compositor has no wlr-output-management "
-                           "(KWin: its own display settings)");
+    snprintf(err, err_cap,
+             "the compositor has no wlr-output-management "
+             "(KWin: its own display settings)");
     ctui_wm_outman_close(m);
     return NULL;
   }
@@ -669,7 +668,8 @@ int ctui_wm_outman_differs(const CTUI_WM_OUTHEAD *h,
 }
 
 void ctui_wm_outman_state(const CTUI_WM_OUTHEAD *h, CTUI_WM_OUTPUT_CFG *out) {
-  *out = (CTUI_WM_OUTPUT_CFG){.name = h->name, .enabled = h->enabled,
+  *out = (CTUI_WM_OUTPUT_CFG){.name = h->name,
+                              .enabled = h->enabled,
                               .transform = h->transform,
                               .adaptive_sync = h->adaptive_sync};
   if (!h->enabled) {

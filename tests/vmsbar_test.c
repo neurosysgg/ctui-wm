@@ -50,8 +50,10 @@ int main(void) {
   CTUI_WM_VMSBAR b = ctui_wm_vmsbar_make();
   char line[256];
   ctui_wm_vmsbar_line(&b, line, sizeof line);
-  CTUI_TEST_ASSERT(!strcmp(line, "\xe2\xac\xa2 none"), "no machines, no host "
-                                                        "yet: %s", line);
+  CTUI_TEST_ASSERT(!strcmp(line, "\xe2\xac\xa2 none"),
+                   "no machines, no host "
+                   "yet: %s",
+                   line);
   b.vms[0] = (CTUI_WM_VMSBAR_VM){.name = "win11", .cpu_pct = 12};
   b.vms[1] = (CTUI_WM_VMSBAR_VM){.name = "arch", .cpu_pct = -1};
   b.count = 2;

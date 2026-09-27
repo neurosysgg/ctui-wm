@@ -27,18 +27,18 @@ typedef enum {
   CTUI_WM_RWM_FULLSCREEN, /* toggles */
   CTUI_WM_RWM_MAXIMIZE,   /* toggles filling its area / floating */
   CTUI_WM_RWM_MINIMIZE,
-  CTUI_WM_RWM_ZONE,       /* "zone NAME": fill that zone of its screen */
-  CTUI_WM_RWM_OUTPUT,     /* the next output, keeping its mode */
-  CTUI_WM_RWM_EXIT,       /* ends the session (river exits) */
-  CTUI_WM_RWM_LAYOUT,     /* the zone layout editor, on/off */
-  CTUI_WM_RWM_SWITCH,     /* Alt+Tab: through the windows, most recent
-                             first, while the modifiers are held */
+  CTUI_WM_RWM_ZONE,   /* "zone NAME": fill that zone of its screen */
+  CTUI_WM_RWM_OUTPUT, /* the next output, keeping its mode */
+  CTUI_WM_RWM_EXIT,   /* ends the session (river exits) */
+  CTUI_WM_RWM_LAYOUT, /* the zone layout editor, on/off */
+  CTUI_WM_RWM_SWITCH, /* Alt+Tab: through the windows, most recent
+                         first, while the modifiers are held */
   CTUI_WM_RWM_SWITCH_PREV,
-  CTUI_WM_RWM_SCREENSHOT, /* select an area, capture it, the shot popup */
-  CTUI_WM_RWM_SESSION,    /* the session menu: lock, log out, reboot, ... */
-  CTUI_WM_RWM_LOCK,       /* the lock screen */
-  CTUI_WM_RWM_MEDIA,      /* "media ACTION": play-pause, next, ... on the
-                             current MPRIS player (the hub's "media") */
+  CTUI_WM_RWM_SCREENSHOT,  /* select an area, capture it, the shot popup */
+  CTUI_WM_RWM_SESSION,     /* the session menu: lock, log out, reboot, ... */
+  CTUI_WM_RWM_LOCK,        /* the lock screen */
+  CTUI_WM_RWM_MEDIA,       /* "media ACTION": play-pause, next, ... on the
+                              current MPRIS player (the hub's "media") */
   CTUI_WM_RWM_WINDOW_MENU, /* the focused window's menu (as a right click
                               on its title bar) */
 } CTUI_WM_RWM_ACTION;
@@ -70,14 +70,14 @@ typedef struct {
   /* Super+middle drag sweeps a box, this command's window fills it (Plan
    * 9's rio); NULL = off. Points into the config or a default */
   const char *sweep;
-  int border;                    /* px, 0 = none */
+  int border;                     /* px, 0 = none */
   uint8_t active[4], inactive[4]; /* RGBA */
-  int padding;                   /* px around a window filling its area */
+  int padding;                    /* px around a window filling its area */
   int frames; /* title bars on windows that leave decorations to the WM */
   /* the pointer's xcursor theme and size ("cursor", "cursor_size"); NULL
    * = $XCURSOR_THEME / $XCURSOR_SIZE, else river's own */
   const char *cursor;
-  int cursor_size; /* 0 = $XCURSOR_SIZE, else 24 */
+  int cursor_size;         /* 0 = $XCURSOR_SIZE, else 24 */
   CTUI_WM_RWM_INPUT input; /* "keyboard", "pointer", "touchpad" */
 } CTUI_WM_RWM_RULES;
 
@@ -120,9 +120,9 @@ CTUI_WM_RWM_BOX ctui_wm_rwm_sweep_box(int x, int y, int dx, int dy);
  * coordinates): its zone with "windows": true if it has one, else what
  * the layer surfaces leave free (free, when known: has_free), else the
  * whole output */
-CTUI_WM_RWM_BOX ctui_wm_rwm_area(const CTUI_WM_CONFIG *cfg,
-                                 const char *screen, CTUI_WM_RWM_BOX out,
-                                 CTUI_WM_RWM_BOX free, int has_free);
+CTUI_WM_RWM_BOX ctui_wm_rwm_area(const CTUI_WM_CONFIG *cfg, const char *screen,
+                                 CTUI_WM_RWM_BOX out, CTUI_WM_RWM_BOX free,
+                                 int has_free);
 /* zone name of screen as a box in the layout (out as above); -1 if the
  * screen has no such zone */
 int ctui_wm_rwm_zone_box(const CTUI_WM_CONFIG *cfg, const char *screen,

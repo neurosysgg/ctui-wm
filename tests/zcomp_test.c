@@ -43,13 +43,12 @@ static void test_rows(void) {
   ctui_wm_launcher_complete(&l, "git c");
   CTUI_TEST_ASSERT(l.cand_count == 1 && l.cands[0].kind == CTUI_WM_CAND_LINE,
                    "(history lines stay)");
-  ctui_wm_launcher_add_zsh(
-      &l, "git c",
-      "-default-\t1\t\t\tclone\t\t\tclone a repository\n"
-      "-default-\t1\t\t\tcheckout\t\t\t\n"
-      "-default-\t1\t\t\tcheckout\t\t\tswitch branches\n"
-      "-default-\t1\t\t\tCommit\t\t\t\n"
-      "aliases\t1\t\t\tco\t\t\talias for checkout\n");
+  ctui_wm_launcher_add_zsh(&l, "git c",
+                           "-default-\t1\t\t\tclone\t\t\tclone a repository\n"
+                           "-default-\t1\t\t\tcheckout\t\t\t\n"
+                           "-default-\t1\t\t\tcheckout\t\t\tswitch branches\n"
+                           "-default-\t1\t\t\tCommit\t\t\t\n"
+                           "aliases\t1\t\t\tco\t\t\talias for checkout\n");
   CTUI_TEST_ASSERT(l.cand_count == 5, "duplicates dropped (%d)", l.cand_count);
   CTUI_TEST_ASSERT(strcmp(l.cands[0].label, "checkout") == 0 &&
                        strcmp(l.cands[1].label, "clone") == 0 &&
@@ -81,10 +80,10 @@ static void test_rows(void) {
                            "-default-\t1\t\t\tmyrun\t\tQx\t\n");
   int dir = cand_index(&l, "My Stuff/"), file = cand_index(&l, "My file"),
       run = cand_index(&l, "myrun");
-  CTUI_TEST_ASSERT(dir >= 0 && strcmp(l.cands[dir].insert, "ls My\\ Stuff/") == 0 &&
-                       l.cands[dir].is_dir &&
-                       strcmp(l.cands[dir].detail, "dir") == 0,
-                   "a quoted dir: as is, with a slash, shown unquoted");
+  CTUI_TEST_ASSERT(
+      dir >= 0 && strcmp(l.cands[dir].insert, "ls My\\ Stuff/") == 0 &&
+          l.cands[dir].is_dir && strcmp(l.cands[dir].detail, "dir") == 0,
+      "a quoted dir: as is, with a slash, shown unquoted");
   CTUI_TEST_ASSERT(file >= 0 &&
                        strcmp(l.cands[file].insert, "ls My\\ file ") == 0 &&
                        strcmp(l.cands[file].detail, "file") == 0,
@@ -109,9 +108,8 @@ static void test_rows(void) {
   ctui_wm_launcher_add_zsh(
       &l, "git log --pretty=",
       "f\t1\t--pretty=\t\tformat\t\tS=:\tspecify own format\nbad row\n");
-  CTUI_TEST_ASSERT(l.cand_count == 1 &&
-                       strcmp(l.cands[0].insert, "git log --pretty=format:") ==
-                           0,
+  CTUI_TEST_ASSERT(l.cand_count == 1 && strcmp(l.cands[0].insert,
+                                               "git log --pretty=format:") == 0,
                    "--opt=value, and a malformed row is skipped");
 
   char arg[4096];
@@ -226,12 +224,11 @@ static void test_zsh(void) {
                        strcmp(l.cands[0].insert, "cat My\\ Stuff/") == 0,
                    "the same zsh answers again; a space gets quoted (%s)",
                    l.cand_count ? l.cands[0].insert : "none");
-  CTUI_TEST_ASSERT(ask(&z, &l, "echo $HO") && cand_index(&l, "HOME") >= 0 &&
-                       strcmp(l.cands[cand_index(&l, "HOME")].insert,
-                              "echo $HOME ") == 0,
-                   "parameters");
-  CTUI_TEST_ASSERT(ask(&z, &l, "setopt autoc") &&
-                       cand_index(&l, "autocd") >= 0,
+  CTUI_TEST_ASSERT(
+      ask(&z, &l, "echo $HO") && cand_index(&l, "HOME") >= 0 &&
+          strcmp(l.cands[cand_index(&l, "HOME")].insert, "echo $HOME ") == 0,
+      "parameters");
+  CTUI_TEST_ASSERT(ask(&z, &l, "setopt autoc") && cand_index(&l, "autocd") >= 0,
                    "a completion function of its own (setopt)");
   CTUI_TEST_ASSERT(ask(&z, &l, "print -") && cand_index(&l, "-n") >= 0 &&
                        strstr(l.cands[cand_index(&l, "-n")].detail, "newline"),
@@ -262,8 +259,7 @@ static void test_zsh(void) {
                    "a slow query keeps zsh busy");
   CTUI_TEST_ASSERT(ctui_wm_zcomp_ask(&z, "cat My") == 0 &&
                        ctui_wm_zcomp_wait(&z, 2000) == 1 &&
-                       strcmp(z.line, "cat My") == 0 &&
-                       strstr(z.rows, "Stuff"),
+                       strcmp(z.line, "cat My") == 0 && strstr(z.rows, "Stuff"),
                    "a new query aborts a running one");
   /* an answer that's in but not read yet doesn't pass for the next */
   CTUI_TEST_ASSERT(ctui_wm_zcomp_ask(&z, "ls N") == 0, "ask");

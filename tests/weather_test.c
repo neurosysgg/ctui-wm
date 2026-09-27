@@ -93,9 +93,8 @@ int main(void) {
                    "a qualifier after the comma asks for more results");
 
   /* --- geocoding --- */
-  CTUI_TEST_ASSERT(ctui_wm_weather_geocode(&w, GEOCODE) == 0 &&
-                       w.have_coords && w.lat < 0 &&
-                       strcmp(w.place, "Springfield") == 0,
+  CTUI_TEST_ASSERT(ctui_wm_weather_geocode(&w, GEOCODE) == 0 && w.have_coords &&
+                       w.lat < 0 && strcmp(w.place, "Springfield") == 0,
                    "the qualifier picks the Australian Springfield");
   CTUI_WM_WEATHER us = ctui_wm_weather_make();
   us.location = "Springfield, nowhere";
@@ -103,20 +102,20 @@ int main(void) {
                    "an unmatched qualifier takes the first result");
   CTUI_WM_WEATHER none = ctui_wm_weather_make();
   none.location = "Xyzzy";
-  CTUI_TEST_ASSERT(ctui_wm_weather_geocode(&none, "{\"generationtime_ms\":1}")
-                           == -1 &&
-                       !none.have_coords &&
-                       strcmp(none.error, "no place \"Xyzzy\"") == 0,
-                   "no results: an error, still no coordinates");
+  CTUI_TEST_ASSERT(
+      ctui_wm_weather_geocode(&none, "{\"generationtime_ms\":1}") == -1 &&
+          !none.have_coords && strcmp(none.error, "no place \"Xyzzy\"") == 0,
+      "no results: an error, still no coordinates");
   CTUI_TEST_ASSERT(ctui_wm_weather_geocode(&none, "<html>") == -1 &&
                        strcmp(none.error, "bad reply") == 0,
                    "not JSON: bad reply");
 
   CTUI_WM_WEATHER mph = ctui_wm_weather_make();
-  CTUI_TEST_ASSERT(ctui_wm_weather_load(&mph, "{\"current_units\":"
-                                              "{\"wind_speed_10m\":\"mp/h\"},"
-                                              "\"current\":{\"temperature_2m\""
-                                              ":50}}",
+  CTUI_TEST_ASSERT(ctui_wm_weather_load(&mph,
+                                        "{\"current_units\":"
+                                        "{\"wind_speed_10m\":\"mp/h\"},"
+                                        "\"current\":{\"temperature_2m\""
+                                        ":50}}",
                                         0) == 0 &&
                        strcmp(mph.wind_unit, "mph") == 0,
                    "open-meteo's \"mp/h\" reads as mph");
@@ -180,8 +179,9 @@ int main(void) {
                    "the graphs' temperature scale spans the rows shown");
 
   CTUI_WM_WEATHER err = t;
-  CTUI_TEST_ASSERT(ctui_wm_weather_load(&err, "{\"error\":true,\"reason\":"
-                                              "\"Latitude out of range\"}",
+  CTUI_TEST_ASSERT(ctui_wm_weather_load(&err,
+                                        "{\"error\":true,\"reason\":"
+                                        "\"Latitude out of range\"}",
                                         1790000600) == -1 &&
                        err.loaded && err.temp == 17 &&
                        strcmp(err.error, "Latitude out of range") == 0,
@@ -211,24 +211,20 @@ int main(void) {
                    "a dry 0 %% hour: a faint baseline, a gap after its slot");
   CTUI_TEST_ASSERT(RGBA(142, 19, 52, 141, 229, 255) &&
                        RGBA(142, 5, 52, 141, 229, 255) &&
-                       RGBA(131, 14, 52, 141, 229, 255) &&
-                       PX(131, 13)[3] == 0,
+                       RGBA(131, 14, 52, 141, 229, 255) && PX(131, 13)[3] == 0,
                    "rain: 5 mm/h fills the height, 0.5 mm/h a third "
                    "(square root), coloured by the 80 %% chance");
-  CTUI_TEST_ASSERT(RGBA(145, 2, 255, 176, 80, 255) &&
-                       RGBA(145, 3, 255, 176, 80, 255) &&
-                       RGBA(145, 1, 52, 141, 229, 255) &&
-                       RGBA(45, 17, 255, 176, 80, 255) &&
-                       RGBA(45, 19, 72, 72, 72, 255) &&
-                       RGBA(3, 15, 255, 176, 80, 255),
-                   "the temperature line: 20 at the top (2 px down), 6 at "
-                   "the bottom (over the baseline), 8 in between, two px "
-                   "thick, over the bars");
+  CTUI_TEST_ASSERT(
+      RGBA(145, 2, 255, 176, 80, 255) && RGBA(145, 3, 255, 176, 80, 255) &&
+          RGBA(145, 1, 52, 141, 229, 255) && RGBA(45, 17, 255, 176, 80, 255) &&
+          RGBA(45, 19, 72, 72, 72, 255) && RGBA(3, 15, 255, 176, 80, 255),
+      "the temperature line: 20 at the top (2 px down), 6 at "
+      "the bottom (over the baseline), 8 in between, two px "
+      "thick, over the bars");
   ctui_wm_weather_paint(&t, 0, 20, 6.0f, 20.0f, px, 240, 20);
   CTUI_TEST_ASSERT(PX(50, 10)[3] == 0 && PX(50, 19)[3] == 0 &&
                        RGBA(183, 19, 36, 36, 36, 255) &&
-                       RGBA(232, 19, 40, 150, 255, 255) &&
-                       PX(232, 3)[3] == 0,
+                       RGBA(232, 19, 40, 150, 255, 255) && PX(232, 3)[3] == 0,
                    "today: unknown hours empty, past ones dimmed, 3 mm/h at "
                    "100 %% most of the height in full blue");
   ctui_wm_weather_paint(&t, 1, -1, 12.0f, 12.0f, px, 240, 20);
@@ -237,19 +233,20 @@ int main(void) {
 
   /* --- rendering --- */
   CTUI_SCREEN *screen = render(&t, 9, 34);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "Göttingen") &&
-                       ctui_test_row_contains(screen, 1, "☁ 17°C  Overcast") &&
-                       ctui_test_row_contains(screen, 2,
-                                              "feels 15°  💧50%  4 km/h SW"),
-                   "header, conditions and details");
-  CTUI_TEST_ASSERT(!ctui_test_row_contains(screen, 3, "Today") &&
-                       ctui_test_row_contains(screen, 4, "Today ☁   6°  20°") &&
-                       !ctui_test_row_contains(screen, 4, "%") &&
-                       ctui_test_row_contains(screen, 5, "Thu   🌦  13°  16°") &&
-                       ctui_test_row_contains(screen, 5, "83%") &&
-                       ctui_test_row_contains(screen, 7, "Sat   🌧   0°  20°") &&
-                       ctui_test_row_contains(screen, 8, "Sun   🌩  10°  24°"),
-                   "a gap, then the days with weekdays and probabilities");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 0, "Göttingen") &&
+          ctui_test_row_contains(screen, 1, "☁ 17°C  Overcast") &&
+          ctui_test_row_contains(screen, 2, "feels 15°  💧50%  4 km/h SW"),
+      "header, conditions and details");
+  CTUI_TEST_ASSERT(
+      !ctui_test_row_contains(screen, 3, "Today") &&
+          ctui_test_row_contains(screen, 4, "Today ☁   6°  20°") &&
+          !ctui_test_row_contains(screen, 4, "%") &&
+          ctui_test_row_contains(screen, 5, "Thu   🌦  13°  16°") &&
+          ctui_test_row_contains(screen, 5, "83%") &&
+          ctui_test_row_contains(screen, 7, "Sat   🌧   0°  20°") &&
+          ctui_test_row_contains(screen, 8, "Sun   🌩  10°  24°"),
+      "a gap, then the days with weekdays and probabilities");
   /* 34 cols: the graph fills cols 19-28, 10 cells of 2-3 hours each */
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 4, "20°  ") &&
                        ctui_test_row_contains(screen, 4, " ▁▁█") &&

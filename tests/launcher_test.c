@@ -7,13 +7,13 @@
 /* strdup/mkdtemp/setenv are POSIX, not C11 */
 #define _DEFAULT_SOURCE
 
-#include "xdg/apps.h"
 #include "base/config.h"
 #include "compositor/kwin.h"
 #include "launcher/launcher.h"
 #include "widgets/icon.h"
 #include "widgets/launchview.h"
 #include "widgets/winlist.h"
+#include "xdg/apps.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -80,8 +80,8 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 static CTUI_SCREEN *render_lv(CTUI_WM_LAUNCHVIEW *lv, int rows, int cols) {
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
-  CTUI_WIDGET w = ctui_widget_make(0, 0, 0, 0, lv, ctui_wm_launchview_render,
-                                   fill_layout);
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, 0, 0, lv, ctui_wm_launchview_render, fill_layout);
   CTUI_WIDGET *widgets[] = {&w};
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);
@@ -149,13 +149,14 @@ static void test_parse(void) {
                           "Exec=zen --private-window %u --class %c\n"
                           "Icon=private\n",
                           "de_DE", "");
-  CTUI_TEST_ASSERT(rc == 0 && a.action_count == 2 &&
-                       strcmp(a.actions[0].id, "new-private-window") == 0 &&
-                       strcmp(a.actions[0].icon, "private") == 0 &&
-                       strcmp(a.actions[1].name, "Neues Fenster") == 0 &&
-                       strcmp(a.actions[1].exec, "zen --new-window %u") == 0 &&
-                       !*a.actions[1].icon,
-                   "actions in Actions= order, localized, without Exec left out");
+  CTUI_TEST_ASSERT(
+      rc == 0 && a.action_count == 2 &&
+          strcmp(a.actions[0].id, "new-private-window") == 0 &&
+          strcmp(a.actions[0].icon, "private") == 0 &&
+          strcmp(a.actions[1].name, "Neues Fenster") == 0 &&
+          strcmp(a.actions[1].exec, "zen --new-window %u") == 0 &&
+          !*a.actions[1].icon,
+      "actions in Actions= order, localized, without Exec left out");
   char **av = ctui_wm_apps_action_argv(&a, 0);
   CTUI_TEST_ASSERT(argv_is(av, (const char *[]){"zen", "--private-window",
                                                 "--class", "Zen", NULL}) &&
@@ -197,15 +198,17 @@ static void test_parse(void) {
   CTUI_TEST_ASSERT(rc == 0 && a.hidden, "a missing TryExec hides it");
   ctui_wm_app_free(&a);
   CTUI_TEST_ASSERT(
-      ctui_wm_apps_parse(&a, "[Desktop Entry]\nType=Link\nName=L\nURL=x\n",
-                         "", "") == -1 &&
-          ctui_wm_apps_parse(&a, "[Desktop Entry]\nType=Application\n"
-                                 "Name=N\n", "", "") == -1 &&
+      ctui_wm_apps_parse(&a, "[Desktop Entry]\nType=Link\nName=L\nURL=x\n", "",
+                         "") == -1 &&
+          ctui_wm_apps_parse(&a,
+                             "[Desktop Entry]\nType=Application\n"
+                             "Name=N\n",
+                             "", "") == -1 &&
           ctui_wm_apps_parse(&a, "Name=N\nExec=x\n", "", "") == -1,
       "links, entries without Exec and files without the group aren't apps");
-  CTUI_TEST_ASSERT(ctui_wm_apps_parse(&a, "[Desktop Entry]\nHidden=true\n",
-                                      "", "") == 1,
-                   "Hidden=true is a deleted entry");
+  CTUI_TEST_ASSERT(
+      ctui_wm_apps_parse(&a, "[Desktop Entry]\nHidden=true\n", "", "") == 1,
+      "Hidden=true is a deleted entry");
   rc = ctui_wm_apps_parse(&a,
                           "[Desktop Entry]\r\nType=Application\r\n"
                           "Name=A\\sB\r\nExec=x\r\n",
@@ -217,22 +220,21 @@ static void test_parse(void) {
 
 static void test_exec(void) {
   char **v = exec_argv("nautilus --new-window %U", "");
-  CTUI_TEST_ASSERT(argv_is(v, (const char *[]){"nautilus", "--new-window",
-                                               NULL}),
-                   "%%U alone is dropped");
+  CTUI_TEST_ASSERT(
+      argv_is(v, (const char *[]){"nautilus", "--new-window", NULL}),
+      "%%U alone is dropped");
   ctui_wm_apps_argv_free(v);
   v = exec_argv("app --file=%f \"two words\" %% \"a \\\"q\\\" \\\\ b\"", "");
-  CTUI_TEST_ASSERT(argv_is(v, (const char *[]){"app", "--file=",
-                                               "two words", "%",
-                                               "a \"q\" \\ b", NULL}),
+  CTUI_TEST_ASSERT(argv_is(v, (const char *[]){"app", "--file=", "two words",
+                                               "%", "a \"q\" \\ b", NULL}),
                    "codes inside a word, quotes, %%%% and quoted escapes");
   ctui_wm_apps_argv_free(v);
   v = exec_argv("app %i --name %c --desktop %k \"\"", "appicon");
-  CTUI_TEST_ASSERT(argv_is(v, (const char *[]){"app", "--icon", "appicon",
-                                               "--name", "Test App",
-                                               "--desktop", "/x/t.desktop",
-                                               "", NULL}),
-                   "%%i, %%c, %%k and an empty quoted argument");
+  CTUI_TEST_ASSERT(
+      argv_is(v,
+              (const char *[]){"app", "--icon", "appicon", "--name", "Test App",
+                               "--desktop", "/x/t.desktop", "", NULL}),
+      "%%i, %%c, %%k and an empty quoted argument");
   ctui_wm_apps_argv_free(v);
   v = exec_argv("app %i", "");
   CTUI_TEST_ASSERT(argv_is(v, (const char *[]){"app", NULL}),
@@ -253,8 +255,7 @@ static void test_scan(CTUI_WM_APPS *apps) {
              "StartupWMClass=org.gnome.Nautilus\n",
              0644);
   write_file("sys/gone.desktop",
-             "[Desktop Entry]\nType=Application\nName=Gone\nExec=gone\n",
-             0644);
+             "[Desktop Entry]\nType=Application\nName=Gone\nExec=gone\n", 0644);
   write_file("user/gone.desktop", "[Desktop Entry]\nHidden=true\n", 0644);
   write_file("sys/browser.desktop",
              "[Desktop Entry]\nType=Application\nName=Old Browser\n"
@@ -295,10 +296,10 @@ static void test_scan(CTUI_WM_APPS *apps) {
                    "the user's copy wins; found without \".desktop\" too");
   CTUI_TEST_ASSERT(ctui_wm_apps_find(apps, "kde4-okular.desktop") != NULL,
                    "a subdir's entries get dir-prefixed ids");
-  CTUI_TEST_ASSERT(strcmp(apps->apps[0].name, "Files") == 0 &&
-                       strcmp(apps->apps[apps->count - 1].name,
-                              "Zen Browser") == 0,
-                   "sorted by name");
+  CTUI_TEST_ASSERT(
+      strcmp(apps->apps[0].name, "Files") == 0 &&
+          strcmp(apps->apps[apps->count - 1].name, "Zen Browser") == 0,
+      "sorted by name");
   const CTUI_WM_APP *f = ctui_wm_apps_find(apps, "files.desktop");
   CTUI_TEST_ASSERT(f && ctui_wm_apps_owns(f, "files", "") &&
                        ctui_wm_apps_owns(f, "", "org.gnome.nautilus") &&
@@ -319,7 +320,8 @@ static void test_complete(CTUI_WM_LAUNCHER *l) {
   snprintf(bin, sizeof bin, "%s/bin", g_dir);
   snprintf(path, sizeof path, "%s:%s:/nonexistent", bin, bin);
   ctui_wm_launcher_scan_path(l, path);
-  CTUI_TEST_ASSERT(l->exec_count == 3 && strcmp(l->execs[0], "fire-starter") == 0,
+  CTUI_TEST_ASSERT(l->exec_count == 3 &&
+                       strcmp(l->execs[0], "fire-starter") == 0,
                    "$PATH: executable files only, sorted, no duplicates");
 
   make_dir("home");
@@ -348,14 +350,17 @@ static void test_complete(CTUI_WM_LAUNCHER *l) {
                        l->cands[1].kind == CTUI_WM_CAND_EXEC,
                    "then $PATH commands (completing with a space)");
   ctui_wm_launcher_complete(l, "htop");
-  CTUI_TEST_ASSERT(l->cand_count == 2 && strcmp(l->cands[0].label, "Htop") == 0 &&
+  CTUI_TEST_ASSERT(l->cand_count == 2 &&
+                       strcmp(l->cands[0].label, "Htop") == 0 &&
                        strcmp(l->cands[1].label, "htop") == 0,
                    "the app, then the exact command");
   ctui_wm_launcher_complete(l, "naut");
-  CTUI_TEST_ASSERT(l->cand_count == 1 && strcmp(l->cands[0].label, "Files") == 0,
+  CTUI_TEST_ASSERT(l->cand_count == 1 &&
+                       strcmp(l->cands[0].label, "Files") == 0,
                    "apps match by their Exec's program too");
   ctui_wm_launcher_complete(l, "EXPLOR");
-  CTUI_TEST_ASSERT(l->cand_count == 1 && strcmp(l->cands[0].label, "Files") == 0,
+  CTUI_TEST_ASSERT(l->cand_count == 1 &&
+                       strcmp(l->cands[0].label, "Files") == 0,
                    "and by keywords, ignoring case");
   ctui_wm_launcher_complete(l, "brow");
   CTUI_TEST_ASSERT(l->cand_count == 1 &&
@@ -419,10 +424,10 @@ static void test_complete(CTUI_WM_LAUNCHER *l) {
                    "a name with control bytes isn't offered (they'd reach "
                    "zsh as keystrokes)");
   ctui_wm_launcher_complete(l, "cat My\\ Docs/../Pi");
-  CTUI_TEST_ASSERT(l->cand_count == 2 &&
-                       strcmp(l->cands[0].insert,
-                              "cat My\\ Docs/../Pictures/") == 0,
-                   "an escaped space in the typed dir is understood");
+  CTUI_TEST_ASSERT(
+      l->cand_count == 2 &&
+          strcmp(l->cands[0].insert, "cat My\\ Docs/../Pictures/") == 0,
+      "an escaped space in the typed dir is understood");
   ctui_wm_launcher_complete(l, "firefox ");
   CTUI_TEST_ASSERT(l->arg_mode && l->cand_count == 1 &&
                        l->cands[0].kind == CTUI_WM_CAND_LINE,
@@ -433,8 +438,7 @@ static void test_complete(CTUI_WM_LAUNCHER *l) {
   ctui_wm_launcher_complete(l, "~/Mu");
   CTUI_TEST_ASSERT(ctui_wm_launcher_tab(l, "~/Mu", -1, out, sizeof out) &&
                        strcmp(out, "~/Music") == 0,
-                   "Tab with nothing selected: the common part (\"%s\")",
-                   out);
+                   "Tab with nothing selected: the common part (\"%s\")", out);
   ctui_wm_launcher_complete(l, "~/P");
   CTUI_TEST_ASSERT(!ctui_wm_launcher_tab(l, "~/P", -1, out, sizeof out),
                    "no longer common part: nothing changes");
@@ -498,8 +502,8 @@ static void test_history(CTUI_WM_LAUNCHER *l) {
                        h.hist[0].last == 200,
                    "the same line counts up; an app and a line are separate");
   ctui_wm_launcher_hist_add(&h, 0, "c \"quoted\"", 300);
-  CTUI_TEST_ASSERT(h.hist_count == 3 && strcmp(h.hist[2].key, "c \"quoted\"") ==
-                                            0 &&
+  CTUI_TEST_ASSERT(h.hist_count == 3 &&
+                       strcmp(h.hist[2].key, "c \"quoted\"") == 0 &&
                        strcmp(h.hist[0].key, "a") == 0,
                    "full: the weakest, oldest entry (b) makes room");
 
@@ -536,10 +540,10 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "\xe2\x80\xba fire") &&
                        ctui_test_row_contains(screen, 0, " 3"),
                    "the line and the count on top");
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 1, "  Firewall  app") &&
-                       ctui_test_row_contains(screen, 2,
-                                              "  fire-starter  command"),
-                   "the candidates with their kind");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 1, "  Firewall  app") &&
+          ctui_test_row_contains(screen, 2, "  fire-starter  command"),
+      "the candidates with their kind");
   CTUI_TEST_ASSERT(cell_at(screen, 1, 3)->bg == lv.sel_bg &&
                        cell_at(screen, 2, 3)->bg != lv.sel_bg,
                    "the first is selected");
@@ -550,11 +554,12 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
 
   char out[4200];
   int what = press(&lv, CTUI_KEY_ENTER, 0, out, sizeof out);
-  CTUI_TEST_ASSERT(what == (CTUI_WM_LAUNCHVIEW_SEND | CTUI_WM_LAUNCHVIEW_CLOSE) &&
-                       strcmp(out, "{\"cmd\":\"launcher\",\"action\":\"run\","
-                                   "\"kind\":\"app\",\"mode\":\"\","
-                                   "\"arg\":\"firewall.desktop\"}") == 0,
-                   "Enter runs the app and closes: %s", out);
+  CTUI_TEST_ASSERT(
+      what == (CTUI_WM_LAUNCHVIEW_SEND | CTUI_WM_LAUNCHVIEW_CLOSE) &&
+          strcmp(out, "{\"cmd\":\"launcher\",\"action\":\"run\","
+                      "\"kind\":\"app\",\"mode\":\"\","
+                      "\"arg\":\"firewall.desktop\"}") == 0,
+      "Enter runs the app and closes: %s", out);
   press(&lv, CTUI_KEY_DOWN, 0, out, sizeof out);
   press(&lv, CTUI_KEY_ENTER, CTUI_MOD_SHIFT, out, sizeof out);
   CTUI_TEST_ASSERT(strstr(out, "\"kind\":\"line\",\"mode\":\"tab\","
@@ -572,8 +577,7 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
   type(&lv, "~/Pr");
   press(&lv, CTUI_KEY_TAB, 0, out, sizeof out);
   CTUI_TEST_ASSERT(strcmp(lv.input, "fire-starter ~/Projects/") == 0,
-                   "Tab on an argument completes the path (\"%s\")",
-                   lv.input);
+                   "Tab on an argument completes the path (\"%s\")", lv.input);
   press(&lv, CTUI_KEY_ENTER, 0, out, sizeof out);
   CTUI_TEST_ASSERT(strstr(out, "\"arg\":\"fire-starter ~/Projects/\""),
                    "Enter with nothing selected runs the line: %s", out);
@@ -608,11 +612,12 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
   ctui_wm_json_free(icons);
   ctui_wm_icon_enable(1);
   screen = render_lv(&lv, 8, 70);
-  CTUI_TEST_ASSERT(cell_at(screen, 1, 2)->ch == CTUI_GFX_KITTY_PLACEHOLDER &&
-                       cell_at(screen, 1, 3)->ch == CTUI_GFX_KITTY_PLACEHOLDER &&
-                       ctui_test_row_contains(screen, 1, " Files  File Manager") &&
-                       cell_at(screen, 1, 5)->ch == 'F',
-                   "the icon in front, the label behind it");
+  CTUI_TEST_ASSERT(
+      cell_at(screen, 1, 2)->ch == CTUI_GFX_KITTY_PLACEHOLDER &&
+          cell_at(screen, 1, 3)->ch == CTUI_GFX_KITTY_PLACEHOLDER &&
+          ctui_test_row_contains(screen, 1, " Files  File Manager") &&
+          cell_at(screen, 1, 5)->ch == 'F',
+      "the icon in front, the label behind it");
   ctui_screen_free(screen);
   ctui_wm_icon_enable(0);
   ctui_wm_icon_reset();
@@ -623,18 +628,18 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
   press(&lv, CTUI_KEY_LEFT, CTUI_MOD_CTRL, out, sizeof out);
   press(&lv, CTUI_KEY_LEFT, CTUI_MOD_CTRL, out, sizeof out);
   CTUI_TEST_ASSERT(lv.after == strlen("~/Pr"),
-                   "ctrl+left: a word back, / separates (after %zu)",
-                   lv.after);
+                   "ctrl+left: a word back, / separates (after %zu)", lv.after);
   press(&lv, CTUI_KEY_LEFT, CTUI_MOD_CTRL, out, sizeof out);
   press(&lv, CTUI_KEY_RIGHT, 0, out, sizeof out);
   type(&lv, "x");
   CTUI_TEST_ASSERT(strcmp(lv.input, "fxire ~/Pr") == 0,
                    "typing inserts at the cursor (\"%s\")", lv.input);
   type(&lv, "\x7f");
-  CTUI_TEST_ASSERT(strcmp(lv.input, "fire ~/Pr") == 0 &&
-                       lv.l.cand_count > 0 && lv.sel == -1,
+  CTUI_TEST_ASSERT(strcmp(lv.input, "fire ~/Pr") == 0 && lv.l.cand_count > 0 &&
+                       lv.sel == -1,
                    "backspace before it; the part before it completes, "
-                   "nothing preselected (%d)", lv.l.cand_count);
+                   "nothing preselected (%d)",
+                   lv.l.cand_count);
   press(&lv, CTUI_KEY_RIGHT, CTUI_MOD_CTRL, out, sizeof out);
   press(&lv, CTUI_KEY_DOWN, 0, out, sizeof out);
   press(&lv, CTUI_KEY_DOWN, 0, out, sizeof out);
@@ -642,7 +647,8 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
   CTUI_TEST_ASSERT(strcmp(lv.input, "fire-starter  ~/Pr") == 0 &&
                        lv.after == strlen(" ~/Pr"),
                    "Tab completes what's before it and keeps the rest "
-                   "(\"%s\")", lv.input);
+                   "(\"%s\")",
+                   lv.input);
   press(&lv, CTUI_KEY_DELETE, 0, out, sizeof out);
   type(&lv, "\x0b");
   CTUI_TEST_ASSERT(strcmp(lv.input, "fire-starter ") == 0 && lv.after == 0,
@@ -657,17 +663,17 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
                    "ctrl+u: everything before it (\"%s\")", lv.input);
   type(&lv, "\x05\x17\x17");
   screen = render_lv(&lv, 8, 70);
-  CTUI_TEST_ASSERT(lv.input[0] == '\0' &&
-                       ctui_test_row_contains(screen, 0, "\xe2\x80\xba \xe2\x96\x8f"),
-                   "ctrl+e, ctrl+w; the cursor is drawn");
+  CTUI_TEST_ASSERT(
+      lv.input[0] == '\0' &&
+          ctui_test_row_contains(screen, 0, "\xe2\x80\xba \xe2\x96\x8f"),
+      "ctrl+e, ctrl+w; the cursor is drawn");
   ctui_screen_free(screen);
   type(&lv, "echo hello");
   for (int i = 0; i < 5; i++) {
     press(&lv, CTUI_KEY_LEFT, 0, out, sizeof out);
   }
   screen = render_lv(&lv, 8, 70);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0,
-                                          "echo \xe2\x96\x8fhello"),
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "echo \xe2\x96\x8fhello"),
                    "... where it is");
   ctui_screen_free(screen);
   press(&lv, CTUI_KEY_ENTER, 0, out, sizeof out);
@@ -686,7 +692,8 @@ static void test_popup(CTUI_WM_LAUNCHER *src) {
 
   /* the history arrives: ranked by it, and a NoDisplay app is offered
    * once it's pinned or in the history */
-  type(&lv, "\x15" "fire");
+  type(&lv, "\x15"
+            "fire");
   CTUI_TEST_ASSERT(cand_index(&lv.l, "Firewall Helper") < 0,
                    "(a NoDisplay app isn't offered by itself)");
   const char *pins[] = {"secret.desktop", NULL};
@@ -806,15 +813,16 @@ static void test_kwin(void) {
   CTUI_TEST_ASSERT(k.windows[1].seq == before && k.windows[0].seq < before &&
                        k.next_seq == before + 1,
                    "each new window gets the next seq; updates keep theirs");
-  CTUI_TEST_ASSERT(ctui_wm_windows_place(&k, "{b}", "DP-1", 425, 32, 2112, 1310) ==
-                           0 &&
-                       kw.queued == 1,
-                   "a place command queues");
+  CTUI_TEST_ASSERT(
+      ctui_wm_windows_place(&k, "{b}", "DP-1", 425, 32, 2112, 1310) == 0 &&
+          kw.queued == 1,
+      "a place command queues");
   CTUI_TEST_ASSERT(strcmp(kw.queue[0], "{\"action\":\"place\",\"id\":\"{b}\","
-                                      "\"output\":\"DP-1\",\"x\":425,"
-                                      "\"y\":32,\"w\":2112,\"h\":1310}") == 0,
+                                       "\"output\":\"DP-1\",\"x\":425,"
+                                       "\"y\":32,\"w\":2112,\"h\":1310}") == 0,
                    "as JSON the script reads: %s", kw.queue[0]);
-  CTUI_TEST_ASSERT(ctui_wm_windows_place(&k, "{nope}", "DP-1", 0, 0, 1, 1) == -1,
+  CTUI_TEST_ASSERT(ctui_wm_windows_place(&k, "{nope}", "DP-1", 0, 0, 1, 1) ==
+                       -1,
                    "not for an unknown window");
   CTUI_WM_BUF script = {0};
   ctui_wm_kwin_script(&script, "org.test");
@@ -836,15 +844,14 @@ static void test_config(void) {
              " \"screens\": {\"DP-1\": {\"zones\": {}}}}",
              0644);
   CTUI_WM_CONFIG *cfg = ctui_wm_config_load(path, err, sizeof err);
-  CTUI_TEST_ASSERT(cfg && cfg->launcher.enabled &&
-                       strcmp(cfg->launcher.pinned[1], "kitty.desktop") == 0 &&
-                       !cfg->launcher.pinned[2] &&
-                       strcmp(cfg->launcher.zone, "DP-1/main") == 0 &&
-                       cfg->launcher.width.percent &&
-                       cfg->launcher.lines == 14 &&
-                       cfg->launcher.history == 200,
-                   "the launcher config parses, with defaults (%s)",
-                   cfg ? "" : err);
+  CTUI_TEST_ASSERT(
+      cfg && cfg->launcher.enabled &&
+          strcmp(cfg->launcher.pinned[1], "kitty.desktop") == 0 &&
+          !cfg->launcher.pinned[2] &&
+          strcmp(cfg->launcher.zone, "DP-1/main") == 0 &&
+          cfg->launcher.width.percent && cfg->launcher.lines == 14 &&
+          cfg->launcher.history == 200,
+      "the launcher config parses, with defaults (%s)", cfg ? "" : err);
   ctui_wm_config_free(cfg);
   write_file("config.json", "{\"screens\": {}}", 0644);
   cfg = ctui_wm_config_load(path, err, sizeof err);
@@ -853,8 +860,7 @@ static void test_config(void) {
                    "absent: off, with an empty pinned list");
   ctui_wm_config_free(cfg);
   write_file("config.json",
-             "{\"launcher\": {\"pinned\": [\"a\", 3]}, \"screens\": {}}",
-             0644);
+             "{\"launcher\": {\"pinned\": [\"a\", 3]}, \"screens\": {}}", 0644);
   cfg = ctui_wm_config_load(path, err, sizeof err);
   CTUI_TEST_ASSERT(!cfg && strstr(err, "pinned"), "a bad pin is an error");
   write_file("config.json",

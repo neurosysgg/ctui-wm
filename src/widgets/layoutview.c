@@ -77,10 +77,9 @@ void ctui_wm_layoutview_update(CTUI_WM_LAYOUTVIEW *lv) {
   int n = 0;
   for (int i = 0; i < lv->handle_count && n < CTUI_WM_BD_MAX_LINES; i++) {
     const CTUI_WM_LHANDLE *h = &lv->handles[i];
-    lines[n++] = h->vertical ? (CTUI_WM_BD_LINE){h->pos, h->lo, h->pos,
-                                                 h->hi, i == sel}
-                             : (CTUI_WM_BD_LINE){h->lo, h->pos, h->hi,
-                                                 h->pos, i == sel};
+    lines[n++] =
+        h->vertical ? (CTUI_WM_BD_LINE){h->pos, h->lo, h->pos, h->hi, i == sel}
+                    : (CTUI_WM_BD_LINE){h->lo, h->pos, h->hi, h->pos, i == sel};
   }
   int same = n == lv->lines.line_count;
   for (int i = 0; same && i < n; i++) {
@@ -143,8 +142,7 @@ static void send_zones(CTUI_WM_LAYOUTVIEW *lv) {
 
 static void tell(CTUI_WM_LAYOUTVIEW *lv, const char *action) {
   char line[96];
-  snprintf(line, sizeof line, "{\"cmd\":\"layout\",\"action\":\"%s\"}",
-           action);
+  snprintf(line, sizeof line, "{\"cmd\":\"layout\",\"action\":\"%s\"}", action);
   ctui_wm_hubconn_send(&lv->conn, line);
 }
 
@@ -251,8 +249,8 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   double cw, ch;
   cell_size(lv, self, &cw, &ch);
   if (m->action == CTUI_MOUSE_PRESS && m->button == 0) {
-    int h = ctui_wm_layoutview_hit(lv, (m->col + 0.5) * cw,
-                                   (m->row + 0.5) * ch, cw > ch ? cw : ch);
+    int h = ctui_wm_layoutview_hit(lv, (m->col + 0.5) * cw, (m->row + 0.5) * ch,
+                                   cw > ch ? cw : ch);
     pick(lv, h);
     if (h >= 0) {
       lv->dragging = 1;
@@ -334,8 +332,7 @@ static void render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
            " layout%s: drag a line | Tab: next | arrows: 1 px, shift: 10 | "
            "Enter: save | Esc: discard | q: leave ",
            lv->st.unsaved || lv->changed ? " (unsaved)" : "");
-  put_centered(self, comp, self->h / 2 + 3, self->w / 2, help,
-               CTUI_COLOR_CYAN);
+  put_centered(self, comp, self->h / 2 + 3, self->w / 2, help, CTUI_COLOR_CYAN);
 }
 
 static void setup(CTUI_WIDGET *self) {

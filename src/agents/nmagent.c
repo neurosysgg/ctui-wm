@@ -47,8 +47,8 @@ int ctui_wm_nmagent_plan(const CTUI_WM_NMAGENT_CONN *c, const char *setting,
   /* an SSID is whatever the access point broadcasts */
   char name[64];
   ctui_wm_prompt_untrusted(c->ssid && c->ssid[0] ? c->ssid
-                           : c->id                ? c->id
-                                                  : "",
+                           : c->id               ? c->id
+                                                 : "",
                            40, name, sizeof name);
   const char *km = c->key_mgmt ? c->key_mgmt : "wpa-psk";
   if (strcmp(setting, "802-11-wireless-security") == 0) {
@@ -90,8 +90,7 @@ int ctui_wm_nmagent_plan(const CTUI_WM_NMAGENT_CONN *c, const char *setting,
     return 0; /* "vpn" (the plugin's own dialog), "wireguard", ... */
   }
   if (flags & CTUI_WM_NMAGENT_REQUEST_NEW) {
-    snprintf(out->error, sizeof out->error,
-             "The saved password didn't work.");
+    snprintf(out->error, sizeof out->error, "The saved password didn't work.");
   }
   return out->count;
 }
@@ -218,8 +217,8 @@ static void on_answer(CTUI_WM_PROMPTS *p, unsigned id,
   }
   int rc = reply_secrets(r, values);
   ctui_logf(rc >= 0 ? E_INF : E_WRN,
-            "[CTUI_WM:NMAGENT] - %s: secrets sent (%s) @ tick %d\n",
-            r->setting, rc >= 0 ? "ok" : strerror(-rc), ctui_tick_advance());
+            "[CTUI_WM:NMAGENT] - %s: secrets sent (%s) @ tick %d\n", r->setting,
+            rc >= 0 ? "ok" : strerror(-rc), ctui_tick_advance());
   req_drop(a, r);
 }
 
@@ -342,21 +341,24 @@ static int method_get_secrets(sd_bus_message *m, void *userdata,
     r = sd_bus_reply_method_errorf(m, SD_BUS_ERROR_INVALID_ARGS,
                                    "unreadable request");
   } else if (!ctui_wm_nmagent_plan(&c, setting, flags, &ask)) {
-    ctui_logf(E_INF, "[CTUI_WM:NMAGENT] - no secrets to ask for %s of \"%s\" "
-              "(flags %#x)\n", setting, c.id ? c.id : "", flags);
+    ctui_logf(E_INF,
+              "[CTUI_WM:NMAGENT] - no secrets to ask for %s of \"%s\" "
+              "(flags %#x)\n",
+              setting, c.id ? c.id : "", flags);
     r = sd_bus_reply_method_errorf(m, ERR_NO_SECRETS,
                                    "ctui-wm can't ask for %s", setting);
   } else {
-    ctui_logf(E_INF, "[CTUI_WM:NMAGENT] - asking for %s of \"%s\" (flags "
-              "%#x) @ tick %d\n", setting, c.id ? c.id : "", flags,
-              ctui_tick_advance());
+    ctui_logf(E_INF,
+              "[CTUI_WM:NMAGENT] - asking for %s of \"%s\" (flags "
+              "%#x) @ tick %d\n",
+              setting, c.id ? c.id : "", flags, ctui_tick_advance());
     a->reqs = realloc(a->reqs, sizeof *a->reqs * (size_t)(a->req_count + 1));
     CTUI_WM_NMAGENT_REQ *q = &a->reqs[a->req_count++];
     *q = (CTUI_WM_NMAGENT_REQ){.call = sd_bus_message_ref(m),
                                .conn_path = strdup(path),
                                .setting = strdup(setting),
-                               .key_mgmt = c.key_mgmt ? strdup(c.key_mgmt)
-                                                      : NULL,
+                               .key_mgmt =
+                                   c.key_mgmt ? strdup(c.key_mgmt) : NULL,
                                .ask = ask};
     /* the prompt last: adding it announces it */
     unsigned id = ctui_wm_prompts_add(a->prompts, ask.title, ask.text,
@@ -376,8 +378,7 @@ static int method_get_secrets(sd_bus_message *m, void *userdata,
   return r;
 }
 
-static int method_cancel(sd_bus_message *m, void *userdata,
-                         sd_bus_error *err) {
+static int method_cancel(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)err;
   CTUI_WM_NMAGENT *a = userdata;
   const char *path, *setting;
@@ -517,10 +518,9 @@ int ctui_wm_nmagent_start(CTUI_WM_NMAGENT *a, sd_bus *bus,
                          on_owner_changed, a);
   }
   if (r >= 0) {
-    r = sd_bus_call_method_async(bus, &a->call, "org.freedesktop.DBus",
-                                 "/org/freedesktop/DBus",
-                                 "org.freedesktop.DBus", "GetNameOwner",
-                                 owner_reply, a, "s", NM_NAME);
+    r = sd_bus_call_method_async(
+        bus, &a->call, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+        "org.freedesktop.DBus", "GetNameOwner", owner_reply, a, "s", NM_NAME);
   }
   if (r < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:NMAGENT] - can't start: %s\n", strerror(-r));

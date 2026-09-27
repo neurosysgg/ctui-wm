@@ -41,9 +41,9 @@ struct CTUI_WM_MENU_NODE {
 typedef struct CTUI_WM_MENU CTUI_WM_MENU;
 struct CTUI_WM_MENU {
   int open;
-  unsigned gen;  /* bumped by every open: a popup follows one menu only */
-  char *key;     /* the tray item's key */
-  char *title;   /* the item's title, for the popup */
+  unsigned gen; /* bumped by every open: a popup follows one menu only */
+  char *key;    /* the tray item's key */
+  char *title;  /* the item's title, for the popup */
   char *service, *path;
   CTUI_WM_MENU_NODE root; /* its children are the top-level items */
   int loaded;             /* the first layout has arrived */
@@ -103,8 +103,7 @@ int ctui_wm_menu_read_layout(sd_bus_message *msg, CTUI_WM_MENU_NODE *node);
 /* opens key's menu (the item's service and dbusmenu path) after closing
  * any open one; the tree arrives async. 0 on success. */
 int ctui_wm_menu_open(CTUI_WM_MENU *m, sd_bus *bus, const char *key,
-                      const char *title, const char *service,
-                      const char *path);
+                      const char *title, const char *service, const char *path);
 /* a local menu: one of ours, no app or bus behind it (the tasks row's
  * app menu). Closes any open menu and returns the root to fill in with
  * ctui_wm_menu_node_add(); ctui_wm_menu_loaded() then shows it. A click

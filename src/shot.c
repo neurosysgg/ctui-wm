@@ -36,17 +36,15 @@ void ctui_wm_shot_settings(const CTUI_WM_JSON *s, CTUI_WM_SHOT_CFG *out) {
 }
 
 int ctui_wm_shot_geometry(const char *text, int *x, int *y, int *w, int *h) {
-  return sscanf(text, " %d,%d %dx%d", x, y, w, h) == 4 && *w > 0 && *h > 0
-             ? 0
-             : -1;
+  return sscanf(text, " %d,%d %dx%d", x, y, w, h) == 4 && *w > 0 && *h > 0 ? 0
+                                                                           : -1;
 }
 
-int ctui_wm_shot_locate(const CTUI_WM_OUTPUT *outs, int n, int x, int y,
-                        int w, int h, int *lx, int *ly, int *lw, int *lh) {
+int ctui_wm_shot_locate(const CTUI_WM_OUTPUT *outs, int n, int x, int y, int w,
+                        int h, int *lx, int *ly, int *lw, int *lh) {
   for (int i = 0; i < n; i++) {
     const CTUI_WM_OUTPUT *o = &outs[i];
-    if (x < o->x || y < o->y || x >= o->x + o->width ||
-        y >= o->y + o->height) {
+    if (x < o->x || y < o->y || x >= o->x + o->width || y >= o->y + o->height) {
       continue;
     }
     *lx = x - o->x;
@@ -128,8 +126,7 @@ int ctui_wm_shot_capture_main(const CTUI_WM_CONFIG *cfg) {
   setenv("FILE", part, 1);
   st = system(c.capture);
   FILE *f = fopen(part, "rb");
-  if (!WIFEXITED(st) || WEXITSTATUS(st) != 0 || !f ||
-      rename(part, file) != 0) {
+  if (!WIFEXITED(st) || WEXITSTATUS(st) != 0 || !f || rename(part, file) != 0) {
     if (f) {
       fclose(f);
     }

@@ -44,8 +44,8 @@ static int check_row(const PAGE *p, int i, char *out, size_t cap) {
     return ctui_wm_xkb_describe_layout(&g_xkb, text, out, cap);
   case CTUI_WM_CHECK_XKB_VARIANT: {
     int l = ctui_wm_settings_layout_row(p);
-    return ctui_wm_xkb_describe_variant(&g_xkb, l >= 0 ? p->texts[l] : "",
-                                        text, out, cap);
+    return ctui_wm_xkb_describe_variant(&g_xkb, l >= 0 ? p->texts[l] : "", text,
+                                        out, cap);
   }
   case CTUI_WM_CHECK_XKB_OPTIONS:
     return ctui_wm_xkb_describe_options(&g_xkb, text, out, cap);
@@ -72,8 +72,8 @@ void ctui_wm_settings_refresh(PAGE *p) {
                s->path[0]);
     }
     r->hint = p->hints[i][0] ? p->hints[i] : NULL;
-    r->disabled = (s->needs > 0 && !p->rows[s->needs - 1].value) ||
-                  p->absent[i];
+    r->disabled =
+        (s->needs > 0 && !p->rows[s->needs - 1].value) || p->absent[i];
   }
 }
 
@@ -91,13 +91,11 @@ static void lists_load(const CTUI_WM_JSON *doc) {
   g_zone_opts[0] = g_output_opts[0] = "default";
   g_zone_count = g_output_count = 1;
   const CTUI_WM_JSON *sc = ctui_wm_json_get(doc, "screens");
-  for (int i = 0; sc && sc->type == CTUI_WM_JSON_OBJECT && i < sc->count;
-       i++) {
+  for (int i = 0; sc && sc->type == CTUI_WM_JSON_OBJECT && i < sc->count; i++) {
     ctui_wm_settings_add_name(g_output_names, g_output_opts, &g_output_count,
                               sc->keys[i]);
     const CTUI_WM_JSON *z = ctui_wm_json_get(&sc->items[i], "zones");
-    for (int j = 0; z && z->type == CTUI_WM_JSON_OBJECT && j < z->count;
-         j++) {
+    for (int j = 0; z && z->type == CTUI_WM_JSON_OBJECT && j < z->count; j++) {
       ctui_wm_settings_add_name(g_zone_names, g_zone_opts, &g_zone_count,
                                 z->keys[j]);
     }
@@ -165,8 +163,8 @@ int ctui_wm_settings_commit(const char *text, const char *cur,
   if (strcmp(cur, text) == 0) {
     done = "Nothing changed in the config.";
   } else if (ctui_wm_hub_alive(ctui_wm_hub_socket()) &&
-             ctui_wm_hub_tell(ctui_wm_hub_socket(),
-                              "{\"cmd\":\"reload\"}") == 0) {
+             ctui_wm_hub_tell(ctui_wm_hub_socket(), "{\"cmd\":\"reload\"}") ==
+                 0) {
     done = "Saved; ctui-wm was told to reload.";
   } else {
     done = "Saved; ctui-wm isn't running, it reads it on its next start.";
@@ -194,8 +192,7 @@ void ctui_wm_settings_save_now(void) {
       char why[160];
       go[k][i] = p->dirty[i] && check_row(p, i, why, sizeof why) == 0;
       if (p->dirty[i] && !go[k][i] && !held[0]) {
-        snprintf(held, sizeof held, "%s: %s", p->def->settings[i].label,
-                 why);
+        snprintf(held, sizeof held, "%s: %s", p->def->settings[i].label, why);
       }
       any |= go[k][i];
     }

@@ -186,8 +186,8 @@ int ctui_wm_devview_click(const CTUI_WM_DEVVIEW *dv, int row, int col,
       action = v->mounted ? "open" : "mount";
     }
     CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b, "{\"cmd\":\"devices\",\"action\":\"%s\",\"id\":",
-                       action);
+    ctui_wm_buf_printf(
+        &b, "{\"cmd\":\"devices\",\"action\":\"%s\",\"id\":", action);
     ctui_wm_json_quote(&b, v->id);
     ctui_wm_buf_add(&b, "}", 1);
     return ctui_wm_buf_move(&b, out, cap);

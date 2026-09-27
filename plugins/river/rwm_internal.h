@@ -10,10 +10,10 @@
 #include "frame.h"
 #include "input.h"
 #include "memory.h"
-#include "rules.h"
 #include "river-layer-shell-v1-client-protocol.h"
 #include "river-window-management-v1-client-protocol.h"
 #include "river-xkb-bindings-v1-client-protocol.h"
+#include "rules.h"
 
 #include "ctui.h"
 
@@ -24,9 +24,9 @@
 #define RWM_HUB_QUEUE 16
 #define LAYER_EXCLUSIVE 1
 #define LAYER_ON_DEMAND 2
-#define SWEEP_MIN 32         /* px: a smaller sweep is a slip, not a box */
+#define SWEEP_MIN 32        /* px: a smaller sweep is a slip, not a box */
 #define SWEEP_WAIT_MS 10000 /* how long a swept box waits for its window */
-#define CLICK_SLOP 4         /* px a Super+right click may move, not a drag */
+#define CLICK_SLOP 4        /* px a Super+right click may move, not a drag */
 
 typedef struct RWM RWM;
 
@@ -63,8 +63,8 @@ struct WIN {
   int w, h; /* what river says it is (0 until the first dimensions) */
   OUT *out;
   MODE mode;
-  MODE before_fs; /* the mode a fullscreen one goes back to */
-  char zone[64];  /* a tiled one fills this zone instead of the area */
+  MODE before_fs;      /* the mode a fullscreen one goes back to */
+  char zone[64];       /* a tiled one fills this zone instead of the area */
   CTUI_WM_RWM_BOX box; /* a floating one's place; a tiled one's target */
   int center;          /* float: center it once its size is known */
   int proposed_w, proposed_h, placed_x, placed_y, fs_sent;
@@ -72,8 +72,8 @@ struct WIN {
   int border;
   int is_new, closed, minimized, shown, ssd;
   int redecorate; /* CSD or ours again, next manage: a new hint, a reload */
-  int reported; /* the hub has it */
-  int dirty;    /* the hub's copy is stale */
+  int reported;   /* the hub has it */
+  int dirty;      /* the hub's copy is stale */
   /* what the window asked for since the last manage */
   int req_fs, req_exit_fs, req_max, req_unmax, req_min;
   OUT *req_fs_out;
@@ -186,8 +186,8 @@ struct RWM {
   /* a swept box waiting for the window its command opens */
   CTUI_WM_RWM_BOX sweep_box;
   long sweep_until; /* ms; 0 = none waiting */
-  int managed; /* a manage sequence ran: later windows are really new */
-  char active[48]; /* the id the hub was last told is active */
+  int managed;      /* a manage sequence ran: later windows are really new */
+  char active[48];  /* the id the hub was last told is active */
   int finished;
   /* the hub */
   int hub_fd;
@@ -199,9 +199,9 @@ struct RWM {
   char self_exe[4096];
   /* where the windows are, for a WM restarted after this one */
   CTUI_WM_RWM_MEMORY memory;
-  char *mem_saved; /* the file's text as last written */
+  char *mem_saved;            /* the file's text as last written */
   CTUI_WM_RWM_FRAMES *frames; /* NULL: no font */
-  CTUI_WM_RWM_INPUTS *inputs;  /* NULL: out of memory */
+  CTUI_WM_RWM_INPUTS *inputs; /* NULL: out of memory */
 };
 
 /* in the WM's cwd, its state dir */

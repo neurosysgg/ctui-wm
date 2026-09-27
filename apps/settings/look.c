@@ -28,8 +28,8 @@ static int has_icons(const char *dir) {
   char line[4096];
   int yes = 0;
   while (!yes && fgets(line, sizeof line, f)) {
-    yes = strncmp(line, "Directories=", 12) == 0 && line[12] &&
-          line[12] != '\n';
+    yes =
+        strncmp(line, "Directories=", 12) == 0 && line[12] && line[12] != '\n';
   }
   fclose(f);
   return yes;

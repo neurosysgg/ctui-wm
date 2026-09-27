@@ -117,8 +117,7 @@ int main(void) {
                                          "/AP/4", "/AP/5", NULL};
   device(&n, "/D/3", "wlan0", CTUI_WM_NM_DEVICE_WIFI, 100, "/A/1", "/AP/2",
          wlan_aps);
-  device(&n, "/D/2", "enp10s0", CTUI_WM_NM_DEVICE_ETHERNET, 20, "/", "",
-         NULL);
+  device(&n, "/D/2", "enp10s0", CTUI_WM_NM_DEVICE_ETHERNET, 20, "/", "", NULL);
   device(&n, "/D/4", "virbr0", 13, 100, "/A/2", "", NULL);
   static const char *const p2p_aps[] = {"/AP/9", NULL};
   device(&n, "/D/5", "wlan1", CTUI_WM_NM_DEVICE_WIFI, 30, "/", "/", p2p_aps);
@@ -147,26 +146,24 @@ int main(void) {
   msg = snapshot(&n);
   net = ctui_wm_json_get(msg, "network");
   const CTUI_WM_JSON *p = ctui_wm_json_get(net, "primary");
-  CTUI_TEST_ASSERT(strcmp(field(net, "state"), "connected") == 0 &&
-                       strcmp(field(net, "connectivity"), "full") == 0 &&
-                       ctui_wm_json_bool(
-                           ctui_wm_json_get(ctui_wm_json_get(net, "wifi"),
-                                            "device"),
-                           0),
-                   "state, connectivity, a Wi-Fi device");
+  CTUI_TEST_ASSERT(
+      strcmp(field(net, "state"), "connected") == 0 &&
+          strcmp(field(net, "connectivity"), "full") == 0 &&
+          ctui_wm_json_bool(
+              ctui_wm_json_get(ctui_wm_json_get(net, "wifi"), "device"), 0),
+      "state, connectivity, a Wi-Fi device");
   CTUI_TEST_ASSERT(strcmp(field(p, "name"), "HomeWLAN") == 0 &&
                        strcmp(field(p, "type"), "wifi") == 0 &&
                        ctui_wm_json_num(ctui_wm_json_get(p, "strength"), 0) ==
                            57,
                    "primary: the access point in use's strength");
   const CTUI_WM_JSON *wired = ctui_wm_json_get(net, "wired");
-  CTUI_TEST_ASSERT(wired->count == 1 &&
-                       strcmp(field(&wired->items[0], "device"), "enp10s0") ==
-                           0 &&
-                       strcmp(field(&wired->items[0], "state"),
-                              "unavailable") == 0,
-                   "wired: ethernet only (no bridge), no cable = "
-                   "unavailable");
+  CTUI_TEST_ASSERT(
+      wired->count == 1 &&
+          strcmp(field(&wired->items[0], "device"), "enp10s0") == 0 &&
+          strcmp(field(&wired->items[0], "state"), "unavailable") == 0,
+      "wired: ethernet only (no bridge), no cable = "
+      "unavailable");
   const CTUI_WM_JSON *nets = ctui_wm_json_get(net, "networks");
   CTUI_TEST_ASSERT(nets->count == 3, "one entry per SSID, no hidden ones, "
                                      "nothing from an unmanaged device");
@@ -283,12 +280,13 @@ int main(void) {
   n.connectivity = 3;
   load(&n, &nv);
   screen = render(&nv, 6, 32);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "limited") &&
-                       ctui_test_row_contains(screen, 1, "Wired connection 1") &&
-                       ctui_test_row_contains(screen, 1, "…") &&
-                       ctui_test_row_contains(screen, 2, "HomeWLAN"),
-                   "limited connectivity in the header; the wired device "
-                   "first, connecting");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 0, "limited") &&
+          ctui_test_row_contains(screen, 1, "Wired connection 1") &&
+          ctui_test_row_contains(screen, 1, "…") &&
+          ctui_test_row_contains(screen, 2, "HomeWLAN"),
+      "limited connectivity in the header; the wired device "
+      "first, connecting");
   ctui_screen_free(screen);
   CTUI_TEST_ASSERT(ctui_wm_netview_click(&nv, 1, 31, cmd, sizeof cmd) &&
                        strstr(cmd, "\"action\":\"disconnect\","
@@ -305,8 +303,7 @@ int main(void) {
 
   /* --- one row --- */
   screen = render(&nv, 1, 32);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0,
-                                          "▂▄▆█ HomeWLAN (limited)"),
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "▂▄▆█ HomeWLAN (limited)"),
                    "one row: the connection in use and its connectivity");
   ctui_screen_free(screen);
   ctui_wm_network_set(&n.primary, "/");

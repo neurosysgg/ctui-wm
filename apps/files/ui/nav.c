@@ -16,7 +16,7 @@
  * A row of them under the header once there are two. */
 #define TABS_MAX 9
 typedef struct {
-  char path[PATH_MAX];  /* the folder (an archive's: arc and inner too) */
+  char path[PATH_MAX]; /* the folder (an archive's: arc and inner too) */
   char arc[PATH_MAX];
   char inner[PATH_MAX];
   char sel[NAME_MAX + 1]; /* the selected entry */
@@ -184,8 +184,7 @@ static void go_refresh(void) {
     ctui_wm_launcher_add_zsh(&g_go.l, g_go.line, g_go.z.rows);
   }
   g_go.n = 0;
-  for (int i = 0; i < g_go.l.cand_count && g_go.n < CTUI_WM_LAUNCHER_MAX;
-       i++) {
+  for (int i = 0; i < g_go.l.cand_count && g_go.n < CTUI_WM_LAUNCHER_MAX; i++) {
     /* a folder, or what zsh completes with a '/' after it (~user) */
     const CTUI_WM_CAND *c = &g_go.l.cands[i];
     size_t il = c->insert ? strlen(c->insert) : 0;
@@ -229,8 +228,10 @@ void ctui_wm_files_ui_go_open(void) {
       g_go.watch = ctui_io_watch(g_go.z.fd, CTUI_IO_READ, &g_dlg_w, on_go_zsh);
     }
   }
-  g_go.entry = (CTUI_ENTRY){.buf = g_go.buf, .cap = sizeof g_go.buf,
-                            .placeholder = "a folder", .style = &g_sh.style};
+  g_go.entry = (CTUI_ENTRY){.buf = g_go.buf,
+                            .cap = sizeof g_go.buf,
+                            .placeholder = "a folder",
+                            .style = &g_sh.style};
   char text[PATH_MAX];
   size_t hl = strlen(g_home);
   const char *here = in_archive() ? "" : g_dir.path;
@@ -350,8 +351,12 @@ void ctui_wm_files_ui_go_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     for (int c = 0; c < w; c++) {
       uint32_t ch = ' ';
       if (r == 0 || r == h - 1 || (rows && r == 2)) {
-        ch = c == 0       ? (r == 0 ? 0x256d : r == h - 1 ? 0x2570 : 0x251c)
-             : c == w - 1 ? (r == 0 ? 0x256e : r == h - 1 ? 0x256f : 0x2524)
+        ch = c == 0       ? (r == 0       ? 0x256d
+                             : r == h - 1 ? 0x2570
+                                          : 0x251c)
+             : c == w - 1 ? (r == 0       ? 0x256e
+                             : r == h - 1 ? 0x256f
+                                          : 0x2524)
                           : 0x2500;
       } else if (c == 0 || c == w - 1) {
         ch = 0x2502;
@@ -360,8 +365,7 @@ void ctui_wm_files_ui_go_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
   }
   ctui_widget_puts(self, comp, y, x + 2, " Go to ", st->title_fg, st->bg);
-  ctui_entry_draw(self, comp, y + 1, x + 2, w - 4, &g_go.entry,
-                  g_go.sel < 0);
+  ctui_entry_draw(self, comp, y + 1, x + 2, w - 4, &g_go.entry, g_go.sel < 0);
   for (int i = 0; i < rows; i++) {
     int k = g_go.scroll + i;
     const CTUI_WM_CAND *c = &g_go.l.cands[g_go.idx[k]];
@@ -373,8 +377,9 @@ void ctui_wm_files_ui_go_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     ctui_widget_puts_cut(self, comp, y + 3 + i, x + 2, c->label, w - 4,
                          sel ? st->sel_fg : st->fg, sel ? st->sel_bg : st->bg);
   }
-  const char *hint = " tab complete \xc2\xb7 \xe2\x86\x91\xe2\x86\x93 pick \xc2\xb7 "
-                     "enter go \xc2\xb7 esc cancel ";
+  const char *hint =
+      " tab complete \xc2\xb7 \xe2\x86\x91\xe2\x86\x93 pick \xc2\xb7 "
+      "enter go \xc2\xb7 esc cancel ";
   int hw = ctui_utf8_width(hint);
   if (hw + 4 < w) {
     ctui_widget_puts(self, comp, y + h - 1, x + w - hw - 2, hint, st->dim_fg,

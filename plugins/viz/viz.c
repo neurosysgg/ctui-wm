@@ -49,8 +49,9 @@ int ctui_wm_viz_parse(CTUI_WM_VIZ *v, const CTUI_WM_JSON *s, char *err,
     double floor_db = ctui_wm_json_num(&range->items[0], 1);
     double top_db = ctui_wm_json_num(&range->items[1], 1);
     if (floor_db < -60.0 || top_db > 0.0 || top_db - floor_db < 3.0) {
-      snprintf(err, cap, "viz: \"range\" is [floor, top] within -60..0 dBFS, "
-                         "at least 3 dB apart");
+      snprintf(err, cap,
+               "viz: \"range\" is [floor, top] within -60..0 dBFS, "
+               "at least 3 dB apart");
       return -1;
     }
     v->floor_db = (float)floor_db;
@@ -63,8 +64,9 @@ int ctui_wm_viz_parse(CTUI_WM_VIZ *v, const CTUI_WM_JSON *s, char *err,
   v->bar_px = ctui_wm_json_int(ctui_wm_json_get(s, "bar_width"), v->bar_px);
   v->gap_px = ctui_wm_json_int(ctui_wm_json_get(s, "gap"), v->gap_px);
   if (v->bar_px < 1 || v->gap_px < 0) {
-    snprintf(err, cap, "viz: \"bar_width\" is at least 1 (px), \"gap\" not "
-                       "negative");
+    snprintf(err, cap,
+             "viz: \"bar_width\" is at least 1 (px), \"gap\" not "
+             "negative");
     return -1;
   }
   v->peaks = ctui_wm_json_bool(ctui_wm_json_get(s, "peaks"), v->peaks);

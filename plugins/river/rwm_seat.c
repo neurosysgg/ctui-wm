@@ -3,8 +3,8 @@
 /* setsid() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "rwm_internal.h"
 #include "base/json.h"
+#include "rwm_internal.h"
 
 #include <linux/input-event-codes.h>
 #include <signal.h>
@@ -160,9 +160,7 @@ static void seat_leave(void *d, struct river_seat_v1 *o) {
   (void)o;
   ((SEAT *)d)->hovered = NULL;
 }
-static void seat_used(SEAT *s) {
-  s->rwm->last = s;
-}
+static void seat_used(SEAT *s) { s->rwm->last = s; }
 static void seat_interaction(void *d, struct river_seat_v1 *o,
                              struct river_window_v1 *w) {
   (void)o;
@@ -467,8 +465,7 @@ void ctui_wm_rwm_seat_manage(RWM *r, SEAT *s) {
       s->resize_btn = river_seat_v1_get_pointer_binding(s->obj, BTN_RIGHT,
                                                         CTUI_WM_RWM_SUPER);
       river_pointer_binding_v1_add_listener(s->move_btn, &POINTER_BINDING, s);
-      river_pointer_binding_v1_add_listener(s->resize_btn, &POINTER_BINDING,
-                                            s);
+      river_pointer_binding_v1_add_listener(s->resize_btn, &POINTER_BINDING, s);
       s->sweep_btn = river_seat_v1_get_pointer_binding(s->obj, BTN_MIDDLE,
                                                        CTUI_WM_RWM_SUPER);
       river_pointer_binding_v1_add_listener(s->sweep_btn, &POINTER_BINDING, s);
@@ -478,10 +475,10 @@ void ctui_wm_rwm_seat_manage(RWM *r, SEAT *s) {
     }
     /* the config's, else the environment's; what the WM starts gets it
      * in its environment too */
-    const char *theme = r->rules.cursor ? r->rules.cursor
-                                        : getenv("XCURSOR_THEME");
+    const char *theme =
+        r->rules.cursor ? r->rules.cursor : getenv("XCURSOR_THEME");
     const char *env_size = getenv("XCURSOR_SIZE");
-    int size = r->rules.cursor_size ? r->rules.cursor_size
+    int size = r->rules.cursor_size             ? r->rules.cursor_size
                : env_size && atoi(env_size) > 0 ? atoi(env_size)
                                                 : 24;
     if (theme && *theme) {

@@ -57,8 +57,8 @@ static int table_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
       return 1;
     }
     /* nothing goes into the trash but by trashing */
-    if ((ch && strchr("pnrx\x16\x18", (int)ch)) ||
-        kp->type == CTUI_KEY_F2 || kp->type == CTUI_KEY_F7) {
+    if ((ch && strchr("pnrx\x16\x18", (int)ch)) || kp->type == CTUI_KEY_F2 ||
+        kp->type == CTUI_KEY_F7) {
       ctui_wm_files_ui_status("not in the trash: u restores, y copies out");
       return 1;
     }
@@ -78,9 +78,8 @@ static int table_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
       return 1;
     }
     /* read-only: nothing is written into an archive */
-    if ((ch && strchr("xpnrdDe\x16\x18", (int)ch)) ||
-        kp->type == CTUI_KEY_F2 || kp->type == CTUI_KEY_F7 ||
-        kp->type == CTUI_KEY_DELETE) {
+    if ((ch && strchr("xpnrdDe\x16\x18", (int)ch)) || kp->type == CTUI_KEY_F2 ||
+        kp->type == CTUI_KEY_F7 || kp->type == CTUI_KEY_DELETE) {
       ctui_wm_files_ui_status(
           "an archive is read-only: X extracts, y copies out");
       return 1;
@@ -575,9 +574,9 @@ void ctui_wm_files_ui_input_setup(void) {
   ctui_event_register("input", CTUI_OSC_EVENT, &g_header_w, on_osc);
   /* kitty 0.47+ speaks the drag and drop protocol; others never answer */
   const char *term = getenv("TERM");
-  g_dnd = (CTUI_WM_FILES_DND){.target = dnd_target,
-                              .source = dnd_source,
-                              .dropped = dnd_dropped};
-  g_dnd_ok = getenv("KITTY_WINDOW_ID") || (term && !strcmp(term, "xterm-kitty"));
+  g_dnd = (CTUI_WM_FILES_DND){
+      .target = dnd_target, .source = dnd_source, .dropped = dnd_dropped};
+  g_dnd_ok =
+      getenv("KITTY_WINDOW_ID") || (term && !strcmp(term, "xterm-kitty"));
   ctui_wm_files_dnd_enable(&g_dnd, g_dnd_ok);
 }

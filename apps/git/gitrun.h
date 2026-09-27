@@ -27,7 +27,7 @@ struct CTUI_WM_GIT_JOB {
   int cut;
   char err[512]; /* stderr's start */
   size_t err_len;
-  int status; /* the exit status once done; -1 if it didn't exit */
+  int status;             /* the exit status once done; -1 if it didn't exit */
   CTUI_WM_GIT_FN on_data; /* optional */
   CTUI_WM_GIT_FN on_done;
   void *ctx;

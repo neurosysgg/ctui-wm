@@ -122,15 +122,15 @@ typedef struct {
   /* the supervisor's service for this plugin's top-level config object
    * (plugins/wiz: "lights", plugins/hidpp: "mouse"), started now; NULL
    * with why in err */
-  CTUI_WM_SERVICE *(*service)(const CTUI_WM_CONFIG *cfg, long now_ms,
-                              char *err, size_t err_cap);
+  CTUI_WM_SERVICE *(*service)(const CTUI_WM_CONFIG *cfg, long now_ms, char *err,
+                              size_t err_cap);
   /* reading archives (ctui-files) */
   const CTUI_WM_ARCHIVE_OPS *archive;
 } CTUI_WM_PLUGIN;
 
 /* how a plugin fills in the fields every one has */
-#define CTUI_WM_PLUGIN_HEADER(NAME)                                         \
-  .abi = CTUI_WM_PLUGIN_ABI, .size = sizeof(CTUI_WM_PLUGIN),                \
+#define CTUI_WM_PLUGIN_HEADER(NAME)                                            \
+  .abi = CTUI_WM_PLUGIN_ABI, .size = sizeof(CTUI_WM_PLUGIN),                   \
   .config_size = sizeof(CTUI_WM_CONFIG), .name = (NAME)
 
 /* whether p (size bytes of it) is a usable plugin called name: 0, or -1
@@ -141,8 +141,8 @@ int ctui_wm_plugin_validate(const CTUI_WM_PLUGIN *p, size_t size,
 /* finds, loads, validates and inits plugin name: its vtable (slots
  * past what it was built with are NULL), or NULL with why in err */
 const CTUI_WM_PLUGIN *ctui_wm_plugin_load(const char *name,
-                                          const CTUI_WM_CONFIG *cfg,
-                                          char *err, size_t err_cap);
+                                          const CTUI_WM_CONFIG *cfg, char *err,
+                                          size_t err_cap);
 /* fini and dlclose every loaded plugin */
 void ctui_wm_plugin_unload_all(void);
 

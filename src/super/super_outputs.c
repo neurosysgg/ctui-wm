@@ -60,8 +60,7 @@ void ctui_wm_super_outputs_apply(SUPER *sv, int plugged) {
       c = NULL; /* there before: left as it is */
     }
     on_after += c ? c->enabled : heads[i].enabled;
-    if (c && ctui_wm_outman_differs(&heads[i], c) &&
-        count < MAX_HEADS) {
+    if (c && ctui_wm_outman_differs(&heads[i], c) && count < MAX_HEADS) {
       sets[count++] = *c;
       size_t len = strlen(names);
       snprintf(names + len, sizeof names - len, "%s%s", len ? ", " : "",

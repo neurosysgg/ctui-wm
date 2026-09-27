@@ -5,9 +5,9 @@
  * files, its patch with the changed words marked; the status: what's
  * staged, changed and untracked, a file's diff, staging a file or a hunk,
  * discarding, committing; the branches, tags and stashes: switching,
- * creating, renaming, deleting, stashing. Local only: nothing is fetched or pushed. Every
- * git call is a child (gitrun.h); see docs/git.md. This file: the state
- * every page shares, the setup; the pages are ui/'s other files
+ * creating, renaming, deleting, stashing. Local only: nothing is fetched or
+ * pushed. Every git call is a child (gitrun.h); see docs/git.md. This file: the
+ * state every page shares, the setup; the pages are ui/'s other files
  * (git_internal.h). */
 #define _GNU_SOURCE
 
@@ -75,12 +75,13 @@ void ctui_wm_git_title_set(void) {
 /* --- setup --- */
 
 static void usage(FILE *f) {
-  fprintf(f, "usage: ctui-git [--config=PATH] [PATH]\n"
-             "A local git browser: the repos under the config's \"git\": "
-             "{\"scan\"} dirs,\na repo's log as a graph, a commit's files and "
-             "patch, its status: staging\nfiles and hunks, committing. PATH (or "
-             "the cwd, when it's in a repo) opens\nthat repo's log. Nothing is "
-             "fetched or pushed. See docs/git.md.\n");
+  fprintf(f,
+          "usage: ctui-git [--config=PATH] [PATH]\n"
+          "A local git browser: the repos under the config's \"git\": "
+          "{\"scan\"} dirs,\na repo's log as a graph, a commit's files and "
+          "patch, its status: staging\nfiles and hunks, committing. PATH (or "
+          "the cwd, when it's in a repo) opens\nthat repo's log. Nothing is "
+          "fetched or pushed. See docs/git.md.\n");
 }
 
 /* the top of the repo dir is in, into out: 0, or -1 if it's in none */

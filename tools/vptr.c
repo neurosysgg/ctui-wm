@@ -15,47 +15,86 @@
 
 static struct wl_seat *seat;
 static struct zwlr_virtual_pointer_manager_v1 *mgr;
-static void reg(void *d, struct wl_registry *r, uint32_t name, const char *iface, uint32_t v) {
+static void reg(void *d, struct wl_registry *r, uint32_t name,
+                const char *iface, uint32_t v) {
   (void)d;
   (void)v;
-  if (!strcmp(iface, wl_seat_interface.name)) seat = wl_registry_bind(r, name, &wl_seat_interface, 1);
+  if (!strcmp(iface, wl_seat_interface.name))
+    seat = wl_registry_bind(r, name, &wl_seat_interface, 1);
   if (!strcmp(iface, zwlr_virtual_pointer_manager_v1_interface.name))
-    mgr = wl_registry_bind(r, name, &zwlr_virtual_pointer_manager_v1_interface, 1);
+    mgr = wl_registry_bind(r, name, &zwlr_virtual_pointer_manager_v1_interface,
+                           1);
 }
-static void unreg(void *d, struct wl_registry *r, uint32_t n) { (void)d; (void)r; (void)n; }
+static void unreg(void *d, struct wl_registry *r, uint32_t n) {
+  (void)d;
+  (void)r;
+  (void)n;
+}
 static const struct wl_registry_listener RL = {reg, unreg};
 static uint32_t t0;
 static uint32_t now(void) {
-  struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
   return (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
 }
-static void nap(int ms) { struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L}; nanosleep(&ts, NULL); }
+static void nap(int ms) {
+  struct timespec ts = {ms / 1000, (ms % 1000) * 1000000L};
+  nanosleep(&ts, NULL);
+}
 
 int main(int argc, char **argv) {
-  if (argc < 7) { fprintf(stderr, "usage: vptr W H x1 y1 x2 y2 [steps] [ms]\n"); return 2; }
+  if (argc < 7) {
+    fprintf(stderr, "usage: vptr W H x1 y1 x2 y2 [steps] [ms]\n");
+    return 2;
+  }
   unsigned W = atoi(argv[1]), H = atoi(argv[2]);
-  int x1 = atoi(argv[3]), y1 = atoi(argv[4]), x2 = atoi(argv[5]), y2 = atoi(argv[6]);
+  int x1 = atoi(argv[3]), y1 = atoi(argv[4]), x2 = atoi(argv[5]),
+      y2 = atoi(argv[6]);
   int steps = argc > 7 ? atoi(argv[7]) : 20, ms = argc > 8 ? atoi(argv[8]) : 30;
   struct wl_display *d = wl_display_connect(NULL);
-  if (!d) { fprintf(stderr, "no display\n"); return 1; }
+  if (!d) {
+    fprintf(stderr, "no display\n");
+    return 1;
+  }
   struct wl_registry *r = wl_display_get_registry(d);
   wl_registry_add_listener(r, &RL, NULL);
   wl_display_roundtrip(d);
-  if (!mgr) { fprintf(stderr, "no virtual pointer manager\n"); return 1; }
-  struct zwlr_virtual_pointer_v1 *p = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(mgr, seat);
+  if (!mgr) {
+    fprintf(stderr, "no virtual pointer manager\n");
+    return 1;
+  }
+  struct zwlr_virtual_pointer_v1 *p =
+      zwlr_virtual_pointer_manager_v1_create_virtual_pointer(mgr, seat);
   t0 = now();
-#define MOVE(x, y) do { zwlr_virtual_pointer_v1_motion_absolute(p, now(), (x), (y), W, H); zwlr_virtual_pointer_v1_frame(p); wl_display_flush(d); } while (0)
-  MOVE(x1 - 8, y1); nap(150); wl_display_roundtrip(d); MOVE(x1, y1); nap(400); wl_display_roundtrip(d);
-  zwlr_virtual_pointer_v1_button(p, now(), BTN_LEFT, WL_POINTER_BUTTON_STATE_PRESSED);
-  zwlr_virtual_pointer_v1_frame(p); wl_display_flush(d); nap(ms * 3);
+#define MOVE(x, y)                                                             \
+  do {                                                                         \
+    zwlr_virtual_pointer_v1_motion_absolute(p, now(), (x), (y), W, H);         \
+    zwlr_virtual_pointer_v1_frame(p);                                          \
+    wl_display_flush(d);                                                       \
+  } while (0)
+  MOVE(x1 - 8, y1);
+  nap(150);
+  wl_display_roundtrip(d);
+  MOVE(x1, y1);
+  nap(400);
+  wl_display_roundtrip(d);
+  zwlr_virtual_pointer_v1_button(p, now(), BTN_LEFT,
+                                 WL_POINTER_BUTTON_STATE_PRESSED);
+  zwlr_virtual_pointer_v1_frame(p);
+  wl_display_flush(d);
+  nap(ms * 3);
   for (int i = 1; i <= steps; i++) {
     MOVE(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps);
     nap(ms);
     wl_display_roundtrip(d);
   }
   nap(300);
-  zwlr_virtual_pointer_v1_button(p, now(), BTN_LEFT, WL_POINTER_BUTTON_STATE_RELEASED);
-  zwlr_virtual_pointer_v1_frame(p); wl_display_roundtrip(d); nap(200);
-  zwlr_virtual_pointer_v1_destroy(p); wl_display_roundtrip(d);
+  zwlr_virtual_pointer_v1_button(p, now(), BTN_LEFT,
+                                 WL_POINTER_BUTTON_STATE_RELEASED);
+  zwlr_virtual_pointer_v1_frame(p);
+  wl_display_roundtrip(d);
+  nap(200);
+  zwlr_virtual_pointer_v1_destroy(p);
+  wl_display_roundtrip(d);
   return 0;
 }

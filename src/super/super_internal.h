@@ -7,43 +7,43 @@
 
 #include "super/super.h"
 
-#include "services/battery.h"
-#include "services/bluetooth.h"
 #include "agents/btagent.h"
-#include "base/bus.h"
-#include "services/clipboard.h"
-#include "ctui.h"
-#include "services/devices.h"
-#include "services/chooser.h"
-#include "services/filemanager.h"
-#include "base/hub.h"
-#include "xdg/icons.h"
-#include "base/kittyctl.h"
-#include "services/idle.h"
-#include "compositor/kwin.h"
-#include "compositor/windows.h"
-#include "compositor/wltop.h"
-#include "launcher/launcher.h"
-#include "services/media.h"
-#include "base/plugin.h"
-#include "services/menu.h"
-#include "xdg/mime.h"
-#include "mux.h"
-#include "services/network.h"
 #include "agents/nmagent.h"
 #include "agents/pkagent.h"
+#include "agents/prompt.h"
+#include "base/bus.h"
+#include "base/hub.h"
+#include "base/kittyctl.h"
+#include "base/plugin.h"
+#include "compositor/kwin.h"
+#include "compositor/outputs.h"
+#include "compositor/windows.h"
+#include "compositor/wlclip.h"
+#include "compositor/wltop.h"
+#include "ctui.h"
+#include "launcher/launcher.h"
+#include "mux.h"
+#include "services/battery.h"
+#include "services/bluetooth.h"
+#include "services/chooser.h"
+#include "services/clipboard.h"
+#include "services/devices.h"
+#include "services/filemanager.h"
+#include "services/idle.h"
+#include "services/media.h"
+#include "services/menu.h"
+#include "services/network.h"
 #include "services/notify.h"
 #include "services/osd.h"
 #include "services/plasma.h"
-#include "agents/prompt.h"
-#include "compositor/outputs.h"
 #include "services/tray.h"
 #include "services/volume.h"
-#include "compositor/wlclip.h"
+#include "xdg/icons.h"
+#include "xdg/mime.h"
 
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <poll.h>
 #include <string.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -78,8 +78,8 @@ typedef struct {
    * process in its host's kitty (kitty's child: watched by pidfd).
    * 0 = not running */
   pid_t pid;
-  int pidfd;          /* a running shared zone's, else -1 */
-  int host;           /* its HOST in sv->hosts, -1 = a kitty of its own */
+  int pidfd; /* a running shared zone's, else -1 */
+  int host;  /* its HOST in sv->hosts, -1 = a kitty of its own */
   long started_ms;
   long respawn_at_ms; /* 0 = no respawn scheduled */
   int crashes;
@@ -97,10 +97,10 @@ typedef struct {
 /* a kitty the shared zones live in, as os-panels: a hidden `kitten panel`
  * started by us, one per distinct set of zone "kitty" options */
 typedef struct {
-  ARGV opts;      /* those options, as `-o name=value` pairs */
+  ARGV opts;            /* those options, as `-o name=value` pairs */
   char sock[4096 + 32]; /* its remote-control socket */
-  pid_t pid;      /* 0 = not running */
-  int ready;      /* its socket answered since it started */
+  pid_t pid;            /* 0 = not running */
+  int ready;            /* its socket answered since it started */
   long started_ms;
   long respawn_at_ms; /* 0 = no respawn scheduled */
   int crashes;
@@ -247,7 +247,7 @@ typedef struct {
   CTUI_WM_BLUETOOTH bluetooth; /* bluez (bluetooth.h), sysbus */
   int bluetooth_on;
   CTUI_WM_DEVICES devices; /* UDisks2 (devices.h), sysbus */
-  CTUI_WM_FILEMANAGER fm; /* "show in folder" (filemanager.h) */
+  CTUI_WM_FILEMANAGER fm;  /* "show in folder" (filemanager.h) */
   int fm_on;
   CTUI_WM_CHOOSER chooser; /* the file chooser portal (chooser.h) */
   int chooser_on;
@@ -524,7 +524,7 @@ void ctui_wm_super_set_path(char **field, const char *path);
  * until an owed one may go out (-1: none owed) */
 void ctui_wm_super_windows_apply(SUPER *sv);
 /* river's window manager (super_wm.c) */
-int ctui_wm_super_wm_river(void); /* the compositor is river 0.4 */
+int ctui_wm_super_wm_river(void);     /* the compositor is river 0.4 */
 int ctui_wm_super_wm_open(SUPER *sv); /* backend + process, zones may start */
 void ctui_wm_super_wm_stop(SUPER *sv);
 int ctui_wm_super_wm_reaped(SUPER *sv, pid_t pid, int status);
@@ -580,8 +580,7 @@ void ctui_wm_super_devices_apply(SUPER *sv);
 /* any argv (not `ctui-wm subcmd`) as an overlay os-panel in host's kitty,
  * in cwd: 1 on success */
 int ctui_wm_super_overlay_launch_argv(const SUPER *sv, const CHILD *host,
-                                      const char *const *args,
-                                      const char *cwd,
+                                      const char *const *args, const char *cwd,
                                       const char *window_class,
                                       const char *const *panel);
 
@@ -655,15 +654,13 @@ void ctui_wm_super_place_check(SUPER *sv);
 void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b);
 /* super_shot.c: {"cmd":"screenshot","action":"take"|"captured"|
  * "failed"|"copy"} */
-void ctui_wm_super_shot_command(SUPER *sv, int client,
-                                const CTUI_WM_JSON *msg);
+void ctui_wm_super_shot_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 /* the plugins' services ("lights" -> wiz, "mouse" -> hidpp) to match the
  * config */
 void ctui_wm_super_psvc_apply(SUPER *sv);
 void ctui_wm_super_psvc_stop(SUPER *sv);
 /* {"cmd":"lights"|"mouse",...} from a widget, to its service */
-void ctui_wm_super_psvc_command(SUPER *sv, int client,
-                                const CTUI_WM_JSON *msg);
+void ctui_wm_super_psvc_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 /* {"cmd":"window","action":"menu","id","launcher"} + where: the tasks
  * row's app menu (New window, the desktop actions, Minimize, Close) */
 void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg);

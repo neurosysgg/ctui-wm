@@ -30,7 +30,7 @@ typedef struct {
 
   char input[256];
   int checking;
-  int attempts; /* wrong ones since the last unlock */
+  int attempts;      /* wrong ones since the last unlock */
   char message[256]; /* PAM's words, or a wrong-password line */
   int caps;
   char layout[64];
@@ -46,8 +46,7 @@ int ctui_wm_lockview_tick(CTUI_WM_LOCKVIEW *lv, time_t now);
 int ctui_wm_lockview_key(CTUI_WM_LOCKVIEW *lv,
                          const CTUI_KEYPRESS_EVENT_DATA *kp);
 /* the attempt's answer: ok, else message (NULL = "wrong password") */
-void ctui_wm_lockview_result(CTUI_WM_LOCKVIEW *lv, int ok,
-                             const char *message);
+void ctui_wm_lockview_result(CTUI_WM_LOCKVIEW *lv, int ok, const char *message);
 /* wipes what's typed */
 void ctui_wm_lockview_wipe(CTUI_WM_LOCKVIEW *lv);
 

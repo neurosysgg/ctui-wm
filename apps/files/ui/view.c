@@ -103,9 +103,10 @@ void ctui_wm_files_ui_preview_update(void) {
     char member[PATH_MAX];
     ctui_wm_files_ui_arc_member(f->name, member, sizeof member);
     CTUI_WM_FILES_DIR in = {.hidden = 1};
-    int n = ctui_wm_files_arc_dir(&in, g_arc.file, g_arc.e, g_arc.n, member) == 0
-                ? in.all_count
-                : 0;
+    int n =
+        ctui_wm_files_arc_dir(&in, g_arc.file, g_arc.e, g_arc.n, member) == 0
+            ? in.all_count
+            : 0;
     ctui_wm_files_free(&in);
     snprintf(g_pv.type, sizeof g_pv.type, "inode/directory");
     snprintf(g_pv.info, sizeof g_pv.info, "folder, %d item%s", n,
@@ -125,8 +126,8 @@ void ctui_wm_files_ui_preview_update(void) {
     char *slash = strrchr(from, '/');
     slash[slash == from ? 1 : 0] = '\0';
     size_t hl = strlen(g_home);
-    int home = hl > 1 && !strncmp(from, g_home, hl) &&
-               (from[hl] == '/' || !from[hl]);
+    int home =
+        hl > 1 && !strncmp(from, g_home, hl) && (from[hl] == '/' || !from[hl]);
     snprintf(g_pv.info, sizeof g_pv.info, "%.100s\nfrom %s%.380s", first,
              home ? "~" : "", home ? from + hl : from);
   }
@@ -175,8 +176,7 @@ static void thumb_start(const char *path, int kind, time_t mtime) {
                again */
   }
   char target[PATH_MAX];
-  if (ctui_wm_files_thumb_target(g_thumbs, path, target, sizeof target) !=
-      0) {
+  if (ctui_wm_files_thumb_target(g_thumbs, path, target, sizeof target) != 0) {
     return;
   }
   char **argv = ctui_wm_files_thumb_argv(path, kind, mtime, target);
@@ -262,9 +262,9 @@ static void watch_dir(void) {
     return; /* nothing on disk to follow */
   }
   g_wd = inotify_add_watch(g_inotify, g_dir.path,
-                           IN_CREATE | IN_DELETE | IN_MOVED_FROM |
-                               IN_MOVED_TO | IN_ATTRIB | IN_CLOSE_WRITE |
-                               IN_DELETE_SELF | IN_MOVE_SELF);
+                           IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO |
+                               IN_ATTRIB | IN_CLOSE_WRITE | IN_DELETE_SELF |
+                               IN_MOVE_SELF);
 }
 
 /* showing the trash (its files/): restore instead of paste, the deletion
@@ -310,8 +310,8 @@ int ctui_wm_files_ui_go(const char *path, const char *select) {
     for (int i = 0; i < next.all_count; i++) {
       char from[PATH_MAX];
       time_t deleted;
-      if (ctui_wm_files_trash_info(trash, next.all[i].name, from,
-                                   sizeof from, &deleted) == 0 &&
+      if (ctui_wm_files_trash_info(trash, next.all[i].name, from, sizeof from,
+                                   &deleted) == 0 &&
           deleted) {
         next.all[i].mtime = deleted;
       }

@@ -30,7 +30,7 @@ const char *ctui_wm_files_ui_accept_label(void) {
   if (g_choose_accept && g_choose_accept[0]) {
     return g_choose_accept;
   }
-  return g_choose == CTUI_WM_FILES_CHOOSE_SAVE        ? "Save"
+  return g_choose == CTUI_WM_FILES_CHOOSE_SAVE         ? "Save"
          : g_choose == CTUI_WM_FILES_CHOOSE_SAVE_FILES ? "Save here"
          : g_choose == CTUI_WM_FILES_CHOOSE_DIR        ? "Select"
                                                        : "Open";

@@ -82,16 +82,14 @@ int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_WM_JSON *msg) {
   l->loaded = flag(doc, "loaded");
   switch (l->page) {
   case CTUI_WM_LIVE_SOUND:
-    add_list(l, ctui_wm_json_get(doc, "sinks"), CTUI_WM_LIVE_SINK, "Output",
+    add_list(l, ctui_wm_json_get(doc, "sinks"), CTUI_WM_LIVE_SINK, "Output", 1);
+    add_list(l, ctui_wm_json_get(doc, "sources"), CTUI_WM_LIVE_SOURCE, "Input",
              1);
-    add_list(l, ctui_wm_json_get(doc, "sources"), CTUI_WM_LIVE_SOURCE,
-             "Input", 1);
     add_list(l, ctui_wm_json_get(doc, "streams"), CTUI_WM_LIVE_STREAM,
              "Apps playing", 0);
     break;
   case CTUI_WM_LIVE_NETWORK: {
-    add_list(l, ctui_wm_json_get(doc, "wired"), CTUI_WM_LIVE_WIRED, "Wired",
-             0);
+    add_list(l, ctui_wm_json_get(doc, "wired"), CTUI_WM_LIVE_WIRED, "Wired", 0);
     const CTUI_WM_JSON *wifi = ctui_wm_json_get(doc, "wifi");
     if (flag(wifi, "hardware") || flag(wifi, "device")) {
       add(l, CTUI_WM_LIVE_HEAD, NULL, "Wi-Fi");
@@ -162,8 +160,7 @@ static void bar(int percent, char *out, size_t cap) {
   size_t len = 0;
   out[0] = '\0';
   for (int i = 0; i < 10 && len + 4 < cap; i++) {
-    len += (size_t)snprintf(out + len, cap - len, "%s",
-                            i < fill ? "█" : "░");
+    len += (size_t)snprintf(out + len, cap - len, "%s", i < fill ? "█" : "░");
   }
   snprintf(out + len, cap - len, " %3d%%", percent);
 }
@@ -176,8 +173,8 @@ static void num_list(const CTUI_WM_JSON *list, int now, int k, char *out,
                      size_t cap) {
   size_t len = 0;
   out[0] = '\0';
-  for (int i = 0; list && list->type == CTUI_WM_JSON_ARRAY &&
-                  i < list->count && len + 1 < cap;
+  for (int i = 0; list && list->type == CTUI_WM_JSON_ARRAY && i < list->count &&
+                  len + 1 < cap;
        i++) {
     int v = ctui_wm_json_int(&list->items[i], 0);
     char one[16];
@@ -279,8 +276,7 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
   case CTUI_WM_LIVE_STREAM:
     if (col == 0) {
       snprintf(out, cap, "%s %s",
-               r->kind != CTUI_WM_LIVE_STREAM && flag(o, "default") ? "●"
-                                                                    : " ",
+               r->kind != CTUI_WM_LIVE_STREAM && flag(o, "default") ? "●" : " ",
                str(o, "label"));
     } else if (col == 1) {
       if (flag(o, "mute")) {
@@ -303,8 +299,8 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
     break;
   case CTUI_WM_LIVE_WIFI:
     snprintf(out, cap, "%s",
-             col == 0   ? "Wi-Fi"
-             : col == 1 ? (flag(o, "enabled") ? "on" : "off")
+             col == 0               ? "Wi-Fi"
+             : col == 1             ? (flag(o, "enabled") ? "on" : "off")
              : !flag(o, "hardware") ? "switched off by a key or switch"
                                     : "");
     break;
@@ -332,10 +328,10 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
   }
   case CTUI_WM_LIVE_ADAPTER:
     snprintf(out, cap, "%s",
-             col == 0   ? str(o, "name")
-             : col == 1 ? (flag(o, "blocked")   ? "blocked (rfkill)"
-                           : flag(o, "powered") ? "on"
-                                                : "off")
+             col == 0                 ? str(o, "name")
+             : col == 1               ? (flag(o, "blocked")   ? "blocked (rfkill)"
+                                         : flag(o, "powered") ? "on"
+                                                              : "off")
              : flag(o, "discovering") ? "looking for devices…"
                                       : "");
     break;
@@ -374,28 +370,26 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
       if (t > 0) {
         snprintf(out, cap, "%s, %lld:%02lld h %s", str(o, "kind"), t / 3600,
                  t / 60 % 60,
-                 strcmp(str(o, "state"), "charging") == 0 ? "to full"
-                                                          : "left");
+                 strcmp(str(o, "state"), "charging") == 0 ? "to full" : "left");
       } else {
         snprintf(out, cap, "%s", str(o, "kind"));
       }
     }
     break;
   case CTUI_WM_LIVE_AWAKE:
-    snprintf(out, cap, "%s", col == 0   ? str(o, "app")
-                             : col == 2 ? str(o, "reason")
-                                        : "");
+    snprintf(out, cap, "%s",
+             col == 0   ? str(o, "app")
+             : col == 2 ? str(o, "reason")
+                        : "");
     break;
   case CTUI_WM_LIVE_DEVICE:
     if (col == 0) {
       snprintf(out, cap, "%s", str(o, "name"));
     } else if (col == 1) {
       const char *st = str(o, "state");
-      snprintf(out, cap, "%s",
-               strcmp(st, "new") == 0 ? "not paired" : st);
+      snprintf(out, cap, "%s", strcmp(st, "new") == 0 ? "not paired" : st);
     } else if (num(o, "battery") >= 0) {
-      snprintf(out, cap, "%s, battery %d%%", str(o, "kind"),
-               num(o, "battery"));
+      snprintf(out, cap, "%s, battery %d%%", str(o, "kind"), num(o, "battery"));
     } else {
       snprintf(out, cap, "%s", str(o, "kind"));
     }
@@ -433,11 +427,11 @@ static int build(char *out, size_t cap, const char *cmd, const char *action,
   return ctui_wm_buf_move(&b, out, cap) ? 0 : -1;
 }
 
-#define WHAT(...)                                                            \
-  do {                                                                       \
-    if (what) {                                                              \
-      snprintf(what, what_cap, __VA_ARGS__);                                 \
-    }                                                                        \
+#define WHAT(...)                                                              \
+  do {                                                                         \
+    if (what) {                                                                \
+      snprintf(what, what_cap, __VA_ARGS__);                                   \
+    }                                                                          \
   } while (0)
 
 /* the neighbour of now in list (dir -1/1; 0: the next, round), or -1 */
@@ -468,8 +462,7 @@ static int list_step(const CTUI_WM_JSON *list, int now, int dir) {
 }
 
 int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
-                         char *out, size_t cap, char *what,
-                         size_t what_cap) {
+                         char *out, size_t cap, char *what, size_t what_cap) {
   const CTUI_WM_LIVE_ROW *r = i >= 0 && i < l->count ? &l->rows[i] : NULL;
   const CTUI_WM_JSON *o = r ? r->item : NULL;
   if (what) {
@@ -539,8 +532,8 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
       int on = strcmp(str(o, "state"), "connected") == 0 ||
                strcmp(str(o, "state"), "connecting") == 0;
       WHAT("%s: %s", str(o, "device"), on ? "disconnecting" : "connecting");
-      return build(out, cap, "network", on ? "disconnect" : "connect",
-                   "device", str(o, "device"), NULL);
+      return build(out, cap, "network", on ? "disconnect" : "connect", "device",
+                   str(o, "device"), NULL);
     }
     return -1;
   case CTUI_WM_LIVE_WIFI:
@@ -556,8 +549,8 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
     if (strcmp(verb, "enter") == 0) {
       int on = strcmp(str(o, "state"), "") != 0;
       WHAT("%s: %s", ssid, on ? "disconnecting" : "connecting");
-      return build(out, cap, "network", on ? "disconnect" : "connect",
-                   "ssid", ssid, NULL);
+      return build(out, cap, "network", on ? "disconnect" : "connect", "ssid",
+                   ssid, NULL);
     }
     if (strcmp(verb, "forget") == 0 && flag(o, "known")) {
       WHAT("%s: forgotten", ssid);
@@ -582,7 +575,7 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
         return -1;
       }
       WHAT("%s: %s", str(o, "name"),
-           strcmp(action, "pair") == 0 ? "pairing (confirm on both ends)"
+           strcmp(action, "pair") == 0      ? "pairing (confirm on both ends)"
            : strcmp(action, "connect") == 0 ? "connecting"
                                             : "disconnecting");
       return build(out, cap, "bluetooth", action, "address", addr, NULL);
@@ -610,8 +603,7 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
     return -1;
   case CTUI_WM_LIVE_DISPLAY:
     if (strcmp(verb, "up") == 0 || strcmp(verb, "down") == 0) {
-      return build(out, cap, "battery", "brightness", "display",
-                   str(o, "name"),
+      return build(out, cap, "battery", "brightness", "display", str(o, "name"),
                    strcmp(verb, "up") == 0 ? "\"delta\":5" : "\"delta\":-5");
     }
     return -1;

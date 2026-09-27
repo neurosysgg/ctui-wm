@@ -40,7 +40,7 @@ typedef enum {
   CTUI_WM_HIDPPVIEW_ONBOARD,
   CTUI_WM_HIDPPVIEW_DPI_DOWN,
   CTUI_WM_HIDPPVIEW_DPI_UP,
-  CTUI_WM_HIDPPVIEW_DPI, /* the value: the wheel */
+  CTUI_WM_HIDPPVIEW_DPI,    /* the value: the wheel */
   CTUI_WM_HIDPPVIEW_PRESET, /* index: which */
   CTUI_WM_HIDPPVIEW_RATE,   /* index: into rates */
   CTUI_WM_HIDPPVIEW_LOD,    /* index: 0-2 */
@@ -53,8 +53,13 @@ typedef struct {
 } CTUI_WM_HIDPPVIEW_HIT;
 
 /* the rows up/down move between */
-enum { HIDPPVIEW_ROW_DPI, HIDPPVIEW_ROW_RATE, HIDPPVIEW_ROW_LOD,
-       HIDPPVIEW_ROW_MODE, HIDPPVIEW_ROWS };
+enum {
+  HIDPPVIEW_ROW_DPI,
+  HIDPPVIEW_ROW_RATE,
+  HIDPPVIEW_ROW_LOD,
+  HIDPPVIEW_ROW_MODE,
+  HIDPPVIEW_ROWS
+};
 
 typedef struct {
   unsigned char fg, bg, dim_fg, sel_fg;
@@ -83,8 +88,8 @@ void ctui_wm_hidppview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 /* a press (button 0) or the wheel (+1 up, -1 down) at widget-relative
  * (row, col): 1 and a hub command in out, 0 if none (the view may still
  * have changed: redraw). Uses the last render's layout. */
-int ctui_wm_hidppview_mouse(CTUI_WM_HIDPPVIEW *v, int row, int col,
-                            int wheel, char *out, size_t cap);
+int ctui_wm_hidppview_mouse(CTUI_WM_HIDPPVIEW *v, int row, int col, int wheel,
+                            char *out, size_t cap);
 /* a key (CTUI_KEY_*, ch for a character): the same */
 int ctui_wm_hidppview_key(CTUI_WM_HIDPPVIEW *v, int type, uint32_t ch,
                           char *out, size_t cap);

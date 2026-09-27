@@ -12,15 +12,15 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
-#include <sys/mman.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <sys/un.h>
-#include <unistd.h>
 #include <sys/wait.h>
 #include <time.h>
+#include <unistd.h>
 
 /* systemd's watchdog (WatchdogSec= in ctui-wm.service): the main loop says
  * it's alive every half period; a loop stuck somewhere (a child that
@@ -727,8 +727,8 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
     int npfd = 0;
     pfds[npfd++] = (struct pollfd){.fd = sfd, .events = POLLIN};
     int zones_at = npfd;
-    int zones_n = ctui_wm_super_zones_prepare(&sv, &pfds[npfd],
-                                              CTUI_WM_MAX_SHARED);
+    int zones_n =
+        ctui_wm_super_zones_prepare(&sv, &pfds[npfd], CTUI_WM_MAX_SHARED);
     npfd += zones_n;
     int bus_at = -1, sysbus_at = -1, hub_at = -1, hub_n = 0, volume_at = -1;
     int icons_at = -1, icons_n = 0, wlclip_at = -1, wlclip_n = 0;
@@ -862,9 +862,10 @@ int ctui_wm_super_run(const char *config_path, int verbosity, int handoff_fd) {
       }
     }
     now = ctui_wm_super_now_ms();
-    int outputs = outputs_at >= 0 ? ctui_wm_outputs_watch_dispatch(
-                                         sv.outputs, &pfds[outputs_at])
-                                   : 0;
+    int outputs =
+        outputs_at >= 0
+            ? ctui_wm_outputs_watch_dispatch(sv.outputs, &pfds[outputs_at])
+            : 0;
     if (outputs > 0) {
       /* a monitor plugged in or out, or resized: the compositor sends
        * that in bursts, so wait for it to settle */
@@ -1019,8 +1020,9 @@ int ctui_wm_super_check(const char *config_path) {
     ARGV a;
     ctui_wm_super_build_host_argv(&hosts[i], &a);
     if (a.overflow) {
-      fprintf(stderr, "ctui-wm: shared kitty %d: too many or too long "
-                      "\"kitty\" options\n",
+      fprintf(stderr,
+              "ctui-wm: shared kitty %d: too many or too long "
+              "\"kitty\" options\n",
               i + 1);
       bad++;
     }

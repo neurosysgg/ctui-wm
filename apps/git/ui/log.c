@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define LOG_PAGE 2000   /* commits read ahead of the cursor */
+#define LOG_PAGE 2000 /* commits read ahead of the cursor */
 
 char g_repo[4096];
 char g_repo_name[256];
@@ -22,7 +22,7 @@ int g_log_running;
 static int g_log_want, g_log_paused;
 int g_log_all;
 char g_filter[256];
-static char g_reselect[65];    /* re-select this commit when it arrives */
+static char g_reselect[65]; /* re-select this commit when it arrives */
 char g_log_err[512];
 CTUI_TABLE g_log_table = {.sort_col = -1};
 int g_log_stale;
@@ -104,8 +104,7 @@ static void log_on_done(CTUI_WM_GIT_JOB *j) {
   }
   g_reselect[0] = '\0';
   ctui_wm_git_clear(j);
-  ctui_logf(E_INF, "[CTUI_WM:GIT] log of %s: %d commits", g_repo,
-            g_row_count);
+  ctui_logf(E_INF, "[CTUI_WM:GIT] log of %s: %d commits", g_repo, g_row_count);
 }
 
 void ctui_wm_git_log_start(void) {

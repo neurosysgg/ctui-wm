@@ -63,13 +63,12 @@ void ctui_wm_files_clip_free(CTUI_WM_FILES_CLIP *c);
  * it's on the same file system, else the top of its own file system's
  * .Trash/UID (a sticky, shared .Trash) or .Trash-UID. Created as needed.
  * 0 (home) or 1 (a top directory; *top is it), -errno if there's none */
-int ctui_wm_files_trash_dir(const char *path, const char *home_trash,
-                            char *out, size_t cap, char *top, size_t topcap);
+int ctui_wm_files_trash_dir(const char *path, const char *home_trash, char *out,
+                            size_t cap, char *top, size_t topcap);
 
 /* moves path into its trash with a .trashinfo (Path, DeletionDate at
  * now): 0, or -errno (the file stays) */
-int ctui_wm_files_trash(const char *path, const char *home_trash,
-                        time_t now);
+int ctui_wm_files_trash(const char *path, const char *home_trash, time_t now);
 
 /* trash's (a trash directory: files/, info/) record of name: the path it
  * came from (absolute) and when. 0, or -1 without a readable .trashinfo */
@@ -129,8 +128,8 @@ typedef struct {
   /* what the child said */
   long long bytes_total, bytes_done;
   int items_total, items_done;
-  char current[256];  /* the name being worked on */
-  char first[256];    /* the first name made in dest (to select after) */
+  char current[256]; /* the name being worked on */
+  char first[256];   /* the first name made in dest (to select after) */
   int errors;
   char error[512];    /* the first error */
   int conflict;       /* waiting for an answer */

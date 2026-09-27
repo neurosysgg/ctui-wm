@@ -12,17 +12,17 @@
 
 /* a [Desktop Action NAME] group: "New Private Window", "Compose" */
 typedef struct {
-  char *id;         /* NAME */
+  char *id;          /* NAME */
   char *name, *exec; /* Name (localized), Exec */
   char *icon;        /* "" if none */
 } CTUI_WM_APP_ACTION;
 
 typedef struct {
-  char *id;   /* "org.gnome.Nautilus.desktop" */
-  char *path; /* the file */
+  char *id;                        /* "org.gnome.Nautilus.desktop" */
+  char *path;                      /* the file */
   char *name, *generic, *keywords; /* keywords ';'-separated, "" if none */
   char *exec, *icon, *wmclass;     /* "" if none */
-  char *mimetypes; /* MimeType=, ';'-separated, "" if none */
+  char *mimetypes;                 /* MimeType=, ';'-separated, "" if none */
   int terminal;
   /* NoDisplay, not shown in $XDG_CURRENT_DESKTOP (OnlyShowIn/NotShowIn),
    * or TryExec not installed: the launcher doesn't offer it, but it can

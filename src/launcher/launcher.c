@@ -95,9 +95,8 @@ void ctui_wm_launcher_scan_path(CTUI_WM_LAUNCHER *l, const char *path_env) {
       }
       struct stat st;
       if (faccessat(dirfd(d), e->d_name, X_OK, 0) != 0 ||
-          (e->d_type != DT_REG &&
-           (fstatat(dirfd(d), e->d_name, &st, 0) != 0 ||
-            !S_ISREG(st.st_mode)))) {
+          (e->d_type != DT_REG && (fstatat(dirfd(d), e->d_name, &st, 0) != 0 ||
+                                   !S_ISREG(st.st_mode)))) {
         continue;
       }
       if (l->exec_count == cap) {
@@ -269,8 +268,10 @@ int ctui_wm_launcher_hist_read(CTUI_WM_LAUNCHER *l, const char *path) {
   int ok = doc && ctui_wm_launcher_hist_load(l, doc);
   ctui_wm_json_free(doc);
   if (!ok) {
-    ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - %s unreadable, history starts "
-              "empty\n", path);
+    ctui_logf(E_WRN,
+              "[CTUI_WM:LAUNCHER] - %s unreadable, history starts "
+              "empty\n",
+              path);
     return -1;
   }
   return 0;
@@ -369,11 +370,11 @@ static int app_tier(const CTUI_WM_APP *a, const char *q) {
 
 static void add_app(CTUI_WM_LAUNCHER *l, int i, int score) {
   const CTUI_WM_APP *a = &l->apps.apps[i];
-  const char *detail = *a->generic ? a->generic
+  const char *detail = *a->generic   ? a->generic
                        : a->terminal ? "terminal app"
                                      : "app";
-  cand_add(l, (CTUI_WM_CAND){.kind = CTUI_WM_CAND_APP, .app = i,
-                             .score = score},
+  cand_add(l,
+           (CTUI_WM_CAND){.kind = CTUI_WM_CAND_APP, .app = i, .score = score},
            a->name, detail, a->name);
 }
 
@@ -391,8 +392,8 @@ static void complete_path(CTUI_WM_LAUNCHER *l, const char *line_before,
     /* "~" alone completes to the home dir itself */
     char insert[4096];
     snprintf(insert, sizeof insert, "%s~/", line_before);
-    cand_add(l, (CTUI_WM_CAND){.kind = CTUI_WM_CAND_PATH, .is_dir = 1},
-             "~/", "dir", insert);
+    cand_add(l, (CTUI_WM_CAND){.kind = CTUI_WM_CAND_PATH, .is_dir = 1}, "~/",
+             "dir", insert);
     return;
   }
   if (dir_raw[0] == '~' && (dir_raw[1] == '/' || !dir_raw[1])) {
@@ -427,11 +428,20 @@ static void complete_path(CTUI_WM_LAUNCHER *l, const char *line_before,
     char esc[2048], insert[8192], label[1100];
     ctui_wm_launcher_escape(n, esc, sizeof esc);
     snprintf(insert, sizeof insert, "%s%s%s%s", line_before, typed_dir, esc,
-             is_dir ? "/" : arg_mode ? " " : "");
+             is_dir     ? "/"
+             : arg_mode ? " "
+                        : "");
     snprintf(label, sizeof label, "%s%s", n, is_dir ? "/" : "");
-    cand_add(l, (CTUI_WM_CAND){.kind = CTUI_WM_CAND_PATH, .is_dir = is_dir,
-                               .is_exec = is_exec, .score = exact},
-             label, is_dir ? "dir" : is_exec ? "executable" : "file", insert);
+    cand_add(l,
+             (CTUI_WM_CAND){.kind = CTUI_WM_CAND_PATH,
+                            .is_dir = is_dir,
+                            .is_exec = is_exec,
+                            .score = exact},
+             label,
+             is_dir    ? "dir"
+             : is_exec ? "executable"
+                       : "file",
+             insert);
   }
   closedir(d);
   /* the exact-case matches, if any; the others only when there are none */
@@ -493,16 +503,17 @@ void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input) {
     snprintf(before, sizeof before, "%.*s", word, input);
     if (input[word] && !l->zsh) {
       complete_path(l, before, input + word, 1);
-      qsort(l->cands + first, (size_t)(l->cand_count - first),
-            sizeof *l->cands, by_score);
+      qsort(l->cands + first, (size_t)(l->cand_count - first), sizeof *l->cands,
+            by_score);
     }
     first = l->cand_count;
     for (int i = 0; i < l->hist_count; i++) {
       const CTUI_WM_HIST *h = &l->hist[i];
       if (!h->app && strncmp(h->key, input, strlen(input)) == 0 &&
           strcmp(h->key, input) != 0) {
-        cand_add(l, (CTUI_WM_CAND){.kind = CTUI_WM_CAND_LINE,
-                                   .score = hist_weight(h, l->now)},
+        cand_add(l,
+                 (CTUI_WM_CAND){.kind = CTUI_WM_CAND_LINE,
+                                .score = hist_weight(h, l->now)},
                  h->key, "history", h->key);
       }
     }
@@ -534,16 +545,16 @@ void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input) {
     for (int i = 0; i < l->hist_count; i++) {
       const CTUI_WM_HIST *h = &l->hist[i];
       if (!h->app && strncmp(h->key, input, strlen(input)) == 0) {
-        cand_add(l, (CTUI_WM_CAND){.kind = CTUI_WM_CAND_LINE,
-                                   .score = TIER_LINE * 1000 +
-                                            hist_weight(h, l->now)},
-                 h->key, "history", h->key);
+        cand_add(
+            l,
+            (CTUI_WM_CAND){.kind = CTUI_WM_CAND_LINE,
+                           .score = TIER_LINE * 1000 + hist_weight(h, l->now)},
+            h->key, "history", h->key);
       }
     }
     int execs = 0;
     size_t n = strlen(input);
-    for (int i = 0; i < l->exec_count && execs < CTUI_WM_LAUNCHER_EXECS;
-         i++) {
+    for (int i = 0; i < l->exec_count && execs < CTUI_WM_LAUNCHER_EXECS; i++) {
       const char *x = l->execs[i];
       if (strncmp(x, input, n) != 0) {
         continue;
@@ -555,18 +566,18 @@ void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input) {
       if (!dup) {
         char insert[1024];
         snprintf(insert, sizeof insert, "%s ", x);
-        cand_add(l, (CTUI_WM_CAND){.kind = CTUI_WM_CAND_EXEC,
-                                   .score = (x[n] ? TIER_EXEC
-                                                  : TIER_EXEC_EXACT) *
-                                            1000},
+        cand_add(l,
+                 (CTUI_WM_CAND){.kind = CTUI_WM_CAND_EXEC,
+                                .score = (x[n] ? TIER_EXEC : TIER_EXEC_EXACT) *
+                                         1000},
                  x, "command", insert);
         execs++;
       }
     }
   }
   if (l->cand_count > first) { /* cands may still be NULL */
-    qsort(l->cands + first, (size_t)(l->cand_count - first),
-          sizeof *l->cands, by_score);
+    qsort(l->cands + first, (size_t)(l->cand_count - first), sizeof *l->cands,
+          by_score);
   }
 }
 
@@ -659,16 +670,15 @@ void ctui_wm_launcher_add_zsh(CTUI_WM_LAUNCHER *l, const char *input,
       continue;
     }
     size_t hl = strlen(esc[1]);
-    const char *tail = S                                         ? S + 2
-                       : is_dir && hl && esc[1][hl - 1] == '/'   ? ""
-                       : is_dir                                  ? "/"
-                                                                 : " ";
-    snprintf(insert, sizeof insert, "%.*s%s%s%s%s%s", word, input, f[2],
-             esc[0], esc[1], esc[2], tail);
+    const char *tail = S                                       ? S + 2
+                       : is_dir && hl && esc[1][hl - 1] == '/' ? ""
+                       : is_dir                                ? "/"
+                                                               : " ";
+    snprintf(insert, sizeof insert, "%.*s%s%s%s%s%s", word, input, f[2], esc[0],
+             esc[1], esc[2], tail);
     snprintf(label, sizeof label, "%s%s%s", raw, f[5],
-             is_dir && !*esc[2] && raw[0] && raw[strlen(raw) - 1] != '/'
-                 ? "/"
-                 : "");
+             is_dir && !*esc[2] && raw[0] && raw[strlen(raw) - 1] != '/' ? "/"
+                                                                         : "");
     const char *detail = f[7][0]   ? f[7]
                          : is_dir  ? "dir"
                          : is_exec ? "executable"
@@ -685,17 +695,16 @@ void ctui_wm_launcher_add_zsh(CTUI_WM_LAUNCHER *l, const char *input,
       cap *= 2;
       zc = realloc(zc, (size_t)cap * sizeof *zc);
     }
-    zc[count] = (ZSH_CAND){
-        .c = {.kind = CTUI_WM_CAND_ARG,
-              .label = strdup(label),
-              .detail = strdup(detail),
-              .insert = strdup(insert),
-              .is_dir = is_dir,
-              .is_exec = is_exec},
-        .group = g,
-        .seq = count,
-        .sorted = strcmp(f[1], "0") != 0,
-        .has_desc = f[7][0] != '\0'};
+    zc[count] = (ZSH_CAND){.c = {.kind = CTUI_WM_CAND_ARG,
+                                 .label = strdup(label),
+                                 .detail = strdup(detail),
+                                 .insert = strdup(insert),
+                                 .is_dir = is_dir,
+                                 .is_exec = is_exec},
+                           .group = g,
+                           .seq = count,
+                           .sorted = strcmp(f[1], "0") != 0,
+                           .has_desc = f[7][0] != '\0'};
     count++;
   }
   free(copy);
@@ -756,8 +765,8 @@ void ctui_wm_launcher_add_zsh(CTUI_WM_LAUNCHER *l, const char *input,
   free(zc);
 }
 
-int ctui_wm_launcher_tab(const CTUI_WM_LAUNCHER *l, const char *input,
-                         int sel, char *out, size_t cap) {
+int ctui_wm_launcher_tab(const CTUI_WM_LAUNCHER *l, const char *input, int sel,
+                         char *out, size_t cap) {
   snprintf(out, cap, "%s", input);
   if (sel >= 0 && sel < l->cand_count) {
     snprintf(out, cap, "%s", l->cands[sel].insert);
@@ -786,8 +795,8 @@ int ctui_wm_launcher_tab(const CTUI_WM_LAUNCHER *l, const char *input,
 }
 
 CTUI_WM_RUN_KIND ctui_wm_launcher_accept(const CTUI_WM_LAUNCHER *l,
-                                         const char *input, int sel,
-                                         char *arg, size_t cap) {
+                                         const char *input, int sel, char *arg,
+                                         size_t cap) {
   arg[0] = '\0';
   if (sel >= 0 && sel < l->cand_count) {
     const CTUI_WM_CAND *c = &l->cands[sel];

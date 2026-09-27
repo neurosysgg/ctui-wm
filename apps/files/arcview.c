@@ -12,10 +12,10 @@
 
 int ctui_wm_files_arc_name(const char *name) {
   static const char *const ext[] = {
-      ".zip",     ".jar",    ".tar",     ".tar.gz", ".tgz",  ".tar.bz2",
-      ".tbz2",    ".tbz",    ".tar.xz",  ".txz",    ".tar.zst", ".tzst",
-      ".tar.lz4", ".tar.lz", ".tar.lzma", ".7z",    ".rar",  ".iso",
-      ".cpio",    ".xpi",    ".cbz",     ".cbr",    NULL};
+      ".zip",     ".jar",    ".tar",      ".tar.gz", ".tgz",     ".tar.bz2",
+      ".tbz2",    ".tbz",    ".tar.xz",   ".txz",    ".tar.zst", ".tzst",
+      ".tar.lz4", ".tar.lz", ".tar.lzma", ".7z",     ".rar",     ".iso",
+      ".cpio",    ".xpi",    ".cbz",      ".cbr",    NULL};
   size_t n = strlen(name);
   for (int i = 0; ext[i]; i++) {
     size_t l = strlen(ext[i]);
@@ -78,8 +78,8 @@ int ctui_wm_files_arc_dir(CTUI_WM_FILES_DIR *d, const char *archive,
         d->all = realloc(d->all, (size_t)cap * sizeof *d->all);
       }
       at = d->all_count++;
-      d->all[at] = (CTUI_WM_FILE){.name = strndup(p, len),
-                                  .mode = S_IFDIR | 0755};
+      d->all[at] =
+          (CTUI_WM_FILE){.name = strndup(p, len), .mode = S_IFDIR | 0755};
     }
     CTUI_WM_FILE *f = &d->all[at];
     if (deeper) { /* an implied folder: as new as what's in it */
@@ -91,7 +91,9 @@ int ctui_wm_files_arc_dir(CTUI_WM_FILES_DIR *d, const char *archive,
     f->is_link = e[i].is_link;
     f->size = e[i].is_dir ? 0 : e[i].size;
     f->mtime = (time_t)e[i].mtime;
-    f->mode = (e[i].is_dir ? S_IFDIR : e[i].is_link ? S_IFLNK : S_IFREG) |
+    f->mode = (e[i].is_dir    ? S_IFDIR
+               : e[i].is_link ? S_IFLNK
+                              : S_IFREG) |
               (e[i].mode & 07777);
     f->exec = !e[i].is_dir && (e[i].mode & 0111);
   }
@@ -105,8 +107,8 @@ int ctui_wm_files_arc_dir(CTUI_WM_FILES_DIR *d, const char *archive,
     d->error = ENOENT;
     return -1;
   }
-  d->shown = calloc((size_t)(d->all_count ? d->all_count : 1),
-                    sizeof *d->shown);
+  d->shown =
+      calloc((size_t)(d->all_count ? d->all_count : 1), sizeof *d->shown);
   ctui_wm_files_view(d);
   return 0;
 }

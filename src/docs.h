@@ -9,7 +9,8 @@
  * else the config's "docs": {"viewer": CMD}, else the first of
  * CTUI_WM_DOCS_VIEWERS installed; CMD is a shell command the page's path
  * is appended to ("nvim -R", "glow -p"). A broken config doesn't stop
- * it: that's when the manual's needed most. --path prints the docs directory instead.
+ * it: that's when the manual's needed most. --path prints the docs directory
+ * instead.
  *
  * The launcher offers it as "ctui-wm manual" (contrib/ctui-wm-docs.desktop,
  * Terminal=true: it opens in a new tab of the terminal zone). */
@@ -28,8 +29,7 @@ int ctui_wm_docs_dir(const char *exe, char *out, size_t cap);
 
 /* PAGE -> its file in dir ("" = index; ".md" optional): 0 and out
  * filled if it exists, else -1 */
-int ctui_wm_docs_page(const char *dir, const char *page, char *out,
-                      size_t cap);
+int ctui_wm_docs_page(const char *dir, const char *page, char *out, size_t cap);
 
 /* the viewer command to use: configured if set, else the first of
  * CTUI_WM_DOCS_VIEWERS whose program is on path (a $PATH-style list);

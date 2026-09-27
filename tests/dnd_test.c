@@ -74,15 +74,12 @@ static char *b64(const char *s) {
 
 int main(void) {
   ctui_log_init(E_ERR);
-  CTUI_WM_FILES_DND d = {.target = target,
-                         .source = source,
-                         .dropped = dropped,
-                         .write = capture};
+  CTUI_WM_FILES_DND d = {
+      .target = target, .source = source, .dropped = dropped, .write = capture};
 
-  CTUI_TEST_ASSERT(ctui_wm_files_dnd_osc(&d, "t=m:x=1:y=1;text/uri-list") ==
-                           0 &&
-                       !g_out.s,
-                   "off: nothing is answered");
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_dnd_osc(&d, "t=m:x=1:y=1;text/uri-list") == 0 && !g_out.s,
+      "off: nothing is answered");
   ctui_wm_files_dnd_enable(&d, 1);
   CTUI_TEST_ASSERT(sent("\x1b]72;t=a;text/uri-list\x1b\\") &&
                        sent("\x1b]72;t=o:x=1\x1b\\"),
@@ -122,13 +119,12 @@ int main(void) {
   free(enc);
   CTUI_TEST_ASSERT(!g_got_n, "chunks collect until the end");
   out_reset();
-  CTUI_TEST_ASSERT(ctui_wm_files_dnd_osc(&d, "t=r:x=2:m=0") == 1 &&
-                       g_got_n == 2 && !strcmp(g_got[0], "/tmp/a b") &&
-                       !strcmp(g_got[1], "/tmp/c") &&
-                       !strcmp(g_got_dir, "/home/me/dir5") &&
-                       sent("\x1b]72;t=r:o=1\x1b\\"),
-                   "the end: the files (decoded) for the folder under the "
-                   "drop, and the drop marked done");
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_dnd_osc(&d, "t=r:x=2:m=0") == 1 && g_got_n == 2 &&
+          !strcmp(g_got[0], "/tmp/a b") && !strcmp(g_got[1], "/tmp/c") &&
+          !strcmp(g_got_dir, "/home/me/dir5") && sent("\x1b]72;t=r:o=1\x1b\\"),
+      "the end: the files (decoded) for the folder under the "
+      "drop, and the drop marked done");
   for (int i = 0; i < g_got_n; i++) {
     free(g_got[i]);
   }
@@ -184,14 +180,12 @@ int main(void) {
 
   /* --- the pieces --- */
   long v;
-  CTUI_TEST_ASSERT(ctui_wm_files_dnd_key("t=m:x=12:y=-1", 't', &v) == 0 &&
-                       v == 'm' &&
-                       ctui_wm_files_dnd_key("t=m:x=12:y=-1", 'x', &v) == 0 &&
-                       v == 12 &&
-                       ctui_wm_files_dnd_key("t=m:x=12:y=-1", 'y', &v) == 0 &&
-                       v == -1 &&
-                       ctui_wm_files_dnd_key("t=m:x=12", 'o', &v) == -1,
-                   "metadata keys: letters, numbers, absent ones");
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_dnd_key("t=m:x=12:y=-1", 't', &v) == 0 && v == 'm' &&
+          ctui_wm_files_dnd_key("t=m:x=12:y=-1", 'x', &v) == 0 && v == 12 &&
+          ctui_wm_files_dnd_key("t=m:x=12:y=-1", 'y', &v) == 0 && v == -1 &&
+          ctui_wm_files_dnd_key("t=m:x=12", 'o', &v) == -1,
+      "metadata keys: letters, numbers, absent ones");
   char dec[32];
   size_t n = ctui_wm_files_b64_decode("aGVsbG8", 7, dec);
   CTUI_TEST_ASSERT(n == 5 && !memcmp(dec, "hello", 5),

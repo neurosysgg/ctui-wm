@@ -52,8 +52,8 @@ typedef struct {
 typedef enum {
   CTUI_WM_BATVIEW_PROFILE,
   CTUI_WM_BATVIEW_BLOCK,
-  CTUI_WM_BATVIEW_DISPLAY_ROW, /* the wheel */
-  CTUI_WM_BATVIEW_DISPLAY_BAR, /* a click sets */
+  CTUI_WM_BATVIEW_DISPLAY_ROW,  /* the wheel */
+  CTUI_WM_BATVIEW_DISPLAY_BAR,  /* a click sets */
   CTUI_WM_BATVIEW_LIGHT_SWITCH, /* a light's ●: on/off */
   CTUI_WM_BATVIEW_LIGHT_NAME,   /* a light's name: its popup */
   CTUI_WM_BATVIEW_DEVICE_NAME,  /* a battery with an extra: its popup */

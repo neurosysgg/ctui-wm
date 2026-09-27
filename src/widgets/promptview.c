@@ -282,8 +282,10 @@ void ctui_wm_promptview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 /* --- input --- */
 
 static void cancel_msg(CTUI_WM_PROMPTVIEW *pv, CTUI_WM_BUF *out) {
-  ctui_wm_buf_printf(out, "{\"cmd\":\"prompt\",\"action\":\"cancel\","
-                          "\"id\":%u}", pv->id);
+  ctui_wm_buf_printf(out,
+                     "{\"cmd\":\"prompt\",\"action\":\"cancel\","
+                     "\"id\":%u}",
+                     pv->id);
   pv->sent = 1;
   ctui_wm_promptview_wipe(pv);
 }
@@ -293,9 +295,10 @@ static void answer_msg(CTUI_WM_PROMPTVIEW *pv, CTUI_WM_BUF *out) {
   out->cap = ANSWER_CAP;
   out->len = 0;
   out->s[0] = '\0';
-  ctui_wm_buf_printf(out, "{\"cmd\":\"prompt\",\"action\":\"answer\","
-                          "\"id\":%u,\"round\":%d,\"values\":[", pv->id,
-                     pv->round);
+  ctui_wm_buf_printf(out,
+                     "{\"cmd\":\"prompt\",\"action\":\"answer\","
+                     "\"id\":%u,\"round\":%d,\"values\":[",
+                     pv->id, pv->round);
   for (int i = 0; i < pv->field_count; i++) {
     if (i) {
       ctui_wm_buf_add(out, ",", 1);
@@ -462,8 +465,7 @@ static void fit(CTUI_WIDGET *self, CTUI_WM_PROMPTVIEW *pv) {
     char setting[32];
     snprintf(setting, sizeof setting, "lines=%d", lines);
     const char *settings[] = {setting, NULL};
-    if (ctui_wm_kitty_panel_set(&pv->kitty, pv->kitty.self_id, settings) ==
-        0) {
+    if (ctui_wm_kitty_panel_set(&pv->kitty, pv->kitty.self_id, settings) == 0) {
       pv->panel_lines = lines;
     }
   }

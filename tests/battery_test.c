@@ -144,12 +144,12 @@ int main(void) {
   const CTUI_WM_JSON *devs = ctui_wm_json_get(j, "devices");
   CTUI_TEST_ASSERT(devs->count == 3,
                    "no line power, nothing absent, nothing unloaded");
-  CTUI_TEST_ASSERT(strcmp(field(&devs->items[0], "name"), "BAT0") == 0 &&
-                       strcmp(field(&devs->items[1], "name"), "hid-kbd") == 0 &&
-                       strcmp(field(&devs->items[2], "name"),
-                              "Logitech PRO X 2") == 0,
-                   "the computer's own first, then by name; no model: the "
-                   "native path");
+  CTUI_TEST_ASSERT(
+      strcmp(field(&devs->items[0], "name"), "BAT0") == 0 &&
+          strcmp(field(&devs->items[1], "name"), "hid-kbd") == 0 &&
+          strcmp(field(&devs->items[2], "name"), "Logitech PRO X 2") == 0,
+      "the computer's own first, then by name; no model: the "
+      "native path");
   CTUI_TEST_ASSERT(
       strcmp(field(&devs->items[0], "kind"), "battery") == 0 &&
           strcmp(field(&devs->items[0], "state"), "charging") == 0 &&
@@ -166,11 +166,10 @@ int main(void) {
           ctui_wm_json_num(ctui_wm_json_get(&devs->items[2], "time"), 1) == 0,
       "a coarse level by name, none for exact percentages; no time known");
   const CTUI_WM_JSON *pl = ctui_wm_json_get(j, "profiles");
-  CTUI_TEST_ASSERT(strcmp(field(j, "profile"), "balanced") == 0 &&
-                       pl->count == 3 &&
-                       strcmp(ctui_wm_json_str(&pl->items[0], ""),
-                              "power-saver") == 0,
-                   "the profile and its choices");
+  CTUI_TEST_ASSERT(
+      strcmp(field(j, "profile"), "balanced") == 0 && pl->count == 3 &&
+          strcmp(ctui_wm_json_str(&pl->items[0], ""), "power-saver") == 0,
+      "the profile and its choices");
   ctui_wm_json_free(msg);
 
   /* adding devices moves them: look it up again */
@@ -180,8 +179,7 @@ int main(void) {
   msg = snapshot(&b);
   devs = ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "devices");
   CTUI_TEST_ASSERT(
-      ctui_wm_json_num(ctui_wm_json_get(&devs->items[0], "time"), 0) ==
-              9999 &&
+      ctui_wm_json_num(ctui_wm_json_get(&devs->items[0], "time"), 0) == 9999 &&
           strcmp(field(&devs->items[0], "warning"), "low") == 0,
       "discharging: time to empty; a low warning");
   ctui_wm_json_free(msg);
@@ -197,12 +195,11 @@ int main(void) {
   CTUI_WM_BATVIEW bv = ctui_wm_batview_make();
   load(&b, &bv);
   CTUI_SCREEN *screen = render(&bv, 5, 40);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0,
-                                          "saver  balanced  performance"),
-                   "the profiles as buttons");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 0, "saver  balanced  performance"),
+      "the profiles as buttons");
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 1, "🔋 BAT0") &&
-                       ctui_test_row_contains(screen, 1,
-                                              "0:50 ⚡ ▰▰▰▰▱  80%"),
+                       ctui_test_row_contains(screen, 1, "0:50 ⚡ ▰▰▰▰▱  80%"),
                    "own battery: time to full, ⚡, bar, percent");
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 2, "⌨  hid-kbd") &&
                        ctui_test_row_contains(screen, 2, "high") &&
@@ -216,9 +213,9 @@ int main(void) {
 
   char cmd[256];
   CTUI_TEST_ASSERT(ctui_wm_batview_click(&bv, 0, 0, cmd, sizeof cmd) &&
-                       strcmp(cmd, "{\"cmd\":\"battery\",\"action\":"
-                                   "\"profile\",\"value\":\"power-saver\"}") ==
-                           0,
+                       strcmp(cmd,
+                              "{\"cmd\":\"battery\",\"action\":"
+                              "\"profile\",\"value\":\"power-saver\"}") == 0,
                    "\"saver\" picks power-saver");
   CTUI_TEST_ASSERT(ctui_wm_batview_click(&bv, 0, 20, cmd, sizeof cmd) &&
                        strstr(cmd, "\"value\":\"performance\""),
@@ -229,20 +226,19 @@ int main(void) {
 
   /* --- one row --- */
   screen = render(&bv, 1, 40);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0,
-                                          "🔋 80%⚡  ⌨ high  🖱 55%"),
-                   "one row: every battery, ⚡ while charging");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 0, "🔋 80%⚡  ⌨ high  🖱 55%"),
+      "one row: every battery, ⚡ while charging");
   ctui_screen_free(screen);
 
   /* --- the sleep/lock block --- */
   msg = snapshot(&b);
   const CTUI_WM_JSON *blk =
       ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "block");
-  CTUI_TEST_ASSERT(
-      !ctui_wm_json_bool(ctui_wm_json_get(blk, "available"), 1) &&
-          !ctui_wm_json_bool(ctui_wm_json_get(blk, "on"), 1) &&
-          ctui_wm_json_get(blk, "others")->count == 0,
-      "powerdevil not asked about yet: no block");
+  CTUI_TEST_ASSERT(!ctui_wm_json_bool(ctui_wm_json_get(blk, "available"), 1) &&
+                       !ctui_wm_json_bool(ctui_wm_json_get(blk, "on"), 1) &&
+                       ctui_wm_json_get(blk, "others")->count == 0,
+                   "powerdevil not asked about yet: no block");
   ctui_wm_json_free(msg);
   CTUI_TEST_ASSERT(ctui_wm_battery_set_block(&b, 1) == -1 && !b.block,
                    "... and it can't be switched on");
@@ -266,20 +262,20 @@ int main(void) {
   blk = ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "block");
   const CTUI_WM_JSON *others = ctui_wm_json_get(blk, "others");
   CTUI_TEST_ASSERT(
-      ctui_wm_json_bool(ctui_wm_json_get(blk, "on"), 0) &&
-          others->count == 2 &&
+      ctui_wm_json_bool(ctui_wm_json_get(blk, "on"), 0) && others->count == 2 &&
           strcmp(field(&others->items[0], "app"), "zen") == 0 &&
           strcmp(field(&others->items[1], "reason"), "Playing audio") == 0,
       "on; the others, once per app and reason (sleep + idle are one)");
   ctui_wm_json_free(msg);
   load(&b, &bv);
   screen = render(&bv, 8, 40);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 1, "block sleep & lock: on") &&
-                       ctui_test_row_contains(screen, 2, "BAT0") &&
-                       ctui_test_row_contains(screen, 5, "zen: Playing video") &&
-                       ctui_test_row_contains(screen, 6, "zen: Playing audio"),
-                   "the switch under the profiles; the others after the "
-                   "batteries");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 1, "block sleep & lock: on") &&
+          ctui_test_row_contains(screen, 2, "BAT0") &&
+          ctui_test_row_contains(screen, 5, "zen: Playing video") &&
+          ctui_test_row_contains(screen, 6, "zen: Playing audio"),
+      "the switch under the profiles; the others after the "
+      "batteries");
   ctui_screen_free(screen);
   CTUI_TEST_ASSERT(ctui_wm_batview_click(&bv, 1, 3, cmd, sizeof cmd) &&
                        strcmp(cmd, "{\"cmd\":\"battery\",\"action\":"
@@ -303,13 +299,12 @@ int main(void) {
   msg = snapshot(&b);
   const CTUI_WM_JSON *mons =
       ctui_wm_json_get(ctui_wm_json_get(msg, "battery"), "displays");
-  CTUI_TEST_ASSERT(mons && mons->count == 1 &&
-                       strcmp(field(&mons->items[0], "name"), "display1") ==
-                           0 &&
-                       ctui_wm_json_num(ctui_wm_json_get(&mons->items[0],
-                                                         "percent"),
-                                        0) == 75,
-                   "displays: the loaded ones, as a percentage");
+  CTUI_TEST_ASSERT(
+      mons && mons->count == 1 &&
+          strcmp(field(&mons->items[0], "name"), "display1") == 0 &&
+          ctui_wm_json_num(ctui_wm_json_get(&mons->items[0], "percent"), 0) ==
+              75,
+      "displays: the loaded ones, as a percentage");
   ctui_wm_json_free(msg);
   mon = ctui_wm_brightness_display(&b.brightness, "display1");
   CTUI_TEST_ASSERT(ctui_wm_brightness_set(&b.brightness, "display1", 130) ==
@@ -322,8 +317,8 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_brightness_percent(mon) == 90,
                    "steps build on each other");
   CTUI_TEST_ASSERT(ctui_wm_brightness_set(&b.brightness, "nope", 50) == -1 &&
-                       ctui_wm_brightness_set(&b.brightness, "display0",
-                                              50) == -1,
+                       ctui_wm_brightness_set(&b.brightness, "display0", 50) ==
+                           -1,
                    "no such display, or one not loaded yet: nothing");
 
   load(&b, &bv);
@@ -334,13 +329,13 @@ int main(void) {
                        ctui_test_row_contains(screen, 3, "BAT0"),
                    "a brightness row under the switch, before the batteries");
   ctui_screen_free(screen);
-  CTUI_TEST_ASSERT(
-      ctui_wm_batview_mouse(&bv, 2, 5, 1, cmd, sizeof cmd) &&
-          strcmp(cmd, "{\"cmd\":\"battery\",\"action\":\"brightness\","
-                      "\"display\":\"display1\",\"delta\":5}") == 0 &&
-          ctui_wm_batview_mouse(&bv, 2, 5, -1, cmd, sizeof cmd) &&
-          strstr(cmd, "\"delta\":-5"),
-      "the wheel anywhere on the row: a relative step");
+  CTUI_TEST_ASSERT(ctui_wm_batview_mouse(&bv, 2, 5, 1, cmd, sizeof cmd) &&
+                       strcmp(cmd,
+                              "{\"cmd\":\"battery\",\"action\":\"brightness\","
+                              "\"display\":\"display1\",\"delta\":5}") == 0 &&
+                       ctui_wm_batview_mouse(&bv, 2, 5, -1, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"delta\":-5"),
+                   "the wheel anywhere on the row: a relative step");
   /* the bar: after "☀ " and the name (at most 40/3 = 13 columns) and a
    * space, up to the 4-wide level and its gap */
   CTUI_TEST_ASSERT(ctui_wm_batview_mouse(&bv, 2, 16, 0, cmd, sizeof cmd) &&
@@ -353,31 +348,29 @@ int main(void) {
                        !ctui_wm_batview_mouse(&bv, 0, 0, 1, cmd, sizeof cmd),
                    "a click on the name, the wheel on a profile: nothing");
   /* a drag: pressed on the bar (cols 16..34), then moved, off it too */
-  CTUI_TEST_ASSERT(!ctui_wm_batview_drag(&bv, CTUI_MOUSE_PRESS, 2, 25, cmd,
-                                         sizeof cmd) &&
-                       !ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 25,
-                                             cmd, sizeof cmd),
-                   "a press starts a drag; no move, nothing to send");
-  CTUI_TEST_ASSERT(ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 5, 30, cmd,
-                                        sizeof cmd) &&
-                       strcmp(cmd, "{\"cmd\":\"battery\",\"action\":"
-                                   "\"brightness\",\"display\":\"display1\","
-                                   "\"value\":78}") == 0,
-                   "a move sets the level under it, whatever the row (%s)",
-                   cmd);
-  CTUI_TEST_ASSERT(ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 60, cmd,
-                                        sizeof cmd) &&
-                       strstr(cmd, "\"value\":100}") &&
-                       !ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 70,
-                                             cmd, sizeof cmd) &&
-                       ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, -3,
-                                            cmd, sizeof cmd) &&
-                       strstr(cmd, "\"value\":0}"),
-                   "past its ends: clamped, and only sent once");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_batview_drag(&bv, CTUI_MOUSE_PRESS, 2, 25, cmd, sizeof cmd) &&
+          !ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 25, cmd, sizeof cmd),
+      "a press starts a drag; no move, nothing to send");
+  CTUI_TEST_ASSERT(
+      ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 5, 30, cmd, sizeof cmd) &&
+          strcmp(cmd, "{\"cmd\":\"battery\",\"action\":"
+                      "\"brightness\",\"display\":\"display1\","
+                      "\"value\":78}") == 0,
+      "a move sets the level under it, whatever the row (%s)", cmd);
+  CTUI_TEST_ASSERT(
+      ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 60, cmd, sizeof cmd) &&
+          strstr(cmd, "\"value\":100}") &&
+          !ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 70, cmd,
+                                sizeof cmd) &&
+          ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, -3, cmd,
+                               sizeof cmd) &&
+          strstr(cmd, "\"value\":0}"),
+      "past its ends: clamped, and only sent once");
   ctui_wm_batview_drag(&bv, CTUI_MOUSE_RELEASE, 2, 20, cmd, sizeof cmd);
-  CTUI_TEST_ASSERT(!ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 25, cmd,
-                                         sizeof cmd),
-                   "released: moves do nothing");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 25, cmd, sizeof cmd),
+      "released: moves do nothing");
 
   /* a second monitor with a shorter name: both bars start in one column */
   CTUI_WM_DISPLAY *mon2 = ctui_wm_brightness_display(&b.brightness, "display0");
@@ -399,9 +392,9 @@ int main(void) {
                    first, second);
   ctui_screen_free(screen);
   ctui_wm_batview_drag(&bv, CTUI_MOUSE_PRESS, 2, 3, cmd, sizeof cmd);
-  CTUI_TEST_ASSERT(!ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 25, cmd,
-                                         sizeof cmd),
-                   "a press on the name starts no drag");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_batview_drag(&bv, CTUI_MOUSE_MOTION, 2, 25, cmd, sizeof cmd),
+      "a press on the name starts no drag");
 
   /* no profile daemon, no batteries */
   ctui_wm_battery_free(&b);

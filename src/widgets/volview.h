@@ -15,8 +15,8 @@
  *  - 1 row: the devices only, as "🔊 45%  🎤 30%" (a top bar).
  * Mouse: the wheel changes the volume under it by "step" % (at most
  * "max" %), a click on the bar sets it (and dragging from there keeps
- * setting it, anywhere along the bar's columns), a click on the glyph or a middle
- * click anywhere mutes, and a click on a device's name opens the list of
+ * setting it, anywhere along the bar's columns), a click on the glyph or a
+ * middle click anywhere mutes, and a click on a device's name opens the list of
  * that kind's devices to pick the default from (a menu popup by the
  * supervisor; with no zone known, the next device becomes the default). */
 
@@ -44,7 +44,7 @@ typedef enum {
 typedef struct {
   int row, col0, col1;
   CTUI_WM_VOLVIEW_WHAT what;
-  int list;  /* 0 sinks, 1 sources, 2 streams */
+  int list; /* 0 sinks, 1 sources, 2 streams */
   int item;
 } CTUI_WM_VOLVIEW_HIT;
 

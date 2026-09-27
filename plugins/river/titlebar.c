@@ -13,14 +13,17 @@ static const struct {
   uint8_t rgb[3];
 } LIGHTS[SLOTS] = {
     {CTUI_WM_RWM_BTN_CLOSE, CTUI_WM_RWM_PART_CLOSE, 'x', {0xff, 0x5f, 0x57}},
-    {CTUI_WM_RWM_BTN_MINIMIZE, CTUI_WM_RWM_PART_MINIMIZE, '-',
+    {CTUI_WM_RWM_BTN_MINIMIZE,
+     CTUI_WM_RWM_PART_MINIMIZE,
+     '-',
      {0xfe, 0xbc, 0x2e}},
-    {CTUI_WM_RWM_BTN_MAXIMIZE, CTUI_WM_RWM_PART_MAXIMIZE, '+',
+    {CTUI_WM_RWM_BTN_MAXIMIZE,
+     CTUI_WM_RWM_PART_MAXIMIZE,
+     '+',
      {0x28, 0xc8, 0x40}},
 };
 
-CTUI_WM_RWM_PART ctui_wm_rwm_titlebar_hit(int cols, unsigned buttons,
-                                          int col) {
+CTUI_WM_RWM_PART ctui_wm_rwm_titlebar_hit(int cols, unsigned buttons, int col) {
   if (col < 0 || col >= cols) {
     return CTUI_WM_RWM_PART_NONE;
   }
@@ -43,8 +46,7 @@ static void put(CTUI_SCREEN *s, int col, uint32_t ch, const uint8_t fg[3],
 }
 
 /* a over b, t of 256 */
-static void mix(uint8_t out[3], const uint8_t a[3], const uint8_t b[3],
-                int t) {
+static void mix(uint8_t out[3], const uint8_t a[3], const uint8_t b[3], int t) {
   for (int i = 0; i < 3; i++) {
     out[i] = (uint8_t)((a[i] * t + b[i] * (256 - t)) / 256);
   }
@@ -69,9 +71,7 @@ void ctui_wm_rwm_titlebar_light(const CTUI_WM_RWM_TITLEBAR *bar, int i,
             bar->hover == CTUI_WM_RWM_PART_MINIMIZE ||
             bar->hover == CTUI_WM_RWM_PART_MAXIMIZE;
   int has = (bar->buttons & LIGHTS[i].flag) != 0;
-  const uint8_t *c = !has                  ? dim
-                     : bar->active || lit ? LIGHTS[i].rgb
-                                           : grey;
+  const uint8_t *c = !has ? dim : bar->active || lit ? LIGHTS[i].rgb : grey;
   out->col = i * SLOT_W + 1;
   memcpy(out->rgb, c, sizeof out->rgb);
   out->sign = has && lit ? LIGHTS[i].sign : 0;

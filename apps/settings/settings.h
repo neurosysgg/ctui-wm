@@ -55,16 +55,16 @@ typedef struct {
 
 /* a page that's a list the app draws itself instead of rows */
 typedef enum {
-  CTUI_WM_SET_ROWS,  /* settings[0..count) */
-  CTUI_WM_SET_KEYS,  /* the window manager's key bindings (keys.h) */
-  CTUI_WM_SET_RULES, /* its window rules (wmrules.h) */
-  CTUI_WM_SET_ZONES, /* the screens' zones and their widgets (zones.h) */
+  CTUI_WM_SET_ROWS,     /* settings[0..count) */
+  CTUI_WM_SET_KEYS,     /* the window manager's key bindings (keys.h) */
+  CTUI_WM_SET_RULES,    /* its window rules (wmrules.h) */
+  CTUI_WM_SET_ZONES,    /* the screens' zones and their widgets (zones.h) */
   CTUI_WM_SET_DISPLAYS, /* the monitors, live (compositor/outman.h) */
   CTUI_WM_SET_SOUND,    /* the supervisor's services, live (live.h) */
   CTUI_WM_SET_NETWORK,
   CTUI_WM_SET_BLUETOOTH,
   CTUI_WM_SET_POWER,
-  CTUI_WM_SET_MOUSE, /* the "mouse" service's mice (plugins/hidpp) */
+  CTUI_WM_SET_MOUSE,     /* the "mouse" service's mice (plugins/hidpp) */
   CTUI_WM_SET_DEFAULTS,  /* default apps (system.h) */
   CTUI_WM_SET_AUTOSTART, /* what starts with the session */
   CTUI_WM_SET_TIME,      /* date and time (timedatectl) */
@@ -97,8 +97,8 @@ void ctui_wm_settings_screens(const CTUI_WM_JSON *doc);
 /* rows[0..n) made for settings (the choices' option lists, a slider's
  * range); texts[i] is row i's entry buffer when it's a text row. The rows
  * point into s, texts and entries: keep them alive together. */
-void ctui_wm_settings_rows(const CTUI_WM_SETTING *s, int n,
-                           CTUI_FORM_ROW *rows, CTUI_ENTRY *entries,
+void ctui_wm_settings_rows(const CTUI_WM_SETTING *s, int n, CTUI_FORM_ROW *rows,
+                           CTUI_ENTRY *entries,
                            char (*texts)[CTUI_WM_SET_TEXT_CAP]);
 
 /* row shows s's value in doc (the parsed config) */
@@ -110,8 +110,7 @@ int ctui_wm_settings_there(const CTUI_WM_JSON *doc, const CTUI_WM_SETTING *s);
 
 /* how many members the object at s's path has in doc (a SECTION's: what
  * turning it off takes with it); 0 if it isn't there */
-int ctui_wm_settings_members(const CTUI_WM_JSON *doc,
-                             const CTUI_WM_SETTING *s);
+int ctui_wm_settings_members(const CTUI_WM_JSON *doc, const CTUI_WM_SETTING *s);
 
 /* a text row's own check (CTUI_WM_CHECK_RGB; the xkb ones are the app's):
  * 0, or -1 with the problem in out */

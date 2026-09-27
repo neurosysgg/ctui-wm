@@ -172,15 +172,14 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_files_trash_dir(at("gone.txt"), at("Trash"), trash,
                                            sizeof trash, top,
                                            sizeof top) == 0 &&
-                       !strcmp(trash, at("Trash")) &&
-                       there("Trash/files") && there("Trash/info"),
+                       !strcmp(trash, at("Trash")) && there("Trash/files") &&
+                       there("Trash/info"),
                    "the same file system: the home trash, made");
   time_t when = 1790000000;
-  CTUI_TEST_ASSERT(ctui_wm_files_trash(at("gone.txt"), at("Trash"), when) ==
-                           0 &&
-                       !there("gone.txt") &&
-                       !strcmp(text_of("Trash/files/gone.txt"), "G"),
-                   "trashed: moved into files/");
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_trash(at("gone.txt"), at("Trash"), when) == 0 &&
+          !there("gone.txt") && !strcmp(text_of("Trash/files/gone.txt"), "G"),
+      "trashed: moved into files/");
   char want[PATH_MAX * 2];
   struct tm tm;
   localtime_r(&when, &tm);
@@ -189,7 +188,8 @@ int main(void) {
   snprintf(want, sizeof want, "[Trash Info]\nPath=%s\nDeletionDate=%s\n",
            at("gone.txt"), stamp);
   CTUI_TEST_ASSERT(!strcmp(text_of("Trash/info/gone.txt.trashinfo"), want),
-                   "its .trashinfo: %s", text_of("Trash/info/gone.txt.trashinfo"));
+                   "its .trashinfo: %s",
+                   text_of("Trash/info/gone.txt.trashinfo"));
   put("gone.txt", "G2");
   CTUI_TEST_ASSERT(ctui_wm_files_trash(at("gone.txt"), at("Trash"), when) ==
                            0 &&
@@ -213,8 +213,8 @@ int main(void) {
                        !strcmp(text_of("gone.txt"), "G") &&
                        !there("Trash/info/gone.txt.trashinfo"),
                    "restored, its record gone");
-  CTUI_TEST_ASSERT(ctui_wm_files_restore(at("Trash"), "gone (2).txt",
-                                         back_to, sizeof back_to) == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_files_restore(at("Trash"), "gone (2).txt", back_to,
+                                         sizeof back_to) == 0 &&
                        !strcmp(back_to, at("gone (2).txt")) &&
                        !strcmp(text_of("gone (2).txt"), "G2"),
                    "the name taken: a free one (%s)", back_to);
@@ -254,8 +254,7 @@ int main(void) {
   CTUI_TEST_ASSERT(j->done && !j->errors && !strcmp(j->first, "src") &&
                        !strcmp(text_of("dst/src/one.txt"), "one") &&
                        !strcmp(text_of("dst/src/sub/two.txt"), "two") &&
-                       !strcmp(link, "one.txt") &&
-                       (st.st_mode & 0777) == 0640,
+                       !strcmp(link, "one.txt") && (st.st_mode & 0777) == 0640,
                    "a tree copied: files, a folder, a link, modes (%s)",
                    j->error);
   CTUI_TEST_ASSERT(j->bytes_total == 6 && j->bytes_done == 6 &&

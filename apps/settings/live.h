@@ -39,7 +39,7 @@ typedef enum {
   /* a mouse's (item: its extras entry; its heading has it too) */
   CTUI_WM_LIVE_MOUSE_DPI,
   CTUI_WM_LIVE_MOUSE_RATE,
-  CTUI_WM_LIVE_MOUSE_LOD, /* lift-off distance, when it has one */
+  CTUI_WM_LIVE_MOUSE_LOD,  /* lift-off distance, when it has one */
   CTUI_WM_LIVE_MOUSE_MODE, /* host / onboard */
 } CTUI_WM_LIVE_KIND;
 
@@ -80,8 +80,7 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
  * -1 when it doesn't apply to that row. what (may be NULL) gets what it
  * does, for the status line */
 int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
-                         char *out, size_t cap, char *what,
-                         size_t what_cap);
+                         char *out, size_t cap, char *what, size_t what_cap);
 
 /* the first row the cursor can be on at or after i (dir 1) or before
  * (dir -1): headings are skipped; -1 if none */

@@ -80,14 +80,17 @@ static int big_pixel(const char *text, int s, int x, int y) {
   return 0;
 }
 
-static void draw_big(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
-                     int col, const char *text, int s, int w, int h,
-                     unsigned char fg, unsigned char bg) {
+static void draw_big(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
+                     const char *text, int s, int w, int h, unsigned char fg,
+                     unsigned char bg) {
   for (int r = 0; r < h; r++) {
     for (int c = 0; c < w; c++) {
       int top = big_pixel(text, s, c, 2 * r);
       int bottom = big_pixel(text, s, c, 2 * r + 1);
-      uint32_t ch = top && bottom ? 0x2588 : top ? 0x2580 : bottom ? 0x2584 : ' ';
+      uint32_t ch = top && bottom ? 0x2588
+                    : top         ? 0x2580
+                    : bottom      ? 0x2584
+                                  : ' ';
       ctui_widget_putc(self, comp, row + r, col + c, ch, fg, bg);
     }
   }
@@ -194,8 +197,7 @@ void ctui_wm_lockview_result(CTUI_WM_LOCKVIEW *lv, int ok,
 
 /* text centred on row, cut to the widget */
 static void put_centered(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
-                         const char *text, unsigned char fg,
-                         unsigned char bg) {
+                         const char *text, unsigned char fg, unsigned char bg) {
   int width;
   size_t n = ctui_utf8_prefix(text, self->w, &width);
   char buf[512];
@@ -221,8 +223,8 @@ void ctui_wm_lockview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     row = 0;
   }
   if (s) {
-    draw_big(self, comp, row, (self->w - bw) / 2, lv->clock, s, bw, bh,
-             lv->fg, lv->bg);
+    draw_big(self, comp, row, (self->w - bw) / 2, lv->clock, s, bw, bh, lv->fg,
+             lv->bg);
     row += bh + 1;
   }
   put_centered(self, comp, row, s ? lv->date : lv->clock, lv->dim_fg, lv->bg);
@@ -263,8 +265,8 @@ void ctui_wm_lockview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   } else if (lv->message[0]) {
     snprintf(status, sizeof status, "%s", lv->message);
     if (lv->attempts > 1) {
-      snprintf(status + strlen(status), sizeof status - strlen(status),
-               " (%d)", lv->attempts);
+      snprintf(status + strlen(status), sizeof status - strlen(status), " (%d)",
+               lv->attempts);
     }
     status_fg = lv->error_fg;
   } else {

@@ -75,8 +75,7 @@ static const char *field(const CTUI_WM_JSON *v, const char *key) {
 }
 
 static int count(const CTUI_WM_JSON *msg) {
-  return ctui_wm_json_get(ctui_wm_json_get(msg, "devices"), "volumes")
-      ->count;
+  return ctui_wm_json_get(ctui_wm_json_get(msg, "devices"), "volumes")->count;
 }
 
 int main(void) {
@@ -118,8 +117,8 @@ int main(void) {
          398000000000ULL, "/");
   volume(&dv, "/block/win", "/drives/ssd", "/dev/nvme0n1p5", "Windows",
          900000000000ULL, NULL);
-  CTUI_WM_DEV_VOLUME *v = volume(&dv, "/block/swap", "/drives/stick",
-                                 "/dev/sdc3", "", 1000, NULL);
+  CTUI_WM_DEV_VOLUME *v =
+      volume(&dv, "/block/swap", "/drives/stick", "/dev/sdc3", "", 1000, NULL);
   free(v->usage);
   v->usage = strdup("other");
   v = volume(&dv, "/block/hidden", "/drives/stick", "/dev/sdc4", "EFI", 1000,
@@ -147,8 +146,7 @@ int main(void) {
   dv.show_all = 1;
   msg = snapshot(&dv);
   CTUI_TEST_ASSERT(
-      count(msg) == 5 &&
-          strcmp(field(vol_at(msg, 3), "name"), "nvme") == 0 &&
+      count(msg) == 5 && strcmp(field(vol_at(msg, 3), "name"), "nvme") == 0 &&
           !ctui_wm_json_bool(ctui_wm_json_get(vol_at(msg, 3), "removable"),
                              1) &&
           strcmp(field(vol_at(msg, 4), "name"), "Windows") == 0,
@@ -165,12 +163,11 @@ int main(void) {
   ctui_wm_json_free(msg);
   CTUI_TEST_ASSERT(ctui_wm_devices_command(&dv, "mount", "/block/sdc2") == -1,
                    "no bus: commands refused");
-  CTUI_TEST_ASSERT(
-      strcmp(ctui_wm_devices_mount_of(&dv, "/block/sdc1"),
-             "/run/media/me/STICK") == 0 &&
-          !ctui_wm_devices_mount_of(&dv, "/block/sdc2") &&
-          !ctui_wm_devices_mount_of(&dv, "/nope"),
-      "the mount point to open");
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_devices_mount_of(&dv, "/block/sdc1"),
+                          "/run/media/me/STICK") == 0 &&
+                       !ctui_wm_devices_mount_of(&dv, "/block/sdc2") &&
+                       !ctui_wm_devices_mount_of(&dv, "/nope"),
+                   "the mount point to open");
 
   /* --- the widget, full layout --- */
   CTUI_WM_DEVVIEW view = ctui_wm_devview_make();
@@ -211,9 +208,10 @@ int main(void) {
                        !ctui_test_row_contains(screen, 4, "⏏"),
                    "fixed: ⏏ only while mounted");
   ctui_screen_free(screen);
-  CTUI_TEST_ASSERT(ctui_wm_devview_click(&view, 1, 5, 0, cmd, sizeof cmd) &&
-                       strstr(cmd, "\"action\":\"open\",\"id\":\"/block/sdc1\""),
-                   "a click on a mounted one opens it");
+  CTUI_TEST_ASSERT(
+      ctui_wm_devview_click(&view, 1, 5, 0, cmd, sizeof cmd) &&
+          strstr(cmd, "\"action\":\"open\",\"id\":\"/block/sdc1\""),
+      "a click on a mounted one opens it");
   CTUI_TEST_ASSERT(ctui_wm_devview_click(&view, 1, 5, 2, cmd, sizeof cmd) &&
                        strstr(cmd, "\"action\":\"unmount\""),
                    "a right click unmounts it only");
@@ -257,11 +255,10 @@ int main(void) {
                    "a volume counts once it's shown");
 
   CTUI_WM_DEV_NOTE dn;
-  CTUI_TEST_ASSERT(
-      ctui_wm_devices_note(&dv, "/drives/iso", &dn) == 0 &&
-          strcmp(dn.summary, "ISO, EFI") == 0 &&
-          strcmp(dn.body, "ISO  2.0 GB\nEFI  4.0 MB") == 0,
-      "the note: names, then one line per volume, by device");
+  CTUI_TEST_ASSERT(ctui_wm_devices_note(&dv, "/drives/iso", &dn) == 0 &&
+                       strcmp(dn.summary, "ISO, EFI") == 0 &&
+                       strcmp(dn.body, "ISO  2.0 GB\nEFI  4.0 MB") == 0,
+                   "the note: names, then one line per volume, by device");
   CTUI_TEST_ASSERT(dn.action_count == 3 &&
                        strcmp(dn.keys[0], "open:/block/sdd1") == 0 &&
                        strcmp(dn.labels[0], "Open ISO") == 0 &&

@@ -18,9 +18,7 @@ static void wl_output_mode(void *d, struct wl_output *o, uint32_t f, int32_t w,
                            int32_t h, int32_t refresh) {
   (void)d, (void)o, (void)f, (void)w, (void)h, (void)refresh;
 }
-static void wl_output_done(void *d, struct wl_output *o) {
-  (void)d, (void)o;
-}
+static void wl_output_done(void *d, struct wl_output *o) { (void)d, (void)o; }
 static void wl_output_scale(void *d, struct wl_output *o, int32_t s) {
   (void)d, (void)o, (void)s;
 }
@@ -32,8 +30,7 @@ static void wl_output_name(void *d, struct wl_output *o, const char *name) {
   /* it comes a roundtrip after river's output: the areas depend on it */
   river_window_manager_v1_manage_dirty(out->rwm->wm);
 }
-static void wl_output_description(void *d, struct wl_output *o,
-                                  const char *s) {
+static void wl_output_description(void *d, struct wl_output *o, const char *s) {
   (void)d, (void)o, (void)s;
 }
 

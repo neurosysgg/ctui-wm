@@ -100,8 +100,10 @@ int main(void) {
 
   CTUI_WM_BUF b = {0};
   ctui_wm_media_json(&m, 8000, &b);
-  CTUI_TEST_ASSERT(strncmp(b.s, "{\"media\":[{\"name\":\"org.mpris."
-                                "MediaPlayer2.firefox", 42) == 0 &&
+  CTUI_TEST_ASSERT(strncmp(b.s,
+                           "{\"media\":[{\"name\":\"org.mpris."
+                           "MediaPlayer2.firefox",
+                           42) == 0 &&
                        strstr(b.s, "\"position\":14000000") &&
                        strstr(b.s, "\"can_next\":true,\"can_prev\":false"),
                    "JSON: current first, position as of now, flags");
@@ -114,8 +116,7 @@ int main(void) {
   load(&m, 8000, &mv);
   mv.now_ms = 8000 + 61000;
   CTUI_TEST_ASSERT(mv.count == 2 &&
-                       strcmp(ctui_wm_mediaview_shown(&mv)->title, "Time") ==
-                           0,
+                       strcmp(ctui_wm_mediaview_shown(&mv)->title, "Time") == 0,
                    "shows the current player");
   char t[16];
   ctui_wm_mediaview_time(75000000, t, sizeof t);
@@ -175,8 +176,9 @@ int main(void) {
   zen->can_raise = 1;
   load(&m, 8000, &mv);
   screen = render(&mv, 1, 40);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "⏮ ⏸ ⏭ Time – Hans Zimmer"),
-                   "one row: buttons, title – artist");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 0, "⏮ ⏸ ⏭ Time – Hans Zimmer"),
+      "one row: buttons, title – artist");
   ctui_screen_free(screen);
   CTUI_TEST_ASSERT(ctui_wm_mediaview_click(&mv, 0, 7, cmd, sizeof cmd) &&
                        strstr(cmd, "\"raise\""),
@@ -185,8 +187,7 @@ int main(void) {
   /* --- empty --- */
   ctui_wm_media_remove(&m, zen->name);
   ctui_wm_media_remove(&m, "org.mpris.MediaPlayer2.mpv");
-  CTUI_TEST_ASSERT(m.count == 0 &&
-                       ctui_wm_media_remove(&m, "nope") == -1,
+  CTUI_TEST_ASSERT(m.count == 0 && ctui_wm_media_remove(&m, "nope") == -1,
                    "players go away");
   load(&m, 8000, &mv);
   screen = render(&mv, 3, 20);

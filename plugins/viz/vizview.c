@@ -60,8 +60,7 @@ void ctui_wm_viz_feed(CTUI_WM_VIZ *v, const float *s, size_t n, int rate) {
     memset(v->ring, 0, sizeof v->ring);
     v->rate = rate;
   }
-  if (!v->heard &&
-      udsp_analyze_dbfs(udsp_analyze_peak(s, n)) > v->floor_db) {
+  if (!v->heard && udsp_analyze_dbfs(udsp_analyze_peak(s, n)) > v->floor_db) {
     v->heard = 1;
   }
   if (n > UDSP_FFT_N) {

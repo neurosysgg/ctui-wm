@@ -117,7 +117,10 @@ static int choice(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     return col;
   }
   ctui_widget_puts_cut(self, comp, row, col, text, w,
-                       on ? v->sel_fg : live ? v->fg : v->dim_fg, v->bg);
+                       on     ? v->sel_fg
+                       : live ? v->fg
+                              : v->dim_fg,
+                       v->bg);
   if (live) {
     add_hit(v, row, col, col + w, what, index);
   }
@@ -138,8 +141,8 @@ void ctui_wm_hidppview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   const CTUI_WM_HIDPPVIEW_MOUSE *m = shown(v);
   if (!m) {
-    ctui_widget_puts_cut(self, comp, 0, 0, "no mice found", self->w,
-                         v->dim_fg, v->bg);
+    ctui_widget_puts_cut(self, comp, 0, 0, "no mice found", self->w, v->dim_fg,
+                         v->bg);
     return;
   }
   int live = m->online;
@@ -151,8 +154,8 @@ void ctui_wm_hidppview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     snprintf(right, sizeof right, "onboard");
   }
   int rw = live ? 6 + (int)strlen(right) : 6;
-  int col = ctui_widget_puts_cut(self, comp, 0, 0, m->name,
-                                 self->w - rw - 1, v->fg, v->bg);
+  int col = ctui_widget_puts_cut(self, comp, 0, 0, m->name, self->w - rw - 1,
+                                 v->fg, v->bg);
   if (v->count > 1) {
     char n[16];
     snprintf(n, sizeof n, " %d/%d", v->at + 1, v->count);
@@ -166,11 +169,10 @@ void ctui_wm_hidppview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     int c = self->w - rw;
     c = choice(self, comp, v, 0, c, "host", !m->onboard, 1,
                CTUI_WM_HIDPPVIEW_HOST, 0);
-    choice(self, comp, v, 0, c, right, m->onboard, 1,
-           CTUI_WM_HIDPPVIEW_ONBOARD, 0);
+    choice(self, comp, v, 0, c, right, m->onboard, 1, CTUI_WM_HIDPPVIEW_ONBOARD,
+           0);
     if (sel) {
-      ctui_widget_puts(self, comp, 0, self->w - rw - 2, "›", v->sel_fg,
-                       v->bg);
+      ctui_widget_puts(self, comp, 0, self->w - rw - 2, "›", v->sel_fg, v->bg);
     }
   }
 
@@ -220,8 +222,8 @@ void ctui_wm_hidppview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                  CTUI_WM_HIDPPVIEW_RATE, i);
   }
   if (m->rate_n && col + 2 < self->w) {
-    ctui_widget_puts_cut(self, comp, row, col, "Hz", self->w - col,
-                         v->dim_fg, v->bg);
+    ctui_widget_puts_cut(self, comp, row, col, "Hz", self->w - col, v->dim_fg,
+                         v->bg);
   }
   if (++row >= self->h || m->lod < 0) {
     return;
@@ -262,8 +264,8 @@ static int dpi_step_cmd(const CTUI_WM_HIDPPVIEW_MOUSE *m, int dir, char *out,
   return set_cmd(m, p, out, cap);
 }
 
-static int int_cmd(const CTUI_WM_HIDPPVIEW_MOUSE *m, const char *key,
-                   int value, char *out, size_t cap) {
+static int int_cmd(const CTUI_WM_HIDPPVIEW_MOUSE *m, const char *key, int value,
+                   char *out, size_t cap) {
   char p[48];
   snprintf(p, sizeof p, "\"%s\":%d", key, value);
   return set_cmd(m, p, out, cap);
@@ -274,7 +276,8 @@ static int mode_cmd(const CTUI_WM_HIDPPVIEW_MOUSE *m, int onboard, char *out,
   if (onboard == m->onboard) {
     return 0;
   }
-  return onboard ? onboard_cmd(m, out, cap) : set_cmd(m, "\"host\":1", out, cap);
+  return onboard ? onboard_cmd(m, out, cap)
+                 : set_cmd(m, "\"host\":1", out, cap);
 }
 
 static int rate_index(const CTUI_WM_HIDPPVIEW_MOUSE *m) {
@@ -292,8 +295,8 @@ static void step_mouse(CTUI_WM_HIDPPVIEW *v, int d) {
   }
 }
 
-int ctui_wm_hidppview_mouse(CTUI_WM_HIDPPVIEW *v, int row, int col,
-                            int wheel, char *out, size_t cap) {
+int ctui_wm_hidppview_mouse(CTUI_WM_HIDPPVIEW *v, int row, int col, int wheel,
+                            char *out, size_t cap) {
   CTUI_WM_HIDPPVIEW_MOUSE *m = shown(v);
   if (!m) {
     return 0;
@@ -363,8 +366,8 @@ int ctui_wm_hidppview_key(CTUI_WM_HIDPPVIEW *v, int type, uint32_t ch,
     int n = type == CTUI_KEY_DOWN ? 1 : -1;
     int rows = m->lod < 0 ? HIDPPVIEW_ROWS - 1 : HIDPPVIEW_ROWS;
     do {
-      v->row = ((v->row + n) % HIDPPVIEW_ROWS + HIDPPVIEW_ROWS) %
-               HIDPPVIEW_ROWS;
+      v->row =
+          ((v->row + n) % HIDPPVIEW_ROWS + HIDPPVIEW_ROWS) % HIDPPVIEW_ROWS;
     } while (rows < HIDPPVIEW_ROWS && v->row == HIDPPVIEW_ROW_LOD);
     return 0;
   }
@@ -410,8 +413,8 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   char cmd[CTUI_WM_HUBCONN_CMD_MAX];
-  if (ctui_wm_hidppview_mouse(v, m->row - self->y, m->col - self->x, wheel,
-                              cmd, sizeof cmd)) {
+  if (ctui_wm_hidppview_mouse(v, m->row - self->y, m->col - self->x, wheel, cmd,
+                              sizeof cmd)) {
     ctui_wm_hubconn_send(&v->conn, cmd);
   }
   return 1;

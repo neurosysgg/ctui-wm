@@ -26,8 +26,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     free(b2.s);
     free(b.s);
     ctui_wm_json_free(v);
-    CTUI_WM_CONFIG *cfg = ctui_wm_config_parse(text, "fuzz.json", err,
-                                               sizeof err);
+    CTUI_WM_CONFIG *cfg =
+        ctui_wm_config_parse(text, "fuzz.json", err, sizeof err);
     if (cfg) {
       ctui_wm_config_free(cfg);
     }

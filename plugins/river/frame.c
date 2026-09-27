@@ -21,9 +21,9 @@
 #include <time.h>
 #include <unistd.h>
 
-#define RING 6       /* px around the frame that resize it */
-#define CORNER 16    /* px along an edge from a corner that resize both ways */
-#define PAD 3        /* px above and below the title's cells */
+#define RING 6    /* px around the frame that resize it */
+#define CORNER 16 /* px along an edge from a corner that resize both ways */
+#define PAD 3     /* px above and below the title's cells */
 #define DOUBLE_MS 400
 
 typedef struct {
@@ -109,8 +109,8 @@ static void buffer_release(void *data, struct wl_buffer *buffer) {
   ((BUF *)data)->busy = 0;
 }
 
-static const struct wl_buffer_listener BUFFER_LISTENER = {
-    .release = buffer_release};
+static const struct wl_buffer_listener BUFFER_LISTENER = {.release =
+                                                              buffer_release};
 
 static void buf_free(BUF *b) {
   if (b->buffer) {
@@ -226,7 +226,7 @@ static int bar_draw(CTUI_WM_RWM_FRAME *fr, int sync) {
   if (pw <= 0 || ph <= 0) {
     return -1;
   }
-  BUF *b = !fr->bufs[0].busy ? &fr->bufs[0]
+  BUF *b = !fr->bufs[0].busy   ? &fr->bufs[0]
            : !fr->bufs[1].busy ? &fr->bufs[1]
                                : NULL;
   if (!b) {
@@ -237,9 +237,9 @@ static int bar_draw(CTUI_WM_RWM_FRAME *fr, int sync) {
   }
   if (!fr->raster || fr->raster_scale120 != fr->scale120) {
     ctui_wm_raster_free(fr->raster);
-    fr->raster = ctui_wm_raster_open(f->family[0] ? f->family : NULL,
-                                     f->points * 96.0 / 72.0 *
-                                         fr->scale120 / 120.0);
+    fr->raster =
+        ctui_wm_raster_open(f->family[0] ? f->family : NULL,
+                            f->points * 96.0 / 72.0 * fr->scale120 / 120.0);
     fr->raster_scale120 = fr->scale120;
     if (!fr->raster) {
       return -1;
@@ -262,8 +262,8 @@ static int bar_draw(CTUI_WM_RWM_FRAME *fr, int sync) {
   const uint8_t *bg = fr->look.bg;
   ctui_wm_raster_fill(b->pixels, pw, pw, ph, 0, 0, pw, ph,
                       (uint32_t)bg[0] << 16 | (uint32_t)bg[1] << 8 | bg[2]);
-  ctui_wm_raster_draw(fr->raster, fr->screen, NULL, &f->pal, b->pixels, pw,
-                      pw, ph, 0, (ph - ch) / 2);
+  ctui_wm_raster_draw(fr->raster, fr->screen, NULL, &f->pal, b->pixels, pw, pw,
+                      ph, 0, (ph - ch) / 2);
   /* the lights, each centered on its cells, as big as they allow */
   double span = CTUI_WM_RWM_LIGHT_CELLS * cw;
   double r = (span < ch ? span : ch) * 0.4;
@@ -330,8 +330,7 @@ void ctui_wm_rwm_frame_render(CTUI_WM_RWM_FRAME *fr, int show, int w, int h,
     fr->title = strdup(bar->title ? bar->title : "");
     fr->drawn = 0;
   }
-  if (bar->buttons != fr->look.buttons ||
-      bar->active != fr->look.active ||
+  if (bar->buttons != fr->look.buttons || bar->active != fr->look.active ||
       memcmp(bar->bg, fr->look.bg, sizeof bar->bg) != 0) {
     fr->drawn = 0;
   }
@@ -398,8 +397,8 @@ CTUI_WM_RWM_FRAME *ctui_wm_rwm_frame_new(CTUI_WM_RWM_FRAMES *f,
   wl_surface_set_user_data(fr->bar_surface, &fr->bar_tag);
   fr->bar = river_window_v1_get_decoration_above(win, fr->bar_surface);
   if (f->viewporter) {
-    fr->bar_viewport = wp_viewporter_get_viewport(f->viewporter,
-                                                  fr->bar_surface);
+    fr->bar_viewport =
+        wp_viewporter_get_viewport(f->viewporter, fr->bar_surface);
   }
   if (f->fractional && fr->bar_viewport) {
     fr->fractional = wp_fractional_scale_manager_v1_get_fractional_scale(
@@ -410,8 +409,8 @@ CTUI_WM_RWM_FRAME *ctui_wm_rwm_frame_new(CTUI_WM_RWM_FRAMES *f,
     fr->ring_surface = wl_compositor_create_surface(f->compositor);
     wl_surface_set_user_data(fr->ring_surface, &fr->ring_tag);
     fr->ring = river_window_v1_get_decoration_below(win, fr->ring_surface);
-    fr->ring_viewport = wp_viewporter_get_viewport(f->viewporter,
-                                                   fr->ring_surface);
+    fr->ring_viewport =
+        wp_viewporter_get_viewport(f->viewporter, fr->ring_surface);
     fr->ring_buffer = wp_single_pixel_buffer_manager_v1_create_u32_rgba_buffer(
         f->pixel, 0, 0, 0, 0);
   }
@@ -481,18 +480,31 @@ static uint32_t ring_edges(const CTUI_WM_RWM_FRAME *fr, double x, double y) {
 }
 
 static int edge_shape(uint32_t e) {
-  enum { T = RIVER_WINDOW_V1_EDGES_TOP, B = RIVER_WINDOW_V1_EDGES_BOTTOM,
-         L = RIVER_WINDOW_V1_EDGES_LEFT, R = RIVER_WINDOW_V1_EDGES_RIGHT };
+  enum {
+    T = RIVER_WINDOW_V1_EDGES_TOP,
+    B = RIVER_WINDOW_V1_EDGES_BOTTOM,
+    L = RIVER_WINDOW_V1_EDGES_LEFT,
+    R = RIVER_WINDOW_V1_EDGES_RIGHT
+  };
   switch (e) {
-  case T: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_N_RESIZE;
-  case B: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_S_RESIZE;
-  case L: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_W_RESIZE;
-  case R: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_E_RESIZE;
-  case T | L: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NW_RESIZE;
-  case T | R: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NE_RESIZE;
-  case B | L: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SW_RESIZE;
-  case B | R: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SE_RESIZE;
-  default: return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT;
+  case T:
+    return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_N_RESIZE;
+  case B:
+    return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_S_RESIZE;
+  case L:
+    return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_W_RESIZE;
+  case R:
+    return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_E_RESIZE;
+  case T | L:
+    return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NW_RESIZE;
+  case T | R:
+    return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NE_RESIZE;
+  case B | L:
+    return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SW_RESIZE;
+  case B | R:
+    return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SE_RESIZE;
+  default:
+    return WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT;
   }
 }
 
@@ -679,9 +691,8 @@ CTUI_WM_RWM_FRAMES *ctui_wm_rwm_frames_new(struct wl_display *display,
   ctui_wm_raster_kitty_font(f->family, sizeof f->family, &f->points);
   ctui_wm_palette_default(&f->pal);
   /* the bar's height from the font at scale 1 */
-  CTUI_WM_RASTER *r =
-      ctui_wm_raster_open(f->family[0] ? f->family : NULL,
-                          f->points * 96.0 / 72.0);
+  CTUI_WM_RASTER *r = ctui_wm_raster_open(f->family[0] ? f->family : NULL,
+                                          f->points * 96.0 / 72.0);
   if (!r) {
     free(f);
     return NULL;
@@ -706,9 +717,9 @@ void ctui_wm_rwm_frames_free(CTUI_WM_RWM_FRAMES *f) {
   free(f);
 }
 
-void ctui_wm_rwm_frames_global(CTUI_WM_RWM_FRAMES *f,
-                               struct wl_registry *reg, uint32_t name,
-                               const char *iface, uint32_t version) {
+void ctui_wm_rwm_frames_global(CTUI_WM_RWM_FRAMES *f, struct wl_registry *reg,
+                               uint32_t name, const char *iface,
+                               uint32_t version) {
   if (strcmp(iface, wl_compositor_interface.name) == 0 && !f->compositor) {
     f->compositor = wl_registry_bind(reg, name, &wl_compositor_interface,
                                      version < 4 ? version : 4);
@@ -821,11 +832,8 @@ void ctui_wm_rwm_sweep_render(CTUI_WM_RWM_SWEEP *s, int x, int y, int w,
   w = w > 1 ? w : 1;
   h = h > 1 ? h : 1;
   int box[SWEEP_PARTS][4] = {
-      {x, y, w, h},
-      {x, y, w, l},
-      {x, y + h - l, w, l},
-      {x, y, l, h},
-      {x + w - l, y, l, h},
+      {x, y, w, h}, {x, y, w, l},         {x, y + h - l, w, l},
+      {x, y, l, h}, {x + w - l, y, l, h},
   };
   for (int i = 0; i < SWEEP_PARTS; i++) {
     river_node_v1_set_position(s->part[i].node, box[i][0], box[i][1]);

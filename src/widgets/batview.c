@@ -92,8 +92,8 @@ int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_WM_JSON *msg) {
     const CTUI_WM_JSON *x = &extras->items[i];
     const char *serial = ctui_wm_json_str(ctui_wm_json_get(x, "serial"), "");
     for (int k = 0; *serial && k < bv->count; k++) {
-      const char *ds = ctui_wm_json_str(
-          ctui_wm_json_get(&devs->items[k], "serial"), "");
+      const char *ds =
+          ctui_wm_json_str(ctui_wm_json_get(&devs->items[k], "serial"), "");
       CTUI_WM_BATVIEW_DEV *d = &bv->devices[k];
       if (strcasecmp(ds, serial) != 0 || d->note) {
         continue;
@@ -257,9 +257,8 @@ static void render_display(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   } else {
     ctui_widget_puts_cut(self, comp, row, 0, "○", 1, bv->dim_fg, bv->bg);
   }
-  int name_end =
-      2 + ctui_widget_puts_cut(self, comp, row, 2, d->label, name_w,
-                               lit ? bv->fg : bv->dim_fg, bv->bg);
+  int name_end = 2 + ctui_widget_puts_cut(self, comp, row, 2, d->label, name_w,
+                                          lit ? bv->fg : bv->dim_fg, bv->bg);
   if (d->light && d->online) {
     add_hit(bv, row, 0, 1, CTUI_WM_BATVIEW_LIGHT_SWITCH, i);
   }
@@ -268,9 +267,7 @@ static void render_display(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   }
   char pct[8];
   snprintf(pct, sizeof pct, "%d%%", d->percent);
-  const char *level = !d->light || lit ? pct
-                      : d->online      ? "off"
-                                       : "offline";
+  const char *level = !d->light || lit ? pct : d->online ? "off" : "offline";
   ctui_widget_puts_cut(self, comp, row, self->w - (int)strlen(level), level,
                        (int)strlen(level), bv->dim_fg, bv->bg);
   int bar0 = 2 + name_w + 1, bar = self->w - 5 - bar0;
@@ -532,8 +529,8 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if ((m->button == 0 &&
        (m->action == CTUI_MOUSE_PRESS || m->action == CTUI_MOUSE_MOTION)) ||
       m->action == CTUI_MOUSE_RELEASE) {
-    if (ctui_wm_batview_drag(bv, m->action, m->row - self->y,
-                             m->col - self->x, cmd, sizeof cmd)) {
+    if (ctui_wm_batview_drag(bv, m->action, m->row - self->y, m->col - self->x,
+                             cmd, sizeof cmd)) {
       ctui_wm_hubconn_send(&bv->conn, cmd);
     }
   }

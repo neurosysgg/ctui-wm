@@ -41,19 +41,17 @@ int main(void) {
 
   /* --- flags --- */
   snprintf(arg, sizeof arg, "--config=%s", cfg_path);
-  char *argv[] = {"ctui-files", "--popup", "/etc", arg, "--", "--popup",
-                  NULL};
+  char *argv[] = {"ctui-files", "--popup", "/etc", arg, "--", "--popup", NULL};
   int argc = 6;
   CTUI_WM_APPSHELL sh;
   int rc = ctui_wm_appshell_init(&sh, "files", &argc, argv);
   CTUI_TEST_ASSERT(rc == 0 && sh.popup && !strcmp(sh.config, cfg_path),
                    "--popup and --config= are the shell's");
   CTUI_TEST_ASSERT(argc == 4 && !strcmp(argv[1], "/etc") &&
-                       !strcmp(argv[2], "--") &&
-                       !strcmp(argv[3], "--popup") && !argv[4],
+                       !strcmp(argv[2], "--") && !strcmp(argv[3], "--popup") &&
+                       !argv[4],
                    "the rest is the app's, and nothing after --");
-  CTUI_TEST_ASSERT(ctui_wm_appshell_esc_quits(&sh),
-                   "Esc quits a popup");
+  CTUI_TEST_ASSERT(ctui_wm_appshell_esc_quits(&sh), "Esc quits a popup");
   CTUI_TEST_ASSERT(!sh.hub, "no supervisor in a scratch runtime dir");
 
   /* --- colours --- */
@@ -76,10 +74,9 @@ int main(void) {
   char *argv2[] = {"ctui-files", arg, NULL};
   argc = 2;
   ctui_wm_appshell_init(&sh, "files", &argc, argv2);
-  CTUI_TEST_ASSERT(sh.style.sel_bg == ctui_style_default.sel_bg &&
-                       !sh.popup && strstr(sh.log_note, "default colours"),
-                   "a broken config: default colours, noted (%s)",
-                   sh.log_note);
+  CTUI_TEST_ASSERT(sh.style.sel_bg == ctui_style_default.sel_bg && !sh.popup &&
+                       strstr(sh.log_note, "default colours"),
+                   "a broken config: default colours, noted (%s)", sh.log_note);
   char *argv3[] = {"ctui-files", "--config=", NULL};
   argc = 2;
   CTUI_TEST_ASSERT(ctui_wm_appshell_init(&sh, "files", &argc, argv3) == -1,

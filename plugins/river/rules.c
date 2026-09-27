@@ -44,8 +44,8 @@ static const struct {
   const char *name;
   uint32_t bit;
 } MODS[] = {
-    {"super", CTUI_WM_RWM_SUPER}, {"meta", CTUI_WM_RWM_SUPER},
-    {"shift", CTUI_WM_RWM_SHIFT}, {"ctrl", CTUI_WM_RWM_CTRL},
+    {"super", CTUI_WM_RWM_SUPER},  {"meta", CTUI_WM_RWM_SUPER},
+    {"shift", CTUI_WM_RWM_SHIFT},  {"ctrl", CTUI_WM_RWM_CTRL},
     {"control", CTUI_WM_RWM_CTRL}, {"alt", CTUI_WM_RWM_ALT},
 };
 
@@ -91,8 +91,9 @@ int ctui_wm_rwm_key_parse(const char *spec, CTUI_WM_RWM_KEY *out) {
     }
     size_t n = (size_t)(plus - p);
     size_t i = 0;
-    while (i < sizeof MODS / sizeof *MODS &&
-           !(strlen(MODS[i].name) == n && strncasecmp(p, MODS[i].name, n) == 0)) {
+    while (
+        i < sizeof MODS / sizeof *MODS &&
+        !(strlen(MODS[i].name) == n && strncasecmp(p, MODS[i].name, n) == 0)) {
       i++;
     }
     if (i == sizeof MODS / sizeof *MODS) {
@@ -105,7 +106,8 @@ int ctui_wm_rwm_key_parse(const char *spec, CTUI_WM_RWM_KEY *out) {
     return -1;
   }
   out->tap = 0;
-  if (mods == 0 && (strcasecmp(p, "super") == 0 || strcasecmp(p, "meta") == 0)) {
+  if (mods == 0 &&
+      (strcasecmp(p, "super") == 0 || strcasecmp(p, "meta") == 0)) {
     out->tap = 1;
     out->mods = 0;
     out->keysym = XKB_KEY_Super_L;
@@ -131,7 +133,8 @@ int ctui_wm_rwm_action_parse(const char *text, CTUI_WM_RWM_KEY *out) {
     arg++;
   }
   for (size_t i = 0; i < sizeof ACTIONS / sizeof *ACTIONS; i++) {
-    if (strlen(ACTIONS[i].name) == n && strncmp(text, ACTIONS[i].name, n) == 0) {
+    if (strlen(ACTIONS[i].name) == n &&
+        strncmp(text, ACTIONS[i].name, n) == 0) {
       if (ACTIONS[i].has_arg != (*arg != '\0')) {
         return -1;
       }
@@ -377,9 +380,9 @@ static CTUI_WM_RWM_BOX zone_box(const CTUI_WM_ZONE *z, CTUI_WM_RWM_BOX out) {
   return (CTUI_WM_RWM_BOX){out.x + r.x, out.y + r.y, r.w, r.h};
 }
 
-CTUI_WM_RWM_BOX ctui_wm_rwm_area(const CTUI_WM_CONFIG *cfg,
-                                 const char *screen, CTUI_WM_RWM_BOX out,
-                                 CTUI_WM_RWM_BOX free, int has_free) {
+CTUI_WM_RWM_BOX ctui_wm_rwm_area(const CTUI_WM_CONFIG *cfg, const char *screen,
+                                 CTUI_WM_RWM_BOX out, CTUI_WM_RWM_BOX free,
+                                 int has_free) {
   const CTUI_WM_SCREEN *s = find_screen(cfg, screen);
   for (int i = 0; s && i < s->zone_count; i++) {
     if (s->zones[i].windows) {

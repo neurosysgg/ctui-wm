@@ -5,14 +5,14 @@
 
 #include "super/super_internal.h"
 
+#include "base/jsonedit.h"
 #include "ctui.h"
 #include "ctui_test.h"
-#include "base/jsonedit.h"
 
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -29,8 +29,11 @@ int main(void) {
 
   /* the bar the click came from, so the menu has somewhere to go */
   static SUPER sv;
-  CHILD bar = {.pid = 1, .rect = {.y = 0, .w = 1920, .h = 30},
-               .out_w = 1920, .out_h = 1080, .out_scale = 1.0};
+  CHILD bar = {.pid = 1,
+               .rect = {.y = 0, .w = 1920, .h = 30},
+               .out_w = 1920,
+               .out_h = 1080,
+               .out_scale = 1.0};
   snprintf(bar.screen, sizeof bar.screen, "DP-1");
   snprintf(bar.zone, sizeof bar.zone, "bar");
   sv.children = &bar;
@@ -83,8 +86,8 @@ int main(void) {
   CTUI_TEST_ASSERT(p && p->count == 1, "pin: no list yet = a new one");
   ctui_wm_json_free(v);
   free(t);
-  t = ctui_wm_super_pin_text("{ \"launcher\": { \"pinned\": [\"x\"] } }",
-                             "x", 0, err, sizeof err);
+  t = ctui_wm_super_pin_text("{ \"launcher\": { \"pinned\": [\"x\"] } }", "x",
+                             0, err, sizeof err);
   v = t ? ctui_wm_json_parse(t, err, sizeof err) : NULL;
   p = ctui_wm_json_get(ctui_wm_json_get(v, "launcher"), "pinned");
   CTUI_TEST_ASSERT(p && p->count == 0, "unpin: the last one = an empty list");

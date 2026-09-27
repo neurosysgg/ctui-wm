@@ -78,7 +78,8 @@ void ctui_wm_btagent_plan(CTUI_WM_BT_KIND kind, const char *name,
     out->label = "PIN";
     snprintf(out->text, sizeof out->text,
              "\"%s\" asks for a PIN code. Enter the one it shows, or pick "
-             "one and enter it on the device too.", name);
+             "one and enter it on the device too.",
+             name);
     break;
   case CTUI_WM_BT_PASSKEY:
     out->label = "Passkey";
@@ -113,8 +114,8 @@ void ctui_wm_btagent_plan(CTUI_WM_BT_KIND kind, const char *name,
   case CTUI_WM_BT_DISPLAY_PIN:
     snprintf(out->accept, sizeof out->accept, "OK");
     snprintf(out->text, sizeof out->text,
-             "Type the PIN %s on \"%s\", then press its Enter key.",
-             code, name);
+             "Type the PIN %s on \"%s\", then press its Enter key.", code,
+             name);
     break;
   case CTUI_WM_BT_DISPLAY_PASSKEY:
     snprintf(out->accept, sizeof out->accept, "OK");
@@ -228,15 +229,14 @@ static void on_answer(CTUI_WM_PROMPTS *p, unsigned id,
     return;
   }
   if (!values) {
-    ctui_logf(E_INF, "[CTUI_WM:BTAGENT] - %s: rejected @ tick %d\n",
-              r->device, ctui_tick_advance());
+    ctui_logf(E_INF, "[CTUI_WM:BTAGENT] - %s: rejected @ tick %d\n", r->device,
+              ctui_tick_advance());
     req_drop(r, ERR_REJECTED, "rejected by the user");
     return;
   }
-  const char *error =
-      r->kind == CTUI_WM_BT_PIN || r->kind == CTUI_WM_BT_PASSKEY
-          ? ctui_wm_btagent_check(r->kind, values[0])
-          : NULL;
+  const char *error = r->kind == CTUI_WM_BT_PIN || r->kind == CTUI_WM_BT_PASSKEY
+                          ? ctui_wm_btagent_check(r->kind, values[0])
+                          : NULL;
   if (error) {
     ctui_wm_prompts_set_error(p, id, error);
     ctui_wm_prompts_new_round(p, id);
@@ -300,8 +300,7 @@ static CTUI_WM_BTAGENT_REQ *req_new(CTUI_WM_BTAGENT *a, sd_bus_message *m,
                                     int reply_later) {
   CTUI_WM_BTAGENT_REQ *r = calloc(1, sizeof *r);
   *r = (CTUI_WM_BTAGENT_REQ){.a = a,
-                             .call = reply_later ? sd_bus_message_ref(m)
-                                                 : NULL,
+                             .call = reply_later ? sd_bus_message_ref(m) : NULL,
                              .kind = kind,
                              .device = strdup(device)};
   a->reqs = realloc(a->reqs, sizeof *a->reqs * (size_t)(a->req_count + 1));
@@ -408,8 +407,7 @@ static int method_request(sd_bus_message *m, void *userdata,
 
 /* Cancel: bluez gave up on the request in flight (a timeout, the device
  * went away); it wants no answer to it */
-static int method_cancel(sd_bus_message *m, void *userdata,
-                         sd_bus_error *err) {
+static int method_cancel(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)err;
   CTUI_WM_BTAGENT *a = userdata;
   if (!from_bluez(a, m)) {
@@ -456,8 +454,7 @@ static const sd_bus_vtable AGENT_VTABLE[] = {
                   SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("AuthorizeService", "os", "", method_request,
                   SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("Cancel", "", "", method_cancel,
-                  SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("Cancel", "", "", method_cancel, SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END};
 
 /* a device turned up paired or connected: its Display* prompts are done */
@@ -465,8 +462,7 @@ static int on_props(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)err;
   CTUI_WM_BTAGENT *a = userdata;
   const char *iface, *path = sd_bus_message_get_path(m);
-  if (!from_bluez(a, m) || !path ||
-      sd_bus_message_read(m, "s", &iface) < 0 ||
+  if (!from_bluez(a, m) || !path || sd_bus_message_read(m, "s", &iface) < 0 ||
       strcmp(iface, BZ_DEVICE) != 0 ||
       sd_bus_message_enter_container(m, 'a', "{sv}") < 0) {
     return 0;
@@ -495,8 +491,7 @@ static int on_props(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   return 0;
 }
 
-static int default_reply(sd_bus_message *m, void *userdata,
-                         sd_bus_error *err) {
+static int default_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)err;
   CTUI_WM_BTAGENT *a = userdata;
   a->call = sd_bus_slot_unref(a->call);
@@ -605,10 +600,9 @@ int ctui_wm_btagent_start(CTUI_WM_BTAGENT *a, sd_bus *bus,
                          on_props, a);
   }
   if (r >= 0) {
-    r = sd_bus_call_method_async(bus, &a->call, "org.freedesktop.DBus",
-                                 "/org/freedesktop/DBus",
-                                 "org.freedesktop.DBus", "GetNameOwner",
-                                 owner_reply, a, "s", BZ_NAME);
+    r = sd_bus_call_method_async(
+        bus, &a->call, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+        "org.freedesktop.DBus", "GetNameOwner", owner_reply, a, "s", BZ_NAME);
   }
   if (r < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:BTAGENT] - can't start: %s\n", strerror(-r));

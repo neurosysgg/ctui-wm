@@ -89,8 +89,7 @@ static int menu_icons_resolve(SUPER *sv) {
   const CTUI_WM_TRAY_ITEM *item =
       sv->tray_on && sv->menu.key ? ctui_wm_tray_find(&sv->tray, sv->menu.key)
                                   : NULL;
-  return menu_icons(sv, &sv->menu.root,
-                    item ? item->icon_theme_path : NULL);
+  return menu_icons(sv, &sv->menu.root, item ? item->icon_theme_path : NULL);
 }
 
 void ctui_wm_super_menu_send(SUPER *sv, int client) {
@@ -202,9 +201,9 @@ static void menu_launch(SUPER *sv) {
    * it: its strips would see the popup in their `ls` */
   const CHILD *in = host;
   if (!sv->menu_center && host->cfg &&
-      strcmp(ctui_wm_json_str(ctui_wm_json_get(host->cfg->content, "widget"),
-                              ""),
-             "terminal") == 0) {
+      strcmp(
+          ctui_wm_json_str(ctui_wm_json_get(host->cfg->content, "widget"), ""),
+          "terminal") == 0) {
     in = ctui_wm_super_overlay_host(sv, host->screen);
     in = in ? in : host;
   }
@@ -216,8 +215,7 @@ static void menu_launch(SUPER *sv) {
   snprintf(output, sizeof output, "output-name=%s", host->screen);
   if (sv->menu_center == 2) {
     int width = 260 < host->out_w ? 260 : host->out_w;
-    int x = sv->menu_x + width > host->out_w ? host->out_w - width
-                                              : sv->menu_x;
+    int x = sv->menu_x + width > host->out_w ? host->out_w - width : sv->menu_x;
     snprintf(left, sizeof left, "margin-left=%d", x > 0 ? x : 0);
     snprintf(top, sizeof top, "margin-top=%d", sv->menu_y > 0 ? sv->menu_y : 0);
     snprintf(columns, sizeof columns, "columns=%dpx", width);

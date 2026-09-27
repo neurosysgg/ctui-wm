@@ -132,8 +132,7 @@ static void append(char *out, size_t cap, size_t *len, const char *fmt,
 }
 
 static void holds(const CTUI_WM_JSON *content, char *out, size_t cap) {
-  const char *kind =
-      ctui_wm_json_str(ctui_wm_json_get(content, "widget"), "?");
+  const char *kind = ctui_wm_json_str(ctui_wm_json_get(content, "widget"), "?");
   size_t len = 0;
   out[0] = '\0';
   append(out, cap, &len, "%s%s", kind, "");
@@ -155,8 +154,8 @@ static void where(const CTUI_WM_JSON *rect, char *out, size_t cap, int *edge) {
   char *vals[4] = {a, b, c, d};
   if (e) {
     const CTUI_WM_JSON *len = ctui_wm_json_get(
-        rect, strcmp(e, "left") == 0 || strcmp(e, "right") == 0 ? "width"
-                                                                : "height");
+        rect,
+        strcmp(e, "left") == 0 || strcmp(e, "right") == 0 ? "width" : "height");
     if (len) {
       inline_value(len, a, sizeof a);
     } else {
@@ -179,8 +178,7 @@ static void where(const CTUI_WM_JSON *rect, char *out, size_t cap, int *edge) {
 int ctui_wm_zones_load(const CTUI_WM_JSON *doc, CTUI_WM_ZONE_LIST *out) {
   *out = (CTUI_WM_ZONE_LIST){0};
   const CTUI_WM_JSON *sc = ctui_wm_json_get(doc, "screens");
-  for (int i = 0; sc && sc->type == CTUI_WM_JSON_OBJECT && i < sc->count;
-       i++) {
+  for (int i = 0; sc && sc->type == CTUI_WM_JSON_OBJECT && i < sc->count; i++) {
     const CTUI_WM_JSON *zs = ctui_wm_json_get(&sc->items[i], "zones");
     for (int j = 0; zs && zs->type == CTUI_WM_JSON_OBJECT && j < zs->count;
          j++) {
@@ -200,10 +198,9 @@ int ctui_wm_zones_load(const CTUI_WM_JSON *doc, CTUI_WM_ZONE_LIST *out) {
             &it->edge);
       holds(content, it->holds, sizeof it->holds);
       it->container = is_container(content);
-      it->terminal = strcmp(ctui_wm_json_str(ctui_wm_json_get(content,
-                                                               "widget"),
-                                             ""),
-                            "terminal") == 0;
+      it->terminal =
+          strcmp(ctui_wm_json_str(ctui_wm_json_get(content, "widget"), ""),
+                 "terminal") == 0;
     }
   }
   return 0;
@@ -237,8 +234,7 @@ static void widget_item(const CTUI_WM_JSON *w, CTUI_WM_WIDGET_ITEM *it) {
     } else {
       inline_value(&w->items[i], v, sizeof v);
     }
-    append(it->options, sizeof it->options, &len, len ? ", %s" : "%s", k,
-           "");
+    append(it->options, sizeof it->options, &len, len ? ", %s" : "%s", k, "");
     append(it->options, sizeof it->options, &len, ": %s%s", v, "");
   }
 }
@@ -253,8 +249,8 @@ int ctui_wm_widgets_load(const CTUI_WM_JSON *doc, const CTUI_WM_ZPATH *at,
   snprintf(out->kind, sizeof out->kind, "%s",
            ctui_wm_json_str(ctui_wm_json_get(w, "widget"), "?"));
   out->container = is_container(w);
-  const CTUI_WM_JSON *c = out->container ? ctui_wm_json_get(w, "children")
-                                         : NULL;
+  const CTUI_WM_JSON *c =
+      out->container ? ctui_wm_json_get(w, "children") : NULL;
   int n = c ? c->count : 1;
   out->items = calloc((size_t)n + 1, sizeof *out->items);
   if (!out->items) {
@@ -272,16 +268,16 @@ void ctui_wm_widgets_free(CTUI_WM_WIDGET_LIST *l) {
   *l = (CTUI_WM_WIDGET_LIST){0};
 }
 
-char *ctui_wm_widgets_insert(const char *text, const CTUI_WM_ZPATH *at,
-                             int i, const CTUI_WM_JSON *widget, char *err,
+char *ctui_wm_widgets_insert(const char *text, const CTUI_WM_ZPATH *at, int i,
+                             const CTUI_WM_JSON *widget, char *err,
                              size_t cap) {
   const char *p[CTUI_WM_ZPATH_MAX + 4];
-  return ctui_wm_jsonedit_insert(text, ptrs(at, p, "children", NULL, NULL),
-                                 i, widget, err, cap);
+  return ctui_wm_jsonedit_insert(text, ptrs(at, p, "children", NULL, NULL), i,
+                                 widget, err, cap);
 }
 
-char *ctui_wm_widgets_remove(const char *text, const CTUI_WM_ZPATH *at,
-                             int i, char *err, size_t cap) {
+char *ctui_wm_widgets_remove(const char *text, const CTUI_WM_ZPATH *at, int i,
+                             char *err, size_t cap) {
   CTUI_WM_JSON *doc = ctui_wm_json_parse(text, err, cap);
   const CTUI_WM_JSON *w = doc ? walk(doc, at) : NULL;
   const CTUI_WM_JSON *c = w ? ctui_wm_json_get(w, "children") : NULL;
@@ -294,8 +290,8 @@ char *ctui_wm_widgets_remove(const char *text, const CTUI_WM_ZPATH *at,
   char idx[16];
   snprintf(idx, sizeof idx, "[%d]", i);
   const char *p[CTUI_WM_ZPATH_MAX + 4];
-  return ctui_wm_jsonedit_remove(text, ptrs(at, p, "children", idx, NULL),
-                                 err, cap);
+  return ctui_wm_jsonedit_remove(text, ptrs(at, p, "children", idx, NULL), err,
+                                 cap);
 }
 
 char *ctui_wm_widgets_swap(const char *text, const CTUI_WM_ZPATH *at, int i,
@@ -335,10 +331,9 @@ char *ctui_wm_widgets_size(const char *text, const CTUI_WM_ZPATH *at, int i,
   }
   char *end;
   double v = strtod(size, &end);
-  CTUI_WM_JSON val = *end ? (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING,
-                                           .string = (char *)size}
-                          : (CTUI_WM_JSON){.type = CTUI_WM_JSON_NUMBER,
-                                           .number = v};
+  CTUI_WM_JSON val =
+      *end ? (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING, .string = (char *)size}
+           : (CTUI_WM_JSON){.type = CTUI_WM_JSON_NUMBER, .number = v};
   return ctui_wm_jsonedit_set(text, p, &val, err, cap);
 }
 
@@ -451,14 +446,15 @@ char *ctui_wm_zone_new(const char *text, const CTUI_WM_JSON *doc,
   char *rk[4];
   for (int k = 0; k < 4; k++) {
     rk[k] = (char *)RK[k];
-    rv[k] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING, .string = (char *)RV[k]};
+    rv[k] =
+        (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING, .string = (char *)RV[k]};
   }
   CTUI_WM_JSON zv[2] = {
       {.type = CTUI_WM_JSON_OBJECT, .count = 4, .items = rv, .keys = rk},
       *content};
   char *zk[2] = {"rect", "content"};
-  CTUI_WM_JSON z = {.type = CTUI_WM_JSON_OBJECT, .count = 2, .items = zv,
-                    .keys = zk};
+  CTUI_WM_JSON z = {
+      .type = CTUI_WM_JSON_OBJECT, .count = 2, .items = zv, .keys = zk};
   const char *p[] = {"screens", screen, "zones", zone, NULL};
   return ctui_wm_jsonedit_set(text, p, &z, err, cap);
 }
@@ -489,14 +485,14 @@ char *ctui_wm_screen_new(const char *text, const CTUI_WM_JSON *doc,
       {.type = CTUI_WM_JSON_OBJECT, .count = 2, .items = rv, .keys = rk},
       {.type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &clock, .keys = ck}};
   char *tk[2] = {"rect", "content"};
-  CTUI_WM_JSON top = {.type = CTUI_WM_JSON_OBJECT, .count = 2, .items = tv,
-                      .keys = tk};
+  CTUI_WM_JSON top = {
+      .type = CTUI_WM_JSON_OBJECT, .count = 2, .items = tv, .keys = tk};
   char *zsk[1] = {"top"};
-  CTUI_WM_JSON zones = {.type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &top,
-                        .keys = zsk};
+  CTUI_WM_JSON zones = {
+      .type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &top, .keys = zsk};
   char *sk[1] = {"zones"};
-  CTUI_WM_JSON scr = {.type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &zones,
-                      .keys = sk};
+  CTUI_WM_JSON scr = {
+      .type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &zones, .keys = sk};
   const char *p[] = {"screens", screen, NULL};
   return ctui_wm_jsonedit_set(text, p, &scr, err, cap);
 }

@@ -9,8 +9,8 @@
  * (GTK 3 outside GNOME), and river's cursor (the config's "wm"). */
 
 typedef enum {
-  CTUI_WM_LOOK_GTK,    /* themes/NAME with a gtk-3.0 or gtk-4.0 */
-  CTUI_WM_LOOK_ICONS,  /* icons/NAME with an index.theme listing icons */
+  CTUI_WM_LOOK_GTK,     /* themes/NAME with a gtk-3.0 or gtk-4.0 */
+  CTUI_WM_LOOK_ICONS,   /* icons/NAME with an index.theme listing icons */
   CTUI_WM_LOOK_CURSORS, /* icons/NAME with cursors/ */
 } CTUI_WM_LOOK_KIND;
 

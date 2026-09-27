@@ -89,7 +89,7 @@ typedef struct {
   int online;      /* answered its last request */
   int ready;       /* its settings read (the probe went through) */
   int probing;
-  long retry_at;   /* offline: when to probe again (0 = not waiting) */
+  long retry_at; /* offline: when to probe again (0 = not waiting) */
 
   /* feature indices, 0 = the mouse hasn't got it */
   unsigned char f_dpi, f_rate, f_onboard, f_wstatus;
@@ -171,9 +171,9 @@ int ctui_wm_hidpp_dpi_step(const CTUI_WM_HIDPP_DEV *d, int dpi, int dir);
 void ctui_wm_hidpp_extras(const CTUI_WM_HIDPP *h, CTUI_WM_BUF *out, int *n);
 
 /* a widget's {"cmd":"mouse","serial","action":"set","dpi"?|"dpi_step"?
- * (+1/-1),"rate"?,"lod"?} (host mode with these: kept and sent) or {"action":"onboard"}
- * (back to the mouse's own profiles, the wants forgotten): 1 if it was
- * one of ours. The wants are saved (state_path) */
+ * (+1/-1),"rate"?,"lod"?} (host mode with these: kept and sent) or
+ * {"action":"onboard"} (back to the mouse's own profiles, the wants forgotten):
+ * 1 if it was one of ours. The wants are saved (state_path) */
 int ctui_wm_hidpp_command(CTUI_WM_HIDPP *h, const CTUI_WM_JSON *msg,
                           long now_ms);
 

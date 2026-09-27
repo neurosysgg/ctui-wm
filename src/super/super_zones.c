@@ -760,8 +760,8 @@ void ctui_wm_super_strip_repair(SUPER *sv, const CTUI_WM_JSON *msg) {
   }
   long now = ctui_wm_super_now_ms();
   /* a strip that dies at start mustn't make this a loop */
-  if (!c || (c->strip_repair_ms && now - c->strip_repair_ms <
-                                       STRIP_REPAIR_GAP_MS)) {
+  if (!c ||
+      (c->strip_repair_ms && now - c->strip_repair_ms < STRIP_REPAIR_GAP_MS)) {
     return;
   }
   c->strip_repair_ms = now;

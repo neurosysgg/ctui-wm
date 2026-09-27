@@ -14,8 +14,8 @@
 #include <time.h>
 #include <wayland-client.h>
 
-#define WM_HELLO_MS 3000    /* how long zones wait for a starting WM */
-#define WM_STABLE_MS 30000  /* up this long: its crashes are forgiven */
+#define WM_HELLO_MS 3000   /* how long zones wait for a starting WM */
+#define WM_STABLE_MS 30000 /* up this long: its crashes are forgiven */
 #define WM_BACKOFF_MAX_MS 10000
 
 /* --- is this river? --- */
@@ -27,8 +27,7 @@ static void probe_global(void *d, struct wl_registry *r, uint32_t name,
     *(int *)d = 1;
   }
 }
-static void probe_global_remove(void *d, struct wl_registry *r,
-                                uint32_t name) {
+static void probe_global_remove(void *d, struct wl_registry *r, uint32_t name) {
   (void)d, (void)r, (void)name;
 }
 static const struct wl_registry_listener PROBE = {probe_global,

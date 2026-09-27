@@ -46,8 +46,8 @@ int ctui_wm_keys_check_action(const char *action, char *err, size_t cap);
  * goes back to the default (the config's binding goes). A binding the
  * same as the default's is written as no binding at all. The config's
  * spelling of the key is kept. A new string, or NULL with why in err */
-char *ctui_wm_keys_write(const char *text, const char *spec,
-                         const char *action, char *err, size_t cap);
+char *ctui_wm_keys_write(const char *text, const char *spec, const char *action,
+                         char *err, size_t cap);
 
 /* the actions to pick from, as a help line ("launcher, clipboard, spawn
  * CMD, ...") */

@@ -96,9 +96,12 @@ void ctui_wm_settings_live_start(int k) {
   g_lv[k].conn = (CTUI_WM_HUBCONN){.role = ctui_wm_live_role(k),
                                    .widget = &g_lv[k].owner,
                                    .on_message = live_message};
-  g_lv[k].table = (CTUI_TABLE){.columns = LIVE_COLUMNS, .column_count = 3,
-                               .sort_col = -1, .cell = live_cell,
-                               .row_fg = live_fg, .ctx = &g_lv[k].live,
+  g_lv[k].table = (CTUI_TABLE){.columns = LIVE_COLUMNS,
+                               .column_count = 3,
+                               .sort_col = -1,
+                               .cell = live_cell,
+                               .row_fg = live_fg,
+                               .ctx = &g_lv[k].live,
                                .style = &g_sh.style};
   ctui_wm_hubconn_start(&g_lv[k].conn);
 }
@@ -164,9 +167,11 @@ int ctui_wm_settings_spawn_detached(const char *prog) {
 
 /* the page's full tool: a terminal one here, else a GUI one */
 static void live_tool(int k) {
-  static const char *const tui[LIVE_N][3] = {
-      {"wiremix", NULL}, {"nmtui", NULL}, {"bluetui", "bluetoothctl", NULL},
-      {NULL}, {NULL}};
+  static const char *const tui[LIVE_N][3] = {{"wiremix", NULL},
+                                             {"nmtui", NULL},
+                                             {"bluetui", "bluetoothctl", NULL},
+                                             {NULL},
+                                             {NULL}};
   static const char *const gui[LIVE_N][3] = {
       {"pwvucontrol", "pavucontrol", NULL},
       {"nm-connection-editor", NULL},
@@ -201,8 +206,7 @@ int ctui_wm_settings_live_key(int k, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   int ch = kp->type == CTUI_KEY_CHAR ? (int)kp->ch : 0;
   CTUI_WM_LIVE *l = &g_lv[k].live;
   int sel = g_lv[k].table.selected;
-  const CTUI_WM_LIVE_ROW *r = sel >= 0 && sel < l->count ? &l->rows[sel]
-                                                         : NULL;
+  const CTUI_WM_LIVE_ROW *r = sel >= 0 && sel < l->count ? &l->rows[sel] : NULL;
   if (ch == 'o') {
     live_tool(k);
   } else if (kp->type == CTUI_KEY_ENTER || ch == ' ') {
@@ -225,8 +229,8 @@ int ctui_wm_settings_live_key(int k, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   } else if (r && ((k == CTUI_WM_LIVE_NETWORK && ch == 'f') ||
                    (k == CTUI_WM_LIVE_BLUETOOTH && ch == 'r'))) {
     char line[CTUI_WM_HUBCONN_CMD_MAX];
-    if (ctui_wm_live_command(l, sel, k == CTUI_WM_LIVE_NETWORK ? "forget"
-                                                               : "remove",
+    if (ctui_wm_live_command(l, sel,
+                             k == CTUI_WM_LIVE_NETWORK ? "forget" : "remove",
                              line, sizeof line, NULL, 0) != 0) {
       ctui_wm_settings_status(0, "%s",
                               k == CTUI_WM_LIVE_NETWORK
@@ -341,8 +345,7 @@ static void def_pick(int row) {
     return;
   }
   for (int i = 0; i < n; i++) {
-    g_pick_items[i] = (CTUI_WM_XKB_ITEM){.name = c[i]->id,
-                                         .desc = c[i]->name};
+    g_pick_items[i] = (CTUI_WM_XKB_ITEM){.name = c[i]->id, .desc = c[i]->name};
   }
   g_def_kind = row;
   g_pick.items = g_pick_items;
@@ -371,9 +374,10 @@ static const char *auto_cell(void *ctx, int row, int col, char *scratch,
     return a->enabled ? "on" : "off";
   }
   snprintf(scratch, cap, "%s%s%s", a->here ? "" : "not in this desktop · ",
-           a->file, a->user && a->system ? " (yours over the system's)"
-                    : a->user          ? " (yours)"
-                                       : "");
+           a->file,
+           a->user && a->system ? " (yours over the system's)"
+           : a->user            ? " (yours)"
+                                : "");
   return scratch;
 }
 
@@ -398,8 +402,8 @@ static void time_read(void) {
 static const char *time_cell(void *ctx, int row, int col, char *scratch,
                              size_t cap) {
   (void)ctx;
-  static const char *const labels[] = {"Time zone", "Network time",
-                                       "In sync", "Now"};
+  static const char *const labels[] = {"Time zone", "Network time", "In sync",
+                                       "Now"};
   if (col == 0) {
     return labels[row];
   }
@@ -540,16 +544,24 @@ void ctui_wm_settings_system_read(CTUI_WM_SET_PAGE_KIND kind) {
 }
 
 void ctui_wm_settings_system_init(void) {
-  g_def_table = (CTUI_TABLE){.columns = DEF_COLUMNS, .column_count = 3,
-                             .header = 1, .sort_col = -1, .cell = def_cell,
+  g_def_table = (CTUI_TABLE){.columns = DEF_COLUMNS,
+                             .column_count = 3,
+                             .header = 1,
+                             .sort_col = -1,
+                             .cell = def_cell,
                              .count = ctui_wm_default_kind_count,
                              .style = &g_sh.style};
-  g_auto_table = (CTUI_TABLE){.columns = AUTO_COLUMNS, .column_count = 3,
-                              .header = 1, .sort_col = -1,
-                              .cell = auto_cell, .row_fg = auto_fg,
+  g_auto_table = (CTUI_TABLE){.columns = AUTO_COLUMNS,
+                              .column_count = 3,
+                              .header = 1,
+                              .sort_col = -1,
+                              .cell = auto_cell,
+                              .row_fg = auto_fg,
                               .style = &g_sh.style};
-  g_time_table = (CTUI_TABLE){.columns = TIME_COLUMNS, .column_count = 2,
-                              .sort_col = -1, .cell = time_cell,
+  g_time_table = (CTUI_TABLE){.columns = TIME_COLUMNS,
+                              .column_count = 2,
+                              .sort_col = -1,
+                              .cell = time_cell,
                               .style = &g_sh.style};
 }
 

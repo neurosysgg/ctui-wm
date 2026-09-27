@@ -924,11 +924,10 @@ static int inhibit_reply(sd_bus_message *msg, void *userdata,
 static void logind_inhibit(CTUI_WM_BATTERY *b) {
   PA_CALL *c = pa_call(b);
   if (!b->bus ||
-      sd_bus_call_method_async(b->bus, NULL, CTUI_WM_LOGIND_NAME,
-                               CTUI_WM_LOGIND_PATH, CTUI_WM_LOGIND_MANAGER,
-                               "Inhibit", inhibit_reply, c, "ssss",
-                               "sleep:idle", CTUI_WM_PA_APP, CTUI_WM_PA_REASON,
-                               "block") < 0) {
+      sd_bus_call_method_async(
+          b->bus, NULL, CTUI_WM_LOGIND_NAME, CTUI_WM_LOGIND_PATH,
+          CTUI_WM_LOGIND_MANAGER, "Inhibit", inhibit_reply, c, "ssss",
+          "sleep:idle", CTUI_WM_PA_APP, CTUI_WM_PA_REASON, "block") < 0) {
     free(c);
   }
 }
@@ -1118,8 +1117,9 @@ void ctui_wm_battery_want_block(CTUI_WM_BATTERY *b) {
   }
   /* agent_appeared() / logind_start() take it */
   b->block = 1;
-  ctui_logf(E_INF, "[CTUI_WM:BATTERY] - sleep/lock block wanted back @ tick "
-                   "%d\n",
+  ctui_logf(E_INF,
+            "[CTUI_WM:BATTERY] - sleep/lock block wanted back @ tick "
+            "%d\n",
             ctui_tick_advance());
   changed(b);
 }
@@ -1154,8 +1154,7 @@ int ctui_wm_battery_block_load(const char *path, const char *boot) {
   char err[64];
   CTUI_WM_JSON *v = ctui_wm_json_parse(buf, err, sizeof err);
   int on = v && ctui_wm_json_bool(ctui_wm_json_get(v, "block"), 0) &&
-           strcmp(ctui_wm_json_str(ctui_wm_json_get(v, "boot"), ""), boot) ==
-               0;
+           strcmp(ctui_wm_json_str(ctui_wm_json_get(v, "boot"), ""), boot) == 0;
   ctui_wm_json_free(v);
   return on;
 }

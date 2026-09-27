@@ -192,8 +192,8 @@ static void over(CTUI_WM_FILES_DND *d, const char *meta, const char *payload) {
     d->offered = strdup(payload);
   }
   char dir[PATH_MAX];
-  int op = d->offered && mime_index(d->offered, URI_LIST) &&
-                   (ops & 1) && d->target &&
+  int op = d->offered && mime_index(d->offered, URI_LIST) && (ops & 1) &&
+                   d->target &&
                    d->target((int)x, (int)y, dir, sizeof dir, d->ud) == 0
                ? 1
                : 0;
@@ -238,8 +238,8 @@ static int data(CTUI_WM_FILES_DND *d, const char *meta, const char *payload) {
     return 0;
   }
   char *text = malloc(d->b64.len + 1);
-  size_t n = ctui_wm_files_b64_decode(d->b64.s ? d->b64.s : "", d->b64.len,
-                                      text);
+  size_t n =
+      ctui_wm_files_b64_decode(d->b64.s ? d->b64.s : "", d->b64.len, text);
   text[n] = '\0';
   CTUI_WM_FILES_CLIP c = {.op = CTUI_WM_FILES_COPY};
   int ok = ctui_wm_files_clip_parse(&c, text, 0) == 0;
@@ -269,8 +269,7 @@ static void gesture(CTUI_WM_FILES_DND *d, const char *meta) {
     return;
   }
   drag_free(d);
-  CTUI_WM_FILES_CLIP c = {.op = CTUI_WM_FILES_COPY, .paths = paths,
-                          .count = n};
+  CTUI_WM_FILES_CLIP c = {.op = CTUI_WM_FILES_COPY, .paths = paths, .count = n};
   d->out[0] = ctui_wm_files_clip_uris(&c);
   d->out[1] = ctui_wm_files_clip_text(&c);
   char label[160];

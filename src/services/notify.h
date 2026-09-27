@@ -36,13 +36,13 @@ typedef struct {
   char *image, *desktop, *icon_path;
   unsigned char *pixels;
   int pixels_w, pixels_h;
-  char **actions; /* key, label, key, label, ... */
+  char **actions;   /* key, label, key, label, ... */
   int action_count; /* pairs */
   int urgency;      /* 0 low, 1 normal, 2 critical */
   int transient, resident;
-  time_t time;       /* when it arrived (wall clock, for display) */
-  long popup_until;  /* monotonic ms; 0 = not a popup (any more), -1 =
-                      * pops up until dismissed */
+  time_t time;      /* when it arrived (wall clock, for display) */
+  long popup_until; /* monotonic ms; 0 = not a popup (any more), -1 =
+                     * pops up until dismissed */
 } CTUI_WM_NOTE;
 
 /* image-data larger than this is scaled down (a note shows it in two

@@ -212,20 +212,19 @@ static void manager_finished(void *data,
                   "list\n");
 }
 
-static const struct zwlr_foreign_toplevel_manager_v1_listener
-    MANAGER_LISTENER = {.toplevel = manager_toplevel,
-                        .finished = manager_finished};
+static const struct zwlr_foreign_toplevel_manager_v1_listener MANAGER_LISTENER =
+    {.toplevel = manager_toplevel, .finished = manager_finished};
 
 /* --- outputs (for their connector names) --- */
 
-static void out_geometry(void *data, struct wl_output *o, int32_t x,
-                         int32_t y, int32_t pw, int32_t ph, int32_t sub,
-                         const char *make, const char *model, int32_t tr) {
+static void out_geometry(void *data, struct wl_output *o, int32_t x, int32_t y,
+                         int32_t pw, int32_t ph, int32_t sub, const char *make,
+                         const char *model, int32_t tr) {
   (void)data, (void)o, (void)x, (void)y, (void)pw, (void)ph, (void)sub;
   (void)make, (void)model, (void)tr;
 }
-static void out_mode(void *data, struct wl_output *o, uint32_t flags,
-                     int32_t w, int32_t h, int32_t refresh) {
+static void out_mode(void *data, struct wl_output *o, uint32_t flags, int32_t w,
+                     int32_t h, int32_t refresh) {
   (void)data, (void)o, (void)flags, (void)w, (void)h, (void)refresh;
 }
 static void out_done(void *data, struct wl_output *o) { (void)data, (void)o; }
@@ -237,8 +236,7 @@ static void out_name(void *data, struct wl_output *o, const char *name) {
   OUT *p = data;
   snprintf(p->name, sizeof p->name, "%s", name);
 }
-static void out_description(void *data, struct wl_output *o,
-                            const char *d) {
+static void out_description(void *data, struct wl_output *o, const char *d) {
   (void)data, (void)o, (void)d;
 }
 
@@ -252,17 +250,16 @@ static const struct wl_output_listener OUTPUT_LISTENER = {
 
 /* --- the registry --- */
 
-static void registry_global(void *data, struct wl_registry *reg,
-                            uint32_t name, const char *iface,
-                            uint32_t version) {
+static void registry_global(void *data, struct wl_registry *reg, uint32_t name,
+                            const char *iface, uint32_t version) {
   WLTOP *t = data;
   if (strcmp(iface, zwlr_foreign_toplevel_manager_v1_interface.name) == 0 &&
       !t->manager) {
-    t->manager = wl_registry_bind(
-        reg, name, &zwlr_foreign_toplevel_manager_v1_interface,
-        version < 3 ? version : 3);
-    zwlr_foreign_toplevel_manager_v1_add_listener(t->manager,
-                                                  &MANAGER_LISTENER, t);
+    t->manager =
+        wl_registry_bind(reg, name, &zwlr_foreign_toplevel_manager_v1_interface,
+                         version < 3 ? version : 3);
+    zwlr_foreign_toplevel_manager_v1_add_listener(t->manager, &MANAGER_LISTENER,
+                                                  t);
   } else if (strcmp(iface, wl_seat_interface.name) == 0 && !t->seat) {
     t->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
   } else if (strcmp(iface, wl_output_interface.name) == 0) {
@@ -350,8 +347,7 @@ static int wltop_command(void *impl, const char *action, const char *id) {
   int is_active = active && strcmp(active, id) == 0;
   if (strcmp(action, "toggle") == 0 && is_active && !p->minimized) {
     zwlr_foreign_toplevel_handle_v1_set_minimized(p->handle);
-  } else if (strcmp(action, "toggle") == 0 ||
-             strcmp(action, "activate") == 0) {
+  } else if (strcmp(action, "toggle") == 0 || strcmp(action, "activate") == 0) {
     if (p->minimized) {
       zwlr_foreign_toplevel_handle_v1_unset_minimized(p->handle);
     }
@@ -410,8 +406,7 @@ static int wltop_prepare(void *impl, struct pollfd *pfd) {
   }
   t->reading = 1;
   wl_display_flush(t->display);
-  *pfd = (struct pollfd){.fd = wl_display_get_fd(t->display),
-                         .events = POLLIN};
+  *pfd = (struct pollfd){.fd = wl_display_get_fd(t->display), .events = POLLIN};
   return 1;
 }
 
@@ -434,13 +429,13 @@ static void wltop_close(void *impl) {
   free(t);
 }
 
-static const CTUI_WM_WINDOWS_BACKEND WLTOP_BACKEND = {
-    .name = "wlr",
-    .command = wltop_command,
-    .place = wltop_place,
-    .prepare = wltop_prepare,
-    .dispatch = wltop_dispatch,
-    .close = wltop_close};
+static const CTUI_WM_WINDOWS_BACKEND WLTOP_BACKEND = {.name = "wlr",
+                                                      .command = wltop_command,
+                                                      .place = wltop_place,
+                                                      .prepare = wltop_prepare,
+                                                      .dispatch =
+                                                          wltop_dispatch,
+                                                      .close = wltop_close};
 
 int ctui_wm_wltop_open(CTUI_WM_WINDOWS *ws) {
   WLTOP *t = calloc(1, sizeof *t);
@@ -464,8 +459,9 @@ int ctui_wm_wltop_open(CTUI_WM_WINDOWS *ws) {
   ws->impl = t;
   /* the output names, then the toplevels (which name their outputs) */
   wl_display_roundtrip(t->display);
-  ctui_logf(E_INF, "[CTUI_WM:WLTOP] - following the compositor's windows "
-                   "@ tick %d\n",
+  ctui_logf(E_INF,
+            "[CTUI_WM:WLTOP] - following the compositor's windows "
+            "@ tick %d\n",
             ctui_tick_advance());
   return 0;
 }

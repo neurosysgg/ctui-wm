@@ -39,7 +39,7 @@ typedef enum {
   CTUI_WM_WIZVIEW_PREV,
   CTUI_WM_WIZVIEW_NEXT,
   CTUI_WM_WIZVIEW_SWITCH,
-  CTUI_WM_WIZVIEW_DIM,   /* bars: a click sets, a drag keeps setting */
+  CTUI_WM_WIZVIEW_DIM, /* bars: a click sets, a drag keeps setting */
   CTUI_WM_WIZVIEW_TEMP,
   CTUI_WM_WIZVIEW_SWATCH, /* index: the colour */
   CTUI_WM_WIZVIEW_SCENE_PREV,
@@ -54,8 +54,13 @@ typedef struct {
 } CTUI_WM_WIZVIEW_HIT;
 
 /* the rows up/down move between */
-enum { WIZVIEW_ROW_DIM, WIZVIEW_ROW_TEMP, WIZVIEW_ROW_COLOUR,
-       WIZVIEW_ROW_SCENE, WIZVIEW_ROWS };
+enum {
+  WIZVIEW_ROW_DIM,
+  WIZVIEW_ROW_TEMP,
+  WIZVIEW_ROW_COLOUR,
+  WIZVIEW_ROW_SCENE,
+  WIZVIEW_ROWS
+};
 
 typedef struct {
   unsigned char fg, bg, dim_fg, sel_fg;
@@ -63,10 +68,10 @@ typedef struct {
 
   CTUI_WM_WIZVIEW_LIGHT lights[CTUI_WM_WIZVIEW_MAX];
   int count;
-  int at;        /* the light shown */
-  int row;       /* the row the keys act on */
-  int scene;     /* the scene the scene row offers, 1-32 */
-  int swatch;    /* the colour the colour row's keys are on */
+  int at;     /* the light shown */
+  int row;    /* the row the keys act on */
+  int scene;  /* the scene the scene row offers, 1-32 */
+  int swatch; /* the colour the colour row's keys are on */
 
   CTUI_WM_WIZVIEW_HIT hits[CTUI_WM_WIZVIEW_MAX_HITS];
   int hit_count;

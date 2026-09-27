@@ -16,8 +16,8 @@ long ctui_wm_sway_find(const CTUI_WM_JSON *tree, const char *app_id,
                        const char *title);
 
 /* output's top-left in a GET_OUTPUTS reply: 0, or -1 if it isn't there */
-int ctui_wm_sway_output_origin(const CTUI_WM_JSON *outputs,
-                               const char *output, int *x, int *y);
+int ctui_wm_sway_output_origin(const CTUI_WM_JSON *outputs, const char *output,
+                               int *x, int *y);
 
 /* the RUN_COMMAND making con a floating w x h window at x/y (layout
  * coordinates) and focusing it */
@@ -26,8 +26,7 @@ void ctui_wm_sway_place_cmd(CTUI_WM_BUF *out, long con, int x, int y, int w,
 
 /* moves the window app_id/title to x/y (logical px, relative to output's
  * top-left), sized w x h, and focuses it: 0, or -1 (logged) */
-int ctui_wm_sway_place(const char *sock, const char *app_id,
-                       const char *title, const char *output, int x, int y,
-                       int w, int h);
+int ctui_wm_sway_place(const char *sock, const char *app_id, const char *title,
+                       const char *output, int x, int y, int w, int h);
 
 #endif

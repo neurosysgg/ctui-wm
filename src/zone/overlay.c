@@ -38,8 +38,10 @@ int ctui_wm_layout_editor_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   if (overlay_init(verbosity) != 0) {
     return 1;
   }
-  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the layout editor on %s @ tick "
-            "%d\n", screen, ctui_tick_advance());
+  ctui_logf(E_INF,
+            "[CTUI_WM:ZONE] - starting the layout editor on %s @ tick "
+            "%d\n",
+            screen, ctui_tick_advance());
   /* its lines are kitty images, like the backdrop's */
   ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   ctui_wm_zone_begin(cfg, screen, "layout");
@@ -132,14 +134,16 @@ int ctui_wm_widget_popup_run(const CTUI_WM_CONFIG *cfg, const char *screen,
   if (overlay_init(verbosity) != 0) {
     return 1;
   }
-  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the widget popup %s/%s/%d @ "
-            "tick %d\n", screen, zone, index, ctui_tick_advance());
+  ctui_logf(E_INF,
+            "[CTUI_WM:ZONE] - starting the widget popup %s/%s/%d @ "
+            "tick %d\n",
+            screen, zone, index, ctui_tick_advance());
   ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   ctui_wm_zone_begin(cfg, screen, zone);
   const CTUI_WM_ZONE *z = ctui_wm_config_find(cfg, screen, zone);
-  const CTUI_WM_JSON *content =
-      z && !z->backdrop && !named ? ctui_wm_content_nth(z->content, index)
-                                  : NULL;
+  const CTUI_WM_JSON *content = z && !z->backdrop && !named
+                                    ? ctui_wm_content_nth(z->content, index)
+                                    : NULL;
   static char err[512];
   static CTUI_WM_JSON *made; /* a named one's content, for the process */
   if (named) {
@@ -188,8 +192,10 @@ int ctui_wm_shot_popup_run(const CTUI_WM_CONFIG *cfg, const char *file,
   if (overlay_init(verbosity) != 0) {
     return 1;
   }
-  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the shot popup on %s @ tick "
-            "%d\n", file, ctui_tick_advance());
+  ctui_logf(E_INF,
+            "[CTUI_WM:ZONE] - starting the shot popup on %s @ tick "
+            "%d\n",
+            file, ctui_tick_advance());
   ctui_wm_zone_begin(cfg, "shot", "popup");
   CTUI_WM_BUF b = {0};
   ctui_wm_buf_printf(&b, "{\"widget\":\"shot\",\"file\":");

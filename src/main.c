@@ -1,18 +1,18 @@
 /* realpath() is XSI, close_range() Linux: not C11 */
 #define _GNU_SOURCE
 
-#include "compositor/outman.h"
 #include "base/config.h"
-#include "docs.h"
 #include "base/hub.h"
+#include "base/libc.h"
+#include "base/plugin.h"
+#include "compositor/outman.h"
+#include "docs.h"
+#include "launcher/run.h"
+#include "mux.h"
+#include "shot.h"
+#include "super/super.h"
 #include "xdg/icontheme.h"
 #include "xdg/mime.h"
-#include "mux.h"
-#include "base/plugin.h"
-#include "launcher/run.h"
-#include "super/super.h"
-#include "shot.h"
-#include "base/libc.h"
 #include "zone/zone.h"
 
 #include "ctui.h"
@@ -25,112 +25,113 @@
 #include <unistd.h>
 
 static void usage(FILE *f) {
-  fprintf(f,
-          "usage: ctui-wm [-c CONFIG] [-v]               run the supervisor\n"
-          "       ctui-wm check [-c CONFIG]              validate + print "
-          "zones\n"
-          "       ctui-wm zone [-c CONFIG] [-v] SCREEN/ZONE\n"
-          "                                              run one zone here\n"
-          "       ctui-wm popup [-c CONFIG] [-v]         notification popups "
-          "(the\n"
-          "                                              supervisor starts "
-          "it)\n"
-          "       ctui-wm osd [-c CONFIG] [-v]           the on-screen display "
-          "(ditto)\n"
-          "       ctui-wm menu [-c CONFIG] [-v]          a tray item's menu "
-          "(ditto)\n"
-          "       ctui-wm clip-popup [-c CONFIG] [-v]    the clipboard popup "
-          "(ditto)\n"
-          "       ctui-wm widget-popup [-c CONFIG] [-v] SCREEN/ZONE/N|NAME=ARG\n"
-          "                                              a clicked widget "
-          "in full (ditto)\n"
-          "       ctui-wm clipboard                      show/hide the "
-          "clipboard popup\n"
-          "                                              (Meta+V once "
-          "plasmashell is gone)\n"
-          "       ctui-wm launcher-popup [-c CONFIG] [-v]\n"
-          "                                              the launcher popup "
-          "(ditto)\n"
-          "       ctui-wm prompt-popup [-c CONFIG] [-v]  an agent's question "
-          "(ditto)\n"
-          "       ctui-wm switcher-popup [-c CONFIG] [-v]\n"
-          "                                              the Alt+Tab window "
-          "switcher (ditto)\n"
-          "       ctui-wm screenshot                     select an area and "
-          "capture it:\n"
-          "                                              the shot popup "
-          "over it\n"
-          "       ctui-wm shot-capture [-c CONFIG]       its capture (the "
-          "supervisor runs it)\n"
-          "       ctui-wm shot-popup [-c CONFIG] [-v] FILE\n"
-          "                                              its popup (ditto)\n"
-          "       ctui-wm launcher                       show/hide the "
-          "launcher\n"
-          "                                              (Meta once "
-          "plasmashell is gone)\n"
-          "       ctui-wm restore                        stop every zone "
-          "and start them\n"
-          "                                              again from the "
-          "config (tabs lost)\n"
-          "       ctui-wm session [lock|suspend|logout|reboot|poweroff]\n"
-          "                                              the session menu, "
-          "or one of its\n"
-          "                                              items right away\n"
-          "       ctui-wm window ACTION                  a window action on "
-          "the focused\n"
-          "                                              window (river): "
-          "fullscreen, zone main, ...\n"
-          "       ctui-wm layout [edit|close|save|revert]\n"
-          "                                              the zone layout "
-          "editor: toggle it,\n"
-          "                                              or save/drop what "
-          "it changed\n"
-          "       ctui-wm layout-editor [-c CONFIG] [-v] SCREEN\n"
-          "                                              its overlay on "
-          "SCREEN (the\n"
-          "                                              supervisor starts "
-          "it)\n"
-          "       ctui-wm lock [-c CONFIG] [-v] [--preview] [--ready-fd=N]\n"
-          "                                              lock the screen "
-          "(--preview: in a\n"
-          "                                              window, nothing "
-          "locked)\n"
-          "       ctui-wm wm [-c CONFIG] [-v]            river's window "
-          "manager (the\n"
-          "                                              supervisor starts "
-          "it under river)\n"
-          "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME |\n"
-          "                                       arrange NAME | group | ungroup |\n"
-          "                                       fold | move-group left|right |\n"
-          "                                       rename-group [NAME] |\n"
-          "                                       rename [NAME] | tab N |\n"
-          "                                       pane N | arrange-menu\n"
-          "                                              drive a terminal "
-          "zone\n"
-          "       ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...\n"
-          "                                              run COMMAND, "
-          "notify if it fails\n"
-          "                                              quickly (the "
-          "launcher uses it)\n"
-          "       ctui-wm icon [--theme=NAME] [--size=PX] NAME...\n"
-          "                                              print an icon "
-          "name's file\n"
-          "       ctui-wm open [--print] FILE|DIRECTORY|URL\n"
-          "                                              open it in its "
-          "default app\n"
-          "       ctui-wm outputs                        the monitors, their "
-          "modes, and the\n"
-          "                                              \"outputs\" lines "
-          "that keep them\n"
-          "       ctui-wm docs [--viewer=CMD] [--path] [PAGE]\n"
-          "                                              read the manual "
-          "(PAGE: index,\n"
-          "                                              config, widgets, "
-          "...)\n"
-          "\n"
-          "CONFIG defaults to $CTUI_WM_CONFIG, else "
-          "$XDG_CONFIG_HOME/ctui-wm/config.json.\n"
-          "The supervisor reloads its config on SIGHUP.\n");
+  fprintf(
+      f,
+      "usage: ctui-wm [-c CONFIG] [-v]               run the supervisor\n"
+      "       ctui-wm check [-c CONFIG]              validate + print "
+      "zones\n"
+      "       ctui-wm zone [-c CONFIG] [-v] SCREEN/ZONE\n"
+      "                                              run one zone here\n"
+      "       ctui-wm popup [-c CONFIG] [-v]         notification popups "
+      "(the\n"
+      "                                              supervisor starts "
+      "it)\n"
+      "       ctui-wm osd [-c CONFIG] [-v]           the on-screen display "
+      "(ditto)\n"
+      "       ctui-wm menu [-c CONFIG] [-v]          a tray item's menu "
+      "(ditto)\n"
+      "       ctui-wm clip-popup [-c CONFIG] [-v]    the clipboard popup "
+      "(ditto)\n"
+      "       ctui-wm widget-popup [-c CONFIG] [-v] SCREEN/ZONE/N|NAME=ARG\n"
+      "                                              a clicked widget "
+      "in full (ditto)\n"
+      "       ctui-wm clipboard                      show/hide the "
+      "clipboard popup\n"
+      "                                              (Meta+V once "
+      "plasmashell is gone)\n"
+      "       ctui-wm launcher-popup [-c CONFIG] [-v]\n"
+      "                                              the launcher popup "
+      "(ditto)\n"
+      "       ctui-wm prompt-popup [-c CONFIG] [-v]  an agent's question "
+      "(ditto)\n"
+      "       ctui-wm switcher-popup [-c CONFIG] [-v]\n"
+      "                                              the Alt+Tab window "
+      "switcher (ditto)\n"
+      "       ctui-wm screenshot                     select an area and "
+      "capture it:\n"
+      "                                              the shot popup "
+      "over it\n"
+      "       ctui-wm shot-capture [-c CONFIG]       its capture (the "
+      "supervisor runs it)\n"
+      "       ctui-wm shot-popup [-c CONFIG] [-v] FILE\n"
+      "                                              its popup (ditto)\n"
+      "       ctui-wm launcher                       show/hide the "
+      "launcher\n"
+      "                                              (Meta once "
+      "plasmashell is gone)\n"
+      "       ctui-wm restore                        stop every zone "
+      "and start them\n"
+      "                                              again from the "
+      "config (tabs lost)\n"
+      "       ctui-wm session [lock|suspend|logout|reboot|poweroff]\n"
+      "                                              the session menu, "
+      "or one of its\n"
+      "                                              items right away\n"
+      "       ctui-wm window ACTION                  a window action on "
+      "the focused\n"
+      "                                              window (river): "
+      "fullscreen, zone main, ...\n"
+      "       ctui-wm layout [edit|close|save|revert]\n"
+      "                                              the zone layout "
+      "editor: toggle it,\n"
+      "                                              or save/drop what "
+      "it changed\n"
+      "       ctui-wm layout-editor [-c CONFIG] [-v] SCREEN\n"
+      "                                              its overlay on "
+      "SCREEN (the\n"
+      "                                              supervisor starts "
+      "it)\n"
+      "       ctui-wm lock [-c CONFIG] [-v] [--preview] [--ready-fd=N]\n"
+      "                                              lock the screen "
+      "(--preview: in a\n"
+      "                                              window, nothing "
+      "locked)\n"
+      "       ctui-wm wm [-c CONFIG] [-v]            river's window "
+      "manager (the\n"
+      "                                              supervisor starts "
+      "it under river)\n"
+      "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME |\n"
+      "                                       arrange NAME | group | ungroup |\n"
+      "                                       fold | move-group left|right |\n"
+      "                                       rename-group [NAME] |\n"
+      "                                       rename [NAME] | tab N |\n"
+      "                                       pane N | arrange-menu\n"
+      "                                              drive a terminal "
+      "zone\n"
+      "       ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...\n"
+      "                                              run COMMAND, "
+      "notify if it fails\n"
+      "                                              quickly (the "
+      "launcher uses it)\n"
+      "       ctui-wm icon [--theme=NAME] [--size=PX] NAME...\n"
+      "                                              print an icon "
+      "name's file\n"
+      "       ctui-wm open [--print] FILE|DIRECTORY|URL\n"
+      "                                              open it in its "
+      "default app\n"
+      "       ctui-wm outputs                        the monitors, their "
+      "modes, and the\n"
+      "                                              \"outputs\" lines "
+      "that keep them\n"
+      "       ctui-wm docs [--viewer=CMD] [--path] [PAGE]\n"
+      "                                              read the manual "
+      "(PAGE: index,\n"
+      "                                              config, widgets, "
+      "...)\n"
+      "\n"
+      "CONFIG defaults to $CTUI_WM_CONFIG, else "
+      "$XDG_CONFIG_HOME/ctui-wm/config.json.\n"
+      "The supervisor reloads its config on SIGHUP.\n");
 }
 
 /* `ctui-wm outputs`: the monitors as wlr-output-management shows them,
@@ -214,8 +215,7 @@ static int run_ctl(int argc, char **argv) {
   CTUI_WM_MUX mux;
   int rc = 1;
   if (ctui_wm_mux_load(&mux, &k) != 0) {
-    fprintf(stderr, "ctui-wm ctl: can't read kitty's state from %s\n",
-            k.path);
+    fprintf(stderr, "ctui-wm ctl: can't read kitty's state from %s\n", k.path);
   } else if (strcmp(action, "new-tab") == 0) {
     rc = ctui_wm_mux_new_tab(&k, &mux, NULL, NULL) == 0 ? 0 : 1;
   } else if (strcmp(action, "layout") == 0 && param) {
@@ -250,9 +250,8 @@ static int run_ctl(int argc, char **argv) {
              : 1;
   } else if (strcmp(action, "pane") == 0 && param && atoi(param) > 0) {
     int id = ctui_wm_mux_pane(ctui_wm_mux_active_tab(&mux), atoi(param));
-    rc = !id || ctui_wm_kitty_match(&k, "focus-window", "id", id, 0) == 0
-             ? 0
-             : 1;
+    rc = !id || ctui_wm_kitty_match(&k, "focus-window", "id", id, 0) == 0 ? 0
+                                                                          : 1;
   } else if (strcmp(action, "rename") == 0 && param) {
     rc = ctui_wm_mux_rename_tab(&k, ctui_wm_mux_active_tab(&mux), param) == 0
              ? 0
@@ -345,18 +344,14 @@ int main(int argc, char **argv) {
   if (i < argc && strcmp(argv[i], "outputs") == 0) {
     return run_outputs(argc - 2, argv + 2);
   }
-  if (i < argc && (strcmp(argv[i], "clipboard") == 0 ||
-                   strcmp(argv[i], "launcher") == 0 ||
-                   strcmp(argv[i], "screenshot") == 0 ||
-                   strcmp(argv[i], "restore") == 0)) {
+  if (i < argc &&
+      (strcmp(argv[i], "clipboard") == 0 || strcmp(argv[i], "launcher") == 0 ||
+       strcmp(argv[i], "screenshot") == 0 || strcmp(argv[i], "restore") == 0)) {
     const char *cmd =
-        argv[i][0] == 'c'
-            ? "{\"cmd\":\"clipboard\",\"action\":\"popup\"}"
-        : argv[i][0] == 's'
-            ? "{\"cmd\":\"screenshot\",\"action\":\"take\"}"
-        : argv[i][0] == 'r'
-            ? "{\"cmd\":\"restore\"}"
-            : "{\"cmd\":\"launcher\",\"action\":\"popup\"}";
+        argv[i][0] == 'c'   ? "{\"cmd\":\"clipboard\",\"action\":\"popup\"}"
+        : argv[i][0] == 's' ? "{\"cmd\":\"screenshot\",\"action\":\"take\"}"
+        : argv[i][0] == 'r' ? "{\"cmd\":\"restore\"}"
+                            : "{\"cmd\":\"launcher\",\"action\":\"popup\"}";
     if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
       fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
               ctui_wm_hub_socket());
@@ -425,8 +420,7 @@ int main(int argc, char **argv) {
       return 2;
     }
     char cmd[96];
-    snprintf(cmd, sizeof cmd, "{\"cmd\":\"layout\",\"action\":\"%s\"}",
-             action);
+    snprintf(cmd, sizeof cmd, "{\"cmd\":\"layout\",\"action\":\"%s\"}", action);
     if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
       fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
               ctui_wm_hub_socket());
@@ -461,8 +455,7 @@ int main(int argc, char **argv) {
                strncmp(argv[i], "--handoff=", 10) == 0) {
       /* internal: a re-exec'd supervisor's inheritance (super.h) */
       handoff_fd = atoi(argv[i] + 10);
-    } else if (strcmp(mode, "lock") == 0 &&
-               strcmp(argv[i], "--preview") == 0) {
+    } else if (strcmp(mode, "lock") == 0 && strcmp(argv[i], "--preview") == 0) {
       preview = 1;
     } else if (strcmp(mode, "lock") == 0 &&
                strncmp(argv[i], "--ready-fd=", 11) == 0) {
@@ -559,8 +552,8 @@ int main(int argc, char **argv) {
     const CTUI_WM_CONFIG *use = cfg ? cfg : &empty;
     ctui_log_init(verbosity);
     char perr[512];
-    const CTUI_WM_PLUGIN *lock = ctui_wm_plugin_load("lock", use, perr,
-                                                     sizeof perr);
+    const CTUI_WM_PLUGIN *lock =
+        ctui_wm_plugin_load("lock", use, perr, sizeof perr);
     int rc = 2; /* nothing locked */
     if (!lock || !lock->lock) {
       fprintf(stderr, "ctui-wm lock: %s\n",
@@ -588,8 +581,8 @@ int main(int argc, char **argv) {
     const CTUI_WM_CONFIG *use = cfg ? cfg : &empty;
     ctui_log_init(verbosity);
     char perr[512];
-    const CTUI_WM_PLUGIN *river = ctui_wm_plugin_load("river", use, perr,
-                                                      sizeof perr);
+    const CTUI_WM_PLUGIN *river =
+        ctui_wm_plugin_load("river", use, perr, sizeof perr);
     int rc = 1;
     if (!river || !river->wm) {
       fprintf(stderr, "ctui-wm wm: %s\n",
@@ -622,9 +615,8 @@ int main(int argc, char **argv) {
       fprintf(stderr, "ctui-wm: %s\n", err);
       return 1;
     }
-    int rc = ctui_wm_widget_popup_run(cfg, screen, zone, index,
-                                      strchr(which, '=') ? which : NULL,
-                                      verbosity);
+    int rc = ctui_wm_widget_popup_run(
+        cfg, screen, zone, index, strchr(which, '=') ? which : NULL, verbosity);
     ctui_wm_config_free(cfg);
     return rc;
   }

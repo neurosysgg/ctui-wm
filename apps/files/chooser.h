@@ -8,11 +8,11 @@
  * answer it sends back. */
 
 enum {
-  CTUI_WM_FILES_CHOOSE_NONE = 0,  /* not a chooser */
-  CTUI_WM_FILES_CHOOSE_OPEN,      /* one file */
+  CTUI_WM_FILES_CHOOSE_NONE = 0,   /* not a chooser */
+  CTUI_WM_FILES_CHOOSE_OPEN,       /* one file */
   CTUI_WM_FILES_CHOOSE_OPEN_MULTI, /* files (the marked ones) */
-  CTUI_WM_FILES_CHOOSE_DIR,       /* a folder */
-  CTUI_WM_FILES_CHOOSE_SAVE,      /* a name in a folder */
+  CTUI_WM_FILES_CHOOSE_DIR,        /* a folder */
+  CTUI_WM_FILES_CHOOSE_SAVE,       /* a name in a folder */
   CTUI_WM_FILES_CHOOSE_SAVE_FILES, /* a folder to save into */
 };
 
@@ -34,8 +34,7 @@ typedef struct {
 int ctui_wm_files_filter_parse(CTUI_WM_FILES_FILTER *f, const char *spec,
                                const char *globs2);
 /* a file's name matches (any case) */
-int ctui_wm_files_filter_match(const CTUI_WM_FILES_FILTER *f,
-                               const char *name);
+int ctui_wm_files_filter_match(const CTUI_WM_FILES_FILTER *f, const char *name);
 void ctui_wm_files_filter_free(CTUI_WM_FILES_FILTER *f);
 
 /* the answer for the supervisor, malloc'd:

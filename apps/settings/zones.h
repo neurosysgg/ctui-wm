@@ -65,11 +65,10 @@ int ctui_wm_widgets_load(const CTUI_WM_JSON *doc, const CTUI_WM_ZPATH *at,
 void ctui_wm_widgets_free(CTUI_WM_WIDGET_LIST *l);
 
 /* edits of the container at's children: a new string, or NULL with err */
-char *ctui_wm_widgets_insert(const char *text, const CTUI_WM_ZPATH *at,
-                             int i, const CTUI_WM_JSON *widget, char *err,
-                             size_t cap);
-char *ctui_wm_widgets_remove(const char *text, const CTUI_WM_ZPATH *at,
-                             int i, char *err, size_t cap);
+char *ctui_wm_widgets_insert(const char *text, const CTUI_WM_ZPATH *at, int i,
+                             const CTUI_WM_JSON *widget, char *err, size_t cap);
+char *ctui_wm_widgets_remove(const char *text, const CTUI_WM_ZPATH *at, int i,
+                             char *err, size_t cap);
 char *ctui_wm_widgets_swap(const char *text, const CTUI_WM_ZPATH *at, int i,
                            char *err, size_t cap);
 /* child i's "size": "8" (cells, written as a number), "45%", "3px"; ""
@@ -93,8 +92,7 @@ typedef struct {
  * "size"): the widget at at, or child i of it when container. Their
  * count (at most max), or -1 if there's no such widget */
 int ctui_wm_widget_opts(const CTUI_WM_JSON *doc, const CTUI_WM_ZPATH *at,
-                        int container, int i, CTUI_WM_WIDGET_OPT *out,
-                        int max);
+                        int container, int i, CTUI_WM_WIDGET_OPT *out, int max);
 /* text with the widget's key set to value, as typed: a string stays one
  * (is_string), anything else must be JSON; a new key (is_string -1) is
  * JSON when it parses as such, else a string. "" removes the key. A new

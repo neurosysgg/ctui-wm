@@ -247,9 +247,9 @@ static void volume_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
 void ctui_wm_super_volume_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg) {
   (void)client;
-  if (sv->volume_on && strcmp(ctui_wm_json_str(ctui_wm_json_get(msg, "action"),
-                                               ""),
-                              "menu") == 0) {
+  if (sv->volume_on &&
+      strcmp(ctui_wm_json_str(ctui_wm_json_get(msg, "action"), ""), "menu") ==
+          0) {
     volume_menu(sv, msg);
   } else if (sv->volume_on) {
     sv->volume_cmd_at = ctui_wm_super_now_ms();
@@ -413,8 +413,7 @@ void ctui_wm_super_idle_apply(SUPER *sv) {
   if (ic->enabled) {
     ctui_wm_json_write(&now, ic->settings);
   }
-  if (sv->idle_on &&
-      (!ic->enabled || strcmp(now.s, sv->idle_settings) != 0)) {
+  if (sv->idle_on && (!ic->enabled || strcmp(now.s, sv->idle_settings) != 0)) {
     ctui_wm_idle_close(&sv->idle);
     sv->idle_on = 0;
     free(sv->idle_settings);

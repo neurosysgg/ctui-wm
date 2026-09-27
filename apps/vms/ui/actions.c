@@ -28,9 +28,8 @@ static struct {
 static CTUI_IO_WATCH *g_job_watch[JOBS];
 static char g_dlg_uuid[VIR_UUID_STRING_BUFLEN];
 static char g_snap_name[128]; /* a new snapshot's, typed */
-static CTUI_ENTRY g_snap_entry = {.buf = g_snap_name,
-                                  .cap = sizeof g_snap_name,
-                                  .placeholder = "its name"};
+static CTUI_ENTRY g_snap_entry = {
+    .buf = g_snap_name, .cap = sizeof g_snap_name, .placeholder = "its name"};
 
 /* --- the details pane's content --- */
 
@@ -68,8 +67,7 @@ static void snaps_load(void);
 
 /* the left pane's widget shows the page's table (or the form) */
 void ctui_wm_vms_table_bind(void) {
-  void *data = g_page != PAGE_VMS && g_oview == OVIEW_FORM
-                   ? (void *)&g_oform
+  void *data = g_page != PAGE_VMS && g_oview == OVIEW_FORM ? (void *)&g_oform
                : g_page == PAGE_POOLS && g_oview == OVIEW_VOLS
                    ? (void *)&g_vol_table
                : g_page == PAGE_NETS  ? (void *)&g_net_table
@@ -280,8 +278,8 @@ int ctui_wm_vms_job_go(const char *uuid, const char *name, CTUI_WM_VMS_ACTION a,
     return -1;
   }
   int slot = ctui_wm_vms_job_slot();
-  if (slot < 0 || ctui_wm_vms_job_start(&g_jobs[slot], g_v.uri, uuid, name,
-                                        a, arg, snap) != 0) {
+  if (slot < 0 || ctui_wm_vms_job_start(&g_jobs[slot], g_v.uri, uuid, name, a,
+                                        arg, snap) != 0) {
     ctui_wm_vms_status(1, "can't %s %s: no helper process",
                        ctui_wm_vms_action_name(a), name);
     return -1;
@@ -398,9 +396,8 @@ static void snaps_load(void) {
   g_snap_table.count = n;
   int at = -1;
   for (int k = 0; k < n && at < 0; k++) {
-    at = (g_snap_sel[0] ? !strcmp(s[k].name, g_snap_sel) : s[k].current)
-             ? k
-             : -1;
+    at = (g_snap_sel[0] ? !strcmp(s[k].name, g_snap_sel) : s[k].current) ? k
+                                                                         : -1;
   }
   ctui_table_select(&g_snap_table, at >= 0 ? at : g_snap_table.selected);
   CTUI_WM_VMS_SNAP *sel = ctui_wm_vms_snap_selected();
@@ -454,8 +451,8 @@ static void snap_take(CTUI_WM_VM *vm) {
 }
 
 void ctui_wm_vms_snap_revert_ask(CTUI_WM_VM *vm, const CTUI_WM_VMS_SNAP *sn) {
-  int live = strcmp(sn->memory, "no") && sn->memory[0] &&
-             strcmp(sn->state, "shutoff");
+  int live =
+      strcmp(sn->memory, "no") && sn->memory[0] && strcmp(sn->state, "shutoff");
   snprintf(g_dlg_title, sizeof g_dlg_title, "Revert %s to %s?", vm->name,
            sn->name);
   snprintf(g_dlg_text, sizeof g_dlg_text,
@@ -563,8 +560,9 @@ static char *slurp(const char *path) {
 
 /* the editor on the file, then its text saved (in a child: edit_done) */
 static void edit_run(void) {
-  char *const argv[] = {"sh", "-c", "exec ${VISUAL:-${EDITOR:-vi}} \"$1\"",
-                        "sh", g_edit.path, NULL};
+  char *const argv[] = {
+      "sh", "-c",        "exec ${VISUAL:-${EDITOR:-vi}} \"$1\"",
+      "sh", g_edit.path, NULL};
   int rc = ctui_wm_appshell_run_here(NULL, argv);
   if (rc != 0) {
     ctui_wm_vms_status(1, "the editor %s (%d): %s's XML left as it was",
@@ -677,8 +675,7 @@ static void edit_done(const CTUI_WM_VMS_JOB *j) {
     ctui_wm_vms_edit_clear();
     return;
   }
-  snprintf(g_dlg_title, sizeof g_dlg_title, "%s's XML wasn't saved",
-           j->name);
+  snprintf(g_dlg_title, sizeof g_dlg_title, "%s's XML wasn't saved", j->name);
   snprintf(g_dlg_text, sizeof g_dlg_text, "%s", j->err);
   g_dlg.buttons[0] = "Edit again";
   g_dlg.buttons[1] = "Discard";

@@ -76,10 +76,10 @@ int ctui_wm_prompts_field(CTUI_WM_PROMPTS *p, unsigned id, const char *label,
   if (!q || q->field_count >= CTUI_WM_PROMPT_MAX_FIELDS) {
     return -1;
   }
-  q->fields[q->field_count++] = (CTUI_WM_PROMPT_FIELD){
-      .label = strdup(label ? label : ""),
-      .value = secret ? NULL : dup_or_null(value),
-      .secret = secret};
+  q->fields[q->field_count++] =
+      (CTUI_WM_PROMPT_FIELD){.label = strdup(label ? label : ""),
+                             .value = secret ? NULL : dup_or_null(value),
+                             .secret = secret};
   changed(p);
   return 0;
 }
@@ -185,8 +185,8 @@ void ctui_wm_prompts_json(const CTUI_WM_PROMPTS *p, CTUI_WM_BUF *out) {
     return;
   }
   const CTUI_WM_PROMPT *q = &p->items[0];
-  ctui_wm_buf_printf(out, "{\"prompt\":{\"id\":%u,\"round\":%d,\"title\":",
-                     q->id, q->round);
+  ctui_wm_buf_printf(
+      out, "{\"prompt\":{\"id\":%u,\"round\":%d,\"title\":", q->id, q->round);
   ctui_wm_json_quote(out, q->title);
   ctui_wm_buf_printf(out, ",\"text\":");
   ctui_wm_json_quote(out, q->text);

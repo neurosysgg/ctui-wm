@@ -10,10 +10,10 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "agents/btagent.h"
-#include "base/config.h"
 #include "agents/nmagent.h"
 #include "agents/pkagent.h"
 #include "agents/prompt.h"
+#include "base/config.h"
 #include "widgets/promptview.h"
 
 #include "ctui.h"
@@ -71,8 +71,8 @@ static void test_queue(void) {
   memset(&g_seen, 0, sizeof g_seen);
 
   CTUI_WM_JSON *v = prompts_json(&p);
-  CTUI_TEST_ASSERT(v && ctui_wm_json_get(v, "prompt")->type ==
-                            CTUI_WM_JSON_NULL,
+  CTUI_TEST_ASSERT(v &&
+                       ctui_wm_json_get(v, "prompt")->type == CTUI_WM_JSON_NULL,
                    "nothing queued: \"prompt\": null");
   ctui_wm_json_free(v);
 
@@ -95,11 +95,10 @@ static void test_queue(void) {
           fields->count == 2,
       "the oldest is the one shown, with its fields");
   CTUI_TEST_ASSERT(
-      strcmp(ctui_wm_json_str(ctui_wm_json_get(&fields->items[0], "value"),
-                              ""),
+      strcmp(ctui_wm_json_str(ctui_wm_json_get(&fields->items[0], "value"), ""),
              "me") == 0 &&
-          strcmp(ctui_wm_json_str(
-                     ctui_wm_json_get(&fields->items[1], "value"), "x"),
+          strcmp(ctui_wm_json_str(ctui_wm_json_get(&fields->items[1], "value"),
+                                  "x"),
                  "") == 0 &&
           ctui_wm_json_bool(ctui_wm_json_get(&fields->items[1], "secret"), 0),
       "a plain field's value goes out, a secret one's never");
@@ -115,13 +114,12 @@ static void test_queue(void) {
   CTUI_TEST_ASSERT(!ctui_wm_prompts_answer(&p, a, 0, vals, 2),
                    "a busy prompt takes no answer");
   ctui_wm_prompts_set_busy(&p, a, 0);
-  CTUI_TEST_ASSERT(ctui_wm_prompts_answer(&p, a, 0, vals, 2) &&
-                       g_seen.calls == 1 && g_seen.id == a &&
-                       !g_seen.cancelled &&
-                       strcmp(g_seen.values[1], "hunter22") == 0 &&
-                       p.count == 2,
-                   "an answer reaches done; the prompt stays until its owner "
-                   "removes it");
+  CTUI_TEST_ASSERT(
+      ctui_wm_prompts_answer(&p, a, 0, vals, 2) && g_seen.calls == 1 &&
+          g_seen.id == a && !g_seen.cancelled &&
+          strcmp(g_seen.values[1], "hunter22") == 0 && p.count == 2,
+      "an answer reaches done; the prompt stays until its owner "
+      "removes it");
 
   ctui_wm_prompts_set_error(&p, a, "Wrong.");
   ctui_wm_prompts_new_round(&p, a);
@@ -157,13 +155,12 @@ static void test_nm_plan(void) {
   CTUI_TEST_ASSERT(n == 1 && strcmp(ask.keys[0], "psk") == 0 &&
                        strstr(ask.text, "\"HomeNet\"") && !ask.error[0],
                    "WPA-PSK: asks for psk, naming the SSID");
-  CTUI_TEST_ASSERT(ctui_wm_nmagent_plan(&wpa, "802-11-wireless-security", 0,
-                                        &ask) == 0,
-                   "without ALLOW_INTERACTION there's nothing to ask");
-  n = ctui_wm_nmagent_plan(&wpa, "802-11-wireless-security",
-                           CTUI_WM_NMAGENT_ALLOW_INTERACTION |
-                               CTUI_WM_NMAGENT_REQUEST_NEW,
-                           &ask);
+  CTUI_TEST_ASSERT(
+      ctui_wm_nmagent_plan(&wpa, "802-11-wireless-security", 0, &ask) == 0,
+      "without ALLOW_INTERACTION there's nothing to ask");
+  n = ctui_wm_nmagent_plan(
+      &wpa, "802-11-wireless-security",
+      CTUI_WM_NMAGENT_ALLOW_INTERACTION | CTUI_WM_NMAGENT_REQUEST_NEW, &ask);
   CTUI_TEST_ASSERT(n == 1 && ask.error[0],
                    "REQUEST_NEW: the saved password didn't work");
 
@@ -215,32 +212,32 @@ static void test_nm_plan(void) {
 
 static void test_untrusted(void) {
   char out[16];
-  CTUI_TEST_ASSERT(strcmp(ctui_wm_prompt_untrusted("a\nb\tc\x7f" "d", 64, out,
-                                                   sizeof out),
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_prompt_untrusted("a\nb\tc\x7f"
+                                                   "d",
+                                                   64, out, sizeof out),
                           "a b c d") == 0,
                    "untrusted: C0 and DEL become spaces");
-  CTUI_TEST_ASSERT(strcmp(ctui_wm_prompt_untrusted("a\xc2\x85" "b", 64, out,
-                                                   sizeof out),
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_prompt_untrusted("a\xc2\x85"
+                                                   "b",
+                                                   64, out, sizeof out),
                           "a b") == 0,
                    "untrusted: so does a C1 control (NEL)");
-  CTUI_TEST_ASSERT(strcmp(ctui_wm_prompt_untrusted("abcdefgh", 4, out,
-                                                   sizeof out),
-                          "abcd\xe2\x80\xa6") == 0 &&
-                       strcmp(ctui_wm_prompt_untrusted("abcd", 4, out,
-                                                       sizeof out),
-                              "abcd") == 0,
-                   "untrusted: cut past max, with an ellipsis; exactly max "
-                   "is left alone");
-  CTUI_TEST_ASSERT(strcmp(ctui_wm_prompt_untrusted("ab\xc3\xa9z", 3, out,
-                                                   sizeof out),
-                          "ab\xe2\x80\xa6") == 0,
-                   "untrusted: never half a character");
-  CTUI_TEST_ASSERT(strcmp(ctui_wm_prompt_untrusted(NULL, 4, out, sizeof out),
-                          "") == 0 &&
-                       strlen(ctui_wm_prompt_untrusted("0123456789abcdefgh",
-                                                       99, out, sizeof out)) <
-                           sizeof out,
-                   "untrusted: NULL is empty, and cap bounds max");
+  CTUI_TEST_ASSERT(
+      strcmp(ctui_wm_prompt_untrusted("abcdefgh", 4, out, sizeof out),
+             "abcd\xe2\x80\xa6") == 0 &&
+          strcmp(ctui_wm_prompt_untrusted("abcd", 4, out, sizeof out),
+                 "abcd") == 0,
+      "untrusted: cut past max, with an ellipsis; exactly max "
+      "is left alone");
+  CTUI_TEST_ASSERT(
+      strcmp(ctui_wm_prompt_untrusted("ab\xc3\xa9z", 3, out, sizeof out),
+             "ab\xe2\x80\xa6") == 0,
+      "untrusted: never half a character");
+  CTUI_TEST_ASSERT(
+      strcmp(ctui_wm_prompt_untrusted(NULL, 4, out, sizeof out), "") == 0 &&
+          strlen(ctui_wm_prompt_untrusted("0123456789abcdefgh", 99, out,
+                                          sizeof out)) < sizeof out,
+      "untrusted: NULL is empty, and cap bounds max");
 }
 
 /* --- bluez's pairing agent --- */
@@ -256,18 +253,16 @@ static void test_bt_plan(void) {
   ctui_wm_btagent_plan(CTUI_WM_BT_PIN, "Keyboard", NULL, 0, 0, NULL, &ask);
   CTUI_TEST_ASSERT(ask.label && strcmp(ask.label, "PIN") == 0,
                    "a PIN request has a field");
-  ctui_wm_btagent_plan(CTUI_WM_BT_PASSKEY, "Keyboard", NULL, 0, 0, NULL,
-                       &ask);
+  ctui_wm_btagent_plan(CTUI_WM_BT_PASSKEY, "Keyboard", NULL, 0, 0, NULL, &ask);
   CTUI_TEST_ASSERT(ask.label && strcmp(ask.label, "Passkey") == 0,
                    "... and a passkey request");
-  ctui_wm_btagent_plan(CTUI_WM_BT_DISPLAY_PASSKEY, "Keyboard", NULL, 123456,
-                       3, NULL, &ask);
+  ctui_wm_btagent_plan(CTUI_WM_BT_DISPLAY_PASSKEY, "Keyboard", NULL, 123456, 3,
+                       NULL, &ask);
   CTUI_TEST_ASSERT(!ask.label && strstr(ask.text, "123456") &&
                        strstr(ask.text, "3 of 6") &&
                        strcmp(ask.accept, "OK") == 0,
                    "a passkey to type on the device, with progress");
-  ctui_wm_btagent_plan(CTUI_WM_BT_DISPLAY_PIN, "Car", "0000", 0, 0, NULL,
-                       &ask);
+  ctui_wm_btagent_plan(CTUI_WM_BT_DISPLAY_PIN, "Car", "0000", 0, 0, NULL, &ask);
   CTUI_TEST_ASSERT(strstr(ask.text, "0000"), "a PIN to type on the device");
   ctui_wm_btagent_plan(CTUI_WM_BT_SERVICE, "Phone", NULL, 0, 0,
                        "0000110B-0000-1000-8000-00805F9B34FB", &ask);
@@ -284,21 +279,21 @@ static void test_bt_plan(void) {
   snprintf(evil, sizeof evil, "Mouse\n\n\n\n\n\n\n\n\n\n\n\n%0200d", 7);
   ctui_wm_btagent_plan(CTUI_WM_BT_CONFIRM, evil, NULL, 4213, 0, NULL, &ask);
   CTUI_TEST_ASSERT(!strchr(ask.text, '\n') && strlen(ask.text) < 120 &&
-                       strstr(ask.text, "004213") <
-                           strstr(ask.text, "Mouse"),
+                       strstr(ask.text, "004213") < strstr(ask.text, "Mouse"),
                    "bt: a name's line breaks are spaces, it's cut short, and "
-                   "the passkey comes first (%s)", ask.text);
+                   "the passkey comes first (%s)",
+                   ask.text);
   ctui_wm_btagent_plan(CTUI_WM_BT_SERVICE, evil, NULL, 0, 0,
                        "00001124-0000-1000-8000-00805f9b34fb", &ask);
   const char *svc = strstr(ask.text, "input");
   CTUI_TEST_ASSERT(svc && svc < strstr(ask.text, "Mouse") &&
                        !strchr(ask.text, '\n'),
                    "bt: ... and the service before the name (%s)", ask.text);
-  CTUI_TEST_ASSERT(!ctui_wm_btagent_check(CTUI_WM_BT_PIN, "0000") &&
-                       ctui_wm_btagent_check(CTUI_WM_BT_PIN, "") &&
-                       ctui_wm_btagent_check(CTUI_WM_BT_PIN,
-                                             "12345678901234567"),
-                   "a PIN has 1 to 16 characters");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_btagent_check(CTUI_WM_BT_PIN, "0000") &&
+          ctui_wm_btagent_check(CTUI_WM_BT_PIN, "") &&
+          ctui_wm_btagent_check(CTUI_WM_BT_PIN, "12345678901234567"),
+      "a PIN has 1 to 16 characters");
   CTUI_TEST_ASSERT(!ctui_wm_btagent_check(CTUI_WM_BT_PASSKEY, "012345") &&
                        ctui_wm_btagent_check(CTUI_WM_BT_PASSKEY, "12a") &&
                        ctui_wm_btagent_check(CTUI_WM_BT_PASSKEY, "1234567"),
@@ -344,12 +339,13 @@ static void test_pk(void) {
                        strcmp(text, "Login:") == 0,
                    "pk: a plain one");
   /* g_strescape(): UTF-8 as octal, quotes and backslashes escaped */
-  snprintf(line, sizeof line,
-           "PAM_ERROR_MSG Konto gesperrt \\342\\200\\224 \\\"10 min\\\"\\t\\\\");
-  CTUI_TEST_ASSERT(ctui_wm_pkagent_line(line, &text) == CTUI_WM_PK_ERROR &&
-                       strcmp(text, "Konto gesperrt \xe2\x80\x94 \"10 min\"\t\\") ==
-                           0,
-                   "pk: an error, unescaped (octal UTF-8, \\\" \\t \\\\)");
+  snprintf(
+      line, sizeof line,
+      "PAM_ERROR_MSG Konto gesperrt \\342\\200\\224 \\\"10 min\\\"\\t\\\\");
+  CTUI_TEST_ASSERT(
+      ctui_wm_pkagent_line(line, &text) == CTUI_WM_PK_ERROR &&
+          strcmp(text, "Konto gesperrt \xe2\x80\x94 \"10 min\"\t\\") == 0,
+      "pk: an error, unescaped (octal UTF-8, \\\" \\t \\\\)");
   snprintf(line, sizeof line, "PAM_TEXT_INFO Touch the key\\nnow");
   CTUI_TEST_ASSERT(ctui_wm_pkagent_line(line, &text) == CTUI_WM_PK_INFO &&
                        strcmp(text, "Touch the key\nnow") == 0,
@@ -498,21 +494,24 @@ static void test_view_render(void) {
   int h = ctui_wm_promptview_height(&pv, 30);
   CTUI_TEST_ASSERT(h == 1 + 2 + 1 + 2 + 1 + 1,
                    "height: title, 2 text lines, blank, 2 fields, blank, "
-                   "buttons (%d)", h);
+                   "buttons (%d)",
+                   h);
 
   pv.focus = 1;
   type_text(&pv, "secret");
-  CTUI_WIDGET w = ctui_widget_make(0, 0, 30, h, &pv,
-                                   ctui_wm_promptview_render, NULL);
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, 30, h, &pv, ctui_wm_promptview_render, NULL);
   CTUI_SCREEN *s = render(&w, h, 30);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(s, 0, "Wi-Fi login") &&
-                       ctui_test_row_contains(s, 1, "The Wi-Fi network \"Campus\"") &&
-                       ctui_test_row_contains(s, 2, "needs your password."),
-                   "title, then the text wrapped at a blank");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(s, 0, "Wi-Fi login") &&
+          ctui_test_row_contains(s, 1, "The Wi-Fi network \"Campus\"") &&
+          ctui_test_row_contains(s, 2, "needs your password."),
+      "title, then the text wrapped at a blank");
   CTUI_TEST_ASSERT(ctui_test_row_contains(s, 4, "Identity  me") &&
-                       ctui_test_row_contains(s, 5, "\xe2\x80\xa2\xe2\x80\xa2"
-                                                    "\xe2\x80\xa2\xe2\x80\xa2"
-                                                    "\xe2\x80\xa2\xe2\x80\xa2") &&
+                       ctui_test_row_contains(s, 5,
+                                              "\xe2\x80\xa2\xe2\x80\xa2"
+                                              "\xe2\x80\xa2\xe2\x80\xa2"
+                                              "\xe2\x80\xa2\xe2\x80\xa2") &&
                        !ctui_test_row_contains(s, 5, "secret"),
                    "fields under aligned labels; the secret as dots");
   CTUI_TEST_ASSERT(ctui_test_row_contains(s, 7, " Connect ") &&

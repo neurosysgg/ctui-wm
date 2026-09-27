@@ -53,8 +53,8 @@ int ctui_wm_plugin_validate(const CTUI_WM_PLUGIN *p, size_t size,
 }
 
 /* dir/name.so, if it's there */
-static int candidate(const char *dir, size_t len, const char *name,
-                     char *out, size_t cap) {
+static int candidate(const char *dir, size_t len, const char *name, char *out,
+                     size_t cap) {
   if (!len) {
     return 0;
   }
@@ -92,8 +92,8 @@ static int find(const char *name, char *out, size_t cap) {
 }
 
 const CTUI_WM_PLUGIN *ctui_wm_plugin_load(const char *name,
-                                          const CTUI_WM_CONFIG *cfg,
-                                          char *err, size_t err_cap) {
+                                          const CTUI_WM_CONFIG *cfg, char *err,
+                                          size_t err_cap) {
   for (int i = 0; i < g_count; i++) {
     if (strcmp(g_loaded[i].vt.name, name) == 0) {
       return &g_loaded[i].vt;

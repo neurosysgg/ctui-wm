@@ -339,8 +339,8 @@ void ctui_wm_notify_json(const CTUI_WM_NOTIFY *n, CTUI_WM_BUF *out) {
   ctui_wm_buf_add(out, "{\"notifications\":[", 18);
   for (int i = n->count - 1; i >= 0; i--) {
     const CTUI_WM_NOTE *note = &n->notes[i];
-    ctui_wm_buf_printf(out, "%s{\"id\":%u,\"app\":", i == n->count - 1 ? "" : ",",
-                       note->id);
+    ctui_wm_buf_printf(
+        out, "%s{\"id\":%u,\"app\":", i == n->count - 1 ? "" : ",", note->id);
     ctui_wm_json_quote(out, note->app);
     ctui_wm_buf_add(out, ",\"summary\":", 11);
     ctui_wm_json_quote(out, note->summary);
@@ -458,8 +458,7 @@ static int read_hints(sd_bus_message *m, CTUI_WM_NOTE_SPEC *spec) {
   return sd_bus_message_exit_container(m);
 }
 
-static int method_notify(sd_bus_message *m, void *userdata,
-                         sd_bus_error *err) {
+static int method_notify(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)err;
   CTUI_WM_NOTIFY *n = userdata;
   CTUI_WM_NOTE_SPEC spec = {.urgency = 1};
@@ -493,8 +492,7 @@ static int method_notify(sd_bus_message *m, void *userdata,
   return sd_bus_reply_method_return(m, "u", id);
 }
 
-static int method_close(sd_bus_message *m, void *userdata,
-                        sd_bus_error *err) {
+static int method_close(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)err;
   unsigned id;
   int r = sd_bus_message_read(m, "u", &id);
@@ -511,8 +509,8 @@ static int method_capabilities(sd_bus_message *m, void *userdata,
   (void)err;
   /* no "body-markup": clients then send plain text, which is all a cell
    * grid shows anyway */
-  static const char *caps[] = {"body", "actions", "persistence",
-                               "icon-static", NULL};
+  static const char *caps[] = {"body", "actions", "persistence", "icon-static",
+                               NULL};
   sd_bus_message *reply;
   int r = sd_bus_message_new_method_return(m, &reply);
   if (r >= 0) {
@@ -529,8 +527,7 @@ static int method_server_info(sd_bus_message *m, void *userdata,
                               sd_bus_error *err) {
   (void)userdata;
   (void)err;
-  return sd_bus_reply_method_return(m, "ssss", "ctui-wm", "ctui", "0.1",
-                                    "1.2");
+  return sd_bus_reply_method_return(m, "ssss", "ctui-wm", "ctui", "0.1", "1.2");
 }
 
 static const sd_bus_vtable NOTIFY_VTABLE[] = {
@@ -547,8 +544,7 @@ static const sd_bus_vtable NOTIFY_VTABLE[] = {
     SD_BUS_SIGNAL("ActionInvoked", "us", 0),
     SD_BUS_VTABLE_END};
 
-static int name_acquired(sd_bus_message *m, void *userdata,
-                         sd_bus_error *err) {
+static int name_acquired(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)userdata;
   (void)err;
   const sd_bus_error *e = sd_bus_message_get_error(m);
@@ -560,8 +556,7 @@ static int name_acquired(sd_bus_message *m, void *userdata,
   unsigned result = 0;
   sd_bus_message_read(m, "u", &result);
   /* 1 = primary owner, 2 = queued behind whoever has it now */
-  ctui_logf(E_INF, "[CTUI_WM:NOTIFY] - %s: %s @ tick %d\n",
-            CTUI_WM_NOTIFY_NAME,
+  ctui_logf(E_INF, "[CTUI_WM:NOTIFY] - %s: %s @ tick %d\n", CTUI_WM_NOTIFY_NAME,
             result == 1 ? "owned" : "queued (another server has it)",
             ctui_tick_advance());
   return 0;
@@ -592,16 +587,17 @@ int ctui_wm_notify_bus(CTUI_WM_NOTIFY *n, sd_bus *bus) {
     return -1;
   }
   n->bus = bus;
-  sd_bus_match_signal(bus, NULL, "org.freedesktop.DBus", "/org/freedesktop/DBus",
-                      "org.freedesktop.DBus", "NameAcquired", name_changed, n);
-  sd_bus_match_signal(bus, NULL, "org.freedesktop.DBus", "/org/freedesktop/DBus",
-                      "org.freedesktop.DBus", "NameLost", name_changed, n);
+  sd_bus_match_signal(bus, NULL, "org.freedesktop.DBus",
+                      "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                      "NameAcquired", name_changed, n);
+  sd_bus_match_signal(bus, NULL, "org.freedesktop.DBus",
+                      "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                      "NameLost", name_changed, n);
   /* async so a busy bus never stalls the supervisor; the reply only gets
    * logged. Queueing is what makes the plasmashell hand-over seamless. */
-  r = sd_bus_request_name_async(bus, NULL, CTUI_WM_NOTIFY_NAME,
-                                SD_BUS_NAME_QUEUE |
-                                    SD_BUS_NAME_ALLOW_REPLACEMENT,
-                                name_acquired, n);
+  r = sd_bus_request_name_async(
+      bus, NULL, CTUI_WM_NOTIFY_NAME,
+      SD_BUS_NAME_QUEUE | SD_BUS_NAME_ALLOW_REPLACEMENT, name_acquired, n);
   if (r < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:NOTIFY] - can't request %s: %s\n",
               CTUI_WM_NOTIFY_NAME, strerror(-r));

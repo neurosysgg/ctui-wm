@@ -65,8 +65,8 @@ int ctui_wm_files_tidy(const char *path, char *out, size_t cap) {
   return 0;
 }
 
-int ctui_wm_files_join(const CTUI_WM_FILES_DIR *d, const char *name,
-                       char *out, size_t cap) {
+int ctui_wm_files_join(const CTUI_WM_FILES_DIR *d, const char *name, char *out,
+                       size_t cap) {
   int root = strcmp(d->path, "/") == 0;
   int n = snprintf(out, cap, "%s%s%s", d->path, root ? "" : "/", name);
   return n >= 0 && (size_t)n < cap ? 0 : -1;
@@ -123,8 +123,7 @@ int ctui_wm_files_load(CTUI_WM_FILES_DIR *d, const char *path) {
     CTUI_WM_FILE *f = &d->all[d->all_count];
     *f = (CTUI_WM_FILE){.name = strdup(de->d_name)};
     struct stat st;
-    if (!f->name ||
-        fstatat(fd, de->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
+    if (!f->name || fstatat(fd, de->d_name, &st, AT_SYMLINK_NOFOLLOW) != 0) {
       free(f->name); /* gone meanwhile */
       continue;
     }
@@ -297,7 +296,7 @@ void ctui_wm_files_time(time_t t, time_t now, char *out, size_t cap) {
   struct tm tm, today;
   localtime_r(&t, &tm);
   localtime_r(&now, &today);
-  const char *fmt = tm.tm_year != today.tm_year ? "%Y-%m-%d"
+  const char *fmt = tm.tm_year != today.tm_year   ? "%Y-%m-%d"
                     : tm.tm_yday != today.tm_yday ? "%b %d %H:%M"
                                                   : "%H:%M";
   if (!strftime(out, cap, fmt, &tm) && cap) {

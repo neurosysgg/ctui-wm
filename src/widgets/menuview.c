@@ -37,19 +37,17 @@ static void items_load(CTUI_WM_MENUVIEW_ITEM *parent,
     return;
   }
   parent->submenu = 1;
-  parent->items = calloc((size_t)(list->count ? list->count : 1),
-                         sizeof *parent->items);
+  parent->items =
+      calloc((size_t)(list->count ? list->count : 1), sizeof *parent->items);
   for (int i = 0; i < list->count; i++) {
     const CTUI_WM_JSON *j = &list->items[i];
     CTUI_WM_MENUVIEW_ITEM *item = &parent->items[parent->count++];
     item->id = ctui_wm_json_int(ctui_wm_json_get(j, "id"), 0);
-    item->label =
-        strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
+    item->label = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
     item->icon = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "icon"), ""));
     item->enabled = ctui_wm_json_bool(ctui_wm_json_get(j, "enabled"), 1);
     item->separator = ctui_wm_json_bool(ctui_wm_json_get(j, "separator"), 0);
-    const char *toggle =
-        ctui_wm_json_str(ctui_wm_json_get(j, "toggle"), "");
+    const char *toggle = ctui_wm_json_str(ctui_wm_json_get(j, "toggle"), "");
     item->toggle = strcmp(toggle, "check") == 0   ? 1
                    : strcmp(toggle, "radio") == 0 ? 2
                                                   : 0;
@@ -73,8 +71,8 @@ static CTUI_WM_MENUVIEW_ITEM *child(const CTUI_WM_MENUVIEW_ITEM *parent,
   return NULL;
 }
 
-const CTUI_WM_MENUVIEW_ITEM *ctui_wm_menuview_level(
-    const CTUI_WM_MENUVIEW *mv) {
+const CTUI_WM_MENUVIEW_ITEM *
+ctui_wm_menuview_level(const CTUI_WM_MENUVIEW *mv) {
   const CTUI_WM_MENUVIEW_ITEM *level = &mv->root;
   for (int d = 0; d < mv->depth; d++) {
     level = child(level, mv->path[d]);
@@ -197,8 +195,10 @@ int ctui_wm_menuview_activate(CTUI_WM_MENUVIEW *mv, int row, char *out,
     mv->path[mv->depth++] = item->id;
     int id = item->id; /* item lives in the tree; don't touch it after */
     select_first(mv);
-    snprintf(out, cap, "{\"cmd\":\"menu\",\"action\":\"show\",\"gen\":%u,"
-                       "\"id\":%d}", mv->gen, id);
+    snprintf(out, cap,
+             "{\"cmd\":\"menu\",\"action\":\"show\",\"gen\":%u,"
+             "\"id\":%d}",
+             mv->gen, id);
     return 1;
   }
   snprintf(out, cap,
@@ -227,8 +227,8 @@ static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 }
 
 /* s at row/col, cut ("…") to end before column `end` */
-static void put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
-                    int col, int end, const char *s, unsigned char fg,
+static void put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
+                    int end, const char *s, unsigned char fg,
                     unsigned char bg) {
   ctui_widget_puts_cut(self, comp, row, col, s, end - col, fg, bg);
 }
@@ -312,8 +312,8 @@ static void close_menu(CTUI_WM_MENUVIEW *mv, const char *why, int key) {
             ctui_tick_advance());
   char cmd[128];
   snprintf(cmd, sizeof cmd,
-           "{\"cmd\":\"menu\",\"action\":\"close\",\"gen\":%u%s}",
-           mv->gen, key ? ",\"key\":true" : "");
+           "{\"cmd\":\"menu\",\"action\":\"close\",\"gen\":%u%s}", mv->gen,
+           key ? ",\"key\":true" : "");
   send(mv, cmd);
   ctui_app_quit();
 }
@@ -474,7 +474,6 @@ void ctui_wm_menuview_setup(CTUI_WIDGET *self) {
    * anyway): take it, so the keyboard works and a click elsewhere is a
    * focus-out */
   if (ctui_wm_kitty_from_env(&mv->kitty) == 0 && mv->kitty.self_id) {
-    ctui_wm_kitty_match(&mv->kitty, "focus-window", "id", mv->kitty.self_id,
-                        0);
+    ctui_wm_kitty_match(&mv->kitty, "focus-window", "id", mv->kitty.self_id, 0);
   }
 }

@@ -65,8 +65,7 @@ void ctui_wm_menuview_clear(CTUI_WM_MENUVIEW *mv);
 
 /* the level shown (the root, or the open submenu) and how many rows it
  * takes, "< Parent" included */
-const CTUI_WM_MENUVIEW_ITEM *ctui_wm_menuview_level(
-    const CTUI_WM_MENUVIEW *mv);
+const CTUI_WM_MENUVIEW_ITEM *ctui_wm_menuview_level(const CTUI_WM_MENUVIEW *mv);
 int ctui_wm_menuview_rows(const CTUI_WM_MENUVIEW *mv);
 
 /* what activating row does: writes the hub command into out (a "click" or

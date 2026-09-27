@@ -5,7 +5,6 @@
 
 #include <stdio.h>
 
-
 /* --- input --- */
 
 static int list_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
@@ -213,8 +212,7 @@ int ctui_wm_vms_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     ctui_app_quit();
     return 0;
   }
-  if ((kp->type == CTUI_KEY_TAB || kp->type == CTUI_KEY_BACKTAB) &&
-      g_v.conn) {
+  if ((kp->type == CTUI_KEY_TAB || kp->type == CTUI_KEY_BACKTAB) && g_v.conn) {
     ctui_wm_vms_page_set(g_page + (kp->type == CTUI_KEY_TAB ? 1 : -1));
     return 1;
   }

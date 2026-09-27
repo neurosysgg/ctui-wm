@@ -41,9 +41,10 @@ void ctui_wm_vmsbar_rates(const CTUI_WM_VMSBAR_VM *prev, int prev_n,
         continue;
       }
       if (cur[i].cpu_ns >= prev[k].cpu_ns) {
-        double pct = (double)(cur[i].cpu_ns - prev[k].cpu_ns) /
-                     ((double)dt_ms * 1e6 * (cur[i].vcpus > 0 ? cur[i].vcpus : 1)) *
-                     100.0;
+        double pct =
+            (double)(cur[i].cpu_ns - prev[k].cpu_ns) /
+            ((double)dt_ms * 1e6 * (cur[i].vcpus > 0 ? cur[i].vcpus : 1)) *
+            100.0;
         cur[i].cpu_pct = pct > 100 ? 100 : (int)(pct + 0.5);
       } else {
         cur[i].cpu_pct = 0; /* restarted meanwhile */
@@ -151,8 +152,8 @@ static void host_sample(CTUI_WM_VMSBAR *b) {
 /* the running machines, read again: 0, or -1 (the connection's gone) */
 static int vms_sample(CTUI_WM_VMSBAR *b) {
   virDomainPtr *doms = NULL;
-  int n = virConnectListAllDomains(b->conn, &doms,
-                                   VIR_CONNECT_LIST_DOMAINS_ACTIVE);
+  int n =
+      virConnectListAllDomains(b->conn, &doms, VIR_CONNECT_LIST_DOMAINS_ACTIVE);
   if (n < 0) {
     return -1;
   }
@@ -226,7 +227,8 @@ static void bar_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int bw = self->w - lw - tw - 1;
   for (int i = 0; i < bw; i++) {
     int on = pct > 0 && i < (bw * pct + 50) / 100;
-    ctui_widget_puts(self, comp, row, lw + i, on ? "\xe2\x94\x81" : "\xe2\x94\x80",
+    ctui_widget_puts(self, comp, row, lw + i,
+                     on ? "\xe2\x94\x81" : "\xe2\x94\x80",
                      on ? b->bar_fg : b->dim_fg, b->bg);
   }
   ctui_widget_puts_cut(self, comp, row, self->w - tw, tail, tw, b->dim_fg,
@@ -252,8 +254,8 @@ void ctui_wm_vmsbar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     bar_row(self, comp, b, row, b->vms[i].name, b->vms[i].cpu_pct, mem);
   }
   if (!b->count && row < self->h - 1) {
-    ctui_widget_puts_cut(self, comp, row++, 0, "no machines running",
-                         self->w, b->dim_fg, b->bg);
+    ctui_widget_puts_cut(self, comp, row++, 0, "no machines running", self->w,
+                         b->dim_fg, b->bg);
   }
   char mem[16] = "";
   if (b->host_mem >= 0) {

@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_NMAGENT_H
 #define CTUI_WM_NMAGENT_H
 
-#include "base/bus.h"
 #include "agents/prompt.h"
+#include "base/bus.h"
 
 /* NetworkManager's secret agent (plasma-nm's job under KDE): when NM needs
  * a password it has no copy of -- a new Wi-Fi network, a wrong or changed

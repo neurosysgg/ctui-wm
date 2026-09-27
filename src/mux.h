@@ -56,18 +56,18 @@ typedef struct {
 typedef struct {
   int id;
   int is_active;
-  char *title; /* of `last` -- the strip's own title never shows */
-  int strip; /* the strip window's id, 0 if the tab has none; of two,
-              * the one on top (else the first) */
-  int strips; /* strip windows: more than 1 = the others close themselves */
+  char *title;   /* of `last` -- the strip's own title never shows */
+  int strip;     /* the strip window's id, 0 if the tab has none; of two,
+                  * the one on top (else the first) */
+  int strips;    /* strip windows: more than 1 = the others close themselves */
   int strip_top; /* the strip is where it belongs: on top, full width */
-  int last;  /* most recently active non-strip window, 0 if none */
+  int last;      /* most recently active non-strip window, 0 if none */
   CTUI_WM_MUX_WINDOW *windows;
   int window_count;
   CTUI_WM_MUX_GROUP *groups; /* its group path, outermost first */
   int depth;
-  int panes;         /* real (non-strip) windows */
-  int panes_folded;  /* CTUI_WM_PANES_VAR's */
+  int panes;          /* real (non-strip) windows */
+  int panes_folded;   /* CTUI_WM_PANES_VAR's */
   char *panes_layout; /* CTUI_WM_PANES_VAR's, "" if none */
   char *panes_name;   /* CTUI_WM_PANES_VAR's, "" if none */
 } CTUI_WM_MUX_TAB;
@@ -92,8 +92,7 @@ void ctui_wm_mux_free(CTUI_WM_MUX *mux);
 /* lookups; NULL if absent */
 CTUI_WM_MUX_TAB *ctui_wm_mux_active_tab(const CTUI_WM_MUX *mux);
 CTUI_WM_MUX_TAB *ctui_wm_mux_tab_of(const CTUI_WM_MUX *mux, int window_id);
-CTUI_WM_MUX_WINDOW *ctui_wm_mux_window(const CTUI_WM_MUX *mux,
-                                       int window_id);
+CTUI_WM_MUX_WINDOW *ctui_wm_mux_window(const CTUI_WM_MUX *mux, int window_id);
 /* the window with keyboard focus, else the active tab's `last` */
 CTUI_WM_MUX_WINDOW *ctui_wm_mux_focused(const CTUI_WM_MUX *mux);
 

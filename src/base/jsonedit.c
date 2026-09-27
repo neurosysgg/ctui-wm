@@ -51,7 +51,7 @@ static void quote(CTUI_WM_BUF *b, const char *s) {
 static void number(CTUI_WM_BUF *b, double n) {
   char s[64];
   if (fabs(n) < 1e15 && n == (double)(long long)n) { /* the cast in range */
-    snprintf(s, sizeof s, "%lld", (long long)n); /* 600, not 6e+02 */
+    snprintf(s, sizeof s, "%lld", (long long)n);     /* 600, not 6e+02 */
     ctui_wm_buf_add(b, s, strlen(s));
     return;
   }
@@ -102,8 +102,8 @@ void ctui_wm_jsonedit_write(CTUI_WM_BUF *b, const CTUI_WM_JSON *v,
                             const char *indent) {
   CTUI_WM_BUF one = {0};
   write_inline(&one, v);
-  int container = v && (v->type == CTUI_WM_JSON_ARRAY ||
-                        v->type == CTUI_WM_JSON_OBJECT);
+  int container =
+      v && (v->type == CTUI_WM_JSON_ARRAY || v->type == CTUI_WM_JSON_OBJECT);
   if (!container || one.len <= INLINE_MAX) {
     ctui_wm_buf_add(b, one.s, one.len);
     free(one.s);
@@ -167,7 +167,8 @@ static void clone(CTUI_WM_JSON *dst, const CTUI_WM_JSON *src) {
 }
 
 static CTUI_WM_JSON *add_member(CTUI_WM_JSON *obj, const char *key) {
-  obj->items = realloc(obj->items, (size_t)(obj->count + 1) * sizeof *obj->items);
+  obj->items =
+      realloc(obj->items, (size_t)(obj->count + 1) * sizeof *obj->items);
   obj->keys = realloc(obj->keys, (size_t)(obj->count + 1) * sizeof *obj->keys);
   memset(&obj->items[obj->count], 0, sizeof *obj->items);
   obj->keys[obj->count] = strdup(key);
@@ -319,14 +320,12 @@ static void add_edit(EDIT *edits, int *n, size_t start, size_t end,
   edits[(*n)++] = (EDIT){.start = start, .end = end, .text = text};
 }
 
-static char *buf_take(CTUI_WM_BUF *b) {
-  return b->s ? b->s : strdup("");
-}
+static char *buf_take(CTUI_WM_BUF *b) { return b->s ? b->s : strdup(""); }
 
 /* the edits adding key: value as obj's last member */
 static int insert_edits(const char *text, const CTUI_WM_JSON *obj,
-                        const char *key, const CTUI_WM_JSON *value,
-                        EDIT *edits, int *n) {
+                        const char *key, const CTUI_WM_JSON *value, EDIT *edits,
+                        int *n) {
   size_t close = obj->end - 1;
   const CTUI_WM_JSON *last = obj->count ? &obj->items[obj->count - 1] : NULL;
   size_t after = last ? skip_ws(text, last->end) : 0;
@@ -451,8 +450,8 @@ static size_t item_lead(const char *text, const CTUI_WM_JSON *arr, int i) {
 }
 
 /* the edits removing item i of arr (with its comment lines) */
-static void item_remove_edits(const char *text, const CTUI_WM_JSON *arr,
-                              int i, EDIT *edits, int *n) {
+static void item_remove_edits(const char *text, const CTUI_WM_JSON *arr, int i,
+                              EDIT *edits, int *n) {
   const CTUI_WM_JSON *m = &arr->items[i];
   size_t from = item_lead(text, arr, i), to = m->end;
   size_t q = skip_blanks(text, to);
@@ -503,9 +502,8 @@ static void item_remove_edits(const char *text, const CTUI_WM_JSON *arr,
 }
 
 /* the edits putting v in arr at index at (count = after the last) */
-static void item_insert_edits(const char *text, const CTUI_WM_JSON *arr,
-                              int at, const CTUI_WM_JSON *v, EDIT *edits,
-                              int *n) {
+static void item_insert_edits(const char *text, const CTUI_WM_JSON *arr, int at,
+                              const CTUI_WM_JSON *v, EDIT *edits, int *n) {
   CTUI_WM_BUF b = {0};
   if (arr->count == 0) {
     /* [] or [ ]: the array written again, with its item */
@@ -770,8 +768,8 @@ static CTUI_WM_JSON *array_at(CTUI_WM_JSON *doc, const char *const *path,
   return v;
 }
 
-char *ctui_wm_jsonedit_insert(const char *text, const char *const *path,
-                              int at, const CTUI_WM_JSON *v, char *err,
+char *ctui_wm_jsonedit_insert(const char *text, const char *const *path, int at,
+                              const CTUI_WM_JSON *v, char *err,
                               size_t err_cap) {
   char perr[256];
   CTUI_WM_JSON *doc = ctui_wm_json_parse(text, perr, sizeof perr);
@@ -791,7 +789,8 @@ char *ctui_wm_jsonedit_insert(const char *text, const char *const *path,
   int n = 0;
   item_insert_edits(text, arr, at, v, edits, &n);
   /* the tree: v at at */
-  arr->items = realloc(arr->items, (size_t)(arr->count + 1) * sizeof *arr->items);
+  arr->items =
+      realloc(arr->items, (size_t)(arr->count + 1) * sizeof *arr->items);
   memmove(&arr->items[at + 1], &arr->items[at],
           (size_t)(arr->count - at) * sizeof *arr->items);
   clone(&arr->items[at], v);

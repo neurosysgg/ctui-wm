@@ -86,14 +86,14 @@ static void mime_globs(CTUI_WM_FILES_FILTER *f, const char *pattern,
     const char *end = strchr(s, '\n');
     size_t n = end ? (size_t)(end - s) : strlen(s);
     const char *type = memchr(s, ':', n);
-    const char *glob = type ? memchr(type + 1, ':', n - (size_t)(type + 1 - s))
-                            : NULL;
+    const char *glob =
+        type ? memchr(type + 1, ':', n - (size_t)(type + 1 - s)) : NULL;
     if (s[0] != '#' && glob) {
       char t[256];
       snprintf(t, sizeof t, "%.*s", (int)(glob - type - 1), type + 1);
       const char *gend = memchr(glob + 1, ':', n - (size_t)(glob + 1 - s));
-      size_t glen = gend ? (size_t)(gend - glob - 1)
-                         : n - (size_t)(glob + 1 - s);
+      size_t glen =
+          gend ? (size_t)(gend - glob - 1) : n - (size_t)(glob + 1 - s);
       if (fnmatch(pat, t, 0) == 0 && glen) {
         add_glob(f, glob + 1, glen);
       }

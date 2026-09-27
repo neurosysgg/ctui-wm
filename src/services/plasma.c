@@ -56,8 +56,9 @@ CTUI_WM_PLASMA_ACTION ctui_wm_plasma_pressed(CTUI_WM_PLASMA *p,
       continue;
     }
     if (p->last_ms[a] && now_ms - p->last_ms[a] < CTUI_WM_PLASMA_REPEAT_MS) {
-      ctui_logf(E_DBG, "[CTUI_WM:PLASMA] - \"%s\" again after %ld ms, "
-                       "dropped\n",
+      ctui_logf(E_DBG,
+                "[CTUI_WM:PLASMA] - \"%s\" again after %ld ms, "
+                "dropped\n",
                 action, now_ms - p->last_ms[a]);
       return CTUI_WM_PLASMA_NONE;
     }
@@ -71,8 +72,8 @@ static void press(CTUI_WM_PLASMA *p, const char *component,
                   const char *action) {
   CTUI_WM_PLASMA_ACTION a =
       ctui_wm_plasma_pressed(p, component, action, mono_ms());
-  ctui_logf(E_INF, "[CTUI_WM:PLASMA] - %s/%s pressed%s @ tick %d\n",
-            component, action, a ? "" : " (not ours)", ctui_tick_advance());
+  ctui_logf(E_INF, "[CTUI_WM:PLASMA] - %s/%s pressed%s @ tick %d\n", component,
+            action, a ? "" : " (not ours)", ctui_tick_advance());
   if (a && p->action) {
     p->action(a, p->userdata);
   }
@@ -85,8 +86,9 @@ static int keys_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   const char *action = userdata;
   const sd_bus_error *e = sd_bus_message_get_error(m);
   if (e) {
-    ctui_logf(E_WRN, "[CTUI_WM:PLASMA] - kglobalaccel won't give us \"%s\": "
-                     "%s\n",
+    ctui_logf(E_WRN,
+              "[CTUI_WM:PLASMA] - kglobalaccel won't give us \"%s\": "
+              "%s\n",
               action, e->message);
     return 0;
   }
@@ -156,9 +158,8 @@ static int on_shortcut(sd_bus_message *m, void *userdata, sd_bus_error *err) {
  * on screen until its timeout at login without it */
 static void splash_done(CTUI_WM_PLASMA *p) {
   sd_bus_message *m = NULL;
-  if (sd_bus_message_new_method_call(p->bus, &m, "org.kde.KSplash",
-                                     "/KSplash", "org.kde.KSplash",
-                                     "setStage") < 0) {
+  if (sd_bus_message_new_method_call(p->bus, &m, "org.kde.KSplash", "/KSplash",
+                                     "org.kde.KSplash", "setStage") < 0) {
     return;
   }
   /* only if one's showing: don't start one */
@@ -214,8 +215,7 @@ static void want_name(CTUI_WM_PLASMA *p, int want) {
     ctui_logf(E_INF, "[CTUI_WM:PLASMA] - asking for %s @ tick %d\n",
               PLASMA_NAME, ctui_tick_advance());
     sd_bus_request_name_async(p->bus, NULL, PLASMA_NAME,
-                              SD_BUS_NAME_QUEUE |
-                                  SD_BUS_NAME_ALLOW_REPLACEMENT,
+                              SD_BUS_NAME_QUEUE | SD_BUS_NAME_ALLOW_REPLACEMENT,
                               NULL, NULL);
   } else {
     ctui_logf(E_INF,
@@ -239,8 +239,7 @@ static void unit_state(CTUI_WM_PLASMA *p, const char *state) {
   snprintf(p->unit_state, sizeof p->unit_state, "%s", state);
   ctui_logf(E_INF, "[CTUI_WM:PLASMA] - %s is %s @ tick %d\n", PLASMA_UNIT,
             state, ctui_tick_advance());
-  want_name(p, strcmp(state, "inactive") == 0 ||
-                   strcmp(state, "failed") == 0 ||
+  want_name(p, strcmp(state, "inactive") == 0 || strcmp(state, "failed") == 0 ||
                    strcmp(state, "deactivating") == 0);
 }
 
@@ -299,10 +298,9 @@ static int unit_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   }
   snprintf(p->unit_path, sizeof p->unit_path, "%s", path);
   /* unit PropertiesChanged only go to subscribers */
-  sd_bus_call_method_async(p->bus, NULL, "org.freedesktop.systemd1",
-                           "/org/freedesktop/systemd1",
-                           "org.freedesktop.systemd1.Manager", "Subscribe",
-                           NULL, NULL, "");
+  sd_bus_call_method_async(
+      p->bus, NULL, "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
+      "org.freedesktop.systemd1.Manager", "Subscribe", NULL, NULL, "");
   sd_bus_match_signal(p->bus, &p->slots[2], "org.freedesktop.systemd1",
                       p->unit_path, "org.freedesktop.DBus.Properties",
                       "PropertiesChanged", on_unit_changed, p);
@@ -360,8 +358,8 @@ int ctui_wm_plasma_bus(CTUI_WM_PLASMA *p, sd_bus *bus) {
      * loaded right now, too */
     r = sd_bus_call_method_async(bus, &p->slots[5], "org.freedesktop.systemd1",
                                  "/org/freedesktop/systemd1",
-                                 "org.freedesktop.systemd1.Manager",
-                                 "LoadUnit", unit_reply, p, "s", PLASMA_UNIT);
+                                 "org.freedesktop.systemd1.Manager", "LoadUnit",
+                                 unit_reply, p, "s", PLASMA_UNIT);
   }
   if (r < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:PLASMA] - can't join the bus: %s\n",

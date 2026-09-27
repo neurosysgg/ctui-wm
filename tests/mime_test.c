@@ -119,8 +119,9 @@ static void setup(void) {
     put(rel, text);
   }
   /* the desktop's own list outranks the plain one; "gone" isn't installed */
-  put("cfg/test-mimeapps.list", "[Default Applications]\n"
-                                "inode/directory=gone.desktop;files.desktop;\n");
+  put("cfg/test-mimeapps.list",
+      "[Default Applications]\n"
+      "inode/directory=gone.desktop;files.desktop;\n");
   put("cfg/mimeapps.list", "[Default Applications]\n"
                            "inode/directory=viewer.desktop\n"
                            "x-scheme-handler/https=browser.desktop\n"
@@ -152,9 +153,9 @@ static void setup(void) {
 }
 
 static void test_type(void) {
-  CTUI_TEST_ASSERT(strcmp(type_of("HTTPS://x.org/a"), "x-scheme-handler/https") ==
-                       0,
-                   "a URL: its scheme, lowercased (%s)", type_of("HTTPS://x"));
+  CTUI_TEST_ASSERT(
+      strcmp(type_of("HTTPS://x.org/a"), "x-scheme-handler/https") == 0,
+      "a URL: its scheme, lowercased (%s)", type_of("HTTPS://x"));
   CTUI_TEST_ASSERT(strcmp(type_of("mailto:a@b.c"), "x-scheme-handler/mailto") ==
                        0,
                    "mailto: has no //");
@@ -162,7 +163,8 @@ static void test_type(void) {
                    "a directory");
   CTUI_TEST_ASSERT(strcmp(type_of(at("files/pic.png")), "image/png") == 0,
                    "a tie at the same weight: the parent over its subclass "
-                   "(%s)", type_of(at("files/pic.png")));
+                   "(%s)",
+                   type_of(at("files/pic.png")));
   CTUI_TEST_ASSERT(strcmp(type_of(at("files/Main.C")), "text/x-c++src") == 0 &&
                        strcmp(type_of(at("files/main.c")), "text/x-csrc") == 0,
                    "a match with the case beats one without (%s)",
@@ -173,10 +175,10 @@ static void test_type(void) {
   CTUI_TEST_ASSERT(strcmp(type_of(at("files/Makefile")), "text/x-makefile") ==
                        0,
                    "a literal name");
-  CTUI_TEST_ASSERT(strcmp(type_of(at("files/notes")), "text/plain") == 0 &&
-                       strcmp(type_of(at("files/blob")),
-                              "application/octet-stream") == 0,
-                   "no glob: UTF-8 text or not");
+  CTUI_TEST_ASSERT(
+      strcmp(type_of(at("files/notes")), "text/plain") == 0 &&
+          strcmp(type_of(at("files/blob")), "application/octet-stream") == 0,
+      "no glob: UTF-8 text or not");
   char url[4400];
   snprintf(url, sizeof url, "file://%s/files/a%%20b.md", g_dir);
   CTUI_TEST_ASSERT(strcmp(type_of(url), "text/markdown") == 0,
@@ -194,12 +196,12 @@ static void test_default(const CTUI_WM_APPS *apps) {
                    "a default from a data dir's list");
   CTUI_TEST_ASSERT(strcmp(app_for(apps, "image/png"), "viewer.desktop") == 0,
                    "an added association");
-  CTUI_TEST_ASSERT(strcmp(app_for(apps, "application/gzip"),
-                          "archiver.desktop") == 0,
-                   "a removed association hides the cache's entry");
-  CTUI_TEST_ASSERT(strcmp(app_for(apps, "x-scheme-handler/mailto"),
-                          "mail.desktop") == 0,
-                   "mimeinfo.cache");
+  CTUI_TEST_ASSERT(
+      strcmp(app_for(apps, "application/gzip"), "archiver.desktop") == 0,
+      "a removed association hides the cache's entry");
+  CTUI_TEST_ASSERT(
+      strcmp(app_for(apps, "x-scheme-handler/mailto"), "mail.desktop") == 0,
+      "mimeinfo.cache");
   CTUI_TEST_ASSERT(strcmp(app_for(apps, "text/x-csrc"), "editor.desktop") == 0,
                    "an entry's own MimeType=");
   CTUI_TEST_ASSERT(strcmp(app_for(apps, "image/apng"), "viewer.desktop") == 0 &&

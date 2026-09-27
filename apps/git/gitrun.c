@@ -114,8 +114,8 @@ static void finish(CTUI_WM_GIT_JOB *j) {
   unwatch(j);
   j->status = reap(j->pid);
   j->pid = 0;
-  while (j->err_len && (j->err[j->err_len - 1] == '\n' ||
-                        j->err[j->err_len - 1] == ' ')) {
+  while (j->err_len &&
+         (j->err[j->err_len - 1] == '\n' || j->err[j->err_len - 1] == ' ')) {
     j->err[--j->err_len] = '\0';
   }
   ctui_logf(E_DBG, "[CTUI_WM:GIT] job done: status %d, %zu bytes left%s",

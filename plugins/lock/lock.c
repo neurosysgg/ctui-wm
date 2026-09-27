@@ -4,8 +4,8 @@
 #include "lock.h"
 
 #include "lockauth.h"
-#include "raster.h"
 #include "lockview.h"
+#include "raster.h"
 
 #include "ext-session-lock-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
@@ -125,8 +125,8 @@ static void buffer_release(void *data, struct wl_buffer *buffer) {
   ((BUF *)data)->busy = 0;
 }
 
-static const struct wl_buffer_listener BUFFER_LISTENER = {
-    .release = buffer_release};
+static const struct wl_buffer_listener BUFFER_LISTENER = {.release =
+                                                              buffer_release};
 
 static void buf_free(BUF *b) {
   if (b->buffer) {
@@ -177,17 +177,16 @@ static void frame_done(void *data, struct wl_callback *cb, uint32_t time) {
   wl_callback_destroy(cb);
 }
 
-static const struct wl_callback_listener FRAME_LISTENER = {.done =
-                                                               frame_done};
+static const struct wl_callback_listener FRAME_LISTENER = {.done = frame_done};
 
 /* the font at this scale, and the cell grid that fits: 0, or -1 */
 static int surf_layout(SURF *sf, int pw, int ph) {
   LOCK *lk = sf->lk;
   if (!sf->raster || sf->raster_scale120 != sf->scale120) {
     ctui_wm_raster_free(sf->raster);
-    sf->raster = ctui_wm_raster_open(
-        lk->family[0] ? lk->family : NULL,
-        lk->points * 96.0 / 72.0 * sf->scale120 / 120.0);
+    sf->raster =
+        ctui_wm_raster_open(lk->family[0] ? lk->family : NULL,
+                            lk->points * 96.0 / 72.0 * sf->scale120 / 120.0);
     sf->raster_scale120 = sf->scale120;
     if (!sf->raster) {
       return -1;
@@ -216,7 +215,7 @@ static void surf_draw(SURF *sf) {
   }
   int pw = (sf->width * sf->scale120 + 60) / 120;
   int ph = (sf->height * sf->scale120 + 60) / 120;
-  BUF *b = !sf->bufs[0].busy ? &sf->bufs[0]
+  BUF *b = !sf->bufs[0].busy   ? &sf->bufs[0]
            : !sf->bufs[1].busy ? &sf->bufs[1]
                                : NULL;
   if (!b || surf_layout(sf, pw, ph) != 0) {
@@ -243,8 +242,8 @@ static void surf_draw(SURF *sf) {
   ctui_compositor_clear(sf->comp);
   ctui_widget_dispatch_render(&sf->widget, sf->comp);
   ctui_compositor_blit(sf->comp, sf->screen);
-  ctui_wm_raster_draw(sf->raster, sf->screen, b->shown, &lk->pal, b->pixels,
-                      pw, pw, ph, (pw - cols * cw) / 2, (ph - rows * ch) / 2);
+  ctui_wm_raster_draw(sf->raster, sf->screen, b->shown, &lk->pal, b->pixels, pw,
+                      pw, ph, (pw - cols * cw) / 2, (ph - rows * ch) / 2);
 
   wl_surface_attach(sf->surface, b->buffer, 0, 0);
   wl_surface_damage_buffer(sf->surface, 0, 0, pw, ph);
@@ -465,8 +464,8 @@ static void lock_surface_configure(void *data,
   sf->dirty = 1;
 }
 
-static const struct ext_session_lock_surface_v1_listener
-    LOCK_SURFACE_LISTENER = {.configure = lock_surface_configure};
+static const struct ext_session_lock_surface_v1_listener LOCK_SURFACE_LISTENER =
+    {.configure = lock_surface_configure};
 
 static void cover(LOCK *lk, OUT *o) {
   if (!lk->lock || o->surf || lk->finished) {
@@ -507,8 +506,7 @@ static void locked(void *data, struct ext_session_lock_v1 *l) {
   (void)l;
   LOCK *lk = data;
   lk->locked = 1;
-  ctui_logf(E_INF, "[CTUI_WM:LOCK] - locked @ tick %d\n",
-            ctui_tick_advance());
+  ctui_logf(E_INF, "[CTUI_WM:LOCK] - locked @ tick %d\n", ctui_tick_advance());
   if (lk->ready_fd >= 0) {
     if (write(lk->ready_fd, "\n", 1) < 0) {
       ctui_logf(E_WRN, "[CTUI_WM:LOCK] - ready fd: %s\n", strerror(errno));
@@ -532,15 +530,15 @@ static void finished(void *data, struct ext_session_lock_v1 *l) {
 static const struct ext_session_lock_v1_listener LOCK_LISTENER = {
     .locked = locked, .finished = finished};
 
-static void out_geometry(void *data, struct wl_output *o, int32_t x,
-                         int32_t y, int32_t pw, int32_t ph, int32_t sub,
-                         const char *make, const char *model, int32_t tf) {
+static void out_geometry(void *data, struct wl_output *o, int32_t x, int32_t y,
+                         int32_t pw, int32_t ph, int32_t sub, const char *make,
+                         const char *model, int32_t tf) {
   (void)data, (void)o, (void)x, (void)y, (void)pw, (void)ph, (void)sub;
   (void)make, (void)model, (void)tf;
 }
 
-static void out_mode(void *data, struct wl_output *o, uint32_t flags,
-                     int32_t w, int32_t h, int32_t refresh) {
+static void out_mode(void *data, struct wl_output *o, uint32_t flags, int32_t w,
+                     int32_t h, int32_t refresh) {
   (void)data, (void)o, (void)flags, (void)w, (void)h, (void)refresh;
 }
 
@@ -558,7 +556,7 @@ static void out_scale(void *data, struct wl_output *wo, int32_t factor) {
 
 static void out_name(void *data, struct wl_output *wo, const char *name) {
   (void)wo;
-  snprintf(((OUT *)data)->name, sizeof ((OUT *)data)->name, "%s", name);
+  snprintf(((OUT *)data)->name, sizeof((OUT *)data)->name, "%s", name);
 }
 
 static void out_description(void *data, struct wl_output *wo,
@@ -597,8 +595,7 @@ static void keys_state_changed(LOCK *lk) {
 static void checker_lost(LOCK *lk) {
   ctui_wm_lockauth_stop(&lk->auth);
   ctui_wm_lockauth_start(&lk->auth, lk->service, NULL);
-  ctui_wm_lockview_result(&lk->view, 0,
-                          "the password check failed, try again");
+  ctui_wm_lockview_result(&lk->view, 0, "the password check failed, try again");
 }
 
 static void submit(LOCK *lk) {
@@ -717,8 +714,8 @@ static void kb_key(void *data, struct wl_keyboard *kb, uint32_t serial,
 }
 
 static void kb_modifiers(void *data, struct wl_keyboard *kb, uint32_t serial,
-                         uint32_t depressed, uint32_t latched,
-                         uint32_t locked, uint32_t group) {
+                         uint32_t depressed, uint32_t latched, uint32_t locked,
+                         uint32_t group) {
   (void)kb, (void)serial;
   LOCK *lk = data;
   if (lk->state) {
@@ -759,8 +756,8 @@ static void seat_name(void *data, struct wl_seat *seat, const char *name) {
   (void)data, (void)seat, (void)name;
 }
 
-static const struct wl_seat_listener SEAT_LISTENER = {
-    .capabilities = seat_caps, .name = seat_name};
+static const struct wl_seat_listener SEAT_LISTENER = {.capabilities = seat_caps,
+                                                      .name = seat_name};
 
 /* --- globals --- */
 
@@ -786,8 +783,8 @@ static void global(void *data, struct wl_registry *reg, uint32_t name,
   } else if (strcmp(iface, wp_viewporter_interface.name) == 0) {
     lk->viewporter = wl_registry_bind(reg, name, &wp_viewporter_interface, 1);
   } else if (strcmp(iface, ext_session_lock_manager_v1_interface.name) == 0) {
-    lk->lock_manager = wl_registry_bind(
-        reg, name, &ext_session_lock_manager_v1_interface, 1);
+    lk->lock_manager =
+        wl_registry_bind(reg, name, &ext_session_lock_manager_v1_interface, 1);
   } else if (strcmp(iface, wl_output_interface.name) == 0 && !lk->preview) {
     OUT *o = calloc(1, sizeof *o);
     if (!o) {
@@ -804,8 +801,7 @@ static void global(void *data, struct wl_registry *reg, uint32_t name,
   }
 }
 
-static void global_remove(void *data, struct wl_registry *reg,
-                          uint32_t name) {
+static void global_remove(void *data, struct wl_registry *reg, uint32_t name) {
   (void)reg;
   LOCK *lk = data;
   for (OUT **p = &lk->outputs; *p; p = &(*p)->next) {

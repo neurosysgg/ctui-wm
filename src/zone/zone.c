@@ -131,16 +131,16 @@ int ctui_wm_zone_run(const CTUI_WM_CONFIG *cfg, const char *screen,
     return 1;
   }
   ctui_wm_zone_kitty_set(mode == CTUI_GFX_KITTY);
-  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting %s/%s @ tick %d\n", screen,
-            zone, ctui_tick_advance());
+  ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting %s/%s @ tick %d\n", screen, zone,
+            ctui_tick_advance());
   /* icons are kitty images (widgets/icon.h); the text stays truecolor */
   ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   CTUI_WM_KITTY kitty;
   if (z && z->padding && ctui_wm_kitty_from_env(&kitty) == 0 &&
       kitty.self_id > 0 &&
       ctui_wm_kitty_set_padding(&kitty, kitty.self_id, z->pad) != 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:ZONE] - %s/%s: kitty took no padding\n",
-              screen, zone);
+    ctui_logf(E_WRN, "[CTUI_WM:ZONE] - %s/%s: kitty took no padding\n", screen,
+              zone);
   }
 
   static char err[512];
@@ -172,8 +172,8 @@ int ctui_wm_zone_check(const CTUI_WM_CONFIG *cfg, const char *screen,
     return -1;
   }
   /* a backdrop asks kitty and the outputs while building: skipped */
-  CTUI_WIDGET *root = z->backdrop ? NULL : ctui_wm_build(z->content, err,
-                                                         err_cap);
+  CTUI_WIDGET *root =
+      z->backdrop ? NULL : ctui_wm_build(z->content, err, err_cap);
   ctui_wm_widget_setups_drop(); /* nothing runs: the tree is only looked at */
   return z->backdrop || root ? 0 : -1;
 }

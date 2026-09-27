@@ -59,13 +59,13 @@ extern ROW *g_rows;
 extern int g_row_count;
 extern CTUI_WM_GIT_JOB g_log_job;
 extern int g_log_running;
-extern int g_log_all;          /* every branch, tag and remote, not HEAD's */
+extern int g_log_all; /* every branch, tag and remote, not HEAD's */
 /* "" = none; words in the message, "@name" an author, ":path" a file's or
  * a dir's history */
 extern char g_filter[256];
 extern char g_log_err[512];
 extern CTUI_TABLE g_log_table;
-extern int g_log_stale; /* HEAD or a branch moved: read again when shown */
+extern int g_log_stale;     /* HEAD or a branch moved: read again when shown */
 extern char g_log_ref[512]; /* whose history: "" = HEAD's */
 extern char g_log_ref_name[512]; /* its short name, for the header */
 
@@ -116,8 +116,15 @@ extern char g_br_err[512];
 
 /* --- the dialog: the log's filter, a commit's message, a question, a
  * name (main.c) --- */
-enum { DLG_FILTER, DLG_COMMIT, DLG_CONFIRM, DLG_BRANCH, DLG_RENAME, DLG_TAG,
-       DLG_STASH };
+enum {
+  DLG_FILTER,
+  DLG_COMMIT,
+  DLG_CONFIRM,
+  DLG_BRANCH,
+  DLG_RENAME,
+  DLG_TAG,
+  DLG_STASH
+};
 extern int g_dlg_kind;
 extern CTUI_DIALOG g_dlg;
 extern char g_name_at[512]; /* where a new branch or tag goes, the old name */

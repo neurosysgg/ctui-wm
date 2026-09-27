@@ -26,12 +26,11 @@ static const uint32_t MD5_K[64] = {
     0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92,
     0xffeff47d, 0x85845dd1, 0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1,
     0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391};
-static const int MD5_R[64] = {7,  12, 17, 22, 7,  12, 17, 22, 7,  12, 17,
-                              22, 7,  12, 17, 22, 5,  9,  14, 20, 5,  9,
-                              14, 20, 5,  9,  14, 20, 5,  9,  14, 20, 4,
-                              11, 16, 23, 4,  11, 16, 23, 4,  11, 16, 23,
-                              4,  11, 16, 23, 6,  10, 15, 21, 6,  10, 15,
-                              21, 6,  10, 15, 21, 6,  10, 15, 21};
+static const int MD5_R[64] = {
+    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+    5, 9,  14, 20, 5, 9,  14, 20, 5, 9,  14, 20, 5, 9,  14, 20,
+    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21};
 
 static void md5_block(uint32_t h[4], const unsigned char *p) {
   uint32_t w[16];
@@ -164,10 +163,9 @@ static void thumb_name(const char *path, char out[37]) {
   snprintf(out, 37, "%s.png", md5);
 }
 
-int ctui_wm_files_thumb_find(const char *cache, const char *path,
-                             time_t mtime, char *out, size_t cap) {
-  static const char *const SIZES[] = {"xx-large", "x-large", "large",
-                                      "normal"};
+int ctui_wm_files_thumb_find(const char *cache, const char *path, time_t mtime,
+                             char *out, size_t cap) {
+  static const char *const SIZES[] = {"xx-large", "x-large", "large", "normal"};
   char name[37], want[32], got[32];
   thumb_name(path, name);
   snprintf(want, sizeof want, "%lld", (long long)mtime);
@@ -183,8 +181,8 @@ int ctui_wm_files_thumb_find(const char *cache, const char *path,
   return -1;
 }
 
-int ctui_wm_files_thumb_target(const char *cache, const char *path,
-                               char *out, size_t cap) {
+int ctui_wm_files_thumb_target(const char *cache, const char *path, char *out,
+                               size_t cap) {
   char dir[PATH_MAX + 16], name[37];
   snprintf(dir, sizeof dir, "%s/x-large", cache);
   for (char *p = dir + 1; *p; p++) { /* mkdir -p, 0700 as the spec says */
@@ -231,8 +229,8 @@ char **ctui_wm_files_thumb_argv(const char *path, int kind, time_t mtime,
   if (!kind) {
     return NULL;
   }
-  char uri[PATH_MAX * 3 + 16], esc[PATH_MAX * 6 + 32], mt[32], k[2] = {
-                                                                (char)kind, 0};
+  char uri[PATH_MAX * 3 + 16], esc[PATH_MAX * 6 + 32], mt[32],
+      k[2] = {(char)kind, 0};
   ctui_wm_files_uri(path, uri, sizeof uri);
   size_t o = 0;
   for (const char *s = uri; *s && o + 2 < sizeof esc; s++) {
@@ -245,8 +243,8 @@ char **ctui_wm_files_thumb_argv(const char *path, int kind, time_t mtime,
   snprintf(mt, sizeof mt, "%lld", (long long)mtime);
   char px[16];
   snprintf(px, sizeof px, "%d", CTUI_WM_FILES_THUMB_PX);
-  const char *args[] = {"sh", "-c", SCRIPT, "thumb", path, target, esc,
-                        mt,   k,    px,     NULL};
+  const char *args[] = {"sh", "-c", SCRIPT, "thumb", path, target,
+                        esc,  mt,   k,      px,      NULL};
   size_t n = sizeof args / sizeof *args;
   char **argv = calloc(n, sizeof *argv);
   for (size_t i = 0; i + 1 < n; i++) {

@@ -108,8 +108,7 @@ void ctui_wm_rwm_mem_parse(const char *text, const char *instance,
   snprintf(out->instance, sizeof out->instance, "%s", instance);
   char err[128];
   CTUI_WM_JSON *root = text ? ctui_wm_json_parse(text, err, sizeof err) : NULL;
-  const char *theirs =
-      ctui_wm_json_str(ctui_wm_json_get(root, "instance"), "");
+  const char *theirs = ctui_wm_json_str(ctui_wm_json_get(root, "instance"), "");
   CTUI_WM_JSON *wins = ctui_wm_json_get(root, "windows");
   if (!*instance || strcmp(theirs, instance) != 0 || !wins ||
       wins->type != CTUI_WM_JSON_ARRAY) {

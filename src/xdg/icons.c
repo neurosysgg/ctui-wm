@@ -484,8 +484,8 @@ const char *ctui_wm_icons_pixmap(CTUI_WM_ICONS *ic, const unsigned char *rgba,
 
 const char *ctui_wm_icons_png(CTUI_WM_ICONS *ic, const unsigned char *png,
                               size_t len) {
-  static const unsigned char SIG[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a,
-                                       '\n'};
+  static const unsigned char SIG[8] = {0x89, 'P',  'N',  'G',
+                                       '\r', '\n', 0x1a, '\n'};
   if (!png || len < 8 || memcmp(png, SIG, 8) != 0) {
     return NULL;
   }

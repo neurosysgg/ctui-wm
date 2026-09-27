@@ -38,14 +38,22 @@ static inline const char *ctui_wm_signame(int sig) {
   return s ? s : "?";
 #else
   switch (sig) {
-  case SIGSEGV: return "SEGV";
-  case SIGBUS: return "BUS";
-  case SIGABRT: return "ABRT";
-  case SIGFPE: return "FPE";
-  case SIGILL: return "ILL";
-  case SIGKILL: return "KILL";
-  case SIGTERM: return "TERM";
-  default: return "?";
+  case SIGSEGV:
+    return "SEGV";
+  case SIGBUS:
+    return "BUS";
+  case SIGABRT:
+    return "ABRT";
+  case SIGFPE:
+    return "FPE";
+  case SIGILL:
+    return "ILL";
+  case SIGKILL:
+    return "KILL";
+  case SIGTERM:
+    return "TERM";
+  default:
+    return "?";
   }
 #endif
 }

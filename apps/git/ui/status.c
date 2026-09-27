@@ -49,10 +49,10 @@ const CTUI_WM_GIT_ENTRY *ctui_wm_git_st_entry(int row) {
 
 /* the section's letter for e: the index's or the worktree's */
 char ctui_wm_git_st_letter(const CTUI_WM_GIT_ENTRY *e, int sec) {
-  return sec == SEC_STAGED ? e->x : sec == SEC_UNSTAGED ? e->y : e->kind ==
-                     CTUI_WM_GIT_ST_UNTRACKED
-                 ? '?'
-                 : 'U';
+  return sec == SEC_STAGED                     ? e->x
+         : sec == SEC_UNSTAGED                 ? e->y
+         : e->kind == CTUI_WM_GIT_ST_UNTRACKED ? '?'
+                                               : 'U';
 }
 
 static void st_rows_build(void) {
@@ -90,7 +90,7 @@ static int st_near(int row, int dir) {
     return 0;
   }
   row = row < 0 ? 0 : row >= g_srow_count ? g_srow_count - 1 : row;
-  for (int d = dir; ; d = -d) {
+  for (int d = dir;; d = -d) {
     for (int r = row; r >= 0 && r < g_srow_count; r += d) {
       if (g_srows[r].entry >= 0) {
         return r;
@@ -130,8 +130,8 @@ static void st_done(CTUI_WM_GIT_JOB *j) {
   } else {
     g_st_err[0] = '\0';
     ctui_wm_git_entries_free(g_ents, g_ent_count);
-    g_ent_count = ctui_wm_git_status_parse(j->out.s ? j->out.s : "",
-                                           j->out.len, &g_st_sum, &g_ents);
+    g_ent_count = ctui_wm_git_status_parse(j->out.s ? j->out.s : "", j->out.len,
+                                           &g_st_sum, &g_ents);
     st_rows_build();
   }
   ctui_wm_git_clear(j);
@@ -376,8 +376,8 @@ void ctui_wm_git_st_toggle_file(void) {
   }
   int sec = g_srows[g_st_sel].sec;
   if (sec == SEC_STAGED) {
-    const char *args[] = {"--literal-pathspecs", "reset", "-q", "--",
-                          e->path, e->orig, NULL};
+    const char *args[] = {
+        "--literal-pathspecs", "reset", "-q", "--", e->path, e->orig, NULL};
     ctui_wm_git_op_start("unstaged", args, NULL, 0);
   } else {
     const char *args[] = {"--literal-pathspecs", "add", "--", e->path, NULL};
@@ -401,12 +401,12 @@ void ctui_wm_git_st_toggle_hunk(void) {
     return;
   }
   if (g_dv_sec == SEC_STAGED) {
-    const char *args[] = {"apply", "--cached", "-R", "--whitespace=nowarn",
+    const char *args[] = {"apply",  "--cached", "-R", "--whitespace=nowarn",
                           "@PATCH", NULL};
     ctui_wm_git_op_start("hunk unstaged", args, &patch, 0);
   } else {
-    const char *args[] = {"apply", "--cached", "--whitespace=nowarn",
-                          "@PATCH", NULL};
+    const char *args[] = {"apply", "--cached", "--whitespace=nowarn", "@PATCH",
+                          NULL};
     ctui_wm_git_op_start("hunk staged", args, &patch, 0);
   }
   free(patch.s);
@@ -456,8 +456,10 @@ void ctui_wm_git_st_discard(int hunk) {
     g_confirm_args[n++] = "-q";
     g_confirm_args[n++] = "--";
     g_confirm_args[n++] = g_confirm_arg;
-    snprintf(q, sizeof q, "Delete the untracked %s? It isn't in git: it "
-             "can't be got back.", e->path);
+    snprintf(q, sizeof q,
+             "Delete the untracked %s? It isn't in git: it "
+             "can't be got back.",
+             e->path);
   } else if (hunk && g_dv_sec == SEC_UNSTAGED && !g_dv_loading) {
     if (ctui_wm_git_hunk_patch(&g_dv, g_dv_cur, &g_confirm_patch) != 0) {
       ctui_wm_git_status(1, "not in a hunk: move to one ([ ] go hunk to hunk)");
@@ -467,16 +469,20 @@ void ctui_wm_git_st_discard(int hunk) {
     g_confirm_args[n++] = "-R";
     g_confirm_args[n++] = "--whitespace=nowarn";
     g_confirm_args[n++] = "@PATCH";
-    snprintf(q, sizeof q, "Throw away this hunk of %s? What isn't staged "
-             "can't be got back.", e->path);
+    snprintf(q, sizeof q,
+             "Throw away this hunk of %s? What isn't staged "
+             "can't be got back.",
+             e->path);
   } else {
     g_confirm_args[n++] = "--literal-pathspecs";
     g_confirm_args[n++] = "restore";
     g_confirm_args[n++] = "--worktree";
     g_confirm_args[n++] = "--";
     g_confirm_args[n++] = g_confirm_arg;
-    snprintf(q, sizeof q, "Throw away the changes to %s that aren't staged? "
-             "They can't be got back.", e->path);
+    snprintf(q, sizeof q,
+             "Throw away the changes to %s that aren't staged? "
+             "They can't be got back.",
+             e->path);
   }
   g_confirm_args[n] = NULL;
   ctui_wm_git_confirm_ask("Discard", "Discard", "discarded", 0, q);
@@ -534,10 +540,13 @@ void ctui_wm_git_commit_run(int amend) {
 /* C / A: git commit [--amend] here, with the user's editor and hooks; a
  * failure waits for Enter so its words can be read */
 void ctui_wm_git_commit_here(int amend) {
-  char *argv[] = {"sh", "-c",
+  char *argv[] = {"sh",
+                  "-c",
                   "git commit \"$@\" || { st=$?; printf '\\n(git commit: "
                   "%d, Enter goes back) ' \"$st\"; read x; exit \"$st\"; }",
-                  "sh", amend ? "--amend" : NULL, NULL};
+                  "sh",
+                  amend ? "--amend" : NULL,
+                  NULL};
   int rc = ctui_wm_appshell_run_here(g_repo, argv);
   if (rc == 0) {
     ctui_wm_git_status(0, amend ? "amended" : "committed");

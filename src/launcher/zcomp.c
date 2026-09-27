@@ -24,8 +24,8 @@
  * clustered flags (-Qf, -ld <arr>), an option's argument attached or
  * next, and -O/-A/-D (a completion function collecting matches for
  * itself) passed straight through; -o's order words may come as the next
- * argument. At most 5000 rows per query (`man ` has 60000). The wrapper returns 0 for "added" so
- * callers don't go on to their fallbacks. */
+ * argument. At most 5000 rows per query (`man ` has 60000). The wrapper returns
+ * 0 for "added" so callers don't go on to their fallbacks. */
 static const char RC[] =
     "# written by ctui-wm (src/launcher/zcomp.c): the launcher's completion shell\n"
     "PS1= PS2= RPS1= PROMPT_EOL_MARK=\n"
@@ -233,8 +233,7 @@ int ctui_wm_zcomp_ask(CTUI_WM_ZCOMP *z, const char *line) {
   /* ctrl+c aborts a query still running (zsh keeps what's typed after
    * it), ctrl+u (kill-whole-line) drops the last query's line */
   char buf[sizeof z->line + 3];
-  int n = snprintf(buf, sizeof buf, "%s\x15%s\t", z->busy ? "\x03" : "",
-                   line);
+  int n = snprintf(buf, sizeof buf, "%s\x15%s\t", z->busy ? "\x03" : "", line);
   if (n < 0 || (size_t)n >= sizeof buf) {
     return -1;
   }

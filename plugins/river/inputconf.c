@@ -18,9 +18,11 @@ typedef struct {
 } WORD;
 
 static const WORD PROFILES[] = {{"flat", 1}, {"adaptive", 2}, {NULL, 0}};
-static const WORD SCROLL_METHODS[] = {
-    {"none", 0}, {"two_finger", 1}, {"edge", 2}, {"on_button_down", 4},
-    {NULL, 0}};
+static const WORD SCROLL_METHODS[] = {{"none", 0},
+                                      {"two_finger", 1},
+                                      {"edge", 2},
+                                      {"on_button_down", 4},
+                                      {NULL, 0}};
 static const WORD BUTTON_MAPS[] = {{"lrm", 0}, {"lmr", 1}, {NULL, 0}};
 static const WORD DRAG_LOCKS[] = {{"timeout", 1}, {"sticky", 2}, {NULL, 0}};
 static const WORD CLICK_METHODS[] = {
@@ -60,9 +62,7 @@ static const struct {
     [CTUI_WM_RWM_IN_SCROLL_FACTOR] = {"scroll_factor", K_NUM, NULL, 0.01, 100},
 };
 
-const char *ctui_wm_rwm_input_key(CTUI_WM_RWM_IN i) {
-  return SETTINGS[i].key;
-}
+const char *ctui_wm_rwm_input_key(CTUI_WM_RWM_IN i) { return SETTINGS[i].key; }
 
 static int load_pointer(const CTUI_WM_JSON *o, const char *what,
                         CTUI_WM_RWM_POINTER *out, char *err, size_t err_cap) {
@@ -76,7 +76,8 @@ static int load_pointer(const CTUI_WM_JSON *o, const char *what,
   for (int k = 0; k < o->count; k++) {
     const CTUI_WM_JSON *v = &o->items[k];
     int i = 0;
-    while (i < CTUI_WM_RWM_IN_COUNT && strcmp(SETTINGS[i].key, o->keys[k]) != 0) {
+    while (i < CTUI_WM_RWM_IN_COUNT &&
+           strcmp(SETTINGS[i].key, o->keys[k]) != 0) {
       i++;
     }
     if (i == CTUI_WM_RWM_IN_COUNT) {
@@ -85,8 +86,8 @@ static int load_pointer(const CTUI_WM_JSON *o, const char *what,
       return -1;
     }
     int ok = 0;
-    if (SETTINGS[i].kind == K_BOOL || (i == CTUI_WM_RWM_IN_DRAG_LOCK &&
-                                       v->type == CTUI_WM_JSON_BOOL)) {
+    if (SETTINGS[i].kind == K_BOOL ||
+        (i == CTUI_WM_RWM_IN_DRAG_LOCK && v->type == CTUI_WM_JSON_BOOL)) {
       ok = v->type == CTUI_WM_JSON_BOOL;
       out->val[i] = v->boolean ? 1 : 0;
     } else if (SETTINGS[i].kind == K_NUM) {
@@ -112,8 +113,10 @@ static int load_pointer(const CTUI_WM_JSON *o, const char *what,
         snprintf(err, err_cap, "\"wm\" \"%s\" \"%s\" must be true or false",
                  what, o->keys[k]);
       } else if (SETTINGS[i].kind == K_NUM) {
-        snprintf(err, err_cap, "\"wm\" \"%s\" \"%s\" must be a number from %g "
-                 "to %g", what, o->keys[k], SETTINGS[i].lo, SETTINGS[i].hi);
+        snprintf(err, err_cap,
+                 "\"wm\" \"%s\" \"%s\" must be a number from %g "
+                 "to %g",
+                 what, o->keys[k], SETTINGS[i].lo, SETTINGS[i].hi);
       } else {
         snprintf(err, err_cap, "\"wm\" \"%s\" \"%s\" must be one of %s", what,
                  o->keys[k], words);
@@ -141,7 +144,8 @@ int ctui_wm_rwm_input_load(const CTUI_WM_JSON *wm, CTUI_WM_RWM_INPUT *out,
   for (int k = 0; kb && k < kb->count; k++) {
     const CTUI_WM_JSON *v = &kb->items[k];
     size_t i = 0;
-    while (i < sizeof NAMES / sizeof *NAMES && strcmp(NAMES[i], kb->keys[k]) != 0) {
+    while (i < sizeof NAMES / sizeof *NAMES &&
+           strcmp(NAMES[i], kb->keys[k]) != 0) {
       i++;
     }
     if (i < sizeof NAMES / sizeof *NAMES) {
@@ -165,15 +169,18 @@ int ctui_wm_rwm_input_load(const CTUI_WM_JSON *wm, CTUI_WM_RWM_INPUT *out,
     *rep = ctui_wm_json_int(v, -1);
     if (v->type != CTUI_WM_JSON_NUMBER || *rep != v->number || *rep < 0 ||
         *rep > 10000) {
-      snprintf(err, err_cap, "\"wm\" \"keyboard\" \"%s\" must be a whole "
-               "number from 0 to 10000", kb->keys[k]);
+      snprintf(err, err_cap,
+               "\"wm\" \"keyboard\" \"%s\" must be a whole "
+               "number from 0 to 10000",
+               kb->keys[k]);
       return -1;
     }
   }
   if (out->has_keymap) {
     char *km = ctui_wm_rwm_input_keymap(out);
     if (!km) {
-      snprintf(err, err_cap, "\"wm\" \"keyboard\": xkb has no keymap for "
+      snprintf(err, err_cap,
+               "\"wm\" \"keyboard\": xkb has no keymap for "
                "layout \"%s\" variant \"%s\" options \"%s\"",
                out->layout ? out->layout : "", out->variant ? out->variant : "",
                out->options ? out->options : "");
@@ -209,12 +216,12 @@ char *ctui_wm_rwm_input_keymap(const CTUI_WM_RWM_INPUT *in) {
   /* a keymap that doesn't compile is reported by the caller */
   xkb_context_set_log_level(ctx, XKB_LOG_LEVEL_CRITICAL);
   /* NULL names take XKB_DEFAULT_* from the environment */
-  struct xkb_rule_names names = {in->rules, in->model, in->layout,
-                                 in->variant, in->options};
+  struct xkb_rule_names names = {in->rules, in->model, in->layout, in->variant,
+                                 in->options};
   struct xkb_keymap *km =
       xkb_keymap_new_from_names(ctx, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
-  char *text = km ? xkb_keymap_get_as_string(km, XKB_KEYMAP_FORMAT_TEXT_V1)
-                  : NULL;
+  char *text =
+      km ? xkb_keymap_get_as_string(km, XKB_KEYMAP_FORMAT_TEXT_V1) : NULL;
   xkb_keymap_unref(km);
   xkb_context_unref(ctx);
   return text;

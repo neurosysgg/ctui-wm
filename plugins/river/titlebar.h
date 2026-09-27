@@ -38,8 +38,7 @@ typedef struct {
 } CTUI_WM_RWM_TITLEBAR;
 
 /* the part under column col of a cols-wide bar */
-CTUI_WM_RWM_PART ctui_wm_rwm_titlebar_hit(int cols, unsigned buttons,
-                                          int col);
+CTUI_WM_RWM_PART ctui_wm_rwm_titlebar_hit(int cols, unsigned buttons, int col);
 /* light i (0 close, 1 minimize, 2 maximize) of bar: the first of its
  * CTUI_WM_RWM_LIGHT_CELLS cells, its colour, and the sign on it (0, or
  * 'x', '-', '+' under the pointer) */

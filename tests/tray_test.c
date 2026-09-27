@@ -61,15 +61,16 @@ int main(void) {
    * owner's unique name */
   CTUI_WM_TRAY kt;
   ctui_wm_tray_init(&kt);
-  CTUI_WM_TRAY_ITEM *kde = ctui_wm_tray_add(&kt, "org.kde.StatusNotifierItem-12-1");
+  CTUI_WM_TRAY_ITEM *kde =
+      ctui_wm_tray_add(&kt, "org.kde.StatusNotifierItem-12-1");
   CTUI_TEST_ASSERT(!ctui_wm_tray_item_sent(kde, ":1.42", "/StatusNotifierItem"),
                    "a well-known item: its owner unknown, no match");
   kde->owner = strdup(":1.42");
-  CTUI_TEST_ASSERT(ctui_wm_tray_item_sent(kde, ":1.42", "/StatusNotifierItem") &&
-                       !ctui_wm_tray_item_sent(kde, ":1.43",
-                                               "/StatusNotifierItem") &&
-                       !ctui_wm_tray_item_sent(kde, ":1.42", "/Other"),
-                   "... then its owner's signals are its own, on its path");
+  CTUI_TEST_ASSERT(
+      ctui_wm_tray_item_sent(kde, ":1.42", "/StatusNotifierItem") &&
+          !ctui_wm_tray_item_sent(kde, ":1.43", "/StatusNotifierItem") &&
+          !ctui_wm_tray_item_sent(kde, ":1.42", "/Other"),
+      "... then its owner's signals are its own, on its path");
   CTUI_WM_TRAY_ITEM *uq = ctui_wm_tray_add(&kt, ":1.85/StatusNotifierItem");
   CTUI_TEST_ASSERT(ctui_wm_tray_item_sent(uq, ":1.85", "/StatusNotifierItem"),
                    "a unique-name item matches by its service");
@@ -108,8 +109,8 @@ int main(void) {
   CTUI_WM_BUF b = {0};
   ctui_wm_tray_json(&t, &b);
   CTUI_TEST_ASSERT(strstr(b.s, "\"title\":\"Firewall \\\"public\\\"\"") &&
-                       strstr(b.s, "\"menu\":true") &&
-                       !strstr(b.s, ":1.9/") && !strstr(b.s, "ignored"),
+                       strstr(b.s, "\"menu\":true") && !strstr(b.s, ":1.9/") &&
+                       !strstr(b.s, "ignored"),
                    "JSON: quoted strings, menu flag, unloaded items left out");
   const char *steam_at = strstr(b.s, "steam\"");
   CTUI_TEST_ASSERT(steam_at && strstr(steam_at, "\"menu\":false"),
@@ -126,8 +127,8 @@ int main(void) {
 
   int rows = 1, cols = 30;
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
-  CTUI_WIDGET w = ctui_widget_make(0, 0, 0, 0, &tb, ctui_wm_traybar_render,
-                                   fill_layout);
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, 0, 0, &tb, ctui_wm_traybar_render, fill_layout);
   CTUI_WIDGET *widgets[] = {&w};
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);
@@ -139,24 +140,23 @@ int main(void) {
                    "attention in attention_fg");
 
   char cmd[256];
-  CTUI_TEST_ASSERT(ctui_wm_traybar_click(&tb, 3, CTUI_MOUSE_PRESS, 0, cmd,
-                                         sizeof cmd) &&
-                       strcmp(cmd, "{\"cmd\":\"tray\",\"key\":\":1.85/"
-                                   "StatusNotifierItem\",\"action\":"
-                                   "\"activate\",\"delta\":0}") == 0,
-                   "left click activates");
-  CTUI_TEST_ASSERT(ctui_wm_traybar_click(&tb, 10, CTUI_MOUSE_PRESS, 2, cmd,
-                                         sizeof cmd) &&
-                       strstr(cmd, "steam") &&
-                       strstr(cmd, "\"action\":\"context\""),
-                   "right click asks for the context menu");
+  CTUI_TEST_ASSERT(
+      ctui_wm_traybar_click(&tb, 3, CTUI_MOUSE_PRESS, 0, cmd, sizeof cmd) &&
+          strcmp(cmd, "{\"cmd\":\"tray\",\"key\":\":1.85/"
+                      "StatusNotifierItem\",\"action\":"
+                      "\"activate\",\"delta\":0}") == 0,
+      "left click activates");
+  CTUI_TEST_ASSERT(
+      ctui_wm_traybar_click(&tb, 10, CTUI_MOUSE_PRESS, 2, cmd, sizeof cmd) &&
+          strstr(cmd, "steam") && strstr(cmd, "\"action\":\"context\""),
+      "right click asks for the context menu");
   CTUI_TEST_ASSERT(ctui_wm_traybar_click(&tb, 10, CTUI_MOUSE_SCROLL_DOWN, -1,
                                          cmd, sizeof cmd) &&
                        strstr(cmd, "\"action\":\"scroll\",\"delta\":-120"),
                    "wheel scrolls");
-  CTUI_TEST_ASSERT(!ctui_wm_traybar_click(&tb, 8, CTUI_MOUSE_PRESS, 0, cmd,
-                                          sizeof cmd),
-                   "the gap between items isn't clickable");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_traybar_click(&tb, 8, CTUI_MOUSE_PRESS, 0, cmd, sizeof cmd),
+      "the gap between items isn't clickable");
 
   tb.show_passive = 1;
   tb.align_right = 1;
@@ -181,8 +181,7 @@ int main(void) {
   g_changes = 0;
   CTUI_TEST_ASSERT(ctui_wm_tray_remove(&t, ":1.100/org/ayatana/"
                                            "NotificationItem/steam") == 0 &&
-                       t.count == 3 &&
-                       ctui_wm_tray_remove(&t, "nope") == -1,
+                       t.count == 3 && ctui_wm_tray_remove(&t, "nope") == -1,
                    "remove by key");
   ctui_wm_traybar_clear(&tb);
   ctui_wm_tray_free(&t);

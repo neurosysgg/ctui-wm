@@ -77,8 +77,7 @@ static void device_offer(void *data, struct ext_data_control_device_v1 *dev,
   ext_data_control_offer_v1_add_listener(id, &OFFER_LISTENER, o);
 }
 
-static void device_selection(void *data,
-                             struct ext_data_control_device_v1 *dev,
+static void device_selection(void *data, struct ext_data_control_device_v1 *dev,
                              struct ext_data_control_offer_v1 *id) {
   (void)dev;
   ((CONN *)data)->selection = id;
@@ -103,15 +102,13 @@ static const struct ext_data_control_device_v1_listener DEVICE_LISTENER = {
     .finished = device_finished,
     .primary_selection = device_primary};
 
-static void registry_global(void *data, struct wl_registry *reg,
-                            uint32_t name, const char *iface,
-                            uint32_t version) {
+static void registry_global(void *data, struct wl_registry *reg, uint32_t name,
+                            const char *iface, uint32_t version) {
   (void)version;
   CONN *c = data;
   if (!c->seat && strcmp(iface, wl_seat_interface.name) == 0) {
     c->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
-  } else if (strcmp(iface, ext_data_control_manager_v1_interface.name) ==
-             0) {
+  } else if (strcmp(iface, ext_data_control_manager_v1_interface.name) == 0) {
     c->manager =
         wl_registry_bind(reg, name, &ext_data_control_manager_v1_interface, 1);
   }
@@ -345,9 +342,8 @@ int ctui_wm_wlsel_serve(const CTUI_WM_WLSEL_ITEM *items, int n) {
                ? 0
                : -1;
   close(p[0]);
-  ctui_logf(rc == 0 ? E_INF : E_WRN,
-            "[CTUI_WM:CLIP] - serving %d type%s: %s\n", n, n == 1 ? "" : "s",
-            rc == 0 ? "ok" : "failed");
+  ctui_logf(rc == 0 ? E_INF : E_WRN, "[CTUI_WM:CLIP] - serving %d type%s: %s\n",
+            n, n == 1 ? "" : "s", rc == 0 ? "ok" : "failed");
   return rc;
 }
 

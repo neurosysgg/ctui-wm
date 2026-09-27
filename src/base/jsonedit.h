@@ -12,8 +12,8 @@
  * other (a changed one is written again whole, comments between its items
  * lost), or edited item by item: a path element "[N]" steps into an
  * array's item N (from 0), and insert / swap below work on items, their
- * comments kept. Every result is parsed again and compared with the tree the edit
- * should have made; one that doesn't match is refused, not returned. */
+ * comments kept. Every result is parsed again and compared with the tree the
+ * edit should have made; one that doesn't match is refused, not returned. */
 
 /* text with path's value set to v: replaced where it is, else added as
  * the last member of its object (with the objects on the way that are
@@ -34,9 +34,8 @@ char *ctui_wm_jsonedit_remove(const char *text, const char *const *path,
 /* text with v as item at of the array at path (at = its count: after the
  * last), before the item there and its comment, indented like the items:
  * a new string, or NULL with err */
-char *ctui_wm_jsonedit_insert(const char *text, const char *const *path,
-                              int at, const CTUI_WM_JSON *v, char *err,
-                              size_t err_cap);
+char *ctui_wm_jsonedit_insert(const char *text, const char *const *path, int at,
+                              const CTUI_WM_JSON *v, char *err, size_t err_cap);
 
 /* text with items i and i + 1 of the array at path swapped, each with the
  * comment lines above it; the commas stay where they were: a new string,

@@ -51,8 +51,7 @@ int main(void) {
   snprintf(src, sizeof src, "%s/my pic %%1.png", g_root);
   snprintf(cache, sizeof cache, "%s/thumbnails", g_root);
   char cmd[PATH_MAX * 2];
-  snprintf(cmd, sizeof cmd, "magick -size 900x300 gradient:red-blue '%s'",
-           src);
+  snprintf(cmd, sizeof cmd, "magick -size 900x300 gradient:red-blue '%s'", src);
   if (system(cmd) != 0) {
     fprintf(stderr, "no magick: skipping the round trip\n");
     return ctui_test_summary();
@@ -62,9 +61,9 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_files_thumb_find(cache, src, st.st_mtime, found,
                                             sizeof found) == -1,
                    "nothing cached yet");
-  CTUI_TEST_ASSERT(ctui_wm_files_thumb_target(cache, src, target,
-                                              sizeof target) == 0,
-                   "a target, its folder made");
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_thumb_target(cache, src, target, sizeof target) == 0,
+      "a target, its folder made");
   char uri[PATH_MAX * 3], md5[33], want[PATH_MAX + 64];
   ctui_wm_files_uri(src, uri, sizeof uri);
   ctui_wm_files_md5_hex(uri, strlen(uri), md5);
@@ -81,19 +80,19 @@ int main(void) {
   CTUI_TEST_ASSERT(WIFEXITED(status) && WEXITSTATUS(status) == 0,
                    "the command ran");
   char text[PATH_MAX * 3];
-  CTUI_TEST_ASSERT(ctui_wm_files_png_text(target, "Thumb::URI", text,
-                                          sizeof text) == 0 &&
-                       !strcmp(text, uri),
-                   "Thumb::URI kept its %%XX (%s)", text);
+  CTUI_TEST_ASSERT(
+      ctui_wm_files_png_text(target, "Thumb::URI", text, sizeof text) == 0 &&
+          !strcmp(text, uri),
+      "Thumb::URI kept its %%XX (%s)", text);
   CTUI_TEST_ASSERT(ctui_wm_files_thumb_find(cache, src, st.st_mtime, found,
                                             sizeof found) == 0 &&
                        !strcmp(found, target),
                    "found, valid");
-  CTUI_TEST_ASSERT(ctui_wm_files_thumb_find(cache, src, st.st_mtime + 1,
-                                            found, sizeof found) == -1,
+  CTUI_TEST_ASSERT(ctui_wm_files_thumb_find(cache, src, st.st_mtime + 1, found,
+                                            sizeof found) == -1,
                    "a newer file: stale");
-  snprintf(cmd, sizeof cmd, "identify -format %%wx%%h '%s' > '%s/dim'",
-           target, g_root);
+  snprintf(cmd, sizeof cmd, "identify -format %%wx%%h '%s' > '%s/dim'", target,
+           g_root);
   CTUI_TEST_ASSERT(system(cmd) == 0, "identify");
   snprintf(cmd, sizeof cmd, "%s/dim", g_root);
   FILE *f = fopen(cmd, "r");

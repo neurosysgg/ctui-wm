@@ -27,13 +27,13 @@ int ctui_wm_files_thumb_kind(const char *type);
 
 /* a valid thumbnail of path (mtime: its mtime) in cache (the thumbnails
  * dir), the biggest there is: 0 with out filled, or -1 */
-int ctui_wm_files_thumb_find(const char *cache, const char *path,
-                             time_t mtime, char *out, size_t cap);
+int ctui_wm_files_thumb_find(const char *cache, const char *path, time_t mtime,
+                             char *out, size_t cap);
 
 /* where a new thumbnail of path goes (cache/x-large/<md5>.png, the dir
  * made) */
-int ctui_wm_files_thumb_target(const char *cache, const char *path,
-                               char *out, size_t cap);
+int ctui_wm_files_thumb_target(const char *cache, const char *path, char *out,
+                               size_t cap);
 
 /* argv making the thumbnail of path (kind from thumb_kind) at target: a
  * `sh -c SCRIPT` with its arguments, the strings malloc'd; free with

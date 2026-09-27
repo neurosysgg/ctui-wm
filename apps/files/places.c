@@ -10,8 +10,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static void add(CTUI_WM_FILES_PLACES *pl, const char *label,
-                const char *path) {
+static void add(CTUI_WM_FILES_PLACES *pl, const char *label, const char *path) {
   if (pl->count == CTUI_WM_FILES_PLACES_MAX) {
     return;
   }

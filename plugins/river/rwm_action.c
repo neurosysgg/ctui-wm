@@ -1,7 +1,7 @@
 /* The river window manager: key actions, Alt+Tab */
 
-#include "rwm_internal.h"
 #include "base/json.h"
+#include "rwm_internal.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -170,8 +170,8 @@ void ctui_wm_rwm_seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
   case CTUI_WM_RWM_ZONE:
     if (f && f->out) {
       CTUI_WM_RWM_BOX b;
-      if (ctui_wm_rwm_zone_box(r->cfg, f->out->name, k->arg, f->out->box,
-                               &b) == 0) {
+      if (ctui_wm_rwm_zone_box(r->cfg, f->out->name, k->arg, f->out->box, &b) ==
+          0) {
         ctui_wm_rwm_win_exit_fullscreen(r, f);
         ctui_wm_rwm_win_tile(f, k->arg);
       }

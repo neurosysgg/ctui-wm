@@ -118,8 +118,8 @@ char *ctui_wm_ini_set(const char *text, const char *section, const char *key,
                       const char *value) {
   const char *body, *end;
   size_t tl = strlen(text);
-  size_t room = tl + strlen(section) + strlen(key) +
-                (value ? strlen(value) : 0) + 16;
+  size_t room =
+      tl + strlen(section) + strlen(key) + (value ? strlen(value) : 0) + 16;
   char *out = malloc(room);
   if (!out) {
     return NULL;
@@ -154,8 +154,8 @@ char *ctui_wm_ini_set(const char *text, const char *section, const char *key,
   /* after the section's last line */
   size_t head = (size_t)(end - text);
   int nl = head && text[head - 1] != '\n';
-  snprintf(out, room, "%.*s%s%s=%s\n%s", (int)head, text, nl ? "\n" : "",
-           key, value, text + head);
+  snprintf(out, room, "%.*s%s%s=%s\n%s", (int)head, text, nl ? "\n" : "", key,
+           value, text + head);
   return out;
 }
 

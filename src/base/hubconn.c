@@ -40,9 +40,8 @@ static int disconnect(CTUI_WM_HUBCONN *conn) {
   conn->fd = -1;
   conn->len = 0;
   if (!conn->retry) {
-    conn->retry =
-        ctui_timer_register(CTUI_WM_HUBCONN_RETRY_MS, conn->widget,
-                            handle_retry);
+    conn->retry = ctui_timer_register(CTUI_WM_HUBCONN_RETRY_MS, conn->widget,
+                                      handle_retry);
   }
   return conn->on_message(conn, NULL);
 }
@@ -84,8 +83,8 @@ static int handle_readable(CTUI_WIDGET *self, CTUI_EVENT *ev) {
         return visible;
       }
     } else {
-      ctui_logf(E_WRN, "[CTUI_WM:HUBCONN] - %s: bad message (%s)\n",
-                conn->role, err);
+      ctui_logf(E_WRN, "[CTUI_WM:HUBCONN] - %s: bad message (%s)\n", conn->role,
+                err);
     }
     start = nl + 1;
   }

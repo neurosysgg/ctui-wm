@@ -13,8 +13,8 @@
  * bluez exports an ObjectManager at "/": GetManagedObjects once (and after
  * bluetoothd restarts), then InterfacesAdded/InterfacesRemoved and every
  * object's PropertiesChanged. Pairing codes aren't handled here: bluez
- * asks the default agent (bluedevil's, in kded6, or ours: btagent.h). A scan runs for
- * CTUI_WM_BT_SCAN_MS and is then stopped (ctui_wm_bluetooth_tick()).
+ * asks the default agent (bluedevil's, in kded6, or ours: btagent.h). A scan
+ * runs for CTUI_WM_BT_SCAN_MS and is then stopped (ctui_wm_bluetooth_tick()).
  *
  * Like network.h, the store is plain data (the tests fill it directly);
  * ctui_wm_bluetooth_bus() follows bluez on a bus. */

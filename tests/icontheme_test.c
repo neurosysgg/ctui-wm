@@ -58,8 +58,8 @@ static int finds(const char *theme, const char *name, int size,
   snprintf(full, sizeof full, "%s/%s", g_root, want);
   int rc = ctui_wm_icontheme_find(theme, name, size, out, sizeof out);
   if (rc != 0 || strcmp(out, full) != 0) {
-    fprintf(stderr, "  %s/%s@%d: got %s, want %s\n", theme ? theme : "-",
-            name, size, rc == 0 ? out : "(nothing)", full);
+    fprintf(stderr, "  %s/%s@%d: got %s, want %s\n", theme ? theme : "-", name,
+            size, rc == 0 ? out : "(nothing)", full);
     return 0;
   }
   return 1;
@@ -115,19 +115,17 @@ static void test_find(void) {
       "Scalable covers MinSize..MaxSize");
   CTUI_TEST_ASSERT(finds("t", "both", 48, "data/icons/t/apps/48/both.png"),
                    ".png before .svg in the same directory");
-  CTUI_TEST_ASSERT(
-      finds("t", "near", 23, "data/icons/t/status/22/near.png"),
-      "no Type: Threshold (2 by default)");
+  CTUI_TEST_ASSERT(finds("t", "near", 23, "data/icons/t/status/22/near.png"),
+                   "no Type: Threshold (2 by default)");
   CTUI_TEST_ASSERT(
       finds("t", "inherited", 64, "data/icons/base/apps/32/inherited.png"),
       "missing from the theme: its Inherits");
   CTUI_TEST_ASSERT(
       finds("t", "everywhere", 48, "data/icons/base/apps/32/everywhere.png"),
       "hicolor last, even when a theme inherits it first");
-  CTUI_TEST_ASSERT(
-      finds("t", "only-hicolor", 48,
-            "data/icons/hicolor/48x48/apps/only-hicolor.png"),
-      "... but it's still searched");
+  CTUI_TEST_ASSERT(finds("t", "only-hicolor", 48,
+                         "data/icons/hicolor/48x48/apps/only-hicolor.png"),
+                   "... but it's still searched");
   CTUI_TEST_ASSERT(finds("t", "jet-uuid", 48, "data/icons/t/apps/48/jet.png"),
                    "a shorter name in the theme beats the exact one in "
                    "hicolor (as KDE/GTK)");
@@ -143,10 +141,9 @@ static void test_find(void) {
   CTUI_TEST_ASSERT(
       ctui_wm_icontheme_find("loop1", "absent", 48, out, sizeof out) == -1,
       "an Inherits loop ends");
-  CTUI_TEST_ASSERT(
-      finds("nosuch", "everywhere", 48,
-            "data/icons/hicolor/48x48/apps/everywhere.png"),
-      "a theme that isn't installed: hicolor");
+  CTUI_TEST_ASSERT(finds("nosuch", "everywhere", 48,
+                         "data/icons/hicolor/48x48/apps/everywhere.png"),
+                   "a theme that isn't installed: hicolor");
 }
 
 static void test_default(void) {

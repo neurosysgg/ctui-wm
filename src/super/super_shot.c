@@ -95,8 +95,10 @@ static void copy(SUPER *sv, const char *file) {
   fclose(f);
   ctui_wm_wlclip_set_data(&sv->wlclip, data, n, "image/png");
   free(data);
-  ctui_logf(E_INF, "[CTUI_WM:SUPER] - screenshot: %zu bytes on the "
-            "clipboard @ tick %d\n", n, ctui_tick_advance());
+  ctui_logf(E_INF,
+            "[CTUI_WM:SUPER] - screenshot: %zu bytes on the "
+            "clipboard @ tick %d\n",
+            n, ctui_tick_advance());
 }
 
 void ctui_wm_super_shot_command(SUPER *sv, int client,

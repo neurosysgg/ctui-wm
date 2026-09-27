@@ -51,8 +51,8 @@ int ctui_wm_notelist_load(CTUI_WM_NOTELIST *nl, const CTUI_WM_JSON *msg) {
     return 0;
   }
   ctui_wm_notelist_clear(nl);
-  nl->notes = calloc((size_t)(list->count ? list->count : 1),
-                     sizeof *nl->notes);
+  nl->notes =
+      calloc((size_t)(list->count ? list->count : 1), sizeof *nl->notes);
   for (int i = 0; i < list->count; i++) {
     const CTUI_WM_JSON *j = &list->items[i];
     int popup = ctui_wm_json_bool(ctui_wm_json_get(j, "popup"), 0);
@@ -105,8 +105,8 @@ static int button_count(const CTUI_WM_NOTELIST_NOTE *n) {
   return n->action_count - has_action(n, "default");
 }
 
-static int body_rows(const CTUI_WM_NOTELIST *nl,
-                     const CTUI_WM_NOTELIST_NOTE *n, int width) {
+static int body_rows(const CTUI_WM_NOTELIST *nl, const CTUI_WM_NOTELIST_NOTE *n,
+                     int width) {
   const char *p = n->body, *line;
   size_t len;
   int rows = 0;
@@ -116,8 +116,8 @@ static int body_rows(const CTUI_WM_NOTELIST *nl,
   return rows;
 }
 
-static int card_rows(const CTUI_WM_NOTELIST *nl,
-                     const CTUI_WM_NOTELIST_NOTE *n, int width) {
+static int card_rows(const CTUI_WM_NOTELIST *nl, const CTUI_WM_NOTELIST_NOTE *n,
+                     int width) {
   return 1 + body_rows(nl, n, width) + (button_count(n) > 0);
 }
 
@@ -131,16 +131,15 @@ int ctui_wm_notelist_height(const CTUI_WM_NOTELIST *nl, int width) {
 
 /* --- rendering --- */
 
-static void add_hit(CTUI_WM_NOTELIST *nl, int row, int col0, int col1,
-                    int note, int action) {
+static void add_hit(CTUI_WM_NOTELIST *nl, int row, int col0, int col1, int note,
+                    int action) {
   if (nl->hit_count < CTUI_WM_NOTELIST_MAX_HITS) {
-    nl->hits[nl->hit_count++] = (CTUI_WM_NOTELIST_HIT){
-        .row = row,
-        .col0 = col0,
-        .col1 = col1,
-        .id = nl->notes[note].id,
-        .action = action,
-        .note = note};
+    nl->hits[nl->hit_count++] = (CTUI_WM_NOTELIST_HIT){.row = row,
+                                                       .col0 = col0,
+                                                       .col1 = col1,
+                                                       .id = nl->notes[note].id,
+                                                       .action = action,
+                                                       .note = note};
   }
 }
 
@@ -240,8 +239,8 @@ static int render_card(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   return row - start;
 }
 
-static void render_separator(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                             int row, unsigned char fg) {
+static void render_separator(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                             unsigned char fg) {
   if (row >= self->h) {
     return;
   }
@@ -273,8 +272,7 @@ void ctui_wm_notelist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     render_separator(self, comp, 1, nl->meta_fg);
     row = 2;
     if (!nl->count && nl->have_snapshot) {
-      ctui_widget_puts(self, comp, row, 0, "nothing new", nl->meta_fg,
-                       nl->bg);
+      ctui_widget_puts(self, comp, row, 0, "nothing new", nl->meta_fg, nl->bg);
     }
   }
 
@@ -306,10 +304,10 @@ int ctui_wm_notelist_click(const CTUI_WM_NOTELIST *nl, int row, int col,
       snprintf(out, cap, "{\"cmd\":\"dismiss\",\"id\":%u}", hit->id);
     } else if (hit->action >= 0 || has_action(n, "default")) {
       CTUI_WM_BUF b = {0};
-      ctui_wm_buf_printf(&b, "{\"cmd\":\"invoke\",\"id\":%u,\"action\":",
-                         hit->id);
-      ctui_wm_json_quote(
-          &b, hit->action >= 0 ? n->actions[hit->action * 2] : "default");
+      ctui_wm_buf_printf(&b,
+                         "{\"cmd\":\"invoke\",\"id\":%u,\"action\":", hit->id);
+      ctui_wm_json_quote(&b, hit->action >= 0 ? n->actions[hit->action * 2]
+                                              : "default");
       ctui_wm_buf_add(&b, "}", 1);
       ctui_wm_buf_move(&b, out, cap);
     } else if (nl->popup_mode) {
@@ -328,7 +326,8 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
-  if (m->action == CTUI_MOUSE_SCROLL_UP || m->action == CTUI_MOUSE_SCROLL_DOWN) {
+  if (m->action == CTUI_MOUSE_SCROLL_UP ||
+      m->action == CTUI_MOUSE_SCROLL_DOWN) {
     if (nl->popup_mode) {
       return 0;
     }
@@ -343,8 +342,8 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   char cmd[CTUI_WM_HUBCONN_CMD_MAX];
-  if (ctui_wm_notelist_click(nl, m->row - self->y, m->col - self->x,
-                             m->button, cmd, sizeof cmd)) {
+  if (ctui_wm_notelist_click(nl, m->row - self->y, m->col - self->x, m->button,
+                             cmd, sizeof cmd)) {
     ctui_wm_hubconn_send(&nl->conn, cmd);
   }
   return 0;
@@ -368,8 +367,7 @@ static void popup_fit(CTUI_WIDGET *self, CTUI_WM_NOTELIST *nl) {
     char setting[32];
     snprintf(setting, sizeof setting, "lines=%d", lines);
     const char *settings[] = {setting, NULL};
-    if (ctui_wm_kitty_panel_set(&nl->kitty, nl->kitty.self_id, settings) ==
-        0) {
+    if (ctui_wm_kitty_panel_set(&nl->kitty, nl->kitty.self_id, settings) == 0) {
       nl->panel_lines = lines;
     }
   }
@@ -399,10 +397,10 @@ static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
 
 void ctui_wm_notelist_setup(CTUI_WIDGET *self) {
   CTUI_WM_NOTELIST *nl = self->widget_data;
-  nl->conn = (CTUI_WM_HUBCONN){
-      .role = nl->popup_mode ? "popup" : "notifications",
-      .widget = self,
-      .on_message = on_message};
+  nl->conn =
+      (CTUI_WM_HUBCONN){.role = nl->popup_mode ? "popup" : "notifications",
+                        .widget = self,
+                        .on_message = on_message};
   if (nl->popup_mode) {
     ctui_wm_kitty_from_env(&nl->kitty);
   }

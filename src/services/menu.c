@@ -38,8 +38,8 @@ CTUI_WM_MENU_NODE *ctui_wm_menu_node_add(CTUI_WM_MENU_NODE *parent, int id) {
                                (size_t)parent->cap * sizeof *parent->children);
   }
   CTUI_WM_MENU_NODE *node = &parent->children[parent->count++];
-  *node = (CTUI_WM_MENU_NODE){
-      .id = id, .enabled = 1, .visible = 1, .state = -1};
+  *node =
+      (CTUI_WM_MENU_NODE){.id = id, .enabled = 1, .visible = 1, .state = -1};
   return node;
 }
 
@@ -117,8 +117,7 @@ static void node_json(const CTUI_WM_MENU_NODE *node, CTUI_WM_BUF *out) {
     if (!c->visible) {
       continue;
     }
-    ctui_wm_buf_printf(out, "%s{\"id\":%d,\"label\":", first ? "" : ",",
-                       c->id);
+    ctui_wm_buf_printf(out, "%s{\"id\":%d,\"label\":", first ? "" : ",", c->id);
     first = 0;
     ctui_wm_json_quote(out, c->label ? c->label : "");
     static const char *const toggles[] = {"", "check", "radio"};
@@ -145,8 +144,7 @@ void ctui_wm_menu_json(const CTUI_WM_MENU *m, CTUI_WM_BUF *out) {
   ctui_wm_json_quote(out, m->key ? m->key : "");
   ctui_wm_buf_add(out, ",\"title\":", 9);
   ctui_wm_json_quote(out, m->title ? m->title : "");
-  ctui_wm_buf_printf(out,
-                     ",\"up\":%s,\"anchor_y\":%d,\"cell_h\":%d,\"items\":",
+  ctui_wm_buf_printf(out, ",\"up\":%s,\"anchor_y\":%d,\"cell_h\":%d,\"items\":",
                      m->up ? "true" : "false", m->anchor_y, m->cell_h);
   node_json(&m->root, out);
   ctui_wm_buf_add(out, "}}", 2);
@@ -280,8 +278,7 @@ static int layout_reply(sd_bus_message *msg, void *userdata,
              ctui_wm_menu_read_layout(msg, &m->root) < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:MENU] - %s sent a malformed menu\n", m->key);
   } else {
-    ctui_logf(E_INF,
-              "[CTUI_WM:MENU] - %s: %d item(s), revision %u @ tick %d\n",
+    ctui_logf(E_INF, "[CTUI_WM:MENU] - %s: %d item(s), revision %u @ tick %d\n",
               m->key, m->root.count, revision, ctui_tick_advance());
     m->loaded = 1;
     changed(m);
@@ -318,8 +315,8 @@ static void fetch(CTUI_WM_MENU *m) {
   }
   sd_bus_message_unref(call);
   if (r < 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:MENU] - can't ask %s for its menu: %s\n",
-              m->key, strerror(-r));
+    ctui_logf(E_WRN, "[CTUI_WM:MENU] - can't ask %s for its menu: %s\n", m->key,
+              strerror(-r));
   }
 }
 
@@ -342,13 +339,12 @@ static void send_event(CTUI_WM_MENU *m, int id, const char *what) {
     return;
   }
   sd_bus_call_method_async(m->bus, NULL, m->service, m->path,
-                           CTUI_WM_DBUSMENU_IFACE, "Event", NULL, NULL,
-                           "isvu", id, what, "i", 0, timestamp());
+                           CTUI_WM_DBUSMENU_IFACE, "Event", NULL, NULL, "isvu",
+                           id, what, "i", 0, timestamp());
 }
 
 /* AboutToShow(id) -> needUpdate: the app may fill the submenu lazily */
-static int about_reply(sd_bus_message *msg, void *userdata,
-                       sd_bus_error *err) {
+static int about_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   (void)err;
   CTUI_WM_MENU *m = userdata;
   int need = 0;
@@ -450,8 +446,8 @@ int ctui_wm_menu_click(CTUI_WM_MENU *m, int id) {
   if (!node || !node->enabled || node->separator) {
     return -1;
   }
-  ctui_logf(E_INF, "[CTUI_WM:MENU] - %s: clicked %d \"%s\" @ tick %d\n",
-            m->key, id, node->label ? node->label : "", ctui_tick_advance());
+  ctui_logf(E_INF, "[CTUI_WM:MENU] - %s: clicked %d \"%s\" @ tick %d\n", m->key,
+            id, node->label ? node->label : "", ctui_tick_advance());
   send_event(m, id, "clicked");
   if (!m->bus && m->clicked) {
     m->clicked(m, id, m->userdata);

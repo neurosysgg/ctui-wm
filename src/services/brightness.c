@@ -178,7 +178,7 @@ int ctui_wm_brightness_parse_detect(CTUI_WM_BRIGHTNESS *br, const char *out) {
   /* blocks of "Display N" (or "Invalid display") and indented fields */
   int valid = 0, i2c = -1, n = 0;
   char connector[64] = "", label[256] = "";
-  for (const char *line = out;; ) {
+  for (const char *line = out;;) {
     size_t len = strcspn(line, "\n");
     const char *p = line;
     while (*p == ' ' || *p == '\t') {
@@ -321,10 +321,10 @@ static void job_next(CTUI_WM_BRIGHTNESS *br) {
   char bus[16], value[16];
   snprintf(bus, sizeof bus, "%d", d->i2c);
   snprintf(value, sizeof value, "%d", d->want);
-  char *get[] = {(char *)ddcutil(), "--bus", bus, "getvcp", "10", "--terse",
-                 NULL};
+  char *get[] = {(char *)ddcutil(), "--bus", bus, "getvcp", "10",
+                 "--terse",         NULL};
   char *set[] = {(char *)ddcutil(), "--bus", bus, "setvcp", "10", value,
-                 "--noverify", NULL};
+                 "--noverify",      NULL};
   int job = d->want >= 0 ? JOB_SET : JOB_GET;
   d->want = -1;
   set_str(&br->job_display, d->name);
@@ -368,8 +368,10 @@ static void job_done(CTUI_WM_BRIGHTNESS *br) {
                 d->label, d->value, d->max);
       changed(br);
     } else {
-      ctui_logf(E_WRN, "[CTUI_WM:BRIGHTNESS] - %s tells no brightness: "
-                       "left out\n", d->name);
+      ctui_logf(E_WRN,
+                "[CTUI_WM:BRIGHTNESS] - %s tells no brightness: "
+                "left out\n",
+                d->name);
       remove_display(br, d);
     }
   }
@@ -393,8 +395,10 @@ static void local_start(CTUI_WM_BRIGHTNESS *br, long now_ms) {
   if (job_run(br, JOB_DETECT, detect) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:BRIGHTNESS] - can't run %s\n", ddcutil());
   }
-  ctui_logf(E_INF, "[CTUI_WM:BRIGHTNESS] - driving the displays without "
-                   "powerdevil @ tick %d\n", ctui_tick_advance());
+  ctui_logf(E_INF,
+            "[CTUI_WM:BRIGHTNESS] - driving the displays without "
+            "powerdevil @ tick %d\n",
+            ctui_tick_advance());
 }
 
 static void local_stop(CTUI_WM_BRIGHTNESS *br) {

@@ -15,18 +15,16 @@
  *    like Plasma's task manager.
  * Both label windows by "label": "caption", "class" or "icon" (the icon
  * alone, the class where there's none), each cut to max_width columns
- * (0 = the whole row), and put the app's icon (widgets/icon.h: kitty only, "icons": false
- * turns it off) in front of the text.
- * The row also shows the launcher's pinned apps ("launcher": {"pinned"},
- * config.h; "pinned": false hides them), first and in their order: a
- * running one as its windows, one that isn't as a dimmed entry that
- * starts it on a click.
- * The active window is highlighted, minimized ones are dimmed. "screen":
- * "all" (default), "this" (the zone's own output) or an output name;
- * "desktop": "current" (default) or "all". Mouse: left = activate
- * (minimize if it's the active one), middle = close, right = the app
- * menu (the supervisor's: New window, the app's desktop actions,
- * Minimize, Close). */
+ * (0 = the whole row), and put the app's icon (widgets/icon.h: kitty only,
+ * "icons": false turns it off) in front of the text. The row also shows the
+ * launcher's pinned apps ("launcher": {"pinned"}, config.h; "pinned": false
+ * hides them), first and in their order: a running one as its windows, one that
+ * isn't as a dimmed entry that starts it on a click. The active window is
+ * highlighted, minimized ones are dimmed. "screen": "all" (default), "this"
+ * (the zone's own output) or an output name; "desktop": "current" (default) or
+ * "all". Mouse: left = activate (minimize if it's the active one), middle =
+ * close, right = the app menu (the supervisor's: New window, the app's desktop
+ * actions, Minimize, Close). */
 
 typedef struct {
   char *id; /* the window's; for a launcher entry the app id */
@@ -46,23 +44,23 @@ typedef struct {
 
 typedef struct {
   int row_mode;
-  int use_class;  /* label by class instead of caption */
-  int icon_only;  /* the icon without a label */
-  int icons;      /* show icons (default 1) */
-  int pinned;     /* row mode: the pinned apps (default 1) */
-  int max_width;  /* per label; 0 = no limit (list mode's default) */
+  int use_class;      /* label by class instead of caption */
+  int icon_only;      /* the icon without a label */
+  int icons;          /* show icons (default 1) */
+  int pinned;         /* row mode: the pinned apps (default 1) */
+  int max_width;      /* per label; 0 = no limit (list mode's default) */
   const char *screen; /* only windows on this output; NULL = all */
   int all_desktops;
-  const char *title;  /* NULL or "" = no title row */
+  const char *title; /* NULL or "" = no title row */
   unsigned char fg, bg, active_fg, active_bg, dim_fg, title_fg;
 
   CTUI_WM_WINLIST_ITEM *items; /* the snapshot, filtered */
   int count;
   char *active;
-  int first; /* index of the topmost item shown */
+  int first;  /* index of the topmost item shown */
   int follow; /* list mode: scroll so the active window stays in view */
-  int top;   /* widget row items[first] was drawn at (last render) */
-  int rows;  /* item rows that fit (last render) */
+  int top;    /* widget row items[first] was drawn at (last render) */
+  int rows;   /* item rows that fit (last render) */
   CTUI_WM_WINLIST_HIT hits[CTUI_WM_WINLIST_MAX_HITS]; /* row mode */
   int hit_count;
   /* "<screen>/<zone>" we run in, where the widget sits and our cell grid

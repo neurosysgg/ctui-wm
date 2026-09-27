@@ -109,8 +109,7 @@ static void win_presentation_hint(void *d, struct river_window_v1 *o,
                                   uint32_t hint) {
   (void)d, (void)o, (void)hint;
 }
-static void win_identifier(void *d, struct river_window_v1 *o,
-                           const char *s) {
+static void win_identifier(void *d, struct river_window_v1 *o, const char *s) {
   (void)o;
   WIN *w = d;
   ctui_wm_rwm_set_str(&w->ident, s);
@@ -303,10 +302,9 @@ void ctui_wm_rwm_win_float(RWM *r, WIN *w) {
 void ctui_wm_rwm_win_tile(WIN *w, const char *zone) {
   w->mode = MODE_TILE;
   snprintf(w->zone, sizeof w->zone, "%s", zone ? zone : "");
-  river_window_v1_set_tiled(w->obj, RIVER_WINDOW_V1_EDGES_TOP |
-                                        RIVER_WINDOW_V1_EDGES_BOTTOM |
-                                        RIVER_WINDOW_V1_EDGES_LEFT |
-                                        RIVER_WINDOW_V1_EDGES_RIGHT);
+  river_window_v1_set_tiled(
+      w->obj, RIVER_WINDOW_V1_EDGES_TOP | RIVER_WINDOW_V1_EDGES_BOTTOM |
+                  RIVER_WINDOW_V1_EDGES_LEFT | RIVER_WINDOW_V1_EDGES_RIGHT);
   river_window_v1_inform_maximized(w->obj);
 }
 
@@ -381,7 +379,8 @@ void ctui_wm_rwm_win_to_output(RWM *r, WIN *w, OUT *out) {
   if (w->mode == MODE_FLOAT) {
     w->box.x = to.x + (w->box.x - from.x);
     w->box.y = to.y + (w->box.y - from.y);
-    if (w->box.x + w->box.w > to.x + to.w || w->box.y + w->box.h > to.y + to.h) {
+    if (w->box.x + w->box.w > to.x + to.w ||
+        w->box.y + w->box.h > to.y + to.h) {
       w->center = 1;
     }
   } else if (w->mode == MODE_FULLSCREEN) {
@@ -419,10 +418,10 @@ void ctui_wm_rwm_win_first_manage(RWM *r, WIN *w, SEAT *seat) {
   if (w->parent && w->parent->out) {
     w->out = w->parent->out;
   }
-  river_window_v1_set_capabilities(
-      w->obj, RIVER_WINDOW_V1_CAPABILITIES_MAXIMIZE |
-                  RIVER_WINDOW_V1_CAPABILITIES_FULLSCREEN |
-                  RIVER_WINDOW_V1_CAPABILITIES_MINIMIZE);
+  river_window_v1_set_capabilities(w->obj,
+                                   RIVER_WINDOW_V1_CAPABILITIES_MAXIMIZE |
+                                       RIVER_WINDOW_V1_CAPABILITIES_FULLSCREEN |
+                                       RIVER_WINDOW_V1_CAPABILITIES_MINIMIZE);
   CTUI_WM_RWM_RULE rule;
   ctui_wm_rwm_rule_match(&r->rules, w->app_id, &rule);
   ctui_wm_rwm_win_decorate(r, w, 1);

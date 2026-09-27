@@ -11,8 +11,8 @@
 #define CTUI_WM_VMS_NICS 4
 
 typedef struct {
-  char device[8]; /* disk, cdrom, floppy, lun */
-  char target[16]; /* vda, sdb */
+  char device[8];   /* disk, cdrom, floppy, lun */
+  char target[16];  /* vda, sdb */
   char source[256]; /* a file, a block device, a pool/volume; "" = empty */
 } CTUI_WM_VMS_DISK;
 
@@ -25,7 +25,7 @@ typedef struct {
 
 typedef struct {
   char title[128];
-  char os[96];      /* libosinfo's id without its scheme: microsoft.com/win/10 */
+  char os[96]; /* libosinfo's id without its scheme: microsoft.com/win/10 */
   char machine[32]; /* pc-q35-11.0 */
   char firmware[8]; /* efi, bios; "" = unsaid */
   CTUI_WM_VMS_DISK disks[CTUI_WM_VMS_DISKS];
@@ -49,11 +49,11 @@ typedef struct {
   char name[128];
   char parent[128]; /* "" = a root */
   char description[256];
-  long long created;  /* unix seconds; 0 = unsaid */
-  char state[16];     /* the domain's then: running, shutoff, paused, ... */
-  char memory[12];    /* its memory: internal, external, no; "" = unsaid */
+  long long created;   /* unix seconds; 0 = unsaid */
+  char state[16];      /* the domain's then: running, shutoff, paused, ... */
+  char memory[12];     /* its memory: internal, external, no; "" = unsaid */
   int disks, external; /* disks in it, of them kept in overlay files */
-  int current;        /* the one the domain runs on from */
+  int current;         /* the one the domain runs on from */
   int depth, children; /* in the tree */
 } CTUI_WM_VMS_SNAP;
 
@@ -63,8 +63,8 @@ int ctui_wm_vms_snap_parse(const char *xml, size_t len, CTUI_WM_VMS_SNAP *s);
 
 /* the XML that takes a snapshot named name, with a description (NULL or
  * "" = none), escaped. 0, or -1 if it didn't fit in cap */
-int ctui_wm_vms_snap_xml(const char *name, const char *description,
-                         char *out, size_t cap);
+int ctui_wm_vms_snap_xml(const char *name, const char *description, char *out,
+                         size_t cap);
 
 /* puts n snapshots in tree order: roots oldest first, each followed by its
  * children (oldest first), depth and children counted. A parent that isn't
@@ -82,8 +82,7 @@ typedef struct {
 } CTUI_WM_VMS_NETINFO;
 
 /* 0, or -1 if it doesn't parse (n zeroed) */
-int ctui_wm_vms_net_parse(const char *xml, size_t len,
-                          CTUI_WM_VMS_NETINFO *n);
+int ctui_wm_vms_net_parse(const char *xml, size_t len, CTUI_WM_VMS_NETINFO *n);
 
 /* a storage pool's kind and place, from its XML (virStoragePoolGetXMLDesc);
  * its sizes and state are virt.c's (virStoragePoolGetInfo) */

@@ -22,11 +22,11 @@ int main(void) {
                                           CTUI_WM_PLASMA_LAUNCHER_ACTION,
                                           1000) == CTUI_WM_PLASMA_LAUNCHER,
                    "the launcher's shortcut toggles the launcher");
-  CTUI_TEST_ASSERT(ctui_wm_plasma_pressed(&p, "plasmashell",
-                                          CTUI_WM_PLASMA_LAUNCHER_ACTION,
-                                          1000 + CTUI_WM_PLASMA_REPEAT_MS -
-                                              1) == CTUI_WM_PLASMA_NONE,
-                   "the same Meta arriving a second way is dropped");
+  CTUI_TEST_ASSERT(
+      ctui_wm_plasma_pressed(&p, "plasmashell", CTUI_WM_PLASMA_LAUNCHER_ACTION,
+                             1000 + CTUI_WM_PLASMA_REPEAT_MS - 1) ==
+          CTUI_WM_PLASMA_NONE,
+      "the same Meta arriving a second way is dropped");
   CTUI_TEST_ASSERT(ctui_wm_plasma_pressed(&p, "plasmashell",
                                           CTUI_WM_PLASMA_CLIPBOARD_ACTION,
                                           1100) == CTUI_WM_PLASMA_CLIPBOARD,
@@ -36,10 +36,11 @@ int main(void) {
                                           1000 + CTUI_WM_PLASMA_REPEAT_MS) ==
                        CTUI_WM_PLASMA_LAUNCHER,
                    "a real second Meta toggles it again");
-  CTUI_TEST_ASSERT(ctui_wm_plasma_pressed(&p, "kwin", "Window Close",
-                                          5000) == CTUI_WM_PLASMA_NONE,
+  CTUI_TEST_ASSERT(ctui_wm_plasma_pressed(&p, "kwin", "Window Close", 5000) ==
+                       CTUI_WM_PLASMA_NONE,
                    "another component's shortcut isn't ours");
-  CTUI_TEST_ASSERT(ctui_wm_plasma_pressed(&p, "plasmashell", "manage activities",
+  CTUI_TEST_ASSERT(ctui_wm_plasma_pressed(&p, "plasmashell",
+                                          "manage activities",
                                           5000) == CTUI_WM_PLASMA_NONE,
                    "nor is another plasmashell action");
 

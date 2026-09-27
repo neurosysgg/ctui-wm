@@ -15,9 +15,8 @@ static void add(CTUI_WM_XKB_ITEM **items, int *n, int *cap, char *name,
     *cap = *cap ? *cap * 2 : 64;
     *items = realloc(*items, (size_t)*cap * sizeof **items);
   }
-  (*items)[(*n)++] =
-      (CTUI_WM_XKB_ITEM){.name = name, .desc = desc,
-                         .of = of ? strdup(of) : NULL};
+  (*items)[(*n)++] = (CTUI_WM_XKB_ITEM){
+      .name = name, .desc = desc, .of = of ? strdup(of) : NULL};
 }
 
 int ctui_wm_xkb_load(CTUI_WM_XKB *x, const char *path) {
@@ -146,8 +145,7 @@ int ctui_wm_xkb_describe_layout(const CTUI_WM_XKB *x, const char *layouts,
 }
 
 int ctui_wm_xkb_describe_variant(const CTUI_WM_XKB *x, const char *layouts,
-                                 const char *variants, char *desc,
-                                 size_t cap) {
+                                 const char *variants, char *desc, size_t cap) {
   desc[0] = '\0';
   char one[128], layout[128];
   for (int i = 0; variants && *variants && nth(variants, i, one, sizeof one);

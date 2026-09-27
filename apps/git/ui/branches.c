@@ -124,9 +124,13 @@ void ctui_wm_git_branches_refresh(void) {
     return;
   }
   g_br_err[0] = '\0';
-  const char *refs[] = {"for-each-ref", CTUI_WM_GIT_REFS_FORMAT,
-                        "--sort=-creatordate", "refs/heads", "refs/remotes",
-                        "refs/tags", NULL};
+  const char *refs[] = {"for-each-ref",
+                        CTUI_WM_GIT_REFS_FORMAT,
+                        "--sort=-creatordate",
+                        "refs/heads",
+                        "refs/remotes",
+                        "refs/tags",
+                        NULL};
   const char *stash[] = {"stash", "list", CTUI_WM_GIT_STASH_FORMAT, NULL};
   g_br_job.on_done = g_bs_job.on_done = br_done;
   if (ctui_wm_git_start(&g_br_job, g_repo, refs) != 0) {
@@ -293,7 +297,8 @@ void ctui_wm_git_force_ask(const char *branch) {
   g_confirm_args[n++] = g_confirm_arg;
   g_confirm_args[n] = NULL;
   char q[700];
-  snprintf(q, sizeof q, "%.500s isn't merged into HEAD or its upstream: "
+  snprintf(q, sizeof q,
+           "%.500s isn't merged into HEAD or its upstream: "
            "its commits may then only be in the reflog. Delete it anyway?",
            branch);
   ctui_wm_git_confirm_ask("Delete", "Delete", "deleted", 1, q);

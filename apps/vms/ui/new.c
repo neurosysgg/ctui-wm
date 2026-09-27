@@ -14,15 +14,13 @@
 #include <time.h>
 
 static char g_new_name[128], g_new_iso[PATH_MAX], g_new_os[64];
-static CTUI_ENTRY g_new_name_e = {.buf = g_new_name,
-                                  .cap = sizeof g_new_name,
-                                  .placeholder = "a name"};
+static CTUI_ENTRY g_new_name_e = {
+    .buf = g_new_name, .cap = sizeof g_new_name, .placeholder = "a name"};
 static CTUI_ENTRY g_new_iso_e = {.buf = g_new_iso,
                                  .cap = sizeof g_new_iso,
                                  .placeholder = "an ISO file, or a URL"};
-static CTUI_ENTRY g_new_os_e = {.buf = g_new_os,
-                                .cap = sizeof g_new_os,
-                                .placeholder = "detect"};
+static CTUI_ENTRY g_new_os_e = {
+    .buf = g_new_os, .cap = sizeof g_new_os, .placeholder = "detect"};
 static const char *g_iso_labels[ISOS + 1]; /* their names, then "-" */
 static const char *g_pool_opts[32];
 static int g_pool_opt_count;
@@ -117,8 +115,7 @@ static void name_from_iso(const char *path, char *out, size_t cap) {
 /* the form into n; iso gets the installer with ~ expanded */
 static void new_fill(CTUI_WM_VMS_NEW *n, char *iso, size_t cap) {
   const char *home = getenv("HOME");
-  if (g_new_iso[0] == '~' && (g_new_iso[1] == '/' || !g_new_iso[1]) &&
-      home) {
+  if (g_new_iso[0] == '~' && (g_new_iso[1] == '/' || !g_new_iso[1]) && home) {
     snprintf(iso, cap, "%s%s", home, g_new_iso + 1);
   } else {
     snprintf(iso, cap, "%s", g_new_iso);
@@ -212,10 +209,10 @@ void ctui_wm_vms_new_open(void) {
 
   CTUI_FORM_ROW *r = g_new_rows;
   memset(g_new_rows, 0, sizeof g_new_rows);
-  r[NEW_NAME] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = "Name",
-                                .entry = &g_new_name_e};
-  r[NEW_ISO] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = "Installer",
-                               .entry = &g_new_iso_e};
+  r[NEW_NAME] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_ENTRY, .label = "Name", .entry = &g_new_name_e};
+  r[NEW_ISO] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_ENTRY, .label = "Installer", .entry = &g_new_iso_e};
   r[NEW_FOUND] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
                                  .label = "  found",
                                  .options = g_iso_labels,
@@ -225,8 +222,8 @@ void ctui_wm_vms_new_open(void) {
                                  .hint = g_iso_count ? NULL
                                                      : "no ISO in ~/Downloads, "
                                                        "~ or a pool"};
-  r[NEW_OS] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = "OS",
-                              .entry = &g_new_os_e};
+  r[NEW_OS] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_ENTRY, .label = "OS", .entry = &g_new_os_e};
   r[NEW_GAP1] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
   r[NEW_MEM] = (CTUI_FORM_ROW){.kind = CTUI_FORM_SLIDER,
                                .label = "Memory",
@@ -246,27 +243,25 @@ void ctui_wm_vms_new_open(void) {
                                 .step = 8,
                                 .value = disk_max >= 32 ? 32 : disk_max,
                                 .hint = "GiB (0: none)"};
-  r[NEW_POOL] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
-                                .label = "  in pool",
-                                .options = g_pool_opts,
-                                .option_count = g_pool_opt_count,
-                                .hint = g_pool_opt_count ? NULL
-                                                         : "none active"};
+  r[NEW_POOL] =
+      (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                      .label = "  in pool",
+                      .options = g_pool_opts,
+                      .option_count = g_pool_opt_count,
+                      .hint = g_pool_opt_count ? NULL : "none active"};
   r[NEW_FIRMWARE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
                                     .label = "Firmware",
                                     .options = g_firmwares,
                                     .option_count = 2};
-  r[NEW_NET] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
-                               .label = "Network",
-                               .options = g_net_opts,
-                               .option_count = g_net_opt_count,
-                               .value = g_net_opt_user > 0 ? 0
-                                                           : g_net_opt_user};
+  r[NEW_NET] =
+      (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                      .label = "Network",
+                      .options = g_net_opts,
+                      .option_count = g_net_opt_count,
+                      .value = g_net_opt_user > 0 ? 0 : g_net_opt_user};
   r[NEW_GAP2] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
-  r[NEW_CREATE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON,
-                                  .label = "Create"};
-  r[NEW_CANCEL] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON,
-                                  .label = "Cancel"};
+  r[NEW_CREATE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Create"};
+  r[NEW_CANCEL] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Cancel"};
   g_form.scroll = 0;
   ctui_form_focus(&g_form, 0);
   g_view = VIEW_NEW;

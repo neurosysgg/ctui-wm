@@ -105,7 +105,8 @@ static void test_numbers(void) {
 static void test_notes(void) {
   char err[256] = "";
   CTUI_WM_JSON *v = ctui_wm_json_parse("\"a\\u0000b\"", err, sizeof err);
-  CTUI_TEST_ASSERT(v && strcmp(v->string, "a\xef\xbf\xbd" "b") == 0,
+  CTUI_TEST_ASSERT(v && strcmp(v->string, "a\xef\xbf\xbd"
+                                          "b") == 0,
                    "\\u0000 becomes U+FFFD, not a string cut short");
   ctui_wm_json_free(v);
 

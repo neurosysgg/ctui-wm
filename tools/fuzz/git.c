@@ -17,8 +17,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     size_t at = 0, used;
     CTUI_WM_GIT_COMMIT c = {0};
     while (at < len && (used = ctui_wm_git_log_parse(buf + at, len - at, &c))) {
-      FUZZ_CHECK(used <= len - at, "log_parse used %zu of %zu", used,
-                 len - at);
+      FUZZ_CHECK(used <= len - at, "log_parse used %zu of %zu", used, len - at);
       at += used;
       ctui_wm_git_commit_free(&c);
       c = (CTUI_WM_GIT_COMMIT){0};

@@ -168,8 +168,8 @@ static void header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   size_t rl = strlen(right);
   if (g_dir.filter[0]) {
     snprintf(right + rl, sizeof right - rl, "%d match%s of %d",
-             g_dir.shown_count,
-             g_dir.shown_count == 1 ? "" : "es", g_dir.all_count);
+             g_dir.shown_count, g_dir.shown_count == 1 ? "" : "es",
+             g_dir.all_count);
   } else if (!g_dir.hidden && hidden) {
     snprintf(right + rl, sizeof right - rl, "%d item%s \xc2\xb7 %d hidden",
              g_dir.shown_count, g_dir.shown_count == 1 ? "" : "s", hidden);
@@ -265,11 +265,11 @@ static void pv_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     for (int c = 1; c < self->w; c++) {
       ctui_widget_putc(self, comp, 0, c, ' ', st->sel_fg, st->sel_bg);
     }
-    ctui_widget_puts_cut(self, comp, 0, 1, g_pv_name, self->w - 1,
-                         st->sel_fg, st->sel_bg);
+    ctui_widget_puts_cut(self, comp, 0, 1, g_pv_name, self->w - 1, st->sel_fg,
+                         st->sel_bg);
   } else {
-    ctui_widget_puts_cut(self, comp, 0, 1, g_pv_name, self->w - 1,
-                         st->title_fg, st->bg);
+    ctui_widget_puts_cut(self, comp, 0, 1, g_pv_name, self->w - 1, st->title_fg,
+                         st->bg);
   }
   const char *s = g_pv.info;
   for (int r = 1; r < PV_INFO - 1 && *s; r++) {
@@ -288,8 +288,8 @@ static void text_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (g_img[0]) {
-    int h = self->h < CTUI_GFX_KITTY_MAX_ROWS ? self->h
-                                              : CTUI_GFX_KITTY_MAX_ROWS;
+    int h =
+        self->h < CTUI_GFX_KITTY_MAX_ROWS ? self->h : CTUI_GFX_KITTY_MAX_ROWS;
     /* kitty fits the picture into the cells, keeping its shape */
     if (strcmp(g_placed, g_img) || g_placed_w != self->w || g_placed_h != h) {
       ctui_gfx_kitty_place_file(PV_IMAGE_ID, g_img, self->w, h);
@@ -297,8 +297,8 @@ static void text_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       g_placed_w = self->w;
       g_placed_h = h;
     }
-    ctui_widget_put_kitty_placeholder(self, comp, 0, 0, PV_IMAGE_ID, self->w,
-                                      h, st->bg);
+    ctui_widget_put_kitty_placeholder(self, comp, 0, 0, PV_IMAGE_ID, self->w, h,
+                                      st->bg);
     return;
   }
   if (g_thumb_pid > 0 && !strcmp(g_thumb_for, g_pv_path)) {
@@ -418,25 +418,23 @@ static const char *cell(void *ctx, int row, int col, char *scratch,
 static unsigned char row_fg(void *ctx, int row) {
   (void)ctx;
   const CTUI_WM_FILE *f = ctui_wm_files_at(&g_dir, row);
-  return f->broken   ? CTUI_COLOR_RED
-         : f->is_dir ? CTUI_COLOR_BLUE
+  return f->broken    ? CTUI_COLOR_RED
+         : f->is_dir  ? CTUI_COLOR_BLUE
          : f->is_link ? CTUI_COLOR_CYAN
-         : f->exec   ? CTUI_COLOR_GREEN
-                     : 0;
+         : f->exec    ? CTUI_COLOR_GREEN
+                      : 0;
 }
 
 void ctui_wm_files_ui_widgets_make(void) {
   g_table.cell = cell;
   g_table.row_fg = row_fg;
-  g_header_w = ctui_widget_make(0, 0, 0, 0, NULL, header_render,
-                                header_layout);
+  g_header_w = ctui_widget_make(0, 0, 0, 0, NULL, header_render, header_layout);
   g_side_w_ = ctui_widget_make(0, 0, 0, 0, &g_side, side_render, side_layout);
-  g_table_w_ = ctui_widget_make(0, 0, 0, 0, &g_table, table_render,
-                                table_layout);
+  g_table_w_ =
+      ctui_widget_make(0, 0, 0, 0, &g_table, table_render, table_layout);
   g_pv_w_ = ctui_widget_make(0, 0, 0, 0, NULL, pv_render, pv_layout);
   g_text_w = ctui_widget_make(0, 0, 0, 0, &g_text, text_render, text_layout);
-  g_status_w = ctui_widget_make(0, 0, 0, 0, NULL, status_render,
-                                status_layout);
+  g_status_w = ctui_widget_make(0, 0, 0, 0, NULL, status_render, status_layout);
   g_rules_w = ctui_widget_make(0, 0, 0, 0, NULL, rules_render, full_layout);
   g_dlg_w = ctui_widget_make(0, 0, 0, 0, &g_dlg, dlg_render, full_layout);
   g_frame = ctui_border_make(g_sh.style.bg);
@@ -444,8 +442,8 @@ void ctui_wm_files_ui_widgets_make(void) {
   g_frame.stroke_g = g_frame.accent_g = g_sh.frame_rgb[1];
   g_frame.stroke_b = g_frame.accent_b = g_sh.frame_rgb[2];
   g_frame.rounded = g_sh.frame_rounded;
-  g_frame_w = ctui_widget_make(0, 0, 0, 0, &g_frame, frame_render,
-                               frame_layout);
+  g_frame_w =
+      ctui_widget_make(0, 0, 0, 0, &g_frame, frame_render, frame_layout);
   if (g_sh.frame) {
     /* only then: ctui refuses a top-level widget whose gfx mode wasn't
      * negotiated, and a window's ANSI16 isn't kitty's */

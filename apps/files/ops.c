@@ -114,8 +114,8 @@ void ctui_wm_files_free_name(const char *dir, const char *name, int is_dir,
 void ctui_wm_files_uri(const char *path, char *out, size_t cap) {
   static const char hex[] = "0123456789ABCDEF";
   size_t o = (size_t)snprintf(out, cap, "file://");
-  for (const unsigned char *s = (const unsigned char *)path;
-       *s && o + 4 < cap; s++) {
+  for (const unsigned char *s = (const unsigned char *)path; *s && o + 4 < cap;
+       s++) {
     if ((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') ||
         (*s >= '0' && *s <= '9') || strchr("/-._~!$&'()*+,;=:@", *s)) {
       out[o++] = (char)*s;
@@ -129,8 +129,8 @@ void ctui_wm_files_uri(const char *path, char *out, size_t cap) {
 }
 
 /* each path through fmt ("%s\n", ...) after head, as one string */
-static char *clip_join(const CTUI_WM_FILES_CLIP *c, const char *head,
-                       int uri, const char *sep, int last_sep) {
+static char *clip_join(const CTUI_WM_FILES_CLIP *c, const char *head, int uri,
+                       const char *sep, int last_sep) {
   size_t cap = strlen(head) + 1, len = 0;
   for (int i = 0; i < c->count; i++) {
     cap += strlen(c->paths[i]) * 3 + 16;
@@ -152,8 +152,8 @@ static char *clip_join(const CTUI_WM_FILES_CLIP *c, const char *head,
 }
 
 char *ctui_wm_files_clip_gnome(const CTUI_WM_FILES_CLIP *c) {
-  return clip_join(c, c->op == CTUI_WM_FILES_CUT ? "cut\n" : "copy\n", 1,
-                   "\n", 0);
+  return clip_join(c, c->op == CTUI_WM_FILES_CUT ? "cut\n" : "copy\n", 1, "\n",
+                   0);
 }
 
 char *ctui_wm_files_clip_uris(const CTUI_WM_FILES_CLIP *c) {
@@ -203,8 +203,8 @@ int ctui_wm_files_clip_parse(CTUI_WM_FILES_CLIP *c, const char *text,
     size_t o = 0;
     for (; p < line + n; p++) {
       int hi, lo;
-      if (*p == '%' && p + 2 < line + n &&
-          (hi = unhex(p[1])) >= 0 && (lo = unhex(p[2])) >= 0) {
+      if (*p == '%' && p + 2 < line + n && (hi = unhex(p[1])) >= 0 &&
+          (lo = unhex(p[2])) >= 0) {
         path[o++] = (char)(hi << 4 | lo);
         p += 2;
       } else {
@@ -261,8 +261,8 @@ static int trash_ready(const char *trash) {
   return rc;
 }
 
-int ctui_wm_files_trash_dir(const char *path, const char *home_trash,
-                            char *out, size_t cap, char *top, size_t topcap) {
+int ctui_wm_files_trash_dir(const char *path, const char *home_trash, char *out,
+                            size_t cap, char *top, size_t topcap) {
   struct stat st, hs;
   if (lstat(path, &st) != 0) {
     return -errno;
@@ -328,8 +328,7 @@ int ctui_wm_files_trash_dir(const char *path, const char *home_trash,
   return rc ? rc : 1;
 }
 
-int ctui_wm_files_trash(const char *path, const char *home_trash,
-                        time_t now) {
+int ctui_wm_files_trash(const char *path, const char *home_trash, time_t now) {
   char trash[PATH_MAX], top[PATH_MAX] = "";
   int where = ctui_wm_files_trash_dir(path, home_trash, trash, sizeof trash,
                                       top, sizeof top);
@@ -612,9 +611,7 @@ static void progress(const char *name) {
   say("P %lld %d %s\n", g_bytes, g_items, name);
 }
 
-static void fail(int err, const char *path) {
-  say("E %d %s\n", err, path);
-}
+static void fail(int err, const char *path) { say("E %d %s\n", err, path); }
 
 /* the totals of a tree: file bytes and entries */
 static long long g_scan_bytes;
@@ -751,9 +748,9 @@ static int copy_file(const char *src, const struct stat *st, const char *dst,
     err = errno;
   }
   if (!err) {
-    int rc = replace ? rename(tmp, dst)
-                     : renameat2(AT_FDCWD, tmp, AT_FDCWD, dst,
-                                 RENAME_NOREPLACE);
+    int rc = replace
+                 ? rename(tmp, dst)
+                 : renameat2(AT_FDCWD, tmp, AT_FDCWD, dst, RENAME_NOREPLACE);
     if (rc != 0 && !replace && (errno == EINVAL || errno == ENOSYS)) {
       rc = rename(tmp, dst);
     }
@@ -765,8 +762,8 @@ static int copy_file(const char *src, const struct stat *st, const char *dst,
   return -err;
 }
 
-static int put(const char *src, const char *dstdir, const char *name,
-               int move, int top);
+static int put(const char *src, const char *dstdir, const char *name, int move,
+               int top);
 
 /* src's entries into the existing directory dst */
 static int put_children(const char *src, const char *dst, int move) {
@@ -850,11 +847,10 @@ static int make(const char *src, const struct stat *st, const char *dst,
   return 0;
 }
 
-
 /* src as dstdir/name: copied, or moved (renamed, else copied and
  * removed). Conflicts asked. 0, or -1 (reported) */
-static int put(const char *src, const char *dstdir, const char *name,
-               int move, int top) {
+static int put(const char *src, const char *dstdir, const char *name, int move,
+               int top) {
   if (g_cancel) {
     return -1;
   }
@@ -880,8 +876,8 @@ static int put(const char *src, const char *dstdir, const char *name,
         g_items++;
         return 0; /* already there */
       }
-      ctui_wm_files_free_name(dstdir, name, S_ISDIR(st.st_mode), 1,
-                              free_name, sizeof free_name);
+      ctui_wm_files_free_name(dstdir, name, S_ISDIR(st.st_mode), 1, free_name,
+                              sizeof free_name);
       return put(src, dstdir, free_name, 0, top);
     }
     if (S_ISDIR(st.st_mode) && S_ISDIR(ds.st_mode)) {
@@ -903,8 +899,8 @@ static int put(const char *src, const char *dstdir, const char *name,
       replace = 1;
       break;
     case CTUI_WM_FILES_KEEP:
-      ctui_wm_files_free_name(dstdir, name, S_ISDIR(st.st_mode), 0,
-                              free_name, sizeof free_name);
+      ctui_wm_files_free_name(dstdir, name, S_ISDIR(st.st_mode), 0, free_name,
+                              sizeof free_name);
       return put(src, dstdir, free_name, move, top);
     case CTUI_WM_FILES_SKIP:
       g_items++;
@@ -921,9 +917,9 @@ static int put(const char *src, const char *dstdir, const char *name,
     say("A %s\n", name);
   }
   if (move) {
-    if (replace ? rename(src, dst) == 0
-                : renameat2(AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE) ==
-                      0) {
+    if (replace
+            ? rename(src, dst) == 0
+            : renameat2(AT_FDCWD, src, AT_FDCWD, dst, RENAME_NOREPLACE) == 0) {
       g_items++;
       progress(name);
       return 0;
@@ -951,7 +947,8 @@ static int put(const char *src, const char *dstdir, const char *name,
 
 static void job_run(CTUI_WM_FILES_JOB *j) {
   g_job = j;
-  if (j->kind == CTUI_WM_FILES_JOB_COPY || j->kind == CTUI_WM_FILES_JOB_DELETE) {
+  if (j->kind == CTUI_WM_FILES_JOB_COPY ||
+      j->kind == CTUI_WM_FILES_JOB_DELETE) {
     for (int i = 0; i < j->count && !g_cancel; i++) {
       nftw(j->srcs[i], scan_one, 32, FTW_PHYS);
     }
@@ -1120,8 +1117,9 @@ int ctui_wm_files_job_read(CTUI_WM_FILES_JOB *j) {
     }
     j->conflict = 0;
     what = CTUI_WM_FILES_JOB_DONE;
-    ctui_logf(E_INF, "[CTUI_WM:FILES] - job %d done: %d/%d items, %d "
-                     "error%s%s\n",
+    ctui_logf(E_INF,
+              "[CTUI_WM:FILES] - job %d done: %d/%d items, %d "
+              "error%s%s\n",
               j->kind, j->items_done, j->items_total, j->errors,
               j->errors == 1 ? "" : "s", j->cancelled ? ", cancelled" : "");
   }

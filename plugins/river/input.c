@@ -33,9 +33,9 @@ struct IDEV {
   struct river_input_device_v1 *obj;
   char name[128];
   int type, done;
-  int touchpad; /* its libinput device can tap */
-  int rate, delay;   /* what it was last given (river's own at first) */
-  double scroll;     /* the same, 1 at first */
+  int touchpad;    /* its libinput device can tap */
+  int rate, delay; /* what it was last given (river's own at first) */
+  double scroll;   /* the same, 1 at first */
 };
 
 /* a river_libinput_device_v1: what it supports, its defaults, and what
@@ -93,7 +93,8 @@ static void drop(void **list, int *count, void *item) {
   }
 }
 
-static IDEV *idev_find(CTUI_WM_RWM_INPUTS *in, struct river_input_device_v1 *o) {
+static IDEV *idev_find(CTUI_WM_RWM_INPUTS *in,
+                       struct river_input_device_v1 *o) {
   for (int i = 0; o && i < in->idev_count; i++) {
     if (in->idevs[i]->obj == o) {
       return in->idevs[i];
@@ -139,7 +140,8 @@ static int ldev_supports(const LDEV *l, CTUI_WM_RWM_IN i, unsigned v) {
   case CTUI_WM_RWM_IN_SCROLL_METHOD:
     return l->scrolls && (v == 0 || (l->scrolls & v));
   case CTUI_WM_RWM_IN_SCROLL_BUTTON:
-    return (l->scrolls & RIVER_LIBINPUT_DEVICE_V1_SCROLL_METHODS_ON_BUTTON_DOWN) != 0;
+    return (l->scrolls &
+            RIVER_LIBINPUT_DEVICE_V1_SCROLL_METHODS_ON_BUTTON_DOWN) != 0;
   case CTUI_WM_RWM_IN_TAP:
   case CTUI_WM_RWM_IN_TAP_BUTTON_MAP:
   case CTUI_WM_RWM_IN_DRAG:
@@ -259,7 +261,8 @@ static void ldev_apply(LDEV *l) {
     }
     l->cur[i] = v;
     l->has_cur[i] = 1;
-    ctui_logf(E_INF, "[CTUI_WM:INPUT] - %s: %s %g\n", name, ctui_wm_rwm_input_key(i), v);
+    ctui_logf(E_INF, "[CTUI_WM:INPUT] - %s: %s %g\n", name,
+              ctui_wm_rwm_input_key(i), v);
   }
   if (d) {
     d->touchpad = touchpad;
@@ -267,7 +270,9 @@ static void ldev_apply(LDEV *l) {
   }
 }
 
-#define LDEV_OF(d) LDEV *l = d; (void)o
+#define LDEV_OF(d)                                                             \
+  LDEV *l = d;                                                                 \
+  (void)o
 
 static void ld_removed(void *d, struct river_libinput_device_v1 *o) {
   LDEV_OF(d);
@@ -307,16 +312,16 @@ static double array_double(struct wl_array *a) {
 }
 
 /* the uint events: a default and a current value per setting */
-#define LD_PAIR(ev, SET)                                                      \
-  static void ld_##ev##_default(void *d, struct river_libinput_device_v1 *o, \
-                                uint32_t v) {                                \
-    LDEV_OF(d);                                                              \
-    set_def(l, SET, v);                                                      \
-  }                                                                          \
-  static void ld_##ev##_current(void *d, struct river_libinput_device_v1 *o, \
-                                uint32_t v) {                                \
-    LDEV_OF(d);                                                              \
-    set_cur(l, SET, v);                                                      \
+#define LD_PAIR(ev, SET)                                                       \
+  static void ld_##ev##_default(void *d, struct river_libinput_device_v1 *o,   \
+                                uint32_t v) {                                  \
+    LDEV_OF(d);                                                                \
+    set_def(l, SET, v);                                                        \
+  }                                                                            \
+  static void ld_##ev##_current(void *d, struct river_libinput_device_v1 *o,   \
+                                uint32_t v) {                                  \
+    LDEV_OF(d);                                                                \
+    set_cur(l, SET, v);                                                        \
   }
 LD_PAIR(send_events, CTUI_WM_RWM_IN_EVENTS)
 LD_PAIR(tap, CTUI_WM_RWM_IN_TAP)
@@ -334,11 +339,11 @@ LD_PAIR(dwt, CTUI_WM_RWM_IN_DWT)
 LD_PAIR(dwtp, CTUI_WM_RWM_IN_DWTP)
 
 /* what the device can do */
-#define LD_SUPPORT(ev, field, type)                                          \
-  static void ld_##ev##_support(void *d, struct river_libinput_device_v1 *o, \
-                                type v) {                                    \
-    LDEV_OF(d);                                                              \
-    l->field = v;                                                            \
+#define LD_SUPPORT(ev, field, type)                                            \
+  static void ld_##ev##_support(void *d, struct river_libinput_device_v1 *o,   \
+                                type v) {                                      \
+    LDEV_OF(d);                                                                \
+    l->field = v;                                                              \
   }
 LD_SUPPORT(send_events, events, uint32_t)
 LD_SUPPORT(tap, tap_fingers, int32_t)
@@ -564,8 +569,8 @@ static void kbd_input_device(void *d, struct river_xkb_keyboard_v1 *o,
                              struct river_input_device_v1 *dev) {
   (void)d, (void)o, (void)dev;
 }
-static void kbd_layout(void *d, struct river_xkb_keyboard_v1 *o,
-                       uint32_t index, const char *name) {
+static void kbd_layout(void *d, struct river_xkb_keyboard_v1 *o, uint32_t index,
+                       const char *name) {
   (void)d, (void)o, (void)index, (void)name;
 }
 static void kbd_state(void *d, struct river_xkb_keyboard_v1 *o) {
@@ -660,7 +665,8 @@ static void keymap_send(CTUI_WM_RWM_INPUTS *in) {
     return;
   }
   free(text);
-  fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_SEAL);
+  fcntl(fd, F_ADD_SEALS,
+        F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_SEAL);
   in->pending = river_xkb_config_v1_create_keymap(
       in->xkb, fd, RIVER_XKB_CONFIG_V1_KEYMAP_FORMAT_TEXT_V1);
   close(fd);
@@ -680,9 +686,9 @@ CTUI_WM_RWM_INPUTS *ctui_wm_rwm_inputs_new(const CTUI_WM_RWM_INPUT *cfg) {
   return in;
 }
 
-void ctui_wm_rwm_inputs_global(CTUI_WM_RWM_INPUTS *in,
-                               struct wl_registry *reg, uint32_t name,
-                               const char *iface, uint32_t version) {
+void ctui_wm_rwm_inputs_global(CTUI_WM_RWM_INPUTS *in, struct wl_registry *reg,
+                               uint32_t name, const char *iface,
+                               uint32_t version) {
   /* v2 has the done events that say a device told everything */
   if (version < 2) {
     return;
@@ -692,7 +698,8 @@ void ctui_wm_rwm_inputs_global(CTUI_WM_RWM_INPUTS *in,
     river_input_manager_v1_add_listener(in->im, &IM, in);
   } else if (strcmp(iface, river_libinput_config_v1_interface.name) == 0 &&
              !in->li) {
-    in->li = wl_registry_bind(reg, name, &river_libinput_config_v1_interface, 2);
+    in->li =
+        wl_registry_bind(reg, name, &river_libinput_config_v1_interface, 2);
     river_libinput_config_v1_add_listener(in->li, &LI, in);
   } else if (strcmp(iface, river_xkb_config_v1_interface.name) == 0 &&
              !in->xkb) {

@@ -141,9 +141,8 @@ static void add_streams(CTUI_WM_AUDIO **items, int *count,
   }
 }
 
-int ctui_wm_volume_parse(CTUI_WM_VOLUME *v, const char *info,
-                         const char *sinks, const char *sources,
-                         const char *streams) {
+int ctui_wm_volume_parse(CTUI_WM_VOLUME *v, const char *info, const char *sinks,
+                         const char *sources, const char *streams) {
   const char *texts[4] = {info, sinks, sources, streams};
   CTUI_WM_JSON *docs[4] = {0};
   int ok = 1;
@@ -156,9 +155,9 @@ int ctui_wm_volume_parse(CTUI_WM_VOLUME *v, const char *info,
   if (ok) {
     CTUI_WM_AUDIO *items = NULL;
     int count = 0;
-    add_devices(&items, &count, docs[1], CTUI_WM_AUDIO_SINK,
-                ctui_wm_json_str(
-                    ctui_wm_json_get(docs[0], "default_sink_name"), NULL));
+    add_devices(
+        &items, &count, docs[1], CTUI_WM_AUDIO_SINK,
+        ctui_wm_json_str(ctui_wm_json_get(docs[0], "default_sink_name"), NULL));
     add_devices(&items, &count, docs[2], CTUI_WM_AUDIO_SOURCE,
                 ctui_wm_json_str(
                     ctui_wm_json_get(docs[0], "default_source_name"), NULL));
@@ -218,12 +217,12 @@ static void json_list(const CTUI_WM_VOLUME *v, CTUI_WM_AUDIO_KIND kind,
     ctui_wm_buf_add(out, first ? "{" : ",{", first ? 1 : 2);
     first = 0;
     if (kind == CTUI_WM_AUDIO_STREAM) {
-      ctui_wm_buf_printf(out, "\"index\":%u,\"sink\":%u,\"detail\":",
-                         a->index, a->sink);
+      ctui_wm_buf_printf(out, "\"index\":%u,\"sink\":%u,\"detail\":", a->index,
+                         a->sink);
       ctui_wm_json_quote(out, a->detail);
     } else {
-      ctui_wm_buf_printf(out, "\"default\":%s,\"name\":",
-                         a->is_default ? "true" : "false");
+      ctui_wm_buf_printf(
+          out, "\"default\":%s,\"name\":", a->is_default ? "true" : "false");
       ctui_wm_json_quote(out, a->name);
     }
     ctui_wm_buf_add(out, ",\"label\":", 9);
@@ -370,8 +369,8 @@ int ctui_wm_volume_event_matters(const char *line) {
   if (sscanf(line, "Event '%*[^']' on %31[a-z-]", facility) != 1) {
     return 0;
   }
-  static const char *const wanted[] = {"sink", "source", "sink-input",
-                                       "server", "card"};
+  static const char *const wanted[] = {"sink", "source", "sink-input", "server",
+                                       "card"};
   for (size_t i = 0; i < sizeof wanted / sizeof *wanted; i++) {
     if (strcmp(facility, wanted[i]) == 0) {
       return 1;
@@ -623,7 +622,7 @@ long ctui_wm_volume_next_ms(const CTUI_WM_VOLUME *v, long now_ms) {
   long at[] = {v->sub_fd < 0 ? v->sub_restart_ms : 0,
                /* a fetch waits for the changes in flight */
                v->fetch_fd < 0 && !v->queued && v->act_fd < 0 ? v->fetch_at_ms
-                                                               : 0};
+                                                              : 0};
   for (int i = 0; i < 2; i++) {
     if (at[i]) {
       long in = at[i] > now_ms ? at[i] - now_ms : 0;

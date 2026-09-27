@@ -74,8 +74,7 @@ static const char *field(const CTUI_WM_JSON *v, const char *key) {
 }
 
 static int count(const CTUI_WM_JSON *msg) {
-  return ctui_wm_json_get(ctui_wm_json_get(msg, "bluetooth"), "devices")
-      ->count;
+  return ctui_wm_json_get(ctui_wm_json_get(msg, "bluetooth"), "devices")->count;
 }
 
 int main(void) {
@@ -85,11 +84,11 @@ int main(void) {
   CTUI_WM_BLUETOOTH bt;
   ctui_wm_bluetooth_init(&bt);
   CTUI_WM_JSON *msg = snapshot(&bt);
-  CTUI_TEST_ASSERT(ctui_wm_json_get(ctui_wm_json_get(msg, "bluetooth"),
-                                    "adapter")
-                           ->type == CTUI_WM_JSON_NULL &&
-                       count(msg) == 0,
-                   "no adapter: null, no devices");
+  CTUI_TEST_ASSERT(
+      ctui_wm_json_get(ctui_wm_json_get(msg, "bluetooth"), "adapter")->type ==
+              CTUI_WM_JSON_NULL &&
+          count(msg) == 0,
+      "no adapter: null, no devices");
   ctui_wm_json_free(msg);
 
   bt.loaded = 1;
@@ -107,10 +106,10 @@ int main(void) {
          "/org/bluez/hci0", 1, 1, 80, 0);
   device(&bt, "/d/mouse", "mx master", "AA:02", "input-mouse",
          "/org/bluez/hci0", 1, 0, -1, 0);
-  device(&bt, "/d/led1", "ELK-BLEDDM", "BE:68", "", "/org/bluez/hci0", 0, 0,
-         -1, -80);
-  device(&bt, "/d/led2", "GBK_H619A", "60:74", "", "/org/bluez/hci0", 0, 0,
-         -1, -60);
+  device(&bt, "/d/led1", "ELK-BLEDDM", "BE:68", "", "/org/bluez/hci0", 0, 0, -1,
+         -80);
+  device(&bt, "/d/led2", "GBK_H619A", "60:74", "", "/org/bluez/hci0", 0, 0, -1,
+         -60);
   device(&bt, "/d/anon", "11-22-33", "11:22", "", "/org/bluez/hci0", 0, 0, -1,
          -40);
   bt.devices[5].named = 0;
@@ -118,8 +117,8 @@ int main(void) {
          -1, 0);
 
   msg = snapshot(&bt);
-  const CTUI_WM_JSON *ad = ctui_wm_json_get(ctui_wm_json_get(msg, "bluetooth"),
-                                            "adapter");
+  const CTUI_WM_JSON *ad =
+      ctui_wm_json_get(ctui_wm_json_get(msg, "bluetooth"), "adapter");
   CTUI_TEST_ASSERT(strcmp(field(ad, "name"), "neurosys") == 0 &&
                        ctui_wm_json_bool(ctui_wm_json_get(ad, "powered"), 0) &&
                        !ctui_wm_json_bool(ctui_wm_json_get(ad, "blocked"), 1),

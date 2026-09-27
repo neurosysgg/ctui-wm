@@ -53,8 +53,8 @@ static int on_lifecycle(virConnectPtr conn, virDomainPtr dom, int event,
   (void)conn;
   CTUI_WM_VMS *v = opaque;
   v->changed = 1;
-  ctui_logf(E_DBG, "[CTUI_WM:VIRT] %s: event %d/%d\n",
-            virDomainGetName(dom), event, detail);
+  ctui_logf(E_DBG, "[CTUI_WM:VIRT] %s: event %d/%d\n", virDomainGetName(dom),
+            event, detail);
   if (v->notify) {
     v->notify(v->ctx);
   }
@@ -68,8 +68,7 @@ static void on_object(virConnectPtr conn, void *obj, int event, int detail,
   (void)obj;
   CTUI_WM_VMS *v = opaque;
   v->changed = 1;
-  ctui_logf(E_DBG, "[CTUI_WM:VIRT] network/pool event %d/%d\n", event,
-            detail);
+  ctui_logf(E_DBG, "[CTUI_WM:VIRT] network/pool event %d/%d\n", event, detail);
   if (v->notify) {
     v->notify(v->ctx);
   }
@@ -287,8 +286,7 @@ int ctui_wm_vms_refresh_pools(CTUI_WM_VMS *v) {
   for (int i = 0; i < n; i++) {
     if (out) {
       CTUI_WM_VMS_POOL *k = &out[i];
-      snprintf(k->name, sizeof k->name, "%s",
-               virStoragePoolGetName(pools[i]));
+      snprintf(k->name, sizeof k->name, "%s", virStoragePoolGetName(pools[i]));
       virStoragePoolGetUUIDString(pools[i], k->uuid);
       char *xml = virStoragePoolGetXMLDesc(pools[i], 0);
       if (xml) {
@@ -487,8 +485,8 @@ int ctui_wm_vms_volumes(CTUI_WM_VMS *v, int i, CTUI_WM_VMS_VOL **out) {
     const char *t = xml ? strstr(xml, "<target>") : NULL;
     const char *f = t ? strstr(t, "<format type=") : NULL;
     if (f && (f[13] == '\'' || f[13] == '"')) {
-      snprintf(o->format, sizeof o->format, "%.*s",
-               (int)strcspn(f + 14, "'\""), f + 14);
+      snprintf(o->format, sizeof o->format, "%.*s", (int)strcspn(f + 14, "'\""),
+               f + 14);
     }
     free(xml);
     virStorageVolFree(vols[k]);
@@ -551,8 +549,8 @@ int ctui_wm_vms_net_new_xml(const char *name, const char *subnet, int nat,
   unsigned net = ((a << 24) | (b << 16) | (c << 8) | d) & mask;
   unsigned last = net | ~mask;
   char gw[16], m[16], lo[16], hi[16];
-#define IP(x, buf)                                                            \
-  snprintf(buf, sizeof buf, "%u.%u.%u.%u", (x) >> 24, ((x) >> 16) & 255,     \
+#define IP(x, buf)                                                             \
+  snprintf(buf, sizeof buf, "%u.%u.%u.%u", (x) >> 24, ((x) >> 16) & 255,       \
            ((x) >> 8) & 255, (x) & 255)
   IP(net + 1, gw);
   IP(mask, m);
@@ -570,8 +568,7 @@ int ctui_wm_vms_net_new_xml(const char *name, const char *subnet, int nat,
                    "    </dhcp>\n"
                    "  </ip>\n"
                    "</network>\n",
-                   name, nat ? "  <forward mode='nat'/>\n" : "", gw, m, lo,
-                   hi);
+                   name, nat ? "  <forward mode='nat'/>\n" : "", gw, m, lo, hi);
   if (n < 0 || (size_t)n >= cap) {
     snprintf(err, err_cap, "too long");
     return -1;
@@ -640,8 +637,8 @@ int ctui_wm_vms_vol_new_xml(const char *name, unsigned long long bytes,
 }
 
 char *ctui_wm_vms_xml(CTUI_WM_VMS *v, int i) {
-  char *xml = virDomainGetXMLDesc(
-      v->vms[i].dom, VIR_DOMAIN_XML_INACTIVE | VIR_DOMAIN_XML_SECURE);
+  char *xml = virDomainGetXMLDesc(v->vms[i].dom, VIR_DOMAIN_XML_INACTIVE |
+                                                     VIR_DOMAIN_XML_SECURE);
   if (!xml) {
     error_set(v, "can't read its XML");
   }
@@ -738,8 +735,8 @@ int ctui_wm_vms_stats(CTUI_WM_VMS *v, long long now_ms) {
   unsigned what = VIR_DOMAIN_STATS_CPU_TOTAL | VIR_DOMAIN_STATS_BALLOON |
                   VIR_DOMAIN_STATS_VCPU | VIR_DOMAIN_STATS_INTERFACE |
                   VIR_DOMAIN_STATS_BLOCK;
-  int n = virConnectGetAllDomainStats(
-      v->conn, what, &recs, VIR_CONNECT_GET_ALL_DOMAINS_STATS_ACTIVE);
+  int n = virConnectGetAllDomainStats(v->conn, what, &recs,
+                                      VIR_CONNECT_GET_ALL_DOMAINS_STATS_ACTIVE);
   if (n < 0) {
     error_set(v, "can't read the stats");
     return -1;
@@ -879,19 +876,19 @@ static int snap_do(virDomainPtr dom, CTUI_WM_VMS_ACTION a, const char *arg) {
   if (!s) {
     return -1;
   }
-  int rc = a == CTUI_WM_VMS_SNAP_REVERT
-               ? virDomainRevertToSnapshot(s, 0)
-               : virDomainSnapshotDelete(
-                     s, a == CTUI_WM_VMS_SNAP_DELETE_TREE
-                            ? VIR_DOMAIN_SNAPSHOT_DELETE_CHILDREN
-                            : 0);
+  int rc =
+      a == CTUI_WM_VMS_SNAP_REVERT
+          ? virDomainRevertToSnapshot(s, 0)
+          : virDomainSnapshotDelete(s, a == CTUI_WM_VMS_SNAP_DELETE_TREE
+                                           ? VIR_DOMAIN_SNAPSHOT_DELETE_CHILDREN
+                                           : 0);
   virDomainSnapshotFree(s);
   return rc;
 }
 
 /* defining, forgetting, creating networks and pools; volumes */
-static int define_do(virConnectPtr conn, const char *uuid,
-                     CTUI_WM_VMS_ACTION a, const char *arg) {
+static int define_do(virConnectPtr conn, const char *uuid, CTUI_WM_VMS_ACTION a,
+                     const char *arg) {
   int rc = -1;
   switch (a) {
   case CTUI_WM_VMS_NET_DEFINE:
@@ -972,27 +969,27 @@ static int define_do(virConnectPtr conn, const char *uuid,
 }
 
 /* a network's or a pool's action */
-static int object_do(virConnectPtr conn, const char *uuid,
-                     CTUI_WM_VMS_ACTION a, const char *arg, char *err,
-                     size_t cap) {
+static int object_do(virConnectPtr conn, const char *uuid, CTUI_WM_VMS_ACTION a,
+                     const char *arg, char *err, size_t cap) {
   int rc = -1;
   if (a >= CTUI_WM_VMS_NET_START && a <= CTUI_WM_VMS_NET_AUTOSTART_OFF) {
     virNetworkPtr n = virNetworkLookupByUUIDString(conn, uuid);
     if (n) {
-      rc = a == CTUI_WM_VMS_NET_START  ? virNetworkCreate(n)
-           : a == CTUI_WM_VMS_NET_STOP ? virNetworkDestroy(n)
-                                       : virNetworkSetAutostart(
-                                             n, a == CTUI_WM_VMS_NET_AUTOSTART_ON);
+      rc = a == CTUI_WM_VMS_NET_START ? virNetworkCreate(n)
+           : a == CTUI_WM_VMS_NET_STOP
+               ? virNetworkDestroy(n)
+               : virNetworkSetAutostart(n, a == CTUI_WM_VMS_NET_AUTOSTART_ON);
       virNetworkFree(n);
     }
   } else if (a >= CTUI_WM_VMS_POOL_START && a <= CTUI_WM_VMS_POOL_REFRESH) {
     virStoragePoolPtr p = virStoragePoolLookupByUUIDString(conn, uuid);
     if (p) {
-      rc = a == CTUI_WM_VMS_POOL_START     ? virStoragePoolCreate(p, 0)
-           : a == CTUI_WM_VMS_POOL_STOP    ? virStoragePoolDestroy(p)
-           : a == CTUI_WM_VMS_POOL_REFRESH ? virStoragePoolRefresh(p, 0)
-                                           : virStoragePoolSetAutostart(
-                                                 p, a == CTUI_WM_VMS_POOL_AUTOSTART_ON);
+      rc = a == CTUI_WM_VMS_POOL_START  ? virStoragePoolCreate(p, 0)
+           : a == CTUI_WM_VMS_POOL_STOP ? virStoragePoolDestroy(p)
+           : a == CTUI_WM_VMS_POOL_REFRESH
+               ? virStoragePoolRefresh(p, 0)
+               : virStoragePoolSetAutostart(p,
+                                            a == CTUI_WM_VMS_POOL_AUTOSTART_ON);
       virStoragePoolFree(p);
     }
   } else if (a >= CTUI_WM_VMS_NET_DEFINE && a <= CTUI_WM_VMS_VOL_DELETE) {
@@ -1087,10 +1084,9 @@ int ctui_wm_vms_do(virConnectPtr conn, const char *uuid, CTUI_WM_VMS_ACTION a,
   return rc < 0 ? -1 : 0;
 }
 
-int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri,
-                          const char *uuid, const char *name,
-                          CTUI_WM_VMS_ACTION a, const char *arg,
-                          const char *snap) {
+int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri, const char *uuid,
+                          const char *name, CTUI_WM_VMS_ACTION a,
+                          const char *arg, const char *snap) {
   int p[2];
   if (pipe2(p, O_CLOEXEC) < 0) {
     return -1;
@@ -1140,8 +1136,8 @@ int ctui_wm_vms_job_start(CTUI_WM_VMS_JOB *j, const char *uri,
   snprintf(j->name, sizeof j->name, "%s", name);
   snprintf(j->uuid, sizeof j->uuid, "%s", uuid);
   snprintf(j->snap, sizeof j->snap, "%s", snap ? snap : "");
-  ctui_logf(E_INF, "[CTUI_WM:VIRT] %s %s: pid %d\n",
-            ctui_wm_vms_action_name(a), name, (int)pid);
+  ctui_logf(E_INF, "[CTUI_WM:VIRT] %s %s: pid %d\n", ctui_wm_vms_action_name(a),
+            name, (int)pid);
   return 0;
 }
 

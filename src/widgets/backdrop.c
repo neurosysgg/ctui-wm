@@ -3,8 +3,8 @@
 
 #include "widgets/backdrop.h"
 
-#include "xdg/icons.h"
 #include "widgets/icon.h"
+#include "xdg/icons.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -130,8 +130,8 @@ static void canvas_fill(CANVAS *cv, int x0, int y0, int x1, int y1,
 
 /* one image: the cells device px [px0, px1) x [py0, py1) touch, cw x ch
  * px each, with whatever the canvas has there */
-static void add_image(CTUI_WM_BACKDROP *bd, const CANVAS *cv, int px0,
-                      int py0, int px1, int py1, int cw, int ch) {
+static void add_image(CTUI_WM_BACKDROP *bd, const CANVAS *cv, int px0, int py0,
+                      int px1, int py1, int cw, int ch) {
   int n = (int)(sizeof bd->imgs / sizeof *bd->imgs);
   if (bd->img_count >= n || px1 <= px0 || py1 <= py0) {
     return;
@@ -197,8 +197,8 @@ static void line_px(const CTUI_WM_BACKDROP *bd, const CTUI_WM_BD_LINE *l,
 static void make_images(CTUI_WM_BACKDROP *bd, int cols, int rows, int cw,
                         int ch) {
   bd->img_count = 0;
-  CANVAS cv = {calloc((size_t)(cols * cw) * (size_t)(rows * ch), 1),
-               cols * cw, rows * ch};
+  CANVAS cv = {calloc((size_t)(cols * cw) * (size_t)(rows * ch), 1), cols * cw,
+               rows * ch};
   int r[4];
   /* the highlighted ones last: they win where lines cross */
   for (int hl = 0; hl < 2; hl++) {
@@ -225,14 +225,15 @@ static void make_images(CTUI_WM_BACKDROP *bd, int cols, int rows, int cw,
       }
       line_px(bd, &bd->lines[i], r);
       for (int y = r[1]; y < r[3]; y += step) {
-        add_image(bd, &cv, r[0], y, r[2], y + step < r[3] ? y + step : r[3],
-                  cw, ch);
+        add_image(bd, &cv, r[0], y, r[2], y + step < r[3] ? y + step : r[3], cw,
+                  ch);
       }
     }
   }
   free(cv.px);
-  ctui_logf(E_INF, "[CTUI_WM:BACKDROP] - %d line(s) as %d image(s) on %dx%d "
-                   "px cells\n",
+  ctui_logf(E_INF,
+            "[CTUI_WM:BACKDROP] - %d line(s) as %d image(s) on %dx%d "
+            "px cells\n",
             bd->line_count, bd->img_count, cw, ch);
 }
 
@@ -261,9 +262,8 @@ void ctui_wm_backdrop_draw(CTUI_WM_BACKDROP *bd, CTUI_WIDGET *self,
                 ws.ws_ypixel / ws.ws_row);
   }
   for (int i = 0; i < bd->img_count; i++) {
-    ctui_widget_put_kitty_placeholder(self, comp, bd->imgs[i].row,
-                                      bd->imgs[i].col, bd->imgs[i].id,
-                                      bd->imgs[i].cols, bd->imgs[i].rows,
-                                      CTUI_COLOR_DEFAULT);
+    ctui_widget_put_kitty_placeholder(
+        self, comp, bd->imgs[i].row, bd->imgs[i].col, bd->imgs[i].id,
+        bd->imgs[i].cols, bd->imgs[i].rows, CTUI_COLOR_DEFAULT);
   }
 }

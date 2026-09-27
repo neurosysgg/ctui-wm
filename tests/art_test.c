@@ -42,8 +42,7 @@ static void test_plain(void) {
   CTUI_TEST_ASSERT(art.rows == 3 && art.cols == 7,
                    "three lines, as wide as the widest; a trailing newline "
                    "adds no row");
-  CTUI_TEST_ASSERT(cell(&art, 0, 1)->ch == '/' &&
-                       cell(&art, 0, 6)->ch == ' ' &&
+  CTUI_TEST_ASSERT(cell(&art, 0, 1)->ch == '/' && cell(&art, 0, 6)->ch == ' ' &&
                        cell(&art, 0, 1)->fg == CTUI_COLOR_GREEN &&
                        cell(&art, 0, 1)->color_mode == CTUI_COLOR_MODE_BASIC,
                    "short lines are padded; default colors become the "
@@ -87,8 +86,7 @@ static void test_ansi(void) {
                        cell(&art, 0, 0)->fg == CTUI_COLOR_RED &&
                        cell(&art, 0, 0)->color_mode == CTUI_COLOR_MODE_BASIC,
                    "SGR 31 is the terminal's own red");
-  CTUI_TEST_ASSERT(cell(&art, 0, 1)->fg == CTUI_COLOR_DEFAULT,
-                   "SGR 0 resets");
+  CTUI_TEST_ASSERT(cell(&art, 0, 1)->fg == CTUI_COLOR_DEFAULT, "SGR 0 resets");
   CTUI_TEST_ASSERT(cell(&art, 0, 2)->color_mode == CTUI_COLOR_MODE_RGB_FG &&
                        cell(&art, 0, 2)->fg_r == 0xff &&
                        cell(&art, 0, 2)->fg_g == 0,
@@ -138,16 +136,16 @@ static void test_png(const char *dir) {
   FILE *f = fopen(path, "wb");
   fwrite("\x89PNG\r\n\x1a\nrest", 1, 12, f);
   fclose(f);
-  CTUI_TEST_ASSERT(ctui_wm_art_png(path, cache, out, sizeof out, err,
-                                   sizeof err) == 0 &&
-                       strcmp(out, path) == 0,
-                   "a PNG (by its magic, whatever the name) is used in place");
+  CTUI_TEST_ASSERT(
+      ctui_wm_art_png(path, cache, out, sizeof out, err, sizeof err) == 0 &&
+          strcmp(out, path) == 0,
+      "a PNG (by its magic, whatever the name) is used in place");
 
   snprintf(path, sizeof path, "%s/missing.jpg", dir);
-  CTUI_TEST_ASSERT(ctui_wm_art_png(path, cache, out, sizeof out, err,
-                                   sizeof err) == -1 &&
-                       strstr(err, "missing.jpg"),
-                   "a missing image is an error naming it");
+  CTUI_TEST_ASSERT(
+      ctui_wm_art_png(path, cache, out, sizeof out, err, sizeof err) == -1 &&
+          strstr(err, "missing.jpg"),
+      "a missing image is an error naming it");
 
   if (system("command -v magick >/dev/null") != 0) {
     printf("  --  skipping the conversion checks: no magick\n");
@@ -157,25 +155,23 @@ static void test_png(const char *dir) {
   f = fopen(path, "wb");
   fwrite("P6 1 1 255\n\xff\x00\x00", 1, 14, f);
   fclose(f);
-  CTUI_TEST_ASSERT(ctui_wm_art_png(path, cache, out, sizeof out, err,
-                                   sizeof err) == 0 &&
-                       strncmp(out, cache, strlen(cache)) == 0,
-                   "anything else is converted into the cache");
+  CTUI_TEST_ASSERT(
+      ctui_wm_art_png(path, cache, out, sizeof out, err, sizeof err) == 0 &&
+          strncmp(out, cache, strlen(cache)) == 0,
+      "anything else is converted into the cache");
   f = fopen(out, "rb");
   char head[8] = {0};
   if (f) {
     CTUI_TEST_ASSERT(fread(head, 1, 8, f) == 8, "the conversion is readable");
     fclose(f);
   }
-  CTUI_TEST_ASSERT(memcmp(head, "\x89PNG", 4) == 0,
-                   "... and is a PNG");
+  CTUI_TEST_ASSERT(memcmp(head, "\x89PNG", 4) == 0, "... and is a PNG");
   struct stat before, after;
   stat(out, &before);
   char again[512];
   ctui_wm_art_png(path, cache, again, sizeof again, err, sizeof err);
   stat(again, &after);
-  CTUI_TEST_ASSERT(strcmp(again, out) == 0 &&
-                       before.st_ino == after.st_ino,
+  CTUI_TEST_ASSERT(strcmp(again, out) == 0 && before.st_ino == after.st_ino,
                    "a conversion newer than its source is reused");
 
   /* a relative name starting with "-" is a file, not an option */
@@ -184,9 +180,9 @@ static void test_png(const char *dir) {
     f = fopen("-d.ppm", "wb");
     fwrite("P6 1 1 255\n\x00\xff\x00", 1, 14, f);
     fclose(f);
-    CTUI_TEST_ASSERT(ctui_wm_art_png("-d.ppm", cache, out, sizeof out, err,
-                                     sizeof err) == 0,
-                     "a relative \"-d.ppm\" converts (%s)", err);
+    CTUI_TEST_ASSERT(
+        ctui_wm_art_png("-d.ppm", cache, out, sizeof out, err, sizeof err) == 0,
+        "a relative \"-d.ppm\" converts (%s)", err);
     CTUI_TEST_ASSERT(chdir(cwd) == 0, "back");
   }
 
@@ -194,15 +190,15 @@ static void test_png(const char *dir) {
   f = fopen(path, "wb");
   fwrite("not an image", 1, 12, f);
   fclose(f);
-  CTUI_TEST_ASSERT(ctui_wm_art_png(path, cache, out, sizeof out, err,
-                                   sizeof err) == -1 &&
-                       strstr(err, "couldn't convert"),
-                   "a file ImageMagick can't read is an error");
+  CTUI_TEST_ASSERT(
+      ctui_wm_art_png(path, cache, out, sizeof out, err, sizeof err) == -1 &&
+          strstr(err, "couldn't convert"),
+      "a file ImageMagick can't read is an error");
 }
 
 static void test_image_render(void) {
-  CTUI_WM_ART art = {.png = "/x.png", .image_id = 0xA70001,
-                     .bg = CTUI_COLOR_DEFAULT};
+  CTUI_WM_ART art = {
+      .png = "/x.png", .image_id = 0xA70001, .bg = CTUI_COLOR_DEFAULT};
   CTUI_SCREEN *s = render(&art, 3, 4);
   CTUI_CELL *tl = &s->cells[0], *br = &s->cells[2 * 4 + 3];
   CTUI_TEST_ASSERT(tl->ch == CTUI_GFX_KITTY_PLACEHOLDER &&

@@ -39,10 +39,10 @@ typedef struct {
   char *title, *text;
   char *error;  /* NULL = none */
   char *accept; /* the accept button, "OK" by default */
-  int busy;  /* waiting on something else (the password is being checked):
-                the popup shows it but takes nothing but a cancel */
-  int round; /* bumped whenever the popup should start over with empty
-                input (a new PAM question, a wrong password) */
+  int busy;     /* waiting on something else (the password is being checked):
+                   the popup shows it but takes nothing but a cancel */
+  int round;    /* bumped whenever the popup should start over with empty
+                   input (a new PAM question, a wrong password) */
   CTUI_WM_PROMPT_FIELD fields[CTUI_WM_PROMPT_MAX_FIELDS];
   int field_count;
   CTUI_WM_PROMPT_FN done;

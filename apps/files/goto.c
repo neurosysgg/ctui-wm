@@ -15,8 +15,8 @@ void ctui_wm_files_goto_line(const char *typed, const char *cwd, char *out,
   if (typed[0] == '/' || typed[0] == '~') {
     snprintf(path, sizeof path, "%s", typed);
   } else {
-    snprintf(path, sizeof path, "%s%s%s", cwd,
-             strcmp(cwd, "/") == 0 ? "" : "/", typed);
+    snprintf(path, sizeof path, "%s%s%s", cwd, strcmp(cwd, "/") == 0 ? "" : "/",
+             typed);
   }
   /* a leading ~ stays bare, or zsh won't expand it */
   size_t keep = path[0] == '~' ? strcspn(path, "/") : 0;

@@ -128,9 +128,10 @@ static void fake_sway(int lfd) {
       FILE *f = fopen(path, "w");
       fputs(body, f);
       fclose(f);
-      answer(fd, type, strstr(body, "con_id=5]")
-                           ? "[{\"success\":false,\"error\":\"nope\"}]"
-                           : "[{\"success\":true}]");
+      answer(fd, type,
+             strstr(body, "con_id=5]")
+                 ? "[{\"success\":false,\"error\":\"nope\"}]"
+                 : "[{\"success\":true}]");
     }
     free(body);
   }
@@ -156,8 +157,7 @@ static int place(const char *app_id, const char *title, const char *output,
     fake_sway(lfd);
   }
   close(lfd);
-  int rc = ctui_wm_sway_place(sock, app_id, title, output, 435, 40, 2115,
-                              1360);
+  int rc = ctui_wm_sway_place(sock, app_id, title, output, 435, 40, 2115, 1360);
   waitpid(pid, NULL, 0);
   cmd[0] = '\0';
   FILE *f = fopen(path, "r");
@@ -182,8 +182,7 @@ static void test_place(void) {
   CTUI_TEST_ASSERT(place("zen", "Mail", "DP-1", cmd, sizeof cmd) == -1 &&
                        strstr(cmd, "con_id=5]"),
                    "a command sway refuses: -1");
-  CTUI_TEST_ASSERT(place("nope", "", "DP-1", cmd, sizeof cmd) == -1 &&
-                       !cmd[0],
+  CTUI_TEST_ASSERT(place("nope", "", "DP-1", cmd, sizeof cmd) == -1 && !cmd[0],
                    "no such window: -1, no command");
   CTUI_TEST_ASSERT(place("kitty", "zsh", "WL-9", cmd, sizeof cmd) == -1 &&
                        !cmd[0],
@@ -209,19 +208,18 @@ static void test_store(void) {
   CTUI_TEST_ASSERT(ctui_wm_windows_set_active(&ws, "wlr-1") == 1 &&
                        ctui_wm_windows_set_active(&ws, "wlr-1") == 0,
                    "the active window, once");
-  CTUI_TEST_ASSERT(ctui_wm_windows_command(&ws, "activate", "wlr-1") == -1 &&
-                       ctui_wm_windows_place(&ws, "wlr-1", "DP-1", 0, 0, 1,
-                                             1) == -1 &&
-                       ctui_wm_windows_next_ms(&ws, 0) == -1,
-                   "no backend: commands refused, no deadline");
+  CTUI_TEST_ASSERT(
+      ctui_wm_windows_command(&ws, "activate", "wlr-1") == -1 &&
+          ctui_wm_windows_place(&ws, "wlr-1", "DP-1", 0, 0, 1, 1) == -1 &&
+          ctui_wm_windows_next_ms(&ws, 0) == -1,
+      "no backend: commands refused, no deadline");
   CTUI_WM_BUF b = {0};
   ctui_wm_windows_json(&ws, &b);
   CTUI_TEST_ASSERT(strstr(b.s, "\"desktops\":[]") &&
                        strstr(b.s, "\"active\":\"wlr-1\",\"desktop\":\"\"}"),
                    "no desktops: on all of them, no current one");
   free(b.s);
-  CTUI_TEST_ASSERT(ctui_wm_windows_remove(&ws, "wlr-1") == 1 &&
-                       ws.count == 0,
+  CTUI_TEST_ASSERT(ctui_wm_windows_remove(&ws, "wlr-1") == 1 && ws.count == 0,
                    "removed");
   ctui_wm_windows_free(&ws);
 }
@@ -237,8 +235,8 @@ static CTUI_WM_CONFIG *load(const char *json, char *err, size_t cap) {
 
 static void test_config(void) {
   char err[512] = "";
-  CTUI_WM_CONFIG *cfg = load("{\"windows\": {}, \"screens\": {}}", err,
-                             sizeof err);
+  CTUI_WM_CONFIG *cfg =
+      load("{\"windows\": {}, \"screens\": {}}", err, sizeof err);
   CTUI_TEST_ASSERT(cfg && cfg->windows &&
                        strcmp(cfg->windows_backend, "auto") == 0,
                    "\"windows\": {} picks the backend itself");

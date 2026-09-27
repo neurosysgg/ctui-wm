@@ -10,46 +10,46 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
-#include <fcntl.h>
 #include <unistd.h>
 
 static char g_dir[] = "/tmp/ctui-wm-run-XXXXXX";
 
 static void test_failed(void) {
   char s[256], b[1024];
-  CTUI_TEST_ASSERT(!ctui_wm_run_failed(0, 100, "true", "", s, sizeof s, b,
-                                       sizeof b),
-                   "a clean exit: no note");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_run_failed(0, 100, "true", "", s, sizeof s, b, sizeof b),
+      "a clean exit: no note");
   CTUI_TEST_ASSERT(ctui_wm_run_failed(3 << 8, 100, "make", "make: *** No rule",
                                       s, sizeof s, b, sizeof b) &&
                        strcmp(s, "Failed: make") == 0 &&
                        strcmp(b, "make: *** No rule\n(exit status 3)") == 0,
                    "a quick non-zero exit: its last stderr line (%s / %s)", s,
                    b);
-  CTUI_TEST_ASSERT(ctui_wm_run_failed(127 << 8, 10, "fo", "", s, sizeof s, b,
-                                      sizeof b) &&
-                       strcmp(b, "Command not found.") == 0,
-                   "127 without output: not found (%s)", b);
-  CTUI_TEST_ASSERT(ctui_wm_run_failed(1 << 8, 10, "x", "", s, sizeof s, b,
-                                      sizeof b) &&
-                       strcmp(b, "Exit status 1.") == 0,
-                   "no output: the status (%s)", b);
-  CTUI_TEST_ASSERT(!ctui_wm_run_failed(1 << 8, CTUI_WM_RUN_QUICK_MS, "x", "",
-                                       s, sizeof s, b, sizeof b),
+  CTUI_TEST_ASSERT(
+      ctui_wm_run_failed(127 << 8, 10, "fo", "", s, sizeof s, b, sizeof b) &&
+          strcmp(b, "Command not found.") == 0,
+      "127 without output: not found (%s)", b);
+  CTUI_TEST_ASSERT(
+      ctui_wm_run_failed(1 << 8, 10, "x", "", s, sizeof s, b, sizeof b) &&
+          strcmp(b, "Exit status 1.") == 0,
+      "no output: the status (%s)", b);
+  CTUI_TEST_ASSERT(!ctui_wm_run_failed(1 << 8, CTUI_WM_RUN_QUICK_MS, "x", "", s,
+                                       sizeof s, b, sizeof b),
                    "failing later isn't a failed launch");
-  CTUI_TEST_ASSERT(ctui_wm_run_failed(SIGSEGV, 10, "x", "", s, sizeof s, b,
-                                      sizeof b) &&
-                       strcmp(b, "Crashed (SEGV).") == 0,
-                   "a crash (%s)", b);
-  CTUI_TEST_ASSERT(!ctui_wm_run_failed(SIGTERM, 10, "x", "", s, sizeof s, b,
-                                       sizeof b),
-                   "being stopped isn't");
+  CTUI_TEST_ASSERT(
+      ctui_wm_run_failed(SIGSEGV, 10, "x", "", s, sizeof s, b, sizeof b) &&
+          strcmp(b, "Crashed (SEGV).") == 0,
+      "a crash (%s)", b);
+  CTUI_TEST_ASSERT(
+      !ctui_wm_run_failed(SIGTERM, 10, "x", "", s, sizeof s, b, sizeof b),
+      "being stopped isn't");
   char longname[200];
   memset(longname, 'a', sizeof longname - 1);
   longname[sizeof longname - 1] = '\0';
@@ -120,7 +120,8 @@ static const sd_bus_vtable FAKE_VTABLE[] = {
  * the server's in *server; -1 if there's no dbus-daemon */
 static pid_t fake_bus(pid_t *server) {
   FILE *p = popen("dbus-daemon --session --fork --print-address=1 "
-                  "--print-pid=1", "r");
+                  "--print-pid=1",
+                  "r");
   char addr[1024] = "", pid[64] = "";
   if (!p || !fgets(addr, sizeof addr, p) || !fgets(pid, sizeof pid, p)) {
     if (p) {
@@ -171,8 +172,8 @@ static void test_run(void) {
   int rc = run_sh("fine", "echo chatter >&2", &notes, &err);
   CTUI_TEST_ASSERT(rc == 0 && !*notes && strcmp(err, "chatter\n") == 0,
                    "a clean run: stderr passed on, no note");
-  rc = run_sh("fo --x", "echo one >&2; echo 'fo: not here' >&2; exit 3",
-              &notes, &err);
+  rc = run_sh("fo --x", "echo one >&2; echo 'fo: not here' >&2; exit 3", &notes,
+              &err);
   CTUI_TEST_ASSERT(rc == 3 && strcmp(err, "one\nfo: not here\n") == 0,
                    "the exit status comes back (%d)", rc);
   CTUI_TEST_ASSERT(strcmp(notes, "ctui-wm|dialog-error|Failed: fo --x|"
@@ -222,16 +223,15 @@ int main(void) {
                        strcmp(unit, "app-ctui\\x2dwm-org.gnome.Nautilus-42."
                                     "scope") == 0,
                    "a desktop id names the scope, .desktop dropped");
-  CTUI_TEST_ASSERT(ctui_wm_run_scope_name("xdg-open", 7, unit,
-                                          sizeof unit) == 0 &&
-                       strcmp(unit, "app-ctui\\x2dwm-xdg\\x2dopen-7.scope") ==
-                           0,
-                   "'-' in the app is escaped: it separates the name's parts");
-  CTUI_TEST_ASSERT(ctui_wm_run_scope_name(".hidden tool", 1, unit,
-                                          sizeof unit) == 0 &&
-                       strcmp(unit, "app-ctui\\x2dwm-\\x2ehidden\\x20tool-1."
-                                    "scope") == 0,
-                   "a leading '.' and a space are escaped too");
+  CTUI_TEST_ASSERT(
+      ctui_wm_run_scope_name("xdg-open", 7, unit, sizeof unit) == 0 &&
+          strcmp(unit, "app-ctui\\x2dwm-xdg\\x2dopen-7.scope") == 0,
+      "'-' in the app is escaped: it separates the name's parts");
+  CTUI_TEST_ASSERT(
+      ctui_wm_run_scope_name(".hidden tool", 1, unit, sizeof unit) == 0 &&
+          strcmp(unit, "app-ctui\\x2dwm-\\x2ehidden\\x20tool-1."
+                       "scope") == 0,
+      "a leading '.' and a space are escaped too");
   CTUI_TEST_ASSERT(ctui_wm_run_scope_name("", 1, unit, sizeof unit) == 0 &&
                        strcmp(unit, "app-ctui\\x2dwm-command-1.scope") == 0,
                    "no app: \"command\"");

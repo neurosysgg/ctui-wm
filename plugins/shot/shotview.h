@@ -7,6 +7,7 @@
 
 #include "ctui.h"
 
+// clang-format off: the toolbar below is drawn to scale
 /* `"widget": "shot"`: a screenshot's popup (shot.h). Its panel lies
  * exactly over the captured area; the capture fills it at its own pixel
  * size (a kitty image under the text), so it looks like the screen with a
@@ -23,6 +24,7 @@
  * supervisor's, which serves it after the popup is gone) and closes.
  * Keys: Enter or c = copy, s = save, a = save as, d = delete, o = the
  * folder, Esc = close. */
+// clang-format on
 
 typedef enum {
   CTUI_WM_SHOT_COPY,
@@ -53,9 +55,9 @@ typedef struct {
   unsigned char fg[3], dim_fg[3], sel_fg[3];
   unsigned char bar[4]; /* the frame's RGBA, the toolbar's row too */
   int frame_w, frame_h; /* the frame as last sent (device px) */
-  int kitty;  /* kitty graphics negotiated: show the capture */
-  int placed; /* the image was sent to kitty */
-  int quit;   /* done: the widget asks the app to end */
+  int kitty;            /* kitty graphics negotiated: show the capture */
+  int placed;           /* the image was sent to kitty */
+  int quit;             /* done: the widget asks the app to end */
 
   CTUI_WM_HUBCONN conn;
 } CTUI_WM_SHOTVIEW;

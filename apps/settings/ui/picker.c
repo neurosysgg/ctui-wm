@@ -45,8 +45,7 @@ static int pick_rank(const CTUI_WM_XKB_ITEM *it, const char *f) {
   if (at) {
     return strcasecmp(it->name, f) == 0 ? 0 : at == it->name ? 1 : 2;
   }
-  return strcasestr(it->desc, f) || (it->of && strcasestr(it->of, f)) ? 3
-                                                                       : -1;
+  return strcasestr(it->desc, f) || (it->of && strcasestr(it->of, f)) ? 3 : -1;
 }
 
 static void pick_filter(void) {
@@ -202,8 +201,8 @@ void ctui_wm_settings_pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   ctui_entry_draw(self, comp, g_pick.y + 1, g_pick.x + 4, g_pick.w - 6,
                   &g_pick.filter, 1);
   const char *keys = " enter: pick · esc: cancel ";
-  ctui_widget_puts_cut(self, comp, g_pick.y + g_pick.h - 1, g_pick.x + 2,
-                       keys, g_pick.w - 4, st->dim_fg, st->bg);
+  ctui_widget_puts_cut(self, comp, g_pick.y + g_pick.h - 1, g_pick.x + 2, keys,
+                       g_pick.w - 4, st->dim_fg, st->bg);
   ctui_widget_init(&g_pick_table_w, comp);
   ctui_widget_dispatch_render(&g_pick_table_w, comp);
 }

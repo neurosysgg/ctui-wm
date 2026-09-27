@@ -180,8 +180,8 @@ const char *ctui_wm_zone_namespace(const char *screen, const CTUI_WM_ZONE *z) {
 
 /* err gets "screen/zone: reason"; returns -1 so callers can
  * `return zone_err(...)` */
-static int zone_err(char *err, size_t cap, const char *screen,
-                    const char *zone, const char *what) {
+static int zone_err(char *err, size_t cap, const char *screen, const char *zone,
+                    const char *what) {
   snprintf(err, cap, "%s/%s: %s", screen, zone, what);
   return -1;
 }
@@ -277,10 +277,10 @@ static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
     return zone_err(err, cap, screen, name,
                     "layer must be background, bottom, top or overlay");
   }
-  int below = strcmp(z->layer, "background") == 0 ||
-              strcmp(z->layer, "bottom") == 0;
-  z->type = ctui_wm_json_str(ctui_wm_json_get(v, "type"),
-                             below ? "desktop" : "dock");
+  int below =
+      strcmp(z->layer, "background") == 0 || strcmp(z->layer, "bottom") == 0;
+  z->type =
+      ctui_wm_json_str(ctui_wm_json_get(v, "type"), below ? "desktop" : "dock");
   if (!valid_type(z->type)) {
     return zone_err(err, cap, screen, name,
                     "type must be desktop, dock or normal");
@@ -295,8 +295,8 @@ static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
   z->windows = ctui_wm_json_bool(ctui_wm_json_get(v, "windows"), 0);
 
   z->content = ctui_wm_json_get(v, "content");
-  if (!z->content || !ctui_wm_json_str(
-                         ctui_wm_json_get(z->content, "widget"), NULL)) {
+  if (!z->content ||
+      !ctui_wm_json_str(ctui_wm_json_get(z->content, "widget"), NULL)) {
     return zone_err(err, cap, screen, name,
                     "missing \"content\" with a \"widget\" name");
   }
@@ -311,9 +311,9 @@ static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
                     "\"padding\" is a number of pt (0 to 100), or {\"top\", "
                     "\"right\", \"bottom\", \"left\"} of them");
   }
-  int terminal = strcmp(ctui_wm_json_str(ctui_wm_json_get(z->content, "widget"),
-                                         ""),
-                        "terminal") == 0;
+  int terminal =
+      strcmp(ctui_wm_json_str(ctui_wm_json_get(z->content, "widget"), ""),
+             "terminal") == 0;
   z->shared = ctui_wm_json_bool(ctui_wm_json_get(v, "shared"), !terminal);
   if (z->shared && terminal) {
     return zone_err(err, cap, screen, name,
@@ -325,8 +325,8 @@ static int load_zone(CTUI_WM_ZONE *z, const char *screen, const char *name,
 
 /* a screen's "backdrop" object -> one more zone, "backdrop": the whole
  * output, below every other zone */
-static int load_backdrop(CTUI_WM_SCREEN *scr, const CTUI_WM_JSON *v,
-                         char *err, size_t cap) {
+static int load_backdrop(CTUI_WM_SCREEN *scr, const CTUI_WM_JSON *v, char *err,
+                         size_t cap) {
   if (!v) {
     return 0;
   }
@@ -340,8 +340,8 @@ static int load_backdrop(CTUI_WM_SCREEN *scr, const CTUI_WM_JSON *v,
                       "the name is taken by the screen's \"backdrop\"");
     }
   }
-  scr->zones = realloc(scr->zones,
-                       (size_t)(scr->zone_count + 1) * sizeof(*scr->zones));
+  scr->zones =
+      realloc(scr->zones, (size_t)(scr->zone_count + 1) * sizeof(*scr->zones));
   scr->zones[scr->zone_count++] = (CTUI_WM_ZONE){
       .name = "backdrop",
       .x = {0, 1},
@@ -364,10 +364,8 @@ static int load_backdrop(CTUI_WM_SCREEN *scr, const CTUI_WM_JSON *v,
 
 static int load_notifications(CTUI_WM_NOTIFY_CFG *nc, const CTUI_WM_JSON *v,
                               char *err, size_t err_cap) {
-  *nc = (CTUI_WM_NOTIFY_CFG){.width = {420, 0},
-                             .margin = {12, 0},
-                             .timeout_ms = 5000,
-                             .history = 50};
+  *nc = (CTUI_WM_NOTIFY_CFG){
+      .width = {420, 0}, .margin = {12, 0}, .timeout_ms = 5000, .history = 50};
   if (!v) {
     return 0;
   }
@@ -420,23 +418,22 @@ const char *ctui_wm_transform_name(int t) {
 int ctui_wm_output_cfg_parse(const CTUI_WM_JSON *o, const char *name,
                              CTUI_WM_OUTPUT_CFG *out, char *err,
                              size_t err_cap) {
-  *out = (CTUI_WM_OUTPUT_CFG){.name = name, .enabled = 1, .transform = -1,
-                              .adaptive_sync = -1};
+  *out = (CTUI_WM_OUTPUT_CFG){
+      .name = name, .enabled = 1, .transform = -1, .adaptive_sync = -1};
   if (!o || o->type != CTUI_WM_JSON_OBJECT) {
     snprintf(err, err_cap, "\"outputs\" \"%s\" must be an object", name);
     return -1;
   }
-  static const char *const KEYS[] = {"enabled", "mode",      "x",
-                                     "y",       "scale",     "transform",
-                                     "adaptive_sync"};
+  static const char *const KEYS[] = {
+      "enabled", "mode", "x", "y", "scale", "transform", "adaptive_sync"};
   for (int i = 0; i < o->count; i++) {
     size_t k = 0;
     while (k < sizeof KEYS / sizeof *KEYS && strcmp(o->keys[i], KEYS[k])) {
       k++;
     }
     if (k == sizeof KEYS / sizeof *KEYS) {
-      snprintf(err, err_cap, "\"outputs\" \"%s\": unknown key \"%s\"",
-               name, o->keys[i]);
+      snprintf(err, err_cap, "\"outputs\" \"%s\": unknown key \"%s\"", name,
+               o->keys[i]);
       return -1;
     }
   }
@@ -504,8 +501,7 @@ int ctui_wm_output_cfg_parse(const CTUI_WM_JSON *o, const char *name,
     if (scale->type != CTUI_WM_JSON_NUMBER || out->scale < 0.25 ||
         out->scale > 8) {
       snprintf(err, err_cap,
-               "\"outputs\" \"%s\": \"scale\" is a number, 0.25 to 8",
-               name);
+               "\"outputs\" \"%s\": \"scale\" is a number, 0.25 to 8", name);
       return -1;
     }
   }
@@ -522,8 +518,8 @@ int ctui_wm_output_cfg_parse(const CTUI_WM_JSON *o, const char *name,
   return 0;
 }
 
-static int load_popups(CTUI_WM_POPUPS_CFG *pc, const CTUI_WM_JSON *v,
-                       char *err, size_t err_cap) {
+static int load_popups(CTUI_WM_POPUPS_CFG *pc, const CTUI_WM_JSON *v, char *err,
+                       size_t err_cap) {
   *pc = (CTUI_WM_POPUPS_CFG){.border = 1};
   if (v && v->type != CTUI_WM_JSON_OBJECT) {
     snprintf(err, err_cap, "\"popups\" must be an object");
@@ -563,9 +559,9 @@ static int load_apps(CTUI_STYLE *st, const CTUI_WM_JSON *v, char *err,
   const struct {
     const char *key;
     unsigned char *to;
-  } keys[] = {{"fg", &st->fg},         {"bg", &st->bg},
-              {"dim_fg", &st->dim_fg}, {"title_fg", &st->title_fg},
-              {"sel_fg", &st->sel_fg}, {"sel_bg", &st->sel_bg},
+  } keys[] = {{"fg", &st->fg},           {"bg", &st->bg},
+              {"dim_fg", &st->dim_fg},   {"title_fg", &st->title_fg},
+              {"sel_fg", &st->sel_fg},   {"sel_bg", &st->sel_bg},
               {"mark_fg", &st->mark_fg}, {"error_fg", &st->error_fg}};
   for (int i = 0; i < v->count; i++) {
     const char *key = v->keys[i];
@@ -577,10 +573,12 @@ static int load_apps(CTUI_STYLE *st, const CTUI_WM_JSON *v, char *err,
       snprintf(err, err_cap, "apps: unknown key \"%s\"", key);
       return -1;
     }
-    if (ctui_wm_color_name(ctui_wm_json_str(&v->items[i], NULL),
-                           keys[k].to) != 0) {
-      snprintf(err, err_cap, "apps: \"%s\" is a colour name (red, cyan, "
-                             "default, ...)", key);
+    if (ctui_wm_color_name(ctui_wm_json_str(&v->items[i], NULL), keys[k].to) !=
+        0) {
+      snprintf(err, err_cap,
+               "apps: \"%s\" is a colour name (red, cyan, "
+               "default, ...)",
+               key);
       return -1;
     }
   }
@@ -594,7 +592,8 @@ static int load_lock(CTUI_WM_LOCK_CFG *lc, const CTUI_WM_JSON *v, char *err,
     return 0;
   }
   const CTUI_WM_JSON *size = ctui_wm_json_get(v, "size");
-  const char *const strings[] = {"font", "clock", "date", "pam_service", "screen"};
+  const char *const strings[] = {"font", "clock", "date", "pam_service",
+                                 "screen"};
   if (v->type != CTUI_WM_JSON_OBJECT) {
     snprintf(err, err_cap, "\"lock\" must be an object");
     return -1;
@@ -654,9 +653,8 @@ static int load_osd(CTUI_WM_OSD_CFG *oc, const CTUI_WM_JSON *v, char *err,
 
 static int load_idle(CTUI_WM_IDLE_CFG *ic, const CTUI_WM_JSON *v, char *err,
                      size_t err_cap) {
-  *ic = (CTUI_WM_IDLE_CFG){.lock_s = 300,
-                           .screen_off_s = 600,
-                           .lock_before_sleep = 1};
+  *ic = (CTUI_WM_IDLE_CFG){
+      .lock_s = 300, .screen_off_s = 600, .lock_before_sleep = 1};
   if (!v) {
     return 0;
   }
@@ -724,19 +722,21 @@ static int load_clipboard(CTUI_WM_CLIPBOARD_CFG *cc, const CTUI_WM_JSON *v,
   cc->lines = ctui_wm_json_int(ctui_wm_json_get(v, "lines"), cc->lines);
   const CTUI_WM_JSON *w = ctui_wm_json_get(v, "width");
   if (w && (ctui_wm_len_parse(w, &cc->width) != 0 || cc->width.value <= 0)) {
-    snprintf(err, err_cap, "clipboard: \"width\" must be \"600px\" or \"40%%\"");
+    snprintf(err, err_cap,
+             "clipboard: \"width\" must be \"600px\" or \"40%%\"");
     return -1;
   }
   if (cc->history < 1 || cc->lines < 3) {
-    snprintf(err, err_cap, "clipboard: \"history\" must be at least 1, "
-                           "\"lines\" at least 3");
+    snprintf(err, err_cap,
+             "clipboard: \"history\" must be at least 1, "
+             "\"lines\" at least 3");
     return -1;
   }
   return 0;
 }
 
-static int load_agents(CTUI_WM_AGENTS_CFG *ac, const CTUI_WM_JSON *v,
-                       char *err, size_t err_cap) {
+static int load_agents(CTUI_WM_AGENTS_CFG *ac, const CTUI_WM_JSON *v, char *err,
+                       size_t err_cap) {
   *ac = (CTUI_WM_AGENTS_CFG){.width = {520, 0}, .lines = 8, .max_lines = 20};
   if (!v) {
     return 0;
@@ -759,8 +759,9 @@ static int load_agents(CTUI_WM_AGENTS_CFG *ac, const CTUI_WM_JSON *v,
     return -1;
   }
   if (ac->lines < 4 || ac->max_lines < ac->lines) {
-    snprintf(err, err_cap, "agents: \"lines\" must be at least 4, "
-                           "\"max_lines\" at least \"lines\"");
+    snprintf(err, err_cap,
+             "agents: \"lines\" must be at least 4, "
+             "\"max_lines\" at least \"lines\"");
     return -1;
   }
   return 0;
@@ -792,8 +793,9 @@ static int load_launcher(CTUI_WM_LAUNCHER_CFG *lc, const CTUI_WM_JSON *v,
   for (int i = 0; i < n; i++) {
     lc->pinned[i] = ctui_wm_json_str(&pinned->items[i], NULL);
     if (!lc->pinned[i] || !*lc->pinned[i]) {
-      snprintf(err, err_cap, "launcher: \"pinned\" entries must be app ids "
-                             "like \"zen.desktop\"");
+      snprintf(err, err_cap,
+               "launcher: \"pinned\" entries must be app ids "
+               "like \"zen.desktop\"");
       return -1;
     }
   }
@@ -807,8 +809,9 @@ static int load_launcher(CTUI_WM_LAUNCHER_CFG *lc, const CTUI_WM_JSON *v,
            *ctui_wm_json_str(ctui_wm_json_get(&list->items[k], "exec"), "");
     }
     if (!ok) {
-      snprintf(err, err_cap, "launcher: \"actions\" is {\"<app id>\": "
-                             "[{\"name\": ..., \"exec\": ...}]}");
+      snprintf(err, err_cap,
+               "launcher: \"actions\" is {\"<app id>\": "
+               "[{\"name\": ..., \"exec\": ...}]}");
       return -1;
     }
   }
@@ -827,8 +830,9 @@ static int load_launcher(CTUI_WM_LAUNCHER_CFG *lc, const CTUI_WM_JSON *v,
     return -1;
   }
   if (lc->history < 1 || lc->lines < 3) {
-    snprintf(err, err_cap, "launcher: \"history\" must be at least 1, "
-                           "\"lines\" at least 3");
+    snprintf(err, err_cap,
+             "launcher: \"history\" must be at least 1, "
+             "\"lines\" at least 3");
     return -1;
   }
   return 0;
@@ -940,8 +944,8 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
         ctui_wm_config_free(cfg);
         return NULL;
       }
-      if (load_zone(&scr->zones[z], scr->name, zones->keys[z],
-                    &zones->items[z], err, err_cap)) {
+      if (load_zone(&scr->zones[z], scr->name, zones->keys[z], &zones->items[z],
+                    err, err_cap)) {
         ctui_wm_config_free(cfg);
         return NULL;
       }
@@ -1041,10 +1045,8 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     ctui_wm_config_free(cfg);
     return NULL;
   }
-  cfg->files_manager =
-      ctui_wm_json_bool(ctui_wm_json_get(files, "manager"), 0);
-  cfg->files_chooser =
-      ctui_wm_json_bool(ctui_wm_json_get(files, "chooser"), 0);
+  cfg->files_manager = ctui_wm_json_bool(ctui_wm_json_get(files, "manager"), 0);
+  cfg->files_chooser = ctui_wm_json_bool(ctui_wm_json_get(files, "chooser"), 0);
   if (load_clipboard(&cfg->clipboard, ctui_wm_json_get(doc, "clipboard"), err,
                      err_cap)) {
     ctui_wm_config_free(cfg);
@@ -1073,8 +1075,7 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
   if ((docs && docs->type != CTUI_WM_JSON_OBJECT) ||
       (viewer && viewer->type != CTUI_WM_JSON_STRING)) {
     snprintf(err, err_cap,
-             "%s: \"docs\" must be an object, its \"viewer\" a command",
-             path);
+             "%s: \"docs\" must be an object, its \"viewer\" a command", path);
     ctui_wm_config_free(cfg);
     return NULL;
   }
@@ -1131,8 +1132,8 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
   const CTUI_WM_JSON *viewers = ctui_wm_json_get(cfg->vms, "viewers");
   if ((cfg->vms && cfg->vms->type != CTUI_WM_JSON_OBJECT) ||
       (viewers && viewers->type != CTUI_WM_JSON_OBJECT)) {
-    snprintf(err, err_cap,
-             "%s: \"vms\" must be an object, its \"viewers\" too", path);
+    snprintf(err, err_cap, "%s: \"vms\" must be an object, its \"viewers\" too",
+             path);
     ctui_wm_config_free(cfg);
     return NULL;
   }
@@ -1183,8 +1184,8 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
       found = strcmp(cfg->screens[k].name, popups[i].screen) == 0;
     }
     if (!found) {
-      snprintf(err, err_cap, "%s: %s: no screen \"%s\" in \"screens\"",
-               path, popups[i].key, popups[i].screen);
+      snprintf(err, err_cap, "%s: %s: no screen \"%s\" in \"screens\"", path,
+               popups[i].key, popups[i].screen);
       ctui_wm_config_free(cfg);
       return NULL;
     }
@@ -1215,8 +1216,8 @@ static const CTUI_WM_JSON *content_nth(const CTUI_WM_JSON *c, int *n) {
     return c;
   }
   const CTUI_WM_JSON *children = ctui_wm_json_get(c, "children");
-  for (int i = 0; children && children->type == CTUI_WM_JSON_ARRAY &&
-                  i < children->count;
+  for (int i = 0;
+       children && children->type == CTUI_WM_JSON_ARRAY && i < children->count;
        i++) {
     const CTUI_WM_JSON *found = content_nth(&children->items[i], n);
     if (found) {
@@ -1231,8 +1232,7 @@ const CTUI_WM_JSON *ctui_wm_content_nth(const CTUI_WM_JSON *content, int n) {
 }
 
 const CTUI_WM_ZONE *ctui_wm_config_find(const CTUI_WM_CONFIG *cfg,
-                                        const char *screen,
-                                        const char *zone) {
+                                        const char *screen, const char *zone) {
   for (int s = 0; s < cfg->screen_count; s++) {
     if (strcmp(cfg->screens[s].name, screen) != 0) {
       continue;
@@ -1250,8 +1250,7 @@ static int resolve(CTUI_WM_LEN len, int total) {
   return (int)lround(len.percent ? len.value * total / 100.0 : len.value);
 }
 
-CTUI_WM_RECT ctui_wm_zone_rect(const CTUI_WM_ZONE *zone, int out_w,
-                               int out_h) {
+CTUI_WM_RECT ctui_wm_zone_rect(const CTUI_WM_ZONE *zone, int out_w, int out_h) {
   switch (zone->edge) {
   case CTUI_WM_EDGE_TOP:
     return (CTUI_WM_RECT){0, 0, out_w, resolve(zone->h, out_h)};

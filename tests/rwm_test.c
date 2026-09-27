@@ -159,11 +159,11 @@ static void test_rules(void) {
                    "alt+tab / alt+shift+tab the window switcher");
   ctui_wm_rwm_rules_free(&r);
 
-  CTUI_WM_CONFIG *cfg = load(
-      "{\"screens\": {}, \"wm\": {\"border\": 3, \"padding\": 8,"
-      " \"active\": \"#ff0000\", \"keys\": {\"super+v\": \"\","
-      " \"super+t\": \"spawn foot\", \"super+q\": \"minimize\"}}}",
-      err, sizeof err);
+  CTUI_WM_CONFIG *cfg =
+      load("{\"screens\": {}, \"wm\": {\"border\": 3, \"padding\": 8,"
+           " \"active\": \"#ff0000\", \"keys\": {\"super+v\": \"\","
+           " \"super+t\": \"spawn foot\", \"super+q\": \"minimize\"}}}",
+           err, sizeof err);
   CTUI_TEST_ASSERT(cfg && ctui_wm_rwm_rules_load(cfg, &r, err, sizeof err) == 0,
                    "a \"wm\" object loads: %s", cfg ? "" : err);
   CTUI_TEST_ASSERT(r.border == 3 && r.padding == 8 && r.active[0] == 0xff &&
@@ -221,14 +221,15 @@ static void test_window_rules(void) {
                        frame_of(&r, "zen") == -1,
                    "defaults: a sweep opens kitty, no rules");
   ctui_wm_rwm_rules_free(&r);
-  CTUI_WM_CONFIG *cfg = load(
-      "{\"screens\": {}, \"wm\": {\"sweep\": \"\", \"rules\": ["
-      " {\"app_id\": \"zen*\", \"frame\": true},"
-      " {\"app_id\": \"mpv\", \"frame\": false, \"float\": true},"
-      " {\"app_id\": \"steam\", \"output\": \"HDMI-A-1\"},"
-      " {\"app_id\": \"*\", \"zone\": \"main\", \"frame\": true}]}}",
-      err, sizeof err);
-  CTUI_TEST_ASSERT(cfg && ctui_wm_rwm_rules_load(cfg, &r, err, sizeof err) == 0 &&
+  CTUI_WM_CONFIG *cfg =
+      load("{\"screens\": {}, \"wm\": {\"sweep\": \"\", \"rules\": ["
+           " {\"app_id\": \"zen*\", \"frame\": true},"
+           " {\"app_id\": \"mpv\", \"frame\": false, \"float\": true},"
+           " {\"app_id\": \"steam\", \"output\": \"HDMI-A-1\"},"
+           " {\"app_id\": \"*\", \"zone\": \"main\", \"frame\": true}]}}",
+           err, sizeof err);
+  CTUI_TEST_ASSERT(cfg &&
+                       ctui_wm_rwm_rules_load(cfg, &r, err, sizeof err) == 0 &&
                        r.rule_count == 4,
                    "rules load: %s", cfg ? err : "");
   CTUI_TEST_ASSERT(!r.sweep, "\"sweep\": \"\" turns it off");
@@ -236,9 +237,10 @@ static void test_window_rules(void) {
                    "a glob frames zen");
   CTUI_WM_RWM_RULE m;
   ctui_wm_rwm_rule_match(&r, "mpv", &m);
-  CTUI_TEST_ASSERT(m.frame == 0 && m.floating == 1 && strcmp(m.zone, "main") == 0 &&
-                       !m.output,
-                   "the first rule with a key wins it, later ones fill the rest");
+  CTUI_TEST_ASSERT(
+      m.frame == 0 && m.floating == 1 && strcmp(m.zone, "main") == 0 &&
+          !m.output,
+      "the first rule with a key wins it, later ones fill the rest");
   ctui_wm_rwm_rule_match(&r, "steam", &m);
   CTUI_TEST_ASSERT(m.frame == 1 && m.floating == -1 &&
                        strcmp(m.output, "HDMI-A-1") == 0,
@@ -252,8 +254,7 @@ static void test_window_rules(void) {
   CTUI_WM_RWM_BOX b = ctui_wm_rwm_sweep_box(100, 200, 300, 150);
   CTUI_WM_RWM_BOX up = ctui_wm_rwm_sweep_box(400, 350, -300, -150);
   CTUI_TEST_ASSERT(b.x == 100 && b.y == 200 && b.w == 300 && b.h == 150 &&
-                       up.x == 100 && up.y == 200 && up.w == 300 &&
-                       up.h == 150,
+                       up.x == 100 && up.y == 200 && up.w == 300 && up.h == 150,
                    "a sweep is the same box dragged either way");
 }
 
@@ -282,10 +283,10 @@ static void test_area(void) {
                    "\"windows\": true marks a zone");
   CTUI_WM_RWM_BOX dp = {2560, 0, 2560, 1440}, none = {0};
   CTUI_WM_RWM_BOX a = ctui_wm_rwm_area(cfg, "DP-1", dp, none, 0);
-  CTUI_TEST_ASSERT(a.x == 2560 + 400 && a.y == 40 && a.w == 1280 &&
-                       a.h == 1000,
+  CTUI_TEST_ASSERT(a.x == 2560 + 400 && a.y == 40 && a.w == 1280 && a.h == 1000,
                    "a screen's windows fill its \"windows\" zone, in layout "
-                   "coordinates (%d,%d %dx%d)", a.x, a.y, a.w, a.h);
+                   "coordinates (%d,%d %dx%d)",
+                   a.x, a.y, a.w, a.h);
   CTUI_WM_RWM_BOX hdmi = {0, 0, 2560, 1440}, free = {0, 28, 2560, 1412};
   a = ctui_wm_rwm_area(cfg, "HDMI-A-1", hdmi, free, 1);
   CTUI_TEST_ASSERT(a.y == 28 && a.h == 1412,
@@ -330,17 +331,19 @@ static void test_geometry(void) {
 static void test_memory(void) {
   CTUI_WM_RWM_MEMORY m = {0};
   snprintf(m.instance, sizeof m.instance, "%s", "42:1000");
-  ctui_wm_rwm_mem_add(&m, &(CTUI_WM_RWM_MEM){.id = "a1",
-                                             .output = "HDMI-A-1",
-                                             .mode = CTUI_WM_RWM_MODE_FULLSCREEN,
-                                             .before_fs = CTUI_WM_RWM_MODE_TILE,
-                                             .zone = "main"});
-  ctui_wm_rwm_mem_add(&m, &(CTUI_WM_RWM_MEM){.id = "b\"2",
-                                             .output = "DP-1",
-                                             .mode = CTUI_WM_RWM_MODE_FLOAT,
-                                             .before_fs = CTUI_WM_RWM_MODE_FLOAT,
-                                             .box = {10, -5, 640, 480},
-                                             .parent = "a1"});
+  ctui_wm_rwm_mem_add(&m,
+                      &(CTUI_WM_RWM_MEM){.id = "a1",
+                                         .output = "HDMI-A-1",
+                                         .mode = CTUI_WM_RWM_MODE_FULLSCREEN,
+                                         .before_fs = CTUI_WM_RWM_MODE_TILE,
+                                         .zone = "main"});
+  ctui_wm_rwm_mem_add(&m,
+                      &(CTUI_WM_RWM_MEM){.id = "b\"2",
+                                         .output = "DP-1",
+                                         .mode = CTUI_WM_RWM_MODE_FLOAT,
+                                         .before_fs = CTUI_WM_RWM_MODE_FLOAT,
+                                         .box = {10, -5, 640, 480},
+                                         .parent = "a1"});
   char *json = ctui_wm_rwm_mem_json(&m);
   char path[128];
   snprintf(path, sizeof path, "%s/windows.json", g_dir);
@@ -471,8 +474,7 @@ static void test_titlebar(void) {
   bar.buttons = CTUI_WM_RWM_BTN_CLOSE;
   bar.active = 1;
   LIGHTS_OF(bar);
-  CTUI_TEST_ASSERT(l[0].rgb[0] == 0xff && l[1].rgb[1] != 0xbc &&
-                       l[1].col == 4,
+  CTUI_TEST_ASSERT(l[0].rgb[0] == 0xff && l[1].rgb[1] != 0xbc && l[1].col == 4,
                    "a dialog: close lit, the others dim in place");
   bar.hover = CTUI_WM_RWM_PART_CLOSE;
   LIGHTS_OF(bar);
@@ -507,74 +509,70 @@ static void test_input(void) {
                        r.input.repeat_delay == -1,
                    "no config: river's keymap and repeat stay");
   double v = -5;
-  CTUI_TEST_ASSERT(!ctui_wm_rwm_input_value(&r.input, 1,
-                                            CTUI_WM_RWM_IN_TAP, &v) &&
-                       v == -5,
-                   "and no libinput setting is touched");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_rwm_input_value(&r.input, 1, CTUI_WM_RWM_IN_TAP, &v) && v == -5,
+      "and no libinput setting is touched");
   ctui_wm_rwm_rules_free(&r);
 
-  CTUI_WM_CONFIG *cfg = load(
-      "{\"screens\":{},\"wm\":{"
-      "\"keyboard\":{\"layout\":\"de,us\",\"options\":\"caps:escape\","
-      "\"repeat_rate\":40,\"repeat_delay\":250},"
-      "\"pointer\":{\"accel_profile\":\"flat\",\"accel_speed\":-0.25,"
-      "\"natural_scroll\":false,\"scroll_factor\":1.5},"
-      "\"touchpad\":{\"tap\":true,\"natural_scroll\":true,"
-      "\"click_method\":\"clickfinger\",\"drag_lock\":true,"
-      "\"scroll_method\":\"two_finger\",\"events\":"
-      "\"disabled_on_external_mouse\"}}}",
-      err, sizeof err);
+  CTUI_WM_CONFIG *cfg =
+      load("{\"screens\":{},\"wm\":{"
+           "\"keyboard\":{\"layout\":\"de,us\",\"options\":\"caps:escape\","
+           "\"repeat_rate\":40,\"repeat_delay\":250},"
+           "\"pointer\":{\"accel_profile\":\"flat\",\"accel_speed\":-0.25,"
+           "\"natural_scroll\":false,\"scroll_factor\":1.5},"
+           "\"touchpad\":{\"tap\":true,\"natural_scroll\":true,"
+           "\"click_method\":\"clickfinger\",\"drag_lock\":true,"
+           "\"scroll_method\":\"two_finger\",\"events\":"
+           "\"disabled_on_external_mouse\"}}}",
+           err, sizeof err);
   CTUI_TEST_ASSERT(cfg != NULL, "a config with input settings loads (%s)",
                    cfg ? "" : err);
   int rc = ctui_wm_rwm_rules_load(cfg, &r, err, sizeof err);
-  CTUI_TEST_ASSERT(rc == 0 && r.input.has_keymap &&
-                       strcmp(r.input.layout, "de,us") == 0 &&
-                       strcmp(r.input.options, "caps:escape") == 0 &&
-                       !r.input.variant && r.input.repeat_rate == 40 &&
-                       r.input.repeat_delay == 250,
-                   "keyboard: names and repeat (%s)", rc ? err : "");
-  CTUI_TEST_ASSERT(ctui_wm_rwm_input_value(&r.input, 0,
-                                           CTUI_WM_RWM_IN_ACCEL_PROFILE, &v) &&
-                       v == 1,
-                   "\"flat\" is the protocol's 1");
-  CTUI_TEST_ASSERT(ctui_wm_rwm_input_value(&r.input, 0,
-                                           CTUI_WM_RWM_IN_ACCEL_SPEED, &v) &&
-                       v == -0.25,
-                   "accel_speed as given");
-  CTUI_TEST_ASSERT(ctui_wm_rwm_input_value(&r.input, 0,
-                                           CTUI_WM_RWM_IN_NATURAL_SCROLL, &v) &&
-                       v == 0 &&
-                       ctui_wm_rwm_input_value(&r.input, 1,
-                                               CTUI_WM_RWM_IN_NATURAL_SCROLL,
-                                               &v) &&
-                       v == 1,
-                   "a mouse scrolls the classic way, the touchpad naturally");
-  CTUI_TEST_ASSERT(ctui_wm_rwm_input_value(&r.input, 1,
-                                           CTUI_WM_RWM_IN_ACCEL_PROFILE, &v) &&
-                       v == 1,
-                   "the touchpad falls back to \"pointer\" where it's silent");
-  CTUI_TEST_ASSERT(!ctui_wm_rwm_input_value(&r.input, 0, CTUI_WM_RWM_IN_TAP,
-                                            &v),
-                   "a mouse gets no touchpad settings");
-  CTUI_TEST_ASSERT(ctui_wm_rwm_input_value(&r.input, 1, CTUI_WM_RWM_IN_TAP,
-                                           &v) && v == 1 &&
-                       ctui_wm_rwm_input_value(&r.input, 1,
-                                               CTUI_WM_RWM_IN_CLICK_METHOD,
-                                               &v) && v == 2 &&
-                       ctui_wm_rwm_input_value(&r.input, 1,
-                                               CTUI_WM_RWM_IN_DRAG_LOCK,
-                                               &v) && v == 1 &&
-                       ctui_wm_rwm_input_value(&r.input, 1,
-                                               CTUI_WM_RWM_IN_EVENTS, &v) &&
-                       v == 2,
-                   "touchpad words -> protocol values (drag_lock true = "
-                   "timeout)");
-  CTUI_TEST_ASSERT(ctui_wm_rwm_input_value(&r.input, 1,
-                                           CTUI_WM_RWM_IN_SCROLL_FACTOR, &v) &&
-                       v == 1.5,
-                   "scroll_factor is river's, for both");
+  CTUI_TEST_ASSERT(
+      rc == 0 && r.input.has_keymap && strcmp(r.input.layout, "de,us") == 0 &&
+          strcmp(r.input.options, "caps:escape") == 0 && !r.input.variant &&
+          r.input.repeat_rate == 40 && r.input.repeat_delay == 250,
+      "keyboard: names and repeat (%s)", rc ? err : "");
+  CTUI_TEST_ASSERT(
+      ctui_wm_rwm_input_value(&r.input, 0, CTUI_WM_RWM_IN_ACCEL_PROFILE, &v) &&
+          v == 1,
+      "\"flat\" is the protocol's 1");
+  CTUI_TEST_ASSERT(
+      ctui_wm_rwm_input_value(&r.input, 0, CTUI_WM_RWM_IN_ACCEL_SPEED, &v) &&
+          v == -0.25,
+      "accel_speed as given");
+  CTUI_TEST_ASSERT(
+      ctui_wm_rwm_input_value(&r.input, 0, CTUI_WM_RWM_IN_NATURAL_SCROLL, &v) &&
+          v == 0 &&
+          ctui_wm_rwm_input_value(&r.input, 1, CTUI_WM_RWM_IN_NATURAL_SCROLL,
+                                  &v) &&
+          v == 1,
+      "a mouse scrolls the classic way, the touchpad naturally");
+  CTUI_TEST_ASSERT(
+      ctui_wm_rwm_input_value(&r.input, 1, CTUI_WM_RWM_IN_ACCEL_PROFILE, &v) &&
+          v == 1,
+      "the touchpad falls back to \"pointer\" where it's silent");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_rwm_input_value(&r.input, 0, CTUI_WM_RWM_IN_TAP, &v),
+      "a mouse gets no touchpad settings");
+  CTUI_TEST_ASSERT(
+      ctui_wm_rwm_input_value(&r.input, 1, CTUI_WM_RWM_IN_TAP, &v) && v == 1 &&
+          ctui_wm_rwm_input_value(&r.input, 1, CTUI_WM_RWM_IN_CLICK_METHOD,
+                                  &v) &&
+          v == 2 &&
+          ctui_wm_rwm_input_value(&r.input, 1, CTUI_WM_RWM_IN_DRAG_LOCK, &v) &&
+          v == 1 &&
+          ctui_wm_rwm_input_value(&r.input, 1, CTUI_WM_RWM_IN_EVENTS, &v) &&
+          v == 2,
+      "touchpad words -> protocol values (drag_lock true = "
+      "timeout)");
+  CTUI_TEST_ASSERT(
+      ctui_wm_rwm_input_value(&r.input, 1, CTUI_WM_RWM_IN_SCROLL_FACTOR, &v) &&
+          v == 1.5,
+      "scroll_factor is river's, for both");
   char *km = ctui_wm_rwm_input_keymap(&r.input);
-  CTUI_TEST_ASSERT(km && strstr(km, "xkb_keymap") && strstr(km, "German") && strstr(km, "English"),
+  CTUI_TEST_ASSERT(km && strstr(km, "xkb_keymap") && strstr(km, "German") &&
+                       strstr(km, "English"),
                    "the keymap compiles, with both layouts");
   free(km);
   ctui_wm_rwm_rules_free(&r);

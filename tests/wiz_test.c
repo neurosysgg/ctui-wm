@@ -5,9 +5,9 @@
 /* strdup() is POSIX, not C11 */
 #define _DEFAULT_SOURCE
 
+#include "widgets/batview.h"
 #include "wiz.h"
 #include "wizview.h"
-#include "widgets/batview.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -143,23 +143,26 @@ static void test_store(void) {
                        strstr(out, "{\"state\":false}"),
                    "toggle");
   ctui_wm_json_free(m);
-  m = parse("{\"cmd\":\"lights\",\"action\":\"set\",\"id\":\"wiz:a8bb50aabbcc\","
-            "\"temp\":9000}");
+  m = parse(
+      "{\"cmd\":\"lights\",\"action\":\"set\",\"id\":\"wiz:a8bb50aabbcc\","
+      "\"temp\":9000}");
   CTUI_TEST_ASSERT(ctui_wm_wiz_command(&w, m, &host, out, sizeof out) &&
                        strstr(out, "\"state\":true,\"temp\":6500") &&
                        w.lights[0].temp == 6500,
                    "a white, clamped to what the bulbs take");
   ctui_wm_json_free(m);
-  m = parse("{\"cmd\":\"lights\",\"action\":\"set\",\"id\":\"wiz:a8bb50aabbcc\","
-            "\"rgb\":\"#00ff80\",\"dimming\":3}");
+  m = parse(
+      "{\"cmd\":\"lights\",\"action\":\"set\",\"id\":\"wiz:a8bb50aabbcc\","
+      "\"rgb\":\"#00ff80\",\"dimming\":3}");
   CTUI_TEST_ASSERT(ctui_wm_wiz_command(&w, m, &host, out, sizeof out) &&
                        strstr(out, "\"dimming\":10,\"r\":0,\"g\":255,"
                                    "\"b\":128") &&
                        w.lights[0].temp == 0,
                    "a colour (and a level, floored at 10)");
   ctui_wm_json_free(m);
-  m = parse("{\"cmd\":\"lights\",\"action\":\"set\",\"id\":\"wiz:a8bb50aabbcc\","
-            "\"scene\":6}");
+  m = parse(
+      "{\"cmd\":\"lights\",\"action\":\"set\",\"id\":\"wiz:a8bb50aabbcc\","
+      "\"scene\":6}");
   CTUI_TEST_ASSERT(ctui_wm_wiz_command(&w, m, &host, out, sizeof out) &&
                        strstr(out, "\"sceneId\":6") && w.lights[0].scene == 6,
                    "a scene");
@@ -200,10 +203,9 @@ static void test_socket(void) {
   struct sockaddr_in from;
   socklen_t flen = sizeof from;
   struct pollfd p = {.fd = bulb, .events = POLLIN};
-  ssize_t n = poll(&p, 1, 1000) > 0
-                  ? recvfrom(bulb, buf, sizeof buf - 1, 0,
-                             (struct sockaddr *)&from, &flen)
-                  : -1;
+  ssize_t n = poll(&p, 1, 1000) > 0 ? recvfrom(bulb, buf, sizeof buf - 1, 0,
+                                               (struct sockaddr *)&from, &flen)
+                                    : -1;
   buf[n > 0 ? n : 0] = '\0';
   CTUI_TEST_ASSERT(n > 0 && strstr(buf, "\"getPilot\""),
                    "the first round asks the configured host");
@@ -223,7 +225,8 @@ static void test_socket(void) {
   ctui_wm_json_free(m);
   n = poll(&p, 1, 1000) > 0 ? recv(bulb, buf, sizeof buf - 1, 0) : -1;
   buf[n > 0 ? n : 0] = '\0';
-  CTUI_TEST_ASSERT(strstr(buf, "\"setPilot\"") && strstr(buf, "\"state\":false"),
+  CTUI_TEST_ASSERT(strstr(buf, "\"setPilot\"") &&
+                       strstr(buf, "\"state\":false"),
                    "the bulb gets its setPilot");
 
   /* no replies: offline after CTUI_WM_WIZ_MISSES rounds */
@@ -337,10 +340,10 @@ static void test_wizview(void) {
                        ctui_test_row_contains(screen, 5, "scene      ‹ Cozy ›"),
                    "the light, its switch, then the four rows");
   char cmd[512];
-  CTUI_TEST_ASSERT(!ctui_wm_wizview_mouse(&v, CTUI_MOUSE_PRESS, 0, 0, 0, cmd,
-                                          sizeof cmd) &&
-                       v.at == 0,
-                   "‹ shows the previous light");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_wizview_mouse(&v, CTUI_MOUSE_PRESS, 0, 0, 0, cmd, sizeof cmd) &&
+          v.at == 0,
+      "‹ shows the previous light");
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "Desk 1/3") &&
                        ctui_test_row_contains(screen, 0, "● on") &&
@@ -351,17 +354,18 @@ static void test_wizview(void) {
                        strstr(cmd, "\"action\":\"toggle\",\"id\":\"wiz:aa\""),
                    "a click on \"on\" switches it");
   int bar0 = 11, bar = cols - 6 - bar0;
-  CTUI_TEST_ASSERT(ctui_wm_wizview_mouse(&v, CTUI_MOUSE_PRESS, 2, bar0 + bar - 1,
-                                         0, cmd, sizeof cmd) &&
-                       strstr(cmd, "\"dimming\":100") && v.dragging,
-                   "a click on the brightness bar's end: 100 %%, a drag starts");
-  CTUI_TEST_ASSERT(ctui_wm_wizview_mouse(&v, CTUI_MOUSE_MOTION, 5, 0, 0, cmd,
-                                         sizeof cmd) &&
-                       strstr(cmd, "\"dimming\":10") &&
-                       !ctui_wm_wizview_mouse(&v, CTUI_MOUSE_RELEASE, 5, 0, 0,
-                                              cmd, sizeof cmd) &&
-                       !v.dragging,
-                   "dragged left of the bar: its floor; released: done");
+  CTUI_TEST_ASSERT(
+      ctui_wm_wizview_mouse(&v, CTUI_MOUSE_PRESS, 2, bar0 + bar - 1, 0, cmd,
+                            sizeof cmd) &&
+          strstr(cmd, "\"dimming\":100") && v.dragging,
+      "a click on the brightness bar's end: 100 %%, a drag starts");
+  CTUI_TEST_ASSERT(
+      ctui_wm_wizview_mouse(&v, CTUI_MOUSE_MOTION, 5, 0, 0, cmd, sizeof cmd) &&
+          strstr(cmd, "\"dimming\":10") &&
+          !ctui_wm_wizview_mouse(&v, CTUI_MOUSE_RELEASE, 5, 0, 0, cmd,
+                                 sizeof cmd) &&
+          !v.dragging,
+      "dragged left of the bar: its floor; released: done");
   CTUI_TEST_ASSERT(ctui_wm_wizview_mouse(&v, CTUI_MOUSE_PRESS, 3, bar0, 0, cmd,
                                          sizeof cmd) &&
                        strstr(cmd, "\"temp\":2200"),
@@ -373,17 +377,18 @@ static void test_wizview(void) {
                    "the second swatch: orange");
   ctui_wm_wizview_mouse(&v, CTUI_MOUSE_PRESS, 5, bar0 + 7, 0, cmd, sizeof cmd);
   CTUI_TEST_ASSERT(v.scene == 7, "the scene's › offers the next one");
-  CTUI_TEST_ASSERT(ctui_wm_wizview_key(&v, CTUI_KEY_ENTER, 0, cmd, sizeof cmd) &&
-                       strstr(cmd, "\"scene\":7"),
-                   "enter on the scene row applies it");
+  CTUI_TEST_ASSERT(
+      ctui_wm_wizview_key(&v, CTUI_KEY_ENTER, 0, cmd, sizeof cmd) &&
+          strstr(cmd, "\"scene\":7"),
+      "enter on the scene row applies it");
   ctui_wm_wizview_key(&v, CTUI_KEY_UP, 0, cmd, sizeof cmd);
   ctui_wm_wizview_key(&v, CTUI_KEY_UP, 0, cmd, sizeof cmd);
   ctui_wm_wizview_key(&v, CTUI_KEY_UP, 0, cmd, sizeof cmd);
-  CTUI_TEST_ASSERT(v.row == 0 &&
-                       ctui_wm_wizview_key(&v, CTUI_KEY_RIGHT, 0, cmd,
-                                           sizeof cmd) &&
-                       strstr(cmd, "\"dimming\":75"),
-                   "keys: up to brightness, right steps it 5 %%");
+  CTUI_TEST_ASSERT(
+      v.row == 0 &&
+          ctui_wm_wizview_key(&v, CTUI_KEY_RIGHT, 0, cmd, sizeof cmd) &&
+          strstr(cmd, "\"dimming\":75"),
+      "keys: up to brightness, right steps it 5 %%");
   ctui_wm_wizview_key(&v, CTUI_KEY_TAB, 0, cmd, sizeof cmd);
   CTUI_TEST_ASSERT(v.at == 1, "tab: the next light");
   ctui_app_free(&app);

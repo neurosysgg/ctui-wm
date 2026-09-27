@@ -20,13 +20,13 @@
 
 typedef struct {
   int visible;
-  char icon[64];   /* freedesktop icon name, as the caller sent it */
-  char label[64];  /* "Volume", "Microphone", ... ("" for plain text) */
-  char text[256];  /* the text of a text OSD, or extra info */
-  int value, max;  /* a progress OSD: value of max; value -1 = text only */
-  long until_ms;   /* monotonic ms when it hides */
-  unsigned seq;    /* bumps on every show, so a repeat still counts */
-  int timeout_ms;  /* from the config's "osd" object */
+  char icon[64];  /* freedesktop icon name, as the caller sent it */
+  char label[64]; /* "Volume", "Microphone", ... ("" for plain text) */
+  char text[256]; /* the text of a text OSD, or extra info */
+  int value, max; /* a progress OSD: value of max; value -1 = text only */
+  long until_ms;  /* monotonic ms when it hides */
+  unsigned seq;   /* bumps on every show, so a repeat still counts */
+  int timeout_ms; /* from the config's "osd" object */
 
   /* called after every change, e.g. to push the new state to the hub */
   void (*changed)(void *userdata);

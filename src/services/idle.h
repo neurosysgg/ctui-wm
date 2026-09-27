@@ -58,15 +58,15 @@ struct CTUI_WM_IDLE {
   struct IDLE_WL *wl; /* the Wayland side, NULL without one */
   sd_bus *bus;        /* the system bus, NULL without one */
   sd_bus_slot *slots[3];
-  char *session_path; /* our logind session, for its Lock signal */
+  char *session_path;            /* our logind session, for its Lock signal */
   int idled[CTUI_WM_IDLE_KINDS]; /* its timeout has passed, no input since */
   unsigned generation;           /* for replies that outlive a close */
-  int delay_fd;         /* the delay inhibitor, -1 = not held */
-  long release_at;      /* when the delay goes regardless (0: not due) */
-  pid_t lock_pid;       /* the locker, while it runs */
-  int own;              /* ...and it is ours */
-  int ready_fd;         /* its ready pipe until it locks, -1 = none */
-  int lock_ready;       /* it said the screen is locked */
+  int delay_fd;                  /* the delay inhibitor, -1 = not held */
+  long release_at; /* when the delay goes regardless (0: not due) */
+  pid_t lock_pid;  /* the locker, while it runs */
+  int own;         /* ...and it is ours */
+  int ready_fd;    /* its ready pipe until it locks, -1 = none */
+  int lock_ready;  /* it said the screen is locked */
   long restarts[CTUI_WM_IDLE_RESTARTS]; /* when it was last run again */
 };
 

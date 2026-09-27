@@ -128,8 +128,8 @@ void ctui_wm_settings_box_open(const char *title, CTUI_FORM_ROW *rows,
                                int count, int save_row, void (*save)(void),
                                void (*hints)(void)) {
   g_box.title = title;
-  g_box.form = (CTUI_FORM){.rows = rows, .count = count, .drag = -1,
-                           .style = &g_sh.style};
+  g_box.form = (CTUI_FORM){
+      .rows = rows, .count = count, .drag = -1, .style = &g_sh.style};
   g_box.save_row = save_row;
   g_box.save = save;
   g_box.hints = hints;

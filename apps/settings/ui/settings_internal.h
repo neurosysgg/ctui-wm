@@ -6,22 +6,22 @@
  * models beside it (apps/settings/NAME.h) are what the tests see. */
 
 #include "app/appshell.h"
-#include "compositor/outman.h"
 #include "base/config.h"
-#include "xdg/ini.h"
-#include "xdg/mime.h"
 #include "base/hub.h"
 #include "base/hubconn.h"
 #include "base/jsonedit.h"
+#include "compositor/outman.h"
 #include "keys.h"
-#include "look.h"
 #include "live.h"
+#include "look.h"
 #include "rules.h" /* the river plugin's: "wm" checked as it will be */
 #include "settings.h"
 #include "system.h"
 #include "wmrules.h"
-#include "zones.h"
+#include "xdg/ini.h"
+#include "xdg/mime.h"
 #include "xkb.h"
+#include "zones.h"
 
 #include "ctui.h"
 #include "widgets/dialog.h"
@@ -60,8 +60,8 @@ extern int g_in_page;
 extern char g_status[512];
 extern int g_status_err;
 extern CTUI_TIMER *g_save_timer;
-extern CTUI_WIDGET g_side_w, g_rule_w, g_page_w, g_form_w, g_status_w,
-    g_pick_w, g_pick_table_w, g_dlg_w, g_list_w;
+extern CTUI_WIDGET g_side_w, g_rule_w, g_page_w, g_form_w, g_status_w, g_pick_w,
+    g_pick_table_w, g_dlg_w, g_list_w;
 
 PAGE *ctui_wm_settings_cur_page(void);
 void ctui_wm_settings_status(int err, const char *fmt, ...)
@@ -88,9 +88,9 @@ typedef struct {
   int open;
   const char *title;
   CTUI_FORM form;
-  int save_row;         /* its Save button; Cancel is the row after it */
-  void (*save)(void);   /* Save pressed, or Enter in an entry */
-  void (*hints)(void);  /* the rows' hints, before each draw */
+  int save_row;        /* its Save button; Cancel is the row after it */
+  void (*save)(void);  /* Save pressed, or Enter in an entry */
+  void (*hints)(void); /* the rows' hints, before each draw */
   int x, y, w, h;
 } BOX;
 
@@ -107,16 +107,14 @@ void ctui_wm_settings_dialog_open(const char *title, void (*done)(int),
 void ctui_wm_settings_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_dlg_result(int what);
 int ctui_wm_settings_section_off_ask(PAGE *p, int i);
-void ctui_wm_settings_draw_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                               int x, int y, int w, int h,
-                               const char *title);
+void ctui_wm_settings_draw_box(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int x,
+                               int y, int w, int h, const char *title);
 void ctui_wm_settings_box_open(const char *title, CTUI_FORM_ROW *rows,
                                int count, int save_row, void (*save)(void),
                                void (*hints)(void));
 int ctui_wm_settings_box_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
 int ctui_wm_settings_box_mouse(const CTUI_MOUSE_EVENT_DATA *m);
-void ctui_wm_settings_box_form_layout(CTUI_WIDGET *self,
-                                      CTUI_COMPOSITOR *comp);
+void ctui_wm_settings_box_form_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_box_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* --- picker.c: xkb's list for a keyboard row, or any list to pick from --- */
@@ -164,10 +162,10 @@ extern char g_zone_names[MAX_NAMES][64], g_output_names[MAX_NAMES][64];
 extern const char *g_zone_opts[MAX_NAMES + 2], *g_output_opts[MAX_NAMES + 2];
 extern int g_zone_count, g_output_count;
 
-void ctui_wm_settings_add_name(char (*names)[64], const char **opts,
-                               int *count, const char *name);
-void ctui_wm_settings_list_commit(char *(*write)(const char *text,
-                                                 char *err, size_t cap));
+void ctui_wm_settings_add_name(char (*names)[64], const char **opts, int *count,
+                               const char *name);
+void ctui_wm_settings_list_commit(char *(*write)(const char *text, char *err,
+                                                 size_t cap));
 void ctui_wm_settings_key_action_ask(const char *key, const char *action,
                                      const char *problem);
 int ctui_wm_settings_keys_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
@@ -221,8 +219,21 @@ void ctui_wm_settings_system_free(void);
 
 /* --- page_look.c: appearance --- */
 
-enum { LK_H1, LK_STYLE, LK_G1, LK_H2, LK_GTK, LK_ICONS, LK_CURSOR, LK_SIZE,
-       LK_G2, LK_H3, LK_FONT, LK_MONO, LK_ROWS };
+enum {
+  LK_H1,
+  LK_STYLE,
+  LK_G1,
+  LK_H2,
+  LK_GTK,
+  LK_ICONS,
+  LK_CURSOR,
+  LK_SIZE,
+  LK_G2,
+  LK_H3,
+  LK_FONT,
+  LK_MONO,
+  LK_ROWS
+};
 
 typedef struct {
   int read, have_gsettings;
@@ -264,13 +275,11 @@ void ctui_wm_settings_side_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_rule_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_page_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_form_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
-void ctui_wm_settings_status_layout(CTUI_WIDGET *self,
-                                    CTUI_COMPOSITOR *comp);
+void ctui_wm_settings_status_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_full_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_rule_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
-void ctui_wm_settings_status_render(CTUI_WIDGET *self,
-                                    CTUI_COMPOSITOR *comp);
+void ctui_wm_settings_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 
 /* --- input.c --- */
 

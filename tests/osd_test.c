@@ -42,12 +42,11 @@ int main(void) {
   o.timeout_ms = 1000;
 
   CTUI_WM_OSD_ARGS vol = {.ints = {60, 150}, .int_count = 2};
-  CTUI_TEST_ASSERT(ctui_wm_osd_call(&o, "volumeChanged", &vol, 0) == 0 &&
-                       o.visible && o.value == 60 && o.max == 150 &&
-                       strcmp(o.label, "Volume") == 0 &&
-                       strcmp(o.icon, "audio-volume-medium") == 0 &&
-                       g_changes == 1,
-                   "volumeChanged(ii): value of max, icon by level");
+  CTUI_TEST_ASSERT(
+      ctui_wm_osd_call(&o, "volumeChanged", &vol, 0) == 0 && o.visible &&
+          o.value == 60 && o.max == 150 && strcmp(o.label, "Volume") == 0 &&
+          strcmp(o.icon, "audio-volume-medium") == 0 && g_changes == 1,
+      "volumeChanged(ii): value of max, icon by level");
   CTUI_WM_OSD_ARGS mute = {.ints = {0}, .int_count = 1};
   unsigned seq = o.seq;
   ctui_wm_osd_call(&o, "volumeChanged", &mute, 500);
@@ -90,8 +89,8 @@ int main(void) {
   load(&o, &ov);
   int rows = 3, cols = 40;
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
-  CTUI_WIDGET w = ctui_widget_make(0, 0, 0, 0, &ov, ctui_wm_osdview_render,
-                                   fill_layout);
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, 0, 0, &ov, ctui_wm_osdview_render, fill_layout);
   CTUI_WIDGET *widgets[] = {&w};
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);
@@ -113,8 +112,8 @@ int main(void) {
   ctui_wm_osd_call(&o, "volumeChanged", &v95, 3000);
   load(&o, &ov);
   ctui_app_render(&app, screen);
-  uint32_t end95 = ctui_test_cell(screen, 1, 32), pct95 =
-      ctui_test_cell(screen, 1, 38);
+  uint32_t end95 = ctui_test_cell(screen, 1, 32),
+           pct95 = ctui_test_cell(screen, 1, 38);
   ctui_wm_osd_call(&o, "volumeChanged", &v100, 3000);
   load(&o, &ov);
   ctui_app_render(&app, screen);

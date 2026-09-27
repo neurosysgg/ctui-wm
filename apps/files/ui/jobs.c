@@ -270,9 +270,8 @@ void ctui_wm_files_ui_empty_ask(void) {
     ctui_wm_files_ui_status("the trash is empty");
     return;
   }
-  snprintf(g_dlg_text, sizeof g_dlg_text,
-           "%d item%s will be gone for good.", g_dir.all_count,
-           g_dir.all_count == 1 ? "" : "s");
+  snprintf(g_dlg_text, sizeof g_dlg_text, "%d item%s will be gone for good.",
+           g_dir.all_count, g_dir.all_count == 1 ? "" : "s");
   ctui_wm_files_ui_dialog_open(DLG_EMPTY, "Empty the trash?", NULL, 1, "Empty",
                                "Cancel", DLG_END);
 }
@@ -391,8 +390,7 @@ static int on_job(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     job_end();
   } else if (what == CTUI_WM_FILES_JOB_CONFLICT) {
     conflict_show();
-  } else if (what == CTUI_WM_FILES_JOB_PROGRESS &&
-             g_dlg_mode == DLG_PROGRESS) {
+  } else if (what == CTUI_WM_FILES_JOB_PROGRESS && g_dlg_mode == DLG_PROGRESS) {
     progress_text();
   }
   return what != CTUI_WM_FILES_JOB_NOTHING;
@@ -431,8 +429,7 @@ void ctui_wm_files_ui_job_begin(int kind, char **paths, int n,
     ctui_wm_files_job_free(&g_job);
     return;
   }
-  g_job_watch = ctui_io_watch(g_job.from_child, CTUI_IO_READ, &g_dlg_w,
-                              on_job);
+  g_job_watch = ctui_io_watch(g_job.from_child, CTUI_IO_READ, &g_dlg_w, on_job);
   g_job_timer = ctui_timer_register(JOB_BOX_MS, &g_dlg_w, on_job_timer);
   ctui_wm_files_ui_status("%s...", ctui_wm_files_ui_job_verb(kind, 0));
 }
@@ -475,8 +472,7 @@ void ctui_wm_files_ui_dialog_done(int pick) {
       int n = 0;
       for (int i = 0; all && i < g_dir.all_count; i++) {
         char p[PATH_MAX];
-        if (ctui_wm_files_join(&g_dir, g_dir.all[i].name, p, sizeof p) ==
-            0) {
+        if (ctui_wm_files_join(&g_dir, g_dir.all[i].name, p, sizeof p) == 0) {
           all[n++] = strdup(p);
         }
       }

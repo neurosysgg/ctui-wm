@@ -29,10 +29,8 @@ CTUI_TABLE_COLUMN g_columns[] = {
     {.title = "Size", .width = 7, .align_right = 1},
     {.title = "Modified", .width = 12},
 };
-CTUI_TABLE g_table = {.columns = g_columns,
-                      .column_count = 3,
-                      .header = 1,
-                      .sort_col = 0};
+CTUI_TABLE g_table = {
+    .columns = g_columns, .column_count = 3, .header = 1, .sort_col = 0};
 CTUI_TEXTVIEW g_text = {.wrap = 1};
 CTUI_WM_FILES_PREVIEW g_pv;
 char g_pv_name[256];
@@ -43,9 +41,8 @@ char g_pv_path[PATH_MAX];
 char g_img[PATH_MAX];
 pid_t g_thumb_pid;
 char g_thumb_for[PATH_MAX];
-CTUI_ENTRY g_filter = {.buf = g_dir.filter,
-                       .cap = sizeof g_dir.filter,
-                       .placeholder = "filter"};
+CTUI_ENTRY g_filter = {
+    .buf = g_dir.filter, .cap = sizeof g_dir.filter, .placeholder = "filter"};
 int g_focus = FOCUS_TABLE;
 char g_status[512];
 char g_home[PATH_MAX];
@@ -78,9 +75,8 @@ const char *g_choose_title, *g_choose_accept;
 CTUI_WM_FILES_FILTER g_filters[CHOOSER_FILTERS];
 int g_nfilters, g_cur_filter = -1;
 char g_save_name[NAME_MAX + 1];
-CTUI_ENTRY g_save_entry = {.buf = g_save_name,
-                           .cap = sizeof g_save_name,
-                           .placeholder = "name"};
+CTUI_ENTRY g_save_entry = {
+    .buf = g_save_name, .cap = sizeof g_save_name, .placeholder = "name"};
 char g_replace_path[PATH_MAX];
 CTUI_WM_HUBCONN g_choose_conn = {.fd = -1}; /* unstarted */
 char **g_picked;
@@ -108,13 +104,14 @@ static void places_load(void) {
 }
 
 static void usage(FILE *f) {
-  fprintf(f, "usage: ctui-files [--popup] [--config=PATH] [DIRECTORY|FILE]\n"
-             "       ctui-files --chooser=open|open-multiple|dir|save|save-files"
-             "\n                  [--title=T] [--accept=L] [--name=N] "
-             "[--filter=SPEC]... [DIR]\n"
-             "A file manager: the directory (default: the current one) as a "
-             "table,\na preview of the selection, places on the left; a "
-             "FILE opens its folder\nwith it selected. See docs/files.md.\n");
+  fprintf(f,
+          "usage: ctui-files [--popup] [--config=PATH] [DIRECTORY|FILE]\n"
+          "       ctui-files --chooser=open|open-multiple|dir|save|save-files"
+          "\n                  [--title=T] [--accept=L] [--name=N] "
+          "[--filter=SPEC]... [DIR]\n"
+          "A file manager: the directory (default: the current one) as a "
+          "table,\na preview of the selection, places on the left; a "
+          "FILE opens its folder\nwith it selected. See docs/files.md.\n");
 }
 
 int main(int argc, char **argv) {
@@ -162,10 +159,9 @@ int main(int argc, char **argv) {
     }
   }
   if (g_choose) {
-    g_cur_filter = filter_index >= 0 && filter_index < g_nfilters
-                       ? filter_index
-                   : g_nfilters ? 0
-                                : -1;
+    g_cur_filter = filter_index >= 0 && filter_index < g_nfilters ? filter_index
+                   : g_nfilters                                   ? 0
+                                                                  : -1;
     g_dir.keep = ctui_wm_files_ui_keep_file;
     if (name) {
       ctui_entry_set(&g_save_entry, name);
@@ -205,18 +201,18 @@ int main(int argc, char **argv) {
   g_name_entry.style = &g_sh.style;
   g_kitty = (ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0;
   const char *cache = getenv("XDG_CACHE_HOME");
-  int tn = cache && cache[0] == '/'
-               ? snprintf(g_thumbs, sizeof g_thumbs, "%s/thumbnails", cache)
-               : snprintf(g_thumbs, sizeof g_thumbs, "%s/.cache/thumbnails",
-                          g_home);
+  int tn =
+      cache && cache[0] == '/'
+          ? snprintf(g_thumbs, sizeof g_thumbs, "%s/thumbnails", cache)
+          : snprintf(g_thumbs, sizeof g_thumbs, "%s/.cache/thumbnails", g_home);
   if (tn < 0 || (size_t)tn >= sizeof g_thumbs) {
     g_thumbs[0] = '\0';
   }
   const char *data = getenv("XDG_DATA_HOME");
-  int n = data && data[0] == '/'
-              ? snprintf(g_trash, sizeof g_trash, "%s/Trash", data)
-              : snprintf(g_trash, sizeof g_trash, "%s/.local/share/Trash",
-                         g_home);
+  int n =
+      data && data[0] == '/'
+          ? snprintf(g_trash, sizeof g_trash, "%s/Trash", data)
+          : snprintf(g_trash, sizeof g_trash, "%s/.local/share/Trash", g_home);
   if (n < 0 || (size_t)n >= sizeof g_trash) {
     g_trash[0] = '\0'; /* no trash, rather than someone else's */
   }
@@ -227,9 +223,9 @@ int main(int argc, char **argv) {
 
   ctui_wm_files_ui_widgets_make();
   /* the frame first: it sets the inner area the others lay out in */
-  CTUI_WIDGET *widgets[] = {&g_frame_w,  &g_header_w, &g_rules_w,
-                            &g_side_w_,  &g_table_w_, &g_pv_w_,
-                            &g_text_w,   &g_status_w, &g_dlg_w};
+  CTUI_WIDGET *widgets[] = {&g_frame_w, &g_header_w, &g_rules_w,
+                            &g_side_w_, &g_table_w_, &g_pv_w_,
+                            &g_text_w,  &g_status_w, &g_dlg_w};
   if (ctui_app_init(&g_files_app, widgets, 9, rows, cols) != 0) {
     ctui_shutdown();
     fprintf(stderr, "ctui-files: can't set up the app\n");

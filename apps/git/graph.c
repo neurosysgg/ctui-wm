@@ -43,8 +43,8 @@ static void want(CTUI_WM_GIT_LANE *l, const char *hash) {
 
 static int find(const CTUI_WM_GIT_GRAPH *g, const char *hash) {
   for (int i = 0; i < g->count; i++) {
-    if (g->lanes[i].want[0] && !strncmp(g->lanes[i].want, hash,
-                                        CTUI_WM_GIT_HASH - 1)) {
+    if (g->lanes[i].want[0] &&
+        !strncmp(g->lanes[i].want, hash, CTUI_WM_GIT_HASH - 1)) {
       return i;
     }
   }
@@ -134,12 +134,10 @@ int ctui_wm_git_graph_add(CTUI_WM_GIT_GRAPH *g, const char *hash,
       c[i].glyph = right ? CTUI_WM_GIT_G_TEE_LEFT : CTUI_WM_GIT_G_TEE_RIGHT;
       c[i].color = kcolor[i];
     } else if (kind[i] == K_DOWN) {
-      c[i].glyph = right ? CTUI_WM_GIT_G_DOWN_LEFT
-                         : CTUI_WM_GIT_G_DOWN_RIGHT;
+      c[i].glyph = right ? CTUI_WM_GIT_G_DOWN_LEFT : CTUI_WM_GIT_G_DOWN_RIGHT;
       c[i].color = kcolor[i];
     } else if (g->lanes[i].want[0]) {
-      c[i].glyph = i > lo && i < hi ? CTUI_WM_GIT_G_CROSS
-                                    : CTUI_WM_GIT_G_VERT;
+      c[i].glyph = i > lo && i < hi ? CTUI_WM_GIT_G_CROSS : CTUI_WM_GIT_G_VERT;
       c[i].color = g->lanes[i].color;
     }
     if (i < lo || i >= hi) {

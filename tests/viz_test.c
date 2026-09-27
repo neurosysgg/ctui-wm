@@ -35,9 +35,9 @@ static void test_pick(void) {
                    "nothing while the default is unknown");
   CTUI_TEST_ASSERT(ctui_wm_viz_pick(nodes, 3, NULL, "alsa_input.mic") == -1,
                    "a default that names a source isn't a sink to follow");
-  CTUI_TEST_ASSERT(ctui_wm_viz_pick(nodes, 3, "alsa_input.mic",
-                                    "alsa_output.scarlett") == 2,
-                   "\"source\" names a mic, over the default");
+  CTUI_TEST_ASSERT(
+      ctui_wm_viz_pick(nodes, 3, "alsa_input.mic", "alsa_output.scarlett") == 2,
+      "\"source\" names a mic, over the default");
   CTUI_TEST_ASSERT(ctui_wm_viz_pick(nodes, 3, "alsa_output.hdmi",
                                     "alsa_output.scarlett") == -1,
                    "a named sink, only while it runs");
@@ -140,16 +140,17 @@ static void test_frames(void) {
   }
   CTUI_TEST_ASSERT(frames > 5 && frames < 150,
                    "stopped: it falls flat in a few seconds, then says so "
-                   "(%d frames)", frames);
+                   "(%d frames)",
+                   frames);
 
   ctui_wm_viz_init(&v);
   v.mode = CTUI_WM_VIZ_METER;
   v.capturing = 1;
   play(&v, 440, 48000, 15);
-  CTUI_TEST_ASSERT(fabsf(v.level[0] - -3.0f) < 1.0f &&
-                       fabsf(v.peak[0]) < 0.5f,
+  CTUI_TEST_ASSERT(fabsf(v.level[0] - -3.0f) < 1.0f && fabsf(v.peak[0]) < 0.5f,
                    "meter: a full-scale sine reads -3 dBFS RMS, a 0 dBFS "
-                   "peak (%.2f, %.2f)", v.level[0], v.peak[0]);
+                   "peak (%.2f, %.2f)",
+                   v.level[0], v.peak[0]);
 
   ctui_wm_viz_init(&v);
   v.mode = CTUI_WM_VIZ_WAVE;
@@ -163,8 +164,8 @@ static void test_frames(void) {
   CTUI_TEST_ASSERT(hi > 0.8f && lo < -0.8f && v.trace[0] > -0.1f &&
                        v.trace[0] < 0.2f,
                    "wave: a triggered trace starting at a rising zero, "
-                   "scaled to the height (%.2f..%.2f, first %.2f)", lo, hi,
-                   v.trace[0]);
+                   "scaled to the height (%.2f..%.2f, first %.2f)",
+                   lo, hi, v.trace[0]);
 }
 
 /* a sink kept running in silence (a loopback) doesn't keep frames going,
@@ -216,17 +217,16 @@ static void test_text(void) {
   static CTUI_WM_VIZ v;
   ctui_wm_viz_init(&v);
   v.n_bars = 4;
-  v.level[0] = -60.0f; /* nothing */
-  v.level[1] = -30.0f; /* half: 8 of 16 eighths */
+  v.level[0] = -60.0f;  /* nothing */
+  v.level[1] = -30.0f;  /* half: 8 of 16 eighths */
   v.level[2] = -56.25f; /* one of 16 eighths */
-  v.level[3] = 0.0f;   /* full */
+  v.level[3] = 0.0f;    /* full */
   CTUI_SCREEN *s = render(&v, 2, 4);
-  CTUI_TEST_ASSERT(ctui_test_cell(s, 1, 0) == ' ' &&
-                       ctui_test_cell(s, 1, 1) == 0x2588 &&
-                       ctui_test_cell(s, 0, 1) == ' ' &&
-                       ctui_test_cell(s, 1, 2) == 0x2581 &&
-                       ctui_test_cell(s, 0, 3) == 0x2588,
-                   "bars: eighth blocks up from the bottom, one per column");
+  CTUI_TEST_ASSERT(
+      ctui_test_cell(s, 1, 0) == ' ' && ctui_test_cell(s, 1, 1) == 0x2588 &&
+          ctui_test_cell(s, 0, 1) == ' ' && ctui_test_cell(s, 1, 2) == 0x2581 &&
+          ctui_test_cell(s, 0, 3) == 0x2588,
+      "bars: eighth blocks up from the bottom, one per column");
   CTUI_CELL *c = &s->cells[1 * 4 + 1];
   CTUI_TEST_ASSERT(c->color_mode == CTUI_COLOR_MODE_RGB_FG &&
                        s->cells[0 * 4 + 3].fg_r > c->fg_r,
@@ -237,11 +237,10 @@ static void test_text(void) {
   v.level[0] = -30.0f; /* 20 of 40 eighths */
   v.peak[0] = -6.0f;
   s = render(&v, 1, 5);
-  CTUI_TEST_ASSERT(ctui_test_cell(s, 0, 1) == 0x2588 &&
-                       ctui_test_cell(s, 0, 2) == 0x258C &&
-                       ctui_test_cell(s, 0, 3) == ' ' &&
-                       ctui_test_cell(s, 0, 4) == 0x2595,
-                   "meter: filled from the left, the peak marked");
+  CTUI_TEST_ASSERT(
+      ctui_test_cell(s, 0, 1) == 0x2588 && ctui_test_cell(s, 0, 2) == 0x258C &&
+          ctui_test_cell(s, 0, 3) == ' ' && ctui_test_cell(s, 0, 4) == 0x2595,
+      "meter: filled from the left, the peak marked");
   ctui_screen_free(s);
 
   v.mode = CTUI_WM_VIZ_WAVE;

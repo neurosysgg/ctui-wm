@@ -14,8 +14,7 @@
 /* appearance */
 
 static const char *const STYLES[] = {"default", "dark", "light"};
-static const char *const SCHEMES[] = {"default", "prefer-dark",
-                                      "prefer-light"};
+static const char *const SCHEMES[] = {"default", "prefer-dark", "prefer-light"};
 #define GSCHEMA "org.gnome.desktop.interface"
 
 LOOK_PAGE g_look;
@@ -51,8 +50,7 @@ static int gset(const char *key, const char *value) {
       dup2(fd, 1);
       dup2(fd, 2);
     }
-    execlp("gsettings", "gsettings", "set", GSCHEMA, key, value,
-           (char *)NULL);
+    execlp("gsettings", "gsettings", "set", GSCHEMA, key, value, (char *)NULL);
     _exit(127);
   }
   int st = 0;
@@ -134,18 +132,22 @@ void ctui_wm_settings_look_read(void) {
   gget("cursor-size", size, sizeof size);
   gget("font-name", g_look.font, sizeof g_look.font);
   gget("monospace-font-name", g_look.mono, sizeof g_look.mono);
-  g_look.fe = (CTUI_ENTRY){.buf = g_look.font, .cap = sizeof g_look.font,
+  g_look.fe = (CTUI_ENTRY){.buf = g_look.font,
+                           .cap = sizeof g_look.font,
                            .placeholder = "Cantarell 11",
                            .style = &g_sh.style};
-  g_look.me = (CTUI_ENTRY){.buf = g_look.mono, .cap = sizeof g_look.mono,
+  g_look.me = (CTUI_ENTRY){.buf = g_look.mono,
+                           .cap = sizeof g_look.mono,
                            .placeholder = "Monospace 10",
                            .style = &g_sh.style};
   ctui_entry_set(&g_look.fe, g_look.font);
   ctui_entry_set(&g_look.me, g_look.mono);
   CTUI_FORM_ROW *r = g_look.rows;
   r[LK_H1] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = "Colours"};
-  r[LK_STYLE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE, .label = "Style",
-                                .options = STYLES, .option_count = 3};
+  r[LK_STYLE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                                .label = "Style",
+                                .options = STYLES,
+                                .option_count = 3};
   for (int i = 0; i < 3; i++) {
     if (strcmp(scheme, SCHEMES[i]) == 0) {
       r[LK_STYLE].value = i;
@@ -155,25 +157,31 @@ void ctui_wm_settings_look_read(void) {
   r[LK_H2] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = "Themes"};
   const char *labels[3] = {"Apps (GTK)", "Icons", "Cursor"};
   for (int k = 0; k < 3; k++) {
-    r[LK_GTK + k] = (CTUI_FORM_ROW){
-        .kind = CTUI_FORM_CHOICE, .label = labels[k],
-        .options = g_look.opts[k], .option_count = g_look.opt_count[k],
-        .value = opt_index(k), .disabled = g_look.opt_count[k] == 0};
+    r[LK_GTK + k] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                                    .label = labels[k],
+                                    .options = g_look.opts[k],
+                                    .option_count = g_look.opt_count[k],
+                                    .value = opt_index(k),
+                                    .disabled = g_look.opt_count[k] == 0};
   }
   int sz = atoi(size);
   r[LK_SIZE] = (CTUI_FORM_ROW){.kind = CTUI_FORM_SLIDER,
-                               .label = "Cursor size", .min = 16,
-                               .max = 96, .step = 8,
+                               .label = "Cursor size",
+                               .min = 16,
+                               .max = 96,
+                               .step = 8,
                                .value = sz >= 16 && sz <= 96 ? sz : 24};
   r[LK_G2] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
   r[LK_H3] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = "Fonts"};
-  r[LK_FONT] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = "Text",
-                               .entry = &g_look.fe};
-  r[LK_MONO] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = "Monospace",
-                               .entry = &g_look.me};
+  r[LK_FONT] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_ENTRY, .label = "Text", .entry = &g_look.fe};
+  r[LK_MONO] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_ENTRY, .label = "Monospace", .entry = &g_look.me};
   if (!g_look.read) {
-    g_look.form = (CTUI_FORM){.rows = g_look.rows, .count = LK_ROWS,
-                              .drag = -1, .style = &g_sh.style};
+    g_look.form = (CTUI_FORM){.rows = g_look.rows,
+                              .count = LK_ROWS,
+                              .drag = -1,
+                              .style = &g_sh.style};
     ctui_form_focus(&g_look.form, LK_STYLE);
   }
   g_look.read = 1;
@@ -191,8 +199,7 @@ static char *wm_cursor_write(const char *text, char *err, size_t cap) {
   const char *p1[] = {"wm", "cursor", NULL};
   const char *p2[] = {"wm", "cursor_size", NULL};
   CTUI_WM_JSON v = {.type = CTUI_WM_JSON_STRING, .string = g_wm_cursor};
-  CTUI_WM_JSON n = {.type = CTUI_WM_JSON_NUMBER,
-                    .number = g_wm_cursor_size};
+  CTUI_WM_JSON n = {.type = CTUI_WM_JSON_NUMBER, .number = g_wm_cursor_size};
   char *a = ctui_wm_jsonedit_set(text, p1, &v, err, cap);
   char *b = a ? ctui_wm_jsonedit_set(a, p2, &n, err, cap) : NULL;
   free(a);
@@ -205,8 +212,8 @@ static void default_cursor(const char *theme) {
   snprintf(path, sizeof path, "%s/.icons/default/index.theme",
            getenv("HOME") ? getenv("HOME") : ".");
   char *text = ctui_wm_ini_load(path);
-  char *out = text ? ctui_wm_ini_set(text, "Icon Theme", "Inherits", theme)
-                   : NULL;
+  char *out =
+      text ? ctui_wm_ini_set(text, "Icon Theme", "Inherits", theme) : NULL;
   if (out && strcmp(out, text) != 0) {
     ctui_wm_ini_save(path, out);
   }
@@ -222,8 +229,9 @@ void ctui_wm_settings_look_changed(int row) {
   case LK_STYLE:
     ctui_wm_look_quote(SCHEMES[r->value], q, sizeof q);
     rc = gset("color-scheme", q);
-    gtk_ini("gtk-application-prefer-dark-theme",
-            r->value == 1 ? "true" : r->value == 2 ? "false" : NULL);
+    gtk_ini("gtk-application-prefer-dark-theme", r->value == 1   ? "true"
+                                                 : r->value == 2 ? "false"
+                                                                 : NULL);
     break;
   case LK_GTK:
   case LK_ICONS:
@@ -290,8 +298,7 @@ int ctui_wm_settings_look_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   }
   int what = ctui_form_key(&g_look.form, kp);
   int row = g_look.form.focus;
-  if ((what == CTUI_FORM_CHANGED &&
-       g_look.rows[row].kind != CTUI_FORM_ENTRY) ||
+  if ((what == CTUI_FORM_CHANGED && g_look.rows[row].kind != CTUI_FORM_ENTRY) ||
       (what == CTUI_FORM_PRESSED && g_look.rows[row].kind == CTUI_FORM_ENTRY)) {
     ctui_wm_settings_look_changed(row);
   }

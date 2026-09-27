@@ -89,8 +89,7 @@ static void graphics(const xmlNode *n, CTUI_WM_VMS_DETAILS *d) {
     snprintf(one, sizeof one, "%s", type);
   }
   size_t l = strlen(d->graphics);
-  snprintf(d->graphics + l, sizeof d->graphics - l, "%s%s", l ? ", " : "",
-           one);
+  snprintf(d->graphics + l, sizeof d->graphics - l, "%s%s", l ? ", " : "", one);
 }
 
 /* the region looking-glass reads: a <shmem> device, or (older guides) an
@@ -104,9 +103,9 @@ static int names_looking_glass(const xmlNode *n) {
 int ctui_wm_vms_details_parse(const char *xml, size_t len,
                               CTUI_WM_VMS_DETAILS *d) {
   memset(d, 0, sizeof *d);
-  xmlDoc *doc = xmlReadMemory(xml, (int)len, "domain.xml", NULL,
-                              XML_PARSE_NONET | XML_PARSE_NOERROR |
-                                  XML_PARSE_NOWARNING);
+  xmlDoc *doc =
+      xmlReadMemory(xml, (int)len, "domain.xml", NULL,
+                    XML_PARSE_NONET | XML_PARSE_NOERROR | XML_PARSE_NOWARNING);
   const xmlNode *root = doc ? xmlDocGetRootElement(doc) : NULL;
   if (!root || !is(root, "domain")) {
     xmlFreeDoc(doc);
@@ -129,8 +128,7 @@ int ctui_wm_vms_details_parse(const char *xml, size_t len,
              s ? s + 3 : id);
   }
   const xmlNode *devices = child(root, "devices");
-  for (const xmlNode *c = devices ? devices->children : NULL; c;
-       c = c->next) {
+  for (const xmlNode *c = devices ? devices->children : NULL; c; c = c->next) {
     if (is(c, "disk")) {
       disk(c, d);
     } else if (is(c, "interface")) {
@@ -159,9 +157,9 @@ int ctui_wm_vms_details_parse(const char *xml, size_t len,
 
 int ctui_wm_vms_snap_parse(const char *xml, size_t len, CTUI_WM_VMS_SNAP *s) {
   memset(s, 0, sizeof *s);
-  xmlDoc *doc = xmlReadMemory(xml, (int)len, "snapshot.xml", NULL,
-                              XML_PARSE_NONET | XML_PARSE_NOERROR |
-                                  XML_PARSE_NOWARNING);
+  xmlDoc *doc =
+      xmlReadMemory(xml, (int)len, "snapshot.xml", NULL,
+                    XML_PARSE_NONET | XML_PARSE_NOERROR | XML_PARSE_NOWARNING);
   const xmlNode *root = doc ? xmlDocGetRootElement(doc) : NULL;
   if (!root || !is(root, "domainsnapshot")) {
     xmlFreeDoc(doc);
@@ -178,8 +176,7 @@ int ctui_wm_vms_snap_parse(const char *xml, size_t len, CTUI_WM_VMS_SNAP *s) {
   const xmlNode *disks = child(root, "disks");
   for (const xmlNode *c = disks ? disks->children : NULL; c; c = c->next) {
     char how[16];
-    if (!is(c, "disk") ||
-        !strcmp(attr(c, "snapshot", how, sizeof how), "no")) {
+    if (!is(c, "disk") || !strcmp(attr(c, "snapshot", how, sizeof how), "no")) {
       continue;
     }
     s->disks++;
@@ -219,8 +216,8 @@ static int put(char *out, size_t cap, size_t *at, const char *s) {
   return 0;
 }
 
-int ctui_wm_vms_snap_xml(const char *name, const char *description,
-                         char *out, size_t cap) {
+int ctui_wm_vms_snap_xml(const char *name, const char *description, char *out,
+                         size_t cap) {
   size_t at = 0;
   if (!cap) {
     return -1;
@@ -309,9 +306,9 @@ void ctui_wm_vms_snap_order(CTUI_WM_VMS_SNAP *s, int n) {
 
 static xmlDoc *doc_of(const char *xml, size_t len, const char *root_name,
                       const xmlNode **root) {
-  xmlDoc *doc = xmlReadMemory(xml, (int)len, "object.xml", NULL,
-                              XML_PARSE_NONET | XML_PARSE_NOERROR |
-                                  XML_PARSE_NOWARNING);
+  xmlDoc *doc =
+      xmlReadMemory(xml, (int)len, "object.xml", NULL,
+                    XML_PARSE_NONET | XML_PARSE_NOERROR | XML_PARSE_NOWARNING);
   *root = doc ? xmlDocGetRootElement(doc) : NULL;
   if (!*root || !is(*root, root_name)) {
     xmlFreeDoc(doc);
@@ -324,8 +321,8 @@ static xmlDoc *doc_of(const char *xml, size_t len, const char *root_name,
 /* 255.255.255.0 -> 24; -1 if it isn't a netmask */
 static int prefix_of(const char *mask) {
   unsigned a, b, c, d;
-  if (sscanf(mask, "%u.%u.%u.%u", &a, &b, &c, &d) != 4 || a > 255 ||
-      b > 255 || c > 255 || d > 255) {
+  if (sscanf(mask, "%u.%u.%u.%u", &a, &b, &c, &d) != 4 || a > 255 || b > 255 ||
+      c > 255 || d > 255) {
     return -1;
   }
   unsigned long m = (unsigned long)a << 24 | b << 16 | c << 8 | d;
@@ -336,8 +333,7 @@ static int prefix_of(const char *mask) {
   return (m & ((1ul << (32 - bits)) - 1)) ? -1 : bits;
 }
 
-int ctui_wm_vms_net_parse(const char *xml, size_t len,
-                          CTUI_WM_VMS_NETINFO *n) {
+int ctui_wm_vms_net_parse(const char *xml, size_t len, CTUI_WM_VMS_NETINFO *n) {
   memset(n, 0, sizeof *n);
   const xmlNode *root;
   xmlDoc *doc = doc_of(xml, len, "network", &root);
@@ -368,9 +364,9 @@ int ctui_wm_vms_net_parse(const char *xml, size_t len,
     char addr[40], mask[20], pre[8];
     attr(ip, "address", addr, sizeof addr);
     attr(ip, "prefix", pre, sizeof pre);
-    int bits = pre[0] ? atoi(pre)
+    int bits = pre[0]                                      ? atoi(pre)
                : attr(ip, "netmask", mask, sizeof mask)[0] ? prefix_of(mask)
-                                                            : -1;
+                                                           : -1;
     if (bits >= 0 && bits <= 128) {
       snprintf(n->ip, sizeof n->ip, "%.39s/%d", addr, bits);
     } else {

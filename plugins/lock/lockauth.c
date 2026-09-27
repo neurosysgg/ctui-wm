@@ -124,8 +124,8 @@ static void child(int fd, pid_t parent, const char *service,
       break;
     }
     password[n] = '\0';
-    reply[0] = (char)check(service, user ? user : "", password, reply + 1,
-                           MSG_MAX);
+    reply[0] =
+        (char)check(service, user ? user : "", password, reply + 1, MSG_MAX);
     explicit_bzero(password, sizeof password);
     if (send(fd, reply, 1 + strlen(reply + 1), 0) < 0) {
       break;
@@ -181,8 +181,7 @@ int ctui_wm_lockauth_send(CTUI_WM_LOCKAUTH *a, const char *password) {
   return 0;
 }
 
-int ctui_wm_lockauth_read(CTUI_WM_LOCKAUTH *a, int *ok, char *msg,
-                          size_t cap) {
+int ctui_wm_lockauth_read(CTUI_WM_LOCKAUTH *a, int *ok, char *msg, size_t cap) {
   char reply[1 + MSG_MAX + 1];
   ssize_t n;
   do {

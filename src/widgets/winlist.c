@@ -71,8 +71,7 @@ static void order_pinned(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *pinned) {
   if (!np) {
     return;
   }
-  CTUI_WM_WINLIST_ITEM *out =
-      calloc((size_t)(wl->count + np), sizeof *out);
+  CTUI_WM_WINLIST_ITEM *out = calloc((size_t)(wl->count + np), sizeof *out);
   char *taken = calloc((size_t)(wl->count ? wl->count : 1), 1);
   int n = 0;
   for (int p = 0; p < np; p++) {
@@ -93,8 +92,8 @@ static void order_pinned(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *pinned) {
           .id = strdup(id),
           .caption = strdup(name),
           .cls = strdup(name),
-          .icon = strdup(
-              ctui_wm_json_str(ctui_wm_json_get(app, "icon_path"), "")),
+          .icon =
+              strdup(ctui_wm_json_str(ctui_wm_json_get(app, "icon_path"), "")),
           .launcher = 1};
     }
   }
@@ -115,33 +114,27 @@ int ctui_wm_winlist_load(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *msg) {
     return 0;
   }
   ctui_wm_winlist_clear(wl);
-  const char *desktop =
-      ctui_wm_json_str(ctui_wm_json_get(msg, "desktop"), "");
-  wl->active =
-      strdup(ctui_wm_json_str(ctui_wm_json_get(msg, "active"), ""));
-  wl->items = calloc((size_t)(list->count ? list->count : 1),
-                     sizeof *wl->items);
+  const char *desktop = ctui_wm_json_str(ctui_wm_json_get(msg, "desktop"), "");
+  wl->active = strdup(ctui_wm_json_str(ctui_wm_json_get(msg, "active"), ""));
+  wl->items =
+      calloc((size_t)(list->count ? list->count : 1), sizeof *wl->items);
   for (int i = 0; i < list->count; i++) {
     const CTUI_WM_JSON *w = &list->items[i];
     const char *id = ctui_wm_json_str(ctui_wm_json_get(w, "id"), NULL);
-    const char *output =
-        ctui_wm_json_str(ctui_wm_json_get(w, "output"), "");
+    const char *output = ctui_wm_json_str(ctui_wm_json_get(w, "output"), "");
     if (!id || (wl->screen && strcmp(output, wl->screen) != 0) ||
         (!wl->all_desktops && !on_desktop(w, desktop))) {
       continue;
     }
-    const char *caption =
-        ctui_wm_json_str(ctui_wm_json_get(w, "caption"), "");
+    const char *caption = ctui_wm_json_str(ctui_wm_json_get(w, "caption"), "");
     const char *cls = ctui_wm_json_str(ctui_wm_json_get(w, "class"), "");
     CTUI_WM_WINLIST_ITEM *item = &wl->items[wl->count++];
     item->id = strdup(id);
     /* each stands in for the other when empty */
     item->caption = strdup(*caption ? caption : *cls ? cls : "?");
     item->cls = strdup(*cls ? cls : item->caption);
-    item->icon =
-        strdup(ctui_wm_json_str(ctui_wm_json_get(w, "icon_path"), ""));
-    item->minimized =
-        ctui_wm_json_bool(ctui_wm_json_get(w, "minimized"), 0);
+    item->icon = strdup(ctui_wm_json_str(ctui_wm_json_get(w, "icon_path"), ""));
+    item->minimized = ctui_wm_json_bool(ctui_wm_json_get(w, "minimized"), 0);
   }
   if (wl->pinned) {
     order_pinned(wl, ctui_wm_json_get(msg, "pinned"));
@@ -156,9 +149,9 @@ static void colors(const CTUI_WM_WINLIST *wl, const CTUI_WM_WINLIST_ITEM *item,
                    unsigned char *fg, unsigned char *bg) {
   int active =
       !item->launcher && wl->active && strcmp(item->id, wl->active) == 0;
-  *fg = active                                ? wl->active_fg
+  *fg = active                              ? wl->active_fg
         : item->minimized || item->launcher ? wl->dim_fg
-                                              : wl->fg;
+                                            : wl->fg;
   *bg = active ? wl->active_bg : wl->bg;
 }
 
@@ -226,8 +219,8 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
         (CTUI_WM_WINLIST_HIT){.col0 = col0, .col1 = ends[k], .item = k};
   }
   if (n < wl->count) {
-    ctui_widget_puts(self, comp, row, n ? ends[n - 1] + 1 : 0, more,
-                     wl->dim_fg, wl->bg);
+    ctui_widget_puts(self, comp, row, n ? ends[n - 1] + 1 : 0, more, wl->dim_fg,
+                     wl->bg);
   }
 }
 
@@ -276,7 +269,7 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     colors(wl, item, &fg, &bg);
     unsigned int id = icon_w ? ctui_wm_icon_id(item->icon) : 0;
     /* "icon": the icon alone, the class where there's none */
-    const char *text = wl->icon_only && id ? ""
+    const char *text = wl->icon_only && id              ? ""
                        : wl->use_class || wl->icon_only ? item->cls
                                                         : item->caption;
     int limit = self->w - icon_w;
@@ -297,11 +290,10 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
-static void command(const char *action, const char *id, char *out,
-                    size_t cap) {
+static void command(const char *action, const char *id, char *out, size_t cap) {
   CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"window\",\"action\":\"%s\",\"id\":",
-                     action);
+  ctui_wm_buf_printf(&b,
+                     "{\"cmd\":\"window\",\"action\":\"%s\",\"id\":", action);
   ctui_wm_json_quote(&b, id);
   ctui_wm_buf_add(&b, "}", 1);
   ctui_wm_buf_move(&b, out, cap);
@@ -335,8 +327,9 @@ int ctui_wm_winlist_click(const CTUI_WM_WINLIST *wl, int row, int col,
       }
     }
     CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b, "{\"cmd\":\"window\",\"action\":\"menu\","
-                           "\"launcher\":%s,\"id\":",
+    ctui_wm_buf_printf(&b,
+                       "{\"cmd\":\"window\",\"action\":\"menu\","
+                       "\"launcher\":%s,\"id\":",
                        wl->items[i].launcher ? "true" : "false");
     ctui_wm_json_quote(&b, wl->items[i].id);
     if (wl->zone) {
@@ -411,7 +404,8 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   char cmd[CTUI_WM_HUBCONN_CMD_MAX];
-  if (m->action == CTUI_MOUSE_SCROLL_UP || m->action == CTUI_MOUSE_SCROLL_DOWN) {
+  if (m->action == CTUI_MOUSE_SCROLL_UP ||
+      m->action == CTUI_MOUSE_SCROLL_DOWN) {
     int delta = m->action == CTUI_MOUSE_SCROLL_DOWN ? 1 : -1;
     if (!wl->row_mode) {
       return ctui_wm_winlist_scroll(wl, delta);
@@ -431,8 +425,8 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     wl->xpixel = ws.ws_xpixel;
     wl->ypixel = ws.ws_ypixel;
   }
-  if (ctui_wm_winlist_click(wl, m->row - self->y, m->col - self->x,
-                            m->button, cmd, sizeof cmd)) {
+  if (ctui_wm_winlist_click(wl, m->row - self->y, m->col - self->x, m->button,
+                            cmd, sizeof cmd)) {
     ctui_wm_hubconn_send(&wl->conn, cmd);
   }
   return 0;

@@ -17,9 +17,9 @@
 
 /* a 1x1 PNG, enough for its header */
 static const unsigned char PNG[] = {
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
-    0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x07, 0x80, 0x00, 0x00, 0x04, 0x38,
-    0x08, 0x06, 0x00, 0x00, 0x00};
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00,
+    0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x07, 0x80,
+    0x00, 0x00, 0x04, 0x38, 0x08, 0x06, 0x00, 0x00, 0x00};
 
 static CTUI_WM_JSON *parse(const char *text) {
   char err[128] = "";
@@ -49,28 +49,31 @@ static void test_capture_side(void) {
   ctui_wm_json_free(s);
 
   int x, y, w, h;
-  CTUI_TEST_ASSERT(ctui_wm_shot_geometry("2600,40 800x600\n", &x, &y, &w,
-                                         &h) == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_shot_geometry("2600,40 800x600\n", &x, &y, &w, &h) ==
+                           0 &&
                        x == 2600 && h == 600 &&
                        ctui_wm_shot_geometry("", &x, &y, &w, &h) == -1 &&
                        ctui_wm_shot_geometry("1,2 0x5", &x, &y, &w, &h) == -1,
                    "slurp's \"X,Y WxH\"; nothing or empty is no area");
   CTUI_WM_OUTPUT outs[2] = {
       {.name = "DP-1", .width = 2560, .height = 1440, .scale = 1, .y = 50},
-      {.name = "HDMI-A-1", .width = 2560, .height = 1440, .scale = 1.5,
+      {.name = "HDMI-A-1",
+       .width = 2560,
+       .height = 1440,
+       .scale = 1.5,
        .x = 2560}};
   int lx, ly, lw, lh;
   CTUI_TEST_ASSERT(ctui_wm_shot_locate(outs, 2, 2600, 40, 800, 600, &lx, &ly,
                                        &lw, &lh) == 1 &&
                        lx == 40 && ly == 40 && lw == 800,
                    "an area on the second output, made relative to it");
-  CTUI_TEST_ASSERT(ctui_wm_shot_locate(outs, 2, 2000, 1400, 1000, 200, &lx,
-                                       &ly, &lw, &lh) == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_shot_locate(outs, 2, 2000, 1400, 1000, 200, &lx, &ly,
+                                       &lw, &lh) == 0 &&
                        ly == 1350 && lw == 560 && lh == 90,
                    "one across outputs: cropped to the first");
-  CTUI_TEST_ASSERT(ctui_wm_shot_locate(outs, 2, 10, 10, 5, 5, &lx, &ly, &lw,
-                                       &lh) == -1,
-                   "above DP-1 (it starts at y=50): nowhere");
+  CTUI_TEST_ASSERT(
+      ctui_wm_shot_locate(outs, 2, 10, 10, 5, 5, &lx, &ly, &lw, &lh) == -1,
+      "above DP-1 (it starts at y=50): nowhere");
 }
 
 static void test_popup(void) {
@@ -112,10 +115,10 @@ static void test_popup(void) {
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);
   ctui_app_render(&app, screen);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 3, "1920×1080") &&
-                       ctui_test_row_contains(screen, 3,
-                                              "Copy  Save  Save as…  Folder  ✕"),
-                   "the toolbar on the bottom row: the size, the buttons");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 3, "1920×1080") &&
+          ctui_test_row_contains(screen, 3, "Copy  Save  Save as…  Folder  ✕"),
+      "the toolbar on the bottom row: the size, the buttons");
   char cmd[4400];
   int save = ctui_wm_shotview_hit(v, 3, v->hits[CTUI_WM_SHOT_SAVE].col0 + 1);
   CTUI_TEST_ASSERT(save == CTUI_WM_SHOT_SAVE &&
@@ -123,19 +126,19 @@ static void test_popup(void) {
                    "buttons hit on the toolbar row only");
   char out[512];
   snprintf(out, sizeof out, "%s/out/a.png", dir);
-  CTUI_TEST_ASSERT(!ctui_wm_shotview_press(v, CTUI_WM_SHOT_SAVE, cmd,
-                                           sizeof cmd) &&
-                       access(out, R_OK) == 0 && strcmp(v->saved, out) == 0 &&
-                       strstr(v->status, "saved a.png"),
-                   "Save: into the dir, made first");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_shotview_press(v, CTUI_WM_SHOT_SAVE, cmd, sizeof cmd) &&
+          access(out, R_OK) == 0 && strcmp(v->saved, out) == 0 &&
+          strstr(v->status, "saved a.png"),
+      "Save: into the dir, made first");
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 3, "Copy  Delete"),
                    "saved: Delete in Save's place");
-  CTUI_TEST_ASSERT(ctui_wm_shotview_press(v, CTUI_WM_SHOT_COPY, cmd,
-                                          sizeof cmd) &&
-                       strstr(cmd, "\"action\":\"copy\"") &&
-                       strstr(cmd, "/out/a.png") && v->quit,
-                   "Copy: the saved file to the supervisor, and close");
+  CTUI_TEST_ASSERT(
+      ctui_wm_shotview_press(v, CTUI_WM_SHOT_COPY, cmd, sizeof cmd) &&
+          strstr(cmd, "\"action\":\"copy\"") && strstr(cmd, "/out/a.png") &&
+          v->quit,
+      "Copy: the saved file to the supervisor, and close");
   v->quit = 0;
 
   ctui_wm_shotview_key(v, CTUI_KEY_CHAR, 'a', 0, cmd, sizeof cmd);
@@ -162,10 +165,10 @@ static void test_popup(void) {
   CTUI_TEST_ASSERT(access(moved, F_OK) != 0 && !v->saved[0] &&
                        strstr(v->status, "deleted b.png"),
                    "d: Delete");
-  CTUI_TEST_ASSERT(ctui_wm_shotview_key(v, CTUI_KEY_ENTER, 0, 0, cmd,
-                                        sizeof cmd) &&
-                       strstr(cmd, tmp) && v->quit,
-                   "Enter unsaved: the capture itself is copied");
+  CTUI_TEST_ASSERT(
+      ctui_wm_shotview_key(v, CTUI_KEY_ENTER, 0, 0, cmd, sizeof cmd) &&
+          strstr(cmd, tmp) && v->quit,
+      "Enter unsaved: the capture itself is copied");
   v->quit = 0;
   ctui_wm_shotview_key(v, CTUI_KEY_ESC, 0, 0, cmd, sizeof cmd);
   CTUI_TEST_ASSERT(v->quit, "Esc closes");

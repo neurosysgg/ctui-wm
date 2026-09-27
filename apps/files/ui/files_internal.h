@@ -17,12 +17,12 @@
 #include "thumb.h"
 
 #include "app/appshell.h"
-#include "compositor/wlsel.h"
 #include "base/config.h"
 #include "base/hubconn.h"
+#include "base/plugin.h"
+#include "compositor/wlsel.h"
 #include "launcher/launcher.h"
 #include "launcher/zcomp.h"
-#include "base/plugin.h"
 
 #include "ctui.h"
 #include "widgets/border.h"

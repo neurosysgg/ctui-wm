@@ -66,18 +66,18 @@ struct CTUI_WM_VOLUME {
 
   /* the pactl side, ctui_wm_volume_start() on; all fds -1 when idle */
   int started;
-  int sub_pidfd;     /* pactl subscribe (a pidfd: the supervisor's
-                      * waitpid(-1) may reap it, and its pid be reused) */
+  int sub_pidfd; /* pactl subscribe (a pidfd: the supervisor's
+                  * waitpid(-1) may reap it, and its pid be reused) */
   int sub_fd;
   CTUI_WM_BUF sub_line; /* its partial line */
   long sub_restart_ms;  /* respawn it at (0 = not scheduled) */
   int sub_fails;
-  int fetch_pidfd;   /* the pactl -f json round */
+  int fetch_pidfd; /* the pactl -f json round */
   int fetch_fd;
   CTUI_WM_BUF fetch_out;
   unsigned fetch_gen; /* action_gen when it started */
   long fetch_at_ms;   /* start a fetch at (0 = none wanted) */
-  int act_pidfd;     /* the pactl set-* running; its stdout EOFs on exit */
+  int act_pidfd;      /* the pactl set-* running; its stdout EOFs on exit */
   int act_fd;
   unsigned action_gen; /* bumped by every change the user asks for */
   char *queue[CTUI_WM_VOLUME_QUEUE][CTUI_WM_VOLUME_ARGS]; /* pactl args */
@@ -93,9 +93,8 @@ void ctui_wm_volume_free(CTUI_WM_VOLUME *v);
  * sources and streams without a client (loopbacks, combine sinks: pulse
  * modules' own streams) are left out. -1 (store unchanged) if a text
  * doesn't parse. */
-int ctui_wm_volume_parse(CTUI_WM_VOLUME *v, const char *info,
-                         const char *sinks, const char *sources,
-                         const char *streams);
+int ctui_wm_volume_parse(CTUI_WM_VOLUME *v, const char *info, const char *sinks,
+                         const char *sources, const char *streams);
 
 /* kind "sink"/"source"/"stream", key = the device name or the stream's
  * index as a string; NULL if there's no such thing */

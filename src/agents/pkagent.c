@@ -54,13 +54,27 @@ void ctui_wm_pkagent_unescape(char *s) {
     case '\0': /* a lone trailing backslash: g_strcompress() stops too */
       *out = '\0';
       return;
-    case 'b': *out++ = '\b'; break;
-    case 'f': *out++ = '\f'; break;
-    case 'n': *out++ = '\n'; break;
-    case 'r': *out++ = '\r'; break;
-    case 't': *out++ = '\t'; break;
-    case 'v': *out++ = '\v'; break;
-    default: *out++ = *s; break; /* \\ \" and anything else: itself */
+    case 'b':
+      *out++ = '\b';
+      break;
+    case 'f':
+      *out++ = '\f';
+      break;
+    case 'n':
+      *out++ = '\n';
+      break;
+    case 'r':
+      *out++ = '\r';
+      break;
+    case 't':
+      *out++ = '\t';
+      break;
+    case 'v':
+      *out++ = '\v';
+      break;
+    default:
+      *out++ = *s;
+      break; /* \\ \" and anything else: itself */
     }
     s++;
   }
@@ -103,8 +117,8 @@ void ctui_wm_pkagent_label(const char *question, char *out, size_t cap) {
     question++;
   }
   size_t n = strlen(question);
-  while (n && (isspace((unsigned char)question[n - 1]) ||
-               question[n - 1] == ':')) {
+  while (n &&
+         (isspace((unsigned char)question[n - 1]) || question[n - 1] == ':')) {
     n--;
   }
   if (!n) {
@@ -115,25 +129,25 @@ void ctui_wm_pkagent_label(const char *question, char *out, size_t cap) {
 }
 
 void ctui_wm_pkagent_plan(const char *message, const char *action,
-                          const char *program, const char *user,
-                          int other_user, CTUI_WM_PKAGENT_ASK *out) {
+                          const char *program, const char *user, int other_user,
+                          CTUI_WM_PKAGENT_ASK *out) {
   *out = (CTUI_WM_PKAGENT_ASK){0};
   snprintf(out->title, sizeof out->title, "Authentication required");
   snprintf(out->accept, sizeof out->accept, "Authenticate");
   /* the message can quote the caller too (pkexec's "$(program)") */
   char safe_msg[400];
-  int n = snprintf(out->text, sizeof out->text, "%s\n",
-                   message && message[0]
-                       ? ctui_wm_prompt_untrusted(message, 360, safe_msg,
-                                                  sizeof safe_msg)
-                       : "Something needs your password to go on.");
-  size_t at = n < 0 ? 0 : (size_t)n < sizeof out->text ? (size_t)n
-                                                         : sizeof out->text;
+  int n = snprintf(
+      out->text, sizeof out->text, "%s\n",
+      message && message[0]
+          ? ctui_wm_prompt_untrusted(message, 360, safe_msg, sizeof safe_msg)
+          : "Something needs your password to go on.");
+  size_t at = n < 0                          ? 0
+              : (size_t)n < sizeof out->text ? (size_t)n
+                                             : sizeof out->text;
   /* the facts before the program: its command line is the caller's
    * choice (pkexec's arguments), so one line, short, and last */
   if (action && action[0] && at < sizeof out->text) {
-    n = snprintf(out->text + at, sizeof out->text - at, "\nAction: %s",
-                 action);
+    n = snprintf(out->text + at, sizeof out->text - at, "\nAction: %s", action);
     at += n < 0 ? 0 : (size_t)n;
   }
   if (other_user && at < sizeof out->text) {
@@ -158,12 +172,12 @@ struct CTUI_WM_PKAGENT_REQ {
   char user[64];
   char *text; /* the prompt's text without PAM's info lines */
   unsigned prompt;
-  int fd;     /* the helper connection of this try, -1 = none */
+  int fd; /* the helper connection of this try, -1 = none */
   char buf[4096];
   size_t len;
-  int asking;   /* a PAM question waits for the user */
-  int answered; /* this try got an answer (so a failure was a wrong one) */
-  int stuck;    /* a try failed on its own: "Try again" starts another */
+  int asking;      /* a PAM question waits for the user */
+  int answered;    /* this try got an answer (so a failure was a wrong one) */
+  int stuck;       /* a try failed on its own: "Try again" starts another */
   char error[256]; /* PAM's last error message in this try */
 };
 
@@ -272,8 +286,7 @@ static void helper_start(CTUI_WM_PKAGENT_REQ *r) {
   int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
   if (fd < 0 || connect(fd, (struct sockaddr *)&sa, sizeof sa) < 0) {
     char why[160];
-    snprintf(why, sizeof why, "No polkit helper: %s.",
-             strerror(errno));
+    snprintf(why, sizeof why, "No polkit helper: %s.", strerror(errno));
     ctui_logf(E_WRN, "[CTUI_WM:PKAGENT] - %s: %s\n", r->a->helper,
               strerror(errno));
     if (fd >= 0) {
@@ -502,8 +515,7 @@ static int read_identities(sd_bus_message *m, uint32_t *uids, int cap) {
   return n;
 }
 
-static int method_begin(sd_bus_message *m, void *userdata,
-                        sd_bus_error *err) {
+static int method_begin(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)err;
   CTUI_WM_PKAGENT *a = userdata;
   if (!from_polkit(a, m)) {
@@ -567,15 +579,14 @@ static int method_begin(sd_bus_message *m, void *userdata,
                              .fd = -1};
   snprintf(q->user, sizeof q->user, "%s", user);
   a->reqs[a->req_count++] = q;
-  q->prompt = ctui_wm_prompts_add(a->prompts, ask.title, ask.text,
-                                  ask.accept, on_answer, a);
+  q->prompt = ctui_wm_prompts_add(a->prompts, ask.title, ask.text, ask.accept,
+                                  on_answer, a);
   helper_start(q);
   return 1;
 }
 
 /* polkitd gave up (the asker went away, it timed out): no more asking */
-static int method_cancel(sd_bus_message *m, void *userdata,
-                         sd_bus_error *err) {
+static int method_cancel(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)err;
   CTUI_WM_PKAGENT *a = userdata;
   if (!from_polkit(a, m)) {
@@ -600,8 +611,8 @@ static int method_cancel(sd_bus_message *m, void *userdata,
 
 static const sd_bus_vtable AGENT_VTABLE[] = {
     SD_BUS_VTABLE_START(0),
-    SD_BUS_METHOD("BeginAuthentication", "sssa{ss}sa(sa{sv})", "",
-                  method_begin, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("BeginAuthentication", "sssa{ss}sa(sa{sv})", "", method_begin,
+                  SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_METHOD("CancelAuthentication", "s", "", method_cancel,
                   SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END};
@@ -634,8 +645,7 @@ static int register_reply(sd_bus_message *m, void *userdata,
     }
     return 0;
   }
-  ctui_logf(E_INF,
-            "[CTUI_WM:PKAGENT] - registered for session %s @ tick %d\n",
+  ctui_logf(E_INF, "[CTUI_WM:PKAGENT] - registered for session %s @ tick %d\n",
             a->session, ctui_tick_advance());
   a->registered = 1;
   a->retries = 0;
@@ -694,12 +704,14 @@ static int on_owner_changed(sd_bus_message *m, void *userdata,
 
 int ctui_wm_pkagent_start(CTUI_WM_PKAGENT *a, sd_bus *bus,
                           CTUI_WM_PROMPTS *prompts) {
-  *a = (CTUI_WM_PKAGENT){.bus = bus, .prompts = prompts,
-                         .helper = CTUI_WM_PKAGENT_HELPER};
+  *a = (CTUI_WM_PKAGENT){
+      .bus = bus, .prompts = prompts, .helper = CTUI_WM_PKAGENT_HELPER};
   const char *helper = getenv("CTUI_WM_POLKIT_HELPER");
   if (helper && helper[0]) {
-    ctui_logf(E_WRN, "[CTUI_WM:PKAGENT] - CTUI_WM_POLKIT_HELPER: the helper "
-                     "is %s\n", helper);
+    ctui_logf(E_WRN,
+              "[CTUI_WM:PKAGENT] - CTUI_WM_POLKIT_HELPER: the helper "
+              "is %s\n",
+              helper);
     a->helper = helper;
   }
   /* this process's session, or (a user service is in none) the user's
@@ -720,10 +732,9 @@ int ctui_wm_pkagent_start(CTUI_WM_PKAGENT *a, sd_bus *bus,
                          on_owner_changed, a);
   }
   if (r >= 0) {
-    r = sd_bus_call_method_async(bus, &a->call, "org.freedesktop.DBus",
-                                 "/org/freedesktop/DBus",
-                                 "org.freedesktop.DBus", "GetNameOwner",
-                                 owner_reply, a, "s", PK_NAME);
+    r = sd_bus_call_method_async(
+        bus, &a->call, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+        "org.freedesktop.DBus", "GetNameOwner", owner_reply, a, "s", PK_NAME);
   }
   if (r < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:PKAGENT] - can't start: %s\n", strerror(-r));
@@ -736,11 +747,10 @@ int ctui_wm_pkagent_start(CTUI_WM_PKAGENT *a, sd_bus *bus,
 void ctui_wm_pkagent_stop(CTUI_WM_PKAGENT *a) {
   drop_all(a, ERR_CANCELLED, "the agent is going");
   if (a->registered && a->owner) {
-    sd_bus_call_method_async(a->bus, NULL, a->owner, PK_AUTHORITY_PATH,
-                             PK_AUTHORITY_IFACE,
-                             "UnregisterAuthenticationAgent", NULL, NULL,
-                             "(sa{sv})s", "unix-session", 1, "session-id",
-                             "s", a->session, CTUI_WM_PKAGENT_PATH);
+    sd_bus_call_method_async(
+        a->bus, NULL, a->owner, PK_AUTHORITY_PATH, PK_AUTHORITY_IFACE,
+        "UnregisterAuthenticationAgent", NULL, NULL, "(sa{sv})s",
+        "unix-session", 1, "session-id", "s", a->session, CTUI_WM_PKAGENT_PATH);
   }
   a->object = sd_bus_slot_unref(a->object);
   a->owner_match = sd_bus_slot_unref(a->owner_match);
@@ -750,8 +760,7 @@ void ctui_wm_pkagent_stop(CTUI_WM_PKAGENT *a) {
   *a = (CTUI_WM_PKAGENT){0};
 }
 
-int ctui_wm_pkagent_prepare(CTUI_WM_PKAGENT *a, struct pollfd *pfds,
-                            int cap) {
+int ctui_wm_pkagent_prepare(CTUI_WM_PKAGENT *a, struct pollfd *pfds, int cap) {
   int n = 0;
   for (int i = 0; i < a->req_count && n < cap; i++) {
     if (a->reqs[i]->fd >= 0) {

@@ -6,11 +6,11 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <ftw.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <ftw.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -33,9 +33,8 @@ void ctui_wm_files_ui_arc_leave(void) {
 
 /* the folder inner of the archive shown; 0, or -1 (nothing changes) */
 int ctui_wm_files_ui_arc_go(const char *inner, const char *select) {
-  CTUI_WM_FILES_DIR next = {.hidden = g_dir.hidden,
-                            .sort = g_dir.sort,
-                            .desc = g_dir.desc};
+  CTUI_WM_FILES_DIR next = {
+      .hidden = g_dir.hidden, .sort = g_dir.sort, .desc = g_dir.desc};
   if (ctui_wm_files_arc_dir(&next, g_arc.file, g_arc.e, g_arc.n, inner) != 0) {
     ctui_wm_files_free(&next);
     return -1;
@@ -50,8 +49,8 @@ int ctui_wm_files_ui_arc_go(const char *inner, const char *select) {
 int ctui_wm_files_ui_arc_open(const char *path) {
   char err[256] = "";
   if (!g_arc.ops) {
-    const CTUI_WM_PLUGIN *p = ctui_wm_plugin_load("archive", NULL, err,
-                                                  sizeof err);
+    const CTUI_WM_PLUGIN *p =
+        ctui_wm_plugin_load("archive", NULL, err, sizeof err);
     g_arc.ops = p ? p->archive : NULL;
     if (!g_arc.ops) {
       ctui_logf(E_WRN, "[CTUI_WM:FILES] - no archive plugin: %s\n", err);
@@ -160,8 +159,8 @@ char **ctui_wm_files_ui_arc_extract(char **members, int n) {
       return NULL;
     }
   }
-  if (g_arc.ops->extract(g_arc.file, (const char *const *)members, n,
-                         g_arc.tmp, err, sizeof err) != 0) {
+  if (g_arc.ops->extract(g_arc.file, (const char *const *)members, n, g_arc.tmp,
+                         err, sizeof err) != 0) {
     ctui_wm_files_ui_status("can't extract: %s", err);
     return NULL;
   }

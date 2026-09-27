@@ -97,8 +97,7 @@ static void reg_global(void *d, struct wl_registry *reg, uint32_t name,
   }
 }
 
-static void reg_global_remove(void *d, struct wl_registry *reg,
-                              uint32_t name) {
+static void reg_global_remove(void *d, struct wl_registry *reg, uint32_t name) {
   (void)d, (void)reg, (void)name;
 }
 

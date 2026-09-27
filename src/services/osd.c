@@ -42,10 +42,10 @@ static void show(CTUI_WM_OSD *o, const char *icon, const char *label,
 static const char *volume_icon(const char *base, int percent) {
   static char icon[64];
   snprintf(icon, sizeof icon, "%s-%s", base,
-           percent <= 0    ? "muted"
-           : percent < 34  ? "low"
-           : percent < 67  ? "medium"
-                           : "high");
+           percent <= 0   ? "muted"
+           : percent < 34 ? "low"
+           : percent < 67 ? "medium"
+                          : "high");
   return icon;
 }
 
@@ -111,8 +111,7 @@ int ctui_wm_osd_call(CTUI_WM_OSD *o, const char *member,
     for (size_t i = 0; i < sizeof TOGGLES / sizeof *TOGGLES; i++) {
       if (strcmp(member, TOGGLES[i][0]) == 0) {
         char text[128];
-        snprintf(text, sizeof text, "%s %s", TOGGLES[i][2],
-                 b0 ? "on" : "off");
+        snprintf(text, sizeof text, "%s %s", TOGGLES[i][2], b0 ? "on" : "off");
         show(o, TOGGLES[i][1], "", text, -1, 0, now_ms);
         return 0;
       }
@@ -139,8 +138,8 @@ long ctui_wm_osd_next_ms(const CTUI_WM_OSD *o, long now_ms) {
 }
 
 void ctui_wm_osd_json(const CTUI_WM_OSD *o, CTUI_WM_BUF *out) {
-  ctui_wm_buf_printf(out, "{\"osd\":{\"visible\":%s,\"icon\":",
-                     o->visible ? "true" : "false");
+  ctui_wm_buf_printf(
+      out, "{\"osd\":{\"visible\":%s,\"icon\":", o->visible ? "true" : "false");
   ctui_wm_json_quote(out, o->icon);
   ctui_wm_buf_add(out, ",\"label\":", 9);
   ctui_wm_json_quote(out, o->label);
@@ -244,8 +243,7 @@ static int on_call(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   int r = read_args(m, &args);
   if (r < 0) {
     return sd_bus_reply_method_errorf(m, SD_BUS_ERROR_INVALID_ARGS,
-                                      "can't read arguments: %s",
-                                      strerror(-r));
+                                      "can't read arguments: %s", strerror(-r));
   }
   if (ctui_wm_osd_call(o, member, &args, mono_ms()) < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:OSD] - unknown call %s\n", member);
@@ -259,8 +257,7 @@ int ctui_wm_osd_bus(CTUI_WM_OSD *o, sd_bus *bus) {
   o->bus = bus;
   int r = sd_bus_add_object(bus, &o->slot, CTUI_WM_OSD_PATH, on_call, o);
   if (r < 0) {
-    ctui_logf(E_ERR, "[CTUI_WM:OSD] - can't join the bus: %s\n",
-              strerror(-r));
+    ctui_logf(E_ERR, "[CTUI_WM:OSD] - can't join the bus: %s\n", strerror(-r));
     ctui_wm_osd_free(o);
     return -1;
   }

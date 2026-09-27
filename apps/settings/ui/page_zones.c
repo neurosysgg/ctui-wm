@@ -98,8 +98,7 @@ void ctui_wm_settings_zone_crumb(char *out, size_t cap) {
   size_t len = (size_t)snprintf(out, cap, "%s / %s", z->screen, z->zone);
   /* after "content": ("children", "[N]") pairs, one per level */
   for (int i = 6; i < g_zat.n && len < cap; i += 2) {
-    len += (size_t)snprintf(out + len, cap - len, " › %s",
-                            g_zat.el[i]);
+    len += (size_t)snprintf(out + len, cap - len, " › %s", g_zat.el[i]);
   }
   if (len < cap) {
     snprintf(out + len, cap - len, ": %s%s", g_widgets.kind,
@@ -112,8 +111,7 @@ void ctui_wm_settings_zone_open(int i) {
     return;
   }
   g_zone_sel = i;
-  ctui_wm_zpath_content(&g_zat, g_zones.items[i].screen,
-                        g_zones.items[i].zone);
+  ctui_wm_zpath_content(&g_zat, g_zones.items[i].screen, g_zones.items[i].zone);
   if (zone_show() != 0) {
     ctui_wm_settings_status(1, "That zone has no content to show.");
     return;
@@ -217,8 +215,10 @@ static void zone_size_ask(int i, const char *size, const char *problem) {
   snprintf(title, sizeof title, "The %s's size", g_widgets.items[i].widget);
   ctui_wm_settings_dialog_open(title, zone_size_done, 0, "Save", "Cancel",
                                DLG_END);
-  g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = 32,
-                             .placeholder = "share", .style = &g_sh.style};
+  g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf,
+                             .cap = 32,
+                             .placeholder = "share",
+                             .style = &g_sh.style};
   ctui_entry_set(&g_dlg_entry, size);
   g_dlg.entry = &g_dlg_entry;
   g_dlg.width = 56;
@@ -243,12 +243,14 @@ static void widget_build(const char *value) {
   g_add_keys[0] = "widget";
   g_add_vals[0] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING,
                                  .string = (char *)g_add_kind->name};
-  g_zwidget = (CTUI_WM_JSON){.type = CTUI_WM_JSON_OBJECT, .count = 1,
-                             .items = g_add_vals, .keys = g_add_keys};
+  g_zwidget = (CTUI_WM_JSON){.type = CTUI_WM_JSON_OBJECT,
+                             .count = 1,
+                             .items = g_add_vals,
+                             .keys = g_add_keys};
   if (g_add_kind->needs) {
     g_add_keys[1] = (char *)g_add_kind->needs;
-    g_add_vals[1] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING,
-                                   .string = (char *)value};
+    g_add_vals[1] =
+        (CTUI_WM_JSON){.type = CTUI_WM_JSON_STRING, .string = (char *)value};
     g_zwidget.count = 2;
   }
   CTUI_WM_JSON kid[1], kids;
@@ -257,10 +259,11 @@ static void widget_build(const char *value) {
   if (strcmp(g_add_kind->name, "row") == 0 ||
       strcmp(g_add_kind->name, "column") == 0) {
     /* a container needs a widget in it: a clock to start from */
-    kid[0] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_OBJECT, .count = 1,
-                            .items = &kid_name, .keys = kid_key};
-    kids = (CTUI_WM_JSON){.type = CTUI_WM_JSON_ARRAY, .count = 1,
-                          .items = kid};
+    kid[0] = (CTUI_WM_JSON){.type = CTUI_WM_JSON_OBJECT,
+                            .count = 1,
+                            .items = &kid_name,
+                            .keys = kid_key};
+    kids = (CTUI_WM_JSON){.type = CTUI_WM_JSON_ARRAY, .count = 1, .items = kid};
     g_add_keys[1] = "children";
     g_add_vals[1] = kids;
     g_zwidget.count = 2;
@@ -310,8 +313,8 @@ static void zone_add_chosen(const char *name) {
   snprintf(title, sizeof title, "A new %s", g_add_kind->name);
   ctui_wm_settings_dialog_open(title, zone_add_value_done, 0, "Add", "Cancel",
                                DLG_END);
-  g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = sizeof g_dlg_buf,
-                             .style = &g_sh.style};
+  g_dlg_entry = (CTUI_ENTRY){
+      .buf = g_dlg_buf, .cap = sizeof g_dlg_buf, .style = &g_sh.style};
   ctui_entry_clear(&g_dlg_entry);
   g_dlg.entry = &g_dlg_entry;
   g_dlg.width = 60;
@@ -332,8 +335,9 @@ static void zone_add(void) {
     snprintf(g_pick.title, sizeof g_pick.title, " What %s holds ",
              g_zone_new_name);
   } else {
-    snprintf(g_pick.title, sizeof g_pick.title, " A widget to add after "
-                                                "the selected one ");
+    snprintf(g_pick.title, sizeof g_pick.title,
+             " A widget to add after "
+             "the selected one ");
   }
   ctui_wm_settings_pick_show("");
 }
@@ -371,9 +375,8 @@ static void zone_new_name_done(int pick) {
 }
 
 static void zone_new_ask(void) {
-  const char *screen = g_zones.count
-                           ? g_zones.items[g_zones_table.selected].screen
-                           : "";
+  const char *screen =
+      g_zones.count ? g_zones.items[g_zones_table.selected].screen : "";
   if (!screen[0]) {
     ctui_wm_settings_status(1, "No screen yet: A adds one.");
     return;
@@ -385,8 +388,10 @@ static void zone_new_ask(void) {
            screen);
   ctui_wm_settings_dialog_open("A new zone", zone_new_name_done, 0, "Next",
                                "Cancel", DLG_END);
-  g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = 60,
-                             .placeholder = "its name", .style = &g_sh.style};
+  g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf,
+                             .cap = 60,
+                             .placeholder = "its name",
+                             .style = &g_sh.style};
   ctui_entry_clear(&g_dlg_entry);
   g_dlg.entry = &g_dlg_entry;
   g_dlg.width = 60;
@@ -489,8 +494,8 @@ static void screen_new_ask(void) {
   }
   ctui_wm_settings_dialog_open("A new screen", screen_new_done, 0, "Add",
                                "Cancel", DLG_END);
-  g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = 60,
-                             .placeholder = "DP-2", .style = &g_sh.style};
+  g_dlg_entry = (CTUI_ENTRY){
+      .buf = g_dlg_buf, .cap = 60, .placeholder = "DP-2", .style = &g_sh.style};
   ctui_entry_set(&g_dlg_entry, guess);
   g_dlg.entry = &g_dlg_entry;
   g_dlg.width = 64;
@@ -573,7 +578,8 @@ static void opts_save(void) {
              "the manual (ctui-wm docs widgets).");
     ctui_wm_settings_dialog_open("Add a setting", opts_add_done, 0, "Add",
                                  "Cancel", DLG_END);
-    g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = sizeof g_dlg_buf,
+    g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf,
+                               .cap = sizeof g_dlg_buf,
                                .placeholder = "format = \"%H:%M\"",
                                .style = &g_sh.style};
     ctui_entry_clear(&g_dlg_entry);
@@ -619,15 +625,15 @@ static void opts_open(int i) {
                                      .label = "nothing set: its defaults"};
   }
   g_wo.add_row = n;
-  g_wo.rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON,
-                                   .label = "Add a setting..."};
+  g_wo.rows[n++] =
+      (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Add a setting..."};
   g_wo.rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
   g_wo.save_row = n;
   g_wo.rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Save"};
-  g_wo.rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON,
-                                   .label = "Cancel"};
-  snprintf(g_wo.title, sizeof g_wo.title, " The %s's settings (empty: "
-                                          "removed) ",
+  g_wo.rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Cancel"};
+  snprintf(g_wo.title, sizeof g_wo.title,
+           " The %s's settings (empty: "
+           "removed) ",
            g_widgets.items[i].widget);
   ctui_wm_settings_box_open(g_wo.title, g_wo.rows, n, g_wo.save_row, opts_save,
                             NULL);
@@ -636,8 +642,8 @@ static void opts_open(int i) {
 /* the zone settings box: its rows are settings (settings.h) bound to the
  * zone's paths, written on Save */
 enum { ZS_LAYER, ZS_RESERVE, ZS_WINDOWS, ZS_SHARED, ZS_GAP, ZS_N };
-static const char *const LAYERS[] = {"background", "bottom", "top",
-                                     "overlay", NULL};
+static const char *const LAYERS[] = {"background", "bottom", "top", "overlay",
+                                     NULL};
 static struct {
   char screen[64], zone[64];
   CTUI_WM_SETTING s[ZS_N];
@@ -690,22 +696,37 @@ void ctui_wm_settings_zone_settings(int i) {
   const CTUI_WM_ZONE_ITEM *z = &g_zones.items[i];
   snprintf(g_zs.screen, sizeof g_zs.screen, "%s", z->screen);
   snprintf(g_zs.zone, sizeof g_zs.zone, "%s", z->zone);
-#define ZP(...) {"screens", g_zs.screen, "zones", g_zs.zone, __VA_ARGS__}
+#define ZP(...)                                                                \
+  {                                                                            \
+    "screens", g_zs.screen, "zones", g_zs.zone, __VA_ARGS__                    \
+  }
   const CTUI_WM_SETTING defs[ZS_N] = {
-      [ZS_LAYER] = {.kind = CTUI_WM_SET_WORD, .label = "Layer",
-                    .path = ZP("layer", NULL), .words = LAYERS,
+      [ZS_LAYER] = {.kind = CTUI_WM_SET_WORD,
+                    .label = "Layer",
+                    .path = ZP("layer", NULL),
+                    .words = LAYERS,
                     .dflt = "bottom"},
       [ZS_RESERVE] = {.kind = CTUI_WM_SET_BOOL,
                       .label = "Keep maximized windows off it",
-                      .path = ZP("reserve", NULL), .dflt = "off"},
-      [ZS_WINDOWS] = {.kind = CTUI_WM_SET_BOOL, .label = "New windows fill it",
-                      .path = ZP("windows", NULL), .dflt = "off"},
-      [ZS_SHARED] = {.kind = CTUI_WM_SET_BOOL, .label = "In the shared kitty",
+                      .path = ZP("reserve", NULL),
+                      .dflt = "off"},
+      [ZS_WINDOWS] = {.kind = CTUI_WM_SET_BOOL,
+                      .label = "New windows fill it",
+                      .path = ZP("windows", NULL),
+                      .dflt = "off"},
+      [ZS_SHARED] = {.kind = CTUI_WM_SET_BOOL,
+                     .label = "In the shared kitty",
                      .path = ZP("shared", NULL),
                      .dflt = "on (~4 MB instead of ~80)"},
-      [ZS_GAP] = {.kind = CTUI_WM_SET_NUMBER, .label = "Gap between widgets",
-                  .path = ZP("content", "gap", NULL), .min = 0, .max = 8,
-                  .step = 1, .unset = 0, .unit = " cells", .zero = "none"},
+      [ZS_GAP] = {.kind = CTUI_WM_SET_NUMBER,
+                  .label = "Gap between widgets",
+                  .path = ZP("content", "gap", NULL),
+                  .min = 0,
+                  .max = 8,
+                  .step = 1,
+                  .unset = 0,
+                  .unit = " cells",
+                  .zero = "none"},
   };
 #undef ZP
   memcpy(g_zs.s, defs, sizeof defs);
@@ -731,8 +752,7 @@ void ctui_wm_settings_zone_settings(int i) {
   g_zs.rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
   g_zs.save = n;
   g_zs.rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Save"};
-  g_zs.rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON,
-                                   .label = "Cancel"};
+  g_zs.rows[n++] = (CTUI_FORM_ROW){.kind = CTUI_FORM_BUTTON, .label = "Cancel"};
   snprintf(g_zs.title, sizeof g_zs.title, " %s / %s ", z->screen, z->zone);
   ctui_wm_settings_box_open(g_zs.title, g_zs.rows, n, g_zs.save, zs_save,
                             zs_hints);
@@ -742,8 +762,8 @@ int ctui_wm_settings_zones_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   int ch = kp->type == CTUI_KEY_CHAR ? (int)kp->ch : 0;
   if (g_zlevel == 0) {
     int sel = g_zones_table.selected;
-    if (g_zones.count && (kp->type == CTUI_KEY_ENTER ||
-                          kp->type == CTUI_KEY_RIGHT)) {
+    if (g_zones.count &&
+        (kp->type == CTUI_KEY_ENTER || kp->type == CTUI_KEY_RIGHT)) {
       ctui_wm_settings_zone_open(sel);
     } else if (g_zones.count && ch == 'e') {
       ctui_wm_settings_zone_settings(sel);
@@ -758,8 +778,7 @@ int ctui_wm_settings_zones_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     } else if (ch == 'l') {
       if (ctui_wm_hub_alive(ctui_wm_hub_socket()) &&
           ctui_wm_hub_tell(ctui_wm_hub_socket(), "{\"cmd\":\"layout\","
-                                                 "\"action\":\"edit\"}") ==
-              0) {
+                                                 "\"action\":\"edit\"}") == 0) {
         ctui_wm_settings_status(
             0, "The layout editor is on: drag the zones' edges, Enter "
                "saves, Esc drops it.");
@@ -816,13 +835,19 @@ int ctui_wm_settings_zones_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
 }
 
 void ctui_wm_settings_zones_init(void) {
-  g_zones_table = (CTUI_TABLE){.columns = ZONE_COLUMNS, .column_count = 3,
-                               .header = 1, .sort_col = -1,
-                               .cell = zone_cell, .style = &g_sh.style};
+  g_zones_table = (CTUI_TABLE){.columns = ZONE_COLUMNS,
+                               .column_count = 3,
+                               .header = 1,
+                               .sort_col = -1,
+                               .cell = zone_cell,
+                               .style = &g_sh.style};
   g_widgets_table = (CTUI_TABLE){.columns = WIDGET_COLUMNS,
-                                 .column_count = 3, .header = 1,
-                                 .sort_col = -1, .cell = widget_cell,
-                                 .row_fg = widget_fg, .style = &g_sh.style};
+                                 .column_count = 3,
+                                 .header = 1,
+                                 .sort_col = -1,
+                                 .cell = widget_cell,
+                                 .row_fg = widget_fg,
+                                 .style = &g_sh.style};
 }
 
 void ctui_wm_settings_zones_free(void) {

@@ -44,8 +44,9 @@ static struct archive *open_read(const char *path, char *err, size_t cap) {
   archive_read_support_filter_all(a);
   archive_read_support_format_all(a);
   if (archive_read_open_filename(a, path, 64 * 1024) != ARCHIVE_OK) {
-    snprintf(err, cap, "%s", archive_error_string(a) ? archive_error_string(a)
-                                                     : "not an archive");
+    snprintf(err, cap, "%s",
+             archive_error_string(a) ? archive_error_string(a)
+                                     : "not an archive");
     archive_read_free(a);
     return NULL;
   }
@@ -132,8 +133,8 @@ static int copy_data(struct archive *in, struct archive *out) {
     if (r == ARCHIVE_EOF) {
       return ARCHIVE_OK;
     }
-    if (r < ARCHIVE_WARN || archive_write_data_block(out, buf, size, off) <
-                                ARCHIVE_WARN) {
+    if (r < ARCHIVE_WARN ||
+        archive_write_data_block(out, buf, size, off) < ARCHIVE_WARN) {
       return ARCHIVE_FATAL;
     }
   }
@@ -160,8 +161,7 @@ int ctui_wm_archive_extract(const char *archive, const char *const *members,
   struct archive *w = archive_write_disk_new();
   archive_write_disk_set_options(
       w, ARCHIVE_EXTRACT_TIME | ARCHIVE_EXTRACT_PERM |
-             ARCHIVE_EXTRACT_SECURE_NODOTDOT |
-             ARCHIVE_EXTRACT_SECURE_SYMLINKS |
+             ARCHIVE_EXTRACT_SECURE_NODOTDOT | ARCHIVE_EXTRACT_SECURE_SYMLINKS |
              ARCHIVE_EXTRACT_SECURE_NOABSOLUTEPATHS);
   archive_write_disk_set_standard_lookup(w);
   int rc = 0, found = 0;

@@ -1,7 +1,7 @@
 /* The river window manager: the manage and render sequences */
 
-#include "rwm_internal.h"
 #include "base/json.h"
+#include "rwm_internal.h"
 
 #include <linux/input-event-codes.h>
 #include <stdio.h>
@@ -81,8 +81,9 @@ void ctui_wm_rwm_win_menu(RWM *r, WIN *w, int x, int y) {
   ctui_wm_json_quote(&b, w->ident);
   ctui_wm_buf_printf(&b, ",\"output\":");
   ctui_wm_json_quote(&b, w->out->name);
-  ctui_wm_buf_printf(&b, ",\"x\":%d,\"y\":%d,\"fullscreen\":%s,"
-                         "\"floating\":%s}",
+  ctui_wm_buf_printf(&b,
+                     ",\"x\":%d,\"y\":%d,\"fullscreen\":%s,"
+                     "\"floating\":%s}",
                      x - w->out->box.x, y - w->out->box.y,
                      w->mode == MODE_FULLSCREEN ? "true" : "false",
                      w->mode == MODE_FLOAT ? "true" : "false");
@@ -138,10 +139,9 @@ static void memory_save(RWM *r) {
     }
     if (w->restoring || !w->out || !w->out->name[0]) {
       /* not placed by this WM yet: what the last one knew */
-      const CTUI_WM_RWM_MEM *was = w->restoring
-                                       ? &w->restore
-                                       : ctui_wm_rwm_mem_find(&r->memory,
-                                                              w->ident);
+      const CTUI_WM_RWM_MEM *was =
+          w->restoring ? &w->restore
+                       : ctui_wm_rwm_mem_find(&r->memory, w->ident);
       if (was) {
         ctui_wm_rwm_mem_add(&m, was);
       }
@@ -244,7 +244,7 @@ void ctui_wm_rwm_wm_manage_start(void *d, struct river_window_manager_v1 *m) {
     ctui_wm_rwm_win_requests(r, w);
     if (w->req_move || w->req_resize) {
       SEAT *s = river_seat_v1_get_user_data(w->req_move ? w->req_move
-                                                         : w->req_resize);
+                                                        : w->req_resize);
       ctui_wm_rwm_op_start(s, w, w->req_move ? OP_MOVE : OP_RESIZE,
                            w->req_edges);
       w->req_move = w->req_resize = NULL;

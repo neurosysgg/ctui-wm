@@ -478,11 +478,9 @@ static void paint_px(unsigned char *rgba, int pw, int ph, int x, int y,
   p[3] = 255;
 }
 
-void ctui_wm_weather_paint(const CTUI_WM_WEATHER *w, int i, int now,
-                           float lo, float hi, unsigned char *rgba, int pw,
-                           int ph) {
-  static const unsigned char dry[3] = {72, 72, 72},
-                             warm[3] = {255, 176, 80};
+void ctui_wm_weather_paint(const CTUI_WM_WEATHER *w, int i, int now, float lo,
+                           float hi, unsigned char *rgba, int pw, int ph) {
+  static const unsigned char dry[3] = {72, 72, 72}, warm[3] = {255, 176, 80};
   memset(rgba, 0, (size_t)pw * (size_t)ph * 4);
   const CTUI_WM_WEATHER_DAY *d = &w->day[i];
   for (int h = 0; h < 24; h++) {
@@ -499,9 +497,9 @@ void ctui_wm_weather_paint(const CTUI_WM_WEATHER *w, int i, int now,
     rain_rgb(p, rgb);
     int top = ph - 1; /* dry: the baseline, faint when it's 0 % */
     if (!isnan(mm) && mm > 0.0f) {
-      float f = sqrtf((mm < CTUI_WM_WEATHER_FULL_MM ? mm
-                                                    : CTUI_WM_WEATHER_FULL_MM) /
-                      CTUI_WM_WEATHER_FULL_MM);
+      float f =
+          sqrtf((mm < CTUI_WM_WEATHER_FULL_MM ? mm : CTUI_WM_WEATHER_FULL_MM) /
+                CTUI_WM_WEATHER_FULL_MM);
       int bar = (int)lroundf(f * (float)ph);
       top = ph - (bar < 2 ? 2 : bar);
     }
@@ -560,8 +558,8 @@ static int graph_at(const CTUI_WM_WEATHER *w, int i, int width, int *cols) {
  * width or the cell size changed; graph_cols[] then says which are shown */
 static void place_graphs(CTUI_WIDGET *self, CTUI_WM_WEATHER *w, int n) {
   struct winsize ws;
-  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 || !ws.ws_col ||
-      !ws.ws_row || !ws.ws_xpixel || !ws.ws_ypixel) {
+  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 || !ws.ws_col || !ws.ws_row ||
+      !ws.ws_xpixel || !ws.ws_ypixel) {
     return;
   }
   int cw = ws.ws_xpixel / ws.ws_col, ch = ws.ws_ypixel / ws.ws_row;
@@ -626,9 +624,8 @@ static void render_day(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int cols, gcol = graph_at(w, i, self->w, &cols);
   if (w->pixels && ctui_wm_icon_enabled() && w->graph_cols[i] == cols &&
       cols >= 6) {
-    ctui_widget_put_kitty_placeholder(self, comp, row, gcol,
-                                      w->image_id + (unsigned)i, cols, 1,
-                                      w->bg);
+    ctui_widget_put_kitty_placeholder(
+        self, comp, row, gcol, w->image_id + (unsigned)i, cols, 1, w->bg);
   } else {
     put_rain(self, comp, row, gcol, cols, d, i == 0 ? w->hour : -1, w->bg);
   }
@@ -756,8 +753,8 @@ static void start_fetch(CTUI_WIDGET *self) {
     dup2(null, 0);
     dup2(fds[1], 1);
     dup2(null, 2);
-    execlp("curl", "curl", "-sfL", "--max-time", CTUI_WM_WEATHER_TIMEOUT,
-           url.s, (char *)NULL);
+    execlp("curl", "curl", "-sfL", "--max-time", CTUI_WM_WEATHER_TIMEOUT, url.s,
+           (char *)NULL);
     _exit(127);
   }
   close(fds[1]);
@@ -772,8 +769,8 @@ static void start_fetch(CTUI_WIDGET *self) {
   ctui_logf(E_INF, "[CTUI_WM:WEATHER] - fetching %s @ tick %d\n", url.s,
             ctui_tick_advance());
   free(url.s);
-  w->stage = w->have_coords ? CTUI_WM_WEATHER_FORECAST
-                            : CTUI_WM_WEATHER_GEOCODE;
+  w->stage =
+      w->have_coords ? CTUI_WM_WEATHER_FORECAST : CTUI_WM_WEATHER_GEOCODE;
   w->pid = pid;
   w->fd = fds[0];
   w->out.len = 0;

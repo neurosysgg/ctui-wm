@@ -43,12 +43,11 @@ void ctui_wm_git_watch_repo(void) {
       /* the index, HEAD and the refs are replaced by a rename (from their
        * .lock); the reflogs appended to */
       uint32_t ref_ev = IN_MOVED_TO | IN_DELETE | IN_CREATE;
-      g_wds[WD_GIT] = inotify_add_watch(g_inotify, b.s,
-                                        ref_ev | IN_CLOSE_WRITE);
+      g_wds[WD_GIT] =
+          inotify_add_watch(g_inotify, b.s, ref_ev | IN_CLOSE_WRITE);
       snprintf(dir, sizeof dir, "%s/logs", b.s);
-      g_wds[WD_LOGS] = inotify_add_watch(g_inotify, dir,
-                                         IN_CLOSE_WRITE | IN_MOVED_TO |
-                                             IN_CREATE);
+      g_wds[WD_LOGS] = inotify_add_watch(
+          g_inotify, dir, IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE);
       if (strcmp(common, b.s)) {
         g_wds[WD_COMMON] = inotify_add_watch(g_inotify, common, ref_ev);
       }
@@ -105,8 +104,8 @@ int ctui_wm_git_on_inotify(CTUI_WIDGET *self, CTUI_EVENT *ev) {
         continue;
       }
       any = 1;
-      g_refs_moved |= !top || !strcmp(name, "HEAD") ||
-                      !strcmp(name, "packed-refs");
+      g_refs_moved |=
+          !top || !strcmp(name, "HEAD") || !strcmp(name, "packed-refs");
     }
   }
   if (any && !g_refresh) {

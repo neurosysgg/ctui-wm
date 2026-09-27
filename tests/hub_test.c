@@ -102,8 +102,7 @@ static void test_big_snapshot(const char *path) {
   connect(fd, (struct sockaddr *)&addr, sizeof addr);
   (void)!write(fd, "{\"hello\":\"w\"}\n", 14);
   struct pollfd pfds[CTUI_WM_HUB_MAX_CLIENTS + 1];
-  for (int round = 0; round < 50 && ctui_wm_hub_count(hub, "w") < 1;
-       round++) {
+  for (int round = 0; round < 50 && ctui_wm_hub_count(hub, "w") < 1; round++) {
     int n = ctui_wm_hub_prepare(hub, pfds, CTUI_WM_HUB_MAX_CLIENTS + 1);
     if (poll(pfds, (nfds_t)n, 20) > 0) {
       ctui_wm_hub_dispatch(hub, pfds, n);
@@ -164,8 +163,7 @@ int main(void) {
   int fd = socket(AF_UNIX, SOCK_STREAM, 0);
   int bound = bind(fd, (struct sockaddr *)&addr, sizeof addr) == 0;
   close(fd);
-  CTUI_TEST_ASSERT(bound && access(path, F_OK) == 0 &&
-                       !ctui_wm_hub_alive(path),
+  CTUI_TEST_ASSERT(bound && access(path, F_OK) == 0 && !ctui_wm_hub_alive(path),
                    "a stale socket file: nobody there");
   hub = ctui_wm_hub_open(path, on_msg, NULL);
   CTUI_TEST_ASSERT(hub && ctui_wm_hub_alive(path),

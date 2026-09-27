@@ -330,8 +330,8 @@ static int read_props(sd_bus_message *m, CTUI_WM_TRAY_ITEM *item) {
 static int props_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)err;
   CALL *c = userdata;
-  CTUI_WM_TRAY_ITEM *item = call_live(c) ? ctui_wm_tray_find(c->t, c->key)
-                                         : NULL;
+  CTUI_WM_TRAY_ITEM *item =
+      call_live(c) ? ctui_wm_tray_find(c->t, c->key) : NULL;
   const sd_bus_error *e = sd_bus_message_get_error(m);
   if (item && e) {
     ctui_logf(E_WRN, "[CTUI_WM:TRAY] - can't read %s: %s\n", c->key,
@@ -363,10 +363,9 @@ static int props_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
 
 static void fetch_props(CTUI_WM_TRAY *t, CTUI_WM_TRAY_ITEM *item) {
   CALL *c = call_new(t, item->key);
-  int r = sd_bus_call_method_async(
-      t->bus, NULL, item->service, item->path,
-      "org.freedesktop.DBus.Properties", "GetAll", props_reply, c, "s",
-      CTUI_WM_ITEM_IFACE);
+  int r = sd_bus_call_method_async(t->bus, NULL, item->service, item->path,
+                                   "org.freedesktop.DBus.Properties", "GetAll",
+                                   props_reply, c, "s", CTUI_WM_ITEM_IFACE);
   if (r < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:TRAY] - can't ask %s: %s\n", item->key,
               strerror(-r));
@@ -443,11 +442,10 @@ static int host_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   ctui_logf(E_INF, "[CTUI_WM:TRAY] - registered as %s @ tick %d\n",
             t->host_name, ctui_tick_advance());
   c = call_new(t, NULL);
-  if (sd_bus_call_method_async(t->bus, NULL, CTUI_WM_WATCHER_NAME,
-                               CTUI_WM_WATCHER_PATH,
-                               "org.freedesktop.DBus.Properties", "Get",
-                               items_reply, c, "ss", CTUI_WM_WATCHER_IFACE,
-                               "RegisteredStatusNotifierItems") < 0) {
+  if (sd_bus_call_method_async(
+          t->bus, NULL, CTUI_WM_WATCHER_NAME, CTUI_WM_WATCHER_PATH,
+          "org.freedesktop.DBus.Properties", "Get", items_reply, c, "ss",
+          CTUI_WM_WATCHER_IFACE, "RegisteredStatusNotifierItems") < 0) {
     free(c);
   }
   return 0;
@@ -465,8 +463,8 @@ static void host_connect(CTUI_WM_TRAY *t) {
   CALL *c = call_new(t, NULL);
   if (sd_bus_call_method_async(t->bus, NULL, CTUI_WM_WATCHER_NAME,
                                CTUI_WM_WATCHER_PATH, CTUI_WM_WATCHER_IFACE,
-                               "RegisterStatusNotifierHost", host_reply, c,
-                               "s", t->host_name) < 0) {
+                               "RegisterStatusNotifierHost", host_reply, c, "s",
+                               t->host_name) < 0) {
     free(c);
   }
 }
@@ -536,8 +534,8 @@ static int method_register_item(sd_bus_message *m, void *userdata,
            arg[0] == '/' ? arg : CTUI_WM_ITEM_PATH);
   if (strlist_find(&t->watched, key) < 0) {
     strlist_add(&t->watched, key);
-    ctui_logf(E_INF, "[CTUI_WM:TRAY] - watcher: %s registered @ tick %d\n",
-              key, ctui_tick_advance());
+    ctui_logf(E_INF, "[CTUI_WM:TRAY] - watcher: %s registered @ tick %d\n", key,
+              ctui_tick_advance());
     sd_bus_emit_signal(t->bus, CTUI_WM_WATCHER_PATH, CTUI_WM_WATCHER_IFACE,
                        "StatusNotifierItemRegistered", "s", key);
     watcher_changed(t, "RegisteredStatusNotifierItems");
@@ -577,10 +575,9 @@ static int get_items(sd_bus *bus, const char *path, const char *iface,
   return r < 0 ? r : sd_bus_message_close_container(reply);
 }
 
-static int get_host_registered(sd_bus *bus, const char *path,
-                               const char *iface, const char *prop,
-                               sd_bus_message *reply, void *userdata,
-                               sd_bus_error *err) {
+static int get_host_registered(sd_bus *bus, const char *path, const char *iface,
+                               const char *prop, sd_bus_message *reply,
+                               void *userdata, sd_bus_error *err) {
   (void)bus;
   (void)path;
   (void)iface;
@@ -591,8 +588,8 @@ static int get_host_registered(sd_bus *bus, const char *path,
 }
 
 static int get_version(sd_bus *bus, const char *path, const char *iface,
-                       const char *prop, sd_bus_message *reply,
-                       void *userdata, sd_bus_error *err) {
+                       const char *prop, sd_bus_message *reply, void *userdata,
+                       sd_bus_error *err) {
   (void)bus;
   (void)path;
   (void)iface;
@@ -604,15 +601,14 @@ static int get_version(sd_bus *bus, const char *path, const char *iface,
 
 static const sd_bus_vtable WATCHER_VTABLE[] = {
     SD_BUS_VTABLE_START(0),
-    SD_BUS_METHOD("RegisterStatusNotifierItem", "s", "",
-                  method_register_item, SD_BUS_VTABLE_UNPRIVILEGED),
-    SD_BUS_METHOD("RegisterStatusNotifierHost", "s", "",
-                  method_register_host, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("RegisterStatusNotifierItem", "s", "", method_register_item,
+                  SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_METHOD("RegisterStatusNotifierHost", "s", "", method_register_host,
+                  SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_PROPERTY("RegisteredStatusNotifierItems", "as", get_items, 0,
                     SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
-    SD_BUS_PROPERTY("IsStatusNotifierHostRegistered", "b",
-                    get_host_registered, 0,
-                    SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
+    SD_BUS_PROPERTY("IsStatusNotifierHostRegistered", "b", get_host_registered,
+                    0, SD_BUS_VTABLE_PROPERTY_EMITS_CHANGE),
     SD_BUS_PROPERTY("ProtocolVersion", "i", get_version, 0,
                     SD_BUS_VTABLE_PROPERTY_CONST),
     SD_BUS_SIGNAL("StatusNotifierItemRegistered", "s", 0),
@@ -706,8 +702,8 @@ static int on_name(sd_bus_message *m, void *userdata, sd_bus_error *err) {
 int ctui_wm_tray_bus(CTUI_WM_TRAY *t, sd_bus *bus) {
   t->bus = bus;
   g_generation++;
-  snprintf(t->host_name, sizeof t->host_name,
-           "org.kde.StatusNotifierHost-%d", (int)getpid());
+  snprintf(t->host_name, sizeof t->host_name, "org.kde.StatusNotifierHost-%d",
+           (int)getpid());
   int r = 0, s = 0;
   if (r >= 0) {
     r = sd_bus_add_match(bus, &t->slots[s++],
@@ -721,8 +717,8 @@ int ctui_wm_tray_bus(CTUI_WM_TRAY *t, sd_bus *bus) {
                             CTUI_WM_WATCHER_IFACE, NULL, on_watcher_signal, t);
   }
   if (r >= 0) {
-    r = sd_bus_match_signal(bus, &t->slots[s++], NULL, NULL,
-                            CTUI_WM_ITEM_IFACE, NULL, on_item_signal, t);
+    r = sd_bus_match_signal(bus, &t->slots[s++], NULL, NULL, CTUI_WM_ITEM_IFACE,
+                            NULL, on_item_signal, t);
   }
   if (r >= 0) {
     r = sd_bus_match_signal(bus, &t->slots[s++], "org.freedesktop.DBus",
@@ -749,8 +745,7 @@ int ctui_wm_tray_bus(CTUI_WM_TRAY *t, sd_bus *bus) {
         SD_BUS_NAME_QUEUE | SD_BUS_NAME_ALLOW_REPLACEMENT, NULL, NULL);
   }
   if (r < 0) {
-    ctui_logf(E_ERR, "[CTUI_WM:TRAY] - can't join the bus: %s\n",
-              strerror(-r));
+    ctui_logf(E_ERR, "[CTUI_WM:TRAY] - can't join the bus: %s\n", strerror(-r));
     ctui_wm_tray_free(t);
     return -1;
   }
@@ -768,8 +763,7 @@ static void want_menu(CTUI_WM_TRAY *t, CTUI_WM_TRAY_ITEM *item) {
   }
 }
 
-static int action_reply(sd_bus_message *m, void *userdata,
-                        sd_bus_error *err) {
+static int action_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)err;
   CALL *c = userdata;
   const sd_bus_error *e = sd_bus_message_get_error(m);
@@ -821,8 +815,7 @@ int ctui_wm_tray_action(CTUI_WM_TRAY *t, const char *key, const char *action,
    * answer, and Wayland clients mostly ignore them anyway */
   int r = method ? sd_bus_call_method_async(t->bus, NULL, item->service,
                                             item->path, CTUI_WM_ITEM_IFACE,
-                                            method, action_reply, c, "ii", 0,
-                                            0)
+                                            method, action_reply, c, "ii", 0, 0)
                  : sd_bus_call_method_async(t->bus, NULL, item->service,
                                             item->path, CTUI_WM_ITEM_IFACE,
                                             "Scroll", action_reply, c, "is",

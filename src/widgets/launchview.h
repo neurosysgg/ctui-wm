@@ -26,7 +26,8 @@
  * its answers come in asynchronously, the list stays as it was for up to
  * CTUI_WM_LAUNCHVIEW_ZSH_MS after a key, and Tab waits for the answer. */
 
-#define CTUI_WM_LAUNCHVIEW_ZSH_MS 150 /* before the list goes on without zsh */
+/* before the list goes on without zsh */
+#define CTUI_WM_LAUNCHVIEW_ZSH_MS 150
 
 enum {
   CTUI_WM_LAUNCHVIEW_SEND = 1,  /* send the command written to out */
@@ -46,7 +47,7 @@ typedef struct {
   char input[1024];
   size_t after; /* the cursor: how many bytes of input follow it */
   int sel;      /* the selected candidate, -1 none */
-  int top; /* the first candidate on screen */
+  int top;      /* the first candidate on screen */
 
   /* the last render's layout */
   int list_row, list_rows;

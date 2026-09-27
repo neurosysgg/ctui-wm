@@ -26,13 +26,13 @@ typedef enum {
   CTUI_WM_RWM_IN_TAP,
   CTUI_WM_RWM_IN_TAP_BUTTON_MAP, /* "lrm" | "lmr": 1/2/3 fingers */
   CTUI_WM_RWM_IN_DRAG,
-  CTUI_WM_RWM_IN_DRAG_LOCK,    /* false | "timeout" | "sticky" (true =
-                                  "timeout") */
-  CTUI_WM_RWM_IN_CLICK_METHOD, /* "none" | "button_areas" | "clickfinger" */
-  CTUI_WM_RWM_IN_DWT,          /* disable while typing */
-  CTUI_WM_RWM_IN_DWTP,         /* disable while trackpointing */
-  CTUI_WM_RWM_IN_EVENTS,       /* "enabled" | "disabled" |
-                                  "disabled_on_external_mouse" */
+  CTUI_WM_RWM_IN_DRAG_LOCK,     /* false | "timeout" | "sticky" (true =
+                                   "timeout") */
+  CTUI_WM_RWM_IN_CLICK_METHOD,  /* "none" | "button_areas" | "clickfinger" */
+  CTUI_WM_RWM_IN_DWT,           /* disable while typing */
+  CTUI_WM_RWM_IN_DWTP,          /* disable while trackpointing */
+  CTUI_WM_RWM_IN_EVENTS,        /* "enabled" | "disabled" |
+                                   "disabled_on_external_mouse" */
   CTUI_WM_RWM_IN_SCROLL_FACTOR, /* > 0, river's (not libinput's) */
   CTUI_WM_RWM_IN_COUNT
 } CTUI_WM_RWM_IN;
@@ -48,10 +48,10 @@ typedef struct {
   /* xkb's rule names, NULL = the environment's (XKB_DEFAULT_*); points
    * into the config */
   const char *rules, *model, *layout, *variant, *options;
-  int has_keymap;              /* one of them is given */
+  int has_keymap;                /* one of them is given */
   int repeat_rate, repeat_delay; /* -1 = not given */
-  CTUI_WM_RWM_POINTER pointer;  /* every pointer */
-  CTUI_WM_RWM_POINTER touchpad; /* over "pointer" for touchpads */
+  CTUI_WM_RWM_POINTER pointer;   /* every pointer */
+  CTUI_WM_RWM_POINTER touchpad;  /* over "pointer" for touchpads */
 } CTUI_WM_RWM_INPUT;
 
 /* wm's "keyboard", "pointer" and "touchpad" (wm may be NULL): 0, or -1
@@ -80,9 +80,9 @@ typedef struct CTUI_WM_RWM_INPUTS CTUI_WM_RWM_INPUTS;
 CTUI_WM_RWM_INPUTS *ctui_wm_rwm_inputs_new(const CTUI_WM_RWM_INPUT *cfg);
 void ctui_wm_rwm_inputs_free(CTUI_WM_RWM_INPUTS *in);
 /* offered every registry global; binds the ones it needs */
-void ctui_wm_rwm_inputs_global(CTUI_WM_RWM_INPUTS *in,
-                               struct wl_registry *reg, uint32_t name,
-                               const char *iface, uint32_t version);
+void ctui_wm_rwm_inputs_global(CTUI_WM_RWM_INPUTS *in, struct wl_registry *reg,
+                               uint32_t name, const char *iface,
+                               uint32_t version);
 /* a reloaded config: applied to every device now */
 void ctui_wm_rwm_inputs_set(CTUI_WM_RWM_INPUTS *in,
                             const CTUI_WM_RWM_INPUT *cfg);

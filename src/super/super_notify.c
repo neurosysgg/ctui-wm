@@ -30,7 +30,7 @@ static void notify_icons(SUPER *sv) {
     }
     if (path || ctui_wm_icons_idle(ic)) {
       n->icon_path = strdup(path ? path : ""); /* "": settled, none */
-      free(n->pixels); /* the PNG has them now */
+      free(n->pixels);                         /* the PNG has them now */
       n->pixels = NULL;
     }
   }
@@ -39,8 +39,7 @@ static void notify_icons(SUPER *sv) {
 int ctui_wm_super_notify_icons_owed(const SUPER *sv) {
   for (int i = 0; i < sv->notify.count; i++) {
     const CTUI_WM_NOTE *n = &sv->notify.notes[i];
-    if (!n->icon_path &&
-        (n->pixels || *n->image || *n->icon || *n->desktop)) {
+    if (!n->icon_path && (n->pixels || *n->image || *n->icon || *n->desktop)) {
       return 1;
     }
   }
@@ -241,8 +240,8 @@ void ctui_wm_super_osd_volume(SUPER *sv) {
       continue;
     }
     int value = dev->mute ? 0 : dev->percent;
-    int same_dev = sv->osd_seen[k].valid &&
-                   strcmp(sv->osd_seen[k].name, dev->name) == 0;
+    int same_dev =
+        sv->osd_seen[k].valid && strcmp(sv->osd_seen[k].name, dev->name) == 0;
     int moved = same_dev && sv->osd_seen[k].value != value;
     snprintf(sv->osd_seen[k].name, sizeof sv->osd_seen[k].name, "%s",
              dev->name);

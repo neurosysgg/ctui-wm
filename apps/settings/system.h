@@ -13,8 +13,8 @@
 /* --- default apps --- */
 
 typedef struct {
-  const char *label;          /* "Web browser" */
-  const char *const *types;   /* NULL-terminated; the first decides */
+  const char *label;        /* "Web browser" */
+  const char *const *types; /* NULL-terminated; the first decides */
 } CTUI_WM_DEFAULT_KIND;
 
 extern const CTUI_WM_DEFAULT_KIND ctui_wm_default_kinds[];
@@ -37,13 +37,13 @@ void ctui_wm_defaults_path(char *out, size_t cap);
 /* --- autostart --- */
 
 typedef struct {
-  char file[256];     /* "nm-applet.desktop" */
-  char name[256];     /* its Name, else the file's */
+  char file[256];      /* "nm-applet.desktop" */
+  char name[256];      /* its Name, else the file's */
   char path[PATH_MAX]; /* the entry in effect (the user's over the system's) */
-  int user;           /* the user's directory has one */
-  int system;         /* a system directory has one */
-  int enabled;        /* not Hidden, not X-GNOME-Autostart-enabled=false */
-  int here;           /* OnlyShowIn / NotShowIn let it start in this desktop */
+  int user;            /* the user's directory has one */
+  int system;          /* a system directory has one */
+  int enabled;         /* not Hidden, not X-GNOME-Autostart-enabled=false */
+  int here;            /* OnlyShowIn / NotShowIn let it start in this desktop */
 } CTUI_WM_AUTOSTART;
 
 /* the autostart entries (user dir, then $XDG_CONFIG_DIRS'), by name: an

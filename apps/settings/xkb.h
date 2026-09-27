@@ -37,8 +37,7 @@ const CTUI_WM_XKB_ITEM *ctui_wm_xkb_find(const CTUI_WM_XKB_ITEM *items, int n,
 int ctui_wm_xkb_describe_layout(const CTUI_WM_XKB *x, const char *layouts,
                                 char *desc, size_t cap);
 int ctui_wm_xkb_describe_variant(const CTUI_WM_XKB *x, const char *layouts,
-                                 const char *variants, char *desc,
-                                 size_t cap);
+                                 const char *variants, char *desc, size_t cap);
 int ctui_wm_xkb_describe_options(const CTUI_WM_XKB *x, const char *options,
                                  char *desc, size_t cap);
 

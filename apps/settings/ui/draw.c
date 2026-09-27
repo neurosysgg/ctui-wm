@@ -152,8 +152,8 @@ void ctui_wm_settings_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (p->def->kind != CTUI_WM_SET_ROWS) {
-    g_list_w.widget_data = p->def->kind == CTUI_WM_SET_KEYS ? &g_keys_table
-                                                           : &g_rules_table;
+    g_list_w.widget_data =
+        p->def->kind == CTUI_WM_SET_KEYS ? &g_keys_table : &g_rules_table;
     ctui_widget_init(&g_list_w, comp);
     ctui_widget_dispatch_render(&g_list_w, comp);
     if (p->def->kind == CTUI_WM_SET_RULES && g_rules.count == 0) {

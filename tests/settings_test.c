@@ -8,15 +8,15 @@
 #include "settings/look.h"
 #include "settings/settings.h"
 #include "settings/system.h"
-#include "xdg/mime.h"
 #include "settings/wmrules.h"
-#include "settings/zones.h"
 #include "settings/xkb.h"
+#include "settings/zones.h"
+#include "xdg/mime.h"
 
 #include "base/config.h"
+#include "base/jsonedit.h"
 #include "input.h" /* plugins/river's */
 #include "rules.h"
-#include "base/jsonedit.h"
 #include "xdg/ini.h"
 
 #include "ctui.h"
@@ -84,13 +84,12 @@ static void test_every_value(void) {
   for (int k = 0; k < ctui_wm_settings_page_count; k++) {
     const CTUI_WM_SETTINGS_PAGE *pg = &ctui_wm_settings_pages[k];
     ROWS r;
-    ctui_wm_settings_rows(pg->settings, pg->count, r.rows, r.entries,
-                          r.texts);
+    ctui_wm_settings_rows(pg->settings, pg->count, r.rows, r.entries, r.texts);
     for (int i = 0; i < pg->count; i++) {
       const CTUI_WM_SETTING *s = &pg->settings[i];
       CTUI_FORM_ROW *row = &r.rows[i];
-      int variants = s->kind == CTUI_WM_SET_NUMBER ? 2
-                     : row->kind == CTUI_FORM_CHOICE ? row->option_count
+      int variants = s->kind == CTUI_WM_SET_NUMBER    ? 2
+                     : row->kind == CTUI_FORM_CHOICE  ? row->option_count
                      : s->kind == CTUI_WM_SET_SECTION ? 2
                                                       : 1;
       for (int v = 0; v < variants; v++) {
@@ -145,10 +144,9 @@ static void test_pages(void) {
       const CTUI_WM_SETTING *s = &pg->settings[i];
       /* a row needing a section: the section is an earlier row; one
        * inside an object: one below the top */
-      titled &= (!s->inside || (s->path[0] && s->path[1])) &&
-                s->needs <= i &&
-                (!s->needs ||
-                 pg->settings[s->needs - 1].kind == CTUI_WM_SET_SECTION);
+      titled &=
+          (!s->inside || (s->path[0] && s->path[1])) && s->needs <= i &&
+          (!s->needs || pg->settings[s->needs - 1].kind == CTUI_WM_SET_SECTION);
     }
   }
   CTUI_TEST_ASSERT(fit, "every page fits the app's rows");
@@ -204,8 +202,7 @@ static void test_round_trip(void) {
                         sizeof hint);
   CTUI_TEST_ASSERT(strcmp(hint, "ms · river's default") == 0,
                    "an unset slider's hint says so");
-  ctui_wm_settings_hint(&kb->settings[rate], &r.rows[rate], hint,
-                        sizeof hint);
+  ctui_wm_settings_hint(&kb->settings[rate], &r.rows[rate], hint, sizeof hint);
   CTUI_TEST_ASSERT(strcmp(hint, "/s") == 0, "a set one its unit");
 
   /* only what's dirty is written: the rate back to river's default goes */
@@ -215,8 +212,9 @@ static void test_round_trip(void) {
   char err[256] = "";
   char *out = ctui_wm_settings_write(text, kb->settings, r.rows, r.dirty,
                                      kb->count, err, sizeof err);
-  CTUI_TEST_ASSERT(out && strstr(out, "\"keyboard\": { \"layout\": \"de\" "
-                                      "},\n") &&
+  CTUI_TEST_ASSERT(out &&
+                       strstr(out, "\"keyboard\": { \"layout\": \"de\" "
+                                   "},\n") &&
                        strstr(out, "    // mine\n"),
                    "the default removes the key, the rest untouched");
   free(out);
@@ -231,11 +229,11 @@ static void test_round_trip(void) {
     profile = strcmp(l, "Acceleration") == 0 ? i : profile;
     natural = strcmp(l, "Natural scrolling") == 0 ? i : natural;
   }
-  CTUI_TEST_ASSERT(r.rows[speed].value == -50 &&
-                       strcmp(r.rows[profile].options[r.rows[profile].value],
-                              "flat") == 0 &&
-                       r.rows[natural].value == 2,
-                   "scaled numbers, words and false read back");
+  CTUI_TEST_ASSERT(
+      r.rows[speed].value == -50 &&
+          strcmp(r.rows[profile].options[r.rows[profile].value], "flat") == 0 &&
+          r.rows[natural].value == 2,
+      "scaled numbers, words and false read back");
   memset(r.dirty, 0, sizeof r.dirty);
   r.rows[speed].value = 25;
   r.rows[natural].value = 1;
@@ -275,8 +273,8 @@ static void test_round_trip(void) {
   char *on = NULL;
   if (out) {
     r.rows[0].value = 1;
-    on = ctui_wm_settings_write(out, id->settings, r.rows, r.dirty,
-                                id->count, err, sizeof err);
+    on = ctui_wm_settings_write(out, id->settings, r.rows, r.dirty, id->count,
+                                err, sizeof err);
   }
   CTUI_TEST_ASSERT(on && strstr(on, "\"idle\": {}"), "on again: an empty one");
   free(on);
@@ -334,12 +332,12 @@ static void test_desktop(void) {
                    "written into its service, never switching one on");
   free(out);
   char why[128];
-  CTUI_TEST_ASSERT(ctui_wm_settings_check(&pg->settings[color], "#5E81ac",
-                                          why, sizeof why) == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_settings_check(&pg->settings[color], "#5E81ac", why,
+                                          sizeof why) == 0 &&
                        ctui_wm_settings_check(&pg->settings[color], "#5e81a",
                                               why, sizeof why) == -1 &&
-                       ctui_wm_settings_check(&pg->settings[color], "blue",
-                                              why, sizeof why) == -1,
+                       ctui_wm_settings_check(&pg->settings[color], "blue", why,
+                                              sizeof why) == -1,
                    "colours are #rrggbb");
   const CTUI_WM_SETTINGS_PAGE *sv = &ctui_wm_settings_pages[services];
   int members = -1;
@@ -382,15 +380,15 @@ static void test_keys(void) {
                    "actions");
   CTUI_TEST_ASSERT(h >= 0 && k.items[h].from == CTUI_WM_KEYS_UNBOUND &&
                        t == k.count - 1 &&
-                       k.items[t].from == CTUI_WM_KEYS_ADDED &&
-                       q >= 0 && k.items[q].from == CTUI_WM_KEYS_DEFAULT,
+                       k.items[t].from == CTUI_WM_KEYS_ADDED && q >= 0 &&
+                       k.items[q].from == CTUI_WM_KEYS_DEFAULT,
                    "unbound, added (after the defaults), untouched");
   ctui_wm_keys_free(&k);
   ctui_wm_json_free(doc);
 
   char err[256] = "";
-  char *out = ctui_wm_keys_write(text, "super+return", "spawn kitty", err,
-                                 sizeof err);
+  char *out =
+      ctui_wm_keys_write(text, "super+return", "spawn kitty", err, sizeof err);
   CTUI_TEST_ASSERT(out && !strstr(out, "Return") && strstr(out, "// mine"),
                    "bound back to its default: the config's line goes");
   free(out);
@@ -414,20 +412,16 @@ static void test_keys(void) {
   out = ctui_wm_keys_write("{}", "ctrl+alt+x", "media next", err, sizeof err);
   CTUI_TEST_ASSERT(out && strstr(out, "\"ctrl+alt+x\": \"media next\""),
                    "a new one: wm and keys made");
-  char *out2 = out ? ctui_wm_keys_write(out, "ctrl+alt+x", NULL, err,
-                                        sizeof err)
-                   : NULL;
+  char *out2 =
+      out ? ctui_wm_keys_write(out, "ctrl+alt+x", NULL, err, sizeof err) : NULL;
   free(out);
   free(out2);
-  CTUI_TEST_ASSERT(!ctui_wm_keys_write(text, "hyper+x", "close", err,
-                                       sizeof err) &&
-                       !ctui_wm_keys_write(text, "super+x", "fly", err,
-                                           sizeof err) &&
-                       !ctui_wm_keys_write(text, "super+x", "spawn", err,
-                                           sizeof err) &&
-                       !ctui_wm_keys_write(text, "super+x", "media dance",
-                                           err, sizeof err),
-                   "a bad key, action, missing or wrong argument: refused");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_keys_write(text, "hyper+x", "close", err, sizeof err) &&
+          !ctui_wm_keys_write(text, "super+x", "fly", err, sizeof err) &&
+          !ctui_wm_keys_write(text, "super+x", "spawn", err, sizeof err) &&
+          !ctui_wm_keys_write(text, "super+x", "media dance", err, sizeof err),
+      "a bad key, action, missing or wrong argument: refused");
   char acts[1024];
   ctui_wm_keys_actions(acts, sizeof acts);
   CTUI_TEST_ASSERT(strstr(acts, "launcher, ") && strstr(acts, "spawn CMD") &&
@@ -507,15 +501,15 @@ static void test_rules(void) {
   ctui_wm_rules_load(doc, &l);
   ctui_wm_json_free(doc);
   l.items[1].floating = 0;
-  out = ctui_wm_rules_edit(commented, &l, CTUI_WM_RULES_SET, 1, err,
-                           sizeof err);
+  out =
+      ctui_wm_rules_edit(commented, &l, CTUI_WM_RULES_SET, 1, err, sizeof err);
   CTUI_TEST_ASSERT(out && strstr(out, "      // videos\n      { \"app_id\": "
                                       "\"mpv\", \"float\": false },"),
                    "a rule changed in place, its comment kept");
   free(out);
   ctui_wm_rules_move(&l, 1, -1);
-  out = ctui_wm_rules_edit(commented, &l, CTUI_WM_RULES_SWAP, 0, err,
-                           sizeof err);
+  out =
+      ctui_wm_rules_edit(commented, &l, CTUI_WM_RULES_SWAP, 0, err, sizeof err);
   CTUI_TEST_ASSERT(out && strstr(out, "// videos") < strstr(out, "mpv") &&
                        strstr(out, "mpv") < strstr(out, "// my browser") &&
                        strstr(out, "// my browser") < strstr(out, "zen"),
@@ -563,24 +557,22 @@ static void test_zones(void) {
       "}\n";
   CTUI_WM_JSON *doc = ctui_wm_json_parse(text, NULL, 0);
   CTUI_WM_ZONE_LIST zl;
-  CTUI_TEST_ASSERT(ctui_wm_zones_load(doc, &zl) == 0 && zl.count == 2 &&
-                       strcmp(zl.items[0].where,
-                              "10px, 40px, 415px × 50%") == 0 &&
-                       strcmp(zl.items[0].holds,
-                              "column: clock, weather, row") == 0 &&
-                       zl.items[0].container && !zl.items[0].edge &&
-                       strcmp(zl.items[1].where, "top edge, 28px") == 0 &&
-                       strcmp(zl.items[1].holds, "tasks") == 0 &&
-                       zl.items[1].edge && !zl.items[1].container,
-                   "zones: where, what they hold");
+  CTUI_TEST_ASSERT(
+      ctui_wm_zones_load(doc, &zl) == 0 && zl.count == 2 &&
+          strcmp(zl.items[0].where, "10px, 40px, 415px × 50%") == 0 &&
+          strcmp(zl.items[0].holds, "column: clock, weather, row") == 0 &&
+          zl.items[0].container && !zl.items[0].edge &&
+          strcmp(zl.items[1].where, "top edge, 28px") == 0 &&
+          strcmp(zl.items[1].holds, "tasks") == 0 && zl.items[1].edge &&
+          !zl.items[1].container,
+      "zones: where, what they hold");
   ctui_wm_zones_free(&zl);
 
   CTUI_WM_ZPATH at;
   ctui_wm_zpath_content(&at, "DP-1", "side");
   CTUI_WM_WIDGET_LIST wl;
-  CTUI_TEST_ASSERT(ctui_wm_widgets_load(doc, &at, &wl) == 0 &&
-                       wl.container && wl.count == 3 &&
-                       strcmp(wl.items[0].size, "3") == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_widgets_load(doc, &at, &wl) == 0 && wl.container &&
+                       wl.count == 3 && strcmp(wl.items[0].size, "3") == 0 &&
                        strcmp(wl.items[1].options, "location: Here") == 0 &&
                        wl.items[2].container &&
                        strcmp(wl.items[2].options, "children: 2 widgets "
@@ -590,15 +582,14 @@ static void test_zones(void) {
   CTUI_WM_ZPATH in = at;
   ctui_wm_zpath_push(&in, "children", 0);
   ctui_wm_zpath_push(&in, NULL, 2);
-  CTUI_TEST_ASSERT(ctui_wm_widgets_load(doc, &in, &wl) == 0 &&
-                       wl.count == 2 &&
+  CTUI_TEST_ASSERT(ctui_wm_widgets_load(doc, &in, &wl) == 0 && wl.count == 2 &&
                        strcmp(wl.items[0].options, "text: hi") == 0,
                    "into the nested row (a path copied and pushed)");
   ctui_wm_widgets_free(&wl);
   CTUI_WM_ZPATH bar;
   ctui_wm_zpath_content(&bar, "DP-1", "bar");
-  CTUI_TEST_ASSERT(ctui_wm_widgets_load(doc, &bar, &wl) == 0 &&
-                       !wl.container && wl.count == 1 &&
+  CTUI_TEST_ASSERT(ctui_wm_widgets_load(doc, &bar, &wl) == 0 && !wl.container &&
+                       wl.count == 1 &&
                        strcmp(wl.items[0].widget, "tasks") == 0,
                    "a zone of one widget: that one");
   ctui_wm_widgets_free(&wl);
@@ -618,8 +609,8 @@ static void test_zones(void) {
                    "not out of a zone of one widget");
   CTUI_WM_JSON name = {.type = CTUI_WM_JSON_STRING, .string = "media"};
   char *wkey = "widget";
-  CTUI_WM_JSON w = {.type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &name,
-                    .keys = &wkey};
+  CTUI_WM_JSON w = {
+      .type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &name, .keys = &wkey};
   out = ctui_wm_widgets_insert(text, &in, 2, &w, err, sizeof err);
   CTUI_TEST_ASSERT(out && strstr(out, "{ \"widget\": \"tray\" },\n"
                                       "                { \"widget\": "
@@ -629,21 +620,21 @@ static void test_zones(void) {
   out = ctui_wm_widgets_size(text, &at, 1, "45%", err, sizeof err);
   char *out2 = ctui_wm_widgets_size(text, &at, 0, "", err, sizeof err);
   char *out3 = ctui_wm_widgets_size(text, &at, 1, "8", err, sizeof err);
-  CTUI_TEST_ASSERT(out && strstr(out, "\"location\": \"Here\", \"size\": "
-                                      "\"45%\" }") &&
+  CTUI_TEST_ASSERT(out &&
+                       strstr(out, "\"location\": \"Here\", \"size\": "
+                                   "\"45%\" }") &&
                        out2 && strstr(out2, "{ \"widget\": \"clock\" }") &&
                        out3 && strstr(out3, "\"size\": 8 }"),
                    "sizes: a share, none, cells as a number");
   free(out);
   free(out2);
   free(out3);
-  CTUI_TEST_ASSERT(ctui_wm_widgets_check_size("3px", err, sizeof err) == 0 &&
-                       ctui_wm_widgets_check_size("12.5%", err, sizeof err) ==
-                           0 &&
-                       ctui_wm_widgets_check_size("big", err, sizeof err) ==
-                           -1 &&
-                       ctui_wm_widgets_check_size("-3", err, sizeof err) == -1,
-                   "sizes checked");
+  CTUI_TEST_ASSERT(
+      ctui_wm_widgets_check_size("3px", err, sizeof err) == 0 &&
+          ctui_wm_widgets_check_size("12.5%", err, sizeof err) == 0 &&
+          ctui_wm_widgets_check_size("big", err, sizeof err) == -1 &&
+          ctui_wm_widgets_check_size("-3", err, sizeof err) == -1,
+      "sizes checked");
   int named = 1;
   for (int i = 0; i < ctui_wm_widget_kind_count; i++) {
     const CTUI_WM_WIDGET_KIND *k = &ctui_wm_widget_kinds[i];
@@ -655,20 +646,19 @@ static void test_zones(void) {
   /* a widget's own settings */
   doc = ctui_wm_json_parse(text, NULL, 0);
   CTUI_WM_WIDGET_OPT opts[CTUI_WM_WIDGET_OPTS];
-  CTUI_TEST_ASSERT(ctui_wm_widget_opts(doc, &at, 1, 1, opts,
-                                       CTUI_WM_WIDGET_OPTS) == 1 &&
-                       !strcmp(opts[0].key, "location") &&
-                       !strcmp(opts[0].value, "Here") && opts[0].is_string,
-                   "the weather's own settings: its location (not widget, "
-                   "size)");
-  CTUI_TEST_ASSERT(ctui_wm_widget_opts(doc, &at, 1, 0, opts,
-                                       CTUI_WM_WIDGET_OPTS) == 0 &&
-                       ctui_wm_widget_opts(doc, &bar, 0, 0, opts,
-                                           CTUI_WM_WIDGET_OPTS) == 0 &&
-                       ctui_wm_widget_opts(doc, &at, 1, 9, opts,
-                                           CTUI_WM_WIDGET_OPTS) == -1,
-                   "none for the clock (its size isn't one) or the tasks; no "
-                   "child 9");
+  CTUI_TEST_ASSERT(
+      ctui_wm_widget_opts(doc, &at, 1, 1, opts, CTUI_WM_WIDGET_OPTS) == 1 &&
+          !strcmp(opts[0].key, "location") && !strcmp(opts[0].value, "Here") &&
+          opts[0].is_string,
+      "the weather's own settings: its location (not widget, "
+      "size)");
+  CTUI_TEST_ASSERT(
+      ctui_wm_widget_opts(doc, &at, 1, 0, opts, CTUI_WM_WIDGET_OPTS) == 0 &&
+          ctui_wm_widget_opts(doc, &bar, 0, 0, opts, CTUI_WM_WIDGET_OPTS) ==
+              0 &&
+          ctui_wm_widget_opts(doc, &at, 1, 9, opts, CTUI_WM_WIDGET_OPTS) == -1,
+      "none for the clock (its size isn't one) or the tasks; no "
+      "child 9");
   ctui_wm_json_free(doc);
   out = ctui_wm_widget_opt_set(text, &at, 1, 1, "location", "Göttingen", 1, err,
                                sizeof err);
@@ -677,8 +667,8 @@ static void test_zones(void) {
   free(out);
   out = ctui_wm_widget_opt_set(text, &at, 1, 1, "units", "\"imperial\"", -1,
                                err, sizeof err);
-  out2 = ctui_wm_widget_opt_set(text, &at, 1, 1, "days", "5", -1, err,
-                                sizeof err);
+  out2 =
+      ctui_wm_widget_opt_set(text, &at, 1, 1, "days", "5", -1, err, sizeof err);
   out3 = ctui_wm_widget_opt_set(text, &at, 1, 1, "graph", "pixels", -1, err,
                                 sizeof err);
   CTUI_TEST_ASSERT(out && strstr(out, "\"units\": \"imperial\"") && out2 &&
@@ -692,13 +682,14 @@ static void test_zones(void) {
                                err, sizeof err);
   CTUI_TEST_ASSERT(out && strstr(out, "\"widget\": \"tasks\", \"pinned\": "
                                       "[ \"a\", \"b\" ]"),
-                   "a zone of one widget: on that widget (%s)", out ? out : err);
+                   "a zone of one widget: on that widget (%s)",
+                   out ? out : err);
   free(out);
   CTUI_TEST_ASSERT(!ctui_wm_widget_opt_set(text, &bar, 0, 0, "pinned", "[a", 0,
                                            err, sizeof err) &&
                        strstr(err, "not JSON") &&
-                       !ctui_wm_widget_opt_set(text, &bar, 0, 0, "widget",
-                                               "x", 1, err, sizeof err),
+                       !ctui_wm_widget_opt_set(text, &bar, 0, 0, "widget", "x",
+                                               1, err, sizeof err),
                    "a JSON value that isn't: refused; \"widget\" isn't one "
                    "to set");
   out = ctui_wm_widget_opt_set(text, &at, 1, 1, "location", "", 1, err,
@@ -710,31 +701,31 @@ static void test_zones(void) {
   doc = ctui_wm_json_parse(text, NULL, 0);
   CTUI_WM_JSON term = {.type = CTUI_WM_JSON_STRING, .string = "terminal"};
   char *tkey = "widget";
-  CTUI_WM_JSON tc = {.type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &term,
-                     .keys = &tkey};
+  CTUI_WM_JSON tc = {
+      .type = CTUI_WM_JSON_OBJECT, .count = 1, .items = &term, .keys = &tkey};
   out = ctui_wm_zone_new(text, doc, "DP-1", "main", &tc, err, sizeof err);
   CTUI_WM_JSON *nd = out ? ctui_wm_json_parse(out, NULL, 0) : NULL;
   const CTUI_WM_JSON *mz = ctui_wm_json_get(
-      ctui_wm_json_get(ctui_wm_json_get(ctui_wm_json_get(nd, "screens"),
-                                        "DP-1"),
-                       "zones"),
+      ctui_wm_json_get(
+          ctui_wm_json_get(ctui_wm_json_get(nd, "screens"), "DP-1"), "zones"),
       "main");
-  CTUI_TEST_ASSERT(mz && !strcmp(ctui_wm_json_str(ctui_wm_json_get(
-                                     ctui_wm_json_get(mz, "rect"), "w"),
-                                                  ""),
-                                 "20%") &&
-                       !strcmp(ctui_wm_json_str(ctui_wm_json_get(
-                                   ctui_wm_json_get(mz, "content"), "widget"),
-                                                ""),
-                               "terminal"),
-                   "a new zone: a box in the middle, its content");
+  CTUI_TEST_ASSERT(
+      mz &&
+          !strcmp(ctui_wm_json_str(
+                      ctui_wm_json_get(ctui_wm_json_get(mz, "rect"), "w"), ""),
+                  "20%") &&
+          !strcmp(
+              ctui_wm_json_str(
+                  ctui_wm_json_get(ctui_wm_json_get(mz, "content"), "widget"),
+                  ""),
+              "terminal"),
+      "a new zone: a box in the middle, its content");
   ctui_wm_json_free(nd);
   free(out);
-  CTUI_TEST_ASSERT(!ctui_wm_zone_new(text, doc, "DP-1", "bar", &tc, err,
-                                     sizeof err) &&
-                       !ctui_wm_zone_new(text, doc, "DP-1", "a/b", &tc, err,
-                                         sizeof err),
-                   "a taken name, a slash: refused");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_zone_new(text, doc, "DP-1", "bar", &tc, err, sizeof err) &&
+          !ctui_wm_zone_new(text, doc, "DP-1", "a/b", &tc, err, sizeof err),
+      "a taken name, a slash: refused");
   out = ctui_wm_zone_delete(text, "DP-1", "bar", err, sizeof err);
   CTUI_TEST_ASSERT(out && !strstr(out, "\"bar\"") && strstr(out, "\"side\""),
                    "a zone deleted, the other kept");
@@ -742,15 +733,17 @@ static void test_zones(void) {
   out = ctui_wm_screen_new(text, doc, "HDMI-A-1", err, sizeof err);
   nd = out ? ctui_wm_json_parse(out, NULL, 0) : NULL;
   const CTUI_WM_JSON *top = ctui_wm_json_get(
-      ctui_wm_json_get(ctui_wm_json_get(ctui_wm_json_get(nd, "screens"),
-                                        "HDMI-A-1"),
-                       "zones"),
+      ctui_wm_json_get(
+          ctui_wm_json_get(ctui_wm_json_get(nd, "screens"), "HDMI-A-1"),
+          "zones"),
       "top");
-  CTUI_TEST_ASSERT(top && !strcmp(ctui_wm_json_str(ctui_wm_json_get(
-                                      ctui_wm_json_get(top, "rect"), "edge"),
-                                                   ""),
-                                  "top"),
-                   "a new screen with a top bar to start from");
+  CTUI_TEST_ASSERT(
+      top &&
+          !strcmp(
+              ctui_wm_json_str(
+                  ctui_wm_json_get(ctui_wm_json_get(top, "rect"), "edge"), ""),
+              "top"),
+      "a new screen with a top bar to start from");
   ctui_wm_json_free(nd);
   free(out);
   CTUI_TEST_ASSERT(!ctui_wm_screen_new(text, doc, "DP-1", err, sizeof err),
@@ -802,19 +795,18 @@ static void test_live(void) {
                        ctui_wm_live_next(&snd, 4, -1) == 2,
                    "headings skipped both ways");
   CTUI_TEST_ASSERT(
-      ctui_wm_live_command(&snd, 2, "enter", c, sizeof c, what,
-                           sizeof what) == 0 &&
+      ctui_wm_live_command(&snd, 2, "enter", c, sizeof c, what, sizeof what) ==
+              0 &&
           strcmp(c, "{\"cmd\":\"volume\",\"action\":\"default\",\"key\":"
                     "\"usb\",\"kind\":\"sink\"}") == 0 &&
           strcmp(what, "Headset: the default output now") == 0,
       "enter on an output: the default");
   CTUI_TEST_ASSERT(
       ctui_wm_live_command(&snd, 5, "down", c, sizeof c, NULL, 0) == 0 &&
-          strcmp(c, "{\"cmd\":\"volume\",\"action\":\"step\",\"key\":"
-                    "\"42\",\"kind\":\"stream\",\"value\":-5,\"max\":100}") ==
-              0 &&
-          ctui_wm_live_command(&snd, 5, "enter", c, sizeof c, NULL, 0) ==
-              -1 &&
+          strcmp(c,
+                 "{\"cmd\":\"volume\",\"action\":\"step\",\"key\":"
+                 "\"42\",\"kind\":\"stream\",\"value\":-5,\"max\":100}") == 0 &&
+          ctui_wm_live_command(&snd, 5, "enter", c, sizeof c, NULL, 0) == -1 &&
           ctui_wm_live_command(&snd, 0, "mute", c, sizeof c, NULL, 0) == -1,
       "an app by its index; no default for an app, nothing on a heading");
   ctui_wm_live_clear(&snd);
@@ -835,15 +827,11 @@ static void test_live(void) {
   CTUI_TEST_ASSERT(
       ctui_wm_live_command(&net, 4, "enter", c, sizeof c, NULL, 0) == 0 &&
           strstr(c, "\"action\":\"disconnect\",\"ssid\":\"home\"") &&
-          ctui_wm_live_command(&net, 5, "enter", c, sizeof c, NULL, 0) ==
-              0 &&
+          ctui_wm_live_command(&net, 5, "enter", c, sizeof c, NULL, 0) == 0 &&
           strstr(c, "\"action\":\"connect\",\"ssid\":\"cafe\"") &&
-          ctui_wm_live_command(&net, 4, "forget", c, sizeof c, NULL, 0) ==
-              0 &&
-          ctui_wm_live_command(&net, 5, "forget", c, sizeof c, NULL, 0) ==
-              -1 &&
-          ctui_wm_live_command(&net, 1, "enter", c, sizeof c, NULL, 0) ==
-              0 &&
+          ctui_wm_live_command(&net, 4, "forget", c, sizeof c, NULL, 0) == 0 &&
+          ctui_wm_live_command(&net, 5, "forget", c, sizeof c, NULL, 0) == -1 &&
+          ctui_wm_live_command(&net, 1, "enter", c, sizeof c, NULL, 0) == 0 &&
           strstr(c, "\"disconnect\",\"device\":\"enp5s0\"") &&
           ctui_wm_live_command(&net, 1, "wifi", c, sizeof c, NULL, 0) == 0 &&
           strstr(c, "\"action\":\"wifi\",\"value\":0"),
@@ -865,10 +853,8 @@ static void test_live(void) {
           strstr(c, "\"disconnect\",\"address\":\"AA\"") &&
           ctui_wm_live_command(&bt, 4, "enter", c, sizeof c, NULL, 0) == 0 &&
           strstr(c, "\"pair\",\"address\":\"BB\"") &&
-          ctui_wm_live_command(&bt, 4, "remove", c, sizeof c, NULL, 0) ==
-              -1 &&
-          ctui_wm_live_command(&bt, 3, "remove", c, sizeof c, NULL, 0) ==
-              0 &&
+          ctui_wm_live_command(&bt, 4, "remove", c, sizeof c, NULL, 0) == -1 &&
+          ctui_wm_live_command(&bt, 3, "remove", c, sizeof c, NULL, 0) == 0 &&
           ctui_wm_live_command(&bt, 0, "power", c, sizeof c, NULL, 0) == 0 &&
           strstr(c, "\"power\",\"value\":0") &&
           ctui_wm_live_command(&bt, 3, "scan", c, sizeof c, NULL, 0) == 0 &&
@@ -932,8 +918,7 @@ static void test_live(void) {
   ctui_wm_live_cell(&ms, 4, 1, c, sizeof c);
   ctui_wm_live_cell(&ms, 1, 1, c2, sizeof c2);
   ctui_wm_live_cell(&ms, 8, 1, c3, sizeof c3);
-  CTUI_TEST_ASSERT(strcmp(c, "asleep") == 0 &&
-                       strcmp(c2, "‹ 2800 ›") == 0 &&
+  CTUI_TEST_ASSERT(strcmp(c, "asleep") == 0 && strcmp(c2, "‹ 2800 ›") == 0 &&
                        strcmp(c3, "ctui-wm") == 0,
                    "mouse: asleep shown on its heading; the DPI; host mode");
   CTUI_TEST_ASSERT(
@@ -961,11 +946,11 @@ static void test_live(void) {
       "(none past the last), lift-off, host <-> onboard");
   ctui_wm_live_clear(&ms);
   CTUI_WM_LIVE none = {.page = CTUI_WM_LIVE_MOUSE};
-  CTUI_TEST_ASSERT(take(&none, "{\"battery\":{\"loaded\":true}}") &&
-                       none.loaded && none.count == 0 &&
-                       strcmp(ctui_wm_live_service(CTUI_WM_LIVE_MOUSE),
-                              "mouse") == 0,
-                   "mouse: no mice, no rows; its service is \"mouse\"");
+  CTUI_TEST_ASSERT(
+      take(&none, "{\"battery\":{\"loaded\":true}}") && none.loaded &&
+          none.count == 0 &&
+          strcmp(ctui_wm_live_service(CTUI_WM_LIVE_MOUSE), "mouse") == 0,
+      "mouse: no mice, no rows; its service is \"mouse\"");
   ctui_wm_live_clear(&none);
 }
 
@@ -1017,20 +1002,21 @@ static void test_system(void) {
   ctui_wm_apps_scan(&apps, dirs);
   char list[300];
   ctui_wm_defaults_path(list, sizeof list);
-  put(list, "[Default Applications]\nx-scheme-handler/https=firefox.desktop;\n");
+  put(list,
+      "[Default Applications]\nx-scheme-handler/https=firefox.desktop;\n");
   const CTUI_WM_APP *c[8];
   int n = ctui_wm_defaults_candidates(&apps, &ctui_wm_default_kinds[0], c, 8);
   CTUI_TEST_ASSERT(n == 2 && strcmp(c[0]->id, "firefox.desktop") == 0 &&
                        strcmp(c[1]->id, "zen.desktop") == 0,
                    "a browser's candidates: the default first");
   char *text = ctui_wm_ini_load(list);
-  char *out = ctui_wm_defaults_write(text, &ctui_wm_default_kinds[0],
-                                     "zen.desktop");
+  char *out =
+      ctui_wm_defaults_write(text, &ctui_wm_default_kinds[0], "zen.desktop");
   ctui_wm_ini_save(list, out);
   char v[64];
   CTUI_TEST_ASSERT(out &&
-                       ctui_wm_ini_get(out, "Default Applications",
-                                       "text/html", v, sizeof v) &&
+                       ctui_wm_ini_get(out, "Default Applications", "text/html",
+                                       v, sizeof v) &&
                        strcmp(v, "zen.desktop;") == 0 &&
                        ctui_wm_mime_default(&apps, "x-scheme-handler/http") ==
                            ctui_wm_apps_find(&apps, "zen.desktop"),
@@ -1091,9 +1077,10 @@ static void test_look(void) {
     return;
   }
   char p[600];
-  const char *dirs[] = {"share/themes/Nice/gtk-3.0", "share/themes/Old/gtk-2.0",
-                        "share/icons/Pix/x", "share/icons/Arrows/cursors",
-                        "share/icons/Both/cursors", "home/.icons/Mine/cursors"};
+  const char *dirs[] = {
+      "share/themes/Nice/gtk-3.0", "share/themes/Old/gtk-2.0",
+      "share/icons/Pix/x",         "share/icons/Arrows/cursors",
+      "share/icons/Both/cursors",  "home/.icons/Mine/cursors"};
   for (size_t i = 0; i < sizeof dirs / sizeof *dirs; i++) {
     snprintf(p, sizeof p, "mkdir -p '%s/%s'", root, dirs[i]);
     if (system(p) != 0) {
@@ -1148,15 +1135,18 @@ static void test_look(void) {
                    "gsettings values both ways, settings.ini's keys");
   char err[256] = "";
   CTUI_TEST_ASSERT(
-      loads("{ \"screens\": { \"A\": { \"zones\": {} } }, \"wm\": { \"cursor\": "
-            "\"Adwaita\", \"cursor_size\": 32 } }",
-            err, sizeof err) &&
-          !loads("{ \"screens\": { \"A\": { \"zones\": {} } }, \"wm\": { \"cursor_size\": "
-                 "4 } }",
-                 err, sizeof err) &&
-          !loads("{ \"screens\": { \"A\": { \"zones\": {} } }, \"wm\": { \"cursor\": "
-                 "\"\" } }",
-                 err, sizeof err),
+      loads(
+          "{ \"screens\": { \"A\": { \"zones\": {} } }, \"wm\": { \"cursor\": "
+          "\"Adwaita\", \"cursor_size\": 32 } }",
+          err, sizeof err) &&
+          !loads(
+              "{ \"screens\": { \"A\": { \"zones\": {} } }, \"wm\": { \"cursor_size\": "
+              "4 } }",
+              err, sizeof err) &&
+          !loads(
+              "{ \"screens\": { \"A\": { \"zones\": {} } }, \"wm\": { \"cursor\": "
+              "\"\" } }",
+              err, sizeof err),
       "the window manager takes \"cursor\" and \"cursor_size\", checked");
 }
 
@@ -1187,10 +1177,10 @@ static void test_xkb(void) {
   unlink(path);
   const CTUI_WM_XKB_ITEM *v =
       ctui_wm_xkb_find(x.variants, x.n_variants, "nodeadkeys", "de");
-  CTUI_TEST_ASSERT(v && strcmp(v->desc, "German (no dead keys)") == 0 &&
-                       !ctui_wm_xkb_find(x.variants, x.n_variants,
-                                         "nodeadkeys", "us"),
-                   "a variant belongs to its layout");
+  CTUI_TEST_ASSERT(
+      v && strcmp(v->desc, "German (no dead keys)") == 0 &&
+          !ctui_wm_xkb_find(x.variants, x.n_variants, "nodeadkeys", "us"),
+      "a variant belongs to its layout");
   CTUI_TEST_ASSERT(strcmp(x.options[0].of, "Caps Lock behavior") == 0,
                    "an option knows its group");
   char d[160];
@@ -1202,20 +1192,18 @@ static void test_xkb(void) {
                            -1 &&
                        strcmp(d, "no layout \"xx\"") == 0,
                    "an unknown one named");
-  CTUI_TEST_ASSERT(ctui_wm_xkb_describe_variant(&x, "us,de", ",nodeadkeys",
-                                                d, sizeof d) == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_xkb_describe_variant(&x, "us,de", ",nodeadkeys", d,
+                                                sizeof d) == 0 &&
                        strcmp(d, "German (no dead keys)") == 0,
                    "variants go with the layouts, empty = the default");
-  CTUI_TEST_ASSERT(ctui_wm_xkb_describe_variant(&x, "us", "nodeadkeys", d,
-                                                sizeof d) == -1 &&
-                       ctui_wm_xkb_describe_variant(&x, "us", ",intl", d,
-                                                    sizeof d) == -1,
-                   "a variant of another layout, or past the layouts: no");
-  CTUI_TEST_ASSERT(ctui_wm_xkb_describe_options(&x, "caps:escape", d,
-                                                sizeof d) == 0 &&
-                       ctui_wm_xkb_describe_options(&x, "caps", d,
-                                                    sizeof d) == -1,
-                   "options: a group's name isn't one");
+  CTUI_TEST_ASSERT(
+      ctui_wm_xkb_describe_variant(&x, "us", "nodeadkeys", d, sizeof d) == -1 &&
+          ctui_wm_xkb_describe_variant(&x, "us", ",intl", d, sizeof d) == -1,
+      "a variant of another layout, or past the layouts: no");
+  CTUI_TEST_ASSERT(
+      ctui_wm_xkb_describe_options(&x, "caps:escape", d, sizeof d) == 0 &&
+          ctui_wm_xkb_describe_options(&x, "caps", d, sizeof d) == -1,
+      "options: a group's name isn't one");
   CTUI_TEST_ASSERT(ctui_wm_xkb_describe_layout(&x, "", d, sizeof d) == 0 &&
                        d[0] == '\0',
                    "empty is the default");

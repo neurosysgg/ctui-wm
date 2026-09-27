@@ -38,7 +38,7 @@ typedef struct {
   int dimming; /* 10-100 % */
   int temp;    /* K; 0 = showing a colour (r, g, b) */
   int r, g, b;
-  int scene; /* 0 = none */
+  int scene;  /* 0 = none */
   int missed; /* polls in a row without a reply */
 } CTUI_WM_WIZ_LIGHT;
 
@@ -53,7 +53,7 @@ struct CTUI_WM_WIZ {
   char discover[CTUI_WM_WIZ_MAX_HOSTS][64];
   int discover_count;
   CTUI_WM_JSON *names; /* {"<mac or ip>": "Desk"}, a copy (owned) */
-  int port;                  /* 38899; another for tests */
+  int port;            /* 38899; another for tests */
   int poll_ms;
   int temp_min, temp_max; /* K, what the bulbs take: 2200-6500 */
 

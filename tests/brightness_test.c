@@ -48,11 +48,10 @@ static void test_parse(void) {
   CTUI_TEST_ASSERT(ctui_wm_brightness_parse_detect(&br, DETECT) == 3 &&
                        br.count == 3,
                    "three monitors, the invalid one left out (%d)", br.count);
-  CTUI_TEST_ASSERT(strcmp(br.displays[0].name, "HDMI-A-1") == 0 &&
-                       br.displays[0].i2c == 2 &&
-                       strcmp(br.displays[0].label, "MSI MPG322UX OLED") == 0,
-                   "named by connector, labelled maker + model (%s)",
-                   br.displays[0].label);
+  CTUI_TEST_ASSERT(
+      strcmp(br.displays[0].name, "HDMI-A-1") == 0 && br.displays[0].i2c == 2 &&
+          strcmp(br.displays[0].label, "MSI MPG322UX OLED") == 0,
+      "named by connector, labelled maker + model (%s)", br.displays[0].label);
   CTUI_TEST_ASSERT(strcmp(br.displays[1].name, "DP-1") == 0 &&
                        strcmp(br.displays[1].label, "LEN G27qc-30") == 0,
                    "the serial isn't in the label (%s)", br.displays[1].label);
@@ -161,13 +160,12 @@ static void test_local(void) {
   settle(&br);
   CTUI_WM_BUF json = {0};
   ctui_wm_brightness_json(&br, &json);
-  CTUI_TEST_ASSERT(strstr(json.s, "\"name\":\"HDMI-A-1\",\"label\":\"MSI "
-                                  "MPG322UX OLED\",\"percent\":40") &&
-                       strstr(json.s, "\"name\":\"i2c-7\"") &&
-                       strstr(json.s, "\"percent\":20") &&
-                       !strstr(json.s, "DP-1"),
-                   "the monitors read, the one without brightness gone (%s)",
-                   json.s);
+  CTUI_TEST_ASSERT(
+      strstr(json.s, "\"name\":\"HDMI-A-1\",\"label\":\"MSI "
+                     "MPG322UX OLED\",\"percent\":40") &&
+          strstr(json.s, "\"name\":\"i2c-7\"") &&
+          strstr(json.s, "\"percent\":20") && !strstr(json.s, "DP-1"),
+      "the monitors read, the one without brightness gone (%s)", json.s);
   free(json.s);
   CTUI_TEST_ASSERT(strcmp(slurp(log), "detect --brief\n"
                                       "--bus 2 getvcp 10 --terse\n"
@@ -185,8 +183,7 @@ static void test_local(void) {
                    "the store follows every step at once");
   settle(&br);
   CTUI_TEST_ASSERT(strcmp(slurp(log), "--bus 2 setvcp 10 45 --noverify\n"
-                                      "--bus 2 setvcp 10 60 --noverify\n") ==
-                       0,
+                                      "--bus 2 setvcp 10 60 --noverify\n") == 0,
                    "steps behind a set in flight: only the latest (%s)",
                    slurp(log));
 

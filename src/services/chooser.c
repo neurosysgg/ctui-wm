@@ -208,9 +208,9 @@ static int read_options(sd_bus_message *m, CTUI_WM_CHOOSER_REQ *q,
     }
     const char *sig = variant_sig(m);
     int handled = 1;
-    if (!strcmp(sig, "b") && (!strcmp(key, "multiple") ||
-                              !strcmp(key, "directory") ||
-                              !strcmp(key, "modal"))) {
+    if (!strcmp(sig, "b") &&
+        (!strcmp(key, "multiple") || !strcmp(key, "directory") ||
+         !strcmp(key, "modal"))) {
       int b = 0;
       sd_bus_message_read(m, "v", "b", &b);
       if (!strcmp(key, "multiple")) {
@@ -218,8 +218,8 @@ static int read_options(sd_bus_message *m, CTUI_WM_CHOOSER_REQ *q,
       } else if (!strcmp(key, "directory")) {
         q->directory = b;
       }
-    } else if (!strcmp(sig, "s") && (!strcmp(key, "accept_label") ||
-                                     !strcmp(key, "current_name"))) {
+    } else if (!strcmp(sig, "s") &&
+               (!strcmp(key, "accept_label") || !strcmp(key, "current_name"))) {
       const char *s = "";
       sd_bus_message_read(m, "v", "s", &s);
       char **to = !strcmp(key, "accept_label") ? &q->accept : &q->name;
@@ -236,7 +236,8 @@ static int read_options(sd_bus_message *m, CTUI_WM_CHOOSER_REQ *q,
       const void *p;
       size_t n;
       while (sd_bus_message_read_array(m, 'y', &p, &n) > 0) {
-        q->files = realloc(q->files, sizeof *q->files * (size_t)(q->nfiles + 1));
+        q->files =
+            realloc(q->files, sizeof *q->files * (size_t)(q->nfiles + 1));
         char *name = strndup(p, n);
         char *slash = strrchr(name, '/'); /* names only, into the folder */
         if (slash) {
@@ -349,10 +350,9 @@ static int request(sd_bus_message *m, CTUI_WM_CHOOSER *ch, int kind) {
             "[CTUI_WM:FILES] - chooser %u: %s for %s (\"%s\"%s%s, %d "
             "filter%s, in %s) @ tick %d\n",
             q->id, KIND_NAMES[kind], app_id, title,
-            q->multiple ? ", multiple" : "",
-            q->directory ? ", a folder" : "", q->nfilters,
-            q->nfilters == 1 ? "" : "s", q->folder ? q->folder : "-",
-            ctui_tick_advance());
+            q->multiple ? ", multiple" : "", q->directory ? ", a folder" : "",
+            q->nfilters, q->nfilters == 1 ? "" : "s",
+            q->folder ? q->folder : "-", ctui_tick_advance());
   if (!ch->start || ch->start(ch, q, ch->userdata) != 0) {
     ctui_wm_chooser_cancel(ch, q->id, CTUI_WM_CHOOSER_ENDED);
   }
@@ -385,8 +385,7 @@ static const sd_bus_vtable CHOOSER_VTABLE[] = {
                   SD_BUS_VTABLE_UNPRIVILEGED),
     SD_BUS_VTABLE_END};
 
-static int name_acquired(sd_bus_message *m, void *userdata,
-                         sd_bus_error *ret) {
+static int name_acquired(sd_bus_message *m, void *userdata, sd_bus_error *ret) {
   (void)userdata;
   (void)ret;
   const sd_bus_error *e = sd_bus_message_get_error(m);

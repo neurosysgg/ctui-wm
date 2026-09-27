@@ -1,8 +1,8 @@
 /* The river window manager: its hub connection, and the supervisor's
  * commands it brings */
 
-#include "rwm_internal.h"
 #include "base/json.h"
+#include "rwm_internal.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -38,7 +38,8 @@ void ctui_wm_rwm_hub_send(RWM *r, const char *line) {
    * or a partial write) means the supervisor stopped reading -- drop the
    * link rather than wait, river can't manage windows while we block.
    * The reconnect sends a reset and everything again */
-  if (write(r->hub_fd, line, n) != (ssize_t)n || write(r->hub_fd, "\n", 1) != 1) {
+  if (write(r->hub_fd, line, n) != (ssize_t)n ||
+      write(r->hub_fd, "\n", 1) != 1) {
     ctui_wm_rwm_hub_close(r);
   }
 }
@@ -246,8 +247,8 @@ void ctui_wm_rwm_hub_commands(RWM *r, SEAT *seat) {
       }
       ctui_wm_rwm_win_exit_fullscreen(r, w);
       w->out = out;
-      w->box = (CTUI_WM_RWM_BOX){out->box.x + c->x, out->box.y + c->y, c->w,
-                                 c->h};
+      w->box =
+          (CTUI_WM_RWM_BOX){out->box.x + c->x, out->box.y + c->y, c->w, c->h};
       w->center = 0;
       ctui_wm_rwm_win_float(r, w);
       w->minimized = 0;

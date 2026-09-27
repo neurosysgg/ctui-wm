@@ -13,7 +13,8 @@
 
 /* --- default apps --- */
 
-#define TYPES(...) (const char *const[]){__VA_ARGS__, NULL}
+#define TYPES(...)                                                             \
+  (const char *const[]) { __VA_ARGS__, NULL }
 
 const CTUI_WM_DEFAULT_KIND ctui_wm_default_kinds[] = {
     {"Web browser", TYPES("x-scheme-handler/https", "x-scheme-handler/http",
@@ -219,8 +220,8 @@ int ctui_wm_autostart_set(const CTUI_WM_AUTOSTART *a, int enabled) {
   if (!text) {
     return -1;
   }
-  char *t1 = ctui_wm_ini_set(text, "Desktop Entry", "Hidden",
-                             enabled ? NULL : "true");
+  char *t1 =
+      ctui_wm_ini_set(text, "Desktop Entry", "Hidden", enabled ? NULL : "true");
   char v[16];
   char *t2 = t1;
   if (t1 && enabled &&

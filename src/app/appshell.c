@@ -120,8 +120,7 @@ void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
   if (sh->log_note[0]) {
     ctui_log(E_WRN, sh->log_note);
   }
-  ctui_logf(E_INF,
-            "[CTUI_WM:APP] - %s up (hub %s, %s) @ tick %d\n", sh->name,
+  ctui_logf(E_INF, "[CTUI_WM:APP] - %s up (hub %s, %s) @ tick %d\n", sh->name,
             sh->hub ? "answers" : "away", sh->popup ? "popup" : "window",
             ctui_tick_advance());
   app->quit_on_esc = 0;
@@ -133,9 +132,7 @@ void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
   }
 }
 
-int ctui_wm_appshell_esc_quits(const CTUI_WM_APPSHELL *sh) {
-  return sh->popup;
-}
+int ctui_wm_appshell_esc_quits(const CTUI_WM_APPSHELL *sh) { return sh->popup; }
 
 /* path made absolute into out (it needn't exist: a file about to be made
  * is still named from the cwd) */
@@ -150,7 +147,9 @@ static int absolute(const char *path, char *out, size_t cap) {
   return snprintf(out, cap, "%s/%s", cwd, path) < (int)cap ? 0 : -1;
 }
 
-static void add(CTUI_WM_BUF *b, const char *s) { ctui_wm_buf_add(b, s, strlen(s)); }
+static void add(CTUI_WM_BUF *b, const char *s) {
+  ctui_wm_buf_add(b, s, strlen(s));
+}
 
 int ctui_wm_appshell_open_msg(const char *path, CTUI_WM_BUF *out) {
   char abs[PATH_MAX];
@@ -166,8 +165,7 @@ int ctui_wm_appshell_open_msg(const char *path, CTUI_WM_BUF *out) {
 int ctui_wm_appshell_tab_msg(const char *cwd, char *const argv[],
                              CTUI_WM_BUF *out) {
   char abs[PATH_MAX];
-  if (!cwd ? !getcwd(abs, sizeof abs)
-           : absolute(cwd, abs, sizeof abs) != 0) {
+  if (!cwd ? !getcwd(abs, sizeof abs) : absolute(cwd, abs, sizeof abs) != 0) {
     return -1;
   }
   add(out, "{\"cmd\":\"app\",\"action\":\"tab\",\"cwd\":");
@@ -184,8 +182,7 @@ int ctui_wm_appshell_tab_msg(const char *cwd, char *const argv[],
 }
 
 static int tell(const CTUI_WM_BUF *msg) {
-  return msg->s && ctui_wm_hub_tell(ctui_wm_hub_socket(), msg->s) == 0 ? 0
-                                                                      : -1;
+  return msg->s && ctui_wm_hub_tell(ctui_wm_hub_socket(), msg->s) == 0 ? 0 : -1;
 }
 
 /* argv, detached: its own session, no terminal (it'd draw over ours), and

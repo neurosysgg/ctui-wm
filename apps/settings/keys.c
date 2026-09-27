@@ -19,8 +19,7 @@ static int same_key(const char *a, const char *b) {
 }
 
 static const CTUI_WM_JSON *keys_of(const CTUI_WM_JSON *doc) {
-  const CTUI_WM_JSON *k = ctui_wm_json_get(ctui_wm_json_get(doc, "wm"),
-                                           "keys");
+  const CTUI_WM_JSON *k = ctui_wm_json_get(ctui_wm_json_get(doc, "wm"), "keys");
   return k && k->type == CTUI_WM_JSON_OBJECT ? k : NULL;
 }
 
@@ -105,8 +104,8 @@ int ctui_wm_keys_check_action(const char *action, char *err, size_t cap) {
   return 0;
 }
 
-char *ctui_wm_keys_write(const char *text, const char *spec,
-                         const char *action, char *err, size_t cap) {
+char *ctui_wm_keys_write(const char *text, const char *spec, const char *action,
+                         char *err, size_t cap) {
   if (ctui_wm_keys_check_key(spec, err, cap) != 0 ||
       (action && action[0] &&
        ctui_wm_keys_check_action(action, err, cap) != 0)) {
@@ -124,8 +123,8 @@ char *ctui_wm_keys_write(const char *text, const char *spec,
     }
     dflt = NULL;
   }
-  int drop = !action || (dflt && strcmp(action, dflt) == 0) ||
-             (!dflt && !action[0]);
+  int drop =
+      !action || (dflt && strcmp(action, dflt) == 0) || (!dflt && !action[0]);
   /* the config's members for this key, as it spells them (one, unless it
    * says the same key twice) */
   const CTUI_WM_JSON *keys = keys_of(doc);
@@ -163,10 +162,8 @@ void ctui_wm_keys_actions(char *out, size_t cap) {
   out[0] = '\0';
   int arg;
   const char *name;
-  for (int i = 0; (name = ctui_wm_rwm_action_name(i, &arg)) && len < cap;
-       i++) {
-    len += (size_t)snprintf(out + len, cap - len, "%s%s%s", i ? ", " : "",
-                            name,
+  for (int i = 0; (name = ctui_wm_rwm_action_name(i, &arg)) && len < cap; i++) {
+    len += (size_t)snprintf(out + len, cap - len, "%s%s%s", i ? ", " : "", name,
                             !arg                        ? ""
                             : strcmp(name, "zone") == 0 ? " NAME"
                             : strcmp(name, "media") == 0

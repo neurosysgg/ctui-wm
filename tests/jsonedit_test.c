@@ -39,8 +39,7 @@ static CTUI_WM_JSON num(double n) {
 static int same(char *got, const char *want) {
   int ok = got && strcmp(got, want) == 0;
   if (!ok) {
-    printf("---- got:\n%s\n---- want:\n%s\n----\n", got ? got : "(NULL)",
-           want);
+    printf("---- got:\n%s\n---- want:\n%s\n----\n", got ? got : "(NULL)", want);
   }
   free(got);
   return ok;
@@ -96,9 +95,9 @@ static void test_set(void) {
         "a member added to a one-line object stays on its line");
 
   v = (CTUI_WM_JSON){.type = CTUI_WM_JSON_BOOL, .boolean = 1};
-  check(ctui_wm_jsonedit_set(
-            CONFIG, (const char *[]){"wm", "touchpad", "tap", NULL}, &v, err,
-            sizeof err),
+  check(ctui_wm_jsonedit_set(CONFIG,
+                             (const char *[]){"wm", "touchpad", "tap", NULL},
+                             &v, err, sizeof err),
         "// my config\n"
         "{\n"
         "  \"screens\": { \"DP-1\": {} }, // screens\n"
@@ -139,8 +138,8 @@ static void test_set(void) {
 
   v = str("x");
   check(ctui_wm_jsonedit_set(CONFIG,
-                             (const char *[]){"screens", "DP-1", "a", NULL},
-                             &v, err, sizeof err),
+                             (const char *[]){"screens", "DP-1", "a", NULL}, &v,
+                             err, sizeof err),
         "// my config\n"
         "{\n"
         "  \"screens\": { \"DP-1\": { \"a\": \"x\" } }, // screens\n"
@@ -183,8 +182,8 @@ static void test_set(void) {
         "a long array goes an item per line");
 
   v = num(0.1);
-  char *s = ctui_wm_jsonedit_set("{\"a\": 1}", (const char *[]){"a", NULL},
-                                 &v, err, sizeof err);
+  char *s = ctui_wm_jsonedit_set("{\"a\": 1}", (const char *[]){"a", NULL}, &v,
+                                 err, sizeof err);
   check(s, "{\"a\": 0.1}", "numbers with the fewest digits");
 
   v = str("x");
@@ -229,9 +228,8 @@ static void test_remove(void) {
         "}\n",
         "a member with a line of its own goes with its line");
 
-  check(ctui_wm_jsonedit_remove(CONFIG,
-                                (const char *[]){"idle", "suspend", NULL}, err,
-                                sizeof err),
+  check(ctui_wm_jsonedit_remove(
+            CONFIG, (const char *[]){"idle", "suspend", NULL}, err, sizeof err),
         "// my config\n"
         "{\n"
         "  \"screens\": { \"DP-1\": {} }, // screens\n"
@@ -285,12 +283,12 @@ static void test_files(void) {
   chmod(path, 0600);
   symlink("config.json", link_path);
 
-  CTUI_TEST_ASSERT(ctui_wm_jsonedit_save(link_path, "{\"a\": ", err,
-                                         sizeof err) != 0,
-                   "text that doesn't parse isn't saved");
-  CTUI_TEST_ASSERT(ctui_wm_jsonedit_save(link_path, "{\"a\": 2}\n", err,
-                                         sizeof err) == 0,
-                   "saved through the symlink");
+  CTUI_TEST_ASSERT(
+      ctui_wm_jsonedit_save(link_path, "{\"a\": ", err, sizeof err) != 0,
+      "text that doesn't parse isn't saved");
+  CTUI_TEST_ASSERT(
+      ctui_wm_jsonedit_save(link_path, "{\"a\": 2}\n", err, sizeof err) == 0,
+      "saved through the symlink");
   struct stat st;
   CTUI_TEST_ASSERT(lstat(link_path, &st) == 0 && S_ISLNK(st.st_mode),
                    "the link stays a link");
@@ -314,21 +312,20 @@ static void test_files(void) {
 }
 
 /* arrays item by item: the comments over the items kept with them */
-static const char *LIST =
-    "{\n"
-    "  \"children\": [\n"
-    "    // the clock\n"
-    "    { \"widget\": \"clock\", \"size\": 8 },\n"
-    "    // the weather,\n"
-    "    // two lines about it\n"
-    "    { \"widget\": \"weather\" },\n"
-    "    { \"widget\": \"media\" }, // no doc\n"
-    "  ],\n"
-    "  \"inline\": [1, 2, 3],\n"
-    "  \"tight\": [ { \"a\": 1 },\n"
-    "             { \"a\": 2 } ],\n"
-    "  \"none\": [],\n"
-    "}\n";
+static const char *LIST = "{\n"
+                          "  \"children\": [\n"
+                          "    // the clock\n"
+                          "    { \"widget\": \"clock\", \"size\": 8 },\n"
+                          "    // the weather,\n"
+                          "    // two lines about it\n"
+                          "    { \"widget\": \"weather\" },\n"
+                          "    { \"widget\": \"media\" }, // no doc\n"
+                          "  ],\n"
+                          "  \"inline\": [1, 2, 3],\n"
+                          "  \"tight\": [ { \"a\": 1 },\n"
+                          "             { \"a\": 2 } ],\n"
+                          "  \"none\": [],\n"
+                          "}\n";
 
 static void test_arrays(void) {
   char err[256] = "";
@@ -352,8 +349,7 @@ static void test_arrays(void) {
         "  \"none\": [],\n"
         "}\n",
         "a member of an item: set through [N]");
-  check(ctui_wm_jsonedit_remove(LIST,
-                                (const char *[]){"children", "[1]", NULL},
+  check(ctui_wm_jsonedit_remove(LIST, (const char *[]){"children", "[1]", NULL},
                                 err, sizeof err),
         "{\n"
         "  \"children\": [\n"
@@ -406,8 +402,9 @@ static void test_arrays(void) {
         "}\n",
         "inserted before an item and its comment");
   char *got = ctui_wm_jsonedit_insert(LIST, kids, 3, &w, err, sizeof err);
-  CTUI_TEST_ASSERT(got && strstr(got, "    { \"widget\": \"media\" }, // no "
-                                      "doc\n    { \"widget\": \"viz\" },\n  ],"),
+  CTUI_TEST_ASSERT(got &&
+                       strstr(got, "    { \"widget\": \"media\" }, // no "
+                                   "doc\n    { \"widget\": \"viz\" },\n  ],"),
                    "appended after the last, the trailing comma style kept");
   free(got);
   CTUI_WM_JSON four = num(4), zero = num(0);
@@ -422,8 +419,8 @@ static void test_arrays(void) {
   free(got2);
   got = ctui_wm_jsonedit_remove(LIST, (const char *[]){"inline", "[2]", NULL},
                                 err, sizeof err);
-  got2 = ctui_wm_jsonedit_swap(LIST, (const char *[]){"inline", NULL}, 1,
-                               err, sizeof err);
+  got2 = ctui_wm_jsonedit_swap(LIST, (const char *[]){"inline", NULL}, 1, err,
+                               sizeof err);
   CTUI_TEST_ASSERT(got && strstr(got, "[1, 2]") && got2 &&
                        strstr(got2, "[1, 3, 2]"),
                    "an inline list: the last removed, two swapped");
@@ -438,10 +435,12 @@ static void test_arrays(void) {
                                 &three, err, sizeof err);
   got2 = ctui_wm_jsonedit_swap(LIST, (const char *[]){"tight", NULL}, 0, err,
                                sizeof err);
-  CTUI_TEST_ASSERT(got && strstr(got, "{ \"a\": 2 },\n             "
-                                      "{ \"a\": 3 } ],") &&
-                       got2 && strstr(got2, "[ { \"a\": 2 },\n             "
-                                            "{ \"a\": 1 } ],"),
+  CTUI_TEST_ASSERT(got &&
+                       strstr(got, "{ \"a\": 2 },\n             "
+                                   "{ \"a\": 3 } ],") &&
+                       got2 &&
+                       strstr(got2, "[ { \"a\": 2 },\n             "
+                                    "{ \"a\": 1 } ],"),
                    "the closing bracket on the last item's line");
   free(got);
   free(got2);

@@ -24,8 +24,7 @@ typedef struct CTUI_WM_WLCLIP CTUI_WM_WLCLIP;
 struct CTUI_WM_WLCLIP {
   /* a new selection: its text, or NULL if it isn't text (an image, a
    * password) */
-  void (*got)(CTUI_WM_WLCLIP *w, const char *text, size_t len,
-              void *userdata);
+  void (*got)(CTUI_WM_WLCLIP *w, const char *text, size_t len, void *userdata);
   /* the selection went empty (its owner exited or cleared it) and stayed
    * so for CTUI_WM_WLCLIP_EMPTY_MS -- apps clear it right before setting
    * new content, and that isn't worth reacting to. Not called when we

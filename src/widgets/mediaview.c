@@ -59,8 +59,8 @@ int ctui_wm_mediaview_load(CTUI_WM_MEDIAVIEW *mv, const CTUI_WM_JSON *msg,
   }
   ctui_wm_mediaview_clear(mv);
   mv->received_ms = now_ms;
-  mv->players = calloc((size_t)(list->count ? list->count : 1),
-                       sizeof *mv->players);
+  mv->players =
+      calloc((size_t)(list->count ? list->count : 1), sizeof *mv->players);
   for (int i = 0; i < list->count; i++) {
     const CTUI_WM_JSON *j = &list->items[i];
     if (!ctui_wm_json_str(ctui_wm_json_get(j, "name"), NULL)) {
@@ -136,9 +136,8 @@ static void add_hit(CTUI_WM_MEDIAVIEW *mv, int row, int col0, int col1,
 /* "⏮ ⏯ ⏭" (gap columns apart) at (row, col); disabled ones dimmed and not
  * clickable. Returns the columns used. */
 static int put_buttons(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                       CTUI_WM_MEDIAVIEW *mv,
-                       const CTUI_WM_MEDIAVIEW_PLAYER *p, int row, int col,
-                       int gap) {
+                       CTUI_WM_MEDIAVIEW *mv, const CTUI_WM_MEDIAVIEW_PLAYER *p,
+                       int row, int col, int gap) {
   const struct {
     const char *glyph, *action;
     int enabled;
@@ -190,8 +189,7 @@ static void put_progress(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   }
   int filled = (int)((double)bar * (double)pos / (double)p->length + 0.5);
   for (int i = 0; i < bar; i++) {
-    ctui_widget_puts(self, comp, row, col + 1 + i,
-                     i < filled ? "━" : "─",
+    ctui_widget_puts(self, comp, row, col + 1 + i, i < filled ? "━" : "─",
                      i < filled ? mv->bar_fg : mv->dim_fg, mv->bg);
   }
   ctui_widget_puts_cut(self, comp, row, self->w - lw, len, lw, mv->dim_fg,
@@ -264,8 +262,8 @@ int ctui_wm_mediaview_click(const CTUI_WM_MEDIAVIEW *mv, int row, int col,
       continue;
     }
     CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b, "{\"cmd\":\"media\",\"action\":\"%s\",\"name\":",
-                       hit->action);
+    ctui_wm_buf_printf(
+        &b, "{\"cmd\":\"media\",\"action\":\"%s\",\"name\":", hit->action);
     ctui_wm_json_quote(&b, p->name);
     ctui_wm_buf_add(&b, "}", 1);
     return ctui_wm_buf_move(&b, out, cap);
@@ -289,7 +287,8 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
-  if (m->action == CTUI_MOUSE_SCROLL_UP || m->action == CTUI_MOUSE_SCROLL_DOWN) {
+  if (m->action == CTUI_MOUSE_SCROLL_UP ||
+      m->action == CTUI_MOUSE_SCROLL_DOWN) {
     return ctui_wm_mediaview_cycle(
         mv, m->action == CTUI_MOUSE_SCROLL_DOWN ? 1 : -1);
   }

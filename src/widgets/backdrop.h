@@ -37,13 +37,13 @@ int ctui_wm_backdrop_lines(const CTUI_WM_RECT *rects, int n, int gap,
 typedef struct {
   CTUI_WM_BD_LINE lines[CTUI_WM_BD_MAX_LINES];
   int line_count;
-  double scale;     /* device px per logical px */
+  double scale; /* device px per logical px */
   unsigned char rgb[3];
-  int width;        /* line width in device px */
+  int width;               /* line width in device px */
   unsigned char hl_rgb[3]; /* the highlighted lines' */
   int hl_width;
-  char dir[4096];   /* where the line PNGs go */
-  char name[128];   /* their file name prefix (screen) */
+  char dir[4096]; /* where the line PNGs go */
+  char name[128]; /* their file name prefix (screen) */
   /* the line images for the current cell grid */
   struct {
     unsigned int id;

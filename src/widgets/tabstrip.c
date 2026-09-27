@@ -315,10 +315,10 @@ void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
     item_label(ts, it, label, sizeof label);
     unsigned char fg = ts->fg, bg = ts->bg;
-    const CTUI_WM_MUX_TAB *t = it->kind == ITEM_TAB || it->kind == ITEM_PANES ||
-                                       it->kind == ITEM_PANE
-                                   ? &ts->mux.tabs[it->tab]
-                                   : NULL;
+    const CTUI_WM_MUX_TAB *t =
+        it->kind == ITEM_TAB || it->kind == ITEM_PANES || it->kind == ITEM_PANE
+            ? &ts->mux.tabs[it->tab]
+            : NULL;
     /* the tab on screen: its entry, its focused pane or its folded
      * header */
     int on = t && t->is_active &&
@@ -397,8 +397,9 @@ static int fill_tab(CTUI_WM_TABSTRIP *ts, int total_lines) {
      * shell reports the error and stays) */
     const char *base = strrchr(args[0], '/');
     int fish = strcmp(base ? base + 1 : args[0], "fish") == 0;
-    ctui_wm_buf_printf(&line, "%s", fish ? "eval $argv[2]; exec $argv[1]"
-                                         : "eval \"$1\"; exec \"$0\"");
+    ctui_wm_buf_printf(&line, "%s",
+                       fish ? "eval $argv[2]; exec $argv[1]"
+                            : "eval \"$1\"; exec \"$0\"");
     args[2] = line.s;
     args[3] = args[0];
     args[4] = cmd;
@@ -486,11 +487,11 @@ int ctui_wm_tabstrip_refresh(CTUI_WIDGET *self) {
   if (tab->strips > 1 && tab->strip != ts->kitty.self_id) {
     /* a second strip in this tab (the other is on top): ours goes, and
      * with the window this process ends */
-    ctui_logf(E_INF, "[CTUI_WM:TABSTRIP] - tab %d has %d strips, closing "
-                     "window %d\n",
+    ctui_logf(E_INF,
+              "[CTUI_WM:TABSTRIP] - tab %d has %d strips, closing "
+              "window %d\n",
               tab->id, tab->strips, ts->kitty.self_id);
-    ctui_wm_kitty_match(&ts->kitty, "close-window", "id", ts->kitty.self_id,
-                        0);
+    ctui_wm_kitty_match(&ts->kitty, "close-window", "id", ts->kitty.self_id, 0);
     return 0;
   }
 
@@ -555,11 +556,12 @@ static int handle_nudge(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   while (read(ts->pipe_rd, buf, sizeof buf) > 0) {
   }
   if (!ts->debounce) {
-    long wait = CTUI_WM_TABSTRIP_MIN_INTERVAL_MS - (now_ms() - ts->refreshed_ms);
-    ts->debounce = ctui_timer_register(
-        wait > CTUI_WM_TABSTRIP_DEBOUNCE_MS ? (int)wait
-                                            : CTUI_WM_TABSTRIP_DEBOUNCE_MS,
-        self, handle_debounced);
+    long wait =
+        CTUI_WM_TABSTRIP_MIN_INTERVAL_MS - (now_ms() - ts->refreshed_ms);
+    ts->debounce = ctui_timer_register(wait > CTUI_WM_TABSTRIP_DEBOUNCE_MS
+                                           ? (int)wait
+                                           : CTUI_WM_TABSTRIP_DEBOUNCE_MS,
+                                       self, handle_debounced);
   }
   return 0;
 }
@@ -643,7 +645,8 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       /* a split tab's header: to the tab, and on it, fold/unfold */
       if (!is_active) {
         ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, id);
-      } else if (ctui_wm_mux_set_panes(&ts->kitty, active, NULL, -1, NULL) == 0) {
+      } else if (ctui_wm_mux_set_panes(&ts->kitty, active, NULL, -1, NULL) ==
+                 0) {
         /* an older kitty watcher doesn't nudge us for the var */
         return ctui_wm_tabstrip_refresh(self);
       }

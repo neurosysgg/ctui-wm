@@ -79,15 +79,14 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_docs_page(dir, "widgets", out, sizeof out) == 0 &&
                        strcmp(out, want) == 0,
                    "a page by name");
-  CTUI_TEST_ASSERT(ctui_wm_docs_page(dir, "widgets.md", out, sizeof out) ==
-                           0 &&
+  CTUI_TEST_ASSERT(ctui_wm_docs_page(dir, "widgets.md", out, sizeof out) == 0 &&
                        strcmp(out, want) == 0,
                    "or by file name");
   CTUI_TEST_ASSERT(ctui_wm_docs_page(dir, "nope", out, sizeof out) == -1,
                    "a page that isn't there");
-  CTUI_TEST_ASSERT(ctui_wm_docs_page(dir, "../../../etc/passwd", out,
-                                     sizeof out) == -1,
-                   "a path isn't a page");
+  CTUI_TEST_ASSERT(
+      ctui_wm_docs_page(dir, "../../../etc/passwd", out, sizeof out) == -1,
+      "a path isn't a page");
 
   /* viewers: fake programs on a private PATH */
   char bin[4200];
@@ -111,8 +110,7 @@ int main(void) {
   touch(p, 0755);
   CTUI_TEST_ASSERT(strcmp(ctui_wm_docs_viewer(NULL, bin), "frogmouth") == 0,
                    "frogmouth first");
-  CTUI_TEST_ASSERT(strcmp(ctui_wm_docs_viewer("nvim -R", bin), "nvim -R") ==
-                       0,
+  CTUI_TEST_ASSERT(strcmp(ctui_wm_docs_viewer("nvim -R", bin), "nvim -R") == 0,
                    "a configured one wins, installed or not");
 
   char cmd[4200];

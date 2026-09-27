@@ -56,12 +56,12 @@ typedef struct {
   const char *name;
   CTUI_WM_EDGE edge;
   CTUI_WM_LEN x, y, w, h;
-  const char *layer; /* background | bottom | top | overlay */
-  int reserve;       /* exclusive zone; edge-anchored zones only */
-  const char *type;  /* desktop | dock | normal: what KWin treats the
-                      * surface as (layer-shell namespace). Show Desktop
-                      * hides "normal" ones. Default: desktop below
-                      * windows, dock above them */
+  const char *layer;           /* background | bottom | top | overlay */
+  int reserve;                 /* exclusive zone; edge-anchored zones only */
+  const char *type;            /* desktop | dock | normal: what KWin treats the
+                                * surface as (layer-shell namespace). Show Desktop
+                                * hides "normal" ones. Default: desktop below
+                                * windows, dock above them */
   const CTUI_WM_JSON *content; /* {"widget": ..., settings...} */
   const CTUI_WM_JSON *kitty;   /* optional {"option": value} -> -o */
   /* "padding": room between the zone's edges and its cells, in pt like
@@ -70,16 +70,16 @@ typedef struct {
    * (the shared kitty's options are every shared zone's). NULL = none */
   const CTUI_WM_JSON *padding;
   double pad[4]; /* top, right, bottom, left */
-  int backdrop; /* the screen's "backdrop" (content = its settings, no
-                 * "widget"): the whole output on the background layer,
-                 * zone borders drawn in the gaps (widgets/backdrop.h) */
-  int shared; /* an os-panel in a kitty shared with the other shared zones
-               * that have the same "kitty" options (~4 MB), instead of a
-               * `kitten panel` of its own (~80 MB). Default: on, except
-               * for terminal zones, which can't */
-  int windows; /* "windows": under river (the river plugin's WM), GUI
-                * windows on this screen fill this zone's rect instead of
-                * the whole output */
+  int backdrop;  /* the screen's "backdrop" (content = its settings, no
+                  * "widget"): the whole output on the background layer,
+                  * zone borders drawn in the gaps (widgets/backdrop.h) */
+  int shared;    /* an os-panel in a kitty shared with the other shared zones
+                  * that have the same "kitty" options (~4 MB), instead of a
+                  * `kitten panel` of its own (~80 MB). Default: on, except
+                  * for terminal zones, which can't */
+  int windows;   /* "windows": under river (the river plugin's WM), GUI
+                  * windows on this screen fill this zone's rect instead of
+                  * the whole output */
 } CTUI_WM_ZONE;
 
 typedef struct {
@@ -146,7 +146,7 @@ typedef struct {
   /* "actions": {"<app id>": [{"name", "exec"}]}: the user's own entries in
    * an app's menu in the tasks row, after its desktop file's; NULL = none */
   const CTUI_WM_JSON *actions;
-  int history;         /* entries kept, 200 */
+  int history;                  /* entries kept, 200 */
   const CTUI_WM_JSON *settings; /* the whole object, for the popup widget */
 } CTUI_WM_LAUNCHER_CFG;
 
@@ -194,17 +194,17 @@ typedef struct {
   /* the screen locker, NULL-terminated argv ("swaylock -f": it forks once
    * the screen is locked); NULL = our own, `ctui-wm lock` */
   const char **lock_command;
-  int lock_before_sleep; /* lock (and hold sleep until it is) first */
+  int lock_before_sleep;        /* lock (and hold sleep until it is) first */
   const CTUI_WM_JSON *settings; /* the whole object, to spot a change */
 } CTUI_WM_IDLE_CFG;
 
 /* "lock": the lock screen (`ctui-wm lock`, lock.h) */
 typedef struct {
-  const char *font; /* fontconfig family; NULL = kitty's font_family */
-  double size;      /* points; 0 = kitty's font_size, else 11 */
+  const char *font;         /* fontconfig family; NULL = kitty's font_family */
+  double size;              /* points; 0 = kitty's font_size, else 11 */
   const char *clock, *date; /* strftime(); NULL = the widget's own */
   const char *pam_service;  /* NULL = "ctui-wm-lock" */
-  const char *screen; /* the output with the field; NULL = every one */
+  const char *screen;       /* the output with the field; NULL = every one */
 } CTUI_WM_LOCK_CFG;
 
 typedef struct {
@@ -329,8 +329,7 @@ void ctui_wm_config_free(CTUI_WM_CONFIG *cfg);
 
 /* "DP-1/widgets" style lookup; NULL if absent */
 const CTUI_WM_ZONE *ctui_wm_config_find(const CTUI_WM_CONFIG *cfg,
-                                        const char *screen,
-                                        const char *zone);
+                                        const char *screen, const char *zone);
 
 /* the n-th content object (0 = content itself) of a widget tree, counted
  * depth-first in the order ctui_wm_build() builds them (a split, then its

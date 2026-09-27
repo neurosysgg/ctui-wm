@@ -121,7 +121,7 @@ static void src_cancelled(void *data, struct ext_data_control_source_v1 *s) {
   done = 1;
 }
 static const struct ext_data_control_source_v1_listener SRC = {src_send,
-                                                                src_cancelled};
+                                                               src_cancelled};
 
 int main(int argc, char **argv) {
   if (argc < 2) {

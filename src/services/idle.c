@@ -101,8 +101,8 @@ static void screen_power(IDLE_WL *wl, int on) {
   wl->screen_off = !on;
   for (OUT *o = wl->outputs; o; o = o->next) {
     if (!on && !o->power) {
-      o->power = zwlr_output_power_manager_v1_get_output_power(wl->power,
-                                                                o->output);
+      o->power =
+          zwlr_output_power_manager_v1_get_output_power(wl->power, o->output);
       zwlr_output_power_v1_add_listener(o->power, &POWER_LISTENER, o);
     }
     if (o->power) {
@@ -146,9 +146,9 @@ static void act(CTUI_WM_IDLE *w, CTUI_WM_IDLE_KIND kind) {
       screen_power(w->wl, 0);
     }
   } else if (w->bus) {
-    int r = sd_bus_call_method_async(w->bus, NULL, LOGIND, LOGIND_PATH,
-                                     LOGIND_MANAGER, "Suspend", NULL, NULL,
-                                     "b", 0);
+    int r =
+        sd_bus_call_method_async(w->bus, NULL, LOGIND, LOGIND_PATH,
+                                 LOGIND_MANAGER, "Suspend", NULL, NULL, "b", 0);
     if (r < 0) {
       ctui_logf(E_WRN, "[CTUI_WM:IDLE] - can't suspend: %s\n", strerror(-r));
     }
@@ -214,17 +214,15 @@ static void note_resumed(void *data, struct ext_idle_notification_v1 *n) {
 static const struct ext_idle_notification_v1_listener NOTE_LISTENER = {
     .idled = note_idled, .resumed = note_resumed};
 
-static void registry_global(void *data, struct wl_registry *reg,
-                            uint32_t name, const char *iface,
-                            uint32_t version) {
+static void registry_global(void *data, struct wl_registry *reg, uint32_t name,
+                            const char *iface, uint32_t version) {
   IDLE_WL *wl = data;
   if (strcmp(iface, ext_idle_notifier_v1_interface.name) == 0) {
     wl->notifier =
         wl_registry_bind(reg, name, &ext_idle_notifier_v1_interface, 1);
-  } else if (strcmp(iface, zwlr_output_power_manager_v1_interface.name) ==
-             0) {
-    wl->power = wl_registry_bind(reg, name,
-                                 &zwlr_output_power_manager_v1_interface, 1);
+  } else if (strcmp(iface, zwlr_output_power_manager_v1_interface.name) == 0) {
+    wl->power =
+        wl_registry_bind(reg, name, &zwlr_output_power_manager_v1_interface, 1);
   } else if (strcmp(iface, wl_seat_interface.name) == 0 && !wl->seat) {
     wl->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
   } else if (strcmp(iface, wl_output_interface.name) == 0) {
@@ -305,8 +303,9 @@ static IDLE_WL *wl_open(CTUI_WM_IDLE *w, const CTUI_WM_IDLE_CFG *cfg) {
   wl_registry_add_listener(wl->registry, &REGISTRY_LISTENER, wl);
   wl_display_roundtrip(display);
   if (!wl->notifier || !wl->seat) {
-    ctui_logf(E_WRN, "[CTUI_WM:IDLE] - the compositor has no %s: no idle "
-                     "timeouts\n",
+    ctui_logf(E_WRN,
+              "[CTUI_WM:IDLE] - the compositor has no %s: no idle "
+              "timeouts\n",
               wl->seat ? "ext-idle-notify-v1" : "seat");
     wl_close(wl);
     return NULL;
@@ -321,8 +320,8 @@ static IDLE_WL *wl_open(CTUI_WM_IDLE *w, const CTUI_WM_IDLE_CFG *cfg) {
     if (secs[i] > 0) {
       wl->notes[i].note = ext_idle_notifier_v1_get_idle_notification(
           wl->notifier, (uint32_t)secs[i] * 1000, wl->seat);
-      ext_idle_notification_v1_add_listener(wl->notes[i].note,
-                                            &NOTE_LISTENER, &wl->notes[i]);
+      ext_idle_notification_v1_add_listener(wl->notes[i].note, &NOTE_LISTENER,
+                                            &wl->notes[i]);
     }
   }
   wl_display_flush(display);
@@ -348,8 +347,7 @@ int ctui_wm_idle_lock(CTUI_WM_IDLE *w) {
   }
   int ready[2] = {-1, -1};
   if (own && pipe2(ready, O_CLOEXEC) != 0) {
-    ctui_logf(E_ERR, "[CTUI_WM:IDLE] - no ready pipe: %s\n",
-              strerror(errno));
+    ctui_logf(E_ERR, "[CTUI_WM:IDLE] - no ready pipe: %s\n", strerror(errno));
     return -1;
   }
   pid_t pid = fork();
@@ -482,8 +480,9 @@ int ctui_wm_idle_reaped(CTUI_WM_IDLE *w, pid_t pid, int status) {
                     "it again (`ctui-wm lock` from a tty unlocks)\n");
     return 1;
   }
-  ctui_logf(E_WRN, "[CTUI_WM:IDLE] - the locker died (%s %d) while "
-                   "locked: again @ tick %d\n",
+  ctui_logf(E_WRN,
+            "[CTUI_WM:IDLE] - the locker died (%s %d) while "
+            "locked: again @ tick %d\n",
             WIFSIGNALED(status) ? "signal" : "status",
             WIFSIGNALED(status) ? WTERMSIG(status) : WEXITSTATUS(status),
             ctui_tick_advance());
@@ -493,8 +492,7 @@ int ctui_wm_idle_reaped(CTUI_WM_IDLE *w, pid_t pid, int status) {
 
 /* --- logind --- */
 
-static int inhibit_reply(sd_bus_message *m, void *userdata,
-                         sd_bus_error *err) {
+static int inhibit_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)err;
   CALL *c = userdata;
   CTUI_WM_IDLE *w = c->w;
@@ -560,8 +558,7 @@ static int on_lock(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   return 0;
 }
 
-static int session_reply(sd_bus_message *m, void *userdata,
-                         sd_bus_error *err) {
+static int session_reply(sd_bus_message *m, void *userdata, sd_bus_error *err) {
   (void)err;
   CALL *c = userdata;
   CTUI_WM_IDLE *w = c->w;
@@ -570,8 +567,8 @@ static int session_reply(sd_bus_message *m, void *userdata,
       sd_bus_message_read(m, "o", &path) >= 0) {
     free(w->session_path);
     w->session_path = strdup(path);
-    sd_bus_match_signal(w->bus, &w->slots[1], LOGIND, path,
-                        LOGIND ".Session", "Lock", on_lock, w);
+    sd_bus_match_signal(w->bus, &w->slots[1], LOGIND, path, LOGIND ".Session",
+                        "Lock", on_lock, w);
   }
   free(c);
   return 0;
@@ -697,8 +694,8 @@ int ctui_wm_idle_prepare(CTUI_WM_IDLE *w, struct pollfd *pfd) {
   }
   wl->reading = 1;
   wl_display_flush(wl->display);
-  *pfd = (struct pollfd){.fd = wl_display_get_fd(wl->display),
-                         .events = POLLIN};
+  *pfd =
+      (struct pollfd){.fd = wl_display_get_fd(wl->display), .events = POLLIN};
   return 1;
 lost:
   ctui_log(E_ERR, "[CTUI_WM:IDLE] - lost the compositor\n");

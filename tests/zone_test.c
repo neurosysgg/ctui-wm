@@ -106,13 +106,12 @@ static void test_popup_screen(void) {
                       "{\"rect\": {\"x\": 0, \"y\": 0, \"w\": 10, "
                       "\"h\": 10}, \"content\": {\"widget\": \"clock\"}}}}}";
   char text[1024];
-  snprintf(text, sizeof text, "{%s, \"osd\": {\"screen\": \"DP-1\"}}",
-           zones);
+  snprintf(text, sizeof text, "{%s, \"osd\": {\"screen\": \"DP-1\"}}", zones);
   CTUI_WM_CONFIG *cfg = load(text, err, sizeof err);
   CTUI_TEST_ASSERT(cfg != NULL, "a popup on a configured screen");
   ctui_wm_config_free(cfg);
-  snprintf(text, sizeof text,
-           "{%s, \"notifications\": {\"screen\": \"DP-2\"}}", zones);
+  snprintf(text, sizeof text, "{%s, \"notifications\": {\"screen\": \"DP-2\"}}",
+           zones);
   cfg = load(text, err, sizeof err);
   CTUI_TEST_ASSERT(!cfg && strstr(err, "notifications: no screen \"DP-2\""),
                    "a screen that isn't configured is an error");
@@ -122,12 +121,9 @@ static void test_popup_screen(void) {
 /* "padding": pt per side, set by the zone on its own kitty window */
 static void test_padding(void) {
   static const char *const cases[][2] = {
-      {"3", "3 3 3 3"},
-      {"{\"top\": 3, \"left\": 7.5}", "3 0 0 7.5"},
-      {"{\"top\": -1}", NULL},
-      {"{\"middle\": 1}", NULL},
-      {"\"3px\"", NULL},
-      {"101", NULL},
+      {"3", "3 3 3 3"},        {"{\"top\": 3, \"left\": 7.5}", "3 0 0 7.5"},
+      {"{\"top\": -1}", NULL}, {"{\"middle\": 1}", NULL},
+      {"\"3px\"", NULL},       {"101", NULL},
   };
   int ok = 1;
   for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
@@ -140,8 +136,8 @@ static void test_padding(void) {
     CTUI_WM_CONFIG *cfg = load(text, err, sizeof err);
     const CTUI_WM_ZONE *z = cfg ? ctui_wm_config_find(cfg, "DP-1", "a") : NULL;
     if (z) {
-      snprintf(got, sizeof got, "%g %g %g %g", z->pad[0], z->pad[1],
-               z->pad[2], z->pad[3]);
+      snprintf(got, sizeof got, "%g %g %g %g", z->pad[0], z->pad[1], z->pad[2],
+               z->pad[3]);
     }
     if (cases[i][1] ? !z || strcmp(got, cases[i][1]) != 0
                     : cfg || !strstr(err, "\"padding\" is a number")) {
@@ -157,7 +153,7 @@ static void test_padding(void) {
 /* names go into socket and state paths; a size into margins */
 static void test_names(void) {
   static const char *const bad[][2] = {
-      {"DP-1", "../../x"}, {"..", "a"}, {"DP-1", ".hidden"},
+      {"DP-1", "../../x"}, {"..", "a"},  {"DP-1", ".hidden"},
       {"a/b", "main"},     {"DP-1", ""},
   };
   char err[512], text[1024];
@@ -199,13 +195,13 @@ static void test_names(void) {
 }
 
 static void test_content_nth(void) {
-  CTUI_WM_JSON *v = parse(
-      "{\"widget\": \"row\", \"children\": [{\"widget\": \"clock\"}, "
-      "{\"widget\": \"column\", \"children\": [{\"widget\": "
-      "\"network\"}, {\"widget\": \"battery\"}]}, "
-      "{\"widget\": \"devices\"}]}");
-  const char *order[] = {"row", "clock", "column", "network", "battery",
-                         "devices"};
+  CTUI_WM_JSON *v =
+      parse("{\"widget\": \"row\", \"children\": [{\"widget\": \"clock\"}, "
+            "{\"widget\": \"column\", \"children\": [{\"widget\": "
+            "\"network\"}, {\"widget\": \"battery\"}]}, "
+            "{\"widget\": \"devices\"}]}");
+  const char *order[] = {"row",     "clock",   "column",
+                         "network", "battery", "devices"};
   int ok = 1;
   for (int i = 0; i < 6; i++) {
     const CTUI_WM_JSON *c = ctui_wm_content_nth(v, i);
@@ -226,7 +222,8 @@ static void test_plugin_widget(void) {
   CTUI_WIDGET *w = ctui_wm_build(v, err, sizeof err);
   CTUI_TEST_ASSERT(w && w->render && !w->gfx_render,
                    "\"viz\" builds through plugins/viz.so; text only while "
-                   "kitty wasn't negotiated (%s)", err);
+                   "kitty wasn't negotiated (%s)",
+                   err);
   ctui_wm_json_free(v);
 
   v = parse("{\"widget\": \"viz\", \"mode\": \"fire\"}");

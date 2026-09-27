@@ -36,9 +36,9 @@ CTUI_WM_RWM_FRAMES *ctui_wm_rwm_frames_new(struct wl_display *display,
                                            void *ctx);
 void ctui_wm_rwm_frames_free(CTUI_WM_RWM_FRAMES *f);
 /* offered every registry global; binds the ones frames need */
-void ctui_wm_rwm_frames_global(CTUI_WM_RWM_FRAMES *f,
-                               struct wl_registry *reg, uint32_t name,
-                               const char *iface, uint32_t version);
+void ctui_wm_rwm_frames_global(CTUI_WM_RWM_FRAMES *f, struct wl_registry *reg,
+                               uint32_t name, const char *iface,
+                               uint32_t version);
 /* frames can be drawn (the globals they need are there) */
 int ctui_wm_rwm_frames_ready(const CTUI_WM_RWM_FRAMES *f);
 /* the title bar's height, logical px */
@@ -65,7 +65,6 @@ CTUI_WM_RWM_SWEEP *ctui_wm_rwm_sweep_new(CTUI_WM_RWM_FRAMES *f,
                                          const uint8_t rgb[3], int line);
 void ctui_wm_rwm_sweep_free(CTUI_WM_RWM_SWEEP *s);
 /* in a render sequence: the box at x, y (layout px), on top */
-void ctui_wm_rwm_sweep_render(CTUI_WM_RWM_SWEEP *s, int x, int y, int w,
-                              int h);
+void ctui_wm_rwm_sweep_render(CTUI_WM_RWM_SWEEP *s, int x, int y, int w, int h);
 
 #endif

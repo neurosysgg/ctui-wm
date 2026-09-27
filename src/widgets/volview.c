@@ -60,9 +60,8 @@ static void load_list(CTUI_WM_VOLVIEW_LIST *list, const CTUI_WM_JSON *arr,
                ctui_wm_json_uint(ctui_wm_json_get(j, "index"), 0));
     }
     CTUI_WM_VOLVIEW_ITEM *it = &list->items[list->count++];
-    it->key = strdup(streams ? key
-                             : ctui_wm_json_str(ctui_wm_json_get(j, "name"),
-                                                ""));
+    it->key = strdup(
+        streams ? key : ctui_wm_json_str(ctui_wm_json_get(j, "name"), ""));
     it->label = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "label"), ""));
     it->detail = strdup(ctui_wm_json_str(ctui_wm_json_get(j, "detail"), ""));
     it->percent = ctui_wm_json_int(ctui_wm_json_get(j, "percent"), 0);
@@ -97,9 +96,12 @@ static int default_of(const CTUI_WM_VOLVIEW_LIST *list) {
 static void add_hit(CTUI_WM_VOLVIEW *vv, int row, int col0, int col1,
                     CTUI_WM_VOLVIEW_WHAT what, int list, int item) {
   if (vv->hit_count < CTUI_WM_VOLVIEW_MAX_HITS && col1 > col0) {
-    vv->hits[vv->hit_count++] = (CTUI_WM_VOLVIEW_HIT){
-        .row = row, .col0 = col0, .col1 = col1, .what = what, .list = list,
-        .item = item};
+    vv->hits[vv->hit_count++] = (CTUI_WM_VOLVIEW_HIT){.row = row,
+                                                      .col0 = col0,
+                                                      .col1 = col1,
+                                                      .what = what,
+                                                      .list = list,
+                                                      .item = item};
   }
 }
 
@@ -299,13 +301,13 @@ int ctui_wm_volview_mouse(const CTUI_WM_VOLVIEW *vv, int row, int col,
     if (wheel) {
       action = "step";
       value = wheel * vv->step;
-    } else if (button == 1 || (button == 0 && hit->what == CTUI_WM_VOLVIEW_MUTE)) {
+    } else if (button == 1 ||
+               (button == 0 && hit->what == CTUI_WM_VOLVIEW_MUTE)) {
       action = "mute";
     } else if (button == 0 && hit->what == CTUI_WM_VOLVIEW_BAR) {
       action = "set";
       value = bar_value(vv, hit, col);
-    } else if (button == 0 && hit->what == CTUI_WM_VOLVIEW_CYCLE &&
-               vv->zone) {
+    } else if (button == 0 && hit->what == CTUI_WM_VOLVIEW_CYCLE && vv->zone) {
       /* the device list, opened under the name */
       CTUI_WM_BUF b = {0};
       ctui_wm_buf_printf(&b,
@@ -341,8 +343,8 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if ((m->button == 0 &&
        (m->action == CTUI_MOUSE_PRESS || m->action == CTUI_MOUSE_MOTION)) ||
       m->action == CTUI_MOUSE_RELEASE) {
-    if (ctui_wm_volview_drag(vv, m->action, m->row - self->y,
-                             m->col - self->x, cmd, sizeof cmd)) {
+    if (ctui_wm_volview_drag(vv, m->action, m->row - self->y, m->col - self->x,
+                             cmd, sizeof cmd)) {
       ctui_wm_hubconn_send(&vv->conn, cmd);
     }
   }

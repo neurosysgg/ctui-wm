@@ -59,8 +59,16 @@ enum { OVIEW_LIST, OVIEW_FORM, OVIEW_VOLS };
 extern int g_oview;
 enum { OFORM_NET, OFORM_POOL, OFORM_VOL };
 extern int g_oform_kind;
-enum { OF_NAME, OF_TEXT, OF_CHOICE, OF_SIZE, OF_GAP, OF_CREATE, OF_CANCEL,
-       OF_ROWS };
+enum {
+  OF_NAME,
+  OF_TEXT,
+  OF_CHOICE,
+  OF_SIZE,
+  OF_GAP,
+  OF_CREATE,
+  OF_CANCEL,
+  OF_ROWS
+};
 extern CTUI_FORM_ROW g_of_rows[OF_ROWS];
 extern CTUI_FORM g_oform;
 extern char g_oform_err[200];

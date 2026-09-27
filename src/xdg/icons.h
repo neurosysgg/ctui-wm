@@ -22,8 +22,8 @@
  * don't change.
  *
  * Lookups run in a forked child (the SVG conversion an `sh -c` in it), one
- * at a time, answers kept for the supervisor's lifetime. A lookup that's still running answers NULL; its
- * end calls changed(), so the caller asks again. */
+ * at a time, answers kept for the supervisor's lifetime. A lookup that's still
+ * running answers NULL; its end calls changed(), so the caller asks again. */
 
 typedef struct {
   char *key;

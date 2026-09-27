@@ -6,16 +6,16 @@
 /* mkdtemp() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "xdg/icons.h"
 #include "widgets/icon.h"
 #include "widgets/traybar.h"
 #include "widgets/winlist.h"
+#include "xdg/icons.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
 
-#include <stdint.h>
 #include <poll.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -142,9 +142,9 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_icons_pixmap(&ic, rgba, 0, 2) == NULL &&
                        ctui_wm_icons_name(&ic, "", NULL) == NULL,
                    "no size, no name: nothing");
-  CTUI_TEST_ASSERT(ctui_wm_icons_write_png("/nonexistent/dir/x.png", rgba, 3,
-                                           2) == -1,
-                   "an unwritable path fails");
+  CTUI_TEST_ASSERT(
+      ctui_wm_icons_write_png("/nonexistent/dir/x.png", rgba, 3, 2) == -1,
+      "an unwritable path fails");
   CTUI_TEST_ASSERT(ctui_wm_icons_idle(&ic), "no lookup waiting: idle");
   const char *copy = ctui_wm_icons_png(&ic, png, len);
   FILE *cf = copy ? fopen(copy, "rb") : NULL;
@@ -205,13 +205,13 @@ int main(void) {
                    "where there isn't");
   ctui_screen_free(s);
   char out[512];
-  CTUI_TEST_ASSERT(ctui_wm_traybar_click(&tb, 1, CTUI_MOUSE_PRESS, 0, out,
-                                         sizeof out) &&
-                       strstr(out, "\"key\":\"k1\"") &&
-                       ctui_wm_traybar_click(&tb, 12, CTUI_MOUSE_PRESS, 0, out,
-                                             sizeof out) &&
-                       strstr(out, "\"key\":\"k3\""),
-                   "... and the icons are click targets");
+  CTUI_TEST_ASSERT(
+      ctui_wm_traybar_click(&tb, 1, CTUI_MOUSE_PRESS, 0, out, sizeof out) &&
+          strstr(out, "\"key\":\"k1\"") &&
+          ctui_wm_traybar_click(&tb, 12, CTUI_MOUSE_PRESS, 0, out,
+                                sizeof out) &&
+          strstr(out, "\"key\":\"k3\""),
+      "... and the icons are click targets");
   tb.icons = 0;
   s = render(&tb, ctui_wm_traybar_render, 1, 30);
   CTUI_TEST_ASSERT(ctui_test_row_contains(s, 0, "Firewall Mullvad Mic"),
@@ -234,8 +234,7 @@ int main(void) {
   CTUI_TEST_ASSERT(icon_at(s, 1, 0) == a && icon_at(s, 1, 1) == a &&
                        ctui_test_row_contains(s, 1, " nvim .") &&
                        s->cells[1 * 20 + 3].ch == 'n' &&
-                       s->cells[2 * 20 + 3].ch == 'V' &&
-                       icon_at(s, 2, 0) == 0,
+                       s->cells[2 * 20 + 3].ch == 'V' && icon_at(s, 2, 0) == 0,
                    "window list: the icon in front, captions aligned even "
                    "without one");
   CTUI_TEST_ASSERT(s->cells[1 * 20 + 0].bg == wl.active_bg &&

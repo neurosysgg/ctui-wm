@@ -18,7 +18,7 @@ typedef int (*CTUI_WM_LOCKAUTH_CHECK)(const char *service, const char *user,
 
 typedef struct {
   pid_t pid;
-  int fd; /* the parent's end: poll it for the answer */
+  int fd;      /* the parent's end: poll it for the answer */
   int waiting; /* an attempt is out */
 } CTUI_WM_LOCKAUTH;
 
@@ -38,8 +38,7 @@ int ctui_wm_lockauth_start(CTUI_WM_LOCKAUTH *a, const char *service,
 int ctui_wm_lockauth_send(CTUI_WM_LOCKAUTH *a, const char *password);
 /* reads the answer once a->fd is readable: 1 and *ok/msg, or -1 if the
  * checker is gone (reaped; start it again) */
-int ctui_wm_lockauth_read(CTUI_WM_LOCKAUTH *a, int *ok, char *msg,
-                          size_t cap);
+int ctui_wm_lockauth_read(CTUI_WM_LOCKAUTH *a, int *ok, char *msg, size_t cap);
 /* ends the checker and reaps it */
 void ctui_wm_lockauth_stop(CTUI_WM_LOCKAUTH *a);
 

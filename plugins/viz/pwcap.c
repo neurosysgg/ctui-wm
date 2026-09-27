@@ -36,8 +36,8 @@ int ctui_wm_viz_pick(const CTUI_WM_VIZ_NODE *nodes, int n, const char *source,
 }
 
 int ctui_wm_viz_default_name(const char *json, char *out, size_t cap) {
-  if (!json || spa_json_str_object_find(json, strlen(json), "name", out,
-                                        cap) <= 0 ||
+  if (!json ||
+      spa_json_str_object_find(json, strlen(json), "name", out, cap) <= 0 ||
       !*out) {
     return -1;
   }
@@ -122,9 +122,10 @@ static void on_param_changed(void *data, uint32_t id,
     return;
   }
   pw->rate = (int)info.rate;
-  ctui_logf(E_INF, "[CTUI_WM:VIZ] - capturing %s at %d Hz, %u channel(s) @ "
-            "tick %d\n", pw->target, pw->rate, info.channels,
-            ctui_tick_advance());
+  ctui_logf(E_INF,
+            "[CTUI_WM:VIZ] - capturing %s at %d Hz, %u channel(s) @ "
+            "tick %d\n",
+            pw->target, pw->rate, info.channels, ctui_tick_advance());
 }
 
 static void on_stream_state(void *data, enum pw_stream_state old,
@@ -132,8 +133,7 @@ static void on_stream_state(void *data, enum pw_stream_state old,
   (void)old;
   CTUI_WM_VIZ_PW *pw = data;
   if (state == PW_STREAM_STATE_ERROR) {
-    ctui_logf(E_WRN, "[CTUI_WM:VIZ] - stream error: %s\n",
-              error ? error : "?");
+    ctui_logf(E_WRN, "[CTUI_WM:VIZ] - stream error: %s\n", error ? error : "?");
   }
   int on = state == PW_STREAM_STATE_STREAMING;
   if (on != pw->capturing) {
@@ -152,10 +152,10 @@ static const struct pw_stream_events STREAM_EVENTS = {
 static void stream_connect(CTUI_WM_VIZ_PW *pw, const CTUI_WM_VIZ_NODE *n) {
   struct pw_properties *props = pw_properties_new(
       PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Capture",
-      PW_KEY_MEDIA_ROLE, "Music", PW_KEY_APP_NAME, "ctui-wm",
-      PW_KEY_NODE_NAME, "ctui-wm-viz", PW_KEY_NODE_DESCRIPTION,
-      "ctui-wm visualizer", PW_KEY_TARGET_OBJECT, n->name,
-      PW_KEY_STREAM_CAPTURE_SINK, n->sink ? "true" : "false",
+      PW_KEY_MEDIA_ROLE, "Music", PW_KEY_APP_NAME, "ctui-wm", PW_KEY_NODE_NAME,
+      "ctui-wm-viz", PW_KEY_NODE_DESCRIPTION, "ctui-wm visualizer",
+      PW_KEY_TARGET_OBJECT, n->name, PW_KEY_STREAM_CAPTURE_SINK,
+      n->sink ? "true" : "false",
       /* never what keeps a sink or a mic running */
       PW_KEY_NODE_PASSIVE, "true",
       /* we pick the node ourselves, again on every change */
@@ -170,8 +170,7 @@ static void stream_connect(CTUI_WM_VIZ_PW *pw, const CTUI_WM_VIZ_NODE *n) {
   }
   snprintf(pw->target, sizeof pw->target, "%s", n->name);
   pw->rate = 0;
-  pw_stream_add_listener(pw->stream, &pw->stream_listener, &STREAM_EVENTS,
-                         pw);
+  pw_stream_add_listener(pw->stream, &pw->stream_listener, &STREAM_EVENTS, pw);
   uint8_t buf[256];
   struct spa_pod_builder b = SPA_POD_BUILDER_INIT(buf, sizeof buf);
   /* no rate: the graph's */
@@ -181,8 +180,7 @@ static void stream_connect(CTUI_WM_VIZ_PW *pw, const CTUI_WM_VIZ_NODE *n) {
   const struct spa_pod *params[1] = {
       spa_format_audio_raw_build(&b, SPA_PARAM_EnumFormat, &raw)};
   if (pw_stream_connect(pw->stream, PW_DIRECTION_INPUT, PW_ID_ANY,
-                        PW_STREAM_FLAG_AUTOCONNECT |
-                            PW_STREAM_FLAG_MAP_BUFFERS,
+                        PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS,
                         params, 1) < 0) {
     ctui_logf(E_WRN, "[CTUI_WM:VIZ] - can't capture %s\n", n->name);
     stream_destroy(pw);
@@ -226,7 +224,8 @@ static int on_metadata(void *data, uint32_t subject, const char *key,
                        const char *type, const char *value) {
   (void)type;
   CTUI_WM_VIZ_PW *pw = data;
-  if (subject == PW_ID_CORE && (!key || strcmp(key, "default.audio.sink") == 0)) {
+  if (subject == PW_ID_CORE &&
+      (!key || strcmp(key, "default.audio.sink") == 0)) {
     pw->have_default = ctui_wm_viz_default_name(value, pw->default_sink,
                                                 sizeof pw->default_sink) == 0;
     ctui_logf(E_INF, "[CTUI_WM:VIZ] - default sink: %s @ tick %d\n",
@@ -253,8 +252,8 @@ static void on_global(void *data, uint32_t id, uint32_t permissions,
   if (strcmp(type, PW_TYPE_INTERFACE_Metadata) == 0) {
     const char *name = spa_dict_lookup(props, PW_KEY_METADATA_NAME);
     if (!pw->metadata && name && strcmp(name, "default") == 0) {
-      pw->metadata = pw_registry_bind(pw->registry, id, type,
-                                      PW_VERSION_METADATA, 0);
+      pw->metadata =
+          pw_registry_bind(pw->registry, id, type, PW_VERSION_METADATA, 0);
       if (pw->metadata) {
         pw_metadata_add_listener(pw->metadata, &pw->metadata_listener,
                                  &METADATA_EVENTS, pw);
@@ -431,11 +430,11 @@ CTUI_WM_VIZ_PW *ctui_wm_viz_pw_start(const char *source,
     /* no data thread: the stream runs on this loop, i.e. ctui's. No
      * client.conf either: of its modules a capture needs these four
      * (module-rt would add a thread and RTKit for nothing) */
-    pw->context = pw_context_new(
-        pw->loop,
-        pw_properties_new("context.num-data-loops", "0", PW_KEY_CONFIG_NAME,
-                          "null", NULL),
-        0);
+    pw->context =
+        pw_context_new(pw->loop,
+                       pw_properties_new("context.num-data-loops", "0",
+                                         PW_KEY_CONFIG_NAME, "null", NULL),
+                       0);
   }
   static const char *const MODULES[] = {
       "libpipewire-module-protocol-native", "libpipewire-module-client-node",

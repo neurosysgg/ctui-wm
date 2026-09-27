@@ -1,7 +1,7 @@
 /* The window list's store (windows.c) fed KWin script events without a
- * bus, the KWin backend's command queue (kwin.c), the generated script, and the window list widget
- * (widgets/winlist.c) filtering, rendering and hit-testing its JSON. The
- * bus side and the script itself run against the live KWin (see
+ * bus, the KWin backend's command queue (kwin.c), the generated script, and the
+ * window list widget (widgets/winlist.c) filtering, rendering and hit-testing
+ * its JSON. The bus side and the script itself run against the live KWin (see
  * HISTORY.md). */
 #include "compositor/kwin.h"
 #include "compositor/windows.h"
@@ -98,10 +98,11 @@ int main(void) {
 
   CTUI_WM_BUF b = {0};
   ctui_wm_windows_json(&k, &b);
-  CTUI_TEST_ASSERT(strstr(b.s, "\"caption\":\"zsh \\u2014 kitty\"") &&
-                       strstr(b.s, "\"desktops\":[\"d1\"],\"minimized\":true") &&
-                       strstr(b.s, "\"active\":\"{a}\",\"desktop\":\"d1\"}"),
-                   "JSON: ASCII-escaped captions, desktops, active/desktop");
+  CTUI_TEST_ASSERT(
+      strstr(b.s, "\"caption\":\"zsh \\u2014 kitty\"") &&
+          strstr(b.s, "\"desktops\":[\"d1\"],\"minimized\":true") &&
+          strstr(b.s, "\"active\":\"{a}\",\"desktop\":\"d1\"}"),
+      "JSON: ASCII-escaped captions, desktops, active/desktop");
   free(b.s);
   b = (CTUI_WM_BUF){0};
   char *pick[] = {"{c}", "{gone}", "{a}"};
@@ -158,8 +159,8 @@ int main(void) {
 
   int rows = 3, cols = 20;
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
-  CTUI_WIDGET w = ctui_widget_make(0, 0, 0, 0, &wl, ctui_wm_winlist_render,
-                                   fill_layout);
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, 0, 0, &wl, ctui_wm_winlist_render, fill_layout);
   CTUI_WIDGET *widgets[] = {&w};
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);
@@ -259,9 +260,9 @@ int main(void) {
   widgets[0] = &w;
   ctui_app_init(&app, widgets, 1, rows, cols);
   ctui_app_render(&app, screen);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0,
-                                          " zsh — kitty   Zen 2   steam "),
-                   "one padded label per window, no title");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(screen, 0, " zsh — kitty   Zen 2   steam "),
+      "one padded label per window, no title");
   CTUI_TEST_ASSERT(screen->cells[0].bg == CTUI_COLOR_CYAN &&
                        screen->cells[12].bg == CTUI_COLOR_CYAN &&
                        screen->cells[13].bg != CTUI_COLOR_CYAN &&

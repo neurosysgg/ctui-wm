@@ -41,9 +41,9 @@ typedef struct {
   int tab;              /* tab id to open the window in, 0 = the active one */
   int keep_focus;
   const char *cwd;
-  const char *var;          /* one "name=value" user var, or NULL */
-  const char *const *env;   /* NULL-terminated "NAME=value" list, or NULL */
-  const char *const *args;  /* NULL-terminated argv, NULL = the shell */
+  const char *var;         /* one "name=value" user var, or NULL */
+  const char *const *env;  /* NULL-terminated "NAME=value" list, or NULL */
+  const char *const *args; /* NULL-terminated argv, NULL = the shell */
   /* type "os-panel": NULL-terminated `kitten panel` settings without the
    * dashes ("edge=none", "lines=4", ...) -- a new layer-shell surface
    * hosted by this kitty process, for a fraction of a new panel's memory */

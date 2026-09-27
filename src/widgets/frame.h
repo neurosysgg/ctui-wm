@@ -24,8 +24,9 @@ typedef struct {
 
 /* a frame around content: its stroke rgb (kitty) and rounded corners, bg
  * under the border and padding */
-CTUI_WIDGET *ctui_wm_frame_wrap(CTUI_WIDGET *content, const unsigned char rgb[3],
-                                int rounded, unsigned char bg);
+CTUI_WIDGET *ctui_wm_frame_wrap(CTUI_WIDGET *content,
+                                const unsigned char rgb[3], int rounded,
+                                unsigned char bg);
 
 /* the frame's layout/render (set by ctui_wm_frame_wrap(); layout takes the
  * frame's box as given, the content gets it inset) */

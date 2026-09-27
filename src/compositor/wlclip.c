@@ -42,9 +42,8 @@ static long mono_ms(void) {
 
 int ctui_wm_wlclip_text_mime(const char *const *mimes, int count) {
   /* best first */
-  static const char *const prefs[] = {"text/plain;charset=utf-8",
-                                      "UTF8_STRING", "text/plain", "STRING",
-                                      "TEXT"};
+  static const char *const prefs[] = {"text/plain;charset=utf-8", "UTF8_STRING",
+                                      "text/plain", "STRING", "TEXT"};
   for (size_t p = 0; p < sizeof prefs / sizeof *prefs; p++) {
     for (int i = 0; i < count; i++) {
       if (strcasecmp(mimes[i], prefs[p]) == 0) {
@@ -180,8 +179,7 @@ static OFFER *claim(CTUI_WM_WLCLIP *w, struct ext_data_control_offer_v1 *id) {
   return o;
 }
 
-static void device_selection(void *data,
-                             struct ext_data_control_device_v1 *dev,
+static void device_selection(void *data, struct ext_data_control_device_v1 *dev,
                              struct ext_data_control_offer_v1 *id) {
   (void)dev;
   CTUI_WM_WLCLIP *w = data;
@@ -275,9 +273,9 @@ static void write_drop(CTUI_WM_WLCLIP *w, int i) {
 
 static void write_some(CTUI_WM_WLCLIP *w, int i) {
   while (w->writes[i].off < w->writes[i].len) {
-    ssize_t n = write_nosigpipe(w->writes[i].fd,
-                                w->writes[i].data + w->writes[i].off,
-                                w->writes[i].len - w->writes[i].off);
+    ssize_t n =
+        write_nosigpipe(w->writes[i].fd, w->writes[i].data + w->writes[i].off,
+                        w->writes[i].len - w->writes[i].off);
     if (n < 0 && errno == EINTR) {
       continue;
     }
@@ -346,9 +344,9 @@ void ctui_wm_wlclip_set_data(CTUI_WM_WLCLIP *w, const char *text, size_t len,
     w->len = len;
     w->source = ext_data_control_manager_v1_create_data_source(w->manager);
     ext_data_control_source_v1_add_listener(w->source, &SOURCE_LISTENER, w);
-    static const char *const mimes[] = {
-        "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING",
-        "TEXT"};
+    static const char *const mimes[] = {"text/plain;charset=utf-8",
+                                        "text/plain", "UTF8_STRING", "STRING",
+                                        "TEXT"};
     if (mime) {
       ext_data_control_source_v1_offer(w->source, mime);
     }
@@ -367,15 +365,13 @@ void ctui_wm_wlclip_set_data(CTUI_WM_WLCLIP *w, const char *text, size_t len,
 
 /* --- the connection --- */
 
-static void registry_global(void *data, struct wl_registry *reg,
-                            uint32_t name, const char *iface,
-                            uint32_t version) {
+static void registry_global(void *data, struct wl_registry *reg, uint32_t name,
+                            const char *iface, uint32_t version) {
   (void)version;
   CTUI_WM_WLCLIP *w = data;
   if (!w->seat && strcmp(iface, wl_seat_interface.name) == 0) {
     w->seat = wl_registry_bind(reg, name, &wl_seat_interface, 1);
-  } else if (strcmp(iface, ext_data_control_manager_v1_interface.name) ==
-             0) {
+  } else if (strcmp(iface, ext_data_control_manager_v1_interface.name) == 0) {
     w->manager =
         wl_registry_bind(reg, name, &ext_data_control_manager_v1_interface, 1);
   }
@@ -474,8 +470,8 @@ int ctui_wm_wlclip_prepare(CTUI_WM_WLCLIP *w, struct pollfd *pfds, int cap) {
   w->reading_events = 1;
   wl_display_flush(w->display);
   int n = 0;
-  pfds[n++] = (struct pollfd){.fd = wl_display_get_fd(w->display),
-                              .events = POLLIN};
+  pfds[n++] =
+      (struct pollfd){.fd = wl_display_get_fd(w->display), .events = POLLIN};
   if (w->read_fd >= 0 && n < cap) {
     pfds[n++] = (struct pollfd){.fd = w->read_fd, .events = POLLIN};
   }

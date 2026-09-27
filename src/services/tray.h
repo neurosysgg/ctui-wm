@@ -19,7 +19,7 @@
  * ctui_wm_tray_bus() puts it on a bus. */
 
 typedef struct {
-  char *key;           /* "<service>/<path>", as the watcher lists it */
+  char *key; /* "<service>/<path>", as the watcher lists it */
   char *service, *path;
   /* service's unique name (":1.x") when service is a well-known one
    * (kded6 registers "org.kde.StatusNotifierItem-PID-N"): the sender of

@@ -96,8 +96,7 @@ int main(void) {
   CTUI_TEST_ASSERT(d == 50 && z[col].w == 465 && z[main].x == 485 &&
                        z[main].w == 2065,
                    "the shared line widens one, narrows the other");
-  CTUI_TEST_ASSERT(z[main].x - (z[col].x + z[col].w) == 10,
-                   "the gap stays");
+  CTUI_TEST_ASSERT(z[main].x - (z[col].x + z[col].w) == 10, "the gap stays");
   d = ctui_wm_layout_move(z, n, mid, -1000, 2560, 1440, 40);
   CTUI_TEST_ASSERT(d == -425 && z[col].w == 40,
                    "clamped so the column keeps its minimum (%d)", d);
@@ -111,8 +110,8 @@ int main(void) {
   CTUI_TEST_ASSERT(d == 10, "not past the output's edge (%d)", d);
 
   /* writing back */
-  char *text = ctui_wm_layout_rewrite(CONFIG, "DP-1", z, n, 2560, 1440, err,
-                                      sizeof err);
+  char *text =
+      ctui_wm_layout_rewrite(CONFIG, "DP-1", z, n, 2560, 1440, err, sizeof err);
   CTUI_TEST_ASSERT(text != NULL, "rewritten (%s)", text ? "" : err);
   if (text) {
     CTUI_TEST_ASSERT(strstr(text, "\"height\": \"34px\""),
@@ -141,8 +140,8 @@ int main(void) {
   /* a percentage comes back with as few decimals as it needs */
   z[main].x = 436;
   z[main].w -= 1;
-  text = ctui_wm_layout_rewrite(CONFIG, "DP-1", z, n, 2560, 1440, err,
-                                sizeof err);
+  text =
+      ctui_wm_layout_rewrite(CONFIG, "DP-1", z, n, 2560, 1440, err, sizeof err);
   CTUI_TEST_ASSERT(text && strstr(text, "\"x\": \"17.03%\""),
                    "436 of 2560 px is 17.03%%");
   free(text);
@@ -158,8 +157,7 @@ int main(void) {
   CTUI_WM_JSON *msg = ctui_wm_json_parse(b.s, err, sizeof err);
   CTUI_TEST_ASSERT(msg && ctui_wm_layout_state_read(msg, &back) == 0 &&
                        strcmp(back.screen, "DP-1") == 0 && back.w == 2560 &&
-                       back.scale == 1.45 && back.unsaved &&
-                       back.count == n &&
+                       back.scale == 1.45 && back.unsaved && back.count == n &&
                        memcmp(back.zones, z, sizeof(*z) * (size_t)n) == 0,
                    "the layout message reads back as written");
   CTUI_TEST_ASSERT(back.zones[top].edge == CTUI_WM_EDGE_TOP &&
@@ -177,8 +175,8 @@ int main(void) {
                        strstr(err, "twice"),
                    "a zone given twice is an error: %s", err);
 
-  CTUI_TEST_ASSERT(ctui_wm_layout_rewrite(CONFIG, "HDMI-A-1", z, n, 2560,
-                                          1440, err, sizeof err) == NULL &&
+  CTUI_TEST_ASSERT(ctui_wm_layout_rewrite(CONFIG, "HDMI-A-1", z, n, 2560, 1440,
+                                          err, sizeof err) == NULL &&
                        strstr(err, "HDMI-A-1"),
                    "an unknown screen is an error: %s", err);
   ctui_wm_config_free(cfg);

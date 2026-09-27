@@ -139,9 +139,8 @@ static char *parse_string(PARSER *ps) {
       }
       ps->p += 4;
       unsigned lo;
-      if (cp >= 0xD800 && cp <= 0xDBFF && ps->p[0] == '\\' &&
-          ps->p[1] == 'u' && hex4(ps->p + 2, &lo) && lo >= 0xDC00 &&
-          lo <= 0xDFFF) {
+      if (cp >= 0xD800 && cp <= 0xDBFF && ps->p[0] == '\\' && ps->p[1] == 'u' &&
+          hex4(ps->p + 2, &lo) && lo >= 0xDC00 && lo <= 0xDFFF) {
         cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
         ps->p += 6;
       }
@@ -174,8 +173,7 @@ static size_t digits(const char *s) {
   return n;
 }
 static void parse_value(PARSER *ps, CTUI_WM_JSON *v, int depth);
-static void parse_scalar_or_container(PARSER *ps, CTUI_WM_JSON *v,
-                                      int depth);
+static void parse_scalar_or_container(PARSER *ps, CTUI_WM_JSON *v, int depth);
 
 static void push_item(CTUI_WM_JSON *v, int *cap) {
   if (v->count == *cap) {
@@ -249,8 +247,7 @@ static void parse_value(PARSER *ps, CTUI_WM_JSON *v, int depth) {
   v->end = (size_t)(ps->p - ps->start);
 }
 
-static void parse_scalar_or_container(PARSER *ps, CTUI_WM_JSON *v,
-                                      int depth) {
+static void parse_scalar_or_container(PARSER *ps, CTUI_WM_JSON *v, int depth) {
   char c = *ps->p;
   if (c == '{' || c == '[') {
     parse_container(ps, v, depth);
@@ -291,7 +288,7 @@ static void parse_scalar_or_container(PARSER *ps, CTUI_WM_JSON *v,
     }
     char *end = NULL;
     v->type = CTUI_WM_JSON_NUMBER;
-    v->number = !ok ? 0
+    v->number = !ok        ? 0
                 : c_locale ? strtod_l(ps->p, &end, c_locale)
                            : strtod(ps->p, &end);
     if (!ok || end != q) {
@@ -306,8 +303,7 @@ static void parse_scalar_or_container(PARSER *ps, CTUI_WM_JSON *v,
   }
 }
 
-CTUI_WM_JSON *ctui_wm_json_parse(const char *text, char *err,
-                                 size_t err_cap) {
+CTUI_WM_JSON *ctui_wm_json_parse(const char *text, char *err, size_t err_cap) {
   PARSER ps = {.p = text, .start = text, .err = err, .err_cap = err_cap};
   CTUI_WM_JSON *root = calloc(1, sizeof(*root));
   parse_value(&ps, root, 0);
@@ -457,8 +453,9 @@ int ctui_wm_buf_move(CTUI_WM_BUF *b, char *out, size_t cap) {
       out[0] = '\0';
     }
     if (b->s) {
-      ctui_logf(E_WRN, "[CTUI_WM:JSON] - a %zu-byte command doesn't fit in "
-                       "%zu: not sent\n",
+      ctui_logf(E_WRN,
+                "[CTUI_WM:JSON] - a %zu-byte command doesn't fit in "
+                "%zu: not sent\n",
                 b->len, cap);
     }
   }

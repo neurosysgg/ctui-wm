@@ -85,11 +85,11 @@ static const char *key_cell(void *ctx, int row, int col, char *scratch,
     }
     return it->action[0] ? it->action : "nothing";
   }
-  return it->bad                                ? "✗ refused"
-         : it->from == CTUI_WM_KEYS_CHANGED     ? "yours"
-         : it->from == CTUI_WM_KEYS_UNBOUND     ? "unbound"
-         : it->from == CTUI_WM_KEYS_ADDED       ? "yours"
-                                                : "";
+  return it->bad                            ? "✗ refused"
+         : it->from == CTUI_WM_KEYS_CHANGED ? "yours"
+         : it->from == CTUI_WM_KEYS_UNBOUND ? "unbound"
+         : it->from == CTUI_WM_KEYS_ADDED   ? "yours"
+                                            : "";
 }
 
 static unsigned char key_fg(void *ctx, int row) {
@@ -117,7 +117,6 @@ static void key_set(const char *key, const char *action) {
     ctui_table_select(&g_keys_table, i);
   }
 }
-
 
 static void key_action_done(int pick) {
   if (pick != 0) {
@@ -147,7 +146,8 @@ void ctui_wm_settings_key_action_ask(const char *key, const char *action,
   snprintf(title, sizeof title, "What %s does", key);
   ctui_wm_settings_dialog_open(title, key_action_done, 0, "Save", "Cancel",
                                DLG_END);
-  g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = sizeof g_dlg_buf,
+  g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf,
+                             .cap = sizeof g_dlg_buf,
                              .placeholder = "an action",
                              .style = &g_sh.style};
   ctui_entry_set(&g_dlg_entry, action);
@@ -185,7 +185,8 @@ static void key_new_ask(const char *spec, const char *problem) {
            problem ? "✗ " : "", problem ? problem : "", problem ? ". " : "");
   ctui_wm_settings_dialog_open("A new key", key_new_done, 0, "Next", "Cancel",
                                DLG_END);
-  g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf, .cap = sizeof g_dlg_buf,
+  g_dlg_entry = (CTUI_ENTRY){.buf = g_dlg_buf,
+                             .cap = sizeof g_dlg_buf,
                              .placeholder = "super+t",
                              .style = &g_sh.style};
   ctui_entry_set(&g_dlg_entry, spec);
@@ -210,8 +211,7 @@ int ctui_wm_settings_keys_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
       key_set(key, "");
     }
   } else if (it && ch == 'r') {
-    if (it->from == CTUI_WM_KEYS_CHANGED ||
-        it->from == CTUI_WM_KEYS_UNBOUND) {
+    if (it->from == CTUI_WM_KEYS_CHANGED || it->from == CTUI_WM_KEYS_UNBOUND) {
       char key[64];
       snprintf(key, sizeof key, "%s", it->key);
       key_set(key, NULL);
@@ -261,8 +261,17 @@ static void rules_commit(CTUI_WM_RULES_OP op, int i) {
 }
 
 /* the rule editor */
-enum { RE_APP, RE_FRAME, RE_FLOAT, RE_ZONE, RE_OUTPUT, RE_GAP, RE_SAVE,
-       RE_CANCEL, RE_ROWS };
+enum {
+  RE_APP,
+  RE_FRAME,
+  RE_FLOAT,
+  RE_ZONE,
+  RE_OUTPUT,
+  RE_GAP,
+  RE_SAVE,
+  RE_CANCEL,
+  RE_ROWS
+};
 static const char *const FRAME_OPTS[] = {"default", "always", "never"};
 static const char *const FLOAT_OPTS[] = {"default", "floats", "tiled"};
 
@@ -297,30 +306,38 @@ void ctui_wm_settings_rule_edit(int index) {
   const CTUI_WM_RULE_ITEM *r = index >= 0 ? &g_rules.items[index] : &blank;
   g_re.index = index;
   g_re.problem[0] = '\0';
-  g_re.app_entry = (CTUI_ENTRY){.buf = g_re.app, .cap = sizeof g_re.app,
+  g_re.app_entry = (CTUI_ENTRY){.buf = g_re.app,
+                                .cap = sizeof g_re.app,
                                 .placeholder = "zen, org.kde.*, steam_app_*",
                                 .style = &g_sh.style};
   ctui_entry_set(&g_re.app_entry, r->app_id);
   CTUI_FORM_ROW *w = g_re.rows;
-  w[RE_APP] = (CTUI_FORM_ROW){.kind = CTUI_FORM_ENTRY, .label = "App id",
-                              .entry = &g_re.app_entry};
-  w[RE_FRAME] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE, .label = "Frame",
-                                .options = FRAME_OPTS, .option_count = 3,
-                                .value = r->frame < 0 ? 0 : r->frame ? 1 : 2};
-  w[RE_FLOAT] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE, .label = "Opens",
-                                .options = FLOAT_OPTS, .option_count = 3,
+  w[RE_APP] = (CTUI_FORM_ROW){
+      .kind = CTUI_FORM_ENTRY, .label = "App id", .entry = &g_re.app_entry};
+  w[RE_FRAME] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                                .label = "Frame",
+                                .options = FRAME_OPTS,
+                                .option_count = 3,
+                                .value = r->frame < 0 ? 0
+                                         : r->frame   ? 1
+                                                      : 2};
+  w[RE_FLOAT] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                                .label = "Opens",
+                                .options = FLOAT_OPTS,
+                                .option_count = 3,
                                 .value = r->floating < 0 ? 0
                                          : r->floating   ? 1
                                                          : 2};
   w[RE_ZONE] = (CTUI_FORM_ROW){
-      .kind = CTUI_FORM_CHOICE, .label = "Fills zone",
+      .kind = CTUI_FORM_CHOICE,
+      .label = "Fills zone",
       .value = opt_of(g_zone_opts, &g_zone_count, g_zone_names, r->zone)};
   w[RE_ZONE].options = g_zone_opts;
   w[RE_ZONE].option_count = g_zone_count;
-  w[RE_OUTPUT] = (CTUI_FORM_ROW){
-      .kind = CTUI_FORM_CHOICE, .label = "On monitor",
-      .value =
-          opt_of(g_output_opts, &g_output_count, g_output_names, r->output)};
+  w[RE_OUTPUT] = (CTUI_FORM_ROW){.kind = CTUI_FORM_CHOICE,
+                                 .label = "On monitor",
+                                 .value = opt_of(g_output_opts, &g_output_count,
+                                                 g_output_names, r->output)};
   w[RE_OUTPUT].options = g_output_opts;
   w[RE_OUTPUT].option_count = g_output_count;
   w[RE_GAP] = (CTUI_FORM_ROW){.kind = CTUI_FORM_HEADING, .label = ""};
@@ -337,8 +354,7 @@ static void rule_hints(void) {
   w[RE_FRAME].hint = w[RE_FRAME].value == 1   ? "even if it draws its own"
                      : w[RE_FRAME].value == 2 ? "not even a border"
                                               : NULL;
-  w[RE_FLOAT].hint = w[RE_FLOAT].value == 1 ? "centred, 2/3 of its area"
-                                            : NULL;
+  w[RE_FLOAT].hint = w[RE_FLOAT].value == 1 ? "centred, 2/3 of its area" : NULL;
   w[RE_ZONE].hint = w[RE_ZONE].value ? "of the screen it opens on" : NULL;
 }
 
@@ -361,8 +377,7 @@ static void rule_save(void) {
   snprintf(r->zone, sizeof r->zone, "%s",
            w[RE_ZONE].value ? w[RE_ZONE].options[w[RE_ZONE].value] : "");
   snprintf(r->output, sizeof r->output, "%s",
-           w[RE_OUTPUT].value ? w[RE_OUTPUT].options[w[RE_OUTPUT].value]
-                              : "");
+           w[RE_OUTPUT].value ? w[RE_OUTPUT].options[w[RE_OUTPUT].value] : "");
   g_box.open = 0;
   rules_commit(added ? CTUI_WM_RULES_ADD : CTUI_WM_RULES_SET, i);
   ctui_table_select(&g_rules_table, i);
@@ -404,12 +419,19 @@ int ctui_wm_settings_rules_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
 }
 
 void ctui_wm_settings_lists_init(void) {
-  g_keys_table = (CTUI_TABLE){.columns = KEY_COLUMNS, .column_count = 3,
-                              .header = 1, .sort_col = -1, .cell = key_cell,
-                              .row_fg = key_fg, .style = &g_sh.style};
-  g_rules_table = (CTUI_TABLE){.columns = RULE_COLUMNS, .column_count = 2,
-                               .header = 1, .sort_col = -1,
-                               .cell = rule_cell, .style = &g_sh.style};
+  g_keys_table = (CTUI_TABLE){.columns = KEY_COLUMNS,
+                              .column_count = 3,
+                              .header = 1,
+                              .sort_col = -1,
+                              .cell = key_cell,
+                              .row_fg = key_fg,
+                              .style = &g_sh.style};
+  g_rules_table = (CTUI_TABLE){.columns = RULE_COLUMNS,
+                               .column_count = 2,
+                               .header = 1,
+                               .sort_col = -1,
+                               .cell = rule_cell,
+                               .style = &g_sh.style};
 }
 
 void ctui_wm_settings_lists_free(void) {

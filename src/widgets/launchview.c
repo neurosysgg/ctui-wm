@@ -48,9 +48,8 @@ static void unhide(CTUI_WM_LAUNCHVIEW *lv) {
     }
   }
   for (int i = 0; i < lv->l.hist_count; i++) {
-    const CTUI_WM_APP *app = lv->l.hist[i].app
-                                 ? ctui_wm_apps_find(a, lv->l.hist[i].key)
-                                 : NULL;
+    const CTUI_WM_APP *app =
+        lv->l.hist[i].app ? ctui_wm_apps_find(a, lv->l.hist[i].key) : NULL;
     if (app) {
       a->apps[app - a->apps].hidden = 0;
     }
@@ -82,8 +81,7 @@ static void list_now(CTUI_WM_LAUNCHVIEW *lv) {
   char h[sizeof lv->input];
   head(lv, h);
   ctui_wm_launcher_complete(&lv->l, h);
-  lv->sel =
-      lv->l.arg_mode || lv->after || lv->l.cand_count == 0 ? -1 : 0;
+  lv->sel = lv->l.arg_mode || lv->after || lv->l.cand_count == 0 ? -1 : 0;
   lv->top = 0;
 }
 
@@ -240,8 +238,7 @@ static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 
 /* s at row/col, cut before column end; returns the column after it */
 static int put_cut(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
-                   int end, const char *s, unsigned char fg,
-                   unsigned char bg) {
+                   int end, const char *s, unsigned char fg, unsigned char bg) {
   if (end <= col) {
     return col;
   }
@@ -275,8 +272,7 @@ void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   int col = put_cut(self, comp, 0, 2, end, shown, lv->fg, lv->bg);
   ctui_widget_puts(self, comp, 0, col, "\xe2\x96\x8f", lv->prompt_fg,
                    lv->bg); /* ▏ the cursor */
-  put_cut(self, comp, 0, col + 1, end, lv->input + cursor(lv), lv->fg,
-          lv->bg);
+  put_cut(self, comp, 0, col + 1, end, lv->input + cursor(lv), lv->fg, lv->bg);
   put_cut(self, comp, 0, end, self->w, count, lv->dim_fg, lv->bg);
 
   int hint_row = lv->hints && self->h >= 5 ? self->h - 1 : -1;
@@ -293,8 +289,8 @@ void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   if (lv->l.cand_count == 0) {
     if (lv->input[0]) {
-      put_cut(self, comp, 1, 2, self->w,
-              "\xe2\x8f\x8e runs it as a command", lv->dim_fg, lv->bg);
+      put_cut(self, comp, 1, 2, self->w, "\xe2\x8f\x8e runs it as a command",
+              lv->dim_fg, lv->bg);
     }
     return;
   }
@@ -319,8 +315,8 @@ void ctui_wm_launchview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     int k = c->kind == CTUI_WM_CAND_APP
                 ? icon_slot(lv, lv->l.apps.apps[c->app].icon)
                 : -1;
-    ids[r] = k >= 0 && lv->icons[k].path ? ctui_wm_icon_id(lv->icons[k].path)
-                                         : 0;
+    ids[r] =
+        k >= 0 && lv->icons[k].path ? ctui_wm_icon_id(lv->icons[k].path) : 0;
     if (ids[r]) {
       text_col = 2 + CTUI_WM_ICON_COLS + 1;
     }
@@ -397,8 +393,9 @@ static int accept(CTUI_WM_LAUNCHVIEW *lv, int sel, unsigned mods, char *out,
                      : mods & CTUI_MOD_SHIFT ? "tab"
                                              : "";
   CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\"cmd\":\"launcher\",\"action\":\"run\","
-                         "\"kind\":\"%s\",\"mode\":\"%s\",\"arg\":",
+  ctui_wm_buf_printf(&b,
+                     "{\"cmd\":\"launcher\",\"action\":\"run\","
+                     "\"kind\":\"%s\",\"mode\":\"%s\",\"arg\":",
                      RUN_KINDS[kind], mode);
   ctui_wm_json_quote(&b, arg);
   ctui_wm_buf_add(&b, "}", 1);
@@ -624,8 +621,8 @@ static void act(CTUI_WM_LAUNCHVIEW *lv, int what, const char *cmd,
     ctui_wm_hubconn_send(&lv->conn, cmd);
   }
   if (what & CTUI_WM_LAUNCHVIEW_CLOSE) {
-    ctui_logf(E_INF, "[CTUI_WM:LAUNCHER] - popup closing (%s) @ tick %d\n",
-              why, ctui_tick_advance());
+    ctui_logf(E_INF, "[CTUI_WM:LAUNCHER] - popup closing (%s) @ tick %d\n", why,
+              ctui_tick_advance());
     ctui_wm_hubconn_send(&lv->conn,
                          "{\"cmd\":\"launcher\",\"action\":\"close\"}");
     ctui_app_quit();
@@ -676,8 +673,10 @@ static int on_message(CTUI_WM_HUBCONN *conn, const CTUI_WM_JSON *msg) {
     return 0;
   }
   if (ctui_wm_json_get(msg, "launcher_close")) {
-    ctui_logf(E_INF, "[CTUI_WM:LAUNCHER] - popup closed by the supervisor @ "
-              "tick %d\n", ctui_tick_advance());
+    ctui_logf(E_INF,
+              "[CTUI_WM:LAUNCHER] - popup closed by the supervisor @ "
+              "tick %d\n",
+              ctui_tick_advance());
     ctui_app_quit();
     return 0;
   }
@@ -701,8 +700,7 @@ void ctui_wm_launchview_setup(CTUI_WIDGET *self) {
     snprintf(slash + 1, sizeof dir - (size_t)(slash + 1 - dir), "zsh");
     if (ctui_wm_zcomp_start(&lv->zsh, dir, lv->l.home) == 0) {
       lv->l.zsh = 1;
-      lv->zsh_watch =
-          ctui_io_watch(lv->zsh.fd, CTUI_IO_READ, self, handle_zsh);
+      lv->zsh_watch = ctui_io_watch(lv->zsh.fd, CTUI_IO_READ, self, handle_zsh);
     }
   }
   ctui_mouse_enable(1);
