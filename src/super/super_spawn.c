@@ -379,10 +379,12 @@ long ctui_wm_super_zones_next_ms(const SUPER *sv, long now) {
       long in = at > now ? at - now : 0;
       next = next < 0 || in < next ? in : next;
     }
-    at = i < sv->child_count ? sv->children[i].focus_at_ms : 0;
-    if (at) {
-      long in = at > now ? at - now : 0;
-      next = next < 0 || in < next ? in : next;
+    for (int k = 0; k < 2 && i < sv->child_count; k++) {
+      at = k ? sv->children[i].unflip_at_ms : sv->children[i].focus_at_ms;
+      if (at) {
+        long in = at > now ? at - now : 0;
+        next = next < 0 || in < next ? in : next;
+      }
     }
   }
   return next;
@@ -399,6 +401,12 @@ void ctui_wm_super_zones_tick(SUPER *sv, long now) {
     CHILD *c = &sv->children[i];
     if (!c->pid && c->respawn_at_ms && now >= c->respawn_at_ms) {
       ctui_wm_super_spawn(sv, c);
+    }
+    if (c->unflip_at_ms && now >= c->unflip_at_ms) {
+      c->unflip_at_ms = 0;
+      if (c->pid) {
+        ctui_wm_super_zone_unflip(sv, c);
+      }
     }
     if (c->focus_at_ms && now >= c->focus_at_ms) {
       /* a zone just started answers once its kitty is up: 10 s of tries */

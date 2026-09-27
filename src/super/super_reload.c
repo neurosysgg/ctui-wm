@@ -192,8 +192,11 @@ static int move_zone(const SUPER *sv, const CHILD *c) {
  * from a click (river has no request for it), and "exclusive" only takes
  * it above the windows -- so for a moment the zone is an exclusive top
  * (or overlay) surface, then back to its own layer, on demand, keeping
- * the focus. 0, or -1 if kitty didn't answer */
-int ctui_wm_super_focus_zone(const SUPER *sv, const CHILD *c) {
+ * the focus. The way back waits CTUI_WM_SUPER_UNFLIP_MS
+ * (ctui_wm_super_zone_unflip): kitty applies panel changes async, and
+ * both in river's same round lost the grab (seen with Alt+Tab's popup
+ * closing meanwhile). 0, or -1 if kitty didn't answer */
+int ctui_wm_super_focus_zone(SUPER *sv, const CHILD *c) {
   ARGV set;
   ctui_wm_super_argv_reset(&set);
   ctui_wm_super_arg(&set, "layer=%s",
@@ -202,6 +205,13 @@ int ctui_wm_super_focus_zone(const SUPER *sv, const CHILD *c) {
   if (panel_call(sv, c, &set, 1) != 0) {
     return -1;
   }
+  sv->children[c - sv->children].unflip_at_ms =
+      ctui_wm_super_now_ms() + CTUI_WM_SUPER_UNFLIP_MS;
+  return 0;
+}
+
+int ctui_wm_super_zone_unflip(const SUPER *sv, const CHILD *c) {
+  ARGV set;
   ctui_wm_super_argv_reset(&set);
   ctui_wm_super_arg(&set, "layer=%s", c->cfg->layer);
   ctui_wm_super_arg(&set, "focus-policy=on-demand");

@@ -424,6 +424,13 @@ static int reexec(SUPER *sv) {
               sv->self_exe);
     return 0;
   }
+  /* a zone halfway through getting the keyboard: the successor doesn't
+   * know, and an exclusive zone would keep it */
+  for (int i = 0; i < sv->child_count; i++) {
+    if (sv->children[i].unflip_at_ms && sv->children[i].pid) {
+      ctui_wm_super_zone_unflip(sv, &sv->children[i]);
+    }
+  }
   CTUI_WM_BUF b = {0};
   ctui_wm_super_handoff_write(sv, &b);
   int keep[CTUI_WM_MAX_SHARED + 1], nkeep = 0;

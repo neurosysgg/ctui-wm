@@ -128,6 +128,9 @@ struct SEAT {
    * are ignored) or LAYER_ON_DEMAND (a click on a zone; the next focus
    * request takes it back, even to the window `focused` still names) */
   int layer_focus;
+  /* an on-demand layer surface lost the keyboard to nobody (it unmapped):
+   * the next manage gives it back (ctui_wm_rwm_seat_manage) */
+  int layer_lost;
   /* a click just gave a layer surface on-demand focus: the supervisor
    * hears where (the next manage), see ctui_wm_super_zone_click() */
   int layer_clicked;

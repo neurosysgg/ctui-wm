@@ -219,7 +219,12 @@ static void ls_seat_non_exclusive(void *d,
 static void ls_seat_none(void *d, struct river_layer_shell_seat_v1 *o) {
   (void)o;
   ctui_logf(E_DBG, "[CTUI_WM:RIVER] - layer focus: none\n");
-  ((SEAT *)d)->layer_focus = 0;
+  SEAT *s = d;
+  /* an on-demand surface (a popup, the launcher) went away with the
+   * keyboard: river leaves it with nobody. After an exclusive one it's
+   * the supervisor's flip back to on-demand, and the zone keeps it */
+  s->layer_lost = s->layer_focus == LAYER_ON_DEMAND;
+  s->layer_focus = 0;
 }
 
 static const struct river_layer_shell_seat_v1_listener LS_SEAT = {
@@ -512,6 +517,17 @@ void ctui_wm_rwm_seat_manage(RWM *r, SEAT *s) {
     ctui_wm_rwm_seat_focus(s, s->interacted);
     s->interacted = NULL;
   }
+  if (s->layer_lost && !s->layer_focus) {
+    /* the keyboard back where it was: the terminal zone (the supervisor
+     * gives it), else our window */
+    if (r->term_focused) {
+      ctui_wm_rwm_hub_send(r, "{\"cmd\":\"window\",\"action\":"
+                              "\"activate\",\"id\":\"terminal\"}");
+    } else if (s->focused && ctui_wm_rwm_win_visible(s->focused)) {
+      river_seat_v1_focus_window(s->obj, s->focused->obj);
+    }
+  }
+  s->layer_lost = 0;
   for (int i = 0; i < s->pending_count; i++) {
     ctui_wm_rwm_seat_action(s, &s->pending[i]);
   }

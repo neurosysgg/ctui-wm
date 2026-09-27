@@ -203,7 +203,7 @@ src/super/super_launcher.c: Either the condition 'win' is redundant or there is 
 # cppcheck: filled before use where it can't follow -- an out-parameter
 # (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
 # pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-src/super/super_layout.c: Uninitialized variables: screens.rect, screens.out_w, screens.out_h, screens.out_scale, screens.cfg, screens.pid, screens.pidfd, screens.host, screens.started_ms, screens.respawn_at_ms, screens.crashes, screens.parked, screens.strip_repair_ms, screens.focus_at_ms, screens.focus_tries [cppcheck:uninitvar]
+src/super/super_layout.c: Uninitialized variables: screens.rect, screens.out_w, screens.out_h, screens.out_scale, screens.cfg, screens.pid, screens.pidfd, screens.host, screens.started_ms, screens.respawn_at_ms, screens.crashes, screens.parked, screens.strip_repair_ms, screens.focus_at_ms, screens.focus_tries, screens.unflip_at_ms [cppcheck:uninitvar]
 
 # cppcheck: data/ngeo NULL only with len 0 / pass 0 (fwrite of 0 bytes;
 # strcmp on sigs), raw is an unchecked malloc (out of memory)

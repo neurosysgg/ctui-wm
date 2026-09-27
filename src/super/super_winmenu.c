@@ -184,6 +184,7 @@ void ctui_wm_super_zone_click(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
     snprintf(var, sizeof var, "%s=%d,%d", CTUI_WM_CLICK_VAR, x - c->rect.x,
              y - c->rect.y);
     ctui_wm_kitty_set_var(&k, 0, var);
+    ctui_wm_super_terminal_focused(sv);
     return;
   }
 }

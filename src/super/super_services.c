@@ -87,6 +87,14 @@ void ctui_wm_super_terminal_state(SUPER *sv, const CTUI_WM_JSON *msg) {
   free(b.s);
 }
 
+void ctui_wm_super_terminal_focused(SUPER *sv) {
+  CTUI_WM_WINDOWS *ws = &sv->windows;
+  if (sv->windows_on && ws->term_zone) {
+    ctui_wm_windows_set_terminal(ws, ws->term_zone, ws->term_title,
+                                 ws->term_tabs, 1);
+  }
+}
+
 void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id, int window_id) {
   const CHILD *c = ctui_wm_super_terminal_zone(sv);
   if (!c || c->pid <= 0) {
@@ -106,7 +114,9 @@ void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id, int window_id) {
       ctui_wm_mux_free(&mux);
     }
   }
-  ctui_wm_super_focus_zone(sv, c);
+  if (ctui_wm_super_focus_zone(sv, c) == 0) {
+    ctui_wm_super_terminal_focused(sv);
+  }
 }
 
 void ctui_wm_super_terminal_wm(SUPER *sv, int force) {

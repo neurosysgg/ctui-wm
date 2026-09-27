@@ -92,6 +92,9 @@ typedef struct {
    * not; retried while its kitty doesn't answer yet */
   long focus_at_ms;
   int focus_tries;
+  /* the second half of ctui_wm_super_focus_zone(): back to on-demand, 0 =
+   * nothing pending */
+  long unflip_at_ms;
 } CHILD;
 
 /* a kitty the shared zones live in, as os-panels: a hidden `kitten panel`
@@ -458,8 +461,12 @@ void ctui_wm_super_remember_outputs(SUPER *sv, const CTUI_WM_OUTPUT *outs,
 void ctui_wm_super_host_spawn(SUPER *sv, HOST *h);
 int ctui_wm_super_exited(int pidfd);
 void ctui_wm_super_stop_running(CHILD *children, int n, HOST *hosts, int nh);
-/* super_reload.c: gives c's surface the keyboard (0, or -1) */
-int ctui_wm_super_focus_zone(const SUPER *sv, const CHILD *c);
+/* super_reload.c: gives c's surface the keyboard (0, or -1): exclusive
+ * now, on demand again CTUI_WM_SUPER_UNFLIP_MS later (zone_unflip, from
+ * ctui_wm_super_zones_tick) */
+#define CTUI_WM_SUPER_UNFLIP_MS 100
+int ctui_wm_super_focus_zone(SUPER *sv, const CHILD *c);
+int ctui_wm_super_zone_unflip(const SUPER *sv, const CHILD *c);
 
 /* super_overlay.c: windows opened in a running zone's kitty */
 const CHILD *ctui_wm_super_overlay_host(const SUPER *sv, const char *screen);
@@ -557,6 +564,9 @@ void ctui_wm_super_window_command(SUPER *sv, int client,
  * telling the WM
  * about it, if that changed (force: anyway, a new WM) */
 void ctui_wm_super_terminal_state(SUPER *sv, const CTUI_WM_JSON *msg);
+/* the terminal zone got the keyboard (we gave it, or a click did): the
+ * store hears it at once, whether or not its strip notices a change */
+void ctui_wm_super_terminal_focused(SUPER *sv);
 void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id, int window_id);
 void ctui_wm_super_terminal_wm(SUPER *sv, int force);
 void ctui_wm_super_media_apply(SUPER *sv);
