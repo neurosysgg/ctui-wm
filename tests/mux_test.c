@@ -187,6 +187,44 @@ static void test_split_of(void) {
   CTUI_TEST_ASSERT(ctui_wm_mux_split_of(tab, 1, &top) == -1,
                    "a lone window isn't in a split");
   ctui_wm_json_free(tab);
+
+  /* two strips in a tab (session 66, live): a repair strip on top with
+   * the panes var, the first one squeezed to the bottom */
+  CTUI_WM_MUX m;
+  ctui_wm_mux_from_ls(
+      &m, ctui_wm_json_parse(
+              "[{\"tabs\": [{\"id\": 1, \"is_active\": true,"
+              " \"groups\": [{\"id\": 1, \"windows\": [1]},"
+              "  {\"id\": 2, \"windows\": [2]}, {\"id\": 3, \"windows\": [3]},"
+              "  {\"id\": 6, \"windows\": [4]}],"
+              " \"layout_state\": {\"pairs\": {\"horizontal\": false,"
+              "  \"one\": 2, \"two\": {\"horizontal\": false, \"one\": {"
+              "  \"bias\": 0.66, \"one\": 3, \"two\": 6}, \"two\": 1}}},"
+              " \"windows\": ["
+              " {\"id\": 1, \"user_vars\": {\"ctui_wm\": \"strip\"}},"
+              " {\"id\": 2, \"user_vars\": {\"ctui_wm\": \"strip\","
+              "  \"ctui_wm_panes\": \"0,55/27.5,main()\"}},"
+              " {\"id\": 3, \"title\": \"a\"}, {\"id\": 4, \"title\": \"b\"}"
+              "]}]}]",
+              err, sizeof err));
+  CTUI_TEST_ASSERT(m.tabs[0].strips == 2 && m.tabs[0].strip == 2 &&
+                       m.tabs[0].strip_top &&
+                       strcmp(m.tabs[0].panes_name, "main()") == 0 &&
+                       m.tabs[0].panes == 2,
+                   "two strips: the one on top is the tab's (window 1 "
+                   "closes itself), its panes var read");
+  ctui_wm_mux_free(&m);
+  ctui_wm_mux_from_ls(
+      &m, ctui_wm_json_parse(
+              "[{\"tabs\": [{\"id\": 1, \"windows\": ["
+              " {\"id\": 3, \"title\": \"a\"},"
+              " {\"id\": 5, \"user_vars\": {\"ctui_wm\": \"strip\"}},"
+              " {\"id\": 4, \"user_vars\": {\"ctui_wm\": \"strip\"}}]}]}]",
+              err, sizeof err));
+  CTUI_TEST_ASSERT(m.tabs[0].strips == 2 && m.tabs[0].strip == 5 &&
+                       !m.tabs[0].strip_top,
+                   "two strips, neither on top: the first in kitty's order");
+  ctui_wm_mux_free(&m);
 }
 
 static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

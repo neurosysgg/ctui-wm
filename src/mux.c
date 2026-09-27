@@ -180,6 +180,8 @@ static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs) {
     t->windows = calloc((size_t)(n ? n : 1), sizeof(*t->windows));
     t->window_count = n;
     int active = 0;
+    const CTUI_WM_JSON *strip_win = NULL;
+    int strip_top = 0;
     for (int j = 0; j < n; j++) {
       const CTUI_WM_JSON *win = &wins->items[j];
       CTUI_WM_MUX_WINDOW *w = &t->windows[j];
@@ -200,29 +202,42 @@ static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs) {
         t->panes++;
       }
       if (w->is_strip) {
-        t->strip = w->id;
-        const char *panes = ctui_wm_json_str(
-            ctui_wm_json_get(ctui_wm_json_get(win, "user_vars"),
-                             CTUI_WM_PANES_VAR),
-            "");
-        t->panes_folded = panes[0] == '1';
-        const char *comma = strchr(panes, ',');
-        const char *name = comma ? strchr(comma + 1, ',') : NULL;
-        t->panes_layout =
-            comma ? name ? unescape(comma + 1, (size_t)(name - comma - 1))
-                         : dup(comma + 1)
-                  : dup("");
-        t->panes_name = dup(name ? name + 1 : "");
-        t->depth = ctui_wm_mux_groups_parse(
-            ctui_wm_json_str(
-                ctui_wm_json_get(ctui_wm_json_get(win, "user_vars"),
-                                 CTUI_WM_GROUP_VAR),
-                ""),
-            &t->groups);
-        const CTUI_WM_JSON *cmd = ctui_wm_json_get(win, "cmdline");
-        if (cmd && cmd->type == CTUI_WM_JSON_ARRAY && cmd->count) {
-          strip_cmdline = cmd;
+        /* two strips in a tab (a repair racing the first): the one on
+         * top is the tab's, the other closes itself (tabstrip.c) */
+        int top = 0;
+        ctui_wm_mux_split_of(tab, w->id, &top);
+        t->strips++;
+        if (!strip_win || (top && !strip_top)) {
+          strip_win = win;
+          strip_top = top;
+          t->strip = w->id;
+          t->strip_top = top;
         }
+      }
+    }
+    if (strip_win) {
+      const CTUI_WM_JSON *win = strip_win;
+      const char *panes = ctui_wm_json_str(
+          ctui_wm_json_get(ctui_wm_json_get(win, "user_vars"),
+                           CTUI_WM_PANES_VAR),
+          "");
+      t->panes_folded = panes[0] == '1';
+      const char *comma = strchr(panes, ',');
+      const char *name = comma ? strchr(comma + 1, ',') : NULL;
+      t->panes_layout =
+          comma ? name ? unescape(comma + 1, (size_t)(name - comma - 1))
+                       : dup(comma + 1)
+                : dup("");
+      t->panes_name = dup(name ? name + 1 : "");
+      t->depth = ctui_wm_mux_groups_parse(
+          ctui_wm_json_str(
+              ctui_wm_json_get(ctui_wm_json_get(win, "user_vars"),
+                               CTUI_WM_GROUP_VAR),
+              ""),
+          &t->groups);
+      const CTUI_WM_JSON *cmd = ctui_wm_json_get(win, "cmdline");
+      if (cmd && cmd->type == CTUI_WM_JSON_ARRAY && cmd->count) {
+        strip_cmdline = cmd;
       }
     }
     if (!t->panes_layout) {

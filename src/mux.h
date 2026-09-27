@@ -57,7 +57,10 @@ typedef struct {
   int id;
   int is_active;
   char *title; /* of `last` -- the strip's own title never shows */
-  int strip; /* the strip window's id, 0 if the tab has none */
+  int strip; /* the strip window's id, 0 if the tab has none; of two,
+              * the one on top (else the first) */
+  int strips; /* strip windows: more than 1 = the others close themselves */
+  int strip_top; /* the strip is where it belongs: on top, full width */
   int last;  /* most recently active non-strip window, 0 if none */
   CTUI_WM_MUX_WINDOW *windows;
   int window_count;

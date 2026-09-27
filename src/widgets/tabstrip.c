@@ -483,6 +483,16 @@ int ctui_wm_tabstrip_refresh(CTUI_WIDGET *self) {
     return 1;
   }
   ts->self_tab = tab->id;
+  if (tab->strips > 1 && tab->strip != ts->kitty.self_id) {
+    /* a second strip in this tab (the other is on top): ours goes, and
+     * with the window this process ends */
+    ctui_logf(E_INF, "[CTUI_WM:TABSTRIP] - tab %d has %d strips, closing "
+                     "window %d\n",
+              tab->id, tab->strips, ts->kitty.self_id);
+    ctui_wm_kitty_match(&ts->kitty, "close-window", "id", ts->kitty.self_id,
+                        0);
+    return 0;
+  }
 
   if (!tab->last) {
     if (ts->had_windows && ts->mux.tab_count > 1) {
@@ -702,9 +712,17 @@ void ctui_wm_tabstrip_setup(CTUI_WIDGET *self) {
   /* a repair (ctui_wm_mux_add_strip()): we were split off a window
    * somewhere in the tab; go to the top, full width */
   const char *repair = getenv("CTUI_WM_STRIP_REPAIR");
-  if (repair && *repair) {
+  const CTUI_WM_MUX_TAB *tab =
+      repair && *repair && reload(ts) == 0
+          ? ctui_wm_mux_tab_of(&ts->mux, ts->kitty.self_id)
+          : NULL;
+  if (repair && *repair &&
+      !(tab && tab->strip == ts->kitty.self_id && tab->strip_top)) {
     ctui_wm_kitty_action(&ts->kitty, ts->kitty.self_id,
                          "layout_action move_to_screen_edge top");
   }
+  /* once: an in-place upgrade (SIGUSR2 -> exec) keeps the environment,
+   * and moving again then rebuilds the tab's splits around us */
+  unsetenv("CTUI_WM_STRIP_REPAIR");
   ctui_wm_tabstrip_refresh(self);
 }
