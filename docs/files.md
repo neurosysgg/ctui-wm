@@ -114,6 +114,25 @@ changing under them; moving to another directory drops them.
 - **Rename** and **new folder** ask for the name in a box; a rename
   never replaces an existing file.
 
+## Drag and drop
+
+In kitty 0.47 or newer (the terminal zones are kitty), files drag in and
+out like in a graphical file manager, through kitty's drag and drop
+protocol:
+
+- **Out:** drag a file's row to another program (a browser's upload
+  field, dolphin, an email) to hand it over as a copy. Dragging a marked
+  row takes every marked file along.
+- **In:** drop files from another program onto the list to copy them
+  into the folder shown, onto a folder's row to copy them into that
+  folder, or onto a place in the sidebar. Files dropped back into the
+  folder they're in stay put. Nothing is taken in a trash, in the file
+  chooser, or into a folder you can't write to.
+
+Drops always copy (the job is the same as a paste's, with its progress
+and conflict questions); moving is cut and paste. In other terminals
+there is no drag and drop.
+
 ## Opening files
 
 Enter opens a file with its default application, the same lookup as
@@ -214,4 +233,4 @@ The log goes to `~/.local/state/ctui-wm/apps/files.log`.
 
 ## Not yet
 
-Later: archives as folders, drag and drop.
+Later: archives as folders.

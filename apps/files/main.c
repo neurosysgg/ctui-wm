@@ -7,6 +7,7 @@
 
 #include "chooser.h"
 #include "dir.h"
+#include "dnd.h"
 #include "ops.h"
 #include "places.h"
 #include "preview.h"
@@ -130,6 +131,9 @@ static char g_trash[PATH_MAX];            /* the home trash */
 static char g_trash_files[PATH_MAX + 8]; /* g_trash/files */
 static char g_view_trash[PATH_MAX]; /* the trash shown (home's or a drive's:
                                      * its files/ is g_dir), "" if none */
+/* kitty's drag and drop (dnd.h), on while running in a kitty */
+static CTUI_WM_FILES_DND g_dnd;
+static int g_dnd_ok;
 
 /* chooser mode (--chooser=MODE, chooser.h): what's being chosen, for
  * which of the supervisor's requests, the portal's filters, a save's name
@@ -497,9 +501,11 @@ static void open_selected(void) {
     go(path, NULL);
     return;
   }
+  ctui_wm_files_dnd_enable(&g_dnd, 0); /* a program may get the terminal */
   status("%s %s", ctui_wm_appshell_open(&g_sh, path) == 0 ? "opened"
                                                          : "can't open",
          f->name);
+  ctui_wm_files_dnd_enable(&g_dnd, g_dnd_ok);
 }
 
 static void edit_selected(void) {
@@ -516,7 +522,9 @@ static void edit_selected(void) {
     ed = getenv("EDITOR");
   }
   char *const argv[] = {(char *)(ed && *ed ? ed : "vi"), path, NULL};
+  ctui_wm_files_dnd_enable(&g_dnd, 0);
   int rc = ctui_wm_appshell_terminal(&g_sh, g_dir.path, argv);
+  ctui_wm_files_dnd_enable(&g_dnd, g_dnd_ok);
   status("%s%s %s", rc == 0 ? "" : "can't run ", argv[0], f->name);
 }
 
@@ -1864,6 +1872,101 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
+/* --- drag and drop (dnd.h) --- */
+
+/* the entry at screen cell (x, y) in the table, NULL if none */
+static CTUI_WM_FILE *entry_at(int x, int y) {
+  if (g_table_w_.w <= 0 || !ctui_widget_contains(&g_table_w_, y, x)) {
+    return NULL;
+  }
+  int i = g_table.scroll + y - g_table_w_.y - g_table.header;
+  return i >= 0 && i < g_dir.shown_count ? ctui_wm_files_at(&g_dir, i) : NULL;
+}
+
+/* a drop goes into the folder under it (a folder row, a place), else the
+ * folder shown; not into a trash, a chooser or what we can't write */
+static int dnd_target(int x, int y, char *out, size_t cap, void *ud) {
+  (void)ud;
+  char trash[PATH_MAX];
+  if (g_choose || in_trash() || g_dlg.open) {
+    return -1;
+  }
+  if (g_side_w_.w > 0 && ctui_widget_contains(&g_side_w_, y, x)) {
+    int i = g_side.scroll + y - g_side_w_.y;
+    if (i < 0 || i >= g_places.count || !g_places.items[i].path[0] ||
+        ctui_wm_files_view_trash(g_places.items[i].path, g_trash,
+                                 (unsigned)getuid(), trash, sizeof trash)) {
+      return -1;
+    }
+    snprintf(out, cap, "%s", g_places.items[i].path);
+  } else if (g_table_w_.w > 0 && ctui_widget_contains(&g_table_w_, y, x)) {
+    CTUI_WM_FILE *f = entry_at(x, y);
+    char path[PATH_MAX];
+    if (f && f->is_dir &&
+        ctui_wm_files_join(&g_dir, f->name, path, sizeof path) == 0) {
+      snprintf(out, cap, "%s", path);
+    } else {
+      snprintf(out, cap, "%s", g_dir.path);
+    }
+  } else {
+    return -1;
+  }
+  return access(out, W_OK) == 0 ? 0 : -1;
+}
+
+/* a drag from a row carries that entry, or every marked one when it's
+ * marked */
+static int dnd_source(int x, int y, char ***paths, void *ud) {
+  (void)ud;
+  CTUI_WM_FILE *f = g_choose || g_dlg.open ? NULL : entry_at(x, y);
+  if (!f) {
+    return 0;
+  }
+  if (f->marked) {
+    int n;
+    *paths = targets(&n);
+    return n;
+  }
+  char path[PATH_MAX];
+  if (ctui_wm_files_join(&g_dir, f->name, path, sizeof path) != 0) {
+    return 0;
+  }
+  *paths = calloc(1, sizeof **paths);
+  (*paths)[0] = strdup(path);
+  return 1;
+}
+
+/* dropped files are copied in (the job, as a paste would); what's
+ * dropped back into the folder it's in stays */
+static void dnd_dropped(char **paths, int n, const char *dir, void *ud) {
+  (void)ud;
+  char **mine = calloc((size_t)n + 1, sizeof *mine);
+  int m = 0;
+  for (int i = 0; mine && i < n; i++) {
+    char parent[PATH_MAX];
+    snprintf(parent, sizeof parent, "%s", paths[i]);
+    char *slash = strrchr(parent, '/');
+    if (slash) {
+      slash[slash == parent ? 1 : 0] = '\0';
+    }
+    if (strcmp(parent, dir) != 0) {
+      mine[m++] = strdup(paths[i]);
+    }
+  }
+  if (!m) {
+    status("already here");
+    free(mine);
+    return;
+  }
+  job_begin(CTUI_WM_FILES_JOB_COPY, mine, m, dir);
+}
+
+static int on_osc(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  const CTUI_OSC_EVENT_DATA *o = ev->event_data;
+  return o->code == 72 && ctui_wm_files_dnd_osc(&g_dnd, o->text);
+}
+
 /* --- setup --- */
 
 static void places_load(void) {
@@ -2033,6 +2136,14 @@ int main(int argc, char **argv) {
   ctui_wm_appshell_setup(&g_sh, &g_app, &g_header_w);
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &g_header_w, on_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, &g_header_w, on_mouse);
+  ctui_event_register("input", CTUI_OSC_EVENT, &g_header_w, on_osc);
+  /* kitty 0.47+ speaks the drag and drop protocol; others never answer */
+  const char *term = getenv("TERM");
+  g_dnd = (CTUI_WM_FILES_DND){.target = dnd_target,
+                              .source = dnd_source,
+                              .dropped = dnd_dropped};
+  g_dnd_ok = getenv("KITTY_WINDOW_ID") || (term && !strcmp(term, "xterm-kitty"));
+  ctui_wm_files_dnd_enable(&g_dnd, g_dnd_ok);
 
   g_inotify = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
   if (g_inotify >= 0) {
@@ -2062,6 +2173,7 @@ int main(int argc, char **argv) {
 
   ctui_app_run(&g_app, screen, 0);
 
+  ctui_wm_files_dnd_enable(&g_dnd, 0);
   ctui_wm_files_job_free(&g_job);
   ctui_wm_files_clip_free(&g_clip);
   if (g_thumb_pid > 0) {
