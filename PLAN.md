@@ -114,6 +114,10 @@ waveform while recording.
   plugin reading the local Firefox-based profile (Zen) via NSS,
   read-only; a direct Firefox Sync backend as a sub-plugin later; no
   iCloud route on Linux.
+- ctui-console (session 75, notes/web-console.md): phpanta's admin as a
+  ctui app -- an `application/vnd.ctui+json` representation in phpanta
+  (admin only), `apps/console` renders it, `tools/api.php` as the signed
+  transport. Decided: client in apps/, admin only, the note's order.
 - A supervisor *crash* (or `systemctl restart`) still takes the zones
   down; possible: `KillMode=process` + the handoff written to
   `$XDG_RUNTIME_DIR` on every change + adopting non-children by pidfd

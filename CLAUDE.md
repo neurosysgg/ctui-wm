@@ -13,7 +13,9 @@ logs: `DESIGN.md` the original (partly superseded) design log,
 `STACK.md` the own-GUI-stack study (compositor, frames, TUI apps: where
 this went after phase 9), `HOST.md` the lean-hypervisor-host study
 (phase 11: VM tiers measured with `tools/vmhost/`, rootless, nothing on
-screen), `REVIEW.md` session 47's code review (all fixed).
+screen), `REVIEW.md` session 47's code review (all fixed),
+`password-manager.md` the password manager recon (session 75),
+`web-console.md` the phpanta admin console plan (`ctui-console`).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
