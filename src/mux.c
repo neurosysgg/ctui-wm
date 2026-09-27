@@ -560,8 +560,25 @@ void ctui_wm_mux_summary(const CTUI_WM_MUX *mux, CTUI_WM_BUF *out) {
     ctui_wm_buf_printf(out, "%s{\"tab\":%d,\"title\":", sent++ ? "," : "",
                        t->id);
     quote_cut(out, ctui_wm_mux_tab_name(t));
-    ctui_wm_buf_printf(out, ",\"depth\":%d,\"panes\":%d,\"active\":%s}",
-                       t->depth, t->panes, t->is_active ? "true" : "false");
+    ctui_wm_buf_printf(out,
+                       ",\"depth\":%d,\"panes\":%d,\"folded\":%s,"
+                       "\"active\":%s}",
+                       t->depth, t->panes,
+                       t->panes >= 2 && t->panes_folded ? "true" : "false",
+                       t->is_active ? "true" : "false");
+    /* a split tab: its panes below it, as a group's tabs */
+    for (int j = 0; t->panes >= 2 && !t->panes_folded && j < t->window_count;
+         j++) {
+      const CTUI_WM_MUX_WINDOW *w = &t->windows[j];
+      if (w->is_strip) {
+        continue;
+      }
+      ctui_wm_buf_printf(out, ",{\"tab\":%d,\"window\":%d,\"title\":", t->id,
+                         w->id);
+      quote_cut(out, w->title ? w->title : "");
+      ctui_wm_buf_printf(out, ",\"depth\":%d,\"active\":%s}", t->depth + 1,
+                         t->is_active && w->id == t->last ? "true" : "false");
+    }
   }
   ctui_wm_buf_add(out, "]", 1);
 }

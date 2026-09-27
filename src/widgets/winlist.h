@@ -26,16 +26,20 @@
  * close, right = the app menu (the supervisor's: New window, the app's desktop
  * actions, Minimize, Close).
  * The list also shows the terminal zone ("kitties": false hides it): a
- * "kitties" title row, then its tabs as the strip has them (group headers,
- * indented members, folded groups closed). While the terminal has the
+ * "kitties" title row, then its tabs as the strip has them: a group or a
+ * split tab is a header with its tabs or panes indented below (folded:
+ * closed). While the terminal has the
  * keyboard no window is active and its tab is highlighted; with the
  * keyboard elsewhere that tab is in the idle colours. A click goes there
  * (on that tab). */
 
 /* a line of the terminal zone's part */
 typedef struct {
-  int tab;   /* a tab's id; 0 = the part's title or a group's header */
-  int group; /* a group header's id */
+  int tab;    /* a tab's id (a split tab's pane: its tab's); 0 = the part's
+               * title or a group's header */
+  int window; /* a split tab's pane: its window id */
+  int header; /* a group's or a split tab's: ▾/▸, the members below */
+  int group;  /* a group header's id */
   int depth;
   int active; /* the tab on screen in the zone */
   char *text;

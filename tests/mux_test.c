@@ -124,6 +124,19 @@ static void test_panes(CTUI_WM_MUX *mux) {
   CTUI_TEST_ASSERT(screen->cells[col].bg == CTUI_COLOR_WHITE &&
                        screen->cells[col].fg == CTUI_COLOR_BLACK,
                    "the keyboard elsewhere: the idle colours instead");
+  CTUI_WM_BUF sum = {0};
+  ctui_wm_mux_summary(&ts.mux, &sum);
+  CTUI_TEST_ASSERT(
+      sum.s && strstr(sum.s, "{\"tab\":1,\"title\":\"Split\",\"depth\":0,"
+                             "\"panes\":2,\"folded\":false,\"active\":true},"
+                             "{\"tab\":1,\"window\":2,\"title\":\"vim notes\","
+                             "\"depth\":1,\"active\":false},{\"tab\":1,"
+                             "\"window\":5,\"title\":\"htop\",\"depth\":1,"
+                             "\"active\":true},{\"tab\":3"),
+      "the summary: a split tab's panes below it, its focused one active: "
+      "%s",
+      sum.s);
+  free(sum.s);
 
   t1->panes_folded = 1;
   free(t1->panes_layout);
@@ -430,18 +443,19 @@ static void test_groups(void) {
   ctui_wm_mux_summary(&mux, &sum);
   CTUI_TEST_ASSERT(
       sum.s &&
-          strcmp(sum.s,
-                 "[{\"tab\":10,\"title\":\"t1\",\"depth\":0,\"panes\":0,"
-                 "\"active\":false},{\"group\":3,\"name\":\"build\","
-                 "\"depth\":0,\"folded\":false,\"count\":4},{\"tab\":11,"
-                 "\"title\":\"t2\",\"depth\":1,\"panes\":0,\"active\":false},"
-                 "{\"group\":7,\"name\":\"test\",\"depth\":1,\"folded\":"
-                 "false,\"count\":2},{\"tab\":12,\"title\":\"t3\",\"depth\":2,"
-                 "\"panes\":0,\"active\":false},{\"tab\":13,\"title\":\"t4\","
-                 "\"depth\":2,\"panes\":0,\"active\":false},{\"tab\":14,"
-                 "\"title\":\"t5\",\"depth\":1,\"panes\":0,\"active\":false},"
-                 "{\"tab\":15,\"title\":\"t6\",\"depth\":0,\"panes\":0,"
-                 "\"active\":true}]") == 0,
+          strcmp(
+              sum.s,
+              "[{\"tab\":10,\"title\":\"t1\",\"depth\":0,\"panes\":0,"
+              "\"folded\":false,\"active\":false},{\"group\":3,\"name\":\"build\","
+              "\"depth\":0,\"folded\":false,\"count\":4},{\"tab\":11,"
+              "\"title\":\"t2\",\"depth\":1,\"panes\":0,\"folded\":false,\"active\":false},"
+              "{\"group\":7,\"name\":\"test\",\"depth\":1,\"folded\":"
+              "false,\"count\":2},{\"tab\":12,\"title\":\"t3\",\"depth\":2,"
+              "\"panes\":0,\"folded\":false,\"active\":false},{\"tab\":13,\"title\":\"t4\","
+              "\"depth\":2,\"panes\":0,\"folded\":false,\"active\":false},{\"tab\":14,"
+              "\"title\":\"t5\",\"depth\":1,\"panes\":0,\"folded\":false,\"active\":false},"
+              "{\"tab\":15,\"title\":\"t6\",\"depth\":0,\"panes\":0,"
+              "\"folded\":false,\"active\":true}]") == 0,
       "the summary: headers before their members, depths: %s", sum.s);
   free(sum.s);
   ctui_app_render(&app, screen);
@@ -475,13 +489,14 @@ static void test_groups(void) {
   ctui_wm_mux_summary(&ts.mux, &sum);
   CTUI_TEST_ASSERT(
       sum.s &&
-          strcmp(sum.s,
-                 "[{\"tab\":10,\"title\":\"t1\",\"depth\":0,\"panes\":0,"
-                 "\"active\":false},{\"group\":3,\"name\":\"build\","
-                 "\"depth\":0,\"folded\":true,\"count\":4},{\"tab\":13,"
-                 "\"title\":\"t4\",\"depth\":2,\"panes\":0,\"active\":true},"
-                 "{\"tab\":15,\"title\":\"t6\",\"depth\":0,\"panes\":0,"
-                 "\"active\":false}]") == 0,
+          strcmp(
+              sum.s,
+              "[{\"tab\":10,\"title\":\"t1\",\"depth\":0,\"panes\":0,"
+              "\"folded\":false,\"active\":false},{\"group\":3,\"name\":\"build\","
+              "\"depth\":0,\"folded\":true,\"count\":4},{\"tab\":13,"
+              "\"title\":\"t4\",\"depth\":2,\"panes\":0,\"folded\":false,\"active\":true},"
+              "{\"tab\":15,\"title\":\"t6\",\"depth\":0,\"panes\":0,"
+              "\"folded\":false,\"active\":false}]") == 0,
       "the summary, folded: the header and the active tab inside: %s", sum.s);
   free(sum.s);
   ts.mux.tabs[3].is_active = 0;

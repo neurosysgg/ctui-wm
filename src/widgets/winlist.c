@@ -62,9 +62,10 @@ static void load_kitties(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *term) {
   }
   wl->term_focused = ctui_wm_json_bool(ctui_wm_json_get(term, "focused"), 0);
   wl->kitty = calloc((size_t)tabs->count + 1, sizeof *wl->kitty);
-  int count = 0;
+  int count = 0; /* tabs: not the groups, not a split tab's panes */
   for (int i = 0; i < tabs->count; i++) {
-    count += ctui_wm_json_get(&tabs->items[i], "tab") != NULL;
+    count += ctui_wm_json_get(&tabs->items[i], "tab") &&
+             !ctui_wm_json_get(&tabs->items[i], "window");
   }
   char text[256];
   snprintf(text, sizeof text, "kitties  %d", count);
@@ -76,26 +77,27 @@ static void load_kitties(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *term) {
     k->group = ctui_wm_json_int(ctui_wm_json_get(t, "group"), 0);
     k->depth = ctui_wm_json_int(ctui_wm_json_get(t, "depth"), 0);
     k->depth = k->depth < 0 ? 0 : k->depth > 8 ? 8 : k->depth;
+    k->window = ctui_wm_json_int(ctui_wm_json_get(t, "window"), 0);
     k->active = ctui_wm_json_bool(ctui_wm_json_get(t, "active"), 0);
-    if (k->tab) {
-      const char *title = ctui_wm_json_str(ctui_wm_json_get(t, "title"), "");
-      int panes = ctui_wm_json_int(ctui_wm_json_get(t, "panes"), 1);
-      if (panes > 1) {
-        snprintf(text, sizeof text, "%s [%d]", *title ? title : "?", panes);
-      } else {
-        snprintf(text, sizeof text, "%s", *title ? title : "?");
-      }
+    int panes = ctui_wm_json_int(ctui_wm_json_get(t, "panes"), 1);
+    int folded = ctui_wm_json_bool(ctui_wm_json_get(t, "folded"), 0);
+    /* a header: a group's, or a split tab's over its panes */
+    k->header = !k->tab || (!k->window && panes > 1);
+    const char *name =
+        ctui_wm_json_str(ctui_wm_json_get(t, k->tab ? "title" : "name"), "");
+    if (!k->header) {
+      snprintf(text, sizeof text, "%s", *name ? name : "?");
+    } else if (folded) {
+      snprintf(text, sizeof text, "\xe2\x96\xb8 %s (%d)", /* ▸ */
+               *name ? name : "group",
+               k->tab ? panes
+                      : ctui_wm_json_int(ctui_wm_json_get(t, "count"), 0));
     } else {
-      const char *name = ctui_wm_json_str(ctui_wm_json_get(t, "name"), "");
-      if (ctui_wm_json_bool(ctui_wm_json_get(t, "folded"), 0)) {
-        snprintf(text, sizeof text, "\xe2\x96\xb8 %s (%d)", /* ▸ */
-                 *name ? name : "group",
-                 ctui_wm_json_int(ctui_wm_json_get(t, "count"), 0));
-      } else {
-        snprintf(text, sizeof text, "\xe2\x96\xbe %s", /* ▾ */
-                 *name ? name : "group");
-      }
+      snprintf(text, sizeof text, "\xe2\x96\xbe %s", /* ▾ */
+               *name ? name : "group");
     }
+    /* an open split tab's header isn't the place it's at: its pane is */
+    k->active &= !k->header || folded;
     k->text = strdup(text);
   }
 }
@@ -303,7 +305,7 @@ static void render_kitty(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     fg = wl->title_fg;
   } else {
     col = 1 + 2 * k->depth;
-    if (!k->tab) {
+    if (k->header && !k->active) {
       fg = wl->dim_fg;
     } else if (k->active) {
       fg = wl->term_focused ? wl->active_fg : wl->idle_fg;
@@ -426,8 +428,9 @@ int ctui_wm_winlist_click(const CTUI_WM_WINLIST *wl, int row, int col,
     CTUI_WM_BUF b = {0};
     ctui_wm_buf_printf(&b,
                        "{\"cmd\":\"window\",\"action\":\"activate\","
-                       "\"id\":\"terminal\",\"tab\":%d}",
-                       wl->kitty[i - wl->count].tab);
+                       "\"id\":\"terminal\",\"tab\":%d,\"window\":%d}",
+                       wl->kitty[i - wl->count].tab,
+                       wl->kitty[i - wl->count].window);
     return ctui_wm_buf_move(&b, out, cap);
   }
   if (i < 0 || i >= wl->count) {

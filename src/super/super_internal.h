@@ -553,10 +553,11 @@ void ctui_wm_super_window_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg);
 /* the terminal zone in the window list: its strip's {"cmd":"tab",
  * "action":"state","zone","focused","tabs"} into the store; giving it the
- * keyboard (on tab tab_id first, 0 = the one it's on); telling the WM
+ * keyboard (on pane window_id or tab tab_id first, 0 = where it is);
+ * telling the WM
  * about it, if that changed (force: anyway, a new WM) */
 void ctui_wm_super_terminal_state(SUPER *sv, const CTUI_WM_JSON *msg);
-void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id);
+void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id, int window_id);
 void ctui_wm_super_terminal_wm(SUPER *sv, int force);
 void ctui_wm_super_media_apply(SUPER *sv);
 void ctui_wm_super_media_send(SUPER *sv, int client);

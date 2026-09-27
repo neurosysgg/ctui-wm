@@ -221,9 +221,12 @@ const char *ctui_wm_mux_tab_name(const CTUI_WM_MUX_TAB *tab);
 /* the tabs as the window list shows them (winlist.h), a JSON array into
  * out: in order, each group's header {"group":ID,"name","depth","folded",
  * "count"} before its tabs, each tab {"tab":ID,"title","depth","panes",
- * "active"}. A folded group's tabs are left out (the active one stays, as
- * in the strip), and so are the headers inside it. Titles are
- * ctui_wm_mux_tab_name()'s, cut to CTUI_WM_MUX_SUMMARY_COLS columns. */
+ * "folded","active"}, and after a split tab (unfolded) its panes
+ * {"tab":ID,"window":ID,"title","depth","active"} one level deeper, the
+ * active one its focused pane. A folded group's tabs are left out (the
+ * active one stays, as in the strip), and so are the headers inside it.
+ * Tab titles are ctui_wm_mux_tab_name()'s, all cut to
+ * CTUI_WM_MUX_SUMMARY_COLS columns. */
 #define CTUI_WM_MUX_SUMMARY_COLS 40
 void ctui_wm_mux_summary(const CTUI_WM_MUX *mux, CTUI_WM_BUF *out);
 

@@ -312,8 +312,11 @@ int main(void) {
   static const char *TABS =
       "[{\"tab\":3,\"title\":\"zsh\",\"depth\":0,\"panes\":1,\"active\":"
       "false},{\"group\":5,\"name\":\"work\",\"depth\":0,\"folded\":false,"
-      "\"count\":1},{\"tab\":4,\"title\":\"vim\",\"depth\":1,\"panes\":2,"
-      "\"active\":true}]";
+      "\"count\":2},{\"tab\":4,\"title\":\"vim\",\"depth\":1,\"panes\":1,"
+      "\"active\":false},{\"tab\":6,\"title\":\"main\",\"depth\":1,"
+      "\"panes\":2,\"folded\":false,\"active\":true},{\"tab\":6,\"window\":7,"
+      "\"title\":\"nvim\",\"depth\":2,\"active\":false},{\"tab\":6,"
+      "\"window\":8,\"title\":\"logs\",\"depth\":2,\"active\":true}]";
   CTUI_TEST_ASSERT(
       ctui_wm_windows_set_terminal(&k, "DP-1/main", "vim", TABS, 1) &&
           k.term_focused && strcmp(k.active, "{a}") == 0,
@@ -341,9 +344,9 @@ int main(void) {
       "window's \"active\", is undone by its false)");
   CTUI_WM_WINLIST kl = ctui_wm_winlist_make(0);
   load(&k, &kl);
-  CTUI_TEST_ASSERT(kl.kitty_count == 4 && kl.term_focused && !*kl.active,
-                   "the widget: the part's title and three lines");
-  int krows = 9, kcols = 24;
+  CTUI_TEST_ASSERT(kl.kitty_count == 7 && kl.term_focused && !*kl.active,
+                   "the widget: the part's title and six lines");
+  int krows = 11, kcols = 24;
   CTUI_SCREEN *kscreen = ctui_screen_create(krows, kcols);
   CTUI_WIDGET kw_ =
       ctui_widget_make(0, 0, 0, 0, &kl, ctui_wm_winlist_render, fill_layout);
@@ -352,17 +355,28 @@ int main(void) {
   ctui_app_init(&kapp, kwidgets, 1, krows, kcols);
   ctui_app_render(&kapp, kscreen);
   CTUI_TEST_ASSERT(
-      ctui_test_row_contains(kscreen, 4, "kitties  2") &&
+      ctui_test_row_contains(kscreen, 4, "kitties  3") &&
           ctui_test_row_contains(kscreen, 5, " zsh") &&
           ctui_test_row_contains(kscreen, 6, " \xe2\x96\xbe work") &&
-          ctui_test_row_contains(kscreen, 7, "   vim [2]"),
-      "under the windows: kitties, groups, members indented");
+          ctui_test_row_contains(kscreen, 7, "   vim") &&
+          ctui_test_row_contains(kscreen, 8, "   \xe2\x96\xbe main") &&
+          ctui_test_row_contains(kscreen, 9, "     nvim") &&
+          ctui_test_row_contains(kscreen, 10, "     logs"),
+      "under the windows: kitties, a group and a split tab as headers, "
+      "their tabs and panes indented");
   CTUI_TEST_ASSERT(
-      kscreen->cells[7 * kcols + kcols - 1].bg == CTUI_COLOR_CYAN &&
+      kscreen->cells[10 * kcols + kcols - 1].bg == CTUI_COLOR_CYAN &&
+          kscreen->cells[8 * kcols + kcols - 1].bg != CTUI_COLOR_CYAN &&
+          kscreen->cells[8 * kcols + 3].fg == CTUI_COLOR_BLUE &&
           kscreen->cells[1 * kcols + kcols - 1].bg != CTUI_COLOR_CYAN,
-      "the terminal focused: its tab lit, no window");
+      "the terminal focused: its pane lit (the header as a group's), no "
+      "window");
+  CTUI_TEST_ASSERT(ctui_wm_winlist_click(&kl, 10, 5, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"id\":\"terminal\",\"tab\":6,"
+                                   "\"window\":8"),
+                   "a click on a pane goes there");
   CTUI_TEST_ASSERT(ctui_wm_winlist_click(&kl, 7, 5, 0, cmd, sizeof cmd) &&
-                       strstr(cmd, "\"id\":\"terminal\",\"tab\":4"),
+                       strstr(cmd, "\"tab\":4,\"window\":0"),
                    "a click on a tab goes there");
   CTUI_TEST_ASSERT(ctui_wm_winlist_click(&kl, 4, 0, 0, cmd, sizeof cmd) &&
                        strstr(cmd, "\"tab\":0"),
@@ -372,9 +386,20 @@ int main(void) {
   load(&k, &kl);
   ctui_app_render(&kapp, kscreen);
   CTUI_TEST_ASSERT(
-      kscreen->cells[7 * kcols + kcols - 1].bg == CTUI_COLOR_WHITE &&
+      kscreen->cells[10 * kcols + kcols - 1].bg == CTUI_COLOR_WHITE &&
           kscreen->cells[1 * kcols + kcols - 1].bg == CTUI_COLOR_CYAN,
-      "the window focused: it's lit, the tab idle");
+      "the window focused: it's lit, the pane idle");
+  ctui_wm_windows_set_terminal(
+      &k, "DP-1/main", "main",
+      "[{\"tab\":6,\"title\":\"main\",\"depth\":0,\"panes\":2,"
+      "\"folded\":true,\"active\":true}]",
+      0);
+  load(&k, &kl);
+  ctui_app_render(&kapp, kscreen);
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(kscreen, 5, " \xe2\x96\xb8 main (2)") &&
+          kscreen->cells[5 * kcols + kcols - 1].bg == CTUI_COLOR_WHITE,
+      "a folded split tab: the header alone, in the tab's colours");
   kl.screen = "HDMI-A-1";
   load(&k, &kl);
   CTUI_TEST_ASSERT(kl.kitty_count == 0, "another screen's terminal: not shown");
@@ -388,7 +413,7 @@ int main(void) {
   char *tpick[] = {"{a}", "terminal"};
   tb = (CTUI_WM_BUF){0};
   ctui_wm_windows_json_pick(&k, tpick, 2, "terminal", &tb);
-  CTUI_TEST_ASSERT(strstr(tb.s, "{\"id\":\"terminal\",\"caption\":\"vim\","
+  CTUI_TEST_ASSERT(strstr(tb.s, "{\"id\":\"terminal\",\"caption\":\"main\","
                                 "\"class\":\"kitty\"") &&
                        strstr(tb.s, "\"output\":\"DP-1\""),
                    "Alt+Tab's list: the terminal as a window");
