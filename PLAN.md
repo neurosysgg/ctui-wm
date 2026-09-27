@@ -1865,6 +1865,57 @@ stage 5, a ctui greeter, ctui-sh.
 
 ### Session history (newest first)
 
+Session 65 (2026-09-27): the user's polish list.
+- **Pin / Unpin in the tasks row's app menu**: `task_pin()`
+  (super_launcher.c) edits `"launcher": {"pinned"}` in the config file
+  in place (`ctui_wm_super_pin_text()`: jsonedit insert as the last
+  item / remove every entry naming the app, with or without ".desktop";
+  checked with config_parse, saved with .bak) and raises SIGHUP like
+  ctui-settings' reload; refused while the layout editor has unsaved
+  text. jsonedit's item removal now leaves no trailing blank when the
+  item was the last on a line with others, and the list's last item on
+  a line of its own takes the `]` up (the user's multi-item lines).
+- **Zen's private window**: the user's config got
+  `"actions": {"zen": [New private window]}` (their zen.desktop has no
+  Actions=).
+- **Split tabs show as pane groups in the strip** (the user's pick of
+  three readings): `▾ N Halves  pane  pane ┊`, folded `▸ N Halves (n)`;
+  header state in the strip's user var `ctui_wm_panes` = "FOLDED,LAYOUT"
+  (arrange sets it before moving windows so the tab changes redraw the
+  strip; the strip clears it when its tab is back to one pane; a
+  hand-made split is "Split"). Clicks: pane = focus it, middle = close
+  the pane, right = focus + tab menu; header = switch tab, or fold on the
+  active tab. The watcher also nudges on this var (new kitties only;
+  the clicked strip refreshes itself).
+- **Focus bug** (zsh | btop, click Zen, click btop, Ctrl+C -> zsh):
+  river sends `wl_pointer.button` before `wl_keyboard.enter` for an
+  on-demand layer surface (Cursor.zig `interact()` only schedules the
+  focus for the WM's next transaction; WAYLAND_DEBUG: 70 µs apart), and
+  kitty 0.49 switches panes on a press only `if (osw->is_focused ...)`
+  (mouse.c:911). Fix: the WM's `ls_seat_non_exclusive` marks
+  `layer_clicked`; seat_manage sends `{"cmd":"zone-click","output","x",
+  "y"}`; the supervisor sets `ctui_wm_click=X,Y` (zone-local logical px)
+  on the terminal zone's active window (`ctui_wm_kitty_set_var(k, 0, ..)`
+  = `recent:0`); the watcher maps it through `get_os_window_size`
+  (framebuffer/logical) onto the active tab's window geometries and
+  `tab.set_active_window()`. Reproduced and verified in a nested river
+  (headless sway, tools/vptr, a *persistent* wtype keyboard: without one
+  the seat has no keyboard and every click looks like the bug), scale 1
+  and 1.5, both directions. Live kitties get the new watcher only at
+  their next start (a terminal-zone restart).
+Committed 5 + 1 (jsonedit, pin, pane groups, focus fix; then:) the
+user found the focus bug still there after installing -- expected: the
+main zone's kitty still runs the old watcher.py until it restarts.
+- **Rename... for a split tab's header** (the user's ask; tab groups had
+  it since session 64): the tab menu offers it when the tab has panes;
+  the group rename's prompt (`group_rename.tab`, group 0), the name as
+  the panes var's third field ("FOLDED,LAYOUT,NAME", commas allowed),
+  `ctui_wm_mux_panes_label()`. Checked on a scratch supervisor in a
+  headless sway: menu -> prompt ("Rename split tab", "Halves" to edit)
+  -> ` ▾ 1 logs, live`.
+Tests 1985/0. Needs `make install` + reload; the fix and the pane-var nudge reach the
+main zone when its kitty restarts.
+
 Session 64 (2026-09-27): the user tried phase 12 (installed); handoff
 cleaned up (d951084). Then the active polish items, the user's picks:
 - **kitty's `__atexit__` helpers gone** (2f68f19): every kitty the
