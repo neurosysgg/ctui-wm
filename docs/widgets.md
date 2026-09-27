@@ -162,7 +162,8 @@ The app menu (right click, on a window or a pinned entry): **New window**
 terminals; **Open** on an entry that isn't running), the actions its
 desktop file offers (Thunderbird's *Write new message*, a browser's *New
 private window*), your own (`"launcher": {"actions"}`, see
-[launcher](launcher.md#app-menus)), then **Minimize** / **Restore** and
+[launcher](launcher.md#app-menus)), **Pin** / **Unpin** (edits
+`"launcher": {"pinned"}` in the config), then **Minimize** / **Restore** and
 **Close** for a window. The app is found by the window's desktop file
 name or class, as for pinned apps; a window no app claims gets only
 Minimize and Close.

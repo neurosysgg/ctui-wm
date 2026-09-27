@@ -3,6 +3,9 @@
 
 #include "super/super_internal.h"
 
+#include "jsonedit.h"
+
+#include <signal.h>
 #include <sys/stat.h>
 #include <time.h>
 
@@ -505,8 +508,104 @@ void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b) {
 
 /* --- the tasks row's app menu --- */
 
-enum { TASK_NEW = 1, TASK_MINIMIZE, TASK_CLOSE, TASK_ACTION = 100,
-       TASK_OWN = 200 };
+enum { TASK_NEW = 1, TASK_MINIMIZE, TASK_CLOSE, TASK_PIN, TASK_UNPIN,
+       TASK_ACTION = 100, TASK_OWN = 200 };
+
+/* two desktop ids name the same app, with or without ".desktop" */
+static int same_app(const char *a, const char *b) {
+  size_t na = strlen(a), nb = strlen(b);
+  if (na >= 8 && strcmp(a + na - 8, ".desktop") == 0) {
+    na -= 8;
+  }
+  if (nb >= 8 && strcmp(b + nb - 8, ".desktop") == 0) {
+    nb -= 8;
+  }
+  return na == nb && strncmp(a, b, na) == 0;
+}
+
+static int is_pinned(const SUPER *sv, const char *id) {
+  const char *const *pinned = sv->cfg->launcher.pinned;
+  for (int i = 0; pinned && pinned[i]; i++) {
+    if (same_app(pinned[i], id)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+char *ctui_wm_super_pin_text(const char *text, const char *id, int pin,
+                             char *err, size_t err_cap) {
+  static const char *const PATH[] = {"launcher", "pinned", NULL};
+  CTUI_WM_JSON *tree = ctui_wm_json_parse(text, err, err_cap);
+  if (!tree) {
+    return NULL;
+  }
+  const CTUI_WM_JSON *list =
+      ctui_wm_json_get(ctui_wm_json_get(tree, "launcher"), "pinned");
+  int count = list && list->type == CTUI_WM_JSON_ARRAY ? list->count : -1;
+  int at = -1;
+  for (int i = 0; i < count && at < 0; i++) {
+    if (same_app(ctui_wm_json_str(&list->items[i], ""), id)) {
+      at = i;
+    }
+  }
+  char *out = NULL;
+  CTUI_WM_JSON v = {.type = CTUI_WM_JSON_STRING, .string = (char *)id};
+  if (pin && at >= 0) {
+    out = strdup(text);
+  } else if (pin && count >= 0) {
+    /* the new one last, the user's lines as they were */
+    out = ctui_wm_jsonedit_insert(text, PATH, count, &v, err, err_cap);
+  } else if (pin) {
+    CTUI_WM_JSON one = {.type = CTUI_WM_JSON_ARRAY, .items = &v, .count = 1};
+    out = ctui_wm_jsonedit_set(text, PATH, &one, err, err_cap);
+  } else {
+    /* every entry naming it, from the last (the indices before stay) */
+    out = strdup(text);
+    for (int i = count - 1; out && i >= 0; i--) {
+      if (same_app(ctui_wm_json_str(&list->items[i], ""), id)) {
+        char item[16];
+        snprintf(item, sizeof item, "[%d]", i);
+        const char *path[] = {"launcher", "pinned", item, NULL};
+        char *next = ctui_wm_jsonedit_remove(out, path, err, err_cap);
+        free(out);
+        out = next;
+      }
+    }
+  }
+  ctui_wm_json_free(tree);
+  return out;
+}
+
+/* app pinned to / unpinned from the tasks row: the config file edited in
+ * place (checked first, the old one kept as .bak), then reloaded */
+static void task_pin(SUPER *sv, const char *id, int pin) {
+  if (sv->layout_text) {
+    ctui_log(E_WRN, "[CTUI_WM:LAUNCHER] - the layout editor has unsaved "
+                    "changes: save or revert them before (un)pinning\n");
+    return;
+  }
+  char err[512] = "";
+  char *text = ctui_wm_jsonedit_load(sv->config_path, err, sizeof err);
+  char *edited =
+      text ? ctui_wm_super_pin_text(text, id, pin, err, sizeof err) : NULL;
+  CTUI_WM_CONFIG *check =
+      edited ? ctui_wm_config_parse(edited, sv->config_path, err, sizeof err)
+             : NULL;
+  if (!check ||
+      ctui_wm_jsonedit_save(sv->config_path, edited, err, sizeof err) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - can't %s %s: %s\n",
+              pin ? "pin" : "unpin", id, err);
+  } else {
+    ctui_logf(E_INF, "[CTUI_WM:LAUNCHER] - %s %s, reloading\n",
+              pin ? "pinned" : "unpinned", id);
+    /* what `ctui-settings`' save does: a reload like a SIGHUP's */
+    kill(getpid(), SIGHUP);
+  }
+  ctui_wm_config_free(check);
+  free(edited);
+  free(text);
+}
 
 /* the config's own actions for app ("launcher": {"actions"}), keyed by
  * its id with or without ".desktop"; NULL if none */
@@ -532,6 +631,12 @@ static void task_menu_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
                               : sv->task_menu.minimized ? "activate"
                                                         : "minimize",
                               sv->task_menu.window);
+    }
+    return;
+  }
+  if (id == TASK_PIN || id == TASK_UNPIN) {
+    if (sv->task_menu.app[0]) {
+      task_pin(sv, sv->task_menu.app, id == TASK_PIN);
     }
     return;
   }
@@ -617,6 +722,12 @@ void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
     for (int i = 0; own && i < own->count && i < TASK_OWN; i++) {
       task_item(root, TASK_OWN + i,
                 ctui_wm_json_str(ctui_wm_json_get(&own->items[i], "name"), "?"));
+    }
+    if (sv->launcher_on) {
+      ctui_wm_menu_node_add(root, TASK_ACTION - 2)->separator = 1;
+      int pinned = launcher || is_pinned(sv, app->id);
+      task_item(root, pinned ? TASK_UNPIN : TASK_PIN,
+                pinned ? "Unpin from the tasks row" : "Pin to the tasks row");
     }
   }
   if (win) {

@@ -206,7 +206,14 @@ that isn't running) opens its menu: **New window** (or **Open**) runs
 the app's command again, which most apps answer with another window;
 then the actions its desktop file lists (`Actions=`: Thunderbird's
 *Write new message*, Nautilus' *New Window*, a browser's *New private
-window*), then your own, then Minimize and Close for a window.
+window*), then your own, **Pin to the tasks row** / **Unpin from the
+tasks row**, then Minimize and Close for a window.
+
+Pinning edits `"pinned"` in the config file in place (the new app goes
+last, your comments and line breaks stay; the old file is kept as
+`config.json.bak`) and reloads, like [ctui-settings](settings.md) does.
+With unsaved changes in the layout editor it refuses: save or revert
+them first.
 
 Your own go in `"actions"`, by desktop id (with or without `.desktop`),
 each a name and a command line run by `$SHELL -c` (like the launcher's,

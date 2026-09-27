@@ -618,6 +618,11 @@ void ctui_wm_super_lights_command(SUPER *sv, int client,
 /* {"cmd":"window","action":"menu","id","launcher"} + where: the tasks
  * row's app menu (New window, the desktop actions, Minimize, Close) */
 void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg);
+/* config text with app id pinned (added last to "launcher": {"pinned"})
+ * or unpinned (every entry naming it, with or without ".desktop", taken
+ * out), the rest byte for byte as it was: a new string, or NULL with err */
+char *ctui_wm_super_pin_text(const char *text, const char *id, int pin,
+                             char *err, size_t err_cap);
 
 /* super_winmenu.c: {"cmd":"window-menu",...} from the WM: a right click
  * on a title bar; {"cmd":"window","action":"do","do","id"?}: a key action
