@@ -5,11 +5,11 @@
  * its timer does, as fast as it goes: the 1/fps of new samples in
  * (ctui_wm_viz_feed), a step (the spectrum/level/trace and ballistics),
  * then, as in kitty mode, the frame's image made at the widget's pixel
- * size (ctui_wm_viz_frame_image(): what the widget runs). The transmit itself (base64/deflate or
- * shm, the write, kitty decoding it) isn't in here: that's the terminal's
- * side, the same before and after a DSP change; memprobe's viz scenario
- * measures the whole thing. Frames that differ from the last are counted:
- * those are the ones that would be sent.
+ * size (ctui_wm_viz_frame_image(): what the widget runs). The transmit itself
+ * (base64/deflate or shm, the write, kitty decoding it) isn't in here: that's
+ * the terminal's side, the same before and after a DSP change; memprobe's viz
+ * scenario measures the whole thing. Frames that differ from the last are
+ * counted: those are the ones that would be sent.
  *
  *   make tools/vizbench
  *   tools/vizbench [-m bars|meter|wave] [-W PX] [-H PX] [-f FPS] [-s SECS]
@@ -58,8 +58,8 @@ static void music(float *s, size_t n) {
   double ph1 = 0, ph2 = 0, ph3 = 0;
   for (size_t i = 0; i < n; i++) {
     double t = (double)i / RATE;
-    int beat = (int)(t * 2.0);             /* 120 bpm */
-    double in_beat = fmod(t * 2.0, 1.0);   /* 0..1 through the beat */
+    int beat = (int)(t * 2.0);           /* 120 bpm */
+    double in_beat = fmod(t * 2.0, 1.0); /* 0..1 through the beat */
     double env = exp(-4.0 * in_beat);
     ph1 += 2 * M_PI * BASS[(beat / 4) % 4] / RATE;
     ph2 += 2 * M_PI * (440.0 + 110.0 * sin(t * 1.7) + 55.0 * (beat % 3)) / RATE;
@@ -92,8 +92,10 @@ int main(int argc, char **argv) {
     } else if (!strcmp(argv[i], "-c")) {
       evict_kb = atoi(argv[i + 1]);
     } else {
-      fprintf(stderr, "usage: %s [-m bars|meter|wave] [-W PX] [-H PX] [-f FPS] "
-                      "[-s SECS] [-c KB]\n", argv[0]);
+      fprintf(stderr,
+              "usage: %s [-m bars|meter|wave] [-W PX] [-H PX] [-f FPS] "
+              "[-s SECS] [-c KB]\n",
+              argv[0]);
       return 2;
     }
   }
@@ -119,8 +121,9 @@ int main(int argc, char **argv) {
                                      : CTUI_WM_VIZ_BARS;
     v.capturing = 1;
     n_bars = ctui_wm_viz_bars_px(&v, pw);
-    n_bars = n_bars < 1 ? 1 : n_bars > CTUI_WM_VIZ_MAX_BARS ? CTUI_WM_VIZ_MAX_BARS
-                                                             : n_bars;
+    n_bars = n_bars < 1                      ? 1
+             : n_bars > CTUI_WM_VIZ_MAX_BARS ? CTUI_WM_VIZ_MAX_BARS
+                                             : n_bars;
     double t_step = 0, t_paint = 0;
     changed = 0;
     for (size_t f = 0; f < frames; f++) {
@@ -143,11 +146,13 @@ int main(int argc, char **argv) {
   qsort(step_ns, 7, sizeof(double), cmp);
   qsort(paint_ns, 7, sizeof(double), cmp);
   double total = step_ns[3] + paint_ns[3];
-  printf("%s%s %dx%d px, %d bars, %d fps: step %.2f us + paint/compare %.2f us = "
-         "%.2f us/frame -> %.3f%% of a core; %zu of %zu frames changed\n",
-         evict_kb ? (evict_kb >= 32768 ? "[cold] " : "[L3] ") : "", mode, pw, ph, v.mode == CTUI_WM_VIZ_BARS ? n_bars : 0, fps,
-         step_ns[3] / 1e3, paint_ns[3] / 1e3, total / 1e3,
-         total * fps / 1e9 * 100.0, changed, frames);
+  printf(
+      "%s%s %dx%d px, %d bars, %d fps: step %.2f us + paint/compare %.2f us = "
+      "%.2f us/frame -> %.3f%% of a core; %zu of %zu frames changed\n",
+      evict_kb ? (evict_kb >= 32768 ? "[cold] " : "[L3] ") : "", mode, pw, ph,
+      v.mode == CTUI_WM_VIZ_BARS ? n_bars : 0, fps, step_ns[3] / 1e3,
+      paint_ns[3] / 1e3, total / 1e3, total * fps / 1e9 * 100.0, changed,
+      frames);
   free((void *)evict);
   ctui_wm_viz_release(&v);
   free(audio);
