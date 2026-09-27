@@ -166,6 +166,7 @@ static const CTUI_WM_SETTING SERVICES[] = {
     ON("battery", "Battery and power", "off"),
     ON("bluetooth", "Bluetooth", "off"),
     ON("devices", "Drives", "off"),
+    ON("mouse", "Logitech mice (DPI, rate)", "off"),
     ON("clipboard", "Clipboard history", "off: no Super+V"),
     ON("launcher", "Launcher", "off: no launcher popup"),
     ON("osd", "On-screen display", "off: no volume popup"),
@@ -245,6 +246,10 @@ const CTUI_WM_SETTINGS_PAGE ctui_wm_settings_pages[] = {
          "Every pointer, touchpads too unless set there.", POINTER),
     PAGE("Devices", "Touchpad", "Touchpads, over the pointer settings.",
          TOUCHPAD),
+    LIST("Devices", "Mouse hardware",
+         "Logitech mice: DPI, report rate, lift-off (ctui-wm's \"mouse\", "
+         "HID++).",
+         CTUI_WM_SET_MOUSE),
     LIST("Devices", "Displays",
          "The monitors: mode, scale, position, rotation. Tried first, kept "
          "only once you say so.",

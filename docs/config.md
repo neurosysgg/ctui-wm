@@ -603,7 +603,8 @@ the mouse's battery (`🖱 PRO X 2  1600 dpi`), whose name opens the
 (`~/.local/lib/ctui-wm/hidpp.so`, loaded only with this section) inside
 the supervisor, speaking HID++ 2.0 (what Solaar and G HUB speak) on the
 mouse's own hidraw node: the seat's user may open it (uaccess), so no
-udev rule, root or Solaar.
+udev rule, root or Solaar. ctui-settings' *Mouse hardware* page sets the
+same things ([settings](settings.md#mouse-hardware)).
 
 ```jsonc
 "mouse": {

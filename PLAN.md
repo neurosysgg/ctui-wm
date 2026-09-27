@@ -1873,6 +1873,28 @@ fine for now); ctui-sh gets split out of ctui-wm eventually.
 
 ### Session history (newest first)
 
+Session 67 (2026-09-27): a split-out study, the settings' Mouse page.
+- **Study: more plugins / libctui.so / a minimal install?** Measured
+  live (smaps): all 11 ctui-wm processes ~20 MB PSS together (0.5-4 MB
+  each; the binary's text ~141 kB PSS a zone, shared), the two kitties
+  ~300 MB. Splitting built-ins into plugins or ctui into a .so saves
+  < 1 MB system-wide (unused text is never faulted in) and costs ~8-20
+  kB private dirty per .so per process, PIC/no cross-lib inlining, and
+  -- the real cost -- one ctui ABI for ctui-wm, ctui-mus (pinned older)
+  and ctui-sh. Verdict: no. A minimal variant is packaging (stripped
+  binary 2.7 -> 1.17 MB, no plugins/apps, BUS=basu); the floor is kitty
+  (HOST.md stage 5). The one non-memory gain of a libctui-wm.so --
+  apps loading host-using plugins -- wasn't needed for the Mouse page:
+- **ctui-settings "Mouse hardware"** (Devices): a live page like Power,
+  on the hub's battery state: the hidpp extras (`"widget": "hidpp"`)
+  as rows per mouse (DPI, report rate, lift-off if any, "settings
+  from" host/onboard), sending the hidpp popup's own `{"cmd":"mouse"}`
+  commands, so the supervisor stays the mouse's only writer (live.c
+  `CTUI_WM_LIVE_MOUSE`, `ctui_wm_live_service()`); `"mouse"` added to
+  the Services page; `o` = Solaar if installed. Tests 2045/0; rendered
+  read-only against the live hub (the user's PRO X 2, host, 3000 dpi);
+  nothing sent to the mouse. Uncommitted, not installed.
+
 Session 66 (2026-09-27): the pile, heaptrack, the mouse plugin.
 - **The pile + order** (8878654): mouse plugin, ctui-git, ctui-audio;
   HOST.md stage 5 and a ctui greeter deferred; ctui-sh split out later.

@@ -5,17 +5,20 @@
 
 #include <stddef.h>
 
-/* ctui-settings' Sound, Network and Bluetooth pages: the running
- * supervisor's services as the bar widgets see them (the hub's "volume",
- * "network" and "bluetooth" state), flattened into rows, and the hub
- * commands the pages send back. Nothing here talks to PipeWire, NM or
- * bluez itself. */
+/* ctui-settings' Sound, Network, Bluetooth, Power and Mouse pages: the
+ * running supervisor's services as the bar widgets see them (the hub's
+ * "volume", "network", "bluetooth" and "battery" state), flattened into
+ * rows, and the hub commands the pages send back. Nothing here talks to
+ * PipeWire, NM, bluez or a mouse itself: the Mouse page is the "mouse"
+ * service's (plugins/hidpp) extras in the battery snapshot, and its
+ * commands the ones the hidpp popup sends, so one process owns the mouse. */
 
 typedef enum {
   CTUI_WM_LIVE_SOUND,
   CTUI_WM_LIVE_NETWORK,
   CTUI_WM_LIVE_BLUETOOTH,
   CTUI_WM_LIVE_POWER, /* the "battery" service: profiles, sleep, brightness */
+  CTUI_WM_LIVE_MOUSE, /* the "mouse" service's mice, by the battery's */
 } CTUI_WM_LIVE_PAGE;
 
 typedef enum {
@@ -33,6 +36,11 @@ typedef enum {
   CTUI_WM_LIVE_DISPLAY, /* a monitor's brightness */
   CTUI_WM_LIVE_BATTERY, /* a battery (read only) */
   CTUI_WM_LIVE_AWAKE,   /* something else keeping it awake (read only) */
+  /* a mouse's (item: its extras entry; its heading has it too) */
+  CTUI_WM_LIVE_MOUSE_DPI,
+  CTUI_WM_LIVE_MOUSE_RATE,
+  CTUI_WM_LIVE_MOUSE_LOD, /* lift-off distance, when it has one */
+  CTUI_WM_LIVE_MOUSE_MODE, /* host / onboard */
 } CTUI_WM_LIVE_KIND;
 
 typedef struct {
@@ -51,8 +59,10 @@ typedef struct {
 } CTUI_WM_LIVE;
 
 /* the hub role and state key of page: "volume", "network", "bluetooth",
- * "battery" */
+ * "battery" (Power and Mouse) */
 const char *ctui_wm_live_role(CTUI_WM_LIVE_PAGE page);
+/* the config's section for page's service: the role, "mouse" for Mouse */
+const char *ctui_wm_live_service(CTUI_WM_LIVE_PAGE page);
 
 /* msg (a hub message) taken in if it's page's state: 1, else 0 */
 int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_WM_JSON *msg);
@@ -63,7 +73,9 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
                        size_t cap);
 
 /* the command for row i: "enter" (make default / connect / disconnect /
- * pair, whichever fits), "up" / "down" (volume), "mute", "wifi" (the
+ * pair, whichever fits; a mouse's next DPI preset / rate / lift-off,
+ * host <-> onboard), "up" / "down" (volume, brightness, a mouse's row),
+ * "mute", "wifi" (the
  * switch), "scan", "forget", "power", "remove". A JSON line in out: 0, or
  * -1 when it doesn't apply to that row. what (may be NULL) gets what it
  * does, for the status line */

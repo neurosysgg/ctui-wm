@@ -1673,9 +1673,10 @@ static int disp_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   return 1;
 }
 
-/* sound, network, bluetooth: the supervisor's services over the hub */
+/* sound, network, bluetooth, power, mouse: the supervisor's services over
+ * the hub */
 
-enum { LIVE_N = 4 };
+enum { LIVE_N = 5 };
 static struct {
   CTUI_WM_LIVE live;
   CTUI_TABLE table;
@@ -1701,6 +1702,8 @@ static int live_of(const PAGE *p) {
     return CTUI_WM_LIVE_BLUETOOTH;
   case CTUI_WM_SET_POWER:
     return CTUI_WM_LIVE_POWER;
+  case CTUI_WM_SET_MOUSE:
+    return CTUI_WM_LIVE_MOUSE;
   default:
     return -1;
   }
@@ -1829,13 +1832,14 @@ static int spawn_detached(const char *prog) {
 static void live_tool(int k) {
   static const char *const tui[LIVE_N][3] = {
       {"wiremix", NULL}, {"nmtui", NULL}, {"bluetui", "bluetoothctl", NULL},
-      {NULL}};
+      {NULL}, {NULL}};
   static const char *const gui[LIVE_N][3] = {
       {"pwvucontrol", "pavucontrol", NULL},
       {"nm-connection-editor", NULL},
       {"blueman-manager", NULL},
-      {NULL}};
-  if (!tui[k][0]) {
+      {NULL},
+      {"solaar", NULL}};
+  if (!tui[k][0] && !gui[k][0]) {
     status(0, "Nothing more to open for this page.");
     return;
   }
@@ -1853,8 +1857,8 @@ static void live_tool(int k) {
       return;
     }
   }
-  status(1, "None of %s%s%s is installed.", tui[k][0],
-         gui[k][0] ? ", " : "", gui[k][0] ? gui[k][0] : "");
+  status(1, "None of %s%s%s is installed.", tui[k][0] ? tui[k][0] : "",
+         tui[k][0] && gui[k][0] ? ", " : "", gui[k][0] ? gui[k][0] : "");
 }
 
 static int live_key(int k, const CTUI_KEYPRESS_EVENT_DATA *kp) {
@@ -1867,7 +1871,8 @@ static int live_key(int k, const CTUI_KEYPRESS_EVENT_DATA *kp) {
     live_tool(k);
   } else if (kp->type == CTUI_KEY_ENTER || ch == ' ') {
     live_send(k, "enter");
-  } else if ((k == CTUI_WM_LIVE_SOUND || k == CTUI_WM_LIVE_POWER) &&
+  } else if ((k == CTUI_WM_LIVE_SOUND || k == CTUI_WM_LIVE_POWER ||
+              k == CTUI_WM_LIVE_MOUSE) &&
              (kp->type == CTUI_KEY_LEFT || kp->type == CTUI_KEY_RIGHT ||
               ch == '-' || ch == '+')) {
     live_send(k, kp->type == CTUI_KEY_RIGHT || ch == '+' ? "up" : "down");
@@ -3362,8 +3367,11 @@ static void page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       snprintf(off, sizeof off,
                "Nothing yet: \"%s\" is off (Services), or still starting. "
                "o: the full tool.",
-               ctui_wm_live_role(lk));
+               ctui_wm_live_service(lk));
       why = off;
+    } else if (lk == CTUI_WM_LIVE_MOUSE && l->count == 0) {
+      why = "No Logitech mouse: \"mouse\" is off (Services), or it's been "
+            "asleep since ctui-wm started (move it).";
     }
     if (why) {
       ctui_widget_puts_cut(self, comp, HEADER, 0, why, self->w,
@@ -3445,6 +3453,9 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         : p && p->def->kind == CTUI_WM_SET_POWER
             ? "enter: that profile / sleep blocked or not · ←/→: brightness "
               "· esc: back"
+        : p && p->def->kind == CTUI_WM_SET_MOUSE
+            ? "←/→: step it · enter: the next preset / rate / level, or "
+              "ctui-wm's settings / the mouse's profile · esc: back"
         : p && p->def->kind == CTUI_WM_SET_BLUETOOTH
             ? "enter: connect/disconnect/pair · s: look for devices · p: "
               "on/off · r: remove · o: bluetui · esc: back"

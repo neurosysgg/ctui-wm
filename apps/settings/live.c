@@ -1,4 +1,5 @@
-/* ctui-settings' Sound, Network and Bluetooth models: see live.h */
+/* ctui-settings' Sound, Network, Bluetooth, Power and Mouse models: see
+ * live.h */
 #define _GNU_SOURCE /* strdup */
 #include "live.h"
 
@@ -9,8 +10,13 @@
 const char *ctui_wm_live_role(CTUI_WM_LIVE_PAGE page) {
   return page == CTUI_WM_LIVE_SOUND     ? "volume"
          : page == CTUI_WM_LIVE_NETWORK ? "network"
-         : page == CTUI_WM_LIVE_POWER   ? "battery"
-                                        : "bluetooth";
+         : page == CTUI_WM_LIVE_POWER || page == CTUI_WM_LIVE_MOUSE
+             ? "battery"
+             : "bluetooth";
+}
+
+const char *ctui_wm_live_service(CTUI_WM_LIVE_PAGE page) {
+  return page == CTUI_WM_LIVE_MOUSE ? "mouse" : ctui_wm_live_role(page);
 }
 
 void ctui_wm_live_clear(CTUI_WM_LIVE *l) {
@@ -115,6 +121,27 @@ int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_WM_JSON *msg) {
              "Keeping it awake", 0);
     break;
   }
+  case CTUI_WM_LIVE_MOUSE: {
+    /* the battery widget's extras that open the hidpp popup: the mice */
+    const CTUI_WM_JSON *ex = ctui_wm_json_get(doc, "extras");
+    for (int i = 0; ex && ex->type == CTUI_WM_JSON_ARRAY && i < ex->count;
+         i++) {
+      const CTUI_WM_JSON *e = &ex->items[i];
+      const CTUI_WM_JSON *m = ctui_wm_json_get(e, "mouse");
+      if (strcmp(str(e, "widget"), "hidpp") != 0 || !m ||
+          m->type != CTUI_WM_JSON_OBJECT) {
+        continue;
+      }
+      add(l, CTUI_WM_LIVE_HEAD, e, NULL);
+      add(l, CTUI_WM_LIVE_MOUSE_DPI, e, NULL);
+      add(l, CTUI_WM_LIVE_MOUSE_RATE, e, NULL);
+      if (num(m, "lod") >= 0) {
+        add(l, CTUI_WM_LIVE_MOUSE_LOD, e, NULL);
+      }
+      add(l, CTUI_WM_LIVE_MOUSE_MODE, e, NULL);
+    }
+    break;
+  }
   case CTUI_WM_LIVE_BLUETOOTH: {
     const CTUI_WM_JSON *a = ctui_wm_json_get(doc, "adapter");
     if (a && a->type == CTUI_WM_JSON_OBJECT) {
@@ -141,6 +168,94 @@ static void bar(int percent, char *out, size_t cap) {
   snprintf(out + len, cap - len, " %3d%%", percent);
 }
 
+static const char *const LOD_NAMES[] = {"low", "medium", "high"};
+
+/* a mouse's numbers in a list, "125 250 [1k] 2k" (the one it has in []);
+ * k: 1000 as "1k" */
+static void num_list(const CTUI_WM_JSON *list, int now, int k, char *out,
+                     size_t cap) {
+  size_t len = 0;
+  out[0] = '\0';
+  for (int i = 0; list && list->type == CTUI_WM_JSON_ARRAY &&
+                  i < list->count && len + 1 < cap;
+       i++) {
+    int v = ctui_wm_json_int(&list->items[i], 0);
+    char one[16];
+    if (k && v >= 1000 && v % 1000 == 0) {
+      snprintf(one, sizeof one, "%dk", v / 1000);
+    } else {
+      snprintf(one, sizeof one, "%d", v);
+    }
+    len += (size_t)snprintf(out + len, cap - len, "%s%s%s%s", i ? " " : "",
+                            v == now ? "[" : "", one, v == now ? "]" : "");
+  }
+}
+
+static void mouse_cell(const CTUI_WM_LIVE_ROW *r, int col, char *out,
+                       size_t cap) {
+  const CTUI_WM_JSON *m = ctui_wm_json_get(r->item, "mouse");
+  int onboard = strcmp(str(m, "mode"), "onboard") == 0;
+  switch (r->kind) {
+  case CTUI_WM_LIVE_HEAD:
+    if (col == 0) {
+      snprintf(out, cap, "%s", str(m, "name"));
+    } else if (col == 1 && !flag(m, "online")) {
+      snprintf(out, cap, "asleep");
+    } else if (col == 2 && !flag(m, "online")) {
+      snprintf(out, cap, "a change waits till it wakes");
+    }
+    break;
+  case CTUI_WM_LIVE_MOUSE_DPI:
+    if (col == 0) {
+      snprintf(out, cap, "DPI");
+    } else if (col == 1) {
+      snprintf(out, cap, "‹ %d ›", num(m, "dpi"));
+    } else {
+      char list[96];
+      num_list(ctui_wm_json_get(m, "presets"), num(m, "dpi"), 0, list,
+               sizeof list);
+      snprintf(out, cap, "%d-%d · %s", num(m, "dpi_min"), num(m, "dpi_max"),
+               list);
+    }
+    break;
+  case CTUI_WM_LIVE_MOUSE_RATE:
+    if (col == 0) {
+      snprintf(out, cap, "Report rate");
+    } else if (col == 1) {
+      snprintf(out, cap, "%d Hz", num(m, "rate"));
+    } else {
+      num_list(ctui_wm_json_get(m, "rates"), num(m, "rate"), 1, out, cap);
+    }
+    break;
+  case CTUI_WM_LIVE_MOUSE_LOD: {
+    int lod = num(m, "lod");
+    if (col == 0) {
+      snprintf(out, cap, "Lift-off distance");
+    } else if (col == 1 && lod >= 0 && lod <= 2) {
+      snprintf(out, cap, "%s", LOD_NAMES[lod]);
+    }
+    break;
+  }
+  case CTUI_WM_LIVE_MOUSE_MODE:
+    if (col == 0) {
+      snprintf(out, cap, "Settings from");
+    } else if (col == 1) {
+      if (onboard) {
+        snprintf(out, cap, "its profile %d", num(m, "profile"));
+      } else {
+        snprintf(out, cap, "ctui-wm");
+      }
+    } else {
+      snprintf(out, cap, "%s",
+               onboard ? "the mouse's own (G HUB's); a change here takes over"
+                       : "set again whenever it wakes; enter: its profile");
+    }
+    break;
+  default:
+    break;
+  }
+}
+
 void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
                        size_t cap) {
   out[0] = '\0';
@@ -149,6 +264,10 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
   }
   const CTUI_WM_LIVE_ROW *r = &l->rows[i];
   const CTUI_WM_JSON *o = r->item;
+  if (l->page == CTUI_WM_LIVE_MOUSE) {
+    mouse_cell(r, col, out, cap);
+    return;
+  }
   switch (r->kind) {
   case CTUI_WM_LIVE_HEAD:
     if (col == 0) {
@@ -281,6 +400,11 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
       snprintf(out, cap, "%s", str(o, "kind"));
     }
     break;
+  case CTUI_WM_LIVE_MOUSE_DPI: /* mouse_cell()'s */
+  case CTUI_WM_LIVE_MOUSE_RATE:
+  case CTUI_WM_LIVE_MOUSE_LOD:
+  case CTUI_WM_LIVE_MOUSE_MODE:
+    break;
   }
 }
 
@@ -315,6 +439,33 @@ static int build(char *out, size_t cap, const char *cmd, const char *action,
       snprintf(what, what_cap, __VA_ARGS__);                                 \
     }                                                                        \
   } while (0)
+
+/* the neighbour of now in list (dir -1/1; 0: the next, round), or -1 */
+static int list_step(const CTUI_WM_JSON *list, int now, int dir) {
+  int n = list && list->type == CTUI_WM_JSON_ARRAY ? list->count : 0;
+  if (n == 0) {
+    return -1;
+  }
+  int at = -1;
+  for (int i = 0; i < n; i++) {
+    if (ctui_wm_json_int(&list->items[i], 0) == now) {
+      at = i;
+    }
+  }
+  if (dir == 0) {
+    /* past the last (or not in it): the first above now, else the first */
+    for (int i = 0; i < n; i++) {
+      if (ctui_wm_json_int(&list->items[i], 0) > now) {
+        return ctui_wm_json_int(&list->items[i], 0);
+      }
+    }
+    return ctui_wm_json_int(&list->items[0], 0);
+  }
+  if (at < 0 || at + dir < 0 || at + dir >= n) {
+    return -1;
+  }
+  return ctui_wm_json_int(&list->items[at + dir], 0);
+}
 
 int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
                          char *out, size_t cap, char *what,
@@ -464,6 +615,59 @@ int ctui_wm_live_command(const CTUI_WM_LIVE *l, int i, const char *verb,
                    strcmp(verb, "up") == 0 ? "\"delta\":5" : "\"delta\":-5");
     }
     return -1;
+  case CTUI_WM_LIVE_MOUSE_DPI:
+  case CTUI_WM_LIVE_MOUSE_RATE:
+  case CTUI_WM_LIVE_MOUSE_LOD:
+  case CTUI_WM_LIVE_MOUSE_MODE: {
+    /* the hidpp popup's commands (plugins/hidpp/hidppview.c) */
+    const CTUI_WM_JSON *m = ctui_wm_json_get(o, "mouse");
+    const char *serial = str(o, "serial"), *name = str(m, "name");
+    int enter = strcmp(verb, "enter") == 0;
+    int dir = strcmp(verb, "up") == 0 ? 1 : strcmp(verb, "down") == 0 ? -1 : 0;
+    if (!enter && !dir) {
+      return -1;
+    }
+    char extra[64];
+    if (r->kind == CTUI_WM_LIVE_MOUSE_MODE) {
+      if (!enter) {
+        return -1;
+      }
+      int onboard = strcmp(str(m, "mode"), "onboard") == 0;
+      WHAT("%s: %s", name,
+           onboard ? "set by ctui-wm now" : "back to its own profile");
+      return build(out, cap, "mouse", onboard ? "host" : "onboard", "serial",
+                   serial, NULL);
+    }
+    if (r->kind == CTUI_WM_LIVE_MOUSE_DPI) {
+      if (dir) {
+        snprintf(extra, sizeof extra, "\"dpi_step\":%d", dir);
+        return build(out, cap, "mouse", "set", "serial", serial, extra);
+      }
+      int dpi = list_step(ctui_wm_json_get(m, "presets"), num(m, "dpi"), 0);
+      if (dpi < 0) {
+        return -1;
+      }
+      WHAT("%s: %d dpi", name, dpi);
+      snprintf(extra, sizeof extra, "\"dpi\":%d", dpi);
+    } else if (r->kind == CTUI_WM_LIVE_MOUSE_RATE) {
+      int rate = list_step(ctui_wm_json_get(m, "rates"), num(m, "rate"), dir);
+      if (rate < 0) {
+        return -1;
+      }
+      WHAT("%s: %d Hz", name, rate);
+      snprintf(extra, sizeof extra, "\"rate\":%d", rate);
+    } else {
+      int lod = num(m, "lod") + (enter ? 1 : dir);
+      if (enter) {
+        lod %= 3;
+      } else if (lod < 0 || lod > 2) {
+        return -1;
+      }
+      WHAT("%s: lift-off %s", name, LOD_NAMES[lod]);
+      snprintf(extra, sizeof extra, "\"lod\":%d", lod);
+    }
+    return build(out, cap, "mouse", "set", "serial", serial, extra);
+  }
   case CTUI_WM_LIVE_BATTERY:
   case CTUI_WM_LIVE_AWAKE:
   case CTUI_WM_LIVE_HEAD:

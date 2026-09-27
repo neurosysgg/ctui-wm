@@ -64,6 +64,7 @@ typedef enum {
   CTUI_WM_SET_NETWORK,
   CTUI_WM_SET_BLUETOOTH,
   CTUI_WM_SET_POWER,
+  CTUI_WM_SET_MOUSE, /* the "mouse" service's mice (plugins/hidpp) */
   CTUI_WM_SET_DEFAULTS,  /* default apps (system.h) */
   CTUI_WM_SET_AUTOSTART, /* what starts with the session */
   CTUI_WM_SET_TIME,      /* date and time (timedatectl) */

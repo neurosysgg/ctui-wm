@@ -77,6 +77,27 @@ drag, drag lock), the click and scroll method, disabling it while you
 type or use the trackpoint, turning it off (or off while a mouse is
 plugged in), and its own motion settings.
 
+### Mouse hardware
+
+The running ctui-wm's `"mouse"` service (the hidpp plugin, see
+[config](config.md#mouse)): each Logitech mouse under its name, with
+what the [hidpp](widgets.md#hidpp) popup sets. The page talks to the
+service over the hub like the popup does, so the supervisor stays the
+only one writing to the mouse.
+
+| row | ← → | Enter |
+|---|---|---|
+| DPI | one step (the mouse's own) | the next preset (`"presets"`), round |
+| Report rate | the next rate down / up | the next one, round |
+| Lift-off distance (if it has one) | low / medium / high | the next one, round |
+| Settings from | | ctui-wm's (host mode) ↔ the mouse's profile (onboard) |
+
+The rate and preset lists mark the current value in `[ ]`. Any change
+puts the mouse in host mode, as the popup does; a mouse asleep says so
+on its heading, and a change waits till it wakes. `o` opens Solaar if
+it's installed. With `"mouse"` off, or a mouse asleep since ctui-wm
+started, the page says so.
+
 ### Displays
 
 The monitors as the compositor has them now (wlroots compositors:

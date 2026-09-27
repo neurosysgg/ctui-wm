@@ -903,6 +903,70 @@ static void test_live(void) {
           ctui_wm_live_command(&pw, 9, "enter", c, sizeof c, NULL, 0) == -1,
       "a profile, the block, brightness; a battery is only shown");
   ctui_wm_live_clear(&pw);
+
+  /* the "mouse" service's mice: the battery snapshot's hidpp extras */
+  CTUI_WM_LIVE ms = {.page = CTUI_WM_LIVE_MOUSE};
+  take(&ms, "{\"battery\":{\"loaded\":true,\"devices\":[],\"extras\":["
+            "{\"serial\":\"X\",\"note\":\"n\",\"widget\":\"other\"},"
+            "{\"serial\":\"AB12\",\"note\":\"2800 dpi\",\"widget\":\"hidpp\","
+            "\"arg\":\"AB12\",\"mouse\":{\"name\":\"PRO X 2\",\"online\":true,"
+            "\"mode\":\"onboard\",\"profile\":1,\"dpi\":2800,\"dpi_min\":100,"
+            "\"dpi_max\":44000,\"rate\":1000,\"lod\":-1,\"rates\":[125,250,"
+            "500,1000,2000],\"presets\":[400,800,1600,3200,6400]}},"
+            "{\"serial\":\"CD\",\"note\":\"asleep\",\"widget\":\"hidpp\","
+            "\"arg\":\"CD\",\"mouse\":{\"name\":\"G305\",\"online\":false,"
+            "\"mode\":\"host\",\"profile\":0,\"dpi\":1600,\"dpi_min\":200,"
+            "\"dpi_max\":12000,\"rate\":8000,\"lod\":1,\"rates\":[1000,8000],"
+            "\"presets\":[400,800,1600]}}]}}");
+  ctui_wm_live_cell(&ms, 0, 0, c, sizeof c);
+  ctui_wm_live_cell(&ms, 2, 2, c2, sizeof c2);
+  ctui_wm_live_cell(&ms, 3, 1, c3, sizeof c3); /* 64 */
+  CTUI_TEST_ASSERT(ms.count == 9 && strcmp(c, "PRO X 2") == 0 &&
+                       strcmp(c2, "125 250 500 [1k] 2k") == 0 &&
+                       strcmp(c3, "its profile 1") == 0 &&
+                       ms.rows[3].kind == CTUI_WM_LIVE_MOUSE_MODE &&
+                       ms.rows[7].kind == CTUI_WM_LIVE_MOUSE_LOD &&
+                       ctui_wm_live_next(&ms, 4, 1) == 5,
+                   "mouse: hidpp extras only; a heading, DPI, rate, (lift-off "
+                   "when it has one), where its settings come from");
+  ctui_wm_live_cell(&ms, 4, 1, c, sizeof c);
+  ctui_wm_live_cell(&ms, 1, 1, c2, sizeof c2);
+  ctui_wm_live_cell(&ms, 8, 1, c3, sizeof c3);
+  CTUI_TEST_ASSERT(strcmp(c, "asleep") == 0 &&
+                       strcmp(c2, "‹ 2800 ›") == 0 &&
+                       strcmp(c3, "ctui-wm") == 0,
+                   "mouse: asleep shown on its heading; the DPI; host mode");
+  CTUI_TEST_ASSERT(
+      ctui_wm_live_command(&ms, 1, "up", c, sizeof c, NULL, 0) == 0 &&
+          strcmp(c, "{\"cmd\":\"mouse\",\"action\":\"set\",\"serial\":"
+                    "\"AB12\",\"dpi_step\":1}") == 0 &&
+          ctui_wm_live_command(&ms, 1, "enter", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"dpi\":3200") &&
+          ctui_wm_live_command(&ms, 2, "down", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"rate\":500") &&
+          ctui_wm_live_command(&ms, 6, "up", c, sizeof c, NULL, 0) == -1 &&
+          ctui_wm_live_command(&ms, 6, "enter", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"rate\":1000") &&
+          ctui_wm_live_command(&ms, 7, "up", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"lod\":2") &&
+          ctui_wm_live_command(&ms, 7, "enter", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"lod\":2") &&
+          ctui_wm_live_command(&ms, 3, "enter", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"action\":\"host\",\"serial\":\"AB12\"") &&
+          ctui_wm_live_command(&ms, 8, "enter", c, sizeof c, NULL, 0) == 0 &&
+          strstr(c, "\"action\":\"onboard\",\"serial\":\"CD\"") &&
+          ctui_wm_live_command(&ms, 3, "up", c, sizeof c, NULL, 0) == -1 &&
+          ctui_wm_live_command(&ms, 0, "enter", c, sizeof c, NULL, 0) == -1,
+      "mouse: the hidpp popup's commands: DPI step / next preset, rate "
+      "(none past the last), lift-off, host <-> onboard");
+  ctui_wm_live_clear(&ms);
+  CTUI_WM_LIVE none = {.page = CTUI_WM_LIVE_MOUSE};
+  CTUI_TEST_ASSERT(take(&none, "{\"battery\":{\"loaded\":true}}") &&
+                       none.loaded && none.count == 0 &&
+                       strcmp(ctui_wm_live_service(CTUI_WM_LIVE_MOUSE),
+                              "mouse") == 0,
+                   "mouse: no mice, no rows; its service is \"mouse\"");
+  ctui_wm_live_clear(&none);
 }
 
 static void put(const char *path, const char *text) {
