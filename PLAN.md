@@ -1817,10 +1817,9 @@ apps `ctui-files`, `ctui-settings` and `ctui-vms` (phase 12, see "Phase
 12: a full desktop in TUI"; the user installed and tried it all, session
 64). Session history below has the details per session.
 
-**Next** (the user's order, session 64): the active polish items first
-(the trims: kitty's `__atexit__` helpers, Xwayland, the widget kitty;
-then the rest of "Open" below that needs work rather than waiting), then
-phase 12's leftovers: tab group rename/move; ctui-files: archives as
+**Next** (the user's order, session 64): the active polish items are
+done (session 64: `__atexit__`, Xwayland kept, widget kitty looked at,
+volume, ctui-mus), so phase 12's leftovers: tab group rename/move; ctui-files: archives as
 folders, drag and drop, other drives' trashes; ctui-vms: the `vms` bar
 widget, volumes, making/editing networks and pools; ctui-settings: new
 zones/screens and a widget's own settings; a headless check of
@@ -1848,11 +1847,61 @@ open/edit through the hub.
   (~113 MB on llvmpipe; settings can't, session 52) means widget zones
   without a kitty of their own.
 - Later: a ctui greeter over greetd's IPC.
-- Outside this repo: ctui-mus's non-ASCII `header_title` (its own
-  `src/gui/widgets/header.c`, when it bumps ctui), `../ctui-sh`'s
-  missing `-lm` and `char` typing (see "Still open / parked").
+- Outside this repo: `../ctui-sh`'s missing `-lm` and `char` typing
+  (see "Still open / parked"); ctui-mus's header fix + ctui bump sit
+  uncommitted in ~/Projects/ctui-mus (session 64).
 
 ### Session history (newest first)
+
+Session 64 (2026-09-27): the user tried phase 12 (installed); handoff
+cleaned up (d951084). Then the active polish items, the user's picks:
+- **kitty's `__atexit__` helpers gone** (2f68f19): every kitty the
+  supervisor starts loads `atexit.py` (runtime dir, written with
+  watcher.py), whose `on_load` kills the helper (SIGKILL: its EOF would
+  delete the live socket), swaps `boss.atexit._write_line` for a list and
+  cleans that up with Python's atexit on a normal exit (SIGTERM too).
+  kitty 0.49 spawns the helper lazily but always (the effective config
+  file, `--listen-on` path); what it already had is known (those two).
+  After a crash: sockets were already unlinked before a spawn; the reap
+  now removes `<kitty cache>/effective-config/<pid>`. The watcher stays
+  out of zone signatures (`ctui_wm_super_sig_skips()`), so the upgrade
+  restarts no zone: the live kitties keep their helpers until their next
+  start. Verified in a headless sway (no helper, socket + effective
+  config gone after SIGTERM) and a scratch supervisor there. ~40 MB PSS
+  live (20.8 + 19.5).
+- **Xwayland: kept** (user's call): river 0.4.8 starts it eagerly (it
+  runs with no clients at all) and its own X11 WM connection keeps it up;
+  `-no-xwayland` is the only switch. ~23 MB PSS live. Mullvad's Electron
+  GPU process (ozone wayland) connects to X anyway. Documented in
+  docs/compositors.md. A lazy X (xwayland-satellite, niri-style) was
+  offered and declined.
+- **Widget kitty, investigated** (the user: "investigate first"): 265 MB
+  PSS after 14 h vs 182 fresh (step 6's study); sampled every minute for
+  15 min while music played: heap flat at 89 MB, one +2 MB anon step, so
+  the egl-wayland2 fork holds and nothing leaks now. The extra ~83 MB is
+  one anonymous mapping of 81 MB (69 MB resident, rw-p, not an arena:
+  >64 MB); plus 31 MB /dev/nvidiactl, 16 MB libnvidia-gpucomp. A 4K image
+  sent raw (f=32, as the shot popup does) or as PNG into a fresh headless
+  kitty left no such mapping. Can't look inside (ptrace_scope 1). Next,
+  if wanted: heaptrack/gdb on the widget kitty (needs the user: sudo or
+  a start under heaptrack), or just watch whether it recurs after a
+  fresh start. The terminal kitty: 149 vs 137 MB.
+- **Volume: balance kept + device list** (b0fb110): per-channel volumes
+  in the store, a change scales all with the loudest (raw values per
+  channel to pactl; "N%" while alike); a click on a device name sends
+  `{"cmd":"volume","action":"menu",...}` + the click, the supervisor
+  opens a local radio menu (ids = pulse index + 1). Checked on a scratch
+  supervisor in a headless sway: the menu lists the three sinks with the
+  default marked. (A faked click there landed a row off -- the popup's
+  frame row -- and switched the user's real default sink; restored at
+  once, Zen followed back. Memory: no real audio clicks.)
+- **ctui-mus header**: its `vendor/ctui` moved to ctui 1eff527 and
+  `src/gui/widgets/header.c` walks the title by codepoints
+  (`ctui_utf8_decode`/`cpwidth`, `ctui_util_center_col`), wide glyphs'
+  right halves skipped. 14 suites pass, no warnings; pty check with
+  `header_title=ctui-mus ♪ テスト` renders it centered. **Uncommitted in
+  ~/Projects/ctui-mus** (its CLAUDE.md: commit when asked).
+Tests 1868/0. Not installed.
 
 Session 63 (2026-09-27, overnight, the user asleep: "open points, as
 much as you want, commit once verified"): phase 12 **step 4b**, five
