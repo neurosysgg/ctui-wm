@@ -83,9 +83,10 @@ static int label_for(const CTUI_WM_MUX_TAB *t, int index, char *out,
 }
 
 /* what the strip shows, in order: tabs, group headers (" ▾ name " or,
- * folded, " ▸ name (n) "), a "┊" where a group ends, then the "+". A tab
- * split into panes is a header of its own (" ▾ N Halves ", folded
- * " ▸ N Halves (n) ") and, unfolded, an entry per pane, then a "┊" */
+ * folded, " ▸ name (n) "), a "┊" between a group's members and where it
+ * ends, then the "+". A tab split into panes is a header of its own
+ * (" ▾ N Halves ", folded " ▸ N Halves (n) ") and, unfolded, an entry per
+ * pane, "┊" between them and after the last */
 enum { ITEM_TAB, ITEM_GROUP, ITEM_END, ITEM_PLUS, ITEM_PANES, ITEM_PANE };
 
 typedef struct {
@@ -182,6 +183,18 @@ static ITEM *build_items(const CTUI_WM_TABSTRIP *ts, int *count, int *active) {
     }                                                                          \
     items[n++] = (ITEM){__VA_ARGS__};                                          \
   } while (0)
+/* a "┊" between two members of a group or of a split tab: before a
+ * member that doesn't come first (right after its header, or after the
+ * mark that closed an inner group) */
+#define PUSH_SEP()                                                             \
+  do {                                                                         \
+    if (n && items[n - 1].kind != ITEM_GROUP &&                                \
+        items[n - 1].kind != ITEM_END &&                                       \
+        !(items[n - 1].kind == ITEM_PANES &&                                   \
+          !mux->tabs[items[n - 1].tab].panes_folded)) {                        \
+      PUSH_ITEM(.kind = ITEM_END);                                             \
+    }                                                                          \
+  } while (0)
   for (int i = 0; i <= mux->tab_count; i++) {
     const CTUI_WM_MUX_TAB *t = i < mux->tab_count ? &mux->tabs[i] : NULL;
     int c = 0;
@@ -212,6 +225,9 @@ static ITEM *build_items(const CTUI_WM_TABSTRIP *ts, int *count, int *active) {
                                 .folded = t->groups[d].folded,
                                 .shown = !hidden};
       if (!hidden) {
+        if (d > 0) {
+          PUSH_SEP();
+        }
         PUSH_ITEM(.kind = ITEM_GROUP, .group = t->groups[d].id,
                   .g = &t->groups[d],
                   .count = run_length(mux, i, d, t->groups[d].id));
@@ -225,6 +241,9 @@ static ITEM *build_items(const CTUI_WM_TABSTRIP *ts, int *count, int *active) {
       for (int a = 0; a < depth; a++) {
         levels[a].visible = 1;
       }
+      if (depth > 0) {
+        PUSH_SEP();
+      }
       if (t->is_active) {
         *active = n;
       }
@@ -237,6 +256,7 @@ static ITEM *build_items(const CTUI_WM_TABSTRIP *ts, int *count, int *active) {
         if (t->windows[j].is_strip) {
           continue;
         }
+        PUSH_SEP();
         if (t->is_active && t->windows[j].id == t->last) {
           *active = n;
         }
@@ -248,6 +268,7 @@ static ITEM *build_items(const CTUI_WM_TABSTRIP *ts, int *count, int *active) {
     }
   }
   PUSH_ITEM(.kind = ITEM_PLUS);
+#undef PUSH_SEP
 #undef PUSH_ITEM
   free(levels);
   char label[CTUI_WM_TABSTRIP_TITLE_COLS * 4 + 32];

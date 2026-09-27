@@ -94,11 +94,12 @@ static void test_panes(CTUI_WM_MUX *mux) {
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, 1, 60);
   ctui_app_render(&app, screen);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(
-                       screen, 0,
-                       " \xe2\x96\xbe 1 Split  vim notes  htop \xe2\x94\x8a"
-                       " 2 ~/Projects  + "),
-                   "a split tab: header, its panes, a mark");
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(
+          screen, 0,
+          " \xe2\x96\xbe 1 Split  vim notes \xe2\x94\x8a htop "
+          "\xe2\x94\x8a 2 ~/Projects  + "),
+      "a split tab: header, its panes with a mark between, a mark");
   int pane = -1, header = -1;
   for (int i = 0; i < ts.hit_count; i++) {
     pane = ts.hits[i].window == 5 ? i : pane;
@@ -423,9 +424,11 @@ static void test_groups(void) {
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(ctui_test_row_contains(
                        screen, 0,
-                       " 1 t1  \xe2\x96\xbe build  2 t2  \xe2\x96\xbe test "
-                       " 3 t3  4 t4 \xe2\x94\x8a 5 t5 \xe2\x94\x8a 6 t6  + "),
-                   "groups open inline, each closed by a mark");
+                       " 1 t1  \xe2\x96\xbe build  2 t2 \xe2\x94\x8a"
+                       " \xe2\x96\xbe test  3 t3 \xe2\x94\x8a 4 t4 \xe2\x94\x8a"
+                       " 5 t5 \xe2\x94\x8a 6 t6  + "),
+                   "groups open inline, a mark between members, each closed "
+                   "by one");
   int header = -1;
   for (int i = 0; i < ts.hit_count; i++) {
     header = ts.hits[i].group == 7 && header < 0 ? i : header;

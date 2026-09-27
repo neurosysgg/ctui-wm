@@ -81,14 +81,15 @@ shows the lines up to the active tab's.
 A tab split into panes shows like a group of its own: a header with the
 tab's number and its layout's name (**Arrange as** sets it: `Halves`,
 `Stack`, `Two thirds`, `Quarters`; a tab split by hand is `Split`), one
-entry per pane (its title), then a `┊`. The pane with the focus is the
+entry per pane (its title) with a `┊` between them, then a `┊`. The pane
+with the focus is the
 highlighted one. **Rename...** in the tab menu (a right click on the
 header or a pane) gives the header a name of your own instead of the
 layout's; it lasts until the tab is back to one pane. The header folds
 the tab down to itself, like a group:
 
 ```
- ▾ 1 Halves  zsh  btop ┊ 2 nvim  +
+ ▾ 1 Halves  zsh ┊ btop ┊ 2 nvim  +
  ▸ 1 Halves (2)  2 nvim  +               folded
 ```
 
@@ -166,12 +167,12 @@ every tab keeps its windows, splits and shells, whatever you group,
 fold, ungroup or close.
 
 ```
- 1 zsh  ▾ build  2 vim  ▾ test  3 a  4 b ┊ 5 make ┊ 6 htop  +
+ 1 zsh  ▾ build  2 vim ┊ ▾ test  3 a ┊ 4 b ┊ 5 make ┊ 6 htop  +
  1 zsh  ▸ build (4)  6 htop  +              build folded
  1 zsh  ▸ build (4)  4 b ┊ 6 htop  +        ... while you're in tab 4
 ```
 
-`┊` marks where a group ends. A folded group shows its name and how
+`┊` separates a group's members and marks where it ends. A folded group shows its name and how
 many tabs it holds; the tab you're in stays visible even inside a
 folded group.
 
