@@ -122,6 +122,7 @@
             // Defaults: ctrl+shift+t new-tab, ctrl+shift+alt+1..4 split the
             // focused window as halves / stack / 55/27.5 / quad, super+g /
             // super+shift+g group / ungroup, super+a the Arrange as menu,
+            // super+r / super+ctrl+r rename the group / the tab,
             // super+1..9 focus pane N, super+ctrl+1..9 switch to tab N.
             "keys": { "ctrl+shift+alt+h": "layout halves" },
           },

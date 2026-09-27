@@ -210,6 +210,14 @@ int ctui_wm_mux_set_panes(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
 /* what the header shows: the name, else the layout's label */
 const char *ctui_wm_mux_panes_label(const CTUI_WM_MUX_TAB *tab);
 
+/* renames tab: a split tab's header (ctui_wm_mux_set_panes), else its
+ * window's title (kitty's, over the one the shell sets; "" gives the
+ * shell's back). 0/-1 */
+int ctui_wm_mux_rename_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
+                           const char *name);
+/* what renaming tab starts from: the header's name or the tab's title */
+const char *ctui_wm_mux_tab_name(const CTUI_WM_MUX_TAB *tab);
+
 /* one cell of an arrangement: split off cell `parent` (an earlier one),
  * side by side (horizontal) or below it */
 typedef struct {

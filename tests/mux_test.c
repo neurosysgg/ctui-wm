@@ -511,6 +511,9 @@ int main(void) {
                        !ctui_wm_mux_pane(t1, 3) && !ctui_wm_mux_pane(t1, 0) &&
                        ctui_wm_mux_pane(t2, 1) == 8 && !ctui_wm_mux_pane(NULL, 1),
                    "pane N counts the tab's windows without its strip");
+  CTUI_TEST_ASSERT(ctui_wm_mux_tab_name(t1) == ctui_wm_mux_panes_label(t1) &&
+                       ctui_wm_mux_tab_name(t2) == t2->title,
+                   "a tab is renamed from its header if split, else its title");
   test_panes(&mux);
   /* the tests below are about tabs: tab 1 as one of them */
   t1->panes = 1;

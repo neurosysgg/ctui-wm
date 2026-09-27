@@ -442,6 +442,8 @@ static const char *const DEFAULT_KEYS[][2] = {
     {"super+g", "group"},
     {"super+shift+g", "ungroup"},
     {"super+a", "arrange-menu"},
+    {"super+r", "rename-group"},
+    {"super+ctrl+r", "rename"},
     {"super+1", "pane 1"},
     {"super+2", "pane 2"},
     {"super+3", "pane 3"},

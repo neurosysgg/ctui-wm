@@ -46,10 +46,10 @@ Rules:
 - It has the keyboard when the session starts (1.5 s in, once the other
   zones are up; the launcher's `"zone"`, else the first terminal zone),
   and gets it back after its tab menu, group menu or super+a menu closes
-  on a pick or Escape (not when a click elsewhere closed it). A layer
-  surface otherwise only gets the keyboard from a click, under river,
-  so for that moment the zone is an exclusive top-layer surface, then
-  back on its own layer.
+  on a pick or Escape (not when a click elsewhere closed it), and after
+  a rename is answered. A layer surface otherwise only gets the keyboard
+  from a click, under river, so for that moment the zone is an exclusive
+  top-layer surface, then back on its own layer.
 
 ## Options
 
@@ -185,8 +185,9 @@ folded group.
   closes is gone. **Ungroup** on a group's header removes just the
   group, its tabs stay where they are one level up.
 - **Rename...** on a group's header asks for the new name in a small
-  popup (Enter renames, Esc keeps the old one); `ctui-wm ctl
-  rename-group NAME` renames the active tab's innermost group.
+  popup (Enter renames, Esc keeps the old one); super+r does it for the
+  active tab's innermost group, `ctui-wm ctl rename-group NAME` without
+  asking.
 - **Move left / right** on a group's header moves the whole group past
   its neighbour: a tab, or a whole group next to it at the same level.
   A group stays inside the group around it (ungroup its tabs to take
@@ -214,6 +215,8 @@ command against the zone:
 | ctrl+shift+alt+4 | `layout quad` | split it into four quarters |
 | super+g | `group` | group the tab with the one on its left ([tab groups](#tab-groups)) |
 | super+shift+g | `ungroup` | the tab leaves its innermost group |
+| super+r | `rename-group` | rename the tab's innermost group (the tab, if it's in none) |
+| super+ctrl+r | `rename` | rename the tab: a split tab's header, else its title (empty: the shell's title again) |
 | super+a | `arrange-menu` | the tab menu's **Arrange as** on its own, centered on the screen: arranges the tab you're in, from the focused pane |
 | super+1 ... super+9 | `pane N` | focus the tab's Nth pane, counted as the strip shows them (nothing past the last) |
 | super+ctrl+1 ... super+ctrl+9 | `tab N` | switch to tab N, the number the strip shows |
@@ -224,7 +227,8 @@ directory, and focus stays where it was.
 
 The zone's kitty gets its key maps when it starts. An in-place upgrade
 keeps the running kitty (and its shells), so keys a new version adds
-(super+g came in with tab groups, super+a and super+[ctrl+]1-9 later)
+(super+g came in with tab groups, super+a, super+[ctrl+]r and
+super+[ctrl+]1-9 later)
 arrive with the zone's next start;
 the tab menu does the same meanwhile.
 
@@ -274,7 +278,8 @@ bindings above use it, and you can script it.
 | `ungroup` | the active tab leaves its innermost group |
 | `fold` | fold / unfold the active tab's innermost group |
 | `move-group left\|right` | move the active tab's innermost group past its neighbour |
-| `rename-group NAME` | rename the active tab's innermost group |
+| `rename-group [NAME]` | rename the active tab's innermost group; without NAME, the supervisor asks (the tab's if it's in no group) |
+| `rename [NAME]` | rename the active tab (a split tab's header, else the title of its window, which then stays over what the shell sets; "" gives the shell's back); without NAME, the supervisor asks |
 | `tab N` | switch to tab N (from 1); nothing if there are fewer |
 | `pane N` | focus the active tab's pane N (from 1, strip left out); nothing if it has fewer |
 | `arrange-menu` | ask the supervisor for the **Arrange as** menu of the active tab (needs the supervisor) |

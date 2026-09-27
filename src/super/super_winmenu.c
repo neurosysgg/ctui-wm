@@ -245,7 +245,8 @@ static void group_renamed(CTUI_WM_PROMPTS *p, unsigned id,
   CTUI_WM_KITTY k;
   CTUI_WM_MUX mux;
   memset(&k, 0, sizeof k);
-  if (values && values[0][0] &&
+  /* an empty name: a group keeps its old one, a tab gets its shell's */
+  if (values && (values[0][0] || !sv->group_rename.group) &&
       sscanf(sv->group_rename.zone, "%63[^/]/%63s", screen, zone) == 2) {
     snprintf(k.path, sizeof k.path, "%s", ctui_wm_zone_socket(screen, zone));
     if (ctui_wm_mux_load(&mux, &k) == 0) {
@@ -256,7 +257,7 @@ static void group_renamed(CTUI_WM_PROMPTS *p, unsigned id,
       if (sv->group_rename.group) {
         ctui_wm_mux_rename(&k, &mux, sv->group_rename.group, values[0]);
       } else if (t) {
-        ctui_wm_mux_set_panes(&k, t, NULL, t->panes_folded, values[0]);
+        ctui_wm_mux_rename_tab(&k, t, values[0]);
       }
       ctui_wm_mux_free(&mux);
     }
@@ -270,13 +271,14 @@ static void group_renamed(CTUI_WM_PROMPTS *p, unsigned id,
 }
 
 /* asks for group's new name (a prompt popup, the old name to edit); group
- * 0: tab's panes header's */
+ * 0: tab's (its panes header's if split) */
 static void group_rename_ask(SUPER *sv, const CTUI_WM_MUX *mux, int group,
                              int tab) {
-  const char *name = NULL;
+  const char *name = NULL, *title = "Rename group";
   for (int i = 0; !group && !name && i < mux->tab_count; i++) {
     if (mux->tabs[i].id == tab) {
-      name = ctui_wm_mux_panes_label(&mux->tabs[i]);
+      name = ctui_wm_mux_tab_name(&mux->tabs[i]);
+      title = mux->tabs[i].panes >= 2 ? "Rename split tab" : "Rename tab";
     }
   }
   for (int i = 0; group && !name && i < mux->tab_count; i++) {
@@ -298,7 +300,7 @@ static void group_rename_ask(SUPER *sv, const CTUI_WM_MUX *mux, int group,
   sv->group_rename.group = group;
   sv->group_rename.tab = tab;
   sv->group_rename.prompt = ctui_wm_prompts_add(
-      &sv->prompts, group ? "Rename group" : "Rename split tab", "", "Rename",
+      &sv->prompts, title, "", "Rename",
       group_renamed, sv);
   ctui_wm_prompts_field(&sv->prompts, sv->group_rename.prompt, "Name", name,
                         0);
@@ -419,17 +421,45 @@ static void group_items(CTUI_WM_MENU_NODE *root, const CTUI_WM_MUX *mux,
 /* {"cmd":"tab","action":"arrange-menu","socket"} (`ctui-wm ctl
  * arrange-menu`, a key): the tab menu's Arrange as on its own, for the
  * zone with that kitty socket, centered like the other menus a key opens */
-static void arrange_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
+/* the zone a `ctui-wm ctl` message's "socket" names, NULL if none */
+static const CHILD *ctl_zone(const SUPER *sv, const CTUI_WM_JSON *msg) {
   const char *sock = ctui_wm_json_str(ctui_wm_json_get(msg, "socket"), "");
-  const CHILD *c = NULL;
-  for (int i = 0; i < sv->child_count && !c; i++) {
-    const CHILD *ci = &sv->children[i];
-    if (strcmp(ctui_wm_zone_socket(ci->screen, ci->zone), sock) == 0) {
-      c = ci;
+  for (int i = 0; i < sv->child_count; i++) {
+    const CHILD *c = &sv->children[i];
+    if (strcmp(ctui_wm_zone_socket(c->screen, c->zone), sock) == 0) {
+      return c;
     }
   }
+  ctui_logf(E_WRN, "[CTUI_WM:SUPER] - no terminal zone at %s\n", sock);
+  return NULL;
+}
+
+/* {"cmd":"tab","action":"rename"|"rename-group","socket"} (`ctui-wm ctl
+ * rename[-group]`, a key): the rename prompt for the zone's active tab,
+ * or its innermost group (the tab if it's in none) */
+static void rename_ask(SUPER *sv, const CTUI_WM_JSON *msg, int group) {
+  const CHILD *c = ctl_zone(sv, msg);
   if (!c) {
-    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - arrange menu: no zone at %s\n", sock);
+    return;
+  }
+  snprintf(sv->tabmenu_zone, sizeof sv->tabmenu_zone, "%s/%s", c->screen,
+           c->zone);
+  CTUI_WM_KITTY k;
+  CTUI_WM_MUX mux;
+  if (tab_load(sv, &k, &mux) != 0) {
+    return;
+  }
+  const CTUI_WM_MUX_TAB *t = ctui_wm_mux_active_tab(&mux);
+  int g = group ? ctui_wm_mux_innermost_group(&mux) : 0;
+  if (g || t) {
+    group_rename_ask(sv, &mux, g, g ? 0 : t->id);
+  }
+  ctui_wm_mux_free(&mux);
+}
+
+static void arrange_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
+  const CHILD *c = ctl_zone(sv, msg);
+  if (!c) {
     return;
   }
   char key[160];
@@ -474,7 +504,8 @@ static void arrange_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
 
 /* {"cmd":"tab","action":"menu"|"group-menu","zone","tab","group","col",
  * "row","cols","rows","xpixel","ypixel"}: the strip's own cells, the menu
- * goes below them. "arrange-menu": arrange_menu(). "repair": see
+ * goes below them. "arrange-menu": arrange_menu(), "rename" and
+ * "rename-group": rename_ask(). "repair": see
  * ctui_wm_super_strip_repair() */
 void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   (void)client;
@@ -485,6 +516,10 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   }
   if (strcmp(action, "arrange-menu") == 0) {
     arrange_menu(sv, msg);
+    return;
+  }
+  if (strcmp(action, "rename") == 0 || strcmp(action, "rename-group") == 0) {
+    rename_ask(sv, msg, action[6] == '-');
     return;
   }
   int group_menu = strcmp(action, "group-menu") == 0;

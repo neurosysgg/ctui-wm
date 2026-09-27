@@ -1896,6 +1896,14 @@ Session 68 (2026-09-27): terminal-zone keys, the keyboard to the zone.
   and after a menu pick (clicked with tools/vptr). Test gotcha: every
   new wtype run is a new keyboard = a leave/enter, which closes a menu
   popup and eats the first key.
+- **Rename keys**: super+r renames the active tab's innermost group (the
+  tab if in none), super+ctrl+r the tab (ctrl = the non-group one, like
+  super+ctrl+N): `ctl rename-group [NAME]` / `rename [NAME]`, without
+  NAME the hub's tab action `rename[-group]` opens the tab menu's
+  rename prompt. A single-pane tab has no name of its own, so its
+  rename is kitty's persistent window title (`set-window-title`,
+  "" = the shell's again; `ctui_wm_mux_rename_tab`); a split tab's is
+  its header's. Verified in the headless river: prompt, tab, group.
 
 Session 67 (2026-09-27): a split-out study, the settings' Mouse page.
 - **Study: more plugins / libctui.so / a minimal install?** Measured

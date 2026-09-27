@@ -102,7 +102,8 @@ static void usage(FILE *f) {
           "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME |\n"
           "                                       arrange NAME | group | ungroup |\n"
           "                                       fold | move-group left|right |\n"
-          "                                       rename-group NAME | tab N |\n"
+          "                                       rename-group [NAME] |\n"
+          "                                       rename [NAME] | tab N |\n"
           "                                       pane N | arrange-menu\n"
           "                                              drive a terminal "
           "zone\n"
@@ -252,16 +253,25 @@ static int run_ctl(int argc, char **argv) {
     rc = !id || ctui_wm_kitty_match(&k, "focus-window", "id", id, 0) == 0
              ? 0
              : 1;
-  } else if (strcmp(action, "arrange-menu") == 0 && !param) {
-    /* the supervisor draws menus; it knows the zone by its socket */
+  } else if (strcmp(action, "rename") == 0 && param) {
+    rc = ctui_wm_mux_rename_tab(&k, ctui_wm_mux_active_tab(&mux), param) == 0
+             ? 0
+             : 1;
+  } else if ((strcmp(action, "arrange-menu") == 0 ||
+              strcmp(action, "rename") == 0 ||
+              strcmp(action, "rename-group") == 0) &&
+             !param) {
+    /* the supervisor draws menus and prompts; it knows the zone by its
+     * socket */
     CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":\"arrange-menu\","
-                           "\"socket\":");
+    ctui_wm_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":");
+    ctui_wm_json_quote(&b, action);
+    ctui_wm_buf_printf(&b, ",\"socket\":");
     ctui_wm_json_quote(&b, k.path);
     ctui_wm_buf_printf(&b, "}");
     rc = ctui_wm_hub_tell(ctui_wm_hub_socket(), b.s) == 0 ? 0 : 1;
     if (rc) {
-      fprintf(stderr, "ctui-wm ctl: no supervisor to draw the menu\n");
+      fprintf(stderr, "ctui-wm ctl: no supervisor to ask with\n");
     }
     free(b.s);
   } else {

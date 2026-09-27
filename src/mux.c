@@ -491,6 +491,36 @@ int ctui_wm_mux_set_panes(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
   return rc;
 }
 
+int ctui_wm_mux_rename_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX_TAB *tab,
+                           const char *name) {
+  if (!tab) {
+    return -1;
+  }
+  if (tab->panes >= 2) {
+    return ctui_wm_mux_set_panes(k, tab, NULL, tab->panes_folded, name);
+  }
+  if (!tab->last) {
+    return -1;
+  }
+  CTUI_WM_BUF p = {0};
+  ctui_wm_buf_printf(&p, "{\"match\":\"id:%d\",\"temporary\":false",
+                     tab->last);
+  if (*name) {
+    ctui_wm_buf_printf(&p, ",\"title\":");
+    ctui_wm_json_quote(&p, name);
+  }
+  ctui_wm_buf_add(&p, "}", 1);
+  CTUI_WM_JSON *data = NULL;
+  int rc = ctui_wm_kitty_call(k, "set-window-title", p.s, &data);
+  ctui_wm_json_free(data);
+  free(p.s);
+  return rc;
+}
+
+const char *ctui_wm_mux_tab_name(const CTUI_WM_MUX_TAB *tab) {
+  return tab->panes >= 2 ? ctui_wm_mux_panes_label(tab) : tab->title;
+}
+
 /* --- arranging a tab's windows --- */
 
 int ctui_wm_mux_arrange_plan(const char *name, int n, CTUI_WM_MUX_CELL *cells,
