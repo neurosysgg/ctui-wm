@@ -1823,10 +1823,15 @@ volume, ctui-mus) and phase 12's leftovers are all done (session 64:
 tab groups, the hub check, drive trashes, drag and drop, archives,
 ctui-vms networks/pools/volumes + the vms widget, ctui-settings
 zones/screens/widget options). Next: the user installs (`make install`,
-reload) and tries them (a real drag in and out of ctui-files first:
-no pointer drags headless); then whatever they pick (HOST.md stage 5,
-the widget kitty's extra 81 MB mapping with heaptrack, a ctui greeter,
-ctui-sh).
+reload) and tries drag and drop again (fixed in ea147c9). **Next
+session (the user's pick): heaptrack on the widget kitty** (its extra
+81 MB anonymous mapping, session 64). heaptrack 1.5 is installed;
+ptrace_scope is 1, so `heaptrack -p` on the supervisor's kitty needs
+either the user (`sudo sysctl kernel.yama.ptrace_scope=0` for the run)
+or the kitty started under heaptrack (a debug hook in host_spawn, e.g. an
+env var prefixing the host kitty's argv, or a scratch supervisor in a
+headless sway with the same zones and a day of load). Then HOST.md
+stage 5, a ctui greeter, ctui-sh.
 
 **Waiting on the user** (their call, no hurry):
 - Session 64: `make install` + reload for all of it (the `__atexit__`
@@ -1959,6 +1964,13 @@ Then phase 12's leftovers:
   the list of zones, o = a widget's own settings (text stays text, the
   rest JSON, "Add a setting..."). pty-checked on a scratch config.
 **Phase 12's leftovers are done.** Tests 1959/0. Not installed.
+Session 64, part 2: the user couldn't drag (ea147c9). Two bugs: a press
+on the selected row opened it at once (now on the release), and the
+base64 chunks carried '=' padding kitty rejects mid-stream. Found with
+the new tools/vptr (a virtual-pointer drag) in a headless sway, then a
+nested river with a terminal-zone panel + a normal window: both
+directions copy. CTUI_FILES_DEBUG=1 logs the OSC 72 traffic. Tests
+1960/0. Needs `make install`.
 A quick headless bench (not logged): no kitten column anywhere; widgets
 x1 68.8 MB total (the last logged headless run, 2026-09-25: 129.5 =
 kitty 107.5 + kitten 19.7; the kitty's own drop since is likely the
