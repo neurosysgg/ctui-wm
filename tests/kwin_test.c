@@ -339,8 +339,52 @@ int main(void) {
           k.term_focused,
       "to a window it does (a strip's late focused:true, after the "
       "window's \"active\", is undone by its false)");
+  CTUI_WM_WINLIST kl = ctui_wm_winlist_make(0);
+  load(&k, &kl);
+  CTUI_TEST_ASSERT(kl.kitty_count == 4 && kl.term_focused && !*kl.active,
+                   "the widget: the part's title and three lines");
+  int krows = 9, kcols = 24;
+  CTUI_SCREEN *kscreen = ctui_screen_create(krows, kcols);
+  CTUI_WIDGET kw_ =
+      ctui_widget_make(0, 0, 0, 0, &kl, ctui_wm_winlist_render, fill_layout);
+  CTUI_WIDGET *kwidgets[] = {&kw_};
+  CTUI_APP kapp;
+  ctui_app_init(&kapp, kwidgets, 1, krows, kcols);
+  ctui_app_render(&kapp, kscreen);
+  CTUI_TEST_ASSERT(
+      ctui_test_row_contains(kscreen, 4, "kitties  2") &&
+          ctui_test_row_contains(kscreen, 5, " zsh") &&
+          ctui_test_row_contains(kscreen, 6, " \xe2\x96\xbe work") &&
+          ctui_test_row_contains(kscreen, 7, "   vim [2]"),
+      "under the windows: kitties, groups, members indented");
+  CTUI_TEST_ASSERT(
+      kscreen->cells[7 * kcols + kcols - 1].bg == CTUI_COLOR_CYAN &&
+          kscreen->cells[1 * kcols + kcols - 1].bg != CTUI_COLOR_CYAN,
+      "the terminal focused: its tab lit, no window");
+  CTUI_TEST_ASSERT(ctui_wm_winlist_click(&kl, 7, 5, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"id\":\"terminal\",\"tab\":4"),
+                   "a click on a tab goes there");
+  CTUI_TEST_ASSERT(ctui_wm_winlist_click(&kl, 4, 0, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"tab\":0"),
+                   "on the title: to the terminal as it is");
   CTUI_TEST_ASSERT(ctui_wm_windows_set_active(&k, "{a}") && !k.term_focused,
                    "the same window active again takes the focus back");
+  load(&k, &kl);
+  ctui_app_render(&kapp, kscreen);
+  CTUI_TEST_ASSERT(
+      kscreen->cells[7 * kcols + kcols - 1].bg == CTUI_COLOR_WHITE &&
+          kscreen->cells[1 * kcols + kcols - 1].bg == CTUI_COLOR_CYAN,
+      "the window focused: it's lit, the tab idle");
+  kl.screen = "HDMI-A-1";
+  load(&k, &kl);
+  CTUI_TEST_ASSERT(kl.kitty_count == 0, "another screen's terminal: not shown");
+  kl.screen = NULL;
+  kl.kitties = 0;
+  load(&k, &kl);
+  CTUI_TEST_ASSERT(kl.kitty_count == 0, "\"kitties\": false hides it");
+  ctui_app_free(&kapp);
+  ctui_screen_free(kscreen);
+  ctui_wm_winlist_clear(&kl);
   char *tpick[] = {"{a}", "terminal"};
   tb = (CTUI_WM_BUF){0};
   ctui_wm_windows_json_pick(&k, tpick, 2, "terminal", &tb);

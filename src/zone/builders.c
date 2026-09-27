@@ -332,6 +332,10 @@ static CTUI_WIDGET *make_winlist(const CTUI_WM_JSON *s, int row_mode, char *err,
       ctui_wm_color(ctui_wm_json_get(s, "active_bg"), wl->active_bg);
   wl->dim_fg = ctui_wm_color(ctui_wm_json_get(s, "dim_fg"), wl->dim_fg);
   wl->title_fg = ctui_wm_color(ctui_wm_json_get(s, "title_fg"), wl->title_fg);
+  wl->idle_fg = ctui_wm_color(ctui_wm_json_get(s, "idle_fg"), wl->idle_fg);
+  wl->idle_bg = ctui_wm_color(ctui_wm_json_get(s, "idle_bg"), wl->idle_bg);
+  wl->kitties =
+      !row_mode && ctui_wm_json_bool(ctui_wm_json_get(s, "kitties"), 1);
   static char where[160];
   snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
            ctui_wm_zone_here.zone);

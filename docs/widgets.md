@@ -122,13 +122,26 @@ row starts with the app's icon. Needs `"windows": {}`.
 | `fg`, `bg` | color | `default` | normal windows |
 | `active_fg` | color | `black` | the active window |
 | `active_bg` | color | `cyan` | the active window's row |
-| `dim_fg` | color | `blue` | minimized windows |
-| `title_fg` | color | `blue` | the title row |
+| `dim_fg` | color | `blue` | minimized windows, group headers |
+| `title_fg` | color | `blue` | the title rows |
+| `kitties` | bool | `true` | the [terminal zone](terminal.md)'s part, below |
+| `idle_fg`, `idle_bg` | color | `black`, `white` | the terminal's tab while the keyboard is somewhere else |
+
+Under the windows comes the terminal zone's part (on its screen, with
+`screen` set): a `kitties  N` title row, then its tabs as the strip has
+them, a group's header (`▾ name`, folded `▸ name (n)`) above its
+members, indented, a split tab's pane count in brackets. The keyboard
+is in one place: while it's in the terminal, no window is highlighted
+and the terminal's tab is (`active_fg`/`active_bg`); once a window has
+it, that window is, and the tab shows in `idle_fg`/`idle_bg`. A bar or
+a popup taking the keyboard from the terminal leaves it the highlighted
+one.
 
 Mouse: left click activates a window, or minimizes it if it's the active
 one. Middle click closes it. Right click opens its app menu (New window,
-the app's actions, Minimize, Close: see [tasks](#tasks)). The wheel
-scrolls the list.
+the app's actions, Minimize, Close: see [tasks](#tasks)). A left click
+on the terminal's part goes to the terminal, on a tab to that tab. The
+wheel scrolls the list.
 
 ```jsonc
 { "widget": "windowlist", "screen": "this", "title": "", "size": "45%" }

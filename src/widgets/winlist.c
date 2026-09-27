@@ -23,6 +23,9 @@ CTUI_WM_WINLIST ctui_wm_winlist_make(int row_mode) {
                            .active_bg = CTUI_COLOR_CYAN,
                            .dim_fg = CTUI_COLOR_BLUE,
                            .title_fg = CTUI_COLOR_BLUE,
+                           .idle_fg = CTUI_COLOR_BLACK,
+                           .idle_bg = CTUI_COLOR_WHITE,
+                           .kitties = !row_mode,
                            .conn = {.fd = -1}};
 }
 
@@ -38,6 +41,68 @@ void ctui_wm_winlist_clear(CTUI_WM_WINLIST *wl) {
   wl->count = 0;
   free(wl->active);
   wl->active = NULL;
+  for (int i = 0; i < wl->kitty_count; i++) {
+    free(wl->kitty[i].text);
+  }
+  free(wl->kitty);
+  wl->kitty = NULL;
+  wl->kitty_count = 0;
+  wl->term_focused = 0;
+}
+
+/* the terminal zone's lines from the snapshot's "terminal" */
+static void load_kitties(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *term) {
+  const CTUI_WM_JSON *tabs = ctui_wm_json_get(term, "tabs");
+  const char *zone = ctui_wm_json_str(ctui_wm_json_get(term, "zone"), "");
+  size_t n = strcspn(zone, "/");
+  if (!wl->kitties || !tabs || tabs->type != CTUI_WM_JSON_ARRAY ||
+      (wl->screen &&
+       (strlen(wl->screen) != n || strncmp(wl->screen, zone, n) != 0))) {
+    return;
+  }
+  wl->term_focused = ctui_wm_json_bool(ctui_wm_json_get(term, "focused"), 0);
+  wl->kitty = calloc((size_t)tabs->count + 1, sizeof *wl->kitty);
+  int count = 0;
+  for (int i = 0; i < tabs->count; i++) {
+    count += ctui_wm_json_get(&tabs->items[i], "tab") != NULL;
+  }
+  char text[256];
+  snprintf(text, sizeof text, "kitties  %d", count);
+  wl->kitty[wl->kitty_count++].text = strdup(text);
+  for (int i = 0; i < tabs->count; i++) {
+    const CTUI_WM_JSON *t = &tabs->items[i];
+    CTUI_WM_WINLIST_KITTY *k = &wl->kitty[wl->kitty_count++];
+    k->tab = ctui_wm_json_int(ctui_wm_json_get(t, "tab"), 0);
+    k->group = ctui_wm_json_int(ctui_wm_json_get(t, "group"), 0);
+    k->depth = ctui_wm_json_int(ctui_wm_json_get(t, "depth"), 0);
+    k->depth = k->depth < 0 ? 0 : k->depth > 8 ? 8 : k->depth;
+    k->active = ctui_wm_json_bool(ctui_wm_json_get(t, "active"), 0);
+    if (k->tab) {
+      const char *title = ctui_wm_json_str(ctui_wm_json_get(t, "title"), "");
+      int panes = ctui_wm_json_int(ctui_wm_json_get(t, "panes"), 1);
+      if (panes > 1) {
+        snprintf(text, sizeof text, "%s [%d]", *title ? title : "?", panes);
+      } else {
+        snprintf(text, sizeof text, "%s", *title ? title : "?");
+      }
+    } else {
+      const char *name = ctui_wm_json_str(ctui_wm_json_get(t, "name"), "");
+      if (ctui_wm_json_bool(ctui_wm_json_get(t, "folded"), 0)) {
+        snprintf(text, sizeof text, "\xe2\x96\xb8 %s (%d)", /* ▸ */
+                 *name ? name : "group",
+                 ctui_wm_json_int(ctui_wm_json_get(t, "count"), 0));
+      } else {
+        snprintf(text, sizeof text, "\xe2\x96\xbe %s", /* ▾ */
+                 *name ? name : "group");
+      }
+    }
+    k->text = strdup(text);
+  }
+}
+
+/* rows the list scrolls through: the windows, then the terminal's part */
+static int lines(const CTUI_WM_WINLIST *wl) {
+  return wl->count + wl->kitty_count;
 }
 
 /* on the current desktop: listed on it, or on all of them (no list) */
@@ -139,8 +204,11 @@ int ctui_wm_winlist_load(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *msg) {
   if (wl->pinned) {
     order_pinned(wl, ctui_wm_json_get(msg, "pinned"));
   }
-  if (wl->first >= wl->count) {
-    wl->first = wl->count ? wl->count - 1 : 0;
+  if (!wl->row_mode) {
+    load_kitties(wl, ctui_wm_json_get(msg, "terminal"));
+  }
+  if (wl->first >= lines(wl)) {
+    wl->first = lines(wl) ? lines(wl) - 1 : 0;
   }
   return 1;
 }
@@ -224,6 +292,36 @@ static void render_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   }
 }
 
+/* a line of the terminal's part: its title, a group header or a tab, the
+ * members indented */
+static void render_kitty(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                         const CTUI_WM_WINLIST *wl, int row,
+                         const CTUI_WM_WINLIST_KITTY *k) {
+  unsigned char fg = wl->fg, bg = wl->bg;
+  int col = 0;
+  if (k == wl->kitty) {
+    fg = wl->title_fg;
+  } else {
+    col = 1 + 2 * k->depth;
+    if (!k->tab) {
+      fg = wl->dim_fg;
+    } else if (k->active) {
+      fg = wl->term_focused ? wl->active_fg : wl->idle_fg;
+      bg = wl->term_focused ? wl->active_bg : wl->idle_bg;
+    }
+  }
+  col = col < self->w ? col : 0;
+  /* the highlight spans the row, the indent too */
+  for (int c = 0; bg != wl->bg && c < col; c++) {
+    ctui_widget_putc(self, comp, row, c, ' ', fg, bg);
+  }
+  int width = ctui_widget_puts_cut(self, comp, row, col, k->text, self->w - col,
+                                   fg, bg);
+  for (int c = col + width; bg != wl->bg && c < self->w; c++) {
+    ctui_widget_putc(self, comp, row, c, ' ', fg, bg);
+  }
+}
+
 void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_WINLIST *wl = self->widget_data;
   wl->top = 0;
@@ -262,7 +360,12 @@ void ctui_wm_winlist_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (icon_w >= self->w) {
     icon_w = 0;
   }
-  for (int r = 0; r < wl->rows && wl->first + r < wl->count; r++) {
+  for (int r = 0; r < wl->rows && wl->first + r < lines(wl); r++) {
+    if (wl->first + r >= wl->count) {
+      render_kitty(self, comp, wl, wl->top + r,
+                   &wl->kitty[wl->first + r - wl->count]);
+      continue;
+    }
     const CTUI_WM_WINLIST_ITEM *item = &wl->items[wl->first + r];
     int active = wl->active && strcmp(item->id, wl->active) == 0;
     unsigned char fg, bg;
@@ -314,6 +417,18 @@ int ctui_wm_winlist_click(const CTUI_WM_WINLIST *wl, int row, int col,
     }
   } else if (row >= wl->top && row - wl->top < wl->rows) {
     i = wl->first + row - wl->top;
+  }
+  if (i >= wl->count && i < lines(wl)) {
+    /* the terminal's part: a left click goes there, on a tab to it */
+    if (button != 0) {
+      return 0;
+    }
+    CTUI_WM_BUF b = {0};
+    ctui_wm_buf_printf(&b,
+                       "{\"cmd\":\"window\",\"action\":\"activate\","
+                       "\"id\":\"terminal\",\"tab\":%d}",
+                       wl->kitty[i - wl->count].tab);
+    return ctui_wm_buf_move(&b, out, cap);
   }
   if (i < 0 || i >= wl->count) {
     return 0;
@@ -382,8 +497,8 @@ int ctui_wm_winlist_cycle(const CTUI_WM_WINLIST *wl, int delta, char *out,
 
 int ctui_wm_winlist_scroll(CTUI_WM_WINLIST *wl, int delta) {
   int first = wl->first + delta;
-  /* no scrolling past the point where the last item is at the bottom */
-  int max = wl->count - wl->rows;
+  /* no scrolling past the point where the last line is at the bottom */
+  int max = lines(wl) - wl->rows;
   if (first > max) {
     first = max;
   }

@@ -24,7 +24,22 @@
  * (the zone's own output) or an output name; "desktop": "current" (default) or
  * "all". Mouse: left = activate (minimize if it's the active one), middle =
  * close, right = the app menu (the supervisor's: New window, the app's desktop
- * actions, Minimize, Close). */
+ * actions, Minimize, Close).
+ * The list also shows the terminal zone ("kitties": false hides it): a
+ * "kitties" title row, then its tabs as the strip has them (group headers,
+ * indented members, folded groups closed). While the terminal has the
+ * keyboard no window is active and its tab is highlighted; with the
+ * keyboard elsewhere that tab is in the idle colours. A click goes there
+ * (on that tab). */
+
+/* a line of the terminal zone's part */
+typedef struct {
+  int tab;   /* a tab's id; 0 = the part's title or a group's header */
+  int group; /* a group header's id */
+  int depth;
+  int active; /* the tab on screen in the zone */
+  char *text;
+} CTUI_WM_WINLIST_KITTY;
 
 typedef struct {
   char *id; /* the window's; for a launcher entry the app id */
@@ -52,12 +67,19 @@ typedef struct {
   const char *screen; /* only windows on this output; NULL = all */
   int all_desktops;
   const char *title; /* NULL or "" = no title row */
+  int kitties;       /* list mode: the terminal zone's part (default 1) */
   unsigned char fg, bg, active_fg, active_bg, dim_fg, title_fg;
+  unsigned char idle_fg, idle_bg; /* the terminal's tab, keyboard elsewhere */
 
   CTUI_WM_WINLIST_ITEM *items; /* the snapshot, filtered */
   int count;
   char *active;
-  int first;  /* index of the topmost item shown */
+  /* the terminal zone's part: its lines (the first is its title), and
+   * whether it has the keyboard */
+  CTUI_WM_WINLIST_KITTY *kitty;
+  int kitty_count;
+  int term_focused;
+  int first;  /* index of the topmost line shown (items, then kitty) */
   int follow; /* list mode: scroll so the active window stays in view */
   int top;    /* widget row items[first] was drawn at (last render) */
   int rows;   /* item rows that fit (last render) */
