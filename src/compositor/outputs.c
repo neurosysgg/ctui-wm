@@ -379,8 +379,10 @@ static int kscreen_query(CTUI_WM_OUTPUT *out, int max) {
 int ctui_wm_outputs_query(CTUI_WM_OUTPUT *out, int max) {
   CTUI_WM_OUTPUTS_WATCH *w = connect_outputs();
   if (!w) {
-    ctui_log(E_WRN, "[CTUI_WM:OUTPUTS] - no Wayland compositor; asking "
-                    "kscreen-doctor\n");
+    /* _logf: `ctui-wm check` has no logger set up, and ctui_log() (unlike
+     * ctui_logf()) calls into it regardless */
+    ctui_logf(E_WRN, "[CTUI_WM:OUTPUTS] - no Wayland compositor; asking "
+                     "kscreen-doctor\n");
     return kscreen_query(out, max);
   }
   /* none is an answer too: every monitor off, or the session's VT
