@@ -459,6 +459,18 @@ static void test_arrays(void) {
   CTUI_TEST_ASSERT(got && strcmp(got, LIST) == 0,
                    "removing what isn't there: the text as it was");
   free(got);
+
+  /* several items a line (the launcher's "pinned") */
+  static const char PINS[] = "{\n  \"pinned\": [\"a\", \"b\",\n"
+                             "             \"c\"],\n}\n";
+  check(ctui_wm_jsonedit_remove(PINS, (const char *[]){"pinned", "[1]", NULL},
+                                err, sizeof err),
+        "{\n  \"pinned\": [\"a\",\n             \"c\"],\n}\n",
+        "the last item on its line: no blank left at the line's end");
+  check(ctui_wm_jsonedit_remove(PINS, (const char *[]){"pinned", "[2]", NULL},
+                                err, sizeof err),
+        "{\n  \"pinned\": [\"a\", \"b\"],\n}\n",
+        "the list's last item on a line of its own: ] moves up");
 }
 
 int main(void) {

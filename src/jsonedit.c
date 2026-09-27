@@ -470,18 +470,35 @@ static void item_remove_edits(const char *text, const CTUI_WM_JSON *arr,
     to = eol + (text[eol] == '\n');
   } else if (comma) {
     to = skip_blanks(text, to);
+    if (text[to] == '\n') {
+      /* the last of a line's items: no blanks left at the line's end */
+      while (from > 0 && (text[from - 1] == ' ' || text[from - 1] == '\t')) {
+        from--;
+      }
+    }
   } else {
     while (from > 0 && (text[from - 1] == ' ' || text[from - 1] == '\t')) {
       from--;
     }
   }
-  add_edit(edits, n, from, to, strdup(""));
   if (!comma && i > 0) {
     size_t p = skip_blanks(text, arr->items[i - 1].end);
     if (text[p] == ',' && p < from) {
-      add_edit(edits, n, p, p + 1, strdup(""));
+      size_t w = p + 1;
+      while (w < from && (text[w] == ' ' || text[w] == '\t' ||
+                          text[w] == '\n' || text[w] == '\r')) {
+        w++;
+      }
+      if (w == from) {
+        /* the last item gone, nothing but blanks since the comma before
+         * it: the closing bracket moves up after the item before */
+        from = p;
+      } else {
+        add_edit(edits, n, p, p + 1, strdup(""));
+      }
     }
   }
+  add_edit(edits, n, from, to, strdup(""));
 }
 
 /* the edits putting v in arr at index at (count = after the last) */
