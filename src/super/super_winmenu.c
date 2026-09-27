@@ -205,6 +205,10 @@ enum {
   TABMENU_MOVE_LEFT,
   TABMENU_MOVE_RIGHT,
   TABMENU_RENAME_PANES, /* a split tab's header */
+  TABMENU_FOLD_PANES,   /* the split tab menu's, like the group menu's */
+  TABMENU_UNSPLIT,
+  TABMENU_MOVE_TAB_LEFT,
+  TABMENU_MOVE_TAB_RIGHT,
   TABMENU_LAYOUT = 100, /* + the index in ctui_wm_mux_layouts */
 };
 
@@ -340,6 +344,17 @@ static void tab_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
   } else if (id == TABMENU_MOVE_LEFT || id == TABMENU_MOVE_RIGHT) {
     ctui_wm_mux_move_group(&k, &mux, sv->tabmenu_group,
                            id == TABMENU_MOVE_LEFT ? -1 : 1);
+  } else if (id == TABMENU_FOLD_PANES) {
+    for (int i = 0; i < mux.tab_count; i++) {
+      if (mux.tabs[i].id == sv->tabmenu_tab) {
+        ctui_wm_mux_set_panes(&k, &mux.tabs[i], NULL, -1, NULL);
+      }
+    }
+  } else if (id == TABMENU_UNSPLIT) {
+    ctui_wm_mux_unsplit(&k, &mux, sv->tabmenu_tab);
+  } else if (id == TABMENU_MOVE_TAB_LEFT || id == TABMENU_MOVE_TAB_RIGHT) {
+    ctui_wm_mux_move_tab(&k, &mux, sv->tabmenu_tab,
+                         id == TABMENU_MOVE_TAB_LEFT ? -1 : 1);
   } else if (id == TABMENU_CLOSE_GROUP) {
     for (int i = 0; i < mux.tab_count; i++) {
       if (in_group(&mux.tabs[i], sv->tabmenu_group)) {
@@ -381,6 +396,37 @@ static void tab_items(CTUI_WM_MENU_NODE *root, const CTUI_WM_MUX *mux,
   }
   ctui_wm_menu_node_add(root, TABMENU_SEP)->separator = 1;
   item(root, TABMENU_CLOSE, "Close tab", "tab-close");
+}
+
+/* a split tab's header menu, shaped like a group's: its panes are its
+ * members */
+static void split_items(CTUI_WM_MENU_NODE *root, const CTUI_WM_MUX *mux,
+                        const CTUI_WM_MUX_TAB *t) {
+  if (!t || t->panes < 2) {
+    tab_items(root, mux, t);
+    return;
+  }
+  item(root, TABMENU_FOLD_PANES, t->panes_folded ? "Unfold" : "Fold",
+       t->panes_folded ? "go-down" : "go-up");
+  item(root, TABMENU_RENAME_PANES, "Rename...", "edit-rename");
+  int a0, a1, b1;
+  if (ctui_wm_mux_plan_move_tab(mux, t->id, -1, &a0, &a1, &b1) == 0) {
+    item(root, TABMENU_MOVE_TAB_LEFT, "Move left", "go-previous");
+  }
+  if (ctui_wm_mux_plan_move_tab(mux, t->id, 1, &a0, &a1, &b1) == 0) {
+    item(root, TABMENU_MOVE_TAB_RIGHT, "Move right", "go-next");
+  }
+  CTUI_WM_MENU_NODE *arrange =
+      item(root, TABMENU_ARRANGE, "Arrange as", "view-split-left-right");
+  arrange->submenu = 1;
+  for (int i = 0; ctui_wm_mux_layouts[i] && LAYOUT_LABELS[i]; i++) {
+    item(arrange, TABMENU_LAYOUT + i, LAYOUT_LABELS[i], NULL);
+  }
+  item(root, TABMENU_UNSPLIT, "Unsplit (panes to tabs)", "edit-undo");
+  ctui_wm_menu_node_add(root, TABMENU_SEP)->separator = 1;
+  char label[64];
+  snprintf(label, sizeof label, "Close its %d panes", t->panes);
+  item(root, TABMENU_CLOSE, label, "tab-close");
 }
 
 /* the group menu's items for group */
@@ -501,7 +547,8 @@ static void arrange_menu(SUPER *sv, const CTUI_WM_JSON *msg) {
   ctui_wm_menu_loaded(&sv->menu);
 }
 
-/* {"cmd":"tab","action":"menu"|"group-menu","zone","tab","group","col",
+/* {"cmd":"tab","action":"menu"|"group-menu"|"split-menu","zone","tab",
+ * "group","col",
  * "row","cols","rows","xpixel","ypixel"}: the strip's own cells, the menu
  * goes below them. "arrange-menu": arrange_menu(), "rename" and
  * "rename-group": rename_ask(). "repair": see
@@ -540,7 +587,8 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
     return;
   }
   int group_menu = strcmp(action, "group-menu") == 0;
-  if (!group_menu && strcmp(action, "menu") != 0) {
+  int split_menu = strcmp(action, "split-menu") == 0;
+  if (!group_menu && !split_menu && strcmp(action, "menu") != 0) {
     return;
   }
   ctui_wm_super_menu_click_from(sv, msg);
@@ -558,7 +606,10 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
     return;
   }
   char key[160];
-  snprintf(key, sizeof key, "%s:%s/%s", group_menu ? "group" : "tab",
+  snprintf(key, sizeof key, "%s:%s/%s",
+           group_menu   ? "group"
+           : split_menu ? "split"
+                        : "tab",
            sv->click.screen, sv->click.zone);
   if (ctui_wm_super_menu_anchor(sv, key) != 0) {
     return;
@@ -577,8 +628,10 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
     return;
   }
   sv->menu.clicked = tab_clicked;
-  CTUI_WM_MENU_NODE *root =
-      ctui_wm_menu_open_local(&sv->menu, key, group_menu ? "Group" : "Tab");
+  CTUI_WM_MENU_NODE *root = ctui_wm_menu_open_local(&sv->menu, key,
+                                                    group_menu   ? "Group"
+                                                    : split_menu ? "Split tab"
+                                                                 : "Tab");
   if (group_menu) {
     group_items(root, &mux, sv->tabmenu_group);
   } else {
@@ -589,7 +642,11 @@ void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
         t = &mux.tabs[i];
       }
     }
-    tab_items(root, &mux, t);
+    if (split_menu) {
+      split_items(root, &mux, t);
+    } else {
+      tab_items(root, &mux, t);
+    }
   }
   ctui_wm_mux_free(&mux);
   ctui_wm_menu_loaded(&sv->menu);

@@ -67,6 +67,8 @@ typedef struct {
   CTUI_WM_MUX_GROUP *groups; /* its group path, outermost first */
   int depth;
   int panes;          /* real (non-strip) windows */
+  double focused_at;  /* kitty's last_focused_at, newest of its real
+                       * windows (monotonic s; 0 = never) */
   int panes_folded;   /* CTUI_WM_PANES_VAR's */
   char *panes_layout; /* CTUI_WM_PANES_VAR's, "" if none */
   char *panes_name;   /* CTUI_WM_PANES_VAR's, "" if none */
@@ -195,6 +197,26 @@ int ctui_wm_mux_rename(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
  * active) */
 int ctui_wm_mux_move_group(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
                            int group_id, int dir);
+/* the same for tab_id alone: past its neighbour among its siblings (a tab
+ * or a whole group), staying in its groups */
+int ctui_wm_mux_plan_move_tab(const CTUI_WM_MUX *mux, int tab_id, int dir,
+                              int *a0, int *a1, int *b1);
+int ctui_wm_mux_move_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                         int tab_id, int dir);
+
+/* where going to group_id lands: its tab used last (focused_at), else its
+ * first; NULL if no tab is in it */
+const CTUI_WM_MUX_TAB *ctui_wm_mux_group_target(const CTUI_WM_MUX *mux,
+                                                int group_id);
+
+/* Unsplit: tab's panes after the first each into a tab of their own,
+ * right after it and in its groups, in their order (a new strip each,
+ * which adopts the pane instead of starting a shell: CTUI_WM_STRIP_ADOPT).
+ * Each new tab is on screen for its move (the strip back on top is a
+ * layout action there); tab_id is again at the end. 0/-1 */
+int ctui_wm_mux_unsplit(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                        int tab_id);
+#define CTUI_WM_STRIP_ADOPT "CTUI_WM_STRIP_ADOPT"
 
 /* whether window_id touches the top of its tab's panes in a parsed `ls`
  * tab (layout_state): moving it up would swap it with the strip */
@@ -229,10 +251,11 @@ const char *ctui_wm_mux_tab_name(const CTUI_WM_MUX_TAB *tab);
 /* the tabs as the window list shows them (winlist.h), a JSON array into
  * out: in order, each group's header {"group":ID,"name","depth","folded",
  * "count"} before its tabs, each tab {"tab":ID,"title","depth","panes",
- * "folded","active"}, and after a split tab (unfolded) its panes
- * {"tab":ID,"window":ID,"title","depth","active"} one level deeper, the
- * active one its focused pane. A folded group's tabs are left out (the
- * active one stays, as in the strip), and so are the headers inside it.
+ * "folded","active"}, and after a split tab its panes {"tab":ID,
+ * "window":ID,"title","depth","active"} one level deeper, the active one
+ * its focused pane. A folded group's tabs and a folded split tab's panes
+ * are left out (the one you're in stays, as in the strip), and so are the
+ * headers inside a folded group.
  * Tab titles are ctui_wm_mux_tab_name()'s, all cut to
  * CTUI_WM_MUX_SUMMARY_COLS columns. */
 #define CTUI_WM_MUX_SUMMARY_COLS 40

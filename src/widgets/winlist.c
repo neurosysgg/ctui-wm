@@ -96,8 +96,8 @@ static void load_kitties(CTUI_WM_WINLIST *wl, const CTUI_WM_JSON *term) {
       snprintf(text, sizeof text, "\xe2\x96\xbe %s", /* ▾ */
                *name ? name : "group");
     }
-    /* an open split tab's header isn't the place it's at: its pane is */
-    k->active &= !k->header || folded;
+    /* a header is never the place you're at: its tab or pane is */
+    k->active &= !k->header;
     k->text = strdup(text);
   }
 }
@@ -428,9 +428,11 @@ int ctui_wm_winlist_click(const CTUI_WM_WINLIST *wl, int row, int col,
     CTUI_WM_BUF b = {0};
     ctui_wm_buf_printf(&b,
                        "{\"cmd\":\"window\",\"action\":\"activate\","
-                       "\"id\":\"terminal\",\"tab\":%d,\"window\":%d}",
+                       "\"id\":\"terminal\",\"tab\":%d,\"window\":%d,"
+                       "\"group\":%d}",
                        wl->kitty[i - wl->count].tab,
-                       wl->kitty[i - wl->count].window);
+                       wl->kitty[i - wl->count].window,
+                       wl->kitty[i - wl->count].group);
     return ctui_wm_buf_move(&b, out, cap);
   }
   if (i < 0 || i >= wl->count) {

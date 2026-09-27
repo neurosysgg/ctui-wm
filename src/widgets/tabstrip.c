@@ -24,6 +24,10 @@
 /* at most one refresh this often: a program retitling its window many
  * times a second costs one `ls` per interval, not one per title */
 #define CTUI_WM_TABSTRIP_MIN_INTERVAL_MS 100
+/* an Unsplit's new strip (CTUI_WM_STRIP_ADOPT): how long it waits for its
+ * pane before starting a shell after all, and how often it looks */
+#define CTUI_WM_TABSTRIP_ADOPT_MS 3000
+#define CTUI_WM_TABSTRIP_ADOPT_POLL_MS 200
 /* how long a repaired tab waits for its new strip to tag itself */
 #define CTUI_WM_TABSTRIP_REPAIR_WAIT_MS 3000
 
@@ -86,9 +90,10 @@ static int label_for(const CTUI_WM_MUX_TAB *t, int index, char *out,
 
 /* what the strip shows, in order: tabs, group headers (" ▾ name " or,
  * folded, " ▸ name (n) "), a "┊" between a group's members and where it
- * ends, then the "+". A tab split into panes is a header of its own
- * (" ▾ N Halves ", folded " ▸ N Halves (n) ") and, unfolded, an entry per
- * pane, "┊" between them and after the last */
+ * ends, then the "+". A tab split into panes is shown the same way: a
+ * header (" ▾ Halves ", folded " ▸ Halves (n) ") and an entry per pane
+ * (" N title ", N its super+N), "┊" between them and after the last.
+ * Folded, either keeps the tab (pane) you're in */
 enum { ITEM_TAB, ITEM_GROUP, ITEM_END, ITEM_PLUS, ITEM_PANES, ITEM_PANE };
 
 typedef struct {
@@ -123,17 +128,26 @@ static int group_label(const ITEM *it, char *out, size_t cap) {
   return ctui_utf8_width(out);
 }
 
-static int panes_label(const CTUI_WM_MUX_TAB *t, int index, char *out,
-                       size_t cap) {
+/* a split tab's header, like a group's: the tab's number is on its
+ * panes' super+N instead */
+static int panes_label(const CTUI_WM_MUX_TAB *t, char *out, size_t cap) {
   char name[CTUI_WM_TABSTRIP_TITLE_COLS * 4 + 1];
   short_title(ctui_wm_mux_panes_label(t), name, sizeof name);
   if (t->panes_folded) {
-    snprintf(out, cap, " \xe2\x96\xb8 %d %s (%d) ", index + 1, name,
-             t->panes); /* ▸ */
+    snprintf(out, cap, " \xe2\x96\xb8 %s (%d) ", name, t->panes); /* ▸ */
   } else {
-    snprintf(out, cap, " \xe2\x96\xbe %d %s ", index + 1, name); /* ▾ */
+    snprintf(out, cap, " \xe2\x96\xbe %s ", name); /* ▾ */
   }
   return ctui_utf8_width(out);
+}
+
+/* pane j's number in its tab (from 1, as ctui_wm_mux_pane() counts) */
+static int pane_number(const CTUI_WM_MUX_TAB *t, int j) {
+  int n = 0;
+  for (int i = 0; i <= j && i < t->window_count; i++) {
+    n += !t->windows[i].is_strip;
+  }
+  return n;
 }
 
 static int item_label(const CTUI_WM_TABSTRIP *ts, const ITEM *it, char *out,
@@ -143,11 +157,12 @@ static int item_label(const CTUI_WM_TABSTRIP *ts, const ITEM *it, char *out,
   case ITEM_TAB:
     return label_for(&ts->mux.tabs[it->tab], it->tab, out, cap);
   case ITEM_PANES:
-    return panes_label(&ts->mux.tabs[it->tab], it->tab, out, cap);
+    return panes_label(&ts->mux.tabs[it->tab], out, cap);
   case ITEM_PANE:
     short_title(ts->mux.tabs[it->tab].windows[it->pane].title, title,
                 sizeof title);
-    snprintf(out, cap, " %s ", title);
+    snprintf(out, cap, " %d %s ", pane_number(&ts->mux.tabs[it->tab], it->pane),
+             title);
     return ctui_utf8_width(out);
   case ITEM_GROUP:
     return group_label(it, out, cap);
@@ -254,17 +269,22 @@ static ITEM *build_items(const CTUI_WM_TABSTRIP *ts, int *count, int *active) {
         continue;
       }
       PUSH_ITEM(.kind = ITEM_PANES, .tab = i);
-      for (int j = 0; !t->panes_folded && j < t->window_count; j++) {
-        if (t->windows[j].is_strip) {
+      /* folded: the pane you're in stays, as a folded group's tab does */
+      for (int j = 0; j < t->window_count; j++) {
+        if (t->windows[j].is_strip ||
+            (t->panes_folded &&
+             !(t->is_active && t->windows[j].id == t->last))) {
           continue;
         }
-        PUSH_SEP();
+        if (items[n - 1].kind != ITEM_PANES) { /* not the first */
+          PUSH_SEP();
+        }
         if (t->is_active && t->windows[j].id == t->last) {
           *active = n;
         }
         PUSH_ITEM(.kind = ITEM_PANE, .tab = i, .pane = j);
       }
-      if (!t->panes_folded) {
+      if (!t->panes_folded || t->is_active) {
         PUSH_ITEM(.kind = ITEM_END);
       }
     }
@@ -346,8 +366,7 @@ void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
      * header */
     int on = t && t->is_active &&
              (it->kind == ITEM_TAB ||
-              (it->kind == ITEM_PANE && t->windows[it->pane].id == t->last) ||
-              (it->kind == ITEM_PANES && t->panes_folded));
+              (it->kind == ITEM_PANE && t->windows[it->pane].id == t->last));
     if (on) {
       /* the keyboard elsewhere (a window, a bar): current, not focused */
       fg = ts->mux.focused ? ts->active_fg : ts->idle_fg;
@@ -374,6 +393,8 @@ void ctui_wm_tabstrip_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 /* --- keeping our tab in shape --- */
+
+static int handle_debounced(CTUI_WIDGET *self, CTUI_EVENT *ev);
 
 static int reload(CTUI_WM_TABSTRIP *ts) {
   ctui_wm_mux_free(&ts->mux);
@@ -545,6 +566,15 @@ int ctui_wm_tabstrip_refresh(CTUI_WIDGET *self) {
     return 0;
   }
 
+  if (!tab->last && !ts->had_windows && ts->adopt_until_ms &&
+      now_ms() < ts->adopt_until_ms) {
+    /* an Unsplit's tab: its pane is on the way, no shell of our own */
+    if (!ts->debounce) {
+      ts->debounce = ctui_timer_register(CTUI_WM_TABSTRIP_ADOPT_POLL_MS, self,
+                                         handle_debounced);
+    }
+    return 1;
+  }
   if (!tab->last) {
     if (ts->had_windows && ts->mux.tab_count > 1) {
       ctui_logf(E_INF, "[CTUI_WM:TABSTRIP] - tab %d emptied, closing it\n",
@@ -639,10 +669,11 @@ static int tab_index(const CTUI_WM_MUX *mux, int tab_id) {
   return -1;
 }
 
-/* a right click on tab_id (switched to first) or on group's header: ask
- * the supervisor for its menu (Arrange as, ...; Fold, ...) under our row */
+/* a right click on tab_id (switched to first), on group's header or a
+ * split tab's (panes): ask the supervisor for its menu (Arrange as, ...;
+ * Fold, ...) under our row */
 static void tab_menu(CTUI_WM_TABSTRIP *ts, CTUI_WIDGET *self, int tab_id,
-                     int group, int row, int col) {
+                     int group, int panes, int row, int col) {
   if (tab_id) {
     ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, tab_id);
   }
@@ -652,7 +683,9 @@ static void tab_menu(CTUI_WM_TABSTRIP *ts, CTUI_WIDGET *self, int tab_id,
   }
   CTUI_WM_BUF b = {0};
   ctui_wm_buf_printf(&b, "{\"cmd\":\"tab\",\"action\":\"%s\",\"zone\":",
-                     group ? "group-menu" : "menu");
+                     group   ? "group-menu"
+                     : panes ? "split-menu"
+                             : "menu");
   ctui_wm_json_quote(&b, ts->zone);
   ctui_wm_buf_printf(&b,
                      ",\"tab\":%d,\"group\":%d,\"col\":%d,\"row\":%d,"
@@ -694,8 +727,9 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     int id = ts->hits[i].tab_id, group = ts->hits[i].group;
     int window = ts->hits[i].window;
     int is_active = active && active->id == id;
+    /* headers, a group's and a split tab's alike: left = go there, and
+     * once there fold/unfold; middle = close all of it; right = its menu */
     if (ts->hits[i].panes && m->button == 0) {
-      /* a split tab's header: to the tab, and on it, fold/unfold */
       if (!is_active) {
         ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, id);
       } else if (ctui_wm_mux_set_panes(&ts->kitty, active, NULL, -1, NULL) ==
@@ -703,6 +737,8 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
         /* an older kitty watcher doesn't nudge us for the var */
         return ctui_wm_tabstrip_refresh(self);
       }
+    } else if (ts->hits[i].panes && m->button == 2) {
+      tab_menu(ts, self, id, 0, 1, m->row - self->y, ts->hits[i].col0);
     } else if (window && m->button == 0) {
       ctui_wm_kitty_match(&ts->kitty, "focus-window", "id", window, 0);
     } else if (window && m->button == 1) {
@@ -710,12 +746,29 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     } else if (window && m->button == 2) {
       /* the menu's Arrange as starts from the pane clicked */
       ctui_wm_kitty_match(&ts->kitty, "focus-window", "id", window, 0);
-      tab_menu(ts, self, id, 0, m->row - self->y, ts->hits[i].col0);
+      tab_menu(ts, self, id, 0, 0, m->row - self->y, ts->hits[i].col0);
     } else if (group) {
-      if (m->button == 0) {
+      int inside = 0;
+      for (int d = 0; active && d < active->depth; d++) {
+        inside |= active->groups[d].id == group;
+      }
+      const CTUI_WM_MUX_TAB *to = ctui_wm_mux_group_target(&ts->mux, group);
+      if (m->button == 0 && !inside && to) {
+        ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, to->id);
+      } else if (m->button == 0) {
         ctui_wm_mux_fold(&ts->kitty, &ts->mux, group, -1);
+      } else if (m->button == 1) {
+        for (int t = 0; t < ts->mux.tab_count; t++) {
+          const CTUI_WM_MUX_TAB *tt = &ts->mux.tabs[t];
+          for (int d = 0; d < tt->depth; d++) {
+            if (tt->groups[d].id == group) {
+              ctui_wm_kitty_match(&ts->kitty, "close-tab", "id", tt->id, 0);
+              break;
+            }
+          }
+        }
       } else if (m->button == 2) {
-        tab_menu(ts, self, 0, group, m->row - self->y, ts->hits[i].col0);
+        tab_menu(ts, self, 0, group, 0, m->row - self->y, ts->hits[i].col0);
       }
     } else if (id == 0) {
       if (m->button == 0) {
@@ -724,7 +777,7 @@ static int handle_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     } else if (m->button == 1) {
       ctui_wm_kitty_match(&ts->kitty, "close-tab", "id", id, 0);
     } else if (m->button == 2) {
-      tab_menu(ts, self, id, 0, m->row - self->y, ts->hits[i].col0);
+      tab_menu(ts, self, id, 0, 0, m->row - self->y, ts->hits[i].col0);
     } else if (m->button == 0) {
       ctui_wm_mux_focus_tab(&ts->kitty, &ts->mux, id);
     }
@@ -780,5 +833,10 @@ void ctui_wm_tabstrip_setup(CTUI_WIDGET *self) {
   /* once: an in-place upgrade (SIGUSR2 -> exec) keeps the environment,
    * and moving again then rebuilds the tab's splits around us */
   unsetenv("CTUI_WM_STRIP_REPAIR");
+  const char *adopt = getenv(CTUI_WM_STRIP_ADOPT);
+  if (adopt && *adopt) {
+    ts->adopt_until_ms = now_ms() + CTUI_WM_TABSTRIP_ADOPT_MS;
+  }
+  unsetenv(CTUI_WM_STRIP_ADOPT);
   ctui_wm_tabstrip_refresh(self);
 }

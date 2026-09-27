@@ -150,6 +150,38 @@ static CTUI_WM_MUX_GROUP *groups_dup(const CTUI_WM_MUX_GROUP *g, int depth) {
 
 static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs);
 
+/* window_id's place in the tab's "groups" (kitty's layout order, which a
+ * move_window swap changes; "windows" keeps the order they were made) */
+static int group_pos(const CTUI_WM_JSON *tab, int window_id) {
+  const CTUI_WM_JSON *groups = ctui_wm_json_get(tab, "groups");
+  int pos = 0;
+  for (int i = 0;
+       groups && groups->type == CTUI_WM_JSON_ARRAY && i < groups->count; i++) {
+    const CTUI_WM_JSON *wins = ctui_wm_json_get(&groups->items[i], "windows");
+    for (int j = 0; wins && wins->type == CTUI_WM_JSON_ARRAY && j < wins->count;
+         j++, pos++) {
+      if (ctui_wm_json_int(&wins->items[j], 0) == window_id) {
+        return pos;
+      }
+    }
+  }
+  return 1 << 20; /* not listed: after the rest, as they came */
+}
+
+/* t's windows in layout order, so panes count (super+N, the strip) the way
+ * they sit on screen */
+static void order_by_groups(CTUI_WM_MUX_TAB *t, const CTUI_WM_JSON *tab) {
+  for (int i = 1; i < t->window_count; i++) { /* insertion: stable, few */
+    CTUI_WM_MUX_WINDOW w = t->windows[i];
+    int p = group_pos(tab, w.id), j = i;
+    while (j > 0 && group_pos(tab, t->windows[j - 1].id) > p) {
+      t->windows[j] = t->windows[j - 1];
+      j--;
+    }
+    t->windows[j] = w;
+  }
+}
+
 int ctui_wm_mux_from_ls(CTUI_WM_MUX *mux, CTUI_WM_JSON *ls) {
   memset(mux, 0, sizeof(*mux));
   const CTUI_WM_JSON *tabs = ls && ls->type == CTUI_WM_JSON_ARRAY && ls->count
@@ -194,6 +226,10 @@ static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs) {
       w->lines = json_int(win, "lines");
       w->title = dup(ctui_wm_json_str(ctui_wm_json_get(win, "title"), ""));
       w->cwd = dup(ctui_wm_json_str(ctui_wm_json_get(win, "cwd"), NULL));
+      double at = ctui_wm_json_num(ctui_wm_json_get(win, "last_focused_at"), 0);
+      if (!w->is_strip && at > t->focused_at) {
+        t->focused_at = at;
+      }
       if (ctui_wm_json_bool(ctui_wm_json_get(win, "is_active"), 0)) {
         active = w->id;
       }
@@ -214,6 +250,7 @@ static void from_tabs(CTUI_WM_MUX *mux, const CTUI_WM_JSON *tabs) {
         }
       }
     }
+    order_by_groups(t, tab);
     if (strip_win) {
       const CTUI_WM_JSON *win = strip_win;
       const char *panes =
@@ -566,11 +603,12 @@ void ctui_wm_mux_summary(const CTUI_WM_MUX *mux, CTUI_WM_BUF *out) {
                        t->depth, t->panes,
                        t->panes >= 2 && t->panes_folded ? "true" : "false",
                        t->is_active ? "true" : "false");
-    /* a split tab: its panes below it, as a group's tabs */
-    for (int j = 0; t->panes >= 2 && !t->panes_folded && j < t->window_count;
-         j++) {
+    /* a split tab: its panes below it, as a group's tabs (folded: the one
+     * you're in) */
+    for (int j = 0; t->panes >= 2 && j < t->window_count; j++) {
       const CTUI_WM_MUX_WINDOW *w = &t->windows[j];
-      if (w->is_strip) {
+      if (w->is_strip ||
+          (t->panes_folded && !(t->is_active && w->id == t->last))) {
         continue;
       }
       ctui_wm_buf_printf(out, ",{\"tab\":%d,\"window\":%d,\"title\":", t->id,
@@ -998,6 +1036,22 @@ static int same_parent(const CTUI_WM_MUX *mux, int j, int g, int level) {
   return 1;
 }
 
+/* the item at [s, e] (a tab at level, or a group at level) moved past
+ * its neighbour in the same parent: the two runs */
+static int plan_move_run(const CTUI_WM_MUX *mux, int s, int e, int level,
+                         int dir, int *a0, int *a1, int *b1) {
+  int ns, ne;
+  int n = dir < 0 ? s - 1 : e + 1;
+  if (!dir || n < 0 || n >= mux->tab_count || !same_parent(mux, n, s, level)) {
+    return -1; /* first (last) in its parent: nowhere to go */
+  }
+  item_run(mux, n, level, &ns, &ne);
+  *a0 = dir < 0 ? ns : s;
+  *a1 = dir < 0 ? s : ns;
+  *b1 = (dir < 0 ? e : ne) + 1;
+  return 0;
+}
+
 int ctui_wm_mux_plan_move_group(const CTUI_WM_MUX *mux, int group_id, int dir,
                                 int *a0, int *a1, int *b1) {
   int g = -1, level = -1;
@@ -1013,17 +1067,9 @@ int ctui_wm_mux_plan_move_group(const CTUI_WM_MUX *mux, int group_id, int dir,
   if (g < 0 || !dir) {
     return -1;
   }
-  int gs, ge, ns, ne;
+  int gs, ge;
   item_run(mux, g, level, &gs, &ge);
-  int n = dir < 0 ? gs - 1 : ge + 1;
-  if (n < 0 || n >= mux->tab_count || !same_parent(mux, n, gs, level)) {
-    return -1; /* first (last) in its parent: nowhere to go */
-  }
-  item_run(mux, n, level, &ns, &ne);
-  *a0 = dir < 0 ? ns : gs;
-  *a1 = dir < 0 ? gs : ns;
-  *b1 = (dir < 0 ? ge : ne) + 1;
-  return 0;
+  return plan_move_run(mux, gs, ge, level, dir, a0, a1, b1);
 }
 
 int ctui_wm_mux_regroup_apply(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
@@ -1101,12 +1147,40 @@ static int move_tab_by(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
   return rc;
 }
 
+int ctui_wm_mux_plan_move_tab(const CTUI_WM_MUX *mux, int tab_id, int dir,
+                              int *a0, int *a1, int *b1) {
+  for (int i = 0; i < mux->tab_count; i++) {
+    if (mux->tabs[i].id == tab_id) {
+      return plan_move_run(mux, i, i, mux->tabs[i].depth, dir, a0, a1, b1);
+    }
+  }
+  return -1;
+}
+
+/* swaps the neighbouring runs [a0, a1) and [a1, b1) in kitty */
+static int move_runs(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux, int a0,
+                     int a1, int b1);
+
+int ctui_wm_mux_move_tab(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                         int tab_id, int dir) {
+  int a0, a1, b1;
+  if (ctui_wm_mux_plan_move_tab(mux, tab_id, dir, &a0, &a1, &b1) != 0) {
+    return -1;
+  }
+  return move_runs(k, mux, a0, a1, b1);
+}
+
 int ctui_wm_mux_move_group(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
                            int group_id, int dir) {
   int a0, a1, b1;
   if (ctui_wm_mux_plan_move_group(mux, group_id, dir, &a0, &a1, &b1) != 0) {
     return -1;
   }
+  return move_runs(k, mux, a0, a1, b1);
+}
+
+static int move_runs(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux, int a0,
+                     int a1, int b1) {
   /* the two neighbouring runs swap: the smaller one steps across the
    * other a tab at a time (as many moves either way, fewer switches) */
   int la = a1 - a0, lb = b1 - a1, rc = 0;
@@ -1123,6 +1197,80 @@ int ctui_wm_mux_move_group(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
   if (was) {
     rc |= ctui_wm_mux_focus_tab(k, mux, was->id);
   }
+  return rc ? -1 : 0;
+}
+
+/* --- groups and split tabs alike --- */
+
+const CTUI_WM_MUX_TAB *ctui_wm_mux_group_target(const CTUI_WM_MUX *mux,
+                                                int group_id) {
+  const CTUI_WM_MUX_TAB *best = NULL;
+  for (int i = 0; i < mux->tab_count; i++) {
+    const CTUI_WM_MUX_TAB *t = &mux->tabs[i];
+    int in = 0;
+    for (int d = 0; d < t->depth; d++) {
+      in |= t->groups[d].id == group_id;
+    }
+    if (in && (!best || t->focused_at > best->focused_at)) {
+      best = t;
+    }
+  }
+  return best;
+}
+
+int ctui_wm_mux_unsplit(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                        int tab_id) {
+  const CTUI_WM_MUX_TAB *t = NULL;
+  for (int i = 0; i < mux->tab_count; i++) {
+    t = mux->tabs[i].id == tab_id ? &mux->tabs[i] : t;
+  }
+  if (!t || t->panes < 2 || !mux->strip_argv || !mux->strip_argv[0]) {
+    return -1;
+  }
+  CTUI_WM_BUF group = {0};
+  if (t->depth) {
+    char *path = ctui_wm_mux_groups_format(t->groups, t->depth);
+    ctui_wm_buf_printf(&group, "%s=%s", CTUI_WM_GROUP_VAR, path);
+    free(path);
+  }
+  const char *env[] = {CTUI_WM_STRIP_ADOPT "=1", NULL};
+  int rc = 0, first = ctui_wm_mux_pane(t, 1);
+  /* the last pane first: each new tab lands right after ours, so they
+   * end up in the panes' order */
+  for (int j = t->window_count - 1; j >= 0; j--) {
+    const CTUI_WM_MUX_WINDOW *w = &t->windows[j];
+    if (w->is_strip || w->id == first) {
+      continue;
+    }
+    /* the new tab goes right after the active one: ours. It's switched
+     * to: a moved window lands beside the strip, and the layout action
+     * putting the strip back on top only works in the tab on screen */
+    if (ctui_wm_mux_focus_tab(k, mux, tab_id) != 0) {
+      rc = -1;
+      break;
+    }
+    CTUI_WM_LAUNCH spec = {.type = "tab",
+                           .location = "after",
+                           .var = group.s,
+                           .env = env,
+                           .args = (const char *const *)mux->strip_argv};
+    int strip = ctui_wm_kitty_launch(k, &spec);
+    CTUI_WM_MUX now;
+    if (strip <= 0 || ctui_wm_mux_load(&now, k) != 0) {
+      rc = -1;
+      continue;
+    }
+    const CTUI_WM_MUX_TAB *into = ctui_wm_mux_tab_of(&now, strip);
+    char target[32];
+    snprintf(target, sizeof target, "id:%d", into ? into->id : 0);
+    if (!into || move_window(k, w->id, target) != 0 ||
+        layout_do(k, strip, "layout_action move_to_screen_edge top") != 0) {
+      rc = -1;
+    }
+    ctui_wm_mux_free(&now);
+  }
+  free(group.s);
+  rc |= ctui_wm_mux_focus_tab(k, mux, tab_id);
   return rc ? -1 : 0;
 }
 

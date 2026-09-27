@@ -97,9 +97,10 @@ static void test_panes(CTUI_WM_MUX *mux) {
   CTUI_TEST_ASSERT(
       ctui_test_row_contains(
           screen, 0,
-          " \xe2\x96\xbe 1 Split  vim notes \xe2\x94\x8a htop "
+          " \xe2\x96\xbe Split  1 vim notes \xe2\x94\x8a 2 htop "
           "\xe2\x94\x8a 2 ~/Projects  + "),
-      "a split tab: header, its panes with a mark between, a mark");
+      "a split tab: a header like a group's, its panes numbered as super+N "
+      "counts them, a mark between, a mark");
   int pane = -1, header = -1;
   for (int i = 0; i < ts.hit_count; i++) {
     pane = ts.hits[i].window == 5 ? i : pane;
@@ -145,11 +146,21 @@ static void test_panes(CTUI_WM_MUX *mux) {
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(
       ctui_test_row_contains(screen, 0,
-                             " \xe2\x96\xb8 1 Halves (2)  2 ~/Projects  + ") &&
-          screen->cells[1].bg == CTUI_COLOR_CYAN,
-      "folded: the header alone, highlighted while on screen");
-  t1->panes_folded = 0;
+                             " \xe2\x96\xb8 Halves (2)  2 htop \xe2\x94\x8a 2 "
+                             "~/Projects  + ") &&
+          screen->cells[15].bg == CTUI_COLOR_CYAN &&
+          screen->cells[1].bg != CTUI_COLOR_CYAN,
+      "folded while on screen: the header and the pane you're in, lit, as "
+      "a folded group");
   t1->is_active = 0;
+  ts.mux.tabs[0].is_active = 0;
+  ts.mux.tabs[1].is_active = 1;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0,
+                                          " \xe2\x96\xb8 Halves (2)  2 "
+                                          "~/Projects  + "),
+                   "folded elsewhere: the header alone");
+  t1->panes_folded = 0;
   mux->tabs[1].is_active = 1;
   ctui_app_free(&app);
   ctui_screen_free(screen);
@@ -509,11 +520,52 @@ static void test_groups(void) {
   ctui_app_free(&app);
   ctui_screen_free(screen);
   ctui_wm_mux_free(&ts.mux);
+
+  /* moving a tab: past its neighbour at its own level, a tab or a group */
+  groups_model(&mux, shown, 6, 5);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_tab(&mux, 11, 1, &a0, &a1, &b1) == 0 &&
+                       a0 == 1 && a1 == 2 && b1 == 4,
+                   "t2 right: past the whole group test, inside build");
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_tab(&mux, 10, 1, &a0, &a1, &b1) == 0 &&
+                       a0 == 0 && a1 == 1 && b1 == 5,
+                   "t1 right: past the whole group build");
+  CTUI_TEST_ASSERT(
+      ctui_wm_mux_plan_move_tab(&mux, 14, 1, &a0, &a1, &b1) == -1 &&
+          ctui_wm_mux_plan_move_tab(&mux, 12, -1, &a0, &a1, &b1) == -1,
+      "last (first) in its group: nowhere to go");
+
+  /* going to a group: its tab used last, else its first */
+  CTUI_TEST_ASSERT(ctui_wm_mux_group_target(&mux, 7) == &mux.tabs[2] &&
+                       ctui_wm_mux_group_target(&mux, 99) == NULL,
+                   "never used: the group's first tab");
+  mux.tabs[2].focused_at = 5;
+  mux.tabs[3].focused_at = 9;
+  CTUI_TEST_ASSERT(ctui_wm_mux_group_target(&mux, 7) == &mux.tabs[3] &&
+                       ctui_wm_mux_group_target(&mux, 3) == &mux.tabs[3],
+                   "the one used last, nested groups too");
+  mux.tabs[1].focused_at = 20;
+  CTUI_TEST_ASSERT(ctui_wm_mux_group_target(&mux, 3) == &mux.tabs[1],
+                   "build's own tab used later");
+  ctui_wm_mux_free(&mux);
 }
 
 /* the strip (1) over panes 2 | (3 over 4) */
 static void test_at_top(void) {
   char err[128];
+  /* panes in layout order: a swap (move_window) reorders "groups" only */
+  CTUI_WM_MUX m;
+  ctui_wm_mux_from_ls(
+      &m, ctui_wm_json_parse(
+              "[{\"tabs\": [{\"id\": 1, \"is_active\": true, \"windows\": "
+              "[{\"id\": 1, \"user_vars\": {\"ctui_wm\": \"strip\"}}, "
+              "{\"id\": 2}, {\"id\": 3}], \"groups\": [{\"id\": 1, "
+              "\"windows\": [1]}, {\"id\": 3, \"windows\": [3]}, {\"id\": 2, "
+              "\"windows\": [2]}]}]}]",
+              err, sizeof err));
+  CTUI_TEST_ASSERT(m.tab_count == 1 && ctui_wm_mux_pane(&m.tabs[0], 1) == 3 &&
+                       ctui_wm_mux_pane(&m.tabs[0], 2) == 2,
+                   "panes count in layout order, not creation order");
+  ctui_wm_mux_free(&m);
   CTUI_WM_JSON *tab = ctui_wm_json_parse(
       "{\"groups\": [{\"id\": 1, \"windows\": [1]}, {\"id\": 2, "
       "\"windows\": [2]}, {\"id\": 3, \"windows\": [3]}, {\"id\": 4, "

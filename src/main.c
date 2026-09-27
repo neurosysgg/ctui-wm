@@ -102,7 +102,8 @@ static void usage(FILE *f) {
       "it under river)\n"
       "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME |\n"
       "                                       arrange NAME | group | ungroup |\n"
-      "                                       fold | move-group left|right |\n"
+      "                                       fold | unsplit |\n"
+      "                                       move-group left|right |\n"
       "                                       rename-group [NAME] |\n"
       "                                       rename [NAME] | tab N |\n"
       "                                       pane N | arrange-menu\n"
@@ -236,6 +237,9 @@ static int run_ctl(int argc, char **argv) {
                                 param[0] == 'l' ? -1 : 1) == 0
              ? 0
              : 1;
+  } else if (strcmp(action, "unsplit") == 0 && !param) {
+    const CTUI_WM_MUX_TAB *t = ctui_wm_mux_active_tab(&mux);
+    rc = t && ctui_wm_mux_unsplit(&k, &mux, t->id) == 0 ? 0 : 1;
   } else if (strcmp(action, "rename-group") == 0 && param) {
     rc = ctui_wm_mux_rename(&k, &mux, ctui_wm_mux_innermost_group(&mux),
                             param) == 0

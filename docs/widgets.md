@@ -131,7 +131,7 @@ Under the windows comes the terminal zone's part (on its screen, with
 `screen` set): a `kitties  N` title row, then its tabs as the strip has
 them: a group's header (`▾ name`, folded `▸ name (n)`) above its tabs,
 and a split tab's (its name or layout, the same way) above its panes,
-indented. The keyboard
+indented; folded, either keeps the tab or pane you're in. The keyboard
 is in one place: while it's in the terminal, no window is highlighted
 and the terminal's tab is (`active_fg`/`active_bg`); once a window has
 it, that window is, and the tab shows in `idle_fg`/`idle_bg`. A bar or
@@ -142,7 +142,7 @@ Mouse: left click activates a window, or minimizes it if it's the active
 one. Middle click closes it. Right click opens its app menu (New window,
 the app's actions, Minimize, Close: see [tasks](#tasks)). A left click
 on the terminal's part goes to the terminal, on a tab to that tab, on a
-pane to that pane. The
+pane to that pane, on a group's header to its tab used last. The
 wheel scrolls the list.
 
 ```jsonc

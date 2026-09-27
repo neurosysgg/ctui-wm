@@ -16,7 +16,8 @@
  * visible strip also tells the supervisor the tabs and the zone's focus
  * ({"cmd":"tab","action":"state"}: the window list, Alt+Tab). Clicks:
  * left = switch tab, middle = close tab, "+" = new tab, wheel = previous/next
- * tab. */
+ * tab; on a header (a group's, a split tab's): left = go there, there
+ * already fold/unfold, middle = close all of it, right = its menu. */
 
 typedef struct {
   /* settings */
@@ -55,7 +56,8 @@ typedef struct {
     int panes;      /* a split tab's header */
   } hits[64];
   int hit_count;
-  char *reported; /* the last state sent to the supervisor */
+  char *reported;      /* the last state sent to the supervisor */
+  long adopt_until_ms; /* an Unsplit's strip: waits for its pane till then */
 } CTUI_WM_TABSTRIP;
 
 /* defaults for every setting above */

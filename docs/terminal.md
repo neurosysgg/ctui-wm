@@ -80,19 +80,22 @@ the `+` stay visible. With `rows` above 1 the tabs wrap onto the next
 line instead, and if they need more lines than there are, the strip
 shows the lines up to the active tab's.
 
-A tab split into panes shows like a group of its own: a header with the
-tab's number and its layout's name (**Arrange as** sets it: `Halves`,
-`Stack`, `Two thirds`, `Quarters`; a tab split by hand is `Split`), one
-entry per pane (its title) with a `┊` between them, then a `┊`. The pane
-with the focus is the
-highlighted one. **Rename...** in the tab menu (a right click on the
-header or a pane) gives the header a name of your own instead of the
-layout's; it lasts until the tab is back to one pane. The header folds
-the tab down to itself, like a group:
+A tab split into panes shows the same way as a [group](#tab-groups):
+the only difference is that a group holds tabs, a split tab holds panes.
+Its header shows its layout's name (**Arrange as** sets it: `Halves`,
+`Stack`, `Two thirds`, `Quarters`; a tab split by hand is `Split`), then
+one entry per pane, numbered as super+N counts them, a `┊` between them
+and after the last. The tab's own number isn't shown (super+ctrl+N still
+counts it). The pane with the focus is the highlighted one.
+**Rename...** in its header's menu gives the header a name of your own
+instead of the layout's; it lasts until the tab is back to one pane.
+Folded, the header shows how many panes it holds, and the pane you're in
+stays visible, as the tab you're in does in a folded group:
 
 ```
- ▾ 1 Halves  zsh ┊ btop ┊ 2 nvim  +
- ▸ 1 Halves (2)  2 nvim  +               folded
+ ▾ Halves  1 zsh ┊ 2 btop ┊ 2 nvim  +
+ ▸ Halves (2)  1 zsh ┊ 2 nvim  +          folded, while you're in it
+ ▸ Halves (2)  2 nvim  +                  folded, elsewhere
 ```
 
 Mouse on the strip:
@@ -105,9 +108,10 @@ Mouse on the strip:
 | left click on a pane | switch to its tab and put the focus on the pane |
 | middle click on a pane | close the pane (the tab stays while it has others) |
 | right click on a pane | focus it and open the [tab menu](#the-tab-menu) (**Arrange as** starts from that pane) |
-| left click on a split tab's header | switch to the tab; on the tab already, fold / unfold its panes |
-| left click on a group's `▾`/`▸` header | fold / unfold the [group](#tab-groups) |
+| left click on a header (a group's or a split tab's `▾`/`▸`) | go there (a group: its tab you used last); once there, fold / unfold it |
+| middle click on a header | close all of it: a group's tabs, a split tab |
 | right click on a group's header | its menu: Fold/Unfold, Rename..., Move left / right, Ungroup (keep the tabs), Close its tabs |
+| right click on a split tab's header | its menu: Fold/Unfold, Rename..., Move left / right, Arrange as, Unsplit (panes to tabs), Close its panes |
 | left click on ` + ` | new tab |
 | wheel down / up | next / previous tab (wrapping) |
 | click on empty strip | nothing, focus goes back to the tab's window |
@@ -156,6 +160,14 @@ strip:
 - **New tab**, **Close tab**: as the `+` and a middle click.
 - **Group with the tab on the left**, **Leave GROUP**: see
   [tab groups](#tab-groups).
+
+A right click on a split tab's header opens the menu a group's header
+has, for its panes: **Fold**/**Unfold**, **Rename...**, **Move left** /
+**right** (the tab, past its neighbour: a tab, or a whole group, staying
+in its own groups), **Arrange as**, **Unsplit (panes to tabs)** (each
+pane after the first goes into a tab of its own right after it, in its
+groups; the strip flicks through them while it does) and **Close its N
+panes**.
 
 The menu needs the supervisor (it draws the popup); the strip does
 nothing on a right click without one.
@@ -227,13 +239,12 @@ command against the zone:
 | super+ctrl+r | `rename` | rename the tab: a split tab's header, else its title (empty: the shell's title again) |
 | super+a | `arrange-menu` | the tab menu's **Arrange as** on its own, centered on the screen: arranges the tab you're in, from the focused pane |
 | super+1 ... super+9 | `pane N` | focus the tab's Nth pane, counted as the strip shows them (nothing past the last) |
-| super+ctrl+1 ... super+ctrl+9 | `tab N` | switch to tab N, the number the strip shows |
+| super+ctrl+1 ... super+ctrl+9 | `tab N` | switch to tab N, the number the strip shows (a split tab counts too, though its header shows none) |
 
 Under river, **super+shift+arrow** (the WM's `move` action, see
 [config](config.md#wm)) swaps the pane you're in with the one next to it
 that way, while the zone has the keyboard (never with the strip);
 anywhere else it moves the focused window to the monitor that way.
-
 
 The layouts are the KZones "Docked to Widgets" sub-layouts. They split
 the focused window (not the strip); the new windows start in its working
@@ -290,6 +301,7 @@ bindings above use it, and you can script it.
 | `arrange NAME` | re-arrange the tab's windows as one of those layouts (see [the tab menu](#the-tab-menu)) |
 | `group` | group the active tab with the one on its left |
 | `ungroup` | the active tab leaves its innermost group |
+| `unsplit` | the active tab's panes after the first each into a tab of their own (its header menu's **Unsplit**) |
 | `fold` | fold / unfold the active tab's innermost group |
 | `move-group left\|right` | move the active tab's innermost group past its neighbour |
 | `rename-group [NAME]` | rename the active tab's innermost group; without NAME, the supervisor asks (the tab's if it's in no group) |

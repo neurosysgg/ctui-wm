@@ -95,7 +95,8 @@ void ctui_wm_super_terminal_focused(SUPER *sv) {
   }
 }
 
-void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id, int window_id) {
+void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id, int window_id,
+                                  int group_id) {
   const CHILD *c = ctui_wm_super_terminal_zone(sv);
   if (!c || c->pid <= 0) {
     ctui_log(E_WRN, "[CTUI_WM:SUPER] - no running terminal zone to focus\n");
@@ -107,10 +108,13 @@ void ctui_wm_super_terminal_focus(SUPER *sv, int tab_id, int window_id) {
   if (window_id > 0) {
     /* a pane: kitty switches to its tab too */
     ctui_wm_kitty_match(&k, "focus-window", "id", window_id, 0);
-  } else if (tab_id > 0) {
+  } else if (tab_id > 0 || group_id > 0) {
     CTUI_WM_MUX mux;
     if (ctui_wm_mux_load(&mux, &k) == 0) {
-      ctui_wm_mux_focus_tab(&k, &mux, tab_id);
+      /* a group: its tab used last, as a click on its header does */
+      const CTUI_WM_MUX_TAB *to =
+          group_id > 0 ? ctui_wm_mux_group_target(&mux, group_id) : NULL;
+      ctui_wm_mux_focus_tab(&k, &mux, to ? to->id : tab_id);
       ctui_wm_mux_free(&mux);
     }
   }
@@ -212,7 +216,8 @@ void ctui_wm_super_window_command(SUPER *sv, int client,
     if (strcmp(action, "close") != 0) {
       ctui_wm_super_terminal_focus(
           sv, ctui_wm_json_int(ctui_wm_json_get(msg, "tab"), 0),
-          ctui_wm_json_int(ctui_wm_json_get(msg, "window"), 0));
+          ctui_wm_json_int(ctui_wm_json_get(msg, "window"), 0),
+          ctui_wm_json_int(ctui_wm_json_get(msg, "group"), 0));
     }
   } else if (sv->windows_on) {
     ctui_wm_windows_command(

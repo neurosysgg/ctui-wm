@@ -392,14 +392,20 @@ int main(void) {
   ctui_wm_windows_set_terminal(
       &k, "DP-1/main", "main",
       "[{\"tab\":6,\"title\":\"main\",\"depth\":0,\"panes\":2,"
-      "\"folded\":true,\"active\":true}]",
+      "\"folded\":true,\"active\":true},{\"tab\":6,\"window\":8,\"title\":"
+      "\"logs\",\"depth\":1,\"active\":true}]",
       0);
   load(&k, &kl);
   ctui_app_render(&kapp, kscreen);
   CTUI_TEST_ASSERT(
       ctui_test_row_contains(kscreen, 5, " \xe2\x96\xb8 main (2)") &&
-          kscreen->cells[5 * kcols + kcols - 1].bg == CTUI_COLOR_WHITE,
-      "a folded split tab: the header alone, in the tab's colours");
+          kscreen->cells[5 * kcols + kcols - 1].bg != CTUI_COLOR_WHITE &&
+          ctui_test_row_contains(kscreen, 6, "   logs") &&
+          kscreen->cells[6 * kcols + kcols - 1].bg == CTUI_COLOR_WHITE,
+      "a folded split tab: the header, the pane you're in below it");
+  CTUI_TEST_ASSERT(ctui_wm_winlist_click(&kl, 5, 3, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"tab\":6,\"window\":0,\"group\":0"),
+                   "a split header: to its tab");
   kl.screen = "HDMI-A-1";
   load(&k, &kl);
   CTUI_TEST_ASSERT(kl.kitty_count == 0, "another screen's terminal: not shown");
