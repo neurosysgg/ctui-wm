@@ -1,0 +1,3 @@
+# formatting-only commits: `git config blame.ignoreRevsFile .git-blame-ignore-revs`
+# style: clang-format over our sources
+481e7f906e311de4045b21d9c2f3f5e6a0ae4958
