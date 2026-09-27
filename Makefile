@@ -9,8 +9,12 @@ endif
 # -Wno-format-truncation: snprintf's cut is the intended bound here (labels,
 # status lines, path joins), and -O2's value ranges flag every one of them
 OPT ?= -O2
+# `make ARCH=native` (or x86-64-v3, ...): code for this CPU family only
+# (AVX2 on the user's Ryzen), in objects of its own; the default runs on
+# any x86-64. What it buys: c-udsp/bench/README.md, HISTORY.md session 79
+ARCH ?=
 CFLAGS = -Wall -Wextra -Wno-format-truncation -std=c11 -I$(CTUI_DIR)/src -Isrc \
-	-Igen -g $(OPT)
+	-Igen -g $(OPT) $(if $(ARCH),-march=$(ARCH))
 # -rdynamic: plugins (src/base/plugin.h) use ctui and ctui-wm from the binary
 LDLIBS = -lm -lwayland-client -rdynamic
 
@@ -172,7 +176,7 @@ APP_LIBS_vms = $(VMS_LIBS)
 # link. -fPIC: the plugins' objects are linked into the tests too (and
 # the binaries are PIE anyway). Each directory compiles with its target's
 # flags (OBJ_CFLAGS below).
-B = build/$(BUS)$(OPT)$(if $(SAN),-san)$(if $(FUZZ),-fuzz)
+B = build/$(BUS)$(OPT)$(if $(ARCH),-$(ARCH))$(if $(SAN),-san)$(if $(FUZZ),-fuzz)
 obj = $(patsubst %.c,$(B)/%.o,$(1))
 ctui_obj = $(patsubst $(CTUI_DIR)/%.c,$(B)/ctui/%.o,$(1))
 udsp_obj = $(patsubst $(UDSP_DIR)/src/%.c,$(B)/udsp/%.o,$(1))
@@ -363,7 +367,7 @@ clean:
 # time removes them, or older objects of the new flavour wouldn't relink.
 # The fuzzers keep a flavour of their own: a fuzz build and a plain one
 # leave each other's binaries alone (fuzz.py's workers rerun theirs)
-LINKED = ctui-wm plugins/*.so $(TEST_BIN) $(APP_BINS) tools/wavebench
+LINKED = ctui-wm plugins/*.so $(TEST_BIN) $(APP_BINS) tools/wavebench tools/vizbench
 ifeq ($(filter clean,$(MAKECMDGOALS)),)
 ifeq ($(FUZZ),)
 $(shell mkdir -p build; [ "$$(cat build/flavour 2>/dev/null)" = "$(B)" ] || \
@@ -379,7 +383,7 @@ endif
 # clangd's (and clang-tidy's) compile database: every source with its
 # target's flags, from a dry run of the whole build (tools/lint.py); the
 # directories as prerequisites: a source added or removed changes theirs
-TOOLS = tools/wlclip_tool tools/vptr tools/wavebench tools/wlshot
+TOOLS = tools/wlclip_tool tools/vptr tools/wavebench tools/vizbench tools/wlshot
 compile_commands.json: Makefile $(wildcard src src/*/ apps/*/ apps/*/ui/ plugins/*/) tests tools
 	$(MAKE) --no-print-directory -nB all test $(TOOLS) | \
 		tools/lint.py compdb --cc '$(CC)' > $@.tmp && mv $@.tmp $@
@@ -469,6 +473,11 @@ tools/vptr: tools/vptr.c gen/wlr-virtual-pointer-unstable-v1-client-protocol.h \
 # (tools/wavebench.c)
 tools/wavebench: tools/wavebench.c $(CTUI_SRC) $(UDSP_SRC)
 	$(CC) $(CFLAGS) -I$(UDSP_DIR)/src -o $@ $^ -lm
+
+# the visualizer's frames: CPU per second at its frame rate (tools/vizbench.c)
+tools/vizbench: tools/vizbench.c plugins/viz/vizview.c plugins/viz/pwcap.c \
+		$(CTUI_SRC) $(UDSP_SRC)
+	$(CC) $(CFLAGS) $(VIZ_CFLAGS) -o $@ $^ $(VIZ_LIBS) -lm
 
 # a screenshot of a headless/nested compositor (tools/wlshot.c;
 # ext-foreign-toplevel-list only for the capture source's types)

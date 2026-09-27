@@ -17,6 +17,7 @@ a time:
   scrollback  10 tabs, each shell printing lines  0 1000 2000 (x230 cols)
   widgets     widgets in one zone (half clocks)   1 64 400
   viz         the visualizer in a top-bar slot    idle, playing, stopped
+              (--signal music: a song-like signal, --secs S per step)
               (a tone into a null sink it adds to PipeWire, never heard)
 
 Numbers are PSS (smaps_rollup: shared pages split between their users),
@@ -92,7 +93,14 @@ def procs():
             rp = stat.rindex(')')
             f = stat[rp + 2:].split()
             cmd = open(f'/proc/{d}/cmdline', 'rb').read().split(b'\0')
-            out[int(d)] = dict(ppid=int(f[1]), cpu=(int(f[11]) + int(f[12])) / HZ,
+            cpu = (int(f[11]) + int(f[12])) / HZ
+            try:  # the scheduler's own count, in ns (ticks can't see 0.1%),
+                # over every thread (the pid's own schedstat is its main one)
+                cpu = sum(int(open(f'/proc/{d}/task/{t}/schedstat').read().split()[0])
+                          for t in os.listdir(f'/proc/{d}/task')) / 1e9
+            except (OSError, ValueError, IndexError):
+                pass
+            out[int(d)] = dict(ppid=int(f[1]), cpu=cpu,
                                comm=stat[stat.index('(') + 1:rp],
                                cmd=[c.decode(errors='replace') for c in cmd if c])
         except (OSError, ValueError):
@@ -378,6 +386,35 @@ def tone(path, secs):
         w.writeframes(second * secs)
 
 
+def music(path, secs):
+    """secs of something song-like (8 s of it, repeated), 48 kHz stereo WAV:
+    a bass line, a wobbling melody, hi-hat bursts, a swell -- the bars move
+    every frame, as with music; a steady tone lets viz skip unchanged
+    frames and understates what a song costs"""
+    import math, random, struct, wave
+    rnd = random.Random(12345)
+    bass = (55.0, 65.4, 49.0, 73.4)
+    ph1 = ph2 = ph3 = 0.0
+    out = bytearray()
+    for i in range(8 * 48000):
+        t = i / 48000
+        beat = int(t * 2)
+        env = math.exp(-4.0 * math.fmod(t * 2, 1.0))
+        ph1 += 2 * math.pi * bass[(beat // 4) % 4] / 48000
+        ph2 += 2 * math.pi * (440 + 110 * math.sin(t * 1.7) + 55 * (beat % 3)) / 48000
+        ph3 += 2 * math.pi * 1318.5 / 48000
+        hat = 0.25 * rnd.uniform(-1, 1) if math.fmod(t * 4, 1.0) < 0.08 else 0.0
+        swell = 0.15 * (0.5 + 0.5 * math.sin(t * 0.4)) * math.sin(ph3)
+        v = 0.45 * env * math.sin(ph1) + 0.25 * math.sin(ph2) + hat + swell
+        v = int(max(-1.0, min(1.0, v)) * 32000)
+        out += struct.pack('<hh', v, v)
+    with wave.open(path, 'wb') as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(48000)
+        w.writeframes(bytes(out) * ((secs + 7) // 8))
+
+
 def sc_viz(a, emit):
     sink = 'memprobe_viz'
     mod = subprocess.run(['pactl', 'load-module', 'module-null-sink', f'sink_name={sink}'],
@@ -385,18 +422,19 @@ def sc_viz(a, emit):
     if not mod:
         sys.exit('memprobe: viz needs pactl (pipewire-pulse) to add a null sink')
     atexit.register(lambda: subprocess.run(['pactl', 'unload-module', mod]))
+    secs = a.secs or (5 if a.quick else 10)
     wav = os.path.join(a.state, 'memprobe-tone.wav')
-    tone(wav, 30)
+    (music if a.signal == 'music' else tone)(wav, secs + 20)
     zones = {'viz': {'rect': {'x': '20%', 'y': '10%', 'w': '240px', 'h': '28px'},
                      'layer': 'bottom',
                      'content': {'widget': 'viz', 'source': sink}}}
-    secs = 5 if a.quick else 10
 
     def cpu_over(sv):
         before = sv.measure()
         time.sleep(secs)
         after = sv.measure()
-        return after, sum(after[r]['cpu'] - before.get(r, {'cpu': 0})['cpu'] for r in after)
+        per = {r: after[r]['cpu'] - before.get(r, {'cpu': 0})['cpu'] for r in after}
+        return after, sum(per.values()), per
 
     with Supervisor(a.screen, zones, a.state) as sv:
         for step in ('idle', 'playing', 'stopped'):
@@ -408,12 +446,15 @@ def sc_viz(a, emit):
                 time.sleep(1)
             if step == 'stopped':
                 time.sleep(6)  # the sink goes idle, the view falls flat
-            after, cpu = cpu_over(sv)
+            after, cpu, per = cpu_over(sv)
             if player:
                 player.terminate()
                 player.wait()
-            emit(step, after, f'{cpu * 100 / secs:.1f}% CPU over {secs}s',
-                 dict(cpu_pct=cpu * 100 / secs))
+            split = ', '.join(f'{r} {c * 100 / secs:.2f}%' for r, c in sorted(per.items()) if c)
+            emit(step, after, f'{cpu * 100 / secs:.1f}% CPU over {secs}s'
+                 + (f' ({split})' if split else ''),
+                 dict(cpu_pct=cpu * 100 / secs,
+                      cpu_by_role={r: c * 100 / secs for r, c in per.items()}))
     os.unlink(wav)
 
 
@@ -1011,6 +1052,11 @@ def main():
                    help=' | '.join(SCENARIOS) + ' (default: all)')
     b.add_argument('--quick', action='store_true', help='fewer, smaller steps')
     b.add_argument('--screen', default='DP-1')
+    b.add_argument('--signal', choices=('tone', 'music'), default='tone',
+                   help="viz: what plays (default a 440 Hz tone; music: a song-like "
+                   "signal that changes every frame)")
+    b.add_argument('--secs', type=int, metavar='S',
+                   help='viz: seconds each step is measured (default 10, 5 with --quick)')
     b.add_argument('--log', help='append JSON lines here')
     b.add_argument('--own-kitty', action='store_true',
                    help='widget zones get a kitty each ("shared": false), as before')

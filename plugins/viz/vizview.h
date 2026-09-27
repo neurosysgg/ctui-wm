@@ -23,6 +23,11 @@ typedef enum {
 
 #define CTUI_WM_VIZ_MAX_BARS 512
 
+/* the samples one frame looks at: the spectrum's FFT size and the ring's
+ * length. 2048 is ~43 ms at 48 kHz: bars that follow the music (c-µdsp's
+ * UDSP_FFT_N is 8192, ctui-mus's fine bins, 170 ms here) */
+#define CTUI_WM_VIZ_N 2048
+
 typedef struct {
   /* settings */
   CTUI_WM_VIZ_MODE mode;
@@ -34,8 +39,13 @@ typedef struct {
   unsigned char bg;              /* text tiers */
   char source[128];              /* "": the default sink */
 
-  /* audio: the latest UDSP_FFT_N mono samples, oldest first from pos */
-  float ring[UDSP_FFT_N];
+  /* audio: the latest CTUI_WM_VIZ_N mono samples, oldest first from pos,
+   * in a mirrored ring: 2 x CTUI_WM_VIZ_N floats whose halves are the same
+   * memory (one memfd mapped twice; where the page size doesn't allow it,
+   * a plain buffer written twice), so ring + pos is always the last
+   * CTUI_WM_VIZ_N samples in order, never copied out. NULL until audio comes */
+  float *ring;
+  int ring_mapped;
   int pos;
   int rate;
   int capturing;
@@ -52,12 +62,31 @@ typedef struct {
   CTUI_TIMER *timer;
   long long last_ns;
   unsigned int image_id;
-  unsigned char *rgba, *sent; /* this frame's image, the last one sent */
+  unsigned char *rgba, *spare; /* the current frame's image; a second one
+                                  for the modes that compare pixels */
   size_t rgba_cap;
+  /* the bar painter's per-size tables (paint_bars()): each row's colour,
+   * each pixel column's bar, and per frame each column's top and peak
+   * mark; made again when the size, bars or colours change */
+  int *geo;
+  int geo_w, geo_h, geo_n, geo_bar, geo_gap;
+  unsigned char geo_low[3], geo_high[3];
+  /* the bars' tops and peak marks in rgba now (painted: the image holds
+   * them), so a frame whose bars land on the same pixels isn't painted */
+  int btop[CTUI_WM_VIZ_MAX_BARS], bmark[CTUI_WM_VIZ_MAX_BARS];
+  int painted, painted_w, painted_h;
   int sent_x, sent_y, sent_w, sent_h, sent_pw, sent_ph;
 
-  float scratch_re[UDSP_FFT_N], scratch_im[UDSP_FFT_N], tail[UDSP_FFT_N];
+  /* the spectrum's tables for rate x n_bars (made again when either
+   * changes) and its scratch, on cache-line boundaries (so is the view:
+   * ctui_wm_viz_new()) */
+  _Alignas(64) UDSP_SPECTRUM_PLAN plan;
+  _Alignas(64) float scratch[UDSP_SPECTRUM_SCRATCH];
 } CTUI_WM_VIZ;
+
+/* a view with ctui_wm_viz_init()'s defaults, allocated on a cache line
+ * (its tables are aligned to one): free() it. NULL without memory */
+CTUI_WM_VIZ *ctui_wm_viz_new(void);
 
 /* the defaults (bars, 30 fps, the full dBFS range, a blue-to-magenta
  * gradient) */
@@ -80,9 +109,18 @@ int ctui_wm_viz_step(CTUI_WM_VIZ *v, float dt, int n_bars);
 int ctui_wm_viz_bars_px(const CTUI_WM_VIZ *v, int px_w);
 
 /* paints the current frame into rgba (px_w x px_h, transparent where
- * nothing is) */
-void ctui_wm_viz_paint(const CTUI_WM_VIZ *v, unsigned char *rgba, int px_w,
-                       int px_h);
+ * nothing is); keeps the bar painter's tables in v */
+void ctui_wm_viz_paint(CTUI_WM_VIZ *v, unsigned char *rgba, int px_w, int px_h);
+
+/* the kitty tier's frame: v->rgba (reallocated to px_w x px_h) holds this
+ * frame's image afterwards. 1 if it differs from the one it held before
+ * (send it), 0 if not: bars tell from their tops and marks without
+ * painting, the other modes paint and compare the pixels */
+int ctui_wm_viz_frame_image(CTUI_WM_VIZ *v, int px_w, int px_h);
+
+/* frees what painting and rendering allocated (the process's end frees it
+ * otherwise; for the tests, which make and remake views) */
+void ctui_wm_viz_release(CTUI_WM_VIZ *v);
 
 /* the text tiers, and the kitty one (ctui_widget_set_gfx_renderer()) */
 void ctui_wm_viz_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);

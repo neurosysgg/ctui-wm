@@ -81,8 +81,11 @@ int ctui_wm_viz_parse(CTUI_WM_VIZ *v, const CTUI_WM_JSON *s, char *err,
 }
 
 CTUI_WIDGET *ctui_wm_viz_build(const CTUI_WM_JSON *s, char *err, size_t cap) {
-  CTUI_WM_VIZ *v = malloc(sizeof *v);
-  ctui_wm_viz_init(v);
+  CTUI_WM_VIZ *v = ctui_wm_viz_new();
+  if (!v) {
+    snprintf(err, cap, "viz: out of memory");
+    return NULL;
+  }
   if (ctui_wm_viz_parse(v, s, err, cap) != 0) {
     free(v);
     return NULL;

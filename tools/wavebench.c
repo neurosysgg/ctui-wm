@@ -14,8 +14,14 @@
  * Numbers go to stderr (stdout carries the image). Without a kitty on
  * stdout the transmit/present stages are skipped; the rest still runs.
  *
- *   make tools/wavebench [OPT=-O0]
- *   tools/wavebench [-m MINUTES] [-r RATE] [-W PX] [-H PX] [-n RUNS]
+ * The block summaries and the raster are the c-µdsp speed pass's versions
+ * (session 79: min/max/RMS, a planned spectrum's power summed per band,
+ * the raster a per-pixel vector select row by row); -o runs the ones
+ * before it for comparison. Every run checks the two rasters of the full
+ * take are pixel-identical.
+ *
+ *   make tools/wavebench [OPT=-O0] [ARCH=native]
+ *   tools/wavebench [-o] [-m MINUTES] [-r RATE] [-W PX] [-H PX] [-n RUNS]
  */
 #define _DEFAULT_SOURCE
 
@@ -29,6 +35,7 @@
 
 #include <math.h>
 #include <poll.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,7 +44,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#define BLOCK UDSP_FFT_N
+/* samples per block summary (UDSP_FFT_N is c-µdsp's 8192 now) */
+#define BLOCK 2048
 #define CHUNK_MS 500
 
 typedef struct {
@@ -84,7 +92,7 @@ static void generate(float *s, size_t n, int rate) {
 
 static float scratch_re[BLOCK], scratch_im[BLOCK];
 
-static void summarize(const float *s, int rate, SUMMARY *out) {
+static void summarize_old(const float *s, int rate, SUMMARY *out) {
   float lo = s[0], hi = s[0];
   double sq = 0;
   for (int i = 0; i < BLOCK; i++) {
@@ -106,6 +114,26 @@ static void summarize(const float *s, int rate, SUMMARY *out) {
     e[k < b250 ? 0 : k < b4k ? 1 : 2] += m;
   }
   memcpy(out->band, e, sizeof e);
+}
+
+/* the same with c-µdsp's vector kernels and a planned spectrum (the Hann
+ * table, a real FFT, power); the bands' sums scale by the plan's
+ * normalisation, which the colour (a ratio) doesn't see */
+static UDSP_SPECTRUM_PLAN g_plan;
+static float g_scratch[UDSP_SPECTRUM_SCRATCH_N(BLOCK)];
+
+static void summarize(const float *s, int rate, SUMMARY *out) {
+  if (g_plan.sample_rate != rate) {
+    udsp_spectrum_plan(&g_plan, BLOCK, rate, 1);
+  }
+  udsp_analyze_minmax(s, BLOCK, &out->lo, &out->hi);
+  out->rms = udsp_analyze_rms(s, BLOCK);
+  const float *p = udsp_spectrum_power(&g_plan, s, g_scratch);
+  size_t b250 = (size_t)(250 * BLOCK / rate),
+         b4k = (size_t)(4000 * BLOCK / rate);
+  out->band[0] = (float)udsp_analyze_sum(p + 1, b250 - 1);
+  out->band[1] = (float)udsp_analyze_sum(p + b250, b4k - b250);
+  out->band[2] = (float)udsp_analyze_sum(p + b4k, BLOCK / 2 - b4k);
 }
 
 /* blocks -> columns: min of mins, max of maxes, mean RMS and bands */
@@ -131,7 +159,8 @@ static void columns(const SUMMARY *b, size_t nb, SUMMARY *col, int w) {
 }
 
 /* envelope in the column's colour (bands -> red/green/blue), RMS brighter */
-static void rasterize(const SUMMARY *col, int w, int h, unsigned char *rgba) {
+static void rasterize_old(const SUMMARY *col, int w, int h,
+                          unsigned char *rgba) {
   memset(rgba, 0, (size_t)w * h * 4);
   float mid = (float)(h - 1) / 2.0f;
   for (int x = 0; x < w; x++) {
@@ -152,6 +181,82 @@ static void rasterize(const SUMMARY *col, int w, int h, unsigned char *rgba) {
         p[k] = inner ? (unsigned char)((rgb[k] + 255) / 2) : rgb[k];
       }
       p[3] = 255;
+    }
+  }
+}
+
+/* rasterize_old()'s image, row by row: per column the envelope's and the
+ * RMS's spans and their two colours worked out once, then each row a
+ * select per pixel over whole vectors (GCC vector extensions at the
+ * target's width): sequential writes, no clearing pass, no branches */
+#if defined(__AVX2__)
+#define PX_LANES 8
+#else
+#define PX_LANES 4
+#endif
+typedef int32_t PXV __attribute__((vector_size(PX_LANES * 4)));
+
+static int32_t pack(const unsigned char p[4]) {
+  int32_t v;
+  memcpy(&v, p, 4);
+  return v;
+}
+
+static void rasterize(const SUMMARY *col, int w, int h, unsigned char *rgba) {
+  static int32_t *spans;
+  static int cap;
+  int wp = (w + PX_LANES - 1) / PX_LANES * PX_LANES;
+  if (wp > cap) {
+    free(spans);
+    spans = malloc((size_t)wp * 6 * sizeof *spans);
+    cap = wp;
+  }
+  int32_t *y0 = spans, *y1 = y0 + wp, *r0 = y1 + wp, *r1 = r0 + wp,
+          *outer = r1 + wp, *inner = outer + wp;
+  float mid = (float)(h - 1) / 2.0f;
+  for (int x = 0; x < wp; x++) {
+    if (x >= w) {
+      y0[x] = 1, y1[x] = 0; /* an empty span: padding */
+      r0[x] = r1[x] = outer[x] = inner[x] = 0;
+      continue;
+    }
+    const SUMMARY *c = &col[x];
+    float sum = c->band[0] + c->band[1] + c->band[2] + 1e-12f;
+    unsigned char o[4], in[4];
+    for (int k = 0; k < 3; k++) {
+      o[k] = (unsigned char)(80 + 175 * sqrtf(c->band[2 - k] / sum));
+      in[k] = (unsigned char)((o[k] + 255) / 2);
+    }
+    o[3] = in[3] = 255;
+    int a = (int)(mid - c->hi * mid), b = (int)(mid - c->lo * mid);
+    y0[x] = a < 0 ? 0 : a;
+    y1[x] = b >= h ? h - 1 : b;
+    r0[x] = (int)(mid - c->rms * mid);
+    r1[x] = (int)(mid + c->rms * mid);
+    outer[x] = pack(o);
+    inner[x] = pack(in);
+  }
+  int full = w / PX_LANES * PX_LANES;
+  for (int y = 0; y < h; y++) {
+    unsigned char *row = rgba + (size_t)y * (size_t)w * 4;
+    PXV yy = (PXV){0} + y;
+    for (int x = 0; x < full; x += PX_LANES) {
+      PXV a, b, c, d, o, in;
+      memcpy(&a, y0 + x, sizeof a);
+      memcpy(&b, y1 + x, sizeof b);
+      memcpy(&c, r0 + x, sizeof c);
+      memcpy(&d, r1 + x, sizeof d);
+      memcpy(&o, outer + x, sizeof o);
+      memcpy(&in, inner + x, sizeof in);
+      PXV env = (yy >= a) & (yy <= b), rms = (yy >= c) & (yy <= d);
+      PXV out = env & ((rms & in) | (~rms & o));
+      memcpy(row + (size_t)x * 4, &out, sizeof out);
+    }
+    for (int x = full; x < w; x++) {
+      int32_t out = y >= y0[x] && y <= y1[x]
+                        ? (y >= r0[x] && y <= r1[x] ? inner[x] : outer[x])
+                        : 0;
+      memcpy(row + (size_t)x * 4, &out, 4);
     }
   }
 }
@@ -224,9 +329,12 @@ static void report(const char *what, const TIMES *t, int n) {
 
 int main(int argc, char **argv) {
   double minutes = 20;
-  int rate = 48000, w = 2100, h = 400, runs = 3, opt;
-  while ((opt = getopt(argc, argv, "m:r:W:H:n:")) != -1) {
+  int rate = 48000, w = 2100, h = 400, runs = 3, old = 0, opt;
+  while ((opt = getopt(argc, argv, "om:r:W:H:n:")) != -1) {
     switch (opt) {
+    case 'o':
+      old = 1;
+      break;
     case 'm':
       minutes = atof(optarg);
       break;
@@ -245,7 +353,7 @@ int main(int argc, char **argv) {
     default:
       fprintf(
           stderr,
-          "usage: wavebench [-m MIN] [-r RATE] [-W PX] [-H PX] [-n RUNS]\n");
+          "usage: wavebench [-o] [-m MIN] [-r RATE] [-W PX] [-H PX] [-n RUNS]\n");
       return 2;
     }
   }
@@ -291,18 +399,18 @@ int main(int argc, char **argv) {
       double a = now_ms();
       if (mode == 0) {
         for (size_t b = 0; b < nb; b++) {
-          summarize(s + b * BLOCK, rate, &blocks[b]);
+          (old ? summarize_old : summarize)(s + b * BLOCK, rate, &blocks[b]);
         }
       } else {
         size_t per = (size_t)rate * CHUNK_MS / 1000 / BLOCK;
         for (size_t b = nb - per; b < nb; b++) {
-          summarize(s + b * BLOCK, rate, &blocks[b]);
+          (old ? summarize_old : summarize)(s + b * BLOCK, rate, &blocks[b]);
         }
       }
       double b = now_ms();
       columns(blocks, nb, col, w);
       double c = now_ms();
-      rasterize(col, w, h, rgba);
+      (old ? rasterize_old : rasterize)(col, w, h, rgba);
       double d = now_ms();
       double e = d, f = d;
       if (kitty) {
@@ -337,6 +445,17 @@ int main(int argc, char **argv) {
   report("full", t[0], runs);
   report("live", t[1], runs);
 
+  /* the two rasters of the same columns must agree to the pixel */
+  unsigned char *ref = malloc((size_t)w * h * 4);
+  memset(rgba, 0xAB, (size_t)w * h * 4); /* every pixel must be written */
+  rasterize(col, w, h, rgba);
+  rasterize_old(col, w, h, ref);
+  fprintf(stderr, "raster check: %s\n",
+          memcmp(rgba, ref, (size_t)w * h * 4)
+              ? "DIFFERS from the old one"
+              : "pixel-identical to the old one");
+  free(ref);
+
   /* the FFT alone vs the window: udsp_window_hann() calls cos() per sample */
   double w0 = now_ms();
   for (size_t b = 0; b < nb; b++) {
@@ -350,8 +469,24 @@ int main(int argc, char **argv) {
   }
   double w2 = now_ms();
   fprintf(stderr,
-          "of full's analyse: Hann window %.0f ms, FFT %.0f ms (%zu blocks)\n",
+          "old: Hann window %.0f ms, complex FFT %.0f ms (%zu blocks)\n",
           w1 - w0, w2 - w1, nb);
+  /* and the table-driven ones summarize() uses now */
+  static float hann[BLOCK], table[UDSP_FFT_TABLE_FLOATS(BLOCK)];
+  static float re[BLOCK / 2 + 1], im[BLOCK / 2 + 1];
+  udsp_window_hann_table(hann, BLOCK);
+  udsp_fft_table(table, BLOCK);
+  double v0 = now_ms();
+  for (size_t b = 0; b < nb; b++) {
+    udsp_window_apply(s + b * BLOCK, hann, scratch_re, BLOCK);
+  }
+  double v1 = now_ms();
+  for (size_t b = 0; b < nb; b++) {
+    udsp_fft_real(s + b * BLOCK, re, im, BLOCK, table);
+  }
+  double v2 = now_ms();
+  fprintf(stderr, "new: Hann table %.1f ms, real FFT %.1f ms\n", v1 - v0,
+          v2 - v1);
 
   free(s);
   free(blocks);

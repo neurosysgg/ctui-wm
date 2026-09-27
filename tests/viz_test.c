@@ -302,7 +302,186 @@ static void test_paint(void) {
                        pixel(rgba, w, 10, 5)[3] == 0 &&
                        pixel(rgba, w, 19, 0)[3] == 255,
                    "meter: half filled from the left, the peak at the end");
+  ctui_wm_viz_release(&v);
   free(rgba);
+}
+
+/* --- the bar painter against the one it replaced (per pixel, the
+ * gradient per bar and row: plugins/viz/vizview.c before session 79),
+ * verbatim but for the names --- */
+#define SHOWN_DB_REF 0.5f
+static float ref_frac(const CTUI_WM_VIZ *v, float db) {
+  float f = (db - v->floor_db) / (v->top_db - v->floor_db);
+  return f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
+}
+static void ref_gradient(const CTUI_WM_VIZ *v, float t, unsigned char rgb[3]) {
+  t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+  for (int i = 0; i < 3; i++) {
+    rgb[i] = (unsigned char)(v->low[i] + (v->high[i] - v->low[i]) * t + 0.5f);
+  }
+}
+static void ref_px(unsigned char *rgba, int w, int x, int y,
+                   const unsigned char rgb[3]) {
+  unsigned char *p = rgba + ((size_t)y * (size_t)w + (size_t)x) * 4;
+  p[0] = rgb[0];
+  p[1] = rgb[1];
+  p[2] = rgb[2];
+  p[3] = 255;
+}
+static void ref_peak_rgb(const CTUI_WM_VIZ *v, unsigned char rgb[3]) {
+  for (int i = 0; i < 3; i++) {
+    rgb[i] = (unsigned char)((v->high[i] + 255) / 2);
+  }
+}
+static void ref_paint_bars(const CTUI_WM_VIZ *v, unsigned char *rgba, int w,
+                           int h) {
+  int n = v->n_bars > 0 ? v->n_bars : 1;
+  int stride = v->bar_px + v->gap_px;
+  int x0 = (w - (n * stride - v->gap_px)) / 2; /* centred */
+  unsigned char col[3], pk[3];
+  ref_peak_rgb(v, pk);
+  for (int b = 0; b < n; b++) {
+    int top = h - (int)(ref_frac(v, v->level[b]) * (float)h + 0.5f);
+    for (int y = top; y < h; y++) {
+      ref_gradient(v, (float)(h - 1 - y) / (float)(h > 1 ? h - 1 : 1), col);
+      for (int x = x0 + b * stride; x < x0 + b * stride + v->bar_px; x++) {
+        if (x >= 0 && x < w) {
+          ref_px(rgba, w, x, y, col);
+        }
+      }
+    }
+    int py = h - 1 - (int)(ref_frac(v, v->peak[b]) * (float)(h - 1) + 0.5f);
+    if (v->peaks && v->peak[b] > v->floor_db + SHOWN_DB_REF && py < top) {
+      for (int x = x0 + b * stride; x < x0 + b * stride + v->bar_px; x++) {
+        if (x >= 0 && x < w) {
+          ref_px(rgba, w, x, py, pk);
+        }
+      }
+    }
+  }
+}
+
+static void ref_paint_bars_full(const CTUI_WM_VIZ *v, unsigned char *rgba,
+                                int w, int h) {
+  memset(rgba, 0, (size_t)w * (size_t)h * 4);
+  ref_paint_bars(v, rgba, w, h);
+}
+
+static void test_paint_bars_matches_reference(void) {
+  static CTUI_WM_VIZ v;
+  static const int SIZES[][2] = {{216, 20}, {312, 30}, {1, 1},    {7, 3},
+                                 {33, 17},  {5, 40},   {1000, 9}, {97, 64}};
+  unsigned int seed = 99;
+  int bad = 0, runs = 0;
+  for (size_t s = 0; s < sizeof SIZES / sizeof SIZES[0]; s++) {
+    int w = SIZES[s][0], h = SIZES[s][1];
+    size_t sz = (size_t)w * (size_t)h * 4;
+    unsigned char *got = malloc(sz), *want = malloc(sz);
+    for (int trial = 0; trial < 60; trial++, runs++) {
+      ctui_wm_viz_init(&v);
+      seed = seed * 1103515245u + 12345u;
+      v.bar_px = 1 + (int)(seed >> 16) % 5;
+      v.gap_px = (int)(seed >> 20) % 3;
+      v.peaks = trial % 4 != 0;
+      int fit = ctui_wm_viz_bars_px(&v, w);
+      /* sometimes more bars than fit: they run off both edges */
+      v.n_bars = trial % 5 == 0 ? fit + 3 : fit;
+      v.n_bars =
+          v.n_bars > CTUI_WM_VIZ_MAX_BARS ? CTUI_WM_VIZ_MAX_BARS : v.n_bars;
+      for (int b = 0; b < v.n_bars; b++) {
+        seed = seed * 1103515245u + 12345u;
+        v.level[b] = -70.0f + (float)((seed >> 8) % 7500) / 100.0f;
+        v.peak[b] = v.level[b] + (float)((seed >> 3) % 2000) / 100.0f;
+      }
+      ref_paint_bars_full(&v, want, w, h);
+      memset(got, 0xAB, sz); /* every pixel must be written */
+      ctui_wm_viz_paint(&v, got, w, h);
+      bad += memcmp(got, want, sz) != 0;
+      ctui_wm_viz_release(&v);
+    }
+    free(got);
+    free(want);
+  }
+  CTUI_TEST_ASSERT(
+      !bad,
+      "bars: the vector painter is pixel-identical to the per-pixel one "
+      "(%d of %d frames differ; sizes 1x1..1000x9, bars off the edges)",
+      bad, runs);
+}
+
+/* the mirrored ring: ring + pos is the last CTUI_WM_VIZ_N samples in order,
+ * across any number of wraps -- mapped (a memfd twice) or, forced here,
+ * the plain buffer written twice */
+static void test_ring_view(void) {
+  static CTUI_WM_VIZ v;
+  static float s[3000], want[CTUI_WM_VIZ_N];
+  for (int plain = 0; plain < 2; plain++) {
+    ctui_wm_viz_init(&v);
+    if (plain) {
+      v.ring = aligned_alloc(64, 2 * CTUI_WM_VIZ_N * sizeof(float));
+      memset(v.ring, 0, 2 * CTUI_WM_VIZ_N * sizeof(float));
+      v.ring_mapped = 0;
+      v.rate = 48000; /* no clearing on the first feed */
+    }
+    float next = 1.0f;
+    int ok = 1;
+    static const size_t CHUNKS[] = {1600, 700, 2048, 1, 3000, 999, 1600, 5};
+    for (size_t c = 0; c < sizeof CHUNKS / sizeof CHUNKS[0]; c++) {
+      for (size_t i = 0; i < CHUNKS[c]; i++) {
+        s[i] = next++;
+      }
+      ctui_wm_viz_feed(&v, s, CHUNKS[c], 48000);
+      /* the last CTUI_WM_VIZ_N values fed: next - N .. next - 1 (0 before) */
+      for (int i = 0; i < CTUI_WM_VIZ_N; i++) {
+        float x = next - CTUI_WM_VIZ_N + (float)i;
+        want[i] = x >= 1.0f ? x : 0.0f;
+      }
+      ok &= !memcmp(v.ring + v.pos, want, sizeof want);
+    }
+    CTUI_TEST_ASSERT(
+        ok && (plain || v.ring_mapped),
+        "the %s ring: ring + pos is the last %d samples in order after "
+        "every feed, across wraps",
+        plain ? "double-written" : "mapped", CTUI_WM_VIZ_N);
+    ctui_wm_viz_release(&v);
+  }
+}
+
+/* the kitty tier's frames: unchanged bars aren't painted; what is painted
+ * is ctui_wm_viz_paint()'s image */
+static void test_frame_image(void) {
+  static CTUI_WM_VIZ v;
+  ctui_wm_viz_init(&v);
+  int w = 57, h = 13;
+  v.n_bars = ctui_wm_viz_bars_px(&v, w);
+  for (int b = 0; b < v.n_bars; b++) {
+    v.level[b] = v.peak[b] = -60.0f + (float)(b * 7 % 60);
+  }
+  unsigned char *ref = malloc((size_t)w * h * 4);
+  int first = ctui_wm_viz_frame_image(&v, w, h);
+  int again = ctui_wm_viz_frame_image(&v, w, h);
+  v.level[2] += 0.01f; /* not a pixel's worth */
+  int tiny = ctui_wm_viz_frame_image(&v, w, h);
+  v.level[2] = 0.0f;
+  int moved = ctui_wm_viz_frame_image(&v, w, h);
+  ctui_wm_viz_paint(&v, ref, w, h);
+  CTUI_TEST_ASSERT(
+      first == 1 && again == 0 && tiny == 0 && moved == 1,
+      "bars: a frame is made when a bar moves a pixel, not otherwise "
+      "(%d %d %d %d)",
+      first, again, tiny, moved);
+  CTUI_TEST_ASSERT(!memcmp(v.rgba, ref, (size_t)w * h * 4),
+                   "the frame's image is what ctui_wm_viz_paint() paints");
+  int resized = ctui_wm_viz_frame_image(&v, w + 8, h);
+  CTUI_TEST_ASSERT(resized == 1, "a new size is a new frame");
+  v.mode = CTUI_WM_VIZ_METER;
+  v.level[0] = -20.0f;
+  int m1 = ctui_wm_viz_frame_image(&v, w, h),
+      m2 = ctui_wm_viz_frame_image(&v, w, h);
+  CTUI_TEST_ASSERT(m1 == 1 && m2 == 0,
+                   "meter: compared by pixels, same result");
+  ctui_wm_viz_release(&v);
+  free(ref);
 }
 
 int main(void) {
@@ -314,5 +493,8 @@ int main(void) {
   test_idle();
   test_text();
   test_paint();
+  test_paint_bars_matches_reference();
+  test_ring_view();
+  test_frame_image();
   return ctui_test_summary();
 }
