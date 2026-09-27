@@ -91,6 +91,38 @@ typedef struct {
                  const char *dest, char *err, size_t err_cap);
 } CTUI_WM_ARCHIVE_OPS;
 
+/* HTTP/1.1 (the `net` slot, plugins/net: its own small client, TLS by
+ * mbedtls), for what fetches from the net: the weather widget (from a
+ * child of its zone, so no zone maps TLS), later ctui-mail's token
+ * refresh. Uses nothing of the host's, like `archive`. */
+typedef struct {
+  const char *method; /* NULL: "GET" */
+  const char *url;    /* http:// or https:// */
+  /* a body to send (POST), with its type; NULL: none */
+  const char *content_type;
+  const char *body;
+  size_t body_len;
+  const char *const *headers; /* extra "Name: value" lines, NULL-ended;
+                               * NULL: none */
+  int timeout_ms;             /* the whole exchange, redirects included;
+                               * 0: 30 s */
+  size_t max;                 /* the most a reply may be; 0: 8 MiB */
+} CTUI_WM_HTTP_REQ;
+
+typedef struct {
+  int status; /* the last reply's (after redirects) */
+  char *body; /* malloc'd, NUL-terminated: free() it */
+  size_t len;
+} CTUI_WM_HTTP_REPLY;
+
+typedef struct {
+  /* req, following up to 5 redirects (a GET's; others come back as
+   * they are). 0 when a reply came, whatever its status (rep filled), or
+   * -1 with why in err ("resolving X: ...", "timed out", "TLS: ...") */
+  int (*http)(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep, char *err,
+              size_t err_cap);
+} CTUI_WM_NET_OPS;
+
 typedef struct {
   /* what the plugin was built against */
   int abi;
@@ -126,6 +158,8 @@ typedef struct {
                               size_t err_cap);
   /* reading archives (ctui-files) */
   const CTUI_WM_ARCHIVE_OPS *archive;
+  /* HTTP (the weather widget) */
+  const CTUI_WM_NET_OPS *net;
 } CTUI_WM_PLUGIN;
 
 /* how a plugin fills in the fields every one has */

@@ -33,7 +33,8 @@ libwayland-client (plus
 `wayland-scanner` and wayland-protocols to build) and ctui, vendored as
 the `ctui/` submodule (`git clone --recursive`, or `git submodule update
 --init`); the plugins: freetype, fontconfig, xkbcommon and PAM (lock),
-libpipewire and c-µdsp, vendored as the `c-udsp/` submodule (viz). Optional: `pactl`, `curl`, `rsvg-convert` (SVG icons),
+libpipewire and c-µdsp, vendored as the `c-udsp/` submodule (viz), mbedtls 4 (net:
+the weather's HTTPS). Optional: `pactl`, `rsvg-convert` (SVG icons),
 `magick`, `zsh` ([docs/getting-started.md](docs/getting-started.md)).
 
 ## Build and try

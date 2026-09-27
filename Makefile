@@ -198,7 +198,7 @@ UDSP_OBJ = $(call udsp_obj,$(UDSP_SRC))
 
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so \
-	plugins/shot.so plugins/archive.so plugins/vms.so $(APP_BINS)
+	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so $(APP_BINS)
 
 ctui-wm: $(CTUI_OBJ) $(call obj,$(WM_SRC))
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
@@ -260,6 +260,18 @@ $(B)/plugins/archive/%.o: OBJ_CFLAGS = -Iplugins/archive
 plugins/archive.so: $(call obj,$(ARCH_SRC))
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ -larchive
 
+# HTTP(S) with our own small client (plugins/net/): mbedtls 4 only in what
+# talks to the net (the weather widget's fetch child), not in the zones
+NET_PKGS = mbedtls mbedx509 tfpsacrypto
+NET_CFLAGS = -Iplugins/net $(shell pkg-config --cflags $(NET_PKGS))
+NET_LIBS = $(shell pkg-config --libs $(NET_PKGS))
+NET_SRC = $(wildcard plugins/net/*.c)
+NET_HDR = $(wildcard plugins/net/*.h)
+
+$(B)/plugins/net/%.o: OBJ_CFLAGS = $(NET_CFLAGS)
+plugins/net.so: $(call obj,$(NET_SRC))
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(NET_LIBS)
+
 # the vms bar widget: libvirt, only in a zone that shows it
 VMSW_SRC = $(wildcard plugins/vms/*.c)
 VMSW_HDR = $(wildcard plugins/vms/*.h)
@@ -296,26 +308,27 @@ LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
 	$(filter-out plugins/hidpp/plugin.c,$(HIDPP_SRC)) \
 	$(filter-out plugins/shot/plugin.c,$(SHOT_SRC)) \
 	$(filter-out plugins/archive/plugin.c,$(ARCH_SRC)) \
+	$(filter-out plugins/net/plugin.c,$(NET_SRC)) \
 	$(filter-out plugins/vms/plugin.c,$(VMSW_SRC))
 # c-µdsp's objects are udsp/'s
 LIB_OBJ = $(call obj,$(filter-out $(UDSP_SRC),$(LIB_SRC))) $(UDSP_OBJ)
 
 $(B)/tests/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/wiz -Iplugins/hidpp -Iplugins/shot -Iplugins/archive \
-	-Iplugins/vms -Iapps $(VMS_CFLAGS) -I$(CTUI_DIR)/tools
+	-Iplugins/vms -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) -I$(CTUI_DIR)/tools
 $(BIN)/test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) \
-		$(VMS_LIBS) -larchive
+		$(VMS_LIBS) -larchive $(NET_LIBS)
 
 # the fuzzers link like the tests (every parser in reach); FUZZ=1 only
 $(B)/tools/fuzz/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
-	-Iplugins/lock -Iplugins/river -Iapps $(VMS_CFLAGS)
+	-Iplugins/lock -Iplugins/river -Iapps $(VMS_CFLAGS) $(NET_CFLAGS)
 $(BIN)/fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	@[ -n "$(FUZZ)" ] || { echo "fuzzers build with FUZZ=1"; exit 1; }
 	$(CC) $(CFLAGS) -fsanitize=fuzzer -o $@ $^ $(LDLIBS) $(LOCK_LIBS) \
-		$(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS) -larchive
+		$(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS) -larchive $(NET_LIBS)
 
 fuzz: $(FUZZ_BIN)
 
@@ -404,7 +417,7 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 # the file chooser portal's backend file (inert until portals.conf picks it).
 # The config isn't touched (docs/getting-started.md).
 install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so \
-	plugins/shot.so plugins/archive.so plugins/vms.so $(APP_BINS)
+	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so $(APP_BINS)
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
 	install -Dm755 plugins/viz.so $(PREFIX)/lib/ctui-wm/viz.so
@@ -413,6 +426,7 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 	install -Dm755 plugins/hidpp.so $(PREFIX)/lib/ctui-wm/hidpp.so
 	install -Dm755 plugins/shot.so $(PREFIX)/lib/ctui-wm/shot.so
 	install -Dm755 plugins/archive.so $(PREFIX)/lib/ctui-wm/archive.so
+	install -Dm755 plugins/net.so $(PREFIX)/lib/ctui-wm/net.so
 	install -Dm755 plugins/vms.so $(PREFIX)/lib/ctui-wm/vms.so
 	install -Dm755 contrib/ctui-wm-session $(PREFIX)/bin/ctui-wm-session
 	install -Dm755 contrib/ctui-wm-start $(PREFIX)/bin/ctui-wm-start

@@ -78,7 +78,7 @@
               // first. Click = copy it again, middle-click = drop it, wheel =
               // scroll, "clear" in the header clears it
               { "widget": "clipboard", "size": 6 },
-              // open-meteo.com via curl, no API key: the place, now, then a
+              // open-meteo.com, no API key: the place, now, then a
               // row per day. Click = refresh. "location": "Springfield, US"
               // picks among namesakes, or "lat"/"lon" instead; "title",
               // "units": "metric" | "imperial", "days": 5, "refresh": 30 (min),

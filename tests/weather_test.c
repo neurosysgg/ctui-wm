@@ -1,7 +1,7 @@
-/* The weather widget (widgets/weather.c) without curl: the URLs it asks
+/* The weather widget (widgets/weather.c) without the net: the URLs it asks
  * for, open-meteo's geocoding and forecast replies (trimmed from real
- * ones), and rendering both layouts plus the error states. The curl child
- * runs live (see HISTORY.md). */
+ * ones), and rendering both layouts plus the error states. The fetch child
+ * (plugins/net, tests/net_test.c) runs live (see HISTORY.md). */
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
@@ -135,7 +135,7 @@ int main(void) {
   t.location = "Göttingen";
   snprintf(t.place, sizeof t.place, "Göttingen");
   t.have_coords = 1;
-  snprintf(t.error, sizeof t.error, "offline (curl 6)");
+  snprintf(t.error, sizeof t.error, "offline: timed out");
   CTUI_TEST_ASSERT(ctui_wm_weather_load(&t, FORECAST, 1790000000) == 0 &&
                        t.loaded && t.temp == 17 && t.feels == 15 &&
                        t.humidity == 50 && t.code == 3 && !t.is_day &&

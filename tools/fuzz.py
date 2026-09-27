@@ -18,7 +18,7 @@ The harnesses: json (+ the config on top), jsonedit, desktop (.desktop
 entries, Exec argv, INI), git (log/status/refs/show), files (clipboard,
 base64, URLs, chooser filters), vmsxml (libvirt XML), text (art, tab
 groups, palette, river keys, window memory, timedatectl, wpctl, ddcutil,
-escapes).
+escapes), http (the net plugin's replies, URLs, redirects).
 """
 import argparse
 import glob
@@ -133,6 +133,16 @@ def seeds(name):
                   "VCP 10 C 70 100\n"),
                 b"\x08a\\sb\\\\c\\n\\t\\x",
                 b"\x09a\\x41\\\\ \\101"]
+    if name == "http":
+        return [b"\x00HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                b"Content-Length: 11\r\n\r\n{\"a\": 1.5}",
+                b"\x00HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n"
+                b"Transfer-Encoding: chunked\r\n\r\n4;x=y\r\nWiki\r\n"
+                b"0\r\nTrailer: t\r\n\r\n",
+                b"\x00HTTP/1.0 302 Found\nLocation: /next?a=1\n\nbody",
+                j(b"\x01https://api.open-meteo.com/v1/forecast?latitude=1",
+                  "//geocoding-api.open-meteo.com/v1/search"),
+                j(b"\x01http://[::1]:8080/dir/page#frag", "../other")]
     return []
 
 

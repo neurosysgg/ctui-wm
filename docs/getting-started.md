@@ -14,8 +14,7 @@ To make ctui-wm your desktop shell for good, see
   `wayland-scanner` and wayland-protocols. Without systemd, basu stands
   in for libsystemd: `make BUS=basu` (see "Without systemd" in
   compositors.md).
-- Optional, per feature: `pactl` (volume), `curl` (weather),
-  `rsvg-convert` (SVG icons), `magick` (non-PNG pictures
+- Optional, per feature: `pactl` (volume), `rsvg-convert` (SVG icons), `magick` (non-PNG pictures
   in `art`), `zsh` (launcher argument completion), `ddcutil` (monitor
   brightness without powerdevil, with access to `/dev/i2c-*`),
   `xdg-open` (only for files no app claims).

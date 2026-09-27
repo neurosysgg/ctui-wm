@@ -592,7 +592,11 @@ The same widget is the Meta+V popup; see [services](services.md).
 ## weather
 
 Current conditions and a daily forecast from open-meteo.com (free, no
-API key). The zone fetches it itself with `curl`; no service needed.
+API key). The zone fetches it itself, from a short-lived child that
+loads the `net` plugin (ctui-wm's own small HTTPS client, TLS by mbedtls,
+the system's CA certificates or `$SSL_CERT_FILE`), so the zone never maps
+the TLS library; no service needed. A failed fetch says why where the
+weather would be until one works (`offline: timed out`, `HTTP 503`).
 
 - 1 row: `☁ 17°C`.
 - 2+ rows: the place and the time of the last update; `☁ 17°C

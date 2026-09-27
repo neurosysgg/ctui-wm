@@ -9,10 +9,11 @@
 #include <time.h>
 
 /* "widget": "weather" -- current conditions and a daily forecast from
- * open-meteo.com (no API key), fetched by a `curl` child of the zone
- * process itself: nothing to share, so no supervisor role. A "location"
- * name is looked up once with open-meteo's geocoding ("Berlin", or
- * "Springfield, US" to pick among several), "lat"/"lon" skip that.
+ * open-meteo.com (no API key), fetched by a child of the zone process
+ * itself through the net plugin (plugins/net, loaded in the child only):
+ * nothing to share, so no supervisor role. A "location" name is looked up once
+ * with open-meteo's geocoding ("Berlin", or "Springfield, US" to pick among
+ * several), "lat"/"lon" skip that.
  *  - 2+ rows: the place and the time of the last update, the conditions
  *    (☁ 17°C  Overcast), then feels-like/humidity/wind, then one row per
  *    day while they fit: Thu  🌧  13°  16°  ▁▂▅█▅▂▁  83%, the graph the
@@ -75,7 +76,7 @@ typedef struct {
   time_t drawn;
   int drawn_w, drawn_cw, drawn_ch, drawn_rows;
 
-  /* the curl child */
+  /* the fetch child */
   CTUI_WM_WEATHER_STAGE stage;
   pid_t pid;
   int fd;

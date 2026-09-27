@@ -4,6 +4,7 @@
 #include "widgets/weather.h"
 
 #include "base/config.h"
+#include "base/plugin.h"
 #include "widgets/icon.h"
 #include "xdg/icons.h"
 
@@ -23,7 +24,7 @@
 
 #define CTUI_WM_WEATHER_TICK_MS 15000
 #define CTUI_WM_WEATHER_RETRY_S 60
-#define CTUI_WM_WEATHER_TIMEOUT "20"
+#define CTUI_WM_WEATHER_TIMEOUT_MS 20000
 
 /* the kitty image ids the pixel graphs use, a block of MAX_DAYS per
  * widget (backdrop.c, art.c and the viz plugin have their own ranges) */
@@ -709,7 +710,7 @@ void ctui_wm_weather_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
-/* --- fetching: one curl child at a time --- */
+/* --- fetching: one child at a time, through the net plugin --- */
 
 static void schedule(CTUI_WM_WEATHER *w, int ok) {
   time_t now = time(NULL);
@@ -727,6 +728,54 @@ static void schedule(CTUI_WM_WEATHER *w, int ok) {
 }
 
 static int handle_output(CTUI_WIDGET *self, CTUI_EVENT *ev);
+
+static void write_all(int fd, const char *s, size_t n) {
+  while (n > 0) {
+    ssize_t w = write(fd, s, n);
+    if (w < 0 && errno == EINTR) {
+      continue;
+    }
+    if (w <= 0) {
+      return;
+    }
+    s += w;
+    n -= (size_t)w;
+  }
+}
+
+/* the fetch child: url's body on stdout and exit 0, or why on stdout
+ * and exit 1. The net plugin (mbedtls) is loaded here, so the zone
+ * itself never maps it */
+static void fetch_child(const char *url) {
+  char err[256];
+  const CTUI_WM_PLUGIN *p = ctui_wm_plugin_load("net", NULL, err, sizeof err);
+  if (!p || !p->net) {
+    const char *why = p ? "the net plugin can't fetch" : "no net plugin";
+    write_all(1, why, strlen(why));
+    _exit(1);
+  }
+  CTUI_WM_HTTP_REQ req = {.url = url, .timeout_ms = CTUI_WM_WEATHER_TIMEOUT_MS};
+  CTUI_WM_HTTP_REPLY rep;
+  if (p->net->http(&req, &rep, err, sizeof err) != 0) {
+    char msg[300];
+    int n = snprintf(msg, sizeof msg, "offline: %s", err);
+    write_all(1, msg, (size_t)n < sizeof msg ? (size_t)n : sizeof msg - 1);
+    _exit(1);
+  }
+  if (rep.status != 200) {
+    /* open-meteo's own errors come as 400 with {"reason": ...}: the
+     * parsers read that */
+    if (rep.status == 400 && rep.len) {
+      write_all(1, rep.body, rep.len);
+      _exit(0);
+    }
+    snprintf(err, sizeof err, "HTTP %d", rep.status);
+    write_all(1, err, strlen(err));
+    _exit(1);
+  }
+  write_all(1, rep.body, rep.len);
+  _exit(0);
+}
 
 static void start_fetch(CTUI_WIDGET *self) {
   CTUI_WM_WEATHER *w = self->widget_data;
@@ -753,9 +802,7 @@ static void start_fetch(CTUI_WIDGET *self) {
     dup2(null, 0);
     dup2(fds[1], 1);
     dup2(null, 2);
-    execlp("curl", "curl", "-sfL", "--max-time", CTUI_WM_WEATHER_TIMEOUT, url.s,
-           (char *)NULL);
-    _exit(127);
+    fetch_child(url.s);
   }
   close(fds[1]);
   if (pid < 0) {
@@ -796,9 +843,13 @@ static int finish_fetch(CTUI_WIDGET *self) {
 
   int ok;
   if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-    int code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-    snprintf(w->error, sizeof w->error,
-             code == 127 ? "no curl" : "offline (curl %d)", code);
+    /* exit 1: the child said why */
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 1 && w->out.s &&
+        w->out.s[0]) {
+      snprintf(w->error, sizeof w->error, "%s", w->out.s);
+    } else {
+      snprintf(w->error, sizeof w->error, "the fetch failed");
+    }
     ok = 0;
   } else if (stage == CTUI_WM_WEATHER_GEOCODE) {
     ok = ctui_wm_weather_geocode(w, w->out.s ? w->out.s : "") == 0;
