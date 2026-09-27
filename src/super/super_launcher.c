@@ -86,6 +86,14 @@ static void launcher_tab(SUPER *sv, const char *cwd, const char *line) {
             z->screen, z->zone, line, rc == 0 ? "ok" : "failed",
             ctui_tick_advance());
   ctui_wm_mux_free(&mux);
+  /* the new tab has the keyboard: kitty focuses it, but under river the
+   * zone itself only gets the keyboard back from us once the launcher's
+   * popup is gone (none has it after a focused popup unmaps) */
+  if (rc == 0) {
+    char name[130];
+    snprintf(name, sizeof name, "%s/%s", z->screen, z->zone);
+    ctui_wm_super_zone_focus_later(sv, name, CTUI_WM_SUPER_REFOCUS_MS);
+  }
 }
 
 /* argv as one shell line, every word single-quoted; a quote or a
