@@ -38,13 +38,45 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**The kitty spin fix** (HISTORY.md session 80, ../kitty 29e0c71): the
-user decides between reporting it upstream (an issue or PR on
-kovidgoyal/kitty; outward-facing, their call and their account) and/or
-running the patched kitty meanwhile (a package from ../kitty, like
-contrib/nvidia/egl-wayland2: a fork to drop once a release has it).
-Then **ctui-audio step b** (below), the ctui image API now there:
-`apps/audio/`.
+**The user installs the kitty fork** (`contrib/kitty`, below: `gpg
+--recv-keys 3CE1780F...` once, then `makepkg -sir`; the running kitties
+only pick it up when they restart: a relogin), then **ctui-audio step b**
+(below), the ctui image API now there: `apps/audio/`.
+
+## kitty fork (session 80)
+
+kitty is ours to patch now: `../kitty` (blob-less clone of
+kovidgoyal/kitty, branch `local-0.49.1` = v0.49.1 + our commits; profile
+build and gperftools recipe in HISTORY.md session 80), packaged by
+`contrib/kitty/PKGBUILD` (Arch's, the fix as
+`0001-io_loop-poll-timeout-round-up.patch`, pkgrel 1.1) plus
+`kitty-fork-watch`: a pacman hook (yay goes through pacman too) that runs
+after every kitty install/upgrade and warns loudly when the repos' kitty
+replaced the fork. It stays installed across that replacement, so the
+warning comes exactly when it matters. On that warning: the new
+version's changelog has the fix -> `pacman -R kitty-fork-watch`, done;
+it doesn't -> rebase the patch onto the new tag in ../kitty, export it
+(`git format-patch -1`), bump pkgver, `updpkgsums`, `makepkg -sir`.
+
+**Report upstream** (the user's account, their call when; nothing sent
+yet). Still unfixed on master (4136c93c3, 2026-09-27). Draft, as an
+issue or a PR with the patch:
+
+> **io_loop: truncated poll timeout makes the I/O thread spin for up to
+> 1 ms per deferred wakeup**
+>
+> In `io_loop()` (kitty/child-monitor.c), while `has_pending_wakeups`
+> the poll timeout is `monotonic_t_to_ms(time_delta)`, which truncates.
+> Whenever less than a millisecond of `input_delay` remains, that is
+> `poll(..., 0)`, so the thread busy-loops (poll + monotonic() per
+> round) until `input_delay` has passed. Any client writing at a steady
+> rate hits it every write. Measured with a 216x20 px image redrawn at
+> 30 fps (t=s): KittyChildMon 2.28 % of a core, 0.07 % with the timeout
+> rounded up (`(time_delta + MONOTONIC_T_1e6 - 1) / MONOTONIC_T_1e6`);
+> kitty in total 4.7 -> 1.8 %. gperftools profile: half of kitty's
+> samples in the poll syscall, 12 % in clock_gettime. (Rounding up
+> delays that wakeup by < 1 ms at most; `ppoll()` with the exact
+> timespec, as glfw's backend_utils.c does, would avoid even that.)
 
 ## ctui-audio (planned session 79)
 

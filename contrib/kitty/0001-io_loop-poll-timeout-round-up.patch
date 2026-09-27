@@ -1,0 +1,31 @@
+From 29e0c71ad44abd7e564cf9babb8bf1fee8bc7699 Mon Sep 17 00:00:00 2001
+From: neurosysgg <neuro.sys@neurosys.gg>
+Date: Sun, 27 Sep 2026 23:44:48 +0200
+Subject: [PATCH] io_loop: round the input_delay poll timeout up, not down
+
+monotonic_t_to_ms() truncates, so while a main-loop wakeup is pending the
+last partial millisecond of input_delay became poll(..., 0): the I/O
+thread spun through it, calling monotonic() each round. A client drawing
+a small image at 30 fps (a visualizer) cost KittyChildMon 2.3 % of a core
+this way; rounded up it's 0.07 % and kitty as a whole 4.7 -> 1.8 %.
+---
+ kitty/child-monitor.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/kitty/child-monitor.c b/kitty/child-monitor.c
+index cc2fdc963..b33b3ad88 100644
+--- a/kitty/child-monitor.c
++++ b/kitty/child-monitor.c
+@@ -1836,7 +1836,8 @@ io_loop(void *data) {
+         if (has_pending_wakeups) {
+             now = monotonic();
+             monotonic_t time_delta = OPT(input_delay) - (now - last_main_loop_wakeup_at);
+-            if (time_delta >= 0) ret = poll(children_fds, self->count + EXTRA_FDS, monotonic_t_to_ms(time_delta));
++            // round up: truncated, the last partial millisecond polls with a zero timeout, spinning until input_delay has passed
++            if (time_delta >= 0) ret = poll(children_fds, self->count + EXTRA_FDS, (int)((time_delta + MONOTONIC_T_1e6 - 1) / MONOTONIC_T_1e6));
+             else ret = 0;
+         } else {
+             ret = poll(children_fds, self->count + EXTRA_FDS, -1);
+-- 
+2.55.0
+

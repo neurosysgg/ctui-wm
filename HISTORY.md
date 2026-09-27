@@ -1953,6 +1953,23 @@ profiled, its I/O thread's spin found and fixed locally.
   polls with 0 and spins. Rounded up (../kitty 29e0c71, local only):
   KittyChildMon 0.07 %, **kitty 4.7 -> 1.8 %**, the playing viz 5.6 ->
   2.0 % in all. Still unfixed on kitty master (4136c93c3).
+- **The fork packaged** (the user: "make this the local kitty, watch for
+  yay/pacman updates"): `contrib/kitty/PKGBUILD` = Arch's (the release
+  tarball: git lacks the built docs linux-package installs; its b2sum
+  checked equal to Arch's) + the patch + pkgrel 1.1, and a split package
+  `kitty-fork-watch`, a PostTransaction hook on kitty that warns when the
+  repos' kitty replaced the fork (it survives that replacement; checked
+  against the repo kitty installed now: warns). prepare() verified
+  (patch applies); the build itself needs shader-slang (sudo: makepkg
+  -sir). The upstream report drafted in PLAN.md "kitty fork".
+- **Link with kitty / use its headers?** (the user) No: kitty is
+  GPL-3.0-only (ctui is MIT), and its C is a Python extension's
+  internals (no API, changes every release). ctui-wm already speaks the
+  remote-control protocol itself (src/base/kittyctl.c); kitten is only
+  spawned to start panels. What the checkout is good for instead: the
+  reference for protocol behaviour (as for t=s here), a profiling and
+  debug build, and possibly an oracle for tests (kitty's own parser and
+  graphics manager fed our output, in a separate process).
 
 Session 79 (2026-09-27): the ctui-audio plan; step a, c-µdsp's speed pass.
 - **The plan** (PLAN.md "ctui-audio", committed b5f55bc). The user's
