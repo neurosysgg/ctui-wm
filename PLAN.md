@@ -1917,8 +1917,9 @@ apps `ctui-files`, `ctui-settings` and `ctui-vms` (phase 12, see "Phase
 12: a full desktop in TUI"; the user installed and tried it all, session
 64). Session history below has the details per session.
 
-**Next** (session 71: -O2 build done, uncommitted; ctui-audio's live
-waveform decided + benched, see session 71): write the ctui-audio plan
+**Next** (session 72: static analysis + sanitizers set up, 9 real
+fixes, see session 72; session 71: -O2 build, ctui-audio's live
+waveform decided + benched): write the ctui-audio plan
 (open: recording storage RAM vs file, c-µdsp speedups now or later;
 multithreaded loading/analysis noted for a later version, in the pile).
 Before that (session 70: ctui-git done, steps a-c; the user tries step c
@@ -1990,6 +1991,42 @@ fine for now); ctui-sh gets split out of ctui-wm eventually.
   uncommitted in ~/Projects/ctui-mus (session 64).
 
 ### Session history (newest first)
+
+Session 72 (2026-09-27): static analysis, sanitizers.
+- **Where it stood**: gcc -O2 and clang -Wall -Wextra clean (clang: 3
+  libvirt callback-macro casts); -O2's new warnings in session 71 were
+  foreseeable (gcc's -Wformat-truncation/-Wrestrict/-Wmaybe-uninitialized
+  only run with the optimizer's value ranges) -- the default build is
+  -O2 now, so they show up at once. clangd's compile_flags.txt was stale
+  (9 plugin/app sources didn't parse): removed.
+- **`make compile_commands.json`** (tools/lint.py compdb, from `make -nB`:
+  every source with its target's flags; gitignored) for clangd/clang-tidy.
+- **`make lint`** (tools/lint.py, ~45 s): clang -fsyntax-only + clang
+  --analyze over our sources (not ctui/, c-udsp/), keyed without line
+  numbers against tools/lint-baseline.txt (110 triaged findings, each
+  group under its reason: analyzer false positives, deliberate idioms,
+  test failure paths); only new ones fail. `--gcc` adds gcc -fanalyzer,
+  report only (259 findings, mostly unchecked malloc: too noisy to gate).
+  clang-tidy's bugprone/cert: 2486, style noise; the rare checks read
+  through, nothing real -- not in lint.
+- **`make SAN=1 test`**: ASan+UBSan (build/BUS-OPT-san/, halt on UB,
+  tools/lsan.supp: libvirt's once-per-process classes, zone widget trees
+  that live as long as the zone). 2137/0 clean after the fixes.
+- **Real finds, fixed** (all on OOM/error paths or UB-by-the-letter):
+  rwm.c's outs/wins/seats kept a freed array when realloc moved it but
+  the calloc beside it failed (3x); ctui-git's root_of shorter than paths
+  after a failed realloc (OOB read; root_mark()); ctui-settings' theme
+  list doubled cap before realloc succeeded (NULL write on the next dir);
+  trash's fdopen unchecked; qsort(NULL, 0) in apps.c, ctui-git and the
+  launcher (UBSan hit, glibc's nonnull); hidpp memcpy from NULL with n 0;
+  vms_test's double free when the volume delete fails; git_test's leaked
+  git apply output; icons.c dead store; ctui-files' size units loop
+  restated. Tests 2137/0 (plain and SAN).
+- Open: ctui's own sources have findings too (clang/gcc analyzers:
+  deflate.c, gfx.c, ...) -- ctui work, linted in ../ctui if ever; not
+  triaged. Other tools worth a look later: cppcheck (not installed),
+  fuzzing the parsers (JSON, jsonedit, .desktop/ini, git output,
+  deflate) with libFuzzer + the SAN flags.
 
 Session 71 (2026-09-27): ctui-audio's waveform decision, -O2 build.
 - **ctui-audio live waveform** (the user's upfront decision): while

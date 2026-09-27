@@ -53,6 +53,18 @@ else
 NO_APPS = vms
 endif
 
+# `make SAN=1 test`: AddressSanitizer + UBSan (leaks, overflows,
+# use-after-free, undefined behaviour at run time), objects of their own
+# (build/BUS-OPT-san/) beside the plain ones
+SAN ?=
+ifneq ($(SAN),)
+CFLAGS += -fsanitize=address,undefined -fno-omit-frame-pointer
+# any undefined behaviour fails the test; tools/lsan.supp: the leaks that
+# are by design or libraries'
+export UBSAN_OPTIONS = print_stacktrace=1:halt_on_error=1
+export LSAN_OPTIONS = suppressions=$(CURDIR)/tools/lsan.supp:print_suppressions=0
+endif
+
 # sd-bus: libsystemd, or `make BUS=basu` for basu (sd-bus without systemd,
 # src/bus.h). Each has its own objects (build/BUS-OPT/), so switching back
 # and forth rebuilds only what changed since.
@@ -145,7 +157,7 @@ APP_LIBS_vms = $(VMS_LIBS)
 # link. -fPIC: the plugins' objects are linked into the tests too (and
 # the binaries are PIE anyway). Each directory compiles with its target's
 # flags (OBJ_CFLAGS below).
-B = build/$(BUS)$(OPT)
+B = build/$(BUS)$(OPT)$(if $(SAN),-san)
 obj = $(patsubst %.c,$(B)/%.o,$(1))
 ctui_obj = $(patsubst $(CTUI_DIR)/%.c,$(B)/ctui/%.o,$(1))
 udsp_obj = $(patsubst $(UDSP_DIR)/src/%.c,$(B)/udsp/%.o,$(1))
@@ -291,11 +303,26 @@ clean:
 # time removes them, or older objects of the new flavour wouldn't relink
 LINKED = ctui-wm plugins/*.so $(TEST_BIN) $(APP_BINS) tools/wavebench
 ifeq ($(filter clean,$(MAKECMDGOALS)),)
-$(shell mkdir -p build; [ "$$(cat build/flavour 2>/dev/null)" = "$(BUS)$(OPT)" ] || \
-	{ rm -f $(LINKED); echo "$(BUS)$(OPT)" > build/flavour; })
+$(shell mkdir -p build; [ "$$(cat build/flavour 2>/dev/null)" = "$(B)" ] || \
+	{ rm -f $(LINKED); echo "$(B)" > build/flavour; })
 endif
 
 .PHONY: all clean test
+
+# clangd's (and clang-tidy's) compile database: every source with its
+# target's flags, from a dry run of the whole build (tools/lint.py); the
+# directories as prerequisites: a source added or removed changes theirs
+TOOLS = tools/wlclip_tool tools/vptr tools/wavebench tools/wlshot
+compile_commands.json: Makefile $(wildcard src src/*/ apps/*/ plugins/*/) tests tools
+	$(MAKE) --no-print-directory -nB all test $(TOOLS) | \
+		tools/lint.py compdb --cc '$(CC)' > $@.tmp && mv $@.tmp $@
+
+# clang's static analyzer over our sources, against tools/lint-baseline.txt
+# (only new findings fail; tools/lint.py --help)
+lint: compile_commands.json
+	tools/lint.py
+
+.PHONY: lint
 
 -include $(shell find $(B) -name '*.d' 2>/dev/null)
 

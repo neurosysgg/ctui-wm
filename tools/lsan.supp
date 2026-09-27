@@ -1,0 +1,8 @@
+# `make SAN=1 test`'s LeakSanitizer suppressions (Makefile: LSAN_OPTIONS).
+# Only leaks that are by design or not ours; each says why.
+
+# libvirt's classes: allocated once per process (virOnce), never freed
+leak:libvirt.so
+# a zone's widget tree lives as long as the zone process (ctui has no
+# tree free); zone_test builds trees and drops them
+leak:ctui_wm_build

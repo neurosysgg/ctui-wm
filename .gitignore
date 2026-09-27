@@ -10,3 +10,4 @@ tools/vptr
 /ctui-*
 build/
 tools/wavebench
+compile_commands.json

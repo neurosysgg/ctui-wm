@@ -54,9 +54,19 @@ Differences specific to this repo:
 make -j$(nproc)                        # everything, -O2; objects in build/BUS-OPT/, only what changed recompiles
 make OPT=-O0                           # unoptimized (own objects), e.g. for gdb stepping
 make test                              # tests/*.c via ctui/tools/ctui_test.h
+make SAN=1 test                        # the same under ASan+UBSan (own objects; tools/lsan.supp)
+make lint                              # clang warnings + static analyzer vs tools/lint-baseline.txt
+make compile_commands.json             # clangd's database (gitignored; lint makes it too)
 make BUS=basu                          # sd-bus from basu, no libsystemd (PLAN.md "Phase 8: basu")
 ./ctui-wm check -c config.example.json # validate config, print panel argv
 ```
+
+- Before committing C changes: `make lint` passes (only new findings
+  fail; fix them, or add them to `tools/lint-baseline.txt` under a
+  comment saying why they stay -- never `--update` alone), and
+  `make SAN=1 test` for anything touching memory handling. gcc's
+  -O2-only warnings (-Wrestrict, -Wmaybe-uninitialized, ...) only show
+  at -O2: the default build, so a plain `make` sees them.
 
 - One zone headless: `ctui/tools/pty_harness.py` only takes a bare
   binary, so wrap the call in a script (`exec ./ctui-wm zone -c ... DP-1/widgets`)

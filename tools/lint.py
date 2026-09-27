@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Static checks beyond the build's own warnings, and clangd's database.
+
+  tools/lint.py compdb --cc CC < make-dry-run  > compile_commands.json
+  tools/lint.py [--update] [--gcc] [PATH...]
+
+compdb turns `make -nB`'s compile lines into compile_commands.json
+(`make compile_commands.json` runs it): every source with the exact flags
+its target builds it with, the first line naming a source wins.
+
+The default run (`make lint`) compiles every source of ours (not ctui/ or
+c-udsp/: those are their own repos, linted there) with clang twice: its
+warnings (a second compiler's view of the build's -Wall -Wextra;
+--analyze leaves most of them out) and its static analyzer. A finding is keyed by file, message and
+checker, not by line, so edits elsewhere don't move it; the keys already
+triaged sit in tools/lint-baseline.txt, each under a comment saying why
+it stays. Only findings beyond the baseline fail the run; baseline keys
+no longer found are listed so the file can shrink (--update rewrites it
+from this run, keeping the comments of the keys that remain).
+
+PATH... limits the run to sources under those paths (and skips the
+baseline's "gone" list, which would be meaningless).
+
+--gcc also runs gcc -O2 -fanalyzer and prints its findings grouped by
+kind, report only: it mostly flags unchecked malloc/realloc (a policy
+here, not a bug) and doesn't gate anything.
+"""
+import argparse
+import collections
+import concurrent.futures
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASELINE = os.path.join(ROOT, "tools", "lint-baseline.txt")
+FOREIGN = ("ctui/", "c-udsp/")
+# flags a compile line keeps for the database (the rest: -o, -MMD, ...)
+KEEP = re.compile(r"-(I|D|U|W(?!l,)|std=|O|g|f|m|pthread|include)")
+# clang/gcc: path:line:col: warning: message [checker or -Wflag]
+DIAG = re.compile(r"^(.+?):(\d+):(\d+): warning: (.*?)(?: \[([^\]]+)\])?$")
+
+
+def compdb(cc, lines):
+    out, seen = [], set()
+    for line in lines:
+        try:
+            argv = shlex.split(line)
+        except ValueError:
+            continue
+        if not argv or argv[0] != cc:
+            continue
+        flags, srcs, skip = [], [], False
+        for a in argv[1:]:
+            if skip:
+                skip = False
+            elif a == "-o":
+                skip = True
+            elif a.endswith(".c"):
+                srcs.append(a)
+            elif KEEP.match(a):
+                flags.append(a)
+        for src in srcs:
+            if src in seen:
+                continue
+            seen.add(src)
+            out.append({"directory": ROOT, "file": src,
+                        "arguments": [cc] + flags + ["-c", src]})
+    return out
+
+
+def ours(path):
+    rel = os.path.relpath(os.path.join(ROOT, path), ROOT)
+    return not rel.startswith("..") and not rel.startswith(FOREIGN)
+
+
+def run(argv):
+    p = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True)
+    return p.stderr
+
+
+def findings(entries, compiler, extra):
+    """{key: count}, key = "file: message [checker]", each (file, line,
+    key) once: a header's finding comes back from every source that
+    includes it."""
+    jobs = []
+    for e in entries:
+        argv = [compiler] + e["arguments"][1:-1] + extra + \
+            ["-o", "/dev/null", e["file"]]
+        jobs.append(argv)
+    seen = set()
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        for err in pool.map(run, jobs):
+            for line in err.splitlines():
+                m = DIAG.match(line)
+                if not m or not ours(m[1]):
+                    continue
+                path = os.path.relpath(os.path.join(ROOT, m[1]), ROOT)
+                key = f"{path}: {m[4]} [{m[5] or '?'}]"
+                seen.add((path, m[2], key))
+    counts = collections.Counter(k for _, _, k in seen)
+    lines = collections.defaultdict(list)
+    for path, ln, key in seen:
+        lines[key].append(int(ln))
+    return counts, lines
+
+
+def load_baseline():
+    """[(comments, key)] in file order; a key may repeat (one line per
+    occurrence)."""
+    out, notes, head = [], [], True
+    if not os.path.exists(BASELINE):
+        return out
+    with open(BASELINE) as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if head:  # the file's own comment, up to the first blank line
+                head = line.startswith("#")
+                if head:
+                    continue
+            if line.startswith("#") or not line.strip():
+                notes.append(line)
+            else:
+                out.append((notes, line))
+                notes = []
+    return out
+
+
+def write_baseline(counts, old):
+    notes = {}
+    for n, key in old:
+        if n and key not in notes:
+            notes[key] = n
+    head = []
+    with open(BASELINE) as f:
+        for line in f:
+            if not line.startswith("#"):
+                break
+            head.append(line.rstrip("\n"))
+    with open(BASELINE, "w") as f:
+        f.write("\n".join(head) + "\n")
+        for key in sorted(counts):
+            n = notes.get(key)
+            if n:
+                f.write("\n" + "\n".join(x for x in n if x.strip()) + "\n")
+            f.write((key + "\n") * counts[key])
+
+
+def lint(args):
+    db = os.path.join(ROOT, "compile_commands.json")
+    if not os.path.exists(db):
+        sys.exit("no compile_commands.json: `make lint` makes it")
+    with open(db) as f:
+        entries = [e for e in json.load(f) if ours(e["file"])]
+    if args.paths:
+        entries = [e for e in entries
+                   if any(e["file"].startswith(p.rstrip("/"))
+                          for p in args.paths)]
+    counts, where = findings(entries, "clang", ["-fsyntax-only"])
+    more, more_where = findings(entries, "clang", ["--analyze"])
+    counts += more
+    for key, lns in more_where.items():
+        where[key] += lns
+    old = load_baseline()
+    base = collections.Counter(k for _, k in old)
+    new = counts - base
+    for key in sorted(new):
+        path, rest = key.split(": ", 1)
+        lns = ",".join(map(str, sorted(where[key])))
+        print(f"new: {path}:{lns}: {rest}" +
+              (f" (x{new[key]} beyond the baseline)"
+               if base[key] else ""))
+    if not args.paths:
+        for key in sorted(base - counts):
+            print(f"gone (drop from the baseline): {key}")
+    print(f"clang: {len(entries)} sources, "
+          f"{sum(counts.values())} findings, {sum(new.values())} new")
+    if args.update:
+        write_baseline(counts, old)
+        print(f"baseline rewritten: {os.path.relpath(BASELINE)}")
+    if args.gcc:
+        g, _ = findings(entries, "gcc",
+                        ["-O2", "-fanalyzer", "-Wno-format-truncation"])
+        kinds = collections.Counter()
+        for key, n in g.items():
+            kinds[key.rsplit("[", 1)[1].rstrip("]")] += n
+        for k, n in kinds.most_common():
+            print(f"gcc {k}: {n}")
+    return 1 if new and not args.update else 0
+
+
+def main():
+    if sys.argv[1:2] == ["compdb"]:
+        ap = argparse.ArgumentParser(prog="lint.py compdb")
+        ap.add_argument("--cc", default="cc")
+        args = ap.parse_args(sys.argv[2:])
+        json.dump(compdb(args.cc, sys.stdin), sys.stdout, indent=1)
+        print()
+        return 0
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--update", action="store_true")
+    ap.add_argument("--gcc", action="store_true")
+    ap.add_argument("paths", nargs="*")
+    return lint(ap.parse_args())
+
+
+if __name__ == "__main__":
+    sys.exit(main())

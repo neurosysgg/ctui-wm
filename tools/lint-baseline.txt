@@ -1,0 +1,219 @@
+# `make lint`'s triaged findings (tools/lint.py): one line per occurrence,
+# keyed without line numbers. Each group's comment says why it stays --
+# a false positive (and why), or a deliberate choice. New findings get
+# fixed, or land here with a reason, never silently via --update alone.
+
+# fread/fgets loops: the stream checker models one more read after a
+# short one as a read at EOF, which just returns 0 (ferror is checked
+# after the loop where it matters)
+apps/files/chooser.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
+apps/files/chooser.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
+
+# files_load resets all/all_count (free_entries); the path loses that
+# over snprintf(d->path) and assumes stale entries
+apps/files/dir.c: Assigned value is uninitialized [core.uninitialized.Assign]
+apps/files/dir.c: Dereference of null pointer [core.NullDereference]
+
+# a child before exec: dup2(open("/dev/null"), ...) -- if /dev/null
+# can't open, the dup2 fails and the fd stays as it was, fine there
+apps/files/main.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+
+# trash_dir returns -errno on lstat failure: negative, never 0
+apps/files/ops.c: Branch condition evaluates to a garbage value [core.uninitialized.Branch]
+
+# dirfd(d) of an open DIR: never -1 (the checker models it may be)
+apps/files/preview.c: The 1st argument to 'fstatat' is between -99 and -1 but should be a valid file descriptor or AT_FDCWD [unix.StdCLibraryFunctions]
+
+# a child before exec: dup2(open("/dev/null"), ...) -- if /dev/null
+# can't open, the dup2 fails and the fd stays as it was, fine there
+apps/git/gitrun.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+
+# g_repos is a global: the checker loses that it's non-NULL whenever
+# g_repo_count > 0
+apps/git/main.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
+apps/git/main.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
+
+# a view with lines has its text (v->text.s set before any line)
+apps/git/parse.c: Addition of a null pointer (via field 's') and a probably nonzero integer value (via field 'start') may result in undefined behavior [core.NullPointerArithm]
+
+# disp_heads: rows are >= 0 and heads is set whenever it returns > 0
+apps/settings/main.c: Access to field 'enabled' results in a dereference of a null pointer (loaded from variable 'h') [core.NullDereference]
+apps/settings/main.c: Access to field 'enabled' results in a dereference of a null pointer (loaded from variable 'h') [core.NullDereference]
+apps/settings/main.c: Access to field 'enabled' results in a dereference of a null pointer (loaded from variable 'h') [core.NullDereference]
+apps/settings/main.c: Array access (via field 'model') results in a null pointer dereference [core.NullDereference]
+
+# g_v.vms is non-NULL whenever g_v.count > 0 (same allocation)
+apps/vms/main.c: Access to field 'state' results in a dereference of a null pointer (loaded from variable 'vm') [core.NullDereference]
+
+# fread/fgets loops: the stream checker models one more read after a
+# short one as a read at EOF, which just returns 0 (ferror is checked
+# after the loop where it matters)
+apps/vms/main.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
+
+# g_v.vms is non-NULL whenever g_v.count > 0 (same allocation)
+apps/vms/main.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
+
+# fread/fgets loops: the stream checker models one more read after a
+# short one as a read at EOF, which just returns 0 (ferror is checked
+# after the loop where it matters)
+apps/vms/main.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
+
+# libvirt's VIR_*_EVENT_CALLBACK: its documented way to register typed
+# event callbacks (it calls them with the right type)
+apps/vms/virt.c: cast from 'int (*)(virConnectPtr, virDomainPtr, int, int, void *)' (aka 'int (*)(struct _virConnect *, struct _virDomain *, int, int, void *)') to 'virConnectDomainEventGenericCallback' (aka 'void (*)(struct _virConnect *, struct _virDomain *, void *)') converts to incompatible function type [-Wcast-function-type-mismatch]
+apps/vms/virt.c: cast from 'void (*)(virConnectPtr, void *, int, int, void *)' (aka 'void (*)(struct _virConnect *, void *, int, int, void *)') to 'virConnectNetworkEventGenericCallback' (aka 'void (*)(struct _virConnect *, struct _virNetwork *, void *)') converts to incompatible function type [-Wcast-function-type-mismatch]
+apps/vms/virt.c: cast from 'void (*)(virConnectPtr, void *, int, int, void *)' (aka 'void (*)(struct _virConnect *, void *, int, int, void *)') to 'virConnectStoragePoolEventGenericCallback' (aka 'void (*)(struct _virConnect *, struct _virStoragePool *, void *)') converts to incompatible function type [-Wcast-function-type-mismatch]
+
+# fread/fgets loops: the stream checker models one more read after a
+# short one as a read at EOF, which just returns 0 (ferror is checked
+# after the loop where it matters)
+plugins/river/memory.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
+plugins/river/memory.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
+plugins/shot/shotview.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
+plugins/shot/shotview.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
+
+# req_drop() removes the request from a->reqs before freeing it; the
+# path assumes it wasn't in the array, which can't happen
+src/agents/btagent.c: Use of memory after it is released [unix.Malloc]
+src/agents/pkagent.c: Use of memory after it is released [unix.Malloc]
+
+# the last `at +=` of a series, kept so a line appended later can't
+# forget it
+src/agents/pkagent.c: Value stored to 'at' is never read [deadcode.DeadStores]
+
+# strerror(errno ? errno : EIO): a short write without errno still
+# reads as an error
+src/jsonedit.c: An undefined value may be read from 'errno' [unix.Errno]
+
+# fread/fgets loops: the stream checker models one more read after a
+# short one as a read at EOF, which just returns 0 (ferror is checked
+# after the loop where it matters)
+src/jsonedit.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
+src/jsonedit.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
+
+# open_at is only set once b.s holds data
+src/kittyctl.c: Addition of a null pointer (via field 's') and a probably nonzero integer value (from variable 'from') may result in undefined behavior [core.NullPointerArithm]
+src/kittyctl.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
+
+# fread/fgets loops: the stream checker models one more read after a
+# short one as a read at EOF, which just returns 0 (ferror is checked
+# after the loop where it matters)
+src/launcher/launcher.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
+src/launcher/launcher.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
+
+# dirfd(d) of an open DIR: never -1 (the checker models it may be)
+src/launcher/launcher.c: The 1st argument to 'faccessat' is between -99 and -1 but should be a valid file descriptor or AT_FDCWD [unix.StdCLibraryFunctions]
+src/launcher/launcher.c: The 1st argument to 'faccessat' is between -99 and -1 but should be a valid file descriptor or AT_FDCWD [unix.StdCLibraryFunctions]
+src/launcher/launcher.c: The 1st argument to 'fstatat' is between -99 and -1 but should be a valid file descriptor or AT_FDCWD [unix.StdCLibraryFunctions]
+src/launcher/launcher.c: The 1st argument to 'fstatat' is between -99 and -1 but should be a valid file descriptor or AT_FDCWD [unix.StdCLibraryFunctions]
+
+# while ((r = sd_bus_...) > 0): r kept for the loop's shape
+src/services/battery.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
+src/services/bluetooth.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
+src/services/bluetooth.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
+
+# a child before exec: dup2(open("/dev/null"), ...) -- if /dev/null
+# can't open, the dup2 fails and the fd stays as it was, fine there
+src/services/brightness.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+
+# fread/fgets loops: the stream checker models one more read after a
+# short one as a read at EOF, which just returns 0 (ferror is checked
+# after the loop where it matters)
+src/services/clipboard.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
+src/services/clipboard.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
+
+# while ((r = sd_bus_...) > 0): r kept for the loop's shape
+src/services/devices.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
+src/services/devices.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
+src/services/network.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
+src/services/network.c: Although the value stored to 'r' is used in the enclosing expression, the value is never actually read from 'r' [deadcode.DeadStores]
+
+# a child before exec: dup2(open("/dev/null"), ...) -- if /dev/null
+# can't open, the dup2 fails and the fd stays as it was, fine there
+src/services/volume.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+
+# sigs[i] and sig are set for every child (strdup'd signatures; only
+# an out-of-memory strdup would be NULL)
+src/super/super_zones.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
+
+# a child before exec: dup2(open("/dev/null"), ...) -- if /dev/null
+# can't open, the dup2 fails and the fd stays as it was, fine there
+src/widgets/art.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+src/widgets/weather.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+src/xdg/icons.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+
+# load_theme's result is owned by the SEARCH cache (freed with it)
+src/xdg/icontheme.c: Potential memory leak [unix.Malloc]
+
+# fread/fgets loops: the stream checker models one more read after a
+# short one as a read at EOF, which just returns 0 (ferror is checked
+# after the loop where it matters)
+src/xdg/ini.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
+src/xdg/ini.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
+src/xdg/mime.c: File position of the stream might be 'indeterminate' after a failed operation. Can cause undefined behavior [unix.Stream]
+
+# right before execvp: the image goes away with it
+src/xdg/mime.c: Potential leak of memory pointed to by 'cmd' [unix.Malloc]
+
+# fread/fgets loops: the stream checker models one more read after a
+# short one as a read at EOF, which just returns 0 (ferror is checked
+# after the loop where it matters)
+src/xdg/mime.c: Read function called when stream is in EOF state. Function has no effect [unix.Stream]
+
+# a config error in a split: the zone shows the error and stays so
+# (one-shot); ctui has no widget-tree free for the kids built so far
+src/zone.c: Potential leak of memory pointed to by 'kids' [unix.Malloc]
+src/zone.c: Potential leak of memory pointed to by 'weights' [unix.Malloc]
+
+# tests: a failed assertion's path (the helper returned NULL / -1, the
+# test goes on and would crash or report garbage -- it fails either way),
+# or a test's dead store kept for symmetry
+tests/agents_test.c: Access to field 'items' results in a dereference of a null pointer (loaded from variable 'fields') [core.NullDereference]
+tests/appshell_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/archive_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/art_test.c: Null pointer passed to 4th parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/art_test.c: Null pointer passed to 4th parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/art_test.c: Null pointer passed to 4th parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/backdrop_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/backdrop_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/backdrop_test.c: The 1st argument to 'fdopen' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+tests/brightness_test.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/brightness_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/files_ops_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/files_ops_test.c: Value stored to 'j' is never read [deadcode.DeadStores]
+tests/files_ops_test.c: Value stored to 'j' is never read [deadcode.DeadStores]
+tests/files_ops_test.c: Value stored to 'j' is never read [deadcode.DeadStores]
+tests/files_test.c: Null pointer passed to 4th parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/hub_test.c: 1st function call argument is an uninitialized value [core.CallAndMessage]
+tests/hub_test.c: The 1st argument to 'bind' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+tests/hub_test.c: The 1st argument to 'connect' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+tests/hub_test.c: The 1st argument to 'connect' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+tests/icons_test.c: Value stored to 'found' during its initialization is never read [deadcode.DeadStores]
+tests/idle_test.c: 3rd function call argument is an uninitialized value [core.CallAndMessage]
+tests/idle_test.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/idle_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/jsonedit_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/launcher_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/run_test.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/run_test.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+tests/run_test.c: The 1st argument to 'dup2' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+tests/rwm_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/settings_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/settings_test.c: The 1st argument to 'fdopen' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+tests/sway_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/sway_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/sway_test.c: The 1st argument to 'bind' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+tests/switcher_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/vms_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/volume_test.c: Access to field 'mute' results in a dereference of a null pointer (loaded from variable 'zen') [core.NullDereference]
+tests/volume_test.c: Access to field 'percent' results in a dereference of a null pointer (loaded from variable 'out') [core.NullDereference]
+tests/volume_test.c: Access to field 'percent' results in a dereference of a null pointer (loaded from variable 'out') [core.NullDereference]
+tests/wiz_test.c: The 1st argument to 'bind' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
+tests/zcomp_test.c: Null pointer passed to 1st parameter expecting 'nonnull' [core.NonNullParamChecker]
+tests/zcomp_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
+
+# a one-shot bench: its exit frees everything
+tools/wavebench.c: Potential leak of memory pointed to by 'blocks' [unix.Malloc]
+tools/wavebench.c: Potential leak of memory pointed to by 'col' [unix.Malloc]
+tools/wavebench.c: Potential leak of memory pointed to by 'rgba' [unix.Malloc]
+tools/wavebench.c: Potential leak of memory pointed to by 's' [unix.Malloc]
