@@ -42,7 +42,7 @@ Widget list: [clock](#clock), [label](#label), [text](#text),
 [column and row](#column-and-row), [windowlist](#windowlist),
 [tasks](#tasks), [notifications](#notifications), [tray](#tray),
 [media](#media), [volume](#volume), [network](#network),
-[battery](#battery), [wiz](#wiz), [bluetooth](#bluetooth), [devices](#devices),
+[battery](#battery), [wiz](#wiz), [hidpp](#hidpp), [bluetooth](#bluetooth), [devices](#devices),
 [clipboard](#clipboard), [weather](#weather), [art](#art),
 [viz](#viz), [vms](#vms), [terminal](#terminal).
 
@@ -356,8 +356,9 @@ brightness. Needs `"battery": {}`.
   lock: on/off`; a brightness row per monitor (`☀ name ━━━━━──── 80%`),
   then one per smart light (`"lights"`, below: `●` in the light's
   colour, `○` when off, `off` or `offline` in place of the level);
-  a row per battery (glyph, name, time left or to full for the
-  computer's own, `⚡` while charging, `▰▰▰▱▱` and the percentage); then,
+  a row per battery (glyph, name, a plugin's note such as a mouse's
+  `1600 dpi`, time left or to full for the computer's own, `⚡` while
+  charging, `▰▰▰▱▱` and the percentage); then,
   dimmed, whatever else blocks sleep (`zen: Playing video`).
 
 | key | type | default | meaning |
@@ -377,7 +378,9 @@ switched off or the machine reboots. On a brightness row the
 wheel steps it by `step` (up = brighter) and a click on the bar sets it
 (or drag along it). A light's row works the same (down to 0 % turns it
 off, a step up from off turns it on); its `●` switches it on or off, and
-its name opens the light's popup, the [wiz](#wiz) widget.
+its name opens the light's popup, the [wiz](#wiz) widget. A battery
+with a note (a Logitech mouse, `"mouse"` in the config) opens its
+popup from its name: the [hidpp](#hidpp) widget.
 In one row, a left click opens the popup (see
 [Common rules](#common-rules)).
 
@@ -434,6 +437,43 @@ switch the light (or apply the colour / the scene on their rows), tab
 
 ```jsonc
 { "widget": "wiz" }
+```
+
+## hidpp
+
+A Logitech mouse's settings (the hidpp plugin, `"mouse"`, see
+[config](config.md#mouse)): what the mouse's name opens from its
+battery row, or a zone's widget of its own.
+
+```
+PRO X 2                              host  onboard 1
+dpi   ‹  1600 ›   400  800  1600  3200  6400
+rate  125  250  500  1k  2k  4k  8k  Hz
+lift  low  medium  high
+```
+
+The mode lit is the one the mouse is in: `onboard 1` = its profile 1 in
+flash decides; any change here switches to `host` (kept and set again
+whenever the mouse wakes), `onboard` goes back. `lift` is the lift-off
+distance (on mice that have it). While the mouse sleeps the popup says
+`asleep` and sets nothing; the service keeps trying every 10 s, and a
+change made meanwhile is set when it wakes.
+
+Mouse: `‹ ›` (or the wheel on the number or the presets) step the DPI:
+by 50 below 1000, 100 up to 5000, then 500; a preset, a rate or a
+distance sets it; `host`/`onboard` switch. Keys: up/down pick a row,
+left/right step it, space/enter on the mode row switch it, tab = the
+next mouse, Esc closes the popup.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `arg` | string | the first mouse | the mouse to start on (its serial) |
+| `fg`, `bg` | color | `default` | |
+| `dim_fg` | color | `blue` | labels, what can't be set |
+| `sel_fg` | color | `cyan` | arrows, what is set, the row the keys act on |
+
+```jsonc
+{ "widget": "hidpp" }
 ```
 
 ## bluetooth

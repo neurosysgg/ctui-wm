@@ -243,6 +243,10 @@ typedef struct {
   /* the top-level "lights" object: smart lights, run by the wiz plugin's
    * service (plugins/wiz/wiz.h) as brightness rows; NULL = none */
   const CTUI_WM_JSON *lights;
+  /* the top-level "mouse" object: Logitech mice (sensitivity, report
+   * rate), run by the hidpp plugin's service (plugins/hidpp/hidpp.h) as
+   * the battery widget's extras; NULL = none */
+  const CTUI_WM_JSON *mouse;
   /* the top-level "screenshot" object: where shots go, autosave, the
    * programs that select and capture (read by the shot plugin and the
    * supervisor); NULL = the defaults */

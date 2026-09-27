@@ -1,0 +1,556 @@
+/* The hidpp plugin without a real mouse: the uevent parser and the DPI
+ * lists, a fake HID++ mouse on a socketpair driving the store (the probe,
+ * host mode with the wants, a reconnect, timeouts and the receiver's
+ * errors), the popup widget (hidppview.c), and the extras by a battery in
+ * the battery widget (widgets/batview.c). */
+/* strdup(), mkdtemp() are POSIX, not C11 */
+#define _DEFAULT_SOURCE
+
+#include "hidpp.h"
+#include "hidppview.h"
+#include "widgets/batview.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+static CTUI_WM_JSON *parse(const char *text) {
+  char err[128];
+  return ctui_wm_json_parse(text, err, sizeof err);
+}
+
+/* --- a fake mouse: the Superlight 2's features at its indices --- */
+
+enum { F_WSTATUS = 4, F_DPI = 9, F_RATE = 12, F_ONBOARD = 13 };
+
+/* 100..2000 by 50, 3000..32000 by 100: two pages of 13 bytes */
+static const unsigned char DPI_LIST[] = {0x00, 0x64, 0xe0, 0x32, 0x07,
+                                         0xd0, 0x0b, 0xb8, 0xe0, 0x64,
+                                         0x7d, 0x00, 0x00, 0x00};
+
+typedef struct {
+  int fd;
+  int asleep;  /* answer as the receiver does for a device that isn't there */
+  int mute;    /* don't answer at all */
+  int mode;    /* 1 onboard, 2 host */
+  int dpi, lod, rate_bit;
+  int requests;
+} FAKE;
+
+static void fake_answer(FAKE *f, const unsigned char *q) {
+  unsigned char r[20] = {0x11, q[1], q[2], q[3]};
+  unsigned char *p = r + 4;
+  int func = q[3] >> 4;
+  const unsigned char *a = q + 4;
+  f->requests++;
+  if (f->mute) {
+    return;
+  }
+  if (f->asleep) {
+    unsigned char e[7] = {0x10, q[1], 0x8f, q[2], q[3], 0x09, 0};
+    (void)!write(f->fd, e, sizeof e);
+    return;
+  }
+  if (q[2] == 0 && func == 0) {
+    int code = a[0] << 8 | a[1];
+    p[0] = code == 0x2202   ? F_DPI
+           : code == 0x8061 ? F_RATE
+           : code == 0x8100 ? F_ONBOARD
+           : code == 0x1d4b ? F_WSTATUS
+                            : 0;
+  } else if (q[2] == F_DPI && func == 1) {
+    p[1] = 5;
+    p[2] = 0x0f; /* Y apart, lift-off distance */
+  } else if (q[2] == F_DPI && func == 2) {
+    int page = a[2];
+    p[2] = (unsigned char)page;
+    for (int i = 0; i < 13 && page * 13 + i < (int)sizeof DPI_LIST; i++) {
+      p[3 + i] = DPI_LIST[page * 13 + i];
+    }
+  } else if (q[2] == F_DPI && func == 5) {
+    p[1] = p[3] = p[5] = p[7] = (unsigned char)(f->dpi >> 8);
+    p[2] = p[4] = p[6] = p[8] = (unsigned char)f->dpi;
+    p[9] = (unsigned char)f->lod;
+  } else if (q[2] == F_DPI && func == 6) {
+    f->dpi = a[1] << 8 | a[2];
+    f->lod = a[5];
+  } else if (q[2] == F_RATE && func == 1) {
+    p[1] = 0x7f;
+  } else if (q[2] == F_RATE && func == 2) {
+    p[0] = (unsigned char)f->rate_bit;
+  } else if (q[2] == F_RATE && func == 3) {
+    f->rate_bit = a[0];
+  } else if (q[2] == F_ONBOARD && func == 1) {
+    f->mode = a[0];
+  } else if (q[2] == F_ONBOARD && func == 2) {
+    p[0] = (unsigned char)f->mode;
+  } else if (q[2] == F_ONBOARD && func == 4) {
+    p[1] = 1;
+  } else {
+    unsigned char e[20] = {0x11, q[1], 0xff, q[2], q[3], 0x02};
+    (void)!write(f->fd, e, sizeof e);
+    return;
+  }
+  (void)!write(f->fd, r, sizeof r);
+}
+
+/* answers what the store wrote and feeds the answers back, until quiet */
+static void pump(CTUI_WM_HIDPP *h, CTUI_WM_HIDPP_DEV *d, FAKE *f, long now) {
+  for (int round = 0; round < 64; round++) {
+    unsigned char q[64];
+    ssize_t n = recv(f->fd, q, sizeof q, MSG_DONTWAIT);
+    if (n <= 0) {
+      return;
+    }
+    fake_answer(f, q);
+    ctui_wm_hidpp_read(h, d, now);
+  }
+}
+
+static int changes;
+static void on_changed(CTUI_WM_HIDPP *h, void *userdata) {
+  (void)h;
+  (void)userdata;
+  changes++;
+}
+
+static void test_parsing(void) {
+  int index;
+  char serial[32], name[64];
+  CTUI_TEST_ASSERT(
+      ctui_wm_hidpp_uevent("DRIVER=logitech-hidpp-device\nHID_ID=0003:0000046D:"
+                           "000040A9\nHID_NAME=Logitech PRO X 2\nHID_PHYS=usb-"
+                           "0000:0d:00.3-4/input2:1\nHID_UNIQ=54-71-1b-10\n",
+                           &index, serial, sizeof serial, name,
+                           sizeof name) &&
+          index == 1 && strcmp(serial, "54-71-1b-10") == 0 &&
+          strcmp(name, "Logitech PRO X 2") == 0,
+      "uevent: a mouse behind a receiver is device 1, serial = HID_UNIQ");
+  CTUI_TEST_ASSERT(
+      ctui_wm_hidpp_uevent("DRIVER=logitech-hidpp-device\nHID_PHYS=usb-0000:"
+                           "0d:00.3-2/input2\nHID_NAME=G502\n",
+                           &index, serial, sizeof serial, name,
+                           sizeof name) &&
+          index == 0xff && !*serial,
+      "uevent: wired is device 0xff");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_hidpp_uevent("DRIVER=hid-generic\nHID_NAME=Logitech USB "
+                            "Receiver\n",
+                            &index, serial, sizeof serial, name, sizeof name),
+      "uevent: the receiver itself (hid-generic) isn't one");
+
+  CTUI_WM_HIDPP_DEV d = {.dpi_n = 0};
+  d.dpi_n = ctui_wm_hidpp_dpi_ranges(DPI_LIST, sizeof DPI_LIST, d.dpis,
+                                     CTUI_WM_HIDPP_MAX_RANGES);
+  CTUI_TEST_ASSERT(d.dpi_n == 2 && d.dpis[0].from == 100 &&
+                       d.dpis[0].to == 2000 && d.dpis[0].step == 50 &&
+                       d.dpis[1].from == 3000 && d.dpis[1].to == 32000 &&
+                       d.dpis[1].step == 100,
+                   "DPI list: a value, a step to the next = a range");
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_dpi_snap(&d, 1625) == 1650 &&
+                       ctui_wm_hidpp_dpi_snap(&d, 40) == 100 &&
+                       ctui_wm_hidpp_dpi_snap(&d, 2800) == 3000 &&
+                       ctui_wm_hidpp_dpi_snap(&d, 99999) == 32000,
+                   "snap: to the step, the ends, over the gap");
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_dpi_step(&d, 1600, 1) == 1700 &&
+                       ctui_wm_hidpp_dpi_step(&d, 1650, 1) == 1700 &&
+                       ctui_wm_hidpp_dpi_step(&d, 1650, -1) == 1600 &&
+                       ctui_wm_hidpp_dpi_step(&d, 950, 1) == 1000 &&
+                       ctui_wm_hidpp_dpi_step(&d, 1000, -1) == 950,
+                   "step: 50s below 1000, 100s above, on their grid");
+  /* the PRO X Superlight 2's own list: steps chained off each other */
+  static const unsigned char REAL[] = {
+      0x00, 0x64, 0xe0, 0x01, 0x00, 0xc8, 0xe0, 0x02, 0x01, 0xf4, 0xe0,
+      0x05, 0x03, 0xe8, 0xe0, 0x0a, 0x07, 0xd0, 0xe0, 0x14, 0x13, 0x88,
+      0xe0, 0x32, 0x27, 0x10, 0xe0, 0x64, 0x4e, 0x20, 0xe0, 0x7d, 0x7d,
+      0x00, 0xe0, 0xc8, 0xab, 0xe0, 0x00, 0x00};
+  CTUI_WM_HIDPP_DEV real = {0};
+  real.dpi_n = ctui_wm_hidpp_dpi_ranges(REAL, sizeof REAL, real.dpis,
+                                        CTUI_WM_HIDPP_MAX_RANGES);
+  CTUI_TEST_ASSERT(real.dpi_n == 9 && real.dpis[0].step == 1 &&
+                       real.dpis[1].from == 200 && real.dpis[1].step == 2 &&
+                       real.dpis[8].from == 32000 &&
+                       real.dpis[8].to == 44000 && real.dpis[8].step == 200,
+                   "DPI list: chained steps, 100 +1 200 +2 500 ... 44000");
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_dpi_snap(&real, 2803) == 2800 &&
+                       ctui_wm_hidpp_dpi_snap(&real, 33050) == 33000 &&
+                       ctui_wm_hidpp_dpi_step(&real, 2800, 1) == 2900 &&
+                       ctui_wm_hidpp_dpi_step(&real, 5000, 1) == 5500,
+                   "chained: snapped and stepped on the grid");
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_dpi_step(&d, 2000, 1) == 3000 &&
+                       ctui_wm_hidpp_dpi_step(&d, 3000, -1) == 2000 &&
+                       ctui_wm_hidpp_dpi_step(&d, 32000, 1) == 32000 &&
+                       ctui_wm_hidpp_dpi_step(&d, 100, -1) == 100,
+                   "step: across a gap in the list, stuck at its ends");
+}
+
+static void test_mouse(void) {
+  char dir[] = "/tmp/hidpp_test.XXXXXX";
+  CTUI_TEST_ASSERT(mkdtemp(dir) != NULL, "a scratch state dir");
+  char cfg[700];
+  snprintf(cfg, sizeof cfg, "{\"state\":\"%s/mouse.json\",\"presets\":[800,"
+                            "1625]}",
+           dir);
+  CTUI_WM_JSON *s = parse(cfg);
+  CTUI_WM_HIDPP h;
+  char err[256] = "";
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_init(&h, s, err, sizeof err) == 0 &&
+                       h.preset_n == 2,
+                   "init: the state path and presets");
+  ctui_wm_json_free(s);
+  CTUI_WM_JSON *bad = parse("{\"presets\":[5]}");
+  CTUI_WM_HIDPP h2;
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_init(&h2, bad, err, sizeof err) == -1,
+                   "init: a preset that isn't a DPI is refused");
+  ctui_wm_json_free(bad);
+  h.changed = on_changed;
+
+  int sp[2];
+  socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0, sp);
+  FAKE f = {.fd = sp[1], .mode = 1, .dpi = 2800, .lod = 2, .rate_bit = 3};
+  long now = 1000;
+  CTUI_WM_HIDPP_DEV *d =
+      ctui_wm_hidpp_add(&h, sp[0], 1, "54-71-1b-10", "Logitech PRO X 2", now);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(d->ready && d->online && !d->probing &&
+                       strcmp(d->name, "PRO X 2") == 0,
+                   "probe: read through, the name without \"Logitech \"");
+  CTUI_TEST_ASSERT(d->f_dpi == F_DPI && d->f_rate == F_RATE &&
+                       d->f_onboard == F_ONBOARD && d->f_wstatus == F_WSTATUS,
+                   "probe: the features' indices");
+  CTUI_TEST_ASSERT(d->dpi == 2800 && d->rate == 1000 && d->lod == 2 &&
+                       d->has_y && d->has_lod && d->rates == 0x7f &&
+                       d->onboard && d->profile == 1 && d->dpi_n == 2 &&
+                       d->dpis[1].to == 32000,
+                   "probe: settings, the rates, onboard profile 1, both "
+                   "pages of the DPI list");
+  CTUI_TEST_ASSERT(f.mode == 1 && f.dpi == 2800,
+                   "no wants: the mouse is left as it is");
+
+  CTUI_WM_BUF b = {0};
+  int n = 0;
+  ctui_wm_hidpp_extras(&h, &b, &n);
+  CTUI_TEST_ASSERT(n == 1 && strstr(b.s, "\"note\":\"2800 dpi\"") &&
+                       strstr(b.s, "\"widget\":\"hidpp\"") &&
+                       strstr(b.s, "\"mode\":\"onboard\"") &&
+                       strstr(b.s, "\"rates\":[125,250,500,1000,2000,4000,"
+                                   "8000]") &&
+                       strstr(b.s, "\"presets\":[800,1650]") &&
+                       strstr(b.s, "\"dpi_min\":100,\"dpi_max\":32000"),
+                   "extras: the note, the popup, the state; presets snapped");
+  free(b.s);
+
+  /* a change: host mode, then the settings, kept in the state file */
+  CTUI_WM_JSON *cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\","
+                            "\"action\":\"set\",\"dpi\":1625}");
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_command(&h, cmd, now) == 1 && d->dpi == 1650 &&
+                       !d->onboard,
+                   "set dpi: snapped, the store in host mode at once");
+  ctui_wm_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.mode == 2 && f.dpi == 1650 && f.lod == 2,
+                   "set dpi: the mouse went to host mode with it (lift-off "
+                   "kept)");
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\",\"action\":"
+              "\"set\",\"rate\":2000,\"lod\":0}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_wm_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.rate_bit == 4 && f.lod == 0 && f.dpi == 1650,
+                   "set rate + lift-off");
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\",\"action\":"
+              "\"set\",\"rate\":3000}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_wm_json_free(cmd);
+  CTUI_TEST_ASSERT(d->rate == 2000, "a rate the mouse hasn't got is ignored");
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\",\"action\":"
+              "\"set\",\"dpi_step\":1}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_wm_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(d->dpi == 1700 && f.dpi == 1700, "dpi_step: the next one");
+
+  CTUI_WM_HIDPP h3;
+  snprintf(cfg, sizeof cfg, "{\"state\":\"%s/mouse.json\"}", dir);
+  s = parse(cfg);
+  ctui_wm_hidpp_init(&h3, s, err, sizeof err);
+  ctui_wm_json_free(s);
+  const CTUI_WM_HIDPP_WANT *w = NULL;
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_load(&h3) == 0 &&
+                       (w = ctui_wm_hidpp_want(&h3, "54-71-1b-10")) &&
+                       w->dpi == 1700 && w->rate == 2000 && w->lod == 0,
+                   "the wants are in the state file");
+  ctui_wm_hidpp_free(&h3);
+
+  /* the mouse powered off and on: onboard again, then a (re)connect event
+   * -> read again and set again */
+  f.mode = 1;
+  f.dpi = 2800;
+  f.rate_bit = 3;
+  unsigned char ev[20] = {0x11, 1, F_WSTATUS, 0x00, 1, 1};
+  (void)!write(sp[1], ev, sizeof ev);
+  ctui_wm_hidpp_read(&h, d, now);
+  CTUI_TEST_ASSERT(d->probing, "a connect event starts a probe");
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.mode == 2 && f.dpi == 1700 && f.rate_bit == 4 &&
+                       f.lod == 0 && !d->onboard && d->dpi == 1700,
+                   "reconnected: host mode and the wants again");
+
+  /* no answer: offline after the timeout, probed again later */
+  f.mute = 1;
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\",\"action\":"
+              "\"set\",\"dpi\":800}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_wm_json_free(cmd);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_next_ms(&h, now) ==
+                       CTUI_WM_HIDPP_TIMEOUT_MS,
+                   "a request in flight: due at its timeout");
+  changes = 0;
+  now += CTUI_WM_HIDPP_TIMEOUT_MS;
+  ctui_wm_hidpp_tick(&h, now);
+  CTUI_TEST_ASSERT(!d->online && d->queued == 0 && changes == 1 &&
+                       ctui_wm_hidpp_next_ms(&h, now) ==
+                           CTUI_WM_HIDPP_RETRY_MS,
+                   "timeout: offline, told, retried later");
+  b = (CTUI_WM_BUF){0};
+  n = 0;
+  ctui_wm_hidpp_extras(&h, &b, &n);
+  CTUI_TEST_ASSERT(n == 1 && strstr(b.s, "\"note\":\"asleep\"") &&
+                       strstr(b.s, "\"online\":false"),
+                   "extras: asleep");
+  free(b.s);
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\",\"action\":"
+              "\"set\",\"dpi\":1200}");
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_command(&h, cmd, now) == 0 &&
+                       ctui_wm_hidpp_want(&h, "54-71-1b-10")->dpi == 1200,
+                   "a change while asleep is kept for its wake");
+  ctui_wm_json_free(cmd);
+
+  /* the receiver answers for it while it sleeps */
+  f.mute = 0;
+  f.asleep = 1;
+  now += CTUI_WM_HIDPP_RETRY_MS;
+  ctui_wm_hidpp_tick(&h, now);
+  CTUI_TEST_ASSERT(d->probing, "retry: probed again");
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(!d->online && !d->probing && d->retry_at > now,
+                   "the receiver's 0x8f error: still asleep");
+  f.asleep = 0;
+  now += CTUI_WM_HIDPP_RETRY_MS;
+  ctui_wm_hidpp_tick(&h, now);
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(d->online && f.dpi == 1200 && f.mode == 2,
+                   "awake: the change made while asleep is set");
+
+  /* back to the onboard profile: the wants forgotten */
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\",\"action\":"
+              "\"onboard\"}");
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_command(&h, cmd, now) == 1 && d->onboard &&
+                       !ctui_wm_hidpp_want(&h, "54-71-1b-10"),
+                   "onboard: back to the profile, nothing kept");
+  ctui_wm_json_free(cmd);
+  f.dpi = 2800; /* the profile's */
+  pump(&h, d, &f, now);
+  CTUI_TEST_ASSERT(f.mode == 1 && d->dpi == 2800 && d->profile == 1,
+                   "onboard: the profile's values read back");
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"nope\",\"action\":\"set\","
+              "\"dpi\":800}");
+  CTUI_TEST_ASSERT(ctui_wm_hidpp_command(&h, cmd, now) == 0,
+                   "another serial isn't ours");
+  ctui_wm_json_free(cmd);
+
+  /* a feature error mid-way doesn't stall the queue */
+  unsigned char e[20] = {0x11, 1, 0xff, F_DPI, 0x5b, 0x02};
+  cmd = parse("{\"cmd\":\"mouse\",\"serial\":\"54-71-1b-10\",\"action\":"
+              "\"set\",\"dpi\":800,\"rate\":500}");
+  ctui_wm_hidpp_command(&h, cmd, now);
+  ctui_wm_json_free(cmd);
+  unsigned char q[64];
+  while (recv(sp[1], q, sizeof q, MSG_DONTWAIT) > 0) {
+    if (q[2] == F_DPI) {
+      e[4] = q[3];
+      (void)!write(sp[1], e, sizeof e); /* refused */
+    } else {
+      fake_answer(&f, q);
+    }
+    ctui_wm_hidpp_read(&h, d, now);
+  }
+  CTUI_TEST_ASSERT(f.rate_bit == 2 && d->queued == 0 && d->online,
+                   "a refused request is dropped, the next ones go");
+
+  /* unplugged: the node goes away */
+  close(sp[1]);
+  ctui_wm_hidpp_read(&h, d, now);
+  CTUI_TEST_ASSERT(h.count == 0, "unplugged: dropped");
+  ctui_wm_hidpp_free(&h);
+  char path[700];
+  snprintf(path, sizeof path, "%s/mouse.json", dir);
+  unlink(path);
+  rmdir(dir);
+}
+
+static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->w = comp->cols;
+  self->h = comp->rows;
+}
+
+static const char SNAPSHOT[] =
+    "{\"battery\":{\"loaded\":true,\"devices\":["
+    "{\"kind\":\"mouse\",\"name\":\"PRO X 2\",\"serial\":\"54-71-1b-10\","
+    "\"percent\":44,\"level\":\"\",\"state\":\"discharging\"},"
+    "{\"kind\":\"keyboard\",\"name\":\"K\",\"serial\":\"\",\"percent\":80,"
+    "\"level\":\"\",\"state\":\"discharging\"}],"
+    "\"extras\":[{\"serial\":\"54-71-1b-10\",\"note\":\"2800 dpi\","
+    "\"widget\":\"hidpp\",\"arg\":\"54-71-1b-10\",\"mouse\":{\"name\":"
+    "\"PRO X 2\",\"online\":true,\"mode\":\"onboard\",\"profile\":1,"
+    "\"dpi\":2800,\"dpi_min\":100,\"dpi_max\":32000,\"rate\":1000,\"lod\":2,"
+    "\"rates\":[125,250,500,1000,2000,4000,8000],\"presets\":[400,800,1600,"
+    "3200]}}],\"displays\":[]}}";
+
+static void test_batview(void) {
+  CTUI_WM_BATVIEW bv = ctui_wm_batview_make();
+  bv.zone = "DP-1/widgets";
+  CTUI_WM_JSON *msg = parse(SNAPSHOT);
+  CTUI_TEST_ASSERT(ctui_wm_batview_load(&bv, msg) && bv.count == 2 &&
+                       bv.devices[0].note &&
+                       strcmp(bv.devices[0].widget, "hidpp") == 0 &&
+                       !bv.devices[1].note,
+                   "batview: the extra lands on the battery with its serial");
+  ctui_wm_json_free(msg);
+  int rows = 3, cols = 40;
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, 0, 0, &bv, ctui_wm_batview_render, fill_layout);
+  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "PRO X 2  2800 dpi") &&
+                       ctui_test_row_contains(screen, 0, "44%"),
+                   "batview: the note after the name");
+  char cmd[512];
+  CTUI_TEST_ASSERT(ctui_wm_batview_click(&bv, 0, 5, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"widget_popup\"") &&
+                       strstr(cmd, "\"widget\":\"hidpp\"") &&
+                       strstr(cmd, "\"arg\":\"54-71-1b-10\""),
+                   "batview: a click on it opens the mouse's popup");
+  CTUI_TEST_ASSERT(!ctui_wm_batview_click(&bv, 1, 5, cmd, sizeof cmd),
+                   "batview: a battery without an extra has no popup");
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+  ctui_wm_batview_clear(&bv);
+}
+
+static int find_col(CTUI_SCREEN *screen, int row, const char *text) {
+  int cols = screen->cols;
+  char line[512];
+  int n = 0;
+  for (int c = 0; c < cols && n < (int)sizeof line - 1; c++) {
+    uint32_t ch = screen->cells[row * cols + c].ch;
+    line[n++] = ch < 128 && ch ? (char)ch : '?';
+  }
+  line[n] = '\0';
+  char *at = strstr(line, text);
+  return at ? (int)(at - line) : -1;
+}
+
+static void test_view(void) {
+  CTUI_WM_HIDPPVIEW v = ctui_wm_hidppview_make();
+  v.want = strdup("54-71-1b-10");
+  CTUI_WM_JSON *msg = parse(SNAPSHOT);
+  CTUI_TEST_ASSERT(ctui_wm_hidppview_load(&v, msg) && v.count == 1 &&
+                       !v.want && v.mice[0].rate_n == 7 &&
+                       v.mice[0].onboard && v.mice[0].lod == 2,
+                   "view: the mice from the extras");
+  ctui_wm_json_free(msg);
+  int rows = 5, cols = 56;
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, 0, 0, &v, ctui_wm_hidppview_render, fill_layout);
+  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "PRO X 2") &&
+                       ctui_test_row_contains(screen, 0, "host  onboard 1") &&
+                       ctui_test_row_contains(screen, 2, " 2800 ") &&
+                       ctui_test_row_contains(screen, 2, "400  800  1600") &&
+                       ctui_test_row_contains(screen, 3, "125  250  500  1k  "
+                                                         "2k  4k  8k  Hz") &&
+                       ctui_test_row_contains(screen, 4, "low  medium  high"),
+                   "view: mode, dpi, rate and lift rows");
+  char cmd[512];
+  int c = find_col(screen, 2, "1600");
+  CTUI_TEST_ASSERT(c > 0 && ctui_wm_hidppview_mouse(&v, 2, c, 0, cmd,
+                                                    sizeof cmd) &&
+                       strstr(cmd, "\"cmd\":\"mouse\"") &&
+                       strstr(cmd, "\"serial\":\"54-71-1b-10\"") &&
+                       strstr(cmd, "\"dpi\":1600"),
+                   "view: a preset sets it");
+  c = find_col(screen, 3, "2k");
+  CTUI_TEST_ASSERT(ctui_wm_hidppview_mouse(&v, 3, c, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"rate\":2000"),
+                   "view: a rate sets it");
+  CTUI_TEST_ASSERT(ctui_wm_hidppview_mouse(&v, 3, c, 1, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"rate\":2000"),
+                   "view: the wheel on the rates steps from the one set");
+  c = find_col(screen, 2, "2800");
+  CTUI_TEST_ASSERT(ctui_wm_hidppview_mouse(&v, 2, c, -1, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"dpi_step\":-1"),
+                   "view: the wheel on the value steps the dpi");
+  c = find_col(screen, 0, "host");
+  CTUI_TEST_ASSERT(ctui_wm_hidppview_mouse(&v, 0, c, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"action\":\"set\""),
+                   "view: host = host mode as it is");
+  c = find_col(screen, 0, "onboard");
+  CTUI_TEST_ASSERT(!ctui_wm_hidppview_mouse(&v, 0, c, 0, cmd, sizeof cmd),
+                   "view: onboard while onboard: nothing");
+  c = find_col(screen, 4, "low");
+  CTUI_TEST_ASSERT(ctui_wm_hidppview_mouse(&v, 4, c, 0, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"lod\":0"),
+                   "view: a lift-off distance sets it");
+  v.row = HIDPPVIEW_ROW_DPI;
+  CTUI_TEST_ASSERT(ctui_wm_hidppview_key(&v, CTUI_KEY_RIGHT, 0, cmd,
+                                         sizeof cmd) &&
+                       strstr(cmd, "\"dpi_step\":1"),
+                   "keys: right steps the dpi up");
+  ctui_wm_hidppview_key(&v, CTUI_KEY_DOWN, 0, cmd, sizeof cmd);
+  CTUI_TEST_ASSERT(v.row == HIDPPVIEW_ROW_RATE &&
+                       ctui_wm_hidppview_key(&v, CTUI_KEY_LEFT, 0, cmd,
+                                             sizeof cmd) &&
+                       strstr(cmd, "\"rate\":500"),
+                   "keys: down to the rates, left = the next slower");
+  ctui_wm_hidppview_key(&v, CTUI_KEY_DOWN, 0, cmd, sizeof cmd);
+  ctui_wm_hidppview_key(&v, CTUI_KEY_DOWN, 0, cmd, sizeof cmd);
+  CTUI_TEST_ASSERT(v.row == HIDPPVIEW_ROW_MODE &&
+                       ctui_wm_hidppview_key(&v, CTUI_KEY_ENTER, 0, cmd,
+                                             sizeof cmd) &&
+                       strstr(cmd, "\"action\":\"set\""),
+                   "keys: enter on the mode row flips it");
+  v.mice[0].online = 0;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "asleep") &&
+                       !ctui_wm_hidppview_mouse(&v, 2, find_col(screen, 2,
+                                                                "1600"),
+                                                0, cmd, sizeof cmd),
+                   "view: asleep, nothing to set");
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+  ctui_wm_hidppview_clear(&v);
+}
+
+int main(void) {
+  ctui_log_init(E_WRN | E_ERR);
+  test_parsing();
+  test_mouse();
+  test_batview();
+  test_view();
+  ctui_log_shutdown();
+  return ctui_test_summary();
+}

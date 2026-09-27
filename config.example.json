@@ -204,6 +204,9 @@
   //   "hosts": ["192.168.3.20"],
   //   "names": { "a8bb50aabbcc": "Desk lamp" },
   // },
+  // Logitech mice (the hidpp plugin): DPI, report rate and lift-off
+  // distance from the popup their name opens in "battery" widgets
+  // "mouse": {},
   // screenshots (super+shift+s under river, else `ctui-wm screenshot`):
   // slurp picks the area, grim takes it, the popup lies over it
   // "screenshot": { "dir": "~/Pictures/Screenshots", "autosave": true },

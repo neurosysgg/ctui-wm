@@ -33,7 +33,8 @@
 /* a service a plugin runs inside the supervisor (the `service` slot), driven
  * from its main loop like the built-in ones. Its state reaches widgets as
  * brightness rows (brightness.h's "displays" in the battery snapshot:
- * plugins/wiz's lights); widgets' commands about them come back through
+ * plugins/wiz's lights) or extras by a battery (plugins/hidpp's mice);
+ * widgets' commands about them come back through
  * `command`. Every function may be NULL but free. */
 typedef struct CTUI_WM_SERVICE CTUI_WM_SERVICE;
 struct CTUI_WM_SERVICE {
@@ -53,6 +54,14 @@ struct CTUI_WM_SERVICE {
   /* the host's: called after something shown changed */
   void (*changed)(CTUI_WM_SERVICE *s, void *userdata);
   void *userdata;
+  /* extras for the battery snapshot's "extras" array, each after a ','
+   * when *n is non-zero (counted up): {"serial", "note", "widget", "arg",
+   * ...}, what the battery widget shows by the UPower device with that
+   * Serial (plugins/hidpp's mice: "1600 dpi", its name opens "widget"
+   * with "arg" as a popup). Appended: a service built before it has
+   * none, so the host only reads it from services that set it (plugins
+   * are installed together, config_size catches the rest) */
+  void (*extras)(CTUI_WM_SERVICE *s, CTUI_WM_BUF *out, int *n);
 };
 
 /* reading archives (the `archive` slot, plugins/archive: libarchive), for
@@ -111,7 +120,8 @@ typedef struct {
   int (*wm)(const CTUI_WM_CONFIG *cfg, const char *config_path);
 
   /* the supervisor's service for this plugin's top-level config object
-   * (plugins/wiz: "lights"), started now; NULL with why in err */
+   * (plugins/wiz: "lights", plugins/hidpp: "mouse"), started now; NULL
+   * with why in err */
   CTUI_WM_SERVICE *(*service)(const CTUI_WM_CONFIG *cfg, long now_ms,
                               char *err, size_t err_cap);
   /* reading archives (ctui-files) */

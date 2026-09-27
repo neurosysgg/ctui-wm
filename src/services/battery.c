@@ -57,6 +57,7 @@ static void device_free(CTUI_WM_BATTERY_DEV *d) {
   free(d->path);
   free(d->name);
   free(d->native);
+  free(d->serial);
 }
 
 CTUI_WM_BATTERY_DEV *ctui_wm_battery_device(CTUI_WM_BATTERY *b,
@@ -229,6 +230,8 @@ void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_WM_BUF *out) {
     ctui_wm_buf_printf(out, "%s{\"kind\":\"%s\",\"name\":", i ? "," : "",
                        kind_name(d->type));
     ctui_wm_json_quote(out, display_name(d));
+    ctui_wm_buf_add(out, ",\"serial\":", 10);
+    ctui_wm_json_quote(out, str(d->serial));
     ctui_wm_buf_printf(out,
                        ",\"percent\":%d,\"level\":\"%s\",\"state\":\"%s\","
                        "\"time\":%lld,\"supply\":%s,\"warning\":\"%s\"}",
@@ -258,7 +261,12 @@ void ctui_wm_battery_json(const CTUI_WM_BATTERY *b, CTUI_WM_BUF *out) {
     ctui_wm_json_quote(out, b->blockers[i].reason);
     ctui_wm_buf_printf(out, "}");
   }
-  ctui_wm_buf_printf(out, "]}");
+  ctui_wm_buf_printf(out, "]},\"extras\":[");
+  int n_extras = 0;
+  if (b->extras) {
+    b->extras(out, &n_extras, b->extras_data);
+  }
+  ctui_wm_buf_add(out, "]", 1);
   ctui_wm_brightness_json(&b->brightness, out);
   ctui_wm_buf_printf(out, "}}");
 }
@@ -368,6 +376,9 @@ static int read_prop(CTUI_WM_BATTERY *b, KIND kind, CTUI_WM_BATTERY_DEV *d,
   }
   if (strcmp(key, "NativePath") == 0) {
     return read_string(msg, type, &d->native);
+  }
+  if (strcmp(key, "Serial") == 0) {
+    return read_string(msg, type, &d->serial);
   }
   for (size_t i = 0; i < sizeof fields / sizeof *fields; i++) {
     if (strcmp(key, fields[i].key) == 0) {

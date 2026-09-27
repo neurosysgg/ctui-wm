@@ -25,7 +25,10 @@
  * a brightness row the wheel steps it by "step" % (default 5) and a click
  * on the bar sets it (dragging from there keeps setting it); a light's ●
  * switches it on/off, its name opens the lights' popup ("widget": "wiz":
- * colour, white, scenes). */
+ * colour, white, scenes). A battery a plugin has an extra for (the
+ * snapshot's "extras", by serial: plugins/hidpp's mice) shows its note
+ * after the name ("🖱 PRO X 2  1600 dpi"), and a click there opens the
+ * extra's popup ("widget": "hidpp": sensitivity, report rate, ...). */
 
 typedef struct {
   char kind[24], level[16], state[24], warning[16];
@@ -33,6 +36,9 @@ typedef struct {
   int percent;
   long long time; /* seconds, 0 = unknown */
   int supply;
+  /* a plugin's extra for it (by serial; NULL = none): shown after the
+   * name, and its name opens widget with arg as a popup */
+  char *note, *widget, *arg;
 } CTUI_WM_BATVIEW_DEV;
 
 typedef struct {
@@ -50,6 +56,7 @@ typedef enum {
   CTUI_WM_BATVIEW_DISPLAY_BAR, /* a click sets */
   CTUI_WM_BATVIEW_LIGHT_SWITCH, /* a light's ●: on/off */
   CTUI_WM_BATVIEW_LIGHT_NAME,   /* a light's name: its popup */
+  CTUI_WM_BATVIEW_DEVICE_NAME,  /* a battery with an extra: its popup */
 } CTUI_WM_BATVIEW_WHAT;
 
 /* a clickable span (widget-relative, col1 exclusive) */

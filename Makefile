@@ -133,7 +133,7 @@ APP_CFLAGS_vms = $(VMS_CFLAGS)
 APP_LIBS_vms = $(VMS_LIBS)
 
 .DEFAULT_GOAL := all
-all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so \
+all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so $(APP_BINS)
 
 ctui-wm: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(GEN)
@@ -169,6 +169,14 @@ WIZ_HDR = $(wildcard plugins/wiz/*.h)
 plugins/wiz.so: $(WIZ_SRC) $(WIZ_HDR) $(WM_HDR) $(CTUI_HDR)
 	$(CC) $(CFLAGS) -Iplugins/wiz -fPIC -shared -Wl,-Bsymbolic -o $@ \
 		$(WIZ_SRC) -lm
+
+# Logitech mice over HID++ (hidraw): nothing to link
+HIDPP_SRC = $(wildcard plugins/hidpp/*.c)
+HIDPP_HDR = $(wildcard plugins/hidpp/*.h)
+
+plugins/hidpp.so: $(HIDPP_SRC) $(HIDPP_HDR) $(WM_HDR) $(CTUI_HDR)
+	$(CC) $(CFLAGS) -Iplugins/hidpp -fPIC -shared -Wl,-Bsymbolic -o $@ \
+		$(HIDPP_SRC)
 
 # the screenshot popup: nothing to link (grim and slurp do the capture)
 SHOT_SRC = $(wildcard plugins/shot/*.c)
@@ -217,16 +225,17 @@ LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
 	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC) \
 	$(filter-out plugins/river/plugin.c,$(RIVER_SRC)) $(RIVER_GEN_C) \
 	$(filter-out plugins/wiz/plugin.c,$(WIZ_SRC)) \
+	$(filter-out plugins/hidpp/plugin.c,$(HIDPP_SRC)) \
 	$(filter-out plugins/shot/plugin.c,$(SHOT_SRC)) \
 	$(filter-out plugins/archive/plugin.c,$(ARCH_SRC)) \
 	$(filter-out plugins/vms/plugin.c,$(VMSW_SRC))
 
 test-%: $(CTUI_SRC) $(CTUI_HDR) $(WM_SRC) $(WM_HDR) $(LOCK_SRC) $(LOCK_HDR) \
 		$(VIZ_SRC) $(VIZ_HDR) $(UDSP_SRC) $(UDSP_HDR) $(RIVER_SRC) $(RIVER_HDR) \
-		$(WIZ_SRC) $(WIZ_HDR) $(SHOT_SRC) $(SHOT_HDR) $(ARCH_SRC) $(ARCH_HDR) \
+		$(WIZ_SRC) $(WIZ_HDR) $(HIDPP_SRC) $(HIDPP_HDR) $(SHOT_SRC) $(SHOT_HDR) $(ARCH_SRC) $(ARCH_HDR) \
 		$(VMSW_SRC) $(VMSW_HDR) \
 		$(GEN) tests/%.c $(wildcard apps/*/*.c apps/*/*.h)
-	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) -Iplugins/wiz -Iplugins/shot \
+	$(CC) $(CFLAGS) $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) -Iplugins/wiz -Iplugins/hidpp -Iplugins/shot \
 		-Iplugins/archive -Iplugins/vms -Iapps \
 		$(VMS_CFLAGS) -I$(CTUI_DIR)/tools -o $@ $(CTUI_SRC) $(LIB_SRC) tests/$*.c \
 		$(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS) -larchive
@@ -253,13 +262,14 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 # its launcher entry, the built-in apps (ctui-NAME, contrib/ctui-NAME.desktop),
 # the file chooser portal's backend file (inert until portals.conf picks it).
 # The config isn't touched (docs/getting-started.md).
-install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so \
+install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so $(APP_BINS)
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
 	install -Dm755 plugins/viz.so $(PREFIX)/lib/ctui-wm/viz.so
 	install -Dm755 plugins/river.so $(PREFIX)/lib/ctui-wm/river.so
 	install -Dm755 plugins/wiz.so $(PREFIX)/lib/ctui-wm/wiz.so
+	install -Dm755 plugins/hidpp.so $(PREFIX)/lib/ctui-wm/hidpp.so
 	install -Dm755 plugins/shot.so $(PREFIX)/lib/ctui-wm/shot.so
 	install -Dm755 plugins/archive.so $(PREFIX)/lib/ctui-wm/archive.so
 	install -Dm755 plugins/vms.so $(PREFIX)/lib/ctui-wm/vms.so

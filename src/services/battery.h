@@ -42,6 +42,7 @@ typedef struct {
   char *path;
   char *name;       /* Model ("" = none, show native) */
   char *native;     /* NativePath */
+  char *serial;     /* Serial ("" = none): plugins' extras go by it */
   unsigned type;    /* UPower's kind */
   unsigned state;   /* 1 charging, 2 discharging, 4 full, ... */
   unsigned level;   /* BatteryLevel: 1 = none, use percent */
@@ -80,6 +81,10 @@ struct CTUI_WM_BATTERY {
   CTUI_WM_BATTERY_BLOCKER *blockers; /* the others, one per app+reason */
   int blocker_count;
   CTUI_WM_BRIGHTNESS brightness; /* the monitors, on the session bus */
+  /* the "extras" array (plugin services': plugin.h), each after a ','
+   * when *n is non-zero (counted up); NULL = none */
+  void (*extras)(CTUI_WM_BUF *out, int *n, void *userdata);
+  void *extras_data;
   /* called after every change, e.g. to push the new state to the hub */
   void (*changed)(CTUI_WM_BATTERY *b, void *userdata);
   void *userdata;
@@ -110,10 +115,11 @@ void ctui_wm_battery_set_profiles(CTUI_WM_BATTERY *b,
                                   const char *const *profiles);
 
 /* the state as one JSON object for the hub:
- * {"battery":{"loaded","on_battery","devices":[{"kind","name","percent",
- *  "level","state","time","supply","warning"}],"profile","profiles":[...],
- *  "degraded","block":{"available","on","others":[{"app","reason"}]},
- *  "displays":[...brightness.h]}}
+ * {"battery":{"loaded","on_battery","devices":[{"kind","name","serial",
+ *  "percent","level","state","time","supply","warning"}],"profile",
+ *  "profiles":[...],"degraded","block":{"available","on","others":[{"app",
+ *  "reason"}]},"extras":[{"serial",...plugin.h}],"displays":[...
+ *  brightness.h]}}
  * Devices: loaded, present, not line power; the computer's own batteries
  * first, then by name. kind: "battery", "ups", "mouse", "keyboard",
  * "headset", "phone", "gaming-input", ... (UPower's names); level: "" when

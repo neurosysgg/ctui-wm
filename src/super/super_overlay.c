@@ -188,7 +188,8 @@ static const struct {
                   {"battery", 40, 8},
                   {"bluetooth", 44, 10},
                   {"devices", 48, 8},
-                  {"wiz", 46, 12}};
+                  {"wiz", 46, 12},
+                  {"hidpp", 48, 7}};
 
 void ctui_wm_super_wpopup_command(SUPER *sv, int client,
                                   const CTUI_WM_JSON *msg) {

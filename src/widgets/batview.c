@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
 
@@ -27,6 +28,9 @@ CTUI_WM_BATVIEW ctui_wm_batview_make(void) {
 void ctui_wm_batview_clear(CTUI_WM_BATVIEW *bv) {
   for (int i = 0; i < bv->count; i++) {
     free(bv->devices[i].name);
+    free(bv->devices[i].note);
+    free(bv->devices[i].widget);
+    free(bv->devices[i].arg);
   }
   for (int i = 0; i < bv->profile_count; i++) {
     free(bv->profiles[i]);
@@ -78,6 +82,27 @@ int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_WM_JSON *msg) {
       d->percent = ctui_wm_json_int(ctui_wm_json_get(j, "percent"), 0);
       d->time = ctui_wm_json_llong(ctui_wm_json_get(j, "time"), 0);
       d->supply = ctui_wm_json_bool(ctui_wm_json_get(j, "supply"), 0);
+    }
+  }
+  /* plugins' extras, onto their batteries */
+  const CTUI_WM_JSON *extras = ctui_wm_json_get(b, "extras");
+  for (int i = 0; devs && extras && extras->type == CTUI_WM_JSON_ARRAY &&
+                  i < extras->count;
+       i++) {
+    const CTUI_WM_JSON *x = &extras->items[i];
+    const char *serial = ctui_wm_json_str(ctui_wm_json_get(x, "serial"), "");
+    for (int k = 0; *serial && k < bv->count; k++) {
+      const char *ds = ctui_wm_json_str(
+          ctui_wm_json_get(&devs->items[k], "serial"), "");
+      CTUI_WM_BATVIEW_DEV *d = &bv->devices[k];
+      if (strcasecmp(ds, serial) != 0 || d->note) {
+        continue;
+      }
+      d->note = strdup(ctui_wm_json_str(ctui_wm_json_get(x, "note"), ""));
+      const char *w = ctui_wm_json_str(ctui_wm_json_get(x, "widget"), "");
+      d->widget = *w ? strdup(w) : NULL;
+      d->arg = strdup(ctui_wm_json_str(ctui_wm_json_get(x, "arg"), ""));
+      break;
     }
   }
   bv->profile = strdup(ctui_wm_json_str(ctui_wm_json_get(b, "profile"), ""));
@@ -288,8 +313,8 @@ static void render_profiles(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 
 /* 🖱 Logitech PRO X 2      ▰▰▰▱▱  55% */
 static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
-                          CTUI_WM_BATVIEW *bv, int row,
-                          const CTUI_WM_BATVIEW_DEV *d) {
+                          CTUI_WM_BATVIEW *bv, int row, int index) {
+  const CTUI_WM_BATVIEW_DEV *d = &bv->devices[index];
   unsigned char fg = tone(bv, d);
   ctui_widget_puts_cut(self, comp, row, 0, glyph(d), 2, bv->fg, bv->bg);
   /* right to left: the amount (4 wide, or the level), the bar, ⚡, time */
@@ -324,7 +349,16 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
       ctui_widget_puts_cut(self, comp, row, end, t, tw, bv->dim_fg, bv->bg);
     }
   }
-  ctui_widget_puts_cut(self, comp, row, 3, d->name, end - 4, bv->fg, bv->bg);
+  int col = 3 + ctui_widget_puts_cut(self, comp, row, 3, d->name, end - 4,
+                                     bv->fg, bv->bg);
+  /* a plugin's note: "  1600 dpi" */
+  if (d->note && d->note[0] && col + 2 < end - 1) {
+    col += 2 + ctui_widget_puts_cut(self, comp, row, col + 2, d->note,
+                                    end - 1 - col - 2, bv->dim_fg, bv->bg);
+  }
+  if (d->widget) {
+    add_hit(bv, row, 0, col, CTUI_WM_BATVIEW_DEVICE_NAME, index);
+  }
 }
 
 void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -366,7 +400,7 @@ void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                          bv->bg);
   }
   for (int i = 0; i < bv->count && row < self->h; i++) {
-    render_device(self, comp, bv, row++, &bv->devices[i]);
+    render_device(self, comp, bv, row++, i);
   }
   for (int i = 0; i < bv->blocker_count && row < self->h; i++) {
     ctui_widget_puts_cut(self, comp, row++, 0, bv->blockers[i], self->w,
@@ -448,14 +482,19 @@ int ctui_wm_batview_mouse(const CTUI_WM_BATVIEW *bv, int row, int col,
                              "\"id\":");
       ctui_wm_json_quote(&b, bv->displays[hit->index].name);
       ctui_wm_buf_add(&b, "}", 1);
-    } else if (hit->what == CTUI_WM_BATVIEW_LIGHT_NAME) {
-      /* the lights' popup, under (or over) this row */
+    } else if (hit->what == CTUI_WM_BATVIEW_LIGHT_NAME ||
+               hit->what == CTUI_WM_BATVIEW_DEVICE_NAME) {
+      /* the lights' popup (or a battery's extra's), under (or over) this
+       * row */
       if (!bv->zone) {
         return 0;
       }
-      ctui_wm_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"widget\":"
-                             "\"wiz\",\"arg\":");
-      ctui_wm_json_quote(&b, bv->displays[hit->index].name);
+      int light = hit->what == CTUI_WM_BATVIEW_LIGHT_NAME;
+      const CTUI_WM_BATVIEW_DEV *d = light ? NULL : &bv->devices[hit->index];
+      ctui_wm_buf_printf(&b, "{\"cmd\":\"widget_popup\",\"widget\":");
+      ctui_wm_json_quote(&b, light ? "wiz" : d->widget);
+      ctui_wm_buf_add(&b, ",\"arg\":", 7);
+      ctui_wm_json_quote(&b, light ? bv->displays[hit->index].name : d->arg);
       ctui_wm_buf_add(&b, ",\"zone\":", 8);
       ctui_wm_json_quote(&b, bv->zone);
       ctui_wm_buf_printf(&b,

@@ -52,6 +52,8 @@
 /* shared zones whose exit the main loop watches (pidfds), and whose
  * pidfds a re-exec hands over as they are */
 #define CTUI_WM_MAX_SHARED 64
+/* plugins' services the supervisor can run (super_services.c: PSERVICES) */
+#define CTUI_WM_SUPER_PSVC 2
 /* a handoff's "pidfd" for a shared zone past those: the new image opens
  * one of its own */
 #define CTUI_WM_PIDFD_REOPEN (-2)
@@ -222,10 +224,12 @@ typedef struct {
   long network_sent_ms;
   CTUI_WM_BATTERY battery; /* UPower + power profiles (battery.h), sysbus */
   int battery_on;
-  /* the wiz plugin's lights (plugin.h's service), shown as brightness
-   * rows; lights_settings: the "lights" object it was started with */
-  CTUI_WM_SERVICE *lights;
-  char *lights_settings;
+  /* plugins' services (plugin.h), one per top-level config object
+   * (super_services.c's PSERVICES: "lights" -> wiz, shown as brightness
+   * rows; "mouse" -> hidpp, as battery extras); psvc_settings: the object
+   * each was started with */
+  CTUI_WM_SERVICE *psvc[CTUI_WM_SUPER_PSVC];
+  char *psvc_settings[CTUI_WM_SUPER_PSVC];
   /* a screenshot being taken (shot.h): the capture helper runs until
    * then (0: none) */
   long shot_busy_until;
@@ -610,12 +614,13 @@ void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b);
  * "failed"|"copy"} */
 void ctui_wm_super_shot_command(SUPER *sv, int client,
                                 const CTUI_WM_JSON *msg);
-/* the "lights" service (the wiz plugin) to match the config */
-void ctui_wm_super_lights_apply(SUPER *sv);
-void ctui_wm_super_lights_stop(SUPER *sv);
-/* {"cmd":"lights",...} from a widget */
-void ctui_wm_super_lights_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg);
+/* the plugins' services ("lights" -> wiz, "mouse" -> hidpp) to match the
+ * config */
+void ctui_wm_super_psvc_apply(SUPER *sv);
+void ctui_wm_super_psvc_stop(SUPER *sv);
+/* {"cmd":"lights"|"mouse",...} from a widget, to its service */
+void ctui_wm_super_psvc_command(SUPER *sv, int client,
+                                const CTUI_WM_JSON *msg);
 /* {"cmd":"window","action":"menu","id","launcher"} + where: the tasks
  * row's app menu (New window, the desktop actions, Minimize, Close) */
 void ctui_wm_super_task_menu(SUPER *sv, const CTUI_WM_JSON *msg);

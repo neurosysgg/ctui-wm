@@ -451,8 +451,8 @@ void ctui_wm_super_battery_command(SUPER *sv, int client,
     ctui_wm_battery_set_profile(
         &sv->battery, ctui_wm_json_str(ctui_wm_json_get(msg, "value"), ""));
   } else if (sv->battery_on && strcmp(action, "brightness") == 0 &&
-             sv->lights && sv->lights->command &&
-             sv->lights->command(sv->lights, msg)) {
+             sv->psvc[0] && sv->psvc[0]->command &&
+             sv->psvc[0]->command(sv->psvc[0], msg)) {
     /* one of the lights' rows */
   } else if (sv->battery_on && strcmp(action, "brightness") == 0) {
     /* "delta": a wheel step, from wherever the last one left it */
@@ -473,16 +473,42 @@ void ctui_wm_super_battery_command(SUPER *sv, int client,
   }
 }
 
-/* --- smart lights: the wiz plugin's service, as brightness rows --- */
+/* --- plugins' services: smart lights (wiz), mice (hidpp) --- */
 
-static void lights_rows(CTUI_WM_BUF *out, int *n, void *userdata) {
+/* a top-level config object -> the plugin running it, and the hub command
+ * its widgets send */
+static const struct {
+  const char *key, *plugin, *cmd;
+} PSERVICES[CTUI_WM_SUPER_PSVC] = {
+    {"lights", "wiz", "lights"},
+    {"mouse", "hidpp", "mouse"},
+};
+
+static const CTUI_WM_JSON *psvc_config(const SUPER *sv, int i) {
+  return i == 0 ? sv->cfg->lights : sv->cfg->mouse;
+}
+
+/* the lights' brightness rows */
+static void psvc_rows(CTUI_WM_BUF *out, int *n, void *userdata) {
   SUPER *sv = userdata;
-  if (sv->lights && sv->lights->displays) {
-    sv->lights->displays(sv->lights, out, n);
+  for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
+    if (sv->psvc[i] && sv->psvc[i]->displays) {
+      sv->psvc[i]->displays(sv->psvc[i], out, n);
+    }
   }
 }
 
-static void lights_changed(CTUI_WM_SERVICE *s, void *userdata) {
+/* the mice's extras by their batteries */
+static void psvc_extras(CTUI_WM_BUF *out, int *n, void *userdata) {
+  SUPER *sv = userdata;
+  for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
+    if (sv->psvc[i] && sv->psvc[i]->extras) {
+      sv->psvc[i]->extras(sv->psvc[i], out, n);
+    }
+  }
+}
+
+static void psvc_changed(CTUI_WM_SERVICE *s, void *userdata) {
   (void)s;
   SUPER *sv = userdata;
   if (sv->battery_on) {
@@ -490,67 +516,95 @@ static void lights_changed(CTUI_WM_SERVICE *s, void *userdata) {
   }
 }
 
-void ctui_wm_super_lights_stop(SUPER *sv) {
-  if (sv->lights) {
-    sv->lights->free(sv->lights);
-    sv->lights = NULL;
+/* the battery snapshot's hooks, while it's followed */
+static void psvc_hook(SUPER *sv) {
+  int any = 0;
+  for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
+    any |= sv->psvc[i] != NULL;
   }
-  free(sv->lights_settings);
-  sv->lights_settings = NULL;
-  sv->battery.brightness.more = NULL;
+  sv->battery.brightness.more = sv->battery_on && any ? psvc_rows : NULL;
+  sv->battery.brightness.more_data = sv;
+  sv->battery.extras = sv->battery_on && any ? psvc_extras : NULL;
+  sv->battery.extras_data = sv;
 }
 
-/* starts the service when "lights" is there, stops it when it's gone, and
- * starts it over when it changed */
-void ctui_wm_super_lights_apply(SUPER *sv) {
-  CTUI_WM_BUF now = {0};
-  if (sv->cfg->lights) {
-    ctui_wm_json_write(&now, sv->cfg->lights);
+static void psvc_stop_one(SUPER *sv, int i) {
+  if (sv->psvc[i]) {
+    sv->psvc[i]->free(sv->psvc[i]);
+    sv->psvc[i] = NULL;
   }
-  if (sv->lights_settings && now.s &&
-      strcmp(sv->lights_settings, now.s) == 0) {
+  free(sv->psvc_settings[i]);
+  sv->psvc_settings[i] = NULL;
+}
+
+void ctui_wm_super_psvc_stop(SUPER *sv) {
+  for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
+    psvc_stop_one(sv, i);
+  }
+  sv->battery.brightness.more = NULL;
+  sv->battery.extras = NULL;
+}
+
+/* starts a service when its object is there, stops it when it's gone, and
+ * starts it over when it changed */
+static void psvc_apply_one(SUPER *sv, int i) {
+  const CTUI_WM_JSON *cfg = psvc_config(sv, i);
+  CTUI_WM_BUF now = {0};
+  if (cfg) {
+    ctui_wm_json_write(&now, cfg);
+  }
+  if (sv->psvc_settings[i] && now.s &&
+      strcmp(sv->psvc_settings[i], now.s) == 0) {
     free(now.s);
-    sv->battery.brightness.more = sv->battery_on ? lights_rows : NULL;
-    sv->battery.brightness.more_data = sv;
     return;
   }
-  int had = sv->lights != NULL;
-  ctui_wm_super_lights_stop(sv);
-  if (!sv->cfg->lights) {
+  int had = sv->psvc[i] != NULL;
+  psvc_stop_one(sv, i);
+  if (!cfg) {
     if (had) {
-      lights_changed(NULL, sv);
+      psvc_hook(sv);
+      psvc_changed(NULL, sv);
     }
     return;
   }
-  sv->lights_settings = now.s;
+  sv->psvc_settings[i] = now.s;
   char err[512];
   const CTUI_WM_PLUGIN *p =
-      ctui_wm_plugin_load("wiz", sv->cfg, err, sizeof err);
+      ctui_wm_plugin_load(PSERVICES[i].plugin, sv->cfg, err, sizeof err);
   if (!p || !p->service) {
-    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - lights: %s\n",
-              p ? "the wiz plugin has no service" : err);
+    ctui_logf(E_WRN, "[CTUI_WM:SUPER] - %s: %s\n", PSERVICES[i].key,
+              p ? "the plugin has no service" : err);
     return;
   }
-  sv->lights = p->service(sv->cfg, ctui_wm_super_now_ms(), err, sizeof err);
-  if (!sv->lights) {
+  sv->psvc[i] = p->service(sv->cfg, ctui_wm_super_now_ms(), err, sizeof err);
+  if (!sv->psvc[i]) {
     ctui_logf(E_WRN, "[CTUI_WM:SUPER] - %s\n", err);
     return;
   }
-  sv->lights->changed = lights_changed;
-  sv->lights->userdata = sv;
-  sv->battery.brightness.more = sv->battery_on ? lights_rows : NULL;
-  sv->battery.brightness.more_data = sv;
-  ctui_logf(E_INF, "[CTUI_WM:SUPER] - lights: on%s @ tick %d\n",
-            sv->battery_on ? "" : " (no \"battery\": nothing shows them)",
+  sv->psvc[i]->changed = psvc_changed;
+  sv->psvc[i]->userdata = sv;
+  ctui_logf(E_INF, "[CTUI_WM:SUPER] - %s: on%s @ tick %d\n", PSERVICES[i].key,
+            sv->battery_on ? "" : " (no \"battery\": nothing shows it)",
             ctui_tick_advance());
 }
 
-/* {"cmd":"lights","id","action",...} */
-void ctui_wm_super_lights_command(SUPER *sv, int client,
-                                  const CTUI_WM_JSON *msg) {
+void ctui_wm_super_psvc_apply(SUPER *sv) {
+  for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
+    psvc_apply_one(sv, i);
+  }
+  psvc_hook(sv);
+}
+
+/* {"cmd":"lights"|"mouse",...} */
+void ctui_wm_super_psvc_command(SUPER *sv, int client,
+                                const CTUI_WM_JSON *msg) {
   (void)client;
-  if (sv->lights && sv->lights->command) {
-    sv->lights->command(sv->lights, msg);
+  const char *cmd = ctui_wm_json_str(ctui_wm_json_get(msg, "cmd"), "");
+  for (int i = 0; i < CTUI_WM_SUPER_PSVC; i++) {
+    if (strcmp(cmd, PSERVICES[i].cmd) == 0 && sv->psvc[i] &&
+        sv->psvc[i]->command) {
+      sv->psvc[i]->command(sv->psvc[i], msg);
+    }
   }
 }
 

@@ -138,6 +138,7 @@ reload. Its rectangle and kitty options only change with a reload.
   "network": {},
   "battery": {},
   "lights": { ... },
+  "mouse": { ... },
   "screenshot": { ... },
   "bluetooth": {},
   "devices": { ... },
@@ -591,6 +592,40 @@ plugin (`~/.local/lib/ctui-wm/wiz.so`, loaded only with this section).
 
 A bulb's MAC shows in the WiZ app (bulb settings, "Device info"), and
 its address in the router's DHCP list.
+
+## mouse
+
+Logitech mice (anything the kernel's `logitech-hidpp-device` driver
+knows: behind a Lightspeed/Bolt/Unifying receiver or wired) as extras in
+`battery` widgets (which need `"battery": {}` too): the sensitivity by
+the mouse's battery (`🖱 PRO X 2  1600 dpi`), whose name opens the
+[hidpp](widgets.md#hidpp) popup. Run by the hidpp plugin
+(`~/.local/lib/ctui-wm/hidpp.so`, loaded only with this section) inside
+the supervisor, speaking HID++ 2.0 (what Solaar and G HUB speak) on the
+mouse's own hidraw node: the seat's user may open it (uaccess), so no
+udev rule, root or Solaar.
+
+```jsonc
+"mouse": {
+  // the popup's DPI buttons (snapped to what the mouse offers)
+  "presets": [400, 800, 1600, 3200, 6400],
+},
+```
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `presets` | array of 1-8 numbers | `[400, 800, 1600, 3200, 6400]` | the popup's DPI buttons |
+| `state` | path | `$XDG_STATE_HOME/ctui-wm/mouse.json` | where what you set is kept |
+
+A mouse nobody changed is left as it is. Most gaming mice start in
+*onboard* mode: the active profile in their flash (what G HUB wrote)
+decides DPI and report rate, so a change is lost at the next switch-on.
+The first change from the popup puts the mouse in *host* mode instead
+and keeps what you set, by the mouse's serial, in `state`; whenever the
+mouse (re)connects or wakes it is put back in host mode and set again.
+`onboard` in the popup goes back to the profile and forgets it. The
+profiles in the flash are never written, so the mouse keeps working as
+before on another computer.
 
 ## screenshot
 
