@@ -73,6 +73,38 @@ int ctui_wm_git_status_parse(const char *buf, size_t len,
                              CTUI_WM_GIT_SUMMARY *s, CTUI_WM_GIT_ENTRY **out);
 void ctui_wm_git_entries_free(CTUI_WM_GIT_ENTRY *e, int n);
 
+/* the branches, remote branches and tags (`git for-each-ref` with
+ * CTUI_WM_GIT_REFS_FORMAT over refs/heads refs/remotes refs/tags) and the
+ * stashes (`git stash list` with CTUI_WM_GIT_STASH_FORMAT): fields split
+ * by US, records ended by RS */
+#define CTUI_WM_GIT_REFS_FORMAT                                               \
+  "--format=%(refname)%1f%(objectname)%1f%(HEAD)%1f%(upstream:short)%1f"     \
+  "%(upstream:track,nobracket)%1f%(creatordate:unix)%1f%(symref)%1f"        \
+  "%(contents:subject)%1e"
+#define CTUI_WM_GIT_STASH_FORMAT "--format=%gd%x1f%H%x1f%ct%x1f%gs%x1e"
+
+enum {
+  CTUI_WM_GIT_R_LOCAL = 0,
+  CTUI_WM_GIT_R_REMOTE,
+  CTUI_WM_GIT_R_TAG,
+  CTUI_WM_GIT_R_STASH,
+  CTUI_WM_GIT_R_KINDS,
+};
+typedef struct {
+  char *rec; /* the record, NUL-split: the strings point into it */
+  int kind;
+  const char *full; /* refs/heads/main; a stash's stash@{0} */
+  const char *name; /* main, origin/main, v1, stash@{0} */
+  const char *hash, *upstream, *track, *subject; /* "" = none */
+  int head; /* the branch HEAD is on */
+  long long time;
+} CTUI_WM_GIT_REF;
+/* appends buf's refs (stash: it's a stash list) to *refs; a symbolic one
+ * (origin/HEAD) is left out. The count after. */
+int ctui_wm_git_refs_parse(const char *buf, size_t len, int stash,
+                           CTUI_WM_GIT_REF **refs, int *count);
+void ctui_wm_git_refs_free(CTUI_WM_GIT_REF *refs, int count);
+
 /* `git show` of one commit: this header (hashes, author, committer, ref
  * names, the message) ended by RS, then the patch */
 #define CTUI_WM_GIT_SHOW_FORMAT                                               \

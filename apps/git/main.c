@@ -4,7 +4,8 @@
  * git log and read a page at a time; a commit's view: its header, its
  * files, its patch with the changed words marked; the status: what's
  * staged, changed and untracked, a file's diff, staging a file or a hunk,
- * discarding, committing. Local only: nothing is fetched or pushed. Every
+ * discarding, committing; the branches, tags and stashes: switching,
+ * creating, renaming, deleting, stashing. Local only: nothing is fetched or pushed. Every
  * git call is a child (gitrun.h); see docs/git.md. */
 #define _GNU_SOURCE
 
@@ -42,8 +43,9 @@ static CTUI_WM_APPSHELL g_sh;
 static CTUI_APP g_app;
 static CTUI_WM_CONFIG *g_cfg;
 
-enum { PAGE_REPOS, PAGE_LOG, PAGE_STATUS, PAGES };
-static const char *const g_page_names[PAGES] = {"Repos", "Log", "Status"};
+enum { PAGE_REPOS, PAGE_LOG, PAGE_STATUS, PAGE_BRANCHES, PAGES };
+static const char *const g_page_names[PAGES] = {"Repos", "Log", "Status",
+                                                "Branches"};
 static int g_page;
 static int g_page_from[PAGES], g_page_to[PAGES];
 
@@ -95,10 +97,12 @@ static char g_reselect[65];    /* re-select this commit when it arrives */
 static char g_log_err[512];
 static CTUI_TABLE g_log_table = {.sort_col = -1};
 static int g_log_stale; /* HEAD or a branch moved: read again when shown */
+static char g_log_ref[512]; /* whose history: "" = HEAD's */
+static char g_log_ref_name[512]; /* its short name, for the header */
 
 /* --- one commit's view --- */
 enum { VIEW_LOG, VIEW_COMMIT };
-static int g_view;
+static int g_view, g_cv_from; /* the commit view, and the page it's on */
 static CTUI_WM_GIT_VIEW g_cv;
 static CTUI_WM_GIT_JOB g_cv_job;
 static int g_cv_loading;
@@ -128,17 +132,32 @@ static int g_dv_loading, g_dv_sec;
 static char g_dv_err[512];
 static char g_dv_path[4096]; /* whose it is, "" = none */
 static int g_dv_cur, g_dv_top, g_dv_hscroll, g_dv_page;
-/* a change to the index or the worktree: one at a time */
+/* a change to the index, the worktree or the refs: one at a time */
 static CTUI_WM_GIT_JOB g_op_job;
-static int g_op_running, g_op_commit;
+static int g_op_running, g_op_moves; /* moves: HEAD or a branch */
 static char g_op_what[64], g_op_patch[4200];
-/* following the repo's .git: its index, HEAD's reflog, the branches */
-static int g_inotify = -1, g_wd_git = -1, g_wd_logs = -1, g_wd_refs = -1;
+static char g_op_force[4096]; /* a branch -d: its name, for asking about -D */
+/* following the repo's .git: its index, HEAD's reflog, the refs */
+enum { WD_GIT, WD_LOGS, WD_COMMON, WD_REFS, WD_HEADS, WD_TAGS, WDS };
+static int g_inotify = -1, g_wds[WDS] = {-1, -1, -1, -1, -1, -1};
 static int g_refs_moved;
 static CTUI_TIMER *g_refresh;
 
-/* --- the dialog: the log's filter, a commit's message, a discard --- */
-enum { DLG_FILTER, DLG_COMMIT, DLG_DISCARD };
+/* --- the branches, remote branches, tags, stashes --- */
+static const char *const g_kind_names[CTUI_WM_GIT_R_KINDS] = {
+    "Branches", "Remote branches", "Tags", "Stashes"};
+static CTUI_WM_GIT_REF *g_refs;
+static int g_ref_count;
+static SROW *g_brows; /* sec: the kind; entry: into g_refs */
+static int g_brow_count, g_br_sel, g_br_scroll, g_br_page;
+static CTUI_WM_GIT_JOB g_br_job, g_bs_job;
+static int g_br_loaded, g_br_pending, g_br_again;
+static char g_br_err[512];
+
+/* --- the dialog: the log's filter, a commit's message, a question, a
+ * name --- */
+enum { DLG_FILTER, DLG_COMMIT, DLG_CONFIRM, DLG_BRANCH, DLG_RENAME, DLG_TAG,
+       DLG_STASH };
 static int g_dlg_kind;
 static CTUI_DIALOG g_dlg = {.progress = -1};
 static char g_filter_text[256];
@@ -149,11 +168,17 @@ static char g_msg_text[1024];
 static CTUI_ENTRY g_msg_entry = {.buf = g_msg_text,
                                  .cap = sizeof g_msg_text,
                                  .placeholder = "the commit's message"};
-/* what the discard dialog would run, and its question */
-static char g_discard_text[4300];
-static const char *g_discard_args[12];
-static char g_discard_arg[4096];
-static CTUI_WM_BUF g_discard_patch;
+/* a name to type: a new branch's, a tag's, a stash's message */
+static char g_name_text[512];
+static CTUI_ENTRY g_name_entry = {.buf = g_name_text,
+                                  .cap = sizeof g_name_text};
+static char g_name_at[512]; /* where a new branch or tag goes, the old name */
+/* what the question would run if answered yes, and the question */
+static char g_confirm_text[4300], g_confirm_what[64];
+static const char *g_confirm_args[12];
+static char g_confirm_arg[4096];
+static CTUI_WM_BUF g_confirm_patch;
+static int g_confirm_moves;
 
 static char g_status[512];
 static int g_status_error;
@@ -480,7 +505,7 @@ static void log_start(void) {
     args[n++] = "--tags";
     args[n++] = "--remotes";
   }
-  args[n++] = "HEAD";
+  args[n++] = g_log_ref[0] ? g_log_ref : "HEAD";
   if (g_filter[0] == ':') {
     args[n++] = "--";
     args[n++] = g_filter + 1;
@@ -517,6 +542,7 @@ static void log_more(void) {
 }
 
 static void status_clear(void);
+static void branches_clear(void);
 static void watch_repo(void);
 
 static void repo_open(const char *path) {
@@ -531,10 +557,12 @@ static void repo_open(const char *path) {
     snprintf(g_repo, sizeof g_repo, "%s", path);
     snprintf(g_repo_name, sizeof g_repo_name, "%s", name);
     g_filter[0] = '\0';
+    g_log_ref[0] = '\0';
     g_view = VIEW_LOG;
     g_log_stale = 0;
     log_start();
     status_clear();
+    branches_clear();
     watch_repo();
   }
   g_page = PAGE_LOG;
@@ -569,12 +597,18 @@ static void cv_done(CTUI_WM_GIT_JOB *j) {
   ctui_wm_git_clear(j);
 }
 
+/* the commit view is up on the page shown */
+static int cv_shown(void) {
+  return g_view == VIEW_COMMIT && g_page == g_cv_from;
+}
+
 static void commit_open(const char *hash) {
   ctui_wm_git_view_free(&g_cv);
   g_cv_err[0] = '\0';
   g_cv_top = g_cv_hscroll = 0;
   g_cv_stat0 = -1;
   g_view = VIEW_COMMIT;
+  g_cv_from = g_page;
   const char *args[] = {"show",
                         "--patch",
                         "--diff-merges=first-parent",
@@ -878,25 +912,40 @@ static void status_clear(void) {
   g_dv_loading = 0;
 }
 
+static void force_ask(const char *branch);
+static void branches_refresh(void);
+
 static void op_done(CTUI_WM_GIT_JOB *j) {
   g_op_running = 0;
   if (g_op_patch[0]) {
     unlink(g_op_patch);
     g_op_patch[0] = '\0';
   }
-  if (j->status != 0) {
+  if (j->status != 0 && g_op_force[0] && strstr(j->err, "not fully merged")) {
+    force_ask(g_op_force);
+  } else if (j->status != 0) {
     char why[400];
-    first_line(j->err[0] ? j->err : j->out.s ? j->out.s : "", why,
-               sizeof why);
+    /* git's "error: " is said by the status line's colour already */
+    const char *e = j->err[0] ? j->err : j->out.s ? j->out.s : "";
+    first_line(!strncmp(e, "error: ", 7) ? e + 7 : e, why, sizeof why);
     status(1, "%s failed: %s", g_op_what, why[0] ? why : "git said no");
   } else {
     status(0, "%s", g_op_what);
-    if (g_op_commit) {
-      g_log_stale = 1;
-    }
   }
+  if (g_op_moves) {
+    g_log_stale = 1;
+  }
+  g_op_force[0] = '\0';
   ctui_wm_git_clear(j);
-  status_refresh();
+  if (g_st_loaded || g_page == PAGE_STATUS) {
+    status_refresh();
+  }
+  if (g_br_loaded || g_page == PAGE_BRANCHES) {
+    branches_refresh();
+  }
+  if (g_log_stale && g_page == PAGE_LOG && !cv_shown()) {
+    log_reload();
+  }
 }
 
 /* patch (if any) into a file of its own, for git apply: its path, or NULL */
@@ -927,7 +976,7 @@ static const char *patch_file(const CTUI_WM_BUF *patch) {
 /* runs git args (a "@PATCH" among them: patch's file) as the one change
  * going on; what says what it did */
 static void op_start(const char *what, const char *const *args,
-                     const CTUI_WM_BUF *patch, int commit) {
+                     const CTUI_WM_BUF *patch, int moves) {
   if (g_op_running) {
     status(1, "busy: %s", g_op_what);
     return;
@@ -948,7 +997,7 @@ static void op_start(const char *what, const char *const *args,
   }
   argv[n] = NULL;
   snprintf(g_op_what, sizeof g_op_what, "%s", what);
-  g_op_commit = commit;
+  g_op_moves = moves;
   g_op_job.on_done = op_done;
   if (ctui_wm_git_start(&g_op_job, g_repo, argv) != 0) {
     status(1, "%s: %s", what, g_op_job.err);
@@ -1005,12 +1054,16 @@ static void st_toggle_hunk(void) {
   free(patch.s);
 }
 
-static void discard_ask(const char *text) {
-  snprintf(g_discard_text, sizeof g_discard_text, "%s", text);
-  g_dlg_kind = DLG_DISCARD;
-  g_dlg.title = "Discard";
-  g_dlg.text = g_discard_text;
-  g_dlg.buttons[0] = "Discard";
+/* asks text; yes runs g_confirm_args (set by the caller) as what */
+static void confirm_ask(const char *title, const char *yes, const char *what,
+                        int moves, const char *text) {
+  snprintf(g_confirm_text, sizeof g_confirm_text, "%s", text);
+  snprintf(g_confirm_what, sizeof g_confirm_what, "%s", what);
+  g_confirm_moves = moves;
+  g_dlg_kind = DLG_CONFIRM;
+  g_dlg.title = title;
+  g_dlg.text = g_confirm_text;
+  g_dlg.buttons[0] = yes;
   g_dlg.buttons[1] = "Cancel";
   g_dlg.button_count = 2;
   g_dlg.width = 60;
@@ -1032,42 +1085,42 @@ static void st_discard(int hunk) {
     return;
   }
   char q[4300];
-  free(g_discard_patch.s);
-  g_discard_patch = (CTUI_WM_BUF){0};
-  snprintf(g_discard_arg, sizeof g_discard_arg, "%s", e->path);
+  free(g_confirm_patch.s);
+  g_confirm_patch = (CTUI_WM_BUF){0};
+  snprintf(g_confirm_arg, sizeof g_confirm_arg, "%s", e->path);
   int n = 0;
   if (sec == SEC_UNTRACKED) {
-    g_discard_args[n++] = "--literal-pathspecs";
-    g_discard_args[n++] = "clean";
-    g_discard_args[n++] = "-f";
-    g_discard_args[n++] = "-d";
-    g_discard_args[n++] = "-q";
-    g_discard_args[n++] = "--";
-    g_discard_args[n++] = g_discard_arg;
+    g_confirm_args[n++] = "--literal-pathspecs";
+    g_confirm_args[n++] = "clean";
+    g_confirm_args[n++] = "-f";
+    g_confirm_args[n++] = "-d";
+    g_confirm_args[n++] = "-q";
+    g_confirm_args[n++] = "--";
+    g_confirm_args[n++] = g_confirm_arg;
     snprintf(q, sizeof q, "Delete the untracked %s? It isn't in git: it "
              "can't be got back.", e->path);
   } else if (hunk && g_dv_sec == SEC_UNSTAGED && !g_dv_loading) {
-    if (ctui_wm_git_hunk_patch(&g_dv, g_dv_cur, &g_discard_patch) != 0) {
+    if (ctui_wm_git_hunk_patch(&g_dv, g_dv_cur, &g_confirm_patch) != 0) {
       status(1, "not in a hunk: move to one ([ ] go hunk to hunk)");
       return;
     }
-    g_discard_args[n++] = "apply";
-    g_discard_args[n++] = "-R";
-    g_discard_args[n++] = "--whitespace=nowarn";
-    g_discard_args[n++] = "@PATCH";
+    g_confirm_args[n++] = "apply";
+    g_confirm_args[n++] = "-R";
+    g_confirm_args[n++] = "--whitespace=nowarn";
+    g_confirm_args[n++] = "@PATCH";
     snprintf(q, sizeof q, "Throw away this hunk of %s? What isn't staged "
              "can't be got back.", e->path);
   } else {
-    g_discard_args[n++] = "--literal-pathspecs";
-    g_discard_args[n++] = "restore";
-    g_discard_args[n++] = "--worktree";
-    g_discard_args[n++] = "--";
-    g_discard_args[n++] = g_discard_arg;
+    g_confirm_args[n++] = "--literal-pathspecs";
+    g_confirm_args[n++] = "restore";
+    g_confirm_args[n++] = "--worktree";
+    g_confirm_args[n++] = "--";
+    g_confirm_args[n++] = g_confirm_arg;
     snprintf(q, sizeof q, "Throw away the changes to %s that aren't staged? "
              "They can't be got back.", e->path);
   }
-  g_discard_args[n] = NULL;
-  discard_ask(q);
+  g_confirm_args[n] = NULL;
+  confirm_ask("Discard", "Discard", "discarded", 0, q);
 }
 
 static void commit_ask(void) {
@@ -1134,17 +1187,335 @@ static void commit_here(int amend) {
   status_refresh();
 }
 
+/* --- the branches, tags and stashes --- */
+
+static const CTUI_WM_GIT_REF *br_ref(int row) {
+  return row >= 0 && row < g_brow_count && g_brows[row].entry >= 0
+             ? &g_refs[g_brows[row].entry]
+             : NULL;
+}
+
+static int br_near(int row, int dir) {
+  if (!g_brow_count) {
+    return 0;
+  }
+  row = row < 0 ? 0 : row >= g_brow_count ? g_brow_count - 1 : row;
+  for (int d = dir;; d = -d) {
+    for (int r = row; r >= 0 && r < g_brow_count; r += d) {
+      if (g_brows[r].entry >= 0) {
+        return r;
+      }
+    }
+    if (d != dir) {
+      return row;
+    }
+  }
+}
+
+static void br_rows_build(void) {
+  free(g_brows);
+  g_brows = calloc(g_ref_count + CTUI_WM_GIT_R_KINDS, sizeof *g_brows);
+  g_brow_count = 0;
+  for (int k = 0; g_brows && k < CTUI_WM_GIT_R_KINDS; k++) {
+    int title = g_brow_count;
+    for (int i = 0; i < g_ref_count; i++) {
+      if (g_refs[i].kind != k) {
+        continue;
+      }
+      if (g_brow_count == title) {
+        g_brows[g_brow_count++] = (SROW){k, -1};
+      }
+      g_brows[g_brow_count++] = (SROW){k, i};
+    }
+  }
+}
+
+static void br_done(CTUI_WM_GIT_JOB *j) {
+  if (j->status != 0 && j == &g_br_job) {
+    first_line(j->err, g_br_err, sizeof g_br_err);
+  }
+  if (--g_br_pending > 0) {
+    return; /* the other one's still reading */
+  }
+  const CTUI_WM_GIT_REF *old = br_ref(g_br_sel);
+  char name[512] = "";
+  int kind = old ? old->kind : -1;
+  if (old) {
+    snprintf(name, sizeof name, "%s", old->name);
+  }
+  ctui_wm_git_refs_free(g_refs, g_ref_count);
+  g_refs = NULL;
+  g_ref_count = 0;
+  if (!g_br_err[0]) {
+    ctui_wm_git_refs_parse(g_br_job.out.s ? g_br_job.out.s : "",
+                           g_br_job.out.len, 0, &g_refs, &g_ref_count);
+    /* no stashes: git stash list says nothing, or fails in a new repo */
+    if (g_bs_job.status == 0) {
+      ctui_wm_git_refs_parse(g_bs_job.out.s ? g_bs_job.out.s : "",
+                             g_bs_job.out.len, 1, &g_refs, &g_ref_count);
+    }
+  }
+  ctui_wm_git_clear(&g_br_job);
+  ctui_wm_git_clear(&g_bs_job);
+  br_rows_build();
+  int at = -1, head = -1;
+  for (int r = 0; r < g_brow_count; r++) {
+    const CTUI_WM_GIT_REF *f = br_ref(r);
+    if (f && f->kind == kind && !strcmp(f->name, name)) {
+      at = r;
+    }
+    if (f && f->head) {
+      head = r;
+    }
+  }
+  /* the first read starts on the branch HEAD is on */
+  g_br_sel = br_near(at >= 0 ? at : !g_br_loaded && head >= 0 ? head
+                                                              : g_br_sel,
+                     1);
+  g_br_loaded = 1;
+  if (g_br_again) {
+    g_br_again = 0;
+    branches_refresh();
+  }
+}
+
+static void branches_refresh(void) {
+  if (!g_repo[0]) {
+    return;
+  }
+  if (g_br_pending) {
+    g_br_again = 1;
+    return;
+  }
+  g_br_err[0] = '\0';
+  const char *refs[] = {"for-each-ref", CTUI_WM_GIT_REFS_FORMAT,
+                        "--sort=-creatordate", "refs/heads", "refs/remotes",
+                        "refs/tags", NULL};
+  const char *stash[] = {"stash", "list", CTUI_WM_GIT_STASH_FORMAT, NULL};
+  g_br_job.on_done = g_bs_job.on_done = br_done;
+  if (ctui_wm_git_start(&g_br_job, g_repo, refs) != 0) {
+    snprintf(g_br_err, sizeof g_br_err, "%s", g_br_job.err);
+    return;
+  }
+  g_br_pending = 1;
+  if (ctui_wm_git_start(&g_bs_job, g_repo, stash) == 0) {
+    g_br_pending++;
+  } else {
+    g_bs_job.status = -1;
+  }
+}
+
+static void branches_clear(void) {
+  ctui_wm_git_kill(&g_br_job);
+  ctui_wm_git_clear(&g_br_job);
+  ctui_wm_git_kill(&g_bs_job);
+  ctui_wm_git_clear(&g_bs_job);
+  ctui_wm_git_refs_free(g_refs, g_ref_count);
+  g_refs = NULL;
+  g_ref_count = 0;
+  free(g_brows);
+  g_brows = NULL;
+  g_brow_count = g_br_sel = g_br_scroll = 0;
+  g_br_loaded = g_br_pending = g_br_again = 0;
+  g_br_err[0] = '\0';
+}
+
+/* the local branch named name, if there is one */
+static const CTUI_WM_GIT_REF *br_local(const char *name) {
+  for (int i = 0; i < g_ref_count; i++) {
+    if (g_refs[i].kind == CTUI_WM_GIT_R_LOCAL &&
+        !strcmp(g_refs[i].name, name)) {
+      return &g_refs[i];
+    }
+  }
+  return NULL;
+}
+
+/* Enter: onto the branch; a remote one through a local branch following
+ * it (made when there's none); a tag detached; a stash shown */
+static void br_switch(void) {
+  const CTUI_WM_GIT_REF *r = br_ref(g_br_sel);
+  if (!r) {
+    return;
+  }
+  if (r->kind == CTUI_WM_GIT_R_STASH) {
+    commit_open(r->name);
+    return;
+  }
+  if (r->head) {
+    status(0, "already on %s", r->name);
+    return;
+  }
+  char what[128];
+  snprintf(what, sizeof what, "on %.100s", r->name);
+  if (r->kind == CTUI_WM_GIT_R_LOCAL) {
+    const char *args[] = {"switch", "--no-guess", "--", r->name, NULL};
+    op_start(what, args, NULL, 1);
+  } else if (r->kind == CTUI_WM_GIT_R_TAG) {
+    const char *args[] = {"switch", "--detach", r->full, NULL};
+    snprintf(what, sizeof what, "on %.100s (detached)", r->name);
+    op_start(what, args, NULL, 1);
+  } else {
+    const char *slash = strchr(r->name, '/');
+    const char *local = slash ? slash + 1 : r->name;
+    snprintf(what, sizeof what, "on %.100s", local);
+    if (br_local(local)) {
+      const char *args[] = {"switch", "--no-guess", "--", local, NULL};
+      op_start(what, args, NULL, 1);
+    } else {
+      const char *args[] = {"switch", "-c", local, "--track", r->name, NULL};
+      op_start(what, args, NULL, 1);
+    }
+  }
+}
+
+static void name_ask(int kind, const char *title, const char *text,
+                     const char *fill, const char *placeholder) {
+  g_dlg_kind = kind;
+  ctui_entry_set(&g_name_entry, fill ? fill : "");
+  g_name_entry.placeholder = placeholder;
+  g_dlg.title = title;
+  g_dlg.text = text;
+  g_dlg.buttons[0] = kind == DLG_BRANCH  ? "Create and switch"
+                     : kind == DLG_STASH ? "Stash"
+                     : kind == DLG_TAG   ? "Tag"
+                                         : "Rename";
+  g_dlg.buttons[1] = kind == DLG_BRANCH  ? "Create"
+                     : kind == DLG_STASH ? "With untracked"
+                                         : "Cancel";
+  g_dlg.buttons[2] = "Cancel";
+  g_dlg.button_count = kind == DLG_BRANCH || kind == DLG_STASH ? 3 : 2;
+  g_dlg.width = 64;
+  g_dlg.entry = &g_name_entry;
+  g_dlg.focus = 0;
+  g_dlg.open = 1;
+}
+
+/* a picked button of a name dialog (0, or 1 where it has a second one) */
+static void name_done(int pick) {
+  const char *name = g_name_text;
+  while (*name == ' ') {
+    name++;
+  }
+  if (g_dlg_kind == DLG_STASH) {
+    const char *args[8];
+    int n = 0;
+    args[n++] = "stash";
+    args[n++] = "push";
+    if (pick == 1) {
+      args[n++] = "--include-untracked";
+    }
+    if (*name) {
+      args[n++] = "-m";
+      args[n++] = name;
+    }
+    args[n] = NULL;
+    op_start("stashed", args, NULL, 0);
+    return;
+  }
+  if (g_dlg_kind == DLG_RENAME && pick != 0) {
+    return;
+  }
+  if (g_dlg_kind == DLG_TAG && pick != 0) {
+    return;
+  }
+  if (!*name) {
+    status(1, "a name, please");
+    return;
+  }
+  char what[160];
+  if (g_dlg_kind == DLG_BRANCH) {
+    snprintf(what, sizeof what, "%s %.100s", pick == 0 ? "on new" : "made",
+             name);
+    const char *sw[] = {"switch", "-c", name, g_name_at, NULL};
+    const char *br[] = {"branch", "--", name, g_name_at, NULL};
+    op_start(what, pick == 0 ? sw : br, NULL, 1);
+  } else if (g_dlg_kind == DLG_TAG) {
+    snprintf(what, sizeof what, "tagged %.100s", name);
+    const char *args[] = {"tag", "--", name, g_name_at, NULL};
+    op_start(what, args, NULL, 1);
+  } else if (g_dlg_kind == DLG_RENAME) {
+    snprintf(what, sizeof what, "renamed to %.100s", name);
+    const char *args[] = {"branch", "-m", "--", g_name_at, name, NULL};
+    op_start(what, args, NULL, 1);
+  }
+}
+
+/* where n and t start: the selected ref (a stash: HEAD) */
+static void br_at(void) {
+  const CTUI_WM_GIT_REF *r = br_ref(g_br_sel);
+  snprintf(g_name_at, sizeof g_name_at, "%s",
+           r && r->kind != CTUI_WM_GIT_R_STASH ? r->full : "HEAD");
+}
+
+static void force_ask(const char *branch) {
+  int n = 0;
+  snprintf(g_confirm_arg, sizeof g_confirm_arg, "%s", branch);
+  g_confirm_args[n++] = "branch";
+  g_confirm_args[n++] = "-D";
+  g_confirm_args[n++] = "--";
+  g_confirm_args[n++] = g_confirm_arg;
+  g_confirm_args[n] = NULL;
+  char q[700];
+  snprintf(q, sizeof q, "%.500s isn't merged into HEAD or its upstream: "
+           "its commits may then only be in the reflog. Delete it anyway?",
+           branch);
+  confirm_ask("Delete", "Delete", "deleted", 1, q);
+}
+
+/* d: the branch, tag or stash, asked first; remote branches are the
+ * remote's (local-only: nothing is pushed) */
+static void br_delete(void) {
+  const CTUI_WM_GIT_REF *r = br_ref(g_br_sel);
+  if (!r) {
+    return;
+  }
+  if (r->kind == CTUI_WM_GIT_R_REMOTE) {
+    status(1, "a remote branch: only the remote deletes it (git push)");
+    return;
+  }
+  if (r->head) {
+    status(1, "HEAD is on %s: switch to another branch first", r->name);
+    return;
+  }
+  char q[700];
+  int n = 0;
+  snprintf(g_confirm_arg, sizeof g_confirm_arg, "%s", r->name);
+  free(g_confirm_patch.s);
+  g_confirm_patch = (CTUI_WM_BUF){0};
+  if (r->kind == CTUI_WM_GIT_R_LOCAL) {
+    g_confirm_args[n++] = "branch";
+    g_confirm_args[n++] = "-d";
+    g_confirm_args[n++] = "--";
+    snprintf(q, sizeof q, "Delete the branch %.500s?", r->name);
+  } else if (r->kind == CTUI_WM_GIT_R_TAG) {
+    g_confirm_args[n++] = "tag";
+    g_confirm_args[n++] = "-d";
+    g_confirm_args[n++] = "--";
+    snprintf(q, sizeof q, "Delete the tag %.500s?", r->name);
+  } else {
+    g_confirm_args[n++] = "stash";
+    g_confirm_args[n++] = "drop";
+    snprintf(q, sizeof q, "Drop %.100s (%.400s)? Its changes are then gone.",
+             r->name, r->subject);
+  }
+  g_confirm_args[n++] = g_confirm_arg;
+  g_confirm_args[n] = NULL;
+  confirm_ask(r->kind == CTUI_WM_GIT_R_STASH ? "Drop" : "Delete",
+              r->kind == CTUI_WM_GIT_R_STASH ? "Drop" : "Delete",
+              r->kind == CTUI_WM_GIT_R_STASH ? "dropped" : "deleted", 1, q);
+}
+
 /* --- following .git --- */
 
 static void watch_repo(void) {
   if (g_inotify < 0) {
     return;
   }
-  int *wds[] = {&g_wd_git, &g_wd_logs, &g_wd_refs};
-  for (int i = 0; i < 3; i++) {
-    if (*wds[i] >= 0) {
-      inotify_rm_watch(g_inotify, *wds[i]);
-      *wds[i] = -1;
+  for (int i = 0; i < WDS; i++) {
+    if (g_wds[i] >= 0) {
+      inotify_rm_watch(g_inotify, g_wds[i]);
+      g_wds[i] = -1;
     }
   }
   CTUI_WM_BUF b = {0};
@@ -1156,15 +1527,23 @@ static void watch_repo(void) {
       *common++ = '\0';
       common[strcspn(common, "\n")] = '\0';
       char dir[4200];
-      /* the index and HEAD are replaced by a rename (their .lock) */
-      g_wd_git = inotify_add_watch(g_inotify, b.s,
-                                   IN_MOVED_TO | IN_CLOSE_WRITE | IN_DELETE);
+      /* the index, HEAD and the refs are replaced by a rename (from their
+       * .lock); the reflogs appended to */
+      uint32_t ref_ev = IN_MOVED_TO | IN_DELETE | IN_CREATE;
+      g_wds[WD_GIT] = inotify_add_watch(g_inotify, b.s,
+                                        ref_ev | IN_CLOSE_WRITE);
       snprintf(dir, sizeof dir, "%s/logs", b.s);
-      g_wd_logs = inotify_add_watch(g_inotify, dir,
-                                    IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE);
-      snprintf(dir, sizeof dir, "%s/refs/heads", common);
-      g_wd_refs = inotify_add_watch(g_inotify, dir,
-                                    IN_MOVED_TO | IN_DELETE | IN_CREATE);
+      g_wds[WD_LOGS] = inotify_add_watch(g_inotify, dir,
+                                         IN_CLOSE_WRITE | IN_MOVED_TO |
+                                             IN_CREATE);
+      if (strcmp(common, b.s)) {
+        g_wds[WD_COMMON] = inotify_add_watch(g_inotify, common, ref_ev);
+      }
+      const char *sub[] = {"refs", "refs/heads", "refs/tags"};
+      for (int i = 0; i < 3; i++) {
+        snprintf(dir, sizeof dir, "%s/%s", common, sub[i]);
+        g_wds[WD_REFS + i] = inotify_add_watch(g_inotify, dir, ref_ev);
+      }
     }
   }
   free(b.s);
@@ -1180,7 +1559,10 @@ static int refresh_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (g_refs_moved) {
     g_refs_moved = 0;
-    if (g_page == PAGE_LOG && g_view == VIEW_LOG) {
+    if (g_br_loaded) {
+      branches_refresh();
+    }
+    if (g_page == PAGE_LOG && !cv_shown()) {
       log_reload();
     } else {
       g_log_stale = 1;
@@ -1203,13 +1585,14 @@ static int on_inotify(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       if (nl > 5 && !strcmp(name + nl - 5, ".lock")) {
         continue; /* a git at work: the rename after it counts */
       }
-      if (e->wd == g_wd_git &&
-          strcmp(name, "index") && strcmp(name, "HEAD") &&
-          strcmp(name, "MERGE_HEAD") && strcmp(name, "packed-refs")) {
+      int top = e->wd == g_wds[WD_GIT], common = e->wd == g_wds[WD_COMMON];
+      if ((top && strcmp(name, "index") && strcmp(name, "HEAD") &&
+           strcmp(name, "MERGE_HEAD") && strcmp(name, "packed-refs")) ||
+          (common && strcmp(name, "packed-refs"))) {
         continue;
       }
       any = 1;
-      g_refs_moved |= e->wd != g_wd_git || !strcmp(name, "HEAD") ||
+      g_refs_moved |= !top || !strcmp(name, "HEAD") ||
                       !strcmp(name, "packed-refs");
     }
   }
@@ -1304,17 +1687,15 @@ static void header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     x += ctui_utf8_width(tab);
     g_page_to[p] = self->x + x;
   }
-  char title[400] = "";
-  if (g_page == PAGE_STATUS && g_repo[0]) {
+  char title[1100] = "";
+  if (cv_shown()) {
+    snprintf(title, sizeof title, " \xe2\x80\xba %s \xe2\x80\xba %.10s",
+             g_repo_name, g_cv.hash);
+  } else if (g_page == PAGE_LOG && g_repo[0] && g_log_ref[0]) {
+    snprintf(title, sizeof title, " \xe2\x80\xba %s \xe2\x80\xba %s",
+             g_repo_name, g_log_ref_name);
+  } else if (g_page != PAGE_REPOS && g_repo[0]) {
     snprintf(title, sizeof title, " \xe2\x80\xba %s", g_repo_name);
-  } else if (g_page == PAGE_LOG && g_repo[0]) {
-    const ROW *r = log_selected();
-    if (g_view == VIEW_COMMIT && r) {
-      snprintf(title, sizeof title, " \xe2\x80\xba %s \xe2\x80\xba %.10s",
-               g_repo_name, g_cv.hash[0] ? g_cv.hash : r->c.hash);
-    } else {
-      snprintf(title, sizeof title, " \xe2\x80\xba %s", g_repo_name);
-    }
   }
   if (title[0] && x < self->w) {
     ctui_widget_puts_cut(self, comp, 0, x, title, self->w - x, st->title_fg,
@@ -1343,7 +1724,18 @@ static void header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     if (!g_st_loaded) {
       snprintf(right, sizeof right, "reading…");
     }
-  } else if (g_view == VIEW_COMMIT) {
+  } else if (g_page == PAGE_BRANCHES) {
+    int n[CTUI_WM_GIT_R_KINDS] = {0};
+    for (int i = 0; i < g_ref_count; i++) {
+      n[g_refs[i].kind]++;
+    }
+    snprintf(right, sizeof right, "%s%d branch%s, %d tag%s, %d stash%s",
+             g_op_running ? "working… " : "", n[0], n[0] == 1 ? "" : "es",
+             n[2], n[2] == 1 ? "" : "s", n[3], n[3] == 1 ? "" : "es");
+    if (!g_br_loaded) {
+      snprintf(right, sizeof right, "reading…");
+    }
+  } else if (cv_shown()) {
     snprintf(right, sizeof right, "%d file%s", g_cv.file_count,
              g_cv.file_count == 1 ? "" : "s");
   } else {
@@ -1862,6 +2254,123 @@ static void st_diff_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   }
 }
 
+static unsigned char kind_fg(int kind) {
+  return kind == CTUI_WM_GIT_R_LOCAL    ? CTUI_COLOR_GREEN
+         : kind == CTUI_WM_GIT_R_REMOTE ? CTUI_COLOR_RED
+         : kind == CTUI_WM_GIT_R_TAG    ? CTUI_COLOR_YELLOW
+                                        : CTUI_COLOR_MAGENTA;
+}
+
+/* "ahead 2, behind 1" as "↑2 ↓1"; "gone" as is */
+static void track_short(const char *t, char *out, size_t cap) {
+  int a = 0, b = 0;
+  const char *pa = strstr(t, "ahead "), *pb = strstr(t, "behind ");
+  if (pa) {
+    a = atoi(pa + 6);
+  }
+  if (pb) {
+    b = atoi(pb + 7);
+  }
+  if (!strcmp(t, "gone")) {
+    snprintf(out, cap, "gone");
+  } else if (a && b) {
+    snprintf(out, cap, "\xe2\x86\x91%d \xe2\x86\x93%d", a, b);
+  } else if (a || b) {
+    snprintf(out, cap, "%s%d", a ? "\xe2\x86\x91" : "\xe2\x86\x93", a ? a : b);
+  } else {
+    snprintf(out, cap, "%s", "");
+  }
+}
+
+static void branches_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  g_br_page = self->h;
+  if (!g_repo[0]) {
+    ctui_widget_puts_cut(self, comp, 1, 0,
+                         "No repo open: pick one on the Repos page (Tab).",
+                         self->w, st->dim_fg, st->bg);
+    return;
+  }
+  if (g_br_err[0] || !g_brow_count) {
+    ctui_widget_puts_cut(self, comp, 1, 1,
+                         g_br_err[0]   ? g_br_err
+                         : g_br_loaded ? "No branches yet (no commits)."
+                                       : "reading…",
+                         self->w - 1, g_br_err[0] ? st->error_fg : st->dim_fg,
+                         st->bg);
+    return;
+  }
+  if (g_br_sel < g_br_scroll) {
+    g_br_scroll = g_br_sel;
+  } else if (g_br_sel >= g_br_scroll + self->h) {
+    g_br_scroll = g_br_sel - self->h + 1;
+  }
+  if (g_br_sel > 0 && g_br_sel - 1 < g_br_scroll && g_br_scroll > 0 &&
+      g_brows[g_br_sel - 1].entry < 0) {
+    g_br_scroll--;
+  }
+  /* the name column as wide as the longest shown, within reason */
+  int name_w = 8;
+  for (int i = 0; i < g_ref_count; i++) {
+    int w = ctui_utf8_width(g_refs[i].name);
+    name_w = w > name_w ? w : name_w;
+  }
+  int max_name = self->w / 3 > 12 ? self->w / 3 : 12;
+  name_w = name_w > max_name ? max_name : name_w;
+  int up_w = self->w >= 100 ? 24 : 0, age_w = 6;
+  for (int r = 0; r < self->h && g_br_scroll + r < g_brow_count; r++) {
+    int row = g_br_scroll + r;
+    const SROW *sr = &g_brows[row];
+    if (sr->entry < 0) {
+      char t[64];
+      int count = 0;
+      for (int k = row + 1; k < g_brow_count && g_brows[k].entry >= 0; k++) {
+        count++;
+      }
+      snprintf(t, sizeof t, "%s (%d)", g_kind_names[sr->sec], count);
+      ctui_widget_puts_cut(self, comp, r, 0, t, self->w, st->title_fg,
+                           st->bg);
+      continue;
+    }
+    const CTUI_WM_GIT_REF *f = &g_refs[sr->entry];
+    int sel = row == g_br_sel;
+    unsigned char bg = sel ? st->sel_bg : st->bg;
+    unsigned char fg = sel ? st->sel_fg : st->fg;
+    unsigned char dim = sel ? st->sel_fg : st->dim_fg;
+    if (sel) {
+      for (int c = 0; c < self->w; c++) {
+        ctui_widget_putc(self, comp, r, c, ' ', fg, bg);
+      }
+    }
+    int x = 1;
+    ctui_widget_putc(self, comp, r, x, f->head ? 0x25c9 : ' ', /* ◉ */
+                     sel ? fg : CTUI_COLOR_CYAN, bg);
+    x += 2;
+    ctui_widget_puts_cut(self, comp, r, x, f->name, name_w,
+                         sel ? fg : f->head ? CTUI_COLOR_CYAN
+                                            : kind_fg(f->kind),
+                         bg);
+    x += name_w + 2;
+    if (up_w && x + up_w < self->w) {
+      char up[300], tr[64];
+      track_short(f->track, tr, sizeof tr);
+      snprintf(up, sizeof up, "%s%s%s", f->upstream, tr[0] ? " " : "", tr);
+      ctui_widget_puts_cut(self, comp, r, x, up, up_w, dim, bg);
+      x += up_w + 1;
+    }
+    int end = self->w - age_w - 1;
+    if (x < end) {
+      ctui_widget_puts_cut(self, comp, r, x, f->subject, end - x, fg, bg);
+    }
+    char age[16];
+    ctui_wm_git_age(f->time, time(NULL), age, sizeof age);
+    if (end > 0) {
+      ctui_widget_puts_cut(self, comp, r, self->w - age_w, age, age_w, dim,
+                           bg);
+    }
+  }
+}
+
 static void status_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   if (!g_repo[0]) {
@@ -1904,10 +2413,12 @@ static void repos_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 static void body_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (g_page == PAGE_REPOS) {
     repos_render(self, comp);
+  } else if (cv_shown()) {
+    commit_render(self, comp);
   } else if (g_page == PAGE_STATUS) {
     status_page_render(self, comp);
-  } else if (g_view == VIEW_COMMIT) {
-    commit_render(self, comp);
+  } else if (g_page == PAGE_BRANCHES) {
+    branches_render(self, comp);
   } else {
     log_render(self, comp);
   }
@@ -1928,7 +2439,11 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                ? "space stage/unstage \xc2\xb7 Enter diff \xc2\xb7 d discard "
                  "\xc2\xb7 a/u all \xc2\xb7 c commit \xc2\xb7 C/A in editor "
                  "\xc2\xb7 Tab page"
-           : g_view == VIEW_COMMIT
+           : g_page == PAGE_BRANCHES && !cv_shown()
+               ? "Enter switch \xc2\xb7 l log \xc2\xb7 n new branch \xc2\xb7 t tag "
+                 "\xc2\xb7 R rename \xc2\xb7 d delete \xc2\xb7 s stash \xc2\xb7 a/p "
+                 "apply/pop \xc2\xb7 Tab page"
+           : cv_shown()
                ? "\xe2\x86\x91\xe2\x86\x93 scroll \xc2\xb7 [ ] file \xc2\xb7 "
                  "\xe2\x86\x90\xe2\x86\x92 sideways \xc2\xb7 y copy hash "
                  "\xc2\xb7 Esc back \xc2\xb7 q quit"
@@ -1958,7 +2473,9 @@ static void page_set(int page) {
   }
   if (g_page == PAGE_STATUS) {
     status_refresh();
-  } else if (g_page == PAGE_LOG && g_view == VIEW_LOG && g_log_stale) {
+  } else if (g_page == PAGE_BRANCHES) {
+    branches_refresh();
+  } else if (g_page == PAGE_LOG && !cv_shown() && g_log_stale) {
     log_reload();
   }
 }
@@ -1981,16 +2498,25 @@ static void filter_ask(void) {
 }
 
 static void dialog_done(int pick) {
-  if (g_dlg_kind == DLG_COMMIT) {
+  if (g_dlg_kind >= DLG_BRANCH) {
+    if (pick == 0 || pick == 1) {
+      name_done(pick);
+    }
+  } else if (g_dlg_kind == DLG_COMMIT) {
     if (pick == 0 || pick == 1) {
       commit_run(pick == 1);
     }
-  } else if (g_dlg_kind == DLG_DISCARD) {
+  } else if (g_dlg_kind == DLG_CONFIRM) {
     if (pick == 0) {
-      op_start("discarded", g_discard_args, &g_discard_patch, 0);
+      op_start(g_confirm_what, g_confirm_args, &g_confirm_patch,
+               g_confirm_moves);
+      if (g_op_running && !strcmp(g_confirm_args[0], "branch") &&
+          !strcmp(g_confirm_args[1], "-d")) {
+        snprintf(g_op_force, sizeof g_op_force, "%s", g_confirm_arg);
+      }
     }
-    free(g_discard_patch.s);
-    g_discard_patch = (CTUI_WM_BUF){0};
+    free(g_confirm_patch.s);
+    g_confirm_patch = (CTUI_WM_BUF){0};
   } else if (pick == 0 || pick == 1) {
     snprintf(g_filter, sizeof g_filter, "%s", pick == 0 ? g_filter_text : "");
     log_start();
@@ -2086,8 +2612,12 @@ static int log_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
       return 1;
     }
   }
-  if (kp->type == CTUI_KEY_ESC && g_filter[0]) {
-    g_filter[0] = '\0';
+  if (kp->type == CTUI_KEY_ESC && (g_filter[0] || g_log_ref[0])) {
+    if (g_filter[0]) {
+      g_filter[0] = '\0';
+    } else {
+      g_log_ref[0] = '\0';
+    }
     log_start();
     return 1;
   }
@@ -2259,6 +2789,95 @@ static int status_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   return 0;
 }
 
+static int branches_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  const CTUI_WM_GIT_REF *r = br_ref(g_br_sel);
+  int page = g_br_page > 1 ? g_br_page - 1 : 1;
+  switch (kp->type) {
+  case CTUI_KEY_UP:
+    g_br_sel = br_near(g_br_sel - 1, -1);
+    return 1;
+  case CTUI_KEY_DOWN:
+    g_br_sel = br_near(g_br_sel + 1, 1);
+    return 1;
+  case CTUI_KEY_PGUP:
+    g_br_sel = br_near(g_br_sel - page, -1);
+    return 1;
+  case CTUI_KEY_PGDN:
+    g_br_sel = br_near(g_br_sel + page, 1);
+    return 1;
+  case CTUI_KEY_HOME:
+    g_br_sel = br_near(0, 1);
+    return 1;
+  case CTUI_KEY_END:
+    g_br_sel = br_near(g_brow_count - 1, -1);
+    return 1;
+  case CTUI_KEY_ENTER:
+    br_switch();
+    return 1;
+  case CTUI_KEY_CHAR:
+    break;
+  default:
+    return 0;
+  }
+  switch (kp->ch) {
+  case 'r':
+    branches_refresh();
+    return 1;
+  case 'l':
+    if (r) {
+      snprintf(g_log_ref, sizeof g_log_ref, "%s", r->full);
+      snprintf(g_log_ref_name, sizeof g_log_ref_name, "%s", r->name);
+      g_filter[0] = '\0';
+      g_view = VIEW_LOG;
+      log_start();
+      g_page = PAGE_LOG;
+    }
+    return 1;
+  case 'n':
+    br_at();
+    name_ask(DLG_BRANCH, "New branch",
+             "A branch at the selection (a stash: at HEAD).", NULL,
+             "its name");
+    return 1;
+  case 't':
+    br_at();
+    name_ask(DLG_TAG, "New tag",
+             "A tag (lightweight) at the selection (a stash: at HEAD).", NULL,
+             "its name");
+    return 1;
+  case 'R':
+    if (!r || r->kind != CTUI_WM_GIT_R_LOCAL) {
+      status(1, "only a local branch is renamed here");
+      return 1;
+    }
+    snprintf(g_name_at, sizeof g_name_at, "%s", r->name);
+    name_ask(DLG_RENAME, "Rename", "The branch's new name.", r->name, NULL);
+    return 1;
+  case 'd':
+    br_delete();
+    return 1;
+  case 's':
+    name_ask(DLG_STASH, "Stash",
+             "Puts the changes aside (staged and not; With untracked: new "
+             "files too), the worktree clean again. A message, if you like.",
+             NULL, "a message (optional)");
+    return 1;
+  case 'a':
+  case 'p':
+    if (!r || r->kind != CTUI_WM_GIT_R_STASH) {
+      status(1, "select a stash first");
+      return 1;
+    }
+    {
+      const char *args[] = {"stash", kp->ch == 'a' ? "apply" : "pop", "--",
+                            r->name, NULL};
+      op_start(kp->ch == 'a' ? "applied" : "popped", args, NULL, 0);
+    }
+    return 1;
+  }
+  return 0;
+}
+
 static int repos_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   if (kp->type == CTUI_KEY_CHAR && kp->ch == 'r') {
     repos_scan();
@@ -2290,14 +2909,15 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     page_set(g_page + (kp->type == CTUI_KEY_TAB ? 1 : -1));
     return 1;
   }
-  if (g_page == PAGE_LOG && g_view == VIEW_COMMIT) {
+  if (cv_shown()) {
     return commit_key(kp);
   }
   if (g_page == PAGE_STATUS && g_st_focus && kp->type == CTUI_KEY_ESC) {
     g_st_focus = 0;
     return 1;
   }
-  if (kp->type == CTUI_KEY_ESC && !(g_page == PAGE_LOG && g_filter[0])) {
+  if (kp->type == CTUI_KEY_ESC &&
+      !(g_page == PAGE_LOG && (g_filter[0] || g_log_ref[0]))) {
     if (ctui_wm_appshell_esc_quits(&g_sh)) {
       ctui_app_quit();
     }
@@ -2306,9 +2926,10 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (!g_repo[0] && g_page != PAGE_REPOS) {
     return 1;
   }
-  return g_page == PAGE_REPOS  ? repos_key(kp)
-         : g_page == PAGE_STATUS ? status_key(kp)
-                                 : log_key(kp);
+  return g_page == PAGE_REPOS      ? repos_key(kp)
+         : g_page == PAGE_STATUS   ? status_key(kp)
+         : g_page == PAGE_BRANCHES ? branches_key(kp)
+                                   : log_key(kp);
 }
 
 static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
@@ -2343,7 +2964,23 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return what != CTUI_TABLE_NONE;
   }
-  if (g_page == PAGE_STATUS) {
+  if (g_page == PAGE_BRANCHES && !cv_shown()) {
+    int row = m->row - g_body_w.y;
+    int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? -3
+                : m->action == CTUI_MOUSE_SCROLL_DOWN ? 3
+                                                      : 0;
+    if (wheel) {
+      g_br_sel = br_near(g_br_sel + wheel, wheel);
+    } else if (m->action == CTUI_MOUSE_PRESS && m->button == 0 &&
+               g_br_scroll + row < g_brow_count &&
+               g_brows[g_br_scroll + row].entry >= 0) {
+      g_br_sel = g_br_scroll + row;
+    } else {
+      return 0;
+    }
+    return 1;
+  }
+  if (g_page == PAGE_STATUS && !cv_shown()) {
     int lw = st_list_w(g_body_w.w);
     int in_list = m->col < g_body_w.x + lw;
     int row = m->row - g_body_w.y;
@@ -2370,7 +3007,7 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return 1;
   }
-  if (g_view == VIEW_COMMIT) {
+  if (cv_shown()) {
     if (m->action == CTUI_MOUSE_SCROLL_UP) {
       cv_scroll(g_cv_top - 3);
       return 1;
@@ -2507,7 +3144,8 @@ int main(int argc, char **argv) {
     }
   }
   status_clear();
-  free(g_discard_patch.s);
+  branches_clear();
+  free(g_confirm_patch.s);
   if (g_inotify >= 0) {
     close(g_inotify);
   }

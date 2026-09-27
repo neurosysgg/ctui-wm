@@ -1774,9 +1774,21 @@ them; ctui-files' preview could later want the diff colours -> then a
   its `logs/` and the common dir's `refs/heads` (debounced 200 ms; a
   ref move marks the log stale, read again when shown), plus focus-in
   (worktree edits aren't in .git). Lines not yet (hunks only).
-- **c (refs)**: Branches page, stash, tags; the hub integration
-  (ctui-files: "Open in ctui-git" on a repo dir; the launcher knows
-  the desktop entry anyway), docs/git.md, bench one app open.
+- **c (refs)** -- DONE session 70: Branches page (sections Branches /
+  Remote branches / Tags / Stashes from `for-each-ref
+  --sort=-creatordate` + `stash list`, both jobs at once; upstream +
+  track, subject, age). Enter = `switch` (a remote branch through the
+  same-named local one, `switch -c X --track` if none; a tag
+  `--detach`; a stash opens in the commit view, which now remembers its
+  page: `g_cv_from`), `l` the ref's log (`g_log_ref`, Esc back to
+  HEAD's), `n` branch (create / create and switch), `t` lightweight
+  tag, `R` rename, `d` delete (confirm; `branch -d` failing "not fully
+  merged" asks again for `-D`), `s` stash (message, with untracked),
+  `a`/`p` apply/pop. Remote branches read only. inotify now also on
+  the common dir's refs/ and refs/tags (and packed-refs). ctui-files
+  `g` opens the folder's repo (a `.git` above it; ctui_wm_appshell_
+  terminal: a new tab). Bench (docs/resources.md): ctui-git 1.2-2.3
+  MiB PSS vs gitui ~14, lazygit ~30.
 Estimate: a session each.
 
 
@@ -1905,10 +1917,9 @@ apps `ctui-files`, `ctui-settings` and `ctui-vms` (phase 12, see "Phase
 12: a full desktop in TUI"; the user installed and tried it all, session
 64). Session history below has the details per session.
 
-**Next** (session 70: ctui-git step b built, the user tries it after
-`make install`): ctui-git step c (Branches, stash, tags, ctui-files
-"Open in ctui-git", bench), see "ctui-git (the pile; planned session
-69)"; then ctui-audio. heaptrack's recording ended with the reboot
+**Next** (session 70: ctui-git done, steps a-c; the user tries step c
+after `make install`): ctui-audio (the pile). Possible ctui-git
+follow-ups: staging lines, not just hunks. heaptrack's recording ended with the reboot
 (session 69) without the 81 MB mapping coming back (no `BIG` lines):
 re-attach only if the widget kitty grows again. Deferred
 (session 66): the rest of HOST.md stage 5, a ctui greeter (tuigreet is
@@ -1966,6 +1977,11 @@ Session 70 (2026-09-27): launcher focus, object-file build, ctui-git b.
   terminal zone the keyboard (zone_focus_later, 150 ms) like its menus.
 - **Build** (7930e95): objects in build/BUS/ with -MMD; full build +
   tests 915 -> 50 CPU-s (67 -> 3.6 s at -j16), a touched .c 0.3 s.
+- **ctui-git step c** (see the step list): Branches page, ctui-files
+  `g`, bench. Checked in a pty on a clone with a remote: delete an
+  unmerged branch (asked twice), switch to a remote-only branch (made
+  tracking), new branch + tag, stash view + pop, rename, a ref's log.
+  git_test 87. **ctui-git is done.**
 - **ctui-git step b** (see the step list): the Status page. Checked in a
   pty on a scratch repo (rename, deletion, untracked, two hunks: one
   staged alone, one discarded; commit; an outside `git reset` shows up;

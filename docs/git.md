@@ -2,9 +2,10 @@
 
 `ctui-git` browses and stages your git repos in the terminal: the repos
 under your project dirs with their branch and changes, a repo's log as a
-commit graph, a commit's files and patch, and its status: staging files
-or single hunks, discarding, committing. It works on your local repos
-only: it never fetches, pulls or pushes. Open it from the launcher (Meta, type
+commit graph, a commit's files and patch, its status (staging files or
+single hunks, discarding, committing), and its branches, tags and
+stashes. It works on your local repos only: it never fetches, pulls or
+pushes. Open it from the launcher (Meta, type
 `git`), or run it in any terminal:
 
 ```sh
@@ -12,8 +13,11 @@ ctui-git            # the cwd's repo, if it's in one; else the Repos page
 ctui-git ~/src/foo  # that repo's log
 ```
 
-Three pages, Repos, Log and Status: Tab (Shift+Tab back) or a click on
-the header's tabs switches between them.
+In [ctui-files](files.md), `g` opens the selected folder's repo (or the
+shown folder's) in a new tab.
+
+Four pages, Repos, Log, Status and Branches: Tab (Shift+Tab back) or a
+click on the header's tabs switches between them.
 
 Every read is a `git` command run in the background, with your own git
 config (aliases aside). They never take the index lock, so a `git`
@@ -62,8 +66,8 @@ history opens at once; the header shows `N+ commits` while there's more.
 | ↑ ↓, PgUp PgDn, Home End | move |
 | Enter, a click on the selected row | the commit (below) |
 | `/` | filter: words in the message (any case), `@name` for an author's commits, `:path` for a file's or a directory's history; empty or Clear = all again |
-| Esc | drop the filter |
 | `a` | all branches, tags and remote branches, not just HEAD's history (again: back) |
+| Esc | drop the filter; then, for a branch's log (`l` on Branches), back to HEAD's |
 | `y` | copy the commit's hash (to the clipboard, through the terminal) |
 | `r` | read again (keeps the cursor on its commit) |
 
@@ -86,7 +90,7 @@ parent. A patch over 16 MB is cut.
 | ← → | scroll sideways (long lines aren't wrapped) |
 | `]` `[` (`n` `p`) | the next / previous file's patch |
 | `y` | copy the hash |
-| Esc | back to the log |
+| Esc | back (to the log; for a stash, to Branches) |
 
 ## Status
 
@@ -140,6 +144,31 @@ said no, nothing staged, ...) its first line shows in the status bar;
 from `C`, git's own words stay on screen until Enter.
 
 Discarding can't be undone: what wasn't staged or committed is gone.
+
+## Branches
+
+In sections: **Branches** (yours; `◉` the one HEAD is on, with its
+upstream and how far ahead `↑` or behind `↓` of it it is, as your last
+fetch left it), **Remote branches** (read only: they're the remote's),
+**Tags**, **Stashes**. Each with its last commit's subject and age;
+newest first. It opens on the branch HEAD is on.
+
+| Key | Does |
+|---|---|
+| ↑ ↓, PgUp PgDn, Home End, the wheel | move (a click selects) |
+| Enter | switch to it (`git switch`): a branch; a remote branch through your branch of the same name, made to follow it if there's none; a tag detached. A stash: its changes, in the commit view |
+| `l` | its log, on the Log page |
+| `n` | a new branch at the selection: Create and switch, or Create |
+| `t` | a new tag (lightweight) at the selection |
+| `R` | rename your branch |
+| `d` | delete the branch, tag or stash (asks first). A branch that isn't merged yet: asks again, since its commits may then be only in the reflog |
+| `s` | stash the changes (staged and not; With untracked: new files too), with a message if you like |
+| `a`, `p` | apply the selected stash, or pop it (apply and drop) |
+| `r` | read again |
+
+Switching with changes in your files works the way `git switch` does:
+they come along, unless the other branch changes the same files; then
+git refuses, and says why in the status line (stash them first, `s`).
 
 ## Everywhere
 

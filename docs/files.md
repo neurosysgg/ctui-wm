@@ -24,6 +24,7 @@ the places below 50.
 | `S` | reverse the sort |
 | `~` | home |
 | `e` | edit the selection with `$VISUAL` / `$EDITOR` (else `vi`) |
+| `g` | the selected folder's git repo in [ctui-git](git.md) (else the shown folder's), in a new tab of the terminal zone |
 | Space, Insert | mark the selection (and move down); ctrl+a marks all, again none |
 | `y`, ctrl+c | copy the marked files (or the selection) |
 | `x`, ctrl+x | cut them |

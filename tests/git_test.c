@@ -232,6 +232,45 @@ static void test_status(void) {
   ctui_wm_git_entries_free(e, n);
 }
 
+static void test_refs_parse(void) {
+  const char refs[] =
+      "refs/heads/main\x1f" "aaa\x1f*\x1forigin/main\x1f" "ahead 2, behind 1\x1f"
+      "100\x1f\x1fsubject one\x1e\n"
+      "refs/remotes/origin/HEAD\x1f" "aaa\x1f \x1f\x1f\x1f" "100\x1f"
+      "refs/remotes/origin/main\x1f" "sym\x1e\n"
+      "refs/remotes/origin/main\x1f" "bbb\x1f \x1f\x1f\x1f" "90\x1f\x1fsub\x1e\n"
+      "refs/tags/v1.0\x1f" "ccc\x1f \x1f\x1f\x1f" "80\x1f\x1ftag msg\x1e\n";
+  const char stash[] = "stash@{0}\x1f" "ddd\x1f" "70\x1fWIP on main: x\x1e\n";
+  CTUI_WM_GIT_REF *r = NULL;
+  int n = 0;
+  ctui_wm_git_refs_parse(refs, sizeof refs - 1, 0, &r, &n);
+  ctui_wm_git_refs_parse(stash, sizeof stash - 1, 1, &r, &n);
+  CTUI_TEST_ASSERT(n == 4, "refs: 4 refs, the symbolic origin/HEAD left out "
+                           "(%d)", n);
+  if (n == 4) {
+    CTUI_TEST_ASSERT(r[0].kind == CTUI_WM_GIT_R_LOCAL && r[0].head &&
+                         !strcmp(r[0].name, "main") &&
+                         !strcmp(r[0].upstream, "origin/main") &&
+                         !strcmp(r[0].track, "ahead 2, behind 1") &&
+                         r[0].time == 100 &&
+                         !strcmp(r[0].subject, "subject one"),
+                     "refs: the current branch, its upstream and track");
+    CTUI_TEST_ASSERT(r[1].kind == CTUI_WM_GIT_R_REMOTE && !r[1].head &&
+                         !strcmp(r[1].name, "origin/main") &&
+                         !strcmp(r[1].full, "refs/remotes/origin/main"),
+                     "refs: a remote branch, short and full");
+    CTUI_TEST_ASSERT(r[2].kind == CTUI_WM_GIT_R_TAG &&
+                         !strcmp(r[2].name, "v1.0"),
+                     "refs: a tag");
+    CTUI_TEST_ASSERT(r[3].kind == CTUI_WM_GIT_R_STASH &&
+                         !strcmp(r[3].name, "stash@{0}") &&
+                         !strcmp(r[3].hash, "ddd") && r[3].time == 70 &&
+                         !strcmp(r[3].subject, "WIP on main: x"),
+                     "refs: a stash from git stash list");
+  }
+  ctui_wm_git_refs_free(r, n);
+}
+
 static void test_hunks(void) {
   const char patch[] = "diff --git a/f b/f\n"
                        "index 1..2 100644\n"
@@ -616,6 +655,32 @@ static void test_repo(void) {
                    "repo: one hunk of two staged through git apply --cached");
   free(out.s);
 
+  /* the branches page's reads, against the repo */
+  sh("cd %s && git branch feat && git tag v1 && git stash -q", repo);
+  const char *fer[] = {"for-each-ref", CTUI_WM_GIT_REFS_FORMAT, "refs/heads",
+                       "refs/remotes", "refs/tags", NULL};
+  const char *sl[] = {"stash", "list", CTUI_WM_GIT_STASH_FORMAT, NULL};
+  CTUI_WM_GIT_REF *refs = NULL;
+  int nrefs = 0, heads = 0, tags = 0, stashes = 0, on_main = 0;
+  out = (CTUI_WM_BUF){0};
+  ctui_wm_git_run(repo, fer, &out);
+  ctui_wm_git_refs_parse(out.s ? out.s : "", out.len, 0, &refs, &nrefs);
+  free(out.s);
+  out = (CTUI_WM_BUF){0};
+  ctui_wm_git_run(repo, sl, &out);
+  ctui_wm_git_refs_parse(out.s ? out.s : "", out.len, 1, &refs, &nrefs);
+  free(out.s);
+  for (int i = 0; i < nrefs; i++) {
+    heads += refs[i].kind == CTUI_WM_GIT_R_LOCAL;
+    tags += refs[i].kind == CTUI_WM_GIT_R_TAG;
+    stashes += refs[i].kind == CTUI_WM_GIT_R_STASH;
+    on_main |= refs[i].head && !strcmp(refs[i].name, "main");
+  }
+  CTUI_TEST_ASSERT(heads == 2 && tags == 1 && stashes == 1 && on_main,
+                   "repo: for-each-ref + stash list read: 2 branches (HEAD "
+                   "on main), 1 tag, 1 stash");
+  ctui_wm_git_refs_free(refs, nrefs);
+
   CTUI_WM_BUF top = {0};
   const char *rp[] = {"rev-parse", "--show-toplevel", NULL};
   char sub[600];
@@ -638,6 +703,7 @@ int main(void) {
   test_refs();
   test_status();
   test_hunks();
+  test_refs_parse();
   test_view();
   test_age();
   test_config();

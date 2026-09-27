@@ -241,6 +241,76 @@ void ctui_wm_git_entries_free(CTUI_WM_GIT_ENTRY *e, int n) {
   free(e);
 }
 
+int ctui_wm_git_refs_parse(const char *buf, size_t len, int stash,
+                           CTUI_WM_GIT_REF **refs, int *count) {
+  static const char *const pre[] = {"refs/heads/", "refs/remotes/",
+                                    "refs/tags/"};
+  const char *p = buf, *end = buf + len;
+  while (p < end) {
+    while (p < end && *p == '\n') {
+      p++;
+    }
+    const char *rs = memchr(p, RS, end - p);
+    if (!rs) {
+      break;
+    }
+    char *rec = dup_n(p, rs - p);
+    p = rs + 1;
+    if (!rec) {
+      break;
+    }
+    char *f[8];
+    int n = fields(rec, f, 8);
+    CTUI_WM_GIT_REF r = {.rec = rec, .kind = -1};
+    if (stash && n == 4) {
+      /* stash@{0}, its commit, its time, its message */
+      r = (CTUI_WM_GIT_REF){.rec = rec,
+                            .kind = CTUI_WM_GIT_R_STASH,
+                            .full = f[0],
+                            .name = f[0],
+                            .hash = f[1],
+                            .upstream = "",
+                            .track = "",
+                            .subject = f[3],
+                            .time = strtoll(f[2], NULL, 10)};
+    } else if (!stash && n == 8 && !f[6][0]) {
+      for (int k = 0; k < 3; k++) {
+        size_t pl = strlen(pre[k]);
+        if (!strncmp(f[0], pre[k], pl) && f[0][pl]) {
+          r.kind = k;
+          r.name = f[0] + pl;
+        }
+      }
+      r.full = f[0];
+      r.hash = f[1];
+      r.head = f[2][0] == '*';
+      r.upstream = f[3];
+      r.track = f[4];
+      r.time = strtoll(f[5], NULL, 10);
+      r.subject = f[7];
+    }
+    if (r.kind < 0) {
+      free(rec); /* a symbolic ref, or a line that isn't one */
+      continue;
+    }
+    CTUI_WM_GIT_REF *nr = realloc(*refs, (*count + 1) * sizeof *nr);
+    if (!nr) {
+      free(rec);
+      break;
+    }
+    *refs = nr;
+    (*refs)[(*count)++] = r;
+  }
+  return *count;
+}
+
+void ctui_wm_git_refs_free(CTUI_WM_GIT_REF *refs, int count) {
+  for (int i = 0; i < count; i++) {
+    free(refs[i].rec);
+  }
+  free(refs);
+}
+
 /* --- a commit's view --- */
 
 static void line_add(CTUI_WM_GIT_VIEW *v, size_t start, int len, int kind) {

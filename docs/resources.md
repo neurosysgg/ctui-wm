@@ -181,6 +181,20 @@ them. Both VM managers listed the user's `qemu:///system`. PSS in MiB:
   animated (river 15 %, the widget kitty 7 %); that's the same with or
   without the apps, which added 0.1 %.
 
+ctui-git (2026-09-27), measured the same way as its peers on the same
+repos, each in a 160x50 terminal, 2 s after opening and after moving to
+the end of the log or another page (MiB PSS / RSS; the git children it
+runs come and go, not counted):
+
+| | this repo (234 commits) | 20000 commits |
+|---|---:|---:|
+| ctui-git | 1.2 / 5.6 | 2.3 / 6.7 |
+| gitui | 14.1 / 20.7 | 14.8 / 21.4 |
+| lazygit | 33.9 / 35.9 | 29.0 / 30.9 |
+
+It holds the log's commits it has read (2000 ahead of the cursor), not
+the whole history.
+
 ## As a lean VM host
 
 The same question in a VM, for a machine whose job is running guests:

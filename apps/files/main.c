@@ -1235,6 +1235,52 @@ static void edit_selected(void) {
   status("%s%s %s", rc == 0 ? "" : "can't run ", argv[0], f->name);
 }
 
+/* dir or a directory above it has a .git (a repo's or a worktree's) */
+static int in_git_repo(const char *dir) {
+  char p[PATH_MAX];
+  snprintf(p, sizeof p, "%s", dir);
+  for (;;) {
+    char g[PATH_MAX + 8];
+    struct stat st;
+    int root = !strcmp(p, "/");
+    snprintf(g, sizeof g, "%s/.git", root ? "" : p);
+    if (lstat(g, &st) == 0) {
+      return 1;
+    }
+    char *slash = strrchr(p, '/');
+    if (root || !slash) {
+      return 0;
+    }
+    slash[slash == p ? 1 : 0] = '\0';
+  }
+}
+
+/* g: ctui-git on the selected folder, else the one shown (its repo) */
+static void git_here(void) {
+  if (in_archive() || in_trash()) {
+    status("not a folder on disk");
+    return;
+  }
+  CTUI_WM_FILE *f = selected();
+  char path[PATH_MAX];
+  if (!f || !f->is_dir ||
+      ctui_wm_files_join(&g_dir, f->name, path, sizeof path) != 0 ||
+      !in_git_repo(path)) {
+    snprintf(path, sizeof path, "%s", g_dir.path);
+  }
+  if (!in_git_repo(path)) {
+    status("not in a git repo");
+    return;
+  }
+  char *const argv[] = {"ctui-git", path, NULL};
+  ctui_wm_files_dnd_enable(&g_dnd, 0);
+  int rc = ctui_wm_appshell_terminal(&g_sh, path, argv);
+  ctui_wm_files_dnd_enable(&g_dnd, g_dnd_ok);
+  if (rc != 0) {
+    status("can't run ctui-git");
+  }
+}
+
 static void go_place(int i) {
   if (i >= 0 && i < g_places.count && g_places.items[i].path[0]) {
     g_dir.filter[0] = '\0';
@@ -2469,6 +2515,9 @@ static int table_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     return 1;
   case 'e':
     edit_selected();
+    return 1;
+  case 'g':
+    git_here();
     return 1;
   case 0x12: /* ctrl+r */
     go(g_dir.path, NULL);
