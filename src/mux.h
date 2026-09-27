@@ -141,6 +141,16 @@ int ctui_wm_mux_plan_fold(const CTUI_WM_MUX *mux, int group_id, int fold,
 /* group_id goes away, its tabs stay where they are one level up */
 int ctui_wm_mux_plan_dissolve(const CTUI_WM_MUX *mux, int group_id,
                               CTUI_WM_MUX_REGROUP *r);
+/* group_id gets name (not empty) */
+int ctui_wm_mux_plan_rename(const CTUI_WM_MUX *mux, int group_id,
+                            const char *name, CTUI_WM_MUX_REGROUP *r);
+/* moving group_id one place left (dir < 0) or right among its siblings
+ * (tabs and whole groups in the same parent) swaps two neighbouring runs
+ * of tabs, [*a0, *a1) and [*a1, *b1); -1 at its parent's edge */
+int ctui_wm_mux_plan_move_group(const CTUI_WM_MUX *mux, int group_id, int dir,
+                                int *a0, int *a1, int *b1);
+/* the active tab's innermost group's id, 0 if it's in none */
+int ctui_wm_mux_innermost_group(const CTUI_WM_MUX *mux);
 void ctui_wm_mux_regroup_free(CTUI_WM_MUX_REGROUP *r);
 
 /* writes a plan to kitty: the paths that changed onto their strips, then
@@ -155,6 +165,12 @@ int ctui_wm_mux_fold(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
                      int group_id, int fold);
 int ctui_wm_mux_dissolve(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
                          int group_id);
+int ctui_wm_mux_rename(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                       int group_id, const char *name);
+/* plan_move_group, then the tabs moved in kitty (the active tab stays
+ * active) */
+int ctui_wm_mux_move_group(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                           int group_id, int dir);
 
 /* the list of layout names above, NULL-terminated */
 extern const char *const ctui_wm_mux_layouts[];

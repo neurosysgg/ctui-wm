@@ -74,7 +74,7 @@ Mouse on the strip:
 | middle click on a tab | close the tab and everything in it |
 | right click on a tab | switch to it and open the [tab menu](#the-tab-menu) |
 | left click on a group's `▾`/`▸` header | fold / unfold the [group](#tab-groups) |
-| right click on a group's header | its menu: Fold/Unfold, Ungroup (keep the tabs), Close its tabs |
+| right click on a group's header | its menu: Fold/Unfold, Rename..., Move left / right, Ungroup (keep the tabs), Close its tabs |
 | left click on ` + ` | new tab |
 | wheel down / up | next / previous tab (wrapping) |
 | click on empty strip | nothing, focus goes back to the tab's window |
@@ -157,11 +157,21 @@ folded group.
 - Closing tabs leaves their groups as they were; a group whose last tab
   closes is gone. **Ungroup** on a group's header removes just the
   group, its tabs stay where they are one level up.
+- **Rename...** on a group's header asks for the new name in a small
+  popup (Enter renames, Esc keeps the old one); `ctui-wm ctl
+  rename-group NAME` renames the active tab's innermost group.
+- **Move left / right** on a group's header moves the whole group past
+  its neighbour: a tab, or a whole group next to it at the same level.
+  A group stays inside the group around it (ungroup its tabs to take
+  them out). `ctui-wm ctl move-group left|right` does it for the active
+  tab's innermost group; kitty only moves the tab on screen, so the
+  strip switches through the moved tabs for a moment.
+- `ctui-wm ctl fold` folds or unfolds the active tab's innermost group,
+  for a key of your own in `"keys"` (there is no default one).
 
 Groups live in kitty, like everything else here (a user var on each
 tab's strip window), so they last as long as the zone's kitty. A tab
-whose strip was replaced (it crashed) drops out of its groups. Groups
-can't be renamed yet.
+whose strip was replaced (it crashed) drops out of its groups.
 
 ## Keys
 
@@ -231,6 +241,9 @@ bindings above use it, and you can script it.
 | `arrange NAME` | re-arrange the tab's windows as one of those layouts (see [the tab menu](#the-tab-menu)) |
 | `group` | group the active tab with the one on its left |
 | `ungroup` | the active tab leaves its innermost group |
+| `fold` | fold / unfold the active tab's innermost group |
+| `move-group left\|right` | move the active tab's innermost group past its neighbour |
+| `rename-group NAME` | rename the active tab's innermost group |
 
 - `--to=unix:SOCKET`: the zone's socket, e.g.
   `--to=unix:$XDG_RUNTIME_DIR/ctui-wm/DP-1.main.sock`. Only this `=` form

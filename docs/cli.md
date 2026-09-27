@@ -270,7 +270,9 @@ running (PATH)` if the supervisor's socket doesn't answer.
 ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab
 ctui-wm ctl [--to=unix:SOCKET] [-v] layout halves|stack|55/27.5|quad
 ctui-wm ctl [--to=unix:SOCKET] [-v] arrange halves|stack|55/27.5|quad
-ctui-wm ctl [--to=unix:SOCKET] [-v] group | ungroup
+ctui-wm ctl [--to=unix:SOCKET] [-v] group | ungroup | fold
+ctui-wm ctl [--to=unix:SOCKET] [-v] move-group left|right
+ctui-wm ctl [--to=unix:SOCKET] [-v] rename-group NAME
 ```
 
 One multiplexer action against a terminal zone's kitty. Without `--to`

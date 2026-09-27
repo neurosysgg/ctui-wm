@@ -1576,8 +1576,8 @@ self-contained TUI apps for the basics.
   signatures leave the key maps out now (and strip them from an older
   binary's handed-over ones), so new default keys never restart a
   terminal zone on an upgrade (verified: old binary -> new, SIGUSR2,
-  same kitty and shell pids). Not done: renaming groups (needs a text
-  prompt), moving whole groups, keyboard fold.
+  same kitty and shell pids). Renaming (a prompt popup), moving whole
+  groups and `ctl fold` came in session 64.
 
 **Step 2: foundations** (before the apps, in `../ctui` by the promotion
 rule; push, bump, ctui-mus recheck). **Done (session 58)**, see "Session

@@ -221,6 +221,57 @@ static void test_groups(void) {
   ctui_wm_mux_regroup_free(&r);
   CTUI_TEST_ASSERT(ctui_wm_mux_plan_fold(&mux, 99, -1, &r) == -1,
                    "an unknown group: nothing to do");
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_rename(&mux, 8, "tests, 50%/all", &r) ==
+                           0 &&
+                       path_is(&r, 1, "4,0,G/8,0,tests%2C 50%25%2Fall") &&
+                       path_is(&r, 3, "4,0,G/8,0,tests%2C 50%25%2Fall") &&
+                       path_is(&r, 0, "4,0,G"),
+                   "renaming H reaches all of its tabs, escaped");
+  ctui_wm_mux_regroup_free(&r);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_rename(&mux, 8, "", &r) == -1 &&
+                       ctui_wm_mux_plan_rename(&mux, 99, "x", &r) == -1,
+                   "no empty names, no unknown groups");
+  ctui_wm_mux_free(&mux);
+
+  /* moving a group swaps it with its neighbour at the same level: a tab
+   * or a whole group, never out of its parent */
+  const char *mv[] = {"", "1,0,A", "1,0,A", "1,0,A/2,0,B", "1,0,A/2,0,B",
+                      "1,0,A/3,0,C", "", "5,0,D"};
+  groups_model(&mux, mv, 8, 0);
+  int a0, a1, b1;
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_group(&mux, 1, -1, &a0, &a1, &b1) ==
+                           0 &&
+                       a0 == 0 && a1 == 1 && b1 == 6,
+                   "A left: past the loose tab 0 (%d %d %d)", a0, a1, b1);
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_group(&mux, 1, 1, &a0, &a1, &b1) ==
+                           0 &&
+                       a0 == 1 && a1 == 6 && b1 == 7,
+                   "A right: past tab 6");
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_group(&mux, 2, -1, &a0, &a1, &b1) ==
+                           0 &&
+                       a0 == 2 && a1 == 3 && b1 == 5,
+                   "B left: past A's loose tab 2, inside A");
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_group(&mux, 2, 1, &a0, &a1, &b1) ==
+                           0 &&
+                       a0 == 3 && a1 == 5 && b1 == 6,
+                   "B right: past the whole group C");
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_group(&mux, 3, 1, &a0, &a1, &b1) ==
+                       -1,
+                   "C is last in A: can't leave it by moving");
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_group(&mux, 5, 1, &a0, &a1, &b1) ==
+                           -1 &&
+                       ctui_wm_mux_plan_move_group(&mux, 5, -1, &a0, &a1,
+                                                   &b1) == 0 &&
+                       a0 == 6 && a1 == 7 && b1 == 8,
+                   "D: last overall, left past tab 6");
+  CTUI_TEST_ASSERT(ctui_wm_mux_plan_move_group(&mux, 1, -1, &a0, &a1, &b1) ==
+                           0 &&
+                       ctui_wm_mux_innermost_group(&mux) == 0,
+                   "tab 0 is in no group");
+  ctui_wm_mux_free(&mux);
+  groups_model(&mux, mv, 8, 4);
+  CTUI_TEST_ASSERT(ctui_wm_mux_innermost_group(&mux) == 2,
+                   "tab 4's innermost group is B");
   ctui_wm_mux_free(&mux);
 
   /* the strip */

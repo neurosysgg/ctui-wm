@@ -171,6 +171,9 @@ enum {
   TABMENU_FOLD, /* the group menu's */
   TABMENU_DISSOLVE,
   TABMENU_CLOSE_GROUP,
+  TABMENU_RENAME,
+  TABMENU_MOVE_LEFT,
+  TABMENU_MOVE_RIGHT,
   TABMENU_LAYOUT = 100, /* + the index in ctui_wm_mux_layouts */
 };
 
@@ -203,6 +206,54 @@ static int in_group(const CTUI_WM_MUX_TAB *t, int group) {
   return 0;
 }
 
+/* the rename prompt's answer: the new name onto the group (still there,
+ * in the zone it was asked for) */
+static void group_renamed(CTUI_WM_PROMPTS *p, unsigned id,
+                          const char *const *values, void *userdata) {
+  SUPER *sv = userdata;
+  char screen[64], zone[64];
+  CTUI_WM_KITTY k;
+  CTUI_WM_MUX mux;
+  memset(&k, 0, sizeof k);
+  if (values && values[0][0] &&
+      sscanf(sv->group_rename.zone, "%63[^/]/%63s", screen, zone) == 2) {
+    snprintf(k.path, sizeof k.path, "%s", ctui_wm_zone_socket(screen, zone));
+    if (ctui_wm_mux_load(&mux, &k) == 0) {
+      ctui_wm_mux_rename(&k, &mux, sv->group_rename.group, values[0]);
+      ctui_wm_mux_free(&mux);
+    }
+  }
+  ctui_wm_prompts_remove(p, id);
+  sv->group_rename.prompt = 0;
+}
+
+/* asks for group's new name (a prompt popup, the old name to edit) */
+static void group_rename_ask(SUPER *sv, const CTUI_WM_MUX *mux, int group) {
+  const char *name = NULL;
+  for (int i = 0; !name && i < mux->tab_count; i++) {
+    for (int d = 0; d < mux->tabs[i].depth; d++) {
+      if (mux->tabs[i].groups[d].id == group) {
+        name = mux->tabs[i].groups[d].name;
+      }
+    }
+  }
+  if (!name) {
+    return;
+  }
+  if (sv->group_rename.prompt) {
+    /* one at a time: the one still open gives way */
+    ctui_wm_prompts_remove(&sv->prompts, sv->group_rename.prompt);
+  }
+  snprintf(sv->group_rename.zone, sizeof sv->group_rename.zone, "%s",
+           sv->tabmenu_zone);
+  sv->group_rename.group = group;
+  sv->group_rename.prompt = ctui_wm_prompts_add(
+      &sv->prompts, "Rename group", "", "Rename", group_renamed, sv);
+  ctui_wm_prompts_field(&sv->prompts, sv->group_rename.prompt, "Name", name,
+                        0);
+  ctui_wm_prompts_touch(&sv->prompts);
+}
+
 static void tab_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
   (void)m;
   SUPER *sv = userdata;
@@ -230,6 +281,11 @@ static void tab_clicked(CTUI_WM_MENU *m, int id, void *userdata) {
     ctui_wm_mux_fold(&k, &mux, sv->tabmenu_group, -1);
   } else if (id == TABMENU_DISSOLVE) {
     ctui_wm_mux_dissolve(&k, &mux, sv->tabmenu_group);
+  } else if (id == TABMENU_RENAME) {
+    group_rename_ask(sv, &mux, sv->tabmenu_group);
+  } else if (id == TABMENU_MOVE_LEFT || id == TABMENU_MOVE_RIGHT) {
+    ctui_wm_mux_move_group(&k, &mux, sv->tabmenu_group,
+                           id == TABMENU_MOVE_LEFT ? -1 : 1);
   } else if (id == TABMENU_CLOSE_GROUP) {
     for (int i = 0; i < mux.tab_count; i++) {
       if (in_group(&mux.tabs[i], sv->tabmenu_group)) {
@@ -282,6 +338,14 @@ static void group_items(CTUI_WM_MENU_NODE *root, const CTUI_WM_MUX *mux,
   }
   item(root, TABMENU_FOLD, g->folded ? "Unfold" : "Fold",
        g->folded ? "go-down" : "go-up");
+  item(root, TABMENU_RENAME, "Rename...", "edit-rename");
+  int a0, a1, b1;
+  if (ctui_wm_mux_plan_move_group(mux, group, -1, &a0, &a1, &b1) == 0) {
+    item(root, TABMENU_MOVE_LEFT, "Move left", "go-previous");
+  }
+  if (ctui_wm_mux_plan_move_group(mux, group, 1, &a0, &a1, &b1) == 0) {
+    item(root, TABMENU_MOVE_RIGHT, "Move right", "go-next");
+  }
   item(root, TABMENU_DISSOLVE, "Ungroup (keep the tabs)", "edit-undo");
   ctui_wm_menu_node_add(root, TABMENU_SEP)->separator = 1;
   char label[64];

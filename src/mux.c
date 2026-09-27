@@ -727,9 +727,11 @@ int ctui_wm_mux_plan_ungroup(const CTUI_WM_MUX *mux, CTUI_WM_MUX_REGROUP *r) {
   return 0;
 }
 
-/* every tab with group_id in its path: fn on that entry */
+/* every tab with group_id in its path: that entry folded to fold (-1:
+ * toggled), taken out (dissolve) or renamed (name) */
 static int plan_each(const CTUI_WM_MUX *mux, int group_id,
-                     CTUI_WM_MUX_REGROUP *r, int fold, int dissolve) {
+                     CTUI_WM_MUX_REGROUP *r, int fold, int dissolve,
+                     const char *name) {
   memset(r, 0, sizeof *r);
   int found = 0, to = fold;
   plan_start(mux, r);
@@ -747,6 +749,9 @@ static int plan_each(const CTUI_WM_MUX *mux, int group_id,
         free(g->name);
         memmove(g, g + 1, (size_t)(r->depths[t] - d - 1) * sizeof *g);
         r->depths[t]--;
+      } else if (name) {
+        free(g->name);
+        g->name = dup(name);
       } else {
         g->folded = to;
       }
@@ -762,12 +767,90 @@ static int plan_each(const CTUI_WM_MUX *mux, int group_id,
 
 int ctui_wm_mux_plan_fold(const CTUI_WM_MUX *mux, int group_id, int fold,
                           CTUI_WM_MUX_REGROUP *r) {
-  return plan_each(mux, group_id, r, fold, 0);
+  return plan_each(mux, group_id, r, fold, 0, NULL);
 }
 
 int ctui_wm_mux_plan_dissolve(const CTUI_WM_MUX *mux, int group_id,
                               CTUI_WM_MUX_REGROUP *r) {
-  return plan_each(mux, group_id, r, 0, 1);
+  return plan_each(mux, group_id, r, 0, 1, NULL);
+}
+
+int ctui_wm_mux_plan_rename(const CTUI_WM_MUX *mux, int group_id,
+                            const char *name, CTUI_WM_MUX_REGROUP *r) {
+  memset(r, 0, sizeof *r);
+  if (!name || !*name) {
+    return -1;
+  }
+  return plan_each(mux, group_id, r, 0, 0, name);
+}
+
+int ctui_wm_mux_innermost_group(const CTUI_WM_MUX *mux) {
+  int i = active_index(mux);
+  return i >= 0 && mux->tabs[i].depth
+             ? mux->tabs[i].groups[mux->tabs[i].depth - 1].id
+             : 0;
+}
+
+/* tab i's item among its siblings at level (the depth of their parent):
+ * the tab alone when that's its depth, else its whole group at level --
+ * the run of tabs [*s, *e] */
+static void item_run(const CTUI_WM_MUX *mux, int i, int level, int *s,
+                     int *e) {
+  *s = *e = i;
+  if (mux->tabs[i].depth <= level) {
+    return;
+  }
+  int id = mux->tabs[i].groups[level].id;
+  while (*s > 0 && mux->tabs[*s - 1].depth > level &&
+         mux->tabs[*s - 1].groups[level].id == id) {
+    (*s)--;
+  }
+  while (*e + 1 < mux->tab_count && mux->tabs[*e + 1].depth > level &&
+         mux->tabs[*e + 1].groups[level].id == id) {
+    (*e)++;
+  }
+}
+
+/* tab j sits in the same parent as a group at level whose first tab is
+ * g: the same path above level */
+static int same_parent(const CTUI_WM_MUX *mux, int j, int g, int level) {
+  if (mux->tabs[j].depth < level) {
+    return 0;
+  }
+  for (int d = 0; d < level; d++) {
+    if (mux->tabs[j].groups[d].id != mux->tabs[g].groups[d].id) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+int ctui_wm_mux_plan_move_group(const CTUI_WM_MUX *mux, int group_id, int dir,
+                                int *a0, int *a1, int *b1) {
+  int g = -1, level = -1;
+  for (int t = 0; g < 0 && t < mux->tab_count; t++) {
+    for (int d = 0; d < mux->tabs[t].depth; d++) {
+      if (mux->tabs[t].groups[d].id == group_id) {
+        g = t;
+        level = d;
+        break;
+      }
+    }
+  }
+  if (g < 0 || !dir) {
+    return -1;
+  }
+  int gs, ge, ns, ne;
+  item_run(mux, g, level, &gs, &ge);
+  int n = dir < 0 ? gs - 1 : ge + 1;
+  if (n < 0 || n >= mux->tab_count || !same_parent(mux, n, gs, level)) {
+    return -1; /* first (last) in its parent: nowhere to go */
+  }
+  item_run(mux, n, level, &ns, &ne);
+  *a0 = dir < 0 ? ns : gs;
+  *a1 = dir < 0 ? gs : ns;
+  *b1 = (dir < 0 ? ge : ne) + 1;
+  return 0;
 }
 
 int ctui_wm_mux_regroup_apply(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
@@ -823,4 +906,49 @@ int ctui_wm_mux_dissolve(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
                          int group_id) {
   CTUI_WM_MUX_REGROUP r;
   return plan_apply(k, mux, &r, ctui_wm_mux_plan_dissolve(mux, group_id, &r));
+}
+
+int ctui_wm_mux_rename(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                       int group_id, const char *name) {
+  CTUI_WM_MUX_REGROUP r;
+  return plan_apply(k, mux, &r,
+                    ctui_wm_mux_plan_rename(mux, group_id, name, &r));
+}
+
+/* moves tab t `by` places (negative: left); kitty only moves the active
+ * tab, so it's switched to first */
+static int move_tab_by(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                       const CTUI_WM_MUX_TAB *t, int by) {
+  int w = t->last ? t->last : t->strip;
+  int rc = ctui_wm_mux_focus_tab(k, mux, t->id);
+  for (int m = 0; m < (by < 0 ? -by : by) && w; m++) {
+    rc |= ctui_wm_kitty_action(k, w, by < 0 ? "move_tab_backward"
+                                            : "move_tab_forward");
+  }
+  return rc;
+}
+
+int ctui_wm_mux_move_group(const CTUI_WM_KITTY *k, const CTUI_WM_MUX *mux,
+                           int group_id, int dir) {
+  int a0, a1, b1;
+  if (ctui_wm_mux_plan_move_group(mux, group_id, dir, &a0, &a1, &b1) != 0) {
+    return -1;
+  }
+  /* the two neighbouring runs swap: the smaller one steps across the
+   * other a tab at a time (as many moves either way, fewer switches) */
+  int la = a1 - a0, lb = b1 - a1, rc = 0;
+  if (lb <= la) {
+    for (int j = 0; j < lb; j++) { /* leftmost first, each back by la */
+      rc |= move_tab_by(k, mux, &mux->tabs[a1 + j], -la);
+    }
+  } else {
+    for (int j = la - 1; j >= 0; j--) { /* rightmost first, on by lb */
+      rc |= move_tab_by(k, mux, &mux->tabs[a0 + j], lb);
+    }
+  }
+  const CTUI_WM_MUX_TAB *was = ctui_wm_mux_active_tab(mux);
+  if (was) {
+    rc |= ctui_wm_mux_focus_tab(k, mux, was->id);
+  }
+  return rc ? -1 : 0;
 }

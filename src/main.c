@@ -100,7 +100,9 @@ static void usage(FILE *f) {
           "                                              supervisor starts "
           "it under river)\n"
           "       ctui-wm ctl [--to=unix:SOCKET] [-v] new-tab | layout NAME |\n"
-          "                                       arrange NAME | group | ungroup\n"
+          "                                       arrange NAME | group | ungroup |\n"
+          "                                       fold | move-group left|right |\n"
+          "                                       rename-group NAME\n"
           "                                              drive a terminal "
           "zone\n"
           "       ctui-wm run [--name=NAME] [--app=ID] -- COMMAND...\n"
@@ -222,6 +224,21 @@ static int run_ctl(int argc, char **argv) {
     rc = ctui_wm_mux_group_left(&k, &mux) == 0 ? 0 : 1;
   } else if (strcmp(action, "ungroup") == 0 && !param) {
     rc = ctui_wm_mux_ungroup(&k, &mux) == 0 ? 0 : 1;
+  } else if (strcmp(action, "fold") == 0 && !param) {
+    rc = ctui_wm_mux_fold(&k, &mux, ctui_wm_mux_innermost_group(&mux), -1) == 0
+             ? 0
+             : 1;
+  } else if (strcmp(action, "move-group") == 0 && param &&
+             (strcmp(param, "left") == 0 || strcmp(param, "right") == 0)) {
+    rc = ctui_wm_mux_move_group(&k, &mux, ctui_wm_mux_innermost_group(&mux),
+                                param[0] == 'l' ? -1 : 1) == 0
+             ? 0
+             : 1;
+  } else if (strcmp(action, "rename-group") == 0 && param) {
+    rc = ctui_wm_mux_rename(&k, &mux, ctui_wm_mux_innermost_group(&mux),
+                            param) == 0
+             ? 0
+             : 1;
   } else {
     fprintf(stderr, "ctui-wm ctl: unknown action \"%s\"\n", action);
     rc = 2;
