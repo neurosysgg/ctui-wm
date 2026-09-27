@@ -142,8 +142,14 @@ in the preview, where it came from.
 | `E` | empty the trash (asks first) |
 | `y` | copy out (paste somewhere else) |
 
-Pasting, new folders and renaming don't work in there. Trashes on other
-drives (`.Trash-UID` at their top) aren't shown yet.
+Pasting, new folders and renaming don't work in there.
+
+Files trashed on another drive stay on it, in that drive's own trash
+(`.Trash-UID` or `.Trash/UID` at its top, as nautilus and dolphin do
+it). Each such trash with something in it gets its own "Trash on NAME"
+entry under Places (NAME: where the drive is mounted), and works like
+the home one: restore puts files back on that drive, empty empties just
+that trash.
 
 ## As your file manager
 
@@ -208,4 +214,4 @@ The log goes to `~/.local/state/ctui-wm/apps/files.log`.
 
 ## Not yet
 
-Later: archives as folders, drag and drop, the other drives' trashes.
+Later: archives as folders, drag and drop.

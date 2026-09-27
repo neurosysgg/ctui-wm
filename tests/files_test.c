@@ -4,6 +4,7 @@
 #define _GNU_SOURCE
 
 #include "files/dir.h"
+#include "files/ops.h"
 #include "files/places.h"
 #include "files/preview.h"
 
@@ -15,6 +16,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#include <unistd.h>
 #include <unistd.h>
 
 static char g_root[] = "/tmp/ctui-wm-files-XXXXXX";
@@ -291,6 +293,56 @@ int main(void) {
   CTUI_TEST_ASSERT(pl.count == 11 && !strcmp(pl.items[4].label, "Trash") &&
                        !strcmp(pl.items[4].path, "/t/Trash/files"),
                    "the trash, last under Places");
+  /* a drive with something in its trash, another with an empty one */
+  char drive[700], drive2[700];
+  unsigned uid = (unsigned)getuid();
+  snprintf(drive, sizeof drive, "%s/drive", g_root);
+  snprintf(drive2, sizeof drive2, "%s/drive2", g_root);
+  snprintf(path, sizeof path,
+           "mkdir -p '%s/.Trash-%u/files' '%s/.Trash/%u/files' && "
+           "touch '%s/.Trash-%u/files/old.txt'",
+           drive, uid, drive2, uid, drive, uid);
+  CTUI_TEST_ASSERT(system(path) == 0, "drive trashes made");
+  f = fopen(mounts, "a");
+  fprintf(f, "/dev/sdd1 %s ext4 rw 0 0\n/dev/sde1 %s ext4 rw 0 0\n", drive,
+          drive2);
+  fclose(f);
+  ctui_wm_files_places_load(&pl, home, config, mounts, "/t/Trash/files");
+  char want[800];
+  snprintf(want, sizeof want, "%s/.Trash-%u/files", drive, uid);
+  CTUI_TEST_ASSERT(pl.count == 12 && !strcmp(pl.items[5].label, "Trash on drive") &&
+                       !strcmp(pl.items[5].path, want) &&
+                       !strcmp(pl.items[6].label, "Bookmarks"),
+                   "a drive's trash with something in it follows the home "
+                   "trash; an empty one doesn't show (%d)",
+                   pl.count);
+
+  /* which folders are a trash's files/ */
+  char tr[PATH_MAX];
+  CTUI_TEST_ASSERT(ctui_wm_files_view_trash("/h/.local/share/Trash/files",
+                                            "/h/.local/share/Trash", 1000, tr,
+                                            sizeof tr) &&
+                       !strcmp(tr, "/h/.local/share/Trash"),
+                   "the home trash");
+  CTUI_TEST_ASSERT(ctui_wm_files_view_trash("/mnt/d/.Trash-1000/files", "/h/T",
+                                            1000, tr, sizeof tr) &&
+                       !strcmp(tr, "/mnt/d/.Trash-1000") &&
+                       ctui_wm_files_view_trash("/mnt/d/.Trash/1000/files",
+                                                "/h/T", 1000, tr, sizeof tr) &&
+                       !strcmp(tr, "/mnt/d/.Trash/1000") &&
+                       ctui_wm_files_view_trash("/.Trash-1000/files", "/h/T",
+                                                1000, tr, sizeof tr) &&
+                       !strcmp(tr, "/.Trash-1000"),
+                   "drives' trashes, both kinds, the root's too");
+  CTUI_TEST_ASSERT(!ctui_wm_files_view_trash("/mnt/d/.Trash-1001/files",
+                                             "/h/T", 1000, tr, sizeof tr) &&
+                       !ctui_wm_files_view_trash("/mnt/d/x/1000/files", "/h/T",
+                                                 1000, tr, sizeof tr) &&
+                       !ctui_wm_files_view_trash("/mnt/d/.Trash-1000/info",
+                                                 "/h/T", 1000, tr, sizeof tr) &&
+                       !ctui_wm_files_view_trash("/files", "", 1000, tr,
+                                                 sizeof tr),
+                   "someone else's, a plain folder, info/: no trash view");
 
   ctui_wm_files_free(&d);
   char rm[600];

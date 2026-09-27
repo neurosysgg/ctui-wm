@@ -398,6 +398,29 @@ int ctui_wm_files_trash(const char *path, const char *home_trash,
   return -EEXIST;
 }
 
+int ctui_wm_files_view_trash(const char *path, const char *home_trash,
+                             unsigned uid, char *trash, size_t cap) {
+  size_t n = strlen(path);
+  if (n < 7 || strcmp(path + n - 6, "/files") != 0 || n - 6 >= PATH_MAX) {
+    return 0;
+  }
+  char dir[PATH_MAX], want[32];
+  snprintf(dir, sizeof dir, "%.*s", (int)(n - 6), path);
+  const char *base = strrchr(dir, '/') + 1;
+  int ok = home_trash && *home_trash && strcmp(dir, home_trash) == 0;
+  snprintf(want, sizeof want, ".Trash-%u", uid);
+  ok = ok || strcmp(base, want) == 0;
+  snprintf(want, sizeof want, "%u", uid);
+  if (!ok && strcmp(base, want) == 0 && base - dir >= 8) {
+    /* <top>/.Trash/UID */
+    ok = strncmp(base - 8, "/.Trash/", 8) == 0;
+  }
+  if (ok) {
+    snprintf(trash, cap, "%s", dir);
+  }
+  return ok;
+}
+
 int ctui_wm_files_trash_info(const char *trash, const char *name, char *path,
                              size_t cap, time_t *deleted) {
   char ipath[PATH_MAX + 32];

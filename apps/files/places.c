@@ -3,10 +3,12 @@
 #include "places.h"
 
 #include <ctype.h>
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 static void add(CTUI_WM_FILES_PLACES *pl, const char *label,
                 const char *path) {
@@ -105,6 +107,79 @@ static void bookmarks(CTUI_WM_FILES_PLACES *pl, const char *config) {
   fclose(f);
 }
 
+/* dir (a folder) holds anything */
+static int has_entries(const char *dir) {
+  DIR *d = opendir(dir);
+  if (!d) {
+    return 0;
+  }
+  struct dirent *e;
+  int any = 0;
+  while (!any && (e = readdir(d))) {
+    any = strcmp(e->d_name, ".") != 0 && strcmp(e->d_name, "..") != 0;
+  }
+  closedir(d);
+  return any;
+}
+
+/* a mounts table line's mount point, the table's \040 escapes decoded;
+ * 0 if the line has none */
+static int mount_dir(const char *line, char *dir) {
+  char dev[PATH_MAX];
+  if (sscanf(line, "%4095s %4095s", dev, dir) != 2) {
+    return 0;
+  }
+  char *o = dir;
+  for (char *s = dir; *s; s++) {
+    if (s[0] == '\\' && s[1] >= '0' && s[1] <= '7' && s[2] && s[3]) {
+      *o++ = (char)(((s[1] - '0') << 6) | ((s[2] - '0') << 3) | (s[3] - '0'));
+      s += 3;
+    } else {
+      *o++ = *s;
+    }
+  }
+  *o = '\0';
+  return 1;
+}
+
+/* the drives' trashes with something in them, after the home trash */
+static void drive_trashes(CTUI_WM_FILES_PLACES *pl, const char *mounts,
+                          const char *home_trash) {
+  FILE *f = fopen(mounts, "r");
+  if (!f) {
+    return;
+  }
+  unsigned uid = (unsigned)getuid();
+  char line[PATH_MAX * 2];
+  while (fgets(line, sizeof line, f)) {
+    char dir[PATH_MAX];
+    /* the kernel's and systemd's own file systems hold no one's trash */
+    if (!mount_dir(line, dir) || !strncmp(dir, "/proc", 5) ||
+        !strncmp(dir, "/sys", 4) || !strncmp(dir, "/dev", 4) ||
+        (!strncmp(dir, "/run", 4) && strncmp(dir, "/run/media/", 11))) {
+      continue;
+    }
+    const char *top = strcmp(dir, "/") ? dir : "";
+    char files[2][PATH_MAX + 48];
+    snprintf(files[0], sizeof files[0], "%s/.Trash-%u/files", top, uid);
+    snprintf(files[1], sizeof files[1], "%s/.Trash/%u/files", top, uid);
+    for (int i = 0; i < 2; i++) {
+      int seen = home_trash && !strcmp(files[i], home_trash);
+      for (int k = 0; !seen && k < pl->count; k++) {
+        seen = !strcmp(pl->items[k].path, files[i]); /* a bind mount */
+      }
+      if (seen || !has_entries(files[i])) {
+        continue;
+      }
+      char label[128];
+      snprintf(label, sizeof label, "Trash on %s",
+               *top ? strrchr(dir, '/') + 1 : "/");
+      add(pl, label, files[i]);
+    }
+  }
+  fclose(f);
+}
+
 /* mount points under /run/media, /media, /mnt: removable drives, mostly */
 static void devices(CTUI_WM_FILES_PLACES *pl, const char *mounts) {
   FILE *f = fopen(mounts, "r");
@@ -114,21 +189,10 @@ static void devices(CTUI_WM_FILES_PLACES *pl, const char *mounts) {
   int heading = 0;
   char line[PATH_MAX * 2];
   while (fgets(line, sizeof line, f)) {
-    char dev[PATH_MAX], dir[PATH_MAX];
-    if (sscanf(line, "%4095s %4095s", dev, dir) != 2) {
+    char dir[PATH_MAX];
+    if (!mount_dir(line, dir)) {
       continue;
     }
-    /* the table writes a blank as \040 */
-    char *o = dir;
-    for (char *s = dir; *s; s++) {
-      if (s[0] == '\\' && s[1] >= '0' && s[1] <= '7' && s[2] && s[3]) {
-        *o++ = (char)(((s[1] - '0') << 6) | ((s[2] - '0') << 3) | (s[3] - '0'));
-        s += 3;
-      } else {
-        *o++ = *s;
-      }
-    }
-    *o = '\0';
     if (strncmp(dir, "/run/media/", 11) && strncmp(dir, "/media/", 7) &&
         strncmp(dir, "/mnt/", 5)) {
       continue;
@@ -153,6 +217,7 @@ void ctui_wm_files_places_load(CTUI_WM_FILES_PLACES *pl, const char *home,
   if (trash) {
     add(pl, "Trash", trash);
   }
+  drive_trashes(pl, mounts, trash);
   bookmarks(pl, config);
   devices(pl, mounts);
 }

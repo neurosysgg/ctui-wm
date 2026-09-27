@@ -86,6 +86,12 @@ int ctui_wm_files_restore(const char *trash, const char *name, char *out,
  * moved out): how many */
 int ctui_wm_files_trash_tidy(const char *trash);
 
+/* whether path is a trash's files/ folder: home_trash's, or a drive's
+ * (<top>/.Trash-UID/files, <top>/.Trash/UID/files, UID = uid). 1 with
+ * that trash (path without "/files") in trash, else 0 */
+int ctui_wm_files_view_trash(const char *path, const char *home_trash,
+                             unsigned uid, char *trash, size_t cap);
+
 /* --- the job --- */
 
 enum {

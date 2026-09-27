@@ -22,7 +22,9 @@ typedef struct {
 
 /* reads them all again. home: $HOME; config: $XDG_CONFIG_HOME (or
  * home/.config); mounts: a mounts table (/proc/self/mounts); trash: the
- * home trash's files/ folder, listed last under Places (NULL: not) */
+ * home trash's files/ folder, listed last under Places (NULL: not), then
+ * "Trash on NAME" for every mounted file system whose own trash (for
+ * our uid: .Trash-UID or .Trash/UID at its top) holds something */
 void ctui_wm_files_places_load(CTUI_WM_FILES_PLACES *pl, const char *home,
                                const char *config, const char *mounts,
                                const char *trash);

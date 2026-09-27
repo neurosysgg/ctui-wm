@@ -126,8 +126,10 @@ static CTUI_TIMER *g_job_timer;
 static int g_job_cut;    /* it pastes a cut: the clipboard empties after */
 static int g_job_cut_wl; /* ... and that cut came from the clipboard */
 static int g_quit_armed; /* q during a job: once more stops it */
-static char g_trash[PATH_MAX];
-static char g_trash_files[PATH_MAX + 8]; /* the trash view: g_trash/files */
+static char g_trash[PATH_MAX];            /* the home trash */
+static char g_trash_files[PATH_MAX + 8]; /* g_trash/files */
+static char g_view_trash[PATH_MAX]; /* the trash shown (home's or a drive's:
+                                     * its files/ is g_dir), "" if none */
 
 /* chooser mode (--chooser=MODE, chooser.h): what's being chosen, for
  * which of the supervisor's requests, the portal's filters, a save's name
@@ -211,7 +213,7 @@ static void preview_update(void) {
   ctui_wm_files_preview(&g_pv, path, f, time(NULL));
   char from[PATH_MAX];
   time_t deleted;
-  if (in_trash() && ctui_wm_files_trash_info(g_trash, f->name, from,
+  if (in_trash() && ctui_wm_files_trash_info(g_view_trash, f->name, from,
                                              sizeof from, &deleted) == 0) {
     /* the second line: where it goes back to */
     char first[256];
@@ -359,11 +361,12 @@ static void watch_dir(void) {
 
 /* showing the trash (its files/): restore instead of paste, the deletion
  * date instead of the modified one */
-static int in_trash_path(const char *path) {
-  return g_trash_files[0] && !strcmp(path, g_trash_files);
+static int in_trash_path(const char *path, char *trash, size_t cap) {
+  return ctui_wm_files_view_trash(path, g_trash, (unsigned)getuid(), trash,
+                                  cap);
 }
 
-static int in_trash(void) { return in_trash_path(g_dir.path); }
+static int in_trash(void) { return g_view_trash[0] != '\0'; }
 
 /* reads path; the selection on select (a name) if given and there, else
  * the first row. 0, or -1 (the directory shown stays as it was) */
@@ -393,12 +396,13 @@ static int go(const char *path, const char *select) {
     ctui_wm_files_free(&next);
     return -1;
   }
-  if (in_trash_path(next.path)) {
-    ctui_wm_files_trash_tidy(g_trash);
+  char trash[PATH_MAX] = "";
+  if (in_trash_path(next.path, trash, sizeof trash)) {
+    ctui_wm_files_trash_tidy(trash);
     for (int i = 0; i < next.all_count; i++) {
       char from[PATH_MAX];
       time_t deleted;
-      if (ctui_wm_files_trash_info(g_trash, next.all[i].name, from,
+      if (ctui_wm_files_trash_info(trash, next.all[i].name, from,
                                    sizeof from, &deleted) == 0 &&
           deleted) {
         next.all[i].mtime = deleted;
@@ -414,6 +418,7 @@ static int go(const char *path, const char *select) {
   }
   ctui_wm_files_free(&g_dir);
   g_dir = next;
+  snprintf(g_view_trash, sizeof g_view_trash, "%s", trash);
   int at = select ? ctui_wm_files_find(&g_dir, select) : -1;
   if (!same) {
     g_table.scroll = 0;
@@ -741,7 +746,7 @@ static void restore(void) {
   char last[PATH_MAX] = "";
   for (int i = 0; i < n; i++) {
     const char *name = strrchr(paths[i], '/') + 1;
-    int rc = ctui_wm_files_restore(g_trash, name, last, sizeof last);
+    int rc = ctui_wm_files_restore(g_view_trash, name, last, sizeof last);
     if (rc == 0) {
       ok++;
     } else {
@@ -859,6 +864,9 @@ static void job_end(void) {
   }
   if (g_trash[0]) {
     ctui_wm_files_trash_tidy(g_trash); /* deleted for good, moved out */
+  }
+  if (g_view_trash[0] && strcmp(g_view_trash, g_trash) != 0) {
+    ctui_wm_files_trash_tidy(g_view_trash);
   }
   ctui_wm_files_job_free(&g_job);
   char keep[sizeof g_status];
