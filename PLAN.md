@@ -1819,11 +1819,11 @@ apps `ctui-files`, `ctui-settings` and `ctui-vms` (phase 12, see "Phase
 
 **Next** (the user's order, session 64): the active polish items are
 done (session 64: `__atexit__`, Xwayland kept, widget kitty looked at,
-volume, ctui-mus), so phase 12's leftovers: tab group rename/move; ctui-files: archives as
-folders, drag and drop, other drives' trashes; ctui-vms: the `vms` bar
-widget, volumes, making/editing networks and pools; ctui-settings: new
-zones/screens and a widget's own settings; a headless check of
-open/edit through the hub.
+volume, ctui-mus), so phase 12's leftovers: done in session 64: tab
+group rename/move, the hub open/edit check, ctui-files' drive trashes,
+drag and drop (the user tries it), archives. Left: ctui-vms: the `vms`
+bar widget, volumes, making/editing networks and pools; ctui-settings:
+new zones/screens and a widget's own settings.
 
 **Waiting on the user** (their call, no hurry):
 - The tested-by comment on NVIDIA's egl-wayland2 PR #56 (session 53's
@@ -1901,7 +1901,41 @@ cleaned up (d951084). Then the active polish items, the user's picks:
   right halves skipped. 14 suites pass, no warnings; pty check with
   `header_title=ctui-mus ♪ テスト` renders it centered. **Uncommitted in
   ~/Projects/ctui-mus** (its CLAUDE.md: commit when asked).
-Tests 1868/0. Not installed.
+Then phase 12's leftovers:
+- **Tab groups** (68239c3): the group menu's Rename... (a prompt popup,
+  `sv->group_rename`) and Move left/right (`ctui_wm_mux_plan_move_group`:
+  swap two neighbouring runs; kitty moves only the active tab, so the
+  smaller run steps across tab by tab, the active tab refocused); `ctl
+  fold | move-group left|right | rename-group NAME`. Verified on a
+  scratch supervisor (headless sway): moves both ways + edge, escaped
+  rename, fold, the menu -> prompt -> rename.
+- **Open/edit through the hub**: checked headless (scratch supervisor,
+  terminal zone, ctui-files in it): `e` -> a new tab with `$EDITOR` on
+  the file in its folder; Enter -> the default app (a scratch
+  mimeapps.list: a Terminal=true entry) in a new tab. No code change.
+- **Drive trashes** (aff9436): "Trash on NAME" places for mounts whose
+  .Trash-UID / .Trash/UID holds something; the trash view works on the
+  trash shown (`ctui_wm_files_view_trash()`, `g_view_trash`). pty-checked
+  restore from a drive trash (relative Path= resolved).
+- **Drag and drop** (ebbdc9a): ctui e9cf8f9 (**pushed**; CTUI_OSC_EVENT:
+  an OSC from the terminal as one event, not alt+] + keys; 424/0 there,
+  ctui-mus 308/0 against it) bumped here; apps/files/dnd.c speaks kitty's
+  OSC 72 both ways (drops in: hover answers, t=M, the uri-list chunks ->
+  the copy job into the folder under the drop; drags out: t=o gesture ->
+  offer uri-list + text/plain (copy), both sent ahead, a text icon,
+  t=P:x=-1; later t=e:x=5 requests). tests/dnd_test (20). kitty answers
+  t=q as `72;t=q:i=7` (checked). **Needs the user**: a real drag in and
+  out (no pointer drags headless).
+- **Archives as folders** (a72d2ff): plugins/archive.so (libarchive:
+  libcrypto, libxml2, ICU -- ~30 MB of libicudata -- only once an archive
+  opens), a new plugin slot `archive` (list/extract, no host symbols:
+  apps aren't -rdynamic; extraction from inside dest so libarchive's
+  NODOTDOT/NOABSOLUTE/SYMLINK checks cover it). ctui-files: Enter on an
+  archive name -> read-only folder view (apps/files/arcview.c: implied
+  folders, dated by their newest entry); open/preview/y/drag-out take
+  copies out to ~/.cache/ctui-files/extract-PID-XXXXXX (swept when the
+  pid is gone); X = extract here via the copy job. pty-checked.
+Tests 1918/0. Not installed.
 
 Session 63 (2026-09-27, overnight, the user asleep: "open points, as
 much as you want, commit once verified"): phase 12 **step 4b**, five
