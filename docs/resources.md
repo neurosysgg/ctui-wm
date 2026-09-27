@@ -354,7 +354,13 @@ What that shows:
   clean up after itself. Since session 38 ctui-wm starts its kitties
   with `GOGC=20 GOMAXPROCS=1` (removed again for their shells), which
   takes about 4 MB and 9 threads off each helper (headless widgets
-  bench: 19.6 -> 16.0 MB). Nothing turns the helper off.
+  bench: 19.6 -> 16.0 MB). Since session 64 they're gone: every kitty
+  ctui-wm starts loads a small watcher (`atexit.py` in the runtime dir)
+  that stops the helper once kitty is up, and kitty cleans up by itself
+  on a normal exit. After a crash the supervisor does it (it removes a
+  socket before each start and the kitty's effective config file when it
+  dies). A zone that was already running keeps its helper until it next
+  starts: a reload or upgrade doesn't restart zones for this.
 
 ### NVIDIA: a leak per frame
 

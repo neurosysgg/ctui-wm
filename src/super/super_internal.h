@@ -322,6 +322,9 @@ typedef struct {
  * the terminal zones' key maps, which signatures leave out since session
  * 57; malloc'd */
 char *ctui_wm_super_sig_without_maps(const char *sig);
+/* 1 if a kitty `-o` value stays out of a zone's signature: a key map, or
+ * the __atexit__ watcher (both come with the zone's next start) */
+int ctui_wm_super_sig_skips(const char *opt);
 
 /* super_zones.c: the zones and their kittys, and spawning in general */
 long ctui_wm_super_now_ms(void); /* monotonic */
@@ -334,7 +337,8 @@ pid_t ctui_wm_super_spawn_detached(const char *const *argv);
 pid_t ctui_wm_super_spawn_run(SUPER *sv, const char *name, const char *app,
                               const char *const *argv);
 void ctui_wm_super_init_dirs(SUPER *sv);
-/* the kitty watcher every terminal zone loads (tab strip nudges) */
+/* the kitty watchers: tab strip nudges (terminal zones), and the stop
+ * of kitty's __atexit__ helper (every kitty we start) */
 void ctui_wm_super_write_watcher(const SUPER *sv);
 /* every zone of every connected configured screen, into *out (malloc'd) */
 int ctui_wm_super_plan_children(SUPER *sv, CTUI_WM_CONFIG *cfg, CHILD **out);

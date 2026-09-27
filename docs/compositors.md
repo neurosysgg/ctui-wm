@@ -127,6 +127,12 @@ works as on other wlroots compositors; its lock (`ext-session-lock`) and
 idle (`ext-idle-notify`) protocols are there for `ctui-wm lock` and
 `"idle"`.
 
+Xwayland: river starts it at once and keeps it running, whether or not
+an X11 app is open (~23 MB PSS on NVIDIA, ~100 MB with Mesa's EGL; see
+[resources](resources.md)). `river -no-xwayland` turns it off, and every
+X11 app with it (Steam, for one). ctui-wm doesn't start X11 apps on
+demand by itself.
+
 To use it, install river (`pacman -S river`), put `ctui-wm-start` (or
 `exec ctui-wm`) into river's init script, `~/.config/river/init`
 (executable), and pick "River" at the login screen:

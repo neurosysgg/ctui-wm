@@ -1,5 +1,6 @@
 /* super_zones.c: what lets a reload (or re-exec) move a zone in place
  * instead of restarting it -- its signature without the geometry. */
+#define _DEFAULT_SOURCE
 #include "super/super_internal.h"
 
 #include "ctui.h"
@@ -78,6 +79,17 @@ int main(void) {
                                  "{\"widget\":\"terminal\"}")) == 0,
                    "key maps come out, other -o options stay");
   free(a);
+  setenv("XDG_RUNTIME_DIR", "/run/t", 1);
+  CTUI_TEST_ASSERT(ctui_wm_super_sig_skips("map=super+g launch"),
+                   "key maps stay out of the signature");
+  CTUI_TEST_ASSERT(ctui_wm_super_sig_skips("watcher=/run/t/ctui-wm/atexit.py"),
+                   "so does the __atexit__ watcher");
+  CTUI_TEST_ASSERT(!ctui_wm_super_sig_skips("watcher=/run/t/ctui-wm/watcher.py"),
+                   "the tab strip watcher stays in");
+  CTUI_TEST_ASSERT(!ctui_wm_super_sig_skips("watcher=/elsewhere/atexit.py"),
+                   "someone's own watcher stays in");
+  CTUI_TEST_ASSERT(!ctui_wm_super_sig_skips("font_size=11"),
+                   "other options stay in");
   a = ctui_wm_super_sig_without_maps("no separators");
   CTUI_TEST_ASSERT(strcmp(a, "no separators") == 0,
                    "no maps: comes back as is");

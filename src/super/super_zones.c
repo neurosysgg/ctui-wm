@@ -184,16 +184,92 @@ static const char WATCHER_PY[] =
     "            not _has_strip(tab, window):\n"
     "        _nudge_repairer(boss, tab.tab_manager_ref(), window)\n";
 
-void ctui_wm_super_write_watcher(const SUPER *sv) {
-  FILE *f = fopen(sv->watcher, "w");
-  if (!f || fprintf(f, "_HUB = '%s'\n", ctui_wm_hub_socket()) < 0 ||
-      fputs(WATCHER_PY, f) < 0) {
-    ctui_logf(E_ERR, "[CTUI_WM:SUPER] - can't write %s: %s\n", sv->watcher,
+/* loaded into every kitty the supervisor starts (-o watcher=...): each
+ * kitty starts a `kitten __atexit__` helper (~20 MB PSS) that deletes its
+ * socket, effective config and temp dirs even if kitty gets killed. Ours
+ * don't need it: the supervisor unlinks a socket before each start and
+ * the effective config when a kitty dies (kitty_leftovers()). So the
+ * helper is stopped unheard (killed, not closed: its EOF would delete the
+ * live socket now), and kitty does the same cleanup itself on a normal
+ * exit (SIGTERM included). What the helper already had is known: the
+ * socket and the effective config are all kitty registers at startup. */
+static const char ATEXIT_PY[] =
+    "# written by ctui-wm at startup -- edits are overwritten\n"
+    "import atexit, os\n"
+    "\n"
+    "def _cleanup(lines):\n"
+    "    import shutil\n"
+    "    for line in lines:\n"
+    "        cmd, _, path = line.partition(' ')\n"
+    "        try:\n"
+    "            if cmd == 'unlink':\n"
+    "                os.unlink(path)\n"
+    "            elif cmd == 'rmtree':\n"
+    "                shutil.rmtree(path, ignore_errors=True)\n"
+    "            elif cmd == 'shm_unlink':\n"
+    "                from kitty.fast_data_types import shm_unlink\n"
+    "                shm_unlink(path)\n"
+    "        except OSError:\n"
+    "            pass\n"
+    "\n"
+    "def on_load(boss, data):\n"
+    "    a = getattr(boss, 'atexit', None)\n"
+    "    w = getattr(a, 'worker', None)\n"
+    "    if w is None or not callable(getattr(a, '_write_line', None)):\n"
+    "        return  # nothing started, or a kitty that works differently\n"
+    "    from kitty.constants import cache_dir\n"
+    "    lines = ['unlink ' + os.path.join(cache_dir(), 'effective-config',\n"
+    "                                      str(os.getpid()))]\n"
+    "    spec = getattr(boss, 'listening_on', '') or ''\n"
+    "    if spec.startswith('unix:') and not spec.startswith('unix:@'):\n"
+    "        lines.append('unlink ' + spec[5:])\n"
+    "    a._write_line = lines.append\n"
+    "    a.worker = None\n"
+    "    w.kill()\n"
+    "    w.wait()\n"
+    "    w.stdin.close()\n"
+    "    atexit.register(_cleanup, lines)\n";
+
+static const char *atexit_watcher(void) {
+  static char path[4096 + 16];
+  snprintf(path, sizeof path, "%s/atexit.py", ctui_wm_runtime_dir());
+  return path;
+}
+
+static void write_file(const char *path, const char *head, const char *body) {
+  FILE *f = fopen(path, "w");
+  if (!f || fputs(head, f) < 0 || fputs(body, f) < 0) {
+    ctui_logf(E_ERR, "[CTUI_WM:SUPER] - can't write %s: %s\n", path,
               strerror(errno));
   }
   if (f) {
     fclose(f);
   }
+}
+
+void ctui_wm_super_write_watcher(const SUPER *sv) {
+  char hub[4096 + 16];
+  snprintf(hub, sizeof hub, "_HUB = '%s'\n", ctui_wm_hub_socket());
+  write_file(sv->watcher, hub, WATCHER_PY);
+  write_file(atexit_watcher(), "", ATEXIT_PY);
+}
+
+/* what kitty's `__atexit__` helper would have deleted after pid died
+ * (ATEXIT_PY): its effective config, in kitty's cache_dir() */
+static void kitty_leftovers(pid_t pid) {
+  char path[4096 + 64];
+  const char *dir = getenv("KITTY_CACHE_DIRECTORY");
+  const char *xdg = getenv("XDG_CACHE_HOME");
+  const char *home = getenv("HOME");
+  if (dir && *dir) {
+    snprintf(path, sizeof path, "%s/effective-config/%d", dir, (int)pid);
+  } else if (xdg && *xdg) {
+    snprintf(path, sizeof path, "%s/kitty/effective-config/%d", xdg, (int)pid);
+  } else {
+    snprintf(path, sizeof path, "%s/.cache/kitty/effective-config/%d",
+             home ? home : "/", (int)pid);
+  }
+  unlink(path);
 }
 
 /* remembers what outputs looked like (for parking, see CHILD) */
@@ -521,6 +597,8 @@ void ctui_wm_super_build_argv(const SUPER *sv, const CHILD *c, ARGV *a) {
    * get restarted by the supervisor instead */
   arg(a, "-o");
   arg(a, "auto_reload_config=-1");
+  arg(a, "-o");
+  arg(a, "watcher=%s", atexit_watcher());
   if (strcmp(ctui_wm_json_str(ctui_wm_json_get(z->content, "widget"), ""),
              "terminal") == 0) {
     terminal_args(sv, c, a);
@@ -547,6 +625,8 @@ void ctui_wm_super_build_host_argv(const HOST *h, ARGV *a) {
   arg(a, "allow_remote_control=socket-only");
   arg(a, "-o");
   arg(a, "auto_reload_config=-1");
+  arg(a, "-o");
+  arg(a, "watcher=%s", atexit_watcher());
   /* the cell grid from the window's top-left pixel, not centered in it:
    * the screenshot popup lays its capture over the screen pixel for pixel
    * from there (a zone's "kitty" options, after this, still win) */
@@ -926,11 +1006,13 @@ void ctui_wm_super_reap(SUPER *sv) {
     for (int i = 0; i < sv->child_count; i++) {
       CHILD *c = &sv->children[i];
       if (c->host < 0 && c->pid == pid) {
+        kitty_leftovers(pid);
         child_exited(c, status);
       }
     }
     for (int i = 0; i < sv->host_count; i++) {
       if (sv->hosts[i].pid == pid) {
+        kitty_leftovers(pid);
         host_exited(sv, i, status);
       }
     }
@@ -1117,7 +1199,15 @@ void ctui_wm_super_restore(SUPER *sv) {
  * signatures against the ones the old one handed over. A terminal zone's
  * key maps are left out: the zone's own "keys" are in its content
  * anyway, and a new binary's new default keys mustn't end every shell in
- * it (they come with the zone's next start). */
+ * it (they come with the zone's next start). The same for the __atexit__
+ * watcher (ATEXIT_PY): zones older than it keep their helper until their
+ * next start. */
+int ctui_wm_super_sig_skips(const char *opt) {
+  const char *w = atexit_watcher();
+  return strncmp(opt, "map=", 4) == 0 ||
+         (strncmp(opt, "watcher=", 8) == 0 && strcmp(opt + 8, w) == 0);
+}
+
 static void child_sig(const SUPER *sv, const CHILD *c, const HOST *hosts,
                       CTUI_WM_BUF *b) {
   ARGV a;
@@ -1125,7 +1215,7 @@ static void child_sig(const SUPER *sv, const CHILD *c, const HOST *hosts,
   ctui_wm_buf_printf(b, "%s/%s\x1e", c->screen, c->zone);
   for (int i = 0; i < a.argc; i++) {
     if (strcmp(a.argv[i], "-o") == 0 && i + 1 < a.argc &&
-        strncmp(a.argv[i + 1], "map=", 4) == 0) {
+        ctui_wm_super_sig_skips(a.argv[i + 1])) {
       i++;
       continue;
     }
