@@ -391,15 +391,19 @@ static void text_run(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, AREA a, int row,
                      unsigned char fg, unsigned char bg) {
   const char *end = s + n;
   while (s < end) {
-    uint32_t cp;
-    int used = ctui_utf8_decode(s, &cp);
-    if (used <= 0 || s + used > end) {
+    /* one glyph (grapheme cluster) at a time; control characters are
+     * clusters of their own */
+    uint32_t first, cp;
+    int w;
+    ctui_utf8_decode(s, &first);
+    size_t used = ctui_utf8_cluster(s, (size_t)(end - s), &cp, &w);
+    if (used == 0 || s + used > end) {
       used = 1;
-      cp = '?';
+      first = cp = '?';
+      w = 1;
     }
     s += used;
-    int w;
-    if (cp == '\t') {
+    if (first == '\t') {
       w = 8 - *vcol % 8;
       for (int k = 0; k < w; k++) {
         int x = *vcol + k - skip;
@@ -410,10 +414,10 @@ static void text_run(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, AREA a, int row,
       *vcol += w;
       continue;
     }
-    if (cp < 0x20 || cp == 0x7f) {
+    if (first < 0x20 || first == 0x7f) {
       cp = '?';
+      w = 1;
     }
-    w = ctui_utf8_cpwidth(cp);
     if (w <= 0) {
       continue;
     }

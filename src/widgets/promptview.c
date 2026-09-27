@@ -113,8 +113,7 @@ static int wrap_next(const char **sp, int w, char *line, size_t cap) {
   int width;
   size_t n = w > 0 ? ctui_utf8_prefix(para, w, &width) : pn;
   if (n == 0 && pn > 0) { /* not even one character fits: take it anyway */
-    uint32_t cp;
-    n = (size_t)ctui_utf8_decode(para, &cp);
+    n = ctui_utf8_cluster(para, pn, NULL, NULL);
     n = n ? n : 1;
   }
   if (n < pn) { /* break at the last blank that fits, if any */
@@ -199,9 +198,7 @@ static void render_input(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
   } else {
     const char *s = f->input;
     while (ctui_utf8_width(s) > room) {
-      uint32_t cp;
-      int k = ctui_utf8_decode(s, &cp);
-      s += k > 0 ? k : 1;
+      s += ctui_utf8_cluster(s, (size_t)-1, NULL, NULL);
     }
     w = ctui_widget_puts_cut(self, comp, row, col, s, room, pv->fg, pv->bg);
   }

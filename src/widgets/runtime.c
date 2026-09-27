@@ -88,8 +88,7 @@ int ctui_wm_wrap(const char **p, int width, const char **line, size_t *len) {
     }
     if (take == 0) {
       /* a glyph wider than the whole width: take it anyway, don't spin */
-      uint32_t cp;
-      take = (size_t)ctui_utf8_decode(s, &cp);
+      take = ctui_utf8_cluster(s, (size_t)-1, NULL, NULL);
     }
   }
   *len = take;

@@ -199,18 +199,20 @@ void ctui_wm_art_parse(CTUI_WM_ART *art, const char *text) {
         s += skip_escape(s, &fg, &bg);
         continue;
       }
-      uint32_t cp;
-      s += ctui_utf8_decode(s, &cp);
-      if (cp == '\t') {
+      /* one glyph (grapheme cluster: a flag, é as e + U+0301) per cell */
+      uint32_t first, cp;
+      int w;
+      ctui_utf8_decode(s, &first);
+      s += ctui_utf8_cluster(s, (size_t)-1, &cp, &w);
+      if (first == '\t') {
         do {
           line_push(l, make_cell(art, ' ', fg, bg));
         } while (l->len % 8);
         continue;
       }
-      if (cp < 0x20 || cp == 0x7f || (cp >= 0x80 && cp < 0xa0)) {
+      if (first < 0x20 || first == 0x7f || (first >= 0x80 && first < 0xa0)) {
         continue;
       }
-      int w = ctui_utf8_cpwidth(cp);
       if (w == 0) {
         continue;
       }

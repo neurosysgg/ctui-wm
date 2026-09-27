@@ -90,10 +90,11 @@ void ctui_wm_rwm_titlebar_render(CTUI_SCREEN *s,
   int x = SLOTS * SLOT_W + 1, room = cols - x - 1;
   int width = ctui_utf8_width(t);
   while (*t && room > 0) {
-    uint32_t cp;
-    t += ctui_utf8_decode(t, &cp);
-    int w = ctui_utf8_cpwidth(cp);
-    if (cp < 0x20 || w == 0) {
+    uint32_t first, cp;
+    int w;
+    ctui_utf8_decode(t, &first);
+    t += ctui_utf8_cluster(t, (size_t)-1, &cp, &w);
+    if (first < 0x20 || w == 0) {
       continue;
     }
     width -= w;

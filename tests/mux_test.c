@@ -694,9 +694,12 @@ int main(void) {
   free(t1->title);
   t1->title = zw;
   ctui_test_resize(&app, screen, 1, 40);
-  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, " 1 a") &&
+  char label[8 + 300 * 2];
+  snprintf(label, sizeof label, " 1 %s", zw);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, label) &&
                        ctui_test_row_contains(screen, 0, "2 ~/Projects"),
-                   "a zero-width-heavy title is cut in bytes too");
+                   "a zero-width-heavy title is cut in bytes too (one "
+                   "glyph: a with its accents, as many as a cell keeps)");
 
   ctui_app_free(&app);
   ctui_screen_free(screen);
