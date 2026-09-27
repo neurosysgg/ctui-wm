@@ -1914,6 +1914,45 @@ Estimate: a session each.
 
 ## Session log
 
+Session 77 (2026-09-27): the two small fixes, our own HTTP client, the
+weather widget on it.
+- ctui-files chooser, save mode: Enter saves (on a file under its name,
+  asking before replacing it; on a folder into the one shown), → / `l`
+  go into a folder; the footer says "enter save · → into". Checked under
+  the pty harness (Enter on a folder: "type a name", on a file: the
+  Replace? dialog, →: inside).
+- ctui 0f15755 (pushed, submodule bumped): `ctui_log()` before
+  `ctui_log_init()` drops the line instead of calling a NULL logger;
+  outputs.c's comment about the workaround went.
+- **plugins/net** (`net.so`, 104 KB; `CTUI_WM_NET_OPS` in the new `net`
+  slot, one `http` function): http.c is the pure half (URLs, redirects'
+  Location, the request, the whole reply parsed at once: status line,
+  headers, Content-Length / chunked / to the end, interim 1xx skipped,
+  cut-off replies refused), conn.c the TCP connect with one deadline for
+  the whole exchange (every resolved address in turn, non-blocking
+  connect + poll; getaddrinfo can't be cut short), tls.c the only file
+  that knows mbedtls 4.2 (PSA, no RNG wiring; CA bundle from
+  `$SSL_CERT_FILE` or the usual paths, parsed once per process; host
+  checked; TLS 1.3 session tickets skipped on read; EOF without
+  close_notify accepted, the HTTP length catches truncation). net.c:
+  up to 5 redirects for GETs, reply cap (8 MiB default), "Connection:
+  close", `Accept-Encoding: identity`. Linked: `-lmbedtls -lmbedx509
+  -ltfpsacrypto`. Live: open-meteo, github http->https, httpbin's 3
+  redirects; expired / wrong-host / self-signed badssl.com refused with
+  mbedtls' reason; a DNS failure and a 1.5 s timeout reported. Forecast
+  fetch ~0.2 s vs curl's 0.13 s (process start + CA parse); ~4 s for
+  both with the user's VPN on.
+- Weather: the fetch child `dlopen`s net.so (so the zone never maps
+  mbedtls) instead of exec'ing curl: body on the pipe + exit 0, or why on
+  the pipe + exit 1 (`offline: timed out`, `HTTP 503`; open-meteo's 400
+  body goes to the parsers for its "reason"). curl is no longer a
+  dependency (docs, README). Verified live in one headless zone.
+- Tests: net_test (43: URLs, format, replies, and whole exchanges
+  against a forked 127.0.0.1 server: redirect -> chunked, 404, POST,
+  redirect loop, over max, a silent server's deadline, refused), 2230/0
+  plain; net + weather under SAN=1; fuzz case `http` (replies; URL +
+  Location + request), 3 min, 0 crashes. Lint clean.
+
 Session 76 (2026-09-27): triage, ctui-mail planned in outline.
 - Housekeeping: session 75's notes committed (password manager recon,
   ctui-console plan); the three session-73 agent worktrees removed

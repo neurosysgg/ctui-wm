@@ -6,13 +6,16 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-27, session 76)
+## State (2026-09-27, session 77)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 74 made the window list, tasks row and tab
+tried them). Latest: session 77 fixed the chooser's Enter in save mode
+and ctui's early `ctui_log()`, and wrote our own HTTP(S) client as
+`plugins/net` (mbedtls 4.2), which the weather widget now fetches through
+instead of curl (not installed: `make install` + reload); session 74 made the window list, tasks row and tab
 strip follow the keyboard between windows and the terminal zone, put
 the terminal's tabs into the window list ("kitties") and into Alt+Tab,
 allows one terminal zone only, made split tabs and groups one concept
@@ -27,10 +30,9 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-Order agreed in session 76: the two small fixes first (the ctui-files
-chooser's Enter in save mode, under Open; ctui's early `ctui_log()`
-crash, under Deferred), then `base/spawn` (Code quality; ctui-mail adds
-more subprocesses), then write the **ctui-audio plan** (the pile's next
+Order agreed in session 76 (its two small fixes done in session 77):
+`base/spawn` (Code quality; ctui-mail adds more subprocesses), then
+write the **ctui-audio plan** (the pile's next
 item, below). Open
 questions for it: recording storage (RAM vs a file), c-µdsp speedups now
 or later. Decided already (session 71, see HISTORY.md): the live
@@ -71,20 +73,16 @@ waveform while recording.
   OAuth2 ones (authMethod 10) and password ones (app passwords included);
   Thunderbird caches 2.1 GB (mbox).
   **Network: our own small client, not libcurl** (the user, session 76;
-  libcurl pulls in 25 libraries: http2/3, ssh, kerberos, brotli, idn...).
-  A `base/net`-style piece: connect with a deadline + TLS, line/literal
-  reading for IMAP, SMTP, a minimal HTTP/1.1 (GET/POST, Content-Length +
-  chunked) for the OAuth token refresh and later uses (weather,
-  ctui-git's GitHub if not `gh`). TLS stays a library, never our own
-  crypto: mbedtls 4.2 (~0.9 MB, three libs, musl-friendly; 4.x = PSA
-  API) or OpenSSL (already on every box); behind one small seam, the
-  system CA bundle, hostname checked. Every reply parser gets a fuzz
-  case. Linked only by the apps that talk to the net, like a plugin's
-  heavy libs. Step 0 of ctui-mail.
+  libcurl pulls in 25 libraries). Its HTTP half exists since session 77:
+  `plugins/net` (conn.c: connect with a deadline + TLS through tls.c's
+  mbedtls seam; http.c; the weather widget uses it). Still to add for
+  ctui-mail: line/literal reading for IMAP, SMTP (both over conn.h;
+  ctui-mail links plugins/net's sources directly, as the tests do), each
+  reply parser with a fuzz case.
   The poller: its own small process (not in the supervisor) registering a
   StatusNotifierItem, so it shows in our tray and Plasma's alike; menu =
   unread per account + Check now, click opens ctui-mail. Open for the
-  plan: mbedtls or OpenSSL (below), refresh-token rotation (Microsoft issues a new one per refresh; ours
+  plan: refresh-token rotation (Microsoft issues a new one per refresh; ours
   must not invalidate Thunderbird's), NSS only in whatever needs it.
 
 ## Waiting on the user (their call, no hurry)
@@ -101,11 +99,6 @@ waveform while recording.
   if wanted.
 
 ## Open (polish; none blocking)
-
-- ctui-files chooser, save mode (the user, session 76): the dialog says
-  "enter to save", but Enter on a selected folder enters it. Only Right
-  should navigate there (or another key, e.g. Shift+Enter); files not
-  tried yet.
 
 - Weather: the pixel graph's rain bars haven't been seen live yet (the
   week was dry); tests pin their geometry.
@@ -172,10 +165,6 @@ waveform while recording.
 - Backdrop crossings: the real fix is column diacritics in ctui's flush
   (a `kitty_col`, like `kitty_row`) -- only if another placeholder user
   runs into it (HISTORY.md "Session 26: UI pass").
-- ctui: `ctui_log()` calls the logger before `ctui_log_init()` (a NULL
-  function pointer; `ctui_logf()` checks the verbosity first): `ctui-wm
-  check` crashed on it without a compositor (session 74 worked around it
-  in outputs.c). A ctui fix: the same early check in `ctui_log()`.
 - ctui's own sources have analyzer findings too (deflate.c, gfx.c, ...):
   ctui work, linted in ../ctui if ever; not triaged (session 72).
 
