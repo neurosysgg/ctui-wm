@@ -1914,6 +1914,69 @@ Estimate: a session each.
 
 ## Session log
 
+Session 74 (2026-09-27): focus between windows and the terminal, kitties
+in the window list, Alt+Tab to the terminal.
+- **The problem**: the window list kept the last GUI window lit while
+  the terminal zone had the keyboard (by design: "focus moving to a zone
+  doesn't clear it", since a click on a bar is a layer focus too), and
+  the tab strip lit its active tab whatever had the keyboard.
+- **Who has the keyboard**: the visible tab strip already refreshes on
+  kitty's OS-window focus changes (`on_focus` marks the tab bar dirty ->
+  the watcher's `on_tab_bar_dirty`); `ls` flags a window `is_focused`
+  only while the panel has the keyboard (`CTUI_WM_MUX.focused`). The
+  strip draws its active tab in `idle_fg`/`idle_bg` (black on white)
+  without it, and reports `{"cmd":"tab","action":"state","zone",
+  "focused","tabs"}` to the hub when that changed
+  (`ctui_wm_mux_summary()`: group headers, tabs, depths, fold as in the
+  strip). The store (windows.h) keeps the terminal next to the windows:
+  `term_focused` set by the strip's true, cleared by any window becoming
+  active (the same one again counts), and by the strip's false only while
+  no layer surface holds the keyboard -- the WM reports that as
+  `{"ev":"keyboard","id":"layer"|"window"}`. So the keyboard going from
+  the terminal to a bar/popup leaves the terminal lit, a window taking
+  it doesn't, and a late `focused:true` (click terminal, then quickly a
+  window) is undone by the strip's false. Snapshots say `"active":""`
+  while the terminal is focused, plus `"terminal":{zone, focused, title,
+  icon_path, tabs}`.
+- **The WM**: `seat_focus` re-sends `active` when the keyboard comes back
+  from a zone to the window it last reported (the store hears "back to
+  the window"). A river quirk found headless: after the supervisor's
+  exclusive -> on-demand flip (`ctui_wm_super_focus_zone`) river sends
+  `focus_none` while the zone keeps the keyboard, so the WM also counts
+  the supervisor's `{"wm":"terminal","id","x":focused}` as "away"
+  (else Alt+Tab back to the window it still names did nothing). A
+  taskbar toggle on that window while the terminal is focused activates
+  instead of minimizing.
+- **Alt+Tab**: the terminal is one entry (a NULL in the WM's switch list,
+  `"terminal"` to the supervisor, which lists it as a kitty window titled
+  by its active tab): first while it has the keyboard, else after the
+  windows focused since it last had it (focus_seq stamps), never before
+  the focused window (stale stamps after a WM restart). Picking it sends
+  `{"cmd":"window","action":"activate","id":"terminal"}`: the supervisor
+  focuses the zone (optionally a `"tab"` first).
+- **Window list**: a "kitties  N" part under the windows (`"kitties":
+  false` hides it; only on the zone's screen with `screen` set): group
+  headers in `dim_fg`, members indented, a split tab's pane count; the
+  current tab lit while the terminal has the keyboard, idle colours
+  otherwise; a left click goes there, on a tab to that tab.
+- **Strip separators**: a `┊` between a group's members (tabs, nested
+  headers) and between a split tab's panes, as the end mark already was.
+- **One terminal zone**: a second is a config error (config.c,
+  docs/terminal.md + config.md); several were never tested.
+- `ctui-wm check` segfaulted without a compositor: `ctui_log()` calls the
+  logger's function pointer even before `ctui_log_init()` (ctui_logf
+  checks the verbosity first) -- outputs.c uses ctui_logf now; the ctui
+  asymmetry is in PLAN.md. The "running shell" the user saw in Claude
+  Code: a poll loop left from session 73 waiting for a lint output file
+  that never appeared; killed.
+- Verified headless (river nested in a headless sway, a wtype keyboard
+  held open -- without one river's seat has no keyboard and every kitty
+  claims the focus -- clicks by tools/vptr): start (terminal lit), a GUI
+  window opening, clicks both ways, Alt+Tab held both ways x3, a toggle
+  while the terminal is focused, a click on a tab row in the list; the
+  strip, the list and kitty's own `is_focused` agreed each time.
+  Tests 2169/0 (SAN=1 too), lint 0 new.
+
 Session 73 (2026-09-27): meta pass -- PLAN/HISTORY, big files, include graph.
 - **PLAN.md split**: PLAN.md keeps only the state, next, the pile, what
   waits on the user, open and deferred items; everything else moved here

@@ -6,13 +6,18 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-27, session 73)
+## State (2026-09-27, session 74)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 73 split PLAN.md into PLAN.md + HISTORY.md
+tried them). Latest: session 74 made the window list, tasks row and tab
+strip follow the keyboard between windows and the terminal zone, put
+the terminal's tabs into the window list ("kitties") and into Alt+Tab,
+and allows one terminal zone only (uncommitted, not installed: `make
+install` + reload; the re-exec upgrades the zones, strips and WM in
+place); session 73 split PLAN.md into PLAN.md + HISTORY.md
 and the biggest sources by concern; session 72 set up static analysis,
 sanitizers, fuzzing and valgrind (`make lint`, `make SAN=1 test`,
 `tools/fuzz.py`, `make test-valgrind`); session 71 made -O2 the default
@@ -114,6 +119,10 @@ waveform while recording.
 - Backdrop crossings: the real fix is column diacritics in ctui's flush
   (a `kitty_col`, like `kitty_row`) -- only if another placeholder user
   runs into it (HISTORY.md "Session 26: UI pass").
+- ctui: `ctui_log()` calls the logger before `ctui_log_init()` (a NULL
+  function pointer; `ctui_logf()` checks the verbosity first): `ctui-wm
+  check` crashed on it without a compositor (session 74 worked around it
+  in outputs.c). A ctui fix: the same early check in `ctui_log()`.
 - ctui's own sources have analyzer findings too (deflate.c, gfx.c, ...):
   ctui work, linted in ../ctui if ever; not triaged (session 72).
 
