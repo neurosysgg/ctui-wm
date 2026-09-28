@@ -1914,6 +1914,70 @@ Estimate: a session each.
 
 ## Session log
 
+Session 87 (2026-09-28): ctui-git's GitHub support planned (PLAN.md
+"ctui-git + GitHub, markup library"); step a (ctui text attributes) and
+step b (the markup library, ctui-files' formatted preview) done.
+- **The plan**: the user wants a GitHub repo searcher/browser, found repos
+  viewed in memory / non-permanently, and a README viewer. Decided: `gh`
+  as the backend (a child like git; it holds the token, pages, rate
+  limits), ctui text attributes first, and (mid-session) the markdown
+  view grown into a markup library for markdown + HTML (READMEs carry
+  HTML; ctui-mail will need it), in `src/markup/`, ctui-wm-wide but not
+  ctui (not generic enough). Recon numbers in PLAN.md: search ~0.6 s,
+  30/min; a repo's whole tree one call (linux 71k entries 2.9 s); a
+  blobless clone into $XDG_RUNTIME_DIR 1-1.5 s, 2-22 MB.
+- **a. ctui 139b058** (pushed): `CTUI_CELL.attr` (bold, dim, italic,
+  underline, strike; in the struct's padding, still 16 bytes), diffed by
+  the flush and sent in the colour escape (`\x1b[0;1;4;31;49m`, a reset
+  only where the attributes change), `ctui_widget_putc_cell()` /
+  `puts_cell()` draw with a whole cell as the style. ctui 493/0; ctui-mus
+  check: builds warning-free against it, 308/0 in 14 suites, pty dumps
+  identical. OSC 8 hyperlinks left for later.
+- **b. src/markup/** (~3.3k lines): one model (`markup_internal.h`: a
+  block tree -- quote with GitHub alert, list/item with task, paragraph,
+  heading, code, rule, table/row/cell with cells as containers, div --
+  whose leaves hold styled spans in one doc-wide array; spans join only
+  within a leaf), two front ends and one layout:
+  - `md.c`: CommonMark's block phase line by line (containers continued,
+    lazy lines, new containers, the leaf; tabs to 4; containers capped
+    at 32 deep), GFM tables / tasks / alerts, reference definitions;
+    after the blocks a pass parses every leaf inline (references may
+    point forward), splits tables into cells and sends HTML blocks
+    through html.c into the same tree;
+  - `md_inline.c`: pieces + CommonMark's "process emphasis" (flanking,
+    the rule of three, openers_bottom), code spans, links inline / full
+    / collapsed / shortcut, images as `[alt]`, autolinks, GitHub's bare
+    URLs, entities, inline HTML through markup.c's tag reader;
+  - `html.c`: lenient tokenizer + tree builder: p/div-likes only end a
+    paragraph (no nodes: deep mail layouts stay flat), h1-6, ul/ol/li
+    (an unclosed li ends at the next), blockquote, pre, hr, br, img, a,
+    table/tr/td/th, the b/i/u/s/code/small tags; script, style, head,
+    svg skipped; white space collapsed;
+  - `layout.c`: each container lays its children out at its width less
+    its own decoration and prefixes the lines (so a block only knows its
+    width); wrap by words across spans (a code span's spaces don't
+    break); tables box-drawn with columns water-filled into the width,
+    a layout table (one column, tables in cells) or a too-narrow one
+    stacked; `<br>`s at a leaf's edges dropped, at most one blank line;
+  - `view.c`: `CTUI_WM_MARKUP_VIEW`, laid out on render at the width,
+    scroll keys, Tab / Shift+Tab (or `_select()`) through links, a click
+    selects one (returns 2), `_link()` for the app to follow.
+  38 KB lazygit README: ~2 ms parse + layout. tests/markup_test.c (52),
+  tools/fuzz/markup.c (markdown / HTML by the first byte, laid out at a
+  width and at 1; runs, lines, links checked): its first run found an
+  endless loop on a '&' that isn't an entity in HTML text (fixed, test);
+  then 5 min clean (1771 in the corpus, 3560 edges).
+- **ctui-files**: `.md`/`.markdown` and `.html`/`.htm` (or those MIME
+  types) preview formatted; in the preview `n`/`p` select links, Enter or
+  a click opens one (a URL as it is, a path from the file's folder)
+  through `ctui_wm_appshell_open()`; docs/files.md. Headless pty check:
+  the README and a page render, SGR attributes on the wire, the selected
+  link highlighted.
+- Build: `src/markup/` is in the apps' shared sources and the tests, not
+  in ctui-wm itself (the zones don't need it yet); tools/deps.py: module
+  `src/markup` (on src/base), allowed for apps/*.
+- Tests 2454/0 (64 suites), SAN markup + files clean, lint 0 new.
+
 Session 86 (2026-09-28): ctui-audio step e: the spectrogram, the text
 tier, the bench. ctui-audio v1 is complete.
 - **The spectrogram's data** (summary.c): per block and channel, 128

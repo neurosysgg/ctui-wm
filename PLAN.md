@@ -6,13 +6,18 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-28, session 86)
+## State (2026-09-28, session 87)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 86 finished ctui-audio v1 with step e
+tried them). Latest: session 87 planned ctui-git's GitHub support and
+built its first two steps (HISTORY.md session 87): ctui text attributes
+(ctui 139b058, pushed) and `src/markup/`, a markdown + HTML library
+(one model, a front end each, layout, view) now behind ctui-files'
+formatted `.md`/`.html` preview; uncommitted here, not installed.
+Session 86 finished ctui-audio v1 with step e
 (HISTORY.md session 86): the spectrogram (`s`), a text tier drawing the
 same raster as half blocks, and `tools/audiobench.py` against Audacity
 (docs/resources.md; committed, user-tried: working). ctui-audio is
@@ -97,8 +102,8 @@ ahead prefaulted (`MADV_WILLNEED`/`POPULATE_READ` from the UI tick, the
 way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 (b) is small; it trades a number for a new realtime path.
 
-**Next session: the pile** (below: ctui-git's GitHub support, then
-ctui-mail).
+**Next: ctui-git's GitHub support, step c** (GitHub search; section
+below: a + b done in session 87); then ctui-mail.
 
 ## kitty fork (session 80)
 
@@ -358,13 +363,53 @@ default sink).
   buffers with the surface), as a dlopened `plugins/gpu.so` so it costs
   no other process anything.
 
+## ctui-git + GitHub, markdown view (planned session 87)
+
+The user (session 87): a GitHub repo searcher/browser, found repos viewed
+in memory / non-permanently, plus a markdown viewer that opens a repo's
+front page. Decided: **gh CLI as the backend** (not plugins/net);
+**text attributes in ctui first**; the markdown view lives in **this
+repo's `src/widgets/`**, ctui-wm-wide (not generic enough for ctui).
+
+Recon (session 87): gh 2.101 logged in (`neurosysgg`, scopes repo,
+workflow, read:org, gist). Search: ~0.6 s a call, 30/min authed (10
+without). A repo's whole tree is one call
+(`repos/O/R/git/trees/HEAD?recursive=1`): kitty 1213 entries 280 KB
+0.8 s, linux 71k entries 2.9 s, not truncated. One file ~0.3 s;
+`repos/O/R/readme` finds the README by any name. Blobless clone
+(`--filter=blob:none --no-checkout`) into `$XDG_RUNTIME_DIR` (tmpfs, 3.2
+GB): tig 1.0 s / 1.9 MB / 2921 commits, kitty 1.5 s / 22 MB / 19k
+(treeless is smaller but slower and fetches on every log walk).
+`CTUI_CELL` has colours only: no bold/italic/underline.
+
+- **a + b done** (session 87, HISTORY.md): ctui cell attributes (ctui
+  139b058), the markup library `src/markup/` (markdown + HTML -> one
+  model -> layout -> view), ctui-files' formatted `.md`/`.html` preview.
+  Left for later on the library: `align="center"` (READMEs centre their
+  logos/badges), kitty images for `<img>`/`![]()`, kitty text sizing
+  (OSC 66) for headings, OSC 8 hyperlinks, a local repo's README in
+  ctui-git (with step d), other front ends (notification body markup,
+  HTML mail with layout tables flattened, AsciiDoc, man, gemtext).
+- **c. GitHub search**: a gh job like gitrun (`gh api ...` -> JSON via
+  base/json); a GitHub page in ctui-git: `/` = GitHub's query syntax,
+  results table (name, stars, language, updated, description), Enter =
+  a card (topics, license, issues, size). No gh = the page says so.
+- **d. browse in memory**: the tree in one call, a file tree, files on
+  demand (raw) into an in-process cache, the front page first (README;
+  none: `index.md`, `docs/index.md`) in the markdown view. Nothing on
+  disk; gone when left.
+- **e. history in RAM**: `c` = blobless clone into
+  `$XDG_RUNTIME_DIR/ctui-git/OWNER/REPO`, then the existing Log /
+  commit / Branches pages on it (blobs fetched lazily). Removed on quit,
+  leftovers cleared at start; big repos (card size) ask first; `K` keeps
+  it as a real clone under `~/Projects`.
+- **f+. local repos on GitHub**: PRs, issues, CI status, push/pull (the
+  rest of the pile item); staging lines, not just hunks.
+
 ## The pile (the user's items, in this order)
 
-- **ctui-git follow-ups**: **GitHub support** (the user, session 70:
-  "for future additions let's add github support as well" -- PRs,
-  issues, CI status, push/pull; so far local-only by design: it breaks
-  that rule on purpose, plan it first: `gh` CLI as the backend, like
-  `git`, is the obvious pick); staging lines, not just hunks.
+- **ctui-git follow-ups**: GitHub support -- planned, its own section
+  above (session 87).
 - **ctui-mail** (the user, session 76): a mail client + a tiny background
   poller that shows as a tray icon. Decided: **credentials from
   Thunderbird's profile** (`~/.thunderbird`, `[Install*] Default=` =
