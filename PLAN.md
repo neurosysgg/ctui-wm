@@ -6,13 +6,15 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-28, session 87)
+## State (2026-09-28, session 88)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 87 planned ctui-git's GitHub support and
+tried them). Latest: session 88 built step c of ctui-git's GitHub
+support (HISTORY.md session 88): a GitHub page searching through gh,
+results paged in, a result's card in the markup view (committed, user-tried). Session 87 planned ctui-git's GitHub support and
 built its first two steps (HISTORY.md session 87): ctui text attributes
 (ctui 139b058, pushed) and `src/markup/`, a markdown + HTML library
 (one model, a front end each, layout, view) now behind ctui-files'
@@ -102,8 +104,8 @@ ahead prefaulted (`MADV_WILLNEED`/`POPULATE_READ` from the UI tick, the
 way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 (b) is small; it trades a number for a new realtime path.
 
-**Next: ctui-git's GitHub support, step c** (GitHub search; section
-below: a + b done in session 87); then ctui-mail.
+**Next: ctui-git's GitHub support, step d** (browse a found repo in
+memory; section below: a-c done); then ctui-mail.
 
 ## kitty fork (session 80)
 
@@ -390,10 +392,10 @@ GB): tig 1.0 s / 1.9 MB / 2921 commits, kitty 1.5 s / 22 MB / 19k
   (OSC 66) for headings, OSC 8 hyperlinks, a local repo's README in
   ctui-git (with step d), other front ends (notification body markup,
   HTML mail with layout tables flattened, AsciiDoc, man, gemtext).
-- **c. GitHub search**: a gh job like gitrun (`gh api ...` -> JSON via
-  base/json); a GitHub page in ctui-git: `/` = GitHub's query syntax,
-  results table (name, stars, language, updated, description), Enter =
-  a card (topics, license, issues, size). No gh = the page says so.
+- **c done** (session 88, HISTORY.md): the GitHub page (`/` search,
+  paged table, `s` order, card in the markup view, `o`/`y`).
+  Left: a card's Enter should browse (step d), the dialog's entry could
+  select its prefill (typing appends to the old query now).
 - **d. browse in memory**: the tree in one call, a file tree, files on
   demand (raw) into an in-process cache, the front page first (README;
   none: `index.md`, `docs/index.md`) in the markdown view. Nothing on

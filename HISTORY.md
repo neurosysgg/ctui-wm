@@ -1914,6 +1914,46 @@ Estimate: a session each.
 
 ## Session log
 
+Session 88 (2026-09-28): ctui-git's GitHub support, step c: GitHub
+search.
+- **apps/git/gh.{h,c}** (the logic, tested): a search's argv (`gh api -X
+  GET search/repositories -f q=... -f per_page -f page [-f sort]`; -X GET
+  because -f makes gh POST), a page of JSON appended to the results (a repo
+  already there skipped: pages shift when the ranking does), what's left
+  to ask for (GitHub's total, 1000 at most), gh's failure in a line
+  (stderr's first line without "gh: " and "(HTTP n)", then the body's
+  errors[].message: "Validation Failed: The listed users ... cannot be
+  searched"; control bytes to spaces), ISO times, 13.4k counts, sizes,
+  and a result's **card as markdown** (every ASCII punctuation escaped,
+  homepage/page as autolinks, archived/fork/template as a [!NOTE]), shown
+  by src/markup's view: wrapping, scrolling and links for free, and step
+  d's README view is the same widget.
+- **gitrun**: `ctui_wm_gh_start()` beside the git one, the same job
+  (fd watches, stderr kept); gh without prompts, colours, spinner, update
+  note or pager; ENOENT says "gh isn't installed".
+- **ui/github.c**: the fifth page. `/` a dialog (GitHub's syntax), 50
+  results a call, the next 50 when the cursor is 10 from the end (and at
+  once while the table isn't full); `s` best match / stars / forks /
+  updated; Enter or a click a card (`n`/`p` the next/previous result's,
+  `]`/`[` its links, Enter opens one, Esc back); `o` browser, `y` URL.
+  The header: the query (and the card's repo), "50 of 635 · stars". No
+  gh on $PATH: the page says what to install; errors wrapped. `ctui-git
+  --github[=QUERY]` starts there. Tab now skips Log/Status/Branches
+  without an open repo (it bounced back to Repos, so GitHub was
+  unreachable by Tab).
+- Found on the way: `s`/`r` passed the query buffer into the function
+  that copies it (overlapping snprintf: the query vanished; headless
+  run). The fuzzer's new gh case (tools/fuzz/git.c, `\x05`: pages
+  parsed twice, cards made and laid out, errors) found control bytes
+  passing into the error line when there was no JSON body (fixed + test),
+  then 4 min clean.
+- Headless pty runs against real gh: search, paging to 100, sort, card,
+  a refused query, no gh; the ASan build through the same, clean at exit.
+  `make format` also formatted session 87's src/markup/ files (committed
+  unformatted; a commit of their own).
+- Tests 2474/0 (git_test +19: argv, parse, dedupe, errors, card, a
+  stand-in gh on PATH as a job), SAN git clean, lint 0 new.
+
 Session 87 (2026-09-28): ctui-git's GitHub support planned (PLAN.md
 "ctui-git + GitHub, markup library"); step a (ctui text attributes) and
 step b (the markup library, ctui-files' formatted preview) done.
