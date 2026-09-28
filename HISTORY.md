@@ -1914,6 +1914,73 @@ Estimate: a session each.
 
 ## Session log
 
+Session 86 (2026-09-28): ctui-audio step e: the spectrogram, the text
+tier, the bench. ctui-audio v1 is complete.
+- **The spectrogram's data** (summary.c): per block and channel, 128
+  log-spaced bands from 40 Hz to Nyquist, each its loudest bin's level as
+  a byte (-120..0 dBFS, 0.47 dB a step), made in the same pass as the
+  other summaries from the same power spectrum, in a parallel chunk table
+  (`ctui_wm_audio_sums_spec()`; the spec chunk is allocated first, so a
+  published block always has both). A band narrower than two FFT bins
+  (below ~460 Hz at 48 kHz: a 2048-point bin is 23 Hz) reads the power
+  between two bins at its centre instead of repeating one. c-µdsp's
+  power spectrum is scaled 2/n without the Hann window's coherent gain,
+  so its full-scale sine reads -6 dB: ours adds it back (x4 power).
+  `log10()` per band made the summaries 62 % slower (147 -> 239 ms per 20
+  min stereo); a bit-trick log2 with a fitted cubic (0.004 dB) brought it
+  to 185 ms.
+- **The lanes** (lane.c): the piece walk is shared now (`walk()` with a
+  segment and a column callback) by the waveform's columns and the
+  spectrogram's (`ctui_wm_audio_lane_spectrum()`: per band the loudest
+  of the blocks a column covers, a piece's gain added in dB, silence
+  shows nothing but still counts as there); `_spec_raster()` transposes
+  the columns band-major, interpolates between bands per row, colours
+  through a 512-entry LUT (dark = the lane's background at -96 dBFS,
+  purple, red, orange, near white at 0; selected columns lifted towards
+  the selection colour at the dark end). `s` toggles (ui/input.c, the
+  keys box, docs/audio.md).
+- **The text tier**: instead of block characters per whole cell, the
+  same raster as the kitty image at one pixel per column and two per row,
+  drawn as `▀` with the upper pixel as fg and the lower as bg (truecolor),
+  so the waveform (RMS core, colours, selection, centre line) and the
+  spectrogram both work in any terminal; the cursor/playhead a `│` over
+  the lower pixel. `paint_lanes()` takes the frames per pixel and gap for
+  both tiers.
+- **The bench**, `tools/audiobench.py` (new): each app in a sandbox of
+  its own (private PipeWire + WirePlumber with a null sink and a virtual
+  source, a headless sway, no session bus, state/temp dirs on disk under
+  ~/.cache/ctui-audio-bench/), ctui-audio in its own kitty driven by
+  `kitten @ send-text`, Audacity 3.7.9 through mod-script-pipe (enabled
+  in a fresh audacity.cfg per start: `[ModuleSettings]`, `[Module]`,
+  `[ModulePath]` and `[ModuleDateTime]` = the .so's mtime, or it's "new"
+  and the pipe stays shut; TempDir moved off /var/tmp/audacity-USER).
+  Numbers in docs/resources.md: ctui-audio 6.6 MiB empty vs Audacity
+  143-152; recording 0.69 % (+ its kitty 1.8-2.0 %) vs 6.8-7.1 %; start
+  0.2 s vs 2.2 s, with a 20 min FLAC 1.0 vs 3.3 s; idle 0 vs ~1 %. **But**
+  with the 20 min file open ctui-audio's PSS is ~450 MiB: 432-440 of it
+  is the mapped spool (Pss_File), resident since the decode wrote it;
+  without it 15 MiB (Audacity: 139-141, its samples in SQLite, read, not
+  mapped). Left for the user to decide (PLAN.md).
+- The virtual source recorded silence (pw-play into it wasn't linked);
+  per-block work doesn't depend on content. Audacity recorded at its
+  44.1 kHz project default (its CPU includes resampling).
+- ui/edit.c was left unformatted by session 85 (`make lint` would have
+  failed): formatted.
+- **Verified**: audio_test 122 (+13: tones in their spectrogram bands at
+  -6 dBFS and 40 dB down three octaves off; the lane spectrum's columns
+  = the waveform's, order of pieces, half gain = 6.0 dB down, silence,
+  zoomed in = the block's own; the raster's colours on crafted columns),
+  all 2402 pass, SAN clean, lint 0 new. Screenshots in a real kitty in a
+  headless sway: the spectrogram of a chirp, a chord and noise bursts,
+  the selection tint, both views in the text tier. The user installed
+  and tried it: confirmed working; ctui-audio wrapped up for now
+  (committed).
+- Stray actions to know about: a `pkill -x ctui-audio` during the bench
+  setup was not scoped to the sandbox (it would have closed a ctui-audio
+  of the user's, had one been open); a first Audacity run wrote an
+  unsaved project into the real /var/tmp/audacity-$USER (removed:
+  only its three files).
+
 Session 85 (2026-09-28): ctui-audio step d, editing.
 - **The piece model changed** from the plan's `{gain_a, gain_b, curve}`:
   a piece has a flat `gain` (gain, normalize, silence multiply it) and up

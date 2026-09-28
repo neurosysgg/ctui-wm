@@ -6,13 +6,17 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-28, session 84)
+## State (2026-09-28, session 86)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 85 built ctui-audio step d, editing
+tried them). Latest: session 86 finished ctui-audio v1 with step e
+(HISTORY.md session 86): the spectrogram (`s`), a text tier drawing the
+same raster as half blocks, and `tools/audiobench.py` against Audacity
+(docs/resources.md; committed, user-tried: working). ctui-audio is
+wrapped up for now. Session 85 built ctui-audio step d, editing
 (HISTORY.md session 85): cut/copy/paste/delete, gain, fades, normalize,
 silence, undo/redo, all as edits of the piece list (committed; the
 user edited a cut of one of their songs with it: all fine). Session 84 added ctui-audio's keys box (`?`/F1) and status-line hints
@@ -75,8 +79,26 @@ take offered back.
 Step d (editing) is committed and user-tried (a cut of one of their
 songs: worked, ergonomics liked).
 
-**Next session: ctui-audio step e** (spectrogram, text tiers, the bench;
-below).
+Step e is committed and user-tried (session 86). **ctui-audio is wrapped
+up for now**; what's left from it is listed under its steps below.
+
+**Parked, the user's call when ctui-audio comes back: the spool in
+ctui-audio's memory.** With a 20 min file
+open, ctui-audio's PSS is ~450 MiB, 440 of it the mapped spool the decode
+wrote (Pss_File: page cache that counts against the process because it's
+mapped; the kernel can drop and re-read it). Without it: 15 MiB, against
+Audacity's ~140. Options: (a) leave it (honest page cache, the numbers
+look big in btop); (b) `madvise(MADV_DONTNEED)` a spool's stretches once
+summarized (decode, and a recording behind its writer): they leave the
+process's resident set but stay in the page cache (dirty ones get written
+back as usual), and are faulted back from it when zoomed in, played or
+saved -- the playback's realtime thread would then want the stretch
+ahead prefaulted (`MADV_WILLNEED`/`POPULATE_READ` from the UI tick, the
+way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
+(b) is small; it trades a number for a new realtime path.
+
+**Next session: the pile** (below: ctui-git's GitHub support, then
+ctui-mail).
 
 ## kitty fork (session 80)
 
@@ -291,9 +313,12 @@ user's **Ryzen 7 5800X**, Zen 3 = AVX2 + FMA, no AVX-512; gcc 16, clang
   file is "later"); equal-power fades exist in the model but no key uses
   them (a crossfade would); ctui's entry shows no placeholder while
   focused (a dialog's always is: ctui work if another app wants it).
-- **e** spectrogram lane, text tiers, docs/audio.md, the desktop entry,
-  the bench (PSS/CPU recording and idle, vs Audacity) in
-  docs/resources.md.
+- **e** spectrogram, text tier, bench -- DONE session 86 (HISTORY.md).
+  Left from it: the spectrogram has no frequency labels (kitty draws the
+  lane image over text; they'd go in the pixels or a column beside it);
+  its display range is fixed (-96..0 dBFS); the spool's resident pages
+  (above, the user's call); the text tier needs truecolor (ctui doesn't
+  downgrade RGB cells yet).
 Tests throughout: the piece list and render (pure, against arrays), the
 summaries (known tones in known bands), the spool/sidecar round trip and
 recovery, the ring under a fake producer, the lane raster from crafted
