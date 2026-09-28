@@ -587,6 +587,30 @@ static int owner_reply(sd_bus_message *msg, void *userdata, sd_bus_error *err) {
   return 0;
 }
 
+static void ask_owner(CTUI_WM_BATTERY *b, int pp) {
+  call_async(b, pp, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+             "org.freedesktop.DBus", "GetNameOwner", owner_reply, "", "s",
+             pp ? CTUI_WM_PP_NAME : CTUI_WM_UP_NAME);
+}
+
+/* UPower is bus-activated and nothing else in the session may ask for it
+ * (Plasma's powerdevil did): start it, then ask its owner either way */
+static int started_reply(sd_bus_message *msg, void *userdata,
+                         sd_bus_error *err) {
+  (void)err;
+  CALL *c = userdata;
+  const sd_bus_error *e = sd_bus_message_get_error(msg);
+  if (call_live(c)) {
+    if (e) {
+      ctui_logf(E_WRN, "[CTUI_WM:BATTERY] - can't start %s: %s\n",
+                CTUI_WM_UP_NAME, e->message);
+    }
+    ask_owner(c->b, 0);
+  }
+  free(c);
+  return 0;
+}
+
 static int on_owner_changed(sd_bus_message *msg, void *userdata,
                             sd_bus_error *err) {
   (void)err;
@@ -693,12 +717,15 @@ int ctui_wm_battery_bus(CTUI_WM_BATTERY *b, sd_bus *bus) {
     ctui_wm_battery_free(b);
     return -1;
   }
-  call_async(b, 0, "org.freedesktop.DBus", "/org/freedesktop/DBus",
-             "org.freedesktop.DBus", "GetNameOwner", owner_reply, "", "s",
-             CTUI_WM_UP_NAME);
-  call_async(b, 1, "org.freedesktop.DBus", "/org/freedesktop/DBus",
-             "org.freedesktop.DBus", "GetNameOwner", owner_reply, "", "s",
-             CTUI_WM_PP_NAME);
+  CALL *c = call_new(b, 0, "");
+  if (sd_bus_call_method_async(bus, NULL, "org.freedesktop.DBus",
+                               "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                               "StartServiceByName", started_reply, c, "su",
+                               CTUI_WM_UP_NAME, 0u) < 0) {
+    free(c);
+    ask_owner(b, 0);
+  }
+  ask_owner(b, 1);
   return 0;
 }
 
