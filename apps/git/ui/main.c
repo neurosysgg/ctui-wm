@@ -5,8 +5,9 @@
  * files, its patch with the changed words marked; the status: what's
  * staged, changed and untracked, a file's diff, staging a file or a hunk,
  * discarding, committing; the branches, tags and stashes: switching,
- * creating, renaming, deleting, stashing. Local only: nothing is fetched or
- * pushed. Every git call is a child (gitrun.h); see docs/git.md. This file: the
+ * creating, renaming, deleting, stashing; GitHub's repos searched (through
+ * gh), a result's card. Nothing is fetched or pushed. Every git and gh call
+ * is a child (gitrun.h); see docs/git.md. This file: the
  * state every page shares, the setup; the pages are ui/'s other files
  * (git_internal.h). */
 #define _GNU_SOURCE
@@ -76,12 +77,13 @@ void ctui_wm_git_title_set(void) {
 
 static void usage(FILE *f) {
   fprintf(f,
-          "usage: ctui-git [--config=PATH] [PATH]\n"
+          "usage: ctui-git [--config=PATH] [--github[=QUERY]] [PATH]\n"
           "A local git browser: the repos under the config's \"git\": "
           "{\"scan\"} dirs,\na repo's log as a graph, a commit's files and "
           "patch, its status: staging\nfiles and hunks, committing. PATH (or "
-          "the cwd, when it's in a repo) opens\nthat repo's log. Nothing is "
-          "fetched or pushed. See docs/git.md.\n");
+          "the cwd, when it's in a repo) opens\nthat repo's log. --github "
+          "starts on the GitHub page (searching for QUERY),\nthrough gh. "
+          "Nothing is fetched or pushed. See docs/git.md.\n");
 }
 
 /* the top of the repo dir is in, into out: 0, or -1 if it's in none */
@@ -102,12 +104,16 @@ int main(int argc, char **argv) {
   if (ctui_wm_appshell_init(&g_sh, "git", &argc, argv) != 0) {
     return 2;
   }
-  const char *path = NULL;
+  const char *path = NULL, *github = NULL;
   for (int i = 1; i < argc; i++) {
     const char *a = argv[i];
     if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
       usage(stdout);
       return 0;
+    }
+    if (!strcmp(a, "--github") || !strncmp(a, "--github=", 9)) {
+      github = a[8] ? a + 9 : "";
+      continue;
     }
     if (a[0] == '-' || path) {
       usage(stderr);
@@ -179,6 +185,12 @@ int main(int argc, char **argv) {
   } else {
     ctui_wm_git_title_set();
   }
+  if (github) {
+    g_page = PAGE_GITHUB;
+    if (github[0]) {
+      ctui_wm_git_gh_search(github);
+    }
+  }
 
   ctui_app_run(&g_app, screen, 0);
 
@@ -196,6 +208,7 @@ int main(int argc, char **argv) {
   }
   ctui_wm_git_status_clear();
   ctui_wm_git_branches_clear();
+  ctui_wm_git_gh_free();
   free(g_confirm_patch.s);
   if (g_inotify >= 0) {
     close(g_inotify);

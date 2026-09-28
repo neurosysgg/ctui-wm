@@ -6,12 +6,14 @@
  * watch.c, render.c, input.c). Private: nothing outside apps/git/ui/
  * includes this; the tested logic is apps/git/'s own headers. */
 
+#include "gh.h"
 #include "gitrun.h"
 #include "graph.h"
 #include "parse.h"
 
 #include "app/appshell.h"
 #include "base/config.h"
+#include "markup/view.h"
 
 #include "ctui.h"
 #include "widgets/dialog.h"
@@ -25,7 +27,7 @@
 extern CTUI_WM_APPSHELL g_sh;
 extern CTUI_WM_CONFIG *g_cfg;
 
-enum { PAGE_REPOS, PAGE_LOG, PAGE_STATUS, PAGE_BRANCHES, PAGES };
+enum { PAGE_REPOS, PAGE_LOG, PAGE_STATUS, PAGE_BRANCHES, PAGE_GITHUB, PAGES };
 extern int g_page;
 extern int g_page_from[PAGES], g_page_to[PAGES];
 
@@ -114,12 +116,21 @@ extern int g_brow_count, g_br_sel, g_br_scroll, g_br_page;
 extern int g_br_loaded;
 extern char g_br_err[512];
 
+/* --- GitHub: a search's results through gh, a repo's card (github.c)
+ * --- */
+extern CTUI_WM_GH_SEARCH g_gh;
+extern char g_gh_query[256]; /* "" = none yet */
+extern int g_gh_sort;        /* CTUI_WM_GH_SORT_* */
+extern int g_gh_running;
+extern int g_gh_card; /* the selected result's card is shown */
+
 /* --- the dialog: the log's filter, a commit's message, a question, a
  * name (main.c) --- */
 enum {
   DLG_FILTER,
   DLG_COMMIT,
   DLG_CONFIRM,
+  DLG_SEARCH,
   DLG_BRANCH,
   DLG_RENAME,
   DLG_TAG,
@@ -195,6 +206,18 @@ void ctui_wm_git_name_done(int pick);
 void ctui_wm_git_br_at(void);
 void ctui_wm_git_force_ask(const char *branch);
 void ctui_wm_git_br_delete(void);
+
+/* github.c */
+void ctui_wm_git_gh_search(const char *query);
+void ctui_wm_git_gh_ask(void);
+void ctui_wm_git_gh_asked(int pick);
+void ctui_wm_git_gh_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_git_gh_right(char *out, size_t cap);
+const char *ctui_wm_git_gh_shown(void);
+const char *ctui_wm_git_gh_hint(void);
+int ctui_wm_git_gh_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_git_gh_mouse(const CTUI_MOUSE_EVENT_DATA *m);
+void ctui_wm_git_gh_free(void);
 
 /* watch.c */
 void ctui_wm_git_watch_repo(void);

@@ -14,12 +14,26 @@ static CTUI_ENTRY g_filter_entry = {.buf = g_filter_text,
 
 /* --- input --- */
 
-static void page_set(int page) {
-  g_page = (page + PAGES) % PAGES;
-  if (g_page != PAGE_REPOS && !g_repo[0] && g_repo_count) {
+/* a page that shows a repo wants one open (unless there are none) */
+static int page_ok(int page) {
+  return page == PAGE_REPOS || page == PAGE_GITHUB || g_repo[0] ||
+         !g_repo_count;
+}
+
+/* to page; one that wants a repo is skipped in dir (Tab's), or stays
+ * where it is (0: a click) */
+static void page_set(int page, int dir) {
+  page = (page + PAGES) % PAGES;
+  if (!page_ok(page)) {
     ctui_wm_git_status(0, "pick a repo first: Enter on it");
-    g_page = PAGE_REPOS;
+    while (dir && !page_ok(page)) {
+      page = (page + dir + PAGES) % PAGES;
+    }
+    if (!page_ok(page)) {
+      return;
+    }
   }
+  g_page = page;
   if (g_page == PAGE_STATUS) {
     ctui_wm_git_status_refresh();
   } else if (g_page == PAGE_BRANCHES) {
@@ -55,6 +69,8 @@ static void dialog_done(int pick) {
     if (pick == 0 || pick == 1) {
       ctui_wm_git_commit_run(pick == 1);
     }
+  } else if (g_dlg_kind == DLG_SEARCH) {
+    ctui_wm_git_gh_asked(pick);
   } else if (g_dlg_kind == DLG_CONFIRM) {
     if (pick == 0) {
       ctui_wm_git_op_start(g_confirm_what, g_confirm_args, &g_confirm_patch,
@@ -466,11 +482,15 @@ int ctui_wm_git_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   if (kp->type == CTUI_KEY_TAB || kp->type == CTUI_KEY_BACKTAB) {
-    page_set(g_page + (kp->type == CTUI_KEY_TAB ? 1 : -1));
+    int dir = kp->type == CTUI_KEY_TAB ? 1 : -1;
+    page_set(g_page + dir, dir);
     return 1;
   }
   if (ctui_wm_git_cv_shown()) {
     return commit_key(kp);
+  }
+  if (g_page == PAGE_GITHUB && ctui_wm_git_gh_key(kp)) {
+    return 1;
   }
   if (g_page == PAGE_STATUS && g_st_focus && kp->type == CTUI_KEY_ESC) {
     g_st_focus = 0;
@@ -482,6 +502,9 @@ int ctui_wm_git_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       ctui_app_quit();
     }
     return 1;
+  }
+  if (g_page == PAGE_GITHUB) {
+    return 0;
   }
   if (!g_repo[0] && g_page != PAGE_REPOS) {
     return 1;
@@ -506,13 +529,16 @@ int ctui_wm_git_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       m->button == 0) {
     for (int p = 0; p < PAGES; p++) {
       if (m->col >= g_page_from[p] && m->col < g_page_to[p]) {
-        page_set(p);
+        page_set(p, 0);
         return 1;
       }
     }
   }
   if (!ctui_widget_contains(&g_body_w, m->row, m->col)) {
     return 0;
+  }
+  if (g_page == PAGE_GITHUB) {
+    return ctui_wm_git_gh_mouse(m);
   }
   if (g_page == PAGE_REPOS) {
     int what = ctui_table_mouse(&g_repo_table, &g_body_w, m);

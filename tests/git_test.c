@@ -2,9 +2,12 @@
  * crossing, a tee), the log's records, ref names, a status summary, a
  * commit's view (files, counts, the changed words of a -/+ pair), the
  * repo scan, ages, the config's "git", and against a scratch repo made
- * here: git run and waited for, and a job on ctui's loop. */
+ * here: git run and waited for, and a job on ctui's loop; GitHub: gh's
+ * argv, a search's pages, its errors, a card, and a stand-in gh run as a
+ * job. */
 #define _GNU_SOURCE
 
+#include "git/gh.h"
 #include "git/gitrun.h"
 #include "git/graph.h"
 #include "git/parse.h"
@@ -735,6 +738,197 @@ static void test_repo(void) {
   ctui_app_free(&app);
 }
 
+/* --- GitHub (gh.h) --- */
+
+static const char g_page1[] =
+    "{\"total_count\": 3, \"incomplete_results\": false, \"items\": ["
+    "{\"full_name\": \"jonas/tig\", \"description\": \"Text-mode interface "
+    "for git\", \"language\": \"C\", \"stargazers_count\": 13352, "
+    "\"forks_count\": 668, \"open_issues_count\": 232, \"size\": 7254, "
+    "\"created_at\": \"2009-03-01T20:39:25Z\", \"pushed_at\": "
+    "\"2026-09-19T15:33:02Z\", \"homepage\": \"jonas.github.io/tig/\", "
+    "\"html_url\": \"https://github.com/jonas/tig\", \"default_branch\": "
+    "\"master\", \"topics\": [\"c\", \"git\", \"tui\"], \"license\": "
+    "{\"name\": \"GNU General Public License v2.0\", \"spdx_id\": "
+    "\"GPL-2.0\"}, \"archived\": false, \"fork\": false},"
+    "{\"full_name\": \"a/b\", \"description\": null, \"language\": null, "
+    "\"topics\": [], \"license\": {\"name\": \"Other\", \"spdx_id\": "
+    "\"NOASSERTION\"}, \"archived\": true, \"pushed_at\": \"garbage\"}]}";
+/* the next page repeats a/b (the ranking moved) */
+static const char g_page2[] =
+    "{\"total_count\": 3, \"items\": [{\"full_name\": \"a/b\"}, "
+    "{\"full_name\": \"c/d\", \"description\": \"*bold* [x](y) <b>\\n2\"}]}";
+
+static void test_gh(void) {
+  CTUI_WM_GH_ARGS bufs;
+  const char *argv[16];
+  int rc = ctui_wm_gh_search_args("tig language:c", CTUI_WM_GH_SORT_STARS, 2,
+                                  50, &bufs, argv);
+  char joined[512] = "";
+  for (int i = 0; rc == 0 && argv[i]; i++) {
+    size_t l = strlen(joined);
+    snprintf(joined + l, sizeof joined - l, "%s%s", i ? " " : "", argv[i]);
+  }
+  CTUI_TEST_ASSERT(rc == 0 && !strcmp(joined,
+                                      "api -X GET search/repositories -f q=tig "
+                                      "language:c -f per_page=50 -f page=2 -f "
+                                      "sort=stars"),
+                   "gh: a search's argv (%s)", joined);
+  rc = ctui_wm_gh_search_args("x", CTUI_WM_GH_SORT_BEST, 1, 50, &bufs, argv);
+  int sorted = 0;
+  for (int i = 0; rc == 0 && argv[i]; i++) {
+    sorted |= !strncmp(argv[i], "sort=", 5);
+  }
+  CTUI_TEST_ASSERT(rc == 0 && !sorted, "gh: best match sends no sort");
+  CTUI_TEST_ASSERT(ctui_wm_gh_search_args("  ", 0, 1, 50, &bufs, argv) != 0 &&
+                       ctui_wm_gh_search_args(NULL, 0, 1, 50, &bufs, argv) != 0,
+                   "gh: an empty query isn't sent");
+
+  CTUI_WM_GH_SEARCH s = {0};
+  char err[256] = "";
+  int n1 = ctui_wm_gh_search_parse(g_page1, &s, err, sizeof err);
+  const CTUI_WM_GH_REPO *t = &s.items[0], *ab = &s.items[1];
+  CTUI_TEST_ASSERT(
+      n1 == 2 && s.total == 3 && !strcmp(t->full_name, "jonas/tig") &&
+          t->stars == 13352 && t->size_kb == 7254 &&
+          !strcmp(t->topics, "c, git, tui") && !strcmp(t->spdx, "GPL-2.0") &&
+          t->created == 1235939965 && t->pushed > t->created,
+      "gh: a page parsed: counts, topics joined, license, times (%d, %s)", n1,
+      err);
+  CTUI_TEST_ASSERT(!ab->description && !ab->language && !ab->topics &&
+                       ab->license && !ab->spdx && ab->archived && !ab->pushed,
+                   "gh: nulls, [] and NOASSERTION read as none; a bad time 0");
+  CTUI_TEST_ASSERT(ctui_wm_gh_search_more(&s), "gh: 2 of 3: more to ask for");
+  int n2 = ctui_wm_gh_search_parse(g_page2, &s, err, sizeof err);
+  CTUI_TEST_ASSERT(n2 == 1 && s.count == 3 &&
+                       !strcmp(s.items[2].full_name, "c/d") &&
+                       !ctui_wm_gh_search_more(&s),
+                   "gh: the next page appended, a repeat skipped, done");
+  CTUI_TEST_ASSERT(
+      ctui_wm_gh_search_parse("{\"message\": \"x\"}", &s, err, sizeof err) ==
+              -1 &&
+          strstr(err, "items") &&
+          ctui_wm_gh_search_parse("{\"items\": [", &s, err, sizeof err) == -1 &&
+          s.count == 3,
+      "gh: an answer without items, or cut, fails and keeps the rest");
+  s.total = 5000;
+  s.count = CTUI_WM_GH_SEARCH_MAX;
+  CTUI_TEST_ASSERT(!ctui_wm_gh_search_more(&s),
+                   "gh: nothing past GitHub's 1000 results");
+  s.count = 3;
+
+  CTUI_WM_BUF md = {0};
+  ctui_wm_gh_card_md(t, t->pushed + 9 * 86400, &md);
+  CTUI_TEST_ASSERT(
+      md.s && !strncmp(md.s, "# jonas\\/tig\n", 13) &&
+          strstr(md.s, "**13.4k** stars") && strstr(md.s, "7.1 MB") &&
+          strstr(md.s, "\\(GPL\\-2\\.0\\)") &&
+          strstr(md.s, "2026-09-19 (9 d ago)") &&
+          strstr(md.s, "<https://jonas.github.io/tig/>") &&
+          strstr(md.s, "<https://github.com/jonas/tig>"),
+      "gh: a card: counts, license, ages, links (a homepage gets https://)");
+  free(md.s);
+  md = (CTUI_WM_BUF){0};
+  ctui_wm_gh_card_md(&s.items[2], 0, &md);
+  CTUI_TEST_ASSERT(
+      md.s && strstr(md.s, "\\*bold\\* \\[x\\]\\(y\\) \\<b\\> 2") &&
+          strstr(md.s, "none given"),
+      "gh: a card's text escaped for markdown (%s)", md.s ? md.s : "");
+  free(md.s);
+  md = (CTUI_WM_BUF){0};
+  ctui_wm_gh_card_md(ab, 0, &md);
+  CTUI_TEST_ASSERT(md.s && strstr(md.s, "[!NOTE]") && strstr(md.s, "Archived"),
+                   "gh: an archived repo says so");
+  free(md.s);
+  ctui_wm_gh_search_free(&s);
+
+  char msg[256];
+  ctui_wm_gh_error(
+      "gh: Validation Failed (HTTP 422)\n",
+      "{\"message\":\"Validation Failed\",\"errors\":[{\"message\":\"The "
+      "listed users cannot be searched\",\"code\":\"invalid\"}]}",
+      msg, sizeof msg);
+  CTUI_TEST_ASSERT(
+      !strcmp(msg, "Validation Failed: The listed users cannot be searched"),
+      "gh: an error: stderr's line, HTTP code dropped, the body's reason (%s)",
+      msg);
+  ctui_wm_gh_error("To get started with GitHub CLI, please run:  gh auth "
+                   "login\nAlternatively ...",
+                   "", msg, sizeof msg);
+  CTUI_TEST_ASSERT(!strncmp(msg, "To get started", 14) && !strchr(msg, '\n'),
+                   "gh: not logged in: its first line");
+  ctui_wm_gh_error("a\tb\rc\x1b[2Jd",
+                   "{\"errors\": [{\"message\": \"e\\nf\"}]}", msg, sizeof msg);
+  CTUI_TEST_ASSERT(!strcmp(msg, "a b c [2Jd: e f"),
+                   "gh: control bytes in an error become spaces (%s)", msg);
+
+  char c[32];
+  long long ns[] = {950, 13352, 99990, 211000, 999999, 1234567};
+  const char *want[] = {"950", "13.4k", "100k", "211k", "1.0M", "1.2M"};
+  int ok = 1;
+  for (int i = 0; i < 6; i++) {
+    ctui_wm_gh_count(ns[i], c, sizeof c);
+    ok &= !strcmp(c, want[i]);
+  }
+  CTUI_TEST_ASSERT(ok, "gh: counts shortened");
+  CTUI_TEST_ASSERT(ctui_wm_gh_time("2009-03-01T20:39:25Z") == 1235939965 &&
+                       !ctui_wm_gh_time("2009-03-01") &&
+                       !ctui_wm_gh_time("2009-03-01T20:39:25+02:00") &&
+                       !ctui_wm_gh_time(NULL),
+                   "gh: times: UTC ISO 8601 only");
+
+  /* a stand-in gh on $PATH: the argv and environment it's run with */
+  char bin[600], path[4200];
+  snprintf(bin, sizeof bin, "%s/bin", g_dir);
+  char gh[700];
+  snprintf(gh, sizeof gh, "%s/gh", bin);
+  mkdir(bin, 0700);
+  FILE *f = fopen(gh, "w");
+  if (f) {
+    fputs("#!/bin/sh\n"
+          "echo \"$GH_PROMPT_DISABLED $NO_COLOR $*\"\n"
+          "[ \"$1\" = fail ] && { echo 'gh: nope (HTTP 403)' >&2; exit 1; }\n"
+          "exit 0\n",
+          f);
+    fclose(f);
+  }
+  chmod(gh, 0700);
+  const char *old = getenv("PATH");
+  char *saved = strdup(old ? old : "");
+  snprintf(path, sizeof path, "%s:%s", bin, saved);
+  setenv("PATH", path, 1);
+  CTUI_WIDGET w = {0};
+  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, 10, 40);
+  CTUI_WM_GIT_JOB j = {.pid = 0};
+  j.on_done = job_done;
+  const char *args[] = {"api", "x y", NULL};
+  g_done = 0;
+  rc = ctui_wm_gh_start(&j, args);
+  pump();
+  CTUI_TEST_ASSERT(rc == 0 && g_done && j.status == 0 && j.out.s &&
+                       !strcmp(j.out.s, "1 1 api x y\n"),
+                   "gh: run as a job, no prompts or colours (%s)",
+                   j.out.s ? j.out.s : "");
+  ctui_wm_git_clear(&j);
+  const char *fail[] = {"fail", NULL};
+  g_done = 0;
+  ctui_wm_gh_start(&j, fail);
+  pump();
+  ctui_wm_gh_error(j.err, j.out.s, msg, sizeof msg);
+  CTUI_TEST_ASSERT(g_done && j.status == 1 && !strcmp(msg, "nope"),
+                   "gh: its failure read (%s)", msg);
+  ctui_wm_git_clear(&j);
+  setenv("PATH", g_dir, 1); /* no gh there */
+  CTUI_TEST_ASSERT(ctui_wm_gh_start(&j, args) == -1 &&
+                       !strcmp(j.err, "gh isn't installed"),
+                   "gh: not installed says so (%s)", j.err);
+  setenv("PATH", saved, 1);
+  free(saved);
+  ctui_app_free(&app);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   snprintf(g_dir, sizeof g_dir, "/tmp/ctui-git-test.XXXXXX");
@@ -754,6 +948,7 @@ int main(void) {
   test_scan();
   test_submodules();
   test_repo();
+  test_gh();
   sh("rm -rf %s", g_dir);
   return ctui_test_summary();
 }

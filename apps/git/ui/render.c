@@ -13,7 +13,7 @@
 #define MAX_LANES 24
 
 static const char *const g_page_names[PAGES] = {"Repos", "Log", "Status",
-                                                "Branches"};
+                                                "Branches", "GitHub"};
 static const char *const g_sec_names[SECS] = {"Conflicts", "Staged", "Unstaged",
                                               "Untracked"};
 static const char *const g_kind_names[CTUI_WM_GIT_R_KINDS] = {
@@ -98,10 +98,15 @@ void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (ctui_wm_git_cv_shown()) {
     snprintf(title, sizeof title, " \xe2\x80\xba %s \xe2\x80\xba %.10s",
              g_repo_name, g_cv.hash);
+  } else if (g_page == PAGE_GITHUB && ctui_wm_git_gh_shown()) {
+    snprintf(title, sizeof title, " \xe2\x80\xba %s \xe2\x80\xba %s",
+             g_gh_query, ctui_wm_git_gh_shown());
+  } else if (g_page == PAGE_GITHUB && g_gh_query[0]) {
+    snprintf(title, sizeof title, " \xe2\x80\xba %s", g_gh_query);
   } else if (g_page == PAGE_LOG && g_repo[0] && g_log_ref[0]) {
     snprintf(title, sizeof title, " \xe2\x80\xba %s \xe2\x80\xba %s",
              g_repo_name, g_log_ref_name);
-  } else if (g_page != PAGE_REPOS && g_repo[0]) {
+  } else if (g_page != PAGE_REPOS && g_page != PAGE_GITHUB && g_repo[0]) {
     snprintf(title, sizeof title, " \xe2\x80\xba %s", g_repo_name);
   }
   if (title[0] && x < self->w) {
@@ -110,7 +115,9 @@ void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     x += ctui_utf8_width(title);
   }
   char right[400];
-  if (g_page == PAGE_REPOS) {
+  if (g_page == PAGE_GITHUB) {
+    ctui_wm_git_gh_right(right, sizeof right);
+  } else if (g_page == PAGE_REPOS) {
     int busy = 0;
     for (int i = 0; i < g_repo_count; i++) {
       busy += g_repos[i].state == 0 || g_repos[i].state == 1;
@@ -834,6 +841,8 @@ static void repos_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 void ctui_wm_git_body_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (g_page == PAGE_REPOS) {
     repos_render(self, comp);
+  } else if (g_page == PAGE_GITHUB) {
+    ctui_wm_git_gh_render(self, comp);
   } else if (ctui_wm_git_cv_shown()) {
     commit_render(self, comp);
   } else if (g_page == PAGE_STATUS) {
@@ -850,7 +859,8 @@ void ctui_wm_git_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const char *text = g_status;
   if (!text[0]) {
     text =
-        g_page == PAGE_REPOS
+        g_page == PAGE_GITHUB ? ctui_wm_git_gh_hint()
+        : g_page == PAGE_REPOS
             ? "Enter log \xc2\xb7 r read again \xc2\xb7 Tab page \xc2\xb7 "
               "q quit"
         : g_page == PAGE_STATUS && g_st_focus

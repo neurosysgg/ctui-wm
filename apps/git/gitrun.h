@@ -37,6 +37,9 @@ struct CTUI_WM_GIT_JOB {
  * err says why). A job still running is killed first. */
 int ctui_wm_git_start(CTUI_WM_GIT_JOB *j, const char *repo,
                       const char *const *args);
+/* the same for `gh args...` (GitHub's CLI: no prompts, no colours, no
+ * pager); not installed: -1 with err "gh isn't installed" */
+int ctui_wm_gh_start(CTUI_WM_GIT_JOB *j, const char *const *args);
 /* stops reading stdout (git blocks on the full pipe) or goes on */
 void ctui_wm_git_pause(CTUI_WM_GIT_JOB *j, int paused);
 /* kills a running job and reaps it; on_done isn't called */

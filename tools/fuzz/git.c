@@ -1,15 +1,47 @@
 /* ctui-git's readers of git's output, which carries a cloned repo's
- * contents: file names, messages, ref names, diffs. The first byte picks
- * the reader, the rest is its input. */
+ * contents: file names, messages, ref names, diffs; and of GitHub's
+ * answers through gh (a search's page, its errors), each result's card
+ * made and parsed as markdown. The first byte picks the reader, the rest
+ * is its input. */
 #include "fuzz.h"
 
+#include "git/gh.h"
 #include "git/parse.h"
+#include "markup/markup.h"
+
+static void gh(const char *s) {
+  CTUI_WM_GH_SEARCH r = {0};
+  char err[256];
+  /* twice: the second page repeats the first, all of it skipped */
+  int n = ctui_wm_gh_search_parse(s, &r, err, sizeof err);
+  int again = n >= 0 ? ctui_wm_gh_search_parse(s, &r, err, sizeof err) : 0;
+  FUZZ_CHECK(n < 0 || (again == 0 && r.count == n),
+             "a repeated page added %d (first %d)", again, n);
+  for (int i = 0; i < r.count; i++) {
+    CTUI_WM_BUF md = {0};
+    ctui_wm_gh_card_md(&r.items[i], 1790000000, &md);
+    CTUI_WM_MARKUP *m = ctui_wm_markup_md(md.s ? md.s : "", md.len);
+    CTUI_WM_MARKUP_LINES l = {0};
+    ctui_wm_markup_layout(m, 40, &l);
+    ctui_wm_markup_lines_free(&l);
+    ctui_wm_markup_free(m);
+    free(md.s);
+  }
+  ctui_wm_gh_search_free(&r);
+  char msg[512];
+  ctui_wm_gh_error(s, s, msg, sizeof msg);
+  for (const char *p = msg; *p; p++) {
+    FUZZ_CHECK((unsigned char)*p >= 0x20 && *p != 0x7f,
+               "an error's line has a control byte: %s", msg);
+  }
+  ctui_wm_gh_time(s);
+}
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size < 1) {
     return 0;
   }
-  int which = data[0] % 5;
+  int which = data[0] % 6;
   char *buf = malloc(size); /* no NUL at the end: the readers take len */
   memcpy(buf, data + 1, size - 1);
   size_t len = size - 1;
@@ -34,6 +66,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     int count = 0;
     ctui_wm_git_refs_parse(buf, len, which == 3, &refs, &count);
     ctui_wm_git_refs_free(refs, count);
+  } else if (which == 5) {
+    char *s = fuzz_str(data + 1, size - 1);
+    gh(s);
+    free(s);
   } else {
     CTUI_WM_GIT_VIEW v = {0};
     if (ctui_wm_git_view_build(&v, buf, len) == 0) {

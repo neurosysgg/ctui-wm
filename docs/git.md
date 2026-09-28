@@ -4,20 +4,25 @@
 under your project dirs with their branch and changes, a repo's log as a
 commit graph, a commit's files and patch, its status (staging files or
 single hunks, discarding, committing), and its branches, tags and
-stashes. It works on your local repos only: it never fetches, pulls or
-pushes. Open it from the launcher (Meta, type
-`git`), or run it in any terminal:
+stashes. It never fetches, pulls or pushes. On its GitHub page it
+searches GitHub's repos (through [gh](https://cli.github.com/)) and
+shows a result's card. Open it from the launcher (Meta, type `git`), or
+run it in any terminal:
 
 ```sh
 ctui-git            # the cwd's repo, if it's in one; else the Repos page
 ctui-git ~/src/foo  # that repo's log
+ctui-git --github   # the GitHub page
+ctui-git --github='tui language:c'  # searching for that
 ```
 
 In [ctui-files](files.md), `g` opens the selected folder's repo (or the
 shown folder's) in a new tab.
 
-Four pages, Repos, Log, Status and Branches: Tab (Shift+Tab back) or a
-click on the header's tabs switches between them.
+Five pages, Repos, Log, Status, Branches and GitHub: Tab (Shift+Tab
+back) or a click on the header's tabs switches between them. Log,
+Status and Branches show the repo you opened on Repos; until you open
+one, Tab skips them.
 
 Every read is a `git` command run in the background, with your own git
 config (aliases aside). They never take the index lock, so a `git`
@@ -175,6 +180,48 @@ newest first. It opens on the branch HEAD is on.
 Switching with changes in your files works the way `git switch` does:
 they come along, unless the other branch changes the same files; then
 git refuses, and says why in the status line (stash them first, `s`).
+
+## GitHub
+
+Searches GitHub's repos: `/` asks for the query, in GitHub's own
+syntax -- words (in a repo's name, description and topics), `user:NAME`,
+`org:NAME`, `language:c`, `topic:tui`, `stars:>100`,
+`pushed:>2026-01-01`, `in:readme`, `archived:false`, ... The results
+come as a table (name, stars, language, last push, description; an
+archived repo dimmed), 50 at a time: moving near the end of the table
+loads the next 50, up to GitHub's limit of 1000. The header says how
+many of how many and the order.
+
+| Key | Does |
+|---|---|
+| `/` | a new search |
+| ↑ ↓, PgUp PgDn, Home End, the wheel | move (a click selects) |
+| Enter, a click on the selected row | its card |
+| `s` | order by best match, stars, forks, last update (in turn) |
+| `o` | open its page in your browser |
+| `y` | copy its URL |
+| `r` | search again |
+
+A **card** is the repo at a glance: its description, stars, forks, open
+issues and size, topics, language, license, default branch, when it was
+created and last pushed to, its homepage and page as links; archived,
+a fork or a template if it is one. On a card:
+
+| Key | Does |
+|---|---|
+| ↑ ↓, PgUp PgDn, Home End, space | scroll |
+| `n`, `p` | the next / previous result's card |
+| `]`, `[` | select the next / previous link (a click selects one) |
+| Enter | open the selected link |
+| `o`, `y` | open / copy the repo's page |
+| Esc, ← | back to the results |
+
+Every search is a `gh api` call, run in the background: gh holds your
+GitHub login (`gh auth login`, once) and GitHub allows 30 searches a
+minute. Without gh the page says so (Arch: `pacman -S github-cli`); a
+search GitHub refuses (a user that doesn't exist, the rate limit, not
+logged in) shows GitHub's reason. Nothing is kept: the results are gone
+when you search again or quit.
 
 ## Everywhere
 

@@ -15,7 +15,8 @@ build/fuzz/crash/NAME/ -- reproduce one with --repro, fix, add it to a
 test. Runs in build/fuzz/run/ (ctui apps write ctui.log into their cwd).
 
 The harnesses: json (+ the config on top), jsonedit, desktop (.desktop
-entries, Exec argv, INI), git (log/status/refs/show), files (clipboard,
+entries, Exec argv, INI), git (log/status/refs/show, gh's search pages
+and errors, cards), files (clipboard,
 base64, URLs, chooser filters), vmsxml (libvirt XML), text (art, tab
 groups, palette, river keys, window memory, timedatectl, wpctl, ddcutil,
 escapes), http (the net plugin's replies, URLs, redirects), markup
@@ -101,6 +102,18 @@ def seeds(name):
                                     "--diff-merges=first-parent", "-M",
                                     "--no-ext-diff", "--decorate=full",
                                     git_format("SHOW"), rev)[:1 << 16])
+        out.append(b"\x05" + (
+            b'{"total_count": 2, "incomplete_results": false, "items": ['
+            b'{"full_name": "jonas/tig", "description": "Text-mode *git* '
+            b'[x](y)", "language": "C", "stargazers_count": 13352, '
+            b'"size": 7254, "created_at": "2009-03-01T20:39:25Z", '
+            b'"pushed_at": "2026-09-19T15:33:02Z", "homepage": '
+            b'"jonas.github.io/tig/", "html_url": "https://github.com/jonas/'
+            b'tig", "topics": ["c", "git"], "license": {"name": "GPL", '
+            b'"spdx_id": "GPL-2.0"}, "archived": true, "fork": true}, '
+            b'{"full_name": "a/b", "license": null, "topics": null}]}'))
+        out.append(b"\x05gh: Validation Failed (HTTP 422)\n{\"errors\": "
+                   b"[{\"message\": \"no\"}]}")
         return out
     if name == "files":
         globs2 = read("/usr/share/mime/globs2", 1 << 14)

@@ -34,7 +34,7 @@ can keep your config open in the tab next to it.
   snapshots, editing their XML, new machines, networks and storage,
   viewers.
 - [ctui-git](git.md): git repos: their state, a repo's log as a graph,
-  a commit's files and patch.
+  a commit's files and patch; GitHub's repos searched.
 - [ctui-audio](audio.md): a small audio recorder/editor: record from a
   mic or what's playing, or open a sound file; a waveform coloured by its
   sound, zoom, select, play, save as WAV or FLAC.

@@ -1,4 +1,4 @@
-/* ctui-git's git children: see gitrun.h */
+/* ctui-git's git and gh children: see gitrun.h */
 #define _GNU_SOURCE
 
 #include "gitrun.h"
@@ -40,12 +40,25 @@ static int argv_make(const char *repo, const char *const *args,
   return 0;
 }
 
+static const char *const g_git_env[] = {"GIT_OPTIONAL_LOCKS=0",
+                                        "GIT_TERMINAL_PROMPT=0", "GIT_DIR",
+                                        "GIT_WORK_TREE", NULL};
+/* gh: no prompts, colours, spinner or "a new release" note; a pager
+ * never */
+static const char *const g_gh_env[] = {"GH_PROMPT_DISABLED=1",
+                                       "GH_NO_UPDATE_NOTIFIER=1",
+                                       "GH_SPINNER_DISABLED=1",
+                                       "NO_COLOR=1",
+                                       "CLICOLOR=0",
+                                       "GH_PAGER=cat",
+                                       "GIT_TERMINAL_PROMPT=0",
+                                       NULL};
+
 /* err NULL: its stderr goes to /dev/null */
-static pid_t spawn(const char *const *argv, int *out, int *err) {
+static pid_t spawn(const char *const *argv, const char *const *env, int *out,
+                   int *err) {
   CTUI_WM_SPAWN s = {.argv = argv,
-                     .env = (const char *[]){"GIT_OPTIONAL_LOCKS=0",
-                                             "GIT_TERMINAL_PROMPT=0", "GIT_DIR",
-                                             "GIT_WORK_TREE", NULL},
+                     .env = env,
                      .out = CTUI_WM_SPAWN_PIPE,
                      .err = err ? CTUI_WM_SPAWN_PIPE : CTUI_WM_SPAWN_NULL};
   CTUI_WM_PROC p;
@@ -173,8 +186,7 @@ static int on_err(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-int ctui_wm_git_start(CTUI_WM_GIT_JOB *j, const char *repo,
-                      const char *const *args) {
+static void job_reset(CTUI_WM_GIT_JOB *j) {
   ctui_wm_git_kill(j);
   ctui_wm_git_clear(j);
   j->err_len = 0;
@@ -182,14 +194,19 @@ int ctui_wm_git_start(CTUI_WM_GIT_JOB *j, const char *repo,
   j->cut = 0;
   j->status = -1;
   j->fd = j->err_fd = -1;
-  const char *argv[ARGS];
-  if (argv_make(repo, args, argv) != 0) {
-    snprintf(j->err, sizeof j->err, "too many arguments");
-    return -1;
-  }
-  pid_t pid = spawn(argv, &j->fd, &j->err_fd);
+}
+
+/* argv started as j, its output watched */
+static int job_spawn(CTUI_WM_GIT_JOB *j, const char *const *argv,
+                     const char *const *env) {
+  pid_t pid = spawn(argv, env, &j->fd, &j->err_fd);
   if (pid < 0) {
-    snprintf(j->err, sizeof j->err, "can't run git: %s", strerror(errno));
+    if (errno == ENOENT) {
+      snprintf(j->err, sizeof j->err, "%s isn't installed", argv[0]);
+    } else {
+      snprintf(j->err, sizeof j->err, "can't run %s: %s", argv[0],
+               strerror(errno));
+    }
     ctui_logf(E_ERR, "[CTUI_WM:GIT] %s", j->err);
     j->fd = j->err_fd = -1;
     return -1;
@@ -198,8 +215,43 @@ int ctui_wm_git_start(CTUI_WM_GIT_JOB *j, const char *repo,
   j->self = ctui_widget_make(0, 0, 0, 0, j, no_render, NULL);
   j->w = ctui_io_watch(j->fd, CTUI_IO_READ, &j->self, on_out);
   j->ew = ctui_io_watch(j->err_fd, CTUI_IO_READ, &j->self, on_err);
+  return 0;
+}
+
+int ctui_wm_git_start(CTUI_WM_GIT_JOB *j, const char *repo,
+                      const char *const *args) {
+  job_reset(j);
+  const char *argv[ARGS];
+  if (argv_make(repo, args, argv) != 0) {
+    snprintf(j->err, sizeof j->err, "too many arguments");
+    return -1;
+  }
+  if (job_spawn(j, argv, g_git_env) != 0) {
+    return -1;
+  }
   ctui_logf(E_DBG, "[CTUI_WM:GIT] %s: git %s%s (pid %d)", repo ? repo : ".",
-            args[0], args[1] ? " ..." : "", (int)pid);
+            args[0], args[1] ? " ..." : "", (int)j->pid);
+  return 0;
+}
+
+int ctui_wm_gh_start(CTUI_WM_GIT_JOB *j, const char *const *args) {
+  job_reset(j);
+  const char *argv[ARGS];
+  int n = 0;
+  argv[n++] = "gh";
+  for (int i = 0; args[i]; i++) {
+    if (n == ARGS - 1) {
+      snprintf(j->err, sizeof j->err, "too many arguments");
+      return -1;
+    }
+    argv[n++] = args[i];
+  }
+  argv[n] = NULL;
+  if (job_spawn(j, argv, g_gh_env) != 0) {
+    return -1;
+  }
+  ctui_logf(E_DBG, "[CTUI_WM:GIT] gh %s%s (pid %d)", args[0] ? args[0] : "",
+            args[0] && args[1] ? " ..." : "", (int)j->pid);
   return 0;
 }
 
@@ -243,7 +295,7 @@ int ctui_wm_git_run(const char *repo, const char *const *args,
     return -1;
   }
   int fd;
-  pid_t pid = spawn(argv, &fd, NULL);
+  pid_t pid = spawn(argv, g_git_env, &fd, NULL);
   if (pid < 0) {
     return -1;
   }
