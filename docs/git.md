@@ -4,10 +4,11 @@
 under your project dirs with their branch and changes, a repo's log as a
 commit graph, a commit's files and patch, its status (staging files or
 single hunks, discarding, committing), and its branches, tags and
-stashes. It never fetches, pulls or pushes. On its GitHub page it
-searches GitHub's repos (through [gh](https://cli.github.com/)), shows
-a result's card and browses a found repo's files, README first, without
-cloning it. Open it from the launcher (Meta, type `git`), or
+stashes. It never fetches, pulls or pushes your repos. On its GitHub
+page it searches GitHub's repos (through [gh](https://cli.github.com/)),
+shows a result's card, browses a found repo's files, README first,
+without cloning it, and clones one's history into memory to read its log
+and commits (keeping it as a real clone if you like). Open it from the launcher (Meta, type `git`), or
 run it in any terminal:
 
 ```sh
@@ -199,6 +200,7 @@ many of how many and the order.
 | ↑ ↓, PgUp PgDn, Home End, the wheel | move (a click selects) |
 | Enter, a click on the selected row | its card |
 | `b` | browse it (below) |
+| `c` | clone it into memory: its log, commits, branches (below) |
 | `s` | order by best match, stars, forks, last update (in turn) |
 | `o` | open its page in your browser |
 | `y` | copy its URL |
@@ -215,6 +217,7 @@ a fork or a template if it is one. On a card:
 | `n`, `p` | the next / previous result's card |
 | `]`, `[` | select the next / previous link (a click selects one) |
 | Enter | browse the repo; with a link selected, open the link |
+| `c` | clone it into memory (below) |
 | `o`, `y` | open / copy the repo's page |
 | Esc, ← | back to the results |
 
@@ -251,6 +254,7 @@ On the tree:
 | space | show the file, staying in the tree |
 | → ← | open / close a folder (← on a file: its folder) |
 | `f` | find files by path (words, any case); Esc leaves the list |
+| `c` | clone the repo into memory (below) |
 | Backspace | the file shown before |
 | `o`, `y` | open / copy the file's or folder's page on GitHub |
 | Esc | back to the card |
@@ -276,6 +280,40 @@ and a folder the cut left out is listed when you open it (a link into
 one reads it first); `f` finds only in what has been read so far.
 Nothing is written to disk: leaving the browse (Esc on the tree) or
 quitting drops it all.
+
+### A repo's history, in memory
+
+`c` on a result (in the table, on its card or while browsing it) clones
+the repo into memory and opens its Log: the commit graph, a commit's
+files and patch, the Branches page (its branches, the remote ones, its
+tags), the `/` filter (`:path` for a file's history) -- all as for a
+repo of yours. The header names it `OWNER/NAME (in memory)`. The clone
+is *blobless*: commits and trees only, so it's small and quick (tig:
+1.9 MB, 1 s; kitty: ~22 MB), and a commit's files are fetched from
+GitHub when you open the commit (a moment's wait, no more). While it
+clones, the status line shows git's progress; `c` on another result
+stops that one and clones the new one; `c` on one already cloned opens
+it again.
+
+Nothing is checked out, so it's read only: the Status page says so, and
+the Branches page's changes (switch, new branch or tag, rename, delete,
+stash) are off -- Enter there shows that branch's log instead.
+
+It lives under `$XDG_RUNTIME_DIR/ctui-git/` (tmpfs: memory), one folder
+per running ctui-git, removed when it quits (`q`, or the tab closing);
+one a crashed ctui-git left behind is removed by the next one that
+starts. A repo bigger than 256 MB on GitHub (its size counts every
+version of every file, so the clone is a fraction of it), or than half
+the free space there, asks first.
+
+`K` (on its Log, Status or Branches page) **keeps** it: a new clone in a
+dir you pick (`~/Projects/NAME` by default), made from the one in memory
+(`git clone --reference ... --dissociate`: nothing is downloaded twice)
+and checked out. It stays blobless -- older commits' files come from
+GitHub when git needs them -- with `origin` pointing at GitHub, so
+`git fetch`/`pull` work as in any clone. The in-memory one is then
+dropped and the kept one opens (and shows up on the Repos page when
+it is under your scan dirs).
 
 ## Everywhere
 

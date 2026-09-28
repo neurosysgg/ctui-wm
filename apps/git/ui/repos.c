@@ -45,7 +45,7 @@ void ctui_wm_git_home_short(const char *path, char *out, size_t cap) {
   }
 }
 
-static void tilde(const char *in, char *out, size_t cap) {
+void ctui_wm_git_tilde(const char *in, char *out, size_t cap) {
   const char *home = getenv("HOME");
   if (in[0] == '~' && (in[1] == '/' || !in[1]) && home) {
     snprintf(out, cap, "%s%s", home, in + 1);
@@ -243,10 +243,10 @@ void ctui_wm_git_repos_scan(void) {
   int *root_of = NULL, lost = 0;
   char def[4096];
   if (!scan) {
-    tilde("~/Projects", def, sizeof def);
+    ctui_wm_git_tilde("~/Projects", def, sizeof def);
     struct stat st;
     if (stat(def, &st) != 0) {
-      tilde("~", def, sizeof def);
+      ctui_wm_git_tilde("~", def, sizeof def);
     }
   }
   for (int i = 0; i < nroots; i++) {
@@ -256,7 +256,7 @@ void ctui_wm_git_repos_scan(void) {
       if (!s) {
         continue;
       }
-      tilde(s, dir, sizeof dir);
+      ctui_wm_git_tilde(s, dir, sizeof dir);
     } else {
       snprintf(dir, sizeof dir, "%s", def);
     }
@@ -271,7 +271,7 @@ void ctui_wm_git_repos_scan(void) {
     if (!s) {
       continue;
     }
-    tilde(s, dir, sizeof dir);
+    ctui_wm_git_tilde(s, dir, sizeof dir);
     int from = count;
     ctui_wm_git_scan(dir, 0, &paths, &count, &cap);
     root_mark(&root_of, &lost, from, count, -1);

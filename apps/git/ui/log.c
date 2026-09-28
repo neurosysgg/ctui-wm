@@ -172,6 +172,9 @@ void ctui_wm_git_repo_open(const char *path) {
       snprintf(name, sizeof name, "%s", g_repos[i].name);
     }
   }
+  if (ctui_wm_git_mem_name(path)) {
+    snprintf(name, sizeof name, "%s (in memory)", ctui_wm_git_mem_name(path));
+  }
   if (strcmp(path, g_repo) != 0) {
     snprintf(g_repo, sizeof g_repo, "%s", path);
     snprintf(g_repo_name, sizeof g_repo_name, "%s", name);

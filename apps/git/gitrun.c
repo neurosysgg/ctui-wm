@@ -159,6 +159,21 @@ static int on_out(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 1;
 }
 
+/* the last bytes of stderr kept in j->tail */
+static void tail_add(CTUI_WM_GIT_JOB *j, const char *buf, size_t n) {
+  size_t cap = sizeof j->tail - 1;
+  if (n >= cap) {
+    memcpy(j->tail, buf + n - cap, cap);
+    j->tail_len = cap;
+  } else {
+    size_t keep = j->tail_len + n > cap ? cap - n : j->tail_len;
+    memmove(j->tail, j->tail + j->tail_len - keep, keep);
+    memcpy(j->tail + keep, buf, n);
+    j->tail_len = keep + n;
+  }
+  j->tail[j->tail_len] = '\0';
+}
+
 static int on_err(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)ev;
   CTUI_WM_GIT_JOB *j = self->widget_data;
@@ -183,14 +198,19 @@ static int on_err(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   memcpy(j->err + j->err_len, buf, n);
   j->err_len += n;
   j->err[j->err_len] = '\0';
+  tail_add(j, buf, (size_t)r);
+  if (j->on_err) {
+    j->on_err(j);
+    return 1;
+  }
   return 0;
 }
 
 static void job_reset(CTUI_WM_GIT_JOB *j) {
   ctui_wm_git_kill(j);
   ctui_wm_git_clear(j);
-  j->err_len = 0;
-  j->err[0] = '\0';
+  j->err_len = j->tail_len = 0;
+  j->err[0] = j->tail[0] = '\0';
   j->cut = 0;
   j->status = -1;
   j->fd = j->err_fd = -1;
@@ -212,6 +232,9 @@ static int job_spawn(CTUI_WM_GIT_JOB *j, const char *const *argv,
     return -1;
   }
   j->pid = pid;
+  /* read only when select() says so, but never block the loop if not */
+  fcntl(j->fd, F_SETFL, fcntl(j->fd, F_GETFL) | O_NONBLOCK);
+  fcntl(j->err_fd, F_SETFL, fcntl(j->err_fd, F_GETFL) | O_NONBLOCK);
   j->self = ctui_widget_make(0, 0, 0, 0, j, no_render, NULL);
   j->w = ctui_io_watch(j->fd, CTUI_IO_READ, &j->self, on_out);
   j->ew = ctui_io_watch(j->err_fd, CTUI_IO_READ, &j->self, on_err);

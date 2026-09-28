@@ -797,6 +797,7 @@ const char *ctui_wm_git_ghb_hint(void) {
            "\xc2\xb7 Esc files";
   }
   return "Enter open \xc2\xb7 \xe2\x86\x90\xe2\x86\x92 fold \xc2\xb7 f find "
+         "\xc2\xb7 c clone "
          "\xc2\xb7 Backspace back \xc2\xb7 o web \xc2\xb7 y URL \xc2\xb7 Esc "
          "card";
 }

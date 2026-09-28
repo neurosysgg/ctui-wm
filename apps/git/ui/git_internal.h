@@ -3,8 +3,9 @@
 
 /* ctui-git's screen: its state and the functions its files share (main.c
  * and one file per page or concern: repos.c, log.c, status.c, branches.c,
- * github.c, ghbrowse.c, watch.c, render.c, input.c). Private: nothing outside
- * apps/git/ui/ includes this; the tested logic is apps/git/'s own headers. */
+ * github.c, ghbrowse.c, memclone.c, watch.c, render.c, input.c). Private:
+ * nothing outside apps/git/ui/ includes this; the tested logic is apps/git/'s
+ * own headers. */
 
 #include "gh.h"
 #include "gitrun.h"
@@ -134,7 +135,9 @@ enum {
   DLG_CONFIRM,
   DLG_SEARCH,
   DLG_FIND,
-  DLG_BRANCH,
+  DLG_CLONE,
+  DLG_KEEP,
+  DLG_BRANCH, /* from here on: name dialogs (branches.c) */
   DLG_RENAME,
   DLG_TAG,
   DLG_STASH
@@ -160,6 +163,7 @@ void ctui_wm_git_first_line(const char *s, char *out, size_t cap);
 void ctui_wm_git_title_set(void);
 
 /* repos.c */
+void ctui_wm_git_tilde(const char *in, char *out, size_t cap);
 void ctui_wm_git_home_short(const char *path, char *out, size_t cap);
 void ctui_wm_git_repos_free(void);
 REPO *ctui_wm_git_repo_selected(void);
@@ -233,6 +237,17 @@ void ctui_wm_git_ghb_right(char *out, size_t cap);
 const char *ctui_wm_git_ghb_hint(void);
 int ctui_wm_git_ghb_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
 int ctui_wm_git_ghb_mouse(const CTUI_MOUSE_EVENT_DATA *m);
+
+/* memclone.c */
+void ctui_wm_git_mem_sweep(void);
+void ctui_wm_git_mem_clone(const CTUI_WM_GH_REPO *r);
+void ctui_wm_git_mem_asked(int pick);
+const char *ctui_wm_git_mem_name(const char *path);
+int ctui_wm_git_mem_shown(void);
+void ctui_wm_git_mem_keep_ask(void);
+void ctui_wm_git_mem_keep_done(int pick);
+const char *ctui_wm_git_mem_line(void);
+void ctui_wm_git_mem_free(void);
 
 /* watch.c */
 void ctui_wm_git_watch_repo(void);

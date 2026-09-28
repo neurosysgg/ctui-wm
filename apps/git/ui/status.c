@@ -156,7 +156,7 @@ static void st_done(CTUI_WM_GIT_JOB *j) {
 }
 
 void ctui_wm_git_status_refresh(void) {
-  if (!g_repo[0]) {
+  if (!g_repo[0] || ctui_wm_git_mem_shown()) {
     return;
   }
   if (g_st_loading) {
@@ -335,6 +335,10 @@ static const char *patch_file(const CTUI_WM_BUF *patch) {
  * going on; what says what it did */
 void ctui_wm_git_op_start(const char *what, const char *const *args,
                           const CTUI_WM_BUF *patch, int moves) {
+  if (ctui_wm_git_mem_shown()) {
+    ctui_wm_git_status(1, "a clone in memory is only read: K keeps it");
+    return;
+  }
   if (g_op_running) {
     ctui_wm_git_status(1, "busy: %s", g_op_what);
     return;

@@ -319,10 +319,12 @@ const char *ctui_wm_git_gh_hint(void) {
     return ctui_wm_git_ghb_hint();
   }
   return g_gh_card
-             ? "Enter browse \xc2\xb7 \xe2\x86\x91\xe2\x86\x93 scroll \xc2\xb7 "
+             ? "Enter browse \xc2\xb7 c clone \xc2\xb7 \xe2\x86\x91\xe2\x86\x93 "
+               "scroll \xc2\xb7 "
                "n/p result \xc2\xb7 [ ] link (Enter opens it) \xc2\xb7 o web "
                "\xc2\xb7 y copy URL \xc2\xb7 Esc back"
-             : "/ search \xc2\xb7 Enter card \xc2\xb7 b browse \xc2\xb7 s sort "
+             : "/ search \xc2\xb7 Enter card \xc2\xb7 b browse \xc2\xb7 c clone "
+               "\xc2\xb7 s sort "
                "\xc2\xb7 o web \xc2\xb7 y copy URL \xc2\xb7 r again \xc2\xb7 "
                "Tab page \xc2\xb7 q quit";
 }
@@ -358,6 +360,10 @@ static int card_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
 
 int ctui_wm_git_gh_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   const CTUI_WM_GH_REPO *r = selected();
+  if (kp->type == CTUI_KEY_CHAR && kp->ch == 'c' && r) {
+    ctui_wm_git_mem_clone(r);
+    return 1;
+  }
   if (g_gh_browse) {
     return ctui_wm_git_ghb_key(kp);
   }

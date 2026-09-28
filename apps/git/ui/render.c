@@ -145,7 +145,9 @@ void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
              g_op_running ? "working… " : "", u->branch, sync, u->staged,
              u->unstaged, u->untracked,
              u->conflicts ? " \xc2\xb7 conflicts" : "");
-    if (!g_st_loaded) {
+    if (ctui_wm_git_mem_shown()) {
+      snprintf(right, sizeof right, "not checked out");
+    } else if (!g_st_loaded) {
       snprintf(right, sizeof right, "reading…");
     }
   } else if (g_page == PAGE_BRANCHES) {
@@ -810,6 +812,16 @@ static void status_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                          self->w, st->dim_fg, st->bg);
     return;
   }
+  if (ctui_wm_git_mem_shown()) {
+    ctui_widget_puts_cut(self, comp, 1, 1,
+                         "A clone in memory: nothing is checked out, so "
+                         "there's nothing to stage.",
+                         self->w - 1, st->dim_fg, st->bg);
+    ctui_widget_puts_cut(self, comp, 2, 1,
+                         "K keeps it as a real clone (checked out).",
+                         self->w - 1, st->dim_fg, st->bg);
+    return;
+  }
   if (g_st_err[0]) {
     ctui_widget_puts_cut(self, comp, 1, 0, g_st_err, self->w, st->error_fg,
                          st->bg);
@@ -860,7 +872,20 @@ void ctui_wm_git_body_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 void ctui_wm_git_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   const char *text = g_status;
-  if (!text[0]) {
+  int busy = !text[0] && ctui_wm_git_mem_line();
+  if (busy) {
+    text = ctui_wm_git_mem_line();
+  } else if (!text[0] && ctui_wm_git_mem_shown() && !ctui_wm_git_cv_shown() &&
+             g_page != PAGE_REPOS && g_page != PAGE_GITHUB) {
+    text = g_page == PAGE_STATUS
+               ? "K keep as a clone \xc2\xb7 Tab page \xc2\xb7 q quit"
+           : g_page == PAGE_BRANCHES
+               ? "Enter/l log \xc2\xb7 K keep as a clone \xc2\xb7 r read "
+                 "again \xc2\xb7 Tab page \xc2\xb7 q quit"
+               : "Enter commit \xc2\xb7 / filter \xc2\xb7 a all branches "
+                 "\xc2\xb7 y copy hash \xc2\xb7 K keep as a clone \xc2\xb7 "
+                 "Tab page \xc2\xb7 q quit";
+  } else if (!text[0]) {
     text =
         g_page == PAGE_GITHUB ? ctui_wm_git_gh_hint()
         : g_page == PAGE_REPOS
@@ -887,8 +912,9 @@ void ctui_wm_git_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
               "page \xc2\xb7 q quit";
   }
   ctui_widget_puts_cut(self, comp, 0, 1, text, self->w - 2,
-                       g_status[0] ? g_status_error ? st->error_fg : st->fg
-                                   : st->dim_fg,
+                       g_status[0] || busy
+                           ? g_status_error && !busy ? st->error_fg : st->fg
+                           : st->dim_fg,
                        st->bg);
 }
 

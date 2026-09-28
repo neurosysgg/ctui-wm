@@ -27,8 +27,11 @@ struct CTUI_WM_GIT_JOB {
   int cut;
   char err[512]; /* stderr's start */
   size_t err_len;
+  char tail[512]; /* and its end (git's progress, a clone's "fatal:") */
+  size_t tail_len;
   int status;             /* the exit status once done; -1 if it didn't exit */
   CTUI_WM_GIT_FN on_data; /* optional */
+  CTUI_WM_GIT_FN on_err;  /* optional: stderr arrived (tail has it) */
   CTUI_WM_GIT_FN on_done;
   void *ctx;
 };

@@ -6,8 +6,10 @@
  * staged, changed and untracked, a file's diff, staging a file or a hunk,
  * discarding, committing; the branches, tags and stashes: switching,
  * creating, renaming, deleting, stashing; GitHub's repos searched (through
- * gh), a result's card, its files browsed in memory. Nothing is fetched or
- * pushed. Every git and gh call is a child (gitrun.h); see docs/git.md.
+ * gh), a result's card, its files browsed in memory, its history cloned
+ * into memory (and kept, if asked). Nothing is pushed or fetched into the
+ * user's repos. Every git and gh call is a child (gitrun.h); see
+ * docs/git.md.
  * This file: the
  * state every page shares, the setup; the pages are ui/'s other files
  * (git_internal.h). */
@@ -15,6 +17,9 @@
 
 #include "git_internal.h"
 
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -83,8 +88,43 @@ static void usage(FILE *f) {
           "{\"scan\"} dirs,\na repo's log as a graph, a commit's files and "
           "patch, its status: staging\nfiles and hunks, committing. PATH (or "
           "the cwd, when it's in a repo) opens\nthat repo's log. --github "
-          "starts on the GitHub page (searching for QUERY),\nthrough gh. "
-          "Nothing is fetched or pushed. See docs/git.md.\n");
+          "starts on the GitHub page (searching for QUERY),\nthrough gh; a "
+          "found repo is browsed or cloned into memory. Nothing is\npushed "
+          "or fetched into your repos. See docs/git.md.\n");
+}
+
+/* SIGHUP (the tab closed) and SIGTERM quit the way q does, so what's in
+ * memory is removed: the handler only writes to a pipe the loop watches */
+static int g_sig_pipe[2] = {-1, -1};
+
+static void on_signal(int sig) {
+  (void)sig;
+  int e = errno;
+  if (write(g_sig_pipe[1], "q", 1) < 0) {
+    /* full: a quit is on its way already */
+  }
+  errno = e;
+}
+
+static int on_sig_pipe(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  (void)ev;
+  char b[16];
+  while (read(g_sig_pipe[0], b, sizeof b) > 0) {
+  }
+  ctui_app_quit();
+  return 1;
+}
+
+static void signals_setup(void) {
+  if (pipe2(g_sig_pipe, O_CLOEXEC | O_NONBLOCK) != 0) {
+    return;
+  }
+  ctui_io_watch(g_sig_pipe[0], CTUI_IO_READ, &g_status_w, on_sig_pipe);
+  struct sigaction sa = {.sa_handler = on_signal};
+  sigemptyset(&sa.sa_mask);
+  sigaction(SIGHUP, &sa, NULL);
+  sigaction(SIGTERM, &sa, NULL);
 }
 
 /* the top of the repo dir is in, into out: 0, or -1 if it's in none */
@@ -180,6 +220,8 @@ int main(int argc, char **argv) {
     ctui_wm_git_status(1, "config: %s", err);
   }
 
+  signals_setup();
+  ctui_wm_git_mem_sweep();
   ctui_wm_git_repos_scan();
   if (top[0]) {
     ctui_wm_git_repo_open(top);
@@ -210,6 +252,7 @@ int main(int argc, char **argv) {
   ctui_wm_git_status_clear();
   ctui_wm_git_branches_clear();
   ctui_wm_git_gh_free();
+  ctui_wm_git_mem_free();
   free(g_confirm_patch.s);
   if (g_inotify >= 0) {
     close(g_inotify);

@@ -73,6 +73,10 @@ static void dialog_done(int pick) {
     ctui_wm_git_gh_asked(pick);
   } else if (g_dlg_kind == DLG_FIND) {
     ctui_wm_git_ghb_found(pick);
+  } else if (g_dlg_kind == DLG_CLONE) {
+    ctui_wm_git_mem_asked(pick);
+  } else if (g_dlg_kind == DLG_KEEP) {
+    ctui_wm_git_mem_keep_done(pick);
   } else if (g_dlg_kind == DLG_CONFIRM) {
     if (pick == 0) {
       ctui_wm_git_op_start(g_confirm_what, g_confirm_args, &g_confirm_patch,
@@ -372,14 +376,25 @@ static int branches_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     g_br_sel = ctui_wm_git_br_near(g_brow_count - 1, -1);
     return 1;
   case CTUI_KEY_ENTER:
-    ctui_wm_git_br_switch();
-    return 1;
+    if (!ctui_wm_git_mem_shown()) {
+      ctui_wm_git_br_switch();
+      return 1;
+    }
+    if (r && r->kind == CTUI_WM_GIT_R_STASH) {
+      return 1;
+    }
+    break; /* nothing checked out: its log (l) */
   case CTUI_KEY_CHAR:
+    if (ctui_wm_git_mem_shown() && kp->ch > 0 && kp->ch < 0x80 &&
+        strchr("ntRdsap", (int)kp->ch)) {
+      ctui_wm_git_status(1, "a clone in memory is only read: K keeps it");
+      return 1;
+    }
     break;
   default:
     return 0;
   }
-  switch (kp->ch) {
+  switch (kp->type == CTUI_KEY_ENTER ? 'l' : kp->ch) {
   case 'r':
     ctui_wm_git_branches_refresh();
     return 1;
@@ -490,6 +505,11 @@ int ctui_wm_git_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (ctui_wm_git_cv_shown()) {
     return commit_key(kp);
+  }
+  if (kp->type == CTUI_KEY_CHAR && kp->ch == 'K' && g_page != PAGE_GITHUB &&
+      g_page != PAGE_REPOS && ctui_wm_git_mem_shown()) {
+    ctui_wm_git_mem_keep_ask();
+    return 1;
   }
   if (g_page == PAGE_GITHUB && ctui_wm_git_gh_key(kp)) {
     return 1;

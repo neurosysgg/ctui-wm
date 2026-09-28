@@ -8,6 +8,7 @@
 #define _GNU_SOURCE
 
 #include "git/gh.h"
+#include "git/ghclone.h"
 #include "git/ghtree.h"
 #include "git/gitrun.h"
 #include "git/graph.h"
@@ -1179,6 +1180,104 @@ static void test_ghtree(void) {
       "ghtree: how a file shows: markdown, HTML, prose, code, binary");
 }
 
+static int g_live_pid; /* ghclone's sweep: the one pid "alive" */
+static int fake_alive(long pid) { return pid == g_live_pid; }
+
+static void test_ghclone(void) {
+  char d[4096];
+  CTUI_TEST_ASSERT(ctui_wm_gh_clone_dir("/run/user/1/ctui-git", 42, "o-1/r.s_t",
+                                        d, sizeof d) == 0 &&
+                       !strcmp(d, "/run/user/1/ctui-git/42/o-1/r.s_t"),
+                   "ghclone: a repo's dir is ROOT/PID/OWNER/NAME");
+  CTUI_TEST_ASSERT(
+      ctui_wm_gh_clone_dir("/r", 1, "o/..", d, sizeof d) != 0 &&
+          ctui_wm_gh_clone_dir("/r", 1, "../r", d, sizeof d) != 0 &&
+          ctui_wm_gh_clone_dir("/r", 1, "o/r/x", d, sizeof d) != 0 &&
+          ctui_wm_gh_clone_dir("/r", 1, "o", d, sizeof d) != 0 &&
+          ctui_wm_gh_clone_dir("/r", 1, "/r", d, sizeof d) != 0 &&
+          ctui_wm_gh_clone_dir("/r", 1, "o/", d, sizeof d) != 0 &&
+          ctui_wm_gh_clone_dir("/r", 1, "o/r s", d, sizeof d) != 0 &&
+          ctui_wm_gh_clone_dir("/r", 1, NULL, d, sizeof d) != 0 &&
+          ctui_wm_gh_clone_dir("/r", 1, "o/r", d, 6) != 0,
+      "ghclone: a name that isn't owner/name is refused");
+
+  const char *argv[12];
+  CTUI_TEST_ASSERT(
+      ctui_wm_gh_clone_args("https://github.com/o/r", "/m/o/r", argv) == 0 &&
+          !strcmp(argv[0], "clone") && !strcmp(argv[1], "--filter=blob:none") &&
+          !strcmp(argv[2], "--no-checkout") && !strcmp(argv[4], "--") &&
+          !strcmp(argv[5], "https://github.com/o/r") &&
+          !strcmp(argv[6], "/m/o/r") && !argv[7],
+      "ghclone: the clone is blobless, not checked out, the URL after --");
+  CTUI_TEST_ASSERT(ctui_wm_gh_keep_args("https://github.com/o/r", "/m/o/r",
+                                        "/h/P/r", argv) == 0 &&
+                       !strcmp(argv[2], "--reference-if-able") &&
+                       !strcmp(argv[3], "/m/o/r") &&
+                       !strcmp(argv[4], "--dissociate") &&
+                       !strcmp(argv[7], "https://github.com/o/r") &&
+                       !strcmp(argv[8], "/h/P/r") && !argv[9],
+                   "ghclone: keeping clones again from the one in memory");
+  CTUI_TEST_ASSERT(ctui_wm_gh_clone_args("-uhttp://x", "/m", argv) != 0 &&
+                       ctui_wm_gh_clone_args("file:///etc", "/m", argv) != 0 &&
+                       ctui_wm_gh_clone_args("https://x", "", argv) != 0 &&
+                       ctui_wm_gh_keep_args("https://x", "/m", "", argv) != 0,
+                   "ghclone: only https:// URLs, never an empty path");
+
+  CTUI_TEST_ASSERT(!ctui_wm_gh_clone_big(812, 3ull << 30) &&
+                       ctui_wm_gh_clone_big(300ll << 10, 3ull << 30) &&
+                       ctui_wm_gh_clone_big(100ll << 10, 150ull << 20) &&
+                       !ctui_wm_gh_clone_big(0, 0) &&
+                       !ctui_wm_gh_clone_big(-1, 0),
+                   "ghclone: asked first past 256 MB or half the room free");
+
+  char line[128];
+  ctui_wm_git_last_line("Cloning into 'x'...\nremote: Counting objects:  "
+                        "4% (1/25)\rReceiving objects:  45% (9/20)\r",
+                        line, sizeof line);
+  CTUI_TEST_ASSERT(!strcmp(line, "Receiving objects:  45% (9/20)"),
+                   "ghclone: the progress is stderr's last line (\\r or \\n)");
+  ctui_wm_git_last_line("", line, sizeof line);
+  CTUI_TEST_ASSERT(!line[0], "ghclone: no stderr, no line");
+  ctui_wm_git_fail_line("Cloning into 'x'...\nfatal: repository "
+                        "'https://github.com/o/r/' not found\n\n",
+                        line, sizeof line);
+  CTUI_TEST_ASSERT(
+      !strcmp(line, "repository 'https://github.com/o/r/' not found"),
+      "ghclone: a failure is its fatal: line");
+  ctui_wm_git_fail_line("error: RPC failed\nfatal: early EOF\nlast\x1b[K", line,
+                        sizeof line);
+  CTUI_TEST_ASSERT(!strcmp(line, "early EOF"),
+                   "ghclone: the last fatal:/error: line, not what follows");
+  ctui_wm_git_fail_line("Killed\tby\x01signal\n", line, sizeof line);
+  CTUI_TEST_ASSERT(!strcmp(line, "Killed by signal"),
+                   "ghclone: else the last line, control bytes as spaces");
+
+  /* the sweep: dead pids' dirs go, a live one's and odd names stay */
+  char root[4200];
+  snprintf(root, sizeof root, "%s/clones", g_dir);
+  char cmd[4096];
+  snprintf(cmd, sizeof cmd,
+           "mkdir -p %s/11/o/r/.git/objects %s/12/o/r %s/notapid %s/13x && "
+           "echo x > %s/11/o/r/.git/objects/f && ln -s / %s/11/o/link",
+           root, root, root, root, root, root);
+  sh("%s", cmd);
+  g_live_pid = 12;
+  int removed = ctui_wm_gh_clone_sweep(root, fake_alive);
+  char p11[4300], p12[4300], pn[4300];
+  snprintf(p11, sizeof p11, "%s/11", root);
+  snprintf(p12, sizeof p12, "%s/12/o/r", root);
+  snprintf(pn, sizeof pn, "%s/notapid", root);
+  CTUI_TEST_ASSERT(removed == 1 && access(p11, F_OK) != 0 &&
+                       access(p12, F_OK) == 0 && access(pn, F_OK) == 0 &&
+                       access("/", F_OK) == 0,
+                   "ghclone: the sweep removes a dead ctui-git's dir only");
+  CTUI_TEST_ASSERT(ctui_wm_gh_rmtree(root) == 0 && access(root, F_OK) != 0 &&
+                       ctui_wm_gh_rmtree(root) == 0,
+                   "ghclone: rmtree removes it all; one not there is fine");
+  CTUI_TEST_ASSERT(ctui_wm_gh_clone_sweep(root, fake_alive) == 0,
+                   "ghclone: no root, nothing swept");
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   snprintf(g_dir, sizeof g_dir, "/tmp/ctui-git-test.XXXXXX");
@@ -1200,6 +1299,7 @@ int main(void) {
   test_repo();
   test_gh();
   test_ghtree();
+  test_ghclone();
   sh("rm -rf %s", g_dir);
   return ctui_test_summary();
 }
