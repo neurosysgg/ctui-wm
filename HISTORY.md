@@ -1914,6 +1914,49 @@ Estimate: a session each.
 
 ## Session log
 
+Session 85 (2026-09-28): ctui-audio step d, editing.
+- **The piece model changed** from the plan's `{gain_a, gain_b, curve}`:
+  a piece has a flat `gain` (gain, normalize, silence multiply it) and up
+  to 4 **ramps** (`CTUI_WM_AUDIO_RAMP {a, b, curve, len, at}`: a ramp
+  knows its whole length and where the piece starts in it). Splitting
+  is exact for either curve (session 83's equal-power split was an
+  approximation), one fade spans several pieces, and a fade over a fade
+  multiplies instead of replacing; a fifth over the same frames is
+  refused (nothing changed). ~160 bytes a piece.
+- **doc.c edits** (pure, on the list): `split`, `merge` (neighbours that
+  carry on from each other joined, empties dropped: run after every
+  edit, so a gain over a whole piece leaves one piece), `slice` (the
+  clipboard), `delete`, `paste`, `gain`, `fade`; `pieces_peak()` for
+  normalize: block min/max from the summaries where whole blocks of a
+  ramp-free piece lie inside, the samples elsewhere (exact both ways).
+  **Undo**: `CTUI_WM_AUDIO_HISTORY`, a snapshot of the list + the
+  selection per edit, cap 100; undo/redo move states between the stacks
+  (no copy, can't fail), `history_drop()` takes back a push.
+- **ui/edit.c**: ctrl+x/c/v (paste replaces the selection, selects what
+  it pasted; ctrl+c quits only without a selection, like ctui-files), Del
+  / Backspace, `g` gain (a dialog with an entry; empty = the last value,
+  said in the text: ctui draws an entry's placeholder only unfocused, and
+  a dialog's is always focused), `n` normalize to -1 dBFS, `i`/`o`
+  linear fades, `0` silence, ctrl+a, ctrl+z / ctrl+shift+z / ctrl+y.
+  Gain and normalize take the whole take without a selection, the rest
+  ask for one. Edits stop playback, are refused while reading or
+  recording; a recording is an edit too (undo takes the take out; an
+  empty take drops its snapshot). `g_dirty` now means any change: the
+  quit/open question says "The changes to X aren't saved" for a file.
+  The keys box lays its two groups side by side on terminals >= ~125
+  columns (it had outgrown 30 rows); a status hint for a selection.
+- **Verified**: audio_test 109 (+13: split/merge/slice/paste by hand;
+  3600 random cuts/pastes/copies/gains/fades on the list against the
+  same edits on plain arrays, the peak both ways after each, undo all
+  back to the start and redo all; the history's cap and drop), all 2389
+  pass, SAN clean (tests, and ctui-audio itself in a pty through every
+  edit key, undo/redo past the ends, quit -> Discard), lint 0 new.
+  Headless pty runs (a pty driver on pty_harness's grid, for shift/ctrl
+  keys) and a real kitty in a headless sway: silence, a fade out and +6
+  dB drawn right, three undos back to the original. The user then edited
+  a cut of one of their songs with it: worked, ergonomics liked;
+  committed.
+
 Session 84 (2026-09-28): the user tried ctui-audio steps b + c (record,
 play back, move around the take, discard: all as expected) and asked for
 its keys in the GUI (they found Home/End on their own).

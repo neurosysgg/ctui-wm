@@ -2,10 +2,10 @@
  * "ctui-audio"). One take, mono or stereo: opened from a file (decoded
  * once into a spool file, spool.h) or recorded from any PipeWire source,
  * seen as a waveform coloured by its bands, zoomed, scrolled, selected,
- * played through PipeWire, saved as WAV or FLAC. This file: the state,
- * the document's life (open, save, close), the tick that follows the
- * workers, the playback and the recording, the setup; view.c draws,
- * input.c reads keys and the mouse, record.c records
+ * edited, played through PipeWire, saved as WAV or FLAC. This file: the
+ * state, the document's life (open, save, close), the tick that follows
+ * the workers, the playback and the recording, the setup; view.c draws,
+ * input.c reads keys and the mouse, edit.c edits, record.c records
  * (audio_internal.h). */
 #define _GNU_SOURCE
 
@@ -142,6 +142,7 @@ void ctui_wm_audio_doc_close(void) {
   g_nsrc = 0;
   g_loading = 0;
   ctui_wm_audio_pieces_free(&g_doc);
+  ctui_wm_audio_edit_reset();
   g_cursor = g_sel_a = g_sel_b = 0;
   g_file[0] = g_file_format[0] = '\0';
   g_dirty = 0;
@@ -157,7 +158,7 @@ static void doc_take(CTUI_WM_AUDIO_DECODE *d, const char *file) {
   g_nsrc = 1;
   g_rate = d->src.rate;
   g_channels = d->src.channels;
-  CTUI_WM_AUDIO_PIECE p = {.source = 0, .gain_a = 1, .gain_b = 1};
+  CTUI_WM_AUDIO_PIECE p = {.source = 0, .gain = 1};
   ctui_wm_audio_pieces_add(&g_doc, &p);
   g_loading = 1;
   g_load_ms = 0;

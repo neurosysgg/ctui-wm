@@ -26,6 +26,7 @@ static CTUI_WM_AUDIO_TAKE g_take;
 int g_recording, g_monitoring;
 int g_dirty;
 static int g_rec_piece;     /* the take's piece in g_doc */
+static int g_rec_undo;      /* the take's undo snapshot was taken */
 static size_t g_rec_at;     /* the document frame it went in at */
 static int g_monitor_after; /* armed before the take: armed again after */
 static int g_rec_redraw_ms;
@@ -213,6 +214,9 @@ void ctui_wm_audio_record_end(const char *why) {
     g_src[k] = NULL;
     g_sums[k] = NULL;
     g_nsrc--;
+    if (g_rec_undo) {
+      ctui_wm_audio_edit_cancel();
+    }
     ctui_wm_audio_msg(1, "Nothing recorded%s%s", why ? ": " : "",
                       why ? why : "");
   } else {
@@ -300,9 +304,16 @@ static void record_start(void) {
   }
   size_t at =
       g_cursor < ctui_wm_audio_frames() ? g_cursor : ctui_wm_audio_frames();
-  CTUI_WM_AUDIO_PIECE p = {.source = g_nsrc, .gain_a = 1, .gain_b = 1};
-  int idx = ctui_wm_audio_pieces_insert(&g_doc, at, &p);
+  CTUI_WM_AUDIO_PIECE p = {.source = g_nsrc, .gain = 1};
+  /* a take into a document is an edit (undo takes it out again) */
+  g_rec_undo = g_doc.n > 0;
+  int idx = !g_rec_undo || ctui_wm_audio_edit_begin() == 0
+                ? ctui_wm_audio_pieces_insert(&g_doc, at, &p)
+                : -1;
   if (idx < 0) {
+    if (g_rec_undo) {
+      ctui_wm_audio_edit_cancel();
+    }
     ctui_wm_audio_rec_stop(g_rec);
     ctui_wm_audio_msg(1, "Out of memory");
     ctui_wm_audio_sums_free(&job->sums);

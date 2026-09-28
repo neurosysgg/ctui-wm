@@ -4,8 +4,8 @@
 /* ctui-audio's screen, split by concern: main.c (the state, the document's
  * life: open, save, close, the tick), view.c (drawing: header, ruler, the
  * lanes as kitty images or text, status), input.c (keys, mouse, the
- * dialogs), record.c (recording, arming, the source picker, the meter,
- * takes left behind). */
+ * dialogs), edit.c (the edits, the clipboard, undo), record.c (recording,
+ * arming, the source picker, the meter, takes left behind). */
 
 #include "decode.h"
 #include "doc.h"
@@ -63,6 +63,7 @@ enum {
   AUDIO_DLG_UNSAVED, /* a recording not saved: before quitting/opening */
   AUDIO_DLG_RECOVER, /* a take left behind */
   AUDIO_DLG_KEYS,    /* the keys (? or F1): nothing to answer */
+  AUDIO_DLG_GAIN,    /* the gain, in dB */
 };
 extern CTUI_DIALOG g_dlg;
 extern int g_dlg_kind;
@@ -115,7 +116,7 @@ void ctui_wm_audio_follow(size_t frame);
  * come with it), recording and arming */
 extern CTUI_WM_AUDIO_PW *g_pw;
 extern int g_recording, g_monitoring;
-extern int g_dirty; /* a recording not saved yet */
+extern int g_dirty; /* a recording or an edit not saved yet */
 extern char g_rec_label[160];
 extern int g_pick_open;
 extern CTUI_TABLE g_pick;
@@ -141,6 +142,15 @@ void ctui_wm_audio_pick_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 /* the sweep's recordings: asked about one by one */
 void ctui_wm_audio_leftovers(char kept[][CTUI_WM_AUDIO_PATH], int n);
 void ctui_wm_audio_leftover_answer(int button);
+
+/* edit.c: the editing keys (1: handled), the gain dialog answered; the
+ * history and clipboard dropped with the document; an edit's undo snapshot
+ * taken (0, or -1: said) or taken back (a recording that brought nothing) */
+int ctui_wm_audio_edit_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
+void ctui_wm_audio_edit_gain_answer(int button);
+void ctui_wm_audio_edit_reset(void);
+int ctui_wm_audio_edit_begin(void);
+void ctui_wm_audio_edit_cancel(void);
 
 /* input.c */
 int ctui_wm_audio_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);

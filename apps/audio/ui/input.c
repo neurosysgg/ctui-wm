@@ -1,6 +1,7 @@
 /* ctui-audio's keys and mouse: the cursor, selecting, zooming and
  * scrolling, play/stop, recording, opening and saving (ctui-files'
- * chooser, then the format), the dialogs' answers, the keys listed (?) */
+ * chooser, then the format), the dialogs' answers, the keys listed (?);
+ * the editing keys are edit.c's */
 #define _GNU_SOURCE
 
 #include "audio_internal.h"
@@ -23,8 +24,9 @@ static const char *const g_filters[] = {
     "glob:*.caf\tglob:*.au",
     "All files\tglob:*", NULL};
 
-/* the keys box: one row per binding; "" as the key = a blank line.
- * docs/audio.md has the same list: change both. */
+/* the keys box: one row per binding; "" as the key = a blank line; NULL
+ * ends the first column (side by side on a wide terminal, else one above
+ * the other). docs/audio.md has the same list: change both. */
 static const struct {
   const char *key, *does;
 } g_keys[] = {
@@ -44,13 +46,24 @@ static const struct {
     {"", ""},
     {"ctrl+o", "open a file"},
     {"ctrl+s", "save as"},
-    {"q", "quit (asks if a recording isn't saved)"},
+    {"q", "quit (asks if something isn't saved)"},
     {"? F1", "these keys"},
+    {NULL, NULL},
+    {"ctrl+x c v", "cut / copy / paste (in place of the selection)"},
+    {"Del", "delete the selection"},
+    {"g", "gain in dB (the selection, or all)"},
+    {"n", "normalize to -1 dBFS (the selection, or all)"},
+    {"i o", "fade in / out over the selection"},
+    {"0", "silence the selection"},
+    {"ctrl+a", "select all"},
+    {"ctrl+z", "undo (ctrl+shift+z, ctrl+y: redo)"},
     {"", ""},
     {"click", "the cursor there; drag selects"},
     {"shift+click", "select from the cursor"},
     {"wheel", "scroll; ctrl+wheel zooms at the pointer"},
 };
+
+#define NKEYS (int)(sizeof g_keys / sizeof g_keys[0])
 
 /* --- the view --- */
 
@@ -171,9 +184,21 @@ int ctui_wm_audio_unsaved_ask(int what) {
   }
   char len[32];
   ctui_wm_audio_time(ctui_wm_audio_frames(), g_rate, len, sizeof len);
-  snprintf(g_unsaved_text, sizeof g_unsaved_text,
-           "This recording (%s) isn't saved. %s drops it.", len,
-           what == AUDIO_AFTER_QUIT ? "Quitting" : "Opening another file");
+  int recorded = 0; /* a source with no file behind it */
+  for (int i = 0; i < g_nsrc; i++) {
+    recorded |= !g_src[i]->origin[0];
+  }
+  const char *slash = strrchr(g_file, '/');
+  char what_s[160];
+  if (recorded) {
+    snprintf(what_s, sizeof what_s, "This recording (%s) isn't saved", len);
+  } else {
+    snprintf(what_s, sizeof what_s, "The changes to %s aren't saved",
+             slash ? slash + 1 : g_file);
+  }
+  snprintf(g_unsaved_text, sizeof g_unsaved_text, "%s. %s drops %s.", what_s,
+           what == AUDIO_AFTER_QUIT ? "Quitting" : "Opening another file",
+           recorded ? "it" : "them");
   g_after = what;
   g_dlg_kind = AUDIO_DLG_UNSAVED;
   g_dlg.title = "Not saved";
@@ -259,22 +284,58 @@ static void save_format(int i) {
   ctui_wm_audio_save_start(g_save_path, i);
 }
 
-/* the keys, in the dialog: an aligned column of keys, then what each does */
+/* row i of the keys box, kw columns for the key, cut to w: its width */
+static int key_row(char *out, size_t cap, int i, int kw) {
+  if (!g_keys[i].key || !g_keys[i].does[0]) {
+    snprintf(out, cap, "%s", "");
+    return 0;
+  }
+  int pad = kw + 2 - ctui_utf8_width(g_keys[i].key);
+  snprintf(out, cap, "%s%*s%s", g_keys[i].key, pad, "", g_keys[i].does);
+  return ctui_utf8_width(out);
+}
+
+/* the keys, in the dialog: an aligned column of keys, then what each does;
+ * the two groups side by side when the terminal is wide enough */
 static void open_keys(void) {
-  static char text[3072];
-  if (!text[0]) {
-    int kw = 0;
-    for (size_t i = 0; i < sizeof g_keys / sizeof g_keys[0]; i++) {
-      int w = ctui_utf8_width(g_keys[i].key);
-      kw = w > kw ? w : kw;
+  static char text[4096];
+  int kw = 0, split = 0, w[2] = {0, 0};
+  char row[160];
+  for (int i = 0; i < NKEYS; i++) {
+    if (!g_keys[i].key) {
+      split = i;
+      continue;
     }
-    size_t n = 0;
-    for (size_t i = 0; i < sizeof g_keys / sizeof g_keys[0] && n < sizeof text;
-         i++) {
-      int pad = kw + 2 - ctui_utf8_width(g_keys[i].key);
-      n += (size_t)snprintf(text + n, sizeof text - n, "%s%s%*s%s",
-                            i ? "\n" : "", g_keys[i].key,
-                            g_keys[i].does[0] ? pad : 0, "", g_keys[i].does);
+    int k = ctui_utf8_width(g_keys[i].key);
+    kw = k > kw ? k : kw;
+  }
+  for (int i = 0; i < NKEYS; i++) {
+    int rw = key_row(row, sizeof row, i, kw);
+    w[i > split] = rw > w[i > split] ? rw : w[i > split];
+  }
+  int two = g_dlg_w.w >= w[0] + 3 + w[1] + 6; /* the box's borders, padding */
+  size_t n = 0;
+  text[0] = '\0';
+  if (two) {
+    int left = split, right = NKEYS - split - 1;
+    for (int r = 0; r < (left > right ? left : right) && n < sizeof text; r++) {
+      char b[160] = "";
+      int lw = r < left ? key_row(row, sizeof row, r, kw) : 0;
+      if (r >= left) {
+        row[0] = '\0';
+      }
+      if (r < right) {
+        key_row(b, sizeof b, split + 1 + r, kw);
+      }
+      n +=
+          (size_t)snprintf(text + n, sizeof text - n, "%s%s%*s%s",
+                           r ? "\n" : "", row, b[0] ? w[0] - lw + 3 : 0, "", b);
+    }
+  } else {
+    for (int i = 0; i < NKEYS && n < sizeof text; i++) {
+      key_row(row, sizeof row, i, kw);
+      n += (size_t)snprintf(text + n, sizeof text - n, "%s%s", i ? "\n" : "",
+                            row);
     }
   }
   g_dlg_kind = AUDIO_DLG_KEYS;
@@ -283,7 +344,7 @@ static void open_keys(void) {
   g_dlg.buttons[0] = "Close";
   g_dlg.button_count = 1;
   g_dlg.focus = 0;
-  g_dlg.width = 60;
+  g_dlg.width = two ? w[0] + 3 + w[1] : w[0] > w[1] ? w[0] : w[1];
   g_dlg.progress = -1;
   g_dlg.entry = NULL;
   g_dlg.open = 1;
@@ -309,6 +370,9 @@ static void dlg_answer(int i) {
       }
       g_discard_ok = 0;
     }
+    break;
+  case AUDIO_DLG_GAIN:
+    ctui_wm_audio_edit_gain_answer(i);
     break;
   case AUDIO_DLG_RECOVER:
     ctui_wm_audio_leftover_answer(i < 0 ? 2 : i); /* Esc: later */
@@ -336,7 +400,8 @@ int ctui_wm_audio_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   int shift = (kp->mods & CTUI_MOD_SHIFT) != 0;
   int ctrl = (kp->mods & CTUI_MOD_CTRL) != 0;
   uint32_t ch = kp->type == CTUI_KEY_CHAR ? kp->ch : 0;
-  if (ch == 0x03 || ch == 'q' || ch == 0x11) { /* ctrl+c, q, ctrl+q */
+  /* ctrl+c (copies with a selection: edit.c), q, ctrl+q */
+  if ((ch == 0x03 && g_sel_b <= g_sel_a) || ch == 'q' || ch == 0x11) {
     ctui_wm_audio_quit();
     return 1;
   }
@@ -379,6 +444,9 @@ int ctui_wm_audio_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (!g_nsrc) {
     return 0;
+  }
+  if (ctui_wm_audio_edit_key(kp)) {
+    return 1;
   }
   size_t n = ctui_wm_audio_frames();
   double cell = g_fpp * g_cell_w; /* a column's frames */

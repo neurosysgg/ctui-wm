@@ -236,9 +236,12 @@ void ctui_wm_audio_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   } else if (!g_msg[0]) { /* nothing to say: the keys to start with */
     const char *hint =
         g_recording ? "r stop \xc2\xb7 ? keys"
-        : g_nsrc    ? "space play \xc2\xb7 r record \xc2\xb7 ctrl+s save "
-                      "\xc2\xb7 ? keys"
-                    : "ctrl+o open \xc2\xb7 r record \xc2\xb7 ? keys";
+        : g_nsrc && g_sel_b > g_sel_a
+            ? "space play \xc2\xb7 ctrl+x cut \xc2\xb7 Del delete \xc2\xb7 "
+              "g gain \xc2\xb7 ? keys"
+        : g_nsrc ? "space play \xc2\xb7 r record \xc2\xb7 ctrl+s save "
+                   "\xc2\xb7 ? keys"
+                 : "ctrl+o open \xc2\xb7 r record \xc2\xb7 ? keys";
     int hw = ctui_utf8_width(hint);
     if (x + hw <= self->w - (zw ? zw + 3 : 1)) {
       ctui_widget_puts(self, comp, 0, x, hint, st->dim_fg, st->bg);

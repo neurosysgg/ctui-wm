@@ -1,7 +1,9 @@
 /* ctui-audio (apps/audio/): the spool and its sidecar round trip, the block
  * summaries (known tones in known bands, the short last block), the piece
  * list's render against the same stretches cut from plain arrays (gain
- * ramps, mono <-> stereo), inserting into it, a lane's columns from
+ * ramps, mono <-> stereo), inserting into it, editing it (random cuts,
+ * pastes, gains and fades against the same edits on plain arrays; the
+ * peak; undo/redo and its cap), a lane's columns from
  * crafted takes (summaries, the samples when zoomed in, a piece's gain),
  * the vector raster against a plain one, WAV/FLAC written by the export
  * and read back by the decode, the recording ring under a fake producer
@@ -258,11 +260,12 @@ static float idx_fn(size_t i, int c) {
 }
 
 static void test_render(void) {
-  CTUI_WM_AUDIO_PIECE lin = {.len = 11, .gain_a = 0, .gain_b = 1};
-  CTUI_WM_AUDIO_PIECE eq = {
-      .len = 11, .gain_a = 0, .gain_b = 1, .curve = CTUI_WM_AUDIO_EQUAL_POWER};
+  CTUI_WM_AUDIO_PIECE lin = {
+      .len = 11, .gain = 1, .nramp = 1, .ramp = {{.a = 0, .b = 1, .len = 11}}};
+  CTUI_WM_AUDIO_PIECE eq = lin;
+  eq.ramp[0].curve = CTUI_WM_AUDIO_EQUAL_POWER;
   CTUI_WM_AUDIO_PIECE down = eq;
-  down.gain_a = 1, down.gain_b = 0;
+  down.ramp[0].a = 1, down.ramp[0].b = 0;
   CTUI_TEST_ASSERT(ctui_wm_audio_piece_gain(&lin, 0) == 0 &&
                        ctui_wm_audio_piece_gain(&lin, 10) == 1 &&
                        fabsf(ctui_wm_audio_piece_gain(&lin, 5) - 0.5f) < 1e-6f,
@@ -288,9 +291,15 @@ static void test_render(void) {
       CTUI_WM_AUDIO_PIECE p = {.source = (int)(rnd() % 2),
                                .start = rnd() % 15000,
                                .len = 1 + rnd() % 3000,
-                               .gain_a = (float)(rnd() % 100) / 50.0f,
-                               .gain_b = (float)(rnd() % 100) / 50.0f,
-                               .curve = (int)(rnd() % 2)};
+                               .gain = (float)(rnd() % 100) / 50.0f,
+                               .nramp = (int)(rnd() % 3)};
+      for (int k = 0; k < p.nramp; k++) {
+        p.ramp[k] = (CTUI_WM_AUDIO_RAMP){.a = (float)(rnd() % 100) / 50.0f,
+                                         .b = (float)(rnd() % 100) / 50.0f,
+                                         .curve = (int)(rnd() % 2),
+                                         .len = p.len + rnd() % 500};
+        p.ramp[k].at = rnd() % (p.ramp[k].len - p.len + 1);
+      }
       ctui_wm_audio_pieces_add(&l, &p);
     }
     int ch = 1 + (int)(rnd() % 2);
@@ -333,8 +342,7 @@ static void test_render(void) {
 
   /* a piece past what its source has published plays silence */
   CTUI_WM_AUDIO_PIECES l = {0};
-  CTUI_WM_AUDIO_PIECE p = {
-      .source = 0, .start = 19990, .len = 20, .gain_a = 1, .gain_b = 1};
+  CTUI_WM_AUDIO_PIECE p = {.source = 0, .start = 19990, .len = 20, .gain = 1};
   ctui_wm_audio_pieces_add(&l, &p);
   float out[40];
   ctui_wm_audio_render(&l, src, 2, 0, out, 20);
@@ -368,7 +376,7 @@ static void test_lane(void) {
   ctui_wm_audio_sums_init(&m, 48000, 1);
   ctui_wm_audio_sums_finish(&m, &s);
   CTUI_WM_AUDIO_PIECES l = {0};
-  CTUI_WM_AUDIO_PIECE p = {.len = 96000, .gain_a = 1, .gain_b = 1};
+  CTUI_WM_AUDIO_PIECE p = {.len = 96000, .gain = 1};
   ctui_wm_audio_pieces_add(&l, &p);
   CTUI_WM_AUDIO_SOURCE *src[1] = {&s};
   CTUI_WM_AUDIO_SUMS *sums[1] = {&m};
@@ -399,7 +407,7 @@ static void test_lane(void) {
   /* at half gain: extent halved, power quartered */
   CTUI_WM_AUDIO_SUM full;
   ctui_wm_audio_lane_columns(&d, 0, 60000, 4800, 1, &full, have);
-  l.p[0].gain_a = l.p[0].gain_b = 0.5f;
+  l.p[0].gain = 0.5f;
   CTUI_WM_AUDIO_SUM half;
   ctui_wm_audio_lane_columns(&d, 0, 60000, 4800, 1, &half, have);
   CTUI_TEST_ASSERT(half.hi == 0.5f && half.lo == -0.5f &&
@@ -410,9 +418,8 @@ static void test_lane(void) {
                    half.hi, half.band[1], full.band[1]);
 
   /* two pieces: the second half first, then the first */
-  l.p[0] = (CTUI_WM_AUDIO_PIECE){
-      .start = 48000, .len = 48000, .gain_a = 1, .gain_b = 1};
-  p = (CTUI_WM_AUDIO_PIECE){.start = 0, .len = 48000, .gain_a = 1, .gain_b = 1};
+  l.p[0] = (CTUI_WM_AUDIO_PIECE){.start = 48000, .len = 48000, .gain = 1};
+  p = (CTUI_WM_AUDIO_PIECE){.start = 0, .len = 48000, .gain = 1};
   ctui_wm_audio_pieces_add(&l, &p);
   ctui_wm_audio_lane_columns(&d, 0, 0, 960, 100, cols, have);
   CTUI_TEST_ASSERT(cols[10].hi == 1 && cols[80].hi == 0 && have[99],
@@ -512,7 +519,7 @@ static void round_trip(int format, int ch, float tol) {
   source_fill(&s, 44100, ch, 30000, sine_fn);
   CTUI_WM_AUDIO_SOURCE *src[1] = {&s};
   CTUI_WM_AUDIO_PIECES l = {0};
-  CTUI_WM_AUDIO_PIECE p = {.len = 30000, .gain_a = 1, .gain_b = 1};
+  CTUI_WM_AUDIO_PIECE p = {.len = 30000, .gain = 1};
   ctui_wm_audio_pieces_add(&l, &p);
   char path[512];
   snprintf(path, sizeof path, "%s/out%d.%s", g_dir, format,
@@ -569,7 +576,7 @@ static void test_files(void) {
   source_fill(&s, 48000, 1, 100, over_fn);
   CTUI_WM_AUDIO_SOURCE *src[1] = {&s};
   CTUI_WM_AUDIO_PIECES l = {0};
-  CTUI_WM_AUDIO_PIECE p = {.len = 100, .gain_a = 1, .gain_b = 1};
+  CTUI_WM_AUDIO_PIECE p = {.len = 100, .gain = 1};
   ctui_wm_audio_pieces_add(&l, &p);
   char path[512];
   snprintf(path, sizeof path, "%s/over.wav", g_dir);
@@ -642,7 +649,7 @@ static void test_worker(void) {
   source_fill(&s, 44100, 2, 400000, sine_fn);
   CTUI_WM_AUDIO_SOURCE *src[1] = {&s};
   CTUI_WM_AUDIO_PIECES l = {0};
-  CTUI_WM_AUDIO_PIECE p = {.len = 400000, .gain_a = 1, .gain_b = 1};
+  CTUI_WM_AUDIO_PIECE p = {.len = 400000, .gain = 1};
   ctui_wm_audio_pieces_add(&l, &p);
   char path[512];
   snprintf(path, sizeof path, "%s/long.flac", g_dir);
@@ -695,9 +702,8 @@ static void test_worker(void) {
 
 static void test_insert(void) {
   CTUI_WM_AUDIO_PIECES l = {0};
-  CTUI_WM_AUDIO_PIECE a = {
-      .source = 0, .start = 0, .len = 100, .gain_a = 1, .gain_b = 1};
-  CTUI_WM_AUDIO_PIECE r = {.source = 1, .len = 0, .gain_a = 1, .gain_b = 1};
+  CTUI_WM_AUDIO_PIECE a = {.source = 0, .start = 0, .len = 100, .gain = 1};
+  CTUI_WM_AUDIO_PIECE r = {.source = 1, .len = 0, .gain = 1};
   int i = ctui_wm_audio_pieces_insert(&l, 0, &r);
   CTUI_TEST_ASSERT(i == 0 && l.n == 1, "insert: into nothing, appended");
   ctui_wm_audio_pieces_free(&l);
@@ -719,7 +725,8 @@ static void test_insert(void) {
                    "insert: at the end, appended");
   ctui_wm_audio_pieces_free(&l);
   /* a ramp split: the halves carry on from where it was */
-  CTUI_WM_AUDIO_PIECE f = {.len = 11, .gain_a = 0, .gain_b = 1};
+  CTUI_WM_AUDIO_PIECE f = {
+      .len = 11, .gain = 1, .nramp = 1, .ramp = {{.a = 0, .b = 1, .len = 11}}};
   ctui_wm_audio_pieces_add(&l, &f);
   ctui_wm_audio_pieces_insert(&l, 5, &r);
   float g4 = ctui_wm_audio_piece_gain(&l.p[0], 4);
@@ -730,6 +737,304 @@ static void test_insert(void) {
                    "insert: a linear fade split exactly (%g %g %g)", g4, g5,
                    g10);
   ctui_wm_audio_pieces_free(&l);
+  f.ramp[0].curve = CTUI_WM_AUDIO_EQUAL_POWER;
+  ctui_wm_audio_pieces_add(&l, &f);
+  ctui_wm_audio_pieces_insert(&l, 3, &r);
+  int same = 1;
+  for (size_t k = 0; k < 11; k++) {
+    size_t off;
+    int pi = ctui_wm_audio_pieces_find(&l, k, &off);
+    same &= ctui_wm_audio_piece_gain(&l.p[pi], off) ==
+            ctui_wm_audio_piece_gain(&f, k);
+  }
+  CTUI_TEST_ASSERT(same, "insert: an equal-power fade split exactly too");
+  ctui_wm_audio_pieces_free(&l);
+}
+
+/* --- editing: the list against the same edits on plain arrays --- */
+
+/* a reference document: interleaved stereo frames */
+typedef struct {
+  float *x;
+  size_t n;
+} REF;
+
+static void ref_delete(REF *r, size_t a, size_t b) {
+  memmove(r->x + 2 * a, r->x + 2 * b, (r->n - b) * 2 * sizeof *r->x);
+  r->n -= b - a;
+}
+
+static void ref_insert(REF *r, size_t at, const REF *ins) {
+  r->x = realloc(r->x, (r->n + ins->n) * 2 * sizeof *r->x);
+  memmove(r->x + 2 * (at + ins->n), r->x + 2 * at,
+          (r->n - at) * 2 * sizeof *r->x);
+  memcpy(r->x + 2 * at, ins->x, ins->n * 2 * sizeof *r->x);
+  r->n += ins->n;
+}
+
+/* the ramp worked out on its own (not ctui_wm_audio_ramp_gain) */
+static double ref_ramp(double ga, double gb, int curve, size_t i, size_t len) {
+  if (len < 2 || ga == gb) {
+    return ga;
+  }
+  double t = (double)i / (double)(len - 1);
+  if (curve == CTUI_WM_AUDIO_EQUAL_POWER) {
+    return gb > ga ? ga + (gb - ga) * sin(t * M_PI / 2)
+                   : gb + (ga - gb) * cos(t * M_PI / 2);
+  }
+  return ga + (gb - ga) * t;
+}
+
+static float wave_fn(size_t i, int c) {
+  return (float)(0.8 * sin((double)i * (c ? 0.031 : 0.017)));
+}
+
+static int ref_matches(const CTUI_WM_AUDIO_PIECES *l,
+                       CTUI_WM_AUDIO_SOURCE *const *src, const REF *r,
+                       const char *what, int round) {
+  size_t n = ctui_wm_audio_pieces_frames(l);
+  if (n != r->n) {
+    fprintf(stderr, "%s round %d: %zu frames, want %zu\n", what, round, n,
+            r->n);
+    return 0;
+  }
+  float *out = malloc((n + 1) * 2 * sizeof *out);
+  ctui_wm_audio_render(l, src, 2, 0, out, n);
+  int ok = 1;
+  for (size_t k = 0; k < 2 * n && ok; k++) {
+    if (fabsf(out[k] - r->x[k]) > 2e-5f) {
+      fprintf(stderr, "%s round %d: sample %zu = %g, want %g\n", what, round, k,
+              out[k], r->x[k]);
+      ok = 0;
+    }
+  }
+  free(out);
+  return ok;
+}
+
+static void test_edit(void) {
+  CTUI_WM_AUDIO_SOURCE a, b;
+  source_fill(&a, 48000, 2, 30000, wave_fn);
+  source_fill(&b, 48000, 2, 30000, idx_fn);
+  CTUI_WM_AUDIO_SOURCE *src[2] = {&a, &b};
+  static CTUI_WM_AUDIO_SUMS ma, mb; /* big: the chunk table */
+  ctui_wm_audio_sums_init(&ma, 48000, 2);
+  ctui_wm_audio_sums_init(&mb, 48000, 2);
+  ctui_wm_audio_sums_feed(&ma, &a);
+  ctui_wm_audio_sums_finish(&ma, &a);
+  ctui_wm_audio_sums_feed(&mb, &b);
+  ctui_wm_audio_sums_finish(&mb, &b);
+
+  /* the basics, by hand */
+  CTUI_WM_AUDIO_PIECES l = {0}, clip = {0};
+  CTUI_WM_AUDIO_PIECE p = {.source = 1, .len = 1000, .gain = 1};
+  ctui_wm_audio_pieces_add(&l, &p);
+  int i = ctui_wm_audio_pieces_split(&l, 300);
+  CTUI_TEST_ASSERT(i == 1 && l.n == 2 && l.p[1].start == 300 &&
+                       ctui_wm_audio_pieces_split(&l, 300) == 1 &&
+                       ctui_wm_audio_pieces_split(&l, 1000) == 2 && l.n == 2,
+                   "edit: split once, then on the boundary nothing");
+  ctui_wm_audio_pieces_merge(&l);
+  CTUI_TEST_ASSERT(l.n == 1 && l.p[0].len == 1000,
+                   "edit: merge joins what carries on");
+  ctui_wm_audio_pieces_slice(&l, 100, 250, &clip);
+  ctui_wm_audio_pieces_delete(&l, 100, 250);
+  CTUI_TEST_ASSERT(clip.n == 1 && clip.p[0].start == 100 &&
+                       clip.p[0].len == 150 && l.n == 2 &&
+                       ctui_wm_audio_pieces_frames(&l) == 850,
+                   "edit: cut = slice + delete");
+  ctui_wm_audio_pieces_paste(&l, 100, &clip);
+  CTUI_TEST_ASSERT(l.n == 1 && l.p[0].len == 1000,
+                   "edit: pasted back where it was, one piece again");
+  ctui_wm_audio_pieces_gain(&l, 0, 1000, 0.5f);
+  ctui_wm_audio_pieces_gain(&l, 0, 1000, 2.0f);
+  CTUI_TEST_ASSERT(l.n == 1 && l.p[0].gain == 1.0f,
+                   "edit: gain over the whole of it: no split");
+  int full = 0;
+  for (int k = 0; k < CTUI_WM_AUDIO_RAMPS; k++) {
+    full |= ctui_wm_audio_pieces_fade(&l, 200, 400, 1, 0.5f, 0) != 0;
+  }
+  CTUI_WM_AUDIO_PIECES before = {0};
+  ctui_wm_audio_pieces_copy(&before, &l);
+  int rc = ctui_wm_audio_pieces_fade(&l, 300, 500, 1, 0, 0);
+  int same =
+      l.n == before.n && !memcmp(l.p, before.p, (size_t)l.n * sizeof *l.p);
+  CTUI_TEST_ASSERT(!full && rc == -2 && same,
+                   "edit: a fifth fade over the same frames refused, "
+                   "nothing changed (%d)",
+                   rc);
+  ctui_wm_audio_pieces_free(&before);
+  ctui_wm_audio_pieces_free(&l);
+  ctui_wm_audio_pieces_free(&clip);
+
+  /* random edits, 300 rounds of 12 each, on the list and on arrays */
+  int bad = 0, steps = 0;
+  CTUI_WM_AUDIO_HISTORY h = {.cap = 16};
+  for (int round = 0; round < 300 && !bad; round++) {
+    CTUI_WM_AUDIO_PIECES d = {0};
+    REF r = {0}, cr = {0};
+    int np = 1 + (int)(rnd() % 3);
+    for (int k = 0; k < np; k++) {
+      CTUI_WM_AUDIO_PIECE q = {.source = (int)(rnd() % 2),
+                               .start = rnd() % 20000,
+                               .len = 1 + rnd() % 5000,
+                               .gain = 1};
+      ctui_wm_audio_pieces_add(&d, &q);
+    }
+    r.n = ctui_wm_audio_pieces_frames(&d);
+    r.x = malloc(r.n * 2 * sizeof *r.x);
+    ctui_wm_audio_render(&d, src, 2, 0, r.x, r.n);
+    REF r0 = {malloc(r.n * 2 * sizeof *r.x), r.n};
+    memcpy(r0.x, r.x, r.n * 2 * sizeof *r.x);
+    int pushed = 0;
+    for (int step = 0; step < 12 && !bad; step++, steps++) {
+      size_t n = r.n;
+      size_t x0 = n ? rnd() % (n + 1) : 0, x1 = n ? rnd() % (n + 1) : 0;
+      size_t lo = x0 < x1 ? x0 : x1, hi = x0 < x1 ? x1 : x0;
+      int op = (int)(rnd() % 6);
+      if (op == 1 && !clip.n) {
+        op = 0;
+      }
+      ctui_wm_audio_history_push(&h, &d, lo, hi);
+      pushed++;
+      const char *what;
+      switch (op) {
+      case 0: /* cut */
+        what = "cut";
+        ctui_wm_audio_pieces_slice(&d, lo, hi, &clip);
+        ctui_wm_audio_pieces_delete(&d, lo, hi);
+        free(cr.x);
+        cr.n = hi - lo;
+        cr.x = malloc((cr.n + 1) * 2 * sizeof *cr.x);
+        memcpy(cr.x, r.x + 2 * lo, cr.n * 2 * sizeof *cr.x);
+        ref_delete(&r, lo, hi);
+        break;
+      case 1: /* paste */
+        what = "paste";
+        ctui_wm_audio_pieces_paste(&d, lo, &clip);
+        ref_insert(&r, lo, &cr);
+        break;
+      case 2: /* copy + paste elsewhere */
+        what = "copy";
+        ctui_wm_audio_pieces_slice(&d, lo, hi, &clip);
+        free(cr.x);
+        cr.n = hi - lo;
+        cr.x = malloc((cr.n + 1) * 2 * sizeof *cr.x);
+        memcpy(cr.x, r.x + 2 * lo, cr.n * 2 * sizeof *cr.x);
+        break;
+      case 3: { /* gain / silence */
+        what = "gain";
+        float g = rnd() % 4 ? (float)(rnd() % 300) / 100.0f : 0.0f;
+        ctui_wm_audio_pieces_gain(&d, lo, hi, g);
+        for (size_t k = 2 * lo; k < 2 * hi; k++) {
+          r.x[k] *= g;
+        }
+        break;
+      }
+      default: { /* fades, either curve */
+        what = "fade";
+        float ga = (float)(rnd() % 100) / 50.0f;
+        float gb = (float)(rnd() % 100) / 50.0f;
+        int curve = (int)(rnd() % 2);
+        if (ctui_wm_audio_pieces_fade(&d, lo, hi, ga, gb, curve) == 0) {
+          for (size_t k = lo; k < hi; k++) {
+            float g = (float)ref_ramp(ga, gb, curve, k - lo, hi - lo);
+            r.x[2 * k] *= g;
+            r.x[2 * k + 1] *= g;
+          }
+        }
+        break;
+      }
+      }
+      bad = !ref_matches(&d, src, &r, what, round);
+      if (!bad && hi > lo && op >= 2) {
+        /* after an edit that moved nothing, the peak: from the summaries, from
+         * the samples, from the reference */
+        float want = 0;
+        for (size_t k = 2 * lo; k < 2 * hi; k++) {
+          want = fabsf(r.x[k]) > want ? fabsf(r.x[k]) : want;
+        }
+        CTUI_WM_AUDIO_SUMS *sm[2] = {&ma, &mb};
+        float p1 = ctui_wm_audio_pieces_peak(&d, src, sm, lo, hi);
+        float p2 = ctui_wm_audio_pieces_peak(&d, src, NULL, lo, hi);
+        if (fabsf(p1 - want) > 2e-5f || fabsf(p2 - want) > 2e-5f) {
+          fprintf(stderr, "peak round %d [%zu, %zu): %g / %g, want %g\n", round,
+                  lo, hi, p1, p2, want);
+          bad = 1;
+        }
+      }
+    }
+    /* undo back as far as the history reaches, then redo it all */
+    CTUI_WM_AUDIO_PIECES last = {0};
+    ctui_wm_audio_pieces_copy(&last, &d);
+    size_t sa = 0, sb = 0;
+    int undone = 0;
+    while (ctui_wm_audio_history_undo(&h, &d, &sa, &sb) == 1) {
+      undone++;
+    }
+    int want_undone = pushed < h.cap ? pushed : h.cap;
+    if (!bad && !ref_matches(&d, src, &r0, "undo", round)) {
+      bad = 1;
+    }
+    if (!bad && undone != want_undone) {
+      fprintf(stderr, "undo round %d: %d undone, want %d\n", round, undone,
+              want_undone);
+      bad = 1;
+    }
+    while (ctui_wm_audio_history_redo(&h, &d, &sa, &sb) == 1) {
+    }
+    if (!bad &&
+        (d.n != last.n || memcmp(d.p, last.p, (size_t)d.n * sizeof *d.p))) {
+      fprintf(stderr, "redo round %d: not the last state\n", round);
+      bad = 1;
+    }
+    ctui_wm_audio_history_free(&h);
+    ctui_wm_audio_pieces_free(&last);
+    ctui_wm_audio_pieces_free(&d);
+    free(r.x);
+    free(r0.x);
+    free(cr.x);
+    ctui_wm_audio_pieces_free(&clip);
+  }
+  CTUI_TEST_ASSERT(
+      !bad,
+      "edit: %d random cuts/pastes/copies/gains/fades equal the "
+      "same edits on plain arrays; their peaks; undo all, redo all",
+      steps);
+
+  /* the history's cap: the oldest go, and the selection comes back */
+  h.cap = 8;
+  CTUI_WM_AUDIO_PIECES e = {0};
+  ctui_wm_audio_pieces_add(&e, &p);
+  for (int k = 0; k < 5; k++) {
+    ctui_wm_audio_history_push(&h, &e, (size_t)k, (size_t)k + 10);
+    ctui_wm_audio_pieces_delete(&e, 0, 10);
+  }
+  size_t sa = 99, sb = 99;
+  int u = 0;
+  while (ctui_wm_audio_history_undo(&h, &e, &sa, &sb) == 1) {
+    u++;
+  }
+  CTUI_TEST_ASSERT(h.cap == 8 && u == 5 && sa == 0 && sb == 10 &&
+                       ctui_wm_audio_pieces_frames(&e) == 1000,
+                   "edit: undone to the start, the selection with it");
+  ctui_wm_audio_history_push(&h, &e, 0, 0);
+  CTUI_TEST_ASSERT(h.nredo == 0 && h.nundo == 1,
+                   "edit: a new edit drops what could be redone");
+  ctui_wm_audio_history_drop(&h);
+  CTUI_TEST_ASSERT(h.nundo == 0, "edit: a push taken back");
+  for (int k = 0; k < 20; k++) {
+    ctui_wm_audio_history_push(&h, &e, (size_t)k, 0);
+  }
+  ctui_wm_audio_history_undo(&h, &e, &sa, &sb);
+  CTUI_TEST_ASSERT(h.nundo == 7 && sa == 19 && h.undo[0].a == 12,
+                   "edit: past the cap the oldest snapshots go");
+  ctui_wm_audio_history_free(&h);
+  ctui_wm_audio_pieces_free(&e);
+  ctui_wm_audio_sums_free(&ma);
+  ctui_wm_audio_sums_free(&mb);
+  ctui_wm_audio_source_close(&a, 1);
+  ctui_wm_audio_source_close(&b, 1);
 }
 
 /* --- the recording ring --- */
@@ -908,6 +1213,7 @@ int main(void) {
   test_files();
   test_worker();
   test_insert();
+  test_edit();
   test_take();
   test_take_thread();
   test_recover();

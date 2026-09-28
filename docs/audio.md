@@ -3,8 +3,9 @@
 `ctui-audio` records from a microphone or from what your computer plays,
 or opens a sound file (mono or stereo), in the terminal: you see it as a
 waveform coloured by its sound, zoom and scroll through it, select a
-stretch, play it or all of it, and save it as WAV or FLAC. It is growing
-into a minimal Audacity: editing comes next (see "Not yet" below). Open
+stretch, cut, copy, paste and delete, change its loudness (gain, fades,
+normalize, silence), undo, play it or all of it, and save it as WAV or
+FLAC: a minimal Audacity. Open
 it from the launcher (Meta, type `audio`), or run it in any terminal:
 
 ```sh
@@ -19,7 +20,7 @@ and more. A file with more than two channels opens as its first two.
 
 - The header: ● while recording, ◉ while armed, ▶ while playing (■
   stopped); what's being recorded from; the file's name ("untitled" for
-  a recording, with a `*` until it's saved), its rate, mono or stereo,
+  a recording, with a `*` while something isn't saved), its rate, mono or stereo,
   its length and format; on the right the level meter while recording
   or armed, "reading 45%" while a file comes in, "saving 80%" while one
   is saved.
@@ -56,8 +57,16 @@ In other terminals they're drawn in block characters.
 | Esc | clear the selection |
 | ctrl+o | open a file |
 | ctrl+s | save as |
-| `q`, ctrl+q, ctrl+c | quit (asks first if a recording isn't saved) |
+| `q`, ctrl+q | quit (asks first if something isn't saved; ctrl+c too, while nothing is selected) |
 | `?`, F1 | these keys, in a box (the status line hints at the main ones while it has nothing else to say) |
+| ctrl+x, ctrl+c, ctrl+v | cut / copy / paste: paste goes in at the cursor, or in place of the selection |
+| Del, Backspace | delete the selection |
+| `g` | gain: louder or quieter by a number of dB (the selection, or all of it) |
+| `n` | normalize: the loudest point to -1 dBFS (the selection, or all of it) |
+| `i`, `o` | fade in / out over the selection |
+| `0` | silence the selection |
+| ctrl+a | select all |
+| ctrl+z | undo; ctrl+shift+z or ctrl+y: redo |
 
 With the mouse: click in the lanes (or the ruler) to put the cursor
 there, drag to select, shift+click to select from the cursor. The wheel
@@ -115,6 +124,41 @@ spool, and the next ctui-audio offers it back: **Recover** opens it
 (then save it), **Discard** deletes it, **Later** keeps it for next
 time.
 
+## Editing
+
+Select a stretch (shift+arrows, a drag, ctrl+a), then:
+
+- **ctrl+x** cuts it, **ctrl+c** copies it, **Del** deletes it;
+  **ctrl+v** pastes what was cut or copied at the cursor, or in place of
+  the selection, and selects what it pasted. The clipboard is
+  ctui-audio's own (other programs can't paste it yet) and empties when
+  you open another file.
+- **g** asks for a gain in dB: -6 halves the level, +6 doubles it (empty
+  = the last one again). **n** normalizes: the loudest point comes to
+  -1 dBFS. Both work on the whole take when nothing is selected.
+- **i** / **o** fade the selection in (from silence) or out (to
+  silence), in a straight line. Up to four fades can lie over the same
+  stretch.
+- **0** silences the selection.
+
+Louder than full scale is fine while editing (it's all 32-bit float);
+saving as 24- or 16-bit clips it, 32-bit float keeps it.
+
+**ctrl+z** undoes, **ctrl+shift+z** (or ctrl+y) redoes, up to 100 steps
+back; the selection comes back with each step. A recording counts as an
+edit too: undoing it takes the take out again.
+
+Editing never changes the audio in the spool files: the document is a
+list of stretches of them, each with its gain and fades. That's why
+every edit is instant, however long the take, and undo costs next to
+nothing. The audio is only worked out when you play or save.
+
+Edits aren't in any file until you save (ctrl+s; saving over the file
+you opened is fine: ctui-audio reads from its spool copy). Quitting or
+opening another file with changes not saved asks first. If ctui-audio
+ends without asking, the edits are gone (a recording itself is kept for
+recovery, above, but not the edits made to it).
+
 ## Where the audio lives
 
 Opening a file decodes it once into a spool file under
@@ -122,7 +166,7 @@ Opening a file decodes it once into a spool file under
 which is RAM on most systems): raw 32-bit float samples, 23 MB per
 minute of 48 kHz stereo. A recording is written there as it comes in.
 That's what ctui-audio plays and draws from, so nothing is decoded
-again, and the edits to come never rewrite audio. The spool files are
+again, and edits never rewrite audio (above). The spool files are
 removed when you open another file or quit; a recording not saved stays
 until it's recovered or discarded (above).
 
@@ -134,8 +178,8 @@ realtime thread, so drawing or saving doesn't make it stutter.
 
 ## Not yet
 
-Editing (cut, copy, paste, delete, gain, fades, normalize, silence,
-undo) and the spectrogram view are the next steps.
+The spectrogram view is the next step. Several tracks, effects, and a
+project file (the edits kept, to come back to) come later.
 
 ## Options
 

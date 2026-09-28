@@ -12,7 +12,10 @@ leaves this file.
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 84 added ctui-audio's keys box (`?`/F1) and status-line hints
+tried them). Latest: session 85 built ctui-audio step d, editing
+(HISTORY.md session 85): cut/copy/paste/delete, gain, fades, normalize,
+silence, undo/redo, all as edits of the piece list (committed; the
+user edited a cut of one of their songs with it: all fine). Session 84 added ctui-audio's keys box (`?`/F1) and status-line hints
 after the user tried steps b + c. Session 83 built ctui-audio step c, recording
 (HISTORY.md session 83): `r` records from any PipeWire input or what an
 output plays into the document at the cursor, straight into the spool on
@@ -69,7 +72,11 @@ and discarding (all fine). Not yet tried by the user: `S` -> an output's
 "what it plays", `R`'s meter, closing the tab mid-take and getting the
 take offered back.
 
-**Next session: ctui-audio step d** (edit, below).
+Step d (editing) is committed and user-tried (a cut of one of their
+songs: worked, ergonomics liked).
+
+**Next session: ctui-audio step e** (spectrogram, text tiers, the bench;
+below).
 
 ## kitty fork (session 80)
 
@@ -276,9 +283,14 @@ user's **Ryzen 7 5800X**, Zen 3 = AVX2 + FMA, no AVX-512; gcc 16, clang
   running ctui-audio (the next play/record/arm after it connects anew;
   a take in progress ends); the ruler labels stop at the document's end
   (a fresh take at 30 s across shows only "0:00" until it grows).
-- **d** edit: pieces for cut/copy/paste/delete, gain/fade/normalize/
-  silence ramps, undo/redo, the render path's tests (a rendered list
-  equal to the same edit done on raw samples).
+- **d** edit -- DONE session 85 (HISTORY.md; a piece = a flat gain + up
+  to 4 ramps, not one ramp). Left from it: the keys box is cut on
+  terminals under ~33 rows and narrower than ~125 columns (ctui's dialog
+  doesn't scroll); undoing back to the saved state still counts as
+  unsaved; edits aren't kept for recovery (a take is, bare: the project
+  file is "later"); equal-power fades exist in the model but no key uses
+  them (a crossfade would); ctui's entry shows no placeholder while
+  focused (a dialog's always is: ctui work if another app wants it).
 - **e** spectrogram lane, text tiers, docs/audio.md, the desktop entry,
   the bench (PSS/CPU recording and idle, vs Audacity) in
   docs/resources.md.
