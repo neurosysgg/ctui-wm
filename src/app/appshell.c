@@ -320,3 +320,113 @@ int ctui_wm_appshell_terminal(const CTUI_WM_APPSHELL *sh, const char *cwd,
   }
   return ctui_wm_appshell_run_here(cwd, argv) < 0 ? -1 : 0;
 }
+
+/* --- choosing a file --- */
+
+char **ctui_wm_appshell_choose_argv(const CTUI_WM_APPSHELL *sh,
+                                    const char *mode, const char *dir,
+                                    const char *name, const char *title,
+                                    const char *const *filters,
+                                    const char *out_file) {
+  char exe[PATH_MAX] = "ctui-files";
+  char self[PATH_MAX];
+  ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+  if (n > 0) {
+    self[n] = '\0';
+    char *slash = strrchr(self, '/');
+    if (slash) {
+      snprintf(exe, sizeof exe, "%.*s/ctui-files", (int)(slash - self), self);
+      if (access(exe, X_OK) != 0) {
+        snprintf(exe, sizeof exe, "ctui-files");
+      }
+    }
+  }
+  /* every string after the pointers, in one block */
+  const char *parts[48];
+  char *fmt[48];
+  int k = 0;
+  char buf[5][PATH_MAX + 32];
+  snprintf(buf[0], sizeof buf[0], "--chooser=%s", mode);
+  snprintf(buf[1], sizeof buf[1], "--chooser-out=%s", out_file);
+  parts[k++] = exe;
+  parts[k++] = buf[0];
+  parts[k++] = buf[1];
+  if (sh && sh->config[0]) {
+    snprintf(buf[2], sizeof buf[2], "--config=%s", sh->config);
+    parts[k++] = buf[2];
+  }
+  if (title && *title) {
+    snprintf(buf[3], sizeof buf[3], "--title=%s", title);
+    parts[k++] = buf[3];
+  }
+  if (name && *name) {
+    snprintf(buf[4], sizeof buf[4], "--name=%s", name);
+    parts[k++] = buf[4];
+  }
+  int nf = 0;
+  for (int i = 0; filters && filters[i] && k < 40; i++) {
+    size_t len = strlen(filters[i]) + 10;
+    fmt[nf] = malloc(len);
+    if (fmt[nf]) {
+      snprintf(fmt[nf], len, "--filter=%s", filters[i]);
+      parts[k++] = fmt[nf++];
+    }
+  }
+  parts[k++] = "--";
+  parts[k++] = dir && *dir ? dir : ".";
+  size_t bytes = (size_t)(k + 1) * sizeof(char *);
+  for (int i = 0; i < k; i++) {
+    bytes += strlen(parts[i]) + 1;
+  }
+  char **argv = malloc(bytes);
+  if (argv) {
+    char *p = (char *)(argv + k + 1);
+    for (int i = 0; i < k; i++) {
+      size_t len = strlen(parts[i]) + 1;
+      memcpy(p, parts[i], len);
+      argv[i] = p;
+      p += len;
+    }
+    argv[k] = NULL;
+  }
+  for (int i = 0; i < nf; i++) {
+    free(fmt[i]);
+  }
+  return argv;
+}
+
+int ctui_wm_appshell_choose(const CTUI_WM_APPSHELL *sh, const char *mode,
+                            const char *dir, const char *name,
+                            const char *title, const char *const *filters,
+                            char *out, size_t cap) {
+  const char *rt = getenv("XDG_RUNTIME_DIR");
+  char tmp[PATH_MAX];
+  snprintf(tmp, sizeof tmp, "%s/ctui-choose.XXXXXX", rt && *rt ? rt : "/tmp");
+  int fd = mkstemp(tmp);
+  if (fd < 0) {
+    return -1;
+  }
+  close(fd);
+  char **argv =
+      ctui_wm_appshell_choose_argv(sh, mode, dir, name, title, filters, tmp);
+  int rc = argv ? ctui_wm_appshell_run_here(NULL, argv) : -1;
+  free(argv);
+  int picked = -1;
+  if (rc >= 0) {
+    picked = 0;
+    FILE *f = fopen(tmp, "re");
+    char line[PATH_MAX];
+    if (f && fgets(line, sizeof line, f)) {
+      line[strcspn(line, "\n")] = '\0';
+      if (line[0] && strlen(line) < cap) {
+        memcpy(out, line, strlen(line) + 1);
+        picked = 1;
+      }
+    }
+    if (f) {
+      fclose(f);
+    }
+  }
+  unlink(tmp);
+  return picked;
+}

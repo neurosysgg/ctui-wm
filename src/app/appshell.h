@@ -86,6 +86,26 @@ int ctui_wm_appshell_terminal(const CTUI_WM_APPSHELL *sh, const char *cwd,
 int ctui_wm_appshell_tab(const CTUI_WM_APPSHELL *sh, const char *cwd,
                          char *const argv[]);
 
+/* a file picked with ctui-files' chooser, run in this terminal (ctui
+ * suspended meanwhile, like ctui_wm_appshell_run_here(); the picks come
+ * back through a file, --chooser-out). mode: "open" or "save"; dir: where
+ * to start (NULL: the cwd); name: a save's suggested name (or NULL);
+ * title: the chooser's header (or NULL); filters: NULL-terminated
+ * "NAME\tglob:*.wav\tglob:*.flac" specs (or NULL). The path into out:
+ * 1 picked, 0 cancelled, -1 ctui-files couldn't be run. */
+int ctui_wm_appshell_choose(const CTUI_WM_APPSHELL *sh, const char *mode,
+                            const char *dir, const char *name,
+                            const char *title, const char *const *filters,
+                            char *out, size_t cap);
+
+/* the argv choose() runs (for the tests): ctui-files beside our own binary
+ * (a build tree, an install), else PATH's; freed with free() (one block) */
+char **ctui_wm_appshell_choose_argv(const CTUI_WM_APPSHELL *sh,
+                                    const char *mode, const char *dir,
+                                    const char *name, const char *title,
+                                    const char *const *filters,
+                                    const char *out_file);
+
 /* the hub messages the two above send (for the tests): 0, or -1 if a
  * path can't be made absolute. out is freed by the caller. */
 int ctui_wm_appshell_open_msg(const char *path, CTUI_WM_BUF *out);

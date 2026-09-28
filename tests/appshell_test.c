@@ -54,6 +54,39 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_appshell_esc_quits(&sh), "Esc quits a popup");
   CTUI_TEST_ASSERT(!sh.hub, "no supervisor in a scratch runtime dir");
 
+  /* --- choosing a file: ctui-files' chooser, the picks into a file --- */
+  const char *filters[] = {"Sounds\tglob:*.wav", "All\tglob:*", NULL};
+  char **ca = ctui_wm_appshell_choose_argv(&sh, "save", "/music", "a b.flac",
+                                           "Save it", filters, "/run/x");
+  int cn = 0;
+  while (ca && ca[cn]) {
+    cn++;
+  }
+  char want_cfg[4200];
+  snprintf(want_cfg, sizeof want_cfg, "--config=%s", cfg_path);
+  CTUI_TEST_ASSERT(ca && cn == 10 && strstr(ca[0], "ctui-files") &&
+                       !strcmp(ca[1], "--chooser=save") &&
+                       !strcmp(ca[2], "--chooser-out=/run/x") &&
+                       !strcmp(ca[3], want_cfg) &&
+                       !strcmp(ca[4], "--title=Save it") &&
+                       !strcmp(ca[5], "--name=a b.flac") &&
+                       !strcmp(ca[6], "--filter=Sounds\tglob:*.wav") &&
+                       !strcmp(ca[7], "--filter=All\tglob:*") &&
+                       !strcmp(ca[8], "--") && !strcmp(ca[9], "/music"),
+                   "choose: ctui-files --chooser=save with the picks' file, "
+                   "config, title, name, filters, then the dir");
+  free(ca);
+  ca = ctui_wm_appshell_choose_argv(NULL, "open", NULL, NULL, NULL, NULL,
+                                    "/run/y");
+  cn = 0;
+  while (ca && ca[cn]) {
+    cn++;
+  }
+  CTUI_TEST_ASSERT(ca && cn == 5 && !strcmp(ca[1], "--chooser=open") &&
+                       !strcmp(ca[4], "."),
+                   "choose: bare, it starts in the cwd");
+  free(ca);
+
   /* --- colours --- */
   CTUI_TEST_ASSERT(sh.style.sel_bg == CTUI_COLOR_MAGENTA &&
                        sh.style.dim_fg == CTUI_COLOR_WHITE &&

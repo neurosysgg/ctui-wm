@@ -267,7 +267,9 @@ Saving asks before replacing a file. Browsing works as usual (places,
 filter with `/`, hidden files with `.`); copying, moving and deleting
 don't, in a chooser. Without ctui-wm running, `ctui-files
 --chooser=open|open-multiple|dir|save|save-files [DIR]` prints the
-picked paths, one per line (exit 1: cancelled), for scripts.
+picked paths, one per line (exit 1: cancelled), for scripts;
+`--chooser-out=FILE` writes them into FILE instead (how the other
+built-in apps, ctui-audio's open and save, run it in their own terminal).
 
 ## Options
 

@@ -108,7 +108,7 @@ static void usage(FILE *f) {
           "usage: ctui-files [--popup] [--config=PATH] [DIRECTORY|FILE]\n"
           "       ctui-files --chooser=open|open-multiple|dir|save|save-files"
           "\n                  [--title=T] [--accept=L] [--name=N] "
-          "[--filter=SPEC]... [DIR]\n"
+          "[--filter=SPEC]... [--chooser-out=FILE] [DIR]\n"
           "A file manager: the directory (default: the current one) as a "
           "table,\na preview of the selection, places on the left; a "
           "FILE opens its folder\nwith it selected. See docs/files.md.\n");
@@ -123,7 +123,7 @@ int main(int argc, char **argv) {
     return 0;
   }
   /* chooser flags (the supervisor's), then at most one place to start */
-  const char *where = NULL, *name = NULL;
+  const char *where = NULL, *name = NULL, *out = NULL;
   int flags = 1, filter_index = -1;
   for (int i = 1; i < argc; i++) {
     const char *a = argv[i];
@@ -137,6 +137,8 @@ int main(int argc, char **argv) {
       }
     } else if (flags && !strncmp(a, "--chooser-id=", 13)) {
       g_choose_id = (unsigned)strtoul(a + 13, NULL, 10);
+    } else if (flags && !strncmp(a, "--chooser-out=", 14)) {
+      out = a + 14;
     } else if (flags && !strncmp(a, "--title=", 8)) {
       g_choose_title = a + 8;
     } else if (flags && !strncmp(a, "--accept=", 9)) {
@@ -290,9 +292,15 @@ int main(int argc, char **argv) {
   for (int i = 0; i < g_nfilters; i++) {
     ctui_wm_files_filter_free(&g_filters[i]);
   }
-  /* a chooser without a supervisor: the picks on stdout, a line each */
-  for (int i = 0; i < g_npicked; i++) {
-    printf("%s\n", g_picked[i]);
+  /* a chooser without a supervisor: the picks on stdout, a line each, or
+   * into --chooser-out's file (an app running us in its terminal, whose
+   * stdout is that terminal: ctui_wm_appshell_choose()) */
+  FILE *picks = out ? fopen(out, "we") : stdout;
+  for (int i = 0; picks && i < g_npicked; i++) {
+    fprintf(picks, "%s\n", g_picked[i]);
+  }
+  if (picks && picks != stdout) {
+    fclose(picks);
   }
   int picked = g_npicked > 0;
   ctui_wm_files_ui_paths_free(g_picked, g_npicked);
