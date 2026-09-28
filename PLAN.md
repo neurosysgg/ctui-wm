@@ -6,13 +6,25 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-28, session 81)
+## State (2026-09-28, session 84)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 81 did the whole "kitty as the spec" batch
+tried them). Latest: session 84 added ctui-audio's keys box (`?`/F1) and status-line hints
+after the user tried steps b + c. Session 83 built ctui-audio step c, recording
+(HISTORY.md session 83): `r` records from any PipeWire input or what an
+output plays into the document at the cursor, straight into the spool on
+the realtime thread (10 s kept ready ahead, dropouts counted and shown),
+`R` arms with a level meter, `S` picks the source, takes left behind
+are offered back at start; viz and ctui-audio share `plugins/viz/pwgraph`
+(committed in session 84; tried by the user). Session 82 built ctui-audio step b (HISTORY.md
+session 82): `apps/audio/` -> `ctui-audio FILE`: a file decoded once into
+a mapped spool, its waveform as kitty lanes coloured by band, zoom/
+scroll/select, playback through PipeWire on a realtime thread, save as
+WAV/FLAC, open/save through ctui-files' chooser in the same terminal
+(`ctui_wm_appshell_choose()`); not committed, not installed. Session 81 did the whole "kitty as the spec" batch
 (HISTORY.md session 81): ctui's widths from kitty's rules plus grapheme
 clusters (every codepoint and 200k cluster mixes agree with kitty), a
 kitty command builder that names kitty's refusals (ctui `core/kitty.h`;
@@ -51,8 +63,13 @@ Worth a look after: `grep "kitty refused" ~/.local/state/ctui-wm/*/ctui.log`
 (state-dependent refusals kitty used to swallow under q=2), and `ctui-wm
 check` (now also asks kitty about every zone's "kitty" options).
 
-**Next session: ctui-audio step b** (below), its lane images built on
-ctui's `core/kitty.h` builder from the start: `apps/audio/`.
+ctui-audio steps b + c are committed (a13b5a4, with session 84's keys
+box and status hints); the user tried recording, playback, moving around
+and discarding (all fine). Not yet tried by the user: `S` -> an output's
+"what it plays", `R`'s meter, closing the tab mid-take and getting the
+take offered back.
+
+**Next session: ctui-audio step d** (edit, below).
 
 ## kitty fork (session 80)
 
@@ -248,20 +265,17 @@ user's **Ryzen 7 5800X**, Zen 3 = AVX2 + FMA, no AVX-512; gcc 16, clang
 - **a** c-µdsp speed + vector pass -- DONE session 79 (HISTORY.md: the
   numbers, what -O3/AVX2/unrolling/FMA do; -O2 stays, `make ARCH=native`
   added; c-µdsp 63e732f pushed and bumped).
-- **b** open + view + play: the ctui paint-into-shm image API -- DONE
-  session 80 (`CTUI_GFX_KITTY_IMAGE`) -- then `apps/audio/` (sources/spool, summaries, the piece list with
-  no edits yet, the lane raster: wavebench's row-major vector select,
-  painted into the shm image with non-temporal stores), a worker-thread
-  decode (libsndfile straight into the mmapped spool), the kitty lanes +
-  playhead image, zoom/scroll/select, playback on the thread loop
-  (pieces rendered straight into PipeWire's dequeued buffer), save/
-  export, `ctui_wm_appshell_choose()`.
-- **c** record: the shared PipeWire piece out of viz, the capture
-  stream writing straight into the mmapped spool (the spool is the ring:
-  the one copy PipeWire's recycled buffers need; the next region
-  pre-faulted -- fallocate + MAP_POPULATE -- so the realtime thread never
-  page-faults) and the drain turning it into summaries, the source
-  picker, arm/meter, the live lane, dropouts, crash recovery of spools.
+- **b** open + view + play -- DONE session 82 (HISTORY.md). Left from
+  it: `ctui_wm_appshell_choose()` through the hub (the supervisor's
+  chooser popup) -- only the in-terminal route exists; non-temporal
+  stores in the raster (not needed: a lane repaint is only on a view
+  change); a SIGHUP (kitty tab closed) leaves the spool until the next
+  start's sweep.
+- **c** record -- DONE session 83 (HISTORY.md). Left from it: the
+  playback and capture don't reconnect when PipeWire restarts under a
+  running ctui-audio (the next play/record/arm after it connects anew;
+  a take in progress ends); the ruler labels stop at the document's end
+  (a fresh take at 30 s across shows only "0:00" until it grows).
 - **d** edit: pieces for cut/copy/paste/delete, gain/fade/normalize/
   silence ramps, undo/redo, the render path's tests (a rendered list
   equal to the same edit done on raw samples).

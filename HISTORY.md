@@ -1914,6 +1914,151 @@ Estimate: a session each.
 
 ## Session log
 
+Session 84 (2026-09-28): the user tried ctui-audio steps b + c (record,
+play back, move around the take, discard: all as expected) and asked for
+its keys in the GUI (they found Home/End on their own).
+- `?` or F1 opens a "Keys" box (the app's dialog, `AUDIO_DLG_KEYS`): one
+  table in `apps/audio/ui/input.c` (key, what it does; blank rows group
+  play/record, moving/zooming, file, mouse), aligned by display width,
+  60 columns wide; docs/audio.md keeps the same list (a comment says so).
+  A terminal under ~26 rows cuts the box's end (ctui's dialog doesn't
+  scroll); the docs have the whole list.
+- The status line shows a dim hint while it has no message: "ctrl+o open
+  · r record · ? keys" when empty, "space play · r record · ctrl+s save
+  · ? keys" with a take, "r stop · ? keys" while recording; it gives way
+  to the zoom figure on narrow terminals. The empty screen's startup
+  message went (the hint says it).
+- `tests/kittyconf_test.c` (session 81) wasn't clang-formatted, so `make
+  lint` failed; formatted. Tests 2375/0, lint clean; checked headless
+  with pty_harness (100x32, 64x30, 60x18).
+
+Session 83 (2026-09-28): ctui-audio step c, recording (the user away:
+"carry on with ctui-audio", verifies later).
+- **The shared PipeWire piece**: `plugins/viz/pwgraph.c` (the registry's
+  Audio/Sink, Audio/Source and Audio/Source/Virtual nodes with
+  description, channels and running state; the "default" metadata's sink
+  and source; the "settings" metadata's clock.rate; a changed callback),
+  loop-agnostic. viz's pwcap.c keeps its stream, loop and retry on top of
+  it (`CTUI_WM_VIZ_NODE` -> `CTUI_WM_PW_NODE`, `ctui_wm_viz_default_name`
+  -> `ctui_wm_pw_default_name`); ctui-audio links it through
+  `APP_EXTRA_audio` (tools/deps.py KNOWN: apps/audio -> plugins/viz).
+  Virtual sources count now: a loopback's end (like the user's Audacity
+  loopback) is one; the graph only took plain Audio/Source before.
+- **apps/audio/**: `pw.c` = ctui-audio's one connection (pw_thread_loop,
+  core, graph, a `gone` flag; two core syncs at connect, or the first
+  `R` right after connecting found no sources yet -- seen live);
+  `play.c` now runs on it instead of owning a loop. `take.c` = the spool
+  as the ring: the realtime thread copies each buffer straight into the
+  source's mapping and publishes; the UI thread keeps 10 s ahead ready
+  (`source_prefault()`: reserve + madvise(MADV_POPULATE_WRITE), a write
+  per page on older kernels, never the page a writer may be in); past
+  what's ready frames are dropped and counted (dropped frames, drops);
+  the meter (peak since the UI took it, last buffer's RMS, float bits in
+  atomics). `rec.c` = the capture stream (active, F32 at the take's rate
+  and channels, PipeWire converting; `node.dont-reconnect`: the node
+  going away ends the take instead of moving it). `doc.c`
+  `pieces_insert()` (split around the point, a ramp split exactly for
+  linear). `decode.c` `decode_recover()` (a leftover take re-published in
+  rounds and summarized on the worker, the way a file comes in) +
+  `spool.c` `source_adopt()` (its files renamed under this pid first,
+  so another instance's sweep leaves it alone).
+- **ui/record.c**: `r` records into the document at the cursor (a new
+  document at the graph's rate and the node's channel count; else the
+  document's), the lane grows (summaries fed every tick, redrawn every
+  500 ms, the sidecar synced with it), the view follows; `R` arms (the
+  meter, nothing kept; re-armed after a take if it was armed before);
+  `S` the picker (a ctui table: "the default source", the inputs, then
+  "what it plays" per output; our choice only, never the system's
+  defaults); the meter in the header (c-µdsp ballistics, peak hold,
+  CLIP latch). Takes left behind are asked about at start (Recover /
+  Discard / Later); quitting or opening with a recording not saved asks
+  (Save... / Discard / Cancel); ending any other way keeps the takes for
+  the next start. Recording blocks open/save/play/the picker.
+- **Found live**: a dropout at the start of every take after arming --
+  take_init() reset the take the arming stream was still writing into;
+  the arming stream now stops first (the status line showed "1 dropout,
+  0:00.021 lost": the reporting works).
+- **Verified**: audio_test 95 (insert incl. ramp splits; the ring: ready,
+  dropouts, meter, monitoring; a producer thread writing 2M frames
+  against the UI's preparing: kept + dropped = sent, every kept frame in
+  order; recovery + adoption + a second sweep); viz_test 45; all 2375
+  pass plain and SAN; lint 0 new, deps clean. Live against a **private
+  PipeWire** (the recipe below, plus a virtual `testmic`; the socket
+  path must stay under 108 bytes: a short /tmp runtime dir): the picker,
+  arming (L -6 / R -12 dB for a 0.5/0.25 tone), two takes (the second
+  inserted at the start), the not-saved question, SIGKILL -> offered
+  back at the next start -> recovered -> played; ctui-audio itself under
+  ASan/UBSan/LSan through record/recover/play/quit: clean. Screenshots
+  in a real kitty in a headless sway: the lane growing during a take,
+  green for the 440 Hz tone. Never on the real PipeWire. Not installed.
+
+Session 82 (2026-09-28): ctui-audio step b, open + view + play + save.
+- **apps/audio/** (logic, tested): `spool.c` (a source = interleaved f32
+  in `$XDG_STATE_HOME/ctui-audio/take-MS-PID-SEQ.f32`, mapped once with
+  room for its whole life -- a mapping longer than the file, which grows
+  under it by posix_fallocate, so the pointer never moves and readers only
+  respect an atomic frame count; a `.json` sidecar renamed into place;
+  `_open()` for recovery; `_sweep()` at start removes dead instances'
+  file copies, keeps their recordings), `summary.c` (per 2048-frame block
+  and channel: min/max/RMS + 3 band powers via c-µdsp's planned spectrum,
+  fed as frames are published, fixed chunk table so a reader never sees a
+  realloc), `doc.c` (the piece list, gain ramps linear / equal-power, the
+  render: mono<->stereo, silence past the end or past what's published),
+  `lane.c` (columns from summaries or, zoomed past a block per column,
+  the samples; gain applied at draw time; wavebench's row-major vector
+  select raster, now with background / selection / centre line),
+  `decode.c` (libsndfile straight into the mapped spool on a worker, the
+  summaries in the same pass, >2 channels -> the first two, cancel),
+  `export.c` (render -> WAV f32/24/16 or FLAC 24/16 via NAME.part +
+  rename, integer formats clip), `play.c` (pw_thread_loop, an output
+  stream at the document's rate/channels, RT_PROCESS: pieces rendered
+  straight into the dequeued buffer from a snapshot; the position heard =
+  frames handed out minus pw_time's delay + queued).
+- **apps/audio/ui/**: main.c (state, open/save/close, a 33 ms tick only
+  while reading, saving or playing), view.c (header, ruler, lanes, status;
+  kitty: the lane one CTUI_GFX_KITTY_IMAGE repainted only when the view
+  changes, the cursor and playhead each a one-cell-wide image with the
+  line at its pixel -- a few kB re-sent when it moves, never the lane;
+  images deleted under a dialog and before a program runs in the
+  terminal; text lanes in block characters elsewhere), input.c (keys,
+  mouse drag/shift+click select, wheel scroll, ctrl+wheel zoom).
+- **`ctui_wm_appshell_choose()`** (src/app): ctui-files `--chooser=open|
+  save` run in the app's own terminal (ctui suspended), the picks back
+  through a file: new ctui-files flag `--chooser-out=FILE` (its stdout is
+  the terminal it draws on). The hub route (the supervisor's chooser
+  popup) is not done: the in-terminal one works everywhere.
+- **Save's extension**: a known one (.wav/.flac) follows the format
+  picked; renaming onto an existing other file is refused (the chooser
+  only asked about the name picked).
+- **Verified**: tests audio_test 72 (spool round trip + crash/sidecar,
+  sweep, tones in bands, 200 random piece lists vs frames cut one by one,
+  lane columns incl. zoomed-in and gain, raster vs a plain one on 60
+  random lanes, WAV/FLAC round trips, clipping, 4 ch, a text file refused,
+  the worker threads), appshell_test (choose argv); all 2352 pass, SAN
+  clean (app too, in a pty), lint 0 new (kittyconf_test.c's clang-format
+  violations predate this). Live in a real kitty in a headless sway,
+  screenshots via grim: lanes, selection tint, zoom-to-selection, the
+  chooser round trip (open + save + the format dialog). **Playback
+  against a private PipeWire** (recipe for later): `pipewire -c` a
+  minimal conf (protocol-native, access, client-node, adapter, metadata,
+  link-factory, spa-node-factory; a support.node.driver + a
+  support.null-audio-sink "testsink") with PIPEWIRE_RUNTIME_DIR +
+  XDG_RUNTIME_DIR a scratch dir, plus a scratch WirePlumber
+  (XDG_CONFIG_HOME/XDG_STATE_HOME scratch, a conf.d profile disabling
+  monitor.alsa/bluez/v4l2/libcamera and dbus/logind/reserve-device;
+  it still spawned a bluez_midi node: add monitor.bluez-midi = disabled)
+  to link the stream -- without a session manager the stream gets no
+  ports. pw-record from the sink's monitor: the take's own R/L ratio
+  (0.600) came back, a 44.1 kHz take resampled onto the 48 kHz graph;
+  the playhead advanced in real time. Never on the real PipeWire.
+- **Numbers**: a 20 min 48 kHz stereo FLAC (144 MB) opens in ~0.5 s
+  (decode + summaries). The spool is 460 MB for it: page cache on the
+  disk-backed state dir (shmem only when XDG_STATE_HOME is on tmpfs, as
+  in a scratch test). Found: PipeWire leaks ~3.6 kB per context inside a
+  module pw_context_new loads (connected or not): suppressed in
+  tools/lsan.supp. Not installed (make install puts ctui-audio + its
+  desktop entry in place).
+
 Session 81 (2026-09-28): "kitty as the spec", the whole batch.
 - **Widths (ctui 61d5277)**: `ctui_utf8_cpwidth()` from a table
   generated out of the Unicode 17.0.0 data with kitty's rules
