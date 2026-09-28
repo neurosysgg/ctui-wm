@@ -306,7 +306,9 @@ static void text_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                          self->w, st->dim_fg, st->bg);
     return;
   }
-  if (g_text.lines) {
+  if (g_md.doc) {
+    ctui_wm_markup_view_draw(&g_md, self, comp);
+  } else if (g_text.lines) {
     ctui_textview_render(self, comp);
   }
 }
@@ -376,6 +378,9 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       : g_focus == FOCUS_PLACES
           ? "places: \xe2\x86\x91\xe2\x86\x93 pick \xc2\xb7 enter go there "
             "\xc2\xb7 tab next pane \xc2\xb7 esc back to the files"
+      : g_focus == FOCUS_PREVIEW && g_md.doc
+          ? "preview: \xe2\x86\x91\xe2\x86\x93 PgUp PgDn scroll \xc2\xb7 n p "
+            "next/previous link \xc2\xb7 enter open it \xc2\xb7 tab next pane"
       : g_focus == FOCUS_PREVIEW
           ? "preview: \xe2\x86\x91\xe2\x86\x93 PgUp PgDn scroll \xc2\xb7 tab "
             "next pane \xc2\xb7 esc back to the files"

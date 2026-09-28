@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/inotify.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -63,6 +64,20 @@ static void image_for(const char *path, const CTUI_WM_FILE *f) {
 #define PREVIEW_ARC_MEMBER (1 << 20)
 #define PREVIEW_ARC_MAX (100LL << 20)
 
+/* 1 markdown, 2 HTML (shown formatted), 0 anything else */
+static int markup_kind(const char *name, const char *type) {
+  const char *dot = strrchr(name, '.');
+  if (!strcmp(type, "text/markdown") ||
+      (dot && (!strcasecmp(dot, ".md") || !strcasecmp(dot, ".markdown")))) {
+    return 1;
+  }
+  if (!strcmp(type, "text/html") || !strcmp(type, "application/xhtml+xml") ||
+      (dot && (!strcasecmp(dot, ".html") || !strcasecmp(dot, ".htm")))) {
+    return 2;
+  }
+  return 0;
+}
+
 void ctui_wm_files_ui_preview_update(void) {
   CTUI_WM_FILE *f = ctui_wm_files_ui_selected();
   if (f && !strcmp(g_pv_name, f->name) && g_pv.info[0]) {
@@ -70,6 +85,7 @@ void ctui_wm_files_ui_preview_update(void) {
   }
   ctui_wm_files_preview_free(&g_pv);
   ctui_textview_free(&g_text);
+  ctui_wm_markup_view_set(&g_md, NULL);
   g_pv = (CTUI_WM_FILES_PREVIEW){0};
   g_pv_name[0] = '\0';
   g_pv_path[0] = '\0';
@@ -135,8 +151,40 @@ void ctui_wm_files_ui_preview_update(void) {
     image_for(path, f);
   }
   if (g_pv.body && !g_img[0]) {
-    ctui_textview_set(&g_text, g_pv.body, g_pv.len);
+    int kind = markup_kind(f->name, g_pv.type);
+    if (kind) {
+      ctui_wm_markup_view_set(
+          &g_md, kind == 1 ? ctui_wm_markup_md(g_pv.body, g_pv.len)
+                           : ctui_wm_markup_html(g_pv.body, g_pv.len));
+    }
+    if (g_md.doc == NULL) {
+      ctui_textview_set(&g_text, g_pv.body, g_pv.len);
+    }
   }
+}
+
+/* a preview's link followed: a URL as it is, a path from the previewed
+ * file's folder (its "#part" dropped) */
+void ctui_wm_files_ui_follow_link(const char *url) {
+  char target[PATH_MAX];
+  if (strchr(url, ':') && strcspn(url, ":") < strcspn(url, "/")) {
+    snprintf(target, sizeof target, "%s", url);
+  } else if (url[0] == '#') {
+    return;
+  } else if (url[0] == '/') {
+    snprintf(target, sizeof target, "%.*s", (int)strcspn(url, "#?"), url);
+  } else {
+    const char *slash = strrchr(g_pv_path, '/');
+    int dir = slash ? (int)(slash - g_pv_path) : 0;
+    snprintf(target, sizeof target, "%.*s/%.*s", dir, g_pv_path,
+             (int)strcspn(url, "#?"), url);
+  }
+  ctui_wm_files_dnd_enable(&g_dnd, 0); /* a program may get the terminal */
+  ctui_wm_files_ui_status(
+      "%s %s",
+      ctui_wm_appshell_open(&g_sh, target) == 0 ? "opened" : "can't open",
+      target);
+  ctui_wm_files_dnd_enable(&g_dnd, g_dnd_ok);
 }
 
 /* --- thumbnails --- */

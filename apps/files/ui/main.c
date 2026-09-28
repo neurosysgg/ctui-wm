@@ -32,6 +32,7 @@ CTUI_TABLE_COLUMN g_columns[] = {
 CTUI_TABLE g_table = {
     .columns = g_columns, .column_count = 3, .header = 1, .sort_col = 0};
 CTUI_TEXTVIEW g_text = {.wrap = 1};
+CTUI_WM_MARKUP_VIEW g_md = {.sel = -1};
 CTUI_WM_FILES_PREVIEW g_pv;
 char g_pv_name[256];
 
@@ -198,6 +199,7 @@ int main(int argc, char **argv) {
   g_table.style = &g_sh.style;
   g_side.style = &g_sh.style;
   g_text.style = &g_sh.style;
+  g_md.style = &g_sh.style;
   g_filter.style = &g_sh.style;
   g_dlg.style = &g_sh.style;
   g_name_entry.style = &g_sh.style;
@@ -282,6 +284,7 @@ int main(int argc, char **argv) {
   free(g_marks);
   ctui_wm_files_preview_free(&g_pv);
   ctui_textview_free(&g_text);
+  ctui_wm_markup_view_free(&g_md);
   ctui_wm_files_free(&g_dir);
   ctui_app_free(&g_files_app);
   ctui_screen_free(screen);

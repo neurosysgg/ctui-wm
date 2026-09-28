@@ -24,6 +24,7 @@
 #include "compositor/wlsel.h"
 #include "launcher/launcher.h"
 #include "launcher/zcomp.h"
+#include "markup/view.h"
 
 #include "ctui.h"
 #include "widgets/border.h"
@@ -46,6 +47,8 @@ extern CTUI_TABS g_side;
 extern CTUI_TABLE_COLUMN g_columns[3];
 extern CTUI_TABLE g_table;
 extern CTUI_TEXTVIEW g_text;
+/* a markdown or HTML file's preview, drawn instead of g_text */
+extern CTUI_WM_MARKUP_VIEW g_md;
 extern CTUI_WM_FILES_PREVIEW g_pv;
 extern char g_pv_name[256];
 
@@ -170,6 +173,8 @@ void ctui_wm_files_ui_status(const char *fmt, ...)
     __attribute__((format(printf, 1, 2)));
 CTUI_WM_FILE *ctui_wm_files_ui_selected(void);
 void ctui_wm_files_ui_preview_update(void);
+/* a link in the preview followed (opened with its default app) */
+void ctui_wm_files_ui_follow_link(const char *url);
 void ctui_wm_files_ui_table_sync(void);
 void ctui_wm_files_ui_review(void);
 void ctui_wm_files_ui_side_sync(void);

@@ -63,6 +63,10 @@ modified time; where a link points), then:
 - a directory: the names in it;
 - a text file (by its type, or any file without a NUL byte in its first
   64 KB): its head, wrapped, cut at the last whole line;
+- a markdown file (`.md`, `.markdown`) or a web page (`.html`, `.htm`):
+  formatted, as a browser or GitHub shows it: headings, **bold**,
+  *italics*, lists and task lists, quotes, code on a grey panel, tables
+  drawn with lines, links underlined, images as their `[alt text]`;
 - in kitty, a picture of an image, an SVG, a PDF's first page or a
   video's frame at 3 s (below);
 - anything else: just the lines about it.
@@ -73,6 +77,11 @@ one is made in the background (a moment's "making a preview…") with
 ImageMagick (`magick`), `rsvg-convert`, `pdftoppm` or `ffmpeg`, whichever
 the file needs, and kept there for them too. A small PNG shows as it is.
 Outside kitty the preview stays text.
+
+In a formatted preview (Tab to it), `n` and `p` select the next and
+previous link, and Enter opens it: a web address in your browser, a
+file it names (`other.md`, `docs/`) from the previewed file's folder with
+its usual app. A click on a link opens it too.
 
 ## Places
 

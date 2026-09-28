@@ -363,6 +363,17 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return what != CTUI_TABS_NONE;
   }
+  if (g_focus == FOCUS_PREVIEW && g_md.doc) {
+    const char *url = ctui_wm_markup_view_link(&g_md);
+    if (kp->type == CTUI_KEY_ENTER && url) {
+      ctui_wm_files_ui_follow_link(url);
+      return 1;
+    }
+    if (kp->type == CTUI_KEY_CHAR && (kp->ch == 'n' || kp->ch == 'p')) {
+      return ctui_wm_markup_view_select(&g_md, kp->ch == 'n' ? 1 : -1);
+    }
+    return ctui_wm_markup_view_key(&g_md, kp);
+  }
   if (g_focus == FOCUS_PREVIEW) {
     return ctui_textview_key(&g_text, kp);
   }
@@ -462,6 +473,15 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (in(&g_pv_w_, m)) {
     if (press) {
       g_focus = FOCUS_PREVIEW;
+    }
+    if (g_md.doc) {
+      /* a click on the text (a link?), the wheel anywhere on the pane */
+      if (m->action != CTUI_MOUSE_PRESS) {
+        ctui_wm_markup_view_mouse(&g_md, &g_pv_w_, m);
+      } else if (ctui_wm_markup_view_mouse(&g_md, &g_text_w, m) == 2) {
+        ctui_wm_files_ui_follow_link(ctui_wm_markup_view_link(&g_md));
+      }
+      return 1;
     }
     ctui_textview_mouse(&g_text, &g_pv_w_, m); /* the wheel anywhere on it */
     return 1;
