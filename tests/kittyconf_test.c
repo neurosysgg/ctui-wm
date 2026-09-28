@@ -46,11 +46,11 @@ int main(void) {
   char *why[3];
   fake("echo '[[], [\"Ignoring unknown config key: fnot_size\"], "
        "[\"Invalid cursor shape: x\", \"second\"]]'");
-  CTUI_TEST_ASSERT(ctui_wm_kitty_conf_check(lines, 3, why) == 0 &&
-                       why[0] == NULL && why[1] &&
-                       !strcmp(why[1], "Ignoring unknown config key: fnot_size") &&
-                       why[2] && !strcmp(why[2], "Invalid cursor shape: x"),
-                   "kitty's first complaint per line, NULL for a good one");
+  CTUI_TEST_ASSERT(
+      ctui_wm_kitty_conf_check(lines, 3, why) == 0 && why[0] == NULL &&
+          why[1] && !strcmp(why[1], "Ignoring unknown config key: fnot_size") &&
+          why[2] && !strcmp(why[2], "Invalid cursor shape: x"),
+      "kitty's first complaint per line, NULL for a good one");
   for (int i = 0; i < 3; i++) {
     free(why[i]);
   }
