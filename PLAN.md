@@ -6,15 +6,20 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-28, session 88)
+## State (2026-09-28, session 89)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 88 built step c of ctui-git's GitHub
-support (HISTORY.md session 88): a GitHub page searching through gh,
-results paged in, a result's card in the markup view (committed, user-tried). Session 87 planned ctui-git's GitHub support and
+tried them). Latest: session 89 built step d of ctui-git's GitHub
+support (HISTORY.md session 89): a found repo browsed in memory -- its
+tree in one gh call (a cut one read further as folders open), files
+fetched on open into a cache, the README first, its links followed in
+the repo (uncommitted, not installed, not yet user-tried). Session 88
+built step c (HISTORY.md session 88): a GitHub page searching through
+gh, results paged in, a result's card in the markup view (committed,
+user-tried). Session 87 planned ctui-git's GitHub support and
 built its first two steps (HISTORY.md session 87): ctui text attributes
 (ctui 139b058, pushed) and `src/markup/`, a markdown + HTML library
 (one model, a front end each, layout, view) now behind ctui-files'
@@ -104,8 +109,9 @@ ahead prefaulted (`MADV_WILLNEED`/`POPULATE_READ` from the UI tick, the
 way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 (b) is small; it trades a number for a new realtime path.
 
-**Next: ctui-git's GitHub support, step d** (browse a found repo in
-memory; section below: a-c done); then ctui-mail.
+**Next: the user tries step d** (`ctui-git --github=QUERY`, `b` on a
+result; bat, glow and linux were the headless test repos) and says
+commit; then step e (history in RAM: a blobless clone), then ctui-mail.
 
 ## kitty fork (session 80)
 
@@ -394,12 +400,14 @@ GB): tig 1.0 s / 1.9 MB / 2921 commits, kitty 1.5 s / 22 MB / 19k
   HTML mail with layout tables flattened, AsciiDoc, man, gemtext).
 - **c done** (session 88, HISTORY.md): the GitHub page (`/` search,
   paged table, `s` order, card in the markup view, `o`/`y`).
-  Left: a card's Enter should browse (step d), the dialog's entry could
-  select its prefill (typing appends to the old query now).
-- **d. browse in memory**: the tree in one call, a file tree, files on
-  demand (raw) into an in-process cache, the front page first (README;
-  none: `index.md`, `docs/index.md`) in the markdown view. Nothing on
-  disk; gone when left.
+  Left: the dialog's entry could select its prefill (typing appends to
+  the old query now).
+- **d done** (session 89, HISTORY.md): `b` / a card's Enter browses:
+  tree + file panes, README first, links followed in the repo,
+  Backspace history, `f` find, a cut tree read a folder at a time.
+  Left: `#anchor` links (the markup view would need its headings'
+  lines), images (kitty) for a file or a README's `<img>`, syntax
+  colours for code, a local repo's README in ctui-git.
 - **e. history in RAM**: `c` = blobless clone into
   `$XDG_RUNTIME_DIR/ctui-git/OWNER/REPO`, then the existing Log /
   commit / Branches pages on it (blobs fetched lazily). Removed on quit,

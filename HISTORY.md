@@ -1914,6 +1914,62 @@ Estimate: a session each.
 
 ## Session log
 
+Session 89 (2026-09-28): ctui-git's GitHub support, step d: a found repo
+browsed in memory.
+- **apps/git/ghtree.{h,c}** (the logic, tested): the argvs (`gh api
+  repos/O/R/git/trees/HEAD?recursive=1`, one level by a tree's hash,
+  `git/blobs/SHA` with `Accept: application/vnd.github.raw+json`: the
+  bytes as is, by the hash the tree gave, so no path escaping), the
+  tree parsed into entries in display order (a directory followed by
+  what's in it, directories first, by name in any case; each one's
+  parent, depth, span; an index by path for lookups; bad paths --
+  `..`, `//`, absolute -- and odd types dropped), the rows shown (closed
+  folders skipped; a filter = every file whose path has all the words),
+  the front page (GitHub's pick: `.github/`, the top, `docs/`, a README,
+  markdown first; else index.md, docs/index.md), a link resolved
+  (relative, root-relative, `%XX`, `?`/`#` dropped, `..` clamped at the
+  top, the same repo's github.com blob/tree/raw and
+  raw.githubusercontent URLs -> a path; other URLs the browser's; `#x`
+  an anchor), a page's URL (path escaped), how a file shows (markdown,
+  HTML, prose wrapped, code, binary = a NUL in 8000 bytes).
+- **A cut tree**: GitHub stops a recursive tree at ~7 MB; linux's (71.6k
+  entries sent, 17.6 MB of JSON) ends inside drivers/, so fs/,
+  include/, kernel/, net/ ... never came (found in the headless run: only
+  a few folders at the top). The listing is git's pre-order, so only the
+  folders the last entry is in can be partial: they're marked unread,
+  the top is listed on its own and merged in (its new folders unread),
+  and an unread folder is listed (one level, by its hash) and merged
+  when opened; a link into an unread part reads the nearest folder above
+  it first, then follows. A merge rebuilds the order (entries move): the
+  UI keeps the shown / fetching / selected entries by path across it,
+  and the history is paths.
+- **ui/ghbrowse.c**: tree left (sizes right-aligned, `B` under 1 KB),
+  file right (the markup view for md/HTML, ctui's textview for the rest,
+  a line for binary / over 8 MB / a submodule); one pane at a time under
+  60 columns. Files cached by blob hash, 64 MB / 64 files, least used
+  dropped (never the shown one: the textview points into it). Enter,
+  space (stay in the tree), ← → folds, `f` find (dialog), Backspace
+  back, `o`/`y` the GitHub page, Esc file -> tree -> card. The card's
+  Enter browses (a link selected with `[ ]` still opens it), `b` from
+  the table. The header: `› owner/repo › path`, right "N files · size"
+  (· cut by GitHub, reading X…). malloc_trim after the tree's parse:
+  linux's peak 118 MB RSS, 14.6 MB after (89 before the trim).
+- Headless pty runs against real gh: tig (README.adoc as prose, 314
+  files), glow (markdown README, a 500 KB png -> binary line), bat
+  (an anchor -> status line, `doc/README-zh.md` followed with doc/
+  revealed, Backspace back from the cache, find), linux (cut tree,
+  top merged, kernel/ and include/ read on open); ASan build through
+  bat/glow/linux: clean at exit. The skin-tone "🏻" left of the tree in
+  one dump is the harness wrapping a modifier kitty joins (step c's
+  table text), not ours.
+- Tests 2513/0 (git_test +39: argvs, order, lookups, rows/filter,
+  front pages, a cut tree's unread folders and two merges, 15 links, page
+  URLs, show kinds), SAN git clean, lint 0 new (3 analyzer findings in
+  the new file fixed: calloc'd order, qsort of none, join on strtok_r),
+  fuzz: case `\x06` (a tree parsed / merged into itself / walked, its
+  order checked; a link's path never `..`, `/` or `//`), 4 min clean.
+  `make format` also formatted gh.{c,h} (session 88's, unformatted).
+
 Session 88 (2026-09-28): ctui-git's GitHub support, step c: GitHub
 search.
 - **apps/git/gh.{h,c}** (the logic, tested): a search's argv (`gh api -X
