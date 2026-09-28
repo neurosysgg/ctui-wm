@@ -1,0 +1,248 @@
+#include "markup/view.h"
+
+#include <string.h>
+
+void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CTUI_WM_MARKUP *doc) {
+  ctui_wm_markup_lines_free(&v->lines);
+  ctui_wm_markup_free(v->doc);
+  v->doc = doc;
+  v->top = 0;
+  v->sel = -1;
+  v->width = 0; /* laid out on the next render */
+}
+
+void ctui_wm_markup_view_free(CTUI_WM_MARKUP_VIEW *v) {
+  ctui_wm_markup_lines_free(&v->lines);
+  ctui_wm_markup_free(v->doc);
+  v->doc = NULL;
+}
+
+static int scroll_to(CTUI_WM_MARKUP_VIEW *v, int top) {
+  int max = v->lines.nlines - v->page;
+  top = top > max ? max : top;
+  top = top < 0 ? 0 : top;
+  int moved = top != v->top;
+  v->top = top;
+  return moved;
+}
+
+/* the next link (dir 1) or previous one (-1) from the selected one, by
+ * where it shows; the first from the top of the view if none is */
+int ctui_wm_markup_view_select(CTUI_WM_MARKUP_VIEW *v, int dir) {
+  const CTUI_WM_MARKUP_LINES *l = &v->lines;
+  int best = -1;
+  int from = v->sel >= 0 ? l->link_line[v->sel] : (dir > 0 ? v->top - 1
+                                                            : v->top + v->page);
+  for (int i = 0; i < l->nlinks; i++) {
+    int li = l->link_line[i];
+    if (li < 0 || i == v->sel) {
+      continue;
+    }
+    /* same line: by index, in the direction */
+    int after = li > from || (li == from && v->sel >= 0 && i > v->sel);
+    int before = li < from || (li == from && v->sel >= 0 && i < v->sel);
+    if ((dir > 0 && after &&
+         (best < 0 || li < l->link_line[best] ||
+          (li == l->link_line[best] && i < best))) ||
+        (dir < 0 && before &&
+         (best < 0 || li > l->link_line[best] ||
+          (li == l->link_line[best] && i > best)))) {
+      best = i;
+    }
+  }
+  if (best < 0) {
+    return 0;
+  }
+  v->sel = best;
+  int li = l->link_line[best];
+  if (li < v->top || li >= v->top + v->page) {
+    scroll_to(v, li - v->page / 3);
+  }
+  return 1;
+}
+
+int ctui_wm_markup_view_key(CTUI_WM_MARKUP_VIEW *v,
+                            const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  int page = v->page > 1 ? v->page - 1 : 1;
+  switch (kp->type) {
+  case CTUI_KEY_UP:
+    return scroll_to(v, v->top - 1);
+  case CTUI_KEY_DOWN:
+    return scroll_to(v, v->top + 1);
+  case CTUI_KEY_PGUP:
+    return scroll_to(v, v->top - page);
+  case CTUI_KEY_PGDN:
+    return scroll_to(v, v->top + page);
+  case CTUI_KEY_CHAR:
+    return kp->ch == ' ' && !kp->mods ? scroll_to(v, v->top + page) : 0;
+  case CTUI_KEY_HOME:
+    return scroll_to(v, 0);
+  case CTUI_KEY_END:
+    return scroll_to(v, v->lines.nlines);
+  case CTUI_KEY_TAB:
+    return ctui_wm_markup_view_select(v, kp->mods & CTUI_MOD_SHIFT ? -1 : 1);
+  case CTUI_KEY_BACKTAB:
+    return ctui_wm_markup_view_select(v, -1);
+  default:
+    return 0;
+  }
+}
+
+static int width_n(const char *s, size_t n) {
+  int w = 0;
+  size_t i = 0;
+  while (i < n) {
+    int cw;
+    size_t k = ctui_utf8_cluster(s + i, n - i, NULL, &cw);
+    if (k == 0) {
+      break;
+    }
+    w += cw;
+    i += k;
+  }
+  return w;
+}
+
+int ctui_wm_markup_view_mouse(CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
+                              const CTUI_MOUSE_EVENT_DATA *m) {
+  if (!ctui_widget_contains(self, m->row, m->col)) {
+    return 0;
+  }
+  if (m->action == CTUI_MOUSE_SCROLL_UP) {
+    return scroll_to(v, v->top - 3);
+  }
+  if (m->action == CTUI_MOUSE_SCROLL_DOWN) {
+    return scroll_to(v, v->top + 3);
+  }
+  if (m->action != CTUI_MOUSE_PRESS || m->button != 0) {
+    return 0;
+  }
+  int li = v->top + m->row - self->y;
+  if (li >= v->lines.nlines) {
+    return 0;
+  }
+  const CTUI_WM_MARKUP_LINE *line = &v->lines.lines[li];
+  int col = 0, want = m->col - self->x;
+  for (uint32_t r = line->run; r < line->run + line->nrun; r++) {
+    const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[r];
+    int w = width_n(v->lines.text + x->off, x->len);
+    if (want >= col && want < col + w && x->link >= 0) {
+      v->sel = x->link;
+      return 2;
+    }
+    col += w;
+  }
+  return 0;
+}
+
+const char *ctui_wm_markup_view_link(const CTUI_WM_MARKUP_VIEW *v) {
+  return v->sel >= 0 && v->sel < v->lines.nlinks ? v->lines.links[v->sel]
+                                                 : NULL;
+}
+
+static CTUI_CELL role_cell(const CTUI_WM_MARKUP_VIEW *v, int role) {
+  if (v->roles) {
+    return v->roles[role];
+  }
+  const CTUI_STYLE *st = ctui_style_of(v->style);
+  CTUI_CELL c = {.fg = st->fg, .bg = st->bg};
+  switch (role) {
+  case CTUI_WM_MARKUP_HEADING:
+  case CTUI_WM_MARKUP_HEADING3:
+    c.fg = st->title_fg;
+    break;
+  case CTUI_WM_MARKUP_CODE:
+    /* a grey panel: 256 colours, what every terminal ctui runs in has */
+    c = (CTUI_CELL){.fg = 252, .bg = 236, .color_mode = CTUI_COLOR_MODE_256};
+    break;
+  case CTUI_WM_MARKUP_LINK:
+    c.fg = CTUI_COLOR_BLUE;
+    c.attr = CTUI_ATTR_UNDERLINE;
+    break;
+  case CTUI_WM_MARKUP_MARK:
+  case CTUI_WM_MARKUP_DIM:
+    c.fg = st->dim_fg;
+    break;
+  case CTUI_WM_MARKUP_NOTE:
+    c.fg = CTUI_COLOR_BLUE;
+    break;
+  case CTUI_WM_MARKUP_TIP:
+    c.fg = CTUI_COLOR_GREEN;
+    break;
+  case CTUI_WM_MARKUP_IMPORTANT:
+    c.fg = CTUI_COLOR_MAGENTA;
+    break;
+  case CTUI_WM_MARKUP_WARNING:
+    c.fg = CTUI_COLOR_YELLOW;
+    break;
+  case CTUI_WM_MARKUP_CAUTION:
+    c.fg = CTUI_COLOR_RED;
+    break;
+  default:
+    break;
+  }
+  return c;
+}
+
+/* s[0..n) from col on, cut at the pane's edge; returns the new col */
+static int draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
+                const char *s, size_t n, const CTUI_CELL *cell) {
+  if (col + width_n(s, n) <= self->w) {
+    return col + ctui_widget_puts_cell(self, comp, row, col, s, n, cell);
+  }
+  size_t i = 0;
+  while (i < n) {
+    int cw;
+    size_t k = ctui_utf8_cluster(s + i, n - i, NULL, &cw);
+    if (k == 0 || col + cw > self->w) {
+      break;
+    }
+    col += ctui_widget_puts_cell(self, comp, row, col, s + i, k, cell);
+    i += k;
+  }
+  return self->w;
+}
+
+void ctui_wm_markup_view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  ctui_wm_markup_view_draw(self->widget_data, self, comp);
+}
+
+void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
+                              CTUI_COMPOSITOR *comp) {
+  if (v->doc == NULL || self->w < 1) {
+    return;
+  }
+  if (v->width != self->w) {
+    /* keep the first line's place, roughly, across a new width */
+    double at = v->lines.nlines ? (double)v->top / v->lines.nlines : 0;
+    if (ctui_wm_markup_layout(v->doc, self->w, &v->lines) < 0) {
+      return;
+    }
+    v->width = self->w;
+    v->top = (int)(at * v->lines.nlines);
+  }
+  v->page = self->h;
+  scroll_to(v, v->top);
+  const CTUI_STYLE *st = ctui_style_of(v->style);
+  for (int r = 0; r < self->h && v->top + r < v->lines.nlines; r++) {
+    const CTUI_WM_MARKUP_LINE *line = &v->lines.lines[v->top + r];
+    int col = 0;
+    for (uint32_t i = line->run; i < line->run + line->nrun; i++) {
+      const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[i];
+      CTUI_CELL cell = role_cell(v, x->role);
+      cell.attr |= x->attr;
+      if (x->link >= 0 && x->link == v->sel) {
+        cell.color_mode = CTUI_COLOR_MODE_BASIC;
+        cell.fg = st->sel_fg;
+        cell.bg = st->sel_bg;
+      }
+      col = draw(self, comp, r, col, v->lines.text + x->off, x->len, &cell);
+    }
+    if (line->fill) {
+      CTUI_CELL cell = role_cell(v, line->fill);
+      for (; col < self->w; col++) {
+        ctui_widget_putc_cell(self, comp, r, col, ' ', &cell);
+      }
+    }
+  }
+}

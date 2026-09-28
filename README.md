@@ -123,6 +123,9 @@ is:
 - `src/widgets/`: ctui widgets only ctui-wm needs; `runtime.h` is what
   any widget (a plugin's too) may use from the process it runs in
 - `src/app/`: the built-in apps' shell (only they link it)
+- `src/markup/`: markdown and HTML for the terminal: one document model,
+  a front end for each, the layout and the scrolling view (the apps link
+  it; the zones don't)
 - `apps/NAME/` -> `ctui-NAME`: `apps/NAME/*.c` is the logic (the tests
   link it), `apps/NAME/ui/` the screen (only the app links it; private
   state behind `ui/NAME_internal.h`)

@@ -18,7 +18,8 @@ The harnesses: json (+ the config on top), jsonedit, desktop (.desktop
 entries, Exec argv, INI), git (log/status/refs/show), files (clipboard,
 base64, URLs, chooser filters), vmsxml (libvirt XML), text (art, tab
 groups, palette, river keys, window memory, timedatectl, wpctl, ddcutil,
-escapes), http (the net plugin's replies, URLs, redirects).
+escapes), http (the net plugin's replies, URLs, redirects), markup
+(markdown and HTML documents laid out at a width).
 """
 import argparse
 import glob
@@ -143,6 +144,20 @@ def seeds(name):
                 j(b"\x01https://api.open-meteo.com/v1/forecast?latitude=1",
                   "//geocoding-api.open-meteo.com/v1/search"),
                 j(b"\x01http://[::1]:8080/dir/page#frag", "../other")]
+    if name == "markup":
+        docs = [read(os.path.join(ROOT, p)) for p in
+                ("README.md", "ctui/README.md", "docs/git.md",
+                 "docs/files.md")]
+        return ([bytes([80]) + d for d in docs if d] +
+                [bytes([81]) + b"<html><body><h1>T</h1><p>a <b>b</b> "
+                 b"<a href='x'>c</a><br><img alt=i></p><ul><li>1<li>2"
+                 b"<ol><li>x</ol></ul><table><tr><th>A<td>B<tr><td><table>"
+                 b"<tr><td>in</table></table><pre> x\n y</pre>&amp;&#x41;"
+                 b"<script>no</script></body></html>",
+                 bytes([40]) + b"> [!NOTE]\n> - [x] **a** _b_ ~~c~~ `d`\n"
+                 b">   1. [l](u 't') [r][] <https://a.b> www.c.de\n\n"
+                 b"| a | b |\n|:-|-:|\n| 1 | 2 |\n\n```c\nx\n```\n"
+                 b"<p align=center><img src=x alt=y></p>\n\n[r]: /u\n"])
     return []
 
 
