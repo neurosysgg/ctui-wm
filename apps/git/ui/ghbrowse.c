@@ -8,8 +8,8 @@
 
 #include "git_internal.h"
 
-#include "ghtree.h"
 #include "base/libc.h"
+#include "ghtree.h"
 #include "widgets/textview.h"
 
 #include <stdarg.h>
@@ -17,8 +17,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define TREE_MAX (96u << 20)   /* the tree's JSON (linux's: ~16 MB) */
-#define FILE_MAX (8u << 20)    /* a file bigger isn't fetched */
+#define TREE_MAX (96u << 20)    /* the tree's JSON (linux's: ~16 MB) */
+#define FILE_MAX (8u << 20)     /* a file bigger isn't fetched */
 #define CACHE_BYTES (64u << 20) /* the files kept, at most */
 #define CACHE_N 64
 #define HIST_N 32
@@ -425,7 +425,8 @@ static void reach(const char *path) {
         ctui_wm_gh_tree_reveal(&g_tree, d);
         dir_open(d, 1);
       }
-      ctui_wm_git_status(0, "reading %s…", d >= 0 ? g_tree.e[d].path : "the top");
+      ctui_wm_git_status(0, "reading %s…",
+                         d >= 0 ? g_tree.e[d].path : "the top");
       return;
     }
     ctui_wm_git_status(1, "not in the repo: %s", path);
@@ -464,15 +465,15 @@ static void tree_done(CTUI_WM_GIT_JOB *j) {
     char msg[512];
     ctui_wm_gh_error(j->err, j->out.s, msg, sizeof msg);
     snprintf(g_tree_err, sizeof g_tree_err, "%s",
-             j->cut ? "the tree is too big to read here"
+             j->cut   ? "the tree is too big to read here"
              : msg[0] ? msg
                       : "gh failed");
     ctui_wm_git_clear(j);
     return;
   }
   char err[256];
-  int rc = ctui_wm_gh_tree_parse(j->out.s ? j->out.s : "", &g_tree, err,
-                                 sizeof err);
+  int rc =
+      ctui_wm_gh_tree_parse(j->out.s ? j->out.s : "", &g_tree, err, sizeof err);
   ctui_wm_git_clear(j);
   if (rc != 0) {
     snprintf(g_tree_err, sizeof g_tree_err, "GitHub's answer: %s", err);
@@ -526,8 +527,7 @@ void ctui_wm_git_ghb_open(const CTUI_WM_GH_REPO *r) {
   char buf[512];
   const char *args[8];
   if (ctui_wm_gh_tree_args(g_b_repo, NULL, 1, buf, sizeof buf, args) != 0) {
-    snprintf(g_tree_err, sizeof g_tree_err, "not a repo's name: %s",
-             g_b_repo);
+    snprintf(g_tree_err, sizeof g_tree_err, "not a repo's name: %s", g_b_repo);
     return;
   }
   g_tree_job.on_done = tree_done;
@@ -544,8 +544,8 @@ void ctui_wm_git_ghb_open(const CTUI_WM_GH_REPO *r) {
 static void follow(const char *url) {
   const CTUI_WM_GH_ENTRY *from = entry(g_shown);
   char path[4096];
-  int rc = ctui_wm_gh_link(g_b_repo, from ? from->path : "", url, path,
-                           sizeof path);
+  int rc =
+      ctui_wm_gh_link(g_b_repo, from ? from->path : "", url, path, sizeof path);
   if (rc == 0) {
     ctui_wm_git_gh_web(url);
     return;
@@ -610,9 +610,7 @@ void ctui_wm_git_ghb_found(int pick) {
 
 /* --- drawing --- */
 
-static int split_w(int w) {
-  return w < 60 ? 0 : ctui_wm_git_st_list_w(w);
-}
+static int split_w(int w) { return w < 60 ? 0 : ctui_wm_git_st_list_w(w); }
 
 static void tree_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
@@ -627,9 +625,9 @@ static void tree_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     const CTUI_WM_GH_ENTRY *e = &g_tree.e[i];
     int sel = row == g_sel;
     unsigned char bg = sel ? (g_focus ? st->dim_fg : st->sel_bg) : st->bg;
-    unsigned char fg = sel                         ? st->sel_fg
-                       : i == g_shown              ? st->mark_fg
-                       : e->type == CTUI_WM_GH_DIR ? st->title_fg
+    unsigned char fg = sel                          ? st->sel_fg
+                       : i == g_shown               ? st->mark_fg
+                       : e->type == CTUI_WM_GH_DIR  ? st->title_fg
                        : e->type == CTUI_WM_GH_FILE ? st->fg
                                                     : st->dim_fg;
     if (sel) {
@@ -674,8 +672,8 @@ static void tree_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
     ctui_widget_puts_cut(self, comp, r, x, s, room, fg, bg);
     if (sw && self->w - sw + 1 > x) {
-      ctui_widget_puts(self, comp, r, self->w - sw, size,
-                       sel ? fg : st->dim_fg, bg);
+      ctui_widget_puts(self, comp, r, self->w - sw, size, sel ? fg : st->dim_fg,
+                       bg);
     }
   }
 }
@@ -787,8 +785,8 @@ void ctui_wm_git_ghb_right(char *out, size_t cap) {
 }
 
 const char *ctui_wm_git_ghb_hint(void) {
-  if (g_focus && (g_kind == CTUI_WM_GH_SHOW_MD ||
-                  g_kind == CTUI_WM_GH_SHOW_HTML)) {
+  if (g_focus &&
+      (g_kind == CTUI_WM_GH_SHOW_MD || g_kind == CTUI_WM_GH_SHOW_HTML)) {
     return "\xe2\x86\x91\xe2\x86\x93 scroll \xc2\xb7 [ ] link \xc2\xb7 Enter "
            "follow \xc2\xb7 Backspace back \xc2\xb7 o web \xc2\xb7 y URL "
            "\xc2\xb7 Esc files";
@@ -956,8 +954,8 @@ int ctui_wm_git_ghb_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
       g_sel = row;
       const CTUI_WM_GH_ENTRY *e = entry(g_trows[row]);
       int x = m->col - g_body_w.x;
-      int on_fold = e->type == CTUI_WM_GH_DIR && !g_find[0] &&
-                    x <= 2 * e->depth + 2;
+      int on_fold =
+          e->type == CTUI_WM_GH_DIR && !g_find[0] && x <= 2 * e->depth + 2;
       if (again || on_fold || e->type != CTUI_WM_GH_DIR) {
         activate(0);
       }

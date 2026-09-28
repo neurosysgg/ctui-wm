@@ -17,16 +17,16 @@
 enum { CTUI_WM_GH_FILE, CTUI_WM_GH_DIR, CTUI_WM_GH_LINK, CTUI_WM_GH_SUB };
 
 typedef struct {
-  char *path;      /* from the repo's top: "docs/x.md" */
-  int name;        /* where path's last part starts */
-  int depth;       /* 0 = at the top */
-  int parent;      /* its directory's index, -1 = the top */
-  int span;        /* a directory: the entries under it (they follow it) */
-  int type;        /* CTUI_WM_GH_* */
-  int open;        /* a directory shown open (the app's) */
-  int unread;      /* a directory whose entries GitHub didn't all send */
-  long long size;  /* a file's bytes, -1 = unknown */
-  char sha[41];    /* its blob's (a submodule's: its commit) */
+  char *path;     /* from the repo's top: "docs/x.md" */
+  int name;       /* where path's last part starts */
+  int depth;      /* 0 = at the top */
+  int parent;     /* its directory's index, -1 = the top */
+  int span;       /* a directory: the entries under it (they follow it) */
+  int type;       /* CTUI_WM_GH_* */
+  int open;       /* a directory shown open (the app's) */
+  int unread;     /* a directory whose entries GitHub didn't all send */
+  long long size; /* a file's bytes, -1 = unknown */
+  char sha[41];   /* its blob's (a submodule's: its commit) */
 } CTUI_WM_GH_ENTRY;
 
 /* entries in display order: each directory followed by what's in it,
@@ -34,10 +34,10 @@ typedef struct {
 typedef struct {
   CTUI_WM_GH_ENTRY *e;
   int count;
-  int *by_path;     /* indices sorted by path (bytes), for lookups */
-  int files;        /* not directories */
-  long long bytes;  /* the files' sizes added up */
-  int truncated;    /* GitHub sent only part of it */
+  int *by_path;    /* indices sorted by path (bytes), for lookups */
+  int files;       /* not directories */
+  long long bytes; /* the files' sizes added up */
+  int truncated;   /* GitHub sent only part of it */
 } CTUI_WM_GH_TREE;
 
 /* argv (8 slots, NULL-terminated) for repo's ("owner/name") tree -- the
@@ -58,8 +58,8 @@ int ctui_wm_gh_tree_parse(const char *json, CTUI_WM_GH_TREE *t, char *err,
  * merged into t: what t hasn't got is added (its directories unread), dir
  * is read. Entries move: indices from before mean nothing after. 0, or -1
  * with err set (t as it was). */
-int ctui_wm_gh_tree_merge(CTUI_WM_GH_TREE *t, const char *json,
-                          const char *dir, char *err, size_t cap);
+int ctui_wm_gh_tree_merge(CTUI_WM_GH_TREE *t, const char *json, const char *dir,
+                          char *err, size_t cap);
 void ctui_wm_gh_tree_free(CTUI_WM_GH_TREE *t);
 
 /* path's entry (a trailing '/' allowed, "" = none), -1 if there's none */

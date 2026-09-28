@@ -353,8 +353,8 @@ int ctui_wm_gh_tree_parse(const char *json, CTUI_WM_GH_TREE *t, char *err,
   return 0;
 }
 
-int ctui_wm_gh_tree_merge(CTUI_WM_GH_TREE *t, const char *json,
-                          const char *dir, char *err, size_t cap) {
+int ctui_wm_gh_tree_merge(CTUI_WM_GH_TREE *t, const char *json, const char *dir,
+                          char *err, size_t cap) {
   CTUI_WM_JSON *v = ctui_wm_json_parse(json, err, cap);
   if (!v) {
     return -1;
@@ -452,8 +452,7 @@ int ctui_wm_gh_tree_rows(const CTUI_WM_GH_TREE *t, const char *filter,
   }
   for (int i = 0; i < t->count;) {
     rows[n++] = i;
-    i += t->e[i].type == CTUI_WM_GH_DIR && !t->e[i].open ? 1 + t->e[i].span
-                                                          : 1;
+    i += t->e[i].type == CTUI_WM_GH_DIR && !t->e[i].open ? 1 + t->e[i].span : 1;
   }
   return n;
 }
@@ -600,10 +599,9 @@ int ctui_wm_gh_link(const char *repo, const char *from, const char *url,
   if (!url[0] || url[0] == '#') {
     return -1;
   }
-  static const char *const hosts[] = {"https://github.com/",
-                                      "http://github.com/",
-                                      "https://www.github.com/",
-                                      "http://www.github.com/"};
+  static const char *const hosts[] = {
+      "https://github.com/", "http://github.com/", "https://www.github.com/",
+      "http://www.github.com/"};
   for (int i = 0; i < 4; i++) {
     const char *rest = after(url, hosts[i]);
     if (rest) {
@@ -683,8 +681,8 @@ int ctui_wm_gh_show_kind(const char *path, const char *data, size_t len) {
     return up >= 4 && !name[up] ? CTUI_WM_GH_SHOW_PROSE : CTUI_WM_GH_SHOW_TEXT;
   }
   static const char *const html[] = {".html", ".htm", ".xhtml"};
-  static const char *const prose[] = {".txt", ".rst", ".adoc", ".asciidoc",
-                                      ".org", ".text"};
+  static const char *const prose[] = {".txt",      ".rst", ".adoc",
+                                      ".asciidoc", ".org", ".text"};
   for (size_t i = 0; i < sizeof html / sizeof *html; i++) {
     if (!strcasecmp(dot, html[i])) {
       return CTUI_WM_GH_SHOW_HTML;
