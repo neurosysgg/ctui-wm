@@ -1914,6 +1914,60 @@ Estimate: a session each.
 
 ## Session log
 
+Session 90 (2026-09-28): step d committed (4ea29d9, user-confirmed);
+ctui-git's GitHub support, step e: a repo's history cloned into memory.
+- **apps/git/ghclone.{h,c}** (tested): the clones' root
+  (`$XDG_RUNTIME_DIR/ctui-git`, else `/tmp/ctui-git-UID`), a repo's dir
+  `ROOT/PID/OWNER/NAME` (owner/name checked against GitHub's characters:
+  no `..`, one slash), the sweep of dead pids' dirs (a live one's and
+  non-numbers stay), rmtree (nftw depth-first, links not followed, one
+  filesystem), the argvs: `clone --filter=blob:none --no-checkout
+  --progress -- URL DIR` (https only) and the keep, `clone
+  --filter=blob:none --reference-if-able MEM --dissociate --progress --
+  URL DEST`; ask first past 256 MB of GitHub's size or half the free
+  space; git's stderr's last line (progress, `\r`-separated) and its
+  failure (the last `fatal:`/`error:` line).
+- Measured first: tig blobless no-checkout 0.9 s / 1.9 MB; `git show`
+  in it fetches the commit's blobs in one go (0.6 s); the keep via
+  `--reference --dissociate` transfers nothing, checks out (HEAD's blobs
+  fetched), 1.1 s, no alternates left, `remote.origin.promisor` true.
+  A no-checkout clone's `git status` shows every file deleted-staged:
+  hence read only.
+- **apps/git/ui/memclone.c**: `c` (table, card, browse) clones; one
+  cloning when another is asked for is killed and its dir removed; one
+  cloned is reopened. Done: the Log opens, the header `OWNER/NAME (in
+  memory)`, the status line its size ("jonas/tig in memory (1.9 MB) · K
+  keeps it"). While cloning/keeping the status line shows git's last
+  progress line (gitrun jobs now keep stderr's last 512 bytes, `tail`,
+  and an `on_err` hook that redraws). Read only: the Status page says so
+  (header "not checked out"), `op_start` refuses, the Branches page's
+  n/t/R/d/s/a/p refuse and Enter shows the branch's log. `K` (Log,
+  Status, Branches) asks for the dir (`~/Projects/NAME`, `~/NAME` without
+  ~/Projects; must be absolute, must not exist), keeps, drops the memory
+  one, rescans the repos, opens the kept one. Quit removes `ROOT/PID`;
+  start sweeps dead ones. `repos.c`'s tilde() is shared now.
+- **SIGHUP/SIGTERM quit like `q`** in ctui-git (a self-pipe the loop
+  watches: ctui's select swallows EINTR), so a closed tab removes its
+  clones too. The other apps still die on them (their state is on disk).
+- **ctui bug found and fixed** (ctui cfc5363, pushed, submodule bumped):
+  the first headless run hung after the clone: its done-handler started
+  `git log`, whose stderr pipe got the clone's just-closed fd number,
+  and `ctui_io_dispatch()` ran the newcomer's watch with the old fd's
+  readiness -- a blocking read on stderr while git log blocked on a full
+  stdout. Dispatch now walks only the watches there when select() ran
+  (input_test `test_io_fd_reuse`; ctui 496/0). gitrun's job pipes are
+  O_NONBLOCK too now (on_out/on_err already took EAGAIN).
+- Headless pty runs against real GitHub (scratch HOME/XDG_RUNTIME_DIR,
+  GH_CONFIG_DIR the real one): tig cloned, log, a commit's patch, Status
+  message, Branches (1 local, 11 remote, 60 tags), K -> `~/tig` checked
+  out, clean status, origin github; the harness's SIGTERM removed the
+  memory dir. linux: the ask (6.1 GB on GitHub), Cancel leaves nothing.
+  The same run on an ASan build: no reports, dir gone after `q`.
+- Tests 2527/0 (git_test +14: dirs, refused names, argvs, the ask,
+  last/fail lines, sweep with a fake alive(), rmtree), SAN git clean,
+  lint 0 new. `make format` also formatted ghtree.{c,h} and ghbrowse.c
+  (session 89's).
+
 Session 89 (2026-09-28): ctui-git's GitHub support, step d: a found repo
 browsed in memory.
 - **apps/git/ghtree.{h,c}** (the logic, tested): the argvs (`gh api

@@ -6,17 +6,21 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-28, session 89)
+## State (2026-09-28, session 90)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 89 built step d of ctui-git's GitHub
-support (HISTORY.md session 89): a found repo browsed in memory -- its
-tree in one gh call (a cut one read further as folders open), files
-fetched on open into a cache, the README first, its links followed in
-the repo (uncommitted, not installed, not yet user-tried). Session 88
+tried them). Latest: session 90 built step e of ctui-git's GitHub
+support (HISTORY.md session 90): `c` clones a found repo blobless into
+memory (`$XDG_RUNTIME_DIR/ctui-git/PID/`) and opens its Log / commits /
+Branches read only, `K` keeps it as a real clone; and fixed a ctui io
+bug it hit (ctui cfc5363, pushed; committed 8449265..92b9a43, not
+installed). Session 89 built step d (HISTORY.md session 89): a
+found repo browsed in memory -- its tree in one gh call (a cut one read
+further as folders open), files fetched on open into a cache, the README
+first, its links followed in the repo (committed, user-tried). Session 88
 built step c (HISTORY.md session 88): a GitHub page searching through
 gh, results paged in, a result's card in the markup view (committed,
 user-tried). Session 87 planned ctui-git's GitHub support and
@@ -109,9 +113,9 @@ ahead prefaulted (`MADV_WILLNEED`/`POPULATE_READ` from the UI tick, the
 way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 (b) is small; it trades a number for a new realtime path.
 
-**Next: the user tries step d** (`ctui-git --github=QUERY`, `b` on a
-result; bat, glow and linux were the headless test repos) and says
-commit; then step e (history in RAM: a blobless clone), then ctui-mail.
+**Next: ctui-mail** (the pile, below): plan it first. ctui-git's GitHub
+steps a-e are done and committed (e in session 90, the user liked it);
+steps f+ (a local repo's GitHub side) stay in the section below.
 
 ## kitty fork (session 80)
 
@@ -408,11 +412,11 @@ GB): tig 1.0 s / 1.9 MB / 2921 commits, kitty 1.5 s / 22 MB / 19k
   Left: `#anchor` links (the markup view would need its headings'
   lines), images (kitty) for a file or a README's `<img>`, syntax
   colours for code, a local repo's README in ctui-git.
-- **e. history in RAM**: `c` = blobless clone into
-  `$XDG_RUNTIME_DIR/ctui-git/OWNER/REPO`, then the existing Log /
-  commit / Branches pages on it (blobs fetched lazily). Removed on quit,
-  leftovers cleared at start; big repos (card size) ask first; `K` keeps
-  it as a real clone under `~/Projects`.
+- **e done** (session 90, HISTORY.md): `c` clones blobless into
+  memory, Log / commit / Branches on it read only, `K` keeps it.
+  Left: in-memory clones on the Repos page (now: `c` again reopens
+  one), a way to cancel a clone short of `c` on another or quitting,
+  the other apps quitting cleanly on SIGHUP/SIGTERM too.
 - **f+. local repos on GitHub**: PRs, issues, CI status, push/pull (the
   rest of the pile item); staging lines, not just hunks.
 
