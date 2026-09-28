@@ -42,6 +42,7 @@ static const struct {
     {"+ -", "zoom in / out around the cursor"},
     {"f", "fit the whole take"},
     {"z", "zoom to the selection"},
+    {"s", "waveform / spectrogram"},
     {"Esc", "clear the selection"},
     {"", ""},
     {"ctrl+o", "open a file"},
@@ -488,6 +489,11 @@ int ctui_wm_audio_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 1;
   case 'z':
     zoom_selection();
+    return 1;
+  case 's':
+    g_spectro = !g_spectro;
+    g_lanes_dirty = 1;
+    ctui_wm_audio_msg(0, "%s", g_spectro ? "spectrogram" : "waveform");
     return 1;
   default:
     return 0;

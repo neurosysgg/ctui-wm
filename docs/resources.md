@@ -195,6 +195,47 @@ runs come and go, not counted):
 It holds the log's commits it has read (2000 ahead of the cursor), not
 the whole history.
 
+ctui-audio (2026-09-28) against Audacity 3.7.9, each in a sandbox: a
+private PipeWire + WirePlumber (a null sink, a virtual source as the
+default input), a headless sway (Audacity through Xwayland), their
+state and temp dirs on disk; ctui-audio in a kitty of its own (on your
+desktop it's a tab of the terminal zone's kitty: a few MiB more there,
+not a whole kitty). Both recorded from the virtual source, which was
+silent (the per-block work doesn't depend on what's in the audio);
+Audacity recorded at its 44.1 kHz project default, resampling the
+48 kHz graph. Three runs each (`tools/audiobench.py`), Ryzen 7 5800X;
+MiB PSS, CPU in % of a core:
+
+| | ctui-audio | its kitty | Audacity |
+|---|---:|---:|---:|
+| start, empty window, to idle | 0.2 s | | 2.2 s |
+| empty, idle | 6.6, 0 % | 80-82, 0 % | 143-152, 1.0-1.2 % |
+| recording (60 s, stereo) | 0.69 % | 1.8-2.0 % | 6.8-7.1 % |
+| after the take, idle | 30 (spool 23), 0 % | 107-110 | 178-189, 1.0-1.1 % |
+| start with a 20 min FLAC, to idle | 1.0 s | | 3.3 s |
+| the 20 min FLAC open, idle | 447-455 (spool 432-440; the rest 15), 0 % | 103-105 | 139-141, 1.0-1.2 % |
+
+- "spool" is ctui-audio's mapped spool file (the take's raw float
+  samples, `Pss_File`): page cache that counts against the process
+  because it's mapped, and that the kernel can drop and read back.
+  Audacity keeps the same samples in an SQLite file it reads, so its
+  page cache isn't counted anywhere. Without the spool, ctui-audio holds
+  15 MiB with the 20 min file open (anon 9.4 of it: the summaries and
+  the spectrogram's 7 MiB).
+- The kitty's share while recording is the lane redrawn every 500 ms
+  (an image of the whole lanes' size); idle, nothing.
+- Audacity idles at ~1 % (its meters and timers); ctui-audio wakes only
+  for what it shows.
+
+What the spectrogram (session 86) costs: its 128 bands per block and
+channel add 38 ms to the summaries of 20 min of 48 kHz stereo (147 ->
+185 ms; the whole open, decode included, is 1.8 s) and 128 bytes per
+block and channel (7 MiB for those 20 min). Repainting a 2100x600 lane
+over the whole 20 min: the waveform 0.7 ms (columns 0.25 + raster 0.45),
+the spectrogram 4.9 ms (3.3 + 1.6); 10 s across: 0.8 vs 1.9 ms. A lane is
+only repainted when the view changes, and kitty taking the image costs
+more than either.
+
 ## As a lean VM host
 
 The same question in a VM, for a machine whose job is running guests:
@@ -486,6 +527,7 @@ tools/memprobe.py compare --apps --window 20   # + each with its apps open
 tools/memprobe.py show mem.jsonl               # every logged run, totals
 tools/memprobe.py bench viz --headless --signal music --secs 30
 make tools/vizbench && tools/vizbench -W 216 -H 20 [-c 65536]
+tools/audiobench.py [ctui|audacity] [--rec S]  # ctui-audio vs Audacity, ~4 min
 ```
 
 Add `--log mem.jsonl` to keep a run, `--shots DIR` for a screenshot of the

@@ -152,8 +152,8 @@ static void paste(void) {
   if (ctui_wm_audio_edit_begin() != 0) {
     return;
   }
-  int rc = selected() ? ctui_wm_audio_pieces_delete(&g_doc, g_sel_a, g_sel_b)
-                      : 0;
+  int rc =
+      selected() ? ctui_wm_audio_pieces_delete(&g_doc, g_sel_a, g_sel_b) : 0;
   rc = rc == 0 ? ctui_wm_audio_pieces_paste(&g_doc, at, &g_clip) : rc;
   if (edit_done(rc, at, at + g_clip_frames) != 0) {
     return;
@@ -223,8 +223,8 @@ static void normalize(void) {
   double g = pow(10.0, NORMALIZE_DB / 20.0) / peak;
   if (gain(a, b, (float)g) == 0) {
     ctui_wm_audio_msg(0, "Normalized %s to %g dBFS: %+.1f dB",
-                      selected() ? "the selection" : "all of it",
-                      NORMALIZE_DB, 20.0 * log10(g));
+                      selected() ? "the selection" : "all of it", NORMALIZE_DB,
+                      20.0 * log10(g));
   }
 }
 
@@ -242,8 +242,7 @@ static void gain_ask(void) {
   snprintf(g_gain_text, sizeof g_gain_text,
            "Louder or quieter by how many dB (-6 halves it, +6 doubles "
            "it; empty: %s): %s (%s).",
-           g_gain_last,
-           selected() ? "the selection" : "all of it", t);
+           g_gain_last, selected() ? "the selection" : "all of it", t);
   g_gain_entry.style = &g_sh.style;
   ctui_entry_clear(&g_gain_entry);
   g_dlg_kind = AUDIO_DLG_GAIN;

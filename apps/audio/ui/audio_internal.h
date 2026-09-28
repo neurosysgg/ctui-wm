@@ -47,6 +47,7 @@ extern int g_cell_w, g_cell_h;
 extern int g_kitty;       /* kitty graphics negotiated: the lanes are images */
 extern int g_lanes_dirty; /* the lane image wants repainting */
 extern int g_fitted;      /* the view is "the whole take": kept on resize */
+extern int g_spectro;     /* the lanes show the spectrogram (s) */
 
 /* playback */
 extern CTUI_WM_AUDIO_PLAY *g_play;
@@ -109,6 +110,7 @@ void ctui_wm_audio_full_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
  * terminal); the next frame puts them back */
 void ctui_wm_audio_images_hide(void);
 void ctui_wm_audio_images_free(void);
+void ctui_wm_audio_text_free(void);
 /* the view keeps the frame in sight (scrolls if it isn't) */
 void ctui_wm_audio_follow(size_t frame);
 

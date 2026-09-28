@@ -5,6 +5,7 @@
  * pastes, gains and fades against the same edits on plain arrays; the
  * peak; undo/redo and its cap), a lane's columns from
  * crafted takes (summaries, the samples when zoomed in, a piece's gain),
+ * the spectrogram's bands, columns and raster,
  * the vector raster against a plain one, WAV/FLAC written by the export
  * and read back by the decode, the recording ring under a fake producer
  * (what's ready, dropouts, the meter; a producer thread against the UI's
@@ -201,6 +202,29 @@ static float tone_fn(size_t i, int c) {
   return (float)(0.5 * sin(2 * M_PI * g_freq[g_tone] * (double)i / 48000.0));
 }
 
+/* band k (at 48 kHz) shows f Hz: its centre within a band or an FFT bin
+ * (23 Hz) of f */
+static int near_band(int k, double f) {
+  double lo, hi;
+  ctui_wm_audio_spec_band_hz(48000, k, &lo, &hi);
+  double tol = hi - lo > 48000.0 / CTUI_WM_AUDIO_BLOCK
+                   ? hi - lo
+                   : 48000.0 / CTUI_WM_AUDIO_BLOCK;
+  return fabs((lo + hi) / 2 - f) <= tol;
+}
+
+/* the spectrogram band f Hz falls in, at 48 kHz */
+static int band_of(double f) {
+  for (int k = 0; k < CTUI_WM_AUDIO_SPEC_BANDS; k++) {
+    double lo, hi;
+    ctui_wm_audio_spec_band_hz(48000, k, &lo, &hi);
+    if (f >= lo && f < hi) {
+      return k;
+    }
+  }
+  return -1;
+}
+
 static void test_summary(void) {
   CTUI_WM_AUDIO_ANALYSER *an = ctui_wm_audio_analyser_new(48000);
   static const char *names[3] = {"low", "mid", "high"};
@@ -210,7 +234,27 @@ static void test_summary(void) {
       x[i] = tone_fn((size_t)i, 0);
     }
     CTUI_WM_AUDIO_SUM s;
-    ctui_wm_audio_summarize(an, x, CTUI_WM_AUDIO_BLOCK, 1, &s);
+    unsigned char spec[CTUI_WM_AUDIO_SPEC_BANDS];
+    ctui_wm_audio_summarize(an, x, CTUI_WM_AUDIO_BLOCK, 1, &s, spec);
+    /* the spectrogram: the loudest band is the tone's (down low, where a
+     * band is narrower than a bin, within a bin of it), at -6 dBFS (a 0.5
+     * sine) give or take the window's scalloping; three octaves off, 40
+     * dB down */
+    int kmax = 0;
+    for (int k = 1; k < CTUI_WM_AUDIO_SPEC_BANDS; k++) {
+      kmax = spec[k] > spec[kmax] ? k : kmax;
+    }
+    int kt = band_of(g_freq[g_tone]);
+    int kf = band_of(g_tone == 2 ? g_freq[g_tone] / 8 : g_freq[g_tone] * 8);
+    double db =
+        spec[kmax] / CTUI_WM_AUDIO_SPEC_PER_DB + CTUI_WM_AUDIO_SPEC_FLOOR_DB;
+    double far =
+        spec[kf] / CTUI_WM_AUDIO_SPEC_PER_DB + CTUI_WM_AUDIO_SPEC_FLOOR_DB;
+    CTUI_TEST_ASSERT(near_band(kmax, g_freq[g_tone]) && db > -10 && db < -4 &&
+                         far < db - 40,
+                     "summary: a %.0f Hz tone's spectrogram peaks in its "
+                     "band (%d, want %d) at %.1f dB, %.1f dB 3 octaves off",
+                     g_freq[g_tone], kmax, kt, db, far);
     int top = s.band[0] > s.band[1] ? (s.band[0] > s.band[2] ? 0 : 2)
                                     : (s.band[1] > s.band[2] ? 1 : 2);
     float total = s.band[0] + s.band[1] + s.band[2];
@@ -427,6 +471,113 @@ static void test_lane(void) {
   ctui_wm_audio_pieces_free(&l);
   ctui_wm_audio_sums_free(&m);
   ctui_wm_audio_source_close(&s, 1);
+}
+
+/* 1 kHz for a second, then 100 Hz, at 0.5 */
+static float two_tones_fn(size_t i, int c) {
+  (void)c;
+  double f = i < 48000 ? 1000 : 100;
+  return (float)(0.5 * sin(2 * M_PI * f * (double)i / 48000.0));
+}
+
+static int loudest(const unsigned char *q) {
+  int k = 0;
+  for (int j = 1; j < CTUI_WM_AUDIO_SPEC_BANDS; j++) {
+    k = q[j] > q[k] ? j : k;
+  }
+  return k;
+}
+
+static void test_spectrum(void) {
+  enum { NB = CTUI_WM_AUDIO_SPEC_BANDS, W = 120 };
+  CTUI_WM_AUDIO_SOURCE s;
+  source_fill(&s, 48000, 1, 96000, two_tones_fn);
+  CTUI_WM_AUDIO_SUMS m;
+  ctui_wm_audio_sums_init(&m, 48000, 1);
+  ctui_wm_audio_sums_finish(&m, &s);
+  CTUI_WM_AUDIO_PIECES l = {0};
+  CTUI_WM_AUDIO_PIECE p = {.len = 96000, .gain = 1};
+  ctui_wm_audio_pieces_add(&l, &p);
+  CTUI_WM_AUDIO_SOURCE *src[1] = {&s};
+  CTUI_WM_AUDIO_SUMS *sums[1] = {&m};
+  CTUI_WM_AUDIO_VIEWDOC d = {&l, src, sums, 1};
+
+  static unsigned char cols[W * NB];
+  unsigned char have[W], have_w[W];
+  CTUI_WM_AUDIO_SUM wcols[W];
+  ctui_wm_audio_lane_spectrum(&d, 0, -9600, 960, W, cols, have);
+  ctui_wm_audio_lane_columns(&d, 0, -9600, 960, W, wcols, have_w);
+  CTUI_TEST_ASSERT(memcmp(have, have_w, W) == 0 && !have[0] && have[10] &&
+                       have[109] && !have[110],
+                   "spectrum: the same columns as the waveform's (none "
+                   "before the start or past the end)");
+  int k1k = loudest(cols + 30 * NB), k100 = loudest(cols + 90 * NB);
+  CTUI_TEST_ASSERT(near_band(k1k, 1000) && near_band(k100, 100),
+                   "spectrum: 1 kHz, then 100 Hz (bands %d, %d)", k1k, k100);
+  unsigned char full = cols[30 * NB + k1k];
+
+  /* zoomed in: the block a column lies in */
+  ctui_wm_audio_lane_spectrum(&d, 0, 20000, 0.5, 4, cols, have);
+  CTUI_TEST_ASSERT(
+      have[0] &&
+          memcmp(cols, ctui_wm_audio_sums_spec(&m, 20000 / CTUI_WM_AUDIO_BLOCK),
+                 NB) == 0,
+      "spectrum: zoomed in, a column is its block's");
+
+  /* half gain: 6 dB down; silence: nothing, but still there */
+  l.p[0].gain = 0.5f;
+  ctui_wm_audio_lane_spectrum(&d, 0, -9600, 960, W, cols, have);
+  double drop = (full - cols[30 * NB + k1k]) / CTUI_WM_AUDIO_SPEC_PER_DB;
+  CTUI_TEST_ASSERT(fabs(drop - 6.02) < 0.5,
+                   "spectrum: half gain = %.2f dB down", drop);
+  l.p[0].gain = 0;
+  ctui_wm_audio_lane_spectrum(&d, 0, -9600, 960, W, cols, have);
+  int all0 = 1;
+  for (int i = 10 * NB; i < 110 * NB; i++) {
+    all0 &= cols[i] == 0;
+  }
+  CTUI_TEST_ASSERT(all0 && have[50], "spectrum: silence shows nothing");
+
+  /* two pieces, the second second first */
+  l.p[0] = (CTUI_WM_AUDIO_PIECE){.start = 48000, .len = 48000, .gain = 1};
+  p = (CTUI_WM_AUDIO_PIECE){.start = 0, .len = 48000, .gain = 1};
+  ctui_wm_audio_pieces_add(&l, &p);
+  ctui_wm_audio_lane_spectrum(&d, 0, 0, 960, 100, cols, have);
+  CTUI_TEST_ASSERT(near_band(loudest(cols + 20 * NB), 100) &&
+                       near_band(loudest(cols + 80 * NB), 1000),
+                   "spectrum: pieces in their list's order");
+  ctui_wm_audio_pieces_free(&l);
+  ctui_wm_audio_sums_free(&m);
+  ctui_wm_audio_source_close(&s, 1);
+
+  /* the raster: loud all over, nothing, nothing selected, not there,
+   * only the lowest band (two rows a band: the bottom row is band 0's
+   * alone) */
+  CTUI_WM_AUDIO_LOOK lk = {{10, 10, 20}, {40, 40, 80}, {60, 60, 60}, {1, 2, 3}};
+  enum { RW = 5, RH = 2 * NB };
+  static unsigned char rc[RW * NB], tmp[RW * NB], px[RW * RH * 4];
+  memset(rc, 0, sizeof rc);
+  memset(rc, 255, NB);
+  rc[4 * NB] = 255;
+  unsigned char rhave[RW] = {1, 1, 1, 0, 1};
+  ctui_wm_audio_lane_spec_raster(rc, rhave, RW, RH, 2, 3, &lk, tmp, px, RW * 4);
+#define PX(x, y) (px + ((size_t)(y) * RW + (x)) * 4)
+  uint8_t top[3];
+  ctui_wm_audio_lane_spec_colour(&lk, 255, top);
+  CTUI_TEST_ASSERT(memcmp(PX(0, 0), top, 3) == 0 &&
+                       memcmp(PX(0, RH - 1), top, 3) == 0 && top[0] > 240 &&
+                       top[1] > 240,
+                   "spec raster: full scale is near white, top to bottom");
+  CTUI_TEST_ASSERT(memcmp(PX(1, 0), lk.bg, 3) == 0 &&
+                       memcmp(PX(1, RH - 1), lk.bg, 3) == 0 &&
+                       memcmp(PX(2, RH / 2), lk.sel_bg, 3) == 0 &&
+                       memcmp(PX(3, 7), lk.empty, 3) == 0 && PX(3, 7)[3] == 255,
+                   "spec raster: the floor is the background (selected: "
+                   "the selection's), no audio the empty colour");
+  CTUI_TEST_ASSERT(memcmp(PX(4, RH - 1), top, 3) == 0 &&
+                       memcmp(PX(4, 0), lk.bg, 3) == 0,
+                   "spec raster: the lowest band at the bottom");
+#undef PX
 }
 
 /* the raster, one pixel at a time */
@@ -1210,6 +1361,7 @@ int main(void) {
   test_render();
   test_lane();
   test_raster();
+  test_spectrum();
   test_files();
   test_worker();
   test_insert();

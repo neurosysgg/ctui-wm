@@ -46,4 +46,32 @@ void ctui_wm_audio_lane_raster(const CTUI_WM_AUDIO_SUM *cols,
 void ctui_wm_audio_lane_colour(const CTUI_WM_AUDIO_SUM *c, uint8_t outer[3],
                                uint8_t inner[3]);
 
+/* --- the spectrogram (s) --- */
+
+/* channel ch's spectrogram columns for pixels [0, w), laid out like
+ * ctui_wm_audio_lane_columns(): column x = SPEC_BANDS level bytes at
+ * cols + x*SPEC_BANDS (lowest band first), each band the loudest of the
+ * blocks the column covers, a piece's gain added in dB; zoomed in, the
+ * block a column lies in. have[x] as there. */
+void ctui_wm_audio_lane_spectrum(const CTUI_WM_AUDIO_VIEWDOC *d, int ch,
+                                 double from, double fpp, int w,
+                                 unsigned char *cols, unsigned char *have);
+
+/* the spectrogram's pixels (w x h, like ctui_wm_audio_lane_raster()): the
+ * low bands at the bottom, between bands interpolated, a level's colour
+ * from dark (look->bg: SPEC_SHOW_DB and below) through purple, red and
+ * orange to near white (0 dBFS); selected columns tinted towards
+ * look->sel_bg. scratch: w * SPEC_BANDS bytes. */
+#define CTUI_WM_AUDIO_SPEC_SHOW_DB -96.0
+void ctui_wm_audio_lane_spec_raster(const unsigned char *cols,
+                                    const unsigned char *have, int w, int h,
+                                    int sel0, int sel1,
+                                    const CTUI_WM_AUDIO_LOOK *look,
+                                    unsigned char *scratch, unsigned char *rgba,
+                                    size_t stride);
+
+/* level byte v's colour (the unselected one) */
+void ctui_wm_audio_lane_spec_colour(const CTUI_WM_AUDIO_LOOK *look,
+                                    unsigned char v, uint8_t rgb[3]);
+
 #endif

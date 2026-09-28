@@ -87,9 +87,18 @@ static void segment(ACC *a, const CTUI_WM_AUDIO_SOURCE *s,
   }
 }
 
-void ctui_wm_audio_lane_columns(const CTUI_WM_AUDIO_VIEWDOC *d, int ch,
-                                double from, double fpp, int w,
-                                CTUI_WM_AUDIO_SUM *cols, unsigned char *have) {
+/* the walk both kinds of column share: for column x, every piece that
+ * plays in it handed to seg() with the source frames it covers there and
+ * its gain at their middle; then done() says whether anything did. The
+ * pieces are walked once across the columns. */
+typedef void (*SEG_FN)(void *ctx, int x, const CTUI_WM_AUDIO_SOURCE *s,
+                       const CTUI_WM_AUDIO_SUMS *m, int c0, int c1, size_t s0,
+                       size_t s1, float g);
+typedef int (*DONE_FN)(void *ctx, int x); /* 1: the column has something */
+
+static void walk(const CTUI_WM_AUDIO_VIEWDOC *d, int ch, double from,
+                 double fpp, int w, SEG_FN seg, DONE_FN done, void *ctx,
+                 unsigned char *have) {
   const CTUI_WM_AUDIO_PIECES *l = d->pieces;
   int pi = 0;
   size_t pstart = 0; /* piece pi's first document frame */
@@ -101,9 +110,8 @@ void ctui_wm_audio_lane_columns(const CTUI_WM_AUDIO_VIEWDOC *d, int ch,
       have[x] = 0;
       continue;
     }
-    ACC acc = {0};
-    /* the pieces are walked once across the columns: back up only if the
-     * view starts before the piece we're on (never, going left to right) */
+    /* back up only if the view starts before the piece we're on (never,
+     * going left to right) */
     while (pi > 0 && f0 < pstart) {
       pi--;
       pstart -= l->p[pi].len;
@@ -120,8 +128,8 @@ void ctui_wm_audio_lane_columns(const CTUI_WM_AUDIO_VIEWDOC *d, int ch,
         const CTUI_WM_AUDIO_SOURCE *s = d->src[p->source];
         int c0, c1;
         chans(d->channels, s->channels, ch, &c0, &c1);
-        segment(&acc, s, d->sums[p->source], c0, c1, p->start + o0,
-                p->start + o1, g < 0 ? -g : g);
+        seg(ctx, x, s, d->sums[p->source], c0, c1, p->start + o0, p->start + o1,
+            g < 0 ? -g : g);
       }
       if (pend <= f0) { /* wholly left of this column: done with it */
         pi = qi + 1;
@@ -130,18 +138,102 @@ void ctui_wm_audio_lane_columns(const CTUI_WM_AUDIO_VIEWDOC *d, int ch,
       qstart = pend;
       qi++;
     }
-    have[x] = (unsigned char)(acc.any && acc.weight > 0);
-    if (!have[x]) {
-      continue;
-    }
-    CTUI_WM_AUDIO_SUM *c = &cols[x];
-    c->lo = acc.lo;
-    c->hi = acc.hi;
-    c->rms = (float)sqrt(acc.sq / acc.weight);
-    for (int k = 0; k < 3; k++) {
-      c->band[k] = (float)(acc.band[k] / acc.weight);
+    have[x] = (unsigned char)done(ctx, x);
+  }
+}
+
+typedef struct {
+  ACC acc;
+  CTUI_WM_AUDIO_SUM *cols;
+} WAVE;
+
+static void wave_seg(void *ctx, int x, const CTUI_WM_AUDIO_SOURCE *s,
+                     const CTUI_WM_AUDIO_SUMS *m, int c0, int c1, size_t s0,
+                     size_t s1, float g) {
+  (void)x;
+  segment(&((WAVE *)ctx)->acc, s, m, c0, c1, s0, s1, g);
+}
+
+static int wave_done(void *ctx, int x) {
+  WAVE *wv = ctx;
+  ACC acc = wv->acc;
+  memset(&wv->acc, 0, sizeof wv->acc);
+  if (!acc.any || acc.weight <= 0) {
+    return 0;
+  }
+  CTUI_WM_AUDIO_SUM *c = &wv->cols[x];
+  c->lo = acc.lo;
+  c->hi = acc.hi;
+  c->rms = (float)sqrt(acc.sq / acc.weight);
+  for (int k = 0; k < 3; k++) {
+    c->band[k] = (float)(acc.band[k] / acc.weight);
+  }
+  return 1;
+}
+
+void ctui_wm_audio_lane_columns(const CTUI_WM_AUDIO_VIEWDOC *d, int ch,
+                                double from, double fpp, int w,
+                                CTUI_WM_AUDIO_SUM *cols, unsigned char *have) {
+  WAVE wv = {.cols = cols};
+  walk(d, ch, from, fpp, w, wave_seg, wave_done, &wv, have);
+}
+
+/* --- the spectrogram's columns --- */
+
+#define NB CTUI_WM_AUDIO_SPEC_BANDS
+
+typedef struct {
+  unsigned char *cols;
+  int any; /* the column has been started */
+} SPEC;
+
+static void spec_seg(void *ctx, int x, const CTUI_WM_AUDIO_SOURCE *s,
+                     const CTUI_WM_AUDIO_SUMS *m, int c0, int c1, size_t s0,
+                     size_t s1, float g) {
+  SPEC *sp = ctx;
+  size_t have = ctui_wm_audio_source_frames(s);
+  s1 = s1 > have ? have : s1;
+  size_t nb = ctui_wm_audio_sums_count(m);
+  if (s0 >= s1 || s0 / CTUI_WM_AUDIO_BLOCK >= nb) {
+    return;
+  }
+  size_t b0 = s0 / CTUI_WM_AUDIO_BLOCK, b1 = (s1 - 1) / CTUI_WM_AUDIO_BLOCK;
+  b1 = b1 >= nb ? nb - 1 : b1;
+  unsigned char *out = sp->cols + (size_t)x * NB;
+  if (!sp->any) {
+    memset(out, 0, NB);
+    sp->any = 1;
+  }
+  if (g <= 0) {
+    return; /* silence: plays, shows nothing */
+  }
+  int off = (int)lrint(20.0 * log10(g) * CTUI_WM_AUDIO_SPEC_PER_DB);
+  for (size_t b = b0; b <= b1; b++) {
+    const unsigned char *q = ctui_wm_audio_sums_spec(m, b);
+    for (int c = c0; c <= c1; c++) {
+      const unsigned char *qc = q + (size_t)c * NB;
+      for (int k = 0; k < NB; k++) {
+        int v = qc[k] ? qc[k] + off : 0; /* nothing stays nothing */
+        v = v < 0 ? 0 : v > 255 ? 255 : v;
+        out[k] = (unsigned char)(v > out[k] ? v : out[k]);
+      }
     }
   }
+}
+
+static int spec_done(void *ctx, int x) {
+  (void)x;
+  SPEC *sp = ctx;
+  int any = sp->any;
+  sp->any = 0;
+  return any;
+}
+
+void ctui_wm_audio_lane_spectrum(const CTUI_WM_AUDIO_VIEWDOC *d, int ch,
+                                 double from, double fpp, int w,
+                                 unsigned char *cols, unsigned char *have) {
+  SPEC sp = {.cols = cols};
+  walk(d, ch, from, fpp, w, spec_seg, spec_done, &sp, have);
 }
 
 /* --- the raster --- */
@@ -254,6 +346,99 @@ void ctui_wm_audio_lane_raster(const CTUI_WM_AUDIO_SUM *cols,
       int32_t out = y >= y0[x] && y <= y1[x]
                         ? (y >= r0[x] && y <= r1[x] ? inner[x] : outer[x])
                         : under[x];
+      memcpy(row + (size_t)x * 4, &out, 4);
+    }
+  }
+}
+
+/* --- the spectrogram's raster --- */
+
+/* the palette from the floor up: the look's background, then purple, red,
+ * orange, near white */
+static const struct {
+  float t;
+  uint8_t rgb[3];
+} g_spec_pal[] = {{0.12f, {38, 16, 82}},   {0.30f, {98, 24, 124}},
+                  {0.48f, {176, 40, 104}}, {0.64f, {230, 82, 50}},
+                  {0.80f, {250, 160, 30}}, {1.00f, {252, 250, 205}}};
+
+static void spec_rgb(const uint8_t bg[3], unsigned char v, uint8_t out[3]) {
+  double db = v / CTUI_WM_AUDIO_SPEC_PER_DB + CTUI_WM_AUDIO_SPEC_FLOOR_DB;
+  float t =
+      (float)((db - CTUI_WM_AUDIO_SPEC_SHOW_DB) / -CTUI_WM_AUDIO_SPEC_SHOW_DB);
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const uint8_t *a = bg;
+  float ta = 0;
+  for (size_t i = 0; i < sizeof g_spec_pal / sizeof *g_spec_pal; i++) {
+    const uint8_t *b = g_spec_pal[i].rgb;
+    float tb = g_spec_pal[i].t;
+    if (t <= tb) {
+      float f = (t - ta) / (tb - ta);
+      for (int k = 0; k < 3; k++) {
+        out[k] = (uint8_t)lrintf(a[k] + (b[k] - a[k]) * f);
+      }
+      return;
+    }
+    a = b;
+    ta = tb;
+  }
+  memcpy(out, a, 3);
+}
+
+void ctui_wm_audio_lane_spec_colour(const CTUI_WM_AUDIO_LOOK *look,
+                                    unsigned char v, uint8_t rgb[3]) {
+  spec_rgb(look->bg, v, rgb);
+}
+
+void ctui_wm_audio_lane_spec_raster(const unsigned char *cols,
+                                    const unsigned char *have, int w, int h,
+                                    int sel0, int sel1,
+                                    const CTUI_WM_AUDIO_LOOK *look,
+                                    unsigned char *scratch, unsigned char *rgba,
+                                    size_t stride) {
+  if (w <= 0 || h <= 0) {
+    return;
+  }
+  /* the colours: [0, 256) unselected, [256, 512) selected (the dark end
+   * lifted to the selection's colour, fading out towards the top) */
+  int32_t lut[512];
+  for (int v = 0; v < 256; v++) {
+    uint8_t c[3], sel[3];
+    spec_rgb(look->bg, (unsigned char)v, c);
+    for (int k = 0; k < 3; k++) {
+      int d = (look->sel_bg[k] - look->bg[k]) * (255 - v) / 255;
+      int s = c[k] + d;
+      sel[k] = (uint8_t)(s < 0 ? 0 : s > 255 ? 255 : s);
+    }
+    lut[v] = pack(c);
+    lut[256 + v] = pack(sel);
+  }
+  int32_t c_empty = pack(look->empty);
+  /* band-major, so a row reads its two bands' levels in sequence */
+  for (int x = 0; x < w; x++) {
+    const unsigned char *q = cols + (size_t)x * NB;
+    for (int k = 0; k < NB; k++) {
+      scratch[(size_t)k * (size_t)w + (size_t)x] = have[x] ? q[k] : 0;
+    }
+  }
+  for (int y = 0; y < h; y++) {
+    /* row y's place among the bands: the top row the highest */
+    float pos = ((float)(h - 1 - y) + 0.5f) * NB / (float)h - 0.5f;
+    int k0 = (int)floorf(pos);
+    int wt = (int)lrintf((pos - (float)k0) * 256.0f);
+    if (k0 < 0) {
+      k0 = 0, wt = 0;
+    }
+    int k1 = k0 + 1 < NB ? k0 + 1 : k0;
+    const unsigned char *a = scratch + (size_t)k0 * (size_t)w,
+                        *b = scratch + (size_t)k1 * (size_t)w;
+    unsigned char *row = rgba + (size_t)y * stride;
+    for (int x = 0; x < w; x++) {
+      int32_t out = c_empty;
+      if (have[x]) {
+        int v = (a[x] * (256 - wt) + b[x] * wt) >> 8;
+        out = lut[(x >= sel0 && x < sel1 ? 256 : 0) + v];
+      }
       memcpy(row + (size_t)x * 4, &out, 4);
     }
   }

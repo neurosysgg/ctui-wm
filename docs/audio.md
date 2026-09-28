@@ -2,7 +2,7 @@
 
 `ctui-audio` records from a microphone or from what your computer plays,
 or opens a sound file (mono or stereo), in the terminal: you see it as a
-waveform coloured by its sound, zoom and scroll through it, select a
+waveform coloured by its sound or as a spectrogram, zoom and scroll through it, select a
 stretch, cut, copy, paste and delete, change its loudness (gain, fades,
 normalize, silence), undo, play it or all of it, and save it as WAV or
 FLAC: a minimal Audacity. Open
@@ -32,12 +32,25 @@ and more. A file with more than two channels opens as its first two.
   4 kHz), red high (cymbals, hiss, sibilance); mixes blend. The
   selection is tinted, the cursor is a thin white line, the playhead an
   amber one.
+
+  `s` switches the lanes to the **spectrogram** (and back): time runs
+  left to right as before, pitch bottom to top on a musical scale (40 Hz
+  at the bottom, every octave the same height, up to half the rate: 24
+  kHz for 48 kHz audio), and the colour is how loud each pitch is there:
+  dark for nothing (-96 dBFS and below), then purple, red, orange, and
+  near white for full scale. A tone is a line, a chord a stack of lines,
+  a drum hit or hiss a column, hum a line along the bottom. It shows
+  gain, fades and silence the same way the waveform does. Down low it
+  gets blockier: the analysis looks at 2048 samples at a time, which
+  can't tell apart pitches closer than ~23 Hz (at 48 kHz).
 - The status line: the cursor's time (the playhead's while playing) or
   the selection's start, end and length; messages; how much time one
   column shows.
 
 In kitty the lanes are pictures, drawn at the terminal's pixel size.
-In other terminals they're drawn in block characters.
+In other terminals they're the same picture at a coarser grain: one
+column per character cell, two rows per cell (half blocks), which needs
+a terminal with 24-bit colour (most today; `COLORTERM=truecolor`).
 
 ## Keys and mouse
 
@@ -54,6 +67,7 @@ In other terminals they're drawn in block characters.
 | `+` (`=`), `-` | zoom in / out around the cursor |
 | `f` | fit the whole take |
 | `z` | zoom to the selection |
+| `s` | waveform / spectrogram |
 | Esc | clear the selection |
 | ctrl+o | open a file |
 | ctrl+s | save as |
@@ -178,8 +192,8 @@ realtime thread, so drawing or saving doesn't make it stutter.
 
 ## Not yet
 
-The spectrogram view is the next step. Several tracks, effects, and a
-project file (the edits kept, to come back to) come later.
+Several tracks, effects, and a project file (the edits kept, to come
+back to) come later. The spectrogram has no frequency labels yet.
 
 ## Options
 

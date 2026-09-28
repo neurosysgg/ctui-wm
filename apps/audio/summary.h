@@ -8,7 +8,9 @@
 
 /* What the lanes draw from (wavebench's model, HISTORY.md session 71): per
  * source, per channel, per block of 2048 frames: min, max, RMS and three
- * band energies (below 250 Hz, 250 Hz-4 kHz, above: a column's colour).
+ * band energies (below 250 Hz, 250 Hz-4 kHz, above: a column's colour),
+ * and the spectrogram's column: SPEC_BANDS log-spaced bands, each its
+ * loudest bin's level as a byte (SPEC_FLOOR_DB..0 dBFS -> 0..255).
  * Made incrementally as a source's frames are published (the decode pass,
  * a recording's drain), never again: an edit's gain is applied at draw
  * time. The blocks live in fixed chunks under a fixed table, so a reader
@@ -17,6 +19,12 @@
 #define CTUI_WM_AUDIO_BLOCK 2048
 #define CTUI_WM_AUDIO_CHUNK 4096  /* blocks per chunk */
 #define CTUI_WM_AUDIO_CHUNKS 4096 /* ~200 h of 48 kHz */
+
+#define CTUI_WM_AUDIO_SPEC_BANDS 128
+#define CTUI_WM_AUDIO_SPEC_LO_HZ 40.0      /* the lowest band's bottom */
+#define CTUI_WM_AUDIO_SPEC_FLOOR_DB -120.0 /* level byte 0 */
+/* a level byte per dB */
+#define CTUI_WM_AUDIO_SPEC_PER_DB (255.0 / -CTUI_WM_AUDIO_SPEC_FLOOR_DB)
 
 typedef struct {
   float lo, hi; /* sample min/max */
@@ -32,6 +40,8 @@ typedef struct {
   /* chunk k holds blocks [k*CHUNK, (k+1)*CHUNK), each block its channels'
    * summaries side by side */
   CTUI_WM_AUDIO_SUM *chunk[CTUI_WM_AUDIO_CHUNKS];
+  /* ...and the same blocks' spectrogram columns, channel after channel */
+  unsigned char *spec[CTUI_WM_AUDIO_CHUNKS];
   atomic_size_t blocks; /* published */
   int partial;          /* the last published block is a short one (finish()) */
   CTUI_WM_AUDIO_ANALYSER *an; /* the producer's */
@@ -60,11 +70,23 @@ ctui_wm_audio_sums_at(const CTUI_WM_AUDIO_SUMS *m, size_t b) {
          (b % CTUI_WM_AUDIO_CHUNK) * (size_t)m->channels;
 }
 
+/* block b's spectrogram columns: SPEC_BANDS bytes per channel, lowest
+ * band first */
+static inline const unsigned char *
+ctui_wm_audio_sums_spec(const CTUI_WM_AUDIO_SUMS *m, size_t b) {
+  return m->spec[b / CTUI_WM_AUDIO_CHUNK] + (b % CTUI_WM_AUDIO_CHUNK) *
+                                                (size_t)m->channels *
+                                                CTUI_WM_AUDIO_SPEC_BANDS;
+}
+
 /* one block's summary: n frames (up to a block) of one channel, stride
  * floats apart (the interleaved channel count); the spectrum over the
  * block zero-padded. For the tests and the column path's own use. */
 void ctui_wm_audio_summarize(CTUI_WM_AUDIO_ANALYSER *an, const float *x,
-                             size_t n, int stride, CTUI_WM_AUDIO_SUM *out);
+                             size_t n, int stride, CTUI_WM_AUDIO_SUM *out,
+                             unsigned char spec[CTUI_WM_AUDIO_SPEC_BANDS]);
+/* band k's frequency range [lo, hi) in Hz at rate */
+void ctui_wm_audio_spec_band_hz(int rate, int k, double *lo, double *hi);
 CTUI_WM_AUDIO_ANALYSER *ctui_wm_audio_analyser_new(int rate);
 void ctui_wm_audio_analyser_free(CTUI_WM_AUDIO_ANALYSER *an);
 

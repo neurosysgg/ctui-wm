@@ -494,6 +494,7 @@ int main(int argc, char **argv) {
   ctui_wm_audio_doc_close();
   ctui_wm_audio_pw_done();
   ctui_wm_audio_images_free();
+  ctui_wm_audio_text_free();
   ctui_app_free(&g_app);
   ctui_screen_free(screen);
   ctui_shutdown();

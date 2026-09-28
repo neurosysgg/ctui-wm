@@ -1,7 +1,8 @@
-/* ctui-audio drawing: the header, the time ruler, the lanes (kitty images:
- * the waveform, and the cursor and playhead as thin images of their own,
- * so moving them never re-sends the lane; text in any other terminal),
- * the status line */
+/* ctui-audio drawing: the header, the time ruler, the lanes (the waveform
+ * or the spectrogram: in kitty an image, the cursor and playhead thin
+ * images of their own, so moving them never re-sends the lane; in any
+ * other terminal the same pixels two to a cell, as half blocks), the
+ * status line */
 #define _GNU_SOURCE
 
 #include "audio_internal.h"
@@ -21,6 +22,8 @@
 #define IMG_PLAYHEAD 0xA0D102u
 
 #define LANE_GAP_PX 3 /* between a stereo take's two lanes */
+
+int g_spectro;
 
 static const CTUI_WM_AUDIO_LOOK g_look = {.bg = {20, 21, 28},
                                           .sel_bg = {52, 62, 102},
@@ -266,22 +269,32 @@ void ctui_wm_audio_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 static CTUI_WM_AUDIO_SUM *g_cols;
 static unsigned char *g_have;
+/* the spectrogram's columns, and its raster's scratch */
+static unsigned char *g_spec, *g_spec_tmp;
 static int g_cols_cap;
 
 static int cols_room(int w) {
   if (w <= g_cols_cap) {
     return 0;
   }
+  size_t sb = (size_t)w * CTUI_WM_AUDIO_SPEC_BANDS;
   CTUI_WM_AUDIO_SUM *c = realloc(g_cols, (size_t)w * sizeof *c);
-  if (!c) {
+  if (c) {
+    g_cols = c;
+  }
+  unsigned char *h = c ? realloc(g_have, (size_t)w) : NULL;
+  if (h) {
+    g_have = h;
+  }
+  unsigned char *sp = h ? realloc(g_spec, sb) : NULL;
+  if (sp) {
+    g_spec = sp;
+  }
+  unsigned char *st = sp ? realloc(g_spec_tmp, sb) : NULL;
+  if (!st) {
     return -1;
   }
-  g_cols = c;
-  unsigned char *h = realloc(g_have, (size_t)w);
-  if (!h) {
-    return -1;
-  }
-  g_have = h;
+  g_spec_tmp = st;
   g_cols_cap = w;
   return 0;
 }
@@ -290,13 +303,17 @@ static CTUI_WM_AUDIO_VIEWDOC viewdoc(void) {
   return (CTUI_WM_AUDIO_VIEWDOC){&g_doc, g_src, g_sums, g_channels};
 }
 
-/* a document frame's pixel in the lanes (may be off either end) */
-static double frame_px(size_t f) { return ((double)f - g_from) / g_fpp; }
+/* a document frame's pixel in the lanes (may be off either end), at fpp
+ * frames per pixel */
+static double frame_at(size_t f, double fpp) {
+  return ((double)f - g_from) / fpp;
+}
+static double frame_px(size_t f) { return frame_at(f, g_fpp); }
 
-static void sel_px(int w, int *s0, int *s1) {
+static void sel_px(int w, double fpp, int *s0, int *s1) {
   *s0 = *s1 = 0;
   if (g_sel_b > g_sel_a) {
-    double a = floor(frame_px(g_sel_a)), b = ceil(frame_px(g_sel_b));
+    double a = floor(frame_at(g_sel_a, fpp)), b = ceil(frame_at(g_sel_b, fpp));
     *s0 = a < 0 ? 0 : a > w ? w : (int)a;
     *s1 = b < 0 ? 0 : b > w ? w : (int)b;
     if (*s1 == *s0 && *s0 < w) {
@@ -356,32 +373,46 @@ void ctui_wm_audio_images_free(void) {
   g_img = g_cur_img = g_ph_img = NULL;
   free(g_cols);
   free(g_have);
+  free(g_spec);
+  free(g_spec_tmp);
   g_cols = NULL;
   g_have = NULL;
+  g_spec = g_spec_tmp = NULL;
   g_cols_cap = 0;
 }
 
-static void paint_lanes(unsigned char *px, int pw, int ph) {
+/* the lanes' pixels, pw x ph at fpp frames per pixel, gap pixels between
+ * channels: the kitty image, or (a pixel a column, two a row) the text */
+static void paint_lanes(unsigned char *px, int pw, int ph, double fpp,
+                        int gap) {
   int nch = g_nsrc ? g_channels : 1;
-  int lh = (ph - LANE_GAP_PX * (nch - 1)) / nch;
+  int lh = (ph - gap * (nch - 1)) / nch;
   lh = lh < 1 ? 1 : lh;
   int s0, s1;
-  sel_px(pw, &s0, &s1);
+  sel_px(pw, fpp, &s0, &s1);
   CTUI_WM_AUDIO_VIEWDOC d = viewdoc();
   size_t stride = (size_t)pw * 4;
   int y = 0;
-  for (int c = 0; c < nch; c++) {
+  for (int c = 0; c < nch && y < ph; c++) {
     int h = c == nch - 1 ? ph - y : lh;
-    if (g_nsrc) {
-      ctui_wm_audio_lane_columns(&d, c, g_from, g_fpp, pw, g_cols, g_have);
-    } else {
+    h = y + h > ph ? ph - y : h;
+    unsigned char *out = px + (size_t)y * stride;
+    if (!g_nsrc) {
       memset(g_have, 0, (size_t)pw);
+      ctui_wm_audio_lane_raster(g_cols, g_have, pw, h, s0, s1, &g_look, out,
+                                stride);
+    } else if (g_spectro) {
+      ctui_wm_audio_lane_spectrum(&d, c, g_from, fpp, pw, g_spec, g_have);
+      ctui_wm_audio_lane_spec_raster(g_spec, g_have, pw, h, s0, s1, &g_look,
+                                     g_spec_tmp, out, stride);
+    } else {
+      ctui_wm_audio_lane_columns(&d, c, g_from, fpp, pw, g_cols, g_have);
+      ctui_wm_audio_lane_raster(g_cols, g_have, pw, h, s0, s1, &g_look, out,
+                                stride);
     }
-    ctui_wm_audio_lane_raster(g_cols, g_have, pw, h, s0, s1, &g_look,
-                              px + (size_t)y * stride, stride);
     y += h;
     /* the gap: the empty colour */
-    for (int gy = 0; c < nch - 1 && gy < LANE_GAP_PX && y < ph; gy++, y++) {
+    for (int gy = 0; c < nch - 1 && gy < gap && y < ph; gy++, y++) {
       unsigned char *row = px + (size_t)y * stride;
       for (int x = 0; x < pw; x++) {
         memcpy(row + (size_t)x * 4, g_look.empty, 3);
@@ -448,7 +479,7 @@ void ctui_wm_audio_lanes_gfx(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                             ? ctui_gfx_kitty_image_begin(g_img, pw, ph, 0)
                             : NULL;
     if (px) {
-      paint_lanes(px, pw, ph);
+      paint_lanes(px, pw, ph, g_fpp, LANE_GAP_PX);
       ctui_gfx_kitty_image_commit(g_img, self->y + 1, self->x + 1, self->w,
                                   self->h, 0);
       g_lanes_dirty = 0;
@@ -469,54 +500,54 @@ void ctui_wm_audio_lanes_gfx(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 /* --- text (no kitty graphics) --- */
 
+/* the same raster as the image, a column per cell and two rows per cell:
+ * each cell an upper half block, the upper pixel its foreground, the
+ * lower its background (truecolor) */
+static unsigned char *g_text_px;
+static size_t g_text_cap;
+
 void ctui_wm_audio_lanes_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  const CTUI_STYLE *st = &g_sh.style;
-  if (!g_nsrc || self->w <= 0 || self->h <= 0 || cols_room(self->w) != 0) {
+  if (g_kitty || self->w <= 0 || self->h <= 0 || cols_room(self->w) != 0) {
     return;
   }
-  int nch = g_channels;
-  int lh = self->h / nch;
-  lh = lh < 1 ? 1 : lh;
-  /* the same columns, a cell wide each */
-  double fpc = g_fpp * g_cell_w;
-  CTUI_WM_AUDIO_VIEWDOC d = viewdoc();
-  int s0 = 0, s1 = 0;
-  if (g_sel_b > g_sel_a) {
-    s0 = (int)floor(((double)g_sel_a - g_from) / fpc);
-    s1 = (int)ceil(((double)g_sel_b - g_from) / fpc);
+  int pw = self->w, ph = self->h * 2;
+  size_t need = (size_t)pw * (size_t)ph * 4;
+  if (need > g_text_cap) {
+    unsigned char *p = realloc(g_text_px, need);
+    if (!p) {
+      return;
+    }
+    g_text_px = p;
+    g_text_cap = need;
   }
-  int cur =
-      (int)floor(((double)(g_playing ? g_playhead : g_cursor) - g_from) / fpc);
-  for (int c = 0; c < nch; c++) {
-    int top = c * lh, h = c == nch - 1 ? self->h - top : lh;
-    ctui_wm_audio_lane_columns(&d, c, g_from, fpc, self->w, g_cols, g_have);
-    float mid = (float)h / 2.0f;
-    for (int x = 0; x < self->w; x++) {
-      int sel = x >= s0 && x < s1;
-      unsigned char bg = sel ? st->sel_bg : st->bg;
-      int r0 = h, r1 = -1;
-      uint8_t o[3] = {0, 0, 0}, in[3];
-      if (g_have[x]) {
-        const CTUI_WM_AUDIO_SUM *col = &g_cols[x];
-        ctui_wm_audio_lane_colour(col, o, in);
-        float hi = col->hi > 1 ? 1 : col->hi, lo = col->lo < -1 ? -1 : col->lo;
-        r0 = (int)floorf(mid - hi * mid);
-        r1 = (int)ceilf(mid - lo * mid) - 1;
-        r1 = r1 < r0 ? r0 : r1;
-      }
-      for (int y = 0; y < h; y++) {
-        int on = y >= r0 && y <= r1;
-        if (x == cur) {
-          ctui_widget_putc(self, comp, top + y, x, 0x2502, st->title_fg, bg);
-        } else if (on) {
-          ctui_widget_putc_rgb_fg(self, comp, top + y, x, 0x2588, o[0], o[1],
-                                  o[2], bg);
-        } else if (sel) {
-          ctui_widget_putc(self, comp, top + y, x, ' ', st->fg, bg);
-        }
+  double fpc = g_fpp * g_cell_w; /* a cell's frames */
+  paint_lanes(g_text_px, pw, ph, fpc, 1);
+  int mark = -1;
+  if (g_nsrc && (g_playing || !(g_sel_b > g_sel_a))) {
+    double m = floor(frame_at(g_playing ? g_playhead : g_cursor, fpc));
+    mark = m >= 0 && m < pw ? (int)m : -1;
+  }
+  const uint8_t *mrgb = g_playing ? g_playhead_rgb : g_cursor_rgb;
+  for (int r = 0; r < self->h; r++) {
+    const unsigned char *up = g_text_px + (size_t)(2 * r) * (size_t)pw * 4,
+                        *lo = up + (size_t)pw * 4;
+    for (int x = 0; x < pw; x++) {
+      const unsigned char *a = up + (size_t)x * 4, *b = lo + (size_t)x * 4;
+      if (x == mark) { /* │ over the lower pixel */
+        ctui_widget_putc_rgb(self, comp, r, x, 0x2502, mrgb[0], mrgb[1],
+                             mrgb[2], b[0], b[1], b[2]);
+      } else {
+        ctui_widget_putc_rgb(self, comp, r, x, 0x2580, a[0], a[1], a[2], b[0],
+                             b[1], b[2]);
       }
     }
   }
+}
+
+void ctui_wm_audio_text_free(void) {
+  free(g_text_px);
+  g_text_px = NULL;
+  g_text_cap = 0;
 }
 
 /* --- following --- */
