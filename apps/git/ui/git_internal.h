@@ -3,8 +3,8 @@
 
 /* ctui-git's screen: its state and the functions its files share (main.c
  * and one file per page or concern: repos.c, log.c, status.c, branches.c,
- * watch.c, render.c, input.c). Private: nothing outside apps/git/ui/
- * includes this; the tested logic is apps/git/'s own headers. */
+ * github.c, ghbrowse.c, watch.c, render.c, input.c). Private: nothing outside
+ * apps/git/ui/ includes this; the tested logic is apps/git/'s own headers. */
 
 #include "gh.h"
 #include "gitrun.h"
@@ -123,6 +123,8 @@ extern char g_gh_query[256]; /* "" = none yet */
 extern int g_gh_sort;        /* CTUI_WM_GH_SORT_* */
 extern int g_gh_running;
 extern int g_gh_card; /* the selected result's card is shown */
+/* its repo browsed: the tree and a file (ghbrowse.c) */
+extern int g_gh_browse;
 
 /* --- the dialog: the log's filter, a commit's message, a question, a
  * name (main.c) --- */
@@ -131,6 +133,7 @@ enum {
   DLG_COMMIT,
   DLG_CONFIRM,
   DLG_SEARCH,
+  DLG_FIND,
   DLG_BRANCH,
   DLG_RENAME,
   DLG_TAG,
@@ -218,6 +221,18 @@ const char *ctui_wm_git_gh_hint(void);
 int ctui_wm_git_gh_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
 int ctui_wm_git_gh_mouse(const CTUI_MOUSE_EVENT_DATA *m);
 void ctui_wm_git_gh_free(void);
+void ctui_wm_git_gh_web(const char *url);
+
+/* ghbrowse.c */
+void ctui_wm_git_ghb_open(const CTUI_WM_GH_REPO *r);
+void ctui_wm_git_ghb_close(void);
+void ctui_wm_git_ghb_found(int pick);
+void ctui_wm_git_ghb_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+const char *ctui_wm_git_ghb_path(void);
+void ctui_wm_git_ghb_right(char *out, size_t cap);
+const char *ctui_wm_git_ghb_hint(void);
+int ctui_wm_git_ghb_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_git_ghb_mouse(const CTUI_MOUSE_EVENT_DATA *m);
 
 /* watch.c */
 void ctui_wm_git_watch_repo(void);

@@ -71,6 +71,8 @@ static void dialog_done(int pick) {
     }
   } else if (g_dlg_kind == DLG_SEARCH) {
     ctui_wm_git_gh_asked(pick);
+  } else if (g_dlg_kind == DLG_FIND) {
+    ctui_wm_git_ghb_found(pick);
   } else if (g_dlg_kind == DLG_CONFIRM) {
     if (pick == 0) {
       ctui_wm_git_op_start(g_confirm_what, g_confirm_args, &g_confirm_patch,

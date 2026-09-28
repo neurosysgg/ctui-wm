@@ -8,6 +8,7 @@
 #define _GNU_SOURCE
 
 #include "git/gh.h"
+#include "git/ghtree.h"
 #include "git/gitrun.h"
 #include "git/graph.h"
 #include "git/parse.h"
@@ -929,6 +930,255 @@ static void test_gh(void) {
   ctui_app_free(&app);
 }
 
+/* --- browsing a GitHub repo (ghtree.h) --- */
+
+#define SHA_A "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+#define SHA_B "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+static const char g_tree_json[] =
+    "{\"sha\": \"x\", \"truncated\": false, \"tree\": ["
+    "{\"path\": \"README.md\", \"mode\": \"100644\", \"type\": \"blob\", "
+    "\"sha\": \"" SHA_A "\", \"size\": 10},"
+    "{\"path\": \"docs\", \"mode\": \"040000\", \"type\": \"tree\", "
+    "\"sha\": \"" SHA_B "\"},"
+    "{\"path\": \"docs/index.md\", \"type\": \"blob\", \"size\": 2048},"
+    "{\"path\": \"docs/Guide.md\", \"type\": \"blob\", \"size\": 3},"
+    "{\"path\": \"docs/img\", \"type\": \"tree\"},"
+    "{\"path\": \"docs/img/a.png\", \"type\": \"blob\", \"size\": 5000},"
+    "{\"path\": \"b.c\", \"type\": \"blob\", \"size\": 1},"
+    "{\"path\": \"Zeta\", \"type\": \"tree\"},"
+    "{\"path\": \"Zeta/x\", \"type\": \"blob\"},"
+    "{\"path\": \"link\", \"mode\": \"120000\", \"type\": \"blob\"},"
+    "{\"path\": \"vendor\", \"type\": \"commit\", \"sha\": \"" SHA_A "\"},"
+    "{\"path\": \"../evil\", \"type\": \"blob\"},"
+    "{\"path\": \"a//b\", \"type\": \"blob\"},"
+    "{\"path\": \"docs/..\", \"type\": \"blob\"},"
+    "{\"path\": \"odd\", \"type\": \"thing\"},"
+    "{\"path\": \"docs\", \"type\": \"tree\"}]}";
+
+/* the tree's paths, in order, ","-joined */
+static void tree_paths(const CTUI_WM_GH_TREE *t, const int *rows, int n,
+                       char *out, size_t cap) {
+  size_t o = 0;
+  out[0] = '\0';
+  for (int i = 0; i < n && o < cap; i++) {
+    o += (size_t)snprintf(out + o, cap - o, "%s%s", i ? "," : "",
+                          t->e[rows ? rows[i] : i].path);
+  }
+}
+
+static void test_ghtree(void) {
+  char buf[512], got[1024];
+  const char *argv[8];
+  int rc = ctui_wm_gh_tree_args("o/r", NULL, 1, buf, sizeof buf, argv);
+  CTUI_TEST_ASSERT(
+      rc == 0 && !strcmp(argv[0], "api") &&
+          !strcmp(argv[1], "repos/o/r/git/trees/HEAD?recursive=1") && !argv[2],
+      "ghtree: the whole tree's argv (%s)", buf);
+  rc = ctui_wm_gh_tree_args("o/r", SHA_A, 0, buf, sizeof buf, argv);
+  CTUI_TEST_ASSERT(rc == 0 && !strcmp(buf, "repos/o/r/git/trees/" SHA_A),
+                   "ghtree: one directory's level by its hash (%s)", buf);
+  rc = ctui_wm_gh_blob_args("o/r", SHA_B, buf, sizeof buf, argv);
+  CTUI_TEST_ASSERT(rc == 0 && !strcmp(argv[3], "repos/o/r/git/blobs/" SHA_B) &&
+                       strstr(argv[2], "raw") && !argv[4],
+                   "ghtree: a blob fetched raw");
+  CTUI_TEST_ASSERT(
+      ctui_wm_gh_tree_args("o/r/x", NULL, 1, buf, sizeof buf, argv) != 0 &&
+          ctui_wm_gh_tree_args("o", NULL, 1, buf, sizeof buf, argv) != 0 &&
+          ctui_wm_gh_tree_args("o/r?x=1", NULL, 1, buf, sizeof buf, argv) !=
+              0 &&
+          ctui_wm_gh_tree_args("o/r", "abc", 0, buf, sizeof buf, argv) != 0 &&
+          ctui_wm_gh_blob_args("o/r", "../../x", buf, sizeof buf, argv) != 0,
+      "ghtree: a name or hash that isn't one isn't sent");
+
+  CTUI_WM_GH_TREE t = {0};
+  char err[256];
+  rc = ctui_wm_gh_tree_parse(g_tree_json, &t, err, sizeof err);
+  tree_paths(&t, NULL, t.count, got, sizeof got);
+  CTUI_TEST_ASSERT(rc == 0 && !strcmp(got, "docs,docs/img,docs/img/a.png,"
+                                           "docs/Guide.md,docs/index.md,Zeta,"
+                                           "Zeta/x,b.c,link,README.md,vendor"),
+                   "ghtree: directories first, by name in any case; bad "
+                   "paths, odd types and repeats left out (%s)",
+                   got);
+  int docs = ctui_wm_gh_tree_find(&t, "docs/");
+  int img = ctui_wm_gh_tree_find(&t, "docs/img");
+  int png = ctui_wm_gh_tree_find(&t, "docs/img/a.png");
+  int link = ctui_wm_gh_tree_find(&t, "link");
+  int vendor = ctui_wm_gh_tree_find(&t, "vendor");
+  CTUI_TEST_ASSERT(
+      docs == 0 && img == 1 && png == 2 && t.e[docs].span == 4 &&
+          t.e[img].span == 1 && t.e[png].parent == img && t.e[png].depth == 2 &&
+          !strcmp(t.e[png].path + t.e[png].name, "a.png") &&
+          t.e[link].type == CTUI_WM_GH_LINK &&
+          t.e[vendor].type == CTUI_WM_GH_SUB &&
+          !strcmp(t.e[ctui_wm_gh_tree_find(&t, "README.md")].sha, SHA_A) &&
+          t.files == 8 && t.bytes == 10 + 2048 + 3 + 5000 + 1 &&
+          ctui_wm_gh_tree_find(&t, "nope") < 0 &&
+          ctui_wm_gh_tree_find(&t, "") < 0 && !t.truncated,
+      "ghtree: parents, depths, spans, types, sizes, lookups");
+
+  int rows[32];
+  int n = ctui_wm_gh_tree_rows(&t, NULL, rows);
+  tree_paths(&t, rows, n, got, sizeof got);
+  CTUI_TEST_ASSERT(!strcmp(got, "docs,Zeta,b.c,link,README.md,vendor"),
+                   "ghtree: closed directories hide what's in them (%s)", got);
+  ctui_wm_gh_tree_reveal(&t, png);
+  n = ctui_wm_gh_tree_rows(&t, NULL, rows);
+  CTUI_TEST_ASSERT(n == 10 && t.e[docs].open && t.e[img].open,
+                   "ghtree: revealing a file opens the directories above it");
+  n = ctui_wm_gh_tree_rows(&t, " MD ", rows);
+  tree_paths(&t, rows, n, got, sizeof got);
+  CTUI_TEST_ASSERT(!strcmp(got, "docs/Guide.md,docs/index.md,README.md"),
+                   "ghtree: a filter finds files by path, any case (%s)", got);
+  n = ctui_wm_gh_tree_rows(&t, "docs png", rows);
+  CTUI_TEST_ASSERT(n == 1 && rows[0] == png,
+                   "ghtree: every word of a filter must match");
+  CTUI_TEST_ASSERT(ctui_wm_gh_tree_front(&t) ==
+                       ctui_wm_gh_tree_find(&t, "README.md"),
+                   "ghtree: the front page is the README");
+  ctui_wm_gh_tree_free(&t);
+
+  /* the front page: .github's README first, markdown before the others,
+   * then index.md, docs/index.md */
+  static const char *const fronts[][2] = {
+      {"{\"tree\": [{\"path\": \"README.rst\", \"type\": \"blob\"}, "
+       "{\"path\": \".github\", \"type\": \"tree\"}, {\"path\": "
+       "\".github/README.md\", \"type\": \"blob\"}]}",
+       ".github/README.md"},
+      {"{\"tree\": [{\"path\": \"README.rst\", \"type\": \"blob\"}, "
+       "{\"path\": \"readme.md\", \"type\": \"blob\"}, {\"path\": "
+       "\"READMEX\", \"type\": \"blob\"}]}",
+       "readme.md"},
+      {"{\"tree\": [{\"path\": \"docs\", \"type\": \"tree\"}, {\"path\": "
+       "\"docs/index.md\", \"type\": \"blob\"}]}",
+       "docs/index.md"},
+      {"{\"tree\": [{\"path\": \"README\", \"type\": \"tree\"}]}", NULL},
+  };
+  for (size_t i = 0; i < sizeof fronts / sizeof *fronts; i++) {
+    ctui_wm_gh_tree_parse(fronts[i][0], &t, err, sizeof err);
+    int f = ctui_wm_gh_tree_front(&t);
+    const char *fp = f >= 0 ? t.e[f].path : NULL;
+    CTUI_TEST_ASSERT(fronts[i][1] ? fp && !strcmp(fp, fronts[i][1]) : !fp,
+                     "ghtree: front page %zu is %s (%s)", i,
+                     fronts[i][1] ? fronts[i][1] : "none", fp ? fp : "none");
+    ctui_wm_gh_tree_free(&t);
+  }
+  CTUI_TEST_ASSERT(
+      ctui_wm_gh_tree_parse("{\"sha\": 1}", &t, err, sizeof err) == -1 &&
+          ctui_wm_gh_tree_parse("{\"tree\": [", &t, err, sizeof err) == -1 &&
+          t.count == 0,
+      "ghtree: an answer without a tree, or cut, fails");
+
+  /* a cut tree: the directories the last entry is in are unread; the top's
+   * listing adds what the cut left out, a directory's its entries */
+  rc = ctui_wm_gh_tree_parse(
+      "{\"truncated\": true, \"tree\": [{\"path\": \"a.txt\", \"type\": "
+      "\"blob\"}, {\"path\": \"d\", \"type\": \"tree\"}, {\"path\": \"d/e\", "
+      "\"type\": \"tree\"}, {\"path\": \"d/e/f.c\", \"type\": \"blob\"}, "
+      "{\"path\": \"d/g\", \"type\": \"tree\"}, {\"path\": \"d/g/h\", "
+      "\"type\": \"blob\"}, {\"path\": \"d/g/i\", \"type\": \"tree\"}]}",
+      &t, err, sizeof err);
+  int d = ctui_wm_gh_tree_find(&t, "d");
+  CTUI_TEST_ASSERT(rc == 0 && t.truncated && t.e[d].unread &&
+                       t.e[ctui_wm_gh_tree_find(&t, "d/g")].unread &&
+                       t.e[ctui_wm_gh_tree_find(&t, "d/g/i")].unread &&
+                       !t.e[ctui_wm_gh_tree_find(&t, "d/e")].unread,
+                   "ghtree: a cut tree's last directories are unread");
+  t.e[d].open = 1;
+  rc = ctui_wm_gh_tree_merge(
+      &t,
+      "{\"tree\": [{\"path\": \"a.txt\", \"type\": \"blob\"}, {\"path\": "
+      "\"d\", \"type\": \"tree\"}, {\"path\": \"m\", \"type\": \"tree\", "
+      "\"sha\": \"" SHA_B "\"}, {\"path\": \"z\", \"type\": \"blob\"}]}",
+      "", err, sizeof err);
+  d = ctui_wm_gh_tree_find(&t, "d");
+  int m = ctui_wm_gh_tree_find(&t, "m");
+  tree_paths(&t, NULL, t.count, got, sizeof got);
+  CTUI_TEST_ASSERT(rc == 0 &&
+                       !strcmp(got, "d,d/e,d/e/f.c,d/g,d/g/i,d/g/h,m,"
+                                    "a.txt,z") &&
+                       t.e[d].open && t.e[d].unread && t.e[m].unread &&
+                       !strcmp(t.e[m].sha, SHA_B) && t.truncated &&
+                       t.e[d].span == 5,
+                   "ghtree: the top's listing merged: new directories "
+                   "unread, the rest kept as it was (%s)",
+                   got);
+  rc = ctui_wm_gh_tree_merge(
+      &t,
+      "{\"tree\": [{\"path\": \"n.c\", \"type\": \"blob\", \"size\": 7}, "
+      "{\"path\": \"o\", \"type\": \"tree\"}]}",
+      "m", err, sizeof err);
+  m = ctui_wm_gh_tree_find(&t, "m");
+  int nc = ctui_wm_gh_tree_find(&t, "m/n.c");
+  CTUI_TEST_ASSERT(rc == 0 && !t.e[m].unread && nc >= 0 &&
+                       t.e[nc].parent == m && t.e[nc].depth == 1 &&
+                       t.e[ctui_wm_gh_tree_find(&t, "m/o")].unread &&
+                       t.bytes == 7,
+                   "ghtree: a directory's listing merged under it, it's read");
+  int count = t.count;
+  CTUI_TEST_ASSERT(ctui_wm_gh_tree_merge(&t, "[1", "m", err, sizeof err) ==
+                           -1 &&
+                       t.count == count,
+                   "ghtree: a bad listing leaves the tree as it was");
+  ctui_wm_gh_tree_free(&t);
+
+  /* links in docs/guide/x.md of o/r */
+  static const struct {
+    const char *url;
+    int rc;
+    const char *path;
+  } links[] = {
+      {"../y.md", 1, "docs/y.md"},
+      {"./img/a%20b.png?raw=true", 1, "docs/guide/img/a b.png"},
+      {"/LICENSE", 1, "LICENSE"},
+      {"../../../../etc/passwd", 1, "etc/passwd"},
+      {"#usage", -1, ""},
+      {"?plain=1", 1, "docs/guide/x.md"},
+      {"https://github.com/O/R/blob/main/src/a.c#L10", 1, "src/a.c"},
+      {"https://github.com/o/r/tree/main/docs/", 1, "docs"},
+      {"https://github.com/o/r", 1, ""},
+      {"https://raw.githubusercontent.com/o/r/main/a/b.txt", 1, "a/b.txt"},
+      {"https://github.com/o/r/issues/3", 0, ""},
+      {"https://github.com/o/r2/blob/x/y", 0, ""},
+      {"https://example.com/a", 0, ""},
+      {"mailto:x@y.z", 0, ""},
+      {"//cdn.example.com/x.js", 0, ""},
+  };
+  for (size_t i = 0; i < sizeof links / sizeof *links; i++) {
+    char out[256];
+    rc = ctui_wm_gh_link("o/r", "docs/guide/x.md", links[i].url, out,
+                         sizeof out);
+    CTUI_TEST_ASSERT(rc == links[i].rc &&
+                         (rc != 1 || !strcmp(out, links[i].path)),
+                     "ghtree: link %s -> %d %s (got %d %s)", links[i].url,
+                     links[i].rc, links[i].path, rc, out);
+  }
+
+  char url[256];
+  ctui_wm_gh_web_url("o/r", "main", "docs/a b#.md", 0, url, sizeof url);
+  CTUI_TEST_ASSERT(
+      !strcmp(url, "https://github.com/o/r/blob/main/docs/a%20b%23.md"),
+      "ghtree: a file's page, its path escaped (%s)", url);
+  ctui_wm_gh_web_url("o/r", "main", "docs", 1, url, sizeof url);
+  CTUI_TEST_ASSERT(!strcmp(url, "https://github.com/o/r/tree/main/docs"),
+                   "ghtree: a directory's page (%s)", url);
+  ctui_wm_gh_web_url("o/r", NULL, "", 1, url, sizeof url);
+  CTUI_TEST_ASSERT(!strcmp(url, "https://github.com/o/r"),
+                   "ghtree: the top's page is the repo's (%s)", url);
+
+  CTUI_TEST_ASSERT(
+      ctui_wm_gh_show_kind("x.md", "hi", 2) == CTUI_WM_GH_SHOW_MD &&
+          ctui_wm_gh_show_kind("a/b.HTML", "", 0) == CTUI_WM_GH_SHOW_HTML &&
+          ctui_wm_gh_show_kind("README", "", 0) == CTUI_WM_GH_SHOW_PROSE &&
+          ctui_wm_gh_show_kind("n.txt", "", 0) == CTUI_WM_GH_SHOW_PROSE &&
+          ctui_wm_gh_show_kind("Makefile", "", 0) == CTUI_WM_GH_SHOW_TEXT &&
+          ctui_wm_gh_show_kind(".gitignore", "", 0) == CTUI_WM_GH_SHOW_TEXT &&
+          ctui_wm_gh_show_kind("a.c", "a\0b", 3) == CTUI_WM_GH_SHOW_BINARY &&
+          ctui_wm_gh_show_kind("a.md", "a\0b", 3) == CTUI_WM_GH_SHOW_BINARY,
+      "ghtree: how a file shows: markdown, HTML, prose, code, binary");
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   snprintf(g_dir, sizeof g_dir, "/tmp/ctui-git-test.XXXXXX");
@@ -949,6 +1199,7 @@ int main(void) {
   test_submodules();
   test_repo();
   test_gh();
+  test_ghtree();
   sh("rm -rf %s", g_dir);
   return ctui_test_summary();
 }

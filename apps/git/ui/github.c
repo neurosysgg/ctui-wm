@@ -1,7 +1,8 @@
 /* ctui-git's GitHub page: a search through gh (GitHub's query syntax), its
  * results a page at a time as the cursor nears the end, a result's card
- * (gh.h makes it markdown, the markup view shows it). Nothing is kept:
- * the results live as long as the page shows them. */
+ * (gh.h makes it markdown, the markup view shows it), its repo browsed
+ * (ghbrowse.c). Nothing is kept: the results live as long as the page
+ * shows them. */
 #define _GNU_SOURCE
 
 #include "git_internal.h"
@@ -22,8 +23,8 @@ int g_gh_running;
 int g_gh_card;
 
 static CTUI_WM_GIT_JOB g_job = {.fd = -1, .err_fd = -1};
-static int g_pages;      /* read so far */
-static char g_err[512];  /* the search's failure, "" = none */
+static int g_pages;        /* read so far */
+static char g_err[512];    /* the search's failure, "" = none */
 static int g_have_gh = -1; /* gh on $PATH: -1 not looked yet */
 static CTUI_WM_MARKUP_VIEW g_card = {.sel = -1};
 static int g_card_of = -1; /* whose card g_card holds */
@@ -120,8 +121,8 @@ static void search_done(CTUI_WM_GIT_JOB *j) {
     return;
   }
   char err[256];
-  int added = ctui_wm_gh_search_parse(j->out.s ? j->out.s : "", &g_gh, err,
-                                      sizeof err);
+  int added =
+      ctui_wm_gh_search_parse(j->out.s ? j->out.s : "", &g_gh, err, sizeof err);
   ctui_wm_git_clear(j);
   if (added < 0) {
     snprintf(g_err, sizeof g_err, "GitHub's answer: %s", err);
@@ -163,6 +164,7 @@ static void page_start(void) {
 void ctui_wm_git_gh_search(const char *query) {
   char q[sizeof g_gh_query];
   snprintf(q, sizeof q, "%s", query); /* query may be g_gh_query */
+  ctui_wm_git_ghb_close();
   ctui_wm_git_kill(&g_job);
   ctui_wm_git_clear(&g_job);
   g_gh_running = 0;
@@ -219,8 +221,8 @@ static void card_show(void) {
   if (g_card_of != g_table.selected) {
     CTUI_WM_BUF md = {0};
     ctui_wm_gh_card_md(r, time(NULL), &md);
-    ctui_wm_markup_view_set(&g_card, ctui_wm_markup_md(md.s ? md.s : "",
-                                                       md.len));
+    ctui_wm_markup_view_set(&g_card,
+                            ctui_wm_markup_md(md.s ? md.s : "", md.len));
     free(md.s);
     g_card_of = g_table.selected;
   }
@@ -229,7 +231,7 @@ static void card_show(void) {
 }
 
 /* the selected result's page (or a link on its card) in the browser */
-static void web_open(const char *url) {
+void ctui_wm_git_gh_web(const char *url) {
   if (!url) {
     return;
   }
@@ -260,6 +262,10 @@ static void wrapped(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 
 void ctui_wm_git_gh_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
+  if (g_gh_browse) {
+    ctui_wm_git_ghb_render(self, comp);
+    return;
+  }
   if (g_gh_card && selected()) {
     ctui_wm_markup_view_draw(&g_card, self, comp);
     return;
@@ -270,9 +276,8 @@ void ctui_wm_git_gh_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   if (!g_gh_query[0] || (!g_gh.count && !g_gh_running)) {
     const char *msg =
-        !gh_on_path()
-            ? "GitHub needs gh, GitHub's CLI (pacman -S github-cli), "
-              "logged in once: gh auth login."
+        !gh_on_path() ? "GitHub needs gh, GitHub's CLI (pacman -S github-cli), "
+                        "logged in once: gh auth login."
         : !g_gh_query[0]
             ? "/ searches GitHub's repos (its query syntax: words, "
               "user:NAME, language:c, topic:tui, stars:>100)."
@@ -288,10 +293,14 @@ void ctui_wm_git_gh_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 const char *ctui_wm_git_gh_shown(void) {
   const CTUI_WM_GH_REPO *r = selected();
-  return g_gh_card && r ? r->full_name : NULL;
+  return (g_gh_card || g_gh_browse) && r ? r->full_name : NULL;
 }
 
 void ctui_wm_git_gh_right(char *out, size_t cap) {
+  if (g_gh_browse) {
+    ctui_wm_git_ghb_right(out, cap);
+    return;
+  }
   char total[32];
   ctui_wm_gh_count(g_gh.total, total, sizeof total);
   if (!g_gh_query[0] || (g_err[0] && !g_gh.count)) {
@@ -306,13 +315,16 @@ void ctui_wm_git_gh_right(char *out, size_t cap) {
 }
 
 const char *ctui_wm_git_gh_hint(void) {
+  if (g_gh_browse) {
+    return ctui_wm_git_ghb_hint();
+  }
   return g_gh_card
-             ? "\xe2\x86\x91\xe2\x86\x93 scroll \xc2\xb7 n/p result \xc2\xb7 "
-               "[ ] link \xc2\xb7 Enter open it \xc2\xb7 o web \xc2\xb7 "
-               "y copy URL \xc2\xb7 Esc back"
-             : "/ search \xc2\xb7 Enter card \xc2\xb7 s sort \xc2\xb7 o web "
-               "\xc2\xb7 y copy URL \xc2\xb7 r again \xc2\xb7 Tab page "
-               "\xc2\xb7 q quit";
+             ? "Enter browse \xc2\xb7 \xe2\x86\x91\xe2\x86\x93 scroll \xc2\xb7 "
+               "n/p result \xc2\xb7 [ ] link (Enter opens it) \xc2\xb7 o web "
+               "\xc2\xb7 y copy URL \xc2\xb7 Esc back"
+             : "/ search \xc2\xb7 Enter card \xc2\xb7 b browse \xc2\xb7 s sort "
+               "\xc2\xb7 o web \xc2\xb7 y copy URL \xc2\xb7 r again \xc2\xb7 "
+               "Tab page \xc2\xb7 q quit";
 }
 
 /* --- keys and mouse --- */
@@ -323,7 +335,12 @@ static int card_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     return 1;
   }
   if (kp->type == CTUI_KEY_ENTER) {
-    web_open(ctui_wm_markup_view_link(&g_card));
+    const char *url = ctui_wm_markup_view_link(&g_card);
+    if (url) {
+      ctui_wm_git_gh_web(url);
+    } else {
+      ctui_wm_git_ghb_open(selected());
+    }
     return 1;
   }
   if (kp->type == CTUI_KEY_CHAR && (kp->ch == ']' || kp->ch == '[')) {
@@ -341,13 +358,21 @@ static int card_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
 
 int ctui_wm_git_gh_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   const CTUI_WM_GH_REPO *r = selected();
+  if (g_gh_browse) {
+    return ctui_wm_git_ghb_key(kp);
+  }
   if (kp->type == CTUI_KEY_CHAR) {
     switch (kp->ch) {
+    case 'b':
+      if (r) {
+        ctui_wm_git_ghb_open(r);
+      }
+      return 1;
     case '/':
       ctui_wm_git_gh_ask();
       return 1;
     case 'o':
-      web_open(r ? r->html_url : NULL);
+      ctui_wm_git_gh_web(r ? r->html_url : NULL);
       return 1;
     case 'y':
       if (r && r->html_url) {
@@ -382,9 +407,12 @@ int ctui_wm_git_gh_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
 }
 
 int ctui_wm_git_gh_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
+  if (g_gh_browse) {
+    return ctui_wm_git_ghb_mouse(m);
+  }
   if (g_gh_card && selected()) {
     if (ctui_wm_markup_view_mouse(&g_card, &g_body_w, m) == 2) {
-      web_open(ctui_wm_markup_view_link(&g_card));
+      ctui_wm_git_gh_web(ctui_wm_markup_view_link(&g_card));
     }
     return 1;
   }
@@ -402,6 +430,7 @@ int ctui_wm_git_gh_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
 }
 
 void ctui_wm_git_gh_free(void) {
+  ctui_wm_git_ghb_close();
   ctui_wm_git_kill(&g_job);
   ctui_wm_git_clear(&g_job);
   ctui_wm_gh_search_free(&g_gh);

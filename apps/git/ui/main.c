@@ -6,8 +6,9 @@
  * staged, changed and untracked, a file's diff, staging a file or a hunk,
  * discarding, committing; the branches, tags and stashes: switching,
  * creating, renaming, deleting, stashing; GitHub's repos searched (through
- * gh), a result's card. Nothing is fetched or pushed. Every git and gh call
- * is a child (gitrun.h); see docs/git.md. This file: the
+ * gh), a result's card, its files browsed in memory. Nothing is fetched or
+ * pushed. Every git and gh call is a child (gitrun.h); see docs/git.md.
+ * This file: the
  * state every page shares, the setup; the pages are ui/'s other files
  * (git_internal.h). */
 #define _GNU_SOURCE

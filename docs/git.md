@@ -5,8 +5,9 @@ under your project dirs with their branch and changes, a repo's log as a
 commit graph, a commit's files and patch, its status (staging files or
 single hunks, discarding, committing), and its branches, tags and
 stashes. It never fetches, pulls or pushes. On its GitHub page it
-searches GitHub's repos (through [gh](https://cli.github.com/)) and
-shows a result's card. Open it from the launcher (Meta, type `git`), or
+searches GitHub's repos (through [gh](https://cli.github.com/)), shows
+a result's card and browses a found repo's files, README first, without
+cloning it. Open it from the launcher (Meta, type `git`), or
 run it in any terminal:
 
 ```sh
@@ -197,6 +198,7 @@ many of how many and the order.
 | `/` | a new search |
 | ↑ ↓, PgUp PgDn, Home End, the wheel | move (a click selects) |
 | Enter, a click on the selected row | its card |
+| `b` | browse it (below) |
 | `s` | order by best match, stars, forks, last update (in turn) |
 | `o` | open its page in your browser |
 | `y` | copy its URL |
@@ -212,7 +214,7 @@ a fork or a template if it is one. On a card:
 | ↑ ↓, PgUp PgDn, Home End, space | scroll |
 | `n`, `p` | the next / previous result's card |
 | `]`, `[` | select the next / previous link (a click selects one) |
-| Enter | open the selected link |
+| Enter | browse the repo; with a link selected, open the link |
 | `o`, `y` | open / copy the repo's page |
 | Esc, ← | back to the results |
 
@@ -222,6 +224,58 @@ minute. Without gh the page says so (Arch: `pacman -S github-cli`); a
 search GitHub refuses (a user that doesn't exist, the rate limit, not
 logged in) shows GitHub's reason. Nothing is kept: the results are gone
 when you search again or quit.
+
+### Browsing a repo
+
+`b` on a result (or Enter on its card) browses the repo in memory: its
+files as a tree on the left (folders first, sizes on the right), a file
+on the right. Its front page opens first, the README GitHub would show
+(`.github/`, the top, then `docs/`; markdown first), else `index.md` or
+`docs/index.md`. Markdown and HTML show formatted (the same view as
+ctui-files' preview: headings, lists, tables, code, links), code as is
+with a sideways scroll, text files (`.txt`, `.rst`, `.adoc`, `LICENSE`)
+wrapped; a binary file or one over 8 MB only says so (`o` opens it on
+GitHub).
+
+A link in a README that points into the repo (`docs/usage.md`,
+`../LICENSE`, `/src`, or a `github.com/OWNER/REPO/blob/...` URL of the
+same repo) opens that file or folder here; one elsewhere opens in your
+browser. Backspace goes back to the file before.
+
+On the tree:
+
+| Key | Does |
+|---|---|
+| ↑ ↓, PgUp PgDn, Home End, the wheel | move |
+| Enter, a click | open the file (Enter also moves into it), open / close the folder |
+| space | show the file, staying in the tree |
+| → ← | open / close a folder (← on a file: its folder) |
+| `f` | find files by path (words, any case); Esc leaves the list |
+| Backspace | the file shown before |
+| `o`, `y` | open / copy the file's or folder's page on GitHub |
+| Esc | back to the card |
+
+On a file:
+
+| Key | Does |
+|---|---|
+| ↑ ↓, PgUp PgDn, Home End, space, the wheel | scroll |
+| ← → | sideways (code) |
+| `]`, `[` | select the next / previous link (a click follows one) |
+| Enter | follow the selected link |
+| Backspace | the file shown before |
+| `o`, `y` | open / copy its page on GitHub |
+| Esc | back to the tree |
+
+The tree is one `gh api` call (`git/trees`, the whole of it: 0.3 s for
+most repos, ~3 s for linux) and each file another, fetched when you open
+it and kept while you browse (up to 64 MB of them), so going back to one
+is instant. GitHub sends at most ~7 MB of a tree: a bigger one (linux)
+comes cut, and the header says so. The top is then listed on its own,
+and a folder the cut left out is listed when you open it (a link into
+one reads it first); `f` finds only in what has been read so far.
+Nothing is written to disk: leaving the browse (Esc on the tree) or
+quitting drops it all.
 
 ## Everywhere
 

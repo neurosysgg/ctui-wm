@@ -95,8 +95,8 @@ static int known(const CTUI_WM_GH_SEARCH *s, const char *name) {
   return 0;
 }
 
-int ctui_wm_gh_search_parse(const char *json, CTUI_WM_GH_SEARCH *s,
-                            char *err, size_t cap) {
+int ctui_wm_gh_search_parse(const char *json, CTUI_WM_GH_SEARCH *s, char *err,
+                            size_t cap) {
   CTUI_WM_JSON *v = ctui_wm_json_parse(json, err, cap);
   if (!v) {
     return -1;
@@ -153,8 +153,8 @@ int ctui_wm_gh_search_parse(const char *json, CTUI_WM_GH_SEARCH *s,
     r->size_kb = ctui_wm_json_llong(ctui_wm_json_get(o, "size"), 0);
     r->created = ctui_wm_gh_time(
         ctui_wm_json_str(ctui_wm_json_get(o, "created_at"), ""));
-    r->pushed = ctui_wm_gh_time(
-        ctui_wm_json_str(ctui_wm_json_get(o, "pushed_at"), ""));
+    r->pushed =
+        ctui_wm_gh_time(ctui_wm_json_str(ctui_wm_json_get(o, "pushed_at"), ""));
     r->archived = ctui_wm_json_bool(ctui_wm_json_get(o, "archived"), 0);
     r->fork = ctui_wm_json_bool(ctui_wm_json_get(o, "fork"), 0);
     r->is_template = ctui_wm_json_bool(ctui_wm_json_get(o, "is_template"), 0);
@@ -181,8 +181,8 @@ static void body_reason(const char *out, char *msg, size_t cap) {
   CTUI_WM_JSON *v = ctui_wm_json_parse(out, NULL, 0);
   const CTUI_WM_JSON *es = ctui_wm_json_get(v, "errors");
   for (int i = 0; es && es->type == CTUI_WM_JSON_ARRAY && i < es->count; i++) {
-    const char *m = ctui_wm_json_str(ctui_wm_json_get(&es->items[i], "message"),
-                                     NULL);
+    const char *m =
+        ctui_wm_json_str(ctui_wm_json_get(&es->items[i], "message"), NULL);
     if (m && m[0]) {
       size_t l = strlen(msg);
       snprintf(msg + l, cap - l, "%s%s", l ? ": " : "", m);

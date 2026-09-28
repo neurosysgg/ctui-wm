@@ -31,8 +31,13 @@ typedef struct {
 /* GitHub serves at most this many results of one search */
 #define CTUI_WM_GH_SEARCH_MAX 1000
 
-enum { CTUI_WM_GH_SORT_BEST, CTUI_WM_GH_SORT_STARS, CTUI_WM_GH_SORT_FORKS,
-       CTUI_WM_GH_SORT_UPDATED, CTUI_WM_GH_SORTS };
+enum {
+  CTUI_WM_GH_SORT_BEST,
+  CTUI_WM_GH_SORT_STARS,
+  CTUI_WM_GH_SORT_FORKS,
+  CTUI_WM_GH_SORT_UPDATED,
+  CTUI_WM_GH_SORTS
+};
 /* "best match", "stars", ... */
 const char *ctui_wm_gh_sort_name(int sort);
 
@@ -50,8 +55,8 @@ int ctui_wm_gh_search_args(const char *query, int sort, int page, int per_page,
 /* one page of search/repositories' JSON appended to s (a repo already
  * there is skipped: pages shift when the ranking does). The number added,
  * or -1 with err set. */
-int ctui_wm_gh_search_parse(const char *json, CTUI_WM_GH_SEARCH *s,
-                            char *err, size_t cap);
+int ctui_wm_gh_search_parse(const char *json, CTUI_WM_GH_SEARCH *s, char *err,
+                            size_t cap);
 void ctui_wm_gh_search_free(CTUI_WM_GH_SEARCH *s);
 /* whether another page is worth asking for */
 int ctui_wm_gh_search_more(const CTUI_WM_GH_SEARCH *s);

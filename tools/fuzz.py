@@ -114,6 +114,18 @@ def seeds(name):
             b'{"full_name": "a/b", "license": null, "topics": null}]}'))
         out.append(b"\x05gh: Validation Failed (HTTP 422)\n{\"errors\": "
                    b"[{\"message\": \"no\"}]}")
+        # a repo's tree (a cut one), links in one of its files
+        out.append(b"\x06" + (
+            b'{"sha": "x", "truncated": true, "tree": [{"path": "README.md", '
+            b'"mode": "100644", "type": "blob", "sha": "' + b"a" * 40 +
+            b'", "size": 10}, {"path": "docs", "type": "tree"}, {"path": '
+            b'"docs/Guide.md", "type": "blob"}, {"path": "docs/img", "type": '
+            b'"tree"}, {"path": "link", "mode": "120000", "type": "blob"}, '
+            b'{"path": "v", "type": "commit"}]}'))
+        for link in (b"../y.md", b"./a%20b.png?raw=1", b"/LICENSE", b"#x",
+                     b"https://github.com/o/r/blob/main/src/a.c#L1",
+                     b"https://raw.githubusercontent.com/o/r/m/a"):
+            out.append(b"\x06" + link)
         return out
     if name == "files":
         globs2 = read("/usr/share/mime/globs2", 1 << 14)

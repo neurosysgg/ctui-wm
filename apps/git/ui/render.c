@@ -98,6 +98,9 @@ void ctui_wm_git_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (ctui_wm_git_cv_shown()) {
     snprintf(title, sizeof title, " \xe2\x80\xba %s \xe2\x80\xba %.10s",
              g_repo_name, g_cv.hash);
+  } else if (g_page == PAGE_GITHUB && g_gh_browse && ctui_wm_git_ghb_path()) {
+    snprintf(title, sizeof title, " \xe2\x80\xba %s \xe2\x80\xba %s",
+             ctui_wm_git_gh_shown(), ctui_wm_git_ghb_path());
   } else if (g_page == PAGE_GITHUB && ctui_wm_git_gh_shown()) {
     snprintf(title, sizeof title, " \xe2\x80\xba %s \xe2\x80\xba %s",
              g_gh_query, ctui_wm_git_gh_shown());
