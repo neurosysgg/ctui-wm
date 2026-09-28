@@ -54,7 +54,19 @@ ifeq ($(HAVE_VMS),1)
 VMS_CFLAGS = $(shell pkg-config --cflags $(VMS_PKGS))
 VMS_LIBS = $(shell pkg-config --libs $(VMS_PKGS))
 else
-NO_APPS = vms
+NO_APPS += vms
+endif
+
+# ctui-audio (apps/audio/): libsndfile reads and writes the files (its 8
+# codec libraries come with it: only this binary links it), PipeWire plays,
+# c-µdsp summarizes. Without them it's left out, its test too.
+AUDIO_PKGS = sndfile libpipewire-0.3
+HAVE_AUDIO := $(shell pkg-config --exists $(AUDIO_PKGS) && echo 1)
+ifeq ($(HAVE_AUDIO),1)
+AUDIO_CFLAGS = $(shell pkg-config --cflags $(AUDIO_PKGS))
+AUDIO_LIBS = $(shell pkg-config --libs $(AUDIO_PKGS))
+else
+NO_APPS += audio
 endif
 
 # `make SAN=1 test`: AddressSanitizer + UBSan (leaks, overflows,
@@ -169,6 +181,11 @@ APP_CFLAGS_settings = -Iplugins/river $(shell pkg-config --cflags xkbcommon)
 APP_LIBS_settings = $(shell pkg-config --libs xkbcommon) -lwayland-client
 APP_CFLAGS_vms = $(VMS_CFLAGS)
 APP_LIBS_vms = $(VMS_LIBS)
+# ctui-audio: PipeWire's graph (the sources to record from) is viz's
+APP_EXTRA_audio = plugins/viz/pwgraph.c
+APP_CFLAGS_audio = -I$(UDSP_DIR)/src -Iplugins/viz $(AUDIO_CFLAGS)
+APP_LIBS_audio = $(AUDIO_LIBS) -lpthread
+APP_OBJ_audio = $(UDSP_OBJ)
 
 # every source compiles once, into build/BUS-OPT/ (the same path under it;
 # ctui and c-µdsp under ctui/ and udsp/, wherever CTUI_DIR/UDSP_DIR point),
@@ -211,7 +228,8 @@ $(foreach a,$(APPS),$(eval $(B)/apps/$(a)/%.o: OBJ_CFLAGS = $$(APP_CFLAGS_$(a)) 
 
 .SECONDEXPANSION:
 $(APP_BINS): ctui-%: $(CTUI_OBJ) $(call obj,$(APP_LIB)) \
-		$$(call obj,$$(wildcard apps/%/*.c apps/%/ui/*.c) $$(APP_EXTRA_$$*))
+		$$(call obj,$$(wildcard apps/%/*.c apps/%/ui/*.c) $$(APP_EXTRA_$$*)) \
+		$$(APP_OBJ_$$*)
 	$(CC) $(CFLAGS) -o $@ $^ -lm $(APP_LIBS_$*)
 
 # plugins/NAME/*.c -> plugins/NAME.so; plugin.c holds its vtable.
@@ -319,11 +337,12 @@ LIB_OBJ = $(call obj,$(filter-out $(UDSP_SRC),$(LIB_SRC))) $(UDSP_OBJ)
 
 $(B)/tests/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/wiz -Iplugins/hidpp -Iplugins/shot -Iplugins/archive \
-	-Iplugins/vms -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) -I$(CTUI_DIR)/tools
+	-Iplugins/vms -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) $(AUDIO_CFLAGS) \
+	-I$(CTUI_DIR)/tools
 $(BIN)/test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) \
-		$(VMS_LIBS) -larchive $(NET_LIBS)
+		$(VMS_LIBS) -larchive $(NET_LIBS) $(AUDIO_LIBS)
 
 # the fuzzers link like the tests (every parser in reach); FUZZ=1 only
 $(B)/tools/fuzz/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
@@ -332,7 +351,7 @@ $(BIN)/fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	@[ -n "$(FUZZ)" ] || { echo "fuzzers build with FUZZ=1"; exit 1; }
 	$(CC) $(CFLAGS) -fsanitize=fuzzer -o $@ $^ $(LDLIBS) $(LOCK_LIBS) \
-		$(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS) -larchive $(NET_LIBS)
+		$(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS) -larchive $(NET_LIBS) $(AUDIO_LIBS)
 
 fuzz: $(FUZZ_BIN)
 
@@ -483,6 +502,7 @@ tools/wavebench: tools/wavebench.c $(CTUI_SRC) $(UDSP_SRC)
 
 # the visualizer's frames: CPU per second at its frame rate (tools/vizbench.c)
 tools/vizbench: tools/vizbench.c plugins/viz/vizview.c plugins/viz/pwcap.c \
+		plugins/viz/pwgraph.c \
 		$(CTUI_SRC) $(UDSP_SRC)
 	$(CC) $(CFLAGS) $(VIZ_CFLAGS) -o $@ $^ $(VIZ_LIBS) -lm
 

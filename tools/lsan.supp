@@ -6,3 +6,7 @@ leak:libvirt.so
 # a zone's widget tree lives as long as the zone process (ctui has no
 # tree free); zone_test builds trees and drops them
 leak:ctui_wm_build
+# PipeWire: a module pw_context_new() loads from client.conf keeps ~3.6 kB
+# (34 blocks) past pw_context_destroy() + pw_deinit(), connected or not
+# (ctui-audio's playback context, once per process)
+leak:pw_context_load_module

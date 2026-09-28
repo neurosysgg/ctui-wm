@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ctui-audio
+GenericName=Audio Recorder and Editor
+Comment=Record, open, play and save sound in the terminal
+Exec=ctui-audio %f
+Terminal=true
+Icon=audio-x-generic
+Categories=AudioVideo;Audio;AudioVideoEditing;
+Keywords=audio;sound;wave;waveform;editor;recorder;record;microphone;flac;wav;ctui-wm;
+MimeType=audio/x-wav;audio/wav;audio/flac;audio/x-flac;audio/mpeg;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/x-aiff;

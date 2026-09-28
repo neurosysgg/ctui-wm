@@ -2,6 +2,7 @@
 #define CTUI_WM_VIZ_PWCAP_H
 
 #include "ctui.h"
+#include "pwgraph.h"
 
 #include <stddef.h>
 
@@ -14,26 +15,14 @@
  * sink can suspend. The stream is passive (it never keeps a node awake),
  * F32 mono at the graph's rate, PipeWire downmixing. */
 
-/* --- which node to capture: the part that's plain logic --- */
-
-#define CTUI_WM_VIZ_MAX_NODES 64
-
-typedef struct {
-  unsigned int id;
-  char name[128]; /* node.name */
-  int sink;       /* media.class Audio/Sink (else Audio/Source) */
-  int running;    /* its info's state is PW_NODE_STATE_RUNNING */
-} CTUI_WM_VIZ_NODE;
+/* --- which node to capture: the part that's plain logic (the nodes and
+ * the default sink come from pwgraph.h, shared with ctui-audio) --- */
 
 /* the node to capture right now: the one named source (NULL/"" = the
  * default sink, default_sink being its node.name, or NULL while unknown),
  * if it exists and runs. Its index in nodes, or -1 */
-int ctui_wm_viz_pick(const CTUI_WM_VIZ_NODE *nodes, int n, const char *source,
+int ctui_wm_viz_pick(const CTUI_WM_PW_NODE *nodes, int n, const char *source,
                      const char *default_sink);
-
-/* the node.name out of a default.audio.sink value ({"name":"..."}): 0, or
- * -1 if there's none */
-int ctui_wm_viz_default_name(const char *json, char *out, size_t cap);
 
 /* --- the connection --- */
 

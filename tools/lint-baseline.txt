@@ -73,12 +73,11 @@ plugins/shot/shotview.c: Read function called when stream is in EOF state. Funct
 # cppcheck: the bound or NULL is checked before the access (slot ==
 # MAX returns; k < count; win is non-NULL whenever app is NULL); hidpp's
 # count >= cap is a redundant belt
-plugins/viz/pwcap.c: Either the condition 'slot==64' is redundant or the array 'pw->nodes[64]' is accessed at index 64, which is out of bounds. [cppcheck:arrayIndexOutOfBoundsCond]
+plugins/viz/pwgraph.c: Either the condition 'slot==64' is redundant or the array 'g->nodes[64]' is accessed at index 64, which is out of bounds. [cppcheck:arrayIndexOutOfBoundsCond]
 
 # cppcheck: filled before use where it can't follow -- an out-parameter
 # (plan_*(&r), layout_state(&st)), an array filled up to n, a struct
 # pointer array (order[n++] = ...), vals[] aliased as a/b/c/d
-plugins/viz/pwcap.c: Uninitialized variables: nodes.id, nodes.sink, nodes.running [cppcheck:uninitvar]
 
 # req_drop() removes the request from a->reqs before freeing it; the
 # path assumes it wasn't in the array, which can't happen

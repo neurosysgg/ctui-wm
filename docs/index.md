@@ -35,6 +35,9 @@ can keep your config open in the tab next to it.
   viewers.
 - [ctui-git](git.md): git repos: their state, a repo's log as a graph,
   a commit's files and patch.
+- [ctui-audio](audio.md): a small audio recorder/editor: record from a
+  mic or what's playing, or open a sound file; a waveform coloured by its
+  sound, zoom, select, play, save as WAV or FLAC.
 - [ctui-settings](settings.md): settings: keyboard, pointer and
   touchpad, idle and lock, written into the config in place.
 - [Command line](cli.md): every `ctui-wm` subcommand.

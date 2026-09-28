@@ -13,15 +13,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-static CTUI_WM_VIZ_NODE node(unsigned id, const char *name, int sink,
-                             int running) {
-  CTUI_WM_VIZ_NODE n = {.id = id, .sink = sink, .running = running};
+static CTUI_WM_PW_NODE node(unsigned id, const char *name, int sink,
+                            int running) {
+  CTUI_WM_PW_NODE n = {.id = id, .sink = sink, .running = running};
   snprintf(n.name, sizeof n.name, "%s", name);
   return n;
 }
 
 static void test_pick(void) {
-  CTUI_WM_VIZ_NODE nodes[] = {
+  CTUI_WM_PW_NODE nodes[] = {
       node(40, "alsa_output.scarlett", 1, 1),
       node(41, "alsa_output.hdmi", 1, 0),
       node(42, "alsa_input.mic", 0, 1),
@@ -52,12 +52,12 @@ static void test_pick(void) {
 static void test_default_name(void) {
   char name[64];
   CTUI_TEST_ASSERT(
-      ctui_wm_viz_default_name("{ \"name\": \"alsa_output.usb-Focusrite\" }",
-                               name, sizeof name) == 0 &&
+      ctui_wm_pw_default_name("{ \"name\": \"alsa_output.usb-Focusrite\" }",
+                              name, sizeof name) == 0 &&
           strcmp(name, "alsa_output.usb-Focusrite") == 0,
       "the node.name out of default.audio.sink's JSON (%s)", name);
-  CTUI_TEST_ASSERT(ctui_wm_viz_default_name(NULL, name, sizeof name) == -1 &&
-                       ctui_wm_viz_default_name("{}", name, sizeof name) == -1,
+  CTUI_TEST_ASSERT(ctui_wm_pw_default_name(NULL, name, sizeof name) == -1 &&
+                       ctui_wm_pw_default_name("{}", name, sizeof name) == -1,
                    "a cleared or empty value is no default");
 }
 

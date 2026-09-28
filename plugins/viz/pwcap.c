@@ -3,11 +3,9 @@
 
 #include "pwcap.h"
 
-#include <pipewire/extensions/metadata.h>
 #include <pipewire/impl-module.h>
 #include <pipewire/pipewire.h>
 #include <spa/param/audio/format-utils.h>
-#include <spa/utils/json.h>
 
 #include <errno.h>
 #include <stdio.h>
@@ -19,7 +17,7 @@
 
 /* --- the logic --- */
 
-int ctui_wm_viz_pick(const CTUI_WM_VIZ_NODE *nodes, int n, const char *source,
+int ctui_wm_viz_pick(const CTUI_WM_PW_NODE *nodes, int n, const char *source,
                      const char *default_sink) {
   const char *want = source && *source ? source : default_sink;
   if (!want) {
@@ -35,22 +33,7 @@ int ctui_wm_viz_pick(const CTUI_WM_VIZ_NODE *nodes, int n, const char *source,
   return -1;
 }
 
-int ctui_wm_viz_default_name(const char *json, char *out, size_t cap) {
-  if (!json ||
-      spa_json_str_object_find(json, strlen(json), "name", out, cap) <= 0 ||
-      !*out) {
-    return -1;
-  }
-  return 0;
-}
-
 /* --- the connection --- */
-
-typedef struct {
-  CTUI_WM_VIZ_NODE node;
-  struct pw_proxy *proxy;
-  struct spa_hook listener;
-} NODE;
 
 struct CTUI_WM_VIZ_PW {
   char source[128];
@@ -64,16 +47,8 @@ struct CTUI_WM_VIZ_PW {
   struct pw_context *context;
   struct pw_core *core;
   struct spa_hook core_listener;
-  struct pw_registry *registry;
-  struct spa_hook registry_listener;
-  struct pw_metadata *metadata;
-  struct spa_hook metadata_listener;
+  CTUI_WM_PW_GRAPH *graph;
   int core_gone; /* torn down from the loop's own callbacks: later */
-
-  NODE nodes[CTUI_WM_VIZ_MAX_NODES];
-  int node_count;
-  char default_sink[128];
-  int have_default;
 
   struct pw_stream *stream;
   struct spa_hook stream_listener;
@@ -149,7 +124,7 @@ static const struct pw_stream_events STREAM_EVENTS = {
     .process = on_process,
 };
 
-static void stream_connect(CTUI_WM_VIZ_PW *pw, const CTUI_WM_VIZ_NODE *n) {
+static void stream_connect(CTUI_WM_VIZ_PW *pw, const CTUI_WM_PW_NODE *n) {
   struct pw_properties *props = pw_properties_new(
       PW_KEY_MEDIA_TYPE, "Audio", PW_KEY_MEDIA_CATEGORY, "Capture",
       PW_KEY_MEDIA_ROLE, "Music", PW_KEY_APP_NAME, "ctui-wm", PW_KEY_NODE_NAME,
@@ -192,15 +167,10 @@ static void stream_connect(CTUI_WM_VIZ_PW *pw, const CTUI_WM_VIZ_NODE *n) {
 
 /* the stream follows what ctui_wm_viz_pick() says, after any change */
 static void update(CTUI_WM_VIZ_PW *pw) {
-  CTUI_WM_VIZ_NODE nodes[CTUI_WM_VIZ_MAX_NODES];
-  int count = 0;
-  for (int i = 0; i < pw->node_count; i++) {
-    if (pw->nodes[i].proxy) {
-      nodes[count++] = pw->nodes[i].node;
-    }
-  }
+  CTUI_WM_PW_NODE nodes[CTUI_WM_PW_MAX_NODES];
+  int count = ctui_wm_pw_graph_nodes(pw->graph, nodes, CTUI_WM_PW_MAX_NODES);
   int i = ctui_wm_viz_pick(nodes, count, pw->source,
-                           pw->have_default ? pw->default_sink : NULL);
+                           ctui_wm_pw_graph_default(pw->graph, 1));
   const char *want = i >= 0 ? nodes[i].name : NULL;
   if (pw->stream && (!want || strcmp(want, pw->target) != 0)) {
     stream_destroy(pw);
@@ -209,112 +179,6 @@ static void update(CTUI_WM_VIZ_PW *pw) {
     stream_connect(pw, &nodes[i]);
   }
 }
-
-static void on_node_info(void *data, const struct pw_node_info *info) {
-  NODE *n = data;
-  n->node.running = info->state == PW_NODE_STATE_RUNNING;
-}
-
-static const struct pw_node_events NODE_EVENTS = {
-    PW_VERSION_NODE_EVENTS,
-    .info = on_node_info,
-};
-
-static int on_metadata(void *data, uint32_t subject, const char *key,
-                       const char *type, const char *value) {
-  (void)type;
-  CTUI_WM_VIZ_PW *pw = data;
-  if (subject == PW_ID_CORE &&
-      (!key || strcmp(key, "default.audio.sink") == 0)) {
-    pw->have_default = ctui_wm_viz_default_name(value, pw->default_sink,
-                                                sizeof pw->default_sink) == 0;
-    ctui_logf(E_INF, "[CTUI_WM:VIZ] - default sink: %s @ tick %d\n",
-              pw->have_default ? pw->default_sink : "(none)",
-              ctui_tick_advance());
-  }
-  return 0;
-}
-
-static const struct pw_metadata_events METADATA_EVENTS = {
-    PW_VERSION_METADATA_EVENTS,
-    .property = on_metadata,
-};
-
-static void on_global(void *data, uint32_t id, uint32_t permissions,
-                      const char *type, uint32_t version,
-                      const struct spa_dict *props) {
-  (void)permissions;
-  (void)version;
-  CTUI_WM_VIZ_PW *pw = data;
-  if (!props) {
-    return;
-  }
-  if (strcmp(type, PW_TYPE_INTERFACE_Metadata) == 0) {
-    const char *name = spa_dict_lookup(props, PW_KEY_METADATA_NAME);
-    if (!pw->metadata && name && strcmp(name, "default") == 0) {
-      pw->metadata =
-          pw_registry_bind(pw->registry, id, type, PW_VERSION_METADATA, 0);
-      if (pw->metadata) {
-        pw_metadata_add_listener(pw->metadata, &pw->metadata_listener,
-                                 &METADATA_EVENTS, pw);
-      }
-    }
-    return;
-  }
-  if (strcmp(type, PW_TYPE_INTERFACE_Node) != 0) {
-    return;
-  }
-  const char *cls = spa_dict_lookup(props, PW_KEY_MEDIA_CLASS);
-  const char *name = spa_dict_lookup(props, PW_KEY_NODE_NAME);
-  if (!cls || !name ||
-      (strcmp(cls, "Audio/Sink") != 0 && strcmp(cls, "Audio/Source") != 0)) {
-    return;
-  }
-  int slot = 0;
-  while (slot < pw->node_count && pw->nodes[slot].proxy) {
-    slot++;
-  }
-  if (slot == CTUI_WM_VIZ_MAX_NODES) {
-    return;
-  }
-  NODE *n = &pw->nodes[slot];
-  memset(n, 0, sizeof *n);
-  n->proxy = pw_registry_bind(pw->registry, id, type, PW_VERSION_NODE, 0);
-  if (!n->proxy) {
-    return;
-  }
-  n->node.id = id;
-  snprintf(n->node.name, sizeof n->node.name, "%s", name);
-  n->node.sink = strcmp(cls, "Audio/Sink") == 0;
-  pw_proxy_add_object_listener(n->proxy, &n->listener, &NODE_EVENTS, n);
-  if (slot == pw->node_count) {
-    pw->node_count++;
-  }
-}
-
-static void node_free(NODE *n) {
-  if (!n->proxy) {
-    return;
-  }
-  spa_hook_remove(&n->listener);
-  pw_proxy_destroy(n->proxy);
-}
-
-static void on_global_remove(void *data, uint32_t id) {
-  CTUI_WM_VIZ_PW *pw = data;
-  for (int i = 0; i < pw->node_count; i++) {
-    if (pw->nodes[i].proxy && pw->nodes[i].node.id == id) {
-      node_free(&pw->nodes[i]);
-      pw->nodes[i].proxy = NULL;
-    }
-  }
-}
-
-static const struct pw_registry_events REGISTRY_EVENTS = {
-    PW_VERSION_REGISTRY_EVENTS,
-    .global = on_global,
-    .global_remove = on_global_remove,
-};
 
 static void on_core_error(void *data, uint32_t id, int seq, int res,
                           const char *message) {
@@ -334,21 +198,8 @@ static const struct pw_core_events CORE_EVENTS = {
 
 static void disconnect(CTUI_WM_VIZ_PW *pw) {
   stream_destroy(pw);
-  for (int i = 0; i < pw->node_count; i++) {
-    node_free(&pw->nodes[i]);
-  }
-  pw->node_count = 0;
-  pw->have_default = 0;
-  if (pw->metadata) {
-    spa_hook_remove(&pw->metadata_listener);
-    pw_proxy_destroy((struct pw_proxy *)pw->metadata);
-    pw->metadata = NULL;
-  }
-  if (pw->registry) {
-    spa_hook_remove(&pw->registry_listener);
-    pw_proxy_destroy((struct pw_proxy *)pw->registry);
-    pw->registry = NULL;
-  }
+  ctui_wm_pw_graph_free(pw->graph);
+  pw->graph = NULL;
   if (pw->core) {
     spa_hook_remove(&pw->core_listener);
     pw_core_disconnect(pw->core);
@@ -371,9 +222,14 @@ static int connect_core(CTUI_WM_VIZ_PW *pw) {
     return -1;
   }
   pw_core_add_listener(pw->core, &pw->core_listener, &CORE_EVENTS, pw);
-  pw->registry = pw_core_get_registry(pw->core, PW_VERSION_REGISTRY, 0);
-  pw_registry_add_listener(pw->registry, &pw->registry_listener,
-                           &REGISTRY_EVENTS, pw);
+  /* no callback: update() runs after every round of the loop anyway */
+  pw->graph = ctui_wm_pw_graph_new(pw->core, NULL, NULL);
+  if (!pw->graph) {
+    spa_hook_remove(&pw->core_listener);
+    pw_core_disconnect(pw->core);
+    pw->core = NULL;
+    return -1;
+  }
   ctui_logf(E_INF, "[CTUI_WM:VIZ] - connected to PipeWire @ tick %d\n",
             ctui_tick_advance());
   return 0;

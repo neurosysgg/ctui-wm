@@ -74,6 +74,9 @@ KNOWN = {
     ('apps/settings', 'plugins/river'):
         'ctui-settings runs the WM\'s own check of "wm" before a save '
         '(rules.c, inputconf.c linked in: APP_EXTRA_settings)',
+    ('apps/audio', 'plugins/viz'):
+        'ctui-audio follows PipeWire\'s graph with the visualizer\'s '
+        'pwgraph.c (linked in: APP_EXTRA_audio)',
     ('apps/settings/ui', 'plugins/river'):
         'the same: its pages name the WM\'s actions and keys (rules.h)',
 }
