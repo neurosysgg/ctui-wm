@@ -31,8 +31,8 @@ static int scroll_to(CTUI_WM_MARKUP_VIEW *v, int top) {
 int ctui_wm_markup_view_select(CTUI_WM_MARKUP_VIEW *v, int dir) {
   const CTUI_WM_MARKUP_LINES *l = &v->lines;
   int best = -1;
-  int from = v->sel >= 0 ? l->link_line[v->sel] : (dir > 0 ? v->top - 1
-                                                            : v->top + v->page);
+  int from = v->sel >= 0 ? l->link_line[v->sel]
+                         : (dir > 0 ? v->top - 1 : v->top + v->page);
   for (int i = 0; i < l->nlinks; i++) {
     int li = l->link_line[i];
     if (li < 0 || i == v->sel) {
