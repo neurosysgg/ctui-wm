@@ -6,6 +6,7 @@
 #include "super/super_internal.h"
 
 #include "base/libc.h"
+#include "look/lookconf.h"
 #include "zone/zone.h"
 
 #include <errno.h>
@@ -973,6 +974,11 @@ int ctui_wm_super_check(const char *config_path) {
   int n = ctui_wm_super_plan_children(&sv, cfg, &children);
   int nh = ctui_wm_super_plan_hosts(&sv, children, n, &hosts);
   int bad = 0;
+  CTUI_WM_LOOK look;
+  if (ctui_wm_look_parse(cfg->look, &look, err, sizeof err) < 0) {
+    fprintf(stderr, "ctui-wm: %s\n", err);
+    bad++;
+  }
   for (int i = 0; i < n; i++) {
     if (ctui_wm_zone_check(cfg, children[i].screen, children[i].zone, err,
                            sizeof err) != 0) {

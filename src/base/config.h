@@ -257,6 +257,9 @@ typedef struct {
    * colours, run by the apex plugin's service (plugins/apex/apex.h);
    * NULL = none */
   const CTUI_WM_JSON *keyboard;
+  /* the top-level "look": how drawn controls look (look/lookconf.h, which
+   * checks it: base can't); NULL = none, the widgets draw text */
+  const CTUI_WM_JSON *look;
   /* the top-level "screenshot" object: where shots go, autosave, the
    * programs that select and capture (read by the shot plugin and the
    * supervisor); NULL = the defaults */

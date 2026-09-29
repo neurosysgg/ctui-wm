@@ -36,6 +36,10 @@ static unsigned long hash_path(const char *s) {
 }
 
 unsigned int ctui_wm_icon_id(const char *path) {
+  return ctui_wm_icon_id_box(path, CTUI_WM_ICON_COLS, 1);
+}
+
+unsigned int ctui_wm_icon_id_box(const char *path, int cols, int rows) {
   if (!g_enabled || !path || !path[0]) {
     return 0;
   }
@@ -61,7 +65,7 @@ unsigned int ctui_wm_icon_id(const char *path) {
   }
   g_slots[i] = (SLOT){.path = strdup(path), .hash = h, .used = ++g_clock};
   unsigned int id = (unsigned int)i + 1;
-  ctui_gfx_kitty_place_file(id, path, CTUI_WM_ICON_COLS, 1);
+  ctui_gfx_kitty_place_file(id, path, cols, rows);
   return id;
 }
 

@@ -421,8 +421,8 @@ int ctui_wm_icons_write_png(const char *path, const unsigned char *rgba, int w,
     return -1;
   }
   /* written next to it and renamed in, so a zone never reads half a file */
-  char tmp[4096 + 8];
-  snprintf(tmp, sizeof tmp, "%s.tmp", path);
+  char tmp[4096 + 32];
+  snprintf(tmp, sizeof tmp, "%s.%ld.tmp", path, (long)getpid());
   FILE *f = fopen(tmp, "wb");
   unsigned char ihdr[13];
   be32(ihdr, (uint32_t)w);

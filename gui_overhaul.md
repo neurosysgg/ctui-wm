@@ -4,8 +4,8 @@ Study (session 100, 2026-09-29): the zones' bare text controls (wifi
 bars `▂▄▆█`, volume `━━━──`, battery `▰▰▱`, the emoji glyphs) as pixel
 graphics in a 90s style (Win95/98/NT), drawn by code from their state and
 a configurable look. Round 2 (added the same session): the same looks applied to our emoji,
-and period filters that downgrade app-provided icons. Not started; the
-steps are at the end.
+and period filters that downgrade app-provided icons. Step 1 (`src/look/`)
+is built (session 104, HISTORY.md); the rest of the steps are at the end.
 
 ## The idea
 
@@ -202,8 +202,12 @@ the look on screen with the user; after step 1 that is config edits.
 
 ## Steps
 
-1. `src/look/`: the look struct, built-ins, config parsing, primitives,
-   the controls, the cache; tests pin pixels. Nothing on screen yet.
+1. **Done (session 104).** `src/look/`: the look struct, built-ins, config parsing, primitives,
+   the controls, the cache (`src/widgets/drawn.c`); tests pin pixels.
+   Nothing on screen yet. Built as: roles face, highlight, light,
+   shadow, dark, accent, accent_text, groove, disabled, text; looks
+   `win95`, `nt-dark`, `flat`; level and progress are one control;
+   a chip is the bare glyph (raised on hover); glyphs ✕ ⏏ ▶ ⏸ ⏮ ⏭ ⏹.
 2. Top bar (both screens): network signal, volume/mic, battery,
    bluetooth, devices, media buttons, behind `"look"`. Seen on DP-1 in a
    scratch zone first.
@@ -226,7 +230,6 @@ Round 2 (~400-500 lines with tests):
 
 ## Open
 
-- Look names and the exact role list (settle in step 1).
 - Per-zone / per-widget look overrides: needed, or top level only?
 - HDMI mask size (above).
 - Round 2: 16 or 32 px per look (32 on HDMI's 30 px cell only at 1x

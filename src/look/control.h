@@ -1,0 +1,74 @@
+#ifndef CTUI_WM_CONTROL_H
+#define CTUI_WM_CONTROL_H
+
+#include "look/look.h"
+
+#include <stdint.h>
+
+/* The drawn controls: each a pure function of its state, a box in device
+ * pixels and a look -- no stored art (gui_overhaul.md). The widgets draw
+ * them over the cells their glyphs took (widgets/drawn.h caches the
+ * images); horizontal ones read left to right. */
+
+typedef enum {
+  CTUI_WM_CTL_SLIDER, /* a thumb on a groove at value of max, accent up to
+                       * it (volume, brightness) */
+  CTUI_WM_CTL_LEVEL,  /* value of max as a fill in a sunken field, in the
+                       * look's chunks (battery, a progress bar) */
+  CTUI_WM_CTL_SIGNAL, /* max bars rising left to right, value of them lit */
+  CTUI_WM_CTL_CHECK,  /* a sunken square, ticked when CHECKED */
+  CTUI_WM_CTL_TOGGLE, /* a groove with the thumb at the left, at the right
+                       * (on the accent) when CHECKED */
+  CTUI_WM_CTL_BUTTON, /* raised, sunken while PRESSED, its glyph inside */
+  CTUI_WM_CTL_CHIP,   /* the glyph alone: raised on HOVER, sunken while
+                       * PRESSED (a 95 toolbar button) */
+  CTUI_WM_CTL_SCROLL, /* a scrollbar, vertical when taller than wide:
+                       * value = the first shown of max, span = how many
+                       * show */
+  CTUI_WM_CTL_KINDS,
+} CTUI_WM_CTL_KIND;
+
+typedef enum {
+  CTUI_WM_CTL_OFF = 1,     /* muted, disabled: marks in the disabled role */
+  CTUI_WM_CTL_HOVER = 2,   /* the pointer is over it */
+  CTUI_WM_CTL_PRESSED = 4, /* held down */
+  CTUI_WM_CTL_CHECKED = 8, /* a check or toggle that is on */
+} CTUI_WM_CTL_FLAG;
+
+typedef enum {
+  CTUI_WM_GLYPH_NONE,
+  CTUI_WM_GLYPH_CLOSE, /* ✕ */
+  CTUI_WM_GLYPH_EJECT, /* ⏏ */
+  CTUI_WM_GLYPH_PLAY,  /* ▶ */
+  CTUI_WM_GLYPH_PAUSE, /* ⏸ */
+  CTUI_WM_GLYPH_PREV,  /* ⏮ */
+  CTUI_WM_GLYPH_NEXT,  /* ⏭ */
+  CTUI_WM_GLYPH_STOP,  /* ⏹ */
+  CTUI_WM_GLYPHS,
+} CTUI_WM_GLYPH;
+
+typedef struct {
+  CTUI_WM_CTL_KIND kind;
+  int value, max, span;
+  unsigned flags; /* CTUI_WM_CTL_FLAG */
+  CTUI_WM_GLYPH glyph;
+} CTUI_WM_CONTROL;
+
+/* rewrites c's numbers to the pixels they land on in a w x h box (a
+ * slider's value = its thumb's x, max = the thumb's travel, ...), so
+ * every state that looks the same is the same; painting the snapped
+ * control gives the same pixels. Out-of-range numbers are clamped. */
+void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
+                          int h);
+
+/* the cache key of c drawn w x h in l: equal for any two states that
+ * snap alike */
+uint64_t ctui_wm_control_key(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
+                             int w, int h);
+
+/* paints c into rgba (w x h, cleared first: what the control doesn't
+ * cover stays transparent, or the face with the look's panel) */
+void ctui_wm_control_paint(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
+                           unsigned char *rgba, int w, int h);
+
+#endif

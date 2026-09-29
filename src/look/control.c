@@ -1,0 +1,368 @@
+#include "look/control.h"
+
+#include "look/paint.h"
+
+#include <string.h>
+
+static int min2(int a, int b) { return a < b ? a : b; }
+static int max2(int a, int b) { return a > b ? a : b; }
+static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+/* value of max as a share of len px, rounded */
+static int share(int value, int max, int len) {
+  if (max <= 0 || len <= 0) {
+    return 0;
+  }
+  value = clamp(value, 0, max);
+  return (int)(((long long)value * len + max / 2) / max);
+}
+
+/* --- geometry, shared by snap and paint --- */
+
+static int slider_thumb(const CTUI_WM_LOOK *l, int w, int h) {
+  int tw = l->thumb ? l->thumb : max2(5, (h / 2) | 1);
+  return min2(tw, w);
+}
+
+/* a bar's room above and below inside a cell-high box */
+static int margin(int h) { return h >= 12 ? h / 6 : 0; }
+
+/* a level's fill area: x from *x0, *len px */
+static void level_area(const CTUI_WM_LOOK *l, int w, int *x0, int *len) {
+  int pad = l->chunk ? 1 : 0;
+  *x0 = l->groove + pad;
+  *len = max2(0, w - 2 * *x0);
+}
+
+static int signal_bars(int max) { return max <= 0 ? 4 : min2(max, 8); }
+
+/* a scrollbar's length along its axis and its thumb's smallest length */
+static void scroll_axis(int w, int h, int *len, int *least) {
+  int vertical = h >= w;
+  *len = vertical ? h : w;
+  *least = min2(*len, vertical ? w : h);
+}
+
+static int scroll_thumb(const CTUI_WM_CONTROL *c, int len, int least) {
+  if (c->max <= 0 || c->span >= c->max) {
+    return len;
+  }
+  return clamp(share(c->span, c->max, len), least, len);
+}
+
+void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
+                          int h) {
+  switch (c->kind) {
+  case CTUI_WM_CTL_SLIDER: {
+    int travel = w - slider_thumb(l, w, h);
+    c->value = share(c->value, c->max, travel);
+    c->max = travel > 0 ? travel : 1;
+    c->span = 0;
+    break;
+  }
+  case CTUI_WM_CTL_LEVEL: {
+    int x0, len;
+    level_area(l, w, &x0, &len);
+    c->value = share(c->value, c->max, len);
+    c->max = len > 0 ? len : 1;
+    c->span = 0;
+    break;
+  }
+  case CTUI_WM_CTL_SIGNAL:
+    c->max = signal_bars(c->max);
+    c->value = clamp(c->value, 0, c->max);
+    c->span = 0;
+    break;
+  case CTUI_WM_CTL_SCROLL: {
+    int len, least;
+    scroll_axis(w, h, &len, &least);
+    int tl = scroll_thumb(c, len, least);
+    int room = c->max - c->span;
+    c->value = room > 0 ? share(c->value, room, len - tl) : 0;
+    c->span = tl;
+    c->max = len;
+    break;
+  }
+  default:
+    c->value = c->max = c->span = 0;
+    break;
+  }
+  /* what a kind doesn't draw mustn't split its cache entries */
+  int button = c->kind == CTUI_WM_CTL_BUTTON || c->kind == CTUI_WM_CTL_CHIP;
+  int check = c->kind == CTUI_WM_CTL_CHECK || c->kind == CTUI_WM_CTL_TOGGLE;
+  if (!button) {
+    c->glyph = CTUI_WM_GLYPH_NONE;
+    c->flags &= ~(unsigned)CTUI_WM_CTL_PRESSED;
+  }
+  if (c->kind != CTUI_WM_CTL_CHIP) {
+    c->flags &= ~(unsigned)CTUI_WM_CTL_HOVER;
+  }
+  if (!check) {
+    c->flags &= ~(unsigned)CTUI_WM_CTL_CHECKED;
+  }
+}
+
+uint64_t ctui_wm_control_key(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
+                             int w, int h) {
+  CTUI_WM_CONTROL s = *c;
+  ctui_wm_control_snap(&s, l, w, h);
+  const uint32_t f[] = {(uint32_t)s.kind,  (uint32_t)s.value, (uint32_t)s.max,
+                        (uint32_t)s.span,  s.flags,           (uint32_t)s.glyph,
+                        (uint32_t)w,       (uint32_t)h};
+  uint64_t k = ctui_wm_look_hash(l);
+  for (size_t i = 0; i < sizeof f / sizeof *f; i++) {
+    for (int b = 0; b < 4; b++) {
+      k = (k ^ ((f[i] >> (8 * b)) & 0xff)) * 0x100000001b3u;
+    }
+  }
+  return k;
+}
+
+/* --- glyphs: drawn on an n x n grid at (ox, oy), 1-bit --- */
+
+typedef struct {
+  CTUI_WM_CANVAS *c;
+  int ox, oy, n, flip;
+  const unsigned char *rgb;
+} GRID;
+
+static void dot(const GRID *g, int x, int y) {
+  if (x >= 0 && y >= 0 && x < g->n && y < g->n) {
+    ctui_wm_paint_px(g->c, g->ox + (g->flip ? g->n - 1 - x : x), g->oy + y,
+                     g->rgb);
+  }
+}
+
+static void bar(const GRID *g, int x, int y, int w, int h) {
+  for (int j = y; j < y + h; j++) {
+    for (int i = x; i < x + w; i++) {
+      dot(g, i, j);
+    }
+  }
+}
+
+/* a triangle pointing right with its back at x, rows 0..n-1 */
+static void triangle(const GRID *g, int x) {
+  for (int y = 0; y < g->n; y++) {
+    bar(g, x, y, min2(y, g->n - 1 - y) + 1, 1);
+  }
+}
+
+/* ⏭ (⏮ mirrored): a triangle pointing at a bar by its tip, centred */
+static void skip(GRID *g, int flip) {
+  int n = g->n, b = n >= 8 ? 2 : 1, tw = (n + 1) / 2;
+  int x = (n - tw - b) / 2;
+  g->flip = flip;
+  triangle(g, x);
+  bar(g, x + tw, 0, b, n);
+}
+
+static void glyph(CTUI_WM_CANVAS *c, int x, int y, int w, int h, int inset,
+                  CTUI_WM_GLYPH which, const unsigned char *rgb) {
+  int side = min2(w, h);
+  int n = side - 2 * max2(inset + 1, side / 4);
+  if (n < 3 || which == CTUI_WM_GLYPH_NONE) {
+    return;
+  }
+  GRID g = {c, x + (w - n) / 2, y + (h - n) / 2, n, 0, rgb};
+  switch (which) {
+  case CTUI_WM_GLYPH_CLOSE: {
+    int t = n >= 8 ? 2 : 1;
+    for (int d = 0; d <= n - t; d++) {
+      for (int k = 0; k < t; k++) {
+        dot(&g, d + k, d + (t - 1) / 2);
+        dot(&g, n - 1 - d - k, d + (t - 1) / 2);
+      }
+    }
+    break;
+  }
+  case CTUI_WM_GLYPH_EJECT: {
+    int th = (n + 1) / 2, b = max2(1, n / 6), mid = (n - 1) / 2;
+    int top = (n - th - 1 - b) / 2;
+    for (int r = 0; r < th; r++) {
+      bar(&g, mid - r, top + r, 2 * r + 1, 1);
+    }
+    bar(&g, 0, top + th + 1, n, b);
+    break;
+  }
+  case CTUI_WM_GLYPH_PLAY:
+    triangle(&g, (n - (n + 1) / 2) / 2);
+    break;
+  case CTUI_WM_GLYPH_PAUSE: {
+    int b = max2(1, n / 3), e = n / 6;
+    bar(&g, e, 0, b, n);
+    bar(&g, n - e - b, 0, b, n);
+    break;
+  }
+  case CTUI_WM_GLYPH_STOP:
+    bar(&g, n / 6, n / 6, n - 2 * (n / 6), n - 2 * (n / 6));
+    break;
+  case CTUI_WM_GLYPH_PREV:
+    skip(&g, 1);
+    break;
+  case CTUI_WM_GLYPH_NEXT:
+    skip(&g, 0);
+    break;
+  default:
+    break;
+  }
+}
+
+/* a tick in an n x n square at (x, y): two 45-degree strokes, n/3 thick */
+static void tick(CTUI_WM_CANVAS *c, int x, int y, int n,
+                 const unsigned char *rgb) {
+  int t = max2(1, (n + 1) / 3), by = n - t, bx = n / 3;
+  for (int i = 0; i < n; i++) {
+    int top = i <= bx ? by - bx + i : by - (i - bx);
+    if (top < 0) {
+      continue;
+    }
+    ctui_wm_paint_rect(c, x + i, y + top, 1, t, rgb);
+  }
+}
+
+/* --- the controls --- */
+
+static const unsigned char *role(const CTUI_WM_LOOK *l, int r) {
+  return l->color[r];
+}
+
+static const unsigned char *marks(const CTUI_WM_CONTROL *c,
+                                  const CTUI_WM_LOOK *l, int r) {
+  return role(l, (c->flags & CTUI_WM_CTL_OFF) ? CTUI_WM_LOOK_DISABLED : r);
+}
+
+static void paint_slider(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
+                         const CTUI_WM_LOOK *l) {
+  int w = cv->w, h = cv->h, tw = slider_thumb(l, w, h);
+  int pos = share(c->value, c->max, w - tw);
+  /* the groove's edge plus room inside it for the accent */
+  int gh = min2(h, 2 * l->groove + max2(2, h / 8)), gy = (h - gh) / 2;
+  int gx = tw / 2, gw = w - 2 * (tw / 2);
+  ctui_wm_paint_box(cv, gx, gy, gw, gh, l, CTUI_WM_PAINT_SUNKEN, l->groove, 0,
+                    role(l, CTUI_WM_LOOK_GROOVE));
+  int in = l->groove;
+  ctui_wm_paint_rect(cv, gx + in, gy + in, pos + tw / 2 - gx - in, gh - 2 * in,
+                     marks(c, l, CTUI_WM_LOOK_ACCENT));
+  int ty = h > 4 ? 1 : 0;
+  ctui_wm_paint_box(cv, pos, ty, tw, h - 2 * ty, l, CTUI_WM_PAINT_RAISED,
+                    l->bevel, l->outline, role(l, CTUI_WM_LOOK_FACE));
+}
+
+static void paint_level(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
+                        const CTUI_WM_LOOK *l) {
+  int w = cv->w, h = cv->h, m = margin(h), x0, len;
+  level_area(l, w, &x0, &len);
+  ctui_wm_paint_box(cv, 0, m, w, h - 2 * m, l, CTUI_WM_PAINT_SUNKEN, l->groove,
+                    0, role(l, CTUI_WM_LOOK_GROOVE));
+  ctui_wm_paint_fill(cv, x0, m + x0, len, h - 2 * m - 2 * x0,
+                     share(c->value, c->max, len), l,
+                     marks(c, l, CTUI_WM_LOOK_ACCENT));
+}
+
+static void paint_signal(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
+                         const CTUI_WM_LOOK *l) {
+  int w = cv->w, h = cv->h, n = signal_bars(c->max), m = margin(h);
+  int lit = clamp(c->value, 0, n);
+  int bw = max2(1, (w - l->gap * (n - 1)) / n);
+  int x = (w - n * bw - l->gap * (n - 1)) / 2, room = h - 2 * m;
+  for (int i = 0; i < n; i++, x += bw + l->gap) {
+    int bh = max2(1, room * (i + 1) / n);
+    int y = h - m - bh;
+    if (i < lit) {
+      ctui_wm_paint_box(cv, x, y, bw, bh, l, CTUI_WM_PAINT_RAISED,
+                        min2(l->bevel, 1), l->outline,
+                        marks(c, l, CTUI_WM_LOOK_ACCENT));
+    } else {
+      ctui_wm_paint_box(cv, x, y, bw, bh, l, CTUI_WM_PAINT_SUNKEN,
+                        min2(l->groove, 1), 0, role(l, CTUI_WM_LOOK_GROOVE));
+    }
+  }
+}
+
+static void paint_check(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
+                        const CTUI_WM_LOOK *l) {
+  int side = min2(cv->w, cv->h), s = side - 2 * (side / 6);
+  int x = (cv->w - s) / 2, y = (cv->h - s) / 2;
+  ctui_wm_paint_box(cv, x, y, s, s, l, CTUI_WM_PAINT_SUNKEN, l->groove, 0,
+                    role(l, CTUI_WM_LOOK_GROOVE));
+  int in = l->groove + 1, n = s - 2 * in;
+  if ((c->flags & CTUI_WM_CTL_CHECKED) && n >= 3) {
+    tick(cv, x + in, y + in, n, marks(c, l, CTUI_WM_LOOK_TEXT));
+  }
+}
+
+static void paint_toggle(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
+                         const CTUI_WM_LOOK *l) {
+  int w = cv->w, h = cv->h, m = margin(h), th = h - 2 * m;
+  int on = !!(c->flags & CTUI_WM_CTL_CHECKED);
+  ctui_wm_paint_box(cv, 0, m, w, th, l, CTUI_WM_PAINT_SUNKEN, l->groove, 0,
+                    on ? marks(c, l, CTUI_WM_LOOK_ACCENT)
+                       : role(l, CTUI_WM_LOOK_GROOVE));
+  int side = min2(th, w / 2);
+  ctui_wm_paint_box(cv, on ? w - side : 0, m + (th - side) / 2, side, side, l,
+                    CTUI_WM_PAINT_RAISED, l->bevel, l->outline,
+                    role(l, CTUI_WM_LOOK_FACE));
+}
+
+static void paint_button(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
+                         const CTUI_WM_LOOK *l) {
+  int pressed = !!(c->flags & CTUI_WM_CTL_PRESSED);
+  int depth = l->bevel, inset = depth + !!l->outline;
+  if (c->kind == CTUI_WM_CTL_CHIP) {
+    depth = inset = min2(depth, 1); /* the same glyph size in every state */
+  }
+  if (c->kind == CTUI_WM_CTL_BUTTON) {
+    ctui_wm_paint_box(cv, 0, 0, cv->w, cv->h, l,
+                      pressed ? CTUI_WM_PAINT_SUNKEN : CTUI_WM_PAINT_RAISED,
+                      depth, l->outline, role(l, CTUI_WM_LOOK_FACE));
+  } else if (pressed || (c->flags & CTUI_WM_CTL_HOVER)) {
+    /* a flat look has no edge to raise: the light face says it instead */
+    ctui_wm_paint_box(cv, 0, 0, cv->w, cv->h, l,
+                      pressed ? CTUI_WM_PAINT_SUNKEN : CTUI_WM_PAINT_RAISED,
+                      depth, 0, depth ? NULL : role(l, CTUI_WM_LOOK_LIGHT));
+  }
+  glyph(cv, pressed, pressed, cv->w, cv->h, inset, c->glyph,
+        marks(c, l, CTUI_WM_LOOK_TEXT));
+}
+
+static void paint_scroll(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
+                         const CTUI_WM_LOOK *l) {
+  int w = cv->w, h = cv->h, vertical = h >= w, len, least;
+  scroll_axis(w, h, &len, &least);
+  /* 95's track: a checker of highlight and face */
+  for (int y = 0; y < h; y++) {
+    for (int x = 0; x < w; x++) {
+      int r = !l->bevel               ? CTUI_WM_LOOK_GROOVE
+              : ((x ^ y) & 1) ? CTUI_WM_LOOK_HIGHLIGHT
+                                      : CTUI_WM_LOOK_FACE;
+      ctui_wm_paint_px(cv, x, y, role(l, r));
+    }
+  }
+  int tl = scroll_thumb(c, len, least), room = c->max - c->span;
+  int pos = room > 0 ? share(c->value, room, len - tl) : 0;
+  ctui_wm_paint_box(cv, vertical ? 0 : pos, vertical ? pos : 0,
+                    vertical ? w : tl, vertical ? tl : h, l,
+                    CTUI_WM_PAINT_RAISED, l->bevel, l->outline,
+                    role(l, CTUI_WM_LOOK_FACE));
+}
+
+void ctui_wm_control_paint(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
+                           unsigned char *rgba, int w, int h) {
+  CTUI_WM_CANVAS cv = {rgba, w, h};
+  memset(rgba, 0, (size_t)w * (size_t)h * 4);
+  if (l->panel) {
+    ctui_wm_paint_rect(&cv, 0, 0, w, h, role(l, CTUI_WM_LOOK_FACE));
+  }
+  switch (c->kind) {
+  case CTUI_WM_CTL_SLIDER: paint_slider(&cv, c, l); break;
+  case CTUI_WM_CTL_LEVEL: paint_level(&cv, c, l); break;
+  case CTUI_WM_CTL_SIGNAL: paint_signal(&cv, c, l); break;
+  case CTUI_WM_CTL_CHECK: paint_check(&cv, c, l); break;
+  case CTUI_WM_CTL_TOGGLE: paint_toggle(&cv, c, l); break;
+  case CTUI_WM_CTL_BUTTON:
+  case CTUI_WM_CTL_CHIP: paint_button(&cv, c, l); break;
+  case CTUI_WM_CTL_SCROLL: paint_scroll(&cv, c, l); break;
+  default: break;
+  }
+}

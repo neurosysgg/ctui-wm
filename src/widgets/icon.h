@@ -28,6 +28,9 @@ int ctui_wm_icon_enabled(void);
  * once its id went to another path); 0 if icons are off or path is empty.
  * Widgets ask for it every render, which is what keeps it in use. */
 unsigned int ctui_wm_icon_id(const char *path);
+/* the same for an image placed over cols x rows cells (a drawn control,
+ * widgets/drawn.h): a path always comes with the same size */
+unsigned int ctui_wm_icon_id_box(const char *path, int cols, int rows);
 
 /* draws the icon (CTUI_WM_ICON_COLS cells) at (row, col) over bg; nothing
  * for id 0 */

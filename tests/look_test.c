@@ -1,0 +1,590 @@
+/* The drawn controls' groundwork (src/look/, widgets/drawn.c): looks from
+ * config, the primitives' pixels, each control's shape, snapping (two
+ * states that look alike are one image) and the PNG cache. Pixels are
+ * pinned as role letters: the test look gives every role its own colour,
+ * so a pixel reads back as the role it was painted with. */
+/* setenv(), mkdtemp() are POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
+#include "look/control.h"
+#include "look/look.h"
+#include "look/lookconf.h"
+#include "look/paint.h"
+#include "widgets/drawn.h"
+#include "widgets/icon.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static const char LETTERS[] = "fhlsdaAgxt"; /* CTUI_WM_LOOK_ROLE order */
+
+/* win95's shape with a colour of its own for every role, no panel */
+static CTUI_WM_LOOK test_look(void) {
+  CTUI_WM_LOOK l;
+  ctui_wm_look_builtin("win95", &l);
+  for (int r = 0; r < CTUI_WM_LOOK_ROLES; r++) {
+    l.color[r][0] = (unsigned char)(10 + 20 * r);
+    l.color[r][1] = (unsigned char)(7 * r);
+    l.color[r][2] = (unsigned char)(250 - 11 * r);
+  }
+  l.panel = 0;
+  return l;
+}
+
+/* the pixel's role letter, '.' if clear, '?' if no role's colour */
+static char px(const unsigned char *rgba, int w, const CTUI_WM_LOOK *l, int x,
+               int y) {
+  const unsigned char *p = rgba + ((size_t)y * (size_t)w + (size_t)x) * 4;
+  if (!p[3]) {
+    return '.';
+  }
+  for (int r = 0; r < CTUI_WM_LOOK_ROLES; r++) {
+    if (memcmp(p, l->color[r], 3) == 0) {
+      return LETTERS[r];
+    }
+  }
+  return '?';
+}
+
+/* row y from x0, n pixels, as letters (a static buffer) */
+static const char *row(const unsigned char *rgba, int w, const CTUI_WM_LOOK *l,
+                       int y, int x0, int n) {
+  static char s[512];
+  for (int i = 0; i < n; i++) {
+    s[i] = px(rgba, w, l, x0 + i, y);
+  }
+  s[n] = 0;
+  return s;
+}
+
+static int count(const unsigned char *rgba, int w, int h,
+                 const CTUI_WM_LOOK *l, char letter) {
+  int n = 0;
+  for (int y = 0; y < h; y++) {
+    for (int x = 0; x < w; x++) {
+      n += px(rgba, w, l, x, y) == letter;
+    }
+  }
+  return n;
+}
+
+static unsigned char g_buf[64 * 64 * 4];
+
+static const unsigned char *paint(CTUI_WM_CONTROL c, const CTUI_WM_LOOK *l,
+                                  int w, int h) {
+  ctui_wm_control_paint(&c, l, g_buf, w, h);
+  return g_buf;
+}
+
+static void test_looks(void) {
+  CTUI_WM_LOOK l;
+  for (int i = 0; ctui_wm_look_names[i]; i++) {
+    CTUI_TEST_ASSERT(ctui_wm_look_builtin(ctui_wm_look_names[i], &l) == 0,
+                     "built-in look %s", ctui_wm_look_names[i]);
+  }
+  CTUI_TEST_ASSERT(ctui_wm_look_builtin("win3.1", &l) == -1,
+                   "no such built-in");
+  CTUI_TEST_ASSERT(ctui_wm_look_builtin("win95", &l) == 0 &&
+                       l.color[CTUI_WM_LOOK_FACE][0] == 0xc0 &&
+                       l.color[CTUI_WM_LOOK_ACCENT][2] == 0x80 &&
+                       l.bevel == 2,
+                   "win95: silver face, navy accent, 2 px bevels");
+  int roundtrip = 1;
+  for (int r = 0; r < CTUI_WM_LOOK_ROLES; r++) {
+    roundtrip &= ctui_wm_look_role(ctui_wm_look_role_name(r)) == r;
+  }
+  CTUI_TEST_ASSERT(roundtrip && ctui_wm_look_role("chrome") == -1,
+                   "role names both ways");
+
+  CTUI_WM_LOOK a = test_look(), b = test_look();
+  CTUI_TEST_ASSERT(ctui_wm_look_hash(&a) == ctui_wm_look_hash(&b),
+                   "equal looks hash alike");
+  b.color[CTUI_WM_LOOK_ACCENT][0] ^= 1;
+  CTUI_TEST_ASSERT(ctui_wm_look_hash(&a) != ctui_wm_look_hash(&b),
+                   "a colour changes the hash");
+  b = a;
+  b.chunk = 5;
+  CTUI_TEST_ASSERT(ctui_wm_look_hash(&a) != ctui_wm_look_hash(&b),
+                   "a shape parameter changes the hash");
+}
+
+/* parses text as the "look" value: its result, err in err */
+static int parse(const char *text, CTUI_WM_LOOK *out, char *err) {
+  char perr[256];
+  CTUI_WM_JSON *v = ctui_wm_json_parse(text, perr, sizeof perr);
+  err[0] = 0;
+  int r = ctui_wm_look_parse(v, out, err, 256);
+  ctui_wm_json_free(v);
+  return r;
+}
+
+static void test_config(void) {
+  CTUI_WM_LOOK l, base;
+  char err[256];
+  ctui_wm_look_builtin("nt-dark", &base);
+  CTUI_TEST_ASSERT(parse("\"nt-dark\"", &l, err) == 1 &&
+                       memcmp(&l, &base, sizeof l) == 0,
+                   "a name: that built-in");
+  CTUI_TEST_ASSERT(ctui_wm_look_parse(NULL, &l, err, sizeof err) == 0 &&
+                       parse("false", &l, err) == 0 &&
+                       parse("null", &l, err) == 0,
+                   "missing, false, null: no look");
+  CTUI_TEST_ASSERT(
+      parse("{\"base\": \"flat\", \"colors\": {\"accent\": \"#102030\", "
+            "\"text\": \"#ffffff\"}, \"bevel\": 1, \"chunk\": 4, \"gap\": 1, "
+            "\"outline\": true, \"panel\": true, \"thumb\": 7}",
+            &l, err) == 1 &&
+          l.color[CTUI_WM_LOOK_ACCENT][0] == 0x10 &&
+          l.color[CTUI_WM_LOOK_ACCENT][2] == 0x30 &&
+          l.color[CTUI_WM_LOOK_TEXT][1] == 0xff && l.bevel == 1 &&
+          l.chunk == 4 && l.gap == 1 && l.outline && l.panel && l.thumb == 7,
+      "a base with colours and shape overridden");
+  ctui_wm_look_builtin("win95", &base);
+  CTUI_TEST_ASSERT(parse("{\"groove\": 1}", &l, err) == 1 && l.groove == 1 &&
+                       l.color[CTUI_WM_LOOK_FACE][0] ==
+                           base.color[CTUI_WM_LOOK_FACE][0],
+                   "no base: win95's");
+
+  static const struct {
+    const char *text, *says;
+  } bad[] = {
+      {"\"win31\"", "no look \"win31\" (win95, nt-dark, flat)"},
+      {"3", "a look's name or an object"},
+      {"{\"base\": 1}", "\"base\" is a look's name"},
+      {"{\"bevel\": 3}", "\"bevel\" is a whole number from 0 to 2"},
+      {"{\"bevel\": 1.5}", "from 0 to 2"},
+      {"{\"thumb\": -1}", "\"thumb\" is a whole number"},
+      {"{\"outline\": 1}", "\"outline\" is true or false"},
+      {"{\"colors\": {\"chrome\": \"#000000\"}}", "no colour role \"chrome\""},
+      {"{\"colors\": {\"face\": \"silver\"}}", "\"face\" is \"#rrggbb\""},
+      {"{\"colors\": []}", "\"colors\" must be an object"},
+      {"{\"bevl\": 1}", "unknown setting \"bevl\""},
+  };
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+    int r = parse(bad[i].text, &l, err);
+    CTUI_TEST_ASSERT(r == -1 && strstr(err, bad[i].says), "%s: \"%s\" (%s)",
+                     bad[i].text, bad[i].says, err);
+  }
+}
+
+static void test_primitives(void) {
+  CTUI_WM_LOOK l = test_look();
+  unsigned char buf[8 * 8 * 4];
+  CTUI_WM_CANVAS c = {buf, 6, 5};
+  memset(buf, 0, sizeof buf);
+  ctui_wm_paint_box(&c, 0, 0, 6, 5, &l, CTUI_WM_PAINT_RAISED, 2, 0,
+                    l.color[CTUI_WM_LOOK_FACE]);
+  static const char *const raised[] = {"hhhhhd", "hlllsd", "hlffsd", "hssssd",
+                                       "dddddd"};
+  for (int y = 0; y < 5; y++) {
+    CTUI_TEST_ASSERT(strcmp(row(buf, 6, &l, y, 0, 6), raised[y]) == 0,
+                     "raised, 2 px: row %d %s (%s)", y, raised[y],
+                     row(buf, 6, &l, y, 0, 6));
+  }
+
+  c = (CTUI_WM_CANVAS){buf, 3, 3};
+  memset(buf, 0, sizeof buf);
+  ctui_wm_paint_box(&c, 0, 0, 3, 3, &l, CTUI_WM_PAINT_SUNKEN, 1, 0,
+                    l.color[CTUI_WM_LOOK_FACE]);
+  CTUI_TEST_ASSERT(strcmp(row(buf, 3, &l, 0, 0, 3), "ssh") == 0 &&
+                       strcmp(row(buf, 3, &l, 1, 0, 3), "sfh") == 0 &&
+                       strcmp(row(buf, 3, &l, 2, 0, 3), "hhh") == 0,
+                   "sunken, 1 px");
+
+  c = (CTUI_WM_CANVAS){buf, 5, 4};
+  memset(buf, 0, sizeof buf);
+  ctui_wm_paint_box(&c, 0, 0, 5, 4, &l, CTUI_WM_PAINT_RAISED, 1, 1, NULL);
+  CTUI_TEST_ASSERT(strcmp(row(buf, 5, &l, 0, 0, 5), "ddddd") == 0 &&
+                       strcmp(row(buf, 5, &l, 1, 0, 5), "dhhsd") == 0 &&
+                       strcmp(row(buf, 5, &l, 2, 0, 5), "dsssd") == 0 &&
+                       strcmp(row(buf, 5, &l, 3, 0, 5), "ddddd") == 0,
+                   "an outline around a 1 px edge, no fill");
+
+  l.corner = 2;
+  memset(buf, 0, sizeof buf);
+  ctui_wm_paint_box(&c, 0, 0, 5, 4, &l, CTUI_WM_PAINT_FLAT, 0, 0,
+                    l.color[CTUI_WM_LOOK_FACE]);
+  CTUI_TEST_ASSERT(strcmp(row(buf, 5, &l, 0, 0, 5), "..f..") == 0 &&
+                       strcmp(row(buf, 5, &l, 1, 0, 5), ".fff.") == 0,
+                   "the corner cut leaves the corners alone (%s)",
+                   row(buf, 5, &l, 0, 0, 5));
+  l.corner = 0;
+
+  c = (CTUI_WM_CANVAS){buf, 11, 1};
+  l.chunk = 3;
+  l.gap = 1;
+  memset(buf, 0, sizeof buf);
+  ctui_wm_paint_fill(&c, 0, 0, 11, 1, 5, &l, l.color[CTUI_WM_LOOK_ACCENT]);
+  CTUI_TEST_ASSERT(strcmp(row(buf, 11, &l, 0, 0, 11), "aaa........") == 0,
+                   "a chunk shows once the fill reaches its middle");
+  ctui_wm_paint_fill(&c, 0, 0, 11, 1, 6, &l, l.color[CTUI_WM_LOOK_ACCENT]);
+  CTUI_TEST_ASSERT(strcmp(row(buf, 11, &l, 0, 0, 11), "aaa.aaa....") == 0,
+                   "chunks with gaps (%s)", row(buf, 11, &l, 0, 0, 11));
+  l.chunk = 0;
+  memset(buf, 0, sizeof buf);
+  ctui_wm_paint_fill(&c, 0, 0, 11, 1, 5, &l, l.color[CTUI_WM_LOOK_ACCENT]);
+  CTUI_TEST_ASSERT(strcmp(row(buf, 11, &l, 0, 0, 11), "aaaaa......") == 0,
+                   "no chunks: one block");
+
+  static const CTUI_WM_MASK m = {2, 2, "a..t"};
+  c = (CTUI_WM_CANVAS){buf, 5, 5};
+  memset(buf, 0, sizeof buf);
+  ctui_wm_paint_mask(&c, 0, 0, 5, 5, &m, &l, 0);
+  CTUI_TEST_ASSERT(strcmp(row(buf, 5, &l, 0, 0, 5), "aa...") == 0 &&
+                       strcmp(row(buf, 5, &l, 1, 0, 5), "aa...") == 0 &&
+                       strcmp(row(buf, 5, &l, 2, 0, 5), "..tt.") == 0 &&
+                       strcmp(row(buf, 5, &l, 4, 0, 5), ".....") == 0,
+                   "a mask at 2x, nearest neighbour");
+  memset(buf, 0, sizeof buf);
+  ctui_wm_paint_mask(&c, 1, 1, 3, 3, &m, &l, 1);
+  CTUI_TEST_ASSERT(strcmp(row(buf, 5, &l, 1, 0, 5), ".x...") == 0 &&
+                       strcmp(row(buf, 5, &l, 2, 0, 5), "..x..") == 0,
+                   "at 1x centred, off: disabled (%s)",
+                   row(buf, 5, &l, 2, 0, 5));
+  static const CTUI_WM_MASK big = {4, 1, "aaaa"};
+  memset(buf, 0, sizeof buf);
+  ctui_wm_paint_mask(&c, 1, 0, 2, 1, &big, &l, 0);
+  CTUI_TEST_ASSERT(strcmp(row(buf, 5, &l, 0, 0, 5), ".aa..") == 0,
+                   "too big: clipped to its box");
+}
+
+static CTUI_WM_CONTROL ctl(CTUI_WM_CTL_KIND kind, int value, int max) {
+  return (CTUI_WM_CONTROL){.kind = kind, .value = value, .max = max};
+}
+
+static void test_slider(void) {
+  CTUI_WM_LOOK l = test_look();
+  CTUI_WM_CONTROL c = ctl(CTUI_WM_CTL_SLIDER, 50, 100);
+  ctui_wm_control_snap(&c, &l, 40, 20);
+  /* an 11 px thumb (20 / 2, odd) travels 29 px */
+  CTUI_TEST_ASSERT(c.value == 15 && c.max == 29, "snapped to the thumb's x");
+  CTUI_TEST_ASSERT(
+      ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 51, 100, 0, 0,
+                                             0},
+                          &l, 40, 20) ==
+              ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 50,
+                                                     100, 0, 0, 0},
+                                  &l, 40, 20) &&
+          ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 60, 100,
+                                                 0, 0, 0},
+                              &l, 40, 20) !=
+              ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 50,
+                                                     100, 0, 0, 0},
+                                  &l, 40, 20),
+      "50 %% and 51 %% are one image, 60 %% another");
+
+  const unsigned char *p = paint(ctl(CTUI_WM_CTL_SLIDER, 50, 100), &l, 40, 20);
+  /* the groove: 6 px at y 7, from x 5; its inside y 9-10 from x 7 */
+  CTUI_TEST_ASSERT(px(p, 40, &l, 5, 7) == 's' && px(p, 40, &l, 7, 9) == 'a' &&
+                       px(p, 40, &l, 14, 10) == 'a' &&
+                       px(p, 40, &l, 32, 9) == 'g',
+                   "the accent up to the thumb, the groove after (%s)",
+                   row(p, 40, &l, 10, 0, 40));
+  CTUI_TEST_ASSERT(strcmp(row(p, 40, &l, 1, 15, 11), "hhhhhhhhhhd") == 0 &&
+                       px(p, 40, &l, 14, 1) == '.' &&
+                       px(p, 40, &l, 26, 1) == '.' &&
+                       strcmp(row(p, 40, &l, 18, 15, 11), "ddddddddddd") == 0,
+                   "the thumb at x 15, raised, 1 px clear above and below");
+  p = paint(ctl(CTUI_WM_CTL_SLIDER, 0, 100), &l, 40, 20);
+  CTUI_TEST_ASSERT(px(p, 40, &l, 0, 1) == 'h', "0: the thumb at the left");
+  p = paint(ctl(CTUI_WM_CTL_SLIDER, 150, 100), &l, 40, 20);
+  CTUI_TEST_ASSERT(px(p, 40, &l, 39, 10) == 'd' && px(p, 40, &l, 28, 1) == '.' &&
+                       px(p, 40, &l, 29, 1) == 'h',
+                   "over max: clamped to the right end");
+  CTUI_WM_CONTROL off = ctl(CTUI_WM_CTL_SLIDER, 50, 100);
+  off.flags = CTUI_WM_CTL_OFF;
+  p = paint(off, &l, 40, 20);
+  CTUI_TEST_ASSERT(px(p, 40, &l, 10, 10) == 'x', "muted: the fill disabled");
+  l.panel = 1;
+  p = paint(ctl(CTUI_WM_CTL_SLIDER, 50, 100), &l, 40, 20);
+  CTUI_TEST_ASSERT(px(p, 40, &l, 0, 0) == 'f' && px(p, 40, &l, 39, 19) == 'f',
+                   "a panel look: the face behind it all");
+}
+
+static void test_level_signal(void) {
+  CTUI_WM_LOOK l = test_look();
+  l.chunk = 0;
+  const unsigned char *p = paint(ctl(CTUI_WM_CTL_LEVEL, 50, 100), &l, 30, 18);
+  /* the field y 3-14 (3 px margins), 2 px edge: the fill from x 2, 26 px */
+  CTUI_TEST_ASSERT(px(p, 30, &l, 0, 2) == '.' && px(p, 30, &l, 0, 3) == 's' &&
+                       strcmp(row(p, 30, &l, 9, 0, 30),
+                              "sdaaaaaaaaaaaaagggggggggggggl" "h") == 0,
+                   "a solid level at half (%s)", row(p, 30, &l, 9, 0, 30));
+  CTUI_WM_CONTROL c = ctl(CTUI_WM_CTL_LEVEL, 50, 100);
+  ctui_wm_control_snap(&c, &l, 30, 18);
+  CTUI_TEST_ASSERT(c.value == 13 && c.max == 26, "snapped to the fill's px");
+  l.chunk = 4;
+  l.gap = 2;
+  p = paint(ctl(CTUI_WM_CTL_LEVEL, 100, 100), &l, 30, 18);
+  CTUI_TEST_ASSERT(strcmp(row(p, 30, &l, 9, 0, 30),
+                          "sdgaaaaggaaaaggaaaaggaaaaggglh") == 0,
+                   "chunks, a px clear of the edge (%s)",
+                   row(p, 30, &l, 9, 0, 30));
+
+  l = test_look();
+  /* 4 bars 3 px wide, 2 apart, over 14 px (3 px margins) */
+  p = paint(ctl(CTUI_WM_CTL_SIGNAL, 2, 4), &l, 18, 20);
+  CTUI_TEST_ASSERT(px(p, 18, &l, 1, 15) == 'a' && px(p, 18, &l, 1, 13) == '.' &&
+                       px(p, 18, &l, 6, 12) == 'a' &&
+                       px(p, 18, &l, 11, 12) == 'g' &&
+                       px(p, 18, &l, 16, 4) == 'g' &&
+                       px(p, 18, &l, 16, 2) == '.',
+                   "2 of 4 bars lit, rising");
+  CTUI_TEST_ASSERT(
+      ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SIGNAL, 9, 4, 0, 0, 0},
+                          &l, 18, 20) ==
+          ctui_wm_control_key(
+              &(CTUI_WM_CONTROL){CTUI_WM_CTL_SIGNAL, 4, 4, 0, 0, 0}, &l, 18,
+              20),
+      "more than max lit: all of them");
+}
+
+static void test_toggles(void) {
+  CTUI_WM_LOOK l = test_look();
+  const unsigned char *p = paint(ctl(CTUI_WM_CTL_CHECK, 0, 0), &l, 18, 20);
+  CTUI_TEST_ASSERT(count(p, 18, 20, &l, 't') == 0 &&
+                       count(p, 18, 20, &l, 'g') > 0,
+                   "unchecked: an empty box");
+  CTUI_WM_CONTROL c = ctl(CTUI_WM_CTL_CHECK, 0, 0);
+  c.flags = CTUI_WM_CTL_CHECKED;
+  p = paint(c, &l, 18, 20);
+  int ticks = count(p, 18, 20, &l, 't');
+  CTUI_TEST_ASSERT(ticks > 10, "checked: a tick (%d px)", ticks);
+  c.flags |= CTUI_WM_CTL_OFF;
+  p = paint(c, &l, 18, 20);
+  CTUI_TEST_ASSERT(count(p, 18, 20, &l, 't') == 0 &&
+                       count(p, 18, 20, &l, 'x') == ticks,
+                   "off: the tick disabled");
+
+  c = ctl(CTUI_WM_CTL_TOGGLE, 0, 0);
+  p = paint(c, &l, 36, 20);
+  CTUI_TEST_ASSERT(px(p, 36, &l, 0, 4) == 'h' && px(p, 36, &l, 30, 10) == 'g',
+                   "off: the thumb left, the groove");
+  c.flags = CTUI_WM_CTL_CHECKED;
+  p = paint(c, &l, 36, 20);
+  CTUI_TEST_ASSERT(px(p, 36, &l, 35, 15) == 'd' && px(p, 36, &l, 5, 10) == 'a',
+                   "on: the thumb right, the accent");
+  CTUI_TEST_ASSERT(
+      ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 5, 10, 0,
+                                             CTUI_WM_CTL_CHECKED, 0},
+                          &l, 36, 20) ==
+          ctui_wm_control_key(
+              &(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 5, 10, 0, 0, 0}, &l, 36,
+              20),
+      "a flag a kind doesn't draw doesn't split its images");
+}
+
+static void test_buttons(void) {
+  CTUI_WM_LOOK l = test_look();
+  CTUI_WM_CONTROL c = ctl(CTUI_WM_CTL_BUTTON, 0, 0);
+  c.glyph = CTUI_WM_GLYPH_CLOSE;
+  const unsigned char *p = paint(c, &l, 18, 20);
+  int marks = count(p, 18, 20, &l, 't');
+  CTUI_TEST_ASSERT(px(p, 18, &l, 0, 0) == 'h' && px(p, 18, &l, 17, 19) == 'd' &&
+                       marks > 0,
+                   "a raised button with its glyph");
+  /* the ✕ is mirror-symmetric */
+  int sym = 1;
+  for (int y = 0; y < 20; y++) {
+    for (int x = 0; x < 18; x++) {
+      int a = px(p, 18, &l, x, y) == 't';
+      int m = px(p, 18, &l, 17 - x, y) == 't';
+      sym &= a == m;
+    }
+  }
+  CTUI_TEST_ASSERT(sym, "the close glyph mirrors");
+  c.flags = CTUI_WM_CTL_PRESSED;
+  p = paint(c, &l, 18, 20);
+  CTUI_TEST_ASSERT(px(p, 18, &l, 0, 0) == 's' &&
+                       count(p, 18, 20, &l, 't') == marks,
+                   "pressed: sunken, the same glyph");
+
+  int seen[CTUI_WM_GLYPHS][2] = {{0}};
+  for (int g = CTUI_WM_GLYPH_CLOSE; g < CTUI_WM_GLYPHS; g++) {
+    CTUI_WM_CONTROL chip = ctl(CTUI_WM_CTL_CHIP, 0, 0);
+    chip.glyph = (CTUI_WM_GLYPH)g;
+    p = paint(chip, &l, 18, 20);
+    seen[g][0] = count(p, 18, 20, &l, 't');
+    seen[g][1] = count(p, 18, 20, &l, '.');
+    CTUI_TEST_ASSERT(seen[g][0] > 4 && seen[g][0] + seen[g][1] == 18 * 20,
+                     "chip glyph %d: marks on nothing (%d px)", g, seen[g][0]);
+  }
+  CTUI_TEST_ASSERT(seen[CTUI_WM_GLYPH_PREV][0] == seen[CTUI_WM_GLYPH_NEXT][0] &&
+                       seen[CTUI_WM_GLYPH_PLAY][0] !=
+                           seen[CTUI_WM_GLYPH_PAUSE][0],
+                   "prev/next mirror each other; play isn't pause");
+  CTUI_WM_CONTROL chip = ctl(CTUI_WM_CTL_CHIP, 0, 0);
+  chip.glyph = CTUI_WM_GLYPH_EJECT;
+  chip.flags = CTUI_WM_CTL_HOVER;
+  p = paint(chip, &l, 18, 20);
+  CTUI_TEST_ASSERT(px(p, 18, &l, 0, 0) == 'h' && px(p, 18, &l, 17, 19) == 's' &&
+                       count(p, 18, 20, &l, 't') ==
+                           seen[CTUI_WM_GLYPH_EJECT][0],
+                   "a hovered chip raises, its glyph unchanged");
+  l.bevel = 0;
+  p = paint(chip, &l, 18, 20);
+  CTUI_TEST_ASSERT(px(p, 18, &l, 0, 0) == 'l', "flat: the light face instead");
+}
+
+static void test_scroll(void) {
+  CTUI_WM_LOOK l = test_look();
+  CTUI_WM_CONTROL c = {CTUI_WM_CTL_SCROLL, 75, 100, 25, 0, 0};
+  const unsigned char *p = paint(c, &l, 10, 40);
+  CTUI_TEST_ASSERT(px(p, 10, &l, 0, 0) == 'f' && px(p, 10, &l, 1, 0) == 'h' &&
+                       px(p, 10, &l, 0, 30) == 'h' &&
+                       px(p, 10, &l, 9, 39) == 'd' &&
+                       px(p, 10, &l, 4, 29) == 'h' && px(p, 10, &l, 5, 29) == 'f',
+                   "vertical: the checker track, the thumb at the end");
+  ctui_wm_control_snap(&c, &l, 10, 40);
+  CTUI_TEST_ASSERT(c.value == 30 && c.span == 10 && c.max == 40,
+                   "snapped: the thumb's y and length");
+  c = (CTUI_WM_CONTROL){CTUI_WM_CTL_SCROLL, 0, 1000, 1, 0, 0};
+  ctui_wm_control_snap(&c, &l, 40, 10);
+  CTUI_TEST_ASSERT(c.span == 10, "horizontal: a thumb never under square");
+  c = (CTUI_WM_CONTROL){CTUI_WM_CTL_SCROLL, 3, 10, 20, 0, 0};
+  p = paint(c, &l, 10, 40);
+  CTUI_TEST_ASSERT(px(p, 10, &l, 0, 0) == 'h' && px(p, 10, &l, 9, 39) == 'd',
+                   "all of it shown: the thumb fills the track");
+}
+
+/* painting the snapped state gives the same pixels, at every size */
+static void test_snap_invariant(void) {
+  static const int sizes[][2] = {{9, 20}, {45, 20}, {14, 30}, {3, 3},
+                                 {1, 1},  {10, 40}, {64, 9}};
+  static unsigned char a[64 * 64 * 4], b[64 * 64 * 4];
+  const char *names[] = {"win95", "nt-dark", "flat"};
+  int bad = 0, n = 0;
+  for (int li = 0; li < 3; li++) {
+    CTUI_WM_LOOK l;
+    ctui_wm_look_builtin(names[li], &l);
+    l.corner = li; /* 0, 1, 2 */
+    l.outline = li == 1;
+    for (int k = 0; k < CTUI_WM_CTL_KINDS; k++) {
+      for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++) {
+        int w = sizes[s][0], h = sizes[s][1];
+        for (int v = -5; v <= 120; v += 7) {
+          CTUI_WM_CONTROL c = {(CTUI_WM_CTL_KIND)k, v, 100, 30,
+                               (unsigned)v & 15u,
+                               (CTUI_WM_GLYPH)((v + 7) % CTUI_WM_GLYPHS)};
+          if (k == CTUI_WM_CTL_SIGNAL) {
+            c.value = v / 20;
+            c.max = 5;
+          }
+          CTUI_WM_CONTROL s2 = c;
+          ctui_wm_control_snap(&s2, &l, w, h);
+          ctui_wm_control_paint(&c, &l, a, w, h);
+          ctui_wm_control_paint(&s2, &l, b, w, h);
+          n++;
+          if (memcmp(a, b, (size_t)w * (size_t)h * 4) != 0 ||
+              ctui_wm_control_key(&c, &l, w, h) !=
+                  ctui_wm_control_key(&s2, &l, w, h)) {
+            bad++;
+            fprintf(stderr, "look %s kind %d %dx%d v %d: snap differs\n",
+                    names[li], k, w, h, v);
+          }
+        }
+      }
+    }
+  }
+  CTUI_TEST_ASSERT(bad == 0, "snap keeps pixels and key (%d of %d differ)",
+                   bad, n);
+}
+
+static int pngs(const char *dir) {
+  DIR *d = opendir(dir);
+  int n = 0;
+  for (struct dirent *e; d && (e = readdir(d));) {
+    n += strstr(e->d_name, ".png") != NULL;
+  }
+  if (d) {
+    closedir(d);
+  }
+  return n;
+}
+
+static void test_cache(void) {
+  char root[] = "/tmp/look_test.XXXXXX";
+  if (!mkdtemp(root)) {
+    CTUI_TEST_ASSERT(0, "mkdtemp");
+    return;
+  }
+  setenv("XDG_RUNTIME_DIR", root, 1);
+  char dir[4096];
+  snprintf(dir, sizeof dir, "%s/ctui-wm", root);
+  CTUI_WM_LOOK l = test_look();
+  CTUI_WM_CONTROL c = ctl(CTUI_WM_CTL_SLIDER, 50, 100);
+
+  ctui_wm_drawn_cell(9, 20);
+  CTUI_TEST_ASSERT(ctui_wm_drawn_id(&c, &l, 5, 1) == 0 && pngs(dir) == 0,
+                   "icons off: no image (text instead)");
+  ctui_wm_icon_enable(1);
+  unsigned int id = ctui_wm_drawn_id(&c, &l, 5, 1);
+  char path[4096];
+  ctui_wm_drawn_path(&c, &l, 45, 20, path, sizeof path);
+  struct stat st;
+  CTUI_TEST_ASSERT(id != 0 && stat(path, &st) == 0 && pngs(dir) == 1,
+                   "the first time: painted into %s", path);
+  FILE *f = fopen(path, "rb");
+  unsigned char head[24] = {0};
+  CTUI_TEST_ASSERT(f && fread(head, 1, 24, f) == 24 &&
+                       memcmp(head, "\x89PNG", 4) == 0 && head[19] == 45 &&
+                       head[23] == 20,
+                   "a PNG of the cells' exact size, 45x20");
+  if (f) {
+    fclose(f);
+  }
+  c.value = 51;
+  CTUI_TEST_ASSERT(ctui_wm_drawn_id(&c, &l, 5, 1) == id && pngs(dir) == 1,
+                   "a state that looks the same: the same image");
+  c.value = 90;
+  unsigned int id2 = ctui_wm_drawn_id(&c, &l, 5, 1);
+  CTUI_TEST_ASSERT(id2 && id2 != id && pngs(dir) == 2, "another: a new one");
+  c.value = 50;
+  CTUI_TEST_ASSERT(ctui_wm_drawn_id(&c, &l, 5, 1) == id && pngs(dir) == 2,
+                   "back again: its id, nothing written");
+  l.color[CTUI_WM_LOOK_ACCENT][0] ^= 1;
+  CTUI_TEST_ASSERT(ctui_wm_drawn_id(&c, &l, 5, 1) != id && pngs(dir) == 3,
+                   "a changed look draws anew");
+  ctui_wm_drawn_cell(14, 30);
+  CTUI_TEST_ASSERT(ctui_wm_drawn_id(&c, &l, 5, 1) != 0 && pngs(dir) == 4,
+                   "another cell size: its own pixels");
+
+  ctui_wm_icon_enable(0);
+  ctui_wm_icon_reset();
+  ctui_wm_drawn_cell(0, 0);
+  DIR *d = opendir(dir);
+  for (struct dirent *e; d && (e = readdir(d));) {
+    if (e->d_name[0] != '.') {
+      char p[8192];
+      snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+      unlink(p);
+    }
+  }
+  if (d) {
+    closedir(d);
+  }
+  rmdir(dir);
+  rmdir(root);
+}
+
+int main(void) {
+  ctui_log_init(0);
+  test_looks();
+  test_config();
+  test_primitives();
+  test_slider();
+  test_level_signal();
+  test_toggles();
+  test_buttons();
+  test_scroll();
+  test_snap_invariant();
+  test_cache();
+  return ctui_test_summary();
+}

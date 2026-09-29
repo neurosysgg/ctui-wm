@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-29, session 101)
+## State (2026-09-29, session 104)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
@@ -198,14 +198,17 @@ Step 2, the ctui seam, is done (session 99: `ctui_screen_set_sink()`,
 `ctui_input_set_source()`). **Next there: step 3, the rasteriser**, parked until
 the user has use cases for the OLED (their call, session 99).
 
-**GUI overhaul, studied (session 100)**: `gui_overhaul.md` -- the
+**GUI overhaul, studied (session 100), step 1 built (session 104)**: `gui_overhaul.md` -- the
 zones' controls (sliders, level/signal bars, toggles, buttons) drawn as
 kitty pixels from their state and a look (colour roles + shape
 parameters from config; `win95` first), pictograms as role-indexed
 masks, our emoji too, app icons through period filters (round 2),
-text as the fallback; < 1 MB against the live baseline. Not
-started; **its step 1** (`src/look/`: look, primitives, controls, cache,
-pixel tests) is ready to pick up whenever the user wants it.
+text as the fallback; < 1 MB against the live baseline. Session 104
+built **step 1** (`src/look/`: look + config
+`"look"`, primitives, controls, snapping, the PNG cache
+`widgets/drawn.c`; pixel tests; HISTORY.md session 104; nothing on
+screen). **Next: step 2**, the top bar's controls behind `"look"`, seen
+on DP-1 in a scratch zone first.
 
 **Start button, planned (session 102)**: its section below. A `start`
 widget first in both top bars opening a menu (ctui apps, most used,

@@ -1914,6 +1914,48 @@ Estimate: a session each.
 
 ## Session log
 
+Session 104 (2026-09-29): the GUI overhaul's step 1, `src/look/`
+(gui_overhaul.md); nothing on screen yet.
+- **The look** (look/look.h): 10 colour roles (face, highlight, light,
+  shadow, dark, accent, accent_text, groove, disabled, text) + shape
+  (bevel 0-2, outline, thumb, chunk, gap, groove 0-2, corner, panel);
+  built-ins `win95` (95's system colours, panel on), `nt-dark` (the same
+  bevels in dark greys on the bar as it is), `flat` (no bevels). Plain
+  data, no ctui-wm headers (the move to ctui later).
+- **Config** (look/lookconf.c): top-level `"look"`: a name, or
+  `{"base", "colors": {role: "#rrggbb"}, "bevel", ...}` (unknown keys,
+  roles, out-of-range numbers are errors); missing/null/false = off.
+  config.c keeps the raw value (base can't include look/), `ctui-wm
+  check` parses it. Top level only for now.
+- **Primitives** (look/paint.c): rect, box (outline + 2-ring bevel
+  chosen per pixel by its ring and side: the bottom/right edge wins the
+  off corners as in 95; corner cut), chunked fill (a chunk shows once the
+  fill reaches its middle), role masks (letters, whole-factor nearest
+  scale, centred, clipped).
+- **Controls** (look/control.c): slider, level (= progress), signal,
+  check, toggle, button, chip (the glyph alone, raised on hover: a 95
+  toolbar button), scrollbar (95's checker track); glyphs ✕ ⏏ ▶ ⏸ ⏮ ⏭ ⏹
+  drawn on an n x n grid. `ctui_wm_control_snap()` rewrites a state to
+  the pixels it lands on (slider value = thumb x, ...; flags a kind
+  doesn't draw dropped), so the key (look hash + snapped state + px
+  size) is equal for states that look alike; painting the snapped state
+  gives the same pixels (tested over every kind, 7 sizes, 3 looks).
+- **Cache** (widgets/drawn.c): `ctui_wm_drawn_id(control, look, cols,
+  rows)` paints at the cells' exact px (TIOCGWINSZ) into
+  `$XDG_RUNTIME_DIR/ctui-wm/look-KEY.png` (shared by all zones, written
+  once) and places it through icon.c, which got
+  `ctui_wm_icon_id_box()` (any size; same LRU). icons.c's PNG temp name
+  now carries the pid (two zones writing the same key raced on one
+  `.tmp`).
+- tests/look_test.c (83: pixels pinned as role letters through a look
+  whose roles all differ); 3073/0 overall, lint 0 new, SAN clean. A
+  gallery render (all controls x 3 looks at 9x20 and 14x30 cells) looked
+  right after one fix (⏮ ⏭'s bar had merged into the triangle's back).
+- Note: apps/settings/look.c (the Appearance page) also uses
+  `ctui_wm_look_*` names; none collide.
+- Also: `make format` reflowed apps/feeds/svc_soundcloud.c (session
+  103's, unformatted).
+
 Session 103 (2026-09-29): the feed sources' s1 (YouTube) and s2
 (SoundCloud) (PLAN.md "Feed sources"); session 102 (the start button's
 plan) ran alongside in the same tree.
