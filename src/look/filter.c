@@ -39,9 +39,8 @@ static void palette_of(const CTUI_WM_LOOK *l, PALETTE *p) {
   switch (l->filter.palette) {
   case CTUI_WM_FILTER_PALETTE_WIN95:
   case CTUI_WM_FILTER_PALETTE_VGA16:
-    for (int i = 0; i < (l->filter.palette == CTUI_WM_FILTER_PALETTE_WIN95
-                             ? 20
-                             : 16);
+    for (int i = 0;
+         i < (l->filter.palette == CTUI_WM_FILTER_PALETTE_WIN95 ? 20 : 16);
          i++) {
       add(p, SYSTEM[i]);
     }
@@ -114,7 +113,8 @@ static void downscale(const unsigned char *src, int sw, int sh,
         for (int i = (int)x0; i < sw && (float)i < x1; i++) {
           float wx = fminf(x1, (float)i + 1) - fmaxf(x0, (float)i);
           float wgt = wx * wy;
-          const unsigned char *s = src + ((size_t)j * (size_t)sw + (size_t)i) * 4;
+          const unsigned char *s =
+              src + ((size_t)j * (size_t)sw + (size_t)i) * 4;
           float a = s[3] * wgt;
           acc[0] += s[0] * a;
           acc[1] += s[1] * a;
@@ -123,7 +123,8 @@ static void downscale(const unsigned char *src, int sw, int sh,
           area += wgt;
         }
       }
-      unsigned char *o = out + ((size_t)(oy + y) * (size_t)size + (size_t)(ox + x)) * 4;
+      unsigned char *o =
+          out + ((size_t)(oy + y) * (size_t)size + (size_t)(ox + x)) * 4;
       if (acc[3] > 0 && area > 0) {
         for (int c = 0; c < 3; c++) {
           o[c] = (unsigned char)clampf(acc[c] / acc[3] + 0.5f);
@@ -286,9 +287,8 @@ static uint32_t rgb_of(const unsigned char c[3]) {
 
 uint64_t ctui_wm_filter_hash(const CTUI_WM_LOOK *l) {
   const CTUI_WM_LOOK_FILTER *f = &l->filter;
-  const int v[] = {VERSION,   f->on,    f->size,    f->palette,
-                   f->dither, f->alpha, f->boost,   f->outline,
-                   f->shadow};
+  const int v[] = {VERSION,  f->on,    f->size,    f->palette, f->dither,
+                   f->alpha, f->boost, f->outline, f->shadow};
   uint64_t h = 0xcbf29ce484222325u;
   for (size_t i = 0; i < sizeof v / sizeof *v; i++) {
     h = mix(h, (uint32_t)v[i]);

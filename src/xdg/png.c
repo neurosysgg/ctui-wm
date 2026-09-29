@@ -119,11 +119,11 @@ static int codes(INFLATE *s, const HUFF *lencode, const HUFF *distcode) {
   static const short lext[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2,
                                  2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
   static const short dbase[30] = {
-      1,    2,    3,    4,    5,    7,     9,     13,    17,  25,
-      33,   49,   65,   97,   129,  193,   257,   385,   513, 769,
+      1,    2,    3,    4,    5,    7,    9,    13,    17,    25,
+      33,   49,   65,   97,   129,  193,  257,  385,   513,   769,
       1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577};
-  static const short dext[30] = {0, 0, 0, 0, 1, 1, 2,  2,  3,  3,
-                                 4, 4, 5, 5, 6, 6, 7,  7,  8,  8,
+  static const short dext[30] = {0, 0, 0,  0,  1,  1,  2,  2,  3,  3,
+                                 4, 4, 5,  5,  6,  6,  7,  7,  8,  8,
                                  9, 9, 10, 10, 11, 11, 12, 12, 13, 13};
   for (;;) {
     int sym = decode(s, lencode);
@@ -283,8 +283,8 @@ static uint32_t be32(const unsigned char *p) {
          p[3];
 }
 
-static const unsigned char SIG[8] = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a,
-                                     '\n'};
+static const unsigned char SIG[8] = {0x89, 'P',  'N',  'G',
+                                     '\r', '\n', 0x1a, '\n'};
 
 typedef struct {
   int w, h, depth, type, interlace, channels;
@@ -382,8 +382,7 @@ static unsigned sample(const unsigned char *row, const INFO *in, int x,
     return (unsigned)row[2 * i] << 8 | row[2 * i + 1];
   }
   size_t bit = i * (size_t)d;
-  return (unsigned)(row[bit / 8] >> (8 - d - (int)(bit % 8))) &
-         ((1u << d) - 1);
+  return (unsigned)(row[bit / 8] >> (8 - d - (int)(bit % 8))) & ((1u << d) - 1);
 }
 
 static unsigned char to8(unsigned v, int depth) {

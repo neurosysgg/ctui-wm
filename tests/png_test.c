@@ -35,7 +35,7 @@ static unsigned char *slurp(const char *path, size_t *len) {
 
 static void test_cases(void) {
   static const char *const names[] = {
-      "rgba8_dynamic", "rgba8_stored", "rgba8_fixed", "rgb8_filter0",
+      "rgba8_dynamic", "rgba8_stored", "rgba8_fixed",  "rgb8_filter0",
       "rgb8_filter1",  "rgb8_filter2", "rgb8_filter3", "rgb8_filter4",
       "rgb16_trns",    "grey1",        "grey2",        "grey4",
       "grey8",         "grey16",       "plte1",        "plte2",
@@ -51,14 +51,14 @@ static void test_cases(void) {
     unsigned char *got = NULL;
     int w = 0, h = 0;
     int r = ctui_wm_png_load(p, &got, &w, &h);
-    int ew = want && elen >= 8 ? (int)((uint32_t)want[0] << 24 |
-                                       (uint32_t)want[1] << 16 |
-                                       (uint32_t)want[2] << 8 | want[3])
-                               : -1;
-    int eh = want && elen >= 8 ? (int)((uint32_t)want[4] << 24 |
-                                       (uint32_t)want[5] << 16 |
-                                       (uint32_t)want[6] << 8 | want[7])
-                               : -1;
+    int ew = want && elen >= 8
+                 ? (int)((uint32_t)want[0] << 24 | (uint32_t)want[1] << 16 |
+                         (uint32_t)want[2] << 8 | want[3])
+                 : -1;
+    int eh = want && elen >= 8
+                 ? (int)((uint32_t)want[4] << 24 | (uint32_t)want[5] << 16 |
+                         (uint32_t)want[6] << 8 | want[7])
+                 : -1;
     int same = r == 0 && w == ew && h == eh &&
                elen == 8 + (size_t)w * (size_t)h * 4 &&
                memcmp(got, want + 8, elen - 8) == 0;
@@ -131,11 +131,12 @@ static void test_broken(void) {
   big[16] = 0x7f; /* width 2 G */
   CTUI_TEST_ASSERT(ctui_wm_png_decode(big, 33, &out, &w, &h) != 0 && !out,
                    "a huge header: refused before allocating");
-  CTUI_TEST_ASSERT(ctui_wm_png_decode((const unsigned char *)"GIF89a", 6, &out,
-                                      &w, &h) != 0 &&
-                       ctui_wm_png_load("/nonexistent.png", &out, &w, &h) != 0 &&
-                       ctui_wm_png_size("tests/png_test.c", &w, &h) != 0,
-                   "not a PNG, no file: refused");
+  CTUI_TEST_ASSERT(
+      ctui_wm_png_decode((const unsigned char *)"GIF89a", 6, &out, &w, &h) !=
+              0 &&
+          ctui_wm_png_load("/nonexistent.png", &out, &w, &h) != 0 &&
+          ctui_wm_png_size("tests/png_test.c", &w, &h) != 0,
+      "not a PNG, no file: refused");
   free(good);
 }
 
