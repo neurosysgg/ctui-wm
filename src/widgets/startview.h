@@ -6,7 +6,7 @@
 
 #include "ctui.h"
 
-/* "widget": "start" -- the start button (PLAN.md "Start button"): drawn
+/* "widget": "start" -- the start button (docs/widgets.md): drawn
  * from the look as a button with ctui-wm's logo (widgets/drawn.h), pressed
  * while its menu is open; "Start" in text without a look or kitty. A left
  * click asks the supervisor for the start menu (super_start.c) at the

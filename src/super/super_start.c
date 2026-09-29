@@ -1,4 +1,4 @@
-/* the start menu (PLAN.md "Start button"): the start widget's click (or
+/* the start menu (docs/config.md "start"): the start widget's click (or
  * `ctui-wm start`, the river action "start") opens a local menu in the
  * tray menu's popup -- ctui-wm's own apps, the launcher's most used, Run…
  * and the session items -- from the top-level "start" ("items": words and
@@ -176,8 +176,7 @@ static int one(BUILD *b, const CTUI_WM_JSON *v, CTUI_WM_MENU_NODE *root,
   const CTUI_WM_JSON *icon = ctui_wm_json_get(v, "icon");
   const CTUI_WM_JSON *sub = ctui_wm_json_get(v, "items");
   for (int i = 0; i < v->count; i++) {
-    static const char *const keys[] = {"app", "name", "exec", "icon",
-                                       "items"};
+    static const char *const keys[] = {"app", "name", "exec", "icon", "items"};
     int known = 0;
     for (size_t k = 0; k < sizeof keys / sizeof *keys; k++) {
       known |= strcmp(v->keys[i], keys[k]) == 0;
@@ -211,8 +210,8 @@ static int one(BUILD *b, const CTUI_WM_JSON *v, CTUI_WM_MENU_NODE *root,
                MAX_DEPTH);
       return -1;
     }
-    CTUI_WM_MENU_NODE *n = item(root, b->next_id++, name->string,
-                                icon ? icon->string : NULL);
+    CTUI_WM_MENU_NODE *n =
+        item(root, b->next_id++, name->string, icon ? icon->string : NULL);
     n->submenu = 1;
     return items(b, sub, n, depth + 1);
   }
@@ -318,7 +317,8 @@ static void clicked(CTUI_WM_MENU *m, int id, void *userdata) {
 }
 
 void ctui_wm_super_start_state(SUPER *sv, int client) {
-  int open = sv->menu.open && sv->menu.key && strcmp(sv->menu.key, "start") == 0;
+  int open =
+      sv->menu.open && sv->menu.key && strcmp(sv->menu.key, "start") == 0;
   if (client < 0 && open == sv->start_open) {
     return;
   }
@@ -356,8 +356,7 @@ void ctui_wm_super_start_command(SUPER *sv, int client,
         ctui_wm_super_now_ms() - sv->menu_closed_at < 500) {
       return;
     }
-    const char *output =
-        ctui_wm_json_str(ctui_wm_json_get(msg, "output"), "");
+    const char *output = ctui_wm_json_str(ctui_wm_json_get(msg, "output"), "");
     sv->menu.changed = ctui_wm_super_menu_changed;
     sv->menu.userdata = sv;
     sv->menu_center = 1;
@@ -376,11 +375,11 @@ void ctui_wm_super_start_command(SUPER *sv, int client,
   CTUI_WM_MENU_NODE *root = ctui_wm_menu_open_local(&sv->menu, KEY, "Start");
   sv->menu.clicked = clicked;
   char err[256];
-  if (ctui_wm_super_start_build(
-          sv->cfg->start, &sv->launcher.apps,
-          sv->launcher_on ? sv->launcher.hist : NULL,
-          sv->launcher_on ? sv->launcher.hist_count : 0, sv->launcher_on, root,
-          &sv->start, err, sizeof err) != 0) {
+  if (ctui_wm_super_start_build(sv->cfg->start, &sv->launcher.apps,
+                                sv->launcher_on ? sv->launcher.hist : NULL,
+                                sv->launcher_on ? sv->launcher.hist_count : 0,
+                                sv->launcher_on, root, &sv->start, err,
+                                sizeof err) != 0) {
     /* `ctui-wm check` says so too; the default menu instead */
     ctui_logf(E_WRN, "[CTUI_WM:START] - %s\n", err);
     ctui_wm_super_start_build(NULL, &sv->launcher.apps, NULL, 0,
