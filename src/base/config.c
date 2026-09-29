@@ -1116,6 +1116,12 @@ CTUI_WM_CONFIG *ctui_wm_config_parse(const char *text, const char *path,
     ctui_wm_config_free(cfg);
     return NULL;
   }
+  cfg->keyboard = ctui_wm_json_get(doc, "keyboard");
+  if (cfg->keyboard && cfg->keyboard->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "%s: \"keyboard\" must be an object", path);
+    ctui_wm_config_free(cfg);
+    return NULL;
+  }
   cfg->wm = ctui_wm_json_get(doc, "wm");
   if (cfg->wm && cfg->wm->type != CTUI_WM_JSON_OBJECT) {
     snprintf(err, err_cap, "%s: \"wm\" must be an object", path);

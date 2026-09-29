@@ -54,7 +54,7 @@
  * pidfds a re-exec hands over as they are */
 #define CTUI_WM_MAX_SHARED 64
 /* plugins' services the supervisor can run (super_services.c: PSERVICES) */
-#define CTUI_WM_SUPER_PSVC 2
+#define CTUI_WM_SUPER_PSVC 3
 /* a handoff's "pidfd" for a shared zone past those: the new image opens
  * one of its own */
 #define CTUI_WM_PIDFD_REOPEN (-2)
@@ -237,7 +237,8 @@ typedef struct {
   int battery_on;
   /* plugins' services (plugin.h), one per top-level config object
    * (super_services.c's PSERVICES: "lights" -> wiz, shown as brightness
-   * rows; "mouse" -> hidpp, as battery extras); psvc_settings: the object
+   * rows; "mouse" -> hidpp, as battery extras; "keyboard" -> apex, shown
+   * on the keyboard itself); psvc_settings: the object
    * each was started with */
   CTUI_WM_SERVICE *psvc[CTUI_WM_SUPER_PSVC];
   char *psvc_settings[CTUI_WM_SUPER_PSVC];
@@ -693,11 +694,12 @@ void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b);
 /* super_shot.c: {"cmd":"screenshot","action":"take"|"captured"|
  * "failed"|"copy"} */
 void ctui_wm_super_shot_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
-/* the plugins' services ("lights" -> wiz, "mouse" -> hidpp) to match the
+/* the plugins' services ("lights" -> wiz, "mouse" -> hidpp, "keyboard" ->
+ * apex) to match the
  * config */
 void ctui_wm_super_psvc_apply(SUPER *sv);
 void ctui_wm_super_psvc_stop(SUPER *sv);
-/* {"cmd":"lights"|"mouse",...} from a widget, to its service */
+/* {"cmd":"lights"|"mouse"|"keyboard",...} from a widget, to its service */
 void ctui_wm_super_psvc_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 /* {"cmd":"window","action":"menu","id","launcher"} + where: the tasks
  * row's app menu (New window, the desktop actions, Minimize, Close) */

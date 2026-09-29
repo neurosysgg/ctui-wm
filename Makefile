@@ -236,7 +236,7 @@ CTUI_OBJ = $(call ctui_obj,$(CTUI_SRC))
 UDSP_OBJ = $(call udsp_obj,$(UDSP_SRC))
 
 .DEFAULT_GOAL := all
-all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so \
+all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
 	$(APP_BINS)
 
@@ -282,6 +282,14 @@ HIDPP_HDR = $(wildcard plugins/hidpp/*.h)
 
 $(B)/plugins/hidpp/%.o: OBJ_CFLAGS = -Iplugins/hidpp
 plugins/hidpp.so: $(call obj,$(HIDPP_SRC))
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^
+
+# the SteelSeries Apex Pro's OLED and colours (hidraw): nothing to link
+APEX_SRC = $(wildcard plugins/apex/*.c)
+APEX_HDR = $(wildcard plugins/apex/*.h)
+
+$(B)/plugins/apex/%.o: OBJ_CFLAGS = -Iplugins/apex
+plugins/apex.so: $(call obj,$(APEX_SRC))
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^
 
 # the screenshot popup: nothing to link (grim and slurp do the capture)
@@ -361,6 +369,7 @@ LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
 	$(filter-out plugins/river/plugin.c,$(RIVER_SRC)) $(RIVER_GEN_C) \
 	$(filter-out plugins/wiz/plugin.c,$(WIZ_SRC)) \
 	$(filter-out plugins/hidpp/plugin.c,$(HIDPP_SRC)) \
+	$(filter-out plugins/apex/plugin.c,$(APEX_SRC)) \
 	$(filter-out plugins/shot/plugin.c,$(SHOT_SRC)) \
 	$(filter-out plugins/archive/plugin.c,$(ARCH_SRC)) \
 	$(filter-out plugins/net/plugin.c,$(NET_SRC)) \
@@ -370,7 +379,7 @@ LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
 LIB_OBJ = $(call obj,$(filter-out $(UDSP_SRC),$(LIB_SRC))) $(UDSP_OBJ)
 
 $(B)/tests/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
-	-Iplugins/wiz -Iplugins/hidpp -Iplugins/shot -Iplugins/archive \
+	-Iplugins/wiz -Iplugins/hidpp -Iplugins/apex -Iplugins/shot -Iplugins/archive \
 	-Iplugins/vms -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) $(MOZ_CFLAGS) \
 	$(AUDIO_CFLAGS) -I$(CTUI_DIR)/tools
 $(BIN)/test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
@@ -476,7 +485,7 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 # its launcher entry, the built-in apps (ctui-NAME, contrib/ctui-NAME.desktop),
 # the file chooser portal's backend file (inert until portals.conf picks it).
 # The config isn't touched (docs/getting-started.md).
-install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so \
+install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
 	$(APP_BINS)
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
@@ -485,6 +494,7 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 	install -Dm755 plugins/river.so $(PREFIX)/lib/ctui-wm/river.so
 	install -Dm755 plugins/wiz.so $(PREFIX)/lib/ctui-wm/wiz.so
 	install -Dm755 plugins/hidpp.so $(PREFIX)/lib/ctui-wm/hidpp.so
+	install -Dm755 plugins/apex.so $(PREFIX)/lib/ctui-wm/apex.so
 	install -Dm755 plugins/shot.so $(PREFIX)/lib/ctui-wm/shot.so
 	install -Dm755 plugins/archive.so $(PREFIX)/lib/ctui-wm/archive.so
 	install -Dm755 plugins/net.so $(PREFIX)/lib/ctui-wm/net.so

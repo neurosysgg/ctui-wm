@@ -582,7 +582,8 @@ void ctui_wm_super_battery_command(SUPER *sv, int client,
   }
 }
 
-/* --- plugins' services: smart lights (wiz), mice (hidpp) --- */
+/* --- plugins' services: smart lights (wiz), mice (hidpp), the keyboard
+ * (apex) --- */
 
 /* a top-level config object -> the plugin running it, and the hub command
  * its widgets send */
@@ -591,10 +592,11 @@ static const struct {
 } PSERVICES[CTUI_WM_SUPER_PSVC] = {
     {"lights", "wiz", "lights"},
     {"mouse", "hidpp", "mouse"},
+    {"keyboard", "apex", "keyboard"},
 };
 
 static const CTUI_WM_JSON *psvc_config(const SUPER *sv, int i) {
-  return i == 0 ? sv->cfg->lights : sv->cfg->mouse;
+  return i == 0 ? sv->cfg->lights : i == 1 ? sv->cfg->mouse : sv->cfg->keyboard;
 }
 
 /* the lights' brightness rows */
@@ -704,7 +706,7 @@ void ctui_wm_super_psvc_apply(SUPER *sv) {
   psvc_hook(sv);
 }
 
-/* {"cmd":"lights"|"mouse",...} */
+/* {"cmd":"lights"|"mouse"|"keyboard",...} */
 void ctui_wm_super_psvc_command(SUPER *sv, int client,
                                 const CTUI_WM_JSON *msg) {
   (void)client;

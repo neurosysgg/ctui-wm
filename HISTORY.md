@@ -1914,6 +1914,32 @@ Estimate: a session each.
 
 ## Session log
 
+Session 98 (2026-09-29): a side gig, the Apex Pro keyboard's step 1
+(PLAN.md "Keyboard: SteelSeries Apex Pro"; its recon, keyboardctl.md from
+session 96, folded into PLAN.md and "Keyboard: the Apex Pro" below).
+- **plugins/apex/** (apex.so): the "keyboard" service (the plugin
+  `service` slot, like hidpp; CTUI_WM_SUPER_PSVC 2 -> 3, config
+  `"keyboard"`, hub cmd `"keyboard"`). Finds the board's five hidraw
+  nodes by uevent (HID_ID + HID_PHYS "inputN"), found again 30 s after a
+  replug. The OLED: a big HH:MM clock (5x7 digits x4, redrawn each
+  minute), dark after `blank_after` s without a report on iface 0/2/3
+  (only when, never what), back on the next; `shift_every` s the picture
+  goes round its 8 neighbour offsets (a resend too). Colours: `"color"`
+  sends every key one colour (0x3a direct); stopping hands the lighting
+  back (0x3b) and darkens the OLED. Hub actions blank / wake / show /
+  color. iface 4's reports logged once per kind (to learn them).
+  Why not the seat's idle: the supervisor's idle.c only runs with an
+  "idle" section, which the user hasn't got; the keyboard's own reports
+  work anyway.
+- Live, through a scratch harness linking apex.c (not the supervisor):
+  all five nodes open, firmware read, the clock, dark on idle and back
+  on a key, blue keys and the user's lighting back after (all user-seen).
+  With the on-board lighting switched off, direct colours don't show
+  either (the first run looked "rejected").
+- tests/apex_test.c (47): pixels, the clock, the shift, both reports,
+  config, uevent, the service on a fake transport. Suite 2935/0, lint 0
+  new, SAN clean. docs/config.md "keyboard". Not installed.
+
 Session 96 (2026-09-29): ctui-mail's b2, the header cache (PLAN.md
 "ctui-mail"). Also found the "open shell" Claude Code kept reporting: a
 wait loop left from session 95 (`until ! pgrep -f "build/bin/fuzz-feed"`)
@@ -7021,3 +7047,66 @@ copied in; both runs are in `mem.jsonl` (`6edd168`, `9fee91b-dirty`).
   Meta+V do), and both top bars' clock moved to the right corner, after
   the tray, as `"%a %d | %I:%M:%S %p"` (size 23). Backup of the step
   before: `config.json.bak-2026-09-25b`.
+
+### Keyboard: the Apex Pro (sessions 96, 98)
+
+Recon from session 96 (was keyboardctl.md), checked on the board in
+session 98. The code: plugins/apex/apex.h.
+
+### The device
+
+Original full-size Apex Pro, gen 1: USB `1038:1610`. All five hidraw
+nodes are the seat user's already (uaccess ACL), like the HID++ mouse:
+no udev rule, no root.
+
+| iface | descriptor | role |
+|---|---|---|
+| 0 | boot keyboard | typing |
+| 1 | vendor page `0xFFC0`: 64-byte in/out, 642-byte feature report | commands: OLED, RGB, config |
+| 2 | NKRO bitmap keyboard | typing |
+| 3 | consumer (id 1) + mouse (id 2) | media roller: volume already works |
+| 4 | vendor page `0xFFC1`: 64-byte input | device events? undecoded |
+
+### No HID++ equivalent
+
+No self-describing protocol, no feature discovery, no public spec.
+SteelSeries uses bare vendor HID reports per product family, known only
+from USB captures of SteelSeries GG. GameSense (their SDK) is a local
+HTTP API to GG on Windows/macOS, not a device protocol: no use here.
+
+### What is known
+
+- **OLED** 128×40, 1 bit/pixel. Feature report on iface 1: `0x61`
+  then 640 bytes, row-major, 16 bytes per row, MSB first (642-byte
+  buffer, matching the descriptor). Draw and clear only; no brightness
+  command known. Gen 3 boards use a different, chunked, page-major
+  layout (not ours). Source: apex-tux `apex-hardware/src/usb.rs`
+  (drives `1610`), ss-oled, apex-oled (has a write-rate test tool).
+- **Per-key RGB**. OpenRGB `SteelSeriesApexController`: feature
+  report of 643 bytes, `buf[0]=0x00` (report id), `buf[1]=0x3a` (gen-1
+  direct packet), `buf[2]=` key count, then `usage R G B` per key. The
+  key codes are plain HID usages (0xf0, 0xfb the board's own), 112 keys.
+  Output report `0x3b` hands the lighting back to the board. Brightness
+  of the on-board lighting: output `0x23` set / `0xa3` read (the read
+  gets no answer on this board: unsupported here).
+- **Actuation (per key/global), SOCD pairs, 5 on-board profiles,
+  macros**. Only apex-control (C#, MIT) has these, and only for the
+  **TKL `1614`**, replaying captured GG bytes (some still unknown). The
+  keyboard can't report the active profile. Writes go into on-board
+  flash. Ours is likely the same command set with a different key map,
+  but that is unverified.
+- **iface 4 input**: unknown (profile key? OLED menu?).
+
+### Checked on this board (session 98, 2026-09-29)
+
+Firmware 4.16.6 (output `0x90` -> input text); serial via output `0xff`.
+- OLED: `0x61` + 640 bytes row-major draws right (user-seen); the
+  feature ioctl goes through at ~250 frames/s. The picture stayed for a
+  60 s run: no firmware timeout seen (a profile switch: not tried).
+- Colours: `0x3a` direct turned every key blue, `0x3b` gave the user's
+  own lighting back (user-seen). With the on-board lighting switched off,
+  direct colours don't show either.
+- iface 4 sent nothing during the runs (typing, the roller).
+- All five nodes open fine as the user; iface 0/2/3 reports mark
+  activity (idle -> OLED dark, a key -> back: user-seen).
+

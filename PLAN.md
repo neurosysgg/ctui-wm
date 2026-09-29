@@ -152,6 +152,12 @@ entry stays the user's call (`cp contrib/ctui-mail-watch.desktop
 ~/.config/autostart/`). ctui-git's GitHub steps a-e are done and
 committed; steps f+ (a local repo's GitHub side) stay in its section.
 
+**Side gig, the Apex Pro keyboard** (its section below): step 1 done
+(session 98, `plugins/apex/`: clock on the OLED, dark on idle, burn-in
+shift, colours; all seen working on the board by the user). Not
+installed: `make install` + reload with `"keyboard": {}` in the config.
+**Next there: step 2, the ctui seam** (a fresh session).
+
 ## kitty fork (session 80)
 
 kitty is ours to patch now: `../kitty` (blob-less clone of
@@ -739,6 +745,83 @@ steps so `html.c` and the shared helpers have one writer at a time.
   AUR, radio, launcher calculators, Mastodon read-only), tier 3 (LLM
   chat pane, video, SoundCloud search).
 
+## Keyboard: SteelSeries Apex Pro (planned session 96)
+
+A side gig: the user's Apex Pro (full-size, gen 1, USB `1038:1610`)
+as an output of the desktop: its 128x40 OLED and per-key colours, later
+actuation and profiles. Recon, the protocol and what was checked on the
+board: HISTORY.md "Keyboard: the Apex Pro". Step 1 is done (session 98:
+`plugins/apex/`, config `"keyboard"`, docs/config.md "keyboard").
+
+### Rule: read first, write only once confirmed (user, session 96)
+
+Anything that touches flash or keyboard internals (actuation, profiles,
+macros, SOCD, on-board lighting) **reads first** where the device allows
+it. Writes come only after the read-back and the command are confirmed
+on *this* board, the full-size `1610`. The user does **not** have the
+TKL: apex-control's `1614` bytes are a lead, never something to send
+unverified. Where no read exists, the write waits for a GG capture on
+this board, and the user confirms before it's sent. The OLED frame and
+direct RGB colours are volatile, so this rule doesn't apply to them.
+
+
+### Steps
+
+Order: easy and visible first; flash writes only from our own captures,
+under the rule above. Step 1 (protocol + service) is done: the clock is
+drawn with a built-in 5x7 digit font until step 3.
+
+2. **ctui seam** (~1 session, ctui work: `../ctui`, tests, PROGRESS.md,
+   push, bump, ctui-mus compatibility check). Today `screen.c` writes
+   `STDOUT` directly (2 places) and `input.c` reads `STDIN`. Add a
+   small vtable: a frame sink (the cell grid instead of escapes) and an
+   input source (events instead of stdin bytes). The terminal stays the
+   default.
+3. **Rasteriser** (1-2 sessions, ctui-wm side until a second app needs
+   it). Embedded bitmap font (6×8 -> 21×5 cells; 4×6 -> 32×6), colour
+   -> on/off by luminance, reverse -> inverted. Plus a pixel canvas
+   widgets can draw into (big digits, viz bars, progress, dithered art),
+   since ctui's only pixel path today is kitty graphics.
+4. **Programs + switching** (1 session). First cut: programs are
+   widgets rendered in the service process (as widget zones do):
+   clock, now-playing, volume/notification popup, viz, lock state.
+   The OLED as a pseudo-screen with one zone whose tabs are the
+   programs; hub commands `oled next|prev|pick` + keybinds.
+5. **RGB uses**: highlight bound keys while Super is held, caps/lock
+   state, flash on a notification, colours from the config.
+6. **Actuation/profiles** (capture + ~1 session). Run GG in a Windows VM
+   with the keyboard passed through and record with usbmon/Wireshark;
+   decode the reads first (current actuation/profile state), then only
+   send byte sequences seen from GG on this board; back up before any
+   write; dry-run mode; the user confirms each first real write. A ctui-settings *Keyboard hardware* page (as *Mouse
+   hardware*).
+7. **Input focus mode** (optional, ~1 session).
+
+About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
+
+### Open questions
+
+- Input: the OLED has no keys. A "focus OLED" key mode (keyboard goes
+  to the OLED program until Esc), the roller only, or display-only?
+- Programs: widgets in the service (step 4) first; separate processes
+  over a socket (`ctui-foo --oled`, needs the step-2 input source)
+  only once there's a reason for them?
+- Does GG's actuation command set for `1614` match `1610`? (Capture.)
+- What does iface 4 report? (Capture.)
+
+
+### Sources
+
+- apex-tux: https://github.com/not-jan/apex-tux
+  (`apex-hardware/src/usb.rs`)
+- ss-oled: https://github.com/immortal1sm/ss-oled
+- apex-oled: https://github.com/kevincardwell/apex-oled
+- apex-control: https://github.com/zunuza/apex-control
+- OpenRGB: https://gitlab.com/CalcProgrammer1/OpenRGB
+  (`Controllers/SteelSeriesController/SteelSeriesApexController/`),
+  issues #326, #4989
+- linux-hardware.org: https://linux-hardware.org/?id=usb%3A1038-1610
+
 ## The pile (the user's items, in this order)
 
 - **ctui-git follow-ups**: GitHub support -- planned, its own section
@@ -746,6 +829,8 @@ steps so `html.c` and the shared helpers have one writer at a time.
 - **ctui-mail**: planned, its own section above (session 91).
 - **Integrations** (feeds, web pages, Gemini): planned, its own section
   above (session 92); i0 + i1 + i2 done, next i3 (mail's b2 done).
+- **Apex Pro keyboard** (OLED, colours, later actuation): its own
+  section above (session 96); step 1 done (session 98), next step 2.
 
 ## Waiting on the user (their call, no hurry)
 

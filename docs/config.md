@@ -139,6 +139,7 @@ reload. Its rectangle and kitty options only change with a reload.
   "battery": {},
   "lights": { ... },
   "mouse": { ... },
+  "keyboard": { ... },
   "screenshot": { ... },
   "bluetooth": {},
   "devices": { ... },
@@ -629,6 +630,40 @@ mouse (re)connects or wakes it is put back in host mode and set again.
 `onboard` in the popup goes back to the profile and forgets it. The
 profiles in the flash are never written, so the mouse keeps working as
 before on another computer.
+
+## keyboard
+
+The SteelSeries Apex Pro (the original full-size one, USB `1038:1610`):
+its OLED shows a clock, and its keys can take one colour. Run by the apex
+plugin (`~/.local/lib/ctui-wm/apex.so`, loaded only with this section)
+inside the supervisor, on the keyboard's own hidraw nodes (the seat's
+user may open them: uaccess, no udev rule, no root, no SteelSeries GG).
+Unplugged and plugged back, it is found again within 30 s.
+
+```jsonc
+"keyboard": {
+  "show": "clock",       // or "none": the OLED stays dark
+  "blank_after": 300,    // seconds without a key: the OLED goes dark
+  "shift_every": 60,     // seconds: the picture moves a pixel (burn-in)
+  // "color": "#0040ff", // every key this colour; left out: the board's own
+},
+```
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `show` | `"clock"` \| `"none"` | `"clock"` | what the OLED shows |
+| `blank_after` | seconds, 0-86400 | `300` | no key (or roller) for this long: dark until the next one; `0` never |
+| `shift_every` | seconds, 0-86400 | `60` | the picture goes round the pixels next to it, against burn-in; `0` never |
+| `color` | `"#rrggbb"` | none | every key this colour instead of the board's own lighting |
+
+Only *when* a key was pressed is read, never which. Nothing is written
+to the keyboard's flash: the OLED picture and the colours are gone at
+the next power-up, and when the service stops (the section removed, the
+supervisor quitting) the OLED goes dark and the board's own lighting
+comes back. Its hub command, `{"cmd":"keyboard","action":...}`:
+`"blank"` (dark until `"wake"`, keys or not), `"wake"`, `"show"` with
+`"what": "clock"|"none"`, `"color"` with `"value": "#rrggbb"` (or `""`:
+the board's own lighting back).
 
 ## screenshot
 
