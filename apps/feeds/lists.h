@@ -31,8 +31,7 @@ void ctui_wm_feeds_list_label(const CTUI_WM_FEEDS_LIST *l, char *out,
 /* members of l in state (CTUI_WM_FEEDS_FOLLOWED, ...) */
 int ctui_wm_feeds_list_count(const CTUI_WM_FEEDS_LIST *l, int state);
 /* seconds until l is due (<= 0: it is) */
-long long ctui_wm_feeds_list_due_in(const CTUI_WM_FEEDS_LIST *l,
-                                    long long now);
+long long ctui_wm_feeds_list_due_in(const CTUI_WM_FEEDS_LIST *l, long long now);
 
 /* a list added, synced at now with follows f[0..n): pick[k] (NULL: all)
  * whether f[k] is wanted -- the others dismissed; the wanted ones

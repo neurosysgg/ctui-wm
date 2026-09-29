@@ -21,6 +21,11 @@
  * 429 and what's left of the wait in retry_after (the cache's copy, if
  * any, marked stale) -- one feed's back-off becomes its whole host's.
  *
+ * A `file:///PATH` URL is the local file read (200, or 404 if it isn't
+ * there; never cached, never paced): what ctui-feeds' lists kept from a
+ * file (YouTube's Takeout) sync from. Only the URL asked for: redirects
+ * are the net client's and stay on http(s).
+ *
  * Freeing the fetcher doesn't wait: requests still running finish on
  * their own (up to their timeout) and are dropped. */
 

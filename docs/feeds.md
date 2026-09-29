@@ -14,6 +14,7 @@ ctui-feeds remove URL            # unsubscribe
 ctui-feeds list                  # the subscriptions: unread, last check
 ctui-feeds refresh               # fetch every feed now
 ctui-feeds import FILE.opml      # subscribe to another reader's feeds
+ctui-feeds import subscriptions.csv  # keep YouTube's (Google Takeout)
 ctui-feeds export [FILE.opml]    # the subscriptions as OPML (stdout)
 ctui-feeds follow SERVICE LIST ACCOUNT  # keep a service's list subscribed
 ctui-feeds unfollow SERVICE LIST ACCOUNT
@@ -30,13 +31,19 @@ What `add` (and `a` in the reader) takes:
 - a service's page, turned into its feed (below): a GitHub repository
   (`github.com/neovim/neovim`: its releases; `.../tags` or
   `.../commits/BRANCH`: those) or user (`github.com/torvalds`: their
-  activity)
+  activity); a YouTube channel (`youtube.com/@name`, `@name`,
+  `.../channel/UC...`, or the id alone) or playlist (a URL with
+  `list=`: its videos); a SoundCloud artist (`soundcloud.com/name`:
+  their tracks)
 - without `https://` it's added for you; `feed://` links work too
 
 Some feeds worth knowing: a YouTube channel is
-`https://www.youtube.com/feeds/videos.xml?channel_id=ID` (its page,
-`youtube.com/@name`, finds it too), Hacker News
-`https://news.ycombinator.com/rss`.
+`https://www.youtube.com/feeds/videos.xml?channel_id=ID` (what `@name`
+turns into), Hacker News `https://news.ycombinator.com/rss`.
+
+A SoundCloud artist's feed carries only what they let into it: many
+have none there (of 198 artists one account followed, 107 had an empty
+feed), so an artist can be subscribed and still show nothing.
 
 ## Reading
 
@@ -102,10 +109,27 @@ The lists there are, so far:
 | --- | --- | --- | --- |
 | `github` | `starred` | each starred repository's releases | a GitHub user name |
 | `github` | `following` | each followed user's activity | a GitHub user name |
+| `youtube` | `subscriptions` | each channel's videos | the path of Takeout's `subscriptions.csv` |
+| `soundcloud` | `following` | each followed artist's tracks | a SoundCloud user name |
 
 GitHub's lists are read without a login: its API allows 60 calls an
 hour that way (a sync is one per hundred entries, and one that finds the
 list unchanged doesn't count).
+
+YouTube shows your subscriptions only to you, logged in; Google Takeout
+exports them (takeout.google.com: "YouTube and YouTube Music", only
+"subscriptions" ticked is enough): `subscriptions.csv`, inside
+`Takeout/YouTube and YouTube Music/subscriptions/`. `ctui-feeds import
+subscriptions.csv` keeps it as a list (into `YouTube` unless
+`--folder=` says otherwise); its sync reads the file again, so a newer
+export saved over it brings the channels you subscribed to since, and
+marks the ones you left.
+
+SoundCloud's list comes through the API its own web app uses, which is
+unofficial: it wants the app's client id, which ctui-feeds finds in the
+app's scripts, keeps (`services.json` in the state folder) and looks up
+again when SoundCloud stops taking it. It can break when SoundCloud
+changes its app; the list's sync then fails and says so.
 
 In the reader, **Services** at the bottom of the left side shows the
 lists kept (their folder, how many feeds, the last sync) and, below them,

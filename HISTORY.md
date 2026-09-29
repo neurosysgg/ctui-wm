@@ -1914,6 +1914,61 @@ Estimate: a session each.
 
 ## Session log
 
+Session 103 (2026-09-29): the feed sources' s1 (YouTube) and s2
+(SoundCloud) (PLAN.md "Feed sources"); session 102 (the start button's
+plan) ran alongside in the same tree.
+- **YouTube** (apps/feeds/svc_youtube.c): a channel's URL, `@handle`
+  (bare, for `a`), `/c/` and `/user/` names -> its page, which names the
+  channel's feed (`link rel=alternate`, found anywhere: YouTube's sits
+  after a `<body>`) and its name (`og:title`); the page is asked with
+  `Cookie: SOCS=CAI` (consent refused), so the EU's redirect to
+  consent.youtube.com doesn't come first (it did work through it: 3
+  hops more). Channel ids (`/channel/UC...`, or typed alone) and
+  playlists (`list=` on `/playlist` or `/watch`) -> their feed without a
+  fetch, named by the feed. Handles beyond ASCII percent-encoded.
+  Singles: a channel's videos, a playlist's.
+- **Takeout's subscriptions.csv** as the `youtube subscriptions` list:
+  its account is the file's absolute path (`~/` expanded), the job asks
+  for `file://PATH`, so its sync reads the file again (a new export saved
+  over it is the new list). The fetcher now answers `file:///` URLs by
+  reading the file (200 / 404; never cached, never paced; redirects stay
+  the net client's, http(s) only). Columns by position (the header is
+  localized), BOM, quoted titles; lines without a `UC` id skipped.
+  `ctui-feeds import FILE` takes it (anything not starting with `<` is
+  taken for a CSV; folder `YouTube` unless `--folder=`). A list's label
+  shows a path under `$HOME` as `~/...`.
+- **SoundCloud** (apps/feeds/svc_soundcloud.c): an artist's page ->
+  `soundcloud://users:N` (its `al:android:url` meta) ->
+  `feeds.soundcloud.com/users/soundcloud:users:N/sounds.rss`, named by
+  `og:title`; its own pages (discover, stream, ...) left alone. The
+  `following` list: the profile page (the user's number, and the web
+  app's scripts), the client id (`client_id:"..."`) from the scripts,
+  last first (found in the last of 9 today), kept in `services.json`
+  in the state folder (svc.c's memo: `ctui_wm_feeds_svc_memo()`, loaded
+  by the store's load), then `api-v2.soundcloud.com/users/N/followings
+  ?limit=200` paged by `next_href` (the client id appended). A 401/403
+  forgets the id and scrapes again, once; refused again: "SoundCloud's
+  web API (unofficial, may break)". API paced 500 ms.
+- **Measured**: of 198 artists flume follows, **107 have an empty
+  sounds.rss** (the RSS carries only what the artist lets into it:
+  Flume's own has 0 items, Skrillex's 24). The api-v2
+  `/users/N/tracks` has them all (with the client id) -- a synthesized
+  feed from it is the fix, not built: parked (the user: SoundCloud seems
+  to have turned the RSS from opt-in to opt-out early 2025, so it's
+  older history that's missing; later, if wanted).
+- Verified live in a scratch state: singles (Skrillex, @LinusTechTips,
+  @mkbhd, a channel id, the WAN Show playlist; 404s said), `follow
+  soundcloud following flume` (197 in 1.3 s including the scrape), a
+  bogus kept client id re-scraped by `sync`, a German-header CSV list;
+  the reader under pty_harness (Services' new Add rows, a channel added
+  through the dialogs into "YouTube", the Takeout list's preview ->
+  folder -> list page), the 198 SoundCloud feeds refreshed paced.
+  feeds_test 111 (recorded, trimmed replies: tests/data/svc/youtube_*,
+  soundcloud_*), web_test 67 (file://), plain + ASan/UBSan; fuzz `feed`
+  3 min clean (seeds for both, the service byte now service + 3 * kind);
+  lint 0 new; make format reflowed a few of session 101's lines. Tests
+  2990/0. docs/feeds.md. Committed, not user-tried.
+
 Session 102 (2026-09-29): the **start button planned** (PLAN.md "Start
 button"; the user's idea: a start-button widget at the left of the top
 bar, media moving right). User decisions: a menu in the existing local

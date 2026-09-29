@@ -782,6 +782,242 @@ static void test_svc(void) {
       "svc: not an array, not a user name: failed");
 }
 
+/* job j (svc's, kind or single, in) stepped once from the start, then
+ * with a recorded reply (data NULL: status alone) */
+static int svc_reply(CTUI_WM_FEEDS_SVC_JOB *j, int status, const char *data) {
+  size_t len = 0;
+  char *body = data ? read_data(data, &len) : NULL;
+  CTUI_WM_FETCHED r = {.status = status, .body = body, .len = len};
+  return ctui_wm_feeds_svc_step(j, &r);
+}
+
+#define YT "https://www.youtube.com/feeds/videos.xml?"
+
+static void test_svc_media(void) {
+  const CTUI_WM_FEEDS_SVC *yt = ctui_wm_feeds_svc_find("youtube"),
+                          *sc = ctui_wm_feeds_svc_find("soundcloud");
+  CTUI_TEST_ASSERT(yt && sc, "svc: YouTube and SoundCloud are services");
+  if (!yt || !sc) {
+    return;
+  }
+  /* YouTube: typed -> a feed straight, or its page to read */
+  const char *known[][3] = {
+      {"https://www.youtube.com/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/videos", NULL,
+       YT "channel_id=UCXuqSBlHAE6Xw-yeJA0Tunw"},
+      {"UCXuqSBlHAE6Xw-yeJA0Tunw", NULL,
+       YT "channel_id=UCXuqSBlHAE6Xw-yeJA0Tunw"},
+      {"youtube.com/playlist?list=PL8mG-RkN2uTw7PhlnAr4pZZz2QubIbujH", NULL,
+       YT "playlist_id=PL8mG-RkN2uTw7PhlnAr4pZZz2QubIbujH"},
+      {"https://m.youtube.com/watch?v=abc&list=PL8mG-RkN2uTw7PhlnAr4pZZz2Qub"
+       "IbujH&t=1",
+       NULL, YT "playlist_id=PL8mG-RkN2uTw7PhlnAr4pZZz2QubIbujH"},
+      {"PL8mG-RkN2uTw7PhlnAr4pZZz2QubIbujH", "playlist",
+       YT "playlist_id=PL8mG-RkN2uTw7PhlnAr4pZZz2QubIbujH"},
+  };
+  int bad = 0;
+  CTUI_WM_FEEDS_SVC_JOB j;
+  for (size_t i = 0; i < sizeof known / sizeof *known; i++) {
+    const CTUI_WM_FEEDS_SVC *m =
+        known[i][1] ? yt : ctui_wm_feeds_svc_match(known[i][0]);
+    int rc = m == yt && ctui_wm_feeds_svc_begin(&j, yt, known[i][1],
+                                                known[i][0]) == 0
+                 ? ctui_wm_feeds_svc_step(&j, NULL)
+                 : -9;
+    if (rc != CTUI_WM_FEEDS_SVC_DONE || strcmp(j.feed, known[i][2]) != 0 ||
+        j.title[0]) {
+      printf("  %s -> %d %s\n", known[i][0], rc, j.feed);
+      bad++;
+    }
+  }
+  CTUI_TEST_ASSERT(!bad, "svc: YouTube channel ids and playlists -> their "
+                         "feeds, named by the feed");
+  const char *pages[][3] = {
+      {"https://www.youtube.com/@LinusTechTips/videos", NULL,
+       "https://www.youtube.com/@LinusTechTips"},
+      {"@mkbhd", NULL, "https://www.youtube.com/@mkbhd"},
+      {"mkbhd", "channel", "https://www.youtube.com/@mkbhd"},
+      {"youtube.com/c/Name", NULL, "https://www.youtube.com/c/Name"},
+      {"youtube.com/user/Old_Name", NULL,
+       "https://www.youtube.com/user/Old_Name"},
+      {"@caf\xc3\xa9", NULL, "https://www.youtube.com/@caf%C3%A9"},
+  };
+  for (size_t i = 0; i < sizeof pages / sizeof *pages; i++) {
+    const CTUI_WM_FEEDS_SVC *m =
+        pages[i][1] ? yt : ctui_wm_feeds_svc_match(pages[i][0]);
+    int rc = m == yt && ctui_wm_feeds_svc_begin(&j, yt, pages[i][1],
+                                                pages[i][0]) == 0
+                 ? ctui_wm_feeds_svc_step(&j, NULL)
+                 : -9;
+    if (rc != CTUI_WM_FEEDS_SVC_FETCH || strcmp(j.url, pages[i][2]) != 0 ||
+        !j.header || !strstr(j.header, "SOCS")) {
+      printf("  %s -> %d %s\n", pages[i][0], rc, j.url);
+      bad++;
+    }
+  }
+  CTUI_TEST_ASSERT(!bad, "svc: YouTube handles and legacy names -> their "
+                         "page (consent answered)");
+  CTUI_TEST_ASSERT(!ctui_wm_feeds_svc_match("mkbhd") &&
+                       !ctui_wm_feeds_svc_match("@user@mastodon.social") &&
+                       !ctui_wm_feeds_svc_match("youtube.com/feeds/videos.xml"
+                                                "?channel_id=UCXuqSBlHAE6Xw-y"
+                                                "eJA0Tunw") &&
+                       !ctui_wm_feeds_svc_match("youtube.com/watch?v=abc") &&
+                       !ctui_wm_feeds_svc_match("UCshort"),
+                   "svc: a bare name, a fediverse address, a feed already, a "
+                   "video: not YouTube's");
+  ctui_wm_feeds_svc_begin(&j, yt, NULL, "@LinusTechTips");
+  ctui_wm_feeds_svc_step(&j, NULL);
+  int rc = svc_reply(&j, 200, "youtube_channel.html");
+  CTUI_TEST_ASSERT(rc == CTUI_WM_FEEDS_SVC_DONE &&
+                       !strcmp(j.feed, YT "channel_id=UCXuqSBlHAE6Xw-yeJA0T"
+                                          "unw") &&
+                       !strcmp(j.title, "Linus Tech Tips"),
+                   "svc: a channel's page (recorded): its feed and name, "
+                   "past a <body> in a script");
+  ctui_wm_feeds_svc_begin(&j, yt, NULL, "@nobody");
+  ctui_wm_feeds_svc_step(&j, NULL);
+  CTUI_TEST_ASSERT(svc_reply(&j, 404, NULL) == CTUI_WM_FEEDS_SVC_FAIL &&
+                       strstr(j.err, "no channel @nobody"),
+                   "svc: 404: no such channel");
+
+  /* Takeout's subscriptions.csv: a list read from its file */
+  char cwd[1024];
+  CTUI_TEST_ASSERT(getcwd(cwd, sizeof cwd) != NULL, "cwd");
+  ctui_wm_feeds_svc_begin(&j, yt, "subscriptions",
+                          "tests/data/svc/youtube_subscriptions.csv");
+  rc = ctui_wm_feeds_svc_step(&j, NULL);
+  char want[1200];
+  snprintf(want, sizeof want,
+           "file://%s/tests/data/svc/"
+           "youtube_subscriptions.csv",
+           cwd);
+  CTUI_TEST_ASSERT(rc == CTUI_WM_FEEDS_SVC_FETCH && !strcmp(j.url, want) &&
+                       !strcmp(j.account, want + 7),
+                   "svc: Takeout: the file asked for, its absolute path "
+                   "the list's account");
+  rc = svc_reply(&j, 200, "youtube_subscriptions.csv");
+  CTUI_TEST_ASSERT(
+      rc == CTUI_WM_FEEDS_SVC_DONE && j.nfollows == 3 &&
+          !strcmp(j.follows[0].url, YT "channel_id=UCXuqSBlHAE6Xw-yeJA0Tunw") &&
+          !strcmp(j.follows[0].title, "Linus Tech Tips") &&
+          !strcmp(j.follows[1].title, "Marques \"MKBHD\", Brownlee") &&
+          !strcmp(j.follows[2].title, "UCsBjURrPoezykLs9EqgamOA"),
+      "svc: Takeout (a German export): BOM, localized header, quoted "
+      "titles, a line without an id skipped, a nameless one named by id");
+  ctui_wm_feeds_svc_job_free(&j);
+  ctui_wm_feeds_svc_begin(&j, yt, "subscriptions", "/gone/subscriptions.csv");
+  ctui_wm_feeds_svc_step(&j, NULL);
+  CTUI_TEST_ASSERT(svc_reply(&j, 404, NULL) == CTUI_WM_FEEDS_SVC_FAIL &&
+                       strstr(j.err, "no file /gone/subscriptions.csv"),
+                   "svc: Takeout: the file gone, said");
+  ctui_wm_feeds_svc_begin(&j, yt, "subscriptions", "/x.csv");
+  ctui_wm_feeds_svc_step(&j, NULL);
+  CTUI_TEST_ASSERT(svc_reply(&j, 200, "github_following.json") ==
+                           CTUI_WM_FEEDS_SVC_FAIL &&
+                       strstr(j.err, "not a subscriptions.csv"),
+                   "svc: Takeout: another file isn't a list");
+  ctui_wm_feeds_svc_job_free(&j);
+
+  /* SoundCloud: an artist's page -> their feed */
+  CTUI_TEST_ASSERT(ctui_wm_feeds_svc_match("https://soundcloud.com/flume/"
+                                           "tracks") == sc &&
+                       ctui_wm_feeds_svc_match("m.soundcloud.com/flume") ==
+                           sc &&
+                       !ctui_wm_feeds_svc_match("soundcloud.com/discover") &&
+                       !ctui_wm_feeds_svc_match("https://feeds.soundcloud.com/"
+                                                "users/soundcloud:users:1/"
+                                                "sounds.rss") &&
+                       !ctui_wm_feeds_svc_match("flume"),
+                   "svc: SoundCloud: artist URLs, not its own pages or "
+                   "feeds");
+  ctui_wm_feeds_svc_begin(&j, sc, "artist", "@flume");
+  rc = ctui_wm_feeds_svc_step(&j, NULL);
+  CTUI_TEST_ASSERT(rc == CTUI_WM_FEEDS_SVC_FETCH &&
+                       !strcmp(j.url, "https://soundcloud.com/flume"),
+                   "svc: an artist's single: their page asked for");
+  rc = svc_reply(&j, 200, "soundcloud_profile.html");
+  CTUI_TEST_ASSERT(rc == CTUI_WM_FEEDS_SVC_DONE &&
+                       !strcmp(j.feed, "https://feeds.soundcloud.com/users/"
+                                       "soundcloud:users:2976616/sounds.rss") &&
+                       !strcmp(j.title, "Flume"),
+                   "svc: the page (recorded): the user number's feed, the "
+                   "artist's name");
+  ctui_wm_feeds_svc_begin(&j, sc, NULL, "soundcloud.com/nobody");
+  ctui_wm_feeds_svc_step(&j, NULL);
+  CTUI_TEST_ASSERT(svc_reply(&j, 404, NULL) == CTUI_WM_FEEDS_SVC_FAIL &&
+                       strstr(j.err, "no artist nobody"),
+                   "svc: 404: no such artist");
+
+  /* the following list: the client id scraped, then kept */
+  ctui_wm_feeds_svc_memo_set("soundcloud.client_id", NULL);
+  ctui_wm_feeds_svc_begin(&j, sc, "following", "https://soundcloud.com/flume");
+  ctui_wm_feeds_svc_step(&j, NULL);
+  rc = svc_reply(&j, 200, "soundcloud_profile.html");
+  CTUI_TEST_ASSERT(rc == CTUI_WM_FEEDS_SVC_FETCH &&
+                       !strcmp(j.account, "flume") &&
+                       !strncmp(j.url, "https://a-v2.sndcdn.com/assets/", 31) &&
+                       strstr(j.url, ".js"),
+                   "svc: following: no client id yet, the page's last script "
+                   "asked for");
+  char first[4096];
+  snprintf(first, sizeof first, "%s", j.url);
+  static char nothing[] = "var x=1;";
+  CTUI_WM_FETCHED r = {.status = 200, .body = nothing, .len = 8};
+  rc = ctui_wm_feeds_svc_step(&j, &r);
+  CTUI_TEST_ASSERT(rc == CTUI_WM_FEEDS_SVC_FETCH && strcmp(j.url, first) != 0 &&
+                       strstr(j.url, "sndcdn.com/assets/"),
+                   "svc: a script without it: the one before");
+  rc = svc_reply(&j, 200, "soundcloud_asset.js");
+  CTUI_TEST_ASSERT(
+      rc == CTUI_WM_FEEDS_SVC_FETCH &&
+          !strcmp(j.url, "https://api-v2.soundcloud.com/users/2976616/"
+                         "followings?limit=200&client_id=so5r9Dsxv6jJRgHa5fG"
+                         "Xfevkxr4VgNJf") &&
+          !strcmp(ctui_wm_feeds_svc_memo("soundcloud.client_id"),
+                  "so5r9Dsxv6jJRgHa5fGXfevkxr4VgNJf"),
+      "svc: found: kept, the followings asked for");
+  rc = svc_reply(&j, 200, "soundcloud_followings.json");
+  CTUI_TEST_ASSERT(
+      rc == CTUI_WM_FEEDS_SVC_FETCH && j.nfollows == 3 &&
+          !strcmp(j.follows[1].url, "https://feeds.soundcloud.com/users/"
+                                    "soundcloud:users:43459118/sounds.rss") &&
+          !strcmp(j.follows[1].title, "MOODY GOOD") &&
+          strstr(j.url, "offset=") &&
+          strstr(j.url, "&client_id=so5r9Dsxv6jJRgHa5fGXfevkxr4VgNJf"),
+      "svc: followings (recorded): each one's feed; next_href asked for with "
+      "the client id");
+  static char last[] = "{\"collection\":[],\"next_href\":null}";
+  r = (CTUI_WM_FETCHED){.status = 200, .body = last, .len = strlen(last)};
+  CTUI_TEST_ASSERT(ctui_wm_feeds_svc_step(&j, &r) == CTUI_WM_FEEDS_SVC_DONE &&
+                       j.nfollows == 3,
+                   "svc: no next_href: done");
+  ctui_wm_feeds_svc_job_free(&j);
+
+  /* a kept id refused: scraped again, once */
+  ctui_wm_feeds_svc_memo_set("soundcloud.client_id", "stalestalestalestale");
+  ctui_wm_feeds_svc_begin(&j, sc, "following", "flume");
+  ctui_wm_feeds_svc_step(&j, NULL);
+  rc = svc_reply(&j, 200, "soundcloud_profile.html");
+  CTUI_TEST_ASSERT(rc == CTUI_WM_FEEDS_SVC_FETCH &&
+                       strstr(j.url, "client_id=stalestalestalestale"),
+                   "svc: a kept client id used without scraping");
+  rc = svc_reply(&j, 401, NULL);
+  CTUI_TEST_ASSERT(rc == CTUI_WM_FEEDS_SVC_FETCH &&
+                       !strcmp(j.url, "https://soundcloud.com/flume") &&
+                       !ctui_wm_feeds_svc_memo("soundcloud.client_id"),
+                   "svc: 401: the id forgotten, the page again");
+  svc_reply(&j, 200, "soundcloud_profile.html");
+  rc = svc_reply(&j, 200, "soundcloud_asset.js");
+  CTUI_TEST_ASSERT(rc == CTUI_WM_FEEDS_SVC_FETCH &&
+                       strstr(j.url, "client_id=so5r9Dsx") &&
+                       svc_reply(&j, 403, NULL) == CTUI_WM_FEEDS_SVC_FAIL &&
+                       strstr(j.err, "unofficial"),
+                   "svc: refused again: failed, saying the API is "
+                   "unofficial");
+  ctui_wm_feeds_svc_job_free(&j);
+  ctui_wm_feeds_svc_memo_set("soundcloud.client_id", NULL);
+}
+
 static CTUI_WM_FEEDS_FOLLOW fl(const char *url) {
   return (CTUI_WM_FEEDS_FOLLOW){(char *)url, (char *)url + 8};
 }
@@ -932,6 +1168,7 @@ int main(void) {
   test_schedule();
   test_watching();
   test_svc();
+  test_svc_media();
   test_lists();
   rmdir(g_dir);
   return ctui_test_summary();

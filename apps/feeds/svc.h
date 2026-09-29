@@ -35,9 +35,9 @@ typedef struct {
   const char *kind;   /* listing: its kind's name; NULL: resolving */
   const char *single; /* resolving in as this single's (NULL: in is a
                        * URL or handle, the service's match() said so) */
-  char in[1024];    /* what was typed (resolving), the account (listing) */
-  char account[256]; /* listing: the account as the service names it (its
-                      * first step sets it; lists.json keys by it) */
+  char in[1024];      /* what was typed (resolving), the account (listing) */
+  char account[256];  /* listing: the account as the service names it (its
+                       * first step sets it; lists.json keys by it) */
   /* the service's own, between steps */
   int stage;
   long long n;
@@ -45,6 +45,7 @@ typedef struct {
   /* the next fetch (FETCH) */
   char url[4096];
   const char *accept; /* its Accept header's value, NULL: anything */
+  const char *header; /* one more header line ("Cookie: ..."), NULL */
   int fetches;
   /* resolving's result (DONE): the feed and its name */
   char feed[4096], title[256];
@@ -108,7 +109,26 @@ int ctui_wm_feeds_svc_follow(CTUI_WM_FEEDS_SVC_JOB *j, const char *url,
 int ctui_wm_feeds_svc_failed(CTUI_WM_FEEDS_SVC_JOB *j,
                              const CTUI_WM_FETCHED *r);
 
+/* for the services: a page's first <tag> (meta, link: anywhere in it)
+ * whose attribute key is val (any case) -- its attribute want's value,
+ * entities decoded, into out: 1, or 0 */
+int ctui_wm_feeds_svc_tag(const char *html, size_t n, const char *tag,
+                          const char *key, const char *val, const char *want,
+                          char *out, size_t cap);
+
+/* What a service learned and keeps between runs (SoundCloud's client id):
+ * services.json in the state folder, once memo_at() named it (the store's
+ * load does), else in memory only. The value of key ("soundcloud.id"), or
+ * NULL */
+const char *ctui_wm_feeds_svc_memo(const char *key);
+/* key set to val (NULL: forgotten), written through if there's a file */
+void ctui_wm_feeds_svc_memo_set(const char *key, const char *val);
+/* the state folder dir's services.json read, and written from now on */
+void ctui_wm_feeds_svc_memo_at(const char *dir);
+
 /* svc_NAME.c */
 extern const CTUI_WM_FEEDS_SVC ctui_wm_feeds_svc_github;
+extern const CTUI_WM_FEEDS_SVC ctui_wm_feeds_svc_youtube;
+extern const CTUI_WM_FEEDS_SVC ctui_wm_feeds_svc_soundcloud;
 
 #endif

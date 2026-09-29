@@ -72,8 +72,8 @@ static int member_find(const CTUI_WM_FEEDS_LIST *l, const char *url) {
   return -1;
 }
 
-static int member_add(CTUI_WM_FEEDS_LIST *l, const char *url,
-                      const char *title, int state) {
+static int member_add(CTUI_WM_FEEDS_LIST *l, const char *url, const char *title,
+                      int state) {
   if (l->nm == l->capm) {
     int cap = l->capm ? l->capm * 2 : 32;
     CTUI_WM_FEEDS_MEMBER *n = realloc(l->m, (size_t)cap * sizeof *n);
@@ -213,8 +213,8 @@ static int lists_write(const char *dir, const LISTS *a,
     ctui_wm_json_quote(&b, l->account);
     ctui_wm_feeds_put(&b, ", \"folder\": ");
     ctui_wm_json_quote(&b, l->folder);
-    ctui_wm_buf_printf(&b, ",\n   \"synced\": %lld, \"next\": %lld",
-                       l->synced, l->next);
+    ctui_wm_buf_printf(&b, ",\n   \"synced\": %lld, \"next\": %lld", l->synced,
+                       l->next);
     if (l->fails) {
       ctui_wm_buf_printf(&b, ", \"fails\": %d", l->fails);
     }
@@ -372,8 +372,12 @@ int ctui_wm_feeds_list_find(const CTUI_WM_FEEDS *s, const char *service,
 void ctui_wm_feeds_list_label(const CTUI_WM_FEEDS_LIST *l, char *out,
                               size_t cap) {
   const CTUI_WM_FEEDS_SVC *svc = ctui_wm_feeds_svc_find(l->service);
-  snprintf(out, cap, "%s %s: %s", svc ? svc->title : l->service, l->kind,
-           l->account);
+  /* a file's (YouTube's Takeout) under $HOME: ~/... */
+  const char *home = getenv("HOME"), *acc = l->account;
+  size_t hn = home ? strlen(home) : 0;
+  int tilde = hn > 1 && !strncmp(acc, home, hn) && acc[hn] == '/';
+  snprintf(out, cap, "%s %s: %s%s", svc ? svc->title : l->service, l->kind,
+           tilde ? "~" : "", tilde ? acc + hn : acc);
 }
 
 int ctui_wm_feeds_list_count(const CTUI_WM_FEEDS_LIST *l, int state) {
@@ -557,10 +561,9 @@ static int subscribe(CTUI_WM_FEEDS *s, SYNC *y, CTUI_WM_BUF *names, char *err,
     }
   }
   y->nwant = k;
-  int added =
-      ctui_wm_feeds_add_many(s, y->want, y->nwant,
-                             y->out_folder[0] ? y->out_folder : NULL, err,
-                             err_cap);
+  int added = ctui_wm_feeds_add_many(s, y->want, y->nwant,
+                                     y->out_folder[0] ? y->out_folder : NULL,
+                                     err, err_cap);
   for (int i = 0; names && added > 0 && i < y->nwant; i++) {
     ctui_wm_buf_printf(names, "%s%s", names->len ? ", " : "",
                        y->want[i].title && y->want[i].title[0]

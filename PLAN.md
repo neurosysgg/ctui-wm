@@ -15,6 +15,12 @@ greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 tried them). Latest: sessions 98-99 did the Apex Pro keyboard's steps 1
 (`plugins/apex/`, the OLED clock + colours) and 2 (ctui's frame sink +
 input source: a ctui app without a terminal; HISTORY.md session 99).
+Session 103 added the feed sources' s1 + s2: YouTube (channel
+URLs/`@handle`/ids, playlists; Takeout's subscriptions.csv as a list
+re-read on sync, `ctui-feeds import subscriptions.csv`) and SoundCloud
+(artist URLs; the following list through api-v2 with a scraped, kept
+client id); HISTORY.md session 103 (headless-verified + live against
+both; committed, not user-tried).
 Session 101 built the feed sources' groundwork (s0) with GitHub as its
 first service (s3): `a` / `add` turn a GitHub repository or user URL
 into its feed; a service's list (GitHub starred, following) kept
@@ -177,8 +183,8 @@ notification's Open as before).
 user-tried: the second start is instant, 180 KB for 5 accounts). i3 is
 done (session 97), feed sources s0 + s3 (session 101). **Next: the
 user's pick** between mail's b3 (search + moving + flags), the feed
-sources' s1 (YouTube: Takeout's subscriptions.csv) / s2 (SoundCloud),
-and i4 (enclosures). The reader (b1) is
+and i4 (enclosures); s1 + s2 are built and committed (session 103), the
+user tries them; s2b (SoundCloud tracks via api-v2) parked. The reader (b1) is
 committed and user-confirmed live (session 94). The watcher's autostart
 entry stays the user's call (`cp contrib/ctui-mail-watch.desktop
 ~/.config/autostart/`). ctui-git's GitHub steps a-e are done and
@@ -869,6 +875,24 @@ step per service.
   fetcher gains **per-host pacing** (a minimum gap per host, a 429's
   Retry-After per host, not per feed): Reddit needs it, big lists want
   it. Tests on recorded replies; each list parser gets a fuzz case.
+- **s1 + s2 done** (session 103, HISTORY.md; committed, not
+  user-tried): as planned below. The user tries: `ctui-feeds add
+  @SOMECHANNEL` / `soundcloud.com/ARTIST`, Takeout's
+  `subscriptions.csv` through `ctui-feeds import`, `ctui-feeds follow
+  soundcloud following THEIR_NAME`, or Services -> Add in the reader.
+- **s2b. SoundCloud tracks through api-v2** (~0.5-1; **parked** by the
+  user, session 103: SoundCloud seems to have made the RSS opt-out
+  instead of opt-in early 2025, judging from their own feed, so the
+  empty ones are mostly older/quiet artists; worth it later only for
+  deeper history):
+  over half of SoundCloud's sounds.rss feeds are empty (107 of 198: the
+  artist didn't put their tracks into it). `api-v2.soundcloud.com/users/
+  N/tracks?limit=20&client_id=..` has them all: a synthesized feed (a
+  JSON front end in feed.c, as planned for X; the client id from the
+  memo, a 401 re-scrapes) under its own URL scheme, used for new
+  artists, or only when the RSS comes back empty. Costs: every refresh
+  of every artist on the unofficial API (200 artists = 200 calls a round
+  at 500 ms).
 - **s1. YouTube** (~0.5): typed `@handle`/channel URLs (resolve via the
   page, known ids straight), `ctui-feeds import subscriptions.csv`
   (Takeout; header names are localized: columns by position, `UC...` ids

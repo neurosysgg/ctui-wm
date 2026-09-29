@@ -33,12 +33,36 @@ static const CTUI_WM_FEEDS_SVC_KIND SINGLES[] = {
 
 /* the first path segments that are GitHub's own pages, not a user's */
 static const char *const RESERVED[] = {
-    "about",         "account",   "apps",        "blog",     "collections",
-    "contact",       "customer-stories", "enterprise", "events", "explore",
-    "features",      "issues",    "login",       "marketplace", "new",
-    "notifications", "orgs",      "organizations", "pricing", "pulls",
-    "search",        "security",  "settings",    "site",     "sponsors",
-    "stars",         "team",      "topics",      "trending", "users",
+    "about",
+    "account",
+    "apps",
+    "blog",
+    "collections",
+    "contact",
+    "customer-stories",
+    "enterprise",
+    "events",
+    "explore",
+    "features",
+    "issues",
+    "login",
+    "marketplace",
+    "new",
+    "notifications",
+    "orgs",
+    "organizations",
+    "pricing",
+    "pulls",
+    "search",
+    "security",
+    "settings",
+    "site",
+    "sponsors",
+    "stars",
+    "team",
+    "topics",
+    "trending",
+    "users",
 };
 
 /* s[0..n) is a GitHub name (user, org, repo): letters, digits, - _ . */
@@ -144,8 +168,8 @@ static int resolve(const char *typed, char *feed, size_t cap, char *title,
     }
     w = snprintf(feed, cap, "https://github.com/%.*s/%.*s/%s%s.atom",
                  (int)len[0], seg[0], (int)rl, seg[1], what, branch);
-    snprintf(title, tcap, "%.*s/%.*s%s%s", (int)len[0], seg[0], (int)rl,
-             seg[1], strcmp(what, "releases") ? " " : "",
+    snprintf(title, tcap, "%.*s/%.*s%s%s", (int)len[0], seg[0], (int)rl, seg[1],
+             strcmp(what, "releases") ? " " : "",
              strcmp(what, "releases") ? what : "");
   }
   return w > 0 && (size_t)w < cap ? 0 : -1;
@@ -197,8 +221,8 @@ static int page(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
   CTUI_WM_JSON *v =
       ctui_wm_json_parse(r->body ? r->body : "", perr, sizeof perr);
   if (!v || v->type != CTUI_WM_JSON_ARRAY) {
-    snprintf(j->err, sizeof j->err, "not GitHub's answer%s%s",
-             v ? "" : ": ", v ? "" : perr);
+    snprintf(j->err, sizeof j->err, "not GitHub's answer%s%s", v ? "" : ": ",
+             v ? "" : perr);
     ctui_wm_json_free(v);
     return CTUI_WM_FEEDS_SVC_FAIL;
   }
@@ -207,10 +231,9 @@ static int page(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
     const char *name = ctui_wm_json_str(
         ctui_wm_json_get(&v->items[i], starred ? "full_name" : "login"), NULL);
     const char *slash = name ? strchr(name, '/') : NULL;
-    if (!name ||
-        (starred ? !slash || !name_ok(name, (size_t)(slash - name)) ||
-                       !name_ok(slash + 1, strlen(slash + 1))
-                 : !name_ok(name, strlen(name)))) {
+    if (!name || (starred ? !slash || !name_ok(name, (size_t)(slash - name)) ||
+                                !name_ok(slash + 1, strlen(slash + 1))
+                          : !name_ok(name, strlen(name)))) {
       continue;
     }
     char url[512];
@@ -257,8 +280,7 @@ static int step(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
     if (j->single) {
       in = single_url(j, typed, sizeof typed) == 0 ? typed : "";
     }
-    if (resolve(in, j->feed, sizeof j->feed, j->title, sizeof j->title) !=
-        0) {
+    if (resolve(in, j->feed, sizeof j->feed, j->title, sizeof j->title) != 0) {
       snprintf(j->err, sizeof j->err, "not a GitHub user or repository: %s",
                j->in);
       return CTUI_WM_FEEDS_SVC_FAIL;

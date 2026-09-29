@@ -753,6 +753,28 @@ static void test_fetch(void) {
                    "nothing cached: status 0, with why");
   ctui_wm_fetch_free(f);
 
+  /* a file:// URL: the file read, never cached */
+  f = ctui_wm_fetch_new(&NET, 1, dir);
+  char path[256], url[300];
+  snprintf(path, sizeof path, "%s/local.csv", g_dir);
+  FILE *lf = fopen(path, "w");
+  if (lf) {
+    fputs("a,b\n", lf);
+    fclose(lf);
+  }
+  snprintf(url, sizeof url, "file://%s", path);
+  CTUI_TEST_ASSERT(fetch1(f, url, 1, &r) && r.status == 200 &&
+                       eq(r.body, "a,b\n") && r.len == 4 &&
+                       r.from == CTUI_WM_FETCH_NET,
+                   "file://: the file read");
+  ctui_wm_fetched_free(&r);
+  remove(path);
+  CTUI_TEST_ASSERT(fetch1(f, url, 1, &r) && r.status == 404 && !r.body &&
+                       r.err[0],
+                   "file://: gone: 404 (nothing cached of it)");
+  ctui_wm_fetched_free(&r);
+  ctui_wm_fetch_free(f);
+
   /* freed with a request running: it runs out on its own */
   f = ctui_wm_fetch_new(&NET, 1, NULL);
   ctui_wm_fetch_get(f, &slow, 0, NULL);

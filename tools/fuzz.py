@@ -266,9 +266,18 @@ def seeds(name):
                  b"\x07feed://x.org/rss "] +
                 [b"\x08" + bytes([k]) + read(os.path.join(
                     ROOT, "tests/data/svc/" + f)) for k, f in
-                 ((0, "github_starred.json"), (1, "github_following.json"))] +
+                 # the first byte: service (github, youtube, soundcloud)
+                 # + 3 * its kind
+                 ((0, "github_starred.json"), (3, "github_following.json"),
+                  (1, "youtube_subscriptions.csv"),
+                  (2, "soundcloud_profile.html"))] +
                 [b"\x08\xffhttps://github.com/o/r/commits/main",
-                 b"\x08\xffgithub.com/user"])
+                 b"\x08\xffgithub.com/user",
+                 b"\x08\xffhttps://www.youtube.com/channel/UCXuqSBlHAE6Xw-"
+                 b"yeJA0Tunw",
+                 b"\x08\xffyoutube.com/watch?v=a&list=PL8mG-RkN2uTw7Phln",
+                 b"\x08\xff@caf\xc3\xa9",
+                 b"\x08\xffsoundcloud.com/flume/tracks"])
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",

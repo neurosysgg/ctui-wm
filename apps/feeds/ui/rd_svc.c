@@ -195,8 +195,9 @@ static void finish(LIVE *l, int rc) {
     }
     memset(g_pick, 1, (size_t)(j->nfollows ? j->nfollows : 1));
     ctui_table_select(&g_tab, 0);
-    ctui_wm_feeds_rd_status(0, "%d in the list: Space unticks, Enter "
-                               "subscribes the ticked ones",
+    ctui_wm_feeds_rd_status(0,
+                            "%d in the list: Space unticks, Enter "
+                            "subscribes the ticked ones",
                             j->nfollows);
     return;
   }
@@ -598,8 +599,8 @@ static void line(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
   if (row >= self->h) {
     return;
   }
-  CTUI_CELL c = {.fg = fg, .bg = g_sh.style.bg,
-                 .attr = bold ? CTUI_ATTR_BOLD : 0};
+  CTUI_CELL c = {
+      .fg = fg, .bg = g_sh.style.bg, .attr = bold ? CTUI_ATTR_BOLD : 0};
   if (ctui_utf8_width(text) > self->w - 2 || !bold) {
     ctui_widget_puts_cut(self, comp, row, 1, text, self->w - 2, fg,
                          g_sh.style.bg);
@@ -785,8 +786,7 @@ int ctui_wm_feeds_rd_svc_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
       }
       return 1;
     }
-    if (is_char(kp, 'x') ||
-        (is_char(kp, 'd') && g_src_kind == SRC_SERVICES)) {
+    if (is_char(kp, 'x') || (is_char(kp, 'd') && g_src_kind == SRC_SERVICES)) {
       if (is_list) {
         unlist_ask(list);
       }

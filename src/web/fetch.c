@@ -176,9 +176,43 @@ static void refuse(JOB *j, long long left) {
   }
 }
 
+/* a file:// URL's file read: 200 with its bytes, 404 if it isn't there,
+ * 0 (err) if it can't be read */
+static void local(JOB *j) {
+  CTUI_WM_FETCHED *r = &j->res;
+  const char *path = j->url + 7;
+  size_t max = j->max ? j->max : 8u << 20;
+  FILE *fp = fopen(path, "rb");
+  if (!fp) {
+    if (errno == ENOENT || errno == ENOTDIR) {
+      r->status = 404;
+    }
+    snprintf(r->err, sizeof r->err, "%s: %s", path, strerror(errno));
+    return;
+  }
+  char *buf = malloc(max + 1);
+  size_t n = buf ? fread(buf, 1, max + 1, fp) : 0;
+  int bad = !buf || ferror(fp);
+  fclose(fp);
+  if (bad || n > max) {
+    free(buf);
+    snprintf(r->err, sizeof r->err, "%s: %s", path,
+             bad ? "can't be read" : "too big");
+    return;
+  }
+  buf[n] = '\0';
+  r->status = 200;
+  r->body = buf;
+  r->len = n;
+}
+
 /* j's request over the net, the cache revalidated or filled */
 static void net(CTUI_WM_FETCH *f, JOB *j) {
   CTUI_WM_FETCHED *r = &j->res;
+  if (!strncmp(j->url, "file:///", 8)) {
+    local(j);
+    return;
+  }
   CTUI_WM_CACHED *c = &j->c;
   long long now = (long long)time(NULL);
   int cache = j->cache && f->cache_dir, have = j->have;
@@ -549,14 +583,17 @@ unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
     nh++;
   }
   j->ctx = ctx;
-  j->cache = cache;
+  /* a file:// URL: read as it is, never kept, never paced */
+  int file = req->url && !strncmp(req->url, "file:///", 8);
+  j->cache = cache && !file;
   j->method = dup_or_null(req->method);
   j->url = dup_or_null(req->url);
   j->content_type = dup_or_null(req->content_type);
   j->headers = calloc(nh + 1, sizeof *j->headers);
   j->timeout_ms = req->timeout_ms;
   j->max = req->max;
-  if (req->url && ctui_wm_fetch_host(req->url, j->host, sizeof j->host) != 0) {
+  if (!req->url || file ||
+      ctui_wm_fetch_host(req->url, j->host, sizeof j->host) != 0) {
     j->host[0] = '\0';
   }
   int oom = !j->url || !j->headers || (req->method && !j->method) ||

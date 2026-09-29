@@ -43,6 +43,10 @@ static void usage(FILE *f) {
              "  remove URL        unsubscribe\n"
              "  refresh           fetch every feed now\n"
              "  import FILE.opml  subscribe to an OPML file's feeds\n"
+             "  import subscriptions.csv   keep YouTube's subscriptions "
+             "(Google\n"
+             "                    Takeout's file; a new export saved over "
+             "it syncs)\n"
              "  export [FILE]     the subscriptions as OPML (stdout without "
              "FILE)\n"
              "  follow SERVICE LIST ACCOUNT   keep a service's list "
@@ -202,7 +206,19 @@ static int refresh(void) {
   return failed ? 1 : 0;
 }
 
-static int import(const char *path) {
+static int follow(const char *service, const char *kind, const char *account,
+                  const char *folder);
+
+/* not an OPML file: YouTube's subscriptions from Takeout, a CSV */
+static int csv(const char *s, size_t n) {
+  size_t i = n >= 3 && !memcmp(s, "\xef\xbb\xbf", 3) ? 3 : 0;
+  while (i < n && strchr(" \t\r\n", s[i])) {
+    i++;
+  }
+  return i < n && s[i] != '<';
+}
+
+static int import(const char *path, const char *folder) {
   FILE *f = fopen(path, "rb");
   if (!f) {
     perror(path);
@@ -218,6 +234,11 @@ static int import(const char *path) {
     }
   }
   fclose(f);
+  if (csv(b.s ? b.s : "", b.len)) {
+    free(b.s);
+    return follow("youtube", "subscriptions", path,
+                  folder ? folder : "YouTube");
+  }
   CTUI_WM_FEEDS s;
   if (load(&s) != 0) {
     free(b.s);
@@ -478,7 +499,7 @@ int main(int argc, char **argv) {
     return refresh();
   }
   if (!strcmp(cmd, "import") && nw == 2) {
-    return import(arg);
+    return import(arg, folder);
   }
   if (!strcmp(cmd, "export") && nw <= 2) {
     return export(arg);

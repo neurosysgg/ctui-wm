@@ -1,0 +1,31 @@
+{
+ "collection": [
+  {
+   "id": 84269024,
+   "kind": "user",
+   "permalink": "pholouk",
+   "permalink_url": "https://soundcloud.com/pholouk",
+   "username": "Pholo"
+  },
+  {
+   "id": 43459118,
+   "kind": "user",
+   "permalink": "moodygood",
+   "permalink_url": "https://soundcloud.com/moodygood",
+   "username": "MOODY GOOD"
+  },
+  {
+   "id": 201741084,
+   "kind": "user",
+   "permalink": "aamu-kuu",
+   "permalink_url": "https://soundcloud.com/aamu-kuu",
+   "username": "Aamu Kuu"
+  },
+  {
+   "kind": "user",
+   "username": "no id"
+  }
+ ],
+ "next_href": "https://api-v2.soundcloud.com/users/2976616/followings?offset=1770631258443&limit=3",
+ "query_urn": null
+}

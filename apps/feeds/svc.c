@@ -5,15 +5,20 @@
 
 #include "refresh.h"
 
+#include "markup/xml.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define MAX_FETCHES 60
 #define TIMEOUT_MS 30000
 
 static const CTUI_WM_FEEDS_SVC *const SVCS[] = {
     &ctui_wm_feeds_svc_github,
+    &ctui_wm_feeds_svc_youtube,
+    &ctui_wm_feeds_svc_soundcloud,
 };
 #define NSVCS ((int)(sizeof SVCS / sizeof *SVCS))
 
@@ -55,8 +60,8 @@ int ctui_wm_feeds_svc_begin(CTUI_WM_FEEDS_SVC_JOB *j,
                             const char *in) {
   memset(j, 0, sizeof *j);
   j->svc = svc;
-  const CTUI_WM_FEEDS_SVC_KIND *k = kind ? ctui_wm_feeds_svc_kind(svc, kind)
-                                         : NULL;
+  const CTUI_WM_FEEDS_SVC_KIND *k =
+      kind ? ctui_wm_feeds_svc_kind(svc, kind) : NULL;
   for (int i = 0; kind && !k && i < svc->nsingles; i++) {
     if (!strcmp(svc->singles[i].name, kind)) {
       j->single = svc->singles[i].name;
@@ -64,8 +69,7 @@ int ctui_wm_feeds_svc_begin(CTUI_WM_FEEDS_SVC_JOB *j,
     }
   }
   if (kind && !k) {
-    snprintf(j->err, sizeof j->err, "%s has no list \"%s\"", svc->title,
-             kind);
+    snprintf(j->err, sizeof j->err, "%s has no list \"%s\"", svc->title, kind);
     return -1;
   }
   j->kind = k ? k->name : NULL;
@@ -93,6 +97,7 @@ int ctui_wm_feeds_svc_step(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
   }
   j->url[0] = '\0';
   j->accept = NULL;
+  j->header = NULL;
   int rc = j->svc->step(j, r);
   if (rc == CTUI_WM_FEEDS_SVC_FETCH) {
     if (!j->url[0]) {
@@ -114,9 +119,8 @@ int ctui_wm_feeds_svc_step(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
 unsigned ctui_wm_feeds_svc_ask(CTUI_WM_FETCH *fx,
                                const CTUI_WM_FEEDS_SVC_JOB *j, void *ctx) {
   char accept[256];
-  const char *hs[] = {accept, NULL};
-  snprintf(accept, sizeof accept, "Accept: %s",
-           j->accept ? j->accept : "*/*");
+  const char *hs[] = {accept, j->header, NULL};
+  snprintf(accept, sizeof accept, "Accept: %s", j->accept ? j->accept : "*/*");
   CTUI_WM_HTTP_REQ req = {
       .url = j->url, .headers = hs, .timeout_ms = TIMEOUT_MS, .max = 8u << 20};
   return ctui_wm_fetch_get(fx, &req, 1, ctx);
@@ -193,4 +197,130 @@ int ctui_wm_feeds_svc_failed(CTUI_WM_FEEDS_SVC_JOB *j,
     snprintf(j->err, sizeof j->err, "HTTP %d", r->status);
   }
   return CTUI_WM_FEEDS_SVC_FAIL;
+}
+
+int ctui_wm_feeds_svc_tag(const char *html, size_t n, const char *tag,
+                          const char *key, const char *val, const char *want,
+                          char *out, size_t cap) {
+  CTUI_WM_XML x;
+  ctui_wm_xml_init(&x, html, n);
+  size_t vn = strlen(val);
+  for (int t; (t = ctui_wm_xml_next(&x)) != CTUI_WM_XML_END;) {
+    const char *v, *w;
+    size_t len, wlen;
+    if (t != CTUI_WM_XML_OPEN || !ctui_wm_xml_is(&x, tag) ||
+        !ctui_wm_xml_attr(&x, key, &v, &len) || len != vn ||
+        strncasecmp(v, val, vn) != 0 ||
+        !ctui_wm_xml_attr(&x, want, &w, &wlen)) {
+      continue;
+    }
+    CTUI_WM_BUF b = {0};
+    ctui_wm_xml_unescape(w, wlen, &b);
+    int ok = b.s && b.len < cap;
+    if (ok) {
+      memcpy(out, b.s, b.len + 1);
+    }
+    free(b.s);
+    return ok;
+  }
+  return 0;
+}
+
+/* --- the memo --- */
+
+#define MEMOS 16
+
+static struct {
+  char key[64], val[512];
+} g_memo[MEMOS];
+static char g_memo_path[4096];
+
+static void memo_write(void) {
+  if (!g_memo_path[0]) {
+    return;
+  }
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_add(&b, "{", 1);
+  for (int i = 0, first = 1; i < MEMOS; i++) {
+    if (g_memo[i].key[0]) {
+      ctui_wm_buf_printf(&b, "%s\n  ", first ? "" : ",");
+      ctui_wm_json_quote(&b, g_memo[i].key);
+      ctui_wm_buf_add(&b, ": ", 2);
+      ctui_wm_json_quote(&b, g_memo[i].val);
+      first = 0;
+    }
+  }
+  ctui_wm_buf_add(&b, "\n}\n", 3);
+  char tmp[4200];
+  snprintf(tmp, sizeof tmp, "%s.tmp", g_memo_path);
+  FILE *f = b.s ? fopen(tmp, "w") : NULL;
+  int ok = f && fwrite(b.s, 1, b.len, f) == b.len;
+  if (f && fclose(f) != 0) {
+    ok = 0;
+  }
+  if (!ok || rename(tmp, g_memo_path) != 0) {
+    remove(tmp);
+  }
+  free(b.s);
+}
+
+void ctui_wm_feeds_svc_memo_at(const char *dir) {
+  memset(g_memo, 0, sizeof g_memo);
+  snprintf(g_memo_path, sizeof g_memo_path, "%s/services.json", dir);
+  FILE *f = fopen(g_memo_path, "rb");
+  if (!f) {
+    return;
+  }
+  char buf[16384];
+  size_t n = fread(buf, 1, sizeof buf - 1, f);
+  fclose(f);
+  buf[n] = '\0';
+  CTUI_WM_JSON *v = ctui_wm_json_parse(buf, NULL, 0);
+  for (int i = 0, k = 0;
+       v && v->type == CTUI_WM_JSON_OBJECT && i < v->count && k < MEMOS; i++) {
+    const char *val = ctui_wm_json_str(&v->items[i], NULL);
+    if (val && v->keys[i] && strlen(v->keys[i]) < sizeof g_memo[k].key &&
+        strlen(val) < sizeof g_memo[k].val) {
+      snprintf(g_memo[k].key, sizeof g_memo[k].key, "%s", v->keys[i]);
+      snprintf(g_memo[k].val, sizeof g_memo[k].val, "%s", val);
+      k++;
+    }
+  }
+  ctui_wm_json_free(v);
+}
+
+const char *ctui_wm_feeds_svc_memo(const char *key) {
+  for (int i = 0; i < MEMOS; i++) {
+    if (g_memo[i].key[0] && !strcmp(g_memo[i].key, key)) {
+      return g_memo[i].val;
+    }
+  }
+  return NULL;
+}
+
+void ctui_wm_feeds_svc_memo_set(const char *key, const char *val) {
+  if (strlen(key) >= sizeof g_memo[0].key ||
+      (val && strlen(val) >= sizeof g_memo[0].val)) {
+    return;
+  }
+  int at = -1;
+  for (int i = 0; i < MEMOS; i++) {
+    if (g_memo[i].key[0] && !strcmp(g_memo[i].key, key)) {
+      at = i;
+      break;
+    }
+    if (at < 0 && !g_memo[i].key[0]) {
+      at = i;
+    }
+  }
+  if (at < 0) {
+    return;
+  }
+  if (val) {
+    snprintf(g_memo[at].key, sizeof g_memo[at].key, "%s", key);
+    snprintf(g_memo[at].val, sizeof g_memo[at].val, "%s", val);
+  } else if (!strcmp(g_memo[at].key, key)) {
+    memset(&g_memo[at], 0, sizeof g_memo[at]);
+  }
+  memo_write();
 }

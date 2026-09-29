@@ -5,6 +5,8 @@
 
 #include "store_internal.h"
 
+#include "svc.h"
+
 #include "base/json.h"
 
 #include "ctui.h"
@@ -561,6 +563,7 @@ int ctui_wm_feeds_load(CTUI_WM_FEEDS *s, const char *dir, char *err,
     snprintf(err, err_cap, "can't make %s", dir);
     return -1;
   }
+  ctui_wm_feeds_svc_memo_at(dir);
   SUBS l;
   if (subs_read(dir, &l, &s->subs_ino, err, err_cap) != 0) {
     return -1;
