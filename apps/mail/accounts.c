@@ -34,7 +34,7 @@ static int incoming(const CTUI_WM_PREFS *p, const char *key,
                     CTUI_WM_MAIL_SERVER *s) {
   const char *type = ctui_wm_prefs_getf(p, "mail.server.%s.type", key);
   const char *host = ctui_wm_prefs_getf(p, "mail.server.%s.hostname", key);
-  if (!type || !host || !strcmp(type, "none")) {
+  if (!type || !host || !host[0] || !strcmp(type, "none")) {
     return -1;
   }
   copy(s->type, sizeof s->type, type);
@@ -95,9 +95,10 @@ int ctui_wm_mail_accounts(const CTUI_WM_PREFS *p, CTUI_WM_MAIL_ACCOUNT **out,
   if (!list) {
     return 0;
   }
+  /* split at commas and spaces alike (below): room for as many */
   size_t max = 1;
   for (const char *c = list; *c; c++) {
-    max += *c == ',';
+    max += *c == ',' || *c == ' ';
   }
   CTUI_WM_MAIL_ACCOUNT *a = calloc(max, sizeof *a);
   if (!a) {

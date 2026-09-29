@@ -166,6 +166,19 @@ static void test_charset(void) {
   CTUI_TEST_ASSERT(rc == 0 && !strcmp(s, "\xd0\x9f\xd1\x80\xd0\xb8"),
                    "another charset through iconv, quoted label");
   free(s);
+  /* the mail fuzzer's find: UCS-4 past U+10FFFF, which glibc's iconv
+   * writes out as a 4-byte "UTF-8" (f7 bf bf bf) */
+  s = utf8("UCS-4BE",
+           "\x00\x00\x00"
+           "a\x00\x1f\xff\xff\x00\x00\x00"
+           "b",
+           12, &rc);
+  int good = s && !memchr(s, 0xF7, strlen(s)) && s[0] == 'a' &&
+             s[strlen(s) - 1] == 'b';
+  CTUI_TEST_ASSERT(good,
+                   "iconv's output checked: nothing past U+10FFFF (\"%s\")",
+                   s ? s : "(null)");
+  free(s);
   s = utf8("no-such-charset", "a\xff", 2, &rc);
   CTUI_TEST_ASSERT(rc == -1 && !strcmp(s, "a\xef\xbf\xbd"),
                    "an unknown charset: -1, read as UTF-8");

@@ -8,6 +8,7 @@
 #include <iconv.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -97,6 +98,9 @@ int ctui_wm_charset_utf8(const char *charset, const char *s, size_t n,
     utf8_clean(s, n, out);
     return -1;
   }
+  /* iconv's output checked too: some sources (UCS-4, ...) give it values
+   * past U+10FFFF, which it writes as UTF-8 regardless */
+  CTUI_WM_BUF raw = {0};
   char buf[4096];
   char *in = (char *)s;
   size_t left = n;
@@ -105,12 +109,12 @@ int ctui_wm_charset_utf8(const char *charset, const char *s, size_t n,
     size_t room = sizeof buf;
     size_t r = iconv(cd, &in, &left, &o, &room);
     int e = errno;
-    ctui_wm_buf_add(out, buf, (size_t)(o - buf));
+    ctui_wm_buf_add(&raw, buf, (size_t)(o - buf));
     if (r != (size_t)-1 || e == E2BIG) {
       continue;
     }
     /* EILSEQ: a byte it can't read; EINVAL: cut off at the end */
-    ctui_wm_buf_add(out, REPLACEMENT, 3);
+    ctui_wm_buf_add(&raw, REPLACEMENT, 3);
     if (e != EILSEQ) {
       break;
     }
@@ -121,8 +125,10 @@ int ctui_wm_charset_utf8(const char *charset, const char *s, size_t n,
   char *o = buf;
   size_t room = sizeof buf;
   iconv(cd, NULL, NULL, &o, &room);
-  ctui_wm_buf_add(out, buf, (size_t)(o - buf));
+  ctui_wm_buf_add(&raw, buf, (size_t)(o - buf));
   iconv_close(cd);
+  utf8_clean(raw.s ? raw.s : "", raw.len, out);
+  free(raw.s);
   ctui_wm_buf_add(out, "", 0);
   return 0;
 }
