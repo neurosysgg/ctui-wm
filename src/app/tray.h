@@ -50,11 +50,11 @@ struct CTUI_WM_TRAY {
   void *ud;
 
   /* what it shows: the caller's, told with update() */
-  char status[16];        /* Passive, Active, NeedsAttention */
-  char icon[64];          /* IconName */
-  char attention[64];     /* AttentionIconName */
-  char tip_title[128];    /* the tooltip's */
-  char tip[2048];         /* its text, lines */
+  char status[16];             /* Passive, Active, NeedsAttention */
+  char icon[64];               /* IconName */
+  char attention[64];          /* AttentionIconName */
+  char tip_title[128];         /* the tooltip's */
+  char tip[2048];              /* its text, lines */
   CTUI_WM_TRAY_ENTRY *entries; /* the menu, in order */
   int nentries;
 
@@ -80,9 +80,9 @@ void ctui_wm_tray_update(CTUI_WM_TRAY *t);
 /* a notification: icon name, summary, body (plain text: escaped here),
  * category (NULL none); tag comes back through opened() when its "Open"
  * is clicked. Sent without waiting. */
-void ctui_wm_tray_notify(CTUI_WM_TRAY *t, const char *icon,
-                         const char *summary, const char *body,
-                         const char *category, const char *tag);
+void ctui_wm_tray_notify(CTUI_WM_TRAY *t, const char *icon, const char *summary,
+                         const char *body, const char *category,
+                         const char *tag);
 
 /* for poll(): fills up to 2 entries of p (the buses), lowers *timeout_ms
  * (-1 = none) to what sd-bus wants; how many it filled */

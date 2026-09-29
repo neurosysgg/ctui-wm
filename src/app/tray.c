@@ -65,9 +65,8 @@ static int get_prop(sd_bus *bus, const char *path, const char *iface,
   (void)err;
   CTUI_WM_TRAY *t = ud;
   if (!strcmp(prop, "Category")) {
-    return sd_bus_message_append(reply, "s",
-                                 t->category ? t->category
-                                             : "ApplicationStatus");
+    return sd_bus_message_append(
+        reply, "s", t->category ? t->category : "ApplicationStatus");
   }
   if (!strcmp(prop, "Id")) {
     return sd_bus_message_append(reply, "s", t->id);
@@ -528,9 +527,9 @@ static int on_action(sd_bus_message *m, void *ud, sd_bus_error *err) {
   return 0;
 }
 
-void ctui_wm_tray_notify(CTUI_WM_TRAY *t, const char *icon,
-                         const char *summary, const char *body,
-                         const char *category, const char *tag) {
+void ctui_wm_tray_notify(CTUI_WM_TRAY *t, const char *icon, const char *summary,
+                         const char *body, const char *category,
+                         const char *tag) {
   if (!t->bus) {
     return;
   }
