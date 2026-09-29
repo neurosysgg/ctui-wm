@@ -187,6 +187,14 @@ APP_EXTRA_audio = plugins/viz/pwgraph.c
 APP_CFLAGS_audio = -I$(UDSP_DIR)/src -Iplugins/viz $(AUDIO_CFLAGS)
 APP_LIBS_audio = $(AUDIO_LIBS) -lpthread
 APP_OBJ_audio = $(UDSP_OBJ)
+# ctui-mail: finding Thunderbird's profile and reading its logins.json are
+# plugins/moz's pure half
+# (its key database is moz.so: NSS stays out); IMAP, SMTP and the OAuth2
+# refresh over plugins/net's client, linked in (mbedtls: this binary's)
+APP_EXTRA_mail = plugins/moz/profile.c plugins/moz/logins.c src/xdg/ini.c \
+	src/base/plugin.c $(filter-out plugins/net/plugin.c,$(wildcard plugins/net/*.c))
+APP_CFLAGS_mail = -Iplugins/moz $(NET_CFLAGS)
+APP_LIBS_mail = $(NET_LIBS) -lpthread
 
 # every source compiles once, into build/BUS-OPT/ (the same path under it;
 # ctui and c-µdsp under ctui/ and udsp/, wherever CTUI_DIR/UDSP_DIR point),
@@ -220,7 +228,8 @@ UDSP_OBJ = $(call udsp_obj,$(UDSP_SRC))
 
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so \
-	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so $(APP_BINS)
+	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
+	$(APP_BINS)
 
 ctui-wm: $(CTUI_OBJ) $(call obj,$(WM_SRC))
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
@@ -295,6 +304,19 @@ $(B)/plugins/net/%.o: OBJ_CFLAGS = $(NET_CFLAGS)
 plugins/net.so: $(call obj,$(NET_SRC))
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(NET_LIBS)
 
+# a Mozilla profile's key database (plugins/moz/): NSS only in what reads
+# saved logins (ctui-mail); profile.c and logins.c are linked by the
+# callers themselves, not the .so
+MOZ_PKGS = nss
+MOZ_CFLAGS = -Iplugins/moz $(shell pkg-config --cflags $(MOZ_PKGS))
+MOZ_LIBS = $(shell pkg-config --libs $(MOZ_PKGS))
+MOZ_SRC = $(wildcard plugins/moz/*.c)
+MOZ_HDR = $(wildcard plugins/moz/*.h)
+
+$(B)/plugins/moz/%.o: OBJ_CFLAGS = $(MOZ_CFLAGS)
+plugins/moz.so: $(call obj,plugins/moz/keydb.c plugins/moz/plugin.c)
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(MOZ_LIBS)
+
 # the vms bar widget: libvirt, only in a zone that shows it
 VMSW_SRC = $(wildcard plugins/vms/*.c)
 VMSW_HDR = $(wildcard plugins/vms/*.h)
@@ -333,27 +355,30 @@ LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
 	$(filter-out plugins/shot/plugin.c,$(SHOT_SRC)) \
 	$(filter-out plugins/archive/plugin.c,$(ARCH_SRC)) \
 	$(filter-out plugins/net/plugin.c,$(NET_SRC)) \
+	$(filter-out plugins/moz/plugin.c,$(MOZ_SRC)) \
 	$(filter-out plugins/vms/plugin.c,$(VMSW_SRC))
 # c-µdsp's objects are udsp/'s
 LIB_OBJ = $(call obj,$(filter-out $(UDSP_SRC),$(LIB_SRC))) $(UDSP_OBJ)
 
 $(B)/tests/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/wiz -Iplugins/hidpp -Iplugins/shot -Iplugins/archive \
-	-Iplugins/vms -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) $(AUDIO_CFLAGS) \
-	-I$(CTUI_DIR)/tools
+	-Iplugins/vms -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) $(MOZ_CFLAGS) \
+	$(AUDIO_CFLAGS) -I$(CTUI_DIR)/tools
 $(BIN)/test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) \
-		$(VMS_LIBS) -larchive $(NET_LIBS) $(AUDIO_LIBS)
+		$(VMS_LIBS) -larchive $(NET_LIBS) $(MOZ_LIBS) $(AUDIO_LIBS)
 
 # the fuzzers link like the tests (every parser in reach); FUZZ=1 only
 $(B)/tools/fuzz/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
-	-Iplugins/lock -Iplugins/river -Iapps $(VMS_CFLAGS) $(NET_CFLAGS)
+	-Iplugins/lock -Iplugins/river -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) \
+	$(MOZ_CFLAGS)
 $(BIN)/fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	@[ -n "$(FUZZ)" ] || { echo "fuzzers build with FUZZ=1"; exit 1; }
 	$(CC) $(CFLAGS) -fsanitize=fuzzer -o $@ $^ $(LDLIBS) $(LOCK_LIBS) \
-		$(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS) -larchive $(NET_LIBS) $(AUDIO_LIBS)
+		$(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS) -larchive $(NET_LIBS) $(MOZ_LIBS) \
+		$(AUDIO_LIBS)
 
 fuzz: $(FUZZ_BIN)
 
@@ -443,7 +468,8 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 # the file chooser portal's backend file (inert until portals.conf picks it).
 # The config isn't touched (docs/getting-started.md).
 install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so \
-	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so $(APP_BINS)
+	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
+	$(APP_BINS)
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
 	install -Dm755 plugins/viz.so $(PREFIX)/lib/ctui-wm/viz.so
@@ -453,6 +479,7 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 	install -Dm755 plugins/shot.so $(PREFIX)/lib/ctui-wm/shot.so
 	install -Dm755 plugins/archive.so $(PREFIX)/lib/ctui-wm/archive.so
 	install -Dm755 plugins/net.so $(PREFIX)/lib/ctui-wm/net.so
+	install -Dm755 plugins/moz.so $(PREFIX)/lib/ctui-wm/moz.so
 	install -Dm755 plugins/vms.so $(PREFIX)/lib/ctui-wm/vms.so
 	install -Dm755 contrib/ctui-wm-session $(PREFIX)/bin/ctui-wm-session
 	install -Dm755 contrib/ctui-wm-start $(PREFIX)/bin/ctui-wm-start

@@ -61,7 +61,7 @@ ALLOWED = {
     'src/markup': ['src/base'],
     'src/super': ['src/*', 'src'],
     'src/main': ['src/*', 'src'],
-    'plugins/*': ['src/base', 'src/widgets', 'src'],
+    'plugins/*': ['src/base', 'src/xdg', 'src/widgets', 'src'],
     'apps/*': ['src/base', 'src/app', 'src/xdg', 'src/launcher',
                'src/compositor', 'src/markup'],
     'apps/*/ui': ['src/base', 'src/app', 'src/xdg', 'src/launcher',
@@ -75,6 +75,15 @@ KNOWN = {
     ('apps/settings', 'plugins/river'):
         'ctui-settings runs the WM\'s own check of "wm" before a save '
         '(rules.c, inputconf.c linked in: APP_EXTRA_settings)',
+    ('apps/mail', 'plugins/moz'):
+        'ctui-mail finds Thunderbird\'s profile and reads its logins.json '
+        'with moz\'s pure half (profile.c, logins.c linked in: '
+        'APP_EXTRA_mail); the key database is moz.so',
+    ('apps/mail/ui', 'plugins/moz'):
+        'the same, through vault.h (which hands out moz\'s login type)',
+    ('apps/mail', 'plugins/net'):
+        'IMAP, SMTP and the OAuth2 refresh over the net plugin\'s own '
+        'client (conn.c, tls.c, http.c linked in: APP_EXTRA_mail)',
     ('apps/audio', 'plugins/viz'):
         'ctui-audio follows PipeWire\'s graph with the visualizer\'s '
         'pwgraph.c (linked in: APP_EXTRA_audio)',

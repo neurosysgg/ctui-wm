@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ctui-mail
+GenericName=Mail
+Comment=Read and write mail in the terminal, with Thunderbird's accounts
+Exec=ctui-mail
+Terminal=true
+Icon=mail-client
+Categories=Network;Email;
+Keywords=mail;email;imap;inbox;ctui-wm;
+# until the reader (step b): `ctui-mail accounts` is all there is
+NoDisplay=true

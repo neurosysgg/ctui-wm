@@ -1914,6 +1914,55 @@ Estimate: a session each.
 
 ## Session log
 
+Session 91 (2026-09-28): ctui-mail planned (PLAN.md "ctui-mail"; the
+user: Thunderbird's credentials borrowed now, our own sign-in later; IDLE
+push + poll fallback; online + header cache first, offline its own plan;
+a built-in minimal editor, text + basic formatting) and steps a1 + a2
+built, not yet run live.
+- Recon (the user allowed reading prefs.js / logins.json metadata;
+  decrypting stays theirs to run): a few accounts (OAuth2 and
+  password ones; a removed account's SMTP entry can stay behind). mail.server.N: hostname, port, socketType (3 = TLS),
+  authMethod (10 OAuth2, absent = 3 password), userName, name;
+  mail.smtpserver.N: hostname, port (587/465), try_ssl (2 STARTTLS, 3
+  TLS), authMethod, username; mail.account.N.server/identities,
+  mail.identity.N.useremail/fullName/smtpServer/fcc_folder.
+  logins.json v3: passwords under `imap://HOST` / `smtp://HOST` (realm
+  the same), OAuth2 refresh tokens under `oauth://ISSUER` with the
+  granted scopes as httpRealm (Google's: mail + calendar + carddav;
+  Microsoft's: IMAP, POP, SMTP.Send, offline_access). Thunderbird's
+  OAuth2Providers.sys.mjs (omni.ja): hosts by domain suffix,
+  Google client id + secret, token URL googleapis v3; Microsoft
+  a public client, common/v2.0 token URL.
+- **plugins/moz**: moz.so = keydb.c only (NSS_InitContext read-only,
+  NOMODDB/NOROOTINIT; empty-password login, unlock, PK11SDR_Decrypt);
+  profile.c (installs.ini, then profiles.ini's [Install*], Default=1,
+  the only one) and logins.c are linked by callers (json.c logs through
+  ctui, and an app isn't -rdynamic). The `moz` slot appended to
+  plugin.h. deps: plugins may use src/xdg; apps/mail -> plugins/moz,
+  plugins/net KNOWN.
+- **apps/mail**: prefs.c (Mozilla's grammar, escapes incl. surrogate
+  pairs, bad statements skipped + counted), accounts.c, oauth.c
+  (provider table, form, reply, refresh; scope = the saved realm; a
+  rotated refresh token noticed, never kept), vault.c (find a server's
+  login, decrypt on demand), b64.c, imap.c (one whole response, literals
+  inline -> values; status responses' [code] + text), imapc.c (greeting,
+  STARTTLS, capabilities, SASL-IR, XOAUTH2/PLAIN, LOGIN fallback,
+  commands with an untagged callback, STATUS, LOGOUT; only verbs
+  logged), check.c; ui/main.c: `ctui-mail accounts` (servers + "found",
+  never a secret) and `ctui-mail check` (secrets decrypted on the main
+  thread, one thread per account). contrib/ctui-mail.desktop NoDisplay
+  until the reader.
+- **plugins/net**: conn's line/byte reader (buffer shared with read()),
+  per-exchange deadline, STARTTLS (refused if bytes came before TLS),
+  keepalive, fd + pending (TLS bytes waiting) for IDLE's wake.
+- tests/mail_test.c 91 (NSS databases made in the test, with and
+  without a primary password; fake IMAP server scripted per command,
+  fake token endpoint; check end to end). tools/fuzz/mail.c found two
+  bugs: an empty [code]/data typed as a text-less atom, and a heap
+  over-read on an unclosed '[' (an edit of the error offset had caught
+  memchr's length too); both fixed with regression tests, then 5 min
+  clean. Tests 2618/0, SAN clean, lint 0 new.
+
 Session 90 (2026-09-28): step d committed (4ea29d9, user-confirmed);
 ctui-git's GitHub support, step e: a repo's history cloned into memory.
 - **apps/git/ghclone.{h,c}** (tested): the clones' root

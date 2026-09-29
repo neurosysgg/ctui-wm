@@ -123,6 +123,26 @@ typedef struct {
               size_t err_cap);
 } CTUI_WM_NET_OPS;
 
+/* a Mozilla profile's secrets (the `moz` slot, plugins/moz: NSS), for
+ * ctui-mail's accounts (Thunderbird's) and later the password manager (a
+ * browser's). Finding the profile and reading its logins.json are
+ * plugins/moz/profile.h and logins.h, linked by their callers; this is
+ * the key database. Read-only, one profile open at a time per process.
+ * Uses nothing of the host's, like `archive`. */
+typedef struct {
+  /* the key database of the profile at dir opened (closing one open
+   * before): 0, 1 when its primary password has to be given first
+   * (unlock()), or -1 with why in err */
+  int (*open)(const char *dir, char *err, size_t err_cap);
+  /* the primary password: 0, or -1 (a wrong one) with why in err */
+  int (*unlock)(const char *password, char *err, size_t err_cap);
+  /* one of logins.json's encrypted values (base64) decrypted: a new
+   * string -- explicit_bzero() a secret before free() -- or NULL with why
+   * in err */
+  char *(*decrypt)(const char *enc, char *err, size_t err_cap);
+  void (*close)(void);
+} CTUI_WM_MOZ_OPS;
+
 typedef struct {
   /* what the plugin was built against */
   int abi;
@@ -160,6 +180,8 @@ typedef struct {
   const CTUI_WM_ARCHIVE_OPS *archive;
   /* HTTP (the weather widget) */
   const CTUI_WM_NET_OPS *net;
+  /* a Mozilla profile's key database (ctui-mail) */
+  const CTUI_WM_MOZ_OPS *moz;
 } CTUI_WM_PLUGIN;
 
 /* how a plugin fills in the fields every one has */

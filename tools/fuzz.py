@@ -19,7 +19,9 @@ entries, Exec argv, INI), git (log/status/refs/show, gh's search pages
 and errors, cards), files (clipboard,
 base64, URLs, chooser filters), vmsxml (libvirt XML), text (art, tab
 groups, palette, river keys, window memory, timedatectl, wpctl, ddcutil,
-escapes), http (the net plugin's replies, URLs, redirects), markup
+escapes), http (the net plugin's replies, URLs, redirects), mail
+(Thunderbird's prefs.js and the accounts in it, its logins.json, IMAP
+responses, OAuth2 token replies, base64), markup
 (markdown and HTML documents laid out at a width).
 """
 import argparse
@@ -169,6 +171,43 @@ def seeds(name):
                 j(b"\x01https://api.open-meteo.com/v1/forecast?latitude=1",
                   "//geocoding-api.open-meteo.com/v1/search"),
                 j(b"\x01http://[::1]:8080/dir/page#frag", "../other")]
+    if name == "mail":
+        # made up, shaped like Thunderbird's (never the user's own files:
+        # addresses)
+        return [b"\x00// Mozilla User Preferences\n/* c */\n"
+                b'user_pref("mail.accountmanager.accounts", "account1,account2");\n'
+                b'user_pref("mail.account.account1.identities", "id1");\n'
+                b'user_pref("mail.account.account1.server", "server1");\n'
+                b'user_pref("mail.account.account2.server", "server2");\n'
+                b'user_pref("mail.server.server1.authMethod", 10);\n'
+                b'user_pref("mail.server.server1.hostname", "imap.gmail.com");\n'
+                b'user_pref("mail.server.server1.type", "imap");\n'
+                b'user_pref("mail.server.server1.socketType", 3);\n'
+                b'user_pref("mail.server.server2.hostname", "Local Folders");\n'
+                b'user_pref("mail.server.server2.type", "none");\n'
+                b'user_pref("mail.identity.id1.smtpServer", "smtp1");\n'
+                b'user_pref("mail.identity.id1.fullName", "A \\u00e4 \\ud83d\\ude00");\n'
+                b'user_pref("mail.smtpserver.smtp1.hostname", "smtp.gmail.com");\n'
+                b'user_pref("mail.smtpserver.smtp1.try_ssl", 3);\n'
+                b"pref('x', -1, locked); sticky_pref(\"y\", true);\n",
+                b'\x01{"nextId":3,"logins":[{"id":1,"hostname":'
+                b'"oauth://accounts.google.com","httpRealm":'
+                b'"https://mail.google.com/ https://www.googleapis.com/auth/carddav",'
+                b'"formSubmitURL":null,"encryptedUsername":"MDoEEPgAAA==",'
+                b'"encryptedPassword":"MDoEEPgAAB==","encType":1},'
+                b'{"id":2,"hostname":"imap://imap.gmx.net","httpRealm":'
+                b'"imap://imap.gmx.net","encryptedUsername":"a",'
+                b'"encryptedPassword":"b"}],"version":3}',
+                b"\x02* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=PLAIN] Ready.",
+                b"\x02* 12 FETCH (UID 345 FLAGS (\\Seen) BODY[HEADER.FIELDS "
+                b"(FROM)] {9}\r\nFrom: a\r\n ENVELOPE (NIL \"q \\\"x\\\"\" "
+                b"((\"A\" NIL \"a\" \"b.c\")) ~{2}\r\n\x00x))",
+                b"\x02* STATUS \"Sent Items\" (MESSAGES 231 UNSEEN 0)",
+                b"\x02a7 NO [AUTHENTICATIONFAILED] Invalid (credentials",
+                b"\x02+ eyJzdGF0dXMiOiI0MDAifQ==",
+                b'\x03{"access_token":"A","expires_in":3599,"refresh_token":"R2"}',
+                b'\x03{"error":"invalid_grant","error_description":"a\\r\\nb"}',
+                b"\x04AHVz ZXIA\r\ncHc="]
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",

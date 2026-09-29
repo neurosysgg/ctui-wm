@@ -6,13 +6,15 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-28, session 90)
+## State (2026-09-28, session 91)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 90 built step e of ctui-git's GitHub
+tried them). Latest: session 91 planned ctui-mail and built its steps
+a1 + a2 (HISTORY.md session 91; committed, not run live yet: parked
+until the user runs `./ctui-mail accounts` and `check`). Session 90 built step e of ctui-git's GitHub
 support (HISTORY.md session 90): `c` clones a found repo blobless into
 memory (`$XDG_RUNTIME_DIR/ctui-git/PID/`) and opens its Log / commits /
 Branches read only, `K` keeps it as a real clone; and fixed a ctui io
@@ -113,9 +115,10 @@ ahead prefaulted (`MADV_WILLNEED`/`POPULATE_READ` from the UI tick, the
 way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 (b) is small; it trades a number for a new realtime path.
 
-**Next: ctui-mail** (the pile, below): plan it first. ctui-git's GitHub
-steps a-e are done and committed (e in session 90, the user liked it);
-steps f+ (a local repo's GitHub side) stay in the section below.
+**Next: ctui-mail** (its section below): a1 + a2 are built (session 91);
+the user runs `./ctui-mail accounts` and `./ctui-mail check` live, then
+a3 (the watcher). ctui-git's GitHub steps a-e are done
+and committed; steps f+ (a local repo's GitHub side) stay in its section.
 
 ## kitty fork (session 80)
 
@@ -420,34 +423,144 @@ GB): tig 1.0 s / 1.9 MB / 2921 commits, kitty 1.5 s / 22 MB / 19k
 - **f+. local repos on GitHub**: PRs, issues, CI status, push/pull (the
   rest of the pile item); staging lines, not just hunks.
 
+## ctui-mail (planned session 91)
+
+A mail client, `apps/mail/` -> `ctui-mail`, on the shell the other apps
+use (appshell, one `CTUI_STYLE`, hub integration, `docs/mail.md`, a
+desktop entry), plus a small background **watcher** that shows as a tray
+icon. The user's pile item (session 76) with what they decided then and
+now (session 91):
+
+- **Credentials: borrowed from Thunderbird now, our own later.** v1
+  reads Thunderbird's profile read-only (`~/.thunderbird`, installs.ini's
+  `Default=` = `y2t846sq.default-release`): the accounts from prefs.js,
+  passwords and OAuth2 refresh tokens from logins.json + key4.db through
+  NSS -- the same reader the password manager needs
+  (notes/password-manager.md), so one shared plugin. Outlook/Gmail
+  refresh with Thunderbird's client ID; **we never write a token back**
+  (Microsoft hands out a new refresh token per refresh, but the old one
+  stays valid until its ~90 day sliding expiry -- to verify live -- and
+  Thunderbird keeps refreshing its own while it runs now and then). Our
+  own sign-in (browser + loopback redirect, our own token store) is a
+  later step, so Thunderbird can go.
+- **Watcher: IDLE push, poll fallback.** One IMAP connection per account
+  idling on INBOX; re-IDLE every ~25 min (RFC 2177: servers may drop at
+  29), TCP keepalive, reconnect with backoff (and on resume / network
+  change); a STATUS poll every few minutes where a server lacks IDLE.
+- **Store: online + a header cache first; offline later, its own
+  planning step.** Folder lists and message headers cached in
+  `$XDG_CACHE_HOME/ctui-mail/`, resynced cheaply (CONDSTORE); bodies
+  fetched on open, kept in memory only.
+- **Compose: a built-in minimal ctui editor**, text only + basic
+  formatting for v1.
+- **Network: our own client** (session 76, not libcurl): plugins/net's
+  conn.h/tls.h (mbedtls) carry IMAP and SMTP too.
+
+Recon (session 76): a handful of IMAP accounts, all 993/TLS -- the
+OAuth2 ones (authMethod 10) and password ones (app passwords included);
+Thunderbird caches 2.1 GB (mbox). Session 91: its ImapMail has
+a folder per server (big providers and small hosters alike); NSS 3.130, mbedtls 4.2; the tray
+host already takes items with dbusmenu menus and IconPixmap; XDG
+autostart entries are run by ctui-wm. plugins/net's HTTP request has
+POST + body (the token refresh needs nothing new there).
+**Still to look at (credential files: needs the user's go-ahead, or
+their own `!` command):** the prefs.js keys per account (servers,
+authMethod, identities, SMTP servers + ports: 465 or 587/STARTTLS?),
+logins.json's origins/realms for passwords vs OAuth tokens (not the
+secrets), whether a primary password is set (NSS `PK11_NeedLogin`), and
+whether key4.db opens read-only while Thunderbird runs.
+
+### The pieces
+
+- **`plugins/moz/`** (NSS only here, the way lock.so keeps PAM out of the
+  zones): a Mozilla profile reader -- discovery (installs.ini before
+  profiles.ini; roots `~/.thunderbird`, `~/.config/zen`,
+  `~/.mozilla/firefox`, ...), logins.json (our json.c) and decryption
+  (`NSS_Init` read-only on `sql:` + `PK11SDR_Decrypt`; a primary
+  password asked for through the caller). A `moz` vtable slot; the
+  password manager's backend 1 later. Secrets decrypted on demand,
+  `explicit_bzero`'d after.
+- **plugins/net additions**: a buffered reader on conn.h (a line; n
+  bytes: IMAP literals, SMTP replies), STARTTLS (TLS on an open plain
+  connection), TCP keepalive. Stay blocking with deadlines: callers run
+  them on a thread.
+- **`apps/mail/` logic** (linked into the tests, as the other apps'):
+  `prefs.c` (prefs.js `user_pref(...)` lines -> accounts, identities,
+  SMTP servers; fuzz case), `oauth.c` (Google/Microsoft token endpoints
+  with Thunderbird's client ID; access tokens cached in memory),
+  `imap.c` (the pure response parser: tagged/untagged, atoms, quoted,
+  `{n}` literals, lists, NIL; ENVELOPE, BODYSTRUCTURE, FLAGS, STATUS,
+  LIST, VANISHED; fuzz case), `imapc.c` (a session over a conn:
+  CAPABILITY, AUTHENTICATE XOAUTH2/PLAIN, LOGIN, SELECT/EXAMINE, STATUS,
+  IDLE, UID FETCH/STORE/SEARCH, ENABLE CONDSTORE), `mime.c` (RFC 5322
+  headers, RFC 2047 encoded words, RFC 2231 parameters, multipart, QP,
+  base64, charsets -> UTF-8 through iconv: glibc and musl; fuzz case).
+- **Threads**: one worker per account doing blocking IMAP, results to
+  the ctui loop (or the watcher's bus loop) through a pipe; the UI never
+  blocks on the network.
+
+### Steps
+
+- **a1 + a2 done** (session 91, not yet run live -- the user runs
+  `./ctui-mail accounts` and `./ctui-mail check`: decrypting their
+  credentials is theirs to run): `plugins/moz` (moz.so = NSS's key4.db
+  only: open/unlock/decrypt; profile.c + logins.c pure, linked by
+  callers), `apps/mail` prefs.c, accounts.c, oauth.c (Thunderbird's
+  Google/Microsoft clients from its omni.ja; refresh with the saved
+  realm as scope; a rotated refresh token noticed, not kept), vault.c,
+  imap.c (parser, fuzzed), imapc.c (session: STARTTLS, SASL-IR,
+  XOAUTH2/PLAIN/LOGIN, STATUS), check.c; plugins/net's conn gained a
+  line/byte reader, per-exchange deadlines, STARTTLS, keepalive, fd +
+  pending (for IDLE's wake). tests/mail_test.c (NSS DB made in the test,
+  fake IMAP + token servers), tools/fuzz/mail.c (prefs, logins, IMAP,
+  token replies, base64; 2 real bugs found and fixed).
+  Recon facts: prefs keys per account (mail.server.N: hostname, port,
+  socketType 3, authMethod 10 = OAuth2 / absent = 3 password, userName;
+  mail.smtpserver.N: try_ssl 2/3, port 587/465); logins.json: passwords
+  under "imap://HOST"/"smtp://HOST", tokens under "oauth://ISSUER" with
+  the granted scopes as httpRealm (Google's includes calendar+carddav);
+  a removed account can leave its SMTP server entry behind.
+  Open: whether a primary password is set and key4.db reads while
+  Thunderbird runs (the live run shows).
+- **a3. The watcher** (`ctui-mail watch`, one binary; split out only if
+  its memory says so): an org.kde.StatusNotifierItem (Status Passive at
+  0 unread / Active / NeedsAttention on new mail; icon `mail-unread`
+  with a pixmap fallback; tooltip = counts) with a dbusmenu (per account
+  "Name: N unread", Check now, Open ctui-mail, Quit); Activate opens
+  ctui-mail; new mail -> a notification (sender, subject, "Open"
+  action). IDLE per account; unread = `SEARCH UNSEEN` after each wake.
+  An XDG autostart entry. Shows in Plasma's tray alike. Measure its RSS
+  (a target: a few MB).
+- **b. The reader** (`ctui-mail`): accounts -> folders (SPECIAL-USE
+  names, unread counts) | message list (table: flags, from, subject,
+  date; newest first, paged in on scroll) | message view (headers, then
+  the body in the markup view: text/plain with quote levels coloured,
+  HTML through src/markup's HTML front end -- remote images never
+  loaded). Open = marked read; `u` unread; attachments listed, saved
+  (the chooser) or opened (xdg-open). The header cache with CONDSTORE
+  resync (QRESYNC where the server has it). Then server-side search,
+  move/delete/archive, flags. Probably b1 (read) / b2 (cache) / b3
+  (search + moving).
+- **c. Compose / reply / forward / send**: c1 a multi-line editor widget
+  (cursor, wrap, selection, clipboard, undo; `src/widgets/` first, ctui
+  once a second app wants it); c2 SMTP (EHLO, STARTTLS, AUTH
+  XOAUTH2/PLAIN/LOGIN, dot-stuffing; reply parser fuzzed), reply/all
+  (quoted, In-Reply-To/References), forward inline, the account's
+  identity, a draft autosaved in `$XDG_STATE_HOME`, APPEND to Sent where
+  the server doesn't file it itself (Gmail/Outlook do: verify); c3 basic
+  formatting: markdown-ish source (bold, italic, lists, links, quotes)
+  shown styled while typing, sent as multipart/alternative (the source
+  as text/plain + text/html from src/markup's model: needs an HTML
+  writer).
+- **Later, each planned on its own**: the offline store; our own
+  sign-in + token store (Thunderbird can go); threads, filters, address
+  completion (Thunderbird's abook*.sqlite?), OpenPGP, Drafts on IMAP.
+
 ## The pile (the user's items, in this order)
 
 - **ctui-git follow-ups**: GitHub support -- planned, its own section
   above (session 87).
-- **ctui-mail** (the user, session 76): a mail client + a tiny background
-  poller that shows as a tray icon. Decided: **credentials from
-  Thunderbird's profile** (`~/.thunderbird`, `[Install*] Default=` =
-  `y2t846sq.default-release`): its accounts from prefs.js, passwords and
-  OAuth2 refresh tokens from logins.json + key4.db via NSS, read-only --
-  the same reader the password manager needs (notes/password-manager.md),
-  so one shared piece; Outlook/Gmail then refresh with Thunderbird's
-  client ID. Order: **a** the poller + tray, **b** a read-only reader
-  (folders, list, read, mark read), **c** compose/reply/send (SMTP).
-  Recon (session 76): a handful of IMAP accounts, all 993/TLS -- the
-  OAuth2 ones (authMethod 10) and password ones (app passwords included);
-  Thunderbird caches 2.1 GB (mbox).
-  **Network: our own small client, not libcurl** (the user, session 76;
-  libcurl pulls in 25 libraries). Its HTTP half exists since session 77:
-  `plugins/net` (conn.c: connect with a deadline + TLS through tls.c's
-  mbedtls seam; http.c; the weather widget uses it). Still to add for
-  ctui-mail: line/literal reading for IMAP, SMTP (both over conn.h;
-  ctui-mail links plugins/net's sources directly, as the tests do), each
-  reply parser with a fuzz case.
-  The poller: its own small process (not in the supervisor) registering a
-  StatusNotifierItem, so it shows in our tray and Plasma's alike; menu =
-  unread per account + Check now, click opens ctui-mail. Open for the
-  plan: refresh-token rotation (Microsoft issues a new one per refresh; ours
-  must not invalidate Thunderbird's), NSS only in whatever needs it.
+- **ctui-mail**: planned, its own section above (session 91).
 
 ## Waiting on the user (their call, no hurry)
 

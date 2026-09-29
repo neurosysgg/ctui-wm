@@ -1,0 +1,937 @@
+/* ctui-mail (PLAN.md "ctui-mail", steps a1-a2): prefs.js parsed,
+ * Thunderbird's accounts read from it, a profile found under its root,
+ * the OAuth2 provider of a host, and the vault against a real NSS key
+ * database made here (with and without a primary password): a server's
+ * login found among logins.json's, its secret decrypted. Then IMAP's
+ * responses parsed, base64, the OAuth2 refresh's request and replies, and
+ * whole sessions against servers forked on 127.0.0.1 (IMAP scripted
+ * command by command, a token endpoint): logging in each way, STATUS, a
+ * refused XOAUTH2, `check` end to end. TLS itself runs live only. */
+/* explicit_bzero(), mkdtemp() */
+#define _DEFAULT_SOURCE
+
+#include "mail/accounts.h"
+#include "mail/b64.h"
+#include "mail/check.h"
+#include "mail/imap.h"
+#include "mail/imapc.h"
+#include "mail/oauth.h"
+#include "mail/prefs.h"
+#include "mail/vault.h"
+
+#include "keydb.h"
+#include "logins.h"
+#include "profile.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <nss.h>
+#include <nssb64.h>
+#include <pk11pub.h>
+#include <pk11sdr.h>
+#include <secitem.h>
+
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+static char g_root[64];
+static char g_err[256];
+
+static void write_file(const char *dir, const char *name, const char *text) {
+  char path[512];
+  snprintf(path, sizeof path, "%s/%s", dir, name);
+  FILE *f = fopen(path, "w");
+  if (f) {
+    fputs(text, f);
+    fclose(f);
+  }
+}
+
+static void test_prefs(void) {
+  CTUI_WM_PREFS p;
+  const char *text =
+      "// Mozilla User Preferences\n"
+      "/* a block\n comment */\n"
+      "# a hash comment\n"
+      "user_pref(\"a.str\", \"x \\\"q\\\" \\\\ \\n \\u00e4 \\x41\");\n"
+      "user_pref(\"a.emoji\", \"\\ud83d\\ude00\");\n"
+      "user_pref('a.single', 'it''s');\n"
+      "user_pref(\"a.int\", -42);\n"
+      "user_pref(\"a.bool\", true);  user_pref(\"a.bool\", false);\n"
+      "pref(\"a.locked\", 7, locked);\n"
+      "user_pref(\"a.bad\" 1);\n"
+      "user_pref(\"a.lone\", \"\\udc00\");\n"
+      "user_pref(\"a.nul\", \"\\u0000\");\n"
+      "nonsense;\n"
+      "sticky_pref(\"a.sticky\", \"s\");\n";
+  CTUI_TEST_ASSERT(ctui_wm_prefs_parse(text, &p) == 0, "prefs.js parsed");
+  const char *s = ctui_wm_prefs_get(&p, "a.str");
+  CTUI_TEST_ASSERT(s && !strcmp(s, "x \"q\" \\ \n \xc3\xa4 A"),
+                   "escapes decoded: \\\" \\\\ \\n \\u00e4 \\x41 (%s)",
+                   s ? s : "NULL");
+  s = ctui_wm_prefs_get(&p, "a.emoji");
+  CTUI_TEST_ASSERT(s && !strcmp(s, "\xf0\x9f\x98\x80"),
+                   "a surrogate pair is one 4-byte character");
+  CTUI_TEST_ASSERT(!ctui_wm_prefs_get(&p, "a.single"),
+                   "'it''s' isn't a string (the statement is skipped)");
+  CTUI_TEST_ASSERT(ctui_wm_prefs_int(ctui_wm_prefs_get(&p, "a.int"), 0) == -42,
+                   "a negative integer");
+  s = ctui_wm_prefs_get(&p, "a.bool");
+  CTUI_TEST_ASSERT(s && !strcmp(s, "false"), "the last one set wins");
+  CTUI_TEST_ASSERT(ctui_wm_prefs_int(ctui_wm_prefs_get(&p, "a.locked"), 0) == 7,
+                   "pref() with an attribute");
+  CTUI_TEST_ASSERT(!ctui_wm_prefs_get(&p, "a.bad") &&
+                       !ctui_wm_prefs_get(&p, "a.lone") &&
+                       !ctui_wm_prefs_get(&p, "a.nul"),
+                   "no comma, a lone low surrogate, a NUL: skipped");
+  s = ctui_wm_prefs_get(&p, "a.sticky");
+  CTUI_TEST_ASSERT(s && !strcmp(s, "s"), "parsing goes on after bad ones");
+  CTUI_TEST_ASSERT(p.bad == 5, "the skipped statements counted (%d)", p.bad);
+  CTUI_TEST_ASSERT(ctui_wm_prefs_int("12x", 3) == 3 &&
+                       ctui_wm_prefs_int("99999999999", 3) == 3 &&
+                       ctui_wm_prefs_int(NULL, 3) == 3,
+                   "not an integer, too big, missing: the fallback");
+  ctui_wm_prefs_free(&p);
+
+  CTUI_TEST_ASSERT(ctui_wm_prefs_parse("user_pref(\"x\", \"unterminated);",
+                                       &p) == 0 &&
+                       p.n == 0 && p.bad == 1,
+                   "an unterminated string: skipped");
+  ctui_wm_prefs_free(&p);
+}
+
+/* shaped like the user's (HISTORY.md session 91), names made up */
+static const char *PREFS =
+    "user_pref(\"mail.accountmanager.accounts\", "
+    "\"account1,account3,account9,account2,account8\");\n"
+    "user_pref(\"mail.account.account1.identities\", \"id1\");\n"
+    "user_pref(\"mail.account.account1.server\", \"server2\");\n"
+    "user_pref(\"mail.account.account2.server\", \"server3\");\n"
+    "user_pref(\"mail.account.account3.identities\", \"id2,id5\");\n"
+    "user_pref(\"mail.account.account3.server\", \"server5\");\n"
+    "user_pref(\"mail.account.account9.identities\", \"id9\");\n"
+    "user_pref(\"mail.account.account9.server\", \"server9\");\n"
+    "user_pref(\"mail.server.server2.authMethod\", 10);\n"
+    "user_pref(\"mail.server.server2.hostname\", \"outlook.office365.com\");\n"
+    "user_pref(\"mail.server.server2.name\", \"me@outlook.test\");\n"
+    "user_pref(\"mail.server.server2.port\", 993);\n"
+    "user_pref(\"mail.server.server2.socketType\", 3);\n"
+    "user_pref(\"mail.server.server2.type\", \"imap\");\n"
+    "user_pref(\"mail.server.server2.userName\", \"me@outlook.test\");\n"
+    "user_pref(\"mail.server.server3.hostname\", \"Local Folders\");\n"
+    "user_pref(\"mail.server.server3.type\", \"none\");\n"
+    "user_pref(\"mail.server.server5.hostname\", \"imap.example.de\");\n"
+    "user_pref(\"mail.server.server5.name\", \"work\");\n"
+    "user_pref(\"mail.server.server5.type\", \"imap\");\n"
+    "user_pref(\"mail.server.server5.userName\", \"a@example.de\");\n"
+    "user_pref(\"mail.server.server9.hostname\", \"pop.example.org\");\n"
+    "user_pref(\"mail.server.server9.socketType\", 3);\n"
+    "user_pref(\"mail.server.server9.type\", \"pop3\");\n"
+    "user_pref(\"mail.identity.id1.fullName\", \"Me\");\n"
+    "user_pref(\"mail.identity.id1.smtpServer\", \"smtp1\");\n"
+    "user_pref(\"mail.identity.id1.useremail\", \"me@outlook.test\");\n"
+    "user_pref(\"mail.identity.id2.useremail\", \"a@example.de\");\n"
+    "user_pref(\"mail.identity.id9.useremail\", \"p@example.org\");\n"
+    "user_pref(\"mail.identity.id9.smtpServer\", \"smtp9\");\n"
+    "user_pref(\"mail.smtpserver.smtp1.authMethod\", 10);\n"
+    "user_pref(\"mail.smtpserver.smtp1.hostname\", \"smtp-mail.outlook.com\");\n"
+    "user_pref(\"mail.smtpserver.smtp1.port\", 587);\n"
+    "user_pref(\"mail.smtpserver.smtp1.try_ssl\", 2);\n"
+    "user_pref(\"mail.smtpserver.smtp1.username\", \"me@outlook.test\");\n"
+    "user_pref(\"mail.smtpserver.smtp2.hostname\", \"smtp.example.de\");\n"
+    "user_pref(\"mail.smtpserver.smtp2.socketType\", 3);\n"
+    "user_pref(\"mail.smtpserver.smtp2.try_ssl\", 2);\n"
+    "user_pref(\"mail.smtpserver.smtp2.username\", \"a@example.de\");\n"
+    "user_pref(\"mail.smtp.defaultserver\", \"smtp2\");\n";
+
+static void test_accounts(void) {
+  CTUI_WM_PREFS p;
+  CTUI_WM_MAIL_ACCOUNT *a = NULL;
+  int n = 0;
+  ctui_wm_prefs_parse(PREFS, &p);
+  CTUI_TEST_ASSERT(ctui_wm_mail_accounts(&p, &a, &n) == 0 && n == 3,
+                   "3 accounts: Local Folders and a missing one left out "
+                   "(%d)",
+                   n);
+  if (n == 3) {
+    CTUI_TEST_ASSERT(!strcmp(a[0].id, "account1") &&
+                         !strcmp(a[0].in.type, "imap") &&
+                         !strcmp(a[0].in.host, "outlook.office365.com") &&
+                         a[0].in.port == 993 &&
+                         a[0].in.tls == CTUI_WM_MAIL_TLS_ON &&
+                         a[0].in.auth == CTUI_WM_MAIL_AUTH_OAUTH2 &&
+                         !strcmp(a[0].in.user, "me@outlook.test") &&
+                         !strcmp(a[0].full_name, "Me"),
+                     "an OAuth2 IMAP account over TLS");
+    CTUI_TEST_ASSERT(!strcmp(a[0].smtp.host, "smtp-mail.outlook.com") &&
+                         a[0].smtp.port == 587 &&
+                         a[0].smtp.tls == CTUI_WM_MAIL_TLS_STARTTLS &&
+                         a[0].smtp.auth == CTUI_WM_MAIL_AUTH_OAUTH2,
+                     "its identity's SMTP server: try_ssl 2 = STARTTLS");
+    CTUI_TEST_ASSERT(!strcmp(a[1].name, "work") && a[1].in.port == 143 &&
+                         a[1].in.tls == CTUI_WM_MAIL_TLS_NONE &&
+                         a[1].in.auth == CTUI_WM_MAIL_AUTH_PASSWORD &&
+                         !strcmp(a[1].email, "a@example.de"),
+                     "defaults: plain on 143, a password; the first "
+                     "identity's address");
+    CTUI_TEST_ASSERT(!strcmp(a[1].smtp.host, "smtp.example.de") &&
+                         a[1].smtp.tls == CTUI_WM_MAIL_TLS_ON &&
+                         a[1].smtp.port == 465,
+                     "no smtpServer: the default one; socketType over "
+                     "try_ssl, 465 for TLS");
+    CTUI_TEST_ASSERT(!strcmp(a[2].in.type, "pop3") && a[2].in.port == 995 &&
+                         !a[2].smtp.type[0] && !strcmp(a[2].name, "p@example.org"),
+                     "a POP3 account listed; an unknown SMTP server is none; "
+                     "no name: the address");
+  }
+  free(a);
+  ctui_wm_prefs_free(&p);
+
+  ctui_wm_prefs_parse("user_pref(\"x\", 1);", &p);
+  CTUI_TEST_ASSERT(ctui_wm_mail_accounts(&p, &a, &n) == 0 && n == 0,
+                   "no account list: none");
+  free(a);
+  ctui_wm_prefs_free(&p);
+}
+
+static void test_oauth(void) {
+  const CTUI_WM_MAIL_OAUTH *o = ctui_wm_mail_oauth_for("outlook.office365.com");
+  CTUI_TEST_ASSERT(o && !strcmp(o->issuer, "login.microsoftonline.com") &&
+                       !o->client_secret,
+                   "Outlook's IMAP host: Microsoft, a public client");
+  CTUI_TEST_ASSERT(ctui_wm_mail_oauth_for("smtp-mail.outlook.com") == o ||
+                       (ctui_wm_mail_oauth_for("smtp-mail.outlook.com") &&
+                        !strcmp(ctui_wm_mail_oauth_for("smtp-mail.outlook.com")
+                                    ->issuer,
+                                "login.microsoftonline.com")),
+                   "Outlook's SMTP host: Microsoft");
+  o = ctui_wm_mail_oauth_for("IMAP.GMAIL.COM");
+  CTUI_TEST_ASSERT(o && !strcmp(o->issuer, "accounts.google.com") &&
+                       !strcmp(ctui_wm_mail_oauth_scope(o, "smtp"),
+                               "https://mail.google.com/"),
+                   "Gmail (any case): Google, one scope for both");
+  CTUI_TEST_ASSERT(!ctui_wm_mail_oauth_for("notgmail.com") &&
+                       !ctui_wm_mail_oauth_for("gmail.com.evil.test") &&
+                       !ctui_wm_mail_oauth_for("imap.gmx.net"),
+                   "only the domain or a host under it");
+  CTUI_TEST_ASSERT(
+      ctui_wm_moz_realm_has("https://a/x https://mail.google.com/ z",
+                            "https://mail.google.com/") &&
+          !ctui_wm_moz_realm_has("https://mail.google.com/x",
+                                 "https://mail.google.com/") &&
+          !ctui_wm_moz_realm_has("a b", ""),
+      "a realm's scopes: whole words only");
+}
+
+static void test_profile(void) {
+  char dir[128], out[512], sub[512];
+  snprintf(dir, sizeof dir, "%s/tb", g_root);
+  mkdir(dir, 0700);
+  CTUI_TEST_ASSERT(ctui_wm_moz_profile(dir, out, sizeof out, g_err,
+                                       sizeof g_err) != 0 &&
+                       g_err[0],
+                   "no ini files: no profile, with why");
+  snprintf(sub, sizeof sub, "%s/used.default-release", dir);
+  mkdir(sub, 0700);
+  snprintf(sub, sizeof sub, "%s/unused.default", dir);
+  mkdir(sub, 0700);
+  write_file(dir, "profiles.ini",
+             "[Profile1]\nName=default\nIsRelative=1\nPath=unused.default\n"
+             "Default=1\n\n[Profile0]\nName=default-release\nIsRelative=1\n"
+             "Path=used.default-release\n\n[General]\nVersion=2\n");
+  CTUI_TEST_ASSERT(ctui_wm_moz_profile(dir, out, sizeof out, g_err,
+                                       sizeof g_err) == 0 &&
+                       strstr(out, "/unused.default"),
+                   "profiles.ini alone: the Default=1 profile");
+  write_file(dir, "installs.ini",
+             "[FDC34C9F024745EB]\nDefault=used.default-release\nLocked=1\n");
+  CTUI_TEST_ASSERT(ctui_wm_moz_profile(dir, out, sizeof out, g_err,
+                                       sizeof g_err) == 0 &&
+                       strstr(out, "/used.default-release"),
+                   "installs.ini's Default= over profiles.ini's Default=1");
+  write_file(dir, "installs.ini", "[X]\nDefault=gone\n");
+  CTUI_TEST_ASSERT(ctui_wm_moz_profile(dir, out, sizeof out, g_err,
+                                       sizeof g_err) != 0 &&
+                       strstr(g_err, "gone"),
+                   "a profile named that isn't there: refused");
+  write_file(dir, "installs.ini", "");
+  write_file(dir, "profiles.ini",
+             "[Profile0]\nPath=a\n[Profile1]\nPath=b\n");
+  CTUI_TEST_ASSERT(ctui_wm_moz_profile(dir, out, sizeof out, g_err,
+                                       sizeof g_err) != 0,
+                   "two profiles, none marked: no guess");
+  write_file(dir, "profiles.ini",
+             "[Install1]\nDefault=/abs/elsewhere\n[Profile0]\nPath=a\n");
+  CTUI_TEST_ASSERT(ctui_wm_moz_profile(dir, out, sizeof out, g_err,
+                                       sizeof g_err) != 0 &&
+                       strstr(g_err, "elsewhere"),
+                   "profiles.ini's [Install] section before its profiles");
+  snprintf(sub, sizeof sub,
+           "[Profile0]\nIsRelative=0\nPath=%s/used.default-release\n", dir);
+  write_file(dir, "profiles.ini", sub);
+  CTUI_TEST_ASSERT(ctui_wm_moz_profile(dir, out, sizeof out, g_err,
+                                       sizeof g_err) == 0 &&
+                       !strncmp(out, dir, strlen(dir)),
+                   "the only profile, an absolute path");
+}
+
+/* s encrypted with the open database's SDR key, base64 without line
+ * breaks, into a new string */
+static char *encrypt(const char *s) {
+  SECItem keyid = {siBuffer, NULL, 0};
+  SECItem in = {siBuffer, (unsigned char *)s, (unsigned)strlen(s)};
+  SECItem out = {siBuffer, NULL, 0};
+  if (PK11SDR_Encrypt(&keyid, &in, &out, NULL) != SECSuccess) {
+    return NULL;
+  }
+  char *b = NSSBase64_EncodeItem(NULL, NULL, 0, &out);
+  SECITEM_FreeItem(&out, PR_FALSE);
+  if (!b) {
+    return NULL;
+  }
+  char *r = malloc(strlen(b) + 1);
+  size_t o = 0;
+  for (const char *c = b; *c; c++) {
+    if (*c != '\r' && *c != '\n') {
+      r[o++] = *c;
+    }
+  }
+  r[o] = '\0';
+  PORT_Free(b);
+  return r;
+}
+
+/* a profile in dir: a key database (primary password pw, "" for none)
+ * and a logins.json with the logins below. 0, or -1 */
+static int make_profile(const char *dir, const char *pw) {
+  char spec[256];
+  snprintf(spec, sizeof spec, "sql:%s", dir);
+  NSSInitContext *ctx = NSS_InitContext(
+      spec, "", "", "", NULL, NSS_INIT_NOMODDB | NSS_INIT_NOROOTINIT);
+  if (!ctx) {
+    return -1;
+  }
+  PK11SlotInfo *slot = PK11_GetInternalKeySlot();
+  int rc = -1;
+  if (slot && PK11_InitPin(slot, NULL, pw) == SECSuccess &&
+      PK11_CheckUserPassword(slot, pw) == SECSuccess) {
+    /* origin, realm, user, password */
+    const char *l[][4] = {
+        {"oauth://login.microsoftonline.com",
+         "https://outlook.office.com/IMAP.AccessAsUser.All "
+         "https://outlook.office.com/SMTP.Send offline_access",
+         "me@outlook.test", "refresh-token-1"},
+        {"oauth://login.microsoftonline.com", "https://graph.microsoft.com/x",
+         "me@outlook.test", "wrong-scope"},
+        {"imap://imap.example.de", "imap://imap.example.de", "b@example.de",
+         "pw-of-b"},
+        {"imap://imap.example.de", "imap://imap.example.de", "a@example.de",
+         "pw-of-a"},
+        {"smtp://smtp.example.de", "smtp://smtp.example.de", "a@example.de",
+         "smtp-pw-of-a"},
+    };
+    char json[8192];
+    size_t o = (size_t)snprintf(json, sizeof json,
+                                "{\"nextId\":6,\"version\":3,\"logins\":[");
+    rc = 0;
+    for (size_t i = 0; i < sizeof l / sizeof *l; i++) {
+      char *u = encrypt(l[i][2]), *p = encrypt(l[i][3]);
+      if (!u || !p) {
+        rc = -1;
+      } else {
+        o += (size_t)snprintf(
+            json + o, sizeof json - o,
+            "%s{\"id\":%zu,\"hostname\":\"%s\",\"httpRealm\":\"%s\","
+            "\"formSubmitURL\":null,\"encryptedUsername\":\"%s\","
+            "\"encryptedPassword\":\"%s\",\"encType\":1}",
+            i ? "," : "", i + 1, l[i][0], l[i][1], u, p);
+      }
+      free(u);
+      free(p);
+    }
+    snprintf(json + o, sizeof json - o,
+             ",{\"id\":9,\"hostname\":\"https://x\"}]}");
+    write_file(dir, "logins.json", json);
+  }
+  if (slot) {
+    PK11_FreeSlot(slot);
+  }
+  NSS_ShutdownContext(ctx);
+  return rc;
+}
+
+static const CTUI_WM_MOZ_OPS OPS = {
+    .open = ctui_wm_moz_keydb_open,
+    .unlock = ctui_wm_moz_keydb_unlock,
+    .decrypt = ctui_wm_moz_keydb_decrypt,
+    .close = ctui_wm_moz_keydb_close,
+};
+
+static void check_secret(const CTUI_WM_MAIL_VAULT *v,
+                         const CTUI_WM_MAIL_SERVER *s, const char *want,
+                         const char *what) {
+  int i = ctui_wm_mail_vault_find(v, s);
+  char *secret = i >= 0 ? ctui_wm_mail_vault_secret(v, i, g_err, sizeof g_err)
+                        : NULL;
+  CTUI_TEST_ASSERT(secret && !strcmp(secret, want), "%s", what);
+  if (secret) {
+    explicit_bzero(secret, strlen(secret));
+    free(secret);
+  }
+}
+
+static void test_vault(void) {
+  char dir[128];
+  snprintf(dir, sizeof dir, "%s/plain", g_root);
+  mkdir(dir, 0700);
+  CTUI_TEST_ASSERT(make_profile(dir, "") == 0,
+                   "a profile without a primary password made");
+  CTUI_WM_PREFS p;
+  CTUI_WM_MAIL_ACCOUNT *a = NULL;
+  int n = 0;
+  ctui_wm_prefs_parse(PREFS, &p);
+  ctui_wm_mail_accounts(&p, &a, &n);
+  ctui_wm_prefs_free(&p);
+
+  CTUI_WM_MAIL_VAULT v;
+  CTUI_TEST_ASSERT(ctui_wm_mail_vault_open(&v, &OPS, dir, NULL, g_err,
+                                           sizeof g_err) == 0 &&
+                       v.n == 5,
+                   "opened without a password; the entry without its "
+                   "encrypted fields left out");
+  if (n == 3 && v.n == 5) {
+    check_secret(&v, &a[0].in, "refresh-token-1",
+                 "OAuth2 IMAP: the token granted its scope, not the "
+                 "other one of the same user");
+    check_secret(&v, &a[0].smtp, "refresh-token-1",
+                 "OAuth2 SMTP: the same token (it has SMTP.Send)");
+    check_secret(&v, &a[1].in, "pw-of-a",
+                 "a password: same host, told apart by the user");
+    CTUI_WM_MAIL_SERVER s = a[1].smtp;
+    snprintf(s.user, sizeof s.user, "a@example.de");
+    check_secret(&v, &s, "smtp-pw-of-a", "an SMTP password: smtp://HOST");
+    snprintf(s.user, sizeof s.user, "nobody@example.de");
+    CTUI_TEST_ASSERT(ctui_wm_mail_vault_find(&v, &s) < 0,
+                     "another user: nothing");
+    CTUI_TEST_ASSERT(ctui_wm_mail_vault_find(&v, &a[2].in) < 0,
+                     "a server with no saved login: nothing");
+  }
+  ctui_wm_mail_vault_close(&v);
+
+  snprintf(dir, sizeof dir, "%s/locked", g_root);
+  mkdir(dir, 0700);
+  CTUI_TEST_ASSERT(make_profile(dir, "sesame") == 0,
+                   "a profile with a primary password made");
+  CTUI_TEST_ASSERT(ctui_wm_mail_vault_open(&v, &OPS, dir, NULL, g_err,
+                                           sizeof g_err) == 1,
+                   "without the password: asks for it");
+  CTUI_TEST_ASSERT(ctui_wm_mail_vault_open(&v, &OPS, dir, "wrong", g_err,
+                                           sizeof g_err) == -1 &&
+                       strstr(g_err, "wrong"),
+                   "a wrong password: refused");
+  CTUI_TEST_ASSERT(ctui_wm_mail_vault_open(&v, &OPS, dir, "sesame", g_err,
+                                           sizeof g_err) == 0,
+                   "the right one: open");
+  if (n == 3 && v.n == 5) {
+    check_secret(&v, &a[1].in, "pw-of-a", "decrypted once unlocked");
+  }
+  ctui_wm_mail_vault_close(&v);
+
+  CTUI_TEST_ASSERT(ctui_wm_mail_vault_open(&v, &OPS, g_root, NULL, g_err,
+                                           sizeof g_err) == -1 &&
+                       strstr(g_err, "key4.db"),
+                   "no key database: refused, with why");
+  CTUI_TEST_ASSERT(!ctui_wm_moz_keydb_decrypt("AAAA", g_err, sizeof g_err),
+                   "nothing open: no decrypting");
+  free(a);
+}
+
+static void test_imap_parse(void) {
+  CTUI_WM_IMAP_RESP r;
+  const char *g = "* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=PLAIN] Ready.";
+  CTUI_TEST_ASSERT(ctui_wm_imap_parse(g, strlen(g), &r, g_err, sizeof g_err) ==
+                           0 &&
+                       !strcmp(r.tag, "*") && !strcmp(r.status, "OK") &&
+                       r.code.n == 4 &&
+                       ctui_wm_imap_is(&r.code.items[3], "auth=plain") &&
+                       !strcmp(r.text, "Ready."),
+                   "a greeting: status, [code] as a list, text");
+  ctui_wm_imap_free(&r);
+
+  const char *f = "* 12 FETCH (UID 345 FLAGS (\\Seen $Junk) "
+                  "BODY[HEADER.FIELDS (FROM SUBJECT)] {15}\r\n"
+                  "From: a\r\n\0x\r\n\r\n ENVELOPE (NIL \"q \\\"x\\\" \\\\\"))";
+  size_t fl = strlen(f) + 1 + strlen(f + strlen(f) + 1);
+  CTUI_TEST_ASSERT(ctui_wm_imap_parse(f, fl, &r, g_err, sizeof g_err) == 0 &&
+                       !r.status[0] && r.data.n == 3 &&
+                       ctui_wm_imap_num(&r.data.items[0]) == 12 &&
+                       ctui_wm_imap_is(&r.data.items[1], "FETCH"),
+                   "a FETCH: number, name, its list (%s)", g_err);
+  if (r.data.n == 3) {
+    const CTUI_WM_IMAP_VAL *l = &r.data.items[2];
+    const CTUI_WM_IMAP_VAL *h =
+        ctui_wm_imap_item(l, "BODY[HEADER.FIELDS (FROM SUBJECT)]");
+    const CTUI_WM_IMAP_VAL *fl2 = ctui_wm_imap_item(l, "FLAGS");
+    const CTUI_WM_IMAP_VAL *env = ctui_wm_imap_item(l, "ENVELOPE");
+    CTUI_TEST_ASSERT(ctui_wm_imap_num(ctui_wm_imap_item(l, "uid")) == 345,
+                     "an item by name, any case");
+    CTUI_TEST_ASSERT(fl2 && fl2->kind == CTUI_WM_IMAP_LIST && fl2->n == 2 &&
+                         ctui_wm_imap_is(&fl2->items[0], "\\Seen"),
+                     "flags: a list of atoms");
+    CTUI_TEST_ASSERT(h && h->kind == CTUI_WM_IMAP_STRING && h->len == 15 &&
+                         h->s[9] == '\0' && !memcmp(h->s + 10, "x\r\n\r\n", 5),
+                     "a section name with spaces in its brackets; a literal "
+                     "with a NUL, counted");
+    CTUI_TEST_ASSERT(env && env->n == 2 &&
+                         env->items[0].kind == CTUI_WM_IMAP_NIL &&
+                         !strcmp(env->items[1].s, "q \"x\" \\"),
+                     "NIL, a quoted string's escapes");
+  }
+  ctui_wm_imap_free(&r);
+
+  const char *t = "a1 OK done";
+  CTUI_TEST_ASSERT(ctui_wm_imap_parse(t, strlen(t), &r, g_err, sizeof g_err) ==
+                           0 &&
+                       r.code.kind == CTUI_WM_IMAP_LIST && !r.code.n &&
+                       r.data.kind == CTUI_WM_IMAP_LIST && !r.data.n,
+                   "no code, no data: empty lists (fuzz-found: they were "
+                   "text-less atoms)");
+  ctui_wm_imap_free(&r);
+  t = "a7 NO [AUTHENTICATIONFAILED] Invalid (credentials";
+  CTUI_TEST_ASSERT(ctui_wm_imap_parse(t, strlen(t), &r, g_err, sizeof g_err) ==
+                           0 &&
+                       !strcmp(r.tag, "a7") && !strcmp(r.status, "NO") &&
+                       !strcmp(r.text, "Invalid (credentials"),
+                   "a tagged NO: its text as it is (a paren in it)");
+  ctui_wm_imap_free(&r);
+  t = "+ eyJzdGF0dXMiOiI0MDAifQ==";
+  CTUI_TEST_ASSERT(ctui_wm_imap_parse(t, strlen(t), &r, g_err, sizeof g_err) ==
+                           0 &&
+                       !strcmp(r.tag, "+") &&
+                       !strcmp(r.text, "eyJzdGF0dXMiOiI0MDAifQ=="),
+                   "a continuation: its text");
+  ctui_wm_imap_free(&r);
+  t = "* STATUS \"Sent Items\" (MESSAGES 231 UNSEEN 0 UIDNEXT 44292)";
+  CTUI_TEST_ASSERT(
+      ctui_wm_imap_parse(t, strlen(t), &r, g_err, sizeof g_err) == 0 &&
+          r.data.n == 3 && !strcmp(ctui_wm_imap_str(&r.data.items[1]),
+                                   "Sent Items") &&
+          ctui_wm_imap_num(ctui_wm_imap_item(&r.data.items[2], "UIDNEXT")) ==
+              44292,
+      "a STATUS: its mailbox and counts");
+  ctui_wm_imap_free(&r);
+
+  char nested[80] = "* ";
+  memset(nested + 2, '(', 35);
+  memset(nested + 37, ')', 35);
+  nested[72] = '\0';
+  const char *bad[] = {"",
+                       "* 1 FETCH (UID 1",
+                       "* 1 FETCH (BODY[] {5}\r\nabc)",
+                       "* 1 FETCH ({x}\r\n)",
+                       "* 1 FETCH (\"open",
+                       "* 1 FETCH (BODY[HEADER x)",
+                       nested,
+                       " OK"};
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+    g_err[0] = '\0';
+    CTUI_TEST_ASSERT(ctui_wm_imap_parse(bad[i], strlen(bad[i]), &r, g_err,
+                                        sizeof g_err) != 0 &&
+                         g_err[0],
+                     "refused, with why: %.24s", bad[i]);
+  }
+  /* fuzz-found: a '[' deep in a response looked for its ']' past the end */
+  char deep[] = "* 1 FETCH (UID 1 BODY[";
+  char *heap = malloc(sizeof deep - 1);
+  memcpy(heap, deep, sizeof deep - 1);
+  CTUI_TEST_ASSERT(ctui_wm_imap_parse(heap, sizeof deep - 1, &r, g_err,
+                                      sizeof g_err) != 0,
+                   "a '[' without its ']' at the end: refused, nothing read "
+                   "past it (SAN=1)");
+  free(heap);
+  CTUI_TEST_ASSERT(ctui_wm_imap_literal("* 1 FETCH (BODY[] {123}", 23) == 123 &&
+                       ctui_wm_imap_literal("a1 APPEND x {5+}", 16) == 5 &&
+                       ctui_wm_imap_literal("* OK {}", 7) == -1 &&
+                       ctui_wm_imap_literal("}", 1) == -1,
+                   "a line ending in a literal's count");
+  CTUI_WM_BUF b = {0};
+  CTUI_TEST_ASSERT(ctui_wm_imap_quote(&b, "INBOX") == 0 &&
+                       ctui_wm_imap_quote(&b, " a\"b\\") == 0 &&
+                       ctui_wm_imap_quote(&b, "nil") == 0 &&
+                       ctui_wm_imap_quote(&b, "") == 0 &&
+                       !strcmp(b.s, "INBOX\" a\\\"b\\\\\"\"nil\"\"\""),
+                   "quoting: an atom as it is, the rest quoted (%s)",
+                   b.s ? b.s : "");
+  CTUI_TEST_ASSERT(ctui_wm_imap_quote(&b, "a\r\nb") != 0 &&
+                       ctui_wm_imap_quote(&b, "\xc3\xa4") != 0,
+                   "a line break or 8-bit: needs a literal");
+  free(b.s);
+}
+
+static void test_b64(void) {
+  char *e = ctui_wm_mail_b64_encode("\0user\0pw", 8);
+  CTUI_TEST_ASSERT(e && !strcmp(e, "AHVzZXIAcHc="), "encoded, padded (%s)",
+                   e ? e : "NULL");
+  unsigned char out[16];
+  size_t n = ctui_wm_mail_b64_decode("AHVz ZXIA\r\ncHc", 14, out);
+  CTUI_TEST_ASSERT(n == 8 && !memcmp(out, "\0user\0pw", 8),
+                   "decoded: whitespace skipped, padding optional");
+  n = ctui_wm_mail_b64_decode("YWJj*ZGVm", 9, out);
+  CTUI_TEST_ASSERT(n == 3 && !memcmp(out, "abc", 3),
+                   "a stray byte stops it");
+  free(e);
+}
+
+/* --- servers on 127.0.0.1, one connection each --- */
+
+static int listener(int *port) {
+  *port = 0;
+  int fd = socket(AF_INET, SOCK_STREAM, 0);
+  struct sockaddr_in a = {.sin_family = AF_INET,
+                          .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+  socklen_t len = sizeof a;
+  if (fd < 0 || bind(fd, (struct sockaddr *)&a, sizeof a) != 0 ||
+      listen(fd, 1) != 0 || getsockname(fd, (struct sockaddr *)&a, &len)) {
+    if (fd >= 0) {
+      close(fd);
+    }
+    return -1;
+  }
+  *port = ntohs(a.sin_port);
+  return fd;
+}
+
+static int read_line(int fd, char *buf, size_t cap) {
+  size_t n = 0;
+  char c;
+  while (n + 1 < cap && read(fd, &c, 1) == 1) {
+    if (c == '\n') {
+      if (n && buf[n - 1] == '\r') {
+        n--;
+      }
+      buf[n] = '\0';
+      return 0;
+    }
+    buf[n++] = c;
+  }
+  return -1;
+}
+
+typedef struct {
+  const char *expect; /* what the line starts with after its tag (or,
+                       * untagged, itself) */
+  const char *reply;  /* "$" = the line's tag */
+} STEP;
+
+/* an IMAP server: greet, then per step a line read and checked, a reply
+ * written. Its exit status: 0 if every line was as expected, else the
+ * step that wasn't + 1 */
+static pid_t imap_server(const char *greet, const STEP *steps, int n,
+                         int *port) {
+  int lfd = listener(port);
+  if (lfd < 0) {
+    return -1;
+  }
+  pid_t pid = fork();
+  if (pid != 0) {
+    close(lfd);
+    return pid;
+  }
+  alarm(10);
+  int fd = accept(lfd, NULL, NULL);
+  char tag[64] = "";
+  dprintf(fd, "%s\r\n", greet);
+  for (int i = 0; i < n; i++) {
+    char line[4096];
+    if (read_line(fd, line, sizeof line) != 0) {
+      _exit(i + 1);
+    }
+    size_t tl = strcspn(line, " ");
+    const char *rest = line[tl] ? line + tl + 1 : line + tl;
+    size_t el = strlen(steps[i].expect);
+    /* a SASL continuation line has no tag: the command's goes on */
+    int untagged = !line[tl] && (!el || !strncmp(line, steps[i].expect, el));
+    if (!untagged) {
+      snprintf(tag, sizeof tag, "%.*s", (int)tl, line);
+    }
+    if (!untagged && strncmp(rest, steps[i].expect, el) != 0) {
+      fprintf(stderr, "server: step %d got \"%s\"\n", i, line);
+      _exit(i + 1);
+    }
+    for (const char *r = steps[i].reply; *r; r++) {
+      if (*r == '$') {
+        dprintf(fd, "%s", tag);
+      } else {
+        (void)!write(fd, r, 1);
+      }
+    }
+  }
+  close(fd);
+  _exit(0);
+}
+
+static int server_status(pid_t pid) {
+  if (pid < 0) {
+    return 98;
+  }
+  int st = 0;
+  waitpid(pid, &st, 0);
+  return WIFEXITED(st) ? WEXITSTATUS(st) : 99;
+}
+
+static void test_imapc(void) {
+  int port;
+  CTUI_WM_IMAPC c;
+  CTUI_WM_IMAPC_STATUS st;
+  /* PLAIN with SASL-IR, a STATUS with an unrelated untagged EXISTS, LOGOUT */
+  const STEP plain[] = {
+      {"AUTHENTICATE PLAIN AGFAZXhhbXBsZS5kZQBzZWNyZXQ=",
+       "$ OK [CAPABILITY IMAP4rev1 IDLE] Logged in\r\n"},
+      {"STATUS INBOX (MESSAGES UNSEEN UIDNEXT UIDVALIDITY)",
+       "* 3 EXISTS\r\n* STATUS INBOX (MESSAGES 17 UNSEEN 4 UIDNEXT 90 "
+       "UIDVALIDITY 7)\r\n$ OK done\r\n"},
+      {"LOGOUT", "* BYE bye\r\n$ OK\r\n"},
+  };
+  pid_t pid = imap_server(
+      "* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=PLAIN AUTH=LOGIN] hi", plain, 3,
+      &port);
+  int ok = ctui_wm_imapc_open(&c, "127.0.0.1", port, CTUI_WM_MAIL_TLS_NONE,
+                              5000, g_err, sizeof g_err) == 0;
+  CTUI_TEST_ASSERT(ok && ctui_wm_imapc_has(&c, "sasl-ir") &&
+                       ctui_wm_imapc_has(&c, "AUTH=PLAIN") &&
+                       !ctui_wm_imapc_has(&c, "AUTH"),
+                   "open: the greeting's capabilities, whole words (%s)",
+                   g_err);
+  if (ok) {
+    CTUI_TEST_ASSERT(ctui_wm_imapc_login(&c, CTUI_WM_MAIL_AUTH_PASSWORD,
+                                         "a@example.de", "secret", g_err,
+                                         sizeof g_err) == 0 &&
+                         ctui_wm_imapc_has(&c, "IDLE"),
+                     "a password: AUTHENTICATE PLAIN in one line; the OK's "
+                     "capabilities taken (%s)",
+                     g_err);
+    CTUI_TEST_ASSERT(ctui_wm_imapc_status(&c, "INBOX", &st, g_err,
+                                          sizeof g_err) == 0 &&
+                         st.messages == 17 && st.unseen == 4 &&
+                         st.uidnext == 90 && st.uidvalidity == 7,
+                     "STATUS: its counts, past another untagged response");
+    ctui_wm_imapc_close(&c);
+  }
+  CTUI_TEST_ASSERT(server_status(pid) == 0,
+                   "the server got every command as expected");
+
+  /* no SASL-IR: XOAUTH2 after a "+"; refused: its JSON "+" answered with
+   * an empty line, then NO */
+  const STEP oauth[] = {
+      {"CAPABILITY", "* CAPABILITY IMAP4rev1 AUTH=XOAUTH2\r\n$ OK\r\n"},
+      {"AUTHENTICATE XOAUTH2", "+ \r\n"},
+      {"dXNlcj1tZUBvdXRsb29rLnRlc3QBYXV0aD1CZWFyZXIgdG9rMQEB",
+       "+ eyJzdGF0dXMiOiI0MDAifQ==\r\n"},
+      {"", "$ NO AUTHENTICATE failed.\r\n"},
+      {"LOGOUT", "* BYE\r\n$ OK\r\n"},
+  };
+  pid = imap_server("* OK hi", oauth, 5, &port);
+  ok = ctui_wm_imapc_open(&c, "127.0.0.1", port, CTUI_WM_MAIL_TLS_NONE, 5000,
+                          g_err, sizeof g_err) == 0;
+  CTUI_TEST_ASSERT(ok, "open: no capabilities in the greeting, so asked");
+  if (ok) {
+    g_err[0] = '\0';
+    CTUI_TEST_ASSERT(ctui_wm_imapc_login(&c, CTUI_WM_MAIL_AUTH_OAUTH2,
+                                         "me@outlook.test", "tok1", g_err,
+                                         sizeof g_err) != 0 &&
+                         strstr(g_err, "AUTHENTICATE failed"),
+                     "a refused token: the server's words (%s)", g_err);
+    ctui_wm_imapc_close(&c);
+  }
+  CTUI_TEST_ASSERT(server_status(pid) == 0,
+                   "XOAUTH2 without SASL-IR, then the error answered");
+
+  /* no AUTH=PLAIN: LOGIN, quoted */
+  const STEP login[] = {
+      {"LOGIN a@example.de \"p w\\\"x\"",
+       "$ OK [CAPABILITY IMAP4rev1] ok\r\n"},
+      {"LOGOUT", "$ OK\r\n"},
+  };
+  pid = imap_server("* OK [CAPABILITY IMAP4rev1] hi", login, 2, &port);
+  ok = ctui_wm_imapc_open(&c, "127.0.0.1", port, CTUI_WM_MAIL_TLS_NONE, 5000,
+                          g_err, sizeof g_err) == 0;
+  if (ok) {
+    CTUI_TEST_ASSERT(ctui_wm_imapc_login(&c, CTUI_WM_MAIL_AUTH_PASSWORD,
+                                         "a@example.de", "p w\"x", g_err,
+                                         sizeof g_err) == 0,
+                     "no AUTH=PLAIN: LOGIN with the password quoted");
+    ctui_wm_imapc_close(&c);
+  }
+  CTUI_TEST_ASSERT(server_status(pid) == 0, "LOGIN as expected");
+
+  /* a literal across lines; a BYE mid-command */
+  const STEP lit[] = {
+      {"CAPABILITY", "* CAPABILITY IMAP4rev1\r\n$ OK\r\n"},
+      {"NOOP", "* 1 FETCH (BODY[] {7}\r\nab\r\ncd FLAGS ())\r\n"
+               "* BYE shutting down\r\n"},
+  };
+  pid = imap_server("* OK hi", lit, 2, &port);
+  ok = ctui_wm_imapc_open(&c, "127.0.0.1", port, CTUI_WM_MAIL_TLS_NONE, 5000,
+                          g_err, sizeof g_err) == 0;
+  if (ok) {
+    CTUI_TEST_ASSERT(ctui_wm_imapc_cmd(&c, g_err, sizeof g_err, "NOOP") != 0 &&
+                         strstr(g_err, "hung up"),
+                     "a literal read whole, then a BYE ends the command");
+    ctui_wm_imapc_close(&c);
+  }
+  server_status(pid);
+
+  CTUI_TEST_ASSERT(ctui_wm_imapc_open(&c, "127.0.0.1", 1,
+                                      CTUI_WM_MAIL_TLS_NONE, 2000, g_err,
+                                      sizeof g_err) != 0 &&
+                       g_err[0],
+                   "nothing listening: refused, with why");
+}
+
+/* a token endpoint: one POST read, checked for want in its body, reply
+ * sent. Exit status 0 if the body had it */
+static pid_t token_server(const char *want, const char *reply, int *port) {
+  int lfd = listener(port);
+  if (lfd < 0) {
+    return -1;
+  }
+  pid_t pid = fork();
+  if (pid != 0) {
+    close(lfd);
+    return pid;
+  }
+  alarm(10);
+  int fd = accept(lfd, NULL, NULL);
+  char line[4096];
+  size_t len = 0;
+  while (read_line(fd, line, sizeof line) == 0 && line[0]) {
+    if (!strncasecmp(line, "Content-Length:", 15)) {
+      len = (size_t)atol(line + 15);
+    }
+  }
+  char body[4096] = "";
+  size_t got = 0;
+  while (got < len && got + 1 < sizeof body) {
+    ssize_t r = read(fd, body + got, len - got);
+    if (r <= 0) {
+      break;
+    }
+    got += (size_t)r;
+  }
+  body[got] = '\0';
+  dprintf(fd,
+          "HTTP/1.1 %s\r\nContent-Type: application/json\r\n"
+          "Content-Length: %zu\r\nConnection: close\r\n\r\n%s",
+          strstr(reply, "error") ? "400 Bad Request" : "200 OK",
+          strlen(reply), reply);
+  close(fd);
+  _exit(strstr(body, want) ? 0 : 1);
+}
+
+static void test_oauth_refresh(void) {
+  const CTUI_WM_MAIL_OAUTH *ms = ctui_wm_mail_oauth_for("outlook.office365.com");
+  char *form = ctui_wm_mail_oauth_form(ms, "r+/=1", "a b");
+  CTUI_TEST_ASSERT(form && !strcmp(form, "grant_type=refresh_token&client_id="
+                                         "THUNDERBIRDS-OAUTH-ID&"
+                                         "refresh_token=r%2B%2F%3D1&scope=a%20b"),
+                   "the refresh request, form-encoded; no secret for a "
+                   "public client");
+  free(form);
+
+  char *access;
+  int exp, rot;
+  CTUI_TEST_ASSERT(ctui_wm_mail_oauth_reply(
+                       200,
+                       "{\"access_token\":\"A\",\"expires_in\":3599,"
+                       "\"refresh_token\":\"R2\",\"token_type\":\"Bearer\"}",
+                       "R1", &access, &exp, &rot, g_err, sizeof g_err) == 0 &&
+                       !strcmp(access, "A") && exp == 3599 && rot,
+                   "a token, its lifetime, a new refresh token noticed");
+  free(access);
+  CTUI_TEST_ASSERT(ctui_wm_mail_oauth_reply(
+                       200, "{\"access_token\":\"A\"}", "R1", &access, &exp,
+                       &rot, g_err, sizeof g_err) == 0 &&
+                       exp == 3600 && !rot,
+                   "Google's way: no new refresh token; no lifetime: an hour");
+  free(access);
+  CTUI_TEST_ASSERT(
+      ctui_wm_mail_oauth_reply(400,
+                               "{\"error\":\"invalid_grant\",\"error_"
+                               "description\":\"AADSTS70000: gone.\\r\\nTrace "
+                               "ID: 1\"}",
+                               "R1", &access, &exp, &rot, g_err,
+                               sizeof g_err) != 0 &&
+          !access && !strcmp(g_err, "HTTP 400, invalid_grant: AADSTS70000: gone."),
+      "an error: its code and first line (%s)", g_err);
+  CTUI_TEST_ASSERT(ctui_wm_mail_oauth_reply(502, "<html>", "R1", &access, &exp,
+                                            &rot, g_err, sizeof g_err) != 0 &&
+                       strstr(g_err, "502"),
+                   "not JSON: the status");
+
+  /* end to end: a token from the endpoint, used for XOAUTH2 */
+  int tport, iport;
+  char url[128];
+  pid_t tpid = token_server("refresh_token=R1&scope=s1",
+                            "{\"access_token\":\"AT\",\"expires_in\":60}",
+                            &tport);
+  snprintf(url, sizeof url, "http://127.0.0.1:%d/token", tport);
+  CTUI_WM_MAIL_OAUTH local = {"127.0.0.1", "local", url, "cid", NULL, "s1",
+                              "s1"};
+  const STEP steps[] = {
+      /* user=u\1auth=Bearer AT\1\1 */
+      {"AUTHENTICATE XOAUTH2 dXNlcj11AWF1dGg9QmVhcmVyIEFUAQE=",
+       "$ OK [CAPABILITY IMAP4rev1] ok\r\n"},
+      {"STATUS INBOX", "* STATUS INBOX (MESSAGES 5 UNSEEN 2)\r\n$ OK\r\n"},
+      {"LOGOUT", "$ OK\r\n"},
+  };
+  pid_t ipid = imap_server(
+      "* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=XOAUTH2] hi", steps, 3, &iport);
+  CTUI_WM_MAIL_ACCOUNT a = {.id = "account1"};
+  a.in = (CTUI_WM_MAIL_SERVER){.type = "imap", .host = "127.0.0.1",
+                               .port = iport, .tls = CTUI_WM_MAIL_TLS_NONE,
+                               .auth = CTUI_WM_MAIL_AUTH_OAUTH2, .user = "u"};
+  CTUI_WM_MAIL_CHECK out;
+  ctui_wm_mail_check(&a, "R1", "s1", &local, 5000, &out);
+  CTUI_TEST_ASSERT(out.ok && out.refreshed && !out.rotated &&
+                       out.unseen == 2 && out.messages == 5,
+                   "check: token refreshed, XOAUTH2 with it, INBOX counted "
+                   "(%s)",
+                   out.err);
+  CTUI_TEST_ASSERT(server_status(tpid) == 0 && server_status(ipid) == 0,
+                   "both servers got what they should");
+
+  tpid = token_server("", "{\"error\":\"invalid_grant\"}", &tport);
+  snprintf(url, sizeof url, "http://127.0.0.1:%d/token", tport);
+  ctui_wm_mail_check(&a, "R1", "s1", &local, 5000, &out);
+  CTUI_TEST_ASSERT(!out.ok && !out.refreshed && strstr(out.err, "invalid_grant"),
+                   "a refused refresh: no login tried, the provider's why");
+  server_status(tpid);
+}
+
+int main(void) {
+  ctui_log_init(E_ERR);
+  snprintf(g_root, sizeof g_root, "/tmp/ctui-wm-mail-test-XXXXXX");
+  CTUI_TEST_ASSERT(mkdtemp(g_root) != NULL, "scratch dir");
+  test_prefs();
+  test_accounts();
+  test_oauth();
+  test_profile();
+  test_vault();
+  test_imap_parse();
+  test_b64();
+  test_imapc();
+  test_oauth_refresh();
+  char cmd[128];
+  snprintf(cmd, sizeof cmd, "rm -rf %s", g_root);
+  (void)!system(cmd);
+  return ctui_test_summary();
+}
