@@ -53,6 +53,7 @@ int ctui_wm_layout_editor_run(const CTUI_WM_CONFIG *cfg, const char *screen,
 static int run_overlay(const CTUI_WM_CONFIG *cfg, CTUI_WIDGET *content,
                        const CTUI_WM_JSON *settings) {
   const CTUI_WM_POPUPS_CFG *pc = &cfg->popups;
+  ctui_wm_zone_set_look(cfg);
   if (!pc->border) {
     return ctui_wm_zone_run_root(content);
   }
@@ -232,6 +233,7 @@ int ctui_wm_osd_run(const CTUI_WM_CONFIG *cfg, int verbosity) {
   }
   ctui_logf(E_INF, "[CTUI_WM:ZONE] - starting the OSD @ tick %d\n",
             ctui_tick_advance());
+  ctui_wm_icon_enable((ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   const CTUI_WM_JSON *s = cfg->osd.settings;
   CTUI_WM_OSDVIEW *ov = malloc(sizeof(*ov));
   *ov = ctui_wm_osdview_make();

@@ -30,6 +30,13 @@ typedef enum {
   CTUI_WM_PICTO_CUP,        /* ☕ sleep is blocked */
   CTUI_WM_PICTO_WIRED,      /* 🖧 a wired network */
   CTUI_WM_PICTO_TRANSFER,   /* ⇅ another connection */
+  CTUI_WM_PICTO_SUN,        /* ☀ a display's brightness */
+  CTUI_WM_PICTO_LAMP,       /* ● a smart light, its glass in the accent (or
+                             * the control's tint: its colour); off: ○ */
+  CTUI_WM_PICTO_DISK,       /* 💾 a drive */
+  CTUI_WM_PICTO_DISC,       /* 💿 an optical disc */
+  CTUI_WM_PICTO_LOCK,       /* 🔒 secured */
+  CTUI_WM_PICTO_NOTE,       /* ♪ something playing */
   CTUI_WM_PICTOS,
 } CTUI_WM_PICTO;
 

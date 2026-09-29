@@ -28,6 +28,7 @@ typedef enum {
                        * show */
   CTUI_WM_CTL_PICTO,  /* a pictogram (picto.h) with its state in value of
                        * max; OFF greys it (a muted speaker is crossed) */
+  CTUI_WM_CTL_RADIO,  /* a sunken round field, a dot in it when CHECKED */
   CTUI_WM_CTL_KINDS,
 } CTUI_WM_CTL_KIND;
 
@@ -40,13 +41,15 @@ typedef enum {
 
 typedef enum {
   CTUI_WM_GLYPH_NONE,
-  CTUI_WM_GLYPH_CLOSE, /* ✕ */
-  CTUI_WM_GLYPH_EJECT, /* ⏏ */
-  CTUI_WM_GLYPH_PLAY,  /* ▶ */
-  CTUI_WM_GLYPH_PAUSE, /* ⏸ */
-  CTUI_WM_GLYPH_PREV,  /* ⏮ */
-  CTUI_WM_GLYPH_NEXT,  /* ⏭ */
-  CTUI_WM_GLYPH_STOP,  /* ⏹ */
+  CTUI_WM_GLYPH_CLOSE,   /* ✕ */
+  CTUI_WM_GLYPH_EJECT,   /* ⏏ */
+  CTUI_WM_GLYPH_PLAY,    /* ▶ */
+  CTUI_WM_GLYPH_PAUSE,   /* ⏸ */
+  CTUI_WM_GLYPH_PREV,    /* ⏮ */
+  CTUI_WM_GLYPH_NEXT,    /* ⏭ */
+  CTUI_WM_GLYPH_STOP,    /* ⏹ */
+  CTUI_WM_GLYPH_REFRESH, /* ↻ */
+  CTUI_WM_GLYPH_BUSY,    /* … */
   CTUI_WM_GLYPHS,
 } CTUI_WM_GLYPH;
 
@@ -56,7 +59,12 @@ typedef struct {
   unsigned flags; /* CTUI_WM_CTL_FLAG */
   CTUI_WM_GLYPH glyph;
   CTUI_WM_PICTO picto; /* CTUI_WM_CTL_PICTO's */
+  /* a pictogram's own colour for its accent part, as 0xRRGGBB with
+   * CTUI_WM_CTL_TINT set (a smart light's); 0 = the look's accent */
+  uint32_t tint;
 } CTUI_WM_CONTROL;
+
+#define CTUI_WM_CTL_TINT 0x1000000u
 
 /* rewrites c's numbers to the pixels they land on in a w x h box (a
  * slider's value = its thumb's x, max = the thumb's travel, ...), so

@@ -249,6 +249,29 @@ int main(void) {
                    "the rest; an open network has no lock; no cable, no "
                    "wired row");
   ctui_screen_free(screen);
+  drawn_begin();
+  screen = render(&nv, 6, 32);
+  CTUI_TEST_ASSERT(drawn_at(screen, 0, 6, 4) && drawn_at(screen, 0, 30, 2) &&
+                       ctui_test_row_contains(screen, 0, "Wi-Fi ") &&
+                       !ctui_test_row_contains(screen, 0, "on"),
+                   "in a look: the switch a toggle, ↻ a chip");
+  CTUI_TEST_ASSERT(drawn_at(screen, 1, 0, 4) && drawn_at(screen, 1, 28, 2) &&
+                       drawn_at(screen, 1, 30, 2) &&
+                       ctui_test_row_contains(screen, 1, " HomeWLAN") &&
+                       drawn_at(screen, 3, 0, 4) && drawn_cells(screen, 3) == 4,
+                   "... bars, lock and ✕ drawn; an open one: the bars alone");
+  ctui_screen_free(screen);
+  drawn_end();
+  {
+    char dc[256];
+    CTUI_TEST_ASSERT(ctui_wm_netview_click(&nv, 1, 30, dc, sizeof dc) &&
+                         strstr(dc, "\"disconnect\"") &&
+                         ctui_wm_netview_click(&nv, 0, 8, dc, sizeof dc) &&
+                         strstr(dc, "\"wifi\"") &&
+                         ctui_wm_netview_click(&nv, 0, 30, dc, sizeof dc) &&
+                         strstr(dc, "\"scan\""),
+                     "... the clicks land on them");
+  }
 
   char cmd[512];
   CTUI_TEST_ASSERT(ctui_wm_netview_click(&nv, 0, 1, cmd, sizeof cmd) &&

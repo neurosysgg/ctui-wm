@@ -129,7 +129,10 @@ static void put_bar_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                         CTUI_WM_VOLVIEW *vv, int row, int list, int item) {
   const CTUI_WM_VOLVIEW_ITEM *it = &vv->lists[list].items[item];
   unsigned char tone = it->mute ? vv->mute_fg : vv->fg;
-  ctui_widget_puts_cut(self, comp, row, 0, glyph(list, it), 2, tone, vv->bg);
+  static const CTUI_WM_PICTO pictos[] = {CTUI_WM_PICTO_SPEAKER,
+                                         CTUI_WM_PICTO_MIC, CTUI_WM_PICTO_NOTE};
+  ctui_wm_drawn_picto(self, comp, row, 0, pictos[list], it->percent, vv->max,
+                      it->mute, glyph(list, it), 2, tone, vv->bg);
   add_hit(vv, row, 0, 2, CTUI_WM_VOLVIEW_MUTE, list, item);
   char lv[16], widest[16];
   level(it, lv, sizeof lv);
@@ -144,7 +147,13 @@ static void put_bar_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   if (bar >= 3) {
     int pct = it->percent < vv->max ? it->percent : vv->max;
     int filled = (int)((double)bar * pct / vv->max + 0.5);
-    for (int i = 0; i < bar; i++) {
+    CTUI_WM_CONTROL slider = {.kind = CTUI_WM_CTL_SLIDER,
+                              .value = pct,
+                              .max = vv->max,
+                              .flags = it->mute ? CTUI_WM_CTL_OFF : 0};
+    int drawn = ctui_wm_drawn_or_text(self, comp, row, bar0, &slider, bar, NULL,
+                                      bar, vv->fg, vv->bg);
+    for (int i = 0; i < bar && !drawn; i++) {
       ctui_widget_puts(self, comp, row, bar0 + i, i < filled ? "━" : "─",
                        i < filled && !it->mute ? vv->bar_fg : vv->dim_fg,
                        vv->bg);

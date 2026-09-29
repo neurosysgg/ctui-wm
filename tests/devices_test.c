@@ -184,6 +184,17 @@ int main(void) {
                        ctui_test_row_contains(screen, 2, "in use ⏏"),
                    "a refusal in place of the size");
   ctui_screen_free(screen);
+  drawn_begin();
+  screen = render(&view, 5, 32);
+  CTUI_TEST_ASSERT(drawn_at(screen, 0, 0, 2) && drawn_at(screen, 0, 30, 2) &&
+                       drawn_at(screen, 1, 0, 2) &&
+                       drawn_at(screen, 1, 30, 2) &&
+                       ctui_test_row_contains(screen, 0, " HOLIDAY") &&
+                       ctui_test_row_contains(screen, 0, "4.7 GB") &&
+                       !ctui_test_row_contains(screen, 0, "⏏"),
+                   "in a look: disc and drive drawn, ⏏ and … chips");
+  ctui_screen_free(screen);
+  drawn_end();
 
   char cmd[256];
   CTUI_TEST_ASSERT(ctui_wm_devview_click(&view, 0, 5, 0, cmd, sizeof cmd) &&

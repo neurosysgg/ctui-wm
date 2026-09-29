@@ -199,7 +199,13 @@ static void put_progress(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     return;
   }
   int filled = (int)((double)bar * (double)pos / (double)p->length + 0.5);
-  for (int i = 0; i < bar; i++) {
+  /* in a look: a progress bar (a new image only per chunk / pixel) */
+  CTUI_WM_CONTROL level = {.kind = CTUI_WM_CTL_LEVEL,
+                           .value = (int)(pos * 1000 / p->length),
+                           .max = 1000};
+  int drawn = ctui_wm_drawn_or_text(self, comp, row, col + 1, &level, bar, NULL,
+                                    bar, mv->bar_fg, mv->bg);
+  for (int i = 0; i < bar && !drawn; i++) {
     ctui_widget_puts(self, comp, row, col + 1 + i, i < filled ? "━" : "─",
                      i < filled ? mv->bar_fg : mv->dim_fg, mv->bg);
   }

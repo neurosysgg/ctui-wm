@@ -178,6 +178,18 @@ int main(void) {
                        ctui_test_row_contains(screen, 4, "ᛒ  GBK_H619A"),
                    "paired, then new ones with the generic glyph");
   ctui_screen_free(screen);
+  drawn_begin();
+  screen = render(&bv, 7, 32);
+  CTUI_TEST_ASSERT(drawn_at(screen, 0, 10, 4) && drawn_at(screen, 0, 30, 2) &&
+                       drawn_at(screen, 1, 0, 2) &&
+                       drawn_at(screen, 1, 30, 2) &&
+                       drawn_at(screen, 4, 0, 2) &&
+                       ctui_test_row_contains(screen, 1, " AirPods") &&
+                       ctui_test_row_contains(screen, 1, "80%"),
+                   "in a look: toggle, … chip, the kinds' pictograms, ✕ "
+                   "chip");
+  ctui_screen_free(screen);
+  drawn_end();
 
   char cmd[256];
   CTUI_TEST_ASSERT(ctui_wm_btview_click(&bv, 0, 11, cmd, sizeof cmd) &&

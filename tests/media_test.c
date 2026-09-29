@@ -139,6 +139,15 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 3, "⏮   ⏸   ⏭"),
                    "buttons centered, pause while playing");
   ctui_screen_free(screen);
+  drawn_begin();
+  screen = render(&mv, rows, cols);
+  CTUI_TEST_ASSERT(drawn_at(screen, 2, 5, 14) &&
+                       ctui_test_row_contains(screen, 2, "1:15 ") &&
+                       ctui_test_row_contains(screen, 2, " 4:35") &&
+                       !ctui_test_row_contains(screen, 2, "━"),
+                   "in a look: the progress bar drawn between the times");
+  ctui_screen_free(screen);
+  drawn_end();
 
   char cmd[256];
   /* buttons at cols 7, 11, 15 of 24 */

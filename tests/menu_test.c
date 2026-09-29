@@ -10,6 +10,8 @@
 #include "widgets/icon.h"
 #include "widgets/menuview.h"
 
+#include "drawn_fixture.h"
+
 #include "ctui.h"
 #include "ctui_test.h"
 
@@ -158,6 +160,13 @@ static void test_popup(void) {
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "Open") &&
                        ctui_test_row_contains(screen, 2, "[x] Check"),
                    "top level with toggle marks");
+  drawn_begin();
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(drawn_at(screen, 2, 1, 2) &&
+                       ctui_test_cell(screen, 2, 5) == 'C' &&
+                       !ctui_test_row_contains(screen, 2, "[x]"),
+                   "in a look: a drawn check box, the label where it was");
+  drawn_end();
 
   /* the app drops the submenu we're in */
   mv.path[0] = 6;

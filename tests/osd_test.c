@@ -2,8 +2,13 @@
  * layer would, its JSON, and the popup widget (widgets/osdview.c)
  * rendering it. The bus side (the name dance around plasmashell's unit)
  * is covered live -- see HISTORY.md. */
+/* setenv(), mkdtemp() (drawn_fixture.h) are POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
 #include "services/osd.h"
 #include "widgets/osdview.h"
+
+#include "drawn_fixture.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -105,6 +110,13 @@ int main(void) {
                        ctui_test_cell(screen, 1, 32) == 0x2591 &&
                        ctui_test_cell(screen, 1, 38) == '%',
                    "a bar of value/max, the number right-aligned");
+  drawn_begin();
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(drawn_at(screen, 1, 9, 24) &&
+                       ctui_test_row_contains(screen, 1, " Volume  ") &&
+                       ctui_test_row_contains(screen, 1, " 60% "),
+                   "in a look: the bar drawn over its cells");
+  drawn_end();
 
   /* 95 -> 100 of 100: same bar length, number ends in the same column */
   CTUI_WM_OSD_ARGS v95 = {.ints = {95}, .int_count = 1};

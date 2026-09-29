@@ -80,18 +80,27 @@ static void add_hit(CTUI_WM_BTVIEW *bv, int row, int col0, int col1,
   }
 }
 
-static const char *glyph(const CTUI_WM_BTVIEW_DEV *d) {
+/* a device's glyph, and its pictogram in a look (drawn.h) into *picto */
+static const char *glyph(const CTUI_WM_BTVIEW_DEV *d, CTUI_WM_PICTO *picto) {
   static const struct {
     const char *kind, *glyph;
+    CTUI_WM_PICTO picto;
   } glyphs[] = {
-      {"audio", "🎧"},  {"mouse", "🖱"},  {"keyboard", "⌨"},  {"phone", "📱"},
-      {"tablet", "📱"}, {"gaming", "🎮"}, {"computer", "💻"},
+      {"audio", "🎧", CTUI_WM_PICTO_HEADPHONES},
+      {"mouse", "🖱", CTUI_WM_PICTO_MOUSE},
+      {"keyboard", "⌨", CTUI_WM_PICTO_KEYBOARD},
+      {"phone", "📱", CTUI_WM_PICTO_PHONE},
+      {"tablet", "📱", CTUI_WM_PICTO_PHONE},
+      {"gaming", "🎮", CTUI_WM_PICTO_GAMEPAD},
+      {"computer", "💻", CTUI_WM_PICTO_COMPUTER},
   };
   for (size_t i = 0; i < sizeof glyphs / sizeof *glyphs; i++) {
     if (strcmp(d->kind, glyphs[i].kind) == 0) {
+      *picto = glyphs[i].picto;
       return glyphs[i].glyph;
     }
   }
+  *picto = CTUI_WM_PICTO_BLUETOOTH;
   return GLYPH_BT;
 }
 
@@ -144,16 +153,23 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int col = ctui_widget_puts_cut(self, comp, 0, 0, "Bluetooth ", self->w,
                                  bv->fg, bv->bg);
   const char *sw = bv->blocked ? "off (blocked)" : bv->powered ? "on" : "off";
-  int w = ctui_widget_puts_cut(self, comp, 0, col, sw, self->w - col,
-                               bv->powered ? bv->good_fg : bv->dim_fg, bv->bg);
+  /* blocked stays words: rfkill's to undo, not ours */
+  CTUI_WM_CONTROL toggle = {.kind = CTUI_WM_CTL_TOGGLE,
+                            .flags = bv->powered ? CTUI_WM_CTL_CHECKED : 0};
+  int w =
+      ctui_wm_drawn_or_text(self, comp, 0, col, bv->blocked ? NULL : &toggle,
+                            CTUI_WM_DRAWN_TOGGLE_COLS, sw, self->w - col,
+                            bv->powered ? bv->good_fg : bv->dim_fg, bv->bg);
   /* rfkill: switching it back on is rfkill's (or the key's) job */
   if (!bv->blocked) {
     add_hit(bv, 0, 0, col + w, CTUI_WM_BTVIEW_POWER, 0);
   }
   if (bv->powered && self->w >= col + w + 3) {
-    ctui_widget_puts_cut(self, comp, 0, self->w - 1,
-                         bv->discovering ? GLYPH_BUSY : GLYPH_SCAN, 1,
-                         bv->discovering ? bv->warn_fg : bv->fg, bv->bg);
+    ctui_wm_drawn_end_chip(self, comp, 0,
+                           bv->discovering ? CTUI_WM_GLYPH_BUSY
+                                           : CTUI_WM_GLYPH_REFRESH,
+                           bv->discovering ? GLYPH_BUSY : GLYPH_SCAN,
+                           bv->discovering ? bv->warn_fg : bv->fg, bv->bg);
     add_hit(bv, 0, self->w - 2, self->w, CTUI_WM_BTVIEW_SCAN, 0);
   }
 }
@@ -167,12 +183,18 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        : d->connecting ? bv->warn_fg
                        : d->paired     ? bv->fg
                                        : bv->dim_fg;
-  ctui_widget_puts_cut(self, comp, row, 0, glyph(d), 2, tone, bv->bg);
+  CTUI_WM_PICTO picto;
+  const char *g = glyph(d, &picto);
+  /* greyed: not in use (in range, or paired and away) */
+  ctui_wm_drawn_picto(self, comp, row, 0, picto, 0, 0, !on && !d->paired, g, 2,
+                      tone, bv->bg);
   int end = self->w;
   if (on) {
-    ctui_widget_puts_cut(self, comp, row, self->w - 1,
-                         d->connecting ? GLYPH_BUSY : GLYPH_DISCONNECT, 1,
-                         d->connecting ? bv->warn_fg : bv->fg, bv->bg);
+    ctui_wm_drawn_end_chip(self, comp, row,
+                           d->connecting ? CTUI_WM_GLYPH_BUSY
+                                         : CTUI_WM_GLYPH_CLOSE,
+                           d->connecting ? GLYPH_BUSY : GLYPH_DISCONNECT,
+                           d->connecting ? bv->warn_fg : bv->fg, bv->bg);
     add_hit(bv, row, self->w - 2, self->w, CTUI_WM_BTVIEW_DISCONNECT, i);
     end -= 2;
   }

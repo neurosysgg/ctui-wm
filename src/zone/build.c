@@ -250,6 +250,10 @@ void ctui_wm_zone_begin(const CTUI_WM_CONFIG *cfg, const char *screen,
   ctui_wm_zone_here.screen = screen;
   ctui_wm_zone_here.zone = zone;
   g_build_count = g_opener_count = 0;
+  ctui_wm_zone_set_look(cfg);
+}
+
+void ctui_wm_zone_set_look(const CTUI_WM_CONFIG *cfg) {
   /* the widgets draw their controls in it (widgets/drawn.h); a bad one
    * was the supervisor's error at load, text here */
   CTUI_WM_LOOK look;

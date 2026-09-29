@@ -262,6 +262,20 @@ int main(void) {
                        !ctui_test_row_contains(screen, 6, "pw-cat"),
                    "streams while two rows fit");
   ctui_screen_free(screen);
+  drawn_begin();
+  screen = render(&vv, rows, cols);
+  CTUI_TEST_ASSERT(
+      drawn_at(screen, 1, 0, 2) && drawn_at(screen, 1, 3, 22) &&
+          drawn_at(screen, 3, 0, 2) && drawn_at(screen, 3, 3, 22) &&
+          drawn_at(screen, 5, 0, 2) && drawn_at(screen, 5, 3, 22) &&
+          ctui_test_row_contains(screen, 1, "46%") &&
+          ctui_test_row_contains(screen, 3, "mute") &&
+          !ctui_test_row_contains(screen, 1, "━") &&
+          drawn_cells(screen, 0) == 0,
+      "in a look: speaker, mic, note and sliders drawn, the "
+      "names and levels text");
+  ctui_screen_free(screen);
+  drawn_end();
 
   char cmd[512];
   CTUI_TEST_ASSERT(ctui_wm_volview_mouse(&vv, 0, 20, 0, 1, cmd, sizeof cmd) &&

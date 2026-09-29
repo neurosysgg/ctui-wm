@@ -21,6 +21,10 @@ extern CTUI_WM_ZONE_HERE ctui_wm_zone_here;
 void ctui_wm_zone_begin(const CTUI_WM_CONFIG *cfg, const char *screen,
                         const char *zone);
 
+/* the config's "look" as this process's (widgets/drawn.h): what
+ * ctui_wm_zone_begin() does for a zone, the overlays call it alone */
+void ctui_wm_zone_set_look(const CTUI_WM_CONFIG *cfg);
+
 /* a built-in widget's name -> its builder (zone/builders.c) */
 typedef struct {
   const char *name;

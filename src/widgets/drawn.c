@@ -93,7 +93,7 @@ int ctui_wm_drawn_or_text(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                           const char *text, int max_w, unsigned char fg,
                           unsigned char bg) {
   const CTUI_WM_LOOK *l = ctui_wm_drawn_look();
-  unsigned int id = l && cols <= max_w && col + cols <= self->w
+  unsigned int id = l && c && cols <= max_w && col + cols <= self->w
                         ? ctui_wm_drawn_id(c, l, cols, 1)
                         : 0;
   if (!id) {
@@ -116,4 +116,23 @@ int ctui_wm_drawn_picto(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                        .flags = off ? CTUI_WM_CTL_OFF : 0};
   return ctui_wm_drawn_or_text(self, comp, row, col, &c,
                                CTUI_WM_DRAWN_PICTO_COLS, glyph, max_w, fg, bg);
+}
+
+int ctui_wm_drawn_chip(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                       int col, CTUI_WM_GLYPH g, unsigned flags,
+                       const char *text, int max_w, unsigned char fg,
+                       unsigned char bg) {
+  CTUI_WM_CONTROL c = {.kind = CTUI_WM_CTL_CHIP, .glyph = g, .flags = flags};
+  return ctui_wm_drawn_or_text(self, comp, row, col, &c,
+                               CTUI_WM_DRAWN_PICTO_COLS, text, max_w, fg, bg);
+}
+
+void ctui_wm_drawn_end_chip(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                            CTUI_WM_GLYPH g, const char *text, unsigned char fg,
+                            unsigned char bg) {
+  int col = self->w - CTUI_WM_DRAWN_PICTO_COLS;
+  if (col < 0 || !ctui_wm_drawn_chip(self, comp, row, col, g, 0, NULL,
+                                     CTUI_WM_DRAWN_PICTO_COLS, fg, bg)) {
+    ctui_widget_puts_cut(self, comp, row, self->w - 1, text, 1, fg, bg);
+  }
 }

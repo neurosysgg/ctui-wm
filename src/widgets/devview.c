@@ -124,13 +124,15 @@ static void render_volume(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   unsigned char tone = v->busy      ? dv->warn_fg
                        : v->mounted ? dv->good_fg
                                     : dv->fg;
-  ctui_widget_puts_cut(self, comp, row, 0,
-                       v->optical ? GLYPH_DISC : GLYPH_DRIVE, 2, tone, dv->bg);
+  ctui_wm_drawn_picto(
+      self, comp, row, 0, v->optical ? CTUI_WM_PICTO_DISC : CTUI_WM_PICTO_DISK,
+      0, 0, 0, v->optical ? GLYPH_DISC : GLYPH_DRIVE, 2, tone, dv->bg);
   int end = self->w;
   if (v->busy || v->removable || v->mounted) {
-    ctui_widget_puts_cut(self, comp, row, self->w - 1,
-                         v->busy ? GLYPH_BUSY : GLYPH_EJECT, 1,
-                         v->busy ? dv->warn_fg : dv->fg, dv->bg);
+    ctui_wm_drawn_end_chip(self, comp, row,
+                           v->busy ? CTUI_WM_GLYPH_BUSY : CTUI_WM_GLYPH_EJECT,
+                           v->busy ? GLYPH_BUSY : GLYPH_EJECT,
+                           v->busy ? dv->warn_fg : dv->fg, dv->bg);
     if (!v->busy) {
       add_hit(dv, row, self->w - 2, self->w, CTUI_WM_DEVVIEW_REMOVE, i);
     }

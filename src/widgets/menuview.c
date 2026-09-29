@@ -3,6 +3,7 @@
 
 #include "widgets/menuview.h"
 
+#include "widgets/drawn.h"
 #include "widgets/icon.h"
 
 #include <stdio.h>
@@ -283,7 +284,17 @@ void ctui_wm_menuview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       } else if (item->toggle == 2) {
         mark = item->state == 1 ? "(\xe2\x80\xa2) " : "( ) ";
       }
-      put_cut(self, comp, row, col, self->w - 1, mark, fg, bg);
+      /* in a look: a check box / radio button over the brackets */
+      CTUI_WM_CONTROL box = {
+          .kind = item->toggle == 2 ? CTUI_WM_CTL_RADIO : CTUI_WM_CTL_CHECK,
+          .flags = (item->state == 1 ? CTUI_WM_CTL_CHECKED : 0) |
+                   (item->enabled ? 0 : CTUI_WM_CTL_OFF)};
+      if (!item->toggle ||
+          !ctui_wm_drawn_or_text(self, comp, row, col, &box,
+                                 CTUI_WM_DRAWN_PICTO_COLS, NULL,
+                                 self->w - 1 - col, fg, bg)) {
+        put_cut(self, comp, row, col, self->w - 1, mark, fg, bg);
+      }
       col += 4;
     }
     if (icons) {

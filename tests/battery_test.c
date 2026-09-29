@@ -349,6 +349,27 @@ int main(void) {
                        ctui_test_row_contains(screen, 3, "BAT0"),
                    "a brightness row under the switch, before the batteries");
   ctui_screen_free(screen);
+  drawn_begin();
+  screen = render(&bv, 8, 40);
+  CTUI_TEST_ASSERT(
+      drawn_at(screen, 1, 20, 4) &&
+          ctui_test_row_contains(screen, 1, "block sleep & lock:") &&
+          !ctui_test_row_contains(screen, 1, " on"),
+      "in a look: the switch a toggle");
+  CTUI_TEST_ASSERT(drawn_at(screen, 2, 0, 2) && drawn_at(screen, 2, 17, 18) &&
+                       ctui_test_cell(screen, 2, 3) == 'L' &&
+                       ctui_test_row_contains(screen, 2, "90%"),
+                   "... the sun and a slider on the brightness row");
+  CTUI_TEST_ASSERT(drawn_at(screen, 3, 0, 2) && drawn_at(screen, 3, 30, 5) &&
+                       ctui_test_row_contains(screen, 3, "BAT0") &&
+                       !ctui_test_row_contains(screen, 3, "▰"),
+                   "... a battery's pictogram and gauge");
+  ctui_screen_free(screen);
+  drawn_end();
+  CTUI_TEST_ASSERT(ctui_wm_batview_click(&bv, 1, 22, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"block\""),
+                   "... the toggle flips the block");
+  ctui_screen_free(render(&bv, 8, 40)); /* the text layout's hits again */
   CTUI_TEST_ASSERT(ctui_wm_batview_mouse(&bv, 2, 5, 1, cmd, sizeof cmd) &&
                        strcmp(cmd,
                               "{\"cmd\":\"battery\",\"action\":\"brightness\","

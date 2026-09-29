@@ -68,6 +68,19 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
     c->value = share(c->value, c->max, len);
     c->max = len > 0 ? len : 1;
     c->span = 0;
+    if (l->chunk > 0) {
+      /* chunks: the end of the last one shown (paint.h's rule), so a
+       * progress bar makes a new image per chunk, not per pixel */
+      int step = l->chunk + l->gap, shown = 0;
+      for (int at = 0; at < len; at += step) {
+        int cw = min2(l->chunk, len - at);
+        if (c->value < at + (cw + 1) / 2) {
+          break;
+        }
+        shown = at + cw;
+      }
+      c->value = shown;
+    }
     break;
   }
   case CTUI_WM_CTL_SIGNAL:
@@ -96,10 +109,14 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
   }
   if (c->kind != CTUI_WM_CTL_PICTO) {
     c->picto = CTUI_WM_PICTO_NONE;
+    c->tint = 0;
+  } else if (!(c->tint & CTUI_WM_CTL_TINT) || (c->flags & CTUI_WM_CTL_OFF)) {
+    c->tint = 0; /* off paints it all disabled: the colour doesn't show */
   }
   /* what a kind doesn't draw mustn't split its cache entries */
   int button = c->kind == CTUI_WM_CTL_BUTTON || c->kind == CTUI_WM_CTL_CHIP;
-  int check = c->kind == CTUI_WM_CTL_CHECK || c->kind == CTUI_WM_CTL_TOGGLE;
+  int check = c->kind == CTUI_WM_CTL_CHECK || c->kind == CTUI_WM_CTL_TOGGLE ||
+              c->kind == CTUI_WM_CTL_RADIO;
   if (!button) {
     c->glyph = CTUI_WM_GLYPH_NONE;
     c->flags &= ~(unsigned)CTUI_WM_CTL_PRESSED;
@@ -116,9 +133,11 @@ uint64_t ctui_wm_control_key(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
                              int w, int h) {
   CTUI_WM_CONTROL s = *c;
   ctui_wm_control_snap(&s, l, w, h);
-  const uint32_t f[] = {(uint32_t)s.kind, (uint32_t)s.value, (uint32_t)s.max,
-                        (uint32_t)s.span, s.flags,           (uint32_t)s.glyph,
-                        (uint32_t)w,      (uint32_t)h,       (uint32_t)s.picto};
+  const uint32_t f[] = {(uint32_t)s.kind,  (uint32_t)s.value,
+                        (uint32_t)s.max,   (uint32_t)s.span,
+                        s.flags,           (uint32_t)s.glyph,
+                        (uint32_t)w,       (uint32_t)h,
+                        (uint32_t)s.picto, s.tint};
   uint64_t k = ctui_wm_look_hash(l);
   for (size_t i = 0; i < sizeof f / sizeof *f; i++) {
     for (int b = 0; b < 4; b++) {
@@ -167,6 +186,27 @@ static void skip(GRID *g, int flip) {
   bar(g, x + tw, 0, b, n);
 }
 
+/* ↻: a 1 px ring open at the top right, its arrowhead there (pixel art:
+ * a ring this small drawn from its radius comes out a blob), scaled by
+ * whole factors into the grid */
+static void refresh(const GRID *g) {
+  static const char ART[] = "...ttt.t."
+                            ".tt...tt."
+                            ".t...ttt."
+                            "t........"
+                            "t.......t"
+                            "t.......t"
+                            ".t.....t."
+                            ".tt...tt."
+                            "...ttt...";
+  int k = max2(1, g->n / 9), o = (g->n - 9 * k) / 2;
+  for (int i = 0; i < 81; i++) {
+    if (ART[i] == 't') {
+      bar(g, o + i % 9 * k, o + i / 9 * k, k, k);
+    }
+  }
+}
+
 static void glyph(CTUI_WM_CANVAS *c, int x, int y, int w, int h, int inset,
                   CTUI_WM_GLYPH which, const unsigned char *rgb) {
   int side = min2(w, h);
@@ -210,6 +250,17 @@ static void glyph(CTUI_WM_CANVAS *c, int x, int y, int w, int h, int inset,
   case CTUI_WM_GLYPH_PREV:
     skip(&g, 1);
     break;
+  case CTUI_WM_GLYPH_REFRESH:
+    refresh(&g);
+    break;
+  case CTUI_WM_GLYPH_BUSY: {
+    /* three dots on the baseline */
+    int d = max2(1, n / 5), gap = (n - 3 * d) / 2;
+    for (int i = 0; i < 3; i++) {
+      bar(&g, i * (d + gap), n - d, d, d);
+    }
+    break;
+  }
   case CTUI_WM_GLYPH_NEXT:
     skip(&g, 0);
     break;
@@ -302,6 +353,37 @@ static void paint_check(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
   }
 }
 
+/* 95's radio button: a 12 px circle, its outer ring shadow top-left and
+ * highlight bottom-right, the inner dark / light, groove inside, a dot
+ * when checked -- rings from the distance to the centre, as a role mask
+ * (whole-factor scaled like a pictogram). No bevel: one dark ring. */
+#define RADIO 12
+static void paint_radio(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
+                        const CTUI_WM_LOOK *l) {
+  char px[RADIO * RADIO + 1];
+  int on = !!(c->flags & CTUI_WM_CTL_CHECKED),
+      off = !!(c->flags & CTUI_WM_CTL_OFF);
+  for (int y = 0; y < RADIO; y++) {
+    for (int x = 0; x < RADIO; x++) {
+      /* doubled coordinates around the centre (5.5, 5.5) */
+      int dx = 2 * x - (RADIO - 1), dy = 2 * y - (RADIO - 1);
+      int d2 = dx * dx + dy * dy, lit = dx + dy > 0;
+      char ch = '.';
+      if (d2 <= 12 * 12 && d2 > 10 * 10) {
+        ch = !l->bevel ? 'd' : lit ? 'h' : 's';
+      } else if (d2 <= 10 * 10 && d2 > 8 * 8 && l->bevel) {
+        ch = lit ? 'l' : 'd';
+      } else if (d2 <= 10 * 10) {
+        ch = on && d2 <= 4 * 4 ? (off ? 'x' : 't') : 'g';
+      }
+      px[y * RADIO + x] = ch;
+    }
+  }
+  px[RADIO * RADIO] = '\0';
+  CTUI_WM_MASK m = {RADIO, RADIO, px};
+  ctui_wm_paint_mask(cv, 0, 0, cv->w, cv->h, &m, l, 0);
+}
+
 static void paint_toggle(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
                          const CTUI_WM_LOOK *l) {
   int w = cv->w, h = cv->h, m = margin(h), th = h - 2 * m;
@@ -387,9 +469,20 @@ void ctui_wm_control_paint(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
   case CTUI_WM_CTL_SCROLL:
     paint_scroll(&cv, c, l);
     break;
-  case CTUI_WM_CTL_PICTO:
+  case CTUI_WM_CTL_PICTO: {
+    CTUI_WM_LOOK tinted = *l;
+    if ((c->tint & CTUI_WM_CTL_TINT) && !(c->flags & CTUI_WM_CTL_OFF)) {
+      unsigned char *a = tinted.color[CTUI_WM_LOOK_ACCENT];
+      a[0] = (unsigned char)(c->tint >> 16);
+      a[1] = (unsigned char)(c->tint >> 8);
+      a[2] = (unsigned char)c->tint;
+    }
     ctui_wm_picto_paint(&cv, 0, 0, w, h, c->picto, c->value, c->max,
-                        !!(c->flags & CTUI_WM_CTL_OFF), l);
+                        !!(c->flags & CTUI_WM_CTL_OFF), &tinted);
+    break;
+  }
+  case CTUI_WM_CTL_RADIO:
+    paint_radio(&cv, c, l);
     break;
   default:
     break;

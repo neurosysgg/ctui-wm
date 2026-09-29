@@ -911,9 +911,13 @@ covers the cells its glyph did (a pictogram takes 2), so clicks work as
 before. Only in kitty; without `look` (or with `false`) everything stays
 text.
 
-So far this covers the one-row widgets (a top bar: `media`, `volume`,
-`network`, `battery`, `bluetooth`, `devices`); the widget column's rows,
-sliders and gauges come next.
+The top bar's one-row widgets (`media`, `volume`, `network`, `battery`,
+`bluetooth`, `devices`) and the widget column's rows alike: the volume
+and brightness bars become sliders, a battery's `▰▱` a gauge, the media
+progress and the OSD's bar progress bars, "on"/"off" switches (Wi-Fi,
+Bluetooth, block sleep & lock) toggles, a row's ✕ ⏏ ↻ … chips, 🔒 💾 💿
+♪ ☀ pictograms, and a smart light a bulb in its own colour (its glass
+clear while off). Menus draw their check boxes and radio buttons.
 
 A look is colour roles and a few shape numbers. Pick a built-in by name:
 

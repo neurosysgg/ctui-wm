@@ -267,7 +267,19 @@ static void render_display(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                            CTUI_WM_BATVIEW *bv, int row, int i, int name_w) {
   const CTUI_WM_BATVIEW_DISPLAY *d = &bv->displays[i];
   int lit = !d->light || (d->on && d->online);
-  if (!d->light) {
+  if (ctui_wm_drawn_on()) {
+    /* the sun, or the lamp in the light's colour (its glass clear: off) */
+    CTUI_WM_CONTROL c = {
+        .kind = CTUI_WM_CTL_PICTO,
+        .picto = d->light ? CTUI_WM_PICTO_LAMP : CTUI_WM_PICTO_SUN,
+        .flags = lit ? 0 : CTUI_WM_CTL_OFF,
+        .tint = d->light ? CTUI_WM_CTL_TINT | (uint32_t)d->rgb[0] << 16 |
+                               (uint32_t)d->rgb[1] << 8 | d->rgb[2]
+                         : 0};
+    ctui_wm_drawn_or_text(self, comp, row, 0, &c, CTUI_WM_DRAWN_PICTO_COLS,
+                          lit ? "●" : "○", 2, lit ? bv->fg : bv->dim_fg,
+                          bv->bg);
+  } else if (!d->light) {
     ctui_widget_puts_cut(self, comp, row, 0, "☀", 1, bv->fg, bv->bg);
   } else if (lit) {
     /* ● in the light's own colour */
@@ -276,25 +288,34 @@ static void render_display(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   } else {
     ctui_widget_puts_cut(self, comp, row, 0, "○", 1, bv->dim_fg, bv->bg);
   }
-  int name_end = 2 + ctui_widget_puts_cut(self, comp, row, 2, d->label, name_w,
-                                          lit ? bv->fg : bv->dim_fg, bv->bg);
+  /* the name after the glyph and a space: a drawn one is 2 cells */
+  int nx = ctui_wm_drawn_on() ? CTUI_WM_DRAWN_PICTO_COLS + 1 : 2;
+  int name_end =
+      nx + ctui_widget_puts_cut(self, comp, row, nx, d->label, name_w,
+                                lit ? bv->fg : bv->dim_fg, bv->bg);
   if (d->light && d->online) {
-    add_hit(bv, row, 0, 1, CTUI_WM_BATVIEW_LIGHT_SWITCH, i);
+    add_hit(bv, row, 0, nx - 1, CTUI_WM_BATVIEW_LIGHT_SWITCH, i);
   }
   if (d->light) {
-    add_hit(bv, row, 2, name_end, CTUI_WM_BATVIEW_LIGHT_NAME, i);
+    add_hit(bv, row, nx, name_end, CTUI_WM_BATVIEW_LIGHT_NAME, i);
   }
   char pct[8];
   snprintf(pct, sizeof pct, "%d%%", d->percent);
   const char *level = !d->light || lit ? pct : d->online ? "off" : "offline";
   ctui_widget_puts_cut(self, comp, row, self->w - (int)strlen(level), level,
                        (int)strlen(level), bv->dim_fg, bv->bg);
-  int bar0 = 2 + name_w + 1, bar = self->w - 5 - bar0;
+  int bar0 = nx + name_w + 1, bar = self->w - 5 - bar0;
   if (d->light && !d->online) {
     /* nothing to set: no bar, no wheel */
   } else if (bar >= 3) {
     int filled = lit ? (int)((double)bar * d->percent / 100 + 0.5) : 0;
-    for (int k = 0; k < bar; k++) {
+    CTUI_WM_CONTROL slider = {.kind = CTUI_WM_CTL_SLIDER,
+                              .value = lit ? d->percent : 0,
+                              .max = 100,
+                              .flags = lit ? 0 : CTUI_WM_CTL_OFF};
+    int drawn = ctui_wm_drawn_or_text(self, comp, row, bar0, &slider, bar, NULL,
+                                      bar, bv->fg, bv->bg);
+    for (int k = 0; k < bar && !drawn; k++) {
       ctui_widget_puts(self, comp, row, bar0 + k, k < filled ? "━" : "─",
                        k < filled ? bv->good_fg : bv->dim_fg, bv->bg);
     }
@@ -332,8 +353,10 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                           CTUI_WM_BATVIEW *bv, int row, int index) {
   const CTUI_WM_BATVIEW_DEV *d = &bv->devices[index];
   unsigned char fg = tone(bv, d);
-  CTUI_WM_PICTO picto; /* the widget column's is step 3 (gui_overhaul.md) */
-  ctui_widget_puts_cut(self, comp, row, 0, glyph(d, &picto), 2, bv->fg, bv->bg);
+  CTUI_WM_PICTO picto;
+  const char *g = glyph(d, &picto);
+  ctui_wm_drawn_picto(self, comp, row, 0, picto, d->percent,
+                      d->level[0] ? 0 : 100, 0, g, 2, bv->fg, bv->bg);
   /* right to left: the amount (4 wide, or the level), the bar, ⚡, time */
   char buf[24];
   amount(d, buf, sizeof buf);
@@ -347,15 +370,19 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   if (!d->level[0] && end - 6 > 8) {
     end -= 6;
     int filled = (d->percent + 10) / 20;
-    for (int i = 0; i < 5; i++) {
+    CTUI_WM_CONTROL gauge = {
+        .kind = CTUI_WM_CTL_LEVEL, .value = d->percent, .max = 100};
+    int drawn = ctui_wm_drawn_or_text(self, comp, row, end, &gauge, 5, NULL, 5,
+                                      fg, bv->bg);
+    for (int i = 0; i < 5 && !drawn; i++) {
       ctui_widget_puts(self, comp, row, end + i, i < filled ? "▰" : "▱",
                        i < filled ? fg : bv->dim_fg, bv->bg);
     }
   }
   if (charging(d) && end - 3 > 8) {
     end -= 3;
-    ctui_widget_puts_cut(self, comp, row, end, GLYPH_CHARGING, 2, bv->good_fg,
-                         bv->bg);
+    ctui_wm_drawn_picto(self, comp, row, end, CTUI_WM_PICTO_BOLT, 0, 0, 0,
+                        GLYPH_CHARGING, 2, bv->good_fg, bv->bg);
   }
   if (d->supply && d->time > 0) {
     char t[48];
@@ -403,9 +430,12 @@ void ctui_wm_batview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     /* block sleep & lock: on */
     int col = ctui_widget_puts_cut(
         self, comp, row, 0, "block sleep & lock: ", self->w, bv->fg, bv->bg);
-    col += ctui_widget_puts_cut(self, comp, row, col, bv->block ? "on" : "off",
-                                self->w - col,
-                                bv->block ? bv->warn_fg : bv->dim_fg, bv->bg);
+    CTUI_WM_CONTROL sw = {.kind = CTUI_WM_CTL_TOGGLE,
+                          .flags = bv->block ? CTUI_WM_CTL_CHECKED : 0};
+    col += ctui_wm_drawn_or_text(self, comp, row, col, &sw,
+                                 CTUI_WM_DRAWN_TOGGLE_COLS,
+                                 bv->block ? "on" : "off", self->w - col,
+                                 bv->block ? bv->warn_fg : bv->dim_fg, bv->bg);
     add_hit(bv, row, 0, col, CTUI_WM_BATVIEW_BLOCK, 0);
     row++;
   }

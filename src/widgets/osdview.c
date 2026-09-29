@@ -1,5 +1,7 @@
 #include "widgets/osdview.h"
 
+#include "widgets/drawn.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -80,7 +82,11 @@ void ctui_wm_osdview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   int value_clamped = s->value < 0 ? 0 : s->value > s->max ? s->max : s->value;
   int filled = (int)((long)value_clamped * bar / s->max);
-  for (int i = 0; i < bar; i++) {
+  CTUI_WM_CONTROL level = {
+      .kind = CTUI_WM_CTL_LEVEL, .value = value_clamped, .max = s->max};
+  int drawn = ctui_wm_drawn_or_text(self, comp, row, col, &level, bar, NULL,
+                                    bar, ov->bar_fg, ov->bg);
+  for (int i = 0; i < bar && !drawn; i++) {
     ctui_widget_puts(self, comp, row, col + i,
                      i < filled ? "\xe2\x96\x88" : "\xe2\x96\x91",
                      i < filled ? ov->bar_fg : ov->dim_fg, ov->bg);

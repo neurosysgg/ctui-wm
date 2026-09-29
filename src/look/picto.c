@@ -337,6 +337,110 @@ ART(TRANSFER, "................"
               "................"
               "................");
 
+ART(SUN, "................"
+         ".......t........"
+         "...t...t...t...."
+         "....t.....t....."
+         "......ttt......."
+         ".....thhht......"
+         "....thhhhht....."
+         "tt..thhhhst..tt."
+         "....thhhsst....."
+         ".....tssst......"
+         "......ttt......."
+         "....t.....t....."
+         "...t...t...t...."
+         ".......t........"
+         "................"
+         "................");
+
+/* a bulb: the glass is the light's colour */
+ART(LAMP, "................"
+          "......tttt......"
+          "....tthaaatt...."
+          "...thaaaaaaat..."
+          "...taaaaaaaat..."
+          "..thaaaaaaaaat.."
+          "..taaaaaaaaaat.."
+          "..taaaaaaaaaat.."
+          "...taaaaaaaat..."
+          "....taaaaaat...."
+          ".....taaaat....."
+          ".....tttttt....."
+          ".....tsssst....."
+          ".....tttttt....."
+          "......tsst......"
+          ".......tt.......");
+
+/* a floppy: accent body, the shutter, the label */
+ART(DISK, "................"
+          ".ttttttttttttt.."
+          ".taashhhhsaaaat."
+          ".taashhtssaaaat."
+          ".taashhtssaaaat."
+          ".taasssssaaaaat."
+          ".taaaaaaaaaaaat."
+          ".taahhhhhhhhaat."
+          ".taahhhhhhhhaat."
+          ".taahssssssthaat"
+          ".taahhhhhhhhaat."
+          ".taahssssssthat."
+          ".taahhhhhhhhaat."
+          ".tttttttttttttt."
+          "................"
+          "................");
+
+ART(DISC, "................"
+          ".....ssssss....."
+          "...sslllllhss..."
+          "..slllllllhhhs.."
+          ".sllllllllhhhhs."
+          ".slllllsshhhhhs."
+          "sllllls..shhhhhd"
+          "slllls....shhhhd"
+          "slllls....shhhhd"
+          "shhhhhs..slllhld"
+          ".shhhhhsslllllt."
+          ".shhhhhllllllld."
+          "..shhhhlllllld.."
+          "...ddhhlllldd..."
+          ".....dddddd....."
+          "................");
+
+ART(LOCK, "................"
+          "......tttt......"
+          ".....tsssst....."
+          "....ts....st...."
+          "....ts....st...."
+          "....ts....st...."
+          "..tttttttttttt.."
+          "..thhhhhhhhhst.."
+          "..thhhhhhhhhst.."
+          "..thhhhtthhhst.."
+          "..thhhhtthhhst.."
+          "..thhhhhthhhst.."
+          "..thhhhhhhhhst.."
+          "..tssssssssssst."
+          "..tttttttttttt.."
+          "................");
+
+ART(NOTE, "................"
+          "................"
+          ".......tt......."
+          ".......ttt......"
+          ".......tttt....."
+          ".......t.ttt...."
+          ".......t..tt...."
+          ".......t...t...."
+          ".......t...t...."
+          ".......t........"
+          "....tttt........"
+          "...ttttt........"
+          "...ttttt........"
+          "....ttt........."
+          "................"
+          "................");
+
 static const char *const ARTS[CTUI_WM_PICTOS] = {
     [CTUI_WM_PICTO_SPEAKER] = SPEAKER,
     [CTUI_WM_PICTO_MIC] = MIC,
@@ -355,6 +459,12 @@ static const char *const ARTS[CTUI_WM_PICTOS] = {
     [CTUI_WM_PICTO_CUP] = CUP,
     [CTUI_WM_PICTO_WIRED] = WIRED,
     [CTUI_WM_PICTO_TRANSFER] = TRANSFER,
+    [CTUI_WM_PICTO_SUN] = SUN,
+    [CTUI_WM_PICTO_LAMP] = LAMP,
+    [CTUI_WM_PICTO_DISK] = DISK,
+    [CTUI_WM_PICTO_DISC] = DISC,
+    [CTUI_WM_PICTO_LOCK] = LOCK,
+    [CTUI_WM_PICTO_NOTE] = NOTE,
 };
 
 /* the battery's inside, in columns */
@@ -378,8 +488,8 @@ void ctui_wm_picto_snap(CTUI_WM_PICTO p, int off, int *value, int *max) {
   }
 }
 
-static void paint(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
-                  const char *px, int off, const CTUI_WM_LOOK *l) {
+static void paint(CTUI_WM_CANVAS *c, int x, int y, int w, int h, const char *px,
+                  int off, const CTUI_WM_LOOK *l) {
   CTUI_WM_MASK m = {N, N, px};
   ctui_wm_paint_mask(c, x, y, w, h, &m, l, off);
 }
@@ -401,7 +511,8 @@ void ctui_wm_picto_paint(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
     } else if (ch == '*') {
       int col = i % N - 2; /* the inside starts 2 px in */
       ch = max > 0 && col < value ? 'a' : 'g';
-    } else if (ch == 'a' && off && p == CTUI_WM_PICTO_BLUETOOTH) {
+    } else if (ch == 'a' && off &&
+               (p == CTUI_WM_PICTO_BLUETOOTH || p == CTUI_WM_PICTO_LAMP)) {
       ch = '.';
     }
     px[i] = ch;

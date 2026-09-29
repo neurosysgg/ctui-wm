@@ -143,6 +143,11 @@ static int put_bars(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                     CTUI_WM_NETVIEW *nv, int row, int col, int strength,
                     unsigned char fg) {
   int filled = bars_of(strength);
+  CTUI_WM_CONTROL c = {.kind = CTUI_WM_CTL_SIGNAL, .value = filled, .max = 4};
+  if (ctui_wm_drawn_or_text(self, comp, row, col, &c, 4, NULL, self->w - col,
+                            fg, nv->bg)) {
+    return 4;
+  }
   for (int i = 0; i < 4 && col + i < self->w; i++) {
     ctui_widget_puts(self, comp, row, col + i, g_bars[i],
                      i < filled ? fg : nv->dim_fg, nv->bg);
@@ -174,13 +179,7 @@ static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int col = 0;
   if (nv->has_primary) {
     if (nv->primary_strength >= 0) {
-      CTUI_WM_CONTROL c = {.kind = CTUI_WM_CTL_SIGNAL,
-                           .value = bars_of(nv->primary_strength),
-                           .max = 4};
-      int w = ctui_wm_drawn_or_text(self, comp, 0, 0, &c, 4, NULL, self->w,
-                                    nv->fg, nv->bg);
-      col +=
-          w ? w : put_bars(self, comp, nv, 0, 0, nv->primary_strength, nv->fg);
+      col += put_bars(self, comp, nv, 0, 0, nv->primary_strength, nv->fg);
     } else {
       int wired = strcmp(nv->primary_type, "ethernet") == 0;
       col += ctui_wm_drawn_picto(
@@ -222,17 +221,22 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     const char *sw = !nv->wifi_hardware ? "off (switch)"
                      : nv->wifi_enabled ? "on"
                                         : "off";
-    int w = ctui_widget_puts_cut(self, comp, 0, col, sw, self->w - col,
-                                 nv->wifi_enabled ? nv->good_fg : nv->dim_fg,
-                                 nv->bg);
+    CTUI_WM_CONTROL toggle = {.kind = CTUI_WM_CTL_TOGGLE,
+                              .flags =
+                                  nv->wifi_enabled ? CTUI_WM_CTL_CHECKED : 0};
+    /* the hardware switch's state stays words: not ours to flip */
+    int w = ctui_wm_drawn_or_text(
+        self, comp, 0, col, nv->wifi_hardware ? &toggle : NULL,
+        CTUI_WM_DRAWN_TOGGLE_COLS, sw, self->w - col,
+        nv->wifi_enabled ? nv->good_fg : nv->dim_fg, nv->bg);
     /* the hardware switch can't be flipped from here */
     if (nv->wifi_hardware) {
       add_hit(nv, 0, 0, col + w, CTUI_WM_NETVIEW_WIFI, 0, 0);
     }
     col += w;
     if (nv->wifi_enabled && self->w >= col + 3) {
-      ctui_widget_puts_cut(self, comp, 0, self->w - 1, GLYPH_SCAN, 1, nv->fg,
-                           nv->bg);
+      ctui_wm_drawn_end_chip(self, comp, 0, CTUI_WM_GLYPH_REFRESH, GLYPH_SCAN,
+                             nv->fg, nv->bg);
       add_hit(nv, 0, self->w - 2, self->w, CTUI_WM_NETVIEW_SCAN, 0, 0);
     }
   } else {
@@ -255,9 +259,10 @@ static void render_header(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
 static void put_end(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                     CTUI_WM_NETVIEW *nv, int row, int connecting, int wired,
                     int item) {
-  ctui_widget_puts_cut(self, comp, row, self->w - 1,
-                       connecting ? GLYPH_CONNECTING : GLYPH_DISCONNECT, 1,
-                       connecting ? nv->warn_fg : nv->fg, nv->bg);
+  ctui_wm_drawn_end_chip(self, comp, row,
+                         connecting ? CTUI_WM_GLYPH_BUSY : CTUI_WM_GLYPH_CLOSE,
+                         connecting ? GLYPH_CONNECTING : GLYPH_DISCONNECT,
+                         connecting ? nv->warn_fg : nv->fg, nv->bg);
   add_hit(nv, row, self->w - 2, self->w, CTUI_WM_NETVIEW_DISCONNECT, wired,
           item);
 }
@@ -268,7 +273,8 @@ static void render_wired(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   const CTUI_WM_NETVIEW_WIRED *w = &nv->wired[i];
   int on = w->connected || w->connecting;
   unsigned char tone = w->connected ? nv->good_fg : on ? nv->warn_fg : nv->fg;
-  ctui_widget_puts_cut(self, comp, row, 0, GLYPH_WIRED, 1, tone, nv->bg);
+  ctui_wm_drawn_picto(self, comp, row, 0, CTUI_WM_PICTO_WIRED, 0, 0,
+                      !w->connected, GLYPH_WIRED, 2, tone, nv->bg);
   const char *name = w->connection[0] ? w->connection : w->device;
   ctui_widget_puts_cut(self, comp, row, 5, name, self->w - 5 - 2, tone, nv->bg);
   if (on) {
@@ -291,8 +297,8 @@ static void render_net(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   /* the ✕/… column and a space, kept on every row so the 🔒s line up */
   int end = self->w - 2;
   if (net->secure && end - 2 > 5) {
-    ctui_widget_puts_cut(self, comp, row, end - 2, GLYPH_LOCK, 2, nv->dim_fg,
-                         nv->bg);
+    ctui_wm_drawn_picto(self, comp, row, end - 2, CTUI_WM_PICTO_LOCK, 0, 0, 0,
+                        GLYPH_LOCK, 2, nv->dim_fg, nv->bg);
     end -= 3;
   }
   ctui_widget_puts_cut(self, comp, row, 5, net->ssid, end - 5, tone, nv->bg);
