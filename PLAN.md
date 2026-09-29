@@ -181,7 +181,8 @@ the user has use cases for the OLED (their call, session 99).
 zones' controls (sliders, level/signal bars, toggles, buttons) drawn as
 kitty pixels from their state and a look (colour roles + shape
 parameters from config; `win95` first), pictograms as role-indexed
-masks, text as the fallback; < 1 MB against the live baseline. Not
+masks, our emoji too, app icons through period filters (round 2),
+text as the fallback; < 1 MB against the live baseline. Not
 started; **its step 1** (`src/look/`: look, primitives, controls, cache,
 pixel tests) is ready to pick up whenever the user wants it.
 
@@ -942,7 +943,7 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 - **Apex Pro keyboard** (OLED, colours, later actuation): its own
   section above (session 96); steps 1-2 done (sessions 98-99), next step 3.
 - **GUI overhaul** (drawn controls + looks): `gui_overhaul.md`
-  (session 100), steps 1-5 open.
+  (session 100), steps 1-6 open (round 2, app-icon period filters: 7-8).
 
 ## Waiting on the user (their call, no hurry)
 

@@ -3,7 +3,9 @@
 Study (session 100, 2026-09-29): the zones' bare text controls (wifi
 bars `▂▄▆█`, volume `━━━──`, battery `▰▰▱`, the emoji glyphs) as pixel
 graphics in a 90s style (Win95/98/NT), drawn by code from their state and
-a configurable look. Not started; the steps are at the end.
+a configurable look. Round 2 (added the same session): the same looks applied to our emoji,
+and period filters that downgrade app-provided icons. Not started; the
+steps are at the end.
 
 ## The idea
 
@@ -121,6 +123,60 @@ ctui-audio meters); then it's promoted to ctui by the usual rule. Keeping
 the look struct and the primitives free of ctui-wm headers makes that a
 move, not a rewrite.
 
+## Emoji (the user's addition)
+
+Every emoji and symbol glyph our widgets draw gets the same treatment
+where it's feasible: drawn or masked in the look, the glyph as the text
+fallback. Inventory (literals in `src/widgets/`, `src/zone/`):
+
+- **Geometry -> drawn** (from state where there is one): `▂▄▆█`
+  signal, `▰▱` / `━─` / `▮▭` bars, `⏮ ⏸ ⏭ ▶` media, `⏏`, `✕`, `↻`,
+  `⚡` (a bolt polygon), `🔒` (shackle + body), `○`, `⇅`.
+- **Speaker from state**: `🔊 🔈 🔇` become one drawn speaker with 0-3
+  arcs by the level and a cross when muted -- the glyph choice turns
+  into a parameter.
+- **Pictograms -> role masks**: `🎤`, `ᛒ`, `🖱`, `⌨`, `🎧`, `📱`,
+  `🎮`, `💻`, `🖧`, `🔋`, `🔌`, `💾`, `💿`, `☕`, `✎`, `♪`.
+  The battery (`🔋`) can be drawn with its fill from the charge instead.
+- **Weather, composed**: `☀ ☾ ☁ 🌤 🌥 🌦 🌧 🌨 🌩 ⛈ 🌫` from ~6 parts (sun,
+  moon, cloud, drops, flakes, bolt, fog lines) layered by the WMO code;
+  drops/flakes could follow the amount. Replaces the zone's
+  `symbol_map` workaround for the glyphs' sizes.
+- **Stays text**: typography (`…`, `┊`, `°`) and whatever text
+  outside programs send (notification bodies, window titles, feed
+  items): not ours to redraw.
+
+## Round 2: period filters for app icons (the user's bonus)
+
+App-provided icons (Zen, Steam, Mullvad, ... in the tray, window list,
+tasks row, launcher, notifications' app icons) are modern 64 px
+full-colour art. A second round "downgrades" them through a filter so
+they sit with the drawn controls. The filter is part of the look.
+
+- **Where**: the supervisor's icon cache (`src/xdg/icons.c`) already
+  turns every theme icon / pixmap / `.desktop` icon into a 64 px PNG and
+  hands zones a path. The filter runs there once per (icon, filter
+  hash) into a small canonical PNG (16 or 32 px) beside it, and the
+  zones get that path; the zone only does the whole-factor upscale +
+  padding at its cell size, cached like the rest. Zones stay light, and
+  icons shared across zones are filtered once.
+- **Pipeline** (every stage a look parameter, each skippable):
+  1. area-average downscale (premultiplied) to 16 or 32 px;
+  2. optional contrast / saturation lift (small icons lose detail);
+  3. alpha to 1 bit (threshold): 95 icons had a mask, no soft edges;
+  4. quantize to a palette: `win95` (the 20 system colours), `vga16`,
+     `halftone256`, `grey` (NT 3.x) or the look's own roles (duotone);
+  5. dither: none, ordered (4x4 Bayer) or Floyd-Steinberg;
+  6. optional 1 px dark outline around the mask, optional drop shadow.
+- **Overrides**: a hand-made period icon wins when present, e.g.
+  `~/.local/share/ctui-wm/looks/<look>/icons/<app id or icon name>.png`
+  (drawn by the user or found) -- no filter can beat a real 16x16.
+- **Cost**: one-time per icon (a 64 px source: well under 1 ms);
+  16-colour PNGs are small, the ~115 icons cached now (520 KB) would add
+  ~100 KB. Nothing at runtime, same kitty cost as today's icons (smaller
+  images if anything).
+- **Tests** pin the palettes and dithers on fixed inputs.
+
 ## Cost
 
 Baseline: the running session (`tools/memprobe.py snapshot`,
@@ -139,7 +195,8 @@ Baseline: the running session (`tools/memprobe.py snapshot`,
 
 ## Effort
 
-~1000-1400 lines with tests: look + config (~250), primitives + controls
+Round 1 ~1200-1600 lines with tests (the emoji inventory adds the
+speaker, weather composition and ~16 masks): look + config (~250), primitives + controls
 (~450), cache/wiring (~300), masks (a handful). The slow part is tuning
 the look on screen with the user; after step 1 that is config edits.
 
@@ -154,13 +211,24 @@ the look on screen with the user; after step 1 that is config edits.
    rows (🔒 ✕), device rows, toggles; popups/OSD.
 4. The masks (speaker, mic, bluetooth, mouse, headphones, keyboard,
    phone, disk, lock), role-indexed; the HDMI size question.
-5. Tuning with the user on DP-1: colours, bevels, chunks; more looks;
+5. The rest of the emoji inventory: weather composed from parts (the
+   widgets column), the remaining pictograms.
+6. Tuning with the user on DP-1: colours, bevels, chunks; more looks;
    whatever parameter the controls turn out to need. Bench at the end
    (`tools/memprobe.py bench --headless --log`).
+
+Round 2 (~400-500 lines with tests):
+
+7. The filter pipeline in `src/xdg/icons.c` (palettes, dithers, mask,
+   outline), keyed by the look's filter hash; the override directory.
+8. Tray, window list, tasks, launcher, notification app icons on the
+   filtered paths; tuning the filter with the user.
 
 ## Open
 
 - Look names and the exact role list (settle in step 1).
 - Per-zone / per-widget look overrides: needed, or top level only?
 - HDMI mask size (above).
-- Whether the tray's theme icons get a 95 set too (out of scope here).
+- Round 2: 16 or 32 px per look (32 on HDMI's 30 px cell only at 1x
+  with no padding); which palettes ship; notification *images* (not
+  app icons) filtered too, or left alone?
