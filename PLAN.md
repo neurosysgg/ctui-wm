@@ -6,13 +6,16 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-29, session 96)
+## State (2026-09-29, session 99)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 96 built ctui-mail's b2, the header cache
+tried them). Latest: sessions 98-99 did the Apex Pro keyboard's steps 1
+(`plugins/apex/`, the OLED clock + colours) and 2 (ctui's frame sink +
+input source: a ctui app without a terminal; HISTORY.md session 99).
+Session 96 built ctui-mail's b2, the header cache
 (`apps/mail/hcache.c`: folders and each folder's UIDs + list lines in
 `$XDG_CACHE_HOME/ctui-mail/USER@HOST/`, shown at once at start, offline
 too; resynced by QRESYNC / CONDSTORE / the shown lines' flags; list lines
@@ -156,7 +159,9 @@ committed; steps f+ (a local repo's GitHub side) stay in its section.
 (session 98, `plugins/apex/`: clock on the OLED, dark on idle, burn-in
 shift, colours; all seen working on the board by the user). Not
 installed: `make install` + reload with `"keyboard": {}` in the config.
-**Next there: step 2, the ctui seam** (a fresh session).
+Step 2, the ctui seam, is done (session 99: `ctui_screen_set_sink()`,
+`ctui_input_set_source()`). **Next there: step 3, the rasteriser**, parked until
+the user has use cases for the OLED (their call, session 99).
 
 ## kitty fork (session 80)
 
@@ -751,7 +756,8 @@ A side gig: the user's Apex Pro (full-size, gen 1, USB `1038:1610`)
 as an output of the desktop: its 128x40 OLED and per-key colours, later
 actuation and profiles. Recon, the protocol and what was checked on the
 board: HISTORY.md "Keyboard: the Apex Pro". Step 1 is done (session 98:
-`plugins/apex/`, config `"keyboard"`, docs/config.md "keyboard").
+`plugins/apex/`, config `"keyboard"`, docs/config.md "keyboard"), step 2
+too (session 99: ctui's frame sink + input source).
 
 ### Rule: read first, write only once confirmed (user, session 96)
 
@@ -769,14 +775,12 @@ direct RGB colours are volatile, so this rule doesn't apply to them.
 
 Order: easy and visible first; flash writes only from our own captures,
 under the rule above. Step 1 (protocol + service) is done: the clock is
-drawn with a built-in 5x7 digit font until step 3.
+drawn with a built-in 5x7 digit font until step 3. Step 2 (the ctui
+seam) is done: a `CTUI_SCREEN` with a sink hands whole changed frames
+(cells + the frame before) to a callback, an input source replaces stdin
+with an fd + `next()` of events (HISTORY.md session 99); the rasteriser
+is such a sink.
 
-2. **ctui seam** (~1 session, ctui work: `../ctui`, tests, PROGRESS.md,
-   push, bump, ctui-mus compatibility check). Today `screen.c` writes
-   `STDOUT` directly (2 places) and `input.c` reads `STDIN`. Add a
-   small vtable: a frame sink (the cell grid instead of escapes) and an
-   input source (events instead of stdin bytes). The terminal stays the
-   default.
 3. **Rasteriser** (1-2 sessions, ctui-wm side until a second app needs
    it). Embedded bitmap font (6×8 -> 21×5 cells; 4×6 -> 32×6), colour
    -> on/off by luminance, reverse -> inverted. Plus a pixel canvas
@@ -830,7 +834,7 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 - **Integrations** (feeds, web pages, Gemini): planned, its own section
   above (session 92); i0 + i1 + i2 done, next i3 (mail's b2 done).
 - **Apex Pro keyboard** (OLED, colours, later actuation): its own
-  section above (session 96); step 1 done (session 98), next step 2.
+  section above (session 96); steps 1-2 done (sessions 98-99), next step 3.
 
 ## Waiting on the user (their call, no hurry)
 

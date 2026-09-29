@@ -1914,6 +1914,42 @@ Estimate: a session each.
 
 ## Session log
 
+Session 99 (2026-09-29): the Apex Pro keyboard's step 2, the ctui seam
+(PLAN.md "Keyboard: SteelSeries Apex Pro"): ctui work in ../ctui (ctui
+ba63ee1), submodule bumped.
+- **Frame sink** (`core/screen.h`): `ctui_screen_set_sink(s, sink, ctx)`;
+  `CTUI_SCREEN_SINK` has one slot, `frame(ctx, s)`, called by
+  `ctui_screen_flush()` only when a cell changed, with `s->cells` the new
+  frame and `s->buffer` the last one the sink took (all '\0' after a
+  create/resize/set: draw everything); -1 = refused, handed over again
+  next flush. A sink screen never writes the terminal (no clear on
+  resize). CTUI_SCREEN got a struct tag for the callback's type.
+- **Input source** (`core/input.h`): `ctui_input_set_source(src)`,
+  `CTUI_INPUT_SOURCE {fd, next(ctx, ev, readable), ctx}`: next() never
+  blocks, is asked with readable 0 before every wait (buffered events)
+  and 1 once fd is readable; 1 = event, 0 = none, -1 = end (the loop
+  returns 0, ctui_app_run() ends). fd -1: only timers, fd watches, ticks.
+  The terminal (NULL) path is unchanged apart from select()'s set being
+  built around the chosen fd.
+- For step 4: nothing needs ctui_app_run() -- a process with its own
+  poll loop (the supervisor's service slot) can ctui_app_init(),
+  ctui_app_render() and ctui_screen_flush() a sink screen itself.
+  ctui_g_app, timers and fd watches are per process, so one ctui app per
+  process: the OLED's programs either share the service's one app or run
+  as their own processes (then the input source carries their keys).
+  Kitty graphics stay terminal-only (a gfx widget draws its text
+  fallback without ctui_init()).
+- Tests (ctui): screen_test (first/unchanged/refused frames, resize, back
+  to the terminal), input_test (source events first, buffered ones, timers
+  and ticks with a source and with fd -1, the end, back to the terminal,
+  and ctui_app_run() with sink + source: the key reached the widget, the
+  frame the sink, nothing went to stdout). ctui 508/0, the two suites
+  under ASan/UBSan clean, examples warning-free. ctui-wm against it:
+  2935/0, warning-free. ctui-mus recheck (a scratch copy against the
+  working tree, and against ctui HEAD for comparison): warning-free,
+  14 suites 308/0, pty_harness dumps (two key scripts, non-ASCII names
+  and title) byte-identical to its vendored ctui.
+
 Session 98 (2026-09-29): a side gig, the Apex Pro keyboard's step 1
 (PLAN.md "Keyboard: SteelSeries Apex Pro"; its recon, keyboardctl.md from
 session 96, folded into PLAN.md and "Keyboard: the Apex Pro" below).
