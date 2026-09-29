@@ -15,8 +15,8 @@ greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 tried them). Latest: session 94 built ctui-mail's reader, b1 (`ctui-mail`:
 folders, the list paged in, messages with HTML/plain/quotes, attachments
 saved or opened, live through IDLE; the tray's "Open ctui-mail";
-tools/mail_fake.py; HISTORY.md session 94; not committed, not yet run on
-the real accounts). Session 93 fixed a TLS setup race the user's first
+tools/mail_fake.py; HISTORY.md session 94; committed, user-confirmed
+working on their accounts). Session 93 fixed a TLS setup race the user's first
 `ctui-mail check` hit (plugins/net: once + a lock around mbedtls; then
 check worked on all 5 accounts) and built ctui-mail's a3, `ctui-mail
 watch` (tray item, menu, notifications on IDLE; HISTORY.md session 93;
@@ -128,14 +128,10 @@ ahead prefaulted (`MADV_WILLNEED`/`POPULATE_READ` from the UI tick, the
 way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 (b) is small; it trades a number for a new realtime path.
 
-**Next: the user runs the reader** on their accounts (`! ./ctui-mail`,
-their credentials: theirs to run) and tries it; commit when asked
-(session 94's work: the reader, the watcher's Open, the fixes, the
-fake server). Worth a look live: Outlook's and Gmail's BODYSTRUCTURE and
-folder lists (special use, [Gmail]/...), a big INBOX's first page, HTML
-newsletters. The autostart entry stays the user's call (`cp
-contrib/ctui-mail-watch.desktop ~/.config/autostart/`). Then **i2**
-(ctui-feeds' reader), alternating with mail's b2 (the header cache). ctui-git's GitHub steps a-e are done
+**Next: i2** (ctui-feeds' reader, its section below), alternating with
+mail's **b2** (the header cache). The reader (b1) is committed and
+user-confirmed live (session 94). The watcher's autostart entry stays the
+user's call (`cp contrib/ctui-mail-watch.desktop ~/.config/autostart/`). ctui-git's GitHub steps a-e are done
 and committed; steps f+ (a local repo's GitHub side) stay in its section.
 Meanwhile the integrations' shared groundwork is done (i0 + i1, session
 92, their section below); their next step, i2 (ctui-feeds' reader),
@@ -562,8 +558,7 @@ whether key4.db opens read-only while Thunderbird runs.
   action). IDLE per account; unread = `SEARCH UNSEEN` after each wake.
   An XDG autostart entry. Shows in Plasma's tray alike. Measure its RSS
   (a target: a few MB).
-- **b1 done** (session 94, HISTORY.md; not committed, not run on the
-  real accounts): the reader as planned below minus the cache and
+- **b1 done** (session 94, HISTORY.md; committed, user-confirmed live): the reader as planned below minus the cache and
   search/moving; HTML first (`v`), the sidebar + list layout (the
   user's picks). Open: a big mailbox's scroll speed (100-row chunks as
   asked); plain text's runs of spaces collapse (the layout wraps words:
