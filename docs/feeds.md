@@ -15,6 +15,10 @@ ctui-feeds list                  # the subscriptions: unread, last check
 ctui-feeds refresh               # fetch every feed now
 ctui-feeds import FILE.opml      # subscribe to another reader's feeds
 ctui-feeds export [FILE.opml]    # the subscriptions as OPML (stdout)
+ctui-feeds follow SERVICE LIST ACCOUNT  # keep a service's list subscribed
+ctui-feeds unfollow SERVICE LIST ACCOUNT
+ctui-feeds lists                 # the lists kept (and the ones there are)
+ctui-feeds sync                  # sync every list now
 ```
 
 What `add` (and `a` in the reader) takes:
@@ -23,12 +27,16 @@ What `add` (and `a` in the reader) takes:
 - a site's page: the feed it names is found (`https://blog.example.org`)
 - `@user@host`: a Mastodon account's public posts
   (`@Gargron@mastodon.social`)
+- a service's page, turned into its feed (below): a GitHub repository
+  (`github.com/neovim/neovim`: its releases; `.../tags` or
+  `.../commits/BRANCH`: those) or user (`github.com/torvalds`: their
+  activity)
 - without `https://` it's added for you; `feed://` links work too
 
 Some feeds worth knowing: a YouTube channel is
-`https://www.youtube.com/feeds/videos.xml?channel_id=ID`, a GitHub
-repo's releases `https://github.com/OWNER/REPO/releases.atom` (or
-`commits.atom`, `tags.atom`), Hacker News `https://news.ycombinator.com/rss`.
+`https://www.youtube.com/feeds/videos.xml?channel_id=ID` (its page,
+`youtube.com/@name`, finds it too), Hacker News
+`https://news.ycombinator.com/rss`.
 
 ## Reading
 
@@ -72,6 +80,52 @@ selected feed, or a folder's feeds. The mouse works as it looks: a click
 on a feed shows it, on a folder's arrow folds it, on an item selects it
 (again: opens it), on a link follows it; the wheel scrolls.
 
+## Services and their lists
+
+Some sites keep a list of what you follow there: the repositories you
+starred on GitHub, the people you follow. ctui-feeds can keep such a
+list subscribed: every entry becomes a feed in a folder of its own, and
+the list is synced once a day (by the watcher, or `s` / `ctui-feeds
+sync` now):
+
+- an entry the list gained is subscribed into its folder (the watcher
+  says so: "2 new follows: GitHub starred: you")
+- one it lost stays subscribed, marked `×` on the left and "no longer
+  in it" in the list, for you to remove (`d`) or keep; nothing
+  disappears on its own
+- one you unticked when adding the list, or removed later, is never
+  subscribed again, whatever the list does
+
+The lists there are, so far:
+
+| Service | List | Its entries become | Account |
+| --- | --- | --- | --- |
+| `github` | `starred` | each starred repository's releases | a GitHub user name |
+| `github` | `following` | each followed user's activity | a GitHub user name |
+
+GitHub's lists are read without a login: its API allows 60 calls an
+hour that way (a sync is one per hundred entries, and one that finds the
+list unchanged doesn't count).
+
+In the reader, **Services** at the bottom of the left side shows the
+lists kept (their folder, how many feeds, the last sync) and, below them,
+what there is to add. The single feeds come first: "GitHub · A
+repository's commits" (or releases, or tags) asks which repository
+(`owner/repo`, or its URL), then the folder -- the one your last GitHub
+feed went into, else `GitHub` -- and subscribes it; "A user's activity"
+the same with a user name. For a list, Enter on its "Add" row asks whose list, fetches
+it and shows every entry ticked (already subscribed ones marked `✓`):
+Space unticks one, `*` ticks all or none, Enter asks for the folder
+(`GitHub starred` unless you say otherwise) and subscribes. A list's own
+page (Enter on it, or its row on the left) shows its entries and their
+state; Enter on one shows its feed, `d` removes that feed, `s` syncs now,
+`x` stops keeping the list (its feeds stay). On the left, `s` on a list
+syncs it (on Services: all of them), `d` stops keeping it.
+
+From a shell, `ctui-feeds follow github starred USER --folder=Stars`
+adds a list with every entry (no preview); `lists` shows the lists and
+the entries they lost.
+
 ## Fetching
 
 A feed is fetched every 30 minutes; at start, the reader fetches those
@@ -88,8 +142,11 @@ were offline) and up to a day when its server answers with an error or
 something that isn't a feed (a feed that moved or died). Selecting it
 says so ("failed 5 times, next try in 8 h"); `r` tries it now anyway.
 A server that says "too many requests, come back in N" is left alone
-that long (a week at most). Reddit does that to anything without a
-login after a request or two.
+that long (a week at most), and so are its other feeds: nothing goes to
+that host until then. Reddit does that to anything without a login
+after a request or two. Requests to one host are spaced a quarter of a
+second apart (GitHub's API a second), so a folder of fifty GitHub feeds
+takes a few seconds rather than fifty requests at once.
 
 ## The watcher
 
@@ -101,6 +158,8 @@ and puts a feed icon in the tray:
   settles it)
 - its tooltip: how many are unread in how many feeds, failing ones, the
   next check
+- a notification per list that gained entries (they're subscribed and
+  fetched right away)
 - a notification per feed with new items ("3 new: Arch Linux news", the
   newest titles), or one for all of them when more than three feeds
   brought some; its "Open" opens the reader on that feed
@@ -131,7 +190,9 @@ Its log is `~/.local/state/ctui-wm/apps/feeds.log`.
 Everything lives in `~/.local/state/ctui-feeds/` (`$XDG_STATE_HOME`):
 `feeds.json` holds the subscriptions (URL, your name for it, its folder;
 fine to edit by hand while ctui-feeds isn't running), `items/` a file
-per feed with its items and what you marked. An item stays as long as
+per feed with its items and what you marked, `lists.json` the services'
+lists kept and every entry each has had (followed, no longer in it, or
+dismissed). An item stays as long as
 its feed still lists it; after that, starred ones stay for good and the
 others for 90 days (500 per feed at most). Two ctui-feeds running at once
 (and the watcher) share the files safely: each save merges what the

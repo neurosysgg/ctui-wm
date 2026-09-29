@@ -6,6 +6,7 @@
 
 #include "ui/feeds_internal.h"
 
+#include "lists.h"
 #include "notice.h"
 #include "refresh.h"
 
@@ -52,18 +53,18 @@ int g_busy;
 CTUI_WIDGET g_header_w, g_side_w, g_main_w, g_status_w, g_dlg_w;
 
 static CTUI_WM_FETCH *g_fx;
-static char **g_closed; /* folded folders' names */
-static int g_nclosed;
 static unsigned char *g_dirty; /* per feed: flags to save */
 static int g_ndirty;
 
 /* a fetch on its way */
-enum { JOB_REFRESH, JOB_ADD, JOB_PAGE };
+enum { JOB_REFRESH, JOB_ADD, JOB_PAGE, JOB_SVC };
 typedef struct {
   unsigned id;
   int kind, hop;
   char url[4096];
-  char folder[256]; /* JOB_ADD's */
+  char folder[256], name[256]; /* JOB_ADD's */
+  CTUI_WM_FEEDS_SVC_JOB *svc;  /* JOB_SVC's (rd_svc.c's) */
+  int purpose;                 /* JOB_SVC's: SVC_* */
 } JOB;
 static JOB *g_jobs;
 static int g_njobs, g_capjobs;
@@ -139,195 +140,14 @@ static void save_dirty(void) {
   }
 }
 
-/* --- the sidebar --- */
-
-static int closed(const char *folder) {
-  for (int i = 0; i < g_nclosed; i++) {
-    if (!strcmp(g_closed[i], folder)) {
-      return 1;
-    }
-  }
-  return 0;
-}
-
-static void fold(const char *folder) {
-  for (int i = 0; i < g_nclosed; i++) {
-    if (!strcmp(g_closed[i], folder)) {
-      free(g_closed[i]);
-      g_closed[i] = g_closed[--g_nclosed];
-      return;
-    }
-  }
-  char **n = realloc(g_closed, (size_t)(g_nclosed + 1) * sizeof *n);
-  if (n) {
-    g_closed = n;
-    if ((g_closed[g_nclosed] = strdup(folder))) {
-      g_nclosed++;
-    }
-  }
-}
-
-/* 1 if feed i's folder is folder's first feed (folders listed by it) */
-static int first_of_folder(int i) {
-  for (int j = 0; j < i; j++) {
-    if (!strcmp(g_st.feeds[j].folder, g_st.feeds[i].folder)) {
-      return 0;
-    }
-  }
-  return 1;
-}
-
-static int row_is(const SROW *r, int kind, const char *key) {
-  if (r->kind != kind) {
-    return 0;
-  }
-  if (kind == SRC_FOLDER) {
-    return !strcmp(r->folder, key);
-  }
-  if (kind == SRC_FEED) {
-    return !strcmp(g_st.feeds[r->feed].url, key);
-  }
-  return 1;
-}
-
-void ctui_wm_feeds_rd_side_build(void) {
-  int kind = SRC_ALL;
-  char key[4096] = "";
-  if (g_side_sel >= 0 && g_side_sel < g_nside) {
-    const SROW *r = &g_side[g_side_sel];
-    kind = r->kind;
-    if (kind == SRC_FOLDER) {
-      snprintf(key, sizeof key, "%s", r->folder);
-    } else if (kind == SRC_FEED && r->feed < g_st.n) {
-      snprintf(key, sizeof key, "%s", g_st.feeds[r->feed].url);
-    }
-  }
-  SROW *rows = malloc(sizeof *rows * (size_t)(2 + 2 * g_st.n));
-  if (!rows) {
-    return;
-  }
-  free(g_side);
-  g_side = rows;
-  g_nside = 0;
-  g_side[g_nside++] = (SROW){SRC_ALL, -1, ""};
-  g_side[g_nside++] = (SROW){SRC_STAR, -1, ""};
-  for (int i = 0; i < g_st.n; i++) {
-    if (!g_st.feeds[i].folder[0]) {
-      g_side[g_nside++] = (SROW){SRC_FEED, i, ""};
-    }
-  }
-  for (int i = 0; i < g_st.n; i++) {
-    const char *fo = g_st.feeds[i].folder;
-    if (!fo[0] || !first_of_folder(i)) {
-      continue;
-    }
-    g_side[g_nside++] = (SROW){SRC_FOLDER, -1, fo};
-    for (int j = i; !closed(fo) && j < g_st.n; j++) {
-      if (!strcmp(g_st.feeds[j].folder, fo)) {
-        g_side[g_nside++] = (SROW){SRC_FEED, j, fo};
-      }
-    }
-  }
-  int sel = 0;
-  for (int i = 0; i < g_nside; i++) {
-    if (row_is(&g_side[i], kind, key)) {
-      sel = i;
-      break;
-    }
-  }
-  /* a folded feed: its folder */
-  for (int i = 0; kind == SRC_FEED && !sel && i < g_nside; i++) {
-    int f = ctui_wm_feeds_find(&g_st, key);
-    if (f >= 0 && g_side[i].kind == SRC_FOLDER &&
-        !strcmp(g_side[i].folder, g_st.feeds[f].folder)) {
-      sel = i;
-    }
-  }
-  ctui_wm_feeds_rd_side_select(sel);
-}
-
-void ctui_wm_feeds_rd_side_select(int row) {
-  g_side_sel = row < 0 ? 0 : row >= g_nside ? g_nside - 1 : row;
-  int page = g_side_page > 0 ? g_side_page : 1;
-  if (g_side_sel < g_side_top) {
-    g_side_top = g_side_sel;
-  } else if (g_side_sel >= g_side_top + page) {
-    g_side_top = g_side_sel - page + 1;
-  }
-}
-
-int ctui_wm_feeds_rd_side_unread(const SROW *r) {
-  int n = 0;
-  for (int i = 0; i < g_st.n; i++) {
-    const CTUI_WM_FEEDS_FEED *f = &g_st.feeds[i];
-    if (r->kind == SRC_STAR) {
-      for (int k = 0; k < f->nitems; k++) {
-        n += (f->items[k].flags & CTUI_WM_FEEDS_STAR) != 0;
-      }
-    } else if (r->kind == SRC_ALL ||
-               (r->kind == SRC_FOLDER && !strcmp(f->folder, r->folder)) ||
-               (r->kind == SRC_FEED && r->feed == i)) {
-      n += f->unread;
-    }
-  }
-  return n;
-}
-
-int ctui_wm_feeds_rd_side_feed(void) {
-  if (g_side_sel < 0 || g_side_sel >= g_nside ||
-      g_side[g_side_sel].kind != SRC_FEED) {
-    return -1;
-  }
-  return g_side[g_side_sel].feed;
-}
-
-void ctui_wm_feeds_rd_side_activate(void) {
-  if (g_side_sel < 0 || g_side_sel >= g_nside) {
-    return;
-  }
-  const SROW *r = &g_side[g_side_sel];
-  g_src_kind = r->kind;
-  g_src_key[0] = '\0';
-  if (r->kind == SRC_FOLDER) {
-    snprintf(g_src_key, sizeof g_src_key, "%s", r->folder);
-  } else if (r->kind == SRC_FEED) {
-    snprintf(g_src_key, sizeof g_src_key, "%s", g_st.feeds[r->feed].url);
-    const CTUI_WM_FEEDS_FEED *f = &g_st.feeds[r->feed];
-    if (f->err[0]) {
-      char when[64] = "";
-      long long in = ctui_wm_feeds_due_in(f, (long long)time(NULL));
-      if (f->fails > 1 && in > 0) {
-        snprintf(when, sizeof when, " \xc2\xb7 failed %d times, next try in %s",
-                 f->fails, ctui_wm_feeds_rd_span(in));
-      }
-      ctui_wm_feeds_rd_status(1, "%s: %s%s", ctui_wm_feeds_label(f), f->err,
-                              when);
-    }
-  }
-  if (g_view) {
-    ctui_wm_feeds_rd_close();
-  }
-  g_list.selected = g_list.scroll = 0;
-  ctui_wm_feeds_rd_list_build();
-  ctui_table_select(&g_list, 0);
-  g_focus = FOCUS_LIST;
-  ctui_wm_feeds_rd_title();
-}
-
-void ctui_wm_feeds_rd_fold(void);
-void ctui_wm_feeds_rd_fold(void) {
-  if (g_side_sel >= 0 && g_side_sel < g_nside &&
-      g_side[g_side_sel].kind == SRC_FOLDER) {
-    fold(g_side[g_side_sel].folder);
-    ctui_wm_feeds_rd_side_build();
-  }
-}
-
 /* --- the list --- */
 
 static int in_source(int i, const CTUI_WM_FEEDS_ITEM *it) {
   const CTUI_WM_FEEDS_FEED *f = &g_st.feeds[i];
   switch (g_src_kind) {
+  case SRC_SERVICES:
+  case SRC_LIST:
+    return 0; /* their pages are rd_svc.c's */
   case SRC_STAR:
     return (it->flags & CTUI_WM_FEEDS_STAR) != 0;
   case SRC_FOLDER:
@@ -529,7 +349,7 @@ void ctui_wm_feeds_rd_close(void) {
   save_dirty();
 }
 
-static JOB *job_new(int kind, const char *url) {
+static JOB *job_slot(void) {
   if (g_njobs == g_capjobs) {
     int cap = g_capjobs ? g_capjobs * 2 : 16;
     JOB *n = realloc(g_jobs, (size_t)cap * sizeof *n);
@@ -541,6 +361,32 @@ static JOB *job_new(int kind, const char *url) {
   }
   JOB *j = &g_jobs[g_njobs];
   memset(j, 0, sizeof *j);
+  return j;
+}
+
+int ctui_wm_feeds_rd_svc_ask(CTUI_WM_FEEDS_SVC_JOB *sj, int purpose) {
+  JOB *j = job_slot();
+  if (!j) {
+    return -1;
+  }
+  j->kind = JOB_SVC;
+  j->svc = sj;
+  j->purpose = purpose;
+  snprintf(j->url, sizeof j->url, "%s", sj->url);
+  j->id = ctui_wm_feeds_svc_ask(g_fx, sj, NULL);
+  if (!j->id) {
+    return -1;
+  }
+  g_njobs++;
+  g_busy = g_njobs;
+  return 0;
+}
+
+static JOB *job_new(int kind, const char *url) {
+  JOB *j = job_slot();
+  if (!j) {
+    return NULL;
+  }
   j->kind = kind;
   snprintf(j->url, sizeof j->url, "%s", url);
   j->id = ctui_wm_feeds_ask(g_fx, url, NULL);
@@ -704,9 +550,17 @@ void ctui_wm_feeds_rd_refresh(int all) {
 
 void ctui_wm_feeds_rd_add(const char *typed) {
   char url[4096];
+  if (ctui_wm_feeds_rd_svc_add(typed)) {
+    return;
+  }
   if (ctui_wm_feeds_typed_url(typed, url, sizeof url) != 0) {
     return;
   }
+  ctui_wm_feeds_rd_add_url(url, NULL, NULL);
+}
+
+void ctui_wm_feeds_rd_add_url(const char *url, const char *name,
+                              const char *folder) {
   if (ctui_wm_feeds_find(&g_st, url) >= 0) {
     ctui_wm_feeds_rd_status(0, "already subscribed: %s", url);
     return;
@@ -716,10 +570,14 @@ void ctui_wm_feeds_rd_add(const char *typed) {
     ctui_wm_feeds_rd_status(1, "can't fetch: out of memory");
     return;
   }
-  /* a folder picked in the sidebar is where it goes */
-  if (g_side_sel >= 0 && g_side_sel < g_nside && g_side[g_side_sel].folder) {
+  /* folder, else a folder picked in the sidebar is where it goes */
+  if (folder) {
+    snprintf(j->folder, sizeof j->folder, "%s", folder);
+  } else if (g_side_sel >= 0 && g_side_sel < g_nside &&
+             g_side[g_side_sel].folder) {
     snprintf(j->folder, sizeof j->folder, "%s", g_side[g_side_sel].folder);
   }
+  snprintf(j->name, sizeof j->name, "%s", name ? name : "");
   ctui_wm_feeds_rd_status(0, "looking at %s…", url);
 }
 
@@ -749,19 +607,21 @@ static void add_came(JOB *j, const CTUI_WM_FETCHED *r) {
       return;
     }
     int hop = j->hop;
-    char folder[256];
+    char folder[256], name[256];
     snprintf(folder, sizeof folder, "%s", j->folder);
+    snprintf(name, sizeof name, "%s", j->name);
     JOB *n = job_new(JOB_ADD, next); /* j may move */
     if (n) {
       n->hop = hop + 1;
       snprintf(n->folder, sizeof n->folder, "%s", folder);
+      snprintf(n->name, sizeof n->name, "%s", name);
       ctui_wm_feeds_rd_status(0, "found a feed: %s…", next);
     }
     return;
   }
   subs_changing();
   int i = ctui_wm_feeds_add(&g_st, j->url, j->folder[0] ? j->folder : NULL,
-                            NULL, err, sizeof err);
+                            j->name[0] ? j->name : NULL, err, sizeof err);
   if (i < 0) {
     ctui_wm_feed_free(feed);
     ctui_wm_feeds_rd_status(1, "%s", err);
@@ -821,6 +681,8 @@ static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       g_jobs[k] = g_jobs[--g_njobs];
       if (j.kind == JOB_REFRESH) {
         refresh_came(&j, &r);
+      } else if (j.kind == JOB_SVC) {
+        ctui_wm_feeds_rd_svc_took(j.svc, j.purpose, &r);
       } else if (j.kind == JOB_ADD) {
         add_came(&j, &r);
       } else {
@@ -870,6 +732,22 @@ static void subs_changed(void) {
   rebuild(&g_subs_keep);
 }
 
+void ctui_wm_feeds_rd_subs_changing(void) { subs_changing(); }
+void ctui_wm_feeds_rd_subs_changed(void) { subs_changed(); }
+
+void ctui_wm_feeds_rd_refresh_due(void) {
+  if (!g_njobs) {
+    g_round_new = g_round_failed = g_round_feeds = 0;
+  }
+  long long now = (long long)time(NULL);
+  for (int i = 0; i < g_st.n; i++) {
+    if (ctui_wm_feeds_due_in(&g_st.feeds[i], now) <= 0) {
+      refresh_one(i);
+    }
+  }
+  g_busy = g_njobs;
+}
+
 void ctui_wm_feeds_rd_rename(int feed, const char *name) {
   char err[512];
   subs_changing();
@@ -911,7 +789,7 @@ void ctui_wm_feeds_rd_remove(int feed) {
 static CTUI_WM_FEEDS_NOTICE g_notice = {.fd = -1};
 
 typedef struct {
-  int subs, any;
+  int subs, any, lists;
   KEEP k;
 } NOTICED;
 
@@ -920,6 +798,8 @@ static void noticed(const char *name, int in_items, void *ud) {
   int i = ctui_wm_feeds_changed(&g_st, name, in_items);
   if (i == CTUI_WM_FEEDS_SUBS) {
     n->subs = 1;
+  } else if (i == CTUI_WM_FEEDS_LISTS) {
+    n->lists = 1;
   } else if (i >= 0) {
     if (!n->any) {
       keep(&n->k);
@@ -935,6 +815,18 @@ static int on_notice(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   static NOTICED n;
   memset(&n, 0, sizeof n);
   ctui_wm_feeds_notice_read(&g_notice, noticed, &n);
+  if (n.lists) {
+    char err[512];
+    if (ctui_wm_feeds_lists_reload(&g_st, err, sizeof err) != 0) {
+      ctui_wm_feeds_rd_status(1, "%s", err);
+    }
+    if (g_src_kind == SRC_LIST && ctui_wm_feeds_rd_list_by_key(g_src_key) < 0) {
+      g_src_kind = SRC_SERVICES;
+    }
+    if (!n.subs) {
+      ctui_wm_feeds_rd_side_build();
+    }
+  }
   if (n.subs) {
     char err[512];
     subs_changing();
@@ -948,7 +840,7 @@ static int on_notice(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   } else if (n.any) {
     rebuild(&n.k);
   }
-  return n.subs || n.any;
+  return n.subs || n.any || n.lists;
 }
 
 /* --- setup --- */
@@ -996,7 +888,7 @@ static void start_on(const char *folder, const char *feed) {
 }
 
 int ctui_wm_feeds_ui_reader(const char *folder, const char *feed) {
-  char dir[4096], err[512], cache[4096];
+  char dir[4096], err[512];
   if (ctui_wm_feeds_dir(dir, sizeof dir) != 0) {
     fprintf(stderr, "ctui-feeds: no $HOME for the state\n");
     return 1;
@@ -1005,9 +897,7 @@ int ctui_wm_feeds_ui_reader(const char *folder, const char *feed) {
     fprintf(stderr, "ctui-feeds: %s\n", err);
     return 1;
   }
-  g_fx = ctui_wm_fetch_new(ctui_wm_feeds_net(), 4,
-                           ctui_wm_cache_dir(cache, sizeof cache) == 0 ? cache
-                                                                       : NULL);
+  g_fx = ctui_wm_feeds_fetcher(ctui_wm_feeds_net());
   if (!g_fx) {
     fprintf(stderr, "ctui-feeds: can't start fetching\n");
     ctui_wm_feeds_free(&g_st);
@@ -1088,15 +978,12 @@ int ctui_wm_feeds_ui_reader(const char *folder, const char *feed) {
   save_dirty();
   ctui_wm_feeds_notice_close(&g_notice);
   ctui_wm_fetch_free(g_fx);
+  ctui_wm_feeds_rd_svc_free();
   ctui_wm_markup_view_free(&g_mv);
   free(g_refs);
-  free(g_side);
   free(g_jobs);
   free(g_dirty);
-  for (int i = 0; i < g_nclosed; i++) {
-    free(g_closed[i]);
-  }
-  free(g_closed);
+  ctui_wm_feeds_rd_side_free();
   ctui_app_free(&g_app);
   ctui_screen_free(screen);
   ctui_shutdown();

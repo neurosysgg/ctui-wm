@@ -3,12 +3,15 @@
 
 /* ctui-feeds' reader (PLAN.md "Integrations", i2): its state and what its
  * files share -- reader.c (the state, the fetches, the list, an item),
- * rd_draw.c (the drawing), rd_keys.c (keys, the mouse, the dialogs).
+ * rd_draw.c (the drawing), rd_keys.c (keys, the mouse, the dialogs),
+ * rd_side.c (the sidebar), rd_svc.c (the services' lists: their pages,
+ * syncing, adding one).
  * Private to apps/feeds/ui/. The layout is ctui-mail's: the sources on
  * the left (All, Starred, folders, feeds), their items on the right, an
  * item opened over the list. */
 
 #include "store.h"
+#include "svc.h"
 
 #include "app/appshell.h"
 #include "base/plugin.h"
@@ -25,10 +28,10 @@ const CTUI_WM_NET_OPS *ctui_wm_feeds_net(void);
 extern CTUI_WM_FEEDS g_st;
 
 /* --- the sidebar --- */
-enum { SRC_ALL, SRC_STAR, SRC_FOLDER, SRC_FEED };
+enum { SRC_ALL, SRC_STAR, SRC_FOLDER, SRC_FEED, SRC_SERVICES, SRC_LIST };
 typedef struct {
   int kind;
-  int feed;           /* SRC_FEED: its index in g_st */
+  int feed;           /* SRC_FEED: its index in g_st; SRC_LIST: the list's */
   const char *folder; /* SRC_FOLDER, and a feed's in one: g_st's string */
 } SROW;
 extern SROW *g_side;
@@ -41,7 +44,7 @@ typedef struct {
   int feed, item;
 } REF;
 extern int g_src_kind;       /* SRC_*: what the list shows */
-extern char g_src_key[4096]; /* its folder name or feed URL */
+extern char g_src_key[4096]; /* its folder name, feed URL or list key */
 extern REF *g_refs;
 extern int g_nrefs;
 extern CTUI_TABLE g_list;
@@ -56,8 +59,18 @@ extern char g_view_err[512];
 extern CTUI_WM_MARKUP_VIEW g_mv;
 extern CTUI_WIDGET g_mv_area;
 
-/* --- the dialog: add, filter, rename, folder, remove --- */
-enum { DLG_ADD, DLG_FILTER, DLG_RENAME, DLG_FOLDER, DLG_REMOVE };
+/* --- the dialog: add, filter, rename, folder, remove; the lists' --- */
+enum {
+  DLG_ADD,
+  DLG_FILTER,
+  DLG_RENAME,
+  DLG_FOLDER,
+  DLG_REMOVE,
+  DLG_ACCOUNT,     /* a list's account, to preview it */
+  DLG_LIST_FOLDER, /* the previewed list's folder, to subscribe */
+  DLG_UNLIST,      /* stop keeping a list */
+  DLG_ONE_FOLDER,  /* a single feed's folder (a repository's commits) */
+};
 extern CTUI_DIALOG g_dlg;
 extern int g_dlg_kind;
 
@@ -72,10 +85,6 @@ const char *ctui_wm_feeds_rd_span(long long s);
 void ctui_wm_feeds_rd_status(int error, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
 CTUI_WM_FEEDS_ITEM *ctui_wm_feeds_rd_item(int row, CTUI_WM_FEEDS_FEED **f);
-void ctui_wm_feeds_rd_side_build(void);
-void ctui_wm_feeds_rd_side_select(int row);
-void ctui_wm_feeds_rd_side_activate(void);
-int ctui_wm_feeds_rd_side_unread(const SROW *r);
 void ctui_wm_feeds_rd_list_build(void);
 void ctui_wm_feeds_rd_open(int row);
 void ctui_wm_feeds_rd_close(void);
@@ -87,12 +96,61 @@ void ctui_wm_feeds_rd_add(const char *typed);
 void ctui_wm_feeds_rd_browser(int row);
 void ctui_wm_feeds_rd_copy(int row);
 void ctui_wm_feeds_rd_link(const char *url);
-/* the sidebar's selected feed, -1 if it's another row */
-int ctui_wm_feeds_rd_side_feed(void);
 void ctui_wm_feeds_rd_rename(int feed, const char *name);
 void ctui_wm_feeds_rd_move(int feed, const char *folder);
 void ctui_wm_feeds_rd_remove(int feed);
 void ctui_wm_feeds_rd_title(void);
+/* what typed resolved to (a service's feed, named) added like a URL, into
+ * folder (NULL: the one selected on the left) */
+void ctui_wm_feeds_rd_add_url(const char *url, const char *name,
+                              const char *folder);
+/* the feeds due fetched (a list subscribed some) */
+void ctui_wm_feeds_rd_refresh_due(void);
+/* around a change to the subscriptions: flags saved, rows kept */
+void ctui_wm_feeds_rd_subs_changing(void);
+void ctui_wm_feeds_rd_subs_changed(void);
+/* svc job j's next fetch asked for on the reader's fetcher, its result
+ * handed to ctui_wm_feeds_rd_svc_took() with purpose: 0, or -1 */
+int ctui_wm_feeds_rd_svc_ask(CTUI_WM_FEEDS_SVC_JOB *j, int purpose);
+
+/* rd_svc.c: the services' lists */
+enum { SVC_RESOLVE, SVC_SYNC, SVC_PREVIEW, SVC_ONE };
+/* a list's key: "service kind account" */
+void ctui_wm_feeds_rd_list_key(const CTUI_WM_FEEDS_LIST *l, char *out,
+                               size_t cap);
+int ctui_wm_feeds_rd_list_by_key(const char *key);
+/* typed resolved by its service (added when it's done): 1, 0 = no
+ * service's (a plain URL) */
+int ctui_wm_feeds_rd_svc_add(const char *typed);
+void ctui_wm_feeds_rd_svc_took(CTUI_WM_FEEDS_SVC_JOB *j, int purpose,
+                               const CTUI_WM_FETCHED *r);
+/* list i synced now */
+void ctui_wm_feeds_rd_sync(int list);
+void ctui_wm_feeds_rd_unlist(int list);
+/* the services' page / a list's / the preview: drawn, keys, the mouse */
+extern int g_preview; /* a list being previewed, over the rest */
+void ctui_wm_feeds_rd_svc_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+int ctui_wm_feeds_rd_svc_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_feeds_rd_svc_mouse(const CTUI_MOUSE_EVENT_DATA *m);
+/* the dialogs' answers (rd_keys.c hands them over) */
+void ctui_wm_feeds_rd_svc_dialog(int kind, const char *text);
+/* the status line's hint for these pages, NULL for others */
+const char *ctui_wm_feeds_rd_svc_hint(void);
+void ctui_wm_feeds_rd_svc_free(void);
+
+/* rd_side.c */
+void ctui_wm_feeds_rd_side_build(void);
+void ctui_wm_feeds_rd_side_select(int row);
+void ctui_wm_feeds_rd_side_activate(void);
+int ctui_wm_feeds_rd_side_unread(const SROW *r);
+/* the selected folder (un)folded */
+void ctui_wm_feeds_rd_fold(void);
+void ctui_wm_feeds_rd_side_free(void);
+/* the sidebar's selected feed, -1 if it's another row */
+int ctui_wm_feeds_rd_side_feed(void);
+/* the sidebar row showing kind (SRC_*) with key (a feed URL, a list's
+ * key), selected and shown: 1, or 0 if there's none */
+int ctui_wm_feeds_rd_show(int kind, const char *key);
 
 /* rd_draw.c */
 void ctui_wm_feeds_rd_header_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
@@ -108,6 +166,12 @@ void ctui_wm_feeds_rd_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 const char *ctui_wm_feeds_rd_label(void); /* the shown source's name */
 
 /* rd_keys.c */
+/* a dialog (kind DLG_*) opened: fill non-NULL gives it an entry */
+void ctui_wm_feeds_rd_dlg_open(int kind, const char *title, const char *text,
+                               const char *fill, const char *ok,
+                               const char *placeholder);
+/* removing feed asked about */
+void ctui_wm_feeds_rd_ask_remove(int feed);
 int ctui_wm_feeds_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
 int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
 

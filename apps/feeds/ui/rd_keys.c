@@ -7,8 +7,6 @@
 #include <stdio.h>
 #include <string.h>
 
-void ctui_wm_feeds_rd_fold(void); /* reader.c */
-
 static char g_entry_text[1024];
 static CTUI_ENTRY g_entry = {.buf = g_entry_text, .cap = sizeof g_entry_text};
 static int g_dlg_feed = -1; /* the feed a rename/folder/remove is about */
@@ -21,9 +19,9 @@ static int is_char(const CTUI_KEYPRESS_EVENT_DATA *kp, uint32_t ch) {
 
 /* --- the dialogs --- */
 
-static void dlg_open(int kind, const char *title, const char *text,
-                     const char *fill, const char *ok,
-                     const char *placeholder) {
+void ctui_wm_feeds_rd_dlg_open(int kind, const char *title, const char *text,
+                               const char *fill, const char *ok,
+                               const char *placeholder) {
   g_dlg_kind = kind;
   g_dlg.title = title;
   g_dlg.text = text;
@@ -43,17 +41,19 @@ static void dlg_open(int kind, const char *title, const char *text,
 }
 
 static void add_ask(void) {
-  dlg_open(DLG_ADD, "Add a feed",
-           "A feed's URL, or a site's (the feed it names is found), or "
-           "@user@host for a Mastodon account.",
-           "", "Add", "https://…");
+  ctui_wm_feeds_rd_dlg_open(
+      DLG_ADD, "Add a feed",
+      "A feed's URL, or a site's (the feed it names is found), or "
+      "@user@host for a Mastodon account.",
+      "", "Add", "https://…");
 }
 
 static void filter_ask(void) {
-  dlg_open(DLG_FILTER, "Filter",
-           "Items whose title or feed has all of these words (any case). "
-           "Empty: all.",
-           g_filter, "Filter", "words");
+  ctui_wm_feeds_rd_dlg_open(
+      DLG_FILTER, "Filter",
+      "Items whose title or feed has all of these words (any case). "
+      "Empty: all.",
+      g_filter, "Filter", "words");
 }
 
 static int side_feed_or_say(void) {
@@ -73,8 +73,9 @@ static void rename_ask(void) {
   snprintf(g_dlg_text, sizeof g_dlg_text,
            "Its name here (empty: the feed's own, \"%s\").",
            g_st.feeds[f].title[0] ? g_st.feeds[f].title : g_st.feeds[f].url);
-  dlg_open(DLG_RENAME, "Rename", g_dlg_text, g_st.feeds[f].name, "Rename",
-           "the feed's own name");
+  ctui_wm_feeds_rd_dlg_open(DLG_RENAME, "Rename", g_dlg_text,
+                            g_st.feeds[f].name, "Rename",
+                            "the feed's own name");
 }
 
 static void folder_ask(void) {
@@ -86,21 +87,28 @@ static void folder_ask(void) {
   snprintf(g_dlg_text, sizeof g_dlg_text,
            "The folder %s goes into (a new name makes one; empty: none).",
            ctui_wm_feeds_label(&g_st.feeds[f]));
-  dlg_open(DLG_FOLDER, "Folder", g_dlg_text, g_st.feeds[f].folder, "Move",
-           "no folder");
+  ctui_wm_feeds_rd_dlg_open(DLG_FOLDER, "Folder", g_dlg_text,
+                            g_st.feeds[f].folder, "Move", "no folder");
 }
 
-static void remove_ask(void) {
-  int f = side_feed_or_say();
-  if (f < 0) {
+void ctui_wm_feeds_rd_ask_remove(int f) {
+  if (f < 0 || f >= g_st.n) {
     return;
   }
   g_dlg_feed = f;
   snprintf(g_dlg_text, sizeof g_dlg_text,
            "Unsubscribe from %s? Its items go too, starred ones included.",
            ctui_wm_feeds_label(&g_st.feeds[f]));
-  dlg_open(DLG_REMOVE, "Remove", g_dlg_text, NULL, "Remove", NULL);
+  ctui_wm_feeds_rd_dlg_open(DLG_REMOVE, "Remove", g_dlg_text, NULL, "Remove",
+                            NULL);
   g_dlg.focus = 1;
+}
+
+static void remove_ask(void) {
+  int f = side_feed_or_say();
+  if (f >= 0) {
+    ctui_wm_feeds_rd_ask_remove(f);
+  }
 }
 
 static void dialog_done(int pick) {
@@ -133,6 +141,9 @@ static void dialog_done(int pick) {
     if (feed_ok) {
       ctui_wm_feeds_rd_remove(f);
     }
+    break;
+  default:
+    ctui_wm_feeds_rd_svc_dialog(g_dlg_kind, g_entry_text);
     break;
   }
 }
@@ -187,6 +198,29 @@ static int side_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
       ctui_wm_feeds_rd_side_select(g_side_sel + (kp->ch == 'j' ? 1 : -1));
       return 1;
     }
+    int list = g_side_sel >= 0 && g_side_sel < g_nside &&
+                       g_side[g_side_sel].kind == SRC_LIST
+                   ? g_side[g_side_sel].feed
+                   : -1;
+    if (is_char(kp, 's') &&
+        (list >= 0 ||
+         (g_side_sel < g_nside && g_side[g_side_sel].kind == SRC_SERVICES))) {
+      for (int i = 0; i < g_st.nlists; i++) {
+        if (list < 0 || i == list) {
+          ctui_wm_feeds_rd_sync(i);
+        }
+      }
+      return 1;
+    }
+    if (list >= 0 &&
+        (is_char(kp, 'd') || is_char(kp, 'x') ||
+         (kp->type == CTUI_KEY_CHAR && kp->ch == 0x7F && !kp->mods))) {
+      /* the list's page takes it from there */
+      ctui_wm_feeds_rd_side_activate();
+      g_focus = FOCUS_LIST;
+      return ctui_wm_feeds_rd_svc_key(
+          &(CTUI_KEYPRESS_EVENT_DATA){.type = CTUI_KEY_CHAR, .ch = 'x'});
+    }
     if (is_char(kp, 'e')) {
       rename_ask();
       return 1;
@@ -209,6 +243,9 @@ static int side_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
 /* --- the list --- */
 
 static int list_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  if (g_src_kind == SRC_SERVICES || g_src_kind == SRC_LIST) {
+    return ctui_wm_feeds_rd_svc_key(kp);
+  }
   if (kp->type == CTUI_KEY_LEFT || is_char(kp, 'h')) {
     g_focus = FOCUS_SIDE;
     return 1;
@@ -340,6 +377,9 @@ int ctui_wm_feeds_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     ctui_app_quit();
     return 0;
   }
+  if (g_preview) {
+    return ctui_wm_feeds_rd_svc_key(kp);
+  }
   if (kp->type == CTUI_KEY_F5 || is_char(kp, 'R')) {
     ctui_wm_feeds_rd_refresh(1);
     return 1;
@@ -418,6 +458,11 @@ int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (!ctui_widget_contains(&g_main_w, m->row, m->col)) {
     return 0;
+  }
+  if (g_preview ||
+      (!g_view && (g_src_kind == SRC_SERVICES || g_src_kind == SRC_LIST))) {
+    g_focus = FOCUS_LIST;
+    return ctui_wm_feeds_rd_svc_mouse(m);
   }
   if (!g_view) {
     if (!g_nrefs) {

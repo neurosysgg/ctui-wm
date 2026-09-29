@@ -9,6 +9,14 @@
  * copy answers without the net, a stale one is revalidated), for the
  * reader, `ctui-feeds refresh` / `add` and later the watcher (i3). */
 
+/* every host is paced this far apart (fetch.h), the services' APIs as
+ * they say */
+#define CTUI_WM_FEEDS_GAP_MS 250
+
+/* ctui-feeds' fetcher on net: 4 workers, the cache, the pacing. NULL
+ * (logged) if it can't be had */
+CTUI_WM_FETCH *ctui_wm_feeds_fetcher(const CTUI_WM_NET_OPS *net);
+
 /* url's request queued on fx with ctx (the caller's: feeds move when
  * the subscriptions change, so keep ids, not pointers): its id, 0
  * without memory */
@@ -54,10 +62,10 @@ int ctui_wm_feeds_add_step(const char *url, const char *body, size_t len,
                            const char *type, CTUI_WM_FEED **feed, char *next,
                            size_t next_cap, char *err, size_t err_cap);
 
-/* adding what the user typed: the URL fetched, a page's feed link
- * followed (twice at most), subscribed in folder (NULL none), merged
- * and saved -- blocking, for the command line. The feed's index, or -1
- * with why in err. */
+/* adding what the user typed: a service's URL resolved (svc.h), else the
+ * URL fetched, a page's feed link followed (twice at most); subscribed in
+ * folder (NULL none), merged and saved -- blocking, for the command line.
+ * The feed's index, or -1 with why in err. */
 int ctui_wm_feeds_add_now(CTUI_WM_FEEDS *s, CTUI_WM_FETCH *fx,
                           const char *typed, const char *folder, char *err,
                           size_t err_cap);

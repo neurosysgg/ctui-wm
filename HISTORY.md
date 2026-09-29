@@ -1914,6 +1914,87 @@ Estimate: a session each.
 
 ## Session log
 
+Session 101 (2026-09-29): the feed sources' groundwork (s0) with GitHub
+as its first service (s3) (PLAN.md "Feed sources"); first committed
+session 97's i3 (9e8c39e) and a clang-format fix to apex.h (edc648d:
+lint was red at HEAD).
+- **Pacing** (src/web/fetch.c): a job now looks at the cache first (a
+  fresh copy answers at once), then waits for its host: a request starts
+  no sooner than the host's gap after the last one began
+  (`ctui_wm_fetch_pace(f, host|NULL, ms)`; default 0), other hosts'
+  requests go meanwhile (the worker skips waiting jobs, timed waits on a
+  monotonic condvar, broadcast on queueing). A 429 (or 503 with
+  Retry-After; none given: 60 s) leaves the host alone until then:
+  requests for it answer at once with status 429 and what's left of the
+  wait (the cache's copy, stale, if there is one), so one feed's
+  back-off becomes its host's. ctui-feeds' fetcher
+  (`ctui_wm_feeds_fetcher()`, the three copies folded) paces every host
+  250 ms, GitHub's API 1 s.
+- **Services** (apps/feeds/svc.c + svc_github.c): a table entry per
+  service -- `match()` for what's typed, `step()` driven by fetch
+  results (pure: the tests and the fuzzer feed it replies), kinds of
+  list, its API host's gap. A job resolves typed input to a feed + name,
+  or lists an account's follows (paged, 60 fetches at most); reader,
+  watcher and the command line each drive it on their own loop
+  (`ctui_wm_feeds_svc_run()` blocking). GitHub: repo URLs -> releases
+  (`/tags`, `/commits/BRANCH` -> those, `.git` and deeper paths
+  tolerated), user URLs -> `USER.atom`, its own pages (settings, orgs,
+  ...) and `.atom` URLs left to the plain fetch; lists `starred` /
+  `following` through `api.github.com/users/U/...?per_page=100`, a full
+  page asks for the next, 404 "no user", 403/429 "the limit".
+- **Lists** (apps/feeds/lists.c, `lists.json`): per list its key
+  (service, kind, account as the service names it), folder, synced /
+  next / fails / err, and every member it has had: followed, gone, or
+  dismissed. Add (with the preview's ticks: unticked -> dismissed) and
+  sync go through one edit under the folder's lock, then the followed
+  members not yet subscribed are subscribed in one feeds.json edit
+  (`ctui_wm_feeds_add_many()`, named by the member's title) -- two
+  steps, never nested (one process's second flock waits for its first);
+  a crash between them re-adds on the next sync. Removing a feed
+  dismisses it in every list (store.c calls lists.c). A feed's `gone`
+  (the list's index + 1) is recomputed whenever feeds or lists change.
+  Failed syncs back off 30 min doubling to a day. `CTUI_WM_FEEDS_LISTS`
+  from `ctui_wm_feeds_changed()`: the other process reloads.
+- **Reader**: a Services row under the folders with the lists under it
+  (unread of their feeds, `!` for a failed sync); its page lists the
+  lists kept and "Add: GitHub · ..." rows; Enter on one asks the
+  account, fetches the list and previews it (all ticked, subscribed ones
+  `✓`; Space, `*`), Enter asks the folder and subscribes, then shows the
+  list's page (members and their state; Enter -> the feed, `d` removes
+  it, `s` syncs, `x` stops keeping). `a` asks the services before a
+  URL. A gone feed carries `×` on the left and says why when shown.
+  New: ui/rd_svc.c; the sidebar moved to ui/rd_side.c (reader.c was
+  1222 lines, now 989).
+- **Watcher**: due lists synced in its rounds (key-matched jobs next to
+  the feeds'), new follows subscribed, notified ("1 new follow: GitHub
+  following: octocat") and fetched in the same round.
+- **Words**: `follow SERVICE LIST ACCOUNT [--folder=]` (every entry, no
+  preview), `unfollow`, `lists` (plus what lists there are), `sync`.
+- Verified: live against GitHub in a scratch state (octocat's starred 3
+  + following 9, jlord's 30 through the reader's preview with one
+  unticked; `remove` -> dismissed, `sync` leaves it out; refresh of the
+  41 feeds paced); the reader under pty_harness (Services page, list
+  page, preview, folder dialog, a member's feed); the watcher on a
+  private bus with a list made due (a member dropped came back as "1
+  subscribed", a made-up one marked gone and 404'd). feeds_test 86
+  (recorded replies in tests/data/svc/), web_test 65 (pacing, a 429's
+  host), both plain + ASan/UBSan; fuzz `feed` case 8 (a service's reply,
+  or typed input resolved) 2.5 min clean; lint 0 new (one analyzer
+  finding fixed), make format also reflowed session 97's src/app/tray.*.
+  Not committed, not user-tried.
+- Then the user asked to try it: their four public local repos with
+  GitHub remotes (ctui, c-udsp, egl-wayland2, kitty) subscribed as commit
+  feeds into "Repos" in their real state (ctui-mus, webSynth: 404,
+  private); user-confirmed working. They'd rather add single repos in
+  the GUI than lists (not tried): a service now has **singles** besides
+  lists (`singles`, with an `ask` text; `svc_begin()` with a single's
+  name resolves its input): GitHub's a repository's commits / releases /
+  tags (`owner/repo` or a URL) and a user's activity. They head the
+  Services page's Add rows; the name is asked, then the folder
+  (prefilled with the folder of the last feed on the service's `site`,
+  else its title), then it's added like `a`. Tests 2965/0, lint clean.
+  User-confirmed working; committed.
+
 Session 100 (2026-09-29): study, the GUI overhaul (`gui_overhaul.md`).
 - The user asked how involved 90s-style (Win95/98/NT) kitty bitmaps for
   the bare text controls would be, and the cost. The image path exists

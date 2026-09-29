@@ -5,12 +5,15 @@
  * feed links. First byte: 0 = a feed, 1 = XML, 2 = charset label and
  * text NUL-separated, 3 = a date, 4 = a page; ctui-feeds' (apps/feeds):
  * 5 = a base URL and a reference NUL-separated, joined (src/web/url.c),
- * 6 = an OPML document read, 7 = what's typed to add a feed. */
+ * 6 = an OPML document read, 7 = what's typed to add a feed, 8 = a
+ * service's reply (the next byte picks the service and its list; 0xff:
+ * what's typed, resolved) stepped through (apps/feeds/svc*.c). */
 #include "fuzz.h"
 
 #include "base/charset.h"
 #include "feeds/refresh.h"
 #include "feeds/store_internal.h"
+#include "feeds/svc.h"
 #include "markup/xml.h"
 #include "web/feed.h"
 #include "web/url.h"
@@ -121,6 +124,46 @@ static void opml(const uint8_t *data, size_t size) {
   free(buf);
 }
 
+static void svc(const uint8_t *data, size_t size) {
+  if (size < 1) {
+    return;
+  }
+  int n;
+  const CTUI_WM_FEEDS_SVC *const *svcs = ctui_wm_feeds_svcs(&n);
+  const CTUI_WM_FEEDS_SVC *s = svcs[data[0] % n];
+  CTUI_WM_FEEDS_SVC_JOB j;
+  if (data[0] == 0xff) {
+    char *t = fuzz_str(data + 1, size - 1);
+    const CTUI_WM_FEEDS_SVC *m = ctui_wm_feeds_svc_match(t);
+    if (m && ctui_wm_feeds_svc_begin(&j, m, NULL, t) == 0 &&
+        ctui_wm_feeds_svc_step(&j, NULL) == CTUI_WM_FEEDS_SVC_DONE) {
+      FUZZ_CHECK(!strncmp(j.feed, "https://", 8), "resolved to %s", j.feed);
+    }
+    ctui_wm_feeds_svc_job_free(&j);
+    free(t);
+    return;
+  }
+  const char *kind = s->kinds[(data[0] / n) % s->nkinds].name;
+  if (ctui_wm_feeds_svc_begin(&j, s, kind, "someone") != 0 ||
+      ctui_wm_feeds_svc_step(&j, NULL) != CTUI_WM_FEEDS_SVC_FETCH) {
+    return;
+  }
+  char *body = malloc(size);
+  memcpy(body, data + 1, size - 1);
+  body[size - 1] = '\0';
+  CTUI_WM_FETCHED r = {.status = 200, .body = body, .len = size - 1};
+  int rc = ctui_wm_feeds_svc_step(&j, &r);
+  FUZZ_CHECK(rc != CTUI_WM_FEEDS_SVC_FAIL || j.err[0], "failed without why");
+  FUZZ_CHECK(rc != CTUI_WM_FEEDS_SVC_FETCH || !strncmp(j.url, "https://", 8),
+             "next page %s", j.url);
+  for (int i = 0; i < j.nfollows; i++) {
+    FUZZ_CHECK(!strncmp(j.follows[i].url, "https://", 8), "a follow %s",
+               j.follows[i].url);
+  }
+  ctui_wm_feeds_svc_job_free(&j);
+  free(body);
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size == 0) {
     return 0;
@@ -141,6 +184,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     join(d, n);
   } else if (data[0] == 6) {
     opml(d, n);
+  } else if (data[0] == 8) {
+    svc(d, n);
   } else if (data[0] == 7) {
     char *s = fuzz_str(d, n), out[256];
     if (ctui_wm_feeds_typed_url(s, out, sizeof out) == 0) {

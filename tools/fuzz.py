@@ -263,7 +263,12 @@ def seeds(name):
                  b"</outline></outline><outline xmlUrl='https://a/f'/>"
                  b"</body></opml>",
                  b"\x07@user@mastodon.social",
-                 b"\x07feed://x.org/rss "])
+                 b"\x07feed://x.org/rss "] +
+                [b"\x08" + bytes([k]) + read(os.path.join(
+                    ROOT, "tests/data/svc/" + f)) for k, f in
+                 ((0, "github_starred.json"), (1, "github_following.json"))] +
+                [b"\x08\xffhttps://github.com/o/r/commits/main",
+                 b"\x08\xffgithub.com/user"])
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",

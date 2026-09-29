@@ -4,7 +4,10 @@
 
 #include "refresh.h"
 
+#include "svc.h"
+
 #include "base/charset.h"
+#include "web/cache.h"
 #include "web/url.h"
 
 #include "ctui.h"
@@ -16,6 +19,17 @@
 #include <time.h>
 
 #define TIMEOUT_MS 30000
+
+CTUI_WM_FETCH *ctui_wm_feeds_fetcher(const CTUI_WM_NET_OPS *net) {
+  char cache[4096];
+  CTUI_WM_FETCH *fx = ctui_wm_fetch_new(
+      net, 4, ctui_wm_cache_dir(cache, sizeof cache) == 0 ? cache : NULL);
+  if (fx) {
+    ctui_wm_fetch_pace(fx, NULL, CTUI_WM_FEEDS_GAP_MS);
+    ctui_wm_feeds_svc_pace(fx);
+  }
+  return fx;
+}
 
 unsigned ctui_wm_feeds_ask(CTUI_WM_FETCH *fx, const char *url, void *ctx) {
   static const char *const hs[] = {
@@ -119,8 +133,21 @@ int ctui_wm_feeds_wait(CTUI_WM_FETCH *fx, unsigned id, int ms,
 int ctui_wm_feeds_add_now(CTUI_WM_FEEDS *s, CTUI_WM_FETCH *fx,
                           const char *typed, const char *folder, char *err,
                           size_t err_cap) {
-  char url[4096], next[4096];
-  if (ctui_wm_feeds_typed_url(typed, url, sizeof url) != 0) {
+  char url[4096], next[4096], name[256] = "";
+  const CTUI_WM_FEEDS_SVC *svc = ctui_wm_feeds_svc_match(typed);
+  if (svc) {
+    CTUI_WM_FEEDS_SVC_JOB j;
+    int rc = ctui_wm_feeds_svc_begin(&j, svc, NULL, typed) == 0
+                 ? ctui_wm_feeds_svc_run(&j, fx)
+                 : CTUI_WM_FEEDS_SVC_FAIL;
+    ctui_wm_feeds_svc_job_free(&j);
+    if (rc != CTUI_WM_FEEDS_SVC_DONE) {
+      snprintf(err, err_cap, "%s", j.err);
+      return -1;
+    }
+    snprintf(url, sizeof url, "%s", j.feed);
+    snprintf(name, sizeof name, "%s", j.title);
+  } else if (ctui_wm_feeds_typed_url(typed, url, sizeof url) != 0) {
     snprintf(err, err_cap, "nothing to add");
     return -1;
   }
@@ -149,7 +176,8 @@ int ctui_wm_feeds_add_now(CTUI_WM_FEEDS *s, CTUI_WM_FETCH *fx,
     int k = ctui_wm_feeds_add_step(url, r.body, r.len, r.type, &feed, next,
                                    sizeof next, why, sizeof why);
     if (k == 1) {
-      int i = ctui_wm_feeds_add(s, url, folder, NULL, err, err_cap);
+      int i = ctui_wm_feeds_add(s, url, folder, name[0] ? name : NULL, err,
+                                err_cap);
       if (i >= 0) {
         ctui_wm_feeds_merge(&s->feeds[i], feed, NULL, (long long)time(NULL));
         ctui_wm_feeds_save_items(s, &s->feeds[i]);

@@ -7,8 +7,10 @@ when they're scheduled, and HISTORY.md gets the write-ups once built.
 
 **Status (2026-09-29):** studied (session 91), planned as steps i0-i7
 (PLAN.md "Integrations", session 92); i0 + i1 (the shared groundwork,
-session 92), i2 (ctui-feeds, the reader, session 95) and i3 (`ctui-feeds
-watch`, session 97) built. The order at the end is agreed with the user;
+session 92), i2 (ctui-feeds, the reader, session 95), i3 (`ctui-feeds
+watch`, session 97) and the feed sources' groundwork with GitHub as its
+first service (s0 + s3, session 100: services' URLs resolved, their
+lists kept subscribed) built. The order at the end is agreed with the user;
 the steps alternate with ctui-mail's, which changes the same
 `plugins/net` and `src/markup`.
 

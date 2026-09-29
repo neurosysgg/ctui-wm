@@ -13,6 +13,7 @@
  * - items/HASH.json (HASH: the URL's): what fetching it brought -- the
  *   feed's own title and site, when it was checked last and how that
  *   went, and its items with read/starred.
+ * - lists.json: the services' lists kept subscribed (lists.h).
  * Every write is to a temporary file renamed in, under an flock on the
  * folder's "lock": the reader and the watcher (i3) share the files. A
  * feed's items are saved by merging (store_save_items()): what another
@@ -60,22 +61,55 @@ typedef struct {
    * trimmed it) */
   long long synced;
   unsigned long long ino; /* its file as last read or written here */
+  int gone; /* a list no longer has it: that list's index + 1, else 0 */
 } CTUI_WM_FEEDS_FEED;
+
+/* a feed a service lists (svc.h), with its name there */
+typedef struct {
+  char *url, *title;
+} CTUI_WM_FEEDS_FOLLOW;
+
+/* a list's member's state (lists.h) */
+enum {
+  CTUI_WM_FEEDS_FOLLOWED = 0, /* in the list */
+  CTUI_WM_FEEDS_GONE,         /* was, isn't: its feed marked, not removed */
+  CTUI_WM_FEEDS_DISMISSED,    /* unticked or its feed removed: never again */
+};
+
+typedef struct {
+  char *url, *title;
+  int state;
+} CTUI_WM_FEEDS_MEMBER;
+
+typedef struct {
+  char *service, *kind, *account; /* the list: svc.h's names */
+  char *folder;                   /* its feeds are subscribed into */
+  long long synced;               /* the last sync that worked, 0 never */
+  long long next;                 /* when it's due again */
+  int fails;                      /* failures in a row */
+  char *err;                      /* the last sync's failure, "" */
+  CTUI_WM_FEEDS_MEMBER *m;        /* every feed it has had */
+  int nm, capm;
+} CTUI_WM_FEEDS_LIST;
 
 typedef struct {
   char dir[4096];
   CTUI_WM_FEEDS_FEED *feeds;
   int n, cap;
   unsigned long long subs_ino; /* feeds.json as last read or written */
+  CTUI_WM_FEEDS_LIST *lists;
+  int nlists;
+  unsigned long long lists_ino; /* lists.json's */
 } CTUI_WM_FEEDS;
 
 /* $XDG_STATE_HOME/ctui-feeds (~/.local/state/... without it) into out:
  * 0, or -1 */
 int ctui_wm_feeds_dir(char *out, size_t cap);
 
-/* the state in dir (made if missing) into s: the subscriptions and every
- * feed's items. 0, or -1 with why in err (a feeds.json that doesn't
- * parse is an error, not an empty list: saving over it would lose it) */
+/* the state in dir (made if missing) into s: the subscriptions, every
+ * feed's items and the lists. 0, or -1 with why in err (a feeds.json that
+ * doesn't parse is an error, not an empty list: saving over it would lose it)
+ */
 int ctui_wm_feeds_load(CTUI_WM_FEEDS *s, const char *dir, char *err,
                        size_t err_cap);
 void ctui_wm_feeds_free(CTUI_WM_FEEDS *s);
@@ -88,10 +122,15 @@ const char *ctui_wm_feeds_label(const CTUI_WM_FEEDS_FEED *f);
 /* subscriptions changed and saved (feeds.json reread under the lock, the
  * change made to it, written; s follows). add: url subscribed in folder
  * (NULL = none) with name (NULL = the feed's): its index, or -1 (already
- * there: err says so). remove: its items' file goes too. set: name /
+ * there: err says so). add_many: each of f[0..n) not there yet, named by
+ * its title: how many, or -1. remove: its items' file goes too, and a
+ * list that has it won't subscribe it again (dismissed). set: name /
  * folder (NULL = unchanged). 0, or -1 with why in err. */
 int ctui_wm_feeds_add(CTUI_WM_FEEDS *s, const char *url, const char *folder,
                       const char *name, char *err, size_t err_cap);
+int ctui_wm_feeds_add_many(CTUI_WM_FEEDS *s, const CTUI_WM_FEEDS_FOLLOW *f,
+                           int n, const char *folder, char *err,
+                           size_t err_cap);
 int ctui_wm_feeds_remove(CTUI_WM_FEEDS *s, int i, char *err, size_t err_cap);
 int ctui_wm_feeds_set(CTUI_WM_FEEDS *s, int i, const char *name,
                       const char *folder, char *err, size_t err_cap);
@@ -117,9 +156,11 @@ int ctui_wm_feeds_reload_items(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f);
 
 /* a file of the state folder changed (a name inotify gave: in_items =
  * it's in items/): the feed whose items it holds (its index),
- * CTUI_WM_FEEDS_SUBS for feeds.json, or -1 -- neither, or the file as we
- * last read or wrote it (our own write) */
+ * CTUI_WM_FEEDS_SUBS for feeds.json, CTUI_WM_FEEDS_LISTS for lists.json
+ * (lists.h reloads it), or -1 -- neither, or the file as we last read or
+ * wrote it (our own write) */
 #define CTUI_WM_FEEDS_SUBS (-2)
+#define CTUI_WM_FEEDS_LISTS (-3)
 int ctui_wm_feeds_changed(const CTUI_WM_FEEDS *s, const char *name,
                           int in_items);
 

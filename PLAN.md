@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-29, session 99)
+## State (2026-09-29, session 101)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
@@ -15,6 +15,16 @@ greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 tried them). Latest: sessions 98-99 did the Apex Pro keyboard's steps 1
 (`plugins/apex/`, the OLED clock + colours) and 2 (ctui's frame sink +
 input source: a ctui app without a terminal; HISTORY.md session 99).
+Session 101 built the feed sources' groundwork (s0) with GitHub as its
+first service (s3): `a` / `add` turn a GitHub repository or user URL
+into its feed; a service's list (GitHub starred, following) kept
+subscribed in `lists.json` -- added through a preview with every entry
+ticked, synced daily by the watcher (new ones subscribed and told, lost
+ones marked, removed ones never back); a Services row in the reader;
+`follow`/`unfollow`/`lists`/`sync` words; the fetcher paces each host
+and leaves one that answered 429 alone (HISTORY.md session 101;
+headless-verified, live against GitHub; committed; the user tried the
+single repository feeds, not the lists).
 Session 97 built the integrations' i3, `ctui-feeds
 watch` (the poller: each feed when due, back-off and Retry-After kept in
 its file; a tray item with unread counts per folder; a notification per
@@ -155,15 +165,20 @@ way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 then `ctui-feeds`, and `ctui-feeds watch` in a background shell; the
 autostart entry is theirs to copy: `cp contrib/ctui-feeds-watch.desktop
 ~/.config/autostart/`). Session 97 put a list of feeds that answered our
-client into its HISTORY entry. i3 is committed (session 100).
+client into its HISTORY entry. i3 is committed (session 101), so are
+the feed sources' s0 + s3 (session 101; single repository feeds
+user-confirmed, the lists not tried: `ctui-feeds follow github starred
+THEIR_NAME` or Services -> Add in the reader).
 `ctui-mail watch` moved onto `src/app/tray.c` in the same
 change; worth a restart of theirs once installed (tray item, menu,
 notification's Open as before).
 
 **Mail's b2 (the header cache) is done** (session 96; committed,
 user-tried: the second start is instant, 180 KB for 5 accounts). i3 is
-done (session 97). **Next: mail's b3** (search + moving + flags), then
-i4 (enclosures). The reader (b1) is
+done (session 97), feed sources s0 + s3 (session 101). **Next: the
+user's pick** between mail's b3 (search + moving + flags), the feed
+sources' s1 (YouTube: Takeout's subscriptions.csv) / s2 (SoundCloud),
+and i4 (enclosures). The reader (b1) is
 committed and user-confirmed live (session 94). The watcher's autostart
 entry stays the user's call (`cp contrib/ctui-mail-watch.desktop
 ~/.config/autostart/`). ctui-git's GitHub steps a-e are done and
@@ -821,6 +836,20 @@ step per service.
   `/following`, public.
 
 **Steps:**
+- **s0 + s3 done** (session 101, HISTORY.md; committed, singles
+  user-confirmed, lists not tried): as planned below, with GitHub's lists read through the
+  public API (a user's `starred` -> each repository's releases,
+  `following` -> each user's activity; 60 calls an hour, the cache's
+  revalidations free), repo URLs -> releases (`/tags`, `/commits/BRANCH`
+  -> those); a list's feeds are named by the service's title. Not done
+  from s0's text: a list's account can't be changed (remove and add
+  again), and a Services row shows no per-service "status" beyond the
+  last sync's error. The per-host pacing is 250 ms default, 1 s for
+  GitHub's API; a 429 host's other requests answer 429 at once. Single
+  feeds too (the user's wish over lists): Services -> "Add: GitHub · A
+  repository's commits" (releases, tags, a user's activity) asks
+  owner/repo, then the folder. The user has 4 repos' commits live in
+  "Repos" (confirmed working).
 - **s0. Groundwork** (~1 session). A service table
   (`apps/feeds/svc.c` + `svc_NAME.c` each: recognize a URL/handle,
   resolve it to feed URLs, list an account's follows as (feed URL, title),

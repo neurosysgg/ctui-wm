@@ -5,6 +5,8 @@
 
 #include "ui/feeds_internal.h"
 
+#include "lists.h"
+
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -109,6 +111,17 @@ const char *ctui_wm_feeds_rd_label(void) {
     int i = ctui_wm_feeds_find(&g_st, g_src_key);
     return i >= 0 ? ctui_wm_feeds_label(&g_st.feeds[i]) : g_src_key;
   }
+  case SRC_SERVICES:
+    return "Services";
+  case SRC_LIST: {
+    static char label[512];
+    int i = ctui_wm_feeds_rd_list_by_key(g_src_key);
+    if (i < 0) {
+      return "Services";
+    }
+    ctui_wm_feeds_list_label(&g_st.lists[i], label, sizeof label);
+    return label;
+  }
   default:
     return "All";
   }
@@ -127,6 +140,10 @@ void ctui_wm_feeds_rd_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   if (g_busy) {
     snprintf(right, sizeof right, "fetching %d…", g_busy);
+  } else if (g_preview || g_src_kind == SRC_SERVICES ||
+             g_src_kind == SRC_LIST) {
+    snprintf(right, sizeof right, "%d list%s kept", g_st.nlists,
+             g_st.nlists == 1 ? "" : "s");
   } else {
     int unread = 0;
     for (int r = 0; r < g_nrefs; r++) {
@@ -160,6 +177,13 @@ static int shown(const SROW *r) {
     return g_src_kind == r->kind;
   case SRC_FOLDER:
     return g_src_kind == SRC_FOLDER && !strcmp(g_src_key, r->folder);
+  case SRC_SERVICES:
+    return g_src_kind == SRC_SERVICES;
+  case SRC_LIST: {
+    char k[600];
+    ctui_wm_feeds_rd_list_key(&g_st.lists[r->feed], k, sizeof k);
+    return g_src_kind == SRC_LIST && !strcmp(g_src_key, k);
+  }
   default:
     return g_src_kind == SRC_FEED &&
            !strcmp(g_src_key, g_st.feeds[r->feed].url);
@@ -184,7 +208,7 @@ void ctui_wm_feeds_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     row.w = w;
     fill(&row, comp, r, 0, bg);
     char label[600], count[24] = "";
-    int indent = 0, bold = open, err = 0;
+    int indent = 0, bold = open, err = 0, gone = 0;
     unsigned char fg = st->fg;
     int n = ctui_wm_feeds_rd_side_unread(sr);
     switch (sr->kind) {
@@ -211,11 +235,27 @@ void ctui_wm_feeds_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       bold = 1;
       break;
     }
+    case SRC_SERVICES:
+      snprintf(label, sizeof label, "\xe2\x9f\xb3 Services");
+      fg = st->title_fg;
+      bold = 1;
+      break;
+    case SRC_LIST: {
+      const CTUI_WM_FEEDS_LIST *l = &g_st.lists[sr->feed];
+      const CTUI_WM_FEEDS_SVC *svc = ctui_wm_feeds_svc_find(l->service);
+      snprintf(label, sizeof label, "%s %s: %s", svc ? svc->title : l->service,
+               l->kind, l->account);
+      indent = 2;
+      err = l->err[0] != '\0';
+      gone = ctui_wm_feeds_list_count(l, CTUI_WM_FEEDS_GONE) > 0;
+      break;
+    }
     default: {
       const CTUI_WM_FEEDS_FEED *f = &g_st.feeds[sr->feed];
       snprintf(label, sizeof label, "%s", ctui_wm_feeds_label(f));
       indent = sr->folder[0] ? 2 : 0;
       err = f->err[0] != '\0';
+      gone = f->gone > 0;
       bold |= n > 0;
       break;
     }
@@ -228,7 +268,7 @@ void ctui_wm_feeds_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     } else if (open && sr->kind == SRC_FEED) {
       fg = st->title_fg;
     }
-    int cw = (int)strlen(count) + (err ? 2 : 0);
+    int cw = (int)strlen(count) + (err ? 2 : 0) + (gone ? 2 : 0);
     int room = w - indent - 2 - (cw ? cw + 1 : 0);
     CTUI_CELL c = {.fg = fg, .bg = bg, .attr = bold ? CTUI_ATTR_BOLD : 0};
     if (ctui_utf8_width(label) > room) {
@@ -246,6 +286,12 @@ void ctui_wm_feeds_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       if (err) {
         ctui_widget_puts(&row, comp, r, x, " !",
                          hot ? st->sel_fg : st->error_fg, bg);
+        x += 2;
+      }
+      if (gone) {
+        /* no longer in its list: for the user to remove */
+        ctui_widget_puts(&row, comp, r, x, " \xc3\x97",
+                         hot ? st->sel_fg : st->mark_fg, bg);
       }
     }
   }
@@ -433,7 +479,10 @@ static void view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 void ctui_wm_feeds_rd_main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   g_mv_area = (CTUI_WIDGET){0};
-  if (g_view) {
+  if (g_preview ||
+      (!g_view && (g_src_kind == SRC_SERVICES || g_src_kind == SRC_LIST))) {
+    ctui_wm_feeds_rd_svc_render(self, comp);
+  } else if (g_view) {
     view_render(self, comp);
   } else {
     list_render(self, comp);
@@ -446,7 +495,10 @@ void ctui_wm_feeds_rd_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   const char *text = g_status;
   unsigned char fg = g_status_error ? st->error_fg : st->fg;
-  if (!text[0]) {
+  if (!text[0] && ctui_wm_feeds_rd_svc_hint()) {
+    fg = st->dim_fg;
+    text = ctui_wm_feeds_rd_svc_hint();
+  } else if (!text[0]) {
     fg = st->dim_fg;
     text = g_view ? "q back \xc2\xb7 n/p next/previous \xc2\xb7 Tab a link, "
                     "Enter opens it (no link: the page) \xc2\xb7 o browser "

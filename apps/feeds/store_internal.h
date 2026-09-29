@@ -40,4 +40,25 @@ void ctui_wm_feeds_subs_free(SUBS *l);
 /* s appended to b */
 void ctui_wm_feeds_put(CTUI_WM_BUF *b, const char *s);
 
+/* the state folder's lock (flock, exclusive; never taken twice by one
+ * process: a second fd would wait for the first): its fd, or -1 */
+int ctui_wm_feeds_lock(const char *dir);
+void ctui_wm_feeds_unlock(int fd);
+/* path's contents, malloc'd and NUL-terminated: NULL if it can't be read
+ * (errno ENOENT: there is none) */
+char *ctui_wm_feeds_slurp(const char *path, size_t *len);
+/* s[0..n) as path: a temporary file beside it renamed in (its inode into
+ * *ino). 0, or -1 */
+int ctui_wm_feeds_write_file(const char *path, const char *s, size_t n,
+                             unsigned long long *ino);
+
+/* lists.c's part of the state: lists.json read into s (under the lock the
+ * caller holds; a missing one is none), s's lists freed, the feeds' gone
+ * marks set from them, url's membership dismissed (its feed removed; the
+ * lock not held) */
+int ctui_wm_feeds_lists_read(CTUI_WM_FEEDS *s, char *err, size_t err_cap);
+void ctui_wm_feeds_lists_free(CTUI_WM_FEEDS *s);
+void ctui_wm_feeds_lists_mark(CTUI_WM_FEEDS *s);
+void ctui_wm_feeds_lists_dismiss(CTUI_WM_FEEDS *s, const char *url);
+
 #endif

@@ -5,12 +5,18 @@
  * naming one, neither) and a fetch's result merged (failed, 404, stale);
  * i3's pieces: the schedule (back-off, Retry-After) kept in the files,
  * another process's writes told apart from ours, the subscriptions
- * reloaded, items shed, the folder's notices. */
+ * reloaded, items shed, the folder's notices; the feed sources: a
+ * service's URLs resolved and its lists read (GitHub, on recorded
+ * replies: tests/data/svc/), lists kept (added with some unticked, synced:
+ * new ones subscribed, lost ones marked, dismissed ones left alone,
+ * another process's changes noticed). */
 #define _POSIX_C_SOURCE 200809L
 
+#include "feeds/lists.h"
 #include "feeds/notice.h"
 #include "feeds/refresh.h"
 #include "feeds/store.h"
+#include "feeds/svc.h"
 #include "web/url.h"
 
 #include "ctui.h"
@@ -172,6 +178,8 @@ static void rm_state(const char *dir) {
   }
   rmdir(p);
   snprintf(p, sizeof p, "%s/feeds.json", dir);
+  unlink(p);
+  snprintf(p, sizeof p, "%s/lists.json", dir);
   unlink(p);
   snprintf(p, sizeof p, "%s/lock", dir);
   unlink(p);
@@ -607,6 +615,309 @@ static void test_watching(void) {
   rm_state(dir);
 }
 
+/* --- feed sources --- */
+
+static char *read_data(const char *name, size_t *len) {
+  char p[256];
+  snprintf(p, sizeof p, "tests/data/svc/%s", name);
+  FILE *f = fopen(p, "rb");
+  if (!f) {
+    return NULL;
+  }
+  static char buf[1 << 20];
+  *len = fread(buf, 1, sizeof buf - 1, f);
+  buf[*len] = '\0';
+  fclose(f);
+  return buf;
+}
+
+static void test_svc(void) {
+  static const char *resolves[][3] = {
+      {"github.com/torvalds", "https://github.com/torvalds.atom", "torvalds"},
+      {"https://github.com/neovim/neovim",
+       "https://github.com/neovim/neovim/releases.atom", "neovim/neovim"},
+      {"https://www.github.com/a-b/c.d.git/",
+       "https://github.com/a-b/c.d/releases.atom", "a-b/c.d"},
+      {"github.com/o/r/tags", "https://github.com/o/r/tags.atom", "o/r tags"},
+      {"github.com/o/r/commits/main?x=1",
+       "https://github.com/o/r/commits/main.atom", "o/r commits"},
+      {"github.com/o/r/issues/12", "https://github.com/o/r/releases.atom",
+       "o/r"},
+  };
+  int bad = 0;
+  for (size_t i = 0; i < sizeof resolves / sizeof *resolves; i++) {
+    CTUI_WM_FEEDS_SVC_JOB j;
+    const CTUI_WM_FEEDS_SVC *svc = ctui_wm_feeds_svc_match(resolves[i][0]);
+    int rc = svc && ctui_wm_feeds_svc_begin(&j, svc, NULL, resolves[i][0]) == 0
+                 ? ctui_wm_feeds_svc_step(&j, NULL)
+                 : -9;
+    if (rc != CTUI_WM_FEEDS_SVC_DONE || strcmp(j.feed, resolves[i][1]) ||
+        strcmp(j.title, resolves[i][2])) {
+      fprintf(stderr, "  %s: %d %s (%s)\n", resolves[i][0], rc,
+              rc == CTUI_WM_FEEDS_SVC_DONE ? j.feed : "", j.title);
+      bad++;
+    }
+  }
+  CTUI_TEST_ASSERT(!bad, "svc: GitHub URLs -> a user's, releases', tags', "
+                         "commits' feed");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_feeds_svc_match("github.com/settings/profile") &&
+          !ctui_wm_feeds_svc_match("github.com/o/r/releases.atom") &&
+          !ctui_wm_feeds_svc_match("https://gitlab.com/o/r") &&
+          !ctui_wm_feeds_svc_match("github.com/") &&
+          !ctui_wm_feeds_svc_match("github.com/a b"),
+      "svc: GitHub's own pages, a feed already, other hosts: "
+      "not the service's");
+
+  const CTUI_WM_FEEDS_SVC *gh = ctui_wm_feeds_svc_find("github");
+  CTUI_WM_FEEDS_SVC_JOB j;
+  static const char *singles[][4] = {
+      {"commits", "neovim/neovim",
+       "https://github.com/neovim/neovim/"
+       "commits.atom",
+       "neovim/neovim commits"},
+      {"releases", "https://github.com/o/r/pulls",
+       "https://github.com/o/r/releases.atom", "o/r"},
+      {"tags", " o/r/ ", "https://github.com/o/r/tags.atom", "o/r tags"},
+      {"user", "@torvalds", "https://github.com/torvalds.atom", "torvalds"},
+  };
+  bad = 0;
+  for (size_t i = 0; gh && i < sizeof singles / sizeof *singles; i++) {
+    int rc = ctui_wm_feeds_svc_begin(&j, gh, singles[i][0], singles[i][1]) == 0
+                 ? ctui_wm_feeds_svc_step(&j, NULL)
+                 : -9;
+    if (rc != CTUI_WM_FEEDS_SVC_DONE || strcmp(j.feed, singles[i][2]) ||
+        strcmp(j.title, singles[i][3])) {
+      fprintf(stderr, "  %s %s: %d %s (%s)\n", singles[i][0], singles[i][1], rc,
+              j.feed, j.title);
+      bad++;
+    }
+  }
+  CTUI_TEST_ASSERT(gh && !bad && gh->nsingles == 4,
+                   "svc: singles: owner/repo or a URL -> commits', releases', "
+                   "tags', a user's feed");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_svc_begin(&j, gh, "commits", "justone") == 0 &&
+                       ctui_wm_feeds_svc_step(&j, NULL) ==
+                           CTUI_WM_FEEDS_SVC_FAIL &&
+                       j.err[0],
+                   "svc: a repository's single without owner/repo fails");
+  CTUI_TEST_ASSERT(gh && ctui_wm_feeds_svc_begin(&j, gh, "stars", "x") != 0 &&
+                       strstr(j.err, "no list"),
+                   "svc: a kind the service hasn't");
+  ctui_wm_feeds_svc_begin(&j, gh, "starred", " @octocat ");
+  int rc = ctui_wm_feeds_svc_step(&j, NULL);
+  CTUI_TEST_ASSERT(rc == CTUI_WM_FEEDS_SVC_FETCH &&
+                       !strcmp(j.url, "https://api.github.com/users/octocat/"
+                                      "starred?per_page=100&page=1") &&
+                       j.accept && !strcmp(j.account, "octocat"),
+                   "svc: a list's first page asked for, the account as "
+                   "GitHub names it");
+  size_t len;
+  char *body = read_data("github_starred.json", &len);
+  CTUI_WM_FETCHED r = {.status = 200, .body = body, .len = len};
+  rc = ctui_wm_feeds_svc_step(&j, &r);
+  CTUI_TEST_ASSERT(
+      body && rc == CTUI_WM_FEEDS_SVC_DONE && j.nfollows == 3 &&
+          !strcmp(j.follows[1].url,
+                  "https://github.com/octocat/Spoon-Knife/releases.atom") &&
+          !strcmp(j.follows[1].title, "octocat/Spoon-Knife"),
+      "svc: starred (recorded): each repository's releases, done at a "
+      "short page");
+  ctui_wm_feeds_svc_job_free(&j);
+
+  ctui_wm_feeds_svc_begin(&j, gh, "following", "https://github.com/octocat");
+  ctui_wm_feeds_svc_step(&j, NULL);
+  body = read_data("github_following.json", &len);
+  r = (CTUI_WM_FETCHED){.status = 200, .body = body, .len = len};
+  rc = ctui_wm_feeds_svc_step(&j, &r);
+  CTUI_TEST_ASSERT(
+      body && rc == CTUI_WM_FEEDS_SVC_DONE && j.nfollows == 3 &&
+          !strcmp(j.follows[0].url, "https://github.com/tekkub.atom") &&
+          !strcmp(j.follows[0].title, "tekkub"),
+      "svc: following (recorded): each user's activity");
+  ctui_wm_feeds_svc_job_free(&j);
+
+  /* a full page asks for the next */
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_add(&b, "[", 1);
+  for (int i = 0; i < 100; i++) {
+    ctui_wm_buf_printf(&b, "%s{\"login\":\"u%d\"}", i ? "," : "", i);
+  }
+  ctui_wm_buf_add(&b, "]", 1);
+  ctui_wm_feeds_svc_begin(&j, gh, "following", "someone");
+  ctui_wm_feeds_svc_step(&j, NULL);
+  r = (CTUI_WM_FETCHED){.status = 200, .body = b.s, .len = b.len};
+  rc = ctui_wm_feeds_svc_step(&j, &r);
+  CTUI_TEST_ASSERT(rc == CTUI_WM_FEEDS_SVC_FETCH && strstr(j.url, "page=2") &&
+                       j.nfollows == 100,
+                   "svc: a full page: the next one asked for");
+  static char empty[] = "[]";
+  r = (CTUI_WM_FETCHED){.status = 200, .body = empty, .len = 2};
+  rc = ctui_wm_feeds_svc_step(&j, &r);
+  CTUI_TEST_ASSERT(rc == CTUI_WM_FEEDS_SVC_DONE && j.nfollows == 100,
+                   "svc: an empty one ends it");
+  ctui_wm_feeds_svc_job_free(&j);
+  free(b.s);
+
+  ctui_wm_feeds_svc_begin(&j, gh, "starred", "nobody-here");
+  ctui_wm_feeds_svc_step(&j, NULL);
+  r = (CTUI_WM_FETCHED){.status = 404};
+  CTUI_TEST_ASSERT(ctui_wm_feeds_svc_step(&j, &r) == CTUI_WM_FEEDS_SVC_FAIL &&
+                       strstr(j.err, "no user nobody-here"),
+                   "svc: 404: no such user");
+  ctui_wm_feeds_svc_begin(&j, gh, "starred", "x");
+  ctui_wm_feeds_svc_step(&j, NULL);
+  r = (CTUI_WM_FETCHED){.status = 403};
+  CTUI_TEST_ASSERT(ctui_wm_feeds_svc_step(&j, &r) == CTUI_WM_FEEDS_SVC_FAIL &&
+                       strstr(j.err, "limit"),
+                   "svc: 403: GitHub's limit said");
+  static char junk[] = "{\"message\":\"x\"}";
+  ctui_wm_feeds_svc_begin(&j, gh, "starred", "x");
+  ctui_wm_feeds_svc_step(&j, NULL);
+  r = (CTUI_WM_FETCHED){.status = 200, .body = junk, .len = strlen(junk)};
+  CTUI_TEST_ASSERT(
+      ctui_wm_feeds_svc_step(&j, &r) == CTUI_WM_FEEDS_SVC_FAIL &&
+          ctui_wm_feeds_svc_begin(&j, gh, "starred", "a/b c") == 0 &&
+          ctui_wm_feeds_svc_step(&j, NULL) == CTUI_WM_FEEDS_SVC_FAIL,
+      "svc: not an array, not a user name: failed");
+}
+
+static CTUI_WM_FEEDS_FOLLOW fl(const char *url) {
+  return (CTUI_WM_FEEDS_FOLLOW){(char *)url, (char *)url + 8};
+}
+
+static int member_state(const CTUI_WM_FEEDS *s, int li, const char *url) {
+  const CTUI_WM_FEEDS_LIST *l = &s->lists[li];
+  for (int k = 0; k < l->nm; k++) {
+    if (!strcmp(l->m[k].url, url)) {
+      return l->m[k].state;
+    }
+  }
+  return -1;
+}
+
+static void test_lists(void) {
+  char dir[256];
+  snprintf(dir, sizeof dir, "%s/lists", g_dir);
+  CTUI_WM_FEEDS s, t;
+  ctui_wm_feeds_load(&s, dir, g_err, sizeof g_err);
+  ctui_wm_feeds_add(&s, "https://c.org/rss", NULL, NULL, g_err, sizeof g_err);
+  ctui_wm_feeds_load(&t, dir, g_err, sizeof g_err);
+  CTUI_WM_FEEDS_NOTICE n;
+  ctui_wm_feeds_notice_open(&n, dir);
+
+  /* added: a and b ticked, c already subscribed, d unticked */
+  CTUI_WM_FEEDS_FOLLOW f1[] = {fl("https://a.org/rss"), fl("https://b.org/rss"),
+                               fl("https://c.org/rss"),
+                               fl("https://d.org/rss")};
+  unsigned char pick[] = {1, 1, 1, 0};
+  int added = ctui_wm_feeds_list_add(&s, "github", "starred", "me", "Stars", f1,
+                                     4, pick, 1000, g_err, sizeof g_err);
+  int a = ctui_wm_feeds_find(&s, "https://a.org/rss");
+  CTUI_TEST_ASSERT(added == 2 && s.nlists == 1 && s.n == 3 && a >= 0 &&
+                       !strcmp(s.feeds[a].folder, "Stars") &&
+                       !strcmp(s.feeds[a].name, "a.org/rss") &&
+                       ctui_wm_feeds_find(&s, "https://d.org/rss") < 0 &&
+                       member_state(&s, 0, "https://d.org/rss") ==
+                           CTUI_WM_FEEDS_DISMISSED &&
+                       s.lists[0].synced == 1000 &&
+                       ctui_wm_feeds_list_due_in(&s.lists[0], 1000) ==
+                           CTUI_WM_FEEDS_LIST_EVERY,
+                   "lists: added: the ticked subscribed into its folder, "
+                   "named, the unticked dismissed");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_list_add(&s, "github", "starred", "me", "X",
+                                          f1, 4, NULL, 1000, g_err,
+                                          sizeof g_err) < 0 &&
+                       strstr(g_err, "already"),
+                   "lists: the same list twice is refused");
+
+  /* the other process hears of it */
+  SEEN w = {0};
+  ctui_wm_feeds_notice_read(&n, seen, &w);
+  int told = 0;
+  for (int k = 0; k < w.n; k++) {
+    told += !w.in_items[k] && !strcmp(w.names[k], "lists.json");
+  }
+  CTUI_TEST_ASSERT(
+      told &&
+          ctui_wm_feeds_changed(&t, "lists.json", 0) == CTUI_WM_FEEDS_LISTS &&
+          ctui_wm_feeds_changed(&t, "feeds.json", 0) == CTUI_WM_FEEDS_SUBS &&
+          ctui_wm_feeds_changed(&s, "lists.json", 0) == -1,
+      "changed: another's lists.json is noticed, our own isn't");
+  ctui_wm_feeds_lists_reload(&t, g_err, sizeof g_err);
+  ctui_wm_feeds_reload_subs(&t, g_err, sizeof g_err);
+  CTUI_TEST_ASSERT(t.nlists == 1 && t.lists[0].nm == 4 && t.n == 3,
+                   "lists: reloaded by the other");
+
+  /* a sync: b lost, e gained, d (dismissed) back in the list */
+  CTUI_WM_FEEDS_FOLLOW f2[] = {fl("https://a.org/rss"), fl("https://c.org/rss"),
+                               fl("https://d.org/rss"),
+                               fl("https://e.org/rss")};
+  CTUI_WM_BUF names = {0};
+  added = ctui_wm_feeds_list_synced(&s, 0, f2, 4, NULL, 2000, &names, g_err,
+                                    sizeof g_err);
+  int b = ctui_wm_feeds_find(&s, "https://b.org/rss");
+  CTUI_TEST_ASSERT(added == 1 && names.s && !strcmp(names.s, "e.org/rss") &&
+                       b >= 0 && s.feeds[b].gone == 1 &&
+                       member_state(&s, 0, "https://b.org/rss") ==
+                           CTUI_WM_FEEDS_GONE &&
+                       ctui_wm_feeds_find(&s, "https://d.org/rss") < 0 &&
+                       ctui_wm_feeds_find(&s, "https://e.org/rss") >= 0,
+                   "lists: synced: the new one subscribed, the lost one marked "
+                   "(still subscribed), the dismissed one left out");
+  free(names.s);
+
+  /* b back: unmarked; the user removes a: dismissed, not re-added */
+  CTUI_WM_FEEDS_FOLLOW f3[] = {fl("https://a.org/rss"), fl("https://b.org/rss"),
+                               fl("https://e.org/rss")};
+  ctui_wm_feeds_list_synced(&s, 0, f3, 3, NULL, 3000, NULL, g_err,
+                            sizeof g_err);
+  b = ctui_wm_feeds_find(&s, "https://b.org/rss");
+  CTUI_TEST_ASSERT(
+      b >= 0 && !s.feeds[b].gone &&
+          member_state(&s, 0, "https://b.org/rss") == CTUI_WM_FEEDS_FOLLOWED &&
+          member_state(&s, 0, "https://c.org/rss") == CTUI_WM_FEEDS_GONE,
+      "lists: one back in the list is unmarked");
+  ctui_wm_feeds_remove(&s, ctui_wm_feeds_find(&s, "https://a.org/rss"), g_err,
+                       sizeof g_err);
+  CTUI_TEST_ASSERT(member_state(&s, 0, "https://a.org/rss") ==
+                       CTUI_WM_FEEDS_DISMISSED,
+                   "lists: a removed feed is dismissed from its list");
+  added = ctui_wm_feeds_list_synced(&s, 0, f3, 3, NULL, 4000, NULL, g_err,
+                                    sizeof g_err);
+  CTUI_TEST_ASSERT(added == 0 &&
+                       ctui_wm_feeds_find(&s, "https://a.org/rss") < 0,
+                   "lists: ... and never subscribed again");
+
+  /* a failed sync: noted, backed off, nothing marked */
+  added = ctui_wm_feeds_list_synced(&s, 0, NULL, 0, "HTTP 500", 5000, NULL,
+                                    g_err, sizeof g_err);
+  CTUI_TEST_ASSERT(
+      added < 0 && !strcmp(s.lists[0].err, "HTTP 500") &&
+          s.lists[0].fails == 1 && s.lists[0].next == 5000 + 1800 &&
+          s.lists[0].synced == 4000 &&
+          member_state(&s, 0, "https://b.org/rss") == CTUI_WM_FEEDS_FOLLOWED,
+      "lists: a failed sync: said, retried in 30 min, the "
+      "members as they were");
+  ctui_wm_feeds_list_synced(&s, 0, NULL, 0, "HTTP 500", 6800, NULL, g_err,
+                            sizeof g_err);
+  CTUI_TEST_ASSERT(s.lists[0].fails == 2 && s.lists[0].next == 6800 + 3600,
+                   "lists: failures in a row back off");
+
+  char label[256];
+  ctui_wm_feeds_list_label(&s.lists[0], label, sizeof label);
+  CTUI_TEST_ASSERT(!strcmp(label, "GitHub starred: me"), "lists: a label");
+  CTUI_TEST_ASSERT(
+      ctui_wm_feeds_list_remove(&s, 0, g_err, sizeof g_err) == 0 &&
+          s.nlists == 0 && ctui_wm_feeds_find(&s, "https://b.org/rss") >= 0 &&
+          !s.feeds[ctui_wm_feeds_find(&s, "https://b.org/rss")].gone,
+      "lists: no longer kept: its feeds stay");
+  ctui_wm_feeds_notice_close(&n);
+  ctui_wm_feeds_free(&s);
+  ctui_wm_feeds_free(&t);
+  rm_state(dir);
+}
+
 int main(void) {
   ctui_log_init(E_ERR);
   snprintf(g_dir, sizeof g_dir, "/tmp/ctui-feeds-test-XXXXXX");
@@ -620,6 +931,8 @@ int main(void) {
   test_took();
   test_schedule();
   test_watching();
+  test_svc();
+  test_lists();
   rmdir(g_dir);
   return ctui_test_summary();
 }

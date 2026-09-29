@@ -3,8 +3,10 @@
  * ui/feeds_internal.h); the words below manage them from a shell. */
 #define _POSIX_C_SOURCE 200809L
 
+#include "lists.h"
 #include "refresh.h"
 #include "store.h"
+#include "svc.h"
 
 #include "ui/feeds_internal.h"
 
@@ -42,7 +44,14 @@ static void usage(FILE *f) {
              "  refresh           fetch every feed now\n"
              "  import FILE.opml  subscribe to an OPML file's feeds\n"
              "  export [FILE]     the subscriptions as OPML (stdout without "
-             "FILE)\n");
+             "FILE)\n"
+             "  follow SERVICE LIST ACCOUNT   keep a service's list "
+             "subscribed\n"
+             "                    (--folder=NAME: where its feeds go)\n"
+             "  unfollow SERVICE LIST ACCOUNT stop keeping it (its feeds "
+             "stay)\n"
+             "  lists             the lists kept, and the services' lists\n"
+             "  sync              sync every list now\n");
 }
 
 static int load(CTUI_WM_FEEDS *s) {
@@ -59,9 +68,7 @@ static int load(CTUI_WM_FEEDS *s) {
 }
 
 static CTUI_WM_FETCH *fetcher(void) {
-  char cache[4096];
-  CTUI_WM_FETCH *fx = ctui_wm_fetch_new(
-      &NET, 4, ctui_wm_cache_dir(cache, sizeof cache) == 0 ? cache : NULL);
+  CTUI_WM_FETCH *fx = ctui_wm_feeds_fetcher(&NET);
   if (!fx) {
     fprintf(stderr, "ctui-feeds: can't start fetching\n");
   }
@@ -257,11 +264,179 @@ static int export(const char *path) {
   return 0;
 }
 
+static void list_line(const CTUI_WM_FEEDS_LIST *l) {
+  char label[512], when[32];
+  ctui_wm_feeds_list_label(l, label, sizeof label);
+  ago(l->synced, when, sizeof when);
+  printf("%s\n  into %s%s%s, synced %s: %d followed, %d gone, %d dismissed%s%s"
+         "\n",
+         label, l->folder[0] ? "\"" : "",
+         l->folder[0] ? l->folder : "no folder", l->folder[0] ? "\"" : "", when,
+         ctui_wm_feeds_list_count(l, CTUI_WM_FEEDS_FOLLOWED),
+         ctui_wm_feeds_list_count(l, CTUI_WM_FEEDS_GONE),
+         ctui_wm_feeds_list_count(l, CTUI_WM_FEEDS_DISMISSED),
+         l->err[0] ? "\n  last sync failed: " : "", l->err);
+  for (int k = 0; k < l->nm; k++) {
+    if (l->m[k].state == CTUI_WM_FEEDS_GONE) {
+      printf("  no longer followed: %s (%s)\n", l->m[k].title, l->m[k].url);
+    }
+  }
+}
+
+static int lists(void) {
+  CTUI_WM_FEEDS s;
+  if (load(&s) != 0) {
+    return 1;
+  }
+  for (int i = 0; i < s.nlists; i++) {
+    list_line(&s.lists[i]);
+  }
+  if (!s.nlists) {
+    printf("no lists kept yet\n");
+  }
+  int n;
+  const CTUI_WM_FEEDS_SVC *const *svcs = ctui_wm_feeds_svcs(&n);
+  printf("\nthe services' lists (ctui-feeds follow SERVICE LIST ACCOUNT):\n");
+  for (int i = 0; i < n; i++) {
+    for (int k = 0; k < svcs[i]->nkinds; k++) {
+      printf("  %s %-10s %s\n", svcs[i]->name, svcs[i]->kinds[k].name,
+             svcs[i]->kinds[k].title);
+    }
+    printf("  %*s ACCOUNT: %s\n", (int)strlen(svcs[i]->name) + 11, "",
+           svcs[i]->account);
+  }
+  ctui_wm_feeds_free(&s);
+  return 0;
+}
+
+/* service's kind of list for account, fetched into j: 0, or -1 (said) */
+static int fetch_list(CTUI_WM_FETCH *fx, const char *service, const char *kind,
+                      const char *account, CTUI_WM_FEEDS_SVC_JOB *j) {
+  const CTUI_WM_FEEDS_SVC *svc = ctui_wm_feeds_svc_find(service);
+  if (!svc) {
+    fprintf(stderr,
+            "ctui-feeds: no service \"%s\" (ctui-feeds lists names "
+            "them)\n",
+            service);
+    return -1;
+  }
+  if (ctui_wm_feeds_svc_begin(j, svc, kind, account) != 0 ||
+      ctui_wm_feeds_svc_run(j, fx) != CTUI_WM_FEEDS_SVC_DONE) {
+    fprintf(stderr, "ctui-feeds: %s\n", j->err);
+    ctui_wm_feeds_svc_job_free(j);
+    return -1;
+  }
+  return 0;
+}
+
+static int follow(const char *service, const char *kind, const char *account,
+                  const char *folder) {
+  CTUI_WM_FEEDS s;
+  if (load(&s) != 0) {
+    return 1;
+  }
+  CTUI_WM_FETCH *fx = fetcher();
+  CTUI_WM_FEEDS_SVC_JOB j;
+  if (!fx || fetch_list(fx, service, kind, account, &j) != 0) {
+    ctui_wm_fetch_free(fx);
+    ctui_wm_feeds_free(&s);
+    return 1;
+  }
+  char dflt[256], err[512];
+  snprintf(dflt, sizeof dflt, "%s %s", j.svc->title, j.kind);
+  const char *acc = j.account[0] ? j.account : j.in;
+  int added = ctui_wm_feeds_list_add(
+      &s, service, j.kind, acc, folder ? folder : dflt, j.follows, j.nfollows,
+      NULL, (long long)time(NULL), err, sizeof err);
+  if (added < 0) {
+    fprintf(stderr, "ctui-feeds: %s\n", err);
+  } else {
+    printf("%s %s: %s: %d in the list, %d subscribed into \"%s\"; "
+           "ctui-feeds refresh fetches them\n",
+           j.svc->title, j.kind, acc, j.nfollows, added,
+           folder ? folder : dflt);
+  }
+  ctui_wm_feeds_svc_job_free(&j);
+  ctui_wm_fetch_free(fx);
+  ctui_wm_feeds_free(&s);
+  return added < 0;
+}
+
+static int unfollow(const char *service, const char *kind,
+                    const char *account) {
+  CTUI_WM_FEEDS s;
+  if (load(&s) != 0) {
+    return 1;
+  }
+  char err[512];
+  int i = ctui_wm_feeds_list_find(&s, service, kind, account);
+  int r = i >= 0 ? ctui_wm_feeds_list_remove(&s, i, err, sizeof err)
+                 : (snprintf(err, sizeof err, "no such list kept"), -1);
+  if (r != 0) {
+    fprintf(stderr, "ctui-feeds: %s\n", err);
+  } else {
+    printf("no longer kept; its feeds stay subscribed\n");
+  }
+  ctui_wm_feeds_free(&s);
+  return r != 0;
+}
+
+static int sync_all(void) {
+  CTUI_WM_FEEDS s;
+  if (load(&s) != 0) {
+    return 1;
+  }
+  CTUI_WM_FETCH *fx = s.nlists ? fetcher() : NULL;
+  int failed = 0;
+  for (int i = 0; fx && i < s.nlists; i++) {
+    CTUI_WM_FEEDS_LIST *l = &s.lists[i];
+    char label[512], err[512], service[64], kind[64], account[256];
+    ctui_wm_feeds_list_label(l, label, sizeof label);
+    snprintf(service, sizeof service, "%s", l->service);
+    snprintf(kind, sizeof kind, "%s", l->kind);
+    snprintf(account, sizeof account, "%s", l->account);
+    const CTUI_WM_FEEDS_SVC *svc = ctui_wm_feeds_svc_find(service);
+    CTUI_WM_FEEDS_SVC_JOB j = {0};
+    int rc = svc && ctui_wm_feeds_svc_begin(&j, svc, kind, account) == 0
+                 ? ctui_wm_feeds_svc_run(&j, fx)
+                 : CTUI_WM_FEEDS_SVC_FAIL;
+    if (!svc) {
+      snprintf(j.err, sizeof j.err, "no service \"%s\" here", service);
+    }
+    CTUI_WM_BUF names = {0};
+    int added = ctui_wm_feeds_list_synced(
+        &s, i, j.follows, j.nfollows,
+        rc == CTUI_WM_FEEDS_SVC_DONE ? NULL : j.err, (long long)time(NULL),
+        &names, err, sizeof err);
+    if (added < 0) {
+      failed++;
+      printf("%s: %s\n", label, err);
+    } else {
+      i = ctui_wm_feeds_list_find(&s, service, kind, account);
+      printf("%s: %d new%s%s, %d gone\n", label, added, added ? ": " : "",
+             added ? names.s : "",
+             i >= 0 ? ctui_wm_feeds_list_count(&s.lists[i], CTUI_WM_FEEDS_GONE)
+                    : 0);
+      if (i < 0) {
+        break;
+      }
+    }
+    free(names.s);
+    ctui_wm_feeds_svc_job_free(&j);
+  }
+  if (!s.nlists) {
+    printf("no lists kept yet: ctui-feeds follow SERVICE LIST ACCOUNT\n");
+  }
+  ctui_wm_fetch_free(fx);
+  ctui_wm_feeds_free(&s);
+  return failed ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
   if (ctui_wm_appshell_init(&g_sh, "feeds", &argc, argv) != 0) {
     return 2;
   }
-  const char *words[3] = {NULL, NULL, NULL}, *folder = NULL, *feed = NULL;
+  const char *words[4] = {NULL, NULL, NULL, NULL}, *folder = NULL, *feed = NULL;
   int nw = 0;
   for (int i = 1; i < argc; i++) {
     const char *a = argv[i];
@@ -277,7 +452,7 @@ int main(int argc, char **argv) {
       feed = a + 7;
       continue;
     }
-    if ((a[0] == '-' && a[1]) || nw == 3) {
+    if ((a[0] == '-' && a[1]) || nw == 4) {
       usage(stderr);
       return 2;
     }
@@ -307,6 +482,18 @@ int main(int argc, char **argv) {
   }
   if (!strcmp(cmd, "export") && nw <= 2) {
     return export(arg);
+  }
+  if (!strcmp(cmd, "follow") && nw == 4) {
+    return follow(words[1], words[2], words[3], folder);
+  }
+  if (!strcmp(cmd, "unfollow") && nw == 4) {
+    return unfollow(words[1], words[2], words[3]);
+  }
+  if (!strcmp(cmd, "lists") && nw == 1) {
+    return lists();
+  }
+  if (!strcmp(cmd, "sync") && nw == 1) {
+    return sync_all();
   }
   usage(stderr);
   return 2;

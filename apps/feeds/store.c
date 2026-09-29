@@ -156,6 +156,16 @@ static int write_file(const char *path, const char *s, size_t n,
   return 0;
 }
 
+int ctui_wm_feeds_lock(const char *dir) { return lock(dir); }
+void ctui_wm_feeds_unlock(int fd) { unlock(fd); }
+char *ctui_wm_feeds_slurp(const char *path, size_t *len) {
+  return slurp(path, len);
+}
+int ctui_wm_feeds_write_file(const char *path, const char *s, size_t n,
+                             unsigned long long *ino) {
+  return write_file(path, s, n, ino);
+}
+
 /* url's items file: FNV-1a 64 of the URL */
 static void items_path(const char *dir, const char *url, char *out,
                        size_t cap) {
@@ -539,6 +549,7 @@ static int subs_apply(CTUI_WM_FEEDS *s, const SUBS *l) {
   free(s->feeds);
   s->feeds = nf;
   s->n = s->cap = l->n;
+  ctui_wm_feeds_lists_mark(s);
   return 0;
 }
 
@@ -554,7 +565,14 @@ int ctui_wm_feeds_load(CTUI_WM_FEEDS *s, const char *dir, char *err,
   if (subs_read(dir, &l, &s->subs_ino, err, err_cap) != 0) {
     return -1;
   }
-  int r = subs_apply(s, &l);
+  int fd = lock(dir);
+  int r = ctui_wm_feeds_lists_read(s, err, err_cap);
+  unlock(fd);
+  if (r != 0) {
+    ctui_wm_feeds_subs_free(&l);
+    return -1;
+  }
+  r = subs_apply(s, &l);
   ctui_wm_feeds_subs_free(&l);
   if (r != 0) {
     snprintf(err, err_cap, "out of memory");
@@ -569,6 +587,7 @@ void ctui_wm_feeds_free(CTUI_WM_FEEDS *s) {
   free(s->feeds);
   s->feeds = NULL;
   s->n = s->cap = 0;
+  ctui_wm_feeds_lists_free(s);
 }
 
 int ctui_wm_feeds_find(const CTUI_WM_FEEDS *s, const char *url) {
@@ -639,6 +658,38 @@ int ctui_wm_feeds_add(CTUI_WM_FEEDS *s, const char *url, const char *folder,
   return ctui_wm_feeds_find(s, url);
 }
 
+typedef struct {
+  const CTUI_WM_FEEDS_FOLLOW *f;
+  int n, added;
+  const char *folder;
+} MANY;
+
+static int edit_many(SUBS *l, void *ctx, char *err, size_t err_cap) {
+  MANY *m = ctx;
+  for (int i = 0; i < m->n; i++) {
+    if (ctui_wm_feeds_subs_find(l, m->f[i].url) >= 0) {
+      continue;
+    }
+    if (ctui_wm_feeds_subs_add(l, m->f[i].url, m->f[i].title, m->folder) != 0) {
+      snprintf(err, err_cap, "out of memory");
+      return -1;
+    }
+    m->added++;
+  }
+  return 0;
+}
+
+int ctui_wm_feeds_add_many(CTUI_WM_FEEDS *s, const CTUI_WM_FEEDS_FOLLOW *f,
+                           int n, const char *folder, char *err,
+                           size_t err_cap) {
+  MANY m = {f, n, 0, folder};
+  if (n <= 0) {
+    return 0;
+  }
+  return ctui_wm_feeds_subs_edit(s, edit_many, &m, err, err_cap) == 0 ? m.added
+                                                                      : -1;
+}
+
 static int edit_remove(SUBS *l, void *ctx, char *err, size_t err_cap) {
   ONE *o = ctx;
   int i = ctui_wm_feeds_subs_find(l, o->url);
@@ -667,6 +718,7 @@ int ctui_wm_feeds_remove(CTUI_WM_FEEDS *s, int i, char *err, size_t err_cap) {
   }
   items_path(s->dir, url, path, sizeof path);
   unlink(path);
+  ctui_wm_feeds_lists_dismiss(s, url);
   return 0;
 }
 
@@ -923,6 +975,12 @@ int ctui_wm_feeds_changed(const CTUI_WM_FEEDS *s, const char *name,
                           int in_items) {
   char path[4300];
   struct stat st;
+  if (!in_items && !strcmp(name, "lists.json")) {
+    snprintf(path, sizeof path, "%s/lists.json", s->dir);
+    return stat(path, &st) == 0 && (unsigned long long)st.st_ino == s->lists_ino
+               ? -1
+               : CTUI_WM_FEEDS_LISTS;
+  }
   if (!in_items) {
     if (strcmp(name, "feeds.json") != 0) {
       return -1;
