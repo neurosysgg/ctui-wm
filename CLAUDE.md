@@ -175,6 +175,13 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   `.ctui-files-test` marker). Headless runs: point `XDG_DATA_HOME` at a
   scratch dir (the trash) and unset `WAYLAND_DISPLAY` (the clipboard),
   or give it a headless sway.
+- ctui-mail headless: `tools/mail_fake.py profile DIR --port N` makes a
+  scratch Thunderbird profile (NSS key4.db, one account on 127.0.0.1:N)
+  and `tools/mail_fake.py serve --port N` a fake IMAP server for it
+  (SIGUSR1 delivers a mail); run `ctui-mail --profile=DIR` under
+  pty_harness with scratch XDG_STATE_HOME/XDG_RUNTIME_DIR/HOME and
+  DISPLAY/WAYLAND_DISPLAY unset (an attachment's `o` would open an app).
+  The user's own accounts are theirs to run (`! ./ctui-mail`).
 - ctui itself: `make test` in `../ctui` (the checkout you change; 484 assertions across 22
   suites as of 2026-09-28).
 - Against kitty itself (dev-time, the installed kitty; session 81):

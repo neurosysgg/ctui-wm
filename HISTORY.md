@@ -1914,6 +1914,98 @@ Estimate: a session each.
 
 ## Session log
 
+Session 94 (2026-09-29): ctui-mail b1, the reader (PLAN.md
+"ctui-mail"); the user picked the layout (sidebar + list, a message
+opened over the list) and HTML first when a mail has both.
+- **src/markup/text.c**: plain text (a mail's) into the model: lines
+  kept (hard breaks), blank lines between paragraphs, "> " quotes nested
+  one level per '>' ("> >" too, one space after them eaten), bare
+  http(s)/mailto/www. links (trailing punctuation left out; a ')' kept
+  when the URL opened one), what follows "-- " dimmed, tabs as spaces.
+  Roles QUOTE1-3 appended (cyan/green/magenta by level, bar and text);
+  a quote node's `level` picks them in layout.c. Nesting is bounded by
+  MU_MAX_DEPTH. The layout's blank line between blocks shows between
+  quote levels too (kept: it reads fine).
+- **apps/mail** (pure, tested): mime.c: Content-Transfer-Encoding
+  decoded (QP with soft breaks and stray '=', base64), a text part to
+  UTF-8 (charset, CRLF/CR -> LF, NULs gone), format=flowed unflowed per
+  quote depth (DelSp, space-stuffing, "-- " kept), RFC 2231 values, RFC
+  5322 / INTERNALDATE dates (obsolete zones, two-digit years) and the
+  list's short date (today HH:MM, this week "Sun 10:00", this year "Sep
+  01", else ISO). folders.c: LIST replies (special use from the
+  attributes, else from known English/German names at the top or under
+  INBOX), modified UTF-7 names (surrogates, a bad shift kept raw), the
+  reader's order (a sort key per level: rank letter + lower-cased name +
+  \1, so kids follow their parent). parts.c: BODYSTRUCTURE into a flat
+  part list with IMAP section numbers, parameters incl. RFC 2231 pieces
+  (charset'lang' on the first, a character split across pieces joined)
+  and encoded-word names, dispositions read past a text part's lines /
+  a message's envelope+body+lines; what shows chosen twice (plain /
+  HTML: alternative's last kid with the kind, related's first, other
+  multiparts every kid), attachments = the other leaves, not a related
+  part's resources. msg.c: flags, a list line from FETCH (Date header
+  else INTERNALDATE, sender's / first recipient's name "+N", subject),
+  a message's head (addresses in full, groups skipped, a Reply-To equal
+  to From dropped). imapc.c: LIST (RETURN (SPECIAL-USE) where offered,
+  duplicates once), SELECT, FETCH a:b summaries (pushed flag FETCHes
+  passed on), UID FETCH head, sections (BODY.PEEK[s]<0.max>, literal or
+  NIL), UID STORE +/-FLAGS.SILENT. session.c: an account's worker thread
+  for the reader -- a request queue (FOLDERS, OPEN, SUMMARIES, HEAD,
+  SECTIONS, STORE; ids echoed), login on the first, a dropped connection
+  made again and the request tried once more ("NO"/"BAD" are refusals,
+  not drops), STATUS of each folder while nothing's asked, IDLE on the
+  open folder (NOOP every minute without IDLE; reconnect every minute
+  while a folder's open and the connection's gone), EXISTS/EXPUNGE/flag
+  FETCHes collected into CHANGED events; events malloc'd, the
+  receiver's.
+- **apps/mail/ui/** reader.c (sessions + their events through a pipe
+  into ctui's loop; sidebar rows; the open folder as chunks of 100 rows
+  asked for around what's on screen, row r = sequence count - r; a
+  message: HEAD then its shown sections (8 MB each at most), charset
+  sniffed from HTML's <meta> when the part says none, marked \Seen with
+  STORE; attachments: `s` through appshell_choose (save, ~/Downloads),
+  `o` into $XDG_RUNTIME_DIR/ctui-mail/PID/ (removed at exit) then
+  appshell_open; links: http(s) only; a count change reopens the folder
+  keeping the cursor on the same message, the message shown stays),
+  rd_draw.c, rd_keys.c. Quitting waits up to 3 s for the sessions (one
+  stuck connecting is left to the process's end). `ctui-mail` with no
+  word = the reader; contrib/ctui-mail.desktop shown now.
+- **The watcher**: "Open ctui-mail" in its menu, its icon's click and a
+  notification's default action ("Open") open the reader: a tab of the
+  terminal zone through the hub, else xdg-terminal-exec / kitty / foot /
+  xterm; the middle click (SecondaryActivate) checks now.
+- **Fixes found on the way** (fuzzer, the headless runs): accounts.c
+  sized its array by commas but split at spaces too (heap overflow,
+  session 91's code) and took an empty hostname; base/charset.c passed
+  iconv's output on unchecked (UCS-4 past U+10FFFF came out as f7 bd..:
+  now through the UTF-8 cleaner); msg.c/parts.c cut long names
+  mid-character; open_box() snprintf'd g_box into itself when a push
+  reopened the folder ("no such folder"). Regression tests for each.
+- **tools/mail_fake.py**: `profile DIR --port N` (prefs.js, logins.json,
+  key4.db through libnss3 via ctypes: SDR-encrypted user + password,
+  empty primary password) and `serve --port N` (a threaded fake IMAP
+  server: 184 made-up messages incl. HTML/plain alternatives, 8-bit and
+  latin-1 QP bodies, flowed text, attachments with UTF-8 names; folders
+  with special use and a nested one; STATUS/SELECT/FETCH/UID
+  FETCH/STORE/SEARCH/IDLE; SIGUSR1 delivers one more to every IDLEr).
+  Verified headless with it (pty_harness, scratch XDG dirs and HOME):
+  folders + counts, paging past the first chunk, HTML/plain/flowed/
+  latin-1/8-bit bodies, quotes, `v`, n/p, `u`, a push while idling
+  (185 -> 186, cursor kept), Sent's To column, an attachment saved
+  through ctui-files' chooser byte-exact; the watcher's menu and Open
+  on tools/private-bus. An ASan/UBSan build through a whole session: no
+  reports. Reader: 4.9 MB RSS, 1.8 MB PSS with a message open, 2
+  threads (one account).
+- tests: mailread_test (63: bodies, dates, folders, parts, list lines,
+  the reader's IMAP commands, a session end to end with a refused
+  folder and a push), markup_test +1 (the text front end), mail_test +1,
+  web_test +1; the fake IMAP server's helpers moved to tests/imap_fake.h.
+  make test 2803/0, SAN mail/markup clean, lint 0 new, fuzz: mail cases
+  6-8 (FETCH/LIST replies, part texts, dates + names) 4 min clean after
+  the fixes, markup's plain-text mode (first byte >= 128) 2 min clean.
+- Not run against the real accounts (the user's to run: `! ./ctui-mail`);
+  not committed.
+
 Session 93 (2026-09-29): the user ran `ctui-mail accounts` + `check`
 live (a2's first run), which crashed; fixed, then a3, the watcher.
 - **The crash: plugins/net/tls.c** (`double free or corruption`): check

@@ -6,13 +6,17 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-29, session 92)
+## State (2026-09-29, session 94)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 93 fixed a TLS setup race the user's first
+tried them). Latest: session 94 built ctui-mail's reader, b1 (`ctui-mail`:
+folders, the list paged in, messages with HTML/plain/quotes, attachments
+saved or opened, live through IDLE; the tray's "Open ctui-mail";
+tools/mail_fake.py; HISTORY.md session 94; not committed, not yet run on
+the real accounts). Session 93 fixed a TLS setup race the user's first
 `ctui-mail check` hit (plugins/net: once + a lock around mbedtls; then
 check worked on all 5 accounts) and built ctui-mail's a3, `ctui-mail
 watch` (tray item, menu, notifications on IDLE; HISTORY.md session 93;
@@ -124,10 +128,14 @@ ahead prefaulted (`MADV_WILLNEED`/`POPULATE_READ` from the UI tick, the
 way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 (b) is small; it trades a number for a new realtime path.
 
-**Next: ctui-mail** (its section below): a1-a3 are built and committed
-(a3 in session 93, user-confirmed live). The autostart entry is the
-user's call (`cp contrib/ctui-mail-watch.desktop ~/.config/autostart/`).
-Next: b1, the reader. ctui-git's GitHub steps a-e are done
+**Next: the user runs the reader** on their accounts (`! ./ctui-mail`,
+their credentials: theirs to run) and tries it; commit when asked
+(session 94's work: the reader, the watcher's Open, the fixes, the
+fake server). Worth a look live: Outlook's and Gmail's BODYSTRUCTURE and
+folder lists (special use, [Gmail]/...), a big INBOX's first page, HTML
+newsletters. The autostart entry stays the user's call (`cp
+contrib/ctui-mail-watch.desktop ~/.config/autostart/`). Then **i2**
+(ctui-feeds' reader), alternating with mail's b2 (the header cache). ctui-git's GitHub steps a-e are done
 and committed; steps f+ (a local repo's GitHub side) stay in its section.
 Meanwhile the integrations' shared groundwork is done (i0 + i1, session
 92, their section below); their next step, i2 (ctui-feeds' reader),
@@ -537,8 +545,8 @@ whether key4.db opens read-only while Thunderbird runs.
   Open: whether a primary password is set and key4.db reads while
   Thunderbird runs (the live run shows).
 - **a3 done** (session 93, committed, user-confirmed live; HISTORY.md
-  session 93): as below, except "Open ctui-mail" (menu item, the
-  notification's action, Activate) waits for b -- Activate checks now.
+  session 93): as below; "Open ctui-mail" (menu item, the
+  notification's action, Activate) came with b1 (session 94).
   5.4 MB RSS with NSS unloaded after the secrets are read (one binary is
   fine). Live facts from the user's `check` (session 93): no primary
   password; key4.db reads fine; Microsoft rotated the refresh token.
@@ -554,6 +562,13 @@ whether key4.db opens read-only while Thunderbird runs.
   action). IDLE per account; unread = `SEARCH UNSEEN` after each wake.
   An XDG autostart entry. Shows in Plasma's tray alike. Measure its RSS
   (a target: a few MB).
+- **b1 done** (session 94, HISTORY.md; not committed, not run on the
+  real accounts): the reader as planned below minus the cache and
+  search/moving; HTML first (`v`), the sidebar + list layout (the
+  user's picks). Open: a big mailbox's scroll speed (100-row chunks as
+  asked); plain text's runs of spaces collapse (the layout wraps words:
+  ASCII tables/signatures lose their alignment) -- a "keep spacing"
+  mode for text if it bothers; `mailto:` links wait for c.
 - **b. The reader** (`ctui-mail`): accounts -> folders (SPECIAL-USE
   names, unread counts) | message list (table: flags, from, subject,
   date; newest first, paged in on scroll) | message view (headers, then
@@ -562,8 +577,10 @@ whether key4.db opens read-only while Thunderbird runs.
   loaded). Open = marked read; `u` unread; attachments listed, saved
   (the chooser) or opened (xdg-open). The header cache with CONDSTORE
   resync (QRESYNC where the server has it). Then server-side search,
-  move/delete/archive, flags. Probably b1 (read) / b2 (cache) / b3
-  (search + moving).
+  move/delete/archive, flags. b1 (read, done) / b2 (cache: list lines
+  and folders in $XDG_CACHE_HOME/ctui-mail/, shown at once at start,
+  resynced by CONDSTORE/QRESYNC; the reader's session.c is where it
+  goes) / b3 (search + moving + flags).
 - **c. Compose / reply / forward / send**: c1 a multi-line editor widget
   (cursor, wrap, selection, clipboard, undo; `src/widgets/` first, ctui
   once a second app wants it); c2 SMTP (EHLO, STARTTLS, AUTH
