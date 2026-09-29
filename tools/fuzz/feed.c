@@ -3,12 +3,17 @@
  * element's content read raw and as text (src/markup/xml.c), text in a
  * named charset to UTF-8 (src/base/charset.c), a date, an HTML page's
  * feed links. First byte: 0 = a feed, 1 = XML, 2 = charset label and
- * text NUL-separated, 3 = a date, 4 = a page. */
+ * text NUL-separated, 3 = a date, 4 = a page; ctui-feeds' (apps/feeds):
+ * 5 = a base URL and a reference NUL-separated, joined (src/web/url.c),
+ * 6 = an OPML document read, 7 = what's typed to add a feed. */
 #include "fuzz.h"
 
 #include "base/charset.h"
+#include "feeds/refresh.h"
+#include "feeds/store_internal.h"
 #include "markup/xml.h"
 #include "web/feed.h"
+#include "web/url.h"
 
 static void feed(const uint8_t *data, size_t size) {
   char *buf = malloc(size ? size : 1);
@@ -78,6 +83,44 @@ static void charset(const uint8_t *data, size_t size) {
   free(buf);
 }
 
+static void join(const uint8_t *data, size_t size) {
+  size_t cut = 0;
+  while (cut < size && data[cut]) {
+    cut++;
+  }
+  char *base = fuzz_str(data, cut);
+  char *ref = fuzz_str(data + (cut < size ? cut + 1 : size),
+                       cut < size ? size - cut - 1 : 0);
+  char out[512], again[512];
+  if (ctui_wm_url_join(base, ref, out, sizeof out) == 0) {
+    FUZZ_CHECK(ctui_wm_url_has_scheme(out), "no scheme in %s", out);
+    /* dot segments are gone: joining nothing to it keeps it */
+    if (!strchr(out, '#') &&
+        ctui_wm_url_join(out, "", again, sizeof again) == 0) {
+      FUZZ_CHECK(!strcmp(out, again), "%s joined to nothing: %s", out, again);
+    }
+  }
+  free(base);
+  free(ref);
+}
+
+static void opml(const uint8_t *data, size_t size) {
+  char *buf = malloc(size ? size : 1);
+  memcpy(buf, data, size);
+  SUBS l = {0};
+  char err[128];
+  int n = ctui_wm_feeds_opml_read(buf, size, &l, err, sizeof err);
+  FUZZ_CHECK(n < 0 || n == l.n, "%d added, %d listed", n, l.n);
+  for (int i = 0; i < l.n; i++) {
+    FUZZ_CHECK(l.v[i].url[0], "an empty URL");
+    for (int j = 0; j < i; j++) {
+      FUZZ_CHECK(strcmp(l.v[i].url, l.v[j].url) != 0, "%s twice", l.v[i].url);
+    }
+  }
+  ctui_wm_feeds_subs_free(&l);
+  free(buf);
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size == 0) {
     return 0;
@@ -93,6 +136,16 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   } else if (data[0] == 3) {
     char *s = fuzz_str(d, n);
     FUZZ_CHECK(ctui_wm_feed_date(s) >= 0, "a negative date");
+    free(s);
+  } else if (data[0] == 5) {
+    join(d, n);
+  } else if (data[0] == 6) {
+    opml(d, n);
+  } else if (data[0] == 7) {
+    char *s = fuzz_str(d, n), out[256];
+    if (ctui_wm_feeds_typed_url(s, out, sizeof out) == 0) {
+      FUZZ_CHECK(out[0], "an empty URL from %s", s);
+    }
     free(s);
   } else {
     char *urls[8];

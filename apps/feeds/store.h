@@ -1,0 +1,122 @@
+#ifndef CTUI_WM_FEEDS_STORE_H
+#define CTUI_WM_FEEDS_STORE_H
+
+#include "web/feed.h"
+
+#include <stddef.h>
+
+/* ctui-feeds' state (PLAN.md "Integrations", i2), in a folder
+ * ($XDG_STATE_HOME/ctui-feeds):
+ * - feeds.json: the subscriptions, what the user said -- per feed its URL,
+ *   a title of the user's ("" = the feed's own) and a folder ("" = none),
+ *   in the order added
+ * - items/HASH.json (HASH: the URL's): what fetching it brought -- the
+ *   feed's own title and site, when it was checked last and how that
+ *   went, and its items with read/starred.
+ * Every write is to a temporary file renamed in, under an flock on the
+ * folder's "lock": the reader and the watcher (i3) share the files. A
+ * feed's items are saved by merging (store_save_items()): what another
+ * process changed since the load stays unless we changed the same item.
+ *
+ * Kept per feed: every item still in the feed (it would come back as new
+ * otherwise), starred ones always, and of the rest the ones seen in the
+ * last 90 days, the newest 500 at most. */
+
+enum {
+  CTUI_WM_FEEDS_READ = 1,
+  CTUI_WM_FEEDS_STAR = 2,
+};
+
+typedef struct {
+  char *id; /* never NULL */
+  char *title, *link, *author;
+  long long date; /* the feed's, else when first seen */
+  long long seen; /* when it first came */
+  char *summary, *content; /* HTML */
+  char *enc_url, *enc_type; /* the first enclosure's */
+  long long enc_len;
+  unsigned flags;   /* CTUI_WM_FEEDS_* */
+  unsigned changed; /* flags changed here since the load: saved over the
+                     * file's */
+  int in_feed;      /* in the last fetch's document */
+} CTUI_WM_FEEDS_ITEM;
+
+typedef struct {
+  char *url;
+  char *name;   /* the user's title, "" = none */
+  char *folder; /* "" = none */
+  /* from items/HASH.json: */
+  char *title, *site; /* the feed's own */
+  long long checked;  /* Unix seconds of the last fetch, 0 = never */
+  long long ok;       /* of the last one that worked */
+  char *err;          /* the last fetch's failure, "" = it worked */
+  CTUI_WM_FEEDS_ITEM *items; /* newest first */
+  int nitems, capitems;
+  int unread;
+  /* the file's checked as last read or written: an item there that isn't
+   * here and was seen after it came from another process (else we
+   * trimmed it) */
+  long long synced;
+} CTUI_WM_FEEDS_FEED;
+
+typedef struct {
+  char dir[4096];
+  CTUI_WM_FEEDS_FEED *feeds;
+  int n, cap;
+} CTUI_WM_FEEDS;
+
+/* $XDG_STATE_HOME/ctui-feeds (~/.local/state/... without it) into out:
+ * 0, or -1 */
+int ctui_wm_feeds_dir(char *out, size_t cap);
+
+/* the state in dir (made if missing) into s: the subscriptions and every
+ * feed's items. 0, or -1 with why in err (a feeds.json that doesn't
+ * parse is an error, not an empty list: saving over it would lose it) */
+int ctui_wm_feeds_load(CTUI_WM_FEEDS *s, const char *dir, char *err,
+                       size_t err_cap);
+void ctui_wm_feeds_free(CTUI_WM_FEEDS *s);
+
+/* the feed with url, or -1 */
+int ctui_wm_feeds_find(const CTUI_WM_FEEDS *s, const char *url);
+/* the title to show: the user's, the feed's, else the URL */
+const char *ctui_wm_feeds_label(const CTUI_WM_FEEDS_FEED *f);
+
+/* subscriptions changed and saved (feeds.json reread under the lock, the
+ * change made to it, written; s follows). add: url subscribed in folder
+ * (NULL = none) with name (NULL = the feed's): its index, or -1 (already
+ * there: err says so). remove: its items' file goes too. set: name /
+ * folder (NULL = unchanged). 0, or -1 with why in err. */
+int ctui_wm_feeds_add(CTUI_WM_FEEDS *s, const char *url, const char *folder,
+                      const char *name, char *err, size_t err_cap);
+int ctui_wm_feeds_remove(CTUI_WM_FEEDS *s, int i, char *err, size_t err_cap);
+int ctui_wm_feeds_set(CTUI_WM_FEEDS *s, int i, const char *name,
+                      const char *folder, char *err, size_t err_cap);
+
+/* a fetch of feed i came: parsed (NULL: it failed, why in fail) at now.
+ * New items come unread, known ones keep their flags and take the feed's
+ * newer text; then trimmed as above. How many were new. Not saved. */
+int ctui_wm_feeds_merge(CTUI_WM_FEEDS_FEED *f, const CTUI_WM_FEED *parsed,
+                        const char *fail, long long now);
+
+/* item k of feed f: flags set (on = 1) or cleared */
+void ctui_wm_feeds_flag(CTUI_WM_FEEDS_FEED *f, int k, unsigned flag, int on);
+
+/* feed f's items saved: under the lock, the file's current items merged
+ * in first (items another process added, flags it changed on items we
+ * didn't touch; if its checked is newer, its title/site/err), then
+ * written. 0, or -1 (logged). */
+int ctui_wm_feeds_save_items(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f);
+
+/* feed f's items read again from its file (another process wrote it):
+ * our unsaved flag changes stay */
+int ctui_wm_feeds_reload_items(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f);
+
+/* OPML: every outline with an xmlUrl subscribed (an outline around them
+ * with a text/title: their folder; deeper ones join the outermost), ones
+ * already there skipped. How many were added, or -1 with why in err. */
+int ctui_wm_feeds_opml_import(CTUI_WM_FEEDS *s, const char *doc, size_t n,
+                              char *err, size_t err_cap);
+/* s's subscriptions as OPML 2.0 into *out (malloc'd): 0, or -1 */
+int ctui_wm_feeds_opml_export(const CTUI_WM_FEEDS *s, char **out);
+
+#endif

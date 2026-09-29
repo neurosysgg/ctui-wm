@@ -199,6 +199,11 @@ APP_EXTRA_mail = plugins/moz/profile.c plugins/moz/logins.c src/xdg/ini.c \
 	$(filter-out plugins/net/plugin.c,$(wildcard plugins/net/*.c))
 APP_CFLAGS_mail = -Iplugins/moz $(NET_CFLAGS)
 APP_LIBS_mail = $(NET_LIBS) $(BUS_LIBS) -lpthread
+# ctui-feeds: fetching over plugins/net's client, linked in (mbedtls:
+# this binary's), on src/web's fetcher threads
+APP_EXTRA_feeds = $(filter-out plugins/net/plugin.c,$(wildcard plugins/net/*.c))
+APP_CFLAGS_feeds = $(NET_CFLAGS)
+APP_LIBS_feeds = $(NET_LIBS) -lpthread
 
 # every source compiles once, into build/BUS-OPT/ (the same path under it;
 # ctui and c-µdsp under ctui/ and udsp/, wherever CTUI_DIR/UDSP_DIR point),

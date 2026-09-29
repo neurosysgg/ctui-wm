@@ -247,7 +247,16 @@ def seeds(name):
                  b"\x032026-09-22T11:09:27.123+02:00",
                  b"\x04<html><head><link rel=alternate type="
                  b"application/rss+xml href='/f?a=1&amp;b'><meta "
-                 b"charset=x></head><body>"])
+                 b"charset=x></head><body>",
+                 b"\x05http://a/b/c/d;p?q\0../../g;x=1/./y?z#f",
+                 b"\x05gemini://h/a/.\0//x/../y/.",
+                 b"\x06<?xml version='1.0'?><opml version='2.0'><body>"
+                 b"<outline text='F &amp; G'><outline xmlUrl='https://a/f'/>"
+                 b"<outline text='in'><outline xmlUrl='https://b/f'/>"
+                 b"</outline></outline><outline xmlUrl='https://a/f'/>"
+                 b"</body></opml>",
+                 b"\x07@user@mastodon.social",
+                 b"\x07feed://x.org/rss "])
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",

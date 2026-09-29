@@ -1,0 +1,478 @@
+/* ctui-feeds' logic (apps/feeds) and src/web/url.c: URLs joined (RFC
+ * 3986's own examples), what's typed to add a feed, the state (the
+ * subscriptions, a fetch merged in, flags, trimming, two processes saving
+ * one feed, reloading), OPML both ways, the add steps (a feed, a page
+ * naming one, neither) and a fetch's result merged (failed, 404, stale). */
+#define _POSIX_C_SOURCE 200809L
+
+#include "feeds/refresh.h"
+#include "feeds/store.h"
+#include "web/url.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static char g_dir[128];
+static char g_err[512];
+
+static void test_join(void) {
+  static const char *base = "http://a/b/c/d;p?q";
+  static const char *cases[][2] = {
+      /* RFC 3986 5.4.1 */
+      {"g:h", "g:h"},
+      {"g", "http://a/b/c/g"},
+      {"./g", "http://a/b/c/g"},
+      {"g/", "http://a/b/c/g/"},
+      {"/g", "http://a/g"},
+      {"//g", "http://g"},
+      {"?y", "http://a/b/c/d;p?y"},
+      {"g?y", "http://a/b/c/g?y"},
+      {"#s", "http://a/b/c/d;p?q#s"},
+      {"g#s", "http://a/b/c/g#s"},
+      {"g?y#s", "http://a/b/c/g?y#s"},
+      {";x", "http://a/b/c/;x"},
+      {"g;x", "http://a/b/c/g;x"},
+      {"", "http://a/b/c/d;p?q"},
+      {".", "http://a/b/c/"},
+      {"./", "http://a/b/c/"},
+      {"..", "http://a/b/"},
+      {"../", "http://a/b/"},
+      {"../g", "http://a/b/g"},
+      {"../..", "http://a/"},
+      {"../../", "http://a/"},
+      {"../../g", "http://a/g"},
+      /* 5.4.2 */
+      {"../../../g", "http://a/g"},
+      {"../../../../g", "http://a/g"},
+      {"/./g", "http://a/g"},
+      {"/../g", "http://a/g"},
+      {"g.", "http://a/b/c/g."},
+      {".g", "http://a/b/c/.g"},
+      {"g..", "http://a/b/c/g.."},
+      {"..g", "http://a/b/c/..g"},
+      {"./../g", "http://a/b/g"},
+      {"./g/.", "http://a/b/c/g/"},
+      {"g/./h", "http://a/b/c/g/h"},
+      {"g/../h", "http://a/b/c/h"},
+      {"g;x=1/./y", "http://a/b/c/g;x=1/y"},
+      {"g;x=1/../y", "http://a/b/c/y"},
+      {"g?y/./x", "http://a/b/c/g?y/./x"},
+      {"g#s/../x", "http://a/b/c/g#s/../x"},
+  };
+  int bad = 0;
+  char out[256];
+  for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    if (ctui_wm_url_join(base, cases[i][0], out, sizeof out) != 0 ||
+        strcmp(out, cases[i][1]) != 0) {
+      fprintf(stderr, "  join %s: %s, not %s\n", cases[i][0], out,
+              cases[i][1]);
+      bad++;
+    }
+  }
+  CTUI_TEST_ASSERT(bad == 0, "RFC 3986's examples join as it says");
+  CTUI_TEST_ASSERT(ctui_wm_url_join("https://x.org", "feed.xml", out,
+                                    sizeof out) == 0 &&
+                       !strcmp(out, "https://x.org/feed.xml"),
+                   "a base without a path: from its root");
+  CTUI_TEST_ASSERT(ctui_wm_url_join("https://x.org/a#top", "#s", out,
+                                    sizeof out) == 0 &&
+                       !strcmp(out, "https://x.org/a#s"),
+                   "base's fragment dropped");
+  CTUI_TEST_ASSERT(ctui_wm_url_join("gemini://g.org/a/b", "../c", out,
+                                    sizeof out) == 0 &&
+                       !strcmp(out, "gemini://g.org/c"),
+                   "any scheme");
+  CTUI_TEST_ASSERT(ctui_wm_url_join("not a url", "x", out, sizeof out) == -1,
+                   "a relative ref without an absolute base: -1");
+  CTUI_TEST_ASSERT(ctui_wm_url_join(base, "g", out, 8) == -1,
+                   "too long for out: -1");
+  CTUI_TEST_ASSERT(ctui_wm_url_has_scheme("https://x") &&
+                       !ctui_wm_url_has_scheme("/x") &&
+                       !ctui_wm_url_has_scheme("1http:"),
+                   "has_scheme");
+}
+
+static void test_typed(void) {
+  char out[256];
+  static const char *cases[][2] = {
+      {"https://x.org/feed", "https://x.org/feed"},
+      {"  archlinux.org/feeds/news/ \n", "https://archlinux.org/feeds/news/"},
+      {"@Gargron@mastodon.social", "https://mastodon.social/@Gargron.rss"},
+      {"feed://x.org/rss", "https://x.org/rss"},
+      {"feed:https://x.org/rss", "https://x.org/rss"},
+      {"http://127.0.0.1:8080/f", "http://127.0.0.1:8080/f"},
+  };
+  int bad = 0;
+  for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    if (ctui_wm_feeds_typed_url(cases[i][0], out, sizeof out) != 0 ||
+        strcmp(out, cases[i][1]) != 0) {
+      fprintf(stderr, "  typed %s: %s\n", cases[i][0], out);
+      bad++;
+    }
+  }
+  CTUI_TEST_ASSERT(bad == 0, "typed: URLs, bare hosts, @user@host, feed:");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_typed_url("   ", out, sizeof out) == -1,
+                   "typed: blank is nothing");
+}
+
+/* an RSS document of items "id:title:pubdate" */
+static CTUI_WM_FEED *rss(const char *title, const char *const *items, int n) {
+  char doc[8192];
+  int at = snprintf(doc, sizeof doc,
+                    "<rss version=\"2.0\"><channel><title>%s</title>"
+                    "<link>https://site.example/</link>",
+                    title);
+  for (int i = 0; i < n; i++) {
+    char id[64], t[128], d[64];
+    sscanf(items[i], "%63[^|]|%127[^|]|%63[^\n]", id, t, d);
+    at += snprintf(doc + at, sizeof doc - (size_t)at,
+                   "<item><guid>%s</guid><title>%s</title><link>"
+                   "https://site.example/%s</link><pubDate>%s</pubDate>"
+                   "<description>&lt;p&gt;about %s&lt;/p&gt;</description>"
+                   "</item>",
+                   id, t, id, d, t);
+  }
+  snprintf(doc + at, sizeof doc - (size_t)at, "</channel></rss>");
+  return ctui_wm_feed_parse(doc, strlen(doc), NULL, g_err, sizeof g_err);
+}
+
+static int item(const CTUI_WM_FEEDS_FEED *f, const char *id) {
+  for (int k = 0; k < f->nitems; k++) {
+    if (!strcmp(f->items[k].id, id)) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+static void rm_state(const char *dir) {
+  char p[512];
+  snprintf(p, sizeof p, "%s/items", dir);
+  DIR *d = opendir(p);
+  struct dirent *e;
+  while (d && (e = readdir(d))) {
+    if (e->d_name[0] != '.') {
+      char f[1024];
+      snprintf(f, sizeof f, "%s/%s", p, e->d_name);
+      unlink(f);
+    }
+  }
+  if (d) {
+    closedir(d);
+  }
+  rmdir(p);
+  snprintf(p, sizeof p, "%s/feeds.json", dir);
+  unlink(p);
+  snprintf(p, sizeof p, "%s/lock", dir);
+  unlink(p);
+  rmdir(dir);
+}
+
+static int count_files(const char *dir) {
+  char p[512];
+  snprintf(p, sizeof p, "%s/items", dir);
+  DIR *d = opendir(p);
+  int n = 0;
+  struct dirent *e;
+  while (d && (e = readdir(d))) {
+    n += e->d_name[0] != '.';
+  }
+  if (d) {
+    closedir(d);
+  }
+  return n;
+}
+
+static void test_store(void) {
+  char dir[256];
+  snprintf(dir, sizeof dir, "%s/state", g_dir);
+  CTUI_WM_FEEDS s, t;
+  CTUI_TEST_ASSERT(ctui_wm_feeds_load(&s, dir, g_err, sizeof g_err) == 0 &&
+                       s.n == 0,
+                   "store: a missing folder is made, empty");
+  int a = ctui_wm_feeds_add(&s, "https://a.example/rss", NULL, NULL, g_err,
+                            sizeof g_err);
+  int b = ctui_wm_feeds_add(&s, "https://b.example/rss", "News", "B!", g_err,
+                            sizeof g_err);
+  CTUI_TEST_ASSERT(a == 0 && b == 1 && s.n == 2 &&
+                       !strcmp(s.feeds[1].folder, "News") &&
+                       !strcmp(ctui_wm_feeds_label(&s.feeds[1]), "B!") &&
+                       !strcmp(ctui_wm_feeds_label(&s.feeds[0]),
+                               "https://a.example/rss"),
+                   "store: added, with a folder and a name");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_add(&s, "https://a.example/rss", NULL, NULL,
+                                     g_err, sizeof g_err) == -1 &&
+                       strstr(g_err, "already"),
+                   "store: a second add of one URL is refused");
+
+  /* a first fetch: every item new, unread, newest first */
+  const char *first[] = {"1|One|Mon, 21 Sep 2026 10:00:00 GMT",
+                         "2|Two|Tue, 22 Sep 2026 10:00:00 GMT",
+                         "3|Three|Wed, 23 Sep 2026 10:00:00 GMT"};
+  CTUI_WM_FEED *p = rss("Feed A", first, 3);
+  long long now = 1790000000; /* 2026-09-21 */
+  CTUI_WM_FEEDS_FEED *fa = &s.feeds[0];
+  int fresh = ctui_wm_feeds_merge(fa, p, NULL, now);
+  ctui_wm_feed_free(p);
+  CTUI_TEST_ASSERT(fresh == 3 && fa->nitems == 3 && fa->unread == 3 &&
+                       !strcmp(fa->items[0].id, "3") &&
+                       !strcmp(fa->title, "Feed A") &&
+                       !strcmp(fa->site, "https://site.example/") &&
+                       fa->checked == now && !fa->err[0] &&
+                       strstr(fa->items[0].summary, "<p>about Three</p>"),
+                   "merge: new items unread, newest first, the feed's title");
+  ctui_wm_feeds_flag(fa, item(fa, "2"), CTUI_WM_FEEDS_READ, 1);
+  ctui_wm_feeds_flag(fa, item(fa, "1"), CTUI_WM_FEEDS_STAR, 1);
+  CTUI_TEST_ASSERT(fa->unread == 2, "flag: read counted");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_save_items(&s, fa) == 0, "saved");
+
+  /* the next fetch: 1 gone from the feed, 3 retitled, 4 new */
+  const char *second[] = {"2|Two|Tue, 22 Sep 2026 10:00:00 GMT",
+                          "3|Three again|Wed, 23 Sep 2026 10:00:00 GMT",
+                          "4|Four|Thu, 24 Sep 2026 10:00:00 GMT"};
+  p = rss("Feed A", second, 3);
+  fresh = ctui_wm_feeds_merge(fa, p, NULL, now + 3600);
+  ctui_wm_feed_free(p);
+  int k3 = item(fa, "3"), k2 = item(fa, "2"), k1 = item(fa, "1");
+  CTUI_TEST_ASSERT(fresh == 1 && fa->nitems == 4 && k1 >= 0 &&
+                       !fa->items[k1].in_feed &&
+                       !strcmp(fa->items[k3].title, "Three again") &&
+                       (fa->items[k2].flags & CTUI_WM_FEEDS_READ) &&
+                       fa->unread == 3,
+                   "merge again: one new, flags kept, text updated, the "
+                   "one gone kept");
+  /* 100 days on: 1 (starred) stays, 2..4 are in the feed */
+  const char *third[] = {"5|Five|Mon, 28 Dec 2026 10:00:00 GMT"};
+  p = rss("Feed A", third, 1);
+  ctui_wm_feeds_flag(fa, item(fa, "1"), CTUI_WM_FEEDS_STAR, 0);
+  ctui_wm_feeds_flag(fa, item(fa, "3"), CTUI_WM_FEEDS_STAR, 1);
+  fresh = ctui_wm_feeds_merge(fa, p, NULL, now + 100 * 86400LL);
+  ctui_wm_feed_free(p);
+  CTUI_TEST_ASSERT(fresh == 1 && fa->nitems == 2 && item(fa, "5") >= 0 &&
+                       item(fa, "3") >= 0 && item(fa, "1") < 0 &&
+                       item(fa, "4") < 0,
+                   "trim: out of the feed and 90 days old: gone, starred "
+                   "kept");
+  fresh = ctui_wm_feeds_merge(fa, NULL, "timed out", now + 100 * 86400LL + 60);
+  CTUI_TEST_ASSERT(fresh == 0 && fa->nitems == 2 &&
+                       !strcmp(fa->err, "timed out") &&
+                       fa->ok == now + 100 * 86400LL,
+                   "a failed fetch: said, the items stay");
+  ctui_wm_feeds_save_items(&s, fa);
+
+  /* reloaded from the files */
+  CTUI_TEST_ASSERT(ctui_wm_feeds_load(&t, dir, g_err, sizeof g_err) == 0 &&
+                       t.n == 2 && t.feeds[0].nitems == 2 &&
+                       !strcmp(t.feeds[0].err, "timed out") &&
+                       !strcmp(t.feeds[0].title, "Feed A") &&
+                       (t.feeds[0].items[item(&t.feeds[0], "3")].flags &
+                        CTUI_WM_FEEDS_STAR) &&
+                       !strcmp(t.feeds[1].name, "B!"),
+                   "load: everything back");
+
+  /* two processes on feed A: s marks 5 read, t fetches 6 */
+  ctui_wm_feeds_flag(fa, item(fa, "5"), CTUI_WM_FEEDS_READ, 1);
+  const char *fourth[] = {"6|Six|Tue, 29 Dec 2026 10:00:00 GMT",
+                          "5|Five|Mon, 28 Dec 2026 10:00:00 GMT"};
+  p = rss("Feed A", fourth, 2);
+  CTUI_WM_FEEDS_FEED *ta = &t.feeds[0];
+  ctui_wm_feeds_merge(ta, p, NULL, now + 101 * 86400LL);
+  ctui_wm_feed_free(p);
+  ctui_wm_feeds_save_items(&t, ta);
+  ctui_wm_feeds_save_items(&s, fa);
+  CTUI_TEST_ASSERT(item(fa, "6") >= 0 &&
+                       (fa->items[item(fa, "5")].flags & CTUI_WM_FEEDS_READ) &&
+                       !fa->err[0] && fa->checked == now + 101 * 86400LL,
+                   "save: the other's new item and fetch taken, our flag "
+                   "kept");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_reload_items(&t, ta) == 0 &&
+                       (ta->items[item(ta, "5")].flags & CTUI_WM_FEEDS_READ) &&
+                       ta->nitems == 3,
+                   "reload: the other's flag");
+  /* t's unsaved star survives a reload */
+  ctui_wm_feeds_flag(ta, item(ta, "6"), CTUI_WM_FEEDS_STAR, 1);
+  ctui_wm_feeds_flag(fa, item(fa, "6"), CTUI_WM_FEEDS_READ, 1);
+  ctui_wm_feeds_save_items(&s, fa);
+  ctui_wm_feeds_reload_items(&t, ta);
+  int k6 = item(ta, "6");
+  CTUI_TEST_ASSERT(k6 >= 0 &&
+                       ta->items[k6].flags ==
+                           (CTUI_WM_FEEDS_STAR | CTUI_WM_FEEDS_READ),
+                   "reload: our unsaved star over the file's read");
+
+  /* renamed and moved in one process, seen by the other's next edit */
+  CTUI_TEST_ASSERT(ctui_wm_feeds_set(&s, 0, "A", "Tech", g_err,
+                                     sizeof g_err) == 0 &&
+                       !strcmp(s.feeds[0].name, "A") &&
+                       !strcmp(s.feeds[0].folder, "Tech") &&
+                       s.feeds[0].nitems == 3,
+                   "set: name + folder, the items stay");
+  ctui_wm_feeds_add(&t, "https://c.example/rss", NULL, NULL, g_err,
+                    sizeof g_err);
+  CTUI_TEST_ASSERT(t.n == 3 && !strcmp(t.feeds[0].folder, "Tech"),
+                   "an edit rereads the file: the other's change there");
+  CTUI_TEST_ASSERT(count_files(dir) == 1,
+                   "only fetched feeds have an items file");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_remove(&t, 0, g_err, sizeof g_err) == 0 &&
+                       t.n == 2 && count_files(dir) == 0 &&
+                       ctui_wm_feeds_find(&t, "https://a.example/rss") < 0,
+                   "remove: the feed and its items file");
+
+  /* OPML */
+  char *doc = NULL;
+  CTUI_TEST_ASSERT(ctui_wm_feeds_opml_export(&t, &doc) == 0 && doc &&
+                       strstr(doc, "<outline text=\"News\">") &&
+                       strstr(doc, "xmlUrl=\"https://c.example/rss\""),
+                   "OPML export");
+  ctui_wm_feeds_free(&s);
+  ctui_wm_feeds_free(&t);
+  static const char opml[] =
+      "<?xml version=\"1.0\"?><opml version=\"1.0\"><head/><body>"
+      "<outline text=\"Top\" xmlUrl=\"https://top.example/f\"/>"
+      "<outline title=\"Tech &amp; stuff\"><outline text=\"x\" "
+      "xmlUrl=\"https://t1.example/f?a=1&amp;b=2\"/>"
+      "<outline text=\"deeper\"><outline xmlUrl=\"https://t2.example/f\"/>"
+      "</outline></outline>"
+      "<outline text=\"after\" xmlUrl=\"https://after.example/f\"/>"
+      "<outline text=\"dup\" xmlUrl=\"https://c.example/rss\"/>"
+      "</body></opml>";
+  CTUI_TEST_ASSERT(ctui_wm_feeds_load(&s, dir, g_err, sizeof g_err) == 0 &&
+                       ctui_wm_feeds_opml_import(&s, opml, strlen(opml), g_err,
+                                                 sizeof g_err) == 4 &&
+                       s.n == 6,
+                   "OPML import: four new, the known one skipped");
+  int t1 = ctui_wm_feeds_find(&s, "https://t1.example/f?a=1&b=2"),
+      t2 = ctui_wm_feeds_find(&s, "https://t2.example/f"),
+      top = ctui_wm_feeds_find(&s, "https://top.example/f"),
+      aft = ctui_wm_feeds_find(&s, "https://after.example/f");
+  CTUI_TEST_ASSERT(t1 >= 0 && t2 >= 0 && top >= 0 && aft >= 0 &&
+                       !strcmp(s.feeds[t1].folder, "Tech & stuff") &&
+                       !strcmp(s.feeds[t2].folder, "Tech & stuff") &&
+                       !s.feeds[top].folder[0] && !s.feeds[aft].folder[0],
+                   "OPML import: folders from the outermost outline, "
+                   "entities decoded");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_opml_import(&s, "<html/>", 7, g_err,
+                                             sizeof g_err) == -1,
+                   "OPML import: not OPML is refused");
+  /* round trip into a fresh folder */
+  free(doc);
+  ctui_wm_feeds_opml_export(&s, &doc);
+  char dir2[256];
+  snprintf(dir2, sizeof dir2, "%s/state2", g_dir);
+  CTUI_TEST_ASSERT(ctui_wm_feeds_load(&t, dir2, g_err, sizeof g_err) == 0 &&
+                       ctui_wm_feeds_opml_import(&t, doc, strlen(doc), g_err,
+                                                 sizeof g_err) == s.n,
+                   "OPML: what's exported imports whole");
+  int same = t.n == s.n;
+  for (int i = 0; same && i < s.n; i++) {
+    int j = ctui_wm_feeds_find(&t, s.feeds[i].url);
+    same = j >= 0 && !strcmp(t.feeds[j].folder, s.feeds[i].folder);
+  }
+  CTUI_TEST_ASSERT(same, "OPML: the round trip keeps URLs and folders");
+  free(doc);
+  ctui_wm_feeds_free(&t);
+  ctui_wm_feeds_free(&s);
+  rm_state(dir2);
+
+  /* a feeds.json that doesn't parse is an error, and stays */
+  char path[512];
+  snprintf(path, sizeof path, "%s/feeds.json", dir);
+  FILE *f = fopen(path, "w");
+  if (f) {
+    fputs("{\"feeds\": [ broken", f);
+    fclose(f);
+  }
+  CTUI_TEST_ASSERT(ctui_wm_feeds_load(&s, dir, g_err, sizeof g_err) == -1 &&
+                       strstr(g_err, "feeds.json"),
+                   "a broken feeds.json is said, not replaced");
+  rm_state(dir);
+}
+
+static void test_add_step(void) {
+  static const char feed[] = "<rss><channel><title>T</title><item><guid>1"
+                             "</guid><title>x</title></item></channel></rss>";
+  static const char page[] =
+      "<html><head><link rel=\"alternate\" type=\"application/rss+xml\" "
+      "href=\"../feed.xml\"></head><body>hi</body></html>";
+  static const char none[] = "<html><body>nothing</body></html>";
+  CTUI_WM_FEED *fd;
+  char next[256], why[256];
+  CTUI_TEST_ASSERT(ctui_wm_feeds_add_step("https://x.org/a/", feed,
+                                          strlen(feed), "application/rss+xml",
+                                          &fd, next, sizeof next, why,
+                                          sizeof why) == 1 &&
+                       fd && fd->nitems == 1,
+                   "add: a feed is a feed");
+  ctui_wm_feed_free(fd);
+  CTUI_TEST_ASSERT(ctui_wm_feeds_add_step("https://x.org/a/b", page,
+                                          strlen(page), "text/html", &fd, next,
+                                          sizeof next, why, sizeof why) == 2 &&
+                       !fd && !strcmp(next, "https://x.org/feed.xml"),
+                   "add: a page's feed link, joined to its URL");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_add_step("https://x.org/", none, strlen(none),
+                                          "text/html", &fd, next, sizeof next,
+                                          why, sizeof why) == 0 &&
+                       strstr(why, "no feed"),
+                   "add: neither is said");
+}
+
+static void test_took(void) {
+  char dir[256];
+  snprintf(dir, sizeof dir, "%s/took", g_dir);
+  CTUI_WM_FEEDS s;
+  ctui_wm_feeds_load(&s, dir, g_err, sizeof g_err);
+  int i = ctui_wm_feeds_add(&s, "https://x.org/rss", NULL, NULL, g_err,
+                            sizeof g_err);
+  static char body[] = "<rss><channel><title>X</title><item><guid>1</guid>"
+                       "<title>caf\xe9</title></item></channel></rss>";
+  CTUI_WM_FETCHED r = {.status = 200, .body = body, .len = strlen(body)};
+  snprintf(r.type, sizeof r.type, "application/rss+xml; charset=iso-8859-1");
+  CTUI_WM_FEEDS_FEED *f = &s.feeds[i];
+  CTUI_TEST_ASSERT(ctui_wm_feeds_took(&s, f, &r, 1000) == 1 &&
+                       !strcmp(f->items[0].title, "caf\xc3\xa9"),
+                   "took: merged, the Content-Type's charset read");
+  r.status = 404;
+  CTUI_TEST_ASSERT(ctui_wm_feeds_took(&s, f, &r, 2000) == -1 &&
+                       !strcmp(f->err, "HTTP 404") && f->nitems == 1,
+                   "took: a 404 said");
+  r.status = 0;
+  snprintf(r.err, sizeof r.err, "resolving x.org: no such host");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_took(&s, f, &r, 3000) == -1 &&
+                       strstr(f->err, "no such host"),
+                   "took: a failure said");
+  r.status = 200;
+  r.from = CTUI_WM_FETCH_STALE;
+  CTUI_TEST_ASSERT(ctui_wm_feeds_took(&s, f, &r, 4000) == 0 &&
+                       !strncmp(f->err, "offline: ", 9),
+                   "took: a stale copy merges and says it's offline");
+  CTUI_WM_FEEDS t;
+  CTUI_TEST_ASSERT(ctui_wm_feeds_load(&t, dir, g_err, sizeof g_err) == 0 &&
+                       t.n == 1 && !strncmp(t.feeds[0].err, "offline", 7) &&
+                       t.feeds[0].nitems == 1,
+                   "took: saved");
+  ctui_wm_feeds_free(&t);
+  ctui_wm_feeds_free(&s);
+  rm_state(dir);
+}
+
+int main(void) {
+  ctui_log_init(E_ERR);
+  snprintf(g_dir, sizeof g_dir, "/tmp/ctui-feeds-test-XXXXXX");
+  if (!mkdtemp(g_dir)) {
+    return 1;
+  }
+  test_join();
+  test_typed();
+  test_store();
+  test_add_step();
+  test_took();
+  rmdir(g_dir);
+  return ctui_test_summary();
+}

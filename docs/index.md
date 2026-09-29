@@ -41,6 +41,8 @@ can keep your config open in the tab next to it.
 - [ctui-mail](mail.md): mail with Thunderbird's accounts: folders and
   messages read (HTML as text, nothing remote loaded), attachments saved
   or opened, and a tray watcher announcing new mail.
+- [ctui-feeds](feeds.md): RSS, Atom and JSON Feed subscriptions: folders,
+  unread and starred items, the linked page fetched, OPML in and out.
 - [ctui-settings](settings.md): settings: keyboard, pointer and
   touchpad, idle and lock, written into the config in place.
 - [Command line](cli.md): every `ctui-wm` subcommand.

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ctui-feeds
+GenericName=Feed Reader
+Comment=Read RSS, Atom and JSON feeds in the terminal
+Exec=ctui-feeds
+Terminal=true
+Icon=application-rss+xml
+Categories=Network;Feed;News;
+Keywords=rss;atom;feed;news;podcast;ctui-wm;

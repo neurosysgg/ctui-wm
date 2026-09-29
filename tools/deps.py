@@ -85,6 +85,9 @@ KNOWN = {
     ('apps/mail', 'plugins/net'):
         'IMAP, SMTP and the OAuth2 refresh over the net plugin\'s own '
         'client (conn.c, tls.c, http.c linked in: APP_EXTRA_mail)',
+    ('apps/feeds/ui', 'plugins/net'):
+        'ctui-feeds fetches over the net plugin\'s own client (conn.c, '
+        'tls.c, http.c linked in: APP_EXTRA_feeds)',
     ('apps/audio', 'plugins/viz'):
         'ctui-audio follows PipeWire\'s graph with the visualizer\'s '
         'pwgraph.c (linked in: APP_EXTRA_audio)',
