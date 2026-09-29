@@ -75,8 +75,8 @@ int ctui_wm_feeds_wait(CTUI_WM_FETCH *fx, unsigned id, int ms,
     }
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
-    long long gone = (t.tv_sec - t0.tv_sec) * 1000LL +
-                     (t.tv_nsec - t0.tv_nsec) / 1000000;
+    long long gone =
+        (t.tv_sec - t0.tv_sec) * 1000LL + (t.tv_nsec - t0.tv_nsec) / 1000000;
     if (gone >= ms) {
       memset(out, 0, sizeof *out);
       return 0;
@@ -121,8 +121,7 @@ int ctui_wm_feeds_add_now(CTUI_WM_FEEDS *s, CTUI_WM_FETCH *fx,
     if (k == 1) {
       int i = ctui_wm_feeds_add(s, url, folder, NULL, err, err_cap);
       if (i >= 0) {
-        ctui_wm_feeds_merge(&s->feeds[i], feed, NULL,
-                            (long long)time(NULL));
+        ctui_wm_feeds_merge(&s->feeds[i], feed, NULL, (long long)time(NULL));
         ctui_wm_feeds_save_items(s, &s->feeds[i]);
       }
       ctui_wm_feed_free(feed);
@@ -155,8 +154,8 @@ int ctui_wm_feeds_typed_url(const char *typed, char *out, size_t cap) {
     return -1;
   }
   int w;
-  const char *at = n > 1 && typed[0] == '@' ? memchr(typed + 1, '@', n - 1)
-                                            : NULL;
+  const char *at =
+      n > 1 && typed[0] == '@' ? memchr(typed + 1, '@', n - 1) : NULL;
   if (at && at > typed + 1 && (size_t)(at - typed) + 1 < n) {
     /* @user@host: Mastodon's feed of the account */
     w = snprintf(out, cap, "https://%.*s/@%.*s.rss",
@@ -199,8 +198,7 @@ int ctui_wm_feeds_add_step(const char *url, const char *body, size_t len,
   if (n > 0) {
     r = ctui_wm_url_join(url, links[0], next, next_cap) == 0 ? 2 : 0;
     if (!r) {
-      snprintf(err, err_cap, "the page's feed link doesn't read: %s",
-               links[0]);
+      snprintf(err, err_cap, "the page's feed link doesn't read: %s", links[0]);
     }
   } else {
     snprintf(err, err_cap, "no feed there (%s)", perr);

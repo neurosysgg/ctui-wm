@@ -93,7 +93,7 @@ static void date_short(long long t, char *out, size_t cap) {
   struct tm tm, tn;
   localtime_r(&tt, &tm);
   localtime_r(&now, &tn);
-  const char *fmt = tm.tm_year != tn.tm_year ? "%Y-%m-%d"
+  const char *fmt = tm.tm_year != tn.tm_year   ? "%Y-%m-%d"
                     : tm.tm_yday == tn.tm_yday ? "%H:%M"
                                                : "%b %d";
   strftime(out, cap, fmt, &tm);
@@ -119,7 +119,8 @@ const char *ctui_wm_feeds_rd_label(void) {
 void ctui_wm_feeds_rd_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   char left[1200], right[200] = "";
-  snprintf(left, sizeof left, " Feeds \xe2\x80\xba %s", ctui_wm_feeds_rd_label());
+  snprintf(left, sizeof left, " Feeds \xe2\x80\xba %s",
+           ctui_wm_feeds_rd_label());
   if (g_filter[0]) {
     size_t n = strlen(left);
     snprintf(left + n, sizeof left - n, " \xe2\x80\xba \"%s\"", g_filter);
@@ -238,13 +239,13 @@ void ctui_wm_feeds_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     if (cw && w - cw - 1 > indent) {
       int x = w - cw - 1;
       if (count[0]) {
-        ctui_widget_puts(&row, comp, r, x, count, hot ? st->sel_fg : st->mark_fg,
-                         bg);
+        ctui_widget_puts(&row, comp, r, x, count,
+                         hot ? st->sel_fg : st->mark_fg, bg);
         x += (int)strlen(count);
       }
       if (err) {
-        ctui_widget_puts(&row, comp, r, x, " !", hot ? st->sel_fg : st->error_fg,
-                         bg);
+        ctui_widget_puts(&row, comp, r, x, " !",
+                         hot ? st->sel_fg : st->error_fg, bg);
       }
     }
   }
@@ -267,7 +268,7 @@ static const char *cell(void *ctx, int row, int col, char *scratch,
   }
   switch (col) {
   case 0:
-    return it->flags & CTUI_WM_FEEDS_STAR    ? "\xe2\x98\x85"
+    return it->flags & CTUI_WM_FEEDS_STAR      ? "\xe2\x98\x85"
            : !(it->flags & CTUI_WM_FEEDS_READ) ? "\xe2\x97\x8f"
            : it->enc_url                       ? "\xe2\x99\xaa"
                                                : "";
@@ -302,15 +303,16 @@ static void list_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
          "a adds one: a feed's URL, a site's (its feed is found), "
          "@user@host (Mastodon).",
          st->dim_fg);
-    note(self, comp, 4, "From a shell: ctui-feeds import FILE.opml", st->dim_fg);
+    note(self, comp, 4, "From a shell: ctui-feeds import FILE.opml",
+         st->dim_fg);
     return;
   }
   if (!g_nrefs) {
     note(self, comp, 1,
-         g_filter[0]            ? "Nothing matches the filter (/ changes it)."
+         g_filter[0]              ? "Nothing matches the filter (/ changes it)."
          : g_src_kind == SRC_STAR ? "Nothing starred yet (s stars an item)."
-         : g_busy               ? "fetching…"
-                                : "No items here.",
+         : g_busy                 ? "fetching…"
+                                  : "No items here.",
          st->dim_fg);
     if (g_src_kind == SRC_FEED) {
       int i = ctui_wm_feeds_find(&g_st, g_src_key);
@@ -374,9 +376,9 @@ static void view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   CTUI_CELL tc = {.fg = st->title_fg, .bg = st->bg, .attr = CTUI_ATTR_BOLD};
-  int row = header_line(self, comp, 0, "Title",
-                        it->title && it->title[0] ? it->title : "(no title)",
-                        &tc);
+  int row =
+      header_line(self, comp, 0, "Title",
+                  it->title && it->title[0] ? it->title : "(no title)", &tc);
   row = header_line(self, comp, row, "Feed", ctui_wm_feeds_label(f), NULL);
   row = header_line(self, comp, row, "By", it->author, NULL);
   if (it->date > 0) {
@@ -446,10 +448,9 @@ void ctui_wm_feeds_rd_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   unsigned char fg = g_status_error ? st->error_fg : st->fg;
   if (!text[0]) {
     fg = st->dim_fg;
-    text = g_view
-               ? "q back \xc2\xb7 n/p next/previous \xc2\xb7 Tab a link, "
-                 "Enter opens it (no link: the page) \xc2\xb7 o browser "
-                 "\xc2\xb7 s star \xc2\xb7 m unread \xc2\xb7 y copy link"
+    text = g_view ? "q back \xc2\xb7 n/p next/previous \xc2\xb7 Tab a link, "
+                    "Enter opens it (no link: the page) \xc2\xb7 o browser "
+                    "\xc2\xb7 s star \xc2\xb7 m unread \xc2\xb7 y copy link"
            : g_focus == FOCUS_SIDE
                ? "Enter shows \xc2\xb7 a add \xc2\xb7 e rename \xc2\xb7 f "
                  "folder \xc2\xb7 d remove \xc2\xb7 r/R refresh \xc2\xb7 Tab "

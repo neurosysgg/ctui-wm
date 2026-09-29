@@ -22,7 +22,8 @@ static int is_char(const CTUI_KEYPRESS_EVENT_DATA *kp, uint32_t ch) {
 /* --- the dialogs --- */
 
 static void dlg_open(int kind, const char *title, const char *text,
-                     const char *fill, const char *ok, const char *placeholder) {
+                     const char *fill, const char *ok,
+                     const char *placeholder) {
   g_dlg_kind = kind;
   g_dlg.title = title;
   g_dlg.text = text;

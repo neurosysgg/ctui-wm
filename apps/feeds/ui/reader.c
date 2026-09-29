@@ -472,12 +472,12 @@ void ctui_wm_feeds_rd_all_read(void) {
 
 static void body_show(void) {
   CTUI_WM_FEEDS_ITEM *it = ctui_wm_feeds_rd_item(g_view_row, NULL);
-  const char *html = !it              ? NULL
-                     : it->content    ? it->content
-                     : it->summary    ? it->summary
-                                      : NULL;
-  ctui_wm_markup_view_set(&g_mv,
-                          html ? ctui_wm_markup_html(html, strlen(html)) : NULL);
+  const char *html = !it           ? NULL
+                     : it->content ? it->content
+                     : it->summary ? it->summary
+                                   : NULL;
+  ctui_wm_markup_view_set(&g_mv, html ? ctui_wm_markup_html(html, strlen(html))
+                                      : NULL);
 }
 
 void ctui_wm_feeds_rd_open(int row) {
@@ -715,8 +715,8 @@ static void add_came(JOB *j, const CTUI_WM_FETCHED *r) {
   }
   CTUI_WM_FEED *feed;
   char next[4096], why[256], err[512];
-  int k = ctui_wm_feeds_add_step(j->url, r->body, r->len, r->type, &feed,
-                                 next, sizeof next, why, sizeof why);
+  int k = ctui_wm_feeds_add_step(j->url, r->body, r->len, r->type, &feed, next,
+                                 sizeof next, why, sizeof why);
   if (k == 0) {
     ctui_wm_feeds_rd_status(1, "%s: %s", j->url, why);
     return;
@@ -760,10 +760,9 @@ static void add_came(JOB *j, const CTUI_WM_FETCHED *r) {
       break;
     }
   }
-  ctui_wm_feeds_rd_status(0, "subscribed to %s: %d item%s",
-                          ctui_wm_feeds_label(&g_st.feeds[i]),
-                          g_st.feeds[i].nitems,
-                          g_st.feeds[i].nitems == 1 ? "" : "s");
+  ctui_wm_feeds_rd_status(
+      0, "subscribed to %s: %d item%s", ctui_wm_feeds_label(&g_st.feeds[i]),
+      g_st.feeds[i].nitems, g_st.feeds[i].nitems == 1 ? "" : "s");
 }
 
 static void refresh_came(JOB *j, const CTUI_WM_FETCHED *r) {
@@ -817,8 +816,9 @@ static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (!refreshing && g_round_feeds) {
     if (g_round_failed) {
-      ctui_wm_feeds_rd_status(1, "%d new \xc2\xb7 %d of %d feed%s failed "
-                                 "(marked ! on the left)",
+      ctui_wm_feeds_rd_status(1,
+                              "%d new \xc2\xb7 %d of %d feed%s failed "
+                              "(marked ! on the left)",
                               g_round_new, g_round_failed, g_round_feeds,
                               g_round_feeds == 1 ? "" : "s");
     } else {
@@ -880,8 +880,7 @@ void ctui_wm_feeds_rd_remove(int feed) {
   } else {
     ctui_wm_feeds_rd_status(0, "unsubscribed from %s", name);
   }
-  if (g_src_kind == SRC_FEED &&
-      ctui_wm_feeds_find(&g_st, g_src_key) < 0) {
+  if (g_src_kind == SRC_FEED && ctui_wm_feeds_find(&g_st, g_src_key) < 0) {
     g_src_kind = SRC_ALL;
   }
   subs_changed();
@@ -927,9 +926,9 @@ int ctui_wm_feeds_ui_reader(void) {
     fprintf(stderr, "ctui-feeds: %s\n", err);
     return 1;
   }
-  g_fx = ctui_wm_fetch_new(
-      ctui_wm_feeds_net(), 4,
-      ctui_wm_cache_dir(cache, sizeof cache) == 0 ? cache : NULL);
+  g_fx = ctui_wm_fetch_new(ctui_wm_feeds_net(), 4,
+                           ctui_wm_cache_dir(cache, sizeof cache) == 0 ? cache
+                                                                       : NULL);
   if (!g_fx) {
     fprintf(stderr, "ctui-feeds: can't start fetching\n");
     ctui_wm_feeds_free(&g_st);

@@ -30,17 +30,16 @@ static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
 const CTUI_WM_NET_OPS *ctui_wm_feeds_net(void) { return &NET; }
 
 static void usage(FILE *f) {
-  fprintf(f,
-          "usage: ctui-feeds [WORD] [--folder=NAME]\n"
-          "  (none)            read the feeds\n"
-          "  list              the subscriptions: unread, last check\n"
-          "  add URL|PAGE|@user@host   subscribe (a page's own feed is "
-          "found)\n"
-          "  remove URL        unsubscribe\n"
-          "  refresh           fetch every feed now\n"
-          "  import FILE.opml  subscribe to an OPML file's feeds\n"
-          "  export [FILE]     the subscriptions as OPML (stdout without "
-          "FILE)\n");
+  fprintf(f, "usage: ctui-feeds [WORD] [--folder=NAME]\n"
+             "  (none)            read the feeds\n"
+             "  list              the subscriptions: unread, last check\n"
+             "  add URL|PAGE|@user@host   subscribe (a page's own feed is "
+             "found)\n"
+             "  remove URL        unsubscribe\n"
+             "  refresh           fetch every feed now\n"
+             "  import FILE.opml  subscribe to an OPML file's feeds\n"
+             "  export [FILE]     the subscriptions as OPML (stdout without "
+             "FILE)\n");
 }
 
 static int load(CTUI_WM_FEEDS *s) {
@@ -58,10 +57,8 @@ static int load(CTUI_WM_FEEDS *s) {
 
 static CTUI_WM_FETCH *fetcher(void) {
   char cache[4096];
-  CTUI_WM_FETCH *fx =
-      ctui_wm_fetch_new(&NET, 4,
-                        ctui_wm_cache_dir(cache, sizeof cache) == 0 ? cache
-                                                                    : NULL);
+  CTUI_WM_FETCH *fx = ctui_wm_fetch_new(
+      &NET, 4, ctui_wm_cache_dir(cache, sizeof cache) == 0 ? cache : NULL);
   if (!fx) {
     fprintf(stderr, "ctui-feeds: can't start fetching\n");
   }
@@ -217,8 +214,8 @@ static int import(const char *path) {
     return 1;
   }
   char err[512];
-  int added = ctui_wm_feeds_opml_import(&s, b.s ? b.s : "", b.len, err,
-                                        sizeof err);
+  int added =
+      ctui_wm_feeds_opml_import(&s, b.s ? b.s : "", b.len, err, sizeof err);
   free(b.s);
   if (added < 0) {
     fprintf(stderr, "ctui-feeds: %s: %s\n", path, err);

@@ -133,10 +133,9 @@ static void opml_feed(CTUI_WM_BUF *b, const CTUI_WM_FEEDS_FEED *f,
 
 int ctui_wm_feeds_opml_export(const CTUI_WM_FEEDS *s, char **out) {
   CTUI_WM_BUF b = {0};
-  ctui_wm_feeds_put(&b,
-                  "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                  "<opml version=\"2.0\">\n<head><title>ctui-feeds"
-                  "</title></head>\n<body>\n");
+  ctui_wm_feeds_put(&b, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                        "<opml version=\"2.0\">\n<head><title>ctui-feeds"
+                        "</title></head>\n<body>\n");
   for (int i = 0; i < s->n; i++) {
     if (!s->feeds[i].folder[0]) {
       opml_feed(&b, &s->feeds[i], "");

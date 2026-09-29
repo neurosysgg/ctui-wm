@@ -279,20 +279,18 @@ static int items_from_json(CTUI_WM_FEEDS_FEED *d, const CTUI_WM_JSON *v) {
     it->date = ctui_wm_json_llong(ctui_wm_json_get(o, "date"), 0);
     it->seen = ctui_wm_json_llong(ctui_wm_json_get(o, "seen"), 0);
     it->in_feed = ctui_wm_json_bool(ctui_wm_json_get(o, "in"), 0);
-    it->flags = (ctui_wm_json_bool(ctui_wm_json_get(o, "read"), 0)
-                     ? CTUI_WM_FEEDS_READ
-                     : 0) |
-                (ctui_wm_json_bool(ctui_wm_json_get(o, "star"), 0)
-                     ? CTUI_WM_FEEDS_STAR
-                     : 0);
+    it->flags =
+        (ctui_wm_json_bool(ctui_wm_json_get(o, "read"), 0) ? CTUI_WM_FEEDS_READ
+                                                           : 0) |
+        (ctui_wm_json_bool(ctui_wm_json_get(o, "star"), 0) ? CTUI_WM_FEEDS_STAR
+                                                           : 0);
   }
   return 0;
 }
 
 /* url's items file into d (fields zeroed first; url/name/folder not
  * touched): 0 (no file is 0 too, nothing in it), -1 unreadable */
-static int items_read(const char *dir, const char *url,
-                      CTUI_WM_FEEDS_FEED *d) {
+static int items_read(const char *dir, const char *url, CTUI_WM_FEEDS_FEED *d) {
   char path[4300];
   items_path(dir, url, path, sizeof path);
   char *s = slurp(path, NULL);
@@ -367,13 +365,12 @@ static int items_write(const char *dir, const CTUI_WM_FEEDS_FEED *f) {
   free(b.s);
   if (r != 0) {
     ctui_logf(E_ERR, "[CTUI_WM:FEEDS] can't write %s: %s", path,
-             strerror(errno));
+              strerror(errno));
   }
   return r;
 }
 
 /* --- subscriptions --- */
-
 
 void ctui_wm_feeds_subs_free(SUBS *l) {
   for (int i = 0; i < l->n; i++) {
@@ -445,7 +442,8 @@ static int subs_read(const char *dir, SUBS *l, char *err, size_t err_cap) {
     if (!url || !url[0] || ctui_wm_feeds_subs_find(l, url) >= 0) {
       continue;
     }
-    if (ctui_wm_feeds_subs_add(l, url, jstr(o, "name"), jstr(o, "folder")) != 0) {
+    if (ctui_wm_feeds_subs_add(l, url, jstr(o, "name"), jstr(o, "folder")) !=
+        0) {
       ctui_wm_json_free(v);
       ctui_wm_feeds_subs_free(l);
       snprintf(err, err_cap, "out of memory");
@@ -564,7 +562,7 @@ int ctui_wm_feeds_find(const CTUI_WM_FEEDS *s, const char *url) {
 }
 
 const char *ctui_wm_feeds_label(const CTUI_WM_FEEDS_FEED *f) {
-  return f->name && f->name[0]   ? f->name
+  return f->name && f->name[0]     ? f->name
          : f->title && f->title[0] ? f->title
                                    : f->url;
 }
@@ -842,7 +840,7 @@ int ctui_wm_feeds_save_items(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f) {
   int fd = lock(s->dir);
   if (fd < 0) {
     ctui_logf(E_ERR, "[CTUI_WM:FEEDS] can't lock %s: %s", s->dir,
-             strerror(errno));
+              strerror(errno));
     return -1;
   }
   CTUI_WM_FEEDS_FEED d = {0};

@@ -71,24 +71,23 @@ static void test_join(void) {
   for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
     if (ctui_wm_url_join(base, cases[i][0], out, sizeof out) != 0 ||
         strcmp(out, cases[i][1]) != 0) {
-      fprintf(stderr, "  join %s: %s, not %s\n", cases[i][0], out,
-              cases[i][1]);
+      fprintf(stderr, "  join %s: %s, not %s\n", cases[i][0], out, cases[i][1]);
       bad++;
     }
   }
   CTUI_TEST_ASSERT(bad == 0, "RFC 3986's examples join as it says");
-  CTUI_TEST_ASSERT(ctui_wm_url_join("https://x.org", "feed.xml", out,
-                                    sizeof out) == 0 &&
-                       !strcmp(out, "https://x.org/feed.xml"),
-                   "a base without a path: from its root");
-  CTUI_TEST_ASSERT(ctui_wm_url_join("https://x.org/a#top", "#s", out,
-                                    sizeof out) == 0 &&
-                       !strcmp(out, "https://x.org/a#s"),
-                   "base's fragment dropped");
-  CTUI_TEST_ASSERT(ctui_wm_url_join("gemini://g.org/a/b", "../c", out,
-                                    sizeof out) == 0 &&
-                       !strcmp(out, "gemini://g.org/c"),
-                   "any scheme");
+  CTUI_TEST_ASSERT(
+      ctui_wm_url_join("https://x.org", "feed.xml", out, sizeof out) == 0 &&
+          !strcmp(out, "https://x.org/feed.xml"),
+      "a base without a path: from its root");
+  CTUI_TEST_ASSERT(
+      ctui_wm_url_join("https://x.org/a#top", "#s", out, sizeof out) == 0 &&
+          !strcmp(out, "https://x.org/a#s"),
+      "base's fragment dropped");
+  CTUI_TEST_ASSERT(
+      ctui_wm_url_join("gemini://g.org/a/b", "../c", out, sizeof out) == 0 &&
+          !strcmp(out, "gemini://g.org/c"),
+      "any scheme");
   CTUI_TEST_ASSERT(ctui_wm_url_join("not a url", "x", out, sizeof out) == -1,
                    "a relative ref without an absolute base: -1");
   CTUI_TEST_ASSERT(ctui_wm_url_join(base, "g", out, 8) == -1,
@@ -201,12 +200,11 @@ static void test_store(void) {
                             sizeof g_err);
   int b = ctui_wm_feeds_add(&s, "https://b.example/rss", "News", "B!", g_err,
                             sizeof g_err);
-  CTUI_TEST_ASSERT(a == 0 && b == 1 && s.n == 2 &&
-                       !strcmp(s.feeds[1].folder, "News") &&
-                       !strcmp(ctui_wm_feeds_label(&s.feeds[1]), "B!") &&
-                       !strcmp(ctui_wm_feeds_label(&s.feeds[0]),
-                               "https://a.example/rss"),
-                   "store: added, with a folder and a name");
+  CTUI_TEST_ASSERT(
+      a == 0 && b == 1 && s.n == 2 && !strcmp(s.feeds[1].folder, "News") &&
+          !strcmp(ctui_wm_feeds_label(&s.feeds[1]), "B!") &&
+          !strcmp(ctui_wm_feeds_label(&s.feeds[0]), "https://a.example/rss"),
+      "store: added, with a folder and a name");
   CTUI_TEST_ASSERT(ctui_wm_feeds_add(&s, "https://a.example/rss", NULL, NULL,
                                      g_err, sizeof g_err) == -1 &&
                        strstr(g_err, "already"),
@@ -221,13 +219,12 @@ static void test_store(void) {
   CTUI_WM_FEEDS_FEED *fa = &s.feeds[0];
   int fresh = ctui_wm_feeds_merge(fa, p, NULL, now);
   ctui_wm_feed_free(p);
-  CTUI_TEST_ASSERT(fresh == 3 && fa->nitems == 3 && fa->unread == 3 &&
-                       !strcmp(fa->items[0].id, "3") &&
-                       !strcmp(fa->title, "Feed A") &&
-                       !strcmp(fa->site, "https://site.example/") &&
-                       fa->checked == now && !fa->err[0] &&
-                       strstr(fa->items[0].summary, "<p>about Three</p>"),
-                   "merge: new items unread, newest first, the feed's title");
+  CTUI_TEST_ASSERT(
+      fresh == 3 && fa->nitems == 3 && fa->unread == 3 &&
+          !strcmp(fa->items[0].id, "3") && !strcmp(fa->title, "Feed A") &&
+          !strcmp(fa->site, "https://site.example/") && fa->checked == now &&
+          !fa->err[0] && strstr(fa->items[0].summary, "<p>about Three</p>"),
+      "merge: new items unread, newest first, the feed's title");
   ctui_wm_feeds_flag(fa, item(fa, "2"), CTUI_WM_FEEDS_READ, 1);
   ctui_wm_feeds_flag(fa, item(fa, "1"), CTUI_WM_FEEDS_STAR, 1);
   CTUI_TEST_ASSERT(fa->unread == 2, "flag: read counted");
@@ -241,13 +238,12 @@ static void test_store(void) {
   fresh = ctui_wm_feeds_merge(fa, p, NULL, now + 3600);
   ctui_wm_feed_free(p);
   int k3 = item(fa, "3"), k2 = item(fa, "2"), k1 = item(fa, "1");
-  CTUI_TEST_ASSERT(fresh == 1 && fa->nitems == 4 && k1 >= 0 &&
-                       !fa->items[k1].in_feed &&
-                       !strcmp(fa->items[k3].title, "Three again") &&
-                       (fa->items[k2].flags & CTUI_WM_FEEDS_READ) &&
-                       fa->unread == 3,
-                   "merge again: one new, flags kept, text updated, the "
-                   "one gone kept");
+  CTUI_TEST_ASSERT(
+      fresh == 1 && fa->nitems == 4 && k1 >= 0 && !fa->items[k1].in_feed &&
+          !strcmp(fa->items[k3].title, "Three again") &&
+          (fa->items[k2].flags & CTUI_WM_FEEDS_READ) && fa->unread == 3,
+      "merge again: one new, flags kept, text updated, the "
+      "one gone kept");
   /* 100 days on: 1 (starred) stays, 2..4 are in the feed */
   const char *third[] = {"5|Five|Mon, 28 Dec 2026 10:00:00 GMT"};
   p = rss("Feed A", third, 1);
@@ -302,18 +298,16 @@ static void test_store(void) {
   ctui_wm_feeds_save_items(&s, fa);
   ctui_wm_feeds_reload_items(&t, ta);
   int k6 = item(ta, "6");
-  CTUI_TEST_ASSERT(k6 >= 0 &&
-                       ta->items[k6].flags ==
-                           (CTUI_WM_FEEDS_STAR | CTUI_WM_FEEDS_READ),
+  CTUI_TEST_ASSERT(k6 >= 0 && ta->items[k6].flags ==
+                                  (CTUI_WM_FEEDS_STAR | CTUI_WM_FEEDS_READ),
                    "reload: our unsaved star over the file's read");
 
   /* renamed and moved in one process, seen by the other's next edit */
-  CTUI_TEST_ASSERT(ctui_wm_feeds_set(&s, 0, "A", "Tech", g_err,
-                                     sizeof g_err) == 0 &&
-                       !strcmp(s.feeds[0].name, "A") &&
-                       !strcmp(s.feeds[0].folder, "Tech") &&
-                       s.feeds[0].nitems == 3,
-                   "set: name + folder, the items stay");
+  CTUI_TEST_ASSERT(
+      ctui_wm_feeds_set(&s, 0, "A", "Tech", g_err, sizeof g_err) == 0 &&
+          !strcmp(s.feeds[0].name, "A") && !strcmp(s.feeds[0].folder, "Tech") &&
+          s.feeds[0].nitems == 3,
+      "set: name + folder, the items stay");
   ctui_wm_feeds_add(&t, "https://c.example/rss", NULL, NULL, g_err,
                     sizeof g_err);
   CTUI_TEST_ASSERT(t.n == 3 && !strcmp(t.feeds[0].folder, "Tech"),
@@ -358,9 +352,9 @@ static void test_store(void) {
                        !s.feeds[top].folder[0] && !s.feeds[aft].folder[0],
                    "OPML import: folders from the outermost outline, "
                    "entities decoded");
-  CTUI_TEST_ASSERT(ctui_wm_feeds_opml_import(&s, "<html/>", 7, g_err,
-                                             sizeof g_err) == -1,
-                   "OPML import: not OPML is refused");
+  CTUI_TEST_ASSERT(
+      ctui_wm_feeds_opml_import(&s, "<html/>", 7, g_err, sizeof g_err) == -1,
+      "OPML import: not OPML is refused");
   /* round trip into a fresh folder */
   free(doc);
   ctui_wm_feeds_opml_export(&s, &doc);

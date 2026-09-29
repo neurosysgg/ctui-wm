@@ -30,9 +30,9 @@ enum {
 typedef struct {
   char *id; /* never NULL */
   char *title, *link, *author;
-  long long date; /* the feed's, else when first seen */
-  long long seen; /* when it first came */
-  char *summary, *content; /* HTML */
+  long long date;           /* the feed's, else when first seen */
+  long long seen;           /* when it first came */
+  char *summary, *content;  /* HTML */
   char *enc_url, *enc_type; /* the first enclosure's */
   long long enc_len;
   unsigned flags;   /* CTUI_WM_FEEDS_* */
@@ -46,10 +46,10 @@ typedef struct {
   char *name;   /* the user's title, "" = none */
   char *folder; /* "" = none */
   /* from items/HASH.json: */
-  char *title, *site; /* the feed's own */
-  long long checked;  /* Unix seconds of the last fetch, 0 = never */
-  long long ok;       /* of the last one that worked */
-  char *err;          /* the last fetch's failure, "" = it worked */
+  char *title, *site;        /* the feed's own */
+  long long checked;         /* Unix seconds of the last fetch, 0 = never */
+  long long ok;              /* of the last one that worked */
+  char *err;                 /* the last fetch's failure, "" = it worked */
   CTUI_WM_FEEDS_ITEM *items; /* newest first */
   int nitems, capitems;
   int unread;

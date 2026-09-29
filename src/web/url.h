@@ -13,8 +13,7 @@
  * host, "?q" and "#f" its path, "x" / "../x" go from its folder; a
  * fragment of base's is dropped. Into out: 0, or -1 if it doesn't fit or
  * a relative ref has no absolute base (scheme:...) to go from. */
-int ctui_wm_url_join(const char *base, const char *ref, char *out,
-                        size_t cap);
+int ctui_wm_url_join(const char *base, const char *ref, char *out, size_t cap);
 
 /* 1 if s starts with a scheme ("https:", "gemini:", ...) */
 int ctui_wm_url_has_scheme(const char *s);

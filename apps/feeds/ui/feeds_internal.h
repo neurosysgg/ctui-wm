@@ -40,7 +40,7 @@ extern int g_focus;
 typedef struct {
   int feed, item;
 } REF;
-extern int g_src_kind; /* SRC_*: what the list shows */
+extern int g_src_kind;       /* SRC_*: what the list shows */
 extern char g_src_key[4096]; /* its folder name or feed URL */
 extern REF *g_refs;
 extern int g_nrefs;
@@ -48,8 +48,8 @@ extern CTUI_TABLE g_list;
 extern char g_filter[256]; /* words the titles must have, "" = all */
 
 /* --- the open item --- */
-extern int g_view;     /* shown over the list */
-extern int g_view_row; /* its row in the list */
+extern int g_view;      /* shown over the list */
+extern int g_view_row;  /* its row in the list */
 extern int g_view_page; /* the linked page is shown instead of the text */
 extern int g_page_loading;
 extern char g_view_err[512];

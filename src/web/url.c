@@ -104,8 +104,7 @@ static size_t dots(char *p, size_t n) {
   return out;
 }
 
-int ctui_wm_url_join(const char *base, const char *ref, char *out,
-                        size_t cap) {
+int ctui_wm_url_join(const char *base, const char *ref, char *out, size_t cap) {
   URL b, r, t;
   split(base, &b);
   split(ref, &r);
