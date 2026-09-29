@@ -21,6 +21,9 @@ static SLOT *g_slots;
 static int g_count;
 static unsigned long g_clock;
 static int g_enabled;
+static CTUI_WM_ICON_PREPARE g_prepare;
+
+void ctui_wm_icon_set_prepare(CTUI_WM_ICON_PREPARE fn) { g_prepare = fn; }
 
 void ctui_wm_icon_enable(int on) { g_enabled = on; }
 
@@ -65,7 +68,13 @@ unsigned int ctui_wm_icon_id_box(const char *path, int cols, int rows) {
   }
   g_slots[i] = (SLOT){.path = strdup(path), .hash = h, .used = ++g_clock};
   unsigned int id = (unsigned int)i + 1;
-  ctui_gfx_kitty_place_file(id, path, cols, rows);
+  char prepared[4096];
+  ctui_gfx_kitty_place_file(
+      id,
+      g_prepare && g_prepare(path, cols, rows, prepared, sizeof prepared)
+          ? prepared
+          : path,
+      cols, rows);
   return id;
 }
 

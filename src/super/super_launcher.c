@@ -321,8 +321,10 @@ void ctui_wm_super_launcher_icons_send(SUPER *sv) {
     if (sv->launch_icons[i].sent) {
       continue;
     }
-    const char *path = ctui_wm_icons_name(ctui_wm_super_icons(sv),
-                                          sv->launch_icons[i].name, NULL);
+    CTUI_WM_ICONS *ic = ctui_wm_super_icons(sv);
+    const char *path = ctui_wm_icons_filtered(
+        ic, ctui_wm_icons_name(ic, sv->launch_icons[i].name, NULL),
+        sv->launch_icons[i].name);
     if (!path) {
       continue; /* still looked up (or none: then it's never sent) */
     }
@@ -487,9 +489,11 @@ void ctui_wm_super_pinned_json(SUPER *sv, CTUI_WM_BUF *b) {
     if (!app) {
       continue;
     }
-    const char *icon = *app->icon ? ctui_wm_icons_name(ctui_wm_super_icons(sv),
-                                                       app->icon, NULL)
-                                  : NULL;
+    CTUI_WM_ICONS *ic = ctui_wm_super_icons(sv);
+    const char *icon =
+        *app->icon ? ctui_wm_icons_filtered(
+                         ic, ctui_wm_icons_name(ic, app->icon, NULL), app->icon)
+                   : NULL;
     ctui_wm_buf_add(b, n ? ",{\"id\":" : "{\"id\":", n ? 7 : 6);
     n++;
     ctui_wm_json_quote(b, app->id);

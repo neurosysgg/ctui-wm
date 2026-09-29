@@ -1,5 +1,6 @@
 #include "look/look.h"
 
+#include <stdio.h>
 #include <string.h>
 
 const char *const ctui_wm_look_names[] = {"win95", "nt-dark", "flat", NULL};
@@ -14,7 +15,20 @@ typedef struct {
   const char *name;
   uint32_t color[CTUI_WM_LOOK_ROLES];
   int bevel, outline, thumb, chunk, gap, groove, corner, panel;
+  CTUI_WM_LOOK_FILTER filter;
 } BUILTIN;
+
+/* 95's small icons: 16 px, its colours, a hard mask */
+#define FILTER_95                                                              \
+  {                                                                            \
+      1,                                                                       \
+      16,                                                                      \
+      CTUI_WM_FILTER_PALETTE_WIN95,                                            \
+      CTUI_WM_FILTER_DITHER_ORDERED,                                           \
+      128,                                                                     \
+      15,                                                                      \
+      0,                                                                       \
+      0}
 
 // clang-format off: a look per entry, its shape numbers on one line
 static const BUILTIN BUILTINS[] = {
@@ -22,17 +36,17 @@ static const BUILTIN BUILTINS[] = {
     {"win95",
      {0xc0c0c0, 0xffffff, 0xdfdfdf, 0x808080, 0x000000, 0x000080, 0xffffff,
       0xffffff, 0x808080, 0x000000, 0xffff00},
-     2, 0, 0, 6, 2, 2, 0, 1},
+     2, 0, 0, 6, 2, 2, 0, 1, FILTER_95},
     /* the same bevels in dark greys, for the dark bars as they are */
     {"nt-dark",
      {0x3a3a3a, 0x6e6e6e, 0x4c4c4c, 0x222222, 0x000000, 0x3a6ea5, 0xffffff,
       0x161616, 0x5a5a5a, 0xdcdcdc, 0xe8c547},
-     2, 0, 0, 6, 2, 2, 0, 0},
+     2, 0, 0, 6, 2, 2, 0, 0, FILTER_95},
     /* no bevels: plain shapes */
     {"flat",
      {0x3c3c3c, 0x5a5a5a, 0x4a4a4a, 0x2a2a2a, 0x1a1a1a, 0x5294e2, 0xffffff,
       0x262626, 0x606060, 0xd0d0d0, 0xf0c040},
-     0, 0, 0, 0, 1, 0, 0, 0},
+     0, 0, 0, 0, 1, 0, 0, 0, {0}},
 };
 // clang-format on
 
@@ -55,6 +69,8 @@ int ctui_wm_look_builtin(const char *name, CTUI_WM_LOOK *out) {
     out->groove = b->groove;
     out->corner = b->corner;
     out->panel = b->panel;
+    out->filter = b->filter;
+    snprintf(out->name, sizeof out->name, "%s", b->name);
     return 0;
   }
   return -1;

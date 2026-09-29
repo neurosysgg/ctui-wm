@@ -948,6 +948,7 @@ or start from one and change any part:
 | `chunk` | px | a fill drawn as chunks this wide (0: one block) |
 | `gap` | px | between chunks and signal bars |
 | `corner` | px | cut off each corner of a raised thing |
+| `filter` | bool or object | the app icons' period filter (below) |
 
 `text` is the pictograms' ink (their outlines), `warm` a sun, moon or
 bolt (yellow), `highlight` their light fill, `accent` the lit signal bars, a battery's charge and a phone's or
@@ -955,6 +956,36 @@ laptop's screen, `disabled` anything off or muted. An unknown key, role
 or out-of-range number is an error `ctui-wm check` reports. The images
 go to `$XDG_RUNTIME_DIR/ctui-wm/look-*.png`, one per state and cell
 size, shared by all zones.
+
+**App icons** (the tray, window list, tasks row, launcher, menus and a
+notification's app icon; not a notification's image) go through the
+look's *filter* so they sit with the drawn controls: scaled down to 16 or
+32 px, contrast and saturation lifted, the edges cut to a hard mask, the
+colours put on a period palette, optionally a dark outline and a drop
+shadow; the zones then scale them up by whole pixels (no blur). `win95`
+and `nt-dark` filter to 16 px in 95's colours, `flat` doesn't filter.
+`"filter": false` turns it off, `true` gives 95's, an object changes
+parts of it:
+
+```jsonc
+"look": { "base": "nt-dark", "filter": { "palette": "halftone", "dither": "none" } },
+```
+
+| key | values | default (95's) |
+|---|---|---|
+| `size` | 16, 32 | 16 |
+| `palette` | `none`, `win95` (its 20 colours), `vga16`, `halftone` (216 + 20), `grey` (NT 3.x's four), `roles` (the look's own colours) | `win95` |
+| `dither` | `none`, `ordered` (4x4 Bayer), `fs` (Floyd-Steinberg) | `ordered` |
+| `alpha` | 0-255: opaque from here up, clear below; 0 keeps soft edges | 128 |
+| `boost` | 0-200: % more contrast and saturation | 15 |
+| `outline` | bool: a 1 px ring in `dark` | false |
+| `shadow` | bool: a 1 px drop shadow in `shadow` | false |
+
+Filtered icons are made once and kept in `~/.cache/ctui-wm/icons/flt-*`.
+A hand-made icon wins over the filter:
+`~/.local/share/ctui-wm/looks/LOOK/icons/NAME.png` (LOOK the built-in the
+look starts from, NAME the icon name or app id, e.g. `firefox.png`); one
+added while ctui-wm runs shows after a restart.
 
 ## apps
 

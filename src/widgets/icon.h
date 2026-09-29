@@ -37,6 +37,14 @@ unsigned int ctui_wm_icon_id_box(const char *path, int cols, int rows);
 void ctui_wm_icon_put(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                       int col, unsigned int id, unsigned char bg);
 
+/* a hook that turns a path into the file to place for cols x rows cells
+ * (widgets/drawn.c: a small icon scaled up by whole factors in a look);
+ * it writes the file's path into out and answers 1, or 0 to place path
+ * as it is. NULL: none. */
+typedef int (*CTUI_WM_ICON_PREPARE)(const char *path, int cols, int rows,
+                                    char *out, size_t cap);
+void ctui_wm_icon_set_prepare(CTUI_WM_ICON_PREPARE fn);
+
 /* forgets every placed path (tests) */
 void ctui_wm_icon_reset(void);
 

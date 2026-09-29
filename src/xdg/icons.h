@@ -30,6 +30,20 @@ typedef struct {
   char *path; /* NULL = pending, "" = nothing found */
 } CTUI_WM_ICON;
 
+/* a filter app icons go through (the look's period filter, look/filter.h;
+ * set by the supervisor, which has the look): the icon's pixels in, size x
+ * size RGBA out */
+typedef struct {
+  void (*fn)(const unsigned char *src, int w, int h, unsigned char *out,
+             void *arg);
+  void *arg;
+  int size;
+  unsigned long long key; /* its settings' hash: in the files' names */
+  /* hand-made icons that win over filtering: DIR/NAME.png (NAME the
+   * icon name or app id); "" = none */
+  char overrides[4096];
+} CTUI_WM_ICONS_FILTER;
+
 typedef struct CTUI_WM_ICONS CTUI_WM_ICONS;
 struct CTUI_WM_ICONS {
   char dir[4096]; /* the cache */
@@ -40,6 +54,7 @@ struct CTUI_WM_ICONS {
   pid_t pid;
   int fd;
   CTUI_WM_BUF out;
+  CTUI_WM_ICONS_FILTER filter; /* fn NULL: none */
   /* called when a lookup has finished */
   void (*changed)(CTUI_WM_ICONS *ic, void *userdata);
   void *userdata;
@@ -59,6 +74,18 @@ const char *ctui_wm_icons_app(CTUI_WM_ICONS *ic, const char *app,
                               const char *cls);
 /* no lookup running or waiting: a NULL answer now means there's none */
 int ctui_wm_icons_idle(const CTUI_WM_ICONS *ic);
+
+/* the filter app icons go through from now on (NULL: none); icons
+ * filtered before stay on disk, named by their filter */
+void ctui_wm_icons_set_filter(CTUI_WM_ICONS *ic, const CTUI_WM_ICONS_FILTER *f);
+
+/* path (an answer from the calls above) as the filter makes it: a
+ * hand-made icon for name first (NULL: none), else the filtered PNG in the
+ * cache, made now (once: kept on disk, named by the source's path, size,
+ * mtime and the filter); path itself without a filter or if it can't be
+ * read. NULL for NULL. */
+const char *ctui_wm_icons_filtered(CTUI_WM_ICONS *ic, const char *path,
+                                   const char *name);
 
 /* the PNG for w x h RGBA pixels, written at once (named by their hash);
  * NULL if it can't be written */

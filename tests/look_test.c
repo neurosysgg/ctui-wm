@@ -7,12 +7,15 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "look/control.h"
+#include "look/filter.h"
 #include "look/look.h"
 #include "look/lookconf.h"
 #include "look/paint.h"
 #include "look/picto.h"
 #include "widgets/drawn.h"
 #include "widgets/icon.h"
+#include "xdg/icons.h"
+#include "xdg/png.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -795,6 +798,275 @@ static void test_sky(void) {
                    "heavy without rain: nothing");
 }
 
+/* the app icons' period filter (look/filter.c) */
+static unsigned char g_src[64 * 64 * 4], g_out[32 * 32 * 4];
+
+static void fill(int w, int h, unsigned r, unsigned g, unsigned b, unsigned a) {
+  for (int i = 0; i < w * h; i++) {
+    g_src[i * 4] = (unsigned char)r;
+    g_src[i * 4 + 1] = (unsigned char)g;
+    g_src[i * 4 + 2] = (unsigned char)b;
+    g_src[i * 4 + 3] = (unsigned char)a;
+  }
+}
+
+static int opaque_n(const unsigned char *px, int n) {
+  int k = 0;
+  for (int i = 0; i < n; i++) {
+    k += px[i * 4 + 3] != 0;
+  }
+  return k;
+}
+
+static int colours(const unsigned char *px, int n) {
+  uint32_t seen[64];
+  int k = 0;
+  for (int i = 0; i < n && k < 64; i++) {
+    if (!px[i * 4 + 3]) {
+      continue;
+    }
+    uint32_t c = (uint32_t)px[i * 4] << 16 | (uint32_t)px[i * 4 + 1] << 8 |
+                 px[i * 4 + 2];
+    int dup = 0;
+    for (int j = 0; j < k; j++) {
+      dup |= seen[j] == c;
+    }
+    if (!dup) {
+      seen[k++] = c;
+    }
+  }
+  return k;
+}
+
+static void test_filter(void) {
+  CTUI_WM_LOOK l;
+  ctui_wm_look_builtin("win95", &l);
+  CTUI_TEST_ASSERT(l.filter.on && l.filter.size == 16 &&
+                       l.filter.palette == CTUI_WM_FILTER_PALETTE_WIN95 &&
+                       strcmp(l.name, "win95") == 0,
+                   "win95 filters: 16 px, its colours");
+  l.filter.dither = CTUI_WM_FILTER_DITHER_NONE;
+  l.filter.boost = 0;
+  fill(64, 64, 250, 5, 5, 255);
+  ctui_wm_filter_icon(g_src, 64, 64, &l, g_out);
+  CTUI_TEST_ASSERT(opaque_n(g_out, 256) == 256 && g_out[0] == 255 &&
+                       g_out[1] == 0 && colours(g_out, 256) == 1,
+                   "a red square: 16x16 of 95's red");
+  fill(64, 32, 0, 0, 128, 255);
+  ctui_wm_filter_icon(g_src, 64, 32, &l, g_out);
+  CTUI_TEST_ASSERT(
+      opaque_n(g_out, 256) == 128 && g_out[(3 * 16) * 4 + 3] == 0 &&
+          g_out[(4 * 16) * 4 + 3] == 255 && g_out[(12 * 16) * 4 + 3] == 0,
+      "wider than tall: 16x8, centred (rows 4-11)");
+  fill(64, 64, 0, 0, 128, 100);
+  ctui_wm_filter_icon(g_src, 64, 64, &l, g_out);
+  CTUI_TEST_ASSERT(opaque_n(g_out, 256) == 0, "under the alpha cut: clear");
+  l.filter.alpha = 0;
+  ctui_wm_filter_icon(g_src, 64, 64, &l, g_out);
+  CTUI_TEST_ASSERT(g_out[3] == 100 && g_out[2] == 128,
+                   "alpha 0: soft edges kept, colours still the palette's");
+  l.filter.alpha = 128;
+  /* a checker at 1 px: averaged to grey */
+  for (int i = 0; i < 64 * 64; i++) {
+    unsigned v = ((i % 64) + (i / 64)) % 2 ? 255 : 0;
+    memset(g_src + i * 4, (int)v, 3);
+    g_src[i * 4 + 3] = 255;
+  }
+  ctui_wm_filter_icon(g_src, 64, 64, &l, g_out);
+  CTUI_TEST_ASSERT(g_out[0] == 0x80 || g_out[0] == 0xa0 || g_out[0] == 0xc0,
+                   "4 px into 1 by their area: grey (%02x)", g_out[0]);
+  fill(64, 64, 0x90, 0x90, 0x92, 255); /* between 95's 0x80 and 0xa0 */
+  l.filter.dither = CTUI_WM_FILTER_DITHER_ORDERED;
+  ctui_wm_filter_icon(g_src, 64, 64, &l, g_out);
+  unsigned char again[16 * 16 * 4];
+  ctui_wm_filter_icon(g_src, 64, 64, &l, again);
+  CTUI_TEST_ASSERT(colours(g_out, 256) == 2 &&
+                       memcmp(g_out, again, sizeof again) == 0,
+                   "between two greys, ordered: a pattern of both, the same "
+                   "every time");
+  l.filter.dither = CTUI_WM_FILTER_DITHER_FS;
+  for (int i = 0; i < 64 * 64; i++) {
+    g_src[i * 4] = (unsigned char)(i % 64 * 4);
+    g_src[i * 4 + 1] = (unsigned char)(i / 64 * 4);
+    g_src[i * 4 + 2] = 90;
+    g_src[i * 4 + 3] = 255;
+  }
+  ctui_wm_filter_icon(g_src, 64, 64, &l, g_out);
+  int in_palette = 1;
+  for (int i = 0; i < 256; i++) {
+    int ok = 0;
+    static const uint32_t P[20] = {
+        0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080,
+        0xc0c0c0, 0x808080, 0xff0000, 0x00ff00, 0xffff00, 0x0000ff, 0xff00ff,
+        0x00ffff, 0xffffff, 0xc0dcc0, 0xa6caf0, 0xfffbf0, 0xa0a0a4};
+    uint32_t c = (uint32_t)g_out[i * 4] << 16 |
+                 (uint32_t)g_out[i * 4 + 1] << 8 | g_out[i * 4 + 2];
+    for (int j = 0; j < 20; j++) {
+      ok |= P[j] == c;
+    }
+    in_palette &= ok;
+  }
+  CTUI_TEST_ASSERT(in_palette && colours(g_out, 256) >= 4,
+                   "Floyd-Steinberg on a gradient: only the palette's colours");
+
+  /* outline and shadow: sources as big as the room they get (14 px in
+   * 16 with the outline, 15 with the shadow), so nothing is scaled */
+  l.filter.dither = CTUI_WM_FILTER_DITHER_NONE;
+  l.filter.outline = 1;
+  memset(g_src, 0, sizeof g_src);
+  for (int y = 4; y < 10; y++) {
+    for (int x = 4; x < 10; x++) {
+      memset(g_src + (y * 14 + x) * 4, 255, 4);
+    }
+  }
+  ctui_wm_filter_icon(g_src, 14, 14, &l, g_out);
+  int dark = 0;
+  for (int i = 0; i < 256; i++) {
+    dark += g_out[i * 4 + 3] && !g_out[i * 4] && !g_out[i * 4 + 1] &&
+            !g_out[i * 4 + 2];
+  }
+  int body = opaque_n(g_out, 256) - dark;
+  CTUI_TEST_ASSERT(dark == 4 * 6 && body == 36 && g_out[(4 * 16 + 5) * 4 + 3] &&
+                       !g_out[(4 * 16 + 5) * 4],
+                   "outline: a ring round the mask in dark (%d px round %d)",
+                   dark, body);
+  l.filter.outline = 0;
+  l.filter.shadow = 1;
+  memset(g_src, 0, sizeof g_src);
+  for (int y = 5; y < 10; y++) {
+    for (int x = 5; x < 10; x++) {
+      memset(g_src + (y * 15 + x) * 4, 255, 4);
+    }
+  }
+  ctui_wm_filter_icon(g_src, 15, 15, &l, g_out);
+  int grey = 0;
+  for (int i = 0; i < 256; i++) {
+    grey +=
+        g_out[i * 4 + 3] && g_out[i * 4] == 0x80 && g_out[i * 4 + 2] == 0x80;
+  }
+  CTUI_TEST_ASSERT(grey == 2 * 5 - 1 && opaque_n(g_out, 256) == 25 + grey &&
+                       g_out[(10 * 16 + 10) * 4 + 3],
+                   "shadow: down and right, in shadow (%d px)", grey);
+
+  CTUI_WM_LOOK a, b;
+  ctui_wm_look_builtin("win95", &a);
+  b = a;
+  CTUI_TEST_ASSERT(ctui_wm_filter_hash(&a) == ctui_wm_filter_hash(&b),
+                   "hash: the same filter, the same");
+  b.color[CTUI_WM_LOOK_ACCENT][0] ^= 1;
+  CTUI_TEST_ASSERT(ctui_wm_filter_hash(&a) == ctui_wm_filter_hash(&b),
+                   "... a colour it doesn't use: the same");
+  b.filter.palette = CTUI_WM_FILTER_PALETTE_ROLES;
+  uint64_t roles = ctui_wm_filter_hash(&b);
+  b.color[CTUI_WM_LOOK_ACCENT][0] ^= 1;
+  CTUI_TEST_ASSERT(roles != ctui_wm_filter_hash(&a) &&
+                       roles != ctui_wm_filter_hash(&b),
+                   "... another palette, or one of the roles it uses: apart");
+
+  unsigned char tiny[2 * 2 * 4] = {1, 1, 1, 255, 2, 2, 2, 255,
+                                   3, 3, 3, 255, 4, 4, 4, 255};
+  static unsigned char big[36 * 40 * 4];
+  CTUI_TEST_ASSERT(ctui_wm_filter_upscale(tiny, 2, 2, big, 5, 3) == 0 &&
+                       big[(0 * 5 + 1) * 4] == 1 && big[(0 * 5 + 2) * 4] == 2 &&
+                       big[(1 * 5 + 1) * 4] == 3 && big[3] == 0 &&
+                       big[(2 * 5 + 1) * 4 + 3] == 0,
+                   "upscale at 1x: centred (x 1, y 0 of the odd row)");
+  CTUI_TEST_ASSERT(ctui_wm_filter_upscale(tiny, 2, 2, big, 5, 5) == 0 &&
+                       big[(0 * 5 + 0) * 4 + 3] == 255 &&
+                       big[(1 * 5 + 1) * 4] == 1 && big[(2 * 5 + 2) * 4] == 4 &&
+                       big[(4 * 5 + 4) * 4 + 3] == 0,
+                   "... 2x in 5x5: each pixel 2x2, a clear edge");
+  CTUI_TEST_ASSERT(ctui_wm_filter_upscale(tiny, 2, 2, big, 1, 5) == -1,
+                   "too small a box: -1");
+}
+
+static void test_filter_config(void) {
+  CTUI_WM_LOOK l;
+  char err[256];
+  CTUI_TEST_ASSERT(parse("{\"filter\": false}", &l, err) == 1 && !l.filter.on,
+                   "filter false: off");
+  CTUI_TEST_ASSERT(
+      parse("{\"base\": \"flat\"}", &l, err) == 1 && !l.filter.on &&
+          parse("{\"base\": \"flat\", \"filter\": true}", &l, err) == 1 &&
+          l.filter.on && l.filter.size == 16,
+      "flat has none; true gives 95's");
+  CTUI_TEST_ASSERT(
+      parse("{\"filter\": {\"size\": 32, \"palette\": \"grey\", \"dither\": "
+            "\"fs\", \"alpha\": 0, \"boost\": 0, \"outline\": true, "
+            "\"shadow\": true}}",
+            &l, err) == 1 &&
+          l.filter.on && l.filter.size == 32 &&
+          l.filter.palette == CTUI_WM_FILTER_PALETTE_GREY &&
+          l.filter.dither == CTUI_WM_FILTER_DITHER_FS && l.filter.alpha == 0 &&
+          l.filter.outline && l.filter.shadow,
+      "every setting");
+  static const char *const bad[] = {
+      "{\"filter\": {\"size\": 24}}",   "{\"filter\": {\"palette\": \"ega\"}}",
+      "{\"filter\": {\"palette\": 3}}", "{\"filter\": {\"alpha\": 300}}",
+      "{\"filter\": {\"sharpen\": 1}}", "{\"filter\": \"yes\"}"};
+  int all = 1;
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+    all &= parse(bad[i], &l, err) == -1 && strstr(err, "filter");
+  }
+  CTUI_TEST_ASSERT(all, "a wrong size, palette, number or key: an error");
+}
+
+/* the zones' prepare hook (drawn.c): a small icon at the cells' px */
+static void test_icon_upscale(void) {
+  char root[] = "/tmp/look_icon.XXXXXX";
+  if (!mkdtemp(root)) {
+    return;
+  }
+  setenv("XDG_RUNTIME_DIR", root, 1);
+  char src[256], dir[256];
+  snprintf(src, sizeof src, "%s/i.png", root);
+  snprintf(dir, sizeof dir, "%s/ctui-wm", root);
+  unsigned char px[16 * 16 * 4];
+  for (int i = 0; i < 256; i++) {
+    px[i * 4] = (unsigned char)i;
+    px[i * 4 + 1] = px[i * 4 + 2] = 0;
+    px[i * 4 + 3] = 255;
+  }
+  ctui_wm_icons_write_png(src, px, 16, 16);
+  ctui_wm_icon_enable(1);
+  ctui_wm_drawn_cell(18, 40);
+  CTUI_TEST_ASSERT(ctui_wm_icon_id(src) != 0 && pngs(dir) == 0,
+                   "no look: placed as it is");
+  ctui_wm_icon_reset();
+  CTUI_WM_LOOK l;
+  ctui_wm_look_builtin("win95", &l);
+  ctui_wm_drawn_set_look(&l);
+  CTUI_TEST_ASSERT(ctui_wm_icon_id(src) != 0 && pngs(dir) == 1,
+                   "in a look: a copy at the cells' px");
+  DIR *d = opendir(dir);
+  char made[512] = "";
+  for (struct dirent *e; d && (e = readdir(d));) {
+    if (e->d_name[0] != '.') {
+      snprintf(made, sizeof made, "%s/%s", dir, e->d_name);
+    }
+  }
+  if (d) {
+    closedir(d);
+  }
+  unsigned char *got = NULL;
+  int w = 0, h = 0;
+  CTUI_TEST_ASSERT(ctui_wm_png_load(made, &got, &w, &h) == 0 && w == 36 &&
+                       h == 40 && got[(4 * 36 + 2) * 4 + 3] == 255 &&
+                       got[(4 * 36 + 2) * 4] == 0 &&
+                       got[(4 * 36 + 4) * 4] == 1 &&
+                       got[(4 * 36 + 5) * 4] == 1 && got[3] == 0,
+                   "... 36x40: the 16 px icon at 2x, centred (%dx%d)", w, h);
+  free(got);
+  ctui_wm_icon_reset();
+  ctui_wm_drawn_set_look(NULL);
+  ctui_wm_icon_enable(0);
+  ctui_wm_drawn_cell(0, 0);
+  unlink(made);
+  unlink(src);
+  rmdir(dir);
+  rmdir(root);
+}
+
 static void test_cache(void) {
   char root[] = "/tmp/look_test.XXXXXX";
   if (!mkdtemp(root)) {
@@ -875,5 +1147,8 @@ int main(void) {
   test_column();
   test_sky();
   test_cache();
+  test_filter();
+  test_filter_config();
+  test_icon_upscale();
   return ctui_test_summary();
 }

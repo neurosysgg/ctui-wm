@@ -246,6 +246,7 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
 
 /* starts/stops/retunes every service to match the config */
 static void apply_all(SUPER *sv) {
+  ctui_wm_super_icons_apply(sv); /* before anything hands out an icon */
   ctui_wm_super_notify_apply(sv);
   ctui_wm_super_tray_apply(sv);
   ctui_wm_super_osd_apply(sv);

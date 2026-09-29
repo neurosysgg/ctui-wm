@@ -1,6 +1,7 @@
 #include "look/lookconf.h"
 
 #include "base/config.h"
+#include "look/filter.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -89,6 +90,74 @@ static int field(const CTUI_WM_JSON *v, const char *key, CTUI_WM_LOOK *l,
   return -1;
 }
 
+/* a name from names (NULL-terminated): its index, or -1 */
+static int name_in(const char *const *names, const char *s) {
+  for (int i = 0; s && names[i]; i++) {
+    if (strcmp(names[i], s) == 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/* "filter": false, true (the base's, or 95's), or its settings over it */
+static int filter(const CTUI_WM_JSON *v, CTUI_WM_LOOK *l, char *err,
+                  size_t err_cap) {
+  CTUI_WM_LOOK_FILTER *f = &l->filter;
+  if (v->type == CTUI_WM_JSON_BOOL) {
+    if (v->boolean && !f->on) {
+      CTUI_WM_LOOK w95;
+      ctui_wm_look_builtin("win95", &w95);
+      *f = w95.filter;
+    }
+    f->on = v->boolean;
+    return 0;
+  }
+  if (v->type != CTUI_WM_JSON_OBJECT) {
+    snprintf(err, err_cap, "look: \"filter\" is true, false or an object");
+    return -1;
+  }
+  if (!f->on) {
+    CTUI_WM_LOOK w95;
+    ctui_wm_look_builtin("win95", &w95);
+    *f = w95.filter;
+  }
+  f->on = 1;
+  for (int i = 0; i < v->count; i++) {
+    const char *k = v->keys[i];
+    const CTUI_WM_JSON *x = &v->items[i];
+    int n =
+        x->type == CTUI_WM_JSON_NUMBER && x->number == (double)(int)x->number
+            ? (int)x->number
+            : -1;
+    if (strcmp(k, "size") == 0 && (n == 16 || n == 32)) {
+      f->size = n;
+    } else if (strcmp(k, "palette") == 0 && x->type == CTUI_WM_JSON_STRING &&
+               name_in(ctui_wm_filter_palette_names, x->string) >= 0) {
+      f->palette = name_in(ctui_wm_filter_palette_names, x->string);
+    } else if (strcmp(k, "dither") == 0 && x->type == CTUI_WM_JSON_STRING &&
+               name_in(ctui_wm_filter_dither_names, x->string) >= 0) {
+      f->dither = name_in(ctui_wm_filter_dither_names, x->string);
+    } else if (strcmp(k, "alpha") == 0 && n >= 0 && n <= 255) {
+      f->alpha = n;
+    } else if (strcmp(k, "boost") == 0 && n >= 0 && n <= 200) {
+      f->boost = n;
+    } else if ((strcmp(k, "outline") == 0 || strcmp(k, "shadow") == 0) &&
+               x->type == CTUI_WM_JSON_BOOL) {
+      *(k[0] == 'o' ? &f->outline : &f->shadow) = x->boolean;
+    } else {
+      snprintf(err, err_cap,
+               "look: filter: \"%s\" isn't one of size (16, 32), palette "
+               "(none, win95, vga16, halftone, grey, roles), dither (none, "
+               "ordered, fs), alpha (0-255), boost (0-200 %%), outline, "
+               "shadow (true/false)",
+               k);
+      return -1;
+    }
+  }
+  return 0;
+}
+
 int ctui_wm_look_parse(const CTUI_WM_JSON *v, CTUI_WM_LOOK *out, char *err,
                        size_t err_cap) {
   if (!v || v->type == CTUI_WM_JSON_NULL ||
@@ -120,9 +189,10 @@ int ctui_wm_look_parse(const CTUI_WM_JSON *v, CTUI_WM_LOOK *out, char *err,
   }
   for (int i = 0; i < v->count; i++) {
     const char *k = v->keys[i];
-    int r = strcmp(k, "base") == 0 ? 0
-            : strcmp(k, "colors") == 0
-                ? colors(&v->items[i], &l, err, err_cap)
+    int r = strcmp(k, "base") == 0     ? 0
+            : strcmp(k, "colors") == 0 ? colors(&v->items[i], &l, err, err_cap)
+            : strcmp(k, "filter") == 0
+                ? filter(&v->items[i], &l, err, err_cap)
                 : field(&v->items[i], k, &l, err, err_cap);
     if (r != 0) {
       return -1;

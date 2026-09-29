@@ -3,6 +3,9 @@
 
 #include "super/super_internal.h"
 
+#include "look/filter.h"
+#include "look/lookconf.h"
+
 #include <math.h>
 
 /* --- the system tray host --- */
@@ -28,7 +31,11 @@ static void tray_icons(SUPER *sv) {
       path = ctui_wm_icons_name(ctui_wm_super_icons(sv), item->icon,
                                 item->icon_theme_path);
     }
-    ctui_wm_super_set_path(&item->icon_path, path);
+    ctui_wm_super_set_path(&item->icon_path,
+                           ctui_wm_icons_filtered(ctui_wm_super_icons(sv), path,
+                                                  item->icon && item->icon[0]
+                                                      ? item->icon
+                                                      : item->id));
   }
 }
 
@@ -71,6 +78,7 @@ static int menu_icons(SUPER *sv, CTUI_WM_MENU_NODE *node, const char *dir) {
     if (!path && c->icon_name) {
       path = ctui_wm_icons_name(ic, c->icon_name, dir);
     }
+    path = ctui_wm_icons_filtered(ic, path, c->icon_name);
     if (path || ctui_wm_icons_idle(ic)) {
       c->icon_path = strdup(path ? path : "");
     } else {
@@ -360,6 +368,39 @@ static void icons_changed(CTUI_WM_ICONS *ic, void *userdata) {
   if (sv->notify_on && ctui_wm_super_notify_icons_owed(sv)) {
     ctui_wm_super_notify_send(sv, -1);
   }
+}
+
+/* --- the app icons' period filter (look/filter.h) --- */
+
+static CTUI_WM_LOOK g_icon_look; /* the filter's look, as long as it's set */
+
+static void icon_filter(const unsigned char *src, int w, int h,
+                        unsigned char *out, void *arg) {
+  ctui_wm_filter_icon(src, w, h, arg, out);
+}
+
+void ctui_wm_super_icons_apply(SUPER *sv) {
+  CTUI_WM_LOOK l;
+  char err[160];
+  CTUI_WM_ICONS_FILTER f = {0};
+  if (ctui_wm_look_parse(sv->cfg->look, &l, err, sizeof err) == 1 &&
+      l.filter.on) {
+    g_icon_look = l;
+    const char *data = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+    f = (CTUI_WM_ICONS_FILTER){.fn = icon_filter,
+                               .arg = &g_icon_look,
+                               .size = l.filter.size,
+                               .key = ctui_wm_filter_hash(&l)};
+    if (data && data[0]) {
+      snprintf(f.overrides, sizeof f.overrides, "%s/ctui-wm/looks/%s/icons",
+               data, l.name);
+    } else {
+      snprintf(f.overrides, sizeof f.overrides,
+               "%s/.local/share/ctui-wm/looks/%s/icons", home ? home : "",
+               l.name);
+    }
+  }
+  ctui_wm_icons_set_filter(ctui_wm_super_icons(sv), &f);
 }
 
 CTUI_WM_ICONS *ctui_wm_super_icons(SUPER *sv) {

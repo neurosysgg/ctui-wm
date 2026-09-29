@@ -542,6 +542,8 @@ void ctui_wm_super_menu_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
 void ctui_wm_super_menu_check(SUPER *sv);
 /* the icon cache, started on first use */
 CTUI_WM_ICONS *ctui_wm_super_icons(SUPER *sv);
+/* the config's look's app icon filter onto the icon cache */
+void ctui_wm_super_icons_apply(SUPER *sv);
 /* *field = strdup(path), unless it's that already */
 void ctui_wm_super_set_path(char **field, const char *path);
 

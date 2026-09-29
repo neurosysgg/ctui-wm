@@ -10,6 +10,7 @@
 #include "widgets/traybar.h"
 #include "widgets/winlist.h"
 #include "xdg/icons.h"
+#include "xdg/png.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -19,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -103,6 +105,83 @@ static int png_ok(const unsigned char *png, size_t len, int *w, int *h) {
   return ended && at == len;
 }
 
+/* a stand-in filter: the icon's top-left pixel over the whole size */
+static void corner_filter(const unsigned char *src, int w, int h,
+                          unsigned char *out, void *arg) {
+  (void)w, (void)h;
+  int size = *(const int *)arg;
+  for (int i = 0; i < size * size; i++) {
+    memcpy(out + i * 4, src, 4);
+  }
+}
+
+static void test_filtered(const char *dir) {
+  CTUI_WM_ICONS ic;
+  char cache[256], hand[256], src[300], mine[300];
+  snprintf(cache, sizeof cache, "%s/fcache", dir);
+  snprintf(hand, sizeof hand, "%s/hand", dir);
+  mkdir(hand, 0700);
+  ctui_wm_icons_init(&ic, cache);
+  unsigned char px[20 * 20 * 4];
+  for (size_t i = 0; i < sizeof px; i++) {
+    px[i] = (unsigned char)(200 - i % 7);
+  }
+  snprintf(src, sizeof src, "%s/app.png", dir);
+  ctui_wm_icons_write_png(src, px, 20, 20);
+  CTUI_TEST_ASSERT(ctui_wm_icons_filtered(&ic, src, "app") == src &&
+                       !ctui_wm_icons_filtered(&ic, NULL, "app"),
+                   "no filter: the path itself");
+  int size = 16;
+  CTUI_WM_ICONS_FILTER f = {
+      .fn = corner_filter, .arg = &size, .size = 16, .key = 42};
+  snprintf(f.overrides, sizeof f.overrides, "%s", hand);
+  ctui_wm_icons_set_filter(&ic, &f);
+  const char *got = ctui_wm_icons_filtered(&ic, src, "app");
+  unsigned char *back = NULL;
+  int w = 0, h = 0;
+  char *kept = strdup(got ? got : "");
+  CTUI_TEST_ASSERT(got && strstr(got, "/flt-") &&
+                       ctui_wm_png_load(got, &back, &w, &h) == 0 && w == 16 &&
+                       h == 16 && back[15 * 16 * 4 + 60] == px[0],
+                   "a filter: its output as a PNG in the cache");
+  free(back);
+  int count = ic.count;
+  got = ctui_wm_icons_filtered(&ic, src, "app");
+  CTUI_TEST_ASSERT(got && strcmp(got, kept) == 0 && ic.count == count,
+                   "asked again: the same file, not filtered twice");
+  f.key = 43;
+  ctui_wm_icons_set_filter(&ic, &f);
+  got = ctui_wm_icons_filtered(&ic, src, "app");
+  CTUI_TEST_ASSERT(got && strstr(got, "/flt-") && strcmp(got, kept) != 0,
+                   "another filter: another file");
+  snprintf(mine, sizeof mine, "%s/app.png", hand);
+  ctui_wm_icons_write_png(mine, px, 20, 20);
+  got = ctui_wm_icons_filtered(&ic, src, "app");
+  CTUI_TEST_ASSERT(got && strstr(got, "/flt-"),
+                   "a hand-made icon added later: the cached answer stays "
+                   "(the next start sees it)");
+  f.key = 44;
+  ctui_wm_icons_set_filter(&ic, &f);
+  got = ctui_wm_icons_filtered(&ic, src, "app");
+  const char *other = ctui_wm_icons_filtered(&ic, src, "../app");
+  CTUI_TEST_ASSERT(got && strcmp(got, mine) == 0 && other &&
+                       strstr(other, "/flt-"),
+                   "a hand-made one wins; a name with a path in it isn't "
+                   "looked for");
+  char missing[300];
+  snprintf(missing, sizeof missing, "%s/nothing.png", dir);
+  CTUI_TEST_ASSERT(ctui_wm_icons_filtered(&ic, missing, NULL) == missing,
+                   "a file that can't be read: the path as it is");
+  ctui_wm_icons_free(&ic);
+  free(kept);
+  unlink(mine);
+  unlink(src);
+  rmdir(hand);
+  char cmd[512];
+  snprintf(cmd, sizeof cmd, "rm -rf '%s'", cache);
+  CTUI_TEST_ASSERT(system(cmd) == 0, "cleaned up");
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
 
@@ -173,6 +252,7 @@ int main(void) {
                    "an app id that's a path (%s) finds no icon (%s)", first,
                    found ? found : "none");
   ctui_wm_icons_free(&ic);
+  test_filtered(dir);
   free(first);
   char cmd[512];
   snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir);

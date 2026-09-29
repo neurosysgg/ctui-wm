@@ -6,6 +6,7 @@
 #include "base/spawn.h"
 #include "ctui.h"
 #include "xdg/icontheme.h"
+#include "xdg/png.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -515,4 +516,83 @@ const char *ctui_wm_icons_png(CTUI_WM_ICONS *ic, const unsigned char *png,
     icon = add(ic, key, ok ? path : "");
   }
   return icon && icon->path && icon->path[0] ? icon->path : NULL;
+}
+
+/* --- the filter --- */
+
+void ctui_wm_icons_set_filter(CTUI_WM_ICONS *ic,
+                              const CTUI_WM_ICONS_FILTER *f) {
+  if (f && f->fn && f->size > 0) {
+    ic->filter = *f;
+  } else {
+    ic->filter = (CTUI_WM_ICONS_FILTER){0};
+  }
+}
+
+/* a hand-made icon for name, into out */
+static int override(const CTUI_WM_ICONS *ic, const char *name, char *out,
+                    size_t cap) {
+  if (!ic->filter.overrides[0] || !plain_name(name)) {
+    return 0;
+  }
+  snprintf(out, cap, "%s/%s.png", ic->filter.overrides, name);
+  return is_file(out);
+}
+
+/* the filtered PNG of path into out (made if it isn't on disk yet) */
+static int filter_file(const CTUI_WM_ICONS *ic, const char *path, char *out,
+                       size_t cap) {
+  struct stat st;
+  if (stat(path, &st) != 0) {
+    return 0;
+  }
+  uint64_t h = 0xcbf29ce484222325u;
+  for (const char *p = path; *p; p++) {
+    h = (h ^ (unsigned char)*p) * 0x100000001b3u;
+  }
+  const uint64_t v[] = {(uint64_t)st.st_size, (uint64_t)st.st_mtime,
+                        ic->filter.key};
+  for (size_t i = 0; i < sizeof v / sizeof *v; i++) {
+    for (int b = 0; b < 8; b++) {
+      h = (h ^ ((v[i] >> (8 * b)) & 0xff)) * 0x100000001b3u;
+    }
+  }
+  snprintf(out, cap, "%s/flt-%016llx.png", ic->dir, (unsigned long long)h);
+  if (is_file(out)) {
+    return 1;
+  }
+  unsigned char *src;
+  int w, hh;
+  if (ctui_wm_png_load(path, &src, &w, &hh) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:ICONS] - can't read %s to filter it\n", path);
+    return 0;
+  }
+  int size = ic->filter.size;
+  unsigned char *dst = malloc((size_t)size * (size_t)size * 4);
+  ic->filter.fn(src, w, hh, dst, ic->filter.arg);
+  int r = ctui_wm_icons_write_png(out, dst, size, size);
+  free(src);
+  free(dst);
+  if (r != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:ICONS] - can't write %s\n", out);
+  }
+  return r == 0;
+}
+
+const char *ctui_wm_icons_filtered(CTUI_WM_ICONS *ic, const char *path,
+                                   const char *name) {
+  if (!path || !ic->filter.fn) {
+    return path;
+  }
+  char key[4096 + 600];
+  snprintf(key, sizeof key, "flt\t%s\t%016llx\t%s", path, ic->filter.key,
+           name ? name : "");
+  CTUI_WM_ICON *icon = find(ic, key);
+  if (!icon) {
+    char out[4096 + 64];
+    int ok = (name && override(ic, name, out, sizeof out)) ||
+             filter_file(ic, path, out, sizeof out);
+    icon = add(ic, key, ok ? out : "");
+  }
+  return icon->path[0] ? icon->path : path;
 }

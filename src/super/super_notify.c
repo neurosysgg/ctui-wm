@@ -22,11 +22,14 @@ static void notify_icons(SUPER *sv) {
     if (!path && *n->image) {
       path = ctui_wm_icons_name(ic, n->image, NULL);
     }
+    /* the app's icon through the look's filter; an image stays as sent */
     if (!path && *n->icon) {
-      path = ctui_wm_icons_name(ic, n->icon, NULL);
+      path = ctui_wm_icons_filtered(ic, ctui_wm_icons_name(ic, n->icon, NULL),
+                                    n->icon);
     }
     if (!path && *n->desktop) {
-      path = ctui_wm_icons_app(ic, n->desktop, NULL);
+      path = ctui_wm_icons_filtered(ic, ctui_wm_icons_app(ic, n->desktop, NULL),
+                                    n->desktop);
     }
     if (path || ctui_wm_icons_idle(ic)) {
       n->icon_path = strdup(path ? path : ""); /* "": settled, none */

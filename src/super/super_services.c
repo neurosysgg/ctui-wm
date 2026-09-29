@@ -17,14 +17,18 @@
 void ctui_wm_super_windows_icons(SUPER *sv) {
   for (int i = 0; i < sv->windows.count; i++) {
     CTUI_WM_WINDOW *w = &sv->windows.windows[i];
+    CTUI_WM_ICONS *ic = ctui_wm_super_icons(sv);
     ctui_wm_super_set_path(
         &w->icon_path,
-        ctui_wm_icons_app(ctui_wm_super_icons(sv), w->app, w->cls));
+        ctui_wm_icons_filtered(ic, ctui_wm_icons_app(ic, w->app, w->cls),
+                               w->app && w->app[0] ? w->app : w->cls));
   }
   if (sv->windows.term_zone) {
+    CTUI_WM_ICONS *ic = ctui_wm_super_icons(sv);
     ctui_wm_super_set_path(
         &sv->windows.term_icon,
-        ctui_wm_icons_app(ctui_wm_super_icons(sv), "kitty", "kitty"));
+        ctui_wm_icons_filtered(ic, ctui_wm_icons_app(ic, "kitty", "kitty"),
+                               "kitty"));
   }
 }
 
