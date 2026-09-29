@@ -34,11 +34,12 @@ static const CTUI_WM_FEEDS_SVC_KIND SINGLES[] = {
 
 /* the first path segments that are SoundCloud's own pages */
 static const char *const RESERVED[] = {
-    "artists",  "charts",   "connect",  "creators", "discover", "feed",
-    "for-artists", "go",    "imprint",  "jobs",     "logout",   "messages",
-    "mobile",   "notifications", "oembed", "pages", "people",   "player",
-    "popular",  "premieres", "press",   "search",   "settings", "signin",
-    "stations", "stream",   "tags",     "terms-of-use", "upload", "you",
+    "artists", "charts",      "connect",      "creators",      "discover",
+    "feed",    "for-artists", "go",           "imprint",       "jobs",
+    "logout",  "messages",    "mobile",       "notifications", "oembed",
+    "pages",   "people",      "player",       "popular",       "premieres",
+    "press",   "search",      "settings",     "signin",        "stations",
+    "stream",  "tags",        "terms-of-use", "upload",        "you",
 };
 
 /* a job's stages (j->stage), RETRIED or'ed in once the client id was
@@ -244,9 +245,8 @@ static int followings(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
       return ctui_wm_feeds_svc_failed(j, r);
     }
     snprintf(j->err, sizeof j->err, UNOFFICIAL ": HTTP %d%s", r->status,
-             r->status == 401 || r->status == 403
-                 ? ", its client id refused"
-                 : "");
+             r->status == 401 || r->status == 403 ? ", its client id refused"
+                                                  : "");
     return CTUI_WM_FEEDS_SVC_FAIL;
   }
   CTUI_WM_JSON *v = ctui_wm_json_parse(r->body ? r->body : "", NULL, 0);
@@ -259,21 +259,18 @@ static int followings(CTUI_WM_FEEDS_SVC_JOB *j, const CTUI_WM_FETCHED *r) {
   for (int i = 0; i < c->count; i++) {
     const CTUI_WM_JSON *u = &c->items[i];
     long long id = ctui_wm_json_llong(ctui_wm_json_get(u, "id"), 0);
-    const char *name =
-        ctui_wm_json_str(ctui_wm_json_get(u, "username"), NULL);
+    const char *name = ctui_wm_json_str(ctui_wm_json_get(u, "username"), NULL);
     if (id <= 0) {
       continue;
     }
     char feed[160];
     feed_of(id, feed, sizeof feed);
-    if (ctui_wm_feeds_svc_follow(j, feed, name && name[0] ? name : feed) !=
-        0) {
+    if (ctui_wm_feeds_svc_follow(j, feed, name && name[0] ? name : feed) != 0) {
       ctui_wm_json_free(v);
       return CTUI_WM_FEEDS_SVC_FAIL;
     }
   }
-  const char *next =
-      ctui_wm_json_str(ctui_wm_json_get(v, "next_href"), NULL);
+  const char *next = ctui_wm_json_str(ctui_wm_json_get(v, "next_href"), NULL);
   int more = next && c->count > 0 && !strncmp(next, API "/", strlen(API) + 1) &&
              strlen(next) < sizeof j->url - 128 && !strpbrk(next, " \r\n");
   int rc = more ? ask_followings(j, next) : CTUI_WM_FEEDS_SVC_DONE;
