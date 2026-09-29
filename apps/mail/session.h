@@ -21,8 +21,9 @@
 
 enum {
   CTUI_WM_MAIL_REQ_FOLDERS,   /* LIST, then STATUS of each folder */
-  CTUI_WM_MAIL_REQ_OPEN,      /* SELECT mailbox, count its unseen */
-  CTUI_WM_MAIL_REQ_SUMMARIES, /* messages from..to (sequence numbers) */
+  CTUI_WM_MAIL_REQ_OPEN,      /* SELECT mailbox, resynced from what the
+                               * reader knows; count its unseen */
+  CTUI_WM_MAIL_REQ_SUMMARIES, /* the list lines of set's UIDs */
   CTUI_WM_MAIL_REQ_HEAD,      /* uid's headers and parts */
   CTUI_WM_MAIL_REQ_SECTIONS,  /* uid's secs, at most max bytes each */
   CTUI_WM_MAIL_REQ_STORE,     /* uid's flags: add or take off */
@@ -35,12 +36,19 @@ struct CTUI_WM_MAIL_REQ {
   int kind;
   int id; /* the caller's, echoed in the answer */
   char mailbox[512];
-  unsigned from, to, uid;
+  unsigned uid;
   int add;
   char flags[64];
   char secs[CTUI_WM_MAIL_SECS][64];
   int nsecs;
   long long max;
+  /* OPEN: what the reader knows of the mailbox (hcache.h's; validity -1:
+   * nothing), its UIDs ascending and, in set, those it has lines for (the
+   * flags asked where the server can't say what changed) */
+  long long validity, modseq, uidnext;
+  unsigned *uids; /* malloc'd: the session's once asked */
+  int nuids;
+  char *set; /* malloc'd, the session's; SUMMARIES: the UIDs ("4:9,12") */
   CTUI_WM_MAIL_REQ *next;
 };
 
@@ -49,8 +57,11 @@ enum {
   CTUI_WM_MAIL_EV_FOLDERS,   /* folders[0..n) */
   CTUI_WM_MAIL_EV_STATUS,    /* mailbox's messages and unseen */
   CTUI_WM_MAIL_EV_OPENED,    /* mailbox selected: messages, unseen,
-                              * uidvalidity (again after a reconnect:
-                              * reopened) */
+                              * uidvalidity, modseq, uidnext, every UID in
+                              * it (uids), the known ones' flags changed
+                              * (sums: uid + flags), fresh if what was
+                              * known no longer holds. Reopened after a
+                              * reconnect: only the counts (ask OPEN again) */
   CTUI_WM_MAIL_EV_SUMMARIES, /* sums[0..n) */
   CTUI_WM_MAIL_EV_HEAD,      /* head */
   CTUI_WM_MAIL_EV_SECTIONS,  /* secs[0..n): the request's, in its order */
@@ -72,8 +83,12 @@ typedef struct {
   int reopened;
   CTUI_WM_MAIL_FOLDER *folders; /* malloc'd: the receiver's */
   CTUI_WM_MAIL_SUMMARY *sums;   /* malloc'd; CHANGED: seq, uid (0 if not
-                                 * said), flags only */
+                                 * said), flags only; OPENED: uid, flags */
   int n;
+  unsigned *uids; /* OPENED: malloc'd, ascending */
+  int nuids;
+  long long modseq, uidnext;
+  int fresh;
   int expunged;
   CTUI_WM_MAIL_HEAD head;              /* the receiver's */
   CTUI_WM_BUF secs[CTUI_WM_MAIL_SECS]; /* the receiver's */
@@ -105,7 +120,8 @@ typedef struct {
 
 /* the queue and the wake pipe made, defaults filled: 0, or -1 */
 int ctui_wm_mail_session_init(CTUI_WM_MAIL_SESSION *s);
-/* r (copied) queued: 0, or -1 without memory */
+/* r (copied; its uids and set become the session's, freed even on a
+ * failure) queued: 0, or -1 without memory */
 int ctui_wm_mail_session_ask(CTUI_WM_MAIL_SESSION *s,
                              const CTUI_WM_MAIL_REQ *r);
 /* the queue emptied (what's asked no longer matters: another folder) */

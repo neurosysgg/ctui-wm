@@ -5,10 +5,13 @@
  * text, what's an attachment, file names), a message's list line and
  * headers from FETCH, the reader's IMAP commands against a scripted
  * server, and an account's session end to end: folders and their counts,
- * a refused folder, one opened, a push while it IDLEs. */
+ * a refused folder, one opened, a push while it IDLEs; b2's header cache:
+ * sequence sets, the header cache's files, a folder resynced from what's known
+ * (QRESYNC, CONDSTORE, neither, a new UIDVALIDITY). */
 #define _DEFAULT_SOURCE
 
 #include "mail/folders.h"
+#include "mail/hcache.h"
 #include "mail/imapc.h"
 #include "mail/mime.h"
 #include "mail/msg.h"
@@ -19,10 +22,12 @@
 #include "ctui_test.h"
 #include "imap_fake.h"
 
+#include <dirent.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 
 static char g_err[256];
@@ -450,7 +455,7 @@ static void test_imapc_reader(void) {
        "* LIST () \"/\" INBOX\r\n$ OK\r\n"},
       {"SELECT INBOX",
        "* 3 EXISTS\r\n* OK [UIDVALIDITY 9] v\r\n$ OK [READ-WRITE] ok\r\n"},
-      {"FETCH 1:3 (UID FLAGS ENVELOPE INTERNALDATE RFC822.SIZE)",
+      {"UID FETCH 10,30 (UID FLAGS ENVELOPE INTERNALDATE RFC822.SIZE)",
        "* 3 FETCH (UID 30 FLAGS () " ENV1 " RFC822.SIZE 10)\r\n"
        "* 2 FETCH (FLAGS (\\Seen))\r\n"
        "* 1 FETCH (UID 10 FLAGS (\\Seen) " ENV1 ")\r\n$ OK\r\n"},
@@ -491,7 +496,11 @@ static void test_imapc_reader(void) {
           st.messages == 3 && st.uidvalidity == 9,
       "SELECT");
   CTUI_WM_MAIL_SUMMARY sums[3] = {0};
-  int rc = ctui_wm_imapc_summaries(&c, 1, 3, on_sum, sums, g_err, sizeof g_err);
+  CTUI_TEST_ASSERT(ctui_wm_imapc_summaries(&c, "10 30", on_sum, sums, g_err,
+                                           sizeof g_err) == -1,
+                   "summaries: a set that isn't one refused before sending");
+  int rc =
+      ctui_wm_imapc_summaries(&c, "10,30", on_sum, sums, g_err, sizeof g_err);
   CTUI_TEST_ASSERT(rc == 0 && sums[2].uid == 30 && sums[0].uid == 10 &&
                        !sums[1].uid && g_pushes == 1 && sums[2].size == 10 &&
                        !strcmp(sums[2].from, "Ann") &&
@@ -547,6 +556,7 @@ static void on_ev(CTUI_WM_MAIL_EV *e, void *ud) {
     /* the lists: only their first item kept */
     g->ev[g->n].folders = NULL;
     g->ev[g->n].sums = NULL;
+    g->ev[g->n].uids = NULL;
     g->n++;
   }
   pthread_mutex_unlock(&g->lock);
@@ -565,6 +575,7 @@ static void test_session(void) {
        "* LIST () \"/\" INBOX\r\n* LIST () \"/\" Archive\r\n$ OK\r\n"},
       {"SELECT Nope", "$ NO [NONEXISTENT] no such folder\r\n"},
       {"SELECT INBOX", "* 3 EXISTS\r\n* OK [UIDVALIDITY 9] v\r\n$ OK\r\n"},
+      {"UID SEARCH ALL", "* SEARCH 10 20 30\r\n$ OK\r\n"},
       {"UID SEARCH UNSEEN", "* SEARCH 30\r\n$ OK\r\n"},
       {"STATUS Archive", "* STATUS Archive (MESSAGES 7 UNSEEN 2 UIDNEXT 8 "
                          "UIDVALIDITY 1)\r\n$ OK\r\n"},
@@ -624,8 +635,10 @@ static void test_session(void) {
                      "kept");
     CTUI_TEST_ASSERT(g.ev[3].id == 3 && g.ev[3].messages == 3 &&
                          g.ev[3].unseen == 1 && g.ev[3].uidvalidity == 9 &&
-                         !g.ev[3].reopened,
-                     "session: INBOX opened: count, unseen, UIDVALIDITY");
+                         !g.ev[3].reopened && g.ev[3].nuids == 3 &&
+                         g.ev[3].fresh,
+                     "session: INBOX opened: count, unseen, UIDVALIDITY, "
+                     "its UIDs (nothing known: fresh)");
     CTUI_TEST_ASSERT(!strcmp(g.ev[4].mailbox, "Archive") &&
                          g.ev[4].messages == 7 && g.ev[4].unseen == 2,
                      "session: the other folder's counts, asked while idle");
@@ -634,6 +647,366 @@ static void test_session(void) {
                      "session: mail pushed mid-IDLE -> CHANGED, 4 now");
   }
   ctui_wm_mail_session_free(&s);
+}
+
+/* --- b2: the header cache --- */
+
+static int uids_are(const unsigned *u, int n, const unsigned *want, int nw) {
+  if (n != nw) {
+    return 0;
+  }
+  for (int i = 0; i < n; i++) {
+    if (u[i] != want[i]) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+static void test_sets(void) {
+  unsigned *u;
+  int n;
+  static const unsigned w1[] = {1, 2, 3, 4, 5, 7};
+  CTUI_TEST_ASSERT(ctui_wm_imap_set_parse("7,1:3,5:4,2", 100, &u, &n) == 0 &&
+                       uids_are(u, n, w1, 6),
+                   "set: ranges either way round, sorted, each once");
+  free(u);
+  CTUI_TEST_ASSERT(ctui_wm_imap_set_parse("", 100, &u, &n) == 0 && !u && !n,
+                   "set: empty");
+  const char *bad[] = {"0",  "*", "1:*", "1,",         ",1", "1,,2",
+                       "1:", "a", "1 2", "4294967296", "1:5"};
+  int ok = 1;
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+    int limit = i + 1 == sizeof bad / sizeof *bad ? 4 : 100;
+    if (ctui_wm_imap_set_parse(bad[i], limit, &u, &n) != -1) {
+      ok = 0;
+      free(u);
+    }
+  }
+  CTUI_TEST_ASSERT(ok, "set: 0, '*', stray commas, junk, past 2^32 and "
+                       "past the limit refused");
+  CTUI_TEST_ASSERT(ctui_wm_imap_set_parse("4294967295", 5, &u, &n) == 0 &&
+                       n == 1 && u[0] == 4294967295u,
+                   "set: the biggest UID");
+  free(u);
+  static const unsigned w2[] = {1, 2, 3, 5, 7, 8};
+  CTUI_WM_BUF b = {0};
+  ctui_wm_imap_set_of(&b, w2, 6);
+  CTUI_TEST_ASSERT(b.s && !strcmp(b.s, "1:3,5,7:8"), "set: written as runs");
+  free(b.s);
+}
+
+static CTUI_WM_MAIL_SUMMARY sum(unsigned uid, unsigned flags,
+                                const char *subject) {
+  CTUI_WM_MAIL_SUMMARY m = {
+      .uid = uid, .flags = flags, .date = 1700000000, .size = 1234};
+  snprintf(m.from, sizeof m.from, "Ann \t Example");
+  snprintf(m.to, sizeof m.to, "b@y.de");
+  snprintf(m.subject, sizeof m.subject, "%s", subject);
+  return m;
+}
+
+static int rm_tree(const char *dir) {
+  DIR *d = opendir(dir);
+  if (!d) {
+    return -1;
+  }
+  struct dirent *e;
+  while ((e = readdir(d))) {
+    if (e->d_name[0] == '.') {
+      continue;
+    }
+    char p[4200];
+    snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+    if (e->d_type == DT_DIR) {
+      rm_tree(p);
+    } else {
+      unlink(p);
+    }
+  }
+  closedir(d);
+  return rmdir(dir);
+}
+
+static void test_store(void) {
+  static unsigned uids[] = {3, 4, 5, 9};
+  CTUI_WM_MAIL_SUMMARY sums[2] = {sum(4, CTUI_WM_MAIL_SEEN, "hi\nthere"),
+                                  sum(9, 0, "Grüße")};
+  CTUI_WM_MAIL_BOX b = {9, 120, 10, uids, 4, sums, 2};
+  CTUI_WM_BUF t = {0};
+  ctui_wm_mail_hcache_box_format("Entw&APw-rfe", &b, &t);
+  CTUI_TEST_ASSERT(t.s && strstr(t.s, "uids 3:5,9\n") &&
+                       strstr(t.s, "\thi there\n") &&
+                       strstr(t.s, "Ann   Example"),
+                   "header cache: UIDs as a set, control bytes as spaces");
+  CTUI_WM_MAIL_BOX r;
+  CTUI_TEST_ASSERT(
+      ctui_wm_mail_hcache_box_parse(t.s, t.len, "Entw&APw-rfe", &r) == 0 &&
+          r.validity == 9 && r.modseq == 120 && r.uidnext == 10 &&
+          uids_are(r.uids, r.n, uids, 4) && r.nsums == 2 &&
+          r.sums[0].uid == 4 && r.sums[0].flags == CTUI_WM_MAIL_SEEN &&
+          r.sums[1].date == 1700000000 && r.sums[1].size == 1234 &&
+          !strcmp(r.sums[1].subject, "Grüße") &&
+          !strcmp(r.sums[1].to, "b@y.de"),
+      "header cache: a folder read back as written");
+  ctui_wm_mail_box_free(&r);
+  CTUI_TEST_ASSERT(
+      ctui_wm_mail_hcache_box_parse(t.s, t.len, "INBOX", &r) == -1 && !r.uids,
+      "header cache: another mailbox's file is a miss");
+  free(t.s);
+  const char *messy = "ctui-mail-box 1\nmailbox INBOX\nvalidity 7\n"
+                      "m 5 0 1 2\ta\tb\tlater\n"
+                      "m 0 0 1 2\ta\tb\tuid 0\n"
+                      "m 3 0 1\ta\tb\tshort\n"
+                      "m 4 0 1 2\ta\tb\n"
+                      "m 2 1 -5 2\ta\tb\tearly\n"
+                      "m 5 0 1 2\ta\tb\tagain\n"
+                      "uids 2:5\nwhat is this\nmodseq x";
+  CTUI_TEST_ASSERT(
+      ctui_wm_mail_hcache_box_parse(messy, strlen(messy), "INBOX", &r) == 0 &&
+          r.validity == 7 && r.modseq == -1 && r.n == 4 && r.nsums == 2 &&
+          r.sums[0].uid == 2 && r.sums[0].date == -1 && r.sums[1].uid == 5,
+      "header cache: bad lines skipped, lines sorted by UID and once each");
+  ctui_wm_mail_box_free(&r);
+  CTUI_TEST_ASSERT(
+      ctui_wm_mail_hcache_box_parse("ctui-mail-box 2\n", 16, "INBOX", &r) == -1,
+      "header cache: another format version is a miss");
+
+  CTUI_WM_MAIL_FOLDER f[3] = {{.name = "INBOX",
+                               .label = "Inbox",
+                               .delim = '/',
+                               .special = CTUI_WM_MAIL_F_INBOX,
+                               .messages = 12,
+                               .unseen = 3},
+                              {.name = "Lists",
+                               .label = "Lists",
+                               .delim = '/',
+                               .noselect = 1,
+                               .messages = -1,
+                               .unseen = -1},
+                              {.name = "Lists/c",
+                               .label = "c",
+                               .delim = '/',
+                               .depth = 1,
+                               .messages = 2,
+                               .unseen = 0}};
+  char base[] = "/tmp/ctui-mail-hcache-XXXXXX";
+  if (!mkdtemp(base)) {
+    CTUI_TEST_ASSERT(0, "header cache: a scratch folder");
+    return;
+  }
+  setenv("XDG_CACHE_HOME", base, 1);
+  CTUI_WM_MAIL_ACCOUNT a = {0};
+  snprintf(a.in.user, sizeof a.in.user, "me/x");
+  snprintf(a.in.host, sizeof a.in.host, "imap.example.de");
+  char dir[1024], want[1100];
+  snprintf(want, sizeof want, "%s/ctui-mail/me_x@imap.example.de", base);
+  CTUI_TEST_ASSERT(
+      ctui_wm_mail_hcache_dir(&a, dir, sizeof dir) == 0 && !strcmp(dir, want),
+      "header cache: an account's folder, '/' made safe (%s)", dir);
+  CTUI_WM_MAIL_FOLDER *lf;
+  int ln;
+  CTUI_TEST_ASSERT(ctui_wm_mail_hcache_folders_load(dir, &lf, &ln) == 0,
+                   "header cache: no folders file yet");
+  CTUI_TEST_ASSERT(
+      ctui_wm_mail_hcache_folders_save(dir, f, 3) == 0 &&
+          ctui_wm_mail_hcache_folders_load(dir, &lf, &ln) == 1 && ln == 3 &&
+          !strcmp(lf[2].name, "Lists/c") && lf[2].depth == 1 &&
+          lf[2].delim == '/' && lf[1].noselect && lf[1].messages == -1 &&
+          lf[0].special == CTUI_WM_MAIL_F_INBOX && lf[0].unseen == 3,
+      "header cache: folders saved (folder made) and read back");
+  free(lf);
+  CTUI_TEST_ASSERT(ctui_wm_mail_hcache_box_save(dir, "INBOX", &b) == 0 &&
+                       ctui_wm_mail_hcache_box_save(dir, "Lists/c", &b) == 0 &&
+                       ctui_wm_mail_hcache_box_save(dir, "Gone", &b) == 0 &&
+                       ctui_wm_mail_hcache_box_load(dir, "INBOX", &r) == 1 &&
+                       r.nsums == 2 && r.n == 4,
+                   "header cache: a folder saved and loaded");
+  ctui_wm_mail_box_free(&r);
+  struct stat st;
+  char path[1200];
+  snprintf(path, sizeof path, "%s/folders", dir);
+  CTUI_TEST_ASSERT(stat(path, &st) == 0 && (st.st_mode & 0777) == 0600 &&
+                       stat(dir, &st) == 0 && (st.st_mode & 0777) == 0700,
+                   "header cache: files 0600 in a 0700 folder");
+  CTUI_TEST_ASSERT(
+      ctui_wm_mail_hcache_prune(dir, f, 3) == 1 &&
+          ctui_wm_mail_hcache_box_load(dir, "Gone", &r) == 0 &&
+          ctui_wm_mail_hcache_box_load(dir, "Lists/c", &r) == 1,
+      "header cache: a folder no longer listed pruned, the rest kept");
+  ctui_wm_mail_box_free(&r);
+  unsetenv("XDG_CACHE_HOME");
+  CTUI_TEST_ASSERT(rm_tree(base) == 0,
+                   "header cache: the scratch folder removed");
+}
+
+/* one OPEN on a scripted server; its OPENED kept whole in *out: 0, or the
+ * server's status */
+typedef struct {
+  CTUI_WM_MAIL_SESSION *s;
+  CTUI_WM_MAIL_EV got;
+  int have;
+} ONE;
+
+static void on_one(CTUI_WM_MAIL_EV *e, void *ud) {
+  ONE *o = ud;
+  if (e->kind == CTUI_WM_MAIL_EV_OPENED || e->kind == CTUI_WM_MAIL_EV_ERROR) {
+    if (!o->have) {
+      o->got = *e;
+      o->have = 1;
+      free(e);
+    } else {
+      ctui_wm_mail_ev_free(e);
+      free(e);
+    }
+    ctui_wm_mail_session_stop(o->s);
+    return;
+  }
+  ctui_wm_mail_ev_free(e);
+  free(e);
+}
+
+static int open_one(const char *greet, const STEP *steps, int n,
+                    const CTUI_WM_MAIL_REQ *req, CTUI_WM_MAIL_EV *out) {
+  int port;
+  pid_t pid = imap_server(greet, steps, n, &port);
+  CTUI_WM_MAIL_ACCOUNT a = {0};
+  snprintf(a.id, sizeof a.id, "account1");
+  snprintf(a.in.type, sizeof a.in.type, "imap");
+  snprintf(a.in.host, sizeof a.in.host, "127.0.0.1");
+  snprintf(a.in.user, sizeof a.in.user, "a@example.de");
+  a.in.port = port;
+  a.in.auth = CTUI_WM_MAIL_AUTH_PASSWORD;
+  CTUI_WM_MAIL_SESSION s = {
+      .a = &a, .secret = "secret", .timeout_ms = 5000, .report = on_one};
+  ONE o = {.s = &s};
+  s.ud = &o;
+  ctui_wm_mail_session_init(&s);
+  CTUI_WM_MAIL_REQ q = *req;
+  if (req->uids) {
+    q.uids = malloc((size_t)req->nuids * sizeof *q.uids);
+    memcpy(q.uids, req->uids, (size_t)req->nuids * sizeof *q.uids);
+  }
+  q.set = req->set ? strdup(req->set) : NULL;
+  ctui_wm_mail_session_ask(&s, &q);
+  pthread_t th;
+  pthread_create(&th, NULL, ctui_wm_mail_session_run, &s);
+  pthread_join(th, NULL);
+  ctui_wm_mail_session_free(&s);
+  *out = o.got;
+  return server_status(pid);
+}
+
+/* e's flag updates hold uid with flags */
+static int has_flags(const CTUI_WM_MAIL_EV *e, unsigned uid, unsigned flags) {
+  for (int i = 0; i < e->n; i++) {
+    if (e->sums[i].uid == uid && e->sums[i].flags == flags) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static void test_resync(void) {
+  static unsigned known[] = {10, 20, 30};
+  CTUI_WM_MAIL_REQ q = {.kind = CTUI_WM_MAIL_REQ_OPEN,
+                        .validity = 9,
+                        .modseq = 100,
+                        .uidnext = 31,
+                        .uids = known,
+                        .nuids = 3,
+                        .set = "10:30"};
+  snprintf(q.mailbox, sizeof q.mailbox, "INBOX");
+  CTUI_WM_MAIL_EV e;
+
+  /* QRESYNC (and ESEARCH): what went and changed comes with the SELECT */
+  const STEP qr[] = {
+      {"LOGIN", "$ OK\r\n"},
+      {"ENABLE QRESYNC", "* ENABLED QRESYNC\r\n$ OK\r\n"},
+      {"SELECT INBOX (QRESYNC (9 100))",
+       "* OK [UIDVALIDITY 9] v\r\n* OK [UIDNEXT 41] n\r\n"
+       "* OK [HIGHESTMODSEQ 120] m\r\n* 3 EXISTS\r\n"
+       "* VANISHED (EARLIER) 20:22\r\n"
+       "* 1 FETCH (UID 10 FLAGS (\\Seen) MODSEQ (110))\r\n"
+       "* 3 FETCH (UID 40 FLAGS () MODSEQ (115))\r\n$ OK\r\n"},
+      {"UID SEARCH RETURN (ALL) UID 31:*",
+       "* ESEARCH (TAG \"$\") UID ALL 40\r\n$ OK\r\n"},
+      {"UID SEARCH RETURN (ALL) UNSEEN",
+       "* ESEARCH (TAG \"$\") UID ALL 30,40\r\n$ OK\r\n"},
+      {"LOGOUT", "$ OK\r\n"},
+  };
+  static const unsigned w_qr[] = {10, 30, 40};
+  int st = open_one("* OK [CAPABILITY IMAP4rev1 QRESYNC CONDSTORE ESEARCH] hi",
+                    qr, 6, &q, &e);
+  CTUI_TEST_ASSERT(st == 0 && e.kind == CTUI_WM_MAIL_EV_OPENED && !e.fresh &&
+                       uids_are(e.uids, e.nuids, w_qr, 3) && e.modseq == 120 &&
+                       e.uidnext == 41 && e.unseen == 2 &&
+                       has_flags(&e, 10, CTUI_WM_MAIL_SEEN),
+                   "resync, QRESYNC: one gone, one new, a flag changed, no "
+                   "search of everything (server %d, %d UIDs)",
+                   st, e.nuids);
+  ctui_wm_mail_ev_free(&e);
+
+  /* CONDSTORE only: CHANGEDSINCE; the count doesn't add up (one went):
+   * every UID asked */
+  const STEP cs[] = {
+      {"LOGIN", "$ OK\r\n"},
+      {"SELECT INBOX (CONDSTORE)",
+       "* 4 EXISTS\r\n* OK [UIDVALIDITY 9] v\r\n* OK [UIDNEXT 42] n\r\n"
+       "* OK [HIGHESTMODSEQ 130] m\r\n$ OK\r\n"},
+      {"UID FETCH 10:30 (UID FLAGS) (CHANGEDSINCE 100)",
+       "* 3 FETCH (UID 30 FLAGS (\\Flagged) MODSEQ (125))\r\n$ OK\r\n"},
+      {"UID SEARCH UID 31:*", "* SEARCH 40 41\r\n$ OK\r\n"},
+      {"UID SEARCH ALL", "* SEARCH 10 30 40 41\r\n$ OK\r\n"},
+      {"UID SEARCH UNSEEN", "* SEARCH 41\r\n$ OK\r\n"},
+      {"LOGOUT", "$ OK\r\n"},
+  };
+  static const unsigned w_cs[] = {10, 30, 40, 41};
+  st = open_one("* OK [CAPABILITY IMAP4rev1 CONDSTORE] hi", cs, 7, &q, &e);
+  CTUI_TEST_ASSERT(st == 0 && !e.fresh && uids_are(e.uids, e.nuids, w_cs, 4) &&
+                       e.modseq == 130 && e.n == 1 &&
+                       has_flags(&e, 30, CTUI_WM_MAIL_FLAGGED),
+                   "resync, CONDSTORE: changed flags only, an expunge found "
+                   "by the count (server %d)",
+                   st);
+  ctui_wm_mail_ev_free(&e);
+
+  /* neither: the known lines' flags; nothing new ("31:*" names the last) */
+  const STEP pl[] = {
+      {"LOGIN", "$ OK\r\n"},
+      {"SELECT INBOX", "* 3 EXISTS\r\n* OK [UIDVALIDITY 9] v\r\n"
+                       "* OK [UIDNEXT 35] n\r\n$ OK\r\n"},
+      {"UID FETCH 10:30 (UID FLAGS)",
+       "* 1 FETCH (UID 10 FLAGS ())\r\n* 2 FETCH (UID 20 FLAGS (\\Seen))\r\n"
+       "* 3 FETCH (UID 30 FLAGS ())\r\n$ OK\r\n"},
+      {"UID SEARCH UID 31:*", "* SEARCH 30\r\n$ OK\r\n"},
+      {"UID SEARCH UNSEEN", "* SEARCH 10 30\r\n$ OK\r\n"},
+      {"LOGOUT", "$ OK\r\n"},
+  };
+  st = open_one("* OK [CAPABILITY IMAP4rev1] hi", pl, 6, &q, &e);
+  CTUI_TEST_ASSERT(st == 0 && !e.fresh && uids_are(e.uids, e.nuids, known, 3) &&
+                       e.n == 3 && e.modseq == -1 &&
+                       has_flags(&e, 20, CTUI_WM_MAIL_SEEN),
+                   "resync, plain: every known line's flags, no new ones "
+                   "(server %d)",
+                   st);
+  ctui_wm_mail_ev_free(&e);
+
+  /* a new UIDVALIDITY: what was known goes */
+  const STEP nv[] = {
+      {"LOGIN", "$ OK\r\n"},
+      {"SELECT INBOX", "* 2 EXISTS\r\n* OK [UIDVALIDITY 11] v\r\n$ OK\r\n"},
+      {"UID SEARCH ALL", "* SEARCH 1 2\r\n$ OK\r\n"},
+      {"UID SEARCH UNSEEN", "* SEARCH\r\n$ OK\r\n"},
+      {"LOGOUT", "$ OK\r\n"},
+  };
+  st = open_one("* OK [CAPABILITY IMAP4rev1] hi", nv, 5, &q, &e);
+  CTUI_TEST_ASSERT(st == 0 && e.fresh && e.nuids == 2 && e.uids[1] == 2 &&
+                       e.n == 0 && e.uidvalidity == 11 && e.unseen == 0,
+                   "resync: a new UIDVALIDITY -> fresh, every UID asked "
+                   "(server %d)",
+                   st);
+  ctui_wm_mail_ev_free(&e);
 }
 
 int main(void) {
@@ -645,5 +1018,8 @@ int main(void) {
   test_msg();
   test_imapc_reader();
   test_session();
+  test_sets();
+  test_store();
+  test_resync();
   return ctui_test_summary();
 }

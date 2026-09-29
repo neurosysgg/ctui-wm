@@ -32,8 +32,10 @@ typedef struct {
   char err[256]; /* why not, or its last failure */
   CTUI_WM_MAIL_FOLDER *folders;
   int nfolders;
-  int listed; /* its folders came */
-  int closed; /* folded in the sidebar */
+  int listed;       /* its folders came (from the server; the cache's show
+                     * before) */
+  char cache[1024]; /* its header cache (hcache.h), "" none */
+  int closed;       /* folded in the sidebar */
 } ACCT;
 extern ACCT *g_acc;
 extern int g_nacc;
@@ -47,14 +49,17 @@ extern int g_nside, g_side_sel, g_side_top, g_side_page;
 enum { FOCUS_SIDE, FOCUS_LIST };
 extern int g_focus;
 
-/* --- the open folder and its list --- */
+/* --- the open folder and its list: row r is the message whose UID is
+ * g_uids[g_count - 1 - r] (newest first) --- */
 #define CHUNK 100
 extern int g_cur;       /* its account, -1 none */
 extern char g_box[512]; /* its name (the server's) */
 extern char g_box_label[256];
 extern long long g_count;  /* messages: row r is sequence number count - r */
+extern unsigned *g_uids;   /* the folder's UIDs ascending, g_count of them */
 extern long long g_unseen; /* -1 not known */
-extern int g_opening;      /* asked, not answered yet */
+extern int g_opening;      /* asked, not answered yet, nothing cached */
+extern int g_syncing;      /* asked, not answered yet (the cache shows) */
 extern int g_gen;          /* bumped per open: stale answers dropped */
 extern CTUI_TABLE g_list;
 /* the list's lines, a chunk of CHUNK rows at a time */
@@ -70,6 +75,7 @@ extern char g_list_err[512];
 /* --- the open message --- */
 extern int g_view;               /* the message is shown over the list */
 extern int g_view_row;           /* its row in the list */
+extern unsigned g_view_uid;      /* its UID */
 extern CTUI_WM_MAIL_HEAD g_head; /* uid 0 while it comes */
 extern int g_head_have;
 extern int g_html; /* HTML preferred (v switches) */
@@ -96,6 +102,7 @@ void ctui_wm_mail_rd_side_activate(void);
 void ctui_wm_mail_rd_open_box(int acc, const char *name);
 void ctui_wm_mail_rd_want_rows(void);
 void ctui_wm_mail_rd_reload(void);
+void ctui_wm_mail_rd_save(void);
 void ctui_wm_mail_rd_message_open(int row);
 void ctui_wm_mail_rd_message_close(void);
 void ctui_wm_mail_rd_toggle_seen(int row);

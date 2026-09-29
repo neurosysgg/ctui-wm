@@ -16,6 +16,7 @@
 void ctui_wm_mail_ev_free(CTUI_WM_MAIL_EV *e) {
   free(e->folders);
   free(e->sums);
+  free(e->uids);
   ctui_wm_mail_head_free(&e->head);
   for (int i = 0; i < CTUI_WM_MAIL_SECS; i++) {
     free(e->secs[i].s);
@@ -44,10 +45,18 @@ int ctui_wm_mail_session_init(CTUI_WM_MAIL_SESSION *s) {
 
 static void poke(CTUI_WM_MAIL_SESSION *s) { (void)!write(s->wake[1], "w", 1); }
 
+static void req_free(CTUI_WM_MAIL_REQ *q) {
+  free(q->uids);
+  free(q->set);
+  free(q);
+}
+
 int ctui_wm_mail_session_ask(CTUI_WM_MAIL_SESSION *s,
                              const CTUI_WM_MAIL_REQ *r) {
   CTUI_WM_MAIL_REQ *q = malloc(sizeof *q);
   if (!q) {
+    free(r->uids);
+    free(r->set);
     return -1;
   }
   *q = *r;
@@ -71,7 +80,7 @@ void ctui_wm_mail_session_forget(CTUI_WM_MAIL_SESSION *s) {
   pthread_mutex_unlock(&s->lock);
   while (q) {
     CTUI_WM_MAIL_REQ *next = q->next;
-    free(q);
+    req_free(q);
     q = next;
   }
 }
@@ -139,7 +148,7 @@ static CTUI_WM_MAIL_EV *ev_new(int kind, const CTUI_WM_MAIL_REQ *r) {
   CTUI_WM_MAIL_EV *e = calloc(1, sizeof *e);
   if (e) {
     e->kind = kind;
-    e->messages = e->unseen = e->uidvalidity = -1;
+    e->messages = e->unseen = e->uidvalidity = e->modseq = e->uidnext = -1;
     if (r) {
       e->id = r->id;
       e->req = r->kind;
@@ -178,6 +187,17 @@ static void on_untagged(CTUI_WM_IMAPC *c, const CTUI_WM_IMAP_RESP *r,
     w->expunged++;
     if (w->exists > 0) {
       w->exists--;
+    }
+  } else if (ctui_wm_imap_is(&r->data.items[0], "VANISHED") && r->data.n == 2) {
+    /* QRESYNC's EXPUNGE (RFC 7162 3.2.10): UIDs */
+    unsigned *uids;
+    int k;
+    const char *set = ctui_wm_imap_str(&r->data.items[1]);
+    if (set &&
+        ctui_wm_imap_set_parse(set, CTUI_WM_IMAPC_MAX_UIDS, &uids, &k) == 0) {
+      free(uids);
+      w->expunged += k;
+      w->exists = w->exists > k ? w->exists - k : 0;
     }
   } else if (ctui_wm_imap_is(&r->data.items[1], "FETCH") && n > 0 &&
              r->data.n >= 3) {
@@ -267,21 +287,178 @@ static int count_unseen(W *w, long long *unseen, char *err, size_t err_cap) {
   return 0;
 }
 
-static int select_box(W *w, const char *mailbox, CTUI_WM_MAIL_EV *e, char *err,
-                      size_t err_cap) {
+/* what a resync collects: flags of known messages, UIDs gone */
+typedef struct {
+  CTUI_WM_MAIL_SUMMARY *fl;
+  int nfl, capfl;
+  unsigned *gone;
+  int ngone, oom;
+} RESYNC;
+
+static void rs_flags(unsigned uid, unsigned flags, void *ud) {
+  RESYNC *y = ud;
+  if (y->nfl == y->capfl) {
+    int cap = y->capfl ? y->capfl * 2 : 64;
+    CTUI_WM_MAIL_SUMMARY *g = realloc(y->fl, (size_t)cap * sizeof *g);
+    if (!g) {
+      y->oom = 1;
+      return;
+    }
+    y->fl = g;
+    y->capfl = cap;
+  }
+  CTUI_WM_MAIL_SUMMARY *m = &y->fl[y->nfl++];
+  memset(m, 0, sizeof *m);
+  m->uid = uid;
+  m->flags = flags;
+}
+
+static void rs_vanished(const unsigned *uids, int n, void *ud) {
+  RESYNC *y = ud;
+  unsigned *g = realloc(y->gone, ((size_t)y->ngone + (size_t)n) * sizeof *g);
+  if (!g) {
+    y->oom = 1;
+    return;
+  }
+  memcpy(g + y->ngone, uids, (size_t)n * sizeof *g);
+  y->gone = g;
+  y->ngone += n;
+}
+
+static int cmp_u(const void *a, const void *b) {
+  unsigned x = *(const unsigned *)a, y = *(const unsigned *)b;
+  return x < y ? -1 : x > y;
+}
+
+/* the mailbox selected as the open one (w's state follows): 0, or -1 */
+static void now_open(W *w, const char *mailbox, const CTUI_WM_IMAPC_STATUS *st,
+                     CTUI_WM_MAIL_EV *e) {
+  snprintf(w->selected, sizeof w->selected, "%s", mailbox);
+  w->messages = w->exists = st->messages < 0 ? 0 : st->messages;
+  w->expunged = 0;
+  w->nfl = 0;
+  w->validity = st->uidvalidity;
+  e->messages = w->messages;
+  e->uidvalidity = st->uidvalidity;
+  e->modseq = st->modseq;
+  e->uidnext = st->uidnext;
+}
+
+/* SELECT only: after a reconnect (the reader asks OPEN again) */
+static int reselect(W *w, const char *mailbox, CTUI_WM_MAIL_EV *e, char *err,
+                    size_t err_cap) {
   CTUI_WM_IMAPC_STATUS st;
   w->selected[0] = '\0';
   if (ctui_wm_imapc_select(&w->c, mailbox, &st, err, err_cap) != 0) {
     return -1;
   }
-  snprintf(w->selected, sizeof w->selected, "%s", mailbox);
-  w->messages = w->exists = st.messages < 0 ? 0 : st.messages;
-  w->expunged = 0;
-  w->nfl = 0;
-  w->validity = st.uidvalidity;
-  e->messages = w->messages;
-  e->uidvalidity = st.uidvalidity;
+  now_open(w, mailbox, &st, e);
   return count_unseen(w, &e->unseen, err, err_cap);
+}
+
+/* r's known UIDs less the gone ones, then the new ones (above what was
+ * UIDNEXT) asked: 0 with e->uids, or 1 if they don't add up to the count
+ * (expunges the server didn't name: ask for every UID), -1 on failure */
+static int uids_since(W *w, const CTUI_WM_MAIL_REQ *r, RESYNC *y,
+                      CTUI_WM_MAIL_EV *e, char *err, size_t err_cap) {
+  if (y->ngone > 1) {
+    qsort(y->gone, (size_t)y->ngone, sizeof *y->gone, cmp_u);
+  }
+  unsigned *fresh = NULL;
+  int nfresh = 0;
+  if (e->uidnext < 0 || e->uidnext != r->uidnext) {
+    char crit[64];
+    snprintf(crit, sizeof crit, "UID %lld:*", r->uidnext);
+    if (ctui_wm_imapc_search(&w->c, crit, &fresh, &nfresh, err, err_cap) != 0) {
+      return -1;
+    }
+  }
+  long long most = (long long)r->nuids + nfresh;
+  unsigned *u = malloc(most ? (size_t)most * sizeof *u : 1);
+  if (!u) {
+    free(fresh);
+    snprintf(err, err_cap, "out of memory");
+    return -1;
+  }
+  int n = 0, g = 0;
+  for (int i = 0; i < r->nuids; i++) {
+    while (g < y->ngone && y->gone[g] < r->uids[i]) {
+      g++;
+    }
+    if (g < y->ngone && y->gone[g] == r->uids[i]) {
+      continue;
+    }
+    u[n++] = r->uids[i];
+  }
+  for (int i = 0; i < nfresh; i++) {
+    /* "N:*" names the last message even when it's below N */
+    if (fresh[i] >= (unsigned long long)r->uidnext &&
+        (!n || fresh[i] > u[n - 1])) {
+      u[n++] = fresh[i];
+    }
+  }
+  free(fresh);
+  if (n != e->messages) {
+    free(u);
+    return 1;
+  }
+  e->uids = u;
+  e->nuids = n;
+  return 0;
+}
+
+/* r's mailbox selected and resynced from what the reader knows (RFC 7162:
+ * QRESYNC, else CONDSTORE's CHANGEDSINCE, else the known lines' flags),
+ * every UID in it into e: 0, or -1 */
+static int select_box(W *w, const CTUI_WM_MAIL_REQ *r, CTUI_WM_MAIL_EV *e,
+                      char *err, size_t err_cap) {
+  RESYNC y = {0};
+  CTUI_WM_IMAPC_SYNC cb = {rs_flags, rs_vanished, &y};
+  CTUI_WM_IMAPC_STATUS st;
+  w->selected[0] = '\0';
+  int rc = -1;
+  if (ctui_wm_imapc_select_since(&w->c, r->mailbox, r->validity, r->modseq, &st,
+                                 &cb, err, err_cap) != 0) {
+    goto out;
+  }
+  now_open(w, r->mailbox, &st, e);
+  int known = r->validity > 0 && r->validity == st.uidvalidity;
+  e->fresh = !known;
+  if (known && !y.oom) {
+    int qr = w->c.qresync && r->modseq > 0;
+    if (!qr && r->set && r->set[0]) {
+      /* what changed where the server can say (CONDSTORE), else every
+       * known line's flags */
+      long long since = st.modseq > 0 && r->modseq > 0 ? r->modseq : 0;
+      if (ctui_wm_imapc_flags(&w->c, r->set, since, &cb, err, err_cap) != 0) {
+        goto out;
+      }
+    }
+    if (r->uidnext > 0 && uids_since(w, r, &y, e, err, err_cap) < 0) {
+      goto out;
+    }
+  }
+  if (!e->uids) {
+    unsigned *all;
+    int n;
+    if (ctui_wm_imapc_search(&w->c, "ALL", &all, &n, err, err_cap) != 0) {
+      goto out;
+    }
+    e->uids = all;
+    e->nuids = n;
+  }
+  if (y.oom) {
+    e->fresh = 1; /* what changed isn't all known: the lines go */
+  } else if (known) {
+    e->sums = y.fl;
+    e->n = y.nfl;
+    y.fl = NULL;
+  }
+  rc = count_unseen(w, &e->unseen, err, err_cap);
+out:
+  free(y.fl);
+  free(y.gone);
+  return rc;
 }
 
 /* logged in (and the open folder opened again): 0, or -1 */
@@ -299,6 +476,10 @@ static int connect_(W *w, char *err, size_t err_cap) {
   ctui_wm_conn_keepalive(w->c.conn, 60);
   w->c.untagged = on_untagged;
   w->c.ud = w;
+  if (ctui_wm_imapc_enable_qresync(&w->c, err, err_cap) != 0 && !refused(err)) {
+    drop(w, err);
+    return -1;
+  }
   state(w, 1, "");
   if (w->selected[0]) {
     char box[512];
@@ -309,7 +490,7 @@ static int connect_(W *w, char *err, size_t err_cap) {
     }
     snprintf(e->mailbox, sizeof e->mailbox, "%s", box);
     e->reopened = 1;
-    if (select_box(w, box, e, err, err_cap) != 0) {
+    if (reselect(w, box, e, err, err_cap) != 0) {
       ctui_wm_mail_ev_free(e);
       free(e);
       if (!refused(err)) {
@@ -364,20 +545,19 @@ static int run(W *w, const CTUI_WM_MAIL_REQ *r, CTUI_WM_MAIL_EV *e, char *err,
   }
   case CTUI_WM_MAIL_REQ_OPEN:
     e->kind = CTUI_WM_MAIL_EV_OPENED;
-    return select_box(w, r->mailbox, e, err, err_cap);
+    return select_box(w, r, e, err, err_cap);
   case CTUI_WM_MAIL_REQ_SUMMARIES: {
     e->kind = CTUI_WM_MAIL_EV_SUMMARIES;
     SUMS s = {0};
-    unsigned to = r->to > w->exists ? (unsigned)w->exists : r->to;
     if (!w->selected[0] || strcmp(w->selected, r->mailbox) != 0) {
       snprintf(err, err_cap, "NO %s isn't open", r->mailbox);
       return -1;
     }
-    if (r->from > to) {
-      return 0; /* gone meanwhile */
+    if (!r->set || !r->set[0]) {
+      return 0;
     }
-    int rc = ctui_wm_imapc_summaries(&w->c, r->from, to, on_summary, &s, err,
-                                     err_cap);
+    int rc =
+        ctui_wm_imapc_summaries(&w->c, r->set, on_summary, &s, err, err_cap);
     e->sums = s.m;
     e->n = s.n;
     return rc;
@@ -476,7 +656,7 @@ static void wait_idle(W *w) {
     if (q) {
       /* a request came: it connects itself */
       handle(w, q);
-      free(q);
+      req_free(q);
     } else if (!quit && w->selected[0]) {
       connect_(w, err, sizeof err);
     }
@@ -520,7 +700,7 @@ void *ctui_wm_mail_session_run(void *arg) {
     }
     if (q) {
       handle(&w, q);
-      free(q);
+      req_free(q);
       continue;
     }
     if (w.c.conn && w.itodo < w.ntodo) {

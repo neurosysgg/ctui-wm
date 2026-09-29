@@ -8,6 +8,8 @@
 
 #include "ui/reader_internal.h"
 
+#include "hcache.h"
+#include "imap.h"
 #include "mime.h"
 #include "ui/load.h"
 
@@ -39,7 +41,8 @@ int g_focus = FOCUS_LIST;
 int g_cur = -1;
 char g_box[512], g_box_label[256];
 long long g_count, g_unseen = -1;
-int g_opening, g_gen;
+int g_opening, g_syncing, g_gen;
+unsigned *g_uids;
 CTUI_TABLE g_list;
 LCHUNK **g_chunks;
 unsigned char *g_asked;
@@ -47,6 +50,7 @@ int g_nchunks;
 char g_list_err[512];
 
 int g_view, g_view_row;
+unsigned g_view_uid;
 CTUI_WM_MAIL_HEAD g_head;
 int g_head_have, g_html = 1, g_body_loading;
 char g_view_err[512];
@@ -94,9 +98,14 @@ void ctui_wm_mail_rd_title(void) {
   ctui_wm_appshell_title(t);
 }
 
+/* r asked of acc's session (its uids and set are then the session's, or
+ * freed here) */
 static void ask(int acc, CTUI_WM_MAIL_REQ *r) {
-  if (acc < 0 || acc >= g_nacc || !g_acc[acc].started ||
-      ctui_wm_mail_session_ask(&g_acc[acc].s, r) != 0) {
+  if (acc < 0 || acc >= g_nacc || !g_acc[acc].started) {
+    free(r->uids);
+    free(r->set);
+    ctui_wm_mail_rd_status(1, "can't ask the server (no session)");
+  } else if (ctui_wm_mail_session_ask(&g_acc[acc].s, r) != 0) {
     ctui_wm_mail_rd_status(1, "can't ask the server (no session)");
   }
 }
@@ -166,7 +175,8 @@ void ctui_wm_mail_rd_side_build(void) {
 
 void ctui_wm_mail_rd_side_select(int row) {
   g_side_sel = row < 0 ? 0 : row >= g_nside ? g_nside - 1 : row;
-  int page = g_side_page > 0 ? g_side_page : 1;
+  /* not laid out yet: no scrolling (the drawing clamps it) */
+  int page = g_side_page > 0 ? g_side_page : g_nside;
   if (g_side_sel < g_side_top) {
     g_side_top = g_side_sel;
   } else if (g_side_sel >= g_side_top + page) {
@@ -185,7 +195,7 @@ void ctui_wm_mail_rd_side_activate(void) {
       ctui_wm_mail_rd_status(1, "%s: %s", a->a->name, a->err);
       return;
     }
-    if (!a->listed) {
+    if (!a->listed && !a->nfolders) {
       CTUI_WM_MAIL_REQ q = {.kind = CTUI_WM_MAIL_REQ_FOLDERS};
       ask(r.acc, &q);
       ctui_wm_mail_rd_status(0, "%s: asking for its folders…", a->a->name);
@@ -205,6 +215,10 @@ void ctui_wm_mail_rd_side_activate(void) {
 }
 
 /* --- the open folder --- */
+
+/* what's known of it besides its lines (hcache.h's) */
+static long long g_validity = -1, g_modseq = -1, g_uidnext = -1;
+static int g_dirty; /* its lines or flags changed since the cache had them */
 
 static void chunks_free(void) {
   for (int i = 0; i < g_nchunks; i++) {
@@ -232,6 +246,15 @@ static void chunks_make(void) {
   g_nchunks = n;
 }
 
+/* the list emptied (a folder with nothing known yet) */
+static void list_clear(void) {
+  free(g_uids);
+  g_uids = NULL;
+  g_count = 0;
+  g_validity = g_modseq = g_uidnext = -1;
+  chunks_make();
+}
+
 const CTUI_WM_MAIL_SUMMARY *ctui_wm_mail_rd_row(int row) {
   if (row < 0 || row >= g_count || !g_chunks) {
     return NULL;
@@ -240,13 +263,140 @@ const CTUI_WM_MAIL_SUMMARY *ctui_wm_mail_rd_row(int row) {
   return c && c->have[row % CHUNK] ? &c->m[row % CHUNK] : NULL;
 }
 
+/* uid's index in uids[0..n) (ascending), -1 if it isn't there */
+static long long uid_index(const unsigned *uids, long long n, unsigned uid) {
+  long long lo = 0, hi = n - 1;
+  while (lo <= hi) {
+    long long mid = lo + (hi - lo) / 2;
+    if (uids[mid] == uid) {
+      return mid;
+    }
+    if (uids[mid] < uid) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return -1;
+}
+
+/* uid's row in the list, -1 if it isn't there */
+static int uid_row(unsigned uid) {
+  long long i = uid_index(g_uids, g_count, uid);
+  return i < 0 ? -1 : (int)(g_count - 1 - i);
+}
+
+/* m kept as its UID's line (not in the list: dropped) */
+static void line_put(const CTUI_WM_MAIL_SUMMARY *m) {
+  int row = uid_row(m->uid);
+  if (row < 0 || !g_chunks) {
+    return;
+  }
+  LCHUNK **c = &g_chunks[row / CHUNK];
+  if (!*c && !(*c = calloc(1, sizeof **c))) {
+    return;
+  }
+  (*c)->m[row % CHUNK] = *m;
+  (*c)->have[row % CHUNK] = 1;
+}
+
+/* the open folder as the header cache had it: 1, or 0 if it had nothing */
+static int box_load(int acc, const char *name) {
+  list_clear();
+  CTUI_WM_MAIL_BOX b;
+  if (!g_acc[acc].cache[0] ||
+      !ctui_wm_mail_hcache_box_load(g_acc[acc].cache, name, &b)) {
+    return 0;
+  }
+  g_uids = b.uids;
+  g_count = b.n;
+  b.uids = NULL;
+  g_validity = b.validity;
+  g_modseq = b.modseq;
+  g_uidnext = b.uidnext;
+  chunks_make();
+  for (int i = 0; i < b.nsums; i++) {
+    line_put(&b.sums[i]);
+  }
+  ctui_wm_mail_box_free(&b);
+  return 1;
+}
+
+/* the UIDs whose lines are known, as a set (runs of neighbouring rows as
+ * lo:hi: the UIDs between them are theirs), malloc'd; NULL if none */
+static char *known_set(void) {
+  CTUI_WM_BUF b = {0};
+  for (long long i = 0; i < g_count;) {
+    if (!ctui_wm_mail_rd_row((int)(g_count - 1 - i))) {
+      i++;
+      continue;
+    }
+    long long j = i;
+    while (j + 1 < g_count && ctui_wm_mail_rd_row((int)(g_count - 2 - j))) {
+      j++;
+    }
+    ctui_wm_imap_set_add(&b, g_uids[i], g_uids[j]);
+    i = j + 1;
+  }
+  return b.s;
+}
+
+void ctui_wm_mail_rd_save(void) {
+  if (g_cur < 0 || !g_dirty || !g_acc[g_cur].cache[0] || g_validity <= 0) {
+    return;
+  }
+  CTUI_WM_MAIL_BOX b = {g_validity,   g_modseq, g_uidnext, g_uids,
+                        (int)g_count, NULL,     0};
+  b.sums = malloc((g_count ? (size_t)g_count : 1) * sizeof *b.sums);
+  if (!b.sums) {
+    return;
+  }
+  for (long long i = 0; i < g_count; i++) { /* UIDs ascending */
+    const CTUI_WM_MAIL_SUMMARY *m = ctui_wm_mail_rd_row((int)(g_count - 1 - i));
+    if (m) {
+      b.sums[b.nsums++] = *m;
+    }
+  }
+  if (ctui_wm_mail_hcache_box_save(g_acc[g_cur].cache, g_box, &b) == 0) {
+    g_dirty = 0;
+  }
+  free(b.sums);
+}
+
+/* OPEN asked with what's known, so only what changed comes */
+static void ask_open(void) {
+  CTUI_WM_MAIL_REQ q = {.kind = CTUI_WM_MAIL_REQ_OPEN,
+                        .id = g_gen,
+                        .validity = g_validity,
+                        .modseq = g_modseq,
+                        .uidnext = g_uidnext};
+  snprintf(q.mailbox, sizeof q.mailbox, "%s", g_box);
+  if (g_count && g_validity > 0) {
+    q.uids = malloc((size_t)g_count * sizeof *q.uids);
+    if (q.uids) {
+      memcpy(q.uids, g_uids, (size_t)g_count * sizeof *q.uids);
+      q.nuids = (int)g_count;
+      q.set = known_set();
+    } else {
+      q.validity = -1;
+    }
+  } else {
+    q.validity = -1;
+  }
+  g_syncing = 1;
+  ask(g_cur, &q);
+}
+
 void ctui_wm_mail_rd_open_box(int acc, const char *name_in) {
   char name[sizeof g_box]; /* name_in may be g_box itself (opened again) */
   snprintf(name, sizeof name, "%s", name_in);
   const CTUI_WM_MAIL_FOLDER *f = ctui_wm_mail_rd_folder(acc, name);
-  if (acc != g_cur || strcmp(name, g_box) != 0) {
-    g_keep_row = -1;
+  if (acc == g_cur && !strcmp(name, g_box)) {
+    ask_open(); /* the open one again: what changed */
+    return;
   }
+  ctui_wm_mail_rd_save();
+  g_keep_row = -1;
   ctui_wm_mail_rd_message_close();
   if (g_cur >= 0 && g_cur != acc) {
     ctui_wm_mail_session_forget(&g_acc[g_cur].s);
@@ -255,17 +405,15 @@ void ctui_wm_mail_rd_open_box(int acc, const char *name_in) {
   snprintf(g_box, sizeof g_box, "%s", name);
   snprintf(g_box_label, sizeof g_box_label, "%s", f ? f->label : name);
   g_gen++;
-  g_opening = 1;
-  g_count = 0;
-  g_unseen = -1;
+  g_unseen = f && f->unseen >= 0 ? f->unseen : -1;
   g_list_err[0] = '\0';
-  chunks_make();
-  g_list.count = 0;
+  g_dirty = 0;
+  g_opening = !box_load(acc, name);
+  g_list.count = (int)g_count;
   ctui_table_select(&g_list, 0);
-  CTUI_WM_MAIL_REQ q = {.kind = CTUI_WM_MAIL_REQ_OPEN, .id = g_gen};
-  snprintf(q.mailbox, sizeof q.mailbox, "%s", name);
-  ask(acc, &q);
+  ask_open();
   ctui_wm_mail_rd_title();
+  ctui_wm_mail_rd_want_rows();
 }
 
 void ctui_wm_mail_rd_reload(void) {
@@ -276,16 +424,15 @@ void ctui_wm_mail_rd_reload(void) {
     }
   }
   if (g_cur >= 0) {
-    g_keep_row = g_list.selected;
-    ctui_wm_mail_rd_open_box(g_cur, g_box);
+    ask_open();
   }
   ctui_wm_mail_rd_status(0, "checking…");
   g_waiting_note = 1;
 }
 
-/* the chunks the rows on screen (and a bit around) are in, asked for */
+/* the lines missing in the chunks on screen (and a bit around) asked for */
 void ctui_wm_mail_rd_want_rows(void) {
-  if (g_cur < 0 || g_opening || !g_nchunks) {
+  if (g_cur < 0 || !g_nchunks || !g_uids) {
     return;
   }
   int page = g_list.page > 0 ? g_list.page : 40;
@@ -297,12 +444,28 @@ void ctui_wm_mail_rd_want_rows(void) {
       continue;
     }
     g_asked[c] = 1;
-    long long hi = g_count - (long long)c * CHUNK;
-    long long lo = hi - CHUNK + 1;
-    CTUI_WM_MAIL_REQ q = {.kind = CTUI_WM_MAIL_REQ_SUMMARIES,
-                          .id = g_gen,
-                          .from = (unsigned)(lo < 1 ? 1 : lo),
-                          .to = (unsigned)hi};
+    /* the chunk's rows without a line, as UID runs (rows go down as UIDs
+     * go up) */
+    CTUI_WM_BUF set = {0};
+    int end = (c + 1) * CHUNK > g_count ? (int)g_count : (c + 1) * CHUNK;
+    for (int r = end - 1; r >= c * CHUNK;) {
+      if (ctui_wm_mail_rd_row(r)) {
+        r--;
+        continue;
+      }
+      int top = r;
+      while (top - 1 >= c * CHUNK && !ctui_wm_mail_rd_row(top - 1)) {
+        top--;
+      }
+      ctui_wm_imap_set_add(&set, g_uids[g_count - 1 - r],
+                           g_uids[g_count - 1 - top]);
+      r = top - 1;
+    }
+    if (!set.s) {
+      continue;
+    }
+    CTUI_WM_MAIL_REQ q = {
+        .kind = CTUI_WM_MAIL_REQ_SUMMARIES, .id = g_gen, .set = set.s};
     snprintf(q.mailbox, sizeof q.mailbox, "%s", g_box);
     ask(g_cur, &q);
   }
@@ -320,6 +483,9 @@ static void set_unseen(long long n) {
 /* a line's flags changed: the counts follow */
 static void flags_set(CTUI_WM_MAIL_SUMMARY *m, unsigned flags) {
   int was = !(m->flags & CTUI_WM_MAIL_SEEN), is = !(flags & CTUI_WM_MAIL_SEEN);
+  if (m->flags != flags) {
+    g_dirty = 1;
+  }
   m->flags = flags;
   if (was != is && g_unseen >= 0) {
     set_unseen(g_unseen + (is ? 1 : -1));
@@ -328,6 +494,67 @@ static void flags_set(CTUI_WM_MAIL_SUMMARY *m, unsigned flags) {
 
 static CTUI_WM_MAIL_SUMMARY *row_mut(int row) {
   return (CTUI_WM_MAIL_SUMMARY *)ctui_wm_mail_rd_row(row);
+}
+
+/* OPENED: the server's UIDs, the lines known kept by UID (all gone when
+ * what was known no longer holds), the changed flags applied; the cursor
+ * and the message shown stay on their messages */
+static void opened(CTUI_WM_MAIL_EV *e) {
+  const CTUI_WM_MAIL_SUMMARY *sel = ctui_wm_mail_rd_row(g_list.selected);
+  unsigned keep_uid = sel ? sel->uid : 0;
+  unsigned *old = g_uids;
+  long long oldn = g_count;
+  LCHUNK **oldc = g_chunks;
+  int oldnc = g_nchunks;
+  free(g_asked);
+  g_asked = NULL;
+  g_chunks = NULL;
+  g_nchunks = 0;
+  g_uids = e->uids;
+  g_count = e->nuids;
+  e->uids = NULL;
+  chunks_make();
+  if (!e->fresh) {
+    for (long long i = 0; i < oldn; i++) {
+      long long row = oldn - 1 - i;
+      LCHUNK *c = oldc[row / CHUNK];
+      if (c && c->have[row % CHUNK]) {
+        line_put(&c->m[row % CHUNK]);
+      }
+    }
+  }
+  for (int i = 0; i < oldnc; i++) {
+    free(oldc[i]);
+  }
+  free(oldc);
+  free(old);
+  for (int i = 0; i < e->n; i++) {
+    int row = uid_row(e->sums[i].uid);
+    CTUI_WM_MAIL_SUMMARY *m = row < 0 ? NULL : row_mut(row);
+    if (m) {
+      m->flags = e->sums[i].flags;
+    }
+  }
+  g_validity = e->uidvalidity;
+  g_modseq = e->modseq;
+  g_uidnext = e->uidnext;
+  g_dirty = 1;
+  g_opening = g_syncing = 0;
+  set_unseen(e->unseen);
+  g_list.count = (int)g_count;
+  int row = keep_uid ? uid_row(keep_uid) : -1;
+  if (row < 0) {
+    row = g_keep_row >= 0 ? g_keep_row : g_list.selected;
+  }
+  ctui_table_select(&g_list, row < 0 ? 0 : row);
+  g_keep_row = -1;
+  if (g_view) {
+    int vr = uid_row(g_view_uid);
+    g_view_row = vr >= 0                 ? vr
+                 : g_view_row >= g_count ? (int)g_count - 1
+                                         : g_view_row;
+  }
+  ctui_wm_mail_rd_want_rows();
 }
 
 void ctui_wm_mail_rd_toggle_seen(int row) {
@@ -378,6 +605,7 @@ void ctui_wm_mail_rd_message_open(int row) {
   ctui_wm_mail_rd_message_close();
   g_view = 1;
   g_view_row = row;
+  g_view_uid = m->uid;
   ctui_table_select(&g_list, row);
   CTUI_WM_MAIL_REQ q = {
       .kind = CTUI_WM_MAIL_REQ_HEAD, .id = g_vgen, .uid = m->uid};
@@ -725,44 +953,20 @@ static void on_session(CTUI_WM_MAIL_EV *e, void *ud) {
   (void)!write(g_evpipe[1], "e", 1);
 }
 
-/* the open folder's count changed on the server: opened again, the
- * cursor kept on the same message where new ones came on top */
-static void count_changed(long long now, int expunged) {
-  int row = g_list.selected;
-  if (!expunged && now > g_count) {
-    row += (int)(now - g_count);
-    if (g_view) {
-      g_view_row += (int)(now - g_count);
+/* acc's INBOX opened, its sidebar row selected */
+static void open_inbox(int acc) {
+  ACCT *a = &g_acc[acc];
+  for (int i = 0; i < a->nfolders; i++) {
+    if (a->folders[i].special == CTUI_WM_MAIL_F_INBOX) {
+      ctui_wm_mail_rd_open_box(acc, a->folders[i].name);
+      for (int r = 0; r < g_nside; r++) {
+        if (g_side[r].acc == acc && g_side[r].folder == i) {
+          ctui_wm_mail_rd_side_select(r);
+        }
+      }
+      return;
     }
   }
-  int view = g_view;
-  CTUI_WM_MAIL_HEAD keep = g_head;
-  char **text = g_text;
-  int *atts = g_atts, natts = g_natts, att_sel = g_att_sel;
-  int have = g_head_have, loading = g_body_loading, vrow = g_view_row;
-  int vgen = g_vgen;
-  /* the list goes; the message shown stays as it is */
-  g_head = (CTUI_WM_MAIL_HEAD){0};
-  g_text = NULL;
-  g_atts = NULL;
-  g_view = 0;
-  CTUI_WM_MARKUP *doc = g_mv.doc;
-  int top = g_mv.top;
-  g_mv.doc = NULL;
-  ctui_wm_mail_rd_open_box(g_cur, g_box);
-  g_head = keep;
-  g_text = text;
-  g_atts = atts;
-  g_natts = natts;
-  g_att_sel = att_sel;
-  g_head_have = have;
-  g_body_loading = loading;
-  g_view = view;
-  g_view_row = vrow;
-  g_vgen = vgen;
-  ctui_wm_markup_view_set(&g_mv, doc);
-  g_mv.top = top;
-  g_keep_row = row;
 }
 
 static void dispatch(CTUI_WM_MAIL_EV *e) {
@@ -810,19 +1014,12 @@ static void dispatch(CTUI_WM_MAIL_EV *e) {
         set_unseen(g_unseen);
       }
     }
+    if (a->cache[0]) {
+      ctui_wm_mail_hcache_prune(a->cache, a->folders, a->nfolders);
+    }
     ctui_wm_mail_rd_side_build();
     if (g_cur < 0 && (e->account == g_auto || g_auto < 0)) {
-      for (int i = 0; i < a->nfolders; i++) {
-        if (a->folders[i].special == CTUI_WM_MAIL_F_INBOX) {
-          ctui_wm_mail_rd_open_box(e->account, a->folders[i].name);
-          for (int r = 0; r < g_nside; r++) {
-            if (g_side[r].acc == e->account && g_side[r].folder == i) {
-              ctui_wm_mail_rd_side_select(r);
-            }
-          }
-          break;
-        }
-      }
+      open_inbox(e->account);
     }
     break;
   }
@@ -839,39 +1036,21 @@ static void dispatch(CTUI_WM_MAIL_EV *e) {
       break;
     }
     if (e->reopened) {
-      if (e->messages != g_count) {
-        count_changed(e->messages, 1);
-      }
+      ask_open(); /* back after a drop: what changed meanwhile */
       break;
     }
-    if (e->id != g_gen) {
-      break;
+    if (e->id == g_gen) {
+      opened(e);
     }
-    g_opening = 0;
-    g_count = e->messages < 0 ? 0 : e->messages;
-    set_unseen(e->unseen);
-    chunks_make();
-    g_list.count = (int)g_count;
-    ctui_table_select(&g_list, g_keep_row >= 0 ? g_keep_row : 0);
-    g_keep_row = -1;
-    ctui_wm_mail_rd_want_rows();
     break;
   case CTUI_WM_MAIL_EV_SUMMARIES:
-    if (!here || e->id != g_gen || !g_chunks) {
+    if (!here || !g_chunks) {
       break;
     }
     for (int i = 0; i < e->n; i++) {
-      long long row = g_count - (long long)e->sums[i].seq;
-      if (row < 0 || row >= g_count) {
-        continue;
-      }
-      LCHUNK **c = &g_chunks[row / CHUNK];
-      if (!*c && !(*c = calloc(1, sizeof **c))) {
-        continue;
-      }
-      (*c)->m[row % CHUNK] = e->sums[i];
-      (*c)->have[row % CHUNK] = 1;
+      line_put(&e->sums[i]);
     }
+    g_dirty |= e->n > 0;
     break;
   case CTUI_WM_MAIL_EV_HEAD:
     if (here && g_view && e->id == g_vgen) {
@@ -892,7 +1071,7 @@ static void dispatch(CTUI_WM_MAIL_EV *e) {
       break;
     }
     if (e->messages >= 0 || e->expunged) {
-      count_changed(e->messages >= 0 ? e->messages : g_count, e->expunged);
+      ask_open(); /* the UIDs changed: resynced */
       break;
     }
     for (int i = 0; i < e->n; i++) {
@@ -912,8 +1091,14 @@ static void dispatch(CTUI_WM_MAIL_EV *e) {
     case CTUI_WM_MAIL_REQ_OPEN:
     case CTUI_WM_MAIL_REQ_SUMMARIES:
       if (here && e->id == g_gen) {
-        g_opening = 0;
-        snprintf(g_list_err, sizeof g_list_err, "%s", e->err);
+        g_syncing = 0;
+        if (g_count) {
+          /* the cached list stays */
+          ctui_wm_mail_rd_status(1, "%s: %s", g_box_label, e->err);
+        } else {
+          g_opening = 0;
+          snprintf(g_list_err, sizeof g_list_err, "%s", e->err);
+        }
       }
       break;
     case CTUI_WM_MAIL_REQ_HEAD:
@@ -1066,6 +1251,12 @@ int ctui_wm_mail_ui_reader(const char *profile_arg) {
     }
     a->secret = ctui_wm_mail_ui_secret(&m, a->a, a->scope, sizeof a->scope,
                                        a->err, sizeof a->err);
+    /* what the last run knew shows at once */
+    if (ctui_wm_mail_hcache_dir(a->a, a->cache, sizeof a->cache) != 0) {
+      a->cache[0] = '\0';
+    } else {
+      ctui_wm_mail_hcache_folders_load(a->cache, &a->folders, &a->nfolders);
+    }
     if (a->secret && g_auto < 0) {
       g_auto = i;
     }
@@ -1143,13 +1334,25 @@ int ctui_wm_mail_ui_reader(const char *profile_arg) {
   ctui_wm_mail_rd_title();
   ctui_wm_mail_rd_status(0, "connecting…");
   g_waiting_note = 1;
+  if (g_auto >= 0) {
+    open_inbox(g_auto); /* the cached one, while its session connects */
+  }
 
   ctui_app_run(&g_app, screen, 0);
 
+  ctui_wm_mail_rd_save();
+  for (int i = 0; i < g_nacc; i++) {
+    if (g_acc[i].cache[0] && g_acc[i].nfolders) {
+      ctui_wm_mail_hcache_folders_save(g_acc[i].cache, g_acc[i].folders,
+                                       g_acc[i].nfolders);
+    }
+  }
   sessions_stop();
   ctui_wm_mail_rd_message_close();
   ctui_wm_markup_view_free(&g_mv);
   chunks_free();
+  free(g_uids);
+  g_uids = NULL;
   free(g_side);
   pthread_mutex_lock(&g_evlock);
   for (int i = 0; i < g_nevq; i++) {

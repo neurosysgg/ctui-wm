@@ -97,6 +97,9 @@ void ctui_wm_mail_rd_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
     if (!g_acc[g_cur].online && g_acc[g_cur].err[0]) {
       snprintf(right, sizeof right, "offline");
+    } else if (g_syncing) {
+      size_t n = strlen(right);
+      snprintf(right + n, sizeof right - n, " \xc2\xb7 updating…");
     }
   }
   int rw = ctui_utf8_width(right);

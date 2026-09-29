@@ -62,9 +62,22 @@ opens it); the wheel scrolls.
 The open folder stays live: new mail, mail deleted elsewhere and flags
 changed by another client show as they happen (IMAP IDLE). A connection
 that dropped (sleep, network) is made again on the next action, or
-within a minute while a folder is open. Nothing is kept on disk yet:
-each start reads the folders from the server again (a header cache is
-the next step).
+within a minute while a folder is open.
+
+What the reader has seen is kept in a header cache,
+`$XDG_CACHE_HOME/ctui-mail/USER@HOST/` (`~/.cache/...`; files readable
+by you only): each account's folders with their last counts, and per
+folder its message list -- which messages it holds and the lines (flags,
+sender, subject, date, size) shown so far. Bodies are never kept. At
+start the folders and the first account's Inbox show at once from it,
+also offline ("offline" in the header, the list still browsable); the
+header says "updating…" while the server is asked what changed. Only
+that is fetched: where the server has QRESYNC or CONDSTORE (RFC 7162)
+just the messages that went and the flags that changed, elsewhere the
+flags of the lines shown; new messages' lines as they scroll into view.
+A folder whose server-side identity changed (UIDVALIDITY) is read again
+from scratch; a folder gone from the server loses its file. Removing the
+folder is always safe: it's only a cache.
 
 ## The watcher
 

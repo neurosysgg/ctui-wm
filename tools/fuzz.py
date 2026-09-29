@@ -234,7 +234,14 @@ def seeds(name):
                 b"\x07\x19a flowed \r\n> q=C3=\r\n=BC \r\n>> x\r\n-- \r\nsig",
                 b"\x07\x02R3LDvMOfZQ==\r\nAA==",
                 b"\x08Tue, 29 Sep 2026 10:42:00 +0200 (CEST)",
-                b"\x0829-Sep-26 1:2 EDT &ZeVnLIqe- &2D3eAQ- utf-8'de'%FC"]
+                b"\x0829-Sep-26 1:2 EDT &ZeVnLIqe- &2D3eAQ- utf-8'de'%FC",
+                b"\x09ctui-mail-box 1\nmailbox INBOX\nvalidity 42\nmodseq 7\n"
+                b"uidnext 186\nuids 1:182,184:185\n"
+                b"m 85 1 1780771134 786\tNews\tme@x\tWeekly #85\n"
+                b"m 9 0 -1 -1\tGr\xc3\xbc\xc3\x9fe\t\tRe: x\n",
+                b"\x09ctui-mail-folders 1\nf 47 0 1 0 184 3\tINBOX\tInbox\n"
+                b"f 47 1 0 0 0 0\tArchiv/2025\t2025\n",
+                b"\x091:3,7,9:5,4294967295"]
     if name == "feed":
         feeds = [read(p) for p in
                  sorted(glob.glob(os.path.join(ROOT, "tests/data/feeds/*")))]

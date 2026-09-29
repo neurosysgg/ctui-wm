@@ -4,16 +4,19 @@
  * token endpoint's reply, base64, a header's text (encoded words); the
  * reader's: a FETCH's list line, headers and BODYSTRUCTURE and a LIST
  * reply, a body part's text (transfer encoding, format=flowed), dates and
- * folder names. First byte: 0 = prefs.js, 1 = logins.json, 2 = an IMAP
- * response, 3 = a token reply, 5 = header text, 6 = a FETCH or LIST reply,
- * 7 = a part's text (next byte: its encoding, flowed, delsp), 8 = a date
- * and a folder name, anything else = base64. */
+ * folder names; the header cache's files and IMAP sequence sets. First
+ * byte: 0 = prefs.js, 1 = logins.json, 2 = an IMAP response, 3 = a token
+ * reply, 5 = header text, 6 = a FETCH or LIST reply, 7 = a part's text
+ * (next byte: its encoding, flowed, delsp), 8 = a date and a folder name,
+ * 9 = a header cache file (a mailbox's, else its folders) and a set,
+ * anything else = base64. */
 #include "fuzz.h"
 
 #include "logins.h"
 #include "mail/accounts.h"
 #include "mail/b64.h"
 #include "mail/folders.h"
+#include "mail/hcache.h"
 #include "mail/imap.h"
 #include "mail/mime.h"
 #include "mail/msg.h"
@@ -239,6 +242,66 @@ static void date_name(const uint8_t *data, size_t size) {
   free(s);
 }
 
+static void hcache(const uint8_t *data, size_t size) {
+  const char *t = (const char *)data;
+  CTUI_WM_MAIL_BOX b;
+  if (ctui_wm_mail_hcache_box_parse(t, size, "INBOX", &b) == 0) {
+    for (int i = 1; i < b.n; i++) {
+      FUZZ_CHECK(b.uids[i] > b.uids[i - 1], "UIDs not ascending");
+    }
+    for (int i = 0; i < b.nsums; i++) {
+      FUZZ_CHECK(b.sums[i].uid && (!i || b.sums[i].uid > b.sums[i - 1].uid),
+                 "lines not by UID, once each");
+      FUZZ_CHECK(fuzz_utf8_ok(b.sums[i].subject, strlen(b.sums[i].subject)) ||
+                     !fuzz_utf8_ok(t, size),
+                 "a subject cut mid-character");
+    }
+    /* written back, read back the same */
+    CTUI_WM_BUF out = {0};
+    ctui_wm_mail_hcache_box_format("INBOX", &b, &out);
+    CTUI_WM_MAIL_BOX r;
+    FUZZ_CHECK(out.s &&
+                   ctui_wm_mail_hcache_box_parse(out.s, out.len, "INBOX", &r) ==
+                       0 &&
+                   r.n == b.n && r.nsums == b.nsums &&
+                   r.validity == b.validity && r.modseq == b.modseq,
+               "a box not read back as written");
+    ctui_wm_mail_box_free(&r);
+    free(out.s);
+    ctui_wm_mail_box_free(&b);
+  }
+  CTUI_WM_MAIL_FOLDER *f;
+  int n;
+  if (ctui_wm_mail_hcache_folders_parse(t, size, &f, &n) == 0) {
+    for (int i = 0; i < n; i++) {
+      FUZZ_CHECK(f[i].name[0] && !strpbrk(f[i].name, "\t\n"),
+                 "a folder without a name, or a tab in it");
+    }
+    free(f);
+  }
+  char *s = fuzz_str(data, size);
+  unsigned *u;
+  if (ctui_wm_imap_set_parse(s, 1 << 16, &u, &n) == 0) {
+    FUZZ_CHECK(n <= 1 << 16, "a set past its limit");
+    for (int i = 1; i < n; i++) {
+      FUZZ_CHECK(u[i] > u[i - 1], "a set not ascending");
+    }
+    CTUI_WM_BUF b2 = {0};
+    ctui_wm_imap_set_of(&b2, u, n);
+    unsigned *v;
+    int m;
+    FUZZ_CHECK(!n || (ctui_wm_imap_set_parse(b2.s, 1 << 16, &v, &m) == 0 &&
+                      m == n && !memcmp(u, v, (size_t)n * sizeof *u)),
+               "a set not read back as written");
+    if (n) {
+      free(v);
+    }
+    free(b2.s);
+    free(u);
+  }
+  free(s);
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size == 0) {
     return 0;
@@ -267,6 +330,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     break;
   case 8:
     date_name(data + 1, size - 1);
+    break;
+  case 9:
+    hcache(data + 1, size - 1);
     break;
   default:
     b64(data + 1, size - 1);

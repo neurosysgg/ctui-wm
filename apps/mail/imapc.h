@@ -32,6 +32,7 @@ struct CTUI_WM_IMAPC {
   CTUI_WM_IMAPC_UNTAGGED untagged;
   void *ud;
   char idle_tag[16]; /* while idling: IDLE's tag */
+  int qresync;       /* ENABLE QRESYNC went through */
 };
 
 /* connected to host:port (TLS from the start, or after STARTTLS), its
@@ -56,6 +57,7 @@ int ctui_wm_imapc_cmd(CTUI_WM_IMAPC *s, char *err, size_t err_cap,
 
 typedef struct {
   long long messages, unseen, uidnext, uidvalidity; /* -1: not sent */
+  long long modseq; /* HIGHESTMODSEQ (RFC 7162): -1 not sent, 0 NOMODSEQ */
 } CTUI_WM_IMAPC_STATUS;
 /* STATUS of a mailbox: 0, or -1 with why in err */
 int ctui_wm_imapc_status(CTUI_WM_IMAPC *s, const char *mailbox,
@@ -66,8 +68,9 @@ int ctui_wm_imapc_status(CTUI_WM_IMAPC *s, const char *mailbox,
 int ctui_wm_imapc_examine(CTUI_WM_IMAPC *s, const char *mailbox,
                           CTUI_WM_IMAPC_STATUS *st, char *err, size_t err_cap);
 
-/* UID SEARCH with criteria ("UNSEEN"): 0 with the UIDs ascending in
- * *uids (malloc'd, NULL if none) and their count in *n, or -1 */
+/* UID SEARCH with criteria ("UNSEEN"; RETURN (ALL) where the server has
+ * ESEARCH, the answer then a set): 0 with the UIDs ascending in *uids
+ * (malloc'd, NULL if none) and their count in *n, or -1 */
 int ctui_wm_imapc_search(CTUI_WM_IMAPC *s, const char *criteria,
                          unsigned **uids, int *n, char *err, size_t err_cap);
 
@@ -95,12 +98,46 @@ int ctui_wm_imapc_list(CTUI_WM_IMAPC *s, CTUI_WM_MAIL_FOLDER **out, int *n,
 int ctui_wm_imapc_select(CTUI_WM_IMAPC *s, const char *mailbox,
                          CTUI_WM_IMAPC_STATUS *st, char *err, size_t err_cap);
 
-/* the list lines of messages from..to (sequence numbers, from <= to):
- * FETCH ... (UID FLAGS ENVELOPE INTERNALDATE RFC822.SIZE), each handed to
- * fn as it comes. 0, or -1 */
+/* the most UIDs a server's set or SEARCH may name (a folder's worth) */
+#define CTUI_WM_IMAPC_MAX_UIDS (4 << 20)
+
+/* ENABLE QRESYNC (RFC 7162; CONDSTORE with it) where the server has it:
+ * s->qresync set on success. 0 (also when it hasn't), or -1 */
+int ctui_wm_imapc_enable_qresync(CTUI_WM_IMAPC *s, char *err, size_t err_cap);
+
+/* what a resync learns, handed over as it comes */
+typedef struct {
+  /* a FETCH with a UID and FLAGS */
+  void (*flags)(unsigned uid, unsigned flags, void *ud);
+  /* VANISHED (EARLIER): uids[0..n) ascending, gone since then */
+  void (*vanished)(const unsigned *uids, int n, void *ud);
+  void *ud;
+} CTUI_WM_IMAPC_SYNC;
+
+/* SELECT, asking what changed since modseq where the server can: with
+ * QRESYNC enabled and validity the mailbox's (both > 0), SELECT ...
+ * (QRESYNC (validity modseq)) -- the expunged UIDs and changed flags come
+ * during it, to cb; else (CONDSTORE) where it has CONDSTORE, so st's
+ * modseq comes; else a plain SELECT. cb may be NULL. 0, or -1 */
+int ctui_wm_imapc_select_since(CTUI_WM_IMAPC *s, const char *mailbox,
+                               long long validity, long long modseq,
+                               CTUI_WM_IMAPC_STATUS *st,
+                               const CTUI_WM_IMAPC_SYNC *cb, char *err,
+                               size_t err_cap);
+
+/* the flags of the messages in set (UIDs; "1:*" all), each to cb->flags:
+ * UID FETCH set (UID FLAGS), with (CHANGEDSINCE since) when since > 0
+ * (CONDSTORE: only those changed after it). 0, or -1 */
+int ctui_wm_imapc_flags(CTUI_WM_IMAPC *s, const char *set, long long since,
+                        const CTUI_WM_IMAPC_SYNC *cb, char *err,
+                        size_t err_cap);
+
+/* the list lines of the messages in set (UIDs, "4:9,12"): UID FETCH ...
+ * (UID FLAGS ENVELOPE INTERNALDATE RFC822.SIZE), each handed to fn as it
+ * comes. 0, or -1 */
 typedef void (*CTUI_WM_IMAPC_SUMMARY_FN)(const CTUI_WM_MAIL_SUMMARY *m,
                                          void *ud);
-int ctui_wm_imapc_summaries(CTUI_WM_IMAPC *s, unsigned from, unsigned to,
+int ctui_wm_imapc_summaries(CTUI_WM_IMAPC *s, const char *set,
                             CTUI_WM_IMAPC_SUMMARY_FN fn, void *ud, char *err,
                             size_t err_cap);
 

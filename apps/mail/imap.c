@@ -349,3 +349,103 @@ long long ctui_wm_imap_literal(const char *line, size_t n) {
   }
   return strtoll(line + s, NULL, 10);
 }
+
+/* --- sequence sets --- */
+
+void ctui_wm_imap_set_add(CTUI_WM_BUF *b, unsigned lo, unsigned hi) {
+  char t[32];
+  int n = lo == hi
+              ? snprintf(t, sizeof t, "%s%u", b->len ? "," : "", lo)
+              : snprintf(t, sizeof t, "%s%u:%u", b->len ? "," : "", lo, hi);
+  ctui_wm_buf_add(b, t, (size_t)n);
+}
+
+void ctui_wm_imap_set_of(CTUI_WM_BUF *b, const unsigned *uids, int n) {
+  for (int i = 0; i < n;) {
+    int j = i;
+    while (j + 1 < n && uids[j + 1] == uids[j] + 1) {
+      j++;
+    }
+    ctui_wm_imap_set_add(b, uids[i], uids[j]);
+    i = j + 1;
+  }
+}
+
+static int cmp_u(const void *a, const void *b) {
+  unsigned x = *(const unsigned *)a, y = *(const unsigned *)b;
+  return x < y ? -1 : x > y;
+}
+
+/* a set's number at *p (1..2^32-1): 0, or -1 */
+static int set_num(const char **p, unsigned *v) {
+  const char *s = *p;
+  unsigned long long x = 0;
+  while (*s >= '0' && *s <= '9' && x <= 0xFFFFFFFFull) {
+    x = x * 10 + (unsigned)(*s++ - '0');
+  }
+  if (s == *p || x == 0 || x > 0xFFFFFFFFull) {
+    return -1;
+  }
+  *v = (unsigned)x;
+  *p = s;
+  return 0;
+}
+
+int ctui_wm_imap_set_parse(const char *s, int limit, unsigned **out, int *n) {
+  *out = NULL;
+  *n = 0;
+  unsigned *u = NULL;
+  long long cnt = 0, cap = 0;
+  const char *p = s;
+  while (*p) {
+    unsigned lo, hi;
+    if (set_num(&p, &lo) != 0) {
+      goto bad;
+    }
+    hi = lo;
+    if (*p == ':' && (p++, set_num(&p, &hi) != 0)) {
+      goto bad;
+    }
+    if (lo > hi) {
+      unsigned t = lo;
+      lo = hi;
+      hi = t;
+    }
+    if ((long long)hi - lo + 1 > limit - cnt) {
+      goto bad;
+    }
+    if (cnt + (long long)(hi - lo) + 1 > cap) {
+      cap = cnt + (long long)(hi - lo) + 1;
+      cap = cap < 64 ? 64 : cap * 2 > limit ? limit : cap * 2;
+      unsigned *g = realloc(u, (size_t)cap * sizeof *g);
+      if (!g) {
+        goto bad;
+      }
+      u = g;
+    }
+    for (unsigned long long x = lo; x <= hi; x++) {
+      u[cnt++] = (unsigned)x;
+    }
+    if (*p == ',' && p[1]) {
+      p++;
+    } else if (*p) {
+      goto bad;
+    }
+  }
+  if (cnt > 1) {
+    qsort(u, (size_t)cnt, sizeof *u, cmp_u);
+    long long k = 1;
+    for (long long i = 1; i < cnt; i++) {
+      if (u[i] != u[k - 1]) {
+        u[k++] = u[i];
+      }
+    }
+    cnt = k;
+  }
+  *out = u;
+  *n = (int)cnt;
+  return 0;
+bad:
+  free(u);
+  return -1;
+}

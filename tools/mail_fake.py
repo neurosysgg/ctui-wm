@@ -11,7 +11,9 @@ Thunderbird-shaped profile and a fake IMAP server to point it at.
                                             and plain alternatives, quotes,
                                             attachments, encoded words), Sent,
                                             Drafts, Trash, a nested folder;
-                                            IDLE; SIGUSR1 delivers one more
+                                            IDLE; SIGUSR1 delivers one more,
+                                            SIGUSR2 expunges INBOX's third
+                                            newest
 
 Then: ./ctui-mail --profile=DIR (the reader), `accounts`, `check`, `watch`.
 Nothing here touches the user's own profile or servers.
@@ -309,6 +311,10 @@ class Handler(socketserver.StreamRequestHandler):
                     self.send("%s OK IDLE done" % self.idle)
                     self.idle = None
                 continue
+            if LOG_COMMANDS:
+                print("C: " + (line if " LOGIN " not in line.upper()
+                               else line.split(" LOGIN ")[0] + " LOGIN ..."),
+                      flush=True)
             tag, _, rest = line.partition(" ")
             verb, _, args = rest.partition(" ")
             verb = verb.upper()
@@ -362,10 +368,19 @@ class Handler(socketserver.StreamRequestHandler):
                 verb, _, args = args.partition(" ")
                 verb = verb.upper()
             if verb == "SEARCH":
-                uids = [str(m[0]) for m in self.box.msgs
-                        if "\\Seen" not in m[1]] if "UNSEEN" in args.upper() \
-                    else [str(m[0]) for m in self.box.msgs]
-                self.send("* SEARCH" + "".join(" " + u for u in uids))
+                crit = args.upper().split()
+                msgs = self.box.msgs
+                if "UNSEEN" in crit:
+                    msgs = [m for m in msgs if "\\Seen" not in m[1]]
+                if "UID" in crit:  # UID a:b ("*" = the last, as RFC 9051)
+                    spec = crit[crit.index("UID") + 1]
+                    top = msgs[-1][0] if msgs else 0
+                    lo, _, hi = spec.partition(":")
+                    lo = top if lo == "*" else int(lo)
+                    hi = lo if not hi else top if hi == "*" else int(hi)
+                    lo, hi = min(lo, hi), max(lo, hi)
+                    msgs = [m for m in msgs if lo <= m[0] <= hi]
+                self.send("* SEARCH" + "".join(" %d" % m[0] for m in msgs))
             elif verb == "FETCH":
                 self.fetch(args, by_uid)
             elif verb == "STORE":
@@ -462,6 +477,27 @@ def deliver(*_):
     print("delivered one", flush=True)
 
 
+def expunge(*_):
+    with LOCK:
+        b = BOXES["INBOX"]
+        if len(b.msgs) < 3:
+            return
+        seq = len(b.msgs) - 2
+        uid = b.msgs[seq - 1][0]
+        del b.msgs[seq - 1]
+        for h in list(IDLERS):
+            if h.box is b:
+                try:
+                    h.known -= 1
+                    h.send("* %d EXPUNGE" % seq)
+                except OSError:
+                    pass
+    print("expunged uid %d" % uid, flush=True)
+
+
+LOG_COMMANDS = False
+
+
 def serve(port):
     BOXES["INBOX"] = Box("INBOX", ["\\HasNoChildren"], seed())
     BOXES["Drafts"] = Box("Drafts", ["\\Drafts"])
@@ -474,6 +510,7 @@ def serve(port):
     BOXES["Archiv/2025"] = Box("Archiv/2025", ["\\HasNoChildren"])
     BOXES["Trash"] = Box("Trash", ["\\Trash"])
     signal.signal(signal.SIGUSR1, deliver)
+    signal.signal(signal.SIGUSR2, expunge)
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     socketserver.ThreadingTCPServer.daemon_threads = True
     with socketserver.ThreadingTCPServer(("127.0.0.1", port), Handler) as s:
@@ -491,10 +528,14 @@ def main():
     p.add_argument("--port", type=int, default=14300)
     s = sub.add_parser("serve")
     s.add_argument("--port", type=int, default=14300)
+    s.add_argument("--log", action="store_true",
+                   help="print each command as it comes")
     a = ap.parse_args()
     if a.cmd == "profile":
         make_profile(a.dir, a.port)
     else:
+        global LOG_COMMANDS
+        LOG_COMMANDS = a.log
         serve(a.port)
 
 

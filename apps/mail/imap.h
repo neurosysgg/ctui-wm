@@ -61,4 +61,17 @@ int ctui_wm_imap_quote(CTUI_WM_BUF *b, const char *s);
 /* the "{N}" / "{N+}" a line ends with (a literal follows): N, else -1 */
 long long ctui_wm_imap_literal(const char *line, size_t n);
 
+/* --- sequence sets ("1:4,7,9:*"; RFC 9051 9's sequence-set) --- */
+
+/* lo:hi as a set's next piece appended to b ("lo" alone when equal), a ','
+ * first unless b is empty */
+void ctui_wm_imap_set_add(CTUI_WM_BUF *b, unsigned lo, unsigned hi);
+/* uids[0..n) (ascending) as a set appended to b, runs of consecutive
+ * numbers as lo:hi */
+void ctui_wm_imap_set_of(CTUI_WM_BUF *b, const unsigned *uids, int n);
+/* a set's numbers (0 and '*' refused: a server's sets name real ones),
+ * ascending, each once, into *out (malloc'd, NULL if none): 0, or -1 if s
+ * isn't a set or it names more than limit numbers */
+int ctui_wm_imap_set_parse(const char *s, int limit, unsigned **out, int *n);
+
 #endif

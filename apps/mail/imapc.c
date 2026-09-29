@@ -361,7 +361,7 @@ static void on_status(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
 
 int ctui_wm_imapc_status(CTUI_WM_IMAPC *s, const char *mailbox,
                          CTUI_WM_IMAPC_STATUS *st, char *err, size_t err_cap) {
-  *st = (CTUI_WM_IMAPC_STATUS){-1, -1, -1, -1};
+  *st = (CTUI_WM_IMAPC_STATUS){-1, -1, -1, -1, -1};
   CTUI_WM_BUF name = {0};
   if (ctui_wm_imap_quote(&name, mailbox) != 0) {
     free(name.s);
@@ -415,7 +415,11 @@ static void on_examine(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
       st->uidnext = ctui_wm_imap_num(&r->code.items[1]);
     } else if (ctui_wm_imap_is(&r->code.items[0], "UIDVALIDITY")) {
       st->uidvalidity = ctui_wm_imap_num(&r->code.items[1]);
+    } else if (ctui_wm_imap_is(&r->code.items[0], "HIGHESTMODSEQ")) {
+      st->modseq = ctui_wm_imap_num(&r->code.items[1]);
     }
+  } else if (r->code.n == 1 && ctui_wm_imap_is(&r->code.items[0], "NOMODSEQ")) {
+    st->modseq = 0;
   } else if (r->data.n >= 2 && ctui_wm_imap_is(&r->data.items[1], "EXISTS")) {
     st->messages = ctui_wm_imap_num(&r->data.items[0]);
   }
@@ -439,7 +443,7 @@ static char *with_mailbox(const char *verb, const char *mailbox, char *err,
 
 static int open_box(CTUI_WM_IMAPC *s, const char *verb, const char *mailbox,
                     CTUI_WM_IMAPC_STATUS *st, char *err, size_t err_cap) {
-  *st = (CTUI_WM_IMAPC_STATUS){-1, -1, -1, -1};
+  *st = (CTUI_WM_IMAPC_STATUS){-1, -1, -1, -1, -1};
   char *cmd = with_mailbox(verb, mailbox, err, err_cap);
   if (!cmd) {
     return -1;
@@ -465,9 +469,33 @@ typedef struct {
   int n, cap, oom;
 } UIDS;
 
+/* ESEARCH's answer (RFC 4731): * ESEARCH (TAG "a3") UID ALL 4:9,12 */
+static void on_esearch(const CTUI_WM_IMAP_RESP *r, UIDS *u) {
+  for (int i = 1; i + 1 < r->data.n; i++) {
+    if (ctui_wm_imap_is(&r->data.items[i], "ALL")) {
+      const char *set = ctui_wm_imap_str(&r->data.items[i + 1]);
+      unsigned *all;
+      int n;
+      if (!set ||
+          ctui_wm_imap_set_parse(set, CTUI_WM_IMAPC_MAX_UIDS, &all, &n) != 0) {
+        u->oom = 1; /* a set that isn't one, or too big: failed */
+        return;
+      }
+      free(u->uids);
+      u->uids = all;
+      u->n = u->cap = n;
+      return;
+    }
+  }
+}
+
 static void on_search(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
   CHAIN *c = ud;
   UIDS *u = c->out;
+  if (r->data.n >= 1 && ctui_wm_imap_is(&r->data.items[0], "ESEARCH")) {
+    on_esearch(r, u);
+    return;
+  }
   if (r->data.n < 1 || !ctui_wm_imap_is(&r->data.items[0], "SEARCH")) {
     pass(s, r, c);
     return;
@@ -501,12 +529,13 @@ int ctui_wm_imapc_search(CTUI_WM_IMAPC *s, const char *criteria,
   *uids = NULL;
   *n = 0;
   char cmd[512];
-  snprintf(cmd, sizeof cmd, "UID SEARCH %s", criteria);
+  snprintf(cmd, sizeof cmd, "UID SEARCH %s%s",
+           ctui_wm_imapc_has(s, "ESEARCH") ? "RETURN (ALL) " : "", criteria);
   UIDS u = {0};
   CHAIN c = {.out = &u};
   if (chained(s, on_search, &c, err, err_cap, cmd) != 0 || u.oom) {
     if (u.oom) {
-      snprintf(err, err_cap, "out of memory");
+      snprintf(err, err_cap, "a search answer too big or broken");
     }
     free(u.uids);
     return -1;
@@ -688,20 +717,141 @@ static void on_summary(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
   }
 }
 
-int ctui_wm_imapc_summaries(CTUI_WM_IMAPC *s, unsigned from, unsigned to,
+/* set is only digits, ':' and ',' (it goes into a command as it is) */
+static int set_ok(const char *set, char *err, size_t err_cap) {
+  if (!set[0] || set[strspn(set, "0123456789:,*")]) {
+    snprintf(err, err_cap, "no messages \"%.40s\"", set);
+    return 0;
+  }
+  return 1;
+}
+
+int ctui_wm_imapc_summaries(CTUI_WM_IMAPC *s, const char *set,
                             CTUI_WM_IMAPC_SUMMARY_FN fn, void *ud, char *err,
                             size_t err_cap) {
-  if (from == 0 || from > to) {
-    snprintf(err, err_cap, "no messages %u:%u", from, to);
+  if (!set_ok(set, err, err_cap)) {
     return -1;
   }
-  char cmd[128];
-  snprintf(cmd, sizeof cmd,
-           "FETCH %u:%u (UID FLAGS ENVELOPE INTERNALDATE RFC822.SIZE)", from,
-           to);
+  CTUI_WM_BUF cmd = {0};
+  ctui_wm_buf_printf(
+      &cmd, "UID FETCH %s (UID FLAGS ENVELOPE INTERNALDATE RFC822.SIZE)", set);
   SUMS sm = {fn, ud};
   CHAIN c = {.out = &sm};
-  return chained(s, on_summary, &c, err, err_cap, cmd);
+  int rc = cmd.s ? chained(s, on_summary, &c, err, err_cap, cmd.s) : -1;
+  if (!cmd.s) {
+    snprintf(err, err_cap, "out of memory");
+  }
+  free(cmd.s);
+  return rc;
+}
+
+/* --- resync (RFC 7162) --- */
+
+int ctui_wm_imapc_enable_qresync(CTUI_WM_IMAPC *s, char *err, size_t err_cap) {
+  if (!ctui_wm_imapc_has(s, "QRESYNC")) {
+    return 0;
+  }
+  if (ctui_wm_imapc_cmd(s, err, err_cap, "ENABLE QRESYNC") != 0) {
+    return -1;
+  }
+  s->qresync = 1;
+  return 0;
+}
+
+typedef struct {
+  const CTUI_WM_IMAPC_SYNC *cb;
+  CTUI_WM_IMAPC_STATUS *st; /* SELECT's, else NULL */
+} SYNC;
+
+/* a FETCH with UID and FLAGS, or a VANISHED (EARLIER), to the callbacks;
+ * the rest on (SELECT's codes into st first) */
+static void on_sync(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
+  CHAIN *c = ud;
+  SYNC *y = c->out;
+  const CTUI_WM_IMAPC_SYNC *cb = y->cb;
+  long long seq;
+  const CTUI_WM_IMAP_VAL *l = fetch_of(r, &seq);
+  if (l) {
+    long long uid = ctui_wm_imap_num(ctui_wm_imap_item(l, "UID"));
+    const CTUI_WM_IMAP_VAL *flags = ctui_wm_imap_item(l, "FLAGS");
+    if (uid > 0 && uid <= 0xFFFFFFFFll && flags && cb && cb->flags) {
+      cb->flags((unsigned)uid, ctui_wm_mail_flags(flags), cb->ud);
+      return;
+    }
+  } else if (!strcmp(r->tag, "*") && r->data.n == 3 &&
+             ctui_wm_imap_is(&r->data.items[0], "VANISHED") &&
+             r->data.items[1].kind == CTUI_WM_IMAP_LIST &&
+             r->data.items[1].n == 1 &&
+             ctui_wm_imap_is(&r->data.items[1].items[0], "EARLIER")) {
+    const char *set = ctui_wm_imap_str(&r->data.items[2]);
+    unsigned *uids;
+    int n;
+    if (set &&
+        ctui_wm_imap_set_parse(set, CTUI_WM_IMAPC_MAX_UIDS, &uids, &n) == 0) {
+      if (cb && cb->vanished && n) {
+        cb->vanished(uids, n, cb->ud);
+      }
+      free(uids);
+    }
+    return;
+  }
+  if (y->st) {
+    on_examine(s, r,
+               &(CHAIN){.prev = c->prev, .prev_ud = c->prev_ud, .out = y->st});
+    return;
+  }
+  pass(s, r, c);
+}
+
+int ctui_wm_imapc_select_since(CTUI_WM_IMAPC *s, const char *mailbox,
+                               long long validity, long long modseq,
+                               CTUI_WM_IMAPC_STATUS *st,
+                               const CTUI_WM_IMAPC_SYNC *cb, char *err,
+                               size_t err_cap) {
+  *st = (CTUI_WM_IMAPC_STATUS){-1, -1, -1, -1, -1};
+  char *cmd = with_mailbox("SELECT", mailbox, err, err_cap);
+  if (!cmd) {
+    return -1;
+  }
+  CTUI_WM_BUF b = {0};
+  ctui_wm_buf_add(&b, cmd, strlen(cmd));
+  free(cmd);
+  if (s->qresync && validity > 0 && modseq > 0) {
+    ctui_wm_buf_printf(&b, " (QRESYNC (%lld %lld))", validity, modseq);
+  } else if (s->qresync || ctui_wm_imapc_has(s, "CONDSTORE")) {
+    ctui_wm_buf_add(&b, " (CONDSTORE)", 12);
+  }
+  if (!b.s) {
+    snprintf(err, err_cap, "out of memory");
+    return -1;
+  }
+  SYNC y = {cb, st};
+  CHAIN c = {.out = &y};
+  int rc = chained(s, on_sync, &c, err, err_cap, b.s);
+  free(b.s);
+  return rc;
+}
+
+int ctui_wm_imapc_flags(CTUI_WM_IMAPC *s, const char *set, long long since,
+                        const CTUI_WM_IMAPC_SYNC *cb, char *err,
+                        size_t err_cap) {
+  if (!set_ok(set, err, err_cap)) {
+    return -1;
+  }
+  CTUI_WM_BUF cmd = {0};
+  ctui_wm_buf_printf(&cmd, "UID FETCH %s (UID FLAGS)", set);
+  if (since > 0) {
+    ctui_wm_buf_printf(&cmd, " (CHANGEDSINCE %lld)", since);
+  }
+  if (!cmd.s) {
+    snprintf(err, err_cap, "out of memory");
+    return -1;
+  }
+  SYNC y = {cb, NULL};
+  CHAIN c = {.out = &y};
+  int rc = chained(s, on_sync, &c, err, err_cap, cmd.s);
+  free(cmd.s);
+  return rc;
 }
 
 typedef struct {
