@@ -46,10 +46,11 @@
 #define CTUI_WM_APEX_OUT_REPORT 65 /* report id 0 + 64 */
 #define CTUI_WM_APEX_MAX_FDS 5
 #define CTUI_WM_APEX_RESCAN_MS 30000
-#define CTUI_WM_APEX_BLANK_S 300 /* no key for this long: the OLED goes dark   \
-                                  */
-#define CTUI_WM_APEX_SHIFT_S 60  /* the picture moves by a pixel this often */
-#define CTUI_WM_APEX_EVENTS 16   /* iface 4's report kinds logged */
+#define CTUI_WM_APEX_BLANK_S                                                   \
+  300                           /* no key for this long: the OLED goes dark    \
+                                 */
+#define CTUI_WM_APEX_SHIFT_S 60 /* the picture moves by a pixel this often */
+#define CTUI_WM_APEX_EVENTS 16  /* iface 4's report kinds logged */
 
 enum {
   CTUI_WM_APEX_VENDOR = 0x1038,
