@@ -5,8 +5,8 @@
 
 /* A Mozilla prefs.js (or user.js): `user_pref("name", value);` statements
  * (pref() and sticky_pref() too), value a string, an integer, true or
- * false; comments as in JavaScript, and #. A statement that doesn't parse is skipped
- * (counted), the way Mozilla's own parser recovers. */
+ * false; comments as in JavaScript, and #. A statement that doesn't parse is
+ * skipped (counted), the way Mozilla's own parser recovers. */
 typedef struct {
   char *name;
   char *value; /* a string's text (escapes decoded, UTF-8), an integer's

@@ -11,7 +11,7 @@
  * tests and the fuzzer take it as it is. */
 
 typedef enum {
-  CTUI_WM_IMAP_ATOM, /* numbers and flags too: 42, \Seen, BODY[HEADER] */
+  CTUI_WM_IMAP_ATOM,   /* numbers and flags too: 42, \Seen, BODY[HEADER] */
   CTUI_WM_IMAP_STRING, /* quoted or literal */
   CTUI_WM_IMAP_NIL,
   CTUI_WM_IMAP_LIST,

@@ -80,8 +80,7 @@ static void server_line(const CTUI_WM_MAIL_VAULT *v,
     printf("\n");
     return;
   }
-  const char *what =
-      s->auth == CTUI_WM_MAIL_AUTH_OAUTH2 ? "token" : "password";
+  const char *what = s->auth == CTUI_WM_MAIL_AUTH_OAUTH2 ? "token" : "password";
   int i = ctui_wm_mail_vault_find(v, s);
   if (i < 0) {
     printf("%s: missing\n", what);
@@ -148,8 +147,8 @@ static int load(MAIL *m, const char *profile_arg) {
             p ? "no key database slot" : err);
     return 0;
   }
-  rc = ctui_wm_mail_vault_open(&m->v, p->moz, m->profile, NULL, err,
-                               sizeof err);
+  rc =
+      ctui_wm_mail_vault_open(&m->v, p->moz, m->profile, NULL, err, sizeof err);
   if (rc == 1) {
     char *pw = ask_password();
     rc = pw ? ctui_wm_mail_vault_open(&m->v, p->moz, m->profile, pw, err,
@@ -244,8 +243,8 @@ static int check(const char *profile_arg) {
       continue;
     }
     snprintf(j->scope, sizeof j->scope, "%s", m.v.logins[li].realm);
-    j->secret = ctui_wm_mail_vault_secret(&m.v, li, j->out.err,
-                                          sizeof j->out.err);
+    j->secret =
+        ctui_wm_mail_vault_secret(&m.v, li, j->out.err, sizeof j->out.err);
     if (j->secret) {
       j->started = pthread_create(&j->thread, NULL, check_one, j) == 0;
       if (!j->started) {

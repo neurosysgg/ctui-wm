@@ -26,7 +26,7 @@
       "https://outlook.office.com/SMTP.Send"
 
 static const CTUI_WM_MAIL_OAUTH PROVIDERS[] = {
-    {"gmail.com", GOOGLE},      {"googlemail.com", GOOGLE},
+    {"gmail.com", GOOGLE},        {"googlemail.com", GOOGLE},
     {"office365.com", MICROSOFT}, {"outlook.com", MICROSOFT},
     {"hotmail.com", MICROSOFT},
 };
@@ -96,8 +96,7 @@ int ctui_wm_mail_oauth_reply(int status, const char *body, const char *refresh,
     snprintf(err, err_cap, "HTTP %d, not JSON (%s)", status, jerr);
     return -1;
   }
-  const char *tok =
-      ctui_wm_json_str(ctui_wm_json_get(j, "access_token"), NULL);
+  const char *tok = ctui_wm_json_str(ctui_wm_json_get(j, "access_token"), NULL);
   if (status != 200 || !tok || !tok[0]) {
     const char *e = ctui_wm_json_str(ctui_wm_json_get(j, "error"), "no token");
     const char *d =
@@ -128,10 +127,10 @@ int ctui_wm_mail_oauth_reply(int status, const char *body, const char *refresh,
   return 0;
 }
 
-int ctui_wm_mail_oauth_refresh(const CTUI_WM_MAIL_OAUTH *o,
-                               const char *refresh, const char *scope,
-                               int timeout_ms, char **access, int *expires_s,
-                               int *rotated, char *err, size_t err_cap) {
+int ctui_wm_mail_oauth_refresh(const CTUI_WM_MAIL_OAUTH *o, const char *refresh,
+                               const char *scope, int timeout_ms, char **access,
+                               int *expires_s, int *rotated, char *err,
+                               size_t err_cap) {
   *access = NULL;
   char *form = ctui_wm_mail_oauth_form(o, refresh, scope);
   if (!form) {

@@ -6,9 +6,9 @@
 #include "fuzz.h"
 
 #include "logins.h"
+#include "mail/accounts.h"
 #include "mail/b64.h"
 #include "mail/imap.h"
-#include "mail/accounts.h"
 #include "mail/oauth.h"
 #include "mail/prefs.h"
 
@@ -129,11 +129,21 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     return 0;
   }
   switch (data[0]) {
-  case 0: prefs(data + 1, size - 1); break;
-  case 1: logins(data + 1, size - 1); break;
-  case 2: imap(data + 1, size - 1); break;
-  case 3: token(data + 1, size - 1); break;
-  default: b64(data + 1, size - 1); break;
+  case 0:
+    prefs(data + 1, size - 1);
+    break;
+  case 1:
+    logins(data + 1, size - 1);
+    break;
+  case 2:
+    imap(data + 1, size - 1);
+    break;
+  case 3:
+    token(data + 1, size - 1);
+    break;
+  default:
+    b64(data + 1, size - 1);
+    break;
   }
   return 0;
 }

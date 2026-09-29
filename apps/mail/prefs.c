@@ -96,9 +96,15 @@ static char *string(const char **s) {
     p++;
     long c;
     switch (*p) {
-    case 'n': c = '\n', p++; break;
-    case 'r': c = '\r', p++; break;
-    case 't': c = '\t', p++; break;
+    case 'n':
+      c = '\n', p++;
+      break;
+    case 'r':
+      c = '\r', p++;
+      break;
+    case 't':
+      c = '\t', p++;
+      break;
     case 'x':
       c = end - p > 2 ? hexn(p + 1, 2) : -1;
       p += 3;
@@ -107,8 +113,8 @@ static char *string(const char **s) {
       c = end - p > 4 ? hexn(p + 1, 4) : -1;
       p += 5;
       if (c >= 0xd800 && c < 0xdc00) {
-        long lo = end - p > 5 && p[0] == '\\' && p[1] == 'u' ? hexn(p + 2, 4)
-                                                             : -1;
+        long lo =
+            end - p > 5 && p[0] == '\\' && p[1] == 'u' ? hexn(p + 2, 4) : -1;
         c = lo >= 0xdc00 && lo < 0xe000
                 ? 0x10000 + ((c - 0xd800) << 10) + (lo - 0xdc00)
                 : -1;
@@ -117,7 +123,9 @@ static char *string(const char **s) {
         c = -1;
       }
       break;
-    default: c = (unsigned char)*p++; break;
+    default:
+      c = (unsigned char)*p++;
+      break;
     }
     if (c <= 0) {
       free(out);

@@ -37,9 +37,9 @@ int ctui_wm_mail_oauth_reply(int status, const char *body, const char *refresh,
                              char **access, int *expires_s, int *rotated,
                              char *err, size_t err_cap);
 /* both, over the net (blocking, timeout_ms) */
-int ctui_wm_mail_oauth_refresh(const CTUI_WM_MAIL_OAUTH *o,
-                               const char *refresh, const char *scope,
-                               int timeout_ms, char **access, int *expires_s,
-                               int *rotated, char *err, size_t err_cap);
+int ctui_wm_mail_oauth_refresh(const CTUI_WM_MAIL_OAUTH *o, const char *refresh,
+                               const char *scope, int timeout_ms, char **access,
+                               int *expires_s, int *rotated, char *err,
+                               size_t err_cap);
 
 #endif

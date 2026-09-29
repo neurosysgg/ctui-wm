@@ -12,10 +12,14 @@ static CTUI_WM_MAIL_AUTH auth(int method) {
   switch (method) {
   case 2:
   case 3:
-  case 4: return CTUI_WM_MAIL_AUTH_PASSWORD;
-  case 10: return CTUI_WM_MAIL_AUTH_OAUTH2;
-  case 1: return CTUI_WM_MAIL_AUTH_NONE;
-  default: return CTUI_WM_MAIL_AUTH_OTHER;
+  case 4:
+    return CTUI_WM_MAIL_AUTH_PASSWORD;
+  case 10:
+    return CTUI_WM_MAIL_AUTH_OAUTH2;
+  case 1:
+    return CTUI_WM_MAIL_AUTH_NONE;
+  default:
+    return CTUI_WM_MAIL_AUTH_OTHER;
   }
 }
 
@@ -38,8 +42,8 @@ static int incoming(const CTUI_WM_PREFS *p, const char *key,
   s->tls = tls(ctui_wm_prefs_int(
       ctui_wm_prefs_getf(p, "mail.server.%s.socketType", key), 0));
   int pop = !strcmp(type, "pop3");
-  int dflt = s->tls == CTUI_WM_MAIL_TLS_ON ? (pop ? 995 : 993)
-                                           : (pop ? 110 : 143);
+  int dflt =
+      s->tls == CTUI_WM_MAIL_TLS_ON ? (pop ? 995 : 993) : (pop ? 110 : 143);
   s->port = ctui_wm_prefs_int(ctui_wm_prefs_getf(p, "mail.server.%s.port", key),
                               dflt);
   s->method = ctui_wm_prefs_int(

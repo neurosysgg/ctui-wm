@@ -217,8 +217,7 @@ int ctui_wm_imapc_open(CTUI_WM_IMAPC *s, const char *host, int port,
     return -1;
   }
   snprintf(u.port, sizeof u.port, "%d", port);
-  s->conn = ctui_wm_conn_open(&u, ctui_wm_net_now() + timeout_ms, err,
-                              err_cap);
+  s->conn = ctui_wm_conn_open(&u, ctui_wm_net_now() + timeout_ms, err, err_cap);
   if (!s->conn) {
     return -1;
   }
@@ -256,15 +255,14 @@ int ctui_wm_imapc_open(CTUI_WM_IMAPC *s, const char *host, int port,
 }
 
 /* AUTHENTICATE mech with its one message (b64): 0, or -1 */
-static int sasl(CTUI_WM_IMAPC *s, const char *mech, const char *b64,
-                char *err, size_t err_cap) {
+static int sasl(CTUI_WM_IMAPC *s, const char *mech, const char *b64, char *err,
+                size_t err_cap) {
   char tag[16];
   CTUI_WM_BUF cmd = {0};
   int ir = ctui_wm_imapc_has(s, "SASL-IR");
   ctui_wm_buf_printf(&cmd, "AUTHENTICATE %s%s%s", mech, ir ? " " : "",
                      ir ? b64 : "");
-  int rc = cmd.s ? start(s, tag, sizeof tag, cmd.s, cmd.len, err, err_cap)
-                 : -1;
+  int rc = cmd.s ? start(s, tag, sizeof tag, cmd.s, cmd.len, err, err_cap) : -1;
   if (cmd.s) {
     explicit_bzero(cmd.s, cmd.len);
     free(cmd.s);
@@ -285,8 +283,7 @@ int ctui_wm_imapc_login(CTUI_WM_IMAPC *s, CTUI_WM_MAIL_AUTH auth,
       return -1;
     }
     mech = "XOAUTH2";
-    ctui_wm_buf_printf(&raw, "user=%s\001auth=Bearer %s\001\001", user,
-                       secret);
+    ctui_wm_buf_printf(&raw, "user=%s\001auth=Bearer %s\001\001", user, secret);
   } else if (auth == CTUI_WM_MAIL_AUTH_PASSWORD &&
              ctui_wm_imapc_has(s, "AUTH=PLAIN")) {
     mech = "PLAIN";
@@ -333,7 +330,8 @@ int ctui_wm_imapc_login(CTUI_WM_IMAPC *s, CTUI_WM_MAIL_AUTH auth,
     return -1;
   }
   /* servers may offer more once logged in (and not say so in the OK) */
-  if (!ctui_wm_imapc_has(s, "IMAP4REV1") && !ctui_wm_imapc_has(s, "IMAP4REV2")) {
+  if (!ctui_wm_imapc_has(s, "IMAP4REV1") &&
+      !ctui_wm_imapc_has(s, "IMAP4REV2")) {
     return ctui_wm_imapc_cmd(s, err, err_cap, "CAPABILITY");
   }
   return 0;
@@ -352,8 +350,7 @@ static void on_status(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r, void *ud) {
     cb->st->messages = ctui_wm_imap_num(ctui_wm_imap_item(l, "MESSAGES"));
     cb->st->unseen = ctui_wm_imap_num(ctui_wm_imap_item(l, "UNSEEN"));
     cb->st->uidnext = ctui_wm_imap_num(ctui_wm_imap_item(l, "UIDNEXT"));
-    cb->st->uidvalidity =
-        ctui_wm_imap_num(ctui_wm_imap_item(l, "UIDVALIDITY"));
+    cb->st->uidvalidity = ctui_wm_imap_num(ctui_wm_imap_item(l, "UIDVALIDITY"));
   } else if (cb->prev) {
     cb->prev(s, r, cb->prev_ud);
   }

@@ -33,8 +33,8 @@ static void val_free(CTUI_WM_IMAP_VAL *v) {
   memset(v, 0, sizeof *v);
 }
 
-static int set_text(CTUI_WM_IMAP_VAL *v, CTUI_WM_IMAP_KIND kind,
-                    const char *s, size_t n) {
+static int set_text(CTUI_WM_IMAP_VAL *v, CTUI_WM_IMAP_KIND kind, const char *s,
+                    size_t n) {
   v->kind = kind;
   v->s = malloc(n + 1);
   if (!v->s) {

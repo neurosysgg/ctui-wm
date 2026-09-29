@@ -31,14 +31,13 @@ void ctui_wm_mail_check(const CTUI_WM_MAIL_ACCOUNT *a, const char *secret,
     if (!o) {
       snprintf(out->err, sizeof out->err, "%s: no known OAuth2 provider",
                s->host);
-    } else if (ctui_wm_mail_oauth_refresh(o, secret, scope, timeout_ms,
-                                          &access, &expires, &out->rotated,
-                                          out->err, sizeof out->err) == 0) {
+    } else if (ctui_wm_mail_oauth_refresh(o, secret, scope, timeout_ms, &access,
+                                          &expires, &out->rotated, out->err,
+                                          sizeof out->err) == 0) {
       out->refreshed = 1;
-      ctui_logf(E_INF,
-                "[CTUI_WM:MAIL] %s: an access token for %d s%s", a->id,
-                expires, out->rotated ? " (and a new refresh token, not kept)"
-                                      : "");
+      ctui_logf(E_INF, "[CTUI_WM:MAIL] %s: an access token for %d s%s", a->id,
+                expires,
+                out->rotated ? " (and a new refresh token, not kept)" : "");
     }
     if (!access) {
       out->ms = ctui_wm_net_now() - t0;

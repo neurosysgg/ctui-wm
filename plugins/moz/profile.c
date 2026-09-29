@@ -78,9 +78,9 @@ static int pick(const char *installs, const char *profiles, char *rel,
   if (!ctui_wm_ini_get(profiles, names[found], "Path", rel, cap) || !rel[0]) {
     return 0;
   }
-  *relative = !(ctui_wm_ini_get(profiles, names[found], "IsRelative", v,
-                                sizeof v) &&
-                !strcmp(v, "0"));
+  *relative =
+      !(ctui_wm_ini_get(profiles, names[found], "IsRelative", v, sizeof v) &&
+        !strcmp(v, "0"));
   return 1;
 }
 

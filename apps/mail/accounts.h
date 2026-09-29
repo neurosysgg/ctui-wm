@@ -34,7 +34,7 @@ typedef struct {
 } CTUI_WM_MAIL_SERVER;
 
 typedef struct {
-  char id[64];   /* "account1" */
+  char id[64];    /* "account1" */
   char name[256]; /* what Thunderbird shows for it */
   char email[320];
   char full_name[256];

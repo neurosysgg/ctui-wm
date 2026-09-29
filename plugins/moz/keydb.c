@@ -42,7 +42,8 @@ int ctui_wm_moz_keydb_open(const char *dir, char *err, size_t err_cap) {
     return -1;
   }
   /* without a primary password, the empty one logs in */
-  if (PK11_NeedLogin(g_slot) && PK11_CheckUserPassword(g_slot, "") != SECSuccess) {
+  if (PK11_NeedLogin(g_slot) &&
+      PK11_CheckUserPassword(g_slot, "") != SECSuccess) {
     return 1;
   }
   return 0;

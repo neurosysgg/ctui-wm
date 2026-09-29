@@ -23,8 +23,8 @@ int ctui_wm_moz_logins_parse(const char *json, CTUI_WM_MOZ_LOGIN **out, int *n,
     ctui_wm_json_free(root);
     return -1;
   }
-  CTUI_WM_MOZ_LOGIN *l = calloc(list->count ? (size_t)list->count : 1,
-                                sizeof *l);
+  CTUI_WM_MOZ_LOGIN *l =
+      calloc(list->count ? (size_t)list->count : 1, sizeof *l);
   if (!l) {
     snprintf(err, err_cap, "out of memory");
     ctui_wm_json_free(root);
@@ -33,13 +33,14 @@ int ctui_wm_moz_logins_parse(const char *json, CTUI_WM_MOZ_LOGIN **out, int *n,
   int k = 0;
   for (int i = 0; i < list->count; i++) {
     const CTUI_WM_JSON *e = &list->items[i];
-    const char *origin = ctui_wm_json_str(ctui_wm_json_get(e, "hostname"), NULL);
+    const char *origin =
+        ctui_wm_json_str(ctui_wm_json_get(e, "hostname"), NULL);
     const char *user =
         ctui_wm_json_str(ctui_wm_json_get(e, "encryptedUsername"), NULL);
     const char *pass =
         ctui_wm_json_str(ctui_wm_json_get(e, "encryptedPassword"), NULL);
-    const char *realm = ctui_wm_json_str(ctui_wm_json_get(e, "httpRealm"),
-                                         NULL);
+    const char *realm =
+        ctui_wm_json_str(ctui_wm_json_get(e, "httpRealm"), NULL);
     if (!realm) {
       realm = ctui_wm_json_str(ctui_wm_json_get(e, "formSubmitURL"), "");
     }
