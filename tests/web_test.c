@@ -1,0 +1,716 @@
+/* src/web/ and what it stands on: the XML pull reader (markup/xml.c),
+ * charsets to UTF-8 (base/charset.c), feed dates, the feed model from
+ * real feeds cut to three items (tests/data/feeds/, fetched 2026-09-29:
+ * RSS, RDF in ISO-8859-1, Atom, JSON Feed; YouTube, GitHub, a podcast,
+ * Mastodon, HN, Lobsters) and odd ones made up here, feed discovery; the
+ * cache (entries, freshness, trimming) and the fetcher against a server
+ * forked on 127.0.0.1 (a child per connection): ETag revalidation,
+ * max-age, no-store, Retry-After, a POST, cancelling, eight requests on
+ * four workers, the stale copy when the net fails, freeing mid-request. */
+#define _POSIX_C_SOURCE 200809L
+
+#include "base/charset.h"
+#include "conn.h"
+#include "http.h"
+#include "markup/xml.h"
+#include "net.h"
+#include "web/cache.h"
+#include "web/feed.h"
+#include "web/fetch.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <arpa/inet.h>
+#include <dirent.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+static char g_err[256];
+
+static char *slurp(const char *path, size_t *n) {
+  *n = 0;
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  struct stat st;
+  char *b =
+      fd >= 0 && fstat(fd, &st) == 0 ? malloc((size_t)st.st_size + 1) : NULL;
+  ssize_t r;
+  while (b && *n < (size_t)st.st_size &&
+         (r = read(fd, b + *n, (size_t)st.st_size - *n)) > 0) {
+    *n += (size_t)r;
+  }
+  if (b) {
+    b[*n] = '\0';
+  }
+  if (fd >= 0) {
+    close(fd);
+  }
+  return b;
+}
+
+static CTUI_WM_FEED *feed_file(const char *name) {
+  char path[256];
+  snprintf(path, sizeof path, "tests/data/feeds/%s", name);
+  size_t n;
+  char *b = slurp(path, &n);
+  CTUI_WM_FEED *f =
+      b ? ctui_wm_feed_parse(b, n, NULL, g_err, sizeof g_err) : NULL;
+  free(b);
+  return f;
+}
+
+static CTUI_WM_FEED *feed_str(const char *s, const char *charset) {
+  return ctui_wm_feed_parse(s, strlen(s), charset, g_err, sizeof g_err);
+}
+
+static int eq(const char *a, const char *b) { return a && b && !strcmp(a, b); }
+
+static int has(const char *s, const char *part) { return s && strstr(s, part); }
+
+/* --- the XML reader --- */
+
+static void test_xml(void) {
+  const char *doc = "<?xml version=\"1.0\" encoding='ISO-8859-1'?>\n"
+                    "<!DOCTYPE x [<!ENTITY a \"b\">]><!-- c > d -->"
+                    "<rss a=\"1 > 2\" b='x' c=plain><t>A &amp; B &#233;</t>"
+                    "<e/><![CDATA[<raw> & ]]>1 < 2</rss>";
+  CTUI_WM_XML x;
+  ctui_wm_xml_init(&x, doc, strlen(doc));
+  int t = ctui_wm_xml_next(&x);
+  while (t == CTUI_WM_XML_TEXT) {
+    t = ctui_wm_xml_next(&x);
+  }
+  const char *v;
+  size_t len;
+  CTUI_TEST_ASSERT(t == CTUI_WM_XML_OPEN && ctui_wm_xml_is(&x, "RSS") &&
+                       !strcmp(x.encoding, "ISO-8859-1"),
+                   "declaration, doctype subset and comment skipped; its "
+                   "encoding kept");
+  CTUI_TEST_ASSERT(ctui_wm_xml_attr(&x, "a", &v, &len) && len == 5 &&
+                       !strncmp(v, "1 > 2", 5) &&
+                       ctui_wm_xml_attr(&x, "b", &v, &len) && len == 1 &&
+                       ctui_wm_xml_attr(&x, "c", &v, &len) && len == 5 &&
+                       !ctui_wm_xml_attr(&x, "d", &v, &len),
+                   "attributes: quoted (a '>' inside), single, bare");
+  ctui_wm_xml_next(&x);
+  CTUI_WM_BUF b = {0};
+  ctui_wm_xml_content(&x, 0, &b);
+  CTUI_TEST_ASSERT(b.s && !strcmp(b.s, "A & B \xc3\xa9"),
+                   "an element's text, entities decoded");
+  free(b.s);
+  t = ctui_wm_xml_next(&x);
+  CTUI_TEST_ASSERT(t == CTUI_WM_XML_OPEN && x.self && ctui_wm_xml_is(&x, "e"),
+                   "a self-closing element");
+  t = ctui_wm_xml_next(&x);
+  CTUI_TEST_ASSERT(t == CTUI_WM_XML_CDATA && x.text_len == 8 &&
+                       !strncmp(x.text, "<raw> & ", 8),
+                   "CDATA raw");
+  t = ctui_wm_xml_next(&x);
+  CTUI_TEST_ASSERT(t == CTUI_WM_XML_TEXT && x.text_len == 2,
+                   "text up to a '<'");
+  t = ctui_wm_xml_next(&x);
+  CTUI_TEST_ASSERT(t == CTUI_WM_XML_TEXT && !strncmp(x.text, "< 2", 3),
+                   "a '<' that starts no tag is text");
+  t = ctui_wm_xml_next(&x);
+  CTUI_TEST_ASSERT(t == CTUI_WM_XML_CLOSE && ctui_wm_xml_is(&x, "rss") &&
+                       ctui_wm_xml_next(&x) == CTUI_WM_XML_END,
+                   "the close, then the end");
+
+  const char *nest = "<c type=\"xhtml\"><div><c>in</c><br>x</div></c>after";
+  ctui_wm_xml_init(&x, nest, strlen(nest));
+  ctui_wm_xml_next(&x);
+  b = (CTUI_WM_BUF){0};
+  ctui_wm_xml_content(&x, 1, &b);
+  CTUI_TEST_ASSERT(b.s && !strcmp(b.s, "<div><c>in</c><br>x</div>") &&
+                       ctui_wm_xml_next(&x) == CTUI_WM_XML_TEXT &&
+                       !strncmp(x.text, "after", 5),
+                   "raw content up to its own close, the same name nested "
+                   "and a stray <br> inside");
+  free(b.s);
+}
+
+/* --- charsets --- */
+
+static char *utf8(const char *charset, const char *s, size_t n, int *rc) {
+  CTUI_WM_BUF b = {0};
+  *rc = ctui_wm_charset_utf8(charset, s, n, &b);
+  ctui_wm_buf_add(&b, "", 0);
+  return b.s;
+}
+
+static void test_charset(void) {
+  int rc;
+  char *s = utf8("ISO-8859-1", "caf\xe9 \x93q\x94", 8, &rc);
+  CTUI_TEST_ASSERT(rc == 0 &&
+                       !strcmp(s, "caf\xc3\xa9 \xe2\x80\x9cq\xe2\x80\x9d"),
+                   "latin-1 read as windows-1252 (its curly quotes too)");
+  free(s);
+  s = utf8(NULL, "\xef\xbb\xbfok \xff \xc3\xa9 \xed\xa0\x80.", 15, &rc);
+  CTUI_TEST_ASSERT(rc == 0 &&
+                       !strcmp(s, "ok \xef\xbf\xbd \xc3\xa9 "
+                                  "\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd."),
+                   "UTF-8: the BOM dropped, bad bytes (a surrogate too) "
+                   "U+FFFD each");
+  free(s);
+  s = utf8("\"koi8-r\"", "\xf0\xd2\xc9", 3, &rc);
+  CTUI_TEST_ASSERT(rc == 0 && !strcmp(s, "\xd0\x9f\xd1\x80\xd0\xb8"),
+                   "another charset through iconv, quoted label");
+  free(s);
+  s = utf8("no-such-charset", "a\xff", 2, &rc);
+  CTUI_TEST_ASSERT(rc == -1 && !strcmp(s, "a\xef\xbf\xbd"),
+                   "an unknown charset: -1, read as UTF-8");
+  free(s);
+
+  char cs[32];
+  CTUI_TEST_ASSERT(
+      ctui_wm_charset_of_type("text/html; Charset=\"UTF-8\"", cs, sizeof cs) &&
+          !strcmp(cs, "UTF-8") &&
+          !ctui_wm_charset_of_type("text/html", cs, sizeof cs),
+      "a Content-Type's charset");
+  const char *meta = "<html><head><meta http-equiv=\"Content-Type\" "
+                     "content=\"text/html; charset=windows-1251\">";
+  CTUI_TEST_ASSERT(ctui_wm_charset_sniff(meta, strlen(meta), cs, sizeof cs) &&
+                       !strcmp(cs, "windows-1251"),
+                   "sniffed: meta http-equiv");
+  CTUI_TEST_ASSERT(
+      ctui_wm_charset_sniff("<meta charset=utf-8>", 20, cs, sizeof cs) &&
+          !strcmp(cs, "utf-8") &&
+          ctui_wm_charset_sniff("<?xml version=\"1.0\" "
+                                "encoding=\"ISO-8859-1\"?><x>",
+                                43, cs, sizeof cs) &&
+          !strcmp(cs, "ISO-8859-1") &&
+          ctui_wm_charset_sniff("\xff\xfex", 3, cs, sizeof cs) &&
+          !strcmp(cs, "utf-16le") &&
+          !ctui_wm_charset_sniff("<p>plain</p>", 12, cs, sizeof cs),
+      "sniffed: meta charset, the XML declaration, a BOM; "
+      "nothing");
+}
+
+/* --- dates --- */
+
+static void test_dates(void) {
+  CTUI_TEST_ASSERT(
+      ctui_wm_feed_date("Tue, 22 Sep 2026 09:09:27 GMT") == 1790068167 &&
+          ctui_wm_feed_date("Tue, 22 Sep 2026 11:09:27 +0200") == 1790068167 &&
+          ctui_wm_feed_date("22 Sep 2026 05:09:27 EDT") == 1790068167 &&
+          ctui_wm_feed_date("Tue, 22 Sep 26 09:09 GMT") == 1790068140 &&
+          ctui_wm_feed_date("Tuesday, 22 September 2026") == 1790035200,
+      "RFC 822: zones by offset and name, two-digit years, no seconds, "
+      "a date alone");
+  CTUI_TEST_ASSERT(
+      ctui_wm_feed_date("2026-09-22T09:09:27Z") == 1790068167 &&
+          ctui_wm_feed_date("2026-09-22T11:09:27.123+02:00") == 1790068167 &&
+          ctui_wm_feed_date(" 2026-09-22 09:09:27z") == 1790068167 &&
+          ctui_wm_feed_date("2026-09-22") == 1790035200,
+      "RFC 3339: Z, offsets, fractions, a space for T, a date alone");
+  CTUI_TEST_ASSERT(ctui_wm_feed_date("yesterday") == 0 &&
+                       ctui_wm_feed_date("2026-13-01") == 0 &&
+                       ctui_wm_feed_date("32 Foo 2026") == 0 &&
+                       ctui_wm_feed_date("") == 0 &&
+                       ctui_wm_feed_date(NULL) == 0,
+                   "not a date: 0");
+}
+
+/* --- feeds --- */
+
+static void test_real_feeds(void) {
+  CTUI_WM_FEED *f = feed_file("arch.rss");
+  CTUI_TEST_ASSERT(f && f->kind == CTUI_WM_FEED_RSS && f->nitems == 3 &&
+                       eq(f->title, "Arch Linux: Recent news updates") &&
+                       eq(f->link, "https://archlinux.org/news/"),
+                   "RSS: the channel (not atom:link rel=self)");
+  CTUI_TEST_ASSERT(f && f->items[0].date == 1790068167 &&
+                       eq(f->items[0].author, "David Runge") &&
+                       has(f->items[0].id, "tag:archlinux.org,2026-09-22") &&
+                       has(f->items[0].summary, "<code>42-1</code>") &&
+                       has(f->items[0].title, "Mkinitcpio >=42"),
+                   "RSS: an item's date, dc:creator, guid, HTML description");
+  ctui_wm_feed_free(f);
+
+  f = feed_file("slashdot.rdf");
+  CTUI_TEST_ASSERT(f && f->kind == CTUI_WM_FEED_RDF && f->nitems == 3 &&
+                       eq(f->title, "Slashdot") &&
+                       has(f->items[1].id, "china-broadens") &&
+                       f->items[0].date && eq(f->items[0].author, "BeauHD"),
+                   "RDF (ISO-8859-1): items beside the channel, rdf:about "
+                   "as id, dc:date");
+  ctui_wm_feed_free(f);
+
+  f = feed_file("youtube.atom");
+  CTUI_TEST_ASSERT(
+      f && f->kind == CTUI_WM_FEED_ATOM && f->nitems == 3 &&
+          eq(f->title, "Fireship") &&
+          eq(f->items[0].id, "yt:video:OuNKBjuV7A4") &&
+          eq(f->items[0].link, "https://www.youtube.com/watch?v=OuNKBjuV7A4") &&
+          eq(f->items[0].author, "Fireship") &&
+          has(f->items[0].thumb, "ytimg.com/vi/OuNKBjuV7A4") &&
+          has(f->items[0].summary, "CodeRabbit") && f->items[0].nenc == 0,
+      "YouTube: link, author's name, media:group's thumbnail "
+      "and description (its flash content no enclosure)");
+  ctui_wm_feed_free(f);
+
+  f = feed_file("github.atom");
+  CTUI_TEST_ASSERT(f && f->nitems == 3 &&
+                       eq(f->items[1].title, "version 0.49.1") &&
+                       has(f->items[1].content, "<p>Release version 0.49.1") &&
+                       f->items[1].date,
+                   "GitHub releases: Atom's type=html content");
+  ctui_wm_feed_free(f);
+
+  f = feed_file("podcast.rss");
+  CTUI_TEST_ASSERT(f && f->nitems == 3 && f->items[0].nenc == 1 &&
+                       eq(f->items[0].enc[0].type, "audio/mpeg") &&
+                       f->items[0].enc[0].length == 26191577 &&
+                       has(f->items[0].enc[0].url, "default.mp3") &&
+                       has(f->items[0].thumb, "simplecastcdn") &&
+                       has(f->items[0].content, "<p>"),
+                   "a podcast: the enclosure, itunes:image, content:encoded");
+  ctui_wm_feed_free(f);
+
+  f = feed_file("mastodon.rss");
+  CTUI_TEST_ASSERT(f && f->nitems == 3 && !f->items[0].title &&
+                       f->items[0].summary &&
+                       eq(f->items[0].id, f->items[0].link),
+                   "Mastodon: posts without titles");
+  ctui_wm_feed_free(f);
+
+  f = feed_file("jsonfeed.json");
+  CTUI_TEST_ASSERT(f && f->kind == CTUI_WM_FEED_JSON && f->nitems == 2 &&
+                       eq(f->title, "JSON Feed") &&
+                       eq(f->items[0].title, "JSON Feed version 1.1") &&
+                       has(f->items[0].content, "<p>") && f->items[0].date,
+                   "JSON Feed");
+  ctui_wm_feed_free(f);
+
+  const char *more[] = {"hn.rss", "lobsters.rss"};
+  for (size_t i = 0; i < sizeof more / sizeof *more; i++) {
+    f = feed_file(more[i]);
+    CTUI_TEST_ASSERT(f && f->nitems == 3 && f->items[2].link &&
+                         f->items[2].title && f->items[2].date,
+                     "%s: three items with link, title and date", more[i]);
+    ctui_wm_feed_free(f);
+  }
+}
+
+static void test_made_up_feeds(void) {
+  CTUI_WM_FEED *f = feed_str(
+      "<?xml version=\"1.0\" encoding=\"windows-1252\"?><rss><channel>"
+      "<title>Caf\xe9</title><image><title>logo</title><link>x</link></image>"
+      "<item><title><![CDATA[A <b>bold</b> \x93move\x94]]></title>"
+      "<link>http://a/1</link></item><item><description>d</description>"
+      "</item></channel></rss>",
+      "utf-8");
+  CTUI_TEST_ASSERT(
+      f && eq(f->title, "Caf\xc3\xa9") && !f->link && f->nitems == 2 &&
+          eq(f->items[0].title, "A bold \xe2\x80\x9cmove\xe2\x80\x9d") &&
+          eq(f->items[0].id, "http://a/1") && eq(f->items[1].id, "") &&
+          !f->items[1].date,
+      "the document's declaration over the header's charset; "
+      "the channel image's title/link not the feed's; a CDATA "
+      "title's tags dropped; ids from links");
+  ctui_wm_feed_free(f);
+
+  f = feed_str("<feed xmlns=\"http://www.w3.org/2005/Atom\"><title "
+               "type=\"html\">A &amp;lt;i&amp;gt;x</title><entry>"
+               "<title type=\"text\">1 &lt; 2</title>"
+               "<link rel=\"enclosure\" href=\"http://a/e.mp3\" "
+               "type=\"audio/mpeg\" length=\"7\"/>"
+               "<link href=\"http://a/p\"/><updated>2026-09-22T09:09:27Z"
+               "</updated><author><name>N</name><email>e</email></author>"
+               "<content type=\"text\">a\nb &amp; c</content>"
+               "<summary type=\"xhtml\"><div>s<br/></div></summary>"
+               "<source><title>not it</title></source></entry></feed>",
+               NULL);
+  CTUI_WM_FEED_ITEM *it = f && f->nitems ? &f->items[0] : NULL;
+  CTUI_TEST_ASSERT(f && eq(f->title, "A <i>x") && it &&
+                       eq(it->title, "1 < 2") && eq(it->link, "http://a/p") &&
+                       it->nenc == 1 && it->enc[0].length == 7 &&
+                       it->date == 1790068167 && eq(it->author, "N") &&
+                       eq(it->content, "a<br>b &amp; c") &&
+                       eq(it->summary, "<div>s<br/></div>"),
+                   "Atom: text constructs (text escaped, html, xhtml raw), "
+                   "an enclosure link, updated for a date, author's name, "
+                   "source skipped");
+  ctui_wm_feed_free(f);
+
+  f = feed_str("{\"version\": \"https://jsonfeed.org/version/1.1\", "
+               "\"items\": [{\"id\": 42, \"content_text\": \"<x>\", "
+               "\"authors\": [{\"name\": \"A\"}], \"attachments\": [{\"url\": "
+               "\"http://a/m.ogg\", \"mime_type\": \"audio/ogg\", "
+               "\"size_in_bytes\": 9}]}]}",
+               NULL);
+  it = f && f->nitems ? &f->items[0] : NULL;
+  CTUI_TEST_ASSERT(it && eq(it->id, "42") && eq(it->content, "&lt;x&gt;") &&
+                       eq(it->author, "A") && it->nenc == 1 &&
+                       it->enc[0].length == 9,
+                   "JSON Feed: a number id, content_text escaped, authors, "
+                   "attachments");
+  ctui_wm_feed_free(f);
+
+  const char *bad[] = {"", "<html><body>no</body></html>", "{\"a\": 1}",
+                       "plain text", "<x"};
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+    g_err[0] = '\0';
+    f = feed_str(bad[i], NULL);
+    CTUI_TEST_ASSERT(!f && !strcmp(g_err, "not a feed"),
+                     "not a feed: refused, with why (%zu)", i);
+    ctui_wm_feed_free(f);
+  }
+  f = feed_str("<rss><channel><item><title>cut", NULL);
+  CTUI_TEST_ASSERT(f && f->nitems == 1 && eq(f->items[0].id, "cut"),
+                   "a feed cut off: what came is read");
+  ctui_wm_feed_free(f);
+}
+
+static void test_discovery(void) {
+  const char *page =
+      "<html><head><link rel=\"stylesheet\" href=\"s.css\">"
+      "<LINK REL=\"Alternate\" TYPE=\"application/rss+xml\" title=\"RSS\" "
+      "href=\"https://www.youtube.com/feeds/videos.xml?channel_id=U&amp;x\">"
+      "<link rel=\"alternate\" type=\"text/html\" href=\"/other\">"
+      "<link rel=\"alternate home\" type=\"application/atom+xml\" "
+      "href=\"/atom.xml\"></head><body><link rel=\"alternate\" "
+      "type=\"application/rss+xml\" href=\"/in-body\"></body></html>";
+  char *urls[4];
+  int n = ctui_wm_feed_links(page, strlen(page), urls, 4);
+  CTUI_TEST_ASSERT(n == 2 &&
+                       eq(urls[0], "https://www.youtube.com/feeds/"
+                                   "videos.xml?channel_id=U&x") &&
+                       eq(urls[1], "/atom.xml"),
+                   "discovery: alternate feed links in the head, entities "
+                   "decoded, relative ones as written");
+  for (int i = 0; i < n; i++) {
+    free(urls[i]);
+  }
+  n = ctui_wm_feed_links(page, strlen(page), urls, 1);
+  CTUI_TEST_ASSERT(n == 1, "at most max");
+  free(urls[0]);
+}
+
+/* --- the cache --- */
+
+static char g_dir[64];
+
+static void rm_dir(const char *dir) {
+  DIR *d = opendir(dir);
+  int fd = d ? dirfd(d) : -1;
+  for (struct dirent *de; fd >= 0 && (de = readdir(d));) {
+    if (strcmp(de->d_name, ".") && strcmp(de->d_name, "..")) {
+      unlinkat(fd, de->d_name, 0);
+    }
+  }
+  if (d) {
+    closedir(d);
+  }
+  rmdir(dir);
+}
+
+static void test_cache(void) {
+  char dir[128];
+  snprintf(dir, sizeof dir, "%s/cache/web", g_dir);
+  CTUI_WM_CACHED c = {
+      .body = "hello", .len = 5, .fetched = 1000, .max_age = 60};
+  snprintf(c.etag, sizeof c.etag, "\"v1\"");
+  snprintf(c.type, sizeof c.type, "text/plain");
+  CTUI_WM_CACHED got;
+  CTUI_TEST_ASSERT(ctui_wm_cache_put(dir, "https://a/x", &c) == 0 &&
+                       ctui_wm_cache_get(dir, "https://a/x", &got) == 1 &&
+                       got.len == 5 && eq(got.body, "hello") &&
+                       eq(got.etag, "\"v1\"") && !got.modified[0] &&
+                       eq(got.type, "text/plain") && got.fetched == 1000 &&
+                       got.max_age == 60,
+                   "put (folders made), then got back whole");
+  CTUI_TEST_ASSERT(
+      ctui_wm_cache_fresh(&got, 1059) && !ctui_wm_cache_fresh(&got, 1060) &&
+          !ctui_wm_cache_fresh(&(CTUI_WM_CACHED){.max_age = -1}, 0),
+      "fresh for max-age seconds; never without one");
+  ctui_wm_cache_cached_free(&got);
+  CTUI_TEST_ASSERT(ctui_wm_cache_get(dir, "https://a/y", &got) == 0 &&
+                       !got.body,
+                   "another URL: a miss");
+  snprintf(c.etag, sizeof c.etag, "a\nb");
+  CTUI_TEST_ASSERT(ctui_wm_cache_put(dir, "https://a/z", &c) != 0,
+                   "a line break in a field refused");
+
+  /* a corrupt entry: the file for https://a/x cut short */
+  DIR *d = opendir(dir);
+  char name[64] = "";
+  for (struct dirent *de; d && (de = readdir(d));) {
+    if (strlen(de->d_name) == 16) {
+      snprintf(name, sizeof name, "%s", de->d_name);
+    }
+  }
+  if (d) {
+    closedir(d);
+  }
+  char path[256];
+  snprintf(path, sizeof path, "%s/%s", dir, name);
+  FILE *f = fopen(path, "w");
+  if (f) {
+    fputs("ctui-wm-cache 1\nhttps://a/x\n", f);
+    fclose(f);
+  }
+  CTUI_TEST_ASSERT(ctui_wm_cache_get(dir, "https://a/x", &got) == 0,
+                   "a cut entry: a miss");
+
+  /* three entries used at different times; the oldest go first */
+  char body[1000];
+  memset(body, 'x', sizeof body);
+  c = (CTUI_WM_CACHED){.body = body, .len = sizeof body};
+  const char *urls[] = {"https://t/1", "https://t/2", "https://t/3"};
+  rm_dir(dir);
+  for (int i = 0; i < 3; i++) {
+    ctui_wm_cache_put(dir, urls[i], &c);
+    /* the one just put (the others are back in 1970 already) used at
+     * 1000 + i */
+    d = opendir(dir);
+    int fd = d ? dirfd(d) : -1;
+    for (struct dirent *de; fd >= 0 && (de = readdir(d));) {
+      struct timespec ts[2] = {{0, UTIME_OMIT}, {1000 + i, 0}};
+      struct stat st;
+      if (strlen(de->d_name) == 16 && fstatat(fd, de->d_name, &st, 0) == 0 &&
+          st.st_mtime > 100000) {
+        utimensat(fd, de->d_name, ts, 0);
+      }
+    }
+    if (d) {
+      closedir(d);
+    }
+  }
+  CTUI_TEST_ASSERT(ctui_wm_cache_trim(dir, 2500) == 1 &&
+                       ctui_wm_cache_get(dir, urls[0], &got) == 0 &&
+                       ctui_wm_cache_get(dir, urls[2], &got) == 1,
+                   "trimmed to a size: the least recently used went");
+  ctui_wm_cache_cached_free(&got);
+  rm_dir(dir);
+}
+
+/* --- fetching, against a server on 127.0.0.1 --- */
+
+static void reply(int c, const char *req) {
+  char r[512];
+  if (!strncmp(req, "GET /etag ", 10)) {
+    snprintf(r, sizeof r, "%s",
+             strstr(req, "If-None-Match: \"v1\"\r\n")
+                 ? "HTTP/1.1 304 Not Modified\r\nETag: \"v1\"\r\n\r\n"
+                 : "HTTP/1.1 200 OK\r\nETag: \"v1\"\r\nContent-Type: "
+                   "text/plain\r\nContent-Length: 3\r\n\r\none");
+  } else if (!strncmp(req, "GET /fresh ", 11)) {
+    snprintf(r, sizeof r,
+             "HTTP/1.1 200 OK\r\nCache-Control: public, max-age=3600\r\n"
+             "Content-Length: 6\r\n\r\n%06d",
+             (int)getpid() % 1000000);
+  } else if (!strncmp(req, "GET /nostore ", 13)) {
+    snprintf(r, sizeof r,
+             "HTTP/1.1 200 OK\r\nCache-Control: no-store, "
+             "max-age=60\r\nContent-Length: 2\r\n\r\nns");
+  } else if (!strncmp(req, "GET /busy ", 10)) {
+    snprintf(r, sizeof r,
+             "HTTP/1.1 429 Too Many\r\nRetry-After: 7\r\n"
+             "Content-Length: 0\r\n\r\n");
+  } else if (!strncmp(req, "POST /echo ", 11)) {
+    const char *b = strstr(req, "\r\n\r\n");
+    snprintf(r, sizeof r, "HTTP/1.1 200 OK\r\n\r\n%s", b ? b + 4 : "");
+  } else {
+    /* /slow */
+    sleep(1);
+    snprintf(r, sizeof r, "HTTP/1.1 200 OK\r\n\r\nslow");
+  }
+  send(c, r, strlen(r), MSG_NOSIGNAL);
+}
+
+static void serve(int ls) {
+  signal(SIGCHLD, SIG_IGN);
+  for (;;) {
+    int c = accept(ls, NULL, NULL);
+    if (c < 0) {
+      _exit(0);
+    }
+    /* a child per connection: the workers' requests at once */
+    if (fork() == 0) {
+      char req[4096];
+      size_t n = 0;
+      ssize_t r;
+      while (n < sizeof req - 1 &&
+             (r = recv(c, req + n, sizeof req - 1 - n, 0)) > 0) {
+        n += (size_t)r;
+        req[n] = '\0';
+        char *h = strstr(req, "\r\n\r\n");
+        if (h && (strncmp(req, "POST", 4) || strlen(h) > 4)) {
+          break;
+        }
+      }
+      reply(c, req);
+      close(c);
+      _exit(0);
+    }
+    close(c);
+  }
+}
+
+/* the next result, waited for through the fd (up to ms): 1, or 0 */
+static int wait_take(CTUI_WM_FETCH *f, CTUI_WM_FETCHED *r, int ms) {
+  struct pollfd p = {.fd = ctui_wm_fetch_fd(f), .events = POLLIN};
+  for (long end = ctui_wm_net_now() + ms; ctui_wm_net_now() < end;) {
+    if (ctui_wm_fetch_take(f, r)) {
+      return 1;
+    }
+    poll(&p, 1, (int)(end - ctui_wm_net_now()));
+  }
+  return 0;
+}
+
+/* url fetched (through the cache or not) and waited for */
+static int fetch1(CTUI_WM_FETCH *f, const char *url, int cache,
+                  CTUI_WM_FETCHED *r) {
+  CTUI_WM_HTTP_REQ req = {.url = url, .timeout_ms = 3000};
+  memset(r, 0, sizeof *r);
+  unsigned id = ctui_wm_fetch_get(f, &req, cache, (void *)url);
+  return id && wait_take(f, r, 4000) && r->id == id && r->ctx == url;
+}
+
+static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
+                                    .header = ctui_wm_http_reply_header};
+
+static void test_fetch(void) {
+  int ls = socket(AF_INET, SOCK_STREAM, 0);
+  struct sockaddr_in a = {.sin_family = AF_INET,
+                          .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+  socklen_t alen = sizeof a;
+  CTUI_TEST_ASSERT(ls >= 0 && bind(ls, (struct sockaddr *)&a, sizeof a) == 0 &&
+                       listen(ls, 16) == 0 &&
+                       getsockname(ls, (struct sockaddr *)&a, &alen) == 0,
+                   "a local server");
+  if (ls < 0) {
+    return;
+  }
+  pid_t pid = fork();
+  if (pid == 0) {
+    serve(ls);
+  }
+  close(ls);
+  int port = ntohs(a.sin_port);
+  char dir[128], u[8][96];
+  snprintf(dir, sizeof dir, "%s/fetch", g_dir);
+  const char *paths[] = {"etag", "fresh", "nostore", "busy", "slow", "echo"};
+  for (int i = 0; i < 6; i++) {
+    snprintf(u[i], sizeof u[i], "http://127.0.0.1:%d/%s", port, paths[i]);
+  }
+  CTUI_WM_FETCH *f = ctui_wm_fetch_new(&NET, 4, dir);
+  CTUI_WM_FETCHED r, r2;
+  CTUI_TEST_ASSERT(f && fetch1(f, u[0], 1, &r) && r.status == 200 &&
+                       eq(r.body, "one") && eq(r.type, "text/plain") &&
+                       r.from == CTUI_WM_FETCH_NET,
+                   "fetched from the net, the result back through the fd");
+  ctui_wm_fetched_free(&r);
+  CTUI_TEST_ASSERT(fetch1(f, u[0], 1, &r) && r.status == 200 &&
+                       eq(r.body, "one") && r.from == CTUI_WM_FETCH_CACHED,
+                   "again: revalidated by its ETag, the 304's body the "
+                   "cache's");
+  ctui_wm_fetched_free(&r);
+
+  CTUI_TEST_ASSERT(fetch1(f, u[1], 1, &r) && fetch1(f, u[1], 1, &r2) &&
+                       r.from == CTUI_WM_FETCH_NET &&
+                       r2.from == CTUI_WM_FETCH_CACHED && eq(r.body, r2.body),
+                   "max-age: fresh, answered without asking");
+  ctui_wm_fetched_free(&r);
+  ctui_wm_fetched_free(&r2);
+  CTUI_TEST_ASSERT(fetch1(f, u[1], 0, &r) && r.from == CTUI_WM_FETCH_NET,
+                   "the cache only where the request asks for it");
+  ctui_wm_fetched_free(&r);
+  CTUI_TEST_ASSERT(fetch1(f, u[2], 1, &r) && fetch1(f, u[2], 1, &r2) &&
+                       r2.from == CTUI_WM_FETCH_NET,
+                   "no-store: never kept");
+  ctui_wm_fetched_free(&r);
+  ctui_wm_fetched_free(&r2);
+  CTUI_TEST_ASSERT(fetch1(f, u[3], 1, &r) && r.status == 429 &&
+                       r.retry_after == 7,
+                   "a 429's Retry-After");
+  ctui_wm_fetched_free(&r);
+
+  CTUI_WM_HTTP_REQ post = {.method = "POST",
+                           .url = u[5],
+                           .content_type = "text/plain",
+                           .body = "k=v",
+                           .body_len = 3,
+                           .timeout_ms = 3000};
+  unsigned pid_post = ctui_wm_fetch_get(f, &post, 0, NULL);
+  CTUI_TEST_ASSERT(pid_post && wait_take(f, &r, 4000) && eq(r.body, "k=v"),
+                   "a POST, its body copied at the call");
+  ctui_wm_fetched_free(&r);
+
+  /* cancelled: queued behind nothing, it's running when cancelled */
+  CTUI_WM_HTTP_REQ slow = {.url = u[4], .timeout_ms = 3000};
+  unsigned sid = ctui_wm_fetch_get(f, &slow, 0, NULL);
+  ctui_wm_fetch_cancel(f, sid);
+  CTUI_TEST_ASSERT(ctui_wm_fetch_pending(f) == 0 && fetch1(f, u[2], 0, &r) &&
+                       eq(r.body, "ns") && !wait_take(f, &r2, 1500),
+                   "a cancelled request's result never comes");
+  ctui_wm_fetched_free(&r);
+
+  /* eight at once on four workers: all back, each with its own ctx */
+  CTUI_WM_HTTP_REQ many = {.url = u[4], .timeout_ms = 3000};
+  int seen = 0;
+  long t0 = ctui_wm_net_now();
+  for (long i = 0; i < 8; i++) {
+    ctui_wm_fetch_get(f, &many, 0, (void *)(i + 1));
+  }
+  for (int i = 0; i < 8 && wait_take(f, &r, 4000); i++) {
+    seen |= r.status == 200 && eq(r.body, "slow") ? 1 << ((long)r.ctx - 1) : 0;
+    ctui_wm_fetched_free(&r);
+  }
+  long took = ctui_wm_net_now() - t0;
+  CTUI_TEST_ASSERT(seen == 0xff && took < 3500 && ctui_wm_fetch_pending(f) == 0,
+                   "eight slow ones on four workers: two rounds (%ld ms)",
+                   took);
+
+  /* the server gone: the cached one still answers, marked stale */
+  kill(pid, SIGKILL);
+  waitpid(pid, NULL, 0);
+  CTUI_TEST_ASSERT(fetch1(f, u[0], 1, &r) && r.from == CTUI_WM_FETCH_STALE &&
+                       eq(r.body, "one") && r.err[0],
+                   "the net failing: the cache's copy, stale, with why");
+  ctui_wm_fetched_free(&r);
+  CTUI_TEST_ASSERT(fetch1(f, u[2], 1, &r) && r.status == 0 && !r.body &&
+                       r.err[0],
+                   "nothing cached: status 0, with why");
+  ctui_wm_fetch_free(f);
+
+  /* freed with a request running: it runs out on its own */
+  f = ctui_wm_fetch_new(&NET, 1, NULL);
+  ctui_wm_fetch_get(f, &slow, 0, NULL);
+  ctui_wm_fetch_free(f);
+  CTUI_TEST_ASSERT(1, "freed with a request running: no wait, no crash");
+  rm_dir(dir);
+}
+
+int main(void) {
+  ctui_log_init(E_ERR);
+  snprintf(g_dir, sizeof g_dir, "/tmp/ctui-web-test-XXXXXX");
+  if (!mkdtemp(g_dir)) {
+    return 1;
+  }
+  test_xml();
+  test_charset();
+  test_dates();
+  test_real_feeds();
+  test_made_up_feeds();
+  test_discovery();
+  test_cache();
+  test_fetch();
+  char cache[128];
+  snprintf(cache, sizeof cache, "%s/cache", g_dir);
+  rmdir(cache);
+  rmdir(g_dir);
+  return ctui_test_summary();
+}

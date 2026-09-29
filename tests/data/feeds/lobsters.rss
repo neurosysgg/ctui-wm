@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Lobsters</title>
+    <link>https://lobste.rs/</link>
+    <atom:link href="https://lobste.rs/rss?token=0000000000000000000000000000000000000000000000000000000000000000" rel="self"/>
+    <description></description>
+    <pubDate>Mon, 28 Sep 2026 11:18:16 -0500</pubDate>
+    <ttl>120</ttl>
+    <item>
+      <title>Bill Gates tries to install Movie Maker</title>
+      <link>https://www.techemails.com/p/bill-gates-tries-to-install-movie-maker</link>
+      <guid>https://lobste.rs/s/lfqtgh</guid>
+      <author>techemails.com via nrposner</author>
+      <pubDate>Mon, 28 Sep 2026 11:18:16 -0500</pubDate>
+      <comments>https://lobste.rs/s/lfqtgh/bill_gates_tries_install_movie_maker</comments>
+      <description>&lt;p&gt;&lt;a href="https://lobste.rs/s/lfqtgh/bill_gates_tries_install_movie_maker"&gt;Comments&lt;/a&gt;&lt;/p&gt;</description>
+      <category>windows</category>
+    </item>
+    <item>
+      <title>What Would A Serious AI Product Look Like?</title>
+      <link>https://blog.glyph.im/2026/09/serious-ai-product.html</link>
+      <guid>https://lobste.rs/s/q2rymh</guid>
+      <author>blog.glyph.im via Corbin</author>
+      <pubDate>Mon, 28 Sep 2026 12:01:01 -0500</pubDate>
+      <comments>https://lobste.rs/s/q2rymh/what_would_serious_ai_product_look_like</comments>
+      <description>&lt;p&gt;&lt;a href="https://lobste.rs/s/q2rymh/what_would_serious_ai_product_look_like"&gt;Comments&lt;/a&gt;&lt;/p&gt;</description>
+      <category>design</category>
+      <category>a11y</category>
+      <category>vibecoding</category>
+    </item>
+    <item>
+      <title>Yes, no AI is now a feature</title>
+      <link>https://blog.documentfoundation.org/blog/2026/09/03/yes-no-ai-is-now-a-feature/</link>
+      <guid>https://lobste.rs/s/sxcz4v</guid>
+      <author>blog.documentfoundation.org via johnolinda</author>
+      <pubDate>Mon, 28 Sep 2026 04:58:26 -0500</pubDate>
+      <comments>https://lobste.rs/s/sxcz4v/yes_no_ai_is_now_feature</comments>
+      <description>&lt;p&gt;&lt;a href="https://lobste.rs/s/sxcz4v/yes_no_ai_is_now_feature"&gt;Comments&lt;/a&gt;&lt;/p&gt;</description>
+      <category>practices</category>
+      <category>vibecoding</category>
+    </item>
+</channel>
+</rss>

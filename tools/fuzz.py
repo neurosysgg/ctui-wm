@@ -19,10 +19,12 @@ entries, Exec argv, INI), git (log/status/refs/show, gh's search pages
 and errors, cards), files (clipboard,
 base64, URLs, chooser filters), vmsxml (libvirt XML), text (art, tab
 groups, palette, river keys, window memory, timedatectl, wpctl, ddcutil,
-escapes), http (the net plugin's replies, URLs, redirects), mail
+escapes), http (the net plugin's replies, whole and in pieces, URLs,
+redirects), mail
 (Thunderbird's prefs.js and the accounts in it, its logins.json, IMAP
 responses, OAuth2 token replies, base64), markup
-(markdown and HTML documents laid out at a width).
+(markdown and HTML documents laid out at a width), feed (src/web's
+feeds in any charset, the XML reader, charsets, dates, feed links).
 """
 import argparse
 import glob
@@ -170,7 +172,11 @@ def seeds(name):
                 b"\x00HTTP/1.0 302 Found\nLocation: /next?a=1\n\nbody",
                 j(b"\x01https://api.open-meteo.com/v1/forecast?latitude=1",
                   "//geocoding-api.open-meteo.com/v1/search"),
-                j(b"\x01http://[::1]:8080/dir/page#frag", "../other")]
+                j(b"\x01http://[::1]:8080/dir/page#frag", "../other"),
+                b"\x02\x07HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n"
+                b"Transfer-Encoding: chunked\r\n\r\n4;x=y\r\nWiki\r\n"
+                b"5\r\npedia\r\n0\r\n\r\n",
+                b"\x02\x2aHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhelloXX"]
     if name == "mail":
         # made up, shaped like Thunderbird's (never the user's own files:
         # addresses)
@@ -208,6 +214,19 @@ def seeds(name):
                 b'\x03{"access_token":"A","expires_in":3599,"refresh_token":"R2"}',
                 b'\x03{"error":"invalid_grant","error_description":"a\\r\\nb"}',
                 b"\x04AHVz ZXIA\r\ncHc="]
+    if name == "feed":
+        feeds = [read(p) for p in
+                 sorted(glob.glob(os.path.join(ROOT, "tests/data/feeds/*")))]
+        return ([b"\x00" + f for f in feeds if f] +
+                [b"\x01" + f for f in feeds[:3] if f] +
+                [b"\x02windows-1252\0caf\xe9 \x93q\x94",
+                 b"\x02utf-8\0\xef\xbb\xbfok \xff\xed\xa0\x80",
+                 b"\x02koi8-r\0\xf0\xd2\xc9",
+                 b"\x03Tue, 22 Sep 2026 11:09:27 +0200",
+                 b"\x032026-09-22T11:09:27.123+02:00",
+                 b"\x04<html><head><link rel=alternate type="
+                 b"application/rss+xml href='/f?a=1&amp;b'><meta "
+                 b"charset=x></head><body>"])
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",

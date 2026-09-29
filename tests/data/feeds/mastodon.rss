@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:webfeeds="http://webfeeds.org/rss/1.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Mastodon</title>
+    <description>Public posts from @Mastodon@mastodon.social</description>
+    <link>https://mastodon.social/@Mastodon</link>
+    <image>
+      <url>https://files.mastodon.social/accounts/avatars/000/013/179/original/b4ceb19c9c54ec7e.png</url>
+      <title>Mastodon</title>
+      <link>https://mastodon.social/@Mastodon</link>
+    </image>
+    <lastBuildDate>Tue, 25 Aug 2026 14:11:16 +0000</lastBuildDate>
+    <webfeeds:icon>https://files.mastodon.social/accounts/avatars/000/013/179/original/b4ceb19c9c54ec7e.png</webfeeds:icon>
+    <generator>Mastodon v4.8.0-alpha.3+pr-40283-7f6b1dc</generator>
+    <item>
+      <guid isPermaLink="true">https://mastodon.social/@Mastodon/117156549508722805</guid>
+      <link>https://mastodon.social/@Mastodon/117156549508722805</link>
+      <pubDate>Tue, 25 Aug 2026 14:11:16 +0000</pubDate>
+      <description>&lt;p&gt;Hannah Aubry is leaving Mastodon after her time with us as community director and board member. We’re very grateful for her contributions, ideas, and commitment to Mastodon and the fediverse. Thank you, Hannah! We wish you all the very best for what comes next.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <guid isPermaLink="true">https://mastodon.social/@Mastodon/117117221397911074</guid>
+      <link>https://mastodon.social/@Mastodon/117117221397911074</link>
+      <pubDate>Tue, 18 Aug 2026 15:29:36 +0000</pubDate>
+      <description>&lt;p&gt;After publishing the results of Discovery Week, we can now give you a first sneak peak at Mastodon 5.0, our next big version. It will bring a new visual look to your screens, a refreshed and calmer layout, as well as a new composer.&lt;/p&gt;&lt;p&gt;&lt;a href="https://blog.joinmastodon.org/2026/08/5.0-laying-the-foundation/" target="_blank" rel="nofollow noopener" translate="no"&gt;&lt;span class="invisible"&gt;https://&lt;/span&gt;&lt;span class="ellipsis"&gt;blog.joinmastodon.org/2026/08/&lt;/span&gt;&lt;span class="invisible"&gt;5.0-laying-the-foundation/&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;p&gt;&lt;a href="https://mastodon.social/tags/mastodon" class="mention hashtag" rel="tag"&gt;#&lt;span&gt;mastodon&lt;/span&gt;&lt;/a&gt; &lt;a href="https://mastodon.social/tags/mastodon5" class="mention hashtag" rel="tag"&gt;#&lt;span&gt;mastodon5&lt;/span&gt;&lt;/a&gt;.0&lt;/p&gt;</description>
+      <category>mastodon</category>
+      <category>Mastodon5</category>
+    </item>
+    <item>
+      <guid isPermaLink="true">https://mastodon.social/@Mastodon/117093587981367953</guid>
+      <link>https://mastodon.social/@Mastodon/117093587981367953</link>
+      <pubDate>Fri, 14 Aug 2026 11:19:19 +0000</pubDate>
+      <description>&lt;p&gt;Here is a &lt;a href="https://mastodon.social/tags/FeaturedServer" class="mention hashtag" rel="tag"&gt;#&lt;span&gt;FeaturedServer&lt;/span&gt;&lt;/a&gt; for 🌎 Earth, 🦎 Earthlings, and their ⚖️ Advocates...&lt;/p&gt;&lt;p&gt;&lt;a href="https://earth.law/about" target="_blank" rel="nofollow noopener" translate="no"&gt;&lt;span class="invisible"&gt;https://&lt;/span&gt;&lt;span class=""&gt;earth.law/about&lt;/span&gt;&lt;span class="invisible"&gt;&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;p&gt;Earth.Law is for:&lt;br /&gt;📜 Environmental lawyers &amp;amp; policy-makers&lt;br /&gt;🦋 Conservationists &amp;amp; ecologists&lt;br /&gt;🔬 Scientists in related fields&lt;br /&gt;📚 Educators and students of environmental studies&lt;br /&gt;🎤 Activists &amp;amp; advocates&lt;/p&gt;&lt;p&gt;♻️ Hosted on a dedicated server in 🇫🇮 Helsinki and recognised by the Green Web Foundation for using renewable energy.&lt;/p&gt;&lt;p&gt; &lt;a href="https://mastodon.social/tags/CommunitySpotlight" class="mention hashtag" rel="tag"&gt;#&lt;span&gt;CommunitySpotlight&lt;/span&gt;&lt;/a&gt; &lt;a href="https://mastodon.social/tags/Fediverse" class="mention hashtag" rel="tag"&gt;#&lt;span&gt;Fediverse&lt;/span&gt;&lt;/a&gt; &lt;a href="https://mastodon.social/tags/Mastodon" class="mention hashtag" rel="tag"&gt;#&lt;span&gt;Mastodon&lt;/span&gt;&lt;/a&gt; &lt;a href="https://mastodon.social/tags/SocialWeb" class="mention hashtag" rel="tag"&gt;#&lt;span&gt;SocialWeb&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;</description>
+      <category>featuredserver</category>
+      <category>communityspotlight</category>
+      <category>fediverse</category>
+      <category>mastodon</category>
+      <category>socialweb</category>
+    </item>
+</channel>
+</rss>

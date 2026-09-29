@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+ <link rel="self" href="http://www.youtube.com/feeds/videos.xml?channel_id=UCsBjURrPoezykLs9EqgamOA"/>
+ <id>yt:channel:sBjURrPoezykLs9EqgamOA</id>
+ <yt:channelId>sBjURrPoezykLs9EqgamOA</yt:channelId>
+ <title>Fireship</title>
+ <link rel="alternate" href="https://www.youtube.com/channel/UCsBjURrPoezykLs9EqgamOA"/>
+ <author>
+  <name>Fireship</name>
+  <uri>https://www.youtube.com/channel/UCsBjURrPoezykLs9EqgamOA</uri>
+ </author>
+ <published>2017-04-07T18:17:23+00:00</published>
+ <entry>
+  <id>yt:video:OuNKBjuV7A4</id>
+  <yt:videoId>OuNKBjuV7A4</yt:videoId>
+  <yt:channelId>UCsBjURrPoezykLs9EqgamOA</yt:channelId>
+  <title>DHH has gone completely off the rails...</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=OuNKBjuV7A4"/>
+  <author>
+   <name>Fireship</name>
+   <uri>https://www.youtube.com/channel/UCsBjURrPoezykLs9EqgamOA</uri>
+  </author>
+  <published>2026-09-28T19:27:59+00:00</published>
+  <updated>2026-09-29T06:01:17+00:00</updated>
+  <media:group>
+   <media:title>DHH has gone completely off the rails...</media:title>
+   <media:content url="https://www.youtube.com/v/OuNKBjuV7A4?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i4.ytimg.com/vi/OuNKBjuV7A4/hqdefault.jpg" width="480" height="360"/>
+   <media:description>CodeRabbit Triage prioritizes all your team's pull requests for you. Try it free: https://coderabbit.link/fireship-014
+
+DHH told 1,200 Rails developers that writing code by hand is over... so let's find out which programming skills are actually still worth having.
+
+Want more Fireship?
+
+🗞️ Newsletter: https://bytes.dev
+🧠 Courses: https://fireship.dev</media:description>
+   <media:community>
+    <media:starRating count="18210" average="5.00" min="1" max="5"/>
+    <media:statistics views="800404"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:c1rPlzxSZ8E</id>
+  <yt:videoId>c1rPlzxSZ8E</yt:videoId>
+  <yt:channelId>UCsBjURrPoezykLs9EqgamOA</yt:channelId>
+  <title>Meta is pivoting again... everything you missed from Connect 2026</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=c1rPlzxSZ8E"/>
+  <author>
+   <name>Fireship</name>
+   <uri>https://www.youtube.com/channel/UCsBjURrPoezykLs9EqgamOA</uri>
+  </author>
+  <published>2026-09-25T19:22:32+00:00</published>
+  <updated>2026-09-26T09:31:33+00:00</updated>
+  <media:group>
+   <media:title>Meta is pivoting again... everything you missed from Connect 2026</media:title>
+   <media:content url="https://www.youtube.com/v/c1rPlzxSZ8E?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i4.ytimg.com/vi/c1rPlzxSZ8E/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Get $100 in Hyperagent bonus credits when you sign up for a paid plan - https://www.hyperagent.com/fireship100
+
+In this video we break down everything from Meta Connect 2026. Let's dive in. 
+
+Want more Fireship?
+
+🗞️ Newsletter: https://bytes.dev
+🧠 Courses: https://fireship.dev</media:description>
+   <media:community>
+    <media:starRating count="16461" average="5.00" min="1" max="5"/>
+    <media:statistics views="1420992"/>
+   </media:community>
+  </media:group>
+ </entry>
+ <entry>
+  <id>yt:video:ylO0DQeVEBQ</id>
+  <yt:videoId>ylO0DQeVEBQ</yt:videoId>
+  <yt:channelId>UCsBjURrPoezykLs9EqgamOA</yt:channelId>
+  <title>The most expensive 33 hours in WordPress history...</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=ylO0DQeVEBQ"/>
+  <author>
+   <name>Fireship</name>
+   <uri>https://www.youtube.com/channel/UCsBjURrPoezykLs9EqgamOA</uri>
+  </author>
+  <published>2026-09-23T17:17:22+00:00</published>
+  <updated>2026-09-27T12:07:34+00:00</updated>
+  <media:group>
+   <media:title>The most expensive 33 hours in WordPress history...</media:title>
+   <media:content url="https://www.youtube.com/v/ylO0DQeVEBQ?version=3" type="application/x-shockwave-flash" width="640" height="390"/>
+   <media:thumbnail url="https://i2.ytimg.com/vi/ylO0DQeVEBQ/hqdefault.jpg" width="480" height="360"/>
+   <media:description>Greptile is the only AI code reviewer that actually runs your code. Try it for free: http://greptile.com/go/fireship
+
+Automattic's board fired WordPress co-founder Matt Mullenweg while he was at Burning Man... 33 hours later, he replaced the board and declared himself a pirate. Let's dive in.
+
+Want more Fireship?
+
+🗞️ Newsletter: https://bytes.dev
+🧠 Courses: https://fireship.dev</media:description>
+   <media:community>
+    <media:starRating count="15136" average="5.00" min="1" max="5"/>
+    <media:statistics views="1160376"/>
+   </media:community>
+  </media:group>
+ </entry>
+</feed>

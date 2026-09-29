@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US">
+  <id>tag:github.com,2008:https://github.com/kovidgoyal/kitty/releases</id>
+  <link type="text/html" rel="alternate" href="https://github.com/kovidgoyal/kitty/releases"/>
+  <link type="application/atom+xml" rel="self" href="https://github.com/kovidgoyal/kitty/releases.atom"/>
+  <title>Release notes from kitty</title>
+  <updated>2026-09-28T09:36:25Z</updated>
+  <entry>
+    <id>tag:github.com,2008:Repository/71056775/nightly</id>
+    <updated>2026-09-28T21:29:45Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/kovidgoyal/kitty/releases/tag/nightly"/>
+    <title>Nightly builds</title>
+    <content type="html">&lt;p&gt;Nightly release, generated on: 2026-09-28 21:29:44 UTC from commit: &lt;a class=&quot;commit-link&quot; data-hovercard-type=&quot;commit&quot; data-hovercard-url=&quot;https://github.com/kovidgoyal/kitty/commit/c73326a9d861eba56b97a068ffd9ea5fd4a75d2d/hovercard&quot; href=&quot;https://github.com/kovidgoyal/kitty/commit/c73326a9d861eba56b97a068ffd9ea5fd4a75d2d&quot;&gt;&lt;tt&gt;c73326a&lt;/tt&gt;&lt;/a&gt;. For how to install nightly builds, see: &lt;a href=&quot;https://sw.kovidgoyal.net/kitty/binary/#customizing-the-installation&quot; rel=&quot;nofollow&quot;&gt;https://sw.kovidgoyal.net/kitty/binary/#customizing-the-installation&lt;/a&gt;&lt;/p&gt;</content>
+    <author>
+      <name>kovidgoyal</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/1308621?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/71056775/v0.49.1</id>
+    <updated>2026-09-24T05:15:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/kovidgoyal/kitty/releases/tag/v0.49.1"/>
+    <title>version 0.49.1</title>
+    <content type="html">&lt;p&gt;Release version 0.49.1. For changelog, see &lt;a href=&quot;https://sw.kovidgoyal.net/kitty/changelog/#detailed-list-of-changes&quot; rel=&quot;nofollow&quot;&gt;https://sw.kovidgoyal.net/kitty/changelog/#detailed-list-of-changes&lt;/a&gt; GPG key used for signing tarballs is: &lt;a href=&quot;https://calibre-ebook.com/signatures/kovid.gpg&quot; rel=&quot;nofollow&quot;&gt;https://calibre-ebook.com/signatures/kovid.gpg&lt;/a&gt;&lt;/p&gt;</content>
+    <author>
+      <name>kovidgoyal</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/1308621?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/71056775/v0.49.0</id>
+    <updated>2026-09-21T04:03:41Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/kovidgoyal/kitty/releases/tag/v0.49.0"/>
+    <title>version 0.49.0</title>
+    <content type="html">&lt;p&gt;Release version 0.49.0. For changelog, see &lt;a href=&quot;https://sw.kovidgoyal.net/kitty/changelog/#detailed-list-of-changes&quot; rel=&quot;nofollow&quot;&gt;https://sw.kovidgoyal.net/kitty/changelog/#detailed-list-of-changes&lt;/a&gt; GPG key used for signing tarballs is: &lt;a href=&quot;https://calibre-ebook.com/signatures/kovid.gpg&quot; rel=&quot;nofollow&quot;&gt;https://calibre-ebook.com/signatures/kovid.gpg&lt;/a&gt;&lt;/p&gt;</content>
+    <author>
+      <name>kovidgoyal</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/1308621?s=60&amp;v=4"/>
+  </entry>
+</feed>

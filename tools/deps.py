@@ -59,13 +59,14 @@ ALLOWED = {
     'src/zone': ['src/base', 'src/widgets', 'src/compositor', 'src'],
     'src/app': ['src/base', 'src/xdg'],
     'src/markup': ['src/base'],
+    'src/web': ['src/base', 'src/markup'],
     'src/super': ['src/*', 'src'],
     'src/main': ['src/*', 'src'],
     'plugins/*': ['src/base', 'src/xdg', 'src/widgets', 'src'],
     'apps/*': ['src/base', 'src/app', 'src/xdg', 'src/launcher',
-               'src/compositor', 'src/markup'],
+               'src/compositor', 'src/markup', 'src/web'],
     'apps/*/ui': ['src/base', 'src/app', 'src/xdg', 'src/launcher',
-                  'src/compositor', 'src/markup'],
+                  'src/compositor', 'src/markup', 'src/web'],
 }
 # (from, to) -> why it stays
 KNOWN = {

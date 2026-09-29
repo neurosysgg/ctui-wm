@@ -153,7 +153,7 @@ gen/%-protocol.c: %.xml
 CTUI_SRC = $(wildcard $(CTUI_DIR)/src/*.c $(CTUI_DIR)/src/core/*.c $(CTUI_DIR)/src/widgets/*.c)
 CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/src/widgets/*.h)
 # src/app/ is the built-in apps' shell (app/appshell.h): theirs, not ctui-wm's
-WM_SRC = $(filter-out src/app/% src/markup/%,$(wildcard src/*.c src/*/*.c)) \
+WM_SRC = $(filter-out src/app/% src/markup/% src/web/%,$(wildcard src/*.c src/*/*.c)) \
 	$(GEN_C)
 WM_HDR = $(wildcard src/*.h src/*/*.h)
 
@@ -164,7 +164,8 @@ WM_HDR = $(wildcard src/*.h src/*/*.h)
 # app naming more adds them in APP_EXTRA_NAME.
 APPS = $(filter-out $(NO_APPS),$(notdir $(wildcard apps/*)))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
-APP_LIB = $(wildcard src/app/*.c src/markup/*.c) src/base/json.c src/base/jsonedit.c \
+APP_LIB = $(wildcard src/app/*.c src/markup/*.c src/web/*.c) src/base/json.c src/base/jsonedit.c \
+	src/base/charset.c \
 	src/base/config.c src/base/hub.c src/base/hubconn.c src/base/kittyctl.c \
 	src/base/spawn.c src/xdg/mime.c src/xdg/apps.c
 # ctui-files: the clipboard (copying and pasting files), the plugin loader
@@ -345,7 +346,7 @@ TEST_BIN = $(patsubst tests/%.c,$(BIN)/test-%,$(TEST_SRC))
 TEST_RUN = $(if $(T),$(foreach t,$(TEST_BIN),\
 	$(if $(findstring $(T),$(notdir $t)),$t)),$(TEST_BIN))
 LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
-	$(wildcard src/markup/*.c) \
+	$(wildcard src/markup/*.c) $(wildcard src/web/*.c) \
 	$(filter-out $(patsubst %,apps/%/%,$(NO_APPS)),$(wildcard apps/*/*.c)) \
 	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C) \
 	$(filter-out plugins/viz/plugin.c,$(VIZ_SRC)) $(UDSP_SRC) \
