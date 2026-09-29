@@ -11,6 +11,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "drawn_fixture.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -206,6 +207,13 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "ᛒ AirPods 80%"),
                    "one row: what's connected");
   ctui_screen_free(screen);
+  drawn_begin();
+  screen = render(&bv, 1, 32);
+  CTUI_TEST_ASSERT(drawn_at(screen, 0, 0, 2) && drawn_cells(screen, 0) == 2 &&
+                       ctui_test_row_contains(screen, 0, " AirPods 80%"),
+                   "in a look: the rune drawn");
+  ctui_screen_free(screen);
+  drawn_end();
   bt.adapters[1].discovering = 0;
   bt.devices[1].connected = 0;
   load(&bt, &bv);

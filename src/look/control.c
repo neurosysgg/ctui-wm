@@ -6,7 +6,9 @@
 
 static int min2(int a, int b) { return a < b ? a : b; }
 static int max2(int a, int b) { return a > b ? a : b; }
-static int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+static int clamp(int v, int lo, int hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
 
 /* value of max as a share of len px, rounded */
 static int share(int value, int max, int len) {
@@ -83,9 +85,17 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
     c->max = len;
     break;
   }
+  case CTUI_WM_CTL_PICTO:
+    ctui_wm_picto_snap(c->picto, !!(c->flags & CTUI_WM_CTL_OFF), &c->value,
+                       &c->max);
+    c->span = 0;
+    break;
   default:
     c->value = c->max = c->span = 0;
     break;
+  }
+  if (c->kind != CTUI_WM_CTL_PICTO) {
+    c->picto = CTUI_WM_PICTO_NONE;
   }
   /* what a kind doesn't draw mustn't split its cache entries */
   int button = c->kind == CTUI_WM_CTL_BUTTON || c->kind == CTUI_WM_CTL_CHIP;
@@ -106,9 +116,9 @@ uint64_t ctui_wm_control_key(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
                              int w, int h) {
   CTUI_WM_CONTROL s = *c;
   ctui_wm_control_snap(&s, l, w, h);
-  const uint32_t f[] = {(uint32_t)s.kind,  (uint32_t)s.value, (uint32_t)s.max,
-                        (uint32_t)s.span,  s.flags,           (uint32_t)s.glyph,
-                        (uint32_t)w,       (uint32_t)h};
+  const uint32_t f[] = {(uint32_t)s.kind, (uint32_t)s.value, (uint32_t)s.max,
+                        (uint32_t)s.span, s.flags,           (uint32_t)s.glyph,
+                        (uint32_t)w,      (uint32_t)h,       (uint32_t)s.picto};
   uint64_t k = ctui_wm_look_hash(l);
   for (size_t i = 0; i < sizeof f / sizeof *f; i++) {
     for (int b = 0; b < 4; b++) {
@@ -333,9 +343,9 @@ static void paint_scroll(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
   /* 95's track: a checker of highlight and face */
   for (int y = 0; y < h; y++) {
     for (int x = 0; x < w; x++) {
-      int r = !l->bevel               ? CTUI_WM_LOOK_GROOVE
+      int r = !l->bevel       ? CTUI_WM_LOOK_GROOVE
               : ((x ^ y) & 1) ? CTUI_WM_LOOK_HIGHLIGHT
-                                      : CTUI_WM_LOOK_FACE;
+                              : CTUI_WM_LOOK_FACE;
       ctui_wm_paint_px(cv, x, y, role(l, r));
     }
   }
@@ -355,14 +365,33 @@ void ctui_wm_control_paint(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
     ctui_wm_paint_rect(&cv, 0, 0, w, h, role(l, CTUI_WM_LOOK_FACE));
   }
   switch (c->kind) {
-  case CTUI_WM_CTL_SLIDER: paint_slider(&cv, c, l); break;
-  case CTUI_WM_CTL_LEVEL: paint_level(&cv, c, l); break;
-  case CTUI_WM_CTL_SIGNAL: paint_signal(&cv, c, l); break;
-  case CTUI_WM_CTL_CHECK: paint_check(&cv, c, l); break;
-  case CTUI_WM_CTL_TOGGLE: paint_toggle(&cv, c, l); break;
+  case CTUI_WM_CTL_SLIDER:
+    paint_slider(&cv, c, l);
+    break;
+  case CTUI_WM_CTL_LEVEL:
+    paint_level(&cv, c, l);
+    break;
+  case CTUI_WM_CTL_SIGNAL:
+    paint_signal(&cv, c, l);
+    break;
+  case CTUI_WM_CTL_CHECK:
+    paint_check(&cv, c, l);
+    break;
+  case CTUI_WM_CTL_TOGGLE:
+    paint_toggle(&cv, c, l);
+    break;
   case CTUI_WM_CTL_BUTTON:
-  case CTUI_WM_CTL_CHIP: paint_button(&cv, c, l); break;
-  case CTUI_WM_CTL_SCROLL: paint_scroll(&cv, c, l); break;
-  default: break;
+  case CTUI_WM_CTL_CHIP:
+    paint_button(&cv, c, l);
+    break;
+  case CTUI_WM_CTL_SCROLL:
+    paint_scroll(&cv, c, l);
+    break;
+  case CTUI_WM_CTL_PICTO:
+    ctui_wm_picto_paint(&cv, 0, 0, w, h, c->picto, c->value, c->max,
+                        !!(c->flags & CTUI_WM_CTL_OFF), l);
+    break;
+  default:
+    break;
   }
 }

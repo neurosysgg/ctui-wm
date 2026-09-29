@@ -10,6 +10,7 @@
 #include "look/look.h"
 #include "look/lookconf.h"
 #include "look/paint.h"
+#include "look/picto.h"
 #include "widgets/drawn.h"
 #include "widgets/icon.h"
 
@@ -64,8 +65,8 @@ static const char *row(const unsigned char *rgba, int w, const CTUI_WM_LOOK *l,
   return s;
 }
 
-static int count(const unsigned char *rgba, int w, int h,
-                 const CTUI_WM_LOOK *l, char letter) {
+static int count(const unsigned char *rgba, int w, int h, const CTUI_WM_LOOK *l,
+                 char letter) {
   int n = 0;
   for (int y = 0; y < h; y++) {
     for (int x = 0; x < w; x++) {
@@ -93,8 +94,7 @@ static void test_looks(void) {
                    "no such built-in");
   CTUI_TEST_ASSERT(ctui_wm_look_builtin("win95", &l) == 0 &&
                        l.color[CTUI_WM_LOOK_FACE][0] == 0xc0 &&
-                       l.color[CTUI_WM_LOOK_ACCENT][2] == 0x80 &&
-                       l.bevel == 2,
+                       l.color[CTUI_WM_LOOK_ACCENT][2] == 0x80 && l.bevel == 2,
                    "win95: silver face, navy accent, 2 px bevels");
   int roundtrip = 1;
   for (int r = 0; r < CTUI_WM_LOOK_ROLES; r++) {
@@ -266,18 +266,17 @@ static void test_slider(void) {
   /* an 11 px thumb (20 / 2, odd) travels 29 px */
   CTUI_TEST_ASSERT(c.value == 15 && c.max == 29, "snapped to the thumb's x");
   CTUI_TEST_ASSERT(
-      ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 51, 100, 0, 0,
-                                             0},
-                          &l, 40, 20) ==
-              ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 50,
-                                                     100, 0, 0, 0},
-                                  &l, 40, 20) &&
-          ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 60, 100,
-                                                 0, 0, 0},
-                              &l, 40, 20) !=
-              ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 50,
-                                                     100, 0, 0, 0},
-                                  &l, 40, 20),
+      ctui_wm_control_key(
+          &(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 51, 100, 0, 0, 0, 0}, &l, 40,
+          20) == ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 50,
+                                                        100, 0, 0, 0, 0},
+                                     &l, 40, 20) &&
+          ctui_wm_control_key(
+              &(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 60, 100, 0, 0, 0, 0}, &l,
+              40, 20) !=
+              ctui_wm_control_key(
+                  &(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 50, 100, 0, 0, 0, 0},
+                  &l, 40, 20),
       "50 %% and 51 %% are one image, 60 %% another");
 
   const unsigned char *p = paint(ctl(CTUI_WM_CTL_SLIDER, 50, 100), &l, 40, 20);
@@ -295,7 +294,8 @@ static void test_slider(void) {
   p = paint(ctl(CTUI_WM_CTL_SLIDER, 0, 100), &l, 40, 20);
   CTUI_TEST_ASSERT(px(p, 40, &l, 0, 1) == 'h', "0: the thumb at the left");
   p = paint(ctl(CTUI_WM_CTL_SLIDER, 150, 100), &l, 40, 20);
-  CTUI_TEST_ASSERT(px(p, 40, &l, 39, 10) == 'd' && px(p, 40, &l, 28, 1) == '.' &&
+  CTUI_TEST_ASSERT(px(p, 40, &l, 39, 10) == 'd' &&
+                       px(p, 40, &l, 28, 1) == '.' &&
                        px(p, 40, &l, 29, 1) == 'h',
                    "over max: clamped to the right end");
   CTUI_WM_CONTROL off = ctl(CTUI_WM_CTL_SLIDER, 50, 100);
@@ -315,7 +315,8 @@ static void test_level_signal(void) {
   /* the field y 3-14 (3 px margins), 2 px edge: the fill from x 2, 26 px */
   CTUI_TEST_ASSERT(px(p, 30, &l, 0, 2) == '.' && px(p, 30, &l, 0, 3) == 's' &&
                        strcmp(row(p, 30, &l, 9, 0, 30),
-                              "sdaaaaaaaaaaaaagggggggggggggl" "h") == 0,
+                              "sdaaaaaaaaaaaaagggggggggggggl"
+                              "h") == 0,
                    "a solid level at half (%s)", row(p, 30, &l, 9, 0, 30));
   CTUI_WM_CONTROL c = ctl(CTUI_WM_CTL_LEVEL, 50, 100);
   ctui_wm_control_snap(&c, &l, 30, 18);
@@ -323,26 +324,24 @@ static void test_level_signal(void) {
   l.chunk = 4;
   l.gap = 2;
   p = paint(ctl(CTUI_WM_CTL_LEVEL, 100, 100), &l, 30, 18);
-  CTUI_TEST_ASSERT(strcmp(row(p, 30, &l, 9, 0, 30),
-                          "sdgaaaaggaaaaggaaaaggaaaaggglh") == 0,
-                   "chunks, a px clear of the edge (%s)",
-                   row(p, 30, &l, 9, 0, 30));
+  CTUI_TEST_ASSERT(
+      strcmp(row(p, 30, &l, 9, 0, 30), "sdgaaaaggaaaaggaaaaggaaaaggglh") == 0,
+      "chunks, a px clear of the edge (%s)", row(p, 30, &l, 9, 0, 30));
 
   l = test_look();
   /* 4 bars 3 px wide, 2 apart, over 14 px (3 px margins) */
   p = paint(ctl(CTUI_WM_CTL_SIGNAL, 2, 4), &l, 18, 20);
-  CTUI_TEST_ASSERT(px(p, 18, &l, 1, 15) == 'a' && px(p, 18, &l, 1, 13) == '.' &&
-                       px(p, 18, &l, 6, 12) == 'a' &&
-                       px(p, 18, &l, 11, 12) == 'g' &&
-                       px(p, 18, &l, 16, 4) == 'g' &&
-                       px(p, 18, &l, 16, 2) == '.',
-                   "2 of 4 bars lit, rising");
   CTUI_TEST_ASSERT(
-      ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SIGNAL, 9, 4, 0, 0, 0},
-                          &l, 18, 20) ==
-          ctui_wm_control_key(
-              &(CTUI_WM_CONTROL){CTUI_WM_CTL_SIGNAL, 4, 4, 0, 0, 0}, &l, 18,
-              20),
+      px(p, 18, &l, 1, 15) == 'a' && px(p, 18, &l, 1, 13) == '.' &&
+          px(p, 18, &l, 6, 12) == 'a' && px(p, 18, &l, 11, 12) == 'g' &&
+          px(p, 18, &l, 16, 4) == 'g' && px(p, 18, &l, 16, 2) == '.',
+      "2 of 4 bars lit, rising");
+  CTUI_TEST_ASSERT(
+      ctui_wm_control_key(
+          &(CTUI_WM_CONTROL){CTUI_WM_CTL_SIGNAL, 9, 4, 0, 0, 0, 0}, &l, 18,
+          20) == ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SIGNAL, 4,
+                                                        4, 0, 0, 0, 0},
+                                     &l, 18, 20),
       "more than max lit: all of them");
 }
 
@@ -373,10 +372,10 @@ static void test_toggles(void) {
                    "on: the thumb right, the accent");
   CTUI_TEST_ASSERT(
       ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 5, 10, 0,
-                                             CTUI_WM_CTL_CHECKED, 0},
+                                             CTUI_WM_CTL_CHECKED, 0, 0},
                           &l, 36, 20) ==
           ctui_wm_control_key(
-              &(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 5, 10, 0, 0, 0}, &l, 36,
+              &(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 5, 10, 0, 0, 0, 0}, &l, 36,
               20),
       "a flag a kind doesn't draw doesn't split its images");
 }
@@ -435,20 +434,20 @@ static void test_buttons(void) {
 
 static void test_scroll(void) {
   CTUI_WM_LOOK l = test_look();
-  CTUI_WM_CONTROL c = {CTUI_WM_CTL_SCROLL, 75, 100, 25, 0, 0};
+  CTUI_WM_CONTROL c = {CTUI_WM_CTL_SCROLL, 75, 100, 25, 0, 0, 0};
   const unsigned char *p = paint(c, &l, 10, 40);
-  CTUI_TEST_ASSERT(px(p, 10, &l, 0, 0) == 'f' && px(p, 10, &l, 1, 0) == 'h' &&
-                       px(p, 10, &l, 0, 30) == 'h' &&
-                       px(p, 10, &l, 9, 39) == 'd' &&
-                       px(p, 10, &l, 4, 29) == 'h' && px(p, 10, &l, 5, 29) == 'f',
-                   "vertical: the checker track, the thumb at the end");
+  CTUI_TEST_ASSERT(
+      px(p, 10, &l, 0, 0) == 'f' && px(p, 10, &l, 1, 0) == 'h' &&
+          px(p, 10, &l, 0, 30) == 'h' && px(p, 10, &l, 9, 39) == 'd' &&
+          px(p, 10, &l, 4, 29) == 'h' && px(p, 10, &l, 5, 29) == 'f',
+      "vertical: the checker track, the thumb at the end");
   ctui_wm_control_snap(&c, &l, 10, 40);
   CTUI_TEST_ASSERT(c.value == 30 && c.span == 10 && c.max == 40,
                    "snapped: the thumb's y and length");
-  c = (CTUI_WM_CONTROL){CTUI_WM_CTL_SCROLL, 0, 1000, 1, 0, 0};
+  c = (CTUI_WM_CONTROL){CTUI_WM_CTL_SCROLL, 0, 1000, 1, 0, 0, 0};
   ctui_wm_control_snap(&c, &l, 40, 10);
   CTUI_TEST_ASSERT(c.span == 10, "horizontal: a thumb never under square");
-  c = (CTUI_WM_CONTROL){CTUI_WM_CTL_SCROLL, 3, 10, 20, 0, 0};
+  c = (CTUI_WM_CONTROL){CTUI_WM_CTL_SCROLL, 3, 10, 20, 0, 0, 0};
   p = paint(c, &l, 10, 40);
   CTUI_TEST_ASSERT(px(p, 10, &l, 0, 0) == 'h' && px(p, 10, &l, 9, 39) == 'd',
                    "all of it shown: the thumb fills the track");
@@ -470,9 +469,13 @@ static void test_snap_invariant(void) {
       for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++) {
         int w = sizes[s][0], h = sizes[s][1];
         for (int v = -5; v <= 120; v += 7) {
-          CTUI_WM_CONTROL c = {(CTUI_WM_CTL_KIND)k, v, 100, 30,
+          CTUI_WM_CONTROL c = {(CTUI_WM_CTL_KIND)k,
+                               v,
+                               100,
+                               30,
                                (unsigned)v & 15u,
-                               (CTUI_WM_GLYPH)((v + 7) % CTUI_WM_GLYPHS)};
+                               (CTUI_WM_GLYPH)((v + 7) % CTUI_WM_GLYPHS),
+                               (CTUI_WM_PICTO)((v + 5) % CTUI_WM_PICTOS)};
           if (k == CTUI_WM_CTL_SIGNAL) {
             c.value = v / 20;
             c.max = 5;
@@ -493,8 +496,154 @@ static void test_snap_invariant(void) {
       }
     }
   }
-  CTUI_TEST_ASSERT(bad == 0, "snap keeps pixels and key (%d of %d differ)",
-                   bad, n);
+  CTUI_TEST_ASSERT(bad == 0, "snap keeps pixels and key (%d of %d differ)", bad,
+                   n);
+}
+
+static CTUI_WM_CONTROL picto(CTUI_WM_PICTO p, int value, int max, int off) {
+  return (CTUI_WM_CONTROL){.kind = CTUI_WM_CTL_PICTO,
+                           .picto = p,
+                           .value = value,
+                           .max = max,
+                           .flags = off ? CTUI_WM_CTL_OFF : 0};
+}
+
+/* opaque pixels outside x0..x1 x y0..y1 (inclusive) */
+static int outside(const unsigned char *rgba, int w, int h, int x0, int y0,
+                   int x1, int y1) {
+  int n = 0;
+  for (int y = 0; y < h; y++) {
+    for (int x = 0; x < w; x++) {
+      n += rgba[(y * w + x) * 4 + 3] && (x < x0 || x > x1 || y < y0 || y > y1);
+    }
+  }
+  return n;
+}
+
+static int opaque(const unsigned char *rgba, int w, int h) {
+  return outside(rgba, w, h, w, h, -1, -1);
+}
+
+static void test_pictos(void) {
+  CTUI_WM_LOOK l = test_look();
+  int all_fit = 1, all_scale = 1;
+  for (int p = CTUI_WM_PICTO_NONE + 1; p < CTUI_WM_PICTOS; p++) {
+    CTUI_WM_CONTROL c = picto((CTUI_WM_PICTO)p, 100, 100, 0);
+    ctui_wm_control_snap(&c, &l, 18, 20);
+    const unsigned char *a = paint(c, &l, 18, 20);
+    int n = opaque(a, 18, 20);
+    /* 2 cells of DP-1: the 16x16 grid at 1x, centred from (1, 2) */
+    if (n < 20 || outside(a, 18, 20, 1, 2, 16, 17)) {
+      all_fit = 0;
+      fprintf(stderr, "picto %d: %d px, %d outside its grid\n", p, n,
+              outside(a, 18, 20, 1, 2, 16, 17));
+    }
+    const unsigned char *b = paint(c, &l, 36, 40);
+    all_scale &= opaque(b, 36, 40) == 4 * n;
+  }
+  CTUI_TEST_ASSERT(all_fit, "every pictogram draws inside its 16x16 grid, "
+                            "centred in 2 cells of 9x20");
+  CTUI_TEST_ASSERT(all_scale, "twice the room: each pixel 2x2");
+  CTUI_WM_CONTROL none = picto(CTUI_WM_PICTO_NONE, 0, 0, 0);
+  CTUI_TEST_ASSERT(opaque(paint(none, &l, 18, 20), 18, 20) == 0,
+                   "no pictogram: nothing");
+
+  /* the speaker: a wave for any level, one more each third */
+  static const int levels[][2] = {{0, 0},  {1, 1},  {33, 1},  {34, 2},
+                                  {66, 2}, {67, 3}, {100, 3}, {150, 3}};
+  int waves_ok = 1;
+  for (size_t i = 0; i < sizeof levels / sizeof *levels; i++) {
+    int v = levels[i][0], m = 100;
+    ctui_wm_picto_snap(CTUI_WM_PICTO_SPEAKER, 0, &v, &m);
+    waves_ok &= v == levels[i][1] && m == 3;
+  }
+  CTUI_TEST_ASSERT(waves_ok, "speaker: 0, 1-33, 34-66, 67+ -> 0-3 waves");
+  CTUI_WM_CONTROL sp = picto(CTUI_WM_PICTO_SPEAKER, 0, 100, 0);
+  int body = count(paint(sp, &l, 18, 20), 18, 20, &l, 't');
+  int grew[3];
+  for (int k = 1; k <= 3; k++) {
+    CTUI_WM_CONTROL c = picto(CTUI_WM_PICTO_SPEAKER, 33 * k, 99, 0);
+    ctui_wm_control_snap(&c, &l, 18, 20);
+    grew[k - 1] = count(paint(c, &l, 18, 20), 18, 20, &l, 't') - body;
+  }
+  CTUI_TEST_ASSERT(grew[0] == 4 && grew[1] == 12 && grew[2] == 24,
+                   "the waves: 4, 8 and 12 px (%d %d %d)", grew[0], grew[1],
+                   grew[2]);
+  CTUI_WM_CONTROL muted = picto(CTUI_WM_PICTO_SPEAKER, 80, 100, 1);
+  ctui_wm_control_snap(&muted, &l, 18, 20);
+  const unsigned char *m = paint(muted, &l, 18, 20);
+  CTUI_TEST_ASSERT(muted.value == 0 && count(m, 18, 20, &l, 't') == 20 &&
+                       count(m, 18, 20, &l, 'x') > 20 &&
+                       count(m, 18, 20, &l, 'h') == 0,
+                   "muted: no waves, the body greyed, a cross in ink");
+  CTUI_WM_CONTROL mic = picto(CTUI_WM_PICTO_MIC, 0, 0, 1);
+  const unsigned char *mm = paint(mic, &l, 18, 20);
+  CTUI_TEST_ASSERT(count(mm, 18, 20, &l, 'x') > 20 &&
+                       count(mm, 18, 20, &l, 't') == 28,
+                   "a muted mic: greyed, slashed");
+
+  /* the battery's charge: 10 columns of 6 */
+  int charge[3];
+  const int pct[3] = {0, 50, 100};
+  for (int i = 0; i < 3; i++) {
+    CTUI_WM_CONTROL c = picto(CTUI_WM_PICTO_BATTERY, pct[i], 100, 0);
+    ctui_wm_control_snap(&c, &l, 18, 20);
+    charge[i] = count(paint(c, &l, 18, 20), 18, 20, &l, 'a');
+  }
+  CTUI_TEST_ASSERT(charge[0] == 0 && charge[1] == 30 && charge[2] == 60,
+                   "battery: its charge in accent (%d %d %d px)", charge[0],
+                   charge[1], charge[2]);
+  CTUI_WM_CONTROL level = picto(CTUI_WM_PICTO_BATTERY, 55, 0, 0);
+  ctui_wm_control_snap(&level, &l, 18, 20);
+  const unsigned char *lv = paint(level, &l, 18, 20);
+  CTUI_TEST_ASSERT(count(lv, 18, 20, &l, 'a') == 0 &&
+                       count(lv, 18, 20, &l, 'g') == 96,
+                   "no number (a level word only): empty inside");
+
+  CTUI_WM_CONTROL bt = picto(CTUI_WM_PICTO_BLUETOOTH, 0, 0, 0);
+  const unsigned char *on = paint(bt, &l, 18, 20);
+  int rune = count(on, 18, 20, &l, 'A'), oval = count(on, 18, 20, &l, 'a');
+  bt.flags = CTUI_WM_CTL_OFF;
+  const unsigned char *off = paint(bt, &l, 18, 20);
+  CTUI_TEST_ASSERT(rune > 20 && oval > 60 &&
+                       count(off, 18, 20, &l, 'x') == rune &&
+                       opaque(off, 18, 20) == rune,
+                   "bluetooth off: the rune alone, greyed");
+
+  CTUI_WM_CONTROL k1 = picto(CTUI_WM_PICTO_SPEAKER, 40, 100, 0);
+  CTUI_WM_CONTROL k2 = picto(CTUI_WM_PICTO_SPEAKER, 60, 100, 0);
+  CTUI_WM_CONTROL k3 = picto(CTUI_WM_PICTO_SPEAKER, 70, 100, 0);
+  CTUI_WM_CONTROL k4 = picto(CTUI_WM_PICTO_SPEAKER, 10, 100, 1);
+  CTUI_WM_CONTROL k5 = picto(CTUI_WM_PICTO_SPEAKER, 90, 100, 1);
+  CTUI_WM_CONTROL k6 = picto(CTUI_WM_PICTO_MIC, 40, 100, 0);
+  CTUI_WM_CONTROL k7 = picto(CTUI_WM_PICTO_MIC, 90, 100, 0);
+  uint64_t key[7] = {ctui_wm_control_key(&k1, &l, 18, 20),
+                     ctui_wm_control_key(&k2, &l, 18, 20),
+                     ctui_wm_control_key(&k3, &l, 18, 20),
+                     ctui_wm_control_key(&k4, &l, 18, 20),
+                     ctui_wm_control_key(&k5, &l, 18, 20),
+                     ctui_wm_control_key(&k6, &l, 18, 20),
+                     ctui_wm_control_key(&k7, &l, 18, 20)};
+  CTUI_TEST_ASSERT(key[0] == key[1] && key[1] != key[2] && key[3] == key[4] &&
+                       key[3] != key[0] && key[5] == key[6] && key[5] != key[0],
+                   "keys: equal for the same waves, any muted level, a mic's "
+                   "level; apart for another picture");
+
+  int bad = 0;
+  for (int p = 0; p < CTUI_WM_PICTOS; p++) {
+    for (int v = -10; v <= 130; v += 9) {
+      for (int o = 0; o < 2; o++) {
+        CTUI_WM_CONTROL c = picto((CTUI_WM_PICTO)p, v, 100, o), s2 = c;
+        ctui_wm_control_snap(&s2, &l, 18, 20);
+        static unsigned char a[18 * 20 * 4], b[18 * 20 * 4];
+        ctui_wm_control_paint(&c, &l, a, 18, 20);
+        ctui_wm_control_paint(&s2, &l, b, 18, 20);
+        bad += memcmp(a, b, sizeof a) != 0;
+      }
+    }
+  }
+  CTUI_TEST_ASSERT(bad == 0, "pictograms: snap keeps the pixels (%d differ)",
+                   bad);
 }
 
 static int pngs(const char *dir) {
@@ -585,6 +734,7 @@ int main(void) {
   test_buttons();
   test_scroll();
   test_snap_invariant();
+  test_pictos();
   test_cache();
   return ctui_test_summary();
 }

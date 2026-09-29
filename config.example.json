@@ -295,4 +295,8 @@
   // ctui-wm's own apps (ctui-files, ...): their colours, by name.
   // "apps": { "sel_fg": "black", "sel_bg": "cyan", "dim_fg": "blue",
   //           "title_fg": "cyan", "mark_fg": "yellow", "error_fg": "red" },
+  // controls and symbols drawn as pixels in a 90s look (kitty only):
+  // "win95", "nt-dark" or "flat", or {"base": ..., "colors": {...}}.
+  // Default: off, text glyphs.
+  // "look": "nt-dark",
 }

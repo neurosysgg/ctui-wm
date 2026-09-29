@@ -3,6 +3,8 @@
 
 #include "widgets/batview.h"
 
+#include "widgets/drawn.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -154,20 +156,32 @@ int ctui_wm_batview_load(CTUI_WM_BATVIEW *bv, const CTUI_WM_JSON *msg) {
   return 1;
 }
 
-static const char *glyph(const CTUI_WM_BATVIEW_DEV *d) {
+/* a device's glyph, and its pictogram in a look (drawn.h) into *picto */
+static const char *glyph(const CTUI_WM_BATVIEW_DEV *d, CTUI_WM_PICTO *picto) {
   static const struct {
     const char *kind, *glyph;
+    CTUI_WM_PICTO picto;
   } glyphs[] = {
-      {"battery", "🔋"},  {"ups", "🔌"},     {"mouse", "🖱"},
-      {"keyboard", "⌨"},  {"headset", "🎧"}, {"headphones", "🎧"},
-      {"phone", "📱"},    {"tablet", "📱"},  {"gaming-input", "🎮"},
-      {"speakers", "🔈"}, {"pen", "✎"},      {"touchpad", "▭"},
+      {"battery", "🔋", CTUI_WM_PICTO_BATTERY},
+      {"ups", "🔌", CTUI_WM_PICTO_PLUG},
+      {"mouse", "🖱", CTUI_WM_PICTO_MOUSE},
+      {"keyboard", "⌨", CTUI_WM_PICTO_KEYBOARD},
+      {"headset", "🎧", CTUI_WM_PICTO_HEADPHONES},
+      {"headphones", "🎧", CTUI_WM_PICTO_HEADPHONES},
+      {"phone", "📱", CTUI_WM_PICTO_PHONE},
+      {"tablet", "📱", CTUI_WM_PICTO_PHONE},
+      {"gaming-input", "🎮", CTUI_WM_PICTO_GAMEPAD},
+      {"speakers", "🔈", CTUI_WM_PICTO_SPEAKER},
+      {"pen", "✎", CTUI_WM_PICTO_PEN},
+      {"touchpad", "▭", CTUI_WM_PICTO_TOUCHPAD},
   };
   for (size_t i = 0; i < sizeof glyphs / sizeof *glyphs; i++) {
     if (strcmp(d->kind, glyphs[i].kind) == 0) {
+      *picto = glyphs[i].picto;
       return glyphs[i].glyph;
     }
   }
+  *picto = CTUI_WM_PICTO_BATTERY;
   return "▮";
 }
 
@@ -202,22 +216,27 @@ static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        CTUI_WM_BATVIEW *bv) {
   int col = 0;
   if (bv->block) {
-    col += ctui_widget_puts_cut(self, comp, 0, 0, GLYPH_BLOCK, self->w,
-                                bv->warn_fg, bv->bg);
+    col += ctui_wm_drawn_picto(self, comp, 0, 0, CTUI_WM_PICTO_CUP, 0, 0, 0,
+                               GLYPH_BLOCK, self->w, bv->warn_fg, bv->bg);
   }
   for (int i = 0; i < bv->count && col < self->w; i++) {
     const CTUI_WM_BATVIEW_DEV *d = &bv->devices[i];
     col += col ? 2 : 0;
-    col += ctui_widget_puts_cut(self, comp, 0, col, glyph(d), self->w - col,
-                                bv->fg, bv->bg);
+    CTUI_WM_PICTO picto;
+    const char *g = glyph(d, &picto);
+    /* a battery drawn shows its charge; a level alone ("high") none */
+    col += ctui_wm_drawn_picto(self, comp, 0, col, picto, d->percent,
+                               d->level[0] ? 0 : 100, 0, g, self->w - col,
+                               bv->fg, bv->bg);
     char buf[24];
     amount(d, buf, sizeof buf);
     col += 1;
     col += ctui_widget_puts_cut(self, comp, 0, col, buf, self->w - col,
                                 tone(bv, d), bv->bg);
     if (charging(d)) {
-      col += ctui_widget_puts_cut(self, comp, 0, col, GLYPH_CHARGING,
-                                  self->w - col, bv->good_fg, bv->bg);
+      col += ctui_wm_drawn_picto(self, comp, 0, col, CTUI_WM_PICTO_BOLT, 0, 0,
+                                 0, GLYPH_CHARGING, self->w - col, bv->good_fg,
+                                 bv->bg);
     }
   }
 }
@@ -313,7 +332,8 @@ static void render_device(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                           CTUI_WM_BATVIEW *bv, int row, int index) {
   const CTUI_WM_BATVIEW_DEV *d = &bv->devices[index];
   unsigned char fg = tone(bv, d);
-  ctui_widget_puts_cut(self, comp, row, 0, glyph(d), 2, bv->fg, bv->bg);
+  CTUI_WM_PICTO picto; /* the widget column's is step 3 (gui_overhaul.md) */
+  ctui_widget_puts_cut(self, comp, row, 0, glyph(d, &picto), 2, bv->fg, bv->bg);
   /* right to left: the amount (4 wide, or the level), the bar, ⚡, time */
   char buf[24];
   amount(d, buf, sizeof buf);

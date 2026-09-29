@@ -8,6 +8,9 @@
 #include "zone/zone_internal.h"
 
 #include "widgets/devview.h"
+#include "widgets/drawn.h"
+
+#include "look/lookconf.h"
 
 #include "base/hub.h"
 #include "base/plugin.h"
@@ -247,4 +250,11 @@ void ctui_wm_zone_begin(const CTUI_WM_CONFIG *cfg, const char *screen,
   ctui_wm_zone_here.screen = screen;
   ctui_wm_zone_here.zone = zone;
   g_build_count = g_opener_count = 0;
+  /* the widgets draw their controls in it (widgets/drawn.h); a bad one
+   * was the supervisor's error at load, text here */
+  CTUI_WM_LOOK look;
+  char err[160];
+  ctui_wm_drawn_set_look(
+      cfg && ctui_wm_look_parse(cfg->look, &look, err, sizeof err) == 1 ? &look
+                                                                        : NULL);
 }

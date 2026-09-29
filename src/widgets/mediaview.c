@@ -3,6 +3,8 @@
 
 #include "widgets/mediaview.h"
 
+#include "widgets/drawn.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -141,11 +143,13 @@ static int put_buttons(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   const struct {
     const char *glyph, *action;
     int enabled;
+    CTUI_WM_GLYPH drawn;
   } buttons[] = {
-      {GLYPH_PREV, "previous", p->can_prev},
+      {GLYPH_PREV, "previous", p->can_prev, CTUI_WM_GLYPH_PREV},
       {playing(p) ? GLYPH_PAUSE : GLYPH_PLAY, "play-pause",
-       playing(p) ? p->can_pause : p->can_play},
-      {GLYPH_NEXT, "next", p->can_next},
+       playing(p) ? p->can_pause : p->can_play,
+       playing(p) ? CTUI_WM_GLYPH_PAUSE : CTUI_WM_GLYPH_PLAY},
+      {GLYPH_NEXT, "next", p->can_next, CTUI_WM_GLYPH_NEXT},
   };
   int x = col;
   for (int i = 0; i < 3; i++) {
@@ -153,8 +157,13 @@ static int put_buttons(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     if (x + w > self->w) {
       break;
     }
-    ctui_widget_puts(self, comp, row, x, buttons[i].glyph,
-                     buttons[i].enabled ? mv->button_fg : mv->dim_fg, mv->bg);
+    /* in a look: a chip as wide as a pictogram */
+    CTUI_WM_CONTROL chip = {.kind = CTUI_WM_CTL_CHIP,
+                            .glyph = buttons[i].drawn,
+                            .flags = buttons[i].enabled ? 0 : CTUI_WM_CTL_OFF};
+    w = ctui_wm_drawn_or_text(
+        self, comp, row, x, &chip, CTUI_WM_DRAWN_PICTO_COLS, buttons[i].glyph,
+        self->w - x, buttons[i].enabled ? mv->button_fg : mv->dim_fg, mv->bg);
     if (buttons[i].enabled) {
       /* the gap around a glyph counts as the button: they're tiny */
       add_hit(mv, row, x - (i ? gap / 2 : 0), x + w + gap / 2,
@@ -165,7 +174,9 @@ static int put_buttons(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   return x - col;
 }
 
-static int buttons_width(int gap) { return 3 + 2 * gap; }
+static int buttons_width(int gap) {
+  return 3 * (ctui_wm_drawn_on() ? CTUI_WM_DRAWN_PICTO_COLS : 1) + 2 * gap;
+}
 
 /* elapsed ━━━━──── length. Not without a length: browsers only report
  * position/length when the page sets them (Firefox: 0 and none), and a

@@ -11,6 +11,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "drawn_fixture.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -306,6 +307,15 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "▂▄▆█ HomeWLAN (limited)"),
                    "one row: the connection in use and its connectivity");
   ctui_screen_free(screen);
+  drawn_begin();
+  screen = render(&nv, 1, 32);
+  CTUI_TEST_ASSERT(
+      drawn_at(screen, 0, 0, 4) && drawn_cells(screen, 0) == 4 &&
+          ctui_test_row_contains(screen, 0, " HomeWLAN (limited)") &&
+          !ctui_test_row_contains(screen, 0, "▂"),
+      "in a look: the bars drawn over their 4 cells");
+  ctui_screen_free(screen);
+  drawn_end();
   ctui_wm_network_set(&n.primary, "/");
   n.state = 20;
   n.wifi_enabled = 0;

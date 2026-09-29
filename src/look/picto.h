@@ -1,0 +1,52 @@
+#ifndef CTUI_WM_PICTO_H
+#define CTUI_WM_PICTO_H
+
+#include "look/look.h"
+#include "look/paint.h"
+
+/* Pictograms: what a drawn control can't say with a number (a speaker, a
+ * mic, a mouse, ...), as 16x16 masks whose pixels are the look's roles
+ * (paint.h), so a palette recolours them with the controls. Original art
+ * in the 95 manner, not Microsoft's bitmaps. A few follow a state: the
+ * speaker's waves, the battery's charge, a cross over a muted speaker or
+ * mic. Drawn through the control kind CTUI_WM_CTL_PICTO (control.h). */
+
+typedef enum {
+  CTUI_WM_PICTO_NONE,
+  CTUI_WM_PICTO_SPEAKER,    /* 🔊 value of max as 0-3 waves; off: muted */
+  CTUI_WM_PICTO_MIC,        /* 🎤 off: muted */
+  CTUI_WM_PICTO_BATTERY,    /* 🔋 value of max as its charge */
+  CTUI_WM_PICTO_BOLT,       /* ⚡ charging */
+  CTUI_WM_PICTO_BLUETOOTH,  /* ᛒ off: powered off */
+  CTUI_WM_PICTO_MOUSE,      /* 🖱 */
+  CTUI_WM_PICTO_KEYBOARD,   /* ⌨ */
+  CTUI_WM_PICTO_HEADPHONES, /* 🎧 */
+  CTUI_WM_PICTO_PHONE,      /* 📱 */
+  CTUI_WM_PICTO_GAMEPAD,    /* 🎮 */
+  CTUI_WM_PICTO_COMPUTER,   /* 💻 */
+  CTUI_WM_PICTO_PLUG,       /* 🔌 */
+  CTUI_WM_PICTO_PEN,        /* ✎ */
+  CTUI_WM_PICTO_TOUCHPAD,   /* ▭ */
+  CTUI_WM_PICTO_CUP,        /* ☕ sleep is blocked */
+  CTUI_WM_PICTO_WIRED,      /* 🖧 a wired network */
+  CTUI_WM_PICTO_TRANSFER,   /* ⇅ another connection */
+  CTUI_WM_PICTOS,
+} CTUI_WM_PICTO;
+
+/* the design grid: masks are this many px square, scaled by whole
+ * factors into their box */
+#define CTUI_WM_PICTO_GRID 16
+
+/* rewrites value/max to what p draws of them (the speaker's waves 0-3 of
+ * 3, the battery's lit columns); 0/0 for one without a state. A muted
+ * speaker shows no waves. */
+void ctui_wm_picto_snap(CTUI_WM_PICTO p, int off, int *value, int *max);
+
+/* p into the w x h box at (x, y) showing value of max (snapped or not:
+ * the same pixels), in l; off: in the disabled role (a speaker or mic
+ * crossed out) */
+void ctui_wm_picto_paint(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
+                         CTUI_WM_PICTO p, int value, int max, int off,
+                         const CTUI_WM_LOOK *l);
+
+#endif

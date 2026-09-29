@@ -3,6 +3,8 @@
 
 #include "widgets/netview.h"
 
+#include "widgets/drawn.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -172,12 +174,19 @@ static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   int col = 0;
   if (nv->has_primary) {
     if (nv->primary_strength >= 0) {
-      col += put_bars(self, comp, nv, 0, 0, nv->primary_strength, nv->fg);
+      CTUI_WM_CONTROL c = {.kind = CTUI_WM_CTL_SIGNAL,
+                           .value = bars_of(nv->primary_strength),
+                           .max = 4};
+      int w = ctui_wm_drawn_or_text(self, comp, 0, 0, &c, 4, NULL, self->w,
+                                    nv->fg, nv->bg);
+      col +=
+          w ? w : put_bars(self, comp, nv, 0, 0, nv->primary_strength, nv->fg);
     } else {
-      col += ctui_widget_puts_cut(
+      int wired = strcmp(nv->primary_type, "ethernet") == 0;
+      col += ctui_wm_drawn_picto(
           self, comp, 0, 0,
-          strcmp(nv->primary_type, "ethernet") == 0 ? GLYPH_WIRED : "⇅",
-          self->w, nv->fg, nv->bg);
+          wired ? CTUI_WM_PICTO_WIRED : CTUI_WM_PICTO_TRANSFER, 0, 0, 0,
+          wired ? GLYPH_WIRED : "⇅", self->w, nv->fg, nv->bg);
     }
     col += 1;
     col += ctui_widget_puts_cut(self, comp, 0, col, nv->primary_name,

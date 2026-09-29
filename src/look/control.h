@@ -2,6 +2,7 @@
 #define CTUI_WM_CONTROL_H
 
 #include "look/look.h"
+#include "look/picto.h"
 
 #include <stdint.h>
 
@@ -25,6 +26,8 @@ typedef enum {
   CTUI_WM_CTL_SCROLL, /* a scrollbar, vertical when taller than wide:
                        * value = the first shown of max, span = how many
                        * show */
+  CTUI_WM_CTL_PICTO,  /* a pictogram (picto.h) with its state in value of
+                       * max; OFF greys it (a muted speaker is crossed) */
   CTUI_WM_CTL_KINDS,
 } CTUI_WM_CTL_KIND;
 
@@ -52,6 +55,7 @@ typedef struct {
   int value, max, span;
   unsigned flags; /* CTUI_WM_CTL_FLAG */
   CTUI_WM_GLYPH glyph;
+  CTUI_WM_PICTO picto; /* CTUI_WM_CTL_PICTO's */
 } CTUI_WM_CONTROL;
 
 /* rewrites c's numbers to the pixels they land on in a w x h box (a

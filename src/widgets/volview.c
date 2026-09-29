@@ -3,6 +3,8 @@
 
 #include "widgets/volview.h"
 
+#include "widgets/drawn.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -208,9 +210,11 @@ void ctui_wm_volview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
         const CTUI_WM_VOLVIEW_ITEM *it = &vv->lists[list].items[i];
         int c0 = col;
         col += col ? 2 : 0;
-        col += ctui_widget_puts_cut(self, comp, 0, col, glyph(list, it),
-                                    self->w - col,
-                                    it->mute ? vv->mute_fg : vv->fg, vv->bg);
+        col += ctui_wm_drawn_picto(
+            self, comp, 0, col,
+            list == LIST_SINKS ? CTUI_WM_PICTO_SPEAKER : CTUI_WM_PICTO_MIC,
+            it->percent, 100, it->mute, glyph(list, it), self->w - col,
+            it->mute ? vv->mute_fg : vv->fg, vv->bg);
         char lv[16];
         level(it, lv, sizeof lv);
         col += 1;

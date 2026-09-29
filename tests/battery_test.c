@@ -11,6 +11,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "drawn_fixture.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -230,6 +231,19 @@ int main(void) {
       ctui_test_row_contains(screen, 0, "🔋 80%⚡  ⌨ high  🖱 55%"),
       "one row: every battery, ⚡ while charging");
   ctui_screen_free(screen);
+  drawn_begin();
+  screen = render(&bv, 1, 40);
+  CTUI_TEST_ASSERT(drawn_at(screen, 0, 0, 2) && drawn_at(screen, 0, 6, 2) &&
+                       drawn_at(screen, 0, 10, 2) &&
+                       drawn_at(screen, 0, 19, 2) &&
+                       drawn_cells(screen, 0) == 8 &&
+                       ctui_test_row_contains(screen, 0, "80%") &&
+                       ctui_test_row_contains(screen, 0, "high") &&
+                       ctui_test_row_contains(screen, 0, "55%"),
+                   "in a look: battery, bolt, keyboard, mouse drawn, 2 cells "
+                   "each");
+  ctui_screen_free(screen);
+  drawn_end();
 
   /* --- the sleep/lock block --- */
   msg = snapshot(&b);
@@ -288,6 +302,12 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "☕  🔋 80%"),
                    "one row: ☕ first while it's on");
   ctui_screen_free(screen);
+  drawn_begin();
+  screen = render(&bv, 1, 40);
+  CTUI_TEST_ASSERT(drawn_at(screen, 0, 0, 2) && drawn_at(screen, 0, 4, 2),
+                   "in a look: the cup drawn too");
+  ctui_screen_free(screen);
+  drawn_end();
 
   /* --- monitor brightness --- */
   CTUI_WM_DISPLAY *mon = ctui_wm_brightness_display(&b.brightness, "display1");

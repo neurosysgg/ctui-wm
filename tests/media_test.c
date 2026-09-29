@@ -12,6 +12,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "drawn_fixture.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -183,6 +184,19 @@ int main(void) {
   CTUI_TEST_ASSERT(ctui_wm_mediaview_click(&mv, 0, 7, cmd, sizeof cmd) &&
                        strstr(cmd, "\"raise\""),
                    "clicking the title raises the player");
+  drawn_begin();
+  screen = render(&mv, 1, 40);
+  CTUI_TEST_ASSERT(drawn_at(screen, 0, 0, 2) && drawn_at(screen, 0, 3, 2) &&
+                       drawn_at(screen, 0, 6, 2) &&
+                       ctui_test_row_contains(screen, 0, " Time – Hans Zimmer"),
+                   "in a look: three chips, 2 cells each, 1 apart");
+  ctui_screen_free(screen);
+  CTUI_TEST_ASSERT(ctui_wm_mediaview_click(&mv, 0, 4, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"play-pause\"") &&
+                       ctui_wm_mediaview_click(&mv, 0, 10, cmd, sizeof cmd) &&
+                       strstr(cmd, "\"raise\""),
+                   "... the clicks follow them");
+  drawn_end();
 
   /* --- empty --- */
   ctui_wm_media_remove(&m, zen->name);

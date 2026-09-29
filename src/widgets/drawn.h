@@ -16,6 +16,32 @@
 unsigned int ctui_wm_drawn_id(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
                               int cols, int rows);
 
+/* the zone's look (lookconf.h: the config's "look"), copied; NULL = none:
+ * the widgets draw their glyphs as text */
+void ctui_wm_drawn_set_look(const CTUI_WM_LOOK *l);
+const CTUI_WM_LOOK *ctui_wm_drawn_look(void);
+/* whether controls are drawn here: a look, in kitty */
+int ctui_wm_drawn_on(void);
+
+/* a pictogram's cells: two columns of a usual cell are about square */
+#define CTUI_WM_DRAWN_PICTO_COLS 2
+
+/* c over cols cells of row at col, in the zone's look: cols when drawn;
+ * else (no look, no kitty, no room) text as ctui_widget_puts_cut() puts
+ * it (up to max_w columns) and its width, or 0 for a NULL text (the
+ * caller draws its own). What a widget calls where a glyph was. */
+int ctui_wm_drawn_or_text(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                          int col, const CTUI_WM_CONTROL *c, int cols,
+                          const char *text, int max_w, unsigned char fg,
+                          unsigned char bg);
+
+/* the same for pictogram p (value of max its state, off greyed) over
+ * CTUI_WM_DRAWN_PICTO_COLS cells, glyph the text */
+int ctui_wm_drawn_picto(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                        int col, CTUI_WM_PICTO p, int value, int max, int off,
+                        const char *glyph, int max_w, unsigned char fg,
+                        unsigned char bg);
+
 /* shows it at (row, col) over bg; nothing for id 0 */
 void ctui_wm_drawn_put(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                        int col, unsigned int id, int cols, int rows,
@@ -26,7 +52,7 @@ void ctui_wm_drawn_put(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 void ctui_wm_drawn_cell(int cw, int ch);
 
 /* where the PNG of c drawn w x h px goes, into out (cap bytes) */
-void ctui_wm_drawn_path(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
-                        int w, int h, char *out, size_t cap);
+void ctui_wm_drawn_path(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
+                        int h, char *out, size_t cap);
 
 #endif

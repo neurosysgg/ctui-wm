@@ -1,0 +1,416 @@
+#include "look/picto.h"
+
+#include <string.h>
+
+/* The art: 16 rows of 16 role letters (paint.h). Beyond the roles, a
+ * template may hold '1'-'3' (the speaker's waves: shown up to its value)
+ * and '*' (the battery's inside: accent up to its value, else groove). */
+
+#define N CTUI_WM_PICTO_GRID
+#define ART(name, ...)                                                         \
+  static const char name[] = __VA_ARGS__;                                      \
+  _Static_assert(sizeof name == N * N + 1, #name " is 16x16")
+
+ART(SPEAKER, "................"
+             "................"
+             "......t.....3..."
+             ".....tt......3.."
+             "....tht...2...3."
+             "tttthht....2...3"
+             "thhhhht.1...2..3"
+             "thhhhht..1..2..3"
+             "thhhhst..1..2..3"
+             "thhhhst.1...2..3"
+             "ttttsst....2...3"
+             "....tst...2...3."
+             ".....tt......3.."
+             "......t.....3..."
+             "................"
+             "................");
+
+/* over a muted speaker's waves */
+ART(CROSS, "................"
+           "................"
+           "................"
+           "................"
+           "................"
+           ".........tt..tt."
+           "..........tttt.."
+           "...........tt..."
+           "...........tt..."
+           "..........tttt.."
+           ".........tt..tt."
+           "................"
+           "................"
+           "................"
+           "................"
+           "................");
+
+ART(MIC, "................"
+         "......tttt......"
+         ".....thhhst....."
+         ".....thhhst....."
+         ".....thhhst....."
+         ".....thhhst....."
+         "...t.thhhst.t..."
+         "...t.thhhst.t..."
+         "...t.tsssst.t..."
+         "....t.tttt.t...."
+         ".....tt..tt....."
+         ".......tt......."
+         ".......tt......."
+         ".......tt......."
+         ".....tttttt....."
+         "................");
+
+/* through a muted mic */
+ART(SLASH, "................"
+           ".tt............."
+           "..tt............"
+           "...tt..........."
+           "....tt.........."
+           ".....tt........."
+           "......tt........"
+           ".......tt......."
+           "........tt......"
+           ".........tt....."
+           "..........tt...."
+           "...........tt..."
+           "............tt.."
+           ".............tt."
+           "..............tt"
+           "................");
+
+ART(BATTERY, "................"
+             "................"
+             "................"
+             "tttttttttttttt.."
+             "tggggggggggggt.."
+             "tg**********gt.."
+             "tg**********gttt"
+             "tg**********gttt"
+             "tg**********gttt"
+             "tg**********gttt"
+             "tg**********gt.."
+             "tggggggggggggt.."
+             "tttttttttttttt.."
+             "................"
+             "................"
+             "................");
+
+ART(BOLT, "................"
+          ".......tttttt..."
+          "......taaaat...."
+          ".....taaaat....."
+          "....taaaat......"
+          "...taaaatttt...."
+          "..taaaaaaaat...."
+          "..tttttaaaat...."
+          "......taaat....."
+          ".....taaat......"
+          "....taat........"
+          "....tat........."
+          "...tt..........."
+          "...t............"
+          "................"
+          "................");
+
+/* the rune on its oval; off: the rune alone */
+ART(BLUETOOTH, "................"
+               ".....aaaaa......"
+               "...aaaaAaaaa...."
+               "..aaaaaAAaaaa..."
+               "..aaAaaAaAaaa..."
+               "..aaaAaAaaAaa..."
+               "..aaaaAAaAaaa..."
+               "..aaaaaAAaaaa..."
+               "..aaaaaAAaaaa..."
+               "..aaaaAAaAaaa..."
+               "..aaaAaAaaAaa..."
+               "..aaAaaAaAaaa..."
+               "..aaaaaAAaaaa..."
+               "...aaaaAaaaa...."
+               ".....aaaaa......"
+               "................");
+
+ART(MOUSE, "................"
+           ".....ttttt......"
+           "....thhthht....."
+           "...thhhthhht...."
+           "...thhhthhst...."
+           "...thhhthhst...."
+           "...ttttttttt...."
+           "...thhhhhhst...."
+           "...thhhhhhst...."
+           "...thhhhhhst...."
+           "...thhhhhhst...."
+           "...thhhhhhst...."
+           "...thhhhhsst...."
+           "....tssssst....."
+           ".....ttttt......"
+           "................");
+
+ART(KEYBOARD, "................"
+              "................"
+              "................"
+              "................"
+              "tttttttttttttttt"
+              "thhhhhhhhhhhhhht"
+              "thshshshshshshht"
+              "thhhhhhhhhhhhhht"
+              "thhshshshshshsht"
+              "thhhhhhhhhhhhhht"
+              "thhhsssssssshhht"
+              "thhhhhhhhhhhhhht"
+              "tttttttttttttttt"
+              "................"
+              "................"
+              "................");
+
+ART(HEADPHONES, "................"
+                ".....tttttt....."
+                "...tt......tt..."
+                "..t..........t.."
+                ".t............t."
+                ".t............t."
+                "t..............t"
+                "t..............t"
+                "tttt........tttt"
+                "thht........thht"
+                "thht........thht"
+                "thst........thst"
+                "thst........thst"
+                "tttt........tttt"
+                "................"
+                "................");
+
+ART(PHONE, "....tttttttt...."
+           "....thhhhhht...."
+           "....taaaaaat...."
+           "....taaaaaat...."
+           "....taaaaaat...."
+           "....taaaaaat...."
+           "....taaaaaat...."
+           "....taaaaaat...."
+           "....taaaaaat...."
+           "....taaaaaat...."
+           "....taaaaaat...."
+           "....taaaaaat...."
+           "....thhhhhht...."
+           "....thhtthht...."
+           "....thhhhhht...."
+           "....tttttttt....");
+
+ART(GAMEPAD, "................"
+             "................"
+             "................"
+             "................"
+             "...tttttttttt..."
+             "..thhhhhhhhhht.."
+             ".thhthhhhhhahht."
+             ".thttthhhhahaht."
+             ".thhthhhhhhahht."
+             ".thhhhhhhhhhhst."
+             ".thhhht..thhhst."
+             ".thhhst..thhsst."
+             "..tttt....tttt.."
+             "................"
+             "................"
+             "................");
+
+ART(COMPUTER, "................"
+              "................"
+              "..tttttttttttt.."
+              "..taaaaaaaaaat.."
+              "..taaaaaaaaaat.."
+              "..taaaaaaaaaat.."
+              "..taaaaaaaaaat.."
+              "..taaaaaaaaaat.."
+              "..taaaaaaaaaat.."
+              "..taaaaaaaaaat.."
+              "..tttttttttttt.."
+              ".thhhhhhhhhhhht."
+              "thhhhhhhhhhhhhst"
+              "tttttttttttttttt"
+              "................"
+              "................");
+
+ART(PLUG, "................"
+          ".....t....t....."
+          ".....t....t....."
+          "...tttttttttt..."
+          "...thhhhhhhst..."
+          "...thhhhhhhst..."
+          "...thhhhhhhst..."
+          "...thhhhhhhst..."
+          "...tsssssssst..."
+          "....tttttttt...."
+          "......tttt......"
+          ".......tt......."
+          ".......tt......."
+          "........tt......"
+          ".........tt....."
+          "................");
+
+ART(PEN, "................"
+         "............tst."
+         "...........tst.."
+         "..........tat..."
+         ".........tat...."
+         "........tat....."
+         ".......tat......"
+         "......tat......."
+         ".....tat........"
+         "....tat........."
+         "...tht.........."
+         "..tht..........."
+         ".tt............."
+         ".t.............."
+         "................"
+         "................");
+
+ART(TOUCHPAD, "................"
+              "................"
+              "................"
+              ".tttttttttttttt."
+              ".thhhhhhhhhhhst."
+              ".thhhhhhhhhhhst."
+              ".thhhhhhhhhhhst."
+              ".thhhhhhhhhhhst."
+              ".thhhhhhhhhhhst."
+              ".thhhhhhhhhhhst."
+              ".tttttttttttttt."
+              ".thhhhhtthhhhst."
+              ".tttttttttttttt."
+              "................"
+              "................"
+              "................");
+
+ART(CUP, "................"
+         ".....t...t......"
+         "....t...t......."
+         ".....t...t......"
+         "....t...t......."
+         "................"
+         "..tttttttttt...."
+         "..thhhhhhhhtttt."
+         "..thhhhhhhst..t."
+         "..thhhhhhhst..t."
+         "..thhhhhhhsttt.."
+         "...thhhhhst....."
+         "....tttttt......"
+         ".tttttttttttt..."
+         "................"
+         "................");
+
+ART(WIRED, "................"
+           "......tttt......"
+           "......taat......"
+           "......taat......"
+           "......tttt......"
+           ".......t........"
+           ".......t........"
+           "..tttttttttttt.."
+           "..t..........t.."
+           "ttttt......ttttt"
+           "taaat......taaat"
+           "taaat......taaat"
+           "ttttt......ttttt"
+           "................"
+           "................"
+           "................");
+
+ART(TRANSFER, "................"
+              "................"
+              ".....t....t....."
+              "....ttt...t....."
+              "...t.t.t..t....."
+              "..t..t..t.t....."
+              ".....t....t....."
+              ".....t....t....."
+              ".....t....t....."
+              ".....t....t....."
+              ".....t.t..t..t.."
+              ".....t..t.t.t..."
+              ".....t...ttt...."
+              ".....t....t....."
+              "................"
+              "................");
+
+static const char *const ARTS[CTUI_WM_PICTOS] = {
+    [CTUI_WM_PICTO_SPEAKER] = SPEAKER,
+    [CTUI_WM_PICTO_MIC] = MIC,
+    [CTUI_WM_PICTO_BATTERY] = BATTERY,
+    [CTUI_WM_PICTO_BOLT] = BOLT,
+    [CTUI_WM_PICTO_BLUETOOTH] = BLUETOOTH,
+    [CTUI_WM_PICTO_MOUSE] = MOUSE,
+    [CTUI_WM_PICTO_KEYBOARD] = KEYBOARD,
+    [CTUI_WM_PICTO_HEADPHONES] = HEADPHONES,
+    [CTUI_WM_PICTO_PHONE] = PHONE,
+    [CTUI_WM_PICTO_GAMEPAD] = GAMEPAD,
+    [CTUI_WM_PICTO_COMPUTER] = COMPUTER,
+    [CTUI_WM_PICTO_PLUG] = PLUG,
+    [CTUI_WM_PICTO_PEN] = PEN,
+    [CTUI_WM_PICTO_TOUCHPAD] = TOUCHPAD,
+    [CTUI_WM_PICTO_CUP] = CUP,
+    [CTUI_WM_PICTO_WIRED] = WIRED,
+    [CTUI_WM_PICTO_TRANSFER] = TRANSFER,
+};
+
+/* the battery's inside, in columns */
+#define CHARGE_COLS 10
+#define WAVES 3
+
+void ctui_wm_picto_snap(CTUI_WM_PICTO p, int off, int *value, int *max) {
+  int v = *value, m = *max;
+  *value = *max = 0;
+  if (m <= 0) {
+    return;
+  }
+  v = v < 0 ? 0 : v > m ? m : v;
+  if (p == CTUI_WM_PICTO_SPEAKER && !off) {
+    /* any level shows a wave; each third another */
+    *value = (int)(((long long)v * WAVES + m - 1) / m);
+    *max = WAVES;
+  } else if (p == CTUI_WM_PICTO_BATTERY) {
+    *value = (int)(((long long)v * CHARGE_COLS + m / 2) / m);
+    *max = CHARGE_COLS;
+  }
+}
+
+static void paint(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
+                  const char *px, int off, const CTUI_WM_LOOK *l) {
+  CTUI_WM_MASK m = {N, N, px};
+  ctui_wm_paint_mask(c, x, y, w, h, &m, l, off);
+}
+
+void ctui_wm_picto_paint(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
+                         CTUI_WM_PICTO p, int value, int max, int off,
+                         const CTUI_WM_LOOK *l) {
+  if (p <= CTUI_WM_PICTO_NONE || p >= CTUI_WM_PICTOS) {
+    return;
+  }
+  ctui_wm_picto_snap(p, off, &value, &max); /* the same for snapped ones */
+  /* the template made concrete for this state */
+  char px[N * N + 1];
+  const char *art = ARTS[p];
+  for (int i = 0; i < N * N; i++) {
+    char ch = art[i];
+    if (ch >= '1' && ch <= '0' + WAVES) {
+      ch = max > 0 && ch - '0' <= value ? 't' : '.';
+    } else if (ch == '*') {
+      int col = i % N - 2; /* the inside starts 2 px in */
+      ch = max > 0 && col < value ? 'a' : 'g';
+    } else if (ch == 'a' && off && p == CTUI_WM_PICTO_BLUETOOTH) {
+      ch = '.';
+    }
+    px[i] = ch;
+  }
+  px[N * N] = '\0';
+  paint(c, x, y, w, h, px, off, l);
+  if (off && p == CTUI_WM_PICTO_SPEAKER) {
+    paint(c, x, y, w, h, CROSS, 0, l);
+  } else if (off && p == CTUI_WM_PICTO_MIC) {
+    paint(c, x, y, w, h, SLASH, 0, l);
+  }
+}

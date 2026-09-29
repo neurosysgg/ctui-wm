@@ -12,6 +12,21 @@
 #include <unistd.h>
 
 static int g_cw, g_ch;
+static CTUI_WM_LOOK g_look;
+static int g_has_look;
+
+void ctui_wm_drawn_set_look(const CTUI_WM_LOOK *l) {
+  g_has_look = l != NULL;
+  if (l) {
+    g_look = *l;
+  }
+}
+
+const CTUI_WM_LOOK *ctui_wm_drawn_look(void) {
+  return g_has_look ? &g_look : NULL;
+}
+
+int ctui_wm_drawn_on(void) { return g_has_look && ctui_wm_icon_enabled(); }
 
 void ctui_wm_drawn_cell(int cw, int ch) {
   g_cw = cw;
@@ -34,8 +49,8 @@ static int cell_size(int *cw, int *ch) {
   return *cw > 0 && *ch > 0 ? 0 : -1;
 }
 
-void ctui_wm_drawn_path(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
-                        int w, int h, char *out, size_t cap) {
+void ctui_wm_drawn_path(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
+                        int h, char *out, size_t cap) {
   snprintf(out, cap, "%s/look-%016" PRIx64 ".png", ctui_wm_runtime_dir(),
            ctui_wm_control_key(c, l, w, h));
 }
@@ -71,4 +86,34 @@ void ctui_wm_drawn_put(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
   if (id) {
     ctui_widget_put_kitty_placeholder(self, comp, row, col, id, cols, rows, bg);
   }
+}
+
+int ctui_wm_drawn_or_text(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                          int col, const CTUI_WM_CONTROL *c, int cols,
+                          const char *text, int max_w, unsigned char fg,
+                          unsigned char bg) {
+  const CTUI_WM_LOOK *l = ctui_wm_drawn_look();
+  unsigned int id = l && cols <= max_w && col + cols <= self->w
+                        ? ctui_wm_drawn_id(c, l, cols, 1)
+                        : 0;
+  if (!id) {
+    return text
+               ? ctui_widget_puts_cut(self, comp, row, col, text, max_w, fg, bg)
+               : 0;
+  }
+  ctui_wm_drawn_put(self, comp, row, col, id, cols, 1, bg);
+  return cols;
+}
+
+int ctui_wm_drawn_picto(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                        int col, CTUI_WM_PICTO p, int value, int max, int off,
+                        const char *glyph, int max_w, unsigned char fg,
+                        unsigned char bg) {
+  CTUI_WM_CONTROL c = {.kind = CTUI_WM_CTL_PICTO,
+                       .picto = p,
+                       .value = value,
+                       .max = max,
+                       .flags = off ? CTUI_WM_CTL_OFF : 0};
+  return ctui_wm_drawn_or_text(self, comp, row, col, &c,
+                               CTUI_WM_DRAWN_PICTO_COLS, glyph, max_w, fg, bg);
 }

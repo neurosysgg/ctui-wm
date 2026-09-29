@@ -96,7 +96,8 @@ What a reload does:
   anywhere in its `content` (any widget option), `layer`, `type`,
   `reserve`, `shared` or its `kitty` options. Editing one zone doesn't
   touch the others, so the shells in a terminal zone survive edits
-  elsewhere.
+  elsewhere. A changed [look](#look) restarts every zone with widgets,
+  never the terminal zone.
 - A zone whose `rect` alone changed (position or size, as resolved to
   pixels) is moved in place instead: its kitty stays, and so do a
   terminal zone's tabs and shells. Switching between an `edge` strip and
@@ -154,12 +155,14 @@ reload. Its rectangle and kitty options only change with a reload.
   "git": { ... },
   "wm": { ... },
   "outputs": { ... },
+  "look": "win95",
 }
 ```
 
 A section that is present (even as `{}`) turns its service on; leaving
 it out turns it off (`docs`, `popups`, `apps`, `vms`, `git`, `wm` and `outputs` only hold settings, and
-`agents` switches each agent on by its own key). Each must be an object. Unknown top-level keys are
+`agents` switches each agent on by its own key). Each must be an object,
+except `look` (a name or an object, see [look](#look)). Unknown top-level keys are
 ignored.
 
 ## Screens
@@ -895,6 +898,56 @@ above, it switches no service on: popups are framed without it.
 ```
 
 Changes apply to the next popup that opens after a reload.
+
+## look
+
+Draws the widgets' controls and symbols as pixel graphics instead of
+text glyphs, in a 90s style: signal bars, the media buttons, ⏏, and
+pictograms for the speaker (its waves follow the volume, crossed out when
+muted), the mic, the battery (filled to its charge), ⚡, ᛒ, the device
+kinds (mouse, keyboard, headphones, phone, gamepad, computer, plug, pen,
+touchpad), ☕, 🖧 and ⇅. Each is painted at its cells' exact pixels and
+covers the cells its glyph did (a pictogram takes 2), so clicks work as
+before. Only in kitty; without `look` (or with `false`) everything stays
+text.
+
+So far this covers the one-row widgets (a top bar: `media`, `volume`,
+`network`, `battery`, `bluetooth`, `devices`); the widget column's rows,
+sliders and gauges come next.
+
+A look is colour roles and a few shape numbers. Pick a built-in by name:
+
+| name | what |
+|---|---|
+| `win95` | Windows 95's silver, white, grey and navy, 2 px bevels; paints the silver face behind each control |
+| `nt-dark` | the same bevels in dark greys, for a dark bar |
+| `flat` | no bevels, plain shapes |
+
+or start from one and change any part:
+
+```jsonc
+"look": { "base": "nt-dark", "colors": { "accent": "#5e81ac" }, "panel": false },
+```
+
+| key | type | meaning |
+|---|---|---|
+| `base` | string | the built-in to start from (default `win95`) |
+| `colors` | object | role -> `"#rrggbb"`: `face`, `highlight`, `light`, `shadow`, `dark`, `accent`, `accent_text`, `groove`, `disabled`, `text` |
+| `bevel` | 0-2 | a raised edge's depth in px |
+| `groove` | 0-2 | a sunken edge's depth in px |
+| `outline` | bool | a 1 px dark line around thumbs and buttons |
+| `panel` | bool | paint `face` behind every control (else the zone's background shows) |
+| `thumb` | px | a slider thumb's width (0: from the height) |
+| `chunk` | px | a fill drawn as chunks this wide (0: one block) |
+| `gap` | px | between chunks and signal bars |
+| `corner` | px | cut off each corner of a raised thing |
+
+`text` is the pictograms' ink (their outlines), `highlight` their light
+fill, `accent` the lit signal bars, a battery's charge and a phone's or
+laptop's screen, `disabled` anything off or muted. An unknown key, role
+or out-of-range number is an error `ctui-wm check` reports. The images
+go to `$XDG_RUNTIME_DIR/ctui-wm/look-*.png`, one per state and cell
+size, shared by all zones.
 
 ## apps
 

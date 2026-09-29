@@ -288,7 +288,6 @@ tests/sway_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [cor
 tests/sway_test.c: The 1st argument to 'bind' is -1 but should be >= 0 [unix.StdCLibraryFunctions]
 tests/switcher_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
 tests/vms_test.c: Null pointer passed to 2nd parameter expecting 'nonnull' [core.NonNullParamChecker]
-tests/volume_test.c: Access to field 'mute' results in a dereference of a null pointer (loaded from variable 'zen') [core.NullDereference]
 tests/volume_test.c: Access to field 'percent' results in a dereference of a null pointer (loaded from variable 'out') [core.NullDereference]
 tests/volume_test.c: Access to field 'percent' results in a dereference of a null pointer (loaded from variable 'out') [core.NullDereference]
 tests/wiz_test.c: The 1st argument to 'bind' is -1 but should be >= 0 [unix.StdCLibraryFunctions]

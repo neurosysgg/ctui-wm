@@ -3,6 +3,8 @@
 
 #include "widgets/btview.h"
 
+#include "widgets/drawn.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -100,11 +102,12 @@ static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   for (int i = 0; i < bv->count; i++) {
     any |= bv->devices[i].connected;
   }
-  int col = ctui_widget_puts_cut(self, comp, 0, 0, GLYPH_BT, self->w,
-                                 any           ? bv->good_fg
-                                 : bv->powered ? bv->fg
-                                               : bv->dim_fg,
-                                 bv->bg);
+  int col = ctui_wm_drawn_picto(self, comp, 0, 0, CTUI_WM_PICTO_BLUETOOTH, 0, 0,
+                                !bv->powered || bv->blocked, GLYPH_BT, self->w,
+                                any           ? bv->good_fg
+                                : bv->powered ? bv->fg
+                                              : bv->dim_fg,
+                                bv->bg);
   col += 1;
   if (!any) {
     ctui_widget_puts_cut(self, comp, 0, col,

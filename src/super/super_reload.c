@@ -30,7 +30,7 @@ int ctui_wm_super_sig_skips(const char *opt) {
 }
 
 static void child_sig(const SUPER *sv, const CHILD *c, const HOST *hosts,
-                      CTUI_WM_BUF *b) {
+                      const CTUI_WM_JSON *look, CTUI_WM_BUF *b) {
   ARGV a;
   ctui_wm_super_build_argv(sv, c, &a);
   ctui_wm_buf_printf(b, "%s/%s\x1e", c->screen, c->zone);
@@ -53,6 +53,18 @@ static void child_sig(const SUPER *sv, const CHILD *c, const HOST *hosts,
                     8);
     ctui_wm_json_write(b, c->cfg->padding);
   }
+  /* a zone draws its controls in the config's "look" (widgets/drawn.h):
+   * a new one restarts the zones with widgets, not the terminal (its
+   * shells) or the backdrop; only when there is one, as the padding */
+  const char *widget =
+      ctui_wm_json_str(ctui_wm_json_get(c->cfg->content, "widget"), "");
+  if (look && !c->cfg->backdrop && strcmp(widget, "terminal") != 0) {
+    ctui_wm_buf_add(b,
+                    "\x1e"
+                    "look",
+                    5);
+    ctui_wm_json_write(b, look);
+  }
   if (c->host >= 0) {
     ctui_wm_buf_add(b,
                     "\x1e"
@@ -65,13 +77,14 @@ static void child_sig(const SUPER *sv, const CHILD *c, const HOST *hosts,
   }
 }
 
-/* the signatures of n planned children, malloc'd (free with sigs_free) */
+/* the signatures of n planned children under a config whose "look" is
+ * look, malloc'd (free with sigs_free) */
 static char **plan_sigs(const SUPER *sv, const CHILD *children, int n,
-                        const HOST *hosts) {
+                        const HOST *hosts, const CTUI_WM_JSON *look) {
   char **sigs = calloc((size_t)(n ? n : 1), sizeof(*sigs));
   for (int i = 0; i < n; i++) {
     CTUI_WM_BUF b = {0};
-    child_sig(sv, &children[i], hosts, &b);
+    child_sig(sv, &children[i], hosts, look, &b);
     sigs[i] = b.s;
   }
   return sigs;
@@ -267,8 +280,9 @@ void ctui_wm_super_reload(SUPER *sv) {
   }
   /* a running zone survives untouched iff its signature is unchanged, so
    * editing one zone doesn't kill the shells living in another */
-  char **old_sigs = plan_sigs(sv, sv->children, sv->child_count, sv->hosts);
-  char **new_sigs = plan_sigs(sv, next, n, hosts);
+  char **old_sigs =
+      plan_sigs(sv, sv->children, sv->child_count, sv->hosts, sv->cfg->look);
+  char **new_sigs = plan_sigs(sv, next, n, hosts, cfg->look);
   int kept = 0;
   for (int i = 0; i < n; i++) {
     for (int j = 0; j < sv->child_count; j++) {
@@ -356,7 +370,8 @@ const CHILD *ctui_wm_super_find_child(const SUPER *sv, const char *screen,
 /* --- re-exec: handing the running zones to the new binary --- */
 
 void ctui_wm_super_handoff_write(const SUPER *sv, CTUI_WM_BUF *b) {
-  char **sigs = plan_sigs(sv, sv->children, sv->child_count, sv->hosts);
+  char **sigs =
+      plan_sigs(sv, sv->children, sv->child_count, sv->hosts, sv->cfg->look);
   ctui_wm_buf_add(b, "{\"hosts\":[", 10);
   for (int i = 0, first = 1; i < sv->host_count; i++) {
     const HOST *h = &sv->hosts[i];
@@ -474,7 +489,8 @@ int ctui_wm_super_adopt_all(SUPER *sv, const CTUI_WM_JSON *handoff) {
     h->crashes = ctui_wm_json_int(ctui_wm_json_get(o, "crashes"), 0);
   }
 
-  char **sigs = plan_sigs(sv, sv->children, sv->child_count, sv->hosts);
+  char **sigs =
+      plan_sigs(sv, sv->children, sv->child_count, sv->hosts, sv->cfg->look);
   int kept = 0, move_count = 0;
   int *moved = calloc((size_t)sv->child_count + 1, sizeof(*moved));
   CHILD **took = calloc((size_t)nz + 1, sizeof(*took));

@@ -11,6 +11,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "drawn_fixture.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -228,6 +229,13 @@ int main(void) {
       ctui_test_row_contains(screen, 0, "⏏ HOLIDAY, STICK, 1.5 GB volume"),
       "one row: the names");
   ctui_screen_free(screen);
+  drawn_begin();
+  screen = render(&view, 1, 40);
+  CTUI_TEST_ASSERT(drawn_at(screen, 0, 0, 2) && drawn_cells(screen, 0) == 2 &&
+                       ctui_test_row_contains(screen, 0, " HOLIDAY, STICK"),
+                   "in a look: ⏏ drawn over 2 cells");
+  ctui_screen_free(screen);
+  drawn_end();
 
   /* --- plug-in notes --- */
   const char *plugged[4];

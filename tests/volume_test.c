@@ -12,6 +12,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include "drawn_fixture.h"
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
@@ -336,6 +337,16 @@ int main(void) {
                        !ctui_test_row_contains(screen, 0, "80"),
                    "one row: the devices, no streams");
   ctui_screen_free(screen);
+  drawn_begin();
+  screen = render(&vv, 1, 30);
+  CTUI_TEST_ASSERT(drawn_at(screen, 0, 0, 2) && drawn_at(screen, 0, 8, 2) &&
+                       drawn_cells(screen, 0) == 4 &&
+                       ctui_test_row_contains(screen, 0, "46%") &&
+                       ctui_test_row_contains(screen, 0, "mute") &&
+                       !ctui_test_row_contains(screen, 0, "🔊"),
+                   "in a look: speaker and mic drawn where their glyphs were");
+  ctui_screen_free(screen);
+  drawn_end();
   CTUI_TEST_ASSERT(ctui_wm_volview_mouse(&vv, 0, 8, 0, -1, cmd, sizeof cmd) &&
                        strstr(cmd, "\"kind\":\"source\""),
                    "... each its own wheel target");

@@ -3,6 +3,8 @@
 
 #include "widgets/devview.h"
 
+#include "widgets/drawn.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -95,8 +97,11 @@ static void add_hit(CTUI_WM_DEVVIEW *dv, int row, int col0, int col1,
 /* one row: ⏏ STICK, Photos */
 static void render_bar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                        CTUI_WM_DEVVIEW *dv) {
-  int col = ctui_widget_puts_cut(self, comp, 0, 0, GLYPH_EJECT, self->w, dv->fg,
-                                 dv->bg);
+  CTUI_WM_CONTROL eject = {.kind = CTUI_WM_CTL_CHIP,
+                           .glyph = CTUI_WM_GLYPH_EJECT};
+  int col =
+      ctui_wm_drawn_or_text(self, comp, 0, 0, &eject, CTUI_WM_DRAWN_PICTO_COLS,
+                            GLYPH_EJECT, self->w, dv->fg, dv->bg);
   col += 1;
   for (int i = 0; i < dv->count && col < self->w; i++) {
     const CTUI_WM_DEVVIEW_VOL *v = &dv->volumes[i];
