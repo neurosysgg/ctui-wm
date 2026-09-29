@@ -155,8 +155,8 @@ static void clone_start(const char *name, const char *url) {
   }
   CLONE c = {0};
   const char *argv[12];
-  if (ctui_wm_gh_clone_dir(g_root, (long)getpid(), name, c.dir,
-                           sizeof c.dir) != 0 ||
+  if (ctui_wm_gh_clone_dir(g_root, (long)getpid(), name, c.dir, sizeof c.dir) !=
+          0 ||
       ctui_wm_gh_clone_args(url, c.dir, argv) != 0) {
     ctui_wm_git_status(1, "can't clone %s", name);
     return;
@@ -205,10 +205,9 @@ void ctui_wm_git_mem_clone(const CTUI_WM_GH_REPO *r) {
   snprintf(parent, sizeof parent, "%s", g_root);
   *strrchr(parent, '/') = '\0';
   struct statvfs vs;
-  unsigned long long avail =
-      statvfs(parent, &vs) == 0
-          ? (unsigned long long)vs.f_bavail * vs.f_frsize
-          : ~0ull;
+  unsigned long long avail = statvfs(parent, &vs) == 0
+                                 ? (unsigned long long)vs.f_bavail * vs.f_frsize
+                                 : ~0ull;
   if (!ctui_wm_gh_clone_big(r->size_kb, avail)) {
     clone_start(r->full_name, r->html_url);
     return;

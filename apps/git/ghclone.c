@@ -41,8 +41,7 @@ static int name_ok(const char *s, size_t n) {
 int ctui_wm_gh_clone_dir(const char *root, long pid, const char *full_name,
                          char *out, size_t cap) {
   const char *slash = full_name ? strchr(full_name, '/') : NULL;
-  if (!slash || !root[0] ||
-      !name_ok(full_name, (size_t)(slash - full_name)) ||
+  if (!slash || !root[0] || !name_ok(full_name, (size_t)(slash - full_name)) ||
       !name_ok(slash + 1, strlen(slash + 1))) {
     return -1;
   }
@@ -76,8 +75,8 @@ int ctui_wm_gh_clone_sweep(const char *root, int (*alive)(long pid)) {
     char *end;
     errno = 0;
     long pid = strtol(e->d_name, &end, 10);
-    if (e->d_name[0] < '0' || e->d_name[0] > '9' || *end || errno ||
-        pid <= 0 || alive(pid)) {
+    if (e->d_name[0] < '0' || e->d_name[0] > '9' || *end || errno || pid <= 0 ||
+        alive(pid)) {
       continue;
     }
     char p[4096];
@@ -90,8 +89,7 @@ int ctui_wm_gh_clone_sweep(const char *root, int (*alive)(long pid)) {
   return removed;
 }
 
-int ctui_wm_gh_clone_args(const char *url, const char *dir,
-                          const char **argv) {
+int ctui_wm_gh_clone_args(const char *url, const char *dir, const char **argv) {
   if (!url || strncmp(url, "https://", 8) != 0 || !dir || !dir[0]) {
     return -1;
   }
@@ -109,8 +107,8 @@ int ctui_wm_gh_clone_args(const char *url, const char *dir,
 
 int ctui_wm_gh_keep_args(const char *url, const char *from, const char *dest,
                          const char **argv) {
-  if (!url || strncmp(url, "https://", 8) != 0 || !from || !from[0] ||
-      !dest || !dest[0]) {
+  if (!url || strncmp(url, "https://", 8) != 0 || !from || !from[0] || !dest ||
+      !dest[0]) {
     return -1;
   }
   int n = 0;
