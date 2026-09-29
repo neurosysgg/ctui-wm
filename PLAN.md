@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-30, session 106)
+## State (2026-09-30, session 107)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
@@ -15,8 +15,10 @@ greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 tried them). Latest: sessions 98-99 did the Apex Pro keyboard's steps 1
 (`plugins/apex/`, the OLED clock + colours) and 2 (ctui's frame sink +
 input source: a ctui app without a terminal; HISTORY.md session 99).
-Session 106 built the GUI overhaul's step 2: the top bar's controls and
-symbols drawn in a `"look"` (below; not committed, not user-tried).
+Sessions 104-107 built the GUI overhaul (below): steps 1-5 (controls,
+pictograms and weather drawn in a `"look"`, top bar and widget column)
+and round 2 (a period filter for app icons, on our own PNG decoder);
+committed, not user-tried -- step 6, tuning it on screen, is the user's.
 Session 103 added the feed sources' s1 + s2: YouTube (channel
 URLs/`@handle`/ids, playlists; Takeout's subscriptions.csv as a list
 re-read on sync, `ctui-feeds import subscriptions.csv`) and SoundCloud
@@ -200,30 +202,31 @@ Step 2, the ctui seam, is done (session 99: `ctui_screen_set_sink()`,
 `ctui_input_set_source()`). **Next there: step 3, the rasteriser**, parked until
 the user has use cases for the OLED (their call, session 99).
 
-**GUI overhaul, studied (session 100), steps 1-2 built (sessions 104, 106)**: `gui_overhaul.md` -- the
-zones' controls (sliders, level/signal bars, toggles, buttons) drawn as
-kitty pixels from their state and a look (colour roles + shape
-parameters from config; `win95` first), pictograms as role-indexed
-masks, our emoji too, app icons through period filters (round 2),
-text as the fallback; < 1 MB against the live baseline. Session 104
-built **step 1** (`src/look/`: look + config
-`"look"`, primitives, controls, snapping, the PNG cache
-`widgets/drawn.c`; pixel tests; HISTORY.md session 104; nothing on
-screen). Session 106 built **step 2**, the top bar behind `"look"`,
-with the pictograms it needs pulled forward from step 4 (the user's
-pick): speaker (waves by level, crossed when muted), mic, battery (its
-charge), ⚡, ᛒ, device kinds, ☕, 🖧, ⇅; signal bars, media chips, ⏏;
-a look change on reload restarts the widget zones (not the terminal);
-docs/config.md "look" (HISTORY.md session 106; headless-verified in all
-three looks, not committed, not user-tried: the user's config has no
-`"look"` yet). **Next: the user tries it** (`"look": "nt-dark"` or
-`"win95"` in the config, `make install` + reload), then step 3 (the
-widget column) -- or the start button, which waited for step 2.
+**GUI overhaul, studied (session 100), built (sessions 104, 106, 107)**:
+`gui_overhaul.md` -- the zones' controls drawn as kitty pixels from their
+state and a look (colour roles + shape parameters from config), our
+pictograms and emoji as role masks, app icons through a period filter,
+text as the fallback. Built: step 1 (`src/look/`, the cache
+`widgets/drawn.c`; session 104), step 2 (the top bar + its pictograms;
+session 106), session 107: step 3 (the widget column: sliders, gauges,
+progress bars, toggles, ✕ ⏏ ↻ … chips, menus' check/radio, the OSD;
+overlays take the look too), step 4's masks (sun, lamp tinted by a smart
+light's colour, floppy, disc, lock, note), step 5 (the weather composed
+from parts by WMO code, a humidity drop, a `warm` role), round 2 (steps
+7-8: `src/xdg/png.c` decoder, `look/filter.c`, the supervisor's cache
+handing out `flt-*.png` for tray/windows/tasks/launcher/menus/notification
+app icons, hand-made overrides, zones upscaling small icons by whole
+factors); HISTORY.md session 107. All committed, headless-verified, **not
+user-tried**: the user's config has no `"look"` yet. **Next: the user
+tries it** (`"look": "nt-dark"` or `"win95"` in the config, `make
+install` + reload) and **step 6**, tuning on DP-1 (colours, bevels,
+chunks, win95's silver tiles on the dark bar, the filter's palette/dither,
+the HDMI 16 px size), then the bench.
 
 **Start button, planned (session 102)**: its section below. A `start`
 widget first in both top bars opening a menu (ctui apps, most used,
-Run…, session controls), drawn from the look: **waits for the GUI
-overhaul** (after its step 2), then steps 1-3.
+Run…, session controls), drawn from the look: the overhaul it waited
+for is built; steps 1-3 next.
 
 ## kitty fork (session 80)
 
@@ -1081,10 +1084,11 @@ Later: categories if missed.
 - **Apex Pro keyboard** (OLED, colours, later actuation): its own
   section above (session 96); steps 1-2 done (sessions 98-99), next step 3.
 - **GUI overhaul** (drawn controls + looks): `gui_overhaul.md`
-  (session 100), steps 1-2 done, 3-6 open (round 2, app-icon period filters: 7-8).
+  (session 100), steps 1-5 and round 2 (7-8) done; step 6 (tuning with
+  the user) open.
 - **Start button** (top-bar menu: ctui apps, frequent, Run…, session):
-  its own section above (session 102), steps 1-3; the GUI overhaul's
-  step 2 it waited for is built (session 106).
+  its own section above (session 102), steps 1-3; the GUI overhaul it
+  waited for is built (sessions 104-107).
 - **Remote control server** (`ctui-remote`: mutual TLS, static files,
   php-cgi as the user calling `ctui-wm ctl`): `server_remote_control.md`
   (session 105), recon only; open: the allowlist, phpanta's side.

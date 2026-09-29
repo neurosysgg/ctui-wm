@@ -5,8 +5,9 @@ bars `▂▄▆█`, volume `━━━──`, battery `▰▰▱`, the emoji gl
 graphics in a 90s style (Win95/98/NT), drawn by code from their state and
 a configurable look. Round 2 (added the same session): the same looks applied to our emoji,
 and period filters that downgrade app-provided icons. Steps 1 (`src/look/`,
-session 104) and 2 (the top bar, session 106) are built (HISTORY.md); the
-rest of the steps are at the end.
+session 104), 2 (the top bar, session 106), 3-5 and round 2's 7-8
+(session 107) are built (HISTORY.md); step 6, tuning with the user, is
+open. The steps are at the end.
 
 ## The idea
 
@@ -223,31 +224,65 @@ the look on screen with the user; after step 1 that is config edits.
    / `ctui_wm_drawn_picto()` where a glyph was. A look change on reload
    restarts the widget zones (it's in their signature), not the
    terminal zone. Checked in a headless sway in all three looks.
-3. Widget column: volume/brightness sliders, battery gauges, network
-   rows (🔒 ✕), device rows, toggles; popups/OSD.
-4. The masks the bar didn't need (disk 💾 💿, lock 🔒, ♪ a stream,
-   ☀ ○ a display), role-indexed; the HDMI size question (the 16x16
-   grid sits at 1x in HDMI's 28x30 box: small).
-5. The rest of the emoji inventory: weather composed from parts (the
-   widgets column), the remaining pictograms.
+3. **Done (session 107).** Widget column: volume/brightness sliders, battery gauges, network
+   rows (🔒 ✕), device rows, toggles; popups/OSD. Built as: sliders
+   over the bars' cells (hits unchanged), a battery's 5-cell gauge, the
+   media progress and the OSD bar as levels (a chunked level snaps to its
+   chunks: an image per chunk, not per px), "on/off" switches (Wi-Fi,
+   Bluetooth, block sleep) as 4-cell toggles (a hardware/rfkill block
+   stays words), a row's end mark as a chip over its last 2 cells
+   (`ctui_wm_drawn_end_chip()`, glyphs ↻ and … added), menus' `[x]`/`(•)`
+   as a check box / a new RADIO control; the overlays (menus, OSD,
+   popups) now set the look too (`ctui_wm_zone_set_look()`).
+4. **Done with step 3 (session 107).** The masks the bar didn't need (disk 💾 💿, lock 🔒, ♪ a stream,
+   ☀ ○ a display), role-indexed. A smart light's bulb takes its colour
+   through a control `tint` (replaces the accent; off: the glass clear).
+   The HDMI size question stays open (step 6).
+5. **Done (session 107).** The rest of the emoji inventory: weather composed from parts (the
+   widgets column), the remaining pictograms. Built as: `PICTO_SKY`
+   whose value is a set of parts (sun, moon, small sun/moon behind a
+   cloud, cloud -- up 3 px when something falls --, cloudlet, drizzle,
+   rain, heavy, snow, bolt, fog) layered into one 16x16 mask, the WMO
+   table carrying each code's parts; 💧 a drop; a look role `warm`
+   (95's yellow) for sun, moon, bolt. What's left as text: typography
+   and outside programs' text; the shot plugin's word toolbar.
 6. Tuning with the user on DP-1: colours, bevels, chunks; more looks;
    whatever parameter the controls turn out to need. Bench at the end
    (`tools/memprobe.py bench --headless --log`).
 
 Round 2 (~400-500 lines with tests):
 
-7. The filter pipeline in `src/xdg/icons.c` (palettes, dithers, mask,
+7. **Done (session 107).** The filter pipeline in `src/xdg/icons.c` (palettes, dithers, mask,
    outline), keyed by the look's filter hash; the override directory.
-8. Tray, window list, tasks, launcher, notification app icons on the
-   filtered paths; tuning the filter with the user.
+   Built as: `look/filter.c` (pure; area-average downscale over
+   premultiplied colour, boost, alpha cut, palettes win95/vga16/
+   halftone/grey/roles, ordered dither at half a palette step or
+   Floyd-Steinberg on opaque pixels only, outline, shadow), called by the
+   supervisor through a callback on the icon cache (xdg stays free of
+   look), which decodes with our own `src/xdg/png.c` (inflate + PNG,
+   fuzzed; identical to ImageMagick on 400 theme PNGs). Built-ins:
+   win95 and nt-dark filter (16 px, win95 palette, ordered, alpha 128,
+   boost 15), flat doesn't. Overrides:
+   `$XDG_DATA_HOME/ctui-wm/looks/LOOK/icons/NAME.png`.
+8. **Wiring done (session 107); tuning open.** Tray, window list, tasks, launcher, notification app icons on the
+   filtered paths; tuning the filter with the user. Built as: tray items
+   + their menus, windows + the terminal's kitty, launcher icons and
+   pinned apps, a notification's `app_icon`/desktop icon (its image and
+   pixmap hint left alone); zones scale icons of 32 px or less up by
+   whole factors at the cells' px (icon.h prepare hook) instead of
+   kitty's linear scaling.
 
 ## Open
 
 - Per-zone / per-widget look overrides: needed, or top level only?
-- HDMI mask size (above).
-- Round 2: 16 or 32 px per look (32 on HDMI's 30 px cell only at 1x
-  with no padding); which palettes ship; notification *images* (not
-  app icons) filtered too, or left alone?
+- HDMI mask size (above): 16 px masks and filtered icons sit at 1x in
+  HDMI's 28x30 box. Options: 24 px variants, 32 px filter size there (no
+  padding), or live with it -- the user's call on seeing it.
+- Round 2: the defaults are 16 px, win95's palette, ordered dither at
+  half a step (a whole step checkered every flat area), alpha 128, boost
+  15; notification images left alone. All config, to tune in step 6.
+- win95's `panel` paints silver tiles on the dark bars (session 106's
+  note): a look to tune, or `"panel": false`.
 - The start button (PLAN.md "Start button", session 102) is built after
   step 2, drawn from the look (no glyph version first): the look needs a
   button/logo control it can use.

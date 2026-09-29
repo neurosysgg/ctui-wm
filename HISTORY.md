@@ -1914,6 +1914,73 @@ Estimate: a session each.
 
 ## Session log
 
+Session 107 (2026-09-30, overnight, the user asleep: "tackle as much of
+the GUI overhaul as you'd like"): steps 3-5 and round 2 (7-8) of
+gui_overhaul.md; step 6 (tuning on screen) is the user's.
+- **Step 3, the widget column**: volume/brightness bars as sliders (value
+  of max; hits and drags unchanged, cell-based), a battery's 5-cell
+  gauge, media progress + the OSD bar as levels, the Wi-Fi / Bluetooth /
+  block-sleep words as 4-cell toggles (hardware switch and rfkill stay
+  words), end marks ✕ ⏏ ↻ … as chips over a row's last 2 cells
+  (`ctui_wm_drawn_end_chip()`), the rows' glyphs as pictograms, menus'
+  `[x]`/`(•)` as a check box / a new RADIO control (95's 12 px circle from
+  the distance to the centre). The display row's name moves a column
+  right when the sun is drawn (2 cells). Found: the overlays (menus, OSD,
+  widget popups) never set the look -- `ctui_wm_zone_set_look()` now in
+  `run_overlay()`, and the OSD enables icons.
+- **look/**: glyphs ↻ (pixel art: a 1 px ring drawn from its radius came
+  out a blob at 10 px) and …; a control `tint` (0xRRGGBB | TINT: a
+  pictogram's accent part in that colour; dropped from the key when off);
+  a chunked level snaps to the end of its last shown chunk (a progress
+  bar: an image per chunk, not per px). Pictograms sun, lamp (the glass
+  tinted by a smart light's colour, clear when off), floppy, disc, lock,
+  note, drop.
+- **Step 5, the weather**: `PICTO_SKY`, value = CTUI_WM_SKY_* parts layered
+  into one mask (sun/moon; PEEK: small, behind the cloud; the cloud up 3
+  px when anything falls; cloudlet; drizzle, rain, heavy, snow, bolt,
+  fog). weather.c's WMO table carries each code's parts
+  (`ctui_wm_weather_sky()`, the sun a moon at night); the humidity 💧 a
+  drop (head/tail buffers around it). New look role `warm` (win95
+  #ffff00, nt-dark #e8c547, flat #f0c040). look_test compared looks with
+  memcmp -- padding made it flaky with 11 roles: now by hash.
+- **Round 2**: `src/xdg/png.c`, our own inflate (puff.c's shape) + PNG
+  (all colour types/depths, tRNS, Adam7, split IDATs, capped at 4096 px
+  a side / 2048² px); tests from tools/png_cases.py (Python's zlib: every
+  filter, stored/fixed/dynamic, ...), every cut prefix refused; fuzz
+  target `png` (4 min, clean); identical to ImageMagick on 400 theme
+  PNGs. `look/filter.c` (pure): area-average downscale over premultiplied
+  colour into 16/32 px (aspect kept, margin for outline/shadow), boost,
+  alpha cut, palettes (win95 20, vga16, halftone 216+20, grey 4, the
+  look's roles) by redmean distance, ordered dither (Bayer 4x4, reach
+  half a palette step: a whole step checkered every flat area in a render
+  of 24 of the user's cached icons) or Floyd-Steinberg (onto opaque
+  pixels only), outline in `dark`, shadow in `shadow`;
+  `ctui_wm_filter_hash()` (settings + the colours it uses + a version).
+  Config `"filter": false | true | {size, palette, dither, alpha, boost,
+  outline, shadow}`; win95 and nt-dark filter by default, flat doesn't.
+- **Wiring**: the icon cache takes a filter callback + hash + overrides
+  dir (`ctui_wm_icons_set_filter()`, set by `ctui_wm_super_icons_apply()`
+  first in apply_all, so a reload refilters) and
+  `ctui_wm_icons_filtered(path, name)`: a hand-made
+  `looks/LOOK/icons/NAME.png` first, else `flt-<hash of path, size,
+  mtime, filter>.png` made once. Used for tray items + menus, windows +
+  the terminal's kitty, launcher icons + pinned apps, a notification's
+  app icon (its image/pixmap left alone). In a look, the zones place a
+  PNG of 32 px or less upscaled by whole factors at the cells' px
+  (icon.h's prepare hook, `icon-KEY.png` in the runtime dir; exact-size
+  files -- the drawn controls -- skipped).
+- Tests: look_test (radio, tint, chunk snap, sky, filter stages, config,
+  the upscale hook), png_test (new), icons_test (filtered paths,
+  overrides), drawn cases in volume/network/battery/bluetooth/devices/
+  media/osd/menu/weather; 3185/0, lint 0 new, SAN clean on the touched
+  suites. Headless sway (scratch supervisor, real read-only buses): the
+  column in win95 and nt-dark, the weather in win95, the tasks row with
+  kitty/zenity/GIMP's filtered icons -- all drawn, pixel-exact. The
+  headless run wrote 3 flt-*.png into the real ~/.cache (no scratch
+  XDG_CACHE_HOME): removed.
+- Committed d0bfaa8 (step 3), 7dda887 (step 5), 537f0ae (PNG decoder),
+  7ab159a (round 2). Not installed, not user-tried.
+
 Session 106 (2026-09-30): the GUI overhaul's step 2, the top bar in a
 `"look"` (gui_overhaul.md). The user picked the whole bar at once, so
 the pictograms it shows came forward from step 4.
