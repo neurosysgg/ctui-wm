@@ -37,9 +37,9 @@ void ctui_wm_startview_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_CONTROL button = {.kind = CTUI_WM_CTL_BUTTON,
                             .picto = CTUI_WM_PICTO_LOGO,
                             .flags = sv->open ? CTUI_WM_CTL_PRESSED : 0};
-  sv->w = ctui_wm_drawn_or_text(self, comp, row, 0, &button,
-                                CTUI_WM_STARTVIEW_COLS, NULL, self->w, sv->fg,
-                                sv->bg);
+  sv->w =
+      ctui_wm_drawn_or_text(self, comp, row, 0, &button, CTUI_WM_STARTVIEW_COLS,
+                            NULL, self->w, sv->fg, sv->bg);
   if (!sv->w) {
     /* no look: the word, lit while the menu is open */
     char text[64];

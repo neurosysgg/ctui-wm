@@ -41,7 +41,9 @@ static const char *labels(const CTUI_WM_MENU_NODE *root) {
     const CTUI_WM_MENU_NODE *n = &root->children[i];
     size_t len = strlen(s);
     snprintf(s + len, sizeof s - len, "%s%s%s", i ? "|" : "",
-             n->separator ? "-" : n->label ? n->label : "?",
+             n->separator ? "-"
+             : n->label   ? n->label
+                          : "?",
              n->submenu ? ">" : "");
   }
   return s;
@@ -59,8 +61,8 @@ static void fill_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 static CTUI_SCREEN *render(CTUI_WM_STARTVIEW *v, int rows, int cols) {
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
-  CTUI_WIDGET w = ctui_widget_make(0, 0, 0, 0, v, ctui_wm_startview_render,
-                                   fill_layout);
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, 0, 0, v, ctui_wm_startview_render, fill_layout);
   CTUI_WIDGET *widgets[] = {&w};
   CTUI_APP app;
   ctui_app_init(&app, widgets, 1, rows, cols);
@@ -77,8 +79,8 @@ static void test_widget(void) {
                    "no look: the word");
   ctui_screen_free(screen);
   char err[64], cmd[512];
-  CTUI_WM_JSON *msg = ctui_wm_json_parse("{\"start\": {\"open\": true}}",
-                                         err, sizeof err);
+  CTUI_WM_JSON *msg =
+      ctui_wm_json_parse("{\"start\": {\"open\": true}}", err, sizeof err);
   CTUI_TEST_ASSERT(ctui_wm_startview_load(&v, msg) && v.open,
                    "the supervisor says it's open");
   ctui_wm_json_free(msg);
@@ -92,8 +94,9 @@ static void test_widget(void) {
   v.ypixel = 20;
   CTUI_TEST_ASSERT(
       ctui_wm_startview_click(&v, 2, cmd, sizeof cmd) &&
-          strcmp(cmd, "{\"cmd\":\"start\",\"zone\":\"DP-1/topbar\",\"col\":2,"
-                      "\"cols\":200,\"rows\":1,\"xpixel\":1800,\"ypixel\":20}") ==
+          strcmp(cmd,
+                 "{\"cmd\":\"start\",\"zone\":\"DP-1/topbar\",\"col\":2,"
+                 "\"cols\":200,\"rows\":1,\"xpixel\":1800,\"ypixel\":20}") ==
               0 &&
           !ctui_wm_startview_click(&v, 7, cmd, sizeof cmd),
       "a click on it asks for the menu there (%s); past it, nothing", cmd);
@@ -101,7 +104,8 @@ static void test_widget(void) {
   v.open = 0;
   screen = render(&v, 1, 20);
   unsigned closed = (unsigned)screen->cells[0].fg_r << 16 |
-                    (unsigned)screen->cells[0].fg_g << 8 | screen->cells[0].fg_b;
+                    (unsigned)screen->cells[0].fg_g << 8 |
+                    screen->cells[0].fg_b;
   CTUI_TEST_ASSERT(drawn_at(screen, 0, 0, CTUI_WM_STARTVIEW_COLS) &&
                        v.w == CTUI_WM_STARTVIEW_COLS &&
                        !ctui_test_row_contains(screen, 0, "Start"),
@@ -153,8 +157,8 @@ int main(void) {
                                     sizeof err);
   CTUI_TEST_ASSERT(
       r == 0 && strcmp(labels(&root), "Files|Git|Manual|-|Zen Browser|GIMP|"
-                                       "htop|Run…|-|Lock|Suspend|-|Log out>|"
-                                       "Reboot>|Power off>") == 0,
+                                      "htop|Run…|-|Lock|Suspend|-|Log out>|"
+                                      "Reboot>|Power off>") == 0,
       "the default: ctui's apps installed, the most used (uninstalled and "
       "listed ones left out; the later of equals first), Run…, the session "
       "(%s)",
@@ -170,13 +174,12 @@ int main(void) {
                        strcmp(s.entries[htop->id - 1].arg, "htop") == 0,
                    "a command line from the history runs as one");
   const CTUI_WM_MENU_NODE *logout = &root.children[12];
-  CTUI_TEST_ASSERT(logout->count == 1 && logout->id > s.count &&
-                       strcmp(logout->children[0].label, "Log out now") == 0 &&
-                       s.entries[logout->children[0].id - 1].kind ==
-                           CTUI_WM_START_SESSION &&
-                       strcmp(s.entries[logout->children[0].id - 1].arg,
-                              "logout") == 0,
-                   "the session's: \"Log out now\" in a submenu confirms it");
+  CTUI_TEST_ASSERT(
+      logout->count == 1 && logout->id > s.count &&
+          strcmp(logout->children[0].label, "Log out now") == 0 &&
+          s.entries[logout->children[0].id - 1].kind == CTUI_WM_START_SESSION &&
+          strcmp(s.entries[logout->children[0].id - 1].arg, "logout") == 0,
+      "the session's: \"Log out now\" in a submenu confirms it");
   int unique = 1;
   for (int i = 0; i < root.count; i++) {
     for (int j = i + 1; j < root.count; j++) {
@@ -198,12 +201,12 @@ int main(void) {
   ctui_wm_super_start_free(&s);
   ctui_wm_menu_node_clear(&root);
 
-  CTUI_WM_JSON *cfg = parse(
-      "{\"items\": [\"-\", {\"app\": \"gimp.desktop\"}, {\"app\": "
-      "\"nope.desktop\"}, {\"name\": \"Top\", \"exec\": \"kitty htop\", "
-      "\"icon\": \"utilities-system-monitor\"}, \"-\", \"-\", {\"name\": "
-      "\"Web\", \"items\": [{\"app\": \"zen.desktop\"}, \"ctui-apps\"]}, "
-      "\"frequent\", \"-\"]}");
+  CTUI_WM_JSON *cfg =
+      parse("{\"items\": [\"-\", {\"app\": \"gimp.desktop\"}, {\"app\": "
+            "\"nope.desktop\"}, {\"name\": \"Top\", \"exec\": \"kitty htop\", "
+            "\"icon\": \"utilities-system-monitor\"}, \"-\", \"-\", {\"name\": "
+            "\"Web\", \"items\": [{\"app\": \"zen.desktop\"}, \"ctui-apps\"]}, "
+            "\"frequent\", \"-\"]}");
   r = ctui_wm_super_start_build(cfg, &apps, hist, nh, 1, &root, &s, err,
                                 sizeof err);
   CTUI_TEST_ASSERT(
@@ -212,16 +215,15 @@ int main(void) {
       "a command, a submenu; separators never lead, double or end; frequent "
       "without what's listed (%s)",
       labels(&root));
-  CTUI_TEST_ASSERT(strcmp(labels(&root.children[3]),
-                          "Zen Browser|Files|Git|Manual") == 0,
-                   "... the submenu's own (%s)", labels(&root.children[3]));
+  CTUI_TEST_ASSERT(
+      strcmp(labels(&root.children[3]), "Zen Browser|Files|Git|Manual") == 0,
+      "... the submenu's own (%s)", labels(&root.children[3]));
   const CTUI_WM_START_ENTRY *top = &s.entries[root.children[1].id - 1];
-  CTUI_TEST_ASSERT(top->kind == CTUI_WM_START_EXEC &&
-                       strcmp(top->arg, "kitty htop") == 0 &&
-                       strcmp(top->name, "Top") == 0 &&
-                       strcmp(root.children[1].icon_name,
-                              "utilities-system-monitor") == 0,
-                   "a command entry: run by $SHELL -c, its icon");
+  CTUI_TEST_ASSERT(
+      top->kind == CTUI_WM_START_EXEC && strcmp(top->arg, "kitty htop") == 0 &&
+          strcmp(top->name, "Top") == 0 &&
+          strcmp(root.children[1].icon_name, "utilities-system-monitor") == 0,
+      "a command entry: run by $SHELL -c, its icon");
   ctui_wm_super_start_free(&s);
   ctui_wm_menu_node_clear(&root);
   ctui_wm_json_free(cfg);
@@ -252,9 +254,8 @@ int main(void) {
     }
     ctui_wm_json_free(cfg);
   }
-  CTUI_TEST_ASSERT(all,
-                   "not a list, an unknown word or key, a half entry, "
-                   "5 submenus deep: an error, nothing built");
+  CTUI_TEST_ASSERT(all, "not a list, an unknown word or key, a half entry, "
+                        "5 submenus deep: an error, nothing built");
   cfg = parse("{\"items\": [\"session\"]}");
   r = ctui_wm_super_start_build(cfg, NULL, NULL, 0, 1, &root, &s, err,
                                 sizeof err);
