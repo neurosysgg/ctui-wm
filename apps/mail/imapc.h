@@ -2,7 +2,9 @@
 #define CTUI_WM_MAIL_IMAPC_H
 
 #include "accounts.h"
+#include "folders.h"
 #include "imap.h"
+#include "msg.h"
 
 #include "conn.h" /* plugins/net's */
 
@@ -79,6 +81,45 @@ typedef struct {
 int ctui_wm_imapc_envelopes(CTUI_WM_IMAPC *s, const unsigned *uids, int n,
                             CTUI_WM_IMAPC_ENVELOPE *out, int *got, char *err,
                             size_t err_cap);
+
+/* --- the reader's --- */
+
+/* the account's folders (LIST "" "*", with RETURN (SPECIAL-USE) where the
+ * server has it) in the reader's order (folders.h), malloc'd into *out:
+ * 0, or -1 */
+int ctui_wm_imapc_list(CTUI_WM_IMAPC *s, CTUI_WM_MAIL_FOLDER **out, int *n,
+                       char *err, size_t err_cap);
+
+/* SELECT (read-write) of a mailbox: 0 with its message count, UIDNEXT and
+ * UIDVALIDITY in st (unseen -1), or -1 */
+int ctui_wm_imapc_select(CTUI_WM_IMAPC *s, const char *mailbox,
+                         CTUI_WM_IMAPC_STATUS *st, char *err, size_t err_cap);
+
+/* the list lines of messages from..to (sequence numbers, from <= to):
+ * FETCH ... (UID FLAGS ENVELOPE INTERNALDATE RFC822.SIZE), each handed to
+ * fn as it comes. 0, or -1 */
+typedef void (*CTUI_WM_IMAPC_SUMMARY_FN)(const CTUI_WM_MAIL_SUMMARY *m,
+                                         void *ud);
+int ctui_wm_imapc_summaries(CTUI_WM_IMAPC *s, unsigned from, unsigned to,
+                            CTUI_WM_IMAPC_SUMMARY_FN fn, void *ud, char *err,
+                            size_t err_cap);
+
+/* a message's headers and parts (UID FETCH uid (UID ENVELOPE INTERNALDATE
+ * BODYSTRUCTURE)) into h: 0, or -1 (gone: "no such message") */
+int ctui_wm_imapc_head(CTUI_WM_IMAPC *s, unsigned uid, CTUI_WM_MAIL_HEAD *h,
+                       char *err, size_t err_cap);
+
+/* n sections of a message (BODY.PEEK[sec], so nothing is marked seen; at
+ * most max bytes of each, 0 = all) as sent (still encoded) into out[0..n):
+ * 0, or -1. A section the server didn't send stays empty. */
+int ctui_wm_imapc_sections(CTUI_WM_IMAPC *s, unsigned uid,
+                           const char *const *secs, int n, long long max,
+                           CTUI_WM_BUF *out, char *err, size_t err_cap);
+
+/* flags (\Seen, as the server takes them) added (add 1) or taken off a message:
+ * UID STORE uid +FLAGS.SILENT (...). 0, or -1 */
+int ctui_wm_imapc_store(CTUI_WM_IMAPC *s, unsigned uid, int add,
+                        const char *flags, char *err, size_t err_cap);
 
 /* IDLE (RFC 2177) on the selected mailbox: begin sends it and waits for
  * the server's "+"; wait blocks until the server says something about the

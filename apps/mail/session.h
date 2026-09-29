@@ -1,0 +1,120 @@
+#ifndef CTUI_WM_MAIL_SESSION_H
+#define CTUI_WM_MAIL_SESSION_H
+
+#include "check.h"
+#include "folders.h"
+#include "imapc.h"
+#include "msg.h"
+
+#include <pthread.h>
+
+/* One account's connection for the reader (PLAN.md "ctui-mail", b1): a
+ * thread of its own takes the reader's requests in order -- the folders
+ * (then each one's counts, while nothing else is asked), a folder opened,
+ * a stretch of its list, a message's structure, its sections, a flag
+ * changed -- and answers each with an event. Logged in on the first
+ * request; a connection that broke is made again and the request tried
+ * once more. While nothing is asked and a folder is open, it IDLEs (NOOP
+ * every poll_ms where the server can't), so mail arriving, leaving or
+ * changing flags elsewhere shows as a CHANGED event. The UI never blocks:
+ * events come on the session's thread (copy or take what's kept). */
+
+enum {
+  CTUI_WM_MAIL_REQ_FOLDERS,   /* LIST, then STATUS of each folder */
+  CTUI_WM_MAIL_REQ_OPEN,      /* SELECT mailbox, count its unseen */
+  CTUI_WM_MAIL_REQ_SUMMARIES, /* messages from..to (sequence numbers) */
+  CTUI_WM_MAIL_REQ_HEAD,      /* uid's headers and parts */
+  CTUI_WM_MAIL_REQ_SECTIONS,  /* uid's secs, at most max bytes each */
+  CTUI_WM_MAIL_REQ_STORE,     /* uid's flags: add or take off */
+};
+
+#define CTUI_WM_MAIL_SECS 8
+
+typedef struct CTUI_WM_MAIL_REQ CTUI_WM_MAIL_REQ;
+struct CTUI_WM_MAIL_REQ {
+  int kind;
+  int id; /* the caller's, echoed in the answer */
+  char mailbox[512];
+  unsigned from, to, uid;
+  int add;
+  char flags[64];
+  char secs[CTUI_WM_MAIL_SECS][64];
+  int nsecs;
+  long long max;
+  CTUI_WM_MAIL_REQ *next;
+};
+
+enum {
+  CTUI_WM_MAIL_EV_STATE,     /* online (1) or not: err says why */
+  CTUI_WM_MAIL_EV_FOLDERS,   /* folders[0..n) */
+  CTUI_WM_MAIL_EV_STATUS,    /* mailbox's messages and unseen */
+  CTUI_WM_MAIL_EV_OPENED,    /* mailbox selected: messages, unseen,
+                              * uidvalidity (again after a reconnect:
+                              * reopened) */
+  CTUI_WM_MAIL_EV_SUMMARIES, /* sums[0..n) */
+  CTUI_WM_MAIL_EV_HEAD,      /* head */
+  CTUI_WM_MAIL_EV_SECTIONS,  /* secs[0..n): the request's, in its order */
+  CTUI_WM_MAIL_EV_STORED,    /* uid's flags changed */
+  CTUI_WM_MAIL_EV_CHANGED,   /* the open folder changed on the server:
+                              * messages (-1: as it was), expunged (a
+                              * message left), flags[0..n) updates */
+  CTUI_WM_MAIL_EV_ERROR,     /* the request failed: err */
+};
+
+typedef struct {
+  int kind;
+  int account; /* the session's index */
+  int id, req; /* the request's id and kind (not for STATE, CHANGED) */
+  int online;
+  char mailbox[512];
+  unsigned uid;
+  long long messages, unseen, uidvalidity;
+  int reopened;
+  CTUI_WM_MAIL_FOLDER *folders; /* malloc'd: the receiver's */
+  CTUI_WM_MAIL_SUMMARY *sums;   /* malloc'd; CHANGED: seq, uid (0 if not
+                                 * said), flags only */
+  int n;
+  int expunged;
+  CTUI_WM_MAIL_HEAD head;              /* the receiver's */
+  CTUI_WM_BUF secs[CTUI_WM_MAIL_SECS]; /* the receiver's */
+  char err[512];
+} CTUI_WM_MAIL_EV;
+
+/* what an event still holds, freed (what the receiver took: set to NULL) */
+void ctui_wm_mail_ev_free(CTUI_WM_MAIL_EV *e);
+
+/* called on the session's thread; e is malloc'd and the receiver's (free
+ * it with ctui_wm_mail_ev_free() and free()) */
+typedef void (*CTUI_WM_MAIL_SESSION_FN)(CTUI_WM_MAIL_EV *e, void *ud);
+
+typedef struct {
+  /* set by the caller before init */
+  const CTUI_WM_MAIL_ACCOUNT *a;
+  int index;
+  const char *secret, *scope;       /* as ctui_wm_mail_login() takes them */
+  const CTUI_WM_MAIL_OAUTH *oauth;  /* NULL: by host */
+  int timeout_ms, idle_ms, poll_ms; /* 0: the default */
+  CTUI_WM_MAIL_SESSION_FN report;
+  void *ud;
+  /* its own */
+  pthread_mutex_t lock;
+  CTUI_WM_MAIL_REQ *head, *tail;
+  int quit;
+  int wake[2];
+} CTUI_WM_MAIL_SESSION;
+
+/* the queue and the wake pipe made, defaults filled: 0, or -1 */
+int ctui_wm_mail_session_init(CTUI_WM_MAIL_SESSION *s);
+/* r (copied) queued: 0, or -1 without memory */
+int ctui_wm_mail_session_ask(CTUI_WM_MAIL_SESSION *s,
+                             const CTUI_WM_MAIL_REQ *r);
+/* the queue emptied (what's asked no longer matters: another folder) */
+void ctui_wm_mail_session_forget(CTUI_WM_MAIL_SESSION *s);
+/* the thread told to stop (join it after) */
+void ctui_wm_mail_session_stop(CTUI_WM_MAIL_SESSION *s);
+/* the thread's body (arg: the session) */
+void *ctui_wm_mail_session_run(void *arg);
+/* the queue and the pipe freed (after the thread is joined) */
+void ctui_wm_mail_session_free(CTUI_WM_MAIL_SESSION *s);
+
+#endif

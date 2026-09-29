@@ -1,0 +1,413 @@
+/* ctui-mail's reader, drawn: the header, the sidebar (accounts and their
+ * folders), the list or the open message, the status line */
+#define _GNU_SOURCE
+
+#include "ui/reader_internal.h"
+
+#include "mime.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+#define ATT_SHOWN 4 /* attachment lines under a message's headers */
+
+static int side_width(int cols) {
+  int w = cols / 5;
+  if (cols < 60) {
+    return cols / 3;
+  }
+  return w < 22 ? 22 : w > 34 ? 34 : w;
+}
+
+void ctui_wm_mail_rd_header_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->x = 0;
+  self->y = 0;
+  self->w = comp->cols;
+  self->h = 1;
+}
+
+void ctui_wm_mail_rd_side_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->x = 0;
+  self->y = 1;
+  self->w = side_width(comp->cols);
+  self->h = comp->rows > 2 ? comp->rows - 2 : 1;
+}
+
+void ctui_wm_mail_rd_main_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  int sw = side_width(comp->cols);
+  self->x = sw;
+  self->y = 1;
+  self->w = comp->cols - sw > 1 ? comp->cols - sw : 1;
+  self->h = comp->rows > 2 ? comp->rows - 2 : 1;
+}
+
+void ctui_wm_mail_rd_status_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->x = 0;
+  self->y = comp->rows - 1;
+  self->w = comp->cols;
+  self->h = 1;
+}
+
+/* row painted in bg from col on */
+static void fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
+                 unsigned char bg) {
+  for (int c = col; c < self->w; c++) {
+    ctui_widget_putc(self, comp, row, c, ' ', g_sh.style.fg, bg);
+  }
+}
+
+/* self's rows from y on, as a widget of its own */
+static CTUI_WIDGET below(const CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                         int y) {
+  CTUI_WIDGET r = *self;
+  r.y += y;
+  r.h -= y;
+  if (r.buf) {
+    r.buf += (size_t)y * (size_t)comp->cols;
+  }
+  return r;
+}
+
+static void note(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                 const char *text, unsigned char fg) {
+  ctui_widget_puts_cut(self, comp, row, 1, text, self->w - 2, fg,
+                       g_sh.style.bg);
+}
+
+/* --- the header --- */
+
+void ctui_wm_mail_rd_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  char left[1200] = " Mail";
+  if (g_cur >= 0) {
+    snprintf(left, sizeof left, " Mail \xe2\x80\xba %s \xe2\x80\xba %s",
+             g_acc[g_cur].a->name, g_box_label);
+  }
+  char right[200] = "";
+  if (g_cur >= 0 && g_opening) {
+    snprintf(right, sizeof right, "opening…");
+  } else if (g_cur >= 0) {
+    if (g_unseen > 0) {
+      snprintf(right, sizeof right, "%lld unread \xc2\xb7 %lld message%s",
+               g_unseen, g_count, g_count == 1 ? "" : "s");
+    } else {
+      snprintf(right, sizeof right, "%lld message%s", g_count,
+               g_count == 1 ? "" : "s");
+    }
+    if (!g_acc[g_cur].online && g_acc[g_cur].err[0]) {
+      snprintf(right, sizeof right, "offline");
+    }
+  }
+  int rw = ctui_utf8_width(right);
+  int lw = self->w - rw - 3;
+  ctui_widget_puts_cut(self, comp, 0, 0, left, lw > 0 ? lw : 0, st->title_fg,
+                       st->bg);
+  if (rw && self->w > rw + 2) {
+    ctui_widget_puts(self, comp, 0, self->w - rw - 1, right, st->dim_fg,
+                     st->bg);
+  }
+}
+
+/* --- the sidebar --- */
+
+void ctui_wm_mail_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  int w = self->w - 1; /* the last column: a line to the list */
+  for (int r = 0; r < self->h; r++) {
+    ctui_widget_putc(self, comp, r, w, 0x2502, st->dim_fg, st->bg);
+  }
+  g_side_page = self->h;
+  ctui_wm_mail_rd_side_select(g_side_sel);
+  for (int r = 0; r < self->h && g_side_top + r < g_nside; r++) {
+    int i = g_side_top + r;
+    SROW sr = g_side[i];
+    const ACCT *a = &g_acc[sr.acc];
+    int sel = i == g_side_sel;
+    int hot = sel && g_focus == FOCUS_SIDE;
+    unsigned char bg = hot ? st->sel_bg : st->bg;
+    CTUI_WIDGET row = *self;
+    row.w = w;
+    fill(&row, comp, r, 0, bg);
+    if (sr.folder < 0) {
+      char t[400];
+      snprintf(t, sizeof t, "%s %s",
+               a->closed ? "\xe2\x96\xb8" : "\xe2\x96\xbe", a->a->name);
+      const char *mark = !a->secret                ? " !"
+                         : !a->online && a->err[0] ? " !"
+                         : !a->listed              ? " …"
+                                                   : "";
+      int mw = ctui_utf8_width(mark);
+      CTUI_CELL c = {.fg = hot ? st->sel_fg : st->title_fg,
+                     .bg = bg,
+                     .attr = CTUI_ATTR_BOLD};
+      int tw = ctui_utf8_width(t);
+      int room = w - 1 - mw;
+      if (tw > room) {
+        ctui_widget_puts_cut(&row, comp, r, 0, t, room, c.fg, bg);
+      } else {
+        ctui_widget_puts_cell(&row, comp, r, 0, t, (size_t)-1, &c);
+      }
+      if (mw) {
+        ctui_widget_puts(&row, comp, r, (tw < room ? tw : room), mark,
+                         hot ? st->sel_fg : st->error_fg, bg);
+      }
+      continue;
+    }
+    const CTUI_WM_MAIL_FOLDER *f = &a->folders[sr.folder];
+    int open = sr.acc == g_cur && !strcmp(f->name, g_box);
+    char count[24] = "";
+    if (f->unseen > 0) {
+      snprintf(count, sizeof count, "%lld", f->unseen);
+    }
+    int cw = (int)strlen(count);
+    int indent = 2 + 2 * f->depth;
+    if (indent > w / 2) {
+      indent = w / 2;
+    }
+    unsigned char fg = hot           ? st->sel_fg
+                       : f->noselect ? st->dim_fg
+                       : open        ? st->title_fg
+                                     : st->fg;
+    CTUI_CELL c = {
+        .fg = fg, .bg = bg, .attr = f->unseen > 0 || open ? CTUI_ATTR_BOLD : 0};
+    int room = w - indent - (cw ? cw + 2 : 1);
+    char label[300];
+    snprintf(label, sizeof label, "%s", f->label);
+    if (ctui_utf8_width(label) > room) {
+      ctui_widget_puts_cut(&row, comp, r, indent, label, room, fg, bg);
+    } else {
+      ctui_widget_puts_cell(&row, comp, r, indent, label, (size_t)-1, &c);
+    }
+    if (cw && w - cw - 1 > indent) {
+      ctui_widget_puts(&row, comp, r, w - cw - 1, count,
+                       hot ? st->sel_fg : st->mark_fg, bg);
+    }
+  }
+  if (!g_nside) {
+    note(self, comp, 0, "no accounts", st->dim_fg);
+  }
+}
+
+/* --- the list --- */
+
+static int sent_like(void) {
+  const CTUI_WM_MAIL_FOLDER *f = ctui_wm_mail_rd_folder(g_cur, g_box);
+  return f && (f->special == CTUI_WM_MAIL_F_SENT ||
+               f->special == CTUI_WM_MAIL_F_DRAFTS);
+}
+
+const char *ctui_wm_mail_rd_cell(void *ctx, int row, int col, char *scratch,
+                                 size_t cap) {
+  (void)ctx;
+  const CTUI_WM_MAIL_SUMMARY *m = ctui_wm_mail_rd_row(row);
+  if (!m) {
+    return col == 2 ? "…" : "";
+  }
+  switch (col) {
+  case 0:
+    return !(m->flags & CTUI_WM_MAIL_SEEN)     ? "\xe2\x97\x8f"
+           : m->flags & CTUI_WM_MAIL_FLAGGED   ? "\xe2\x98\x85"
+           : m->flags & CTUI_WM_MAIL_ANSWERED  ? "\xe2\x86\xa9"
+           : m->flags & CTUI_WM_MAIL_FORWARDED ? "\xe2\x86\x92"
+                                               : "";
+  case 1:
+    return sent_like() && m->to[0] ? m->to : m->from;
+  case 2:
+    return m->subject[0] ? m->subject : "(no subject)";
+  default:
+    ctui_wm_mail_date_short(m->date, (long long)time(NULL), scratch, cap);
+    return scratch;
+  }
+}
+
+unsigned char ctui_wm_mail_rd_fg(void *ctx, int row) {
+  (void)ctx;
+  const CTUI_WM_MAIL_SUMMARY *m = ctui_wm_mail_rd_row(row);
+  if (!m) {
+    return g_sh.style.dim_fg;
+  }
+  if (m->flags & CTUI_WM_MAIL_DELETED) {
+    return g_sh.style.dim_fg;
+  }
+  if (!(m->flags & CTUI_WM_MAIL_SEEN)) {
+    return g_sh.style.title_fg;
+  }
+  return m->flags & CTUI_WM_MAIL_FLAGGED ? g_sh.style.mark_fg : 0;
+}
+
+static void list_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  char t[800];
+  if (g_cur < 0) {
+    int any = 0;
+    for (int i = 0; i < g_nacc; i++) {
+      any |= g_acc[i].secret != NULL;
+    }
+    note(self, comp, 1,
+         any ? "connecting…"
+             : "No account has a saved password or token: sign in with "
+               "Thunderbird first.",
+         any ? st->dim_fg : st->error_fg);
+    return;
+  }
+  if (g_list_err[0]) {
+    snprintf(t, sizeof t, "%s: %s", g_box_label, g_list_err);
+    note(self, comp, 1, t, st->error_fg);
+    return;
+  }
+  if (g_opening) {
+    snprintf(t, sizeof t, "opening %s…", g_box_label);
+    note(self, comp, 1, t, st->dim_fg);
+    return;
+  }
+  if (g_count == 0) {
+    note(self, comp, 1, "No messages here.", st->dim_fg);
+    return;
+  }
+  static CTUI_TABLE_COLUMN cols[4] = {
+      {"", 2, 0}, {"From", 24, 0}, {"Subject", 0, 0}, {"Date", 10, 1}};
+  int fw = self->w / 4;
+  cols[1].width = fw < 12 ? 12 : fw > 30 ? 30 : fw;
+  cols[1].title = sent_like() ? "To" : "From";
+  g_list.columns = cols;
+  g_list.column_count = 4;
+  g_list.count = (int)g_count;
+  CTUI_WIDGET tw = *self;
+  tw.widget_data = &g_list;
+  ctui_table_render(&tw, comp);
+  ctui_wm_mail_rd_want_rows();
+}
+
+/* --- the open message --- */
+
+static int header_line(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                       const char *name, const char *value, CTUI_CELL *vc) {
+  const CTUI_STYLE *st = &g_sh.style;
+  if (!value || !value[0] || row >= self->h) {
+    return row;
+  }
+  ctui_widget_puts(self, comp, row, 1, name, st->dim_fg, st->bg);
+  int x = 10;
+  int room = self->w - x - 1;
+  if (ctui_utf8_width(value) > room || !vc) {
+    ctui_widget_puts_cut(self, comp, row, x, value, room, vc ? vc->fg : st->fg,
+                         st->bg);
+  } else {
+    ctui_widget_puts_cell(self, comp, row, x, value, (size_t)-1, vc);
+  }
+  return row + 1;
+}
+
+static void view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  const CTUI_WM_MAIL_SUMMARY *m = ctui_wm_mail_rd_row(g_view_row);
+  int row = 0;
+  if (!g_head_have) {
+    if (g_view_err[0]) {
+      note(self, comp, 1, g_view_err, st->error_fg);
+      return;
+    }
+    if (m) {
+      CTUI_CELL sc = {.fg = st->title_fg, .bg = st->bg, .attr = CTUI_ATTR_BOLD};
+      header_line(self, comp, 0, "Subject", m->subject, &sc);
+    }
+    note(self, comp, 2, "reading…", st->dim_fg);
+    return;
+  }
+  CTUI_CELL sc = {.fg = st->title_fg, .bg = st->bg, .attr = CTUI_ATTR_BOLD};
+  row = header_line(self, comp, row, "Subject",
+                    g_head.subject[0] ? g_head.subject : "(no subject)", &sc);
+  row = header_line(self, comp, row, "From", g_head.from, NULL);
+  row = header_line(self, comp, row, "Reply-To", g_head.reply_to, NULL);
+  row = header_line(self, comp, row, "To", g_head.to, NULL);
+  row = header_line(self, comp, row, "Cc", g_head.cc, NULL);
+  if (g_head.date >= 0) {
+    char d[64];
+    time_t t = (time_t)g_head.date;
+    struct tm tm;
+    localtime_r(&t, &tm);
+    strftime(d, sizeof d, "%a, %d %b %Y %H:%M", &tm);
+    row = header_line(self, comp, row, "Date", d, NULL);
+  }
+  /* the attachments, a window of them around the selected one */
+  g_att_row0 = row;
+  g_att_rows = 0;
+  int first = g_att_sel >= ATT_SHOWN ? g_att_sel - ATT_SHOWN + 1 : 0;
+  for (int k = first; k < g_natts && k < first + ATT_SHOWN && row < self->h;
+       k++) {
+    const CTUI_WM_MAIL_PART *p = &g_head.parts.p[g_atts[k]];
+    char size[32], t[600];
+    ctui_wm_mail_size(p->size, size, sizeof size);
+    snprintf(t, sizeof t, "%s  %s/%s, %s", p->name[0] ? p->name : "(no name)",
+             p->type, p->subtype, size);
+    int sel = k == g_att_sel;
+    if (k == first) {
+      ctui_widget_puts(self, comp, row, 1, g_natts == 1 ? "Attached" : "Files",
+                       st->dim_fg, st->bg);
+    }
+    ctui_widget_puts_cut(self, comp, row, 10, t, self->w - 11,
+                         sel ? st->sel_fg : st->mark_fg,
+                         sel ? st->sel_bg : st->bg);
+    row++;
+    g_att_rows++;
+  }
+  if (g_natts > first + ATT_SHOWN && row < self->h) {
+    char more[64];
+    snprintf(more, sizeof more, "and %d more (a / A)",
+             g_natts - first - ATT_SHOWN);
+    ctui_widget_puts(self, comp, row++, 10, more, st->dim_fg, st->bg);
+  }
+  if (row < self->h) {
+    for (int c = 0; c < self->w; c++) {
+      ctui_widget_putc(self, comp, row, c, 0x2500, st->dim_fg, st->bg);
+    }
+    row++;
+  }
+  if (row >= self->h) {
+    return;
+  }
+  CTUI_WIDGET body = below(self, comp, row);
+  body.x += 1;
+  body.w -= 2;
+  if (body.buf) {
+    body.buf += 1;
+  }
+  g_mv_area = body;
+  if (g_view_err[0]) {
+    note(&body, comp, 1, g_view_err, st->error_fg);
+  } else if (g_body_loading) {
+    note(&body, comp, 1, "reading…", st->dim_fg);
+  } else if (g_mv.doc) {
+    ctui_wm_markup_view_draw(&g_mv, &body, comp);
+  }
+}
+
+void ctui_wm_mail_rd_main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  g_mv_area = (CTUI_WIDGET){0};
+  if (g_view) {
+    view_render(self, comp);
+  } else {
+    list_render(self, comp);
+  }
+}
+
+/* --- the status line --- */
+
+void ctui_wm_mail_rd_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_STYLE *st = &g_sh.style;
+  const char *text = g_status;
+  unsigned char fg = g_status_error ? st->error_fg : st->fg;
+  if (!text[0]) {
+    fg = st->dim_fg;
+    text = g_view ? "q back \xc2\xb7 n/p next/previous \xc2\xb7 v HTML/text "
+                    "\xc2\xb7 Tab a link, Enter opens it \xc2\xb7 a/A "
+                    "attachment, s saves, o opens \xc2\xb7 u unread"
+           : g_focus == FOCUS_SIDE
+               ? "Enter opens the folder \xc2\xb7 Tab the list \xc2\xb7 F5 "
+                 "checks \xc2\xb7 q quits"
+               : "Enter reads \xc2\xb7 u read/unread \xc2\xb7 Tab the folders "
+                 "\xc2\xb7 F5 checks \xc2\xb7 q quits";
+  }
+  ctui_widget_puts_cut(self, comp, 0, 1, text, self->w - 2, fg, st->bg);
+}

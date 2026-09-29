@@ -1,17 +1,24 @@
 /* ctui-mail's parsers of outside input: Thunderbird's prefs.js (and the
  * accounts read from it, each server's OAuth2 provider), its logins.json,
  * an IMAP server's responses (and the literal count a line ends with), a
- * token endpoint's reply, base64, a header's text (encoded words). First
- * byte: 0 = prefs.js, 1 = logins.json, 2 = an IMAP response, 3 = a token
- * reply, 5 = header text, anything else = base64. */
+ * token endpoint's reply, base64, a header's text (encoded words); the
+ * reader's: a FETCH's list line, headers and BODYSTRUCTURE and a LIST
+ * reply, a body part's text (transfer encoding, format=flowed), dates and
+ * folder names. First byte: 0 = prefs.js, 1 = logins.json, 2 = an IMAP
+ * response, 3 = a token reply, 5 = header text, 6 = a FETCH or LIST reply,
+ * 7 = a part's text (next byte: its encoding, flowed, delsp), 8 = a date
+ * and a folder name, anything else = base64. */
 #include "fuzz.h"
 
 #include "logins.h"
 #include "mail/accounts.h"
 #include "mail/b64.h"
+#include "mail/folders.h"
 #include "mail/imap.h"
 #include "mail/mime.h"
+#include "mail/msg.h"
 #include "mail/oauth.h"
+#include "mail/parts.h"
 #include "mail/prefs.h"
 
 static void prefs(const uint8_t *data, size_t size) {
@@ -141,6 +148,97 @@ static void header(const uint8_t *data, size_t size) {
   free(b.s);
 }
 
+static void part_checks(const CTUI_WM_MAIL_PARTS *ps) {
+  for (int i = 0; i < ps->n; i++) {
+    const CTUI_WM_MAIL_PART *p = &ps->p[i];
+    FUZZ_CHECK(p->section[0], "a part without a section");
+    FUZZ_CHECK(!p->show || !strcmp(p->type, "text"), "a %s part shown",
+               p->type);
+    FUZZ_CHECK(!(p->show && p->listed), "shown and listed");
+    FUZZ_CHECK(p->parent < i, "a parent after its kid");
+    FUZZ_CHECK(fuzz_utf8_ok(p->name, strlen(p->name)), "a name not UTF-8");
+  }
+}
+
+/* every list in v tried as a body structure and a FETCH's items */
+static void fetch_walk(const CTUI_WM_IMAP_VAL *v, int depth) {
+  if (v->kind != CTUI_WM_IMAP_LIST || depth > 40) {
+    return;
+  }
+  CTUI_WM_MAIL_PARTS ps;
+  if (ctui_wm_mail_parts(v, &ps) == 0) {
+    FUZZ_CHECK(ps.n > 0, "parts without a part");
+    part_checks(&ps);
+    ctui_wm_mail_parts_free(&ps);
+  }
+  CTUI_WM_MAIL_SUMMARY m;
+  if (ctui_wm_mail_summary(1, v, &m)) {
+    FUZZ_CHECK(fuzz_utf8_ok(m.from, strlen(m.from)) &&
+                   fuzz_utf8_ok(m.to, strlen(m.to)) &&
+                   fuzz_utf8_ok(m.subject, strlen(m.subject)),
+               "a list line not UTF-8");
+  }
+  CTUI_WM_MAIL_HEAD h;
+  if (ctui_wm_mail_head(v, &h) == 0) {
+    FUZZ_CHECK(h.from && h.to && h.cc && h.subject && h.reply_to,
+               "a head missing a field");
+    part_checks(&h.parts);
+    ctui_wm_mail_head_free(&h);
+  }
+  for (int i = 0; i < v->n; i++) {
+    fetch_walk(&v->items[i], depth + 1);
+  }
+}
+
+static void fetch(const uint8_t *data, size_t size) {
+  CTUI_WM_IMAP_RESP r;
+  char err[256];
+  if (ctui_wm_imap_parse((const char *)data, size, &r, err, sizeof err) != 0) {
+    return;
+  }
+  fetch_walk(&r.data, 0);
+  CTUI_WM_MAIL_FOLDER f[2];
+  if (ctui_wm_mail_folder_from(&r, &f[0])) {
+    FUZZ_CHECK(fuzz_utf8_ok(f[0].label, strlen(f[0].label)),
+               "a folder's label not UTF-8");
+    FUZZ_CHECK(f[0].name[0], "a folder without a name");
+    f[1] = f[0];
+    ctui_wm_mail_folders_sort(f, 2);
+  }
+  ctui_wm_imap_free(&r);
+}
+
+static void body(const uint8_t *data, size_t size) {
+  if (size < 1) {
+    return;
+  }
+  static const char *const enc[] = {"7bit", "quoted-printable", "base64"};
+  CTUI_WM_BUF b = {0};
+  ctui_wm_mail_text(enc[data[0] % 3], (data[0] & 4) ? "iso-8859-2" : NULL,
+                    data[0] & 8, data[0] & 16, (const char *)data + 1, size - 1,
+                    &b);
+  FUZZ_CHECK(b.s && strlen(b.s) == b.len, "a NUL in the text, or none");
+  FUZZ_CHECK(fuzz_utf8_ok(b.s, b.len), "text not UTF-8");
+  free(b.s);
+}
+
+static void date_name(const uint8_t *data, size_t size) {
+  char *s = fuzz_str(data, size);
+  long long t = ctui_wm_mail_date(s);
+  char d[32];
+  ctui_wm_mail_date_short(t, 1790683200, d, sizeof d);
+  CTUI_WM_BUF b = {0};
+  ctui_wm_mail_mutf7(s, &b);
+  FUZZ_CHECK(b.s != NULL, "no name");
+  free(b.s);
+  b = (CTUI_WM_BUF){0};
+  ctui_wm_mail_ext_value(s, strlen(s), &b);
+  FUZZ_CHECK(fuzz_utf8_ok(b.s ? b.s : "", b.len), "an RFC 2231 value not "
+                                                  "UTF-8");
+  free(b.s);
+  free(s);
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size == 0) {
     return 0;
@@ -160,6 +258,15 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     break;
   case 5:
     header(data + 1, size - 1);
+    break;
+  case 6:
+    fetch(data + 1, size - 1);
+    break;
+  case 7:
+    body(data + 1, size - 1);
+    break;
+  case 8:
+    date_name(data + 1, size - 1);
     break;
   default:
     b64(data + 1, size - 1);

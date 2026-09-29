@@ -4,10 +4,11 @@
 borrows Thunderbird's accounts: it reads Thunderbird's profile
 (`~/.thunderbird`, read-only) for the accounts, and Thunderbird's saved
 passwords and OAuth2 tokens for signing in. Thunderbird stays the place
-you sign in (and sign in again, when a provider asks). The reader and
-writing mail come later; what's there:
+you sign in (and sign in again, when a provider asks). Reading mail is
+there; writing it comes later:
 
 ```sh
+ctui-mail            # read mail (below)
 ctui-mail accounts   # the accounts, and whether each server's password
                      # or token is saved (never shown)
 ctui-mail check      # log into each, count its unread mail (INBOX)
@@ -17,6 +18,53 @@ ctui-mail watch      # stay in the tray: unread counts, new mail notified
 `--profile=DIR` reads another Thunderbird profile than the default one.
 With a primary password set in Thunderbird, it's asked for on the
 terminal.
+
+## Reading
+
+`ctui-mail` shows your accounts on the left, each with its folders
+(Inbox first, then Drafts, Sent, Archive, Junk, Trash, then the rest by
+name, subfolders under theirs) and their unread counts; the first
+account's Inbox opens at start. On the right, the open folder's messages,
+newest first: unread ones marked `●` and bright, flagged `★`, answered
+`↩`, forwarded `→`; in Sent and Drafts the column shows whom it went to.
+Long folders are read from the server a stretch at a time as you scroll.
+
+Enter opens a message over the list: its headers, its attachments, then
+its text. A mail sent as both HTML and plain text shows its HTML first
+(`v` switches); HTML is drawn as text -- headings, lists, quotes, tables,
+links -- and nothing is fetched from the web for it (remote images and
+trackers stay unloaded; an image shows as its description). Plain text
+keeps its lines, quotes are coloured by level, links are picked out, a
+signature is dimmed. Opening a message marks it read.
+
+| Key | In the list | In a message |
+| --- | --- | --- |
+| Enter | open the message | open the selected link (web links only) |
+| → / l | open the message | |
+| ← / h | to the folders | back to the list |
+| ↑ ↓ / j k | move | scroll (Space, b: a page) |
+| Tab | to the folders (and back) | the next link (Shift+Tab: the previous) |
+| u | read / unread | mark unread |
+| n / p | | the next (older) / previous message |
+| v | | HTML / plain text |
+| a / A | | the next / previous attachment |
+| o | | open the attachment (with its app; a private temporary copy) |
+| s | | save the attachment (ctui-files' chooser, in ~/Downloads) |
+| q | quit | back to the list (Esc too) |
+| F5 / g | check the folders and the open folder again | |
+
+In the folders: ↑/↓ move, Enter or → opens a folder (on an account's
+line: folds it), ← goes to the account's line. The mouse works as it
+looks: a click on a folder opens it, on a message selects it (again:
+opens it), on a link follows it, on an attachment selects it (again:
+opens it); the wheel scrolls.
+
+The open folder stays live: new mail, mail deleted elsewhere and flags
+changed by another client show as they happen (IMAP IDLE). A connection
+that dropped (sleep, network) is made again on the next action, or
+within a minute while a folder is open. Nothing is kept on disk yet:
+each start reads the folders from the server again (a header cache is
+the next step).
 
 ## The watcher
 
@@ -30,8 +78,11 @@ every 3 minutes). Its tray icon:
 - asks for attention when new mail comes, until you click it.
 
 Its tooltip and menu list each account's unread count, or what's wrong
-with it and when it tries again. A click, or the menu's **Check now**,
-looks again at once; **Quit** ends it. Every new mail brings a
+with it and when it tries again. A click on the icon, the menu's **Open
+ctui-mail** and a notification's own click open the reader (in a tab of
+ctui-wm's terminal zone, else in a terminal of the desktop's); a middle
+click, or the menu's **Check now**, looks again at once; **Quit** ends
+it. Every new mail brings a
 notification with its sender and subject (a few at once: one
 notification listing them). New means new since the watcher started:
 mail that was unread before isn't announced, mail that came while it was

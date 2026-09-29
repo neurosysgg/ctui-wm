@@ -22,8 +22,9 @@ groups, palette, river keys, window memory, timedatectl, wpctl, ddcutil,
 escapes), http (the net plugin's replies, whole and in pieces, URLs,
 redirects), mail
 (Thunderbird's prefs.js and the accounts in it, its logins.json, IMAP
-responses, OAuth2 token replies, base64), markup
-(markdown and HTML documents laid out at a width), feed (src/web's
+responses, OAuth2 token replies, base64; the reader's FETCH/LIST replies,
+BODYSTRUCTURE, part texts, dates, folder names), markup
+(markdown, HTML and plain-text documents laid out at a width), feed (src/web's
 feeds in any charset, the XML reader, charsets, dates, feed links).
 """
 import argparse
@@ -215,7 +216,25 @@ def seeds(name):
                 b'\x03{"error":"invalid_grant","error_description":"a\\r\\nb"}',
                 b"\x04AHVz ZXIA\r\ncHc=",
                 b"\x05Re: =?UTF-8?B?R3LDvMOfZQ==?= =?iso-8859-1?q?M=FCn_x?=\r\n"
-                b"\t=?utf-8*de?Q?a=E2=82?= =?utf-8?Q?=AC?= raw \xc3\xa4 \x1b[1m"]
+                b"\t=?utf-8*de?Q?a=E2=82?= =?utf-8?Q?=AC?= raw \xc3\xa4 \x1b[1m",
+                b'\x06* 3 FETCH (UID 30 FLAGS (\\Seen) ENVELOPE ("Tue, 29 Sep '
+                b'2026 08:00:00 +0000" "hi" (("Ann" NIL "a" "x.de")) NIL NIL '
+                b'((NIL NIL "b" "y.de")(NIL NIL "g" NIL)) NIL NIL NIL "<i>") '
+                b'BODYSTRUCTURE ((("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL '
+                b'"7BIT" 10 1 NIL NIL NIL NIL)(("TEXT" "HTML" NIL NIL NIL '
+                b'"BASE64" 200 3 NIL NIL NIL NIL)("IMAGE" "PNG" ("NAME" "l.png")'
+                b' NIL NIL "BASE64" 50 NIL ("INLINE" NIL) NIL NIL) "RELATED" '
+                b'NIL NIL NIL NIL) "ALTERNATIVE" NIL NIL NIL NIL)("APPLICATION" '
+                b'"PDF" NIL NIL NIL "BASE64" 300 NIL ("ATTACHMENT" ("FILENAME*0*"'
+                b' "utf-8\'\'a%C3" "FILENAME*1*" "%BC.pdf")) NIL NIL)("MESSAGE" '
+                b'"RFC822" NIL NIL NIL "7BIT" 5 (NIL NIL NIL NIL NIL NIL NIL NIL '
+                b'NIL NIL) ("TEXT" "PLAIN" NIL NIL NIL "7BIT" 1 1) 1 NIL NIL NIL '
+                b'NIL) "MIXED" NIL NIL NIL NIL))',
+                b'\x06* LIST (\\HasNoChildren \\Sent) "/" "[Gmail]/Entw&APw-rfe"',
+                b"\x07\x19a flowed \r\n> q=C3=\r\n=BC \r\n>> x\r\n-- \r\nsig",
+                b"\x07\x02R3LDvMOfZQ==\r\nAA==",
+                b"\x08Tue, 29 Sep 2026 10:42:00 +0200 (CEST)",
+                b"\x0829-Sep-26 1:2 EDT &ZeVnLIqe- &2D3eAQ- utf-8'de'%FC"]
     if name == "feed":
         feeds = [read(p) for p in
                  sorted(glob.glob(os.path.join(ROOT, "tests/data/feeds/*")))]
@@ -234,7 +253,9 @@ def seeds(name):
                 ("README.md", "ctui/README.md", "docs/git.md",
                  "docs/files.md")]
         return ([bytes([80]) + d for d in docs if d] +
-                [bytes([81]) + b"<html><body><h1>T</h1><p>a <b>b</b> "
+                [bytes([0x80 | 60]) + b"Hi,\n> quoted https://a.b/c.\n>> "
+                 b"deeper www.x.de!\n\n-- \nsig\ttab",
+                 bytes([81]) + b"<html><body><h1>T</h1><p>a <b>b</b> "
                  b"<a href='x'>c</a><br><img alt=i></p><ul><li>1<li>2"
                  b"<ol><li>x</ol></ul><table><tr><th>A<td>B<tr><td><table>"
                  b"<tr><td>in</table></table><pre> x\n y</pre>&amp;&#x41;"

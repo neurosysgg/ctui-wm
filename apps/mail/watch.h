@@ -42,7 +42,7 @@ typedef struct {
   /* set by the caller before init */
   const CTUI_WM_MAIL_ACCOUNT *a;
   int index;
-  const char *secret, *scope; /* as ctui_wm_mail_login() takes them */
+  const char *secret, *scope;      /* as ctui_wm_mail_login() takes them */
   const CTUI_WM_MAIL_OAUTH *oauth; /* NULL: by host */
   int timeout_ms, idle_ms, poll_ms, backoff_ms, backoff_max_ms; /* 0: the
                                                                    default */

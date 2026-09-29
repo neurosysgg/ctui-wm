@@ -1,0 +1,128 @@
+#ifndef CTUI_WM_MAIL_READER_INTERNAL_H
+#define CTUI_WM_MAIL_READER_INTERNAL_H
+
+/* ctui-mail's reader (PLAN.md "ctui-mail", b1): its state and what its
+ * files share -- reader.c (the accounts' sessions, their answers, folders,
+ * the list, a message and its attachments), rd_draw.c (the drawing),
+ * rd_keys.c (keys and mouse). Private to apps/mail/ui/. */
+
+#include "accounts.h"
+#include "msg.h"
+#include "session.h"
+
+#include "app/appshell.h"
+#include "markup/view.h"
+
+#include "ctui.h"
+#include "widgets/table.h"
+
+#include <pthread.h>
+
+extern CTUI_WM_APPSHELL g_sh;
+
+/* --- the accounts (reader.c) --- */
+typedef struct {
+  const CTUI_WM_MAIL_ACCOUNT *a;
+  char *secret; /* NULL: none (err says why) */
+  char scope[1024];
+  CTUI_WM_MAIL_SESSION s;
+  pthread_t thread;
+  int started;
+  int online;    /* the session said so */
+  char err[256]; /* why not, or its last failure */
+  CTUI_WM_MAIL_FOLDER *folders;
+  int nfolders;
+  int listed; /* its folders came */
+  int closed; /* folded in the sidebar */
+} ACCT;
+extern ACCT *g_acc;
+extern int g_nacc;
+
+/* --- the sidebar: accounts and their folders --- */
+typedef struct {
+  int acc, folder; /* folder -1: the account's own row */
+} SROW;
+extern SROW *g_side;
+extern int g_nside, g_side_sel, g_side_top, g_side_page;
+enum { FOCUS_SIDE, FOCUS_LIST };
+extern int g_focus;
+
+/* --- the open folder and its list --- */
+#define CHUNK 100
+extern int g_cur;       /* its account, -1 none */
+extern char g_box[512]; /* its name (the server's) */
+extern char g_box_label[256];
+extern long long g_count;  /* messages: row r is sequence number count - r */
+extern long long g_unseen; /* -1 not known */
+extern int g_opening;      /* asked, not answered yet */
+extern int g_gen;          /* bumped per open: stale answers dropped */
+extern CTUI_TABLE g_list;
+/* the list's lines, a chunk of CHUNK rows at a time */
+typedef struct {
+  CTUI_WM_MAIL_SUMMARY m[CHUNK];
+  unsigned char have[CHUNK];
+} LCHUNK;
+extern LCHUNK **g_chunks;
+extern unsigned char *g_asked; /* per chunk: asked for */
+extern int g_nchunks;
+extern char g_list_err[512];
+
+/* --- the open message --- */
+extern int g_view;               /* the message is shown over the list */
+extern int g_view_row;           /* its row in the list */
+extern CTUI_WM_MAIL_HEAD g_head; /* uid 0 while it comes */
+extern int g_head_have;
+extern int g_html; /* HTML preferred (v switches) */
+extern int g_body_loading;
+extern char g_view_err[512];
+extern CTUI_WM_MARKUP_VIEW g_mv;
+extern int *g_atts; /* the head's listed parts, by index */
+extern int g_natts, g_att_sel;
+/* where the drawing put things, for the mouse */
+extern CTUI_WIDGET g_mv_area;
+extern int g_att_row0, g_att_rows; /* attachment lines in the main widget */
+
+extern char g_status[512];
+extern int g_status_error;
+extern CTUI_WIDGET g_header_w, g_side_w, g_main_w, g_status_w;
+
+/* reader.c */
+void ctui_wm_mail_rd_status(int error, const char *fmt, ...)
+    __attribute__((format(printf, 2, 3)));
+const CTUI_WM_MAIL_SUMMARY *ctui_wm_mail_rd_row(int row);
+void ctui_wm_mail_rd_side_build(void);
+void ctui_wm_mail_rd_side_select(int row);
+void ctui_wm_mail_rd_side_activate(void);
+void ctui_wm_mail_rd_open_box(int acc, const char *name);
+void ctui_wm_mail_rd_want_rows(void);
+void ctui_wm_mail_rd_reload(void);
+void ctui_wm_mail_rd_message_open(int row);
+void ctui_wm_mail_rd_message_close(void);
+void ctui_wm_mail_rd_toggle_seen(int row);
+void ctui_wm_mail_rd_switch_body(void);
+void ctui_wm_mail_rd_link(const char *url);
+void ctui_wm_mail_rd_attachment(int open);
+const CTUI_WM_MAIL_FOLDER *ctui_wm_mail_rd_folder(int acc, const char *name);
+void ctui_wm_mail_rd_title(void);
+
+/* rd_draw.c */
+void ctui_wm_mail_rd_header_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_mail_rd_side_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_mail_rd_main_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_mail_rd_status_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_mail_rd_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_mail_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_mail_rd_main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_mail_rd_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+const char *ctui_wm_mail_rd_cell(void *ctx, int row, int col, char *scratch,
+                                 size_t cap);
+unsigned char ctui_wm_mail_rd_fg(void *ctx, int row);
+
+/* rd_keys.c */
+int ctui_wm_mail_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
+int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+
+/* the reader's main (reader.c): 0, or 1 */
+int ctui_wm_mail_ui_reader(const char *profile_arg);
+
+#endif

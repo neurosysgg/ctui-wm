@@ -121,7 +121,6 @@ void ctui_wm_mail_ui_unload(CTUI_WM_MAIL_UI *m) {
   m->acc = NULL;
 }
 
-
 char *ctui_wm_mail_ui_secret(const CTUI_WM_MAIL_UI *m,
                              const CTUI_WM_MAIL_ACCOUNT *a, char *scope,
                              size_t scope_cap, char *err, size_t err_cap) {

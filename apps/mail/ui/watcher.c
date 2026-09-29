@@ -9,8 +9,10 @@
 #include "ui/load.h"
 #include "watch.h"
 
+#include "app/appshell.h"
 #include "base/bus.h"
 #include "base/json.h"
+#include "base/spawn.h"
 
 #include "ctui.h"
 
@@ -37,7 +39,9 @@
 #define SNW_NAME "org.kde.StatusNotifierWatcher"
 
 /* the menu: accounts are 1..n */
-enum { ID_ROOT = 0, ID_SEP = 1000, ID_CHECK, ID_QUIT };
+enum { ID_ROOT = 0, ID_SEP = 1000, ID_CHECK, ID_QUIT, ID_OPEN };
+
+extern CTUI_WM_APPSHELL g_sh; /* main.c's */
 
 typedef struct {
   int known, ok, idle;
@@ -62,6 +66,9 @@ static struct {
   int attention; /* new mail since the last click */
   char status[16];
   int quit;
+
+  uint32_t notes[8]; /* our last notifications' ids (their "Open") */
+  int nnotes;
 
   pthread_mutex_t qlock;
   CTUI_WM_MAIL_WATCH_EVENT *q;
@@ -277,7 +284,48 @@ static void clicked(void) {
   refresh_item();
 }
 
+/* the reader, in a tab of the terminal zone (the hub), else in a terminal
+ * of the desktop's */
+static void open_reader(void) {
+  char self[4096];
+  ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+  const char *bin = "ctui-mail";
+  if (n > 0) {
+    self[n] = '\0';
+    bin = self;
+  }
+  char *argv[] = {(char *)bin, NULL};
+  const char *home = getenv("HOME");
+  if (ctui_wm_appshell_tab(&g_sh, home, argv) == 0) {
+    return;
+  }
+  static const char *const terms[][3] = {{"xdg-terminal-exec", NULL},
+                                         {"kitty", NULL},
+                                         {"foot", NULL},
+                                         {"xterm", "-e"}};
+  for (size_t i = 0; i < sizeof terms / sizeof *terms; i++) {
+    const char *av[] = {terms[i][0], terms[i][1] ? terms[i][1] : bin,
+                        terms[i][1] ? bin : NULL, NULL};
+    CTUI_WM_SPAWN sp = {.argv = av, .cwd = "~", .flags = CTUI_WM_SPAWN_DETACH};
+    CTUI_WM_PROC p;
+    if (ctui_wm_spawn(&sp, &p) == 0) {
+      ctui_logf(E_INF, "[CTUI_WM:MAIL] the reader in %s", terms[i][0]);
+      return;
+    }
+  }
+  ctui_logf(E_WRN, "[CTUI_WM:MAIL] no terminal to open the reader in");
+}
+
 static int m_activate(sd_bus_message *m, void *ud, sd_bus_error *err) {
+  (void)ud;
+  (void)err;
+  g.attention = 0;
+  refresh_item();
+  open_reader();
+  return sd_bus_reply_method_return(m, "");
+}
+
+static int m_secondary(sd_bus_message *m, void *ud, sd_bus_error *err) {
   (void)ud;
   (void)err;
   clicked();
@@ -306,7 +354,7 @@ static const sd_bus_vtable ITEM_VTABLE[] = {
     SD_BUS_PROPERTY("ItemIsMenu", "b", get_prop, 0, 0),
     SD_BUS_PROPERTY("Menu", "o", get_prop, 0, 0),
     SD_BUS_METHOD("Activate", "ii", "", m_activate, 0),
-    SD_BUS_METHOD("SecondaryActivate", "ii", "", m_activate, 0),
+    SD_BUS_METHOD("SecondaryActivate", "ii", "", m_secondary, 0),
     SD_BUS_METHOD("ContextMenu", "ii", "", m_ignore, 0),
     SD_BUS_METHOD("Scroll", "is", "", m_ignore, 0),
     SD_BUS_SIGNAL("NewTitle", "", 0),
@@ -348,13 +396,18 @@ static int item_props(sd_bus_message *m, int id) {
     if (r >= 0) {
       r = prop_s(m, "icon-name", "application-exit");
     }
+  } else if (id == ID_OPEN) {
+    r = prop_s(m, "label", "Open ctui-mail");
+    if (r >= 0) {
+      r = prop_s(m, "icon-name", "mail-client");
+    }
   }
   return r < 0 ? r : sd_bus_message_close_container(m);
 }
 
 static int known_id(int id) {
   return id == ID_ROOT || (id >= 1 && id <= g.n) || id == ID_SEP ||
-         id == ID_CHECK || id == ID_QUIT;
+         id == ID_CHECK || id == ID_QUIT || id == ID_OPEN;
 }
 
 /* (ia{sv}av): id's item, with its children if it's the root */
@@ -370,11 +423,12 @@ static int layout(sd_bus_message *m, int id) {
     r = sd_bus_message_open_container(m, 'a', "v");
   }
   if (r >= 0 && id == ID_ROOT) {
-    int kids[1024 + 3], nk = 0;
+    int kids[1024 + 4], nk = 0;
     for (int i = 1; i <= g.n && nk < 1024; i++) {
       kids[nk++] = i;
     }
     kids[nk++] = ID_SEP;
+    kids[nk++] = ID_OPEN;
     kids[nk++] = ID_CHECK;
     kids[nk++] = ID_QUIT;
     for (int k = 0; r >= 0 && k < nk; k++) {
@@ -467,6 +521,8 @@ static void menu_event(int id, const char *what) {
   }
   if (id == ID_CHECK) {
     clicked();
+  } else if (id == ID_OPEN) {
+    open_reader();
   } else if (id == ID_QUIT) {
     g.quit = 1;
   }
@@ -570,8 +626,7 @@ static const sd_bus_vtable MENU_VTABLE[] = {
     SD_BUS_PROPERTY("Status", "s", get_menu_prop, 0, 0),
     SD_BUS_PROPERTY("IconThemePath", "as", get_menu_prop, 0, 0),
     SD_BUS_METHOD("GetLayout", "iias", "u(ia{sv}av)", m_get_layout, 0),
-    SD_BUS_METHOD("GetGroupProperties", "aias", "a(ia{sv})", m_group_props,
-                  0),
+    SD_BUS_METHOD("GetGroupProperties", "aias", "a(ia{sv})", m_group_props, 0),
     SD_BUS_METHOD("GetProperty", "is", "v", m_get_property, 0),
     SD_BUS_METHOD("Event", "isvu", "", m_event, 0),
     SD_BUS_METHOD("EventGroup", "a(isvu)", "ai", m_event_group, 0),
@@ -661,6 +716,37 @@ static void escaped(CTUI_WM_BUF *b, const char *s) {
   }
 }
 
+/* a notification's id, kept for its "Open" */
+static int noted(sd_bus_message *m, void *ud, sd_bus_error *err) {
+  (void)ud;
+  (void)err;
+  uint32_t id;
+  if (!sd_bus_message_is_method_error(m, NULL) &&
+      sd_bus_message_read(m, "u", &id) > 0) {
+    g.notes[g.nnotes++ % 8] = id;
+  }
+  return 0;
+}
+
+static int on_action(sd_bus_message *m, void *ud, sd_bus_error *err) {
+  (void)ud;
+  (void)err;
+  uint32_t id;
+  const char *key;
+  if (sd_bus_message_read(m, "us", &id, &key) < 0) {
+    return 0;
+  }
+  for (int i = 0; i < 8 && i < g.nnotes; i++) {
+    if (g.notes[i] == id && !strcmp(key, "default")) {
+      g.attention = 0;
+      refresh_item();
+      open_reader();
+      break;
+    }
+  }
+  return 0;
+}
+
 static void notify_new(const CTUI_WM_MAIL_WATCH_EVENT *e) {
   const char *acc = g.m.acc[e->account].name;
   char summary[600];
@@ -668,8 +754,7 @@ static void notify_new(const CTUI_WM_MAIL_WATCH_EVENT *e) {
   if (e->fresh == 1 && e->n_mail == 1) {
     snprintf(summary, sizeof summary, "%s",
              e->mail[0].from[0] ? e->mail[0].from : "New mail");
-    escaped(&body, e->mail[0].subject[0] ? e->mail[0].subject
-                                         : "(no subject)");
+    escaped(&body, e->mail[0].subject[0] ? e->mail[0].subject : "(no subject)");
   } else {
     snprintf(summary, sizeof summary, "%d new mails", e->fresh);
     for (int i = 0; i < e->n_mail; i++) {
@@ -691,9 +776,9 @@ static void notify_new(const CTUI_WM_MAIL_WATCH_EVENT *e) {
   sd_bus_call_method_async(
       g.bus, NULL, "org.freedesktop.Notifications",
       "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
-      "Notify", NULL, NULL, "susssasa{sv}i", "ctui-mail", 0u, "mail-unread",
-      summary, body.s, 0, 2, "desktop-entry", "s", "ctui-mail", "category",
-      "s", "email.arrived", -1);
+      "Notify", noted, NULL, "susssasa{sv}i", "ctui-mail", 0u, "mail-unread",
+      summary, body.s, 2, "default", "Open", 2, "desktop-entry", "s",
+      "ctui-mail", "category", "s", "email.arrived", -1);
   free(body.s);
 }
 
@@ -752,14 +837,13 @@ static int bus_up(void) {
   }
   int r = sd_bus_request_name(g.bus, WATCH_NAME, 0);
   if (r < 0) {
-    fprintf(stderr, "ctui-mail: already watching (%s is taken)\n",
-            WATCH_NAME);
+    fprintf(stderr, "ctui-mail: already watching (%s is taken)\n", WATCH_NAME);
     return -1;
   }
-  snprintf(g.item_name, sizeof g.item_name,
-           "org.kde.StatusNotifierItem-%d-1", (int)getpid());
-  if (sd_bus_add_object_vtable(g.bus, NULL, ITEM_PATH, ITEM_IFACE,
-                               ITEM_VTABLE, NULL) < 0 ||
+  snprintf(g.item_name, sizeof g.item_name, "org.kde.StatusNotifierItem-%d-1",
+           (int)getpid());
+  if (sd_bus_add_object_vtable(g.bus, NULL, ITEM_PATH, ITEM_IFACE, ITEM_VTABLE,
+                               NULL) < 0 ||
       sd_bus_add_object_vtable(g.bus, NULL, MENU_PATH, MENU_IFACE, MENU_VTABLE,
                                NULL) < 0 ||
       sd_bus_request_name(g.bus, g.item_name, 0) < 0) {
@@ -770,6 +854,10 @@ static int bus_up(void) {
                    "type='signal',sender='org.freedesktop.DBus',"
                    "member='NameOwnerChanged',arg0='" SNW_NAME "'",
                    on_owner, NULL);
+  sd_bus_add_match(g.bus, NULL,
+                   "type='signal',interface='org.freedesktop.Notifications',"
+                   "member='ActionInvoked'",
+                   on_action, NULL);
   register_item();
   g.sys = ctui_wm_bus_open_system();
   if (g.sys) {
@@ -792,9 +880,8 @@ static void start_watches(void) {
                a->in.type);
       continue;
     }
-    g.secret[i] = ctui_wm_mail_ui_secret(&g.m, a, g.scope[i],
-                                         sizeof g.scope[i], st->err,
-                                         sizeof st->err);
+    g.secret[i] = ctui_wm_mail_ui_secret(&g.m, a, g.scope[i], sizeof g.scope[i],
+                                         st->err, sizeof st->err);
     if (!g.secret[i]) {
       continue;
     }
@@ -808,8 +895,8 @@ static void start_watches(void) {
       snprintf(st->err, sizeof st->err, "no pipe");
       continue;
     }
-    g.started[i] = pthread_create(&g.th[i], NULL, ctui_wm_mail_watch_run, w) ==
-                   0;
+    g.started[i] =
+        pthread_create(&g.th[i], NULL, ctui_wm_mail_watch_run, w) == 0;
     if (g.started[i]) {
       g.running++;
     } else {
@@ -862,8 +949,7 @@ int ctui_wm_mail_ui_watch(const char *profile_arg) {
    * NSS goes (its heap and libraries), the secrets stay in memory */
   start_watches();
   ctui_wm_mail_ui_close_vault(&g.m);
-  ctui_logf(E_INF, "[CTUI_WM:MAIL] watching %d of %d accounts", g.running,
-            g.n);
+  ctui_logf(E_INF, "[CTUI_WM:MAIL] watching %d of %d accounts", g.running, g.n);
   refresh_item();
 
   long stop_by = 0;

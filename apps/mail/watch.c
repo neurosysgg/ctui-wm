@@ -93,10 +93,10 @@ static void report_error(CTUI_WM_MAIL_WATCH *w, const char *err, int retry) {
 
 /* what a session carries over to the next one */
 typedef struct {
-  unsigned hi;         /* the highest UID looked at */
-  int have_hi;         /* 0 until the first look */
-  long long validity;  /* INBOX's UIDVALIDITY (-1: not known) */
-  long long messages;  /* its count, as EXISTS/EXPUNGE keep it */
+  unsigned hi;        /* the highest UID looked at */
+  int have_hi;        /* 0 until the first look */
+  long long validity; /* INBOX's UIDVALIDITY (-1: not known) */
+  long long messages; /* its count, as EXISTS/EXPUNGE keep it */
 } SEEN;
 
 static void on_untagged(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r,
@@ -105,8 +105,7 @@ static void on_untagged(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r,
   SEEN *seen = ud;
   if (r->data.n >= 2 && ctui_wm_imap_is(&r->data.items[1], "EXISTS")) {
     seen->messages = ctui_wm_imap_num(&r->data.items[0]);
-  } else if (r->data.n >= 2 &&
-             ctui_wm_imap_is(&r->data.items[1], "EXPUNGE") &&
+  } else if (r->data.n >= 2 && ctui_wm_imap_is(&r->data.items[1], "EXPUNGE") &&
              seen->messages > 0) {
     seen->messages--;
   }
@@ -114,8 +113,8 @@ static void on_untagged(CTUI_WM_IMAPC *s, const CTUI_WM_IMAP_RESP *r,
 
 /* the unseen UIDs looked at: counts reported, new mail's envelopes
  * fetched and reported. 0, or -1 */
-static int look(CTUI_WM_MAIL_WATCH *w, CTUI_WM_IMAPC *c, SEEN *seen,
-                char *err, size_t err_cap) {
+static int look(CTUI_WM_MAIL_WATCH *w, CTUI_WM_IMAPC *c, SEEN *seen, char *err,
+                size_t err_cap) {
   unsigned *uids;
   int n;
   if (ctui_wm_imapc_search(c, "UNSEEN", &uids, &n, err, err_cap) != 0) {
@@ -193,9 +192,8 @@ static int session(CTUI_WM_MAIL_WATCH *w, CTUI_WM_IMAPC *c, SEEN *seen,
       if (ctui_wm_imapc_idle_begin(c, err, err_cap) != 0) {
         return -1;
       }
-      int r = ctui_wm_imapc_idle_wait(c, w->wake[0],
-                                      ctui_wm_net_now() + w->idle_ms, err,
-                                      err_cap);
+      int r = ctui_wm_imapc_idle_wait(
+          c, w->wake[0], ctui_wm_net_now() + w->idle_ms, err, err_cap);
       if (r < 0) {
         return -1;
       }
@@ -212,8 +210,7 @@ static int session(CTUI_WM_MAIL_WATCH *w, CTUI_WM_IMAPC *c, SEEN *seen,
         return 'r';
       }
       /* changes come with any command's answer */
-      if (poke != 'q' &&
-          ctui_wm_imapc_cmd(c, err, err_cap, "NOOP") != 0) {
+      if (poke != 'q' && ctui_wm_imapc_cmd(c, err, err_cap, "NOOP") != 0) {
         return -1;
       }
     }
@@ -259,8 +256,8 @@ void *ctui_wm_mail_watch_run(void *arg) {
       break;
     }
     if (!poke) {
-      backoff = backoff * 2 < w->backoff_max_ms ? backoff * 2
-                                                : w->backoff_max_ms;
+      backoff =
+          backoff * 2 < w->backoff_max_ms ? backoff * 2 : w->backoff_max_ms;
     }
   }
   ctui_wm_mail_token_clear(&tok);

@@ -1,9 +1,9 @@
 /* ctui-mail (PLAN.md "ctui-mail"): Thunderbird's accounts, their
- * credentials borrowed from its profile. `ctui-mail accounts` lists them
- * and says whether each server's secret is there (never the secret
- * itself); `ctui-mail check` logs into each and counts its unread mail;
- * `ctui-mail watch` keeps watching them from the tray (ui/watcher.h). The
- * reader comes with step b. */
+ * credentials borrowed from its profile. `ctui-mail` reads them (the
+ * reader: ui/reader_internal.h); `ctui-mail accounts` lists them and says
+ * whether each server's secret is there (never the secret itself);
+ * `ctui-mail check` logs into each and counts its unread mail; `ctui-mail
+ * watch` keeps watching them from the tray (ui/watcher.h). */
 /* explicit_bzero() is a GNU/BSD extension, not C11 */
 #define _DEFAULT_SOURCE
 
@@ -13,6 +13,7 @@
 #include "vault.h"
 
 #include "ui/load.h"
+#include "ui/reader_internal.h"
 #include "ui/watcher.h"
 
 #include "app/appshell.h"
@@ -29,10 +30,11 @@
 #include <termios.h>
 #include <unistd.h>
 
-static CTUI_WM_APPSHELL g_sh;
+CTUI_WM_APPSHELL g_sh; /* the reader's too */
 
 static void usage(FILE *f) {
-  fprintf(f, "usage: ctui-mail accounts|check|watch [--profile=DIR]\n"
+  fprintf(f, "usage: ctui-mail [accounts|check|watch] [--profile=DIR]\n"
+             "  (none)    read mail: the accounts' folders, their messages\n"
              "  accounts  Thunderbird's mail accounts (its profile, "
              "read-only) and whether\n            each server's password "
              "or OAuth2 token is there (never shown)\n"
@@ -199,6 +201,9 @@ int main(int argc, char **argv) {
   }
   if (cmd && !strcmp(cmd, "watch")) {
     return ctui_wm_mail_ui_watch(profile);
+  }
+  if (!cmd) {
+    return ctui_wm_mail_ui_reader(profile);
   }
   usage(stderr);
   return 2;
