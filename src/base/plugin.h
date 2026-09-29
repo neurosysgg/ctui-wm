@@ -93,8 +93,8 @@ typedef struct {
 
 /* HTTP/1.1 (the `net` slot, plugins/net: its own small client, TLS by
  * mbedtls), for what fetches from the net: the weather widget (from a
- * child of its zone, so no zone maps TLS), later ctui-mail's token
- * refresh. Uses nothing of the host's, like `archive`. */
+ * child of its zone, so no zone maps TLS), ctui-mail's token refresh,
+ * src/web's fetches. Uses nothing of the host's, like `archive`. */
 typedef struct {
   const char *method; /* NULL: "GET" */
   const char *url;    /* http:// or https:// */
@@ -111,9 +111,23 @@ typedef struct {
 
 typedef struct {
   int status; /* the last reply's (after redirects) */
-  char *body; /* malloc'd, NUL-terminated: free() it */
+  char *body; /* malloc'd, NUL-terminated: free() it (the headers too) */
   size_t len;
+  /* the last reply's header lines ("Name: value" each ending in CRLF or
+   * LF), in body's allocation after it; header() looks one up */
+  const char *headers;
+  size_t headers_len;
 } CTUI_WM_HTTP_REPLY;
+
+/* where http_stream() hands a reply as it arrives */
+typedef struct {
+  /* the last reply's status and headers are in rep (its body ""), before
+   * any of the body; optional. Non-zero stops (http_stream() returns 0) */
+  int (*head)(void *ctx, const CTUI_WM_HTTP_REPLY *rep);
+  /* the next piece of the body, decoded. Non-zero stops */
+  int (*body)(void *ctx, const char *buf, size_t n);
+  void *ctx;
+} CTUI_WM_HTTP_SINK;
 
 typedef struct {
   /* req, following up to 5 redirects (a GET's; others come back as
@@ -121,6 +135,19 @@ typedef struct {
    * -1 with why in err ("resolving X: ...", "timed out", "TLS: ...") */
   int (*http)(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep, char *err,
               size_t err_cap);
+  /* header name's value in rep (any case, the first; trimmed) copied into
+   * val: 1, or 0 if there is none (or it doesn't fit) */
+  int (*header)(const CTUI_WM_HTTP_REPLY *rep, const char *name, char *val,
+                size_t cap);
+  /* req the same way, its body handed to sink as it arrives instead of
+   * gathered: no size limit (req->max unused); req->timeout_ms covers
+   * everything up to the headers, then each wait for more of the body
+   * (an endless one runs until the sink stops it). rep gets the status
+   * and headers (body ""; free() it). 0 when the body came to its end
+   * or the sink stopped it, -1 with why in err (a body cut short too:
+   * "the reply ended inside its body") */
+  int (*http_stream)(const CTUI_WM_HTTP_REQ *req, const CTUI_WM_HTTP_SINK *sink,
+                     CTUI_WM_HTTP_REPLY *rep, char *err, size_t err_cap);
 } CTUI_WM_NET_OPS;
 
 /* a Mozilla profile's secrets (the `moz` slot, plugins/moz: NSS), for
