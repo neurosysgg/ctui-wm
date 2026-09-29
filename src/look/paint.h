@@ -38,9 +38,8 @@ void ctui_wm_paint_box(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
 /* the first `fill` px of the row of boxes x..x+w: one block, or the
  * look's chunks (chunk px wide, gap px apart; a chunk shows once the
  * fill reaches its middle) */
-void ctui_wm_paint_fill(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
-                        int fill, const CTUI_WM_LOOK *l,
-                        const unsigned char rgb[3]);
+void ctui_wm_paint_fill(CTUI_WM_CANVAS *c, int x, int y, int w, int h, int fill,
+                        const CTUI_WM_LOOK *l, const unsigned char rgb[3]);
 
 /* a pictogram whose pixels are roles, not colours: w x h chars, rows
  * one after another; '.' is clear, the rest name a role: f face,

@@ -5,7 +5,7 @@
 const char *const ctui_wm_look_names[] = {"win95", "nt-dark", "flat", NULL};
 
 static const char *const ROLE_NAMES[CTUI_WM_LOOK_ROLES] = {
-    "face",   "highlight", "light",    "shadow",   "dark",
+    "face",   "highlight",   "light",  "shadow",   "dark",
     "accent", "accent_text", "groove", "disabled", "text",
 };
 
@@ -16,6 +16,7 @@ typedef struct {
   int bevel, outline, thumb, chunk, gap, groove, corner, panel;
 } BUILTIN;
 
+// clang-format off: a look per entry, its shape numbers on one line
 static const BUILTIN BUILTINS[] = {
     /* Windows 95's system colours on its silver face */
     {"win95",
@@ -33,6 +34,7 @@ static const BUILTIN BUILTINS[] = {
       0x262626, 0x606060, 0xd0d0d0},
      0, 0, 0, 0, 1, 0, 0, 0},
 };
+// clang-format on
 
 int ctui_wm_look_builtin(const char *name, CTUI_WM_LOOK *out) {
   for (size_t i = 0; i < sizeof BUILTINS / sizeof *BUILTINS; i++) {

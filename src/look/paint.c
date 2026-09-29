@@ -53,7 +53,7 @@ void ctui_wm_paint_box(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
         rgb = l->color[CTUI_WM_LOOK_DARK];
       } else if ((k -= !!outline) < depth) {
         int br = b - !!outline == k || r - !!outline == k;
-        const int(*tab)[2][2] = edge == CTUI_WM_PAINT_RAISED ? RAISED : SUNKEN;
+        const int (*tab)[2][2] = edge == CTUI_WM_PAINT_RAISED ? RAISED : SUNKEN;
         rgb = l->color[tab[depth - 1][k][br]];
       }
       if (rgb) {
@@ -63,9 +63,8 @@ void ctui_wm_paint_box(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
   }
 }
 
-void ctui_wm_paint_fill(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
-                        int fill, const CTUI_WM_LOOK *l,
-                        const unsigned char rgb[3]) {
+void ctui_wm_paint_fill(CTUI_WM_CANVAS *c, int x, int y, int w, int h, int fill,
+                        const CTUI_WM_LOOK *l, const unsigned char rgb[3]) {
   fill = fill < 0 ? 0 : min2(fill, w);
   if (!l->chunk) {
     ctui_wm_paint_rect(c, x, y, fill, h, rgb);
@@ -82,17 +81,28 @@ void ctui_wm_paint_fill(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
 
 static int mask_role(char ch) {
   switch (ch) {
-  case 'f': return CTUI_WM_LOOK_FACE;
-  case 'h': return CTUI_WM_LOOK_HIGHLIGHT;
-  case 'l': return CTUI_WM_LOOK_LIGHT;
-  case 's': return CTUI_WM_LOOK_SHADOW;
-  case 'd': return CTUI_WM_LOOK_DARK;
-  case 'a': return CTUI_WM_LOOK_ACCENT;
-  case 'A': return CTUI_WM_LOOK_ACCENT_TEXT;
-  case 'g': return CTUI_WM_LOOK_GROOVE;
-  case 'x': return CTUI_WM_LOOK_DISABLED;
-  case 't': return CTUI_WM_LOOK_TEXT;
-  default: return -1;
+  case 'f':
+    return CTUI_WM_LOOK_FACE;
+  case 'h':
+    return CTUI_WM_LOOK_HIGHLIGHT;
+  case 'l':
+    return CTUI_WM_LOOK_LIGHT;
+  case 's':
+    return CTUI_WM_LOOK_SHADOW;
+  case 'd':
+    return CTUI_WM_LOOK_DARK;
+  case 'a':
+    return CTUI_WM_LOOK_ACCENT;
+  case 'A':
+    return CTUI_WM_LOOK_ACCENT_TEXT;
+  case 'g':
+    return CTUI_WM_LOOK_GROOVE;
+  case 'x':
+    return CTUI_WM_LOOK_DISABLED;
+  case 't':
+    return CTUI_WM_LOOK_TEXT;
+  default:
+    return -1;
   }
 }
 
@@ -107,8 +117,7 @@ void ctui_wm_paint_mask(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
       if (role < 0) {
         continue;
       }
-      const unsigned char *rgb =
-          l->color[off ? CTUI_WM_LOOK_DISABLED : role];
+      const unsigned char *rgb = l->color[off ? CTUI_WM_LOOK_DISABLED : role];
       int px = ox + i * s, py = oy + j * s;
       /* clipped to the box, not just the canvas */
       int x0 = px < x ? x : px, y0 = py < y ? y : py;

@@ -29,8 +29,7 @@ static int base_of(const char *name, CTUI_WM_LOOK *out, char *err,
     return 0;
   }
   int n = snprintf(err, err_cap, "look: no look \"%s\" (", name);
-  for (int i = 0; ctui_wm_look_names[i] && n >= 0 && (size_t)n < err_cap;
-       i++) {
+  for (int i = 0; ctui_wm_look_names[i] && n >= 0 && (size_t)n < err_cap; i++) {
     n += snprintf(err + n, err_cap - (size_t)n, "%s%s", i ? ", " : "",
                   ctui_wm_look_names[i]);
   }
@@ -54,8 +53,7 @@ static int colors(const CTUI_WM_JSON *c, CTUI_WM_LOOK *l, char *err,
     }
     const char *s = ctui_wm_json_str(&c->items[i], NULL);
     if (!s || ctui_wm_parse_rgb(s, l->color[r]) != 0) {
-      snprintf(err, err_cap, "look: colors: \"%s\" is \"#rrggbb\"",
-               c->keys[i]);
+      snprintf(err, err_cap, "look: colors: \"%s\" is \"#rrggbb\"", c->keys[i]);
       return -1;
     }
   }
@@ -122,10 +120,10 @@ int ctui_wm_look_parse(const CTUI_WM_JSON *v, CTUI_WM_LOOK *out, char *err,
   }
   for (int i = 0; i < v->count; i++) {
     const char *k = v->keys[i];
-    int r = strcmp(k, "base") == 0     ? 0
-            : strcmp(k, "colors") == 0 ? colors(&v->items[i], &l, err, err_cap)
-                                       : field(&v->items[i], k, &l, err,
-                                               err_cap);
+    int r = strcmp(k, "base") == 0 ? 0
+            : strcmp(k, "colors") == 0
+                ? colors(&v->items[i], &l, err, err_cap)
+                : field(&v->items[i], k, &l, err, err_cap);
     if (r != 0) {
       return -1;
     }
