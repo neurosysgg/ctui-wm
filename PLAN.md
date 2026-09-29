@@ -1075,6 +1075,9 @@ Later: categories if missed.
 - **Start button** (top-bar menu: ctui apps, frequent, Run…, session):
   its own section above (session 102), steps 1-3; after the GUI
   overhaul's step 2 (drawn from the look, no glyph version first).
+- **Remote control server** (`ctui-remote`: mutual TLS, static files,
+  php-cgi as the user calling `ctui-wm ctl`): `server_remote_control.md`
+  (session 105), recon only; open: the allowlist, phpanta's side.
 
 ## Waiting on the user (their call, no hurry)
 

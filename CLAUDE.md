@@ -14,6 +14,9 @@ wikis, ...): what works, what's missing, the agreed order.
 `gui_overhaul.md` is the drawn-controls study: sliders, bars and icons
 as pixels drawn from their state and a configurable look (90s style
 first; session 100), its steps not started.
+`server_remote_control.md` is the local remote control study: a
+contained server (`ctui-remote`, mutual TLS, php-cgi) driving
+`ctui-wm ctl` from the phone (session 105, a pile item, nothing built).
 `notes/` holds the studies and
 logs: `DESIGN.md` the original (partly superseded) design log,
 `STACK.md` the own-GUI-stack study (compositor, frames, TUI apps: where
