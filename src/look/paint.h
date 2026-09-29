@@ -44,7 +44,7 @@ void ctui_wm_paint_fill(CTUI_WM_CANVAS *c, int x, int y, int w, int h, int fill,
 /* a pictogram whose pixels are roles, not colours: w x h chars, rows
  * one after another; '.' is clear, the rest name a role: f face,
  * h highlight, l light, s shadow, d dark, a accent, A accent_text,
- * g groove, x disabled, t text */
+ * g groove, x disabled, t text, w warm */
 typedef struct {
   int w, h;
   const char *px;

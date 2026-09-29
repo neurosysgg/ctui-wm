@@ -19,6 +19,7 @@ typedef enum {
   CTUI_WM_LOOK_GROOVE,      /* inside a sunken track or field */
   CTUI_WM_LOOK_DISABLED,    /* marks of something off or muted */
   CTUI_WM_LOOK_TEXT,        /* marks on the face: a tick, a glyph */
+  CTUI_WM_LOOK_WARM,        /* a sun, a moon, a bolt (95's yellow) */
   CTUI_WM_LOOK_ROLES,
 } CTUI_WM_LOOK_ROLE;
 

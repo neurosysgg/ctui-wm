@@ -37,16 +37,36 @@ typedef enum {
   CTUI_WM_PICTO_DISC,       /* 💿 an optical disc */
   CTUI_WM_PICTO_LOCK,       /* 🔒 secured */
   CTUI_WM_PICTO_NOTE,       /* ♪ something playing */
+  CTUI_WM_PICTO_SKY,        /* ☀ ☁ 🌧 ...: value = CTUI_WM_SKY_* parts */
+  CTUI_WM_PICTO_DROP,       /* 💧 humidity */
   CTUI_WM_PICTOS,
 } CTUI_WM_PICTO;
+
+/* the weather pictogram's parts, layered in this order: a sun or moon
+ * (PEEK: a small one behind the cloud), the cloud (up high when anything
+ * falls from it), a cloudlet, then what falls */
+typedef enum {
+  CTUI_WM_SKY_SUN = 1,
+  CTUI_WM_SKY_MOON = 2, /* instead of the sun: night */
+  CTUI_WM_SKY_PEEK = 4, /* the sun / moon small, top left */
+  CTUI_WM_SKY_CLOUD = 8,
+  CTUI_WM_SKY_CLOUDLET = 16, /* a small cloud, bottom right */
+  CTUI_WM_SKY_DRIZZLE = 32,
+  CTUI_WM_SKY_RAIN = 64,
+  CTUI_WM_SKY_HEAVY = 128, /* more rain */
+  CTUI_WM_SKY_SNOW = 256,
+  CTUI_WM_SKY_BOLT = 512,
+  CTUI_WM_SKY_FOG = 1024,
+  CTUI_WM_SKY_ALL = 2047,
+} CTUI_WM_SKY;
 
 /* the design grid: masks are this many px square, scaled by whole
  * factors into their box */
 #define CTUI_WM_PICTO_GRID 16
 
 /* rewrites value/max to what p draws of them (the speaker's waves 0-3 of
- * 3, the battery's lit columns); 0/0 for one without a state. A muted
- * speaker shows no waves. */
+ * 3, the battery's lit columns, the sky's known parts of 1); 0/0 for one
+ * without a state. A muted speaker shows no waves. */
 void ctui_wm_picto_snap(CTUI_WM_PICTO p, int off, int *value, int *max);
 
 /* p into the w x h box at (x, y) showing value of max (snapped or not:

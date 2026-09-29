@@ -117,6 +117,9 @@ void ctui_wm_weather_paint(const CTUI_WM_WEATHER *w, int i, int now, float lo,
 /* a WMO code as a width-1 glyph, a short text and a color */
 void ctui_wm_weather_describe(int code, int is_day, const char **glyph,
                               const char **text, unsigned char *color);
+/* the code's drawn sky: CTUI_WM_SKY_* parts (look/picto.h), 0 for an
+ * unknown code */
+unsigned ctui_wm_weather_sky(int code, int is_day);
 
 void ctui_wm_weather_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 

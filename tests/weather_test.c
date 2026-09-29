@@ -5,7 +5,10 @@
 /* strdup() is POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
+#include "look/picto.h"
 #include "widgets/weather.h"
+
+#include "drawn_fixture.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -198,6 +201,24 @@ int main(void) {
                    "rain: its text, blue, one column");
   ctui_wm_weather_describe(42, 1, &glyph, &text, &color);
   CTUI_TEST_ASSERT(strcmp(glyph, "?") == 0, "an unknown code: ?");
+  CTUI_TEST_ASSERT(
+      ctui_wm_weather_sky(0, 1) == CTUI_WM_SKY_SUN &&
+          ctui_wm_weather_sky(0, 0) == CTUI_WM_SKY_MOON &&
+          ctui_wm_weather_sky(2, 0) ==
+              (CTUI_WM_SKY_MOON | CTUI_WM_SKY_PEEK | CTUI_WM_SKY_CLOUD) &&
+          ctui_wm_weather_sky(65, 0) ==
+              (CTUI_WM_SKY_CLOUD | CTUI_WM_SKY_RAIN | CTUI_WM_SKY_HEAVY) &&
+          ctui_wm_weather_sky(96, 1) ==
+              (CTUI_WM_SKY_CLOUD | CTUI_WM_SKY_BOLT | CTUI_WM_SKY_RAIN) &&
+          ctui_wm_weather_sky(42, 1) == 0,
+      "the drawn sky: the sun a moon at night, rain heavy, hail, unknown: "
+      "none");
+  int every = 1;
+  for (int code = 0; code < 100; code++) {
+    ctui_wm_weather_describe(code, 1, &glyph, &text, &color);
+    every &= (strcmp(glyph, "?") == 0) == (ctui_wm_weather_sky(code, 1) == 0);
+  }
+  CTUI_TEST_ASSERT(every, "every code with a glyph has a sky");
 
   /* --- the pixel graphs: 240 x 20 px, 10 px an hour --- */
   static unsigned char px[240 * 20 * 4];
@@ -260,6 +281,20 @@ int main(void) {
                        past->fg_r == 36 && ahead->fg_b == 255,
                    "today's past hours dimmed, 100 %% the full blue");
   ctui_screen_free(screen);
+  drawn_begin();
+  screen = render(&t, 9, 34);
+  CTUI_TEST_ASSERT(drawn_at(screen, 1, 0, 2) &&
+                       ctui_test_row_contains(screen, 1, " 17°C  Overcast") &&
+                       ctui_test_cell(screen, 1, 3) == '1' &&
+                       drawn_at(screen, 4, 6, 2) && drawn_at(screen, 5, 6, 2) &&
+                       drawn_at(screen, 2, 11, 2) &&
+                       ctui_test_row_contains(screen, 2, "feels 15°  ") &&
+                       ctui_test_row_contains(screen, 2, "50%  4 km/h SW") &&
+                       ctui_test_cell(screen, 5, 9) == '1' &&
+                       !ctui_test_row_contains(screen, 5, "🌦"),
+                   "in a look: the skies drawn, the text after them");
+  ctui_screen_free(screen);
+  drawn_end();
 
   screen = render(&t, 4, 34);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 3, "Today") &&

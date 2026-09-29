@@ -5,8 +5,8 @@
 const char *const ctui_wm_look_names[] = {"win95", "nt-dark", "flat", NULL};
 
 static const char *const ROLE_NAMES[CTUI_WM_LOOK_ROLES] = {
-    "face",   "highlight",   "light",  "shadow",   "dark",
-    "accent", "accent_text", "groove", "disabled", "text",
+    "face",        "highlight", "light",    "shadow", "dark", "accent",
+    "accent_text", "groove",    "disabled", "text",   "warm",
 };
 
 /* role colours as 0xRRGGBB, in CTUI_WM_LOOK_ROLE order */
@@ -21,17 +21,17 @@ static const BUILTIN BUILTINS[] = {
     /* Windows 95's system colours on its silver face */
     {"win95",
      {0xc0c0c0, 0xffffff, 0xdfdfdf, 0x808080, 0x000000, 0x000080, 0xffffff,
-      0xffffff, 0x808080, 0x000000},
+      0xffffff, 0x808080, 0x000000, 0xffff00},
      2, 0, 0, 6, 2, 2, 0, 1},
     /* the same bevels in dark greys, for the dark bars as they are */
     {"nt-dark",
      {0x3a3a3a, 0x6e6e6e, 0x4c4c4c, 0x222222, 0x000000, 0x3a6ea5, 0xffffff,
-      0x161616, 0x5a5a5a, 0xdcdcdc},
+      0x161616, 0x5a5a5a, 0xdcdcdc, 0xe8c547},
      2, 0, 0, 6, 2, 2, 0, 0},
     /* no bevels: plain shapes */
     {"flat",
      {0x3c3c3c, 0x5a5a5a, 0x4a4a4a, 0x2a2a2a, 0x1a1a1a, 0x5294e2, 0xffffff,
-      0x262626, 0x606060, 0xd0d0d0},
+      0x262626, 0x606060, 0xd0d0d0, 0xf0c040},
      0, 0, 0, 0, 1, 0, 0, 0},
 };
 // clang-format on

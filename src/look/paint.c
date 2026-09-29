@@ -101,6 +101,8 @@ static int mask_role(char ch) {
     return CTUI_WM_LOOK_DISABLED;
   case 't':
     return CTUI_WM_LOOK_TEXT;
+  case 'w':
+    return CTUI_WM_LOOK_WARM;
   default:
     return -1;
   }

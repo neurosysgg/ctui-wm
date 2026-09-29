@@ -24,7 +24,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-static const char LETTERS[] = "fhlsdaAgxt"; /* CTUI_WM_LOOK_ROLE order */
+static const char LETTERS[] = "fhlsdaAgxtw"; /* CTUI_WM_LOOK_ROLE order */
 
 /* win95's shape with a colour of its own for every role, no panel */
 static CTUI_WM_LOOK test_look(void) {
@@ -130,7 +130,7 @@ static void test_config(void) {
   char err[256];
   ctui_wm_look_builtin("nt-dark", &base);
   CTUI_TEST_ASSERT(parse("\"nt-dark\"", &l, err) == 1 &&
-                       memcmp(&l, &base, sizeof l) == 0,
+                       ctui_wm_look_hash(&l) == ctui_wm_look_hash(&base),
                    "a name: that built-in");
   CTUI_TEST_ASSERT(ctui_wm_look_parse(NULL, &l, err, sizeof err) == 0 &&
                        parse("false", &l, err) == 0 &&
@@ -744,6 +744,57 @@ static void test_column(void) {
       b.value, full.value);
 }
 
+/* the weather pictogram: parts layered by its bits */
+static int top_row(const unsigned char *rgba, int w, int h) {
+  for (int y = 0; y < h; y++) {
+    for (int x = 0; x < w; x++) {
+      if (rgba[(y * w + x) * 4 + 3]) {
+        return y;
+      }
+    }
+  }
+  return -1;
+}
+
+static void test_sky(void) {
+  CTUI_WM_LOOK l = test_look();
+  CTUI_WM_CONTROL c = {.kind = CTUI_WM_CTL_PICTO,
+                       .picto = CTUI_WM_PICTO_SKY,
+                       .value = CTUI_WM_SKY_SUN,
+                       .max = 1};
+  const unsigned char *p = paint(c, &l, 18, 20);
+  int sun = count(p, 18, 20, &l, 'w');
+  CTUI_TEST_ASSERT(sun > 30 && count(p, 18, 20, &l, 'h') == 0,
+                   "the sun in the warm role (%d px)", sun);
+  c.value = CTUI_WM_SKY_CLOUD;
+  p = paint(c, &l, 18, 20);
+  int cloud_top = top_row(p, 18, 20);
+  c.value = CTUI_WM_SKY_CLOUD | CTUI_WM_SKY_RAIN;
+  p = paint(c, &l, 18, 20);
+  int rain = count(p, 18, 20, &l, 'a');
+  CTUI_TEST_ASSERT(top_row(p, 18, 20) == cloud_top - 3 && rain >= 9,
+                   "rain: the cloud goes up 3 px, drops under it (%d px)",
+                   rain);
+  c.value |= CTUI_WM_SKY_HEAVY;
+  p = paint(c, &l, 18, 20);
+  CTUI_TEST_ASSERT(count(p, 18, 20, &l, 'a') > rain, "heavy: more of it");
+  c.value = CTUI_WM_SKY_SUN | CTUI_WM_SKY_PEEK | CTUI_WM_SKY_CLOUD;
+  p = paint(c, &l, 18, 20);
+  int peek = count(p, 18, 20, &l, 'w');
+  CTUI_TEST_ASSERT(peek > 0 && peek < sun / 2,
+                   "partly: a small sun behind the cloud (%d px)", peek);
+  CTUI_WM_CONTROL a = c, b = c;
+  b.value |= 1 << 14; /* no such part */
+  CTUI_TEST_ASSERT(ctui_wm_control_key(&a, &l, 18, 20) ==
+                           ctui_wm_control_key(&b, &l, 18, 20) &&
+                       ctui_wm_control_key(&a, &l, 18, 20) !=
+                           ctui_wm_control_key(&c, &l, 36, 40),
+                   "keys: unknown bits dropped");
+  c.value = CTUI_WM_SKY_HEAVY; /* heavy alone: nothing to add to */
+  CTUI_TEST_ASSERT(opaque(paint(c, &l, 18, 20), 18, 20) == 0,
+                   "heavy without rain: nothing");
+}
+
 static void test_cache(void) {
   char root[] = "/tmp/look_test.XXXXXX";
   if (!mkdtemp(root)) {
@@ -822,6 +873,7 @@ int main(void) {
   test_snap_invariant();
   test_pictos();
   test_column();
+  test_sky();
   test_cache();
   return ctui_test_summary();
 }

@@ -917,7 +917,10 @@ and brightness bars become sliders, a battery's `▰▱` a gauge, the media
 progress and the OSD's bar progress bars, "on"/"off" switches (Wi-Fi,
 Bluetooth, block sleep & lock) toggles, a row's ✕ ⏏ ↻ … chips, 🔒 💾 💿
 ♪ ☀ pictograms, and a smart light a bulb in its own colour (its glass
-clear while off). Menus draw their check boxes and radio buttons.
+clear while off). Menus draw their check boxes and radio buttons. The
+weather's symbols are composed from parts -- sun or moon, cloud, drizzle,
+rain, snow, a bolt, fog -- by the forecast's code (no `symbol_map` needed
+for their sizes), and its humidity gets a drop.
 
 A look is colour roles and a few shape numbers. Pick a built-in by name:
 
@@ -936,7 +939,7 @@ or start from one and change any part:
 | key | type | meaning |
 |---|---|---|
 | `base` | string | the built-in to start from (default `win95`) |
-| `colors` | object | role -> `"#rrggbb"`: `face`, `highlight`, `light`, `shadow`, `dark`, `accent`, `accent_text`, `groove`, `disabled`, `text` |
+| `colors` | object | role -> `"#rrggbb"`: `face`, `highlight`, `light`, `shadow`, `dark`, `accent`, `accent_text`, `groove`, `disabled`, `text`, `warm` |
 | `bevel` | 0-2 | a raised edge's depth in px |
 | `groove` | 0-2 | a sunken edge's depth in px |
 | `outline` | bool | a 1 px dark line around thumbs and buttons |
@@ -946,8 +949,8 @@ or start from one and change any part:
 | `gap` | px | between chunks and signal bars |
 | `corner` | px | cut off each corner of a raised thing |
 
-`text` is the pictograms' ink (their outlines), `highlight` their light
-fill, `accent` the lit signal bars, a battery's charge and a phone's or
+`text` is the pictograms' ink (their outlines), `warm` a sun, moon or
+bolt (yellow), `highlight` their light fill, `accent` the lit signal bars, a battery's charge and a phone's or
 laptop's screen, `disabled` anything off or muted. An unknown key, role
 or out-of-range number is an error `ctui-wm check` reports. The images
 go to `$XDG_RUNTIME_DIR/ctui-wm/look-*.png`, one per state and cell

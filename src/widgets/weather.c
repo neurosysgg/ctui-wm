@@ -6,6 +6,7 @@
 #include "base/config.h"
 #include "base/plugin.h"
 #include "base/spawn.h"
+#include "widgets/drawn.h"
 #include "widgets/icon.h"
 #include "xdg/icons.h"
 
@@ -295,52 +296,71 @@ int ctui_wm_weather_load(CTUI_WM_WEATHER *w, const char *reply, time_t now) {
   return 0;
 }
 
+/* WMO 4677 as open-meteo uses it. The glyphs are all text-presentation
+ * (1 column) so they line up and take the color; sky: the parts of the
+ * drawn one (look/picto.h), the sun a moon at night. */
+#define SUN CTUI_WM_SKY_SUN
+#define PEEK CTUI_WM_SKY_PEEK
+#define CLOUD CTUI_WM_SKY_CLOUD
+#define DRIZZLE CTUI_WM_SKY_DRIZZLE
+#define RAIN CTUI_WM_SKY_RAIN
+#define HEAVY CTUI_WM_SKY_HEAVY
+#define SNOW CTUI_WM_SKY_SNOW
+#define BOLT CTUI_WM_SKY_BOLT
+static const struct {
+  int code;
+  const char *glyph, *text;
+  unsigned char color;
+  unsigned sky;
+} WMO[] = {
+    {0, "☀", "Clear", CTUI_COLOR_YELLOW, SUN},
+    {1, "🌤", "Mainly clear", CTUI_COLOR_YELLOW, SUN | CTUI_WM_SKY_CLOUDLET},
+    {2, "🌥", "Partly cloudy", CTUI_COLOR_DEFAULT, SUN | PEEK | CLOUD},
+    {3, "☁", "Overcast", CTUI_COLOR_DEFAULT, CLOUD},
+    {45, "🌫", "Fog", CTUI_COLOR_DEFAULT, CTUI_WM_SKY_FOG},
+    {48, "🌫", "Rime fog", CTUI_COLOR_DEFAULT, CTUI_WM_SKY_FOG},
+    {51, "🌦", "Light drizzle", CTUI_COLOR_BLUE, CLOUD | DRIZZLE},
+    {53, "🌦", "Drizzle", CTUI_COLOR_BLUE, CLOUD | DRIZZLE},
+    {55, "🌦", "Dense drizzle", CTUI_COLOR_BLUE, CLOUD | RAIN},
+    {56, "🌧", "Freezing drizzle", CTUI_COLOR_CYAN, CLOUD | DRIZZLE | SNOW},
+    {57, "🌧", "Freezing drizzle", CTUI_COLOR_CYAN, CLOUD | DRIZZLE | SNOW},
+    {61, "🌧", "Light rain", CTUI_COLOR_BLUE, CLOUD | RAIN},
+    {63, "🌧", "Rain", CTUI_COLOR_BLUE, CLOUD | RAIN},
+    {65, "🌧", "Heavy rain", CTUI_COLOR_BLUE, CLOUD | RAIN | HEAVY},
+    {66, "🌧", "Freezing rain", CTUI_COLOR_CYAN, CLOUD | DRIZZLE | SNOW},
+    {67, "🌧", "Freezing rain", CTUI_COLOR_CYAN, CLOUD | DRIZZLE | SNOW},
+    {71, "🌨", "Light snow", CTUI_COLOR_WHITE, CLOUD | SNOW},
+    {73, "🌨", "Snow", CTUI_COLOR_WHITE, CLOUD | SNOW},
+    {75, "🌨", "Heavy snow", CTUI_COLOR_WHITE, CLOUD | SNOW},
+    {77, "🌨", "Snow grains", CTUI_COLOR_WHITE, CLOUD | SNOW},
+    {80, "🌦", "Light showers", CTUI_COLOR_BLUE, SUN | PEEK | CLOUD | DRIZZLE},
+    {81, "🌦", "Showers", CTUI_COLOR_BLUE, SUN | PEEK | CLOUD | RAIN},
+    {82, "🌧", "Heavy showers", CTUI_COLOR_BLUE, CLOUD | RAIN | HEAVY},
+    {85, "🌨", "Snow showers", CTUI_COLOR_WHITE, SUN | PEEK | CLOUD | SNOW},
+    {86, "🌨", "Snow showers", CTUI_COLOR_WHITE, SUN | PEEK | CLOUD | SNOW},
+    {95, "🌩", "Thunderstorm", CTUI_COLOR_MAGENTA, CLOUD | BOLT},
+    {96, "⛈", "Thunderstorm, hail", CTUI_COLOR_MAGENTA, CLOUD | BOLT | RAIN},
+    {99, "⛈", "Thunderstorm, hail", CTUI_COLOR_MAGENTA, CLOUD | BOLT | RAIN},
+};
+#undef SUN
+#undef PEEK
+#undef CLOUD
+#undef DRIZZLE
+#undef RAIN
+#undef HEAVY
+#undef SNOW
+#undef BOLT
+
 void ctui_wm_weather_describe(int code, int is_day, const char **glyph,
                               const char **text, unsigned char *color) {
-  /* WMO 4677 as open-meteo uses it. The glyphs are all text-presentation
-   * (1 column) so they line up and take the color. */
-  static const struct {
-    int code;
-    const char *glyph, *text;
-    unsigned char color;
-  } table[] = {
-      {0, "☀", "Clear", CTUI_COLOR_YELLOW},
-      {1, "🌤", "Mainly clear", CTUI_COLOR_YELLOW},
-      {2, "🌥", "Partly cloudy", CTUI_COLOR_DEFAULT},
-      {3, "☁", "Overcast", CTUI_COLOR_DEFAULT},
-      {45, "🌫", "Fog", CTUI_COLOR_DEFAULT},
-      {48, "🌫", "Rime fog", CTUI_COLOR_DEFAULT},
-      {51, "🌦", "Light drizzle", CTUI_COLOR_BLUE},
-      {53, "🌦", "Drizzle", CTUI_COLOR_BLUE},
-      {55, "🌦", "Dense drizzle", CTUI_COLOR_BLUE},
-      {56, "🌧", "Freezing drizzle", CTUI_COLOR_CYAN},
-      {57, "🌧", "Freezing drizzle", CTUI_COLOR_CYAN},
-      {61, "🌧", "Light rain", CTUI_COLOR_BLUE},
-      {63, "🌧", "Rain", CTUI_COLOR_BLUE},
-      {65, "🌧", "Heavy rain", CTUI_COLOR_BLUE},
-      {66, "🌧", "Freezing rain", CTUI_COLOR_CYAN},
-      {67, "🌧", "Freezing rain", CTUI_COLOR_CYAN},
-      {71, "🌨", "Light snow", CTUI_COLOR_WHITE},
-      {73, "🌨", "Snow", CTUI_COLOR_WHITE},
-      {75, "🌨", "Heavy snow", CTUI_COLOR_WHITE},
-      {77, "🌨", "Snow grains", CTUI_COLOR_WHITE},
-      {80, "🌦", "Light showers", CTUI_COLOR_BLUE},
-      {81, "🌦", "Showers", CTUI_COLOR_BLUE},
-      {82, "🌧", "Heavy showers", CTUI_COLOR_BLUE},
-      {85, "🌨", "Snow showers", CTUI_COLOR_WHITE},
-      {86, "🌨", "Snow showers", CTUI_COLOR_WHITE},
-      {95, "🌩", "Thunderstorm", CTUI_COLOR_MAGENTA},
-      {96, "⛈", "Thunderstorm, hail", CTUI_COLOR_MAGENTA},
-      {99, "⛈", "Thunderstorm, hail", CTUI_COLOR_MAGENTA},
-  };
   *glyph = "?";
   *text = "";
   *color = CTUI_COLOR_DEFAULT;
-  for (size_t i = 0; i < sizeof table / sizeof *table; i++) {
-    if (table[i].code == code) {
-      *glyph = table[i].glyph;
-      *text = table[i].text;
-      *color = table[i].color;
+  for (size_t i = 0; i < sizeof WMO / sizeof *WMO; i++) {
+    if (WMO[i].code == code) {
+      *glyph = WMO[i].glyph;
+      *text = WMO[i].text;
+      *color = WMO[i].color;
       break;
     }
   }
@@ -350,15 +370,38 @@ void ctui_wm_weather_describe(int code, int is_day, const char **glyph,
   }
 }
 
+unsigned ctui_wm_weather_sky(int code, int is_day) {
+  for (size_t i = 0; i < sizeof WMO / sizeof *WMO; i++) {
+    if (WMO[i].code == code) {
+      unsigned sky = WMO[i].sky;
+      if (!is_day && (sky & CTUI_WM_SKY_SUN)) {
+        sky = (sky & ~(unsigned)CTUI_WM_SKY_SUN) | CTUI_WM_SKY_MOON;
+      }
+      return sky;
+    }
+  }
+  return 0;
+}
+
 /* --- rendering --- */
 
-/* the glyph in a 2-column cell, whatever its own width */
-static void put_glyph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
-                      int col, int code, int is_day, unsigned char bg) {
+/* the glyph in a 2-column cell, whatever its own width; in a look the
+ * sky drawn over both. The column after it and a space. */
+static int put_glyph(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
+                     int code, int is_day, unsigned char bg) {
   const char *glyph, *text;
   unsigned char color;
   ctui_wm_weather_describe(code, is_day, &glyph, &text, &color);
-  ctui_widget_puts_cut(self, comp, row, col, glyph, self->w - col, color, bg);
+  unsigned sky = ctui_wm_weather_sky(code, is_day);
+  int w =
+      sky ? ctui_wm_drawn_picto(self, comp, row, col, CTUI_WM_PICTO_SKY,
+                                (int)sky, 1, 0, NULL, self->w - col, color, bg)
+          : 0;
+  if (!w) {
+    ctui_widget_puts_cut(self, comp, row, col, glyph, self->w - col, color, bg);
+    return col + 2;
+  }
+  return col + w + 1;
 }
 
 /* Sakamoto's day of the week, 0 = Sunday */
@@ -667,35 +710,53 @@ void ctui_wm_weather_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   snprintf(temp, sizeof temp, "%d%s", w->temp, w->temp_unit);
   if (self->h < 2) {
     /* ☁ 17°C */
-    put_glyph(self, comp, 0, 0, w->code, w->is_day, w->bg);
-    ctui_widget_puts_cut(self, comp, 0, 2, temp, self->w - 2,
+    int tx = put_glyph(self, comp, 0, 0, w->code, w->is_day, w->bg);
+    ctui_widget_puts_cut(self, comp, 0, tx, temp, self->w - tx,
                          w->error[0] ? w->dim_fg : w->fg, w->bg);
     return;
   }
 
   render_header(self, comp, w);
   /* ☁ 17°C  Overcast */
-  put_glyph(self, comp, 1, 0, w->code, w->is_day, w->bg);
-  int col = 2 + ctui_widget_puts_cut(self, comp, 1, 2, temp, self->w - 2, w->fg,
-                                     w->bg);
+  int tx = put_glyph(self, comp, 1, 0, w->code, w->is_day, w->bg);
+  int col = tx + ctui_widget_puts_cut(self, comp, 1, tx, temp, self->w - tx,
+                                      w->fg, w->bg);
   ctui_widget_puts_cut(self, comp, 1, col + 2, text, self->w - col - 2, w->fg,
                        w->bg);
   int row = 2;
   if (self->h > row) {
-    /* feels 15°  💧 50%  4 km/h SW */
-    CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b, "feels %d°", w->feels);
+    /* feels 15°  💧 50%  4 km/h SW; in a look the drop drawn where 💧
+     * was (as wide), the text either side */
+    CTUI_WM_BUF head = {0}, tail = {0};
+    int drop = 0; /* the drawn drop's column, 0: none */
+    ctui_wm_buf_printf(&head, "feels %d°", w->feels);
     if (w->humidity >= 0) {
-      ctui_wm_buf_printf(&b, "  💧%d%%", w->humidity);
+      ctui_wm_buf_add(&head, "  ", 2);
+      int at = ctui_utf8_width(head.s);
+      if (ctui_wm_drawn_picto(self, comp, row, at, CTUI_WM_PICTO_DROP, 0, 0, 0,
+                              NULL, self->w - at, w->dim_fg, w->bg)) {
+        drop = at;
+      } else {
+        ctui_wm_buf_add(&head, "💧", strlen("💧"));
+      }
+      ctui_wm_buf_printf(&tail, "%d%%", w->humidity);
     }
     if (w->wind >= 0) {
-      ctui_wm_buf_printf(&b, "  %d %s", w->wind, w->wind_unit);
+      ctui_wm_buf_printf(&tail, "  %d %s", w->wind, w->wind_unit);
       if (w->wind_dir >= 0 && w->wind > 0) {
-        ctui_wm_buf_printf(&b, " %s", compass(w->wind_dir));
+        ctui_wm_buf_printf(&tail, " %s", compass(w->wind_dir));
       }
     }
-    ctui_widget_puts_cut(self, comp, row++, 0, b.s, self->w, w->dim_fg, w->bg);
-    free(b.s);
+    int col = ctui_widget_puts_cut(self, comp, row, 0, head.s, self->w,
+                                   w->dim_fg, w->bg);
+    col = drop ? drop + CTUI_WM_DRAWN_PICTO_COLS : col;
+    if (tail.s && col < self->w) {
+      ctui_widget_puts_cut(self, comp, row, col, tail.s, self->w - col,
+                           w->dim_fg, w->bg);
+    }
+    row++;
+    free(head.s);
+    free(tail.s);
   }
   int shown = w->days < w->day_count ? w->days : w->day_count;
   if (shown > 0 && self->h - row >= 2) {

@@ -441,6 +441,273 @@ ART(NOTE, "................"
           "................"
           "................");
 
+ART(DROP, "................"
+          ".......a........"
+          ".......a........"
+          "......aaa......."
+          "......aaa......."
+          ".....aaaaa......"
+          ".....aaaaa......"
+          "....aaaaaaa....."
+          "....ahaaaaa....."
+          "...aahaaaaaa...."
+          "...aahaaaaaa...."
+          "...aaahaaaaa...."
+          "....aaaaaaa....."
+          ".....aaaaa......"
+          "................"
+          "................");
+
+/* --- the sky's parts (CTUI_WM_PICTO_SKY), layered by compose_sky() --- */
+
+ART(SKY_SUN, "................"
+             ".......ww......."
+             "..w....ww....w.."
+             "...w........w..."
+             "......tttt......"
+             ".....twwwwt....."
+             "....twwwwwwt...."
+             "ww..twwwwwwt..ww"
+             "ww..twwwwwwt..ww"
+             "....twwwwwwt...."
+             ".....twwwwt....."
+             "......tttt......"
+             "...w........w..."
+             "..w....ww....w.."
+             ".......ww......."
+             "................");
+
+ART(SKY_MOON, "................"
+              ".....tttt......."
+              "...ttwwt........"
+              "..twwwt........."
+              "..twwt.........."
+              ".twwwt.........."
+              ".twwt..........."
+              ".twwt..........."
+              ".twwt..........."
+              ".twwwt.........."
+              "..twwwt.....tt.."
+              "...twwwttttwwt.."
+              "....ttwwwwwtt..."
+              "......ttttt....."
+              "................"
+              "................");
+
+ART(SKY_PEEK_SUN, "....w..........."
+                  ".w.....w........"
+                  "....ttt........."
+                  "...twwwt........"
+                  "w.twwwwwt.w....."
+                  "..twwwwwt......."
+                  "..twwwwwt......."
+                  "...twwwt........"
+                  ".w..ttt..w......"
+                  "................"
+                  "................"
+                  "................"
+                  "................"
+                  "................"
+                  "................"
+                  "................");
+
+ART(SKY_PEEK_MOON, "................"
+                   "...tttt........."
+                   "..twwt.........."
+                   ".twwt..........."
+                   ".twt............"
+                   ".twt............"
+                   ".twwt....t......"
+                   "..twwttttt......"
+                   "...tttt........."
+                   "................"
+                   "................"
+                   "................"
+                   "................"
+                   "................"
+                   "................"
+                   "................");
+
+/* rows 4-12; up 3 when something falls */
+ART(SKY_CLOUD, "................"
+               "................"
+               "................"
+               "................"
+               ".......tttt....."
+               "......thhhht...."
+               "..ttt.thhhhht..."
+               ".thhhthhhhhhttt."
+               ".thhhhhhhhhhhhht"
+               "thhhhhhhhhhhhhht"
+               "thhhhhhhhhhhhhht"
+               "tsssssssssssssst"
+               ".tttttttttttttt."
+               "................"
+               "................"
+               "................");
+
+ART(SKY_CLOUDLET, "................"
+                  "................"
+                  "................"
+                  "................"
+                  "................"
+                  "................"
+                  "................"
+                  "................"
+                  "................"
+                  "...........ttt.."
+                  "..........thhht."
+                  ".......tt.thhhht"
+                  "......thhthhhhht"
+                  "......thhhhhhhht"
+                  "......tsssssssst"
+                  ".......tttttttt.");
+
+/* under the high cloud (its last row 9) */
+ART(SKY_DRIZZLE, "................"
+                 "................"
+                 "................"
+                 "................"
+                 "................"
+                 "................"
+                 "................"
+                 "................"
+                 "................"
+                 "................"
+                 "................"
+                 ".......a........"
+                 "......a........."
+                 "..............a."
+                 ".a...........a.."
+                 "a...............");
+
+ART(SKY_RAIN, "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "....a...a...a..."
+              "...a...a...a...."
+              "..a...a...a....."
+              "................"
+              "................");
+
+ART(SKY_HEAVY, "................"
+               "................"
+               "................"
+               "................"
+               "................"
+               "................"
+               "................"
+               "................"
+               "................"
+               "................"
+               "................"
+               "..............a."
+               ".............a.."
+               "............a..."
+               ".a...a...a......"
+               "a...a...a.......");
+
+ART(SKY_SNOW, "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "...h.......h...."
+              "..hhh.....hhh..."
+              "...h...h...h...."
+              "......hhh......."
+              ".......h........");
+
+ART(SKY_BOLT, "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              "................"
+              ".......ww......."
+              "......ww........"
+              ".....wwwww......"
+              ".......ww......."
+              "......ww........"
+              ".....w..........");
+
+ART(SKY_FOG, "................"
+             "................"
+             "................"
+             "..tttttttttt...."
+             "................"
+             "....tttttttttttt"
+             "................"
+             "tttttttttttt...."
+             "................"
+             "...ttttttttttt.."
+             "................"
+             ".ttttttttttt...."
+             "................"
+             "................"
+             "................"
+             "................");
+
+/* the parts of sky layered into px (N * N + 1) */
+static void compose_sky(unsigned sky, char *px) {
+  static const struct {
+    unsigned bit, need; /* need: another bit too (0: none) */
+    const char *art;
+  } layers[] = {
+      {CTUI_WM_SKY_SUN, 0, SKY_SUN},
+      {CTUI_WM_SKY_MOON, 0, SKY_MOON},
+      {CTUI_WM_SKY_FOG, 0, SKY_FOG},
+      {CTUI_WM_SKY_CLOUD, 0, SKY_CLOUD},
+      {CTUI_WM_SKY_CLOUDLET, 0, SKY_CLOUDLET},
+      {CTUI_WM_SKY_DRIZZLE, 0, SKY_DRIZZLE},
+      {CTUI_WM_SKY_RAIN, 0, SKY_RAIN},
+      {CTUI_WM_SKY_HEAVY, CTUI_WM_SKY_RAIN, SKY_HEAVY},
+      {CTUI_WM_SKY_SNOW, 0, SKY_SNOW},
+      {CTUI_WM_SKY_BOLT, 0, SKY_BOLT},
+  };
+  memset(px, '.', N * N);
+  px[N * N] = '\0';
+  unsigned falls = CTUI_WM_SKY_DRIZZLE | CTUI_WM_SKY_RAIN | CTUI_WM_SKY_SNOW |
+                   CTUI_WM_SKY_BOLT;
+  if (sky & CTUI_WM_SKY_PEEK) {
+    /* the small sun / moon replaces the big one, behind the cloud */
+    const char *art = (sky & CTUI_WM_SKY_MOON) ? SKY_PEEK_MOON : SKY_PEEK_SUN;
+    memcpy(px, art, N * N);
+    sky &= ~(unsigned)(CTUI_WM_SKY_SUN | CTUI_WM_SKY_MOON);
+  }
+  for (size_t i = 0; i < sizeof layers / sizeof *layers; i++) {
+    if (!(sky & layers[i].bit) || (layers[i].need && !(sky & layers[i].need))) {
+      continue;
+    }
+    int up = layers[i].bit == CTUI_WM_SKY_CLOUD && (sky & falls) ? 3 : 0;
+    for (int j = 0; j < N * N; j++) {
+      char ch = layers[i].art[j];
+      int to = j - up * N;
+      if (ch != '.' && to >= 0) {
+        px[to] = ch;
+      }
+    }
+  }
+}
+
 static const char *const ARTS[CTUI_WM_PICTOS] = {
     [CTUI_WM_PICTO_SPEAKER] = SPEAKER,
     [CTUI_WM_PICTO_MIC] = MIC,
@@ -465,13 +732,24 @@ static const char *const ARTS[CTUI_WM_PICTOS] = {
     [CTUI_WM_PICTO_DISC] = DISC,
     [CTUI_WM_PICTO_LOCK] = LOCK,
     [CTUI_WM_PICTO_NOTE] = NOTE,
+    [CTUI_WM_PICTO_DROP] = DROP,
 };
 
 /* the battery's inside, in columns */
 #define CHARGE_COLS 10
 #define WAVES 3
 
+/* the sky's state is its parts, not a share of max */
+static void snap_sky(int *value, int *max) {
+  *value = *value > 0 ? *value & CTUI_WM_SKY_ALL : 0;
+  *max = 1;
+}
+
 void ctui_wm_picto_snap(CTUI_WM_PICTO p, int off, int *value, int *max) {
+  if (p == CTUI_WM_PICTO_SKY) {
+    snap_sky(value, max);
+    return;
+  }
   int v = *value, m = *max;
   *value = *max = 0;
   if (m <= 0) {
@@ -503,6 +781,11 @@ void ctui_wm_picto_paint(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
   ctui_wm_picto_snap(p, off, &value, &max); /* the same for snapped ones */
   /* the template made concrete for this state */
   char px[N * N + 1];
+  if (p == CTUI_WM_PICTO_SKY) {
+    compose_sky((unsigned)value, px);
+    paint(c, x, y, w, h, px, off, l);
+    return;
+  }
   const char *art = ARTS[p];
   for (int i = 0; i < N * N; i++) {
     char ch = art[i];
