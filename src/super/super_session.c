@@ -15,7 +15,7 @@ enum {
   SESSION_LOGOUT,
   SESSION_REBOOT,
   SESSION_POWEROFF,
-  SESSION_SUB = 100, /* the confirming submenus: SESSION_SUB + the item */
+  SESSION_SUB = 100, /* the separator and confirming submenus from here */
 };
 
 static const struct {
@@ -90,6 +90,46 @@ static void clicked(CTUI_WM_MENU *m, int id, void *userdata) {
   }
 }
 
+void ctui_wm_super_session_nodes(CTUI_WM_MENU_NODE *root,
+                                 int (*id_of)(void *arg, const char *action),
+                                 void *arg, int *next_id) {
+  for (int i = 1; i < ITEM_COUNT; i++) {
+    if (i == SESSION_LOGOUT) {
+      ctui_wm_menu_node_add(root, (*next_id)++)->separator = 1;
+    }
+    int confirm = ITEMS[i].confirm != NULL;
+    int id = id_of(arg, ITEMS[i].action);
+    CTUI_WM_MENU_NODE *n =
+        ctui_wm_menu_node_add(root, confirm ? (*next_id)++ : id);
+    n->label = strdup(ITEMS[i].label);
+    if (confirm) {
+      n->submenu = 1;
+      ctui_wm_menu_node_add(n, id)->label = strdup(ITEMS[i].confirm);
+    }
+  }
+}
+
+int ctui_wm_super_session_run(SUPER *sv, const char *action) {
+  for (int i = 1; i < ITEM_COUNT; i++) {
+    if (strcmp(action, ITEMS[i].action) == 0) {
+      run(sv, i);
+      return 0;
+    }
+  }
+  return -1;
+}
+
+/* the session menu's ids are the items' */
+static int item_id(void *arg, const char *action) {
+  (void)arg;
+  for (int i = 1; i < ITEM_COUNT; i++) {
+    if (strcmp(action, ITEMS[i].action) == 0) {
+      return i;
+    }
+  }
+  return 0;
+}
+
 static void menu(SUPER *sv, const char *output) {
   static const char KEY[] = "session";
   /* pressed again: closes it, whether the popup's focus-out got here
@@ -112,19 +152,8 @@ static void menu(SUPER *sv, const char *output) {
   sv->menu.up = 0;
   sv->menu.anchor_y = 0;
   sv->menu.cell_h = 0; /* not known: the popup doesn't move itself */
-  for (int i = 1; i < ITEM_COUNT; i++) {
-    if (i == SESSION_LOGOUT) {
-      ctui_wm_menu_node_add(root, SESSION_SUB)->separator = 1;
-    }
-    int confirm = ITEMS[i].confirm != NULL;
-    CTUI_WM_MENU_NODE *n =
-        ctui_wm_menu_node_add(root, confirm ? SESSION_SUB + i : i);
-    n->label = strdup(ITEMS[i].label);
-    if (confirm) {
-      n->submenu = 1;
-      ctui_wm_menu_node_add(n, i)->label = strdup(ITEMS[i].confirm);
-    }
-  }
+  int next = SESSION_SUB;
+  ctui_wm_super_session_nodes(root, item_id, NULL, &next);
   ctui_wm_menu_loaded(&sv->menu);
 }
 
@@ -140,11 +169,7 @@ void ctui_wm_super_session_command(SUPER *sv, int client,
                                         : "");
     return;
   }
-  for (int i = 1; i < ITEM_COUNT; i++) {
-    if (strcmp(action, ITEMS[i].action) == 0) {
-      run(sv, i);
-      return;
-    }
+  if (ctui_wm_super_session_run(sv, action) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:SESSION] - unknown action %s\n", action);
   }
-  ctui_logf(E_WRN, "[CTUI_WM:SESSION] - unknown action %s\n", action);
 }

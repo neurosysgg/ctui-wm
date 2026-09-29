@@ -259,8 +259,8 @@ static int run_app(SUPER *sv, const CTUI_WM_APP *app, int action, int tab,
 
 /* {"cmd":"launcher","action":"run","kind":"app"|"line"|"open","arg",
  * "mode":""|"tab"|"place"} from the popup (or a pinned app's click) */
-static void launcher_run(SUPER *sv, const char *kind, const char *arg,
-                         const char *mode) {
+void ctui_wm_super_launcher_run(SUPER *sv, const char *kind, const char *arg,
+                                const char *mode) {
   int tab = strcmp(mode, "tab") == 0, place = strcmp(mode, "place") == 0;
   long now = (long)time(NULL);
   if (strcmp(kind, "app") == 0) {
@@ -305,7 +305,8 @@ static void launcher_run(SUPER *sv, const char *kind, const char *arg,
   } else {
     return;
   }
-  if (ctui_wm_launcher_hist_write(&sv->launcher, sv->launcher_path) != 0) {
+  if (sv->launcher_on &&
+      ctui_wm_launcher_hist_write(&sv->launcher, sv->launcher_path) != 0) {
     ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - can't write %s\n",
               sv->launcher_path);
   }
@@ -388,9 +389,10 @@ void ctui_wm_super_launcher_command(SUPER *sv, int client,
   } else if (strcmp(action, "popup") == 0) {
     ctui_wm_super_kbd_popup_toggle(sv, &sv->launch_pop, 1);
   } else if (strcmp(action, "run") == 0) {
-    launcher_run(sv, ctui_wm_json_str(ctui_wm_json_get(msg, "kind"), ""),
-                 ctui_wm_json_str(ctui_wm_json_get(msg, "arg"), ""),
-                 ctui_wm_json_str(ctui_wm_json_get(msg, "mode"), ""));
+    ctui_wm_super_launcher_run(
+        sv, ctui_wm_json_str(ctui_wm_json_get(msg, "kind"), ""),
+        ctui_wm_json_str(ctui_wm_json_get(msg, "arg"), ""),
+        ctui_wm_json_str(ctui_wm_json_get(msg, "mode"), ""));
   }
   /* "close": the popup is going; its hangup says the same */
 }

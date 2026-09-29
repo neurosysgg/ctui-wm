@@ -39,6 +39,8 @@ typedef enum {
   CTUI_WM_PICTO_NOTE,       /* ♪ something playing */
   CTUI_WM_PICTO_SKY,        /* ☀ ☁ 🌧 ...: value = CTUI_WM_SKY_* parts */
   CTUI_WM_PICTO_DROP,       /* 💧 humidity */
+  CTUI_WM_PICTO_LOGO,       /* ctui-wm's: a terminal window, >_ (the
+                             * start button) */
   CTUI_WM_PICTOS,
 } CTUI_WM_PICTO;
 

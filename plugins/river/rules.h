@@ -45,6 +45,7 @@ typedef enum {
                               having the keyboard, its pane swaps with the
                               one that way; else the focused window goes to
                               the output that way */
+  CTUI_WM_RWM_START,       /* the start menu (no key by default) */
 } CTUI_WM_RWM_ACTION;
 
 typedef struct {

@@ -79,6 +79,7 @@ static const struct {
     {"media", CTUI_WM_RWM_MEDIA, 1},
     {"window-menu", CTUI_WM_RWM_WINDOW_MENU, 0},
     {"move", CTUI_WM_RWM_MOVE, 1},
+    {"start", CTUI_WM_RWM_START, 0},
 };
 
 /* what "media ACTION" takes: the MPRIS calls the hub's "media" command

@@ -458,6 +458,23 @@ ART(DROP, "................"
           "................"
           "................");
 
+ART(LOGO, "................"
+          ".tttttttttttttt."
+          ".taaaaaaaaaaaat."
+          ".tAAAAAaaaaAaAt."
+          ".tttttttttttttt."
+          ".tddddddddddddt."
+          ".tdhddddddddddt."
+          ".tddhdddddddddt."
+          ".tdddhddddddddt."
+          ".tddhdddddddddt."
+          ".tdhddhhhhddddt."
+          ".tddddddddddddt."
+          ".tddddddddddddt."
+          ".tttttttttttttt."
+          "................"
+          "................");
+
 /* --- the sky's parts (CTUI_WM_PICTO_SKY), layered by compose_sky() --- */
 
 ART(SKY_SUN, "................"
@@ -733,6 +750,7 @@ static const char *const ARTS[CTUI_WM_PICTOS] = {
     [CTUI_WM_PICTO_LOCK] = LOCK,
     [CTUI_WM_PICTO_NOTE] = NOTE,
     [CTUI_WM_PICTO_DROP] = DROP,
+    [CTUI_WM_PICTO_LOGO] = LOGO,
 };
 
 /* the battery's inside, in columns */

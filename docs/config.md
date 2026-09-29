@@ -156,13 +156,15 @@ reload. Its rectangle and kitty options only change with a reload.
   "wm": { ... },
   "outputs": { ... },
   "look": "win95",
+  "start": { ... },
 }
 ```
 
 A section that is present (even as `{}`) turns its service on; leaving
 it out turns it off (`docs`, `popups`, `apps`, `vms`, `git`, `wm` and `outputs` only hold settings, and
 `agents` switches each agent on by its own key). Each must be an object,
-except `look` (a name or an object, see [look](#look)). Unknown top-level keys are
+except `look` (a name or an object, see [look](#look)). `start` holds
+settings only (the start menu's items). Unknown top-level keys are
 ignored.
 
 ## Screens
@@ -987,6 +989,51 @@ A hand-made icon wins over the filter:
 look starts from, NAME the icon name or app id, e.g. `firefox.png`); one
 added while ctui-wm runs shows after a restart.
 
+## start
+
+The start menu's items ([the start widget](widgets.md#start), `ctui-wm
+start`). Settings only; without it the menu is the default:
+
+```
+Files · Settings · Git · Mail · Feeds · Audio · VMs · Manual
+───────
+(the 5 you start most from the launcher; none: left out)
+Run…
+───────
+Lock · Suspend · Log out ▸ · Reboot ▸ · Power off ▸
+```
+
+ctui-wm's apps show when they're installed (their `contrib/*.desktop`),
+the most used come from the [launcher](#launcher)'s history (and what
+the menu starts counts there too), Run… opens the launcher, the session
+items are [the session menu](cli.md#session)'s. `"items"` puts it
+together from these words and entries of your own:
+
+```jsonc
+"start": {
+  "items": [
+    "ctui-apps", "-",
+    { "app": "zen.desktop" },                     // an app: its name and icon
+    { "name": "Top", "exec": "kitty htop",       // a command ($SHELL -c)
+      "icon": "utilities-system-monitor" },
+    { "name": "Games", "items": [ { "app": "steam.desktop" } ] },  // a submenu
+    "frequent", "run", "-", "session"
+  ]
+}
+```
+
+| word | what |
+|---|---|
+| `ctui-apps` | ctui-wm's apps that are installed |
+| `frequent` | the launcher's 5 most used (not the ones listed already) |
+| `run` | Run…: the launcher (needs `"launcher"`) |
+| `session` | Lock, Suspend, Log out ▸, Reboot ▸, Power off ▸ |
+| `"-"` | a separator (none at the ends or twice) |
+
+An `app` that isn't installed is left out; submenus go 4 deep. An
+unknown word or key is an error `ctui-wm check` reports (the menu falls
+back to the default meanwhile).
+
 ## apps
 
 The colors of ctui-wm's own apps (`ctui-files`, `ctui-settings`,
@@ -1068,6 +1115,7 @@ key with nothing else pressed. Actions:
 | `zone NAME` | makes it fill zone NAME of its screen |
 | `output` | moves it to the next monitor |
 | `session` | the session menu: lock, suspend, log out, reboot, power off (`ctui-wm session`, see [the command line](cli.md#session)) |
+| `start` | the start menu, centered on the focused screen (`ctui-wm start`; no key by default) |
 | `lock` | locks the screen (`ctui-wm session lock`) |
 | `exit` | ends the session at once, no questions (river exits) |
 | `layout` | the zone layout editor on/off (`ctui-wm layout`, see [the command line](cli.md#layout)) |

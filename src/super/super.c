@@ -132,6 +132,7 @@ static const struct {
     {"layout", ctui_wm_super_layout_command},
     {"switcher", ctui_wm_super_switcher_command},
     {"session", ctui_wm_super_session_command},
+    {"start", ctui_wm_super_start_command},
     {"window-menu", ctui_wm_super_window_menu},
     {"zone-click", ctui_wm_super_zone_click},
     {"tab", ctui_wm_super_tab_command},
@@ -227,6 +228,8 @@ static void on_hub(CTUI_WM_HUB *hub, int client, const CTUI_WM_JSON *msg,
       ctui_wm_super_prompt_hello(sv, client);
     } else if (strcmp(role, "switcher") == 0) {
       ctui_wm_super_switcher_hello(sv, client);
+    } else if (strcmp(role, "start") == 0) {
+      ctui_wm_super_start_state(sv, client);
     } else if (strcmp(role, "menu") == 0) {
       sv->menu_gen[client] = sv->menu.gen;
       sv->menu_not_before = 0;
@@ -980,6 +983,15 @@ int ctui_wm_super_check(const char *config_path) {
     fprintf(stderr, "ctui-wm: %s\n", err);
     bad++;
   }
+  CTUI_WM_MENU_NODE start_root = {0};
+  CTUI_WM_START start;
+  if (ctui_wm_super_start_build(cfg->start, NULL, NULL, 0, 1, &start_root,
+                                &start, err, sizeof err) != 0) {
+    fprintf(stderr, "ctui-wm: %s\n", err);
+    bad++;
+  }
+  ctui_wm_super_start_free(&start);
+  ctui_wm_menu_node_clear(&start_root);
   for (int i = 0; i < n; i++) {
     if (ctui_wm_zone_check(cfg, children[i].screen, children[i].zone, err,
                            sizeof err) != 0) {

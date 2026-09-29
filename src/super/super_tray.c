@@ -115,6 +115,7 @@ void ctui_wm_super_menu_send(SUPER *sv, int client) {
 void ctui_wm_super_menu_changed(CTUI_WM_MENU *m, void *userdata) {
   (void)m;
   ctui_wm_super_menu_send(userdata, -1);
+  ctui_wm_super_start_state(userdata, -1); /* the start button's pressed */
 }
 
 /* where a click that may open a menu was: {"zone", "col", "row"?, "cols",

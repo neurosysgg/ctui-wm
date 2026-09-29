@@ -20,7 +20,8 @@ typedef enum {
   CTUI_WM_CTL_CHECK,  /* a sunken square, ticked when CHECKED */
   CTUI_WM_CTL_TOGGLE, /* a groove with the thumb at the left, at the right
                        * (on the accent) when CHECKED */
-  CTUI_WM_CTL_BUTTON, /* raised, sunken while PRESSED, its glyph inside */
+  CTUI_WM_CTL_BUTTON, /* raised, sunken while PRESSED, its glyph (or its
+                       * pictogram: the start button's logo) inside */
   CTUI_WM_CTL_CHIP,   /* the glyph alone: raised on HOVER, sunken while
                        * PRESSED (a 95 toolbar button) */
   CTUI_WM_CTL_SCROLL, /* a scrollbar, vertical when taller than wide:

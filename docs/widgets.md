@@ -38,13 +38,36 @@ when they get two or more rows. How zones and `column`/`row` work, the
   40x8 (battery), 44x10 (bluetooth), 48x8 (devices). The popup reads
   the config when it opens, like the other popups.
 
-Widget list: [clock](#clock), [label](#label), [text](#text),
+Widget list: [start](#start), [clock](#clock), [label](#label), [text](#text),
 [column and row](#column-and-row), [windowlist](#windowlist),
 [tasks](#tasks), [notifications](#notifications), [tray](#tray),
 [media](#media), [volume](#volume), [network](#network),
 [battery](#battery), [wiz](#wiz), [hidpp](#hidpp), [bluetooth](#bluetooth), [devices](#devices),
 [clipboard](#clipboard), [weather](#weather), [art](#art),
 [viz](#viz), [vms](#vms), [terminal](#terminal).
+
+## start
+
+The start button: a click opens the start menu under it -- ctui-wm's
+own apps, the ones you start most, Run… (the launcher) and the session
+items -- and another click (or Esc, or a click elsewhere) closes it. The
+menu is the top-level [`"start"`](config.md#start)'s. In a
+[look](config.md#look) the button is drawn (3 cells, ctui-wm's logo,
+pressed while the menu is open); without one it's the word.
+
+| key | type | default | meaning |
+|---|---|---|---|
+| `label` | string | `"Start"` | the word without a look |
+| `fg`, `bg` | color | `default` | |
+| `open_fg`, `open_bg` | color | `black` on `cyan` | the word while the menu is open |
+
+```jsonc
+{ "widget": "start", "size": 3 }        // first in a top bar's row
+```
+
+The menu can also come from a key: `ctui-wm start` (centered on the
+screen), or the river action [`start`](config.md#wm) (no key by
+default).
 
 ## clock
 

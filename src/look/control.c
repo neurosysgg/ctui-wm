@@ -107,7 +107,9 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
     c->value = c->max = c->span = 0;
     break;
   }
-  if (c->kind != CTUI_WM_CTL_PICTO) {
+  if (c->kind == CTUI_WM_CTL_BUTTON) {
+    c->tint = 0; /* its pictogram, if any, as it is */
+  } else if (c->kind != CTUI_WM_CTL_PICTO) {
     c->picto = CTUI_WM_PICTO_NONE;
     c->tint = 0;
   } else if (!(c->tint & CTUI_WM_CTL_TINT) || (c->flags & CTUI_WM_CTL_OFF)) {
@@ -413,6 +415,13 @@ static void paint_button(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
     ctui_wm_paint_box(cv, 0, 0, cv->w, cv->h, l,
                       pressed ? CTUI_WM_PAINT_SUNKEN : CTUI_WM_PAINT_RAISED,
                       depth, 0, depth ? NULL : role(l, CTUI_WM_LOOK_LIGHT));
+  }
+  if (c->kind == CTUI_WM_CTL_BUTTON && c->picto != CTUI_WM_PICTO_NONE) {
+    /* inside the edge, pushed down-right with the button */
+    ctui_wm_picto_paint(cv, inset + pressed, inset + pressed, cv->w - 2 * inset,
+                        cv->h - 2 * inset, c->picto, 0, 0,
+                        !!(c->flags & CTUI_WM_CTL_OFF), l);
+    return;
   }
   glyph(cv, pressed, pressed, cv->w, cv->h, inset, c->glyph,
         marks(c, l, CTUI_WM_LOOK_TEXT));

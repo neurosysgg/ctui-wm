@@ -224,12 +224,15 @@ void ctui_wm_rwm_seat_action(SEAT *s, const CTUI_WM_RWM_KEY *k) {
   case CTUI_WM_RWM_SCREENSHOT:
     ctui_wm_rwm_hub_send(r, "{\"cmd\":\"screenshot\",\"action\":\"take\"}");
     break;
-  case CTUI_WM_RWM_SESSION: {
+  case CTUI_WM_RWM_SESSION:
+  case CTUI_WM_RWM_START: {
     /* on the monitor the focus (else the pointer) is on */
     OUT *out = f && f->out ? f->out : ctui_wm_rwm_out_at(r, s->px, s->py);
     CTUI_WM_BUF b = {0};
-    ctui_wm_buf_printf(&b, "{\"cmd\":\"session\",\"action\":\"menu\","
-                           "\"output\":");
+    ctui_wm_buf_printf(&b, k->action == CTUI_WM_RWM_START
+                               ? "{\"cmd\":\"start\",\"output\":"
+                               : "{\"cmd\":\"session\",\"action\":\"menu\","
+                                 "\"output\":");
     ctui_wm_json_quote(&b, out ? out->name : "");
     ctui_wm_buf_add(&b, "}", 1);
     ctui_wm_rwm_hub_send(r, b.s);

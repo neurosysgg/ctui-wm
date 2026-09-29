@@ -73,6 +73,8 @@ static void usage(FILE *f) {
       "and start them\n"
       "                                              again from the "
       "config (tabs lost)\n"
+      "       ctui-wm start                          the start menu, "
+      "centered\n"
       "       ctui-wm session [lock|suspend|logout|reboot|poweroff]\n"
       "                                              the session menu, "
       "or one of its\n"
@@ -357,6 +359,18 @@ int main(int argc, char **argv) {
         : argv[i][0] == 'r' ? "{\"cmd\":\"restore\"}"
                             : "{\"cmd\":\"launcher\",\"action\":\"popup\"}";
     if (ctui_wm_hub_tell(ctui_wm_hub_socket(), cmd) != 0) {
+      fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
+              ctui_wm_hub_socket());
+      return 1;
+    }
+    return 0;
+  }
+  if (i < argc && strcmp(argv[i], "start") == 0) {
+    if (i + 1 < argc) {
+      usage(stderr);
+      return 2;
+    }
+    if (ctui_wm_hub_tell(ctui_wm_hub_socket(), "{\"cmd\":\"start\"}") != 0) {
       fprintf(stderr, "ctui-wm: no supervisor running (%s)\n",
               ctui_wm_hub_socket());
       return 1;

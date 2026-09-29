@@ -20,6 +20,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm launcher` | show/hide the launcher | you (a key binding) |
 | `ctui-wm screenshot` | select an area, capture it, the shot popup over it (see [config](config.md#screenshot)) | you (a key binding; river: `super+shift+s`) |
 | `ctui-wm restore` | stop every zone and start them again from the config, like at login: the way out of zones a reload keeps as they are (a terminal zone's tabs and shells go too) | you |
+| `ctui-wm start` | the start menu, centered | you (a key binding; river: the `start` action) |
 | `ctui-wm session [lock\|suspend\|logout\|reboot\|poweroff]` | the session menu, or one of its items right away | you (a key binding; river: `super+shift+e`, `super+escape` locks) |
 | `ctui-wm layout [edit\|close\|save\|revert]` | the zone layout editor | you (a key binding; river: `super+shift+l`) |
 | `ctui-wm window ACTION` | a window action on the focused window (river) | you, scripts |
@@ -42,7 +43,7 @@ is described in [config](config.md), the terminal zone's `ctl` in
 | `ctui-wm shot-popup [-c CONFIG] [-v] FILE` | a screenshot's popup (the shot plugin) | internal |
 | `ctui-wm -h`, `ctui-wm --help` | print the usage | you |
 
-`ctl`, `run`, `open`, `docs`, `outputs`, `clipboard`, `launcher`, `session`, `layout` and `window` must come first on the command
+`ctl`, `run`, `open`, `docs`, `outputs`, `clipboard`, `launcher`, `start`, `session`, `layout` and `window` must come first on the command
 line and take only the options shown. The others take their options
 anywhere after the subcommand.
 
@@ -206,6 +207,16 @@ ctui-wm launcher
 The same for the launcher popup. Once plasmashell is stopped, Meta and
 Alt+F1 do this already (see [services](services.md#standing-in-for-plasmashell)). Does nothing without `"launcher"` in the config.
 See [launcher](launcher.md).
+
+## start
+
+```sh
+ctui-wm start              # the start menu, or closes it again
+```
+
+The start menu ([`"start"`](config.md#start)) centered a quarter down the
+screen, as the session menu below; the [start widget](widgets.md#start)
+opens it under itself instead.
 
 ## session
 

@@ -144,6 +144,9 @@
           "content": {
             "widget": "row",
             "children": [
+              // the start menu (see "start" below): drawn in a "look",
+              // the word "Start" without one
+              { "widget": "start", "size": 3 },
               { "widget": "clock", "format": "%H:%M", "size": 7 },
               // one row: "⏮ ⏸ ⏭ title – artist"
               { "widget": "media", "size": 60 },
@@ -299,4 +302,9 @@
   // "win95", "nt-dark" or "flat", or {"base": ..., "colors": {...}}.
   // Default: off, text glyphs.
   // "look": "nt-dark",
+
+  // the start menu's items (the start widget, `ctui-wm start`); left out:
+  // ctui-wm's apps, the launcher's most used, Run…, the session items
+  // "start": { "items": ["ctui-apps", "-", { "app": "zen.desktop" },
+  //                      "frequent", "run", "-", "session"] },
 }

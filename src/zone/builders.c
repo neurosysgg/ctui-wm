@@ -24,6 +24,7 @@
 #include "widgets/notelist.h"
 #include "widgets/osdview.h"
 #include "widgets/promptview.h"
+#include "widgets/startview.h"
 #include "widgets/tabstrip.h"
 #include "widgets/traybar.h"
 #include "widgets/volview.h"
@@ -528,6 +529,27 @@ static CTUI_WIDGET *build_devices(const CTUI_WM_JSON *s, char *err,
   return w;
 }
 
+/* --- "start": the start button (widgets/startview.h) --- */
+
+static CTUI_WIDGET *build_start(const CTUI_WM_JSON *s, char *err, size_t cap) {
+  (void)err;
+  (void)cap;
+  CTUI_WM_STARTVIEW *sv = malloc(sizeof(*sv));
+  *sv = ctui_wm_startview_make();
+  sv->label = ctui_wm_json_str(ctui_wm_json_get(s, "label"), sv->label);
+  sv->fg = ctui_wm_color(ctui_wm_json_get(s, "fg"), sv->fg);
+  sv->bg = ctui_wm_color(ctui_wm_json_get(s, "bg"), sv->bg);
+  sv->open_fg = ctui_wm_color(ctui_wm_json_get(s, "open_fg"), sv->open_fg);
+  sv->open_bg = ctui_wm_color(ctui_wm_json_get(s, "open_bg"), sv->open_bg);
+  static char where[160];
+  snprintf(where, sizeof where, "%s/%s", ctui_wm_zone_here.screen,
+           ctui_wm_zone_here.zone);
+  sv->zone = where;
+  CTUI_WIDGET *w = ctui_wm_zone_new_widget(sv, ctui_wm_startview_render);
+  ctui_wm_after_init(w, ctui_wm_startview_setup);
+  return w;
+}
+
 /* --- "weather": open-meteo via a curl child (widgets/weather.h) --- */
 
 static CTUI_WIDGET *build_weather(const CTUI_WM_JSON *s, char *err,
@@ -678,6 +700,7 @@ const CTUI_WM_ZONE_BUILDER ctui_wm_zone_builders[] = {
     {"battery", build_battery},
     {"bluetooth", build_bluetooth},
     {"devices", build_devices},
+    {"start", build_start},
     {"clipboard", build_clipboard},
     {"art", build_art},
     {"text", build_text},

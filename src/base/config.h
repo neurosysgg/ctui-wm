@@ -260,6 +260,9 @@ typedef struct {
   /* the top-level "look": how drawn controls look (look/lookconf.h, which
    * checks it: base can't); NULL = none, the widgets draw text */
   const CTUI_WM_JSON *look;
+  /* the top-level "start": the start menu's items (checked by `ctui-wm
+   * check`, the supervisor's super_start.c); NULL = the default menu */
+  const CTUI_WM_JSON *start;
   /* the top-level "screenshot" object: where shots go, autosave, the
    * programs that select and capture (read by the shot plugin and the
    * supervisor); NULL = the defaults */

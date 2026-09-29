@@ -130,6 +130,26 @@ typedef struct {
 } PLACE;
 #define CTUI_WM_MAX_PLACES 8
 
+/* what a start menu item does (super_start.c) */
+typedef enum {
+  CTUI_WM_START_APP,     /* start the app with desktop id arg */
+  CTUI_WM_START_LINE,    /* run the command line arg (the launcher's) */
+  CTUI_WM_START_EXEC,    /* run arg by $SHELL -c: the config's own entry */
+  CTUI_WM_START_RUN,     /* the launcher popup */
+  CTUI_WM_START_SESSION, /* the session item called arg */
+} CTUI_WM_START_KIND;
+
+typedef struct {
+  CTUI_WM_START_KIND kind;
+  char *arg, *name;
+} CTUI_WM_START_ENTRY;
+
+/* the open start menu's actions: menu id i + 1 is entries[i] */
+typedef struct {
+  CTUI_WM_START_ENTRY *entries;
+  int count;
+} CTUI_WM_START;
+
 typedef struct {
   const char *config_path;
   int verbosity;
@@ -163,6 +183,10 @@ typedef struct {
   } task_menu;
   /* the volume widget's device list (a local menu): sinks or sources */
   int volume_menu_kind;
+  /* the start menu's actions (super_start.c), and whether it's open as
+   * the start widgets last heard */
+  CTUI_WM_START start;
+  int start_open;
   /* a tab group being renamed: its zone ("<screen>/<zone>"), id and the
    * prompt asking for the name (0: none) */
   struct {
@@ -725,6 +749,38 @@ void ctui_wm_super_window_do(SUPER *sv, const CTUI_WM_JSON *msg);
  * as, New tab, grouping, Close tab) or a group's header (Fold, Ungroup,
  * Close its tabs); "repair" (super_zones.c) */
 void ctui_wm_super_tab_command(SUPER *sv, int client, const CTUI_WM_JSON *msg);
+
+/* super_start.c: {"cmd":"start", + the click (menu_click_from) or
+ * "output"}: the start menu, at the start widget or centered on output */
+void ctui_wm_super_start_command(SUPER *sv, int client,
+                                 const CTUI_WM_JSON *msg);
+/* the menu itself, from the config's "start" (NULL: the default), the
+ * apps, the launcher's history (NULL, 0: none) and whether there's a
+ * launcher (Run…): nodes under root, the actions in out (freed with
+ * ctui_wm_super_start_free()); -1 and why in err for a bad "start" */
+int ctui_wm_super_start_build(const CTUI_WM_JSON *start,
+                              const CTUI_WM_APPS *apps,
+                              const CTUI_WM_HIST *hist, int hist_count,
+                              int launcher, CTUI_WM_MENU_NODE *root,
+                              CTUI_WM_START *out, char *err, size_t err_cap);
+void ctui_wm_super_start_free(CTUI_WM_START *s);
+/* tells the start widgets whether the start menu is open (on a change) */
+void ctui_wm_super_start_state(SUPER *sv, int client);
+
+/* super_launcher.c: the launcher's run (its history counts it, with a
+ * launcher): kind "app" | "line" | "open", mode "" | "tab" | "place" */
+void ctui_wm_super_launcher_run(SUPER *sv, const char *kind, const char *arg,
+                                const char *mode);
+
+/* super_session.c: the session items (lock, suspend, then log out,
+ * reboot, power off, each a submenu confirming it) under root; id_of
+ * gives the menu id an action's item runs as, next_id the ids for the
+ * separator and submenus (bumped) */
+void ctui_wm_super_session_nodes(CTUI_WM_MENU_NODE *root,
+                                 int (*id_of)(void *arg, const char *action),
+                                 void *arg, int *next_id);
+/* runs the session item called action ("lock", ...); -1 for none */
+int ctui_wm_super_session_run(SUPER *sv, const char *action);
 
 /* super_session.c: {"cmd":"session","action":"menu"|"lock"|"suspend"|
  * "logout"|"reboot"|"poweroff","output"?}: the session menu (a local menu,
