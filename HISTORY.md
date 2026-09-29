@@ -1980,6 +1980,36 @@ gui_overhaul.md; step 6 (tuning on screen) is the user's.
   XDG_CACHE_HOME): removed.
 - Committed d0bfaa8 (step 3), 7dda887 (step 5), 537f0ae (PNG decoder),
   7ab159a (round 2). Not installed, not user-tried.
+- **The start button** (PLAN.md's plan of session 102, which waited for
+  the overhaul): the user's decisions kept -- a menu in the tray menu's
+  popup (not a panel), drawn from the look from the start, no categories,
+  click always + an unbound river action. `super_start.c`: a pure builder
+  (`ctui_wm_super_start_build()`: the top-level `"start"`'s `items` --
+  words ctui-apps, frequent, run, session, "-" and {"app"}, {"name",
+  "exec", "icon"}, {"name", "items"} 4 deep -- or the default, an app
+  index, the launcher history) into menu nodes + an action table (menu id
+  = entry + 1; separators/submenus from 100000); separators never lead,
+  double or end; frequent = the 5 most launched (later of equals first),
+  leaving out uninstalled and already listed apps; an app not installed
+  is left out. Clicks run apps and lines through the launcher's run
+  (`ctui_wm_super_launcher_run()`, exported; its history write only with
+  a launcher), exec entries by $SHELL -c, Run… the launcher popup, the
+  session items through `ctui_wm_super_session_run()` -- super_session.c
+  now builds both menus from one ITEMS table
+  (`ctui_wm_super_session_nodes()`). The widget's click anchors it like
+  the volume picker; `ctui-wm start` / river `start` center it like the
+  session menu. `{"start":{"open"}}` to role "start" on every menu change
+  (the button pressed while open). `ctui-wm check` validates "start". The
+  widget (`widgets/startview.c`): a BUTTON control with the new LOGO
+  pictogram (original: a terminal window with >_; BUTTON may carry a
+  pictogram now), 3 cells; " Start " text (lit while open) without a
+  look. tests/start_test.c (18): the default and a custom tree, ids,
+  refusals, the widget's text/drawn/pressed forms and its click.
+  Headless (nt-dark): a click opened the menu under the button (pressed),
+  ctui's 8 apps with filtered icons, Run… (Enter opened the launcher
+  popup), the session items; a second click closed it; `ctui-wm start`
+  centered it. The user's config untouched (their call with the look).
+  Committed 032919d.
 
 Session 106 (2026-09-30): the GUI overhaul's step 2, the top bar in a
 `"look"` (gui_overhaul.md). The user picked the whole bar at once, so

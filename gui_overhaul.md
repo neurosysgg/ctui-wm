@@ -283,6 +283,6 @@ Round 2 (~400-500 lines with tests):
   15; notification images left alone. All config, to tune in step 6.
 - win95's `panel` paints silver tiles on the dark bars (session 106's
   note): a look to tune, or `"panel": false`.
-- The start button (PLAN.md "Start button", session 102) is built after
-  step 2, drawn from the look (no glyph version first): the look needs a
-  button/logo control it can use.
+- The start button (session 107): a BUTTON control carrying a
+  pictogram, ctui-wm's logo (an original terminal window with >_), 3
+  cells; its look to tune with the rest.
