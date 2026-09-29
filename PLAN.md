@@ -201,6 +201,11 @@ text as the fallback; < 1 MB against the live baseline. Not
 started; **its step 1** (`src/look/`: look, primitives, controls, cache,
 pixel tests) is ready to pick up whenever the user wants it.
 
+**Start button, planned (session 102)**: its section below. A `start`
+widget first in both top bars opening a menu (ctui apps, most used,
+Run…, session controls), drawn from the look: **waits for the GUI
+overhaul** (after its step 2), then steps 1-3.
+
 ## kitty fork (session 80)
 
 kitty is ours to patch now: `../kitty` (blob-less clone of
@@ -960,6 +965,73 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   issues #326, #4989
 - linux-hardware.org: https://linux-hardware.org/?id=usb%3A1038-1610
 
+## Start button (planned session 102)
+
+A `start` widget at the left end of both top bars (DP-1 and HDMI-A-1,
+mirroring each other as they do now), before `media`, which moves right.
+A click opens a menu with ctui-wm's own apps, the most used ones, Run…
+and the session controls. The user's decisions (session 102):
+
+- **A menu, not a panel**: the popup the tray, volume, app and window
+  menus already use (`ctui_wm_menu_open_local()` + menuview: one level
+  at a time, submenus, icons, separators). A Windows-style panel
+  (search, columns, favourites) is not planned.
+- **The whole widget waits for the GUI overhaul** (`gui_overhaul.md`):
+  the button is drawn from the look from the start, no text glyph first
+  (the user: don't do things twice). Build it once the overhaul's
+  controls are on the top bar (its step 2).
+- **No "All apps ▸" by category in v1**: "Run…" (the launcher, which
+  already searches everything) covers it. `Categories=` parsing only if
+  that turns out to be missing.
+- **Click always opens it; a key is optional**: the river WM action
+  `start` (`ctui-wm start`), unbound by default. The user uses click only.
+
+### The menu (default)
+
+```
+ Files · Settings · Git · Mail · Feeds · Audio · VMs · Manual
+ ─────────                 (ctui-wm's apps: the contrib/ctui-*.desktop
+                            ids that are installed, with their icons)
+ (the launcher history's most used, top 5; none = left out)
+ Run…                      (the launcher popup)
+ ─────────
+ Lock / Suspend / Log out ▸ / Reboot ▸ / Power off ▸
+                           (the session menu's items, "… now" confirms)
+```
+
+Config: a bare `{ "widget": "start" }` gives the above. A top-level
+`"start": {"items": [...]}` reorders it from the words `"ctui-apps"`,
+`"frequent"`, `"run"`, `"session"`, `"-"` (a separator), and adds the
+user's own entries: `{"app": "zen.desktop"}` (a desktop id, its name and
+icon), `{"name", "exec", "icon"}` (run by `$SHELL -c`, like the
+launcher's `"actions"`), `{"name", "items": [...]}` (a submenu).
+
+### Steps
+
+1. **Supervisor**: `src/super/super_start.c`: `{"cmd":"start"}` + the
+   click (as the volume picker, `super_services.c` `volume_menu()`:
+   `ctui_wm_super_menu_click_from()` / `_anchor()`), the menu built from
+   `"start"` (parsed in config.c, checked by `ctui-wm check`), entries
+   run like a pinned app / the launcher's history (so they count in
+   "frequent"). The session items move into a helper
+   `super_session.c` shares with it (one ITEMS table, one `run()`).
+   `ctui-wm start` (cli, key-opened: `menu_center` like the session
+   menu) and the river action `start` (no default binding). Tests: the
+   menu tree from a config + an app index + a history (a pure builder,
+   no hub).
+2. **The widget**: inline in `src/zone/builders.c` while tiny: the
+   button drawn from the look (a button/logo control from `src/look/`),
+   pressed while its menu is open; a left click sends the start
+   command with its position via `ctui_wm_hub_tell()` (a click while
+   open closes, the menu's closed-key/500 ms rule as the session menu).
+3. **Docs + live**: widgets.md, config.md (`"start"`), cli.md (`start`),
+   config.example.json (both bars). Headless in sway: click, menu drawn,
+   a ctui app and Run… opened, the Log out ▸ submenu, Esc. Then the
+   user's config (a `.bak-DATE-start` copy first): `start` as the first
+   child of both topbars; the user installs + reloads.
+
+Later: categories if missed.
+
 ## The pile (the user's items, in this order)
 
 - **ctui-git follow-ups**: GitHub support -- planned, its own section
@@ -973,6 +1045,9 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   section above (session 96); steps 1-2 done (sessions 98-99), next step 3.
 - **GUI overhaul** (drawn controls + looks): `gui_overhaul.md`
   (session 100), steps 1-6 open (round 2, app-icon period filters: 7-8).
+- **Start button** (top-bar menu: ctui apps, frequent, Run…, session):
+  its own section above (session 102), steps 1-3; after the GUI
+  overhaul's step 2 (drawn from the look, no glyph version first).
 
 ## Waiting on the user (their call, no hurry)
 

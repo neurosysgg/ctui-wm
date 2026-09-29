@@ -232,3 +232,6 @@ Round 2 (~400-500 lines with tests):
 - Round 2: 16 or 32 px per look (32 on HDMI's 30 px cell only at 1x
   with no padding); which palettes ship; notification *images* (not
   app icons) filtered too, or left alone?
+- The start button (PLAN.md "Start button", session 102) is built after
+  step 2, drawn from the look (no glyph version first): the look needs a
+  button/logo control it can use.

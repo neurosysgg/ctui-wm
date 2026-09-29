@@ -1914,6 +1914,15 @@ Estimate: a session each.
 
 ## Session log
 
+Session 102 (2026-09-29): the **start button planned** (PLAN.md "Start
+button"; the user's idea: a start-button widget at the left of the top
+bar, media moving right). User decisions: a menu in the existing local
+menu popup, not a panel; both top bars, mirroring each other; the
+whole widget waits for the GUI overhaul (drawn from the look, no glyph
+version first: "don't do things twice"); no "All apps" by category in v1 (the launcher via Run… covers
+it); click always opens it, a key is optional (river action `start`,
+unbound by default). Nothing built.
+
 Session 101 (2026-09-29): the feed sources' groundwork (s0) with GitHub
 as its first service (s3) (PLAN.md "Feed sources"); first committed
 session 97's i3 (9e8c39e) and a clang-format fix to apex.h (edc648d:
