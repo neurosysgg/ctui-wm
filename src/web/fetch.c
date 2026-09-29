@@ -33,6 +33,21 @@ struct JOB {
   int timeout_ms;
   size_t max;
   CTUI_WM_FETCHED res;
+  /* the cache looked at (a fresh copy would have answered): what it had,
+   * for revalidating and for a failure; then it waits for its host */
+  int looked, have;
+  CTUI_WM_CACHED c;
+  char host[256]; /* "" = none to pace */
+};
+
+/* a host's pacing */
+typedef struct HOST HOST;
+struct HOST {
+  HOST *next;
+  char name[256];
+  int gap_ms, own;   /* own: its gap set by name, not the default */
+  long long next_ms; /* monotonic: the next request's start, not before */
+  long long until;   /* Unix seconds: left alone until (a 429) */
 };
 
 struct CTUI_WM_FETCH {
@@ -45,6 +60,8 @@ struct CTUI_WM_FETCH {
   unsigned next_id;
   const CTUI_WM_NET_OPS *net;
   char *cache_dir;
+  HOST *hosts;
+  int gap_ms; /* every host's without its own */
 };
 
 static void job_free(JOB *j) {
@@ -57,6 +74,7 @@ static void job_free(JOB *j) {
   }
   free(j->headers);
   ctui_wm_fetched_free(&j->res);
+  ctui_wm_cache_cached_free(&j->c);
   free(j);
 }
 
@@ -92,6 +110,10 @@ static void destroy(CTUI_WM_FETCH *f) {
   pthread_mutex_destroy(&f->mu);
   pthread_cond_destroy(&f->cv);
   free(f->cache_dir);
+  for (HOST *h = f->hosts, *next; h; h = next) {
+    next = h->next;
+    free(h);
+  }
   free(f);
 }
 
@@ -123,17 +145,43 @@ static void answer_cached(CTUI_WM_FETCHED *r, CTUI_WM_CACHED *c, int from) {
   r->from = from;
 }
 
-static void run(CTUI_WM_FETCH *f, JOB *j) {
-  CTUI_WM_FETCHED *r = &j->res;
-  CTUI_WM_CACHED c = {0};
-  long long now = (long long)time(NULL);
-  int cache = j->cache && f->cache_dir;
-  int have = cache && ctui_wm_cache_get(f->cache_dir, j->url, &c);
-  if (have && ctui_wm_cache_fresh(&c, now)) {
-    answer_cached(r, &c, CTUI_WM_FETCH_CACHED);
-    ctui_wm_cache_cached_free(&c);
-    return;
+static long long mono_ms(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
+}
+
+/* the cache looked at: 1 if a fresh copy answered (j->c and j->have keep
+ * what it had otherwise) */
+static int look(CTUI_WM_FETCH *f, JOB *j) {
+  j->have = j->cache && f->cache_dir &&
+            ctui_wm_cache_get(f->cache_dir, j->url, &j->c);
+  if (j->have && ctui_wm_cache_fresh(&j->c, (long long)time(NULL))) {
+    answer_cached(&j->res, &j->c, CTUI_WM_FETCH_CACHED);
+    return 1;
   }
+  return 0;
+}
+
+/* j's host left alone for now: refused at once (the cache's copy, stale) */
+static void refuse(JOB *j, long long left) {
+  CTUI_WM_FETCHED *r = &j->res;
+  snprintf(r->err, sizeof r->err, "%s asked to wait (%lld s left)", j->host,
+           left);
+  r->retry_after = left;
+  if (j->have) {
+    answer_cached(r, &j->c, CTUI_WM_FETCH_STALE);
+  } else {
+    r->status = 429;
+  }
+}
+
+/* j's request over the net, the cache revalidated or filled */
+static void net(CTUI_WM_FETCH *f, JOB *j) {
+  CTUI_WM_FETCHED *r = &j->res;
+  CTUI_WM_CACHED *c = &j->c;
+  long long now = (long long)time(NULL);
+  int cache = j->cache && f->cache_dir, have = j->have;
   /* the caller's headers, then the validators */
   size_t nh = 0;
   while (j->headers && j->headers[nh]) {
@@ -143,18 +191,17 @@ static void run(CTUI_WM_FETCH *f, JOB *j) {
   char inm[160], ims[96];
   if (!hs) {
     snprintf(r->err, sizeof r->err, "out of memory");
-    ctui_wm_cache_cached_free(&c);
     return;
   }
   if (nh) {
     memcpy(hs, j->headers, nh * sizeof *hs);
   }
-  if (have && c.etag[0]) {
-    snprintf(inm, sizeof inm, "If-None-Match: %s", c.etag);
+  if (have && c->etag[0]) {
+    snprintf(inm, sizeof inm, "If-None-Match: %s", c->etag);
     hs[nh++] = inm;
   }
-  if (have && c.modified[0]) {
-    snprintf(ims, sizeof ims, "If-Modified-Since: %s", c.modified);
+  if (have && c->modified[0]) {
+    snprintf(ims, sizeof ims, "If-Modified-Since: %s", c->modified);
     hs[nh++] = ims;
   }
   CTUI_WM_HTTP_REQ req = {.method = j->method,
@@ -171,9 +218,8 @@ static void run(CTUI_WM_FETCH *f, JOB *j) {
   if (rc != 0) {
     ctui_logf(E_INF, "[CTUI_WM:WEB] - %s: %s\n", j->url, r->err);
     if (have) {
-      answer_cached(r, &c, CTUI_WM_FETCH_STALE);
+      answer_cached(r, c, CTUI_WM_FETCH_STALE);
     }
-    ctui_wm_cache_cached_free(&c);
     return;
   }
   char cc[256], ra[64];
@@ -187,19 +233,17 @@ static void run(CTUI_WM_FETCH *f, JOB *j) {
   }
   if (rep.status == 304 && have) {
     /* still good: kept for as long as the server says now */
-    c.fetched = now;
-    c.max_age = age;
-    char etag[sizeof c.etag];
+    c->fetched = now;
+    c->max_age = age;
+    char etag[sizeof c->etag];
     if (header(f, &rep, "ETag", etag, sizeof etag)) {
-      memcpy(c.etag, etag, sizeof c.etag);
+      memcpy(c->etag, etag, sizeof c->etag);
     }
-    ctui_wm_cache_put(f->cache_dir, j->url, &c);
-    answer_cached(r, &c, CTUI_WM_FETCH_CACHED);
+    ctui_wm_cache_put(f->cache_dir, j->url, c);
+    answer_cached(r, c, CTUI_WM_FETCH_CACHED);
     free(rep.body);
-    ctui_wm_cache_cached_free(&c);
     return;
   }
-  ctui_wm_cache_cached_free(&c);
   r->status = rep.status;
   r->body = rep.body;
   r->len = rep.len;
@@ -214,23 +258,141 @@ static void run(CTUI_WM_FETCH *f, JOB *j) {
   }
 }
 
+/* --- pacing (under the lock) --- */
+
+static HOST *host_get(CTUI_WM_FETCH *f, const char *name) {
+  for (HOST *h = f->hosts; h; h = h->next) {
+    if (!strcmp(h->name, name)) {
+      return h;
+    }
+  }
+  HOST *h = calloc(1, sizeof *h);
+  if (h) {
+    snprintf(h->name, sizeof h->name, "%s", name);
+    h->gap_ms = f->gap_ms;
+    h->next = f->hosts;
+    f->hosts = h;
+  }
+  return h;
+}
+
+enum { GO, REFUSED, WAIT, ANSWERED };
+
+/* whether j's request may start now, its host's slot taken if so; WAIT
+ * brings *wake (monotonic ms, -1 none) down to when it may */
+static int claim(CTUI_WM_FETCH *f, JOB *j, long long *wake, long long *left) {
+  HOST *h = j->host[0] ? host_get(f, j->host) : NULL;
+  if (!h) {
+    return GO;
+  }
+  long long now_s = (long long)time(NULL);
+  if (h->until > now_s) {
+    *left = h->until - now_s;
+    return REFUSED;
+  }
+  long long now = mono_ms();
+  if (h->next_ms > now) {
+    if (*wake < 0 || h->next_ms < *wake) {
+      *wake = h->next_ms;
+    }
+    return WAIT;
+  }
+  if (h->gap_ms > 0) {
+    h->next_ms = now + h->gap_ms;
+  }
+  return GO;
+}
+
+/* the first queued job that can go, out of the queue: a new one (its cache
+ * looked at first), or one whose host is ready or refusing */
+static JOB *pick(CTUI_WM_FETCH *f, long long *wake, int *verdict,
+                 long long *left) {
+  *wake = -1;
+  for (JOB **p = &f->queue; *p; p = &(*p)->next) {
+    JOB *j = *p;
+    int v = j->looked ? claim(f, j, wake, left) : GO;
+    if (v != WAIT) {
+      *p = j->next;
+      *verdict = v;
+      return j;
+    }
+  }
+  return NULL;
+}
+
+/* a reply asking to be left alone: its host is, until then */
+static void heed(CTUI_WM_FETCH *f, const JOB *j) {
+  const CTUI_WM_FETCHED *r = &j->res;
+  long long wait = r->retry_after;
+  if (!j->host[0] || r->from != CTUI_WM_FETCH_NET ||
+      !(r->status == 429 || (r->status == 503 && wait > 0))) {
+    return;
+  }
+  if (wait <= 0) {
+    wait = 60;
+  }
+  HOST *h = host_get(f, j->host);
+  if (h) {
+    h->until = (long long)time(NULL) + (wait < 86400 ? wait : 86400);
+    ctui_logf(E_INF, "[CTUI_WM:WEB] - %s: left alone for %lld s\n", h->name,
+              wait);
+  }
+}
+
+static void wait_work(CTUI_WM_FETCH *f, long long wake) {
+  if (wake < 0) {
+    pthread_cond_wait(&f->cv, &f->mu);
+    return;
+  }
+  struct timespec ts = {.tv_sec = wake / 1000,
+                        .tv_nsec = (wake % 1000) * 1000000};
+  pthread_cond_timedwait(&f->cv, &f->mu, &ts);
+}
+
 static void *worker(void *arg) {
   CTUI_WM_FETCH *f = arg;
   pthread_mutex_lock(&f->mu);
   for (;;) {
-    while (!f->queue && !f->quit) {
-      pthread_cond_wait(&f->cv, &f->mu);
+    JOB *j = NULL;
+    long long wake = -1, left = 0;
+    int v = GO;
+    while (!f->quit && !(j = pick(f, &wake, &v, &left))) {
+      wait_work(f, wake);
     }
     if (f->quit) {
       break;
     }
-    JOB *j = f->queue;
-    f->queue = j->next;
     push(&f->running, j);
+    if (!j->looked) {
+      pthread_mutex_unlock(&f->mu);
+      int answered = look(f, j);
+      pthread_mutex_lock(&f->mu);
+      j->looked = 1;
+      v = answered ? ANSWERED : claim(f, j, &wake, &left);
+      if (v == WAIT) {
+        /* back to the queue's front: its turn comes with its host's */
+        unlink_job(&f->running, j);
+        if (j->canceled || f->quit) {
+          job_free(j);
+        } else {
+          j->next = f->queue;
+          f->queue = j;
+          pthread_cond_broadcast(&f->cv);
+        }
+        continue;
+      }
+    }
     pthread_mutex_unlock(&f->mu);
-    run(f, j);
+    if (v == GO) {
+      net(f, j);
+    } else if (v == REFUSED) {
+      refuse(j, left);
+    }
     pthread_mutex_lock(&f->mu);
     unlink_job(&f->running, j);
+    if (v == GO) {
+      heed(f, j);
+    }
     if (j->canceled || f->quit) {
       job_free(j);
       continue;
@@ -248,6 +410,55 @@ static void *worker(void *arg) {
     destroy(f);
   }
   return NULL;
+}
+
+int ctui_wm_fetch_host(const char *url, char *out, size_t cap) {
+  const char *p = strstr(url, "://");
+  if (!p || cap == 0) {
+    return -1;
+  }
+  p += 3;
+  size_t n = strcspn(p, "/?#");
+  /* userinfo@ dropped */
+  for (size_t i = n; i > 0; i--) {
+    if (p[i - 1] == '@') {
+      p += i;
+      n -= i;
+      break;
+    }
+  }
+  if (n == 0 || n >= cap) {
+    return -1;
+  }
+  for (size_t i = 0; i < n; i++) {
+    out[i] = (char)tolower((unsigned char)p[i]);
+  }
+  out[n] = '\0';
+  return 0;
+}
+
+void ctui_wm_fetch_pace(CTUI_WM_FETCH *f, const char *host, int gap_ms) {
+  pthread_mutex_lock(&f->mu);
+  if (!host) {
+    f->gap_ms = gap_ms;
+    for (HOST *h = f->hosts; h; h = h->next) {
+      if (!h->own) {
+        h->gap_ms = gap_ms;
+      }
+    }
+  } else {
+    char name[256];
+    snprintf(name, sizeof name, "%s", host);
+    for (char *c = name; *c; c++) {
+      *c = (char)tolower((unsigned char)*c);
+    }
+    HOST *h = host_get(f, name);
+    if (h) {
+      h->gap_ms = gap_ms;
+      h->own = 1;
+    }
+  }
+  pthread_mutex_unlock(&f->mu);
 }
 
 /* --- the owner's side --- */
@@ -271,7 +482,11 @@ CTUI_WM_FETCH *ctui_wm_fetch_new(const CTUI_WM_NET_OPS *net, int workers,
   f->refs = 1;
   f->cache_dir = cache_dir ? strdup(cache_dir) : NULL;
   pthread_mutex_init(&f->mu, NULL);
-  pthread_cond_init(&f->cv, NULL);
+  pthread_condattr_t ca;
+  pthread_condattr_init(&ca);
+  pthread_condattr_setclock(&ca, CLOCK_MONOTONIC);
+  pthread_cond_init(&f->cv, &ca);
+  pthread_condattr_destroy(&ca);
   /* signals stay the owner's (the supervisor's signalfd, ctui's SIGWINCH) */
   sigset_t all, old;
   sigfillset(&all);
@@ -341,6 +556,9 @@ unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
   j->headers = calloc(nh + 1, sizeof *j->headers);
   j->timeout_ms = req->timeout_ms;
   j->max = req->max;
+  if (req->url && ctui_wm_fetch_host(req->url, j->host, sizeof j->host) != 0) {
+    j->host[0] = '\0';
+  }
   int oom = !j->url || !j->headers || (req->method && !j->method) ||
             (req->content_type && !j->content_type);
   for (size_t i = 0; !oom && i < nh; i++) {
@@ -366,7 +584,9 @@ unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
   j->res.ctx = ctx;
   push(&f->queue, j);
   f->pending++;
-  pthread_cond_signal(&f->cv);
+  /* every idle worker looks again: one of them may be waiting on a
+   * host's gap, which this one doesn't share */
+  pthread_cond_broadcast(&f->cv);
   pthread_mutex_unlock(&f->mu);
   return j->id;
 }

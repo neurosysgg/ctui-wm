@@ -646,9 +646,24 @@ static void test_fetch(void) {
                    "no-store: never kept");
   ctui_wm_fetched_free(&r);
   ctui_wm_fetched_free(&r2);
-  CTUI_TEST_ASSERT(fetch1(f, u[3], 1, &r) && r.status == 429 &&
+  /* on "localhost": the 429 leaves that host alone, 127.0.0.1 goes on */
+  char busy[96], other[96];
+  snprintf(busy, sizeof busy, "http://localhost:%d/busy", port);
+  snprintf(other, sizeof other, "http://localhost:%d/nostore", port);
+  CTUI_TEST_ASSERT(fetch1(f, busy, 1, &r) && r.status == 429 &&
                        r.retry_after == 7,
                    "a 429's Retry-After");
+  ctui_wm_fetched_free(&r);
+  long t429 = ctui_wm_net_now();
+  CTUI_TEST_ASSERT(fetch1(f, other, 0, &r) && r.status == 429 &&
+                       r.retry_after >= 6 && r.retry_after <= 7 && r.err[0] &&
+                       ctui_wm_net_now() - t429 < 500,
+                   "its host left alone meanwhile: 429 at once, the wait "
+                   "left (%lld s)",
+                   r.retry_after);
+  ctui_wm_fetched_free(&r);
+  CTUI_TEST_ASSERT(fetch1(f, u[2], 0, &r) && r.status == 200,
+                   "another host isn't");
   ctui_wm_fetched_free(&r);
 
   CTUI_WM_HTTP_REQ post = {.method = "POST",
@@ -686,6 +701,45 @@ static void test_fetch(void) {
   CTUI_TEST_ASSERT(seen == 0xff && took < 3500 && ctui_wm_fetch_pending(f) == 0,
                    "eight slow ones on four workers: two rounds (%ld ms)",
                    took);
+
+  /* paced: a 400 ms gap on 127.0.0.1, none on localhost (the 429's wait
+   * isn't over: a fresh cache copy still answers there) */
+  ctui_wm_fetch_pace(f, "127.0.0.1:" /* no such host */, 5000);
+  char host[64];
+  snprintf(host, sizeof host, "127.0.0.1:%d", port);
+  ctui_wm_fetch_pace(f, host, 400);
+  t0 = ctui_wm_net_now();
+  for (int i = 0; i < 3; i++) {
+    CTUI_WM_HTTP_REQ q = {.url = u[2], .timeout_ms = 3000};
+    ctui_wm_fetch_get(f, &q, 0, NULL);
+  }
+  CTUI_WM_HTTP_REQ fr = {.url = u[1], .timeout_ms = 3000};
+  unsigned fid = ctui_wm_fetch_get(f, &fr, 1, NULL);
+  long fresh_at = -1;
+  int ok = 0;
+  for (int i = 0; i < 4 && wait_take(f, &r, 3000); i++) {
+    if (r.id == fid) {
+      fresh_at = ctui_wm_net_now() - t0;
+    } else {
+      ok += r.status == 200;
+    }
+    ctui_wm_fetched_free(&r);
+  }
+  took = ctui_wm_net_now() - t0;
+  CTUI_TEST_ASSERT(ok == 3 && took >= 790 && took < 2000,
+                   "three to a host with a 400 ms gap: 800 ms (%ld ms)", took);
+  CTUI_TEST_ASSERT(fresh_at >= 0 && fresh_at < 300,
+                   "a fresh cache copy doesn't wait for the host (%ld ms)",
+                   fresh_at);
+  char h[64];
+  CTUI_TEST_ASSERT(ctui_wm_fetch_host("https://u:p@Example.ORG:8443/x?y", h,
+                                      sizeof h) == 0 &&
+                       eq(h, "example.org:8443") &&
+                       ctui_wm_fetch_host("https://a.b#f", h, sizeof h) == 0 &&
+                       eq(h, "a.b") &&
+                       ctui_wm_fetch_host("mailto:x@y", h, sizeof h) != 0,
+                   "a URL's host: lower case, the port kept, userinfo gone");
+  ctui_wm_fetch_pace(f, host, 0);
 
   /* the server gone: the cached one still answers, marked stale */
   kill(pid, SIGKILL);

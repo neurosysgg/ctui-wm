@@ -14,6 +14,13 @@
  * the net can't reach still answers, marked stale. For ctui-feeds,
  * ctui-web and ctui-mail's workers alike.
  *
+ * Hosts are paced (ctui_wm_fetch_pace()): a request to a host starts no
+ * sooner than its gap after the last one to it began, the others' go
+ * meanwhile. A host answering 429 (or 503 with a Retry-After) is left
+ * alone until then: requests for it meanwhile answer at once with status
+ * 429 and what's left of the wait in retry_after (the cache's copy, if
+ * any, marked stale) -- one feed's back-off becomes its whole host's.
+ *
  * Freeing the fetcher doesn't wait: requests still running finish on
  * their own (up to their timeout) and are dropped. */
 
@@ -43,6 +50,14 @@ typedef struct {
 CTUI_WM_FETCH *ctui_wm_fetch_new(const CTUI_WM_NET_OPS *net, int workers,
                                  const char *cache_dir);
 void ctui_wm_fetch_free(CTUI_WM_FETCH *f);
+
+/* the gap between requests' starts to host ("example.org", "host:port";
+ * NULL: every host without a gap of its own), in ms; 0 = none (the
+ * default) */
+void ctui_wm_fetch_pace(CTUI_WM_FETCH *f, const char *host, int gap_ms);
+/* url's host (lower case, with a port if it names one) into out: 0, or
+ * -1 if url has none */
+int ctui_wm_fetch_host(const char *url, char *out, size_t cap);
 
 /* req queued (copied: nothing of it needs to outlive the call); cache =
  * whether this one goes through the cache (a GET's). Its id (never 0),
