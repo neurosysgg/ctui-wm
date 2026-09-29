@@ -6,14 +6,19 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-29, session 95)
+## State (2026-09-29, session 96)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 95 built the integrations' i2, ctui-feeds'
-reader (`ctui-feeds`: All / Starred / folders / feeds | items across
+tried them). Latest: session 96 built ctui-mail's b2, the header cache
+(`apps/mail/hcache.c`: folders and each folder's UIDs + list lines in
+`$XDG_CACHE_HOME/ctui-mail/USER@HOST/`, shown at once at start, offline
+too; resynced by QRESYNC / CONDSTORE / the shown lines' flags; list lines
+now fetched by UID; HISTORY.md session 96; headless-verified against
+tools/mail_fake.py; user-tried: second start instant, 180 KB for 5 accounts; committed). Session 95 built
+the integrations' i2, ctui-feeds' reader (`ctui-feeds`: All / Starred / folders / feeds | items across
 feeds | an item, its linked page fetched when the feed has no text; add
 by URL, page or @user@host, rename, folder, remove, filter, star; `add`,
 `list`, `refresh`, `import`/`export` OPML from a shell; state shared
@@ -136,10 +141,12 @@ way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 
 **Later, when the user has feeds to follow: they try ctui-feeds**
 (`make install`, `ctui-feeds add` a few or `ctui-feeds import` an OPML,
-then `ctui-feeds`); committed already on the headless tests. **Next:**
-mail's **b2** (the header cache),
-alternating with **i3** (`ctui-feeds watch`: the poller, tray,
-notifications, the reader reloading on its writes). The reader (b1) is
+then `ctui-feeds`); committed already on the headless tests.
+
+**Mail's b2 (the header cache) is done** (session 96; committed,
+user-tried: the second start is instant, 180 KB for 5 accounts).
+**Next: i3** (`ctui-feeds watch`: the poller, tray, notifications, the
+reader reloading on its writes), then mail's b3. The reader (b1) is
 committed and user-confirmed live (session 94). The watcher's autostart
 entry stays the user's call (`cp contrib/ctui-mail-watch.desktop
 ~/.config/autostart/`). ctui-git's GitHub steps a-e are done and
@@ -571,6 +578,13 @@ whether key4.db opens read-only while Thunderbird runs.
   asked); plain text's runs of spaces collapse (the layout wraps words:
   ASCII tables/signatures lose their alignment) -- a "keep spacing"
   mode for text if it bothers; `mailto:` links wait for c.
+- **b2 done** (session 96, HISTORY.md; committed, user-tried):
+  as planned (below), in `apps/mail/hcache.c` + session.c + reader.c.
+  Open: which of the user's servers have QRESYNC / CONDSTORE (the
+  others resync by the shown lines' flags: `UID FETCH <set> (UID FLAGS)`
+  per open and push); a folder holds the lines ever shown (no trimming:
+  ~150 bytes a line on disk, ~530 in memory while open); two readers
+  at once: the last one to close wins the file (both whole).
 - **b. The reader** (`ctui-mail`): accounts -> folders (SPECIAL-USE
   names, unread counts) | message list (table: flags, from, subject,
   date; newest first, paged in on scroll) | message view (headers, then
@@ -731,7 +745,7 @@ steps so `html.c` and the shared helpers have one writer at a time.
   above (session 87).
 - **ctui-mail**: planned, its own section above (session 91).
 - **Integrations** (feeds, web pages, Gemini): planned, its own section
-  above (session 92); i0 + i1 + i2 done, next i3 (after mail's b2).
+  above (session 92); i0 + i1 + i2 done, next i3 (mail's b2 done).
 
 ## Waiting on the user (their call, no hurry)
 

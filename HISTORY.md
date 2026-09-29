@@ -1914,6 +1914,81 @@ Estimate: a session each.
 
 ## Session log
 
+Session 96 (2026-09-29): ctui-mail's b2, the header cache (PLAN.md
+"ctui-mail"). Also found the "open shell" Claude Code kept reporting: a
+wait loop left from session 95 (`until ! pgrep -f "build/bin/fuzz-feed"`)
+whose pgrep matched its own command line, so it never ended; killed.
+- **apps/mail/hcache.c** (named so: apps/feeds has a store.c, and app
+  sources share one include path): per account
+  `$XDG_CACHE_HOME/ctui-mail/USER@HOST/` ('/' and control bytes as '_'),
+  0700, files 0600 written through a temporary + rename. `folders`: a
+  line per folder (delimiter, depth, special use, noselect, messages,
+  unseen, name, label; a name with a tab/newline isn't kept).
+  `box-HASH` (FNV-1a 64 of the mailbox name, the name inside: a
+  collision or another name is a miss): validity, modseq, uidnext, the
+  UIDs as an IMAP set (runs as lo:hi), then a line per known list line
+  (uid flags date size, from/to/subject tab-separated, control bytes as
+  spaces). Parsing takes bad lines as skipped, sorts lines by UID once
+  each, cuts strings at a character start; format version in the first
+  line. prune() removes files of mailboxes no longer listed.
+- **imap.c**: sequence sets -- set_add/set_of (runs) and set_parse (0
+  and '*' refused, reversed ranges taken, sorted + deduplicated, a
+  limit on how many numbers: a server's "1:4294967295" is refused, not
+  expanded).
+- **imapc.c**: STATUS gains modseq (HIGHESTMODSEQ, 0 = NOMODSEQ);
+  `ENABLE QRESYNC` after login where offered (s->qresync);
+  select_since(): SELECT ... (QRESYNC (validity modseq)) when enabled and
+  known, else (CONDSTORE) where offered, else plain -- VANISHED
+  (EARLIER) and FETCH UID+FLAGS during it go to callbacks; flags(): UID
+  FETCH set (UID FLAGS) [(CHANGEDSINCE m)]; search() uses ESEARCH's
+  RETURN (ALL) where offered (the answer a set, limited to 4M UIDs);
+  summaries() now by UID set (`UID FETCH set (...)`; a set with other
+  bytes refused before sending).
+- **session.c**: OPEN carries what the reader knows (validity, modseq,
+  uidnext, its UIDs, and the UIDs it has lines for as a set). Resync:
+  validity the same -> (no QRESYNC) the known lines' flags, CHANGEDSINCE
+  where CONDSTORE; UIDs = known - vanished + `UID SEARCH UID uidnext:*`
+  (filtered: "N:*" names the last message even below N; skipped when
+  UIDNEXT didn't move); if that doesn't add up to EXISTS (an expunge the
+  server didn't name), `UID SEARCH ALL`. A new validity -> fresh (lines
+  dropped), every UID searched. OPENED carries every UID, modseq,
+  uidnext and the flag updates. SUMMARIES by set. VANISHED while idling
+  (QRESYNC's EXPUNGE) counted as expunges. After a reconnect only a
+  plain SELECT; the reader asks OPEN again (resync).
+- **reader.c**: the list is the folder's UID list (row r = uids[n-1-r])
+  plus chunks of lines found by UID (binary search); open = the cache
+  loaded (list shown at once, "updating…" in the header), OPEN asked;
+  OPENED merges by UID (lines kept, flags applied, cursor and the open
+  message stay on their messages by UID); a push (count change,
+  expunge) or F5 = OPEN again (a resync, no longer a reload from
+  scratch); missing lines in view asked as UID runs (neighbouring rows'
+  UIDs as lo:hi); the same folder activated again = a resync. Saved on
+  leaving a folder and at exit (folders too); at start each account's
+  folders from the cache and the first account's Inbox opened before
+  the server answers; an OPEN failing with a cached list keeps it (the
+  error in the status line). The sidebar no longer scrolls before it's
+  laid out (the account row was hidden when the Inbox opened that
+  early).
+- **tools/mail_fake.py**: `UID SEARCH UID a:b` (with '*'), SIGUSR2
+  expunges INBOX's third newest (EXPUNGE pushed to idlers), `serve
+  --log` prints the commands (LOGIN's arguments hidden).
+- Verified headless (pty_harness, scratch XDG dirs): first run fills the
+  cache (184 UIDs, 100 lines); second run with the server down shows the
+  folders + Inbox at once, "offline"; online again: SELECT, `UID FETCH
+  85:184 (UID FLAGS)`, SEARCH UNSEEN -- no list lines fetched; a
+  delivery -> `UID SEARCH UID 185:*` + one line fetched, the cursor kept
+  on its message; an expunge -> count off -> `UID SEARCH ALL`; the file
+  then says `uids 1:182,184:185`.
+- tests: mailread_test +22 (sets, the cache's files incl. permissions and
+  pruning, resync over QRESYNC+ESEARCH / CONDSTORE / plain / a new
+  UIDVALIDITY against scripted servers; the existing session test now
+  sees `UID SEARCH ALL`). make test 2866/0, SAN mail suites clean, lint 0
+  new (after `make format` of session 95's feeds files: lint's format
+  check was red at HEAD), fuzz: mail case 9 (cache files, sets; round
+  trips) 4 min clean.
+- The user ran it on their accounts: the second start instant; the cache
+  180 KB on disk for all 5 (one folder each, ~110 bytes a line). Committed.
+
 Session 95 (2026-09-29): the integrations' i2, ctui-feeds' reader
 (PLAN.md "Integrations"), built as planned in one session.
 - **src/web/url.c**: `ctui_wm_url_join()`, RFC 3986 5.2 reference
