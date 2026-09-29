@@ -25,7 +25,8 @@ redirects), mail
 responses, OAuth2 token replies, base64; the reader's FETCH/LIST replies,
 BODYSTRUCTURE, part texts, dates, folder names), markup
 (markdown, HTML and plain-text documents laid out at a width), feed (src/web's
-feeds in any charset, the XML reader, charsets, dates, feed links).
+feeds in any charset, the XML reader, charsets, dates, feed links), png
+(icon files: xdg/png.c's inflate and decoder).
 """
 import argparse
 import glob
@@ -278,6 +279,12 @@ def seeds(name):
                  b"\x08\xffyoutube.com/watch?v=a&list=PL8mG-RkN2uTw7Phln",
                  b"\x08\xff@caf\xc3\xa9",
                  b"\x08\xffsoundcloud.com/flume/tracks"])
+    if name == "png":
+        cases = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "png",
+                                              "*.png")))
+        cache = sorted(glob.glob(os.path.expanduser(
+            "~/.cache/ctui-wm/icons/*.png")))[:20]
+        return [read(f) for f in cases + cache]
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",
