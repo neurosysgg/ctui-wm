@@ -11,6 +11,9 @@ PLAN.md.
 `README.md` covers building/running. `ctui-wm-integrations.md` is the
 catalogue of outside services brought into the TUI (feeds, search,
 wikis, ...): what works, what's missing, the agreed order.
+`gui_overhaul.md` is the drawn-controls study: sliders, bars and icons
+as pixels drawn from their state and a configurable look (90s style
+first; session 100), its steps not started.
 `notes/` holds the studies and
 logs: `DESIGN.md` the original (partly superseded) design log,
 `STACK.md` the own-GUI-stack study (compositor, frames, TUI apps: where

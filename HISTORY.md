@@ -1914,6 +1914,21 @@ Estimate: a session each.
 
 ## Session log
 
+Session 100 (2026-09-29): study, the GUI overhaul (`gui_overhaul.md`).
+- The user asked how involved 90s-style (Win95/98/NT) kitty bitmaps for
+  the bare text controls would be, and the cost. The image path exists
+  (icon.c placeholders; weather/backdrop paint pixel-exact PNGs from
+  TIOCGWINSZ); kitty samples images linearly (graphics.c:932), so
+  everything is painted 1:1 at the box's device pixels. Cells ~9x20 px
+  on DP-1, ~14x30 on HDMI-A-1. Baseline (memprobe snapshot): 2 kitties
+  331 MB, 8 zone/strip 13.5 MB, VRAM 210 MB, PSS 2.93 GB; the images
+  add < 1 MB.
+- User's direction: basic controls drawn *entirely* by code from their
+  state ("x/100") with configured rgb values, the look (colours, bevels,
+  borders, ...) as data that grows as needed -- written into the study
+  as looks + primitives + controls, pictograms as role-indexed masks.
+- Nothing built; PLAN.md "Next" and the pile point at it.
+
 Session 99 (2026-09-29): the Apex Pro keyboard's step 2, the ctui seam
 (PLAN.md "Keyboard: SteelSeries Apex Pro"): ctui work in ../ctui (ctui
 ba63ee1), submodule bumped.

@@ -177,6 +177,14 @@ Step 2, the ctui seam, is done (session 99: `ctui_screen_set_sink()`,
 `ctui_input_set_source()`). **Next there: step 3, the rasteriser**, parked until
 the user has use cases for the OLED (their call, session 99).
 
+**GUI overhaul, studied (session 100)**: `gui_overhaul.md` -- the
+zones' controls (sliders, level/signal bars, toggles, buttons) drawn as
+kitty pixels from their state and a look (colour roles + shape
+parameters from config; `win95` first), pictograms as role-indexed
+masks, text as the fallback; < 1 MB against the live baseline. Not
+started; **its step 1** (`src/look/`: look, primitives, controls, cache,
+pixel tests) is ready to pick up whenever the user wants it.
+
 ## kitty fork (session 80)
 
 kitty is ours to patch now: `../kitty` (blob-less clone of
@@ -933,6 +941,8 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   scrobbling idea is noted in ctui-wm-integrations.md (not planned).
 - **Apex Pro keyboard** (OLED, colours, later actuation): its own
   section above (session 96); steps 1-2 done (sessions 98-99), next step 3.
+- **GUI overhaul** (drawn controls + looks): `gui_overhaul.md`
+  (session 100), steps 1-5 open.
 
 ## Waiting on the user (their call, no hurry)
 
