@@ -4,8 +4,9 @@ Study (session 100, 2026-09-29): the zones' bare text controls (wifi
 bars `▂▄▆█`, volume `━━━──`, battery `▰▰▱`, the emoji glyphs) as pixel
 graphics in a 90s style (Win95/98/NT), drawn by code from their state and
 a configurable look. Round 2 (added the same session): the same looks applied to our emoji,
-and period filters that downgrade app-provided icons. Step 1 (`src/look/`)
-is built (session 104, HISTORY.md); the rest of the steps are at the end.
+and period filters that downgrade app-provided icons. Steps 1 (`src/look/`,
+session 104) and 2 (the top bar, session 106) are built (HISTORY.md); the
+rest of the steps are at the end.
 
 ## The idea
 
@@ -208,13 +209,25 @@ the look on screen with the user; after step 1 that is config edits.
    shadow, dark, accent, accent_text, groove, disabled, text; looks
    `win95`, `nt-dark`, `flat`; level and progress are one control;
    a chip is the bare glyph (raised on hover); glyphs ✕ ⏏ ▶ ⏸ ⏮ ⏭ ⏹.
-2. Top bar (both screens): network signal, volume/mic, battery,
-   bluetooth, devices, media buttons, behind `"look"`. Seen on DP-1 in a
-   scratch zone first.
+2. **Done (session 106).** Top bar (both screens): network signal, volume/mic, battery,
+   bluetooth, devices, media buttons, behind `"look"`. Built as: the
+   pictograms the bar shows came forward from step 4 (the user's pick:
+   the whole bar at once) -- `look/picto.c`, a control kind `PICTO`:
+   speaker (0-3 waves by level, greyed + a cross when muted), mic
+   (slashed when muted), battery (10 columns of charge), ⚡, ᛒ (the rune
+   on an oval; off: the rune alone, greyed), mouse, keyboard,
+   headphones, phone, gamepad, computer, plug, pen, touchpad, ☕, 🖧, ⇅,
+   16x16 each, 2 cells wide in the bar; media buttons and ⏏ as chips 2
+   cells wide. The zone's look is set at its start
+   (`ctui_wm_drawn_set_look()`), widgets call `ctui_wm_drawn_or_text()`
+   / `ctui_wm_drawn_picto()` where a glyph was. A look change on reload
+   restarts the widget zones (it's in their signature), not the
+   terminal zone. Checked in a headless sway in all three looks.
 3. Widget column: volume/brightness sliders, battery gauges, network
    rows (🔒 ✕), device rows, toggles; popups/OSD.
-4. The masks (speaker, mic, bluetooth, mouse, headphones, keyboard,
-   phone, disk, lock), role-indexed; the HDMI size question.
+4. The masks the bar didn't need (disk 💾 💿, lock 🔒, ♪ a stream,
+   ☀ ○ a display), role-indexed; the HDMI size question (the 16x16
+   grid sits at 1x in HDMI's 28x30 box: small).
 5. The rest of the emoji inventory: weather composed from parts (the
    widgets column), the remaining pictograms.
 6. Tuning with the user on DP-1: colours, bevels, chunks; more looks;

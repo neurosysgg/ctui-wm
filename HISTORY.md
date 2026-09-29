@@ -1914,6 +1914,59 @@ Estimate: a session each.
 
 ## Session log
 
+Session 106 (2026-09-30): the GUI overhaul's step 2, the top bar in a
+`"look"` (gui_overhaul.md). The user picked the whole bar at once, so
+the pictograms it shows came forward from step 4.
+- **Pictograms** (look/picto.{h,c}): 16x16 role-letter art, original in
+  the 95 manner, a control kind `CTUI_WM_CTL_PICTO` (field `picto`):
+  speaker (template digits 1-3 = its waves, shown by level: any level 1,
+  34 % 2, 67 % 3; muted: greyed + a cross in ink), mic (muted: greyed +
+  a slash), battery (`*` = its inside, 10 columns of accent by charge;
+  no number = empty), ⚡, ᛒ (rune in accent_text on an accent oval; off:
+  the rune alone, greyed), mouse, keyboard, headphones, phone, gamepad,
+  computer, plug, pen, touchpad, ☕, 🖧, ⇅. Outlines are `text` (black
+  in win95, light grey in nt-dark), fills `highlight`/`shadow`, screens
+  and fills `accent`. Snapping (waves, columns) is in picto.c and paint
+  snaps too, so raw and snapped states paint alike (tested for all).
+- **The zone's look** (widgets/drawn.c): `ctui_wm_drawn_set_look()`,
+  set by `ctui_wm_zone_begin()` from the config's `"look"` (every zone,
+  popup and overlay), `ctui_wm_drawn_on()`; `ctui_wm_drawn_or_text()`
+  draws a control over N cells or falls back to the text glyph (no look,
+  no kitty, no room); `ctui_wm_drawn_picto()` the same for a pictogram
+  over 2 cells.
+- **Widgets, one-row forms**: netview (signal bars over their 4 cells,
+  🖧/⇅), volview (speaker/mic), batview (☕, device kinds via the glyph
+  table, battery with its charge, ⚡), btview (ᛒ, off when unpowered or
+  blocked), devview (⏏ chip), mediaview (⏮ ⏸/▶ ⏭ chips 2 cells wide,
+  disabled ones OFF; the column's centring counts the wider buttons).
+  Hit boxes follow (columns returned as before). The widget column
+  stays text (step 3).
+- **Reload**: a zone's signature now carries the look (only when there
+  is one, as the padding, so older binaries' handed-over signatures
+  still match), except the terminal zone and the backdrop: editing the
+  look restarts the widget zones and nothing else. The old and new
+  plans' signatures get their own config's look (sv->cfg is still the
+  old config when the new plan is compared).
+- Tests: look_test pictograms (fit + centring in 2 DP-1 cells, 2x
+  scale, waves 4/8/12 px, muted cross 20 px, battery 0/30/60 px, level
+  word = empty, bluetooth off, keys, snap invariant over every picto);
+  tests/drawn_fixture.h (win95, icons on, 9x20 cells, scratch runtime
+  dir) + a drawn case in the network, volume, battery, bluetooth,
+  devices and media tests (placeholders where the glyphs were, clicks
+  still land). 3093/0, lint 0 new, SAN clean on the touched suites.
+- Headless: a scratch supervisor in a headless sway (read-only on the
+  real buses: MPRIS, NM, PipeWire, UPower, bluez) with the user's
+  top-bar widgets, screenshotted by tools/wlshot in nt-dark, win95, flat
+  and none: pixel-exact, all read; a SIGHUP after switching the config
+  nt-dark -> win95 repainted the bar. Seen: win95's panel paints silver
+  tiles on the dark bar (a look to tune in step 6, or `"panel":
+  false`); the first signal bar is 3 px high.
+- Also: `make format` reflowed session 104's look/ files (committed
+  unformatted); the built-ins table in look.c got `clang-format off`
+  instead (one line per look's shape numbers). A lint baseline entry
+  (volume_test.c NullDereference, a false positive) no longer fires:
+  dropped.
+
 Session 104 (2026-09-29): the GUI overhaul's step 1, `src/look/`
 (gui_overhaul.md); nothing on screen yet.
 - **The look** (look/look.h): 10 colour roles (face, highlight, light,

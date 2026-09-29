@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-29, session 104)
+## State (2026-09-30, session 106)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
@@ -15,6 +15,8 @@ greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 tried them). Latest: sessions 98-99 did the Apex Pro keyboard's steps 1
 (`plugins/apex/`, the OLED clock + colours) and 2 (ctui's frame sink +
 input source: a ctui app without a terminal; HISTORY.md session 99).
+Session 106 built the GUI overhaul's step 2: the top bar's controls and
+symbols drawn in a `"look"` (below; not committed, not user-tried).
 Session 103 added the feed sources' s1 + s2: YouTube (channel
 URLs/`@handle`/ids, playlists; Takeout's subscriptions.csv as a list
 re-read on sync, `ctui-feeds import subscriptions.csv`) and SoundCloud
@@ -198,7 +200,7 @@ Step 2, the ctui seam, is done (session 99: `ctui_screen_set_sink()`,
 `ctui_input_set_source()`). **Next there: step 3, the rasteriser**, parked until
 the user has use cases for the OLED (their call, session 99).
 
-**GUI overhaul, studied (session 100), step 1 built (session 104)**: `gui_overhaul.md` -- the
+**GUI overhaul, studied (session 100), steps 1-2 built (sessions 104, 106)**: `gui_overhaul.md` -- the
 zones' controls (sliders, level/signal bars, toggles, buttons) drawn as
 kitty pixels from their state and a look (colour roles + shape
 parameters from config; `win95` first), pictograms as role-indexed
@@ -207,8 +209,16 @@ text as the fallback; < 1 MB against the live baseline. Session 104
 built **step 1** (`src/look/`: look + config
 `"look"`, primitives, controls, snapping, the PNG cache
 `widgets/drawn.c`; pixel tests; HISTORY.md session 104; nothing on
-screen). **Next: step 2**, the top bar's controls behind `"look"`, seen
-on DP-1 in a scratch zone first.
+screen). Session 106 built **step 2**, the top bar behind `"look"`,
+with the pictograms it needs pulled forward from step 4 (the user's
+pick): speaker (waves by level, crossed when muted), mic, battery (its
+charge), ⚡, ᛒ, device kinds, ☕, 🖧, ⇅; signal bars, media chips, ⏏;
+a look change on reload restarts the widget zones (not the terminal);
+docs/config.md "look" (HISTORY.md session 106; headless-verified in all
+three looks, not committed, not user-tried: the user's config has no
+`"look"` yet). **Next: the user tries it** (`"look": "nt-dark"` or
+`"win95"` in the config, `make install` + reload), then step 3 (the
+widget column) -- or the start button, which waited for step 2.
 
 **Start button, planned (session 102)**: its section below. A `start`
 widget first in both top bars opening a menu (ctui apps, most used,
@@ -1071,10 +1081,10 @@ Later: categories if missed.
 - **Apex Pro keyboard** (OLED, colours, later actuation): its own
   section above (session 96); steps 1-2 done (sessions 98-99), next step 3.
 - **GUI overhaul** (drawn controls + looks): `gui_overhaul.md`
-  (session 100), steps 1-6 open (round 2, app-icon period filters: 7-8).
+  (session 100), steps 1-2 done, 3-6 open (round 2, app-icon period filters: 7-8).
 - **Start button** (top-bar menu: ctui apps, frequent, Run…, session):
-  its own section above (session 102), steps 1-3; after the GUI
-  overhaul's step 2 (drawn from the look, no glyph version first).
+  its own section above (session 102), steps 1-3; the GUI overhaul's
+  step 2 it waited for is built (session 106).
 - **Remote control server** (`ctui-remote`: mutual TLS, static files,
   php-cgi as the user calling `ctui-wm ctl`): `server_remote_control.md`
   (session 105), recon only; open: the allowlist, phpanta's side.
