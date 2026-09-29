@@ -50,6 +50,8 @@ typedef struct {
   long long checked;         /* Unix seconds of the last fetch, 0 = never */
   long long ok;              /* of the last one that worked */
   char *err;                 /* the last fetch's failure, "" = it worked */
+  int fails;                 /* failures in a row */
+  long long next;            /* when it's due again (0: checked + 30 min) */
   CTUI_WM_FEEDS_ITEM *items; /* newest first */
   int nitems, capitems;
   int unread;
@@ -57,12 +59,14 @@ typedef struct {
    * here and was seen after it came from another process (else we
    * trimmed it) */
   long long synced;
+  unsigned long long ino; /* its file as last read or written here */
 } CTUI_WM_FEEDS_FEED;
 
 typedef struct {
   char dir[4096];
   CTUI_WM_FEEDS_FEED *feeds;
   int n, cap;
+  unsigned long long subs_ino; /* feeds.json as last read or written */
 } CTUI_WM_FEEDS;
 
 /* $XDG_STATE_HOME/ctui-feeds (~/.local/state/... without it) into out:
@@ -110,6 +114,22 @@ int ctui_wm_feeds_save_items(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f);
 /* feed f's items read again from its file (another process wrote it):
  * our unsaved flag changes stay */
 int ctui_wm_feeds_reload_items(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f);
+
+/* a file of the state folder changed (a name inotify gave: in_items =
+ * it's in items/): the feed whose items it holds (its index),
+ * CTUI_WM_FEEDS_SUBS for feeds.json, or -1 -- neither, or the file as we
+ * last read or wrote it (our own write) */
+#define CTUI_WM_FEEDS_SUBS (-2)
+int ctui_wm_feeds_changed(const CTUI_WM_FEEDS *s, const char *name,
+                          int in_items);
+
+/* the subscriptions read again (another process changed them): feeds
+ * kept keep their items, new ones' are read. 0, or -1 with why in err */
+int ctui_wm_feeds_reload_subs(CTUI_WM_FEEDS *s, char *err, size_t err_cap);
+
+/* feed f's items let go, its unread count kept (the watcher between
+ * rounds: reload_items() brings them back) */
+void ctui_wm_feeds_shed(CTUI_WM_FEEDS_FEED *f);
 
 /* OPML: every outline with an xmlUrl subscribed (an outline around them
  * with a text/title: their folder; deeper ones join the outermost), ones

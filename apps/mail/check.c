@@ -51,8 +51,9 @@ int ctui_wm_mail_login(const CTUI_WM_MAIL_ACCOUNT *a, const char *secret,
       if (rotated) {
         *rotated = rot;
       }
-      ctui_logf(E_INF, "[CTUI_WM:MAIL] %s: an access token for %d s%s", a->id,
-                expires, rot ? " (and a new refresh token, not kept)" : "");
+      ctui_logf(E_INF, "[CTUI_WM:MAIL] - %s: an access token for %d s%s\n",
+                a->id, expires,
+                rot ? " (and a new refresh token, not kept)" : "");
     }
     pass = tok->access;
   }

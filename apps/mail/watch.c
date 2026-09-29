@@ -86,7 +86,7 @@ static void report_error(CTUI_WM_MAIL_WATCH *w, const char *err, int retry) {
   CTUI_WM_MAIL_WATCH_EVENT e = {.kind = CTUI_WM_MAIL_WATCH_ERROR,
                                 .retry_ms = retry};
   snprintf(e.err, sizeof e.err, "%s", err);
-  ctui_logf(E_WRN, "[CTUI_WM:MAIL] %s: %s (again in %d s)", w->a->id, err,
+  ctui_logf(E_WRN, "[CTUI_WM:MAIL] - %s: %s (again in %d s)\n", w->a->id, err,
             retry / 1000);
   report(w, &e);
 }
@@ -154,7 +154,7 @@ static int look(CTUI_WM_MAIL_WATCH *w, CTUI_WM_IMAPC *c, SEEN *seen, char *err,
         }
       }
     }
-    ctui_logf(E_INF, "[CTUI_WM:MAIL] %s: %d new", w->a->id, fresh);
+    ctui_logf(E_INF, "[CTUI_WM:MAIL] - %s: %d new\n", w->a->id, fresh);
     report(w, &ne);
   }
   if (top > seen->hi) {

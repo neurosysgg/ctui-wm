@@ -1976,6 +1976,94 @@ session 96, folded into PLAN.md and "Keyboard: the Apex Pro" below).
   config, uevent, the service on a fake transport. Suite 2935/0, lint 0
   new, SAN clean. docs/config.md "keyboard". Not installed.
 
+Session 97 (2026-09-29): the integrations' i3, `ctui-feeds watch`
+(PLAN.md "Integrations"); the user also asked for feeds worth following
+(probed, below) and noted Last.fm scrobbling as an idea
+(ctui-wm-integrations.md, "Ideas noted").
+- **src/app/tray.c** (the helper PLAN said mail a3 or i3 would build
+  once; a3 had kept it inline): a background app's StatusNotifierItem +
+  dbusmenu + notifications + logind resume, on the caller's poll() loop.
+  The caller fills status/icon/tooltip/menu entries and calls update();
+  entries have ids, separators get ids of their own (0x40000000 + their
+  position); menu Event replies before running the handler (a terminal
+  may be started); a notification's tag comes back with its "Open".
+  `ctui_wm_tray_launch()`: a tab through the hub, else xdg-terminal-exec
+  / kitty / foot / xterm (mail's open_reader(), now shared). Out of
+  APP_LIB (sd-bus): linked by the apps with a tray (APP_EXTRA_mail,
+  APP_EXTRA_feeds). apps/mail/ui/watcher.c moved onto it (behaviour the
+  same, verified with the feeds run's fakes; not run against real mail).
+- **apps/feeds**: store: per feed `fails` (in a row) and `next` (when
+  due) in its items file, taken by a merge when the file's is newer and by
+  reload; each file's inode as last read/written here, so
+  `ctui_wm_feeds_changed(name)` tells another process's rename from ours
+  (feed index / CTUI_WM_FEEDS_SUBS / none); `reload_subs()`; `shed()`
+  (items freed, count kept). refresh: `ctui_wm_feeds_schedule()` in
+  took(): 30 min while it works, doubling per failure up to 2 h when the
+  net failed (also a stale copy) and a day when the server answered badly,
+  Retry-After waited out (a week at most); `due_in()`. notice.c: inotify
+  on the folder and items/ for IN_MOVED_TO only (every write is a rename;
+  the lock's open/close would fire CLOSE_WRITE on every read).
+- **The reader** follows other processes (a feed's items reloaded with
+  our unsaved flags over them, the list kept on its item; feeds.json ->
+  subscriptions reloaded); at start fetches what's due instead of "older
+  than 30 min"; `--folder=NAME` / `--feed=URL` start on that source; a
+  failing feed selected says "failed N times, next try in 8 h".
+- **apps/feeds/ui/watcher.c**: loads, sheds every feed; a round = the due
+  feeds asked on a fetcher made for it (freed after: no threads between
+  rounds, malloc_trim); a result: the feed's items reloaded, took(),
+  news noted (not on a feed's first fetch), shed. The round ends when all
+  are in or after 5 min (stragglers wait an interval). News: one
+  notification per feed ("3 new: NAME", three newest titles, "Open" ->
+  `--feed=URL`), one summary when more than three feeds had news. Tray:
+  Passive at 0 unread, Active, NeedsAttention after news until a click or
+  everything read; drawn icon (orange square, feed sign; grey at 0) plus
+  `application-rss+xml`; tooltip (unread in N feeds, failing, next check);
+  menu All / folders (<= 30) with counts, "N feeds failing", Open, Check
+  now (disabled while checking), Quit; middle click checks. The reader's
+  writes -> that feed recounted; resume -> a look 15 s later; poll never
+  sleeps past 10 min (its clock stops in a suspend). Single instance by
+  org.ctuiwm.FeedsWatch. contrib/ctui-feeds-watch.desktop, docs/feeds.md
+  ("The watcher", back-off).
+- **Logs**: neither watcher ever opened its log (ctui opens it in
+  ctui_init(), a watcher has no terminal): both call ctui_log_init() now.
+  That showed sessions 91-96's log lines lacked the `" - ...\n"` form
+  (run together): fixed in apps/mail, apps/feeds, src/web, tray.c.
+- Verified headless (tools/private-bus, a Gio fake StatusNotifierWatcher +
+  Notifications + login1, python's http.server with tests/data/feeds,
+  fake terminals in PATH, scratch XDG dirs): registration, properties,
+  the menu's layout, a second watcher refused, a new item -> Check now ->
+  NeedsAttention + one notification "1 new: Arch Linux: ..." with its
+  title; ActionInvoked -> `ctui-feeds --feed=URL` in the terminal; a
+  folder entry -> `--folder=Linux`; everything marked read by another
+  process -> Passive, 0 unread; a feed added from a shell -> its folder in
+  the menu; a feed gone 404 -> "1 feed failing", logged "again in 30
+  min"; resume signal; SIGTERM -> exit 0. RSS 5.0 MB, 1 thread between
+  rounds. The same run under ASan/UBSan: no reports.
+- tests: feeds_test +22 (the schedule, fails/next through the file,
+  changed() own vs other, reload, shed + recount, notices for items and
+  feeds.json, reload_subs). make test 2888/0, SAN feeds/mail/web clean,
+  lint 0 new, clang-format clean. Not committed (the user commits when
+  asked), not installed.
+- **Feeds probed for the user** (curl, our UA, identity encoding; all
+  200 + a feed unless said): BBC World, Guardian World, Ars Technica, The
+  Verge, LWN headlines, Phoronix, hnrss.org frontpage/best, HN rss,
+  Lobsters, tagesschau (redirect), heise Atom, Quanta, Krebs (served as
+  text/html), Schneier, Arch news + packages, This Week in Rust, Rust
+  blog, kde.org, Planet KDE (redirect), GamingOnLinux, xkcd, SMBC, APOD,
+  NASA, arXiv cs.AI (0.7 MB); YouTube channel feeds; SoundCloud user
+  feeds (id from the artist page's `soundcloud://users:N`; they list few
+  tracks, some none); Bandcamp Daily (no Content-Type); Pitchfork news,
+  Mastodon @user.rss, GitHub releases.atom, Codeberg releases.rss,
+  podcasts (The Daily 20 MB, 99% Invisible 3.5 MB, Planet Money 2.2 MB,
+  Late Night Linux 1.6 MB, This American Life), Wired, Nautilus
+  (nautil.us/feed), Aeon, Atlas Obscura, kottke (feeds.kottke.org/main),
+  Wait But Why, danluu (6.6 MB), jvns, Drew DeVault, fasterthanli.me,
+  Simon Willison, Cloudflare blog, Steam news (by game name or
+  store.steampowered.com/feeds/news/app/ID/), Letterboxd user rss,
+  MetaFilter. Refused: Reddit (one request, then 429; old.reddit ->
+  login), rsshub.app (Cloudflare challenge), Resident Advisor, anthropic
+  (no feed).
+
 Session 96 (2026-09-29): ctui-mail's b2, the header cache (PLAN.md
 "ctui-mail"). Also found the "open shell" Claude Code kept reporting: a
 wait loop left from session 95 (`until ! pgrep -f "build/bin/fuzz-feed"`)

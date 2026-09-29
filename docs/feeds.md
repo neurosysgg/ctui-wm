@@ -6,7 +6,9 @@ Mastodon accounts, anything that has a feed. No account anywhere; the
 feeds are fetched straight from their sites.
 
 ```sh
-ctui-feeds                       # read the feeds (below)
+ctui-feeds                       # read the feeds (below); --folder=NAME
+                                 # or --feed=URL starts on that one
+ctui-feeds watch                 # stay in the tray: checks, notifications
 ctui-feeds add URL               # subscribe (--folder=NAME puts it in one)
 ctui-feeds remove URL            # unsubscribe
 ctui-feeds list                  # the subscriptions: unread, last check
@@ -72,16 +74,57 @@ on a feed shows it, on a folder's arrow folds it, on an item selects it
 
 ## Fetching
 
-At start, the feeds not fetched in the last 30 minutes are fetched; `r`
-and `R` fetch now. Fetches go through a cache
+A feed is fetched every 30 minutes; at start, the reader fetches those
+that are due, and `r` and `R` fetch now. Fetches go through a cache
 (`~/.cache/ctui-wm/web`, shared with ctui-wm's other web pieces): a
 feed's server is asked "changed since?" (ETag / Last-Modified), so an
 unchanged feed costs a few bytes, and a server that says how long its
 feed stays fresh isn't asked again before then. When a feed can't be
 reached, the last copy is shown and the feed is marked `!` ("offline").
 
-A background poller with a tray icon and a notification for new items
-is the next step (`ctui-feeds watch`, not there yet).
+A feed that keeps failing is tried less often: the interval doubles with
+each failure in a row, up to 2 hours while the net is the problem (you
+were offline) and up to a day when its server answers with an error or
+something that isn't a feed (a feed that moved or died). Selecting it
+says so ("failed 5 times, next try in 8 h"); `r` tries it now anyway.
+A server that says "too many requests, come back in N" is left alone
+that long (a week at most). Reddit does that to anything without a
+login after a request or two.
+
+## The watcher
+
+`ctui-feeds watch` checks every feed when it's due, in the background,
+and puts a feed icon in the tray:
+
+- the icon is grey with nothing unread, orange with something, and asks
+  for attention after new items came (a click, or opening the reader,
+  settles it)
+- its tooltip: how many are unread in how many feeds, failing ones, the
+  next check
+- a notification per feed with new items ("3 new: Arch Linux news", the
+  newest titles), or one for all of them when more than three feeds
+  brought some; its "Open" opens the reader on that feed
+- its menu: All and each folder with their unread counts (a click opens
+  the reader there), how many feeds are failing, Open ctui-feeds, Check
+  now, Quit; the middle click checks now too
+
+A feed's first fetch never notifies (its whole backlog would be "new").
+The reader opens in a tab of the terminal zone, or, outside ctui-wm, in
+the first terminal found (`xdg-terminal-exec`, kitty, foot, xterm).
+What you read in the reader comes back to the icon at once, and the
+reader shows what the watcher fetched while it's open (both follow the
+files). After a suspend it looks again once the machine is back.
+
+Between checks it holds the subscriptions and their counts only (about
+5 MB, one thread); a check reads a feed's items, merges, writes, and
+lets them go. One runs per user; a second one says so and exits. To
+have it start with the session:
+
+```sh
+cp contrib/ctui-feeds-watch.desktop ~/.config/autostart/
+```
+
+Its log is `~/.local/state/ctui-wm/apps/feeds.log`.
 
 ## What's kept
 
@@ -91,5 +134,5 @@ fine to edit by hand while ctui-feeds isn't running), `items/` a file
 per feed with its items and what you marked. An item stays as long as
 its feed still lists it; after that, starred ones stay for good and the
 others for 90 days (500 per feed at most). Two ctui-feeds running at once
-(or the poller later) share the files safely: each save merges what the
-other wrote.
+(and the watcher) share the files safely: each save merges what the
+other wrote, and each follows the other's writes.

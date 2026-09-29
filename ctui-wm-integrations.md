@@ -7,9 +7,10 @@ when they're scheduled, and HISTORY.md gets the write-ups once built.
 
 **Status (2026-09-29):** studied (session 91), planned as steps i0-i7
 (PLAN.md "Integrations", session 92); i0 + i1 (the shared groundwork,
-session 92) and i2 (ctui-feeds, the reader, session 95) built. The order
-at the end is agreed with the user; the steps alternate with ctui-mail's,
-which changes the same `plugins/net` and `src/markup`.
+session 92), i2 (ctui-feeds, the reader, session 95) and i3 (`ctui-feeds
+watch`, session 97) built. The order at the end is agreed with the user;
+the steps alternate with ctui-mail's, which changes the same
+`plugins/net` and `src/markup`.
 
 ## Web tools (study, session 91)
 
@@ -172,6 +173,33 @@ done, so both lines don't edit `http.c`/`html.c` at the same time.
   RSS (above) is the dependable part.
 - **A general browser** (forms, cookies, CSS layout, JS): no. Reader
   mode + "open in the real browser" is the line.
+
+#### Ideas noted (the user's; not planned, nothing decided)
+
+- **Last.fm scrobbling** (session 97, noted only). What's played goes to
+  the user's Last.fm profile. The pieces as far as known now, to be
+  checked when it's picked up:
+  - *What plays*: MPRIS, which the supervisor already follows for the
+    media widget (`src/services/media.c`: the players on the bus, their
+    metadata and playback state), so any player counts, not only ours;
+    ctui-audio and ctui-mus could also say what they play directly.
+  - *The API*: Last.fm's 2.0 API over plugins/net: `track.updateNowPlaying`
+    when a track starts, `track.scrobble` once it counts (Last.fm's rule:
+    the track is longer than 30 s and was played for half its length or
+    4 minutes, whichever comes first). Calls are form POSTs signed with an
+    `api_sig` (an MD5 over the sorted parameters plus the app's secret),
+    which means an API account of our own (a key + secret).
+  - *Login*: the desktop flow, `auth.getToken` -> the user approves in the
+    browser -> `auth.getSession`: a session key that doesn't expire, kept
+    in the secret store (the password-manager work), not in a file.
+  - *Offline*: scrobbles queued on disk and sent later (the API takes up
+    to 50 at a time, with their timestamps).
+  - *Where it runs*: the same question the feed poller had; the same answer
+    is likely: a small process of its own, not a supervisor service (net
+    and TLS stay out of the desktop's process). It could also live in the
+    supervisor's media service if that turns out to be cheaper.
+  - *Also*: ListenBrainz takes the same data with a plain token and JSON
+    (no signing), so both could be targets of one scrobbler.
 
 ### Suggested shape
 

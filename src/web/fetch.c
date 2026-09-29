@@ -169,7 +169,7 @@ static void run(CTUI_WM_FETCH *f, JOB *j) {
   int rc = f->net->http(&req, &rep, r->err, sizeof r->err);
   free(hs);
   if (rc != 0) {
-    ctui_logf(E_INF, "[CTUI_WM:WEB] %s: %s", j->url, r->err);
+    ctui_logf(E_INF, "[CTUI_WM:WEB] - %s: %s\n", j->url, r->err);
     if (have) {
       answer_cached(r, &c, CTUI_WM_FETCH_STALE);
     }
@@ -258,7 +258,7 @@ CTUI_WM_FETCH *ctui_wm_fetch_new(const CTUI_WM_NET_OPS *net, int workers,
   int p[2];
   if (!f || pipe(p) != 0) {
     free(f);
-    ctui_logf(E_ERR, "[CTUI_WM:WEB] fetch: no pipe: %s", strerror(errno));
+    ctui_logf(E_ERR, "[CTUI_WM:WEB] - fetch: no pipe: %s\n", strerror(errno));
     return NULL;
   }
   for (int i = 0; i < 2; i++) {
@@ -286,7 +286,7 @@ CTUI_WM_FETCH *ctui_wm_fetch_new(const CTUI_WM_NET_OPS *net, int workers,
     }
     pthread_mutex_unlock(&f->mu);
     if (rc != 0) {
-      ctui_logf(E_ERR, "[CTUI_WM:WEB] fetch: no thread: %s", strerror(rc));
+      ctui_logf(E_ERR, "[CTUI_WM:WEB] - fetch: no thread: %s\n", strerror(rc));
       break;
     }
   }

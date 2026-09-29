@@ -67,6 +67,8 @@ extern int g_busy; /* fetches running */
 extern CTUI_WIDGET g_header_w, g_side_w, g_main_w, g_status_w, g_dlg_w;
 
 /* reader.c */
+/* s seconds as "40 s", "12 min", "3 h", "2 days" (a static buffer) */
+const char *ctui_wm_feeds_rd_span(long long s);
 void ctui_wm_feeds_rd_status(int error, const char *fmt, ...)
     __attribute__((format(printf, 2, 3)));
 CTUI_WM_FEEDS_ITEM *ctui_wm_feeds_rd_item(int row, CTUI_WM_FEEDS_FEED **f);
@@ -110,6 +112,9 @@ int ctui_wm_feeds_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
 int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
 
 /* the reader's main (reader.c): 0, or 1 */
-int ctui_wm_feeds_ui_reader(void);
+/* the reader, showing folder's feeds (NULL: feed's, a URL; NULL: all) */
+int ctui_wm_feeds_ui_reader(const char *folder, const char *feed);
+/* watcher.c: `ctui-feeds watch`, the poller with its tray item */
+int ctui_wm_feeds_ui_watch(void);
 
 #endif

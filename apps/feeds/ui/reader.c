@@ -6,6 +6,7 @@
 
 #include "ui/feeds_internal.h"
 
+#include "notice.h"
 #include "refresh.h"
 
 #include "base/charset.h"
@@ -21,8 +22,6 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-
-#define STALE_S (30 * 60) /* feeds checked longer ago refresh at start */
 
 static CTUI_APP g_app; /* static: ctui has a global g_app of its own */
 
@@ -80,6 +79,20 @@ void ctui_wm_feeds_rd_status(int error, const char *fmt, ...) {
   vsnprintf(g_status, sizeof g_status, fmt, ap);
   va_end(ap);
   g_status_error = error;
+}
+
+const char *ctui_wm_feeds_rd_span(long long s) {
+  static char b[32];
+  if (s < 90) {
+    snprintf(b, sizeof b, "%lld s", s);
+  } else if (s < 5400) {
+    snprintf(b, sizeof b, "%lld min", s / 60);
+  } else if (s < 48 * 3600) {
+    snprintf(b, sizeof b, "%lld h", s / 3600);
+  } else {
+    snprintf(b, sizeof b, "%lld days", s / 86400);
+  }
+  return b;
 }
 
 void ctui_wm_feeds_rd_title(void) {
@@ -281,7 +294,14 @@ void ctui_wm_feeds_rd_side_activate(void) {
     snprintf(g_src_key, sizeof g_src_key, "%s", g_st.feeds[r->feed].url);
     const CTUI_WM_FEEDS_FEED *f = &g_st.feeds[r->feed];
     if (f->err[0]) {
-      ctui_wm_feeds_rd_status(1, "%s: %s", ctui_wm_feeds_label(f), f->err);
+      char when[64] = "";
+      long long in = ctui_wm_feeds_due_in(f, (long long)time(NULL));
+      if (f->fails > 1 && in > 0) {
+        snprintf(when, sizeof when, " \xc2\xb7 failed %d times, next try in %s",
+                 f->fails, ctui_wm_feeds_rd_span(in));
+      }
+      ctui_wm_feeds_rd_status(1, "%s: %s%s", ctui_wm_feeds_label(f), f->err,
+                              when);
     }
   }
   if (g_view) {
@@ -886,6 +906,51 @@ void ctui_wm_feeds_rd_remove(int feed) {
   subs_changed();
 }
 
+/* --- another process's writes (the watcher's fetches, a shell's add) --- */
+
+static CTUI_WM_FEEDS_NOTICE g_notice = {.fd = -1};
+
+typedef struct {
+  int subs, any;
+  KEEP k;
+} NOTICED;
+
+static void noticed(const char *name, int in_items, void *ud) {
+  NOTICED *n = ud;
+  int i = ctui_wm_feeds_changed(&g_st, name, in_items);
+  if (i == CTUI_WM_FEEDS_SUBS) {
+    n->subs = 1;
+  } else if (i >= 0) {
+    if (!n->any) {
+      keep(&n->k);
+      n->any = 1;
+    }
+    ctui_wm_feeds_reload_items(&g_st, &g_st.feeds[i]);
+  }
+}
+
+static int on_notice(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  (void)ev;
+  static NOTICED n;
+  memset(&n, 0, sizeof n);
+  ctui_wm_feeds_notice_read(&g_notice, noticed, &n);
+  if (n.subs) {
+    char err[512];
+    subs_changing();
+    if (ctui_wm_feeds_reload_subs(&g_st, err, sizeof err) != 0) {
+      ctui_wm_feeds_rd_status(1, "%s", err);
+    }
+    if (g_src_kind == SRC_FEED && ctui_wm_feeds_find(&g_st, g_src_key) < 0) {
+      g_src_kind = SRC_ALL;
+    }
+    subs_changed();
+  } else if (n.any) {
+    rebuild(&n.k);
+  }
+  return n.subs || n.any;
+}
+
 /* --- setup --- */
 
 static int g_sig_pipe[2] = {-1, -1};
@@ -916,7 +981,21 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   return 0;
 }
 
-int ctui_wm_feeds_ui_reader(void) {
+/* the source to show first: folder's, else feed's (a URL), else All */
+static void start_on(const char *folder, const char *feed) {
+  for (int i = 0; (folder || feed) && i < g_nside; i++) {
+    const SROW *r = &g_side[i];
+    if ((folder && r->kind == SRC_FOLDER && !strcmp(r->folder, folder)) ||
+        (!folder && feed && r->kind == SRC_FEED &&
+         !strcmp(g_st.feeds[r->feed].url, feed))) {
+      ctui_wm_feeds_rd_side_select(i);
+      ctui_wm_feeds_rd_side_activate();
+      return;
+    }
+  }
+}
+
+int ctui_wm_feeds_ui_reader(const char *folder, const char *feed) {
   char dir[4096], err[512], cache[4096];
   if (ctui_wm_feeds_dir(dir, sizeof dir) != 0) {
     fprintf(stderr, "ctui-feeds: no $HOME for the state\n");
@@ -983,13 +1062,18 @@ int ctui_wm_feeds_ui_reader(void) {
     sigaction(SIGTERM, &sa, NULL);
   }
 
+  if (ctui_wm_feeds_notice_open(&g_notice, dir) == 0) {
+    ctui_io_watch(g_notice.fd, CTUI_IO_READ, &g_status_w, on_notice);
+  }
+
   ctui_wm_feeds_rd_side_build();
   ctui_wm_feeds_rd_list_build();
+  start_on(folder, feed);
   ctui_wm_feeds_rd_title();
-  /* what wasn't checked lately, now */
+  /* what's due (the watcher, when it runs, keeps them so), now */
   long long now = (long long)time(NULL);
   for (int i = 0; i < g_st.n; i++) {
-    if (now - g_st.feeds[i].checked > STALE_S) {
+    if (ctui_wm_feeds_due_in(&g_st.feeds[i], now) <= 0) {
       refresh_one(i);
     }
   }
@@ -1002,6 +1086,7 @@ int ctui_wm_feeds_ui_reader(void) {
   ctui_app_run(&g_app, screen, 0);
 
   save_dirty();
+  ctui_wm_feeds_notice_close(&g_notice);
   ctui_wm_fetch_free(g_fx);
   ctui_wm_markup_view_free(&g_mv);
   free(g_refs);

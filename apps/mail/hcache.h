@@ -28,35 +28,36 @@ void ctui_wm_mail_box_free(CTUI_WM_MAIL_BOX *b);
 /* where the account's cache lives: $XDG_CACHE_HOME/ctui-mail/USER@HOST
  * (~/.cache without it; '/' and control bytes as '_'): 0, or -1 */
 int ctui_wm_mail_hcache_dir(const CTUI_WM_MAIL_ACCOUNT *a, char *out,
-                           size_t cap);
+                            size_t cap);
 
 /* b as mailbox's file appended to out */
 void ctui_wm_mail_hcache_box_format(const char *mailbox,
-                                   const CTUI_WM_MAIL_BOX *b, CTUI_WM_BUF *out);
+                                    const CTUI_WM_MAIL_BOX *b,
+                                    CTUI_WM_BUF *out);
 /* a file (n bytes) into b (free with box_free): 0, or -1 if it isn't one or
  * is another mailbox's (b empty); a bad line is skipped */
 int ctui_wm_mail_hcache_box_parse(const char *text, size_t n,
-                                 const char *mailbox, CTUI_WM_MAIL_BOX *b);
+                                  const char *mailbox, CTUI_WM_MAIL_BOX *b);
 
 void ctui_wm_mail_hcache_folders_format(const CTUI_WM_MAIL_FOLDER *f, int n,
-                                       CTUI_WM_BUF *out);
+                                        CTUI_WM_BUF *out);
 /* a folders file into *f (malloc'd, the reader's order): 0, or -1 */
 int ctui_wm_mail_hcache_folders_parse(const char *text, size_t n,
-                                     CTUI_WM_MAIL_FOLDER **f, int *nf);
+                                      CTUI_WM_MAIL_FOLDER **f, int *nf);
 
 /* mailbox's file in dir: 1 with b filled, 0 if there's none (b empty) */
 int ctui_wm_mail_hcache_box_load(const char *dir, const char *mailbox,
-                                CTUI_WM_MAIL_BOX *b);
+                                 CTUI_WM_MAIL_BOX *b);
 /* 0, or -1 (logged) */
 int ctui_wm_mail_hcache_box_save(const char *dir, const char *mailbox,
-                                const CTUI_WM_MAIL_BOX *b);
+                                 const CTUI_WM_MAIL_BOX *b);
 /* 1 with *f, *n filled, 0 if there's none */
 int ctui_wm_mail_hcache_folders_load(const char *dir, CTUI_WM_MAIL_FOLDER **f,
-                                    int *n);
+                                     int *n);
 int ctui_wm_mail_hcache_folders_save(const char *dir,
-                                    const CTUI_WM_MAIL_FOLDER *f, int n);
+                                     const CTUI_WM_MAIL_FOLDER *f, int n);
 /* the files of mailboxes not among f[0..n) removed: how many were */
 int ctui_wm_mail_hcache_prune(const char *dir, const CTUI_WM_MAIL_FOLDER *f,
-                             int n);
+                              int n);
 
 #endif

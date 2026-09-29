@@ -30,7 +30,7 @@ void ctui_wm_mail_box_free(CTUI_WM_MAIL_BOX *b) {
 /* --- where --- */
 
 int ctui_wm_mail_hcache_dir(const CTUI_WM_MAIL_ACCOUNT *a, char *out,
-                           size_t cap) {
+                            size_t cap) {
   const char *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
   int n = xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-mail/", xdg)
           : home && home[0] ? snprintf(out, cap, "%s/.cache/ctui-mail/", home)
@@ -99,8 +99,8 @@ static void add_clean(CTUI_WM_BUF *b, const char *s) {
 }
 
 void ctui_wm_mail_hcache_box_format(const char *mailbox,
-                                   const CTUI_WM_MAIL_BOX *b,
-                                   CTUI_WM_BUF *out) {
+                                    const CTUI_WM_MAIL_BOX *b,
+                                    CTUI_WM_BUF *out) {
   ctui_wm_buf_add(out, BOX_MAGIC, strlen(BOX_MAGIC));
   ctui_wm_buf_add(out, "mailbox ", 8);
   add_clean(out, mailbox);
@@ -127,15 +127,15 @@ void ctui_wm_mail_hcache_box_format(const char *mailbox,
 }
 
 void ctui_wm_mail_hcache_folders_format(const CTUI_WM_MAIL_FOLDER *f, int n,
-                                       CTUI_WM_BUF *out) {
+                                        CTUI_WM_BUF *out) {
   ctui_wm_buf_add(out, FOLDERS_MAGIC, strlen(FOLDERS_MAGIC));
   for (int i = 0; i < n; i++) {
     if (strpbrk(f[i].name, "\t\r\n")) {
       continue; /* a name we couldn't read back */
     }
-    ctui_wm_buf_printf(out, "f %d %d %d %d %lld %lld\t", (unsigned char)f[i].delim,
-                       f[i].depth, f[i].special, f[i].noselect, f[i].messages,
-                       f[i].unseen);
+    ctui_wm_buf_printf(out, "f %d %d %d %d %lld %lld\t",
+                       (unsigned char)f[i].delim, f[i].depth, f[i].special,
+                       f[i].noselect, f[i].messages, f[i].unseen);
     ctui_wm_buf_add(out, f[i].name, strlen(f[i].name));
     ctui_wm_buf_add(out, "\t", 1);
     add_clean(out, f[i].label);
@@ -146,7 +146,8 @@ void ctui_wm_mail_hcache_folders_format(const CTUI_WM_MAIL_FOLDER *f, int n,
 /* text written to path through a temporary file renamed in: 0, or -1 */
 static int write_file(const char *dir, const char *path, const CTUI_WM_BUF *b) {
   if (mkdirs(dir) != 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:MAIL] can't make %s: %s", dir, strerror(errno));
+    ctui_logf(E_WRN, "[CTUI_WM:MAIL] - can't make %s: %s\n", dir,
+              strerror(errno));
     return -1;
   }
   char tmp[4200];
@@ -155,7 +156,7 @@ static int write_file(const char *dir, const char *path, const CTUI_WM_BUF *b) {
   }
   int fd = mkstemp(tmp);
   if (fd < 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:MAIL] can't write %s: %s", path,
+    ctui_logf(E_WRN, "[CTUI_WM:MAIL] - can't write %s: %s\n", path,
               strerror(errno));
     return -1;
   }
@@ -173,7 +174,7 @@ static int write_file(const char *dir, const char *path, const CTUI_WM_BUF *b) {
     ok = 0;
   }
   if (!ok || rename(tmp, path) != 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:MAIL] can't write %s: %s", path,
+    ctui_logf(E_WRN, "[CTUI_WM:MAIL] - can't write %s: %s\n", path,
               strerror(errno));
     unlink(tmp);
     return -1;
@@ -182,7 +183,7 @@ static int write_file(const char *dir, const char *path, const CTUI_WM_BUF *b) {
 }
 
 int ctui_wm_mail_hcache_box_save(const char *dir, const char *mailbox,
-                                const CTUI_WM_MAIL_BOX *b) {
+                                 const CTUI_WM_MAIL_BOX *b) {
   char path[4200];
   if (box_path(dir, mailbox, path, sizeof path) != 0) {
     return -1;
@@ -195,7 +196,7 @@ int ctui_wm_mail_hcache_box_save(const char *dir, const char *mailbox,
 }
 
 int ctui_wm_mail_hcache_folders_save(const char *dir,
-                                    const CTUI_WM_MAIL_FOLDER *f, int n) {
+                                     const CTUI_WM_MAIL_FOLDER *f, int n) {
   char path[4200];
   if (snprintf(path, sizeof path, "%s/folders", dir) >= (int)sizeof path) {
     return -1;
@@ -310,7 +311,7 @@ static int cmp_sum(const void *a, const void *b) {
 }
 
 int ctui_wm_mail_hcache_box_parse(const char *text, size_t n,
-                                 const char *mailbox, CTUI_WM_MAIL_BOX *b) {
+                                  const char *mailbox, CTUI_WM_MAIL_BOX *b) {
   *b = (CTUI_WM_MAIL_BOX){-1, -1, -1, NULL, 0, NULL, 0};
   const char *p = text, *end = text + n, *s;
   size_t len, vl;
@@ -324,8 +325,8 @@ int ctui_wm_mail_hcache_box_parse(const char *text, size_t n,
   CTUI_WM_BUF want = {0};
   add_clean(&want, mailbox);
   int same = next_line(&p, end, &s, &len) == 0 &&
-             (v = keyed(s, len, "mailbox", &vl)) != NULL &&
-             vl == want.len && (!vl || !memcmp(v, want.s, vl));
+             (v = keyed(s, len, "mailbox", &vl)) != NULL && vl == want.len &&
+             (!vl || !memcmp(v, want.s, vl));
   free(want.s);
   if (!same) {
     return -1;
@@ -382,7 +383,7 @@ int ctui_wm_mail_hcache_box_parse(const char *text, size_t n,
 }
 
 int ctui_wm_mail_hcache_folders_parse(const char *text, size_t n,
-                                     CTUI_WM_MAIL_FOLDER **f, int *nf) {
+                                      CTUI_WM_MAIL_FOLDER **f, int *nf) {
   *f = NULL;
   *nf = 0;
   size_t ml = strlen(FOLDERS_MAGIC);
@@ -460,7 +461,7 @@ static long long read_file(const char *path, char **out) {
 }
 
 int ctui_wm_mail_hcache_box_load(const char *dir, const char *mailbox,
-                                CTUI_WM_MAIL_BOX *b) {
+                                 CTUI_WM_MAIL_BOX *b) {
   *b = (CTUI_WM_MAIL_BOX){-1, -1, -1, NULL, 0, NULL, 0};
   char path[4200];
   char *text;
@@ -475,7 +476,7 @@ int ctui_wm_mail_hcache_box_load(const char *dir, const char *mailbox,
 }
 
 int ctui_wm_mail_hcache_folders_load(const char *dir, CTUI_WM_MAIL_FOLDER **f,
-                                    int *nf) {
+                                     int *nf) {
   *f = NULL;
   *nf = 0;
   char path[4200];
@@ -491,7 +492,7 @@ int ctui_wm_mail_hcache_folders_load(const char *dir, CTUI_WM_MAIL_FOLDER **f,
 }
 
 int ctui_wm_mail_hcache_prune(const char *dir, const CTUI_WM_MAIL_FOLDER *f,
-                             int n) {
+                              int n) {
   DIR *d = opendir(dir);
   if (!d) {
     return 0;

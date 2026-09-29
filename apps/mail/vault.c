@@ -74,11 +74,11 @@ int ctui_wm_mail_vault_open(CTUI_WM_MAIL_VAULT *v, const CTUI_WM_MOZ_OPS *ops,
   for (int i = 0; i < v->n; i++) {
     v->users[i] = ops->decrypt(v->logins[i].enc_user, perr, sizeof perr);
     if (!v->users[i]) {
-      ctui_logf(E_WRN, "[CTUI_WM:MAIL] %s's login %d (%s): its user: %s",
+      ctui_logf(E_WRN, "[CTUI_WM:MAIL] - %s's login %d (%s): its user: %s\n",
                 profile, i, v->logins[i].origin, perr);
     }
   }
-  ctui_logf(E_INF, "[CTUI_WM:MAIL] %s: %d logins", profile, v->n);
+  ctui_logf(E_INF, "[CTUI_WM:MAIL] - %s: %d logins\n", profile, v->n);
   return 0;
 }
 

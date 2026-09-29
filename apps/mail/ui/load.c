@@ -77,7 +77,7 @@ int ctui_wm_mail_ui_load(CTUI_WM_MAIL_UI *m, const char *profile_arg) {
     return -1;
   }
   if (prefs.bad) {
-    ctui_logf(E_WRN, "[CTUI_WM:MAIL] %s: %d statements skipped", path,
+    ctui_logf(E_WRN, "[CTUI_WM:MAIL] - %s: %d statements skipped\n", path,
               prefs.bad);
   }
   ctui_wm_prefs_free(&prefs);

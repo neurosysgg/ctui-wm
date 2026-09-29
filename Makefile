@@ -153,7 +153,8 @@ gen/%-protocol.c: %.xml
 
 CTUI_SRC = $(wildcard $(CTUI_DIR)/src/*.c $(CTUI_DIR)/src/core/*.c $(CTUI_DIR)/src/widgets/*.c)
 CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/src/widgets/*.h)
-# src/app/ is the built-in apps' shell (app/appshell.h): theirs, not ctui-wm's
+# src/app/ is the built-in apps' shell (app/appshell.h): theirs, not ctui-wm's;
+# app/tray.c (sd-bus) only for the apps with a tray item (APP_EXTRA_*)
 WM_SRC = $(filter-out src/app/% src/markup/% src/web/%,$(wildcard src/*.c src/*/*.c)) \
 	$(GEN_C)
 WM_HDR = $(wildcard src/*.h src/*/*.h)
@@ -165,7 +166,7 @@ WM_HDR = $(wildcard src/*.h src/*/*.h)
 # app naming more adds them in APP_EXTRA_NAME.
 APPS = $(filter-out $(NO_APPS),$(notdir $(wildcard apps/*)))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
-APP_LIB = $(wildcard src/app/*.c src/markup/*.c src/web/*.c) src/base/json.c src/base/jsonedit.c \
+APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/markup/*.c src/web/*.c) src/base/json.c src/base/jsonedit.c \
 	src/base/charset.c \
 	src/base/config.c src/base/hub.c src/base/hubconn.c src/base/kittyctl.c \
 	src/base/spawn.c src/xdg/mime.c src/xdg/apps.c
@@ -195,15 +196,17 @@ APP_OBJ_audio = $(UDSP_OBJ)
 # refresh over plugins/net's client, linked in (mbedtls: this binary's);
 # `ctui-mail watch` is a tray item and sends notifications (sd-bus)
 APP_EXTRA_mail = plugins/moz/profile.c plugins/moz/logins.c src/xdg/ini.c \
-	src/base/plugin.c src/base/bus.c \
+	src/base/plugin.c src/base/bus.c src/app/tray.c \
 	$(filter-out plugins/net/plugin.c,$(wildcard plugins/net/*.c))
 APP_CFLAGS_mail = -Iplugins/moz $(NET_CFLAGS)
 APP_LIBS_mail = $(NET_LIBS) $(BUS_LIBS) -lpthread
 # ctui-feeds: fetching over plugins/net's client, linked in (mbedtls:
-# this binary's), on src/web's fetcher threads
-APP_EXTRA_feeds = $(filter-out plugins/net/plugin.c,$(wildcard plugins/net/*.c))
+# this binary's), on src/web's fetcher threads; `ctui-feeds watch` is a
+# tray item and sends notifications (sd-bus)
+APP_EXTRA_feeds = $(filter-out plugins/net/plugin.c,$(wildcard plugins/net/*.c)) \
+	src/base/bus.c src/app/tray.c
 APP_CFLAGS_feeds = $(NET_CFLAGS)
-APP_LIBS_feeds = $(NET_LIBS) -lpthread
+APP_LIBS_feeds = $(NET_LIBS) $(BUS_LIBS) -lpthread
 
 # every source compiles once, into build/BUS-OPT/ (the same path under it;
 # ctui and c-µdsp under ctui/ and udsp/, wherever CTUI_DIR/UDSP_DIR point),

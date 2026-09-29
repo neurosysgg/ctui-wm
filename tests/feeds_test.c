@@ -2,9 +2,13 @@
  * 3986's own examples), what's typed to add a feed, the state (the
  * subscriptions, a fetch merged in, flags, trimming, two processes saving
  * one feed, reloading), OPML both ways, the add steps (a feed, a page
- * naming one, neither) and a fetch's result merged (failed, 404, stale). */
+ * naming one, neither) and a fetch's result merged (failed, 404, stale);
+ * i3's pieces: the schedule (back-off, Retry-After) kept in the files,
+ * another process's writes told apart from ours, the subscriptions
+ * reloaded, items shed, the folder's notices. */
 #define _POSIX_C_SOURCE 200809L
 
+#include "feeds/notice.h"
 #include "feeds/refresh.h"
 #include "feeds/store.h"
 #include "web/url.h"
@@ -456,6 +460,153 @@ static void test_took(void) {
   rm_state(dir);
 }
 
+static void test_schedule(void) {
+  CTUI_WM_FEEDS_FEED f = {0};
+  const int E = CTUI_WM_FEEDS_EVERY;
+  f.checked = 1000;
+  CTUI_TEST_ASSERT(
+      ctui_wm_feeds_due_in(&f, 1000) == E &&
+          ctui_wm_feeds_due_in(&f, 1000 + E) == 0,
+      "schedule: never scheduled: due an interval after the check");
+  ctui_wm_feeds_schedule(&f, 200, 0, 0, 5000);
+  CTUI_TEST_ASSERT(f.fails == 0 && f.next == 5000 + E,
+                   "schedule: worked: the interval");
+  long long want[] = {E, 2 * E, 4 * E, 7200, 7200};
+  int ok = 1;
+  for (int k = 0; k < 5; k++) {
+    ctui_wm_feeds_schedule(&f, 0, 0, 1, 5000);
+    ok &= f.fails == k + 1 && f.next == 5000 + want[k];
+  }
+  CTUI_TEST_ASSERT(ok, "schedule: the net failing backs off, up to 2 h");
+  f.fails = 0;
+  long long day[] = {E, 2 * E, 4 * E, 8 * E, 16 * E, 32 * E, 86400, 86400};
+  ok = 1;
+  for (int k = 0; k < 8; k++) {
+    ctui_wm_feeds_schedule(&f, 404, 0, 1, 5000);
+    ok &= f.next == 5000 + (day[k] < 86400 ? day[k] : 86400);
+  }
+  CTUI_TEST_ASSERT(ok && f.fails == 8,
+                   "schedule: a dead feed backs off to a day");
+  ctui_wm_feeds_schedule(&f, 200, 0, 0, 9000);
+  CTUI_TEST_ASSERT(f.fails == 0 && f.next == 9000 + E,
+                   "schedule: working again: the interval again");
+  ctui_wm_feeds_schedule(&f, 429, 5 * 3600, 1, 9000);
+  CTUI_TEST_ASSERT(f.fails == 1 && f.next == 9000 + 5 * 3600,
+                   "schedule: a Retry-After waited out");
+  ctui_wm_feeds_schedule(&f, 503, 400LL * 86400, 1, 9000);
+  CTUI_TEST_ASSERT(f.next == 9000 + 7 * 86400,
+                   "schedule: a Retry-After a week at most");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_due_in(&f, 9000) == 7 * 86400,
+                   "schedule: due when scheduled");
+}
+
+typedef struct {
+  char names[8][64];
+  int in_items[8], n;
+} SEEN;
+
+static void seen(const char *name, int in_items, void *ud) {
+  SEEN *s = ud;
+  if (s->n < 8) {
+    snprintf(s->names[s->n], sizeof s->names[0], "%s", name);
+    s->in_items[s->n++] = in_items;
+  }
+}
+
+static void test_watching(void) {
+  char dir[256];
+  snprintf(dir, sizeof dir, "%s/watch", g_dir);
+  CTUI_WM_FEEDS s, t; /* two processes' views */
+  ctui_wm_feeds_load(&s, dir, g_err, sizeof g_err);
+  ctui_wm_feeds_add(&s, "https://x.org/rss", NULL, NULL, g_err, sizeof g_err);
+  ctui_wm_feeds_load(&t, dir, g_err, sizeof g_err);
+  CTUI_WM_FEEDS_NOTICE n;
+  CTUI_TEST_ASSERT(ctui_wm_feeds_notice_open(&n, dir) == 0 && n.fd >= 0,
+                   "notice: watching the folder");
+
+  /* s fetches (a failure, scheduled), t hears of it */
+  static char body[] = "<rss><channel><title>X</title><item><guid>1</guid>"
+                       "<title>one</title></item><item><guid>2</guid>"
+                       "<title>two</title></item></channel></rss>";
+  CTUI_WM_FETCHED r = {.status = 200, .body = body, .len = strlen(body)};
+  ctui_wm_feeds_took(&s, &s.feeds[0], &r, 1000);
+  SEEN w = {0};
+  ctui_wm_feeds_notice_read(&n, seen, &w);
+  CTUI_TEST_ASSERT(w.n == 1 && w.in_items[0] && strstr(w.names[0], ".json"),
+                   "notice: an items file renamed in (the lock's opening "
+                   "isn't one)");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_changed(&s, w.names[0], 1) == -1,
+                   "changed: our own write is none");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_changed(&t, w.names[0], 1) == 0,
+                   "changed: another's names its feed");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_changed(&t, "0123456789abcdef.json", 1) == -1,
+                   "changed: a file of no feed's is none");
+  ctui_wm_feeds_reload_items(&t, &t.feeds[0]);
+  CTUI_TEST_ASSERT(t.feeds[0].nitems == 2 && t.feeds[0].unread == 2 &&
+                       t.feeds[0].next == 1000 + CTUI_WM_FEEDS_EVERY,
+                   "reload: the items and the schedule");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_changed(&t, w.names[0], 1) == -1,
+                   "changed: a file as last read is none");
+
+  /* a failure's back-off travels with the file */
+  r.status = 404;
+  ctui_wm_feeds_took(&s, &s.feeds[0], &r, 2000);
+  ctui_wm_feeds_took(&s, &s.feeds[0], &r, 3000);
+  ctui_wm_feeds_reload_items(&t, &t.feeds[0]);
+  CTUI_TEST_ASSERT(t.feeds[0].fails == 2 &&
+                       t.feeds[0].next == 3000 + 2 * CTUI_WM_FEEDS_EVERY &&
+                       !strcmp(t.feeds[0].err, "HTTP 404"),
+                   "reload: failures in a row and the next try");
+
+  /* t marks one read: s's count follows through a shed feed */
+  ctui_wm_feeds_shed(&s.feeds[0]);
+  CTUI_TEST_ASSERT(s.feeds[0].nitems == 0 && s.feeds[0].unread == 2,
+                   "shed: the items gone, the count kept");
+  ctui_wm_feeds_flag(&t.feeds[0], 0, CTUI_WM_FEEDS_READ, 1);
+  ctui_wm_feeds_save_items(&t, &t.feeds[0]);
+  memset(&w, 0, sizeof w);
+  ctui_wm_feeds_notice_read(&n, seen, &w);
+  int i = w.n ? ctui_wm_feeds_changed(&s, w.names[0], 1) : -1;
+  if (i >= 0) {
+    ctui_wm_feeds_reload_items(&s, &s.feeds[i]);
+    ctui_wm_feeds_shed(&s.feeds[i]);
+  }
+  CTUI_TEST_ASSERT(i == 0 && s.feeds[0].unread == 1 && !s.feeds[0].nitems &&
+                       s.feeds[0].fails == 2,
+                   "shed: reloaded for a count, shed again");
+
+  /* a merge after a shed: the items come back first, nothing's new */
+  ctui_wm_feeds_reload_items(&s, &s.feeds[0]);
+  r.status = 200;
+  CTUI_TEST_ASSERT(ctui_wm_feeds_took(&s, &s.feeds[0], &r, 4000) == 0 &&
+                       s.feeds[0].fails == 0 && s.feeds[0].unread == 1,
+                   "took after a reload: nothing new, the read mark kept");
+
+  /* t subscribes to another: s's feeds.json notice */
+  memset(&w, 0, sizeof w);
+  ctui_wm_feeds_notice_read(&n, seen, &w);
+  ctui_wm_feeds_add(&t, "https://y.org/rss", "Y", NULL, g_err, sizeof g_err);
+  memset(&w, 0, sizeof w);
+  ctui_wm_feeds_notice_read(&n, seen, &w);
+  CTUI_TEST_ASSERT(w.n == 1 && !w.in_items[0] &&
+                       !strcmp(w.names[0], "feeds.json"),
+                   "notice: feeds.json renamed in");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_changed(&t, "feeds.json", 0) == -1 &&
+                       ctui_wm_feeds_changed(&s, "feeds.json", 0) ==
+                           CTUI_WM_FEEDS_SUBS &&
+                       ctui_wm_feeds_changed(&s, "lock", 0) == -1,
+                   "changed: the subscriptions, another's only");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_reload_subs(&s, g_err, sizeof g_err) == 0 &&
+                       s.n == 2 && !strcmp(s.feeds[1].folder, "Y") &&
+                       s.feeds[0].unread == 1 &&
+                       ctui_wm_feeds_changed(&s, "feeds.json", 0) == -1,
+                   "reload_subs: the new one in, the old one kept");
+  ctui_wm_feeds_notice_close(&n);
+  ctui_wm_feeds_free(&s);
+  ctui_wm_feeds_free(&t);
+  rm_state(dir);
+}
+
 int main(void) {
   ctui_log_init(E_ERR);
   snprintf(g_dir, sizeof g_dir, "/tmp/ctui-feeds-test-XXXXXX");
@@ -467,6 +618,8 @@ int main(void) {
   test_store();
   test_add_step();
   test_took();
+  test_schedule();
+  test_watching();
   rmdir(g_dir);
   return ctui_test_summary();
 }

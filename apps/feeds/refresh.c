@@ -45,12 +45,42 @@ static CTUI_WM_FEED *parse(const CTUI_WM_FETCHED *r, char *err,
                             err, err_cap);
 }
 
+void ctui_wm_feeds_schedule(CTUI_WM_FEEDS_FEED *f, int status,
+                            long long retry_after, int failed, long long now) {
+  long long wait = CTUI_WM_FEEDS_EVERY;
+  if (!failed) {
+    f->fails = 0;
+  } else {
+    if (f->fails < 1000) {
+      f->fails++;
+    }
+    long long cap = status == 0 ? 2 * 3600 : 24 * 3600;
+    for (int k = 1; k < f->fails && wait < cap; k++) {
+      wait *= 2;
+    }
+    if (wait > cap) {
+      wait = cap;
+    }
+  }
+  if (retry_after > wait) {
+    wait = retry_after < 7 * 86400 ? retry_after : 7 * 86400;
+  }
+  f->next = now + wait;
+}
+
+long long ctui_wm_feeds_due_in(const CTUI_WM_FEEDS_FEED *f, long long now) {
+  return (f->next ? f->next : f->checked + CTUI_WM_FEEDS_EVERY) - now;
+}
+
 int ctui_wm_feeds_took(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f,
                        const CTUI_WM_FETCHED *r, long long now) {
   char err[256];
   CTUI_WM_FEED *feed = parse(r, err, sizeof err);
   int fresh = ctui_wm_feeds_merge(f, feed, err, now);
-  if (feed && r->from == CTUI_WM_FETCH_STALE) {
+  int stale = r->from == CTUI_WM_FETCH_STALE;
+  ctui_wm_feeds_schedule(f, stale ? 0 : r->status, r->retry_after,
+                         !feed || stale, now);
+  if (feed && stale) {
     /* the cache's copy: the net's failure stays said */
     char e[300];
     snprintf(e, sizeof e, "offline: %s", r->err[0] ? r->err : "failed");

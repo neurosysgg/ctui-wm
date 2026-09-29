@@ -261,7 +261,7 @@ static void state(W *w, int online, const char *why) {
 
 /* the connection dropped: said, closed (reconnected on the next need) */
 static void drop(W *w, const char *why) {
-  ctui_logf(E_WRN, "[CTUI_WM:MAIL] %s: %s", w->s->a->id, why);
+  ctui_logf(E_WRN, "[CTUI_WM:MAIL] - %s: %s\n", w->s->a->id, why);
   if (w->c.conn) {
     ctui_wm_imapc_close(&w->c);
   }

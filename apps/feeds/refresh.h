@@ -14,12 +14,28 @@
  * without memory */
 unsigned ctui_wm_feeds_ask(CTUI_WM_FETCH *fx, const char *url, void *ctx);
 
-/* a result for feed f (its url) merged in at now and saved: how many
- * items were new, or -1 if it failed (f->err says why; saved too). A
- * stale copy (the net failed, the cache answered) merges, and keeps the
- * failure in err. */
+/* a result for feed f (its url) merged in at now, its next fetch
+ * scheduled (below), saved: how many items were new, or -1 if it failed
+ * (f->err says why; saved too). A stale copy (the net failed, the cache
+ * answered) merges, and keeps the failure in err. */
 int ctui_wm_feeds_took(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f,
                        const CTUI_WM_FETCHED *r, long long now);
+
+/* How often a feed is fetched: every CTUI_WM_FEEDS_EVERY seconds while it
+ * works (a server's max-age longer than that is the cache's to honour: a
+ * fresh copy answers without the net). A failure backs off: the interval
+ * doubles with each one in a row, up to 2 h when the net failed (offline
+ * is no reason to give a feed up) and a day when the server answered
+ * with an error or no feed (a dead one). A Retry-After (429/503) is waited
+ * out, a week at most. */
+#define CTUI_WM_FEEDS_EVERY (30 * 60)
+
+/* f->fails and f->next after a fetch at now: status the HTTP one (0: the
+ * net failed), failed whether it brought no feed */
+void ctui_wm_feeds_schedule(CTUI_WM_FEEDS_FEED *f, int status,
+                            long long retry_after, int failed, long long now);
+/* seconds until feed f is due (<= 0: it is) */
+long long ctui_wm_feeds_due_in(const CTUI_WM_FEEDS_FEED *f, long long now);
 
 /* the result of request id waited for up to ms (others that come
  * meanwhile are dropped): 1 with out filled, 0 timed out */

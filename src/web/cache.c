@@ -134,13 +134,13 @@ int ctui_wm_cache_put(const char *dir, const char *url,
     return -1;
   }
   if (mkdirs(dir) != 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:WEB] cache: can't make %s: %s", dir,
+    ctui_logf(E_WRN, "[CTUI_WM:WEB] - cache: can't make %s: %s\n", dir,
               strerror(errno));
     return -1;
   }
   int fd = mkstemp(tmp);
   if (fd < 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:WEB] cache: %s: %s", tmp, strerror(errno));
+    ctui_logf(E_WRN, "[CTUI_WM:WEB] - cache: %s: %s\n", tmp, strerror(errno));
     return -1;
   }
   FILE *f = fdopen(fd, "wb");
@@ -156,7 +156,7 @@ int ctui_wm_cache_put(const char *dir, const char *url,
   }
   int bad = ferror(f);
   if (fclose(f) != 0 || bad || rename(tmp, path) != 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:WEB] cache: writing %s failed", path);
+    ctui_logf(E_WRN, "[CTUI_WM:WEB] - cache: writing %s failed\n", path);
     unlink(tmp);
     return -1;
   }

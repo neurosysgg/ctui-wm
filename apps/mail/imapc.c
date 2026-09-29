@@ -122,7 +122,8 @@ static int finish(CTUI_WM_IMAPC *s, const char *tag, const char *cont,
     }
     CTUI_WM_IMAP_RESP r;
     if (ctui_wm_imap_parse(s->in.s, s->in.len, &r, err, err_cap) != 0) {
-      ctui_logf(E_WRN, "[CTUI_WM:MAIL] %s: a response that doesn't parse: %s",
+      ctui_logf(E_WRN,
+                "[CTUI_WM:MAIL] - %s: a response that doesn't parse: %s\n",
                 s->host, err);
       return -1;
     }
@@ -162,7 +163,8 @@ static int start(CTUI_WM_IMAPC *s, char *tag, size_t tag_cap, const char *cmd,
                  size_t n, char *err, size_t err_cap) {
   snprintf(tag, tag_cap, "a%u", ++s->tag);
   size_t verb = strcspn(cmd, " \r\n");
-  ctui_logf(E_DBG, "[CTUI_WM:MAIL] %s: %s %.*s", s->host, tag, (int)verb, cmd);
+  ctui_logf(E_DBG, "[CTUI_WM:MAIL] - %s: %s %.*s\n", s->host, tag, (int)verb,
+            cmd);
   char head[80];
   int hl = snprintf(head, sizeof head, "%s ", tag);
   return send_all(s, head, (size_t)hl, err, err_cap) != 0 ||

@@ -30,8 +30,11 @@ static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
 const CTUI_WM_NET_OPS *ctui_wm_feeds_net(void) { return &NET; }
 
 static void usage(FILE *f) {
-  fprintf(f, "usage: ctui-feeds [WORD] [--folder=NAME]\n"
-             "  (none)            read the feeds\n"
+  fprintf(f, "usage: ctui-feeds [WORD] [--folder=NAME] [--feed=URL]\n"
+             "  (none)            read the feeds (--folder/--feed: shown "
+             "first)\n"
+             "  watch             check them in the background: a tray item, "
+             "notifications\n"
              "  list              the subscriptions: unread, last check\n"
              "  add URL|PAGE|@user@host   subscribe (a page's own feed is "
              "found)\n"
@@ -258,7 +261,7 @@ int main(int argc, char **argv) {
   if (ctui_wm_appshell_init(&g_sh, "feeds", &argc, argv) != 0) {
     return 2;
   }
-  const char *words[3] = {NULL, NULL, NULL}, *folder = NULL;
+  const char *words[3] = {NULL, NULL, NULL}, *folder = NULL, *feed = NULL;
   int nw = 0;
   for (int i = 1; i < argc; i++) {
     const char *a = argv[i];
@@ -270,6 +273,10 @@ int main(int argc, char **argv) {
       folder = a + 9;
       continue;
     }
+    if (!strncmp(a, "--feed=", 7)) {
+      feed = a + 7;
+      continue;
+    }
     if ((a[0] == '-' && a[1]) || nw == 3) {
       usage(stderr);
       return 2;
@@ -278,7 +285,10 @@ int main(int argc, char **argv) {
   }
   const char *cmd = words[0], *arg = words[1];
   if (!cmd) {
-    return ctui_wm_feeds_ui_reader();
+    return ctui_wm_feeds_ui_reader(folder, feed);
+  }
+  if (!strcmp(cmd, "watch") && nw == 1) {
+    return ctui_wm_feeds_ui_watch();
   }
   if (!strcmp(cmd, "list") && nw == 1) {
     return list();

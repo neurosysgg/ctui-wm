@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ctui-feeds watcher
+Comment=Feeds checked in the background: unread count in the tray, a notification for new items
+Exec=ctui-feeds watch
+Icon=application-rss+xml
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

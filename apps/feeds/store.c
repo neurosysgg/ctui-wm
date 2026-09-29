@@ -119,8 +119,10 @@ static char *slurp(const char *path, size_t *len) {
   return b;
 }
 
-/* s[0..n) as path: a temporary file beside it renamed in. 0, or -1 */
-static int write_file(const char *path, const char *s, size_t n) {
+/* s[0..n) as path: a temporary file beside it renamed in (its inode into
+ * *ino). 0, or -1 */
+static int write_file(const char *path, const char *s, size_t n,
+                      unsigned long long *ino) {
   char tmp[4300];
   snprintf(tmp, sizeof tmp, "%s.XXXXXX", path);
   int fd = mkstemp(tmp);
@@ -140,6 +142,10 @@ static int write_file(const char *path, const char *s, size_t n) {
     done += (size_t)w;
   }
   int ok = done == n;
+  struct stat st;
+  if (ok && fstat(fd, &st) == 0) {
+    *ino = (unsigned long long)st.st_ino;
+  }
   if (close(fd) != 0) {
     ok = 0;
   }
@@ -248,6 +254,8 @@ static int items_from_json(CTUI_WM_FEEDS_FEED *d, const CTUI_WM_JSON *v) {
   set_str(&d->err, jstr(v, "err"));
   d->checked = ctui_wm_json_llong(ctui_wm_json_get(v, "checked"), 0);
   d->ok = ctui_wm_json_llong(ctui_wm_json_get(v, "ok"), 0);
+  d->fails = ctui_wm_json_int(ctui_wm_json_get(v, "fails"), 0);
+  d->next = ctui_wm_json_llong(ctui_wm_json_get(v, "next"), 0);
   const CTUI_WM_JSON *a = ctui_wm_json_get(v, "items");
   if (!a || a->type != CTUI_WM_JSON_ARRAY) {
     return 0;
@@ -293,6 +301,8 @@ static int items_from_json(CTUI_WM_FEEDS_FEED *d, const CTUI_WM_JSON *v) {
 static int items_read(const char *dir, const char *url, CTUI_WM_FEEDS_FEED *d) {
   char path[4300];
   items_path(dir, url, path, sizeof path);
+  struct stat st;
+  d->ino = stat(path, &st) == 0 ? (unsigned long long)st.st_ino : 0;
   char *s = slurp(path, NULL);
   if (!s) {
     return errno == ENOENT ? 0 : -1;
@@ -301,7 +311,7 @@ static int items_read(const char *dir, const char *url, CTUI_WM_FEEDS_FEED *d) {
   CTUI_WM_JSON *v = ctui_wm_json_parse(s, err, sizeof err);
   free(s);
   if (!v) {
-    ctui_logf(E_WRN, "[CTUI_WM:FEEDS] %s: %s (left as it is)", path, err);
+    ctui_logf(E_WRN, "[CTUI_WM:FEEDS] - %s: %s (left as it is)\n", path, err);
     return -1;
   }
   int r = items_from_json(d, v);
@@ -320,15 +330,21 @@ static void add_field(CTUI_WM_BUF *b, const char *key, const char *v) {
   }
 }
 
-static int items_write(const char *dir, const CTUI_WM_FEEDS_FEED *f) {
+static int items_write(const char *dir, CTUI_WM_FEEDS_FEED *f) {
   CTUI_WM_BUF b = {0};
   ctui_wm_feeds_put(&b, "{\"url\":");
   ctui_wm_json_quote(&b, f->url);
   add_field(&b, "title", f->title);
   add_field(&b, "site", f->site);
   add_field(&b, "err", f->err);
-  ctui_wm_buf_printf(&b, ",\"checked\":%lld,\"ok\":%lld,\"items\":[\n",
-                     f->checked, f->ok);
+  ctui_wm_buf_printf(&b, ",\"checked\":%lld,\"ok\":%lld", f->checked, f->ok);
+  if (f->fails) {
+    ctui_wm_buf_printf(&b, ",\"fails\":%d", f->fails);
+  }
+  if (f->next) {
+    ctui_wm_buf_printf(&b, ",\"next\":%lld", f->next);
+  }
+  ctui_wm_feeds_put(&b, ",\"items\":[\n");
   for (int k = 0; k < f->nitems; k++) {
     const CTUI_WM_FEEDS_ITEM *it = &f->items[k];
     ctui_wm_feeds_put(&b, k ? ",\n{\"id\":" : "{\"id\":");
@@ -361,10 +377,10 @@ static int items_write(const char *dir, const CTUI_WM_FEEDS_FEED *f) {
   }
   char path[4300];
   items_path(dir, f->url, path, sizeof path);
-  int r = write_file(path, b.s, b.len);
+  int r = write_file(path, b.s, b.len, &f->ino);
   free(b.s);
   if (r != 0) {
-    ctui_logf(E_ERR, "[CTUI_WM:FEEDS] can't write %s: %s", path,
+    ctui_logf(E_ERR, "[CTUI_WM:FEEDS] - can't write %s: %s\n", path,
               strerror(errno));
   }
   return r;
@@ -416,10 +432,13 @@ int ctui_wm_feeds_subs_add(SUBS *l, const char *url, const char *name,
   return 0;
 }
 
-static int subs_read(const char *dir, SUBS *l, char *err, size_t err_cap) {
+static int subs_read(const char *dir, SUBS *l, unsigned long long *ino,
+                     char *err, size_t err_cap) {
   memset(l, 0, sizeof *l);
   char path[4200];
   snprintf(path, sizeof path, "%s/feeds.json", dir);
+  struct stat st;
+  *ino = stat(path, &st) == 0 ? (unsigned long long)st.st_ino : 0;
   char *s = slurp(path, NULL);
   if (!s) {
     if (errno == ENOENT) {
@@ -454,7 +473,7 @@ static int subs_read(const char *dir, SUBS *l, char *err, size_t err_cap) {
   return 0;
 }
 
-static int subs_write(const char *dir, const SUBS *l) {
+static int subs_write(const char *dir, const SUBS *l, unsigned long long *ino) {
   CTUI_WM_BUF b = {0};
   ctui_wm_feeds_put(&b, "{\"feeds\": [\n");
   for (int i = 0; i < l->n; i++) {
@@ -476,7 +495,7 @@ static int subs_write(const char *dir, const SUBS *l) {
   }
   char path[4200];
   snprintf(path, sizeof path, "%s/feeds.json", dir);
-  int r = write_file(path, b.s, b.len);
+  int r = write_file(path, b.s, b.len, ino);
   free(b.s);
   return r;
 }
@@ -532,7 +551,7 @@ int ctui_wm_feeds_load(CTUI_WM_FEEDS *s, const char *dir, char *err,
     return -1;
   }
   SUBS l;
-  if (subs_read(dir, &l, err, err_cap) != 0) {
+  if (subs_read(dir, &l, &s->subs_ino, err, err_cap) != 0) {
     return -1;
   }
   int r = subs_apply(s, &l);
@@ -575,11 +594,11 @@ int ctui_wm_feeds_subs_edit(CTUI_WM_FEEDS *s, EDIT edit, void *ctx, char *err,
     return -1;
   }
   SUBS l;
-  int r = subs_read(s->dir, &l, err, err_cap);
+  int r = subs_read(s->dir, &l, &s->subs_ino, err, err_cap);
   if (r == 0) {
     r = edit(&l, ctx, err, err_cap);
   }
-  if (r == 0 && subs_write(s->dir, &l) != 0) {
+  if (r == 0 && subs_write(s->dir, &l, &s->subs_ino) != 0) {
     snprintf(err, err_cap, "can't write %s/feeds.json: %s", s->dir,
              strerror(errno));
     r = -1;
@@ -812,6 +831,8 @@ static void merge_file(CTUI_WM_FEEDS_FEED *f, CTUI_WM_FEEDS_FEED *d) {
     set_str(&f->err, d->err);
     f->checked = d->checked;
     f->ok = d->ok > f->ok ? d->ok : f->ok;
+    f->fails = d->fails;
+    f->next = d->next;
   }
   for (int j = 0; j < d->nitems; j++) {
     CTUI_WM_FEEDS_ITEM *di = &d->items[j];
@@ -839,7 +860,7 @@ static void merge_file(CTUI_WM_FEEDS_FEED *f, CTUI_WM_FEEDS_FEED *d) {
 int ctui_wm_feeds_save_items(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f) {
   int fd = lock(s->dir);
   if (fd < 0) {
-    ctui_logf(E_ERR, "[CTUI_WM:FEEDS] can't lock %s: %s", s->dir,
+    ctui_logf(E_ERR, "[CTUI_WM:FEEDS] - can't lock %s: %s\n", s->dir,
               strerror(errno));
     return -1;
   }
@@ -889,8 +910,60 @@ int ctui_wm_feeds_reload_items(const CTUI_WM_FEEDS *s, CTUI_WM_FEEDS_FEED *f) {
   set_str(&f->err, d.err);
   f->checked = d.checked;
   f->ok = d.ok;
+  f->fails = d.fails;
+  f->next = d.next;
   f->synced = d.checked;
+  f->ino = d.ino;
   feed_free(&d);
   recount(f);
   return 0;
+}
+
+int ctui_wm_feeds_changed(const CTUI_WM_FEEDS *s, const char *name,
+                          int in_items) {
+  char path[4300];
+  struct stat st;
+  if (!in_items) {
+    if (strcmp(name, "feeds.json") != 0) {
+      return -1;
+    }
+    snprintf(path, sizeof path, "%s/feeds.json", s->dir);
+    return stat(path, &st) == 0 && (unsigned long long)st.st_ino == s->subs_ino
+               ? -1
+               : CTUI_WM_FEEDS_SUBS;
+  }
+  for (int i = 0; i < s->n; i++) {
+    items_path(s->dir, s->feeds[i].url, path, sizeof path);
+    const char *base = strrchr(path, '/') + 1;
+    if (strcmp(base, name) != 0) {
+      continue;
+    }
+    if (stat(path, &st) == 0 &&
+        (unsigned long long)st.st_ino == s->feeds[i].ino) {
+      return -1;
+    }
+    return i;
+  }
+  return -1;
+}
+
+int ctui_wm_feeds_reload_subs(CTUI_WM_FEEDS *s, char *err, size_t err_cap) {
+  int fd = lock(s->dir);
+  SUBS l;
+  int r = subs_read(s->dir, &l, &s->subs_ino, err, err_cap);
+  if (r == 0) {
+    if (subs_apply(s, &l) != 0) {
+      snprintf(err, err_cap, "out of memory");
+      r = -1;
+    }
+    ctui_wm_feeds_subs_free(&l);
+  }
+  unlock(fd);
+  return r;
+}
+
+void ctui_wm_feeds_shed(CTUI_WM_FEEDS_FEED *f) {
+  int unread = f->unread;
+  items_free(f);
+  f->unread = unread;
 }

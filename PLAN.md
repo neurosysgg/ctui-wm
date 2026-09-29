@@ -15,6 +15,14 @@ greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 tried them). Latest: sessions 98-99 did the Apex Pro keyboard's steps 1
 (`plugins/apex/`, the OLED clock + colours) and 2 (ctui's frame sink +
 input source: a ctui app without a terminal; HISTORY.md session 99).
+Session 97 built the integrations' i3, `ctui-feeds
+watch` (the poller: each feed when due, back-off and Retry-After kept in
+its file; a tray item with unread counts per folder; a notification per
+feed with news, "Open" -> the reader on it; the reader and the watcher
+follow each other's writes through inotify; ~5 MB, one thread between
+checks), with the tray + notification code moved out of `ctui-mail
+watch` into `src/app/tray.c` for both (HISTORY.md session 97;
+headless-verified on a private bus, committed, not user-tried).
 Session 96 built ctui-mail's b2, the header cache
 (`apps/mail/hcache.c`: folders and each folder's UIDs + list lines in
 `$XDG_CACHE_HOME/ctui-mail/USER@HOST/`, shown at once at start, offline
@@ -144,12 +152,18 @@ way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 
 **Later, when the user has feeds to follow: they try ctui-feeds**
 (`make install`, `ctui-feeds add` a few or `ctui-feeds import` an OPML,
-then `ctui-feeds`); committed already on the headless tests.
+then `ctui-feeds`, and `ctui-feeds watch` in a background shell; the
+autostart entry is theirs to copy: `cp contrib/ctui-feeds-watch.desktop
+~/.config/autostart/`). Session 97 put a list of feeds that answered our
+client into its HISTORY entry. i3 is committed (session 100).
+`ctui-mail watch` moved onto `src/app/tray.c` in the same
+change; worth a restart of theirs once installed (tray item, menu,
+notification's Open as before).
 
 **Mail's b2 (the header cache) is done** (session 96; committed,
-user-tried: the second start is instant, 180 KB for 5 accounts).
-**Next: i3** (`ctui-feeds watch`: the poller, tray, notifications, the
-reader reloading on its writes), then mail's b3. The reader (b1) is
+user-tried: the second start is instant, 180 KB for 5 accounts). i3 is
+done (session 97). **Next: mail's b3** (search + moving + flags), then
+i4 (enclosures). The reader (b1) is
 committed and user-confirmed live (session 94). The watcher's autostart
 entry stays the user's call (`cp contrib/ctui-mail-watch.desktop
 ~/.config/autostart/`). ctui-git's GitHub steps a-e are done and
@@ -694,6 +708,16 @@ steps so `html.c` and the shared helpers have one writer at a time.
   reader reloading when another process writes (`reload_items()` is
   there, nothing calls it yet), Retry-After/backoff per feed (the
   reader's start-up refresh takes every feed older than 30 min).
+- **i3 done** (session 97, HISTORY.md; committed, not user-tried): as
+  planned below, with a max-age left to the cache (a fresh copy answers
+  without the net) and the back-off capped at 2 h when the net failed
+  (offline) vs a day when the server did. The reader's start-up refresh
+  takes what's due (the same schedule), `--folder=`/`--feed=` start it
+  on one. The tray + notification helper is `src/app/tray.c`, mail's
+  watcher on it too.
+  Found for i4: big podcast feeds exceed the feed request's 16 MiB cap
+  (The Daily: 20 MB, 2991 items; 99% Invisible 3.5 MB, Planet Money
+  2.2 MB): a higher cap for feeds, or trimming while parsing.
 - **i2. ctui-feeds, the reader** (as planned, ~2 sessions). State in
   `$XDG_STATE_HOME/ctui-feeds/` (feeds + folders in one JSON; per feed
   its items with read/starred, kept 90 days or 500 items, starred kept
@@ -749,6 +773,78 @@ steps so `html.c` and the shared helpers have one writer at a time.
   through the thumbnail path), tier 2 (HN/Lobsters, Stack Exchange,
   AUR, radio, launcher calculators, Mastodon read-only), tier 3 (LLM
   chat pane, video, SoundCloud search).
+
+### Feed sources: services and following lists (planned session 97)
+
+Feeds that need an id (SoundCloud's numeric user id, a YouTube channel
+id) found from what the user has (a URL, a handle), and a service's
+"following" list subscribed and kept in sync.
+
+**Decided (the user, session 97):** it lives in ctui-feeds (a Services
+row in the sidebar, and `a` resolving service URLs directly); a list
+syncs as **add new, flag gone**: new follows are subscribed into the
+list's folder, an unfollowed one is marked "no longer followed" and
+removed by hand (`d`), nothing disappears on its own, one the user
+removed isn't added back; the watcher re-syncs lists daily. Services:
+SoundCloud, YouTube, GitHub, Reddit, X. Groundwork first, then one small
+step per service.
+
+**Recon (session 97, our client, no login):**
+- YouTube: a channel page (`/@name`) names its feed (`rel=alternate`), so
+  `add` already works (the page is 1.6 MB). Subscriptions: login only;
+  Google Takeout's `subscriptions.csv` is the route.
+- SoundCloud: the artist page has no feed link but carries
+  `soundcloud://users:N` -> `feeds.soundcloud.com/users/soundcloud:users:N/sounds.rss`.
+  Following: `api-v2.soundcloud.com/users/N/followings?client_id=..`
+  (public, paged by `next_href`); the client id is in the web app's JS
+  (`a-v2.sndcdn.com/assets/*.js`, `client_id:"..."`), changes now and then.
+- GitHub: `api.github.com/users/U/starred` / `following` (60 calls/h
+  without a token) -> `releases.atom` / `U.atom`.
+- Reddit: `/r/X/.rss` answers once, then 429 within seconds (a
+  descriptive UA doesn't help); `.json` 403. Subscribed subreddits need a
+  login: the personal feed URLs on reddit.com/prefs/feeds (unverified) or
+  OAuth with an app the user registers.
+- X: no feeds; Nitter instances dead or blocked (nitter.net, xcancel 451,
+  ...). Only the embed endpoint
+  `syndication.twitter.com/srv/timeline-profile/screen-name/NAME` answers
+  (recent posts as JSON in the page); following: login only.
+- Mastodon (not picked, cheap if wanted): `/api/v1/accounts/lookup` +
+  `/following`, public.
+
+**Steps:**
+- **s0. Groundwork** (~1 session). A service table
+  (`apps/feeds/svc.c` + `svc_NAME.c` each: recognize a URL/handle,
+  resolve it to feed URLs, list an account's follows as (feed URL, title),
+  paged); `add` asks it before a page's `rel=alternate`. `lists.json` in
+  the state folder (service, account, folder, last sync + schedule,
+  members: feed URL, followed/gone/dismissed); subscriptions remember
+  their list. The reader: Services row (lists, their account, counts,
+  last sync; `s` sync now), an add-list dialog (service, account ->
+  preview with every entry ticked -> subscribe into the folder), the
+  "no longer followed" mark. The watcher syncs due lists (daily, the
+  feeds' back-off) and notifies "2 new follows from SoundCloud". The
+  fetcher gains **per-host pacing** (a minimum gap per host, a 429's
+  Retry-After per host, not per feed): Reddit needs it, big lists want
+  it. Tests on recorded replies; each list parser gets a fuzz case.
+- **s1. YouTube** (~0.5): typed `@handle`/channel URLs (resolve via the
+  page, known ids straight), `ctui-feeds import subscriptions.csv`
+  (Takeout; header names are localized: columns by position, `UC...` ids
+  checked) as a YouTube list whose sync is a re-import.
+- **s2. SoundCloud** (~1): artist URL -> id -> feed; following list with
+  the client id scraped and kept in the state, re-scraped on 401/403
+  (unofficial: allowed to break, and says so in the list's status).
+- **s3. GitHub** (~0.5): repo URL -> releases (or tags/commits) feed,
+  user URL -> `U.atom`; lists: starred -> releases, following -> activity.
+- **s4. Reddit** (~1): subreddit/user URLs -> `.rss` behind s0's pacing;
+  the subscription list through the prefs/feeds URLs if they work, else
+  OAuth (the user registers an installed app; token in the secret store).
+  Decided at the step, after a logged-in probe by the user.
+- **s5. X** (~1, weigh first): profiles through the embed endpoint as a
+  synthesized feed (a front end in feed.c); no following list. Unofficial
+  and the likeliest to vanish.
+
+Order against mail b3 / i4: the user's call (suggested: s0-s3 after mail
+b3, s4/s5 when wanted).
 
 ## Keyboard: SteelSeries Apex Pro (planned session 96)
 
@@ -832,7 +928,9 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   above (session 87).
 - **ctui-mail**: planned, its own section above (session 91).
 - **Integrations** (feeds, web pages, Gemini): planned, its own section
-  above (session 92); i0 + i1 + i2 done, next i3 (mail's b2 done).
+  above (session 92); i0-i3 done, next mail's b3, then i4; feed
+  sources (services, following lists) planned in its subsection, s0-s5. The Last.fm
+  scrobbling idea is noted in ctui-wm-integrations.md (not planned).
 - **Apex Pro keyboard** (OLED, colours, later actuation): its own
   section above (session 96); steps 1-2 done (sessions 98-99), next step 3.
 
