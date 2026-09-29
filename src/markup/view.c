@@ -178,6 +178,15 @@ static CTUI_CELL role_cell(const CTUI_WM_MARKUP_VIEW *v, int role) {
   case CTUI_WM_MARKUP_CAUTION:
     c.fg = CTUI_COLOR_RED;
     break;
+  case CTUI_WM_MARKUP_QUOTE1:
+    c.fg = CTUI_COLOR_CYAN;
+    break;
+  case CTUI_WM_MARKUP_QUOTE2:
+    c.fg = CTUI_COLOR_GREEN;
+    break;
+  case CTUI_WM_MARKUP_QUOTE3:
+    c.fg = CTUI_COLOR_MAGENTA;
+    break;
   default:
     break;
   }
