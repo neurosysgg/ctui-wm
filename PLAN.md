@@ -6,13 +6,17 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-28, session 91)
+## State (2026-09-29, session 92)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 91 planned ctui-mail and built its steps
+tried them). Latest: session 92 planned the integrations (feeds, web
+pages, Gemini; their section) and built their shared groundwork, i0 + i1
+(HISTORY.md session 92; committed): plugins/net decodes replies as they
+arrive (headers in the reply, a streaming call), and src/web/ holds the
+feed parser, the cache and a background fetcher. Session 91 planned ctui-mail and built its steps
 a1 + a2 (HISTORY.md session 91; committed, not run live yet: parked
 until the user runs `./ctui-mail accounts` and `check`). Session 90 built step e of ctui-git's GitHub
 support (HISTORY.md session 90): `c` clones a found repo blobless into
@@ -119,6 +123,10 @@ way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 the user runs `./ctui-mail accounts` and `./ctui-mail check` live, then
 a3 (the watcher). ctui-git's GitHub steps a-e are done
 and committed; steps f+ (a local repo's GitHub side) stay in its section.
+Meanwhile the integrations' shared groundwork is done (i0 + i1, session
+92, their section below); their next step, i2 (ctui-feeds' reader),
+alternates with mail's so `html.c` and the shared helpers have one
+writer at a time.
 
 ## kitty fork (session 80)
 
@@ -556,11 +564,131 @@ whether key4.db opens read-only while Thunderbird runs.
   sign-in + token store (Thunderbird can go); threads, filters, address
   completion (Thunderbird's abook*.sqlite?), OpenPGP, Drafts on IMAP.
 
+## Integrations: feeds, web pages, Gemini (planned session 92)
+
+The catalogue is `ctui-wm-integrations.md` (session 91's study: every
+source probed, what's missing, the tiers, the agreed order). This is
+its tier 1 as steps; tier 2/3 stay there and get planned one by one
+when picked.
+
+**Decided (session 92, agreed with the user; both differ from the
+catalogue's text):**
+
+- **The feed poller is its own process, `ctui-feeds watch`, not a
+  supervisor service.** A service would put net.so (mbedtls) and a
+  parser of outside XML into the supervisor, whose crash is the whole
+  desktop's; ctui-mail's a3 watcher is the same shape (a small process,
+  a tray item, notifications over DBus), so both share one helper. The
+  unread count is its tray item (tooltip + menu per folder); a top-bar
+  widget only if the tray turns out not to be enough.
+- **Shared with ctui-mail, built once by whichever needs it first**
+  (with the other's needs in its header): the background worker (mail
+  b's "one worker per account, results through a pipe" = step i1's
+  fetch worker), charsets -> UTF-8 (mail's mime.c = i1's charset.c,
+  `src/base/`), the tray + notification helper (mail a3 = i3), and
+  HTML cleanup (mail's flattened layout tables sit beside i5's reader
+  mode in html.c).
+
+**Where it goes**: `src/web/` (new; deps.py ALLOWED: `src/base`,
+`src/markup`; `apps/*` gains it): the feed model, fetch worker, cache,
+page view. `apps/feeds/` -> `ctui-feeds`, `apps/web/` -> `ctui-web`,
+each with its `ui/`, docs page, desktop entry, as the other apps.
+
+**Order against ctui-mail**: mail stays first in the pile, but it is
+parked on the user's live run of a1/a2. i0 touches only `http.c` /
+`net.c` (mail calls HTTP only for its token POST, unchanged) and i1 is
+new files, so both can go meanwhile; from i2 on, alternate with mail's
+steps so `html.c` and the shared helpers have one writer at a time.
+
+### Steps
+
+- **i0 done** (session 92, HISTORY.md): http.c decodes a reply as it
+  arrives (`CTUI_WM_HTTP_DEC`: head, then Content-Length / chunked / to
+  the end, fed any split; `ctui_wm_http_parse()` is it fed once);
+  `CTUI_WM_HTTP_REPLY` has the last reply's headers after the body in
+  the same allocation (old `free(rep.body)` callers unchanged); net
+  slots `header` and `http_stream` (a sink's head + body callbacks, no
+  size cap, timeout_ms per wait once the head is in); an exchange now
+  stops reading at the reply's end instead of the server's close.
+  net_test 60 (a byte at a time == whole, streamed split chunks, an
+  endless body stopped, a cut one, a stalled one), fuzz http gained the
+  split-invariance case. Live: Arch news 200 + Last-Modified -> 304,
+  SomaFM's endless Icecast stream stopped by the sink after 200 KB.
+  Left: the final URL after redirects isn't in the reply (i5's
+  relative links want it); gzip only if a feed makes it matter
+  (SoundCloud's 2.1 MB).
+- **i1 done** (session 92, HISTORY.md): `src/markup/xml.c` (pull
+  reader), `src/base/charset.c` (iconv -> UTF-8, sniffing),
+  `src/web/feed.c` (RSS/RDF/Atom/JSON Feed, dates, discovery),
+  `src/web/cache.c` (a file per URL, validators, LRU trim),
+  `src/web/fetch.c` (worker threads, results through one fd, the cache
+  in the worker: fresh / revalidated / stale-on-failure). web_test 59
+  with nine real feeds in `tests/data/feeds/`, fuzz case `feed`.
+  Left for the steps that need them: a streaming-to-file fetch (i4),
+  the final URL after redirects (i5), `@user@instance` -> `.rss` (i2).
+- **i2. ctui-feeds, the reader** (~2 sessions). State in
+  `$XDG_STATE_HOME/ctui-feeds/` (feeds + folders in one JSON; per feed
+  its items with read/starred, kept 90 days or 500 items, starred kept
+  always). Pages: Feeds (folders, unread counts) | Items (table: date,
+  feed, title; unread bold) | the item in the markup view (content or
+  summary; `Enter` on a summary-only one fetches the linked page, in
+  reader mode once i5 is in). Keys: `a` add (a URL or anything
+  discovery takes), `r` refresh one / `R` all (conditional GETs through
+  the worker), `m`/`M` read / all read, `s` star, `o` open in the
+  browser, `y` copy the link, `/` filter; OPML import/export
+  (`ctui-feeds import FILE`). docs/feeds.md, a desktop entry.
+- **i3. `ctui-feeds watch`** (~1 session, or less after mail a3). Polls
+  each feed on its interval (default 30 min; a server's max-age raises
+  it, 429/Retry-After backs it off, a dead feed backs off to a day and
+  says so in the reader), writes the state (flock + rename; the reader
+  reloads on inotify), a notification per feed with new items ("3 new:
+  Arch news" with an Open action -> ctui-feeds on that feed), a tray
+  item (Passive at 0 unread; the menu: folders with counts, Refresh
+  now, Open, Quit). XDG autostart entry. Measure its RSS (target: a few
+  MB between polls).
+- **i4. Enclosures** (~1 session). Podcast/SoundCloud episodes streamed
+  (i0b) into `$XDG_CACHE_HOME/ctui-feeds/media/` with progress on the
+  item, then played by handing the file to ctui-audio in a tab (the
+  way the chooser runs) or xdg-open; `d` deletes the download; a
+  cache cap. YouTube items: `o` opens the video page; mpv as a child if
+  installed (tier 3's playback) as an option.
+- **i5. The page view** (~1-2 sessions): what ctui-feeds' linked pages
+  and all of ctui-web show. Reader mode in html.c (a flag:
+  `<article>`/`<main>`/`[role=main]` if present, drop nav, header,
+  footer, aside, form, button, svg, else the block with the most text;
+  mail's layout tables flattened in the same pass), charsets through
+  charset.c, a back stack of (URL, scroll, selected link) with
+  Backspace / Alt+Left, relative links through `ctui_wm_url_resolve()`,
+  `#anchor` links (the markup view's heading lines: ctui-git's step d
+  wants the same). A page = one fetch job, the cache in front.
+- **i6. ctui-web** (~2 sessions). Pages like ctui-git's: **Wiki**
+  (MediaWiki: search -> summary cards -> the Parsoid article, `./Title`
+  links followed in-app; sites configured: Wikipedia in the user's
+  languages, ArchWiki, Wiktionary), **Search** (backends tried in the
+  configured order: SearXNG at a configured URL, Marginalia, a keyed
+  API if a key is set, DDG html last and allowed to break; Enter opens
+  a result in the page view, `o` in the browser), **Page** (a URL).
+  Launcher hooks are new launcher work: prefix words from the config
+  (`"w": "ctui-web wiki"`, `"?": "ctui-web search"`) run with the rest
+  of the line.
+- **i7. Gemini + Gopher** (~1 session). `gemini://` over conn.c/tls.c
+  with TOFU (fingerprints in `$XDG_STATE_HOME/ctui-web/known_hosts`, a
+  changed one asks), status lines (1x input prompts, 3x redirects, 2x
+  body by MIME type), a gemtext front end in src/markup (one of the
+  "other front ends" in the ctui-git section) with a fuzz case; Gopher
+  menus the same way. In ctui-web's page view with its back stack.
+- **Later, each on its own**: images in pages and feed lists (kitty,
+  through the thumbnail path), tier 2 (HN/Lobsters, Stack Exchange,
+  AUR, radio, launcher calculators, Mastodon read-only), tier 3 (LLM
+  chat pane, video, SoundCloud search).
+
 ## The pile (the user's items, in this order)
 
 - **ctui-git follow-ups**: GitHub support -- planned, its own section
   above (session 87).
 - **ctui-mail**: planned, its own section above (session 91).
+- **Integrations** (feeds, web pages, Gemini): planned, its own section
+  above (session 92); i0 + i1 done, next i2.
 
 ## Waiting on the user (their call, no hurry)
 

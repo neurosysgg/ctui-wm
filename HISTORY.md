@@ -1914,6 +1914,66 @@ Estimate: a session each.
 
 ## Session log
 
+Session 92 (2026-09-29): the integrations planned (PLAN.md
+"Integrations", from ctui-wm-integrations.md's study; the user agreed:
+the feed poller is its own process `ctui-feeds watch`, not a supervisor
+service; pieces ctui-mail needs too are built once) and their shared
+groundwork built: i0 + i1.
+- **i0, plugins/net**: http.c's reply parsing became a decoder fed in
+  pieces (`CTUI_WM_HTTP_DEC`: the head gathered a byte at a time, 1xx
+  skipped, then Content-Length / chunked (a state machine: size line,
+  data, CRLF; the last chunk ends it, trailers not waited for) / to the
+  end; on_head/on_body callbacks may stop it); `ctui_wm_http_parse()`
+  is it fed once, so one chunked decoder. net.c runs every exchange
+  through it and stops reading at the reply's end. `CTUI_WM_HTTP_REPLY`
+  gained `headers`/`headers_len` (after the body's NUL, one allocation:
+  `free(rep.body)` callers unchanged); net slots `header` and
+  `http_stream` (`CTUI_WM_HTTP_SINK`: head + body callbacks; no size
+  cap; timeout_ms up to the head, then per wait). Live: Arch news 200
+  with Last-Modified, then 304 on If-Modified-Since; SomaFM's endless
+  Icecast mp3 stopped by the sink at 200 KB (2.3 s).
+- **i1, src/web/ + helpers** (src/web: deps ALLOWED base + markup; in
+  APP_LIB and the tests' LIB_SRC, not in ctui-wm):
+  src/markup/xml.c (a lenient pull reader: tags with names as written,
+  attributes quoted/bare, CDATA, comments/PIs/doctype subsets skipped,
+  the declaration's encoding kept; content() reads an element's text or
+  raw inner XML up to its own close, only same-name opens counted, so
+  stray HTML inside doesn't matter), src/base/charset.c (iconv to
+  UTF-8, U+FFFD for what can't be read, latin-1/ASCII labels as
+  windows-1252; Content-Type charset; sniffing BOM / XML declaration /
+  meta), src/web/feed.c (RSS 2.0, RDF, Atom, JSON Feed -> one model;
+  summary/content always HTML; ids from guid/id/rdf:about, else link or
+  title; YouTube's media:group looked into; enclosures from
+  <enclosure>, Atom rel=enclosure, audio/video media:content, JSON
+  attachments; RFC 822 + RFC 3339 dates; discovery of a page's
+  alternate feed links -- YouTube channel and Mastodon profile pages
+  carry theirs, so no special cases), src/web/cache.c (a file per URL
+  by FNV-1a, the URL inside; validators, fetched-at, max-age;
+  mkstemp + rename; a hit touches the mtime, trim drops the least
+  recently used), src/web/fetch.c (detached worker threads with all
+  signals blocked, a refcount so free never waits; results through a
+  non-blocking pipe, a byte each; cancel for queued/running/done; the
+  cache in the worker: fresh answers without the net, else
+  If-None-Match/If-Modified-Since, a 304 refreshes the entry, a net
+  failure answers the stale copy; no-store kept out; Retry-After).
+  The net ops are passed in, so the tests use the linked-in client.
+- Measured: The Daily's whole feed (20 MB, 2990 episodes) parses in
+  0.43 s under ASan.
+- tests: net_test 43 -> 60, web_test 59 new (tests/data/feeds/: nine
+  real feeds cut to three items, fetched 2026-09-29 -- Arch, YouTube,
+  GitHub releases, HN, Lobsters, Mastodon, a podcast, Slashdot's
+  ISO-8859-1 RDF, JSON Feed; fetch/cache against a forked server, a
+  child per connection). Fuzz: http's split-invariance case (a reply
+  fed in random pieces decodes as whole), a new `feed` case (feeds,
+  XML walk, charsets, dates, links); ~12 min, no crashes. make test
+  2694/0, SAN web + net clean, lint 0 new (the pipe drain under the
+  lock baselined: non-blocking, and draining only there keeps a later
+  result's byte). `make format` also formatted session 91's mail and
+  moz files (lint had been red on them): their own commit.
+- Left: the final URL after redirects isn't in the reply (i5's relative
+  links); the fetcher has no streaming-to-file mode yet (i4's
+  downloads); `@user@instance` -> its .rss is the app's (i2).
+
 Session 91 (2026-09-28): ctui-mail planned (PLAN.md "ctui-mail"; the
 user: Thunderbird's credentials borrowed now, our own sign-in later; IDLE
 push + poll fallback; online + header cache first, offline its own plan;

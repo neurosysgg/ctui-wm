@@ -8,7 +8,10 @@ measurements) -- look things up there instead of re-deriving them. At
 the end of a session its entry goes on top of HISTORY.md's session log,
 PLAN.md's State/Next are brought up to date, and done items leave
 PLAN.md.
-`README.md` covers building/running. `notes/` holds the studies and
+`README.md` covers building/running. `ctui-wm-integrations.md` is the
+catalogue of outside services brought into the TUI (feeds, search,
+wikis, ...): what works, what's missing, the agreed order.
+`notes/` holds the studies and
 logs: `DESIGN.md` the original (partly superseded) design log,
 `STACK.md` the own-GUI-stack study (compositor, frames, TUI apps: where
 this went after phase 9), `HOST.md` the lean-hypervisor-host study

@@ -7,6 +7,7 @@ plugins/*.so
 tools/wlshot
 tools/vptr
 /ctui-*
+!/ctui-wm-integrations.md
 build/
 tools/wavebench
 compile_commands.json
