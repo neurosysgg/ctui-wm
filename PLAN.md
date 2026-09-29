@@ -6,13 +6,19 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-29, session 94)
+## State (2026-09-29, session 95)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 94 built ctui-mail's reader, b1 (`ctui-mail`:
+tried them). Latest: session 95 built the integrations' i2, ctui-feeds'
+reader (`ctui-feeds`: All / Starred / folders / feeds | items across
+feeds | an item, its linked page fetched when the feed has no text; add
+by URL, page or @user@host, rename, folder, remove, filter, star; `add`,
+`list`, `refresh`, `import`/`export` OPML from a shell; state shared
+safely between processes; HISTORY.md session 95; committed on the
+headless test results, not user-tried: the user has no feed list yet). Session 94 built ctui-mail's reader, b1 (`ctui-mail`:
 folders, the list paged in, messages with HTML/plain/quotes, attachments
 saved or opened, live through IDLE; the tray's "Open ctui-mail";
 tools/mail_fake.py; HISTORY.md session 94; committed, user-confirmed
@@ -128,15 +134,16 @@ ahead prefaulted (`MADV_WILLNEED`/`POPULATE_READ` from the UI tick, the
 way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 (b) is small; it trades a number for a new realtime path.
 
-**Next: i2** (ctui-feeds' reader, its section below), alternating with
-mail's **b2** (the header cache). The reader (b1) is committed and
-user-confirmed live (session 94). The watcher's autostart entry stays the
-user's call (`cp contrib/ctui-mail-watch.desktop ~/.config/autostart/`). ctui-git's GitHub steps a-e are done
-and committed; steps f+ (a local repo's GitHub side) stay in its section.
-Meanwhile the integrations' shared groundwork is done (i0 + i1, session
-92, their section below); their next step, i2 (ctui-feeds' reader),
-alternates with mail's so `html.c` and the shared helpers have one
-writer at a time.
+**Later, when the user has feeds to follow: they try ctui-feeds**
+(`make install`, `ctui-feeds add` a few or `ctui-feeds import` an OPML,
+then `ctui-feeds`); committed already on the headless tests. **Next:**
+mail's **b2** (the header cache),
+alternating with **i3** (`ctui-feeds watch`: the poller, tray,
+notifications, the reader reloading on its writes). The reader (b1) is
+committed and user-confirmed live (session 94). The watcher's autostart
+entry stays the user's call (`cp contrib/ctui-mail-watch.desktop
+~/.config/autostart/`). ctui-git's GitHub steps a-e are done and
+committed; steps f+ (a local repo's GitHub side) stay in its section.
 
 ## kitty fork (session 80)
 
@@ -653,7 +660,16 @@ steps so `html.c` and the shared helpers have one writer at a time.
   with nine real feeds in `tests/data/feeds/`, fuzz case `feed`.
   Left for the steps that need them: a streaming-to-file fetch (i4),
   the final URL after redirects (i5), `@user@instance` -> `.rss` (i2).
-- **i2. ctui-feeds, the reader** (~2 sessions). State in
+- **i2 done** (session 95, HISTORY.md; committed, not user-tried yet:
+  no feed list of theirs so far):
+  as planned below, plus `e` rename / `f` folder / `d` remove on a feed,
+  `add`/`remove`/`list`/`refresh` words, `src/web/url.c` (RFC 3986
+  joins: net's `ctui_wm_url_resolve()` is the redirect one). The page an
+  item links is shown as it is until i5's reader mode. Left for i3: the
+  reader reloading when another process writes (`reload_items()` is
+  there, nothing calls it yet), Retry-After/backoff per feed (the
+  reader's start-up refresh takes every feed older than 30 min).
+- **i2. ctui-feeds, the reader** (as planned, ~2 sessions). State in
   `$XDG_STATE_HOME/ctui-feeds/` (feeds + folders in one JSON; per feed
   its items with read/starred, kept 90 days or 500 items, starred kept
   always). Pages: Feeds (folders, unread counts) | Items (table: date,
@@ -715,7 +731,7 @@ steps so `html.c` and the shared helpers have one writer at a time.
   above (session 87).
 - **ctui-mail**: planned, its own section above (session 91).
 - **Integrations** (feeds, web pages, Gemini): planned, its own section
-  above (session 92); i0 + i1 done, next i2.
+  above (session 92); i0 + i1 + i2 done, next i3 (after mail's b2).
 
 ## Waiting on the user (their call, no hurry)
 

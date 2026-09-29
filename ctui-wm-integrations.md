@@ -6,10 +6,10 @@ what's missing and the agreed order; PLAN.md picks items up from here
 when they're scheduled, and HISTORY.md gets the write-ups once built.
 
 **Status (2026-09-29):** studied (session 91), planned as steps i0-i7
-(PLAN.md "Integrations", session 92), nothing built. The order
-at the end is agreed with the user. It waits for ctui-mail's
-ground-level IMAP/SMTP/auth work, which changes the same `plugins/net`
-and `src/markup`.
+(PLAN.md "Integrations", session 92); i0 + i1 (the shared groundwork,
+session 92) and i2 (ctui-feeds, the reader, session 95) built. The order
+at the end is agreed with the user; the steps alternate with ctui-mail's,
+which changes the same `plugins/net` and `src/markup`.
 
 ## Web tools (study, session 91)
 

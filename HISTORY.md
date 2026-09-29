@@ -1914,6 +1914,76 @@ Estimate: a session each.
 
 ## Session log
 
+Session 95 (2026-09-29): the integrations' i2, ctui-feeds' reader
+(PLAN.md "Integrations"), built as planned in one session.
+- **src/web/url.c**: `ctui_wm_url_join()`, RFC 3986 5.2 reference
+  resolution on strings, any scheme (dot segments removed, base's
+  fragment dropped); every example of RFC 3986 5.4.1/5.4.2 passes.
+  plugins/net's `ctui_wm_url_resolve()` (the redirect one, on parsed
+  http(s) URLs) stays as it is; PLAN's "it exists" meant that one, which
+  doesn't do relative references in general.
+- **apps/feeds** (pure, tested): store.c: `feeds.json` = the
+  subscriptions (URL, the user's name, folder; order added),
+  `items/FNV64(url).json` = what fetching brought (the feed's title and
+  site, checked/ok, the last failure, items with read/star/in-feed and
+  the first enclosure). Writes are a temporary file renamed in, under an
+  flock on `lock`. A subscription change rereads feeds.json under the
+  lock and applies the edit to it (another process's adds survive); an
+  items save merges the file first: flags we changed win, the rest are
+  the file's; an item there that isn't here and was seen after our last
+  sync came from another process (else we trimmed it); a newer
+  `checked` brings its title/err. reload_items() = the file with our
+  unsaved flag changes over it (for i3). merge(): new items unread (seen
+  = now; no date -> seen), known ones keep flags and take the feed's
+  newer text, the same id twice in a document once; then trimmed: kept
+  while in the feed, starred always, else seen in 90 days and the newest
+  500. opml.c: import (the outermost outline without an xmlUrl is the
+  folder; deeper ones join it; entities decoded; duplicates skipped;
+  `ctui_wm_feeds_opml_read()` pure for the fuzzer), export (OPML 2.0,
+  folders as outlines). refresh.c: a feed's request (Accept for feeds,
+  30 s, 16 MiB), a result merged + saved (HTTP status / failure into
+  err; a stale cache copy merges and says "offline: why"), typed URLs
+  (`@user@host` -> `https://host/@user.rss`, `feed:`, a bare host ->
+  https), the add step (a feed / a page's `<link rel=alternate>` joined
+  to its URL / neither), `add_now()` for the command line (two page hops
+  at most).
+- **apps/feeds/ui**: main.c (words `add [--folder=]`, `remove`, `list`,
+  `refresh`, `import`, `export`; plugins/net linked in, deps.py KNOWN),
+  reader.c (ctui-mail's layout: All / Starred / feeds without a folder /
+  folders with theirs, foldable; the list = the source's items across
+  feeds by date; a merge re-sorts a feed, so the cursor's and the open
+  item's (url, id) are kept before any change and found again after;
+  read/star flags saved a second later or on leaving the item; fetches
+  on src/web's fetcher (4 workers, the shared web cache): refresh jobs,
+  add jobs (following a page's feed link), the item's page (charset from
+  the type or sniffed, shown through markup's HTML); at start, feeds
+  checked > 30 min ago refresh; a round's tally in the status line),
+  rd_draw.c, rd_keys.c (dialogs: add into the selected folder, filter,
+  rename, folder, remove with Cancel focused; `y` copies by OSC 52 like
+  ctui-git). docs/feeds.md, contrib/ctui-feeds.desktop, docs/index.md.
+- On the way: `apps/feeds/poll.h` shadowed `<poll.h>` through
+  `-Iapps/feeds` (renamed refresh.h); a hand-counted literal length cut
+  the OPML export's header (every literal add now through a strlen
+  helper); `ui/reader_internal.h` beside mail's confused deps.py's
+  resolver (now `feeds_internal.h`: private headers want unique names);
+  SAN: `qsort(NULL, 0)` on an empty feed.
+- Verified headless: python's http.server on 127.0.0.1 serving
+  tests/data/feeds + a page naming one + a latin-1 page, scratch XDG
+  dirs/HOME/runtime dir: `add` (a page -> its Atom feed found, a 404, a
+  duplicate), `list`, `refresh` (cache: 0 new), `export`; the reader under
+  pty_harness: counts per feed/folder, the merged list, an item's text,
+  read marking, filter, star, the add dialog (a bare host -> https, a
+  plain http URL), a text-less item's page fetched and decoded ("Café"),
+  rename / folder / remove. 3.7 MB RSS, 1.0 MB PSS, 5 threads with six
+  feeds.
+- tests: feeds_test 41 (joins, typed URLs, the store incl. two
+  processes on one feed, OPML both ways, add steps, fetch results). make
+  test 2844/0, SAN feeds + web clean, lint 0 new; fuzz `feed` gained
+  cases 5-7 (joins with an idempotence check, OPML, typed URLs):
+  4 min clean (1962 in the corpus, 1837 edges).
+- Committed on these results (the user has no feed list yet: trying it
+  live comes later).
+
 Session 94 (2026-09-29): ctui-mail b1, the reader (PLAN.md
 "ctui-mail"); the user picked the layout (sidebar + list, a message
 opened over the list) and HTML first when a mail has both.
