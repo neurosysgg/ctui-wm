@@ -38,6 +38,8 @@ can keep your config open in the tab next to it.
 - [ctui-audio](audio.md): a small audio recorder/editor: record from a
   mic or what's playing, or open a sound file; a waveform coloured by its
   sound, zoom, select, play, save as WAV or FLAC.
+- [ctui-mail](mail.md): mail with Thunderbird's accounts: unread counts,
+  and a tray watcher announcing new mail.
 - [ctui-settings](settings.md): settings: keyboard, pointer and
   touchpad, idle and lock, written into the config in place.
 - [Command line](cli.md): every `ctui-wm` subcommand.

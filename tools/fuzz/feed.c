@@ -10,29 +10,6 @@
 #include "markup/xml.h"
 #include "web/feed.h"
 
-/* s[0..n) is well-formed UTF-8 */
-static int utf8_ok(const char *s, size_t n) {
-  const unsigned char *u = (const unsigned char *)s;
-  for (size_t i = 0; i < n;) {
-    unsigned char c = u[i];
-    size_t len = c < 0x80                 ? 1
-                 : c >= 0xc2 && c <= 0xdf ? 2
-                 : c >= 0xe0 && c <= 0xef ? 3
-                 : c >= 0xf0 && c <= 0xf4 ? 4
-                                          : 0;
-    if (!len || i + len > n) {
-      return 0;
-    }
-    for (size_t k = 1; k < len; k++) {
-      if ((u[i + k] & 0xc0) != 0x80) {
-        return 0;
-      }
-    }
-    i += len;
-  }
-  return 1;
-}
-
 static void feed(const uint8_t *data, size_t size) {
   char *buf = malloc(size ? size : 1);
   memcpy(buf, data, size);
@@ -94,7 +71,7 @@ static void charset(const uint8_t *data, size_t size) {
   memcpy(buf, text, n);
   CTUI_WM_BUF b = {0};
   ctui_wm_charset_utf8(label, buf, n, &b);
-  FUZZ_CHECK(!b.s || utf8_ok(b.s, b.len), "not UTF-8 out of %s", label);
+  FUZZ_CHECK(!b.s || fuzz_utf8_ok(b.s, b.len), "not UTF-8 out of %s", label);
   char cs[48];
   ctui_wm_charset_sniff(buf, n, cs, sizeof cs);
   free(b.s);

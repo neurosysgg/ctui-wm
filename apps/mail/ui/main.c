@@ -1,8 +1,9 @@
 /* ctui-mail (PLAN.md "ctui-mail"): Thunderbird's accounts, their
  * credentials borrowed from its profile. `ctui-mail accounts` lists them
  * and says whether each server's secret is there (never the secret
- * itself); `ctui-mail check` logs into each and counts its unread mail.
- * The reader comes with step b. */
+ * itself); `ctui-mail check` logs into each and counts its unread mail;
+ * `ctui-mail watch` keeps watching them from the tray (ui/watcher.h). The
+ * reader comes with step b. */
 /* explicit_bzero() is a GNU/BSD extension, not C11 */
 #define _DEFAULT_SOURCE
 
@@ -10,6 +11,9 @@
 #include "check.h"
 #include "prefs.h"
 #include "vault.h"
+
+#include "ui/load.h"
+#include "ui/watcher.h"
 
 #include "app/appshell.h"
 #include "base/config.h"
@@ -28,45 +32,14 @@
 static CTUI_WM_APPSHELL g_sh;
 
 static void usage(FILE *f) {
-  fprintf(f, "usage: ctui-mail accounts|check [--profile=DIR]\n"
+  fprintf(f, "usage: ctui-mail accounts|check|watch [--profile=DIR]\n"
              "  accounts  Thunderbird's mail accounts (its profile, "
              "read-only) and whether\n            each server's password "
              "or OAuth2 token is there (never shown)\n"
              "  check     log into each account, count its unread mail "
-             "(INBOX)\n");
-}
-
-/* the primary password from the terminal, not echoed: a new string, or
- * NULL */
-static char *ask_password(void) {
-  int fd = open("/dev/tty", O_RDWR | O_CLOEXEC);
-  if (fd < 0) {
-    return NULL;
-  }
-  struct termios old, raw;
-  int have = tcgetattr(fd, &old) == 0;
-  if (have) {
-    raw = old;
-    raw.c_lflag &= ~(tcflag_t)ECHO;
-    tcsetattr(fd, TCSAFLUSH, &raw);
-  }
-  const char *prompt = "Thunderbird's primary password: ";
-  (void)!write(fd, prompt, strlen(prompt));
-  char buf[512];
-  size_t n = 0;
-  char c;
-  while (n + 1 < sizeof buf && read(fd, &c, 1) == 1 && c != '\n') {
-    buf[n++] = c;
-  }
-  buf[n] = '\0';
-  (void)!write(fd, "\n", 1);
-  if (have) {
-    tcsetattr(fd, TCSAFLUSH, &old);
-  }
-  close(fd);
-  char *s = strdup(buf);
-  explicit_bzero(buf, sizeof buf);
-  return s;
+             "(INBOX)\n"
+             "  watch     stay in the tray: unread counts, a notification "
+             "per new mail\n");
 }
 
 static void server_line(const CTUI_WM_MAIL_VAULT *v,
@@ -98,85 +71,9 @@ static void server_line(const CTUI_WM_MAIL_VAULT *v,
   printf("%s: %s\n", what, empty ? "empty" : "found");
 }
 
-/* what both commands start from */
-typedef struct {
-  char profile[4096];
-  CTUI_WM_MAIL_ACCOUNT *acc;
-  int n;
-  CTUI_WM_MAIL_VAULT v;
-  int have_vault;
-} MAIL;
-
-/* profile's accounts read and its logins opened (asking for a primary
- * password): 0 (have_vault says whether the secrets can be read), or -1
- * (said on stderr) */
-static int load(MAIL *m, const char *profile_arg) {
-  char err[512];
-  memset(m, 0, sizeof *m);
-  if (profile_arg) {
-    snprintf(m->profile, sizeof m->profile, "%s", profile_arg);
-  } else if (ctui_wm_mail_thunderbird(m->profile, sizeof m->profile, err,
-                                      sizeof err) != 0) {
-    fprintf(stderr, "ctui-mail: %s\n", err);
-    return -1;
-  }
-  char path[4200];
-  snprintf(path, sizeof path, "%s/prefs.js", m->profile);
-  char *text = ctui_wm_config_read(path);
-  if (!text) {
-    fprintf(stderr, "ctui-mail: %s: can't read it\n", path);
-    return -1;
-  }
-  CTUI_WM_PREFS prefs;
-  int rc = ctui_wm_prefs_parse(text, &prefs);
-  free(text);
-  if (rc != 0 || ctui_wm_mail_accounts(&prefs, &m->acc, &m->n) != 0) {
-    fprintf(stderr, "ctui-mail: out of memory\n");
-    ctui_wm_prefs_free(&prefs);
-    return -1;
-  }
-  if (prefs.bad) {
-    ctui_logf(E_WRN, "[CTUI_WM:MAIL] %s: %d statements skipped", path,
-              prefs.bad);
-  }
-  ctui_wm_prefs_free(&prefs);
-
-  const CTUI_WM_PLUGIN *p = ctui_wm_plugin_load("moz", NULL, err, sizeof err);
-  if (!p || !p->moz) {
-    fprintf(stderr, "ctui-mail: the moz plugin: %s\n",
-            p ? "no key database slot" : err);
-    return 0;
-  }
-  rc =
-      ctui_wm_mail_vault_open(&m->v, p->moz, m->profile, NULL, err, sizeof err);
-  if (rc == 1) {
-    char *pw = ask_password();
-    rc = pw ? ctui_wm_mail_vault_open(&m->v, p->moz, m->profile, pw, err,
-                                      sizeof err)
-            : -1;
-    if (pw) {
-      explicit_bzero(pw, strlen(pw));
-      free(pw);
-    }
-  }
-  m->have_vault = rc == 0;
-  if (!m->have_vault) {
-    fprintf(stderr, "ctui-mail: %s\n", err);
-  }
-  return 0;
-}
-
-static void unload(MAIL *m) {
-  if (m->have_vault) {
-    ctui_wm_mail_vault_close(&m->v);
-  }
-  ctui_wm_plugin_unload_all();
-  free(m->acc);
-}
-
 static int accounts(const char *profile_arg) {
-  MAIL m;
-  if (load(&m, profile_arg) != 0) {
+  CTUI_WM_MAIL_UI m;
+  if (ctui_wm_mail_ui_load(&m, profile_arg) != 0) {
     return 1;
   }
   CTUI_WM_MAIL_VAULT none = {0};
@@ -198,7 +95,7 @@ static int accounts(const char *profile_arg) {
     }
   }
   int ok = m.have_vault;
-  unload(&m);
+  ctui_wm_mail_ui_unload(&m);
   return ok ? 0 : 1;
 }
 
@@ -218,33 +115,25 @@ static void *check_one(void *arg) {
 }
 
 static int check(const char *profile_arg) {
-  MAIL m;
-  if (load(&m, profile_arg) != 0) {
+  CTUI_WM_MAIL_UI m;
+  if (ctui_wm_mail_ui_load(&m, profile_arg) != 0) {
     return 1;
   }
   if (!m.have_vault) {
-    unload(&m);
+    ctui_wm_mail_ui_unload(&m);
     return 1;
   }
   JOB *jobs = calloc(m.n ? (size_t)m.n : 1, sizeof *jobs);
   if (!jobs) {
-    unload(&m);
+    ctui_wm_mail_ui_unload(&m);
     return 1;
   }
   /* NSS on this thread only: the secrets first, then the threads */
   for (int i = 0; i < m.n; i++) {
     JOB *j = &jobs[i];
     j->a = &m.acc[i];
-    int li = ctui_wm_mail_vault_find(&m.v, &j->a->in);
-    if (li < 0) {
-      snprintf(j->out.err, sizeof j->out.err, "no saved %s",
-               j->a->in.auth == CTUI_WM_MAIL_AUTH_OAUTH2 ? "token"
-                                                         : "password");
-      continue;
-    }
-    snprintf(j->scope, sizeof j->scope, "%s", m.v.logins[li].realm);
-    j->secret =
-        ctui_wm_mail_vault_secret(&m.v, li, j->out.err, sizeof j->out.err);
+    j->secret = ctui_wm_mail_ui_secret(&m, j->a, j->scope, sizeof j->scope,
+                                       j->out.err, sizeof j->out.err);
     if (j->secret) {
       j->started = pthread_create(&j->thread, NULL, check_one, j) == 0;
       if (!j->started) {
@@ -277,7 +166,7 @@ static int check(const char *profile_arg) {
     }
   }
   free(jobs);
-  unload(&m);
+  ctui_wm_mail_ui_unload(&m);
   return failed ? 1 : 0;
 }
 
@@ -307,6 +196,9 @@ int main(int argc, char **argv) {
   }
   if (cmd && !strcmp(cmd, "check")) {
     return check(profile);
+  }
+  if (cmd && !strcmp(cmd, "watch")) {
+    return ctui_wm_mail_ui_watch(profile);
   }
   usage(stderr);
   return 2;

@@ -1,14 +1,16 @@
 /* ctui-mail's parsers of outside input: Thunderbird's prefs.js (and the
  * accounts read from it, each server's OAuth2 provider), its logins.json,
  * an IMAP server's responses (and the literal count a line ends with), a
- * token endpoint's reply, base64. First byte: 0 = prefs.js, 1 =
- * logins.json, 2 = an IMAP response, 3 = a token reply, 4 = base64. */
+ * token endpoint's reply, base64, a header's text (encoded words). First
+ * byte: 0 = prefs.js, 1 = logins.json, 2 = an IMAP response, 3 = a token
+ * reply, 5 = header text, anything else = base64. */
 #include "fuzz.h"
 
 #include "logins.h"
 #include "mail/accounts.h"
 #include "mail/b64.h"
 #include "mail/imap.h"
+#include "mail/mime.h"
 #include "mail/oauth.h"
 #include "mail/prefs.h"
 
@@ -124,6 +126,21 @@ static void b64(const uint8_t *data, size_t size) {
   free(out);
 }
 
+static void header(const uint8_t *data, size_t size) {
+  CTUI_WM_BUF b = {0};
+  ctui_wm_mail_header_text((const char *)data, size, &b);
+  for (size_t i = 0; i < b.len; i++) {
+    unsigned char c = (unsigned char)b.s[i];
+    FUZZ_CHECK(c >= 0x20 && c != 0x7F, "a control character left");
+    FUZZ_CHECK(!(c == 0xC2 && i + 1 < b.len &&
+                 (unsigned char)b.s[i + 1] >= 0x80 &&
+                 (unsigned char)b.s[i + 1] <= 0x9F),
+               "a C1 control left");
+  }
+  FUZZ_CHECK(fuzz_utf8_ok(b.s ? b.s : "", b.len), "not UTF-8");
+  free(b.s);
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size == 0) {
     return 0;
@@ -140,6 +157,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     break;
   case 3:
     token(data + 1, size - 1);
+    break;
+  case 5:
+    header(data + 1, size - 1);
     break;
   default:
     b64(data + 1, size - 1);

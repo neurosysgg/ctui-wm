@@ -100,12 +100,13 @@ endif
 BUS ?= systemd
 ifeq ($(BUS),basu)
 CFLAGS += -DCTUI_WM_BASU $(shell pkg-config --cflags basu)
-LDLIBS += $(shell pkg-config --libs basu)
+BUS_LIBS = $(shell pkg-config --libs basu)
 else ifeq ($(BUS),systemd)
-LDLIBS += -lsystemd
+BUS_LIBS = -lsystemd
 else
 $(error BUS=$(BUS): systemd or basu)
 endif
+LDLIBS += $(BUS_LIBS)
 
 # Wayland protocol glue, generated: the clipboard's ext-data-control-v1,
 # the outputs' xdg-output, idle's ext-idle-notify, and (not in
@@ -191,11 +192,13 @@ APP_OBJ_audio = $(UDSP_OBJ)
 # ctui-mail: finding Thunderbird's profile and reading its logins.json are
 # plugins/moz's pure half
 # (its key database is moz.so: NSS stays out); IMAP, SMTP and the OAuth2
-# refresh over plugins/net's client, linked in (mbedtls: this binary's)
+# refresh over plugins/net's client, linked in (mbedtls: this binary's);
+# `ctui-mail watch` is a tray item and sends notifications (sd-bus)
 APP_EXTRA_mail = plugins/moz/profile.c plugins/moz/logins.c src/xdg/ini.c \
-	src/base/plugin.c $(filter-out plugins/net/plugin.c,$(wildcard plugins/net/*.c))
+	src/base/plugin.c src/base/bus.c \
+	$(filter-out plugins/net/plugin.c,$(wildcard plugins/net/*.c))
 APP_CFLAGS_mail = -Iplugins/moz $(NET_CFLAGS)
-APP_LIBS_mail = $(NET_LIBS) -lpthread
+APP_LIBS_mail = $(NET_LIBS) $(BUS_LIBS) -lpthread
 
 # every source compiles once, into build/BUS-OPT/ (the same path under it;
 # ctui and c-µdsp under ctui/ and udsp/, wherever CTUI_DIR/UDSP_DIR point),

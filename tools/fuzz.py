@@ -213,7 +213,9 @@ def seeds(name):
                 b"\x02+ eyJzdGF0dXMiOiI0MDAifQ==",
                 b'\x03{"access_token":"A","expires_in":3599,"refresh_token":"R2"}',
                 b'\x03{"error":"invalid_grant","error_description":"a\\r\\nb"}',
-                b"\x04AHVz ZXIA\r\ncHc="]
+                b"\x04AHVz ZXIA\r\ncHc=",
+                b"\x05Re: =?UTF-8?B?R3LDvMOfZQ==?= =?iso-8859-1?q?M=FCn_x?=\r\n"
+                b"\t=?utf-8*de?Q?a=E2=82?= =?utf-8?Q?=AC?= raw \xc3\xa4 \x1b[1m"]
     if name == "feed":
         feeds = [read(p) for p in
                  sorted(glob.glob(os.path.join(ROOT, "tests/data/feeds/*")))]

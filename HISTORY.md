@@ -1914,6 +1914,63 @@ Estimate: a session each.
 
 ## Session log
 
+Session 93 (2026-09-29): the user ran `ctui-mail accounts` + `check`
+live (a2's first run), which crashed; fixed, then a3, the watcher.
+- **The crash: plugins/net/tls.c** (`double free or corruption`): check
+  runs an account per thread and the once-per-process TLS setup was a
+  plain `g_ready` flag, so several threads parsed the CA bundle into the
+  same `g_ca` at once (the core dump: two threads inside
+  `mbedtls_x509_crt_parse_file`). Behind it: Arch's mbedtls/tf-psa-crypto
+  has no MBEDTLS_THREADING_C, so PSA's key slots and RNG aren't guarded
+  either. Fix: `pthread_once` for setup (a failed one stays failed, its
+  why kept), and every mbedtls call under one process-wide mutex, never
+  held across the poll() waits -- connections overlap on the network,
+  the crypto takes turns. net_test: TLS started from 8 threads at once
+  on socketpairs with a closed far end (setup + a ClientHello's key
+  share, no server): crashed before, 30/30 after.
+- **Live facts** (the user's run, all 5 accounts): unread/total came back
+  for each; key4.db has no primary password and reads fine; Microsoft
+  sent a new refresh token on refresh (noticed, not kept, as planned).
+- **a3, `ctui-mail watch`**: apps/mail/mime.c (header text: RFC 2047
+  words, a run in one charset joined before iconv so split characters
+  read, the space between words dropped, raw 8-bit as UTF-8, C0 ->
+  space, C1 dropped; fuzz case 5), imapc EXAMINE / UID SEARCH /
+  envelopes (sender name else address, subject; decoded) / IDLE (begin,
+  wait on socket + a wake fd -- "* OK" keepalives skipped, a server-ended
+  IDLE handled --, done; close ends an IDLE first), check.c's login split
+  out as `ctui_wm_mail_login()` with the OAuth2 access token kept until 5
+  min before it runs out, apps/mail/watch.c (per account thread: login,
+  EXAMINE, the unseen UIDs; new = unseen above the highest UID looked at
+  (none at the first look; UIDVALIDITY change resets); IDLE, re-IDLE
+  every 25 min, NOOP polling every 3 min without IDLE; a poke pipe:
+  quit / check now / reconnect; backoff 5 s doubling to 5 min, reset by
+  a session of a minute; keepalive 60 s), apps/mail/ui/load.c (the
+  profile loading main.c had, plus the secret lookup), ui/watcher.c:
+  SNI item (Passive/Active/NeedsAttention, icon names mail-unread /
+  mail-read plus a drawn 22/44 px envelope pixmap, tooltip = the
+  accounts' lines), dbusmenu (accounts disabled, Check now, Quit),
+  Notify (desktop-entry, category email.arrived; body escaped), re-register
+  on a new StatusNotifierWatcher, logind PrepareForSleep(false) ->
+  reconnect all, single instance by the name org.ctuiwm.MailWatch,
+  PR_SET_DUMPABLE 0, NSS unloaded once the secrets are read. Activate =
+  check now + attention cleared ("Open ctui-mail" waits for the reader).
+  Makefile: BUS_LIBS (ctui-mail links sd-bus). docs/mail.md,
+  contrib/ctui-mail-watch.desktop (autostart: the user copies it).
+- Verified headless: a scratch Thunderbird-shaped profile (NSS SDR,
+  plain IMAP on 127.0.0.1), a Python fake IMAP server delivering on
+  SIGUSR1, a fake StatusNotifierWatcher + Notifications on
+  tools/private-bus: registration, properties, GetLayout /
+  GetGroupProperties, push -> notification ("Jürgen" / "Grüße 1 &lt;b&gt;"),
+  NeedsAttention -> Activate -> Active, menu Quit and SIGTERM -> LOGOUT,
+  exit 0. RSS 5.4 MB (0.9 anon; 9.5 with NSS kept loaded).
+- tests: mail_test 91 -> 123 (header text, EXAMINE/SEARCH/envelopes/IDLE
+  against a scripted server that can now pause -- `~` -- and push; the
+  watcher end to end and its backoff), net_test +1. make test 2727/0,
+  SAN mail + net clean, lint 0 new, fuzz mail 3 min clean.
+  tools/fuzz/fuzz.h gained feed's UTF-8 check (fuzz_utf8_ok).
+- The user ran `ctui-mail watch` live in a background shell: working.
+  Committed: the TLS fix, then a3.
+
 Session 92 (2026-09-29): the integrations planned (PLAN.md
 "Integrations", from ctui-wm-integrations.md's study; the user agreed:
 the feed poller is its own process `ctui-feeds watch`, not a supervisor

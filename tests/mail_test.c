@@ -6,7 +6,9 @@
  * responses parsed, base64, the OAuth2 refresh's request and replies, and
  * whole sessions against servers forked on 127.0.0.1 (IMAP scripted
  * command by command, a token endpoint): logging in each way, STATUS, a
- * refused XOAUTH2, `check` end to end. TLS itself runs live only. */
+ * refused XOAUTH2, `check` end to end. Step a3: header text (encoded
+ * words), EXAMINE/SEARCH/envelopes/IDLE, and the watcher against a server
+ * that pushes new mail mid-IDLE. TLS itself runs live only. */
 /* explicit_bzero(), mkdtemp() */
 #define _DEFAULT_SOURCE
 
@@ -15,9 +17,11 @@
 #include "mail/check.h"
 #include "mail/imap.h"
 #include "mail/imapc.h"
+#include "mail/mime.h"
 #include "mail/oauth.h"
 #include "mail/prefs.h"
 #include "mail/vault.h"
+#include "mail/watch.h"
 
 #include "keydb.h"
 #include "logins.h"
@@ -30,6 +34,7 @@
 #include <nssb64.h>
 #include <pk11pub.h>
 #include <pk11sdr.h>
+#include <pthread.h>
 #include <secitem.h>
 
 #include <arpa/inet.h>
@@ -625,7 +630,7 @@ static int read_line(int fd, char *buf, size_t cap) {
 typedef struct {
   const char *expect; /* what the line starts with after its tag (or,
                        * untagged, itself) */
-  const char *reply;  /* "$" = the line's tag */
+  const char *reply;  /* "$" = the line's tag, "~" = a 200 ms pause */
 } STEP;
 
 /* an IMAP server: greet, then per step a line read and checked, a reply
@@ -666,6 +671,8 @@ static pid_t imap_server(const char *greet, const STEP *steps, int n,
     for (const char *r = steps[i].reply; *r; r++) {
       if (*r == '$') {
         dprintf(fd, "%s", tag);
+      } else if (*r == '~') {
+        usleep(200000);
       } else {
         (void)!write(fd, r, 1);
       }
@@ -788,6 +795,232 @@ static void test_imapc(void) {
                                       2000, g_err, sizeof g_err) != 0 &&
                        g_err[0],
                    "nothing listening: refused, with why");
+}
+
+static void test_header_text(void) {
+  static const struct {
+    const char *in, *want, *what;
+  } cases[] = {
+      {"plain  words\r\n\tfolded", "plain words folded", "unfolded"},
+      {"=?UTF-8?B?R3LDvMOfZQ==?=", "Grüße", "B"},
+      {"=?iso-8859-1?q?M=FCnchen_Stadt?=", "München Stadt", "Q, latin-1"},
+      {"=?UTF-8?Q?a?= =?UTF-8?Q?b?=", "ab", "space between two words dropped"},
+      {"Re: =?utf-8?b?w6Q=?= x", "Re: ä x", "raw text around a word"},
+      {"=?UTF-8?B?w6A=?==?UTF-8?B?4oKs?=", "à€", "adjacent, no space"},
+      {"=?UTF-8?B?4g==?= =?UTF-8?B?gqw=?=", "€", "a character split in two"},
+      {"=?UTF-8*de?Q?Hallo?=", "Hallo", "RFC 2231 language"},
+      {"=?UTF-8?X?nope?= =?bad", "=?UTF-8?X?nope?= =?bad", "not words"},
+      {"=?UTF-8?Q?bell=07esc=1B[31m?=", "bell esc [31m", "controls: spaces"},
+      {"=?UTF-8?B?wp8=?=x", "x", "a C1 control dropped"},
+      {"", "", "empty"},
+  };
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+    CTUI_WM_BUF b = {0};
+    ctui_wm_mail_header_text(cases[i].in, strlen(cases[i].in), &b);
+    const char *got = b.s ? b.s : "";
+    CTUI_TEST_ASSERT(!strcmp(got, cases[i].want),
+                     "header text, %s: \"%s\" (want \"%s\")", cases[i].what,
+                     got, cases[i].want);
+    free(b.s);
+  }
+}
+
+static void test_imapc_mailbox(void) {
+  int port;
+  CTUI_WM_IMAPC c;
+  const STEP steps[] = {
+      {"CAPABILITY", "* CAPABILITY IMAP4rev1 IDLE\r\n$ OK\r\n"},
+      {"EXAMINE INBOX",
+       "* 12 EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY 7] v\r\n"
+       "* OK [UIDNEXT 55] n\r\n$ OK [READ-ONLY] done\r\n"},
+      {"UID SEARCH UNSEEN", "* SEARCH 50 3 41\r\n$ OK\r\n"},
+      {"UID FETCH 50,41 (UID ENVELOPE)",
+       "* 11 FETCH (UID 50 ENVELOPE (\"d\" \"=?UTF-8?Q?Gr=C3=BC=C3=9Fe?=\" "
+       "((\"=?UTF-8?B?SsO8cmdlbg==?=\" NIL \"j\" \"example.de\")) NIL NIL "
+       "NIL NIL NIL NIL \"<m@x>\"))\r\n"
+       "* 9 FETCH (ENVELOPE (NIL NIL ((NIL NIL \"bob\" \"b.test\")) NIL NIL NIL "
+       "NIL NIL NIL NIL) UID 41)\r\n$ OK\r\n"},
+      {"IDLE", "+ idling\r\n* OK Still here\r\n~* 13 EXISTS\r\n"},
+      {"DONE", "* 1 EXPUNGE\r\n$ OK IDLE done\r\n"},
+      {"IDLE", "+ idling\r\n"},
+      {"DONE", "$ OK\r\n"},
+      {"LOGOUT", "$ OK\r\n"},
+  };
+  int n_steps = (int)(sizeof steps / sizeof *steps);
+  pid_t pid = imap_server("* OK hi", steps, n_steps, &port);
+  if (ctui_wm_imapc_open(&c, "127.0.0.1", port, CTUI_WM_MAIL_TLS_NONE, 5000,
+                         g_err, sizeof g_err) != 0) {
+    CTUI_TEST_ASSERT(0, "open (%s)", g_err);
+    server_status(pid);
+    return;
+  }
+  CTUI_WM_IMAPC_STATUS st;
+  CTUI_TEST_ASSERT(
+      ctui_wm_imapc_examine(&c, "INBOX", &st, g_err, sizeof g_err) == 0 &&
+          st.messages == 12 && st.uidnext == 55 && st.uidvalidity == 7 &&
+          st.unseen == -1,
+      "EXAMINE: EXISTS, UIDNEXT and UIDVALIDITY from its responses");
+  unsigned *uids;
+  int n;
+  CTUI_TEST_ASSERT(
+      ctui_wm_imapc_search(&c, "UNSEEN", &uids, &n, g_err, sizeof g_err) == 0 &&
+          n == 3 && uids[0] == 3 && uids[1] == 41 && uids[2] == 50,
+      "UID SEARCH: the UIDs, sorted");
+  free(uids);
+  CTUI_WM_IMAPC_ENVELOPE env[2];
+  int got = 0;
+  unsigned want[] = {50, 41};
+  int ok = ctui_wm_imapc_envelopes(&c, want, 2, env, &got, g_err,
+                                   sizeof g_err) == 0 &&
+           got == 2;
+  CTUI_TEST_ASSERT(ok && env[0].uid == 50 && !strcmp(env[0].from, "Jürgen") &&
+                       !strcmp(env[0].subject, "Grüße"),
+                   "envelopes: the sender's name and subject decoded");
+  CTUI_TEST_ASSERT(ok && env[1].uid == 41 &&
+                       !strcmp(env[1].from, "bob@b.test") && !env[1].subject[0],
+                   "envelopes: no name -> the address; UID after ENVELOPE");
+  CTUI_TEST_ASSERT(ctui_wm_imapc_idle_begin(&c, g_err, sizeof g_err) == 0,
+                   "IDLE: the server's + taken");
+  long t0 = ctui_wm_net_now();
+  int r = ctui_wm_imapc_idle_wait(&c, -1, t0 + 3000, g_err, sizeof g_err);
+  CTUI_TEST_ASSERT(r == 1 && ctui_wm_net_now() - t0 >= 150,
+                   "IDLE: the keepalive skipped, the pushed EXISTS wakes it");
+  CTUI_TEST_ASSERT(ctui_wm_imapc_idle_done(&c, g_err, sizeof g_err) == 0,
+                   "DONE: read up to IDLE's OK, past an EXPUNGE");
+  int pfd[2];
+  CTUI_TEST_ASSERT(pipe(pfd) == 0, "a pipe");
+  ctui_wm_imapc_idle_begin(&c, g_err, sizeof g_err);
+  t0 = ctui_wm_net_now();
+  r = ctui_wm_imapc_idle_wait(&c, pfd[0], t0 + 150, g_err, sizeof g_err);
+  CTUI_TEST_ASSERT(r == 0 && ctui_wm_net_now() - t0 >= 150,
+                   "IDLE: nothing until the time's up -> 0");
+  (void)!write(pfd[1], "c", 1);
+  r = ctui_wm_imapc_idle_wait(&c, pfd[0], ctui_wm_net_now() + 3000, g_err,
+                              sizeof g_err);
+  CTUI_TEST_ASSERT(r == 2, "IDLE: the wake fd -> 2");
+  close(pfd[0]);
+  close(pfd[1]);
+  /* close ends the IDLE itself, then LOGOUT */
+  ctui_wm_imapc_close(&c);
+  CTUI_TEST_ASSERT(server_status(pid) == 0,
+                   "the server got every command as expected");
+}
+
+/* --- the watcher --- */
+
+typedef struct {
+  CTUI_WM_MAIL_WATCH *w;
+  CTUI_WM_MAIL_WATCH_EVENT ev[16];
+  int n;
+  int quit_on; /* poke 'q' at this event kind */
+} WATCHED;
+
+static void on_watch(const CTUI_WM_MAIL_WATCH_EVENT *e, void *ud) {
+  WATCHED *wd = ud;
+  if (wd->n < 16) {
+    wd->ev[wd->n++] = *e;
+  }
+  if (e->kind == wd->quit_on) {
+    ctui_wm_mail_watch_poke(wd->w, 'q');
+  }
+}
+
+static void watch_account(CTUI_WM_MAIL_ACCOUNT *a, int port) {
+  memset(a, 0, sizeof *a);
+  snprintf(a->id, sizeof a->id, "account1");
+  snprintf(a->in.type, sizeof a->in.type, "imap");
+  snprintf(a->in.host, sizeof a->in.host, "127.0.0.1");
+  snprintf(a->in.user, sizeof a->in.user, "a@example.de");
+  a->in.port = port;
+  a->in.tls = CTUI_WM_MAIL_TLS_NONE;
+  a->in.auth = CTUI_WM_MAIL_AUTH_PASSWORD;
+}
+
+static void test_watch(void) {
+  int port;
+  /* the first look: 2 unseen, nothing new; then 11 pushed mid-IDLE */
+  const STEP steps[] = {
+      {"LOGIN a@example.de secret", "$ OK [CAPABILITY IMAP4rev1 IDLE] in\r\n"},
+      {"EXAMINE INBOX", "* 3 EXISTS\r\n* OK [UIDVALIDITY 7] v\r\n"
+                        "* OK [UIDNEXT 11] n\r\n$ OK\r\n"},
+      {"UID SEARCH UNSEEN", "* SEARCH 8 10\r\n$ OK\r\n"},
+      {"IDLE", "+ idling\r\n~* 4 EXISTS\r\n"},
+      {"DONE", "$ OK\r\n"},
+      {"UID SEARCH UNSEEN", "* SEARCH 8 10 11\r\n$ OK\r\n"},
+      {"UID FETCH 11 (UID ENVELOPE)",
+       "* 4 FETCH (UID 11 ENVELOPE (NIL \"hello\" ((\"Ann\" NIL \"a\" "
+       "\"x.de\")) NIL NIL NIL NIL NIL NIL NIL))\r\n$ OK\r\n"},
+      {"IDLE", "+ idling\r\n"},
+      {"DONE", "$ OK\r\n"},
+      {"LOGOUT", "$ OK\r\n"},
+  };
+  pid_t pid = imap_server("* OK [CAPABILITY IMAP4rev1] hi", steps,
+                          (int)(sizeof steps / sizeof *steps), &port);
+  CTUI_WM_MAIL_ACCOUNT a;
+  watch_account(&a, port);
+  CTUI_WM_MAIL_WATCH w = {
+      .a = &a, .index = 2, .secret = "secret", .timeout_ms = 5000};
+  WATCHED wd = {.w = &w, .quit_on = CTUI_WM_MAIL_WATCH_NEW};
+  w.report = on_watch;
+  w.ud = &wd;
+  CTUI_TEST_ASSERT(ctui_wm_mail_watch_init(&w) == 0, "watch: init");
+  ctui_wm_mail_watch_run(&w);
+  CTUI_TEST_ASSERT(server_status(pid) == 0,
+                   "watch: login, EXAMINE, SEARCH, IDLE, the push, SEARCH, "
+                   "FETCH, IDLE, quit");
+  CTUI_TEST_ASSERT(wd.n == 4, "watch: 4 events (%d)", wd.n);
+  if (wd.n == 4) {
+    CTUI_TEST_ASSERT(wd.ev[0].kind == CTUI_WM_MAIL_WATCH_COUNTS &&
+                         wd.ev[0].unseen == 2 && wd.ev[0].messages == 3 &&
+                         wd.ev[0].idle && wd.ev[0].account == 2,
+                     "watch: the first look's counts, nothing new");
+    CTUI_TEST_ASSERT(wd.ev[1].kind == CTUI_WM_MAIL_WATCH_COUNTS &&
+                         wd.ev[1].unseen == 3 && wd.ev[1].messages == 4,
+                     "watch: after the push, EXISTS counted");
+    CTUI_TEST_ASSERT(wd.ev[2].kind == CTUI_WM_MAIL_WATCH_NEW &&
+                         wd.ev[2].fresh == 1 && wd.ev[2].n_mail == 1 &&
+                         wd.ev[2].mail[0].uid == 11 &&
+                         !strcmp(wd.ev[2].mail[0].from, "Ann") &&
+                         !strcmp(wd.ev[2].mail[0].subject, "hello"),
+                     "watch: the new one's sender and subject");
+    CTUI_TEST_ASSERT(wd.ev[3].kind == CTUI_WM_MAIL_WATCH_STOPPED,
+                     "watch: stopped after the poke");
+  }
+  ctui_wm_mail_watch_free(&w);
+
+  /* refused, then nothing listening: errors with a doubling backoff, until
+   * the poke */
+  const STEP refuse[] = {
+      {"LOGIN a@example.de secret", "$ NO [AUTHENTICATIONFAILED] nope\r\n"},
+      {"LOGOUT", "$ OK\r\n"},
+  };
+  pid = imap_server("* OK [CAPABILITY IMAP4rev1] hi", refuse, 2, &port);
+  watch_account(&a, port);
+  w = (CTUI_WM_MAIL_WATCH){.a = &a,
+                           .secret = "secret",
+                           .timeout_ms = 2000,
+                           .backoff_ms = 100,
+                           .backoff_max_ms = 150};
+  wd = (WATCHED){.w = &w, .quit_on = -1};
+  w.report = on_watch;
+  w.ud = &wd;
+  ctui_wm_mail_watch_init(&w);
+  pthread_t th;
+  pthread_create(&th, NULL, ctui_wm_mail_watch_run, &w);
+  usleep(600000);
+  ctui_wm_mail_watch_poke(&w, 'q');
+  pthread_join(th, NULL);
+  server_status(pid);
+  CTUI_TEST_ASSERT(wd.n >= 4 && wd.ev[0].kind == CTUI_WM_MAIL_WATCH_ERROR &&
+                       strstr(wd.ev[0].err, "nope") &&
+                       wd.ev[0].retry_ms == 100 &&
+                       wd.ev[1].kind == CTUI_WM_MAIL_WATCH_ERROR &&
+                       wd.ev[1].retry_ms == 150 && wd.ev[2].retry_ms == 150,
+                   "watch: the server's why, retried after 100, 150, 150 ms");
+  CTUI_TEST_ASSERT(wd.n > 0 &&
+                       wd.ev[wd.n - 1].kind == CTUI_WM_MAIL_WATCH_STOPPED,
+                   "watch: a poke ends the backoff at once");
+  ctui_wm_mail_watch_free(&w);
 }
 
 /* a token endpoint: one POST read, checked for want in its body, reply
@@ -929,6 +1162,9 @@ int main(void) {
   test_imap_parse();
   test_b64();
   test_imapc();
+  test_header_text();
+  test_imapc_mailbox();
+  test_watch();
   test_oauth_refresh();
   char cmd[128];
   snprintf(cmd, sizeof cmd, "rm -rf %s", g_root);

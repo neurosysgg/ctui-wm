@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ctui-mail watcher
+Comment=Unread mail in the tray, a notification per new mail (Thunderbird's accounts)
+Exec=ctui-mail watch
+Icon=mail-unread
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

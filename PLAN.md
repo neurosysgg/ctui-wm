@@ -12,7 +12,12 @@ leaves this file.
 the user's desktop, as river's window manager, logged into through
 greetd + tuigreet, with the built-in apps `ctui-files`, `ctui-settings`,
 `ctui-vms` and `ctui-git` (phase 12 and the pile; the user installed and
-tried them). Latest: session 92 planned the integrations (feeds, web
+tried them). Latest: session 93 fixed a TLS setup race the user's first
+`ctui-mail check` hit (plugins/net: once + a lock around mbedtls; then
+check worked on all 5 accounts) and built ctui-mail's a3, `ctui-mail
+watch` (tray item, menu, notifications on IDLE; HISTORY.md session 93;
+committed, user-confirmed live).
+Session 92 planned the integrations (feeds, web
 pages, Gemini; their section) and built their shared groundwork, i0 + i1
 (HISTORY.md session 92; committed): plugins/net decodes replies as they
 arrive (headers in the reply, a streaming call), and src/web/ holds the
@@ -119,9 +124,10 @@ ahead prefaulted (`MADV_WILLNEED`/`POPULATE_READ` from the UI tick, the
 way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 (b) is small; it trades a number for a new realtime path.
 
-**Next: ctui-mail** (its section below): a1 + a2 are built (session 91);
-the user runs `./ctui-mail accounts` and `./ctui-mail check` live, then
-a3 (the watcher). ctui-git's GitHub steps a-e are done
+**Next: ctui-mail** (its section below): a1-a3 are built and committed
+(a3 in session 93, user-confirmed live). The autostart entry is the
+user's call (`cp contrib/ctui-mail-watch.desktop ~/.config/autostart/`).
+Next: b1, the reader. ctui-git's GitHub steps a-e are done
 and committed; steps f+ (a local repo's GitHub side) stay in its section.
 Meanwhile the integrations' shared groundwork is done (i0 + i1, session
 92, their section below); their next step, i2 (ctui-feeds' reader),
@@ -530,7 +536,16 @@ whether key4.db opens read-only while Thunderbird runs.
   a removed account can leave its SMTP server entry behind.
   Open: whether a primary password is set and key4.db reads while
   Thunderbird runs (the live run shows).
-- **a3. The watcher** (`ctui-mail watch`, one binary; split out only if
+- **a3 done** (session 93, committed, user-confirmed live; HISTORY.md
+  session 93): as below, except "Open ctui-mail" (menu item, the
+  notification's action, Activate) waits for b -- Activate checks now.
+  5.4 MB RSS with NSS unloaded after the secrets are read (one binary is
+  fine). Live facts from the user's `check` (session 93): no primary
+  password; key4.db reads fine; Microsoft rotated the refresh token.
+  Open: whether Thunderbird's own refresh keeps our copy valid over
+  weeks (the ~90 day sliding expiry) -- `invalid_grant` would show in
+  the tooltip; `mail-read` / `mail-unread` icons are AdwaitaLegacy's here.
+- **a3. The watcher** (as planned; `ctui-mail watch`, one binary; split out only if
   its memory says so): an org.kde.StatusNotifierItem (Status Passive at
   0 unread / Active / NeedsAttention on new mail; icon `mail-unread`
   with a pixmap fallback; tooltip = counts) with a dbusmenu (per account
