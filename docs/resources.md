@@ -285,6 +285,16 @@ tools/vmhost/build alpine t1                  # alpine|arch, t0 t1 t1x t2 (arch:
 tools/vmhost/run ~/.cache/ctui-wm-vmhost/alpine-t1 --wait kitty --shot t1.png
 ```
 
+Checked against the live machine (2026-09-29; Arch, NVIDIA, 32 GB):
+leaving out the browser and two Claude CLIs, it used ~1.66 GB against
+the Alpine VM's 527 MB. Most of the ~1.1 GB gap is the kernel: ~450 MB
+of NVIDIA driver memory that no kernel counter shows, plus ~400 MB of
+slab, vmalloc and reserves, which grow with 32 GB of real hardware. The
+kitties cost the same as in the VM (323 vs 347 MB). The rest is spread
+thin: the system's services ~200 MB (mullvad-daemon 111), river +160
+(NVIDIA mappings and client buffers), portals, PipeWire and Xwayland
+~160, ctui-wm's own +17. None of it points at ctui-wm.
+
 ## How it's measured
 
 `tools/memprobe.py compare` starts each desktop headless, one after the
