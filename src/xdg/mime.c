@@ -109,6 +109,8 @@ static size_t url_scheme(const char *t) {
   return t[i] == ':' ? i : 0;
 }
 
+int ctui_wm_mime_is_url(const char *target) { return url_scheme(target) > 0; }
+
 static int hexval(char c) {
   if (c >= '0' && c <= '9') {
     return c - '0';

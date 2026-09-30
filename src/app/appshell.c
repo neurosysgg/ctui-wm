@@ -207,9 +207,11 @@ void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
 int ctui_wm_appshell_esc_quits(const CTUI_WM_APPSHELL *sh) { return sh->popup; }
 
 /* path made absolute into out (it needn't exist: a file about to be made
- * is still named from the cwd) */
+ * is still named from the cwd); a URL (https:, mailto:, ...) as it is,
+ * unless a file by that relative name is there */
 static int absolute(const char *path, char *out, size_t cap) {
-  if (path[0] == '/') {
+  if (path[0] == '/' ||
+      (ctui_wm_mime_is_url(path) && access(path, F_OK) != 0)) {
     return snprintf(out, cap, "%s", path) < (int)cap ? 0 : -1;
   }
   char cwd[PATH_MAX];

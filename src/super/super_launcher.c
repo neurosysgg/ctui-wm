@@ -436,17 +436,17 @@ void ctui_wm_super_tab_argv(SUPER *sv, const char *cwd, char *const *argv) {
 }
 
 /* from a built-in app (app/appshell.h), whether the launcher is on or not:
- * {"cmd":"app","action":"open","path"}: path (absolute) with its default
- * app, a terminal one in a tab in its directory;
+ * {"cmd":"app","action":"open","path"}: path (absolute, or a URL) with its
+ * default app, a terminal one in a tab in its directory;
  * {"cmd":"app","action":"tab","cwd","argv":[...]}: argv in a tab in cwd */
 void ctui_wm_super_app_command(SUPER *sv, int client, const CTUI_WM_JSON *msg) {
   (void)client;
   const char *action = ctui_wm_json_str(ctui_wm_json_get(msg, "action"), "");
   if (strcmp(action, "open") == 0) {
     const char *path = ctui_wm_json_str(ctui_wm_json_get(msg, "path"), "");
-    if (path[0] != '/') {
+    if (path[0] != '/' && !ctui_wm_mime_is_url(path)) {
       ctui_logf(E_WRN,
-                "[CTUI_WM:APP] - open wants an absolute path, not "
+                "[CTUI_WM:APP] - open wants an absolute path or a URL, not "
                 "\"%s\"\n",
                 path);
       return;

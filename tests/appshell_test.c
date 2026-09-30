@@ -270,6 +270,12 @@ int main(void) {
   CTUI_TEST_ASSERT(!strcmp(b.s, expect), "a relative path made absolute");
   free(b.s);
   b = (CTUI_WM_BUF){0};
+  ctui_wm_appshell_open_msg("https://example.org/a?b", &b);
+  CTUI_TEST_ASSERT(!strcmp(b.s, "{\"cmd\":\"app\",\"action\":\"open\","
+                                "\"path\":\"https://example.org/a?b\"}"),
+                   "a URL passed as it is: %s", b.s);
+  free(b.s);
+  b = (CTUI_WM_BUF){0};
   char *cmd[] = {"nvim", "a b.c", NULL};
   ctui_wm_appshell_tab_msg("/home/x", cmd, &b);
   CTUI_TEST_ASSERT(!strcmp(b.s, "{\"cmd\":\"app\",\"action\":\"tab\","

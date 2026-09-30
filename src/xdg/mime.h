@@ -16,6 +16,9 @@
  * every text/ type). Used by the launcher (a path), the devices widget
  * (a drive), and `ctui-wm open`. */
 
+/* 1 for "scheme:..." (https:, mailto:, file:, ...), 0 for a path */
+int ctui_wm_mime_is_url(const char *target);
+
 /* target's type into out: "x-scheme-handler/https", "inode/directory",
  * "image/png", "text/plain", "application/octet-stream". 0, or -1 for a
  * path that doesn't exist (or doesn't fit). A file: URL counts as its
