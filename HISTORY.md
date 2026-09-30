@@ -1914,6 +1914,24 @@ Estimate: a session each.
 
 ## Session log
 
+Session 112 (2026-09-30): the leftovers combined, integrations re-cut.
+Other sessions' uncommitted docs sorted into commits: the watchers'
+autostart fix became `make install-autostart` (systemd's autostart
+generator only looks in /usr/local/bin:/usr/bin, so the entries get
+$(PREFIX)/bin in Exec=; docs, README and PLAN's stale `cp` lines
+follow; checked into a scratch dir), the Qobuz note and the site-search
+idea committed as written. PLAN's integrations: i4 sharpened (the
+streaming-to-file fetch and the big-feed cap it inherited; the
+streaming player named as one decision for episodes, radio and Qobuz
+q2, v1 file-based), i6 split into i6a (the site-search registry +
+launcher hook, URL-only, before i5; OpenSearch discovery on feed.c's
+head-link scan) and i6b (ctui-web's results view + Wiki as entries);
+tier 2's search-only items become registry entries. The user added
+music import to the Qobuz plans: notes/music-streaming.md "Importing
+playlists and liked songs" (readers for exports / Cider / Takeout ->
+one list -> ISRC or scored matching with a review list -> Qobuz
+playlists/favorites and local M3Us; m0-m3). Nothing built.
+
 Session 111 (2026-09-30): ctui-mail b3, search + moving + flags (PLAN.md
 "b3", planned and built this session). The user's picks: search the
 open folder, `w` widens to the account; delete to Trash without asking,

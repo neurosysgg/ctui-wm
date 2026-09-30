@@ -6,7 +6,13 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-30, session 111)
+## State (2026-09-30, session 112)
+
+Session 112 combined the uncommitted docs with the integrations plan
+(HISTORY.md session 112): `make install-autostart` for the watchers,
+i4 sharpened, i6 split into i6a (site-search registry, URL-only, a
+cheap candidate after i4) and i6b, and a music import plan beside
+Qobuz (notes/music-streaming.md, m0-m3). Nothing built.
 
 Session 111 built ctui-mail's b3 (its section; HISTORY.md session 111):
 `/` searches the open folder on the server, `w` every folder of the
