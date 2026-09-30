@@ -1965,7 +1965,29 @@ tuning with the user, live.
 - **Apps in the look planned** (PLAN.md, its own section): a control hook
   in ctui's `CTUI_STYLE` that appshell fills from the look; steps a-d.
   The user: the feed sources are tried, GitHub's lists included, all
-  fine.
+  fine. Their decision: the hook, not a promotion of the look into ctui
+  yet -- a ctui-mus GUI overhaul they are considering would be the
+  moment for that.
+- **Apps in the look, steps a + b built.** ctui (`../ctui`, working
+  tree): `CTUI_STYLE.control` + `control_arg`, a `CTUI_CONTROL` (kind
+  toggle / slider / progress, value of max, focused, disabled) offered
+  by form.c (toggle over 3 cells, slider over its bar) and dialog.c (the
+  progress bar) before their glyphs, `ctui_style_control()`; 0 or no
+  hook = the glyphs. ctui 513/0 (form_test, dialog_test gained the hook's
+  cases), ctui-mus scratch build against it warning-free, 14 suites
+  308/0 (it uses none of style/form/dialog, so no pty dumps this time).
+  Here: appshell parses the config's `"look"` at init and sets the hook
+  in its style (apps copy the style early), `ctui_wm_appshell_setup()`
+  turns the drawing on in kitty; `ctui_wm_appshell_control()` for an
+  app's own controls (step c). APP_LIB gained look/, drawn.c, icon.c,
+  xdg's icons/icontheme/png (ctui-settings 2.27 MB); deps.py: `src/app`
+  may use `src/look` and `src/widgets`. Seen in a headless sway (kitty +
+  `ctui-settings` on a copy of the user's config, grim): the Keyboard
+  and Popups pages' sliders drawn, purple. Not seen: a form toggle (the
+  settings pages' booleans are three-way choices; only Displays' "On" is
+  one) and the dialog's bar, both pinned by tests only. Tests 3216/0,
+  lint 0 new. ctui 5d3901f pushed, the submodule bumped; the user
+  confirmed it working; committed.
 
 Session 107 (2026-09-30, overnight, the user asleep: "tackle as much of
 the GUI overhaul as you'd like"): steps 3-5 and round 2 (7-8) of

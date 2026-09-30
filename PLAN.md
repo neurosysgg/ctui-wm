@@ -280,7 +280,10 @@ through `widgets/drawn.c`. The alternative -- moving look/ + the cache +
 the placeholder plumbing into ctui now -- is the promotion the study
 foresees, but no app outside this repo wants it yet (the usual rule); the
 hook doesn't stand in its way.
-Open for the user: fine with the hook, or promote now?
+**Decided (the user, session 108): the hook for now.** They are
+considering a GUI overhaul of ctui-mus (taking parts of ctui-audio, other
+ideas): that would be the second repo wanting the look, and the moment
+to promote it -- so look/ stays free of ctui-wm headers.
 
 **What has to be true first** (facts to check in step a):
 - The apps run in kitty (a tab of the terminal zone, a popup's panel):
@@ -298,6 +301,13 @@ Open for the user: fine with the hook, or promote now?
   design): a running app keeps its look until it restarts. Fine.
 - Memory: look/ + drawn.c + icon.c + the PNG writer into each app binary
   (~30-40 KB text); images only for controls shown.
+
+**State (session 108):** a + b are done and committed (HISTORY.md
+session 108; ctui 5d3901f pushed, the submodule bumped; the user
+confirmed it working). Built as: the hook asks for toggle, slider and
+progress only (a table's sort mark is one cell inside its title: left as
+the glyph); a toggle is the look's switch over the 3 cells of `[x]`.
+Next: c, then d.
 
 **Steps** (a + b about a session, c a session, d small):
 - **a. ctui: the hook** (in `../ctui`, its tests, PROGRESS.md, docs; push,
@@ -1124,7 +1134,8 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 - **Start button**: built (session 107), live (session 108); changes as
   the user uses it.
 - **Apps in the look**: planned (session 108), its own section above;
-  next to build, before the pile's next pick.
+  steps a + b done (session 108), c + d next,
+  before the pile's next pick.
 - **Remote control server** (`ctui-remote`: mutual TLS, static files,
   php-cgi as the user calling `ctui-wm ctl`): `server_remote_control.md`
   (session 105), recon only; open: the allowlist, phpanta's side.
