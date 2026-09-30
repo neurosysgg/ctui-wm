@@ -783,6 +783,258 @@ static void test_fetch(void) {
   rm_dir(dir);
 }
 
+/* --- the newest items only --- */
+
+static void test_keep_newest(void) {
+  /* dates out of order, two equal, one without */
+  const char *rss =
+      "<rss><channel><title>T</title>"
+      "<item><guid>a</guid><pubDate>Tue, 22 Sep 2026 09:00:00 GMT</pubDate>"
+      "</item>"
+      "<item><guid>b</guid></item>"
+      "<item><guid>c</guid><pubDate>Thu, 24 Sep 2026 09:00:00 GMT</pubDate>"
+      "</item>"
+      "<item><guid>d</guid><pubDate>Mon, 21 Sep 2026 09:00:00 GMT</pubDate>"
+      "</item>"
+      "<item><guid>e</guid><pubDate>Tue, 22 Sep 2026 09:00:00 GMT</pubDate>"
+      "</item>"
+      "</channel></rss>";
+  CTUI_WM_FEED *f =
+      ctui_wm_feed_parse_max(rss, strlen(rss), NULL, 3, g_err, sizeof g_err);
+  CTUI_TEST_ASSERT(f && f->nitems == 3 && eq(f->items[0].id, "a") &&
+                       eq(f->items[1].id, "c") && eq(f->items[2].id, "e"),
+                   "RSS, max 3: the newest three kept in the feed's order "
+                   "(undated and oldest gone)");
+  ctui_wm_feed_free(f);
+  f = ctui_wm_feed_parse_max(rss, strlen(rss), NULL, 0, g_err, sizeof g_err);
+  CTUI_TEST_ASSERT(f && f->nitems == 5, "max 0: all of them");
+  ctui_wm_feed_free(f);
+  const char *json =
+      "{\"version\":\"https://jsonfeed.org/version/1.1\",\"items\":["
+      "{\"id\":\"1\",\"date_published\":\"2026-09-20T00:00:00Z\"},"
+      "{\"id\":\"2\",\"date_published\":\"2026-09-25T00:00:00Z\"},"
+      "{\"id\":\"3\",\"date_published\":\"2026-09-23T00:00:00Z\"}]}";
+  f = ctui_wm_feed_parse_max(json, strlen(json), NULL, 2, g_err, sizeof g_err);
+  CTUI_TEST_ASSERT(f && f->nitems == 2 && eq(f->items[0].id, "2") &&
+                       eq(f->items[1].id, "3"),
+                   "JSON Feed, max 2: the two newest");
+  ctui_wm_feed_free(f);
+}
+
+/* --- downloads --- */
+
+#define DL_SIZE 100000
+
+static unsigned char dl_byte(long i) { return (unsigned char)(i * 7 % 251); }
+
+static void dl_send(int c, long from, long to, int trickle) {
+  unsigned char b[1000];
+  for (long i = from; i < to;) {
+    long n = to - i < (long)sizeof b ? to - i : (long)sizeof b;
+    for (long k = 0; k < n; k++) {
+      b[k] = dl_byte(i + k);
+    }
+    if (send(c, b, (size_t)n, MSG_NOSIGNAL) != n) {
+      return;
+    }
+    i += n;
+    if (trickle) {
+      nanosleep(&(struct timespec){0, 20000000}, NULL);
+    }
+  }
+}
+
+/* /media (Range honoured), /cut (40000 of it, then closed; its Range
+ * honoured), /norange (always all of it), /trickle (slowly), else 404 */
+static void dl_reply(int c, const char *req) {
+  const char *rg = strstr(req, "Range: bytes=");
+  long from = rg ? strtol(rg + 13, NULL, 10) : 0;
+  int media = !strncmp(req, "GET /media ", 11),
+      cut = !strncmp(req, "GET /cut ", 9),
+      norange = !strncmp(req, "GET /norange ", 13),
+      trickle = !strncmp(req, "GET /trickle ", 13);
+  char h[256];
+  if (!media && !cut && !norange && !trickle) {
+    snprintf(h, sizeof h,
+             "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+    send(c, h, strlen(h), MSG_NOSIGNAL);
+    return;
+  }
+  if (norange) {
+    from = 0;
+  }
+  if (from >= DL_SIZE) {
+    snprintf(h, sizeof h,
+             "HTTP/1.1 416 Range Not Satisfiable\r\n"
+             "Content-Length: 0\r\n\r\n");
+    send(c, h, strlen(h), MSG_NOSIGNAL);
+    return;
+  }
+  if (from > 0) {
+    snprintf(h, sizeof h,
+             "HTTP/1.1 206 Partial\r\nContent-Type: audio/mpeg\r\n"
+             "Content-Range: bytes %ld-%d/%d\r\nContent-Length: %ld\r\n\r\n",
+             from, DL_SIZE - 1, DL_SIZE, DL_SIZE - from);
+  } else {
+    snprintf(h, sizeof h,
+             "HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n"
+             "Content-Length: %d\r\n\r\n",
+             DL_SIZE);
+  }
+  send(c, h, strlen(h), MSG_NOSIGNAL);
+  dl_send(c, from, cut && !from ? 40000 : DL_SIZE, trickle);
+}
+
+static void dl_serve(int ls) {
+  signal(SIGCHLD, SIG_IGN);
+  for (;;) {
+    int c = accept(ls, NULL, NULL);
+    if (c < 0) {
+      _exit(0);
+    }
+    if (fork() == 0) {
+      char req[4096];
+      size_t n = 0;
+      ssize_t r;
+      while (n < sizeof req - 1 &&
+             (r = recv(c, req + n, sizeof req - 1 - n, 0)) > 0) {
+        n += (size_t)r;
+        req[n] = '\0';
+        if (strstr(req, "\r\n\r\n")) {
+          break;
+        }
+      }
+      dl_reply(c, req);
+      close(c);
+      _exit(0);
+    }
+    close(c);
+  }
+}
+
+/* path holds the whole of /media's body */
+static int dl_whole(const char *path) {
+  FILE *fp = fopen(path, "rb");
+  if (!fp) {
+    return 0;
+  }
+  long i = 0;
+  int ok = 1;
+  for (int ch; (ch = fgetc(fp)) != EOF; i++) {
+    ok &= (unsigned char)ch == dl_byte(i);
+  }
+  fclose(fp);
+  return ok && i == DL_SIZE;
+}
+
+static long long file_size(const char *path) {
+  struct stat st;
+  return stat(path, &st) == 0 ? (long long)st.st_size : -1;
+}
+
+static const CTUI_WM_NET_OPS NET_DL = {.http = ctui_wm_net_http,
+                                       .header = ctui_wm_http_reply_header,
+                                       .http_stream = ctui_wm_net_http_stream};
+
+/* url downloaded into path and waited for */
+static int down1(CTUI_WM_FETCH *f, const char *url, const char *path,
+                 CTUI_WM_FETCHED *r) {
+  CTUI_WM_HTTP_REQ req = {.url = url, .timeout_ms = 3000};
+  memset(r, 0, sizeof *r);
+  unsigned id = ctui_wm_fetch_download(f, &req, path, (void *)path);
+  return id && wait_take(f, r, 6000) && r->id == id && r->ctx == path;
+}
+
+static void test_download(void) {
+  int ls = socket(AF_INET, SOCK_STREAM, 0);
+  struct sockaddr_in a = {.sin_family = AF_INET,
+                          .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+  socklen_t alen = sizeof a;
+  CTUI_TEST_ASSERT(ls >= 0 && bind(ls, (struct sockaddr *)&a, sizeof a) == 0 &&
+                       listen(ls, 16) == 0 &&
+                       getsockname(ls, (struct sockaddr *)&a, &alen) == 0,
+                   "a local server for downloads");
+  if (ls < 0) {
+    return;
+  }
+  pid_t pid = fork();
+  if (pid == 0) {
+    dl_serve(ls);
+  }
+  close(ls);
+  int port = ntohs(a.sin_port);
+  char u[5][96], path[256], part[264];
+  const char *names[] = {"media", "cut", "norange", "trickle", "missing"};
+  for (int i = 0; i < 5; i++) {
+    snprintf(u[i], sizeof u[i], "http://127.0.0.1:%d/%s", port, names[i]);
+  }
+  snprintf(path, sizeof path, "%s/ep.mp3", g_dir);
+  snprintf(part, sizeof part, "%s.part", path);
+  CTUI_WM_FETCH *f = ctui_wm_fetch_new(&NET_DL, 2, NULL);
+  CTUI_WM_FETCHED r;
+
+  CTUI_TEST_ASSERT(f && down1(f, u[0], path, &r) && r.status == 200 &&
+                       !r.body && r.len == DL_SIZE && dl_whole(path) &&
+                       file_size(part) < 0 && eq(r.type, "audio/mpeg"),
+                   "downloaded into the file, whole, no .part left");
+  remove(path);
+
+  CTUI_TEST_ASSERT(down1(f, u[1], path, &r) && r.status == 0 && r.err[0] &&
+                       file_size(path) < 0 && file_size(part) == 40000,
+                   "cut short: an error, the .part kept (%s)", r.err);
+  CTUI_TEST_ASSERT(down1(f, u[1], path, &r) && r.status == 200 &&
+                       dl_whole(path) && file_size(part) < 0,
+                   "again: resumed with a Range from the .part, whole");
+  remove(path);
+
+  /* a .part the server won't resume: started over */
+  FILE *fp = fopen(part, "wb");
+  if (fp) {
+    fputs("junk", fp);
+    fclose(fp);
+  }
+  CTUI_TEST_ASSERT(down1(f, u[2], path, &r) && r.status == 200 &&
+                       dl_whole(path),
+                   "no Range support: the .part started over");
+  remove(path);
+
+  CTUI_TEST_ASSERT(down1(f, u[4], path, &r) && r.status == 404 &&
+                       file_size(path) < 0 && file_size(part) < 0,
+                   "a 404: its status, nothing written");
+
+  /* progress while it runs, then cancelled: the .part stays */
+  CTUI_WM_HTTP_REQ tr = {.url = u[3], .timeout_ms = 3000};
+  unsigned id = ctui_wm_fetch_download(f, &tr, path, NULL);
+  long long got = 0, total = 0;
+  for (int i = 0;
+       i < 100 && (ctui_wm_fetch_progress(f, id, &got, &total), got < 20000);
+       i++) {
+    nanosleep(&(struct timespec){0, 20000000}, NULL);
+  }
+  CTUI_TEST_ASSERT(got >= 20000 && got < DL_SIZE && total == DL_SIZE,
+                   "its progress while it runs (%lld of %lld)", got, total);
+  ctui_wm_fetch_cancel(f, id);
+  for (int i = 0; i < 100 && ctui_wm_fetch_progress(f, id, &got, &total); i++) {
+    nanosleep(&(struct timespec){0, 20000000}, NULL);
+  }
+  long long kept = file_size(part);
+  CTUI_TEST_ASSERT(!ctui_wm_fetch_progress(f, id, &got, &total) &&
+                       kept >= 20000 && kept < DL_SIZE && file_size(path) < 0 &&
+                       !wait_take(f, &r, 300),
+                   "cancelled: stops, no result, the .part kept (%lld)", kept);
+  CTUI_TEST_ASSERT(down1(f, u[0], path, &r) && r.status == 200 &&
+                       dl_whole(path),
+                   "resumed from a cancelled one's .part");
+  remove(path);
+  CTUI_TEST_ASSERT(
+      !ctui_wm_fetch_download(
+          f, &(CTUI_WM_HTTP_REQ){.url = "file:///etc/hosts"}, path, NULL),
+      "file:// isn't downloaded");
+  ctui_wm_fetch_free(f);
+  kill(pid, SIGKILL);
+  waitpid(pid, NULL, 0);
+}
+
 int main(void) {
   ctui_log_init(E_ERR);
   snprintf(g_dir, sizeof g_dir, "/tmp/ctui-web-test-XXXXXX");
@@ -797,6 +1049,8 @@ int main(void) {
   test_discovery();
   test_cache();
   test_fetch();
+  test_keep_newest();
+  test_download();
   char cache[128];
   snprintf(cache, sizeof cache, "%s/cache", g_dir);
   rmdir(cache);

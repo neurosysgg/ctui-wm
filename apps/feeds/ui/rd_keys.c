@@ -273,6 +273,14 @@ static int list_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     ctui_wm_feeds_rd_copy(g_list.selected);
     return 1;
   }
+  if (is_char(kp, 'P') || is_char(kp, 'D')) {
+    ctui_wm_feeds_rd_media_get(g_list.selected, kp->ch == 'P');
+    return 1;
+  }
+  if (is_char(kp, 'd')) {
+    ctui_wm_feeds_rd_media_delete(g_list.selected);
+    return 1;
+  }
   if (is_char(kp, 'j') || is_char(kp, 'k')) {
     ctui_table_select(&g_list, g_list.selected + (kp->ch == 'j' ? 1 : -1));
     return 1;
@@ -356,6 +364,13 @@ static int view_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     return 1;
   case 'y':
     ctui_wm_feeds_rd_copy(g_view_row);
+    return 1;
+  case 'P':
+  case 'D':
+    ctui_wm_feeds_rd_media_get(g_view_row, kp->ch == 'P');
+    return 1;
+  case 'd':
+    ctui_wm_feeds_rd_media_delete(g_view_row);
     return 1;
   default:
     return ctui_wm_markup_view_key(&g_mv, kp) || 1;

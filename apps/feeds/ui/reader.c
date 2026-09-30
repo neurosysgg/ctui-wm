@@ -507,6 +507,8 @@ void ctui_wm_feeds_rd_copy(int row) {
 
 /* --- fetching --- */
 
+CTUI_WM_FETCH *ctui_wm_feeds_rd_fetcher(void) { return g_fx; }
+
 static void refresh_one(int i) {
   for (int k = 0; k < g_njobs; k++) {
     if (g_jobs[k].kind == JOB_REFRESH &&
@@ -673,6 +675,7 @@ static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   int any = 0;
   while (ctui_wm_fetch_take(g_fx, &r)) {
     any = 1;
+    ctui_wm_feeds_rd_media_took(&r);
     for (int k = 0; k < g_njobs; k++) {
       if (g_jobs[k].id != r.id) {
         continue;
@@ -870,7 +873,7 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (!g_view) {
     save_dirty();
   }
-  return 0;
+  return ctui_wm_feeds_rd_media_busy() > 0; /* the progress */
 }
 
 /* the source to show first: folder's, else feed's (a URL), else All */
@@ -979,6 +982,7 @@ int ctui_wm_feeds_ui_reader(const char *folder, const char *feed) {
   ctui_wm_feeds_notice_close(&g_notice);
   ctui_wm_fetch_free(g_fx);
   ctui_wm_feeds_rd_svc_free();
+  ctui_wm_feeds_rd_media_free();
   ctui_wm_markup_view_free(&g_mv);
   free(g_refs);
   free(g_jobs);

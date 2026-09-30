@@ -69,7 +69,23 @@ int ctui_wm_fetch_host(const char *url, char *out, size_t cap);
  * or 0 without memory */
 unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
                            int cache, void *ctx);
-/* the request's result never comes back (a running one still runs out) */
+/* req's body downloaded into the file path (a GET, never cached, paced
+ * like the rest): grown in "PATH.part" and renamed to path once whole; a
+ * .part left from before (a failure, a cancel) is resumed with a Range
+ * when the server allows, else started over. Its result: status 200
+ * with len = the file's size once it's there (body NULL), the server's
+ * status if it answered something else (nothing written), 0 with err
+ * (the .part kept: the net failed, "stopped" by a cancel or the fetcher's
+ * end, cut short). Its id, or 0 (file:// URLs aren't downloaded) */
+unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+                                const char *path, void *ctx);
+/* a download's bytes so far and its whole size (0 = not known yet) while
+ * it's queued or running: 1, else 0 */
+int ctui_wm_fetch_progress(CTUI_WM_FETCH *f, unsigned id, long long *got,
+                           long long *total);
+
+/* the request's result never comes back (a running one still runs out;
+ * a running download stops at its next piece, its .part kept) */
 void ctui_wm_fetch_cancel(CTUI_WM_FETCH *f, unsigned id);
 /* requests queued or running, not yet taken */
 int ctui_wm_fetch_pending(const CTUI_WM_FETCH *f);

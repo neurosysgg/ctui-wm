@@ -38,7 +38,7 @@ unsigned ctui_wm_feeds_ask(CTUI_WM_FETCH *fx, const char *url, void *ctx) {
       "*/*;q=0.1",
       NULL};
   CTUI_WM_HTTP_REQ req = {
-      .url = url, .headers = hs, .timeout_ms = TIMEOUT_MS, .max = 16u << 20};
+      .url = url, .headers = hs, .timeout_ms = TIMEOUT_MS, .max = 64u << 20};
   return ctui_wm_fetch_get(fx, &req, 1, ctx);
 }
 
@@ -55,8 +55,9 @@ static CTUI_WM_FEED *parse(const CTUI_WM_FETCHED *r, char *err,
   }
   char cs[64] = "";
   ctui_wm_charset_of_type(r->type, cs, sizeof cs);
-  return ctui_wm_feed_parse(r->body ? r->body : "", r->len, cs[0] ? cs : NULL,
-                            err, err_cap);
+  return ctui_wm_feed_parse_max(r->body ? r->body : "", r->len,
+                                cs[0] ? cs : NULL, CTUI_WM_FEEDS_KEEP_MAX, err,
+                                err_cap);
 }
 
 void ctui_wm_feeds_schedule(CTUI_WM_FEEDS_FEED *f, int status,
@@ -246,7 +247,8 @@ int ctui_wm_feeds_add_step(const char *url, const char *body, size_t len,
     ctui_wm_charset_of_type(type, cs, sizeof cs);
   }
   char perr[128];
-  *feed = ctui_wm_feed_parse(body, len, cs[0] ? cs : NULL, perr, sizeof perr);
+  *feed = ctui_wm_feed_parse_max(body, len, cs[0] ? cs : NULL,
+                                 CTUI_WM_FEEDS_KEEP_MAX, perr, sizeof perr);
   if (*feed) {
     return 1;
   }

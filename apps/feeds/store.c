@@ -22,7 +22,6 @@
 #include <unistd.h>
 
 #define KEEP_DAYS 90
-#define KEEP_MAX 500
 
 int ctui_wm_feeds_dir(char *out, size_t cap) {
   const char *xdg = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
@@ -797,7 +796,8 @@ static void trim(CTUI_WM_FEEDS_FEED *f, long long now) {
   for (int k = 0; k < f->nitems; k++) {
     CTUI_WM_FEEDS_ITEM *it = &f->items[k];
     int keep = it->in_feed || (it->flags & CTUI_WM_FEEDS_STAR);
-    if (!keep && it->seen >= now - KEEP_DAYS * 86400LL && rest < KEEP_MAX) {
+    if (!keep && it->seen >= now - KEEP_DAYS * 86400LL &&
+        rest < CTUI_WM_FEEDS_KEEP_MAX) {
       keep = 1;
       rest++;
     }

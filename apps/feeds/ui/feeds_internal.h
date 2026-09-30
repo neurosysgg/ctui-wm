@@ -5,7 +5,7 @@
  * files share -- reader.c (the state, the fetches, the list, an item),
  * rd_draw.c (the drawing), rd_keys.c (keys, the mouse, the dialogs),
  * rd_side.c (the sidebar), rd_svc.c (the services' lists: their pages,
- * syncing, adding one).
+ * syncing, adding one), rd_media.c (episodes: downloaded, played).
  * Private to apps/feeds/ui/. The layout is ctui-mail's: the sources on
  * the left (All, Starred, folders, feeds), their items on the right, an
  * item opened over the list. */
@@ -104,6 +104,8 @@ void ctui_wm_feeds_rd_title(void);
  * folder (NULL: the one selected on the left) */
 void ctui_wm_feeds_rd_add_url(const char *url, const char *name,
                               const char *folder);
+/* the reader's fetcher (rd_media.c's downloads go on it too) */
+CTUI_WM_FETCH *ctui_wm_feeds_rd_fetcher(void);
 /* the feeds due fetched (a list subscribed some) */
 void ctui_wm_feeds_rd_refresh_due(void);
 /* around a change to the subscriptions: flags saved, rows kept */
@@ -137,6 +139,23 @@ void ctui_wm_feeds_rd_svc_dialog(int kind, const char *text);
 /* the status line's hint for these pages, NULL for others */
 const char *ctui_wm_feeds_rd_svc_hint(void);
 void ctui_wm_feeds_rd_svc_free(void);
+
+/* rd_media.c: the item on row's episode downloaded (then_play: played
+ * once it's there; now if it is), or its download stopped + deleted */
+void ctui_wm_feeds_rd_media_get(int row, int then_play);
+void ctui_wm_feeds_rd_media_delete(int row);
+/* a fetch result that was a download's handled: 1, else 0 */
+int ctui_wm_feeds_rd_media_took(const CTUI_WM_FETCHED *r);
+/* an item's episode: CTUI_WM_FEEDS_MEDIA_* (media.h) or MEDIA_LOADING
+ * (*pct its percentage, -1 unknown); -1 without one */
+enum { MEDIA_LOADING = 3 };
+int ctui_wm_feeds_rd_media_state(const CTUI_WM_FEEDS_ITEM *it, int *pct);
+/* its state and keys for the open item's Media line ("" without one) */
+void ctui_wm_feeds_rd_media_text(const CTUI_WM_FEEDS_ITEM *it, char *out,
+                                 size_t cap);
+/* downloads under way (the screen redraws each second meanwhile) */
+int ctui_wm_feeds_rd_media_busy(void);
+void ctui_wm_feeds_rd_media_free(void);
 
 /* rd_side.c */
 void ctui_wm_feeds_rd_side_build(void);

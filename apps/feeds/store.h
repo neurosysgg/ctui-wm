@@ -23,6 +23,10 @@
  * otherwise), starred ones always, and of the rest the ones seen in the
  * last 90 days, the newest 500 at most. */
 
+/* the most items kept per feed besides starred and still-listed ones;
+ * a fetch reads no more than this many of a feed (the newest) */
+#define CTUI_WM_FEEDS_KEEP_MAX 500
+
 enum {
   CTUI_WM_FEEDS_READ = 1,
   CTUI_WM_FEEDS_STAR = 2,

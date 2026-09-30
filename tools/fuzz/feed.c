@@ -30,6 +30,20 @@ static void feed(const uint8_t *data, size_t size) {
       FUZZ_CHECK(f->items[i].id, "an item without an id");
       FUZZ_CHECK(f->items[i].date >= 0, "a negative date");
     }
+    /* the newest few only: as many as asked, the rest let go on the way */
+    int max = 1 + (int)(size % 3);
+    CTUI_WM_FEED *g =
+        ctui_wm_feed_parse_max(buf, size, NULL, max, err, sizeof err);
+    FUZZ_CHECK(g, "parsed whole, not with max %d", max);
+    if (g) {
+      int want = f->nitems < max ? f->nitems : max;
+      FUZZ_CHECK(g->nitems == want, "%d kept of %d, max %d", g->nitems,
+                 f->nitems, max);
+      for (int i = 0; i < g->nitems; i++) {
+        FUZZ_CHECK(g->items[i].id, "a kept item without an id");
+      }
+      ctui_wm_feed_free(g);
+    }
     ctui_wm_feed_free(f);
   } else {
     FUZZ_CHECK(err[0], "a refused feed without why");

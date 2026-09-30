@@ -5,6 +5,8 @@
 
 #include "ui/feeds_internal.h"
 
+#include "media.h"
+
 #include "lists.h"
 
 #include <stdio.h>
@@ -313,11 +315,22 @@ static const char *cell(void *ctx, int row, int col, char *scratch,
     col++; /* no feed column */
   }
   switch (col) {
-  case 0:
-    return it->flags & CTUI_WM_FEEDS_STAR      ? "\xe2\x98\x85"
-           : !(it->flags & CTUI_WM_FEEDS_READ) ? "\xe2\x97\x8f"
-           : it->enc_url                       ? "\xe2\x99\xaa"
-                                               : "";
+  case 0: {
+    if (it->flags & CTUI_WM_FEEDS_STAR) {
+      return "\xe2\x98\x85";
+    }
+    if (!(it->flags & CTUI_WM_FEEDS_READ)) {
+      return "\xe2\x97\x8f";
+    }
+    if (!it->enc_url) {
+      return "";
+    }
+    /* an episode: downloading, downloaded, else there */
+    int pct, m = ctui_wm_feeds_rd_media_state(it, &pct);
+    return m == MEDIA_LOADING              ? "\xe2\x86\x93"
+           : m == CTUI_WM_FEEDS_MEDIA_DONE ? "\xe2\x99\xab"
+                                           : "\xe2\x99\xaa";
+  }
   case 1:
     date_short(it->date, scratch, cap);
     return scratch;
@@ -442,8 +455,11 @@ static void view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     if (it->enc_len > 0) {
       size_text(it->enc_len, sz, sizeof sz);
     }
-    snprintf(t, sizeof t, "%s%s%s", it->enc_type ? it->enc_type : "a file",
-             sz[0] ? ", " : "", sz);
+    char state[160];
+    ctui_wm_feeds_rd_media_text(it, state, sizeof state);
+    snprintf(t, sizeof t, "%s%s%s \xc2\xb7 %s",
+             it->enc_type ? it->enc_type : "a file", sz[0] ? ", " : "", sz,
+             state);
     row = header_line(self, comp, row, "Media", t, NULL);
   }
   if (row < self->h) {
@@ -502,14 +518,17 @@ void ctui_wm_feeds_rd_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     fg = st->dim_fg;
     text = g_view ? "q back \xc2\xb7 n/p next/previous \xc2\xb7 Tab a link, "
                     "Enter opens it (no link: the page) \xc2\xb7 o browser "
-                    "\xc2\xb7 s star \xc2\xb7 m unread \xc2\xb7 y copy link"
+                    "\xc2\xb7 s star \xc2\xb7 m unread \xc2\xb7 y copy link "
+                    "\xc2\xb7 P/D/d episode"
            : g_focus == FOCUS_SIDE
                ? "Enter shows \xc2\xb7 a add \xc2\xb7 e rename \xc2\xb7 f "
                  "folder \xc2\xb7 d remove \xc2\xb7 r/R refresh \xc2\xb7 Tab "
                  "the list \xc2\xb7 q quits"
                : "Enter reads \xc2\xb7 m read/unread \xc2\xb7 M all read "
-                 "\xc2\xb7 s star \xc2\xb7 o browser \xc2\xb7 / filter "
-                 "\xc2\xb7 a add \xc2\xb7 r/R refresh \xc2\xb7 q quits";
+                 "\xc2\xb7 s star \xc2\xb7 o browser \xc2\xb7 P play "
+                 "\xc2\xb7 D download \xc2\xb7 d delete it \xc2\xb7 / "
+                 "filter \xc2\xb7 a add \xc2\xb7 r/R refresh \xc2\xb7 q "
+                 "quits";
   }
   ctui_widget_puts_cut(self, comp, 0, 1, text, self->w - 2, fg, st->bg);
 }

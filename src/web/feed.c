@@ -319,6 +319,40 @@ static CTUI_WM_FEED_ITEM *add_item(CTUI_WM_FEED *f) {
   return &items[f->nitems++];
 }
 
+static void item_free(CTUI_WM_FEED_ITEM *it) {
+  free(it->id);
+  free(it->title);
+  free(it->link);
+  free(it->author);
+  free(it->summary);
+  free(it->content);
+  free(it->thumb);
+  for (int k = 0; k < it->nenc; k++) {
+    free(it->enc[k].url);
+    free(it->enc[k].type);
+  }
+  free(it->enc);
+}
+
+/* more than max items (0: no limit): the oldest one dropped -- the least
+ * date, of equal ones the last in the document (feeds put the newest
+ * first) -- so a 20 MB podcast feed's 3000 items never all sit in memory */
+static void keep_newest(CTUI_WM_FEED *f, int max) {
+  if (max <= 0 || f->nitems <= max) {
+    return;
+  }
+  int old = f->nitems - 1;
+  for (int i = f->nitems - 2; i >= 0; i--) {
+    if (f->items[i].date < f->items[old].date) {
+      old = i;
+    }
+  }
+  item_free(&f->items[old]);
+  memmove(&f->items[old], &f->items[old + 1],
+          (size_t)(f->nitems - old - 1) * sizeof *f->items);
+  f->nitems--;
+}
+
 /* an item's id when the feed gave none: its link, else its title */
 static int finish_item(CTUI_WM_FEED_ITEM *it, long long updated) {
   if (!it->date) {
@@ -456,7 +490,7 @@ static void channel_elem(CTUI_WM_XML *x, CTUI_WM_FEED *f) {
   }
 }
 
-static int parse_xml(CTUI_WM_FEED *f, const char *s, size_t n) {
+static int parse_xml(CTUI_WM_FEED *f, const char *s, size_t n, int max) {
   CTUI_WM_XML x;
   ctui_wm_xml_init(&x, s, n);
   int item = -1, in_author = 0;
@@ -468,6 +502,7 @@ static int parse_xml(CTUI_WM_FEED *f, const char *s, size_t n) {
           return -1;
         }
         item = -1;
+        keep_newest(f, max);
       } else if (is(&x, "author")) {
         in_author = 0;
       }
@@ -507,6 +542,7 @@ static int parse_xml(CTUI_WM_FEED *f, const char *s, size_t n) {
   if (item >= 0 && finish_item(&f->items[item], updated) != 0) {
     return -1;
   }
+  keep_newest(f, max);
   return 0;
 }
 
@@ -517,7 +553,7 @@ static char *jstr(const CTUI_WM_JSON *v, const char *key) {
   return s && *s ? strdup(s) : NULL;
 }
 
-static int parse_json(CTUI_WM_FEED *f, const char *s) {
+static int parse_json(CTUI_WM_FEED *f, const char *s, int max) {
   char err[128];
   CTUI_WM_JSON *j = ctui_wm_json_parse(s, err, sizeof err);
   const char *version = ctui_wm_json_str(ctui_wm_json_get(j, "version"), "");
@@ -576,6 +612,7 @@ static int parse_json(CTUI_WM_FEED *f, const char *s) {
               ctui_wm_json_llong(ctui_wm_json_get(a, "size_in_bytes"), 0));
     }
     rc = finish_item(it, 0);
+    keep_newest(f, max);
   }
   ctui_wm_json_free(j);
   return rc;
@@ -588,19 +625,7 @@ void ctui_wm_feed_free(CTUI_WM_FEED *f) {
     return;
   }
   for (int i = 0; i < f->nitems; i++) {
-    CTUI_WM_FEED_ITEM *it = &f->items[i];
-    free(it->id);
-    free(it->title);
-    free(it->link);
-    free(it->author);
-    free(it->summary);
-    free(it->content);
-    free(it->thumb);
-    for (int k = 0; k < it->nenc; k++) {
-      free(it->enc[k].url);
-      free(it->enc[k].type);
-    }
-    free(it->enc);
+    item_free(&f->items[i]);
   }
   free(f->items);
   free(f->title);
@@ -611,6 +636,12 @@ void ctui_wm_feed_free(CTUI_WM_FEED *f) {
 
 CTUI_WM_FEED *ctui_wm_feed_parse(const char *s, size_t n, const char *charset,
                                  char *err, size_t err_cap) {
+  return ctui_wm_feed_parse_max(s, n, charset, 0, err, err_cap);
+}
+
+CTUI_WM_FEED *ctui_wm_feed_parse_max(const char *s, size_t n,
+                                     const char *charset, int max, char *err,
+                                     size_t err_cap) {
   char own[48];
   if (ctui_wm_charset_sniff(s, n, own, sizeof own)) {
     charset = own;
@@ -628,7 +659,8 @@ CTUI_WM_FEED *ctui_wm_feed_parse(const char *s, size_t n, const char *charset,
   while (isspace((unsigned char)*p)) {
     p++;
   }
-  int rc = *p == '{' ? parse_json(f, text.s) : parse_xml(f, text.s, text.len);
+  int rc = *p == '{' ? parse_json(f, text.s, max)
+                     : parse_xml(f, text.s, text.len, max);
   free(text.s);
   if (rc != 0 || !f->kind) {
     snprintf(err, err_cap, rc ? "out of memory" : "not a feed");

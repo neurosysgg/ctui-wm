@@ -49,6 +49,12 @@ typedef struct {
  * memory") */
 CTUI_WM_FEED *ctui_wm_feed_parse(const char *s, size_t n, const char *charset,
                                  char *err, size_t err_cap);
+/* the same, keeping only the newest max items (by date; of equal dates
+ * the first in the document; 0 = all): the others are let go while
+ * parsing, so a huge feed's model stays small */
+CTUI_WM_FEED *ctui_wm_feed_parse_max(const char *s, size_t n,
+                                     const char *charset, int max, char *err,
+                                     size_t err_cap);
 void ctui_wm_feed_free(CTUI_WM_FEED *f);
 
 /* an RFC 822 date ("Tue, 22 Sep 2026 09:09:27 GMT", zones by name or

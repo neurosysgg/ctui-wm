@@ -13,6 +13,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "feeds/lists.h"
+#include "feeds/media.h"
 #include "feeds/notice.h"
 #include "feeds/refresh.h"
 #include "feeds/store.h"
@@ -23,10 +24,12 @@
 #include "ctui_test.h"
 
 #include <dirent.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 static char g_dir[128];
@@ -1154,6 +1157,105 @@ static void test_lists(void) {
   rm_state(dir);
 }
 
+/* --- downloaded episodes (media.h) --- */
+
+static void write_file(const char *path, size_t n, long long when) {
+  FILE *fp = fopen(path, "wb");
+  for (size_t i = 0; fp && i < n; i++) {
+    fputc('x', fp);
+  }
+  if (fp) {
+    fclose(fp);
+  }
+  struct timespec t[2] = {{.tv_sec = when}, {.tv_sec = when}};
+  utimensat(AT_FDCWD, path, t, 0);
+}
+
+static void test_episodes(void) {
+  char dir[256], p[4200], q[4200], part[4300];
+  snprintf(dir, sizeof dir, "%s/media", g_dir);
+  mkdir(dir, 0700);
+  CTUI_TEST_ASSERT(
+      ctui_wm_feeds_media_path(dir,
+                               "https://cdn.example/show/Ep%2012 final.mp3"
+                               "?tracking=1#t",
+                               "audio/mpeg", p, sizeof p) == 0 &&
+          strstr(p, "-Ep_2012_final.mp3") && !strstr(p, "tracking") &&
+          strlen(strrchr(p, '/') + 1) == 17 + strlen("Ep_2012_final.mp3"),
+      "a download's name: the URL's hash, its last segment made safe, no "
+      "query (%s)",
+      p);
+  CTUI_TEST_ASSERT(ctui_wm_feeds_media_path(dir, "https://x.example/play/123",
+                                            "audio/mp4", q, sizeof q) == 0 &&
+                       strstr(q, "-123.m4a") &&
+                       ctui_wm_feeds_media_path(dir, "https://x.example", NULL,
+                                                q, sizeof q) == 0 &&
+                       strstr(q, "-episode"),
+                   "no extension: the type's; no name: \"episode\"");
+  char other[4200];
+  ctui_wm_feeds_media_path(dir, "https://cdn.example/other/Ep%2012 final.mp3",
+                           NULL, other, sizeof other);
+  CTUI_TEST_ASSERT(strcmp(p, other) != 0,
+                   "the same name elsewhere: another file (the hash)");
+
+  snprintf(part, sizeof part, "%s.part", p);
+  long long size = -1;
+  CTUI_TEST_ASSERT(ctui_wm_feeds_media_state(p, &size) ==
+                           CTUI_WM_FEEDS_MEDIA_NONE &&
+                       size == 0,
+                   "nothing there: none");
+  write_file(part, 10, 1000);
+  CTUI_TEST_ASSERT(ctui_wm_feeds_media_state(p, &size) ==
+                           CTUI_WM_FEEDS_MEDIA_PART &&
+                       size == 10,
+                   "a .part: partial, its size");
+  write_file(p, 20, 1000);
+  CTUI_TEST_ASSERT(ctui_wm_feeds_media_state(p, &size) ==
+                           CTUI_WM_FEEDS_MEDIA_DONE &&
+                       size == 20,
+                   "the file: done");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_media_remove(p) == 2 &&
+                       ctui_wm_feeds_media_state(p, NULL) ==
+                           CTUI_WM_FEEDS_MEDIA_NONE,
+                   "removed: the file and its .part");
+
+  /* trimmed oldest first, the kept one never */
+  char a[4200], b[4200], c[4200], cpart[4300], keep[4200];
+  ctui_wm_feeds_media_path(dir, "https://e.example/a.mp3", NULL, a, sizeof a);
+  ctui_wm_feeds_media_path(dir, "https://e.example/b.mp3", NULL, b, sizeof b);
+  ctui_wm_feeds_media_path(dir, "https://e.example/c.mp3", NULL, c, sizeof c);
+  ctui_wm_feeds_media_path(dir, "https://e.example/k.mp3", NULL, keep,
+                           sizeof keep);
+  snprintf(cpart, sizeof cpart, "%s.part", c);
+  write_file(keep, 100, 500);
+  write_file(a, 100, 1000);
+  write_file(b, 100, 3000);
+  write_file(cpart, 100, 2000);
+  char stray[300];
+  snprintf(stray, sizeof stray, "%s/notes.txt", dir);
+  write_file(stray, 1000, 1);
+  ctui_wm_feeds_media_touch(a); /* played: now */
+  int gone = ctui_wm_feeds_media_trim(dir, 250, keep);
+  CTUI_TEST_ASSERT(
+      gone == 2 &&
+          ctui_wm_feeds_media_state(keep, NULL) == CTUI_WM_FEEDS_MEDIA_DONE &&
+          ctui_wm_feeds_media_state(a, NULL) == CTUI_WM_FEEDS_MEDIA_DONE &&
+          ctui_wm_feeds_media_state(b, NULL) == CTUI_WM_FEEDS_MEDIA_NONE &&
+          ctui_wm_feeds_media_state(c, NULL) == CTUI_WM_FEEDS_MEDIA_NONE &&
+          access(stray, F_OK) == 0,
+      "trimmed to the cap: least recently used first (a played "
+      "one counts as used), the kept one and others' files stay");
+  CTUI_TEST_ASSERT(ctui_wm_feeds_media_ours("/x/y.MP3") &&
+                       ctui_wm_feeds_media_ours("/x/y.opus") &&
+                       !ctui_wm_feeds_media_ours("/x/y.m4a") &&
+                       !ctui_wm_feeds_media_ours("/x.mp3/y"),
+                   "ours to play: mp3/ogg/opus/flac/wav, not m4a");
+  unlink(keep);
+  unlink(a);
+  unlink(stray);
+  rmdir(dir);
+}
+
 int main(void) {
   ctui_log_init(E_ERR);
   snprintf(g_dir, sizeof g_dir, "/tmp/ctui-feeds-test-XXXXXX");
@@ -1170,6 +1272,7 @@ int main(void) {
   test_svc();
   test_svc_media();
   test_lists();
+  test_episodes();
   rmdir(g_dir);
   return ctui_test_summary();
 }

@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -38,6 +39,10 @@ struct JOB {
   int looked, have;
   CTUI_WM_CACHED c;
   char host[256]; /* "" = none to pace */
+  /* a download's (ctui_wm_fetch_download()): its file, and how far it got
+   * (under the lock) */
+  char *path;
+  long long got, total;
 };
 
 /* a host's pacing */
@@ -69,6 +74,7 @@ static void job_free(JOB *j) {
   free(j->url);
   free(j->content_type);
   free(j->body);
+  free(j->path);
   for (char **h = j->headers; h && *h; h++) {
     free(*h);
   }
@@ -206,9 +212,157 @@ static void local(JOB *j) {
   r->len = n;
 }
 
+/* --- a download: the body into a file as it arrives --- */
+
+typedef struct {
+  CTUI_WM_FETCH *f;
+  JOB *j;
+  const CTUI_WM_NET_OPS *net;
+  FILE *fp;
+  const char *part;
+  long long from; /* the .part's size when asked: a Range from there */
+  int status, stopped, failed;
+} DOWN;
+
+static int down_head(void *ctx, const CTUI_WM_HTTP_REPLY *rep) {
+  DOWN *d = ctx;
+  d->status = rep->status;
+  char v[128];
+  long long at = 0;
+  if (rep->status == 206 && d->from > 0) {
+    /* "bytes FROM-LAST/TOTAL": only a piece starting where ours ends */
+    if (!d->net->header(rep, "Content-Range", v, sizeof v) ||
+        sscanf(v, "bytes %lld-", &at) != 1 || at != d->from) {
+      d->status = 0;
+      snprintf(d->j->res.err, sizeof d->j->res.err,
+               "the server resumed elsewhere (%s)", v);
+      return 1;
+    }
+  } else if (rep->status != 200) {
+    return 1; /* nothing written: the status says why */
+  }
+  d->fp = fopen(d->part, at ? "ab" : "wb");
+  if (!d->fp) {
+    d->failed = 1;
+    snprintf(d->j->res.err, sizeof d->j->res.err, "%s: %s", d->part,
+             strerror(errno));
+    return 1;
+  }
+  long long len = d->net->header(rep, "Content-Length", v, sizeof v)
+                      ? strtoll(v, NULL, 10)
+                      : 0;
+  d->net->header(rep, "Content-Type", d->j->res.type, sizeof d->j->res.type);
+  pthread_mutex_lock(&d->f->mu);
+  d->j->got = at;
+  d->j->total = len > 0 ? at + len : 0;
+  pthread_mutex_unlock(&d->f->mu);
+  return 0;
+}
+
+static int down_body(void *ctx, const char *buf, size_t n) {
+  DOWN *d = ctx;
+  if (fwrite(buf, 1, n, d->fp) != n) {
+    d->failed = 1;
+    snprintf(d->j->res.err, sizeof d->j->res.err, "%s: %s", d->part,
+             strerror(errno));
+    return 1;
+  }
+  pthread_mutex_lock(&d->f->mu);
+  d->j->got += (long long)n;
+  int stop = d->j->canceled || d->f->quit;
+  pthread_mutex_unlock(&d->f->mu);
+  if (stop) {
+    d->stopped = 1;
+  }
+  return stop;
+}
+
+/* j's body into j->path: grown in PATH.part (resumed from there with a
+ * Range if one is left), renamed in once whole */
+static void download(CTUI_WM_FETCH *f, JOB *j) {
+  CTUI_WM_FETCHED *r = &j->res;
+  size_t pl = strlen(j->path) + 6;
+  char *part = malloc(pl);
+  if (!part || !f->net->http_stream || !f->net->header) {
+    free(part);
+    snprintf(r->err, sizeof r->err,
+             part ? "no streaming client" : "out of memory");
+    return;
+  }
+  snprintf(part, pl, "%s.part", j->path);
+  struct stat st;
+  DOWN d = {.f = f, .j = j, .net = f->net, .part = part};
+  if (stat(part, &st) == 0 && S_ISREG(st.st_mode)) {
+    d.from = (long long)st.st_size;
+  }
+  size_t nh = 0;
+  while (j->headers && j->headers[nh]) {
+    nh++;
+  }
+  const char **hs = calloc(nh + 2, sizeof *hs);
+  char range[64];
+  if (!hs) {
+    free(part);
+    snprintf(r->err, sizeof r->err, "out of memory");
+    return;
+  }
+  if (nh) {
+    memcpy(hs, j->headers, nh * sizeof *hs);
+  }
+  if (d.from > 0) {
+    snprintf(range, sizeof range, "Range: bytes=%lld-", d.from);
+    hs[nh++] = range;
+  }
+  CTUI_WM_HTTP_REQ req = {
+      .url = j->url, .headers = hs, .timeout_ms = j->timeout_ms};
+  CTUI_WM_HTTP_SINK sink = {.head = down_head, .body = down_body, .ctx = &d};
+  CTUI_WM_HTTP_REPLY rep = {0};
+  char err[sizeof r->err] = "";
+  int rc = f->net->http_stream(&req, &sink, &rep, err, sizeof err);
+  free(hs);
+  free(rep.body);
+  int wrote = d.fp != NULL;
+  if (d.fp && fclose(d.fp) != 0 && !d.failed) {
+    d.failed = 1;
+    snprintf(r->err, sizeof r->err, "%s: %s", part, strerror(errno));
+  }
+  pthread_mutex_lock(&f->mu);
+  long long got = j->got, total = j->total;
+  pthread_mutex_unlock(&f->mu);
+  if (rc != 0 && !d.failed && !r->err[0]) {
+    snprintf(r->err, sizeof r->err, "%s", err);
+  }
+  if (d.status == 416 && d.from > 0 && !wrote) {
+    /* the .part is all there is (or more): start over next time */
+    unlink(part);
+    snprintf(r->err, sizeof r->err, "the server has no more of it");
+  } else if (d.stopped) {
+    snprintf(r->err, sizeof r->err, "stopped");
+  } else if (rc == 0 && wrote && !d.failed) {
+    if (total > 0 && got != total) {
+      snprintf(r->err, sizeof r->err, "%lld of %lld bytes came", got, total);
+    } else if (rename(part, j->path) != 0) {
+      snprintf(r->err, sizeof r->err, "%s: %s", j->path, strerror(errno));
+    } else {
+      r->status = 200;
+      r->len = (size_t)got;
+    }
+  } else if (!wrote && !d.failed && d.status) {
+    r->status = d.status; /* a 404, ...: nothing kept */
+  }
+  if (r->err[0]) {
+    ctui_logf(E_INF, "[CTUI_WM:WEB] - download %s: %s\n", j->url, r->err);
+  }
+  free(part);
+}
+
 /* j's request over the net, the cache revalidated or filled */
 static void net(CTUI_WM_FETCH *f, JOB *j) {
   CTUI_WM_FETCHED *r = &j->res;
+  if (j->path) {
+    download(f, j);
+    return;
+  }
   if (!strncmp(j->url, "file:///", 8)) {
     local(j);
     return;
@@ -572,8 +726,9 @@ void ctui_wm_fetch_free(CTUI_WM_FETCH *f) {
 
 static char *dup_or_null(const char *s) { return s ? strdup(s) : NULL; }
 
-unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
-                           int cache, void *ctx) {
+/* req queued as a job (path: a download's file, taken over) */
+static unsigned queue(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req, int cache,
+                      void *ctx, char *path) {
   JOB *j = calloc(1, sizeof *j);
   if (!j) {
     return 0;
@@ -613,6 +768,7 @@ unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
     job_free(j);
     return 0;
   }
+  j->path = path;
   pthread_mutex_lock(&f->mu);
   if (++f->next_id == 0) {
     f->next_id = 1;
@@ -626,6 +782,48 @@ unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
   pthread_cond_broadcast(&f->cv);
   pthread_mutex_unlock(&f->mu);
   return j->id;
+}
+
+unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+                           int cache, void *ctx) {
+  return queue(f, req, cache, ctx, NULL);
+}
+
+unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+                                const char *path, void *ctx) {
+  if (!req->url || !path || !strncmp(req->url, "file:///", 8)) {
+    return 0;
+  }
+  char *p = strdup(path);
+  if (!p) {
+    return 0;
+  }
+  /* a GET, never through the cache */
+  CTUI_WM_HTTP_REQ get = *req;
+  get.method = NULL;
+  get.body = NULL;
+  get.body_len = 0;
+  get.max = 0;
+  unsigned id = queue(f, &get, 0, ctx, p);
+  if (!id) {
+    free(p);
+  }
+  return id;
+}
+
+int ctui_wm_fetch_progress(CTUI_WM_FETCH *f, unsigned id, long long *got,
+                           long long *total) {
+  pthread_mutex_lock(&f->mu);
+  JOB *j = by_id(f->running, id);
+  int queued = !j && by_id(f->queue, id);
+  if (j) {
+    *got = j->got;
+    *total = j->total;
+  } else if (queued) {
+    *got = *total = 0;
+  }
+  pthread_mutex_unlock(&f->mu);
+  return j || queued;
 }
 
 void ctui_wm_fetch_cancel(CTUI_WM_FETCH *f, unsigned id) {

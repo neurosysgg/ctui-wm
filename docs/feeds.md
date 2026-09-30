@@ -51,7 +51,8 @@ On the left: **All**, **Starred**, then your feeds (those in a folder
 under it, with the folder's count), each with its unread count; a `!`
 marks a feed whose last fetch failed (select it to see why). On the
 right, the chosen one's items, newest first, across feeds: unread ones
-marked `●` and bright, starred `★`, ones with a sound file `♪`.
+marked `●` and bright, starred `★`, ones with a sound file (a podcast
+episode) `♪`, `↓` while it downloads, `♫` once it's downloaded.
 
 Enter opens an item over the list: its title, feed, author, date, link,
 then its text (the feed's HTML drawn as text; nothing is fetched for it,
@@ -72,6 +73,9 @@ shows that instead (Enter again: back); `o` opens it in your browser.
 | o | open the item in the browser | the same |
 | y | copy its link | copy the selected link (else the item's) |
 | n / p | | the next (older) / previous item |
+| P | play its episode (downloaded first) | the same |
+| D | download its episode | the same |
+| d | delete its download (or stop it) | the same |
 | / | filter: items whose title or feed has these words (Esc clears) | |
 | a | add a feed (into the folder selected on the left) | |
 | r | fetch this item's feed again | the same |
@@ -86,6 +90,23 @@ first; its items go too, starred ones included). `r` there fetches the
 selected feed, or a folder's feeds. The mouse works as it looks: a click
 on a feed shows it, on a folder's arrow folds it, on an item selects it
 (again: opens it), on a link follows it; the wheel scrolls.
+
+### Episodes
+
+An item with a sound file (a podcast's episode) says so on its Media
+line: the file's type and size, and whether it's downloaded. `D`
+downloads it, with its progress on that line; `P` plays it, downloading
+it first if it isn't yet (it plays once it's there). Playing opens it in
+ctui-audio in a new tab of the terminal zone (in this terminal outside
+ctui-wm) for what that reads -- mp3, Ogg/Opus, FLAC, WAV -- and anything
+else (M4A/AAC, video) in your default app for it. `d` deletes the
+download, or stops one still running.
+
+Downloads go to `~/.cache/ctui-feeds/media/` (`$XDG_CACHE_HOME`), a file
+per episode. One broken off (the net went away, ctui-feeds quit) goes on
+from where it stopped the next time, when the server allows it. The
+folder keeps up to 2 GB: after each download, the ones played or
+downloaded longest ago go first.
 
 ## Services and their lists
 
@@ -225,6 +246,8 @@ per feed with its items and what you marked, `lists.json` the services'
 lists kept and every entry each has had (followed, no longer in it, or
 dismissed). An item stays as long as
 its feed still lists it; after that, starred ones stay for good and the
-others for 90 days (500 per feed at most). Two ctui-feeds running at once
+others for 90 days (500 per feed at most; of a feed longer than that --
+big podcasts list thousands of episodes -- only the newest 500 are read
+at all). Two ctui-feeds running at once
 (and the watcher) share the files safely: each save merges what the
 other wrote, and each follows the other's writes.
