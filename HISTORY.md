@@ -1988,6 +1988,18 @@ tuning with the user, live.
   one) and the dialog's bar, both pinned by tests only. Tests 3216/0,
   lint 0 new. ctui 5d3901f pushed, the submodule bumped; the user
   confirmed it working; committed.
+- **Step c, the apps' own glyphs.** ctui 8fd1574 (pushed, bumped):
+  `ctui_table_column_span()`, the table's column layout made public.
+  ctui-settings: `ctui_wm_live_control()` (live.c, tested) names what a
+  live row's cell starts with -- MARK (2 cells), BAR (10), SIGNAL (4),
+  SWITCH (4), LOCK (2) -- and `ctui_wm_settings_live_controls()` draws
+  them over the table just rendered (radio, slider, signal, toggle, the
+  lock pictogram), the cell's text staying beside them and as the text
+  tier. plugins/vms: a row's bar as a LEVEL. deps.py: an app's ui/ may
+  use `src/look` and `src/widgets`. Seen in a headless sway reading the
+  live hub (the sidebar only, no page entered: nothing sent): Sound,
+  Network, Power as intended. ctui-audio left as it is (PLAN.md: why).
+  Tests 3218/0, lint 0 new.
 
 Session 107 (2026-09-30, overnight, the user asleep: "tackle as much of
 the GUI overhaul as you'd like"): steps 3-5 and round 2 (7-8) of

@@ -307,7 +307,19 @@ session 108; ctui 5d3901f pushed, the submodule bumped; the user
 confirmed it working). Built as: the hook asks for toggle, slider and
 progress only (a table's sort mark is one cell inside its title: left as
 the glyph); a toggle is the look's switch over the 3 cells of `[x]`.
-Next: c, then d.
+**c is done too** (session 108, committed): ctui-settings' Sound /
+Network / Bluetooth / Power rows (the default or active one as a radio
+button, volume and brightness as sliders, Wi-Fi bars, on/off as a
+switch, a secured network's lock) drawn over their table cells
+(`ctui_wm_live_control()` says what a cell starts with;
+`ctui_table_column_span()`, ctui 8fd1574, where it is), and plugins/vms'
+bars as levels. **Left out of c: ctui-audio.** Its meter is finer than a
+drawn one would be (eighths of a cell against the look's chunks: ~13
+steps over 60 dB) and its green/amber/red and the recording mark's red
+aren't roles a look has; drawing it wants a METER control with zone
+colours and a held peak, and look roles for them -- its own small design,
+with the user. Open from c: the radio mark sits tight against its label
+(2 cells, where "● " was). Next: d.
 
 **Steps** (a + b about a session, c a session, d small):
 - **a. ctui: the hook** (in `../ctui`, its tests, PROGRESS.md, docs; push,
