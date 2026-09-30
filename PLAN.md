@@ -170,7 +170,11 @@ Gmail/Outlook's XOAUTH2 with Thunderbird's SMTP scope, Strato/GMX's
 STARTTLS or 465 and whether their servers file the Sent copy themselves
 (we APPEND for all but Gmail/Outlook hosts). **Mail b3 is done** (session 111, committed, user-confirmed working).
 **Next in the pile: the feeds (i4), then reassess** (the user's order,
-session 110).
+session 110). The integrations steps were re-cut on 2026-09-30 (their
+section): i4 sharpened (streaming-to-file fetch, the big-feed cap, the
+streaming-player decision shared with radio and Qobuz), i6 split so that
+i6a (the site-search registry + launcher hook, URL-only, ~a day) can
+come before i5 -- a cheap candidate right after i4.
 
 **The user installs + reloads** (`make install`, then `systemctl --user
 reload ctui-wm`): the zones re-exec onto the new ctui (clusters, q=1).
@@ -1043,12 +1047,24 @@ steps so `html.c` and the shared helpers have one writer at a time.
   item (Passive at 0 unread; the menu: folders with counts, Refresh
   now, Open, Quit). XDG autostart entry. Measure its RSS (target: a few
   MB between polls).
-- **i4. Enclosures** (~1 session). Podcast/SoundCloud episodes streamed
-  (i0b) into `$XDG_CACHE_HOME/ctui-feeds/media/` with progress on the
-  item, then played by handing the file to ctui-audio in a tab (the
-  way the chooser runs) or xdg-open; `d` deletes the download; a
-  cache cap. YouTube items: `o` opens the video page; mpv as a child if
-  installed (tier 3's playback) as an option.
+- **i4. Enclosures** (~1 session; sharpened 2026-09-30). Four parts:
+  (a) a streaming-to-file fetch in `src/web/fetch.c` (http_stream into
+  a file, progress through the result fd; left from i1); (b) big
+  podcast feeds (i3 found The Daily at 20 MB, over the feed request's
+  16 MiB cap): a higher cap for feeds or trimming while parsing;
+  (c) episodes downloaded into `$XDG_CACHE_HOME/ctui-feeds/media/` with
+  progress on the item, `d` deletes, a cache cap; (d) playback: v1
+  hands the finished file to ctui-audio in a tab (the way the chooser
+  runs) or xdg-open -- no new player. YouTube items: `o` opens the
+  video page; mpv as a child if installed (tier 3) as an option.
+  **Decide at i4 with the user (one decision, three users):** a
+  *streaming* player (HTTP -> a memory ring -> libsndfile virtual I/O
+  -> PipeWire, seeking by Range, MPRIS served) is the same piece for
+  episodes played without downloading, tier 2's internet radio and
+  Qobuz's q2 (notes/music-streaming.md). Qobuz is decided to live in
+  ctui-mus with its overhaul, so where that player lives (ctui-mus
+  launched by ctui-feeds, or a shared lib both link) is the overhaul's
+  question; i4 v1 stays file-based so it doesn't wait on it.
 - **i5. The page view** (~1-2 sessions): what ctui-feeds' linked pages
   and all of ctui-web show. Reader mode in html.c (a flag:
   `<article>`/`<main>`/`[role=main]` if present, drop nav, header,
@@ -1058,16 +1074,33 @@ steps so `html.c` and the shared helpers have one writer at a time.
   Backspace / Alt+Left, relative links through `ctui_wm_url_resolve()`,
   `#anchor` links (the markup view's heading lines: ctui-git's step d
   wants the same). A page = one fetch job, the cache in front.
-- **i6. ctui-web** (~2 sessions). Pages like ctui-git's: **Wiki**
-  (MediaWiki: search -> summary cards -> the Parsoid article, `./Title`
-  links followed in-app; sites configured: Wikipedia in the user's
-  languages, ArchWiki, Wiktionary), **Search** (backends tried in the
-  configured order: SearXNG at a configured URL, Marginalia, a keyed
-  API if a key is set, DDG html last and allowed to break; Enter opens
-  a result in the page view, `o` in the browser), **Page** (a URL).
-  Launcher hooks are new launcher work: prefix words from the config
-  (`"w": "ctui-web wiki"`, `"?": "ctui-web search"`) run with the rest
-  of the line.
+- **i6 = the site-search registry + ctui-web** (re-cut 2026-09-30:
+  the registry idea in ctui-wm-integrations.md "Ideas noted" is i6's
+  launcher hooks and Search backends widened; the engines become
+  entries).
+  - **i6a. The registry + launcher hook, URL-only** (~0.5-1 session;
+    needs no page view, so it can go before i5). Entries (name, keys,
+    template with `{q}` in query or path, charset) in a shipped JSON
+    merged with the user's under `$XDG_CONFIG_HOME/ctui-wm/` (theirs
+    win by key; ctui-settings edits it through jsonedit). The launcher
+    takes a key as the first word (`gh ctui`, `aw river`, `? query`
+    with a default engine) and opens the result page in the browser.
+    "Add a site" = its homepage: OpenSearch discovery reuses feed.c's
+    `<link rel=...>` head scan (`rel="search"` beside `"alternate"`),
+    the description document read by xml.c; a tool re-probes the
+    shipped list. Importers for lists the user has (their Zen keyword
+    searches, a DDG bang list copy), not a shipped copy of those.
+  - **i6b. ctui-web: results + Wiki** (~1-2 sessions, after i5). Pages
+    like ctui-git's: **Search** = the registry's results view: an
+    entry's OpenSearch RSS/Atom results through the feed parser, a JSON
+    API through a small mapping in the entry itself (list path, title/
+    url/snippet fields), so a new JSON site is data; SearXNG /
+    Marginalia / DDG html are entries (DDG allowed to break). Enter
+    opens a result in the page view, `o` in the browser. **Wiki**
+    (MediaWiki: search -> summary cards -> the Parsoid article,
+    `./Title` links followed in-app; Wikipedia in the user's languages,
+    ArchWiki, Wiktionary as entries). **Page** (a URL). Suggestions
+    (OpenSearch JSON) while typing: off by default.
 - **i7. Gemini + Gopher** (~1 session). `gemini://` over conn.c/tls.c
   with TOFU (fingerprints in `$XDG_STATE_HOME/ctui-web/known_hosts`, a
   changed one asks), status lines (1x input prompts, 3x redirects, 2x
@@ -1075,9 +1108,13 @@ steps so `html.c` and the shared helpers have one writer at a time.
   "other front ends" in the ctui-git section) with a fuzz case; Gopher
   menus the same way. In ctui-web's page view with its back stack.
 - **Later, each on its own**: images in pages and feed lists (kitty,
-  through the thumbnail path), tier 2 (HN/Lobsters, Stack Exchange,
-  AUR, radio, launcher calculators, Mastodon read-only), tier 3 (LLM
-  chat pane, video, SoundCloud search).
+  through the thumbnail path), tier 2, tier 3 (LLM chat pane, video,
+  SoundCloud search). Tier 2 after i6b: HN (Algolia), Stack Exchange,
+  AUR and Open Library *search* become registry entries with a JSON
+  mapping (data, no app); what stays code is what a result list can't
+  show -- HN/Lobsters comment trees, Stack Exchange's answers view,
+  radio (the streaming player of i4's decision), launcher calculators,
+  Mastodon read-only.
 
 ### Feed sources: services and following lists (planned session 97)
 
@@ -1265,8 +1302,9 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   above (session 87).
 - **ctui-mail**: planned, its own section above (session 91).
 - **Integrations** (feeds, web pages, Gemini): planned, its own section
-  above (session 92); i0-i3 done, next i4 after mail's b3 (the user's
-  order, session 110: mail first, feeds, reassess); feed
+  above (session 92); i0-i3 done, next i4 (mail's b3 done; the user's
+  order, session 110: mail first, feeds, reassess), i6a a cheap
+  candidate after it (re-cut 2026-09-30); feed
   sources (services, following lists) planned in its subsection, s0-s5. The Last.fm
   scrobbling idea is noted in ctui-wm-integrations.md (not planned).
 - **Apex Pro keyboard** (OLED, colours, later actuation): its own

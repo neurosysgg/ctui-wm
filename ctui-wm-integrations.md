@@ -145,6 +145,10 @@ done, so both lines don't edit `http.c`/`html.c` at the same time.
 
 #### Tier 2: small apps on the same pieces
 
+(Since 2026-09-30: the search half of HN, Stack Exchange, AUR and Open
+Library becomes entries of the site-search registry, "Ideas noted"
+below; what stays an app is the part a result list can't show.)
+
 - **HN / Lobsters reader**: story lists + threaded comments (Algolia
   gives the tree in one call; Lobsters `s/ID.json`) folded in a tree.
 - **Stack Exchange search**: question + accepted/top answers as HTML ->
@@ -190,7 +194,9 @@ done, so both lines don't edit `http.c`/`html.c` at the same time.
     the track is longer than 30 s and was played for half its length or
     4 minutes, whichever comes first). Calls are form POSTs signed with an
     `api_sig` (an MD5 over the sorted parameters plus the app's secret),
-    which means an API account of our own (a key + secret).
+    which means an API account of our own (a key + secret). The MD5
+    is `ctui_wm_files_md5_hex` (apps/files); Qobuz's request signature
+    needs it too, so whichever comes first moves it to `src/base`.
   - *Login*: the desktop flow, `auth.getToken` -> the user approves in the
     browser -> `auth.getSession`: a session key that doesn't expire, kept
     in the secret store (the password-manager work), not in a file.
@@ -249,6 +255,9 @@ done, so both lines don't edit `http.c`/`html.c` at the same time.
   - *Suggestions* (OpenSearch's JSON) as the user types in the
     launcher: one small request per pause in typing; off by default
     (every keystroke leaves the machine).
+  - *Planned since 2026-09-30* as PLAN.md's i6a (the registry + the
+    launcher hook, URL-only, before i5) and i6b (ctui-web's results
+    view + Wiki on it); tier 2's search-only items become entries.
   - *Where it fits*: it is the "Web search" tier-1 item widened: the
     engines there (SearXNG, Marginalia, DDG html) become entries of
     this registry, and ctui-web's Search page is its results view.
