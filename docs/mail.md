@@ -45,6 +45,17 @@ signature is dimmed. Opening a message marks it read.
 | ↑ ↓ / j k | move | scroll (Space, b: a page) |
 | Tab | to the folders (and back) | the next link (Shift+Tab: the previous) |
 | u | read / unread | mark unread |
+| \* or x | flag / unflag (★) | the same |
+| d or Delete | to Trash | the same (the next message shows) |
+| e | archive | the same |
+| m | move to a folder (a list: type to narrow it) | the same |
+| ! | to Junk (in Junk: back to the Inbox) | the same |
+| z | undo the last move | the same |
+| / | search (below) | search |
+| Space | mark the message (and move down) | |
+| shift+↑ ↓ | mark as you go | |
+| ctrl+a | mark all | |
+| Esc | unmark all, then leave a search | back to the list |
 | n / p | | the next (older) / previous message |
 | v | | HTML / plain text |
 | a / A | | the next / previous attachment |
@@ -78,6 +89,58 @@ flags of the lines shown; new messages' lines as they scroll into view.
 A folder whose server-side identity changed (UIDVALIDITY) is read again
 from scratch; a folder gone from the server loses its file. Removing the
 folder is always safe: it's only a cache.
+
+## Moving, deleting, flags
+
+`u`, `*`, `d`, `e`, `m` and `!` act on the marked messages, else on the
+one under the cursor (or the one open). Several marked: `u` marks them
+all read unless all are read already (then unread), `*` likewise.
+
+- **d** moves to the account's Trash, without asking; a message open
+  gives its place to the next one. Inside Trash (or on an account without
+  one) it deletes for good, and asks first: that can't be undone.
+- **e** archives: to the account's Archive folder, else, on Gmail, out of
+  the Inbox into All Mail.
+- **!** moves to Junk; inside Junk it moves back to the Inbox.
+- **m** lists the account's folders: type to narrow the list, ↑/↓ and
+  Enter (or a click) move there, Esc doesn't.
+- **z** undoes the last move (the last 16 are kept, newest first): the
+  messages go back where they were. It needs the server to say where
+  they went (UIDPLUS, which all common servers have); where it doesn't,
+  the status line says so.
+
+Moved messages leave the list at once and the folders' counts follow; if
+the server refuses, they come back and the status line says why. The
+server does the moving (IMAP MOVE; on servers without it: copy, mark
+deleted, expunge -- there, expunging takes along other messages marked
+deleted in that folder, the way Thunderbird's "expunge" does).
+
+## Searching
+
+`/` opens a line over the list: type, Enter searches the open folder on
+the server. `w` then searches every folder of the account (on Gmail: All
+Mail, Junk and Trash, so nothing shows twice), with a Folder column. The
+hits are newest first -- up to 1000 of one folder, 300 of each when
+searching them all ("12 of 3400 found" says when there were more). Open,
+flag, mark and move them as in a folder; `/` again edits the search, Esc
+goes back to the folder.
+
+| What you type | Finds |
+| --- | --- |
+| `anna rechnung` | both words, each in From, To, Cc or Subject |
+| `"Anna Berg"` | the phrase |
+| `from:anna` `to:bob` `cc:` `subject:` | in that header (`to:` is To or Cc) |
+| `body:vertrag` | in the text; `text:` anywhere (headers too) |
+| `is:unread` `is:read` `is:flagged` `is:unflagged` `is:answered` `is:forwarded` `is:draft` | by flag |
+| `since:2026-09-01` `before:2w` `on:yesterday` | by date: YYYY-MM-DD, `today`, `yesterday`, or 3d / 2w / 6m / 1y ago |
+| `larger:2M` `smaller:50k` | by size |
+| `has:attachment` | mails sent as multipart/mixed (nearly all with attachments; some without) |
+| `-word`, `-from:x` | not |
+| `a or b` | either (the words around `or`) |
+
+Case doesn't matter, and neither do umlauts' encoding (the search goes
+to the server as UTF-8). How well words are matched is the server's:
+Gmail and Outlook match whole words, most others any part of one.
 
 ## Writing
 

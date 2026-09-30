@@ -6,7 +6,16 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-30, session 110)
+## State (2026-09-30, session 111)
+
+Session 111 built ctui-mail's b3 (its section; HISTORY.md session 111):
+`/` searches the open folder on the server, `w` every folder of the
+account; marks (Space, shift+arrows, ctrl+a); `u` read, `*`/`x` flag,
+`d` to Trash (for good inside Trash, asked), `e` archive, `!` junk, `m`
+a folder picked from a list, `z` undoes the last moves (COPYUID). Tests
+3376/0, headless-verified against tools/mail_fake.py (with and without
+MOVE/UIDPLUS/LITERAL+). Committed, user-confirmed working; session
+110's files formatted in a commit of their own (lint green again).
 
 Session 110 made ctui-mail send (its section's "Sending, planned": c0 +
 c1 + c2; HISTORY.md session 110): a server core in plugins/net (TLS
@@ -159,8 +168,9 @@ if not done yet, `make install` and a first mail from one of their own
 accounts to themselves (`! ctui-mail`, `c`): the live path mailsink can't show --
 Gmail/Outlook's XOAUTH2 with Thunderbird's SMTP scope, Strato/GMX's
 STARTTLS or 465 and whether their servers file the Sent copy themselves
-(we APPEND for all but Gmail/Outlook hosts). **Next in the pile, after that: mail b3 (search, moving, flags), then
-the feeds (i4), then reassess** (the user's order, session 110).
+(we APPEND for all but Gmail/Outlook hosts). **Mail b3 is done** (session 111, committed, user-confirmed working).
+**Next in the pile: the feeds (i4), then reassess** (the user's order,
+session 110).
 
 **The user installs + reloads** (`make install`, then `systemctl --user
 reload ctui-wm`): the zones re-exec onto the new ctui (clusters, q=1).
@@ -826,7 +836,7 @@ whether key4.db opens read-only while Thunderbird runs.
   move/delete/archive, flags. b1 (read, done) / b2 (cache: list lines
   and folders in $XDG_CACHE_HOME/ctui-mail/, shown at once at start,
   resynced by CONDSTORE/QRESYNC; the reader's session.c is where it
-  goes) / b3 (search + moving + flags).
+  goes) / b3 (search + moving + flags: built, session 111, below).
 - **c. Compose / reply / forward / send** (planned in detail session
   110, below "Sending, planned"): c0 a dev mail server to send to; c1 a
   multi-line editor widget; c2 SMTP + the compose screen -- **c0-c2 done
@@ -920,6 +930,14 @@ server is a tool, not installed.
     ctui-audio's takes are.
   - docs/mail.md; live against mailsink + mail_fake.py only (the user's
     accounts are theirs to send from).
+### b3: search, moving, flags -- built (session 111, HISTORY.md)
+
+As planned then (the user's picks: the open folder, `w` the account;
+Trash without asking, `z` undoes; marks; `e` `*`/`x` `m` `!`). Left
+open: `has:attachment` is approximate (multipart/mixed); a message
+moved from a search before its line came doesn't count as unread in
+the folders' counts; undo keeps the last 16, only while ctui-mail runs.
+
 - **Later, each planned on its own**: the offline store; our own
   sign-in + token store (Thunderbird can go); threads, filters, address
   completion (Thunderbird's abook*.sqlite?), OpenPGP, Drafts on IMAP.

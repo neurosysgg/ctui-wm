@@ -18,8 +18,15 @@ Thunderbird-shaped profile and a fake IMAP server to point it at.
                                             IDLE; SIGUSR1 delivers one more,
                                             SIGUSR2 expunges INBOX's third
                                             newest; APPEND keeps a mail;
+                                            SEARCH evaluates its criteria
+                                            (headers, body, flags, dates,
+                                            sizes, NOT/OR, literals);
+                                            MOVE, COPY, UIDPLUS (COPYUID,
+                                            UID EXPUNGE), EXPUNGE;
                                             --inbox DIR delivers what
-                                            tools/mailsink catches in DIR
+                                            tools/mailsink catches in DIR;
+                                            --plain leaves out MOVE and
+                                            UIDPLUS (the fallbacks)
 
 Then: ./ctui-mail --profile=DIR (the reader), `accounts`, `check`, `watch`.
 Nothing here touches the user's own profile or servers.
@@ -27,6 +34,7 @@ Nothing here touches the user's own profile or servers.
 import argparse
 import base64
 import ctypes
+import email.header
 import email.policy
 import email.utils
 import json
@@ -215,6 +223,7 @@ class Box:
         self.next += 1
 
 
+CAPS = "IMAP4rev1 IDLE SPECIAL-USE MOVE UIDPLUS LITERAL+"
 LOCK = threading.RLock()
 BOXES = {}
 IDLERS = []
@@ -314,12 +323,24 @@ class Handler(socketserver.StreamRequestHandler):
         self.box = None
         self.idle = None
         self.known = 0
-        self.send("* OK [CAPABILITY IMAP4rev1 IDLE SPECIAL-USE] fake ready")
+        self.send("* OK [CAPABILITY %s] fake ready" % CAPS)
         while True:
             line = self.rfile.readline()
             if not line:
                 return
             line = line.decode("utf-8", "replace").rstrip("\r\n")
+            # literals ("{N}" / "{N+}" ending the line) read in place
+            while not self.idle:
+                m = re.search(r"\{(\d+)(\+?)\}$", line)
+                if not m or line.upper().split(" ")[1:2] == ["APPEND"]:
+                    break
+                if not m.group(2):
+                    self.send("+ go ahead")
+                data = self.rfile.read(int(m.group(1)))
+                more = self.rfile.readline().decode("utf-8", "replace")
+                line = (line[:m.start()] + "\x00LIT" +
+                        data.decode("utf-8", "replace") + "\x00" +
+                        more.rstrip("\r\n"))
             if self.idle:
                 if line.upper() == "DONE":
                     with LOCK:
@@ -352,7 +373,7 @@ class Handler(socketserver.StreamRequestHandler):
 
     def locked(self, tag, verb, args):
         if verb == "CAPABILITY":
-            self.send("* CAPABILITY IMAP4rev1 IDLE SPECIAL-USE")
+            self.send("* CAPABILITY " + CAPS)
         elif verb == "LOGIN":
             if args.split() != [USER, PASSWORD]:
                 self.send("%s NO [AUTHENTICATIONFAILED] nope" % tag)
@@ -384,19 +405,47 @@ class Handler(socketserver.StreamRequestHandler):
                 verb, _, args = args.partition(" ")
                 verb = verb.upper()
             if verb == "SEARCH":
-                crit = args.upper().split()
-                msgs = self.box.msgs
-                if "UNSEEN" in crit:
-                    msgs = [m for m in msgs if "\\Seen" not in m[1]]
-                if "UID" in crit:  # UID a:b ("*" = the last, as RFC 9051)
-                    spec = crit[crit.index("UID") + 1]
-                    top = msgs[-1][0] if msgs else 0
-                    lo, _, hi = spec.partition(":")
-                    lo = top if lo == "*" else int(lo)
-                    hi = lo if not hi else top if hi == "*" else int(hi)
-                    lo, hi = min(lo, hi), max(lo, hi)
-                    msgs = [m for m in msgs if lo <= m[0] <= hi]
+                toks = tokens(args)
+                if toks[:1] == ["RETURN"]:
+                    toks = toks[2:]
+                if toks[:1] == ["CHARSET"]:
+                    toks = toks[2:]
+                keys = []
+                while toks:
+                    keys.append(criterion(toks, self.box))
+                msgs = [m for m in self.box.msgs if all(k(m) for k in keys)]
                 self.send("* SEARCH" + "".join(" %d" % m[0] for m in msgs))
+            elif verb in ("MOVE", "COPY"):
+                spec, _, dest = args.partition(" ")
+                dest = dest.strip('"')
+                if dest not in BOXES:
+                    self.send("%s NO [TRYCREATE] no such folder" % tag)
+                    return True
+                picked = self.pick(spec, True)
+                d = BOXES[dest]
+                src_uids, dst_uids = [], []
+                for seq, m in picked:
+                    src_uids.append(m[0])
+                    d.add(m[2], m[1] - {"\\Deleted"})
+                    d.msgs[-1][3] = m[3]
+                    dst_uids.append(d.next - 1)
+                notify(d)
+                code = "COPYUID %d %s %s" % (d.validity, uidset(src_uids),
+                                             uidset(dst_uids))
+                if not picked:
+                    code = None
+                if verb == "COPY":
+                    self.exists()
+                    self.send("%s OK %sCOPY done" % (
+                        tag, "[%s] " % code if code else ""))
+                    return True
+                if code:
+                    self.send("* OK [%s] moved" % code)
+                self.remove([m[0] for _, m in picked])
+            elif verb == "EXPUNGE":  # UID EXPUNGE set
+                gone = [m[0] for _, m in self.pick(args, True)
+                        if "\\Deleted" in m[1]]
+                self.remove(gone)
             elif verb == "FETCH":
                 self.fetch(args, by_uid)
             elif verb == "STORE":
@@ -428,6 +477,8 @@ class Handler(socketserver.StreamRequestHandler):
             self.send("%s OK [APPENDUID %d %d] APPEND done" %
                       (tag, b.validity, b.next - 1))
             return True
+        elif verb == "EXPUNGE":
+            self.remove([m[0] for m in self.box.msgs if "\\Deleted" in m[1]])
         elif verb == "IDLE":
             self.idle = tag
             with LOCK:
@@ -446,6 +497,24 @@ class Handler(socketserver.StreamRequestHandler):
         self.exists()
         self.send("%s OK %s done" % (tag, verb))
         return True
+
+    def remove(self, uids):
+        """uids out of the open box: EXPUNGE told here and to its idlers"""
+        b = self.box
+        for uid in sorted(uids, reverse=True):
+            seq = next((i for i, m in enumerate(b.msgs, 1) if m[0] == uid),
+                       None)
+            if seq is None:
+                continue
+            del b.msgs[seq - 1]
+            for h in [self] + [i for i in IDLERS if i is not self]:
+                if h.box is b:
+                    try:
+                        h.known -= 1
+                        h.send("* %d EXPUNGE" % seq)
+                    except OSError:
+                        pass
+        print("removed %d from %s" % (len(uids), b.name), flush=True)
 
     def pick(self, spec, by_uid):
         out = []
@@ -501,6 +570,160 @@ class Handler(socketserver.StreamRequestHandler):
             if "SILENT" not in op.upper():
                 self.send("* %d FETCH (UID %d FLAGS (%s))" %
                           (seq, m[0], " ".join(sorted(m[1]))))
+
+
+def tokens(s):
+    """a command's arguments: atoms (upper-cased), strings (quoted or
+    literal, as they are), "(" and ")" """
+    out = []
+    i = 0
+    while i < len(s):
+        c = s[i]
+        if c == " ":
+            i += 1
+        elif c in "()":
+            out.append(c)
+            i += 1
+        elif c == '"':
+            j, v = i + 1, ""
+            while s[j] != '"':
+                if s[j] == "\\":
+                    j += 1
+                v += s[j]
+                j += 1
+            out.append(("s", v))
+            i = j + 1
+        elif s.startswith("\x00LIT", i):
+            j = s.index("\x00", i + 4)
+            out.append(("s", s[i + 4:j]))
+            i = j + 1
+        else:
+            j = i
+            while j < len(s) and s[j] not in " ()":
+                j += 1
+            out.append(s[i:j].upper())
+            i = j
+    return out
+
+
+def text_of(v):
+    return v[1] if isinstance(v, tuple) else v
+
+
+def header(m, name):
+    p = parse(m[2])
+    out = []
+    for v in p.get_all(name) or []:
+        out.append(str(email.header.make_header(email.header.decode_header(
+            str(v)))))
+    return " ".join(out)
+
+
+def body(m):
+    p = parse(m[2])
+    out = []
+    for part in p.walk():
+        if part.get_content_maintype() == "text":
+            b = part.get_payload(decode=True) or b""
+            out.append(b.decode(part.get_content_charset() or "utf-8",
+                                "replace"))
+    return "\n".join(out)
+
+
+def day(m):
+    d = email.utils.parsedate_to_datetime(header(m, "Date") or
+                                          "Thu, 1 Jan 1970 00:00:00 +0000")
+    return d.date()
+
+
+def imap_day(s):
+    import datetime
+    return datetime.datetime.strptime(s, "%d-%b-%Y").date()
+
+
+def uidset(uids):
+    out, run = [], None
+    for u in sorted(uids):
+        if run and u == run[1] + 1:
+            run[1] = u
+        else:
+            run = [u, u]
+            out.append(run)
+    return ",".join("%d" % a if a == b else "%d:%d" % (a, b) for a, b in out)
+
+
+def criterion(t, box):
+    """the next search key off t: a predicate on a message"""
+    k = t.pop(0)
+    has = lambda f: lambda m: f in m[1]
+    hasnt = lambda f: lambda m: f not in m[1]
+    within = lambda hay, needle: needle.lower() in hay.lower()
+    if k == "(":
+        keys = []
+        while t[0] != ")":
+            keys.append(criterion(t, box))
+        t.pop(0)
+        return lambda m: all(f(m) for f in keys)
+    simple = {"ALL": lambda m: True, "SEEN": has("\\Seen"),
+              "UNSEEN": hasnt("\\Seen"), "FLAGGED": has("\\Flagged"),
+              "UNFLAGGED": hasnt("\\Flagged"),
+              "ANSWERED": has("\\Answered"),
+              "UNANSWERED": hasnt("\\Answered"), "DRAFT": has("\\Draft"),
+              "DELETED": has("\\Deleted")}
+    if k in simple:
+        return simple[k]
+    if k == "NOT":
+        f = criterion(t, box)
+        return lambda m: not f(m)
+    if k == "OR":
+        a, b = criterion(t, box), criterion(t, box)
+        return lambda m: a(m) or b(m)
+    if k in ("FROM", "TO", "CC", "SUBJECT"):
+        v = text_of(t.pop(0))
+        name = k.capitalize() if k != "CC" else "Cc"
+        return lambda m: within(header(m, name), v)
+    if k == "BODY":
+        v = text_of(t.pop(0))
+        return lambda m: within(body(m), v)
+    if k == "TEXT":
+        v = text_of(t.pop(0))
+        return lambda m: within(m[2].decode("utf-8", "replace") + body(m), v)
+    if k == "HEADER":
+        name, v = text_of(t.pop(0)), text_of(t.pop(0))
+        return lambda m: within(header(m, name), v)
+    if k == "KEYWORD":
+        v = text_of(t.pop(0)).lower()
+        return lambda m: any(f.lower() == v for f in m[1])
+    if k in ("SINCE", "BEFORE", "ON"):
+        d = imap_day(text_of(t.pop(0)).title())
+        return {"SINCE": lambda m: day(m) >= d,
+                "BEFORE": lambda m: day(m) < d,
+                "ON": lambda m: day(m) == d}[k]
+    if k in ("LARGER", "SMALLER"):
+        n = int(t.pop(0))
+        return (lambda m: len(m[2]) > n) if k == "LARGER" else \
+            (lambda m: len(m[2]) < n)
+    if k == "UID":  # a:b ("*" = the last, as RFC 9051)
+        spec = t.pop(0)
+        top = box.msgs[-1][0] if box.msgs else 0
+        runs = []
+        for r in spec.split(","):
+            lo, _, hi = r.partition(":")
+            lo = top if lo == "*" else int(lo)
+            hi = lo if not hi else top if hi == "*" else int(hi)
+            runs.append((min(lo, hi), max(lo, hi)))
+        return lambda m: any(lo <= m[0] <= hi for lo, hi in runs)
+    raise ValueError("search key %s" % k)
+
+
+def notify(b):
+    """b's idlers told how many it has now"""
+    for h in list(IDLERS):
+        if h.box is b:
+            try:
+                h.exists()
+            except OSError:
+                pass
 
 
 def deliver(*_):
@@ -575,8 +798,19 @@ def serve(port, inbox=None):
         "Termin Freitag", __import__("datetime").datetime.now(
             __import__("datetime").timezone.utc), text="Passt 14 Uhr?\n"),
         {"\\Seen"})])
-    BOXES["Archiv"] = Box("Archiv", ["\\HasChildren"])
-    BOXES["Archiv/2025"] = Box("Archiv/2025", ["\\HasNoChildren"])
+    import datetime
+    old = datetime.datetime(2025, 3, 14, 9, 30, tzinfo=datetime.timezone.utc)
+    BOXES["Archiv"] = Box("Archiv", ["\\HasChildren", "\\Archive"])
+    BOXES["Archiv/2025"] = Box("Archiv/2025", ["\\HasNoChildren"], [
+        (msg("Anna Berg <anna@example.org>", USER, "Rechnung Mai 2025",
+             old, text="Die Rechnung vom Mai, wie besprochen.\n"),
+         {"\\Seen"}),
+        (msg("Jürgen Müller <jm@example.de>", USER, "Grillen am Samstag",
+             old + datetime.timedelta(days=60), text="Wer bringt was?\n"),
+         {"\\Seen", "\\Flagged"})])
+    BOXES["Junk"] = Box("Junk", ["\\Junk"], [(msg(
+        "Prize Desk <win@prize.example>", USER, "You won a Rechnung",
+        old, text="Click here.\n"), set())])
     BOXES["Trash"] = Box("Trash", ["\\Trash"])
     signal.signal(signal.SIGUSR1, deliver)
     signal.signal(signal.SIGUSR2, expunge)
@@ -607,12 +841,16 @@ def main():
                    help="print each command as it comes")
     s.add_argument("--inbox", metavar="DIR",
                    help="deliver what tools/mailsink catches in DIR")
+    s.add_argument("--plain", action="store_true",
+                   help="no MOVE, no UIDPLUS, no LITERAL+ (the fallbacks)")
     a = ap.parse_args()
     if a.cmd == "profile":
         make_profile(a.dir, a.port, a.smtp_port, a.smtp_tls)
     else:
-        global LOG_COMMANDS
+        global LOG_COMMANDS, CAPS
         LOG_COMMANDS = a.log
+        if a.plain:
+            CAPS = "IMAP4rev1 IDLE SPECIAL-USE"
         serve(a.port, a.inbox)
 
 

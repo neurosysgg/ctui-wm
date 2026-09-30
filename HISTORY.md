@@ -1914,6 +1914,76 @@ Estimate: a session each.
 
 ## Session log
 
+Session 111 (2026-09-30): ctui-mail b3, search + moving + flags (PLAN.md
+"b3", planned and built this session). The user's picks: search the
+open folder, `w` widens to the account; delete to Trash without asking,
+`z` undoes (only a delete inside Trash is for good, asked); marks for
+several at once; keys `e` archive, `*`/`x` flag, `m` move, `!` junk.
+- **`apps/mail/query.c`** (pure; fuzz mode 12, 4 min clean): the search
+  line as SEARCH criteria tokens -- words ANDed, a bare word = OR OR OR
+  FROM/TO/CC/SUBJECT, phrases, `-` = NOT, `a or b` (left-assoc, OR put
+  in front of the last key), prefixes from/to (To or Cc)/cc/subject/body/
+  text/is/has/since/before/on/larger/smaller (unknown prefixes stay part
+  of the word: "re:foo"), dates YYYY-MM-DD / today / yesterday / Nd Nw Nm
+  Ny (local time, from a given now), sizes k/M/G with 32-bit overflow
+  refused; `utf8` set for 8-bit strings; errors in words.
+- **imapc**: `ctui_wm_imapc_search_q()` (8-bit strings as literals with
+  CHARSET UTF-8: `{N+}` with LITERAL+ or LITERAL- up to 4096, else `{N}`
+  and waiting for the "+"), `store_set()`, `move()` (UID MOVE; else UID
+  COPY + \Deleted + UID EXPUNGE with UIDPLUS, else EXPUNGE), COPYUID
+  caught from any response (note(): tagged for COPY, untagged for MOVE)
+  into `CTUI_WM_IMAPC_COPYUID`, `expunge()`.
+- **session**: requests naming another mailbox select it first
+  (`ensure()`); `home` = the reader's folder (OPEN's); once the queue is
+  empty and another is selected, `go_home()` selects it again and emits
+  OPENED reopened (the reader resyncs, as after a reconnect; a reconnect
+  reselects home too). SEARCH walks its mailboxes (NUL-separated in
+  `data`), one SEARCHED per mailbox (hits count, the newest `max` lines,
+  a refusal in err), a done one last; queued requests run between its
+  mailboxes (`between()`), a newer SEARCH ends it (an empty one only
+  ends); not retried after a drop (what came was shown). MOVE -> MOVED
+  (source + new UIDs), EXPUNGE -> EXPUNGED, STORE on a set.
+- **The reader**: reader.c split its rows (the folder's `box_row()`)
+  from the list's (`ctui_wm_mail_rd_row/row_box/row_uid/rows()`: the
+  folder's or the search's hits); `keep_take/keep_put` keep the cursor,
+  marks (by mailbox + UID) and the open message across any change of
+  rows (a resync, a drop, hits arriving); `rd_drop()` takes moved UIDs
+  out at once (lines kept by `box_reuid()`, the counts follow);
+  `rd_set_flags()` updates folder line, hit and counts together.
+  `rd_search.c`: the query line (an entry over the list), hits merged by
+  date, a Folder column when several folders, "N of M found", Gmail's
+  All Mail + Junk + Trash only when widening. `rd_act.c`: targets
+  (marks, else the open message, else the cursor) grouped per mailbox,
+  flags (on unless all have it), moves to Trash/Archive (\Archive, else
+  Gmail's \All)/Junk (back to the Inbox from Junk)/a picked folder (a
+  box with a filter line, paths as "a › b"), for-good deletes behind a
+  dialog, the open message's place taken by the next, undo (16 kept:
+  COPYUID's maps; hits come back with their new UIDs, the unread counts
+  carried). Keys + hints in rd_keys.c/rd_draw.c.
+- **Tests**: `tests/mailsearch_test.c` (48: the query's cases and
+  refusals; the commands against the scripted server with LITERAL+ /
+  synchronizing literals, MOVE's untagged COPYUID, COPY's tagged one and
+  the fallback; a session with a MOVE queued behind a SEARCH running
+  between its folders, a folder refusing, back home). Suite 3376/0, SAN
+  (mail tests) clean, lint clean for these files.
+- **tools/mail_fake.py**: SEARCH evaluated (keys above, NOT/OR/groups,
+  CHARSET, RETURN), literals in any command, MOVE/COPY with COPYUID,
+  UID EXPUNGE, EXPUNGE (told to idlers), Archiv as \Archive, Archiv/2025
+  and Junk seeded, `--plain` (no MOVE, UIDPLUS, LITERAL+).
+- **Headless** (pty_harness against mail_fake.py, both kinds): a folder
+  search, widened (3 hits in 3 folders), a hit in another folder opened
+  and flagged, two marked -> Trash -> `z` back, `e`, `m` + filter, `!`,
+  the open message deleted (the next one shown), a for-good delete in
+  Trash through the dialog, a hit moved out of Junk and back (hit
+  re-listed), an umlaut search as a literal; the fallback server:
+  literal after "+", COPY/STORE/EXPUNGE both ways. Found and fixed: `w`
+  searched for "" (the query copied onto itself).
+- Committed, user-confirmed working. Session 110's files (compose.c,
+  writer.c, httpd.c, mailsink.c, mailsend_test.c, ...) had never been
+  clang-formatted (lint red since then): `make format`, a commit of its
+  own. Left open: moves of a message not yet fetched in a search can't
+  show its flags in the counts; `has:attachment` is approximate.
+
 Session 110 (2026-09-30): ctui-mail sending, c0 + c1 + c2 (PLAN.md
 "Sending, planned"; the user picked ctui-mail first, then the feeds,
 and a dev server of our own as the start of ctui-remote's).

@@ -5,6 +5,7 @@
 #include "folders.h"
 #include "imap.h"
 #include "msg.h"
+#include "query.h"
 
 #include "conn.h" /* plugins/net's */
 
@@ -33,6 +34,10 @@ struct CTUI_WM_IMAPC {
   void *ud;
   char idle_tag[16]; /* while idling: IDLE's tag */
   int qresync;       /* ENABLE QRESYNC went through */
+  /* the last COPYUID a response carried (RFC 4315): the destination's
+   * UIDVALIDITY (-1 none), the source's and the copies' UIDs as sets */
+  long long copy_validity;
+  CTUI_WM_BUF copy_src, copy_dst;
 };
 
 /* connected to host:port (TLS from the start, or after STARTTLS), its
@@ -73,6 +78,11 @@ int ctui_wm_imapc_examine(CTUI_WM_IMAPC *s, const char *mailbox,
  * (malloc'd, NULL if none) and their count in *n, or -1 */
 int ctui_wm_imapc_search(CTUI_WM_IMAPC *s, const char *criteria,
                          unsigned **uids, int *n, char *err, size_t err_cap);
+
+/* UID SEARCH of a query (query.h: its strings quoted, or as literals
+ * with CHARSET UTF-8 where they're 8-bit), else as search() */
+int ctui_wm_imapc_search_q(CTUI_WM_IMAPC *s, const CTUI_WM_QUERY *q,
+                           unsigned **uids, int *n, char *err, size_t err_cap);
 
 typedef struct {
   unsigned uid;
@@ -157,6 +167,32 @@ int ctui_wm_imapc_sections(CTUI_WM_IMAPC *s, unsigned uid,
  * UID STORE uid +FLAGS.SILENT (...). 0, or -1 */
 int ctui_wm_imapc_store(CTUI_WM_IMAPC *s, unsigned uid, int add,
                         const char *flags, char *err, size_t err_cap);
+
+/* the same for the messages in set (UIDs): 0, or -1 */
+int ctui_wm_imapc_store_set(CTUI_WM_IMAPC *s, const char *set, int add,
+                            const char *flags, char *err, size_t err_cap);
+
+/* where moved messages went (COPYUID): the destination's UIDVALIDITY and
+ * the new UID of each source UID (both ascending by source); n 0 when the
+ * server didn't say (no UIDPLUS) */
+typedef struct {
+  long long validity;
+  unsigned *src, *dst; /* malloc'd */
+  int n;
+} CTUI_WM_IMAPC_COPYUID;
+void ctui_wm_imapc_copyuid_free(CTUI_WM_IMAPC_COPYUID *cu);
+
+/* the messages in set (UIDs) of the selected mailbox moved to dest: UID
+ * MOVE (RFC 6851), else UID COPY + \Deleted + UID EXPUNGE (UIDPLUS), else
+ * a plain EXPUNGE (which takes every \Deleted message along). 0 with cu
+ * filled (cu may be NULL), or -1 */
+int ctui_wm_imapc_move(CTUI_WM_IMAPC *s, const char *set, const char *dest,
+                       CTUI_WM_IMAPC_COPYUID *cu, char *err, size_t err_cap);
+
+/* the messages in set removed for good: \Deleted, then UID EXPUNGE set
+ * (UIDPLUS), else EXPUNGE. 0, or -1 */
+int ctui_wm_imapc_expunge(CTUI_WM_IMAPC *s, const char *set, char *err,
+                          size_t err_cap);
 
 /* msg (n bytes, NUL-terminated, no NUL in it) kept in mailbox with flags
  * ("\\Seen"): APPEND with a literal. 0, or -1 */

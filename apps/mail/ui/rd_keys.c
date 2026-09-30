@@ -74,11 +74,18 @@ static int list_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     g_focus = FOCUS_SIDE;
     return 1;
   }
-  if (g_cur < 0 || g_opening || g_count == 0) {
+  if (g_cur < 0 || g_opening || ctui_wm_mail_rd_rows() == 0) {
     return 0;
   }
-  if (is_char(kp, 'u')) {
-    ctui_wm_mail_rd_toggle_seen(g_list.selected);
+  ctui_wm_mail_rd_list_fit();
+  if ((kp->type == CTUI_KEY_UP || kp->type == CTUI_KEY_DOWN) &&
+      (kp->mods & CTUI_MOD_SHIFT)) {
+    ctui_wm_mail_act_mark_extend(kp->type == CTUI_KEY_UP ? -1 : 1);
+    return 1;
+  }
+  if (kp->type == CTUI_KEY_CHAR &&
+      (kp->ch == 0x01 || (kp->ch == 'a' && (kp->mods & CTUI_MOD_CTRL)))) {
+    ctui_wm_mail_act_mark_all();
     return 1;
   }
   if (is_char(kp, 'j') || is_char(kp, 'k')) {
@@ -99,7 +106,7 @@ static int list_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
 /* the next/previous message opened (dir 1 = older, down the list) */
 static void step(int dir) {
   int row = g_view_row + dir;
-  if (row < 0 || row >= g_count) {
+  if (row < 0 || row >= ctui_wm_mail_rd_rows()) {
     ctui_wm_mail_rd_status(0, "no %s message", dir > 0 ? "older" : "newer");
     return;
   }
@@ -162,9 +169,6 @@ static int view_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   case 'v':
     ctui_wm_mail_rd_switch_body();
     return 1;
-  case 'u':
-    ctui_wm_mail_rd_toggle_seen(g_view_row);
-    return 1;
   case 'a':
   case 'A':
     if (g_natts) {
@@ -184,12 +188,58 @@ static int view_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   }
 }
 
+/* what's done to messages, in the list and in an open message: 1 if kp
+ * was one */
+static int act_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  if (g_cur < 0 || (!g_view && (g_focus != FOCUS_LIST || g_opening ||
+                                !ctui_wm_mail_rd_rows()))) {
+    return 0;
+  }
+  if (kp->type == CTUI_KEY_DELETE && !(kp->mods & CTUI_MOD_CTRL)) {
+    ctui_wm_mail_act_move(ACT_TRASH);
+    return 1;
+  }
+  if (kp->type != CTUI_KEY_CHAR ||
+      (kp->mods & (CTUI_MOD_CTRL | CTUI_MOD_ALT))) {
+    return 0;
+  }
+  switch (kp->ch) {
+  case 'u':
+    ctui_wm_mail_act_flag(CTUI_WM_MAIL_SEEN);
+    return 1;
+  case '*':
+  case 'x':
+    ctui_wm_mail_act_flag(CTUI_WM_MAIL_FLAGGED);
+    return 1;
+  case 'd':
+    ctui_wm_mail_act_move(ACT_TRASH);
+    return 1;
+  case 'e':
+    ctui_wm_mail_act_move(ACT_ARCHIVE);
+    return 1;
+  case '!':
+    ctui_wm_mail_act_move(ACT_JUNK);
+    return 1;
+  case 'm':
+    ctui_wm_mail_act_move(ACT_PICK);
+    return 1;
+  default:
+    return 0;
+  }
+}
+
 int ctui_wm_mail_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_KEYPRESS_EVENT_DATA *kp = ev->event_data;
   g_status[0] = '\0';
+  if (ctui_wm_mail_act_busy()) {
+    return ctui_wm_mail_act_key(kp) || 1;
+  }
   if (g_writing || g_dlg.open) {
     return ctui_wm_mail_wr_key(kp) || 1;
+  }
+  if (g_qedit) {
+    return ctui_wm_mail_rd_search_key(kp);
   }
   if (is_char(kp, 'c')) {
     ctui_wm_mail_wr_start(WR_NEW);
@@ -209,8 +259,36 @@ int ctui_wm_mail_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     ctui_wm_mail_rd_reload();
     return 1;
   }
+  if (act_key(kp)) {
+    return 1;
+  }
+  if (is_char(kp, 'z')) {
+    ctui_wm_mail_act_undo();
+    return 1;
+  }
+  if (is_char(kp, '/') && g_cur >= 0) {
+    if (g_view) {
+      ctui_wm_mail_rd_message_close();
+    }
+    g_focus = FOCUS_LIST;
+    ctui_wm_mail_rd_search_begin();
+    return 1;
+  }
+  if (is_char(kp, 'w') && g_search && !g_view) {
+    ctui_wm_mail_rd_search_run(1);
+    return 1;
+  }
   if (g_view) {
     return view_key(kp);
+  }
+  if (kp->type == CTUI_KEY_ESC && g_focus == FOCUS_LIST &&
+      ctui_wm_mail_act_marked()) {
+    ctui_wm_mail_act_mark_clear();
+    return 1;
+  }
+  if (kp->type == CTUI_KEY_ESC && g_search) {
+    ctui_wm_mail_rd_search_end();
+    return 1;
   }
   if (is_char(kp, 'q') ||
       (kp->type == CTUI_KEY_ESC && ctui_wm_appshell_esc_quits(&g_sh))) {
@@ -227,12 +305,15 @@ int ctui_wm_mail_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_mail_act_busy()) {
+    return ctui_wm_mail_act_mouse(m);
+  }
   if (g_writing || g_dlg.open) {
     return ctui_wm_mail_wr_mouse(m);
   }
   if (ctui_scrollbar_held(m)) { /* a thumb's drag, wherever it went */
     return g_list.bar.dragging
-               ? ctui_table_mouse(&g_list, &g_main_w, m) != CTUI_TABLE_NONE
+               ? ctui_table_mouse(&g_list, &g_list_area, m) != CTUI_TABLE_NONE
                : ctui_wm_markup_view_mouse(&g_mv, &g_mv_area, m) != 0;
   }
   if (ctui_widget_contains(&g_side_w, m->row, m->col)) {
@@ -268,11 +349,13 @@ int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 0;
   }
   if (!g_view) {
-    if (g_cur < 0 || g_opening || !g_count) {
+    if (g_cur < 0 || g_opening || !ctui_wm_mail_rd_rows() ||
+        !ctui_widget_contains(&g_list_area, m->row, m->col)) {
       return 0;
     }
     g_focus = FOCUS_LIST;
-    int what = ctui_table_mouse(&g_list, &g_main_w, m);
+    ctui_wm_mail_rd_list_fit();
+    int what = ctui_table_mouse(&g_list, &g_list_area, m);
     if (what == CTUI_TABLE_ACTIVATE) {
       ctui_wm_mail_rd_message_open(g_list.selected);
     } else if (what == CTUI_TABLE_SORT) {

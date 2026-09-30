@@ -12,6 +12,7 @@
  * 10 = an SMTP server's reply lines (and EHLO's capabilities), 11 = what
  * compose takes as typed: an address list, then a whole mail built from
  * NUL-separated To, Cc, subject, body (and replies quoted from it),
+ * 12 = the search line (query.c: what's typed as SEARCH criteria),
  * anything else = base64. */
 #include "fuzz.h"
 
@@ -27,6 +28,7 @@
 #include "mail/oauth.h"
 #include "mail/parts.h"
 #include "mail/prefs.h"
+#include "mail/query.h"
 #include "mail/smtp.h"
 
 static void prefs(const uint8_t *data, size_t size) {
@@ -337,6 +339,28 @@ static void smtp(const uint8_t *data, size_t size) {
   free(text);
 }
 
+static void query(const uint8_t *data, size_t size) {
+  char *text = fuzz_str(data, size);
+  CTUI_WM_QUERY q;
+  char err[256];
+  /* a fixed "now": relative dates reproduce */
+  if (ctui_wm_mail_query_parse(text, 1790762400, &q, err, sizeof err) == 0) {
+    FUZZ_CHECK(q.n > 0, "a query without criteria");
+    for (int i = 0; i < q.n; i++) {
+      FUZZ_CHECK(q.t[i].s && q.t[i].s[0], "an empty token");
+      if (q.t[i].kind == CTUI_WM_QUERY_ATOM) {
+        FUZZ_CHECK(!strpbrk(q.t[i].s, " \r\n\"(){"), "an atom that isn't one");
+      }
+    }
+    CTUI_WM_BUF b = {0};
+    ctui_wm_mail_query_text(&q, &b);
+    FUZZ_CHECK(b.s && b.len, "no criteria written");
+    free(b.s);
+    ctui_wm_mail_query_free(&q);
+  }
+  free(text);
+}
+
 static void compose(const uint8_t *data, size_t size) {
   char *part[4];
   fuzz_split(data, size, part, 4);
@@ -418,6 +442,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     break;
   case 11:
     compose(data + 1, size - 1);
+    break;
+  case 12:
+    query(data + 1, size - 1);
     break;
   default:
     b64(data + 1, size - 1);

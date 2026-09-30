@@ -90,6 +90,8 @@ void ctui_wm_mail_rd_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   char right[200] = "";
   if (g_writing) {
     /* nothing: the fields say it */
+  } else if (g_cur >= 0 && g_search) {
+    ctui_wm_mail_rd_search_summary(right, sizeof right);
   } else if (g_cur >= 0 && g_opening) {
     snprintf(right, sizeof right, "opening…");
   } else if (g_cur >= 0) {
@@ -202,11 +204,14 @@ void ctui_wm_mail_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 /* --- the list --- */
 
-static int sent_like(void) {
-  const CTUI_WM_MAIL_FOLDER *f = ctui_wm_mail_rd_folder(g_cur, g_box);
+static int sent_like(const char *box) {
+  const CTUI_WM_MAIL_FOLDER *f = ctui_wm_mail_rd_folder(g_cur, box);
   return f && (f->special == CTUI_WM_MAIL_F_SENT ||
                f->special == CTUI_WM_MAIL_F_DRAFTS);
 }
+
+/* the hits of several folders get a Folder column before the date */
+static int folder_col(void) { return g_search && g_nhit_boxes > 1; }
 
 const char *ctui_wm_mail_rd_cell(void *ctx, int row, int col, char *scratch,
                                  size_t cap) {
@@ -223,9 +228,17 @@ const char *ctui_wm_mail_rd_cell(void *ctx, int row, int col, char *scratch,
            : m->flags & CTUI_WM_MAIL_FORWARDED ? "\xe2\x86\x92"
                                                : "";
   case 1:
-    return sent_like() && m->to[0] ? m->to : m->from;
+    return sent_like(ctui_wm_mail_rd_row_box(row)) && m->to[0] ? m->to
+                                                               : m->from;
   case 2:
     return m->subject[0] ? m->subject : "(no subject)";
+  case 3:
+    if (folder_col()) {
+      const CTUI_WM_MAIL_FOLDER *f =
+          ctui_wm_mail_rd_folder(g_cur, ctui_wm_mail_rd_row_box(row));
+      return f ? f->label : ctui_wm_mail_rd_row_box(row);
+    }
+    /* fall through */
   default:
     ctui_wm_mail_date_short(m->date, (long long)time(NULL), scratch, cap);
     return scratch;
@@ -272,19 +285,41 @@ static void list_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     note(self, comp, 1, t, st->dim_fg);
     return;
   }
-  if (g_count == 0) {
-    note(self, comp, 1, "No messages here.", st->dim_fg);
+  CTUI_WIDGET area = *self;
+  if (g_qedit || g_search) {
+    ctui_wm_mail_rd_search_line(self, comp);
+    area = below(self, comp, 1);
+  }
+  g_list_area = area;
+  if (ctui_wm_mail_rd_rows() == 0) {
+    note(&area, comp, 1,
+         g_search ? "Nothing found (yet)." : "No messages here.", st->dim_fg);
     return;
   }
-  static CTUI_TABLE_COLUMN cols[4] = {
-      {"", 2, 0}, {"From", 24, 0}, {"Subject", 0, 0}, {"Date", 10, 1}};
-  int fw = self->w / 4;
+  static CTUI_TABLE_COLUMN cols[5] = {{"", 2, 0},
+                                      {"From", 24, 0},
+                                      {"Subject", 0, 0},
+                                      {"Folder", 14, 0},
+                                      {"Date", 10, 1}};
+  static CTUI_TABLE_COLUMN cols4[4];
+  int fw = area.w / 4;
   cols[1].width = fw < 12 ? 12 : fw > 30 ? 30 : fw;
-  cols[1].title = sent_like() ? "To" : "From";
-  g_list.columns = cols;
-  g_list.column_count = 4;
-  g_list.count = (int)g_count;
-  CTUI_WIDGET tw = *self;
+  cols[1].title = !g_search && sent_like(g_box) ? "To" : "From";
+  int bw = area.w / 7;
+  cols[3].width = bw < 8 ? 8 : bw > 20 ? 20 : bw;
+  if (folder_col()) {
+    g_list.columns = cols;
+    g_list.column_count = 5;
+  } else {
+    cols4[0] = cols[0];
+    cols4[1] = cols[1];
+    cols4[2] = cols[2];
+    cols4[3] = cols[4];
+    g_list.columns = cols4;
+    g_list.column_count = 4;
+  }
+  ctui_wm_mail_rd_list_fit();
+  CTUI_WIDGET tw = area;
   tw.widget_data = &g_list;
   ctui_table_render(&tw, comp);
   ctui_wm_mail_rd_want_rows();
@@ -417,16 +452,33 @@ void ctui_wm_mail_rd_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     text = ctui_wm_mail_wr_hint();
   } else if (!text[0]) {
     fg = st->dim_fg;
-    text = g_view ? "r reply \xc2\xb7 R all \xc2\xb7 f forward \xc2\xb7 "
-                    "q back \xc2\xb7 n/p next/previous \xc2\xb7 v HTML/text "
-                    "\xc2\xb7 Tab a link, Enter opens it \xc2\xb7 a/A "
-                    "attachment, s saves, o opens \xc2\xb7 u unread"
-           : g_focus == FOCUS_SIDE
-               ? "Enter opens the folder \xc2\xb7 Tab the list \xc2\xb7 c "
-                 "writes \xc2\xb7 F5 checks \xc2\xb7 q quits"
-               : "Enter reads \xc2\xb7 c writes \xc2\xb7 u read/unread "
-                 "\xc2\xb7 Tab the folders \xc2\xb7 F5 checks \xc2\xb7 q "
-                 "quits";
+    int marked = !g_view && g_focus == FOCUS_LIST && ctui_wm_mail_act_marked();
+    static char t[200];
+    if (marked) {
+      snprintf(t, sizeof t,
+               "%d marked \xc2\xb7 d Trash \xc2\xb7 e archive \xc2\xb7 m "
+               "move \xc2\xb7 u read \xc2\xb7 * flag \xc2\xb7 Esc unmarks",
+               marked);
+    }
+    text =
+        g_qedit  ? "Enter searches \xc2\xb7 Esc leaves it \xc2\xb7 "
+                   "from: to: subject: body: is:unread since:2w -word a or b"
+        : marked ? t
+        : g_view ? "r reply \xc2\xb7 R all \xc2\xb7 f forward \xc2\xb7 d "
+                   "Trash \xc2\xb7 e archive \xc2\xb7 m move \xc2\xb7 * flag "
+                   "\xc2\xb7 u unread \xc2\xb7 q back \xc2\xb7 n/p "
+                   "next/previous \xc2\xb7 v HTML/text \xc2\xb7 Tab a link "
+                   "\xc2\xb7 a/A attachment, s saves, o opens"
+        : g_focus == FOCUS_SIDE
+            ? "Enter opens the folder \xc2\xb7 Tab the list \xc2\xb7 c "
+              "writes \xc2\xb7 F5 checks \xc2\xb7 q quits"
+        : g_search ? "Enter reads \xc2\xb7 w every folder \xc2\xb7 / edit "
+                     "\xc2\xb7 Esc back \xc2\xb7 Space marks \xc2\xb7 d Trash "
+                     "\xc2\xb7 e archive \xc2\xb7 m move \xc2\xb7 * flag"
+                   : "Enter reads \xc2\xb7 / search \xc2\xb7 c writes \xc2\xb7 "
+                     "Space marks \xc2\xb7 d Trash \xc2\xb7 e archive \xc2\xb7 "
+                     "m move \xc2\xb7 * flag \xc2\xb7 u read \xc2\xb7 z undo "
+                     "\xc2\xb7 q quits";
   }
   ctui_widget_puts_cut(self, comp, 0, 1, text, self->w - 2, fg, st->bg);
 }

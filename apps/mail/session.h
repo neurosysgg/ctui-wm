@@ -14,7 +14,11 @@
  * a stretch of its list, a message's structure, its sections, a flag
  * changed -- and answers each with an event. Logged in on the first
  * request; a connection that broke is made again and the request tried
- * once more. While nothing is asked and a folder is open, it IDLEs (NOOP
+ * once more. A request naming another mailbox than the selected one
+ * selects it first (a search goes through several); once nothing is
+ * asked, the reader's folder (OPEN's) is selected again and an OPENED
+ * (reopened) says so. While nothing is asked and a folder is open, it
+ * IDLEs (NOOP
  * every poll_ms where the server can't), so mail arriving, leaving or
  * changing flags elsewhere shows as a CHANGED event. The UI never blocks:
  * events come on the session's thread (copy or take what's kept). */
@@ -28,6 +32,11 @@ enum {
   CTUI_WM_MAIL_REQ_SECTIONS,  /* uid's secs, at most max bytes each */
   CTUI_WM_MAIL_REQ_STORE,     /* uid's flags: add or take off */
   CTUI_WM_MAIL_REQ_APPEND,    /* data kept in mailbox with flags */
+  CTUI_WM_MAIL_REQ_SEARCH,    /* the query in set searched in each mailbox
+                               * data names (NUL after each, len bytes), the
+                               * newest max hits' lines of each */
+  CTUI_WM_MAIL_REQ_MOVE,      /* set's UIDs of mailbox moved to dest */
+  CTUI_WM_MAIL_REQ_EXPUNGE,   /* set's UIDs of mailbox removed for good */
 };
 
 #define CTUI_WM_MAIL_SECS 8
@@ -40,6 +49,7 @@ struct CTUI_WM_MAIL_REQ {
   unsigned uid;
   int add;
   char flags[64];
+  char dest[512]; /* MOVE's */
   char secs[CTUI_WM_MAIL_SECS][64];
   int nsecs;
   long long max;
@@ -49,7 +59,8 @@ struct CTUI_WM_MAIL_REQ {
   long long validity, modseq, uidnext;
   unsigned *uids; /* malloc'd: the session's once asked */
   int nuids;
-  char *set;  /* malloc'd, the session's; SUMMARIES: the UIDs ("4:9,12") */
+  char *set;  /* malloc'd, the session's; SUMMARIES, STORE (NULL: uid),
+               * MOVE, EXPUNGE: the UIDs ("4:9,12"); SEARCH: the query */
   char *data; /* malloc'd, the session's; APPEND: the message (len bytes) */
   size_t len;
   CTUI_WM_MAIL_REQ *next;
@@ -73,6 +84,13 @@ enum {
   CTUI_WM_MAIL_EV_CHANGED,   /* the open folder changed on the server:
                               * messages (-1: as it was), expunged (a
                               * message left), flags[0..n) updates */
+  CTUI_WM_MAIL_EV_SEARCHED,  /* one mailbox searched: messages = its hits,
+                              * sums[0..n) the newest's lines, err a
+                              * failure there; done: the last (no mailbox) */
+  CTUI_WM_MAIL_EV_MOVED,     /* moved; where the server said (COPYUID): the
+                              * source UIDs in uids, the new ones in dst
+                              * (nuids each), dest's uidvalidity */
+  CTUI_WM_MAIL_EV_EXPUNGED,  /* removed for good */
   CTUI_WM_MAIL_EV_ERROR,     /* the request failed: err */
 };
 
@@ -89,8 +107,10 @@ typedef struct {
   CTUI_WM_MAIL_SUMMARY *sums;   /* malloc'd; CHANGED: seq, uid (0 if not
                                  * said), flags only; OPENED: uid, flags */
   int n;
-  unsigned *uids; /* OPENED: malloc'd, ascending */
+  unsigned *uids; /* OPENED: malloc'd, ascending; MOVED: the sources */
+  unsigned *dst;  /* MOVED: malloc'd */
   int nuids;
+  int done; /* SEARCHED: the last one */
   long long modseq, uidnext;
   int fresh;
   int expunged;

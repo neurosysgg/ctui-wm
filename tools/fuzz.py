@@ -252,7 +252,11 @@ def seeds(name):
                 b"\x0a550 5.1.1 <x@y>: rejected\n.lone\n",
                 j(b"\x0bAnna Berg <anna@x.org>, b@y.de; \"Berg, Bob\" <b@z>",
                   "carl@x.org", "Grüße aus Köln, ein langer Betreff " * 3,
-                  "Hallo,\n\n> quoted\nschön = gut \n.dot\n")]
+                  "Hallo,\n\n> quoted\nschön = gut \n.dot\n"),
+                b'\x0cfrom:"Anna Berg" is:unread -subject:x a or b '
+                b"since:2w before:2026-09-30 larger:10k has:attachment",
+                b'\x0cJ\xc3\xbcrgen or "a \\" b" to:bob on:yesterday '
+                b"smaller:2M is:forwarded"]
     if name == "feed":
         feeds = [read(p) for p in
                  sorted(glob.glob(os.path.join(ROOT, "tests/data/feeds/*")))]

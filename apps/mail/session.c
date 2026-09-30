@@ -11,12 +11,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 void ctui_wm_mail_ev_free(CTUI_WM_MAIL_EV *e) {
   free(e->folders);
   free(e->sums);
   free(e->uids);
+  free(e->dst);
   ctui_wm_mail_head_free(&e->head);
   for (int i = 0; i < CTUI_WM_MAIL_SECS; i++) {
     free(e->secs[i].s);
@@ -110,7 +112,8 @@ typedef struct {
   int online;
   char offline_why[512]; /* the last STATE reported offline, "" none */
   CTUI_WM_MAIL_TOKEN tok;
-  char selected[512]; /* the open folder, "" none */
+  char selected[512]; /* the selected mailbox, "" none */
+  char home[512];     /* the reader's open folder (OPEN's), "" none */
   long long validity;
   /* the folders whose counts are still to be asked */
   char (*todo)[512];
@@ -332,7 +335,7 @@ static int cmp_u(const void *a, const void *b) {
   return x < y ? -1 : x > y;
 }
 
-/* the mailbox selected as the open one (w's state follows): 0, or -1 */
+/* mailbox selected (w's state follows; e, when given, told) */
 static void now_open(W *w, const char *mailbox, const CTUI_WM_IMAPC_STATUS *st,
                      CTUI_WM_MAIL_EV *e) {
   snprintf(w->selected, sizeof w->selected, "%s", mailbox);
@@ -340,10 +343,28 @@ static void now_open(W *w, const char *mailbox, const CTUI_WM_IMAPC_STATUS *st,
   w->expunged = 0;
   w->nfl = 0;
   w->validity = st->uidvalidity;
+  if (!e) {
+    return;
+  }
   e->messages = w->messages;
   e->uidvalidity = st->uidvalidity;
   e->modseq = st->modseq;
   e->uidnext = st->uidnext;
+}
+
+/* mailbox selected unless it is already (a request about another
+ * mailbox than the open one; "": the selected one): 0, or -1 */
+static int ensure(W *w, const char *mailbox, char *err, size_t err_cap) {
+  if (!mailbox[0] || !strcmp(mailbox, w->selected)) {
+    return 0;
+  }
+  CTUI_WM_IMAPC_STATUS st;
+  w->selected[0] = '\0';
+  if (ctui_wm_imapc_select(&w->c, mailbox, &st, err, err_cap) != 0) {
+    return -1;
+  }
+  now_open(w, mailbox, &st, NULL);
+  return 0;
 }
 
 /* SELECT only: after a reconnect (the reader asks OPEN again) */
@@ -424,6 +445,7 @@ static int select_box(W *w, const CTUI_WM_MAIL_REQ *r, CTUI_WM_MAIL_EV *e,
     goto out;
   }
   now_open(w, r->mailbox, &st, e);
+  snprintf(w->home, sizeof w->home, "%s", r->mailbox);
   int known = r->validity > 0 && r->validity == st.uidvalidity;
   e->fresh = !known;
   if (known && !y.oom) {
@@ -483,9 +505,9 @@ static int connect_(W *w, char *err, size_t err_cap) {
     return -1;
   }
   state(w, 1, "");
-  if (w->selected[0]) {
+  if (w->home[0] || w->selected[0]) {
     char box[512];
-    snprintf(box, sizeof box, "%s", w->selected);
+    snprintf(box, sizeof box, "%s", w->home[0] ? w->home : w->selected);
     CTUI_WM_MAIL_EV *e = ev_new(CTUI_WM_MAIL_EV_OPENED, NULL);
     if (!e) {
       return 0;
@@ -525,9 +547,113 @@ static void on_summary(const CTUI_WM_MAIL_SUMMARY *m, void *ud) {
   s->m[s->n++] = *m;
 }
 
+static void handle(W *w, const CTUI_WM_MAIL_REQ *r);
+
+/* the requests queued meanwhile handled (a search's turn between its
+ * mailboxes): 0, or 1 if a newer search came or the session is to quit
+ * (this one ends) */
+static int between(W *w) {
+  for (;;) {
+    CTUI_WM_MAIL_SESSION *s = w->s;
+    pthread_mutex_lock(&s->lock);
+    CTUI_WM_MAIL_REQ *q = s->head;
+    if (s->quit || (q && q->kind == CTUI_WM_MAIL_REQ_SEARCH)) {
+      pthread_mutex_unlock(&s->lock);
+      return 1;
+    }
+    if (q) {
+      s->head = q->next;
+      if (!s->head) {
+        s->tail = NULL;
+      }
+    }
+    pthread_mutex_unlock(&s->lock);
+    if (!q) {
+      return 0;
+    }
+    handle(w, q);
+    req_free(q);
+  }
+}
+
+/* SEARCH: each mailbox in turn (a failure there said in its event, the
+ * connection's ends the search) */
+static int search(W *w, const CTUI_WM_MAIL_REQ *r, char *err, size_t err_cap) {
+  if (!r->data || !r->len) {
+    return 0; /* nothing to search: it only ended the one before */
+  }
+  CTUI_WM_QUERY qy;
+  if (ctui_wm_mail_query_parse(r->set ? r->set : "", (long long)time(NULL), &qy,
+                               err, err_cap) != 0) {
+    char why[256];
+    snprintf(why, sizeof why, "%s", err);
+    snprintf(err, err_cap, "BAD %s", why); /* the connection is fine */
+    return -1;
+  }
+  int rc = 0;
+  const char *end = r->data ? r->data + r->len : NULL;
+  for (const char *box = r->data; box && box < end; box += strlen(box) + 1) {
+    if (between(w)) {
+      break;
+    }
+    if (!w->c.conn) {
+      snprintf(err, err_cap, "the connection dropped");
+      rc = -1;
+      break;
+    }
+    CTUI_WM_MAIL_EV *e = ev_new(CTUI_WM_MAIL_EV_SEARCHED, r);
+    if (!e) {
+      snprintf(err, err_cap, "out of memory");
+      rc = -1;
+      break;
+    }
+    snprintf(e->mailbox, sizeof e->mailbox, "%s", box);
+    unsigned *uids = NULL;
+    int n = 0;
+    char why[512] = "";
+    int ok =
+        ensure(w, box, why, sizeof why) == 0 &&
+        ctui_wm_imapc_search_q(&w->c, &qy, &uids, &n, why, sizeof why) == 0;
+    if (ok) {
+      e->messages = n;
+      int from = r->max > 0 && n > r->max ? n - (int)r->max : 0;
+      if (n > from) {
+        CTUI_WM_BUF set = {0};
+        ctui_wm_imap_set_of(&set, uids + from, n - from);
+        SUMS sm = {0};
+        ok = set.s && ctui_wm_imapc_summaries(&w->c, set.s, on_summary, &sm,
+                                              why, sizeof why) == 0;
+        free(set.s);
+        e->sums = sm.m;
+        e->n = sm.n;
+      }
+    }
+    free(uids);
+    if (!ok) {
+      if (!refused(why)) {
+        ctui_wm_mail_ev_free(e);
+        free(e);
+        snprintf(err, err_cap, "%s", why);
+        rc = -1;
+        break;
+      }
+      snprintf(e->err, sizeof e->err, "%s", why);
+    }
+    emit(w, e);
+  }
+  ctui_wm_mail_query_free(&qy);
+  return rc;
+}
+
 /* one request on the connection into e: 0, or -1 */
 static int run(W *w, const CTUI_WM_MAIL_REQ *r, CTUI_WM_MAIL_EV *e, char *err,
                size_t err_cap) {
+  if (r->kind != CTUI_WM_MAIL_REQ_FOLDERS && r->kind != CTUI_WM_MAIL_REQ_OPEN &&
+      r->kind != CTUI_WM_MAIL_REQ_APPEND &&
+      r->kind != CTUI_WM_MAIL_REQ_SEARCH &&
+      ensure(w, r->mailbox, err, err_cap) != 0) {
+    return -1;
+  }
   switch (r->kind) {
   case CTUI_WM_MAIL_REQ_FOLDERS: {
     e->kind = CTUI_WM_MAIL_EV_FOLDERS;
@@ -551,10 +677,6 @@ static int run(W *w, const CTUI_WM_MAIL_REQ *r, CTUI_WM_MAIL_EV *e, char *err,
   case CTUI_WM_MAIL_REQ_SUMMARIES: {
     e->kind = CTUI_WM_MAIL_EV_SUMMARIES;
     SUMS s = {0};
-    if (!w->selected[0] || strcmp(w->selected, r->mailbox) != 0) {
-      snprintf(err, err_cap, "NO %s isn't open", r->mailbox);
-      return -1;
-    }
     if (!r->set || !r->set[0]) {
       return 0;
     }
@@ -580,7 +702,32 @@ static int run(W *w, const CTUI_WM_MAIL_REQ *r, CTUI_WM_MAIL_EV *e, char *err,
   }
   case CTUI_WM_MAIL_REQ_STORE:
     e->kind = CTUI_WM_MAIL_EV_STORED;
+    if (r->set) {
+      return ctui_wm_imapc_store_set(&w->c, r->set, r->add, r->flags, err,
+                                     err_cap);
+    }
     return ctui_wm_imapc_store(&w->c, r->uid, r->add, r->flags, err, err_cap);
+  case CTUI_WM_MAIL_REQ_SEARCH:
+    e->kind = CTUI_WM_MAIL_EV_SEARCHED;
+    e->mailbox[0] = '\0';
+    e->done = 1;
+    return search(w, r, err, err_cap);
+  case CTUI_WM_MAIL_REQ_MOVE: {
+    e->kind = CTUI_WM_MAIL_EV_MOVED;
+    CTUI_WM_IMAPC_COPYUID cu;
+    if (ctui_wm_imapc_move(&w->c, r->set ? r->set : "", r->dest, &cu, err,
+                           err_cap) != 0) {
+      return -1;
+    }
+    e->uids = cu.src;
+    e->dst = cu.dst;
+    e->nuids = cu.n;
+    e->uidvalidity = cu.n ? cu.validity : -1;
+    return 0;
+  }
+  case CTUI_WM_MAIL_REQ_EXPUNGE:
+    e->kind = CTUI_WM_MAIL_EV_EXPUNGED;
+    return ctui_wm_imapc_expunge(&w->c, r->set ? r->set : "", err, err_cap);
   case CTUI_WM_MAIL_REQ_APPEND:
     e->kind = CTUI_WM_MAIL_EV_APPENDED;
     return ctui_wm_imapc_append(&w->c, r->mailbox, r->flags,
@@ -593,7 +740,9 @@ static int run(W *w, const CTUI_WM_MAIL_REQ *r, CTUI_WM_MAIL_EV *e, char *err,
 
 static void handle(W *w, const CTUI_WM_MAIL_REQ *r) {
   char err[512] = "";
-  for (int attempt = 0; attempt < 2; attempt++) {
+  /* a search isn't made again: what it found so far was said */
+  int tries = r->kind == CTUI_WM_MAIL_REQ_SEARCH ? 1 : 2;
+  for (int attempt = 0; attempt < tries; attempt++) {
     if (connect_(w, err, sizeof err) != 0) {
       break;
     }
@@ -624,7 +773,7 @@ static void handle(W *w, const CTUI_WM_MAIL_REQ *r) {
 /* the next folder's counts (while nothing else is asked) */
 static void status_next(W *w) {
   const char *box = w->todo[w->itodo++];
-  if (!strcmp(box, w->selected)) {
+  if (!strcmp(box, w->home[0] ? w->home : w->selected)) {
     return; /* the open one's are the reader's */
   }
   char err[512];
@@ -643,6 +792,30 @@ static void status_next(W *w) {
     e->unseen = st.unseen;
     emit(w, e);
   }
+  changes(w);
+}
+
+/* back on the reader's folder after requests about others: selected
+ * again, the reader told (it asks what changed meanwhile) */
+static void go_home(W *w) {
+  char err[512];
+  CTUI_WM_MAIL_EV *e = ev_new(CTUI_WM_MAIL_EV_OPENED, NULL);
+  if (!e) {
+    return;
+  }
+  snprintf(e->mailbox, sizeof e->mailbox, "%s", w->home);
+  e->reopened = 1;
+  if (reselect(w, w->home, e, err, sizeof err) != 0) {
+    ctui_wm_mail_ev_free(e);
+    free(e);
+    if (refused(err)) {
+      w->home[0] = '\0'; /* gone: the reader hears on its next request */
+    } else {
+      drop(w, err);
+    }
+    return;
+  }
+  emit(w, e);
   changes(w);
 }
 
@@ -708,6 +881,10 @@ void *ctui_wm_mail_session_run(void *arg) {
     if (q) {
       handle(&w, q);
       req_free(q);
+      continue;
+    }
+    if (w.c.conn && w.home[0] && strcmp(w.selected, w.home) != 0) {
+      go_home(&w);
       continue;
     }
     if (w.c.conn && w.itodo < w.ntodo) {
