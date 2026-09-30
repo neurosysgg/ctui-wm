@@ -1476,6 +1476,14 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   JSON (Takeout imports, a large-file JSON preview in ctui-files,
   NDJSON logs). Build order 1-2 (scalar indexer + tape) when one of
   those needs it.
+- The web's common HTML/CSS subset (notes/web-subset.md, session
+  116): ~60 of ~830 CSS properties get documents "mostly there", ~35
+  of the top 100 mean nothing in cells; w0 HTML to the end (forms,
+  details, ...), w1 `src/css/` cascade without new layout (hiding,
+  colours, generated content), w2 a box tree in cells (flex), w3 grid +
+  positioning; no JS. Plan agreed; first consumers ctui-mail and
+  ctui-feeds (ctui-web is worked on in parallel); colours start close
+  to the system theme (author colours at most mapped onto it).
 - A supervisor *crash* (or `systemctl restart`) still takes the zones
   down; possible: `KillMode=process` + the handoff written to
   `$XDG_RUNTIME_DIR` on every change + adopting non-children by pidfd

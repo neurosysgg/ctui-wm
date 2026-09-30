@@ -1,0 +1,258 @@
+# The web's common subset: which HTML and CSS gets a page "mostly there"
+
+Study, session 116 (2026-10-01). Nothing built. The question: what
+subset of HTML elements and CSS properties does the web actually use,
+and is there a reasonable set to implement so pages in ctui-web /
+ctui-feeds / ctui-mail look like their authors meant, not just like
+their text.
+
+## The numbers
+
+**CSS properties** (Chrome's use counters, chromestatus.com
+`/data/csspopularity`, 2026-09-29: share of page loads using a
+property; the `-webkit-` duplicates left out). ~830 properties exist;
+
+| used on at least | properties |
+|---|---|
+| 50% of pages | 97 |
+| 20% | 192 |
+| 5% | 312 |
+| 1% | 403 |
+
+The top of the list, % of pages: display 93, width 92, height 92,
+position 91, margin 91, padding 91, color 90, border 90, top 90,
+font-size 89, left 89, background-color 89, font-family 88,
+font-weight 87, text-align 87, background 87, overflow 86, opacity 86,
+z-index 86, border-radius 86, line-height 86, box-sizing 85, cursor 84,
+transform 84, max-width 83, text-decoration 83, box-shadow 82,
+white-space 81, vertical-align 81, min-height 81, content 80,
+align-items 80, justify-content 80, transition 80, visibility 79,
+background-image 78, font-style 78, outline 77, flex-direction 75,
+max-height 74, text-transform 72, pointer-events 72, float 72, custom
+properties (`--x`) 71, flex 70, flex-wrap 70, animation 69,
+overflow-x/y 65-68, letter-spacing 68, list-style 67, gap 66,
+text-overflow 65, clear 59, word-break 57, object-fit 55, filter 53,
+border-collapse 49, grid-template-columns 48, inset 46, direction 46,
+clip-path 46, overflow-wrap 44, order 42, aspect-ratio 38,
+margin-inline-* 32, grid-template-rows 29.
+
+Mind: "used on the page" is not "matters for the page". Almost every
+site ships a framework stylesheet (bootstrap, a WordPress theme,
+tailwind's preflight) touching most of the top 100 whether the page
+needs it or not.
+
+**HTML elements** (HTTP Archive Web Almanac 2021/2024, markup
+chapters): a median page uses **32 distinct element types** (90th
+percentile 44) and ~600 elements. By count: div 28.7%, a 12.6%, span
+11.2%, li 7.7%, script 3.9%, img 3.3%, p 3.1% -- seven tags are ~70%
+of all elements. By pages: html/head/body/meta/title/link/script
+~99%, div/a/img 95-99%, style 84%, form 70%, button 66%, iframe 55%,
+noscript 51%, svg 46%, main 28%, picture 6%, canvas 3%, template
+0.5%, dialog 0.1%. Obsolete ones still around: `font` and `center`
+on 4.5% of pages each. Custom elements (`<wow-image>`, ...) 7.9%,
+always with JS behind them.
+
+**Layout methods** (Almanac 2022 CSS, % of pages): flex 77%, floats
+89% (mostly clearfix leftovers), CSS tables 79%, grid 12% then (48%
+of pages set `grid-template-columns` now, per Chrome), `position:
+sticky` the most `@supports`-tested feature. Units: px 71%, % 18%, em
+8%, rem 2%. Media queries: max-width 83%, min-width 79%,
+prefers-reduced-motion 34%, prefers-color-scheme 8%. Selectors:
+:hover 91%, ::before/::after ~77%, :focus 76%, :not() 59%; median
+specificity (0,2,0) -- class-based, shallow.
+
+## What that means for a terminal
+
+1. **The HTML side is small and nearly done.** ~110 elements exist;
+   the ~60 that aren't obsolete, media or scripting are all
+   "a block", "an inline with a style" or "a table part". What
+   `src/markup/html.c` has (p, div, sections, h1-h6, lists, dl,
+   blockquote, pre, table, br, hr, img, a, b/i/u/s/code) covers the
+   text of nearly every document. Missing for "mostly there": forms
+   as visible controls (input/select/textarea/button: 66-70% of pages
+   have one, even if only a search box), `details`, `sup`/`sub`,
+   `kbd`/`mark`/`abbr`/`q`, `noscript` shown (we run no JS),
+   `iframe`/`video`/`audio` as a link line, `picture`/`source`
+   (take the `img`), `svg` as a placeholder with its `<title>`.
+
+2. **CSS is where pages stop looking like themselves, and a third of
+   the top 100 means nothing in a cell grid.** Sorting the ~100
+   properties used on half the web by what a terminal can do with
+   them:
+
+   - **Has to be honoured** (without it the text is *wrong*, not
+     plain): `display` (none above all), `visibility`, `content`
+     (::before/::after text; icon fonts give private-use glyphs to
+     drop), `white-space`, `list-style(-type)`, `text-transform`,
+     `overflow: hidden` + tiny `width/height` / `clip` / `clip-path`
+     (the "visually hidden" idiom that screen-reader-only text uses:
+     "Skip to content", "Opens in a new tab", ... end up as junk text
+     otherwise), `position: absolute; left: -9999px` (the same idiom,
+     older), `direction`.
+   - **Cheap and visible** (colours and text attributes, which
+     `CTUI_WM_MARKUP_RUN` already carries in kind): `color`,
+     `background(-color)` (the colour part), `font-weight`,
+     `font-style`, `text-decoration`, `text-align`, `vertical-align`
+     (in tables), `opacity: 0` (= hidden), custom properties + `var()`
+     (71% of pages; colours go through them), `font-size` only as
+     "bigger than body = heading-ish" (bold).
+   - **Layout, quantised to cells**: `margin`/`padding` (vertical ->
+     blank lines, horizontal -> columns, px/8 or em->1 cell, rounded
+     down to 0 below half a cell), `border` (box-drawing, only
+     `solid`/`double`, radius -> rounded corners ╭╮ for free),
+     `width`/`max-width`/`min-width` (percentages of the viewport
+     mostly), `box-sizing`, `float`/`clear` (images beside text; sidebars
+     on old sites), `display: flex` + `flex-direction`/`-wrap`/`gap`/
+     `justify-content`/`align-items`/`flex(-grow,-shrink,-basis)`/
+     `order` (nav bars, card rows, headers: the most common modern
+     layout), `display: grid` + `grid-template-columns` (the `repeat(N,
+     1fr)` / `minmax()` card grid) + `inline-block`, CSS tables.
+   - **Positioning, hard and mostly unwanted**: `position:
+     fixed/sticky` (cookie banners, headers that follow you; a terminal
+     page is better off with them flowed where they are or dropped),
+     `absolute` (overlays, dropdowns; `top/left/right/bottom/inset`,
+     `z-index`). A "flow it in place" rule is what text browsers do.
+   - **Meaningless here, ignored**: `transform`, `transition`,
+     `animation*`, `box-shadow`, `text-shadow`, `filter`,
+     `backdrop-filter`, `cursor`, `pointer-events`, `user-select`,
+     `will-change`, `outline*`, `font-family`, `letter-spacing`,
+     `line-height`, `background-image`/`-position`/`-size`/`-repeat`,
+     `mask-*`, `object-fit`, `aspect-ratio` (except for sizing an image
+     placeholder), `height` mostly (content decides in a terminal), the
+     scrollbar and tap-highlight ones. That's ~35 of the top 100.
+
+   So "mostly there" is **~60 properties**, not 400, and of those
+   ~20 carry most of the effect.
+
+3. **The rest of CSS that has to exist for those properties to
+   mean anything**: a CSS tokenizer/parser (css-syntax-3: tokens,
+   rules, at-rules skipped by block), selectors level 3 plus `:not`,
+   `:is`/`:where` (type, .class, #id, [attr], [attr^=], descendant,
+   `>`, `+`, `~`, :first-child, :last-child, :nth-child(an+b),
+   ::before/::after; `:hover`/`:focus`/... never match), specificity +
+   the cascade + `!important` + inheritance, `@media` evaluated
+   against a pretend viewport, shorthands expanded (margin, padding,
+   border, background, font, flex, list-style, inset, gap), `var()`
+   with fallbacks, `calc()` of px/%/em only. `@supports` answered for
+   the properties we do. Stylesheets from `<style>`, `style=""` and
+   `<link rel=stylesheet>` (fetched through `src/web/fetch.c`'s cache:
+   one more request per sheet, a framework's sheet can be 200+ KB).
+
+4. **The viewport trick**: tell `@media` the page is ~`cols*8` px wide
+   (80 cols -> 640 px). Pages then pick their **mobile layout**:
+   hamburger instead of a wide nav, one column, sidebars stacked below
+   -- which is exactly what a terminal wants. 83% of pages have
+   max-width queries, the breakpoint at 767/768 px, so a common
+   terminal width lands on the mobile side of it. (`prefers-color-
+   scheme` from the look's paper, `prefers-reduced-motion: reduce`
+   always.)
+
+5. **What CSS can't fix: JavaScript.** A share of the web renders
+   nothing useful without JS (single-page apps, custom elements,
+   "Loading..." shells, `<noscript>` saying "enable JavaScript").
+   None of the above helps there; that's a JS engine plus a DOM
+   (Chawan does QuickJS, ~a project of its own). The realistic
+   target is **documents**: articles, blogs, docs, wikis, forums,
+   news, mail -- the pages ctui-web, ctui-feeds and ctui-mail
+   actually open -- which are server-rendered and work with CSS
+   alone. Reader mode (session 114) stays the answer for the
+   rest-of-the-page noise, and for pages where author CSS makes it
+   worse.
+
+## Prior art
+
+- **w3m, lynx, links2**: no CSS at all (lynx reads `display:none`
+  from style attributes in some builds). Tables and forms only. That's
+  roughly where `src/markup` is, minus forms.
+- **Chawan** (Nim, 2021-): a TUI browser that does the plan above for
+  real: CSS cascade, block/inline/inline-block/flow-root, floats,
+  tables, flex (grid in progress), absolute/fixed flowed, colours,
+  `@media` against a cell-sized viewport (cells as px via a cell size
+  guess), QuickJS for scripts. The proof it works in a terminal and
+  looks good; its source is the best reference for the cell
+  quantising rules.
+- **browsh**: the other end -- headless Firefox rendered into cells.
+  Everything works, a whole Firefox per page (hundreds of MB): not
+  ctui-wm's footprint.
+- **Dillo, NetSurf (libcss)**: small real engines, CSS 2.1-ish, no
+  flex/grid for a long time -- and modern sites look broken in them
+  mostly for *that* reason. Flex is not optional anymore.
+
+## What we have to build on
+
+- `src/markup`: HTML -> blocks of styled runs -> lines. Its model has
+  no box tree: blocks are paragraphs/headings/lists/quotes/code/tables,
+  each laid out full width. That's right for markdown and reader mode,
+  and it's the thing that has to change: CSS layout needs boxes with
+  margins, widths and children laid out side by side (flex rows,
+  floats, grids).
+- `markup.c`'s tag reader already takes attributes (`hidden`,
+  `aria-hidden`); `reader.c` scores class/id words.
+- The view draws runs with a role + attrs; truecolour runs would be a
+  new field (an RGB pair per run, or a small palette index per
+  document).
+- `src/web/fetch.c` + cache for the sheets; `src/web/url.c` to resolve
+  them.
+
+## A plan, if wanted (each step stands on its own)
+
+- **w0. HTML to the end** (~0.5 session, no CSS): forms as controls
+  (shown, not submitted: `[ search… ]`, `[Submit]`, `(•) a ( ) b`,
+  `<select>` as its chosen option ▾; submitting a GET form = building
+  a URL, cheap, later), `details`/`summary` foldable, sup/sub/kbd/
+  mark/abbr/q/small/time, noscript shown, iframe/video/audio/embed as
+  a link line, picture->img, svg `<title>`, `font color` and `center`.
+- **w1. The cascade, no new layout** (~2 sessions): `src/css/`
+  (tokenizer, parser, selectors, cascade, computed values; pure, a
+  fuzzer case like `markup`). Used only for the "has to be honoured"
+  and "cheap and visible" groups: hidden things gone, generated
+  content, colours, bold/italic/underline, alignment, list markers,
+  white-space. Pages already stop looking wrong here (the junk text
+  goes), and the reader mode gets the same hiding. Budget: ~2-3k lines,
+  a few ms per page for a 200 KB framework sheet (selector matching
+  indexed by rightmost id/class/tag, the way every engine does it).
+- **w2. Boxes in cells** (~2-3 sessions): a box tree between the
+  cascade and the lines: block and inline formatting contexts,
+  margins/padding/borders quantised, widths, inline-block, floats, the
+  existing tables moved onto it, then flex (row/column, wrap, gap,
+  grow/shrink, justify/align) -- nav bars and card rows side by side.
+  `src/markup`'s blocks become one producer of that tree (markdown
+  keeps today's look through a built-in stylesheet: the UA sheet).
+- **w3. Grid + positioning** (~1-2 sessions): `grid-template-columns`
+  with fr/repeat/minmax + auto-placement (no named areas at first);
+  absolute/fixed/sticky flowed in place (fixed banners dropped when
+  they cover the page, as reader mode does).
+- **Not planned**: JS. If it ever comes, it's QuickJS + a DOM (another
+  study), the only way SPAs would open.
+
+Where it pays off: ctui-web's full-page view (non-reader), ctui-mail's
+HTML mails (almost all newsletters are table layouts with inline
+styles: w1 + tables alone make them look designed), ctui-feeds'
+linked pages. Mail is the cheapest win: inline `style=""` only, no
+fetching, no flex.
+
+## Decided (the user, session 116)
+
+- The plan w0-w3 as above.
+- **First consumers: ctui-mail and ctui-feeds** (ctui-web is being
+  worked on in parallel; it picks the engine up once it's there).
+  Mail's HTML (inline `style=""`, table layouts) and feed items/linked
+  pages are server-rendered documents: w0 + w1 show there first.
+- **Colours: close to the system theme to start**, then from there.
+  Author colours don't come through as they are: the page is drawn in
+  the look's/terminal's palette (text, links, headings, code as today),
+  author colours at most mapped onto it (nearest) where they carry
+  meaning. How far to honour them later is tuned with use.
+
+## Open
+
+- px per cell: a fixed 8x16 guess, or the real cell size from the
+  terminal (kitty answers CSI 16 t) -- matters for images and
+  `@media`, less for text.
+- A second CSS consumer: ctui-wm's own looks are config JSON today;
+  a CSS subset could one day style ctui apps (the gui_overhaul looks)
+  -- not a goal, but the parser wouldn't care.
+
+Sources: chromestatus.com/metrics/css/popularity (data
+`/data/csspopularity`, 2026-09-29); almanac.httparchive.org 2024 +
+2021 Markup, 2022 CSS chapters.
