@@ -28,7 +28,7 @@
  * the text is longer than the view. */
 
 typedef struct {
-  char *text;    /* NUL-terminated; ctui_wm_editor_text() */
+  char *text; /* NUL-terminated; ctui_wm_editor_text() */
   size_t len, cap;
   size_t cursor; /* byte offsets; anchor == cursor: nothing selected */
   size_t anchor;
@@ -38,18 +38,18 @@ typedef struct {
   const CTUI_STYLE *style;
   int changed; /* set by every edit, cleared by the caller */
   /* its own */
-  int goal;     /* the column up/down aim for (-1: the cursor's) */
-  int top;      /* the first drawn row shown */
-  int follow;   /* the cursor moved: the next draw scrolls to it (the
-                 * wheel and the bar scroll away from it) */
-  int page;     /* rows shown at the last draw */
-  int width;    /* columns of text at the last draw (80 before one) */
-  size_t *row;  /* the drawn rows' starts at width (row0 when out of
-                 * memory) */
+  int goal;    /* the column up/down aim for (-1: the cursor's) */
+  int top;     /* the first drawn row shown */
+  int follow;  /* the cursor moved: the next draw scrolls to it (the
+                * wheel and the bar scroll away from it) */
+  int page;    /* rows shown at the last draw */
+  int width;   /* columns of text at the last draw (80 before one) */
+  size_t *row; /* the drawn rows' starts at width (row0 when out of
+                * memory) */
   size_t row0;
   int nrows, rows_cap, rows_width;
   unsigned gen, rows_gen; /* the text's version, the rows' */
-  int dragging; /* a press in the text, selecting while it moves */
+  int dragging;           /* a press in the text, selecting while it moves */
   CTUI_SCROLLBAR bar;
   int bar_shown;
   struct CTUI_WM_EDITOR_UNDO *undo, *redo; /* snapshots, newest last */

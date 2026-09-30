@@ -247,8 +247,8 @@ static int do_auth(SESSION *s, const char *arg) {
     long n = unbase64(init, buf, sizeof buf);
     const char *authz = buf;
     const char *user = n >= 0 ? memchr(buf, '\0', (size_t)n) : NULL;
-    const char *pass = user ? memchr(user + 1, '\0', (size_t)(buf + n - user - 1))
-                            : NULL;
+    const char *pass =
+        user ? memchr(user + 1, '\0', (size_t)(buf + n - user - 1)) : NULL;
     if (!user || !pass) {
       return reply(s, "501 5.5.2 Cannot decode the response");
     }
@@ -291,7 +291,8 @@ static int do_auth(SESSION *s, const char *arg) {
     }
     /* "user=U\1auth=Bearer T\1\1": any token is taken for the user */
     long n = unbase64(init, buf, sizeof buf);
-    if (n < 0 || strncmp(buf, "user=", 5) != 0 || !strstr(buf, "\1auth=Bearer ")) {
+    if (n < 0 || strncmp(buf, "user=", 5) != 0 ||
+        !strstr(buf, "\1auth=Bearer ")) {
       return reply(s, "501 5.5.2 Cannot decode the response");
     }
     char *soh = strchr(buf, '\1');
@@ -347,8 +348,8 @@ static int do_data(SESSION *s) {
       say("%s couldn't keep a mail: %s", s->e.peer, strerror(errno));
       r = reply(s, "451 4.3.0 Couldn't keep it");
     } else {
-      say("%s mail %d from <%s> to %d recipient(s), %zu bytes", s->e.peer,
-          num, s->e.from, s->e.nto, m.len);
+      say("%s mail %d from <%s> to %d recipient(s), %zu bytes", s->e.peer, num,
+          s->e.from, s->e.nto, m.len);
       snprintf(text, sizeof text, "250 2.0.0 Ok: queued as %d", num);
       r = reply(s, text);
     }
@@ -587,8 +588,8 @@ static char *slurp(const char *path, size_t max, size_t *len) {
 static void header(const char *mail, const char *name, char *out, size_t cap) {
   out[0] = '\0';
   size_t nl = strlen(name);
-  for (const char *p = mail; *p && !(p[0] == '\r' && p[1] == '\n') &&
-                             *p != '\n';) {
+  for (const char *p = mail;
+       *p && !(p[0] == '\r' && p[1] == '\n') && *p != '\n';) {
     if (strncasecmp(p, name, nl) == 0 && p[nl] == ':') {
       const char *v = p + nl + 1;
       size_t o = 0;
@@ -684,12 +685,11 @@ static void page_list(CTUI_WM_HTTPD_REPLY *rep) {
     ctui_wm_buf_printf(&b, "<td><a href=/m/%d>", nums[i]);
     ctui_wm_httpd_escape(&b, subject[0] ? subject : "(no subject)");
     const char *auth = ctui_wm_json_str(ctui_wm_json_get(j, "auth"), "");
-    ctui_wm_buf_printf(&b, "</a><td>%.0f B<td>%s%s",
-                       ctui_wm_json_num(ctui_wm_json_get(j, "size"), 0),
-                       ctui_wm_json_bool(ctui_wm_json_get(j, "tls"), 0)
-                           ? "TLS"
-                           : "plain",
-                       auth[0] ? ", AUTH " : "");
+    ctui_wm_buf_printf(
+        &b, "</a><td>%.0f B<td>%s%s",
+        ctui_wm_json_num(ctui_wm_json_get(j, "size"), 0),
+        ctui_wm_json_bool(ctui_wm_json_get(j, "tls"), 0) ? "TLS" : "plain",
+        auth[0] ? ", AUTH " : "");
     ctui_wm_httpd_escape(&b, auth);
     ctui_wm_buf_add(&b, "</tr>", 5);
     ctui_wm_json_free(j);
@@ -739,7 +739,8 @@ static void page_mail(int num, int raw, CTUI_WM_HTTPD_REPLY *rep) {
   static const char *const KEYS[] = {"from", "auth", "helo", "peer"};
   for (size_t k = 0; k < sizeof KEYS / sizeof *KEYS; k++) {
     ctui_wm_buf_printf(&b, "<tr><th>envelope %s<td>", KEYS[k]);
-    ctui_wm_httpd_escape(&b, ctui_wm_json_str(ctui_wm_json_get(j, KEYS[k]), ""));
+    ctui_wm_httpd_escape(&b,
+                         ctui_wm_json_str(ctui_wm_json_get(j, KEYS[k]), ""));
   }
   ctui_wm_buf_add(&b, "<tr><th>envelope to<td>", 23);
   const CTUI_WM_JSON *to = ctui_wm_json_get(j, "to");
@@ -749,9 +750,9 @@ static void page_mail(int num, int raw, CTUI_WM_HTTPD_REPLY *rep) {
     }
     ctui_wm_httpd_escape(&b, ctui_wm_json_str(&to->items[k], ""));
   }
-  ctui_wm_buf_printf(&b, "<tr><th>via<td>%s</table><pre>",
-                     ctui_wm_json_bool(ctui_wm_json_get(j, "tls"), 0) ? "TLS"
-                                                                      : "plain");
+  ctui_wm_buf_printf(
+      &b, "<tr><th>via<td>%s</table><pre>",
+      ctui_wm_json_bool(ctui_wm_json_get(j, "tls"), 0) ? "TLS" : "plain");
   ctui_wm_httpd_escape(&b, mail);
   ctui_wm_buf_add(&b, "</pre>", 6);
   ctui_wm_json_free(j);

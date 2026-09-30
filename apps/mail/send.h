@@ -14,9 +14,9 @@
 typedef struct {
   /* set by the caller */
   const CTUI_WM_MAIL_ACCOUNT *a;
-  const char *secret, *scope; /* the outgoing server's, as the vault has
-                               * them (a password, or a refresh token and
-                               * the scope it was saved with) */
+  const char *secret, *scope;      /* the outgoing server's, as the vault has
+                                    * them (a password, or a refresh token and
+                                    * the scope it was saved with) */
   const CTUI_WM_MAIL_OAUTH *oauth; /* NULL: by the server's host */
   int timeout_ms;                  /* 0: 30 s */
   const CTUI_WM_MAIL_BUILT *b;

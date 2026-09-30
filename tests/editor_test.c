@@ -163,8 +163,8 @@ static void test_edits(void) {
   ctui_wm_editor_insert(&g_e, "a\tb\r\nc\x01", 7);
   CTUI_TEST_ASSERT(!strcmp(text(), "a    b\nc") && g_e.cursor == 8,
                    "inserted text cleaned: tab, CR, a control byte");
-  CTUI_TEST_ASSERT(!key(CTUI_KEY_TAB, 0, 0) && !key(CTUI_KEY_ENTER, 0,
-                                                     CTUI_MOD_CTRL) &&
+  CTUI_TEST_ASSERT(!key(CTUI_KEY_TAB, 0, 0) &&
+                       !key(CTUI_KEY_ENTER, 0, CTUI_MOD_CTRL) &&
                        !key(CTUI_KEY_CHAR, 0x03, CTUI_MOD_CTRL),
                    "Tab, ctrl+Enter, ctrl+c left to the caller");
   g_e.max = 10;
@@ -201,8 +201,8 @@ static void test_draw(void) {
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 4, " sixth") &&
                        screen->cells[4 * 12 + 6].bg == st->fg,
                    "scrolled to the cursor at the end");
-  CTUI_MOUSE_EVENT_DATA m = {.action = CTUI_MOUSE_SCROLL_UP, .row = 2,
-                             .col = 2};
+  CTUI_MOUSE_EVENT_DATA m = {
+      .action = CTUI_MOUSE_SCROLL_UP, .row = 2, .col = 2};
   ctui_wm_editor_mouse(&g_e, &w, &m);
   ctui_app_render(&app, screen);
   CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 1, " first"),

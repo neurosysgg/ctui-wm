@@ -647,7 +647,8 @@ int ctui_wm_editor_mouse(CTUI_WM_EDITOR *e, const CTUI_WIDGET *self,
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
-  if (m->action == CTUI_MOUSE_SCROLL_UP || m->action == CTUI_MOUSE_SCROLL_DOWN) {
+  if (m->action == CTUI_MOUSE_SCROLL_UP ||
+      m->action == CTUI_MOUSE_SCROLL_DOWN) {
     e->top += m->action == CTUI_MOUSE_SCROLL_UP ? -3 : 3;
     clamp_top(e);
     e->follow = 0;
@@ -671,8 +672,7 @@ void ctui_wm_editor_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   /* the bar's column first, the rows at what's left */
   e->width = self->w;
   layout(e);
-  e->bar_shown =
-      self->w > 1 && ctui_scrollbar_wanted(st, e->nrows, self->h);
+  e->bar_shown = self->w > 1 && ctui_scrollbar_wanted(st, e->nrows, self->h);
   if (e->bar_shown) {
     e->width = self->w - 1;
     layout(e);
@@ -710,8 +710,12 @@ void ctui_wm_editor_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       int in = i >= a && i < b;
       if (w > 0) {
         ctui_widget_putc(self, comp, y, x, ch,
-                         here ? st->bg : in ? st->sel_fg : st->fg,
-                         here ? st->fg : in ? st->sel_bg : st->bg);
+                         here ? st->bg
+                         : in ? st->sel_fg
+                              : st->fg,
+                         here ? st->fg
+                         : in ? st->sel_bg
+                              : st->bg);
       }
       x += w;
       i += k;

@@ -55,8 +55,9 @@ static void field(CTUI_WM_BUF *b, const char *key, const char *v, int last) {
 
 int ctui_wm_mail_draft_save(const char *path, const CTUI_WM_MAIL_UNSENT *d) {
   CTUI_WM_BUF b = {0};
-  ctui_wm_buf_printf(&b, "{\n  \"kind\": %d,\n  \"orig_uid\": %u,\n"
-                         "  \"saved\": %lld,\n",
+  ctui_wm_buf_printf(&b,
+                     "{\n  \"kind\": %d,\n  \"orig_uid\": %u,\n"
+                     "  \"saved\": %lld,\n",
                      d->kind, d->orig_uid,
                      d->saved ? d->saved : (long long)time(NULL));
   field(&b, "account", d->account, 0);

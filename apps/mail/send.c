@@ -29,8 +29,7 @@ void ctui_wm_mail_send(CTUI_WM_MAIL_SEND *s) {
   s->ok = 0;
   s->err[0] = s->reply[0] = '\0';
   if (!srv->type[0]) {
-    snprintf(s->err, sizeof s->err, "%s has no outgoing server",
-             s->a->name);
+    snprintf(s->err, sizeof s->err, "%s has no outgoing server", s->a->name);
     return;
   }
   char *token = NULL;
@@ -44,9 +43,9 @@ void ctui_wm_mail_send(CTUI_WM_MAIL_SEND *s) {
                srv->host);
       return;
     }
-    if (ctui_wm_mail_oauth_refresh(o, secret, s->scope ? s->scope : "",
-                                   timeout, &token, &expires, &rotated,
-                                   s->err, sizeof s->err) != 0) {
+    if (ctui_wm_mail_oauth_refresh(o, secret, s->scope ? s->scope : "", timeout,
+                                   &token, &expires, &rotated, s->err,
+                                   sizeof s->err) != 0) {
       return;
     }
     secret = token;

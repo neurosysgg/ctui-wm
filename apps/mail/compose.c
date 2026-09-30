@@ -316,9 +316,8 @@ static void text_header(CTUI_WM_BUF *b, const char *name, const char *text) {
 void ctui_wm_mail_rfc_date(long long t, char *out, size_t cap) {
   static const char *const DAY[] = {"Sun", "Mon", "Tue", "Wed",
                                     "Thu", "Fri", "Sat"};
-  static const char *const MON[] = {"Jan", "Feb", "Mar", "Apr",
-                                    "May", "Jun", "Jul", "Aug",
-                                    "Sep", "Oct", "Nov", "Dec"};
+  static const char *const MON[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
   time_t tt = (time_t)t;
   struct tm tm;
   localtime_r(&tt, &tm);
@@ -338,8 +337,9 @@ static void body(CTUI_WM_BUF *b, const char *text) {
     longest = line > longest ? line : longest;
   }
   int plain = ascii(text) && longest <= 998;
-  ctui_wm_buf_printf(b, "Content-Type: text/plain; charset=utf-8\r\n"
-                        "Content-Transfer-Encoding: %s\r\n\r\n",
+  ctui_wm_buf_printf(b,
+                     "Content-Type: text/plain; charset=utf-8\r\n"
+                     "Content-Transfer-Encoding: %s\r\n\r\n",
                      plain ? "7bit" : "quoted-printable");
   if (plain) {
     for (const char *c = text; *c; c++) {
@@ -362,10 +362,9 @@ static void body(CTUI_WM_BUF *b, const char *text) {
         continue;
       }
       /* a blank before a line's end, '=', and 8-bit bytes are escaped */
-      int end = c[1] == '\n' || c[1] == '\0' ||
-                (c[1] == '\r' && c[2] == '\n');
-      int esc = u >= 0x80 || u == '=' || u < 0x20 ||
-                ((u == ' ' || u == '\t') && end);
+      int end = c[1] == '\n' || c[1] == '\0' || (c[1] == '\r' && c[2] == '\n');
+      int esc =
+          u >= 0x80 || u == '=' || u < 0x20 || ((u == ' ' || u == '\t') && end);
       size_t w = esc ? 3 : 1;
       if (col + w > 75) {
         ctui_wm_buf_add(b, "=\r\n", 3);
@@ -527,8 +526,8 @@ void ctui_wm_mail_built_free(CTUI_WM_MAIL_BUILT *b) {
 
 void ctui_wm_mail_re_subject(const char *subject, int forward, char *out,
                              size_t cap) {
-  static const char *const RE[] = {"re:", "aw:", "sv:", "vs:", "antw:",
-                                   "réf:", "rif:"};
+  static const char *const RE[] = {
+      "re:", "aw:", "sv:", "vs:", "antw:", "réf:", "rif:"};
   const char *s = subject ? subject : "";
   for (int again = 1; again && !forward;) {
     again = 0;
@@ -628,8 +627,13 @@ static void quoted(CTUI_WM_BUF *b, const char *text) {
     if (k && l[k - 1] == '\r') {
       k--;
     }
-    ctui_wm_buf_add(b, k && l[0] == '>' ? ">" : k ? "> " : ">",
-                    k && l[0] == '>' ? 1 : k ? 2 : 1);
+    ctui_wm_buf_add(b,
+                    k && l[0] == '>' ? ">"
+                    : k              ? "> "
+                                     : ">",
+                    k && l[0] == '>' ? 1
+                    : k              ? 2
+                                     : 1);
     ctui_wm_buf_add(b, l, k);
     ctui_wm_buf_add(b, "\n", 1);
     l = nl ? nl + 1 : end;
@@ -645,7 +649,8 @@ char *ctui_wm_mail_quote(const char *text, const char *who, long long date) {
     localtime_r(&t, &tm);
     char when[64];
     strftime(when, sizeof when, "%Y-%m-%d %H:%M", &tm);
-    ctui_wm_buf_printf(&b, "On %s, %s wrote:\n", when, who && *who ? who : "you");
+    ctui_wm_buf_printf(&b, "On %s, %s wrote:\n", when,
+                       who && *who ? who : "you");
   } else {
     ctui_wm_buf_printf(&b, "%s wrote:\n", who && *who ? who : "You");
   }

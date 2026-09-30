@@ -7,8 +7,8 @@
 #include <string.h>
 #include <strings.h>
 
-int ctui_wm_smtp_reply_line(CTUI_WM_SMTP_REPLY *r, const char *line,
-                            char *err, size_t err_cap) {
+int ctui_wm_smtp_reply_line(CTUI_WM_SMTP_REPLY *r, const char *line, char *err,
+                            size_t err_cap) {
   if (!isdigit((unsigned char)line[0]) || !isdigit((unsigned char)line[1]) ||
       !isdigit((unsigned char)line[2]) ||
       (line[3] != ' ' && line[3] != '-' && line[3] != '\0')) {

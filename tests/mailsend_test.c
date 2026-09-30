@@ -35,10 +35,9 @@ static void test_replies(void) {
   CTUI_WM_SMTP_REPLY r = {0};
   int a = ctui_wm_smtp_reply_line(&r, "250-mx.example greets you", g_err,
                                   sizeof g_err);
-  int b = ctui_wm_smtp_reply_line(&r, "250-SIZE 35882577", g_err,
-                                  sizeof g_err);
-  int c = ctui_wm_smtp_reply_line(&r, "250-AUTH=PLAIN LOGIN", g_err,
-                                  sizeof g_err);
+  int b = ctui_wm_smtp_reply_line(&r, "250-SIZE 35882577", g_err, sizeof g_err);
+  int c =
+      ctui_wm_smtp_reply_line(&r, "250-AUTH=PLAIN LOGIN", g_err, sizeof g_err);
   int d = ctui_wm_smtp_reply_line(&r, "250-STARTTLS", g_err, sizeof g_err);
   int e = ctui_wm_smtp_reply_line(&r, "250 8BITMIME", g_err, sizeof g_err);
   CTUI_TEST_ASSERT(a == 0 && b == 0 && c == 0 && d == 0 && e == 1 &&
@@ -46,11 +45,11 @@ static void test_replies(void) {
                    "a multi-line reply gathered");
   CTUI_WM_SMTP_CAPS caps;
   ctui_wm_smtp_caps(&r, &caps);
-  CTUI_TEST_ASSERT(caps.size == 35882577 && caps.starttls && caps.eightbit &&
-                       caps.auth == (CTUI_WM_SMTP_AUTH_PLAIN |
-                                     CTUI_WM_SMTP_AUTH_LOGIN) &&
-                       !caps.smtputf8,
-                   "EHLO's capabilities (the old AUTH= form too)");
+  CTUI_TEST_ASSERT(
+      caps.size == 35882577 && caps.starttls && caps.eightbit &&
+          caps.auth == (CTUI_WM_SMTP_AUTH_PLAIN | CTUI_WM_SMTP_AUTH_LOGIN) &&
+          !caps.smtputf8,
+      "EHLO's capabilities (the old AUTH= form too)");
   memset(&r, 0, sizeof r);
   ctui_wm_smtp_reply_line(&r, "550 5.1.1 <x@y>: Recipient address rejected",
                           g_err, sizeof g_err);
@@ -97,7 +96,7 @@ static void test_addrs(void) {
                                       sizeof g_err) == -1 &&
                        strstr(g_err, "\"nope\""),
                    "an entry that isn't an address named (%s)", g_err);
-  static const char *const BAD[] = {"a b@c.d", "@x.y", "a@", "a@@b",
+  static const char *const BAD[] = {"a b@c.d",    "@x.y", "a@",      "a@@b",
                                     "<a@b> tail", "a@b.", "x <a@b.c"};
   int bad = 0;
   for (size_t i = 0; i < sizeof BAD / sizeof *BAD; i++) {
@@ -106,8 +105,7 @@ static void test_addrs(void) {
   CTUI_TEST_ASSERT(bad == (int)(sizeof BAD / sizeof *BAD),
                    "not addresses refused (%d of %zu)", bad,
                    sizeof BAD / sizeof *BAD);
-  CTUI_TEST_ASSERT(ctui_wm_mail_addrs("  ", &v, &n, g_err, sizeof g_err) ==
-                           0 &&
+  CTUI_TEST_ASSERT(ctui_wm_mail_addrs("  ", &v, &n, g_err, sizeof g_err) == 0 &&
                        n == 0 && !v,
                    "blank: no addresses");
   CTUI_WM_BUF b = {0};
@@ -122,8 +120,8 @@ static void test_addrs(void) {
   free(b.s);
 }
 
-static const char *header_value(const char *msg, const char *name,
-                                char *out, size_t cap) {
+static const char *header_value(const char *msg, const char *name, char *out,
+                                size_t cap) {
   size_t nl = strlen(name);
   for (const char *p = msg; *p && strncmp(p, "\r\n", 2);) {
     const char *e = strstr(p, "\r\n");
@@ -280,8 +278,7 @@ static void test_replies_forwards(void) {
   ctui_wm_mail_reply_to(&h, "me@example.test", 1, &to, &cc);
   CTUI_TEST_ASSERT(cc.s && !strcmp(cc.s, "bob@example.org, Carl "
                                          "<carl@example.org>"),
-                   "reply all: the others, us left out (%s)",
-                   cc.s ? cc.s : "");
+                   "reply all: the others, us left out (%s)", cc.s ? cc.s : "");
   free(to.s);
   free(cc.s);
   to = cc = (CTUI_WM_BUF){0};
@@ -298,8 +295,9 @@ static void test_replies_forwards(void) {
                           .reply_to = ""};
   ctui_wm_mail_reply_to(&jm, "me@example.test", 1, &to, &cc);
   CTUI_TEST_ASSERT(to.s && !strcmp(to.s, "Jürgen Müller <jm@example.de>") &&
-                       cc.s && !strcmp(cc.s, "\"Berg, Anna\" "
-                                             "<anna@example.org>"),
+                       cc.s &&
+                       !strcmp(cc.s, "\"Berg, Anna\" "
+                                     "<anna@example.org>"),
                    "the lists read as typed: UTF-8 names, quoted commas "
                    "(%s | %s)",
                    to.s ? to.s : "", cc.s ? cc.s : "");
@@ -320,8 +318,9 @@ static void test_replies_forwards(void) {
                    "quoted: \"> \", \">\" before a quote and an empty line");
   free(q);
   char *f = ctui_wm_mail_forward_body(&h, "the text");
-  CTUI_TEST_ASSERT(f && strstr(f, "-------- Forwarded Message --------\n"
-                                  "Subject: Termin\nDate: ") &&
+  CTUI_TEST_ASSERT(f &&
+                       strstr(f, "-------- Forwarded Message --------\n"
+                                 "Subject: Termin\nDate: ") &&
                        strstr(f, "From: Anna Berg <anna@example.org>\nTo: ") &&
                        strstr(f, "\n\nthe text"),
                    "a forward: the original's headers, its text");
@@ -331,8 +330,8 @@ static void test_replies_forwards(void) {
 /* --- smtpc against a scripted server --- */
 
 typedef struct {
-  const char *ehlo;   /* EHLO's lines after the first, '\n' between */
-  int tls_ok;         /* STARTTLS goes through */
+  const char *ehlo; /* EHLO's lines after the first, '\n' between */
+  int tls_ok;       /* STARTTLS goes through */
   CTUI_WM_TLS_SERVER *tls;
   const char *reject; /* a recipient refused */
   int oauth_challenge;
@@ -497,21 +496,22 @@ static void test_session(void) {
   CTUI_WM_SMTPC s;
   const char *rc[] = {"anna@example.org", "bob@example.org"};
   const char *msg = "Subject: hi\r\n\r\n.dot\r\nok\r\n";
-  int ok = ctui_wm_smtpc_open(&s, "127.0.0.1", sv.l->port,
-                              CTUI_WM_MAIL_TLS_NONE, "me.test", 3000, g_err,
-                              sizeof g_err) == 0 &&
-           ctui_wm_smtpc_login(&s, CTUI_WM_MAIL_AUTH_PASSWORD, "me", "pw",
-                               g_err, sizeof g_err) == 0 &&
-           ctui_wm_smtpc_send(&s, "me@example.test", rc, 2, msg, strlen(msg),
-                              g_err, sizeof g_err) == 0;
+  int ok =
+      ctui_wm_smtpc_open(&s, "127.0.0.1", sv.l->port, CTUI_WM_MAIL_TLS_NONE,
+                         "me.test", 3000, g_err, sizeof g_err) == 0 &&
+      ctui_wm_smtpc_login(&s, CTUI_WM_MAIL_AUTH_PASSWORD, "me", "pw", g_err,
+                          sizeof g_err) == 0 &&
+      ctui_wm_smtpc_send(&s, "me@example.test", rc, 2, msg, strlen(msg), g_err,
+                         sizeof g_err) == 0;
   ctui_wm_smtpc_close(&s);
-  CTUI_TEST_ASSERT(ok && !strcmp(f.auth, "PLAIN me/pw") &&
-                       !strcmp(f.from, "<me@example.test> SIZE=25") &&
-                       !strcmp(f.rcpts, "<anna@example.org><bob@example.org>") &&
-                       !strcmp(f.data, "Subject: hi\n\n..dot\nok\n") && f.quit,
-                   "sent: AUTH PLAIN, MAIL with SIZE, both RCPTs, DATA "
-                   "stuffed, QUIT (%s)",
-                   g_err);
+  CTUI_TEST_ASSERT(
+      ok && !strcmp(f.auth, "PLAIN me/pw") &&
+          !strcmp(f.from, "<me@example.test> SIZE=25") &&
+          !strcmp(f.rcpts, "<anna@example.org><bob@example.org>") &&
+          !strcmp(f.data, "Subject: hi\n\n..dot\nok\n") && f.quit,
+      "sent: AUTH PLAIN, MAIL with SIZE, both RCPTs, DATA "
+      "stuffed, QUIT (%s)",
+      g_err);
   server_stop(&sv);
 
   f = (FAKE){.ehlo = "AUTH LOGIN\nSTARTTLS"};
@@ -521,13 +521,13 @@ static void test_session(void) {
   server_start(&sv, &f);
   const char *one[] = {"anna@example.org"};
   const char *utf = "Subject: x\r\n\r\nschön\r\n";
-  ok = ctui_wm_smtpc_open(&s, "localhost", sv.l->port,
-                          CTUI_WM_MAIL_TLS_STARTTLS, "me.test", 3000, g_err,
+  ok =
+      ctui_wm_smtpc_open(&s, "localhost", sv.l->port, CTUI_WM_MAIL_TLS_STARTTLS,
+                         "me.test", 3000, g_err, sizeof g_err) == 0 &&
+      ctui_wm_smtpc_login(&s, CTUI_WM_MAIL_AUTH_PASSWORD, "me", "pw", g_err,
                           sizeof g_err) == 0 &&
-       ctui_wm_smtpc_login(&s, CTUI_WM_MAIL_AUTH_PASSWORD, "me", "pw", g_err,
-                           sizeof g_err) == 0 &&
-       ctui_wm_smtpc_send(&s, "me@example.test", one, 1, utf, strlen(utf),
-                          g_err, sizeof g_err) == 0;
+      ctui_wm_smtpc_send(&s, "me@example.test", one, 1, utf, strlen(utf), g_err,
+                         sizeof g_err) == 0;
   ctui_wm_smtpc_close(&s);
   CTUI_TEST_ASSERT(ok && f.starttls_done && !strcmp(f.auth, "LOGIN me/pw") &&
                        !strcmp(f.from, "<me@example.test>"),
@@ -537,9 +537,9 @@ static void test_session(void) {
 
   f.reject = "bob@";
   f.rcpts[0] = '\0';
-  ok = ctui_wm_smtpc_open(&s, "localhost", sv.l->port,
-                          CTUI_WM_MAIL_TLS_STARTTLS, "me.test", 3000, g_err,
-                          sizeof g_err) == 0;
+  ok =
+      ctui_wm_smtpc_open(&s, "localhost", sv.l->port, CTUI_WM_MAIL_TLS_STARTTLS,
+                         "me.test", 3000, g_err, sizeof g_err) == 0;
   int sent = ok ? ctui_wm_smtpc_send(&s, "me@example.test", rc, 2, msg,
                                      strlen(msg), g_err, sizeof g_err)
                 : 0;
@@ -566,9 +566,9 @@ static void test_session(void) {
                    "XOAUTH2 answered with a challenge: the failure after it "
                    "(%s)",
                    g_err);
-  ok = ctui_wm_smtpc_open(&s, "127.0.0.1", sv.l->port,
-                          CTUI_WM_MAIL_TLS_STARTTLS, "me.test", 3000, g_err,
-                          sizeof g_err);
+  ok =
+      ctui_wm_smtpc_open(&s, "127.0.0.1", sv.l->port, CTUI_WM_MAIL_TLS_STARTTLS,
+                         "me.test", 3000, g_err, sizeof g_err);
   CTUI_TEST_ASSERT(ok == -1 && strstr(g_err, "no STARTTLS"),
                    "no STARTTLS offered: not sent in the clear (%s)", g_err);
   server_stop(&sv);
@@ -589,9 +589,8 @@ static void test_send(void) {
   FAKE f = {.ehlo = "AUTH PLAIN LOGIN"};
   SERVER sv = {0};
   server_start(&sv, &f);
-  CTUI_WM_MAIL_ACCOUNT a = {.name = "Fake",
-                            .email = "me@example.test",
-                            .full_name = "Me"};
+  CTUI_WM_MAIL_ACCOUNT a = {
+      .name = "Fake", .email = "me@example.test", .full_name = "Me"};
   snprintf(a.smtp.type, sizeof a.smtp.type, "smtp");
   snprintf(a.smtp.host, sizeof a.smtp.host, "127.0.0.1");
   a.smtp.port = sv.l->port;
@@ -603,8 +602,8 @@ static void test_send(void) {
                         .body = "b\n"};
   CTUI_WM_MAIL_BUILT b;
   ctui_wm_mail_build(&o, &b, g_err, sizeof g_err);
-  CTUI_WM_MAIL_SEND job = {.a = &a, .secret = "pw", .b = &b,
-                           .timeout_ms = 3000};
+  CTUI_WM_MAIL_SEND job = {
+      .a = &a, .secret = "pw", .b = &b, .timeout_ms = 3000};
   ctui_wm_mail_send(&job);
   CTUI_TEST_ASSERT(job.ok && !strcmp(f.auth, "PLAIN me@example.test/pw") &&
                        !strcmp(f.rcpts, "<you@example.test>"
@@ -631,8 +630,8 @@ static void test_drafts(void) {
   char d[4096], path[4200], newest[4200];
   CTUI_TEST_ASSERT(ctui_wm_mail_drafts_dir(d, sizeof d) == 0 &&
                        strstr(d, "/ctui-mail/drafts") &&
-                       ctui_wm_mail_drafts_newest(d, newest,
-                                                  sizeof newest) == 0,
+                       ctui_wm_mail_drafts_newest(d, newest, sizeof newest) ==
+                           0,
                    "the drafts' folder made, empty");
   ctui_wm_mail_draft_path(d, path, sizeof path);
   CTUI_WM_MAIL_UNSENT u = {.to = "a@b.c",
@@ -659,8 +658,8 @@ static void test_drafts(void) {
   ctui_wm_mail_draft_free(&r);
   struct stat st;
   CTUI_TEST_ASSERT(stat(path, &st) == 0 && (st.st_mode & 077) == 0 &&
-                       ctui_wm_mail_drafts_newest(d, newest,
-                                                  sizeof newest) == 1 &&
+                       ctui_wm_mail_drafts_newest(d, newest, sizeof newest) ==
+                           1 &&
                        !strcmp(newest, path),
                    "only the user reads it; the newest found");
   unlink(path);

@@ -27,8 +27,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#define LABEL_W 9     /* "Subject" and a gap */
-#define HEAD_ROWS 5   /* From, To, Cc, Bcc, Subject */
+#define LABEL_W 9   /* "Subject" and a gap */
+#define HEAD_ROWS 5 /* From, To, Cc, Bcc, Subject */
 #define SAVE_AFTER_MS 2000
 
 enum { F_FROM, F_TO, F_CC, F_BCC, F_SUBJECT, F_BODY };
@@ -137,8 +137,8 @@ static void who(const char *from, char *out, size_t cap) {
 static void entries_init(void) {
   char *bufs[] = {W.to, W.cc, W.bcc, W.subject};
   size_t caps[] = {sizeof W.to, sizeof W.cc, sizeof W.bcc, sizeof W.subject};
-  static const char *const hint[] = {"who it goes to (a, b, Name <c@d>)",
-                                     NULL, "copies nobody else sees", NULL};
+  static const char *const hint[] = {"who it goes to (a, b, Name <c@d>)", NULL,
+                                     "copies nobody else sees", NULL};
   for (int i = 0; i < 4; i++) {
     W.e[i] = (CTUI_ENTRY){.buf = bufs[i],
                           .cap = caps[i],
@@ -180,8 +180,7 @@ static void draft_save(void) {
   if (ctui_wm_mail_draft_save(W.draft, &d) == 0) {
     W.dirty = 0;
   } else {
-    ctui_logf(E_WRN, "[CTUI_WM:MAIL] - %s: the draft wasn't saved\n",
-              W.draft);
+    ctui_logf(E_WRN, "[CTUI_WM:MAIL] - %s: the draft wasn't saved\n", W.draft);
   }
 }
 
@@ -217,8 +216,7 @@ static void writer_close(int keep_draft) {
 
 /* the screen set up for kind, with what's filled in */
 static void writer_open(int kind, int acc, const char *to, const char *cc,
-                        const char *subject, const char *body,
-                        size_t cursor) {
+                        const char *subject, const char *body, size_t cursor) {
   memset(&W, 0, sizeof W);
   W.kind = kind;
   W.acc = acc;
@@ -310,10 +308,13 @@ void ctui_wm_mail_wr_start(int kind) {
         struct tm tm;
         localtime_r(&t, &tm);
         strftime(when, sizeof when, "%a %d %b, %H:%M", &tm);
-        snprintf(text, sizeof text, "A mail you were writing (%s%s%s, %s) "
-                                    "was left. Go on with it?",
-                 d.subject[0] ? "\"" : "", d.subject[0] ? d.subject : "no "
-                                                                    "subject",
+        snprintf(text, sizeof text,
+                 "A mail you were writing (%s%s%s, %s) "
+                 "was left. Go on with it?",
+                 d.subject[0] ? "\"" : "",
+                 d.subject[0] ? d.subject
+                              : "no "
+                                "subject",
                  d.subject[0] ? "\"" : "", when);
         snprintf(W.recover, sizeof W.recover, "%s", newest);
         dialog(DLG_RECOVER, "A draft", text, "Go on with it", "Throw it away",
@@ -324,8 +325,9 @@ void ctui_wm_mail_wr_start(int kind) {
     return;
   }
   if (!g_view || !g_head_have || g_body_loading) {
-    ctui_wm_mail_rd_status(0, g_view ? "still reading it" : "open a mail "
-                                                            "first");
+    ctui_wm_mail_rd_status(0, g_view ? "still reading it"
+                                     : "open a mail "
+                                       "first");
     return;
   }
   char *text = message_text();
@@ -466,10 +468,8 @@ static int on_sent(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   /* the original's flag: only where the reader's session has it open */
   if (W.orig_acc >= 0 && W.orig_acc == g_cur && W.orig_uid &&
       !strcmp(W.orig_box, g_box) && g_acc[g_cur].started) {
-    CTUI_WM_MAIL_REQ s = {.kind = CTUI_WM_MAIL_REQ_STORE,
-                          .id = -2,
-                          .uid = W.orig_uid,
-                          .add = 1};
+    CTUI_WM_MAIL_REQ s = {
+        .kind = CTUI_WM_MAIL_REQ_STORE, .id = -2, .uid = W.orig_uid, .add = 1};
     snprintf(s.flags, sizeof s.flags, "%s",
              W.kind == CTUI_WM_MAIL_DRAFT_FORWARD ? "$Forwarded"
                                                   : "\\Answered");
@@ -488,8 +488,8 @@ static void try_send(int confirmed) {
     return;
   }
   if (!confirmed && !W.subject[0]) {
-    dialog(DLG_NO_SUBJECT, "No subject", "Send it without a subject?",
-           "Send", "Back", NULL);
+    dialog(DLG_NO_SUBJECT, "No subject", "Send it without a subject?", "Send",
+           "Back", NULL);
     return;
   }
   send_now();

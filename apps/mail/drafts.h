@@ -16,10 +16,10 @@ enum {
 };
 
 typedef struct {
-  char account[64]; /* the account's id ("account1") */
+  char account[64];                     /* the account's id ("account1") */
   char *to, *cc, *bcc, *subject, *body; /* never NULL once loaded */
   char *in_reply_to, *references;
-  int kind;          /* CTUI_WM_MAIL_DRAFT_* */
+  int kind;           /* CTUI_WM_MAIL_DRAFT_* */
   char orig_box[512]; /* a reply's or forward's message: where it is */
   unsigned orig_uid;
   long long saved; /* when (seconds since the epoch) */

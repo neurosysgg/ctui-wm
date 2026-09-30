@@ -9,8 +9,8 @@
  * and the fuzzer take this as it is. */
 
 typedef struct {
-  int code;      /* 250; 0 until the first line */
-  char enh[16];  /* its enhanced status code ("2.1.0"), "" if none */
+  int code;        /* 250; 0 until the first line */
+  char enh[16];    /* its enhanced status code ("2.1.0"), "" if none */
   char text[2048]; /* the lines' texts (the codes left out), '\n' between */
   int lines;
   int done;
@@ -19,8 +19,8 @@ typedef struct {
 /* one line of a reply (without its CRLF) added to r (zeroed before the
  * first): 1 when it was the last, 0 when more follow, -1 with why in err
  * (not a reply line, a code that changed mid-reply) */
-int ctui_wm_smtp_reply_line(CTUI_WM_SMTP_REPLY *r, const char *line,
-                            char *err, size_t err_cap);
+int ctui_wm_smtp_reply_line(CTUI_WM_SMTP_REPLY *r, const char *line, char *err,
+                            size_t err_cap);
 
 enum {
   CTUI_WM_SMTP_AUTH_PLAIN = 1,

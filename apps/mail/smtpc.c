@@ -90,8 +90,7 @@ static int cmdf(CTUI_WM_SMTPC *s, const char *what, int lo, int hi, char *err,
   return cmd(s, what, lo, hi, err, err_cap, line, (size_t)n);
 }
 
-static int ehlo(CTUI_WM_SMTPC *s, const char *helo, char *err,
-                size_t err_cap) {
+static int ehlo(CTUI_WM_SMTPC *s, const char *helo, char *err, size_t err_cap) {
   if (cmdf(s, "EHLO", 250, 250, err, err_cap, "EHLO %s", helo) != 0) {
     return -1;
   }
@@ -130,8 +129,9 @@ int ctui_wm_smtpc_open(CTUI_WM_SMTPC *s, const char *host, int port,
   }
   if (tls == CTUI_WM_MAIL_TLS_STARTTLS) {
     if (!s->caps.starttls) {
-      snprintf(err, err_cap, "%s: no STARTTLS offered (not sending in the "
-                             "clear)",
+      snprintf(err, err_cap,
+               "%s: no STARTTLS offered (not sending in the "
+               "clear)",
                host);
       ctui_wm_smtpc_close(s);
       return -1;
@@ -149,8 +149,8 @@ int ctui_wm_smtpc_open(CTUI_WM_SMTPC *s, const char *host, int port,
 /* AUTH mech with its initial response (b64): 235, or -1. A 334 challenge
  * to XOAUTH2 is the server's error in JSON: an empty line answers it,
  * then the failure comes. */
-static int sasl(CTUI_WM_SMTPC *s, const char *mech, const char *b64,
-                char *err, size_t err_cap) {
+static int sasl(CTUI_WM_SMTPC *s, const char *mech, const char *b64, char *err,
+                size_t err_cap) {
   CTUI_WM_BUF line = {0};
   ctui_wm_buf_printf(&line, "AUTH %s %s", mech, b64);
   if (!line.s) {
@@ -253,8 +253,9 @@ int ctui_wm_smtpc_send(CTUI_WM_SMTPC *s, const char *from,
     utf8 |= ctui_wm_smtp_8bit(rcpts[i], strlen(rcpts[i]));
   }
   if (utf8 && !s->caps.smtputf8) {
-    snprintf(err, err_cap, "%s: an address with non-ASCII letters, and the "
-                           "server has no SMTPUTF8",
+    snprintf(err, err_cap,
+             "%s: an address with non-ASCII letters, and the "
+             "server has no SMTPUTF8",
              s->host);
     return -1;
   }
