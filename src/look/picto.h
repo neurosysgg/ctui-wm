@@ -5,10 +5,10 @@
 #include "look/paint.h"
 
 /* Pictograms: what a drawn control can't say with a number (a speaker, a
- * mic, a mouse, ...), as 16x16 masks whose pixels are the look's roles
- * (paint.h), so a palette recolours them with the controls. Original art
- * in the 95 manner, not Microsoft's bitmaps. A few follow a state: the
- * speaker's waves, the battery's charge, a cross over a muted speaker or
+ * mic, a mouse, ...), as 16x16 (some also 24x24) masks whose pixels are the
+ * look's roles (paint.h), so a palette recolours them with the controls.
+ * Original art in the 95 manner, not Microsoft's bitmaps. A few follow a state:
+ * the speaker's waves, the battery's charge, a cross over a muted speaker or
  * mic. Drawn through the control kind CTUI_WM_CTL_PICTO (control.h). */
 
 typedef enum {
@@ -63,8 +63,11 @@ typedef enum {
 } CTUI_WM_SKY;
 
 /* the design grid: masks are this many px square, scaled by whole
- * factors into their box */
+ * factors into their box. Some (the top bar's) are drawn on a bigger grid
+ * too, taken where it fills more of the box: 2 cells of 14x30 hold the
+ * small one once (16 px) but the big one too (24 px). */
 #define CTUI_WM_PICTO_GRID 16
+#define CTUI_WM_PICTO_GRID_BIG 24
 
 /* rewrites value/max to what p draws of them (the speaker's waves 0-3 of
  * 3, the battery's lit columns, the sky's known parts of 1); 0/0 for one

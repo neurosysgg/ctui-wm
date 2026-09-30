@@ -107,9 +107,8 @@ static int png_ok(const unsigned char *png, size_t len, int *w, int *h) {
 
 /* a stand-in filter: the icon's top-left pixel over the whole size */
 static void corner_filter(const unsigned char *src, int w, int h,
-                          unsigned char *out, void *arg) {
-  (void)w, (void)h;
-  int size = *(const int *)arg;
+                          unsigned char *out, int size, void *arg) {
+  (void)w, (void)h, (void)arg;
   for (int i = 0; i < size * size; i++) {
     memcpy(out + i * 4, src, 4);
   }
@@ -131,9 +130,7 @@ static void test_filtered(const char *dir) {
   CTUI_TEST_ASSERT(ctui_wm_icons_filtered(&ic, src, "app") == src &&
                        !ctui_wm_icons_filtered(&ic, NULL, "app"),
                    "no filter: the path itself");
-  int size = 16;
-  CTUI_WM_ICONS_FILTER f = {
-      .fn = corner_filter, .arg = &size, .size = 16, .key = 42};
+  CTUI_WM_ICONS_FILTER f = {.fn = corner_filter, .size = 16, .key = 42};
   snprintf(f.overrides, sizeof f.overrides, "%s", hand);
   ctui_wm_icons_set_filter(&ic, &f);
   const char *got = ctui_wm_icons_filtered(&ic, src, "app");
@@ -145,10 +142,32 @@ static void test_filtered(const char *dir) {
                        h == 16 && back[15 * 16 * 4 + 60] == px[0],
                    "a filter: its output as a PNG in the cache");
   free(back);
+  char big[400];
+  back = NULL;
+  CTUI_TEST_ASSERT(ctui_wm_icons_big_path(kept, 16, big, sizeof big) == 24 &&
+                       strstr(big, "@24.png") &&
+                       ctui_wm_png_load(big, &back, &w, &h) == 0 && w == 24 &&
+                       h == 24 && back[23 * 24 * 4 + 92] == px[0],
+                   "... and half again as big beside it (%s)", big);
+  free(back);
+  unlink(big);
+  char tiny[8];
+  CTUI_TEST_ASSERT(
+      !ctui_wm_icons_big_path("/x/icon.svg", 16, big, sizeof big) &&
+          !ctui_wm_icons_big_path(kept, 16, tiny, sizeof tiny),
+      "no sibling for another kind of file or without room");
   int count = ic.count;
   got = ctui_wm_icons_filtered(&ic, src, "app");
-  CTUI_TEST_ASSERT(got && strcmp(got, kept) == 0 && ic.count == count,
+  CTUI_TEST_ASSERT(got && strcmp(got, kept) == 0 && ic.count == count &&
+                       access(big, F_OK) != 0,
                    "asked again: the same file, not filtered twice");
+  CTUI_WM_ICONS again;
+  ctui_wm_icons_init(&again, cache);
+  ctui_wm_icons_set_filter(&again, &f);
+  got = ctui_wm_icons_filtered(&again, src, "app");
+  CTUI_TEST_ASSERT(got && strcmp(got, kept) == 0 && access(big, F_OK) == 0,
+                   "a cache from before the siblings: the missing one made");
+  ctui_wm_icons_free(&again);
   f.key = 43;
   ctui_wm_icons_set_filter(&ic, &f);
   got = ctui_wm_icons_filtered(&ic, src, "app");

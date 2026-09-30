@@ -1,4 +1,4 @@
-#include "look/picto.h"
+#include "look/picto_internal.h"
 
 #include <string.h>
 
@@ -7,6 +7,7 @@
  * and '*' (the battery's inside: accent up to its value, else groove). */
 
 #define N CTUI_WM_PICTO_GRID
+#define BIG CTUI_WM_PICTO_GRID_BIG
 #define ART(name, ...)                                                         \
   static const char name[] = __VA_ARGS__;                                      \
   _Static_assert(sizeof name == N * N + 1, #name " is 16x16")
@@ -753,7 +754,7 @@ static const char *const ARTS[CTUI_WM_PICTOS] = {
     [CTUI_WM_PICTO_LOGO] = LOGO,
 };
 
-/* the battery's inside, in columns */
+/* the battery's charge, in steps (the 16 px one's inside columns) */
 #define CHARGE_COLS 10
 #define WAVES 3
 
@@ -784,9 +785,20 @@ void ctui_wm_picto_snap(CTUI_WM_PICTO p, int off, int *value, int *max) {
   }
 }
 
+/* the grid p is drawn on in a w x h box: the big art where there is one
+ * and it comes out larger than the small one's whole multiple */
+static int grid_for(CTUI_WM_PICTO p, int w, int h) {
+  int side = w < h ? w : h;
+  int small = side / N * N, big = side / BIG * BIG;
+  return p != CTUI_WM_PICTO_SKY && ctui_wm_picto_big[p] && big >= small &&
+                 big > 0
+             ? BIG
+             : N;
+}
+
 static void paint(CTUI_WM_CANVAS *c, int x, int y, int w, int h, const char *px,
-                  int off, const CTUI_WM_LOOK *l) {
-  CTUI_WM_MASK m = {N, N, px};
+                  int n, int off, const CTUI_WM_LOOK *l) {
+  CTUI_WM_MASK m = {n, n, px};
   ctui_wm_paint_mask(c, x, y, w, h, &m, l, off);
 }
 
@@ -798,31 +810,36 @@ void ctui_wm_picto_paint(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
   }
   ctui_wm_picto_snap(p, off, &value, &max); /* the same for snapped ones */
   /* the template made concrete for this state */
-  char px[N * N + 1];
+  char px[BIG * BIG + 1];
   if (p == CTUI_WM_PICTO_SKY) {
     compose_sky((unsigned)value, px);
-    paint(c, x, y, w, h, px, off, l);
+    paint(c, x, y, w, h, px, N, off, l);
     return;
   }
-  const char *art = ARTS[p];
-  for (int i = 0; i < N * N; i++) {
+  int n = grid_for(p, w, h), big = n == BIG;
+  const char *art = big ? ctui_wm_picto_big[p] : ARTS[p];
+  /* the battery's inside: where its row of '*' starts, how wide it is */
+  const char *in = strchr(art, '*');
+  int in_x = in ? (int)(in - art) % n : 0;
+  int in_w = in ? (int)strspn(in, "*") : 0;
+  for (int i = 0; i < n * n; i++) {
     char ch = art[i];
     if (ch >= '1' && ch <= '0' + WAVES) {
       ch = max > 0 && ch - '0' <= value ? 't' : '.';
     } else if (ch == '*') {
-      int col = i % N - 2; /* the inside starts 2 px in */
-      ch = max > 0 && col < value ? 'a' : 'g';
+      int lit = max > 0 ? value * in_w / CHARGE_COLS : 0;
+      ch = i % n - in_x < lit ? 'a' : 'g';
     } else if (ch == 'a' && off &&
                (p == CTUI_WM_PICTO_BLUETOOTH || p == CTUI_WM_PICTO_LAMP)) {
       ch = '.';
     }
     px[i] = ch;
   }
-  px[N * N] = '\0';
-  paint(c, x, y, w, h, px, off, l);
+  px[n * n] = '\0';
+  paint(c, x, y, w, h, px, n, off, l);
   if (off && p == CTUI_WM_PICTO_SPEAKER) {
-    paint(c, x, y, w, h, CROSS, 0, l);
+    paint(c, x, y, w, h, big ? ctui_wm_picto_big_cross : CROSS, n, 0, l);
   } else if (off && p == CTUI_WM_PICTO_MIC) {
-    paint(c, x, y, w, h, SLASH, 0, l);
+    paint(c, x, y, w, h, big ? ctui_wm_picto_big_slash : SLASH, n, 0, l);
   }
 }

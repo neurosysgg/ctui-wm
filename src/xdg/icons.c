@@ -558,7 +558,9 @@ static int filter_file(const CTUI_WM_ICONS *ic, const char *path, char *out,
     }
   }
   snprintf(out, cap, "%s/flt-%016llx.png", ic->dir, (unsigned long long)h);
-  if (is_file(out)) {
+  char big[4096 + 64];
+  int big_size = ctui_wm_icons_big_path(out, ic->filter.size, big, sizeof big);
+  if (is_file(out) && (!big_size || is_file(big))) {
     return 1;
   }
   unsigned char *src;
@@ -567,16 +569,39 @@ static int filter_file(const CTUI_WM_ICONS *ic, const char *path, char *out,
     ctui_logf(E_WRN, "[CTUI_WM:ICONS] - can't read %s to filter it\n", path);
     return 0;
   }
-  int size = ic->filter.size;
-  unsigned char *dst = malloc((size_t)size * (size_t)size * 4);
-  ic->filter.fn(src, w, hh, dst, ic->filter.arg);
-  int r = ctui_wm_icons_write_png(out, dst, size, size);
-  free(src);
-  free(dst);
-  if (r != 0) {
-    ctui_logf(E_WRN, "[CTUI_WM:ICONS] - can't write %s\n", out);
+  /* the icon itself, then its bigger sibling (missing: the zones keep the
+   * small one) */
+  const struct {
+    const char *file;
+    int size;
+  } want[] = {{out, ic->filter.size}, {big, big_size}};
+  int ok = 1;
+  for (int i = 0; i < 2; i++) {
+    int size = want[i].size;
+    if (!size || is_file(want[i].file)) {
+      continue;
+    }
+    unsigned char *dst = malloc((size_t)size * (size_t)size * 4);
+    ic->filter.fn(src, w, hh, dst, size, ic->filter.arg);
+    int r = ctui_wm_icons_write_png(want[i].file, dst, size, size);
+    free(dst);
+    if (r != 0) {
+      ctui_logf(E_WRN, "[CTUI_WM:ICONS] - can't write %s\n", want[i].file);
+      ok = i ? ok : 0;
+    }
   }
-  return r == 0;
+  free(src);
+  return ok;
+}
+
+int ctui_wm_icons_big_path(const char *path, int size, char *out, size_t cap) {
+  size_t n = strlen(path);
+  int big = size * 3 / 2;
+  if (n < 4 || strcmp(path + n - 4, ".png") != 0 || big <= size) {
+    return 0;
+  }
+  int len = snprintf(out, cap, "%.*s@%d.png", (int)(n - 4), path, big);
+  return len > 0 && (size_t)len < cap ? big : 0;
 }
 
 const char *ctui_wm_icons_filtered(CTUI_WM_ICONS *ic, const char *path,

@@ -32,10 +32,12 @@ typedef struct {
 
 /* a filter app icons go through (the look's period filter, look/filter.h;
  * set by the supervisor, which has the look): the icon's pixels in, size x
- * size RGBA out */
+ * size RGBA out. Each icon is filtered twice: at size, and half again as
+ * big into a sibling file (ctui_wm_icons_big_path()) for cells the small
+ * one would sit lost in (16 px in 28x30: a zone takes the 24 px one). */
 typedef struct {
   void (*fn)(const unsigned char *src, int w, int h, unsigned char *out,
-             void *arg);
+             int size, void *arg);
   void *arg;
   int size;
   unsigned long long key; /* its settings' hash: in the files' names */
@@ -86,6 +88,11 @@ void ctui_wm_icons_set_filter(CTUI_WM_ICONS *ic, const CTUI_WM_ICONS_FILTER *f);
  * read. NULL for NULL. */
 const char *ctui_wm_icons_filtered(CTUI_WM_ICONS *ic, const char *path,
                                    const char *name);
+
+/* where the bigger sibling of a size px icon at path lives: "X.png" ->
+ * "X@N.png", N = size * 3 / 2 (a hand-made icon's too, if its maker drew
+ * one); its side, 0 if path doesn't end in .png or out is too small */
+int ctui_wm_icons_big_path(const char *path, int size, char *out, size_t cap);
 
 /* the PNG for w x h RGBA pixels, written at once (named by their hash);
  * NULL if it can't be written */

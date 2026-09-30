@@ -23,6 +23,8 @@ static int g_has_look;
 
 static int cell_size(int *cw, int *ch);
 
+static int min2(int a, int b) { return a < b ? a : b; }
+
 /* icon.h's prepare hook in a look: a small PNG at the cells' exact px,
  * nearest neighbour, centred ($XDG_RUNTIME_DIR/ctui-wm/icon-KEY.png) */
 static int prepare_icon(const char *path, int cols, int rows, char *out,
@@ -30,10 +32,23 @@ static int prepare_icon(const char *path, int cols, int rows, char *out,
   int sw, sh, cw, ch;
   struct stat st;
   if (ctui_wm_png_size(path, &sw, &sh) != 0 || sw > PIXEL_ICON ||
-      sh > PIXEL_ICON || cell_size(&cw, &ch) != 0 || stat(path, &st) != 0) {
+      sh > PIXEL_ICON || cell_size(&cw, &ch) != 0) {
     return 0;
   }
   int w = cols * cw, h = rows * ch;
+  /* its bigger sibling (icons.h) where that fills more of the cells: 16 px
+   * once in 28x30, but 24 */
+  char sibling[4096];
+  int bw, bh, side = ctui_wm_icons_big_path(path, sw, sibling, sizeof sibling);
+  if (side && sw == sh && ctui_wm_png_size(sibling, &bw, &bh) == 0 &&
+      bw == side && bh == side && side <= w && side <= h &&
+      min2(w / side, h / side) * side > min2(w / sw, h / sh) * sw) {
+    path = sibling;
+    sw = sh = side;
+  }
+  if (stat(path, &st) != 0) {
+    return 0;
+  }
   if (w / sw < 1 || h / sh < 1 || (sw == w && sh == h)) {
     return 0; /* too big for the cells, or their size already (a control) */
   }

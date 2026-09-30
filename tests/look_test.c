@@ -552,6 +552,35 @@ static void test_pictos(void) {
   CTUI_TEST_ASSERT(all_fit, "every pictogram draws inside its 16x16 grid, "
                             "centred in 2 cells of 9x20");
   CTUI_TEST_ASSERT(all_scale, "twice the room: each pixel 2x2");
+  /* 2 cells of HDMI (14x30): the top bar's pictograms have 24 px art,
+   * centred from (2, 3); the others stay 16 px from (6, 7) */
+  int big_fit = 1, bigs = 0;
+  for (int p = CTUI_WM_PICTO_NONE + 1; p < CTUI_WM_PICTOS; p++) {
+    CTUI_WM_CONTROL c = picto((CTUI_WM_PICTO)p, 100, 100, 0);
+    ctui_wm_control_snap(&c, &l, 28, 30);
+    int n18 = opaque(paint(c, &l, 18, 20), 18, 20);
+    const unsigned char *a = paint(c, &l, 28, 30);
+    int n = opaque(a, 28, 30), small = !outside(a, 28, 30, 6, 7, 21, 22);
+    bigs += !small;
+    if (outside(a, 28, 30, 2, 3, 25, 26) || (small ? n != n18 : n <= n18)) {
+      big_fit = 0;
+      fprintf(stderr, "picto %d at 28x30: %d px (%d at 18x20)\n", p, n, n18);
+    }
+  }
+  CTUI_TEST_ASSERT(big_fit && bigs == 18,
+                   "2 cells of 14x30: %d pictograms on their 24x24 grid, "
+                   "the rest as before",
+                   bigs);
+  CTUI_WM_CONTROL big_bat = picto(CTUI_WM_PICTO_BATTERY, 50, 100, 0);
+  CTUI_WM_CONTROL big_mute = picto(CTUI_WM_PICTO_SPEAKER, 80, 100, 1);
+  CTUI_WM_CONTROL big_mic = picto(CTUI_WM_PICTO_MIC, 0, 0, 1);
+  int half = count(paint(big_bat, &l, 28, 30), 28, 30, &l, 'a');
+  int crossed = count(paint(big_mute, &l, 28, 30), 28, 30, &l, 't');
+  int slashed = count(paint(big_mic, &l, 28, 30), 28, 30, &l, 't');
+  CTUI_TEST_ASSERT(half == 70 && crossed == 36 && slashed == 44,
+                   "... the battery half lit (7 of 15 columns of 10), the "
+                   "cross and the slash at that size (%d %d %d)",
+                   half, crossed, slashed);
   CTUI_WM_CONTROL none = picto(CTUI_WM_PICTO_NONE, 0, 0, 0);
   CTUI_TEST_ASSERT(opaque(paint(none, &l, 18, 20), 18, 20) == 0,
                    "no pictogram: nothing");
@@ -1057,6 +1086,38 @@ static void test_icon_upscale(void) {
                        got[(4 * 36 + 5) * 4] == 1 && got[3] == 0,
                    "... 36x40: the 16 px icon at 2x, centred (%dx%d)", w, h);
   free(got);
+  /* a bigger sibling: taken where it fills more of the cells */
+  char big[256];
+  unsigned char bpx[24 * 24 * 4];
+  memset(bpx, 255, sizeof bpx);
+  ctui_wm_icons_big_path(src, 16, big, sizeof big);
+  ctui_wm_icons_write_png(big, bpx, 24, 24);
+  ctui_wm_icon_reset();
+  CTUI_TEST_ASSERT(ctui_wm_icon_id(src) != 0 && pngs(dir) == 1,
+                   "36x40 with a 24 px sibling: still the 16 px one at 2x");
+  ctui_wm_icon_reset();
+  ctui_wm_drawn_cell(14, 30);
+  unlink(made);
+  CTUI_TEST_ASSERT(ctui_wm_icon_id(src) != 0 && pngs(dir) == 1,
+                   "2 cells of 14x30: a copy made");
+  d = opendir(dir);
+  for (struct dirent *e; d && (e = readdir(d));) {
+    if (e->d_name[0] != '.') {
+      snprintf(made, sizeof made, "%s/%s", dir, e->d_name);
+    }
+  }
+  if (d) {
+    closedir(d);
+  }
+  got = NULL;
+  CTUI_TEST_ASSERT(
+      ctui_wm_png_load(made, &got, &w, &h) == 0 && w == 28 && h == 30 &&
+          got[(3 * 28 + 2) * 4 + 3] == 255 && got[(3 * 28 + 2) * 4] == 255 &&
+          got[(3 * 28 + 1) * 4 + 3] == 0 && got[(2 * 28 + 2) * 4 + 3] == 0 &&
+          got[(26 * 28 + 25) * 4 + 3] == 255,
+      "... 28x30: the 24 px sibling at 1x, centred (%dx%d)", w, h);
+  free(got);
+  unlink(big);
   ctui_wm_icon_reset();
   ctui_wm_drawn_set_look(NULL);
   ctui_wm_icon_enable(0);

@@ -131,6 +131,11 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
   }
 }
 
+/* bumped when a control's pixels change for the same state and size: its
+ * images outlive a build in the runtime dir, named by this key (2: the
+ * 24 px pictograms) */
+#define ART_VERSION 2u
+
 uint64_t ctui_wm_control_key(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
                              int w, int h) {
   CTUI_WM_CONTROL s = *c;
@@ -140,7 +145,7 @@ uint64_t ctui_wm_control_key(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
                         s.flags,           (uint32_t)s.glyph,
                         (uint32_t)w,       (uint32_t)h,
                         (uint32_t)s.picto, s.tint};
-  uint64_t k = ctui_wm_look_hash(l);
+  uint64_t k = ctui_wm_look_hash(l) ^ ART_VERSION;
   for (size_t i = 0; i < sizeof f / sizeof *f; i++) {
     for (int b = 0; b < 4; b++) {
       k = (k ^ ((f[i] >> (8 * b)) & 0xff)) * 0x100000001b3u;

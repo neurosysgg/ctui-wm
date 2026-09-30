@@ -910,7 +910,10 @@ muted), the mic, the battery (filled to its charge), ⚡, ᛒ, the device
 kinds (mouse, keyboard, headphones, phone, gamepad, computer, plug, pen,
 touchpad), ☕, 🖧 and ⇅. Each is painted at its cells' exact pixels and
 covers the cells its glyph did (a pictogram takes 2), so clicks work as
-before. Only in kitty; without `look` (or with `false`) everything stays
+before. Pictograms are 16 px art scaled by whole factors; the top bar's
+are drawn a second time at 24 px, used where that fills more of the cells
+(2 cells of 14x30 px on a screen scaled 1.5: 16 px would sit small in
+them). Only in kitty; without `look` (or with `false`) everything stays
 text.
 
 The top bar's one-row widgets (`media`, `volume`, `network`, `battery`,
@@ -964,8 +967,11 @@ notification's app icon; not a notification's image) go through the
 look's *filter* so they sit with the drawn controls: scaled down to 16 or
 32 px, contrast and saturation lifted, the edges cut to a hard mask, the
 colours put on a period palette, optionally a dark outline and a drop
-shadow; the zones then scale them up by whole pixels (no blur). `win95`
-and `nt-dark` filter to 16 px in 95's colours, `flat` doesn't filter.
+shadow; the zones then scale them up by whole pixels (no blur). Each is
+also filtered half again as big (24 px for 16) into `NAME@24.png` beside
+it, which a zone takes where it fills more of its cells, as with the
+pictograms. `win95` and `nt-dark` filter to 16 px in 95's colours, `flat`
+doesn't filter.
 `"filter": false` turns it off, `true` gives 95's, an object changes
 parts of it:
 

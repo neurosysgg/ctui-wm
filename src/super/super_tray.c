@@ -376,8 +376,10 @@ static void icons_changed(CTUI_WM_ICONS *ic, void *userdata) {
 static CTUI_WM_LOOK g_icon_look; /* the filter's look, as long as it's set */
 
 static void icon_filter(const unsigned char *src, int w, int h,
-                        unsigned char *out, void *arg) {
-  ctui_wm_filter_icon(src, w, h, arg, out);
+                        unsigned char *out, int size, void *arg) {
+  CTUI_WM_LOOK l = *(const CTUI_WM_LOOK *)arg;
+  l.filter.size = size; /* the look's, or its bigger sibling's */
+  ctui_wm_filter_icon(src, w, h, &l, out);
 }
 
 void ctui_wm_super_icons_apply(SUPER *sv) {
