@@ -214,6 +214,11 @@ int ctui_wm_mail_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_scrollbar_held(m)) { /* a thumb's drag, wherever it went */
+    return g_list.bar.dragging
+               ? ctui_table_mouse(&g_list, &g_main_w, m) != CTUI_TABLE_NONE
+               : ctui_wm_markup_view_mouse(&g_mv, &g_mv_area, m) != 0;
+  }
   if (ctui_widget_contains(&g_side_w, m->row, m->col)) {
     if (m->action == CTUI_MOUSE_SCROLL_UP ||
         m->action == CTUI_MOUSE_SCROLL_DOWN) {

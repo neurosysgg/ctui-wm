@@ -4,6 +4,7 @@
 #include "markup/markup.h"
 
 #include "ctui.h"
+#include "widgets/scrollbar.h"
 #include "widgets/style.h"
 
 /* A read-only pane showing a markup document (markup.h), laid out at the
@@ -13,17 +14,21 @@
  * (open it, show another file) is the app's: ctui_wm_markup_view_link().
  *
  * Keys: up/down, pgup/pgdn (space too), home/end, Tab, Shift+Tab. Mouse:
- * the wheel, three rows; a left click on a link. */
+ * the wheel, three rows; a left click on a link. A document longer than
+ * the pane gets a scrollbar in its last column where the style has a
+ * control hook (ctui's widgets/scrollbar.h), laid out a column narrower. */
 typedef struct {
   CTUI_WM_MARKUP *doc; /* the view's (set takes it) */
   CTUI_WM_MARKUP_LINES lines;
   int top;         /* the first line shown */
-  int page, width; /* the last render's rows and columns */
+  int page, width; /* the last render's rows, the layout's columns */
   int sel;         /* the selected link, -1 = none */
   const CTUI_STYLE *style;
   /* a cell per CTUI_WM_MARKUP_* role (colours and attributes; a run's own
    * attributes are added), NULL = colours from style */
   const CTUI_CELL *roles;
+  CTUI_SCROLLBAR bar;
+  int bar_shown; /* by the last render */
 } CTUI_WM_MARKUP_VIEW;
 
 /* shows doc (the view frees it, and the one it showed), from the top */

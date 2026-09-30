@@ -65,14 +65,14 @@ void ctui_wm_settings_live_controls(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   const CTUI_WM_LIVE *l = t->ctx;
   const CTUI_STYLE *st = ctui_style_of(t->style);
-  int line = t->header ? 1 : 0;
+  int line = t->header ? 1 : 0, cols = ctui_table_width(t, self->w, self->h);
   for (int r = t->scroll; r < t->count && line < self->h; r++, line++) {
     unsigned char bg = r == t->selected ? st->sel_bg : st->bg;
     for (int col = 0; col < t->column_count; col++) {
       int cells, value, max, x, w;
       CTUI_WM_LIVE_CTL kind =
           ctui_wm_live_control(l, r, col, &cells, &value, &max);
-      ctui_table_column_span(t, self->w, col, &x, &w);
+      ctui_table_column_span(t, cols, col, &x, &w);
       if (kind == CTUI_WM_LIVE_CTL_NONE || cells > w) {
         continue;
       }

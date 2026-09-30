@@ -231,7 +231,7 @@ int ctui_wm_settings_pick_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
 int ctui_wm_settings_pick_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
   int inside = m->col >= g_pick.x && m->col < g_pick.x + g_pick.w &&
                m->row >= g_pick.y && m->row < g_pick.y + g_pick.h;
-  if (!inside) {
+  if (!inside && !ctui_scrollbar_held(m)) { /* not a thumb's drag */
     if (m->action == CTUI_MOUSE_PRESS) {
       ctui_wm_settings_pick_close();
     }

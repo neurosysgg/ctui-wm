@@ -790,6 +790,13 @@ static void test_live(void) {
                        strcmp(c2, "████░░░░░░  40%") == 0 &&
                        strcmp(c3, "muted (100%)") == 0,
                    "the default marked, a bar, muted");
+  snd.drawn = 1;
+  ctui_wm_live_cell(&snd, 1, 0, c, sizeof c);
+  ctui_wm_live_cell(&snd, 5, 0, c2, sizeof c2);
+  CTUI_TEST_ASSERT(strcmp(c, "●  HDMI") == 0 && strcmp(c2, "   Firefox") == 0,
+                   "controls drawn: a cell between the mark's button and "
+                   "the name, the others alike");
+  snd.drawn = 0;
   int cells, value, max;
   CTUI_TEST_ASSERT(
       ctui_wm_live_control(&snd, 1, 0, &cells, &value, &max) ==

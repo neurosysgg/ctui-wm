@@ -48,6 +48,25 @@ static void log_path(CTUI_WM_APPSHELL *sh) {
   snprintf(sh->log, sizeof sh->log, "%s/%s.log", dir, sh->name);
 }
 
+/* a view's scrollbar down c->rows cells of col: the first row shown
+ * snapped to a quarter of a cell, so scrolling through a long text paints
+ * rows * 4 images at most, not one per pixel */
+static int draw_scrollbar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                          int col, const CTUI_CONTROL *c, unsigned char bg) {
+  int rows = c->rows > 0 ? c->rows : 1, room = c->max - c->span;
+  long long steps = rows * 4LL, first = c->value;
+  if (room > steps) {
+    first = (first * steps + room / 2) / room * room / steps;
+  }
+  CTUI_WM_CONTROL d = {.kind = CTUI_WM_CTL_SCROLL,
+                       .value = (int)first,
+                       .max = c->max,
+                       .span = c->span};
+  unsigned int id = ctui_wm_drawn_id(&d, ctui_wm_drawn_look(), 1, rows);
+  ctui_wm_drawn_put(self, comp, row, col, id, 1, rows, bg);
+  return id != 0;
+}
+
 /* the style's control hook (ctui's widgets/style.h): an app widget's
  * control as the look draws it, over the cells its glyphs would take */
 static int draw_control(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
@@ -69,6 +88,8 @@ static int draw_control(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
   case CTUI_CONTROL_PROGRESS:
     d.kind = CTUI_WM_CTL_LEVEL;
     break;
+  case CTUI_CONTROL_SCROLLBAR:
+    return draw_scrollbar(self, comp, row, col, c, bg);
   default:
     return 0;
   }

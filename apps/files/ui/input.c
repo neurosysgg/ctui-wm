@@ -401,6 +401,20 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 1;
   }
   int press = m->action == CTUI_MOUSE_PRESS;
+  int wheel =
+      m->action == CTUI_MOUSE_SCROLL_UP || m->action == CTUI_MOUSE_SCROLL_DOWN;
+  if (ctui_scrollbar_held(m)) { /* a thumb's drag, wherever it went */
+    if (g_table.bar.dragging) {
+      if (ctui_table_mouse(&g_table, &g_table_w_, m) == CTUI_TABLE_MOVED) {
+        ctui_wm_files_ui_preview_update();
+      }
+    } else if (g_md.doc) {
+      ctui_wm_markup_view_mouse(&g_md, &g_text_w, m);
+    } else {
+      ctui_textview_mouse(&g_text, &g_text_w, m);
+    }
+    return 1;
+  }
   if (g_go.open) {
     if (press) {
       g_go.open = 0; /* a click elsewhere drops it */
@@ -474,16 +488,16 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     if (press) {
       g_focus = FOCUS_PREVIEW;
     }
+    /* the wheel anywhere on the pane, the rest on the text (a link, the
+     * scrollbar) */
+    const CTUI_WIDGET *at = wheel ? &g_pv_w_ : &g_text_w;
     if (g_md.doc) {
-      /* a click on the text (a link?), the wheel anywhere on the pane */
-      if (m->action != CTUI_MOUSE_PRESS) {
-        ctui_wm_markup_view_mouse(&g_md, &g_pv_w_, m);
-      } else if (ctui_wm_markup_view_mouse(&g_md, &g_text_w, m) == 2) {
+      if (ctui_wm_markup_view_mouse(&g_md, at, m) == 2) {
         ctui_wm_files_ui_follow_link(ctui_wm_markup_view_link(&g_md));
       }
       return 1;
     }
-    ctui_textview_mouse(&g_text, &g_pv_w_, m); /* the wheel anywhere on it */
+    ctui_textview_mouse(&g_text, at, m);
     return 1;
   }
   return 0;
@@ -493,8 +507,10 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 
 /* the entry at screen cell (x, y) in the table, NULL if none */
 static CTUI_WM_FILE *entry_at(int x, int y) {
-  if (g_table_w_.w <= 0 || !ctui_widget_contains(&g_table_w_, y, x)) {
-    return NULL;
+  if (g_table_w_.w <= 0 || !ctui_widget_contains(&g_table_w_, y, x) ||
+      x >= g_table_w_.x +
+               ctui_table_width(&g_table, g_table_w_.w, g_table_w_.h)) {
+    return NULL; /* the scrollbar's column */
   }
   int i = g_table.scroll + y - g_table_w_.y - g_table.header;
   return i >= 0 && i < g_dir.shown_count ? ctui_wm_files_at(&g_dir, i) : NULL;

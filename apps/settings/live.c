@@ -341,9 +341,9 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
   case CTUI_WM_LIVE_SOURCE:
   case CTUI_WM_LIVE_STREAM:
     if (col == 0) {
-      snprintf(out, cap, "%s %s",
+      snprintf(out, cap, "%s %s%s",
                r->kind != CTUI_WM_LIVE_STREAM && flag(o, "default") ? "●" : " ",
-               str(o, "label"));
+               l->drawn ? " " : "", str(o, "label"));
     } else if (col == 1) {
       if (flag(o, "mute")) {
         snprintf(out, cap, "muted (%d%%)", num(o, "percent"));
@@ -405,7 +405,7 @@ void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
     const char *name = ctui_wm_json_str(o, "");
     int on = strcmp(name, str(l->doc, "profile")) == 0;
     if (col == 0) {
-      snprintf(out, cap, "%s %s", on ? "●" : " ", name);
+      snprintf(out, cap, "%s %s%s", on ? "●" : " ", l->drawn ? " " : "", name);
     } else if (col == 2 && on && str(l->doc, "degraded")[0]) {
       snprintf(out, cap, "held back: %s", str(l->doc, "degraded"));
     }

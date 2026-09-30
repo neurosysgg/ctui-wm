@@ -928,8 +928,10 @@ rain, snow, a bolt, fog -- by the forecast's code (no `symbol_map` needed
 for their sizes), and its humidity gets a drop.
 
 The built-in apps (`ctui-settings`, `ctui-files`, ...) take the look too,
-in kitty: their sliders, toggles and progress bars are drawn in it (a
-running app keeps the look it started with).
+in kitty: their sliders, toggles and progress bars are drawn in it, and a
+list or text longer than its pane gets a scrollbar in its last column
+(drag the thumb, click beside it for a page). A running app keeps the look
+it started with.
 
 A look is colour roles and a few shape numbers. Pick a built-in by name:
 

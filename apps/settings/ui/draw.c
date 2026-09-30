@@ -4,6 +4,8 @@
 
 #include "settings_internal.h"
 
+#include "widgets/drawn.h"
+
 #include <stdio.h>
 
 /* --- layout and drawing --- */
@@ -120,6 +122,7 @@ void ctui_wm_settings_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                            g_sh.style.dim_fg, g_sh.style.bg);
       return;
     }
+    g_lv[lk].live.drawn = ctui_wm_drawn_on();
     g_list_w.widget_data = &g_lv[lk].table;
     ctui_widget_init(&g_list_w, comp);
     ctui_widget_dispatch_render(&g_list_w, comp);

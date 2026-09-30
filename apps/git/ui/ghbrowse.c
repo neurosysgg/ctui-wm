@@ -940,7 +940,9 @@ int ctui_wm_git_ghb_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
     return 0;
   }
   int lw = split_w(g_body_w.w);
-  int in_tree = lw ? m->col < g_body_w.x + lw : !g_focus;
+  int in_tree = ctui_scrollbar_held(m) ? 0 /* the file's bar is held */
+                : lw                   ? m->col < g_body_w.x + lw
+                                       : !g_focus;
   int wheel = m->action == CTUI_MOUSE_SCROLL_UP     ? -3
               : m->action == CTUI_MOUSE_SCROLL_DOWN ? 3
                                                     : 0;

@@ -2,7 +2,8 @@
  * colours from the config (and a config that doesn't load), the log in
  * the state dir, the hub messages for opening a file and a tab; plus the
  * "apps" section's validation in config.c; the config's "look" as the
- * style's control hook (a form's toggle and slider drawn, or glyphs). */
+ * style's control hook (a form's toggle and slider drawn, or glyphs; a
+ * textview's scrollbar). */
 #define _GNU_SOURCE
 
 #include "app/appshell.h"
@@ -10,9 +11,11 @@
 #include "widgets/drawn.h"
 #include "widgets/form.h"
 #include "widgets/icon.h"
+#include "widgets/textview.h"
 
 #include "ctui_test.h"
 
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,6 +38,57 @@ static int placeholders(CTUI_SCREEN *screen, int row, int cols) {
     n += ctui_test_cell(screen, row, c) == 0x10EEEE;
   }
   return n;
+}
+
+/* the drawn controls' images in the runtime dir */
+static int images(void) {
+  char dir[512];
+  snprintf(dir, sizeof dir, "%s/ctui-wm", getenv("XDG_RUNTIME_DIR"));
+  DIR *d = opendir(dir);
+  int n = 0;
+  for (struct dirent *e; d && (e = readdir(d));) {
+    n += strncmp(e->d_name, "look-", 5) == 0;
+  }
+  if (d) {
+    closedir(d);
+  }
+  return n;
+}
+
+/* a textview longer than its pane: the look's scrollbar down its last
+ * column, its thumb snapped to quarter cells */
+static void test_scrollbar(CTUI_WM_APPSHELL *sh) {
+  static char text[500 * 12];
+  size_t len = 0;
+  for (int i = 0; i < 500; i++) {
+    len += (size_t)snprintf(text + len, sizeof text - len, "line %d\n", i);
+  }
+  int cols = 30, rows = 3;
+  CTUI_COMPOSITOR *comp = ctui_compositor_create(rows, cols);
+  CTUI_TEXTVIEW tv = {.style = &sh->style};
+  ctui_textview_set(&tv, text, len);
+  CTUI_WIDGET w =
+      ctui_widget_make(0, 0, cols, rows, &tv, ctui_textview_render, NULL);
+  ctui_widget_init(&w, comp);
+  ctui_textview_render(&w, comp);
+  int bar = 1;
+  for (int r = 0; r < rows; r++) {
+    bar &= comp->cells[r * cols + cols - 1].ch == 0x10EEEE &&
+           comp->cells[r * cols + cols - 2].ch != 0x10EEEE;
+  }
+  CTUI_TEST_ASSERT(tv.bar_shown && bar,
+                   "a textview longer than its pane: the scrollbar drawn "
+                   "down its last column");
+  int before = images();
+  for (tv.top = 0; tv.top < 500 - rows; tv.top++) {
+    ctui_textview_render(&w, comp);
+  }
+  CTUI_TEST_ASSERT(images() - before <= rows * 4,
+                   "scrolled through 500 lines: its thumb in quarter cells "
+                   "(%d images)",
+                   images() - before);
+  ctui_textview_free(&tv);
+  ctui_compositor_free(comp);
 }
 
 /* the config's look through the shell's style: a form's controls */
@@ -73,10 +127,11 @@ static void test_look(CTUI_WM_APPSHELL *sh) {
                    "drawing on: the toggle over its 3 cells, the slider over "
                    "its bar (%d cells), its number text",
                    bar);
-  CTUI_CONTROL meter = {CTUI_CONTROL_PROGRESS, 30, 100, 0, 0};
+  CTUI_CONTROL meter = {.kind = CTUI_CONTROL_PROGRESS, .value = 30, .max = 100};
   CTUI_COMPOSITOR *comp = app.comp;
   CTUI_TEST_ASSERT(ctui_wm_appshell_control(sh, &w, comp, 1, 0, 5, &meter, 0),
                    "an app's own control goes the same way");
+  test_scrollbar(sh);
   ctui_wm_icon_enable(0);
   CTUI_TEST_ASSERT(!ctui_wm_appshell_control(sh, &w, comp, 1, 0, 5, &meter, 0),
                    "... and is the app's to draw when nothing is drawn");

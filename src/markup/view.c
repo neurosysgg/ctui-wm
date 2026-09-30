@@ -105,6 +105,13 @@ static int width_n(const char *s, size_t n) {
 
 int ctui_wm_markup_view_mouse(CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
                               const CTUI_MOUSE_EVENT_DATA *m) {
+  if (v->bar_shown) {
+    int to = ctui_scrollbar_mouse(&v->bar, self, 0, self->w - 1, v->page,
+                                  v->lines.nlines, v->page, v->top, m);
+    if (to >= 0) {
+      return scroll_to(v, to);
+    }
+  }
   if (!ctui_widget_contains(self, m->row, m->col)) {
     return 0;
   }
@@ -193,23 +200,35 @@ static CTUI_CELL role_cell(const CTUI_WM_MARKUP_VIEW *v, int role) {
   return c;
 }
 
-/* s[0..n) from col on, cut at the pane's edge; returns the new col */
+/* s[0..n) from col on, cut at column w; returns the new col */
 static int draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
-                const char *s, size_t n, const CTUI_CELL *cell) {
-  if (col + width_n(s, n) <= self->w) {
+                int w, const char *s, size_t n, const CTUI_CELL *cell) {
+  if (col + width_n(s, n) <= w) {
     return col + ctui_widget_puts_cell(self, comp, row, col, s, n, cell);
   }
   size_t i = 0;
   while (i < n) {
     int cw;
     size_t k = ctui_utf8_cluster(s + i, n - i, NULL, &cw);
-    if (k == 0 || col + cw > self->w) {
+    if (k == 0 || col + cw > w) {
       break;
     }
     col += ctui_widget_puts_cell(self, comp, row, col, s + i, k, cell);
     i += k;
   }
-  return self->w;
+  return w;
+}
+
+/* lays the document out w columns wide, keeping the first line's place
+ * roughly */
+static int lay_out(CTUI_WM_MARKUP_VIEW *v, int w) {
+  double at = v->lines.nlines ? (double)v->top / v->lines.nlines : 0;
+  if (ctui_wm_markup_layout(v->doc, w, &v->lines) < 0) {
+    return -1;
+  }
+  v->width = w;
+  v->top = (int)(at * v->lines.nlines);
+  return 0;
 }
 
 void ctui_wm_markup_view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -221,18 +240,26 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
   if (v->doc == NULL || self->w < 1) {
     return;
   }
-  if (v->width != self->w) {
-    /* keep the first line's place, roughly, across a new width */
-    double at = v->lines.nlines ? (double)v->top / v->lines.nlines : 0;
-    if (ctui_wm_markup_layout(v->doc, self->w, &v->lines) < 0) {
-      return;
-    }
-    v->width = self->w;
-    v->top = (int)(at * v->lines.nlines);
+  const CTUI_STYLE *st = ctui_style_of(v->style);
+  /* a scrollbar takes the last column: laid out a column narrower when
+   * the whole width holds more than the pane shows */
+  int can = self->w > 1 && self->h > 0 && st->control;
+  if (v->width != self->w && (!can || v->width != self->w - 1) &&
+      lay_out(v, self->w) < 0) {
+    return;
   }
+  if (can && v->width == self->w && v->lines.nlines > self->h &&
+      lay_out(v, self->w - 1) < 0) {
+    return;
+  }
+  if (v->width == self->w - 1 && (!can || v->lines.nlines <= self->h) &&
+      lay_out(v, self->w) < 0) {
+    return;
+  }
+  int w = v->width;
+  v->bar_shown = w < self->w;
   v->page = self->h;
   scroll_to(v, v->top);
-  const CTUI_STYLE *st = ctui_style_of(v->style);
   for (int r = 0; r < self->h && v->top + r < v->lines.nlines; r++) {
     const CTUI_WM_MARKUP_LINE *line = &v->lines.lines[v->top + r];
     int col = 0;
@@ -245,13 +272,17 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
         cell.fg = st->sel_fg;
         cell.bg = st->sel_bg;
       }
-      col = draw(self, comp, r, col, v->lines.text + x->off, x->len, &cell);
+      col = draw(self, comp, r, col, w, v->lines.text + x->off, x->len, &cell);
     }
     if (line->fill) {
       CTUI_CELL cell = role_cell(v, line->fill);
-      for (; col < self->w; col++) {
+      for (; col < w; col++) {
         ctui_widget_putc_cell(self, comp, r, col, ' ', &cell);
       }
     }
+  }
+  if (v->bar_shown) {
+    ctui_scrollbar_render(self, comp, st, 0, w, self->h, v->lines.nlines,
+                          self->h, v->top);
   }
 }

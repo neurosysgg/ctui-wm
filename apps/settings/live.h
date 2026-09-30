@@ -56,6 +56,8 @@ typedef struct {
   int count;
   int loaded; /* the service answered (has its data) */
   int got;    /* a state message arrived at all */
+  int drawn;  /* controls are drawn over the cells: a mark takes 3 (its
+               * button and a gap before the name), not "● " */
 } CTUI_WM_LIVE;
 
 /* the hub role and state key of page: "volume", "network", "bluetooth",

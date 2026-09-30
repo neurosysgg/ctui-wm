@@ -120,6 +120,7 @@ int ctui_wm_settings_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 int ctui_wm_settings_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  int held = ctui_scrollbar_held(m); /* a thumb's drag, wherever it went */
   if (g_dlg.open) {
     ctui_wm_settings_dlg_result(ctui_dialog_mouse(&g_dlg, m));
     return 1;
@@ -130,7 +131,7 @@ int ctui_wm_settings_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (g_box.open) {
     return ctui_wm_settings_box_mouse(m);
   }
-  if (m->col < SIDEBAR) {
+  if (m->col < SIDEBAR && !held) {
     int what = ctui_tabs_mouse(&g_side, &g_side_w, m);
     if (m->action == CTUI_MOUSE_PRESS) {
       g_in_page = 0;

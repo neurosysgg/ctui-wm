@@ -426,6 +426,13 @@ int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return 1;
   }
+  if (ctui_scrollbar_held(m)) { /* a thumb's drag, wherever it went */
+    return g_list.bar.dragging
+               ? ctui_table_mouse(&g_list, &g_main_w, m) != CTUI_TABLE_NONE
+           : g_mv.bar.dragging
+               ? ctui_wm_markup_view_mouse(&g_mv, &g_mv_area, m) != 0
+               : ctui_wm_feeds_rd_svc_mouse(m);
+  }
   if (ctui_widget_contains(&g_side_w, m->row, m->col)) {
     if (m->action == CTUI_MOUSE_SCROLL_UP ||
         m->action == CTUI_MOUSE_SCROLL_DOWN) {

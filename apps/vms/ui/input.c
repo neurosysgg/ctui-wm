@@ -247,6 +247,7 @@ int ctui_wm_vms_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 int ctui_wm_vms_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  int held = ctui_scrollbar_held(m); /* a thumb's drag, wherever it went */
   if (g_dlg.open) {
     int what = ctui_dialog_mouse(&g_dlg, m);
     if (what == CTUI_DIALOG_CHOSEN || what == CTUI_DIALOG_CANCEL) {
@@ -263,7 +264,8 @@ int ctui_wm_vms_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       }
     }
   }
-  if (!g_v.conn || !ctui_widget_contains(&g_table_w_, m->row, m->col)) {
+  if (!g_v.conn ||
+      (!held && !ctui_widget_contains(&g_table_w_, m->row, m->col))) {
     return 0;
   }
   if (g_page == PAGE_VMS && g_view == VIEW_NEW) {
