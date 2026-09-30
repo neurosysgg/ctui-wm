@@ -27,6 +27,7 @@ enum {
   CTUI_WM_MAIL_REQ_HEAD,      /* uid's headers and parts */
   CTUI_WM_MAIL_REQ_SECTIONS,  /* uid's secs, at most max bytes each */
   CTUI_WM_MAIL_REQ_STORE,     /* uid's flags: add or take off */
+  CTUI_WM_MAIL_REQ_APPEND,    /* data kept in mailbox with flags */
 };
 
 #define CTUI_WM_MAIL_SECS 8
@@ -48,7 +49,9 @@ struct CTUI_WM_MAIL_REQ {
   long long validity, modseq, uidnext;
   unsigned *uids; /* malloc'd: the session's once asked */
   int nuids;
-  char *set; /* malloc'd, the session's; SUMMARIES: the UIDs ("4:9,12") */
+  char *set;  /* malloc'd, the session's; SUMMARIES: the UIDs ("4:9,12") */
+  char *data; /* malloc'd, the session's; APPEND: the message (len bytes) */
+  size_t len;
   CTUI_WM_MAIL_REQ *next;
 };
 
@@ -66,6 +69,7 @@ enum {
   CTUI_WM_MAIL_EV_HEAD,      /* head */
   CTUI_WM_MAIL_EV_SECTIONS,  /* secs[0..n): the request's, in its order */
   CTUI_WM_MAIL_EV_STORED,    /* uid's flags changed */
+  CTUI_WM_MAIL_EV_APPENDED,  /* the message is in mailbox */
   CTUI_WM_MAIL_EV_CHANGED,   /* the open folder changed on the server:
                               * messages (-1: as it was), expunged (a
                               * message left), flags[0..n) updates */
@@ -120,8 +124,8 @@ typedef struct {
 
 /* the queue and the wake pipe made, defaults filled: 0, or -1 */
 int ctui_wm_mail_session_init(CTUI_WM_MAIL_SESSION *s);
-/* r (copied; its uids and set become the session's, freed even on a
- * failure) queued: 0, or -1 without memory */
+/* r (copied; its uids, set and data become the session's, freed even on
+ * a failure) queued: 0, or -1 without memory */
 int ctui_wm_mail_session_ask(CTUI_WM_MAIL_SESSION *s,
                              const CTUI_WM_MAIL_REQ *r);
 /* the queue emptied (what's asked no longer matters: another folder) */

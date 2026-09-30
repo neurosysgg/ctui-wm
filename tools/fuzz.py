@@ -178,7 +178,11 @@ def seeds(name):
                 b"\x02\x07HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n"
                 b"Transfer-Encoding: chunked\r\n\r\n4;x=y\r\nWiki\r\n"
                 b"5\r\npedia\r\n0\r\n\r\n",
-                b"\x02\x2aHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhelloXX"]
+                b"\x02\x2aHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhelloXX",
+                b"\x03GET /a%20b/c?x=1 HTTP/1.1\r\nHost: h\r\n"
+                b"Connection: keep-alive, x\r\nContent-Length: 12\r\n",
+                b"\x03POST /clear HTTP/1.0\nTransfer-Encoding: chunked\n"
+                b"X:  y \n"]
     if name == "mail":
         # made up, shaped like Thunderbird's (never the user's own files:
         # addresses)
@@ -242,7 +246,13 @@ def seeds(name):
                 b"m 9 0 -1 -1\tGr\xc3\xbc\xc3\x9fe\t\tRe: x\n",
                 b"\x09ctui-mail-folders 1\nf 47 0 1 0 184 3\tINBOX\tInbox\n"
                 b"f 47 1 0 0 0 0\tArchiv/2025\t2025\n",
-                b"\x091:3,7,9:5,4294967295"]
+                b"\x091:3,7,9:5,4294967295",
+                b"\x0a250-mx.example greets you\n250-SIZE 35882577\n"
+                b"250-AUTH=PLAIN LOGIN XOAUTH2\n250-STARTTLS\n250 8BITMIME",
+                b"\x0a550 5.1.1 <x@y>: rejected\n.lone\n",
+                j(b"\x0bAnna Berg <anna@x.org>, b@y.de; \"Berg, Bob\" <b@z>",
+                  "carl@x.org", "Grüße aus Köln, ein langer Betreff " * 3,
+                  "Hallo,\n\n> quoted\nschön = gut \n.dot\n")]
     if name == "feed":
         feeds = [read(p) for p in
                  sorted(glob.glob(os.path.join(ROOT, "tests/data/feeds/*")))]

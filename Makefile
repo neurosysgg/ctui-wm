@@ -199,15 +199,14 @@ APP_OBJ_audio = $(UDSP_OBJ)
 # refresh over plugins/net's client, linked in (mbedtls: this binary's);
 # `ctui-mail watch` is a tray item and sends notifications (sd-bus)
 APP_EXTRA_mail = plugins/moz/profile.c plugins/moz/logins.c src/xdg/ini.c \
-	src/base/plugin.c src/base/bus.c src/app/tray.c \
-	$(filter-out plugins/net/plugin.c,$(wildcard plugins/net/*.c))
+	src/base/plugin.c src/base/bus.c src/app/tray.c src/widgets/editor.c \
+	$(NET_CLIENT_SRC)
 APP_CFLAGS_mail = -Iplugins/moz $(NET_CFLAGS)
 APP_LIBS_mail = $(NET_LIBS) $(BUS_LIBS) -lpthread
 # ctui-feeds: fetching over plugins/net's client, linked in (mbedtls:
 # this binary's), on src/web's fetcher threads; `ctui-feeds watch` is a
 # tray item and sends notifications (sd-bus)
-APP_EXTRA_feeds = $(filter-out plugins/net/plugin.c,$(wildcard plugins/net/*.c)) \
-	src/base/bus.c src/app/tray.c
+APP_EXTRA_feeds = $(NET_CLIENT_SRC) src/base/bus.c src/app/tray.c
 APP_CFLAGS_feeds = $(NET_CFLAGS)
 APP_LIBS_feeds = $(NET_LIBS) $(BUS_LIBS) -lpthread
 
@@ -322,9 +321,13 @@ NET_CFLAGS = -Iplugins/net $(shell pkg-config --cflags $(NET_PKGS))
 NET_LIBS = $(shell pkg-config --libs $(NET_PKGS))
 NET_SRC = $(wildcard plugins/net/*.c)
 NET_HDR = $(wildcard plugins/net/*.h)
+# the server side (listen.c, httpd.c: tools/mailsink, later ctui-remote)
+# stays out of the clients: net.so, ctui-mail, ctui-feeds
+NET_SERVE_SRC = plugins/net/listen.c plugins/net/httpd.c
+NET_CLIENT_SRC = $(filter-out plugins/net/plugin.c $(NET_SERVE_SRC),$(NET_SRC))
 
 $(B)/plugins/net/%.o: OBJ_CFLAGS = $(NET_CFLAGS)
-plugins/net.so: $(call obj,$(NET_SRC))
+plugins/net.so: $(call obj,$(filter-out $(NET_SERVE_SRC),$(NET_SRC)))
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(NET_LIBS)
 
 # a Mozilla profile's key database (plugins/moz/): NSS only in what reads
@@ -454,7 +457,7 @@ endif
 # target's flags, from a dry run of the whole build (tools/lint.py); the
 # directories as prerequisites: a source added or removed changes theirs
 TOOLS = tools/wlclip_tool tools/vptr tools/wavebench tools/vizbench tools/wlshot \
-	tools/kitty_rc_live
+	tools/kitty_rc_live tools/mailsink
 compile_commands.json: Makefile $(wildcard src src/*/ apps/*/ apps/*/ui/ plugins/*/) tests tools
 	$(MAKE) --no-print-directory -nB all test $(TOOLS) | \
 		tools/lint.py compdb --cc '$(CC)' > $@.tmp && mv $@.tmp $@
@@ -548,6 +551,12 @@ tools/vptr: tools/vptr.c gen/wlr-virtual-pointer-unstable-v1-client-protocol.h \
 tools/kitty_rc_live: tools/kitty_rc_live.c src/base/kittyctl.c src/base/json.c \
 		src/base/config.c $(CTUI_SRC)
 	$(CC) $(CFLAGS) -o $@ $^ -lm
+
+# a dev mail server: SMTP in, the caught mails over HTTP (tools/mailsink.c;
+# ctui-mail's sending against nothing real), on plugins/net's server side
+tools/mailsink: tools/mailsink.c $(NET_CLIENT_SRC) $(NET_SERVE_SRC) \
+		apps/mail/b64.c src/base/json.c $(CTUI_SRC)
+	$(CC) $(CFLAGS) $(NET_CFLAGS) -Iapps/mail -o $@ $^ $(NET_LIBS) -lpthread -lm
 
 # one ctui-audio waveform redraw on a long take, stage by stage
 # (tools/wavebench.c)

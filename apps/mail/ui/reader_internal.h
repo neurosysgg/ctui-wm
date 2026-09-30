@@ -14,6 +14,7 @@
 #include "markup/view.h"
 
 #include "ctui.h"
+#include "widgets/dialog.h"
 #include "widgets/table.h"
 
 #include <pthread.h>
@@ -36,6 +37,11 @@ typedef struct {
                      * before) */
   char cache[1024]; /* its header cache (hcache.h), "" none */
   int closed;       /* folded in the sidebar */
+  /* its outgoing server's secret, read with the rest at start (NULL:
+   * none, smtp_err says why) */
+  char *smtp_secret;
+  char smtp_scope[1024];
+  char smtp_err[256];
 } ACCT;
 extern ACCT *g_acc;
 extern int g_nacc;
@@ -82,7 +88,8 @@ extern int g_html; /* HTML preferred (v switches) */
 extern int g_body_loading;
 extern char g_view_err[512];
 extern CTUI_WM_MARKUP_VIEW g_mv;
-extern int *g_atts; /* the head's listed parts, by index */
+extern char **g_text; /* per part of g_head: its text (decoded), NULL none */
+extern int *g_atts;   /* the head's listed parts, by index */
 extern int g_natts, g_att_sel;
 /* where the drawing put things, for the mouse */
 extern CTUI_WIDGET g_mv_area;
@@ -128,6 +135,25 @@ unsigned char ctui_wm_mail_rd_fg(void *ctx, int row);
 /* rd_keys.c */
 int ctui_wm_mail_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
 int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+
+/* --- the compose screen (writer.c), over the sidebar and the list while
+ * open; its dialogs in the reader's dialog widget --- */
+extern int g_writing;
+extern CTUI_DIALOG g_dlg;
+extern CTUI_WIDGET g_write_w, g_dlg_w;
+enum { WR_NEW, WR_REPLY, WR_REPLY_ALL, WR_FORWARD };
+void ctui_wm_mail_wr_start(int kind);
+int ctui_wm_mail_wr_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_mail_wr_mouse(const CTUI_MOUSE_EVENT_DATA *m);
+void ctui_wm_mail_wr_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_mail_wr_dialog_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+void ctui_wm_mail_wr_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+const char *ctui_wm_mail_wr_hint(void);
+const char *ctui_wm_mail_wr_title(void);
+/* its pipe watched (sending's answers): 0, or -1 */
+int ctui_wm_mail_wr_init(void);
+/* at quit: a mail being sent finishes, one being written is kept */
+void ctui_wm_mail_wr_quit(void);
 
 /* the reader's main (reader.c): 0, or 1 */
 int ctui_wm_mail_ui_reader(const char *profile_arg);

@@ -188,7 +188,16 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   (SIGUSR1 delivers a mail); run `ctui-mail --profile=DIR` under
   pty_harness with scratch XDG_STATE_HOME/XDG_RUNTIME_DIR/HOME and
   DISPLAY/WAYLAND_DISPLAY unset (an attachment's `o` would open an app).
-  The user's own accounts are theirs to run (`! ./ctui-mail`).
+  Sending: the profile's SMTP server is `make tools/mailsink`'s (`profile
+  ... --smtp-port M --smtp-tls starttls|ssl|none`; `tools/mailsink --dir
+  D --smtp M --cert C --key K --user me@example.test --pass secret`, the
+  caught mails on http://127.0.0.1:8025/, a `reject@` recipient refused);
+  certificates from `tools/certs ca DIR` + `tools/certs server DIR
+  localhost 127.0.0.1`, trusted with `SSL_CERT_FILE=DIR/ca.crt`; `serve
+  --inbox D` delivers mailsink's catches. ctrl+Enter under pty_harness:
+  `key:` sends any string, so `$'key:\e[13;5u'` (no commas in a step).
+  The user's own accounts are theirs to run (`! ./ctui-mail`), sending
+  above all.
 - ctui itself: `make test` in `../ctui` (the checkout you change; 484 assertions across 22
   suites as of 2026-09-28).
 - Against kitty itself (dev-time, the installed kitty; session 81):

@@ -5,7 +5,11 @@ Thunderbird-shaped profile and a fake IMAP server to point it at.
   tools/mail_fake.py profile DIR --port N   prefs.js, logins.json and an NSS
                                             key4.db (empty primary password)
                                             whose one account is
-                                            127.0.0.1:N, plain, a password
+                                            127.0.0.1:N, plain, a password;
+                                            its SMTP server tools/mailsink's
+                                            (--smtp-port 2525, --smtp-tls
+                                            starttls|ssl|none; same user and
+                                            password)
   tools/mail_fake.py serve --port N         the IMAP server: INBOX with a
                                             handful of made-up messages (HTML
                                             and plain alternatives, quotes,
@@ -13,7 +17,9 @@ Thunderbird-shaped profile and a fake IMAP server to point it at.
                                             Drafts, Trash, a nested folder;
                                             IDLE; SIGUSR1 delivers one more,
                                             SIGUSR2 expunges INBOX's third
-                                            newest
+                                            newest; APPEND keeps a mail;
+                                            --inbox DIR delivers what
+                                            tools/mailsink catches in DIR
 
 Then: ./ctui-mail --profile=DIR (the reader), `accounts`, `check`, `watch`.
 Nothing here touches the user's own profile or servers.
@@ -56,7 +62,7 @@ def sdr_encrypt(nss, text):
     return base64.b64encode(blob).decode()
 
 
-def make_profile(d, port):
+def make_profile(d, port, smtp_port=2525, smtp_tls="starttls"):
     os.makedirs(d, exist_ok=True)
     nss = ctypes.CDLL("libnss3.so")
     nss.NSS_InitReadWrite.argtypes = [ctypes.c_char_p]
@@ -74,13 +80,13 @@ def make_profile(d, port):
     user = sdr_encrypt(nss, USER)
     pw = sdr_encrypt(nss, PASSWORD)
     nss.NSS_Shutdown()
-    host = "imap://127.0.0.1"
-    logins = {"nextId": 2, "version": 3, "logins": [{
-        "id": 1, "hostname": host, "httpRealm": host, "formSubmitURL": None,
-        "usernameField": "", "passwordField": "", "encryptedUsername": user,
-        "encryptedPassword": pw, "guid": "{0}", "encType": 1,
-        "timeCreated": 0, "timeLastUsed": 0, "timePasswordChanged": 0,
-        "timesUsed": 1}]}
+    logins = {"nextId": 3, "version": 3, "logins": [{
+        "id": i + 1, "hostname": host, "httpRealm": host,
+        "formSubmitURL": None, "usernameField": "", "passwordField": "",
+        "encryptedUsername": user, "encryptedPassword": pw,
+        "guid": "{%d}" % i, "encType": 1, "timeCreated": 0,
+        "timeLastUsed": 0, "timePasswordChanged": 0, "timesUsed": 1}
+        for i, host in enumerate(["imap://127.0.0.1", "smtp://127.0.0.1"])]}
     with open(os.path.join(d, "logins.json"), "w") as f:
         json.dump(logins, f)
     prefs = [
@@ -98,13 +104,23 @@ def make_profile(d, port):
         ("mail.server.server2.hostname", "Local Folders"),
         ("mail.identity.id1.useremail", USER),
         ("mail.identity.id1.fullName", "Me Myself"),
+        ("mail.identity.id1.smtpServer", "smtp1"),
+        ("mail.identity.id1.fcc_folder", "imap://me%40example.test@"
+                                          "127.0.0.1/Sent"),
+        ("mail.smtpservers", "smtp1"),
+        ("mail.smtpserver.smtp1.hostname", "127.0.0.1"),
+        ("mail.smtpserver.smtp1.port", smtp_port),
+        ("mail.smtpserver.smtp1.try_ssl",
+         {"none": 0, "starttls": 2, "ssl": 3}[smtp_tls]),
+        ("mail.smtpserver.smtp1.authMethod", 3),
+        ("mail.smtpserver.smtp1.username", USER),
     ]
     with open(os.path.join(d, "prefs.js"), "w") as f:
         f.write("// Mozilla User Preferences\n")
         for k, v in prefs:
             f.write("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)))
-    print("profile in %s: account 127.0.0.1:%d, %s / %s" %
-          (d, port, USER, PASSWORD))
+    print("profile in %s: account 127.0.0.1:%d, SMTP 127.0.0.1:%d (%s), "
+          "%s / %s" % (d, port, smtp_port, smtp_tls, USER, PASSWORD))
 
 
 # --- the messages ---
@@ -385,6 +401,33 @@ class Handler(socketserver.StreamRequestHandler):
                 self.fetch(args, by_uid)
             elif verb == "STORE":
                 self.store(args)
+        elif verb == "APPEND":
+            m = re.match(r'"?([^"]+?)"? (\(([^)]*)\) )?("[^"]*" )?\{(\d+)\+?\}$',
+                         args)
+            if not m:
+                self.send("%s BAD APPEND syntax" % tag)
+                return True
+            name, flags, size = m.group(1), m.group(3), int(m.group(5))
+            if not args.endswith("+}"):
+                self.send("+ go ahead")
+            raw = self.rfile.read(size)
+            self.rfile.readline()  # the command's CRLF after the literal
+            if name not in BOXES:
+                self.send("%s NO [TRYCREATE] no such folder" % tag)
+                return True
+            b = BOXES[name]
+            b.add(raw, set((flags or "").split()))
+            print("appended %d bytes to %s" % (size, name), flush=True)
+            for h in list(IDLERS):
+                if h.box is b:
+                    try:
+                        h.exists()
+                    except OSError:
+                        pass
+            self.exists()
+            self.send("%s OK [APPENDUID %d %d] APPEND done" %
+                      (tag, b.validity, b.next - 1))
+            return True
         elif verb == "IDLE":
             self.idle = tag
             with LOCK:
@@ -498,7 +541,33 @@ def expunge(*_):
 LOG_COMMANDS = False
 
 
-def serve(port):
+def watch_inbox(d):
+    """mailsink's catches in d delivered into INBOX as they come"""
+    seen = set(os.listdir(d)) if os.path.isdir(d) else set()
+    while True:
+        time.sleep(0.5)
+        try:
+            names = set(os.listdir(d))
+        except OSError:
+            continue
+        for n in sorted(names - seen, key=lambda n: (len(n), n)):
+            if not n.endswith(".eml"):
+                continue
+            with open(os.path.join(d, n), "rb") as f:
+                raw = f.read()
+            with LOCK:
+                BOXES["INBOX"].add(raw)
+                for h in list(IDLERS):
+                    if h.box is BOXES["INBOX"]:
+                        try:
+                            h.exists()
+                        except OSError:
+                            pass
+            print("delivered %s from the sink" % n, flush=True)
+        seen = names
+
+
+def serve(port, inbox=None):
     BOXES["INBOX"] = Box("INBOX", ["\\HasNoChildren"], seed())
     BOXES["Drafts"] = Box("Drafts", ["\\Drafts"])
     BOXES["Sent"] = Box("Sent", ["\\Sent"], [(msg(
@@ -511,6 +580,9 @@ def serve(port):
     BOXES["Trash"] = Box("Trash", ["\\Trash"])
     signal.signal(signal.SIGUSR1, deliver)
     signal.signal(signal.SIGUSR2, expunge)
+    if inbox:
+        threading.Thread(target=watch_inbox, args=(inbox,),
+                         daemon=True).start()
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     socketserver.ThreadingTCPServer.daemon_threads = True
     with socketserver.ThreadingTCPServer(("127.0.0.1", port), Handler) as s:
@@ -526,17 +598,22 @@ def main():
     p = sub.add_parser("profile")
     p.add_argument("dir")
     p.add_argument("--port", type=int, default=14300)
+    p.add_argument("--smtp-port", type=int, default=2525)
+    p.add_argument("--smtp-tls", choices=["starttls", "ssl", "none"],
+                   default="starttls")
     s = sub.add_parser("serve")
     s.add_argument("--port", type=int, default=14300)
     s.add_argument("--log", action="store_true",
                    help="print each command as it comes")
+    s.add_argument("--inbox", metavar="DIR",
+                   help="deliver what tools/mailsink catches in DIR")
     a = ap.parse_args()
     if a.cmd == "profile":
-        make_profile(a.dir, a.port)
+        make_profile(a.dir, a.port, a.smtp_port, a.smtp_tls)
     else:
         global LOG_COMMANDS
         LOG_COMMANDS = a.log
-        serve(a.port)
+        serve(a.port, a.inbox)
 
 
 if __name__ == "__main__":

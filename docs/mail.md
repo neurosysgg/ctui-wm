@@ -4,8 +4,8 @@
 borrows Thunderbird's accounts: it reads Thunderbird's profile
 (`~/.thunderbird`, read-only) for the accounts, and Thunderbird's saved
 passwords and OAuth2 tokens for signing in. Thunderbird stays the place
-you sign in (and sign in again, when a provider asks). Reading mail is
-there; writing it comes later:
+you sign in (and sign in again, when a provider asks). Reading and
+writing mail are there:
 
 ```sh
 ctui-mail            # read mail (below)
@@ -78,6 +78,53 @@ flags of the lines shown; new messages' lines as they scroll into view.
 A folder whose server-side identity changed (UIDVALIDITY) is read again
 from scratch; a folder gone from the server loses its file. Removing the
 folder is always safe: it's only a cache.
+
+## Writing
+
+In the reader, `c` writes a new mail; with a mail open, `r` replies to
+its sender, `R` to everyone it went to, and `f` forwards it. The screen
+takes the reader's place: **From** (the account it goes out through:
+←/→ picks another with an outgoing server), **To**, **Cc**, **Bcc**,
+**Subject**, then the text.
+
+- Addresses as you'd write them: `anna@example.org, Bob <bob@x.de>;
+  "Berg, Anna" <a@b.c>` (commas or semicolons between). Bcc goes only to
+  the server, never into the mail.
+- Tab / Enter / ↓ go to the next field, shift+Tab / ↑ back; in the text,
+  Tab indents (four spaces) and shift+Tab (or ↑ on its first line) goes
+  back up.
+- The text: arrows, ctrl+arrows by word, Home/End, PgUp/PgDn;
+  shift with any of them selects (so does a drag), ctrl+a everything;
+  ctrl+c / ctrl+x copy or cut it (to the terminal's clipboard), the
+  terminal's own paste (ctrl+shift+v) types it in; ctrl+w / ctrl+Backspace
+  a word back, ctrl+k to the line's end; ctrl+z undo, ctrl+y or
+  ctrl+shift+z redo. Long lines wrap on screen and go out as written
+  (one line per paragraph).
+- **ctrl+Enter sends** (without a subject, it asks first). The status
+  line says whether the server took it and in how many recipients; one
+  it refused is named, and nothing went out then (fix it, send again).
+- **Esc** closes: keep it as a draft, throw it away, or go on writing.
+
+A reply starts with the original quoted below "On DATE, NAME wrote:"
+(`> ` before each line), its subject "Re: " (once), and goes to its
+Reply-To, else its sender -- to the others too with `R`, you left out. A
+forward carries the original's headers and text (not its attachments,
+yet). Once sent, a reply marks the original answered (`↩`), a forward
+forwarded (`→`).
+
+Sending goes through the account's outgoing (SMTP) server as
+Thunderbird knows it: TLS from the start (465) or STARTTLS (587) -- a
+server that should offer STARTTLS and doesn't gets nothing -- with the
+saved password or the OAuth2 token (Gmail, Outlook). The mail is plain
+text in UTF-8. A copy goes to the account's Sent folder, except where
+the server files one itself (Gmail, Outlook) or Thunderbird's identity
+says not to keep one.
+
+While you write, the mail is kept as a draft a few seconds after you
+stop typing, in `$XDG_STATE_HOME/ctui-mail/drafts/` (files readable by
+you only). It's gone once the mail is sent or thrown away. One left
+behind (the tab closed, ctui-mail quit, a crash) is offered back at the
+next `c`: go on with it, throw it away, or later.
 
 ## The watcher
 

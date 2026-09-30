@@ -23,6 +23,13 @@ static CTUI_WM_MAIL_AUTH auth(int method) {
   }
 }
 
+static int hexdig(char c) {
+  return c >= '0' && c <= '9'   ? c - '0'
+         : c >= 'a' && c <= 'f' ? c - 'a' + 10
+         : c >= 'A' && c <= 'F' ? c - 'A' + 10
+                                : -1;
+}
+
 static CTUI_WM_MAIL_TLS tls(int socket_type) {
   return socket_type == 3   ? CTUI_WM_MAIL_TLS_ON
          : socket_type == 2 ? CTUI_WM_MAIL_TLS_STARTTLS
@@ -80,6 +87,31 @@ static int outgoing(const CTUI_WM_PREFS *p, const char *key,
   return 0;
 }
 
+/* an fcc_folder URI's mailbox ("imap://me%40x.de@imap.x.de/Sent%20Items"
+ * -> "Sent Items") into out; "" if it isn't an imap:// one (Local
+ * Folders' "mailbox://...") */
+static void fcc_folder(const char *uri, char *out, size_t cap) {
+  out[0] = '\0';
+  if (!uri || strncmp(uri, "imap://", 7) != 0) {
+    return;
+  }
+  const char *path = strchr(uri + 7, '/');
+  if (!path) {
+    return;
+  }
+  size_t o = 0;
+  for (const char *c = path + 1; *c && o + 1 < cap; c++) {
+    int hi, lo;
+    if (*c == '%' && (hi = hexdig(c[1])) >= 0 && (lo = hexdig(c[2])) >= 0) {
+      out[o++] = (char)(hi << 4 | lo);
+      c += 2;
+    } else {
+      out[o++] = *c;
+    }
+  }
+  out[o] = '\0';
+}
+
 /* the first item of a comma-separated list into out */
 static void first(const char *list, char *out, size_t cap) {
   list += strspn(list, " ");
@@ -130,7 +162,12 @@ int ctui_wm_mail_accounts(const CTUI_WM_PREFS *p, CTUI_WM_MAIL_ACCOUNT **out,
       first(ids, id, sizeof id);
     }
     const char *smtp = NULL;
+    acc->fcc = 1;
     if (id[0]) {
+      const char *fcc = ctui_wm_prefs_getf(p, "mail.identity.%s.fcc", id);
+      acc->fcc = !fcc || strcmp(fcc, "false") != 0;
+      fcc_folder(ctui_wm_prefs_getf(p, "mail.identity.%s.fcc_folder", id),
+                 acc->fcc_folder, sizeof acc->fcc_folder);
       copy(acc->email, sizeof acc->email,
            ctui_wm_prefs_getf(p, "mail.identity.%s.useremail", id));
       copy(acc->full_name, sizeof acc->full_name,

@@ -33,5 +33,10 @@ void ctui_wm_mail_ui_close_vault(CTUI_WM_MAIL_UI *m);
 char *ctui_wm_mail_ui_secret(const CTUI_WM_MAIL_UI *m,
                              const CTUI_WM_MAIL_ACCOUNT *a, char *scope,
                              size_t scope_cap, char *err, size_t err_cap);
+/* the same for any of its servers (the outgoing one: sending) */
+char *ctui_wm_mail_ui_server_secret(const CTUI_WM_MAIL_UI *m,
+                                    const CTUI_WM_MAIL_SERVER *s, char *scope,
+                                    size_t scope_cap, char *err,
+                                    size_t err_cap);
 
 #endif

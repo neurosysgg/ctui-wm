@@ -48,6 +48,7 @@ static void poke(CTUI_WM_MAIL_SESSION *s) { (void)!write(s->wake[1], "w", 1); }
 static void req_free(CTUI_WM_MAIL_REQ *q) {
   free(q->uids);
   free(q->set);
+  free(q->data);
   free(q);
 }
 
@@ -57,6 +58,7 @@ int ctui_wm_mail_session_ask(CTUI_WM_MAIL_SESSION *s,
   if (!q) {
     free(r->uids);
     free(r->set);
+    free(r->data);
     return -1;
   }
   *q = *r;
@@ -579,6 +581,11 @@ static int run(W *w, const CTUI_WM_MAIL_REQ *r, CTUI_WM_MAIL_EV *e, char *err,
   case CTUI_WM_MAIL_REQ_STORE:
     e->kind = CTUI_WM_MAIL_EV_STORED;
     return ctui_wm_imapc_store(&w->c, r->uid, r->add, r->flags, err, err_cap);
+  case CTUI_WM_MAIL_REQ_APPEND:
+    e->kind = CTUI_WM_MAIL_EV_APPENDED;
+    return ctui_wm_imapc_append(&w->c, r->mailbox, r->flags,
+                                r->data ? r->data : "", r->data ? r->len : 0,
+                                err, err_cap);
   }
   snprintf(err, err_cap, "an unknown request");
   return -1;

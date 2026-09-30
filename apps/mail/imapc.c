@@ -968,6 +968,30 @@ int ctui_wm_imapc_store(CTUI_WM_IMAPC *s, unsigned uid, int add,
                            uid, add ? '+' : '-', flags);
 }
 
+int ctui_wm_imapc_append(CTUI_WM_IMAPC *s, const char *mailbox,
+                         const char *flags, const char *msg, size_t n,
+                         char *err, size_t err_cap) {
+  if (strpbrk(flags, "()\r\n\"") || strlen(msg) != n) {
+    snprintf(err, err_cap, "bad flags, or a NUL in the message");
+    return -1;
+  }
+  CTUI_WM_BUF cmd = {0};
+  ctui_wm_buf_add(&cmd, "APPEND ", 7);
+  if (ctui_wm_imap_quote(&cmd, mailbox) != 0) {
+    free(cmd.s);
+    snprintf(err, err_cap, "a mailbox name APPEND can't send");
+    return -1;
+  }
+  ctui_wm_buf_printf(&cmd, " (%s) {%zu}", flags, n);
+  char tag[16];
+  /* the literal goes as the answer to the server's "+" */
+  int rc = cmd.s && start(s, tag, sizeof tag, cmd.s, cmd.len, err, err_cap) == 0
+               ? finish(s, tag, msg, err, err_cap)
+               : -1;
+  free(cmd.s);
+  return rc;
+}
+
 /* --- IDLE --- */
 
 int ctui_wm_imapc_idle_begin(CTUI_WM_IMAPC *s, char *err, size_t err_cap) {

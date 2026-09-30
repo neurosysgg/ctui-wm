@@ -38,6 +38,22 @@ Nothing built; this is the recon and the shape agreed so far.
 - `php-cgi` is not installed (`pacman -S php-cgi`); `php-fpm` is.
 - Precedent: `~/Projects/ff-yt-remote` (a phpanta service + a local helper).
 
+## Built since (session 110, for ctui-mail's dev mail server)
+
+The server core exists now, in `plugins/net` (kept out of net.so and the
+clients: `NET_SERVE_SRC`): `tls.c`'s server side
+(`ctui_wm_tls_server_new(cert, key, client_ca)` -- the client-CA
+argument is the mutual TLS below, not exercised yet -- and
+`ctui_wm_tls_accept()`), `conn.c`'s `ctui_wm_conn_adopt()` /
+`ctui_wm_conn_accept_tls()`, `listen.c` (bound sockets, one poll, a
+thread per connection under a cap, a stop fd) and `httpd.c` (request
+heads parsed and fuzzed, Content-Length bodies, keep-alive, a handler per
+request). Its first user is `tools/mailsink` (HTTP pages of caught
+mail). `tools/certs` does the CA + server certificate half of
+`tools/remote-certs` below. Left for ctui-remote: static files, the
+routing table, CGI, client certificates (and handing their subject to
+PHP), `.p12` export.
+
 ## The shape
 
 **Auth is the handshake (mutual TLS).**

@@ -13,3 +13,4 @@ tools/wavebench
 compile_commands.json
 tools/vizbench
 tools/kitty_rc_live
+tools/mailsink

@@ -158,6 +158,12 @@ int ctui_wm_imapc_sections(CTUI_WM_IMAPC *s, unsigned uid,
 int ctui_wm_imapc_store(CTUI_WM_IMAPC *s, unsigned uid, int add,
                         const char *flags, char *err, size_t err_cap);
 
+/* msg (n bytes, NUL-terminated, no NUL in it) kept in mailbox with flags
+ * ("\\Seen"): APPEND with a literal. 0, or -1 */
+int ctui_wm_imapc_append(CTUI_WM_IMAPC *s, const char *mailbox,
+                         const char *flags, const char *msg, size_t n,
+                         char *err, size_t err_cap);
+
 /* IDLE (RFC 2177) on the selected mailbox: begin sends it and waits for
  * the server's "+"; wait blocks until the server says something about the
  * mailbox (1: EXISTS, EXPUNGE, FETCH, ... -- already handed to the

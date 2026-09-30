@@ -65,7 +65,7 @@ int g_status_error;
 CTUI_WIDGET g_header_w, g_side_w, g_main_w, g_status_w;
 
 static int g_vgen;          /* the open message's requests */
-static char **g_text;       /* per part of g_head: its text, NULL none */
+char **g_text;              /* per part of g_head: its text, NULL none */
 static int g_keep_row = -1; /* a re-open keeps the cursor here */
 static int g_auto = -1;     /* whose INBOX opens first */
 static char g_tmp[4200];    /* opened attachments' dir, "" none yet */
@@ -1114,7 +1114,13 @@ static void dispatch(CTUI_WM_MAIL_EV *e) {
     case CTUI_WM_MAIL_REQ_STORE:
       ctui_wm_mail_rd_status(1, "the flag didn't change: %s", e->err);
       break;
+    case CTUI_WM_MAIL_REQ_APPEND:
+      ctui_wm_mail_rd_status(1, "sent, but no copy in %s: %s", e->mailbox,
+                             e->err);
+      break;
     }
+    break;
+  case CTUI_WM_MAIL_EV_APPENDED:
     break;
   }
 }
@@ -1209,6 +1215,11 @@ static void sessions_stop(void) {
       free(a->secret);
       a->secret = NULL;
     }
+    if (a->smtp_secret) {
+      explicit_bzero(a->smtp_secret, strlen(a->smtp_secret));
+      free(a->smtp_secret);
+      a->smtp_secret = NULL;
+    }
     if (!a->started) {
       free(a->folders);
       a->folders = NULL;
@@ -1251,6 +1262,11 @@ int ctui_wm_mail_ui_reader(const char *profile_arg) {
     }
     a->secret = ctui_wm_mail_ui_secret(&m, a->a, a->scope, sizeof a->scope,
                                        a->err, sizeof a->err);
+    if (a->a->smtp.type[0] && a->a->smtp.auth != CTUI_WM_MAIL_AUTH_NONE) {
+      a->smtp_secret = ctui_wm_mail_ui_server_secret(
+          &m, &a->a->smtp, a->smtp_scope, sizeof a->smtp_scope, a->smtp_err,
+          sizeof a->smtp_err);
+    }
     /* what the last run knew shows at once */
     if (ctui_wm_mail_hcache_dir(a->a, a->cache, sizeof a->cache) != 0) {
       a->cache[0] = '\0';
@@ -1285,8 +1301,13 @@ int ctui_wm_mail_ui_reader(const char *profile_arg) {
                               ctui_wm_mail_rd_main_layout);
   g_status_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_mail_rd_status_render,
                                 ctui_wm_mail_rd_status_layout);
-  CTUI_WIDGET *widgets[] = {&g_header_w, &g_side_w, &g_main_w, &g_status_w};
-  if (ctui_app_init(&g_app, widgets, 4, rows, cols) != 0) {
+  g_write_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_mail_wr_render,
+                               ctui_wm_mail_wr_layout);
+  g_dlg_w = ctui_widget_make(0, 0, 0, 0, &g_dlg, ctui_dialog_render,
+                             ctui_wm_mail_wr_dialog_layout);
+  CTUI_WIDGET *widgets[] = {&g_header_w, &g_side_w,   &g_main_w,
+                            &g_write_w,  &g_status_w, &g_dlg_w};
+  if (ctui_app_init(&g_app, widgets, 6, rows, cols) != 0) {
     ctui_shutdown();
     fprintf(stderr, "ctui-mail: can't set up the app\n");
     return 1;
@@ -1297,6 +1318,7 @@ int ctui_wm_mail_ui_reader(const char *profile_arg) {
   ctui_event_register("input", CTUI_MOUSE_EVENT, &g_header_w,
                       ctui_wm_mail_rd_on_mouse);
   ctui_io_watch(g_evpipe[0], CTUI_IO_READ, &g_status_w, on_events);
+  ctui_wm_mail_wr_init();
   if (pipe2(g_sig_pipe, O_CLOEXEC | O_NONBLOCK) == 0) {
     ctui_io_watch(g_sig_pipe[0], CTUI_IO_READ, &g_status_w, on_sig_pipe);
     struct sigaction sa = {.sa_handler = on_signal};
@@ -1340,6 +1362,7 @@ int ctui_wm_mail_ui_reader(const char *profile_arg) {
 
   ctui_app_run(&g_app, screen, 0);
 
+  ctui_wm_mail_wr_quit();
   ctui_wm_mail_rd_save();
   for (int i = 0; i < g_nacc; i++) {
     if (g_acc[i].cache[0] && g_acc[i].nfolders) {

@@ -40,6 +40,11 @@ typedef struct {
   char full_name[256];
   CTUI_WM_MAIL_SERVER in;   /* imap (pop3 is listed, not supported) */
   CTUI_WM_MAIL_SERVER smtp; /* type "" when it has none */
+  int fcc;                  /* a sent mail's copy kept (the identity's
+                             * "fcc", true unless set false) */
+  char fcc_folder[512];     /* where: the mailbox from its fcc_folder URI
+                             * ("imap://u@host/Sent" -> "Sent"); "" = the
+                             * account's \Sent folder */
 } CTUI_WM_MAIL_ACCOUNT;
 
 /* p's accounts, malloc'd into *out, count in *n: 0, or -1 out of memory */

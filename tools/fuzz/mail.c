@@ -9,12 +9,16 @@
  * reply, 5 = header text, 6 = a FETCH or LIST reply, 7 = a part's text
  * (next byte: its encoding, flowed, delsp), 8 = a date and a folder name,
  * 9 = a header cache file (a mailbox's, else its folders) and a set,
+ * 10 = an SMTP server's reply lines (and EHLO's capabilities), 11 = what
+ * compose takes as typed: an address list, then a whole mail built from
+ * NUL-separated To, Cc, subject, body (and replies quoted from it),
  * anything else = base64. */
 #include "fuzz.h"
 
 #include "logins.h"
 #include "mail/accounts.h"
 #include "mail/b64.h"
+#include "mail/compose.h"
 #include "mail/folders.h"
 #include "mail/hcache.h"
 #include "mail/imap.h"
@@ -23,6 +27,7 @@
 #include "mail/oauth.h"
 #include "mail/parts.h"
 #include "mail/prefs.h"
+#include "mail/smtp.h"
 
 static void prefs(const uint8_t *data, size_t size) {
   char *text = fuzz_str(data, size);
@@ -302,6 +307,80 @@ static void hcache(const uint8_t *data, size_t size) {
   free(s);
 }
 
+static void smtp(const uint8_t *data, size_t size) {
+  char *text = fuzz_str(data, size);
+  CTUI_WM_SMTP_REPLY r = {0};
+  char err[128];
+  for (char *l = text, *nl; l; l = nl) {
+    nl = strchr(l, '\n');
+    if (nl) {
+      *nl++ = '\0';
+    }
+    if (ctui_wm_smtp_reply_line(&r, l, err, sizeof err) != 0) {
+      break;
+    }
+  }
+  FUZZ_CHECK(strlen(r.text) < sizeof r.text, "a reply's text overran");
+  CTUI_WM_SMTP_CAPS c;
+  ctui_wm_smtp_caps(&r, &c);
+  FUZZ_CHECK(c.size >= 0, "a negative SIZE");
+  size_t n;
+  char *d = ctui_wm_smtp_data((const char *)data, size, &n);
+  FUZZ_CHECK(d && n >= 3 && !memcmp(d + n - 3, ".\r\n", 3) &&
+                 (n == 3 || !memcmp(d + n - 5, "\r\n.\r\n", 5)),
+             "DATA doesn't end in CRLF . CRLF");
+  for (size_t i = 0; d && i + 4 < n; i++) {
+    FUZZ_CHECK(memcmp(d + i, "\r\n.\r\n", 5) != 0 || i + 5 == n,
+               "a lone dot inside DATA at %zu", i);
+  }
+  free(d);
+  free(text);
+}
+
+static void compose(const uint8_t *data, size_t size) {
+  char *part[4];
+  fuzz_split(data, size, part, 4);
+  CTUI_WM_MAIL_ADDR *v;
+  int n;
+  char err[256];
+  if (ctui_wm_mail_addrs(part[0], &v, &n, err, sizeof err) == 0) {
+    CTUI_WM_BUF b = {0};
+    for (int i = 0; i < n; i++) {
+      FUZZ_CHECK(strchr(v[i].addr, '@') && !strpbrk(v[i].addr, " <>,\r\n"),
+                 "a bad address taken: %s", v[i].addr);
+      ctui_wm_mail_addr_format(&v[i], &b);
+    }
+    free(b.s);
+    free(v);
+  }
+  CTUI_WM_MAIL_OUT o = {.from_name = "Fuzz Ö",
+                        .from_addr = "me@example.test",
+                        .to = part[0],
+                        .cc = part[1],
+                        .subject = part[2],
+                        .body = part[3],
+                        .in_reply_to = "<a@b>",
+                        .references = part[1],
+                        .date = 1790000000};
+  CTUI_WM_MAIL_BUILT b;
+  if (ctui_wm_mail_build(&o, &b, err, sizeof err) == 0) {
+    FUZZ_CHECK(b.nrcpt > 0 && strstr(b.msg, "\r\n\r\n"),
+               "a mail without recipients or a body");
+    /* header lines stay short enough to send: 998 is SMTP's limit */
+    size_t line = 0;
+    for (size_t i = 0; i < b.len; i++) {
+      line = b.msg[i] == '\n' ? 0 : line + (b.msg[i] != '\r');
+      FUZZ_CHECK(line <= 998, "a line past 998 at %zu", i);
+    }
+    ctui_wm_mail_built_free(&b);
+  }
+  char subj[256];
+  ctui_wm_mail_re_subject(part[2], part[1][0] & 1, subj, sizeof subj);
+  char *q = ctui_wm_mail_quote(part[3], part[2], 1790000000);
+  free(q);
+  fuzz_free(part, 4);
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size == 0) {
     return 0;
@@ -333,6 +412,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     break;
   case 9:
     hcache(data + 1, size - 1);
+    break;
+  case 10:
+    smtp(data + 1, size - 1);
+    break;
+  case 11:
+    compose(data + 1, size - 1);
     break;
   default:
     b64(data + 1, size - 1);

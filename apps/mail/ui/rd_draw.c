@@ -80,12 +80,17 @@ static void note(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 void ctui_wm_mail_rd_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   char left[1200] = " Mail";
-  if (g_cur >= 0) {
+  if (g_writing) {
+    snprintf(left, sizeof left, " Mail \xe2\x80\xba %s",
+             ctui_wm_mail_wr_title());
+  } else if (g_cur >= 0) {
     snprintf(left, sizeof left, " Mail \xe2\x80\xba %s \xe2\x80\xba %s",
              g_acc[g_cur].a->name, g_box_label);
   }
   char right[200] = "";
-  if (g_cur >= 0 && g_opening) {
+  if (g_writing) {
+    /* nothing: the fields say it */
+  } else if (g_cur >= 0 && g_opening) {
     snprintf(right, sizeof right, "opening…");
   } else if (g_cur >= 0) {
     if (g_unseen > 0) {
@@ -116,6 +121,9 @@ void ctui_wm_mail_rd_header_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 void ctui_wm_mail_rd_side_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
+  if (g_writing) {
+    return;
+  }
   int w = self->w - 1; /* the last column: a line to the list */
   for (int r = 0; r < self->h; r++) {
     ctui_widget_putc(self, comp, r, w, 0x2502, st->dim_fg, st->bg);
@@ -388,6 +396,9 @@ static void view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 void ctui_wm_mail_rd_main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   g_mv_area = (CTUI_WIDGET){0};
+  if (g_writing) {
+    return;
+  }
   if (g_view) {
     view_render(self, comp);
   } else {
@@ -401,16 +412,21 @@ void ctui_wm_mail_rd_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   const CTUI_STYLE *st = &g_sh.style;
   const char *text = g_status;
   unsigned char fg = g_status_error ? st->error_fg : st->fg;
-  if (!text[0]) {
+  if (!text[0] && g_writing) {
     fg = st->dim_fg;
-    text = g_view ? "q back \xc2\xb7 n/p next/previous \xc2\xb7 v HTML/text "
+    text = ctui_wm_mail_wr_hint();
+  } else if (!text[0]) {
+    fg = st->dim_fg;
+    text = g_view ? "r reply \xc2\xb7 R all \xc2\xb7 f forward \xc2\xb7 "
+                    "q back \xc2\xb7 n/p next/previous \xc2\xb7 v HTML/text "
                     "\xc2\xb7 Tab a link, Enter opens it \xc2\xb7 a/A "
                     "attachment, s saves, o opens \xc2\xb7 u unread"
            : g_focus == FOCUS_SIDE
-               ? "Enter opens the folder \xc2\xb7 Tab the list \xc2\xb7 F5 "
-                 "checks \xc2\xb7 q quits"
-               : "Enter reads \xc2\xb7 u read/unread \xc2\xb7 Tab the folders "
-                 "\xc2\xb7 F5 checks \xc2\xb7 q quits";
+               ? "Enter opens the folder \xc2\xb7 Tab the list \xc2\xb7 c "
+                 "writes \xc2\xb7 F5 checks \xc2\xb7 q quits"
+               : "Enter reads \xc2\xb7 c writes \xc2\xb7 u read/unread "
+                 "\xc2\xb7 Tab the folders \xc2\xb7 F5 checks \xc2\xb7 q "
+                 "quits";
   }
   ctui_widget_puts_cut(self, comp, 0, 1, text, self->w - 2, fg, st->bg);
 }

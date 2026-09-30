@@ -188,6 +188,19 @@ int ctui_wm_mail_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_KEYPRESS_EVENT_DATA *kp = ev->event_data;
   g_status[0] = '\0';
+  if (g_writing || g_dlg.open) {
+    return ctui_wm_mail_wr_key(kp) || 1;
+  }
+  if (is_char(kp, 'c')) {
+    ctui_wm_mail_wr_start(WR_NEW);
+    return 1;
+  }
+  if (is_char(kp, 'r') || is_char(kp, 'R') || is_char(kp, 'f')) {
+    ctui_wm_mail_wr_start(kp->ch == 'r'   ? WR_REPLY
+                          : kp->ch == 'R' ? WR_REPLY_ALL
+                                          : WR_FORWARD);
+    return 1;
+  }
   if (kp->type == CTUI_KEY_CHAR && kp->ch == 0x03) {
     ctui_app_quit();
     return 0;
@@ -214,6 +227,9 @@ int ctui_wm_mail_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (g_writing || g_dlg.open) {
+    return ctui_wm_mail_wr_mouse(m);
+  }
   if (ctui_scrollbar_held(m)) { /* a thumb's drag, wherever it went */
     return g_list.bar.dragging
                ? ctui_table_mouse(&g_list, &g_main_w, m) != CTUI_TABLE_NONE

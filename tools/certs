@@ -1,0 +1,68 @@
+#!/bin/sh
+# Certificates for our own servers, made with the openssl CLI: a private
+# CA once, then server certificates it signs (server_remote_control.md;
+# client certificates for ctui-remote come with it).
+#
+#   tools/certs ca DIR                 DIR/ca.crt + ca.key (kept if there)
+#   tools/certs server DIR NAME...     DIR/server.crt + server.key for the
+#                                      names (DNS names or IP addresses),
+#                                      signed by DIR's CA
+#
+# A client trusts the servers with SSL_CERT_FILE=DIR/ca.crt (ctui-mail,
+# ctui-feeds: plugins/net reads it instead of the system bundle).
+# EC P-256 keys; the CA 10 years, a server 825 days (what clients take).
+set -eu
+
+die() { echo "certs: $*" >&2; exit 1; }
+command -v openssl >/dev/null || die "openssl is needed"
+
+cmd=${1:-}
+dir=${2:-}
+[ -n "$cmd" ] && [ -n "$dir" ] || die "usage: tools/certs ca DIR | server DIR NAME..."
+umask 077
+mkdir -p "$dir"
+
+case $cmd in
+ca)
+    if [ -f "$dir/ca.crt" ] && [ -f "$dir/ca.key" ]; then
+        echo "$dir/ca.crt: there already"
+        exit 0
+    fi
+    openssl req -x509 -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 \
+        -nodes -keyout "$dir/ca.key" -out "$dir/ca.crt" -days 3650 \
+        -subj "/CN=ctui-wm dev CA" \
+        -addext "basicConstraints=critical,CA:TRUE" \
+        -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null
+    chmod 644 "$dir/ca.crt"
+    echo "$dir/ca.crt"
+    ;;
+server)
+    shift 2
+    [ $# -gt 0 ] || die "server: which names?"
+    [ -f "$dir/ca.key" ] || die "$dir has no CA: tools/certs ca $dir first"
+    san=""
+    for n in "$@"; do
+        case $n in
+        *[!0-9.]*) case $n in *:*) t=IP ;; *) t=DNS ;; esac ;;
+        *) t=IP ;;
+        esac
+        san="${san:+$san,}$t:$n"
+    done
+    ext=$(mktemp)
+    trap 'rm -f "$ext" "$dir/server.csr"' EXIT
+    printf '%s\n' "basicConstraints=CA:FALSE" \
+        "keyUsage=critical,digitalSignature" \
+        "extendedKeyUsage=serverAuth" "subjectAltName=$san" > "$ext"
+    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+        -keyout "$dir/server.key" -out "$dir/server.csr" -subj "/CN=$1" \
+        2>/dev/null
+    openssl x509 -req -in "$dir/server.csr" -CA "$dir/ca.crt" \
+        -CAkey "$dir/ca.key" -CAcreateserial -out "$dir/server.crt" \
+        -days 825 -extfile "$ext" 2>/dev/null
+    chmod 644 "$dir/server.crt"
+    echo "$dir/server.crt ($san)"
+    ;;
+*)
+    die "usage: tools/certs ca DIR | server DIR NAME..."
+    ;;
+esac

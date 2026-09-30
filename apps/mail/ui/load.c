@@ -124,10 +124,19 @@ void ctui_wm_mail_ui_unload(CTUI_WM_MAIL_UI *m) {
 char *ctui_wm_mail_ui_secret(const CTUI_WM_MAIL_UI *m,
                              const CTUI_WM_MAIL_ACCOUNT *a, char *scope,
                              size_t scope_cap, char *err, size_t err_cap) {
-  int li = ctui_wm_mail_vault_find(&m->v, &a->in);
+  return ctui_wm_mail_ui_server_secret(m, &a->in, scope, scope_cap, err,
+                                       err_cap);
+}
+
+char *ctui_wm_mail_ui_server_secret(const CTUI_WM_MAIL_UI *m,
+                                    const CTUI_WM_MAIL_SERVER *s, char *scope,
+                                    size_t scope_cap, char *err,
+                                    size_t err_cap) {
+  int li = ctui_wm_mail_vault_find(&m->v, s);
   if (li < 0) {
-    snprintf(err, err_cap, "no saved %s",
-             a->in.auth == CTUI_WM_MAIL_AUTH_OAUTH2 ? "token" : "password");
+    snprintf(err, err_cap, "no saved %s%s",
+             s->auth == CTUI_WM_MAIL_AUTH_OAUTH2 ? "token" : "password",
+             !strcmp(s->type, "smtp") ? " for sending" : "");
     return NULL;
   }
   snprintf(scope, scope_cap, "%s", m->v.logins[li].realm);
