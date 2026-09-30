@@ -10,9 +10,8 @@ leaves this file.
 
 Session 109 finished "apps in the look" (below) with step d: scrollbars
 in tables, textviews and the markup view (ctui db9b05b), and a gap after
-ctui-settings' drawn radio marks (HISTORY.md session 109; ctui pushed and
-bumped, ctui-wm's side not committed yet, not installed: `make install`,
-then restart an app to see it).
+ctui-settings' drawn radio marks (HISTORY.md session 109; committed, user-confirmed
+working).
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
