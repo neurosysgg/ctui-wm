@@ -1914,6 +1914,44 @@ Estimate: a session each.
 
 ## Session log
 
+Session 108 (2026-09-30): gui_overhaul.md step 6, the first round of
+tuning with the user, live.
+- **Live**: the user's config got `"look"` and `{ "widget": "start",
+  "size": 3 }` first in both top bars (backup
+  `config.json.bak-2026-09-30-look`), installed, reloaded in place. Their
+  verdict: the style is what they had in mind; the filter's crunch is
+  fine (their icons stay recognisable); the start button is good for v1.
+- **Purple**: the user wants purple where NT has blue, as *their*
+  setting, not nt-dark's. Nothing to build: `"look": { "base":
+  "nt-dark", "colors": { "accent": "#8058c8" } }` in their config (the
+  accent is slider/bar fills, lit signal bars, a battery's charge,
+  screens, the logo's title bar). The built-in is unchanged.
+- **24 px variants** (the user: pictograms and icons a little too small
+  on HDMI, 2 cells = 28x30 px there). `look/picto24.c`: the top bar's 18
+  pictograms and the cross/slash overlays drawn again on a 24x24 grid
+  (`picto_internal.h`; picto.c would have passed 1000 lines); the painter
+  takes the big art where its whole multiple is at least the small one's
+  (28x30: 24 vs 16; 36x40: 16 at 2x stays; 48+: 24 at 2x). The battery's
+  charge is 10 steps over however wide its row of `*` is (15 px at 24).
+  The art was written in a scratch script that checked the rows and
+  rendered a sheet to look at. App icons: the supervisor filters each
+  icon a second time half again as big into `flt-*@24.png`
+  (`ctui_wm_icons_big_path()`; the filter callback takes the size; a
+  cache from before gets the missing sibling made), and the zone's
+  prepare hook takes the sibling by the same rule -- a hand-made
+  `NAME@24.png` beside an override works the same way. The control key
+  got an `ART_VERSION` (the images outlive a build in the runtime dir).
+- **Zones quit on SIGTERM / SIGHUP through their loop** (zone.c
+  `stop_listen()`): a zone restarted by a reload died in place and left
+  its kitty image buffers (`/dev/shm/ctui-k-PID-N`, viz) behind, ~100 KB
+  a restart. Checked with a scratch zone in a pty.
+- Seen, not chased: at a re-exec kitty logs one `Failed to open file for
+  graphics transmission: /ctui-k-...` per viz zone (the frame in flight
+  is unlinked by ctui_shutdown() before kitty reads it); harmless, viz
+  draws on.
+- Tests 3211/0, lint 0 new, SAN look + icons clean. Installed and
+  reloaded live, the user confirmed both screens; committed.
+
 Session 107 (2026-09-30, overnight, the user asleep: "tackle as much of
 the GUI overhaul as you'd like"): steps 3-5 and round 2 (7-8) of
 gui_overhaul.md; step 6 (tuning on screen) is the user's.

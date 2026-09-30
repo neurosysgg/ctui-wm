@@ -6,7 +6,7 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-30, session 107)
+## State (2026-09-30, session 108)
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
@@ -18,8 +18,10 @@ input source: a ctui app without a terminal; HISTORY.md session 99).
 Sessions 104-107 built the GUI overhaul (below): steps 1-5 (controls,
 pictograms and weather drawn in a `"look"`, top bar and widget column)
 and round 2 (a period filter for app icons, on our own PNG decoder);
-committed, not user-tried -- step 6, tuning it on screen, is the user's.
-Session 107 also built the start button (below).
+step 6, tuning it on screen, began in session 108 with it live in the
+user's config (nt-dark with a purple accent; 24 px pictograms and app
+icons for HDMI's cells; committed).
+Session 107 also built the start button (below), live too.
 Session 103 added the feed sources' s1 + s2: YouTube (channel
 URLs/`@handle`/ids, playlists; Takeout's subscriptions.csv as a list
 re-read on sync, `ctui-feeds import subscriptions.csv`) and SoundCloud
@@ -217,21 +219,22 @@ from parts by WMO code, a humidity drop, a `warm` role), round 2 (steps
 7-8: `src/xdg/png.c` decoder, `look/filter.c`, the supervisor's cache
 handing out `flt-*.png` for tray/windows/tasks/launcher/menus/notification
 app icons, hand-made overrides, zones upscaling small icons by whole
-factors); HISTORY.md session 107. All committed, headless-verified, **not
-user-tried**: the user's config has no `"look"` yet. **Next: the user
-tries it** (`"look": "nt-dark"` or `"win95"` in the config, `make
-install` + reload) and **step 6**, tuning on DP-1 (colours, bevels,
-chunks, win95's silver tiles on the dark bar, the filter's palette/dither,
-the HDMI 16 px size), then the bench.
+factors); HISTORY.md session 107. **Live since session 108** (the user's config: nt-dark, accent
+`#8058c8`; they like the style, the filter and the start button as they
+are). Session 108 added the 24 px pictograms and app icons for HDMI's
+cells and the zones' clean stop (HISTORY.md session 108; installed,
+committed, user-confirmed on both screens). **Next: step 6 goes on** as the user uses it: whatever
+they find (colours beyond the accent, bevels, chunks), 24 px art for the
+widget column's masks if a column ever goes on a scaled screen, then the
+bench (`tools/memprobe.py bench --headless --log`).
 
 **Start button, built (session 107)**: the `start` widget (a drawn
 button with ctui-wm's logo, "Start" as text without a look) opening the
 start menu (ctui apps, most used, Run…, session items; top-level
 `"start"` to rearrange it), `ctui-wm start`, the river action `start`
 (unbound); HISTORY.md session 107, docs widgets.md/config.md/cli.md.
-Headless-verified, committed. **Waiting on the user**: `{ "widget":
-"start", "size": 3 }` first in both top bars (their config, with the
-look), install + reload, try it.
+Committed; live in both of the user's top bars since session 108 ("good
+for v1, we'll change this as I use it more").
 
 ## kitty fork (session 80)
 
@@ -1023,8 +1026,9 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   section above (session 96); steps 1-2 done (sessions 98-99), next step 3.
 - **GUI overhaul** (drawn controls + looks): `gui_overhaul.md`
   (session 100), steps 1-5 and round 2 (7-8) done; step 6 (tuning with
-  the user) open.
-- **Start button**: built (session 107); the user puts it in their bars.
+  the user) under way, live (session 108).
+- **Start button**: built (session 107), live (session 108); changes as
+  the user uses it.
 - **Remote control server** (`ctui-remote`: mutual TLS, static files,
   php-cgi as the user calling `ctui-wm ctl`): `server_remote_control.md`
   (session 105), recon only; open: the allowlist, phpanta's side.

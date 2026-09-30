@@ -6,8 +6,8 @@ graphics in a 90s style (Win95/98/NT), drawn by code from their state and
 a configurable look. Round 2 (added the same session): the same looks applied to our emoji,
 and period filters that downgrade app-provided icons. Steps 1 (`src/look/`,
 session 104), 2 (the top bar, session 106), 3-5 and round 2's 7-8
-(session 107) are built (HISTORY.md); step 6, tuning with the user, is
-open. The steps are at the end.
+(session 107) are built (HISTORY.md); step 6, tuning with the user,
+began in session 108 (live in their config). The steps are at the end.
 
 ## The idea
 
@@ -275,9 +275,14 @@ Round 2 (~400-500 lines with tests):
 ## Open
 
 - Per-zone / per-widget look overrides: needed, or top level only?
-- HDMI mask size (above): 16 px masks and filtered icons sit at 1x in
-  HDMI's 28x30 box. Options: 24 px variants, 32 px filter size there (no
-  padding), or live with it -- the user's call on seeing it.
+- HDMI mask size: decided and built (session 108, the user: "a little
+  too small", 24 px variants). The top bar's 18 pictograms (+ the cross
+  and slash) have 24x24 art (`look/picto24.c`), taken where it comes out
+  larger than the 16 px one's whole multiple; app icons are filtered at
+  24 px too (`flt-*@24.png`, a hand-made `NAME@24.png` likewise) and the
+  zone picks by the same rule. The widget column's masks (sun, lamp,
+  disks, lock, note, drop, the sky) have no 24 px art: they only show on
+  DP-1 so far.
 - Round 2: the defaults are 16 px, win95's palette, ordered dither at
   half a step (a whole step checkered every flat area), alpha 128, boost
   15; notification images left alone. All config, to tune in step 6.
