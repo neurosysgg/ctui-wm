@@ -25,8 +25,13 @@ typedef struct {
   int sel;         /* the selected link, -1 = none */
   const CTUI_STYLE *style;
   /* a cell per CTUI_WM_MARKUP_* role (colours and attributes; a run's own
-   * attributes are added), NULL = colours from style */
+   * attributes are added), NULL = colours from style. With them, the
+   * whole pane is painted in TEXT's first (a page's paper) */
   const CTUI_CELL *roles;
+  /* where the next layout puts the view (ctui_wm_markup_view_anchor,
+   * _place): an anchor's id, else a first line + 1; "" / 0 = none */
+  char goto_anchor[256];
+  int goto_top;
   CTUI_SCROLLBAR bar;
   int bar_shown; /* by the last render */
 } CTUI_WM_MARKUP_VIEW;
@@ -46,6 +51,15 @@ int ctui_wm_markup_view_mouse(CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
  * Tab's and Shift+Tab's, for an app whose Tab means something else. 1
  * if one was. */
 int ctui_wm_markup_view_select(CTUI_WM_MARKUP_VIEW *v, int dir);
+
+/* the line anchor id (a URL's fragment without '#';
+ * ctui_wm_markup_anchor_line()) scrolled to the top -- once laid out if
+ * the view isn't yet: 1, or 0 if the document has no such anchor */
+int ctui_wm_markup_view_anchor(CTUI_WM_MARKUP_VIEW *v, const char *id);
+
+/* the view put back where it was (a page gone back to): top as its first
+ * line (once laid out, when it isn't yet) and link sel selected (-1 none) */
+void ctui_wm_markup_view_place(CTUI_WM_MARKUP_VIEW *v, int top, int sel);
 
 /* the selected link's URL as written, NULL if none */
 const char *ctui_wm_markup_view_link(const CTUI_WM_MARKUP_VIEW *v);

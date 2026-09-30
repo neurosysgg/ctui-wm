@@ -14,6 +14,7 @@ typedef struct {
   char *body; /* malloc'd, NUL-terminated */
   size_t len;
   char etag[128], modified[64], type[128];
+  char *where;       /* malloc'd: the URL a redirect led to, NULL = url's own */
   long long fetched; /* Unix seconds */
   long long max_age; /* seconds it stays fresh; -1 = the server didn't say */
 } CTUI_WM_CACHED;

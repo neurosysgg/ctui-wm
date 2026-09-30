@@ -1,0 +1,372 @@
+/* the page view (src/web/page.c) on a fetcher whose net is a table here:
+ * a page shown in reader mode, its links resolved against where a
+ * redirect led and its <base>, "#name" scrolled to without a fetch,
+ * back and forward with each page's place (from the bytes kept, no fetch),
+ * reader mode off and on from the same bytes, reload past the cache, a
+ * meta refresh followed in place, markdown and plain text by type, and
+ * what isn't a page handed to the app. */
+#define _GNU_SOURCE
+
+#include "markup/view.h"
+#include "web/fetch.h"
+#include "web/page.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+static int g_asked; /* requests the fake net saw */
+static char g_last[256];
+
+/* a long page: a heading far down to scroll to */
+static char g_long[8192];
+
+static const struct {
+  const char *url, *type, *body, *moved; /* moved: where a redirect led */
+} PAGES[] = {
+    {"https://a.test/start", "text/html; charset=utf-8",
+     "<html><head><title>Start</title></head><body><nav>menu</nav>"
+     "<article><h1>Start page</h1><p>Go <a href=\"next\">next</a>, "
+     "<a href=\"#far\">far down</a>, <a href=\"mailto:x@y\">mail</a>, "
+     "<a href=\"/pic.png\">a picture</a>.</p></article></body></html>",
+     NULL},
+    {"https://a.test/next", "text/html", "", "https://b.test/dir/moved"},
+    {"https://a.test/pic.png", "image/png", "\x89PNG", NULL},
+    {"https://a.test/old", "text/html",
+     "<html><head><meta http-equiv=refresh content=\"0; url=/start\">"
+     "</head><body>moved</body></html>",
+     NULL},
+    {"https://a.test/readme", "text/markdown", "# Read me\n\n**bold**\n", NULL},
+    {"https://a.test/notes.txt", "text/plain", "line one\n> quoted\n", NULL},
+    {"https://a.test/latin", "text/html; charset=iso-8859-1", "<p>caf\xe9</p>",
+     NULL},
+};
+
+static const char MOVED[] =
+    "<html><head><title>Moved</title><base href=\"/other/\"></head><body>"
+    "<main><h1>Next page</h1><p>A <a href=\"rel\">relative</a> link and "
+    "<a href=\"#top\">a fragment</a>, with text to be the content of "
+    "it, more than a hundred characters of it, yes.</p></main>"
+    "<footer>foot</footer></body></html>";
+
+static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+                    char *err, size_t err_cap) {
+  memset(rep, 0, sizeof *rep);
+  __atomic_add_fetch(&g_asked, 1, __ATOMIC_SEQ_CST);
+  snprintf(g_last, sizeof g_last, "%s", req->url);
+  const char *type = NULL, *body = NULL, *moved = NULL;
+  if (!strcmp(req->url, "https://a.test/long")) {
+    type = "text/html";
+    body = g_long;
+  }
+  for (size_t i = 0; i < sizeof PAGES / sizeof *PAGES && !body; i++) {
+    if (!strcmp(req->url, PAGES[i].url)) {
+      type = PAGES[i].type;
+      body = PAGES[i].moved ? MOVED : PAGES[i].body;
+      moved = PAGES[i].moved;
+    }
+  }
+  if (!body) {
+    snprintf(err, err_cap, "no such page");
+    return -1;
+  }
+  char hdr[256];
+  int hl = snprintf(hdr, sizeof hdr, "Content-Type: %s\r\n", type);
+  size_t bl = strlen(body), ml = moved ? strlen(moved) + 1 : 0;
+  char *b = malloc(bl + (size_t)hl + 2 + ml);
+  memcpy(b, body, bl + 1);
+  memcpy(b + bl + 1, hdr, (size_t)hl + 1);
+  rep->status = 200;
+  rep->body = b;
+  rep->len = bl;
+  rep->headers = b + bl + 1;
+  rep->headers_len = (size_t)hl;
+  if (moved) {
+    memcpy(b + bl + hl + 2, moved, ml);
+    rep->url = b + bl + hl + 2;
+  }
+  return 0;
+}
+
+static int net_header(const CTUI_WM_HTTP_REPLY *rep, const char *name,
+                      char *val, size_t cap) {
+  size_t n = strlen(name);
+  for (const char *l = rep->headers; l && *l;) {
+    const char *e = strstr(l, "\r\n");
+    if (!e) {
+      break;
+    }
+    if (!strncasecmp(l, name, n) && l[n] == ':') {
+      const char *v = l + n + 1;
+      while (*v == ' ') {
+        v++;
+      }
+      snprintf(val, cap, "%.*s", (int)(e - v), v);
+      return 1;
+    }
+    l = e + 2;
+  }
+  return 0;
+}
+
+static const CTUI_WM_NET_OPS NET = {.http = net_http, .header = net_header};
+
+static CTUI_COMPOSITOR *g_comp;
+static CTUI_WIDGET g_w;
+
+/* the page's results waited for and handed to it (the app's loop) */
+static int settle(CTUI_WM_PAGE *p) {
+  struct pollfd pf = {.fd = ctui_wm_fetch_fd(p->fx), .events = POLLIN};
+  for (int i = 0; i < 200 && p->job; i++) {
+    CTUI_WM_FETCHED r;
+    if (ctui_wm_fetch_take(p->fx, &r)) {
+      if (!ctui_wm_page_take(p, &r)) {
+        ctui_wm_fetched_free(&r);
+      }
+      continue;
+    }
+    poll(&pf, 1, 20);
+  }
+  /* drawn: the view lays out (and goes to its anchor) */
+  ctui_compositor_clear(g_comp);
+  ctui_wm_markup_view_draw(&p->view, &g_w, g_comp);
+  return !p->job;
+}
+
+/* the text of the view's line i */
+static const char *vline(const CTUI_WM_PAGE *p, int i) {
+  static char buf[1024];
+  size_t k = 0;
+  buf[0] = '\0';
+  const CTUI_WM_MARKUP_LINES *l = &p->view.lines;
+  if (i < 0 || i >= l->nlines) {
+    return "(none)";
+  }
+  for (uint32_t r = l->lines[i].run; r < l->lines[i].run + l->lines[i].nrun;
+       r++) {
+    if (k + l->runs[r].len + 1 < sizeof buf) {
+      memcpy(buf + k, l->text + l->runs[r].off, l->runs[r].len);
+      k += l->runs[r].len;
+    }
+  }
+  buf[k] = '\0';
+  return buf;
+}
+
+static int has_line(const CTUI_WM_PAGE *p, const char *s) {
+  for (int i = 0; i < p->view.lines.nlines; i++) {
+    if (strstr(vline(p, i), s)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* anchor id's line on screen (the end of a page can't come to the top) */
+static int shows(const CTUI_WM_PAGE *p, const char *id) {
+  int li = ctui_wm_markup_anchor_line(&p->view.lines, id);
+  return li >= p->view.top && li < p->view.top + p->view.page;
+}
+
+/* the link written as target selected */
+static int select_link(CTUI_WM_PAGE *p, const char *target) {
+  for (int i = 0; i < p->view.lines.nlinks; i++) {
+    if (!strcmp(p->view.lines.links[i], target)) {
+      p->view.sel = i;
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static CTUI_KEYPRESS_EVENT_DATA key(CTUI_KEYTYPE t, unsigned mods) {
+  return (CTUI_KEYPRESS_EVENT_DATA){.type = t, .mods = mods};
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+  size_t k = (size_t)snprintf(g_long, sizeof g_long,
+                              "<title>Long</title><body><main><h1>Long</h1>");
+  for (int i = 0; i < 60; i++) {
+    k += (size_t)snprintf(g_long + k, sizeof g_long - k,
+                          "<p>paragraph %d, with some words in it</p>", i);
+  }
+  snprintf(g_long + k, sizeof g_long - k,
+           "<h2 id=far>Far</h2><p>the end</p></main></body>");
+  g_comp = ctui_compositor_create(10, 60);
+  g_w = ctui_widget_make(0, 0, 60, 10, NULL, NULL, NULL);
+  ctui_widget_init(&g_w, g_comp);
+
+  CTUI_WM_FETCH *fx = ctui_wm_fetch_new(&NET, 2, NULL);
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  CTUI_TEST_ASSERT(ctui_wm_page_open(&p, "ftp://x/y") == -1 && !p.job,
+                   "only http(s) is fetched");
+  CTUI_TEST_ASSERT(
+      ctui_wm_page_open(&p, "https://a.test/start") == 0 && p.job &&
+          settle(&p) && !p.err[0] && !strcmp(p.title, "Start") &&
+          !strcmp(vline(&p, 0), "Start page") && !has_line(&p, "menu"),
+      "a page in reader mode, its title: '%s' '%s' %s", p.title, vline(&p, 0),
+      p.err);
+
+  /* a link through a redirect: the base is where it led, then <base> */
+  select_link(&p, "next");
+  CTUI_KEYPRESS_EVENT_DATA enter = key(CTUI_KEY_ENTER, 0);
+  CTUI_TEST_ASSERT(
+      ctui_wm_page_key(&p, &enter) == CTUI_WM_PAGE_DONE && settle(&p) &&
+          !strcmp(p.cur.url, "https://b.test/dir/moved") &&
+          !strcmp(p.base, "https://b.test/other/") &&
+          has_line(&p, "Next page") && !has_line(&p, "foot") && p.nback == 1,
+      "Enter on a link: fetched, redirected; the page is where "
+      "it led, its <base> kept ('%s' '%s')",
+      p.cur.url, p.base);
+  char abs[256];
+  CTUI_TEST_ASSERT(
+      ctui_wm_page_resolve(&p, "rel", abs, sizeof abs) == 0 &&
+          !strcmp(abs, "https://b.test/other/rel") &&
+          ctui_wm_page_resolve(&p, "#top", abs, sizeof abs) == 0 &&
+          !strcmp(abs, "https://b.test/dir/moved#top"),
+      "relative links against <base>, a fragment against the page: '%s'", abs);
+
+  /* back: from the bytes kept, no fetch */
+  int asked = g_asked;
+  CTUI_KEYPRESS_EVENT_DATA bs = {.type = CTUI_KEY_CHAR, .ch = 0x7F};
+  CTUI_TEST_ASSERT(ctui_wm_page_key(&p, &bs) == CTUI_WM_PAGE_DONE && !p.job &&
+                       settle(&p) && g_asked == asked &&
+                       !strcmp(p.cur.url, "https://a.test/start") &&
+                       p.nfwd == 1 && p.nback == 0 &&
+                       !strcmp(ctui_wm_markup_view_link(&p.view), "next"),
+                   "Backspace: back without the net, the link selected "
+                   "again");
+  CTUI_TEST_ASSERT(ctui_wm_page_key(&p, &bs) == CTUI_WM_PAGE_START,
+                   "nothing before: the app's (ctui-feeds' item text)");
+  CTUI_KEYPRESS_EVENT_DATA fwd = key(CTUI_KEY_RIGHT, CTUI_MOD_ALT);
+  CTUI_TEST_ASSERT(ctui_wm_page_key(&p, &fwd) == CTUI_WM_PAGE_DONE &&
+                       settle(&p) && g_asked == asked &&
+                       has_line(&p, "Next page"),
+                   "Alt+Right: forward again");
+
+  /* what it doesn't show */
+  ctui_wm_page_back(&p);
+  settle(&p);
+  select_link(&p, "mailto:x@y");
+  CTUI_TEST_ASSERT(ctui_wm_page_follow(&p) == CTUI_WM_PAGE_OUTSIDE &&
+                       !strcmp(p.outside, "mailto:x@y"),
+                   "another scheme: the app's");
+  select_link(&p, "/pic.png");
+  CTUI_TEST_ASSERT(ctui_wm_page_follow(&p) == CTUI_WM_PAGE_DONE && settle(&p) &&
+                       strstr(p.err, "not a page") &&
+                       !strcmp(p.outside, "https://a.test/pic.png") &&
+                       !strcmp(p.cur.url, "https://a.test/start"),
+                   "an image: not shown, the page stays, its URL the "
+                   "app's: '%s'",
+                   p.err);
+
+  /* reader off and on, from the bytes */
+  asked = g_asked;
+  ctui_wm_page_set_reader(&p, 0);
+  settle(&p);
+  CTUI_TEST_ASSERT(has_line(&p, "menu") && g_asked == asked,
+                   "reader off: all of it, no fetch");
+  ctui_wm_page_set_reader(&p, 1);
+  settle(&p);
+  CTUI_TEST_ASSERT(!has_line(&p, "menu"), "and on again");
+  CTUI_KEYPRESS_EVENT_DATA f5 = key(CTUI_KEY_F5, 0);
+  CTUI_TEST_ASSERT(ctui_wm_page_key(&p, &f5) == CTUI_WM_PAGE_DONE && p.job &&
+                       settle(&p) && g_asked == asked + 1 &&
+                       !strcmp(p.cur.url, "https://a.test/start"),
+                   "F5: fetched again, in place");
+
+  /* a fragment: scrolled to, in the history, no fetch */
+  ctui_wm_page_open(&p, "https://a.test/long");
+  settle(&p);
+  asked = g_asked;
+  int back_before = p.nback;
+  CTUI_TEST_ASSERT(ctui_wm_page_open(&p, "https://a.test/long#far") == 0 &&
+                       !p.job && settle(&p) && g_asked == asked &&
+                       shows(&p, "far") && p.view.top > 0 &&
+                       p.nback == back_before + 1,
+                   "#far: scrolled to (top %d), no fetch", p.view.top);
+  ctui_wm_page_back(&p);
+  settle(&p);
+  CTUI_TEST_ASSERT(p.view.top == 0 && g_asked == asked, "back: the top again");
+  ctui_wm_page_open(&p, "https://a.test/start");
+  settle(&p);
+  ctui_wm_page_open(&p, "https://a.test/long#far");
+  settle(&p);
+  CTUI_TEST_ASSERT(shows(&p, "far") && p.view.top > 0,
+                   "a page opened at its fragment (top %d)", p.view.top);
+  int far = p.view.top;
+  ctui_wm_page_back(&p);
+  settle(&p);
+  ctui_wm_page_forward(&p);
+  settle(&p);
+  CTUI_TEST_ASSERT(p.view.top == far, "forward: its place again");
+
+  /* a meta refresh: the page it names, in its place */
+  back_before = p.nback;
+  ctui_wm_page_open(&p, "https://a.test/old");
+  settle(&p);
+  CTUI_TEST_ASSERT(
+      !strcmp(p.cur.url, "https://a.test/start") && p.nback == back_before + 1,
+      "a meta refresh followed ('%s'), one history step", p.cur.url);
+
+  ctui_wm_page_open(&p, "https://a.test/readme");
+  settle(&p);
+  CTUI_TEST_ASSERT(!strcmp(vline(&p, 0), "Read me") &&
+                       ctui_wm_markup_anchor_line(&p.view.lines, "read-me") ==
+                           0,
+                   "text/markdown as markdown, its heading an anchor");
+  ctui_wm_page_open(&p, "https://a.test/notes.txt");
+  settle(&p);
+  CTUI_TEST_ASSERT(!strcmp(vline(&p, 0), "line one"), "text/plain as text");
+  ctui_wm_page_open(&p, "https://a.test/latin");
+  settle(&p);
+  CTUI_TEST_ASSERT(!strcmp(vline(&p, 0), "café"),
+                   "the Content-Type's charset: '%s'", vline(&p, 0));
+  ctui_wm_page_open(&p, "https://a.test/missing");
+  settle(&p);
+  CTUI_TEST_ASSERT(strstr(p.err, "no such page") &&
+                       !strcmp(p.cur.url, "https://a.test/latin"),
+                   "a failure: said, the page stays: '%s'", p.err);
+
+  /* reload before anything came: the URL asked for, fetched again */
+  CTUI_WM_PAGE q;
+  ctui_wm_page_init(&q, fx);
+  ctui_wm_page_open(&q, "https://a.test/readme");
+  CTUI_TEST_ASSERT(ctui_wm_page_reload(&q) == 0 && q.want &&
+                       !strcmp(q.want, "https://a.test/readme") && settle(&q) &&
+                       !strcmp(q.cur.url, "https://a.test/readme"),
+                   "reload while the first page is coming: the same URL");
+  ctui_wm_page_free(&q);
+
+  /* a long history: only the nearest pages' bytes are kept */
+  for (int i = 0; i < 12; i++) {
+    ctui_wm_page_open(&p,
+                      i % 2 ? "https://a.test/start" : "https://a.test/readme");
+    settle(&p);
+  }
+  int kept = 0;
+  for (int i = 0; i < p.nback; i++) {
+    kept += p.back[i].body != NULL;
+  }
+  CTUI_TEST_ASSERT(kept == 8 && p.nback > 12,
+                   "bytes kept for the nearest 8 (%d of %d)", kept, p.nback);
+  asked = g_asked;
+  while (ctui_wm_page_back(&p)) {
+    settle(&p);
+  }
+  CTUI_TEST_ASSERT(
+      g_asked > asked && !strcmp(p.cur.url, "https://a.test/start"),
+      "the older ones fetched again on the way back (%d)", g_asked - asked);
+
+  ctui_wm_page_free(&p);
+  ctui_wm_fetch_free(fx);
+  ctui_compositor_free(g_comp);
+  return ctui_test_summary();
+}

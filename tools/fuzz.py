@@ -339,7 +339,16 @@ def seeds(name):
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",
                  "docs/files.md")]
+        pages = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "pages",
+                                              "*.html")))
         return ([bytes([80]) + d for d in docs if d] +
+                [bytes([0x81 | 60]) + read(f) for f in pages] +
+                [bytes([0x81 | 20]) + b"<html><head><title>T &amp; u</title>"
+                 b"<base href=/b/><meta http-equiv=refresh content='0;url=/x'>"
+                 b"</head><body><nav><h1>site</h1></nav><article><header><h2>"
+                 b"H</h2></header><p>text, more text, text text text</p>"
+                 b"<aside>no</aside><div class=comments>no<p>x</div>"
+                 b"<p id=a>b</article><footer>f</footer>"] +
                 [bytes([0x80 | 60]) + b"Hi,\n> quoted https://a.b/c.\n>> "
                  b"deeper www.x.de!\n\n-- \nsig\ttab",
                  bytes([81]) + b"<html><body><h1>T</h1><p>a <b>b</b> "

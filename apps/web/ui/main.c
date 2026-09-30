@@ -1,9 +1,10 @@
-/* ctui-web (PLAN.md "Integrations", i6): the site searches' words for
- * now (i6a: the launcher opens `gh ctui` in the browser, base/sites.h);
- * the pages -- a search's results, Wiki, a page in reader mode -- come
- * with i6b. */
+/* ctui-web (PLAN.md "Integrations", i5 + i6): a page in reader mode
+ * (`ctui-web URL`, browser.c; i5), and the site searches' words (i6a: the
+ * launcher opens `gh ctui` in the browser, base/sites.h); a search's
+ * results and Wiki come with i6b. */
 #define _DEFAULT_SOURCE
 
+#include "browser.h"
 #include "opensearch.h"
 #include "siteimport.h"
 
@@ -35,7 +36,11 @@ static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
 
 static void usage(FILE *f) {
   fprintf(f,
-          "usage: ctui-web WORD ...\n"
+          "usage: ctui-web [URL | WORDS]   a page, in reader mode (no URL: "
+          "the address bar)\n"
+          "       ctui-web WORD ...\n"
+          "  open URL|WORDS        the page (words: the default site's "
+          "search, `gh ctui` GitHub's)\n"
           "  search KEY QUERY...   the URL searching a site (KEY ?: the "
           "default one)\n"
           "  sites                 the site searches the launcher knows "
@@ -134,8 +139,8 @@ static int save(char *text, const char *err_in) {
     free(text);
     return -1;
   }
-  int rc = ctui_wm_jsonedit_save(ctui_wm_sites_user_path(), text, err,
-                                 sizeof err);
+  int rc =
+      ctui_wm_jsonedit_save(ctui_wm_sites_user_path(), text, err, sizeof err);
   free(text);
   if (rc != 0) {
     fprintf(stderr, "ctui-web: %s\n", err);
@@ -163,10 +168,9 @@ static int search(int argc, char **argv) {
   }
   CTUI_WM_SITES s = {0};
   ctui_wm_sites_load(&s);
-  const CTUI_WM_SITE *e = !strcmp(argv[0], "?")
-                              ? ctui_wm_sites_default(&s)
-                              : ctui_wm_sites_find(&s, argv[0],
-                                                   strlen(argv[0]));
+  const CTUI_WM_SITE *e =
+      !strcmp(argv[0], "?") ? ctui_wm_sites_default(&s)
+                            : ctui_wm_sites_find(&s, argv[0], strlen(argv[0]));
   CTUI_WM_BUF q = {0};
   for (int i = 1; i < argc; i++) {
     ctui_wm_buf_printf(&q, "%s%s", i > 1 ? " " : "", argv[i]);
@@ -213,8 +217,8 @@ static int add_template(const char *tmpl, const char *key, const char *name) {
             tmpl);
     return 1;
   }
-  CTUI_WM_SITE e = {.key = (char *)key, .name = (char *)(name ? name : key),
-                    .url = url};
+  CTUI_WM_SITE e = {
+      .key = (char *)key, .name = (char *)(name ? name : key), .url = url};
   if (ctui_wm_sites_url(&e, "", home, sizeof home) == 0) {
     e.home = home;
   }
@@ -225,8 +229,8 @@ static int add_template(const char *tmpl, const char *key, const char *name) {
  * rel="search">, the description read */
 static int add_page(const char *page, const char *key) {
   char url[4096];
-  snprintf(url, sizeof url, "%s%s", ctui_wm_url_has_scheme(page) ? "" : "https://",
-           page);
+  snprintf(url, sizeof url, "%s%s",
+           ctui_wm_url_has_scheme(page) ? "" : "https://", page);
   CTUI_WM_FETCH *fx = fetcher();
   if (!fx) {
     return 1;
@@ -237,7 +241,8 @@ static int add_page(const char *page, const char *key) {
     if (r.status) {
       fprintf(stderr, "ctui-web: %s answered %d\n", url, r.status);
     } else {
-      fprintf(stderr, "ctui-web: %s: %s\n", url, r.err[0] ? r.err : "no answer");
+      fprintf(stderr, "ctui-web: %s: %s\n", url,
+              r.err[0] ? r.err : "no answer");
     }
     if (r.body || r.status) {
       ctui_wm_fetched_free(&r);
@@ -265,11 +270,12 @@ static int add_page(const char *page, const char *key) {
     for (int i = 0; i < n; i++) {
       free(links[i]);
     }
-    if (!ok || get(fx, desc, CTUI_WM_OPENSEARCH_TYPE ", application/xml",
-                   &r) != 0 ||
+    if (!ok ||
+        get(fx, desc, CTUI_WM_OPENSEARCH_TYPE ", application/xml", &r) != 0 ||
         r.status != 200) {
       fprintf(stderr, "ctui-web: its description %s: %s%d %s\n", desc,
-              ok ? "status " : "", ok ? r.status : 0, ok ? r.err : "a bad link");
+              ok ? "status " : "", ok ? r.status : 0,
+              ok ? r.err : "a bad link");
       if (ok && r.status) {
         ctui_wm_fetched_free(&r);
       }
@@ -283,7 +289,9 @@ static int add_page(const char *page, const char *key) {
     fprintf(stderr, "ctui-web: %s: %s\n", desc, err);
   } else {
     snprintf(home, sizeof home, "%s",
-             strcmp(desc, url) ? url : o.form[0] ? o.form : "");
+             strcmp(desc, url) ? url
+             : o.form[0]       ? o.form
+                               : "");
     ctui_wm_siteimport_key(o.name, home[0] ? home : o.url, k, sizeof k);
     CTUI_WM_SITES known = {0};
     ctui_wm_sites_load(&known);
@@ -367,8 +375,8 @@ static int set_default(const char *key) {
   char *old = user_text(), err[256];
   CTUI_WM_JSON v = {.type = CTUI_WM_JSON_STRING, .string = (char *)key};
   const char *path[] = {"default", NULL};
-  char *text = ctui_wm_jsonedit_set(
-      old ? old : "{\n  \"sites\": {\n  }\n}\n", path, &v, err, sizeof err);
+  char *text = ctui_wm_jsonedit_set(old ? old : "{\n  \"sites\": {\n  }\n}\n",
+                                    path, &v, err, sizeof err);
   free(old);
   if (save(text, err) != 0) {
     return 1;
@@ -542,8 +550,10 @@ static int check(int argc, char **argv) {
         snprintf(st, sizeof st, "%d", r.status);
         bad |= !ok;
         printf("%-8s %-4s %s%s%s\n", s.sites[i].key,
-               ok ? "ok" : r.status ? st : "--", s.sites[i].name,
-               r.status ? "" : ": ", r.status ? "" : r.err);
+               ok         ? "ok"
+               : r.status ? st
+                          : "--",
+               s.sites[i].name, r.status ? "" : ": ", r.status ? "" : r.err);
         ids[i] = 0;
         left--;
       }
@@ -597,8 +607,21 @@ int main(int argc, char **argv) {
     usage(stdout);
     return 0;
   }
-  usage(stderr);
-  fprintf(stderr, "(its pages -- search results, Wiki -- are still to "
-                  "come)\n");
-  return 2;
+  /* the page view: `ctui-web`, `ctui-web URL`, `ctui-web open WORDS...` */
+  int from = argc >= 2 && !strcmp(argv[1], "open") ? 2 : 1;
+  if (from == 1 && argc == 2 && argv[1][0] == '-') {
+    usage(stderr);
+    return 2;
+  }
+  if (from == 1 && argc > 2) {
+    usage(stderr);
+    return 2;
+  }
+  CTUI_WM_BUF start = {0};
+  for (int i = from; i < argc; i++) {
+    ctui_wm_buf_printf(&start, "%s%s", i > from ? " " : "", argv[i]);
+  }
+  int rc = ctui_wm_web_browser(&sh, &NET, start.s);
+  free(start.s);
+  return rc;
 }

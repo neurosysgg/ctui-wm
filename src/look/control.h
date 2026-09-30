@@ -51,6 +51,7 @@ typedef enum {
   CTUI_WM_GLYPH_STOP,    /* ⏹ */
   CTUI_WM_GLYPH_REFRESH, /* ↻ */
   CTUI_WM_GLYPH_BUSY,    /* … */
+  CTUI_WM_GLYPH_BACK,    /* ◀ (forward is PLAY's ▶) */
   CTUI_WM_GLYPHS,
 } CTUI_WM_GLYPH;
 

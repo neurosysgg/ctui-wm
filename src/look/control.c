@@ -245,6 +245,10 @@ static void glyph(CTUI_WM_CANVAS *c, int x, int y, int w, int h, int inset,
   case CTUI_WM_GLYPH_PLAY:
     triangle(&g, (n - (n + 1) / 2) / 2);
     break;
+  case CTUI_WM_GLYPH_BACK:
+    g.flip = 1;
+    triangle(&g, (n - (n + 1) / 2) / 2);
+    break;
   case CTUI_WM_GLYPH_PAUSE: {
     int b = max2(1, n / 3), e = n / 6;
     bar(&g, e, 0, b, n);

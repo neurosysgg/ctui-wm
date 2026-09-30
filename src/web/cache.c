@@ -15,7 +15,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define MAGIC "ctui-wm-cache 1\n"
+/* 2 added where a redirect led; 1's entries still read */
+#define MAGIC "ctui-wm-cache 2\n"
+#define MAGIC1 "ctui-wm-cache 1\n"
 
 int ctui_wm_cache_dir(char *out, size_t cap) {
   const char *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
@@ -58,6 +60,7 @@ static int mkdirs(const char *dir) {
 
 void ctui_wm_cache_cached_free(CTUI_WM_CACHED *c) {
   free(c->body);
+  free(c->where);
   memset(c, 0, sizeof *c);
 }
 
@@ -99,12 +102,15 @@ int ctui_wm_cache_get(const char *dir, const char *url, CTUI_WM_CACHED *c) {
     return 0;
   }
   const char *p = buf, *end = buf + n;
-  char u[4096 + 256], num[2][32];
-  if (n < sizeof MAGIC - 1 || memcmp(buf, MAGIC, sizeof MAGIC - 1) != 0 ||
+  char u[4096 + 256], where[4096 + 256] = "", num[2][32];
+  int v2 = n >= sizeof MAGIC - 1 && memcmp(buf, MAGIC, sizeof MAGIC - 1) == 0;
+  if (n < sizeof MAGIC - 1 ||
+      (!v2 && memcmp(buf, MAGIC1, sizeof MAGIC1 - 1) != 0) ||
       (p += sizeof MAGIC - 1, field(&p, end, u, sizeof u)) != 0 ||
       strcmp(u, url) != 0 || field(&p, end, c->etag, sizeof c->etag) ||
       field(&p, end, c->modified, sizeof c->modified) ||
       field(&p, end, c->type, sizeof c->type) ||
+      (v2 && field(&p, end, where, sizeof where)) ||
       field(&p, end, num[0], sizeof num[0]) ||
       field(&p, end, num[1], sizeof num[1]) || p >= end || *p != '\n') {
     free(buf);
@@ -112,6 +118,11 @@ int ctui_wm_cache_get(const char *dir, const char *url, CTUI_WM_CACHED *c) {
     return 0;
   }
   p++;
+  if (where[0] && (c->where = strdup(where)) == NULL) {
+    free(buf);
+    memset(c, 0, sizeof *c);
+    return 0;
+  }
   c->fetched = strtoll(num[0], NULL, 10);
   c->max_age = strtoll(num[1], NULL, 10);
   /* the body moved to the buffer's start */
@@ -129,7 +140,8 @@ int ctui_wm_cache_put(const char *dir, const char *url,
                       const CTUI_WM_CACHED *c) {
   char path[4200], tmp[4200];
   if (!clean(url) || !clean(c->etag) || !clean(c->modified) ||
-      !clean(c->type) || path_of(dir, url, path, sizeof path) != 0 ||
+      !clean(c->type) || (c->where && !clean(c->where)) ||
+      path_of(dir, url, path, sizeof path) != 0 ||
       snprintf(tmp, sizeof tmp, "%s/.put-XXXXXX", dir) >= (int)sizeof tmp) {
     return -1;
   }
@@ -149,8 +161,9 @@ int ctui_wm_cache_put(const char *dir, const char *url,
     unlink(tmp);
     return -1;
   }
-  fprintf(f, MAGIC "%s\n%s\n%s\n%s\n%lld\n%lld\n\n", url, c->etag, c->modified,
-          c->type, c->fetched, c->max_age);
+  fprintf(f, MAGIC "%s\n%s\n%s\n%s\n%s\n%lld\n%lld\n\n", url, c->etag,
+          c->modified, c->type, c->where ? c->where : "", c->fetched,
+          c->max_age);
   if (c->len) {
     fwrite(c->body, 1, c->len, f);
   }

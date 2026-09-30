@@ -475,6 +475,25 @@ static void test_cache(void) {
   }
   CTUI_TEST_ASSERT(ctui_wm_cache_get(dir, "https://a/x", &got) == 0,
                    "a cut entry: a miss");
+  f = fopen(path, "w");
+  if (f) {
+    fputs("ctui-wm-cache 1\nhttps://a/x\n\"e\"\n\ntext/html\n5\n-1\n\nold", f);
+    fclose(f);
+  }
+  CTUI_TEST_ASSERT(ctui_wm_cache_get(dir, "https://a/x", &got) == 1 &&
+                       eq(got.body, "old") && eq(got.type, "text/html") &&
+                       !got.where,
+                   "an entry from before (version 1) still read");
+  ctui_wm_cache_cached_free(&got);
+  c.where = "https://b/moved";
+  c.etag[0] = '\0';
+  CTUI_TEST_ASSERT(ctui_wm_cache_put(dir, "https://a/w", &c) == 0 &&
+                       ctui_wm_cache_get(dir, "https://a/w", &got) == 1 &&
+                       eq(got.where, "https://b/moved") &&
+                       eq(got.body, "hello"),
+                   "where a redirect led kept with the entry");
+  ctui_wm_cache_cached_free(&got);
+  c.where = NULL;
 
   /* three entries used at different times; the oldest go first */
   char body[1000];

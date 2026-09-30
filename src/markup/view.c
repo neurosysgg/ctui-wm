@@ -1,5 +1,6 @@
 #include "markup/view.h"
 
+#include <stdio.h>
 #include <string.h>
 
 void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CTUI_WM_MARKUP *doc) {
@@ -8,6 +9,8 @@ void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CTUI_WM_MARKUP *doc) {
   v->doc = doc;
   v->top = 0;
   v->sel = -1;
+  v->goto_anchor[0] = '\0';
+  v->goto_top = 0;
   v->width = 0; /* laid out on the next render */
 }
 
@@ -24,6 +27,30 @@ static int scroll_to(CTUI_WM_MARKUP_VIEW *v, int top) {
   int moved = top != v->top;
   v->top = top;
   return moved;
+}
+
+int ctui_wm_markup_view_anchor(CTUI_WM_MARKUP_VIEW *v, const char *id) {
+  if (v->width == 0) {
+    snprintf(v->goto_anchor, sizeof v->goto_anchor, "%s", id);
+    v->goto_top = 0;
+    return 1;
+  }
+  int li = ctui_wm_markup_anchor_line(&v->lines, id);
+  if (li < 0) {
+    return 0;
+  }
+  scroll_to(v, li);
+  return 1;
+}
+
+void ctui_wm_markup_view_place(CTUI_WM_MARKUP_VIEW *v, int top, int sel) {
+  v->sel = sel >= -1 ? sel : -1;
+  if (v->width == 0) {
+    v->goto_top = top >= 0 ? top + 1 : 1;
+    v->goto_anchor[0] = '\0';
+  } else {
+    scroll_to(v, top);
+  }
 }
 
 /* the next link (dir 1) or previous one (-1) from the selected one, by
@@ -194,6 +221,10 @@ static CTUI_CELL role_cell(const CTUI_WM_MARKUP_VIEW *v, int role) {
   case CTUI_WM_MARKUP_QUOTE3:
     c.fg = CTUI_COLOR_MAGENTA;
     break;
+  case CTUI_WM_MARKUP_SEL:
+    c.fg = st->sel_fg;
+    c.bg = st->sel_bg;
+    break;
   default:
     break;
   }
@@ -228,6 +259,17 @@ static int lay_out(CTUI_WM_MARKUP_VIEW *v, int w) {
   }
   v->width = w;
   v->top = (int)(at * v->lines.nlines);
+  if (v->goto_anchor[0]) {
+    int li = ctui_wm_markup_anchor_line(&v->lines, v->goto_anchor);
+    v->top = li >= 0 ? li : v->top;
+  } else if (v->goto_top > 0) {
+    v->top = v->goto_top - 1;
+  }
+  v->goto_anchor[0] = '\0';
+  v->goto_top = 0;
+  if (v->sel >= v->lines.nlinks) {
+    v->sel = -1;
+  }
   return 0;
 }
 
@@ -260,6 +302,15 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
   v->bar_shown = w < self->w;
   v->page = self->h;
   scroll_to(v, v->top);
+  if (v->roles) {
+    CTUI_CELL paper = v->roles[CTUI_WM_MARKUP_TEXT];
+    paper.attr = 0;
+    for (int r = 0; r < self->h; r++) {
+      for (int c = 0; c < w; c++) {
+        ctui_widget_putc_cell(self, comp, r, c, ' ', &paper);
+      }
+    }
+  }
   for (int r = 0; r < self->h && v->top + r < v->lines.nlines; r++) {
     const CTUI_WM_MARKUP_LINE *line = &v->lines.lines[v->top + r];
     int col = 0;
@@ -268,9 +319,8 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
       CTUI_CELL cell = role_cell(v, x->role);
       cell.attr |= x->attr;
       if (x->link >= 0 && x->link == v->sel) {
-        cell.color_mode = CTUI_COLOR_MODE_BASIC;
-        cell.fg = st->sel_fg;
-        cell.bg = st->sel_bg;
+        cell = role_cell(v, CTUI_WM_MARKUP_SEL);
+        cell.attr |= x->attr;
       }
       col = draw(self, comp, r, col, w, v->lines.text + x->off, x->len, &cell);
     }

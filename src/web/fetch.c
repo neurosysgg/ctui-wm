@@ -148,6 +148,9 @@ static void answer_cached(CTUI_WM_FETCHED *r, CTUI_WM_CACHED *c, int from) {
   r->len = c->len;
   c->body = NULL;
   snprintf(r->type, sizeof r->type, "%s", c->type);
+  free(r->url);
+  r->url = c->where;
+  c->where = NULL;
   r->from = from;
 }
 
@@ -435,10 +438,16 @@ static void net(CTUI_WM_FETCH *f, JOB *j) {
   r->status = rep.status;
   r->body = rep.body;
   r->len = rep.len;
+  if (rep.url && strcmp(rep.url, j->url) != 0) {
+    r->url = strdup(rep.url);
+  }
   header(f, &rep, "Content-Type", r->type, sizeof r->type);
   if (cache && store && rep.status == 200) {
-    CTUI_WM_CACHED n = {
-        .body = rep.body, .len = rep.len, .fetched = now, .max_age = age};
+    CTUI_WM_CACHED n = {.body = rep.body,
+                        .len = rep.len,
+                        .fetched = now,
+                        .max_age = age,
+                        .where = r->url};
     header(f, &rep, "ETag", n.etag, sizeof n.etag);
     header(f, &rep, "Last-Modified", n.modified, sizeof n.modified);
     snprintf(n.type, sizeof n.type, "%s", r->type);
@@ -874,11 +883,14 @@ int ctui_wm_fetch_take(CTUI_WM_FETCH *f, CTUI_WM_FETCHED *out) {
   }
   *out = j->res;
   j->res.body = NULL;
+  j->res.url = NULL;
   job_free(j);
   return 1;
 }
 
 void ctui_wm_fetched_free(CTUI_WM_FETCHED *r) {
   free(r->body);
+  free(r->url);
   r->body = NULL;
+  r->url = NULL;
 }

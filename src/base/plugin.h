@@ -117,6 +117,9 @@ typedef struct {
    * LF), in body's allocation after it; header() looks one up */
   const char *headers;
   size_t headers_len;
+  /* where the reply came from when redirects moved it (the fragment
+   * dropped), in body's allocation after the headers; NULL: req->url */
+  const char *url;
 } CTUI_WM_HTTP_REPLY;
 
 /* where http_stream() hands a reply as it arrives */

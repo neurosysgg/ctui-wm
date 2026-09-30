@@ -43,7 +43,9 @@ typedef struct {
   int status; /* HTTP's (200 for a cache answer); 0 = failed, see err */
   char *body; /* malloc'd, NUL-terminated; free with fetched_free() */
   size_t len;
-  char type[128];        /* Content-Type, "" if none */
+  char type[128]; /* Content-Type, "" if none */
+  char *url;      /* malloc'd: where redirects led (the cache's copy remembers
+                   * it too), NULL = the URL asked for */
   long long retry_after; /* a 429/503's Retry-After in seconds, 0 */
   int from;              /* CTUI_WM_FETCH_* */
   char err[192];

@@ -478,9 +478,12 @@ static void view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     body.buf += 1;
   }
   g_mv_area = body;
-  if (g_view_err[0]) {
-    note(&body, comp, 1, g_view_err, st->error_fg);
-  } else if (g_page_loading) {
+  if (g_view_page && g_pg.view.doc) {
+    /* a failure or a fetch meanwhile: on the status line */
+    ctui_wm_markup_view_draw(&g_pg.view, &body, comp);
+  } else if (g_view_page && g_pg.err[0]) {
+    note(&body, comp, 1, g_pg.err, st->error_fg);
+  } else if (g_view_page) {
     note(&body, comp, 1, "fetching the page…", st->dim_fg);
   } else if (g_mv.doc) {
     ctui_wm_markup_view_draw(&g_mv, &body, comp);
@@ -516,10 +519,15 @@ void ctui_wm_feeds_rd_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     text = ctui_wm_feeds_rd_svc_hint();
   } else if (!text[0]) {
     fg = st->dim_fg;
-    text = g_view ? "q back \xc2\xb7 n/p next/previous \xc2\xb7 Tab a link, "
-                    "Enter opens it (no link: the page) \xc2\xb7 o browser "
-                    "\xc2\xb7 s star \xc2\xb7 m unread \xc2\xb7 y copy link "
-                    "\xc2\xb7 P/D/d episode"
+    text = g_view && g_view_page
+               ? "q the item's text \xc2\xb7 Tab a link, Enter follows "
+                 "\xc2\xb7 \xe2\x8c\xab back \xc2\xb7 r reader mode "
+                 "\xc2\xb7 o browser \xc2\xb7 y copy link \xc2\xb7 ^R "
+                 "reload"
+           : g_view ? "q back \xc2\xb7 n/p next/previous \xc2\xb7 Tab a link, "
+                      "Enter opens it (no link: the page) \xc2\xb7 o browser "
+                      "\xc2\xb7 s star \xc2\xb7 m unread \xc2\xb7 y copy link "
+                      "\xc2\xb7 P/D/d episode"
            : g_focus == FOCUS_SIDE
                ? "Enter shows \xc2\xb7 a add \xc2\xb7 e rename \xc2\xb7 f "
                  "folder \xc2\xb7 d remove \xc2\xb7 r/R refresh \xc2\xb7 Tab "

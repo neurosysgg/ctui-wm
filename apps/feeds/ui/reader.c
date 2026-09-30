@@ -10,6 +10,7 @@
 #include "notice.h"
 #include "refresh.h"
 
+#include "app/pagelook.h"
 #include "base/charset.h"
 #include "web/cache.h"
 #include "web/url.h"
@@ -39,9 +40,10 @@ int g_nrefs;
 CTUI_TABLE g_list;
 char g_filter[256];
 
-int g_view, g_view_row, g_view_page, g_page_loading;
-char g_view_err[512];
+int g_view, g_view_row, g_view_page;
+CTUI_WM_PAGE g_pg;
 CTUI_WM_MARKUP_VIEW g_mv;
+static CTUI_CELL g_roles[CTUI_WM_MARKUP_ROLES]; /* the look's, if any */
 CTUI_WIDGET g_mv_area;
 
 CTUI_DIALOG g_dlg = {.progress = -1};
@@ -57,7 +59,7 @@ static unsigned char *g_dirty; /* per feed: flags to save */
 static int g_ndirty;
 
 /* a fetch on its way */
-enum { JOB_REFRESH, JOB_ADD, JOB_PAGE, JOB_SVC };
+enum { JOB_REFRESH, JOB_ADD, JOB_SVC };
 typedef struct {
   unsigned id;
   int kind, hop;
@@ -320,6 +322,17 @@ static void body_show(void) {
                                       : NULL);
 }
 
+/* the page view emptied (its history too): each item starts anew */
+static void page_reset(void) {
+  int reader = g_pg.fx ? g_pg.reader : 1;
+  ctui_wm_page_free(&g_pg);
+  ctui_wm_page_init(&g_pg, g_fx);
+  g_pg.reader = reader;
+  g_pg.view.style = &g_sh.style;
+  g_pg.view.roles = g_sh.has_look ? g_roles : NULL;
+  g_view_page = 0;
+}
+
 void ctui_wm_feeds_rd_open(int row) {
   CTUI_WM_FEEDS_ITEM *it = ctui_wm_feeds_rd_item(row, NULL);
   if (!it) {
@@ -327,8 +340,7 @@ void ctui_wm_feeds_rd_open(int row) {
   }
   g_view = 1;
   g_view_row = row;
-  g_view_page = g_page_loading = 0;
-  g_view_err[0] = '\0';
+  page_reset();
   ctui_table_select(&g_list, row);
   flag(row, CTUI_WM_FEEDS_READ, 1);
   body_show();
@@ -336,16 +348,8 @@ void ctui_wm_feeds_rd_open(int row) {
 
 void ctui_wm_feeds_rd_close(void) {
   g_view = 0;
-  g_view_page = g_page_loading = 0;
-  g_view_err[0] = '\0';
+  page_reset();
   ctui_wm_markup_view_set(&g_mv, NULL);
-  for (int i = 0; i < g_njobs; i++) {
-    if (g_jobs[i].kind == JOB_PAGE) {
-      ctui_wm_fetch_cancel(g_fx, g_jobs[i].id);
-      g_jobs[i] = g_jobs[--g_njobs];
-      i--;
-    }
-  }
   save_dirty();
 }
 
@@ -403,10 +407,12 @@ void ctui_wm_feeds_rd_page(void) {
     return;
   }
   if (g_view_page) {
-    /* back to the feed's text */
+    /* back to the feed's text (the page kept: Enter shows it again) */
     g_view_page = 0;
-    g_view_err[0] = '\0';
-    body_show();
+    return;
+  }
+  if (g_pg.cur.url || g_pg.job) {
+    g_view_page = 1;
     return;
   }
   if (!it->link || (strncmp(it->link, "https://", 8) != 0 &&
@@ -414,40 +420,23 @@ void ctui_wm_feeds_rd_page(void) {
     ctui_wm_feeds_rd_status(0, "this item links no web page");
     return;
   }
-  if (!job_new(JOB_PAGE, it->link)) {
+  if (ctui_wm_page_open(&g_pg, it->link) != 0) {
     ctui_wm_feeds_rd_status(1, "can't fetch: out of memory");
     return;
   }
-  g_page_loading = 1;
   g_view_page = 1;
-  g_view_err[0] = '\0';
 }
 
-static void page_came(const CTUI_WM_FETCHED *r) {
-  g_page_loading = 0;
+/* a fetch result the page view took: what came, said */
+static void page_came(void) {
   if (!g_view || !g_view_page) {
     return;
   }
-  if (r->status != 200) {
-    if (r->status) {
-      snprintf(g_view_err, sizeof g_view_err, "the page: HTTP %d", r->status);
-    } else {
-      snprintf(g_view_err, sizeof g_view_err, "the page: %s",
-               r->err[0] ? r->err : "failed");
-    }
-    return;
+  if (g_pg.err[0]) {
+    ctui_wm_feeds_rd_status(1, "%s", g_pg.err);
+  } else if (!g_pg.job) {
+    ctui_wm_feeds_rd_status(0, "%s", g_pg.title);
   }
-  char cs[64] = "";
-  if (!ctui_wm_charset_of_type(r->type, cs, sizeof cs)) {
-    ctui_wm_charset_sniff(r->body, r->len < 4096 ? r->len : 4096, cs,
-                          sizeof cs);
-  }
-  CTUI_WM_BUF u = {0};
-  ctui_wm_charset_utf8(cs, r->body, r->len, &u);
-  ctui_wm_markup_view_set(&g_mv, ctui_wm_markup_html(u.s ? u.s : "", u.len));
-  free(u.s);
-  ctui_wm_feeds_rd_status(0, "the linked page (reader mode comes later) "
-                             "\xc2\xb7 Enter again: the feed's text");
 }
 
 void ctui_wm_feeds_rd_link(const char *url) {
@@ -456,9 +445,7 @@ void ctui_wm_feeds_rd_link(const char *url) {
   }
   char abs[4096];
   CTUI_WM_FEEDS_ITEM *it = ctui_wm_feeds_rd_item(g_view_row, NULL);
-  const char *base = g_view_page && it && it->link ? it->link
-                     : it && it->link              ? it->link
-                                                   : "";
+  const char *base = it && it->link ? it->link : "";
   if (ctui_wm_url_join(base, url, abs, sizeof abs) != 0) {
     snprintf(abs, sizeof abs, "%s", url);
   }
@@ -467,9 +454,30 @@ void ctui_wm_feeds_rd_link(const char *url) {
     ctui_wm_feeds_rd_status(0, "%s: only web links open from here", abs);
     return;
   }
-  int failed = ctui_wm_appshell_open(&g_sh, abs) != 0;
+  ctui_wm_feeds_rd_outside(abs);
+}
+
+void ctui_wm_feeds_rd_outside(const char *url) {
+  int failed = ctui_wm_appshell_open(&g_sh, url) != 0;
   ctui_wm_feeds_rd_status(failed, "%s %s", failed ? "can't open" : "opened",
-                          abs);
+                          url);
+}
+
+void ctui_wm_feeds_rd_follow(const char *url) {
+  if (!url) {
+    return;
+  }
+  char abs[4096];
+  CTUI_WM_FEEDS_ITEM *it = ctui_wm_feeds_rd_item(g_view_row, NULL);
+  if (ctui_wm_url_join(it && it->link ? it->link : "", url, abs, sizeof abs) !=
+      0) {
+    snprintf(abs, sizeof abs, "%s", url);
+  }
+  if (ctui_wm_page_open(&g_pg, abs) == 0) {
+    g_view_page = 1;
+  } else {
+    ctui_wm_feeds_rd_link(url);
+  }
 }
 
 void ctui_wm_feeds_rd_browser(int row) {
@@ -484,7 +492,12 @@ void ctui_wm_feeds_rd_browser(int row) {
 
 void ctui_wm_feeds_rd_copy(int row) {
   CTUI_WM_FEEDS_ITEM *it = ctui_wm_feeds_rd_item(row, NULL);
-  const char *s = g_view ? ctui_wm_markup_view_link(&g_mv) : NULL;
+  char page[4096];
+  const char *s =
+      g_view && g_view_page
+          ? (ctui_wm_page_link(&g_pg, page, sizeof page) == 0 ? page : NULL)
+      : g_view ? ctui_wm_markup_view_link(&g_mv)
+               : NULL;
   if (!s) {
     s = it ? it->link : NULL;
   }
@@ -675,6 +688,10 @@ static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   int any = 0;
   while (ctui_wm_fetch_take(g_fx, &r)) {
     any = 1;
+    if (ctui_wm_page_take(&g_pg, &r)) {
+      page_came();
+      continue;
+    }
     ctui_wm_feeds_rd_media_took(&r);
     for (int k = 0; k < g_njobs; k++) {
       if (g_jobs[k].id != r.id) {
@@ -686,10 +703,8 @@ static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
         refresh_came(&j, &r);
       } else if (j.kind == JOB_SVC) {
         ctui_wm_feeds_rd_svc_took(j.svc, j.purpose, &r);
-      } else if (j.kind == JOB_ADD) {
-        add_came(&j, &r);
       } else {
-        page_came(&r);
+        add_came(&j, &r);
       }
       break;
     }
@@ -907,6 +922,7 @@ int ctui_wm_feeds_ui_reader(const char *folder, const char *feed) {
     return 1;
   }
   dirty_fit();
+  page_reset();
 
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
   if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
@@ -920,6 +936,10 @@ int ctui_wm_feeds_ui_reader(const char *folder, const char *feed) {
   g_list.header = 1;
   g_list.sort_col = -1;
   g_mv.style = &g_sh.style;
+  if (g_sh.has_look) {
+    ctui_wm_pagelook_roles(&g_sh.look, g_roles);
+    g_mv.roles = g_roles;
+  }
   g_dlg.style = &g_sh.style;
   g_header_w =
       ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_feeds_rd_header_render,
@@ -980,6 +1000,7 @@ int ctui_wm_feeds_ui_reader(const char *folder, const char *feed) {
 
   save_dirty();
   ctui_wm_feeds_notice_close(&g_notice);
+  ctui_wm_page_free(&g_pg);
   ctui_wm_fetch_free(g_fx);
   ctui_wm_feeds_rd_svc_free();
   ctui_wm_feeds_rd_media_free();

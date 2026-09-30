@@ -16,6 +16,7 @@
 #include "app/appshell.h"
 #include "base/plugin.h"
 #include "markup/view.h"
+#include "web/page.h"
 
 #include "ctui.h"
 #include "widgets/dialog.h"
@@ -51,11 +52,11 @@ extern CTUI_TABLE g_list;
 extern char g_filter[256]; /* words the titles must have, "" = all */
 
 /* --- the open item --- */
-extern int g_view;      /* shown over the list */
-extern int g_view_row;  /* its row in the list */
-extern int g_view_page; /* the linked page is shown instead of the text */
-extern int g_page_loading;
-extern char g_view_err[512];
+extern int g_view;        /* shown over the list */
+extern int g_view_row;    /* its row in the list */
+extern int g_view_page;   /* the page view is shown instead of the text */
+extern CTUI_WM_PAGE g_pg; /* the item's linked page and the pages its
+                           * links lead to (web/page.h) */
 extern CTUI_WM_MARKUP_VIEW g_mv;
 extern CTUI_WIDGET g_mv_area;
 
@@ -96,6 +97,11 @@ void ctui_wm_feeds_rd_add(const char *typed);
 void ctui_wm_feeds_rd_browser(int row);
 void ctui_wm_feeds_rd_copy(int row);
 void ctui_wm_feeds_rd_link(const char *url);
+/* url (a link in the item's text) in the page view, relative ones against
+ * the item's link; another scheme: rd_link()'s */
+void ctui_wm_feeds_rd_follow(const char *url);
+/* url with the default app (the browser), said on the status line */
+void ctui_wm_feeds_rd_outside(const char *url);
 void ctui_wm_feeds_rd_rename(int feed, const char *name);
 void ctui_wm_feeds_rd_move(int feed, const char *folder);
 void ctui_wm_feeds_rd_remove(int feed);

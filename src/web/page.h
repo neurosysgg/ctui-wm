@@ -1,0 +1,102 @@
+#ifndef CTUI_WM_WEB_PAGE_H
+#define CTUI_WM_WEB_PAGE_H
+
+#include "markup/view.h"
+#include "web/fetch.h"
+
+#include <stddef.h>
+
+/* The page view (PLAN.md "Integrations", i5): what ctui-feeds' linked
+ * pages and ctui-web show. A URL is fetched through the app's fetcher (the
+ * cache in front), turned into UTF-8 (the Content-Type's charset, else
+ * the page's own), parsed by its type -- HTML in reader mode
+ * (markup_page(); `r` shows all of it, from the copy kept), markdown,
+ * plain text -- and shown in a markup view. Links are followed inside it:
+ * relative ones against the page's <base> or its URL after redirects,
+ * "#name" scrolled to, the history kept both ways with each page's place
+ * (first line, selected link) and, for the last few, its bytes, so going
+ * back needs no net. What isn't a page (another scheme, a PDF, an image)
+ * is handed to the app (ctui_wm_page_key(): OUTSIDE, p->outside).
+ *
+ * The app owns the fetcher and reads its results: each goes to
+ * ctui_wm_page_take() first, which takes the page's own. */
+
+typedef struct {
+  char *url;  /* its fragment kept */
+  char *body; /* its bytes as they came (NULL once dropped: fetched again) */
+  size_t len;
+  char type[128];
+  int top, sel; /* its place when left */
+} CTUI_WM_PAGE_STOP;
+
+typedef struct {
+  CTUI_WM_MARKUP_VIEW view; /* its style/roles are the app's to set */
+  CTUI_WM_FETCH *fx;
+  int reader; /* reader mode (on after init) */
+  /* shown: its URL (after redirects, its fragment kept; NULL = none yet),
+   * bytes, title (the page's <title>, else the URL) */
+  CTUI_WM_PAGE_STOP cur;
+  char title[256];
+  char base[4096]; /* what its links resolve against */
+  /* the fetch running (0 none), for want (the URL asked for) */
+  unsigned job;
+  char *want;
+  int want_push; /* the shown page goes onto the back stack when it comes */
+  int refreshes; /* meta refreshes followed in a row */
+  char err[256]; /* the last fetch's failure, "" if none */
+  char outside[4096]; /* KEY_OUTSIDE's URL */
+  CTUI_WM_PAGE_STOP *back, *fwd;
+  int nback, nfwd, capback, capfwd;
+} CTUI_WM_PAGE;
+
+/* p empty (nothing shown), fetching through fx */
+void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx);
+void ctui_wm_page_free(CTUI_WM_PAGE *p);
+
+/* url (absolute, any fragment) opened: fetched (a same-page "#name"
+ * only scrolled), the page shown now going onto the back stack once it
+ * comes. 0, or -1 (not http(s): nothing done; out of memory) */
+int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url);
+/* the shown page fetched again past the cache */
+int ctui_wm_page_reload(CTUI_WM_PAGE *p);
+/* stops the fetch running */
+void ctui_wm_page_stop(CTUI_WM_PAGE *p);
+/* back / forward one page: 1, or 0 if there's none that way */
+int ctui_wm_page_back(CTUI_WM_PAGE *p);
+int ctui_wm_page_forward(CTUI_WM_PAGE *p);
+/* reader mode on or off, the shown page parsed again */
+void ctui_wm_page_set_reader(CTUI_WM_PAGE *p, int on);
+
+/* a fetch result: 1 if it was the page's (taken: shown, or its error in
+ * p->err; r freed either way), 0 if it's someone else's (r untouched) */
+int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r);
+
+/* ref (a link as written) made absolute against the shown page into out:
+ * 0, or -1 */
+int ctui_wm_page_resolve(const CTUI_WM_PAGE *p, const char *ref, char *out,
+                         size_t cap);
+/* the selected link as an absolute URL, else the page's own: 0, or -1 if
+ * there's neither */
+int ctui_wm_page_link(const CTUI_WM_PAGE *p, char *out, size_t cap);
+
+/* the selected link followed: an http(s) one opened here, "#name"
+ * scrolled to. What it did (CTUI_WM_PAGE_*) */
+int ctui_wm_page_follow(CTUI_WM_PAGE *p);
+
+enum {
+  CTUI_WM_PAGE_NONE = 0, /* not the page's: the app's key */
+  CTUI_WM_PAGE_DONE,     /* taken (scrolled, followed, went back, ...) */
+  CTUI_WM_PAGE_OUTSIDE,  /* a link it doesn't show: p->outside, the app's */
+  CTUI_WM_PAGE_START,    /* back with nothing before: the app's (ctui-feeds
+                          * goes back to the item's text) */
+};
+
+/* the view's keys, and Enter (follow the selected link), Backspace /
+ * Alt+Left (back), Alt+Right (forward), ctrl+r / F5 (reload past the
+ * cache), Esc while loading (stop). What it did (CTUI_WM_PAGE_*) */
+int ctui_wm_page_key(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp);
+/* the mouse: the view's; a click on a link follows it */
+int ctui_wm_page_mouse(CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
+                       const CTUI_MOUSE_EVENT_DATA *m);
+
+#endif

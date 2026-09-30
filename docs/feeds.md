@@ -58,11 +58,20 @@ Enter opens an item over the list: its title, feed, author, date, link,
 then its text (the feed's HTML drawn as text; nothing is fetched for it,
 images show as their description). Opening an item marks it read. When
 the feed carries no text (only a link), Enter fetches the linked page and
-shows that instead (Enter again: back); `o` opens it in your browser.
+shows that instead, in reader mode (Enter again: back); `o` opens it in
+your browser.
+
+A link in the item's text (Tab to it, Enter, or a click) opens in the
+same page view as [ctui-web](web.md#reading-a-page)'s: reader mode (`r`
+switches), links followed there, ⌫ / Alt+← back and Alt+→ forward
+through the pages (back from the first: the item's text again), F5 /
+ctrl+r fetch the page again, `o` / `y` open or copy the selected link
+(else the page's), `q` / Esc / ← back to the item's text. With a `"look"`
+in the config, the item and its pages are drawn in it.
 
 | Key | In the list | In an item |
 | --- | --- | --- |
-| Enter | open the item | the selected link; no link selected: the page |
+| Enter | open the item | the selected link (in the page view); none selected: the linked page |
 | → / l | open the item | |
 | ← / h | to the feeds | back to the list |
 | ↑ ↓ / j k | move | scroll (Space, b: a page) |
