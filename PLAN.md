@@ -16,7 +16,8 @@ query` (the default site) in the browser; a registry in
 (`sites add PAGE` = OpenSearch discovery, imports from Zen/Firefox and
 DuckDuckGo's bangs, `sites check`). Tests 3465/0, SAN, lint, fuzz clean;
 headless-verified (the popup under pty_harness, discovery and check
-against the real sites). Not user-tried, not installed.
+against the real sites). Committed, installed, user-confirmed working
+(after a reload).
 
 Session 112 combined the uncommitted docs with the integrations plan
 (HISTORY.md session 112): `make install-autostart` for the watchers,
@@ -190,7 +191,7 @@ STARTTLS or 465 and whether their servers file the Sent copy themselves
 (we APPEND for all but Gmail/Outlook hosts). **Mail b3 is done** (session 111, committed, user-confirmed working).
 **i4 is built** (session 112, committed, not user-tried): `make install`,
 then in ctui-feeds `P` / `D` / `d` on a podcast's episode. **i6a is
-built** (session 113, not user-tried): `make install` (the shipped list
+built** (session 113, committed, user-confirmed): `make install` (the shipped list
 goes to `~/.local/share/ctui-wm/sites.json`), then `systemctl --user
 reload ctui-wm` -- the popup is new each time, but opening a search is
 the supervisor's (an older one drops the `search` message silently;
@@ -1107,7 +1108,7 @@ steps so `html.c` and the shared helpers have one writer at a time.
   the registry idea in ctui-wm-integrations.md "Ideas noted" is i6's
   launcher hooks and Search backends widened; the engines become
   entries).
-  - **i6a done** (session 113, HISTORY.md; not user-tried): as planned
+  - **i6a done** (session 113, HISTORY.md; user-confirmed): as planned
     below, with `ctui-web` begun as the words (`sites add|remove|default|
     import|check`, `search`); the importers found the user's Zen has no
     engines of their own (only built-ins, no URLs) and no bookmark
