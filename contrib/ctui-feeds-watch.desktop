@@ -1,3 +1,6 @@
+# Installed by `make install-autostart`, which puts the binary's full path
+# into Exec=: systemd's autostart generator looks a bare name up in
+# /usr/local/bin:/usr/bin only, not in ~/.local/bin (docs/feeds.md).
 [Desktop Entry]
 Type=Application
 Name=ctui-feeds watcher

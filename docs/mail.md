@@ -218,9 +218,17 @@ keeps it in memory (not on disk; the process can't be core-dumped); OAuth2
 access tokens are fetched as needed and never written anywhere either.
 It uses about 5 MB.
 
-One runs per session. To start it with every session, copy its autostart
-entry (ctui-wm runs XDG autostart entries, and so does any other desktop):
+One runs per session. To start it with every session, install its autostart
+entry (systemd starts XDG autostart entries under ctui-wm, as any other
+desktop does), with the full path filled in:
 
 ```sh
-cp contrib/ctui-mail-watch.desktop ~/.config/autostart/
+make install-autostart WATCHERS=ctui-mail
 ```
+
+(Without `WATCHERS=` it installs both watchers', ctui-mail's and
+ctui-feeds'.) The entry gets the installed binary's full path: systemd
+starts the autostart entries with a PATH of only `/usr/local/bin:/usr/bin`,
+so a bare `ctui-mail` in `~/.local/bin` would be skipped at login
+(`journalctl --user -b | grep autostart-generator` says "Exec binary ...
+does not exist").

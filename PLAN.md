@@ -208,8 +208,8 @@ way recording keeps 10 s ready), or a page-cache miss becomes a dropout.
 **Later, when the user has feeds to follow: they try ctui-feeds**
 (`make install`, `ctui-feeds add` a few or `ctui-feeds import` an OPML,
 then `ctui-feeds`, and `ctui-feeds watch` in a background shell; the
-autostart entry is theirs to copy: `cp contrib/ctui-feeds-watch.desktop
-~/.config/autostart/`). Session 97 put a list of feeds that answered our
+autostart entry is theirs to install: `make install-autostart
+WATCHERS=ctui-feeds`). Session 97 put a list of feeds that answered our
 client into its HISTORY entry. i3 is committed (session 101), so are
 the feed sources' s0 + s3 (session 101; single repository feeds
 and the lists user-confirmed, session 108).
@@ -225,8 +225,8 @@ and i4 (enclosures); s1 + s2 are built and committed (session 103); the
 user tried the feed sources (session 108: everything checks out, GitHub's
 lists too); s2b (SoundCloud tracks via api-v2) parked. The reader (b1) is
 committed and user-confirmed live (session 94). The watcher's autostart
-entry stays the user's call (`cp contrib/ctui-mail-watch.desktop
-~/.config/autostart/`). ctui-git's GitHub steps a-e are done and
+entry is in place (the user's, with the full path; `make
+install-autostart` writes it that way now). ctui-git's GitHub steps a-e are done and
 committed; steps f+ (a local repo's GitHub side) stay in its section.
 
 **Side gig, the Apex Pro keyboard** (its section below): step 1 done

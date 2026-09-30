@@ -204,8 +204,15 @@ lets them go. One runs per user; a second one says so and exits. To
 have it start with the session:
 
 ```sh
-cp contrib/ctui-feeds-watch.desktop ~/.config/autostart/
+make install-autostart WATCHERS=ctui-feeds
 ```
+
+(Without `WATCHERS=` it installs both watchers', ctui-mail's and
+ctui-feeds'.) The entry gets the installed binary's full path: systemd
+starts the autostart entries with a PATH of only `/usr/local/bin:/usr/bin`,
+so a bare `ctui-feeds` in `~/.local/bin` would be skipped at login
+(`journalctl --user -b | grep autostart-generator` says "Exec binary ...
+does not exist").
 
 Its log is `~/.local/state/ctui-wm/apps/feeds.log`.
 

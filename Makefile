@@ -536,6 +536,22 @@ install-pam:
 
 .PHONY: install-pam
 
+# the watchers' XDG autostart entries (contrib/ctui-NAME-watch.desktop) with
+# Exec= pointing at the installed binary: systemd's autostart generator looks
+# a bare name up in /usr/local/bin:/usr/bin only, so one in ~/.local/bin would
+# be skipped at login. `make install-autostart WATCHERS=ctui-mail` for one.
+AUTOSTART_DIR ?= $(HOME)/.config/autostart
+WATCHERS ?= ctui-mail ctui-feeds
+install-autostart:
+	mkdir -p $(AUTOSTART_DIR)
+	for a in $(WATCHERS); do \
+		sed -e '/^#/d' -e "s|^Exec=$$a |Exec=$(PREFIX)/bin/$$a |" \
+			contrib/$$a-watch.desktop > $(AUTOSTART_DIR)/$$a-watch.desktop \
+			|| exit 1; \
+	done
+
+.PHONY: install-autostart
+
 # a wl-copy/wl-paste stand-in for testing the clipboard (tools/wlclip_tool.c)
 tools/wlclip_tool: tools/wlclip_tool.c $(GEN)
 	$(CC) $(CFLAGS) -o $@ $< gen/ext-data-control-v1-protocol.c -lwayland-client

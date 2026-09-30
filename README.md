@@ -60,7 +60,8 @@ plugins in `~/.local/lib/ctui-wm`,
 the manual in `~/.local/share/doc/ctui-wm`, and a systemd user unit in
 `~/.config/systemd/user/` (`systemctl --user start ctui-wm`, `reload`
 re-reads the config or switches to a newly installed binary in place, see
-`docs/cli.md`). Logs go to `ctui.log` files under
+`docs/cli.md`). `make install-autostart` starts the mail and feeds
+watchers with every session (`WATCHERS=ctui-mail` for one). Logs go to `ctui.log` files under
 `~/.local/state/ctui-wm/` (the supervisor's, plus one directory per
 zone). Pass `-v` for full verbosity.
 
