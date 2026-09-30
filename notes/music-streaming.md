@@ -185,6 +185,135 @@ library, queue, playback on a Connect device) on a personal key. Nobody
 officially lets a native Linux client *play* the stream; Qobuz might,
 by email.
 
+## Qobuz in depth (the user's pick; checked 2026-09-30)
+
+The end goal (the user): the big local collection + something for on
+the go / non-permanent listening, both in the TUI.
+
+**Plans**: Studio (12.99 USD/month, 10.83 billed yearly; streaming up
+to 24/192, offline in the official mobile apps) and Sublime (yearly
+only, ~180 USD: Studio + up to 60 % off Hi-Res purchases). Duo/family/
+student variants. The **store** is separate: albums/tracks bought as
+DRM-free FLAC (or MP3/16-bit), kept without any subscription. No
+official Linux desktop app: play.qobuz.com in the browser (MPRIS via
+the browser).
+
+**Purchases, officially**: qobuz.com > My purchases > Download >
+"Download from browser" -> a quality pick -> a .zip (Qobuz's help calls
+this *the* route for Linux, where Qobuz Downloader, the July 2024
+purchase app, doesn't exist yet). Buying: on the site/apps only; no
+purchase endpoint for third parties is known.
+
+**The API** (v0.2, REST, partner-only; app_id + secret on request from
+api@qobuz.com, approval not guaranteed): `purchase/getUserPurchases`
+(bought albums/tracks, a `hires_purchased` flag), `track/getFileUrl`
+(signed CDN URLs; `intent=download` for purchases: format_id 5 = MP3
+320, 6 = 16/44.1 FLAC, 7 = 24/<=96, 27 = 24/>96; a purchase gets only
+the format it was bought in), plus catalogue search, favorites,
+playlists. Requests are signed: MD5 over method + sorted params + a
+timestamp + the app secret (`request_sig`).
+
+**The hobby tools** (qobuz-dl, streamrip, qobuz-cli, qbzstoredl, ...):
+none has its own key. They download play.qobuz.com's `bundle.js`, pull
+the web player's app_id and its base64'd secrets out of it, try each
+secret against `track/getFileUrl` until one signs, log in with the
+user's email/password (or token), and follow Qobuz's rotations by
+re-scraping. Two separate issues:
+- *Borrowed credentials*: every one of them runs as Qobuz's own web
+  player -- the API terms' problem (harmonist issue #605 says it
+  plainly and asks Qobuz for a partner id instead).
+- *What they fetch*: most download **subscription streams** as files to
+  keep. No DRM is broken (the FLAC is plain), but files kept past the
+  subscription is music not paid for: the line the user doesn't cross.
+  Fetching **purchases** is fine in substance -- it's what the zip
+  gives.
+
+**For ctui-wm**, clean first:
+1. Local collection = the base (ctui-audio / a library view; for the
+   phone a self-hosted Navidrome (OpenSubsonic) + an iOS Subsonic
+   client: the collection on the go, official everything).
+2. Qobuz purchases land in it: now by the browser zip (a
+   `ctui-music import FILE.zip` that unpacks + tags into the collection
+   is trivial); with a partner key, a purchases sync (getUserPurchases
+   -> getFileUrl intent=download -> the collection, only what's new).
+3. Non-permanent listening = the subscription in Qobuz's own apps on
+   the phone (offline included) and play.qobuz.com at the desk (the
+   media widget follows it); with a partner key, streaming inside
+   ctui-music too (plain FLAC -> our player, no browser).
+4. The ask: an email to api@qobuz.com describing a personal,
+   non-commercial Linux TUI client (purchases sync + library +
+   playback for subscribers). Costs nothing; the user's to send.
+   Without it: 1, the zip import and the official apps all work.
+
+## Qobuz the web player's way: the user's decision (session 110 side note)
+
+The user's line: run as the web player does (its app id + secret, which
+every browser is sent in play.qobuz.com's bundle.js) -- no DRM, no
+crypto beyond the MD5 request signature, nothing the browser doesn't
+do. Only (a) streaming while the subscription is active, the audio kept
+temporary and ideally non-extractable, and (b) downloads of *bought*
+music only. A partner key of our own is the step after it works.
+Still against the API terms (credentials not issued to us): account
+risk small, accepted by the user.
+
+Where the web player's behaviour is the bar, three things to match:
+- **Play reporting**: the web player reports each play
+  (`track/reportStreamingStart` with {track_id, date, user_id,
+  format_id}; `track/reportStreamingEndJson`, batches of up to 50,
+  duration played) -- that's what pays the artists. Ours does the same
+  (kalinka-plugin-qobuz issue #9 did exactly this).
+- **No files for streams**: the web player never writes one. Ours
+  streams into memory (a bounded read-ahead buffer, no disk cache),
+  has no save/export for streamed tracks, never logs or shows the
+  signed URLs. Honest limit: on the user's own machine nothing is truly
+  non-extractable (the browser's devtools show the FLAC URL too); the
+  guarantee is "no easier than the web player, never by accident".
+- **Subscription checked**: at login (the user's subscription/rights in
+  `user/login`'s reply) and per track (a non-subscriber's getFileUrl
+  comes back as a 30 s sample, as far as known -- confirm in q0:
+  treated as "no subscription", not
+  played as if whole).
+Downloads: only items `purchase/getUserPurchases` lists,
+`intent=download`, in the format bought -- what the zip gives.
+
+The secret: scraped at run time from play.qobuz.com (never in the repo
+or config), kept in the state dir, re-scraped when getFileUrl answers
+400 (a rotation). Login: open question -- Qobuz changed its web login
+in 2025 (streamrip #854: a token method); email/password `user/login`
+may or may not still work; the user's token from their own browser
+session is the fallback. Credentials are the user's to enter/run live.
+
+What's already here: plugins/net (HTTPS, http_stream for bodies as
+they arrive, Range for seeking), src/base/json, an MD5
+(`ctui_wm_files_md5_hex` in apps/files: moves to src/base with a second
+user), libsndfile (FLAC from memory via virtual I/O), PipeWire output
+(ctui-audio's pw_thread_loop), MPRIS on the reading side
+(src/services/media.c; a player needs the serving side). ctui-mus
+(~/Projects/ctui-mus) is the local-collection player (own FLAC/MP3
+decoders, library view): where Qobuz lives is the user's call.
+
+Draft steps (sizes rough):
+- q0 (live, the user): login route, the scrape, one getFileUrl
+  (format 27 and 6), one report -- confirms the chain today.
+- q1 the client: scrape + sign + login + catalogue/search/album/
+  favorites/playlists/purchases, JSON parsers fuzzed, a fake Qobuz
+  (`tools/qobuz_fake.py`) for headless tests. ~1 session.
+- q2 the player: HTTP -> memory ring -> FLAC decode -> PipeWire,
+  seek by Range, subscription/sample checks, play reports; MPRIS
+  served. ~1-2 sessions.
+- q3 the screen: search, album/artist, favorites/playlists, queue,
+  now playing (cover). ~1-2 sessions.
+- q4 purchases -> the local collection: new ones downloaded + tagged
+  into it (the zip import alongside). ~1 session.
+- q5 the ask: api@qobuz.com for a partner key (the user's to send).
+
+Decided (the user, after the draft): **Qobuz lives in ctui-mus, as a
+plugin**, on the shared HTTP libraries -- part of the planned ctui-mus
+overhaul that makes it fit ctui-wm (how ctui-mus gets plugins/net and
+friends is that overhaul's question). **Purchases sync first** (q4
+before q2/q3): it only touches music the user owns and feeds the local
+collection; streaming after.
+
 ## What a build would look like
 
 **ctui-music** (`apps/music/`, a built-in app like ctui-feeds), talking

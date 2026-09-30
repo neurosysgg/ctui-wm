@@ -1353,6 +1353,12 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   queue via its `amapi/run-v3` proxy, no Apple developer account. Step 0
   = the user confirms Cider 4.0.9 still answers (curl); MPRIS cover art
   in the media widget is independent and useful for every player.
+  Qobuz (later in the study, the user's pick): the web player's way
+  (its scraped app id; streams only with an active subscription, kept
+  in memory, plays reported like the web player; downloads of purchases
+  only), then a partner key of our own. Lives in ctui-mus as a plugin,
+  with its overhaul (shared HTTP libs); purchases sync first. q0 = the
+  user checks login/scrape/getFileUrl live.
 - Streaming mode (the user, notes/streaming-mode.md): know when the
   screen is being captured and react (quiet notifications/OSD, hide
   sensitive widgets): portal ScreenCast sessions or an idle-inhibit
