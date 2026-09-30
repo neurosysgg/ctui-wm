@@ -6,7 +6,17 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-30, session 112)
+## State (2026-09-30, session 113)
+
+Session 113 built i6a, the site searches (HISTORY.md session 113): the
+launcher opens `!gh ctui`, `aw river` (a key that is no command), `?
+query` (the default site) in the browser; a registry in
+`src/base/sites.c` (a shipped `data/sites.json`, 32 sites, merged with
+`~/.config/ctui-wm/sites.json`); `ctui-web` begins as its command line
+(`sites add PAGE` = OpenSearch discovery, imports from Zen/Firefox and
+DuckDuckGo's bangs, `sites check`). Tests 3465/0, SAN, lint, fuzz clean;
+headless-verified (the popup under pty_harness, discovery and check
+against the real sites). Not user-tried, not installed.
 
 Session 112 combined the uncommitted docs with the integrations plan
 (HISTORY.md session 112): `make install-autostart` for the watchers,
@@ -179,10 +189,18 @@ Gmail/Outlook's XOAUTH2 with Thunderbird's SMTP scope, Strato/GMX's
 STARTTLS or 465 and whether their servers file the Sent copy themselves
 (we APPEND for all but Gmail/Outlook hosts). **Mail b3 is done** (session 111, committed, user-confirmed working).
 **i4 is built** (session 112, committed, not user-tried): `make install`,
-then in ctui-feeds `P` / `D` / `d` on a podcast's episode. **Next session:
-i6a** (the user's pick, session 112): the site-search registry +
-launcher hook, URL-only, ~a day (its step under Integrations). The
-streaming player question is open under i4.
+then in ctui-feeds `P` / `D` / `d` on a podcast's episode. **i6a is
+built** (session 113, not user-tried): `make install` (the shipped list
+goes to `~/.local/share/ctui-wm/sites.json`), then `systemctl --user
+reload ctui-wm` -- the popup is new each time, but opening a search is
+the supervisor's (an older one drops the `search` message silently;
+session 113's first try did) -- then in the launcher `!gh ctui`, `? something`, `!` to
+see the keys. **Open, the user's call:** a key that is also a command
+(`gh` = GitHub's CLI here, `w`, `man`) only *offers* its search (Enter
+still runs the command; `!gh ...` searches). Flipping it -- the site
+wins, shift+Enter runs the command in a tab -- is a two-line change if
+they'd rather. Next: reassess (i5 the page view, then i6b, or a pile
+item). The streaming player question is open under i4.
 
 **The user installs + reloads** (`make install`, then `systemctl --user
 reload ctui-wm`): the zones re-exec onto the new ctui (clusters, q=1).
@@ -1089,6 +1107,12 @@ steps so `html.c` and the shared helpers have one writer at a time.
   the registry idea in ctui-wm-integrations.md "Ideas noted" is i6's
   launcher hooks and Search backends widened; the engines become
   entries).
+  - **i6a done** (session 113, HISTORY.md; not user-tried): as planned
+    below, with `ctui-web` begun as the words (`sites add|remove|default|
+    import|check`, `search`); the importers found the user's Zen has no
+    engines of their own (only built-ins, no URLs) and no bookmark
+    keywords, so bookmark keywords (places.sqlite) weren't read. Left:
+    suggestions while typing (off by default, i6b's), `--all` bangs.
   - **i6a. The registry + launcher hook, URL-only** (~0.5-1 session;
     needs no page view, so it can go before i5). Entries (name, keys,
     template with `{q}` in query or path, charset) in a shipped JSON
@@ -1313,9 +1337,8 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   above (session 87).
 - **ctui-mail**: planned, its own section above (session 91).
 - **Integrations** (feeds, web pages, Gemini): planned, its own section
-  above (session 92); i0-i4 done (i4: session 112), next: reassess
-  (the user's order, session 110), i6a a cheap candidate (re-cut
-  2026-09-30); feed
+  above (session 92); i0-i4 done (i4: session 112), i6a done (session
+  113), next: reassess (the user's order, session 110); feed
   sources (services, following lists) planned in its subsection, s0-s5. The Last.fm
   scrobbling idea is noted in ctui-wm-integrations.md (not planned).
 - **Apex Pro keyboard** (OLED, colours, later actuation): its own

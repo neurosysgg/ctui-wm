@@ -1914,6 +1914,72 @@ Estimate: a session each.
 
 ## Session log
 
+Session 113 (2026-09-30): i6a, the site searches (PLAN.md's
+integrations). One registry, two readers.
+- **`src/base/sites.c`** (in base: the launcher and src/web both reach
+  it): a site is a key, aliases, a name, a URL template with `{q}`,
+  optional home / charset / suggest / feed. `data/sites.json` ships 32
+  (DuckDuckGo default, Google, Startpage, Marginalia, GitHub, GitLab,
+  Stack Overflow, MDN, cppreference, Python docs, PyPI, crates.io, npm,
+  HN, ArchWiki, Arch packages, AUR, Arch man pages and forums,
+  Wikipedia en/de, Wiktionary, dict.cc, Open Library, OSM, YouTube,
+  SoundCloud, Bandcamp, Discogs, IMDb, Reddit), found beside the binary
+  (`data/` in the tree, `../share/ctui-wm/` installed; `make install`
+  copies it) and merged with `~/.config/ctui-wm/sites.json` (theirs
+  replace by key, `null` removes, their aliases win lookups). `{q}` is
+  percent-encoded (all but unreserved, so query and path alike), in the
+  site's charset first: `ctui_wm_charset_from_utf8()` joined charset.c
+  (iconv; a character the charset lacks = `?`).
+- **The launcher**: `ctui_wm_launcher_search()` reads a line as a search:
+  `!KEY q` and `? q` always, `KEY q` when KEY isn't a $PATH executable
+  (bsearch in the scanned list), else only offered (strength 1) -- the
+  user's `gh` is GitHub's CLI, `w` and `man` commands too, and a launcher
+  shouldn't hijack a command. A `CTUI_WM_CAND_SITE` goes first,
+  preselected when sure (`presel`; zsh isn't asked then, and path
+  completion skipped); add_zsh keeps it in front. First word: `!` lists
+  the sites by key/alias prefix, `?` the default, a bare key offers its
+  search at the $PATH-command tier (inserting `!key ` when it's a
+  command). `CTUI_WM_RUN_SEARCH` carries the canonical line (`!gh ctui`,
+  `? q`); the popup turns it into the URL and sends `{"kind":"search",
+  "arg":URL,"line":...}`; the supervisor opens http(s) only (a template
+  is a file anyone may paste into), through the old "open" path (now
+  `launcher_open()`: the URL's scheme handler = the browser), and counts
+  the line in the history, whose `!gh ctui` matches `gh ct` typed too
+  and searches again when picked.
+- **`ctui-web`** (apps/web, words only; i6b brings the pages): `sites`,
+  `search KEY Q`, `sites add PAGE [KEY]` (the page's `<link
+  rel="search">` via feed.c's head scan generalised as
+  `ctui_wm_feed_head_links()`, or a description itself; OpenSearch 1.1
+  and Mozilla's `<SearchPlugin>`/`<Param>` in `opensearch.c`; templates'
+  `{searchTerms}`, `{x?}`, `{inputEncoding}`/`{count}`/... filled, `%s`
+  and `{{{s}}}` taken; the key from the name's first word, refused when
+  taken unless given), `add URL-with-{q} KEY [NAME]`, `remove` (a
+  shipped key nulled), `default`, `import zen|firefox` (`.mozlz4` =
+  magic + size + one LZ4 block, a 60-line decoder; the engines with
+  `_urls`, aliases without their `@`), `import bangs FILE KEY...`,
+  `check`. Writes through jsonedit (comments kept, .bak). Live: GitHub,
+  ArchWiki, Wikipedia, AUR, MDN, PyPI, YouTube, docs.rs discovered;
+  Stack Overflow 403s the page fetch, DuckDuckGo/example.org advertise
+  none. `sites check` on the shipped list: all 2xx after GitLab's
+  search (now sign-in only) moved to `explore/projects?name=`; crates.io
+  turns bots away some of the time (noted in the file). The user's Zen:
+  only built-in engines (no URLs in the file), no bookmark keywords --
+  so places.sqlite isn't read.
+- Tests: sites_test 24 (merge rules, lookups, filling, charsets, the
+  shipped file whole), launcher_test +23 (search strengths, candidates,
+  presel, zsh order, history), opensearch_test 23 (descriptions, POST
+  skipped, templates, head links, mozlz4 incl. overlap and bad offsets,
+  Firefox/bang imports, the user's file edited). Fuzz case `sites`
+  (descriptions, templates, mozlz4 + search.json, sites.json + fill,
+  bangs, launcher lines: the canonical line must search the same); its
+  first run found `qsort(NULL, 0)` in the launcher's path completion
+  (latent before, reachable now): guarded + a regression test, 5 min
+  clean after; `feed` 1 min clean. 3465/0, SAN clean, lint clean
+  (`apps/web/ui -> plugins/net` in deps.py's KNOWN like feeds').
+- Headless: the popup under pty_harness (scratch runtime dir): `gh ctui`
+  offered (gh is a command here), `!a` lists ap/aur/aw, `? river`
+  preselects DuckDuckGo. The supervisor's search branch wasn't run live.
+
 Session 112 (2026-09-30): the leftovers combined, integrations re-cut.
 Other sessions' uncommitted docs sorted into commits: the watchers'
 autostart fix became `make install-autostart` (systemd's autostart
