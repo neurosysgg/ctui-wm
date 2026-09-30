@@ -1914,6 +1914,41 @@ Estimate: a session each.
 
 ## Session log
 
+Session 109 (2026-09-30): apps in the look, step d (scrollbars) and c's
+radio gap. The user's picks: click + drag, everywhere a view overflows,
+the gap.
+- **ctui db9b05b** (pushed, bumped): `widgets/scrollbar.{h,c}`, one
+  column beside a view, shown only where the style has a control hook
+  (without one nothing changes: ctui-mus, the apps outside a look). The
+  hook gets `CTUI_CONTROL_SCROLLBAR` (`CTUI_CONTROL` gained `span` and
+  `rows`); declined, it's `│` with a `┃` thumb. A drag on the thumb
+  follows the pointer and goes on past the widget until the release; a
+  click beside it pages (a page less one). `ctui_scrollbar_held()`: one
+  thumb is held at a time, so an app routing reports by where they are
+  sends a held one to its view (any press lets go: a release lost
+  outside the terminal can't leave a drag stuck). The table gives its
+  last column (`ctui_table_width()`), its cursor keeping its line of the
+  view as it scrolls (the apps redraw on MOVED; ctui-files' preview
+  follows as with the wheel). The textview, wrapped, counts rows: all of
+  them once per text and width, the rows above the view kept up as `top`
+  moves. `CTUI_CONTROL`'s initializers designated. ctui 532/0;
+  ctui-mus scratch build warning-free, 308/0 (it uses none of these).
+- **Here**: the markup view lays out a column narrower when it
+  overflows (re-decided on a new width or height; `width` is now the
+  layout's), draws and takes the bar the same way. appshell's hook draws
+  SCROLL over 1 x rows cells, the first row snapped to quarter cells (a
+  bar's images per height, not per pixel: 500 lines through a 3-row pane
+  made <= 12). Every app's mouse handler routes a held thumb's reports
+  (files, mail, feeds, settings + its picker, vms, git + GitHub pages);
+  ctui-files' preview now takes clicks and drags on its text widget (the
+  wheel still on the whole pane) and a drag can't start a file drag from
+  the bar's column. ctui-settings' live rows: `CTUI_WM_LIVE.drawn` makes
+  a mark's text `●  name` (3 cells) in a look, so the drawn radio has a
+  gap. Seen headless (sway + kitty + grim, a copy of the user's config):
+  ctui-files' table and markdown preview with nt-dark bars, both dragged
+  by faked SGR reports (drifting off the bar too) and paged. Tests
+  3224/0 plain and SAN, lint 0 new.
+
 Session 108 (2026-09-30): gui_overhaul.md step 6, the first round of
 tuning with the user, live.
 - **Live**: the user's config got `"look"` and `{ "widget": "start",

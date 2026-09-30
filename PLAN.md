@@ -6,7 +6,13 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-30, session 108)
+## State (2026-09-30, session 109)
+
+Session 109 finished "apps in the look" (below) with step d: scrollbars
+in tables, textviews and the markup view (ctui db9b05b), and a gap after
+ctui-settings' drawn radio marks (HISTORY.md session 109; ctui pushed and
+bumped, ctui-wm's side not committed yet, not installed: `make install`,
+then restart an app to see it).
 
 **Phases 0-10 and 12 are done** (11 is a study, stages 0-4): ctui-wm is
 the user's desktop, as river's window manager, logged into through
@@ -226,8 +232,9 @@ cells and the zones' clean stop (HISTORY.md session 108; installed,
 committed, user-confirmed on both screens). **Next: step 6 goes on** as the user uses it: whatever
 they find (colours beyond the accent, bevels, chunks), 24 px art for the
 widget column's masks if a column ever goes on a scaled screen. The bench
-is run (session 108: nothing grew). **Next to build: the apps in the
-look** (its section below).
+is run (session 108: nothing grew). The apps in the look are built
+(sessions 108-109, its section below). **Next: the user's pick** from the
+pile (mail b3, feeds i4, ctui-audio's meter design, ...).
 
 **Start button, built (session 107)**: the `start` widget (a drawn
 button with ctui-wm's logo, "Start" as text without a look) opening the
@@ -318,8 +325,14 @@ drawn one would be (eighths of a cell against the look's chunks: ~13
 steps over 60 dB) and its green/amber/red and the recording mark's red
 aren't roles a look has; drawing it wants a METER control with zone
 colours and a held peak, and look roles for them -- its own small design,
-with the user. Open from c: the radio mark sits tight against its label
-(2 cells, where "● " was). Next: d.
+with the user. **d is done too** (session 109; ctui db9b05b pushed, the
+submodule bumped): scrollbars in tables, textviews and the markup view
+(click + drag, everywhere a view overflows and a look is set: the user's
+picks), and c's radio mark got its gap (3 cells in a look). Worth the
+user's eye: dragging ctui-files' table bar moves the cursor with the view
+(the preview follows, as with the wheel); the bar's thumb snaps to
+quarter cells (images per bar height, not per pixel). **Apps in the look
+v1 is done**; what stays out is below.
 
 **Steps** (a + b about a session, c a session, d small):
 - **a. ctui: the hook** (in `../ctui`, its tests, PROGRESS.md, docs; push,
@@ -341,10 +354,11 @@ with the user. Open from c: the radio mark sits tight against its label
   ctui-audio's meter as a LEVEL with its held peak (a new control flag or
   a second fill: decided there) and its transport marks as chips,
   plugins/vms' bars.
-- **d. scrollbars** (new on screen, not a replacement): table, textview
-  and the markup view get the SCROLL control in their last column when
-  the content is longer than the view and a hook is set; click/drag on it
-  scrolls. Own step because it adds behaviour.
+- **d. scrollbars** -- DONE session 109 (HISTORY.md). Left from it: the
+  zones' own lists (menus, the launcher, the window list) and ctui-git's
+  commit/diff views and ghbrowse's tree (drawn by hand, not a ctui view)
+  have none; the text tier (no look) shows none either (a `│┃` bar is
+  ctui's fallback when a hook declines, e.g. outside kitty with a look).
 
 **Left out of v1, on purpose:** buttons and choices stay text (a drawn
 button needs its label as pixels, or a bevel under text: kitty can place
