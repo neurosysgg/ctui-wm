@@ -12,7 +12,10 @@ Session 112 combined the uncommitted docs with the integrations plan
 (HISTORY.md session 112): `make install-autostart` for the watchers,
 i4 sharpened, i6 split into i6a (site-search registry, URL-only, a
 cheap candidate after i4) and i6b, and a music import plan beside
-Qobuz (notes/music-streaming.md, m0-m3). Nothing built.
+Qobuz (notes/music-streaming.md, m0-m3). Then built i4, episodes:
+downloads (resumable, with progress) in src/web/fetch.c, big feeds read
+to their newest 500 only, ctui-feeds' `P` / `D` / `d` (tests 3398/0 +
+the new ones; headless-verified against a throttled local server).
 
 Session 111 built ctui-mail's b3 (its section; HISTORY.md session 111):
 `/` searches the open folder on the server, `w` every folder of the
@@ -175,12 +178,11 @@ accounts to themselves (`! ctui-mail`, `c`): the live path mailsink can't show -
 Gmail/Outlook's XOAUTH2 with Thunderbird's SMTP scope, Strato/GMX's
 STARTTLS or 465 and whether their servers file the Sent copy themselves
 (we APPEND for all but Gmail/Outlook hosts). **Mail b3 is done** (session 111, committed, user-confirmed working).
-**Next in the pile: the feeds (i4), then reassess** (the user's order,
-session 110). The integrations steps were re-cut on 2026-09-30 (their
-section): i4 sharpened (streaming-to-file fetch, the big-feed cap, the
-streaming-player decision shared with radio and Qobuz), i6 split so that
-i6a (the site-search registry + launcher hook, URL-only, ~a day) can
-come before i5 -- a cheap candidate right after i4.
+**i4 is built** (session 112, committed, not user-tried): `make install`,
+then in ctui-feeds `P` / `D` / `d` on a podcast's episode. **Next: reassess**
+(the user's order, session 110): i6a (the site-search registry +
+launcher hook, URL-only, ~a day) is the next session (the user's pick, session 112); the streaming
+player question is open under i4.
 
 **The user installs + reloads** (`make install`, then `systemctl --user
 reload ctui-wm`): the zones re-exec onto the new ctui (clusters, q=1).
@@ -1053,24 +1055,27 @@ steps so `html.c` and the shared helpers have one writer at a time.
   item (Passive at 0 unread; the menu: folders with counts, Refresh
   now, Open, Quit). XDG autostart entry. Measure its RSS (target: a few
   MB between polls).
-- **i4. Enclosures** (~1 session; sharpened 2026-09-30). Four parts:
-  (a) a streaming-to-file fetch in `src/web/fetch.c` (http_stream into
-  a file, progress through the result fd; left from i1); (b) big
-  podcast feeds (i3 found The Daily at 20 MB, over the feed request's
-  16 MiB cap): a higher cap for feeds or trimming while parsing;
-  (c) episodes downloaded into `$XDG_CACHE_HOME/ctui-feeds/media/` with
-  progress on the item, `d` deletes, a cache cap; (d) playback: v1
-  hands the finished file to ctui-audio in a tab (the way the chooser
-  runs) or xdg-open -- no new player. YouTube items: `o` opens the
-  video page; mpv as a child if installed (tier 3) as an option.
-  **Decide at i4 with the user (one decision, three users):** a
-  *streaming* player (HTTP -> a memory ring -> libsndfile virtual I/O
-  -> PipeWire, seeking by Range, MPRIS served) is the same piece for
-  episodes played without downloading, tier 2's internet radio and
+- **i4 done** (session 112, HISTORY.md; committed, not user-tried):
+  `ctui_wm_fetch_download()` (a body into PATH.part as it arrives,
+  renamed once whole; a .part resumed by Range, else started over;
+  progress by `ctui_wm_fetch_progress()`, cancel stops it at the next
+  piece), `ctui_wm_feed_parse_max()` (only the newest N items kept while
+  parsing; feeds read at most 500) with the feed request's cap at
+  64 MiB, `apps/feeds/media.c` (the downloads in
+  `$XDG_CACHE_HOME/ctui-feeds/media/`, the file's existence is the
+  state, 2 GB LRU trim, played ones touched) and the reader's `P` play
+  (downloaded first) / `D` download / `d` delete, the Media line's
+  progress, `↓`/`♫` in the list. Playing: ctui-audio in a tab (here
+  without a hub) for mp3/Ogg/Opus/FLAC/WAV, the default app for the rest.
+  Left: YouTube items through mpv (tier 3); a cap setting (2 GB fixed).
+  **Open, the user's call (one decision, three users):** a *streaming*
+  player (HTTP -> a memory ring -> libsndfile virtual I/O -> PipeWire,
+  seeking by Range, MPRIS served) would play episodes without
+  downloading, and is the same piece as tier 2's internet radio and
   Qobuz's q2 (notes/music-streaming.md). Qobuz is decided to live in
   ctui-mus with its overhaul, so where that player lives (ctui-mus
   launched by ctui-feeds, or a shared lib both link) is the overhaul's
-  question; i4 v1 stays file-based so it doesn't wait on it.
+  question.
 - **i5. The page view** (~1-2 sessions): what ctui-feeds' linked pages
   and all of ctui-web show. Reader mode in html.c (a flag:
   `<article>`/`<main>`/`[role=main]` if present, drop nav, header,
@@ -1308,9 +1313,9 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   above (session 87).
 - **ctui-mail**: planned, its own section above (session 91).
 - **Integrations** (feeds, web pages, Gemini): planned, its own section
-  above (session 92); i0-i3 done, next i4 (mail's b3 done; the user's
-  order, session 110: mail first, feeds, reassess), i6a a cheap
-  candidate after it (re-cut 2026-09-30); feed
+  above (session 92); i0-i4 done (i4: session 112), next: reassess
+  (the user's order, session 110), i6a a cheap candidate (re-cut
+  2026-09-30); feed
   sources (services, following lists) planned in its subsection, s0-s5. The Last.fm
   scrobbling idea is noted in ctui-wm-integrations.md (not planned).
 - **Apex Pro keyboard** (OLED, colours, later actuation): its own

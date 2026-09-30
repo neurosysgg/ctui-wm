@@ -1930,7 +1930,42 @@ tier 2's search-only items become registry entries. The user added
 music import to the Qobuz plans: notes/music-streaming.md "Importing
 playlists and liked songs" (readers for exports / Cider / Takeout ->
 one list -> ISRC or scored matching with a review list -> Qobuz
-playlists/favorites and local M3Us; m0-m3). Nothing built.
+playlists/favorites and local M3Us; m0-m3).
+
+Then i4, episodes (PLAN.md's integrations). `src/web/fetch.c` gained
+`ctui_wm_fetch_download()`: a job with a file, the body streamed through
+the net slot's `http_stream` into `PATH.part` (a Range from its size when
+one is left; a 206 must start where it ends, a 200 starts over, a 416
+drops it), renamed in once whole (a Content-Length short = an error, the
+.part kept), progress read under the fetcher's lock
+(`ctui_wm_fetch_progress()`), a cancel or the fetcher's end stopping it
+at its next piece. `src/web/feed.c` gained `ctui_wm_feed_parse_max()`:
+past N items the oldest (least date, of equal ones the last in the
+document) is freed as parsing goes, so The Daily's 3000 items never sit
+in memory; ctui-feeds reads 500 (`CTUI_WM_FEEDS_KEEP_MAX`, now in
+store.h) and its feed request's cap went 16 -> 64 MiB. `apps/feeds/media.c`:
+the downloads in `$XDG_CACHE_HOME/ctui-feeds/media/HASH-NAME` (the URL's
+FNV-1a + its last segment made safe + an extension from the type), the
+file's existence as the whole state (neither store nor watcher knows),
+a 2 GB LRU trim after each download (atime/mtime; played files touched).
+The reader (`ui/rd_media.c`, reader.c being at ~1000 lines): `P` plays
+(downloads first, "plays when done"), `D` downloads, `d` deletes or
+stops, the Media line with its percentage (the 1 s tick redraws while
+any run), `↓`/`♫` in the list's mark column. Playing: ctui-audio (beside
+our binary, else PATH's) in a tab, without a hub in this terminal
+(`appshell_run_here`), for mp3/Ogg/Opus/FLAC/WAV; the default app for
+M4A/AAC and video (libsndfile reads no AAC). Tests: web_test 80 (a local
+server: whole, cut + resumed, no Range -> over, 404 writes nothing,
+progress, cancel keeps the .part, resumed after it; newest-N for RSS and
+JSON Feed), feeds_test 120 (names, states, trim order, what's ours);
+3398/0 in all, SAN clean on both, lint clean, fuzz `feed` 3 min clean (its
+case now parses with a max too). Headless: ctui-feeds under
+pty_harness on a throttled local server (5 MB at 500 KB/s): progress on
+the Media line, killed mid-way and resumed from the .part to a
+byte-identical file, a 404 said, `d` deleted, `P` on a real mp3
+downloaded it and ran ctui-audio on it. Left: YouTube through mpv, a cap
+setting, and the streaming player (one decision with radio and Qobuz
+q2, PLAN.md under i4).
 
 Session 111 (2026-09-30): ctui-mail b3, search + moving + flags (PLAN.md
 "b3", planned and built this session). The user's picks: search the
