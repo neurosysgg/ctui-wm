@@ -88,6 +88,44 @@ static void reexec_listen(CTUI_WIDGET *root) {
 
 int ctui_wm_zone_reexec_wanted(void) { return g_reexec.wanted; }
 
+/* SIGTERM / SIGHUP (the supervisor stopping or restarting the zone, its
+ * kitty window closed): quit through the loop instead of dying in place,
+ * so ctui_shutdown() removes what we left outside the process -- a kitty
+ * image's buffers in /dev/shm (viz) stayed behind at every restart */
+static int g_stop_pipe[2] = {-1, -1};
+
+static void on_stop(int sig) {
+  (void)sig;
+  if (g_stop_pipe[1] >= 0) {
+    (void)!write(g_stop_pipe[1], "", 1);
+  }
+}
+
+static int handle_stop(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  (void)ev;
+  char buf[16];
+  while (read(g_stop_pipe[0], buf, sizeof buf) > 0) {
+  }
+  ctui_app_quit();
+  return 1;
+}
+
+static void stop_listen(CTUI_WIDGET *root) {
+  if (pipe(g_stop_pipe) != 0) {
+    return;
+  }
+  for (int i = 0; i < 2; i++) {
+    fcntl(g_stop_pipe[i], F_SETFD, FD_CLOEXEC);
+    fcntl(g_stop_pipe[i], F_SETFL, O_NONBLOCK);
+  }
+  struct sigaction sa = {.sa_handler = on_stop};
+  sigemptyset(&sa.sa_mask);
+  sigaction(SIGTERM, &sa, NULL);
+  sigaction(SIGHUP, &sa, NULL);
+  ctui_io_watch(g_stop_pipe[0], CTUI_IO_READ, root, handle_stop);
+}
+
 /* runs root as the whole app until quit/EOF */
 int ctui_wm_zone_run_root(CTUI_WIDGET *root) {
   g_root_inner_layout = root->layout;
@@ -108,6 +146,7 @@ int ctui_wm_zone_run_root(CTUI_WIDGET *root) {
   if (g_reexec.on) {
     reexec_listen(root);
   }
+  stop_listen(root);
   ctui_wm_widget_setups_run();
 
   ctui_app_run(&app, scr, 0);
