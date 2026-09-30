@@ -248,7 +248,10 @@ the look on screen with the user; after step 1 that is config edits.
    and outside programs' text; the shot plugin's word toolbar.
 6. Tuning with the user on DP-1: colours, bevels, chunks; more looks;
    whatever parameter the controls turn out to need. Bench at the end
-   (`tools/memprobe.py bench --headless --log`).
+   (`tools/memprobe.py bench --headless --log`). Session 108: live in
+   the user's config, a purple accent there, 24 px art for HDMI; the
+   bench run (HISTORY.md session 108: no growth). Goes on as the user
+   uses it; the apps are next (PLAN.md "Apps in the look").
 
 Round 2 (~400-500 lines with tests):
 

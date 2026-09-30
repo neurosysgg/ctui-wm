@@ -1951,6 +1951,21 @@ tuning with the user, live.
   draws on.
 - Tests 3211/0, lint 0 new, SAN look + icons clean. Installed and
   reloaded live, the user confirmed both screens; committed.
+- **Bench** (`tools/memprobe.py bench --headless --log mem.jsonl`, at
+  1dccd2c; the last headless run was phase 8's, 05f9cd7): nothing grew.
+  8 zones 127 MB (160), 60 tabs 501 MB (533), 10 tabs x 2000 lines
+  337 MB (377), 400 widgets 101 MB (137), viz playing 100 MB at 0.2 % CPU
+  (135). The bench's scenarios have no `"look"` (no services headless to
+  feed the controls), so the look's own cost is the live session's
+  snapshot against gui_overhaul.md's baseline of the day before: zone
+  processes 13.4 MB (13.5), VRAM 210 MB (210), 192 images / 768 KB in the
+  runtime dir, the icon cache 704 KB -- the study's estimate (< 1 MB of
+  images, ~0.1 MB a zone at most) holds. The kitties' PSS (219 vs 331 MB)
+  isn't comparable: a session an hour old against one a day old.
+- **Apps in the look planned** (PLAN.md, its own section): a control hook
+  in ctui's `CTUI_STYLE` that appshell fills from the look; steps a-d.
+  The user: the feed sources are tried, GitHub's lists included, all
+  fine.
 
 Session 107 (2026-09-30, overnight, the user asleep: "tackle as much of
 the GUI overhaul as you'd like"): steps 3-5 and round 2 (7-8) of

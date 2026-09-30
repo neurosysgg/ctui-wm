@@ -27,7 +27,7 @@ URLs/`@handle`/ids, playlists; Takeout's subscriptions.csv as a list
 re-read on sync, `ctui-feeds import subscriptions.csv`) and SoundCloud
 (artist URLs; the following list through api-v2 with a scraped, kept
 client id); HISTORY.md session 103 (headless-verified + live against
-both; committed, not user-tried).
+both; committed, user-tried: session 108).
 Session 101 built the feed sources' groundwork (s0) with GitHub as its
 first service (s3): `a` / `add` turn a GitHub repository or user URL
 into its feed; a service's list (GitHub starred, following) kept
@@ -36,8 +36,8 @@ ticked, synced daily by the watcher (new ones subscribed and told, lost
 ones marked, removed ones never back); a Services row in the reader;
 `follow`/`unfollow`/`lists`/`sync` words; the fetcher paces each host
 and leaves one that answered 429 alone (HISTORY.md session 101;
-headless-verified, live against GitHub; committed; the user tried the
-single repository feeds, not the lists).
+headless-verified, live against GitHub; committed; user-tried, the lists too:
+session 108).
 Session 97 built the integrations' i3, `ctui-feeds
 watch` (the poller: each feed when due, back-off and Retry-After kept in
 its file; a tray item with unread counts per folder; a notification per
@@ -180,8 +180,7 @@ autostart entry is theirs to copy: `cp contrib/ctui-feeds-watch.desktop
 ~/.config/autostart/`). Session 97 put a list of feeds that answered our
 client into its HISTORY entry. i3 is committed (session 101), so are
 the feed sources' s0 + s3 (session 101; single repository feeds
-user-confirmed, the lists not tried: `ctui-feeds follow github starred
-THEIR_NAME` or Services -> Add in the reader).
+and the lists user-confirmed, session 108).
 `ctui-mail watch` moved onto `src/app/tray.c` in the same
 change; worth a restart of theirs once installed (tray item, menu,
 notification's Open as before).
@@ -190,8 +189,9 @@ notification's Open as before).
 user-tried: the second start is instant, 180 KB for 5 accounts). i3 is
 done (session 97), feed sources s0 + s3 (session 101). **Next: the
 user's pick** between mail's b3 (search + moving + flags), the feed
-and i4 (enclosures); s1 + s2 are built and committed (session 103), the
-user tries them; s2b (SoundCloud tracks via api-v2) parked. The reader (b1) is
+and i4 (enclosures); s1 + s2 are built and committed (session 103); the
+user tried the feed sources (session 108: everything checks out, GitHub's
+lists too); s2b (SoundCloud tracks via api-v2) parked. The reader (b1) is
 committed and user-confirmed live (session 94). The watcher's autostart
 entry stays the user's call (`cp contrib/ctui-mail-watch.desktop
 ~/.config/autostart/`). ctui-git's GitHub steps a-e are done and
@@ -225,8 +225,9 @@ are). Session 108 added the 24 px pictograms and app icons for HDMI's
 cells and the zones' clean stop (HISTORY.md session 108; installed,
 committed, user-confirmed on both screens). **Next: step 6 goes on** as the user uses it: whatever
 they find (colours beyond the accent, bevels, chunks), 24 px art for the
-widget column's masks if a column ever goes on a scaled screen, then the
-bench (`tools/memprobe.py bench --headless --log`).
+widget column's masks if a column ever goes on a scaled screen. The bench
+is run (session 108: nothing grew). **Next to build: the apps in the
+look** (its section below).
 
 **Start button, built (session 107)**: the `start` widget (a drawn
 button with ctui-wm's logo, "Start" as text without a look) opening the
@@ -235,6 +236,99 @@ start menu (ctui apps, most used, Run…, session items; top-level
 (unbound); HISTORY.md session 107, docs widgets.md/config.md/cli.md.
 Committed; live in both of the user's top bars since session 108 ("good
 for v1, we'll change this as I use it more").
+
+## Apps in the look (planned session 108)
+
+The built-in apps' controls drawn from the same look as the zones':
+`gui_overhaul.md` names the apps as the look's second user. Planned with
+the user's go ("run the bench, then plan apps in the look"); nothing
+built. The implementation comes before the pile's next item.
+
+**What the apps draw as glyphs today** (recon, session 108):
+- ctui's **form** (`ctui/src/widgets/form.c`; ctui-settings' pages, the
+  apps' forms): a toggle `[x]`/`[ ]`, a slider `━━━●───` + its number,
+  a choice `‹ value ›`, a button `[ Apply ]`.
+- ctui's **dialog**: the progress bar `█░` (ctui-files' copy box,
+  ctui-audio's decode/export); its buttons are words on `sel_bg`.
+- ctui's **table**: the sort mark `▾`/`▴`; no scrollbar anywhere (table,
+  textview, the markup view).
+- **ctui-settings' live pages** (`apps/settings/live.c`: Sound, Network,
+  Bluetooth as hub clients): a 10-cell `█░` volume bar, `●` the default /
+  connected mark, `▂▄▆█` signal -- the zones' widgets' data as table
+  cells, so they are strings, not draw calls.
+- **ctui-audio**: the record meter (`ui/record.c`), the transport marks
+  `● ◉ ▶ ■` (`ui/view.c`). **plugins/vms** bar rows `━━━━────` (a zone
+  widget: it can call drawn.h today, only missed in step 3).
+- Not controls: ctui-files' thumbnails, ctui-audio's lanes (pixels
+  already), the markup view's text.
+
+**The seam: a hook in `CTUI_STYLE`, the look stays here.** ctui's
+widgets can't include ctui-wm's look, and the look isn't ctui material
+yet (its cache writes PNGs into ctui-wm's runtime dir, icon.c's
+placeholder ids, our PNG writer). So ctui gets one optional callback,
+
+    int (*control)(CTUI_WIDGET *, CTUI_COMPOSITOR *, int row, int col,
+                   int cols, const CTUI_STYLE_CONTROL *c, unsigned char bg);
+
+with `CTUI_STYLE_CONTROL` = kind (toggle, slider, progress, scrollbar,
+sort mark) + value/max + flags (focused, disabled): it returns the cells
+it drew, 0 = "draw it yourself" (the text as now, so ctui-mus and any app
+without a look see no change). form/dialog/table ask it first.
+`src/app/appshell` fills it: the config's `"look"` parsed at init (as its
+`"apps"` colours are), the hook mapping the kinds onto `look/control.h`
+through `widgets/drawn.c`. The alternative -- moving look/ + the cache +
+the placeholder plumbing into ctui now -- is the promotion the study
+foresees, but no app outside this repo wants it yet (the usual rule); the
+hook doesn't stand in its way.
+Open for the user: fine with the hook, or promote now?
+
+**What has to be true first** (facts to check in step a):
+- The apps run in kitty (a tab of the terminal zone, a popup's panel):
+  placeholders work there (ctui-files places thumbnails already), the
+  cell size from TIOCGWINSZ as the zones do. Outside kitty, or with no
+  `"look"`: text, as today.
+- A focused row is drawn on `sel_bg`: drawn.c's images are transparent
+  around the control and the placeholder cell carries the bg, so the
+  highlight shows through (the menus' check boxes do this already).
+- The apps' colours are `CTUI_STYLE` indices (the `"apps"` section), the
+  look's are RGB roles: two palettes side by side. v1 leaves both as they
+  are; whether `"apps"` should default from the look's roles is a
+  question for after it's on screen.
+- The terminal zone's kitty is not restarted by a look change (by
+  design): a running app keeps its look until it restarts. Fine.
+- Memory: look/ + drawn.c + icon.c + the PNG writer into each app binary
+  (~30-40 KB text); images only for controls shown.
+
+**Steps** (a + b about a session, c a session, d small):
+- **a. ctui: the hook** (in `../ctui`, its tests, PROGRESS.md, docs; push,
+  bump, the ctui-mus check): `CTUI_STYLE.control`, asked by form (toggle,
+  slider), dialog (progress) and table (sort mark); gallery unchanged
+  without a hook, a test hook pins what each widget asks for and that a
+  0 falls back to the text. Hit boxes stay the cells the glyphs had.
+- **b. appshell: the look** -- `"look"` from the config into
+  `ctui_wm_drawn_set_look()`, icons enabled in kitty, the hook's mapping
+  (toggle -> CHECK over the 3 cells, slider -> SLIDER over its bar,
+  progress -> LEVEL, sort -> a chip glyph); `tools/deps.py`: `src/app`
+  gains `src/look` + `src/widgets`' drawn/icon (or they move: decided
+  there), APP_LIB the sources. ctui-settings' forms and ctui-files'
+  progress box are the first on screen; headless check by screenshot in
+  all three looks.
+- **c. the apps' own glyphs**: ctui-settings' live rows (a table cell
+  can't hold a control: the live pages draw their bar/signal/mark column
+  themselves through the hook, the strings staying for the text tier),
+  ctui-audio's meter as a LEVEL with its held peak (a new control flag or
+  a second fill: decided there) and its transport marks as chips,
+  plugins/vms' bars.
+- **d. scrollbars** (new on screen, not a replacement): table, textview
+  and the markup view get the SCROLL control in their last column when
+  the content is longer than the view and a hook is set; click/drag on it
+  scrolls. Own step because it adds behaviour.
+
+**Left out of v1, on purpose:** buttons and choices stay text (a drawn
+button needs its label as pixels, or a bevel under text: kitty can place
+an image below the text layer, z < 0, which placeholders can't -- a
+"panel behind text" idea to try once the rest is in); tabs' headers; the
+apps' colours following the look.
 
 ## kitty fork (session 80)
 
@@ -872,7 +966,7 @@ step per service.
 
 **Steps:**
 - **s0 + s3 done** (session 101, HISTORY.md; committed, singles
-  user-confirmed, lists not tried): as planned below, with GitHub's lists read through the
+  user-confirmed, the lists too: session 108): as planned below, with GitHub's lists read through the
   public API (a user's `starred` -> each repository's releases,
   `following` -> each user's activity; 60 calls an hour, the cache's
   revalidations free), repo URLs -> releases (`/tags`, `/commits/BRANCH`
@@ -899,8 +993,8 @@ step per service.
   fetcher gains **per-host pacing** (a minimum gap per host, a 429's
   Retry-After per host, not per feed): Reddit needs it, big lists want
   it. Tests on recorded replies; each list parser gets a fuzz case.
-- **s1 + s2 done** (session 103, HISTORY.md; committed, not
-  user-tried): as planned below. The user tries: `ctui-feeds add
+- **s1 + s2 done** (session 103, HISTORY.md; committed, user-tried:
+  session 108): as planned below. Ways in: `ctui-feeds add
   @SOMECHANNEL` / `soundcloud.com/ARTIST`, Takeout's
   `subscriptions.csv` through `ctui-feeds import`, `ctui-feeds follow
   soundcloud following THEIR_NAME`, or Services -> Add in the reader.
@@ -1029,6 +1123,8 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   the user) under way, live (session 108).
 - **Start button**: built (session 107), live (session 108); changes as
   the user uses it.
+- **Apps in the look**: planned (session 108), its own section above;
+  next to build, before the pile's next pick.
 - **Remote control server** (`ctui-remote`: mutual TLS, static files,
   php-cgi as the user calling `ctui-wm ctl`): `server_remote_control.md`
   (session 105), recon only; open: the allowlist, phpanta's side.
