@@ -6,6 +6,9 @@
 #include "base/hub.h"
 #include "base/kittyctl.h"
 #include "base/spawn.h"
+#include "look/lookconf.h"
+#include "widgets/drawn.h"
+#include "widgets/icon.h"
 #include "xdg/mime.h"
 
 #include <errno.h>
@@ -43,6 +46,36 @@ static void log_path(CTUI_WM_APPSHELL *sh) {
   }
   make_dirs(dir);
   snprintf(sh->log, sizeof sh->log, "%s/%s.log", dir, sh->name);
+}
+
+/* the style's control hook (ctui's widgets/style.h): an app widget's
+ * control as the look draws it, over the cells its glyphs would take */
+static int draw_control(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                        int col, int cols, const CTUI_CONTROL *c,
+                        unsigned char bg, void *arg) {
+  (void)arg;
+  if (!ctui_wm_drawn_on()) {
+    return 0;
+  }
+  CTUI_WM_CONTROL d = {.value = c->value, .max = c->max};
+  switch (c->kind) {
+  case CTUI_CONTROL_TOGGLE:
+    d.kind = CTUI_WM_CTL_TOGGLE;
+    d.flags = c->value ? CTUI_WM_CTL_CHECKED : 0;
+    break;
+  case CTUI_CONTROL_SLIDER:
+    d.kind = CTUI_WM_CTL_SLIDER;
+    break;
+  case CTUI_CONTROL_PROGRESS:
+    d.kind = CTUI_WM_CTL_LEVEL;
+    break;
+  default:
+    return 0;
+  }
+  d.flags |= (c->disabled ? CTUI_WM_CTL_OFF : 0) |
+             (c->focused ? CTUI_WM_CTL_HOVER : 0);
+  return ctui_wm_drawn_or_text(self, comp, row, col, &d, cols, NULL, cols, 0,
+                               bg) > 0;
 }
 
 int ctui_wm_appshell_init(CTUI_WM_APPSHELL *sh, const char *name, int *argc,
@@ -83,6 +116,12 @@ int ctui_wm_appshell_init(CTUI_WM_APPSHELL *sh, const char *name, int *argc,
   sh->frame_rgb[0] = sh->frame_rgb[1] = sh->frame_rgb[2] = 0x55;
   if (cfg) {
     sh->style = cfg->apps_style;
+    char look_err[160];
+    sh->has_look = ctui_wm_look_parse(cfg->look, &sh->look, look_err,
+                                      sizeof look_err) == 1;
+    /* set here: apps copy the style (a dimmed one for a pane without the
+     * focus); it declines until setup turns the drawing on */
+    sh->style.control = sh->has_look ? draw_control : NULL;
     sh->frame = sh->popup && cfg->popups.border;
     sh->frame_rounded = cfg->popups.rounded;
     if (cfg->popups.has_rgb) {
@@ -105,6 +144,12 @@ int ctui_wm_appshell_init(CTUI_WM_APPSHELL *sh, const char *name, int *argc,
   return 0;
 }
 
+int ctui_wm_appshell_control(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
+                             CTUI_COMPOSITOR *comp, int row, int col, int cols,
+                             const CTUI_CONTROL *c, unsigned char bg) {
+  return ctui_style_control(&sh->style, self, comp, row, col, cols, c, bg);
+}
+
 /* focus reports only come in a popup */
 static int on_focus(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
@@ -125,6 +170,11 @@ void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
             sh->hub ? "answers" : "away", sh->popup ? "popup" : "window",
             ctui_tick_advance());
   app->quit_on_esc = 0;
+  /* the look: only where the terminal shows images (kitty); the hook
+   * declines otherwise and the widgets draw their glyphs */
+  ctui_wm_icon_enable(sh->has_look &&
+                      (ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
+  ctui_wm_drawn_set_look(sh->has_look ? &sh->look : NULL);
   ctui_mouse_enable(CTUI_MOUSE_TRACK_DRAG);
   ctui_kitty_keys_enable();
   if (sh->popup) {

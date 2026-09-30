@@ -162,14 +162,17 @@ WM_HDR = $(wildcard src/*.h src/*/*.h)
 # the built-in apps: apps/NAME/*.c (the logic, which the tests link too)
 # and apps/NAME/ui/*.c (the screen: only the app links it) -> ctui-NAME,
 # on ctui, the shell and the few ctui-wm pieces it needs (config, JSON,
-# the hub); nothing else of ctui-wm's, so an app's binary stays small. An
-# app naming more adds them in APP_EXTRA_NAME.
+# the hub, the look its controls are drawn in); nothing else of ctui-wm's,
+# so an app's binary stays small. An app naming more adds them in
+# APP_EXTRA_NAME.
 APPS = $(filter-out $(NO_APPS),$(notdir $(wildcard apps/*)))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
 APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/markup/*.c src/web/*.c) src/base/json.c src/base/jsonedit.c \
 	src/base/charset.c \
 	src/base/config.c src/base/hub.c src/base/hubconn.c src/base/kittyctl.c \
-	src/base/spawn.c src/xdg/mime.c src/xdg/apps.c
+	src/base/spawn.c src/xdg/mime.c src/xdg/apps.c \
+	$(wildcard src/look/*.c) src/widgets/drawn.c src/widgets/icon.c \
+	src/xdg/icons.c src/xdg/icontheme.c src/xdg/png.c
 # ctui-files: the clipboard (copying and pasting files), the plugin loader
 # (archives: plugins/archive.so), zsh's completion for "Go to" (the
 # launcher's)

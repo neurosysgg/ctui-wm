@@ -4,6 +4,7 @@
 #include "base/json.h"
 
 #include "ctui.h"
+#include "look/look.h"
 #include "widgets/style.h" /* ctui's */
 
 /* a path's room here: PATH_MAX, without asking every includer for the
@@ -36,7 +37,12 @@ typedef struct {
    * "popups"; widgets/frame.h): drawn or not, its stroke, round corners */
   int frame, frame_rounded;
   unsigned char frame_rgb[3];
+  /* the config's "apps" colours; with a "look" (below) its control hook
+   * is ours, so the app widgets' toggles, sliders and progress bars are
+   * drawn in it (widgets/drawn.h) -- in kitty, else their glyphs */
   CTUI_STYLE style;
+  CTUI_WM_LOOK look; /* the config's "look" (look/lookconf.h) */
+  int has_look;
   char config[CTUI_WM_APPSHELL_PATH];
   char log[CTUI_WM_APPSHELL_PATH];
   char log_note[768]; /* what init had to say, logged once the log opens */
@@ -47,6 +53,13 @@ typedef struct {
  * flag (a message on stderr) */
 int ctui_wm_appshell_init(CTUI_WM_APPSHELL *sh, const char *name, int *argc,
                           char **argv);
+
+/* a control of the app's own (a meter, a bar in a table's row) over cols
+ * cells of row at col, the way the app widgets' are: non-zero when drawn
+ * in the look, 0 = draw the glyphs */
+int ctui_wm_appshell_control(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
+                             CTUI_COMPOSITOR *comp, int row, int col, int cols,
+                             const CTUI_CONTROL *c, unsigned char bg);
 
 /* after ctui_app_init(): mouse reports (with drags), the kitty keyboard
  * protocol (ctrl/shift+Enter), and in a popup focus reports, closing it

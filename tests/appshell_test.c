@@ -1,17 +1,22 @@
 /* The built-in apps' shell (app/appshell.h): its flags, the "apps"
  * colours from the config (and a config that doesn't load), the log in
  * the state dir, the hub messages for opening a file and a tab; plus the
- * "apps" section's validation in config.c. */
+ * "apps" section's validation in config.c; the config's "look" as the
+ * style's control hook (a form's toggle and slider drawn, or glyphs). */
 #define _GNU_SOURCE
 
 #include "app/appshell.h"
 #include "base/config.h"
+#include "widgets/drawn.h"
+#include "widgets/form.h"
+#include "widgets/icon.h"
 
 #include "ctui_test.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static const char *CONFIG =
@@ -19,7 +24,68 @@ static const char *CONFIG =
     "    \"rect\": { \"edge\": \"top\", \"height\": 28 },\n"
     "    \"content\": { \"widget\": \"clock\" } } } } },\n"
     "  // the apps' colours\n"
-    "  \"apps\": { \"sel_bg\": \"magenta\", \"dim_fg\": \"white\" } }\n";
+    "  \"apps\": { \"sel_bg\": \"magenta\", \"dim_fg\": \"white\" },\n"
+    "  \"look\": { \"base\": \"nt-dark\",\n"
+    "            \"colors\": { \"accent\": \"#8058c8\" } } }\n";
+
+/* kitty's placeholder cells in row */
+static int placeholders(CTUI_SCREEN *screen, int row, int cols) {
+  int n = 0;
+  for (int c = 0; c < cols; c++) {
+    n += ctui_test_cell(screen, row, c) == 0x10EEEE;
+  }
+  return n;
+}
+
+/* the config's look through the shell's style: a form's controls */
+static void test_look(CTUI_WM_APPSHELL *sh) {
+  CTUI_TEST_ASSERT(sh->has_look && sh->style.control &&
+                       sh->look.color[CTUI_WM_LOOK_ACCENT][0] == 0x80 &&
+                       sh->look.color[CTUI_WM_LOOK_ACCENT][2] == 0xc8,
+                   "the config's look is the shell's, its hook in the style");
+  int rows = 4, cols = 40;
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  CTUI_FORM_ROW frows[] = {
+      {.kind = CTUI_FORM_TOGGLE, .label = "On", .value = 1},
+      {.kind = CTUI_FORM_SLIDER, .label = "Rate", .value = 40, .max = 100},
+  };
+  CTUI_FORM f = {.rows = frows, .count = 2, .style = &sh->style};
+  CTUI_WIDGET w = ctui_widget_make(0, 0, cols, 2, &f, ctui_form_render, NULL);
+  CTUI_WIDGET *widgets[] = {&w};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 1, rows, cols);
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 0, "[x]") &&
+                       !placeholders(screen, 0, cols) &&
+                       !placeholders(screen, 1, cols),
+                   "before setup (or outside kitty): the glyphs");
+  /* what ctui_wm_appshell_setup() does in kitty */
+  const char *run = getenv("XDG_RUNTIME_DIR");
+  mkdir(run ? run : "", 0700); /* the images go below it */
+  ctui_wm_icon_enable(1);
+  ctui_wm_drawn_set_look(&sh->look);
+  ctui_wm_drawn_cell(9, 20);
+  ctui_app_render(&app, screen);
+  int bar = placeholders(screen, 1, cols);
+  CTUI_TEST_ASSERT(placeholders(screen, 0, cols) == 3 &&
+                       !ctui_test_row_contains(screen, 0, "[x]") && bar > 8 &&
+                       ctui_test_row_contains(screen, 1, " 40"),
+                   "drawing on: the toggle over its 3 cells, the slider over "
+                   "its bar (%d cells), its number text",
+                   bar);
+  CTUI_CONTROL meter = {CTUI_CONTROL_PROGRESS, 30, 100, 0, 0};
+  CTUI_COMPOSITOR *comp = app.comp;
+  CTUI_TEST_ASSERT(ctui_wm_appshell_control(sh, &w, comp, 1, 0, 5, &meter, 0),
+                   "an app's own control goes the same way");
+  ctui_wm_icon_enable(0);
+  CTUI_TEST_ASSERT(!ctui_wm_appshell_control(sh, &w, comp, 1, 0, 5, &meter, 0),
+                   "... and is the app's to draw when nothing is drawn");
+  ctui_wm_icon_reset();
+  ctui_wm_drawn_cell(0, 0);
+  ctui_wm_drawn_set_look(NULL);
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+}
 
 static void write_file(const char *path, const char *text) {
   FILE *f = fopen(path, "w");
@@ -53,6 +119,7 @@ int main(void) {
                    "the rest is the app's, and nothing after --");
   CTUI_TEST_ASSERT(ctui_wm_appshell_esc_quits(&sh), "Esc quits a popup");
   CTUI_TEST_ASSERT(!sh.hub, "no supervisor in a scratch runtime dir");
+  test_look(&sh);
 
   /* --- choosing a file: ctui-files' chooser, the picks into a file --- */
   const char *filters[] = {"Sounds\tglob:*.wav", "All\tglob:*", NULL};

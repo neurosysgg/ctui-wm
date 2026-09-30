@@ -927,6 +927,10 @@ weather's symbols are composed from parts -- sun or moon, cloud, drizzle,
 rain, snow, a bolt, fog -- by the forecast's code (no `symbol_map` needed
 for their sizes), and its humidity gets a drop.
 
+The built-in apps (`ctui-settings`, `ctui-files`, ...) take the look too,
+in kitty: their sliders, toggles and progress bars are drawn in it (a
+running app keeps the look it started with).
+
 A look is colour roles and a few shape numbers. Pick a built-in by name:
 
 | name | what |
