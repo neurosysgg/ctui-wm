@@ -314,6 +314,92 @@ friends is that overhaul's question). **Purchases sync first** (q4
 before q2/q3): it only touches music the user owns and feeds the local
 collection; streaming after.
 
+## Importing playlists and liked songs (the user's addition, 2026-09-30)
+
+Bring what's collected elsewhere (Apple Music, YouTube Music, Spotify,
+any exported list) into Qobuz as playlists/favorites, and into the
+local collection as playlists of what's owned. Only metadata moves
+(titles, ids), no audio: nothing near the streaming line. Web services
+(Soundiiz, TuneMyMusic) do this by holding both accounts; ours runs
+locally with the credentials the Qobuz plugin already has.
+
+**One neutral list in the middle**: a playlist = name + entries (title,
+artists, album, duration, ISRC if known, the source's ids). Readers
+fill it, a matcher resolves it, writers put it somewhere.
+
+**Readers, what each gives** (the offline ones first: no API, the
+user's own export; `?` = to confirm with a real file in m0):
+- *Any export*: M3U/M3U8 (`#EXTINF` = duration + "artist - title"),
+  XSPF, CSV with named columns (Exportify's, TuneMyMusic's, Soundiiz's).
+  Cheap and catches everything else.
+- *Apple Music, offline*: the Music app's File > Library > Export
+  Playlist (XML plist or tab-separated text: name, artist, album,
+  duration; macOS/Windows only), or privacy.apple.com's data export
+  (the Apple Media Services part holds the library's tracks and
+  playlists as JSON/CSV?). No ISRC in either?
+- *Apple Music, live via Cider* (installed; the `run-v3` proxy above):
+  `/v1/me/library/playlists` + `.../{id}/tracks`, each library song's
+  catalogue song (`relationships/catalog` or
+  `/v1/catalog/{sf}/songs?ids=`) carries `isrc`. GET-only is all a
+  reader needs. The best Apple route: ISRCs for everything in the
+  catalogue.
+- *YouTube Music, offline*: Google Takeout's "YouTube and YouTube
+  Music" -- `playlists/*.csv` (video ids + dates only) and a music
+  library songs CSV with title/artist/album (newer Takeouts?). The
+  Takeout CSV reading exists (feeds s1: columns by position,
+  localized headers). Video ids without titles resolve keyless through
+  `youtube.com/oembed?url=` (title + channel; auto-generated music is
+  "ARTIST - Topic" with the bare song title) -- no ISRC anywhere.
+- *YouTube Music, live*: the Data API v3 (free key + OAuth: playlists,
+  "LM" liked music) or InnerTube (ytmusicapi's way, unofficial).
+  Takeout covers it; live only if a re-sync is wanted often.
+- *Spotify* (if ever): the Web API's playlists + saved tracks carry
+  `external_ids.isrc` (dev mode, Premium, own client id: above); the
+  privacy export's `YourLibrary.json` has track URIs, no ISRC.
+
+**The matcher** (the part that decides the quality):
+1. ISRC -> the Qobuz track with that ISRC (whether `catalog/search`
+   finds by ISRC, or a track's `isrc` field has to be compared on
+   search results: m0).
+2. Otherwise a search on normalized "artist title" (lowercase,
+   accents folded, "feat."/brackets/"- Remastered 2011" split off),
+   candidates scored by title + artist similarity, duration within
+   ~3 s, album if known; version words (live, remix, acoustic,
+   instrumental, radio edit, explicit/clean) must agree.
+3. A score above a threshold = matched; below = **a review list**
+   (the source entry | the best candidates; Enter picks, `s` skips,
+   `/` searches by hand); nothing written until the user accepts it.
+4. A memo (source id -> Qobuz id or "skipped") in the state dir, so a
+   re-import only asks about what's new -- the same "list kept in
+   sync" shape as feeds' lists.json.
+
+**Writers**:
+- *Qobuz*: `playlist/create` (name, private) + `playlist/addTracks`
+  (batches), or append to an existing one; liked songs ->
+  `favorite/create` (track_ids). Through the same web-player session
+  as q1 (the user's own account; the ToS caveat as for everything
+  there).
+- *The local collection*: the same matcher against the library's tags
+  (ISRC tag if present, else title/artist/duration) -> an M3U of what's
+  owned; the rest as a "missing" list with Qobuz store links (no
+  buying through the API: there is none).
+
+**Draft steps** (in ctui-mus with Qobuz; the readers and the matcher
+aren't Qobuz-specific, so they sit in its library core, the Qobuz
+plugin being one writer):
+- m0 (the user): one real file of each export they'd use (Apple's,
+  Takeout's), one ISRC lookup on Qobuz -- settles the `?`s.
+- m1 readers (M3U/XSPF/CSV, Apple XML/text, Takeout + oEmbed) + the
+  neutral list, fuzzed; the matcher against the local collection
+  (needs no Qobuz at all). ~1 session.
+- m2 Qobuz as matcher target + writer, the review list, the memo.
+  Needs q1 (search + playlist writes). ~1 session.
+- m3 live readers: Cider (Apple, ISRCs), YT Data API if Takeout isn't
+  enough, Spotify only if asked. ~0.5 each.
+
+Order: m1 fits beside q4 (both feed the local collection); m2 right
+after q1. Neither needs the player (q2).
+
 ## What a build would look like
 
 **ctui-music** (`apps/music/`, a built-in app like ctui-feeds), talking
