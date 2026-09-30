@@ -1914,6 +1914,19 @@ Estimate: a session each.
 
 ## Session log
 
+Side note (2026-09-30, alongside session 110): a small study on how
+far music streaming (Apple Music, the user's) comes into the TUI:
+`notes/music-streaming.md`. DRM rules out playing it ourselves; the
+user's installed Cider (MPRIS on, API tokens set) serves a local REST
+API whose `amapi/run-v3` proxies the Apple Music API with its own
+tokens, so a `ctui-music` controller (now playing, queue, search,
+library) is ~1-2 sessions. Then YouTube Music (no DRM: InnerTube +
+mpv/yt-dlp, against YouTube's terms) and who allows third-party clients
+at all: Spotify officially lets a TUI drive it (Web API, Connect
+devices), nobody officially lets a native Linux client play; Qobuz
+(plain FLAC, partner-only API) the friendliest. Nothing built; a line
+in PLAN.md's ideas.
+
 Session 109 (2026-09-30): apps in the look, step d (scrollbars) and c's
 radio gap. The user's picks: click + drag, everywhere a view overflows,
 the gap.

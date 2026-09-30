@@ -1227,6 +1227,12 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   ctui app -- an `application/vnd.ctui+json` representation in phpanta
   (admin only), `apps/console` renders it, `tools/api.php` as the signed
   transport. Decided: client in apps/, admin only, the note's order.
+- Music streaming (study, notes/music-streaming.md): Apple Music can't
+  play in our own code (DRM), so a `ctui-music` app would drive Cider
+  (installed) over its localhost:10767 REST API -- search, library,
+  queue via its `amapi/run-v3` proxy, no Apple developer account. Step 0
+  = the user confirms Cider 4.0.9 still answers (curl); MPRIS cover art
+  in the media widget is independent and useful for every player.
 - Streaming mode (the user, notes/streaming-mode.md): know when the
   screen is being captured and react (quiet notifications/OSD, hide
   sensitive widgets): portal ScreenCast sessions or an idle-inhibit

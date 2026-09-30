@@ -25,7 +25,8 @@ this went after phase 9), `HOST.md` the lean-hypervisor-host study
 screen), `REVIEW.md` session 47's code review (all fixed),
 `password-manager.md` the password manager recon (session 75),
 `web-console.md` the phpanta admin console plan (`ctui-console`),
-`streaming-mode.md` the capture-detection idea.
+`streaming-mode.md` the capture-detection idea, `music-streaming.md`
+the music services study (Apple Music via Cider).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
