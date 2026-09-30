@@ -6,7 +6,19 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-30, session 113)
+## State (2026-09-30, session 114)
+
+Session 114 built i5, the page view (HISTORY.md session 114): reader
+mode (`src/markup/reader.c`), anchors (HTML ids, markdown slugs), the
+final URL after redirects through net/fetch/cache, `src/web/page.c`
+(history with places and kept bytes, fragments, `<base>`, meta refresh,
+types), and -- the user's ask mid-session -- the page drawn in the look
+(`src/app/pagelook.c`: nt-dark's field, the purple accent for links,
+headings, bullets and the selection; the toolbar's ◀ ▶ ↻ as the look's
+buttons). `ctui-web URL` shows a page; ctui-feeds' linked pages and
+links now open in the same view. Tests 3507/0, SAN, lint clean, fuzz
+`markup` (reader pages now) clean; headless-verified under pty_harness
+(the drawn buttons need kitty). Committed, user-confirmed working.
 
 Session 113 built i6a, the site searches (HISTORY.md session 113): the
 launcher opens `!gh ctui`, `aw river` (a key that is no command), `?
@@ -183,6 +195,16 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
+**i5 is built** (session 114, committed, user-confirmed working): try it --
+`./ctui-web https://lwn.net/Articles/1000000/` (or `make install`, then
+`ctui-web ...`) in a kitty tab: the toolbar's drawn buttons, the page on
+the look's field, links in the purple; Tab / Enter / ⌫ / r / o. In
+ctui-feeds: an item's links and linked page open in it. Then commit
+when asked. Worth their eye: whether the lightened accent (#9979d3 for
+#8058c8) reads well, and whether the item text in ctui-feeds should
+keep the look's paper too (it does now). **Next: i6b** (ctui-web's
+Search results + Wiki pages, on this view), or a pile item.
+
 **ctui-mail sending** (session 110, committed, user-confirmed working):
 if not done yet, `make install` and a first mail from one of their own
 accounts to themselves (`! ctui-mail`, `c`): the live path mailsink can't show --
@@ -200,8 +222,7 @@ see the keys. **Open, the user's call:** a key that is also a command
 (`gh` = GitHub's CLI here, `w`, `man`) only *offers* its search (Enter
 still runs the command; `!gh ...` searches). Flipping it -- the site
 wins, shift+Enter runs the command in a tab -- is a two-line change if
-they'd rather. Next: reassess (i5 the page view, then i6b, or a pile
-item). The streaming player question is open under i4.
+they'd rather. The streaming player question is open under i4.
 
 **The user installs + reloads** (`make install`, then `systemctl --user
 reload ctui-wm`): the zones re-exec onto the new ctui (clusters, q=1).
@@ -1095,6 +1116,11 @@ steps so `html.c` and the shared helpers have one writer at a time.
   ctui-mus with its overhaul, so where that player lives (ctui-mus
   launched by ctui-feeds, or a shared lib both link) is the overhaul's
   question.
+- **i5 done** (session 114, HISTORY.md; committed, user-confirmed):
+  as planned below, plus `ctui-web URL` as its first screen and the page
+  in the config's look (the user's ask). Left: images in pages (the
+  "later" line), forms (none: `o` opens the browser), cookies/logins
+  (none, on purpose), HN-style comment pages (tier 2's own views).
 - **i5. The page view** (~1-2 sessions): what ctui-feeds' linked pages
   and all of ctui-web show. Reader mode in html.c (a flag:
   `<article>`/`<main>`/`[role=main]` if present, drop nav, header,
@@ -1338,8 +1364,8 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   above (session 87).
 - **ctui-mail**: planned, its own section above (session 91).
 - **Integrations** (feeds, web pages, Gemini): planned, its own section
-  above (session 92); i0-i4 done (i4: session 112), i6a done (session
-  113), next: reassess (the user's order, session 110); feed
+  above (session 92); i0-i5 done (i5: session 114), i6a done (session
+  113), next: i6b, or reassess (the user's order, session 110); feed
   sources (services, following lists) planned in its subsection, s0-s5. The Last.fm
   scrobbling idea is noted in ctui-wm-integrations.md (not planned).
 - **Apex Pro keyboard** (OLED, colours, later actuation): its own

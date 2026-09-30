@@ -1914,6 +1914,109 @@ Estimate: a session each.
 
 ## Session log
 
+Session 114 (2026-09-30): i5, the page view (PLAN.md's integrations),
+and at the user's ask mid-session, ctui-web's page view in the look
+("nt-like and purple controls"; asked: the in-app browser, not Zen).
+- **The final URL after redirects** (i0/i1's leftover): the net client's
+  `CTUI_WM_HTTP_REPLY` gained `url` (appended; where redirects led, in
+  the body's allocation after the headers, NULL = the URL asked for;
+  `ctui_wm_url_format()` in http.c), gathered and streamed alike;
+  `CTUI_WM_FETCHED.url` (malloc'd, NULL = as asked) and the cache keeps
+  it (`ctui-wm-cache 2`: one more line; version 1 entries still read).
+- **Anchors** in the markup model: HTML's `id=` on any tag and `<a
+  name>`, markdown headings' GitHub slugs (lower case, spaces to `-`,
+  punctuation dropped, non-ASCII kept, `-1`/`-2` after repeats). An
+  anchor is recorded before the next span (the join with the previous
+  span suppressed); a run now carries the last span it shows
+  (`CTUI_WM_MARKUP_RUN.span`, copied through quotes/lists/tables), and
+  the layout finds each anchor's line by a binary search over the lines'
+  running highest span (a table's cells interleave).
+  `ctui_wm_markup_anchor_line()` decodes `%XX` and tries GitHub's
+  `user-content-` prefix. The view: `ctui_wm_markup_view_anchor()` and
+  `_place()` (top + selected link, applied at the next layout when the
+  view isn't laid out yet: `goto_*`, zero-init safe), a `SEL` role for
+  the selected link, and with `roles` the whole pane painted in TEXT's
+  cell (a page's paper).
+- **Reader mode**, `src/markup/reader.c` (`ctui_wm_markup_page(text,
+  len, reader, &info)`; info = `<title>`, `<base href>`, a meta refresh
+  within 10 s): one pass over the tags builds a flat element list
+  (parent, open/inner/end/close offsets; lenient: p/li/td/tr/dt/dd end
+  themselves, a block ends an open p, a close tag pops to the nearest
+  match within 64, raw text for script/style/svg/math/textarea/title);
+  text counted per element (collapsed blanks, UTF-8 characters, commas,
+  link text). Content: exactly one top-level `<article>` (100+ chars),
+  else `<main>`/role=main, else Readability's scoring (paragraphs of
+  25+ chars: 1 + commas + len/100 up to 3 into the parent, half into
+  the grandparent; tag bonuses; class/id words +/-25; times 1 - link
+  density) with the siblings scoring 20% of it (or long link-poor p's).
+  Copied out without chrome: nav/aside/footer/form/button/svg/iframe/
+  noscript/..., `hidden`/aria-hidden, chrome roles, `<header>` without an
+  h1/h2, class/id words (comment, sidebar, share, related, ... and
+  MediaWiki's dropdown/portlet/editsection/catlinks/noprint, Sphinx's
+  headerlink) unless a content word is there too. The title as an h1
+  when the content has none (a heading inside dropped chrome doesn't
+  count). Mail's layout tables: layout.c already stacks one-column /
+  nested tables (session 94), nothing more was needed.
+  Tried on 13 real pages (Arch news, LWN, jvns, drewdevault, Wikipedia,
+  ArchWiki, GitHub README, MDN, kitty docs, BBC and Ars indexes, HN,
+  Arch's news list): articles come out clean, indexes keep their lists;
+  HN's item page loses its comments ("comment" is chrome; HN's own view
+  is tier 2's).
+- **`src/web/page.c`** (`CTUI_WM_PAGE`): a URL fetched through the
+  app's fetcher (fragment stripped for the fetch and the cache), UTF-8
+  by the Content-Type's charset else the page's, parsed by type (HTML via
+  markup_page, `text/markdown` or `.md` as text/plain as markdown, other
+  text/* as text; anything else = "not a page", its URL in `outside`
+  for `o`). Links against `<base>` (joined to the final URL) else the
+  final URL, `#x` against the page; a same-page fragment scrolls and
+  goes into the history without a fetch. History both ways with each
+  stop's place, and the bytes of the nearest 8 (16 MiB) kept, so back /
+  forward / reader on-off need no net; older stops fetched again (their
+  place restored when they come). Meta refresh followed in place (3 in
+  a row at most). Keys: Enter follow, Backspace/Alt+Left back (START
+  past the first: the app's), Alt+Right, F5/ctrl+r reload past the
+  cache, Esc stops. The analyzer caught reload-before-anything-came
+  freeing its own URL (fetch() now copies first; a regression test).
+- **The look for pages**, `src/app/pagelook.c` (src/app may now include
+  src/markup): the view's roles from the config's `"look"` in truecolor
+  -- paper = groove, text = text, links/headings/bullets/quote bars =
+  the accent moved toward white until its luma is 110 from the paper's
+  (nt-dark + #8058c8 -> #9979d3), code on a groove/face mix, dim a
+  text/paper mix, the selected link accent_text on accent, alerts toned
+  to a dark or light paper. `CTUI_WM_GLYPH_BACK` (◀) joined the look's
+  glyphs.
+- **ctui-web's page view** (`apps/web/ui/browser.c`): `ctui-web [URL |
+  open WORDS]`; a toolbar on the face (◀ ▶ ↻/✕ as the look's BUTTONs,
+  placeholders recoloured to RGB bg; the address as ctui's entry
+  recoloured onto the groove, the cursor on the accent), the page, a
+  status line (errors, the selected link's target, the title; key hints
+  by width). The address takes a URL, a host (https:// added), `KEY
+  words` / `!KEY words` / `? words` through the site registry, other
+  words the default site's search. r reader, o browser, y copy (OSC 52),
+  ctrl+l/g/F6 address, q quit; mouse on the buttons, the address, links.
+- **ctui-feeds on it**: `g_pg` replaces JOB_PAGE/page_came; Enter on a
+  link in an item's text opens it in the page view (was: the browser),
+  no link = the item's page; on a page r/F5 are the page's (reader,
+  reload), q/Esc/←/back-past-the-first return to the item's text, Enter
+  there shows the page again without a fetch; the history is per item.
+  The look's roles apply to the item text and its pages.
+- Tests: markup_test +14 (anchors, reader mode on synthetic pages and 3
+  real ones in tests/data/pages/), page_test 24 (a fake net: redirect +
+  base, fragments, back/forward places without fetches, reader toggle,
+  F5, meta refresh, types, charset, failures, body trimming, reload
+  race), net_test +2 (the redirect's URL, none without), web_test +2
+  (cache v2 + v1). Fuzz `markup` gained reader pages (bit 0 over 128)
+  and anchor checks, the three pages + a synthetic one as seeds. 3507/0,
+  SAN clean on the touched suites, lint clean (session 113's unformatted
+  i6a files formatted too).
+- Headless: `ctui-web` under pty_harness with a scratch config (nt-dark
+  + #8058c8) on Arch's news: reader content, Tab -> "→ URL", truecolor
+  out (#161616 page, #3a3a3a bars, #9979d3 links, white on #8058c8).
+  The drawn buttons weren't seen: a kitty inside a headless sway started
+  from this session's shell wouldn't map a window (an inherited kitty
+  variable; with `env -i` it ran but still didn't map) -- the user
+  checked it on screen instead: confirmed working. Committed.
+
 Session 113 (2026-09-30): i6a, the site searches (PLAN.md's
 integrations). One registry, two readers.
 - **`src/base/sites.c`** (in base: the launcher and src/web both reach
