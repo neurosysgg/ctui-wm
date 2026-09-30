@@ -43,6 +43,8 @@ can keep your config open in the tab next to it.
   or opened, and a tray watcher announcing new mail.
 - [ctui-feeds](feeds.md): RSS, Atom and JSON Feed subscriptions: folders,
   unread and starred items, the linked page fetched, OPML in and out.
+- [ctui-web](web.md): the launcher's site searches (`gh ctui`, `? query`)
+  added from a site's page, imported from Zen/Firefox, checked.
 - [ctui-settings](settings.md): settings: keyboard, pointer and
   touchpad, idle and lock, written into the config in place.
 - [Command line](cli.md): every `ctui-wm` subcommand.

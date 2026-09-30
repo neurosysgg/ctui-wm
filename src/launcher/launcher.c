@@ -27,7 +27,7 @@ enum {
 #define CTUI_WM_LAUNCHER_EXECS 50
 
 void ctui_wm_launcher_init(CTUI_WM_LAUNCHER *l) {
-  *l = (CTUI_WM_LAUNCHER){.hist_max = 200};
+  *l = (CTUI_WM_LAUNCHER){.hist_max = 200, .presel = -1};
   l->home = getenv("HOME");
   if (!l->home) {
     l->home = "/";
@@ -60,6 +60,7 @@ void ctui_wm_launcher_free(CTUI_WM_LAUNCHER *l) {
   }
   free(l->execs);
   ctui_wm_apps_free(&l->apps);
+  ctui_wm_sites_free(&l->sites);
   *l = (CTUI_WM_LAUNCHER){0};
 }
 
@@ -296,6 +297,73 @@ int ctui_wm_launcher_hist_write(const CTUI_WM_LAUNCHER *l, const char *path) {
   return 0;
 }
 
+/* --- searches (sites.h) --- */
+
+static int by_name(const void *key, const void *elem) {
+  return strcmp(key, *(char *const *)elem);
+}
+
+/* name[0..len) is a $PATH executable */
+static int is_exec(const CTUI_WM_LAUNCHER *l, const char *name, size_t len) {
+  char n[256];
+  if (len >= sizeof n || !l->exec_count) {
+    return 0;
+  }
+  memcpy(n, name, len);
+  n[len] = '\0';
+  return bsearch(n, l->execs, (size_t)l->exec_count, sizeof *l->execs,
+                 by_name) != NULL;
+}
+
+int ctui_wm_launcher_search(const CTUI_WM_LAUNCHER *l, const char *line,
+                            const CTUI_WM_SITE **site, char *url,
+                            size_t url_cap, char *canon, size_t canon_cap) {
+  while (*line == ' ' || *line == '\t') {
+    line++;
+  }
+  const CTUI_WM_SITE *e;
+  const char *q;
+  int strength = 2;
+  if (line[0] == '?' && (!line[1] || line[1] == ' ' || line[1] == '\t')) {
+    e = ctui_wm_sites_default(&l->sites);
+    q = line + 1;
+  } else {
+    int bang = line[0] == '!';
+    const char *k = line + bang;
+    size_t klen = strcspn(k, " \t");
+    if (!klen || (!bang && !k[klen])) {
+      return 0; /* still the first word: a command's name, maybe */
+    }
+    e = ctui_wm_sites_find(&l->sites, k, klen);
+    q = k + klen;
+    if (!bang && e && is_exec(l, k, klen)) {
+      strength = 1;
+    }
+  }
+  if (!e) {
+    return 0;
+  }
+  while (*q == ' ' || *q == '\t') {
+    q++;
+  }
+  size_t qlen = strlen(q);
+  while (qlen > 0 && (q[qlen - 1] == ' ' || q[qlen - 1] == '\t')) {
+    qlen--;
+  }
+  char query[2048];
+  snprintf(query, sizeof query, "%.*s", (int)qlen, q);
+  if (ctui_wm_sites_url(e, query, url, url_cap) != 0) {
+    return 0;
+  }
+  int def = e == ctui_wm_sites_default(&l->sites) && line[0] == '?';
+  snprintf(canon, canon_cap, "%s%s%s%s", def ? "?" : "!", def ? "" : e->key,
+           *query ? " " : "", query);
+  if (site) {
+    *site = e;
+  }
+  return strength;
+}
+
 /* --- completion --- */
 
 static void cand_add(CTUI_WM_LAUNCHER *l, CTUI_WM_CAND c, const char *label,
@@ -489,8 +557,82 @@ int ctui_wm_launcher_arg_start(const char *input) {
   return last_word(input);
 }
 
+/* input as a search, the candidate in front (preselected when it's
+ * surely one): its strength (ctui_wm_launcher_search()) */
+static int add_search(CTUI_WM_LAUNCHER *l, const char *input) {
+  const CTUI_WM_SITE *e;
+  char url[4096], canon[2200];
+  int strength = ctui_wm_launcher_search(l, input, &e, url, sizeof url, canon,
+                                         sizeof canon);
+  if (!strength) {
+    return 0;
+  }
+  const char *q = strchr(canon, ' ');
+  char label[2400];
+  snprintf(label, sizeof label, "%s%s%s", e->name, q ? ":" : "", q ? q : "");
+  cand_add(l, (CTUI_WM_CAND){.kind = CTUI_WM_CAND_SITE}, label,
+           strength == 2 ? "search"
+                         : "search (\xe2\x8f\x8e alone runs the command)",
+           input);
+  if (strength == 2) {
+    l->presel = l->cand_count - 1;
+  }
+  return strength;
+}
+
+/* the first word, `!` + a key's start: the sites it may be */
+static void add_bangs(CTUI_WM_LAUNCHER *l, const char *k) {
+  size_t n = strlen(k);
+  for (int i = 0; i < l->sites.n; i++) {
+    const CTUI_WM_SITE *e = &l->sites.sites[i];
+    int match = strncasecmp(e->key, k, n) == 0;
+    for (int a = 0; !match && a < e->naliases; a++) {
+      match = strncasecmp(e->aliases[a], k, n) == 0;
+    }
+    if (!match || ctui_wm_sites_find(&l->sites, e->key, strlen(e->key)) != e) {
+      continue;
+    }
+    char label[300], detail[300], insert[300];
+    snprintf(label, sizeof label, "!%s", e->key);
+    snprintf(detail, sizeof detail, "search %s", e->name);
+    snprintf(insert, sizeof insert, "!%s ", e->key);
+    cand_add(l,
+             (CTUI_WM_CAND){.kind = CTUI_WM_CAND_SITE,
+                            .score = strcasecmp(e->key, k) == 0},
+             label, detail, insert);
+  }
+}
+
+/* a bare word that is a site's key: its search, offered */
+static void add_key(CTUI_WM_LAUNCHER *l, const char *k) {
+  const CTUI_WM_SITE *e = ctui_wm_sites_find(&l->sites, k, strlen(k));
+  if (!e) {
+    return;
+  }
+  char detail[300], insert[300];
+  snprintf(detail, sizeof detail, "search %s", e->name);
+  snprintf(insert, sizeof insert, "%s%s ", is_exec(l, k, strlen(k)) ? "!" : "",
+           k);
+  cand_add(l,
+           (CTUI_WM_CAND){.kind = CTUI_WM_CAND_SITE, .score = TIER_EXEC * 1000},
+           k, detail, insert);
+}
+
+/* the history line key for input: as it is, or a search kept as `!KEY
+ * ...` typed without the `!` */
+static int hist_match(const char *key, const char *input) {
+  size_t n = strlen(input);
+  if (strcmp(key, input) == 0) {
+    return 0;
+  }
+  return strncmp(key, input, n) == 0 ||
+         (key[0] == '!' && strncmp(key + 1, input, n) == 0 &&
+          strcmp(key + 1, input) != 0);
+}
+
 void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input) {
   cands_clear(l);
+  l->presel = -1;
   while (*input == ' ' || *input == '\t') {
     input++;
   }
@@ -501,16 +643,19 @@ void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input) {
   if (l->arg_mode) {
     char before[4096];
     snprintf(before, sizeof before, "%.*s", word, input);
-    if (input[word] && !l->zsh) {
+    int search = add_search(l, input);
+    first = l->cand_count;
+    if (input[word] && !l->zsh && search != 2) {
       complete_path(l, before, input + word, 1);
-      qsort(l->cands + first, (size_t)(l->cand_count - first), sizeof *l->cands,
-            by_score);
+      if (l->cand_count > first) { /* cands may still be NULL */
+        qsort(l->cands + first, (size_t)(l->cand_count - first),
+              sizeof *l->cands, by_score);
+      }
     }
     first = l->cand_count;
     for (int i = 0; i < l->hist_count; i++) {
       const CTUI_WM_HIST *h = &l->hist[i];
-      if (!h->app && strncmp(h->key, input, strlen(input)) == 0 &&
-          strcmp(h->key, input) != 0) {
+      if (!h->app && hist_match(h->key, input)) {
         cand_add(l,
                  (CTUI_WM_CAND){.kind = CTUI_WM_CAND_LINE,
                                 .score = hist_weight(h, l->now)},
@@ -533,6 +678,15 @@ void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input) {
     }
   } else if (strchr("/~.", input[0])) {
     complete_path(l, "", input, 0);
+  } else if (input[0] == '!') {
+    add_bangs(l, input + 1);
+  } else if (strcmp(input, "?") == 0) {
+    const CTUI_WM_SITE *e = ctui_wm_sites_default(&l->sites);
+    if (e) {
+      char detail[300];
+      snprintf(detail, sizeof detail, "search %s", e->name);
+      cand_add(l, (CTUI_WM_CAND){.kind = CTUI_WM_CAND_SITE}, "?", detail, "? ");
+    }
   } else {
     for (int i = 0; i < l->apps.count; i++) {
       const CTUI_WM_APP *a = &l->apps.apps[i];
@@ -574,6 +728,7 @@ void ctui_wm_launcher_complete(CTUI_WM_LAUNCHER *l, const char *input) {
         execs++;
       }
     }
+    add_key(l, input);
   }
   if (l->cand_count > first) { /* cands may still be NULL */
     qsort(l->cands + first, (size_t)(l->cand_count - first), sizeof *l->cands,
@@ -733,13 +888,19 @@ void ctui_wm_launcher_add_zsh(CTUI_WM_LAUNCHER *l, const char *input,
   count = k;
   qsort(zc, (size_t)count, sizeof *zc, by_group);
 
-  /* zsh's go first, then what's there (the history lines) */
+  /* a search offered stays in front, then zsh's, then what's there (the
+   * history lines) */
   int keep = l->cand_count;
   CTUI_WM_CAND *old = keep ? malloc((size_t)keep * sizeof *old) : NULL;
   if (keep) {
     memcpy(old, l->cands, (size_t)keep * sizeof *old);
   }
   l->cand_count = 0;
+  for (int i = 0; i < keep; i++) {
+    if (old[i].kind == CTUI_WM_CAND_SITE) {
+      l->cands[l->cand_count++] = old[i];
+    }
+  }
   for (int i = 0; i < count; i++) {
     if (l->cand_count < CTUI_WM_LAUNCHER_MAX) {
       if (!l->cands) {
@@ -753,6 +914,9 @@ void ctui_wm_launcher_add_zsh(CTUI_WM_LAUNCHER *l, const char *input,
     }
   }
   for (int i = 0; i < keep; i++) {
+    if (old[i].kind == CTUI_WM_CAND_SITE) {
+      continue;
+    }
     if (l->cand_count < CTUI_WM_LAUNCHER_MAX) {
       l->cands[l->cand_count++] = old[i];
     } else {
@@ -807,6 +971,13 @@ CTUI_WM_RUN_KIND ctui_wm_launcher_accept(const CTUI_WM_LAUNCHER *l,
     case CTUI_WM_CAND_ARG:
       input = c->insert;
       break;
+    case CTUI_WM_CAND_SITE: {
+      char url[4096];
+      return ctui_wm_launcher_search(l, c->insert, NULL, url, sizeof url, arg,
+                                     cap)
+                 ? CTUI_WM_RUN_SEARCH
+                 : CTUI_WM_RUN_NONE;
+    }
     case CTUI_WM_CAND_LINE:
     case CTUI_WM_CAND_EXEC:
       input = c->kind == CTUI_WM_CAND_EXEC ? c->label : c->insert;
@@ -842,6 +1013,10 @@ CTUI_WM_RUN_KIND ctui_wm_launcher_accept(const CTUI_WM_LAUNCHER *l,
   }
   if (n == 0) {
     return CTUI_WM_RUN_NONE;
+  }
+  char url[4096];
+  if (ctui_wm_launcher_search(l, input, NULL, url, sizeof url, arg, cap) == 2) {
+    return CTUI_WM_RUN_SEARCH;
   }
   snprintf(arg, cap, "%.*s", (int)n, input);
   return CTUI_WM_RUN_LINE;

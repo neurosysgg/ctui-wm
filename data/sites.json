@@ -1,0 +1,86 @@
+// The shipped site searches (src/base/sites.h): the launcher's `KEY query`,
+// `!KEY query` and `? query` (the default). Yours go into
+// ~/.config/ctui-wm/sites.json in the same shape: an entry there replaces
+// the one here of the same key, "KEY": null removes it. `ctui-web sites`
+// lists them, `ctui-web sites add URL` finds a site's own search,
+// `ctui-web sites check` probes this list (crates.io answers bots with an
+// error, browsers with its page: that one "failing" is expected).
+{
+  "default": "ddg",
+  "sites": {
+    // the web
+    "ddg": { "name": "DuckDuckGo", "url": "https://duckduckgo.com/?q={q}",
+             "home": "https://duckduckgo.com/", "aliases": ["d"],
+             "suggest": "https://duckduckgo.com/ac/?q={q}&type=list" },
+    "g": { "name": "Google", "url": "https://www.google.com/search?q={q}",
+           "home": "https://www.google.com/", "aliases": ["google"] },
+    "sp": { "name": "Startpage", "url": "https://www.startpage.com/do/search?q={q}",
+            "home": "https://www.startpage.com/" },
+    "mg": { "name": "Marginalia", "url": "https://marginalia-search.com/search?query={q}",
+            "home": "https://marginalia-search.com/" },
+
+    // code
+    "gh": { "name": "GitHub", "url": "https://github.com/search?q={q}&type=repositories",
+            "home": "https://github.com/", "aliases": ["github"] },
+    "gl": { "name": "GitLab", "url": "https://gitlab.com/explore/projects?name={q}",
+            "home": "https://gitlab.com/" },
+    "so": { "name": "Stack Overflow", "url": "https://stackoverflow.com/search?q={q}",
+            "home": "https://stackoverflow.com/" },
+    "mdn": { "name": "MDN", "url": "https://developer.mozilla.org/en-US/search?q={q}",
+             "home": "https://developer.mozilla.org/" },
+    "cpp": { "name": "cppreference", "url": "https://duckduckgo.com/?q=site%3Aen.cppreference.com+{q}",
+             "home": "https://en.cppreference.com/" },
+    "py": { "name": "Python docs", "url": "https://docs.python.org/3/search.html?q={q}",
+            "home": "https://docs.python.org/3/" },
+    "pypi": { "name": "PyPI", "url": "https://pypi.org/search/?q={q}",
+              "home": "https://pypi.org/" },
+    "crates": { "name": "crates.io", "url": "https://crates.io/search?q={q}",
+                "home": "https://crates.io/" },
+    "npm": { "name": "npm", "url": "https://www.npmjs.com/search?q={q}",
+             "home": "https://www.npmjs.com/" },
+    "hn": { "name": "Hacker News", "url": "https://hn.algolia.com/?q={q}",
+            "home": "https://news.ycombinator.com/" },
+
+    // Arch and Linux
+    "aw": { "name": "ArchWiki", "url": "https://wiki.archlinux.org/index.php?search={q}",
+            "home": "https://wiki.archlinux.org/", "aliases": ["archwiki"] },
+    "ap": { "name": "Arch packages", "url": "https://archlinux.org/packages/?q={q}",
+            "home": "https://archlinux.org/packages/" },
+    "aur": { "name": "AUR", "url": "https://aur.archlinux.org/packages?K={q}",
+             "home": "https://aur.archlinux.org/" },
+    "man": { "name": "Arch manual pages", "url": "https://man.archlinux.org/search?q={q}",
+             "home": "https://man.archlinux.org/" },
+    "bbs": { "name": "Arch forums", "url": "https://bbs.archlinux.org/search.php?action=search&keywords={q}&show_as=topics",
+             "home": "https://bbs.archlinux.org/" },
+
+    // reference
+    "w": { "name": "Wikipedia", "url": "https://en.wikipedia.org/w/index.php?search={q}",
+           "home": "https://en.wikipedia.org/", "aliases": ["wp", "wiki"],
+           "suggest": "https://en.wikipedia.org/w/api.php?action=opensearch&search={q}" },
+    "wde": { "name": "Wikipedia (de)", "url": "https://de.wikipedia.org/w/index.php?search={q}",
+             "home": "https://de.wikipedia.org/",
+             "suggest": "https://de.wikipedia.org/w/api.php?action=opensearch&search={q}" },
+    "wt": { "name": "Wiktionary", "url": "https://en.wiktionary.org/w/index.php?search={q}",
+            "home": "https://en.wiktionary.org/" },
+    "dict": { "name": "dict.cc", "url": "https://www.dict.cc/?s={q}",
+              "home": "https://www.dict.cc/" },
+    "ol": { "name": "Open Library", "url": "https://openlibrary.org/search?q={q}",
+            "home": "https://openlibrary.org/" },
+    "osm": { "name": "OpenStreetMap", "url": "https://www.openstreetmap.org/search?query={q}",
+             "home": "https://www.openstreetmap.org/", "aliases": ["map"] },
+
+    // media
+    "yt": { "name": "YouTube", "url": "https://www.youtube.com/results?search_query={q}",
+            "home": "https://www.youtube.com/", "aliases": ["youtube"] },
+    "sc": { "name": "SoundCloud", "url": "https://soundcloud.com/search?q={q}",
+            "home": "https://soundcloud.com/" },
+    "bc": { "name": "Bandcamp", "url": "https://bandcamp.com/search?q={q}",
+            "home": "https://bandcamp.com/" },
+    "dg": { "name": "Discogs", "url": "https://www.discogs.com/search/?q={q}",
+            "home": "https://www.discogs.com/" },
+    "imdb": { "name": "IMDb", "url": "https://www.imdb.com/find/?q={q}",
+              "home": "https://www.imdb.com/" },
+    "r": { "name": "Reddit", "url": "https://www.reddit.com/search/?q={q}",
+           "home": "https://www.reddit.com/" }
+  }
+}

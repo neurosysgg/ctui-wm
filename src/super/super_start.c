@@ -286,10 +286,10 @@ static void run_entry(SUPER *sv, const CTUI_WM_START_ENTRY *e) {
   ctui_logf(E_INF, "[CTUI_WM:START] - %s\n", e->name);
   switch (e->kind) {
   case CTUI_WM_START_APP:
-    ctui_wm_super_launcher_run(sv, "app", e->arg, "");
+    ctui_wm_super_launcher_run(sv, "app", e->arg, "", NULL);
     break;
   case CTUI_WM_START_LINE:
-    ctui_wm_super_launcher_run(sv, "line", e->arg, "");
+    ctui_wm_super_launcher_run(sv, "line", e->arg, "", NULL);
     break;
   case CTUI_WM_START_EXEC: {
     const char *sh = getenv("SHELL");

@@ -2,6 +2,7 @@
 #define CTUI_WM_LAUNCHER_H
 
 #include "base/json.h"
+#include "base/sites.h"
 #include "xdg/apps.h"
 
 /* The launcher's brains (Tier 1 completion, see HISTORY.md "Phase 6"): given
@@ -23,6 +24,12 @@
  *    the line as typed.
  *    Tier 2: with a zsh running (zcomp.h), zsh's own completion replaces
  *    the paths: ctui_wm_launcher_add_zsh() puts its matches in front.
+ *  - a search (sites.h, i6a): `!KEY query` or `? query` (the default
+ *    site) always; `KEY query` too when KEY is no command on $PATH, else
+ *    the search is only offered (`gh` is GitHub's CLI as well as its
+ *    search). The search comes first and is preselected; Enter opens
+ *    its results page. Typing `!` lists the sites, a bare KEY offers its
+ *    search after the rest. The history keeps it as `!KEY query`.
  *
  * The history is the supervisor's (a file in its state dir): one entry
  * per app id or command line, with a launch count and the last launch
@@ -34,6 +41,7 @@ typedef enum {
   CTUI_WM_CAND_EXEC, /* a $PATH executable */
   CTUI_WM_CAND_PATH, /* a file or directory */
   CTUI_WM_CAND_ARG,  /* one of zsh's matches for the last word */
+  CTUI_WM_CAND_SITE, /* a search (sites.h); insert = its line */
 } CTUI_WM_CAND_KIND;
 
 typedef struct {
@@ -57,9 +65,11 @@ typedef struct {
 /* what accepting a candidate (or the bare line) should do */
 typedef enum {
   CTUI_WM_RUN_NONE,
-  CTUI_WM_RUN_APP,  /* start the app with id `arg` */
-  CTUI_WM_RUN_LINE, /* run the command line `arg` */
-  CTUI_WM_RUN_OPEN, /* xdg-open the absolute path `arg` */
+  CTUI_WM_RUN_APP,    /* start the app with id `arg` */
+  CTUI_WM_RUN_LINE,   /* run the command line `arg` */
+  CTUI_WM_RUN_OPEN,   /* xdg-open the absolute path `arg` */
+  CTUI_WM_RUN_SEARCH, /* a search: `arg` is its line (`!gh ctui`), which
+                         ctui_wm_launcher_search() turns into the URL */
 } CTUI_WM_RUN_KIND;
 
 typedef struct {
@@ -70,13 +80,15 @@ typedef struct {
   int hist_count, hist_cap;
   int hist_max; /* entries kept, the least used/oldest go first */
   const char *home;
-  long now; /* unix seconds, for ranking */
-  int zsh;  /* zsh completes arguments: no Tier 1 paths for them */
+  long now;            /* unix seconds, for ranking */
+  int zsh;             /* zsh completes arguments: no Tier 1 paths for them */
+  CTUI_WM_SITES sites; /* the searches (empty: none; sites.h loads them) */
 
   /* the last ctui_wm_launcher_complete() */
   CTUI_WM_CAND *cands;
   int cand_count;
   int arg_mode; /* the line has arguments: nothing preselected */
+  int presel;   /* ... but for this candidate (a search), -1 if none */
 } CTUI_WM_LAUNCHER;
 
 void ctui_wm_launcher_init(CTUI_WM_LAUNCHER *l);
@@ -112,6 +124,15 @@ int ctui_wm_launcher_tab(const CTUI_WM_LAUNCHER *l, const char *input, int sel,
 CTUI_WM_RUN_KIND ctui_wm_launcher_accept(const CTUI_WM_LAUNCHER *l,
                                          const char *input, int sel, char *arg,
                                          size_t cap);
+
+/* line (as typed or as the history keeps it) as a search: 2 if it is
+ * one (`!KEY ...`, `? ...`, `KEY ...` with KEY no command), 1 if it could
+ * be (KEY is a command too), 0 if not. For 1 and 2: the site into *site
+ * (may be NULL), its URL into url and the line as the history keeps it
+ * (`!KEY query`, `? query`) into canon. */
+int ctui_wm_launcher_search(const CTUI_WM_LAUNCHER *l, const char *line,
+                            const CTUI_WM_SITE **site, char *url,
+                            size_t url_cap, char *canon, size_t canon_cap);
 
 /* --- the history --- */
 

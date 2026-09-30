@@ -257,10 +257,31 @@ static int run_app(SUPER *sv, const CTUI_WM_APP *app, int action, int tab,
   return 0;
 }
 
-/* {"cmd":"launcher","action":"run","kind":"app"|"line"|"open","arg",
- * "mode":""|"tab"|"place"} from the popup (or a pinned app's click) */
+/* target (a path or a URL) with its default app (mime.h), as a pinned
+ * app is started */
+static void launcher_open(SUPER *sv, const char *target) {
+  ctui_wm_apps_scan(&sv->launcher.apps, NULL);
+  const CTUI_WM_APP *app = NULL;
+  char **argv = ctui_wm_mime_open_argv(&sv->launcher.apps, target, &app);
+  if (!argv) {
+    ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - can't open \"%s\"\n", target);
+  } else if (app && app->terminal) {
+    CTUI_WM_BUF line = {0};
+    quote_argv(argv, &line);
+    launcher_tab(sv, NULL, line.s);
+    free(line.s);
+  } else {
+    ctui_wm_super_spawn_run(sv, target, app ? app->id : "xdg-open",
+                            (const char *const *)argv);
+  }
+  ctui_wm_apps_argv_free(argv);
+}
+
+/* {"cmd":"launcher","action":"run","kind":"app"|"line"|"open"|"search",
+ * "arg","mode":""|"tab"|"place"} from the popup (or a pinned app's click);
+ * a search's arg is its URL, and line (`!gh ctui`) what the history keeps */
 void ctui_wm_super_launcher_run(SUPER *sv, const char *kind, const char *arg,
-                                const char *mode) {
+                                const char *mode, const char *line) {
   int tab = strcmp(mode, "tab") == 0, place = strcmp(mode, "place") == 0;
   long now = (long)time(NULL);
   if (strcmp(kind, "app") == 0) {
@@ -285,23 +306,20 @@ void ctui_wm_super_launcher_run(SUPER *sv, const char *kind, const char *arg,
       }
     }
   } else if (strcmp(kind, "open") == 0 && *arg) {
-    /* its default app (mime.h), as a pinned app is started */
-    ctui_wm_apps_scan(&sv->launcher.apps, NULL);
-    const CTUI_WM_APP *app = NULL;
-    char **argv = ctui_wm_mime_open_argv(&sv->launcher.apps, arg, &app);
-    if (!argv) {
-      ctui_logf(E_WRN, "[CTUI_WM:LAUNCHER] - can't open \"%s\"\n", arg);
-    } else if (app && app->terminal) {
-      CTUI_WM_BUF line = {0};
-      quote_argv(argv, &line);
-      launcher_tab(sv, NULL, line.s);
-      free(line.s);
-    } else {
-      ctui_wm_super_spawn_run(sv, arg, app ? app->id : "xdg-open",
-                              (const char *const *)argv);
-    }
-    ctui_wm_apps_argv_free(argv);
+    launcher_open(sv, arg);
     return;
+  } else if (strcmp(kind, "search") == 0 && line && *line) {
+    /* only the web: a site's template comes from a file anyone may have
+     * pasted into */
+    if (strncmp(arg, "https://", 8) != 0 && strncmp(arg, "http://", 7) != 0) {
+      ctui_logf(E_WRN,
+                "[CTUI_WM:LAUNCHER] - a search opens http(s) only, not "
+                "\"%s\"\n",
+                arg);
+      return;
+    }
+    ctui_wm_launcher_hist_add(&sv->launcher, 0, line, now);
+    launcher_open(sv, arg);
   } else {
     return;
   }
@@ -392,7 +410,8 @@ void ctui_wm_super_launcher_command(SUPER *sv, int client,
     ctui_wm_super_launcher_run(
         sv, ctui_wm_json_str(ctui_wm_json_get(msg, "kind"), ""),
         ctui_wm_json_str(ctui_wm_json_get(msg, "arg"), ""),
-        ctui_wm_json_str(ctui_wm_json_get(msg, "mode"), ""));
+        ctui_wm_json_str(ctui_wm_json_get(msg, "mode"), ""),
+        ctui_wm_json_str(ctui_wm_json_get(msg, "line"), ""));
   }
   /* "close": the popup is going; its hangup says the same */
 }

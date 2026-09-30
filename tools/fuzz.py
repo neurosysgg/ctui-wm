@@ -26,7 +26,9 @@ responses, OAuth2 token replies, base64; the reader's FETCH/LIST replies,
 BODYSTRUCTURE, part texts, dates, folder names), markup
 (markdown, HTML and plain-text documents laid out at a width), feed (src/web's
 feeds in any charset, the XML reader, charsets, dates, feed links), png
-(icon files: xdg/png.c's inflate and decoder).
+(icon files: xdg/png.c's inflate and decoder), sites (the site searches:
+sites.json, filled URLs, OpenSearch descriptions, templates, .mozlz4 and
+search.json, DuckDuckGo's bangs, the launcher's search lines).
 """
 import argparse
 import glob
@@ -293,6 +295,40 @@ def seeds(name):
                  b"\x08\xffyoutube.com/watch?v=a&list=PL8mG-RkN2uTw7Phln",
                  b"\x08\xff@caf\xc3\xa9",
                  b"\x08\xffsoundcloud.com/flume/tracks"])
+    if name == "sites":
+        os11 = (b"<?xml version='1.0'?><OpenSearchDescription xmlns="
+                b"'http://a9.com/-/spec/opensearch/1.1/' xmlns:moz='x'>"
+                b"<ShortName>A &amp; B</ShortName><InputEncoding>ISO-8859-1"
+                b"</InputEncoding><Url type='text/html' template='https://a/"
+                b"s?q={searchTerms}&amp;p={startPage?}&amp;c={count}'/>"
+                b"<Url type='application/x-suggestions+json' template="
+                b"'https://a/ac?q={searchTerms}'/><moz:SearchForm>https://a/"
+                b"</moz:SearchForm></OpenSearchDescription>")
+        moz = (b"<SearchPlugin><ShortName>M</ShortName><Url type='text/html'"
+               b" method='GET' template='https://m/f'><Param name='q' value="
+               b"'{searchTerms}'/><Param name='s' value='a b'/></Url>"
+               b"</SearchPlugin>")
+        ff = (b'{"engines":[{"_name":"Mine","_definedAliases":["@m"],'
+              b'"_urls":[{"template":"https://m/s","params":[{"name":"q",'
+              b'"value":"{searchTerms}"}]}]},{"id":"g","_isConfigEngine":'
+              b'true}]}')
+        lit = (b"mozLz40\0" + len(ff).to_bytes(4, "little") + b"\xf0" +
+               bytes([len(ff) - 15 - 255 * ((len(ff) - 15) // 255)])
+               if len(ff) - 15 < 255 else b"")
+        return ([b"\x00" + os11, b"\x00" + moz,
+                 b"\x01https://x/?q=%s&l={language}&o={opt?}",
+                 b"\x01https://x/{{{s}}}/{geo:box}",
+                 b"\x02mozLz40\0\x0d\0\0\0\x35abc\x03\0\x10x"] +
+                ([b"\x02" + lit + ff] if lit else []) +
+                [b"\x03" + read(os.path.join(ROOT, "data/sites.json")) +
+                 b"\0a b&c/\xc3\xbc",
+                 b'\x03{"default":"x","sites":{"x":{"url":"https://x/{q}/{q}",'
+                 b'"charset":"windows-1251","aliases":["y"]},"y":null}}'
+                 b"\0\xd0\xbc\xe2\x82\xac",
+                 b'\x04[{"t":"gh","s":"GitHub","d":"github.com","u":'
+                 b'"https://github.com/search?q={{{s}}}"},{"t":"w","u":"/x"}]',
+                 b"\x05gh  ctui wm ", b"\x05!g", b"\x05? what is",
+                 b"\x05!x \xe3\x81\x82\xff", b"\x05gh"])
     if name == "png":
         cases = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "png",
                                               "*.png")))

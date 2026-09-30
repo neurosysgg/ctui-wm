@@ -81,7 +81,9 @@ static void list_now(CTUI_WM_LAUNCHVIEW *lv) {
   char h[sizeof lv->input];
   head(lv, h);
   ctui_wm_launcher_complete(&lv->l, h);
-  lv->sel = lv->l.arg_mode || lv->after || lv->l.cand_count == 0 ? -1 : 0;
+  lv->sel = lv->after || lv->l.cand_count == 0 ? -1
+            : lv->l.arg_mode                   ? lv->l.presel
+                                               : 0;
   lv->top = 0;
 }
 
@@ -124,7 +126,10 @@ void ctui_wm_launchview_refresh(CTUI_WM_LAUNCHVIEW *lv) {
   lv->l.now = (long)time(NULL);
   char h[sizeof lv->input];
   head(lv, h);
-  if (lv->l.zsh && ctui_wm_launcher_arg_start(h) >= 0) {
+  char url[4096], canon[2200];
+  if (lv->l.zsh && ctui_wm_launcher_arg_start(h) >= 0 &&
+      ctui_wm_launcher_search(&lv->l, h, NULL, url, sizeof url, canon,
+                              sizeof canon) != 2) {
     CTUI_WM_ZCOMP *z = &lv->zsh;
     if (z->answered && strcmp(z->line, h) == 0) {
       stop_waiting(lv);
@@ -369,7 +374,7 @@ char *ctui_wm_launchview_icon_request(CTUI_WM_LAUNCHVIEW *lv) {
 
 /* --- input --- */
 
-static const char *const RUN_KINDS[] = {"", "app", "line", "open"};
+static const char *const RUN_KINDS[] = {"", "app", "line", "open", "search"};
 
 /* Enter with modifiers mods on candidate sel (-1: the line) */
 static int accept(CTUI_WM_LAUNCHVIEW *lv, int sel, unsigned mods, char *out,
@@ -392,12 +397,22 @@ static int accept(CTUI_WM_LAUNCHVIEW *lv, int sel, unsigned mods, char *out,
   const char *mode = mods & CTUI_MOD_CTRL    ? "place"
                      : mods & CTUI_MOD_SHIFT ? "tab"
                                              : "";
+  /* a search: the supervisor opens its URL, the history keeps its line */
+  char url[4096] = "";
+  if (kind == CTUI_WM_RUN_SEARCH &&
+      !ctui_wm_launcher_search(&lv->l, arg, NULL, url, sizeof url, NULL, 0)) {
+    return 0;
+  }
   CTUI_WM_BUF b = {0};
   ctui_wm_buf_printf(&b,
                      "{\"cmd\":\"launcher\",\"action\":\"run\","
                      "\"kind\":\"%s\",\"mode\":\"%s\",\"arg\":",
                      RUN_KINDS[kind], mode);
-  ctui_wm_json_quote(&b, arg);
+  ctui_wm_json_quote(&b, kind == CTUI_WM_RUN_SEARCH ? url : arg);
+  if (kind == CTUI_WM_RUN_SEARCH) {
+    ctui_wm_buf_add(&b, ",\"line\":", 8);
+    ctui_wm_json_quote(&b, arg);
+  }
   ctui_wm_buf_add(&b, "}", 1);
   int fits = b.len < cap;
   if (fits) {
@@ -687,6 +702,7 @@ void ctui_wm_launchview_setup(CTUI_WIDGET *self) {
   CTUI_WM_LAUNCHVIEW *lv = self->widget_data;
   ctui_wm_apps_scan(&lv->l.apps, NULL);
   ctui_wm_launcher_scan_path(&lv->l, NULL);
+  ctui_wm_sites_load(&lv->l.sites);
   unhide(lv);
   ctui_wm_launchview_refresh(lv);
 

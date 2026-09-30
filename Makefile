@@ -175,9 +175,9 @@ APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/ma
 	src/xdg/icons.c src/xdg/icontheme.c src/xdg/png.c
 # ctui-files: the clipboard (copying and pasting files), the plugin loader
 # (archives: plugins/archive.so), zsh's completion for "Go to" (the
-# launcher's)
+# launcher's, which needs its sites.h)
 APP_EXTRA_files = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c \
-	src/base/plugin.c src/launcher/launcher.c src/launcher/zcomp.c
+	src/base/plugin.c src/launcher/launcher.c src/launcher/zcomp.c src/base/sites.c
 APP_LIBS_files = -lwayland-client
 # ctui-settings: the window manager's own check of "wm" before a save, the
 # monitors (wlr-output-management)
@@ -209,6 +209,10 @@ APP_LIBS_mail = $(NET_LIBS) $(BUS_LIBS) -lpthread
 APP_EXTRA_feeds = $(NET_CLIENT_SRC) src/base/bus.c src/app/tray.c
 APP_CFLAGS_feeds = $(NET_CFLAGS)
 APP_LIBS_feeds = $(NET_LIBS) $(BUS_LIBS) -lpthread
+# ctui-web: the net client (discovery, `sites check`) and the site registry
+APP_EXTRA_web = $(NET_CLIENT_SRC) src/base/sites.c
+APP_CFLAGS_web = $(NET_CFLAGS)
+APP_LIBS_web = $(NET_LIBS) -lpthread
 
 # every source compiles once, into build/BUS-OPT/ (the same path under it;
 # ctui and c-µdsp under ctui/ and udsp/, wherever CTUI_DIR/UDSP_DIR point),
@@ -520,9 +524,10 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 		$(PREFIX)/share/xdg-desktop-portal/portals/ctui-wm.portal
 	for a in $(APP_BINS); do \
 		install -Dm755 $$a $(PREFIX)/bin/$$a && \
-		install -Dm644 contrib/$$a.desktop \
-			$(PREFIX)/share/applications/$$a.desktop || exit 1; \
+		{ [ ! -f contrib/$$a.desktop ] || install -Dm644 contrib/$$a.desktop \
+			$(PREFIX)/share/applications/$$a.desktop; } || exit 1; \
 	done
+	install -Dm644 data/sites.json $(PREFIX)/share/ctui-wm/sites.json
 	rm -rf $(DOC_DIR)
 	install -Dm644 -t $(DOC_DIR) docs/*.md config.example.json
 

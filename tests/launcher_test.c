@@ -490,6 +490,132 @@ static void test_complete(CTUI_WM_LAUNCHER *l) {
                    "escaping keeps a leading ~ and round-trips");
 }
 
+/* searches (sites.h, i6a): `!KEY q`, `? q`, `KEY q` when KEY is no
+ * command; a KEY that is one only offers it; the history's `!KEY q` */
+static void test_search(CTUI_WM_LAUNCHER *l) {
+  char err[128];
+  ctui_wm_sites_merge(
+      &l->sites,
+      "{\"default\": \"ddg\", \"sites\": {"
+      "\"ddg\": {\"name\": \"DDG\", \"url\": \"https://d.example/?q={q}\"},"
+      "\"gh\": {\"name\": \"GitHub\", \"url\": \"https://gh.example/?q={q}\","
+      " \"home\": \"https://gh.example/\", \"aliases\": [\"git\"]},"
+      "\"htop\": {\"name\": \"Htop\", \"url\": \"https://h.example/{q}\"},"
+      "\"evil\": {\"name\": \"Evil\", \"url\": \"file:///etc/{q}\"}}}",
+      0, err, sizeof err);
+  char arg[4096], url[4096], canon[512];
+  const CTUI_WM_SITE *site = NULL;
+  CTUI_TEST_ASSERT(
+      ctui_wm_launcher_search(l, "  gh  two words ", &site, url, sizeof url,
+                              canon, sizeof canon) == 2 &&
+          strcmp(url, "https://gh.example/?q=two%20words") == 0 &&
+          strcmp(canon, "!gh two words") == 0 &&
+          strcmp(site->name, "GitHub") == 0,
+      "`gh two words`: a search, kept as `!gh two words` (%s)", canon);
+  CTUI_TEST_ASSERT(ctui_wm_launcher_search(l, "htop x", NULL, url, sizeof url,
+                                           canon, sizeof canon) == 1 &&
+                       ctui_wm_launcher_search(l, "!htop x", NULL, url,
+                                               sizeof url, canon,
+                                               sizeof canon) == 2,
+                   "a key that is a command too: only with !");
+  CTUI_TEST_ASSERT(ctui_wm_launcher_search(l, "? what is", NULL, url,
+                                           sizeof url, canon,
+                                           sizeof canon) == 2 &&
+                       strcmp(url, "https://d.example/?q=what%20is") == 0 &&
+                       strcmp(canon, "? what is") == 0,
+                   "`? q`: the default site");
+  CTUI_TEST_ASSERT(ctui_wm_launcher_search(l, "gh", NULL, url, sizeof url,
+                                           canon, sizeof canon) == 0 &&
+                       ctui_wm_launcher_search(l, "nope x", NULL, url,
+                                               sizeof url, canon,
+                                               sizeof canon) == 0 &&
+                       ctui_wm_launcher_search(l, "?x", NULL, url, sizeof url,
+                                               canon, sizeof canon) == 0,
+                   "not searches: a bare key, an unknown one, `?x`");
+  CTUI_TEST_ASSERT(ctui_wm_launcher_search(l, "!GIT", NULL, url, sizeof url,
+                                           canon, sizeof canon) == 2 &&
+                       strcmp(url, "https://gh.example/") == 0 &&
+                       strcmp(canon, "!gh") == 0,
+                   "`!GIT`: an alias in any case, no query = the home");
+
+  ctui_wm_launcher_complete(l, "gh ctui");
+  CTUI_TEST_ASSERT(l->arg_mode && l->presel == 0 &&
+                       l->cands[0].kind == CTUI_WM_CAND_SITE &&
+                       strcmp(l->cands[0].label, "GitHub: ctui") == 0,
+                   "the search first and preselected");
+  CTUI_TEST_ASSERT(ctui_wm_launcher_accept(l, "gh ctui", -1, arg, sizeof arg) ==
+                           CTUI_WM_RUN_SEARCH &&
+                       strcmp(arg, "!gh ctui") == 0,
+                   "Enter on the line as typed: the search");
+  ctui_wm_launcher_complete(l, "htop -d 5");
+  CTUI_TEST_ASSERT(l->presel == -1 && l->cand_count >= 1 &&
+                       l->cands[0].kind == CTUI_WM_CAND_SITE,
+                   "a command's key: the search offered, not preselected");
+  CTUI_TEST_ASSERT(
+      ctui_wm_launcher_accept(l, "htop -d 5", -1, arg, sizeof arg) ==
+              CTUI_WM_RUN_LINE &&
+          ctui_wm_launcher_accept(l, "htop -d 5", 0, arg, sizeof arg) ==
+              CTUI_WM_RUN_SEARCH &&
+          strcmp(arg, "!htop -d 5") == 0,
+      "... Enter runs the command, the search picked searches");
+  ctui_wm_launcher_add_zsh(l, "htop -d 5", "g\t1\t\t\t-d\t\t\t\n");
+  CTUI_TEST_ASSERT(l->cands[0].kind == CTUI_WM_CAND_SITE &&
+                       l->cands[1].kind == CTUI_WM_CAND_ARG,
+                   "zsh's matches go after the search offered");
+
+  ctui_wm_launcher_complete(l, "!g");
+  CTUI_TEST_ASSERT(!l->arg_mode && l->cand_count == 1 &&
+                       strcmp(l->cands[0].label, "!gh") == 0 &&
+                       strcmp(l->cands[0].insert, "!gh ") == 0,
+                   "`!g`: the sites it may be (by key or alias, once)");
+  ctui_wm_launcher_complete(l, "!");
+  CTUI_TEST_ASSERT(l->cand_count == 4, "`!`: every site (%d)", l->cand_count);
+  ctui_wm_launcher_complete(l, "?");
+  CTUI_TEST_ASSERT(l->cand_count == 1 && strcmp(l->cands[0].insert, "? ") == 0,
+                   "`?`: the default");
+  ctui_wm_launcher_complete(l, "htop");
+  int k = -1, x = -1;
+  for (int i = 0; i < l->cand_count; i++) {
+    k = l->cands[i].kind == CTUI_WM_CAND_SITE ? i : k;
+    x = l->cands[i].kind == CTUI_WM_CAND_EXEC ? i : x;
+  }
+  CTUI_TEST_ASSERT(x >= 0 && k > x && strcmp(l->cands[k].insert, "!htop ") == 0,
+                   "a bare key that's a command: the command first, the "
+                   "search after it (as `!htop `)");
+  CTUI_TEST_ASSERT(ctui_wm_launcher_accept(l, "htop", k, arg, sizeof arg) ==
+                           CTUI_WM_RUN_SEARCH &&
+                       strcmp(arg, "!htop") == 0,
+                   "... Enter on it: the site's home");
+
+  ctui_wm_launcher_hist_add(l, 0, "!gh ctui-wm", 1000000);
+  ctui_wm_launcher_complete(l, "gh ctui");
+  int h = -1;
+  for (int i = 0; i < l->cand_count; i++) {
+    h = l->cands[i].kind == CTUI_WM_CAND_LINE ? i : h;
+  }
+  CTUI_TEST_ASSERT(h > 0 && strcmp(l->cands[h].label, "!gh ctui-wm") == 0,
+                   "the history's `!gh ctui-wm` matches `gh ctui` too");
+  CTUI_TEST_ASSERT(ctui_wm_launcher_accept(l, "gh ctui", h, arg, sizeof arg) ==
+                           CTUI_WM_RUN_SEARCH &&
+                       strcmp(arg, "!gh ctui-wm") == 0,
+                   "... and searches again, not a shell line");
+  /* fuzz (sites): a fresh launcher, a path argument matching nothing --
+   * no list yet to sort (UB under SAN=1 once) */
+  CTUI_WM_LAUNCHER fresh;
+  ctui_wm_launcher_init(&fresh);
+  ctui_wm_launcher_complete(&fresh, "x /nonexistent/zzz");
+  CTUI_TEST_ASSERT(fresh.cand_count == 0 && fresh.arg_mode,
+                   "nothing for a path that isn't there");
+  ctui_wm_launcher_free(&fresh);
+
+  ctui_wm_sites_free(&l->sites);
+  ctui_wm_launcher_complete(l, "gh ctui");
+  CTUI_TEST_ASSERT(l->presel == -1 &&
+                       ctui_wm_launcher_accept(l, "gh ctui", -1, arg,
+                                               sizeof arg) == CTUI_WM_RUN_LINE,
+                   "no sites: a command line as before");
+}
+
 static void test_history(CTUI_WM_LAUNCHER *l) {
   CTUI_WM_LAUNCHER h;
   ctui_wm_launcher_init(&h);
@@ -883,6 +1009,7 @@ int main(void) {
   test_scan(&l.apps);
   test_complete(&l);
   test_history(&l);
+  test_search(&l);
   test_popup(&l);
   ctui_wm_launcher_free(&l);
   test_tasks();

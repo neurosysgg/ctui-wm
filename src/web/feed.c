@@ -673,13 +673,15 @@ CTUI_WM_FEED *ctui_wm_feed_parse_max(const char *s, size_t n,
 /* --- discovery --- */
 
 /* rel's space-separated words have "alternate" */
-static int alternate(const char *rel) {
+/* rel (a space-separated list) has the token want */
+static int has_rel(const char *rel, const char *want) {
+  size_t n = strlen(want);
   for (const char *w = rel; w && *w;) {
     while (*w == ' ') {
       w++;
     }
     size_t l = strcspn(w, " ");
-    if (l == 9 && !strncasecmp(w, "alternate", 9)) {
+    if (l == n && !strncasecmp(w, want, n)) {
       return 1;
     }
     w += l;
@@ -687,9 +689,8 @@ static int alternate(const char *rel) {
   return 0;
 }
 
-int ctui_wm_feed_links(const char *html, size_t n, char **urls, int max) {
-  static const char *const types[] = {
-      "application/rss+xml", "application/atom+xml", "application/feed+json"};
+int ctui_wm_feed_head_links(const char *html, size_t n, const char *rel,
+                            const char *const *types, char **urls, int max) {
   CTUI_WM_XML x;
   ctui_wm_xml_init(&x, html, n);
   int got = 0;
@@ -703,9 +704,9 @@ int ctui_wm_feed_links(const char *html, size_t n, char **urls, int max) {
     if (!ctui_wm_xml_is(&x, "link")) {
       continue;
     }
-    char *rel = attr(&x, "rel"), *type = attr(&x, "type");
-    int feed = rel && alternate(rel) && type;
-    for (size_t i = 0; feed && i < sizeof types / sizeof *types; i++) {
+    char *r = attr(&x, "rel"), *type = attr(&x, "type");
+    int want = r && has_rel(r, rel) && type;
+    for (size_t i = 0; want && types[i]; i++) {
       if (!strncasecmp(type, types[i], strlen(types[i]))) {
         char *href = attr(&x, "href");
         if (href) {
@@ -714,8 +715,15 @@ int ctui_wm_feed_links(const char *html, size_t n, char **urls, int max) {
         break;
       }
     }
-    free(rel);
+    free(r);
     free(type);
   }
   return got;
+}
+
+int ctui_wm_feed_links(const char *html, size_t n, char **urls, int max) {
+  static const char *const types[] = {"application/rss+xml",
+                                      "application/atom+xml",
+                                      "application/feed+json", NULL};
+  return ctui_wm_feed_head_links(html, n, "alternate", types, urls, max);
 }

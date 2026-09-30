@@ -18,6 +18,13 @@
 int ctui_wm_charset_utf8(const char *charset, const char *s, size_t n,
                          CTUI_WM_BUF *out);
 
+/* the other way: UTF-8 s[0..n) in charset (a label as above; NULL or ""
+ * = UTF-8, copied) appended to out, a character charset has no room for
+ * as '?' (a search sent to a site that wants its own charset): 0, or -1
+ * if the charset is unknown (out gets s as it is then) */
+int ctui_wm_charset_from_utf8(const char *charset, const char *s, size_t n,
+                              CTUI_WM_BUF *out);
+
 /* the charset a Content-Type value names (`text/html; charset="x"`) into
  * out: 1, or 0 if it names none */
 int ctui_wm_charset_of_type(const char *type, char *out, size_t cap);

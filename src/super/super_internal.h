@@ -768,9 +768,10 @@ void ctui_wm_super_start_free(CTUI_WM_START *s);
 void ctui_wm_super_start_state(SUPER *sv, int client);
 
 /* super_launcher.c: the launcher's run (its history counts it, with a
- * launcher): kind "app" | "line" | "open", mode "" | "tab" | "place" */
+ * launcher): kind "app" | "line" | "open" | "search" (arg its URL, line
+ * what the history keeps; NULL for the others), mode "" | "tab" | "place" */
 void ctui_wm_super_launcher_run(SUPER *sv, const char *kind, const char *arg,
-                                const char *mode);
+                                const char *mode, const char *line);
 
 /* super_session.c: the session items (lock, suspend, then log out,
  * reboot, power off, each a submenu confirming it) under root; id_of

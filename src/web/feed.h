@@ -66,5 +66,10 @@ long long ctui_wm_feed_date(const char *s);
  * rss+xml|atom+xml|feed+json" href=...>): up to max hrefs as written
  * (relative ones too; entities decoded) into urls, malloc'd: how many */
 int ctui_wm_feed_links(const char *html, size_t n, char **urls, int max);
+/* the same for any <link>: rel one of its rel tokens, its type starting
+ * with one of types (NULL-terminated): OpenSearch's rel="search"
+ * type="application/opensearchdescription+xml" */
+int ctui_wm_feed_head_links(const char *html, size_t n, const char *rel,
+                            const char *const *types, char **urls, int max);
 
 #endif

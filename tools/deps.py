@@ -91,6 +91,9 @@ KNOWN = {
     ('apps/feeds/ui', 'plugins/net'):
         'ctui-feeds fetches over the net plugin\'s own client (conn.c, '
         'tls.c, http.c linked in: APP_EXTRA_feeds)',
+    ('apps/web/ui', 'plugins/net'):
+        'ctui-web fetches (a site\'s OpenSearch description, `sites check`) '
+        'over the net plugin\'s own client (linked in: APP_EXTRA_web)',
     ('apps/audio', 'plugins/viz'):
         'ctui-audio follows PipeWire\'s graph with the visualizer\'s '
         'pwgraph.c (linked in: APP_EXTRA_audio)',

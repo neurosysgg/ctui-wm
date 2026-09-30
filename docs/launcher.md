@@ -118,6 +118,56 @@ after 150 ms the list goes on without it, and the next key cancels it;
 Tab waits for it. Without zsh installed, or with `"zsh": false`, the last
 word completes as a path.
 
+## Site searches
+
+Most sites' search is one URL with the query in it, so the launcher
+knows a list of them by short keys and opens a search's results page in
+your browser (the default app for `https:` links):
+
+| typed | searches |
+|---|---|
+| `!gh ctui` | GitHub for `ctui`: `!KEY query` always searches |
+| `aw river` | the ArchWiki: `KEY query` searches when `KEY` is no command on `$PATH` |
+| `? query` | the default site (DuckDuckGo unless you change it) |
+| `!gh` | no query: the site's home page |
+
+The search is the first entry and is preselected, so Enter opens it.
+When the key is also a command (`gh` is GitHub's CLI, `w` and `man`
+are commands too) the search is only offered, dimmed "⏎ alone runs the
+command": Enter runs the command as before, Down + Enter searches, or
+type `!gh ...`. While typing the first word, `!` lists every site (`!a`
+the ones whose key starts with `a`), `?` the default, and a bare key
+offers its search after the apps and commands.
+
+A search counts in the history as `!KEY query`, which `gh ct...` finds
+again too. The query goes straight to the site, percent-encoded (in the
+site's own charset if it wants one), with nothing else sent along.
+
+The sites are data: a shipped list (`share/ctui-wm/sites.json` beside
+the installed binary: the web, code, Arch, reference and media sites;
+`ctui-web sites` lists them with their keys) and yours in
+`~/.config/ctui-wm/sites.json`, read each time the popup opens:
+
+```jsonc
+{
+  "default": "g",                        // the site `? query` searches
+  "sites": {
+    "rs": { "name": "docs.rs", "url": "https://docs.rs/releases/search?query={q}",
+            "home": "https://docs.rs/",  // optional: `!rs` alone opens it
+            "aliases": ["docsrs"] },     // optional: more keys
+    "yt": null                           // a shipped site gone
+  }
+}
+```
+
+`{q}` is where the query goes (as many times as the URL has it); an
+entry of yours replaces the shipped one of its key whole. Optional:
+`"charset"` for a site that doesn't take UTF-8 (`"windows-1251"`), and
+`"suggest"` / `"feed"`, the site's suggestions and results-feed URLs
+(kept for ctui-web's results pages, not used yet). You rarely write
+entries by hand: [`ctui-web sites add`](web.md) finds a site's own
+search from its page, and imports the ones you added in Zen or Firefox.
+
 ## Keys
 
 | key | does |
@@ -155,6 +205,7 @@ Apps show their icons when the supervisor finds them (see
 | a command line | `$SHELL -c LINE` (`/bin/sh` without `$SHELL`), from `$HOME` |
 | an executable file (first word) | the same, as a command line |
 | any other path (first word) | its default app, as [`ctui-wm open`](cli.md#open) finds it (a directory opens in the file manager) |
+| a search | its results page in the browser (the default app for the URL; http(s) only) |
 
 Everything runs detached: its own session, `$HOME` as the working
 directory, stdin on `/dev/null`, wrapped in `ctui-wm run` (below).
