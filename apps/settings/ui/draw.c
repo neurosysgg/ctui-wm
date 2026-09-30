@@ -123,6 +123,7 @@ void ctui_wm_settings_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     g_list_w.widget_data = &g_lv[lk].table;
     ctui_widget_init(&g_list_w, comp);
     ctui_widget_dispatch_render(&g_list_w, comp);
+    ctui_wm_settings_live_controls(&g_list_w, comp);
     return;
   }
   if (p->def->kind == CTUI_WM_SET_DISPLAYS) {

@@ -5,6 +5,7 @@
 
 #include "base/config.h"
 #include "base/hub.h"
+#include "widgets/drawn.h"
 #include "widgets/runtime.h"
 
 #include <libvirt/virterror.h>
@@ -225,6 +226,12 @@ static void bar_row(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
   }
   int tw = ctui_utf8_width(tail);
   int bw = self->w - lw - tw - 1;
+  CTUI_WM_CONTROL level = {
+      .kind = CTUI_WM_CTL_LEVEL, .value = pct > 0 ? pct : 0, .max = 100};
+  if (bw > 0 && ctui_wm_drawn_or_text(self, comp, row, lw, &level, bw, NULL, bw,
+                                      b->bar_fg, b->bg)) {
+    bw = 0; /* drawn in the look */
+  }
   for (int i = 0; i < bw; i++) {
     int on = pct > 0 && i < (bw * pct + 50) / 100;
     ctui_widget_puts(self, comp, row, lw + i,

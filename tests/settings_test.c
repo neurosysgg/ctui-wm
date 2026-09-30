@@ -790,6 +790,27 @@ static void test_live(void) {
                        strcmp(c2, "████░░░░░░  40%") == 0 &&
                        strcmp(c3, "muted (100%)") == 0,
                    "the default marked, a bar, muted");
+  int cells, value, max;
+  CTUI_TEST_ASSERT(
+      ctui_wm_live_control(&snd, 1, 0, &cells, &value, &max) ==
+              CTUI_WM_LIVE_CTL_MARK &&
+          cells == 2 && value == 1 &&
+          ctui_wm_live_control(&snd, 1, 1, &cells, &value, &max) ==
+              CTUI_WM_LIVE_CTL_BAR &&
+          cells == 10 && value == 40 && max == 100 &&
+          ctui_wm_live_control(&snd, 2, 1, &cells, &value, &max) ==
+              CTUI_WM_LIVE_CTL_NONE &&
+          ctui_wm_live_control(&snd, 0, 0, &cells, &value, &max) ==
+              CTUI_WM_LIVE_CTL_NONE &&
+          ctui_wm_live_control(&snd, 5, 0, &cells, &value, &max) ==
+              CTUI_WM_LIVE_CTL_NONE &&
+          ctui_wm_live_control(&snd, 5, 1, &cells, &value, &max) ==
+              CTUI_WM_LIVE_CTL_BAR &&
+          value == 70 &&
+          ctui_wm_live_control(&snd, 99, 1, &cells, &value, &max) ==
+              CTUI_WM_LIVE_CTL_NONE,
+      "their controls: the mark (2 cells) and the bar (10) of an output, "
+      "none for a muted one, a heading or an app's name");
   CTUI_TEST_ASSERT(ctui_wm_live_next(&snd, 0, 1) == 1 &&
                        ctui_wm_live_next(&snd, 3, 1) == 5 &&
                        ctui_wm_live_next(&snd, 4, -1) == 2,
@@ -824,6 +845,24 @@ static void test_live(void) {
                    "network: wired, the Wi-Fi switch, its networks");
   ctui_wm_live_cell(&net, 4, 2, c, sizeof c);
   CTUI_TEST_ASSERT(strcmp(c, "connected") == 0, "the one in use");
+  int nv[2] = {0, 0}, nm = 0;
+  CTUI_TEST_ASSERT(
+      ctui_wm_live_control(&net, 3, 1, &cells, &value, &nm) ==
+              CTUI_WM_LIVE_CTL_SWITCH &&
+          cells == 4 && value == 1 &&
+          ctui_wm_live_control(&net, 4, 0, &cells, &value, &nm) ==
+              CTUI_WM_LIVE_CTL_LOCK &&
+          cells == 2 &&
+          ctui_wm_live_control(&net, 5, 0, &cells, &value, &nm) ==
+              CTUI_WM_LIVE_CTL_NONE &&
+          ctui_wm_live_control(&net, 4, 1, &cells, &nv[0], &nm) ==
+              CTUI_WM_LIVE_CTL_SIGNAL &&
+          ctui_wm_live_control(&net, 5, 1, &cells, &nv[1], &nm) ==
+              CTUI_WM_LIVE_CTL_SIGNAL &&
+          cells == 4 && nm == 4 && nv[0] == 4 && nv[1] == 2,
+      "their controls: the Wi-Fi switch, a secured network's lock, the "
+      "bars as the text has them (%d, %d of 4)",
+      nv[0], nv[1]);
   CTUI_TEST_ASSERT(
       ctui_wm_live_command(&net, 4, "enter", c, sizeof c, NULL, 0) == 0 &&
           strstr(c, "\"action\":\"disconnect\",\"ssid\":\"home\"") &&

@@ -68,6 +68,21 @@ const char *ctui_wm_live_service(CTUI_WM_LIVE_PAGE page);
 int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_WM_JSON *msg);
 void ctui_wm_live_clear(CTUI_WM_LIVE *l);
 
+/* What a cell's text starts with, for a screen that draws controls (the
+ * look): the first `cells` columns of the text are that control showing
+ * value of max; the rest of the text stays. */
+typedef enum {
+  CTUI_WM_LIVE_CTL_NONE,
+  CTUI_WM_LIVE_CTL_MARK,   /* "● " / "  ": the one in use (value 1) or not */
+  CTUI_WM_LIVE_CTL_BAR,    /* a volume / brightness bar */
+  CTUI_WM_LIVE_CTL_SIGNAL, /* Wi-Fi bars */
+  CTUI_WM_LIVE_CTL_SWITCH, /* "on" / "off" (padded to cells) */
+  CTUI_WM_LIVE_CTL_LOCK,   /* 🔒: a secured network */
+} CTUI_WM_LIVE_CTL;
+
+CTUI_WM_LIVE_CTL ctui_wm_live_control(const CTUI_WM_LIVE *l, int i, int col,
+                                      int *cells, int *value, int *max);
+
 /* row i's text in column col (0: what, 1: its state, 2: more) */
 void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,
                        size_t cap);

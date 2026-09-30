@@ -154,12 +154,14 @@ int ctui_wm_live_take(CTUI_WM_LIVE *l, const CTUI_WM_JSON *msg) {
   return 1;
 }
 
-/* a bar of 10 cells for percent (past 100 the whole bar) */
+#define BAR_CELLS 10
+
+/* a bar of BAR_CELLS for percent (past 100 the whole bar) */
 static void bar(int percent, char *out, size_t cap) {
   int fill = (percent + 5) / 10;
   size_t len = 0;
   out[0] = '\0';
-  for (int i = 0; i < 10 && len + 4 < cap; i++) {
+  for (int i = 0; i < BAR_CELLS && len + 4 < cap; i++) {
     len += (size_t)snprintf(out + len, cap - len, "%s", i < fill ? "█" : "░");
   }
   snprintf(out + len, cap - len, " %3d%%", percent);
@@ -251,6 +253,70 @@ static void mouse_cell(const CTUI_WM_LIVE_ROW *r, int col, char *out,
   default:
     break;
   }
+}
+
+CTUI_WM_LIVE_CTL ctui_wm_live_control(const CTUI_WM_LIVE *l, int i, int col,
+                                      int *cells, int *value, int *max) {
+  *cells = *value = 0;
+  *max = 1;
+  if (i < 0 || i >= l->count || l->page == CTUI_WM_LIVE_MOUSE) {
+    return CTUI_WM_LIVE_CTL_NONE;
+  }
+  const CTUI_WM_LIVE_ROW *r = &l->rows[i];
+  const CTUI_WM_JSON *o = r->item;
+  switch (r->kind) {
+  case CTUI_WM_LIVE_SINK:
+  case CTUI_WM_LIVE_SOURCE:
+  case CTUI_WM_LIVE_STREAM:
+  case CTUI_WM_LIVE_DISPLAY:
+    if (col == 0 &&
+        (r->kind == CTUI_WM_LIVE_SINK || r->kind == CTUI_WM_LIVE_SOURCE)) {
+      *cells = 2;
+      *value = flag(o, "default");
+      return CTUI_WM_LIVE_CTL_MARK;
+    }
+    if (col == 1 && (r->kind == CTUI_WM_LIVE_DISPLAY || !flag(o, "mute"))) {
+      *cells = BAR_CELLS;
+      *value = num(o, "percent");
+      *max = 100;
+      return CTUI_WM_LIVE_CTL_BAR;
+    }
+    break;
+  case CTUI_WM_LIVE_PROFILE:
+    if (col == 0) {
+      *cells = 2;
+      *value = strcmp(ctui_wm_json_str(o, ""), str(l->doc, "profile")) == 0;
+      return CTUI_WM_LIVE_CTL_MARK;
+    }
+    break;
+  case CTUI_WM_LIVE_NET:
+    if (col == 0 && flag(o, "secure")) {
+      *cells = 2;
+      return CTUI_WM_LIVE_CTL_LOCK;
+    }
+    if (col == 1) {
+      *cells = 4;
+      int s = num(o, "strength"); /* the text's thresholds */
+      *value = s >= 75 ? 4 : s >= 50 ? 3 : s >= 25 ? 2 : 1;
+      *max = 4;
+      return CTUI_WM_LIVE_CTL_SIGNAL;
+    }
+    break;
+  case CTUI_WM_LIVE_WIFI:
+  case CTUI_WM_LIVE_BLOCK:
+  case CTUI_WM_LIVE_ADAPTER:
+    if (col == 1 && !(r->kind == CTUI_WM_LIVE_ADAPTER && flag(o, "blocked"))) {
+      *cells = 4;
+      *value = flag(o, r->kind == CTUI_WM_LIVE_WIFI      ? "enabled"
+                       : r->kind == CTUI_WM_LIVE_ADAPTER ? "powered"
+                                                         : "on");
+      return CTUI_WM_LIVE_CTL_SWITCH;
+    }
+    break;
+  default:
+    break;
+  }
+  return CTUI_WM_LIVE_CTL_NONE;
 }
 
 void ctui_wm_live_cell(const CTUI_WM_LIVE *l, int i, int col, char *out,

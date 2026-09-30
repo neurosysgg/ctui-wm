@@ -206,6 +206,7 @@ extern int g_time_ok;
 
 int ctui_wm_settings_live_of(const PAGE *p);
 void ctui_wm_settings_live_fix(int k, int dir);
+void ctui_wm_settings_live_controls(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_settings_live_start(int k);
 void ctui_wm_settings_live_send(int k, const char *verb);
 int ctui_wm_settings_live_key(int k, const CTUI_KEYPRESS_EVENT_DATA *kp);

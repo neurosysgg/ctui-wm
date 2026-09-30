@@ -68,7 +68,8 @@ ALLOWED = {
     'apps/*': ['src/base', 'src/app', 'src/xdg', 'src/launcher',
                'src/compositor', 'src/markup', 'src/web'],
     'apps/*/ui': ['src/base', 'src/app', 'src/xdg', 'src/launcher',
-                  'src/compositor', 'src/markup', 'src/web'],
+                  'src/compositor', 'src/markup', 'src/web', 'src/look',
+                  'src/widgets'],
 }
 # (from, to) -> why it stays
 KNOWN = {

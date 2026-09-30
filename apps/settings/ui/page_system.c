@@ -5,6 +5,8 @@
 
 #include "settings_internal.h"
 
+#include "widgets/drawn.h"
+
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,6 +53,63 @@ static const char *live_cell(void *ctx, int row, int col, char *scratch,
 static unsigned char live_fg(void *ctx, int row) {
   const CTUI_WM_LIVE *l = ctx;
   return l->rows[row].kind == CTUI_WM_LIVE_HEAD ? g_sh.style.title_fg : 0;
+}
+
+/* over a live page's table just rendered by self: in a look, its rows'
+ * controls over the cells whose text they start (the glyphs stay where
+ * nothing is drawn) */
+void ctui_wm_settings_live_controls(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  const CTUI_TABLE *t = self->widget_data;
+  if (!ctui_wm_drawn_on() || !t || t->ctx == NULL) {
+    return;
+  }
+  const CTUI_WM_LIVE *l = t->ctx;
+  const CTUI_STYLE *st = ctui_style_of(t->style);
+  int line = t->header ? 1 : 0;
+  for (int r = t->scroll; r < t->count && line < self->h; r++, line++) {
+    unsigned char bg = r == t->selected ? st->sel_bg : st->bg;
+    for (int col = 0; col < t->column_count; col++) {
+      int cells, value, max, x, w;
+      CTUI_WM_LIVE_CTL kind =
+          ctui_wm_live_control(l, r, col, &cells, &value, &max);
+      ctui_table_column_span(t, self->w, col, &x, &w);
+      if (kind == CTUI_WM_LIVE_CTL_NONE || cells > w) {
+        continue;
+      }
+      CTUI_WM_CONTROL c = {.value = value, .max = max};
+      switch (kind) {
+      case CTUI_WM_LIVE_CTL_MARK:
+        c.kind = CTUI_WM_CTL_RADIO;
+        c.flags = value ? CTUI_WM_CTL_CHECKED : 0;
+        break;
+      case CTUI_WM_LIVE_CTL_BAR:
+        c.kind = CTUI_WM_CTL_SLIDER;
+        break;
+      case CTUI_WM_LIVE_CTL_SIGNAL:
+        c.kind = CTUI_WM_CTL_SIGNAL;
+        break;
+      case CTUI_WM_LIVE_CTL_SWITCH:
+        c.kind = CTUI_WM_CTL_TOGGLE;
+        c.flags = value ? CTUI_WM_CTL_CHECKED : 0;
+        break;
+      case CTUI_WM_LIVE_CTL_LOCK:
+        c.kind = CTUI_WM_CTL_PICTO;
+        c.picto = CTUI_WM_PICTO_LOCK;
+        break;
+      default:
+        continue;
+      }
+      /* the word under a switch is shorter than it: blank its cells */
+      unsigned int id = ctui_wm_drawn_id(&c, ctui_wm_drawn_look(), cells, 1);
+      if (!id) {
+        continue;
+      }
+      for (int i = 0; i < cells; i++) {
+        ctui_widget_putc(self, comp, line, x + i, ' ', st->fg, bg);
+      }
+      ctui_wm_drawn_put(self, comp, line, x, id, cells, 1, bg);
+    }
+  }
 }
 
 /* the cursor off a heading, in dir */
