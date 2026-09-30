@@ -2095,6 +2095,13 @@ devices), nobody officially lets a native Linux client play; Qobuz
 (plain FLAC, partner-only API) the friendliest. Nothing built; a line
 in PLAN.md's ideas.
 
+Side note (2026-09-30, alongside session 110): the user's idea of a
+generic site-search client -- most sites search through one URL
+template, so a registry of entries gives hundreds of tiny search
+integrations -- written down in `ctui-wm-integrations.md` "Ideas noted"
+(OpenSearch discovery, keyword-list import, URL-only / structured /
+scraped levels). Nothing built, nothing decided.
+
 Session 109 (2026-09-30): apps in the look, step d (scrollbars) and c's
 radio gap. The user's picks: click + drag, everywhere a view overflows,
 the gap.

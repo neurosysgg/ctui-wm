@@ -202,6 +202,58 @@ done, so both lines don't edit `http.c`/`html.c` at the same time.
     supervisor's media service if that turns out to be cheaper.
   - *Also*: ListenBrainz takes the same data with a plain token and JSON
     (no signing), so both could be targets of one scrobbler.
+- **Site search: a registry of search templates** (session 110 side
+  note, noted only). Most sites' search is one URL with the query in it
+  (`https://host/path?q={q}`, sometimes in the path: `/search/{q}`), so
+  a generic client plus a data file of entries gives hundreds of "tiny
+  search integrations" at almost no code per site. The pieces as far as
+  known now, to be checked when it's picked up:
+  - *An entry*: name, short keys (`gh`, `aw`, `yt`, ...), the template
+    (`{q}` percent-encoded into query or path; a charset if the site
+    wants one), and optionally what its results are (below). Plain JSON
+    under `$XDG_CONFIG_HOME/ctui-wm/`, a shipped default list merged
+    with the user's own (theirs win by key), editable in ctui-settings
+    like the rest (jsonedit).
+  - *Filling it without writing hundreds by hand*:
+    - **OpenSearch description documents**: many sites advertise one
+      (`<link rel="search" type="application/opensearchdescription+xml">`
+      in their HTML head), and browsers add them from there. It's XML
+      with the template (`{searchTerms}`), often a suggestions URL
+      (`application/x-suggestions+json`: a JSON array, typeahead for
+      free) and sometimes an RSS/Atom results URL. `src/web/xml.c`
+      reads it; "add a site" = paste its homepage, we discover the
+      rest. Also a way to (re)check the shipped list: every entry's
+      homepage re-probed by a tool, broken templates reported.
+    - **Existing keyword lists** (DuckDuckGo's `!bang` list: ~13k
+      templates as JSON; the user's Firefox/Zen keyword searches in the
+      profile's `search.json.mozlz4`). The bang list's licence is
+      unclear: an importer the user runs on their own copy, not a list
+      we ship.
+  - *Three levels of what "search" gives back*, per entry:
+    1. **URL only** (every entry): the results page opens in the real
+       browser, or in reader mode (item 4) once that exists. This alone
+       covers the "hundreds" and is ~a day's work: the launcher hook
+       (`gh ctui`, `!aw river`, the `? query` of "Web search" above
+       with a default engine) plus the file.
+    2. **Structured results where the site gives them**: an
+       OpenSearch RSS/Atom results URL goes through the feed parser
+       (i1) as it is; a known JSON API (the ones probed above:
+       MediaWiki, Stack Exchange, AUR, HN, Open Library, ...) gets a
+       small mapping (where the list is, title/url/snippet fields) in
+       the entry itself rather than code, so a new JSON site is data
+       too. Results shown as a list; Enter -> reader mode, `o` -> browser.
+    3. **Scraped HTML results**: per-site extraction rules (a CSS-ish
+       selector subset over `html.c`'s tokenizer) -- the part that
+       breaks when sites change; only for sites without 1 or 2 that the
+       user really wants in the TUI, allowed to break.
+  - *Suggestions* (OpenSearch's JSON) as the user types in the
+    launcher: one small request per pause in typing; off by default
+    (every keystroke leaves the machine).
+  - *Where it fits*: it is the "Web search" tier-1 item widened: the
+    engines there (SearXNG, Marginalia, DDG html) become entries of
+    this registry, and ctui-web's Search page is its results view.
+    Privacy note: the query goes straight to the site (no aggregator
+    in between), with our `User-Agent`, no cookies.
 
 ### Suggested shape
 
