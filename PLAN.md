@@ -179,10 +179,10 @@ Gmail/Outlook's XOAUTH2 with Thunderbird's SMTP scope, Strato/GMX's
 STARTTLS or 465 and whether their servers file the Sent copy themselves
 (we APPEND for all but Gmail/Outlook hosts). **Mail b3 is done** (session 111, committed, user-confirmed working).
 **i4 is built** (session 112, committed, not user-tried): `make install`,
-then in ctui-feeds `P` / `D` / `d` on a podcast's episode. **Next: reassess**
-(the user's order, session 110): i6a (the site-search registry +
-launcher hook, URL-only, ~a day) is the next session (the user's pick, session 112); the streaming
-player question is open under i4.
+then in ctui-feeds `P` / `D` / `d` on a podcast's episode. **Next session:
+i6a** (the user's pick, session 112): the site-search registry +
+launcher hook, URL-only, ~a day (its step under Integrations). The
+streaming player question is open under i4.
 
 **The user installs + reloads** (`make install`, then `systemctl --user
 reload ctui-wm`): the zones re-exec onto the new ctui (clusters, q=1).
