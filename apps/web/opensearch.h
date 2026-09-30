@@ -35,8 +35,8 @@ int ctui_wm_opensearch_parse(const char *s, size_t n, CTUI_WM_OPENSEARCH *o,
 /* an OpenSearch template (`{searchTerms}`, optional `{x?}` parameters,
  * `{inputEncoding}`, `{count}`, ...) as a sites.h one (`{q}`); the
  * other spellings of the query too -- a browser keyword's `%s`, a DDG
- * bang's `{{{s}}}`, `{q}` itself. 0, or -1 if it has a parameter it can't fill or no
- * query at all, or doesn't fit. */
+ * bang's `{{{s}}}`, `{q}` itself. 0, or -1 if it has a parameter it can't fill
+ * or no query at all, or doesn't fit. */
 int ctui_wm_opensearch_template(const char *t, char *out, size_t cap);
 
 #endif

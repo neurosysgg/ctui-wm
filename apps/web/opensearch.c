@@ -148,7 +148,8 @@ static int url_of(CTUI_WM_XML *x, int moz, char *out, size_t cap) {
   CTUI_WM_BUF b = {0};
   ctui_wm_buf_add(&b, tmpl, strlen(tmpl));
   int params = strchr(tmpl, '?') != NULL;
-  for (int t, depth = 0; !self && (t = ctui_wm_xml_next(x)) != CTUI_WM_XML_END;) {
+  for (int t, depth = 0;
+       !self && (t = ctui_wm_xml_next(x)) != CTUI_WM_XML_END;) {
     if (t == CTUI_WM_XML_CLOSE && local_is(x, "Url") && depth-- == 0) {
       break;
     }
@@ -240,8 +241,9 @@ int ctui_wm_opensearch_parse(const char *s, size_t n, CTUI_WM_OPENSEARCH *o,
     o->charset[0] = '\0';
   }
   if (!o->url[0]) {
-    snprintf(err, err_cap, "no results page it can open (a GET text/html "
-                           "<Url>)");
+    snprintf(err, err_cap,
+             "no results page it can open (a GET text/html "
+             "<Url>)");
     return -1;
   }
   if (!o->name[0]) {

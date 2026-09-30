@@ -196,8 +196,9 @@ int ctui_wm_sites_shipped_path(char *out, size_t cap) {
 static void load_file(CTUI_WM_SITES *s, const char *path, int user) {
   char err[256];
   struct stat st;
-  char *text = stat(path, &st) == 0 ? ctui_wm_jsonedit_load(path, err, sizeof err)
-                                    : NULL;
+  char *text = stat(path, &st) == 0
+                   ? ctui_wm_jsonedit_load(path, err, sizeof err)
+                   : NULL;
   if (!text) {
     return;
   }

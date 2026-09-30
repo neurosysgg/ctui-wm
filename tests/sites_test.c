@@ -73,8 +73,7 @@ static void test_merge(void) {
   const CTUI_WM_SITE *d = ctui_wm_sites_find(&s, "ddg", 3);
   CTUI_TEST_ASSERT(d && strcmp(d->key, "g") == 0 && strcmp(d->name, "g") == 0,
                    "a user's alias wins over a shipped key; no name = key");
-  CTUI_TEST_ASSERT(ctui_wm_sites_default(&s) == gh,
-                   "the user's default wins");
+  CTUI_TEST_ASSERT(ctui_wm_sites_default(&s) == gh, "the user's default wins");
 
   char url[256];
   ctui_wm_sites_url(gh, "a b&c/ü", url, sizeof url);
@@ -83,7 +82,8 @@ static void test_merge(void) {
                   "2F%C3%BC") == 0,
       "every {q}, percent-encoded as UTF-8 (%s)", url);
   const CTUI_WM_SITE *ru = ctui_wm_sites_find(&s, "ru", 2);
-  ctui_wm_sites_url(ru, "  \xd0\xbc\xd0\xb8\xd1\x80 \xe2\x82\xac \xf0\x9f\x98\x80 ",
+  ctui_wm_sites_url(ru,
+                    "  \xd0\xbc\xd0\xb8\xd1\x80 \xe2\x82\xac \xf0\x9f\x98\x80 ",
                     url, sizeof url);
   CTUI_TEST_ASSERT(strcmp(url, "https://x.ru/s/%EC%E8%F0%20%88%20%3F/p") == 0,
                    "a charset of the site's, a character it lacks as ?, "
@@ -143,8 +143,8 @@ static void test_shipped(void) {
   char err[256];
   int rc = n ? ctui_wm_sites_merge(&s, text, 0, err, sizeof err) : -1;
   CTUI_TEST_ASSERT(rc == 0 && !err[0] && s.n > 20,
-                   "data/sites.json reads whole (rc %d, n %d, \"%s\")", rc,
-                   s.n, err);
+                   "data/sites.json reads whole (rc %d, n %d, \"%s\")", rc, s.n,
+                   err);
   int bad = 0;
   for (int i = 0; i < s.n; i++) {
     const CTUI_WM_SITE *e = &s.sites[i];

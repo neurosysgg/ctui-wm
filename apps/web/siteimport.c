@@ -134,8 +134,8 @@ static int take(CTUI_WM_SITES *out, const CTUI_WM_SITE *e) {
   int before = out->n;
   int ok = ctui_wm_sites_merge(out, b.s, 1, err, sizeof err) == 0 && !err[0];
   free(b.s);
-  return ok && (out->n > before || ctui_wm_sites_find(out, e->key,
-                                                      strlen(e->key)));
+  return ok &&
+         (out->n > before || ctui_wm_sites_find(out, e->key, strlen(e->key)));
 }
 
 void ctui_wm_siteimport_key(const char *name, const char *url, char *out,
@@ -167,8 +167,7 @@ void ctui_wm_siteimport_key(const char *name, const char *url, char *out,
 /* --- Firefox / Zen --- */
 
 /* a key from an alias ("@gh" -> "gh") or a name's first word */
-static void key_of(const char *alias, const char *name, char *out,
-                   size_t cap) {
+static void key_of(const char *alias, const char *name, char *out, size_t cap) {
   const char *s = alias && *alias ? alias : name;
   while (*s == '@' || *s == '!') {
     s++;
@@ -212,7 +211,8 @@ int ctui_wm_siteimport_firefox(const char *json, CTUI_WM_SITES *out,
   CTUI_WM_JSON *doc = ctui_wm_json_parse(json, perr, sizeof perr);
   const CTUI_WM_JSON *engines = ctui_wm_json_get(doc, "engines");
   if (!engines || engines->type != CTUI_WM_JSON_ARRAY) {
-    snprintf(err, err_cap, "%s", doc ? "no \"engines\": not search.json" : perr);
+    snprintf(err, err_cap, "%s",
+             doc ? "no \"engines\": not search.json" : perr);
     ctui_wm_json_free(doc);
     return -1;
   }
@@ -254,8 +254,8 @@ int ctui_wm_siteimport_firefox(const char *json, CTUI_WM_SITES *out,
     char *aliases[16];
     int na = 0;
     char buf[16][64];
-    for (int k = 1; al && al->type == CTUI_WM_JSON_ARRAY && k < al->count &&
-                    na < 16;
+    for (int k = 1;
+         al && al->type == CTUI_WM_JSON_ARRAY && k < al->count && na < 16;
          k++) {
       key_of(ctui_wm_json_str(&al->items[k], ""), "", buf[na], sizeof buf[na]);
       if (buf[na][0]) {
@@ -346,8 +346,8 @@ char *ctui_wm_siteimport_set(const char *text, const CTUI_WM_SITE *site,
     return NULL;
   }
   const char *path[] = {"sites", site->key, NULL};
-  char *out = ctui_wm_jsonedit_set(text ? text : NEW_FILE, path, v, err,
-                                   err_cap);
+  char *out =
+      ctui_wm_jsonedit_set(text ? text : NEW_FILE, path, v, err, err_cap);
   ctui_wm_json_free(v);
   return out;
 }
