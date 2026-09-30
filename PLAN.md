@@ -6,7 +6,16 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-30, session 109)
+## State (2026-09-30, session 110)
+
+Session 110 made ctui-mail send (its section's "Sending, planned": c0 +
+c1 + c2; HISTORY.md session 110): a server core in plugins/net (TLS
+server side, `listen.c`, `httpd.c`: the start of ctui-remote's),
+`tools/mailsink` (a dev mail server: SMTP in, caught mails on a web
+page) + `tools/certs`, the editor widget (`src/widgets/editor.c`), and
+in ctui-mail `c` / `r` / `R` / `f` with SMTP (STARTTLS/TLS, PLAIN/LOGIN/
+XOAUTH2), the copy in Sent, drafts kept and offered back. Committed,
+user-confirmed working.
 
 Session 109 finished "apps in the look" (below) with step d: scrollbars
 in tables, textviews and the markup view (ctui db9b05b), and a gap after
@@ -144,6 +153,14 @@ sanitizers, fuzzing and valgrind (`make lint`, `make SAN=1 test`,
 and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
+
+**ctui-mail sending** (session 110, committed, user-confirmed working):
+if not done yet, `make install` and a first mail from one of their own
+accounts to themselves (`! ctui-mail`, `c`): the live path mailsink can't show --
+Gmail/Outlook's XOAUTH2 with Thunderbird's SMTP scope, Strato/GMX's
+STARTTLS or 465 and whether their servers file the Sent copy themselves
+(we APPEND for all but Gmail/Outlook hosts). **Next in the pile, after that: mail b3 (search, moving, flags), then
+the feeds (i4), then reassess** (the user's order, session 110).
 
 **The user installs + reloads** (`make install`, then `systemctl --user
 reload ctui-wm`): the zones re-exec onto the new ctui (clusters, q=1).
@@ -810,17 +827,99 @@ whether key4.db opens read-only while Thunderbird runs.
   and folders in $XDG_CACHE_HOME/ctui-mail/, shown at once at start,
   resynced by CONDSTORE/QRESYNC; the reader's session.c is where it
   goes) / b3 (search + moving + flags).
-- **c. Compose / reply / forward / send**: c1 a multi-line editor widget
-  (cursor, wrap, selection, clipboard, undo; `src/widgets/` first, ctui
-  once a second app wants it); c2 SMTP (EHLO, STARTTLS, AUTH
-  XOAUTH2/PLAIN/LOGIN, dot-stuffing; reply parser fuzzed), reply/all
-  (quoted, In-Reply-To/References), forward inline, the account's
-  identity, a draft autosaved in `$XDG_STATE_HOME`, APPEND to Sent where
-  the server doesn't file it itself (Gmail/Outlook do: verify); c3 basic
+- **c. Compose / reply / forward / send** (planned in detail session
+  110, below "Sending, planned"): c0 a dev mail server to send to; c1 a
+  multi-line editor widget; c2 SMTP + the compose screen -- **c0-c2 done
+  (session 110, HISTORY.md), committed, user-confirmed working**. Left from
+  them: a forward doesn't carry the original's attachments; `mailto:`
+  links (the reader's and `ctui-mail compose ADDR`); pasting is the
+  terminal's (ctrl+shift+v types it in: a pasted tab indents, no
+  bracketed paste in ctui); the From line picks an account, not one of
+  several identities; a Sent copy APPEND retried after a dropped
+  connection could land twice; `\Answered` is set only while the
+  original's folder is the open one. c3 basic
   formatting: markdown-ish source (bold, italic, lists, links, quotes)
   shown styled while typing, sent as multipart/alternative (the source
   as text/plain + text/html from src/markup's model: needs an HTML
   writer).
+
+### Sending, planned (session 110)
+
+The user (session 110): ctui-mail before the feeds; a slim dev server to
+send to, and the excuse to build our own small server now, which later
+carries ctui-remote (`server_remote_control.md`). Decided: this session
+does c0 + c1 + c2 (b3 and c3 later); the dev server's HTTP gets the core
++ a caught-mail page (static files and CGI wait for ctui-remote); the dev
+server is a tool, not installed.
+
+- **c0. The server core + `tools/mailsink`.**
+  - plugins/net, the server side: `tls.c` gains a server config (own
+    cert + key; client certificates optional, for ctui-remote later) and
+    `ctui_wm_tls_accept()`, under the same lock; `conn.c` gains
+    `ctui_wm_conn_adopt()` (an accepted socket as a connection: the line
+    reader, deadlines) and `ctui_wm_conn_accept_tls()` (implicit TLS, or
+    a server's STARTTLS: the same injection check as the client's).
+    `listen.c`: bound sockets (IPv4/IPv6 literal + port), one poll over
+    all of them and a stop fd, a detached thread per connection under a
+    cap. `httpd.c`: the request head parser (pure, a fuzz case: request
+    line, headers, Content-Length; chunked request bodies refused), a
+    reply writer, keep-alive with an idle timeout. The server files stay
+    out of net.so, ctui-mail and ctui-feeds (a `NET_SERVE_SRC` apart).
+  - `tools/mailsink` (`make tools/mailsink`, one C file on the core): SMTP
+    on a plain port (STARTTLS offered when given a cert) and an implicit
+    TLS port; EHLO (SIZE, 8BITMIME, SMTPUTF8, AUTH PLAIN LOGIN XOAUTH2,
+    STARTTLS), AUTH checked against `--user/--pass` (XOAUTH2: any token),
+    MAIL/RCPT/DATA/RSET/NOOP/QUIT; a recipient whose local part is
+    `reject` gets 550 (a failure path to see). Each mail kept as
+    `DIR/N.eml` + `N.json` (envelope, auth user, TLS). HTTP: `/` the
+    caught mails, newest first, refreshing itself; `/m/N` one mail
+    (envelope, headers, raw text). `tools/certs` (openssl): a dev CA and
+    a server cert for localhost (the study's `tools/remote-certs`, first
+    half); ctui-mail trusts it through `SSL_CERT_FILE`.
+  - `tools/mail_fake.py`: `profile` gains the account's SMTP server
+    (`--smtp-port`, `--smtp-tls`); `serve` gains APPEND and
+    `--inbox DIR` (mailsink's catches delivered into INBOX: a mail sent to
+    yourself shows up).
+- **c1. `src/widgets/editor.c`** (ctui-wm's until a second app wants it):
+  a multi-line text in one growable buffer, soft-wrapped at the width
+  (every byte on a row: the cursor can sit in blanks at a break), cursor
+  by visual row (up/down keep the column), home/end, ctrl+home/end,
+  pgup/pgdn, words (ctrl+arrows, ctrl+w/ctrl+backspace), shift+moves
+  select, ctrl+a all, ctrl+c/x/v through the clipboard (appshell's, as
+  the apps copy now), undo/redo (ctrl+z / ctrl+shift+z, ctrl+y) as
+  snapshots with typing runs coalesced, a click puts the cursor, a drag
+  selects, the wheel scrolls; a scrollbar as the other views. Tests in
+  `tests/editor_test.c`.
+- **c2. Sending.**
+  - `apps/mail/smtp.c` (pure; fuzz case): reply lines gathered into one
+    reply (code, enhanced code, text), EHLO's capabilities, dot-stuffing.
+  - `apps/mail/smtpc.c`: a session over conn.h like imapc.c: open (TLS
+    from the start / STARTTLS then EHLO again), AUTH XOAUTH2 (the SMTP
+    scope's access token) / PLAIN / LOGIN, MAIL (SIZE, SMTPUTF8 when an
+    address needs it), RCPT each, DATA, QUIT.
+  - `apps/mail/compose.c` (pure): the message: From with the identity's
+    name (encoded words), To/Cc parsed from what's typed (commas outside
+    quotes and <>), Bcc only in the envelope, Subject (RFC 2047), Date,
+    Message-ID, MIME-Version, text/plain UTF-8 quoted-printable (7-bit
+    safe without 8BITMIME), In-Reply-To + References; reply ("Re: " once,
+    "On DATE, NAME wrote:" + the text quoted "> "), reply all (the
+    others, not us), forward inline ("Fwd: ", the original's headers
+    block; its attachments not carried in c2).
+  - `apps/mail/ui/compose.c`: the screen replacing the reader's while
+    open: From (`‹ account ›`), To, Cc, Bcc, Subject (entries), the body
+    (the editor); Tab/shift+Tab between them, ctrl+Enter sends (a
+    confirmation on an empty subject), Esc asks Save draft / Discard /
+    Back. Keys in the reader: `c` new, `r` reply, `R` reply all, `f`
+    forward. Sending on a thread of its own, then APPEND to the account's
+    Sent (SPECIAL-USE \Sent, else "Sent") unless the server files it
+    itself (Gmail, Outlook) or the identity says `fcc` false; a reply
+    marks the original \Answered, a forward $Forwarded.
+  - Drafts autosaved (a few seconds after typing stops) in
+    `$XDG_STATE_HOME/ctui-mail/drafts/`, removed once sent or discarded;
+    leftovers offered back at the next compose (Recover / Discard), as
+    ctui-audio's takes are.
+  - docs/mail.md; live against mailsink + mail_fake.py only (the user's
+    accounts are theirs to send from).
 - **Later, each planned on its own**: the offline store; our own
   sign-in + token store (Thunderbird can go); threads, filters, address
   completion (Thunderbird's abook*.sqlite?), OpenPGP, Drafts on IMAP.
@@ -1148,7 +1247,8 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   above (session 87).
 - **ctui-mail**: planned, its own section above (session 91).
 - **Integrations** (feeds, web pages, Gemini): planned, its own section
-  above (session 92); i0-i3 done, next mail's b3, then i4; feed
+  above (session 92); i0-i3 done, next i4 after mail's b3 (the user's
+  order, session 110: mail first, feeds, reassess); feed
   sources (services, following lists) planned in its subsection, s0-s5. The Last.fm
   scrobbling idea is noted in ctui-wm-integrations.md (not planned).
 - **Apex Pro keyboard** (OLED, colours, later actuation): its own
@@ -1163,7 +1263,9 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   before the pile's next pick.
 - **Remote control server** (`ctui-remote`: mutual TLS, static files,
   php-cgi as the user calling `ctui-wm ctl`): `server_remote_control.md`
-  (session 105), recon only; open: the allowlist, phpanta's side.
+  (session 105); the server core it needs is built (session 110: TLS
+  server side, listener, HTTP requests; `tools/certs`); open: the
+  allowlist, phpanta's side, static files + CGI + client certs.
 
 ## Waiting on the user (their call, no hurry)
 

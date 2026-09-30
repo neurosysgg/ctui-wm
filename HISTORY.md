@@ -1914,6 +1914,104 @@ Estimate: a session each.
 
 ## Session log
 
+Session 110 (2026-09-30): ctui-mail sending, c0 + c1 + c2 (PLAN.md
+"Sending, planned"; the user picked ctui-mail first, then the feeds,
+and a dev server of our own as the start of ctui-remote's).
+- **c0, the server core** (plugins/net, kept out of net.so, ctui-mail
+  and ctui-feeds by `NET_SERVE_SRC`): tls.c's server side
+  (`ctui_wm_tls_server_new()`: chain + key, an optional client CA for
+  mutual TLS later; `ctui_wm_tls_accept()`, one `handshake()` shared with
+  the client, under the same lock; a missing file named, not mbedtls'
+  "UNKNOWN ERROR CODE (3E00)"), conn.c `ctui_wm_conn_adopt()` /
+  `ctui_wm_conn_accept_tls()` (the client's injection check mirrored),
+  `listen.c` (getaddrinfo bind, port 0 works, one poll over every
+  listener + a stop fd, accept4 non-blocking, a detached thread per
+  connection under a per-listener cap, `ctui_wm_listen_active()`),
+  `httpd.c` (request head parsed in place: origin-form only, path
+  %-decoded with %00 refused, obs-fold/bad names/controls 400, two
+  Content-Lengths 400, Transfer-Encoding 411 (with a Content-Length:
+  400, smuggling), Host required on 1.1, 64 headers (431); the serve loop
+  with keep-alive, idle 10 s, 100 requests, body 1 MiB (413), HEAD/204/304
+  bodiless; HTML escaping into a CTUI_WM_BUF). net_test +15 (parser
+  cases, our client against our server: a redirect, a POST, TLS on the
+  test CA, a wrong name refused, two requests on one connection);
+  `tests/data/pki/` a test CA + localhost cert valid to 2126 (the CA key
+  not kept); fuzz http mode 3 (3 min clean after fixing the harness's own
+  check).
+- **`tools/mailsink`** (`make tools/mailsink`, not installed, ~900
+  lines): SMTP on a plain port (STARTTLS with `--cert/--key`) and an
+  implicit TLS one; EHLO SIZE/8BITMIME/SMTPUTF8/ENHANCEDSTATUSCODES/
+  STARTTLS/AUTH PLAIN LOGIN XOAUTH2; `--user/--pass` checked (XOAUTH2 any
+  token), `--require-tls`; `reject@` refused 550; dot-unstuffing, a size
+  cap (552), 10 errors end it (421). Mails as `N.eml` + `N.json`
+  (envelope, auth, helo, peer, TLS), atomic writes. HTTP on 8025: the
+  list (refreshing every 5 s, Clear all as POST /clear -> 303), a mail's
+  page, its raw `.eml`. Checked with Python's smtplib (STARTTLS + PLAIN,
+  SMTPS + LOGIN, a wrong password 535, MAIL without AUTH 530, a refused
+  RCPT) and curl (keep-alive reused, HEAD, a bad %-escape 400, chunked
+  411). `tools/certs ca|server DIR NAMES` (openssl, EC P-256; the CA 10
+  years, servers 825 days). `tools/mail_fake.py`: `profile --smtp-port
+  --smtp-tls` (an `smtp://` login too, `fcc_folder` set), `serve`
+  APPEND (+ APPENDUID) and `--inbox DIR` (mailsink's catches delivered).
+- **c1, `src/widgets/editor.c`** (ctui-wm's; ctui once a second app
+  wants it): one growable buffer, drawn rows computed per text version
+  and width (blanks hang past the edge, a break after them; a word
+  longer than a row cut by columns; a position at a soft break is the
+  next row's), up/down keep a goal column, words, rows, page, shift
+  selects, ctrl+a, backspace/delete by grapheme cluster, ctrl+w/k/
+  ctrl+delete, undo/redo as snapshots (typing and backspacing runs
+  coalesced, a space ends a word's run, 200 kept), text cleaned on the
+  way in (tabs as 4 spaces, CR and controls dropped), a byte limit (1
+  MiB), click/drag/wheel (the wheel scrolls away from the cursor until
+  it moves), the scrollbar as the other views. editor_test 43.
+- **c2, sending** (apps/mail): `smtp.c` (reply lines gathered, the
+  enhanced code split off, a code changing mid-reply refused; EHLO caps
+  incl. the old `AUTH=` form; DATA stuffing, bound 2n+6), `smtpc.c`
+  (open/STARTTLS/EHLO again, "no STARTTLS offered: not sending in the
+  clear", AUTH XOAUTH2 (a 334 challenge answered empty, then the failure)
+  / PLAIN / LOGIN, MAIL with SIZE / BODY=8BITMIME / SMTPUTF8 only where
+  wanted and offered, the server's SIZE checked first, every RCPT tried
+  and the refused ones named then RSET, DATA's deadline grown per 64
+  KiB), `compose.c` (address lists as typed, the message: encoded words
+  for non-ASCII names and subjects, folding at 76, a subject word over
+  900 bytes encoded too, 7bit vs quoted-printable, a Message-ID from
+  getentropy at the sender's domain, In-Reply-To + References with ids
+  checked (`<...>`, <= 250, no blanks), Bcc only in the envelope,
+  recipients deduplicated; reply/forward subjects ("Re:" once over
+  Re/AW/SV/VS/Antw/Réf/Rif), reply recipients (Reply-To, us left out,
+  our own mail's recipients again), quoting, the forward's header
+  block), `send.c` (one send: OAuth2 token first, EHLO name = a dotted
+  hostname or `[127.0.0.1]`), `drafts.c` (JSON per draft, 0600, fsync +
+  rename), imapc APPEND (the literal as the "+"'s answer), session
+  `REQ_APPEND`/`EV_APPENDED`, accounts' identity `fcc` / `fcc_folder`,
+  load.c `ctui_wm_mail_ui_server_secret()` (the SMTP secret read at
+  start with the IMAP one: NSS unloaded after). The screen,
+  `ui/writer.c`: `c`/`r`/`R`/`f`, From (←/→ an account with SMTP), To,
+  Cc, Bcc, Subject, the editor; ctrl+Enter sends on a thread (a subject
+  asked for), Esc -> Keep as draft / Throw away / Go on writing, drafts
+  saved 2 s after typing stops, the newest leftover offered at the next
+  `c`; after sending: APPEND to Sent (not for Gmail/Outlook hosts or
+  fcc false), `\Answered`/`$Forwarded` on the original when its folder
+  is still the open one. ctrl+c/x copy/cut over OSC 52 (never quits
+  while writing); pasting is kitty's ctrl+shift+v. mailsend_test 47.
+- **Fuzzing found two real ones** (fuzz mail modes 10 = SMTP replies +
+  DATA, 11 = address lists + a whole build + quote; 5 min clean after):
+  a subject (or a name) with a line break went into its header raw --
+  header injection from a reply to a crafted mail -- now control bytes
+  become blanks there; and a References id with no blanks made a line
+  past 998 -- ids are checked now.
+- **Live** (scratch profile, mailsink with AUTH + STARTTLS, fake IMAP
+  with `--inbox`, ctui-mail under pty_harness): a new mail with umlauts
+  (QP, encoded subject, TLS + AUTH in the envelope, the copy APPENDed to
+  Sent, the draft gone), reply all to a mail with a UTF-8 sender (found:
+  the To field showed an encoded word -> `ctui_wm_mail_addr_typed()`;
+  In-Reply-To/References right, `↩` on the original), a forward, a
+  refused recipient named with nothing sent, Esc -> Keep as draft -> `c`
+  -> the draft offered and restored whole. Tests 3322/0 before the last
+  additions, the touched suites under SAN, lint 0 new. Not done: sending
+  from the user's accounts (theirs), attachments on forwards, `mailto:`.
+  Committed; the user confirmed it working.
+
 Side note (2026-09-30, alongside session 110): a small study on how
 far music streaming (Apple Music, the user's) comes into the TUI:
 `notes/music-streaming.md`. DRM rules out playing it ourselves; the
