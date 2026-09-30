@@ -1469,6 +1469,13 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   count via sd-bus (already linked), obs-websocket as an optional extra
   source. Open: river's portal backend (xdg-desktop-portal-wlr?), which
   signal first.
+- A JSON index / cache engine (the user, notes/json-cache-engine.md):
+  structural index + lazy tape, persisted sidecar, incremental rebuild.
+  Session 115's fit: our JSON is KB-sized (feeds' biggest file 87 KB),
+  so feeds / mail / the HTTP cache gain nothing; it fits big outside
+  JSON (Takeout imports, a large-file JSON preview in ctui-files,
+  NDJSON logs). Build order 1-2 (scalar indexer + tape) when one of
+  those needs it.
 - A supervisor *crash* (or `systemctl restart`) still takes the zones
   down; possible: `KillMode=process` + the handoff written to
   `$XDG_RUNTIME_DIR` on every change + adopting non-children by pidfd
