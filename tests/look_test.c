@@ -270,18 +270,18 @@ static void test_slider(void) {
   CTUI_TEST_ASSERT(c.value == 15 && c.max == 29, "snapped to the thumb's x");
   CTUI_TEST_ASSERT(
       ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 51, 100, 0, 0,
-                                             0, 0, 0, 0, 0, 0, 0},
+                                             0, 0, 0, 0, 0, 0, 0, 0},
                           &l, 40, 20) ==
               ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 50,
                                                      100, 0, 0, 0, 0, 0, 0, 0,
-                                                     0, 0},
+                                                     0, 0, 0},
                                   &l, 40, 20) &&
           ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 60, 100, 0,
-                                                 0, 0, 0, 0, 0, 0, 0, 0},
+                                                 0, 0, 0, 0, 0, 0, 0, 0, 0},
                               &l, 40, 20) !=
               ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 50,
                                                      100, 0, 0, 0, 0, 0, 0, 0,
-                                                     0, 0},
+                                                     0, 0, 0},
                                   &l, 40, 20),
       "50 %% and 51 %% are one image, 60 %% another");
 
@@ -344,10 +344,10 @@ static void test_level_signal(void) {
       "2 of 4 bars lit, rising");
   CTUI_TEST_ASSERT(
       ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SIGNAL, 9, 4, 0, 0, 0,
-                                             0, 0, 0, 0, 0, 0},
+                                             0, 0, 0, 0, 0, 0, 0},
                           &l, 18, 20) ==
           ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SIGNAL, 4, 4, 0, 0,
-                                                 0, 0, 0, 0, 0, 0, 0},
+                                                 0, 0, 0, 0, 0, 0, 0, 0},
                               &l, 18, 20),
       "more than max lit: all of them");
 }
@@ -380,10 +380,10 @@ static void test_toggles(void) {
   CTUI_TEST_ASSERT(
       ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 5, 10, 0,
                                              CTUI_WM_CTL_CHECKED, 0, 0, 0, 0, 0,
-                                             0, 0},
+                                             0, 0, 0},
                           &l, 36, 20) ==
           ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 5, 10, 0,
-                                                 0, 0, 0, 0, 0, 0, 0, 0},
+                                                 0, 0, 0, 0, 0, 0, 0, 0, 0},
                               &l, 36, 20),
       "a flag a kind doesn't draw doesn't split its images");
 }
@@ -442,7 +442,8 @@ static void test_buttons(void) {
 
 static void test_scroll(void) {
   CTUI_WM_LOOK l = test_look();
-  CTUI_WM_CONTROL c = {CTUI_WM_CTL_SCROLL, 75, 100, 25, 0, 0, 0, 0, 0, 0, 0, 0};
+  CTUI_WM_CONTROL c = {
+      CTUI_WM_CTL_SCROLL, 75, 100, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   const unsigned char *p = paint(c, &l, 10, 40);
   CTUI_TEST_ASSERT(
       px(p, 10, &l, 0, 0) == 'f' && px(p, 10, &l, 1, 0) == 'h' &&
@@ -452,10 +453,12 @@ static void test_scroll(void) {
   ctui_wm_control_snap(&c, &l, 10, 40);
   CTUI_TEST_ASSERT(c.value == 30 && c.span == 10 && c.max == 40,
                    "snapped: the thumb's y and length");
-  c = (CTUI_WM_CONTROL){CTUI_WM_CTL_SCROLL, 0, 1000, 1, 0, 0, 0, 0, 0, 0, 0, 0};
+  c = (CTUI_WM_CONTROL){
+      CTUI_WM_CTL_SCROLL, 0, 1000, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   ctui_wm_control_snap(&c, &l, 40, 10);
   CTUI_TEST_ASSERT(c.span == 10, "horizontal: a thumb never under square");
-  c = (CTUI_WM_CONTROL){CTUI_WM_CTL_SCROLL, 3, 10, 20, 0, 0, 0, 0, 0, 0, 0, 0};
+  c = (CTUI_WM_CONTROL){
+      CTUI_WM_CTL_SCROLL, 3, 10, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   p = paint(c, &l, 10, 40);
   CTUI_TEST_ASSERT(px(p, 10, &l, 0, 0) == 'h' && px(p, 10, &l, 9, 39) == 'd',
                    "all of it shown: the thumb fills the track");
@@ -552,7 +555,10 @@ static void test_snap_invariant(void) {
                                0,
                                (uint8_t)(v % CTUI_WM_BOXES),
                                (uint8_t)v,
-                               (uint8_t)(v * 3)};
+                               (uint8_t)(v * 3),
+                               (v & 4)   ? CTUI_WM_CTL_TINT | 0x506070u
+                               : (v & 2) ? 0x77u
+                                         : 0};
           if (k == CTUI_WM_CTL_SIGNAL) {
             c.value = v / 20;
             c.max = 5;
@@ -963,6 +969,38 @@ static void test_frames(void) {
                        ctui_wm_control_key(&k1, &l, 40, 20) !=
                            ctui_wm_control_key(&k3, &l, 40, 20),
                    "keys: apart by place and style");
+  /* n4: a background inside the edges, the paper round them */
+  CTUI_WM_CONTROL panel =
+      box(CTUI_WM_BOX_SOLID, 0xf, CTUI_WM_BOX_TOP | CTUI_WM_BOX_THICK, 4);
+  panel.fill = CTUI_WM_CTL_TINT | 0x405060u;
+  p = paint(panel, &l, 40, 20);
+  CTUI_TEST_ASSERT(
+      p[(15 * 40 + 20) * 4] == 0x40 && p[(15 * 40 + 20) * 4 + 2] == 0x60 &&
+          p[(2 * 40 + 20) * 4] == 0x0a && p[(15 * 40 + 1) * 4] == 0x0a &&
+          px(p, 40, &l, 20, 9) == 's',
+      "a filled box's top row: its background under the edge, "
+      "the paper above and beside it");
+  CTUI_WM_CONTROL plain = panel;
+  plain.fill = 0;
+  CTUI_TEST_ASSERT(ctui_wm_control_key(&panel, &l, 40, 20) !=
+                       ctui_wm_control_key(&plain, &l, 40, 20),
+                   "... its key apart");
+  CTUI_WM_CONTROL icon = top;
+  icon.fill = CTUI_WM_CTL_TINT | 0x405060u;
+  ctui_wm_control_snap(&icon, &l, 32, 32);
+  CTUI_WM_CONTROL btn = {.kind = CTUI_WM_CTL_BUTTON,
+                         .fill = CTUI_WM_CTL_TINT | 1};
+  ctui_wm_control_snap(&btn, &l, 32, 32);
+  CTUI_TEST_ASSERT(!icon.fill && !btn.fill, "an icon, a button: no fill");
+  CTUI_WM_CONTROL lone = box(CTUI_WM_BOX_SOLID, 0xf,
+                             CTUI_WM_BOX_TOP | CTUI_WM_BOX_BOTTOM |
+                                 CTUI_WM_BOX_FLUSH_TOP | CTUI_WM_BOX_FLUSH_X,
+                             4);
+  p = paint(lone, &l, 40, 20);
+  CTUI_TEST_ASSERT(px(p, 40, &l, 20, 0) == 's' && px(p, 40, &l, 20, 9) == 's' &&
+                       px(p, 40, &l, 20, 19) != 's',
+                   "one row, the top edge flush alone: at the top, the bottom "
+                   "through the middle");
 }
 
 static int pngs(const char *dir) {

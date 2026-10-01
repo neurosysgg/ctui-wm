@@ -246,8 +246,8 @@ static void test_frames(void) {
                             .cols = 4,
                             .style = CTUI_WM_MARKUP_FRAME_ERROR,
                             .flush = CTUI_WM_MARKUP_FLUSH_ROWS};
-  CTUI_WM_CONTROL c = ctui_wm_pagectl_frame(&f, 3, 0x112233, 0);
-  CTUI_WM_CONTROL d = ctui_wm_pagectl_frame(&f, 5, 0x112233, 0);
+  CTUI_WM_CONTROL c = ctui_wm_pagectl_frame(&f, 3, 0x112233, 0, 0);
+  CTUI_WM_CONTROL d = ctui_wm_pagectl_frame(&f, 5, 0x112233, 0, 0);
   CTUI_TEST_ASSERT(c.kind == CTUI_WM_CTL_BOX && c.span == 4 &&
                        c.place == (CTUI_WM_BOX_TOP | CTUI_WM_BOX_FLUSH) &&
                        d.place == (CTUI_WM_BOX_BOTTOM | CTUI_WM_BOX_FLUSH) &&
@@ -255,11 +255,11 @@ static void test_frames(void) {
                    "an error's icon: red, clear round it; its top and bottom "
                    "rows");
   f.style = CTUI_WM_CSS_BORDER_SOLID;
-  c = ctui_wm_pagectl_frame(&f, 4, 0x112233, CTUI_WM_CTL_TINT | 0x445566);
-  CTUI_TEST_ASSERT(c.place == CTUI_WM_BOX_FLUSH &&
-                       c.under == (CTUI_WM_CTL_TINT | 0x112233u) &&
-                       c.tint == (CTUI_WM_CTL_TINT | 0x445566u),
-                   "a flat line: in the ink, over the paper; a middle row");
+  c = ctui_wm_pagectl_frame(&f, 4, 0x112233, CTUI_WM_CTL_TINT | 0x445566, 0);
+  CTUI_TEST_ASSERT(c.place == 0 && c.under == (CTUI_WM_CTL_TINT | 0x112233u) &&
+                       c.tint == (CTUI_WM_CTL_TINT | 0x445566u) && !c.fill,
+                   "a flat line: in the ink, over the paper; a middle row "
+                   "(no edge rows: nothing flush)");
   g_v.top = 3;
   draw();
   int moved = 0;
@@ -271,6 +271,85 @@ static void test_frames(void) {
   draw();
   CTUI_TEST_ASSERT(g_v.lines.nframes == 0 && g_u.nput == 0,
                    "no look: no frames, nothing put");
+  free(g_u.put);
+  free(g_u.next);
+  memset(&g_u, 0, sizeof g_u);
+  g_v.roles = NULL;
+}
+
+/* the cell's background as 0xRRGGBB, or -1 when it has none of its own
+ * (the terminal's: an image under it shows) */
+static long bg_of(int row, int col) {
+  const CTUI_CELL *c = cell(row, col);
+  return c->color_mode == CTUI_COLOR_MODE_RGB
+             ? (long)c->bg_r << 16 | (long)c->bg_g << 8 | c->bg_b
+             : -1;
+}
+
+/* n4: backgrounds as panels in the look's colours, a highlight's cells,
+ * a legend's cells over its edge, edge rows flush by their own */
+static void test_panels(void) {
+  uint32_t out[CTUI_WM_CSS_PANELS];
+  ctui_wm_pagectl_panels(&g_v, 0xffffff, out);
+  CTUI_TEST_ASSERT(out[CTUI_WM_CSS_PANEL_FACE] == 0,
+                   "no look: no panels' colours");
+  drawn_begin();
+  CTUI_WM_LOOK l;
+  ctui_wm_look_builtin("win95", &l);
+  ctui_wm_pagelook_roles(&l, g_roles);
+  g_v.roles = g_roles;
+  ctui_wm_pagectl_panels(&g_v, 0xffffff, out);
+  CTUI_TEST_ASSERT(
+      out[CTUI_WM_CSS_PANEL_PAPER] == (CTUI_WM_CTL_TINT | 0xffffffu) &&
+          out[CTUI_WM_CSS_PANEL_FACE] == (CTUI_WM_CTL_TINT | 0xc0c0c0u) &&
+          out[CTUI_WM_CSS_PANEL_LIGHT] == (CTUI_WM_CTL_TINT | 0xdfdfdfu) &&
+          out[CTUI_WM_CSS_PANEL_RED] &&
+          out[CTUI_WM_CSS_PANEL_RED] != out[CTUI_WM_CSS_PANEL_BLUE],
+      "the paper, 95's face and halfway to it, a tint a hue "
+      "(light %06x)",
+      out[CTUI_WM_CSS_PANEL_LIGHT] & 0xffffffu);
+  static const char page[] =
+      "<p>most of the text of this page is on its own white paper</p>"
+      "<p>x <span style='background:#c0c0c0'>hi</span></p>"
+      "<fieldset><legend>G</legend><p>y</p></fieldset>";
+  ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(page, strlen(page)));
+  for (int k = 0; k < 2; k++) {
+    g_v.top = 3; /* (laid out by the first draw) */
+    ctui_compositor_clear(g_comp);
+    ctui_wm_pagectl_draw(&g_v, &g_w, g_comp, &g_u, 0xffffff);
+  }
+  /* line 3 "x hi": the highlight's cells in the face; line 5 the
+   * fieldset's top edge, its legend at column 3 */
+  CTUI_TEST_ASSERT(cell(0, 2)->ch == 'h' && bg_of(0, 2) == 0xc0c0c0 &&
+                       bg_of(0, 0) != 0xc0c0c0,
+                   "a highlight's cells: its background in the look's colour "
+                   "(%06lx)",
+                   bg_of(0, 2));
+  CTUI_TEST_ASSERT(cell(2, 3)->ch == 'G' && bg_of(2, 3) == 0xffffff &&
+                       bg_of(2, 2) == 0xffffff && bg_of(2, 4) == 0xffffff &&
+                       bg_of(2, 1) == -1 && bg_of(3, 3) == -1,
+                   "the legend and a column either side hide the edge; the "
+                   "rest of it on the terminal's background (%ld %ld %ld)",
+                   bg_of(2, 3), bg_of(2, 1), bg_of(3, 3));
+  CTUI_WM_MARKUP_FRAME f = {.first = 3,
+                            .last = 5,
+                            .cols = 4,
+                            .style = CTUI_WM_CSS_BORDER_SOLID,
+                            .flush = CTUI_WM_MARKUP_FLUSH_TOP};
+  CTUI_WM_CONTROL a = ctui_wm_pagectl_frame(&f, 3, 0xffffff, 0, 0x1abcdef);
+  CTUI_WM_CONTROL b = ctui_wm_pagectl_frame(&f, 5, 0xffffff, 0, 0x1abcdef);
+  f.last = 3;
+  CTUI_WM_CONTROL c = ctui_wm_pagectl_frame(&f, 3, 0xffffff, 0, 0);
+  CTUI_TEST_ASSERT((a.place & CTUI_WM_BOX_FLUSH) &&
+                       !(b.place & CTUI_WM_BOX_FLUSH) && a.fill == 0x1abcdefu &&
+                       (c.place & CTUI_WM_BOX_FLUSH_TOP) &&
+                       !(c.place & CTUI_WM_BOX_FLUSH),
+                   "the top edge's padding in its row, the bottom one through "
+                   "the middle; the fill passed on");
+  f.style = CTUI_WM_MARKUP_FRAME_INFO;
+  CTUI_TEST_ASSERT(!ctui_wm_pagectl_frame(&f, 3, 0xffffff, 0, 0x1abcdef).fill,
+                   "an icon: no fill");
+  drawn_end();
   free(g_u.put);
   free(g_u.next);
   memset(&g_u, 0, sizeof g_u);
@@ -299,6 +378,7 @@ int main(void) {
   test_drawn();
   test_chips();
   test_frames();
+  test_panels();
   test_bases();
   ctui_wm_markup_view_free(&g_v);
   ctui_compositor_free(g_comp);

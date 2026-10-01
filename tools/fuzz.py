@@ -440,7 +440,16 @@ def seeds(name):
                  b"<a href=u>v1</a></span>z <span class=b>a<div>b</div>"
                  b"</span></p><div class=t><span>c</span><span>d e</span>"
                  b"</div><div class=n>one <b>line</b></div><div class=n>"
-                 b"<input></div>"])
+                 b"<input></div>",
+                 bytes([70]) + b"<style>p{margin:0 0 8px} .g{background:"
+                 b"#c0c0c0;padding:8px 16px;margin-top:48px} .c{box-shadow:"
+                 b"0 1px 3px #0004;padding:12px} .e{border:2px solid #d00;"
+                 b"padding:40px 4px} mark{background:#ff0}</style><p>most "
+                 b"text on the paper <mark>hi</mark></p><div class=g><p>g"
+                 b"</p><div class=c style='background:#fff'><p>c</p></div>"
+                 b"</div><fieldset><legend>Group</legend><p>x</p><div "
+                 b"class=e>e</div></fieldset><table><tr><td bgcolor=#fcc>r"
+                 b"<td>p<tr><td>q<td bgcolor=#cfc>s</table>"])
     return []
 
 

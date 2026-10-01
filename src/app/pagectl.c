@@ -38,17 +38,24 @@ _Static_assert((int)CTUI_WM_BOX_FIELD == (int)CTUI_WM_MARKUP_FRAME_FIELD &&
 #define ERROR_RED 0xc82020u
 
 CTUI_WM_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
-                                      uint32_t paper, uint32_t ink) {
+                                      uint32_t paper, uint32_t ink,
+                                      uint32_t fill) {
+  int top = line == f->first, bottom = line == f->last;
+  int ft = f->flush & (CTUI_WM_MARKUP_FLUSH_ROWS | CTUI_WM_MARKUP_FLUSH_TOP);
+  int fb = f->flush & (CTUI_WM_MARKUP_FLUSH_ROWS | CTUI_WM_MARKUP_FLUSH_BOTTOM);
+  /* its edge rows along their outer side or through the middle, each by
+   * its own (padding in the top edge's row, none in the bottom one's) */
+  int flush = top && bottom ? ft && fb : top ? ft : bottom ? fb : 0;
   CTUI_WM_CONTROL c = {
       .kind = CTUI_WM_CTL_BOX,
       .span = f->cols,
       .box = f->style,
       .sides = f->sides,
       .place =
-          (uint8_t)((line == f->first ? CTUI_WM_BOX_TOP : 0) |
-                    (line == f->last ? CTUI_WM_BOX_BOTTOM : 0) |
-                    (f->flush & CTUI_WM_MARKUP_FLUSH_ROWS ? CTUI_WM_BOX_FLUSH
-                                                          : 0) |
+          (uint8_t)((top ? CTUI_WM_BOX_TOP : 0) |
+                    (bottom ? CTUI_WM_BOX_BOTTOM : 0) |
+                    (flush ? CTUI_WM_BOX_FLUSH : 0) |
+                    (top && bottom && ft && !fb ? CTUI_WM_BOX_FLUSH_TOP : 0) |
                     (f->flush & CTUI_WM_MARKUP_FLUSH_COLS ? CTUI_WM_BOX_FLUSH_X
                                                           : 0) |
                     (f->px >= 2 ? CTUI_WM_BOX_THICK : 0))};
@@ -60,8 +67,53 @@ CTUI_WM_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
   } else {
     c.under = CTUI_WM_CTL_TINT | (paper & 0xffffffu);
     c.tint = ink & CTUI_WM_CTL_TINT ? ink : 0;
+    c.fill = fill & CTUI_WM_CTL_TINT ? fill : 0;
   }
   return c;
+}
+
+/* a cell's foreground as CTUI_WM_CTL_TINT | 0xRRGGBB, 0 when it isn't
+ * one in RGB */
+static uint32_t fg_of(CTUI_CELL c) {
+  return c.color_mode == CTUI_COLOR_MODE_RGB ||
+                 c.color_mode == CTUI_COLOR_MODE_RGB_FG
+             ? CTUI_WM_CTL_TINT | (uint32_t)c.fg_r << 16 |
+                   (uint32_t)c.fg_g << 8 | c.fg_b
+             : 0;
+}
+
+/* over (0xRRGGBB) a share of 256 over under */
+static uint32_t mix(uint32_t over, int share, uint32_t under) {
+  uint32_t out = 0;
+  for (int s = 0; s < 24; s += 8) {
+    int a = (int)(over >> s & 0xff), b = (int)(under >> s & 0xff);
+    out |= (uint32_t)((a * share + b * (256 - share)) >> 8) << s;
+  }
+  return out;
+}
+
+void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *v, uint32_t paper,
+                            uint32_t *out) {
+  const CTUI_WM_LOOK *l = ctui_wm_drawn_look();
+  for (int i = 0; i < CTUI_WM_CSS_PANELS; i++) {
+    out[i] = 0;
+  }
+  if (!l) {
+    return;
+  }
+  paper &= 0xffffffu;
+  const unsigned char *fc = l->color[CTUI_WM_LOOK_FACE];
+  uint32_t face = (uint32_t)fc[0] << 16 | (uint32_t)fc[1] << 8 | fc[2];
+  out[CTUI_WM_CSS_PANEL_PAPER] = CTUI_WM_CTL_TINT | paper;
+  out[CTUI_WM_CSS_PANEL_LIGHT] = CTUI_WM_CTL_TINT | mix(face, 128, paper);
+  out[CTUI_WM_CSS_PANEL_FACE] = CTUI_WM_CTL_TINT | face;
+  for (int h = CTUI_WM_CSS_HUE_RED; h <= CTUI_WM_CSS_HUE_MAGENTA; h++) {
+    /* a hue's pale tint: the theme's colour for it, faint on the paper */
+    uint32_t ink =
+        fg_of(ctui_wm_markup_view_cell(v, ctui_wm_markup_hue_role(h)));
+    out[CTUI_WM_CSS_PANEL_RED + h - CTUI_WM_CSS_HUE_RED] =
+        ink ? CTUI_WM_CTL_TINT | mix(ink & 0xffffffu, 56, paper) : 0;
+  }
 }
 
 /* the frames shown: a row each, nested ones over those they're in, all
@@ -69,22 +121,40 @@ CTUI_WM_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
 static void frames_draw(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
                         CTUI_WM_DRAWN_UNDER *u, uint32_t paper) {
   int w = v->width < self->w ? v->width : self->w;
-  /* flat lines in the ink the text tier's box drawing has */
-  CTUI_CELL dim = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_DIM);
-  uint32_t ink = dim.color_mode == CTUI_COLOR_MODE_RGB ||
-                         dim.color_mode == CTUI_COLOR_MODE_RGB_FG
-                     ? CTUI_WM_CTL_TINT | (uint32_t)dim.fg_r << 16 |
-                           (uint32_t)dim.fg_g << 8 | dim.fg_b
-                     : 0;
+  /* flat lines in the ink the text tier's box drawing has, or the hue
+   * the page gave them */
+  uint32_t dim = fg_of(ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_DIM));
+  /* the frames the next ones may be in, and what each has inside (its
+   * fill, else what it is on): one inside a panel is on the panel */
+  struct {
+    const CTUI_WM_MARKUP_FRAME *f;
+    uint32_t ground;
+  } in[34];
+  int nin = 0;
   for (int i = 0; i < v->lines.nframes; i++) {
     const CTUI_WM_MARKUP_FRAME *f = &v->lines.frames[i];
     if (f->first >= v->top + self->h) {
       break;
     }
+    while (nin &&
+           (in[nin - 1].f->last < f->first ||
+            in[nin - 1].f->depth >= f->depth || in[nin - 1].f->col > f->col ||
+            in[nin - 1].f->col + in[nin - 1].f->cols < f->col + f->cols)) {
+      nin--;
+    }
+    uint32_t ground = nin ? in[nin - 1].ground : CTUI_WM_CTL_TINT | paper;
+    uint32_t ink = f->ink ? fg_of(ctui_wm_markup_view_cell(
+                                v, ctui_wm_markup_hue_role(f->ink)))
+                          : dim;
+    uint32_t fill = f->fill < CTUI_WM_CSS_PANELS ? v->panels[f->fill] : 0;
+    if (nin < (int)(sizeof in / sizeof *in)) {
+      in[nin].f = f;
+      in[nin++].ground = fill ? fill : ground;
+    }
     int cols = f->col + f->cols > w ? w - f->col : f->cols;
     for (int li = f->first > v->top ? f->first : v->top;
          li <= f->last && li < v->top + self->h && cols > 0; li++) {
-      CTUI_WM_CONTROL c = ctui_wm_pagectl_frame(f, li, paper, ink);
+      CTUI_WM_CONTROL c = ctui_wm_pagectl_frame(f, li, ground, ink, fill);
       ctui_wm_drawn_under_z(u, self, li - v->top, f->col, &c, cols, 1,
                             CTUI_WM_DRAWN_UNDER_Z - 64 + f->depth);
     }
@@ -95,6 +165,7 @@ void ctui_wm_pagectl_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
                           CTUI_COMPOSITOR *comp, CTUI_WM_DRAWN_UNDER *u,
                           uint32_t paper) {
   v->controls = ctui_wm_drawn_on();
+  ctui_wm_pagectl_panels(v, paper, v->panels);
   ctui_wm_markup_view_draw(v, self, comp);
   ctui_wm_drawn_under_begin(u);
   if (v->controls) {

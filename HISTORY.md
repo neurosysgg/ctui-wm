@@ -1914,6 +1914,98 @@ Estimate: a session each.
 
 ## Session log
 
+Session 125 (2026-10-02): n4, the CSS the drawn frames take along
+(PLAN.md "ctui-web as a 90s browser"; the user: "lets start with ctui-web
+n4"). Multi-line bordered boxes were already frames since n2; n4 is the
+CSS around them. Decided (user, this session): vertical margins count
+only where the look draws (a look, in kitty), like chips and frames --
+the text tier and `dump` stay byte-identical.
+- **CSS** (css.h, box.c, cascade.c, color.c): `box-shadow` (new
+  P_BOX_SHADOW; `CTUI_WM_CSS_BOX.shadow`: 1 for an offset or blur of 2
+  px or more, 2 inset, a 1 px ring none), `border-color` (new
+  P_BORDER_COLOR, in border's longhands; else a drawn side's or the
+  shorthand's colour: `border_rgb`, its hue `border_hue`, greys
+  nothing), the vertical sides in px (`vpx[4]`: margin top / bottom,
+  padding top / bottom; `vset` for a margin said), and each node's
+  background as a panel (`CTUI_WM_CSS_STYLE.panel`,
+  `ctui_wm_css_panel()`: against the page's paper -- the background most
+  of its text is on, found as the page's ink is -- NONE within 6 per
+  channel, a colour by its HSL saturation so pale ones count (a tint per
+  hue), else a grey LIGHT under 48 luma off, FACE beyond, dark ones too).
+- **Model** (html.c): an element shows a box only where frames are drawn
+  (`MU_NODE.boxed` 2: laid out as a div without a box otherwise) for its
+  own background (`own_panel()`: one its parent hasn't; the page's paper
+  again only inside a drawn panel, not inside the body's own -- Wikipedia's
+  grey margins made a page-sized one), a shadow, a `<fieldset>`
+  (`MU_NODE.fieldset`: 95's 2 px groove unless it has a border; its
+  `<legend>`'s leaf `MU_NODE.legend`). A table cell's panel from its
+  (inherited) background. Margins: `MU_NODE.space[2]` -- lines above /
+  below, -1 unsaid -- from a block element's margin (and its padding
+  when nothing is drawn round it), 6 px a line, 40 px two; a top margin
+  waits for the next block made (`made()`, collapsed: the most), a
+  bottom one goes on the container's last block at the close. Inline
+  backgrounds: `MU_SPAN.bg` / `CTUI_WM_MARKUP_RUN.bg` (the text's own
+  background where its block's differs).
+- **Layout** (layout.c, layout_box.c), with FRAMES only: blocks
+  separated by `gap()` (the larger of the two margins; one unsaid counts
+  as the blank line; both unsaid the blank line), an empty block's
+  margins collapsing through it; in a box a shadow (or a fieldset's
+  groove) puts edges all round, a panel a column of padding a side,
+  vertical padding in px -- in an edge's row (the edge then along the
+  row's outer side, `CTUI_WM_MARKUP_FLUSH_TOP` / `_BOTTOM`: 6 px+), a line
+  more at 40 px, in a panel without an edge lines of their own; a
+  one-line box with that padding stays a box. Frames got `fill` (a
+  panel), `ink` (a border's hue) and `gap` / `gap_cols` (a legend over
+  the top edge: laid out apart, `MU_LAY.skip` keeps it out of the box's
+  blocks). Cells of a drawn table fill with their panel, a flat (layout)
+  table's cells are panels across the width. The text tier's box drawing
+  takes a border's hue as its role. `frames_move()` now carries every
+  field over (it only kept depth: a panel in a box lost its fill).
+- **Look** (control.c/.h): `CTUI_WM_CONTROL.fill` painted inside a
+  frame row's edges (snapped away for icons and other kinds, in the
+  key), `CTUI_WM_BOX_FLUSH_TOP` for a one-row frame whose top edge alone
+  is flush.
+- **Drawn** (pagectl.c, view.c): `ctui_wm_pagectl_panels()` -- the
+  paper, the look's face, halfway to it, a hue's theme colour 22 % on
+  the paper; into `CTUI_WM_MARKUP_VIEW.panels` each draw. Frames take
+  their fill and ink, and a frame inside a filled one has that fill
+  under it instead of the paper (a stack by depth and columns: HN's bar
+  round its nav table). Edge rows flush each by its own. The view paints
+  a run's background into its cells (not bared under a chip), and the
+  cells of a legend's gap get the panel's or the paper's colour back so
+  they hide the edge.
+- **dump --frames**: `ctui-web dump URL --frames` lays out as the look
+  does (CHIPS | FRAMES) and lists the frames after the text.
+- **Seen** (headless sway + kitty + grim, win95 / nt-dark): a test page
+  (a card, grey / light / tinted panels, a red box, tight and 48 px
+  margins, a fieldset, coloured cells, a highlight and a badge); Hacker
+  News (its orange bar a beige panel across, the nav in it), GitHub (the
+  dark header a face-grey bar, the repo head a light panel), LWN (the
+  nav column and login bar light, headlines on tinted panels), ArchWiki
+  (`<kbd>` on light grey).
+- **Checked**: tests 4003/0 (css_test test_n4: shadows, vpx, border
+  hue, panel classes, an element's / a span's panel; markup_test
+  test_n4: margins (0, wide, collapsing through, padding as space, a
+  few px), panels (face flush, tinted with padding lines, the paper
+  again, not in the body's, kept when copied out of a box, an inline
+  one, a cell's), shadows with padding in the edge rows, a wide padding,
+  a red border (both tiers), a fieldset (both tiers), the text tier
+  unchanged under it all; look_test fill inside the edges and in the
+  key, none for icons / buttons, the top edge flush alone; the snap
+  invariant with fills; pagectl_test the panels' colours, a highlight's
+  cells, the legend's gap, per-row flush, the fill passed on), SAN
+  (css, markup, pagectl, look, page, web), lint 0 new, fuzz markup
+  (frames' fill / ink / gap and runs' bg checked; an n4 seed) + css;
+  8 real pages' `dump --all` byte-identical to n2's.
+- **Open**: in the browser Wikipedia's infobox keeps no grey: the
+  browser never asks for that page's linked sheets (`dump` does, and
+  gets the fill) -- not looked into. Not done: `outline`, per-side
+  border colours (the first said wins), a panel's left / right flush
+  apart (one side bordered: through the middle), backgrounds of list
+  items' markers.
+- Committed (the user: "screenshots looked nice"); trying it live left
+  for later.
+
 Session 124, second part (2026-10-01): n2, the page's 90s marks
 (PLAN.md "ctui-web as a 90s browser"), right after n1's commit (85db083;
 the user: "love the aesthetic so far", "commit and carry on").

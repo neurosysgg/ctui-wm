@@ -108,7 +108,10 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
     c->span = clamp(c->span, 1, w > 0 ? w : 1);
     c->box = (uint8_t)(c->box < CTUI_WM_BOXES ? c->box : 0);
     c->sides &= 0xf;
-    c->place &= 0x1f;
+    c->place &= 0x3f;
+    c->fill = c->box < CTUI_WM_BOX_INFO && (c->fill & CTUI_WM_CTL_TINT)
+                  ? c->fill & 0x1ffffffu
+                  : 0;
     break;
   case CTUI_WM_CTL_BUTTON:
     /* a toolbar button's pictogram: the px of the height it takes */
@@ -156,6 +159,7 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
   }
   if (c->kind != CTUI_WM_CTL_BOX) {
     c->box = c->sides = c->place = 0;
+    c->fill = 0;
   }
   if (!check) {
     c->flags &= ~(unsigned)CTUI_WM_CTL_CHECKED;
@@ -183,7 +187,8 @@ uint64_t ctui_wm_control_key(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
                         s.tint,
                         s.under,
                         (uint32_t)s.box | (uint32_t)s.sides << 8 |
-                            (uint32_t)s.place << 16};
+                            (uint32_t)s.place << 16,
+                        s.fill};
   uint64_t k = ctui_wm_look_hash(l) ^ ART_VERSION;
   for (size_t i = 0; i < sizeof f / sizeof *f; i++) {
     for (int b = 0; b < 4; b++) {
@@ -648,8 +653,18 @@ static void paint_box_row(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
    * row's top or bottom is in another row */
   int x0 = flush_x ? 0 : (cw - px) / 2;
   int x1 = flush_x ? w - 1 : w - cw + (cw - px) / 2 + px - 1;
-  int y0 = !top ? -px - 1 : flush ? 0 : (h - px) / 2;
+  int flush_top = flush || (c->place & CTUI_WM_BOX_FLUSH_TOP);
+  int y0 = !top ? -px - 1 : flush_top ? 0 : (h - px) / 2;
   int y1 = !bottom ? h + px : flush ? h - 1 : (h - px) / 2 + px - 1;
+  if (c->fill & CTUI_WM_CTL_TINT) {
+    /* the page's background inside the edges (under them too: they're
+     * drawn over it) */
+    const unsigned char f[3] = {(unsigned char)(c->fill >> 16),
+                                (unsigned char)(c->fill >> 8),
+                                (unsigned char)c->fill};
+    int ya = y0 < 0 ? 0 : y0, yb = y1 >= h ? h - 1 : y1;
+    ctui_wm_paint_rect(cv, x0, ya, x1 - x0 + 1, yb - ya + 1, f);
+  }
   if (box == CTUI_WM_BOX_FIELD) {
     ctui_wm_paint_rect(cv, x0 + px, y0 + px, x1 - x0 + 1 - 2 * px,
                        y1 - y0 + 1 - 2 * px, l->color[CTUI_WM_LOOK_GROOVE]);

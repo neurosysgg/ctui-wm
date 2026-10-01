@@ -53,6 +53,11 @@ typedef struct {
    * the terminal's background as well */
   int controls;
   int laid_controls; /* controls when last laid out (chips or not) */
+  /* with controls: the colours a run's background (a highlight, a
+   * badge) and a fieldset's legend are painted in, by
+   * CTUI_WM_CSS_PANEL_* (CTUI_WM_CTL_TINT-style: 0x1000000 | 0xRRGGBB;
+   * 0 none) -- the app's (pagectl.h) */
+  uint32_t panels[CTUI_WM_CSS_PANELS];
   CTUI_WM_MARKUP_VIEW_CTL *ctls;
   int nctls, ctls_cap;
 } CTUI_WM_MARKUP_VIEW;

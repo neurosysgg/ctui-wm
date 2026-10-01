@@ -400,6 +400,11 @@ selector; the element tree shown).
   border styles kept per side (n2), vertical margins / padding and
   backgrounds as panels (n4), `:visited` (n3), floats with images
   (n5); w2b keeps inline-block and the tables on the boxes.
+- **n4** (session 125, HISTORY.md): where the look draws, backgrounds
+  as panels (block, cell and inline), `box-shadow`, `border-color` by
+  hue (both tiers), fieldsets, and vertical margins / padding (6 px a
+  line, 40 px two, collapsed as the larger) -- the text tier's layout
+  unchanged (user: vertical margins only where the look draws).
 - **w0, HTML to the end**: form controls (`[ Search… ]`, `☑`, `(•)`,
   `[ Two ▾ ]`, `[ Go ]`, passwords as dots, hidden inputs nothing),
   `<details>` closed = its summary with ▸ (open: ▾ and the content),

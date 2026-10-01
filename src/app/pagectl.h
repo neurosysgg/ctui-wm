@@ -17,7 +17,9 @@
  * the text as it is ("[ Go ]", ☐, three lines of box drawing). Where they
  * are drawn, so are the page's frames (markup.h): bordered boxes, tables
  * (raised round sunken cells), code blocks on a sunken field, rules
- * etched, alerts as message boxes with their icons. */
+ * etched, alerts as message boxes with their icons, backgrounds as
+ * panels (the look's face, a hue's tint), shadows raised, fieldsets as
+ * group boxes. */
 
 /* v drawn into self (as ctui_wm_markup_view_draw()), its controls under
  * their text through u, on paper (0xRRGGBB: the page's, around a check
@@ -30,8 +32,16 @@ void ctui_wm_pagectl_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
 CTUI_WM_CONTROL ctui_wm_pagectl_control(int ctl, uint32_t paper);
 /* the look's control for frame f's row on the layout's line (a box's
  * edges, a table's, a code block's field, an icon), on paper, a flat
- * line in ink (CTUI_WM_CTL_TINT | 0xRRGGBB; 0: the look's shadow) */
+ * line in ink (CTUI_WM_CTL_TINT | 0xRRGGBB; 0: the look's shadow), fill
+ * inside (the same; 0: the paper) */
 CTUI_WM_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
-                                      uint32_t paper, uint32_t ink);
+                                      uint32_t paper, uint32_t ink,
+                                      uint32_t fill);
+/* the colours a page's backgrounds are painted in, on paper, by their
+ * CTUI_WM_CSS_PANEL_* (out: CTUI_WM_CSS_PANELS of them, CTUI_WM_CTL_TINT
+ * | 0xRRGGBB, 0 none): the paper, the look's face and halfway to it, a
+ * hue's colour (v's) faint on the paper; all 0 without a look */
+void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *v, uint32_t paper,
+                            uint32_t *out);
 
 #endif

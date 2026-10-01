@@ -92,6 +92,9 @@ typedef struct {
    * top, right, bottom, left: CSS's order) and its place
    * (CTUI_WM_BOX_TOP, ...) */
   uint8_t box, sides, place;
+  /* CTUI_WM_CTL_BOX's: painted inside its edges (a page's background),
+   * as 0xRRGGBB with CTUI_WM_CTL_TINT set; 0 = what under paints */
+  uint32_t fill;
 } CTUI_WM_CONTROL;
 
 #define CTUI_WM_CTL_TINT 0x1000000u
@@ -126,6 +129,10 @@ enum {
   CTUI_WM_BOX_FLUSH_X = 16, /* the same for the left / right edges and the
                              * first / last column */
 };
+
+/* a CTUI_WM_CTL_BOX's place: FLUSH for the top edge alone, the bottom
+ * one through the middle (a one-row frame; more rows say it per row) */
+#define CTUI_WM_BOX_FLUSH_TOP 32
 
 /* rewrites c's numbers to the pixels they land on in a w x h box (a
  * slider's value = its thumb's x, max = the thumb's travel, ...), so

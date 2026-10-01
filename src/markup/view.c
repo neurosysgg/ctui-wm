@@ -338,7 +338,21 @@ static int selected(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
          (x->span >= v->mark_from && x->span < v->mark_to);
 }
 
-/* the cell x is drawn in: its role's, its hue's colour, selected */
+/* c's background rgb (CTUI_WM_CTL_TINT-style: 0x1000000 | 0xRRGGBB, 0
+ * leaves it): only over an RGB cell's */
+static void paint_bg(CTUI_CELL *c, uint32_t rgb) {
+  if (!(rgb & 0x1000000u) || (c->color_mode != CTUI_COLOR_MODE_RGB &&
+                              c->color_mode != CTUI_COLOR_MODE_RGB_FG)) {
+    return;
+  }
+  c->color_mode = CTUI_COLOR_MODE_RGB;
+  c->bg_r = (unsigned char)(rgb >> 16);
+  c->bg_g = (unsigned char)(rgb >> 8);
+  c->bg_b = (unsigned char)rgb;
+}
+
+/* the cell x is drawn in: its role's, its hue's colour, selected; its
+ * background where controls are drawn */
 static CTUI_CELL run_cell(const CTUI_WM_MARKUP_VIEW *v,
                           const CTUI_WM_MARKUP_RUN *x) {
   CTUI_CELL cell = ctui_wm_markup_view_cell(v, x->role);
@@ -350,6 +364,8 @@ static CTUI_CELL run_cell(const CTUI_WM_MARKUP_VIEW *v,
   if (selected(v, x)) {
     cell = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_SEL);
     cell.attr |= x->attr;
+  } else if (v->controls && x->bg && x->bg < CTUI_WM_CSS_PANELS) {
+    paint_bg(&cell, v->panels[x->bg]);
   }
   return cell;
 }
@@ -472,6 +488,32 @@ static void bare_frames(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
       }
     }
   }
+  /* a legend over its box's top edge: its cells hide the edge again */
+  CTUI_CELL paper = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_TEXT);
+  uint32_t on = paper.color_mode == CTUI_COLOR_MODE_RGB
+                    ? 0x1000000u | (uint32_t)paper.bg_r << 16 |
+                          (uint32_t)paper.bg_g << 8 | paper.bg_b
+                    : 0;
+  for (int i = 0; i < v->lines.nframes; i++) {
+    const CTUI_WM_MARKUP_FRAME *f = &v->lines.frames[i];
+    int y = self->y + f->first - v->top;
+    if (f->first >= v->top + self->h) {
+      break;
+    }
+    if (f->gap_cols < 1 || f->first < v->top || y < 0 || y >= comp->rows) {
+      continue;
+    }
+    uint32_t rgb = f->fill && f->fill < CTUI_WM_CSS_PANELS && v->panels[f->fill]
+                       ? v->panels[f->fill]
+                       : on;
+    for (int c = f->col + f->gap; c < f->col + f->gap + f->gap_cols && c < w;
+         c++) {
+      int x = self->x + c;
+      if (x >= 0 && x < comp->cols) {
+        paint_bg(&comp->cells[y * comp->cols + x], rgb);
+      }
+    }
+  }
 }
 
 void ctui_wm_markup_view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -527,7 +569,7 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
         /* a chip's text as it is, over the frame (a selected link's
          * highlight over it) */
         CTUI_CELL cell = run_cell(v, x);
-        if (!selected(v, x)) {
+        if (!selected(v, x) && !(x->bg && v->panels[x->bg])) {
           bare(&cell);
         }
         int end =

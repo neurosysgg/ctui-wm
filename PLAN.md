@@ -6,7 +6,20 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-01, session 124)
+## State (2026-10-02, session 125)
+
+Session 125 built n4 (HISTORY.md session 125): where the look draws
+(a look, in kitty), the page's backgrounds are panels in the look's
+colours (95's face for a grey, halfway for a light one, a hue's faint
+tint, a table cell's `bgcolor=`, a highlight's or badge's cells),
+`box-shadow` raises a box, `<fieldset>` is 95's group box with its
+legend over the edge, a border's colour says its hue (the text tier's
+box drawing too), and vertical margins and padding count (lines between
+blocks from the margins, padding in an edge's own row) -- the text tier
+and `dump` unchanged (decided this session). `ctui-web dump --frames`
+lists what the look draws. Tests 4003/0, SAN, lint, fuzz clean; seen
+headless. Committed; the user liked the screenshots, trying it live is
+left for later. Next: the user's look, then n3.
 
 Session 124 built n1, the chrome (HISTORY.md session 124): in a look,
 in kitty, 75+ columns, ctui-web wears a 90s browser's window -- Back /
@@ -306,6 +319,15 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
+**n4 is built** (session 125, committed, not yet tried live by the user): `make`, then `./ctui-web
+https://news.ycombinator.com/`, `https://lwn.net/`, a GitHub repo, in
+a kitty tab with the look (`r` for the whole page). Worth the user's
+eye: the panels' colours (a hue's tint at 22 % on the paper: HN's
+orange comes out beige), how tight pages get where they say `margin: 0`
+(and how spaced where they say 40 px+), a card's raised edge on white
+paper, the fieldset's legend gap. Then **n3**
+(suggested order n1, n2, n4, n3, n5, n6).
+
 **n2 is built** (session 124, committed, user-confirmed): `make`, then
 `./ctui-web https://en.wikipedia.org/wiki/Netscape_Navigator` (the
 infobox), a GitHub README with tables, alerts and code, ArchWiki's code
@@ -501,18 +523,13 @@ n3, n5, n6 -- about a session each:
   purple pair. CSS: `:visited` matched in select.c (only colour, as
   browsers allow), `:link`, `:hover` / `:focus` for the selected link
   (`outline` as the 95 dotted focus rectangle).
-- **n4 frames over more than a line** -- a bordered box of any height
-  drawn as the look's group box over its rows (its box-drawing lines
-  blank), cut where the page is scrolled (the image's source rect).
-  CSS: **vertical margins and padding** (w2b's, pulled in here: a
-  frame needs its rows; inside a drawn frame padding under a line can
-  be pixels of the frame's own), **backgrounds as panels** (w1's
-  leftover: a box's `background-color` drawn under it, mapped to the
-  look -- the page's paper, face for a grey panel, groove for a light
-  one, a hue's tint for a highlighted span or a badge), `box-shadow`
-  as a raised panel (a card), border colours by hue (a red error
-  box), `border-radius` ignored (95 is square: opinionated; the text
-  tier keeps ╭╮).
+- **n4 frames' CSS** -- built (session 125, HISTORY.md): backgrounds
+  as panels, `box-shadow`, fieldsets as group boxes, border colours,
+  vertical margins and padding, all where the look draws. Left:
+  Wikipedia's infobox has its grey in `dump --frames` but not in the
+  browser (the browser never asks for that page's linked sheets: to
+  look into), `outline`, per-side border colours, a panel bordered on
+  one side only (its fill from that edge's middle).
 - **n5 images** -- a page's images inline as kitty images through the
   look's period filter (216 web colours, dithered), a sunken frame with
   the broken-image icon and the alt text while one comes or when it

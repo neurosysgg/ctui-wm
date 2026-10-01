@@ -108,6 +108,24 @@ gets the look's etched frame too (without a look it's plain text there).
 Without a look the box drawing says the style where it can: `═` for
 double, `┄` dashed, `┈` dotted.
 
+Where the look draws all that, more of the page's CSS counts. Its
+**backgrounds** are panels in the look's colours: a grey one (or a dark
+one) 95's grey face, a light grey halfway to it, a coloured one -- even a
+pale one, GitHub's light blue -- a faint tint of that hue in the theme's
+colour, the page's own paper inside another panel again; a table cell's
+`bgcolor=` its sunken cell's colour (Hacker News' bar, a grid of
+coloured cells); a highlighted phrase or a badge its cells' colour.
+A **`box-shadow`** raises the box (a card), an `inset` one sinks it. A
+**`<fieldset>`** is 95's group box, a groove with its `<legend>` over the
+top edge. A **border's colour** says its hue (a red error box), in the
+text tier's box drawing too. **Vertical margins and padding** count: the
+lines between blocks are the page's margins (the larger of two that
+meet, two lines for a wide one, none for `margin: 0`; one where it says
+nothing), padding of a few px sits in a drawn edge's own row, a wide one
+takes a line more. None of it changes the text tier's layout.
+`ctui-web dump URL --frames` lays a page out as the look does and lists
+what is drawn under the text.
+
 **Colours** stay the look's (or the terminal's): the page is drawn on its
 paper with its text colour, and the page's own colours only say what they
 mean in them. Text in a colour (red, orange or yellow, green, cyan, blue,
@@ -116,7 +134,8 @@ syntax-highlighted code coloured as the theme colours it; a grey fainter
 than the page's text is dimmed (dates, captions, a program's output); the
 page's own text colour (the one most of its text has) and greys as dark
 as it are plain text. Links, headings and bullets keep the look's colours
-whatever the page says; backgrounds count only to judge what's faint.
+whatever the page says; backgrounds count to judge what's faint (and,
+with a look, as panels: above).
 Colours come from CSS (names, `#hex`, `rgb()`, `hsl()`, `hwb()`,
 `oklab()`, `oklch()`, `light-dark()`) and from mails' `<font color>`,
 `bgcolor=` and `<body text>`. `ctui-web dump URL --color` shows them in a
@@ -207,6 +226,7 @@ curl -s URL | ctui-web query 'h1'                   # stdin without a URL or fil
 ctui-web dump URL [--all] [--width=100]            # the page as text, as shown (reader mode unless --all)
 ctui-web dump URL --no-css                         # the same without its linked sheets (to compare)
 ctui-web dump URL --color                          # with the page's colours, as the terminal's (above)
+ctui-web dump URL --all --frames                   # laid out as with a look, what's drawn under the text listed
 ```
 
 `query` exits 0 when something matched, 1 when nothing did, 2 on a

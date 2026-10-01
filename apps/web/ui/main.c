@@ -63,13 +63,16 @@ static void usage(FILE *f) {
           "(https://duckduckgo.com/bang.js)\n"
           "  sites check [KEY...]  each site's search tried; what doesn't "
           "answer\n"
-          "  dump [URL|FILE|-] [--all] [--width=N] [--no-css] [--color]   "
-          "the page as\n"
-          "                        text, laid out (reader mode unless --all; "
-          "a URL's\n"
-          "                        linked sheets too unless --no-css; "
+          "  dump [URL|FILE|-] [--all] [--width=N] [--no-css] [--color] "
+          "[--frames]\n"
+          "                        the page as text, laid out (reader mode "
+          "unless --all;\n"
+          "                        a URL's linked sheets too unless --no-css; "
           "--color: the\n"
-          "                        page's colours as the terminal's)\n"
+          "                        page's colours as the terminal's; "
+          "--frames: as where\n"
+          "                        controls are drawn, what's drawn under "
+          "the text listed)\n"
           "  query SELECTOR [URL|FILE|-] [--html | --attr=NAME | --path | "
           "--tree | --count]\n"
           "                        the elements a CSS selector picks out of "
@@ -819,10 +822,12 @@ static const char *dump_sheet(void *ctx, const char *from, const char *href,
 
 static int dump(int argc, char **argv) {
   const char *where = "-";
-  int all = 0, width = 80, css = 1, color = 0;
+  int all = 0, width = 80, css = 1, color = 0, frames = 0;
   for (int i = 0; i < argc; i++) {
     if (!strcmp(argv[i], "--all")) {
       all = 1;
+    } else if (!strcmp(argv[i], "--frames")) {
+      frames = 1;
     } else if (!strcmp(argv[i], "--no-css")) {
       css = 0;
     } else if (!strcmp(argv[i], "--color")) {
@@ -857,7 +862,9 @@ static int dump(int argc, char **argv) {
   free(sh.got);
   ctui_wm_fetch_free(sh.fx);
   CTUI_WM_MARKUP_LINES l = {0};
-  if (!m || ctui_wm_markup_layout(m, width, &l) != 0) {
+  int flags =
+      frames ? CTUI_WM_MARKUP_LAYOUT_CHIPS | CTUI_WM_MARKUP_LAYOUT_FRAMES : 0;
+  if (!m || ctui_wm_markup_layout_as(m, width, flags, &l) != 0) {
     ctui_wm_markup_free(m);
     fprintf(stderr, "ctui-web: out of memory\n");
     return 1;
@@ -881,6 +888,16 @@ static int dump(int argc, char **argv) {
       }
     }
     fputc('\n', stdout);
+  }
+  /* what the look draws under the text: lines, columns, style (CSS's
+   * border styles, then field / info / warning / error), sides, px,
+   * flush, depth, background, ink, a legend's gap */
+  for (int i = 0; i < l.nframes; i++) {
+    const CTUI_WM_MARKUP_FRAME *f = &l.frames[i];
+    printf("frame %d-%d col %d+%d style %d sides %x px %d flush %d depth %d "
+           "fill %d ink %d gap %d+%d\n",
+           f->first, f->last, f->col, f->cols, f->style, f->sides, f->px,
+           f->flush, f->depth, f->fill, f->ink, f->gap, f->gap_cols);
   }
   ctui_wm_markup_lines_free(&l);
   ctui_wm_markup_free(m);
