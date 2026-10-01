@@ -1914,6 +1914,67 @@ Estimate: a session each.
 
 ## Session log
 
+Session 123 (2026-10-01): one-line bordered things as chips (PLAN.md's
+"next, decided session 122"). The user's end-goal for ctui-web, said
+this session: as much of the page as can be fitted into the look --
+an opinionated early / mid-90s browser in our style (PLAN.md "ctui-web
+as a 90s browser").
+- **Layout** (markup.h): `ctui_wm_markup_layout_as(m, width, flags,
+  out)`, `CTUI_WM_MARKUP_LAYOUT_CHIPS` (layout() = no flags). With it a
+  box bordered all round whose content lays out as one line (no control
+  in it, no fill) is that line between two edge columns -- "│", ctl
+  `CTUI_WM_MARKUP_CTL_CHIP | EDGE` -- the padding and the rest of the
+  inner width the chip's too (a block's chip spans the block); the
+  width the same as the three-line box's, so rows measure alike.
+  `chip()` in layout_box.c; a chip's number from a layout counter
+  (`MU_LAY.chip_id`), two in a row differ. More than a line, a side
+  missing or a control inside: box drawing as before.
+- **Inline chips** (html.c): an inline element bordered all round,
+  its text under 48 bytes, nothing in it a block / break / control,
+  not in a control or `<pre>` -- a badge in a sentence, GitHub's
+  counters -- gets `CTL_CHIP` on its text and a "│" edge span at each
+  end, which the layout *only* puts in with CHIPS (skipped otherwise:
+  the text tier byte-identical). Edges are not spaces (a leaf's end
+  trims those); each keeps the white space as it was without it, a
+  space the chip's text ends in moved after the right edge. A word
+  glued to a chip gets a space between them in the chips layout only
+  (wrap(): `same_chip()`, `WRAP.glued`). A chip's spaces don't break.
+- **View**: lays out with CHIPS while `controls` (again when that
+  changes: `laid_controls`); a chip's text in its own colours (links,
+  hues; `run_cell()` shared) on the terminal's background, a selected
+  link's highlight over it; edges blank; `ctl_at()` merges only runs of
+  the same kind.
+- **Look**: `CTUI_WM_CTL_FRAME` -- 95's etched group-box edge (a shadow
+  ring, a highlight one a px down-right), a flat look a 1 px line in
+  shadow (dark with an outline), clear inside (`under`: the paper);
+  pagectl maps CHIP to it. New kind: new keys, no ART_VERSION bump.
+- **Seen** (headless sway + kitty + grim, win95 / nt-dark):
+  tools/css_site.py's new /chips page (a header's "Sign in" / "Sign up",
+  inline badges, flex tags, a one-line notice across the page, a
+  two-paragraph box staying a box); github.com/kovidgoyal/kitty (topics,
+  counters, "Public" as frames). Text dumps (`dump --all`) of GitHub
+  (repo, login), ArchWiki, LWN, Wikipedia, Python docs, Debian, HN
+  byte-identical to before (first try was not: Debian's calendar dates
+  -- an inline `<time>` of block spans -- made empty paragraphs, and a
+  forced space after chips shifted ArchWiki's "5 languages"; both
+  fixed as above).
+- **Checked**: tests 3911/0 (+19: markup_test test_chips -- flex tags,
+  a block's chip, more than a line, a control / missing side, inline
+  badges both tiers, glued words, a block inside, wrapping whole;
+  pagectl_test chips drawn, colours, the selected link, laid out again
+  without the look; look_test the frame in 95 / flat / outlined), SAN
+  (markup, pagectl, look, web), lint 0 new, fuzz `markup` 5 min + 3 min
+  reseeded (the harness lays out with CHIPS too; a chips seed), 0
+  crashes. docs/web.md.
+- **Open, seen on GitHub (all older than this)**: a `<button>` whose
+  label is wider than its flex item is cut mid-word ("Open Sour" /
+  "ce"); a button around a bordered block draws its brackets on the
+  rows above and below; "IssuesIssues" (the label twice; not looked
+  into).
+- User-confirmed ("nice work and confirmed"). Decided (user): the n
+  phases are next, before w2b, each roped into the existing CSS work
+  (border styles, margins, backgrounds: PLAN.md lists what each takes).
+
 Session 122 (2026-10-01): a page's form controls drawn in the look
 (PLAN.md's "page controls drawn with kitty graphics", the cut between
 w2a and w2b). The user's pick for the labels: a bevel under the text

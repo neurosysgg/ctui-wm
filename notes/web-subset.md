@@ -392,6 +392,14 @@ selector; the element tree shown).
   own under their text (a kitty placement below the cells'
   backgrounds), the brackets the text tier; fields `size=` wide (20).
   Left: one-line bordered items as chips (next), then w2b.
+- **Chips** (session 123, HISTORY.md): one-line bordered boxes and
+  inline bordered elements (badges) as one line in the look's etched
+  frame where controls are drawn, the text tier unchanged. Decided
+  (user, session 123): PLAN.md's "ctui-web as a 90s browser" phases
+  (n1-n6) come before w2b, each taking along the CSS it touches --
+  border styles kept per side (n2), vertical margins / padding and
+  backgrounds as panels (n4), `:visited` (n3), floats with images
+  (n5); w2b keeps inline-block and the tables on the boxes.
 - **w0, HTML to the end**: form controls (`[ Search… ]`, `☑`, `(•)`,
   `[ Two ▾ ]`, `[ Go ]`, passwords as dots, hidden inputs nothing),
   `<details>` closed = its summary with ▸ (open: ▾ and the content),

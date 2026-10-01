@@ -53,7 +53,8 @@ static int put_is(int i, int row, int col, int cols) {
 }
 
 static void test_mapping(void) {
-  CTUI_WM_CONTROL c = ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_SELECT, 0xabcdef);
+  CTUI_WM_CONTROL c =
+      ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_SELECT, 0xabcdef);
   CTUI_TEST_ASSERT(c.kind == CTUI_WM_CTL_FIELD &&
                        c.glyph == CTUI_WM_GLYPH_DOWN &&
                        c.under == (CTUI_WM_CTL_TINT | 0xabcdefu),
@@ -89,7 +90,8 @@ static void test_drawn(void) {
   CTUI_TEST_ASSERT(
       ctl_is(0, 0, 6, 6, CTUI_WM_MARKUP_CTL_FIELD) &&
           ctl_is(1, 0, 13, 6, CTUI_WM_MARKUP_CTL_BUTTON) &&
-          ctl_is(2, 2, 0, 2, CTUI_WM_MARKUP_CTL_CHECK | CTUI_WM_MARKUP_CTL_ON) &&
+          ctl_is(2, 2, 0, 2,
+                 CTUI_WM_MARKUP_CTL_CHECK | CTUI_WM_MARKUP_CTL_ON) &&
           ctl_is(3, 2, 6, 7, CTUI_WM_MARKUP_CTL_SELECT),
       "where each is: the field over \"[ x… ]\", the button over \"[ Go ]\", "
       "the check box two cells (its space), the drop-down over \"[ a ▾ ]\"");
@@ -145,6 +147,59 @@ static void test_drawn(void) {
   g_v.roles = NULL;
 }
 
+/* a one-line bordered box and an inline badge as chips: one line, a frame
+ * under each, their text in its own colours; box drawing again without
+ * the look */
+static void test_chips(void) {
+  static const char page[] =
+      "<style>.n{border:1px solid} .b{border:1px solid}</style>"
+      "<div class=n>A <a href=x>notice</a></div>"
+      "<p>x <span class=b>MIT</span> y</p>";
+  drawn_begin();
+  CTUI_WM_LOOK l;
+  ctui_wm_look_builtin("win95", &l);
+  ctui_wm_pagelook_roles(&l, g_roles);
+  g_v.roles = g_roles;
+  ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(page, strlen(page)));
+  draw();
+  CTUI_TEST_ASSERT(g_v.lines.nlines == 3 && g_v.nctls == 2 &&
+                       ctl_is(0, 0, 0, 40, CTUI_WM_MARKUP_CTL_CHIP) &&
+                       ctl_is(1, 2, 2, 5, CTUI_WM_MARKUP_CTL_CHIP),
+                   "laid out with chips: the box one line, a frame over all "
+                   "of it, the badge's over │MIT│ (%d lines, %d)",
+                   g_v.lines.nlines, g_v.nctls);
+  CTUI_TEST_ASSERT(cell(0, 0)->ch == ' ' && cell(0, 39)->ch == ' ' &&
+                       cell(0, 2)->ch == 'A' && cell(2, 2)->ch == ' ' &&
+                       cell(2, 3)->ch == 'M',
+                   "the edges blank, the text kept");
+  CTUI_CELL link = g_roles[CTUI_WM_MARKUP_LINK];
+  CTUI_TEST_ASSERT(cell(0, 4)->bg == CTUI_COLOR_DEFAULT &&
+                       cell(0, 4)->fg_r == link.fg_r &&
+                       cell(0, 4)->fg_b == link.fg_b,
+                   "a link in a chip in the link's colour, over the frame");
+  CTUI_TEST_ASSERT(
+      g_u.nput == 2 &&
+          ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_CHIP, 0).kind ==
+              CTUI_WM_CTL_FRAME,
+      "each put under its text, as a frame");
+  g_v.sel = 0;
+  draw();
+  CTUI_CELL sel = g_roles[CTUI_WM_MARKUP_SEL];
+  CTUI_TEST_ASSERT(cell(0, 4)->bg_r == sel.bg_r && cell(0, 4)->bg_g == sel.bg_g,
+                   "the selected link in a chip highlighted");
+  g_v.sel = -1;
+  drawn_end();
+  draw();
+  CTUI_TEST_ASSERT(
+      g_v.lines.nlines == 5 && g_v.nctls == 0 &&
+          !strncmp(g_v.lines.text + g_v.lines.runs[0].off, "┌", strlen("┌")),
+      "no look: laid out again, box drawing (%d lines)", g_v.lines.nlines);
+  free(g_u.put);
+  free(g_u.next);
+  memset(&g_u, 0, sizeof g_u);
+  g_v.roles = NULL;
+}
+
 /* two widgets' placements don't share ids */
 static void test_bases(void) {
   CTUI_WM_DRAWN_UNDER a = {0}, b = {0};
@@ -165,6 +220,7 @@ int main(void) {
   g_v.sel = -1;
   test_mapping();
   test_drawn();
+  test_chips();
   test_bases();
   ctui_wm_markup_view_free(&g_v);
   ctui_compositor_free(g_comp);

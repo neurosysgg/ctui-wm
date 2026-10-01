@@ -315,6 +315,28 @@ static int draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
   return w;
 }
 
+/* x is the selected link's, or in the marked element */
+static int selected(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
+  return (x->link >= 0 && x->link == v->sel) ||
+         (x->span >= v->mark_from && x->span < v->mark_to);
+}
+
+/* the cell x is drawn in: its role's, its hue's colour, selected */
+static CTUI_CELL run_cell(const CTUI_WM_MARKUP_VIEW *v,
+                          const CTUI_WM_MARKUP_RUN *x) {
+  CTUI_CELL cell = ctui_wm_markup_view_cell(v, x->role);
+  cell.attr |= x->attr;
+  if (x->hue &&
+      (x->role == CTUI_WM_MARKUP_TEXT || x->role == CTUI_WM_MARKUP_CODE)) {
+    hue_fg(&cell, ctui_wm_markup_view_cell(v, ctui_wm_markup_hue_role(x->hue)));
+  }
+  if (selected(v, x)) {
+    cell = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_SEL);
+    cell.attr |= x->attr;
+  }
+  return cell;
+}
+
 /* a control's run drawn from col to end on row: its place in ctls, the
  * one before it grown when it's the same control's */
 static void ctl_at(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x,
@@ -324,6 +346,7 @@ static void ctl_at(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x,
   }
   CTUI_WM_MARKUP_VIEW_CTL *last = v->nctls ? &v->ctls[v->nctls - 1] : NULL;
   if (last && prev && prev->ctl && prev->ctl_id == x->ctl_id &&
+      ((prev->ctl ^ x->ctl) & CTUI_WM_MARKUP_CTL_KIND) == 0 &&
       last->row == row && last->col + last->cols == col) {
     last->cols = end - last->col;
     return;
@@ -365,10 +388,12 @@ static int blank(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
  * roughly */
 static int lay_out(CTUI_WM_MARKUP_VIEW *v, int w) {
   double at = v->lines.nlines ? (double)v->top / v->lines.nlines : 0;
-  if (ctui_wm_markup_layout(v->doc, w, &v->lines) < 0) {
+  int flags = v->controls ? CTUI_WM_MARKUP_LAYOUT_CHIPS : 0;
+  if (ctui_wm_markup_layout_as(v->doc, w, flags, &v->lines) < 0) {
     return -1;
   }
   v->width = w;
+  v->laid_controls = v->controls;
   v->top = (int)(at * v->lines.nlines);
   if (v->goto_anchor[0]) {
     int li = ctui_wm_markup_anchor_line(&v->lines, v->goto_anchor);
@@ -397,6 +422,9 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
   /* a scrollbar takes the last column: laid out a column narrower when
    * the whole width holds more than the pane shows */
   int can = self->w > 1 && self->h > 0 && st->control;
+  if (v->laid_controls != v->controls) {
+    v->width = 0; /* chips or box drawing: laid out again */
+  }
   if (v->width != self->w && (!can || v->width != self->w - 1) &&
       lay_out(v, self->w) < 0) {
     return;
@@ -428,6 +456,21 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
     int col = 0;
     for (uint32_t i = line->run; i < line->run + line->nrun; i++) {
       const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[i];
+      if (v->controls &&
+          (x->ctl & CTUI_WM_MARKUP_CTL_KIND) == CTUI_WM_MARKUP_CTL_CHIP &&
+          !(x->ctl & CTUI_WM_MARKUP_CTL_EDGE)) {
+        /* a chip's text as it is, over the frame (a selected link's
+         * highlight over it) */
+        CTUI_CELL cell = run_cell(v, x);
+        if (!selected(v, x)) {
+          bare(&cell);
+        }
+        int end =
+            draw(self, comp, r, col, w, v->lines.text + x->off, x->len, &cell);
+        ctl_at(v, x, i > line->run ? x - 1 : NULL, r, col, end);
+        col = end;
+        continue;
+      }
       if (v->controls && x->ctl) {
         int off =
             x->role == CTUI_WM_MARKUP_DIM || (x->ctl & CTUI_WM_MARKUP_CTL_OFF);
@@ -443,18 +486,7 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
         col = end;
         continue;
       }
-      CTUI_CELL cell = ctui_wm_markup_view_cell(v, x->role);
-      cell.attr |= x->attr;
-      if (x->hue &&
-          (x->role == CTUI_WM_MARKUP_TEXT || x->role == CTUI_WM_MARKUP_CODE)) {
-        hue_fg(&cell,
-               ctui_wm_markup_view_cell(v, ctui_wm_markup_hue_role(x->hue)));
-      }
-      if ((x->link >= 0 && x->link == v->sel) ||
-          (x->span >= v->mark_from && x->span < v->mark_to)) {
-        cell = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_SEL);
-        cell.attr |= x->attr;
-      }
+      CTUI_CELL cell = run_cell(v, x);
       col = draw(self, comp, r, col, w, v->lines.text + x->off, x->len, &cell);
     }
     if (line->fill) {

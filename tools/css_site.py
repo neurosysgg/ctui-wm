@@ -38,6 +38,7 @@ def page(title, body, head=""):
             "<a href=\"/colors\">colors</a> · "
             "<a href=\"/boxes\">boxes</a> · "
             "<a href=\"/forms\">forms</a> · "
+            "<a href=\"/chips\">chips</a> · "
             "<a href=\"/reader\">reader</a></nav>"
             "<article><h1>%s</h1>%s</article></body></html>"
             % (title, head, title, body))
@@ -69,6 +70,8 @@ widths, flex rows, list indents (each part says what it should look like)</li>
 counters</li>
 <li><a href="/forms">forms</a>: form controls, drawn in the look (in
 kitty) under their text</li>
+<li><a href="/chips">chips</a>: one-line bordered things (badges, tags, a
+bordered link) as one line in a frame (in a look, in kitty)</li>
 </ul>
 <p class="hide-a">FAIL: /css/a.css (hides .hide-a) wasn't applied</p>
 <p>OK: this page itself links /css/a.css.</p>
@@ -262,6 +265,24 @@ below it, far longer than a label</button></p>
 </form>
 """),
 
+    "/chips": page("Chips", """
+<p>In a look, in kitty: each bordered thing whose text is one line is that
+one line in a frame (the look's etched edge); elsewhere three lines of box
+drawing. Each part says what it should show.</p>
+<div class="bar"><span class="logo">Site</span><a class="signin"
+href="/">Sign in</a><a class="signup" href="/chips">Sign up</a></div>
+<p>Above: "Site", then two bordered links in frames, one line high.</p>
+<p>Badges: <span class="badge">v1.2.0</span> <span class="badge">MIT</span>
+<span class="badge">build passing</span> in a sentence.</p>
+<div class="tags"><span>c</span><span>terminal</span><span>kitty</span>
+<span>wayland</span><span>window-manager</span></div>
+<p>Above: five tags in frames side by side.</p>
+<div class="notice">A one-line notice in a border across the page</div>
+<div class="notice">A notice of two paragraphs stays a box:<p>its second
+line under it</p></div>
+<p>Above: a frame as wide as the page, then a box of box drawing.</p>
+""", '<link rel=stylesheet href="/css/chips.css">'),
+
     "/reader": page("Reader mode", """
 <p>Reader mode keeps only this article, but the page's sheets come along:
 its hidden lines stay hidden. Press <b>r</b> to switch between reader mode
@@ -292,6 +313,15 @@ SHEETS = {
         ".ruled{border-bottom:1px solid #d0d7de}"
         ".halves{display:flex} .halves div{width:50%}"
         ".float{float:left;width:50%}",
+    "/css/chips.css":
+        ".bar{display:flex;gap:8px;align-items:center}"
+        ".logo{font-weight:bold;flex-grow:1}"
+        ".signin,.signup{border:1px solid #888;border-radius:6px;"
+        "padding:3px 8px;text-decoration:none}"
+        ".badge{border:1px solid #0a0;padding:0 6px;border-radius:2em}"
+        ".tags{display:flex;flex-wrap:wrap;gap:4px 8px}"
+        ".tags span{border:1px solid;border-radius:2em;padding:0 8px}"
+        ".notice{border:1px solid #c90;padding:8px 12px}",
     "/css/colors.css":
         "body{color:#1f2328;background:#fff} .red{color:#cf222e}"
         ".orange{color:#e36209} .green{color:#1a7f37} .teal{color:#0a7d78}"

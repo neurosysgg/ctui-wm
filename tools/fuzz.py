@@ -433,7 +433,14 @@ def seeds(name):
                  b"</b></div><div class=b><h2>H</h2><ul><li><span class=n>1"
                  b"</span>x<ul><li>y</ul></ul></div><table><tr><td><div "
                  b"class=f><i>z</i><button>Go</button></div><td>q</table>"
-                 b"<div class=c><div class=w>l</div><div>r</div></div>"])
+                 b"<div class=c><div class=w>l</div><div>r</div></div>",
+                 bytes([50]) + b"<style>.b,.t span{border:1px solid;padding:"
+                 b"0 6px} .t{display:flex;gap:8px} .n{border:2px solid}"
+                 b"</style><p>x<span class=b>MIT </span>, y<span class=b>"
+                 b"<a href=u>v1</a></span>z <span class=b>a<div>b</div>"
+                 b"</span></p><div class=t><span>c</span><span>d e</span>"
+                 b"</div><div class=n>one <b>line</b></div><div class=n>"
+                 b"<input></div>"])
     return []
 
 

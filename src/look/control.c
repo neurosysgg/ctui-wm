@@ -482,6 +482,29 @@ static void paint_field(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
   glyph(cv, bx, depth, bw, bh, inset, c->glyph, marks(c, l, CTUI_WM_LOOK_TEXT));
 }
 
+/* a 1 px ring around x, y, w, h */
+static void ring(CTUI_WM_CANVAS *cv, int x, int y, int w, int h,
+                 const unsigned char *rgb) {
+  ctui_wm_paint_rect(cv, x, y, w, 1, rgb);
+  ctui_wm_paint_rect(cv, x, y + h - 1, w, 1, rgb);
+  ctui_wm_paint_rect(cv, x, y, 1, h, rgb);
+  ctui_wm_paint_rect(cv, x + w - 1, y, 1, h, rgb);
+}
+
+/* 95's group box edge: a shadow ring with a highlight one a px down and
+ * right of it; a flat look's a shadow line (dark with an outline) */
+static void paint_frame(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
+                        const CTUI_WM_LOOK *l) {
+  const unsigned char *line =
+      marks(c, l, l->outline ? CTUI_WM_LOOK_DARK : CTUI_WM_LOOK_SHADOW);
+  if (!l->bevel || cv->w < 3 || cv->h < 3) {
+    ring(cv, 0, 0, cv->w, cv->h, line);
+    return;
+  }
+  ring(cv, 1, 1, cv->w - 1, cv->h - 1, role(l, CTUI_WM_LOOK_HIGHLIGHT));
+  ring(cv, 0, 0, cv->w - 1, cv->h - 1, line);
+}
+
 static void paint_scroll(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
                          const CTUI_WM_LOOK *l) {
   int w = cv->w, h = cv->h, vertical = h >= w, len, least;
@@ -555,6 +578,9 @@ void ctui_wm_control_paint(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
     break;
   case CTUI_WM_CTL_FIELD:
     paint_field(&cv, c, l);
+    break;
+  case CTUI_WM_CTL_FRAME:
+    paint_frame(&cv, c, l);
     break;
   default:
     break;

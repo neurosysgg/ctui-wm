@@ -45,10 +45,12 @@ typedef struct {
   int bar_shown; /* by the last render */
   /* 1: the app draws a page's form controls under their text (the look's,
    * in kitty): their edges ("[ ", " ▾ ]", ☐) are left blank, their text
-   * is in CONTROL's colours over the terminal's own background (which
+   * is in CONTROL's colours (a chip's in its own: laid out with
+   * CTUI_WM_MARKUP_LAYOUT_CHIPS) over the terminal's own background (which
    * shows an image below the text), and each draw lists where they are
    * in ctls (nctls; the view's) */
   int controls;
+  int laid_controls; /* controls when last laid out (chips or not) */
   CTUI_WM_MARKUP_VIEW_CTL *ctls;
   int nctls, ctls_cap;
 } CTUI_WM_MARKUP_VIEW;

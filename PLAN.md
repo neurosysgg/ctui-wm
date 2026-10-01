@@ -6,7 +6,20 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-01, session 122)
+## State (2026-10-01, session 123)
+
+Session 123 built one-line bordered things as chips (HISTORY.md session
+123): where controls are drawn (a look, in kitty) a box bordered all
+round whose content is one line -- tags, a bordered "Sign in", a
+one-line notice -- and an inline element bordered all round (a badge in
+a sentence, GitHub's counters) are that line in the look's etched frame
+(new `CTUI_WM_CTL_FRAME`), one line high; the layout does it only with
+the new `CTUI_WM_MARKUP_LAYOUT_CHIPS`, so the text tier and dumps are
+byte-identical. Tests 3911/0, SAN, lint, fuzz clean; seen headless
+(/chips, GitHub). User-confirmed. Next (user): the n phases below,
+each roped into the CSS it touches, before w2b.
+The user's end-goal said this session: ctui-web as an opinionated
+early/mid-90s browser in our look (its section below).
 
 Session 122 drew a page's form controls in the look (HISTORY.md session
 122): buttons raised, text fields and drop-downs sunken, check boxes and
@@ -274,21 +287,15 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**Page controls are built** (session 122): try `ctui-web
-https://github.com/login` (whole page: `r`) or tools/css_site.py's
-/forms in a kitty tab with a `"look"`. Worth the user's eye: a check
-box is 12 px in two cells (95's is 13), labels in the look's text
-colour, a field 20 cells without size=.
-**Next (decided, user, session 122): one-line bordered things in a row
-as drawn chips** -- badges, tags, "Sign in" links with a border (the
-/boxes page's tags): a fully bordered box whose content is one line,
-drawn in the look as one line over its cells instead of three
-(┌─┐ │x│ └─┘), the three-line box staying the text fallback. Needs the
-layout to know controls are drawn (a flag like
-`ctui_wm_markup_set_viewport()`'s, laid out again when it changes), a
-control kind for the frame (the look's etched / flat outline, not a
-button's raise), the chip's runs marked like a control's (the view
-blanks its edge, pagectl puts it).
+**Chips are built** (session 123): try `./ctui-web
+https://github.com/kovidgoyal/kitty` (whole page: `r`) or
+tools/css_site.py's /chips in a kitty tab with a `"look"`. Worth the
+user's eye: the frame fills the whole cell height (tight over capitals),
+a block's chip spans the block, a 95 etched edge shows only its shadow
+line on white paper. User-confirmed (session 123).
+**Next (decided, user, session 123): the n phases** of "ctui-web as a
+90s browser" below, before w2b -- each one taking along the CSS it
+touches (border styles, margins, backgrounds, ...; listed per phase).
 **Then in the web subset** (notes/web-subset.md): w2b -- floats beside
 text (images, old sidebars), inline-block, the tables onto the boxes,
 vertical margins; left from w1: backgrounds as such (highlighted spans,
@@ -428,6 +435,74 @@ start menu (ctui apps, most used, Run…, session items; top-level
 (unbound); HISTORY.md session 107, docs widgets.md/config.md/cli.md.
 Committed; live in both of the user's top bars since session 108 ("good
 for v1, we'll change this as I use it more").
+
+## ctui-web as a 90s browser (the user's end-goal, session 123)
+
+"Fitting as much as we can into our nt-like look; essentially an
+opinionated, in our style, early / mid 90s web browser" (user, session
+123). Netscape Navigator 2-3 / IE 3 as the reference, drawn in the
+look, the text tier unchanged. **Next, before w2b** (user, session
+123), and roped into the CSS work: once things are drawn as pixels, CSS
+that means nothing in cells starts to count -- CSS1 (1996) is itself
+from this era (`border-style: groove / ridge / inset / outset` are 95's
+bevels). Each phase below says which CSS it takes along ("CSS:"). Today
+box.c parses every border style but keeps only drawn-or-not, colours
+and widths of borders are dropped, vertical margins aren't laid out,
+backgrounds only judge faintness. Suggested order (Claude): n1, n2, n4,
+n3, n5, n6 -- about a session each:
+
+- **n1 the chrome** -- Netscape's window around the page: a toolbar of
+  labelled buttons (Back, Forward, Reload, Home, Stop) with 24 px
+  pictograms, a "Location:" sunken field, the throbber at the right
+  (the ctui-wm logo, animated while a page comes); a status bar of
+  sunken panels: what the pointer's link goes to, "Document: Done", a
+  chunked progress bar while loading (bytes of the page and its
+  sheets), a key / broken key for https / http. CSS: none (the app's
+  own); the status bar's link text is where `title=` could show.
+- **n2 the page's 90s marks** -- `<hr>` as the sunken 2 px groove,
+  tables with `border` as Netscape's bevelled cells (a raised table, a
+  sunken edge per cell) instead of box drawing, `<pre>` / code blocks
+  on a sunken field, GitHub's alerts as a message box (95's info /
+  warning / error icons). CSS: **border styles kept per side** --
+  inset / outset as sunken / raised bevels, groove / ridge etched,
+  double, dashed / dotted as drawn dashes, solid flat (chips and
+  boxes alike; the text tier's box drawing can take ═ ┄ for double /
+  dashed); `border-width` 1 vs 2+ px as the bevel's depth;
+  `border-collapse` and a cell's own borders for tables; an `<hr>`'s
+  own border / height / colour (a styled hr: a flat line). The GitHub
+  buttons from HISTORY.md session 123's "Open" go here too.
+- **n3 visited links** -- a history of followed URLs (in the cache's
+  state), visited links in the look's purple, as Netscape's blue /
+  purple pair. CSS: `:visited` matched in select.c (only colour, as
+  browsers allow), `:link`, `:hover` / `:focus` for the selected link
+  (`outline` as the 95 dotted focus rectangle).
+- **n4 frames over more than a line** -- a bordered box of any height
+  drawn as the look's group box over its rows (its box-drawing lines
+  blank), cut where the page is scrolled (the image's source rect).
+  CSS: **vertical margins and padding** (w2b's, pulled in here: a
+  frame needs its rows; inside a drawn frame padding under a line can
+  be pixels of the frame's own), **backgrounds as panels** (w1's
+  leftover: a box's `background-color` drawn under it, mapped to the
+  look -- the page's paper, face for a grey panel, groove for a light
+  one, a hue's tint for a highlighted span or a badge), `box-shadow`
+  as a raised panel (a card), border colours by hue (a red error
+  box), `border-radius` ignored (95 is square: opinionated; the text
+  tier keeps ╭╮).
+- **n5 images** -- a page's images inline as kitty images through the
+  look's period filter (216 web colours, dithered), a sunken frame with
+  the broken-image icon and the alt text while one comes or when it
+  fails. CSS: `width` / `height` (and the attributes) to cells,
+  `object-fit`, `float` (w2b's floats beside text, pulled in: images
+  are what floats), `vertical-align` for small inline ones (icons).
+- **n6 menus** -- File / Edit / View / Go / Bookmarks / Help as the
+  look's menu bar (ctui's menus): Go lists the history, Bookmarks a
+  file of the user's, View the source and reader mode. CSS: a page's
+  own CSS-only menus (a `:checked` toggle, LWN's "Content ▶") as the
+  look's drop-downs.
+- Fun, the user's call: `<blink>`, `<marquee>`.
+
+What's left of w2b after them (inline-block, the tables onto the
+boxes) and w3 (grid, positioning) stay in notes/web-subset.md.
 
 ## Apps in the look (planned session 108)
 

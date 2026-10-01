@@ -32,6 +32,9 @@ typedef enum {
   CTUI_WM_CTL_RADIO,  /* a sunken round field, a dot in it when CHECKED */
   CTUI_WM_CTL_FIELD,  /* a sunken text field; with a glyph a button at its
                        * right end holds it (a drop-down's ▾) */
+  CTUI_WM_CTL_FRAME,  /* an etched outline (95's group box; a flat look's
+                       * a 1 px line), clear inside: a page's bordered
+                       * badge or tag */
   CTUI_WM_CTL_KINDS,
 } CTUI_WM_CTL_KIND;
 

@@ -12,8 +12,9 @@
  * where controls are drawn (a look, in kitty) the view leaves their
  * edges blank and their text on the terminal's background, and each one
  * -- a button raised, a text field or a drop-down sunken, a check box, a
- * radio button -- is put under its text (widgets/drawn.h); elsewhere the
- * text as it is ("[ Go ]", ☐). */
+ * radio button, a bordered one-line box's frame (a badge, a tag: laid
+ * out as a chip) -- is put under its text (widgets/drawn.h); elsewhere
+ * the text as it is ("[ Go ]", ☐, three lines of box drawing). */
 
 /* v drawn into self (as ctui_wm_markup_view_draw()), its controls under
  * their text through u, on paper (0xRRGGBB: the page's, around a check

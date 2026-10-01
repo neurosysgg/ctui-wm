@@ -76,6 +76,15 @@ they go one under another. Floats, grids and inline blocks are laid out
 one under another for now (a float's width and percentages outside a
 flex row aren't kept). Form controls' borders are their brackets.
 
+With a look, in kitty, the page's form controls are the look's own,
+drawn under their text: buttons raised, text fields and drop-downs
+sunken, check boxes, radio buttons. So are its frames: a thing bordered
+all round whose text is one line -- a badge, a tag, a bordered "Sign
+in", a one-line notice -- is that line in the look's etched frame, one
+line high instead of three lines of box drawing; a badge in a sentence
+gets one too (without a look it's plain text there). Boxes of more than
+a line stay box drawing.
+
 **Colours** stay the look's (or the terminal's): the page is drawn on its
 paper with its text colour, and the page's own colours only say what they
 mean in them. Text in a colour (red, orange or yellow, green, cyan, blue,

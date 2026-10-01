@@ -498,6 +498,30 @@ static void test_field(void) {
                    "under without the tint bit is nothing; it is in the key");
 }
 
+static void test_frame(void) {
+  CTUI_WM_LOOK l = test_look();
+  l.bevel = 2;
+  l.outline = 0;
+  CTUI_WM_CONTROL c = ctl(CTUI_WM_CTL_FRAME, 0, 0);
+  c.under = CTUI_WM_CTL_TINT | 0x010203u;
+  const unsigned char *p = paint(c, &l, 40, 16);
+  CTUI_TEST_ASSERT(px(p, 40, &l, 0, 0) == 's' && px(p, 40, &l, 1, 1) == 'h' &&
+                       px(p, 40, &l, 38, 14) == 's' &&
+                       px(p, 40, &l, 39, 15) == 'h' &&
+                       px(p, 40, &l, 20, 0) == 's' &&
+                       px(p, 40, &l, 20, 1) == 'h' && p[(8 * 40 + 20) * 4] == 1,
+                   "a frame: 95's etched edge (shadow, highlight a px in), "
+                   "the paper inside");
+  l.bevel = 0;
+  p = paint(c, &l, 40, 16);
+  CTUI_TEST_ASSERT(px(p, 40, &l, 0, 0) == 's' && px(p, 40, &l, 39, 15) == 's' &&
+                       p[(1 * 40 + 1) * 4] == 1,
+                   "flat: a 1 px line");
+  l.outline = 1;
+  p = paint(c, &l, 40, 16);
+  CTUI_TEST_ASSERT(px(p, 40, &l, 0, 0) == 'd', "with an outline: dark");
+}
+
 /* painting the snapped state gives the same pixels, at every size */
 static void test_snap_invariant(void) {
   static const int sizes[][2] = {{9, 20}, {45, 20}, {14, 30}, {3, 3},
@@ -1249,6 +1273,7 @@ int main(void) {
   test_buttons();
   test_scroll();
   test_field();
+  test_frame();
   test_snap_invariant();
   test_pictos();
   test_column();

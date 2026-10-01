@@ -17,6 +17,9 @@ CTUI_WM_CONTROL ctui_wm_pagectl_control(int ctl, uint32_t paper) {
   case CTUI_WM_MARKUP_CTL_RADIO:
     c.kind = CTUI_WM_CTL_RADIO;
     break;
+  case CTUI_WM_MARKUP_CTL_CHIP:
+    c.kind = CTUI_WM_CTL_FRAME;
+    break;
   default:
     break;
   }
