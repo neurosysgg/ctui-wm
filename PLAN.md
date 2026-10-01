@@ -15,7 +15,7 @@ new `layout_box.c` (layout.c split), flex rows side by side (wrap, grow,
 justify, gap, order, min-content, stacked when too narrow), list indents
 by the page's padding, inline padding as spaces. Tests 3860/0, SAN,
 lint, fuzz clean; `tools/css_site.py` /boxes. User-confirmed ("very
-nice"); not committed yet (commit when asked).
+nice"), committed (88d7fca).
 
 Session 120 built w1's colours and counters (HISTORY.md session 120): a
 page's CSS colours computed and each element given what its colour
@@ -261,7 +261,7 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**w2a is built** (session 121, user-confirmed, not committed yet).
+**w2a is built** (session 121, user-confirmed, committed 88d7fca).
 **Next session (decided, user, session 121): page controls drawn with
 kitty graphics in the look** -- the cutting point between w2a and w2b.
 Instead of `[ Go ]` brackets and three-line boxes around one-line

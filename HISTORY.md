@@ -1985,7 +1985,7 @@ Session 121 (2026-10-01): w2a, boxes in cells (notes/web-subset.md).
   minimal copy doesn't: something page-specific); bordered one-line
   items (badges, "Sign in") take three lines -- brackets might read
   better in a row; an image's bordered wrapper is a box around
-  "[image]". User-confirmed ("very nice"); not committed yet. Decided
+  "[image]". User-confirmed ("very nice"), committed (88d7fca). Decided
   (user): one-line bordered items and page controls become the look's
   drawn controls via kitty graphics -- the next session, before w2b.
 
