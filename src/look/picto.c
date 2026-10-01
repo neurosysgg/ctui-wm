@@ -902,6 +902,25 @@ static void compose_sky(unsigned sky, char *px) {
   }
 }
 
+/* a page's picture that isn't there (Netscape's broken image): a sheet
+ * torn in two, a sun and a hill on it */
+ART(IMAGE, "................"
+           ".tttttttttt....."
+           ".thhhhhhhhtt...."
+           ".thwwhhhhhtht..."
+           ".twwwwhhhhtttt.."
+           ".thwwhhhhhhhhht."
+           ".thhhhhhhhhhhht."
+           ".thhhhhhat.tttt."
+           ".thhhhhaat..thht"
+           ".thhhhaaat.thhht"
+           ".thhhaaat..thaat"
+           ".thhaaaat.thaaat"
+           ".thaaaaat.taaaat"
+           ".tttttttt.tttttt"
+           "................"
+           "................");
+
 static const char *const ARTS[CTUI_WM_PICTOS] = {
     [CTUI_WM_PICTO_SPEAKER] = SPEAKER,
     [CTUI_WM_PICTO_MIC] = MIC,
@@ -937,6 +956,7 @@ static const char *const ARTS[CTUI_WM_PICTOS] = {
     [CTUI_WM_PICTO_INFO] = INFO,
     [CTUI_WM_PICTO_WARNING] = WARNING,
     [CTUI_WM_PICTO_ERROR] = ERROR,
+    [CTUI_WM_PICTO_IMAGE] = IMAGE,
 };
 
 /* a busy logo's lines of output: as long as these eighths of its screen,

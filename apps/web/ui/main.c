@@ -895,9 +895,13 @@ static int dump(int argc, char **argv) {
   for (int i = 0; i < l.nframes; i++) {
     const CTUI_WM_MARKUP_FRAME *f = &l.frames[i];
     printf("frame %d-%d col %d+%d style %d sides %x px %d flush %d depth %d "
-           "fill %d ink %d gap %d+%d\n",
+           "fill %d ink %d gap %d+%d",
            f->first, f->last, f->col, f->cols, f->style, f->sides, f->px,
            f->flush, f->depth, f->fill, f->ink, f->gap, f->gap_cols);
+    if (f->style == CTUI_WM_MARKUP_FRAME_IMAGE) {
+      printf(" img %d", f->img);
+    }
+    printf("\n");
   }
   ctui_wm_markup_lines_free(&l);
   ctui_wm_markup_free(m);

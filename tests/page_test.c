@@ -94,6 +94,19 @@ static const struct {
     {"https://a.test/css/s.css", "text/css",
      ".s{display:none} @import 'late.css';", NULL},
     {"https://a.test/css/late.css", "text/css", ".late{display:none}", NULL},
+    /* n5: pictures (the fake decoder below reads "PIC w h") */
+    {"https://a.test/pics", "text/html",
+     "<html><body><article><p>Pictures: <img src=\"img/one.png#x\" "
+     "alt=one> <img src=\"/img/two.gif\" alt=two> "
+     "<img src=\"img/gone.png\" alt=gone> <img src=\"img/bad.png\" "
+     "alt=bad> <img src=\"data:image/png;base64,UElDIDggOA==\" alt=data> "
+     "<img src=\"img/one.png\" alt=again> and enough text to be the "
+     "page's content, more than a hundred characters of it.</p>"
+     "</article></body></html>",
+     NULL},
+    {"https://a.test/img/one.png", "image/png", "PIC 320 160", NULL},
+    {"https://a.test/img/two.gif", "image/gif", "PIC 16 16", NULL},
+    {"https://a.test/img/bad.png", "image/png", "garbage", NULL},
 };
 
 static const char MOVED[] =
@@ -168,14 +181,97 @@ static const CTUI_WM_NET_OPS NET = {.http = net_http, .header = net_header};
 static CTUI_COMPOSITOR *g_comp;
 static CTUI_WIDGET g_w;
 
-/* a linked sheet still coming */
+/* a linked sheet (or a picture) still coming */
 static int sheets_busy(const CTUI_WM_PAGE *p) {
   for (int i = 0; i < p->nsheets; i++) {
     if (p->sheets[i].job) {
       return 1;
     }
   }
+  for (int i = 0; i < p->npics; i++) {
+    if (p->pics[i].job) {
+      return 1;
+    }
+  }
   return 0;
+}
+
+/* the pictures' decoder: "PIC w h" is a w x h grey picture, the rest an
+ * error */
+static int g_decoded;
+static int fake_decode(const void *data, size_t len, int max,
+                       unsigned char **rgba, int *w, int *h, int *nw, int *nh,
+                       char *err, size_t err_cap) {
+  int a, b;
+  char buf[32];
+  snprintf(buf, sizeof buf, "%.*s", (int)(len < 31 ? len : 31),
+           (const char *)data);
+  g_decoded++;
+  if (sscanf(buf, "PIC %d %d", &a, &b) != 2 || a < 1 || b < 1) {
+    snprintf(err, err_cap, "not a picture");
+    *rgba = NULL;
+    return -1;
+  }
+  *nw = a;
+  *nh = b;
+  *w = a > max ? max : a;
+  *h = b > max ? max : b;
+  *rgba = calloc((size_t)*w * (size_t)*h, 4);
+  return 0;
+}
+
+static const CTUI_WM_IMAGE_OPS IMG = {.decode = fake_decode};
+
+static int settle(CTUI_WM_PAGE *p);
+
+/* n5: a page's pictures fetched once each by URL (relative ones
+ * resolved, a fragment dropped, a data: URI decoded at once), their sizes
+ * given to the document, failures marked, the loading count */
+static void test_pictures(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.img = &IMG;
+  int asked = g_asked;
+  ctui_wm_page_open(&p, "https://a.test/pics");
+  for (int i = 0; i < 200 && p.job; i++) {
+    CTUI_WM_FETCHED r;
+    if (ctui_wm_fetch_take(fx, &r)) {
+      if (!ctui_wm_page_take(&p, &r)) {
+        ctui_wm_fetched_free(&r);
+      }
+      break;
+    }
+    struct pollfd pf = {.fd = ctui_wm_fetch_fd(fx), .events = POLLIN};
+    poll(&pf, 1, 20);
+  }
+  long long got, total;
+  int loading = ctui_wm_page_loading(&p, &got, &total);
+  CTUI_TEST_ASSERT(!p.job && p.npics == 5 && loading == 4 && g_decoded == 1,
+                   "shown: its pictures asked for, one each (%d), the data: "
+                   "one decoded at once (%d), four loading (%d)",
+                   p.npics, g_decoded, loading);
+  settle(&p);
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = ctui_wm_markup_images(p.view.doc, &im);
+  const CTUI_WM_PAGE_PIC *one = ctui_wm_page_picture(&p, 0);
+  CTUI_TEST_ASSERT(
+      n == 6 && im[0].nw == 320 && im[0].nh == 160 && im[1].nw == 16 &&
+          im[2].failed && im[3].failed && im[4].nw == 8 && im[5].nw == 320 &&
+          one && !strcmp(one->url, "https://a.test/img/one.png") && one->rgba &&
+          ctui_wm_page_picture(&p, 5) == one && !ctui_wm_page_picture(&p, 2) &&
+          g_asked - asked == 5 && !ctui_wm_page_loading(&p, &got, &total),
+      "come: their own sizes in the document, the missing and "
+      "the bad one failed, five requests (%d)",
+      g_asked - asked);
+  /* again: kept, nothing fetched */
+  asked = g_asked;
+  ctui_wm_page_reload(&p);
+  settle(&p);
+  ctui_wm_markup_images(p.view.doc, &im);
+  CTUI_TEST_ASSERT(g_asked - asked == 1 && im[0].nw == 320 && im[2].failed,
+                   "the page again: its pictures from what's kept (%d asked)",
+                   g_asked - asked);
+  ctui_wm_page_free(&p);
 }
 
 /* the page's results (its sheets' too) waited for and handed to it (the
@@ -628,6 +724,7 @@ int main(void) {
 
   ctui_wm_page_free(&p);
   test_visited(fx);
+  test_pictures(fx);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

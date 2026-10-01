@@ -155,15 +155,17 @@ static void boost(unsigned char *px, int n, int percent) {
 static const int BAYER[4][4] = {
     {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
 
-static void quantize(unsigned char *px, int size, const PALETTE *p,
-                     int dither) {
+/* lut: the palette entry nearest each colour at 5 bits a channel (r << 10
+ * | g << 5 | b), NULL: searched for each pixel */
+static void quantize(unsigned char *px, int w, int h, const PALETTE *p,
+                     int dither, const unsigned char *lut) {
   float *err = NULL;
   if (dither == CTUI_WM_FILTER_DITHER_FS) {
-    err = calloc((size_t)size * (size_t)size * 3, sizeof *err);
+    err = calloc((size_t)w * (size_t)h * 3, sizeof *err);
   }
-  for (int y = 0; y < size; y++) {
-    for (int x = 0; x < size; x++) {
-      unsigned char *o = px + ((size_t)y * (size_t)size + (size_t)x) * 4;
+  for (int y = 0; y < h; y++) {
+    for (int x = 0; x < w; x++) {
+      unsigned char *o = px + ((size_t)y * (size_t)w + (size_t)x) * 4;
       if (!o[3]) {
         continue;
       }
@@ -174,12 +176,15 @@ static void quantize(unsigned char *px, int size, const PALETTE *p,
           v[c] = clampf(v[c] + t * (float)p->spread);
         }
       } else if (err) {
-        float *e = err + ((size_t)y * (size_t)size + (size_t)x) * 3;
+        float *e = err + ((size_t)y * (size_t)w + (size_t)x) * 3;
         for (int c = 0; c < 3; c++) {
           v[c] = clampf(v[c] + e[c]);
         }
       }
-      const unsigned char *q = nearest(p, v[0], v[1], v[2]);
+      const unsigned char *q =
+          lut ? p->rgb[lut[(int)v[0] >> 3 << 10 | (int)v[1] >> 3 << 5 |
+                           (int)v[2] >> 3]]
+              : nearest(p, v[0], v[1], v[2]);
       if (err) {
         /* 7/16 right, 3/16 down-left, 5/16 down, 1/16 down-right: onto
          * opaque pixels only (a clear one would carry it off the icon) */
@@ -187,11 +192,11 @@ static void quantize(unsigned char *px, int size, const PALETTE *p,
         static const float W[4] = {7.f / 16, 3.f / 16, 5.f / 16, 1.f / 16};
         for (int k = 0; k < 4; k++) {
           int nx = x + DX[k], ny = y + DY[k];
-          if (nx < 0 || nx >= size || ny >= size ||
-              !px[((size_t)ny * (size_t)size + (size_t)nx) * 4 + 3]) {
+          if (nx < 0 || nx >= w || ny >= h ||
+              !px[((size_t)ny * (size_t)w + (size_t)nx) * 4 + 3]) {
             continue;
           }
-          float *e = err + ((size_t)ny * (size_t)size + (size_t)nx) * 3;
+          float *e = err + ((size_t)ny * (size_t)w + (size_t)nx) * 3;
           for (int c = 0; c < 3; c++) {
             e[c] += (v[c] - q[c]) * W[k];
           }
@@ -264,7 +269,7 @@ void ctui_wm_filter_icon(const unsigned char *src, int sw, int sh,
   PALETTE p;
   palette_of(l, &p);
   if (p.n) {
-    quantize(out, size, &p, f->dither);
+    quantize(out, size, size, &p, f->dither, NULL);
   }
   if (f->outline) {
     ring(out, size, l->color[CTUI_WM_LOOK_DARK], 0);
@@ -305,6 +310,50 @@ uint64_t ctui_wm_filter_hash(const CTUI_WM_LOOK *l) {
     h = mix(h, rgb_of(l->color[CTUI_WM_LOOK_SHADOW]));
   }
   return h;
+}
+
+void ctui_wm_filter_web(const unsigned char *src, int sw, int sh,
+                        unsigned char *out, int w, int h) {
+  memset(out, 0, (size_t)w * (size_t)h * 4);
+  if (!src || sw <= 0 || sh <= 0 || w <= 0 || h <= 0) {
+    return;
+  }
+  if (sw >= w && sh >= h) {
+    downscale(src, sw, sh, out, w, 0, 0, w, h);
+  } else {
+    /* bigger: nearest neighbour (its pixels show, as on a 90s screen) */
+    for (int y = 0; y < h; y++) {
+      size_t sy = (size_t)y * (size_t)sh / (size_t)h;
+      for (int x = 0; x < w; x++) {
+        size_t sx = (size_t)x * (size_t)sw / (size_t)w;
+        memcpy(out + ((size_t)y * (size_t)w + (size_t)x) * 4,
+               src + (sy * (size_t)sw + sx) * 4, 4);
+      }
+    }
+  }
+  /* GIF's 1-bit transparency */
+  for (size_t i = 0; i < (size_t)w * (size_t)h; i++) {
+    unsigned char *o = out + i * 4;
+    if (o[3] >= 128) {
+      o[3] = 255;
+    } else {
+      memset(o, 0, 4);
+    }
+  }
+  /* the palette and its table, made once */
+  static PALETTE p;
+  static unsigned char lut[1 << 15];
+  if (!p.n) {
+    palette_of(
+        &(CTUI_WM_LOOK){.filter.palette = CTUI_WM_FILTER_PALETTE_HALFTONE}, &p);
+    for (int i = 0; i < (1 << 15); i++) {
+      const unsigned char *q =
+          nearest(&p, (float)((i >> 10) * 8 + 4),
+                  (float)((i >> 5 & 31) * 8 + 4), (float)((i & 31) * 8 + 4));
+      lut[i] = (unsigned char)((q - p.rgb[0]) / 3);
+    }
+  }
+  quantize(out, w, h, &p, CTUI_WM_FILTER_DITHER_FS, lut);
 }
 
 int ctui_wm_filter_upscale(const unsigned char *src, int sw, int sh,

@@ -14,7 +14,16 @@ void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CTUI_WM_MARKUP *doc) {
   v->goto_top = 0;
   v->mark_from = v->mark_to = 0;
   v->width = 0; /* laid out on the next render */
+  v->keep_span = 0;
   ctui_wm_markup_view_revisit(v);
+}
+
+void ctui_wm_markup_view_relayout(CTUI_WM_MARKUP_VIEW *v) {
+  if (v->width && v->top >= 0 && v->top < v->lines.nlines &&
+      v->lines.line_span && !v->keep_span) {
+    v->keep_span = v->lines.line_span[v->top] + 1;
+  }
+  v->width = 0;
 }
 
 void ctui_wm_markup_view_revisit(CTUI_WM_MARKUP_VIEW *v) {
@@ -514,6 +523,16 @@ static int lay_out(CTUI_WM_MARKUP_VIEW *v, int w) {
   v->laid_controls = v->controls;
   ctui_wm_markup_view_revisit(v);
   v->top = (int)(at * v->lines.nlines);
+  if (v->keep_span > 0 && v->lines.line_span) {
+    /* the first line showing that span, or what came after it */
+    int li = 0;
+    while (li + 1 < v->lines.nlines &&
+           v->lines.line_span[li] < v->keep_span - 1) {
+      li++;
+    }
+    v->top = li;
+  }
+  v->keep_span = 0;
   if (v->goto_anchor[0]) {
     int li = ctui_wm_markup_anchor_line(&v->lines, v->goto_anchor);
     v->top = li >= 0 ? li : v->top;
@@ -595,6 +614,64 @@ static void bare_frames(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
       int x = self->x + c;
       if (x >= 0 && x < comp->cols) {
         paint_bg(&comp->cells[y * comp->cols + x], rgb);
+      }
+    }
+  }
+}
+
+unsigned ctui_wm_markup_view_picture(const CTUI_WM_MARKUP_VIEW *v,
+                                     const CTUI_WM_MARKUP_FRAME *f) {
+  return v->picture && f->style == CTUI_WM_MARKUP_FRAME_IMAGE
+             ? v->picture(v->picture_ctx, f->img, f->cols,
+                          f->last - f->first + 1)
+             : 0;
+}
+
+/* the pictures shown: kitty's placeholders over their boxes' cells, each
+ * row its row of the image (the alt text under them as laid out where
+ * there's none yet) */
+static void pictures(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
+                     CTUI_COMPOSITOR *comp, int w) {
+  for (int i = 0; i < v->lines.nframes; i++) {
+    const CTUI_WM_MARKUP_FRAME *f = &v->lines.frames[i];
+    if (f->first >= v->top + self->h) {
+      break;
+    }
+    if (f->style != CTUI_WM_MARKUP_FRAME_IMAGE || f->last < v->top ||
+        f->col + f->cols > w) {
+      continue;
+    }
+    unsigned id = ctui_wm_markup_view_picture(v, f);
+    if (!id) {
+      continue;
+    }
+    /* its clear pixels show the cell's background: the paper (bared
+     * for frames), a panel */
+    CTUI_CELL paper = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_TEXT);
+    for (int li = f->first > v->top ? f->first : v->top;
+         li <= f->last && li < v->top + self->h; li++) {
+      int y = self->y + li - v->top;
+      for (int c = f->col; c < f->col + f->cols; c++) {
+        int x = self->x + c;
+        if (y < 0 || y >= comp->rows || x < 0 || x >= comp->cols) {
+          continue;
+        }
+        CTUI_CELL under = comp->cells[y * comp->cols + x];
+        if (under.color_mode != CTUI_COLOR_MODE_RGB) {
+          under = paper;
+        }
+        CTUI_CELL cell = under;
+        cell.fg_r = (unsigned char)(id >> 16);
+        cell.fg_g = (unsigned char)(id >> 8);
+        cell.fg_b = (unsigned char)id;
+        cell.attr = 0;
+        cell.kitty_row = (unsigned char)(li - f->first + 1);
+        if (cell.color_mode != CTUI_COLOR_MODE_RGB) {
+          cell.color_mode = CTUI_COLOR_MODE_RGB_FG;
+          cell.bg = under.bg;
+        }
+        ctui_widget_putc_cell(self, comp, li - v->top, c,
+                              CTUI_GFX_KITTY_PLACEHOLDER, &cell);
       }
     }
   }
@@ -703,6 +780,7 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
   }
   if (v->controls) {
     bare_frames(v, self, comp, w);
+    pictures(v, self, comp, w);
   }
   if (v->bar_shown) {
     ctui_scrollbar_render(self, comp, st, 0, w, self->h, v->lines.nlines,

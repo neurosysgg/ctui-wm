@@ -9,6 +9,7 @@
 #include "app/pagectl.h"
 #include "app/pagelook.h"
 #include "markup/markup.h"
+#include "xdg/png.h"
 
 #include "drawn_fixture.h"
 
@@ -388,6 +389,91 @@ static void test_bases(void) {
   ctui_wm_drawn_under_end(&b);
 }
 
+/* n5: the view's pictures -- picture 0 there (a 4 x 4 one, its left half
+ * clear), picture 1 not */
+static unsigned g_pic_id;
+static unsigned pic(void *ctx, int img, int cols, int rows) {
+  (void)ctx;
+  static unsigned char rgba[4 * 4 * 4];
+  for (int i = 0; i < 16; i++) {
+    unsigned char *o = rgba + i * 4;
+    o[0] = 250, o[1] = 10, o[2] = 10, o[3] = i % 4 < 2 ? 40 : 255;
+  }
+  return img == 0
+             ? (g_pic_id = ctui_wm_pagectl_picture(rgba, 4, 4, 42, cols, rows))
+             : 0;
+}
+
+static void test_pictures(void) {
+  drawn_begin();
+  CTUI_WM_LOOK l;
+  ctui_wm_look_builtin("win95", &l);
+  ctui_wm_pagelook_roles(&l, g_roles);
+  g_v.roles = g_roles;
+  g_v.picture = pic;
+  const char *page = "<p>x <img src=a.png width=32 height=32 alt=a> y</p>"
+                     "<p>z <img src=b.png alt=bee></p>";
+  ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(page, strlen(page)));
+  ctui_wm_drawn_under_begin(&g_u);
+  draw();
+  const CTUI_CELL *a = cell(1, 0), *b = cell(2, 3);
+  CTUI_CELL paper = g_roles[CTUI_WM_MARKUP_TEXT];
+  CTUI_TEST_ASSERT(
+      g_pic_id && a->ch == CTUI_GFX_KITTY_PLACEHOLDER && a->kitty_row == 1 &&
+          b->ch == CTUI_GFX_KITTY_PLACEHOLDER && b->kitty_row == 2 &&
+          cell(1, 4)->ch == ' ' && a->fg_b == (g_pic_id & 0xff) &&
+          a->color_mode == CTUI_COLOR_MODE_RGB && a->bg_r == paper.bg_r &&
+          a->bg_g == paper.bg_g,
+      "32 x 32 px: 4 x 2 cells of kitty's placeholders, a row "
+      "of the image each, on the paper (id %u)",
+      g_pic_id);
+  char path[512];
+  snprintf(path, sizeof path, "%s/ctui-wm/pic-%016x-36x40.png", g_drawn_root,
+           42);
+  unsigned char *px = NULL;
+  int w = 0, h = 0, ok = 1;
+  if (ctui_wm_png_load(path, &px, &w, &h) == 0) {
+    for (int i = 0; i < w * h; i++) {
+      const unsigned char *o = px + i * 4;
+      ok &= (o[3] == 0 || o[3] == 255) && o[0] % 51 == 0 && o[1] % 51 == 0 &&
+            o[2] % 51 == 0;
+    }
+    ok &= px[3] == 0 && px[(w - 1) * 4 + 3] == 255 && px[(w - 1) * 4] == 255;
+  }
+  free(px);
+  CTUI_TEST_ASSERT(w == 36 && h == 40 && ok,
+                   "its PNG at the cells' pixels (9 x 20 a cell: %d x %d): "
+                   "the web colours, a 1-bit mask (the clear half clear)",
+                   w, h);
+  /* picture 1 (scrolled into the pane): a sunken box, its icon at the
+   * top left, its alt text after them */
+  g_v.top = 2;
+  draw();
+  const CTUI_WM_MARKUP_FRAME *f = NULL;
+  for (int i = 0; i < g_v.lines.nframes; i++) {
+    f = g_v.lines.frames[i].img == 1 ? &g_v.lines.frames[i] : f;
+  }
+  int row = f ? f->first - g_v.top : -1, box = 0, icon = 0;
+  for (int i = 0; f && i < g_u.nput; i++) {
+    /* 1-based screen cells */
+    box += g_u.put[i].row == g_w.y + row + 1 &&
+           g_u.put[i].col == g_w.x + f->col + 1 && g_u.put[i].cols == 3 + 3 + 1;
+    icon += g_u.put[i].row == g_w.y + row + 1 &&
+            g_u.put[i].col == g_w.x + f->col + 1 && g_u.put[i].cols == 2;
+  }
+  CTUI_TEST_ASSERT(f && box == 1 && icon == 1 && cell(row, f->col)->ch == ' ' &&
+                       cell(row, f->col + 3)->ch == 'b' &&
+                       cell(row, f->col)->bg == CTUI_COLOR_DEFAULT,
+                   "a picture not there: its box and its icon under the "
+                   "alt text (%d %d, %d put)",
+                   box, icon, g_u.nput);
+  ctui_wm_pagectl_pictures_clear();
+  CTUI_TEST_ASSERT(access(path, F_OK) != 0, "its files removed at exit");
+  g_v.picture = NULL;
+  ctui_wm_drawn_under_clear(&g_u);
+  drawn_end();
+}
+
 int main(void) {
   g_comp = ctui_compositor_create(12, 50);
   g_w = ctui_widget_make(2, 3, 40, 5, NULL, ctui_wm_markup_view_render, NULL);
@@ -399,6 +485,7 @@ int main(void) {
   test_frames();
   test_panels();
   test_bases();
+  test_pictures();
   ctui_wm_markup_view_free(&g_v);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

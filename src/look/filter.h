@@ -23,6 +23,13 @@ extern const char *const ctui_wm_filter_dither_names[];
 void ctui_wm_filter_icon(const unsigned char *src, int sw, int sh,
                          const CTUI_WM_LOOK *l, unsigned char *out);
 
+/* a web page's picture (src, sw x sh RGBA) the way a 90s browser on a
+ * 256-colour screen showed it: scaled to w x h into out (by area down,
+ * nearest neighbour up), its alpha cut to a 1-bit mask, its colours on
+ * the 216 web colours (and 95's 20) with Floyd-Steinberg dithering */
+void ctui_wm_filter_web(const unsigned char *src, int sw, int sh,
+                        unsigned char *out, int w, int h);
+
 /* a hash of everything the filter's output depends on (its settings and
  * the colours it uses): part of a filtered icon's file name */
 uint64_t ctui_wm_filter_hash(const CTUI_WM_LOOK *l);

@@ -49,13 +49,31 @@ under the pointer goes), a progress bar over the page and its style
 sheets (filling over and over when the server doesn't say how big
 they are), and the keys. Over a link the pointer is a hand.
 
+**Pictures**, there too: a page's images (PNG, JPEG, GIF -- its first
+frame -- and WebP, `data:` ones too; not SVG or AVIF yet) come with it
+and are drawn in the page the way a 90s browser on a 256-colour screen
+showed them: on the 216 web colours, dithered, clear or not (no soft
+edges), smaller ones scaled up by whole pixels. A picture takes the
+cells its size says at 8 x 16 px a cell (the page's `width=` /
+`height=` or CSS's `width` / `height`, else its own), no wider than its
+column; one a line high (an icon, a badge: up to 24 px) sits in its
+line, a taller one on lines of its own. While it comes, or when it
+can't (missing, a format it doesn't read), it's a sunken box with a
+broken picture's icon and its alt text -- the box its size when the
+page says it, else just the text's. The page is laid out again as each
+one comes, where you are kept. A 1-pixel spacer takes no room. They go
+through the cache like the page; `plugins/img.so` decodes them, loaded
+only then. Elsewhere (no look, not kitty) a picture is its alt text in
+brackets as before.
+
 **Reader mode** (on; `r` switches): the page's content only -- its
 `<article>` if it has exactly one, else `<main>`, else the block holding
 the most paragraph text (with the blocks beside it that score close) --
 without navigation, sidebars, footers, forms and buttons, share bars and
 comment sections. The page's title comes first when the content has no
 heading of its own. `r` shows the whole page from the same copy, no
-fetch. Images show as their description (`[a cat]`).
+fetch. Images show as their description (`[a cat]`) where pictures
+aren't drawn.
 
 Links are followed inside ctui-web: relative ones against where the page
 came from after redirects (and its `<base>`), `#name` ones scroll there

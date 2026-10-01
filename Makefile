@@ -210,7 +210,7 @@ APP_EXTRA_feeds = $(NET_CLIENT_SRC) src/base/bus.c src/app/tray.c
 APP_CFLAGS_feeds = $(NET_CFLAGS)
 APP_LIBS_feeds = $(NET_LIBS) $(BUS_LIBS) -lpthread
 # ctui-web: the net client (discovery, `sites check`) and the site registry
-APP_EXTRA_web = $(NET_CLIENT_SRC) src/base/sites.c
+APP_EXTRA_web = $(NET_CLIENT_SRC) src/base/sites.c src/base/plugin.c
 APP_CFLAGS_web = $(NET_CFLAGS)
 APP_LIBS_web = $(NET_LIBS) -lpthread
 
@@ -247,7 +247,7 @@ UDSP_OBJ = $(call udsp_obj,$(UDSP_SRC))
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
-	$(APP_BINS)
+	plugins/img.so $(APP_BINS)
 
 ctui-wm: $(CTUI_OBJ) $(call obj,$(WM_SRC))
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
@@ -347,6 +347,18 @@ $(B)/plugins/moz/%.o: OBJ_CFLAGS = $(MOZ_CFLAGS)
 plugins/moz.so: $(call obj,plugins/moz/keydb.c plugins/moz/plugin.c)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(MOZ_LIBS)
 
+# a web page's pictures (plugins/img/): libpng, libjpeg-turbo, giflib,
+# libwebp only in ctui-web, once a page with images is drawn in the look
+IMG_PKGS = libpng libturbojpeg libwebp
+IMG_CFLAGS = -Iplugins/img $(shell pkg-config --cflags $(IMG_PKGS))
+IMG_LIBS = $(shell pkg-config --libs $(IMG_PKGS)) -lgif
+IMG_SRC = $(wildcard plugins/img/*.c)
+IMG_HDR = $(wildcard plugins/img/*.h)
+
+$(B)/plugins/img/%.o: OBJ_CFLAGS = $(IMG_CFLAGS)
+plugins/img.so: $(call obj,$(IMG_SRC))
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(IMG_LIBS)
+
 # the vms bar widget: libvirt, only in a zone that shows it
 VMSW_SRC = $(wildcard plugins/vms/*.c)
 VMSW_HDR = $(wildcard plugins/vms/*.h)
@@ -387,6 +399,7 @@ LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
 	$(filter-out plugins/archive/plugin.c,$(ARCH_SRC)) \
 	$(filter-out plugins/net/plugin.c,$(NET_SRC)) \
 	$(filter-out plugins/moz/plugin.c,$(MOZ_SRC)) \
+	$(filter-out plugins/img/plugin.c,$(IMG_SRC)) \
 	$(filter-out plugins/vms/plugin.c,$(VMSW_SRC))
 # c-µdsp's objects are udsp/'s
 LIB_OBJ = $(call obj,$(filter-out $(UDSP_SRC),$(LIB_SRC))) $(UDSP_OBJ)
@@ -394,22 +407,22 @@ LIB_OBJ = $(call obj,$(filter-out $(UDSP_SRC),$(LIB_SRC))) $(UDSP_OBJ)
 $(B)/tests/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/wiz -Iplugins/hidpp -Iplugins/apex -Iplugins/shot -Iplugins/archive \
 	-Iplugins/vms -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) $(MOZ_CFLAGS) \
-	$(AUDIO_CFLAGS) -I$(CTUI_DIR)/tools
+	$(IMG_CFLAGS) $(AUDIO_CFLAGS) -I$(CTUI_DIR)/tools
 $(BIN)/test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) \
-		$(VMS_LIBS) -larchive $(NET_LIBS) $(MOZ_LIBS) $(AUDIO_LIBS)
+		$(VMS_LIBS) -larchive $(NET_LIBS) $(MOZ_LIBS) $(IMG_LIBS) $(AUDIO_LIBS)
 
 # the fuzzers link like the tests (every parser in reach); FUZZ=1 only
 $(B)/tools/fuzz/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/lock -Iplugins/river -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) \
-	$(MOZ_CFLAGS)
+	$(MOZ_CFLAGS) $(IMG_CFLAGS)
 $(BIN)/fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	@[ -n "$(FUZZ)" ] || { echo "fuzzers build with FUZZ=1"; exit 1; }
 	$(CC) $(CFLAGS) -fsanitize=fuzzer -o $@ $^ $(LDLIBS) $(LOCK_LIBS) \
 		$(VIZ_LIBS) $(RIVER_LIBS) $(VMS_LIBS) -larchive $(NET_LIBS) $(MOZ_LIBS) \
-		$(AUDIO_LIBS)
+		$(IMG_LIBS) $(AUDIO_LIBS)
 
 fuzz: $(FUZZ_BIN)
 
@@ -500,7 +513,7 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 # The config isn't touched (docs/getting-started.md).
 install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
-	$(APP_BINS)
+	plugins/img.so $(APP_BINS)
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
 	install -Dm755 plugins/viz.so $(PREFIX)/lib/ctui-wm/viz.so
@@ -512,6 +525,7 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 	install -Dm755 plugins/archive.so $(PREFIX)/lib/ctui-wm/archive.so
 	install -Dm755 plugins/net.so $(PREFIX)/lib/ctui-wm/net.so
 	install -Dm755 plugins/moz.so $(PREFIX)/lib/ctui-wm/moz.so
+	install -Dm755 plugins/img.so $(PREFIX)/lib/ctui-wm/img.so
 	install -Dm755 plugins/vms.so $(PREFIX)/lib/ctui-wm/vms.so
 	install -Dm755 contrib/ctui-wm-session $(PREFIX)/bin/ctui-wm-session
 	install -Dm755 contrib/ctui-wm-start $(PREFIX)/bin/ctui-wm-start

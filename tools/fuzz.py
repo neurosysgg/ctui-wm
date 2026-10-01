@@ -30,7 +30,8 @@ feeds in any charset, the XML reader, charsets, dates, feed links), png
 sites.json, filled URLs, OpenSearch descriptions, templates, .mozlz4 and
 search.json, DuckDuckGo's bangs, the launcher's search lines, ctui-web's
 pages made from APIs' answers), css (HTML's element tree, CSS selectors
-matched on it, each match's own selector, ctui-web's outline of it).
+matched on it, each match's own selector, ctui-web's outline of it), img
+(a web page's pictures: plugins/img's decoders, scaled to a size).
 """
 import argparse
 import glob
@@ -350,6 +351,10 @@ def seeds(name):
         cache = sorted(glob.glob(os.path.expanduser(
             "~/.cache/ctui-wm/icons/*.png")))[:20]
         return [read(f) for f in cases + cache]
+    if name == "img":
+        cases = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "img",
+                                              "*")))
+        return [bytes([k]) + read(f) for f in cases for k in (0, 136, 200)]
     if name == "css":
         pages = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "pages",
                                               "*.html")))
@@ -449,7 +454,13 @@ def seeds(name):
                  b"</p><div class=c style='background:#fff'><p>c</p></div>"
                  b"</div><fieldset><legend>Group</legend><p>x</p><div "
                  b"class=e>e</div></fieldset><table><tr><td bgcolor=#fcc>r"
-                 b"<td>p<tr><td>q<td bgcolor=#cfc>s</table>"])
+                 b"<td>p<tr><td>q<td bgcolor=#cfc>s</table>",
+                 bytes([60]) + b"<p>an <img src=a.png width=16 height=16 "
+                 b"alt=dot> icon <img src=b.jpg alt='a cat'> and <a href=x>"
+                 b"<img src=c.gif width=50% alt=half></a></p><ul><li><img "
+                 b"src=d style='width:200px;height:48px'></ul><table><tr><td>"
+                 b"<img src='e?x&amp;y' width=1 height=1><td><img src=f "
+                 b"height=300></table><pre><img src=g></pre>"])
     return []
 
 

@@ -41,6 +41,17 @@ CTUI_WM_CONTROL ctui_wm_pagectl_focus(uint32_t ink, uint32_t ground);
 CTUI_WM_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
                                       uint32_t paper, uint32_t ink,
                                       uint32_t fill);
+/* a page's picture (rgba, w x h) as kitty's image id for a box cols x
+ * rows cells big (a markup view's picture), drawn the way a 90s browser
+ * showed it (look/filter.h: the web colours, dithered) at the cells'
+ * pixels into a PNG named by key (the picture's: its URL's hash) and the
+ * size, which kitty loads ($XDG_RUNTIME_DIR/ctui-wm/pic-*.png, made again
+ * when gone); 0 when controls aren't drawn or the cell size isn't known */
+unsigned ctui_wm_pagectl_picture(const unsigned char *rgba, int w, int h,
+                                 uint64_t key, int cols, int rows);
+/* the picture files this process made removed (at exit) */
+void ctui_wm_pagectl_pictures_clear(void);
+
 /* the colours a page's backgrounds are painted in, on paper, by their
  * CTUI_WM_CSS_PANEL_* (out: CTUI_WM_CSS_PANELS of them, CTUI_WM_CTL_TINT
  * | 0xRRGGBB, 0 none): the paper, the look's face and halfway to it, a

@@ -56,6 +56,22 @@ typedef struct {
   unsigned used; /* the last show() that asked for it */
 } CTUI_WM_PAGE_SHEET;
 
+/* a page's picture, kept by its URL (n5) */
+typedef struct {
+  char *url; /* absolute, without a fragment (a data: URI as it is) */
+  /* decoded, scaled down to fit CTUI_WM_PAGE_PIC_MAX px; NULL while it
+   * comes (job) or when it failed */
+  unsigned char *rgba;
+  int w, h;
+  int nw, nh; /* its own size */
+  unsigned job;
+  int failed;
+  unsigned used; /* the last show() that asked for it */
+} CTUI_WM_PAGE_PIC;
+
+/* the largest side a picture is kept at */
+#define CTUI_WM_PAGE_PIC_MAX 1600
+
 typedef struct {
   CTUI_WM_MARKUP_VIEW view; /* its style/roles are the app's to set */
   CTUI_WM_FETCH *fx;
@@ -88,6 +104,13 @@ typedef struct {
    * shown is added -- the URL asked for and where it led -- and the view
    * draws links to them as visited */
   CTUI_WM_VISITED *visited;
+  /* the pictures (the app's to set, NULL = none fetched: their alt text
+   * stays): those the shown page has are fetched as it's shown, decoded
+   * through it and kept a while by URL, the page laid out again (its
+   * place kept) as each comes */
+  const CTUI_WM_IMAGE_OPS *img;
+  CTUI_WM_PAGE_PIC *pics;
+  int npics, cappics;
 } CTUI_WM_PAGE;
 
 /* p empty (nothing shown), fetching through fx */
@@ -113,11 +136,15 @@ void ctui_wm_page_set_reader(CTUI_WM_PAGE *p, int on);
 int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r);
 
 /* the fetches the page waits for -- itself, the linked sheets the shown
- * page asked for -- running or queued: how many (0 = done), their bodies'
- * bytes so far in *got, their sizes in *total (one whose size isn't known
- * counts what it has, so got == total then says nothing) */
+ * page asked for, its pictures -- running or queued: how many (0 = done), their
+ * bodies' bytes so far in *got, their sizes in *total (one whose size isn't
+ * known counts what it has, so got == total then says nothing) */
 int ctui_wm_page_loading(const CTUI_WM_PAGE *p, long long *got,
                          long long *total);
+
+/* the shown document's picture img (its markup's images) as it is kept:
+ * NULL while it comes, when it failed or isn't asked for */
+const CTUI_WM_PAGE_PIC *ctui_wm_page_picture(const CTUI_WM_PAGE *p, int img);
 
 /* ref (a link as written) made absolute against the shown page into out:
  * 0, or -1 */

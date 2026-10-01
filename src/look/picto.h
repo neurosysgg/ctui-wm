@@ -55,6 +55,9 @@ typedef enum {
                              * the accent: tint it blue) */
   CTUI_WM_PICTO_WARNING,    /* ⚠ a warning */
   CTUI_WM_PICTO_ERROR,      /* ⛔ an error (a disc in the accent: red) */
+  CTUI_WM_PICTO_IMAGE,      /* 🖼 a page's picture not (yet) there: a torn
+                             * sheet, a sun and a hill (its hill in the
+                             * accent: tint it green) */
   CTUI_WM_PICTOS,
 } CTUI_WM_PICTO;
 

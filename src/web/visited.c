@@ -22,8 +22,7 @@
 
 int ctui_wm_visited_path(char *out, size_t cap) {
   const char *xdg = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
-  int n = xdg && xdg[0] == '/'
-              ? snprintf(out, cap, "%s/ctui-web/visited", xdg)
+  int n = xdg && xdg[0] == '/' ? snprintf(out, cap, "%s/ctui-web/visited", xdg)
           : home && home[0]
               ? snprintf(out, cap, "%s/.local/state/ctui-web/visited", home)
               : -1;

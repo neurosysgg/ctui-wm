@@ -158,6 +158,19 @@ typedef struct {
                      CTUI_WM_HTTP_REPLY *rep, char *err, size_t err_cap);
 } CTUI_WM_NET_OPS;
 
+/* a web page's pictures (the `image` slot, plugins/img: libpng,
+ * libjpeg-turbo, giflib, libwebp), for ctui-web. Uses nothing of the
+ * host's, like `archive`. */
+typedef struct {
+  /* what data starts as: 'p' PNG, 'j' JPEG, 'g' GIF, 'w' WebP, 0 none */
+  int (*kind)(const void *data, size_t len);
+  /* data (len bytes) into a malloc'd *w x *h RGBA buffer (straight
+   * alpha) in *rgba, scaled down to fit max x max (0: as it is), its own
+   * size in *nw x *nh (NULL: not wanted): 0, or -1 with why in err */
+  int (*decode)(const void *data, size_t len, int max, unsigned char **rgba,
+                int *w, int *h, int *nw, int *nh, char *err, size_t err_cap);
+} CTUI_WM_IMAGE_OPS;
+
 /* a Mozilla profile's secrets (the `moz` slot, plugins/moz: NSS), for
  * ctui-mail's accounts (Thunderbird's) and later the password manager (a
  * browser's). Finding the profile and reading its logins.json are
@@ -217,6 +230,8 @@ typedef struct {
   const CTUI_WM_NET_OPS *net;
   /* a Mozilla profile's key database (ctui-mail) */
   const CTUI_WM_MOZ_OPS *moz;
+  /* decoding a web page's pictures (ctui-web) */
+  const CTUI_WM_IMAGE_OPS *image;
 } CTUI_WM_PLUGIN;
 
 /* how a plugin fills in the fields every one has */

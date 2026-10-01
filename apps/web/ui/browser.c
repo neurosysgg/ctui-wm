@@ -16,6 +16,7 @@
 
 #include "app/pagectl.h"
 #include "app/pagelook.h"
+#include "base/plugin.h"
 #include "base/sites.h"
 #include "look/control.h"
 #include "web/cache.h"
@@ -406,6 +407,20 @@ static void bar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     recolour(self, comp, 0, ADDR_COL, w + 1, g_editing ? g_text : g_dim,
              g_field, st->sel_fg, st->sel_bg, g_accent_text, g_accent);
   }
+}
+
+/* the view's picture: kept by the page, drawn by pagectl (n5) */
+static unsigned picture(void *ctx, int img, int cols, int rows) {
+  (void)ctx;
+  const CTUI_WM_PAGE_PIC *c = ctui_wm_page_picture(&g_page, img);
+  if (!c) {
+    return 0;
+  }
+  uint64_t key = 0xcbf29ce484222325ULL;
+  for (const unsigned char *s = (const unsigned char *)c->url; *s; s++) {
+    key = (key ^ *s) * 0x100000001b3ULL;
+  }
+  return ctui_wm_pagectl_picture(c->rgba, c->w, c->h, key, cols, rows);
 }
 
 static void page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -973,6 +988,18 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
     return 1;
   }
   ctui_wm_appshell_setup(sh, &g_app, &g_bar_w);
+  if (ctui_wm_drawn_on()) {
+    /* pictures where the look draws: their decoders only then */
+    char err[256];
+    const CTUI_WM_PLUGIN *img =
+        ctui_wm_plugin_load("img", NULL, err, sizeof err);
+    if (img && img->image) {
+      g_page.img = img->image;
+      g_page.view.picture = picture;
+    } else {
+      ctui_logf(E_WRN, "[CTUI_WM:WEB] - no pictures: %s\n", err);
+    }
+  }
   /* laid out again now that whether controls are drawn is known: the
    * drawn chrome is taller */
   for (int i = 0; i < 4; i++) {
@@ -1002,6 +1029,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   free(g_status_under.put);
   free(g_status_under.next);
   ctui_wm_page_free(&g_page);
+  ctui_wm_pagectl_pictures_clear();
   ctui_wm_visited_free(&g_visited);
   ctui_wm_fetch_free(g_fx);
   ctui_wm_sites_free(&g_sites);

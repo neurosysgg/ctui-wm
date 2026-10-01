@@ -26,6 +26,13 @@
 #define KEEP_SHEET_BYTES (12u << 20)
 #define KEEP_SHEETS 64
 #define SHEET_TIMEOUT_MS 10000
+/* pictures: each at most (as it comes), all kept at most (decoded), how
+ * many kept, how many of a page's are fetched */
+#define MAX_PIC (8u << 20)
+#define KEEP_PIC_BYTES (96u << 20)
+#define KEEP_PICS 160
+#define PICS_ASKED 200
+#define PIC_TIMEOUT_MS 20000
 
 static int is_web(const char *url) {
   return !strncasecmp(url, "https://", 8) || !strncasecmp(url, "http://", 7);
@@ -108,6 +115,16 @@ void ctui_wm_page_free(CTUI_WM_PAGE *p) {
   free(p->sheets);
   p->sheets = NULL;
   p->nsheets = p->capsheets = 0;
+  for (int i = 0; i < p->npics; i++) {
+    if (p->pics[i].job) {
+      ctui_wm_fetch_cancel(p->fx, p->pics[i].job);
+    }
+    free(p->pics[i].url);
+    free(p->pics[i].rgba);
+  }
+  free(p->pics);
+  p->pics = NULL;
+  p->npics = p->cappics = 0;
   ctui_wm_markup_view_free(&p->view);
   stop_free(&p->cur);
   stack_clear(p->back, &p->nback);
@@ -307,6 +324,10 @@ static int sheets_waiting(const CTUI_WM_PAGE *p) {
 /* cur parsed by its type into the view; the place kept is where the view
  * starts (top < 0: its fragment, else the top). 1 if a meta refresh wants
  * another URL (in p->outside) */
+/* the shown document's pictures (below) */
+static int pics_ask(CTUI_WM_PAGE *p);
+static void pics_trim(CTUI_WM_PAGE *p);
+
 static int show(CTUI_WM_PAGE *p, int top, int sel) {
   CTUI_WM_PAGE_STOP *s = &p->cur;
   const char *type = s->type;
@@ -351,6 +372,8 @@ static int show(CTUI_WM_PAGE *p, int top, int sel) {
   p->placed_top = p->view.top;
   p->placed_sel = p->view.sel;
   sheets_trim(p);
+  pics_ask(p);
+  pics_trim(p);
   if (info.refresh[0] && p->refreshes < 3 &&
       ctui_wm_url_join(p->base, info.refresh, p->outside, sizeof p->outside) ==
           0 &&
@@ -358,6 +381,204 @@ static int show(CTUI_WM_PAGE *p, int top, int sel) {
     return 1;
   }
   return 0;
+}
+
+/* --- pictures --- */
+
+/* the pictures past the budget dropped, those the shown page didn't ask
+ * for first (the oldest of them first); a coming one stays */
+static void pics_trim(CTUI_WM_PAGE *p) {
+  for (;;) {
+    size_t bytes = 0;
+    int victim = -1;
+    for (int i = 0; i < p->npics; i++) {
+      const CTUI_WM_PAGE_PIC *c = &p->pics[i];
+      bytes += c->rgba ? (size_t)c->w * (size_t)c->h * 4 : 0;
+      if (!c->job && c->used != p->shows &&
+          (victim < 0 || c->used < p->pics[victim].used)) {
+        victim = i;
+      }
+    }
+    if (victim < 0 || (p->npics <= KEEP_PICS && bytes <= KEEP_PIC_BYTES)) {
+      return;
+    }
+    free(p->pics[victim].url);
+    free(p->pics[victim].rgba);
+    p->pics[victim] = p->pics[--p->npics];
+  }
+}
+
+static int b64(int c) {
+  return c >= 'A' && c <= 'Z'   ? c - 'A'
+         : c >= 'a' && c <= 'z' ? c - 'a' + 26
+         : c >= '0' && c <= '9' ? c - '0' + 52
+         : c == '+' || c == '-' ? 62
+         : c == '/' || c == '_' ? 63
+                                : -1;
+}
+
+/* a data: URI's base64 bytes into out: 0, or -1 (not base64: an SVG's
+ * text, which isn't a picture this draws) */
+static int data_uri(const char *u, CTUI_WM_BUF *out) {
+  const char *comma = strchr(u, ',');
+  if (!comma || comma - u < 12 || strncasecmp(comma - 7, ";base64", 7)) {
+    return -1;
+  }
+  unsigned acc = 0;
+  int bits = 0;
+  for (const char *s = comma + 1; *s && *s != '='; s++) {
+    int v = b64((unsigned char)*s);
+    if (v < 0) {
+      continue; /* blanks, %0A */
+    }
+    acc = acc << 6 | (unsigned)v;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      char ch = (char)(acc >> bits & 0xff);
+      ctui_wm_buf_add(out, &ch, 1);
+    }
+  }
+  return out->s ? 0 : -1;
+}
+
+/* body (len bytes) decoded into c, or c failed */
+static void pic_decode(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, const char *body,
+                       size_t len) {
+  char err[256];
+  if (p->img->decode(body, len, CTUI_WM_PAGE_PIC_MAX, &c->rgba, &c->w, &c->h,
+                     &c->nw, &c->nh, err, sizeof err) != 0) {
+    c->rgba = NULL;
+    c->failed = 1;
+    ctui_logf(E_INF, "[CTUI_WM:WEB] - picture %.200s: %s\n", c->url, err);
+  }
+}
+
+/* url's picture kept, or a new one (decoded at once from a data: URI,
+ * else fetched); NULL: no memory, no fetch */
+static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
+  for (int i = 0; i < p->npics; i++) {
+    if (!strcmp(p->pics[i].url, url)) {
+      return &p->pics[i];
+    }
+  }
+  if (p->npics == p->cappics) {
+    int n = p->cappics ? p->cappics * 2 : 16;
+    CTUI_WM_PAGE_PIC *g = realloc(p->pics, (size_t)n * sizeof *g);
+    if (!g) {
+      return NULL;
+    }
+    p->pics = g;
+    p->cappics = n;
+  }
+  CTUI_WM_PAGE_PIC c = {.url = strdup(url)};
+  if (!c.url) {
+    return NULL;
+  }
+  if (!strncasecmp(url, "data:", 5)) {
+    CTUI_WM_BUF b = {0};
+    if (data_uri(url, &b) == 0) {
+      pic_decode(p, &c, b.s, b.len);
+    } else {
+      c.failed = 1;
+    }
+    free(b.s);
+  } else {
+    CTUI_WM_HTTP_REQ req = {
+        .url = url, .timeout_ms = PIC_TIMEOUT_MS, .max = MAX_PIC};
+    if (!is_web(url) || !(c.job = ctui_wm_fetch_get(p->fx, &req, 1, p))) {
+      c.failed = 1;
+    }
+  }
+  p->pics[p->npics] = c;
+  return &p->pics[p->npics++];
+}
+
+/* the shown document's picture img: its URL into out (0), or -1 */
+static int pic_url(const CTUI_WM_PAGE *p, int img, char *out, size_t cap) {
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = p->view.doc ? ctui_wm_markup_images(p->view.doc, &im) : 0;
+  if (img < 0 || img >= n || img >= PICS_ASKED || !im[img].src[0]) {
+    return -1;
+  }
+  if (!strncasecmp(im[img].src, "data:", 5)) {
+    return snprintf(out, cap, "%s", im[img].src) < (int)cap ? 0 : -1;
+  }
+  if (ctui_wm_page_resolve(p, im[img].src, out, cap) != 0) {
+    return -1;
+  }
+  out[no_frag(out)] = '\0';
+  return 0;
+}
+
+static const CTUI_WM_PAGE_PIC *pic_find(const CTUI_WM_PAGE *p,
+                                        const char *url) {
+  for (int i = 0; i < p->npics; i++) {
+    if (!strcmp(p->pics[i].url, url)) {
+      return &p->pics[i];
+    }
+  }
+  return NULL;
+}
+
+const CTUI_WM_PAGE_PIC *ctui_wm_page_picture(const CTUI_WM_PAGE *p, int img) {
+  /* a data: URI can be long: the room for one */
+  static char url[1 << 16];
+  if (!p->img || pic_url(p, img, url, sizeof url) != 0) {
+    return NULL;
+  }
+  const CTUI_WM_PAGE_PIC *c = pic_find(p, url);
+  return c && c->rgba ? c : NULL;
+}
+
+/* the shown document's pictures: those kept give it their sizes, the
+ * rest are fetched. 1 if a size was given */
+static int pics_ask(CTUI_WM_PAGE *p) {
+  static char url[1 << 16];
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = p->img && p->view.doc ? ctui_wm_markup_images(p->view.doc, &im) : 0;
+  int sized = 0;
+  for (int i = 0; i < n && i < PICS_ASKED; i++) {
+    if (pic_url(p, i, url, sizeof url) != 0) {
+      continue;
+    }
+    CTUI_WM_PAGE_PIC *c = pic_get(p, url);
+    if (!c) {
+      continue;
+    }
+    c->used = p->shows;
+    if ((c->rgba && (im[i].nw != c->nw || im[i].nh != c->nh)) ||
+        (c->failed && !im[i].failed)) {
+      ctui_wm_markup_image_size(p->view.doc, i, c->rgba ? c->nw : 0,
+                                c->rgba ? c->nh : 0);
+      sized = 1;
+    }
+  }
+  return sized;
+}
+
+/* a picture's fetch result: decoded and kept, the shown page laid out
+ * again with its size. 1 if it was one */
+static int pic_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
+  CTUI_WM_PAGE_PIC *c = NULL;
+  for (int i = 0; r->id && i < p->npics && !c; i++) {
+    c = p->pics[i].job == r->id ? &p->pics[i] : NULL;
+  }
+  if (!c) {
+    return 0;
+  }
+  c->job = 0;
+  if (r->status == 200 && r->body) {
+    pic_decode(p, c, r->body, r->len);
+  } else {
+    c->failed = 1;
+  }
+  ctui_wm_fetched_free(r);
+  if (c->used == p->shows && pics_ask(p)) {
+    ctui_wm_markup_view_relayout(&p->view);
+  }
+  pics_trim(p);
+  return 1;
 }
 
 /* --- fetching --- */
@@ -535,10 +756,13 @@ int ctui_wm_page_loading(const CTUI_WM_PAGE *p, long long *got,
                          long long *total) {
   int n = 0;
   *got = *total = 0;
-  for (int i = -1; i < p->nsheets; i++) {
-    unsigned id = i < 0                           ? p->job
-                  : p->sheets[i].used == p->shows ? p->sheets[i].job
-                                                  : 0;
+  for (int i = -1; i < p->nsheets + p->npics; i++) {
+    unsigned id = i < 0 ? p->job
+                  : i < p->nsheets
+                      ? (p->sheets[i].used == p->shows ? p->sheets[i].job : 0)
+                  : p->pics[i - p->nsheets].used == p->shows
+                      ? p->pics[i - p->nsheets].job
+                      : 0;
     long long g, t;
     n += id != 0;
     /* a result waiting to be taken has no progress, but is still awaited */
@@ -583,7 +807,7 @@ static int sheet_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
 }
 
 int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
-  if (sheet_take(p, r)) {
+  if (sheet_take(p, r) || pic_take(p, r)) {
     return 1;
   }
   if (!p->job || r->id != p->job) {

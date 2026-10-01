@@ -1,4 +1,21 @@
+/* access, unlink, mkdir are POSIX, not C11 */
+#define _POSIX_C_SOURCE 200809L
+
 #include "app/pagectl.h"
+
+#include "base/config.h"
+#include "look/filter.h"
+#include "widgets/icon.h"
+#include "xdg/icons.h"
+
+#include "ctui.h"
+
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 CTUI_WM_CONTROL ctui_wm_pagectl_control(int ctl, uint32_t paper) {
   CTUI_WM_CONTROL c = {.kind = CTUI_WM_CTL_BUTTON,
@@ -48,6 +65,8 @@ _Static_assert((int)CTUI_WM_BOX_FIELD == (int)CTUI_WM_MARKUP_FRAME_FIELD &&
 /* the message boxes' icons: information blue, an error red */
 #define INFO_BLUE 0x2058d0u
 #define ERROR_RED 0xc82020u
+/* a picture not there: its icon's hill */
+#define HILL_GREEN 0x208020u
 
 CTUI_WM_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
                                       uint32_t paper, uint32_t ink,
@@ -102,6 +121,66 @@ static uint32_t mix(uint32_t over, int share, uint32_t under) {
     out |= (uint32_t)((a * share + b * (256 - share)) >> 8) << s;
   }
   return out;
+}
+
+/* --- pictures --- */
+
+/* the picture files made, oldest first: past PICS_KEPT the oldest goes
+ * (kitty has read it; one asked for again is made again) */
+#define PICS_KEPT 256
+static char *g_pics[PICS_KEPT];
+static int g_npics;
+
+static void pics_note(const char *path) {
+  if (g_npics == PICS_KEPT) {
+    unlink(g_pics[0]);
+    free(g_pics[0]);
+    memmove(g_pics, g_pics + 1, (PICS_KEPT - 1) * sizeof *g_pics);
+    g_npics--;
+  }
+  char *p = strdup(path);
+  if (p) {
+    g_pics[g_npics++] = p;
+  }
+}
+
+void ctui_wm_pagectl_pictures_clear(void) {
+  for (int i = 0; i < g_npics; i++) {
+    unlink(g_pics[i]);
+    free(g_pics[i]);
+  }
+  g_npics = 0;
+}
+
+unsigned ctui_wm_pagectl_picture(const unsigned char *rgba, int w, int h,
+                                 uint64_t key, int cols, int rows) {
+  int cw, ch;
+  if (!rgba || !ctui_wm_drawn_on() || ctui_wm_drawn_cell_px(&cw, &ch) != 0 ||
+      cols < 1 || rows < 1) {
+    return 0;
+  }
+  long pw = (long)cols * cw, ph = (long)rows * ch;
+  if (pw > 8192 || ph > 8192) {
+    return 0;
+  }
+  char path[4096];
+  snprintf(path, sizeof path, "%s/pic-%016" PRIx64 "-%ldx%ld.png",
+           ctui_wm_runtime_dir(), key, pw, ph);
+  if (access(path, R_OK) != 0) {
+    mkdir(ctui_wm_runtime_dir(), 0700);
+    unsigned char *out = malloc((size_t)pw * (size_t)ph * 4);
+    if (!out) {
+      return 0;
+    }
+    ctui_wm_filter_web(rgba, w, h, out, (int)pw, (int)ph);
+    int rc = ctui_wm_icons_write_png(path, out, (int)pw, (int)ph);
+    free(out);
+    if (rc != 0) {
+      return 0;
+    }
+    pics_note(path);
+  }
+  return ctui_wm_icon_id_box(path, cols, rows);
 }
 
 void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *v, uint32_t paper,
@@ -164,6 +243,25 @@ static void frames_draw(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
       in[nin++].ground = fill ? fill : ground;
     }
     int cols = f->col + f->cols > w ? w - f->col : f->cols;
+    CTUI_WM_MARKUP_FRAME pic;
+    if (f->style == CTUI_WM_MARKUP_FRAME_IMAGE) {
+      /* a picture over its cells (the view's), else a sunken box with
+       * the broken picture's icon at its top left */
+      if (ctui_wm_markup_view_picture(v, f)) {
+        continue;
+      }
+      if (f->first >= v->top && f->cols >= CTUI_WM_DRAWN_PICTO_COLS) {
+        CTUI_WM_CONTROL ic = {.kind = CTUI_WM_CTL_PICTO,
+                              .picto = CTUI_WM_PICTO_IMAGE,
+                              .tint = CTUI_WM_CTL_TINT | HILL_GREEN};
+        ctui_wm_drawn_under_z(u, self, f->first - v->top, f->col, &ic,
+                              CTUI_WM_DRAWN_PICTO_COLS, 1,
+                              CTUI_WM_DRAWN_UNDER_Z - 63 + f->depth);
+      }
+      pic = *f;
+      pic.style = CTUI_WM_BOX_INSET;
+      f = &pic;
+    }
     for (int li = f->first > v->top ? f->first : v->top;
          li <= f->last && li < v->top + self->h && cols > 0; li++) {
       CTUI_WM_CONTROL c = ctui_wm_pagectl_frame(f, li, ground, ink, fill);
