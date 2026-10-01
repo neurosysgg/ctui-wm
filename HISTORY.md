@@ -1914,6 +1914,71 @@ Estimate: a session each.
 
 ## Session log
 
+Session 120 (2026-10-01): w1's colours (a colour per run) and counters.
+- **Colours** (`src/markup/color.c`, new): `ctui_wm_css_color()` reads
+  CSS's 148 names (values checked against CSS's, not X11's: grey, green,
+  maroon, purple differ), #rgb[a]/#rrggbb[aa], rgb[a]/hsl[a]/hwb (commas
+  or spaces, %, `/ alpha`, none), oklab/oklch (to sRGB), light-dark (by
+  the paper), currentcolor, transparent, Canvas/CanvasText, HTML's hex
+  without '#'; `any` finds the first colour among other words (the
+  background shorthand; a gradient's stops are read, it isn't skipped).
+  `ctui_wm_css_hue()`: a colour's meaning -- chroma < 64 is a grey, dim
+  when its contrast on its paper is under 74 % of the page ink's (at
+  least 200, for a paper the ink doesn't read on), else nothing; else
+  its hue in six bins (red <15 / >=330, yellow <65, green <170, cyan
+  <200, blue <260, magenta).
+- **Cascade**: `color`, `background-color`, `background` (P_*); the
+  computed style has `color` (inherited, black at the root), `bg` (the
+  paper: own colour blended over the parent's, white at the root) and
+  `hue`, set after the walk against the page's ink = the colour with the
+  most text bytes (shown, non-monospace text nodes; 64 inks at most).
+  First try was body's colour: a wrapper's navy would have tinted every
+  article blue. Presentational hints moved into `hints()` (align= as
+  before, `<font color>`, `<body text>`, `bgcolor=` on body/table/tr/
+  td/th), under any of the page's rules.
+- **Fixed on the way**: a shorthand lost to a longhand set before it in
+  cascade order (compute preferred the longhand): the UA's `ol {list-
+  style-type: decimal}` beat a page's `list-style: none`, the UA's bold
+  survived `font: 12px serif`. `apply()` now clears a shorthand's
+  longhands (list-style, font, text-decoration, background). Against
+  HEAD's ctui-web: ArchWiki / Wikipedia nav lists and Wikipedia's
+  infobox lists lose their bullets, Python's sidebar its UA circles for
+  the page's squares; GitHub, LWN, Debian, HN, BBC unchanged.
+- **Model + view**: `hue` on MU_SPAN (joins only alike) and on
+  CTUI_WM_MARKUP_RUN (the run grew 16 -> 20 bytes); `<pre>` keeps a hue
+  per byte (`MU_NODE.hues`, only once one isn't 0). Roles RED..MAGENTA
+  appended after SEL; `ctui_wm_markup_hue_role()`. The view puts the
+  hue's foreground on TEXT and CODE runs only (links, headings, marks
+  keep the look's), across colour modes (a basic ink into the default
+  256-colour code panel by index, a truecolor one onto a basic cell as
+  RGB_FG). pagelook: red/yellow/green/blue reuse the alerts' tones, cyan
+  #6cc8c8 / #00796b and magenta #d889c4 / #9c2f7e (dark / light).
+- **Counters** (`content.c`, with generated content moved out of
+  cascade.c): instances on a stack along the walk, each covering a
+  node's subtree (an element's reset: its parent's; a pseudo-element's:
+  the element's); a sibling's reset takes the same scope's place; an
+  increment or counter() with none in scope makes one at the root (at
+  the bottom of the stack: browsers number a lone `h2::before`
+  increment 1, 2, 3); reset, increment, set in that order; elements gone
+  (and children of gone ones) don't count; `list-item` left to the
+  lists. `counter()` / `counters()` with the list styles, decimal-
+  leading-zero, disc/circle/square, none.
+- **Split**: cascade.c was 1423 lines -> 1075, with `sheets.c` (a page's
+  sheets: <style>, <link>, @import gathering; moved as is) and
+  `content.c` (content(), quotes, counters).
+- `ctui-web dump --color` (SGR per hue, as the view picks), docs/web.md
+  "Colours" + counters, docs/mail.md, tools/css_site.py /colors (each
+  line says what it should look like; the counters say what they should
+  read).
+- **Checked**: +44 assertions -- css_test (colour forms, hue bins,
+  cascade with hints, var(), translucent papers, the page-ink rule;
+  counters: sections, nested counters(), reset/by/set/styles, hidden,
+  var(); shorthand vs longhand), markup_test (runs' hues, `<pre>`, the
+  view's cells basic and truecolor); 3826/0; SAN on css/markup/page/webinspect; lint
+  0 new; fuzz `css` 4 + 3 min and `markup` 3 + 1.5 min clean (a seed with
+  colours and counters each). Python's tutorial page: pygments' colours
+  come through; ArchWiki's TOC shows its counter numbers.
+
 Session 119 (2026-10-01): w1's `@import` and `<q>`'s quotes.
 - **@import** (css.c): the parser keeps a sheet's imports (only before
   its first rule or other at-rule; @charset / @layer statements may

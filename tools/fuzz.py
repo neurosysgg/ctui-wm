@@ -378,7 +378,19 @@ def seeds(name):
                  b"a.css) layer(l) supports(display:grid) screen;@import "
                  b"'c' supports(not (a:b));@import 'd' print;q{quotes:'<' '>'"
                  b" '(' ')'} p{quotes:none} q::after{content:close-quote "
-                 b"no-open-quote} @import 'late';"])
+                 b"no-open-quote} @import 'late';"] +
+                [b"li\0<body text=336699 bgcolor=#fff><font color=red>r"
+                 b"</font><ol><li>a<ol><li>b</ol><li class=s>c</ol><pre>"
+                 b"<span class=k>k</span> x</pre><h2>h</h2>\0body{color:"
+                 b"#24292f;background:url(x) linear-gradient(red,blue)} .k{"
+                 b"color:oklch(60% .2 30 / .5)} li{color:rgb(10 200 30 / 50%)"
+                 b";background-color:hsl(120deg 50% 20%)} p{color:light-dark("
+                 b"#000,#fff)} ol{counter-reset:item 2 x;list-style:none} "
+                 b"li::before{counter-increment:item -1;content:counters("
+                 b"item,'.',upper-roman) counter(x,lower-alpha)} .s{"
+                 b"counter-set:item 9} h2::before{counter-increment:h;"
+                 b"content:counter(h,decimal-leading-zero) counter(h,disc)}"
+                 b"pre{color:hwb(200 10% 10%)} i{color:#abcd;background:#1234}"])
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",
@@ -403,7 +415,12 @@ def seeds(name):
                  bytes([40]) + b"> [!NOTE]\n> - [x] **a** _b_ ~~c~~ `d`\n"
                  b">   1. [l](u 't') [r][] <https://a.b> www.c.de\n\n"
                  b"| a | b |\n|:-|-:|\n| 1 | 2 |\n\n```c\nx\n```\n"
-                 b"<p align=center><img src=x alt=y></p>\n\n[r]: /u\n"])
+                 b"<p align=center><img src=x alt=y></p>\n\n[r]: /u\n",
+                 bytes([81]) + b"<style>body{color:#222} .e{color:#c00} "
+                 b".m{color:#888} li::before{counter-increment:n;content:"
+                 b"counter(n) '. '}</style><p>ok <span class=e>bad</span> "
+                 b"<a class=e href=x>l</a></p><pre><span class=e>a\n b"
+                 b"</span> c\n<b class=m>d</b></pre><ul><li>x<li>y</ul>"])
     return []
 
 

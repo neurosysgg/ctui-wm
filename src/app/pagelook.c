@@ -74,6 +74,15 @@ void ctui_wm_pagelook_roles(const CTUI_WM_LOOK *l,
   roles[CTUI_WM_MARKUP_QUOTE1] = ctui_wm_pagelook_cell(ink, paper, 0);
   roles[CTUI_WM_MARKUP_QUOTE2] = ctui_wm_pagelook_cell(tip, paper, 0);
   roles[CTUI_WM_MARKUP_QUOTE3] = ctui_wm_pagelook_cell(note, paper, 0);
+  /* an author's colours: the same tones, cyan and magenta beside them */
+  roles[CTUI_WM_MARKUP_RED] = ctui_wm_pagelook_cell(caution, paper, 0);
+  roles[CTUI_WM_MARKUP_YELLOW] = ctui_wm_pagelook_cell(warn, paper, 0);
+  roles[CTUI_WM_MARKUP_GREEN] = ctui_wm_pagelook_cell(tip, paper, 0);
+  roles[CTUI_WM_MARKUP_CYAN] =
+      ctui_wm_pagelook_cell(dark ? 0x6cc8c8 : 0x00796b, paper, 0);
+  roles[CTUI_WM_MARKUP_BLUE] = ctui_wm_pagelook_cell(note, paper, 0);
+  roles[CTUI_WM_MARKUP_MAGENTA] =
+      ctui_wm_pagelook_cell(dark ? 0xd889c4 : 0x9c2f7e, paper, 0);
   roles[CTUI_WM_MARKUP_SEL] = ctui_wm_pagelook_cell(
       ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_ACCENT_TEXT), accent, 0);
 }

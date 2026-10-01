@@ -314,8 +314,37 @@ selector; the element tree shown).
   Debian (`debian.css` imported) 147 -> 165 lines (its styles now apply:
   skip link gone, nav as a row, upper case headings; date badges as
   stacked blocks: w2), Python docs 134 -> 126.
-  **Not yet**: colours (the decision: close to the theme; needs a colour
-  per run), counters.
+  **Colours and counters** (session 120): `color`, `background(-color)`
+  computed (`color.c`: CSS's 148 names, hex, rgb/hsl/hwb, oklab/oklch,
+  light-dark, currentcolor, translucency blended; HTML's `<font color>`,
+  `bgcolor=`, `<body text>` and hex without '#'); the paper behind each
+  element is the nearest background blended down (a gradient's first
+  stop). Each element gets a **hue** -- what its colour says once drawn
+  in the theme's colours, per the decision: the page's own ink (the
+  colour most of its non-code text has, not body's: wrappers set it as
+  often) says nothing, a grey fainter than that ink on its paper is dim,
+  a colour its hue (red, yellow/orange, green, cyan, blue, magenta;
+  chroma >= 64). Runs carry it (`hue`, `<pre>` a hue per byte); the view
+  draws text and code in the theme's colour of that hue (six new roles,
+  the look's toned like the alerts', ANSI without one), links / headings
+  / bullets keep theirs. `ctui-web dump --color` prints them as SGR.
+  Python's docs: pygments' highlighting comes through (prompts blue,
+  strings red, builtins green, output dim); GitHub's muted greys dim.
+  Counters (`content.c`): `counter-reset / -increment / -set` on
+  elements and their ::before/::after, instances scoped per css-lists-3
+  (a sibling's reset takes the place; one used unreset lives at the
+  root, as browsers number a lone `h2::before` increment),
+  `counter()` / `counters()` in the list styles (+ decimal-leading-zero,
+  disc/circle/square). ArchWiki's TOC numbers now show ("2.1Stacking":
+  the gap is padding, w2). Found on the way: a shorthand lost to a
+  longhand set before it (the UA's `list-style-type` beat a page's
+  `list-style: none`; `font` vs the UA's bold) -- a shorthand now clears
+  its longhands in cascade order: nav lists, Wikipedia's infobox lists
+  lose their bullets.
+  **Not yet**: backgrounds as such (a highlighted span, badges: only
+  used to judge faint text), `color-mix()`, `lab()/lch()`, relative
+  colours; `::marker`; nested `list-style: none` lists lose their
+  indent (padding: w2).
 - **w0, HTML to the end**: form controls (`[ Search… ]`, `☑`, `(•)`,
   `[ Two ▾ ]`, `[ Go ]`, passwords as dots, hidden inputs nothing),
   `<details>` closed = its summary with ▸ (open: ▾ and the content),

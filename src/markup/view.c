@@ -241,7 +241,23 @@ CTUI_CELL ctui_wm_markup_view_cell(const CTUI_WM_MARKUP_VIEW *v, int role) {
     c.fg = CTUI_COLOR_GREEN;
     break;
   case CTUI_WM_MARKUP_QUOTE3:
+  case CTUI_WM_MARKUP_MAGENTA:
     c.fg = CTUI_COLOR_MAGENTA;
+    break;
+  case CTUI_WM_MARKUP_RED:
+    c.fg = CTUI_COLOR_RED;
+    break;
+  case CTUI_WM_MARKUP_YELLOW:
+    c.fg = CTUI_COLOR_YELLOW;
+    break;
+  case CTUI_WM_MARKUP_GREEN:
+    c.fg = CTUI_COLOR_GREEN;
+    break;
+  case CTUI_WM_MARKUP_CYAN:
+    c.fg = CTUI_COLOR_CYAN;
+    break;
+  case CTUI_WM_MARKUP_BLUE:
+    c.fg = CTUI_COLOR_BLUE;
     break;
   case CTUI_WM_MARKUP_SEL:
     c.fg = st->sel_fg;
@@ -251,6 +267,29 @@ CTUI_CELL ctui_wm_markup_view_cell(const CTUI_WM_MARKUP_VIEW *v, int role) {
     break;
   }
   return c;
+}
+
+/* c's foreground from h (a hue's cell), its background kept: as far as
+ * the two colour modes mix (a 256-colour code panel takes a basic ink as
+ * its index, a basic one a truecolor ink as RGB_FG) */
+static void hue_fg(CTUI_CELL *c, CTUI_CELL h) {
+  if (h.color_mode == CTUI_COLOR_MODE_RGB) {
+    if (c->color_mode == CTUI_COLOR_MODE_256) {
+      return;
+    }
+    if (c->color_mode == CTUI_COLOR_MODE_BASIC) {
+      c->color_mode = CTUI_COLOR_MODE_RGB_FG;
+    }
+    c->fg_r = h.fg_r;
+    c->fg_g = h.fg_g;
+    c->fg_b = h.fg_b;
+  } else if (h.color_mode == CTUI_COLOR_MODE_BASIC && h.fg) {
+    if (c->color_mode == CTUI_COLOR_MODE_BASIC) {
+      c->fg = h.fg;
+    } else if (c->color_mode == CTUI_COLOR_MODE_256) {
+      c->fg = (unsigned char)(h.fg - 1); /* CTUI_COLOR_RED = ANSI 1 + 1 */
+    }
+  }
 }
 
 /* s[0..n) from col on, cut at column w; returns the new col */
@@ -340,6 +379,11 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
       const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[i];
       CTUI_CELL cell = ctui_wm_markup_view_cell(v, x->role);
       cell.attr |= x->attr;
+      if (x->hue &&
+          (x->role == CTUI_WM_MARKUP_TEXT || x->role == CTUI_WM_MARKUP_CODE)) {
+        hue_fg(&cell,
+               ctui_wm_markup_view_cell(v, ctui_wm_markup_hue_role(x->hue)));
+      }
       if ((x->link >= 0 && x->link == v->sel) ||
           (x->span >= v->mark_from && x->span < v->mark_to)) {
         cell = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_SEL);

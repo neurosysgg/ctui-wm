@@ -52,12 +52,30 @@ What the page hides stays hidden -- `display: none`, `visibility`, and the
 ways pages hide text from the eye but not from screen readers ("Skip to
 content", "Opens in a new tab"): off-screen, clipped to nothing, 1 px,
 `opacity: 0`; generated text (`::before` / `::after`) shows, `<q>`'s
-quotes too (“outer ‘inner’”, or the page's `quotes`); bold,
+quotes too (“outer ‘inner’”, or the page's `quotes`), and counters
+(`counter-reset` / `-increment` / `-set`, `counter()` / `counters()`:
+numbered headings, "1.2.3" lists); bold,
 italic, underline, strike-through, small (dim) and big (bold) text, upper
 / lower case, centred and right-aligned text, kept white space and list
 markers (`list-style: none`
 navigation lists without bullets, a list's items laid out in a row as one
-line) follow the page. Colours stay the look's. `@media` sees the
+line) follow the page.
+
+**Colours** stay the look's (or the terminal's): the page is drawn on its
+paper with its text colour, and the page's own colours only say what they
+mean in them. Text in a colour (red, orange or yellow, green, cyan, blue,
+purple) is drawn in the theme's colour of that hue -- an error in red,
+syntax-highlighted code coloured as the theme colours it; a grey fainter
+than the page's text is dimmed (dates, captions, a program's output); the
+page's own text colour (the one most of its text has) and greys as dark
+as it are plain text. Links, headings and bullets keep the look's colours
+whatever the page says; backgrounds count only to judge what's faint.
+Colours come from CSS (names, `#hex`, `rgb()`, `hsl()`, `hwb()`,
+`oklab()`, `oklch()`, `light-dark()`) and from mails' `<font color>`,
+`bgcolor=` and `<body text>`. `ctui-web dump URL --color` shows them in a
+shell.
+
+`@media` sees the
 terminal as a screen of 8 x 16 px cells: 80 columns are 640 px, the
 narrow side of most sites' layouts -- their phone layout, which suits a
 terminal. Reader mode keeps the page's styles for its content.
@@ -141,6 +159,7 @@ ctui-web query 'p:contains(rust)' URL --count      # how many
 curl -s URL | ctui-web query 'h1'                   # stdin without a URL or file
 ctui-web dump URL [--all] [--width=100]            # the page as text, as shown (reader mode unless --all)
 ctui-web dump URL --no-css                         # the same without its linked sheets (to compare)
+ctui-web dump URL --color                          # with the page's colours, as the terminal's (above)
 ```
 
 `query` exits 0 when something matched, 1 when nothing did, 2 on a

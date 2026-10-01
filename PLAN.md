@@ -6,7 +6,18 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-01, session 119)
+## State (2026-10-01, session 120)
+
+Session 120 built w1's colours and counters (HISTORY.md session 120): a
+page's CSS colours computed and each element given what its colour
+*says* -- the page's own ink nothing, fainter greys dim, colours their
+hue -- drawn in the theme's six colours on text and code (Python docs'
+syntax highlighting comes through); `counter-reset/-increment/-set` and
+`counter()`/`counters()`. Also fixed: a shorthand losing to an earlier
+longhand (the UA's list markers over a page's `list-style: none`).
+cascade.c split (sheets.c, content.c). `ctui-web dump --color`,
+tools/css_site.py /colors. Tests 3826/0, SAN, lint, fuzz clean.
+Committed, user-confirmed (the colours read well).
 
 Session 119 built w1's `@import` (a sheet's imports fetched through the
 same lookup, relative to their sheet, cascaded before it) and `<q>`'s
@@ -241,12 +252,14 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**@import and quotes are built** (session 119, committed 78b3f34,
-user-confirmed).
-**Next in the web subset** (notes/web-subset.md): w1's rest -- colours
-mapped onto the look (a colour per run), counters;
+**Colours and counters are built** (session 120, committed,
+user-confirmed: "reads very well").
+**Next in the web subset** (notes/web-subset.md): w1 is done but for
+backgrounds as such (highlighted spans, badges) and `::marker`;
 CSS-only menus (a `:checked` toggle, LWN's "Content ▶") are a w2-ish
-question; then w2 (a box tree in cells: flex rows side by side), w3.
+question; then w2 (a box tree in cells: flex rows side by side,
+padding -- ArchWiki's "2.1Stacking" wants its gap, nested `list-style:
+none` lists their indent), w3.
 
 **i6b is built** (session 115, committed, user-confirmed). Decided (user, session
 115): a wiki article's infobox moves after the lead paragraph (done);

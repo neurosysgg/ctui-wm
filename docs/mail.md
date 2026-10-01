@@ -33,7 +33,9 @@ Enter opens a message over the list: its headers, its attachments, then
 its text. A mail sent as both HTML and plain text shows its HTML first
 (`v` switches); HTML is drawn as text -- headings, lists, quotes, tables,
 links -- and nothing is fetched from the web for it (remote images and
-trackers stay unloaded; an image shows as its description). Plain text
+trackers stay unloaded; an image shows as its description). Its colours
+are the terminal's: red text stays red, faint grey text is dimmed, the
+rest is plain (docs/web.md, "Colours"). Plain text
 keeps its lines, quotes are coloured by level, links are picked out, a
 signature is dimmed. Opening a message marks it read.
 

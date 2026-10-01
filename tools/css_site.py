@@ -35,6 +35,7 @@ def page(title, body, head=""):
             "<a href=\"/base\">base</a> · <a href=\"/slow\">slow</a> · "
             "<a href=\"/again\">again</a> · <a href=\"/features\">"
             "features</a> · <a href=\"/import\">import</a> · "
+            "<a href=\"/colors\">colors</a> · "
             "<a href=\"/reader\">reader</a></nav>"
             "<article><h1>%s</h1>%s</article></body></html>"
             % (title, head, title, body))
@@ -60,6 +61,8 @@ terminal</li>
 <li><a href="/import">import</a>: @import, from a linked sheet and a
 &lt;style&gt;, nested, with conditions</li>
 <li><a href="/reader">reader</a>: reader mode keeps the sheets</li>
+<li><a href="/colors">colors</a>: the page's colours in the theme's,
+counters</li>
 </ul>
 <p class="hide-a">FAIL: /css/a.css (hides .hide-a) wasn't applied</p>
 <p>OK: this page itself links /css/a.css.</p>
@@ -173,6 +176,34 @@ and shows this again</p>
 """, '<link rel=stylesheet href="/imp/main.css">'
      '<style>@import "imp/style.css";</style>'),
 
+    "/colors": page("Colours and counters", """
+<p>Most of this page is in the site's own dark slate (#1f2328): that is
+its text colour, so it reads as plain text. Each line below says what it
+should look like.</p>
+<p><span class="red">red: an error</span> · <span class="orange">yellow:
+orange text</span> · <span class="green">green</span> · <span
+class="teal">cyan: teal</span> · <span class="blue">blue</span> · <span
+class="purple">magenta: purple</span></p>
+<p><span class="muted">dim: a muted grey (dates, captions)</span> ·
+<span class="dark">plain: a grey as dark as the text</span></p>
+<p>Modern syntax: <span class="ok1">green: oklch()</span> · <span
+class="ok2">red: hsl()</span> · <span class="ok3">blue: light-dark()</span>
+· <span class="ok4">dim: rgb() at 40% alpha</span></p>
+<p>Mail style: <font color="#cc0000">red: &lt;font color&gt;</font> ·
+<font color="999999">dim: hex without '#'</font></p>
+<p><a class="red" href="/">a red link: still the link colour</a></p>
+<pre class="code"><span class="kw">def</span> <span class="fn">f</span>(x):
+    <span class="cm"># dim: a comment</span>
+    <span class="kw">return</span> <span class="st">"red: a string"</span></pre>
+<h3 class="sec">should read "1. "</h3>
+<h3 class="sec">should read "2. "</h3>
+<ol class="outline"><li>should read "1 "<ol><li>should read "1.1 "</li>
+<li>should read "1.2 "</li></ol></li><li>should read "2 "</li></ol>
+<p class="reset">no number here (counter-reset: d 4); the two lines below
+count down from it, one each, as letters:</p>
+<p class="down">should read "C) "</p><p class="down">should read "B) "</p>
+""", '<link rel=stylesheet href="/css/colors.css">'),
+
     "/reader": page("Reader mode", """
 <p>Reader mode keeps only this article, but the page's sheets come along:
 its hidden lines stay hidden. Press <b>r</b> to switch between reader mode
@@ -189,6 +220,20 @@ incididunt ut labore et dolore magna aliqua, ut enim ad minim veniam.</p>
 }
 
 SHEETS = {
+    "/css/colors.css":
+        "body{color:#1f2328;background:#fff} .red{color:#cf222e}"
+        ".orange{color:#e36209} .green{color:#1a7f37} .teal{color:#0a7d78}"
+        ".blue{color:#0969da} .purple{color:#8250df} .muted{color:#6e7781}"
+        ".dark{color:#333} .ok1{color:oklch(55% .15 145)}"
+        ".ok2{color:hsl(0 80% 45%)} .ok3{color:light-dark(#0550ae,#80ccff)}"
+        ".ok4{color:rgb(0 0 0 / 40%)} .code{background:#f6f8fa}"
+        ".kw{color:#cf222e} .fn{color:#8250df} .cm{color:#6e7781}"
+        ".st{color:#cf222e} body{counter-reset:sec}"
+        ".sec::before{counter-increment:sec;content:counter(sec) '. '}"
+        ".outline,.outline ol{counter-reset:o;list-style:none}"
+        ".outline li::before{counter-increment:o;content:counters(o,'.') ' '}"
+        ".reset{counter-reset:d 4} .down::before{counter-increment:d -1;"
+        "content:counter(d,upper-alpha) ') '}",
     "/css/a.css": ".hide-a{display:none} .by-sheet{display:none}",
     "/css/b.css": ".by-style{display:block}",
     "/css/c.css": ".last{display:none}",

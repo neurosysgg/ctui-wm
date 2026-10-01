@@ -63,11 +63,13 @@ static void usage(FILE *f) {
           "(https://duckduckgo.com/bang.js)\n"
           "  sites check [KEY...]  each site's search tried; what doesn't "
           "answer\n"
-          "  dump [URL|FILE|-] [--all] [--width=N] [--no-css]   the page as "
-          "text, laid out\n"
-          "                        (reader mode unless --all; a URL's "
-          "linked sheets too\n"
-          "                        unless --no-css)\n"
+          "  dump [URL|FILE|-] [--all] [--width=N] [--no-css] [--color]   "
+          "the page as\n"
+          "                        text, laid out (reader mode unless --all; "
+          "a URL's\n"
+          "                        linked sheets too unless --no-css; "
+          "--color: the\n"
+          "                        page's colours as the terminal's)\n"
           "  query SELECTOR [URL|FILE|-] [--html | --attr=NAME | --path | "
           "--tree | --count]\n"
           "                        the elements a CSS selector picks out of "
@@ -817,12 +819,14 @@ static const char *dump_sheet(void *ctx, const char *from, const char *href,
 
 static int dump(int argc, char **argv) {
   const char *where = "-";
-  int all = 0, width = 80, css = 1;
+  int all = 0, width = 80, css = 1, color = 0;
   for (int i = 0; i < argc; i++) {
     if (!strcmp(argv[i], "--all")) {
       all = 1;
     } else if (!strcmp(argv[i], "--no-css")) {
       css = 0;
+    } else if (!strcmp(argv[i], "--color")) {
+      color = 1;
     } else if (!strncmp(argv[i], "--width=", 8) && atoi(argv[i] + 8) > 0) {
       width = atoi(argv[i] + 8);
     } else if (argv[i][0] == '-' && argv[i][1]) {
@@ -861,7 +865,20 @@ static int dump(int argc, char **argv) {
   for (int i = 0; i < l.nlines; i++) {
     const CTUI_WM_MARKUP_LINE *x = &l.lines[i];
     for (uint32_t r = x->run; r < x->run + x->nrun; r++) {
-      fwrite(l.text + l.runs[r].off, 1, l.runs[r].len, stdout);
+      const CTUI_WM_MARKUP_RUN *run = &l.runs[r];
+      /* as the view draws them: on text and code */
+      static const char *const sgr[] = {"",   "2",  "31", "33",
+                                        "32", "36", "34", "35"};
+      int on = color && run->hue && run->hue < sizeof sgr / sizeof *sgr &&
+               (run->role == CTUI_WM_MARKUP_TEXT ||
+                run->role == CTUI_WM_MARKUP_CODE);
+      if (on) {
+        printf("\x1b[%sm", sgr[run->hue]);
+      }
+      fwrite(l.text + run->off, 1, run->len, stdout);
+      if (on) {
+        fputs("\x1b[m", stdout);
+      }
     }
     fputc('\n', stdout);
   }
