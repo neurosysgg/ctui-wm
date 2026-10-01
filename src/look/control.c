@@ -116,12 +116,18 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
     c->tint = 0; /* off paints it all disabled: the colour doesn't show */
   }
   /* what a kind doesn't draw mustn't split its cache entries */
-  int button = c->kind == CTUI_WM_CTL_BUTTON || c->kind == CTUI_WM_CTL_CHIP;
+  int button = c->kind == CTUI_WM_CTL_BUTTON || c->kind == CTUI_WM_CTL_CHIP ||
+               c->kind == CTUI_WM_CTL_FIELD;
   int check = c->kind == CTUI_WM_CTL_CHECK || c->kind == CTUI_WM_CTL_TOGGLE ||
               c->kind == CTUI_WM_CTL_RADIO;
   if (!button) {
     c->glyph = CTUI_WM_GLYPH_NONE;
+  }
+  if (!button || c->kind == CTUI_WM_CTL_FIELD) {
     c->flags &= ~(unsigned)CTUI_WM_CTL_PRESSED;
+  }
+  if (!(c->under & CTUI_WM_CTL_TINT)) {
+    c->under = 0;
   }
   if (c->kind != CTUI_WM_CTL_CHIP) {
     c->flags &= ~(unsigned)CTUI_WM_CTL_HOVER;
@@ -133,18 +139,24 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
 
 /* bumped when a control's pixels change for the same state and size: its
  * images outlive a build in the runtime dir, named by this key (2: the
- * 24 px pictograms) */
-#define ART_VERSION 2u
+ * 24 px pictograms; 3: a disabled check box greyed inside) */
+#define ART_VERSION 3u
 
 uint64_t ctui_wm_control_key(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
                              int w, int h) {
   CTUI_WM_CONTROL s = *c;
   ctui_wm_control_snap(&s, l, w, h);
-  const uint32_t f[] = {(uint32_t)s.kind,  (uint32_t)s.value,
-                        (uint32_t)s.max,   (uint32_t)s.span,
-                        s.flags,           (uint32_t)s.glyph,
-                        (uint32_t)w,       (uint32_t)h,
-                        (uint32_t)s.picto, s.tint};
+  const uint32_t f[] = {(uint32_t)s.kind,
+                        (uint32_t)s.value,
+                        (uint32_t)s.max,
+                        (uint32_t)s.span,
+                        s.flags,
+                        (uint32_t)s.glyph,
+                        (uint32_t)w,
+                        (uint32_t)h,
+                        (uint32_t)s.picto,
+                        s.tint,
+                        s.under};
   uint64_t k = ctui_wm_look_hash(l) ^ ART_VERSION;
   for (size_t i = 0; i < sizeof f / sizeof *f; i++) {
     for (int b = 0; b < 4; b++) {
@@ -249,6 +261,14 @@ static void glyph(CTUI_WM_CANVAS *c, int x, int y, int w, int h, int inset,
     g.flip = 1;
     triangle(&g, (n - (n + 1) / 2) / 2);
     break;
+  case CTUI_WM_GLYPH_DOWN: {
+    /* a triangle pointing down, half as tall as wide, centred */
+    int half = (n - 1) / 2, th = half + 1, top = (n - th) / 2;
+    for (int r = 0; r < th; r++) {
+      bar(&g, r, top + r, n - 2 * r - (n % 2 ? 0 : 1), 1);
+    }
+    break;
+  }
   case CTUI_WM_GLYPH_PAUSE: {
     int b = max2(1, n / 3), e = n / 6;
     bar(&g, e, 0, b, n);
@@ -357,7 +377,9 @@ static void paint_check(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
   int side = min2(cv->w, cv->h), s = side - 2 * (side / 6);
   int x = (cv->w - s) / 2, y = (cv->h - s) / 2;
   ctui_wm_paint_box(cv, x, y, s, s, l, CTUI_WM_PAINT_SUNKEN, l->groove, 0,
-                    role(l, CTUI_WM_LOOK_GROOVE));
+                    role(l, (c->flags & CTUI_WM_CTL_OFF)
+                                ? CTUI_WM_LOOK_FACE
+                                : CTUI_WM_LOOK_GROOVE));
   int in = l->groove + 1, n = s - 2 * in;
   if ((c->flags & CTUI_WM_CTL_CHECKED) && n >= 3) {
     tick(cv, x + in, y + in, n, marks(c, l, CTUI_WM_LOOK_TEXT));
@@ -436,6 +458,30 @@ static void paint_button(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
         marks(c, l, CTUI_WM_LOOK_TEXT));
 }
 
+/* 95's text box: a sunken edge as deep as a button's raised one, the
+ * groove inside; a drop-down's button in it at the right, as wide as
+ * tall */
+static void paint_field(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
+                        const CTUI_WM_LOOK *l) {
+  int depth = max2(l->bevel, l->groove);
+  /* a disabled one greyed as 95's: the face inside */
+  ctui_wm_paint_box(cv, 0, 0, cv->w, cv->h, l, CTUI_WM_PAINT_SUNKEN, depth, 0,
+                    role(l, (c->flags & CTUI_WM_CTL_OFF)
+                                ? CTUI_WM_LOOK_FACE
+                                : CTUI_WM_LOOK_GROOVE));
+  if (c->glyph == CTUI_WM_GLYPH_NONE) {
+    return;
+  }
+  int bh = cv->h - 2 * depth, bw = min2(bh, cv->w / 2);
+  if (bh < 3 || bw < 3) {
+    return;
+  }
+  int bx = cv->w - depth - bw, inset = l->bevel + !!l->outline;
+  ctui_wm_paint_box(cv, bx, depth, bw, bh, l, CTUI_WM_PAINT_RAISED, l->bevel,
+                    l->outline, role(l, CTUI_WM_LOOK_FACE));
+  glyph(cv, bx, depth, bw, bh, inset, c->glyph, marks(c, l, CTUI_WM_LOOK_TEXT));
+}
+
 static void paint_scroll(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
                          const CTUI_WM_LOOK *l) {
   int w = cv->w, h = cv->h, vertical = h >= w, len, least;
@@ -461,7 +507,12 @@ void ctui_wm_control_paint(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
                            unsigned char *rgba, int w, int h) {
   CTUI_WM_CANVAS cv = {rgba, w, h};
   memset(rgba, 0, (size_t)w * (size_t)h * 4);
-  if (l->panel) {
+  if (c->under & CTUI_WM_CTL_TINT) {
+    const unsigned char u[3] = {(unsigned char)(c->under >> 16),
+                                (unsigned char)(c->under >> 8),
+                                (unsigned char)c->under};
+    ctui_wm_paint_rect(&cv, 0, 0, w, h, u);
+  } else if (l->panel) {
     ctui_wm_paint_rect(&cv, 0, 0, w, h, role(l, CTUI_WM_LOOK_FACE));
   }
   switch (c->kind) {
@@ -501,6 +552,9 @@ void ctui_wm_control_paint(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
   }
   case CTUI_WM_CTL_RADIO:
     paint_radio(&cv, c, l);
+    break;
+  case CTUI_WM_CTL_FIELD:
+    paint_field(&cv, c, l);
     break;
   default:
     break;

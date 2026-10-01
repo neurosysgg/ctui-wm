@@ -17,6 +17,12 @@
  * the wheel, three rows; a left click on a link. A document longer than
  * the pane gets a scrollbar in its last column where the style has a
  * control hook (ctui's widgets/scrollbar.h), laid out a column narrower. */
+/* a page's form control where the last draw put it */
+typedef struct {
+  int row, col, cols; /* in the view's cells */
+  int ctl;            /* CTUI_WM_MARKUP_CTL_* bits, never EDGE */
+} CTUI_WM_MARKUP_VIEW_CTL;
+
 typedef struct {
   CTUI_WM_MARKUP *doc; /* the view's (set takes it) */
   CTUI_WM_MARKUP_LINES lines;
@@ -37,6 +43,14 @@ typedef struct {
   int mark_from, mark_to;
   CTUI_SCROLLBAR bar;
   int bar_shown; /* by the last render */
+  /* 1: the app draws a page's form controls under their text (the look's,
+   * in kitty): their edges ("[ ", " ▾ ]", ☐) are left blank, their text
+   * is in CONTROL's colours over the terminal's own background (which
+   * shows an image below the text), and each draw lists where they are
+   * in ctls (nctls; the view's) */
+  int controls;
+  CTUI_WM_MARKUP_VIEW_CTL *ctls;
+  int nctls, ctls_cap;
 } CTUI_WM_MARKUP_VIEW;
 
 /* shows doc (the view frees it, and the one it showed), from the top */

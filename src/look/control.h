@@ -30,6 +30,8 @@ typedef enum {
   CTUI_WM_CTL_PICTO,  /* a pictogram (picto.h) with its state in value of
                        * max; OFF greys it (a muted speaker is crossed) */
   CTUI_WM_CTL_RADIO,  /* a sunken round field, a dot in it when CHECKED */
+  CTUI_WM_CTL_FIELD,  /* a sunken text field; with a glyph a button at its
+                       * right end holds it (a drop-down's ▾) */
   CTUI_WM_CTL_KINDS,
 } CTUI_WM_CTL_KIND;
 
@@ -52,6 +54,7 @@ typedef enum {
   CTUI_WM_GLYPH_REFRESH, /* ↻ */
   CTUI_WM_GLYPH_BUSY,    /* … */
   CTUI_WM_GLYPH_BACK,    /* ◀ (forward is PLAY's ▶) */
+  CTUI_WM_GLYPH_DOWN,    /* ▾ */
   CTUI_WM_GLYPHS,
 } CTUI_WM_GLYPH;
 
@@ -64,6 +67,11 @@ typedef struct {
   /* a pictogram's own colour for its accent part, as 0xRRGGBB with
    * CTUI_WM_CTL_TINT set (a smart light's); 0 = the look's accent */
   uint32_t tint;
+  /* painted where the control leaves the box clear, as 0xRRGGBB with
+   * CTUI_WM_CTL_TINT set (the paper of a page it sits in: an image under
+   * text covers the cells' background); 0 = left clear, or the look's
+   * panel */
+  uint32_t under;
 } CTUI_WM_CONTROL;
 
 #define CTUI_WM_CTL_TINT 0x1000000u

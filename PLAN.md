@@ -6,7 +6,18 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-01, session 121)
+## State (2026-10-01, session 122)
+
+Session 122 drew a page's form controls in the look (HISTORY.md session
+122): buttons raised, text fields and drop-downs sunken, check boxes and
+radio buttons, as kitty images placed *under* the text (z below the
+cells' backgrounds: the labels stay text, a popup over them hides them;
+new ctui `ctui_gfx_kitty_put()` / `_unput()`); the text tier keeps its
+brackets. Runs say which control they belong to (`CTUI_WM_MARKUP_CTL_*`),
+the view blanks their edges and lists where they are, `src/app/pagectl.c`
+puts them (widgets/drawn.h's controls under text). Fields as wide as
+`size=` (20 without). Tests 3892/0, SAN, lint, fuzz clean; seen in a
+headless kitty (/forms, github.com/login; win95, nt-dark).
 
 Session 121 built w2a, boxes in cells (HISTORY.md session 121): a box
 per element in cells (padding, margins, borders, widths, flex), boxes in
@@ -261,20 +272,21 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**w2a is built** (session 121, user-confirmed, committed 88d7fca).
-**Next session (decided, user, session 121): page controls drawn with
-kitty graphics in the look** -- the cutting point between w2a and w2b.
-Instead of `[ Go ]` brackets and three-line boxes around one-line
-items, the page's buttons, text inputs, checkboxes / radios, selects
-and one-line bordered things in a row (badges, tags, "Sign in") are
-drawn as the OS's own controls in the active look/theme
-(gui_overhaul.md: `src/look/control.c`, `widgets/drawn.h`'s
-`ctui_wm_drawn_or_text()`, already used by ctui-web's toolbar),
-covering the cells their text takes now; text stays the fallback (no
-kitty graphics, `"look"` off, `ctui-web dump`). Needs: the runs to say
-"this is a control of kind K with label L" (a role or a run flag from
-html.c / controls.c / box()), the markup view to draw those spans
-through drawn.h, hit boxes unchanged.
+**Page controls are built** (session 122): try `ctui-web
+https://github.com/login` (whole page: `r`) or tools/css_site.py's
+/forms in a kitty tab with a `"look"`. Worth the user's eye: a check
+box is 12 px in two cells (95's is 13), labels in the look's text
+colour, a field 20 cells without size=.
+**Next (decided, user, session 122): one-line bordered things in a row
+as drawn chips** -- badges, tags, "Sign in" links with a border (the
+/boxes page's tags): a fully bordered box whose content is one line,
+drawn in the look as one line over its cells instead of three
+(┌─┐ │x│ └─┘), the three-line box staying the text fallback. Needs the
+layout to know controls are drawn (a flag like
+`ctui_wm_markup_set_viewport()`'s, laid out again when it changes), a
+control kind for the frame (the look's etched / flat outline, not a
+button's raise), the chip's runs marked like a control's (the view
+blanks its edge, pagectl puts it).
 **Then in the web subset** (notes/web-subset.md): w2b -- floats beside
 text (images, old sidebars), inline-block, the tables onto the boxes,
 vertical margins; left from w1: backgrounds as such (highlighted spans,

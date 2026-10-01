@@ -1914,6 +1914,77 @@ Estimate: a session each.
 
 ## Session log
 
+Session 122 (2026-10-01): a page's form controls drawn in the look
+(PLAN.md's "page controls drawn with kitty graphics", the cut between
+w2a and w2b). The user's pick for the labels: a bevel under the text
+(kitty places an image below the text layer), not the label as pixels
+nor end caps only.
+- **ctui** (../ctui, uncommitted at the time of writing):
+  `ctui_gfx_kitty_put(id, placement, row, col, cols, rows, z)` /
+  `_unput(id, placement)` -- a placement of an image kitty already holds
+  (`a=p,...,C=1`; `d=i` with its `p`, the image kept), batched;
+  `CTUI_GFX_KITTY_Z_UNDER_BG` = kitty's INT32_MIN/2, below which an
+  image is drawn under every cell with a background. kitty_protocol_test
+  +4, check_kitty_protocol.py agrees (521 commands, kitty 0.49.1).
+  ctui-mus recheck (scratch copies, its working tree against its checked
+  out vendor/ctui e9cf8f9 and against ../ctui's tree): warning-free, all
+  14 suites pass, pty_harness dumps (navigation, menu, search, ESC;
+  non-ASCII names and title) byte-identical. Its superproject still
+  records 82c1300, which its working tree no longer builds against
+  (header.c) -- ctui-mus's own business.
+- **Why under the backgrounds**: at z < INT32_MIN/2 only cells on the
+  terminal's default background show the image. The view leaves a
+  control's cells on it (`CTUI_COLOR_MODE_RGB_FG`, bg default) and the
+  image paints the page's paper around the control itself
+  (`CTUI_WM_CONTROL.under`), so anything painted over the page (a popup,
+  the inspector) hides it with no bookkeeping; z -1 would show through.
+- **The model** (markup.h): `CTUI_WM_MARKUP_CTL_*` -- BUTTON, FIELD,
+  SELECT, CHECK, RADIO + ON / OFF (checked, disabled) + EDGE (text that
+  stands for the drawn one's edge: "[ ", " ▾ ]", ☐, "( )") -- on spans and
+  runs (`ctl`, `ctl_id`: two controls in a row differ), set while
+  html.c / controls.c add a control's text (`m->ctl`,
+  `ctui_wm_markup_html_ctl()`). A `<button>` whose text is under 48 bytes
+  is one (a card made a button stays bracketed text). A control's spaces
+  don't break a line. A check box's space after it is its own (two
+  cells: a drawn box about square). Text fields are as wide as `size=`
+  (a text area's `cols=`), 20 without one (browsers' default), at most
+  60, longer text cut with "…" (the user's pick: text dumps change too).
+  New role `CTUI_WM_MARKUP_CONTROL` (a label on the face / in the field).
+- **The view** (view.h): `controls` on -> edges blank, labels in
+  CONTROL's colours (a disabled one's dimmed) on the terminal's
+  background, and every draw lists where each control is (`ctls`: row,
+  col, cols, kind). Off (the default, ctui-feeds): unchanged.
+- **The look** (control.h): `CTUI_WM_CTL_FIELD` (95's text box: sunken
+  as deep as a button, the groove inside; with a glyph a raised drop
+  button at its right end, as wide as tall), `CTUI_WM_GLYPH_DOWN` (▾),
+  `under` (painted where a control leaves its box clear, in place of the
+  panel), a disabled field / check box greyed inside (ART_VERSION 3).
+- **widgets/drawn.h**: controls under text -- `ctui_wm_drawn_under_begin
+  / _under / _end / _clear` over a `CTUI_WM_DRAWN_UNDER` list: each
+  render puts all of them, `end()` puts what's new or moved (placement id
+  = base + its slot; the same pair moves it) and takes away what went;
+  every list its own placement ids (base << 16). z
+  `CTUI_WM_DRAWN_UNDER_Z`.
+- **src/app/pagectl.c** (new): `ctui_wm_pagectl_draw()` = the view drawn
+  with controls where `ctui_wm_drawn_on()`, each mapped
+  (`ctui_wm_pagectl_control()`: button raised, field / drop-down sunken,
+  check box, radio button; CHECKED, OFF) and put under its text on the
+  page's paper. ctui-web's page uses it; with no page shown its
+  placements are cleared.
+- **Seen** in kitty in a headless sway (grim; win95 and nt-dark):
+  tools/css_site.py's new /forms page and github.com/login -- fields,
+  Sign in, the footer's two buttons, the drop-down's button, check boxes
+  and radio buttons, a disabled button greyed. Text tier unchanged
+  except the field widths.
+- **Checked**: tests 3892/0 (+32: pagectl_test new -- where each control
+  is, blank edges, default backgrounds, the placements and their screen
+  cells, scrolled, a page without any, cleared, no look; markup_test
+  control runs and widths; look_test the field, the drop-down, under),
+  SAN clean (markup, pagectl, look, page, webresults, webinspect, web),
+  lint 0 new, fuzz `markup` 6.5 min, 0 crashes. `make format` also
+  formatted session 121's box.c / layout_box.c / layout_internal.h
+  (whitespace only).
+
 Session 121 (2026-10-01): w2a, boxes in cells (notes/web-subset.md).
 - **Box values** (`src/markup/box.c`, new; P_* + css.c names):
   padding / margin (1-4 values, sides, logical inline sides, auto),

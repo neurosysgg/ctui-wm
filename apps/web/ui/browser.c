@@ -10,6 +10,7 @@
 #include "inspector.h"
 #include "results.h"
 
+#include "app/pagectl.h"
 #include "app/pagelook.h"
 #include "base/sites.h"
 #include "look/control.h"
@@ -45,6 +46,8 @@ static const CTUI_WM_PAGE_SOURCE g_source = {.resolve = ctui_wm_results_resolve,
 static CTUI_CELL g_roles[CTUI_WM_MARKUP_ROLES];
 static int g_look; /* colours from the look */
 static uint32_t g_face, g_field, g_text, g_dim, g_accent, g_accent_text;
+/* the page's form controls under their text (pagectl.h) */
+static CTUI_WM_DRAWN_UNDER g_under;
 
 static char g_addr_text[4096];
 static CTUI_ENTRY g_addr = {.buf = g_addr_text, .cap = sizeof g_addr_text};
@@ -242,9 +245,10 @@ static void bar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 static void page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (g_page.view.doc) {
-    ctui_wm_markup_view_draw(&g_page.view, self, comp);
+    ctui_wm_pagectl_draw(&g_page.view, self, comp, &g_under, g_field);
     return;
   }
+  ctui_wm_drawn_under_clear(&g_under);
   CTUI_CELL paper =
       g_look ? g_roles[CTUI_WM_MARKUP_TEXT]
              : (CTUI_CELL){.fg = g_sh->style.fg, .bg = g_sh->style.bg};
@@ -585,6 +589,8 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   ctui_app_run(&g_app, screen, 0);
 
   ctui_wm_inspector_free();
+  free(g_under.put);
+  free(g_under.next);
   ctui_wm_page_free(&g_page);
   ctui_wm_fetch_free(g_fx);
   ctui_wm_sites_free(&g_sites);

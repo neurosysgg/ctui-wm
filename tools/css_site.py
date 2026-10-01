@@ -37,6 +37,7 @@ def page(title, body, head=""):
             "features</a> · <a href=\"/import\">import</a> · "
             "<a href=\"/colors\">colors</a> · "
             "<a href=\"/boxes\">boxes</a> · "
+            "<a href=\"/forms\">forms</a> · "
             "<a href=\"/reader\">reader</a></nav>"
             "<article><h1>%s</h1>%s</article></body></html>"
             % (title, head, title, body))
@@ -66,6 +67,8 @@ terminal</li>
 widths, flex rows, list indents (each part says what it should look like)</li>
 <li><a href="/colors">colors</a>: the page's colours in the theme's,
 counters</li>
+<li><a href="/forms">forms</a>: form controls, drawn in the look (in
+kitty) under their text</li>
 </ul>
 <p class="hide-a">FAIL: /css/a.css (hides .hide-a) wasn't applied</p>
 <p>OK: this page itself links /css/a.css.</p>
@@ -235,6 +238,29 @@ side</div></div>
 <div class="float">A float of 50%: full width here (floats aren't laid
 side by side yet)</div>
 """, '<link rel=stylesheet href="/css/boxes.css">'),
+
+    "/forms": page("Form controls", """
+<p>In a look, in kitty: each control drawn as the look's own, its text on
+it; elsewhere in brackets. Each line says what it should show.</p>
+<form action="/forms">
+<p>A search: <input name=q placeholder="words to look for"> <button>Search</button></p>
+<p>A field with text: <input value="rust async"> and a password:
+<input type=password value="secret"></p>
+<p>Buttons: <input type=submit value="Sign in"> <input type=reset>
+<button disabled>Disabled</button> <input type=file></p>
+<p>A drop-down: <select><option>first</option><option selected>the second
+one</option></select> beside text</p>
+<p>Check boxes: <input type=checkbox checked> checked, <input type=checkbox>
+not, <input type=checkbox disabled> disabled</p>
+<p>Radio buttons: <input type=radio name=r checked> on, <input type=radio
+name=r> off</p>
+<p>A text area: <textarea placeholder="a few lines"></textarea></p>
+<p>Two buttons side by side: <button>One</button><button>Two</button></p>
+<p>A button that wraps a card stays text:
+<button><b>A heading inside a button</b> and a whole paragraph of text
+below it, far longer than a label</button></p>
+</form>
+"""),
 
     "/reader": page("Reader mode", """
 <p>Reader mode keeps only this article, but the page's sheets come along:

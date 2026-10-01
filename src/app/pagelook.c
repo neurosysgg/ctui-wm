@@ -83,6 +83,8 @@ void ctui_wm_pagelook_roles(const CTUI_WM_LOOK *l,
   roles[CTUI_WM_MARKUP_BLUE] = ctui_wm_pagelook_cell(note, paper, 0);
   roles[CTUI_WM_MARKUP_MAGENTA] =
       ctui_wm_pagelook_cell(dark ? 0xd889c4 : 0x9c2f7e, paper, 0);
+  /* a control's label: on the face, in the field (pagectl.h) */
+  roles[CTUI_WM_MARKUP_CONTROL] = ctui_wm_pagelook_cell(text, paper, 0);
   roles[CTUI_WM_MARKUP_SEL] = ctui_wm_pagelook_cell(
       ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_ACCENT_TEXT), accent, 0);
 }

@@ -1,0 +1,172 @@
+/* a page's form controls drawn in the look (src/app/pagectl.c over
+ * markup/view.c and widgets/drawn.c's controls under text): where the
+ * look is on in kitty the view leaves their edges blank and their text on
+ * the terminal's background, says where each one is, and each is put
+ * under its text at its screen cell -- moved when the page scrolls, taken
+ * away when it goes; without the look the text as it was. */
+#define _GNU_SOURCE
+
+#include "app/pagectl.h"
+#include "app/pagelook.h"
+#include "markup/markup.h"
+
+#include "drawn_fixture.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static const char PAGE[] =
+    "<p>Find: <input placeholder=x size=2> <button>Go</button></p>"
+    "<p><input type=checkbox checked> yes <select><option>a</select></p>"
+    "<p>one</p><p>two</p><p>three</p><p>four</p>";
+
+static CTUI_COMPOSITOR *g_comp;
+static CTUI_WM_MARKUP_VIEW g_v;
+static CTUI_WIDGET g_w;
+static CTUI_WM_DRAWN_UNDER g_u;
+static CTUI_CELL g_roles[CTUI_WM_MARKUP_ROLES];
+
+static void draw(void) {
+  ctui_compositor_clear(g_comp);
+  ctui_wm_pagectl_draw(&g_v, &g_w, g_comp, &g_u, 0x112233);
+}
+
+static const CTUI_CELL *cell(int row, int col) {
+  return &g_comp->cells[(g_w.y + row) * g_comp->cols + g_w.x + col];
+}
+
+static int ctl_is(int i, int row, int col, int cols, int ctl) {
+  if (i >= g_v.nctls) {
+    return 0;
+  }
+  const CTUI_WM_MARKUP_VIEW_CTL *c = &g_v.ctls[i];
+  return c->row == row && c->col == col && c->cols == cols && c->ctl == ctl;
+}
+
+static int put_is(int i, int row, int col, int cols) {
+  return i < g_u.nput && g_u.put[i].id && g_u.put[i].row == row &&
+         g_u.put[i].col == col && g_u.put[i].cols == cols;
+}
+
+static void test_mapping(void) {
+  CTUI_WM_CONTROL c = ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_SELECT, 0xabcdef);
+  CTUI_TEST_ASSERT(c.kind == CTUI_WM_CTL_FIELD &&
+                       c.glyph == CTUI_WM_GLYPH_DOWN &&
+                       c.under == (CTUI_WM_CTL_TINT | 0xabcdefu),
+                   "a drop-down: a field with ▾, on the paper");
+  c = ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_CHECK | CTUI_WM_MARKUP_CTL_ON |
+                                  CTUI_WM_MARKUP_CTL_OFF,
+                              0);
+  CTUI_TEST_ASSERT(c.kind == CTUI_WM_CTL_CHECK &&
+                       c.flags == (CTUI_WM_CTL_CHECKED | CTUI_WM_CTL_OFF),
+                   "a disabled checked box: CHECKED and OFF");
+  CTUI_TEST_ASSERT(
+      ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_BUTTON, 0).kind ==
+              CTUI_WM_CTL_BUTTON &&
+          ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_FIELD, 0).kind ==
+              CTUI_WM_CTL_FIELD &&
+          ctui_wm_pagectl_control(CTUI_WM_MARKUP_CTL_RADIO, 0).kind ==
+              CTUI_WM_CTL_RADIO,
+      "a button raised, a field sunken, a radio button round");
+}
+
+static void test_drawn(void) {
+  drawn_begin();
+  CTUI_WM_LOOK l;
+  ctui_wm_look_builtin("win95", &l);
+  ctui_wm_pagelook_roles(&l, g_roles);
+  g_v.roles = g_roles;
+  ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(PAGE, strlen(PAGE)));
+  draw();
+  CTUI_TEST_ASSERT(g_v.controls == 1 && g_v.nctls == 4,
+                   "in a look in kitty: controls drawn, four on the page "
+                   "(%d)",
+                   g_v.nctls);
+  CTUI_TEST_ASSERT(
+      ctl_is(0, 0, 6, 6, CTUI_WM_MARKUP_CTL_FIELD) &&
+          ctl_is(1, 0, 13, 6, CTUI_WM_MARKUP_CTL_BUTTON) &&
+          ctl_is(2, 2, 0, 2, CTUI_WM_MARKUP_CTL_CHECK | CTUI_WM_MARKUP_CTL_ON) &&
+          ctl_is(3, 2, 6, 7, CTUI_WM_MARKUP_CTL_SELECT),
+      "where each is: the field over \"[ x… ]\", the button over \"[ Go ]\", "
+      "the check box two cells (its space), the drop-down over \"[ a ▾ ]\"");
+  CTUI_TEST_ASSERT(cell(0, 6)->ch == ' ' && cell(0, 8)->ch == 'x' &&
+                       cell(0, 11)->ch == ' ' && cell(0, 15)->ch == 'G' &&
+                       cell(0, 18)->ch == ' ' && cell(2, 0)->ch == ' ' &&
+                       cell(2, 10)->ch == ' ',
+                   "their edges blank (brackets, ☑, ▾), their text kept");
+  CTUI_TEST_ASSERT(cell(0, 15)->color_mode == CTUI_COLOR_MODE_RGB_FG &&
+                       cell(0, 15)->bg == CTUI_COLOR_DEFAULT &&
+                       cell(0, 6)->bg == CTUI_COLOR_DEFAULT &&
+                       cell(0, 0)->color_mode == CTUI_COLOR_MODE_RGB,
+                   "a control's cells on the terminal's background (where "
+                   "the image below shows), the page's on its paper");
+  const unsigned char *t = l.color[CTUI_WM_LOOK_TEXT];
+  CTUI_TEST_ASSERT(cell(0, 15)->fg_r == t[0] && cell(0, 15)->fg_g == t[1] &&
+                       cell(0, 15)->fg_b == t[2],
+                   "a label in the look's text colour");
+  CTUI_TEST_ASSERT(g_u.nput == 4 && put_is(0, 4, 9, 6) && put_is(1, 4, 16, 6) &&
+                       put_is(2, 6, 3, 2) && put_is(3, 6, 9, 7) &&
+                       g_u.put[0].id != g_u.put[1].id,
+                   "each put under its text at its screen cell (1-based, the "
+                   "widget at 2,3)");
+  unsigned int field = g_u.put[0].id;
+  draw();
+  CTUI_TEST_ASSERT(g_u.nput == 4 && g_u.put[0].id == field,
+                   "drawn again: the same images");
+
+  g_v.top = 2;
+  draw();
+  CTUI_TEST_ASSERT(g_v.nctls == 2 && g_u.nput == 2 && put_is(0, 4, 3, 2) &&
+                       put_is(1, 4, 9, 7),
+                   "scrolled two lines: the field and button gone, the rest "
+                   "moved up");
+  const char *plain = "<p>no controls</p>";
+  ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(plain, strlen(plain)));
+  draw();
+  CTUI_TEST_ASSERT(g_v.nctls == 0 && g_u.nput == 0,
+                   "a page without any: none left put");
+  ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(PAGE, strlen(PAGE)));
+  draw();
+  ctui_wm_drawn_under_clear(&g_u);
+  CTUI_TEST_ASSERT(g_u.nput == 0 && g_u.put == NULL && g_u.base,
+                   "cleared: all taken away, its placement ids kept");
+  drawn_end();
+
+  draw();
+  CTUI_TEST_ASSERT(g_v.controls == 0 && g_v.nctls == 0 && g_u.nput == 0 &&
+                       cell(0, 6)->ch == '[' && cell(2, 0)->ch == 0x2611,
+                   "no look: the brackets and ☑ as text, nothing put");
+  free(g_u.put);
+  free(g_u.next);
+  g_v.roles = NULL;
+}
+
+/* two widgets' placements don't share ids */
+static void test_bases(void) {
+  CTUI_WM_DRAWN_UNDER a = {0}, b = {0};
+  ctui_wm_drawn_under_begin(&a);
+  ctui_wm_drawn_under_begin(&b);
+  CTUI_TEST_ASSERT(a.base && b.base && a.base != b.base &&
+                       (a.base > b.base ? a.base - b.base : b.base - a.base) >=
+                           0x10000,
+                   "each its own range of placement ids");
+  ctui_wm_drawn_under_end(&a);
+  ctui_wm_drawn_under_end(&b);
+}
+
+int main(void) {
+  g_comp = ctui_compositor_create(12, 50);
+  g_w = ctui_widget_make(2, 3, 40, 5, NULL, ctui_wm_markup_view_render, NULL);
+  ctui_widget_init(&g_w, g_comp);
+  g_v.sel = -1;
+  test_mapping();
+  test_drawn();
+  test_bases();
+  ctui_wm_markup_view_free(&g_v);
+  ctui_compositor_free(g_comp);
+  return ctui_test_summary();
+}

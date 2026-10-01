@@ -270,16 +270,16 @@ static void test_slider(void) {
   CTUI_TEST_ASSERT(c.value == 15 && c.max == 29, "snapped to the thumb's x");
   CTUI_TEST_ASSERT(
       ctui_wm_control_key(
-          &(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 51, 100, 0, 0, 0, 0, 0}, &l,
+          &(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 51, 100, 0, 0, 0, 0, 0, 0}, &l,
           40,
           20) == ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 50,
-                                                        100, 0, 0, 0, 0, 0},
+                                                        100, 0, 0, 0, 0, 0, 0},
                                      &l, 40, 20) &&
           ctui_wm_control_key(
-              &(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 60, 100, 0, 0, 0, 0, 0},
+              &(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 60, 100, 0, 0, 0, 0, 0, 0},
               &l, 40, 20) !=
               ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 50,
-                                                     100, 0, 0, 0, 0, 0},
+                                                     100, 0, 0, 0, 0, 0, 0},
                                   &l, 40, 20),
       "50 %% and 51 %% are one image, 60 %% another");
 
@@ -342,9 +342,10 @@ static void test_level_signal(void) {
       "2 of 4 bars lit, rising");
   CTUI_TEST_ASSERT(
       ctui_wm_control_key(
-          &(CTUI_WM_CONTROL){CTUI_WM_CTL_SIGNAL, 9, 4, 0, 0, 0, 0, 0}, &l, 18,
+          &(CTUI_WM_CONTROL){CTUI_WM_CTL_SIGNAL, 9, 4, 0, 0, 0, 0, 0, 0}, &l,
+          18,
           20) == ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SIGNAL, 4,
-                                                        4, 0, 0, 0, 0, 0},
+                                                        4, 0, 0, 0, 0, 0, 0},
                                      &l, 18, 20),
       "more than max lit: all of them");
 }
@@ -376,11 +377,11 @@ static void test_toggles(void) {
                    "on: the thumb right, the accent");
   CTUI_TEST_ASSERT(
       ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 5, 10, 0,
-                                             CTUI_WM_CTL_CHECKED, 0, 0, 0},
+                                             CTUI_WM_CTL_CHECKED, 0, 0, 0, 0},
                           &l, 36, 20) ==
           ctui_wm_control_key(
-              &(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 5, 10, 0, 0, 0, 0, 0}, &l,
-              36, 20),
+              &(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 5, 10, 0, 0, 0, 0, 0, 0},
+              &l, 36, 20),
       "a flag a kind doesn't draw doesn't split its images");
 }
 
@@ -438,7 +439,7 @@ static void test_buttons(void) {
 
 static void test_scroll(void) {
   CTUI_WM_LOOK l = test_look();
-  CTUI_WM_CONTROL c = {CTUI_WM_CTL_SCROLL, 75, 100, 25, 0, 0, 0, 0};
+  CTUI_WM_CONTROL c = {CTUI_WM_CTL_SCROLL, 75, 100, 25, 0, 0, 0, 0, 0};
   const unsigned char *p = paint(c, &l, 10, 40);
   CTUI_TEST_ASSERT(
       px(p, 10, &l, 0, 0) == 'f' && px(p, 10, &l, 1, 0) == 'h' &&
@@ -448,13 +449,53 @@ static void test_scroll(void) {
   ctui_wm_control_snap(&c, &l, 10, 40);
   CTUI_TEST_ASSERT(c.value == 30 && c.span == 10 && c.max == 40,
                    "snapped: the thumb's y and length");
-  c = (CTUI_WM_CONTROL){CTUI_WM_CTL_SCROLL, 0, 1000, 1, 0, 0, 0, 0};
+  c = (CTUI_WM_CONTROL){CTUI_WM_CTL_SCROLL, 0, 1000, 1, 0, 0, 0, 0, 0};
   ctui_wm_control_snap(&c, &l, 40, 10);
   CTUI_TEST_ASSERT(c.span == 10, "horizontal: a thumb never under square");
-  c = (CTUI_WM_CONTROL){CTUI_WM_CTL_SCROLL, 3, 10, 20, 0, 0, 0, 0};
+  c = (CTUI_WM_CONTROL){CTUI_WM_CTL_SCROLL, 3, 10, 20, 0, 0, 0, 0, 0};
   p = paint(c, &l, 10, 40);
   CTUI_TEST_ASSERT(px(p, 10, &l, 0, 0) == 'h' && px(p, 10, &l, 9, 39) == 'd',
                    "all of it shown: the thumb fills the track");
+}
+
+static void test_field(void) {
+  CTUI_WM_LOOK l = test_look();
+  l.bevel = 2;
+  l.outline = 0;
+  CTUI_WM_CONTROL c = ctl(CTUI_WM_CTL_FIELD, 0, 0);
+  const unsigned char *p = paint(c, &l, 60, 20);
+  CTUI_TEST_ASSERT(px(p, 60, &l, 0, 0) == 's' && px(p, 60, &l, 59, 19) == 'h' &&
+                       px(p, 60, &l, 1, 1) == 'd' &&
+                       px(p, 60, &l, 30, 10) == 'g' &&
+                       px(p, 60, &l, 57, 17) == 'g',
+                   "a field: sunken, two px deep, the groove inside to its "
+                   "right end");
+  c.glyph = CTUI_WM_GLYPH_DOWN;
+  p = paint(c, &l, 60, 20);
+  CTUI_TEST_ASSERT(px(p, 60, &l, 42, 2) == 'h' && px(p, 60, &l, 41, 2) == 'g' &&
+                       px(p, 60, &l, 57, 17) == 'd' &&
+                       px(p, 60, &l, 30, 10) == 'g' &&
+                       count(p, 60, 20, &l, 't') > 4,
+                   "a drop-down: a raised button 16 px square at the right "
+                   "end inside the edge, its arrow in it (%s)",
+                   row(p, 60, &l, 2, 38, 22));
+  c.flags = CTUI_WM_CTL_OFF;
+  p = paint(c, &l, 60, 20);
+  CTUI_TEST_ASSERT(px(p, 60, &l, 30, 10) == 'f' &&
+                       count(p, 60, 20, &l, 'x') > 4,
+                   "disabled: the face inside, the arrow greyed");
+  c = ctl(CTUI_WM_CTL_CHECK, 0, 0);
+  c.under = CTUI_WM_CTL_TINT | 0x010203u;
+  p = paint(c, &l, 18, 20);
+  CTUI_TEST_ASSERT(p[3] == 255 && p[0] == 1 && p[1] == 2 && p[2] == 3 &&
+                       px(p, 18, &l, 9, 10) == 'g',
+                   "under: what the control leaves clear painted in it");
+  CTUI_WM_CONTROL d = c;
+  d.under = 0x010203u;
+  ctui_wm_control_snap(&d, &l, 18, 20);
+  CTUI_TEST_ASSERT(d.under == 0 && ctui_wm_control_key(&c, &l, 18, 20) !=
+                                       ctui_wm_control_key(&d, &l, 18, 20),
+                   "under without the tint bit is nothing; it is in the key");
 }
 
 /* painting the snapped state gives the same pixels, at every size */
@@ -480,6 +521,7 @@ static void test_snap_invariant(void) {
                                (unsigned)v & 15u,
                                (CTUI_WM_GLYPH)((v + 7) % CTUI_WM_GLYPHS),
                                (CTUI_WM_PICTO)((v + 5) % CTUI_WM_PICTOS),
+                               0,
                                0};
           if (k == CTUI_WM_CTL_SIGNAL) {
             c.value = v / 20;
@@ -488,6 +530,9 @@ static void test_snap_invariant(void) {
           c.tint = (v & 8)    ? CTUI_WM_CTL_TINT | 0x3c9f5au
                    : (v & 16) ? 0x42u
                               : 0;
+          c.under = (v & 32)   ? CTUI_WM_CTL_TINT | 0x102030u
+                    : (v & 64) ? 0x55u
+                               : 0;
           CTUI_WM_CONTROL s2 = c;
           ctui_wm_control_snap(&s2, &l, w, h);
           ctui_wm_control_paint(&c, &l, a, w, h);
@@ -1203,6 +1248,7 @@ int main(void) {
   test_toggles();
   test_buttons();
   test_scroll();
+  test_field();
   test_snap_invariant();
   test_pictos();
   test_column();

@@ -9,6 +9,7 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -202,4 +203,80 @@ void ctui_wm_drawn_end_chip(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                                      CTUI_WM_DRAWN_PICTO_COLS, fg, bg)) {
     ctui_widget_puts_cut(self, comp, row, self->w - 1, text, 1, fg, bg);
   }
+}
+
+/* --- controls under text --- */
+
+static unsigned int g_under_bases;
+
+void ctui_wm_drawn_under_begin(CTUI_WM_DRAWN_UNDER *u) {
+  if (!u->base) {
+    u->base = ++g_under_bases << 16;
+  }
+  u->nnext = 0;
+}
+
+int ctui_wm_drawn_under(CTUI_WM_DRAWN_UNDER *u, const CTUI_WIDGET *self,
+                        int row, int col, const CTUI_WM_CONTROL *c, int cols) {
+  const CTUI_WM_LOOK *l = ctui_wm_drawn_look();
+  if (!l || cols < 1 || col < 0 || row < 0 || col + cols > self->w ||
+      row >= self->h || u->nnext >= 0xffff) {
+    return 0;
+  }
+  unsigned int id = ctui_wm_drawn_id(c, l, cols, 1);
+  if (!id) {
+    return 0;
+  }
+  if (u->nnext == u->cap_next) {
+    int cap = u->cap_next ? u->cap_next * 2 : 16;
+    CTUI_WM_DRAWN_PUT *p = realloc(u->next, (size_t)cap * sizeof *p);
+    if (p == NULL) {
+      return 0;
+    }
+    u->next = p;
+    u->cap_next = cap;
+  }
+  u->next[u->nnext++] =
+      (CTUI_WM_DRAWN_PUT){id, self->y + row + 1, self->x + col + 1, cols};
+  return 1;
+}
+
+/* placement i's id: the slot it has in the list */
+static unsigned int put_id(const CTUI_WM_DRAWN_UNDER *u, int i) {
+  return u->base + (unsigned)i + 1;
+}
+
+void ctui_wm_drawn_under_end(CTUI_WM_DRAWN_UNDER *u) {
+  for (int i = 0; i < u->nput || i < u->nnext; i++) {
+    const CTUI_WM_DRAWN_PUT *was = i < u->nput ? &u->put[i] : NULL;
+    const CTUI_WM_DRAWN_PUT *now = i < u->nnext ? &u->next[i] : NULL;
+    if (was && now && !memcmp(was, now, sizeof *was)) {
+      continue;
+    }
+    /* the same pair again moves it; another image's leaves */
+    if (was && (!now || was->id != now->id)) {
+      ctui_gfx_kitty_unput(was->id, put_id(u, i));
+    }
+    if (now) {
+      ctui_gfx_kitty_put(now->id, put_id(u, i), now->row, now->col, now->cols,
+                         1, CTUI_WM_DRAWN_UNDER_Z);
+    }
+  }
+  CTUI_WM_DRAWN_PUT *t = u->put;
+  int cap = u->cap_put;
+  u->put = u->next;
+  u->cap_put = u->cap_next;
+  u->nput = u->nnext;
+  u->next = t;
+  u->cap_next = cap;
+  u->nnext = 0;
+}
+
+void ctui_wm_drawn_under_clear(CTUI_WM_DRAWN_UNDER *u) {
+  ctui_wm_drawn_under_begin(u);
+  ctui_wm_drawn_under_end(u);
+  free(u->put);
+  free(u->next);
+  unsigned int base = u->base;
+  *u = (CTUI_WM_DRAWN_UNDER){.base = base};
 }

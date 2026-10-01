@@ -63,6 +63,38 @@ void ctui_wm_drawn_put(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                        int col, unsigned int id, int cols, int rows,
                        unsigned char bg);
 
+/* Controls under text: a labelled control (a page's button, its text
+ * field) drawn as an image below the text layer -- kitty's own placement
+ * (ctui_gfx_kitty_put()) under the cells' backgrounds -- so its label
+ * stays text. The cells over it are left on the terminal's background,
+ * which shows it; anything painted over them (a dialog) hides it. A
+ * placement isn't a cell: what was put last time and isn't this time is
+ * taken away, so a widget puts all of its every render, between begin()
+ * and end(). */
+typedef struct {
+  unsigned int id; /* the image's */
+  int row, col, cols;
+} CTUI_WM_DRAWN_PUT;
+
+typedef struct {
+  CTUI_WM_DRAWN_PUT *put, *next; /* shown, being put */
+  int nput, nnext, cap_put, cap_next;
+  unsigned int base; /* its placement ids: base + 1.. */
+} CTUI_WM_DRAWN_UNDER;
+
+void ctui_wm_drawn_under_begin(CTUI_WM_DRAWN_UNDER *u);
+/* c under cols cells of self's row at col (one row): 1 if it will be, 0
+ * when controls aren't drawn here (or it doesn't fit) -- the text alone */
+int ctui_wm_drawn_under(CTUI_WM_DRAWN_UNDER *u, const CTUI_WIDGET *self,
+                        int row, int col, const CTUI_WM_CONTROL *c, int cols);
+/* the frame's placements made, the rest taken away */
+void ctui_wm_drawn_under_end(CTUI_WM_DRAWN_UNDER *u);
+/* every one taken away, u's memory freed (it can begin again) */
+void ctui_wm_drawn_under_clear(CTUI_WM_DRAWN_UNDER *u);
+
+/* the z-index they're put at: under every cell with a background */
+#define CTUI_WM_DRAWN_UNDER_Z (CTUI_GFX_KITTY_Z_UNDER_BG - 16)
+
 /* a cell's size in device px to paint at instead of asking the terminal
  * (TIOCGWINSZ): tests; 0, 0 asks again */
 void ctui_wm_drawn_cell(int cw, int ch);

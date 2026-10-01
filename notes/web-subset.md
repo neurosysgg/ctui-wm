@@ -387,6 +387,11 @@ selector; the element tree shown).
   inputs, checkboxes, selects, one-line bordered items in a row) drawn
   with kitty graphics as the look's own controls (gui_overhaul.md),
   text as the fallback.
+- **Page controls in the look** (session 122, HISTORY.md): buttons,
+  fields, drop-downs, check boxes and radio buttons drawn as the look's
+  own under their text (a kitty placement below the cells'
+  backgrounds), the brackets the text tier; fields `size=` wide (20).
+  Left: one-line bordered items as chips (next), then w2b.
 - **w0, HTML to the end**: form controls (`[ Search… ]`, `☑`, `(•)`,
   `[ Two ▾ ]`, `[ Go ]`, passwords as dots, hidden inputs nothing),
   `<details>` closed = its summary with ▸ (open: ▾ and the content),

@@ -1,6 +1,7 @@
 #include "markup/view.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CTUI_WM_MARKUP *doc) {
@@ -16,6 +17,9 @@ void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CTUI_WM_MARKUP *doc) {
 }
 
 void ctui_wm_markup_view_free(CTUI_WM_MARKUP_VIEW *v) {
+  free(v->ctls);
+  v->ctls = NULL;
+  v->nctls = v->ctls_cap = 0;
   ctui_wm_markup_lines_free(&v->lines);
   ctui_wm_markup_free(v->doc);
   v->doc = NULL;
@@ -311,6 +315,52 @@ static int draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
   return w;
 }
 
+/* a control's run drawn from col to end on row: its place in ctls, the
+ * one before it grown when it's the same control's */
+static void ctl_at(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x,
+                   const CTUI_WM_MARKUP_RUN *prev, int row, int col, int end) {
+  if (end <= col) {
+    return;
+  }
+  CTUI_WM_MARKUP_VIEW_CTL *last = v->nctls ? &v->ctls[v->nctls - 1] : NULL;
+  if (last && prev && prev->ctl && prev->ctl_id == x->ctl_id &&
+      last->row == row && last->col + last->cols == col) {
+    last->cols = end - last->col;
+    return;
+  }
+  if (v->nctls == v->ctls_cap) {
+    int cap = v->ctls_cap ? v->ctls_cap * 2 : 16;
+    CTUI_WM_MARKUP_VIEW_CTL *c = realloc(v->ctls, (size_t)cap * sizeof *c);
+    if (c == NULL) {
+      return;
+    }
+    v->ctls = c;
+    v->ctls_cap = cap;
+  }
+  v->ctls[v->nctls++] = (CTUI_WM_MARKUP_VIEW_CTL){
+      row, col, end - col, x->ctl & ~CTUI_WM_MARKUP_CTL_EDGE};
+}
+
+/* a control's text over the terminal's own background, where an image
+ * below the text shows */
+static void bare(CTUI_CELL *c) {
+  if (c->color_mode == CTUI_COLOR_MODE_RGB) {
+    c->color_mode = CTUI_COLOR_MODE_RGB_FG;
+  }
+  if (c->color_mode != CTUI_COLOR_MODE_256) {
+    c->bg = CTUI_COLOR_DEFAULT;
+  }
+}
+
+/* blanks for s[0..n), as wide */
+static int blank(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
+                 int w, const char *s, size_t n, const CTUI_CELL *cell) {
+  for (int k = width_n(s, n); k > 0 && col < w; k--) {
+    ctui_widget_putc_cell(self, comp, row, col++, ' ', cell);
+  }
+  return col;
+}
+
 /* lays the document out w columns wide, keeping the first line's place
  * roughly */
 static int lay_out(CTUI_WM_MARKUP_VIEW *v, int w) {
@@ -372,11 +422,27 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
       }
     }
   }
+  v->nctls = 0;
   for (int r = 0; r < self->h && v->top + r < v->lines.nlines; r++) {
     const CTUI_WM_MARKUP_LINE *line = &v->lines.lines[v->top + r];
     int col = 0;
     for (uint32_t i = line->run; i < line->run + line->nrun; i++) {
       const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[i];
+      if (v->controls && x->ctl) {
+        int off =
+            x->role == CTUI_WM_MARKUP_DIM || (x->ctl & CTUI_WM_MARKUP_CTL_OFF);
+        CTUI_CELL cell = ctui_wm_markup_view_cell(
+            v, off ? CTUI_WM_MARKUP_DIM : CTUI_WM_MARKUP_CONTROL);
+        cell.attr |= x->attr;
+        bare(&cell);
+        const char *s = v->lines.text + x->off;
+        int end = x->ctl & CTUI_WM_MARKUP_CTL_EDGE
+                      ? blank(self, comp, r, col, w, s, x->len, &cell)
+                      : draw(self, comp, r, col, w, s, x->len, &cell);
+        ctl_at(v, x, i > line->run ? x - 1 : NULL, r, col, end);
+        col = end;
+        continue;
+      }
       CTUI_CELL cell = ctui_wm_markup_view_cell(v, x->role);
       cell.attr |= x->attr;
       if (x->hue &&
