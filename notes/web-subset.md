@@ -302,9 +302,20 @@ selector; the element tree shown).
   hides), GitHub's repo page 437 -> 262, Wikipedia 1963 -> 1812, LWN
   385 -> 362 (its phone layout: the nav folds into a "Content ▶" menu
   we can't open -- a CSS checkbox toggle), BBC unchanged (inline styles).
+  **@import and quotes** (session 119): a sheet's `@import`s (only at
+  its top, after @charset/@layer; url()/string, `layer`, `supports()`,
+  media) are kept by the parser and asked for through the same lookup,
+  which now gets the importing sheet's URL (`from`) and hands back the
+  sheet's own (`*url`); each imported sheet goes before its importer
+  (8 deep, 64 a page, a cycle cut). A `<style>` with an @import starts a
+  sheet of its own. An at-statement may end with the sheet (no `;`).
+  `<q>` has the UA's quotes (“ ” outside, ‘ ’ inside, by nesting), the
+  `quotes` property (pairs, none, auto; inherited), `no-open-quote`.
+  Debian (`debian.css` imported) 147 -> 165 lines (its styles now apply:
+  skip link gone, nav as a row, upper case headings; date badges as
+  stacked blocks: w2), Python docs 134 -> 126.
   **Not yet**: colours (the decision: close to the theme; needs a colour
-  per run), `@import`, counters, `<q>`'s UA quotes (can come now that
-  LWN's sheet, which turns them off, is read).
+  per run), counters.
 - **w0, HTML to the end**: form controls (`[ Search… ]`, `☑`, `(•)`,
   `[ Two ▾ ]`, `[ Go ]`, passwords as dots, hidden inputs nothing),
   `<details>` closed = its summary with ▸ (open: ▾ and the content),

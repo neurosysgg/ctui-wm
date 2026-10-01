@@ -5,7 +5,7 @@
  * reader mode off and on from the same bytes, reload past the cache, a
  * meta refresh followed in place, markdown and plain text by type, what
  * isn't a page handed to the app, and the sheets a page links to fetched,
- * kept and cascaded in the page's order. */
+ * kept and cascaded in the page's order, those they @import before them. */
 #define _GNU_SOURCE
 
 #include "markup/view.h"
@@ -70,6 +70,29 @@ static const struct {
      NULL},
     {"https://a.test/css/alt.css", "text/css", ".d{display:none}", NULL},
     {"https://a.test/css/print.css", "text/css", "p{display:none}", NULL},
+    /* @import: a linked sheet's (relative to it, two deep, media
+     * honoured, itself cut) and a <style>'s (relative to the page); one
+     * after a rule doesn't count */
+    {"https://a.test/imports", "text/html",
+     "<html><head><link rel=stylesheet href=\"css/i.css\">"
+     "<style>p.x{color:red}</style><style>@import 'css/s.css';</style>"
+     "</head><body><article>"
+     "<p class=j>hidden by an import</p><p class=k>its importer wins</p>"
+     "<p class=m>hidden two deep</p><p class=s>hidden by a style's</p>"
+     "<p class=late>a late import is not one</p><p>imported page</p>"
+     "</article></body></html>",
+     NULL},
+    {"https://a.test/css/i.css", "text/css",
+     "@charset \"utf-8\"; @layer base; @import url(\"sub/j.css\") screen;"
+     "@import url(print2.css) print; @IMPORT \"i.css\" supports(display: "
+     "grid); .k{display:block}",
+     NULL},
+    {"https://a.test/css/sub/j.css", "text/css",
+     "@import 'k2.css' layer(x); .j,.k{display:none}", NULL},
+    {"https://a.test/css/sub/k2.css", "text/css", ".m{display:none}", NULL},
+    {"https://a.test/css/s.css", "text/css",
+     ".s{display:none} @import 'late.css';", NULL},
+    {"https://a.test/css/late.css", "text/css", ".late{display:none}", NULL},
 };
 
 static const char MOVED[] =
@@ -441,6 +464,24 @@ int main(void) {
   settle(&p);
   CTUI_TEST_ASSERT(g_asked - asked == 4 && !has_line(&p, "hidden by a sheet"),
                    "reload: the sheets come again too (%d asked)",
+                   g_asked - asked);
+
+  /* @import */
+  asked = g_asked;
+  ctui_wm_page_open(&p, "https://a.test/imports");
+  settle(&p);
+  CTUI_TEST_ASSERT(!has_line(&p, "hidden by an import") &&
+                       has_line(&p, "its importer wins") &&
+                       !has_line(&p, "hidden two deep") &&
+                       !has_line(&p, "hidden by a style's") &&
+                       has_line(&p, "a late import is not one") &&
+                       has_line(&p, "imported page"),
+                   "imported sheets cascaded before their importer, each "
+                   "relative to its sheet (%s / %s)",
+                   vline(&p, 0), vline(&p, 1));
+  CTUI_TEST_ASSERT(g_asked - asked == 5,
+                   "the page and four sheets fetched: not the print one, the "
+                   "late one or a sheet importing itself (%d asked)",
                    g_asked - asked);
 
   ctui_wm_page_free(&p);

@@ -46,12 +46,13 @@ shown as such (a README's `.md` by its type or name).
 
 **The page's own styles** count where a terminal can follow them: the
 page's `<style>`s, the sheets it links to (`<link rel=stylesheet>`) and
-`style="..."` attributes, cascaded the way a browser does (selectors, specificity,
+those they `@import`, and `style="..."` attributes, cascaded the way a browser does (selectors, specificity,
 `!important`, inheritance, `var()`, CSS nesting, `@media` / `@supports`).
 What the page hides stays hidden -- `display: none`, `visibility`, and the
 ways pages hide text from the eye but not from screen readers ("Skip to
 content", "Opens in a new tab"): off-screen, clipped to nothing, 1 px,
-`opacity: 0`; generated text (`::before` / `::after`) shows; bold,
+`opacity: 0`; generated text (`::before` / `::after`) shows, `<q>`'s
+quotes too (“outer ‘inner’”, or the page's `quotes`); bold,
 italic, underline, strike-through, small (dim) and big (bold) text, upper
 / lower case, centred and right-aligned text, kept white space and list
 markers (`list-style: none`
@@ -65,8 +66,9 @@ The linked sheets are fetched once the page is there, through the same
 cache: it shows at once and is laid out again, your place kept, when the
 last of them comes (a sheet that doesn't come within 10 s is left out).
 The last 64 sheets (12 MB) stay in memory, so a site's next page and
-going back are styled straight away; ctrl+r fetches them again too. Not
-yet: a sheet's `@import`s.
+going back are styled straight away; ctrl+r fetches them again too. A
+sheet's `@import`s (relative to it, their media and `supports()`
+honoured) come the same way and cascade before it.
 
 | Key | |
 | --- | --- |

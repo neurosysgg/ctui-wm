@@ -239,12 +239,16 @@ typedef struct {
   const CTUI_WM_MARKUP_PAGE *info;
 } LINKED;
 
-static const char *linked_get(void *ctx, const char *href, size_t *len) {
+static const char *linked_get(void *ctx, const char *from, const char *href,
+                              size_t *len, const char **where) {
   LINKED *l = ctx;
   CTUI_WM_PAGE *p = l->p;
   char base[4096], url[4096];
-  if (!l->info->base[0] ||
-      ctui_wm_url_join(p->cur.url, l->info->base, base, sizeof base) != 0) {
+  /* an @import is relative to its sheet */
+  if (from) {
+    snprintf(base, sizeof base, "%s", from);
+  } else if (!l->info->base[0] || ctui_wm_url_join(p->cur.url, l->info->base,
+                                                   base, sizeof base) != 0) {
     snprintf(base, sizeof base, "%s", p->cur.url);
   }
   if (ctui_wm_url_join(base, href, url, sizeof url) != 0 || !is_web(url)) {
@@ -257,6 +261,7 @@ static const char *linked_get(void *ctx, const char *href, size_t *len) {
   }
   h->used = p->shows;
   *len = h->len;
+  *where = h->url;
   return h->body;
 }
 

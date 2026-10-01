@@ -743,31 +743,53 @@ static int query(int argc, char **argv) {
 /* dump's linked sheets: fetched as the page asks, kept until it's laid
  * out */
 typedef struct {
+  char *body;
+  size_t len;
+  char *url; /* where it came from, after redirects */
+} GOT;
+
+typedef struct {
   CTUI_WM_FETCH *fx;
   const char *url; /* the page's, after redirects */
   const CTUI_WM_MARKUP_PAGE *info;
-  char **bodies;
+  GOT *got;
   int n;
 } SHEETS;
 
-static const char *dump_sheet(void *ctx, const char *href, size_t *len) {
+static const char *dump_sheet(void *ctx, const char *from, const char *href,
+                              size_t *len, const char **where) {
   SHEETS *sh = ctx;
   char base[4096], url[4096];
-  if (!sh->info->base[0] ||
-      ctui_wm_url_join(sh->url, sh->info->base, base, sizeof base) != 0) {
+  /* an @import is relative to its sheet */
+  if (from) {
+    snprintf(base, sizeof base, "%s", from);
+  } else if (!sh->info->base[0] || ctui_wm_url_join(sh->url, sh->info->base,
+                                                    base, sizeof base) != 0) {
     snprintf(base, sizeof base, "%s", sh->url);
   }
   if (ctui_wm_url_join(base, href, url, sizeof url) != 0 ||
       (strncmp(url, "https://", 8) && strncmp(url, "http://", 7))) {
     return NULL;
   }
-  char **g = realloc(sh->bodies, sizeof *g * (size_t)(sh->n + 1));
+  /* one asked for again (two pages' links, an @import cycle) */
+  for (int i = 0; i < sh->n; i++) {
+    if (!strcmp(sh->got[i].url, url)) {
+      *len = sh->got[i].len;
+      *where = sh->got[i].url;
+      return sh->got[i].body;
+    }
+  }
+  GOT *g = realloc(sh->got, sizeof *g * (size_t)(sh->n + 1));
   if (!g) {
     return NULL;
   }
-  sh->bodies = g;
+  sh->got = g;
   CTUI_WM_FETCHED r;
-  if (!sh->fx && !(sh->fx = fetcher())) {
+  /* one at a time, as a page view would (all at once): no gap */
+  if (!sh->fx && (sh->fx = fetcher())) {
+    ctui_wm_fetch_pace(sh->fx, NULL, 0);
+  }
+  if (!sh->fx) {
     return NULL;
   }
   if (get(sh->fx, url, "text/css,*/*;q=0.1", &r) != 0) {
@@ -775,12 +797,19 @@ static const char *dump_sheet(void *ctx, const char *href, size_t *len) {
     return NULL;
   }
   const char *body = NULL;
-  if (r.status == 200 && r.body && strncmp(r.type, "text/html", 9)) {
-    body = sh->bodies[sh->n++] = r.body;
+  char *at = r.url ? r.url : strdup(url);
+  if (at && r.status == 200 && r.body && strncmp(r.type, "text/html", 9)) {
+    sh->got[sh->n++] = (GOT){.body = r.body, .len = r.len, .url = at};
+    body = r.body;
     *len = r.len;
+    *where = at;
     r.body = NULL;
+    r.url = NULL;
   } else {
     fprintf(stderr, "ctui-web: %s: no sheet (HTTP %d)\n", url, r.status);
+    if (at != r.url) {
+      free(at);
+    }
   }
   ctui_wm_fetched_free(&r);
   return body;
@@ -818,9 +847,10 @@ static int dump(int argc, char **argv) {
                           css && url[0] ? &linked : NULL);
   free(page.s);
   for (int i = 0; i < sh.n; i++) {
-    free(sh.bodies[i]);
+    free(sh.got[i].body);
+    free(sh.got[i].url);
   }
-  free(sh.bodies);
+  free(sh.got);
   ctui_wm_fetch_free(sh.fx);
   CTUI_WM_MARKUP_LINES l = {0};
   if (!m || ctui_wm_markup_layout(m, width, &l) != 0) {

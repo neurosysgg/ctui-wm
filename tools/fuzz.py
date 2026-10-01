@@ -372,7 +372,13 @@ def seeds(name):
                 [b"p\0<link rel=stylesheet href=a.css><style>p{x:y}</style>"
                  b"<link rel='alternate stylesheet' href=b><link rel=stylesheet"
                  b" media=print href=c><link REL=StyleSheet href=d disabled>"
-                 b"<p class=x>t" + sheet])
+                 b"<p class=x>t" + sheet] +
+                [b"q\0<link rel=stylesheet href=a.css><style>@import 'b'"
+                 b";</style><p><q>a<q>b</q></q>\0@charset 'x';@import url("
+                 b"a.css) layer(l) supports(display:grid) screen;@import "
+                 b"'c' supports(not (a:b));@import 'd' print;q{quotes:'<' '>'"
+                 b" '(' ')'} p{quotes:none} q::after{content:close-quote "
+                 b"no-open-quote} @import 'late';"])
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",

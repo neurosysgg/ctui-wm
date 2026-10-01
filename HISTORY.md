@@ -1914,6 +1914,44 @@ Estimate: a session each.
 
 ## Session log
 
+Session 119 (2026-10-01): w1's `@import` and `<q>`'s quotes.
+- **@import** (css.c): the parser keeps a sheet's imports (only before
+  its first rule or other at-rule; @charset / @layer statements may
+  come first), url("x") / url(x) / "x", `layer` / `layer(x)` skipped,
+  `supports(decl | cond)` and the media query list evaluated at parse
+  time; `sh->imports` (hrefs in the pool). An at-statement without `;`
+  at the sheet's end now counts (it was dropped).
+- **The lookup** (`CTUI_WM_CSS_LINKED.get`) gained `from` (the URL of
+  the sheet the href is in, NULL = the page) and `*url` (where the
+  sheet it hands back is), so an import resolves against its sheet.
+  `ctui_wm_css_page_sheets()` gathers depth first: imports, then the
+  sheet (8 deep, 64 imported a page, a URL already on the chain cut).
+  `<style>`s in a row stay one sheet, but one with an @import starts its
+  own. page.c's lookup hands back the kept sheet's URL; the page view's
+  re-parse-when-the-last-comes already covered sheets found on a
+  re-parse. `ctui-web dump`: sheets kept by URL (asked again: no
+  fetch), and no 1 s gap between them (the CLI's pacing is for queries;
+  /order's three sheets took 2 s).
+- **Quotes** (cascade.c): `q::before/::after` open-/close-quote in the
+  UA sheet; `quotes` (P_QUOTES: string pairs, none, auto; inherited,
+  copied into the cascade's own buffer since the style attributes' pool
+  moves); the depth per node (quotes open around its children), so a
+  quote in a quote gets ‘ ’ and the last pair repeats past the list;
+  `no-open-quote` opens one without text.
+- **Checked**: css_test +16 (import forms, conditions, placement, a
+  late or nested one ignored; quotes nesting, pairs, none, auto, a page
+  turning them off), page_test +2 (a linked sheet's imports two deep
+  relative to it, a `<style>`'s relative to the page, print / late /
+  self-import not fetched: 5 requests); 3782/0; SAN on css/page/markup/
+  web suites; lint 0 new; fuzz `css` 4 min (a seed with imports and
+  quotes) and `markup` 2 min clean. tools/css_site.py: /import (a page
+  of cases, the log shows the fetches) and quotes on /features; every
+  page clean under `dump`. Real sites: Debian (`debian.css` imported)
+  147 -> 165 lines (its styles apply: skip link gone, nav a row, upper
+  case headings; its date badges as stacked blocks, w2's to fix),
+  Python docs 134 -> 126, kernel.org unchanged.
+- Not done: colours, counters.
+
 Session 118 (2026-10-01): sessions 115 + 117 committed, then w1's
 linked style sheets.
 - **Committed**: the user tried Wikipedia, ArchWiki, the tree and the

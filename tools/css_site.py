@@ -12,6 +12,8 @@ back should fetch none (the page view keeps them), ctrl+r all again.
 The convention on every page: a line starting "OK" should show, a line
 starting "FAIL" should not -- if you can read a FAIL, that case is broken.
 "KNOWN" lines are what isn't done yet (they show for now).
+/import's log: imp/main.css, then what it imports (deep/two.css after
+one.css, from imp/deep/), never print.css or late.css.
 
 /slow.css answers after --slow ms (default 3000): /slow shows first
 without it, then is laid out again when it comes -- scroll down before it
@@ -32,7 +34,8 @@ def page(title, body, head=""):
             "<a href=\"/order\">order</a> · <a href=\"/skip\">skipped</a> · "
             "<a href=\"/base\">base</a> · <a href=\"/slow\">slow</a> · "
             "<a href=\"/again\">again</a> · <a href=\"/features\">"
-            "features</a> · <a href=\"/reader\">reader</a></nav>"
+            "features</a> · <a href=\"/import\">import</a> · "
+            "<a href=\"/reader\">reader</a></nav>"
             "<article><h1>%s</h1>%s</article></body></html>"
             % (title, head, title, body))
 
@@ -54,6 +57,8 @@ again, your place kept)</li>
 <li><a href="/again">again</a>: the same sheets as /order: no fetch</li>
 <li><a href="/features">features</a>: what the sheets can do in a
 terminal</li>
+<li><a href="/import">import</a>: @import, from a linked sheet and a
+&lt;style&gt;, nested, with conditions</li>
 <li><a href="/reader">reader</a>: reader mode keeps the sheets</li>
 </ul>
 <p class="hide-a">FAIL: /css/a.css (hides .hide-a) wasn't applied</p>
@@ -145,9 +150,28 @@ this page and no sheet (they're kept), and it's styled at once.</p>
 <p class="off">FAIL: moved off screen (left: -9999px)</p>
 <p class="gone-opacity">FAIL: opacity 0</p>
 <div class="has-hide"><p class="x">FAIL: hidden by :has()</p></div>
-<p class="imported">KNOWN: @import isn't followed yet, so this shows (it
-should be hidden by imported.css)</p>
+<p class="imported">FAIL: hidden by imported.css (an @import)</p>
+<p>OK: <q>quoted by the UA</q>, <q>outer <q>inner</q> pair</q></p>
+<p class="guil">OK: <q>guillemets from quotes:</q></p>
+<p class="noq">OK: <q>no quotes here (quotes: none)</q></p>
 """, '<link rel=stylesheet href="/css/features.css">'),
+
+    "/import": page("@import", """
+<p class="one">FAIL: imp/one.css (imported by imp/main.css) hides this</p>
+<p class="two">FAIL: imp/deep/two.css (imported by one.css, relative to
+it) hides this</p>
+<p class="over">OK: one.css hides this, main.css's own rule after its
+@import shows it again</p>
+<p class="cond">FAIL: imp/cond.css (screen and supports(display: grid))
+hides this</p>
+<p class="print">OK: an @import for print isn't followed</p>
+<p class="late">OK: an @import after a rule doesn't count</p>
+<p class="styled">FAIL: imp/style.css, imported by a &lt;style&gt;
+(relative to the page), hides this</p>
+<p class="loop">OK: imp/loop.css imports itself (cut, no endless fetch)
+and shows this again</p>
+""", '<link rel=stylesheet href="/imp/main.css">'
+     '<style>@import "imp/style.css";</style>'),
 
     "/reader": page("Reader mode", """
 <p>Reader mode keeps only this article, but the page's sheets come along:
@@ -178,6 +202,21 @@ SHEETS = {
     "/css/abs.css": ".hide-abs{display:none}",
     "/css/imported.css": ".imported{display:none}",
     "/slow.css": ".slow{display:none}",
+    "/imp/main.css": """@charset "utf-8";
+@import url("one.css");
+@import 'cond.css' layer(x) supports(display: grid) screen;
+@import url(print.css) print;
+@import "loop.css";
+.over{display:block}
+@import "late.css";
+""",
+    "/imp/one.css": '@import "deep/two.css"; .one,.over{display:none}',
+    "/imp/deep/two.css": ".two{display:none}",
+    "/imp/cond.css": ".cond{display:none}",
+    "/imp/print.css": ".print{display:none}",
+    "/imp/late.css": ".late{display:none}",
+    "/imp/style.css": ".styled{display:none}",
+    "/imp/loop.css": '@import "loop.css"; .loop{display:block}',
     "/css/features.css": """
 @import url(imported.css);
 :root{--gone:none}
@@ -197,6 +236,8 @@ SHEETS = {
 .off{position:absolute;left:-9999px}
 .gone-opacity{opacity:0}
 .has-hide:has(> .x){display:none}
+.guil{quotes:"\\AB" "\\BB"}
+.noq{quotes:none}
 """,
 }
 
