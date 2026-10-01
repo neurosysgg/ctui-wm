@@ -12,7 +12,7 @@ Session 119 built w1's `@import` (a sheet's imports fetched through the
 same lookup, relative to their sheet, cascaded before it) and `<q>`'s
 quotes (UA quotes by nesting, the `quotes` property); HISTORY.md session
 119. Tests 3782/0, SAN, lint, fuzz clean; `tools/css_site.py` has an
-/import page. Not committed yet.
+/import page. Committed (78b3f34), user-confirmed.
 
 Session 118 committed sessions 115 and 117 (split apart: fc32c60 i6b,
 577646f w0 + w1; both user-confirmed) and built the linked style sheets
@@ -241,9 +241,8 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**@import and quotes are built** (session 119, not committed): try
-`tools/css_site.py` -> /import and /features (`<q>`s), then commit when
-asked.
+**@import and quotes are built** (session 119, committed 78b3f34,
+user-confirmed).
 **Next in the web subset** (notes/web-subset.md): w1's rest -- colours
 mapped onto the look (a colour per run), counters;
 CSS-only menus (a `:checked` toggle, LWN's "Content ▶") are a w2-ish
