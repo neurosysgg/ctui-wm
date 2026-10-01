@@ -125,8 +125,10 @@ is:
   any widget (a plugin's too) may use from the process it runs in
 - `src/app/`: the built-in apps' shell (only they link it)
 - `src/markup/`: markdown and HTML for the terminal: one document model,
-  a front end for each, the layout and the scrolling view (the apps link
-  it; the zones don't)
+  a front end for each, the layout and the scrolling view; HTML goes
+  through its element tree (`dom.c`) and CSS (`css.c` sheets, `select.c`
+  selectors, `cascade.c` computed styles) on the way (the apps link it;
+  the zones don't)
 - `apps/NAME/` -> `ctui-NAME`: `apps/NAME/*.c` is the logic (the tests
   link it), `apps/NAME/ui/` the screen (only the app links it; private
   state behind `ui/NAME_internal.h`)

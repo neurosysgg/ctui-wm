@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 
 #include "browser.h"
+#include "inspector.h"
 #include "results.h"
 
 #include "app/pagelook.h"
@@ -33,7 +34,7 @@ enum { BTN_BACK, BTN_FWD, BTN_LOAD, BTNS };
 
 static CTUI_WM_APPSHELL *g_sh;
 static CTUI_APP g_app;
-static CTUI_WIDGET g_bar_w, g_page_w, g_status_w;
+static CTUI_WIDGET g_bar_w, g_page_w, g_tree_w, g_status_w;
 static CTUI_WM_PAGE g_page;
 static CTUI_WM_FETCH *g_fx;
 /* the sites whose results and wiki articles are pages of ours */
@@ -269,20 +270,25 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                          : (CTUI_CELL){.fg = st->dim_fg, .bg = st->bg};
   fill(self, comp, 0, 0, self->w, &face);
   /* the keys, as many as leave the left side room */
+  const char *ihint = ctui_wm_inspector_hint(self->w >= 130);
   const char *hint =
       g_editing ? "Enter go · Esc back to the page"
+      : ihint   ? ihint
       : self->w >= 130
-          ? "Tab links · Enter follow · ⌫ back · r reader · o browser · "
-            "y copy · ^L address · q quit"
-      : self->w >= 90 ? "Tab links · ⌫ back · r reader · o browser · ^L go"
+          ? "Tab links · Enter follow · ⌫ back · r reader · s select · "
+            "t tree · o browser · ^L address · q quit"
+      : self->w >= 90 ? "Tab links · ⌫ back · r reader · s select · t tree"
                       : "⌫ back · ^L go";
   int hw = ctui_utf8_width(hint);
   int left = self->w - hw - 2;
   char what[1200];
   const char *link = ctui_wm_markup_view_link(&g_page.view);
   char abs[4096];
+  const char *found = ctui_wm_inspector_status();
   if (g_status[0]) {
     snprintf(what, sizeof what, "%s", g_status);
+  } else if (found) {
+    snprintf(what, sizeof what, "%s", found);
   } else if (g_page.err[0]) {
     snprintf(what, sizeof what, "%s", g_page.err);
   } else if (g_page.job) {
@@ -297,7 +303,9 @@ static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     what[0] = '\0';
   }
   int is_err = (g_status[0] && g_status_err) || (!g_status[0] && g_page.err[0]);
-  if (left > 4) {
+  if (left > 4 && ctui_wm_inspector_prompting()) {
+    ctui_wm_inspector_prompt(self, comp, 1, left);
+  } else if (left > 4) {
     ctui_widget_puts_cut(self, comp, 0, 1, what, left,
                          is_err ? st->error_fg : st->fg, st->bg);
     if (g_look) {
@@ -320,7 +328,15 @@ static void bar_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 static void page_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->x = 0;
   self->y = 1;
-  self->w = comp->cols;
+  self->w = comp->cols - ctui_wm_inspector_width(comp->cols);
+  self->h = comp->rows > 2 ? comp->rows - 2 : 1;
+}
+
+/* the inspector's element tree, at the page's right */
+static void tree_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->w = ctui_wm_inspector_width(comp->cols);
+  self->x = comp->cols - self->w;
+  self->y = 1;
   self->h = comp->rows > 2 ? comp->rows - 2 : 1;
 }
 
@@ -372,6 +388,15 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       edit(0);
     } else {
       ctui_entry_key(&g_addr, kp);
+    }
+    return 1;
+  }
+  int tree_was = ctui_wm_inspector_width(100);
+  if (ctui_wm_inspector_key(kp)) {
+    if (ctui_wm_inspector_width(100) != tree_was) {
+      /* the panel came or went: the page and it laid out again */
+      ctui_widget_init(&g_page_w, g_app.comp);
+      ctui_widget_init(&g_tree_w, g_app.comp);
     }
     return 1;
   }
@@ -453,6 +478,9 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (g_editing && m->action == CTUI_MOUSE_PRESS) {
     edit(0);
   }
+  if (ctui_wm_inspector_mouse(&g_tree_w, m)) {
+    return 1;
+  }
   int what = ctui_wm_page_mouse(&g_page, &g_page_w, m);
   did(what);
   return what != CTUI_WM_PAGE_NONE;
@@ -523,11 +551,20 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   ctui_get_termsize(&rows, &cols);
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
   look_colours();
+  /* @media sees the terminal: its cells as px, the paper's darkness */
+  unsigned luma = ((g_field >> 16 & 255) * 299 + (g_field >> 8 & 255) * 587 +
+                   (g_field & 255) * 114) /
+                  1000;
+  ctui_wm_markup_set_viewport(cols, rows, !g_look || luma < 128);
   g_bar_w = ctui_widget_make(0, 0, 0, 0, NULL, bar_render, bar_layout);
   g_page_w = ctui_widget_make(0, 0, 0, 0, NULL, page_render, page_layout);
+  g_tree_w =
+      ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_inspector_render, tree_layout);
   g_status_w = ctui_widget_make(0, 0, 0, 0, NULL, status_render, status_layout);
-  CTUI_WIDGET *widgets[] = {&g_bar_w, &g_page_w, &g_status_w};
-  if (ctui_app_init(&g_app, widgets, 3, rows, cols) != 0) {
+  ctui_wm_inspector_init(&(CTUI_WM_INSPECTOR){
+      .page = &g_page, .style = &g_sh->style, .status = status, .copy = copy});
+  CTUI_WIDGET *widgets[] = {&g_bar_w, &g_page_w, &g_tree_w, &g_status_w};
+  if (ctui_app_init(&g_app, widgets, 4, rows, cols) != 0) {
     ctui_shutdown();
     ctui_wm_fetch_free(g_fx);
     fprintf(stderr, "ctui-web: can't set up the app\n");
@@ -547,6 +584,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
 
   ctui_app_run(&g_app, screen, 0);
 
+  ctui_wm_inspector_free();
   ctui_wm_page_free(&g_page);
   ctui_wm_fetch_free(g_fx);
   ctui_wm_sites_free(&g_sites);

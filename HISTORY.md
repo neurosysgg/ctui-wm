@@ -1914,6 +1914,76 @@ Estimate: a session each.
 
 ## Session log
 
+Session 117 (2026-10-01, overnight): the web subset's w0 + w1 (without
+colours and linked sheets) and the selector engine in the user's hands
+(their ask going to bed: "look at the html/css engine study and do as
+much as you'd like; make the CSS query engine, which we'll need anyway,
+exposed to the user -- navigate by selector, the markup tree maybe --
+once it gets into the browser"). notes/web-subset.md "Built" has the
+detail; in short:
+- **The element tree** `src/markup/dom.c` (dom.h): lenient HTML ->
+  nodes in one array (omitted end tags, raw text, void/foreign, stray
+  `</p>` = empty p as browsers do, 256 deep at most), attributes as
+  written + decoded, text, a tidy start tag, a unique path selector.
+  html.c walks it instead of streaming tags (its handlers kept: the old
+  markup tests passed unchanged but one -- a stray `</p>` -- which now
+  matches browsers), recording each element's first/after-last span:
+  `ctui_wm_markup_dom()`, `_node_spans()`, `_node_lines()` (lines laid
+  out now keep each line's running highest span, `line_span`).
+- **CSS** in `src/markup/` (not `src/css/`: html.c needs the cascade and
+  the cascade the tree + markup's entities; one module, no cycle):
+  `css.c` tokens (css-syntax-3, escapes: `.sm\:flex`), sheets (error
+  recovery per declaration / rule, nesting unfolded textually as
+  `:is(parent)`, @media incl. ranges, @supports incl. selector(),
+  @layer contents), `select.c` (level 4 minus namespaces; `:has()`
+  relative; Servo's early give-up so descendant chains stay linear;
+  `:contains()` for people), `cascade.c` (UA sheet as CSS text, rules
+  indexed by rightmost id/class/tag, origin/specificity/order/!important,
+  style attributes, inheritance, `var()` chains, align= as the lowest
+  author word; computed: display, gone (display none + the sr-only
+  idioms + max-height 0 / opacity 0 / text-indent), visibility, white-
+  space, text-transform, weight/style/size/decoration -> attrs, mono ->
+  code, list-style-type, text-align, ::before/::after content).
+- **html.c on it**: a gone subtree skipped; a block tag made inline has
+  no block (nav `li`s in a row), an inline one made block gets one;
+  white-space pre on a block = a `<pre>`; pre-line breaks; case; font-size
+  0 text hidden; list markers per item (`MU_NODE.mark`, layout draws
+  none/disc/circle/square/decimal/alpha/roman, no column when none);
+  `talign` padding wrapped lines (not while a table measures cells: that
+  was 16k spaces). w0: form controls as `[ … ]` / ☑ / (•) / `[ Two ▾ ]`,
+  details (▸ summary only when closed), sup/sub to ² ₂, mark, video/
+  audio/iframe/embed/object as link lines, svg `<title>`. Reader mode
+  carries the page's `<style>`s (in a head) into its content. `<q>`'s
+  UA quotes left out: LWN turns them off in its linked sheet and writes
+  its own (doubled otherwise).
+- **ctui-web** (apps/web/inspect.c logic, ui/inspector.c screen): `s`/`/`
+  a selector (errors said with their column), `n`/`N`, the match marked
+  in the SEL colours through the view's new mark range and scrolled into
+  view; `t` the element tree panel at the right (outline with folding,
+  cursor's element marked, `y` copy its path, `x` its path into the
+  finder, Tab keys to the page and back, mouse); `ctui-web query` (text /
+  --html / --attr= / --path / --tree / --count; exit 0/1/2) and
+  `ctui-web dump` (laid-out text; handy to compare pages headless). The
+  viewport for @media = the terminal (cols x 8 px), dark from the look's
+  field.
+- **Found on the way**: the anchor list's de-duplication was O(n^2)
+  (Wikipedia: 149 ms of which ~100 ms anchors) -> a hash set, 52 ms now.
+- **Checked**: tests 3758/0 (css_test 177, webinspect_test 36, markup
+  86: +3 cases), SAN on the touched suites, lint 0 new (cppcheck's
+  null checks, a stream-read loop), deps clean, clang-format. Fuzz `css`
+  (new: selector + HTML + sheet, the tree's links, each match's path
+  unique, outline, cascade) found reads past a sheet cut inside a nested
+  block (fixed + regression test), then 10 min clean. Headless in
+  pty_harness against a local copy of Wikipedia/LWN/GitHub/BBC/HN:
+  queries, marks, the tree, `x`/Enter; `dump --all` before/after the
+  cascade: Wikipedia's hidden duplicates ("(2008-09-30)", "Unsupported:",
+  the short description) and GitHub's hidden alerts gone, plainlists
+  without bullets.
+- Not done (PLAN.md Next): `<link rel=stylesheet>` (page.c: session
+  115's uncommitted work was there), colours, GET forms, details by key.
+  Committed (after session 115's, split out of the shared files) at the
+  start of session 118, user-confirmed working.
+
 Session 115 (2026-10-01): i6b, ctui-web's results and wikis (PLAN.md's
 integrations); first the leftover WIP and the user's cache note.
 - **Committed first**: another session's URL-open WIP (appshell opens a

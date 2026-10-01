@@ -6,7 +6,36 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-09-30, session 114)
+## State (2026-10-01, session 117)
+
+Session 117 (overnight, the user asleep: "do as much as you'd like; the
+CSS query engine exposed to the user in the browser") built the web
+subset study's w0 and most of w1 (notes/web-subset.md "Built"; HISTORY.md
+session 117): HTML now goes through an element tree (`src/markup/dom.c`)
+and CSS (`css.c` sheets with @media/@supports/nesting, `select.c`
+selectors level 4, `cascade.c` computed styles) before html.c lays it
+out -- what pages hide stays hidden (sr-only text, mail preheaders,
+`display:none`), generated content, list styles, text-align, case, white
+space, bold/italic/small from CSS; form controls, `<details>`, sup/sub,
+media as link lines. In ctui-web: `s` finds elements by a CSS selector
+(`n`/`N`, marked on the page), `t` the element tree as a panel, and
+`ctui-web query SEL [URL|FILE]` / `ctui-web dump` from a shell. Tests
+3758/0 (css_test, webinspect_test new), SAN, lint clean, fuzz `css`
+(new) clean after two fixes. Committed after session 115's, user-
+confirmed working (Wikipedia, ArchWiki, the tree and the selectors).
+
+Session 115 built i6b, ctui-web's results and wikis (HISTORY.md session
+115): a site search whose entry says how (`"results"`: a JSON API's
+list and fields as data; `"wiki"`: a MediaWiki's api.php; `"feed"`:
+OpenSearch's results feed) is shown as a page of results under the
+site's own URL, a wiki's articles read through api.php (links between
+them stay in the app); all in the page view's history. 8 APIs + 4
+wikis shipped. Also committed the leftover URL-open WIP (6c36d16) and
+parked the user's JSON index/cache engine note (notes/, de716fc: our
+JSON is KB-sized; it fits big outside JSON instead). Tests 3538/0, SAN,
+lint, fuzz `sites` clean; headless-verified against every shipped
+API. Committed (fc32c60, split out of the shared files), user-confirmed
+working.
 
 Session 114 built i5, the page view (HISTORY.md session 114): reader
 mode (`src/markup/reader.c`), anchors (HTML ids, markdown slugs), the
@@ -195,6 +224,20 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
+**Next in the web subset** (notes/web-subset.md): w1's rest --
+`<link rel=stylesheet>` fetched through the page view's cache (page.c:
+the sheets after the page, re-parsed when they come), colours mapped
+onto the look (a colour per run), `@import`; then w2 (a box tree in
+cells: flex rows side by side), w3.
+
+**i6b is built** (session 115, committed, user-confirmed). Decided (user, session
+115): a wiki article's infobox moves after the lead paragraph (done);
+the launcher keeps opening searches in the browser (for now); GitHub's
+full "updated" timestamp is fine. Left
+from i6b: suggestions while typing (off by default in the plan), tabs
+(Search / Wiki / Page) dropped: the address bar + history does it.
+**Next: i7** (Gemini + Gopher), or a pile item.
+
 **i5 is built** (session 114, committed, user-confirmed working): try it --
 `./ctui-web https://lwn.net/Articles/1000000/` (or `make install`, then
 `ctui-web ...`) in a kitty tab: the toolbar's drawn buttons, the page on
@@ -202,8 +245,7 @@ the look's field, links in the purple; Tab / Enter / ⌫ / r / o. In
 ctui-feeds: an item's links and linked page open in it. Then commit
 when asked. Worth their eye: whether the lightened accent (#9979d3 for
 #8058c8) reads well, and whether the item text in ctui-feeds should
-keep the look's paper too (it does now). **Next: i6b** (ctui-web's
-Search results + Wiki pages, on this view), or a pile item.
+keep the look's paper too (it does now).
 
 **ctui-mail sending** (session 110, committed, user-confirmed working):
 if not done yet, `make install` and a first mail from one of their own
@@ -1152,6 +1194,12 @@ steps so `html.c` and the shared helpers have one writer at a time.
     the description document read by xml.c; a tool re-probes the
     shipped list. Importers for lists the user has (their Zen keyword
     searches, a DDG bang list copy), not a shipped copy of those.
+  - **i6b done** (session 115, HISTORY.md; user-confirmed): results and wikis as pages in the page view (a source
+    hook in page.c, apps/web/results.c), not tabs; `"results"` /
+    `"wiki"` / `"feed"` in the registry. DDG html (captcha for bots)
+    and Marginalia's API (gone) didn't work: general web search stays
+    in the browser. Left: suggestions while typing; the open questions
+    under Next.
   - **i6b. ctui-web: results + Wiki** (~1-2 sessions, after i5). Pages
     like ctui-git's: **Search** = the registry's results view: an
     entry's OpenSearch RSS/Atom results through the feed parser, a JSON
@@ -1479,11 +1527,13 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 - The web's common HTML/CSS subset (notes/web-subset.md, session
   116): ~60 of ~830 CSS properties get documents "mostly there", ~35
   of the top 100 mean nothing in cells; w0 HTML to the end (forms,
-  details, ...), w1 `src/css/` cascade without new layout (hiding,
-  colours, generated content), w2 a box tree in cells (flex), w3 grid +
+  details, ...), w1 cascade without new layout (hiding, colours,
+  generated content), w2 a box tree in cells (flex), w3 grid +
   positioning; no JS. Plan agreed; first consumers ctui-mail and
-  ctui-feeds (ctui-web is worked on in parallel); colours start close
-  to the system theme (author colours at most mapped onto it).
+  ctui-feeds; colours start close to the system theme (author colours
+  at most mapped onto it). **Session 117 built w0 and w1 but colours and
+  linked sheets** (in `src/markup/`, see Next); left: GET forms
+  submitted, details folded by key, w1's rest, w2, w3.
 - A supervisor *crash* (or `systemctl restart`) still takes the zones
   down; possible: `KillMode=process` + the handoff written to
   `$XDG_RUNTIME_DIR` on every change + adopting non-children by pidfd

@@ -11,6 +11,7 @@ void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CTUI_WM_MARKUP *doc) {
   v->sel = -1;
   v->goto_anchor[0] = '\0';
   v->goto_top = 0;
+  v->mark_from = v->mark_to = 0;
   v->width = 0; /* laid out on the next render */
 }
 
@@ -51,6 +52,27 @@ void ctui_wm_markup_view_place(CTUI_WM_MARKUP_VIEW *v, int top, int sel) {
   } else {
     scroll_to(v, top);
   }
+}
+
+int ctui_wm_markup_view_node(CTUI_WM_MARKUP_VIEW *v, int node) {
+  int from, to;
+  if (!ctui_wm_markup_node_spans(v->doc, node, &from, &to)) {
+    v->mark_from = v->mark_to = 0;
+    return 0;
+  }
+  v->mark_from = from;
+  v->mark_to = to;
+  int first, last;
+  if (v->width &&
+      ctui_wm_markup_node_lines(v->doc, &v->lines, node, &first, &last)) {
+    if (first < v->top || last >= v->top + v->page) {
+      /* all of it if it fits, else its start; a line of what's before */
+      int fits = last - first + 1 <= v->page - 1;
+      scroll_to(v, fits && last >= v->top + v->page ? last - v->page + 2
+                                                    : first - 1);
+    }
+  }
+  return 1;
 }
 
 /* the next link (dir 1) or previous one (-1) from the selected one, by
@@ -174,7 +196,7 @@ const char *ctui_wm_markup_view_link(const CTUI_WM_MARKUP_VIEW *v) {
                                                  : NULL;
 }
 
-static CTUI_CELL role_cell(const CTUI_WM_MARKUP_VIEW *v, int role) {
+CTUI_CELL ctui_wm_markup_view_cell(const CTUI_WM_MARKUP_VIEW *v, int role) {
   if (v->roles) {
     return v->roles[role];
   }
@@ -316,16 +338,17 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
     int col = 0;
     for (uint32_t i = line->run; i < line->run + line->nrun; i++) {
       const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[i];
-      CTUI_CELL cell = role_cell(v, x->role);
+      CTUI_CELL cell = ctui_wm_markup_view_cell(v, x->role);
       cell.attr |= x->attr;
-      if (x->link >= 0 && x->link == v->sel) {
-        cell = role_cell(v, CTUI_WM_MARKUP_SEL);
+      if ((x->link >= 0 && x->link == v->sel) ||
+          (x->span >= v->mark_from && x->span < v->mark_to)) {
+        cell = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_SEL);
         cell.attr |= x->attr;
       }
       col = draw(self, comp, r, col, w, v->lines.text + x->off, x->len, &cell);
     }
     if (line->fill) {
-      CTUI_CELL cell = role_cell(v, line->fill);
+      CTUI_CELL cell = ctui_wm_markup_view_cell(v, line->fill);
       for (; col < w; col++) {
         ctui_widget_putc_cell(self, comp, r, col, ' ', &cell);
       }

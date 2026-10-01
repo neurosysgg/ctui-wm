@@ -5,13 +5,16 @@
 #define _DEFAULT_SOURCE
 
 #include "browser.h"
+#include "inspect.h"
 #include "opensearch.h"
 #include "siteimport.h"
 
 #include "app/appshell.h"
+#include "base/charset.h"
 #include "base/jsonedit.h"
 #include "base/sites.h"
 #include "http.h"
+#include "markup/markup.h"
 #include "net.h"
 #include "web/feed.h"
 #include "web/fetch.h"
@@ -60,6 +63,14 @@ static void usage(FILE *f) {
           "(https://duckduckgo.com/bang.js)\n"
           "  sites check [KEY...]  each site's search tried; what doesn't "
           "answer\n"
+          "  dump [URL|FILE|-] [--all] [--width=N]   the page as text, laid "
+          "out\n"
+          "                        (reader mode unless --all)\n"
+          "  query SELECTOR [URL|FILE|-] [--html | --attr=NAME | --path | "
+          "--tree | --count]\n"
+          "                        the elements a CSS selector picks out of "
+          "a page (stdin\n"
+          "                        without one): their text, a line each\n"
           "Yours are in %s.\n",
           ctui_wm_sites_user_path());
 }
@@ -590,6 +601,177 @@ static int sites(int argc, char **argv) {
   return 2;
 }
 
+/* --- queries --- */
+
+static void read_all(FILE *f, CTUI_WM_BUF *b) {
+  char chunk[65536];
+  for (;;) {
+    size_t k = fread(chunk, 1, sizeof chunk, f);
+    ctui_wm_buf_add(b, chunk, k);
+    if (k < sizeof chunk) {
+      return;
+    }
+  }
+}
+
+/* the page from where (a URL, a file, "-" = stdin) as UTF-8 into b: 0,
+ * or -1 (said) */
+static int page_text(const char *where, CTUI_WM_BUF *b) {
+  char *raw = NULL;
+  size_t n = 0;
+  char type[128] = "";
+  if (!strncmp(where, "http://", 7) || !strncmp(where, "https://", 8)) {
+    CTUI_WM_FETCH *fx = fetcher();
+    CTUI_WM_FETCHED r;
+    if (!fx || get(fx, where, "text/html, */*;q=0.5", &r) != 0) {
+      fprintf(stderr, "ctui-web: %s didn't answer\n", where);
+      ctui_wm_fetch_free(fx);
+      return -1;
+    }
+    if (r.status != 200 || !r.body) {
+      fprintf(stderr, "ctui-web: %s: %s\n", where,
+              r.status ? "not found (HTTP)" : r.err);
+      ctui_wm_fetched_free(&r);
+      ctui_wm_fetch_free(fx);
+      return -1;
+    }
+    raw = r.body;
+    n = r.len;
+    r.body = NULL;
+    snprintf(type, sizeof type, "%s", r.type);
+    ctui_wm_fetched_free(&r);
+    ctui_wm_fetch_free(fx);
+  } else {
+    CTUI_WM_BUF in = {0};
+    if (!strcmp(where, "-")) {
+      read_all(stdin, &in);
+    } else {
+      FILE *f = fopen(where, "rb");
+      if (!f) {
+        fprintf(stderr, "ctui-web: %s: %s\n", where, strerror(errno));
+        return -1;
+      }
+      read_all(f, &in);
+      fclose(f);
+    }
+    raw = in.s;
+    n = in.len;
+  }
+  char cs[64] = "";
+  if (!ctui_wm_charset_of_type(type, cs, sizeof cs)) {
+    ctui_wm_charset_sniff(raw ? raw : "", n < 4096 ? n : 4096, cs, sizeof cs);
+  }
+  if (!raw || ctui_wm_charset_utf8(cs, raw, n, b) != 0 || !b->s) {
+    free(b->s);
+    *b = (CTUI_WM_BUF){0};
+    ctui_wm_buf_add(b, raw ? raw : "", n);
+  }
+  free(raw);
+  return 0;
+}
+
+static int query(int argc, char **argv) {
+  const char *sel = NULL, *where = "-", *attr = NULL;
+  int how = CTUI_WM_QUERY_TEXT, count = 0, pos = 0;
+  for (int i = 0; i < argc; i++) {
+    if (!strcmp(argv[i], "--html")) {
+      how = CTUI_WM_QUERY_HTML;
+    } else if (!strncmp(argv[i], "--attr=", 7) && argv[i][7]) {
+      how = CTUI_WM_QUERY_ATTR;
+      attr = argv[i] + 7;
+    } else if (!strcmp(argv[i], "--path")) {
+      how = CTUI_WM_QUERY_PATH;
+    } else if (!strcmp(argv[i], "--tree")) {
+      how = CTUI_WM_QUERY_TREE;
+    } else if (!strcmp(argv[i], "--count")) {
+      count = 1;
+    } else if (argv[i][0] == '-' && argv[i][1] == '-') {
+      usage(stderr);
+      return 2;
+    } else if (pos == 0) {
+      sel = argv[i];
+      pos++;
+    } else if (pos == 1) {
+      where = argv[i];
+      pos++;
+    } else {
+      usage(stderr);
+      return 2;
+    }
+  }
+  if (!sel) {
+    usage(stderr);
+    return 2;
+  }
+  CTUI_WM_BUF page = {0};
+  if (page_text(where, &page) != 0) {
+    return 1;
+  }
+  CTUI_WM_DOM *d = ctui_wm_dom_parse(page.s ? page.s : "", page.len);
+  free(page.s);
+  if (!d) {
+    fprintf(stderr, "ctui-web: out of memory\n");
+    return 1;
+  }
+  CTUI_WM_BUF out = {0};
+  char err[256];
+  int n = ctui_wm_inspect_query(d, sel, how, attr, &out, err, sizeof err);
+  ctui_wm_dom_free(d);
+  if (n < 0) {
+    fprintf(stderr, "ctui-web: %s: %s\n", sel, err);
+    free(out.s);
+    return 2;
+  }
+  if (count) {
+    printf("%d\n", n);
+  } else if (out.len) {
+    fwrite(out.s, 1, out.len, stdout);
+  }
+  free(out.s);
+  return n > 0 ? 0 : 1;
+}
+
+static int dump(int argc, char **argv) {
+  const char *where = "-";
+  int all = 0, width = 80;
+  for (int i = 0; i < argc; i++) {
+    if (!strcmp(argv[i], "--all")) {
+      all = 1;
+    } else if (!strncmp(argv[i], "--width=", 8) && atoi(argv[i] + 8) > 0) {
+      width = atoi(argv[i] + 8);
+    } else if (argv[i][0] == '-' && argv[i][1]) {
+      usage(stderr);
+      return 2;
+    } else {
+      where = argv[i];
+    }
+  }
+  CTUI_WM_BUF page = {0};
+  if (page_text(where, &page) != 0) {
+    return 1;
+  }
+  ctui_wm_markup_set_viewport(width, 25, 0);
+  CTUI_WM_MARKUP *m =
+      ctui_wm_markup_page(page.s ? page.s : "", page.len, !all, NULL);
+  free(page.s);
+  CTUI_WM_MARKUP_LINES l = {0};
+  if (!m || ctui_wm_markup_layout(m, width, &l) != 0) {
+    ctui_wm_markup_free(m);
+    fprintf(stderr, "ctui-web: out of memory\n");
+    return 1;
+  }
+  for (int i = 0; i < l.nlines; i++) {
+    const CTUI_WM_MARKUP_LINE *x = &l.lines[i];
+    for (uint32_t r = x->run; r < x->run + x->nrun; r++) {
+      fwrite(l.text + l.runs[r].off, 1, l.runs[r].len, stdout);
+    }
+    fputc('\n', stdout);
+  }
+  ctui_wm_markup_lines_free(&l);
+  ctui_wm_markup_free(m);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   /* ctui's log pointed at the state dir, as the other apps' words */
   static CTUI_WM_APPSHELL sh;
@@ -601,6 +783,12 @@ int main(int argc, char **argv) {
   }
   if (argc >= 2 && !strcmp(argv[1], "sites")) {
     return sites(argc - 2, argv + 2);
+  }
+  if (argc >= 2 && !strcmp(argv[1], "dump")) {
+    return dump(argc - 2, argv + 2);
+  }
+  if (argc >= 2 && !strcmp(argv[1], "query")) {
+    return query(argc - 2, argv + 2);
   }
   if (argc >= 2 && (!strcmp(argv[1], "help") || !strcmp(argv[1], "--help") ||
                     !strcmp(argv[1], "-h"))) {

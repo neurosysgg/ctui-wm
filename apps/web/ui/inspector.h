@@ -1,0 +1,48 @@
+#ifndef CTUI_WM_WEB_INSPECTOR_H
+#define CTUI_WM_WEB_INSPECTOR_H
+
+#include "web/page.h"
+
+#include "ctui.h"
+#include "widgets/style.h"
+
+/* The page view's look into the page (inspect.h): `s` a CSS selector
+ * whose matches n / N step through, each marked on the page; `t` the
+ * element tree as a panel at the right, its cursor's element marked on
+ * the page (Tab: the keys to the page and back, y: a selector for it
+ * copied). Follows the page: a new document drops the matches and the
+ * outline. */
+
+typedef struct {
+  CTUI_WM_PAGE *page;
+  const CTUI_STYLE *style;
+  void (*status)(int err, const char *fmt, ...);
+  void (*copy)(const char *s);
+} CTUI_WM_INSPECTOR;
+
+void ctui_wm_inspector_init(const CTUI_WM_INSPECTOR *in);
+void ctui_wm_inspector_free(void);
+
+/* a key: 1 if the inspector took it (the prompt's, the panel's while it
+ * has the keys, s / n / N / t, Esc clearing a mark) */
+int ctui_wm_inspector_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
+/* the mouse in the panel (tree): 1 if taken */
+int ctui_wm_inspector_mouse(const CTUI_WIDGET *tree,
+                            const CTUI_MOUSE_EVENT_DATA *m);
+
+/* the panel's width in a screen cols wide, 0 while it's closed */
+int ctui_wm_inspector_width(int cols);
+/* the panel drawn into self */
+void ctui_wm_inspector_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
+
+/* 1 while the selector prompt is open (then it draws itself into the
+ * status line: ctui_wm_inspector_prompt()) */
+int ctui_wm_inspector_prompting(void);
+void ctui_wm_inspector_prompt(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int col,
+                              int w);
+/* what the status line says for it ("match 2 of 9: p.lead"), NULL = none */
+const char *ctui_wm_inspector_status(void);
+/* its keys for the status line's hints */
+const char *ctui_wm_inspector_hint(int wide);
+
+#endif

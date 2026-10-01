@@ -44,6 +44,23 @@ Pages go through the same cache as feeds (`~/.cache/ctui-wm/web`): one
 that is still fresh opens without the net. Markdown and plain text are
 shown as such (a README's `.md` by its type or name).
 
+**The page's own styles** count where a terminal can follow them: the
+page's `<style>`s and `style="..."` attributes (not yet the sheets it
+links to), cascaded the way a browser does (selectors, specificity,
+`!important`, inheritance, `var()`, CSS nesting, `@media` / `@supports`).
+What the page hides stays hidden -- `display: none`, `visibility`, and the
+ways pages hide text from the eye but not from screen readers ("Skip to
+content", "Opens in a new tab"): off-screen, clipped to nothing, 1 px,
+`opacity: 0`; generated text (`::before` / `::after`) shows; bold,
+italic, underline, strike-through, small (dim) and big (bold) text, upper
+/ lower case, centred and right-aligned text, kept white space and list
+markers (`list-style: none`
+navigation lists without bullets, a list's items laid out in a row as one
+line) follow the page. Colours stay the look's. `@media` sees the
+terminal as a screen of 8 x 16 px cells: 80 columns are 640 px, the
+narrow side of most sites' layouts -- their phone layout, which suits a
+terminal. Reader mode keeps the page's styles for its content.
+
 | Key | |
 | --- | --- |
 | Tab / Shift+Tab | the next / previous link (a click selects one too) |
@@ -56,8 +73,68 @@ shown as such (a README's `.md` by its type or name).
 | y | copy the selected link (else the page's URL) |
 | ctrl+l / g / F6 | the address bar: a URL, a host (`lwn.net`), `KEY words` for a site search, other words for the default site's (Enter goes, Esc back) |
 | ctrl+r / F5 | fetch the page again (past the cache) |
-| Esc | stop a page coming |
+| s or / | find elements by a CSS selector (below) |
+| n / N | the next / previous one found |
+| t | the page's element tree at the right (below) |
+| Esc | stop a page coming; else close the tree, then clear what's marked |
 | q | quit |
+
+## Looking inside a page
+
+`s` asks for a CSS selector and marks what it picks out: `h2`, `.note`,
+`a[href$=".pdf"]`, `table tr:nth-child(2n)`, `li:has(> a)`,
+`article p:first-of-type`. The first match from where you are is marked
+(its text in the selection's colours) and scrolled to; `n` / `N` go
+through the rest, the status line says which of how many, and whether a
+match shows on the page at all (a hidden one is still found). Esc clears
+the mark. One extension for finding things: `:contains(text)` matches the
+elements whose text holds text (any case): `p:contains(wayland)`,
+`td:contains(2008)`.
+
+The selectors are CSS's own, the same engine the page's styles go
+through: type, `*`, `#id`, `.class`, `[attr]` with `=` `~=` `|=` `^=`
+`$=` `*=` (and ` i`), the combinators (space, `>`, `+`, `~`), `:root`
+`:empty` `:first-child` `:last-child` `:only-child`, `:nth-child(an+b
+[of S])`, `:nth-last-child`, the `-of-type` ones, `:not()` `:is()`
+`:where()` `:has()`, `:link` `:checked` `:disabled` `:enabled`
+`:required` `:optional` `:lang()` `:open`. What needs a pointer or a
+script (`:hover`, `:focus`, `:visited`) is understood and never matches.
+
+`t` opens the page's **element tree** at the right (the whole width in a
+narrow terminal): every element as `tag#id.class.class`, text as
+`"text"`, folded the way a browser's inspector folds it (the top, body,
+and single children open). What doesn't show on the page is dim; what the
+selector found has a ◆. The element under the cursor is marked on the
+page and scrolled to as you move.
+
+| Key (tree) | |
+| --- | --- |
+| ↑ ↓ / j k, PgUp PgDn, Home End | move (the wheel too; a click picks a row, a second click folds it) |
+| → / l, ← / h | open / close (opening an open one goes to its first child, closing a closed one to its parent) |
+| Enter / Space | open or close |
+| y | copy a selector that picks out this element alone (`#content > ul:nth-child(5) > li:nth-child(2)`) |
+| x | the finder opened with that selector: Enter finds it, or edit it to find its likes |
+| Tab | the keys to the page and back (the tree stays) |
+| t / Esc | close the tree |
+
+In reader mode the tree is the content's (what reader mode keeps); `r`
+for the whole page's.
+
+### From a shell
+
+```sh
+ctui-web query 'h2 a' https://lwn.net/            # each match's text, a line each
+ctui-web query 'a' page.html --attr=href           # an attribute (those that have it)
+ctui-web query 'table.infobox' URL --html          # its HTML as written
+ctui-web query 'li:nth-child(2)' URL --path        # a selector for each alone
+ctui-web query main URL --tree                     # its element tree, indented
+ctui-web query 'p:contains(rust)' URL --count      # how many
+curl -s URL | ctui-web query 'h1'                   # stdin without a URL or file
+ctui-web dump URL [--all] [--width=100]            # the page as text, as shown (reader mode unless --all)
+```
+
+`query` exits 0 when something matched, 1 when nothing did, 2 on a
+mistake in the selector (said on stderr).
 
 ## Results and wikis
 

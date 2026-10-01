@@ -1,6 +1,7 @@
 # The web's common subset: which HTML and CSS gets a page "mostly there"
 
-Study, session 116 (2026-10-01). Nothing built. The question: what
+Study, session 116 (2026-10-01); w0 and most of w1 built in session 117
+(below, "Built"). The question: what
 subset of HTML elements and CSS properties does the web actually use,
 and is there a reasonable set to implement so pages in ctui-web /
 ctui-feeds / ctui-mail look like their authors meant, not just like
@@ -243,6 +244,77 @@ fetching, no flex.
   the look's/terminal's palette (text, links, headings, code as today),
   author colours at most mapped onto it (nearest) where they carry
   meaning. How far to honour them later is tuned with use.
+
+## Built (session 117, overnight, the user asleep)
+
+The user's ask: as much of this as makes sense, and **the selector
+engine in the user's hands** once it's in the browser (navigate by
+selector; the element tree shown).
+
+- **Where**: not `src/css/` as sketched above but inside `src/markup/`:
+  html.c now needs the cascade and the cascade needs the element tree,
+  which needs markup's entity decoder -- one module, no cycle. Files:
+  `dom.c` (the tree), `css.c` (tokenizer, sheets, @media/@supports),
+  `select.c` (selectors), `cascade.c` (UA sheet, index, computed values);
+  public `dom.h` / `css.h`, private `css_internal.h`.
+- **The element tree** (`dom.h`): the omitted end tags (p, li, dt/dd,
+  tr/td/th, table sections, option), raw text, void and foreign elements,
+  a stray `</p>` an empty paragraph as browsers do; bounded at 256 deep.
+  html.c no longer streams tags: it walks the tree (same handlers, so
+  markdown's HTML blocks and every consumer kept their look: the old
+  tests pass unchanged, one expectation aside), recording each element's
+  spans -> `ctui_wm_markup_node_lines()` finds an element's lines.
+- **Selectors** (`css.h`): level 4 minus namespaces -- `:is/:where/:not/
+  :has` (relative, with + ~ >), `:nth-child(an+b of S)`, the `-of-type`s,
+  attribute operators with `i`; right-to-left matching with Servo's
+  early give-up (a 30-deep descendant chain on a 256-deep tree: instant).
+  `:contains(text)` added for people. Specificity per spec.
+- **w1, the cascade**: sheets from `<style>` (media honoured) and
+  `style=""`; UA sheet as CSS text (display per element, b/i/u/s/small,
+  pre, list types by depth, details markers); rules indexed by their
+  rightmost id/class/tag; `!important`, inheritance, `inherit/unset`,
+  custom properties + `var()` with fallbacks (inherited chains), CSS
+  nesting (`&`, implicit descendant, nested @media), `@media` against the
+  terminal (cols x 8 px, rows x 16 px; `prefers-color-scheme` from the
+  paper; ranges `400px < width < 700px`), `@supports` (true for any
+  declaration, `selector()` parsed), `@layer` contents counted (no layer
+  order). Honoured: display none/contents/inline vs block (a block tag
+  made inline loses its own block: nav rows; an inline one made block
+  gets its own), visibility, the screen-reader-only idioms (off-screen,
+  clip rect, clip-path inset(50%), 1 px + overflow hidden, height /
+  max-height 0 + overflow hidden: mail preheaders), opacity 0, font-size 0,
+  text-indent -9999px, `::before/::after` content (strings, attr(),
+  quotes; icon-font glyphs dropped), white-space pre/pre-line, text-
+  transform, font-weight/style/size (small = dim, big = bold, relative to
+  body's size), text-decoration, font-family monospace inline = code,
+  list-style-type (none, disc/circle/square, decimal, alpha, roman),
+  text-align center/right (`<center>`, `align=` on blocks and cells under
+  any rule; a table measures its cells without it).
+  **Not yet**: colours (the decision: close to the theme; needs a colour
+  per run), `<link rel=stylesheet>` (a fetch per sheet
+  through the page view's cache: page.c, which session 115's uncommitted
+  work was in, so left alone), `@import`, counters. `<q>`'s UA quotes
+  left out until linked sheets come (LWN turns them off in its linked
+  sheet and writes its own).
+- **w0, HTML to the end**: form controls (`[ Search… ]`, `☑`, `(•)`,
+  `[ Two ▾ ]`, `[ Go ]`, passwords as dots, hidden inputs nothing),
+  `<details>` closed = its summary with ▸ (open: ▾ and the content),
+  `<sup>`/`<sub>` as Unicode's ² ₂ when all of it has them, `<mark>` in
+  the mark colour, video/audio/iframe/embed/object as a link line
+  (`[▶ video: title]`, `[embedded: host]`), an svg with a `<title>` as
+  `[title]` (aria-hidden ones nothing). **Not yet**: submitting a GET
+  form (building its URL), details folding by key.
+- **In the user's hands** (ctui-web, docs/web.md "Looking inside a
+  page"): `s` a selector, `n`/`N` through the matches (marked in the
+  selection colours, scrolled to); `t` the element tree as a panel
+  (fold, the cursor's element marked on the page, `y` copies a selector
+  picking it alone, `x` puts it in the finder); `ctui-web query SEL
+  [URL|FILE|-] [--html|--attr=N|--path|--tree|--count]` and `ctui-web
+  dump` (the page as laid-out text) from a shell.
+- **Measured**: Wikipedia's Wayland article (1.1 MB, 7.5k elements, 12
+  `<style>`s): tree + cascade + layout 52 ms whole page (the cascade
+  ~7 %; an O(n²) anchor dedupe was most of the old 149 ms, now a hash
+  set); a query over it ~15 ms.
 
 ## Open
 

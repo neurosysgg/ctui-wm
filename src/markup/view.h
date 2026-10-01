@@ -32,6 +32,9 @@ typedef struct {
    * _place): an anchor's id, else a first line + 1; "" / 0 = none */
   char goto_anchor[256];
   int goto_top;
+  /* an element marked (the SEL role over its text; view_node()): the
+   * model spans [mark_from, mark_to), none when they're equal */
+  int mark_from, mark_to;
   CTUI_SCROLLBAR bar;
   int bar_shown; /* by the last render */
 } CTUI_WM_MARKUP_VIEW;
@@ -61,8 +64,15 @@ int ctui_wm_markup_view_anchor(CTUI_WM_MARKUP_VIEW *v, const char *id);
  * line (once laid out, when it isn't yet) and link sel selected (-1 none) */
 void ctui_wm_markup_view_place(CTUI_WM_MARKUP_VIEW *v, int top, int sel);
 
+/* the HTML document's element node (markup_dom()) marked, and scrolled to
+ * when it isn't all in view: 1, or 0 if it shows nothing (then no mark) */
+int ctui_wm_markup_view_node(CTUI_WM_MARKUP_VIEW *v, int node);
+
 /* the selected link's URL as written, NULL if none */
 const char *ctui_wm_markup_view_link(const CTUI_WM_MARKUP_VIEW *v);
+
+/* the cell a role is drawn in (roles, else the style's colours) */
+CTUI_CELL ctui_wm_markup_view_cell(const CTUI_WM_MARKUP_VIEW *v, int role);
 
 /* v drawn into self (a widget whose data is something else) */
 void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,

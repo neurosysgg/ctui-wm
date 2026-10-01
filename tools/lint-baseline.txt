@@ -305,3 +305,8 @@ tools/wavebench.c: Potential leak of memory pointed to by 's' [unix.Malloc]
 # waits, under the lock, is what keeps a worker's byte for a result
 # pushed later from being eaten
 src/web/fetch.c: Call to blocking function 'read' inside of critical section [unix.BlockInCriticalSection]
+
+# layout.c's aligned(): the analyzer loses the scratch OUT across wrap()'s
+# inlined word_flush and misses its out_free(); LSan runs the centred /
+# right-aligned paths (markup_test) clean
+src/markup/layout.c: Potential memory leak [unix.Malloc]

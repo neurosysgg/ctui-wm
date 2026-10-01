@@ -29,7 +29,8 @@ feeds in any charset, the XML reader, charsets, dates, feed links), png
 (icon files: xdg/png.c's inflate and decoder), sites (the site searches:
 sites.json, filled URLs, OpenSearch descriptions, templates, .mozlz4 and
 search.json, DuckDuckGo's bangs, the launcher's search lines, ctui-web's
-pages made from APIs' answers).
+pages made from APIs' answers), css (HTML's element tree, CSS selectors
+matched on it, each match's own selector, ctui-web's outline of it).
 """
 import argparse
 import glob
@@ -349,6 +350,25 @@ def seeds(name):
         cache = sorted(glob.glob(os.path.expanduser(
             "~/.cache/ctui-wm/icons/*.png")))[:20]
         return [read(f) for f in cases + cache]
+    if name == "css":
+        pages = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "pages",
+                                              "*.html")))
+        sels = [b"p", b"div > p:first-child", b"a[href^='http' i]",
+                b":is(h1, h2):has(+ p)", b"li:nth-child(2n+1 of .x)",
+                b"*:not(:empty) ~ span", b"p:contains(the)", b"#a .b[c|=d]",
+                b"::before", b":root > * > *"]
+        sheet = (b"\0:root{--a:none} .x{display:var(--a,block)} p::before{"
+                 b"content:'>' attr(id)} @media (max-width:700px){li{font:"
+                 b"bold 12px/2 monospace}} .x{&>li{visibility:hidden} & + *{"
+                 b"opacity:0}} @supports not (a:b){*{clip-path:inset(50%)}}"
+                 b"#a{position:absolute;left:-9999px;clip:rect(0,0,0,0)}"
+                 b"ul{list-style:none;white-space:pre-line} @font-face{x:y}")
+        return ([s + b"\0" + read(f) for s in sels[:3] for f in pages] +
+                [s + b"\0<ul class=x><li id=a>1<li class=x>2<li>3</ul>"
+                 b"<h1>T</h1><p>the p<span>s</span><div c=d-e><p>q</div>"
+                 b"<svg><title>t</title><path/></svg><table><tr><td>c"
+                 b"<style>td{text-transform:uppercase}</style>" + sheet
+                 for s in sels])
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",
