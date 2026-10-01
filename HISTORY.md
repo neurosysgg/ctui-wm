@@ -1914,6 +1914,58 @@ Estimate: a session each.
 
 ## Session log
 
+Session 118 (2026-10-01): sessions 115 + 117 committed, then w1's
+linked style sheets.
+- **Committed**: the user tried Wikipedia, ArchWiki, the tree and the
+  selectors (confirmed). The two sessions' hunks shared browser.c,
+  docs/web.md, tools/fuzz.py and HISTORY.md: 115's versions of those
+  were built from HEAD (its own hunks only), staged by hash, and the
+  staged tree built, tested (3539/0) and linted in a scratch worktree
+  before committing (fc32c60); 117 on top (577646f). `make format` later
+  reflowed results.c and webresults_test.c (115 went in unformatted).
+- **Markup**: `CTUI_WM_CSS_LINKED` (css.h), a lookup by href as written,
+  so markup stays pure; `ctui_wm_css_page_sheets()` returns the page's
+  sheets in its order -- `<style>`s in a row as one sheet, each linked
+  sheet its own (an unclosed block in one can't swallow the next);
+  rel must have the word stylesheet and not alternate, no `disabled`,
+  `media=` and `type=` honoured. The cascade took at most 32 sheets
+  (silently): its array is sized to the count now.
+  `ctui_wm_markup_page()` gained the lookup (info is filled before
+  it's asked, so `<base>` is known); reader mode gathers `<style>`s and
+  `<link>`s in the page's order into its head (before: `<style>`s only).
+- **Page view** (page.c): `CTUI_WM_PAGE_SHEET`s kept by absolute URL
+  (fragment dropped), at most 64 / 12 MB, the least recently asked for
+  dropped first (never the shown page's or a running one). The lookup
+  resolves against `<base>` or the page's URL and starts a fetch for
+  one not kept (cache on, 10 s, 4 MB); `show()` counts itself
+  (`shows`) and a sheet notes the last show that asked. When the last
+  sheet the shown page waits for comes and at least one came with a
+  body, the page is parsed again -- at the place show() was asked for
+  if the view hasn't moved since, else where the view is. An HTML
+  answer (a 404 page with 200) isn't taken as CSS. Reload drops the
+  finished sheets so they come again. ctui-feeds' page view gets it too.
+- **ctui-web dump** fetches a URL's sheets synchronously (resolved
+  against where redirects led and `<base>`); `--no-css` leaves them out.
+  `dump --all` with vs without: ArchWiki 260 -> 165 lines (sidebar,
+  menus, its phone layout's hidden TOC; the article whole), GitHub
+  437 -> 262, Wikipedia 1963 -> 1812, LWN 385 -> 362 (its phone layout:
+  the nav folds into a CSS-only "Content ▶" menu we can't open), BBC
+  unchanged (inline styles).
+- **Checked**: page_test +6 (order with a `<style>` between, alternate /
+  print / failed sheets, a fragment dropped, another page of the site
+  styled at once without a fetch, reader off, back without the net,
+  reload fetches them again); 3764/0; SAN on page/css/markup/web suites;
+  lint 0 new; fuzz `css` (the lookup handing the input's sheet to every
+  link, a seed with links) 4 min and `markup` 2 min clean.
+- **tools/css_site.py** (the user's ask: a local page to try it on): a
+  site served from the script (no files), a page per case -- order,
+  skipped sheets (alternate, print, disabled, media queries, a 404 HTML
+  page, text/html), `<base>` / fragment / absolute URLs, a slow sheet
+  (`--slow MS`, re-layout with the place kept), /again (kept: no
+  fetch, the log shows it), features, reader mode. "OK" shows, "FAIL"
+  mustn't, "KNOWN" = not done (`@import`). All pages clean under `dump`.
+- Not done: `@import`, colours, `<q>`'s quotes (possible now).
+
 Session 117 (2026-10-01, overnight): the web subset's w0 + w1 (without
 colours and linked sheets) and the selector engine in the user's hands
 (their ask going to bed: "look at the html/css engine study and do as

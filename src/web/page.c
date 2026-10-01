@@ -20,6 +20,11 @@
 #define KEEP_BYTES (16u << 20)
 #define TIMEOUT_MS 20000
 #define MAX_PAGE (16u << 20)
+/* linked style sheets: each at most, all kept at most, how many kept */
+#define MAX_SHEET (4u << 20)
+#define KEEP_SHEET_BYTES (12u << 20)
+#define KEEP_SHEETS 64
+#define SHEET_TIMEOUT_MS 10000
 
 static int is_web(const char *url) {
   return !strncasecmp(url, "https://", 8) || !strncasecmp(url, "http://", 7);
@@ -64,6 +69,16 @@ void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx) {
 
 void ctui_wm_page_free(CTUI_WM_PAGE *p) {
   ctui_wm_page_stop(p);
+  for (int i = 0; i < p->nsheets; i++) {
+    if (p->sheets[i].job) {
+      ctui_wm_fetch_cancel(p->fx, p->sheets[i].job);
+    }
+    free(p->sheets[i].url);
+    free(p->sheets[i].body);
+  }
+  free(p->sheets);
+  p->sheets = NULL;
+  p->nsheets = p->capsheets = 0;
   ctui_wm_markup_view_free(&p->view);
   stop_free(&p->cur);
   stack_clear(p->back, &p->nback);
@@ -165,12 +180,106 @@ static void ext_of(const char *url, char *out, size_t cap) {
   out[n - dot] = '\0';
 }
 
+/* --- linked style sheets --- */
+
+/* the sheets past the budget dropped, those the shown page didn't ask for
+ * first (the oldest of them first); a running one stays */
+static void sheets_trim(CTUI_WM_PAGE *p) {
+  for (;;) {
+    size_t bytes = 0;
+    int victim = -1;
+    for (int i = 0; i < p->nsheets; i++) {
+      const CTUI_WM_PAGE_SHEET *h = &p->sheets[i];
+      bytes += h->len;
+      if (!h->job && h->used != p->shows &&
+          (victim < 0 || h->used < p->sheets[victim].used)) {
+        victim = i;
+      }
+    }
+    if (victim < 0 ||
+        (p->nsheets <= KEEP_SHEETS && bytes <= KEEP_SHEET_BYTES)) {
+      return;
+    }
+    free(p->sheets[victim].url);
+    free(p->sheets[victim].body);
+    p->sheets[victim] = p->sheets[--p->nsheets];
+  }
+}
+
+/* url's sheet kept, or a new one fetched (NULL: no memory, no fetch) */
+static CTUI_WM_PAGE_SHEET *sheet_get(CTUI_WM_PAGE *p, const char *url) {
+  for (int i = 0; i < p->nsheets; i++) {
+    if (!strcmp(p->sheets[i].url, url)) {
+      return &p->sheets[i];
+    }
+  }
+  if (p->nsheets == p->capsheets) {
+    int c = p->capsheets ? p->capsheets * 2 : 16;
+    CTUI_WM_PAGE_SHEET *g = realloc(p->sheets, (size_t)c * sizeof *g);
+    if (!g) {
+      return NULL;
+    }
+    p->sheets = g;
+    p->capsheets = c;
+  }
+  CTUI_WM_PAGE_SHEET h = {.url = strdup(url)};
+  CTUI_WM_HTTP_REQ req = {
+      .url = url, .timeout_ms = SHEET_TIMEOUT_MS, .max = MAX_SHEET};
+  if (!h.url || !(h.job = ctui_wm_fetch_get(p->fx, &req, 1, p))) {
+    free(h.url);
+    return NULL;
+  }
+  p->sheets[p->nsheets] = h;
+  return &p->sheets[p->nsheets++];
+}
+
+/* what the markup asks for a sheet by: the page shown and what it says */
+typedef struct {
+  CTUI_WM_PAGE *p;
+  const CTUI_WM_MARKUP_PAGE *info;
+} LINKED;
+
+static const char *linked_get(void *ctx, const char *href, size_t *len) {
+  LINKED *l = ctx;
+  CTUI_WM_PAGE *p = l->p;
+  char base[4096], url[4096];
+  if (!l->info->base[0] ||
+      ctui_wm_url_join(p->cur.url, l->info->base, base, sizeof base) != 0) {
+    snprintf(base, sizeof base, "%s", p->cur.url);
+  }
+  if (ctui_wm_url_join(base, href, url, sizeof url) != 0 || !is_web(url)) {
+    return NULL;
+  }
+  url[no_frag(url)] = '\0';
+  CTUI_WM_PAGE_SHEET *h = sheet_get(p, url);
+  if (!h) {
+    return NULL;
+  }
+  h->used = p->shows;
+  *len = h->len;
+  return h->body;
+}
+
+/* a sheet the shown page asked for still coming */
+static int sheets_waiting(const CTUI_WM_PAGE *p) {
+  for (int i = 0; i < p->nsheets; i++) {
+    if (p->sheets[i].job && p->sheets[i].used == p->shows) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 /* cur parsed by its type into the view; the place kept is where the view
  * starts (top < 0: its fragment, else the top). 1 if a meta refresh wants
  * another URL (in p->outside) */
 static int show(CTUI_WM_PAGE *p, int top, int sel) {
   CTUI_WM_PAGE_STOP *s = &p->cur;
   const char *type = s->type;
+  p->shows++;
+  p->sheets_came = 0;
+  p->shown_top = top;
+  p->shown_sel = sel;
   char ext[8];
   ext_of(s->url, ext, sizeof ext);
   CTUI_WM_BUF u = {0};
@@ -186,7 +295,10 @@ static int show(CTUI_WM_PAGE *p, int top, int sel) {
              type_is(type, "text/css") || type_is(type, "text/csv")) {
     doc = ctui_wm_markup_text(u.s, u.len);
   } else {
-    doc = ctui_wm_markup_page(u.s, u.len, p->reader, &info);
+    LINKED l = {.p = p, .info = &info};
+    doc = ctui_wm_markup_page(
+        u.s, u.len, p->reader, &info,
+        &(CTUI_WM_CSS_LINKED){.get = linked_get, .ctx = &l});
   }
   free(u.s);
   ctui_wm_markup_view_set(&p->view, doc);
@@ -202,6 +314,9 @@ static int show(CTUI_WM_PAGE *p, int top, int sel) {
   } else if (frag && frag[0]) {
     ctui_wm_markup_view_anchor(&p->view, frag);
   }
+  p->placed_top = p->view.top;
+  p->placed_sel = p->view.sel;
+  sheets_trim(p);
   if (info.refresh[0] && p->refreshes < 3 &&
       ctui_wm_url_join(p->base, info.refresh, p->outside, sizeof p->outside) ==
           0 &&
@@ -285,6 +400,18 @@ int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url) {
 }
 
 int ctui_wm_page_reload(CTUI_WM_PAGE *p) {
+  /* the sheets come again too (through the cache, which asks the server
+   * when they're stale) */
+  int kept = 0;
+  for (int i = 0; i < p->nsheets; i++) {
+    if (p->sheets[i].job) {
+      p->sheets[kept++] = p->sheets[i];
+    } else {
+      free(p->sheets[i].url);
+      free(p->sheets[i].body);
+    }
+  }
+  p->nsheets = kept;
   if (!p->cur.url) {
     return p->want ? fetch(p, p->want, p->want_push, 0) : -1;
   }
@@ -369,7 +496,42 @@ void ctui_wm_page_set_reader(CTUI_WM_PAGE *p, int on) {
   }
 }
 
+/* a linked sheet's fetch result: kept, and the shown page parsed again
+ * once the last one it waits for is here. 1 if it was one */
+static int sheet_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
+  CTUI_WM_PAGE_SHEET *h = NULL;
+  for (int i = 0; r->id && i < p->nsheets && !h; i++) {
+    h = p->sheets[i].job == r->id ? &p->sheets[i] : NULL;
+  }
+  if (!h) {
+    return 0;
+  }
+  h->job = 0;
+  /* a missing sheet's error page isn't CSS */
+  if (r->status == 200 && r->body && !type_is(r->type, "text/html")) {
+    h->body = r->body;
+    h->len = r->len;
+    r->body = NULL;
+  }
+  ctui_wm_fetched_free(r);
+  if (h->used == p->shows && h->body) {
+    p->sheets_came = 1;
+  }
+  if (p->sheets_came && !sheets_waiting(p) && p->cur.body) {
+    /* where it was put, unless the reader has moved since */
+    int moved = p->view.top != p->placed_top || p->view.sel != p->placed_sel;
+    int refreshes = p->refreshes;
+    show(p, moved ? p->view.top : p->shown_top,
+         moved ? p->view.sel : p->shown_sel);
+    p->refreshes = refreshes;
+  }
+  return 1;
+}
+
 int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
+  if (sheet_take(p, r)) {
+    return 1;
+  }
   if (!p->job || r->id != p->job) {
     return 0;
   }

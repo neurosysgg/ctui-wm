@@ -54,7 +54,8 @@ int ctui_wm_results_match(const char *tmpl, const char *mark,
       free(raw);
       return 0;
     }
-    if (c == '%' && i + 2 < vn && hexval(v[i + 1]) >= 0 && hexval(v[i + 2]) >= 0) {
+    if (c == '%' && i + 2 < vn && hexval(v[i + 1]) >= 0 &&
+        hexval(v[i + 2]) >= 0) {
       raw[k++] = (char)(hexval(v[i + 1]) * 16 + hexval(v[i + 2]));
       i += 2;
     } else {
@@ -259,8 +260,7 @@ static void snippet(CTUI_WM_BUF *b, const char *s, size_t max) {
     if (!close && hl && !in_mark) {
       ctui_wm_buf_add(b, "<b>", 3);
       in_mark = 1;
-    } else if (close && in_mark &&
-               (hl || !strncasecmp(nm, "span>", 5))) {
+    } else if (close && in_mark && (hl || !strncasecmp(nm, "span>", 5))) {
       ctui_wm_buf_add(b, "</b>", 4);
       in_mark = 0;
     }
@@ -410,9 +410,8 @@ static CTUI_WM_JSON *answer(const char *body, char *err, size_t err_cap) {
     return NULL;
   }
   /* MediaWiki's {"error": {"info": ...}}, GitHub's {"message": ...} */
-  const char *why =
-      ctui_wm_json_str(ctui_wm_json_get(ctui_wm_json_get(doc, "error"), "info"),
-                       NULL);
+  const char *why = ctui_wm_json_str(
+      ctui_wm_json_get(ctui_wm_json_get(doc, "error"), "info"), NULL);
   if (why) {
     snprintf(err, err_cap, "%s", why);
     ctui_wm_json_free(doc);
@@ -554,8 +553,9 @@ static int wiki_search(const CTUI_WM_SITE *e, const char *q, const char *body,
     CTUI_WM_BUF link = {0}, extra = {0};
     wiki_link(e, t, &link);
     ctui_wm_results_field(it, "{wordcount} words", 0, &extra);
-    result(out, t, link.s, ctui_wm_json_str(ctui_wm_json_get(it, "snippet"), ""),
-           1, extra.s ? extra.s : "");
+    result(out, t, link.s,
+           ctui_wm_json_str(ctui_wm_json_get(it, "snippet"), ""), 1,
+           extra.s ? extra.s : "");
     free(link.s);
     free(extra.s);
   }
@@ -639,8 +639,8 @@ static int feed_results(const CTUI_WM_SITE *e, const char *q, const char *body,
                         char *err, size_t err_cap) {
   char cs[64];
   int has_cs = ctui_wm_charset_of_type(type, cs, sizeof cs);
-  CTUI_WM_FEED *f = ctui_wm_feed_parse(body, len, has_cs ? cs : NULL, err,
-                                       err_cap);
+  CTUI_WM_FEED *f =
+      ctui_wm_feed_parse(body, len, has_cs ? cs : NULL, err, err_cap);
   if (!f) {
     return -1;
   }
@@ -654,8 +654,8 @@ static int feed_results(const CTUI_WM_SITE *e, const char *q, const char *body,
     if (strncasecmp(l, "https://", 8) && strncasecmp(l, "http://", 7)) {
       l = "";
     }
-    result(out, it->title ? it->title : "", l,
-           it->summary ? it->summary : "", 1, it->author ? it->author : "");
+    result(out, it->title ? it->title : "", l, it->summary ? it->summary : "",
+           1, it->author ? it->author : "");
   }
   if (!f->nitems) {
     ctui_wm_buf_printf(out, "<p>Nothing found.</p>\n");
@@ -678,8 +678,7 @@ int ctui_wm_results_convert(void *sites, const char *url, const char *body,
     return wiki_search(e, val, body, out, err, err_cap);
   case K_RESULTS:
     /* no list: the url was a plainer page, shown as it is */
-    return e->results->list ? json_results(e, val, body, out, err, err_cap)
-                            : 1;
+    return e->results->list ? json_results(e, val, body, out, err, err_cap) : 1;
   case K_FEED:
     return feed_results(e, val, body, len, type, out, err, err_cap);
   default:

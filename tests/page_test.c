@@ -3,8 +3,9 @@
  * redirect led and its <base>, "#name" scrolled to without a fetch,
  * back and forward with each page's place (from the bytes kept, no fetch),
  * reader mode off and on from the same bytes, reload past the cache, a
- * meta refresh followed in place, markdown and plain text by type, and
- * what isn't a page handed to the app. */
+ * meta refresh followed in place, markdown and plain text by type, what
+ * isn't a page handed to the app, and the sheets a page links to fetched,
+ * kept and cascaded in the page's order. */
 #define _GNU_SOURCE
 
 #include "markup/view.h"
@@ -45,6 +46,30 @@ static const struct {
     {"https://a.test/notes.txt", "text/plain", "line one\n> quoted\n", NULL},
     {"https://a.test/latin", "text/html; charset=iso-8859-1", "<p>caf\xe9</p>",
      NULL},
+    /* linked sheets: one hides .a, an alternate one would hide .d, the
+     * <style> hides .c and the sheet after it shows .c again */
+    {"https://a.test/styled", "text/html",
+     "<html><head><title>Styled</title>"
+     "<link rel=stylesheet href=\"css/a.css#x\">"
+     "<link rel=\"alternate stylesheet\" href=\"css/alt.css\">"
+     "<link rel=stylesheet href=\"css/gone.css\">"
+     "<link rel=stylesheet media=print href=\"css/print.css\">"
+     "<style>.c{display:none}</style>"
+     "<link rel=StyleSheet href=\"/css/b.css\"></head><body><article>"
+     "<p class=a>hidden by a sheet</p><p>plain text</p>"
+     "<p class=c>shown by the later sheet</p>"
+     "<p class=d>an alternate sheet is not used</p></article></body></html>",
+     NULL},
+    {"https://a.test/styled2", "text/html",
+     "<html><head><link rel=stylesheet href=\"css/a.css\"></head><body>"
+     "<article><p class=a>hidden again</p><p>second page</p></article>"
+     "</body></html>",
+     NULL},
+    {"https://a.test/css/a.css", "text/css", ".a{display:none}", NULL},
+    {"https://a.test/css/b.css", "text/css; charset=utf-8", ".c{display:block}",
+     NULL},
+    {"https://a.test/css/alt.css", "text/css", ".d{display:none}", NULL},
+    {"https://a.test/css/print.css", "text/css", "p{display:none}", NULL},
 };
 
 static const char MOVED[] =
@@ -119,10 +144,21 @@ static const CTUI_WM_NET_OPS NET = {.http = net_http, .header = net_header};
 static CTUI_COMPOSITOR *g_comp;
 static CTUI_WIDGET g_w;
 
-/* the page's results waited for and handed to it (the app's loop) */
+/* a linked sheet still coming */
+static int sheets_busy(const CTUI_WM_PAGE *p) {
+  for (int i = 0; i < p->nsheets; i++) {
+    if (p->sheets[i].job) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* the page's results (its sheets' too) waited for and handed to it (the
+ * app's loop) */
 static int settle(CTUI_WM_PAGE *p) {
   struct pollfd pf = {.fd = ctui_wm_fetch_fd(p->fx), .events = POLLIN};
-  for (int i = 0; i < 200 && p->job; i++) {
+  for (int i = 0; i < 200 && (p->job || sheets_busy(p)); i++) {
     CTUI_WM_FETCHED r;
     if (ctui_wm_fetch_take(p->fx, &r)) {
       if (!ctui_wm_page_take(p, &r)) {
@@ -364,6 +400,48 @@ int main(void) {
   CTUI_TEST_ASSERT(
       g_asked > asked && !strcmp(p.cur.url, "https://a.test/start"),
       "the older ones fetched again on the way back (%d)", g_asked - asked);
+
+  /* linked sheets */
+  asked = g_asked;
+  ctui_wm_page_open(&p, "https://a.test/styled");
+  settle(&p);
+  CTUI_TEST_ASSERT(!has_line(&p, "hidden by a sheet") &&
+                       has_line(&p, "plain text") &&
+                       has_line(&p, "shown by the later sheet") &&
+                       has_line(&p, "an alternate sheet is not used"),
+                   "the linked sheets cascaded in the page's order, the "
+                   "alternate and print ones not (%s / %s)",
+                   vline(&p, 0), vline(&p, 1));
+  CTUI_TEST_ASSERT(g_asked - asked == 4 && p.nsheets == 3 && !p.err[0],
+                   "the page and its three sheets fetched, a fragment "
+                   "dropped (%d asked, %d kept)",
+                   g_asked - asked, p.nsheets);
+  asked = g_asked;
+  ctui_wm_page_open(&p, "https://a.test/styled2");
+  settle(&p);
+  CTUI_TEST_ASSERT(g_asked == asked + 1 && !has_line(&p, "hidden again") &&
+                       has_line(&p, "second page"),
+                   "another page of the site: its sheet kept, styled at once "
+                   "(%d asked)",
+                   g_asked - asked);
+  ctui_wm_page_set_reader(&p, 0);
+  settle(&p);
+  CTUI_TEST_ASSERT(!has_line(&p, "hidden again") && has_line(&p, "second page"),
+                   "the whole page: the same sheets (%s / %s)", vline(&p, 0),
+                   vline(&p, 1));
+  asked = g_asked;
+  ctui_wm_page_back(&p);
+  settle(&p);
+  CTUI_TEST_ASSERT(g_asked == asked && !has_line(&p, "hidden by a sheet") &&
+                       has_line(&p, "shown by the later sheet"),
+                   "back: styled from the sheets kept, no net (%d asked)",
+                   g_asked - asked);
+  asked = g_asked;
+  ctui_wm_page_reload(&p);
+  settle(&p);
+  CTUI_TEST_ASSERT(g_asked - asked == 4 && !has_line(&p, "hidden by a sheet"),
+                   "reload: the sheets come again too (%d asked)",
+                   g_asked - asked);
 
   ctui_wm_page_free(&p);
   ctui_wm_fetch_free(fx);

@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""A local site for trying ctui-web's CSS by hand: each page one feature,
+every line saying whether it should show.
+
+  tools/css_site.py [--port 8765] [--slow MS]
+
+then `./ctui-web http://127.0.0.1:8765/` (`r` for the whole page: some
+cases sit outside the article). Every request is logged here, so you see
+which sheets are fetched, and when: another page of the site and going
+back should fetch none (the page view keeps them), ctrl+r all again.
+
+The convention on every page: a line starting "OK" should show, a line
+starting "FAIL" should not -- if you can read a FAIL, that case is broken.
+"KNOWN" lines are what isn't done yet (they show for now).
+
+/slow.css answers after --slow ms (default 3000): /slow shows first
+without it, then is laid out again when it comes -- scroll down before it
+does and your place should stay. Everything is sent with Cache-Control:
+no-cache, so editing this file and restarting it shows at once.
+"""
+import argparse
+import http.server
+import sys
+import time
+
+SLOW_MS = 3000
+
+
+def page(title, body, head=""):
+    return ("<!doctype html><html><head><meta charset=utf-8><title>%s</title>"
+            "%s</head><body><nav><a href=\"/\">index</a> · "
+            "<a href=\"/order\">order</a> · <a href=\"/skip\">skipped</a> · "
+            "<a href=\"/base\">base</a> · <a href=\"/slow\">slow</a> · "
+            "<a href=\"/again\">again</a> · <a href=\"/features\">"
+            "features</a> · <a href=\"/reader\">reader</a></nav>"
+            "<article><h1>%s</h1>%s</article></body></html>"
+            % (title, head, title, body))
+
+
+PAGES = {
+    "/": page("CSS test site", """
+<p>Each page tries one thing. A line starting <b>OK</b> should show; a line
+starting <b>FAIL</b> should not. Watch this script's log for the sheets
+fetched.</p>
+<ul>
+<li><a href="/order">order</a>: linked sheets and &lt;style&gt;s cascade in
+the page's order</li>
+<li><a href="/skip">skipped</a>: alternate, print, disabled, missing and
+non-CSS sheets left out</li>
+<li><a href="/base">base</a>: a sheet relative to &lt;base href&gt;, one
+with a fragment, one absolute</li>
+<li><a href="/slow">slow</a>: a sheet that comes late (the page is laid out
+again, your place kept)</li>
+<li><a href="/again">again</a>: the same sheets as /order: no fetch</li>
+<li><a href="/features">features</a>: what the sheets can do in a
+terminal</li>
+<li><a href="/reader">reader</a>: reader mode keeps the sheets</li>
+</ul>
+<p class="hide-a">FAIL: /css/a.css (hides .hide-a) wasn't applied</p>
+<p>OK: this page itself links /css/a.css.</p>
+""", '<link rel=stylesheet href="/css/a.css">'),
+
+    "/order": page("Order", """
+<p class="hide-a">FAIL: a.css (first) wasn't applied</p>
+<p class="by-style">OK: hidden by the &lt;style&gt;, shown again by
+b.css after it</p>
+<p class="by-sheet">OK: hidden by a.css, shown again by the &lt;style&gt;
+after it</p>
+<p class="last">FAIL: c.css comes last and hides this</p>
+<p>OK: plain text</p>
+""", '<link rel=stylesheet href="/css/a.css">'
+         '<style>.by-style{display:none} .by-sheet{display:block}</style>'
+         '<link rel=stylesheet href="/css/b.css">'
+         '<link rel=stylesheet href="/css/c.css">'),
+
+    "/skip": page("Skipped sheets", """
+<p class="alt">OK: an alternate stylesheet (hides this) is not used</p>
+<p class="print">OK: a media=print sheet (hides this) is not used</p>
+<p class="dis">OK: a disabled sheet (hides this) is not used</p>
+<p class="screen">FAIL: a media=screen sheet hides this</p>
+<p class="narrow">FAIL: a media="(max-width: 2000px)" sheet hides this
+(the terminal is narrower than 2000 px)</p>
+<p class="wide">OK: a media="(min-width: 3000px)" sheet hides this</p>
+<p class="hide-a">FAIL: a.css after the missing ones wasn't applied</p>
+<p>OK: a missing sheet (404 with an HTML page) and one served as
+text/html change nothing</p>
+""", '<link rel="alternate stylesheet" href="/css/alt.css" title=x>'
+         '<link rel=stylesheet media=print href="/css/print.css">'
+         '<link rel=stylesheet href="/css/dis.css" disabled>'
+         '<link rel=stylesheet media=screen href="/css/screen.css">'
+         '<link rel=stylesheet media="(max-width: 2000px)" '
+         'href="/css/narrow.css">'
+         '<link rel=stylesheet media="(min-width: 3000px)" '
+         'href="/css/wide.css">'
+         '<link rel=stylesheet href="/css/missing.css">'
+         '<link rel=stylesheet href="/notcss.css">'
+         '<link rel=stylesheet href="/css/a.css">'),
+
+    "/base": page("Base and URLs", """
+<p class="hide-sub">FAIL: sub/s.css (relative to &lt;base href="/css/"&gt;)
+wasn't applied</p>
+<p class="hide-a">FAIL: a.css#frag (a fragment) wasn't applied</p>
+<p class="hide-abs">FAIL: an absolute http://127.0.0.1 URL wasn't
+applied</p>
+<p>OK: the links on this page go through &lt;base&gt; too, so the nav
+above points under /css/ (that's the page, not ctui-web)</p>
+""", '<base href="/css/">'
+         '<link rel=stylesheet href="sub/s.css">'
+         '<link rel=stylesheet href="a.css#frag">'
+         '<link rel=stylesheet href="http://127.0.0.1:{port}/css/abs.css">'),
+
+    "/slow": page("A slow sheet", """
+<p class="slow">FAIL (after a moment): slow.css hides this once it comes;
+until then it shows</p>
+<p>Scroll down now: when the sheet comes, the page is laid out again and
+your place should stay where it is.</p>
+""" + "".join("<p>OK: line %d of the long part%s</p>"
+              % (i, ' <span class="slow">FAIL (after a moment)</span>'
+                 if i % 10 == 0 else "") for i in range(1, 121)) + """
+<p id="end">OK: the end</p>
+""", '<link rel=stylesheet href="/slow.css">'),
+
+    "/again": page("Again", """
+<p>The same sheets as <a href="/order">/order</a>: the log here should show
+this page and no sheet (they're kept), and it's styled at once.</p>
+<p class="hide-a">FAIL: a.css wasn't applied</p>
+<p class="last">FAIL: c.css wasn't applied</p>
+""", '<link rel=stylesheet href="/css/a.css">'
+         '<link rel=stylesheet href="/css/b.css">'
+         '<link rel=stylesheet href="/css/c.css">'),
+
+    "/features": page("Features", """
+<p class="upper">ok: upper case by text-transform (should read OK)</p>
+<p class="center">OK: centred</p>
+<p class="right">OK: right-aligned</p>
+<p class="gen">: generated text in front (should read "OK →: ...")</p>
+<p class="bold">OK: bold from font-weight</p>
+<p class="dim">OK: small text (dim)</p>
+<p class="mono">OK: monospace = code</p>
+<ul class="flat"><li>OK: a list</li><li>without bullets</li></ul>
+<ol class="roman"><li>OK: roman numerals</li><li>two</li><li>three</li></ol>
+<div class="nest"><p class="inner">FAIL: hidden by a nested rule</p></div>
+<p class="var">FAIL: hidden through var(--gone)</p>
+<p class="sr-only">FAIL: a screen-reader-only text (clipped to 1 px)</p>
+<p class="off">FAIL: moved off screen (left: -9999px)</p>
+<p class="gone-opacity">FAIL: opacity 0</p>
+<div class="has-hide"><p class="x">FAIL: hidden by :has()</p></div>
+<p class="imported">KNOWN: @import isn't followed yet, so this shows (it
+should be hidden by imported.css)</p>
+""", '<link rel=stylesheet href="/css/features.css">'),
+
+    "/reader": page("Reader mode", """
+<p>Reader mode keeps only this article, but the page's sheets come along:
+its hidden lines stay hidden. Press <b>r</b> to switch between reader mode
+and the whole page; the same lines should hide either way.</p>
+<p class="hide-a">FAIL: a.css wasn't applied (in reader mode too)</p>
+<p class="by-style">OK: the &lt;style&gt; hides this and b.css after it
+shows it again</p>
+<p>A paragraph or two so reader mode has an article to pick: Lorem ipsum
+dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor
+incididunt ut labore et dolore magna aliqua, ut enim ad minim veniam.</p>
+""", '<link rel=stylesheet href="/css/a.css">'
+         '<style>.by-style{display:none}</style>'
+         '<link rel=stylesheet href="/css/b.css">'),
+}
+
+SHEETS = {
+    "/css/a.css": ".hide-a{display:none} .by-sheet{display:none}",
+    "/css/b.css": ".by-style{display:block}",
+    "/css/c.css": ".last{display:none}",
+    "/css/alt.css": ".alt{display:none}",
+    "/css/print.css": ".print{display:none}",
+    "/css/dis.css": ".dis{display:none}",
+    "/css/screen.css": ".screen{display:none}",
+    "/css/narrow.css": ".narrow{display:none}",
+    "/css/wide.css": ".wide{display:none}",
+    "/css/sub/s.css": ".hide-sub{display:none}",
+    "/css/abs.css": ".hide-abs{display:none}",
+    "/css/imported.css": ".imported{display:none}",
+    "/slow.css": ".slow{display:none}",
+    "/css/features.css": """
+@import url(imported.css);
+:root{--gone:none}
+.upper{text-transform:uppercase}
+.center{text-align:center}
+.right{text-align:right}
+.gen::before{content:"OK \\2192"}
+.bold{font-weight:bold}
+.dim{font-size:11px}
+.mono{font-family:ui-monospace,monospace}
+.flat{list-style:none}
+.roman{list-style-type:upper-roman}
+.nest{& .inner{display:none}}
+.var{display:var(--gone, block)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;
+  clip:rect(0,0,0,0)}
+.off{position:absolute;left:-9999px}
+.gone-opacity{opacity:0}
+.has-hide:has(> .x){display:none}
+""",
+}
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        sys.stderr.write("%s  %s\n" % (time.strftime("%H:%M:%S"),
+                                        fmt % args))
+
+    def send(self, code, ctype, body):
+        data = body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        path = self.path.split("?")[0].split("#")[0]
+        port = self.server.server_address[1]
+        if path == "/slow.css":
+            time.sleep(SLOW_MS / 1000)
+        if path in PAGES:
+            self.send(200, "text/html; charset=utf-8",
+                      PAGES[path].replace("{port}", str(port)))
+        elif path in SHEETS:
+            self.send(200, "text/css", SHEETS[path])
+        elif path == "/notcss.css":
+            self.send(200, "text/html", "<p>not a sheet</p>")
+        else:
+            self.send(404, "text/html",
+                      "<html><body><p>.hide-a{display:block}</p></body></html>")
+
+
+def main():
+    global SLOW_MS
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--slow", type=int, default=3000, metavar="MS")
+    a = ap.parse_args()
+    SLOW_MS = a.slow
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
+    print("http://127.0.0.1:%d/  (ctrl+c stops)" % a.port, file=sys.stderr)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

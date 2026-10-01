@@ -290,12 +290,21 @@ selector; the element tree shown).
   list-style-type (none, disc/circle/square, decimal, alpha, roman),
   text-align center/right (`<center>`, `align=` on blocks and cells under
   any rule; a table measures its cells without it).
+  **Linked sheets** (session 118): `<link rel=stylesheet>` (not
+  alternate, not disabled, `media=` honoured), each its own sheet in the
+  page's order with its `<style>`s (`ctui_wm_css_page_sheets()`; one cut
+  short can't swallow the next), asked for through a lookup
+  (`CTUI_WM_CSS_LINKED`, so markup stays pure); the page view fetches
+  them after the page and parses it again when the last comes, keeping
+  64 / 12 MB by URL across pages; reader mode carries the `<link>`s with
+  the `<style>`s. Measured with `ctui-web dump --all` vs `--no-css`:
+  ArchWiki 260 -> 165 lines (sidebar, menus, the TOC its phone layout
+  hides), GitHub's repo page 437 -> 262, Wikipedia 1963 -> 1812, LWN
+  385 -> 362 (its phone layout: the nav folds into a "Content ▶" menu
+  we can't open -- a CSS checkbox toggle), BBC unchanged (inline styles).
   **Not yet**: colours (the decision: close to the theme; needs a colour
-  per run), `<link rel=stylesheet>` (a fetch per sheet
-  through the page view's cache: page.c, which session 115's uncommitted
-  work was in, so left alone), `@import`, counters. `<q>`'s UA quotes
-  left out until linked sheets come (LWN turns them off in its linked
-  sheet and writes its own).
+  per run), `@import`, counters, `<q>`'s UA quotes (can come now that
+  LWN's sheet, which turns them off, is read).
 - **w0, HTML to the end**: form controls (`[ Search… ]`, `☑`, `(•)`,
   `[ Two ▾ ]`, `[ Go ]`, passwords as dots, hidden inputs nothing),
   `<details>` closed = its summary with ▸ (open: ▾ and the content),

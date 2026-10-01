@@ -18,6 +18,11 @@
  * back needs no net. What isn't a page (another scheme, a PDF, an image)
  * is handed to the app (ctui_wm_page_key(): OUTSIDE, p->outside).
  *
+ * The page's linked style sheets (<link rel=stylesheet>) are fetched
+ * through the same fetcher once it's shown and kept a while by URL (a
+ * site's pages share theirs): the page is parsed again, its place kept,
+ * when the last one it waits for comes.
+ *
  * The app owns the fetcher and reads its results: each goes to
  * ctui_wm_page_take() first, which takes the page's own. */
 
@@ -41,6 +46,15 @@ typedef struct {
   int top, sel; /* its place when left */
 } CTUI_WM_PAGE_STOP;
 
+/* a linked style sheet, kept by its URL */
+typedef struct {
+  char *url;  /* absolute, without a fragment */
+  char *body; /* NULL: still coming (job), or it failed */
+  size_t len;
+  unsigned job;  /* its fetch running, 0 = none */
+  unsigned used; /* the last show() that asked for it */
+} CTUI_WM_PAGE_SHEET;
+
 typedef struct {
   CTUI_WM_MARKUP_VIEW view; /* its style/roles are the app's to set */
   CTUI_WM_FETCH *fx;
@@ -61,6 +75,14 @@ typedef struct {
   char outside[4096]; /* KEY_OUTSIDE's URL */
   CTUI_WM_PAGE_STOP *back, *fwd;
   int nback, nfwd, capback, capfwd;
+  /* the linked sheets kept; shows counts show()s (CTUI_WM_PAGE_SHEET.used) */
+  CTUI_WM_PAGE_SHEET *sheets;
+  int nsheets, capsheets;
+  unsigned shows;
+  int sheets_came; /* one the shown page asked for came since it was shown */
+  /* the place show() was asked for and where it put the view: a re-show
+   * for the sheets asks the same while the view hasn't moved */
+  int shown_top, shown_sel, placed_top, placed_sel;
 } CTUI_WM_PAGE;
 
 /* p empty (nothing shown), fetching through fx */

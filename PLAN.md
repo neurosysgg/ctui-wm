@@ -6,7 +6,18 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-01, session 117)
+## State (2026-10-01, session 118)
+
+Session 118 committed sessions 115 and 117 (split apart: fc32c60 i6b,
+577646f w0 + w1; both user-confirmed) and built the linked style sheets
+(HISTORY.md session 118): `<link rel=stylesheet>` fetched by the page
+view after the page, kept by URL across pages, cascaded in the page's
+order with its `<style>`s; `ctui-web dump` fetches them too (`--no-css`
+to compare). Tests 3764/0, SAN on the touched suites, lint, fuzz `css`
+(4 min) and `markup` (2 min) clean; checked against ArchWiki, GitHub,
+Wikipedia, LWN, BBC with `dump`; `tools/css_site.py` (a local test
+site, a page per case) added on the user's ask. Committed,
+user-confirmed (every css_site page passes).
 
 Session 117 (overnight, the user asleep: "do as much as you'd like; the
 CSS query engine exposed to the user in the browser") built the web
@@ -224,11 +235,12 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**Next in the web subset** (notes/web-subset.md): w1's rest --
-`<link rel=stylesheet>` fetched through the page view's cache (page.c:
-the sheets after the page, re-parsed when they come), colours mapped
-onto the look (a colour per run), `@import`; then w2 (a box tree in
-cells: flex rows side by side), w3.
+**Linked sheets are built** (session 118, committed, user-confirmed on
+`tools/css_site.py`).
+**Next in the web subset** (notes/web-subset.md): w1's rest -- colours
+mapped onto the look (a colour per run), `@import`, `<q>`'s quotes;
+CSS-only menus (a `:checked` toggle, LWN's "Content ▶") are a w2-ish
+question; then w2 (a box tree in cells: flex rows side by side), w3.
 
 **i6b is built** (session 115, committed, user-confirmed). Decided (user, session
 115): a wiki article's infobox moves after the lead paragraph (done);
@@ -1532,8 +1544,9 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   positioning; no JS. Plan agreed; first consumers ctui-mail and
   ctui-feeds; colours start close to the system theme (author colours
   at most mapped onto it). **Session 117 built w0 and w1 but colours and
-  linked sheets** (in `src/markup/`, see Next); left: GET forms
-  submitted, details folded by key, w1's rest, w2, w3.
+  linked sheets** (in `src/markup/`, see Next), session 118 the linked
+  sheets; left: GET forms submitted, details folded by key, colours,
+  `@import`, w2, w3.
 - A supervisor *crash* (or `systemctl restart`) still takes the zones
   down; possible: `KillMode=process` + the handoff written to
   `$XDG_RUNTIME_DIR` on every change + adopting non-children by pidfd

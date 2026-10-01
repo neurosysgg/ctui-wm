@@ -63,9 +63,11 @@ static void usage(FILE *f) {
           "(https://duckduckgo.com/bang.js)\n"
           "  sites check [KEY...]  each site's search tried; what doesn't "
           "answer\n"
-          "  dump [URL|FILE|-] [--all] [--width=N]   the page as text, laid "
-          "out\n"
-          "                        (reader mode unless --all)\n"
+          "  dump [URL|FILE|-] [--all] [--width=N] [--no-css]   the page as "
+          "text, laid out\n"
+          "                        (reader mode unless --all; a URL's "
+          "linked sheets too\n"
+          "                        unless --no-css)\n"
           "  query SELECTOR [URL|FILE|-] [--html | --attr=NAME | --path | "
           "--tree | --count]\n"
           "                        the elements a CSS selector picks out of "
@@ -615,8 +617,12 @@ static void read_all(FILE *f, CTUI_WM_BUF *b) {
 }
 
 /* the page from where (a URL, a file, "-" = stdin) as UTF-8 into b: 0,
- * or -1 (said) */
-static int page_text(const char *where, CTUI_WM_BUF *b) {
+ * or -1 (said). url (NULL: not wanted): where a URL's redirects led, ""
+ * for a file */
+static int page_text(const char *where, CTUI_WM_BUF *b, char *url, size_t cap) {
+  if (url) {
+    url[0] = '\0';
+  }
   char *raw = NULL;
   size_t n = 0;
   char type[128] = "";
@@ -639,6 +645,9 @@ static int page_text(const char *where, CTUI_WM_BUF *b) {
     n = r.len;
     r.body = NULL;
     snprintf(type, sizeof type, "%s", r.type);
+    if (url) {
+      snprintf(url, cap, "%s", r.url ? r.url : where);
+    }
     ctui_wm_fetched_free(&r);
     ctui_wm_fetch_free(fx);
   } else {
@@ -704,7 +713,7 @@ static int query(int argc, char **argv) {
     return 2;
   }
   CTUI_WM_BUF page = {0};
-  if (page_text(where, &page) != 0) {
+  if (page_text(where, &page, NULL, 0) != 0) {
     return 1;
   }
   CTUI_WM_DOM *d = ctui_wm_dom_parse(page.s ? page.s : "", page.len);
@@ -731,12 +740,60 @@ static int query(int argc, char **argv) {
   return n > 0 ? 0 : 1;
 }
 
+/* dump's linked sheets: fetched as the page asks, kept until it's laid
+ * out */
+typedef struct {
+  CTUI_WM_FETCH *fx;
+  const char *url; /* the page's, after redirects */
+  const CTUI_WM_MARKUP_PAGE *info;
+  char **bodies;
+  int n;
+} SHEETS;
+
+static const char *dump_sheet(void *ctx, const char *href, size_t *len) {
+  SHEETS *sh = ctx;
+  char base[4096], url[4096];
+  if (!sh->info->base[0] ||
+      ctui_wm_url_join(sh->url, sh->info->base, base, sizeof base) != 0) {
+    snprintf(base, sizeof base, "%s", sh->url);
+  }
+  if (ctui_wm_url_join(base, href, url, sizeof url) != 0 ||
+      (strncmp(url, "https://", 8) && strncmp(url, "http://", 7))) {
+    return NULL;
+  }
+  char **g = realloc(sh->bodies, sizeof *g * (size_t)(sh->n + 1));
+  if (!g) {
+    return NULL;
+  }
+  sh->bodies = g;
+  CTUI_WM_FETCHED r;
+  if (!sh->fx && !(sh->fx = fetcher())) {
+    return NULL;
+  }
+  if (get(sh->fx, url, "text/css,*/*;q=0.1", &r) != 0) {
+    fprintf(stderr, "ctui-web: %s didn't answer\n", url);
+    return NULL;
+  }
+  const char *body = NULL;
+  if (r.status == 200 && r.body && strncmp(r.type, "text/html", 9)) {
+    body = sh->bodies[sh->n++] = r.body;
+    *len = r.len;
+    r.body = NULL;
+  } else {
+    fprintf(stderr, "ctui-web: %s: no sheet (HTTP %d)\n", url, r.status);
+  }
+  ctui_wm_fetched_free(&r);
+  return body;
+}
+
 static int dump(int argc, char **argv) {
   const char *where = "-";
-  int all = 0, width = 80;
+  int all = 0, width = 80, css = 1;
   for (int i = 0; i < argc; i++) {
     if (!strcmp(argv[i], "--all")) {
       all = 1;
+    } else if (!strcmp(argv[i], "--no-css")) {
+      css = 0;
     } else if (!strncmp(argv[i], "--width=", 8) && atoi(argv[i] + 8) > 0) {
       width = atoi(argv[i] + 8);
     } else if (argv[i][0] == '-' && argv[i][1]) {
@@ -747,13 +804,24 @@ static int dump(int argc, char **argv) {
     }
   }
   CTUI_WM_BUF page = {0};
-  if (page_text(where, &page) != 0) {
+  char url[4096];
+  if (page_text(where, &page, url, sizeof url) != 0) {
     return 1;
   }
   ctui_wm_markup_set_viewport(width, 25, 0);
+  /* a URL's linked sheets come too (a file's would be relative to what?) */
+  CTUI_WM_MARKUP_PAGE info;
+  SHEETS sh = {.url = url, .info = &info};
+  CTUI_WM_CSS_LINKED linked = {.get = dump_sheet, .ctx = &sh};
   CTUI_WM_MARKUP *m =
-      ctui_wm_markup_page(page.s ? page.s : "", page.len, !all, NULL);
+      ctui_wm_markup_page(page.s ? page.s : "", page.len, !all, &info,
+                          css && url[0] ? &linked : NULL);
   free(page.s);
+  for (int i = 0; i < sh.n; i++) {
+    free(sh.bodies[i]);
+  }
+  free(sh.bodies);
+  ctui_wm_fetch_free(sh.fx);
   CTUI_WM_MARKUP_LINES l = {0};
   if (!m || ctui_wm_markup_layout(m, width, &l) != 0) {
     ctui_wm_markup_free(m);

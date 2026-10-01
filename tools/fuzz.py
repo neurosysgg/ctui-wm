@@ -368,7 +368,11 @@ def seeds(name):
                  b"<h1>T</h1><p>the p<span>s</span><div c=d-e><p>q</div>"
                  b"<svg><title>t</title><path/></svg><table><tr><td>c"
                  b"<style>td{text-transform:uppercase}</style>" + sheet
-                 for s in sels])
+                 for s in sels] +
+                [b"p\0<link rel=stylesheet href=a.css><style>p{x:y}</style>"
+                 b"<link rel='alternate stylesheet' href=b><link rel=stylesheet"
+                 b" media=print href=c><link REL=StyleSheet href=d disabled>"
+                 b"<p class=x>t" + sheet])
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",

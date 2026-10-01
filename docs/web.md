@@ -45,8 +45,8 @@ that is still fresh opens without the net. Markdown and plain text are
 shown as such (a README's `.md` by its type or name).
 
 **The page's own styles** count where a terminal can follow them: the
-page's `<style>`s and `style="..."` attributes (not yet the sheets it
-links to), cascaded the way a browser does (selectors, specificity,
+page's `<style>`s, the sheets it links to (`<link rel=stylesheet>`) and
+`style="..."` attributes, cascaded the way a browser does (selectors, specificity,
 `!important`, inheritance, `var()`, CSS nesting, `@media` / `@supports`).
 What the page hides stays hidden -- `display: none`, `visibility`, and the
 ways pages hide text from the eye but not from screen readers ("Skip to
@@ -60,6 +60,13 @@ line) follow the page. Colours stay the look's. `@media` sees the
 terminal as a screen of 8 x 16 px cells: 80 columns are 640 px, the
 narrow side of most sites' layouts -- their phone layout, which suits a
 terminal. Reader mode keeps the page's styles for its content.
+
+The linked sheets are fetched once the page is there, through the same
+cache: it shows at once and is laid out again, your place kept, when the
+last of them comes (a sheet that doesn't come within 10 s is left out).
+The last 64 sheets (12 MB) stay in memory, so a site's next page and
+going back are styled straight away; ctrl+r fetches them again too. Not
+yet: a sheet's `@import`s.
 
 | Key | |
 | --- | --- |
@@ -131,6 +138,7 @@ ctui-web query main URL --tree                     # its element tree, indented
 ctui-web query 'p:contains(rust)' URL --count      # how many
 curl -s URL | ctui-web query 'h1'                   # stdin without a URL or file
 ctui-web dump URL [--all] [--width=100]            # the page as text, as shown (reader mode unless --all)
+ctui-web dump URL --no-css                         # the same without its linked sheets (to compare)
 ```
 
 `query` exits 0 when something matched, 1 when nothing did, 2 on a

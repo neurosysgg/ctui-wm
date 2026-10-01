@@ -184,6 +184,12 @@ make BUS=basu                          # sd-bus from basu, no libsystemd (HISTOR
   `.ctui-files-test` marker). Headless runs: point `XDG_DATA_HOME` at a
   scratch dir (the trash) and unset `WAYLAND_DISPLAY` (the clipboard),
   or give it a headless sway.
+- ctui-web's CSS by hand: `tools/css_site.py [--port 8765] [--slow MS]`
+  serves a local site, a page per case (order, skipped sheets, <base>,
+  a slow sheet, kept sheets, features, reader mode); "OK" lines should
+  show, "FAIL" lines not, and its log shows which sheets are fetched.
+  `ctui-web dump --all http://127.0.0.1:8765/PAGE | grep FAIL` checks
+  it headless.
 - ctui-mail headless: `tools/mail_fake.py profile DIR --port N` makes a
   scratch Thunderbird profile (NSS key4.db, one account on 127.0.0.1:N)
   and `tools/mail_fake.py serve --port N` a fake IMAP server for it

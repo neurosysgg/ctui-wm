@@ -191,19 +191,18 @@ static void test_resolve(void) {
                                   out, sizeof out) == 1 &&
           strstr(out, "?action=parse&page=River_%28x%29&"),
       "a wiki's search and article: api.php: '%s'", out);
-  CTUI_TEST_ASSERT(
-      ctui_wm_results_resolve(&g_sites, "https://f.test/s/x", out,
-                              sizeof out) == 1 &&
-          !strcmp(out, "https://f.test/rss?q=x") &&
-          ctui_wm_results_resolve(&g_sites, "https://p.test/?q=x", out,
-                                  sizeof out) == 1 &&
-          !strcmp(out, "https://html.p.test/?q=x"),
-      "a feed's results, a plainer page");
-  CTUI_TEST_ASSERT(
-      ctui_wm_results_resolve(&g_sites, "https://x.ru/s/%EF%F0%E8/p", out,
-                              sizeof out) == 1 &&
-          !strcmp(out, "https://x.ru/f/%EF%F0%E8"),
-      "in the site's charset both ways: '%s'", out);
+  CTUI_TEST_ASSERT(ctui_wm_results_resolve(&g_sites, "https://f.test/s/x", out,
+                                           sizeof out) == 1 &&
+                       !strcmp(out, "https://f.test/rss?q=x") &&
+                       ctui_wm_results_resolve(&g_sites, "https://p.test/?q=x",
+                                               out, sizeof out) == 1 &&
+                       !strcmp(out, "https://html.p.test/?q=x"),
+                   "a feed's results, a plainer page");
+  CTUI_TEST_ASSERT(ctui_wm_results_resolve(&g_sites,
+                                           "https://x.ru/s/%EF%F0%E8/p", out,
+                                           sizeof out) == 1 &&
+                       !strcmp(out, "https://x.ru/f/%EF%F0%E8"),
+                   "in the site's charset both ways: '%s'", out);
   CTUI_TEST_ASSERT(
       !ctui_wm_results_resolve(&g_sites, "https://n.test/?q=x", out,
                                sizeof out) &&
@@ -216,8 +215,8 @@ static void test_resolve(void) {
 }
 
 /* url's page made from body into a malloc'd string, NULL on -1/1 (err) */
-static char *made(const char *url, const char *body, const char *type,
-                  int *rc, char *err, size_t cap) {
+static char *made(const char *url, const char *body, const char *type, int *rc,
+                  char *err, size_t cap) {
   CTUI_WM_BUF b = {0};
   *rc = ctui_wm_results_convert(&g_sites, url, body, strlen(body), type, &b,
                                 err, cap);
@@ -257,8 +256,9 @@ static void test_convert(void) {
   h = made("https://en.wikipedia.org/w/index.php?search=river", WSEARCH,
            "application/json", &rc, err, sizeof err);
   CTUI_TEST_ASSERT(
-      h && strstr(h, "Did you mean <a href=\"https://en.wikipedia.org/w/"
-                     "index.php?search=river%20wm\">river wm</a>") &&
+      h &&
+          strstr(h, "Did you mean <a href=\"https://en.wikipedia.org/w/"
+                    "index.php?search=river%20wm\">river wm</a>") &&
           strstr(h, "the first 2 of 4859 results") &&
           strstr(h, "href=\"https://en.wikipedia.org/wiki/"
                     "River_(window_manager)\"") &&
@@ -332,8 +332,8 @@ static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
       continue;
     }
     char hdr[128];
-    int hl = snprintf(hdr, sizeof hdr, "Content-Type: %s\r\n",
-                      NETPAGES[i].type);
+    int hl =
+        snprintf(hdr, sizeof hdr, "Content-Type: %s\r\n", NETPAGES[i].type);
     size_t bl = strlen(NETPAGES[i].body);
     char *b = malloc(bl + (size_t)hl + 2);
     memcpy(b, NETPAGES[i].body, bl + 1);
@@ -421,22 +421,19 @@ static void test_page(void) {
 
   ctui_wm_page_open(&p, "https://en.wikipedia.org/w/index.php?search=river");
   settle(&p);
-  CTUI_TEST_ASSERT(
-      !p.err[0] &&
-          select_link(&p, "https://en.wikipedia.org/wiki/"
-                          "River_(window_manager)"),
-      "a wiki's search shown: %s", p.err);
+  CTUI_TEST_ASSERT(!p.err[0] && select_link(&p, "https://en.wikipedia.org/wiki/"
+                                                "River_(window_manager)"),
+                   "a wiki's search shown: %s", p.err);
   int asked = g_asked;
   CTUI_TEST_ASSERT(
-      ctui_wm_page_follow(&p) == CTUI_WM_PAGE_DONE && settle(&p) &&
-          !p.err[0] && g_asked == asked + 1 && strstr(g_last, "action=parse") &&
+      ctui_wm_page_follow(&p) == CTUI_WM_PAGE_DONE && settle(&p) && !p.err[0] &&
+          g_asked == asked + 1 && strstr(g_last, "action=parse") &&
           !strcmp(p.title, "River (window manager)") &&
           select_link(&p, "/wiki/Wayland"),
-      "a result followed: the article through api.php, in the app (%s)",
-      p.err);
+      "a result followed: the article through api.php, in the app (%s)", p.err);
   char abs[512];
-  CTUI_TEST_ASSERT(ctui_wm_page_resolve(&p, "/wiki/Wayland", abs,
-                                        sizeof abs) == 0 &&
+  CTUI_TEST_ASSERT(ctui_wm_page_resolve(&p, "/wiki/Wayland", abs, sizeof abs) ==
+                           0 &&
                        !strcmp(abs, "https://en.wikipedia.org/wiki/Wayland"),
                    "its links against the article's own URL: another "
                    "article of ours: '%s'",
