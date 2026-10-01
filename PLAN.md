@@ -6,7 +6,16 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-01, session 120)
+## State (2026-10-01, session 121)
+
+Session 121 built w2a, boxes in cells (HISTORY.md session 121): a box
+per element in cells (padding, margins, borders, widths, flex), boxes in
+the model only where they show something, `box()` and `flex()` in the
+new `layout_box.c` (layout.c split), flex rows side by side (wrap, grow,
+justify, gap, order, min-content, stacked when too narrow), list indents
+by the page's padding, inline padding as spaces. Tests 3860/0, SAN,
+lint, fuzz clean; `tools/css_site.py` /boxes. User-confirmed ("very
+nice"); not committed yet (commit when asked).
 
 Session 120 built w1's colours and counters (HISTORY.md session 120): a
 page's CSS colours computed and each element given what its colour
@@ -252,14 +261,25 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**Colours and counters are built** (session 120, committed,
-user-confirmed: "reads very well").
-**Next in the web subset** (notes/web-subset.md): w1 is done but for
-backgrounds as such (highlighted spans, badges) and `::marker`;
-CSS-only menus (a `:checked` toggle, LWN's "Content ▶") are a w2-ish
-question; then w2 (a box tree in cells: flex rows side by side,
-padding -- ArchWiki's "2.1Stacking" wants its gap, nested `list-style:
-none` lists their indent), w3.
+**w2a is built** (session 121, user-confirmed, not committed yet).
+**Next session (decided, user, session 121): page controls drawn with
+kitty graphics in the look** -- the cutting point between w2a and w2b.
+Instead of `[ Go ]` brackets and three-line boxes around one-line
+items, the page's buttons, text inputs, checkboxes / radios, selects
+and one-line bordered things in a row (badges, tags, "Sign in") are
+drawn as the OS's own controls in the active look/theme
+(gui_overhaul.md: `src/look/control.c`, `widgets/drawn.h`'s
+`ctui_wm_drawn_or_text()`, already used by ctui-web's toolbar),
+covering the cells their text takes now; text stays the fallback (no
+kitty graphics, `"look"` off, `ctui-web dump`). Needs: the runs to say
+"this is a control of kind K with label L" (a role or a run flag from
+html.c / controls.c / box()), the markup view to draw those spans
+through drawn.h, hit boxes unchanged.
+**Then in the web subset** (notes/web-subset.md): w2b -- floats beside
+text (images, old sidebars), inline-block, the tables onto the boxes,
+vertical margins; left from w1: backgrounds as such (highlighted spans,
+badges), `::marker`; CSS-only menus (a `:checked` toggle, LWN's "Content
+▶"); then w3 (grid, positioning).
 
 **i6b is built** (session 115, committed, user-confirmed). Decided (user, session
 115): a wiki article's infobox moves after the lead paragraph (done);

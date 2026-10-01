@@ -1914,6 +1914,81 @@ Estimate: a session each.
 
 ## Session log
 
+Session 121 (2026-10-01): w2a, boxes in cells (notes/web-subset.md).
+- **Box values** (`src/markup/box.c`, new; P_* + css.c names):
+  padding / margin (1-4 values, sides, logical inline sides, auto),
+  border / border-<side> / -width / -style (a side drawn = a style but
+  none/hidden and a width over 0), border-radius, width / min / max
+  (cells or %), display flex (row; column; grid stacks: w3) with
+  flex-direction / -wrap / -flow, gap / row-gap / column-gap,
+  justify-content, align-items, flex / -grow / -shrink / -basis, order,
+  float, background-image (an icon's room). Quantised: a column 8 px, a
+  line 16 px, under 3/4 nothing. Shorthands clear their longhands in
+  cascade order (padding, margin, border, flex, flex-flow, gap). The
+  shared `length()` moved here (`ctui_wm_css_length`). The styles carry
+  `box[]` per node; a flex/grid container's inline children are
+  blockified. A pseudo-element's padding / margin towards the element's
+  text is a space in its content (ArchWiki's "1Requirements").
+- **The model**: `MU_NODE.boxed` + `box` (+ `css_indent` for lists).
+  html.c pushes a MU_DIV box for an element whose box shows something
+  (side columns, a border, a width, a flex row) or that is a flex row's
+  item -- before its own node (BOX_AROUND), inside an item (BOX_INSIDE:
+  the marker outside), or on a list / quote (BOX_ON: a list's left
+  padding + margin become the indent its markers stand in). Table parts
+  get none; a box is a boundary for up_to() (the implicit closes stay
+  inside it); void elements pop theirs. Inline elements' side padding /
+  margin is a space (the right one deferred: not before punctuation, so
+  "Wikipedia." keeps its stop; none for a background image's room).
+  Floats and percentage widths outside a flex row lose their width
+  (stacked: they'd only make narrow columns until w2b); controls lose
+  border, padding and width (their brackets stand for them).
+- **Layout** (`layout_box.c`, new; layout.c split: 1509 -> 909 + 575,
+  `layout_internal.h` with MU_OUT / MU_LAY and the shared calls
+  prefixed `ctui_wm_markup_*`): `box()` -- sides capped (padding 2,
+  margin 4, a side at most a tenth), a bordered side padded a column at
+  least, vertical padding only inside a border, width / max-width with
+  a 20-column floor and auto margins, borders ┌┐└┘ / ╭╮╰╯, a left one a
+  bar, the code fill stopped at a right border; too narrow for its sides
+  (inner < 8 and its natural width doesn't fit): content alone; a
+  heading's rule at the end stands for a bottom border; measured, a box
+  is as wide as its content plus its right side. `flex()` -- items'
+  basis (flex-basis, width, natural; 100% the whole row; `flex: 1`'s 0%
+  from min(natural, a quarter); max-width; never under `longest()`, the
+  widest word), wrap by the page's gap (50% + 50% stay side by side)
+  with at least one column drawn between, grow / justify into the rest,
+  water filling (`share()`, out of table()) when too wide, then each
+  item at least its widest word taken from those with room, stacked
+  when even those don't fit; align-items; rows zipped like table cells.
+  `natural()` memoizes per layout (nested tables / rows measured
+  once). Lists: the page's indent before the markers; a markerless list
+  in a list indented 2 (the browser's 40 px). An item's box keeps its
+  list tight. MEASURING(w): no centring, no rules across while measured
+  (a heading in a table cell measured 16384 wide before).
+- **Found on the way**: percentages resolved against the measuring width
+  (ArchWiki's tabs squeezed); 100% basis treated as none (GitHub's
+  sidebar beside the README); an item's `width` applied after its basis
+  (Debian's halves); a measured row trimmed its last item's padding and
+  a box its right margin (items a column short: "[ Manage cookies" / "]").
+- `tools/css_site.py` /boxes (each part says what it should look like);
+  docs/web.md "The page's layout"; tools/fuzz.py: a w2 markup seed.
+- **Checked**: +34 assertions (css_test box values, blockification,
+  pseudo-element spaces, the UA's no-box; markup_test test_w2: rows,
+  justify, centred box, bar, heading rule, TOC indents, inline spaces,
+  wrapped tags, sidebar + main, 100% / halves, stacking, floats and
+  controls, tight item boxes, a row measured in a table cell). Tests
+  3860/0, SAN (markup, css, web), lint (the layout.c leak baseline entry
+  kept: the same false positive), fuzz `markup` 3 min (reseeded) and
+  `css` 2 min clean. `ctui-web dump --all` against session 120's on
+  ArchWiki, GitHub, LWN, Debian, Python docs, Wikipedia (54 -> 63 ms on
+  its 1.1 MB page, GitHub 17 -> 18 ms).
+- **Open**: ArchWiki's "Create account" wraps in its header row (a
+  minimal copy doesn't: something page-specific); bordered one-line
+  items (badges, "Sign in") take three lines -- brackets might read
+  better in a row; an image's bordered wrapper is a box around
+  "[image]". User-confirmed ("very nice"); not committed yet. Decided
+  (user): one-line bordered items and page controls become the look's
+  drawn controls via kitty graphics -- the next session, before w2b.
+
 Session 120 (2026-10-01): w1's colours (a colour per run) and counters.
 - **Colours** (`src/markup/color.c`, new): `ctui_wm_css_color()` reads
   CSS's 148 names (values checked against CSS's, not X11's: grey, green,

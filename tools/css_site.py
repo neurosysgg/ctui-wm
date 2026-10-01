@@ -36,6 +36,7 @@ def page(title, body, head=""):
             "<a href=\"/again\">again</a> · <a href=\"/features\">"
             "features</a> · <a href=\"/import\">import</a> · "
             "<a href=\"/colors\">colors</a> · "
+            "<a href=\"/boxes\">boxes</a> · "
             "<a href=\"/reader\">reader</a></nav>"
             "<article><h1>%s</h1>%s</article></body></html>"
             % (title, head, title, body))
@@ -61,6 +62,8 @@ terminal</li>
 <li><a href="/import">import</a>: @import, from a linked sheet and a
 &lt;style&gt;, nested, with conditions</li>
 <li><a href="/reader">reader</a>: reader mode keeps the sheets</li>
+<li><a href="/boxes">boxes</a>: boxes in cells -- padding, borders,
+widths, flex rows, list indents (each part says what it should look like)</li>
 <li><a href="/colors">colors</a>: the page's colours in the theme's,
 counters</li>
 </ul>
@@ -204,6 +207,35 @@ count down from it, one each, as letters:</p>
 <p class="down">should read "C) "</p><p class="down">should read "B) "</p>
 """, '<link rel=stylesheet href="/css/colors.css">'),
 
+    "/boxes": page("Boxes in cells", """
+<p>Each part says what it should look like.</p>
+<ul class="navrow"><li><a href="/">Home</a></li><li><a href="/order">Order
+</a></li><li><a href="/colors">Colours</a></li></ul>
+<p>Above: three links side by side, two columns apart.</p>
+<div class="between"><span>left, at the start</span><span>right, at the
+end</span></div>
+<div class="card"><h3>A card</h3><p>Should be in a rounded box, padded two
+columns, centred, as wide as 300 px make (37 columns).</p></div>
+<p class="note">Should have a bar on its left, the text a column from
+it.</p>
+<div class="tags"><span>tags</span><span>in small</span><span>boxes</span>
+<span>side by side,</span><span>wrapping</span><span>onto</span><span>a
+second row</span><span>when full</span></div>
+<div class="cols"><div class="side">A sidebar, 20 columns, beside</div>
+<div class="main"><p>the main column, which grows into what the sidebar
+leaves; on a narrow terminal it shrinks, and when even its words don't
+fit, the two go one under the other.</p></div></div>
+<div class="toc"><ul><li><span class="n">1</span>A table of
+contents<ul><li><span class="n">1.1</span>nested by margin-left: 2em
+(four columns)</li></ul></li><li><span class="n">2</span>the numbers a
+column from the text (their padding)</li></ul></div>
+<h2 class="ruled">A heading with a bottom border: one rule, not two</h2>
+<div class="halves"><div>a half</div><div>the other half: side by
+side</div></div>
+<div class="float">A float of 50%: full width here (floats aren't laid
+side by side yet)</div>
+""", '<link rel=stylesheet href="/css/boxes.css">'),
+
     "/reader": page("Reader mode", """
 <p>Reader mode keeps only this article, but the page's sheets come along:
 its hidden lines stay hidden. Press <b>r</b> to switch between reader mode
@@ -220,6 +252,20 @@ incididunt ut labore et dolore magna aliqua, ut enim ad minim veniam.</p>
 }
 
 SHEETS = {
+    "/css/boxes.css":
+        ".navrow{display:flex;gap:16px;list-style:none;padding:0}"
+        ".between{display:flex;justify-content:space-between}"
+        ".card{border:1px solid #d0d7de;border-radius:6px;padding:0 16px;"
+        "max-width:300px;margin:16px auto}"
+        ".note{border-left:4px solid #0969da;padding-left:8px}"
+        ".tags{display:flex;flex-wrap:wrap;gap:4px 8px}"
+        ".tags span{border:1px solid;border-radius:2em;padding:0 8px}"
+        ".cols{display:flex;gap:16px} .side{flex:0 0 160px} .main{flex:1}"
+        ".toc ul{list-style:none;margin:0;padding:0}"
+        ".toc ul ul{margin-left:2em} .toc .n{padding-right:.5em}"
+        ".ruled{border-bottom:1px solid #d0d7de}"
+        ".halves{display:flex} .halves div{width:50%}"
+        ".float{float:left;width:50%}",
     "/css/colors.css":
         "body{color:#1f2328;background:#fff} .red{color:#cf222e}"
         ".orange{color:#e36209} .green{color:#1a7f37} .teal{color:#0a7d78}"

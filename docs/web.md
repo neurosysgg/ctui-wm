@@ -61,6 +61,21 @@ markers (`list-style: none`
 navigation lists without bullets, a list's items laid out in a row as one
 line) follow the page.
 
+**The page's layout** comes through in cells, 8 px a column and 16 px a
+line (less than three quarters of one counts as none): padding and
+margins as columns at the sides (two of padding and four of margin at
+most -- columns are dear), borders as lines (all four sides a box,
+rounded with `border-radius`; a left border alone a bar), `width` /
+`max-width` (`margin: auto` centring the box), list indents by the
+page's padding and margin. Flex rows put their items side by side at
+the widths they want: wrapped onto more rows with `flex-wrap`, the room
+left given to the growing ones (`flex: 1`) or spread out by
+`justify-content`, `gap`, `order`, `align-items`; too wide, the narrow
+ones keep theirs and the rest share, and when not even their words fit,
+they go one under another. Floats, grids and inline blocks are laid out
+one under another for now (a float's width and percentages outside a
+flex row aren't kept). Form controls' borders are their brackets.
+
 **Colours** stay the look's (or the terminal's): the page is drawn on its
 paper with its text colour, and the page's own colours only say what they
 mean in them. Text in a colour (red, orange or yellow, green, cyan, blue,

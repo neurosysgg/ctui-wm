@@ -420,7 +420,20 @@ def seeds(name):
                  b".m{color:#888} li::before{counter-increment:n;content:"
                  b"counter(n) '. '}</style><p>ok <span class=e>bad</span> "
                  b"<a class=e href=x>l</a></p><pre><span class=e>a\n b"
-                 b"</span> c\n<b class=m>d</b></pre><ul><li>x<li>y</ul>"])
+                 b"</span> c\n<b class=m>d</b></pre><ul><li>x<li>y</ul>",
+                 bytes([60]) + b"<style>.f{display:flex;flex-flow:row wrap;"
+                 b"gap:8px 16px;justify-content:space-around;align-items:"
+                 b"center} .f>*{flex:1 0 30%;border:1px solid;border-radius:"
+                 b"4px;padding:4px 12px;order:-1} .b{margin:0 auto;max-width:"
+                 b"200px;border-left:4px solid;padding-left:2em} ul{padding:0"
+                 b";list-style:none} ul ul{margin-left:2em} .n{padding-right:"
+                 b".5em} h2::before{content:'1';margin-right:8px} .c{display"
+                 b":flex} .c>div{flex:0 0 100%} .w{width:50%;float:left}"
+                 b"</style><div class=f><span>a</span><p>bb cc</p>text<b>d"
+                 b"</b></div><div class=b><h2>H</h2><ul><li><span class=n>1"
+                 b"</span>x<ul><li>y</ul></ul></div><table><tr><td><div "
+                 b"class=f><i>z</i><button>Go</button></div><td>q</table>"
+                 b"<div class=c><div class=w>l</div><div>r</div></div>"])
     return []
 
 

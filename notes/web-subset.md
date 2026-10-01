@@ -212,7 +212,9 @@ specificity (0,2,0) -- class-based, shallow.
   goes), and the reader mode gets the same hiding. Budget: ~2-3k lines,
   a few ms per page for a 200 KB framework sheet (selector matching
   indexed by rightmost id/class/tag, the way every engine does it).
-- **w2. Boxes in cells** (~2-3 sessions): a box tree between the
+- **w2. Boxes in cells** (~2-3 sessions; w2a built in session 121, above:
+  boxes and flex on the model's own tree; w2b left: floats beside text,
+  inline-block, the tables onto the boxes, vertical margins): a box tree between the
   cascade and the lines: block and inline formatting contexts,
   margins/padding/borders quantised, widths, inline-block, floats, the
   existing tables moved onto it, then flex (row/column, wrap, gap,
@@ -343,8 +345,48 @@ selector; the element tree shown).
   lose their bullets.
   **Not yet**: backgrounds as such (a highlighted span, badges: only
   used to judge faint text), `color-mix()`, `lab()/lch()`, relative
-  colours; `::marker`; nested `list-style: none` lists lose their
-  indent (padding: w2).
+  colours; `::marker`.
+- **w2a, boxes in cells** (session 121): the cascade computes a box per
+  element (`box.c`: padding, margin with auto, border by side and style,
+  border-radius, width / min / max, display flex (a row or a column;
+  grid stacks), flex-direction/-wrap/-flow, gap, justify-content,
+  align-items, flex / -grow / -shrink / -basis, order, float; logical
+  inline sides) in cells: 8 px a column, 16 px a line, under 3/4 of one
+  nothing. The UA sheet sets none of it, so an unstyled page (and
+  markdown) lays out as before. A flex or grid container's children are
+  blocks. html.c gives an element a box node only when it shows
+  something (side columns, a border, a width, a flex row) or is a flex
+  row's item -- around its own node (a div, a paragraph), inside it (an
+  item: the marker outside), or on it (a list: its left side becomes
+  the indent its markers stand in; a quote); a box is a boundary for
+  the walk's implicit closes. Layout (`layout_box.c`): sides capped
+  (padding 2, margin 4, a side a tenth of the width), a border side at
+  least a column of padding, vertical padding only inside a border,
+  vertical margins left to the blank line between blocks; a box too
+  narrow for its sides draws its content alone unless all of it fits (a
+  tag); a heading's own rule stands for a bottom border. Flex rows:
+  items at their basis (flex-basis, else width, else natural width;
+  `flex: 1`'s 0% from its content up; never under its widest word),
+  wrapped by the page's gap, grown or justified into what's left,
+  shared out (water filling, as table columns) when too wide, stacked
+  when even the words don't fit; at least a column between items;
+  natural widths memoized per layout (nested rows). Inline padding or
+  margin is a space (the right side's before the next text, unless
+  that's punctuation; not for a background image's room, an external
+  link's arrow), `::before` / `::after`'s padding towards the text too
+  ("1 Requirements"). Floats and percentage widths outside a flex row
+  keep no width (laid out in place: w2b); form controls' borders are
+  their brackets. Measured with `ctui-web dump --all` against session
+  120's: GitHub's repo page (Primer's PageLayout: the sidebar under the
+  README at a basis of 100%, the README in its rounded box, the tabs
+  stacked when they don't fit), Debian (the two halves as flex items of
+  100% on a phone), ArchWiki (the TOC nested by its margins, numbers
+  apart, the article in its border, nav rows), Wikipedia, LWN, Python
+  docs; Wikipedia's 1.1 MB page 54 -> 63 ms. User-confirmed. Decided
+  (user, session 121): next, before w2b, page controls (buttons,
+  inputs, checkboxes, selects, one-line bordered items in a row) drawn
+  with kitty graphics as the look's own controls (gui_overhaul.md),
+  text as the fallback.
 - **w0, HTML to the end**: form controls (`[ Search… ]`, `☑`, `(•)`,
   `[ Two ▾ ]`, `[ Go ]`, passwords as dots, hidden inputs nothing),
   `<details>` closed = its summary with ▸ (open: ▾ and the content),
