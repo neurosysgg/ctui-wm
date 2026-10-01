@@ -571,6 +571,37 @@ in the same report or their own):
   a ZWSP is drawn as two cells of one letter each; UAX #29 GB12/13 pair
   them.
 
+### Docked windows: the strip as a tab-dock (noted session 121)
+
+kitty master cbc5382bb (2026-10-01, slated for 0.50.0, unreleased; we
+run 0.49.1) adds docks: `launch --type=tab-dock|window-dock
+--dock-edge=left|top|right|bottom --dock-size=N|N% [--dock-skip-focus]`.
+A dock is outside the layout (the layout gets what is left), later docks
+at an edge go inside earlier ones, a tab-dock closes with the tab's last
+non-docked window, a window-dock moves and closes with its window. Docks
+are never moved by `move_window`/`next_window`/`layout_action`, new
+windows are never split off them, and sessions save them.
+
+What it could replace for the per-tab strip, launched as
+`--type=tab-dock --dock-edge=top --dock-size=1`:
+- the hsplit + `layout_action move_to_screen_edge top` and
+  `fit_height()`'s bias rounds (tabstrip.c), the re-pin after a drag or
+  relayout, likely the 0.4x border-drag issue;
+- repair and Unsplit's "only in the tab on screen" limit (mux.c
+  `ctui_wm_mux_repairer`, `ctui_wm_mux_unsplit`: the tab flicking);
+- `ctui_wm_mux_at_top` (move-pane never swapping with the strip);
+- the focus bounce (tabstrip.c "hand focus straight back") via
+  `--dock-skip-focus` -- **test first** that clicks still reach a
+  non-focusable dock (the diff only keeps it from becoming active).
+Also possible: `window-dock` one-line headers per split pane.
+
+Catches: needs 0.50 (drop or rebase our poll-timeout patch then, as
+above) or a `../kitty` rebased onto master; the RC protocol changes
+(`launch` gains `dock_edge`/`dock_size`/`dock_skip_focus`; `ls` groups
+gain `dock`/`docks`, docks are not in the layout tree our mux walks) --
+`tools/check_kitty_rc.py --live` will flag it; older kittys keep the
+current path unless we require >= 0.50. Not started.
+
 ## ctui-audio (planned session 79)
 
 A minimal Audacity-like recorder/editor, `apps/audio/` -> `ctui-audio`,
@@ -1462,6 +1493,8 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   (session 105); the server core it needs is built (session 110: TLS
   server side, listener, HTTP requests; `tools/certs`); open: the
   allowlist, phpanta's side, static files + CGI + client certs.
+- **kitty docks** (the strip as a `tab-dock`, once kitty 0.50 lands):
+  "kitty fork" > "Docked windows" above (session 121), not started.
 
 ## Waiting on the user (their call, no hurry)
 
