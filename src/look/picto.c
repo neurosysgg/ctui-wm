@@ -599,6 +599,59 @@ ART(KEY_BROKEN, "................"
                 "................"
                 "................");
 
+/* a message box's icons (95's): information, its i in the accent (tinted blue),
+ * a warning, an error (its disc tinted red) */
+ART(INFO, "................"
+          ".....tttttt....."
+          "...tthhaahhtt..."
+          "..thhhhaahhhht.."
+          ".thhhhhhhhhhhht."
+          ".thhhhhhhhhhhht."
+          ".thhhhhaahhhhht."
+          "thhhhhhaahhhhhht"
+          ".thhhhhaahhhhht."
+          ".thhhhhaahhhhht."
+          "..thhhhaahhhht.."
+          "...thhhaahhht..."
+          "....tttttttt...."
+          "....t..........."
+          "................"
+          "................");
+
+ART(WARNING, ".......tt......."
+             ".......tt......."
+             "......twwt......"
+             "......twwt......"
+             ".....twwwwt....."
+             "....twwttwwt...."
+             "....twwttwwt...."
+             "...twwwttwwwt..."
+             "...twwwttwwwt..."
+             "..twwwwttwwwwt.."
+             "..twwwwttwwwwt.."
+             ".twwwwwwwwwwwwt."
+             "twwwwwwttwwwwwwt"
+             "twwwwwwttwwwwwwt"
+             "twwwwwwwwwwwwwwt"
+             "tttttttttttttttt");
+
+ART(ERROR, ".......tt......."
+           "....tttaattt...."
+           "...taaaaaaaat..."
+           "..taaaaaaaaaat.."
+           ".taahhaaaaahhat."
+           ".taaahhaaahhaat."
+           ".taaaahhahhaaat."
+           "taaaaaahhhaaaaat"
+           "taaaaaahhhaaaaat"
+           ".taaaahhahhaaat."
+           ".taaahhaaahhaat."
+           ".taahhaaaaahhat."
+           "..taaaaaaaaaat.."
+           "...taaaaaaaat..."
+           "....tttaattt...."
+           ".......tt.......");
+
 /* --- the sky's parts (CTUI_WM_PICTO_SKY), layered by compose_sky() --- */
 
 ART(SKY_SUN, "................"
@@ -881,6 +934,9 @@ static const char *const ARTS[CTUI_WM_PICTOS] = {
     [CTUI_WM_PICTO_HOME] = HOME,
     [CTUI_WM_PICTO_STOP] = STOP,
     [CTUI_WM_PICTO_KEY] = KEY,
+    [CTUI_WM_PICTO_INFO] = INFO,
+    [CTUI_WM_PICTO_WARNING] = WARNING,
+    [CTUI_WM_PICTO_ERROR] = ERROR,
 };
 
 /* a busy logo's lines of output: as long as these eighths of its screen,

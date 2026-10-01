@@ -91,12 +91,22 @@ flex row aren't kept). Form controls' borders are their brackets.
 
 With a look, in kitty, the page's form controls are the look's own,
 drawn under their text: buttons raised, text fields and drop-downs
-sunken, check boxes, radio buttons. So are its frames: a thing bordered
-all round whose text is one line -- a badge, a tag, a bordered "Sign
-in", a one-line notice -- is that line in the look's etched frame, one
+sunken, check boxes, radio buttons. So is everything the text draws in
+box drawing, the way a mid-90s browser drew it: a rule is an etched
+groove (a rule the page styles a flat line), a code block sits on a
+sunken field, a table is raised round its cells, each cell sunken (a
+`border-collapse: collapse` table a flat line between cells), GitHub's
+alerts (NOTE, TIP, IMPORTANT, WARNING, CAUTION) are message boxes with
+95's information, warning and error icons. A bordered box takes its
+border's style: `inset` / `outset` sunken or raised, `groove` /
+`ridge` etched, `double`, `dashed`, `dotted`, `solid` a line in the
+page's dim ink, 2 px from a 2 px border; rounded corners are square. A
+thing bordered all round whose text is one line -- a badge, a tag, a
+bordered "Sign in", a one-line notice -- is that line in its frame, one
 line high instead of three lines of box drawing; a badge in a sentence
-gets one too (without a look it's plain text there). Boxes of more than
-a line stay box drawing.
+gets the look's etched frame too (without a look it's plain text there).
+Without a look the box drawing says the style where it can: `═` for
+double, `┄` dashed, `┈` dotted.
 
 **Colours** stay the look's (or the terminal's): the page is drawn on its
 paper with its text colour, and the page's own colours only say what they

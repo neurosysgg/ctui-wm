@@ -1914,6 +1914,87 @@ Estimate: a session each.
 
 ## Session log
 
+Session 124, second part (2026-10-01): n2, the page's 90s marks
+(PLAN.md "ctui-web as a 90s browser"), right after n1's commit (85db083;
+the user: "love the aesthetic so far", "commit and carry on").
+- **Frames** (markup.h `CTUI_WM_MARKUP_FRAME`, new layout flag
+  `CTUI_WM_MARKUP_LAYOUT_FRAMES`): where controls are drawn, what the
+  text tier draws in box drawing over more than a cell is laid out
+  blank and listed on `CTUI_WM_MARKUP_LINES.frames` (by first line):
+  lines, columns, style (CSS's border styles 1-8, then FIELD, INFO,
+  WARNING, ERROR), sides, px (1 / 2), flush (rows / columns: edges at
+  the cells' outer side, else through the middle of the edge cells,
+  where box drawing runs), depth (frames it's in). A sub-layout's frames
+  go along when its lines are copied (`frames_move()` in
+  `copy_line_as()`: sorted once, a cursor; a frame ends as many lines
+  down as it spans), `ctui_wm_markup_frames_in()` deepens what a
+  container's own frame encloses.
+- **What's framed**: `<hr>` an etched groove through its line (a rule
+  the page styles -- a border, a background of its own -- a flat line);
+  a code block a sunken FIELD (2 px, the groove inside); a table raised
+  (outset 2 px, through its blank border rows) round sunken cells (inset
+  1 px, flush, the header's rule row gone), `border-collapse: collapse`
+  a flat line round each cell through the bars' columns (no top after
+  the first row, no outer frame); a bordered CSS box in its first side's
+  style (a box's edges blank), 2 px from a 2 px border, rounded corners
+  square; a one-line bordered block (the chip path) a frame in its own
+  style instead of a CTL_CHIP (inline badges stay chips, etched); an
+  alert (markdown's and now GitHub's HTML: div.markdown-alert-*, its
+  title its own, `MU_NODE.titled`) a raised box with a 6-column margin
+  and its icon (4 columns x 2 rows) at the top left.
+- **Text tier**: double / dashed / dotted borders as `═ ║ ╔╗╚╝`, `┄ ┆`,
+  `┈ ┊`; otherwise byte-identical (8 real pages' `dump --all` vs the
+  installed n1 build: GitHub repo + login, ArchWiki, LWN, Wikipedia,
+  Python docs, Debian, HN).
+- **CSS** (box.c): `border_style[4]`, `border_px[4]` per side,
+  `collapse` (new property `border-collapse`, P_BORDER_COLLAPSE); a
+  pseudo-element with `visibility: hidden` / `display: none` shows no
+  generated text (cascade.c) -- GitHub's bold-width labels
+  ("IssuesIssues", "READMEREADME" from session 123's open list).
+- **Look**: `CTUI_WM_CTL_BOX` -- a frame's row: `box` (CTUI_WM_BOX_*:
+  the frames' numbers), `sides`, `place` (TOP / BOTTOM row, FLUSH rows,
+  FLUSH_X columns, THICK), span = its columns (where their middles
+  are). Bevels by side (95's order: bottom / right win their corners),
+  groove / ridge etched, double 3 px, dashed 4-on-2, dotted every
+  other, flat ones in the tint (the page's DIM ink, else shadow); an
+  edge the paper's colour drawn in the face (95's white highlight on a
+  white page); icons two rows high, each row its half, no panel round
+  them. Pictograms INFO / WARNING / ERROR (16 + 24 px, generated, the
+  info i tinted blue and the error disc red by pagectl).
+- **Drawn**: `ctui_wm_drawn_under_z()` (placements carry z);
+  pagectl.c puts each visible frame a row at a time at
+  `CTUI_WM_DRAWN_UNDER_Z - 64 + depth` (under the controls, nested ones
+  over theirs), `ctui_wm_pagectl_frame()`; the view lays out with
+  FRAMES and leaves the cells over frames on the terminal's background
+  where they're on paper or a code block's colour (`bare_frames()`).
+- **Seen** (headless, win95 / nt-dark): a test page (rules, code,
+  tables plain + collapsed, eight border styles one- and two-line), a
+  GitHub-alert page, ArchWiki (code fields), github.com/kovidgoyal/kitty
+  (file table, topics, a whole page at 160 columns), Wikipedia's
+  Netscape Navigator infobox as a Netscape table.
+- **Checked**: tests 3957/0 (look_test test_frames: a rule, a raised
+  middle row, a flush sunken cell, flush rows only, the field, dashed /
+  dotted / tinted, white-on-white, icon halves, keys; the snap invariant
+  now runs BOX with styles / sides / places -- it found an out-of-range
+  style indexing past the icon table, fixed; markup_test test_frames
+  (13: every kind, nesting under a marker and in a box, depth, the text
+  tier's glyphs) and test_github_bits; pagectl_test test_frames: rows
+  put, z by depth, bare cells, scrolling, no look = nothing). SAN (look,
+  markup, pagectl, page, web, css: found `qsort(NULL, 0)` on a layout
+  with no frames, fixed), lint 0 new (a baseline entry in layout.c gone,
+  dropped), fuzz markup (frames checked: lines, columns within the
+  width, style, order) + css.
+- **Not done / open**: GitHub's buttons whose label is in blocks
+  (Primer's "English" picker, an accordion's heading) still leave "["
+  / "]" on rows of their own -- tried two parse-time rules, both took
+  real brackets off flex-row buttons ("[ master ]"); it wants the
+  layout to know (a line of nothing but a control's edges). "Open
+  Sour/ce" is gone from GitHub's page (couldn't reproduce). Border
+  colours by hue, backgrounds, vertical padding inside frames are n4's.
+  The collapsed table keeps its blank top / bottom rows. In nt-dark the
+  icons' white parts are the look's grey highlight.
+- User-confirmed ("confirmed working"), committed. Next: n4.
+
 Session 124 (2026-10-01): n1, the chrome (PLAN.md "ctui-web as a 90s
 browser"; the user: "let's start with phase n"). Where controls are
 drawn (a look, in kitty) and the window is 75 columns or more, ctui-web

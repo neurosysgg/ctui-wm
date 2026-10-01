@@ -51,6 +51,10 @@ typedef enum {
                              * tint makes it red) */
   CTUI_WM_PICTO_KEY,        /* 🔑 a secure page; off: broken in two (an
                              * insecure one), in colour */
+  CTUI_WM_PICTO_INFO,       /* ℹ a message box's: information (its i in
+                             * the accent: tint it blue) */
+  CTUI_WM_PICTO_WARNING,    /* ⚠ a warning */
+  CTUI_WM_PICTO_ERROR,      /* ⛔ an error (a disc in the accent: red) */
   CTUI_WM_PICTOS,
 } CTUI_WM_PICTO;
 

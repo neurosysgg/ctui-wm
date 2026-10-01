@@ -222,6 +222,13 @@ int ctui_wm_drawn_under(CTUI_WM_DRAWN_UNDER *u, const CTUI_WIDGET *self,
 int ctui_wm_drawn_under_rows(CTUI_WM_DRAWN_UNDER *u, const CTUI_WIDGET *self,
                              int row, int col, const CTUI_WM_CONTROL *c,
                              int cols, int rows) {
+  return ctui_wm_drawn_under_z(u, self, row, col, c, cols, rows,
+                               CTUI_WM_DRAWN_UNDER_Z);
+}
+
+int ctui_wm_drawn_under_z(CTUI_WM_DRAWN_UNDER *u, const CTUI_WIDGET *self,
+                          int row, int col, const CTUI_WM_CONTROL *c, int cols,
+                          int rows, int z) {
   const CTUI_WM_LOOK *l = ctui_wm_drawn_look();
   if (!l || cols < 1 || rows < 1 || col < 0 || row < 0 ||
       col + cols > self->w || row + rows > self->h || u->nnext >= 0xffff) {
@@ -240,8 +247,8 @@ int ctui_wm_drawn_under_rows(CTUI_WM_DRAWN_UNDER *u, const CTUI_WIDGET *self,
     u->next = p;
     u->cap_next = cap;
   }
-  u->next[u->nnext++] =
-      (CTUI_WM_DRAWN_PUT){id, self->y + row + 1, self->x + col + 1, cols, rows};
+  u->next[u->nnext++] = (CTUI_WM_DRAWN_PUT){
+      id, self->y + row + 1, self->x + col + 1, cols, rows, z};
   return 1;
 }
 
@@ -263,7 +270,7 @@ void ctui_wm_drawn_under_end(CTUI_WM_DRAWN_UNDER *u) {
     }
     if (now) {
       ctui_gfx_kitty_put(now->id, put_id(u, i), now->row, now->col, now->cols,
-                         now->rows, CTUI_WM_DRAWN_UNDER_Z);
+                         now->rows, now->z);
     }
   }
   CTUI_WM_DRAWN_PUT *t = u->put;

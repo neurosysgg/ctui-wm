@@ -48,7 +48,9 @@ typedef struct {
    * is in CONTROL's colours (a chip's in its own: laid out with
    * CTUI_WM_MARKUP_LAYOUT_CHIPS) over the terminal's own background (which
    * shows an image below the text), and each draw lists where they are
-   * in ctls (nctls; the view's) */
+   * in ctls (nctls; the view's); laid out with frames too
+   * (CTUI_WM_MARKUP_LAYOUT_FRAMES: lines.frames), the cells over them on
+   * the terminal's background as well */
   int controls;
   int laid_controls; /* controls when last laid out (chips or not) */
   CTUI_WM_MARKUP_VIEW_CTL *ctls;

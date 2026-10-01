@@ -41,6 +41,13 @@ typedef enum {
                        * badge or tag */
   CTUI_WM_CTL_PANEL,  /* a status bar's panel: a 1 px sunken edge, the
                        * face inside (text over it) */
+  CTUI_WM_CTL_BOX,    /* a row of a page's frame (markup.h's: a bordered
+                       * box, a table, a code block, a rule, a message
+                       * box's icon) as box, sides and place say; span =
+                       * the cells it is wide (where their middles are);
+                       * the tint inks a flat style (solid, double,
+                       * dashed, dotted: else the shadow) or an icon's
+                       * accent */
   CTUI_WM_CTL_KINDS,
 } CTUI_WM_CTL_KIND;
 
@@ -81,9 +88,44 @@ typedef struct {
    * text covers the cells' background); 0 = left clear, or the look's
    * panel */
   uint32_t under;
+  /* CTUI_WM_CTL_BOX's: its CTUI_WM_BOX_STYLE, the sides drawn (1 <<
+   * top, right, bottom, left: CSS's order) and its place
+   * (CTUI_WM_BOX_TOP, ...) */
+  uint8_t box, sides, place;
 } CTUI_WM_CONTROL;
 
 #define CTUI_WM_CTL_TINT 0x1000000u
+
+/* a CTUI_WM_CTL_BOX's box: CSS's border styles, then a code block's
+ * field and a message box's icons (the numbers markup.h's frames have) */
+typedef enum {
+  CTUI_WM_BOX_SOLID = 1,
+  CTUI_WM_BOX_DOUBLE,
+  CTUI_WM_BOX_DASHED,
+  CTUI_WM_BOX_DOTTED,
+  CTUI_WM_BOX_GROOVE, /* 95's etched edge (a rule: shadow over highlight) */
+  CTUI_WM_BOX_RIDGE,
+  CTUI_WM_BOX_INSET,  /* sunken */
+  CTUI_WM_BOX_OUTSET, /* raised */
+  CTUI_WM_BOX_FIELD,  /* sunken 2 px, the groove inside (a text field) */
+  CTUI_WM_BOX_INFO,   /* the pictogram alone over the box (2 rows high
+                       * when place has only TOP or only BOTTOM) */
+  CTUI_WM_BOX_WARNING,
+  CTUI_WM_BOX_ERROR,
+  CTUI_WM_BOXES,
+} CTUI_WM_BOX_STYLE;
+
+/* a CTUI_WM_CTL_BOX's place */
+enum {
+  CTUI_WM_BOX_TOP = 1,      /* the frame's first row: its top edge here */
+  CTUI_WM_BOX_BOTTOM = 2,   /* its last row (both: a one-row frame) */
+  CTUI_WM_BOX_FLUSH = 4,    /* top / bottom edges along the cells' outer
+                             * side; else through the middle of the first /
+                             * last row (where box drawing runs) */
+  CTUI_WM_BOX_THICK = 8,    /* 2 px edges (else 1) */
+  CTUI_WM_BOX_FLUSH_X = 16, /* the same for the left / right edges and the
+                             * first / last column */
+};
 
 /* rewrites c's numbers to the pixels they land on in a w x h box (a
  * slider's value = its thumb's x, max = the thumb's travel, ...), so

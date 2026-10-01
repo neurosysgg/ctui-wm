@@ -405,7 +405,9 @@ static int blank(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
  * roughly */
 static int lay_out(CTUI_WM_MARKUP_VIEW *v, int w) {
   double at = v->lines.nlines ? (double)v->top / v->lines.nlines : 0;
-  int flags = v->controls ? CTUI_WM_MARKUP_LAYOUT_CHIPS : 0;
+  int flags = v->controls
+                  ? CTUI_WM_MARKUP_LAYOUT_CHIPS | CTUI_WM_MARKUP_LAYOUT_FRAMES
+                  : 0;
   if (ctui_wm_markup_layout_as(v->doc, w, flags, &v->lines) < 0) {
     return -1;
   }
@@ -424,6 +426,52 @@ static int lay_out(CTUI_WM_MARKUP_VIEW *v, int w) {
     v->sel = -1;
   }
   return 0;
+}
+
+/* 1 if c is on the page's paper, or a code block's (what a frame under
+ * it paints instead) */
+static int on_paper(const CTUI_WM_MARKUP_VIEW *v, const CTUI_CELL *c) {
+  for (int k = 0; k < 2; k++) {
+    CTUI_CELL p = ctui_wm_markup_view_cell(v, k ? CTUI_WM_MARKUP_CODE
+                                                : CTUI_WM_MARKUP_TEXT);
+    if (c->color_mode == CTUI_COLOR_MODE_RGB &&
+        p.color_mode == CTUI_COLOR_MODE_RGB) {
+      if (c->bg_r == p.bg_r && c->bg_g == p.bg_g && c->bg_b == p.bg_b) {
+        return 1;
+      }
+    } else if (c->color_mode == p.color_mode && c->bg == p.bg) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* the cells over the frames shown on the terminal's own background (the
+ * frames are drawn below the text), but where something has a colour of
+ * its own (a selected link) */
+static void bare_frames(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
+                        CTUI_COMPOSITOR *comp, int w) {
+  for (int i = 0; i < v->lines.nframes; i++) {
+    const CTUI_WM_MARKUP_FRAME *f = &v->lines.frames[i];
+    if (f->first >= v->top + self->h) {
+      break; /* by their first line */
+    }
+    int from = f->first > v->top ? f->first - v->top : 0;
+    int to = f->last - v->top < self->h - 1 ? f->last - v->top : self->h - 1;
+    for (int r = from; r <= to; r++) {
+      int y = self->y + r;
+      for (int c = f->col; c < f->col + f->cols && c < w; c++) {
+        int x = self->x + c;
+        if (y < 0 || y >= comp->rows || x < 0 || x >= comp->cols) {
+          continue;
+        }
+        CTUI_CELL *cell = &comp->cells[y * comp->cols + x];
+        if (on_paper(v, cell)) {
+          bare(cell);
+        }
+      }
+    }
+  }
 }
 
 void ctui_wm_markup_view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -512,6 +560,9 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
         ctui_widget_putc_cell(self, comp, r, col, ' ', &cell);
       }
     }
+  }
+  if (v->controls) {
+    bare_frames(v, self, comp, w);
   }
   if (v->bar_shown) {
     ctui_scrollbar_render(self, comp, st, 0, w, self->h, v->lines.nlines,

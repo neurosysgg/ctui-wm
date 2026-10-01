@@ -691,6 +691,81 @@ ART24X(ctui_wm_picto_big_key_broken, "........................"
                                      "........................"
                                      "........................");
 
+ART24(INFO, "........................"
+            "...........tt..........."
+            ".......tttthhtttt......."
+            ".....tthhhhhhhhhhtt....."
+            "....thhhhhaaahhhhhht...."
+            "...thhhhhhaaahhhhhhht..."
+            "..thhhhhhhaaahhhhhhhht.."
+            ".thhhhhhhhhhhhhhhhhhhht."
+            ".thhhhhhhhaaahhhhhhhhht."
+            ".thhhhhhhhaaahhhhhhhhht."
+            ".thhhhhhhhaaahhhhhhhhht."
+            ".thhhhhhhhaaahhhhhhhhht."
+            ".thhhhhhhhaaahhhhhhhhht."
+            ".thhhhhhhhaaahhhhhhhhht."
+            "..thhhhhhhaaahhhhhhhht.."
+            "...thhhhhhaaahhhhhhht..."
+            "...tthhhhhaaahhhhhhtt..."
+            ".....thhhhhhhhhhhht....."
+            "......tttthhhhtttt......"
+            "......t...tttt.........."
+            "........................"
+            "........................"
+            "........................"
+            "........................");
+
+ART24(WARNING, "........................"
+               "...........tt..........."
+               "...........tt..........."
+               "..........twwt.........."
+               "..........twwt.........."
+               ".........twwwwt........."
+               "........twwwwwwt........"
+               "........twwwwwwt........"
+               ".......twwtttwwwt......."
+               ".......twwtttwwwt......."
+               "......twwwtttwwwwt......"
+               "......twwwtttwwwwt......"
+               ".....twwwwtttwwwwwt....."
+               "....twwwwwtttwwwwwwt...."
+               "....twwwwwtttwwwwwwt...."
+               "...twwwwwwtttwwwwwwwt..."
+               "...twwwwwwwwwwwwwwwwt..."
+               "..twwwwwwwwwwwwwwwwwwt.."
+               "..twwwwwwwwwwwwwwwwwwt.."
+               ".twwwwwwwwtttwwwwwwwwwt."
+               "twwwwwwwwwtttwwwwwwwwwwt"
+               "twwwwwwwwwtttwwwwwwwwwwt"
+               "tttttttttttttttttttttttt"
+               "........................");
+
+ART24(ERROR, "........................"
+             "........tttttttt........"
+             "......ttaaaaaaaatt......"
+             ".....taaaaaaaaaaaat....."
+             "....taaaaaaaaaaaaaat...."
+             "...taaaaaaaaaaaaaaaat..."
+             "..taahhhaaaaaaaahhhaat.."
+             "..taaahhhaaaaaahhhaaat.."
+             ".taaaaahhhaaaahhhaaaaat."
+             ".taaaaaahhhaahhhaaaaaat."
+             ".taaaaaaahhhhhhaaaaaaat."
+             ".taaaaaaaahhhhaaaaaaaat."
+             ".taaaaaaaahhhhaaaaaaaat."
+             ".taaaaaaahhhhhhaaaaaaat."
+             ".taaaaaahhhaahhhaaaaaat."
+             ".taaaaahhhaaaahhhaaaaat."
+             "..taaahhhaaaaaahhhaaat.."
+             "..taahhhaaaaaaaahhhaat.."
+             "...taaaaaaaaaaaaaaaat..."
+             "....taaaaaaaaaaaaaat...."
+             ".....taaaaaaaaaaaat....."
+             "......ttaaaaaaaatt......"
+             "........tttttttt........"
+             "........................");
+
 const char *const ctui_wm_picto_big[CTUI_WM_PICTOS] = {
     [CTUI_WM_PICTO_SPEAKER] = SPEAKER,
     [CTUI_WM_PICTO_MIC] = MIC,
@@ -716,4 +791,7 @@ const char *const ctui_wm_picto_big[CTUI_WM_PICTOS] = {
     [CTUI_WM_PICTO_HOME] = HOME,
     [CTUI_WM_PICTO_STOP] = STOP,
     [CTUI_WM_PICTO_KEY] = KEY,
+    [CTUI_WM_PICTO_INFO] = INFO,
+    [CTUI_WM_PICTO_WARNING] = WARNING,
+    [CTUI_WM_PICTO_ERROR] = ERROR,
 };

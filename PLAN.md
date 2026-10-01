@@ -18,7 +18,14 @@ data... 45K of 120K" / "Document: Done" / the link under the pointer,
 a chunked progress bar from the bytes, the keys); kitty's hand over
 links. GETs now report progress (`CTUI_WM_HTTP_REQ.progress`). Text
 tier unchanged. Tests 3924/0, SAN, lint clean; seen headless.
-Committed, user-confirmed ("love the aesthetic so far"). Next: n2.
+Committed, user-confirmed ("love the aesthetic so far"). Then, the
+same session, **n2 built** (HISTORY.md session 124, second part): the
+page's frames drawn under the text -- rules etched, code blocks on a
+sunken field, tables raised round sunken cells (collapsed ones a flat
+grid), bordered boxes in their CSS border style, GitHub's alerts as 95
+message boxes with their icons; the text tier draws double / dashed /
+dotted borders as such. Committed, user-confirmed. Next (user): n4,
+in a new session.
 
 Session 123 built one-line bordered things as chips (HISTORY.md session
 123): where controls are drawn (a look, in kitty) a box bordered all
@@ -299,6 +306,16 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
+**n2 is built** (session 124, committed, user-confirmed): `make`, then
+`./ctui-web https://en.wikipedia.org/wiki/Netscape_Navigator` (the
+infobox), a GitHub README with tables, alerts and code, ArchWiki's code
+blocks, in a kitty tab with the look. Worth the user's eye: the cell
+gaps in tables (a column between cells: our cellspacing), the white
+highlights drawn in the face on win95's white paper, the icons in
+nt-dark (grey where 95's are white), the message box's 6-column margin.
+Then commit when asked, then **n4** (suggested order n1, n2, n4, n3,
+n5, n6).
+
 **n1 is built** (session 124, committed, user-confirmed): `make` then `./ctui-web
 https://lwn.net/` in a kitty tab with the `"look"` (or `make install`).
 Worth the user's eye: the buttons' size (9 columns, two rows) and the
@@ -473,18 +490,12 @@ n3, n5, n6 -- about a session each:
 - **n1 the chrome** -- built (session 124, HISTORY.md). Left: a link's
   `title=` in the status panel (the markup keeps no titles yet), Stop
   cancelling the sheets too.
-- **n2 the page's 90s marks** -- `<hr>` as the sunken 2 px groove,
-  tables with `border` as Netscape's bevelled cells (a raised table, a
-  sunken edge per cell) instead of box drawing, `<pre>` / code blocks
-  on a sunken field, GitHub's alerts as a message box (95's info /
-  warning / error icons). CSS: **border styles kept per side** --
-  inset / outset as sunken / raised bevels, groove / ridge etched,
-  double, dashed / dotted as drawn dashes, solid flat (chips and
-  boxes alike; the text tier's box drawing can take ═ ┄ for double /
-  dashed); `border-width` 1 vs 2+ px as the bevel's depth;
-  `border-collapse` and a cell's own borders for tables; an `<hr>`'s
-  own border / height / colour (a styled hr: a flat line). The GitHub
-  buttons from HISTORY.md session 123's "Open" go here too.
+- **n2 the page's 90s marks** -- built (session 124, HISTORY.md). Left:
+  GitHub's buttons whose label sits in blocks (an accordion's heading,
+  Primer's language picker) leave their brackets on rows of their own
+  (wants the layout to drop a line of nothing but a control's edges);
+  a collapsed table's blank top / bottom rows; per-side styles (a box
+  takes its first side's).
 - **n3 visited links** -- a history of followed URLs (in the cache's
   state), visited links in the look's purple, as Netscape's blue /
   purple pair. CSS: `:visited` matched in select.c (only colour, as

@@ -162,11 +162,13 @@ static void test_chips(void) {
   g_v.roles = g_roles;
   ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(page, strlen(page)));
   draw();
-  CTUI_TEST_ASSERT(g_v.lines.nlines == 3 && g_v.nctls == 2 &&
-                       ctl_is(0, 0, 0, 40, CTUI_WM_MARKUP_CTL_CHIP) &&
-                       ctl_is(1, 2, 2, 5, CTUI_WM_MARKUP_CTL_CHIP),
-                   "laid out with chips: the box one line, a frame over all "
-                   "of it, the badge's over │MIT│ (%d lines, %d)",
+  CTUI_TEST_ASSERT(g_v.lines.nlines == 3 && g_v.nctls == 1 &&
+                       g_v.lines.nframes == 1 &&
+                       g_v.lines.frames[0].cols == 40 &&
+                       ctl_is(0, 2, 2, 5, CTUI_WM_MARKUP_CTL_CHIP),
+                   "laid out with chips: the box one line, a frame in its "
+                   "style over all of it, the badge's over │MIT│ (%d lines, "
+                   "%d)",
                    g_v.lines.nlines, g_v.nctls);
   CTUI_TEST_ASSERT(cell(0, 0)->ch == ' ' && cell(0, 39)->ch == ' ' &&
                        cell(0, 2)->ch == 'A' && cell(2, 2)->ch == ' ' &&
@@ -200,6 +202,81 @@ static void test_chips(void) {
   g_v.roles = NULL;
 }
 
+/* what spans lines (n2): a table, a code block and a rule put a row at a
+ * time under their text, nested ones over those they're in, moved as the
+ * page scrolls; the cells over them on the terminal's background */
+static void test_frames(void) {
+  static const char page[] =
+      "<table><tr><td>a</td><td>b</td></tr></table><pre>code</pre><hr>"
+      "<p>end</p>";
+  drawn_begin();
+  CTUI_WM_LOOK l;
+  ctui_wm_look_builtin("win95", &l);
+  ctui_wm_pagelook_roles(&l, g_roles);
+  g_v.roles = g_roles;
+  ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(page, strlen(page)));
+  g_v.top = 0;
+  draw();
+  /* table: lines 0-2 (raised), its two cells line 1; the code line 4; the
+   * rule line 6 -- 5 rows shown: lines 0-4; placed at 1-based screen
+   * cells (the pane at row 3, column 2) */
+  int table = 0, cells = 0, field = 0, rule = 0;
+  for (int i = 0; i < g_u.nput; i++) {
+    const CTUI_WM_DRAWN_PUT *p = &g_u.put[i];
+    table += p->z == CTUI_WM_DRAWN_UNDER_Z - 64 && p->cols == 9;
+    cells += p->z == CTUI_WM_DRAWN_UNDER_Z - 63 && p->row == 5;
+    field += p->row == 8 && p->col == 3 && p->cols == 40;
+    rule += p->row == 10;
+  }
+  CTUI_TEST_ASSERT(g_v.lines.nframes == 5 && table == 3 && cells == 2 &&
+                       field == 1 && rule == 0,
+                   "a row each: the table's three, its cells over it, the "
+                   "code's field; the rule below the pane not put (%d %d %d "
+                   "%d, %d frames)",
+                   table, cells, field, rule, g_v.lines.nframes);
+  CTUI_TEST_ASSERT(cell(1, 2)->ch == 'a' &&
+                       cell(1, 2)->color_mode == CTUI_COLOR_MODE_RGB_FG &&
+                       cell(1, 0)->color_mode == CTUI_COLOR_MODE_RGB_FG &&
+                       cell(0, 0)->color_mode == CTUI_COLOR_MODE_RGB_FG &&
+                       cell(3, 0)->color_mode == CTUI_COLOR_MODE_RGB,
+                   "the cells over frames on the terminal's background, the "
+                   "rest on the paper");
+  CTUI_WM_MARKUP_FRAME f = {.first = 3,
+                            .last = 5,
+                            .cols = 4,
+                            .style = CTUI_WM_MARKUP_FRAME_ERROR,
+                            .flush = CTUI_WM_MARKUP_FLUSH_ROWS};
+  CTUI_WM_CONTROL c = ctui_wm_pagectl_frame(&f, 3, 0x112233, 0);
+  CTUI_WM_CONTROL d = ctui_wm_pagectl_frame(&f, 5, 0x112233, 0);
+  CTUI_TEST_ASSERT(c.kind == CTUI_WM_CTL_BOX && c.span == 4 &&
+                       c.place == (CTUI_WM_BOX_TOP | CTUI_WM_BOX_FLUSH) &&
+                       d.place == (CTUI_WM_BOX_BOTTOM | CTUI_WM_BOX_FLUSH) &&
+                       !c.under && (c.tint & 0xffffffu) == 0xc82020u,
+                   "an error's icon: red, clear round it; its top and bottom "
+                   "rows");
+  f.style = CTUI_WM_CSS_BORDER_SOLID;
+  c = ctui_wm_pagectl_frame(&f, 4, 0x112233, CTUI_WM_CTL_TINT | 0x445566);
+  CTUI_TEST_ASSERT(c.place == CTUI_WM_BOX_FLUSH &&
+                       c.under == (CTUI_WM_CTL_TINT | 0x112233u) &&
+                       c.tint == (CTUI_WM_CTL_TINT | 0x445566u),
+                   "a flat line: in the ink, over the paper; a middle row");
+  g_v.top = 3;
+  draw();
+  int moved = 0;
+  for (int i = 0; i < g_u.nput; i++) {
+    moved += g_u.put[i].row == 5 && g_u.put[i].cols == 40;
+  }
+  CTUI_TEST_ASSERT(moved == 1, "scrolled: the field's row moved up");
+  drawn_end();
+  draw();
+  CTUI_TEST_ASSERT(g_v.lines.nframes == 0 && g_u.nput == 0,
+                   "no look: no frames, nothing put");
+  free(g_u.put);
+  free(g_u.next);
+  memset(&g_u, 0, sizeof g_u);
+  g_v.roles = NULL;
+}
+
 /* two widgets' placements don't share ids */
 static void test_bases(void) {
   CTUI_WM_DRAWN_UNDER a = {0}, b = {0};
@@ -221,6 +298,7 @@ int main(void) {
   test_mapping();
   test_drawn();
   test_chips();
+  test_frames();
   test_bases();
   ctui_wm_markup_view_free(&g_v);
   ctui_compositor_free(g_comp);

@@ -103,6 +103,13 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
                        &c->max);
     c->span = 0;
     break;
+  case CTUI_WM_CTL_BOX:
+    c->value = c->max = 0;
+    c->span = clamp(c->span, 1, w > 0 ? w : 1);
+    c->box = (uint8_t)(c->box < CTUI_WM_BOXES ? c->box : 0);
+    c->sides &= 0xf;
+    c->place &= 0x1f;
+    break;
   case CTUI_WM_CTL_BUTTON:
     /* a toolbar button's pictogram: the px of the height it takes */
     c->value = c->picto != CTUI_WM_PICTO_NONE && c->max > 0
@@ -121,6 +128,9 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
         (c->flags & CTUI_WM_CTL_OFF)) {
       c->tint = 0;
     }
+  } else if (c->kind == CTUI_WM_CTL_BOX) {
+    c->picto = CTUI_WM_PICTO_NONE;
+    c->tint = c->tint & CTUI_WM_CTL_TINT ? c->tint : 0;
   } else if (c->kind != CTUI_WM_CTL_PICTO) {
     c->picto = CTUI_WM_PICTO_NONE;
     c->tint = 0;
@@ -143,6 +153,9 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
   }
   if (c->kind != CTUI_WM_CTL_CHIP) {
     c->flags &= ~(unsigned)CTUI_WM_CTL_HOVER;
+  }
+  if (c->kind != CTUI_WM_CTL_BOX) {
+    c->box = c->sides = c->place = 0;
   }
   if (!check) {
     c->flags &= ~(unsigned)CTUI_WM_CTL_CHECKED;
@@ -168,7 +181,9 @@ uint64_t ctui_wm_control_key(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
                         (uint32_t)h,
                         (uint32_t)s.picto,
                         s.tint,
-                        s.under};
+                        s.under,
+                        (uint32_t)s.box | (uint32_t)s.sides << 8 |
+                            (uint32_t)s.place << 16};
   uint64_t k = ctui_wm_look_hash(l) ^ ART_VERSION;
   for (size_t i = 0; i < sizeof f / sizeof *f; i++) {
     for (int b = 0; b < 4; b++) {
@@ -533,6 +548,145 @@ static void paint_panel(CTUI_WM_CANVAS *cv, const CTUI_WM_LOOK *l) {
                     l->bevel ? 1 : 0, !l->bevel, role(l, CTUI_WM_LOOK_FACE));
 }
 
+/* --- a frame's row (CTUI_WM_CTL_BOX) --- */
+
+/* the colours of a box's edge line k (0 the outermost) on a side: the top
+ * or left (lit) one, or the bottom or right; flat: a flat style's ink.
+ * NULL: none there */
+static const unsigned char *edge_px(const CTUI_WM_LOOK *l, int box, int k,
+                                    int px, int lit,
+                                    const unsigned char *flat) {
+  int r;
+  switch (box) {
+  case CTUI_WM_BOX_GROOVE:
+  case CTUI_WM_BOX_RIDGE: {
+    int dark = (k == 0) == lit;
+    if (box == CTUI_WM_BOX_RIDGE) {
+      dark = !dark;
+    }
+    r = dark ? CTUI_WM_LOOK_SHADOW : CTUI_WM_LOOK_HIGHLIGHT;
+    break;
+  }
+  case CTUI_WM_BOX_INSET:
+  case CTUI_WM_BOX_FIELD:
+    r = px < 2 ? (lit ? CTUI_WM_LOOK_SHADOW : CTUI_WM_LOOK_HIGHLIGHT)
+        : lit  ? (k ? CTUI_WM_LOOK_DARK : CTUI_WM_LOOK_SHADOW)
+               : (k ? CTUI_WM_LOOK_LIGHT : CTUI_WM_LOOK_HIGHLIGHT);
+    break;
+  case CTUI_WM_BOX_OUTSET:
+    r = px < 2 ? (lit ? CTUI_WM_LOOK_HIGHLIGHT : CTUI_WM_LOOK_SHADOW)
+        : lit  ? (k ? CTUI_WM_LOOK_LIGHT : CTUI_WM_LOOK_HIGHLIGHT)
+               : (k ? CTUI_WM_LOOK_SHADOW : CTUI_WM_LOOK_DARK);
+    break;
+  case CTUI_WM_BOX_DOUBLE:
+    return k == 1 ? NULL : flat;
+  default:
+    return flat;
+  }
+  return l->color[r];
+}
+
+/* an edge's colour where it shows on the paper under it: one the paper's
+ * own (95's white highlight on a white page) is the face's instead */
+static const unsigned char *on_paper(const CTUI_WM_CONTROL *c,
+                                     const CTUI_WM_LOOK *l,
+                                     const unsigned char *rgb) {
+  if (!rgb || !(c->under & CTUI_WM_CTL_TINT)) {
+    return rgb;
+  }
+  uint32_t v = (uint32_t)rgb[0] << 16 | (uint32_t)rgb[1] << 8 | rgb[2];
+  return v == (c->under & 0xffffffu) ? l->color[CTUI_WM_LOOK_FACE] : rgb;
+}
+
+/* whether the pixel at t along a dashed / dotted line is drawn */
+static int dash_on(int box, int t) {
+  return box == CTUI_WM_BOX_DASHED   ? t % 6 < 4
+         : box == CTUI_WM_BOX_DOTTED ? t % 2 == 0
+                                     : 1;
+}
+
+/* a horizontal (across) or vertical run of a box's edge, dashed by box */
+static void edge_run(CTUI_WM_CANVAS *cv, int box, int across, int at, int from,
+                     int to, const unsigned char *rgb) {
+  for (int t = from; t <= to; t++) {
+    if (dash_on(box, t)) {
+      ctui_wm_paint_px(cv, across ? t : at, across ? at : t, rgb);
+    }
+  }
+}
+
+static void paint_box_row(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
+                          const CTUI_WM_LOOK *l) {
+  int w = cv->w, h = cv->h, box = c->box < CTUI_WM_BOXES ? c->box : 0;
+  int top = c->place & CTUI_WM_BOX_TOP, bottom = c->place & CTUI_WM_BOX_BOTTOM;
+  if (box >= CTUI_WM_BOX_INFO) {
+    /* an icon two rows high: this row's half of it */
+    static const CTUI_WM_PICTO icons[] = {
+        CTUI_WM_PICTO_INFO, CTUI_WM_PICTO_WARNING, CTUI_WM_PICTO_ERROR};
+    CTUI_WM_LOOK tinted = *l;
+    if (c->tint & CTUI_WM_CTL_TINT) {
+      unsigned char *a = tinted.color[CTUI_WM_LOOK_ACCENT];
+      a[0] = (unsigned char)(c->tint >> 16);
+      a[1] = (unsigned char)(c->tint >> 8);
+      a[2] = (unsigned char)c->tint;
+    }
+    int tall = top && bottom ? h : 2 * h;
+    ctui_wm_picto_paint(cv, 0, top ? 0 : h - tall, w, tall,
+                        icons[box - CTUI_WM_BOX_INFO], 0, 0, 0, &tinted);
+    return;
+  }
+  int px = c->place & CTUI_WM_BOX_THICK ? 2 : 1;
+  if (box == CTUI_WM_BOX_DOUBLE) {
+    px = 3;
+  } else if (box == CTUI_WM_BOX_FIELD) {
+    px = 2;
+  }
+  int cw = w / clamp(c->span, 1, w > 0 ? w : 1); /* as snapped */
+  int flush = c->place & CTUI_WM_BOX_FLUSH;
+  int flush_x = c->place & CTUI_WM_BOX_FLUSH_X;
+  /* the box's outer edge (inclusive) in this row's px; a side past the
+   * row's top or bottom is in another row */
+  int x0 = flush_x ? 0 : (cw - px) / 2;
+  int x1 = flush_x ? w - 1 : w - cw + (cw - px) / 2 + px - 1;
+  int y0 = !top ? -px - 1 : flush ? 0 : (h - px) / 2;
+  int y1 = !bottom ? h + px : flush ? h - 1 : (h - px) / 2 + px - 1;
+  if (box == CTUI_WM_BOX_FIELD) {
+    ctui_wm_paint_rect(cv, x0 + px, y0 + px, x1 - x0 + 1 - 2 * px,
+                       y1 - y0 + 1 - 2 * px, l->color[CTUI_WM_LOOK_GROOVE]);
+  }
+  int st = c->sides & 1 << 0, sr = c->sides & 1 << 1;
+  int sb = c->sides & 1 << 2, sl = c->sides & 1 << 3;
+  if (box == CTUI_WM_BOX_FIELD) {
+    st = sr = sb = sl = 1;
+  }
+  /* 95's order: the lit sides first, the bottom / right ones win the
+   * corners they share with them */
+  /* a flat style's ink: the tint (the page's), else the shadow */
+  unsigned char ink[3] = {(unsigned char)(c->tint >> 16),
+                          (unsigned char)(c->tint >> 8),
+                          (unsigned char)c->tint};
+  const unsigned char *flat =
+      c->tint & CTUI_WM_CTL_TINT ? ink : l->color[CTUI_WM_LOOK_SHADOW];
+  for (int k = 0; k < px; k++) {
+    const unsigned char *lit = on_paper(c, l, edge_px(l, box, k, px, 1, flat));
+    const unsigned char *dim = on_paper(c, l, edge_px(l, box, k, px, 0, flat));
+    int xa = x0 + (sl ? k : 0), xb = x1 - (sr ? k : 0);
+    int ya = y0 + (st ? k : 0), yb = y1 - (sb ? k : 0);
+    if (st && top && lit) {
+      edge_run(cv, box, 1, y0 + k, xa, xb, lit);
+    }
+    if (sl && lit) {
+      edge_run(cv, box, 0, x0 + k, ya, yb, lit);
+    }
+    if (sb && bottom && dim) {
+      edge_run(cv, box, 1, y1 - k, xa, xb, dim);
+    }
+    if (sr && dim) {
+      edge_run(cv, box, 0, x1 - k, ya, yb, dim);
+    }
+  }
+}
+
 static void paint_scroll(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
                          const CTUI_WM_LOOK *l) {
   int w = cv->w, h = cv->h, vertical = h >= w, len, least;
@@ -563,7 +717,8 @@ void ctui_wm_control_paint(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
                                 (unsigned char)(c->under >> 8),
                                 (unsigned char)c->under};
     ctui_wm_paint_rect(&cv, 0, 0, w, h, u);
-  } else if (l->panel) {
+  } else if (l->panel && c->kind != CTUI_WM_CTL_BOX) {
+    /* (a frame's icon is over its box: clear round it) */
     ctui_wm_paint_rect(&cv, 0, 0, w, h, role(l, CTUI_WM_LOOK_FACE));
   }
   switch (c->kind) {
@@ -612,6 +767,9 @@ void ctui_wm_control_paint(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
     break;
   case CTUI_WM_CTL_PANEL:
     paint_panel(&cv, l);
+    break;
+  case CTUI_WM_CTL_BOX:
+    paint_box_row(&cv, c, l);
     break;
   default:
     break;
