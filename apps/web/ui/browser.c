@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 
 #include "browser.h"
+#include "results.h"
 
 #include "app/pagelook.h"
 #include "base/sites.h"
@@ -35,6 +36,11 @@ static CTUI_APP g_app;
 static CTUI_WIDGET g_bar_w, g_page_w, g_status_w;
 static CTUI_WM_PAGE g_page;
 static CTUI_WM_FETCH *g_fx;
+/* the sites whose results and wiki articles are pages of ours */
+static CTUI_WM_SITES g_sites;
+static const CTUI_WM_PAGE_SOURCE g_source = {.resolve = ctui_wm_results_resolve,
+                                             .convert = ctui_wm_results_convert,
+                                             .ctx = &g_sites};
 static CTUI_CELL g_roles[CTUI_WM_MARKUP_ROLES];
 static int g_look; /* colours from the look */
 static uint32_t g_face, g_field, g_text, g_dim, g_accent, g_accent_text;
@@ -87,25 +93,21 @@ static int address_url(const char *in, char *out, size_t cap) {
   if (!sp && strchr(in, '.') && in[0] != '.') {
     return snprintf(out, cap, "https://%s", in) < (int)cap ? 0 : -1;
   }
-  CTUI_WM_SITES s = {0};
-  ctui_wm_sites_load(&s);
   const char *key = in[0] == '!' ? in + 1 : in;
   size_t kl = sp ? (size_t)(sp - key) : strlen(key);
-  const CTUI_WM_SITE *e = sp ? ctui_wm_sites_find(&s, key, kl) : NULL;
+  const CTUI_WM_SITE *e = sp ? ctui_wm_sites_find(&g_sites, key, kl) : NULL;
   if (in[0] == '?' && (in[1] == ' ' || !in[1])) {
-    e = ctui_wm_sites_default(&s);
+    e = ctui_wm_sites_default(&g_sites);
     sp = in + 1;
   }
-  const char *q = e ? sp + 1 : in;
+  const char *q = e ? (*sp ? sp + 1 : sp) : in;
   if (!e) {
-    e = ctui_wm_sites_default(&s);
+    e = ctui_wm_sites_default(&g_sites);
   }
   while (*q == ' ') {
     q++;
   }
-  int rc = e ? ctui_wm_sites_url(e, q, out, cap) : -1;
-  ctui_wm_sites_free(&s);
-  return rc;
+  return e ? ctui_wm_sites_url(e, q, out, cap) : -1;
 }
 
 static void go(const char *in) {
@@ -509,6 +511,8 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
     return 1;
   }
   ctui_wm_page_init(&g_page, g_fx);
+  ctui_wm_sites_load(&g_sites);
+  g_page.src = &g_source;
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
   if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
     fprintf(stderr, "ctui-web: can't set up the terminal\n");
@@ -545,6 +549,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
 
   ctui_wm_page_free(&g_page);
   ctui_wm_fetch_free(g_fx);
+  ctui_wm_sites_free(&g_sites);
   ctui_app_free(&g_app);
   ctui_screen_free(screen);
   ctui_shutdown();

@@ -4,7 +4,9 @@ ctui-web shows web pages in the terminal, in reader mode (the article,
 without the site around it), and is the site searches' command line:
 adding, removing, importing and checking the sites the
 [launcher](launcher.md#site-searches) searches (`gh ctui`, `? query`).
-A search's results as a list and the wikis are still to come.
+Searching a site that has an API shows its results as a list, and the
+wikis (Wikipedia, ArchWiki, Wiktionary) are read in it article by
+article.
 
 ## Reading a page
 
@@ -56,6 +58,65 @@ shown as such (a README's `.md` by its type or name).
 | ctrl+r / F5 | fetch the page again (past the cache) |
 | Esc | stop a page coming |
 | q | quit |
+
+## Results and wikis
+
+```sh
+ctui-web open gh ctui          # GitHub's repositories for "ctui", as a list
+ctui-web open aw river         # ArchWiki's hits; Enter reads an article
+ctui-web https://en.wikipedia.org/wiki/Wayland   # an article, from the wiki
+```
+
+A search of a site that says how to get its results (below) shows them
+as a page of their own: each result's title as a link, where it goes
+small beneath it, its description, then a line of details (stars,
+votes, version, ...). Tab through them, Enter opens one in ctui-web, `o`
+in your browser; with nothing selected, `o` opens the site's own results
+page -- the address bar shows that page's URL, as for any page, and
+back and forward work the same.
+
+A **wiki** is read through its API instead of its pages: its search
+lists the hits with their snippets (the words found in bold) and a
+"Did you mean" when it has one; an article comes without the wiki's
+menus and edit links, its links to other articles stay in ctui-web,
+`#sections` scroll. An article URL opens that way however you get to it
+(a link, the address bar, `ctui-web URL`).
+
+Shipped with results: GitHub (`gh`), MDN (`mdn`), crates.io (`crates`),
+npm (`npm`), Hacker News (`hn`), Arch packages (`ap`), AUR (`aur`), Open
+Library (`ol`); wikis: Wikipedia (`w`, `wde`), ArchWiki (`aw`),
+Wiktionary (`wt`). The general searches (DuckDuckGo, Google, ...) have
+no API open to programs: their results page is fetched as a page, and
+most of them turn it away -- `o` opens them in the browser. The
+launcher always opens a search in the browser.
+
+### Results of your own
+
+An entry in `~/.config/ctui-wm/sites.json` can say where its results
+come from, as the shipped ones do:
+
+```jsonc
+"gh": { "name": "GitHub", "url": "https://github.com/search?q={q}",
+        "results": {
+          "url": "https://api.github.com/search/repositories?q={q}",
+          "list": "items",                 // where the array of results is
+          "title": "full_name",            // each result's fields ...
+          "link": ["html_url", "https://github.com/{full_name}"],
+          "text": "description",
+          "extra": ["language", "★ {stargazers_count}"] } },
+"mw": { "name": "Some wiki", "url": "https://wiki.example/index.php?search={q}",
+        "wiki": { "api": "https://wiki.example/api.php",
+                  "page": "https://wiki.example/wiki/{t}" } }
+```
+
+A field is a path into a result (`package.links.npm`, `tags.0`; a list
+is joined with commas) or a template of them (`★ {stars}`), which is
+left out when one of its values is missing. `link` may list several:
+the first that gives one counts, and only `http(s)` links are kept.
+`"html": true` says `text` is HTML (a snippet with its highlights).
+A `"results"` without `"list"` is a plainer results page, shown as a
+page. An entry with a `"feed"` (OpenSearch's results feed, which `sites
+add` finds when a site has one) lists that feed's items.
 
 ## Site searches
 

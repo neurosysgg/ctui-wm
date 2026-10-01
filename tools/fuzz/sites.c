@@ -5,12 +5,18 @@
  * launcher takes as searches (src/launcher/launcher.c). First byte: 0 = a
  * description, 1 = a template, 2 = a .mozlz4 (then read as search.json),
  * 3 = a sites.json then a query NUL-separated, 4 = a bang list, 5 = a
- * launcher line against a small registry. */
+ * launcher line against a small registry, 6 = an API's answer made a
+ * page (i6b, apps/web/results.c; the next byte picks the page: a JSON
+ * API's results, a wiki's search, its article, a feed's results), 7 = a
+ * template and a URL NUL-separated, matched. */
 #include "fuzz.h"
+
+#include <strings.h>
 
 #include "base/sites.h"
 #include "launcher/launcher.h"
 #include "web/opensearch.h"
+#include "web/results.h"
 #include "web/siteimport.h"
 
 static int has_blank(const char *s) {
@@ -105,6 +111,62 @@ static void launcher_line(const uint8_t *data, size_t size) {
   ctui_wm_launcher_free(&l);
 }
 
+static const char RESULT_SITES[] =
+    "{\"sites\": {\"j\": {\"url\": \"https://j/?q={q}\", \"results\": "
+    "{\"url\": \"https://api.j/?q={q}\", \"list\": \"a.0.items\", "
+    "\"title\": \"t\", \"link\": [\"u\", \"https://j/{id}/{t}\"], "
+    "\"text\": \"d\", \"html\": true, \"extra\": [\"x\", \"★ {n}\"]}},"
+    "\"w\": {\"url\": \"https://w/s?q={q}\", \"wiki\": {\"api\": "
+    "\"https://w/api.php\", \"page\": \"https://w/wiki/{t}\"}},"
+    "\"f\": {\"url\": \"https://f/{q}\", \"feed\": \"https://f/r?q={q}\"}}}";
+
+static void results(const uint8_t *data, size_t size) {
+  static CTUI_WM_SITES s;
+  char err[256];
+  if (!s.n) {
+    ctui_wm_sites_merge(&s, RESULT_SITES, 0, err, sizeof err);
+  }
+  if (size == 0) {
+    return;
+  }
+  static const char *const urls[] = {"https://j/?q=a", "https://w/s?q=a",
+                                     "https://w/wiki/A", "https://f/a"};
+  const char *url = urls[data[0] % 4];
+  char *body = fuzz_str(data + 1, size - 1);
+  char api[1024];
+  FUZZ_CHECK(ctui_wm_results_resolve(&s, url, api, sizeof api) == 1,
+             "%s not ours", url);
+  CTUI_WM_BUF out = {0};
+  int rc = ctui_wm_results_convert(&s, url, body, size - 1, "text/xml", &out,
+                                   err, sizeof err);
+  FUZZ_CHECK(rc == 0    ? out.s && strstr(out.s, "</article>")
+             : rc == -1 ? err[0] != 0
+                        : 1,
+             "rc %d without its page or why", rc);
+  if (rc == 0 && data[0] % 4 != 2) {
+    /* every link of ours http(s) (a wiki article's HTML is the wiki's) */
+    for (const char *h = strstr(out.s, "<a href=\""); h;
+         h = strstr(h + 9, "<a href=\"")) {
+      FUZZ_CHECK(!strncasecmp(h + 9, "https://", 8) ||
+                     !strncasecmp(h + 9, "http://", 7),
+                 "a non-http link made it: %.60s", h);
+    }
+  }
+  free(out.s);
+  free(body);
+}
+
+static void match(const uint8_t *data, size_t size) {
+  char *part[2];
+  fuzz_split(data, size, part, 2);
+  char val[256];
+  if (ctui_wm_results_match(part[0], "{q}", size % 2 ? "windows-1251" : NULL,
+                            part[1], val, sizeof val)) {
+    FUZZ_CHECK(strlen(val) < sizeof val, "past out");
+  }
+  fuzz_free(part, 2);
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size == 0) {
     return 0;
@@ -144,8 +206,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     }
     ctui_wm_sites_free(&s);
     free(json);
-  } else {
+  } else if (data[0] == 5) {
     launcher_line(d, n);
+  } else if (data[0] == 6) {
+    results(d, n);
+  } else {
+    match(d, n);
   }
   return 0;
 }

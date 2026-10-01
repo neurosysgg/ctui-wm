@@ -1914,6 +1914,69 @@ Estimate: a session each.
 
 ## Session log
 
+Session 115 (2026-10-01): i6b, ctui-web's results and wikis (PLAN.md's
+integrations); first the leftover WIP and the user's cache note.
+- **Committed first**: another session's URL-open WIP (appshell opens a
+  URL as it is, `ctui_wm_mime_is_url()`, the supervisor's app open takes
+  one; 6c36d16), and the user's `json-cache-engine.md` moved to
+  `notes/` with a fit section (de716fc): the biggest JSON we keep is a
+  feed's items file, 87 KB (78 files, 1.3 MB); mail's header cache is a
+  line format, the web cache raw bodies -- json.c reads any of it in well
+  under a millisecond, so feeds/mail/the HTTP cache gain nothing. It fits
+  big outside JSON (Takeout, a large-file JSON preview in ctui-files,
+  NDJSON logs): build order 1-2 as `src/base/jsonidx.c` when one needs it.
+- **The page view's source hook** (`CTUI_WM_PAGE_SOURCE` in page.h,
+  `p->src`): `resolve(url)` = 1 with another URL to fetch (the display
+  URL stays the one asked for, redirects of the fetched one ignored),
+  `convert(url, body, type)` = HTML (0), the body as it came (1), or an
+  error (-1, in p->err, the shown page stays). The converted HTML is
+  the stop's body, so back/forward/reader need no net; a dropped body
+  resolves again.
+- **The registry** (base/sites.h): `"results"` {url, list (dot path),
+  title, link (a list: the first non-empty), text, extra (list), html}
+  and `"wiki"` {api, page with {t}}. A field is a dot path (array
+  indices too, a list joined by ", ") or a template of them ("★
+  {stars}"), emptied whole when one value is missing; values URL-escaped
+  in links; only http(s) links kept.
+- **`apps/web/results.c`** (ctui-web's logic, so only it links sites.c
+  through it): a URL matched back to a template (`{q}` in a query:
+  %XX, '+', no '&'/'#'; `{t}` in a path: '/' allowed, no '?'/'#'; the
+  site's charset to UTF-8), so typed or linked URLs work too, not only
+  ours. Kinds, first match: a wiki's article URL -> `api.php?action=
+  parse&page=T&prop=text&formatversion=2&redirects=1&
+  disableeditsection=1&disabletoc=1` (every MediaWiki has it; REST
+  rest_v1 is Wikimedia-only) -> its HTML under an h1 in `<article>`;
+  a wiki's search URL -> `list=search` (snippet|wordcount, 30) -> hits
+  with snippets (searchmatch/em/b as bold, other tags dropped, `>`/`"`
+  escaped, cut at 400 bytes), "Did you mean", "the first N of M";
+  `"results"` -> the JSON mapped (GitHub's `message` / MediaWiki's
+  `error.info` as the error); `"feed"` -> the feed's items; `"results"`
+  without `"list"` = a plainer page fetched instead, shown as is.
+- **Shipped**: results for gh (api.github.com), mdn, crates, npm, hn
+  (Algolia), ap, aur (rpc v5), ol; wikis w, wde, aw (`/title/{t}`), wt.
+  Tried and dropped: DDG's html endpoint (a captcha for programs), the
+  Marginalia API (times out / 404), Stack Exchange (always gzip; net is
+  identity-only), PyPI (no search API).
+- ctui-web: the sites loaded once (the address bar uses them too); `?`
+  alone read past its string (fixed). Tabs Search / Wiki / Page from the
+  plan dropped: the address bar + history already do it.
+- Tests: `webresults_test` 31 (match, fields, resolve, each converter
+  and error, through the page view on a fake net: API fetched, shown
+  under the site's URL, a wiki hit followed in-app, back without the
+  net, a failure keeps the page); 3538/0, SAN, lint clean. Fuzz `sites`
+  gained modes 6 (an answer made a page; every `<a href` http(s)) and 7
+  (template matching); its first runs flagged only the check's own
+  false positives (text containing `href="`, a URL ending in `href=`,
+  `httpS://`), then 5 min clean. Headless (pty_harness, real sites):
+  every shipped API, a wiki article followed and back, a Wikipedia
+  article by URL (opened on its infobox).
+- The user's calls at the end: the infobox moves after the lead's first
+  paragraph (`article()` in results.c: the first `<table class=...
+  infobox>` before the lead, nested tables counted, put after the first
+  non-empty `<p>`; test + live-checked on Wikipedia), the launcher stays
+  as it is for now, the timestamp is fine. Verification by the user:
+  the next day. Tests 3539/0.
+
 Session 114 (2026-09-30): i5, the page view (PLAN.md's integrations),
 and at the user's ask mid-session, ctui-web's page view in the look
 ("nt-like and purple controls"; asked: the in-app browser, not Zen).

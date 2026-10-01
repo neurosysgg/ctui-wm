@@ -28,7 +28,8 @@ BODYSTRUCTURE, part texts, dates, folder names), markup
 feeds in any charset, the XML reader, charsets, dates, feed links), png
 (icon files: xdg/png.c's inflate and decoder), sites (the site searches:
 sites.json, filled URLs, OpenSearch descriptions, templates, .mozlz4 and
-search.json, DuckDuckGo's bangs, the launcher's search lines).
+search.json, DuckDuckGo's bangs, the launcher's search lines, ctui-web's
+pages made from APIs' answers).
 """
 import argparse
 import glob
@@ -328,7 +329,20 @@ def seeds(name):
                  b'\x04[{"t":"gh","s":"GitHub","d":"github.com","u":'
                  b'"https://github.com/search?q={{{s}}}"},{"t":"w","u":"/x"}]',
                  b"\x05gh  ctui wm ", b"\x05!g", b"\x05? what is",
-                 b"\x05!x \xe3\x81\x82\xff", b"\x05gh"])
+                 b"\x05!x \xe3\x81\x82\xff", b"\x05gh",
+                 b'\x06\x00{"a":[{"items":[{"t":"x<y","u":"javascript:1",'
+                 b'"id":3,"d":"<em>a</em> &amp; <b>b","x":[1,"z"],"n":2}]}]}',
+                 b'\x06\x01{"query":{"searchinfo":{"totalhits":9,'
+                 b'"suggestion":"b c"},"search":[{"title":"A/B? c",'
+                 b'"wordcount":5,"snippet":"<span class=\\"searchmatch\\">'
+                 b'a</span> </p>x"}]}}',
+                 b'\x06\x02{"parse":{"title":"A","text":"<p>a</p>"}}',
+                 b'\x06\x02{"error":{"info":"gone"}}',
+                 b"\x06\x03<rss><channel><item><title>T</title><link>"
+                 b"https://f/1</link><description>&lt;b&gt;d</description>"
+                 b"</item></channel></rss>",
+                 b"\x07https://g/s?q={q}&t=r\0https://g/s?q=a%20b+%E9&t=r",
+                 b"\x07https://w/wiki/{t}\0https://w/wiki/A/B_(c)%"])
     if name == "png":
         cases = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "png",
                                               "*.png")))

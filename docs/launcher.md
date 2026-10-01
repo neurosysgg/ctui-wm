@@ -163,8 +163,9 @@ the installed binary: the web, code, Arch, reference and media sites;
 `{q}` is where the query goes (as many times as the URL has it); an
 entry of yours replaces the shipped one of its key whole. Optional:
 `"charset"` for a site that doesn't take UTF-8 (`"windows-1251"`), and
-`"suggest"` / `"feed"`, the site's suggestions and results-feed URLs
-(kept for ctui-web's results pages, not used yet). You rarely write
+`"suggest"` (the site's suggestions, not used yet), and `"feed"` /
+`"results"` / `"wiki"`, which let ctui-web show the site's results
+itself ([Results and wikis](web.md#results-and-wikis)). You rarely write
 entries by hand: [`ctui-web sites add`](web.md) finds a site's own
 search from its page, and imports the ones you added in Zen or Firefox.
 

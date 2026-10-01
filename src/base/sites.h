@@ -21,13 +21,44 @@
  *             "home": "https://github.com",     // optional: an empty query
  *             "aliases": ["github"],            // optional: more keys
  *             "charset": "windows-1251",        // optional: not UTF-8
- *             "suggest": "...{q}", "feed": "...{q}"},  // optional (i6b)
+ *             "suggest": "...{q}", "feed": "...{q}",  // optional (i6b)
+ *             "results": {...}, "wiki": {...}}, // optional: below
  *      "yt": null}}                             // a shipped one gone
+ *
+ * ctui-web shows a site's results itself (i6b) when the entry says how
+ * to get them, first of: "wiki" (a MediaWiki: its api.php, and its
+ * article URLs with {t} for the title), "results" (a JSON API: where the
+ * list is and each result's fields), "feed" (OpenSearch's RSS/Atom
+ * results); else it shows the results page as a page.
+ *
+ *   "wiki": {"api": "https://en.wikipedia.org/w/api.php",
+ *            "page": "https://en.wikipedia.org/wiki/{t}"}
+ *   "results": {"url": "https://api.github.com/search/repositories?q={q}",
+ *               "list": "items",               // a dot path to the array
+ *               "title": "full_name",
+ *               "link": ["html_url", "https://github.com/{full_name}"],
+ *               "text": "description",
+ *               "extra": ["language", "★ {stargazers_count}"],
+ *               "html": false}                 // text is HTML (snippets)
+ *
+ * A field is a dot path into a result ("package.links.npm", "tags.0"),
+ * or, holding a {, a template of them ("★ {stars}"; in a link, their
+ * values URL-escaped); what comes out empty is left out, and a link's
+ * list gives its first non-empty one. "list" left out: the url is a page
+ * shown as it is (a site's plainer results page).
  *
  * `{q}` is the query percent-encoded (every byte but A-Z a-z 0-9 - . _ ~,
  * so it fits a query and a path alike), in the site's charset first.
  * Keys are matched in any case. Pure but for the loading: the tests take
  * it as is. */
+
+/* a JSON API's results (above); NULL members for what wasn't given */
+typedef struct {
+  char *url, *list, *title, *text;
+  char **link, **extra;
+  int nlink, nextra;
+  int html;
+} CTUI_WM_SITE_RESULTS;
 
 typedef struct {
   char *key; /* lower case */
@@ -35,6 +66,8 @@ typedef struct {
   int naliases;
   char *name, *url;
   char *home, *charset, *suggest, *feed; /* NULL if not given */
+  CTUI_WM_SITE_RESULTS *results;         /* NULL if not given */
+  char *wiki_api, *wiki_page;            /* both, or both NULL */
   int user;                              /* from the user's file */
 } CTUI_WM_SITE;
 

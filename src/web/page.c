@@ -229,8 +229,11 @@ static int fetch(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache) {
   }
   memcpy(doc, want, n);
   doc[n] = '\0';
+  char api[4096];
+  int from_src =
+      p->src && p->src->resolve(p->src->ctx, doc, api, sizeof api) == 1;
   CTUI_WM_HTTP_REQ req = {
-      .url = doc, .timeout_ms = TIMEOUT_MS, .max = MAX_PAGE};
+      .url = from_src ? api : doc, .timeout_ms = TIMEOUT_MS, .max = MAX_PAGE};
   p->job = ctui_wm_fetch_get(p->fx, &req, cache, p);
   if (!p->job) {
     free(want);
@@ -238,6 +241,7 @@ static int fetch(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache) {
   }
   p->want = want;
   p->want_push = push_cur;
+  p->want_src = from_src;
   p->err[0] = '\0';
   return 0;
 }
@@ -382,6 +386,31 @@ int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
     ctui_wm_fetched_free(r);
     free(want);
     return 1;
+  }
+  if (p->want_src) {
+    /* the app's page: made from what came, shown under the URL asked for */
+    CTUI_WM_BUF html = {0};
+    char doc[4096];
+    snprintf(doc, sizeof doc, "%.*s", (int)no_frag(want), want);
+    int rc = p->src->convert(p->src->ctx, doc, r->body, r->len, r->type, &html,
+                             p->err, sizeof p->err);
+    if (rc < 0 || (rc == 0 && !html.s)) {
+      if (!p->err[0]) {
+        snprintf(p->err, sizeof p->err, "%s: nothing to show", want);
+      }
+      free(html.s);
+      ctui_wm_fetched_free(r);
+      free(want);
+      return 1;
+    }
+    if (rc == 0) {
+      free(r->body);
+      r->body = html.s;
+      r->len = html.len;
+      snprintf(r->type, sizeof r->type, "text/html; charset=utf-8");
+    }
+    free(r->url);
+    r->url = NULL;
   }
   const char *type = r->type;
   if (type[0] && !type_is(type, "text/html") &&

@@ -21,6 +21,18 @@
  * The app owns the fetcher and reads its results: each goes to
  * ctui_wm_page_take() first, which takes the page's own. */
 
+/* URLs the app makes pages of its own (i6b: a site's search as its
+ * results, a wiki's article through its API). resolve: 1 if url (no
+ * fragment) is one, what to fetch instead into out; 0 = fetched as it is.
+ * convert: the fetched body (of url's resolve) made a page -- 0 with HTML
+ * in out, 1 to show the body as it came, -1 with why in err. */
+typedef struct {
+  int (*resolve)(void *ctx, const char *url, char *out, size_t cap);
+  int (*convert)(void *ctx, const char *url, const char *body, size_t len,
+                 const char *type, CTUI_WM_BUF *out, char *err, size_t err_cap);
+  void *ctx;
+} CTUI_WM_PAGE_SOURCE;
+
 typedef struct {
   char *url;  /* its fragment kept */
   char *body; /* its bytes as they came (NULL once dropped: fetched again) */
@@ -32,7 +44,8 @@ typedef struct {
 typedef struct {
   CTUI_WM_MARKUP_VIEW view; /* its style/roles are the app's to set */
   CTUI_WM_FETCH *fx;
-  int reader; /* reader mode (on after init) */
+  const CTUI_WM_PAGE_SOURCE *src; /* the app's to set, NULL = none */
+  int reader;                     /* reader mode (on after init) */
   /* shown: its URL (after redirects, its fragment kept; NULL = none yet),
    * bytes, title (the page's <title>, else the URL) */
   CTUI_WM_PAGE_STOP cur;
@@ -42,6 +55,7 @@ typedef struct {
   unsigned job;
   char *want;
   int want_push; /* the shown page goes onto the back stack when it comes */
+  int want_src;  /* src resolved it: its body is converted when it comes */
   int refreshes; /* meta refreshes followed in a row */
   char err[256]; /* the last fetch's failure, "" if none */
   char outside[4096]; /* KEY_OUTSIDE's URL */
