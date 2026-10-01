@@ -17,7 +17,9 @@ brackets. Runs say which control they belong to (`CTUI_WM_MARKUP_CTL_*`),
 the view blanks their edges and lists where they are, `src/app/pagectl.c`
 puts them (widgets/drawn.h's controls under text). Fields as wide as
 `size=` (20 without). Tests 3892/0, SAN, lint, fuzz clean; seen in a
-headless kitty (/forms, github.com/login; win95, nt-dark).
+headless kitty (/forms, github.com/login; win95, nt-dark). Committed
+(d3a4783 format, 8f00ecb; ctui f1508d4 pushed, the submodule bumped),
+installed, user-confirmed ("nice work").
 
 Session 121 built w2a, boxes in cells (HISTORY.md session 121): a box
 per element in cells (padding, margins, borders, widths, flex), boxes in
