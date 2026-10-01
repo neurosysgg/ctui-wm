@@ -107,6 +107,11 @@ typedef struct {
   int timeout_ms;             /* the whole exchange, redirects included;
                                * 0: 30 s */
   size_t max;                 /* the most a reply may be; 0: 8 MiB */
+  /* while http() gathers a reply's body: its bytes so far and its
+   * Content-Length (0: not said), on the calling thread, after each
+   * read; NULL: not wanted. A redirect's body isn't counted. */
+  void (*progress)(void *ctx, size_t got, size_t total);
+  void *progress_ctx;
 } CTUI_WM_HTTP_REQ;
 
 typedef struct {

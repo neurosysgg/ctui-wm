@@ -40,7 +40,17 @@ typedef enum {
   CTUI_WM_PICTO_SKY,        /* ☀ ☁ 🌧 ...: value = CTUI_WM_SKY_* parts */
   CTUI_WM_PICTO_DROP,       /* 💧 humidity */
   CTUI_WM_PICTO_LOGO,       /* ctui-wm's: a terminal window, >_ (the
-                             * start button) */
+                             * start button); value of max (> 0): a frame
+                             * of it busy, lines printed up its screen (a
+                             * browser's throbber) */
+  CTUI_WM_PICTO_BACK,       /* ⇦ a browser's toolbar: back */
+  CTUI_WM_PICTO_FORWARD,    /* ⇨ forward */
+  CTUI_WM_PICTO_RELOAD,     /* ↻ reload */
+  CTUI_WM_PICTO_HOME,       /* ⌂ home */
+  CTUI_WM_PICTO_STOP,       /* ⛔ stop: a sign in the accent (a button's
+                             * tint makes it red) */
+  CTUI_WM_PICTO_KEY,        /* 🔑 a secure page; off: broken in two (an
+                             * insecure one), in colour */
   CTUI_WM_PICTOS,
 } CTUI_WM_PICTO;
 

@@ -621,8 +621,9 @@ static void test_pictos(void) {
   CTUI_TEST_ASSERT(all_fit, "every pictogram draws inside its 16x16 grid, "
                             "centred in 2 cells of 9x20");
   CTUI_TEST_ASSERT(all_scale, "twice the room: each pixel 2x2");
-  /* 2 cells of HDMI (14x30): the top bar's pictograms have 24 px art,
-   * centred from (2, 3); the others stay 16 px from (6, 7) */
+  /* 2 cells of HDMI (14x30): the top bar's pictograms and a browser's
+   * toolbar's have 24 px art, centred from (2, 3); the others stay 16 px
+   * from (6, 7) */
   int big_fit = 1, bigs = 0;
   for (int p = CTUI_WM_PICTO_NONE + 1; p < CTUI_WM_PICTOS; p++) {
     CTUI_WM_CONTROL c = picto((CTUI_WM_PICTO)p, 100, 100, 0);
@@ -636,7 +637,7 @@ static void test_pictos(void) {
       fprintf(stderr, "picto %d at 28x30: %d px (%d at 18x20)\n", p, n, n18);
     }
   }
-  CTUI_TEST_ASSERT(big_fit && bigs == 18,
+  CTUI_TEST_ASSERT(big_fit && bigs == 24,
                    "2 cells of 14x30: %d pictograms on their 24x24 grid, "
                    "the rest as before",
                    bigs);
@@ -750,6 +751,104 @@ static void test_pictos(void) {
   }
   CTUI_TEST_ASSERT(bad == 0, "pictograms: snap keeps the pixels (%d differ)",
                    bad);
+}
+
+/* ctui-web's chrome (PLAN.md "ctui-web as a 90s browser", n1): labelled
+ * toolbar buttons, the key, the busy logo, a status bar's panel */
+static void test_browser(void) {
+  CTUI_WM_LOOK l = test_look();
+  l.bevel = 2;
+  l.outline = 0;
+  /* a toolbar button two rows of 14x30: its pictogram in the top row */
+  CTUI_WM_CONTROL b = {.kind = CTUI_WM_CTL_BUTTON,
+                       .picto = CTUI_WM_PICTO_BACK,
+                       .value = 1,
+                       .max = 2};
+  const unsigned char *p = paint(b, &l, 63, 60);
+  int below = 0, art = 0;
+  for (int y = 2; y < 58; y++) {
+    for (int x = 2; x < 61; x++) {
+      char c = px(p, 63, &l, x, y);
+      art += c != 'f';
+      below += c != 'f' && y >= 30;
+    }
+  }
+  CTUI_TEST_ASSERT(art > 100 && below == 0 && px(p, 63, &l, 0, 0) == 'h' &&
+                       px(p, 63, &l, 62, 59) == 'd',
+                   "a toolbar button: raised, its pictogram in the top row, "
+                   "the label's row left plain (%d px, %d below)",
+                   art, below);
+  CTUI_WM_CONTROL whole = b;
+  whole.max = 0;
+  int top = count(paint(b, &l, 63, 60), 63, 60, &l, 'a');
+  int all = count(paint(whole, &l, 63, 60), 63, 60, &l, 'a');
+  CTUI_TEST_ASSERT(all > top,
+                   "without max: the pictogram fills the button "
+                   "(bigger: %d px of accent, %d)",
+                   all, top);
+  CTUI_WM_CONTROL stop = b;
+  stop.picto = CTUI_WM_PICTO_STOP;
+  stop.tint = CTUI_WM_CTL_TINT | 0xc02020u;
+  int red = 0;
+  p = paint(stop, &l, 63, 60);
+  for (int i = 0; i < 63 * 60; i++) {
+    red += p[i * 4] == 0xc0 && p[i * 4 + 1] == 0x20 && p[i * 4 + 2] == 0x20;
+  }
+  CTUI_TEST_ASSERT(red > 50 && count(p, 63, 60, &l, 'a') == 0,
+                   "stop: its sign in the button's tint (%d px)", red);
+  stop.flags = CTUI_WM_CTL_OFF;
+  CTUI_WM_CONTROL s2 = stop;
+  ctui_wm_control_snap(&s2, &l, 63, 60);
+  CTUI_TEST_ASSERT(s2.tint == 0 &&
+                       count(paint(stop, &l, 63, 60), 63, 60, &l, 'x') > 50,
+                   "disabled: greyed, the tint gone");
+
+  /* the key: whole for https, broken (still in colour) for http */
+  CTUI_WM_CONTROL k = picto(CTUI_WM_PICTO_KEY, 0, 0, 0);
+  int warm = count(paint(k, &l, 28, 30), 28, 30, &l, 'w');
+  k.flags = CTUI_WM_CTL_OFF;
+  const unsigned char *kb = paint(k, &l, 28, 30);
+  CTUI_TEST_ASSERT(warm > 40 && count(kb, 28, 30, &l, 'w') > 30 &&
+                       count(kb, 28, 30, &l, 'x') == 0,
+                   "the key; broken, in colour");
+
+  /* the busy logo: each frame its own picture, 16 of them, idle apart */
+  uint64_t keys[17];
+  int distinct = 1;
+  for (int f = 0; f <= 16; f++) {
+    CTUI_WM_CONTROL t = picto(CTUI_WM_PICTO_LOGO, f, 16, 0);
+    keys[f] = ctui_wm_control_key(&t, &l, 56, 54);
+    for (int g = 0; g < f; g++) {
+      distinct &= keys[g] != keys[f];
+    }
+  }
+  CTUI_WM_CONTROL f17 = picto(CTUI_WM_PICTO_LOGO, 17, 32, 0);
+  CTUI_WM_CONTROL idle = picto(CTUI_WM_PICTO_LOGO, 0, 16, 0);
+  CTUI_WM_CONTROL plain = picto(CTUI_WM_PICTO_LOGO, 0, 0, 0);
+  CTUI_TEST_ASSERT(distinct &&
+                       ctui_wm_control_key(&f17, &l, 56, 54) == keys[1] &&
+                       ctui_wm_control_key(&idle, &l, 56, 54) ==
+                           ctui_wm_control_key(&plain, &l, 56, 54),
+                   "the throbber: 16 frames, counting on wraps round, frame "
+                   "0 is the logo at rest");
+  int lit[2];
+  for (int f = 0; f < 2; f++) {
+    CTUI_WM_CONTROL t = picto(CTUI_WM_PICTO_LOGO, f + 1, 16, 0);
+    lit[f] = count(paint(t, &l, 48, 48), 48, 48, &l, 'h');
+  }
+  int rest = count(paint(plain, &l, 48, 48), 48, 48, &l, 'h');
+  CTUI_TEST_ASSERT(lit[0] > rest && lit[1] > rest && lit[0] != lit[1],
+                   "busy: lines printed up its screen (%d %d, %d at rest)",
+                   lit[0], lit[1], rest);
+
+  /* a status bar's panel: 1 px sunken, the face inside */
+  CTUI_WM_CONTROL pn = ctl(CTUI_WM_CTL_PANEL, 0, 0);
+  p = paint(pn, &l, 40, 20);
+  CTUI_TEST_ASSERT(px(p, 40, &l, 0, 0) == 's' && px(p, 40, &l, 39, 19) == 'h' &&
+                       px(p, 40, &l, 1, 1) == 'f' &&
+                       px(p, 40, &l, 20, 10) == 'f',
+                   "a panel: a shadow top-left, highlight bottom-right, the "
+                   "face inside");
 }
 
 static int pngs(const char *dir) {
@@ -1276,6 +1375,7 @@ int main(void) {
   test_frame();
   test_snap_invariant();
   test_pictos();
+  test_browser();
   test_column();
   test_sky();
   test_cache();

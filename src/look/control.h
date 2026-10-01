@@ -21,7 +21,11 @@ typedef enum {
   CTUI_WM_CTL_TOGGLE, /* a groove with the thumb at the left, at the right
                        * (on the accent) when CHECKED */
   CTUI_WM_CTL_BUTTON, /* raised, sunken while PRESSED, its glyph (or its
-                       * pictogram: the start button's logo) inside */
+                       * pictogram: the start button's logo) inside; with
+                       * a pictogram and max > 0 a toolbar's: the
+                       * pictogram in its top value of max, the rest left
+                       * for a label (text over it), the pictogram's
+                       * accent in the tint if one is given */
   CTUI_WM_CTL_CHIP,   /* the glyph alone: raised on HOVER, sunken while
                        * PRESSED (a 95 toolbar button) */
   CTUI_WM_CTL_SCROLL, /* a scrollbar, vertical when taller than wide:
@@ -35,6 +39,8 @@ typedef enum {
   CTUI_WM_CTL_FRAME,  /* an etched outline (95's group box; a flat look's
                        * a 1 px line), clear inside: a page's bordered
                        * badge or tag */
+  CTUI_WM_CTL_PANEL,  /* a status bar's panel: a 1 px sunken edge, the
+                       * face inside (text over it) */
   CTUI_WM_CTL_KINDS,
 } CTUI_WM_CTL_KIND;
 

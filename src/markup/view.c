@@ -177,22 +177,39 @@ int ctui_wm_markup_view_mouse(CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
   if (m->action != CTUI_MOUSE_PRESS || m->button != 0) {
     return 0;
   }
-  int li = v->top + m->row - self->y;
-  if (li >= v->lines.nlines) {
+  int link = ctui_wm_markup_view_link_at(v, self, m->row, m->col);
+  if (link < 0) {
     return 0;
   }
+  v->sel = link;
+  return 2;
+}
+
+int ctui_wm_markup_view_link_at(const CTUI_WM_MARKUP_VIEW *v,
+                                const CTUI_WIDGET *self, int row, int col) {
+  if (!ctui_widget_contains(self, row, col)) {
+    return -1;
+  }
+  int li = v->top + row - self->y;
+  if (li < 0 || li >= v->lines.nlines) {
+    return -1;
+  }
   const CTUI_WM_MARKUP_LINE *line = &v->lines.lines[li];
-  int col = 0, want = m->col - self->x;
+  int at = 0, want = col - self->x;
   for (uint32_t r = line->run; r < line->run + line->nrun; r++) {
     const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[r];
     int w = width_n(v->lines.text + x->off, x->len);
-    if (want >= col && want < col + w && x->link >= 0) {
-      v->sel = x->link;
-      return 2;
+    if (want >= at && want < at + w && x->link >= 0) {
+      return x->link;
     }
-    col += w;
+    at += w;
   }
-  return 0;
+  return -1;
+}
+
+const char *ctui_wm_markup_view_link_url(const CTUI_WM_MARKUP_VIEW *v,
+                                         int link) {
+  return link >= 0 && link < v->lines.nlinks ? v->lines.links[link] : NULL;
 }
 
 const char *ctui_wm_markup_view_link(const CTUI_WM_MARKUP_VIEW *v) {

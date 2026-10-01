@@ -476,6 +476,129 @@ ART(LOGO, "................"
           "................"
           "................");
 
+/* ctui-web's toolbar (a 90s browser's): back, forward, reload, home, stop */
+ART(BACK, ".......t........"
+          "......tt........"
+          ".....tht........"
+          "....that........"
+          "...thaat........"
+          "..thaaahtttttttt"
+          ".thaaaaahhhhhhht"
+          "thaaaaaaaaaaaaat"
+          "tsaaaaaaaaaaaaat"
+          ".tsaaaaassssssst"
+          "..tsaaastttttttt"
+          "...tsaat........"
+          "....tsat........"
+          ".....tst........"
+          "......tt........"
+          ".......t........");
+
+ART(FORWARD, "........t......."
+             "........tt......"
+             "........tht....."
+             "........taht...."
+             "........taaht..."
+             "tttttttthaaaht.."
+             "thhhhhhhaaaaaht."
+             "taaaaaaaaaaaaaht"
+             "taaaaaaaaaaaaast"
+             "tsssssssaaaaast."
+             "ttttttttsaaast.."
+             "........taast..."
+             "........tast...."
+             "........tst....."
+             "........tt......"
+             "........t.......");
+
+ART(RELOAD, "................"
+            ".....tt........."
+            "....taat........"
+            "...taaat....tt.."
+            "..taaatt....tt.."
+            ".taaat.....taat."
+            ".taat.....taaaat"
+            ".taat....ttaaaat"
+            ".taat......taat."
+            ".taat......taat."
+            ".taaat....taaat."
+            "..taaattttaaat.."
+            "...taaaaaaaat..."
+            "....taaaaaat...."
+            ".....tttttt....."
+            "................");
+
+ART(HOME, "................"
+          ".......tt......."
+          "......thht......"
+          ".....thaaht....."
+          "....thaaaaht...."
+          "...thaaaaaaht..."
+          "..thaaaaaaaaht.."
+          ".thaaaaaaaaaaht."
+          "ttsaaaaaaaaaastt"
+          "..thhhhhssshht.."
+          "..thaahhssshht.."
+          "..thaahhssshht.."
+          "..thhhhhssshht.."
+          "..thhhhhssshht.."
+          "..tttttttttttt.."
+          "................");
+
+/* its accent the button's tint (red) */
+ART(STOP, ".....tttttt....."
+          "....taaaaaat...."
+          "...taaaaaaaat..."
+          "..taaaaaaaaaat.."
+          ".taaaaaaaaaaaat."
+          "taaaaaaaaaaaaaat"
+          "taaahhhhhhhhhaat"
+          "taaahhhhhhhhhaat"
+          "taaahhhhhhhhhaat"
+          "taaaaaaaaaaaaaat"
+          "taaaaaaaaaaaaaat"
+          ".taaaaaaaaaaaat."
+          "..taaaaaaaaaat.."
+          "...taaaaaaaat..."
+          "....taaaaaat...."
+          ".....tttttt.....");
+
+/* a page's security: whole for https */
+ART(KEY, "................"
+         "................"
+         "................"
+         "................"
+         "..tttt.........."
+         ".twwwwt........."
+         "twwttwwtttttttt."
+         "twt..twwwwwwwwwt"
+         "twt..twwwwwwwwwt"
+         "twwttwwtttwwttwt"
+         ".twwwwt..twwtttt"
+         "..tttt...tttt..."
+         "................"
+         "................"
+         "................"
+         "................");
+
+/* and broken for http (Netscape's) */
+ART(KEY_BROKEN, "................"
+                "................"
+                "................"
+                "................"
+                "..tttt.........."
+                ".twwwwt........."
+                "twwttwwt........"
+                "twt..twt........"
+                "twt..twt.tttttt."
+                "twwttwwt.twwwwwt"
+                ".twwwwt..twwwwwt"
+                "..tttt...twwttwt"
+                ".........twwtttt"
+                ".........tttt..."
+                "................"
+                "................");
+
 /* --- the sky's parts (CTUI_WM_PICTO_SKY), layered by compose_sky() --- */
 
 ART(SKY_SUN, "................"
@@ -752,7 +875,51 @@ static const char *const ARTS[CTUI_WM_PICTOS] = {
     [CTUI_WM_PICTO_NOTE] = NOTE,
     [CTUI_WM_PICTO_DROP] = DROP,
     [CTUI_WM_PICTO_LOGO] = LOGO,
+    [CTUI_WM_PICTO_BACK] = BACK,
+    [CTUI_WM_PICTO_FORWARD] = FORWARD,
+    [CTUI_WM_PICTO_RELOAD] = RELOAD,
+    [CTUI_WM_PICTO_HOME] = HOME,
+    [CTUI_WM_PICTO_STOP] = STOP,
+    [CTUI_WM_PICTO_KEY] = KEY,
 };
+
+/* a busy logo's lines of output: as long as these eighths of its screen,
+ * one more printed each frame */
+static const unsigned char LINE_LEN[] = {6, 3, 7, 2, 5, 8, 4, 6};
+#define LINE_KINDS (int)sizeof LINE_LEN
+
+/* the logo's screen in px (n x n, its 'd' box) as frame `frame` of it
+ * busy: lines of text in highlight scrolling up it, a cursor blinking at
+ * the end of the last */
+static void logo_busy(char *px, int n, int frame) {
+  int x0 = n, y0 = n, x1 = -1, y1 = -1;
+  for (int i = 0; i < n * n; i++) {
+    if (px[i] == 'd') {
+      x0 = i % n < x0 ? i % n : x0;
+      x1 = i % n > x1 ? i % n : x1;
+      y0 = i / n < y0 ? i / n : y0;
+      y1 = i / n > y1 ? i / n : y1;
+    }
+  }
+  if (x1 < x0 + 3 || y1 < y0 + 2) {
+    return;
+  }
+  for (int y = y0; y <= y1; y++) {
+    memset(px + y * n + x0, 'd', (size_t)(x1 - x0 + 1));
+  }
+  int pitch = n >= CTUI_WM_PICTO_GRID_BIG ? 3 : 2, room = x1 - x0 - 1;
+  int last = y0 + 1 + (y1 - 1 - (y0 + 1)) / pitch * pitch;
+  for (int y = y0 + 1, j = 0; y < y1; y += pitch, j++) {
+    int len = LINE_LEN[(j + frame) % LINE_KINDS] * room / 8;
+    if (y == last) {
+      len = len > room - 2 ? room - 2 : len;
+      if (frame & 1) {
+        memset(px + y * n + x0 + 1 + len + 1, 'h', 1); /* the cursor */
+      }
+    }
+    memset(px + y * n + x0 + 1, 'h', (size_t)len);
+  }
+}
 
 /* the battery's charge, in steps (the 16 px one's inside columns) */
 #define CHARGE_COLS 10
@@ -775,7 +942,11 @@ void ctui_wm_picto_snap(CTUI_WM_PICTO p, int off, int *value, int *max) {
     return;
   }
   v = v < 0 ? 0 : v > m ? m : v;
-  if (p == CTUI_WM_PICTO_SPEAKER && !off) {
+  if (p == CTUI_WM_PICTO_LOGO && v > 0) {
+    /* a busy frame: which of the lines show, the cursor's blink */
+    *value = (v - 1) % (LINE_KINDS * 2) + 1;
+    *max = LINE_KINDS * 2;
+  } else if (p == CTUI_WM_PICTO_SPEAKER && !off) {
     /* any level shows a wave; each third another */
     *value = (int)(((long long)v * WAVES + m - 1) / m);
     *max = WAVES;
@@ -818,6 +989,12 @@ void ctui_wm_picto_paint(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
   }
   int n = grid_for(p, w, h), big = n == BIG;
   const char *art = big ? ctui_wm_picto_big[p] : ARTS[p];
+  if (p == CTUI_WM_PICTO_KEY && off) {
+    /* broken, in colour: what it says isn't "disabled" */
+    paint(c, x, y, w, h, big ? ctui_wm_picto_big_key_broken : KEY_BROKEN, n, 0,
+          l);
+    return;
+  }
   /* the battery's inside: where its row of '*' starts, how wide it is */
   const char *in = strchr(art, '*');
   int in_x = in ? (int)(in - art) % n : 0;
@@ -836,6 +1013,9 @@ void ctui_wm_picto_paint(CTUI_WM_CANVAS *c, int x, int y, int w, int h,
     px[i] = ch;
   }
   px[n * n] = '\0';
+  if (p == CTUI_WM_PICTO_LOGO && max > 0 && value > 0) {
+    logo_busy(px, n, value - 1);
+  }
   paint(c, x, y, w, h, px, n, off, l);
   if (off && p == CTUI_WM_PICTO_SPEAKER) {
     paint(c, x, y, w, h, big ? ctui_wm_picto_big_cross : CROSS, n, 0, l);

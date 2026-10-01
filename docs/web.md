@@ -20,11 +20,24 @@ ctui-web                                     # the address bar, waiting
 
 At the top, back, forward and reload (stop while a page comes) and the
 address; below, the page; at the bottom, the page's title, or where the
-selected link goes. With a `"look"` in the config (the same as the
-zones'), all of it is drawn in it: the buttons as the look draws them,
-the page on the look's sunken field, links, headings and bullets in its
-accent (lightened until it reads on the field), the selected link as a
-selection. Without one, the app colours.
+link under the pointer (else the selected one) goes. With a `"look"` in
+the config (the same as the zones'), all of it is drawn in it: the
+buttons as the look draws them, the page on the look's sunken field,
+links, headings and bullets in its accent (lightened until it reads on
+the field), the selected link as a selection. Without one, the app
+colours.
+
+**In kitty with a look** (and 75 columns or more) the window around the
+page is a mid-90s browser's: a toolbar of labelled buttons with their
+pictures -- Back, Forward, Reload, Home (the default site's home page),
+Stop -- pressed by letting go over them, a "Location:" field below
+them, and the ctui-wm logo at the right, printing lines while a page
+comes. The status bar's sunken panels: a key (broken for a plain
+`http://` page), what is going on ("Contacting host", "Transferring
+data from lwn.net... 45K of 120K", "Document: Done", or where the link
+under the pointer goes), a progress bar over the page and its style
+sheets (filling over and over when the server doesn't say how big
+they are), and the keys. Over a link the pointer is a hand.
 
 **Reader mode** (on; `r` switches): the page's content only -- its
 `<article>` if it has exactly one, else `<main>`, else the block holding

@@ -501,6 +501,25 @@ void ctui_wm_page_set_reader(CTUI_WM_PAGE *p, int on) {
   }
 }
 
+int ctui_wm_page_loading(const CTUI_WM_PAGE *p, long long *got,
+                         long long *total) {
+  int n = 0;
+  *got = *total = 0;
+  for (int i = -1; i < p->nsheets; i++) {
+    unsigned id = i < 0                           ? p->job
+                  : p->sheets[i].used == p->shows ? p->sheets[i].job
+                                                  : 0;
+    long long g, t;
+    n += id != 0;
+    /* a result waiting to be taken has no progress, but is still awaited */
+    if (id && ctui_wm_fetch_progress(p->fx, id, &g, &t)) {
+      *got += g;
+      *total += t > 0 ? t : g;
+    }
+  }
+  return n;
+}
+
 /* a linked sheet's fetch result: kept, and the shown page parsed again
  * once the last one it waits for is here. 1 if it was one */
 static int sheet_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {

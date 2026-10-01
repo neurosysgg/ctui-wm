@@ -81,8 +81,9 @@ unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
  * end, cut short). Its id, or 0 (file:// URLs aren't downloaded) */
 unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
                                 const char *path, void *ctx);
-/* a download's bytes so far and its whole size (0 = not known yet) while
- * it's queued or running: 1, else 0 */
+/* a request's bytes of its body so far and its whole size (0 = not known
+ * yet: no Content-Length, or not begun) while it's queued or running: 1,
+ * else 0. A download counts what a resumed one had already. */
 int ctui_wm_fetch_progress(CTUI_WM_FETCH *f, unsigned id, long long *got,
                            long long *total);
 

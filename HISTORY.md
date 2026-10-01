@@ -1914,6 +1914,72 @@ Estimate: a session each.
 
 ## Session log
 
+Session 124 (2026-10-01): n1, the chrome (PLAN.md "ctui-web as a 90s
+browser"; the user: "let's start with phase n"). Where controls are
+drawn (a look, in kitty) and the window is 75 columns or more, ctui-web
+wears Netscape 2-3's window; the text tier (no look, or not kitty, or
+narrower) keeps its one-row toolbar and status line, unchanged.
+- **Toolbar** (apps/web/ui/browser.c `bar_render_chrome()`): Back,
+  Forward, Reload, Home, Stop -- 9 columns x 2 rows each, a raised
+  button *under* the text (widgets/drawn.h, now
+  `ctui_wm_drawn_under_rows()`: an image over more than one row), its
+  pictogram in the top row, the label as text in the second; disabled
+  ones greyed (art and label), Stop's sign red (the button's tint).
+  Pressed on mouse-down (drawn sunken), acted on when let go over the
+  same button (95's). Home = the default site's home page
+  (`ctui_wm_sites_url(def, "")`), else the address bar. Row 3:
+  "Location:" and a sunken field under the entry's text. The throbber
+  at the right over all three rows (about square: columns from the
+  cell's px, `ctui_wm_drawn_cell_px()`, now public): the LOGO pictogram,
+  busy while the page or its sheets come.
+- **Status bar** (`status_render_chrome()`): sunken panels
+  (`CTUI_WM_CTL_PANEL`, new: a 1 px sunken edge, the face inside) with
+  bare text over them: the key (whole for https, broken for http), what
+  is going on in Netscape's words ("Connect: Contacting host: X...",
+  "Transferring data from X... 45K of 120K" / "... 45K read", "Document:
+  Done", or where the link under the pointer goes), a chunked progress
+  bar (LEVEL; when sizes aren't known it fills over and over with the
+  throbber's frame), the keys (the hint a shorter one past a third of
+  the bar).
+- **Pointer**: mouse motion tracked (`CTUI_MOUSE_TRACK_ANY`); the link
+  under it (`ctui_wm_markup_view_link_at()` / `_link_url()`, new in
+  view.h, the click path now uses it) is what the status line names, in
+  both tiers; over one kitty's pointer is the hand (OSC 22 push / pop,
+  written by the browser like its OSC 52; popped at exit). Reset on a
+  key, a fetch result, re-checked after the wheel.
+- **Progress**: `CTUI_WM_HTTP_REQ.progress` / `progress_ctx` (appended:
+  the gathered body's bytes and its Content-Length after each read,
+  plugins/net/net.c); fetch.c sets it for every GET, so
+  `ctui_wm_fetch_progress()` answers for GETs as for downloads;
+  `ctui_wm_page_loading()` (page.h): the page's fetches still awaited
+  (itself, the sheets the shown page asked for -- a result not yet
+  taken counts), their bytes and sizes.
+- **Look**: pictograms BACK, FORWARD, RELOAD, HOME, STOP, KEY (16 px and
+  24 px art, generated from shapes by a scratch script and hand-checked
+  in enlarged previews; the 16 px key by hand); KEY off = broken in two,
+  in colour; LOGO with value of max = a busy frame (16: lines of
+  "output" in highlight scrolling up its screen, a blinking cursor;
+  `logo_busy()`), frame 0 = the logo at rest. BUTTON with a pictogram
+  and max > 0 = a toolbar's: the pictogram in its top value of max, a
+  tint for its accent. Snap keeps both, so the cache key follows.
+- **Seen** (headless sway + kitty + grim; win95 / nt-dark; 8x18 and
+  18x38 px cells): lwn.net done; a scratch trickling server (200 KB at
+  8 KB / 0.35 s, with and without Content-Length) mid-load -- throbber
+  busy, Stop red, "86K of 195K", the bar in chunks; a faked SGR motion
+  over a link (its URL in the status panel), a held button (sunken); no
+  look (unchanged); a narrow window (the one-row toolbar).
+- **Checked**: tests 3924/0 (look_test test_browser: the toolbar
+  button's pictogram only in its top row, without max filling it, the
+  stop tint and its greying, the key whole / broken in colour, 16
+  distinct throbber frames wrapping, the panel; the 24 px count 18 ->
+  24; web_test a GET's progress mid-way and gone once taken; page_test
+  loading counts (the page, then its three sheets) and the link at a
+  cell), SAN (look, page, web, net), lint 0 new, docs/web.md.
+- Not done (n1's PLAN text): `title=` in the status panel (the markup
+  keeps no link titles yet); Stop doesn't cancel the sheets (only the
+  page's fetch, as before).
+- User-confirmed ("love the aesthetic so far"), committed.
+
 Session 123 (2026-10-01): one-line bordered things as chips (PLAN.md's
 "next, decided session 122"). The user's end-goal for ctui-web, said
 this session: as much of the page as can be fitted into the look --

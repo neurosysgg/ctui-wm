@@ -266,12 +266,33 @@ int main(void) {
   ctui_wm_page_init(&p, fx);
   CTUI_TEST_ASSERT(ctui_wm_page_open(&p, "ftp://x/y") == -1 && !p.job,
                    "only http(s) is fetched");
+  long long got, total;
+  CTUI_TEST_ASSERT(ctui_wm_page_open(&p, "https://a.test/start") == 0 &&
+                       p.job && ctui_wm_page_loading(&p, &got, &total) == 1,
+                   "loading: the page awaited");
   CTUI_TEST_ASSERT(
-      ctui_wm_page_open(&p, "https://a.test/start") == 0 && p.job &&
-          settle(&p) && !p.err[0] && !strcmp(p.title, "Start") &&
-          !strcmp(vline(&p, 0), "Start page") && !has_line(&p, "menu"),
+      settle(&p) && !p.err[0] && !strcmp(p.title, "Start") &&
+          !strcmp(vline(&p, 0), "Start page") && !has_line(&p, "menu") &&
+          ctui_wm_page_loading(&p, &got, &total) == 0 && !got && !total,
       "a page in reader mode, its title: '%s' '%s' %s", p.title, vline(&p, 0),
       p.err);
+
+  /* the link under the pointer (a browser's status line) */
+  int next_at = -1, heading = 0;
+  for (int r = 0; r < g_w.h && next_at < 0; r++) {
+    for (int c = 0; c < g_w.w && next_at < 0; c++) {
+      int li = ctui_wm_markup_view_link_at(&p.view, &g_w, r, c);
+      const char *u = ctui_wm_markup_view_link_url(&p.view, li);
+      heading |= r == 0 && li >= 0;
+      next_at = u && !strcmp(u, "next") ? r * 1000 + c : -1;
+    }
+  }
+  CTUI_TEST_ASSERT(next_at >= 0 && !heading &&
+                       ctui_wm_markup_view_link_at(&p.view, &g_w, 99, 0) < 0 &&
+                       !ctui_wm_markup_view_link_url(&p.view, -1),
+                   "the link at a cell: 'next' at row %d col %d, none on the "
+                   "heading or outside",
+                   next_at / 1000, next_at % 1000);
 
   /* a link through a redirect: the base is where it led, then <base> */
   select_link(&p, "next");
@@ -427,6 +448,17 @@ int main(void) {
   /* linked sheets */
   asked = g_asked;
   ctui_wm_page_open(&p, "https://a.test/styled");
+  struct pollfd pf = {.fd = ctui_wm_fetch_fd(fx), .events = POLLIN};
+  for (int i = 0; i < 200 && p.job; i++) {
+    CTUI_WM_FETCHED r;
+    if (!ctui_wm_fetch_take(fx, &r)) {
+      poll(&pf, 1, 20);
+    } else if (!ctui_wm_page_take(&p, &r)) {
+      ctui_wm_fetched_free(&r);
+    }
+  }
+  CTUI_TEST_ASSERT(!p.job && ctui_wm_page_loading(&p, &got, &total) == 3,
+                   "shown, its three sheets still awaited");
   settle(&p);
   CTUI_TEST_ASSERT(!has_line(&p, "hidden by a sheet") &&
                        has_line(&p, "plain text") &&

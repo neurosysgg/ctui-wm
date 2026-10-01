@@ -107,6 +107,13 @@ void ctui_wm_page_set_reader(CTUI_WM_PAGE *p, int on);
  * p->err; r freed either way), 0 if it's someone else's (r untouched) */
 int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r);
 
+/* the fetches the page waits for -- itself, the linked sheets the shown
+ * page asked for -- running or queued: how many (0 = done), their bodies'
+ * bytes so far in *got, their sizes in *total (one whose size isn't known
+ * counts what it has, so got == total then says nothing) */
+int ctui_wm_page_loading(const CTUI_WM_PAGE *p, long long *got,
+                         long long *total);
+
 /* ref (a link as written) made absolute against the shown page into out:
  * 0, or -1 */
 int ctui_wm_page_resolve(const CTUI_WM_PAGE *p, const char *ref, char *out,

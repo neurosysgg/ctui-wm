@@ -39,8 +39,8 @@ struct JOB {
   int looked, have;
   CTUI_WM_CACHED c;
   char host[256]; /* "" = none to pace */
-  /* a download's (ctui_wm_fetch_download()): its file, and how far it got
-   * (under the lock) */
+  /* a download's file (ctui_wm_fetch_download()); how far any request's
+   * body got (under the lock) */
   char *path;
   long long got, total;
 };
@@ -359,6 +359,20 @@ static void download(CTUI_WM_FETCH *f, JOB *j) {
   free(part);
 }
 
+/* a GET's body as it comes: how far, for ctui_wm_fetch_progress() */
+typedef struct {
+  CTUI_WM_FETCH *f;
+  JOB *j;
+} GOT;
+
+static void got_more(void *ctx, size_t got, size_t total) {
+  GOT *g = ctx;
+  pthread_mutex_lock(&g->f->mu);
+  g->j->got = (long long)got;
+  g->j->total = (long long)total;
+  pthread_mutex_unlock(&g->f->mu);
+}
+
 /* j's request over the net, the cache revalidated or filled */
 static void net(CTUI_WM_FETCH *f, JOB *j) {
   CTUI_WM_FETCHED *r = &j->res;
@@ -403,6 +417,9 @@ static void net(CTUI_WM_FETCH *f, JOB *j) {
                           .headers = hs,
                           .timeout_ms = j->timeout_ms,
                           .max = j->max};
+  GOT g = {f, j};
+  req.progress = got_more;
+  req.progress_ctx = &g;
   CTUI_WM_HTTP_REPLY rep;
   int rc = f->net->http(&req, &rep, r->err, sizeof r->err);
   free(hs);

@@ -6,7 +6,19 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-01, session 123)
+## State (2026-10-01, session 124)
+
+Session 124 built n1, the chrome (HISTORY.md session 124): in a look,
+in kitty, 75+ columns, ctui-web wears a 90s browser's window -- Back /
+Forward / Reload / Home / Stop as labelled raised buttons with 24 px
+pictograms (under their text), "Location:" in a sunken field, the logo
+as a throbber printing lines while the page and its sheets come, a
+status bar of sunken panels (key / broken key, Netscape's "Transferring
+data... 45K of 120K" / "Document: Done" / the link under the pointer,
+a chunked progress bar from the bytes, the keys); kitty's hand over
+links. GETs now report progress (`CTUI_WM_HTTP_REQ.progress`). Text
+tier unchanged. Tests 3924/0, SAN, lint clean; seen headless.
+Committed, user-confirmed ("love the aesthetic so far"). Next: n2.
 
 Session 123 built one-line bordered things as chips (HISTORY.md session
 123): where controls are drawn (a look, in kitty) a box bordered all
@@ -287,6 +299,13 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
+**n1 is built** (session 124, committed, user-confirmed): `make` then `./ctui-web
+https://lwn.net/` in a kitty tab with the `"look"` (or `make install`).
+Worth the user's eye: the buttons' size (9 columns, two rows) and the
+labels' dim when disabled, the throbber's size and its busy lines, the
+status bar's split (text / progress / keys), Home going to the default
+site's home page, the hand pointer. Then commit when asked, then **n2**.
+
 **Chips are built** (session 123): try `./ctui-web
 https://github.com/kovidgoyal/kitty` (whole page: `r`) or
 tools/css_site.py's /chips in a kitty tab with a `"look"`. Worth the
@@ -451,14 +470,9 @@ and widths of borders are dropped, vertical margins aren't laid out,
 backgrounds only judge faintness. Suggested order (Claude): n1, n2, n4,
 n3, n5, n6 -- about a session each:
 
-- **n1 the chrome** -- Netscape's window around the page: a toolbar of
-  labelled buttons (Back, Forward, Reload, Home, Stop) with 24 px
-  pictograms, a "Location:" sunken field, the throbber at the right
-  (the ctui-wm logo, animated while a page comes); a status bar of
-  sunken panels: what the pointer's link goes to, "Document: Done", a
-  chunked progress bar while loading (bytes of the page and its
-  sheets), a key / broken key for https / http. CSS: none (the app's
-  own); the status bar's link text is where `title=` could show.
+- **n1 the chrome** -- built (session 124, HISTORY.md). Left: a link's
+  `title=` in the status panel (the markup keeps no titles yet), Stop
+  cancelling the sheets too.
 - **n2 the page's 90s marks** -- `<hr>` as the sunken 2 px groove,
   tables with `border` as Netscape's bevelled cells (a raised table, a
   sunken edge per cell) instead of box drawing, `<pre>` / code blocks

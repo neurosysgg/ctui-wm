@@ -1045,6 +1045,24 @@ static void test_download(void) {
                        dl_whole(path),
                    "resumed from a cancelled one's .part");
   remove(path);
+
+  /* a GET's progress too (a page view's progress bar) */
+  CTUI_WM_HTTP_REQ gr = {.url = u[3], .timeout_ms = 3000, .max = 1u << 20};
+  id = ctui_wm_fetch_get(f, &gr, 0, NULL);
+  got = total = 0;
+  for (int i = 0;
+       i < 100 && (ctui_wm_fetch_progress(f, id, &got, &total), got < 20000);
+       i++) {
+    nanosleep(&(struct timespec){0, 20000000}, NULL);
+  }
+  CTUI_TEST_ASSERT(got >= 20000 && got < DL_SIZE && total == DL_SIZE,
+                   "a GET's progress while it comes (%lld of %lld)", got,
+                   total);
+  CTUI_TEST_ASSERT(wait_take(f, &r, 6000) && r.id == id && r.status == 200 &&
+                       r.len == DL_SIZE &&
+                       !ctui_wm_fetch_progress(f, id, &got, &total),
+                   "... then all of it, and no progress once it's taken");
+  ctui_wm_fetched_free(&r);
   CTUI_TEST_ASSERT(
       !ctui_wm_fetch_download(
           f, &(CTUI_WM_HTTP_REQ){.url = "file:///etc/hosts"}, path, NULL),

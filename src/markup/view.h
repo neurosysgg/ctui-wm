@@ -86,6 +86,13 @@ int ctui_wm_markup_view_node(CTUI_WM_MARKUP_VIEW *v, int node);
 
 /* the selected link's URL as written, NULL if none */
 const char *ctui_wm_markup_view_link(const CTUI_WM_MARKUP_VIEW *v);
+/* the link drawn at the screen cell (row, col) of self by the last
+ * render (the pointer's): its index, -1 if none; its URL as written,
+ * NULL for -1 */
+int ctui_wm_markup_view_link_at(const CTUI_WM_MARKUP_VIEW *v,
+                                const CTUI_WIDGET *self, int row, int col);
+const char *ctui_wm_markup_view_link_url(const CTUI_WM_MARKUP_VIEW *v,
+                                         int link);
 
 /* the cell a role is drawn in (roles, else the style's colours) */
 CTUI_CELL ctui_wm_markup_view_cell(const CTUI_WM_MARKUP_VIEW *v, int role);

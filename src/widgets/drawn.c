@@ -22,8 +22,6 @@ static int g_has_look;
  * scaled up by whole factors, not by kitty (which blurs) */
 #define PIXEL_ICON 32
 
-static int cell_size(int *cw, int *ch);
-
 static int min2(int a, int b) { return a < b ? a : b; }
 
 /* icon.h's prepare hook in a look: a small PNG at the cells' exact px,
@@ -33,7 +31,7 @@ static int prepare_icon(const char *path, int cols, int rows, char *out,
   int sw, sh, cw, ch;
   struct stat st;
   if (ctui_wm_png_size(path, &sw, &sh) != 0 || sw > PIXEL_ICON ||
-      sh > PIXEL_ICON || cell_size(&cw, &ch) != 0) {
+      sh > PIXEL_ICON || ctui_wm_drawn_cell_px(&cw, &ch) != 0) {
     return 0;
   }
   int w = cols * cw, h = rows * ch;
@@ -101,7 +99,7 @@ void ctui_wm_drawn_cell(int cw, int ch) {
   g_ch = ch;
 }
 
-static int cell_size(int *cw, int *ch) {
+int ctui_wm_drawn_cell_px(int *cw, int *ch) {
   if (g_cw > 0 && g_ch > 0) {
     *cw = g_cw;
     *ch = g_ch;
@@ -127,7 +125,7 @@ unsigned int ctui_wm_drawn_id(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
                               int cols, int rows) {
   int cw, ch;
   if (!ctui_wm_icon_enabled() || cols <= 0 || rows <= 0 ||
-      cell_size(&cw, &ch) != 0) {
+      ctui_wm_drawn_cell_px(&cw, &ch) != 0) {
     return 0;
   }
   int w = cols * cw, h = rows * ch;
@@ -218,12 +216,18 @@ void ctui_wm_drawn_under_begin(CTUI_WM_DRAWN_UNDER *u) {
 
 int ctui_wm_drawn_under(CTUI_WM_DRAWN_UNDER *u, const CTUI_WIDGET *self,
                         int row, int col, const CTUI_WM_CONTROL *c, int cols) {
+  return ctui_wm_drawn_under_rows(u, self, row, col, c, cols, 1);
+}
+
+int ctui_wm_drawn_under_rows(CTUI_WM_DRAWN_UNDER *u, const CTUI_WIDGET *self,
+                             int row, int col, const CTUI_WM_CONTROL *c,
+                             int cols, int rows) {
   const CTUI_WM_LOOK *l = ctui_wm_drawn_look();
-  if (!l || cols < 1 || col < 0 || row < 0 || col + cols > self->w ||
-      row >= self->h || u->nnext >= 0xffff) {
+  if (!l || cols < 1 || rows < 1 || col < 0 || row < 0 ||
+      col + cols > self->w || row + rows > self->h || u->nnext >= 0xffff) {
     return 0;
   }
-  unsigned int id = ctui_wm_drawn_id(c, l, cols, 1);
+  unsigned int id = ctui_wm_drawn_id(c, l, cols, rows);
   if (!id) {
     return 0;
   }
@@ -237,7 +241,7 @@ int ctui_wm_drawn_under(CTUI_WM_DRAWN_UNDER *u, const CTUI_WIDGET *self,
     u->cap_next = cap;
   }
   u->next[u->nnext++] =
-      (CTUI_WM_DRAWN_PUT){id, self->y + row + 1, self->x + col + 1, cols};
+      (CTUI_WM_DRAWN_PUT){id, self->y + row + 1, self->x + col + 1, cols, rows};
   return 1;
 }
 
@@ -259,7 +263,7 @@ void ctui_wm_drawn_under_end(CTUI_WM_DRAWN_UNDER *u) {
     }
     if (now) {
       ctui_gfx_kitty_put(now->id, put_id(u, i), now->row, now->col, now->cols,
-                         1, CTUI_WM_DRAWN_UNDER_Z);
+                         now->rows, CTUI_WM_DRAWN_UNDER_Z);
     }
   }
   CTUI_WM_DRAWN_PUT *t = u->put;

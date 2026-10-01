@@ -103,12 +103,24 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
                        &c->max);
     c->span = 0;
     break;
+  case CTUI_WM_CTL_BUTTON:
+    /* a toolbar button's pictogram: the px of the height it takes */
+    c->value = c->picto != CTUI_WM_PICTO_NONE && c->max > 0
+                   ? share(c->value, c->max, h)
+                   : 0;
+    c->max = c->value ? h : 0;
+    c->span = 0;
+    break;
   default:
     c->value = c->max = c->span = 0;
     break;
   }
   if (c->kind == CTUI_WM_CTL_BUTTON) {
-    c->tint = 0; /* its pictogram, if any, as it is */
+    /* a toolbar button's pictogram may be tinted, the rest as they are */
+    if (!c->max || !(c->tint & CTUI_WM_CTL_TINT) ||
+        (c->flags & CTUI_WM_CTL_OFF)) {
+      c->tint = 0;
+    }
   } else if (c->kind != CTUI_WM_CTL_PICTO) {
     c->picto = CTUI_WM_PICTO_NONE;
     c->tint = 0;
@@ -448,10 +460,20 @@ static void paint_button(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
                       depth, 0, depth ? NULL : role(l, CTUI_WM_LOOK_LIGHT));
   }
   if (c->kind == CTUI_WM_CTL_BUTTON && c->picto != CTUI_WM_PICTO_NONE) {
-    /* inside the edge, pushed down-right with the button */
+    /* inside the edge, pushed down-right with the button; a toolbar's in
+     * its top part, tinted */
+    int top = c->max > 0 ? share(c->value, c->max, cv->h) : 0;
+    int ph = top > 0 ? top - inset : cv->h - 2 * inset;
+    CTUI_WM_LOOK tinted = *l;
+    if (c->tint & CTUI_WM_CTL_TINT) {
+      unsigned char *a = tinted.color[CTUI_WM_LOOK_ACCENT];
+      a[0] = (unsigned char)(c->tint >> 16);
+      a[1] = (unsigned char)(c->tint >> 8);
+      a[2] = (unsigned char)c->tint;
+    }
     ctui_wm_picto_paint(cv, inset + pressed, inset + pressed, cv->w - 2 * inset,
-                        cv->h - 2 * inset, c->picto, 0, 0,
-                        !!(c->flags & CTUI_WM_CTL_OFF), l);
+                        ph, c->picto, 0, 0, !!(c->flags & CTUI_WM_CTL_OFF),
+                        &tinted);
     return;
   }
   glyph(cv, pressed, pressed, cv->w, cv->h, inset, c->glyph,
@@ -503,6 +525,12 @@ static void paint_frame(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
   }
   ring(cv, 1, 1, cv->w - 1, cv->h - 1, role(l, CTUI_WM_LOOK_HIGHLIGHT));
   ring(cv, 0, 0, cv->w - 1, cv->h - 1, line);
+}
+
+/* 95's status bar panel: a 1 px sunken edge around the face */
+static void paint_panel(CTUI_WM_CANVAS *cv, const CTUI_WM_LOOK *l) {
+  ctui_wm_paint_box(cv, 0, 0, cv->w, cv->h, l, CTUI_WM_PAINT_SUNKEN,
+                    l->bevel ? 1 : 0, !l->bevel, role(l, CTUI_WM_LOOK_FACE));
 }
 
 static void paint_scroll(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
@@ -581,6 +609,9 @@ void ctui_wm_control_paint(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
     break;
   case CTUI_WM_CTL_FRAME:
     paint_frame(&cv, c, l);
+    break;
+  case CTUI_WM_CTL_PANEL:
+    paint_panel(&cv, l);
     break;
   default:
     break;
