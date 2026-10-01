@@ -23,9 +23,19 @@ address; below, the page; at the bottom, the page's title, or where the
 link under the pointer (else the selected one) goes. With a `"look"` in
 the config (the same as the zones'), all of it is drawn in it: the
 buttons as the look draws them, the page on the look's sunken field,
-links, headings and bullets in its accent (lightened until it reads on
-the field), the selected link as a selection. Without one, the app
-colours.
+headings and bullets in its accent (lightened until it reads on the
+field), links as Netscape's pair -- blue, purple once followed (the
+accent's purple when it is one) -- and the selected link as a
+selection (in kitty: 95's dotted focus rectangle round it). Without one,
+the app colours: links blue, followed ones magenta.
+
+**Visited links**: every page shown (the address asked for and where it
+led; a `#name` place in a page too) is kept in
+`~/.local/state/ctui-web/visited` for 90 days, a line a visit, shared by
+every ctui-web running; links to them are drawn as followed. The page's
+own `:visited` rules don't count (its colours never reach links: the
+pair is the look's), and `:link` matches every link -- what browsers do
+for everything but colour.
 
 **In kitty with a look** (and 75 columns or more) the window around the
 page is a mid-90s browser's: a toolbar of labelled buttons with their

@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 static int g_asked; /* requests the fake net saw */
 static char g_last[256];
@@ -241,6 +242,115 @@ static int select_link(CTUI_WM_PAGE *p, const char *target) {
     }
   }
   return 0;
+}
+
+/* the cell link (as written) is drawn in, from the last draw: its fg */
+static int link_fg(const CTUI_WM_PAGE *p, const char *target) {
+  for (int r = 0; r < g_w.h; r++) {
+    for (int c = 0; c < g_w.w; c++) {
+      const char *u = ctui_wm_markup_view_link_url(
+          &p->view, ctui_wm_markup_view_link_at(&p->view, &g_w, r, c));
+      if (u && !strcmp(u, target)) {
+        return g_comp->cells[r * g_comp->cols + c].fg;
+      }
+    }
+  }
+  return -1;
+}
+
+/* n3: the visited store (a file's round trip, stale lines dropped, the
+ * file written again) and links to pages shown drawn as visited */
+static void test_visited(CTUI_WM_FETCH *fx) {
+  char dir[] = "/tmp/ctui-visited-XXXXXX";
+  if (!mkdtemp(dir)) {
+    CTUI_TEST_ASSERT(0, "a scratch dir");
+    return;
+  }
+  char path[256];
+  snprintf(path, sizeof path, "%s/sub/visited", dir);
+  CTUI_WM_VISITED v;
+  long long now = (long long)time(NULL);
+  CTUI_TEST_ASSERT(ctui_wm_visited_open(&v, path) == 0 && v.n == 0 &&
+                       ctui_wm_visited_add(&v, "https://x.test/a", now) == 1 &&
+                       ctui_wm_visited_add(&v, "https://x.test/a", now) == 0 &&
+                       ctui_wm_visited_add(&v, "https://x.test/b#f", now) ==
+                           1 &&
+                       ctui_wm_visited_add(&v, "bad\nline", now) == 0 &&
+                       ctui_wm_visited_has(&v, "https://x.test/a") &&
+                       !ctui_wm_visited_has(&v, "https://x.test/b") &&
+                       ctui_wm_visited_has(&v, "https://x.test/b#f"),
+                   "visits kept by URL, the fragment its own; a line break "
+                   "never written");
+  ctui_wm_visited_add(&v, "https://x.test/a", now + 2 * 86400);
+  ctui_wm_visited_free(&v);
+  FILE *f = fopen(path, "a");
+  fprintf(f, "%lld https://x.test/old\n", now - 200 * 86400LL);
+  for (int i = 0; i < 300; i++) {
+    fprintf(f, "%lld https://x.test/a\n", now);
+  }
+  fclose(f);
+  CTUI_TEST_ASSERT(ctui_wm_visited_open(&v, path) == 0 && v.n == 2 &&
+                       ctui_wm_visited_has(&v, "https://x.test/a") &&
+                       !ctui_wm_visited_has(&v, "https://x.test/old"),
+                   "loaded from the file (made with its folder), the stale "
+                   "visit dropped (%zu)",
+                   v.n);
+  ctui_wm_visited_free(&v);
+  int lines = 0;
+  f = fopen(path, "r");
+  char buf[256];
+  while (f && fgets(buf, sizeof buf, f)) {
+    lines++;
+  }
+  if (f) {
+    fclose(f);
+  }
+  CTUI_TEST_ASSERT(lines == 2,
+                   "mostly repeats: written again, a line a URL "
+                   "(%d)",
+                   lines);
+  unlink(path);
+  snprintf(buf, sizeof buf, "%s/sub", dir);
+  rmdir(buf);
+  rmdir(dir);
+
+  /* the page marks what it shows; the view draws links to it as visited */
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  ctui_wm_visited_open(&v, NULL);
+  p.visited = &v;
+  ctui_wm_page_open(&p, "https://a.test/start");
+  settle(&p);
+  CTUI_TEST_ASSERT(ctui_wm_visited_has(&v, "https://a.test/start") &&
+                       link_fg(&p, "next") == CTUI_COLOR_BLUE &&
+                       link_fg(&p, "#far") == CTUI_COLOR_BLUE,
+                   "a page shown is visited; its links not yet (%d %d)",
+                   link_fg(&p, "next"), link_fg(&p, "#far"));
+  select_link(&p, "#far");
+  ctui_wm_page_follow(&p);
+  settle(&p);
+  ctui_wm_markup_view_place(&p.view, 0, -1);
+  settle(&p);
+  CTUI_TEST_ASSERT(ctui_wm_visited_has(&v, "https://a.test/start#far") &&
+                       link_fg(&p, "#far") == CTUI_COLOR_MAGENTA &&
+                       link_fg(&p, "next") == CTUI_COLOR_BLUE,
+                   "a place in the page followed: that link visited (%d)",
+                   link_fg(&p, "#far"));
+  select_link(&p, "next");
+  ctui_wm_page_follow(&p);
+  settle(&p);
+  CTUI_TEST_ASSERT(ctui_wm_visited_has(&v, "https://a.test/next") &&
+                       ctui_wm_visited_has(&v, "https://b.test/dir/moved"),
+                   "a link through a redirect: both URLs visited");
+  ctui_wm_page_back(&p);
+  settle(&p);
+  ctui_wm_markup_view_place(&p.view, 0, -1);
+  settle(&p);
+  CTUI_TEST_ASSERT(link_fg(&p, "next") == CTUI_COLOR_MAGENTA,
+                   "back: the followed link drawn as visited (%d)",
+                   link_fg(&p, "next"));
+  ctui_wm_page_free(&p);
+  ctui_wm_visited_free(&v);
 }
 
 static CTUI_KEYPRESS_EVENT_DATA key(CTUI_KEYTYPE t, unsigned mods) {
@@ -517,6 +627,7 @@ int main(void) {
                    g_asked - asked);
 
   ctui_wm_page_free(&p);
+  test_visited(fx);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

@@ -28,6 +28,18 @@ CTUI_WM_CONTROL ctui_wm_pagectl_control(int ctl, uint32_t paper) {
   return c;
 }
 
+CTUI_WM_CONTROL ctui_wm_pagectl_focus(uint32_t ink, uint32_t ground) {
+  ground |= CTUI_WM_CTL_TINT;
+  return (CTUI_WM_CONTROL){.kind = CTUI_WM_CTL_BOX,
+                           .box = CTUI_WM_BOX_DOTTED,
+                           .sides = 0xf,
+                           .place = CTUI_WM_BOX_TOP | CTUI_WM_BOX_BOTTOM |
+                                    CTUI_WM_BOX_FLUSH | CTUI_WM_BOX_FLUSH_X,
+                           .tint = ink & CTUI_WM_CTL_TINT ? ink : 0,
+                           .under = ground,
+                           .fill = ground};
+}
+
 _Static_assert((int)CTUI_WM_BOX_FIELD == (int)CTUI_WM_MARKUP_FRAME_FIELD &&
                    (int)CTUI_WM_BOX_ERROR == (int)CTUI_WM_MARKUP_FRAME_ERROR &&
                    (int)CTUI_WM_BOX_OUTSET == (int)CTUI_WM_CSS_BORDER_OUTSET,
@@ -173,7 +185,14 @@ void ctui_wm_pagectl_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
   }
   for (int i = 0; v->controls && i < v->nctls; i++) {
     const CTUI_WM_MARKUP_VIEW_CTL *k = &v->ctls[i];
-    CTUI_WM_CONTROL c = ctui_wm_pagectl_control(k->ctl, paper);
+    CTUI_WM_CONTROL c =
+        k->ctl == CTUI_WM_MARKUP_CTL_FOCUS
+            ? ctui_wm_pagectl_focus(
+                  k->ink, k->ground ? k->ground : CTUI_WM_CTL_TINT | paper)
+            : ctui_wm_pagectl_control(k->ctl, paper);
+    if (k->ctl == CTUI_WM_MARKUP_CTL_FOCUS) {
+      c.span = k->cols;
+    }
     ctui_wm_drawn_under(u, self, k->row, k->col, &c, k->cols);
   }
   ctui_wm_drawn_under_end(u);

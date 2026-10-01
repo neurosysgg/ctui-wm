@@ -62,8 +62,17 @@ void ctui_wm_pagelook_roles(const CTUI_WM_LOOK *l,
   roles[CTUI_WM_MARKUP_HEADING] = ctui_wm_pagelook_cell(ink, paper, 0);
   roles[CTUI_WM_MARKUP_HEADING3] = ctui_wm_pagelook_cell(text, paper, 0);
   roles[CTUI_WM_MARKUP_CODE] = ctui_wm_pagelook_cell(text, code_bg, 0);
-  roles[CTUI_WM_MARKUP_LINK] =
-      ctui_wm_pagelook_cell(ink, paper, CTUI_ATTR_UNDERLINE);
+  /* links as Netscape's pair: blue, purple once followed -- the accent's
+   * ink where it is a purple (red and blue over green), else Netscape's */
+  int ar = (int)(accent >> 16 & 0xff), ag = (int)(accent >> 8 & 0xff),
+      ab = (int)(accent & 0xff);
+  uint32_t purple = ar > ag + 30 && ab > ag + 30 ? ink
+                    : dark                       ? 0xc090f0
+                                                 : 0x551a8b;
+  roles[CTUI_WM_MARKUP_LINK] = ctui_wm_pagelook_cell(
+      dark ? 0x80a8ff : 0x0000ee, paper, CTUI_ATTR_UNDERLINE);
+  roles[CTUI_WM_MARKUP_VISITED] =
+      ctui_wm_pagelook_cell(purple, paper, CTUI_ATTR_UNDERLINE);
   roles[CTUI_WM_MARKUP_MARK] = ctui_wm_pagelook_cell(ink, paper, 0);
   roles[CTUI_WM_MARKUP_DIM] = ctui_wm_pagelook_cell(dim, paper, 0);
   roles[CTUI_WM_MARKUP_NOTE] = ctui_wm_pagelook_cell(note, paper, 0);

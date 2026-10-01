@@ -30,6 +30,10 @@ void ctui_wm_pagectl_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
 
 /* the look's control for a view's (CTUI_WM_MARKUP_CTL_* bits), on paper */
 CTUI_WM_CONTROL ctui_wm_pagectl_control(int ctl, uint32_t paper);
+/* the look's focus rectangle round a selected link's text in ink (95's
+ * dotted one, at the cells' edges), on ground (CTUI_WM_CTL_TINT |
+ * 0xRRGGBB: the paper, a panel) */
+CTUI_WM_CONTROL ctui_wm_pagectl_focus(uint32_t ink, uint32_t ground);
 /* the look's control for frame f's row on the layout's line (a box's
  * edges, a table's, a code block's field, an icon), on paper, a flat
  * line in ink (CTUI_WM_CTL_TINT | 0xRRGGBB; 0: the look's shadow), fill

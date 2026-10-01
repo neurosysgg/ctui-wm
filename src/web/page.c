@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 
 /* the bytes of this many pages behind or ahead are kept; older ones are
  * fetched again (the cache usually answers) */
@@ -60,11 +61,39 @@ static void stack_clear(CTUI_WM_PAGE_STOP *st, int *n) {
   *n = 0;
 }
 
+/* the view's question: a link as written followed before */
+static int link_visited(void *ctx, const char *ref) {
+  const CTUI_WM_PAGE *p = ctx;
+  char url[4096];
+  return p->visited && ctui_wm_page_resolve(p, ref, url, sizeof url) == 0 &&
+         ctui_wm_visited_has(p->visited, url);
+}
+
+/* url (and the document it's in, when it has a fragment) visited */
+static void visit(CTUI_WM_PAGE *p, const char *url) {
+  if (!p->visited || !url) {
+    return;
+  }
+  long long now = (long long)time(NULL);
+  int fresh = ctui_wm_visited_add(p->visited, url, now) > 0;
+  size_t n = no_frag(url);
+  if (url[n]) {
+    char doc[4096];
+    snprintf(doc, sizeof doc, "%.*s", (int)n, url);
+    fresh |= ctui_wm_visited_add(p->visited, doc, now) > 0;
+  }
+  if (fresh) {
+    ctui_wm_markup_view_revisit(&p->view);
+  }
+}
+
 void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx) {
   memset(p, 0, sizeof *p);
   p->fx = fx;
   p->reader = 1;
   p->view.sel = -1;
+  p->view.visited = link_visited;
+  p->view.visited_ctx = p;
 }
 
 void ctui_wm_page_free(CTUI_WM_PAGE *p) {
@@ -395,6 +424,7 @@ int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url) {
     free(p->cur.url);
     p->cur.url = u;
     ctui_wm_markup_view_anchor(&p->view, frag_of(url));
+    visit(p, url);
     return 0;
   }
   if (!is_web(url)) {
@@ -629,6 +659,8 @@ int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
     }
     stack_clear(p->fwd, &p->nfwd);
   }
+  visit(p, want);
+  visit(p, url);
   stop_free(&p->cur);
   p->cur.url = strdup(url);
   p->cur.body = r->body;

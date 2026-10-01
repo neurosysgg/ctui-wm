@@ -3,6 +3,7 @@
 
 #include "markup/view.h"
 #include "web/fetch.h"
+#include "web/visited.h"
 
 #include <stddef.h>
 
@@ -83,6 +84,10 @@ typedef struct {
   /* the place show() was asked for and where it put the view: a re-show
    * for the sheets asks the same while the view hasn't moved */
   int shown_top, shown_sel, placed_top, placed_sel;
+  /* the pages followed (the app's to set, NULL = none kept): each page
+   * shown is added -- the URL asked for and where it led -- and the view
+   * draws links to them as visited */
+  CTUI_WM_VISITED *visited;
 } CTUI_WM_PAGE;
 
 /* p empty (nothing shown), fetching through fx */

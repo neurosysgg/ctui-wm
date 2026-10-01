@@ -57,6 +57,7 @@ static CTUI_WM_APPSHELL *g_sh;
 static CTUI_APP g_app;
 static CTUI_WIDGET g_bar_w, g_page_w, g_tree_w, g_status_w;
 static CTUI_WM_PAGE g_page;
+static CTUI_WM_VISITED g_visited; /* the pages followed (n3) */
 static CTUI_WM_FETCH *g_fx;
 /* the sites whose results and wiki articles are pages of ours */
 static CTUI_WM_SITES g_sites;
@@ -934,6 +935,12 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
     return 1;
   }
   ctui_wm_page_init(&g_page, g_fx);
+  char vpath[4096];
+  if (ctui_wm_visited_open(
+          &g_visited,
+          ctui_wm_visited_path(vpath, sizeof vpath) == 0 ? vpath : NULL) == 0) {
+    g_page.visited = &g_visited;
+  }
   ctui_wm_sites_load(&g_sites);
   g_page.src = &g_source;
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
@@ -995,6 +1002,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   free(g_status_under.put);
   free(g_status_under.next);
   ctui_wm_page_free(&g_page);
+  ctui_wm_visited_free(&g_visited);
   ctui_wm_fetch_free(g_fx);
   ctui_wm_sites_free(&g_sites);
   ctui_app_free(&g_app);

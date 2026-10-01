@@ -14,9 +14,37 @@ void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CTUI_WM_MARKUP *doc) {
   v->goto_top = 0;
   v->mark_from = v->mark_to = 0;
   v->width = 0; /* laid out on the next render */
+  ctui_wm_markup_view_revisit(v);
+}
+
+void ctui_wm_markup_view_revisit(CTUI_WM_MARKUP_VIEW *v) {
+  free(v->vis);
+  v->vis = NULL;
+  v->nvis = 0;
+}
+
+/* link was followed before (asked once, kept) */
+static int visited(CTUI_WM_MARKUP_VIEW *v, int link) {
+  if (!v->visited || link < 0 || link >= v->lines.nlinks) {
+    return 0;
+  }
+  if (v->nvis != v->lines.nlinks) {
+    unsigned char *m = calloc((size_t)v->lines.nlinks, 1);
+    if (!m) {
+      return 0;
+    }
+    free(v->vis);
+    v->vis = m;
+    v->nvis = v->lines.nlinks;
+  }
+  if (!v->vis[link]) {
+    v->vis[link] = v->visited(v->visited_ctx, v->lines.links[link]) ? 2 : 1;
+  }
+  return v->vis[link] == 2;
 }
 
 void ctui_wm_markup_view_free(CTUI_WM_MARKUP_VIEW *v) {
+  ctui_wm_markup_view_revisit(v);
   free(v->ctls);
   v->ctls = NULL;
   v->nctls = v->ctls_cap = 0;
@@ -236,6 +264,10 @@ CTUI_CELL ctui_wm_markup_view_cell(const CTUI_WM_MARKUP_VIEW *v, int role) {
     c.fg = CTUI_COLOR_BLUE;
     c.attr = CTUI_ATTR_UNDERLINE;
     break;
+  case CTUI_WM_MARKUP_VISITED:
+    c.fg = CTUI_COLOR_MAGENTA;
+    c.attr = CTUI_ATTR_UNDERLINE;
+    break;
   case CTUI_WM_MARKUP_MARK:
   case CTUI_WM_MARKUP_DIM:
     c.fg = st->dim_fg;
@@ -351,11 +383,68 @@ static void paint_bg(CTUI_CELL *c, uint32_t rgb) {
   c->bg_b = (unsigned char)rgb;
 }
 
+/* x's role: a link's VISITED when it was followed */
+static int link_role(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
+  return x->role == CTUI_WM_MARKUP_LINK && visited(v, x->link)
+             ? CTUI_WM_MARKUP_VISITED
+             : x->role;
+}
+
+/* x is the selected link's and gets a focus rectangle (controls drawn,
+ * not in a marked element) instead of the SEL colours */
+static int focused(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
+  return v->controls && x->link >= 0 && x->link == v->sel &&
+         !(x->span >= v->mark_from && x->span < v->mark_to);
+}
+
+/* a cell's foreground as 0x1000000 | 0xRRGGBB, 0 when not RGB */
+static uint32_t cell_fg(const CTUI_CELL *c) {
+  return c->color_mode == CTUI_COLOR_MODE_RGB ||
+                 c->color_mode == CTUI_COLOR_MODE_RGB_FG
+             ? 0x1000000u | (uint32_t)c->fg_r << 16 | (uint32_t)c->fg_g << 8 |
+                   c->fg_b
+             : 0;
+}
+
+/* a new entry at the end of ctls, NULL without memory */
+static CTUI_WM_MARKUP_VIEW_CTL *ctl_new(CTUI_WM_MARKUP_VIEW *v) {
+  if (v->ctls && v->nctls < v->ctls_cap) {
+    return &v->ctls[v->nctls++];
+  }
+  int cap = v->ctls_cap ? v->ctls_cap * 2 : 16;
+  CTUI_WM_MARKUP_VIEW_CTL *c = realloc(v->ctls, (size_t)cap * sizeof *c);
+  if (c == NULL) {
+    return NULL;
+  }
+  v->ctls = c;
+  v->ctls_cap = cap;
+  return &v->ctls[v->nctls++];
+}
+
+/* the selected link's text from col to end on row: a FOCUS in ctls, the
+ * one before it grown when it ends there */
+static void focus_at(CTUI_WM_MARKUP_VIEW *v, int row, int col, int end,
+                     uint32_t ink, uint32_t ground) {
+  if (end <= col) {
+    return;
+  }
+  CTUI_WM_MARKUP_VIEW_CTL *last = v->nctls ? &v->ctls[v->nctls - 1] : NULL;
+  if (last && last->ctl == CTUI_WM_MARKUP_CTL_FOCUS && last->row == row &&
+      last->col + last->cols == col) {
+    last->cols = end - last->col;
+    return;
+  }
+  CTUI_WM_MARKUP_VIEW_CTL *c = ctl_new(v);
+  if (c) {
+    *c = (CTUI_WM_MARKUP_VIEW_CTL){
+        row, col, end - col, CTUI_WM_MARKUP_CTL_FOCUS, ink, ground};
+  }
+}
+
 /* the cell x is drawn in: its role's, its hue's colour, selected; its
  * background where controls are drawn */
-static CTUI_CELL run_cell(const CTUI_WM_MARKUP_VIEW *v,
-                          const CTUI_WM_MARKUP_RUN *x) {
-  CTUI_CELL cell = ctui_wm_markup_view_cell(v, x->role);
+static CTUI_CELL run_cell(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
+  CTUI_CELL cell = ctui_wm_markup_view_cell(v, link_role(v, x));
   cell.attr |= x->attr;
   if (x->hue &&
       (x->role == CTUI_WM_MARKUP_TEXT || x->role == CTUI_WM_MARKUP_CODE)) {
@@ -384,17 +473,11 @@ static void ctl_at(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x,
     last->cols = end - last->col;
     return;
   }
-  if (v->nctls == v->ctls_cap) {
-    int cap = v->ctls_cap ? v->ctls_cap * 2 : 16;
-    CTUI_WM_MARKUP_VIEW_CTL *c = realloc(v->ctls, (size_t)cap * sizeof *c);
-    if (c == NULL) {
-      return;
-    }
-    v->ctls = c;
-    v->ctls_cap = cap;
+  CTUI_WM_MARKUP_VIEW_CTL *c = ctl_new(v);
+  if (c) {
+    *c = (CTUI_WM_MARKUP_VIEW_CTL){
+        row, col, end - col, x->ctl & ~CTUI_WM_MARKUP_CTL_EDGE, 0, 0};
   }
-  v->ctls[v->nctls++] = (CTUI_WM_MARKUP_VIEW_CTL){
-      row, col, end - col, x->ctl & ~CTUI_WM_MARKUP_CTL_EDGE};
 }
 
 /* a control's text over the terminal's own background, where an image
@@ -429,6 +512,7 @@ static int lay_out(CTUI_WM_MARKUP_VIEW *v, int w) {
   }
   v->width = w;
   v->laid_controls = v->controls;
+  ctui_wm_markup_view_revisit(v);
   v->top = (int)(at * v->lines.nlines);
   if (v->goto_anchor[0]) {
     int li = ctui_wm_markup_anchor_line(&v->lines, v->goto_anchor);
@@ -590,6 +674,20 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
                       ? blank(self, comp, r, col, w, s, x->len, &cell)
                       : draw(self, comp, r, col, w, s, x->len, &cell);
         ctl_at(v, x, i > line->run ? x - 1 : NULL, r, col, end);
+        col = end;
+        continue;
+      }
+      if (focused(v, x)) {
+        /* the selected link in its colours, a focus rectangle under it */
+        CTUI_CELL cell = ctui_wm_markup_view_cell(v, link_role(v, x));
+        cell.attr |= x->attr;
+        uint32_t ground =
+            x->bg && x->bg < CTUI_WM_CSS_PANELS ? v->panels[x->bg] : 0;
+        uint32_t ink = cell_fg(&cell);
+        bare(&cell);
+        int end =
+            draw(self, comp, r, col, w, v->lines.text + x->off, x->len, &cell);
+        focus_at(v, r, col, end, ink, ground);
         col = end;
         continue;
       }

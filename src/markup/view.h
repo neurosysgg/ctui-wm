@@ -21,6 +21,9 @@
 typedef struct {
   int row, col, cols; /* in the view's cells */
   int ctl;            /* CTUI_WM_MARKUP_CTL_* bits, never EDGE */
+  /* a FOCUS's: its text's colour, the panel it is on (CTUI_WM_CTL_TINT-
+   * style: 0x1000000 | 0xRRGGBB; 0 = the paper's) */
+  uint32_t ink, ground;
 } CTUI_WM_MARKUP_VIEW_CTL;
 
 typedef struct {
@@ -60,11 +63,22 @@ typedef struct {
   uint32_t panels[CTUI_WM_CSS_PANELS];
   CTUI_WM_MARKUP_VIEW_CTL *ctls;
   int nctls, ctls_cap;
+  /* whether a link (its URL as written) was followed before: drawn in
+   * VISITED then; NULL = none are. Asked once per link and layout, kept
+   * in vis (the view's) until ctui_wm_markup_view_revisit(). */
+  int (*visited)(void *ctx, const char *url);
+  void *visited_ctx;
+  unsigned char *vis; /* by link: 0 not asked, 1 no, 2 yes */
+  int nvis;
 } CTUI_WM_MARKUP_VIEW;
 
 /* shows doc (the view frees it, and the one it showed), from the top */
 void ctui_wm_markup_view_set(CTUI_WM_MARKUP_VIEW *v, CTUI_WM_MARKUP *doc);
 void ctui_wm_markup_view_free(CTUI_WM_MARKUP_VIEW *v);
+
+/* With controls (above), the selected link keeps its colours, over the
+ * terminal's background, listed in ctls as a FOCUS (one a row it is on):
+ * the app draws 95's dotted focus rectangle under it. */
 
 /* 1 if the view changed */
 int ctui_wm_markup_view_key(CTUI_WM_MARKUP_VIEW *v,
@@ -100,6 +114,9 @@ int ctui_wm_markup_view_link_at(const CTUI_WM_MARKUP_VIEW *v,
                                 const CTUI_WIDGET *self, int row, int col);
 const char *ctui_wm_markup_view_link_url(const CTUI_WM_MARKUP_VIEW *v,
                                          int link);
+
+/* the links' visited asked again (one was followed) */
+void ctui_wm_markup_view_revisit(CTUI_WM_MARKUP_VIEW *v);
 
 /* the cell a role is drawn in (roles, else the style's colours) */
 CTUI_CELL ctui_wm_markup_view_cell(const CTUI_WM_MARKUP_VIEW *v, int role);

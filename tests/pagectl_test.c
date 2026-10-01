@@ -186,9 +186,28 @@ static void test_chips(void) {
       "each put under its text, as a frame");
   g_v.sel = 0;
   draw();
-  CTUI_CELL sel = g_roles[CTUI_WM_MARKUP_SEL];
-  CTUI_TEST_ASSERT(cell(0, 4)->bg_r == sel.bg_r && cell(0, 4)->bg_g == sel.bg_g,
-                   "the selected link in a chip highlighted");
+  int focus = -1;
+  for (int i = 0; i < g_v.nctls; i++) {
+    focus = g_v.ctls[i].ctl == CTUI_WM_MARKUP_CTL_FOCUS ? i : focus;
+  }
+  CTUI_TEST_ASSERT(
+      cell(0, 4)->bg == CTUI_COLOR_DEFAULT && cell(0, 4)->fg_r == link.fg_r &&
+          cell(0, 4)->fg_b == link.fg_b && focus >= 0 &&
+          g_v.ctls[focus].row == 0 && g_v.ctls[focus].col <= 4 &&
+          g_v.ctls[focus].col + g_v.ctls[focus].cols > 4 &&
+          g_v.ctls[focus].ink == (CTUI_WM_CTL_TINT | (uint32_t)link.fg_r << 16 |
+                                  (uint32_t)link.fg_g << 8 | link.fg_b),
+      "the selected link keeps its colours, a focus rectangle listed round "
+      "it in them (n3)");
+  CTUI_WM_CONTROL fc = ctui_wm_pagectl_focus(CTUI_WM_CTL_TINT | 0x0000ee,
+                                             CTUI_WM_CTL_TINT | 0xffffff);
+  CTUI_TEST_ASSERT(fc.kind == CTUI_WM_CTL_BOX && fc.box == CTUI_WM_BOX_DOTTED &&
+                       fc.sides == 0xf && (fc.place & CTUI_WM_BOX_FLUSH) &&
+                       (fc.place & CTUI_WM_BOX_FLUSH_X) &&
+                       fc.tint == (CTUI_WM_CTL_TINT | 0x0000ee) &&
+                       fc.fill == (CTUI_WM_CTL_TINT | 0xffffff),
+                   "the focus rectangle: dotted all round at the cells' "
+                   "edges, in the link's ink, on its ground");
   g_v.sel = -1;
   drawn_end();
   draw();
