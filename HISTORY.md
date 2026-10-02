@@ -1914,6 +1914,59 @@ Estimate: a session each.
 
 ## Session log
 
+Session 131 (2026-10-03): w2b's first part, floats and `vertical-align`
+(0d32826); the user tried it on Wikipedia ("looks great now").
+- **Floats** (`layout.c`: `MU_FLOAT` through `kids()`): a floated box
+  (`CTUI_WM_CSS_BOX.floated` now its side, `clear` read) is laid out at
+  its width -- its own (a percentage of the column too), else its
+  natural one; a floated table at least its grid (6 a column + 1) -- and
+  the blocks after it in its container go beside it: a plain paragraph
+  through `wrap_beside()` (its first lines narrower, then the whole
+  width), anything else laid out in the columns beside it. A column
+  apart unless its margin on that side gives one. Two on one side: the
+  second under the first, a line apart (a wider one ends the first);
+  the other side ends it first. `clear` (MU_NODE.clear, from the
+  element's margins' path, `h->pend_clear`) puts a block below it; one
+  that ends in the blank lines before a block ends there. Only when it
+  takes at most 40% of the width (FLOAT_MOST) and leaves 24 columns
+  (FLOAT_TEXT): an infobox beside 41 columns at 80 was a squeeze; else
+  among the blocks as before (`ctui_wm_markup_box()` takes a float's
+  width as given: no width there, as `unsized()` did). html.c: a float
+  shows (a box node), a floated `<table>` gets one around it (no border,
+  padding or side margins of its own: the table draws). Hint:
+  `align=left|right` on img / table is `float`.
+- **Floated pictures** (where frames are drawn): `CTUI_WM_MARKUP_IMAGE.
+  floated`, the paragraph marked (`MU_NODE.floats`); `img_float()` in the
+  wrapper makes the float from the picture's line (the next one when
+  the line has text), the paragraph's lines beside it narrower. The text
+  tier: the alt text in the line, unchanged.
+- **vertical-align** (`P_VERTICAL_ALIGN`, `CTUI_WM_CSS_VALIGN_*`, 0
+  unsaid; hints: valign= on cells / rows / row groups, `<img
+  align=top|middle|absmiddle|texttop|bottom>`): a 2-3 line picture's
+  rows above its line (scratch lines, as before), its row on it, those
+  below hanging (`WRAP.sink`, put on lines of their own when the line
+  ends: `wrap_line()` / `sink_flush()`) -- baseline / bottom as before,
+  top all below, middle one above and below. Table cells
+  (`MU_NODE.valign`, `cell_valign()`: the cell's, its row's, its row
+  group's, else HTML's middle) offset in their row. Changes the text
+  tier wherever cells differ in height (Wikipedia's navbox labels
+  centred on their lists, HN's header by its logo) -- browsers' look.
+- **Seen**: `dump` against a HEAD worktree build on six real pages
+  (whole + reader, 80 / 120, both tiers): GitHub, LWN, Python docs
+  byte-identical; Wikipedia's infobox beside the lead at 120 (under it
+  at 80, as before), thumbnails beside their paragraphs, navboxes'
+  "v · t · e" beside their titles; ArchWiki's "Related articles" on the
+  right. (A sheet that doesn't come makes a page differ between runs:
+  the script runs a differing pair again; ArchWiki throttles a burst.)
+- **Checked**: tests 4233/0 (test_floats, test_valign), SAN (markup),
+  lint 0 new (an analyzer false positive on WRAP.seg baselined), fuzz
+  (markup 13984 edges, css 5687) clean.
+- **Left of w2b**: inline-block, the tables onto the boxes (colspan:
+  the infobox's header cells span nothing yet). Left of floats: floats
+  on both sides at once, a float in the middle of a paragraph (a
+  picture: from the next line), a centred paragraph's hanging picture
+  rows.
+
 Session 130 (2026-10-02/03): the user asked what's left of ctui-web's
 w items; triaged together (PLAN.md Next): first a small batch -- forms
 sent, details folding, `:checked` toggles, `::marker`, `:hover` /

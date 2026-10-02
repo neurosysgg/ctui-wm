@@ -6,7 +6,16 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-03, session 130)
+## State (2026-10-03, session 131)
+
+Session 131 (HISTORY.md): w2b's first part, committed, user-confirmed
+("looks great now" on Wikipedia): **floats** beside the text (a
+float at most 40% of the width, the text keeping 24 columns; else
+among the blocks as before; `clear`; `align=left|right` on tables and
+pictures; a floated picture where frames are drawn) and
+**`vertical-align`** (2-3 line pictures by their line; table cells,
+middle unless said -- the text tier changes there). Tests 4233/0,
+SAN, lint, fuzz clean.
 
 Session 130 (HISTORY.md): triaged ctui-web's w items with the user
 (Next below) and built the small batch, committed, user-confirmed
@@ -370,12 +379,10 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**Session 130's batch** is built (committed, user-confirmed: forms,
-`:checked` toggles, `::marker`, focus on controls in the look).
-**Next after it (decided, user, session 130): w2b's core** -- floats
-beside text and `vertical-align` (where pictures want to go: n5's
-leftovers), then inline-block and the tables onto the boxes (~2
-sessions); then Qobuz (the pile). Noted for after: n7, a home page
+**Next: the rest of w2b's core** (decided, user, session 130; floats and
+`vertical-align` done in session 131): inline-block, then the tables
+onto the boxes (colspan: Wikipedia's infobox header cells), ~1-2
+sessions; then Qobuz (the pile). Noted for after: n7, a home page
 of the user's own (below, "ctui-web as a 90s browser").
 Later, not now: w3 (grid,
 positioning), AVIF, Bookmarks' cascading submenus, the real cell size
@@ -558,10 +565,8 @@ n3, n5, n6 -- about a session each:
   the branch `n-rest`). What's left of them:
   - n4: a panel bordered on one side only takes its fill from that
     edge's middle; backgrounds of list items' markers.
-  - n5: `float` (w2b's floats beside text: where pictures want to go
-    next), `vertical-align` (pictures sit on the text's line, their
-    bottom on it), AVIF, inline `<svg>` in reader mode (dropped as
-    chrome).
+  - n5: AVIF, inline `<svg>` in reader mode (dropped as chrome).
+    (`float` and `vertical-align`: done, session 131.)
   - n6: Bookmarks' folders only drill down (no cascading submenus).
     (`:checked` toggles: done, session 130; n3's `:hover` / `:focus`
     for the selected link: dropped, session 130 -- HISTORY says why.)

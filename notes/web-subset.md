@@ -213,8 +213,9 @@ specificity (0,2,0) -- class-based, shallow.
   a few ms per page for a 200 KB framework sheet (selector matching
   indexed by rightmost id/class/tag, the way every engine does it).
 - **w2. Boxes in cells** (~2-3 sessions; w2a built in session 121, above:
-  boxes and flex on the model's own tree; w2b left: floats beside text,
-  inline-block, the tables onto the boxes, vertical margins): a box tree between the
+  boxes and flex on the model's own tree; w2b left: inline-block, the
+  tables onto the boxes -- floats, vertical-align: session 131; vertical
+  margins: n4): a box tree between the
   cascade and the lines: block and inline formatting contexts,
   margins/padding/borders quantised, widths, inline-block, floats, the
   existing tables moved onto it, then flex (row/column, wrap, gap,
@@ -421,6 +422,13 @@ selector; the element tree shown).
   the page parsed again per change. A GET form sent as HTML says
   (implicit submission by Enter too); POST not yet. `::marker`'s
   content (or none) and colour on list items.
+- **Floats, `vertical-align`** (session 131, HISTORY.md): a float beside
+  the blocks after it (a paragraph wider again below it) when it takes
+  at most 40% of the width and leaves 24 columns, else among them as
+  before; `clear`; `align=left|right` on tables and pictures; a floated
+  picture where frames are drawn. 2-3 line pictures by their line (top,
+  middle); cells middle unless said (`valign=` too). Left of w2b:
+  inline-block, the tables onto the boxes.
 - **In the user's hands** (ctui-web, docs/web.md "Looking inside a
   page"): `s` a selector, `n`/`N` through the matches (marked in the
   selection colours, scrolled to); `t` the element tree as a panel
