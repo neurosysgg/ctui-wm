@@ -6,7 +6,21 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-02, session 127)
+## State (2026-10-02, session 128)
+
+Session 128 (HISTORY.md): "the rest of ctui-web phase n" on the branch
+**`n-rest`** (17 commits, main untouched -- the user's to try and
+merge): link `title=` in the status panel; the source's links, style=
+and script colours; markdown pictures and 2-3 line pictures inline;
+**animated GIF / WebP** (kitty plays the frames: ctui 1a1e925 added
+`ctui_gfx_kitty_frame_file()` / `_animate()`, pushed, bumped);
+**`<blink>` / `<marquee>`**; **a page's CSS-only menus** as the look's
+drop-downs; **the dev console v1** (t / F12: Elements, Styles, Network,
+Console); Bookmarks' folders; GitHub's buttons whole; a collapsed
+table without blank rows; the menus in the text tier; **inline `<svg>`**
+(octicons); object-fit, outline, per-side borders. Tests 4183/0, SAN,
+lint, fuzz clean; seen in the look headless (sway + kitty + grim), the
+text tier byte-identical on six real pages.
 
 Session 127 (HISTORY.md): the user tried n1-n6 live (all good; "a retro
 crunch, very nice") and merged night-126 into main. From what they
@@ -343,6 +357,16 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
+**Session 128's `n-rest` branch** (not tried live yet): `git switch
+n-rest && make`, then in a kitty tab with the look: `./ctui-web
+https://github.com/kovidgoyal/kitty` (`r`: the octicons, whole buttons),
+`https://lwn.net/` (`r`, Tab to "Content ▶", Enter: its menu), a page
+with an animated GIF, F12 (the console's tabs: 1-4), F10 without a look,
+Bookmarks with a browser's export (folders). Worth the user's eye: the
+dev console's layout and words, the marquee's pace (a column per 125
+ms), whether icon-only buttons should show as boxes. Then merge (or
+not).
+
 **Session 127's SVG pictures and coloured source** (main, not tried live
 yet): `make`, then in a kitty tab with the look `./ctui-web
 https://news.ycombinator.com/` (the Y logo top left, an SVG) and a
@@ -517,45 +541,20 @@ and widths of borders are dropped, vertical margins aren't laid out,
 backgrounds only judge faintness. Suggested order (Claude): n1, n2, n4,
 n3, n5, n6 -- about a session each:
 
-- **n1 the chrome** -- built (session 124, HISTORY.md). Left: a link's
-  `title=` in the status panel (the markup keeps no titles yet). (Stop
-  stops the sheets and pictures too since session 126.)
-- **n2 the page's 90s marks** -- built (session 124, HISTORY.md). Left:
-  GitHub's buttons whose label sits in blocks (an accordion's heading,
-  Primer's language picker) leave their brackets on rows of their own
-  (wants the layout to drop a line of nothing but a control's edges);
-  a collapsed table's blank top / bottom rows; per-side styles (a box
-  takes its first side's).
-- **n3 visited links** -- built (session 126, HISTORY.md, branch
-  night-126). Decided by Claude, the user's to overrule: the page's own
-  `:visited` doesn't count, `:link` is every link (browsers' privacy
-  rule; link colours are the look's anyway). Left: `:hover` / `:focus`
-  matched for the selected link, `outline`.
-- **n4 frames' CSS** -- built (session 125, HISTORY.md): backgrounds
-  as panels, `box-shadow`, fieldsets as group boxes, border colours,
-  vertical margins and padding, all where the look draws. Left:
-  Wikipedia's infobox has its grey in `dump --frames` but not in the
-  browser (the browser never asks for that page's linked sheets: to
-  look into), `outline`, per-side border colours, a panel bordered on
-  one side only (its fill from that edge's middle).
-- **n5 images** -- built (session 126, HISTORY.md, branch night-126):
-  PNG / JPEG / GIF (first frame) / WebP / data: through plugins/img.so,
-  the web filter, boxes from width= / height= / CSS / their own size.
-  Left: `float` (w2b's floats beside text: what pictures want next),
-  `vertical-align`, `object-fit`, pictures 2-3 lines high inline (88x31
-  buttons sit on lines of their own), inline `<svg>` elements (an
-  `<img>`'s SVG is drawn since session 127), AVIF, animation (GIF, WebP: the
-  first frame only), markdown's `![alt](src)` and its inline `<img>`
-  (md_inline.c keeps "[alt]").
-- **n6 menus** -- built (session 126, HISTORY.md, branch night-126):
-  the menu bar, Go's history, Bookmarks (Netscape's bookmarks.html in
-  ~/.local/share/ctui-web/), View's source and reader mode, Help's own
-  pages; the source coloured (session 127). Left: the source's
-  href / src values as links (Firefox's view-source does), a
-  `style="..."` value and a <script>'s text coloured too, a page's own CSS-only menus (a `:checked` toggle, LWN's
-  "Content ▶") as the look's drop-downs; menus in the text tier (only
-  where the chrome is drawn now); Bookmarks' folders (flattened).
-- Fun, the user's call: `<blink>`, `<marquee>`.
+- **n1-n6** -- built (sessions 124-128, HISTORY.md; session 128's on
+  the branch `n-rest`). What's left of them:
+  - n4: a panel bordered on one side only takes its fill from that
+    edge's middle; backgrounds of list items' markers.
+  - n5: `float` (w2b's floats beside text: where pictures want to go
+    next), `vertical-align` (pictures sit on the text's line, their
+    bottom on it), AVIF, inline `<svg>` in reader mode (dropped as
+    chrome).
+  - n3: the selected link's `:hover` / `:focus` (link colours are the
+    look's anyway).
+  - n6: a page's `:checked` toggles (a label as the handle, a
+    re-cascade per click); Bookmarks' folders only drill down (no
+    cascading submenus).
+- Fun, the user's call: done (session 128) -- `<blink>`, `<marquee>`.
 
 What's left of w2b after them (inline-block, the tables onto the
 boxes) and w3 (grid, positioning) stay in notes/web-subset.md.

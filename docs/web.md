@@ -20,7 +20,8 @@ ctui-web                                     # the address bar, waiting
 
 At the top, back, forward and reload (stop while a page comes) and the
 address; below, the page; at the bottom, the page's title, or where the
-link under the pointer (else the selected one) goes. With a `"look"` in
+link under the pointer (else the selected one) goes -- its `title=`
+first when it has one. With a `"look"` in
 the config (the same as the zones'), all of it is drawn in it: the
 buttons as the look draws them, the page on the look's sunken field,
 headings and bullets in its accent (lightened until it reads on the
@@ -53,26 +54,48 @@ Above the toolbar, **the menu bar**: File (Open Location, Open in
 Browser, Quit), Edit (Copy Address), View (Reload, Stop Loading, Reader
 Mode, Document Source -- the page's bytes as text, coloured the way
 Firefox's view-source does it: tags, attribute names and values,
-comments, entities, a `<style>`'s CSS; a stylesheet opened shows that
-way too -- and the Element
-Tree), Go (Back, Forward, Home, then the pages back and forward, newest
+comments, entities, a `<style>`'s CSS and a `style="..."`'s, a
+`<script>`'s JavaScript (keywords, strings, regular expressions,
+numbers, comments); `href=` / `src=` values and a stylesheet's `url()` /
+`@import` are links you can follow; a stylesheet opened shows that
+way too -- and the Dev Console), Go (Back, Forward, Home, then the pages back and forward, newest
 first, the one shown marked: one chosen goes there in one step),
 Bookmarks (Add Bookmark, then yours) and Help (the keys, About). F10 or
 alt + a title's letter opens one, the arrows move, an item's underlined
 letter or Enter chooses; with the mouse as in 95 (press a title, let go
-over an item). The bookmarks are a file in Netscape's own format,
+over an item). Without a look (or outside kitty) the same keys open them
+too: the menu bar shows over the toolbar's row while one is open, the
+drop-down in box drawing. The bookmarks are a file in Netscape's own format,
 `~/.local/share/ctui-web/bookmarks.html`: an export from Firefox (or any
-browser) put there is read as it is (folders flattened).
+browser) put there is read as it is, folders and all -- the Bookmarks
+menu shows one folder at a time (`Title ▸`; Right or Enter goes in, Left
+or `◂ Back` out), and is written back with them.
 
-**Pictures**, there too: a page's images (PNG, JPEG, GIF -- its first
-frame -- and WebP, `data:` ones too; not SVG or AVIF yet) come with it
+**A page's own menus**: a list the page's CSS hides until the pointer
+is over what it's in (`.nav li:hover > ul {display: block}` -- LWN's
+"Content ▶", most CSS-only drop-down menus) drops down from the link
+before it as one of these menus: Enter on that link, or a click, opens
+it; an item follows its link. `ctui-web dump URL --all --frames` lists
+the menus a page has.
+
+**Pictures**, there too: a page's images (PNG, JPEG, GIF and WebP --
+animated ones play: kitty runs their frames itself, up to 200 of them
+--, SVG, `data:` ones too; not AVIF yet) come with it
 and are drawn in the page the way a 90s browser on a 256-colour screen
 showed them: on the 216 web colours, dithered, clear or not (no soft
 edges), smaller ones scaled up by whole pixels. A picture takes the
 cells its size says at 8 x 16 px a cell (the page's `width=` /
 `height=` or CSS's `width` / `height`, else its own), no wider than its
-column; one a line high (an icon, a badge: up to 24 px) sits in its
-line, a taller one on lines of its own. While it comes, or when it
+column; one up to three lines high (an icon, a badge, an 88x31 button)
+sits in its line, the text on its bottom row, a taller one on lines of
+its own. CSS's `object-fit` counts: `cover` cuts the picture's middle to
+the box's shape, `contain` / `scale-down` show all of it with room
+round it (`fill`, the default, stretches it). An inline `<svg>` -- an
+icon in a button, GitHub's octicons -- is a picture too (its `<title>`
+the text without a look; one without a title is left out there, and
+in reader mode, which drops icons with the rest of the page's chrome).
+A button's icon is part of the button. Markdown's `![alt](src)` (a
+README's badges) are pictures like an `<img>`. While it comes, or when it
 can't (missing, a format it doesn't read), it's a sunken box with a
 broken picture's icon and its alt text -- the box its size when the
 page says it, else just the text's. The page is laid out again as each
@@ -166,9 +189,17 @@ text tier's box drawing too. **Vertical margins and padding** count: the
 lines between blocks are the page's margins (the larger of two that
 meet, two lines for a wide one, none for `margin: 0`; one where it says
 nothing), padding of a few px sits in a drawn edge's own row, a wide one
-takes a line more. None of it changes the text tier's layout.
+takes a line more. A border's sides keep their own styles and colours
+(a callout's blue left edge, a dotted bottom). An **`outline`** round a
+box without a border is drawn as its border. None of it changes the
+text tier's layout.
 `ctui-web dump URL --frames` lays a page out as the look does and lists
 what is drawn under the text.
+
+**`<blink>`** (and `text-decoration: blink`) blinks, every other half
+second, and a **`<marquee>`** scrolls its text through the width, a
+column every 125 ms (`direction=right`, `behavior=alternate` too) --
+with or without a look.
 
 **Colours** stay the look's (or the terminal's): the page is drawn on its
 paper with its text colour, and the page's own colours only say what they
@@ -212,10 +243,10 @@ honoured) come the same way and cascade before it.
 | ctrl+r / F5 | fetch the page again (past the cache) |
 | s or / | find elements by a CSS selector (below) |
 | n / N | the next / previous one found |
-| t | the page's element tree at the right (below) |
-| Esc | stop a page coming; else close the tree, then clear what's marked |
+| t / F12 | the dev console at the right (below) |
+| Esc | stop a page coming; else close the console, then clear what's marked |
 | ctrl+d | bookmark the page |
-| F10, alt+f / e / v / g / b / h | the menus (in kitty with a look) |
+| F10, alt+f / e / v / g / b / h | the menus |
 | q | quit |
 
 ## Looking inside a page
@@ -237,10 +268,23 @@ through: type, `*`, `#id`, `.class`, `[attr]` with `=` `~=` `|=` `^=`
 [of S])`, `:nth-last-child`, the `-of-type` ones, `:not()` `:is()`
 `:where()` `:has()`, `:link` `:checked` `:disabled` `:enabled`
 `:required` `:optional` `:lang()` `:open`. What needs a pointer or a
-script (`:hover`, `:focus`, `:visited`) is understood and never matches.
+script (`:hover`, `:focus`, `:visited`) is understood and never matches
+(`:hover` and `:focus` are assumed only to find a page's own menus).
 
-`t` opens the page's **element tree** at the right (the whole width in a
-narrow terminal): every element as `tag#id.class.class`, text as
+`t` (or F12, View > Dev Console) opens the **dev console** at the right
+(the whole width in a narrow terminal), four tabs -- `1` to `4`, or a
+click on one: **Elements**, the page's element tree (below); **Styles**,
+why the tree's cursor's element looks as it does: its `style=`, the
+page's rules that match it from the strongest down (the selector,
+where its sheet came from, its declarations; rules that need the
+pointer marked "on hover"), then what came of them (display, colours,
+font, margins and padding, width); **Network**, what the page asked for
+-- the document, its sheets, its pictures --, each with its status,
+kind, size and time (or `cache`): Enter shows one, `y` copies its URL;
+**Console**, what went wrong (a sheet or picture missing, not what it
+says, one that couldn't be decoded; the page itself failing).
+
+The **element tree**: every element as `tag#id.class.class`, text as
 `"text"`, folded the way a browser's inspector folds it (the top, body,
 and single children open). What doesn't show on the page is dim; what the
 selector found has a ◆. The element under the cursor is marked on the
@@ -253,8 +297,9 @@ page and scrolled to as you move.
 | Enter / Space | open or close |
 | y | copy a selector that picks out this element alone (`#content > ul:nth-child(5) > li:nth-child(2)`) |
 | x | the finder opened with that selector: Enter finds it, or edit it to find its likes |
-| Tab | the keys to the page and back (the tree stays) |
-| t / Esc | close the tree |
+| 1-4 | the console's tabs |
+| Tab | the keys to the page and back (the console stays) |
+| t / F12 / Esc | close the console |
 
 In reader mode the tree is the content's (what reader mode keeps); `r`
 for the whole page's.
@@ -268,6 +313,7 @@ ctui-web query 'table.infobox' URL --html          # its HTML as written
 ctui-web query 'li:nth-child(2)' URL --path        # a selector for each alone
 ctui-web query main URL --tree                     # its element tree, indented
 ctui-web query 'p:contains(rust)' URL --count      # how many
+ctui-web query '.nav ul' URL --why                 # the Styles tab for each match
 curl -s URL | ctui-web query 'h1'                   # stdin without a URL or file
 ctui-web dump URL [--all] [--width=100]            # the page as text, as shown (reader mode unless --all)
 ctui-web dump URL --no-css                         # the same without its linked sheets (to compare)

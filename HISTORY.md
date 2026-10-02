@@ -1914,6 +1914,109 @@ Estimate: a session each.
 
 ## Session log
 
+Session 128 (2026-10-02): "the rest of ctui-web phase n" (the user),
+on the branch `n-rest` (17 commits, main untouched; the user merges).
+Decided with the user at the start: a commit per item on a branch; in
+scope also `<blink>` / `<marquee>`, animated GIF / WebP, a page's
+CSS-only menus, and "turn the element tree etc into a dev console v1";
+AVIF out.
+- **Wikipedia's infobox grey** (n4's open question): not reproducible --
+  through the browser's own page module (a scratch harness linking
+  page.c with the real net client and cache) both linked sheets come and
+  the infobox's cells get their panel, reader mode or not.
+- **n1: a link's `title=`** (c8b25b1): kept beside the links
+  (`CTUI_WM_MARKUP_LINES.link_titles`, HTML's and markdown's
+  `[x](u "t")`, entities decoded, blanks folded); the status panel says
+  it before the URL.
+- **n6: the source's links and colours** (b7f255a): href= / src=, a
+  sheet's url() / @import are links (MU_NODE.linked ranges on the code
+  node: underlined in the value's blue); a style= value lexed as
+  declarations; a `<script>` (JS / JSON types) by a small lexer --
+  keywords, strings, templates, regexes where a value is due, numbers,
+  comments. The source fuzz harness checks links; NULs in a URL skip it.
+- **n5: markdown's pictures; 2-3 line pictures inline** (da3a510):
+  `![alt](src)` (in a link too: badges) and md's inline `<img>` are the
+  model's pictures; with frames a picture up to 3 lines high sits in
+  the line, its bottom row on the text's line, rows above inserted over
+  it (`rise_to()`: the line's runs and frames move down; two of
+  different heights bottom-aligned; `scratch_to()` moves a scratch
+  line's runs into an earlier line).
+- **n5: animated GIF / WebP** (c8ab661, ctui 1a1e925): ctui got
+  `ctui_gfx_kitty_frame_file()` / `_animate()` (a=f / a=a; kitty plays
+  the frames itself; checker takes a=f with data; check_kitty_protocol
+  still agrees, kitty's parser took a placement + frame + control).
+  plugins/img's new `frames` slot (`ctui_wm_imgdec_frames()`: GIF
+  composed by disposal methods, 0/10 ms as 100; WebP via libwebpdemux;
+  200 frames, 640 px, 32 MB at most). The page keeps them
+  (`CTUI_WM_PAGE_PIC.more`), pagectl writes a file per frame when the
+  picture is placed (`ctui_wm_icon_id_placed()`) and sends them. ctui-mus
+  recheck: warning-free, 14 suites 308/0, pty dumps byte-identical.
+- **`<blink>` / `<marquee>`** (5834173): a markup-only attr bit
+  (`CTUI_WM_MARKUP_ATTR_BLINK` = `CTUI_WM_CSS_ATTR_BLINK` 0x80, never
+  reaching a cell; UA sheet `blink {text-decoration: blink}`); a marquee
+  laid out unwrapped, its lines flagged with their window (`marquee`,
+  `mq_col/mq_w/mq_len`, carried when copied into a box); the view's
+  `clock_ms` (the app's) blinks every other 500 ms and scrolls a column
+  per 125 ms (left, right, alternate), `moving` makes ctui-web's tick
+  draw again. Both tiers.
+- **A page's CSS-only menus** (21a167a): `:hover` / `:focus(-within)`
+  are `PC_HOVER`, matching only while assumed
+  (`ctui_wm_css_assume_hover()`); the cascade finds the page's rules
+  needing one that show (display not none, visibility visible, opacity)
+  and flags a gone / invisible element they'd show with its parent not
+  gone (`CTUI_WM_CSS_STYLE.dropdown`); html.c makes it the menu of the
+  link before it in its parent (`CTUI_WM_MARKUP_MENU`). ctui-web: Enter
+  or a click on that link drops it down (`CTUI_WM_WEB_MENU_PAGE`). LWN's
+  "Content ▶" found with all its items. Left: `:checked` toggles (a
+  label as the handle, a re-cascade per click).
+- **The dev console v1** (ed37bab): the tree's panel with tabs
+  (t / F12, View > Dev Console; 1-4): Elements; Styles
+  (`ctui_wm_css_explain()`: style=, the matching rules strongest first
+  with their selectors written out -- `ctui_wm_css_complex_text()` -- and
+  sheet (`CTUI_WM_CSS_SHEET.where`), "on hover" ones marked, then the
+  computed values; over the sheets the page kept,
+  `ctui_wm_page_explain()`); Network (`CTUI_WM_PAGE.reqs`: kind, status,
+  size, ms or cache; Enter shows, y copies); Console
+  (`ctui_wm_page_msg()`: sheets and pictures missing or wrong, the page
+  failing; into ctui.log too). `ctui-web query SEL URL --why`.
+- **n6: Bookmarks' folders** (a57d7c5): entries with a depth, folders
+  without a URL, written back nested; the menu drills into a folder
+  (Right / Enter / click, Left / ◂ Back).
+- **n2: GitHub's buttons** (abd8c1b, bc2b10a): with frames, rows of
+  nothing but a button's edges dropped (and a blank line meeting
+  there), edges without their button's text blanked; a picture inside a
+  control keeps its bits and counts as its content; blanks between two
+  parts of one button on a row bridged -- "Platform ▸", "master",
+  "Code" are whole 95 buttons now.
+- **n2: a collapsed table** (8d0d951): no blank rows above and below
+  where frames are drawn.
+- **n6: the menus in the text tier** (7e67aa7): F10 / Alt+letter there
+  too: the bar over the toolbar's row while one is open, a box-drawn
+  drop-down; page menus too.
+- **n5: inline `<svg>`** (8008c93, baa0b12): its source (xmlns added)
+  as a base64 data: URI through the SVG plugin; one without a <title> is
+  quiet (`CTUI_WM_MARKUP_IMAGE.quiet`: frames only, the text tier as
+  without it; the leaf-end trim looks past it; with frames the blank
+  after it is given back). GitHub's alert titles keep the pictogram.
+  Reader mode drops `<svg>` as chrome (as before).
+- **object-fit** (bd6ae13), **outline** (12d3b51), **per-side borders**
+  (31b0ff2): fill / contain / cover / none / scale-down fitted before
+  the web filter (each fit its own files); outline as the border of a
+  box without one, only where frames are drawn (a box only there); each
+  side's colour (`side_rgb/side_hue`) and style, a frame per kind of side.
+- **Seen** (headless sway + kitty + grim, win95): a test page (marquee
+  mid-scroll, blink off and on, an 88x31 button inline, a 48 px GIF
+  playing, cover / contain / fill, a red dashed outline, a collapsed
+  table, the page menu dropped down, the dev console's Network tab);
+  GitHub's repo page (octicons in the header and tabs, whole buttons).
+  The text tier byte-identical to before on six real pages (GitHub
+  repo / README, HN, LWN, Wikipedia, ArchWiki; reader and whole, two
+  widths) after each frames-only change, against a worktree build.
+- **Checked**: tests 4183/0, SAN on what changed, lint 0 new, fuzz
+  (source, markup, img, css, bookmarks) clean.
+- **Left** (PLAN.md's n section): a one-sided panel's fill, `vertical-
+  align`, `:checked` toggles, the selected link's `:hover`, AVIF.
+
 Session 127 (2026-10-02): the user tried n1-n6 live (n4 too) -- all
 good ("dithering looks good; a retro crunch, very nice"), merged
 night-126 into main -- and noted three things, done here:
