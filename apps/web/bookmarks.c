@@ -73,8 +73,9 @@ static char *text_of(const char *s, size_t n, int url) {
   return b.s;
 }
 
-static int add(CTUI_WM_BOOKMARKS *bm, char *url, char *title) {
-  if (!url || !title) {
+static int add(CTUI_WM_BOOKMARKS *bm, char *url, char *title, int depth,
+               int folder) {
+  if ((!url && !folder) || !title) {
     free(url);
     free(title);
     return -1;
@@ -90,8 +91,20 @@ static int add(CTUI_WM_BOOKMARKS *bm, char *url, char *title) {
     bm->b = g;
     bm->cap = c;
   }
-  bm->b[bm->n++] = (CTUI_WM_BOOKMARK){url, title};
+  bm->b[bm->n++] = (CTUI_WM_BOOKMARK){url, title, depth};
   return 0;
+}
+
+int ctui_wm_bookmarks_parent(const CTUI_WM_BOOKMARKS *bm, int folder) {
+  if (folder < 0 || folder >= bm->n) {
+    return -1;
+  }
+  for (int i = folder - 1; i >= 0; i--) {
+    if (!bm->b[i].url && bm->b[i].depth == bm->b[folder].depth - 1) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 /* s[at..n) at "<a ": the attribute name's value inside the tag (quoted
@@ -116,11 +129,34 @@ static int attr(const char *s, size_t at, size_t end, const char *name,
   return 0;
 }
 
+/* s[i..n) starts the tag name (any case), its next character a blank,
+ * '>' or (closing) nothing more */
+static int tag_is(const char *s, size_t i, size_t n, const char *name) {
+  size_t k = strlen(name);
+  return i + k < n && !strncasecmp(s + i, name, k) &&
+         (s[i + k] == ' ' || s[i + k] == '\t' || s[i + k] == '\n' ||
+          s[i + k] == '\r' || s[i + k] == '>');
+}
+
 int ctui_wm_bookmarks_parse(CTUI_WM_BOOKMARKS *bm, const char *s, size_t n) {
   ctui_wm_bookmarks_free(bm);
+  /* the <DL>s open (the first is the top's); an entry is no deeper than
+   * the one before it allows: one past a folder, else the same */
+  int open = 0, allowed = 0;
   for (size_t i = 0; i + 3 < n; i++) {
-    if (s[i] != '<' || (s[i + 1] != 'a' && s[i + 1] != 'A') ||
-        (s[i + 2] != ' ' && s[i + 2] != '\t' && s[i + 2] != '\n')) {
+    if (s[i] != '<') {
+      continue;
+    }
+    if (tag_is(s, i + 1, n, "dl")) {
+      open++;
+      continue;
+    }
+    if (s[i + 1] == '/' && tag_is(s, i + 2, n, "dl")) {
+      open -= open > 0;
+      continue;
+    }
+    int folder = tag_is(s, i + 1, n, "h3");
+    if (!folder && !tag_is(s, i + 1, n, "a")) {
       continue;
     }
     const char *gt = memchr(s + i, '>', n - i);
@@ -128,24 +164,30 @@ int ctui_wm_bookmarks_parse(CTUI_WM_BOOKMARKS *bm, const char *s, size_t n) {
       break;
     }
     size_t tag_end = (size_t)(gt - s);
-    const char *href;
-    size_t hn;
-    if (!attr(s, i + 2, tag_end, "href", &href, &hn) || !hn) {
+    const char *href = NULL;
+    size_t hn = 0;
+    if (!folder && (!attr(s, i + 2, tag_end, "href", &href, &hn) || !hn)) {
       continue;
     }
     size_t t = tag_end + 1, e = t;
-    while (e + 3 < n && strncasecmp(s + e, "</a", 3)) {
+    const char *close = folder ? "</h3" : "</a";
+    while (e + 3 < n && strncasecmp(s + e, close, strlen(close))) {
       e++;
     }
     if (e + 3 >= n) {
       e = n;
     }
-    char *url = text_of(href, hn, 1), *title = text_of(s + t, e - t, 0);
-    if (url && !url[0]) {
+    int depth = open > 1 ? open - 1 : 0;
+    depth = depth > allowed ? allowed : depth;
+    char *url = folder ? NULL : text_of(href, hn, 1);
+    char *title = text_of(s + t, e - t, 0);
+    if (!folder && url && !url[0]) {
       free(url); /* nothing but blanks */
       free(title);
-    } else if (add(bm, url, title) != 0) {
+    } else if (add(bm, url, title, depth, folder) != 0) {
       return -1;
+    } else {
+      allowed = depth + folder;
     }
     i = e;
   }
@@ -204,12 +246,38 @@ char *ctui_wm_bookmarks_format(const CTUI_WM_BOOKMARKS *bm, size_t *len) {
                      "charset=UTF-8\">\n"
                      "<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n"
                      "<DL><p>\n");
+  /* the folders open (each a <DL> of its own) */
+  int open = 0;
   for (int i = 0; i < bm->n; i++) {
-    ctui_wm_buf_add(&b, "    <DT><A HREF=\"", 17);
-    escaped(&b, bm->b[i].url);
+    const CTUI_WM_BOOKMARK *k = &bm->b[i];
+    for (; open > k->depth; open--) {
+      for (int d = 0; d < open; d++) {
+        ctui_wm_buf_add(&b, "    ", 4);
+      }
+      ctui_wm_buf_add(&b, "</DL><p>\n", 9);
+    }
+    for (int d = 0; d <= open; d++) {
+      ctui_wm_buf_add(&b, "    ", 4);
+    }
+    if (!k->url) {
+      ctui_wm_buf_add(&b, "<DT><H3>", 8);
+      escaped(&b, k->title);
+      ctui_wm_buf_add(&b, "</H3>\n", 6);
+      for (int d = 0; d <= open; d++) {
+        ctui_wm_buf_add(&b, "    ", 4);
+      }
+      ctui_wm_buf_add(&b, "<DL><p>\n", 8);
+      open++;
+      continue;
+    }
+    ctui_wm_buf_add(&b, "<DT><A HREF=\"", 13);
+    escaped(&b, k->url);
     ctui_wm_buf_add(&b, "\">", 2);
-    escaped(&b, bm->b[i].title);
+    escaped(&b, k->title);
     ctui_wm_buf_add(&b, "</A>\n", 5);
+  }
+  for (; open > 0; open--) {
+    ctui_wm_buf_add(&b, "</DL><p>\n", 9);
   }
   ctui_wm_buf_add(&b, "</DL><p>\n", 9);
   *len = b.s ? b.len : 0;
@@ -262,11 +330,12 @@ static int save(const CTUI_WM_BOOKMARKS *bm) {
 int ctui_wm_bookmarks_add(CTUI_WM_BOOKMARKS *bm, const char *url,
                           const char *title) {
   for (int i = 0; i < bm->n; i++) {
-    if (!strcmp(bm->b[i].url, url)) {
+    if (bm->b[i].url && !strcmp(bm->b[i].url, url)) {
       return 0;
     }
   }
-  if (add(bm, strdup(url), strdup(title && title[0] ? title : url)) != 0) {
+  if (add(bm, strdup(url), strdup(title && title[0] ? title : url), 0, 0) !=
+      0) {
     return -1;
   }
   if (save(bm) != 0) {

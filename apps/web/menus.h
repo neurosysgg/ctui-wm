@@ -1,6 +1,8 @@
 #ifndef CTUI_WM_WEB_MENUS_H
 #define CTUI_WM_WEB_MENUS_H
 
+#include "bookmarks.h"
+
 #include "ctui.h"
 
 /* ctui-web's menu bar (n6): File, Edit, View, Go, Bookmarks, Help, as
@@ -44,6 +46,7 @@ enum {
   CTUI_WM_WEB_ACT_HISTORY, /* arg pages back (< 0) or forward */
   CTUI_WM_WEB_ACT_ADD_BOOKMARK,
   CTUI_WM_WEB_ACT_BOOKMARK, /* arg its index */
+  CTUI_WM_WEB_ACT_FOLDER,   /* a bookmarks folder shown (arg; -1 the top) */
   CTUI_WM_WEB_ACT_KEYS,
   CTUI_WM_WEB_ACT_ABOUT,
   CTUI_WM_WEB_ACT_PAGE_ITEM, /* arg the page's menu's item */
@@ -73,8 +76,8 @@ typedef struct {
   /* Go's pages: titles (or URLs), back ones oldest first, then the one
    * shown, then forward ones nearest first: nback + 1 + nfwd of them */
   const char *const *pages;
-  int npages, here;             /* here: the shown one's index in pages */
-  const char *const *bookmarks; /* titles */
+  int npages, here;                  /* here: the shown one's index in pages */
+  const CTUI_WM_BOOKMARK *bookmarks; /* links and folders */
   int nbookmarks;
 } CTUI_WM_WEB_STATE;
 
@@ -83,6 +86,9 @@ typedef struct {
 typedef struct {
   int open; /* the menu open, -1 none */
   int sel;  /* its item the cursor is on, -1 none */
+  /* the bookmarks folder Bookmarks shows (an index), -1 the top: Right
+   * or Enter on a folder goes in, Left (or "Back") out */
+  int folder;
   CTUI_WM_WEB_ITEM items[CTUI_WM_WEB_ITEMS];
   int n;
 } CTUI_WM_WEB_MENUBAR;
@@ -103,6 +109,9 @@ void ctui_wm_web_menus_init(CTUI_WM_WEB_MENUBAR *mb);
 void ctui_wm_web_menus_open(CTUI_WM_WEB_MENUBAR *mb, int menu,
                             const CTUI_WM_WEB_STATE *st);
 void ctui_wm_web_menus_close(CTUI_WM_WEB_MENUBAR *mb);
+/* Bookmarks showing folder (an index into st's bookmarks; -1 the top) */
+void ctui_wm_web_menus_folder(CTUI_WM_WEB_MENUBAR *mb, int folder,
+                              const CTUI_WM_WEB_STATE *st);
 /* a page's own menu opened (CTUI_WM_WEB_MENU_PAGE): n labels as they are
  * (no letters; NULL a line between items), each chosen as
  * CTUI_WM_WEB_ACT_PAGE_ITEM with its index; Left / Right close it */

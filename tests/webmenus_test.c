@@ -44,7 +44,8 @@ static void test_bar(void) {
 
 static void test_menus(void) {
   const char *pages[] = {"First", "Second", "Here", "Ahead"};
-  const char *marks[] = {"Kitty", "A & B"};
+  const CTUI_WM_BOOKMARK marks[] = {{"https://k/", "Kitty", 0},
+                                    {"https://a/", "A & B", 0}};
   CTUI_WM_WEB_STATE st = {.back = 2,
                           .fwd = 1,
                           .shown = 1,
@@ -148,14 +149,28 @@ static void test_bookmarks(void) {
       "<DT><A>no href</A>\n</DL>\n";
   CTUI_WM_BOOKMARKS bm = {0};
   int n = ctui_wm_bookmarks_parse(&bm, ff, strlen(ff));
-  CTUI_TEST_ASSERT(n == 3 && !strcmp(bm.b[0].url, "https://kitty.org/") &&
-                       !strcmp(bm.b[0].title, "kitty terminal") &&
-                       !strcmp(bm.b[1].url, "https://a.test/?x=1&y=2") &&
-                       !strcmp(bm.b[1].title, "A & B") &&
-                       !strcmp(bm.b[2].url, "https://bare.test/"),
-                   "a Firefox export: its links in order, folders flattened, "
-                   "entities decoded, blanks collapsed (%d)",
-                   n);
+  CTUI_TEST_ASSERT(
+      n == 4 && !bm.b[0].url && !strcmp(bm.b[0].title, "Toolbar") &&
+          !bm.b[0].depth && !strcmp(bm.b[1].url, "https://kitty.org/") &&
+          !strcmp(bm.b[1].title, "kitty terminal") && bm.b[1].depth == 1 &&
+          !strcmp(bm.b[2].url, "https://a.test/?x=1&y=2") &&
+          !strcmp(bm.b[2].title, "A & B") && !bm.b[2].depth &&
+          !strcmp(bm.b[3].url, "https://bare.test/"),
+      "a Firefox export: its folders and links in order, a "
+      "folder's one deeper, entities decoded, blanks collapsed "
+      "(%d)",
+      n);
+  size_t len;
+  char *again = ctui_wm_bookmarks_format(&bm, &len);
+  CTUI_WM_BOOKMARKS back = {0};
+  ctui_wm_bookmarks_parse(&back, again ? again : "", again ? len : 0);
+  CTUI_TEST_ASSERT(back.n == 4 && !back.b[0].url && back.b[1].depth == 1 &&
+                       !back.b[2].depth && again &&
+                       strstr(again, "<DT><H3>Toolbar</H3>"),
+                   "written back with the folder (a <DL> of its own) and "
+                   "read again the same");
+  free(again);
+  ctui_wm_bookmarks_free(&back);
   /* found by fuzzing: blanks in a URL (written back, they'd be another),
    * one that is only blanks */
   const char *odd = "<A HREF=\"https://x/\n\ta b \">t\x01it\nle</A>"
@@ -229,7 +244,56 @@ static void test_page_menu(void) {
   CTUI_TEST_ASSERT(mb.open < 0, "no items: nothing opens");
 }
 
+/* Bookmarks' folders: one at a time, Right / Enter into one, Left or
+ * Back out */
+static void test_folders(void) {
+  const CTUI_WM_BOOKMARK marks[] = {
+      {NULL, "Toolbar", 0},   {"https://k/", "kitty", 1},
+      {NULL, "Deeper", 1},    {"https://d/", "deep", 2},
+      {"https://t/", "t", 1}, {"https://a/", "after", 0}};
+  CTUI_WM_WEB_STATE st = {.shown = 1, .bookmarks = marks, .nbookmarks = 6};
+  CTUI_WM_WEB_MENUBAR mb;
+  ctui_wm_web_menus_init(&mb);
+  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_BOOKMARKS, &st);
+  CTUI_TEST_ASSERT(
+      mb.n == 4 && strstr(mb.items[2].label, "Toolbar \xe2\x96\xb8") &&
+          mb.items[2].act == CTUI_WM_WEB_ACT_FOLDER &&
+          mb.items[3].act == CTUI_WM_WEB_ACT_BOOKMARK && mb.items[3].arg == 5,
+      "the top: Add, a line, the folder (▸), the link after "
+      "it (%d items)",
+      mb.n);
+  int act, arg;
+  CTUI_KEYPRESS_EVENT_DATA k = key(CTUI_KEY_DOWN, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  k = key(CTUI_KEY_RIGHT, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_BOOKMARKS && mb.folder == 0 &&
+                       mb.n == 6 && strstr(mb.items[2].label, "Back") &&
+                       mb.items[3].arg == 1 && mb.items[4].arg == 2 &&
+                       mb.items[5].arg == 4 && mb.sel == 3,
+                   "Right on it: its own (Back, kitty, Deeper, t), the "
+                   "cursor on its first (%d items, cursor %d)",
+                   mb.n, mb.sel);
+  k = key(CTUI_KEY_DOWN, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  k = key(CTUI_KEY_ENTER, 0, 0);
+  int rc = ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(rc == 1 && mb.folder == 2 && mb.n == 4 &&
+                       mb.items[3].arg == 3,
+                   "Enter on Deeper: in it (deep)");
+  k = key(CTUI_KEY_LEFT, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(mb.folder == 0, "Left: back to Toolbar (%d)", mb.folder);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(mb.folder == -1 && mb.open == CTUI_WM_WEB_MENU_BOOKMARKS,
+                   "Left again: the top");
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_GO,
+                   "at the top Left goes to the menu before");
+}
+
 int main(void) {
+  test_folders();
   test_page_menu();
   ctui_log_init(E_ALL);
   test_bar();

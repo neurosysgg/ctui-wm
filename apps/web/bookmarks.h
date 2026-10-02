@@ -6,12 +6,15 @@
 /* ctui-web's bookmarks (n6, the Bookmarks menu): a file in Netscape's own
  * format, $XDG_DATA_HOME/ctui-web/bookmarks.html -- the one every browser
  * still imports and exports, so a Firefox export dropped there is read as
- * it is. Its links are read in order, folders flattened; what's added
- * goes at the end and the file is written again (to a temporary file,
- * renamed in). */
+ * it is. Its links and folders are read in order, each with its depth (a
+ * folder's links one deeper, after it); what's added goes at the end, at
+ * the top, and the file is written again (to a temporary file, renamed
+ * in). */
 
 typedef struct {
-  char *url, *title;
+  char *url; /* NULL: a folder */
+  char *title;
+  int depth; /* 0 at the top; in the folder before it one deeper */
 } CTUI_WM_BOOKMARK;
 
 typedef struct {
@@ -32,14 +35,17 @@ int ctui_wm_bookmarks_parse(CTUI_WM_BOOKMARKS *bm, const char *s, size_t n);
 int ctui_wm_bookmarks_load(CTUI_WM_BOOKMARKS *bm, const char *path);
 void ctui_wm_bookmarks_free(CTUI_WM_BOOKMARKS *bm);
 
-/* url (title: "" = the URL) added at the end and the file written: 1,
- * 0 if it was there already (nothing done), -1 (no memory, the file
- * can't be written: logged) */
+/* url (title: "" = the URL) added at the end, at the top, and the file
+ * written: 1, 0 if it was there already (nothing done), -1 (no memory,
+ * the file can't be written: logged) */
 int ctui_wm_bookmarks_add(CTUI_WM_BOOKMARKS *bm, const char *url,
                           const char *title);
 
 /* bm in Netscape's format into a malloc'd string (*len its length): NULL
  * without memory */
 char *ctui_wm_bookmarks_format(const CTUI_WM_BOOKMARKS *bm, size_t *len);
+
+/* folder's parent folder (an index), -1 the top; -1 for the top itself */
+int ctui_wm_bookmarks_parent(const CTUI_WM_BOOKMARKS *bm, int folder);
 
 #endif

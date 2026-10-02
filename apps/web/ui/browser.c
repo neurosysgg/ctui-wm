@@ -306,7 +306,7 @@ static int tb_enabled(int b) {
 
 /* what the menus are made from, now (the strings the page's) */
 static CTUI_WM_WEB_STATE menu_state(void) {
-  static const char *pages[1 + 2 * 64], *marks[64];
+  static const char *pages[1 + 2 * 64];
   int n = 0;
   for (int i = g_page.nback > 64 ? g_page.nback - 64 : 0; i < g_page.nback;
        i++) {
@@ -321,10 +321,6 @@ static CTUI_WM_WEB_STATE menu_state(void) {
     const CTUI_WM_PAGE_STOP *s = &g_page.fwd[i];
     pages[n++] = s->title[0] ? s->title : s->url;
   }
-  int nb = g_bookmarks.n < 64 ? g_bookmarks.n : 64;
-  for (int i = 0; i < nb; i++) {
-    marks[i] = g_bookmarks.b[i].title;
-  }
   return (CTUI_WM_WEB_STATE){.back = g_page.nback,
                              .fwd = g_page.nfwd,
                              .loading = g_page.job != 0 || g_loading,
@@ -335,8 +331,8 @@ static CTUI_WM_WEB_STATE menu_state(void) {
                              .pages = pages,
                              .npages = g_page.cur.url ? n : 0,
                              .here = here,
-                             .bookmarks = marks,
-                             .nbookmarks = nb};
+                             .bookmarks = g_bookmarks.b,
+                             .nbookmarks = g_bookmarks.n};
 }
 
 /* label at (row, col) of self in cell, its '&' letter underlined: its
@@ -586,10 +582,17 @@ static void menu_act(int act, int arg) {
     }
     break;
   case CTUI_WM_WEB_ACT_BOOKMARK:
-    if (arg >= 0 && arg < g_bookmarks.n) {
+    if (arg >= 0 && arg < g_bookmarks.n && g_bookmarks.b[arg].url) {
       go(g_bookmarks.b[arg].url);
     }
     break;
+  case CTUI_WM_WEB_ACT_FOLDER: {
+    /* a folder picked with the mouse: shown in the menu, open again */
+    CTUI_WM_WEB_STATE st = menu_state();
+    ctui_wm_web_menus_folder(&g_menus, arg, &st);
+    menus_changed();
+    break;
+  }
   case CTUI_WM_WEB_ACT_KEYS:
     ctui_wm_page_show_html(&g_page, "about:keys", KEYS_PAGE);
     break;
