@@ -375,7 +375,9 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 **Next after it (decided, user, session 130): w2b's core** -- floats
 beside text and `vertical-align` (where pictures want to go: n5's
 leftovers), then inline-block and the tables onto the boxes (~2
-sessions); then Qobuz (the pile). Later, not now: w3 (grid,
+sessions); then Qobuz (the pile). Noted for after: n7, a home page
+of the user's own (below, "ctui-web as a 90s browser").
+Later, not now: w3 (grid,
 positioning), AVIF, Bookmarks' cascading submenus, the real cell size
 (`CSI 16 t`), inline `<svg>` in reader mode, n4's one-sided panel fill,
 POST forms; compact mode is the user's call.
@@ -564,6 +566,24 @@ n3, n5, n6 -- about a session each:
     (`:checked` toggles: done, session 130; n3's `:hover` / `:focus`
     for the selected link: dropped, session 130 -- HISTORY says why.)
 - Fun, the user's call: done (session 128) -- `<blink>`, `<marquee>`.
+- **n7: a home page of your own** (the user, session 130; not planned
+  in detail, the quirky part welcome): ctui-web's start page (and what
+  Home / Go > Home show; today Home is the default site's home page),
+  built in and customisable the GeoCities way -- plain HTML + CSS of
+  the user's own (`~/.config/ctui-web/home.html` with its sheet, a
+  shipped default when there's none), drawn like any page in the look.
+  Theirs should hold: **their bookmarks** (folders too), **a "pretty"
+  search** -- a field and a drop-down of the site searches
+  (`ctui-web sites`), sent as a GET form now that forms work, to an
+  address of ours that the site registry turns into the site's URL
+  (an `about:search?site=gh&q=...`-like one, through the results
+  source as `gh ctui` does) -- and **recently visited pages** from the
+  history. A few made-up elements the page drops where it wants them
+  (`<ctui-bookmarks>`, `<ctui-search>`, `<ctui-recent n=10>`, expanded
+  into ordinary HTML before parsing), so the rest is free-form. Open:
+  the visited file keeps `SECONDS URL` only, so recent pages need their
+  titles stored too; how much to ship as examples (a 90s one with a
+  hit counter and an under-construction GIF, surely).
 
 What's left of w2b after them (inline-block, the tables onto the
 boxes) and w3 (grid, positioning) stay in notes/web-subset.md.

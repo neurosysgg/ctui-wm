@@ -1918,7 +1918,10 @@ Session 130 (2026-10-02/03): the user asked what's left of ctui-web's
 w items; triaged together (PLAN.md Next): first a small batch -- forms
 sent, details folding, `:checked` toggles, `::marker`, `:hover` /
 `:focus` -- then w2b's core, then Qobuz. Built the batch; the user tried it
-("confirmed working") and asked to commit; w2b in a fresh session.
+("confirmed working") and asked to commit; w2b in a fresh session. Then
+noted (user): a built-in, customisable home page -- plain HTML/CSS of
+their own, GeoCities-style -- with their bookmarks, a search with the
+sites in a drop-down, and recently visited pages (PLAN.md n7).
 - **Forms** (`src/markup/form.c`, new): a page's controls are links
   (URL "", `CTUI_WM_MARKUP.ctls`: link -> element) -- inputs but hidden
   / `type=button` / disabled, selects, textareas, buttons that submit
