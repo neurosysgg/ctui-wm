@@ -6,12 +6,23 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-02, session 126)
+## State (2026-10-02, session 127)
+
+Session 127 (HISTORY.md): the user tried n1-n6 live (all good; "a retro
+crunch, very nice") and merged night-126 into main. From what they
+noted: an `<img>`'s **SVG is drawn** (`plugins/svg.so`, librsvg, ~12 MB,
+loaded only once a page has an SVG -- the broken boxes on HN's logo and
+GitHub's badges were SVGs), data: URIs percent-encoded too; **View >
+Document Source is coloured** (`ctui_wm_markup_source()`: the DOM's and
+the CSS lexer's reading, Firefox's colours, wrapped at blanks; a `.css`
+document shows that way too; `ctui-web dump --source [--color]`).
+Compact mode is on the pile. Tests 4083/0, SAN, lint, fuzz (a new
+`source` harness) clean.
 
 Session 126 (overnight, the user asleep) built **n3, n5 and n6** of
 "ctui-web as a 90s browser" (HISTORY.md session 126), each its own
-commit on the branch **`night-126`** -- main is untouched: the user
-looks, then merges (`git merge night-126`, a fast-forward) or not.
+commit on the branch `night-126`, tried and merged by the user in
+session 127.
 n3: visited links (a file of URLs followed in the state dir; Netscape's
 blue / purple pair in the look, 95's dotted focus rectangle round the
 selected link). n5: pictures (plugins/img.so; kitty placeholders over
@@ -332,42 +343,15 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**The n phases are built** (n1-n6; n3, n5, n6 in session 126 on the
-branch `night-126`, not merged, not tried live): the user tries them --
-`git switch night-126 && make`, then `./ctui-web https://en.wikipedia.org/wiki/Netscape_Navigator`
-(pictures in the infobox), any page for the menus (F10, alt+g, ctrl+d
-then alt+b), follow a few links and come back (visited purple; Tab for
-the focus rectangle) -- and merges when happy. Worth their eye: the
-link blue (#0000ee) beside their purple, how big pictures come out at
-8 x 16 px a cell, the dithering, the broken-picture icon, the menu bar
-costing a row. Then the leftovers below or w2b (floats beside text are
-where pictures want to go next).
-
-**n4 is built** (session 125, committed, not yet tried live by the user): `make`, then `./ctui-web
-https://news.ycombinator.com/`, `https://lwn.net/`, a GitHub repo, in
-a kitty tab with the look (`r` for the whole page). Worth the user's
-eye: the panels' colours (a hue's tint at 22 % on the paper: HN's
-orange comes out beige), how tight pages get where they say `margin: 0`
-(and how spaced where they say 40 px+), a card's raised edge on white
-paper, the fieldset's legend gap. Then **n3**
-(suggested order n1, n2, n4, n3, n5, n6).
-
-**n2 is built** (session 124, committed, user-confirmed): `make`, then
-`./ctui-web https://en.wikipedia.org/wiki/Netscape_Navigator` (the
-infobox), a GitHub README with tables, alerts and code, ArchWiki's code
-blocks, in a kitty tab with the look. Worth the user's eye: the cell
-gaps in tables (a column between cells: our cellspacing), the white
-highlights drawn in the face on win95's white paper, the icons in
-nt-dark (grey where 95's are white), the message box's 6-column margin.
-Then commit when asked, then **n4** (suggested order n1, n2, n4, n3,
-n5, n6).
-
-**n1 is built** (session 124, committed, user-confirmed): `make` then `./ctui-web
-https://lwn.net/` in a kitty tab with the `"look"` (or `make install`).
-Worth the user's eye: the buttons' size (9 columns, two rows) and the
-labels' dim when disabled, the throbber's size and its busy lines, the
-status bar's split (text / progress / keys), Home going to the default
-site's home page, the hand pointer. Then commit when asked, then **n2**.
+**Session 127's SVG pictures and coloured source** (main, not tried live
+yet): `make`, then in a kitty tab with the look `./ctui-web
+https://news.ycombinator.com/` (the Y logo top left, an SVG) and a
+GitHub README with shields.io badges (kitty's "build status"); View >
+Document Source on any page, and a `.css` URL. Worth the user's eye: the
+source's colours (Firefox's view-source set in the theme's hues), the
+badges' text at 8 x 16 px a cell. Then the n leftovers below, compact
+mode (the pile), or w2b (floats beside text are where pictures want to
+go next).
 
 **Chips are built** (session 123): try `./ctui-web
 https://github.com/kovidgoyal/kitty` (whole page: `r`) or
@@ -559,14 +543,16 @@ n3, n5, n6 -- about a session each:
   the web filter, boxes from width= / height= / CSS / their own size.
   Left: `float` (w2b's floats beside text: what pictures want next),
   `vertical-align`, `object-fit`, pictures 2-3 lines high inline (88x31
-  buttons sit on lines of their own), SVG (librsvg is on the system,
-  heavy; shields.io badges are SVG), AVIF, animation (GIF, WebP: the
+  buttons sit on lines of their own), inline `<svg>` elements (an
+  `<img>`'s SVG is drawn since session 127), AVIF, animation (GIF, WebP: the
   first frame only), markdown's `![alt](src)` and its inline `<img>`
   (md_inline.c keeps "[alt]").
 - **n6 menus** -- built (session 126, HISTORY.md, branch night-126):
   the menu bar, Go's history, Bookmarks (Netscape's bookmarks.html in
   ~/.local/share/ctui-web/), View's source and reader mode, Help's own
-  pages. Left: a page's own CSS-only menus (a `:checked` toggle, LWN's
+  pages; the source coloured (session 127). Left: the source's
+  href / src values as links (Firefox's view-source does), a
+  `style="..."` value and a <script>'s text coloured too, a page's own CSS-only menus (a `:checked` toggle, LWN's
   "Content ▶") as the look's drop-downs; menus in the text tier (only
   where the chrome is drawn now); Bookmarks' folders (flattened).
 - Fun, the user's call: `<blink>`, `<marquee>`.
@@ -1674,6 +1660,10 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   allowlist, phpanta's side, static files + CGI + client certs.
 - **kitty docks** (the strip as a `tab-dock`, once kitty 0.50 lands):
   "kitty fork" > "Docked windows" above (session 121), not started.
+- **ctui-web compact mode** (user, session 127: "like zen"): the menu
+  bar and toolbar folded away so the page gets the rows, shown again
+  while the pointer is at the top (or a key) -- Zen's compact mode. Not
+  planned.
 
 ## Waiting on the user (their call, no hurry)
 

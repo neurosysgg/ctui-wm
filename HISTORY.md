@@ -1914,6 +1914,54 @@ Estimate: a session each.
 
 ## Session log
 
+Session 127 (2026-10-02): the user tried n1-n6 live (n4 too) -- all
+good ("dithering looks good; a retro crunch, very nice"), merged
+night-126 into main -- and noted three things, done here:
+- **SVG pictures**: the broken boxes they saw (HN's Y logo top left,
+  GitHub's "build status" badges) were SVGs (`y18.svg`, shields.io).
+  librsvg (2.62 here) costs ~12-14 MB RSS a process (measured: dlopen +
+  one handle; img.so ~1 MB), so it is a plugin of its own,
+  `plugins/svg.so` (`svgdec.c`: `rsvg_handle_new_from_data` -- from
+  memory, no base file, so nothing it refers to is loaded --, its own
+  size from width / height, else its viewBox, else 300 x 150, drawn at
+  >= 256 px a side for a small one (up to 4x), within 1600 / 4096, cairo's
+  premultiplied ARGB to straight RGBA; glib's log writer and default
+  handler silenced at init: on a TUI's stderr they'd land on the
+  screen). Same `image` slot (its `kind` NULL: one kind). The page tells
+  an SVG by its text (`svg_like()`: BOM, blanks, XML declaration,
+  comments, doctype before `<svg`; `<!DOCTYPE html>` / another element
+  first is not one), asks the app's `CTUI_WM_PAGE.svg()` for the decoder
+  then (browser.c loads svg.so once; none: the SVG fails as before).
+  data: URIs percent-encoded now too (inline SVGs are). Inline `<svg>`
+  elements are still not drawn. Tests: svgdec_test (real librsvg: sizes,
+  scale, straight alpha, a badge's text, too big, not one, cut short),
+  page_test (routing, a data: SVG, an HTML page given as a picture, no
+  decoder). LSan: pango / fontconfig keep their font caches for the
+  process (tools/lsan.supp).
+- **Document Source coloured**: `ctui_wm_markup_source(s, n, lang)`
+  (src/markup/source.c): one bare MU_CODE node (new `bare`: drawn as
+  TEXT, no margin, no field, wrapped at blanks with the blank wrapped at
+  dropped -- layout.c's code()), its per-byte hues: what is text is the
+  DOM's call (dom.c's text nodes, so the colours say what the page was
+  read as), the tags between them lexed (names, attributes, values),
+  comments, declarations, entities; a <style>'s text and a stylesheet
+  through css.c's lexer (selectors, properties, values, at-rules and
+  !important, numbers / hashes, comments from the gaps between tokens;
+  a block stack: rules vs declarations, @media / @supports / @layer /
+  @container / keyframes holding rules). Firefox's view-source set in
+  the theme's hues: tags magenta, attribute names yellow (orange),
+  values blue, comments green, doctype dim, entities red; numbers cyan.
+  Tabs to the eighth column, CRLF to LF. A text/css document shows that
+  way (and loses its URL links), the source of plain text / markdown is
+  plain (no more '>' quotes or signature dimming in a source).
+  `ctui-web dump --source [--color]` prints it. markup_test (lines,
+  hues, DOM's text stays plain, CSS alone, plain, wrapping); new fuzz
+  harness `source` (3 min, 0 crashes; markup 2 min).
+- **Compact mode** onto the pile (Zen's: the bars folded away).
+Tests 4083/0, SAN, lint clean. Not seen in the look yet (headless:
+dump, the plugin loaded through ctui_wm_plugin_load on HN's logo and a
+shields.io badge).
+
 Session 126 (2026-10-02, overnight, the user asleep: "look at the n
 phase ctui-web items and do as many as you can"): n3, n5 and n6, each
 its own commit on the branch `night-126` (main untouched: the user

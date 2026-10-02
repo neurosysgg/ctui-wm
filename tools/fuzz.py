@@ -32,7 +32,9 @@ search.json, DuckDuckGo's bangs, the launcher's search lines, ctui-web's
 pages made from APIs' answers), css (HTML's element tree, CSS selectors
 matched on it, each match's own selector, ctui-web's outline of it), img
 (a web page's pictures: plugins/img's decoders, scaled to a size),
-bookmarks (ctui-web's Netscape-format bookmarks, read and written back).
+bookmarks (ctui-web's Netscape-format bookmarks, read and written back),
+source (View > Document Source: HTML / CSS / plain text coloured, laid
+out, wrapped at blanks).
 """
 import argparse
 import glob
@@ -404,6 +406,18 @@ def seeds(name):
                  b"counter-set:item 9} h2::before{counter-increment:h;"
                  b"content:counter(h,decimal-leading-zero) counter(h,disc)}"
                  b"pre{color:hwb(200 10% 10%)} i{color:#abcd;background:#1234}"])
+    if name == "source":
+        pages = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "pages",
+                                              "*.html")))
+        return ([bytes([1 | 60 << 2]) + read(f) for f in pages] +
+                [bytes([1 | 10 << 2]) + b"<!DOCTYPE html><!-- c --><p a=b "
+                 b"c='d' e>x &amp; y<style>.a,#b{c:d!important;e:1px #fff}"
+                 b"@media x{p{q:r}}/* z */</style><script>a<b</script><a "
+                 b"href='x",
+                 bytes([2 | 30 << 2]) + b"@import url(a.css);a{b:c;d:e f}"
+                 b"@font-face{x:y}@keyframes k{from{a:b}}/* c */ p{&:hover"
+                 b"{x:y}}",
+                 bytes([0 | 5 << 2]) + b"plain\ttext\r\nlines  here"])
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",

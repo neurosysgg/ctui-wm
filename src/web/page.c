@@ -345,12 +345,19 @@ static int show(CTUI_WM_PAGE *p, int top, int sel) {
   int md = type_is(type, "text/markdown") || type_is(type, "text/x-markdown") ||
            (type_is(type, "text/plain") &&
             (!strcmp(ext, "md") || !strcmp(ext, "markdown")));
-  if (p->source) {
-    doc = ctui_wm_markup_text(u.s, u.len);
+  int css = type_is(type, "text/css") ||
+            (type_is(type, "text/plain") && !strcmp(ext, "css"));
+  int html = !md && !css && !type_is(type, "text/plain") &&
+             !type_is(type, "text/x-diff") && !type_is(type, "text/csv");
+  if (p->source || css) {
+    /* a stylesheet shown is its source */
+    doc = ctui_wm_markup_source(u.s, u.len,
+                                css    ? CTUI_WM_MARKUP_SOURCE_CSS
+                                : html ? CTUI_WM_MARKUP_SOURCE_HTML
+                                       : CTUI_WM_MARKUP_SOURCE_PLAIN);
   } else if (md) {
     doc = ctui_wm_markup_md(u.s, u.len);
-  } else if (type_is(type, "text/plain") || type_is(type, "text/x-diff") ||
-             type_is(type, "text/css") || type_is(type, "text/csv")) {
+  } else if (!html) {
     doc = ctui_wm_markup_text(u.s, u.len);
   } else {
     LINKED l = {.p = p, .info = &info};

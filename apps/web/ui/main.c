@@ -65,6 +65,7 @@ static void usage(FILE *f) {
           "answer\n"
           "  dump [URL|FILE|-] [--all] [--width=N] [--no-css] [--color] "
           "[--frames]\n"
+          "       [--source]\n"
           "                        the page as text, laid out (reader mode "
           "unless --all;\n"
           "                        a URL's linked sheets too unless --no-css; "
@@ -72,7 +73,9 @@ static void usage(FILE *f) {
           "                        page's colours as the terminal's; "
           "--frames: as where\n"
           "                        controls are drawn, what's drawn under "
-          "the text listed)\n"
+          "the text listed;\n"
+          "                        --source: the source, coloured as "
+          "View > Document Source)\n"
           "  query SELECTOR [URL|FILE|-] [--html | --attr=NAME | --path | "
           "--tree | --count]\n"
           "                        the elements a CSS selector picks out of "
@@ -822,12 +825,14 @@ static const char *dump_sheet(void *ctx, const char *from, const char *href,
 
 static int dump(int argc, char **argv) {
   const char *where = "-";
-  int all = 0, width = 80, css = 1, color = 0, frames = 0;
+  int all = 0, width = 80, css = 1, color = 0, frames = 0, source = 0;
   for (int i = 0; i < argc; i++) {
     if (!strcmp(argv[i], "--all")) {
       all = 1;
     } else if (!strcmp(argv[i], "--frames")) {
       frames = 1;
+    } else if (!strcmp(argv[i], "--source")) {
+      source = 1;
     } else if (!strcmp(argv[i], "--no-css")) {
       css = 0;
     } else if (!strcmp(argv[i], "--color")) {
@@ -851,9 +856,15 @@ static int dump(int argc, char **argv) {
   CTUI_WM_MARKUP_PAGE info;
   SHEETS sh = {.url = url, .info = &info};
   CTUI_WM_CSS_LINKED linked = {.get = dump_sheet, .ctx = &sh};
+  /* a source: a stylesheet's by its name, else HTML's */
+  size_t ul = strlen(where);
+  int sheet = ul > 4 && !strcasecmp(where + ul - 4, ".css");
   CTUI_WM_MARKUP *m =
-      ctui_wm_markup_page(page.s ? page.s : "", page.len, !all, &info,
-                          css && url[0] ? &linked : NULL);
+      source ? ctui_wm_markup_source(page.s ? page.s : "", page.len,
+                                     sheet ? CTUI_WM_MARKUP_SOURCE_CSS
+                                           : CTUI_WM_MARKUP_SOURCE_HTML)
+             : ctui_wm_markup_page(page.s ? page.s : "", page.len, !all, &info,
+                                   css && url[0] ? &linked : NULL);
   free(page.s);
   for (int i = 0; i < sh.n; i++) {
     free(sh.got[i].body);

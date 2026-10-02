@@ -51,7 +51,10 @@ they are), and the keys. Over a link the pointer is a hand.
 
 Above the toolbar, **the menu bar**: File (Open Location, Open in
 Browser, Quit), Edit (Copy Address), View (Reload, Stop Loading, Reader
-Mode, Document Source -- the page's bytes as text -- and the Element
+Mode, Document Source -- the page's bytes as text, coloured the way
+Firefox's view-source does it: tags, attribute names and values,
+comments, entities, a `<style>`'s CSS; a stylesheet opened shows that
+way too -- and the Element
 Tree), Go (Back, Forward, Home, then the pages back and forward, newest
 first, the one shown marked: one chosen goes there in one step),
 Bookmarks (Add Bookmark, then yours) and Help (the keys, About). F10 or
@@ -270,6 +273,7 @@ ctui-web dump URL [--all] [--width=100]            # the page as text, as shown 
 ctui-web dump URL --no-css                         # the same without its linked sheets (to compare)
 ctui-web dump URL --color                          # with the page's colours, as the terminal's (above)
 ctui-web dump URL --all --frames                   # laid out as with a look, what's drawn under the text listed
+ctui-web dump URL --source --color                 # the source, coloured as View > Document Source
 ```
 
 `query` exits 0 when something matched, 1 when nothing did, 2 on a
