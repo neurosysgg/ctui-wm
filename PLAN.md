@@ -1634,6 +1634,18 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 ## The pile (the user's items, in this order)
 
+- **Qobuz** (moved up, the user, session 129: they have a subscription
+  now): **next after ctui-web** -- the 90s-browser n phases' leftovers
+  and what Next queues for ctui-web finish first. notes/music-streaming.md
+  holds all of it: the web player's way (its scraped app id; streams only
+  with an active subscription, kept in memory, plays reported like the
+  web player; downloads of purchases only), then a partner key of our
+  own. Lives in ctui-mus as a plugin, with its overhaul (shared HTTP
+  libs); purchases sync first (q4 before q2/q3). Steps q0-q5; q0 = the
+  user checks login/scrape/getFileUrl live (possible now). Playlists and
+  liked songs imported from Apple Music, YouTube Music (Takeout), any
+  M3U/XSPF/CSV -> Qobuz playlists/favorites and local-collection
+  playlists: m0-m3 (m1 beside q4, m2 after q1).
 - **ctui-git follow-ups**: GitHub support -- planned, its own section
   above (session 87).
 - **ctui-mail**: planned, its own section above (session 91).
@@ -1732,17 +1744,7 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   queue via its `amapi/run-v3` proxy, no Apple developer account. Step 0
   = the user confirms Cider 4.0.9 still answers (curl); MPRIS cover art
   in the media widget is independent and useful for every player.
-  Qobuz (later in the study, the user's pick): the web player's way
-  (its scraped app id; streams only with an active subscription, kept
-  in memory, plays reported like the web player; downloads of purchases
-  only), then a partner key of our own. Lives in ctui-mus as a plugin,
-  with its overhaul (shared HTTP libs); purchases sync first. q0 = the
-  user checks login/scrape/getFileUrl live. Added (the user,
-  2026-09-30): playlists and liked songs imported from Apple Music
-  (exports, or Cider's API with ISRCs), YouTube Music (Takeout), any
-  M3U/XSPF/CSV -> matched (ISRC, else scored search + a review list)
-  -> Qobuz playlists/favorites and local-collection playlists; steps
-  m0-m3 in the note (m1 beside q4, m2 after q1).
+  Qobuz: moved onto the pile (the user, session 129).
 - Streaming mode (the user, notes/streaming-mode.md): know when the
   screen is being captured and react (quiet notifications/OSD, hide
   sensitive widgets): portal ScreenCast sessions or an idle-inhibit

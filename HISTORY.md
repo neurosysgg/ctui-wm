@@ -1914,6 +1914,10 @@ Estimate: a session each.
 
 ## Session log
 
+Session 129 (2026-10-02): the user got a Qobuz subscription and moved
+the Qobuz integration from "Deferred and ideas" onto the pile, next
+after ctui-web (PLAN.md "The pile"). Nothing built.
+
 Session 128 (2026-10-02): "the rest of ctui-web phase n" (the user),
 on the branch `n-rest` (17 commits, main untouched; the user merges).
 Decided with the user at the start: a commit per item on a branch; in
