@@ -416,16 +416,18 @@ static void test_pictures(void) {
   ctui_wm_markup_view_set(&g_v, ctui_wm_markup_html(page, strlen(page)));
   ctui_wm_drawn_under_begin(&g_u);
   draw();
-  const CTUI_CELL *a = cell(1, 0), *b = cell(2, 3);
+  /* 2 lines high: in the line after "x ", its top row risen over it */
+  const CTUI_CELL *a = cell(0, 2), *b = cell(1, 5);
   CTUI_CELL paper = g_roles[CTUI_WM_MARKUP_TEXT];
   CTUI_TEST_ASSERT(
       g_pic_id && a->ch == CTUI_GFX_KITTY_PLACEHOLDER && a->kitty_row == 1 &&
           b->ch == CTUI_GFX_KITTY_PLACEHOLDER && b->kitty_row == 2 &&
-          cell(1, 4)->ch == ' ' && a->fg_b == (g_pic_id & 0xff) &&
+          cell(0, 6)->ch == ' ' && cell(1, 0)->ch == 'x' &&
+          cell(1, 7)->ch == 'y' && a->fg_b == (g_pic_id & 0xff) &&
           a->color_mode == CTUI_COLOR_MODE_RGB && a->bg_r == paper.bg_r &&
           a->bg_g == paper.bg_g,
-      "32 x 32 px: 4 x 2 cells of kitty's placeholders, a row "
-      "of the image each, on the paper (id %u)",
+      "32 x 32 px: 4 x 2 cells of kitty's placeholders in the line, a "
+      "row of the image each, on the paper (id %u)",
       g_pic_id);
   char path[512];
   snprintf(path, sizeof path, "%s/ctui-wm/pic-%016x-36x40.png", g_drawn_root,
