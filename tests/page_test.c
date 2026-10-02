@@ -449,6 +449,56 @@ static void test_visited(CTUI_WM_FETCH *fx) {
   ctui_wm_visited_free(&v);
 }
 
+/* n6: several pages back or forward at once (Go's list), the titles the
+ * history keeps, the source shown, an own page under about: */
+static void test_go(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  ctui_wm_page_open(&p, "https://a.test/start");
+  settle(&p);
+  ctui_wm_page_open(&p, "https://a.test/readme");
+  settle(&p);
+  ctui_wm_page_open(&p, "https://a.test/notes.txt");
+  settle(&p);
+  CTUI_TEST_ASSERT(p.nback == 2 && !strcmp(p.back[0].title, "Start") &&
+                       !strcmp(p.back[1].title, "https://a.test/readme"),
+                   "the pages left keep their titles ('%s' '%s')",
+                   p.back[0].title, p.back[1].title);
+  CTUI_TEST_ASSERT(!ctui_wm_page_go(&p, -3) && !ctui_wm_page_go(&p, 1) &&
+                       ctui_wm_page_go(&p, -2) && settle(&p) &&
+                       !strcmp(p.cur.url, "https://a.test/start") &&
+                       p.nback == 0 && p.nfwd == 2 &&
+                       !strcmp(p.fwd[1].url, "https://a.test/readme") &&
+                       !strcmp(p.fwd[0].url, "https://a.test/notes.txt"),
+                   "two back at once: the passed one nearest ahead");
+  CTUI_TEST_ASSERT(ctui_wm_page_go(&p, 2) && settle(&p) &&
+                       !strcmp(p.cur.url, "https://a.test/notes.txt") &&
+                       p.nback == 2 && p.nfwd == 0 &&
+                       !strcmp(p.back[1].url, "https://a.test/readme"),
+                   "and two forward again");
+  ctui_wm_page_go(&p, -2);
+  settle(&p);
+  ctui_wm_page_set_source(&p, 1);
+  settle(&p);
+  CTUI_TEST_ASSERT(has_line(&p, "<title>Start</title>") && p.source,
+                   "the source: the page's bytes as text (%s)", vline(&p, 0));
+  ctui_wm_page_show_html(&p, "about:keys",
+                         "<title>Keys</title><p>the keys page</p>");
+  settle(&p);
+  CTUI_TEST_ASSERT(!strcmp(p.cur.url, "about:keys") && !p.source &&
+                       !strcmp(p.title, "Keys") &&
+                       has_line(&p, "the keys page") && p.nfwd == 0 &&
+                       p.nback == 1,
+                   "an own page: shown under its about: address, the one "
+                   "before it behind, the source off");
+  CTUI_TEST_ASSERT(ctui_wm_page_back(&p) && settle(&p) &&
+                       !strcmp(p.cur.url, "https://a.test/start") &&
+                       ctui_wm_page_forward(&p) && settle(&p) &&
+                       has_line(&p, "the keys page"),
+                   "back from it and forward to it again, from its bytes");
+  ctui_wm_page_free(&p);
+}
+
 static CTUI_KEYPRESS_EVENT_DATA key(CTUI_KEYTYPE t, unsigned mods) {
   return (CTUI_KEYPRESS_EVENT_DATA){.type = t, .mods = mods};
 }
@@ -725,6 +775,7 @@ int main(void) {
   ctui_wm_page_free(&p);
   test_visited(fx);
   test_pictures(fx);
+  test_go(fx);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

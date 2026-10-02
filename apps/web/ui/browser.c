@@ -11,7 +11,9 @@
 #define _GNU_SOURCE
 
 #include "browser.h"
+#include "bookmarks.h"
 #include "inspector.h"
+#include "menus.h"
 #include "results.h"
 
 #include "app/pagectl.h"
@@ -44,7 +46,8 @@ enum { BTN_BACK, BTN_FWD, BTN_LOAD, BTNS };
 enum { TB_BACK, TB_FWD, TB_RELOAD, TB_HOME, TB_STOP, TBS };
 #define TB_COLS 9
 #define TB_ROWS 2
-#define CHROME_ROWS 3
+#define CHROME_ROWS 3 /* below the menu bar: the throbber's */
+#define MENU_ROWS 1
 #define LOC_LABEL "Location:"
 #define LOC_COL 11 /* the field's */
 #define PROG_COLS 16
@@ -57,8 +60,15 @@ enum { TB_BACK, TB_FWD, TB_RELOAD, TB_HOME, TB_STOP, TBS };
 static CTUI_WM_APPSHELL *g_sh;
 static CTUI_APP g_app;
 static CTUI_WIDGET g_bar_w, g_page_w, g_tree_w, g_status_w;
+static int chrome(int cols);
 static CTUI_WM_PAGE g_page;
 static CTUI_WM_VISITED g_visited; /* the pages followed (n3) */
+/* the menu bar (n6): its state, the drop-down's widget and placements,
+ * the user's bookmarks */
+static CTUI_WM_WEB_MENUBAR g_menus;
+static CTUI_WIDGET g_menu_w;
+static CTUI_WM_DRAWN_UNDER g_menu_under;
+static CTUI_WM_BOOKMARKS g_bookmarks;
 static CTUI_WM_FETCH *g_fx;
 /* the sites whose results and wiki articles are pages of ours */
 static CTUI_WM_SITES g_sites;
@@ -262,7 +272,9 @@ static int chrome(int cols) {
   return ctui_wm_drawn_on() && cols >= CHROME_MIN_COLS;
 }
 
-static int top_rows(int cols) { return chrome(cols) ? CHROME_ROWS : 1; }
+static int top_rows(int cols) {
+  return chrome(cols) ? MENU_ROWS + CHROME_ROWS : 1;
+}
 
 /* the throbber's columns: about square over the chrome's rows */
 static int throb_cols(void) {
@@ -289,6 +301,351 @@ static int tb_enabled(int b) {
   }
 }
 
+/* --- the menus (n6) --- */
+
+/* what the menus are made from, now (the strings the page's) */
+static CTUI_WM_WEB_STATE menu_state(void) {
+  static const char *pages[1 + 2 * 64], *marks[64];
+  int n = 0;
+  for (int i = g_page.nback > 64 ? g_page.nback - 64 : 0; i < g_page.nback;
+       i++) {
+    const CTUI_WM_PAGE_STOP *s = &g_page.back[i];
+    pages[n++] = s->title[0] ? s->title : s->url;
+  }
+  int here = n;
+  if (g_page.cur.url) {
+    pages[n++] = g_page.title[0] ? g_page.title : g_page.cur.url;
+  }
+  for (int i = g_page.nfwd - 1, k = 0; i >= 0 && k < 64; i--, k++) {
+    const CTUI_WM_PAGE_STOP *s = &g_page.fwd[i];
+    pages[n++] = s->title[0] ? s->title : s->url;
+  }
+  int nb = g_bookmarks.n < 64 ? g_bookmarks.n : 64;
+  for (int i = 0; i < nb; i++) {
+    marks[i] = g_bookmarks.b[i].title;
+  }
+  return (CTUI_WM_WEB_STATE){.back = g_page.nback,
+                             .fwd = g_page.nfwd,
+                             .loading = g_page.job != 0,
+                             .shown = g_page.cur.url != NULL,
+                             .reader = g_page.reader,
+                             .source = g_page.source,
+                             .tree = ctui_wm_inspector_width(100) > 0,
+                             .pages = pages,
+                             .npages = g_page.cur.url ? n : 0,
+                             .here = here,
+                             .bookmarks = marks,
+                             .nbookmarks = nb};
+}
+
+/* label at (row, col) of self in cell, its '&' letter underlined: its
+ * columns */
+static int menu_label(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
+                      int col, const char *label, const CTUI_CELL *cell) {
+  char text[256];
+  int letter;
+  ctui_wm_web_menus_label(label, text, sizeof text, &letter);
+  int c = 0;
+  for (size_t i = 0; text[i];) {
+    int cw;
+    size_t k = ctui_utf8_cluster(text + i, strlen(text + i), NULL, &cw);
+    if (k == 0) {
+      break;
+    }
+    CTUI_CELL t = *cell;
+    if (c == letter) {
+      t.attr |= CTUI_ATTR_UNDERLINE;
+    }
+    ctui_widget_puts_cell(self, comp, row, col + c, text + i, k, &t);
+    c += cw;
+    i += k;
+  }
+  return c;
+}
+
+/* the menu bar's titles, the open one highlighted */
+static void menu_bar_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  CTUI_CELL face = ctui_wm_pagelook_cell(g_text, g_face, 0);
+  CTUI_CELL hi = ctui_wm_pagelook_cell(g_accent_text, g_accent, 0);
+  for (int m = 0; m < CTUI_WM_WEB_MENUS; m++) {
+    int col = ctui_wm_web_menu_col(m), w = ctui_wm_web_menu_width(m);
+    const CTUI_CELL *c = m == g_menus.open ? &hi : &face;
+    fill(self, comp, 0, col, w, c);
+    menu_label(self, comp, 0, col + 1, ctui_wm_web_menu_title(m), c);
+  }
+}
+
+static void menu_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  if (g_menus.open < 0 || !chrome(comp->cols)) {
+    self->x = self->y = self->w = self->h = 0;
+    return;
+  }
+  int w = ctui_wm_web_menus_cols(&g_menus);
+  int x = ctui_wm_web_menu_col(g_menus.open);
+  w = w > comp->cols ? comp->cols : w;
+  x = x + w > comp->cols ? comp->cols - w : x;
+  int h = g_menus.n;
+  h = MENU_ROWS + h > comp->rows - 1 ? comp->rows - 1 - MENU_ROWS : h;
+  self->x = x;
+  self->y = MENU_ROWS;
+  self->w = w;
+  self->h = h > 0 ? h : 0;
+}
+
+/* the open menu's drop-down: a raised box (95's) under its items, the
+ * cursor's in the accent */
+static void menu_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  ctui_wm_drawn_under_begin(&g_menu_under);
+  if (g_menus.open < 0 || self->w < 4 || self->h < 1) {
+    ctui_wm_drawn_under_end(&g_menu_under);
+    return;
+  }
+  CTUI_CELL face = ctui_wm_pagelook_cell(g_text, g_face, 0);
+  CTUI_CELL hi = ctui_wm_pagelook_cell(g_accent_text, g_accent, 0);
+  CTUI_CELL dim = ctui_wm_pagelook_cell(g_dim, g_face, 0);
+  for (int r = 0; r < self->h; r++) {
+    const CTUI_WM_WEB_ITEM *it = &g_menus.items[r];
+    int sel = r == g_menus.sel;
+    int off = (it->flags & CTUI_WM_WEB_ITEM_OFF) != 0;
+    const CTUI_CELL *c = sel ? &hi : off ? &dim : &face;
+    fill(self, comp, r, 0, self->w, &face);
+    if (sel) {
+      fill(self, comp, r, 1, self->w - 2, &hi);
+    }
+    if (it->flags & CTUI_WM_WEB_ITEM_SEP) {
+      for (int k = 1; k < self->w - 1; k++) {
+        ctui_widget_puts_cell(self, comp, r, k, "\xe2\x94\x80", 3, &dim);
+      }
+    } else {
+      if (it->flags & CTUI_WM_WEB_ITEM_CHECKED) {
+        const char *mark = it->act == CTUI_WM_WEB_ACT_HISTORY ? "\xe2\x80\xa2"
+                                                              : "\xe2\x9c\x93";
+        ctui_widget_puts_cell(self, comp, r, 1, mark, strlen(mark), c);
+      }
+      menu_label(self, comp, r, 3, it->label, c);
+      int kw = ctui_utf8_width(it->keys);
+      if (kw && self->w - 2 - kw > 4) {
+        ctui_widget_puts_cell(self, comp, r, self->w - 2 - kw, it->keys,
+                              strlen(it->keys), c);
+      }
+    }
+    CTUI_WM_CONTROL box = {
+        .kind = CTUI_WM_CTL_BOX,
+        .span = self->w,
+        .box = CTUI_WM_BOX_OUTSET,
+        .sides = 0xf,
+        .place = (uint8_t)((r == 0 ? CTUI_WM_BOX_TOP : 0) |
+                           (r == self->h - 1 ? CTUI_WM_BOX_BOTTOM : 0) |
+                           CTUI_WM_BOX_FLUSH | CTUI_WM_BOX_FLUSH_X |
+                           CTUI_WM_BOX_THICK),
+        .under = CTUI_WM_CTL_TINT | g_face,
+        .fill = CTUI_WM_CTL_TINT | g_face};
+    if (ctui_wm_drawn_under_z(&g_menu_under, self, r, 0, &box, self->w, 1,
+                              CTUI_WM_DRAWN_UNDER_Z + 8)) {
+      /* its edges show where the cells are bare: all but the cursor's */
+      bare(self, comp, r, 0, sel ? 1 : self->w,
+           off || (it->flags & CTUI_WM_WEB_ITEM_SEP) ? g_dim : g_text, -1, -1);
+      if (sel) {
+        bare(self, comp, r, self->w - 1, 1, g_text, -1, -1);
+      }
+    }
+  }
+  ctui_wm_drawn_under_end(&g_menu_under);
+}
+
+/* the drop-down laid out again (opened, closed, another menu) */
+static void menus_changed(void) { ctui_widget_init(&g_menu_w, g_app.comp); }
+
+static void edit(int on);
+static void go_home(void);
+static void did(int what);
+
+/* Help's pages: ctui-web's own, shown like a page */
+static const char KEYS_PAGE[] =
+    "<html><head><title>ctui-web: keys</title></head><body><h1>Keys</h1>"
+    "<table><tr><th>Key<th>What it does"
+    "<tr><td>Tab / Shift+Tab<td>the next / previous link"
+    "<tr><td>Enter<td>follow the selected link"
+    "<tr><td>Backspace, Alt+Left<td>back"
+    "<tr><td>Alt+Right<td>forward"
+    "<tr><td>Ctrl+R, F5<td>reload past the cache"
+    "<tr><td>Esc<td>stop loading"
+    "<tr><td>Ctrl+L, F6, g<td>the address bar"
+    "<tr><td>r<td>reader mode on or off"
+    "<tr><td>t<td>the element tree"
+    "<tr><td>o<td>the link (else the page) in your browser"
+    "<tr><td>y<td>copy the link's (else the page's) address"
+    "<tr><td>Ctrl+D<td>bookmark the page"
+    "<tr><td>F10, Alt+F/E/V/G/B/H<td>the menus"
+    "<tr><td>q<td>quit</table></body></html>";
+
+static const char ABOUT_PAGE[] =
+    "<html><head><title>About ctui-web</title></head><body>"
+    "<h1>ctui-web</h1><p>An opinionated mid-90s web browser in the look: "
+    "Netscape Navigator 2 and 3 as the model, drawn in the terminal by "
+    "<a href=\"https://github.com/kovidgoyal/kitty\">kitty</a>, part of "
+    "ctui-wm.</p><hr><p>Pages are read, never run: no scripts. Their "
+    "style sheets count where a terminal can follow them, their pictures "
+    "come in 216 colours.</p></body></html>";
+
+/* what a menu's item does */
+static void menu_act(int act, int arg) {
+  char url[4096];
+  switch (act) {
+  case CTUI_WM_WEB_ACT_OPEN:
+    edit(1);
+    break;
+  case CTUI_WM_WEB_ACT_OUTSIDE:
+    if (ctui_wm_page_link(&g_page, url, sizeof url) == 0) {
+      open_outside(url);
+    }
+    break;
+  case CTUI_WM_WEB_ACT_QUIT:
+    ctui_app_quit();
+    break;
+  case CTUI_WM_WEB_ACT_COPY:
+    if (ctui_wm_page_link(&g_page, url, sizeof url) == 0) {
+      copy(url);
+    }
+    break;
+  case CTUI_WM_WEB_ACT_RELOAD:
+    ctui_wm_page_reload(&g_page);
+    break;
+  case CTUI_WM_WEB_ACT_STOP:
+    ctui_wm_page_stop(&g_page);
+    break;
+  case CTUI_WM_WEB_ACT_READER:
+    ctui_wm_page_set_reader(&g_page, !g_page.reader);
+    break;
+  case CTUI_WM_WEB_ACT_SOURCE:
+    ctui_wm_page_set_source(&g_page, !g_page.source);
+    status(0, g_page.source ? "the document's source" : "");
+    break;
+  case CTUI_WM_WEB_ACT_TREE: {
+    CTUI_KEYPRESS_EVENT_DATA t = {.type = CTUI_KEY_CHAR, .ch = 't'};
+    ctui_wm_inspector_key(&t);
+    ctui_widget_init(&g_page_w, g_app.comp);
+    ctui_widget_init(&g_tree_w, g_app.comp);
+    break;
+  }
+  case CTUI_WM_WEB_ACT_BACK:
+    did(ctui_wm_page_back(&g_page) ? CTUI_WM_PAGE_DONE : CTUI_WM_PAGE_START);
+    break;
+  case CTUI_WM_WEB_ACT_FORWARD:
+    ctui_wm_page_forward(&g_page);
+    break;
+  case CTUI_WM_WEB_ACT_HOME:
+    go_home();
+    break;
+  case CTUI_WM_WEB_ACT_HISTORY:
+    ctui_wm_page_go(&g_page, arg);
+    break;
+  case CTUI_WM_WEB_ACT_ADD_BOOKMARK:
+    if (g_page.cur.url) {
+      int rc =
+          ctui_wm_bookmarks_add(&g_bookmarks, g_page.cur.url, g_page.title);
+      status(rc < 0,
+             rc > 0    ? "bookmarked: %s"
+             : rc == 0 ? "already bookmarked: %s"
+                       : "couldn't save the bookmarks (%s)",
+             rc < 0 ? g_bookmarks.path : g_page.title);
+    }
+    break;
+  case CTUI_WM_WEB_ACT_BOOKMARK:
+    if (arg >= 0 && arg < g_bookmarks.n) {
+      go(g_bookmarks.b[arg].url);
+    }
+    break;
+  case CTUI_WM_WEB_ACT_KEYS:
+    ctui_wm_page_show_html(&g_page, "about:keys", KEYS_PAGE);
+    break;
+  case CTUI_WM_WEB_ACT_ABOUT:
+    ctui_wm_page_show_html(&g_page, "about:ctui-web", ABOUT_PAGE);
+    break;
+  default:
+    break;
+  }
+}
+
+/* a key for the menus (where the chrome is drawn): 1 if theirs */
+static int menu_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  if (!chrome(g_bar_w.w)) {
+    return 0;
+  }
+  CTUI_WM_WEB_STATE st = menu_state();
+  int was = g_menus.open, act, arg;
+  int rc = ctui_wm_web_menus_key(&g_menus, kp, &st, &act, &arg);
+  if (g_menus.open != was || rc == 2) {
+    menus_changed();
+  }
+  if (rc == 2) {
+    menu_act(act, arg);
+  }
+  return rc != 0;
+}
+
+/* the mouse over the menu bar or the drop-down: 1 if theirs. A title
+ * pressed opens its menu (again: closes it), the pointer over another
+ * title while one is open opens that one, over an item puts the cursor
+ * there; an item is chosen when let go over it (95's), a press anywhere
+ * else closes the menu. */
+static int menu_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
+  if (!chrome(g_bar_w.w)) {
+    return 0;
+  }
+  int on_bar = m->row == g_bar_w.y && m->col >= g_bar_w.x;
+  int title = on_bar ? ctui_wm_web_menu_at(m->col - g_bar_w.x) : -1;
+  int in_drop =
+      g_menus.open >= 0 && ctui_widget_contains(&g_menu_w, m->row, m->col);
+  int item =
+      in_drop ? ctui_wm_web_menus_item_at(&g_menus, m->row - g_menu_w.y) : -1;
+  CTUI_WM_WEB_STATE st;
+  if (m->action == CTUI_MOUSE_MOTION) {
+    if (g_menus.open < 0) {
+      return 0;
+    }
+    if (title >= 0 && title != g_menus.open) {
+      st = menu_state();
+      ctui_wm_web_menus_open(&g_menus, title, &st);
+      menus_changed();
+    } else if (in_drop && item >= 0 &&
+               !(g_menus.items[item].flags & CTUI_WM_WEB_ITEM_OFF)) {
+      g_menus.sel = item;
+    }
+    return 1;
+  }
+  if (m->button != 0 && m->action != CTUI_MOUSE_RELEASE) {
+    return g_menus.open >= 0 && (in_drop || on_bar);
+  }
+  if (m->action == CTUI_MOUSE_PRESS) {
+    if (title >= 0) {
+      if (title == g_menus.open) {
+        ctui_wm_web_menus_close(&g_menus);
+      } else {
+        st = menu_state();
+        ctui_wm_web_menus_open(&g_menus, title, &st);
+      }
+      menus_changed();
+      return 1;
+    }
+    if (g_menus.open >= 0 && !in_drop) {
+      ctui_wm_web_menus_close(&g_menus);
+      menus_changed();
+      return 1; /* the press only closes it */
+    }
+    return in_drop;
+  }
+  if (m->action == CTUI_MOUSE_RELEASE && in_drop && item >= 0 &&
+      !(g_menus.items[item].flags & CTUI_WM_WEB_ITEM_OFF)) {
+    int act = g_menus.items[item].act, arg = g_menus.items[item].arg;
+    ctui_wm_web_menus_close(&g_menus);
+    menus_changed();
+    menu_act(act, arg);
+    return 1;
+  }
+  return in_drop;
+}
+
 /* the stop sign's red */
 #define STOP_RED 0xc02020u
 
@@ -300,9 +657,11 @@ static void bar_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       CTUI_WM_PICTO_HOME, CTUI_WM_PICTO_STOP};
   const CTUI_STYLE *st = &g_sh->style;
   CTUI_CELL face = ctui_wm_pagelook_cell(g_text, g_face, 0);
-  for (int r = 0; r < CHROME_ROWS; r++) {
+  for (int r = 0; r < MENU_ROWS + CHROME_ROWS; r++) {
     fill(self, comp, r, 0, self->w, &face);
   }
+  menu_bar_draw(self, comp);
+  const int R = MENU_ROWS; /* the toolbar's first row */
   ctui_wm_drawn_under_begin(&g_bar_under);
   for (int b = 0; b < TBS; b++) {
     int on = tb_enabled(b), col = b * TB_COLS;
@@ -315,31 +674,32 @@ static void bar_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                          .tint =
                              b == TB_STOP ? CTUI_WM_CTL_TINT | STOP_RED : 0};
     int lw = ctui_utf8_width(labels[b]);
-    ctui_widget_puts_cell(self, comp, 1, col + (TB_COLS - lw) / 2, labels[b],
-                          strlen(labels[b]), &face);
-    if (ctui_wm_drawn_under_rows(&g_bar_under, self, 0, col, &c, TB_COLS,
+    ctui_widget_puts_cell(self, comp, R + 1, col + (TB_COLS - lw) / 2,
+                          labels[b], strlen(labels[b]), &face);
+    if (ctui_wm_drawn_under_rows(&g_bar_under, self, R, col, &c, TB_COLS,
                                  TB_ROWS)) {
       for (int r = 0; r < TB_ROWS; r++) {
-        bare(self, comp, r, col, TB_COLS, on ? g_text : g_dim, -1, -1);
+        bare(self, comp, R + r, col, TB_COLS, on ? g_text : g_dim, -1, -1);
       }
     } else if (!on) {
-      recolour(self, comp, 1, col, TB_COLS, g_dim, g_face, -1, -1, 0, 0);
+      recolour(self, comp, R + 1, col, TB_COLS, g_dim, g_face, -1, -1, 0, 0);
     }
   }
   int tc = throb_cols(), tcol = self->w - tc;
-  ctui_widget_puts_cell(self, comp, 2, 1, LOC_LABEL, strlen(LOC_LABEL), &face);
+  ctui_widget_puts_cell(self, comp, R + 2, 1, LOC_LABEL, strlen(LOC_LABEL),
+                        &face);
   int fw = tcol - 1 - LOC_COL;
   CTUI_WM_CONTROL field = {.kind = CTUI_WM_CTL_FIELD};
   addr_follow();
   g_addr.style = st;
   g_addr.placeholder = "an address, or words to search";
-  ctui_entry_draw(self, comp, 2, LOC_COL + 1, fw - 2, &g_addr, g_editing);
-  if (ctui_wm_drawn_under(&g_bar_under, self, 2, LOC_COL, &field, fw)) {
-    bare(self, comp, 2, LOC_COL, fw, g_editing ? g_text : g_dim, st->sel_fg,
+  ctui_entry_draw(self, comp, R + 2, LOC_COL + 1, fw - 2, &g_addr, g_editing);
+  if (ctui_wm_drawn_under(&g_bar_under, self, R + 2, LOC_COL, &field, fw)) {
+    bare(self, comp, R + 2, LOC_COL, fw, g_editing ? g_text : g_dim, st->sel_fg,
          st->sel_bg);
   } else {
-    recolour(self, comp, 2, LOC_COL, fw, g_editing ? g_text : g_dim, g_field,
-             st->sel_fg, st->sel_bg, g_accent_text, g_accent);
+    recolour(self, comp, R + 2, LOC_COL, fw, g_editing ? g_text : g_dim,
+             g_field, st->sel_fg, st->sel_bg, g_accent_text, g_accent);
   }
   ctui_wm_drawn_under_end(&g_bar_under);
   /* the throbber: the logo, busy while the page's fetches run */
@@ -350,9 +710,9 @@ static void bar_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
                            g_loading ? (int)(g_frame % THROB_FRAMES) + 1 : 0,
                        .max = THROB_FRAMES};
   unsigned id = l ? ctui_wm_drawn_id(&t, l, tc, CHROME_ROWS) : 0;
-  ctui_wm_drawn_put(self, comp, 0, tcol, id, tc, CHROME_ROWS, st->bg);
+  ctui_wm_drawn_put(self, comp, R, tcol, id, tc, CHROME_ROWS, st->bg);
   for (int r = 0; r < CHROME_ROWS; r++) {
-    recolour(self, comp, r, tcol, tc, g_text, g_face, -1, -1, 0, 0);
+    recolour(self, comp, R + r, tcol, tc, g_text, g_face, -1, -1, 0, 0);
   }
 }
 
@@ -719,6 +1079,15 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     }
     return 1;
   }
+  if (menu_key(kp)) {
+    return 1;
+  }
+  if (kp->type == CTUI_KEY_CHAR &&
+      (kp->ch == 0x04 ||
+       ((kp->mods & CTUI_MOD_CTRL) && (kp->ch == 'd' || kp->ch == 'D')))) {
+    menu_act(CTUI_WM_WEB_ACT_ADD_BOOKMARK, 0);
+    return 1;
+  }
   int tree_was = ctui_wm_inspector_width(100);
   if (ctui_wm_inspector_key(kp)) {
     if (ctui_wm_inspector_width(100) != tree_was) {
@@ -801,8 +1170,8 @@ static void tb_act(int b) {
 /* the drawn chrome's toolbar: a button held down and let go over it (as
  * 95's), the field clicked into */
 static int chrome_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
-  int row = m->row - g_bar_w.y, col = m->col - g_bar_w.x;
-  int b = row < TB_ROWS && col < TBS * TB_COLS ? col / TB_COLS : -1;
+  int row = m->row - g_bar_w.y - MENU_ROWS, col = m->col - g_bar_w.x;
+  int b = row >= 0 && row < TB_ROWS && col < TBS * TB_COLS ? col / TB_COLS : -1;
   if (m->action == CTUI_MOUSE_RELEASE && g_pressed >= 0) {
     int was = g_pressed;
     g_pressed = -1;
@@ -830,6 +1199,9 @@ static int chrome_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
 static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (menu_mouse(m)) {
+    return 1;
+  }
   if (m->action == CTUI_MOUSE_MOTION) {
     int link =
         ctui_wm_markup_view_link_at(&g_page.view, &g_page_w, m->row, m->col);
@@ -957,6 +1329,10 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
     g_page.visited = &g_visited;
   }
   ctui_wm_sites_load(&g_sites);
+  char bpath[4096];
+  ctui_wm_bookmarks_load(
+      &g_bookmarks,
+      ctui_wm_bookmarks_path(bpath, sizeof bpath) == 0 ? bpath : NULL);
   g_page.src = &g_source;
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
   if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
@@ -978,10 +1354,14 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   g_tree_w =
       ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_inspector_render, tree_layout);
   g_status_w = ctui_widget_make(0, 0, 0, 0, NULL, status_render, status_layout);
+  g_menu_w = ctui_widget_make(0, 0, 0, 0, NULL, menu_render, menu_layout);
+  ctui_wm_web_menus_init(&g_menus);
   ctui_wm_inspector_init(&(CTUI_WM_INSPECTOR){
       .page = &g_page, .style = &g_sh->style, .status = status, .copy = copy});
-  CTUI_WIDGET *widgets[] = {&g_bar_w, &g_page_w, &g_tree_w, &g_status_w};
-  if (ctui_app_init(&g_app, widgets, 4, rows, cols) != 0) {
+  /* the drop-down last: over the rest */
+  CTUI_WIDGET *widgets[] = {&g_bar_w, &g_page_w, &g_tree_w, &g_status_w,
+                            &g_menu_w};
+  if (ctui_app_init(&g_app, widgets, 5, rows, cols) != 0) {
     ctui_shutdown();
     ctui_wm_fetch_free(g_fx);
     fprintf(stderr, "ctui-web: can't set up the app\n");
@@ -1002,7 +1382,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   }
   /* laid out again now that whether controls are drawn is known: the
    * drawn chrome is taller */
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 5; i++) {
     ctui_widget_init(widgets[i], g_app.comp);
   }
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &g_bar_w, on_key);
@@ -1031,6 +1411,9 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   ctui_wm_page_free(&g_page);
   ctui_wm_pagectl_pictures_clear();
   ctui_wm_visited_free(&g_visited);
+  ctui_wm_bookmarks_free(&g_bookmarks);
+  free(g_menu_under.put);
+  free(g_menu_under.next);
   ctui_wm_fetch_free(g_fx);
   ctui_wm_sites_free(&g_sites);
   ctui_app_free(&g_app);

@@ -183,6 +183,7 @@ static void leave(CTUI_WM_PAGE *p, CTUI_WM_PAGE_STOP *s) {
   *s = p->cur;
   s->top = p->view.top;
   s->sel = p->view.sel;
+  snprintf(s->title, sizeof s->title, "%s", p->title);
   memset(&p->cur, 0, sizeof p->cur);
 }
 
@@ -344,7 +345,9 @@ static int show(CTUI_WM_PAGE *p, int top, int sel) {
   int md = type_is(type, "text/markdown") || type_is(type, "text/x-markdown") ||
            (type_is(type, "text/plain") &&
             (!strcmp(ext, "md") || !strcmp(ext, "markdown")));
-  if (md) {
+  if (p->source) {
+    doc = ctui_wm_markup_text(u.s, u.len);
+  } else if (md) {
     doc = ctui_wm_markup_md(u.s, u.len);
   } else if (type_is(type, "text/plain") || type_is(type, "text/x-diff") ||
              type_is(type, "text/css") || type_is(type, "text/csv")) {
@@ -652,6 +655,7 @@ int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url) {
     return -1;
   }
   p->refreshes = 0;
+  p->source = 0; /* another page: itself, not its source */
   return fetch(p, url, 1, 1);
 }
 
@@ -684,6 +688,7 @@ int ctui_wm_page_reload(CTUI_WM_PAGE *p) {
 static void go_to(CTUI_WM_PAGE *p, CTUI_WM_PAGE_STOP *s) {
   ctui_wm_page_stop(p);
   p->err[0] = '\0';
+  p->source = 0;
   if (s->body || (p->cur.url && same_doc(s->url, p->cur.url) && p->cur.body)) {
     if (!s->body) {
       /* a place in the same page: its bytes are the shown ones */
@@ -737,12 +742,76 @@ static int step(CTUI_WM_PAGE *p, CTUI_WM_PAGE_STOP *from, int *nfrom,
   return 1;
 }
 
+int ctui_wm_page_go(CTUI_WM_PAGE *p, int delta) {
+  CTUI_WM_PAGE_STOP *from = delta < 0 ? p->back : p->fwd;
+  int *nfrom = delta < 0 ? &p->nback : &p->nfwd;
+  CTUI_WM_PAGE_STOP **to = delta < 0 ? &p->fwd : &p->back;
+  int *nto = delta < 0 ? &p->nfwd : &p->nback;
+  int *capto = delta < 0 ? &p->capfwd : &p->capback;
+  int n = delta < 0 ? -delta : delta;
+  if (n == 0 || n > *nfrom) {
+    return 0;
+  }
+  /* those passed over go to the other side, nearest last (on top) */
+  CTUI_WM_PAGE_STOP here;
+  leave(p, &here);
+  if (here.url && push(to, nto, capto, &here) != 0) {
+    stop_free(&here);
+  }
+  for (int i = 1; i < n; i++) {
+    CTUI_WM_PAGE_STOP s = from[--*nfrom];
+    if (push(to, nto, capto, &s) != 0) {
+      stop_free(&s);
+    }
+  }
+  CTUI_WM_PAGE_STOP s = from[--*nfrom];
+  go_to(p, &s);
+  stop_free(&s);
+  trim(p);
+  return 1;
+}
+
 int ctui_wm_page_back(CTUI_WM_PAGE *p) {
   return step(p, p->back, &p->nback, &p->fwd, &p->nfwd, &p->capfwd);
 }
 
 int ctui_wm_page_forward(CTUI_WM_PAGE *p) {
   return step(p, p->fwd, &p->nfwd, &p->back, &p->nback, &p->capback);
+}
+
+int ctui_wm_page_show_html(CTUI_WM_PAGE *p, const char *url, const char *html) {
+  char *u = strdup(url), *b = strdup(html);
+  if (!u || !b) {
+    free(u);
+    free(b);
+    return -1;
+  }
+  ctui_wm_page_stop(p);
+  if (p->cur.url) {
+    CTUI_WM_PAGE_STOP here;
+    leave(p, &here);
+    if (push(&p->back, &p->nback, &p->capback, &here) != 0) {
+      stop_free(&here);
+    }
+    stack_clear(p->fwd, &p->nfwd);
+  }
+  stop_free(&p->cur);
+  p->cur.url = u;
+  p->cur.body = b;
+  p->cur.len = strlen(b);
+  snprintf(p->cur.type, sizeof p->cur.type, "text/html; charset=utf-8");
+  p->source = 0;
+  p->err[0] = '\0';
+  trim(p);
+  show(p, -1, -1);
+  return 0;
+}
+
+void ctui_wm_page_set_source(CTUI_WM_PAGE *p, int on) {
+  p->source = on != 0;
+  if (p->cur.body) {
+    show(p, -1, -1);
+  }
 }
 
 void ctui_wm_page_set_reader(CTUI_WM_PAGE *p, int on) {

@@ -31,7 +31,8 @@ sites.json, filled URLs, OpenSearch descriptions, templates, .mozlz4 and
 search.json, DuckDuckGo's bangs, the launcher's search lines, ctui-web's
 pages made from APIs' answers), css (HTML's element tree, CSS selectors
 matched on it, each match's own selector, ctui-web's outline of it), img
-(a web page's pictures: plugins/img's decoders, scaled to a size).
+(a web page's pictures: plugins/img's decoders, scaled to a size),
+bookmarks (ctui-web's Netscape-format bookmarks, read and written back).
 """
 import argparse
 import glob
@@ -351,6 +352,13 @@ def seeds(name):
         cache = sorted(glob.glob(os.path.expanduser(
             "~/.cache/ctui-wm/icons/*.png")))[:20]
         return [read(f) for f in cases + cache]
+    if name == "bookmarks":
+        return [b"<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n<DT><H3>F</H3>"
+                b"\n<DL><p>\n<DT><A HREF=\"https://k.org/\" ADD_DATE=\"2\">"
+                b"kitty\n term</A>\n</DL><p>\n<DT><a href='https://a/?x=1&amp;"
+                b"y=2'>A &amp; B &lt;</a>\n<DT><A ICON=x HREF=https://b/>b</A>"
+                b"\n<DT><A>none</A>\n</DL>\n",
+                b"<A HREF=\"&quot;\">&nbsp; x  &#39;</A><a\thref=y>"]
     if name == "img":
         cases = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "img",
                                               "*")))

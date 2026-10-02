@@ -159,7 +159,8 @@ static unsigned char *gif_rgba(const void *data, size_t len, int *w, int *h,
   int trans = -1;
   GifRecordType rt;
   SavedImage *im = NULL;
-  while (!im && DGifGetRecordType(g, &rt) == GIF_OK && rt != TERMINATE_RECORD_TYPE) {
+  while (!im && DGifGetRecordType(g, &rt) == GIF_OK &&
+         rt != TERMINATE_RECORD_TYPE) {
     if (rt == EXTENSION_RECORD_TYPE) {
       int code;
       GifByteType *ext;
@@ -271,8 +272,7 @@ static unsigned char *webp_rgba(const void *data, size_t len, int *w, int *h,
     snprintf(err, cap, "out of memory");
     return NULL;
   }
-  if (!WebPDecodeRGBAInto(data, len, px, (size_t)ww * (size_t)wh * 4,
-                          ww * 4)) {
+  if (!WebPDecodeRGBAInto(data, len, px, (size_t)ww * (size_t)wh * 4, ww * 4)) {
     snprintf(err, cap, "WebP: can't decode it");
     free(px);
     return NULL;

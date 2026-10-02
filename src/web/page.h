@@ -44,7 +44,8 @@ typedef struct {
   char *body; /* its bytes as they came (NULL once dropped: fetched again) */
   size_t len;
   char type[128];
-  int top, sel; /* its place when left */
+  int top, sel;    /* its place when left */
+  char title[160]; /* its title when left ("" for the one shown) */
 } CTUI_WM_PAGE_STOP;
 
 /* a linked style sheet, kept by its URL */
@@ -77,6 +78,7 @@ typedef struct {
   CTUI_WM_FETCH *fx;
   const CTUI_WM_PAGE_SOURCE *src; /* the app's to set, NULL = none */
   int reader;                     /* reader mode (on after init) */
+  int source; /* the page's source as it came, as plain text (View's) */
   /* shown: its URL (after redirects, its fragment kept; NULL = none yet),
    * bytes, title (the page's <title>, else the URL) */
   CTUI_WM_PAGE_STOP cur;
@@ -128,6 +130,14 @@ void ctui_wm_page_stop(CTUI_WM_PAGE *p);
 /* back / forward one page: 1, or 0 if there's none that way */
 int ctui_wm_page_back(CTUI_WM_PAGE *p);
 int ctui_wm_page_forward(CTUI_WM_PAGE *p);
+/* delta pages back (negative) or forward at once (Go's list): 1, or 0
+ * if there aren't that many that way */
+int ctui_wm_page_go(CTUI_WM_PAGE *p, int delta);
+/* html (the app's own page: Help's) shown under url ("about:keys"), the
+ * page shown going onto the back stack: 0, or -1 without memory */
+int ctui_wm_page_show_html(CTUI_WM_PAGE *p, const char *url, const char *html);
+/* the page's source shown (as plain text) or the page again */
+void ctui_wm_page_set_source(CTUI_WM_PAGE *p, int on);
 /* reader mode on or off, the shown page parsed again */
 void ctui_wm_page_set_reader(CTUI_WM_PAGE *p, int on);
 

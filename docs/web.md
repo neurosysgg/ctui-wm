@@ -49,6 +49,18 @@ under the pointer goes), a progress bar over the page and its style
 sheets (filling over and over when the server doesn't say how big
 they are), and the keys. Over a link the pointer is a hand.
 
+Above the toolbar, **the menu bar**: File (Open Location, Open in
+Browser, Quit), Edit (Copy Address), View (Reload, Stop Loading, Reader
+Mode, Document Source -- the page's bytes as text -- and the Element
+Tree), Go (Back, Forward, Home, then the pages back and forward, newest
+first, the one shown marked: one chosen goes there in one step),
+Bookmarks (Add Bookmark, then yours) and Help (the keys, About). F10 or
+alt + a title's letter opens one, the arrows move, an item's underlined
+letter or Enter chooses; with the mouse as in 95 (press a title, let go
+over an item). The bookmarks are a file in Netscape's own format,
+`~/.local/share/ctui-web/bookmarks.html`: an export from Firefox (or any
+browser) put there is read as it is (folders flattened).
+
 **Pictures**, there too: a page's images (PNG, JPEG, GIF -- its first
 frame -- and WebP, `data:` ones too; not SVG or AVIF yet) come with it
 and are drawn in the page the way a 90s browser on a 256-colour screen
@@ -198,6 +210,8 @@ honoured) come the same way and cascade before it.
 | n / N | the next / previous one found |
 | t | the page's element tree at the right (below) |
 | Esc | stop a page coming; else close the tree, then clear what's marked |
+| ctrl+d | bookmark the page |
+| F10, alt+f / e / v / g / b / h | the menus (in kitty with a look) |
 | q | quit |
 
 ## Looking inside a page

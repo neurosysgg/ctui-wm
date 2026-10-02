@@ -1,0 +1,206 @@
+/* ctui-web's menus (apps/web/menus.c): the bar's titles and where they
+ * are, each menu made from the browser's state (greyed items, checks, Go's
+ * pages newest first with the shown one marked, bookmarks), the keys
+ * (F10, Alt + a letter, arrows skipping what can't be chosen, an item's
+ * letter, Enter, Esc) -- and the bookmarks file (apps/web/bookmarks.c):
+ * Netscape's format read (a Firefox export's folders flattened, entities)
+ * and written back. */
+#define _GNU_SOURCE
+
+#include "web/bookmarks.h"
+#include "web/menus.h"
+
+#include "ctui.h"
+#include "ctui_test.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static CTUI_KEYPRESS_EVENT_DATA key(CTUI_KEYTYPE t, unsigned mods,
+                                    uint32_t ch) {
+  return (CTUI_KEYPRESS_EVENT_DATA){.type = t, .mods = mods, .ch = ch};
+}
+
+static void test_bar(void) {
+  char out[64];
+  int letter;
+  ctui_wm_web_menus_label("&Bookmarks", out, sizeof out, &letter);
+  CTUI_TEST_ASSERT(!strcmp(out, "Bookmarks") && letter == 0,
+                   "a label without its '&', its letter's column");
+  ctui_wm_web_menus_label("Rea&der && more", out, sizeof out, &letter);
+  CTUI_TEST_ASSERT(!strcmp(out, "Reader & more") && letter == 3,
+                   "'&&' an '&': '%s' %d", out, letter);
+  CTUI_TEST_ASSERT(ctui_wm_web_menu_col(CTUI_WM_WEB_MENU_FILE) == 0 &&
+                       ctui_wm_web_menu_width(CTUI_WM_WEB_MENU_FILE) == 6 &&
+                       ctui_wm_web_menu_col(CTUI_WM_WEB_MENU_EDIT) == 6 &&
+                       ctui_wm_web_menu_at(0) == CTUI_WM_WEB_MENU_FILE &&
+                       ctui_wm_web_menu_at(6) == CTUI_WM_WEB_MENU_EDIT &&
+                       ctui_wm_web_menu_at(23) == CTUI_WM_WEB_MENU_BOOKMARKS &&
+                       ctui_wm_web_menu_at(200) == -1,
+                   "the titles from column 0, a column either side");
+}
+
+static void test_menus(void) {
+  const char *pages[] = {"First", "Second", "Here", "Ahead"};
+  const char *marks[] = {"Kitty", "A & B"};
+  CTUI_WM_WEB_STATE st = {.back = 2,
+                          .fwd = 1,
+                          .shown = 1,
+                          .reader = 1,
+                          .pages = pages,
+                          .npages = 4,
+                          .here = 2,
+                          .bookmarks = marks,
+                          .nbookmarks = 2};
+  CTUI_WM_WEB_MENUBAR mb;
+  ctui_wm_web_menus_init(&mb);
+  int act, arg;
+  CTUI_KEYPRESS_EVENT_DATA k = key(CTUI_KEY_CHAR, 0, 'x');
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 0 &&
+                       mb.open == -1,
+                   "closed: a plain key isn't theirs");
+  k = key(CTUI_KEY_CHAR, CTUI_MOD_ALT, 'g');
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 1 &&
+                       mb.open == CTUI_WM_WEB_MENU_GO && mb.sel == 0,
+                   "Alt+G opens Go, the cursor on Back");
+  /* Back, Forward, Home, ---, Ahead, Here (marked), Second, First */
+  CTUI_TEST_ASSERT(mb.n == 8 &&
+                       (mb.items[3].flags & CTUI_WM_WEB_ITEM_SEP) &&
+                       !strcmp(mb.items[4].label, "&1 Ahead") &&
+                       mb.items[4].arg == 1 &&
+                       !strcmp(mb.items[5].label, "&2 Here") &&
+                       (mb.items[5].flags & CTUI_WM_WEB_ITEM_CHECKED) &&
+                       mb.items[5].arg == 0 && mb.items[7].arg == -2 &&
+                       mb.items[7].act == CTUI_WM_WEB_ACT_HISTORY,
+                   "Go's pages newest first, numbered, the shown one marked, "
+                   "each a step back or forward (%d)",
+                   mb.n);
+  k = key(CTUI_KEY_UP, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(mb.sel == 7, "Up from the first wraps to the last");
+  k = key(CTUI_KEY_CHAR, 0, '4');
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 2 &&
+                       act == CTUI_WM_WEB_ACT_HISTORY && arg == -2 &&
+                       mb.open == -1,
+                   "an item's letter chooses it: two pages back, closed");
+  k = key(CTUI_KEY_F10, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  k = key(CTUI_KEY_LEFT, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_HELP,
+                   "F10 opens File, Left wraps round to Help");
+  k = key(CTUI_KEY_LEFT, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_GO, "Left again: Bookmarks, Go");
+  k = key(CTUI_KEY_LEFT, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  /* View: Reload, Stop (off: nothing loading), ---, Reader (checked),
+   * Source, Tree */
+  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_VIEW &&
+                       (mb.items[1].flags & CTUI_WM_WEB_ITEM_OFF) &&
+                       (mb.items[3].flags & CTUI_WM_WEB_ITEM_CHECKED) &&
+                       !(mb.items[4].flags & CTUI_WM_WEB_ITEM_CHECKED),
+                   "View: Stop greyed, Reader Mode checked");
+  k = key(CTUI_KEY_DOWN, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(mb.sel == 3, "Down skips the greyed item and the line (%d)",
+                   mb.sel);
+  k = key(CTUI_KEY_CHAR, 0, 's');
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 2 &&
+                       act == CTUI_WM_WEB_ACT_SOURCE,
+                   "S: Document Source");
+  k = key(CTUI_KEY_CHAR, CTUI_MOD_ALT, 'b');
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(mb.n == 4 && !strcmp(mb.items[3].label, "&2 A && B") &&
+                       mb.items[3].act == CTUI_WM_WEB_ACT_BOOKMARK &&
+                       mb.items[3].arg == 1 &&
+                       ctui_wm_web_menus_cols(&mb) >= 2 + 2 + 2 + 12,
+                   "Bookmarks: Add, a line, each title ('&' doubled)");
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_item_at(&mb, 1) == -1 &&
+                       ctui_wm_web_menus_item_at(&mb, 2) == 2 &&
+                       ctui_wm_web_menus_item_at(&mb, 9) == -1,
+                   "the item at a row: none on the line or past the end");
+  k = key(CTUI_KEY_ESC, 0, 0);
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 1 &&
+                       mb.open == -1,
+                   "Esc closes");
+  st.shown = 0;
+  st.npages = 0;
+  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_EDIT, &st);
+  CTUI_TEST_ASSERT(mb.n == 1 && mb.sel == -1, "nothing shown: Edit's Copy "
+                                              "greyed, no cursor");
+  k = key(CTUI_KEY_ENTER, 0, 0);
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 1 &&
+                       act == CTUI_WM_WEB_ACT_NONE,
+                   "Enter on nothing: nothing chosen");
+}
+
+static void test_bookmarks(void) {
+  const char *ff =
+      "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<TITLE>Bookmarks</TITLE>\n"
+      "<DL><p>\n<DT><H3 ADD_DATE=\"1\">Toolbar</H3>\n<DL><p>\n"
+      "<DT><A HREF=\"https://kitty.org/\" ADD_DATE=\"2\" ICON=\"data:x\">"
+      "kitty\n  terminal</A>\n</DL><p>\n"
+      "<DT><a href='https://a.test/?x=1&amp;y=2'>A &amp; B</a>\n"
+      "<DT><A ICON=x HREF=https://bare.test/>bare</A>\n"
+      "<DT><A>no href</A>\n</DL>\n";
+  CTUI_WM_BOOKMARKS bm = {0};
+  int n = ctui_wm_bookmarks_parse(&bm, ff, strlen(ff));
+  CTUI_TEST_ASSERT(n == 3 && !strcmp(bm.b[0].url, "https://kitty.org/") &&
+                       !strcmp(bm.b[0].title, "kitty terminal") &&
+                       !strcmp(bm.b[1].url, "https://a.test/?x=1&y=2") &&
+                       !strcmp(bm.b[1].title, "A & B") &&
+                       !strcmp(bm.b[2].url, "https://bare.test/"),
+                   "a Firefox export: its links in order, folders flattened, "
+                   "entities decoded, blanks collapsed (%d)",
+                   n);
+  /* found by fuzzing: blanks in a URL (written back, they'd be another),
+   * one that is only blanks */
+  const char *odd = "<A HREF=\"https://x/\n\ta b \">t\x01it\nle</A>"
+                    "<A HREF=\" \n\">gone</A>";
+  n = ctui_wm_bookmarks_parse(&bm, odd, strlen(odd));
+  CTUI_TEST_ASSERT(n == 1 && !strcmp(bm.b[0].url, "https://x/ab") &&
+                       !strcmp(bm.b[0].title, "t it le"),
+                   "a URL's blanks dropped, a title's control characters "
+                   "blanks; one of only blanks left out (%d '%s')",
+                   n, n ? bm.b[0].url : "");
+  ctui_wm_bookmarks_free(&bm);
+  char dir[] = "/tmp/ctui-bm-XXXXXX";
+  if (!mkdtemp(dir)) {
+    CTUI_TEST_ASSERT(0, "a scratch dir");
+    return;
+  }
+  char path[128];
+  snprintf(path, sizeof path, "%s/sub/bookmarks.html", dir);
+  ctui_wm_bookmarks_load(&bm, path);
+  CTUI_TEST_ASSERT(bm.n == 0 &&
+                       ctui_wm_bookmarks_add(&bm, "https://x.test/?a<b",
+                                             "X \"quoted\"") == 1 &&
+                       ctui_wm_bookmarks_add(&bm, "https://y.test/", "") == 1 &&
+                       ctui_wm_bookmarks_add(&bm, "https://x.test/?a<b", "z") ==
+                           0 &&
+                       bm.n == 2,
+                   "added, the folder made; one already there isn't");
+  ctui_wm_bookmarks_free(&bm);
+  ctui_wm_bookmarks_load(&bm, path);
+  CTUI_TEST_ASSERT(bm.n == 2 && !strcmp(bm.b[0].url, "https://x.test/?a<b") &&
+                       !strcmp(bm.b[0].title, "X \"quoted\"") &&
+                       !strcmp(bm.b[1].title, "https://y.test/"),
+                   "read back from the file written (%d)", bm.n);
+  ctui_wm_bookmarks_free(&bm);
+  unlink(path);
+  snprintf(path, sizeof path, "%s/sub", dir);
+  rmdir(path);
+  rmdir(dir);
+}
+
+int main(void) {
+  ctui_log_init(E_ALL);
+  test_bar();
+  test_menus();
+  test_bookmarks();
+  return ctui_test_summary();
+}

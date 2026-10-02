@@ -41,8 +41,7 @@ static unsigned char *slurp(const char *name, size_t *len) {
   return b;
 }
 
-static const unsigned char *px(const unsigned char *rgba, int w, int x,
-                               int y) {
+static const unsigned char *px(const unsigned char *rgba, int w, int x, int y) {
   return rgba + ((size_t)y * (size_t)w + (size_t)x) * 4;
 }
 
@@ -82,34 +81,32 @@ int main(void) {
   free(rgba);
   rc = ctui_wm_imgdec_decode(jpg, len, 64, &rgba, &w, &h, &nw, &nh, err,
                              sizeof err);
-  CTUI_TEST_ASSERT(rc == 0 && w == 64 && h == 32 && nw == 400 && nh == 200 &&
-                       px(rgba, w, 32, 0)[0] > 180 &&
-                       px(rgba, w, 32, 31)[2] > 180,
-                   "fitted into 64 px: %d x %d, its own size %d x %d", w, h,
-                   nw, nh);
+  CTUI_TEST_ASSERT(
+      rc == 0 && w == 64 && h == 32 && nw == 400 && nh == 200 &&
+          px(rgba, w, 32, 0)[0] > 180 && px(rgba, w, 32, 31)[2] > 180,
+      "fitted into 64 px: %d x %d, its own size %d x %d", w, h, nw, nh);
   free(rgba);
   free(jpg);
 
   unsigned char *gif = slurp("c.gif", &len);
   rc = ctui_wm_imgdec_decode(gif, len, 0, &rgba, &w, &h, NULL, NULL, err,
                              sizeof err);
-  CTUI_TEST_ASSERT(ctui_wm_imgdec_kind(gif, len) == 'g' && rc == 0 && w == 6 &&
-                       h == 9 && px(rgba, w, 1, 5)[3] == 255 &&
-                       px(rgba, w, 1, 5)[0] == 0 &&
-                       px(rgba, w, 4, 2)[0] == 255 &&
-                       px(rgba, w, 4, 2)[3] == 255 &&
-                       px(rgba, w, 0, 0)[3] == 0 && px(rgba, w, 5, 8)[3] == 0,
-                   "an interlaced GIF: its black and red pixels in their rows, "
-                   "the rest clear (%s)",
-                   err);
+  CTUI_TEST_ASSERT(
+      ctui_wm_imgdec_kind(gif, len) == 'g' && rc == 0 && w == 6 && h == 9 &&
+          px(rgba, w, 1, 5)[3] == 255 && px(rgba, w, 1, 5)[0] == 0 &&
+          px(rgba, w, 4, 2)[0] == 255 && px(rgba, w, 4, 2)[3] == 255 &&
+          px(rgba, w, 0, 0)[3] == 0 && px(rgba, w, 5, 8)[3] == 0,
+      "an interlaced GIF: its black and red pixels in their rows, "
+      "the rest clear (%s)",
+      err);
   free(rgba);
   free(gif);
 
   unsigned char *webp = slurp("d.webp", &len);
   rc = ctui_wm_imgdec_decode(webp, len, 0, &rgba, &w, &h, NULL, NULL, err,
                              sizeof err);
-  CTUI_TEST_ASSERT(ctui_wm_imgdec_kind(webp, len) == 'w' && rc == 0 &&
-                       w == 8 && h == 8 && px(rgba, w, 4, 4)[0] == 0x33 &&
+  CTUI_TEST_ASSERT(ctui_wm_imgdec_kind(webp, len) == 'w' && rc == 0 && w == 8 &&
+                       h == 8 && px(rgba, w, 4, 4)[0] == 0x33 &&
                        px(rgba, w, 4, 4)[1] == 0x66 &&
                        px(rgba, w, 4, 4)[2] == 0x99,
                    "a WebP: #336699 (%s)", err);
@@ -126,10 +123,10 @@ int main(void) {
 
   /* a PNG header claiming 20000 x 20000: refused before the pixels */
   static const unsigned char huge[] = {
-      0x89, 'P',  'N',  'G',  '\r', '\n', 0x1a, '\n', 0,    0,    0,
-      13,   'I',  'H',  'D',  'R',  0,    0,    0x4e, 0x20, 0,    0,
-      0x4e, 0x20, 8,    6,    0,    0,    0,    0xe3, 0x70, 0x46, 0x39,
-      0,    0,    0,    0,    'I',  'D',  'A',  'T',  0x35, 0xaf, 0x06, 0x1e};
+      0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0,    0, 0,    13,
+      'I',  'H', 'D', 'R', 0,    0,    0x4e, 0x20, 0,    0, 0x4e, 0x20,
+      8,    6,   0,   0,   0,    0xe3, 0x70, 0x46, 0x39, 0, 0,    0,
+      0,    'I', 'D', 'A', 'T',  0x35, 0xaf, 0x06, 0x1e};
   CTUI_TEST_ASSERT(ctui_wm_imgdec_decode(huge, sizeof huge, 0, &rgba, &w, &h,
                                          NULL, NULL, err, sizeof err) == -1 &&
                        !rgba,
