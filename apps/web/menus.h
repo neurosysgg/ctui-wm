@@ -22,6 +22,9 @@ enum {
   CTUI_WM_WEB_MENU_HELP,
   CTUI_WM_WEB_MENUS
 };
+/* what's open when it's a page's own menu (a CSS-only one, dropped down
+ * from a link: ctui_wm_web_menus_open_page()) */
+#define CTUI_WM_WEB_MENU_PAGE CTUI_WM_WEB_MENUS
 
 /* what an item does (its arg: Go's a step, Bookmarks' an index) */
 enum {
@@ -43,6 +46,7 @@ enum {
   CTUI_WM_WEB_ACT_BOOKMARK, /* arg its index */
   CTUI_WM_WEB_ACT_KEYS,
   CTUI_WM_WEB_ACT_ABOUT,
+  CTUI_WM_WEB_ACT_PAGE_ITEM, /* arg the page's menu's item */
 };
 
 /* an item's flags */
@@ -99,6 +103,11 @@ void ctui_wm_web_menus_init(CTUI_WM_WEB_MENUBAR *mb);
 void ctui_wm_web_menus_open(CTUI_WM_WEB_MENUBAR *mb, int menu,
                             const CTUI_WM_WEB_STATE *st);
 void ctui_wm_web_menus_close(CTUI_WM_WEB_MENUBAR *mb);
+/* a page's own menu opened (CTUI_WM_WEB_MENU_PAGE): n labels as they are
+ * (no letters; NULL a line between items), each chosen as
+ * CTUI_WM_WEB_ACT_PAGE_ITEM with its index; Left / Right close it */
+void ctui_wm_web_menus_open_page(CTUI_WM_WEB_MENUBAR *mb,
+                                 const char *const *labels, int n);
 
 /* a key, the menus open or not: 0 not theirs, 1 taken, 2 an item chosen
  * (*act, *arg filled; the menus closed) */

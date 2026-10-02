@@ -224,6 +224,39 @@ void ctui_wm_web_menus_open(CTUI_WM_WEB_MENUBAR *mb, int menu,
   move(mb, 1);
 }
 
+void ctui_wm_web_menus_open_page(CTUI_WM_WEB_MENUBAR *mb,
+                                 const char *const *labels, int n) {
+  mb->n = 0;
+  for (int i = 0; i < n && mb->n < CTUI_WM_WEB_ITEMS; i++) {
+    CTUI_WM_WEB_ITEM *it = &mb->items[mb->n++];
+    *it = (CTUI_WM_WEB_ITEM){.act = CTUI_WM_WEB_ACT_PAGE_ITEM, .arg = i};
+    if (!labels[i]) {
+      it->flags = CTUI_WM_WEB_ITEM_SEP;
+      continue;
+    }
+    /* its '&'s doubled: no letter marked (cut at 60 characters) */
+    size_t k = 0;
+    int cols = 0;
+    for (const char *c = labels[i]; *c; c++) {
+      int lead = ((unsigned char)*c & 0xc0) != 0x80;
+      if (lead && (cols == 60 || k + 8 >= sizeof it->label)) {
+        memcpy(it->label + k, "\xe2\x80\xa6", 3); /* … */
+        k += 3;
+        break;
+      }
+      cols += lead;
+      if (*c == '&') {
+        it->label[k++] = '&';
+      }
+      it->label[k++] = *c;
+    }
+    it->label[k] = '\0';
+  }
+  mb->open = mb->n ? CTUI_WM_WEB_MENU_PAGE : -1;
+  mb->sel = -1;
+  move(mb, 1);
+}
+
 /* a key's character, lower case, 0 for none */
 static int letter_of(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   if (kp->type != CTUI_KEY_CHAR || kp->ch >= 0x80 ||
@@ -285,6 +318,10 @@ int ctui_wm_web_menus_key(CTUI_WM_WEB_MENUBAR *mb,
     return 1;
   case CTUI_KEY_LEFT:
   case CTUI_KEY_RIGHT: {
+    if (mb->open == CTUI_WM_WEB_MENU_PAGE) {
+      ctui_wm_web_menus_close(mb);
+      return 1;
+    }
     int dir = kp->type == CTUI_KEY_LEFT ? -1 : 1;
     ctui_wm_web_menus_open(
         mb, (mb->open + dir + CTUI_WM_WEB_MENUS) % CTUI_WM_WEB_MENUS, st);

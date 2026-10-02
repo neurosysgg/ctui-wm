@@ -376,19 +376,27 @@ static void menu_bar_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
 }
 
+/* a page's own menu open: the link it drops from, the cell under it */
+static int g_pm_link = -1, g_pm_row, g_pm_col;
+
 static void menu_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (g_menus.open < 0 || !chrome(comp->cols)) {
     self->x = self->y = self->w = self->h = 0;
     return;
   }
   int w = ctui_wm_web_menus_cols(&g_menus);
-  int x = ctui_wm_web_menu_col(g_menus.open);
+  int page = g_menus.open == CTUI_WM_WEB_MENU_PAGE;
+  int x = page ? g_pm_col : ctui_wm_web_menu_col(g_menus.open);
+  int y = page ? g_pm_row : MENU_ROWS;
   w = w > comp->cols ? comp->cols : w;
   x = x + w > comp->cols ? comp->cols - w : x;
   int h = g_menus.n;
-  h = MENU_ROWS + h > comp->rows - 1 ? comp->rows - 1 - MENU_ROWS : h;
+  if (page && y + h > comp->rows - 1 && g_pm_row - 1 - h >= MENU_ROWS) {
+    y = g_pm_row - 1 - h; /* no room under the link: above it */
+  }
+  h = y + h > comp->rows - 1 ? comp->rows - 1 - y : h;
   self->x = x;
-  self->y = MENU_ROWS;
+  self->y = y;
   self->w = w;
   self->h = h > 0 ? h : 0;
 }
@@ -456,6 +464,30 @@ static void menu_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 /* the drop-down laid out again (opened, closed, another menu) */
 static void menus_changed(void) { ctui_widget_init(&g_menu_w, g_app.comp); }
+
+/* link's menu (a page's CSS-only one) dropped down under it, where the
+ * chrome is drawn: 1 if it has one */
+static int page_menu(int link) {
+  const CTUI_WM_MARKUP_MENU *mn =
+      g_page.view.doc && chrome(g_bar_w.w)
+          ? ctui_wm_markup_menu_of(g_page.view.doc, link)
+          : NULL;
+  int row, col;
+  if (!mn || ctui_wm_markup_view_link_cell(&g_page.view, link, &row, &col)) {
+    return 0;
+  }
+  const char *labels[CTUI_WM_MARKUP_MENU_ITEMS] = {0};
+  for (int i = 0; i < mn->nitems; i++) {
+    labels[i] = mn->items[i].label;
+  }
+  g_page.view.sel = link;
+  g_pm_link = link;
+  g_pm_row = g_page_w.y + row + 1;
+  g_pm_col = g_page_w.x + col;
+  ctui_wm_web_menus_open_page(&g_menus, labels, mn->nitems);
+  menus_changed();
+  return 1;
+}
 
 static void edit(int on);
 static void go_home(void);
@@ -563,6 +595,15 @@ static void menu_act(int act, int arg) {
   case CTUI_WM_WEB_ACT_ABOUT:
     ctui_wm_page_show_html(&g_page, "about:ctui-web", ABOUT_PAGE);
     break;
+  case CTUI_WM_WEB_ACT_PAGE_ITEM: {
+    const CTUI_WM_MARKUP_MENU *mn =
+        g_page.view.doc ? ctui_wm_markup_menu_of(g_page.view.doc, g_pm_link)
+                        : NULL;
+    if (mn && arg >= 0 && arg < mn->nitems && mn->items[arg].href) {
+      did(ctui_wm_page_follow_url(&g_page, mn->items[arg].href));
+    }
+    break;
+  }
   default:
     break;
   }
@@ -1152,6 +1193,10 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     ctui_wm_markup_view_key(&g_page.view, &k);
     return 1;
   }
+  /* a link a page's menu drops from: the menu, not the link */
+  if (kp->type == CTUI_KEY_ENTER && !kp->mods && page_menu(g_page.view.sel)) {
+    return 1;
+  }
   int what = ctui_wm_page_key(&g_page, kp);
   did(what);
   return what != CTUI_WM_PAGE_NONE;
@@ -1259,6 +1304,11 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     edit(0);
   }
   if (ctui_wm_inspector_mouse(&g_tree_w, m)) {
+    return 1;
+  }
+  if (m->action == CTUI_MOUSE_PRESS && m->button == 0 &&
+      page_menu(ctui_wm_markup_view_link_at(&g_page.view, &g_page_w, m->row,
+                                            m->col))) {
     return 1;
   }
   int what = ctui_wm_page_mouse(&g_page, &g_page_w, m);

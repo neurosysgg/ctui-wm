@@ -177,6 +177,8 @@ int ctui_wm_page_link(const CTUI_WM_PAGE *p, char *out, size_t cap);
 /* the selected link followed: an http(s) one opened here, "#name"
  * scrolled to. What it did (CTUI_WM_PAGE_*) */
 int ctui_wm_page_follow(CTUI_WM_PAGE *p);
+/* the same for a URL as written on the page (a page's menu's item) */
+int ctui_wm_page_follow_url(CTUI_WM_PAGE *p, const char *url);
 
 enum {
   CTUI_WM_PAGE_NONE = 0, /* not the page's: the app's key */

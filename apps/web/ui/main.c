@@ -73,9 +73,11 @@ static void usage(FILE *f) {
           "                        page's colours as the terminal's; "
           "--frames: as where\n"
           "                        controls are drawn, what's drawn under "
-          "the text listed;\n"
-          "                        --source: the source, coloured as "
-          "View > Document Source)\n"
+          "the text listed\n"
+          "                        and the page's own menus; "
+          "--source: the source,\n"
+          "                        coloured as View > Document Source)\n"
+
           "  query SELECTOR [URL|FILE|-] [--html | --attr=NAME | --path | "
           "--tree | --count]\n"
           "                        the elements a CSS selector picks out of "
@@ -911,6 +913,18 @@ static int dump(int argc, char **argv) {
            f->flush, f->depth, f->fill, f->ink, f->gap, f->gap_cols);
     if (f->style == CTUI_WM_MARKUP_FRAME_IMAGE) {
       printf(" img %d", f->img);
+    }
+    printf("\n");
+  }
+  /* the page's CSS-only menus: the link each drops from, its items */
+  const CTUI_WM_MARKUP_MENU *mn;
+  int nm = frames ? ctui_wm_markup_menus(m, &mn) : 0;
+  for (int i = 0; i < nm; i++) {
+    printf("menu from link %d (%s):", mn[i].link,
+           mn[i].link < l.nlinks ? l.links[mn[i].link] : "?");
+    for (int k = 0; k < mn[i].nitems; k++) {
+      printf(mn[i].items[k].label ? " [%s -> %s]" : " ---",
+             mn[i].items[k].label, mn[i].items[k].href);
     }
     printf("\n");
   }

@@ -196,7 +196,41 @@ static void test_bookmarks(void) {
   rmdir(dir);
 }
 
+/* a page's own menu: its labels as they are, Enter its item, Left / Right
+ * close it */
+static void test_page_menu(void) {
+  CTUI_WM_WEB_MENUBAR mb;
+  ctui_wm_web_menus_init(&mb);
+  const char *labels[] = {"Weekly & more", NULL, "Archives"};
+  ctui_wm_web_menus_open_page(&mb, labels, 3);
+  char out[64];
+  int letter;
+  ctui_wm_web_menus_label(mb.items[0].label, out, sizeof out, &letter);
+  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_PAGE && mb.n == 3 &&
+                       mb.sel == 0 && !strcmp(out, "Weekly & more") &&
+                       letter == -1 &&
+                       (mb.items[1].flags & CTUI_WM_WEB_ITEM_SEP),
+                   "open: '&' kept, no letter, a line ('%s')", out);
+  CTUI_WM_WEB_STATE st = {0};
+  int act, arg;
+  CTUI_KEYPRESS_EVENT_DATA k = key(CTUI_KEY_DOWN, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  k = key(CTUI_KEY_ENTER, 0, 0);
+  int rc = ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(rc == 2 && act == CTUI_WM_WEB_ACT_PAGE_ITEM && arg == 2 &&
+                       mb.open < 0,
+                   "Down skips the line, Enter chooses item 2");
+  ctui_wm_web_menus_open_page(&mb, labels, 3);
+  k = key(CTUI_KEY_RIGHT, 0, 0);
+  ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(mb.open < 0, "Right closes it (no menu beside it)");
+  const char *lone[] = {"x"};
+  ctui_wm_web_menus_open_page(&mb, lone, 0);
+  CTUI_TEST_ASSERT(mb.open < 0, "no items: nothing opens");
+}
+
 int main(void) {
+  test_page_menu();
   ctui_log_init(E_ALL);
   test_bar();
   test_menus();

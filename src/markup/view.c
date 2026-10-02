@@ -249,6 +249,29 @@ const char *ctui_wm_markup_view_link_url(const CTUI_WM_MARKUP_VIEW *v,
   return link >= 0 && link < v->lines.nlinks ? v->lines.links[link] : NULL;
 }
 
+int ctui_wm_markup_view_link_cell(const CTUI_WM_MARKUP_VIEW *v, int link,
+                                  int *row, int *col) {
+  if (link < 0 || link >= v->lines.nlinks) {
+    return -1;
+  }
+  int li = v->lines.link_line[link];
+  if (li < v->top || li >= v->top + v->page || li >= v->lines.nlines) {
+    return -1;
+  }
+  const CTUI_WM_MARKUP_LINE *l = &v->lines.lines[li];
+  int c = 0;
+  for (uint32_t i = l->run; i < l->run + l->nrun; i++) {
+    const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[i];
+    if (x->link == link) {
+      *row = li - v->top;
+      *col = c;
+      return 0;
+    }
+    c += width_n(v->lines.text + x->off, x->len);
+  }
+  return -1;
+}
+
 const char *ctui_wm_markup_view_link_title(const CTUI_WM_MARKUP_VIEW *v,
                                            int link) {
   return link >= 0 && link < v->lines.nlinks && v->lines.link_titles

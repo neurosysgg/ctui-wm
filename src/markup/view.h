@@ -127,6 +127,10 @@ int ctui_wm_markup_view_link_at(const CTUI_WM_MARKUP_VIEW *v,
                                 const CTUI_WIDGET *self, int row, int col);
 const char *ctui_wm_markup_view_link_url(const CTUI_WM_MARKUP_VIEW *v,
                                          int link);
+/* where link starts in the last render: *row, *col in self (0-based);
+ * -1 if it isn't shown */
+int ctui_wm_markup_view_link_cell(const CTUI_WM_MARKUP_VIEW *v, int link,
+                                  int *row, int *col);
 /* link's title= (what a tooltip would say), NULL if it has none */
 const char *ctui_wm_markup_view_link_title(const CTUI_WM_MARKUP_VIEW *v,
                                            int link);

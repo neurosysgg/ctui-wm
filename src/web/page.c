@@ -1142,7 +1142,10 @@ int ctui_wm_page_link(const CTUI_WM_PAGE *p, char *out, size_t cap) {
 }
 
 int ctui_wm_page_follow(CTUI_WM_PAGE *p) {
-  const char *l = ctui_wm_markup_view_link(&p->view);
+  return ctui_wm_page_follow_url(p, ctui_wm_markup_view_link(&p->view));
+}
+
+int ctui_wm_page_follow_url(CTUI_WM_PAGE *p, const char *l) {
   if (!l) {
     return CTUI_WM_PAGE_NONE;
   }
