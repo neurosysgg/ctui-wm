@@ -78,6 +78,27 @@ before it as one of these menus: Enter on that link, or a click, opens
 it; an item follows its link. `ctui-web dump URL --all --frames` lists
 the menus a page has.
 
+**Forms** work (whole page, `r`): a page's text fields, check boxes,
+radio buttons, drop-downs and buttons are stops for Tab like its links
+(the status bar says what each does), and so are a `<details>`'
+summary and the label of a check box. Enter or a click on one uses it:
+a check box ticks, a radio button is chosen (the others of its group
+not), a summary opens or closes its section, a drop-down shows its
+choices as a menu (the one shown marked), Reset puts the form back. A
+text field is typed into in the Location field, its label in place of
+"Location:" (without a look: shown while the field is empty) -- Enter
+sets it, Esc leaves it as it was; like a browser, Enter sends the form
+when it has a submit button or the field is the only one to type in. A
+form is sent by GET: the page its fields make an address of opens
+(`?q=tea+cake`, back goes to the form as it came); one sent by POST (a
+login) isn't yet -- the status bar says so, `o` opens the page in your
+browser. What you've done to a page is kept while it's shown, and its
+CSS sees it: a menu shown by a hidden check box (`#nav:checked ~ ul`,
+a label as its handle) opens and closes. With a look, the selected control has 95's dotted
+rectangle round its label (a lone radio button or check box round
+itself). Reader mode leaves forms out; other apps showing HTML (mails,
+READMEs) don't make links of them.
+
 **Pictures**, there too: a page's images (PNG, JPEG, GIF and WebP --
 animated ones play: kitty runs their frames itself, up to 200 of them
 --, SVG, `data:` ones too; not AVIF yet) come with it
@@ -231,8 +252,8 @@ honoured) come the same way and cascade before it.
 
 | Key | |
 | --- | --- |
-| Tab / Shift+Tab | the next / previous link (a click selects one too) |
-| Enter | follow the selected link |
+| Tab / Shift+Tab | the next / previous link or form control (a click selects one too) |
+| Enter | follow the selected link (a form's control: use it) |
 | ⌫ / Alt+← | back |
 | Alt+→ | forward |
 | ↑ ↓ / j k, PgUp PgDn, Space, Home End | scroll (the wheel too) |

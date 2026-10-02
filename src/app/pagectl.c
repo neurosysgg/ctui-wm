@@ -41,7 +41,8 @@ CTUI_WM_CONTROL ctui_wm_pagectl_control(int ctl, uint32_t paper) {
     break;
   }
   c.flags = ((ctl & CTUI_WM_MARKUP_CTL_ON) ? CTUI_WM_CTL_CHECKED : 0) |
-            ((ctl & CTUI_WM_MARKUP_CTL_OFF) ? CTUI_WM_CTL_OFF : 0);
+            ((ctl & CTUI_WM_MARKUP_CTL_OFF) ? CTUI_WM_CTL_OFF : 0) |
+            ((ctl & CTUI_WM_MARKUP_CTL_SEL) ? CTUI_WM_CTL_FOCUSED : 0);
   return c;
 }
 

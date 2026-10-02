@@ -36,6 +36,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 /* the toolbar's buttons: two cells each from column 0 */
@@ -92,7 +93,11 @@ static int g_hand;         /* the pointer is kitty's hand (pushed) */
 
 static char g_addr_text[4096];
 static CTUI_ENTRY g_addr = {.buf = g_addr_text, .cap = sizeof g_addr_text};
-static int g_editing; /* the address has the keys */
+/* the address has the keys (EDIT_ADDR), or a page's text field is
+ * typed in there (EDIT_FIELD: its label shown before it) */
+enum { EDIT_NONE, EDIT_ADDR, EDIT_FIELD };
+static int g_editing;
+static char g_field_label[64];
 static char g_status[512];
 static int g_status_err;
 static unsigned g_shown_job; /* the fetch the toolbar last drew */
@@ -574,8 +579,10 @@ static void did(int what);
 static const char KEYS_PAGE[] =
     "<html><head><title>ctui-web: keys</title></head><body><h1>Keys</h1>"
     "<table><tr><th>Key<th>What it does"
-    "<tr><td>Tab / Shift+Tab<td>the next / previous link"
-    "<tr><td>Enter<td>follow the selected link"
+    "<tr><td>Tab / Shift+Tab<td>the next / previous link or form control"
+    "<tr><td>Enter<td>follow the selected link; a control: tick it, choose "
+    "it, type in it (in the Location field: Enter sets it), open its "
+    "section, send its form"
     "<tr><td>Backspace, Alt+Left<td>back"
     "<tr><td>Alt+Right<td>forward"
     "<tr><td>Ctrl+R, F5<td>reload past the cache"
@@ -684,7 +691,10 @@ static void menu_act(int act, int arg) {
     const CTUI_WM_MARKUP_MENU *mn =
         g_page.view.doc ? ctui_wm_markup_menu_of(g_page.view.doc, g_pm_link)
                         : NULL;
-    if (mn && arg >= 0 && arg < mn->nitems && mn->items[arg].href) {
+    if (mn && ctui_wm_markup_control(g_page.view.doc, g_pm_link) >= 0) {
+      /* a select's option */
+      did(ctui_wm_page_pick(&g_page, g_pm_link, arg));
+    } else if (mn && arg >= 0 && arg < mn->nitems && mn->items[arg].href) {
       did(ctui_wm_page_follow_url(&g_page, mn->items[arg].href));
     }
     break;
@@ -813,13 +823,25 @@ static void bar_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     }
   }
   int tc = throb_cols(), tcol = self->w - tc;
-  ctui_widget_puts_cell(self, comp, R + 2, 1, LOC_LABEL, strlen(LOC_LABEL),
-                        &face);
+  /* a field being typed in: what it is, in the label's place */
+  const char *loc = g_editing == EDIT_FIELD ? g_field_label : LOC_LABEL;
+  size_t n = 0;
+  for (int w = 0, cw; loc[n];) {
+    size_t k = ctui_utf8_cluster(loc + n, strlen(loc + n), NULL, &cw);
+    if (k == 0 || w + cw > LOC_COL - 2) {
+      break;
+    }
+    w += cw;
+    n += k;
+  }
+  ctui_widget_puts_cell(self, comp, R + 2, 1, loc, n, &face);
   int fw = tcol - 1 - LOC_COL;
   CTUI_WM_CONTROL field = {.kind = CTUI_WM_CTL_FIELD};
   addr_follow();
   g_addr.style = st;
-  g_addr.placeholder = "an address, or words to search";
+  g_addr.placeholder = g_editing == EDIT_FIELD
+                           ? g_field_label
+                           : "an address, or words to search";
   ctui_entry_draw(self, comp, R + 2, LOC_COL + 1, fw - 2, &g_addr, g_editing);
   if (ctui_wm_drawn_under(&g_bar_under, self, R + 2, LOC_COL, &field, fw)) {
     bare(self, comp, R + 2, LOC_COL, fw, g_editing ? g_text : g_dim, st->sel_fg,
@@ -890,7 +912,9 @@ static void bar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   addr_follow();
   g_addr.style = st;
-  g_addr.placeholder = "an address, or words to search";
+  g_addr.placeholder = g_editing == EDIT_FIELD
+                           ? g_field_label
+                           : "an address, or words to search";
   ctui_entry_draw(self, comp, 0, ADDR_COL, w, &g_addr, g_editing);
   if (g_look) {
     /* the sunken field: the page's paper, a margin of it either side */
@@ -948,8 +972,11 @@ static void page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 /* the keys, as many as w columns leave the left side room for */
 static const char *status_hint(int w) {
   const char *ihint = ctui_wm_inspector_hint(w >= 130);
-  return g_editing ? "Enter go · Esc back to the page"
-         : ihint   ? ihint
+  return g_editing == EDIT_FIELD
+             ? "the page's field: Enter sets it (a form with one sends it) · "
+               "Esc leaves it"
+         : g_editing ? "Enter go · Esc back to the page"
+         : ihint     ? ihint
          : w >= 130
              ? "Tab links · Enter follow · ⌫ back · r reader · s select · "
                "t console · F10 menus · ^L address · q quit"
@@ -968,6 +995,57 @@ static int status_link(void) {
 
 /* n bytes as Netscape counted them */
 static long long kilo(long long n) { return (n + 1023) / 1024; }
+
+/* what control link ln does, as the status line says it: 1, or 0 when
+ * it's a plain link */
+static int control_says(int ln, char *what, size_t cap) {
+  const CTUI_WM_MARKUP *doc = g_page.view.doc;
+  int e = doc ? ctui_wm_markup_control(doc, ln) : -1;
+  const CTUI_WM_DOM *d = doc ? ctui_wm_markup_dom(doc) : NULL;
+  if (e < 0 || !d) {
+    return 0;
+  }
+  const char *nm = ctui_wm_dom_name(d, e);
+  if (!strcmp(nm, "summary")) {
+    int open = ctui_wm_dom_attr(d, d->nodes[e].parent, "open") != NULL;
+    snprintf(what, cap,
+             open ? "▾ closes this section" : "▸ opens this section");
+    return 1;
+  }
+  if (!strcmp(nm, "label")) {
+    int c = ctui_wm_markup_label_for(d, e);
+    e = c >= 0 ? c : e;
+    nm = ctui_wm_dom_name(d, e);
+  }
+  const char *t = ctui_wm_dom_attr(d, e, "type");
+  t = t ? t : !strcmp(nm, "button") ? "submit" : "text";
+  char abs[4096];
+  int f = e;
+  while (f > 0 && strcmp(ctui_wm_dom_name(d, f), "form")) {
+    f = d->nodes[f].parent;
+  }
+  const char *action = f > 0 ? ctui_wm_dom_attr(d, f, "action") : NULL;
+  if (!strcmp(nm, "select")) {
+    snprintf(what, cap, "a drop-down: Enter or a click shows its choices");
+  } else if (!strcmp(nm, "textarea")) {
+    snprintf(what, cap, "a text area: Enter or a click to type in it");
+  } else if (!strcasecmp(t, "checkbox")) {
+    snprintf(what, cap, "a check box: Enter or a click ticks it");
+  } else if (!strcasecmp(t, "radio")) {
+    snprintf(what, cap, "a radio button: Enter or a click chooses it");
+  } else if (!strcasecmp(t, "reset")) {
+    snprintf(what, cap, "Reset: the form back as it came");
+  } else if (!strcasecmp(t, "submit") || !strcasecmp(t, "image")) {
+    snprintf(what, cap, "Submit: sends the form to %s",
+             ctui_wm_page_resolve(&g_page, action ? action : "", abs,
+                                  sizeof abs) == 0
+                 ? abs
+                 : "this page");
+  } else {
+    snprintf(what, cap, "a text field: Enter or a click to type in it");
+  }
+  return 1;
+}
 
 /* what the status line says into what (cap bytes); 1 if it's an error.
  * netscape: a 90s browser's words while a page comes and once it's done */
@@ -1006,6 +1084,8 @@ static int status_what(char *what, size_t cap, int netscape) {
       snprintf(what, cap, "Transferring data from %s... %lldK read", host,
                kilo(got));
     }
+  } else if (control_says(ln, what, cap)) {
+    return 0;
   } else if (link &&
              ctui_wm_page_resolve(&g_page, link, abs, sizeof abs) == 0) {
     snprintf(what, cap, "%s%s%s%s", netscape ? "" : "→ ", title ? title : "",
@@ -1169,6 +1249,20 @@ static void status_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 /* --- input --- */
 
+/* the page's text field (g_page.field) typed into in the address bar,
+ * its text there to begin with, what it is before it */
+static void field_edit(void) {
+  CTUI_WM_BUF v = {0}, label = {0};
+  ctui_wm_markup_control_value(g_page.view.doc, g_page.field, &v, &label);
+  snprintf(g_field_label, sizeof g_field_label, "%s",
+           label.s && label.len ? label.s : "Text:");
+  g_editing = EDIT_FIELD;
+  ctui_entry_set(&g_addr, v.s ? v.s : "");
+  free(v.s);
+  free(label.s);
+  status(0, "");
+}
+
 static void did(int what) {
   if (what == CTUI_WM_PAGE_OUTSIDE) {
     if (!strncmp(g_page.outside, "http", 4)) {
@@ -1176,6 +1270,11 @@ static void did(int what) {
     } else {
       status(0, "%s: o opens it outside", g_page.outside);
     }
+  } else if (what == CTUI_WM_PAGE_FIELD) {
+    field_edit();
+  } else if (what == CTUI_WM_PAGE_POST) {
+    status(1, "this form is sent by POST, which ctui-web doesn't do yet: o "
+              "opens the page in your browser");
   } else if (what == CTUI_WM_PAGE_START) {
     status(0, "nothing before this page");
   } else if (what == CTUI_WM_PAGE_DONE) {
@@ -1184,7 +1283,8 @@ static void did(int what) {
 }
 
 static void edit(int on) {
-  g_editing = on;
+  g_editing = on ? EDIT_ADDR : EDIT_NONE;
+  g_page.field = -1;
   if (on) {
     ctui_entry_set(&g_addr, g_page.cur.url ? g_page.cur.url : "");
   }
@@ -1226,8 +1326,13 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     if (kp->type == CTUI_KEY_ENTER) {
       char in[sizeof g_addr_text];
       snprintf(in, sizeof in, "%s", g_addr_text);
-      edit(0);
-      go(in);
+      if (g_editing == EDIT_FIELD) {
+        g_editing = EDIT_NONE;
+        did(ctui_wm_page_field_text(&g_page, in));
+      } else {
+        edit(0);
+        go(in);
+      }
     } else if (kp->type == CTUI_KEY_ESC) {
       edit(0);
     } else {

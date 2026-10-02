@@ -511,6 +511,10 @@ static void ctl_at(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x,
     return;
   }
   CTUI_WM_MARKUP_VIEW_CTL *last = v->nctls ? &v->ctls[v->nctls - 1] : NULL;
+  if (last && last->ctl == CTUI_WM_MARKUP_CTL_FOCUS && v->nctls > 1) {
+    /* a selected control's focus over its label: the control goes on */
+    last = &v->ctls[v->nctls - 2];
+  }
   if (last && prev && prev->ctl && prev->ctl_id == x->ctl_id &&
       ((prev->ctl ^ x->ctl) & CTUI_WM_MARKUP_CTL_KIND) == 0 &&
       last->row == row && last->col + last->cols == col) {
@@ -861,6 +865,20 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
                       ? blank(self, comp, r, col, w, s, x->len, &cell)
                       : draw(self, comp, r, col, w, s, x->len, &cell);
         ctl_at(v, x, i > line->run ? x - 1 : NULL, r, col, end);
+        int kind = x->ctl & CTUI_WM_MARKUP_CTL_KIND;
+        int box = kind == CTUI_WM_MARKUP_CTL_CHECK ||
+                  kind == CTUI_WM_MARKUP_CTL_RADIO;
+        const CTUI_WM_MARKUP_RUN *nx =
+            i + 1 < line->run + line->nrun ? x + 1 : NULL;
+        if (focused(v, x) && box && v->nctls &&
+            !(nx && nx->link == x->link && !nx->ctl)) {
+          /* a box without its label after it: the focus is its own */
+          v->ctls[v->nctls - 1].ctl |= CTUI_WM_MARKUP_CTL_SEL;
+        } else if (focused(v, x) && !(x->ctl & CTUI_WM_MARKUP_CTL_EDGE)) {
+          /* the selected control (form.c's links): 95's focus rectangle
+           * round its label */
+          focus_at(v, r, col, end, cell_fg(&cell), 0);
+        }
         col = end;
         continue;
       }

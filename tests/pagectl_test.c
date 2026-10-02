@@ -559,6 +559,56 @@ static void test_fit(void) {
   drawn_end();
 }
 
+/* the page's controls are links too (form.c): the selected button's
+ * label in a focus rectangle, the button still one control; a check box
+ * without its label after it marked to draw its own */
+static void test_selected_controls(void) {
+  drawn_begin();
+  CTUI_WM_MARKUP_STATE none = {0};
+  ctui_wm_markup_view_set(
+      &g_v, ctui_wm_markup_page_as(PAGE, strlen(PAGE), 0, NULL, NULL, &none));
+  draw(); /* laid out: its links */
+  const CTUI_WM_DOM *d = ctui_wm_markup_dom(g_v.doc);
+  int button = -1, box = -1;
+  for (int l = 0; l < g_v.lines.nlinks; l++) {
+    int e = ctui_wm_markup_control(g_v.doc, l);
+    const char *nm = e >= 0 ? ctui_wm_dom_name(d, e) : "";
+    button = !strcmp(nm, "button") ? l : button;
+    box = !strcmp(nm, "input") && ctui_wm_dom_attr(d, e, "checked") ? l : box;
+  }
+  g_v.sel = button;
+  draw();
+  int buttons = 0, at = -1;
+  for (int i = 0; i < g_v.nctls; i++) {
+    buttons += g_v.ctls[i].ctl == CTUI_WM_MARKUP_CTL_BUTTON;
+    at = g_v.ctls[i].ctl == CTUI_WM_MARKUP_CTL_FOCUS ? i : at;
+  }
+  CTUI_TEST_ASSERT(button >= 0 && buttons == 1 &&
+                       ctl_is(1, 0, 13, 6, CTUI_WM_MARKUP_CTL_BUTTON) &&
+                       at >= 0 && g_v.ctls[at].col == 15 &&
+                       g_v.ctls[at].cols == 2,
+                   "a selected button: one control, its label (\"Go\") in a "
+                   "focus rectangle");
+  g_v.sel = box;
+  draw();
+  at = -1;
+  int sel = -1;
+  for (int i = 0; i < g_v.nctls; i++) {
+    at = g_v.ctls[i].ctl == CTUI_WM_MARKUP_CTL_FOCUS ? i : at;
+    sel = (g_v.ctls[i].ctl & CTUI_WM_MARKUP_CTL_SEL) ? i : sel;
+  }
+  CTUI_TEST_ASSERT(box >= 0 && at < 0 && sel >= 0 &&
+                       (g_v.ctls[sel].ctl & CTUI_WM_MARKUP_CTL_KIND) ==
+                           CTUI_WM_MARKUP_CTL_CHECK &&
+                       (ctui_wm_pagectl_control(g_v.ctls[sel].ctl, 0).flags &
+                        CTUI_WM_CTL_FOCUSED),
+                   "a selected check box with no label after it: focused "
+                   "itself, no rectangle over its cells");
+  g_v.sel = -1;
+  drawn_end();
+  draw();
+}
+
 int main(void) {
   g_comp = ctui_compositor_create(12, 50);
   g_w = ctui_widget_make(2, 3, 40, 5, NULL, ctui_wm_markup_view_render, NULL);
@@ -566,6 +616,7 @@ int main(void) {
   g_v.sel = -1;
   test_mapping();
   test_drawn();
+  test_selected_controls();
   test_chips();
   test_frames();
   test_panels();

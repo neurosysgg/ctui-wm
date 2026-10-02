@@ -365,6 +365,13 @@ static int page_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
       ctui_wm_feeds_rd_status(0, "fetching %s…", g_pg.want);
     }
     return 1;
+  case CTUI_WM_PAGE_FIELD:
+  case CTUI_WM_PAGE_POST:
+    /* the page's ticks, choices and <details> work here; typing does in
+     * ctui-web */
+    g_pg.field = -1;
+    ctui_wm_feeds_rd_status(0, "a form's field: ctui-web fills it in");
+    return 1;
   default:
     return 0;
   }
@@ -572,6 +579,9 @@ int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       int what = ctui_wm_page_mouse(&g_pg, &g_mv_area, m);
       if (what == CTUI_WM_PAGE_OUTSIDE) {
         ctui_wm_feeds_rd_link(g_pg.outside);
+      } else if (what == CTUI_WM_PAGE_FIELD || what == CTUI_WM_PAGE_POST) {
+        g_pg.field = -1;
+        ctui_wm_feeds_rd_status(0, "a form's field: ctui-web fills it in");
       }
       return what != CTUI_WM_PAGE_NONE;
     }

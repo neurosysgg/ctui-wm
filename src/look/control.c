@@ -148,6 +148,9 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
   if (!button) {
     c->glyph = CTUI_WM_GLYPH_NONE;
   }
+  if (c->kind != CTUI_WM_CTL_CHECK && c->kind != CTUI_WM_CTL_RADIO) {
+    c->flags &= ~(unsigned)CTUI_WM_CTL_FOCUSED;
+  }
   if (!button || c->kind == CTUI_WM_CTL_FIELD) {
     c->flags &= ~(unsigned)CTUI_WM_CTL_PRESSED;
   }
@@ -404,6 +407,22 @@ static void paint_signal(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
   }
 }
 
+static void edge_run(CTUI_WM_CANVAS *cv, int box, int across, int at, int from,
+                     int to, const unsigned char *rgb);
+
+/* CTUI_WM_CTL_FOCUSED: a dotted rectangle round the whole canvas */
+static void focus_ring(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
+                       const CTUI_WM_LOOK *l) {
+  if (!(c->flags & CTUI_WM_CTL_FOCUSED) || cv->w < 3 || cv->h < 3) {
+    return;
+  }
+  const unsigned char *ink = role(l, CTUI_WM_LOOK_TEXT);
+  edge_run(cv, CTUI_WM_BOX_DOTTED, 1, 0, 0, cv->w - 1, ink);
+  edge_run(cv, CTUI_WM_BOX_DOTTED, 1, cv->h - 1, 0, cv->w - 1, ink);
+  edge_run(cv, CTUI_WM_BOX_DOTTED, 0, 0, 0, cv->h - 1, ink);
+  edge_run(cv, CTUI_WM_BOX_DOTTED, 0, cv->w - 1, 0, cv->h - 1, ink);
+}
+
 static void paint_check(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
                         const CTUI_WM_LOOK *l) {
   int side = min2(cv->w, cv->h), s = side - 2 * (side / 6);
@@ -416,6 +435,7 @@ static void paint_check(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
   if ((c->flags & CTUI_WM_CTL_CHECKED) && n >= 3) {
     tick(cv, x + in, y + in, n, marks(c, l, CTUI_WM_LOOK_TEXT));
   }
+  focus_ring(cv, c, l);
 }
 
 /* 95's radio button: a 12 px circle, its outer ring shadow top-left and
@@ -447,6 +467,7 @@ static void paint_radio(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
   px[RADIO * RADIO] = '\0';
   CTUI_WM_MASK m = {RADIO, RADIO, px};
   ctui_wm_paint_mask(cv, 0, 0, cv->w, cv->h, &m, l, 0);
+  focus_ring(cv, c, l);
 }
 
 static void paint_toggle(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,

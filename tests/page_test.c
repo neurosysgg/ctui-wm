@@ -117,6 +117,14 @@ static const struct {
      "\xef\xbb\xbf<?xml version=\"1.0\"?>\n<!-- a <svg> in a comment -->\n"
      "<!DOCTYPE svg>\n<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
      NULL},
+    /* a form sent by GET, a <details> opened */
+    {"https://a.test/form", "text/html",
+     "<title>Form</title><form action=found><input name=q>"
+     "<input type=submit value=Find></form>"
+     "<details><summary>More</summary><p>inside it</p></details>",
+     NULL},
+    {"https://a.test/found?q=two+words", "text/html",
+     "<title>Found</title><p>results</p>", NULL},
     {"https://a.test/notsvg", "text/html",
      "<!DOCTYPE html><html><body><svg></svg></body></html>", NULL},
 };
@@ -707,6 +715,54 @@ static CTUI_KEYPRESS_EVENT_DATA key(CTUI_KEYTYPE t, unsigned mods) {
   return (CTUI_KEYPRESS_EVENT_DATA){.type = t, .mods = mods};
 }
 
+/* the link standing for the shown page's element named name, -1 none */
+static int control_named(const CTUI_WM_PAGE *p, const char *name) {
+  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  for (int l = 0; d && l < p->view.lines.nlinks; l++) {
+    int e = ctui_wm_markup_control(p->view.doc, l);
+    if (e >= 0 && !strcmp(ctui_wm_dom_name(d, e), name)) {
+      return l;
+    }
+  }
+  return -1;
+}
+
+/* forms: Enter on a field asks the app for its text, which sends its
+ * form (GET: the URL opened); a summary opens its details where the page
+ * is; the state goes with the document */
+static void test_form(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.reader = 0;
+  ctui_wm_page_open(&p, "https://a.test/form");
+  settle(&p);
+  CTUI_KEYPRESS_EVENT_DATA enter = key(CTUI_KEY_ENTER, 0);
+  p.view.sel = control_named(&p, "summary");
+  CTUI_TEST_ASSERT(p.view.sel >= 0 && !has_line(&p, "inside it") &&
+                       ctui_wm_page_key(&p, &enter) == CTUI_WM_PAGE_DONE &&
+                       settle(&p) && has_line(&p, "inside it") &&
+                       p.view.sel == control_named(&p, "summary") &&
+                       p.form.n == 1,
+                   "Enter on a summary: its details open, parsed again, the "
+                   "summary still selected");
+  p.view.sel = control_named(&p, "input");
+  CTUI_TEST_ASSERT(ctui_wm_page_key(&p, &enter) == CTUI_WM_PAGE_FIELD &&
+                       p.field > 0,
+                   "Enter on a field: the app's to ask for its text");
+  CTUI_TEST_ASSERT(ctui_wm_page_field_text(&p, "two words") ==
+                           CTUI_WM_PAGE_DONE &&
+                       settle(&p) &&
+                       !strcmp(p.cur.url, "https://a.test/found?q=two+words") &&
+                       has_line(&p, "results") && p.form.n == 0,
+                   "given text: the form sent, the page it led to (%s), the "
+                   "state from scratch",
+                   p.cur.url);
+  CTUI_TEST_ASSERT(ctui_wm_page_back(&p) && settle(&p) &&
+                       !has_line(&p, "inside it"),
+                   "back: the form page as it came");
+  ctui_wm_page_free(&p);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   size_t k = (size_t)snprintf(g_long, sizeof g_long,
@@ -982,6 +1038,7 @@ int main(void) {
   test_svgs(fx);
   test_animation(fx);
   test_go(fx);
+  test_form(fx);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

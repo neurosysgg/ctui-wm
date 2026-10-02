@@ -190,6 +190,7 @@ void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx) {
   memset(p, 0, sizeof *p);
   p->fx = fx;
   p->reader = 1;
+  p->field = -1;
   p->view.sel = -1;
   p->view.visited = link_visited;
   p->view.visited_ctx = p;
@@ -225,6 +226,7 @@ void ctui_wm_page_free(CTUI_WM_PAGE *p) {
   p->msgs = NULL;
   p->capreqs = p->capmsgs = 0;
   ctui_wm_markup_view_free(&p->view);
+  ctui_wm_markup_state_clear(&p->form);
   stop_free(&p->cur);
   stack_clear(p->back, &p->nback);
   stack_clear(p->fwd, &p->nfwd);
@@ -461,9 +463,16 @@ static int show(CTUI_WM_PAGE *p, int top, int sel) {
     doc = ctui_wm_markup_text(u.s, u.len);
   } else {
     LINKED l = {.p = p, .info = &info};
-    doc = ctui_wm_markup_page(
+    if (p->form_body != s->body || p->form_reader != p->reader) {
+      /* another document: its controls as it has them */
+      ctui_wm_markup_state_clear(&p->form);
+      p->form_body = s->body;
+      p->form_reader = p->reader;
+      p->field = -1;
+    }
+    doc = ctui_wm_markup_page_as(
         u.s, u.len, p->reader, &info,
-        &(CTUI_WM_CSS_LINKED){.get = linked_get, .ctx = &l});
+        &(CTUI_WM_CSS_LINKED){.get = linked_get, .ctx = &l}, &p->form);
   }
   free(u.s);
   ctui_wm_markup_view_set(&p->view, doc);
@@ -1261,7 +1270,73 @@ int ctui_wm_page_link(const CTUI_WM_PAGE *p, char *out, size_t cap) {
 }
 
 int ctui_wm_page_follow(CTUI_WM_PAGE *p) {
-  return ctui_wm_page_follow_url(p, ctui_wm_markup_view_link(&p->view));
+  int what = ctui_wm_page_control(p, p->view.sel);
+  return what != CTUI_WM_PAGE_NONE
+             ? what
+             : ctui_wm_page_follow_url(p, ctui_wm_markup_view_link(&p->view));
+}
+
+/* what a control did (CTUI_WM_MARKUP_DO_*) made the page's */
+static int control_did(CTUI_WM_PAGE *p, int what, CTUI_WM_MARKUP_DID *did) {
+  int r = CTUI_WM_PAGE_DONE;
+  switch (what) {
+  case CTUI_WM_MARKUP_DO_CHANGED:
+    /* parsed again where it is: the same view, the same link selected */
+    show(p, p->view.top, p->view.sel);
+    break;
+  case CTUI_WM_MARKUP_DO_TEXT:
+    p->field = did->node;
+    r = CTUI_WM_PAGE_FIELD;
+    break;
+  case CTUI_WM_MARKUP_DO_GET:
+    ctui_wm_page_msg(p, CTUI_WM_PAGE_INFO, "form sent: %s", did->url.s);
+    r = ctui_wm_page_follow_url(p, did->url.s);
+    break;
+  case CTUI_WM_MARKUP_DO_POST:
+    if (ctui_wm_page_resolve(p, did->url.s, p->outside, sizeof p->outside)) {
+      snprintf(p->outside, sizeof p->outside, "%s", did->url.s);
+    }
+    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "a form sent by POST (%s): not sent",
+                     p->outside);
+    r = CTUI_WM_PAGE_POST;
+    break;
+  default: /* nothing; a select's menu is the app's to show */
+    break;
+  }
+  free(did->url.s);
+  return r;
+}
+
+int ctui_wm_page_control(CTUI_WM_PAGE *p, int link) {
+  const CTUI_WM_MARKUP *m = p->view.doc;
+  if (!m || ctui_wm_markup_control(m, link) < 0) {
+    return CTUI_WM_PAGE_NONE;
+  }
+  CTUI_WM_MARKUP_DID did = {0};
+  /* one that does nothing still isn't a link to follow: DONE */
+  return control_did(p, ctui_wm_markup_control_do(m, link, &p->form, &did),
+                     &did);
+}
+
+int ctui_wm_page_field_text(CTUI_WM_PAGE *p, const char *text) {
+  const CTUI_WM_MARKUP *m = p->view.doc;
+  if (!m || p->field < 0) {
+    return CTUI_WM_PAGE_NONE;
+  }
+  CTUI_WM_MARKUP_DID did = {0};
+  int what = ctui_wm_markup_control_text(m, p->field, text, &p->form, &did);
+  p->field = -1;
+  return control_did(p, what, &did);
+}
+
+int ctui_wm_page_pick(CTUI_WM_PAGE *p, int link, int item) {
+  const CTUI_WM_MARKUP *m = p->view.doc;
+  if (!m || ctui_wm_markup_control_pick(m, link, item, &p->form) !=
+                CTUI_WM_MARKUP_DO_CHANGED) {
+    return CTUI_WM_PAGE_NONE;
+  }
+  show(p, p->view.top, link);
+  return CTUI_WM_PAGE_DONE;
 }
 
 int ctui_wm_page_follow_url(CTUI_WM_PAGE *p, const char *l) {

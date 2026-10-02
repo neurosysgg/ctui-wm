@@ -368,6 +368,23 @@ static void test_toggles(void) {
   CTUI_TEST_ASSERT(count(p, 18, 20, &l, 't') == 0 &&
                        count(p, 18, 20, &l, 'x') == ticks,
                    "off: the tick disabled");
+  c = ctl(CTUI_WM_CTL_RADIO, 0, 0);
+  p = paint(c, &l, 24, 16);
+  char was = px(p, 24, &l, 0, 0);
+  c.flags = CTUI_WM_CTL_FOCUSED;
+  p = paint(c, &l, 24, 16);
+  CTUI_TEST_ASSERT(was != 't' && px(p, 24, &l, 0, 0) == 't' &&
+                       px(p, 24, &l, 1, 0) != 't' &&
+                       px(p, 24, &l, 23, 14) == 't',
+                   "focused (a page's radio button without a label): a "
+                   "dotted rectangle round it in the text's colour");
+  CTUI_TEST_ASSERT(
+      ctui_wm_control_key(&(CTUI_WM_CONTROL){.kind = CTUI_WM_CTL_BUTTON,
+                                             .flags = CTUI_WM_CTL_FOCUSED},
+                          &l, 36, 20) ==
+          ctui_wm_control_key(&(CTUI_WM_CONTROL){.kind = CTUI_WM_CTL_BUTTON},
+                              &l, 36, 20),
+      "focused means nothing to a button: the same image");
 
   c = ctl(CTUI_WM_CTL_TOGGLE, 0, 0);
   p = paint(c, &l, 36, 20);

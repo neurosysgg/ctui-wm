@@ -154,6 +154,13 @@ typedef struct {
   int nreqs, capreqs;
   CTUI_WM_PAGE_MSG *msgs;
   int nmsgs, capmsgs;
+  /* the shown document's form controls and <details> as worked
+   * (markup.h's state): kept while it's the one shown the same way (its
+   * body, reader mode), from scratch for another */
+  CTUI_WM_MARKUP_STATE form;
+  const char *form_body;
+  int form_reader;
+  int field; /* the text field the app asks the text of (FIELD), -1 none */
 } CTUI_WM_PAGE;
 
 /* a message for the dev console's Console (and ctui.log) */
@@ -221,6 +228,19 @@ int ctui_wm_page_link(const CTUI_WM_PAGE *p, char *out, size_t cap);
 int ctui_wm_page_follow(CTUI_WM_PAGE *p);
 /* the same for a URL as written on the page (a page's menu's item) */
 int ctui_wm_page_follow_url(CTUI_WM_PAGE *p, const char *url);
+/* link followed when it's a form control, a <summary> or a label
+ * (ctui_wm_page_follow() does it for the selected one): a check box or
+ * radio button toggled, a <details> opened or closed, a form reset (the
+ * page parsed again, its place kept) or sent by GET (opened) -- DONE; a
+ * text field: FIELD (p->field), the app asks for its text, then
+ * ctui_wm_page_field_text(); a form sent by POST: POST (not done, the
+ * action in p->outside); NONE if link isn't one */
+int ctui_wm_page_control(CTUI_WM_PAGE *p, int link);
+/* p->field's text now: the page parsed again or its form sent (as Enter
+ * in a browser's field): what it did, as ctui_wm_page_control() */
+int ctui_wm_page_field_text(CTUI_WM_PAGE *p, const char *text);
+/* select link's option item (its menu's) chosen: DONE, or NONE */
+int ctui_wm_page_pick(CTUI_WM_PAGE *p, int link, int item);
 
 enum {
   CTUI_WM_PAGE_NONE = 0, /* not the page's: the app's key */
@@ -228,6 +248,8 @@ enum {
   CTUI_WM_PAGE_OUTSIDE,  /* a link it doesn't show: p->outside, the app's */
   CTUI_WM_PAGE_START,    /* back with nothing before: the app's (ctui-feeds
                           * goes back to the item's text) */
+  CTUI_WM_PAGE_FIELD,    /* a text field followed: the app's (p->field) */
+  CTUI_WM_PAGE_POST,     /* a form that is sent by POST: not done */
 };
 
 /* the view's keys, and Enter (follow the selected link), Backspace /

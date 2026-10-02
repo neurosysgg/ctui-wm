@@ -56,6 +56,9 @@ typedef enum {
   CTUI_WM_CTL_HOVER = 2,   /* the pointer is over it */
   CTUI_WM_CTL_PRESSED = 4, /* held down */
   CTUI_WM_CTL_CHECKED = 8, /* a check or toggle that is on */
+  /* a check box or radio button with the keys' focus and no label to
+   * carry it: 95's dotted rectangle round it */
+  CTUI_WM_CTL_FOCUSED = 16,
 } CTUI_WM_CTL_FLAG;
 
 typedef enum {
