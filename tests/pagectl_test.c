@@ -16,6 +16,7 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -488,7 +489,8 @@ static void test_animation(void) {
     b[i] = c[i] = 255;
   }
   CTUI_WM_IMAGE_FRAME more[2] = {{b, 50}, {c, 70}};
-  unsigned id = ctui_wm_pagectl_animation(a, 2, 2, 30, more, 2, 0x77, 2, 1);
+  unsigned id = ctui_wm_pagectl_animation(a, 2, 2, 30, more, 2,
+                                          CTUI_WM_CSS_FIT_FILL, 0x77, 2, 1);
   char p0[512], p1[512], p2[512];
   snprintf(p0, sizeof p0, "%s/ctui-wm/pic-%016x-18x20.png", g_drawn_root, 0x77);
   snprintf(p1, sizeof p1, "%s/ctui-wm/pic-%016x-18x20-1.png", g_drawn_root,
@@ -502,9 +504,57 @@ static void test_animation(void) {
                    id);
   unlink(p1);
   CTUI_TEST_ASSERT(
-      ctui_wm_pagectl_animation(a, 2, 2, 30, more, 2, 0x77, 2, 1) == id &&
+      ctui_wm_pagectl_animation(a, 2, 2, 30, more, 2, CTUI_WM_CSS_FIT_FILL,
+                                0x77, 2, 1) == id &&
           access(p1, F_OK) != 0,
       "asked again: the same id, the frames not sent (or written) again");
+  ctui_wm_pagectl_pictures_clear();
+  drawn_end();
+}
+
+/* CSS's object-fit: a 4 x 2 picture (red left, blue right) in a box 2
+ * cells by 1 (18 x 20 px): contain leaves room above and below, cover
+ * cuts its middle */
+static int fit_px(int fit, uint64_t key, int x, int y, unsigned char px[4]) {
+  static unsigned char rgba[4 * 2 * 4];
+  for (int i = 0; i < 8; i++) {
+    unsigned char *o = rgba + i * 4;
+    int left = i % 4 < 2;
+    o[0] = left ? 255 : 0, o[1] = 0, o[2] = left ? 0 : 255, o[3] = 255;
+  }
+  if (!ctui_wm_pagectl_animation(rgba, 4, 2, 0, NULL, 0, fit, key, 2, 1)) {
+    return -1;
+  }
+  char path[512];
+  snprintf(path, sizeof path, "%s/ctui-wm/pic-%016" PRIx64 "-18x20.png",
+           g_drawn_root,
+           (uint64_t)(key ^ (uint64_t)fit * 0x9e3779b97f4a7c15ULL));
+  unsigned char *img = NULL;
+  int w = 0, h = 0;
+  if (ctui_wm_png_load(path, &img, &w, &h) != 0 || w != 18 || h != 20) {
+    free(img);
+    return -1;
+  }
+  memcpy(px, img + ((size_t)y * 18 + (size_t)x) * 4, 4);
+  free(img);
+  return 0;
+}
+
+static void test_fit(void) {
+  drawn_begin();
+  unsigned char top[4], mid[4], left[4], right[4];
+  int ok = fit_px(CTUI_WM_CSS_FIT_CONTAIN, 0x99, 9, 0, top) == 0 &&
+           fit_px(CTUI_WM_CSS_FIT_CONTAIN, 0x99, 9, 10, mid) == 0;
+  CTUI_TEST_ASSERT(ok && top[3] == 0 && mid[3] == 255,
+                   "contain: clear above, the picture across the middle");
+  ok = fit_px(CTUI_WM_CSS_FIT_COVER, 0x9a, 0, 10, left) == 0 &&
+       fit_px(CTUI_WM_CSS_FIT_COVER, 0x9a, 17, 0, right) == 0;
+  CTUI_TEST_ASSERT(ok && left[3] == 255 && right[3] == 255 && left[0] > 200 &&
+                       right[0] > 200,
+                   "cover: all of the box, its middle's red right across");
+  ok = fit_px(CTUI_WM_CSS_FIT_FILL, 0x9b, 17, 0, right) == 0;
+  CTUI_TEST_ASSERT(ok && right[2] > 200 && right[0] < 50,
+                   "fill: stretched, blue at the right");
   ctui_wm_pagectl_pictures_clear();
   drawn_end();
 }
@@ -522,6 +572,7 @@ int main(void) {
   test_bases();
   test_pictures();
   test_animation();
+  test_fit();
   ctui_wm_markup_view_free(&g_v);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

@@ -911,8 +911,11 @@ static unsigned picture(void *ctx, int img, int cols, int rows) {
   for (const unsigned char *s = (const unsigned char *)c->url; *s; s++) {
     key = (key ^ *s) * 0x100000001b3ULL;
   }
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = g_page.view.doc ? ctui_wm_markup_images(g_page.view.doc, &im) : 0;
+  int fit = img >= 0 && img < n ? im[img].fit : CTUI_WM_CSS_FIT_FILL;
   return ctui_wm_pagectl_animation(c->rgba, c->w, c->h, c->gap0, c->more,
-                                   c->nmore, key, cols, rows);
+                                   c->nmore, fit, key, cols, rows);
 }
 
 static void page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
