@@ -7,7 +7,9 @@
  * "ctui-web as a 90s browser", n1): labelled toolbar buttons with
  * pictograms, a "Location:" field, the logo as a throbber at the right,
  * and a status bar of sunken panels -- a key for https, what's going on,
- * a progress bar, the keys. */
+ * a progress bar, the keys -- under a menu bar (n6). In the text tier the
+ * menu bar shows over the toolbar's row while a menu is open (F10, Alt +
+ * a letter), its drop-down in box drawing. */
 #define _GNU_SOURCE
 
 #include "browser.h"
@@ -376,17 +378,20 @@ static void menu_bar_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 static int g_pm_link = -1, g_pm_row, g_pm_col;
 
 static void menu_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  if (g_menus.open < 0 || !chrome(comp->cols)) {
+  if (g_menus.open < 0) {
     self->x = self->y = self->w = self->h = 0;
     return;
   }
+  /* in the text tier: under the bar's row, box drawing round it */
+  int text = !chrome(comp->cols);
   int w = ctui_wm_web_menus_cols(&g_menus);
   int page = g_menus.open == CTUI_WM_WEB_MENU_PAGE;
   int x = page ? g_pm_col : ctui_wm_web_menu_col(g_menus.open);
-  int y = page ? g_pm_row : MENU_ROWS;
+  int y = page ? g_pm_row : text ? 1 : MENU_ROWS;
   w = w > comp->cols ? comp->cols : w;
   x = x + w > comp->cols ? comp->cols - w : x;
-  int h = g_menus.n;
+  x = x < 0 ? 0 : x;
+  int h = g_menus.n + (text ? 2 : 0);
   if (page && y + h > comp->rows - 1 && g_pm_row - 1 - h >= MENU_ROWS) {
     y = g_pm_row - 1 - h; /* no room under the link: above it */
   }
@@ -397,9 +402,87 @@ static void menu_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->h = h > 0 ? h : 0;
 }
 
+/* the text tier's cells: the style's, the cursor's reversed */
+static void text_cells(CTUI_CELL *face, CTUI_CELL *hi, CTUI_CELL *dim) {
+  const CTUI_STYLE *st = &g_sh->style;
+  *face = g_look ? ctui_wm_pagelook_cell(g_text, g_face, 0)
+                 : (CTUI_CELL){.fg = st->fg, .bg = st->bg};
+  *hi = g_look ? ctui_wm_pagelook_cell(g_accent_text, g_accent, 0)
+               : (CTUI_CELL){.fg = st->sel_fg, .bg = st->sel_bg};
+  *dim = g_look ? ctui_wm_pagelook_cell(g_dim, g_face, 0)
+                : (CTUI_CELL){.fg = st->dim_fg, .bg = st->bg};
+}
+
+/* the text tier's menu bar, over the address row while a menu is open */
+static void menu_bar_text(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  CTUI_CELL face, hi, dim;
+  text_cells(&face, &hi, &dim);
+  fill(self, comp, 0, 0, self->w, &face);
+  for (int m = 0; m < CTUI_WM_WEB_MENUS; m++) {
+    int col = ctui_wm_web_menu_col(m), w = ctui_wm_web_menu_width(m);
+    const CTUI_CELL *c = m == g_menus.open ? &hi : &face;
+    fill(self, comp, 0, col, w, c);
+    menu_label(self, comp, 0, col + 1, ctui_wm_web_menu_title(m), c);
+  }
+}
+
+/* the text tier's drop-down: box drawing round its items */
+static void menu_render_text(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  CTUI_CELL face, hi, dim;
+  text_cells(&face, &hi, &dim);
+  int w = self->w;
+  for (int r = 0; r < self->h; r++) {
+    fill(self, comp, r, 0, w, &face);
+    int last = r == self->h - 1;
+    const char *l = r == 0 ? "┌" : last ? "└" : "│";
+    const char *rr = r == 0 ? "┐" : last ? "┘" : "│";
+    ctui_widget_puts_cell(self, comp, r, 0, l, strlen(l), &dim);
+    ctui_widget_puts_cell(self, comp, r, w - 1, rr, strlen(rr), &dim);
+    if (r == 0 || last) {
+      for (int k = 1; k < w - 1; k++) {
+        ctui_widget_puts_cell(self, comp, r, k, "─", strlen("─"), &dim);
+      }
+      continue;
+    }
+    const CTUI_WM_WEB_ITEM *it = &g_menus.items[r - 1];
+    int sel = r - 1 == g_menus.sel;
+    int off = (it->flags & CTUI_WM_WEB_ITEM_OFF) != 0;
+    const CTUI_CELL *c = sel ? &hi : off ? &dim : &face;
+    if (it->flags & CTUI_WM_WEB_ITEM_SEP) {
+      ctui_widget_puts_cell(self, comp, r, 0, "├", strlen("├"), &dim);
+      ctui_widget_puts_cell(self, comp, r, w - 1, "┤", strlen("┤"), &dim);
+      for (int k = 1; k < w - 1; k++) {
+        ctui_widget_puts_cell(self, comp, r, k, "─", strlen("─"), &dim);
+      }
+      continue;
+    }
+    if (sel) {
+      fill(self, comp, r, 1, w - 2, &hi);
+    }
+    if (it->flags & CTUI_WM_WEB_ITEM_CHECKED) {
+      const char *mark = it->act == CTUI_WM_WEB_ACT_HISTORY ? "•" : "✓";
+      ctui_widget_puts_cell(self, comp, r, 1, mark, strlen(mark), c);
+    }
+    menu_label(self, comp, r, 3, it->label, c);
+    int kw = ctui_utf8_width(it->keys);
+    if (kw && w - 2 - kw > 4) {
+      ctui_widget_puts_cell(self, comp, r, w - 2 - kw, it->keys,
+                            strlen(it->keys), c);
+    }
+  }
+}
+
 /* the open menu's drop-down: a raised box (95's) under its items, the
  * cursor's in the accent */
 static void menu_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  if (g_menus.open >= 0 && !chrome(comp->cols) && self->w >= 4 &&
+      self->h >= 3) {
+    if (g_menu_under.nput) {
+      ctui_wm_drawn_under_clear(&g_menu_under);
+    }
+    menu_render_text(self, comp);
+    return;
+  }
   ctui_wm_drawn_under_begin(&g_menu_under);
   if (g_menus.open < 0 || self->w < 4 || self->h < 1) {
     ctui_wm_drawn_under_end(&g_menu_under);
@@ -465,9 +548,7 @@ static void menus_changed(void) { ctui_widget_init(&g_menu_w, g_app.comp); }
  * chrome is drawn: 1 if it has one */
 static int page_menu(int link) {
   const CTUI_WM_MARKUP_MENU *mn =
-      g_page.view.doc && chrome(g_bar_w.w)
-          ? ctui_wm_markup_menu_of(g_page.view.doc, link)
-          : NULL;
+      g_page.view.doc ? ctui_wm_markup_menu_of(g_page.view.doc, link) : NULL;
   int row, col;
   if (!mn || ctui_wm_markup_view_link_cell(&g_page.view, link, &row, &col)) {
     return 0;
@@ -615,9 +696,6 @@ static void menu_act(int act, int arg) {
 
 /* a key for the menus (where the chrome is drawn): 1 if theirs */
 static int menu_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
-  if (!chrome(g_bar_w.w)) {
-    return 0;
-  }
   CTUI_WM_WEB_STATE st = menu_state();
   int was = g_menus.open, act, arg;
   int rc = ctui_wm_web_menus_key(&g_menus, kp, &st, &act, &arg);
@@ -636,15 +714,18 @@ static int menu_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
  * there; an item is chosen when let go over it (95's), a press anywhere
  * else closes the menu. */
 static int menu_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
-  if (!chrome(g_bar_w.w)) {
-    return 0;
-  }
-  int on_bar = m->row == g_bar_w.y && m->col >= g_bar_w.x;
+  /* in the text tier the bar is there only while a menu is open, and the
+   * drop-down has a row of box drawing above its items */
+  int text = !chrome(g_bar_w.w);
+  int on_bar =
+      m->row == g_bar_w.y && m->col >= g_bar_w.x &&
+      (!text || (g_menus.open >= 0 && g_menus.open != CTUI_WM_WEB_MENU_PAGE));
   int title = on_bar ? ctui_wm_web_menu_at(m->col - g_bar_w.x) : -1;
   int in_drop =
       g_menus.open >= 0 && ctui_widget_contains(&g_menu_w, m->row, m->col);
   int item =
-      in_drop ? ctui_wm_web_menus_item_at(&g_menus, m->row - g_menu_w.y) : -1;
+      in_drop ? ctui_wm_web_menus_item_at(&g_menus, m->row - g_menu_w.y - text)
+              : -1;
   CTUI_WM_WEB_STATE st;
   if (m->action == CTUI_MOUSE_MOTION) {
     if (g_menus.open < 0) {
@@ -770,6 +851,10 @@ static void bar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (g_bar_under.nput) {
     ctui_wm_drawn_under_clear(&g_bar_under);
   }
+  if (g_menus.open >= 0 && g_menus.open != CTUI_WM_WEB_MENU_PAGE) {
+    menu_bar_text(self, comp);
+    return;
+  }
   const CTUI_STYLE *st = &g_sh->style;
   CTUI_CELL face = g_look ? ctui_wm_pagelook_cell(g_text, g_face, 0)
                           : (CTUI_CELL){.fg = st->fg, .bg = st->bg};
@@ -864,8 +949,8 @@ static const char *status_hint(int w) {
          : ihint   ? ihint
          : w >= 130
              ? "Tab links · Enter follow · ⌫ back · r reader · s select · "
-               "t tree · o browser · ^L address · q quit"
-         : w >= 90 ? "Tab links · ⌫ back · r reader · s select · t tree"
+               "t console · F10 menus · ^L address · q quit"
+         : w >= 90 ? "Tab links · ⌫ back · r reader · s select · t console"
                    : "⌫ back · ^L go";
 }
 
