@@ -1914,6 +1914,102 @@ Estimate: a session each.
 
 ## Session log
 
+Session 126 (2026-10-02, overnight, the user asleep: "look at the n
+phase ctui-web items and do as many as you can"): n3, n5 and n6, each
+its own commit on the branch `night-126` (main untouched: the user
+merges or not), plus n1's Stop leftover. Not tried live by the user.
+- **n3 visited links** (4c05fa3): `src/web/visited.c` -- a set of URL
+  hashes (FNV-1a 64, the fragment part of the URL: a "#name" link is its
+  own), `$XDG_STATE_HOME/ctui-web/visited`, a line a visit ("SECONDS
+  URL") appended with one write() (several ctui-webs at once), 90 days,
+  again only after a day, the file written anew when mostly stale.
+  `CTUI_WM_PAGE.visited` (the app's): a page shown adds the URL asked for
+  and where it led (and the document without its fragment); "#name"
+  scrolls add theirs. The view asks `visited(ctx, url)` once per link and
+  layout (`vis[]`, `ctui_wm_markup_view_revisit()`), and draws those in
+  a new role `CTUI_WM_MARKUP_VISITED` (appended after CONTROL): the look's
+  pair is Netscape's -- links blue (#0000ee, #80a8ff on dark paper),
+  visited the accent's ink when the accent is a purple (red and blue over
+  green: the user's #8058c8), else #551a8b / #c090f0; the text tier blue
+  / magenta. Where controls are drawn the selected link keeps its colours
+  and gets 95's dotted focus rectangle (`CTUI_WM_MARKUP_CTL_FOCUS` in the
+  view's ctls, with ink and ground; `ctui_wm_pagectl_focus()`: BOX
+  DOTTED, flush all round). Decided (Claude, reversible): the page's
+  `:visited` stays unmatched and `:link` matches every link -- what
+  browsers do for everything but colour, and link colours are the look's
+  anyway (a run's hue only counts on TEXT / CODE).
+- **n5 pictures** (29607de): `plugins/img.so` (`imgdec.c`: libpng's
+  simplified API, libjpeg-turbo with its scaling factors while decoding,
+  giflib's first frame on its logical screen -- interlace, the GCE's
+  clear colour --, libwebp still pictures; refused before allocation past
+  40 Mpx / 16384 a side; scaled down by area to fit). New plugin slot
+  `image` (`CTUI_WM_IMAGE_OPS`), loaded by ctui-web only where the look
+  draws. Model: `CTUI_WM_MARKUP_IMAGE` (src with entities decoded,
+  width= / height= or CSS width / height -- `CTUI_WM_CSS_BOX.hpx` new --,
+  pct, the picture's own size told later: `ctui_wm_markup_image_size()`,
+  failed), `MU_SPAN.img` on the "[alt]" spans. Layout with FRAMES:
+  `img_emit()` in the wrapper -- 8 x 16 px a cell, no wider than the
+  column, at most 200 lines; up to 24 px high squeezed to a line and kept
+  inline, taller on lines of its own; 1-2 px spacers gone; unknown size:
+  a one-line box of the icon's room + the alt text -- as a new frame
+  style `CTUI_WM_MARKUP_FRAME_IMAGE` with `img`. Page: pictures kept by
+  URL (`CTUI_WM_PAGE_PIC`, 160 / 96 MB decoded, 200 a page, 8 MB each,
+  data: URIs base64-decoded in place), sizes given to the document as
+  they come, the view laid out again keeping its first line by span
+  (`ctui_wm_markup_view_relayout()`, `keep_span`), counted in loading
+  (the throbber spins). Drawn: `ctui_wm_pagectl_picture()` writes
+  `$XDG_RUNTIME_DIR/ctui-wm/pic-KEY-WxH.png` at the cells' pixels through
+  `ctui_wm_filter_web()` (area down / nearest up, 1-bit alpha, the
+  halftone palette -- 216 + 95's 20 -- with Floyd-Steinberg through a
+  32^3 lookup table; `quantize()` now takes w x h), placed by the icon id
+  cache, and the view puts kitty's Unicode placeholders over the box (a
+  row's kitty_row each, the cell's background under clear pixels: the
+  paper or a panel) -- so pictures scroll and clip with the text. Not
+  there (yet): BOX INSET + a new pictogram `CTUI_WM_PICTO_IMAGE` (a torn
+  sheet, sun, hill tinted green) + the alt text. Files made are removed
+  at exit (256 kept, made again when gone). Seen headless: a test page
+  (icon, data: URI, JPEG, GIF with clear corners, sized and unsized
+  missing ones, CSS width), Wikipedia's Netscape Navigator infobox (the
+  logo and Navigator 1.22's screenshot). Text tier and `dump` byte-
+  identical on 8 pages (vs n3's binary); `dump --frames` prints `img N`.
+  Found on the way: `frames_move()` copied frames field by field and
+  dropped the new `img` (every picture was picture 0) -- fixed; the
+  markup fuzzer's frame check didn't know the new style (its 333
+  "crashes"), taught, and it now also tells pictures' sizes and lays out
+  again.
+- **n6 menus** (d7b17c4): in the chrome a menu bar row above the
+  toolbar (`MENU_ROWS`; the chrome is 4 rows), File / Edit / View / Go /
+  Bookmarks / Help, letters underlined, the open one in the accent; the
+  drop-down a widget of its own rendered last (`g_menu_w`), 95's raised
+  2 px box under bare cells (z just above the page's controls), the
+  cursor's item in the accent, separators a dim line, ✓ checks, • for
+  Go's page shown. Model `apps/web/menus.c` (tested): items made from a
+  `CTUI_WM_WEB_STATE` when a menu opens; F10 / alt+letter, arrows skip
+  greyed items and lines, an item's letter or Enter, Esc; mouse 95's
+  (press a title, motion over another switches, let go over an item).
+  Go: Back / Forward / Home + the history newest first, `ctui_wm_page_go(
+  delta)` (stops now keep their titles). View: Reload, Stop, Reader Mode,
+  Document Source (`ctui_wm_page_set_source()`: the bytes as plain text,
+  off again on another page), Element Tree. Bookmarks: Netscape's
+  bookmarks.html, `$XDG_DATA_HOME/ctui-web/` (`apps/web/bookmarks.c`: a
+  browser's export read as it is, folders flattened, written whole via
+  a temporary file); ctrl+d adds. Help: Keys and About as ctui-web's own
+  pages (`ctui_wm_page_show_html()` under about:, Back returns). Fuzz
+  harness for the bookmarks file (round trip): blanks in a URL dropped
+  (they didn't survive writing back), an empty one left out.
+- **Stop** (d8fadec): `ctui_wm_page_stop_all()` -- the sheets and
+  pictures still coming cancelled and forgotten; Stop button / menu / Esc.
+- **Checked**: tests 4066/0 (new: imgdec_test, webmenus_test; page_test
+  visited / pictures / go / source / stop_all; markup_test test_n5;
+  pagectl_test focus and pictures), SAN on what changed, lint 0 new,
+  fuzz img 4 min, markup 3 min, bookmarks 2 min clean.
+- **Not done** (PLAN.md's n section): floats beside text, vertical-align,
+  object-fit, SVG / AVIF / animated GIF and WebP, markdown's images (the
+  md inline path keeps "[alt]" everywhere), a page's own CSS-only menus as
+  drop-downs, `title=` in the status panel, `outline`, per-side border
+  colours. 88x31 buttons and other 2-3 line pictures sit on lines of
+  their own (inline is one line only).
+
 Session 125 (2026-10-02): n4, the CSS the drawn frames take along
 (PLAN.md "ctui-web as a 90s browser"; the user: "lets start with ctui-web
 n4"). Multi-line bordered boxes were already frames since n2; n4 is the

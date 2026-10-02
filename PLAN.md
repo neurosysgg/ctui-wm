@@ -6,7 +6,20 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-02, session 125)
+## State (2026-10-02, session 126)
+
+Session 126 (overnight, the user asleep) built **n3, n5 and n6** of
+"ctui-web as a 90s browser" (HISTORY.md session 126), each its own
+commit on the branch **`night-126`** -- main is untouched: the user
+looks, then merges (`git merge night-126`, a fast-forward) or not.
+n3: visited links (a file of URLs followed in the state dir; Netscape's
+blue / purple pair in the look, 95's dotted focus rectangle round the
+selected link). n5: pictures (plugins/img.so; kitty placeholders over
+boxes of cells, the 216 web colours dithered, broken-picture boxes with
+alt text while they come). n6: the menu bar (File / Edit / View / Go /
+Bookmarks / Help; Go's history, Netscape-format bookmarks, the
+document's source, Help's own pages). Plus Stop stopping sheets and
+pictures. Tests 4066/0, SAN, lint, fuzz clean; seen headless only.
 
 Session 125 built n4 (HISTORY.md session 125): where the look draws
 (a look, in kitty), the page's backgrounds are panels in the look's
@@ -319,6 +332,17 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
+**The n phases are built** (n1-n6; n3, n5, n6 in session 126 on the
+branch `night-126`, not merged, not tried live): the user tries them --
+`git switch night-126 && make`, then `./ctui-web https://en.wikipedia.org/wiki/Netscape_Navigator`
+(pictures in the infobox), any page for the menus (F10, alt+g, ctrl+d
+then alt+b), follow a few links and come back (visited purple; Tab for
+the focus rectangle) -- and merges when happy. Worth their eye: the
+link blue (#0000ee) beside their purple, how big pictures come out at
+8 x 16 px a cell, the dithering, the broken-picture icon, the menu bar
+costing a row. Then the leftovers below or w2b (floats beside text are
+where pictures want to go next).
+
 **n4 is built** (session 125, committed, not yet tried live by the user): `make`, then `./ctui-web
 https://news.ycombinator.com/`, `https://lwn.net/`, a GitHub repo, in
 a kitty tab with the look (`r` for the whole page). Worth the user's
@@ -510,19 +534,19 @@ backgrounds only judge faintness. Suggested order (Claude): n1, n2, n4,
 n3, n5, n6 -- about a session each:
 
 - **n1 the chrome** -- built (session 124, HISTORY.md). Left: a link's
-  `title=` in the status panel (the markup keeps no titles yet), Stop
-  cancelling the sheets too.
+  `title=` in the status panel (the markup keeps no titles yet). (Stop
+  stops the sheets and pictures too since session 126.)
 - **n2 the page's 90s marks** -- built (session 124, HISTORY.md). Left:
   GitHub's buttons whose label sits in blocks (an accordion's heading,
   Primer's language picker) leave their brackets on rows of their own
   (wants the layout to drop a line of nothing but a control's edges);
   a collapsed table's blank top / bottom rows; per-side styles (a box
   takes its first side's).
-- **n3 visited links** -- a history of followed URLs (in the cache's
-  state), visited links in the look's purple, as Netscape's blue /
-  purple pair. CSS: `:visited` matched in select.c (only colour, as
-  browsers allow), `:link`, `:hover` / `:focus` for the selected link
-  (`outline` as the 95 dotted focus rectangle).
+- **n3 visited links** -- built (session 126, HISTORY.md, branch
+  night-126). Decided by Claude, the user's to overrule: the page's own
+  `:visited` doesn't count, `:link` is every link (browsers' privacy
+  rule; link colours are the look's anyway). Left: `:hover` / `:focus`
+  matched for the selected link, `outline`.
 - **n4 frames' CSS** -- built (session 125, HISTORY.md): backgrounds
   as panels, `box-shadow`, fieldsets as group boxes, border colours,
   vertical margins and padding, all where the look draws. Left:
@@ -530,17 +554,21 @@ n3, n5, n6 -- about a session each:
   browser (the browser never asks for that page's linked sheets: to
   look into), `outline`, per-side border colours, a panel bordered on
   one side only (its fill from that edge's middle).
-- **n5 images** -- a page's images inline as kitty images through the
-  look's period filter (216 web colours, dithered), a sunken frame with
-  the broken-image icon and the alt text while one comes or when it
-  fails. CSS: `width` / `height` (and the attributes) to cells,
-  `object-fit`, `float` (w2b's floats beside text, pulled in: images
-  are what floats), `vertical-align` for small inline ones (icons).
-- **n6 menus** -- File / Edit / View / Go / Bookmarks / Help as the
-  look's menu bar (ctui's menus): Go lists the history, Bookmarks a
-  file of the user's, View the source and reader mode. CSS: a page's
-  own CSS-only menus (a `:checked` toggle, LWN's "Content ▶") as the
-  look's drop-downs.
+- **n5 images** -- built (session 126, HISTORY.md, branch night-126):
+  PNG / JPEG / GIF (first frame) / WebP / data: through plugins/img.so,
+  the web filter, boxes from width= / height= / CSS / their own size.
+  Left: `float` (w2b's floats beside text: what pictures want next),
+  `vertical-align`, `object-fit`, pictures 2-3 lines high inline (88x31
+  buttons sit on lines of their own), SVG (librsvg is on the system,
+  heavy; shields.io badges are SVG), AVIF, animation (GIF, WebP: the
+  first frame only), markdown's `![alt](src)` and its inline `<img>`
+  (md_inline.c keeps "[alt]").
+- **n6 menus** -- built (session 126, HISTORY.md, branch night-126):
+  the menu bar, Go's history, Bookmarks (Netscape's bookmarks.html in
+  ~/.local/share/ctui-web/), View's source and reader mode, Help's own
+  pages. Left: a page's own CSS-only menus (a `:checked` toggle, LWN's
+  "Content ▶") as the look's drop-downs; menus in the text tier (only
+  where the chrome is drawn now); Bookmarks' folders (flattened).
 - Fun, the user's call: `<blink>`, `<marquee>`.
 
 What's left of w2b after them (inline-block, the tables onto the
