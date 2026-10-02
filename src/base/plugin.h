@@ -159,10 +159,11 @@ typedef struct {
 } CTUI_WM_NET_OPS;
 
 /* a web page's pictures (the `image` slot, plugins/img: libpng,
- * libjpeg-turbo, giflib, libwebp), for ctui-web. Uses nothing of the
- * host's, like `archive`. */
+ * libjpeg-turbo, giflib, libwebp; plugins/svg: librsvg), for ctui-web.
+ * Uses nothing of the host's, like `archive`. */
 typedef struct {
-  /* what data starts as: 'p' PNG, 'j' JPEG, 'g' GIF, 'w' WebP, 0 none */
+  /* what data starts as: 'p' PNG, 'j' JPEG, 'g' GIF, 'w' WebP, 0 none
+   * (NULL: a decoder of one kind, svg's) */
   int (*kind)(const void *data, size_t len);
   /* data (len bytes) into a malloc'd *w x *h RGBA buffer (straight
    * alpha) in *rgba, scaled down to fit max x max (0: as it is), its own

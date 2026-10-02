@@ -107,6 +107,18 @@ static const struct {
     {"https://a.test/img/one.png", "image/png", "PIC 320 160", NULL},
     {"https://a.test/img/two.gif", "image/gif", "PIC 16 16", NULL},
     {"https://a.test/img/bad.png", "image/png", "garbage", NULL},
+    /* SVGs to the SVG decoder, an HTML page given as a picture not */
+    {"https://a.test/svgs", "text/html",
+     "<p><img src=\"logo.svg\" alt=logo> <img src=\"notsvg\" alt=page> "
+     "<img src=\"data:image/svg+xml,%3Csvg%20width='4'%3E%3C/svg%3E\" "
+     "alt=inline></p>",
+     NULL},
+    {"https://a.test/logo.svg", "image/svg+xml",
+     "\xef\xbb\xbf<?xml version=\"1.0\"?>\n<!-- a <svg> in a comment -->\n"
+     "<!DOCTYPE svg>\n<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
+     NULL},
+    {"https://a.test/notsvg", "text/html",
+     "<!DOCTYPE html><html><body><svg></svg></body></html>", NULL},
 };
 
 static const char MOVED[] =
@@ -222,6 +234,28 @@ static int fake_decode(const void *data, size_t len, int max,
 
 static const CTUI_WM_IMAGE_OPS IMG = {.decode = fake_decode};
 
+/* the SVG decoder: every SVG a 24 x 12 picture; asked for by svg() */
+static int g_svgs, g_svg_asked;
+static int fake_svg(const void *data, size_t len, int max, unsigned char **rgba,
+                    int *w, int *h, int *nw, int *nh, char *err,
+                    size_t err_cap) {
+  (void)data;
+  (void)len;
+  (void)max;
+  (void)err;
+  (void)err_cap;
+  g_svgs++;
+  *w = *nw = 24;
+  *h = *nh = 12;
+  *rgba = calloc(24 * 12, 4);
+  return 0;
+}
+static const CTUI_WM_IMAGE_OPS SVG = {.decode = fake_svg};
+static const CTUI_WM_IMAGE_OPS *svg_ops(void) {
+  g_svg_asked++;
+  return &SVG;
+}
+
 static int settle(CTUI_WM_PAGE *p);
 
 /* n5: a page's pictures fetched once each by URL (relative ones
@@ -299,6 +333,39 @@ static void test_pictures(CTUI_WM_FETCH *fx) {
   CTUI_TEST_ASSERT(g_asked - asked == 1 && im[0].nw == 320 && im[2].failed,
                    "the page again: its pictures from what's kept (%d asked)",
                    g_asked - asked);
+  ctui_wm_page_free(&p);
+}
+
+/* SVGs: told by their text (a BOM, an XML declaration, comments, a
+ * doctype before <svg>; not an HTML page with an <svg> in it), drawn
+ * through the decoder the app gives, a data: URI's percent-encoded one
+ * too; without one they fail */
+static void test_svgs(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.img = &IMG;
+  p.svg = svg_ops;
+  int decoded = g_decoded;
+  ctui_wm_page_open(&p, "https://a.test/svgs");
+  settle(&p);
+  settle(&p);
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = ctui_wm_markup_images(p.view.doc, &im);
+  CTUI_TEST_ASSERT(n == 3 && im[0].nw == 24 && im[2].nw == 24 && im[1].failed &&
+                       g_svgs == 2 && g_svg_asked == 2 &&
+                       g_decoded - decoded == 1,
+                   "SVGs drawn by the SVG decoder (%d, asked %d), the HTML "
+                   "page by the other (%d), failed",
+                   g_svgs, g_svg_asked, g_decoded - decoded);
+  ctui_wm_page_free(&p);
+  ctui_wm_page_init(&p, fx);
+  p.img = &IMG;
+  ctui_wm_page_open(&p, "https://a.test/svgs");
+  settle(&p);
+  settle(&p);
+  n = ctui_wm_markup_images(p.view.doc, &im);
+  CTUI_TEST_ASSERT(n == 3 && im[0].failed && im[2].failed && g_svgs == 2,
+                   "no SVG decoder: they fail (%d)", g_svgs);
   ctui_wm_page_free(&p);
 }
 
@@ -803,6 +870,7 @@ int main(void) {
   ctui_wm_page_free(&p);
   test_visited(fx);
   test_pictures(fx);
+  test_svgs(fx);
   test_go(fx);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);

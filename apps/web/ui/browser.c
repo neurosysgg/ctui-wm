@@ -1311,6 +1311,25 @@ static void look_colours(void) {
   g_dim = ctui_wm_pagelook_mix(g_text, g_face, 40);
 }
 
+/* the SVG decoder (plugins/svg: librsvg, ~12 MB), loaded the first time a
+ * page has an SVG; NULL from then on if it can't be */
+static const CTUI_WM_IMAGE_OPS *svg_ops(void) {
+  static const CTUI_WM_IMAGE_OPS *ops;
+  static int tried;
+  if (!tried) {
+    tried = 1;
+    char err[256];
+    const CTUI_WM_PLUGIN *svg =
+        ctui_wm_plugin_load("svg", NULL, err, sizeof err);
+    ops = svg ? svg->image : NULL;
+    if (!ops) {
+      ctui_logf(E_WRN, "[CTUI_WM:WEB] - no SVG pictures: %s\n",
+                svg ? "no image slot" : err);
+    }
+  }
+  return ops;
+}
+
 int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
                         const char *start) {
   g_sh = sh;
@@ -1375,6 +1394,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
         ctui_wm_plugin_load("img", NULL, err, sizeof err);
     if (img && img->image) {
       g_page.img = img->image;
+      g_page.svg = svg_ops;
       g_page.view.picture = picture;
     } else {
       ctui_logf(E_WRN, "[CTUI_WM:WEB] - no pictures: %s\n", err);

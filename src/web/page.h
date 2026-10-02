@@ -111,6 +111,9 @@ typedef struct {
    * through it and kept a while by URL, the page laid out again (its
    * place kept) as each comes */
   const CTUI_WM_IMAGE_OPS *img;
+  /* the SVG decoder, asked for the first time a picture is an SVG (the
+   * app's: it loads it then; NULL, or returning NULL = SVGs fail) */
+  const CTUI_WM_IMAGE_OPS *(*svg)(void);
   CTUI_WM_PAGE_PIC *pics;
   int npics, cappics;
 } CTUI_WM_PAGE;

@@ -74,8 +74,9 @@ can't (missing, a format it doesn't read), it's a sunken box with a
 broken picture's icon and its alt text -- the box its size when the
 page says it, else just the text's. The page is laid out again as each
 one comes, where you are kept. A 1-pixel spacer takes no room. They go
-through the cache like the page; `plugins/img.so` decodes them, loaded
-only then. Elsewhere (no look, not kitty) a picture is its alt text in
+through the cache like the page; `plugins/img.so` decodes them (PNG,
+JPEG, GIF, WebP), loaded only then, and `plugins/svg.so` (librsvg) an
+SVG, loaded only once a page has one. Elsewhere (no look, not kitty) a picture is its alt text in
 brackets as before.
 
 **Reader mode** (on; `r` switches): the page's content only -- its

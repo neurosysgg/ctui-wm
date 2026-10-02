@@ -10,3 +10,8 @@ leak:ctui_wm_build
 # (34 blocks) past pw_context_destroy() + pw_deinit(), connected or not
 # (ctui-audio's playback context, once per process)
 leak:pw_context_load_module
+# librsvg (plugins/svg) drawing an SVG's text: pango's font map and
+# fontconfig's font list are kept for the process's life, never freed
+leak:libfontconfig.so
+leak:libpango
+leak:librsvg

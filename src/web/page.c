@@ -420,12 +420,29 @@ static int b64(int c) {
                                 : -1;
 }
 
-/* a data: URI's base64 bytes into out: 0, or -1 (not base64: an SVG's
- * text, which isn't a picture this draws) */
+static int hex(int c) {
+  return c >= '0' && c <= '9'   ? c - '0'
+         : c >= 'a' && c <= 'f' ? c - 'a' + 10
+         : c >= 'A' && c <= 'F' ? c - 'A' + 10
+                                : -1;
+}
+
+/* a data: URI's bytes into out -- base64, or percent-encoded (an SVG's
+ * text often is): 0, or -1 (none) */
 static int data_uri(const char *u, CTUI_WM_BUF *out) {
   const char *comma = strchr(u, ',');
-  if (!comma || comma - u < 12 || strncasecmp(comma - 7, ";base64", 7)) {
+  if (!comma) {
     return -1;
+  }
+  if (comma - u < 12 || strncasecmp(comma - 7, ";base64", 7)) {
+    for (const char *s = comma + 1; *s; s++) {
+      int hi = s[0] == '%' ? hex((unsigned char)s[1]) : -1;
+      int lo = hi >= 0 ? hex((unsigned char)s[2]) : -1;
+      char ch = lo >= 0 ? (char)(hi << 4 | lo) : *s;
+      s += lo >= 0 ? 2 : 0;
+      ctui_wm_buf_add(out, &ch, 1);
+    }
+    return out->s ? 0 : -1;
   }
   unsigned acc = 0;
   int bits = 0;
@@ -445,12 +462,59 @@ static int data_uri(const char *u, CTUI_WM_BUF *out) {
   return out->s ? 0 : -1;
 }
 
+/* whether body is an SVG's text: what comes before its <svg> is an XML
+ * declaration, comments, a doctype, blanks -- not an HTML page */
+static int svg_like(const char *b, size_t n) {
+  size_t i = n >= 3 && !memcmp(b, "\xef\xbb\xbf", 3) ? 3 : 0;
+  n = n > 4096 ? 4096 : n;
+  while (i < n) {
+    if (b[i] == ' ' || b[i] == '\t' || b[i] == '\n' || b[i] == '\r') {
+      i++;
+      continue;
+    }
+    if (b[i] != '<' || i + 4 >= n) {
+      return 0;
+    }
+    if (!memcmp(b + i, "<svg", 4)) {
+      char c = b[i + 4];
+      return c == ' ' || c == '>' || c == '\t' || c == '\n' || c == '\r';
+    }
+    if (b[i + 1] != '?' && b[i + 1] != '!') {
+      return 0; /* another element first: <html> */
+    }
+    if (!strncasecmp(b + i, "<!doctype html", 14)) {
+      return 0;
+    }
+    /* past the comment's "-->", the declaration's '>' */
+    const char *end = NULL;
+    if (!memcmp(b + i, "<!--", 4)) {
+      for (size_t k = i + 4; k + 2 < n && !end; k++) {
+        end = memcmp(b + k, "-->", 3) ? NULL : b + k + 2;
+      }
+    } else {
+      end = memchr(b + i, '>', n - i);
+    }
+    if (!end) {
+      return 0;
+    }
+    i = (size_t)(end - b) + 1;
+  }
+  return 0;
+}
+
 /* body (len bytes) decoded into c, or c failed */
 static void pic_decode(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, const char *body,
                        size_t len) {
   char err[256];
-  if (p->img->decode(body, len, CTUI_WM_PAGE_PIC_MAX, &c->rgba, &c->w, &c->h,
-                     &c->nw, &c->nh, err, sizeof err) != 0) {
+  const CTUI_WM_IMAGE_OPS *ops = p->img;
+  if (svg_like(body, len) && !(ops = p->svg ? p->svg() : NULL)) {
+    c->failed = 1;
+    ctui_logf(E_INF, "[CTUI_WM:WEB] - picture %.200s: an SVG, not drawn\n",
+              c->url);
+    return;
+  }
+  if (ops->decode(body, len, CTUI_WM_PAGE_PIC_MAX, &c->rgba, &c->w, &c->h,
+                  &c->nw, &c->nh, err, sizeof err) != 0) {
     c->rgba = NULL;
     c->failed = 1;
     ctui_logf(E_INF, "[CTUI_WM:WEB] - picture %.200s: %s\n", c->url, err);
