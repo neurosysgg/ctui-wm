@@ -459,6 +459,23 @@ static void test_svgs(CTUI_WM_FETCH *fx) {
   CTUI_TEST_ASSERT(n == 3 && im[0].failed && im[2].failed && g_svgs == 2,
                    "no SVG decoder: they fail (%d)", g_svgs);
   ctui_wm_page_free(&p);
+  /* an inline <svg>: a picture of its own source, a quiet one */
+  ctui_wm_page_init(&p, fx);
+  p.img = &IMG;
+  p.svg = svg_ops;
+  ctui_wm_page_show_html(&p, "about:svg",
+                         "<p>a <svg width=16 height=16 viewBox='0 0 16 16'>"
+                         "<path d='M0 0h16v16z'/></svg> b <svg><title>Logo"
+                         "</title></svg></p>");
+  n = ctui_wm_markup_images(p.view.doc, &im);
+  CTUI_TEST_ASSERT(n == 2 && im[0].quiet && !im[1].quiet && im[0].w == 16 &&
+                       im[0].nw == 24 &&
+                       !strncmp(im[0].src, "data:image/svg+xml;base64,", 26) &&
+                       g_svgs == 4,
+                   "inline: both decoded by the SVG decoder (%d), the "
+                   "untitled one quiet, its size from width=",
+                   g_svgs);
+  ctui_wm_page_free(&p);
 }
 
 /* the page's results (its sheets' too) waited for and handed to it (the
