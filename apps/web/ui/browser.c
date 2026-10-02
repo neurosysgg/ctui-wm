@@ -295,7 +295,7 @@ static int tb_enabled(int b) {
   case TB_RELOAD:
     return g_page.cur.url != NULL;
   case TB_STOP:
-    return g_page.job != 0;
+    return g_page.job != 0 || g_loading;
   default:
     return 1;
   }
@@ -326,7 +326,7 @@ static CTUI_WM_WEB_STATE menu_state(void) {
   }
   return (CTUI_WM_WEB_STATE){.back = g_page.nback,
                              .fwd = g_page.nfwd,
-                             .loading = g_page.job != 0,
+                             .loading = g_page.job != 0 || g_loading,
                              .shown = g_page.cur.url != NULL,
                              .reader = g_page.reader,
                              .source = g_page.source,
@@ -512,7 +512,7 @@ static void menu_act(int act, int arg) {
     ctui_wm_page_reload(&g_page);
     break;
   case CTUI_WM_WEB_ACT_STOP:
-    ctui_wm_page_stop(&g_page);
+    ctui_wm_page_stop_all(&g_page);
     break;
   case CTUI_WM_WEB_ACT_READER:
     ctui_wm_page_set_reader(&g_page, !g_page.reader);
@@ -1160,7 +1160,7 @@ static void tb_act(int b) {
     go_home();
     break;
   case TB_STOP:
-    ctui_wm_page_stop(&g_page);
+    ctui_wm_page_stop_all(&g_page);
     break;
   default:
     break;

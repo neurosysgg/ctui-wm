@@ -69,7 +69,7 @@ typedef struct {
   /* Go's pages: titles (or URLs), back ones oldest first, then the one
    * shown, then forward ones nearest first: nback + 1 + nfwd of them */
   const char *const *pages;
-  int npages, here; /* here: the shown one's index in pages */
+  int npages, here;             /* here: the shown one's index in pages */
   const char *const *bookmarks; /* titles */
   int nbookmarks;
 } CTUI_WM_WEB_STATE;

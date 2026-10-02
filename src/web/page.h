@@ -127,6 +127,9 @@ int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url);
 int ctui_wm_page_reload(CTUI_WM_PAGE *p);
 /* stops the fetch running */
 void ctui_wm_page_stop(CTUI_WM_PAGE *p);
+/* the same, and the shown page's sheets and pictures still coming (the
+ * Stop button's) */
+void ctui_wm_page_stop_all(CTUI_WM_PAGE *p);
 /* back / forward one page: 1, or 0 if there's none that way */
 int ctui_wm_page_back(CTUI_WM_PAGE *p);
 int ctui_wm_page_forward(CTUI_WM_PAGE *p);

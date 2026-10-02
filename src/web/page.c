@@ -628,6 +628,25 @@ void ctui_wm_page_stop(CTUI_WM_PAGE *p) {
   p->want = NULL;
 }
 
+void ctui_wm_page_stop_all(CTUI_WM_PAGE *p) {
+  ctui_wm_page_stop(p);
+  /* those still coming are forgotten: asked for again next time */
+  for (int i = p->nsheets - 1; i >= 0; i--) {
+    if (p->sheets[i].job) {
+      ctui_wm_fetch_cancel(p->fx, p->sheets[i].job);
+      free(p->sheets[i].url);
+      p->sheets[i] = p->sheets[--p->nsheets];
+    }
+  }
+  for (int i = p->npics - 1; i >= 0; i--) {
+    if (p->pics[i].job) {
+      ctui_wm_fetch_cancel(p->fx, p->pics[i].job);
+      free(p->pics[i].url);
+      p->pics[i] = p->pics[--p->npics];
+    }
+  }
+}
+
 int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url) {
   if (p->cur.url && same_doc(url, p->cur.url) && frag_of(url) && !p->job) {
     /* a place in this page: history, no fetch */
@@ -1044,8 +1063,9 @@ int ctui_wm_page_key(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp) {
     ctui_wm_page_reload(p);
     return CTUI_WM_PAGE_DONE;
   }
-  if (kp->type == CTUI_KEY_ESC && p->job) {
-    ctui_wm_page_stop(p);
+  long long got, total;
+  if (kp->type == CTUI_KEY_ESC && ctui_wm_page_loading(p, &got, &total)) {
+    ctui_wm_page_stop_all(p);
     return CTUI_WM_PAGE_DONE;
   }
   if (kp->type == CTUI_KEY_ENTER && !kp->mods) {

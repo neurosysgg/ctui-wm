@@ -263,6 +263,34 @@ static void test_pictures(CTUI_WM_FETCH *fx) {
       "come: their own sizes in the document, the missing and "
       "the bad one failed, five requests (%d)",
       g_asked - asked);
+  /* Stop while they come: forgotten, asked for again next time */
+  ctui_wm_page_free(&p);
+  ctui_wm_page_init(&p, fx);
+  p.img = &IMG;
+  ctui_wm_page_open(&p, "https://a.test/pics");
+  for (int i = 0; i < 200 && p.job; i++) {
+    CTUI_WM_FETCHED r;
+    if (ctui_wm_fetch_take(fx, &r)) {
+      if (!ctui_wm_page_take(&p, &r)) {
+        ctui_wm_fetched_free(&r);
+      }
+      break;
+    }
+    struct pollfd pf = {.fd = ctui_wm_fetch_fd(fx), .events = POLLIN};
+    poll(&pf, 1, 20);
+  }
+  int was = ctui_wm_page_loading(&p, &got, &total);
+  ctui_wm_page_stop_all(&p);
+  CTUI_TEST_ASSERT(was == 4 && !ctui_wm_page_loading(&p, &got, &total) &&
+                       p.npics == 1,
+                   "Stop: the pictures coming forgotten (%d were), the "
+                   "data: one kept",
+                   was);
+  ctui_wm_page_reload(&p);
+  settle(&p);
+  ctui_wm_markup_images(p.view.doc, &im);
+  CTUI_TEST_ASSERT(p.npics == 5 && im[0].nw == 320,
+                   "shown again: asked for again, and come (%d)", p.npics);
   /* again: kept, nothing fetched */
   asked = g_asked;
   ctui_wm_page_reload(&p);
