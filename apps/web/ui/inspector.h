@@ -8,13 +8,13 @@
 
 /* The page view's look into the page (inspect.h): `s` a CSS selector
  * whose matches n / N step through, each marked on the page; `t` (F12)
- * the dev console as a panel at the right (Tab: the keys to the page and
- * back; 1-4 its tabs): Elements, the element tree, its cursor's element
- * marked on the page (y: a selector for it copied); Styles, why that
- * element looks as it does (its rules, what was computed); Network, the
- * page's requests (Enter shows one, y copies its URL); Console, what went
- * wrong. Follows the page: a new document drops the matches and the
- * outline. */
+ * the dev console as a panel under the page (d, or its switch: at the
+ * right instead; Tab: the keys to the page and back; 1-4 its tabs): Elements,
+ * the element tree, its cursor's element marked on the page (y: a selector for
+ * it copied); Styles, why that element looks as it does (its rules, what was
+ * computed); Network, the page's requests (Enter shows one, y copies its URL);
+ * Console, what went wrong. Follows the page: a new document drops the matches
+ * and the outline. */
 
 typedef struct {
   CTUI_WM_PAGE *page;
@@ -34,8 +34,16 @@ int ctui_wm_inspector_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
 int ctui_wm_inspector_mouse(const CTUI_WIDGET *tree,
                             const CTUI_MOUSE_EVENT_DATA *m);
 
-/* the panel's width in a screen cols wide, 0 while it's closed */
+/* the panel's width in a screen cols wide: docked at the side, else 0
+ * (closed, or under the page) */
 int ctui_wm_inspector_width(int cols);
+/* its height under a page area rows high: docked under it (the
+ * default, Firefox's), else 0; d or the switch at its tab row's right end
+ * moves it */
+int ctui_wm_inspector_height(int rows);
+/* open and where, as a number that changes with either (lay out again
+ * when it does) */
+int ctui_wm_inspector_shape(void);
 /* the panel drawn into self */
 void ctui_wm_inspector_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 

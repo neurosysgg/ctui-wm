@@ -329,7 +329,7 @@ static CTUI_WM_WEB_STATE menu_state(void) {
                              .shown = g_page.cur.url != NULL,
                              .reader = g_page.reader,
                              .source = g_page.source,
-                             .tree = ctui_wm_inspector_width(100) > 0,
+                             .tree = ctui_wm_inspector_shape() & 1,
                              .pages = pages,
                              .npages = g_page.cur.url ? n : 0,
                              .here = here,
@@ -583,7 +583,7 @@ static const char KEYS_PAGE[] =
     "<tr><td>Ctrl+L, F6, g<td>the address bar"
     "<tr><td>r<td>reader mode on or off"
     "<tr><td>t, F12<td>the dev console: Elements, Styles, Network, "
-    "Console (1-4)"
+    "Console (1-4); d docks it under the page or at its right"
     "<tr><td>o<td>the link (else the page) in your browser"
     "<tr><td>y<td>copy the link's (else the page's) address"
     "<tr><td>Ctrl+D<td>bookmark the page"
@@ -1139,15 +1139,25 @@ static void page_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->x = 0;
   self->y = top_rows(comp->cols);
   self->w = comp->cols - ctui_wm_inspector_width(comp->cols);
-  self->h = page_rows(comp);
+  self->h = page_rows(comp) - ctui_wm_inspector_height(page_rows(comp));
 }
 
-/* the inspector's element tree, at the page's right */
+/* the dev console: under the page (the default), or at its right */
 static void tree_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
-  self->w = ctui_wm_inspector_width(comp->cols);
+  int rows = page_rows(comp), under = ctui_wm_inspector_height(rows);
+  self->w = under ? comp->cols : ctui_wm_inspector_width(comp->cols);
   self->x = comp->cols - self->w;
-  self->y = top_rows(comp->cols);
-  self->h = page_rows(comp);
+  self->h = under ? under : self->w ? rows : 0;
+  self->y = top_rows(comp->cols) + rows - self->h;
+}
+
+/* the page and the console laid out again if the console came, went or
+ * moved since shape */
+static void console_moved(int shape) {
+  if (ctui_wm_inspector_shape() != shape) {
+    ctui_widget_init(&g_page_w, g_app.comp);
+    ctui_widget_init(&g_tree_w, g_app.comp);
+  }
 }
 
 static void status_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -1234,13 +1244,9 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     menu_act(CTUI_WM_WEB_ACT_ADD_BOOKMARK, 0);
     return 1;
   }
-  int tree_was = ctui_wm_inspector_width(100);
+  int shape = ctui_wm_inspector_shape();
   if (ctui_wm_inspector_key(kp)) {
-    if (ctui_wm_inspector_width(100) != tree_was) {
-      /* the panel came or went: the page and it laid out again */
-      ctui_widget_init(&g_page_w, g_app.comp);
-      ctui_widget_init(&g_tree_w, g_app.comp);
-    }
+    console_moved(shape);
     return 1;
   }
   if ((kp->type == CTUI_KEY_CHAR && (kp->mods & CTUI_MOD_CTRL) &&
@@ -1395,7 +1401,9 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (g_editing && m->action == CTUI_MOUSE_PRESS) {
     edit(0);
   }
+  int shape = ctui_wm_inspector_shape();
   if (ctui_wm_inspector_mouse(&g_tree_w, m)) {
+    console_moved(shape);
     return 1;
   }
   if (m->action == CTUI_MOUSE_PRESS && m->button == 0 &&

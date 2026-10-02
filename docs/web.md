@@ -243,7 +243,7 @@ honoured) come the same way and cascade before it.
 | ctrl+r / F5 | fetch the page again (past the cache) |
 | s or / | find elements by a CSS selector (below) |
 | n / N | the next / previous one found |
-| t / F12 | the dev console at the right (below) |
+| t / F12 | the dev console under the page (below) |
 | Esc | stop a page coming; else close the console, then clear what's marked |
 | ctrl+d | bookmark the page |
 | F10, alt+f / e / v / g / b / h | the menus |
@@ -271,9 +271,11 @@ through: type, `*`, `#id`, `.class`, `[attr]` with `=` `~=` `|=` `^=`
 script (`:hover`, `:focus`, `:visited`) is understood and never matches
 (`:hover` and `:focus` are assumed only to find a page's own menus).
 
-`t` (or F12, View > Dev Console) opens the **dev console** at the right
-(the whole width in a narrow terminal), four tabs -- `1` to `4`, or a
-click on one: **Elements**, the page's element tree (below); **Styles**,
+`t` (or F12, View > Dev Console) opens the **dev console** under the
+page, the way Firefox docks it; `d`, or the switch at the right end of
+its tab row (◫), puts it at the page's right instead (the whole width in
+a narrow terminal), and back (⬓). Four tabs -- `1` to `4`, or a click on
+one: **Elements**, the page's element tree (below); **Styles**,
 why the tree's cursor's element looks as it does: its `style=`, the
 page's rules that match it from the strongest down (the selector,
 where its sheet came from, its declarations; rules that need the
@@ -298,6 +300,7 @@ page and scrolled to as you move.
 | y | copy a selector that picks out this element alone (`#content > ul:nth-child(5) > li:nth-child(2)`) |
 | x | the finder opened with that selector: Enter finds it, or edit it to find its likes |
 | 1-4 | the console's tabs |
+| d | the console under the page / at its right |
 | Tab | the keys to the page and back (the console stays) |
 | t / F12 / Esc | close the console |
 

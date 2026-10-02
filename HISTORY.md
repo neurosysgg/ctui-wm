@@ -2020,6 +2020,12 @@ AVIF out.
   (source, markup, img, css, bookmarks) clean.
 - **Left** (PLAN.md's n section): a one-sided panel's fill, `vertical-
   align`, `:checked` toggles, the selected link's `:hover`, AVIF.
+- The user tried it ("very nice, confirmed working") and asked for the
+  console docked under the page like Firefox by default, the side as a
+  switch on the console: `ctui_wm_inspector_height()` (two fifths of
+  the page's rows, 8 at least, all of a short one), its tabs on its top
+  rule, ◫ / ⬓ at the tab row's right end or `d` flips it
+  (`ctui_wm_inspector_shape()` tells the browser to lay out again).
 
 Session 127 (2026-10-02): the user tried n1-n6 live (n4 too) -- all
 good ("dithering looks good; a retro crunch, very nice"), merged

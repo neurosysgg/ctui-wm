@@ -357,7 +357,8 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**Session 128's `n-rest` branch** (not tried live yet): `git switch
+**Session 128's `n-rest` branch** (user-confirmed working; the console
+docked under the page by default since, `d` / its ◫ switch for the side): `git switch
 n-rest && make`, then in a kitty tab with the look: `./ctui-web
 https://github.com/kovidgoyal/kitty` (`r`: the octicons, whole buttons),
 `https://lwn.net/` (`r`, Tab to "Content ▶", Enter: its menu), a page
