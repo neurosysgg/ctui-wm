@@ -66,8 +66,7 @@ static void test_menus(void) {
                        mb.open == CTUI_WM_WEB_MENU_GO && mb.sel == 0,
                    "Alt+G opens Go, the cursor on Back");
   /* Back, Forward, Home, ---, Ahead, Here (marked), Second, First */
-  CTUI_TEST_ASSERT(mb.n == 8 &&
-                       (mb.items[3].flags & CTUI_WM_WEB_ITEM_SEP) &&
+  CTUI_TEST_ASSERT(mb.n == 8 && (mb.items[3].flags & CTUI_WM_WEB_ITEM_SEP) &&
                        !strcmp(mb.items[4].label, "&1 Ahead") &&
                        mb.items[4].arg == 1 &&
                        !strcmp(mb.items[5].label, "&2 Here") &&
@@ -176,14 +175,14 @@ static void test_bookmarks(void) {
   char path[128];
   snprintf(path, sizeof path, "%s/sub/bookmarks.html", dir);
   ctui_wm_bookmarks_load(&bm, path);
-  CTUI_TEST_ASSERT(bm.n == 0 &&
-                       ctui_wm_bookmarks_add(&bm, "https://x.test/?a<b",
-                                             "X \"quoted\"") == 1 &&
-                       ctui_wm_bookmarks_add(&bm, "https://y.test/", "") == 1 &&
-                       ctui_wm_bookmarks_add(&bm, "https://x.test/?a<b", "z") ==
-                           0 &&
-                       bm.n == 2,
-                   "added, the folder made; one already there isn't");
+  CTUI_TEST_ASSERT(
+      bm.n == 0 &&
+          ctui_wm_bookmarks_add(&bm, "https://x.test/?a<b", "X \"quoted\"") ==
+              1 &&
+          ctui_wm_bookmarks_add(&bm, "https://y.test/", "") == 1 &&
+          ctui_wm_bookmarks_add(&bm, "https://x.test/?a<b", "z") == 0 &&
+          bm.n == 2,
+      "added, the folder made; one already there isn't");
   ctui_wm_bookmarks_free(&bm);
   ctui_wm_bookmarks_load(&bm, path);
   CTUI_TEST_ASSERT(bm.n == 2 && !strcmp(bm.b[0].url, "https://x.test/?a<b") &&

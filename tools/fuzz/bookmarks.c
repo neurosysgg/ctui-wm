@@ -23,8 +23,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     for (int i = 0; i < bm.n && i < again.n; i++) {
       FUZZ_CHECK(!strcmp(bm.b[i].url, again.b[i].url) &&
                      !strcmp(bm.b[i].title, again.b[i].title),
-                 "bookmark %d changed on the way: '%s' '%s'", i,
-                 again.b[i].url, again.b[i].title);
+                 "bookmark %d changed on the way: '%s' '%s'", i, again.b[i].url,
+                 again.b[i].title);
     }
   }
   free(s);

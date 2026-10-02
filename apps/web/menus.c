@@ -201,9 +201,9 @@ static int choosable(const CTUI_WM_WEB_ITEM *it) {
  * -1 when there's none */
 static void move(CTUI_WM_WEB_MENUBAR *mb, int dir) {
   for (int k = 1; k <= mb->n; k++) {
-    int i = ((mb->sel < 0 ? (dir > 0 ? -1 : 0) : mb->sel) + dir * k +
-             mb->n * 2) %
-            mb->n;
+    int i =
+        ((mb->sel < 0 ? (dir > 0 ? -1 : 0) : mb->sel) + dir * k + mb->n * 2) %
+        mb->n;
     if (choosable(&mb->items[i])) {
       mb->sel = i;
       return;

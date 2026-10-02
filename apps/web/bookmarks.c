@@ -17,12 +17,12 @@
 
 int ctui_wm_bookmarks_path(char *out, size_t cap) {
   const char *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
-  int n = xdg && xdg[0] == '/'
-              ? snprintf(out, cap, "%s/ctui-web/bookmarks.html", xdg)
-          : home && home[0]
-              ? snprintf(out, cap, "%s/.local/share/ctui-web/bookmarks.html",
-                         home)
-              : -1;
+  int n =
+      xdg && xdg[0] == '/'
+          ? snprintf(out, cap, "%s/ctui-web/bookmarks.html", xdg)
+      : home && home[0]
+          ? snprintf(out, cap, "%s/.local/share/ctui-web/bookmarks.html", home)
+          : -1;
   return n > 0 && (size_t)n < cap ? 0 : -1;
 }
 
@@ -45,7 +45,7 @@ static char *text_of(const char *s, size_t n, int url) {
   for (size_t i = 0; i < n;) {
     static const struct {
       const char *ent, *ch;
-    } ents[] = {{"&amp;", "&"}, {"&lt;", "<"},   {"&gt;", ">"},
+    } ents[] = {{"&amp;", "&"},   {"&lt;", "<"},  {"&gt;", ">"},
                 {"&quot;", "\""}, {"&#39;", "'"}, {"&#x27;", "'"},
                 {"&nbsp;", " "}};
     const char *ch = NULL;
