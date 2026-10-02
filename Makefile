@@ -349,7 +349,7 @@ plugins/moz.so: $(call obj,plugins/moz/keydb.c plugins/moz/plugin.c)
 
 # a web page's pictures (plugins/img/): libpng, libjpeg-turbo, giflib,
 # libwebp only in ctui-web, once a page with images is drawn in the look
-IMG_PKGS = libpng libturbojpeg libwebp
+IMG_PKGS = libpng libturbojpeg libwebp libwebpdemux
 IMG_CFLAGS = -Iplugins/img $(shell pkg-config --cflags $(IMG_PKGS))
 IMG_LIBS = $(shell pkg-config --libs $(IMG_PKGS)) -lgif
 IMG_SRC = $(wildcard plugins/img/*.c)

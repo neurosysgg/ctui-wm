@@ -256,6 +256,72 @@ static const CTUI_WM_IMAGE_OPS *svg_ops(void) {
   return &SVG;
 }
 
+/* an animation's decoder: "ANI w h n" is n frames of w x h, 10 ms
+ * apart from 20; "ANI w h 1" a still one (decode()d then) */
+static int fake_kind(const void *data, size_t len) {
+  return len >= 3 && !memcmp(data, "ANI", 3) ? 'g' : 0;
+}
+static int fake_frames(const void *data, size_t len, int max, int max_frames,
+                       size_t budget, CTUI_WM_IMAGE_FRAME **frames, int *n,
+                       int *w, int *h, int *nw, int *nh, char *err,
+                       size_t err_cap) {
+  (void)max;
+  (void)budget;
+  char buf[32];
+  int a, b, k;
+  snprintf(buf, sizeof buf, "%.*s", (int)(len < 31 ? len : 31),
+           (const char *)data);
+  if (sscanf(buf, "ANI %d %d %d", &a, &b, &k) != 3 || k < 1) {
+    snprintf(err, err_cap, "not one");
+    return -1;
+  }
+  k = k > max_frames ? max_frames : k;
+  *frames = calloc((size_t)k, sizeof **frames);
+  for (int i = 0; i < k; i++) {
+    (*frames)[i].rgba = calloc((size_t)a * (size_t)b, 4);
+    (*frames)[i].gap_ms = 20 + 10 * i;
+  }
+  *n = k;
+  *w = *nw = a;
+  *h = *nh = b;
+  return 0;
+}
+static int fake_still(const void *data, size_t len, int max,
+                      unsigned char **rgba, int *w, int *h, int *nw, int *nh,
+                      char *err, size_t err_cap) {
+  (void)data;
+  (void)len;
+  (void)max;
+  (void)err;
+  (void)err_cap;
+  *w = *nw = *h = *nh = 3;
+  *rgba = calloc(9, 4);
+  return 0;
+}
+static const CTUI_WM_IMAGE_OPS ANI = {
+    .kind = fake_kind, .decode = fake_still, .frames = fake_frames};
+
+/* an animated picture: its frames after the first kept with their gaps,
+ * a still one decoded as before */
+static void test_animation(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.img = &ANI;
+  ctui_wm_page_show_html(&p, "about:ani",
+                         "<p><img src=\"data:,ANI%204%202%203\"> "
+                         "<img src=\"data:,ANI%205%205%201\"></p>");
+  const CTUI_WM_PAGE_PIC *a = ctui_wm_page_picture(&p, 0);
+  const CTUI_WM_PAGE_PIC *b = ctui_wm_page_picture(&p, 1);
+  CTUI_TEST_ASSERT(a && a->rgba && a->w == 4 && a->h == 2 && a->nmore == 2 &&
+                       a->gap0 == 20 && a->more && a->more[0].gap_ms == 30 &&
+                       a->more[1].gap_ms == 40 && a->more[1].rgba,
+                   "3 frames: the first as the picture (20 ms), two more "
+                   "(30, 40 ms)");
+  CTUI_TEST_ASSERT(b && b->rgba && b->w == 3 && !b->nmore && !b->more,
+                   "a still one: decode()d (its 3 x 3), no frames");
+  ctui_wm_page_free(&p);
+}
+
 static int settle(CTUI_WM_PAGE *p);
 
 /* n5: a page's pictures fetched once each by URL (relative ones
@@ -871,6 +937,7 @@ int main(void) {
   test_visited(fx);
   test_pictures(fx);
   test_svgs(fx);
+  test_animation(fx);
   test_go(fx);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);

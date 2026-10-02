@@ -476,6 +476,39 @@ static void test_pictures(void) {
   drawn_end();
 }
 
+/* an animation: each frame's file at the cells' pixels next to the
+ * picture's, written when it's placed; asked again, the same id */
+static void test_animation(void) {
+  drawn_begin();
+  static unsigned char a[2 * 2 * 4], b[2 * 2 * 4], c[2 * 2 * 4];
+  memset(a, 255, sizeof a);
+  memset(b, 0, sizeof b);
+  memset(c, 128, sizeof c);
+  for (int i = 3; i < 16; i += 4) {
+    b[i] = c[i] = 255;
+  }
+  CTUI_WM_IMAGE_FRAME more[2] = {{b, 50}, {c, 70}};
+  unsigned id = ctui_wm_pagectl_animation(a, 2, 2, 30, more, 2, 0x77, 2, 1);
+  char p0[512], p1[512], p2[512];
+  snprintf(p0, sizeof p0, "%s/ctui-wm/pic-%016x-18x20.png", g_drawn_root, 0x77);
+  snprintf(p1, sizeof p1, "%s/ctui-wm/pic-%016x-18x20-1.png", g_drawn_root,
+           0x77);
+  snprintf(p2, sizeof p2, "%s/ctui-wm/pic-%016x-18x20-2.png", g_drawn_root,
+           0x77);
+  CTUI_TEST_ASSERT(id && access(p0, R_OK) == 0 && access(p1, R_OK) == 0 &&
+                       access(p2, R_OK) == 0,
+                   "placed: the picture's file and a file each for the two "
+                   "frames after it (id %u)",
+                   id);
+  unlink(p1);
+  CTUI_TEST_ASSERT(
+      ctui_wm_pagectl_animation(a, 2, 2, 30, more, 2, 0x77, 2, 1) == id &&
+          access(p1, F_OK) != 0,
+      "asked again: the same id, the frames not sent (or written) again");
+  ctui_wm_pagectl_pictures_clear();
+  drawn_end();
+}
+
 int main(void) {
   g_comp = ctui_compositor_create(12, 50);
   g_w = ctui_widget_make(2, 3, 40, 5, NULL, ctui_wm_markup_view_render, NULL);
@@ -488,6 +521,7 @@ int main(void) {
   test_panels();
   test_bases();
   test_pictures();
+  test_animation();
   ctui_wm_markup_view_free(&g_v);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

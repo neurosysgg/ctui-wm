@@ -2,7 +2,8 @@
  * (made with ImageMagick): a PNG with clear and half-clear pixels, a
  * JPEG scaled down while it's decoded, an interlaced GIF with a clear
  * colour, a lossless WebP; told apart by their bytes; what isn't one,
- * a truncated one, a huge one refused before its pixels exist. */
+ * a truncated one, a huge one refused before its pixels exist; an
+ * animated GIF's and WebP's frames composed, their gaps, cut short. */
 #define _GNU_SOURCE
 
 #include "imgdec.h"
@@ -141,5 +142,81 @@ int main(void) {
   CTUI_TEST_ASSERT(one[0] == 255 && one[1] == 0 && one[3] > 180 && one[3] < 200,
                    "shrinking: premultiplied (%d %d %d %d)", one[0], one[1],
                    one[2], one[3]);
+  /* animations: anim.gif is a 4x4 screen -- red (200 ms), a 2x2 green
+   * at the top left disposed to the background (0: 100 ms), a 2x2 blue
+   * at the bottom right (50 ms) */
+  CTUI_WM_IMAGE_FRAME *fr;
+  int n;
+  unsigned char *agif = slurp("anim.gif", &len);
+  rc = ctui_wm_imgdec_frames(agif, len, 0, 10, 1 << 20, &fr, &n, &w, &h, &nw,
+                             &nh, err, sizeof err);
+  int ok = rc == 0 && n == 3 && w == 4 && h == 4 && nw == 4 && nh == 4;
+  CTUI_TEST_ASSERT(ok, "an animated GIF: 3 frames of its screen (%s)", err);
+  if (ok) {
+    CTUI_TEST_ASSERT(fr[0].gap_ms == 200 && fr[1].gap_ms == 100 &&
+                         fr[2].gap_ms == 50,
+                     "their gaps: 200, 0 shown as 100, 50 (%d %d %d)",
+                     fr[0].gap_ms, fr[1].gap_ms, fr[2].gap_ms);
+    CTUI_TEST_ASSERT(
+        px(fr[0].rgba, 4, 3, 3)[0] == 255 &&
+            px(fr[1].rgba, 4, 0, 0)[1] == 255 &&
+            px(fr[1].rgba, 4, 0, 0)[0] == 0 &&
+            px(fr[1].rgba, 4, 3, 3)[0] == 255 &&
+            px(fr[2].rgba, 4, 0, 0)[3] == 0 &&
+            px(fr[2].rgba, 4, 3, 3)[2] == 255 &&
+            px(fr[2].rgba, 4, 3, 0)[0] == 255,
+        "composed: green over the red, its rectangle cleared after it, blue "
+        "over the rest");
+  }
+  ctui_wm_imgdec_frames_free(fr, n);
+  rc = ctui_wm_imgdec_frames(agif, len, 2, 2, 1 << 20, &fr, &n, &w, &h, NULL,
+                             NULL, err, sizeof err);
+  CTUI_TEST_ASSERT(rc == 0 && n == 2 && w == 2 && h == 2,
+                   "at most 2 frames, scaled to fit 2 px (%d, %d x %d)", n, w,
+                   h);
+  ctui_wm_imgdec_frames_free(fr, n);
+  rc = ctui_wm_imgdec_frames(agif, len, 0, 10, 100, &fr, &n, &w, &h, NULL, NULL,
+                             err, sizeof err);
+  CTUI_TEST_ASSERT(rc == 0 && n == 1,
+                   "a budget of 100 bytes: the first frame only (%d)", n);
+  ctui_wm_imgdec_frames_free(fr, n);
+  CTUI_TEST_ASSERT(ctui_wm_imgdec_frames(agif, len - 6, 0, 10, 1 << 20, &fr, &n,
+                                         &w, &h, NULL, NULL, err,
+                                         sizeof err) == 0 &&
+                       n == 2,
+                   "cut inside its last frame: the two before it (%d)", n);
+  ctui_wm_imgdec_frames_free(fr, n);
+  free(agif);
+  unsigned char *awebp = slurp("anim.webp", &len);
+  rc = ctui_wm_imgdec_frames(awebp, len, 0, 10, 1 << 20, &fr, &n, &w, &h, &nw,
+                             &nh, err, sizeof err);
+  ok = rc == 0 && n == 2 && w == 6 && h == 2;
+  CTUI_TEST_ASSERT(ok, "an animated WebP: 2 frames (%s)", err);
+  if (ok) {
+    CTUI_TEST_ASSERT(fr[0].gap_ms == 300 && fr[1].gap_ms == 70 &&
+                         px(fr[0].rgba, 6, 5, 1)[0] == 255 &&
+                         px(fr[1].rgba, 6, 0, 0)[2] == 255 &&
+                         px(fr[1].rgba, 6, 0, 0)[3] == 255,
+                     "red for 300 ms, blue for 70 (%d %d)", fr[0].gap_ms,
+                     fr[1].gap_ms);
+  }
+  ctui_wm_imgdec_frames_free(fr, n);
+  rc = ctui_wm_imgdec_decode(awebp, len, 0, &rgba, &w, &h, NULL, NULL, err,
+                             sizeof err);
+  CTUI_TEST_ASSERT(rc == -1, "decode() leaves an animated WebP to frames()");
+  free(awebp);
+  png = slurp("a.png", &len);
+  CTUI_TEST_ASSERT(ctui_wm_imgdec_frames(png, len, 0, 10, 1 << 20, &fr, &n, &w,
+                                         &h, NULL, NULL, err,
+                                         sizeof err) == -1 &&
+                       !fr && !n,
+                   "a PNG: no frames (%s)", err);
+  free(png);
+  unsigned char *still = slurp("d.webp", &len);
+  CTUI_TEST_ASSERT(!still || ctui_wm_imgdec_frames(still, len, 0, 10, 1 << 20,
+                                                   &fr, &n, &w, &h, NULL, NULL,
+                                                   err, sizeof err) == -1,
+                   "a still WebP: decode() it (%s)", err);
+  free(still);
   return ctui_test_summary();
 }

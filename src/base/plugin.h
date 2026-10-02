@@ -158,6 +158,13 @@ typedef struct {
                      CTUI_WM_HTTP_REPLY *rep, char *err, size_t err_cap);
 } CTUI_WM_NET_OPS;
 
+/* an animation's frame: w x h RGBA (straight alpha, malloc'd), shown
+ * gap_ms */
+typedef struct {
+  unsigned char *rgba;
+  int gap_ms;
+} CTUI_WM_IMAGE_FRAME;
+
 /* a web page's pictures (the `image` slot, plugins/img: libpng,
  * libjpeg-turbo, giflib, libwebp; plugins/svg: librsvg), for ctui-web.
  * Uses nothing of the host's, like `archive`. */
@@ -170,6 +177,14 @@ typedef struct {
    * size in *nw x *nh (NULL: not wanted): 0, or -1 with why in err */
   int (*decode)(const void *data, size_t len, int max, unsigned char **rgba,
                 int *w, int *h, int *nw, int *nh, char *err, size_t err_cap);
+  /* an animated GIF / WebP's frames, each whole (composed as the format
+   * says), scaled as decode() does: at most max_frames, and no more once
+   * they hold budget bytes (the animation cut there); *n of them in a
+   * malloc'd *frames, *w x *h each, its own size in *nw x *nh. 0 (a still
+   * one: n 1), or -1 with why in err (NULL: none, decode() it) */
+  int (*frames)(const void *data, size_t len, int max, int max_frames,
+                size_t budget, CTUI_WM_IMAGE_FRAME **frames, int *n, int *w,
+                int *h, int *nw, int *nh, char *err, size_t err_cap);
 } CTUI_WM_IMAGE_OPS;
 
 /* a Mozilla profile's secrets (the `moz` slot, plugins/moz: NSS), for

@@ -1,6 +1,7 @@
 #ifndef CTUI_WM_APP_PAGECTL_H
 #define CTUI_WM_APP_PAGECTL_H
 
+#include "base/plugin.h"
 #include "markup/view.h"
 #include "widgets/drawn.h"
 
@@ -49,6 +50,12 @@ CTUI_WM_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
  * when gone); 0 when controls aren't drawn or the cell size isn't known */
 unsigned ctui_wm_pagectl_picture(const unsigned char *rgba, int w, int h,
                                  uint64_t key, int cols, int rows);
+/* the same for an animation: rgba its first frame (shown gap0 ms), more
+ * the nmore after it (w x h each); when it's placed, each frame's file
+ * too (pic-KEY-WxH-N.png) as kitty's frames of it, which kitty plays */
+unsigned ctui_wm_pagectl_animation(const unsigned char *rgba, int w, int h,
+                                   int gap0, const CTUI_WM_IMAGE_FRAME *more,
+                                   int nmore, uint64_t key, int cols, int rows);
 /* the picture files this process made removed (at exit) */
 void ctui_wm_pagectl_pictures_clear(void);
 

@@ -64,6 +64,10 @@ typedef struct {
    * comes (job) or when it failed */
   unsigned char *rgba;
   int w, h;
+  /* an animated GIF / WebP: the frames after rgba (w x h each, NULL
+   * none), how long rgba itself shows */
+  CTUI_WM_IMAGE_FRAME *more;
+  int nmore, gap0;
   int nw, nh; /* its own size */
   unsigned job;
   int failed;

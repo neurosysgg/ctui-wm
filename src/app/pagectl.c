@@ -152,8 +152,39 @@ void ctui_wm_pagectl_pictures_clear(void) {
   g_npics = 0;
 }
 
-unsigned ctui_wm_pagectl_picture(const unsigned char *rgba, int w, int h,
-                                 uint64_t key, int cols, int rows) {
+/* frame (0: the picture) of rgba as a file at the cells' pixels pw x ph,
+ * its path into path: 0, -1 */
+static int picture_file(const unsigned char *rgba, int w, int h, uint64_t key,
+                        int frame, long pw, long ph, char *path, size_t cap) {
+  if (frame) {
+    snprintf(path, cap, "%s/pic-%016" PRIx64 "-%ldx%ld-%d.png",
+             ctui_wm_runtime_dir(), key, pw, ph, frame);
+  } else {
+    snprintf(path, cap, "%s/pic-%016" PRIx64 "-%ldx%ld.png",
+             ctui_wm_runtime_dir(), key, pw, ph);
+  }
+  if (access(path, R_OK) == 0) {
+    return 0;
+  }
+  mkdir(ctui_wm_runtime_dir(), 0700);
+  unsigned char *out = malloc((size_t)pw * (size_t)ph * 4);
+  if (!out) {
+    return -1;
+  }
+  ctui_wm_filter_web(rgba, w, h, out, (int)pw, (int)ph);
+  int rc = ctui_wm_icons_write_png(path, out, (int)pw, (int)ph);
+  free(out);
+  if (rc != 0) {
+    return -1;
+  }
+  pics_note(path);
+  return 0;
+}
+
+unsigned ctui_wm_pagectl_animation(const unsigned char *rgba, int w, int h,
+                                   int gap0, const CTUI_WM_IMAGE_FRAME *more,
+                                   int nmore, uint64_t key, int cols,
+                                   int rows) {
   int cw, ch;
   if (!rgba || !ctui_wm_drawn_on() || ctui_wm_drawn_cell_px(&cw, &ch) != 0 ||
       cols < 1 || rows < 1) {
@@ -164,23 +195,33 @@ unsigned ctui_wm_pagectl_picture(const unsigned char *rgba, int w, int h,
     return 0;
   }
   char path[4096];
-  snprintf(path, sizeof path, "%s/pic-%016" PRIx64 "-%ldx%ld.png",
-           ctui_wm_runtime_dir(), key, pw, ph);
-  if (access(path, R_OK) != 0) {
-    mkdir(ctui_wm_runtime_dir(), 0700);
-    unsigned char *out = malloc((size_t)pw * (size_t)ph * 4);
-    if (!out) {
-      return 0;
-    }
-    ctui_wm_filter_web(rgba, w, h, out, (int)pw, (int)ph);
-    int rc = ctui_wm_icons_write_png(path, out, (int)pw, (int)ph);
-    free(out);
-    if (rc != 0) {
-      return 0;
-    }
-    pics_note(path);
+  if (picture_file(rgba, w, h, key, 0, pw, ph, path, sizeof path) != 0) {
+    return 0;
   }
-  return ctui_wm_icon_id_box(path, cols, rows);
+  int placed;
+  unsigned id = ctui_wm_icon_id_placed(path, cols, rows, &placed);
+  if (!id || !placed || nmore < 1) {
+    return id;
+  }
+  /* kitty plays the frames itself: each sent once with the placement */
+  int sent = 0;
+  for (int i = 0; i < nmore; i++) {
+    if (picture_file(more[i].rgba, w, h, key, i + 1, pw, ph, path,
+                     sizeof path) != 0) {
+      break;
+    }
+    ctui_gfx_kitty_frame_file(id, path, more[i].gap_ms);
+    sent++;
+  }
+  if (sent) {
+    ctui_gfx_kitty_animate(id, gap0);
+  }
+  return id;
+}
+
+unsigned ctui_wm_pagectl_picture(const unsigned char *rgba, int w, int h,
+                                 uint64_t key, int cols, int rows) {
+  return ctui_wm_pagectl_animation(rgba, w, h, 0, NULL, 0, key, cols, rows);
 }
 
 void ctui_wm_pagectl_panels(const CTUI_WM_MARKUP_VIEW *v, uint32_t paper,

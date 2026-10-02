@@ -43,6 +43,13 @@ unsigned int ctui_wm_icon_id(const char *path) {
 }
 
 unsigned int ctui_wm_icon_id_box(const char *path, int cols, int rows) {
+  int placed;
+  return ctui_wm_icon_id_placed(path, cols, rows, &placed);
+}
+
+unsigned int ctui_wm_icon_id_placed(const char *path, int cols, int rows,
+                                    int *placed) {
+  *placed = 0;
   if (!g_enabled || !path || !path[0]) {
     return 0;
   }
@@ -75,6 +82,7 @@ unsigned int ctui_wm_icon_id_box(const char *path, int cols, int rows) {
           ? prepared
           : path,
       cols, rows);
+  *placed = 1;
   return id;
 }
 

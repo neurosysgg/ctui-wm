@@ -780,7 +780,8 @@ static unsigned picture(void *ctx, int img, int cols, int rows) {
   for (const unsigned char *s = (const unsigned char *)c->url; *s; s++) {
     key = (key ^ *s) * 0x100000001b3ULL;
   }
-  return ctui_wm_pagectl_picture(c->rgba, c->w, c->h, key, cols, rows);
+  return ctui_wm_pagectl_animation(c->rgba, c->w, c->h, c->gap0, c->more,
+                                   c->nmore, key, cols, rows);
 }
 
 static void page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {

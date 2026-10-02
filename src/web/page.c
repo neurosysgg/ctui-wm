@@ -33,6 +33,13 @@
 #define KEEP_PICS 160
 #define PICS_ASKED 200
 #define PIC_TIMEOUT_MS 20000
+/* an animation: its frames' size at most, how many, their bytes at most
+ * (the animation cut there) */
+#define ANIM_MAX 640
+#define ANIM_FRAMES 200
+#define ANIM_BYTES (32u << 20)
+
+static void pic_frames_free(CTUI_WM_PAGE_PIC *c);
 
 static int is_web(const char *url) {
   return !strncasecmp(url, "https://", 8) || !strncasecmp(url, "http://", 7);
@@ -121,6 +128,7 @@ void ctui_wm_page_free(CTUI_WM_PAGE *p) {
     }
     free(p->pics[i].url);
     free(p->pics[i].rgba);
+    pic_frames_free(&p->pics[i]);
   }
   free(p->pics);
   p->pics = NULL;
@@ -403,7 +411,7 @@ static void pics_trim(CTUI_WM_PAGE *p) {
     int victim = -1;
     for (int i = 0; i < p->npics; i++) {
       const CTUI_WM_PAGE_PIC *c = &p->pics[i];
-      bytes += c->rgba ? (size_t)c->w * (size_t)c->h * 4 : 0;
+      bytes += c->rgba ? (size_t)c->w * (size_t)c->h * 4 * (1u + c->nmore) : 0;
       if (!c->job && c->used != p->shows &&
           (victim < 0 || c->used < p->pics[victim].used)) {
         victim = i;
@@ -414,6 +422,7 @@ static void pics_trim(CTUI_WM_PAGE *p) {
     }
     free(p->pics[victim].url);
     free(p->pics[victim].rgba);
+    pic_frames_free(&p->pics[victim]);
     p->pics[victim] = p->pics[--p->npics];
   }
 }
@@ -509,6 +518,16 @@ static int svg_like(const char *b, size_t n) {
   return 0;
 }
 
+/* c's frames after its first freed */
+static void pic_frames_free(CTUI_WM_PAGE_PIC *c) {
+  for (int i = 0; i < c->nmore; i++) {
+    free(c->more[i].rgba);
+  }
+  free(c->more);
+  c->more = NULL;
+  c->nmore = 0;
+}
+
 /* body (len bytes) decoded into c, or c failed */
 static void pic_decode(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, const char *body,
                        size_t len) {
@@ -520,6 +539,33 @@ static void pic_decode(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, const char *body,
               c->url);
     return;
   }
+  /* an animation: its frames, smaller (a still GIF decoded as one) */
+  int kind = ops->kind ? ops->kind(body, len) : 0;
+  CTUI_WM_IMAGE_FRAME *fr = NULL;
+  int n = 0;
+  if (ops->frames && (kind == 'g' || kind == 'w') &&
+      ops->frames(body, len, ANIM_MAX, ANIM_FRAMES, ANIM_BYTES, &fr, &n, &c->w,
+                  &c->h, &c->nw, &c->nh, err, sizeof err) == 0 &&
+      n > 1) {
+    c->rgba = fr[0].rgba;
+    c->gap0 = fr[0].gap_ms;
+    c->nmore = n - 1;
+    c->more = malloc((size_t)c->nmore * sizeof *c->more);
+    if (c->more) {
+      memcpy(c->more, fr + 1, (size_t)c->nmore * sizeof *c->more);
+    } else {
+      for (int i = 1; i < n; i++) {
+        free(fr[i].rgba);
+      }
+      c->nmore = 0;
+    }
+    free(fr);
+    return;
+  }
+  for (int i = 0; i < n; i++) {
+    free(fr[i].rgba);
+  }
+  free(fr);
   if (ops->decode(body, len, CTUI_WM_PAGE_PIC_MAX, &c->rgba, &c->w, &c->h,
                   &c->nw, &c->nh, err, sizeof err) != 0) {
     c->rgba = NULL;

@@ -31,6 +31,10 @@ unsigned int ctui_wm_icon_id(const char *path);
 /* the same for an image placed over cols x rows cells (a drawn control,
  * widgets/drawn.h): a path always comes with the same size */
 unsigned int ctui_wm_icon_id_box(const char *path, int cols, int rows);
+/* the same; *placed 1 when it was placed just now (what goes with the
+ * image -- an animation's frames -- is to be sent again), else 0 */
+unsigned int ctui_wm_icon_id_placed(const char *path, int cols, int rows,
+                                    int *placed);
 
 /* draws the icon (CTUI_WM_ICON_COLS cells) at (row, col) over bg; nothing
  * for id 0 */

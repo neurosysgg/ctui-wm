@@ -1,6 +1,8 @@
 #ifndef CTUI_WM_IMGDEC_H
 #define CTUI_WM_IMGDEC_H
 
+#include "base/plugin.h"
+
 #include <stddef.h>
 
 /* A web page's images decoded (n5, ctui-web): PNG (libpng), JPEG
@@ -25,6 +27,19 @@ int ctui_wm_imgdec_kind(const void *data, size_t len);
 int ctui_wm_imgdec_decode(const void *data, size_t len, int max,
                           unsigned char **rgba, int *w, int *h, int *nw,
                           int *nh, char *err, size_t err_cap);
+
+/* an animated GIF's or WebP's frames (CTUI_WM_IMAGE_OPS.frames): each
+ * whole -- a GIF's composed on its screen by their disposal methods, a
+ * WebP's by libwebp's -- scaled like decode(), their gaps (a GIF's 0 or
+ * 10 ms as browsers show it: 100 ms); at most max_frames, the rest cut
+ * once they hold budget bytes. 0 with *n >= 1 (a PNG, JPEG or still
+ * WebP: -1, decode() it), -1 with why in err (nothing allocated) */
+int ctui_wm_imgdec_frames(const void *data, size_t len, int max, int max_frames,
+                          size_t budget, CTUI_WM_IMAGE_FRAME **frames, int *n,
+                          int *w, int *h, int *nw, int *nh, char *err,
+                          size_t err_cap);
+/* frames[0..n) and the array freed */
+void ctui_wm_imgdec_frames_free(CTUI_WM_IMAGE_FRAME *frames, int n);
 
 /* src (sw x sh RGBA) scaled down into dst (dw x dh, no bigger), by the
  * area each source pixel covers, over premultiplied colour */

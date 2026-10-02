@@ -1,6 +1,6 @@
 /* The image plugin's vtable (plugin.h): ctui-web decodes a page's
  * pictures through it (imgdec.h), so libpng, libjpeg-turbo, giflib and
- * libwebp are only loaded once a page with images is drawn in the look.
+ * libwebp(demux) are only loaded once a page with images is drawn in the look.
  * Kept apart from imgdec.c so the tests can link that without it. */
 
 #include "imgdec.h"
@@ -15,6 +15,7 @@ static int img_init(const CTUI_WM_CONFIG *cfg) {
 static const CTUI_WM_IMAGE_OPS OPS = {
     .kind = ctui_wm_imgdec_kind,
     .decode = ctui_wm_imgdec_decode,
+    .frames = ctui_wm_imgdec_frames,
 };
 
 const CTUI_WM_PLUGIN ctui_wm_plugin = {
