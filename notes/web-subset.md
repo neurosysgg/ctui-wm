@@ -411,8 +411,16 @@ selector; the element tree shown).
   `<sup>`/`<sub>` as Unicode's ² ₂ when all of it has them, `<mark>` in
   the mark colour, video/audio/iframe/embed/object as a link line
   (`[▶ video: title]`, `[embedded: host]`), an svg with a `<title>` as
-  `[title]` (aria-hidden ones nothing). **Not yet**: submitting a GET
-  form (building its URL), details folding by key.
+  `[title]` (aria-hidden ones nothing). Since session 130: forms worked
+  and GET forms sent, details folded by key (below).
+- **Forms, `:checked`, `::marker`** (session 130, HISTORY.md): in a
+  browser's page view (parsed with a state) controls, a details'
+  `<summary>` and a check box's label are links; what the user does is
+  edits of the tree's attributes (checked, selected, open, value) made
+  before the cascade, so `:checked` and `details[open]` rules follow --
+  the page parsed again per change. A GET form sent as HTML says
+  (implicit submission by Enter too); POST not yet. `::marker`'s
+  content (or none) and colour on list items.
 - **In the user's hands** (ctui-web, docs/web.md "Looking inside a
   page"): `s` a selector, `n`/`N` through the matches (marked in the
   selection colours, scrolled to); `t` the element tree as a panel

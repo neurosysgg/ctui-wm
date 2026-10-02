@@ -1914,6 +1914,74 @@ Estimate: a session each.
 
 ## Session log
 
+Session 130 (2026-10-02/03): the user asked what's left of ctui-web's
+w items; triaged together (PLAN.md Next): first a small batch -- forms
+sent, details folding, `:checked` toggles, `::marker`, `:hover` /
+`:focus` -- then w2b's core, then Qobuz. Built the batch; the user tried it
+("confirmed working") and asked to commit; w2b in a fresh session.
+- **Forms** (`src/markup/form.c`, new): a page's controls are links
+  (URL "", `CTUI_WM_MARKUP.ctls`: link -> element) -- inputs but hidden
+  / `type=button` / disabled, selects, textareas, buttons that submit
+  or reset, a details' first `<summary>`, a label for a check box or
+  radio button (one round its control: the control takes the label's
+  link, one stop). Only when parsed with a state
+  (`ctui_wm_markup_page_as(..., state)`: ctui-web's and ctui-feeds' page
+  view); `markup_html()` and the rest (mails, READMEs, cards) unchanged
+  -- their apps read `view_link` and would follow "". Their text keeps
+  its role (`MU_HTML.ctl_link`). What's done is a list of attribute
+  edits (`CTUI_WM_MARKUP_STATE`: checked, selected, open, value) made to
+  the tree right after it's parsed (`ctui_wm_dom_set_attr()`, new: an
+  added one moves the element's attributes to the end), so the cascade
+  sees them (`:checked`, `details[open]`) -- re-parsing is the whole
+  mechanism. `ctui_wm_markup_control_do()`: summary toggles open, check
+  box, radio (its group's others unchecked: name + form owner), reset
+  drops the form's edits, submit / image -> HTML's form submission
+  (form owner by `form=` or ancestor; formaction / formmethod;
+  successful controls in tree order; select's first option when none;
+  image's `name.x=0&name.y=0`; x-www-form-urlencoded, `+` for space; the
+  action's own query and fragment dropped); a field -> TEXT, a select ->
+  CHOOSE (its options are the link's `CTUI_WM_MARKUP_MENU`, the shown
+  one "• "). `_control_text()`: Enter's implicit submission (the first
+  submit button, else a form with one field to type in). POST: not sent
+  (`DO_POST`, the action said).
+- **Page / browser**: `CTUI_WM_PAGE.form` kept while the same body and
+  reader mode are shown (`form_body`), `ctui_wm_page_control()` /
+  `_field_text()` / `_pick()`; `page_follow()` tries a control first;
+  new answers `CTUI_WM_PAGE_FIELD` / `_POST`. ctui-web types a field in
+  the Location field (`EDIT_FIELD`, its label in "Location:"'s place,
+  else the placeholder), a select's menu is the page-menu machinery
+  (PAGE_ITEM -> pick), the status bar says what a control does
+  ("Submit: sends the form to ..."), POST says it isn't done. ctui-feeds
+  answers FIELD / POST with "ctui-web fills it in".
+- **Focus in the look**: a control run never took the focus path; now
+  a selected control's label gets 95's dotted rectangle (`ctl_at()`
+  looks past a FOCUS entry so a button's pieces stay one control); a
+  check box / radio button without its label after it is marked
+  `CTUI_WM_MARKUP_CTL_SEL` -> new `CTUI_WM_CTL_FOCUSED` (a dotted ring
+  round the box in the text's colour) -- a FOCUS box over its cells
+  hid the button (its fill).
+- **`::marker`**: `PE_MARKER` (only as `::`), a 4th slot in the
+  cascade; for a list-item: `content` (string, counters, attr(); `none`
+  / `""` / `display: none` = no marker) -> `CTUI_WM_CSS_STYLE.marker`,
+  `color` -> `marker_rgb` / `marker_hue`; html.c hands them to the item
+  (`MU_NODE.mtext` / `mhue`), layout's `marker()` draws them.
+- **Dropped**: `:hover` / `:focus` for the selected link -- link colours
+  are the look's, it'd re-parse per Tab (~50 ms on big pages), and the
+  menus they open are page menus already.
+- **Seen**: text tier under pty_harness on a local form page (tick,
+  radio, select menu, a field typed and sent: `found.html?q=hi+yo&k=a&
+  s=One`, POST's notice, summary, a `:checked` ☰ menu); win95 in kitty
+  in a headless sway (grim): focus rectangles on the label, on Find, a
+  lone radio's ring, the select's 95 menu. Live: HN's footer search
+  (GET to hn.algolia.com) typed and sent, our HN results came; the
+  wikis' search forms are `display: none` at 640 px (Vector's narrow
+  layout), so not reachable. Six real pages (GitHub, HN,
+  LWN, Wikipedia, ArchWiki, Python docs; whole + reader, 80 / 120)
+  byte-identical in `dump` against a HEAD worktree build.
+- **Checked**: tests 4217/0, SAN, lint 0 new, fuzz (markup -- its HTML
+  now parsed with a state and every control worked, 13.3k -> 13.8k
+  edges -- css) clean.
+
 Session 129 (2026-10-02): the user got a Qobuz subscription and moved
 the Qobuz integration from "Deferred and ideas" onto the pile, next
 after ctui-web (PLAN.md "The pile"). Nothing built.

@@ -6,7 +6,20 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-02, session 128)
+## State (2026-10-03, session 130)
+
+Session 130 (HISTORY.md): triaged ctui-web's w items with the user
+(Next below) and built the small batch, committed, user-confirmed
+working: **forms** (controls, `<summary>`s and check box
+labels are Tab stops; ticks, radio groups, a select's options as the
+page's menu, a field typed in the Location field, a GET form sent --
+Enter's implicit submission too --, Reset; POST said, not sent; a
+`:checked` menu opens: `src/markup/form.c`, the page's state as edits
+to its tree, parsed again), **`::marker`** (content, none, colour), a
+selected control's focus in the look (95's dotted rectangle; a lone
+radio button / check box draws its own). `:hover` / `:focus` for the
+selected link dropped (why: HISTORY). Tests 4217/0, SAN, lint, fuzz
+clean; six real pages' dumps byte-identical.
 
 Session 128 (HISTORY.md): "the rest of ctui-web phase n" on the branch
 **`n-rest`** (17 commits, main untouched -- the user's to try and
@@ -357,16 +370,15 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**Session 128's `n-rest` branch** (user-confirmed working; the console
-docked under the page by default since, `d` / its ◫ switch for the side): `git switch
-n-rest && make`, then in a kitty tab with the look: `./ctui-web
-https://github.com/kovidgoyal/kitty` (`r`: the octicons, whole buttons),
-`https://lwn.net/` (`r`, Tab to "Content ▶", Enter: its menu), a page
-with an animated GIF, F12 (the console's tabs: 1-4), F10 without a look,
-Bookmarks with a browser's export (folders). Worth the user's eye: the
-dev console's layout and words, the marquee's pace (a column per 125
-ms), whether icon-only buttons should show as boxes. Then merge (or
-not).
+**Session 130's batch** is built (committed, user-confirmed: forms,
+`:checked` toggles, `::marker`, focus on controls in the look).
+**Next after it (decided, user, session 130): w2b's core** -- floats
+beside text and `vertical-align` (where pictures want to go: n5's
+leftovers), then inline-block and the tables onto the boxes (~2
+sessions); then Qobuz (the pile). Later, not now: w3 (grid,
+positioning), AVIF, Bookmarks' cascading submenus, the real cell size
+(`CSI 16 t`), inline `<svg>` in reader mode, n4's one-sided panel fill,
+POST forms; compact mode is the user's call.
 
 **Session 127's SVG pictures and coloured source** (main, not tried live
 yet): `make`, then in a kitty tab with the look `./ctui-web
@@ -374,9 +386,7 @@ https://news.ycombinator.com/` (the Y logo top left, an SVG) and a
 GitHub README with shields.io badges (kitty's "build status"); View >
 Document Source on any page, and a `.css` URL. Worth the user's eye: the
 source's colours (Firefox's view-source set in the theme's hues), the
-badges' text at 8 x 16 px a cell. Then the n leftovers below, compact
-mode (the pile), or w2b (floats beside text are where pictures want to
-go next).
+badges' text at 8 x 16 px a cell.
 
 **Chips are built** (session 123): try `./ctui-web
 https://github.com/kovidgoyal/kitty` (whole page: `r`) or
@@ -388,10 +398,10 @@ line on white paper. User-confirmed (session 123).
 90s browser" below, before w2b -- each one taking along the CSS it
 touches (border styles, margins, backgrounds, ...; listed per phase).
 **Then in the web subset** (notes/web-subset.md): w2b -- floats beside
-text (images, old sidebars), inline-block, the tables onto the boxes,
-vertical margins; left from w1: backgrounds as such (highlighted spans,
-badges), `::marker`; CSS-only menus (a `:checked` toggle, LWN's "Content
-▶"); then w3 (grid, positioning).
+text (images, old sidebars), inline-block, the tables onto the boxes
+(vertical margins, backgrounds, CSS-only menus, `:checked` toggles and
+`::marker` are done: n4, session 128, session 130); then w3 (grid,
+positioning).
 
 **i6b is built** (session 115, committed, user-confirmed). Decided (user, session
 115): a wiki article's infobox moves after the lead paragraph (done);
@@ -550,11 +560,9 @@ n3, n5, n6 -- about a session each:
     next), `vertical-align` (pictures sit on the text's line, their
     bottom on it), AVIF, inline `<svg>` in reader mode (dropped as
     chrome).
-  - n3: the selected link's `:hover` / `:focus` (link colours are the
-    look's anyway).
-  - n6: a page's `:checked` toggles (a label as the handle, a
-    re-cascade per click); Bookmarks' folders only drill down (no
-    cascading submenus).
+  - n6: Bookmarks' folders only drill down (no cascading submenus).
+    (`:checked` toggles: done, session 130; n3's `:hover` / `:focus`
+    for the selected link: dropped, session 130 -- HISTORY says why.)
 - Fun, the user's call: done (session 128) -- `<blink>`, `<marquee>`.
 
 What's left of w2b after them (inline-block, the tables onto the
@@ -1768,8 +1776,8 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   ctui-feeds; colours start close to the system theme (author colours
   at most mapped onto it). **Session 117 built w0 and w1 but colours and
   linked sheets** (in `src/markup/`, see Next), session 118 the linked
-  sheets; left: GET forms submitted, details folded by key, colours,
-  `@import`, w2, w3.
+  sheets; since: colours, `@import`, w2a, the n phases, GET forms and
+  details by key (session 130); left: w2b, w3.
 - A supervisor *crash* (or `systemctl restart`) still takes the zones
   down; possible: `KillMode=process` + the handoff written to
   `$XDG_RUNTIME_DIR` on every change + adopting non-children by pidfd
