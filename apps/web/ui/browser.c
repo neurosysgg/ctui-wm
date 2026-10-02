@@ -505,7 +505,8 @@ static const char KEYS_PAGE[] =
     "<tr><td>Esc<td>stop loading"
     "<tr><td>Ctrl+L, F6, g<td>the address bar"
     "<tr><td>r<td>reader mode on or off"
-    "<tr><td>t<td>the element tree"
+    "<tr><td>t, F12<td>the dev console: Elements, Styles, Network, "
+    "Console (1-4)"
     "<tr><td>o<td>the link (else the page) in your browser"
     "<tr><td>y<td>copy the link's (else the page's) address"
     "<tr><td>Ctrl+D<td>bookmark the page"
@@ -1439,8 +1440,11 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   g_status_w = ctui_widget_make(0, 0, 0, 0, NULL, status_render, status_layout);
   g_menu_w = ctui_widget_make(0, 0, 0, 0, NULL, menu_render, menu_layout);
   ctui_wm_web_menus_init(&g_menus);
-  ctui_wm_inspector_init(&(CTUI_WM_INSPECTOR){
-      .page = &g_page, .style = &g_sh->style, .status = status, .copy = copy});
+  ctui_wm_inspector_init(&(CTUI_WM_INSPECTOR){.page = &g_page,
+                                              .style = &g_sh->style,
+                                              .status = status,
+                                              .copy = copy,
+                                              .open = go});
   /* the drop-down last: over the rest */
   CTUI_WIDGET *widgets[] = {&g_bar_w, &g_page_w, &g_tree_w, &g_status_w,
                             &g_menu_w};

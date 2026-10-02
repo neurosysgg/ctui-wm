@@ -363,6 +363,32 @@ static void test_pictures(CTUI_WM_FETCH *fx) {
       "come: their own sizes in the document, the missing and "
       "the bad one failed, five requests (%d)",
       g_asked - asked);
+  /* the dev console's: the requests and what went wrong */
+  int docs = 0, pics = 0, done = 1, gone = -1, bad = 0;
+  for (int i = 0; i < p.nreqs; i++) {
+    docs += p.reqs[i].kind == 'd';
+    pics += p.reqs[i].kind == 'p';
+    done &= p.reqs[i].done;
+    if (p.reqs[i].url && strstr(p.reqs[i].url, "gone.png")) {
+      gone = p.reqs[i].status;
+    }
+  }
+  for (int i = 0; i < p.nmsgs; i++) {
+    bad += p.msgs[i].level == CTUI_WM_PAGE_WARN &&
+           (strstr(p.msgs[i].text, "gone.png: no such page") ||
+            strstr(p.msgs[i].text, "bad.png: not a picture"));
+  }
+  CTUI_TEST_ASSERT(p.nreqs == 5 && docs == 1 && pics == 4 && done &&
+                       gone == 0 && p.reqs[0].kind == 'd' &&
+                       p.reqs[0].status == 200 &&
+                       !strcmp(p.reqs[0].type, "text/html"),
+                   "Network: the document and the four pictures fetched, "
+                   "their answers (%d requests, gone's failed: %d)",
+                   p.nreqs, gone);
+  CTUI_TEST_ASSERT(bad == 2,
+                   "Console: the missing and the bad picture (%d of "
+                   "%d)",
+                   bad, p.nmsgs);
   /* Stop while they come: forgotten, asked for again next time */
   ctui_wm_page_free(&p);
   ctui_wm_page_init(&p, fx);

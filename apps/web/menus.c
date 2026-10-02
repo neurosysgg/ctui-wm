@@ -150,7 +150,7 @@ static void make(CTUI_WM_WEB_MENUBAR *mb, int menu,
     item(mb, "Document &Source", "", CTUI_WM_WEB_ACT_SOURCE, 0,
          chk | (st->source ? CTUI_WM_WEB_ITEM_CHECKED : 0) |
              (st->shown ? 0 : off));
-    item(mb, "Element &Tree", "t", CTUI_WM_WEB_ACT_TREE, 0,
+    item(mb, "Dev &Console", "F12", CTUI_WM_WEB_ACT_TREE, 0,
          chk | (st->tree ? CTUI_WM_WEB_ITEM_CHECKED : 0) |
              (st->shown ? 0 : off));
     break;

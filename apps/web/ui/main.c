@@ -79,10 +79,15 @@ static void usage(FILE *f) {
           "                        coloured as View > Document Source)\n"
 
           "  query SELECTOR [URL|FILE|-] [--html | --attr=NAME | --path | "
-          "--tree | --count]\n"
+          "--tree | --count |\n"
+          "       --why]\n"
           "                        the elements a CSS selector picks out of "
           "a page (stdin\n"
-          "                        without one): their text, a line each\n"
+          "                        without one): their text, a line each; "
+          "--why: the rules\n"
+          "                        each matches and what was computed (the "
+          "dev console's\n"
+          "                        Styles)\n"
           "Yours are in %s.\n",
           ctui_wm_sites_user_path());
 }
@@ -689,9 +694,11 @@ static int page_text(const char *where, CTUI_WM_BUF *b, char *url, size_t cap) {
   return 0;
 }
 
+static int query_why(const CTUI_WM_DOM *d, const char *sel, const char *url);
+
 static int query(int argc, char **argv) {
   const char *sel = NULL, *where = "-", *attr = NULL;
-  int how = CTUI_WM_QUERY_TEXT, count = 0, pos = 0;
+  int how = CTUI_WM_QUERY_TEXT, count = 0, pos = 0, why = 0;
   for (int i = 0; i < argc; i++) {
     if (!strcmp(argv[i], "--html")) {
       how = CTUI_WM_QUERY_HTML;
@@ -704,6 +711,8 @@ static int query(int argc, char **argv) {
       how = CTUI_WM_QUERY_TREE;
     } else if (!strcmp(argv[i], "--count")) {
       count = 1;
+    } else if (!strcmp(argv[i], "--why")) {
+      why = 1;
     } else if (argv[i][0] == '-' && argv[i][1] == '-') {
       usage(stderr);
       return 2;
@@ -723,7 +732,8 @@ static int query(int argc, char **argv) {
     return 2;
   }
   CTUI_WM_BUF page = {0};
-  if (page_text(where, &page, NULL, 0) != 0) {
+  char url[4096];
+  if (page_text(where, &page, url, sizeof url) != 0) {
     return 1;
   }
   CTUI_WM_DOM *d = ctui_wm_dom_parse(page.s ? page.s : "", page.len);
@@ -731,6 +741,11 @@ static int query(int argc, char **argv) {
   if (!d) {
     fprintf(stderr, "ctui-web: out of memory\n");
     return 1;
+  }
+  if (why) {
+    int rc = query_why(d, sel, url);
+    ctui_wm_dom_free(d);
+    return rc;
   }
   CTUI_WM_BUF out = {0};
   char err[256];
@@ -823,6 +838,45 @@ static const char *dump_sheet(void *ctx, const char *from, const char *href,
   }
   ctui_wm_fetched_free(&r);
   return body;
+}
+
+/* query --why: each match's rules and what was computed (the dev
+ * console's Styles), a URL's linked sheets fetched as dump does */
+static int query_why(const CTUI_WM_DOM *d, const char *sel, const char *url) {
+  char err[256];
+  CTUI_WM_CSS_SEL *x = ctui_wm_css_sel_parse(sel, err, sizeof err);
+  if (!x) {
+    fprintf(stderr, "ctui-web: %s: %s\n", sel, err);
+    return 2;
+  }
+  int *m = NULL;
+  int n = ctui_wm_css_select(x, d, 0, &m);
+  ctui_wm_css_sel_free(x);
+  CTUI_WM_MARKUP_PAGE info = {0};
+  SHEETS sh = {.url = url, .info = &info};
+  CTUI_WM_CSS_LINKED linked = {.get = dump_sheet, .ctx = &sh};
+  CTUI_WM_CSS_MEDIA media = ctui_wm_markup_media();
+  CTUI_WM_CSS_SHEET **sheets = NULL;
+  int ns = n > 0 ? ctui_wm_css_page_sheets(d, &media, url[0] ? &linked : NULL,
+                                           &sheets)
+                 : 0;
+  for (int i = 0; i < n && ns >= 0; i++) {
+    CTUI_WM_BUF out = {0};
+    ctui_wm_inspect_label(d, m[i], 200, &out);
+    ctui_wm_buf_add(&out, "\n", 1);
+    ctui_wm_css_explain(d, sheets, ns, &media, m[i], &out);
+    printf("%s%.*s", i ? "\n" : "", (int)out.len, out.s ? out.s : "");
+    free(out.s);
+  }
+  ctui_wm_css_sheets_free(sheets, ns > 0 ? ns : 0);
+  for (int i = 0; i < sh.n; i++) {
+    free(sh.got[i].body);
+    free(sh.got[i].url);
+  }
+  free(sh.got);
+  ctui_wm_fetch_free(sh.fx);
+  free(m);
+  return n > 0 ? 0 : 1;
 }
 
 static int dump(int argc, char **argv) {

@@ -77,6 +77,34 @@ typedef struct {
 /* the largest side a picture is kept at */
 #define CTUI_WM_PAGE_PIC_MAX 1600
 
+/* the dev console's: a request the document being shown made (Network) */
+typedef struct {
+  char *url;
+  unsigned job;  /* while it runs */
+  char kind;     /* 'd' the document, 's' a sheet, 'p' a picture */
+  int status;    /* HTTP's; 0 failed or still coming */
+  int from;      /* CTUI_WM_FETCH_* */
+  char type[48]; /* Content-Type, cut */
+  size_t len;
+  long long t0, ms; /* when it started (monotonic ms), how long it took */
+  int done;
+} CTUI_WM_PAGE_REQ;
+
+/* ... and something it says (Console) */
+enum {
+  CTUI_WM_PAGE_INFO = 0,
+  CTUI_WM_PAGE_WARN,
+  CTUI_WM_PAGE_ERROR,
+};
+
+typedef struct {
+  int level; /* CTUI_WM_PAGE_INFO.. */
+  char text[240];
+} CTUI_WM_PAGE_MSG;
+
+/* each at most a document (the oldest go) */
+#define CTUI_WM_PAGE_LOG_MAX 400
+
 typedef struct {
   CTUI_WM_MARKUP_VIEW view; /* its style/roles are the app's to set */
   CTUI_WM_FETCH *fx;
@@ -120,7 +148,21 @@ typedef struct {
   const CTUI_WM_IMAGE_OPS *(*svg)(void);
   CTUI_WM_PAGE_PIC *pics;
   int npics, cappics;
+  /* the document's requests and messages (a new one asked for starts
+   * them again) */
+  CTUI_WM_PAGE_REQ *reqs;
+  int nreqs, capreqs;
+  CTUI_WM_PAGE_MSG *msgs;
+  int nmsgs, capmsgs;
 } CTUI_WM_PAGE;
+
+/* a message for the dev console's Console (and ctui.log) */
+void ctui_wm_page_msg(CTUI_WM_PAGE *p, int level, const char *fmt, ...)
+    __attribute__((format(printf, 3, 4)));
+/* why the shown document's element node looks as it does
+ * (ctui_wm_css_explain() over the sheets it has: none fetched for it),
+ * appended to out: 0, -1 (not an element, not an HTML page) */
+int ctui_wm_page_explain(CTUI_WM_PAGE *p, int node, CTUI_WM_BUF *out);
 
 /* p empty (nothing shown), fetching through fx */
 void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx);

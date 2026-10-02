@@ -7,10 +7,13 @@
 #include "widgets/style.h"
 
 /* The page view's look into the page (inspect.h): `s` a CSS selector
- * whose matches n / N step through, each marked on the page; `t` the
- * element tree as a panel at the right, its cursor's element marked on
- * the page (Tab: the keys to the page and back, y: a selector for it
- * copied). Follows the page: a new document drops the matches and the
+ * whose matches n / N step through, each marked on the page; `t` (F12)
+ * the dev console as a panel at the right (Tab: the keys to the page and
+ * back; 1-4 its tabs): Elements, the element tree, its cursor's element
+ * marked on the page (y: a selector for it copied); Styles, why that
+ * element looks as it does (its rules, what was computed); Network, the
+ * page's requests (Enter shows one, y copies its URL); Console, what went
+ * wrong. Follows the page: a new document drops the matches and the
  * outline. */
 
 typedef struct {
@@ -18,6 +21,7 @@ typedef struct {
   const CTUI_STYLE *style;
   void (*status)(int err, const char *fmt, ...);
   void (*copy)(const char *s);
+  void (*open)(const char *url); /* a request's URL shown (Network) */
 } CTUI_WM_INSPECTOR;
 
 void ctui_wm_inspector_init(const CTUI_WM_INSPECTOR *in);

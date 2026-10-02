@@ -19,6 +19,19 @@ static int g_open;  /* the panel shown */
 static int g_focus; /* the panel has the keys */
 static int g_rows;  /* the panel's height at its last render */
 
+/* the dev console's tabs: the tree, the cursor element's styles, the
+ * page's requests, its messages */
+enum { TAB_ELEMENTS, TAB_STYLES, TAB_NETWORK, TAB_CONSOLE, TABS };
+static const char *const TAB_NAMES[TABS] = {"Elements", "Styles", "Network",
+                                            "Console"};
+static int g_tab;
+/* each tab but the tree: the first line shown, the cursor's (Network) */
+static int g_top[TABS], g_cur[TABS];
+/* Styles: its text, for which element of which document */
+static CTUI_WM_BUF g_why;
+static int g_why_node = -1;
+static const CTUI_WM_MARKUP *g_why_doc;
+
 static int g_prompt;
 static char g_text[512];
 static CTUI_ENTRY g_entry = {.buf = g_text, .cap = sizeof g_text};
@@ -49,6 +62,9 @@ static void follow(void) {
   clear_matches();
   g_status[0] = '\0';
   ctui_wm_outline_set(&g_ol, dom());
+  for (int t = 0; t < TABS; t++) {
+    g_top[t] = g_cur[t] = 0;
+  }
 }
 
 void ctui_wm_inspector_init(const CTUI_WM_INSPECTOR *in) { g_in = *in; }
@@ -56,6 +72,8 @@ void ctui_wm_inspector_init(const CTUI_WM_INSPECTOR *in) { g_in = *in; }
 void ctui_wm_inspector_free(void) {
   clear_matches();
   ctui_wm_outline_free(&g_ol);
+  free(g_why.s);
+  g_why = (CTUI_WM_BUF){0};
 }
 
 static int is_match(int node) {
@@ -199,12 +217,127 @@ static void panel(int open) {
   cursor_moved();
 }
 
+/* the Styles tab's text for the tree cursor's element, made again when
+ * that changed */
+static void why_update(void) {
+  int node = element(ctui_wm_outline_node(&g_ol));
+  if (node == g_why_node && g_in.page->view.doc == g_why_doc && g_why.s) {
+    return;
+  }
+  free(g_why.s);
+  g_why = (CTUI_WM_BUF){0};
+  g_why_node = node;
+  g_why_doc = g_in.page->view.doc;
+  g_top[TAB_STYLES] = 0;
+  if (node > 0) {
+    char l[300];
+    label(node, l, sizeof l);
+    ctui_wm_buf_add(&g_why, l, strlen(l));
+    ctui_wm_buf_add(&g_why, "\n\n", 2);
+  }
+  if (node <= 0 || ctui_wm_page_explain(g_in.page, node, &g_why) != 0) {
+    const char *s = "not an element (the tree's cursor: an element)\n";
+    ctui_wm_buf_add(&g_why, s, strlen(s));
+  }
+}
+
+/* text's lines: how many; line i's start and length */
+static int lines_of(const char *t) {
+  int n = 0;
+  for (const char *c = t ? t : ""; *c; c++) {
+    n += *c == '\n';
+  }
+  return n;
+}
+
+static const char *line_of(const char *t, int i, size_t *len) {
+  const char *c = t ? t : "";
+  for (; i > 0 && *c; c++) {
+    i -= *c == '\n';
+  }
+  const char *e = strchr(c, '\n');
+  *len = e ? (size_t)(e - c) : strlen(c);
+  return c;
+}
+
+/* how many rows the current tab has */
+static int tab_rows(void) {
+  switch (g_tab) {
+  case TAB_STYLES:
+    why_update();
+    return lines_of(g_why.s);
+  case TAB_NETWORK:
+    return g_in.page->nreqs;
+  case TAB_CONSOLE:
+    return g_in.page->nmsgs;
+  default:
+    return g_ol.nrows;
+  }
+}
+
+static void tab_set(int t) {
+  g_tab = t;
+  if (t == TAB_ELEMENTS) {
+    cursor_moved();
+  }
+}
+
+/* a key in a tab that isn't the tree: 1 if taken */
+static int list_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  int n = tab_rows(), page = g_rows > 2 ? g_rows - 1 : 1;
+  int list = g_tab == TAB_NETWORK; /* a cursor, else the view scrolls */
+  int *at = list ? &g_cur[g_tab] : &g_top[g_tab];
+  int d = 0;
+  int ch = kp->type == CTUI_KEY_CHAR && !kp->mods ? (int)kp->ch : 0;
+  if (kp->type == CTUI_KEY_UP || ch == 'k') {
+    d = -1;
+  } else if (kp->type == CTUI_KEY_DOWN || ch == 'j') {
+    d = 1;
+  } else if (kp->type == CTUI_KEY_PGUP) {
+    d = -page;
+  } else if (kp->type == CTUI_KEY_PGDN) {
+    d = page;
+  } else if (kp->type == CTUI_KEY_HOME) {
+    d = -n;
+  } else if (kp->type == CTUI_KEY_END) {
+    d = n;
+  }
+  if (d) {
+    int top = list ? n - 1 : n - page;
+    *at += d;
+    *at = *at > top ? top : *at;
+    *at = *at < 0 ? 0 : *at;
+    return 1;
+  }
+  if (list && g_cur[g_tab] < n) {
+    const char *url = g_in.page->reqs[g_cur[g_tab]].url;
+    if (kp->type == CTUI_KEY_ENTER && url && g_in.open) {
+      g_in.open(url);
+      return 1;
+    }
+    if (ch == 'y' && url) {
+      g_in.copy(url);
+      return 1;
+    }
+  }
+  return 0;
+}
+
 static int is_char(const CTUI_KEYPRESS_EVENT_DATA *kp, uint32_t ch) {
   return kp->type == CTUI_KEY_CHAR && kp->ch == ch &&
          !(kp->mods & (CTUI_MOD_CTRL | CTUI_MOD_ALT));
 }
 
 static int panel_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  for (int t = 0; t < TABS; t++) {
+    if (is_char(kp, (uint32_t)('1' + t))) {
+      tab_set(t);
+      return 1;
+    }
+  }
+  if (g_tab != TAB_ELEMENTS) {
+    return list_key(kp);
+  }
   int page = g_rows > 2 ? g_rows - 1 : 1;
   int moved = -1;
   if (kp->type == CTUI_KEY_UP || is_char(kp, 'k')) {
@@ -285,7 +418,7 @@ int ctui_wm_inspector_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     step(kp->ch == 'n' ? 1 : -1);
     return 1;
   }
-  if (is_char(kp, 't')) {
+  if (is_char(kp, 't') || (kp->type == CTUI_KEY_F1 + 11 && !kp->mods)) {
     panel(!g_open);
     return 1;
   }
@@ -313,8 +446,12 @@ int ctui_wm_inspector_mouse(const CTUI_WIDGET *tree,
   follow();
   if (m->action == CTUI_MOUSE_SCROLL_UP ||
       m->action == CTUI_MOUSE_SCROLL_DOWN) {
-    if (ctui_wm_outline_move(&g_ol,
-                             m->action == CTUI_MOUSE_SCROLL_UP ? -3 : 3)) {
+    int d = m->action == CTUI_MOUSE_SCROLL_UP ? -3 : 3;
+    if (g_tab != TAB_ELEMENTS) {
+      int n = tab_rows(), top = g_top[g_tab] + d;
+      top = top > n - 1 ? n - 1 : top;
+      g_top[g_tab] = top < 0 ? 0 : top;
+    } else if (ctui_wm_outline_move(&g_ol, d)) {
       cursor_moved();
     }
     return 1;
@@ -323,7 +460,27 @@ int ctui_wm_inspector_mouse(const CTUI_WIDGET *tree,
     return 1;
   }
   g_focus = 1;
-  int r = g_ol.top + m->row - tree->y;
+  if (m->row == tree->y) {
+    /* the tabs: " Elements  Styles ..." from column 2 */
+    int x = m->col - tree->x - 2;
+    for (int t = 0; t < TABS && x >= 0; t++) {
+      int w = (int)strlen(TAB_NAMES[t]) + 2;
+      if (x < w) {
+        tab_set(t);
+        break;
+      }
+      x -= w;
+    }
+    return 1;
+  }
+  if (g_tab != TAB_ELEMENTS) {
+    if (g_tab == TAB_NETWORK) {
+      int r = g_top[g_tab] + m->row - tree->y - 1;
+      g_cur[g_tab] = r >= 0 && r < tab_rows() ? r : g_cur[g_tab];
+    }
+    return 1;
+  }
+  int r = g_ol.top + m->row - tree->y - 1;
   if (r >= 0 && r < g_ol.nrows) {
     int was = g_ol.cur;
     g_ol.cur = r;
@@ -358,6 +515,17 @@ static void put(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int *col,
   }
 }
 
+/* a size as Netscape counted them */
+static void size_text(size_t n, char *out, size_t cap) {
+  if (n < 1024) {
+    snprintf(out, cap, "%zuB", n);
+  } else if (n < 1024 * 1024) {
+    snprintf(out, cap, "%zuK", (n + 1023) / 1024);
+  } else {
+    snprintf(out, cap, "%.1fM", (double)n / (1024 * 1024));
+  }
+}
+
 void ctui_wm_inspector_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   follow();
   if (!g_open || self->w < 2) {
@@ -371,21 +539,145 @@ void ctui_wm_inspector_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_CELL hit = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_LINK);
   CTUI_CELL sel = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_SEL);
   CTUI_CELL code = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_CODE);
-  dim.attr = hit.attr = 0;
+  CTUI_CELL warn = ctui_wm_markup_view_cell(
+      v, ctui_wm_markup_hue_role(CTUI_WM_CSS_HUE_YELLOW));
+  CTUI_CELL bad =
+      ctui_wm_markup_view_cell(v, ctui_wm_markup_hue_role(CTUI_WM_CSS_HUE_RED));
+  dim.attr = hit.attr = warn.attr = bad.attr = 0;
   for (int r = 0; r < self->h; r++) {
     for (int c = 0; c < self->w; c++) {
       ctui_widget_putc_cell(self, comp, r, c, ' ', &paper);
     }
     ctui_widget_puts_cell(self, comp, r, 0, "│", strlen("│"), &dim);
   }
-  g_rows = self->h;
+  /* the tabs */
+  int col = 2;
+  for (int t = 0; t < TABS; t++) {
+    CTUI_CELL c = t == g_tab ? (g_focus ? sel : code) : dim;
+    if (t == g_tab) {
+      c.attr = CTUI_ATTR_BOLD;
+    }
+    char name[32];
+    snprintf(name, sizeof name, " %s ", TAB_NAMES[t]);
+    put(self, comp, 0, &col, self->w, name, strlen(name), &c);
+  }
+  int h = self->h - 1; /* under the tabs */
+  g_rows = h;
+  if (h < 1) {
+    return;
+  }
+  const CTUI_WM_PAGE *pg = g_in.page;
+  int w = self->w;
+  if (g_tab == TAB_STYLES) {
+    why_update();
+    int n = lines_of(g_why.s);
+    for (int r = 0; r < h && g_top[TAB_STYLES] + r < n; r++) {
+      size_t len;
+      const char *l = line_of(g_why.s, g_top[TAB_STYLES] + r, &len);
+      int at = 1;
+      int decl = len > 2 && l[0] == ' ' && l[1] == ' ';
+      int heading = len == 8 && !strncmp(l, "computed", 8);
+      const char *open = decl ? memchr(l, ':', len) : NULL;
+      if (open) {
+        /* a property's name, then its value */
+        put(self, comp, r + 1, &at, w, l, (size_t)(open - l), &tagc);
+        put(self, comp, r + 1, &at, w, open, len - (size_t)(open - l), &paper);
+      } else {
+        put(self, comp, r + 1, &at, w, l, len,
+            heading || r + g_top[TAB_STYLES] == 0 ? &hit : &code);
+      }
+    }
+    return;
+  }
+  if (g_tab == TAB_NETWORK) {
+    int n = pg->nreqs, *cur = &g_cur[TAB_NETWORK], *top = &g_top[TAB_NETWORK];
+    *cur = *cur >= n ? (n ? n - 1 : 0) : *cur;
+    if (*cur < *top) {
+      *top = *cur;
+    } else if (*cur >= *top + h) {
+      *top = *cur - h + 1;
+    }
+    for (int r = 0; r < h && *top + r < n; r++) {
+      const CTUI_WM_PAGE_REQ *q = &pg->reqs[*top + r];
+      int on = *top + r == *cur;
+      char head[64], size[16], when[16];
+      size_text(q->len, size, sizeof size);
+      if (!q->done) {
+        snprintf(when, sizeof when, "…");
+      } else if (q->from != CTUI_WM_FETCH_NET) {
+        snprintf(when, sizeof when, "cache");
+      } else {
+        snprintf(when, sizeof when, "%lldms", q->ms);
+      }
+      const char *kind = q->kind == 'd'   ? "doc"
+                         : q->kind == 's' ? "css"
+                                          : "img";
+      if (q->done && q->status) {
+        snprintf(head, sizeof head, "%3d %s %6s %7s ", q->status, kind,
+                 q->done ? size : "", when);
+      } else {
+        snprintf(head, sizeof head, "%3s %s %6s %7s ", q->done ? "---" : "",
+                 kind, "", when);
+      }
+      CTUI_CELL c = !q->done                         ? dim
+                    : q->status >= 400 || !q->status ? bad
+                    : q->status >= 300               ? warn
+                                                     : paper;
+      if (on) {
+        c = g_focus ? sel : code;
+        for (int k = 1; k < w; k++) {
+          ctui_widget_putc_cell(self, comp, r + 1, k, ' ', &c);
+        }
+      }
+      int at = 1;
+      put(self, comp, r + 1, &at, w, head, strlen(head), &c);
+      CTUI_CELL u = on ? c : dim;
+      /* the page's own host's: its path */
+      const char *url = q->url ? q->url : "";
+      const char *sl = strstr(url, "://");
+      size_t hl = sl ? strcspn(sl + 3, "/") + (size_t)(sl + 3 - url) : 0;
+      if (hl && pg->cur.url && !strncmp(pg->cur.url, url, hl) &&
+          (pg->cur.url[hl] == '/' || !pg->cur.url[hl]) && url[hl] == '/') {
+        url += hl;
+      }
+      put(self, comp, r + 1, &at, w, url, strlen(url), &u);
+    }
+    if (!n) {
+      int at = 1;
+      const char *s = "nothing fetched for this page (it came from the "
+                      "history, or isn't a page)";
+      put(self, comp, 1, &at, w, s, strlen(s), &dim);
+    }
+    return;
+  }
+  if (g_tab == TAB_CONSOLE) {
+    int n = pg->nmsgs;
+    for (int r = 0; r < h && g_top[TAB_CONSOLE] + r < n; r++) {
+      const CTUI_WM_PAGE_MSG *m = &pg->msgs[g_top[TAB_CONSOLE] + r];
+      const char *mark = m->level == CTUI_WM_PAGE_ERROR  ? "✖ "
+                         : m->level == CTUI_WM_PAGE_WARN ? "⚠ "
+                                                         : "ℹ ";
+      CTUI_CELL c = m->level == CTUI_WM_PAGE_ERROR  ? bad
+                    : m->level == CTUI_WM_PAGE_WARN ? warn
+                                                    : dim;
+      int at = 1;
+      put(self, comp, r + 1, &at, w, mark, strlen(mark), &c);
+      put(self, comp, r + 1, &at, w, m->text, strlen(m->text), &paper);
+    }
+    if (!n) {
+      int at = 1;
+      const char *s = "no messages: everything the page asked for came";
+      put(self, comp, 1, &at, w, s, strlen(s), &dim);
+    }
+    return;
+  }
   if (g_ol.cur < g_ol.top) {
     g_ol.top = g_ol.cur;
-  } else if (g_ol.cur >= g_ol.top + self->h) {
-    g_ol.top = g_ol.cur - self->h + 1;
+  } else if (g_ol.cur >= g_ol.top + h) {
+    g_ol.top = g_ol.cur - h + 1;
   }
   const CTUI_WM_DOM *d = dom();
-  for (int r = 0; r < self->h && d && g_ol.top + r < g_ol.nrows; r++) {
+  for (int r = 0; r < h && d && g_ol.top + r < g_ol.nrows; r++) {
     int row = g_ol.top + r;
     int node = g_ol.rows[row];
     int cur = row == g_ol.cur;
@@ -397,32 +689,31 @@ void ctui_wm_inspector_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     if (cur) {
       base = t = rest = g_focus ? sel : code;
     }
-    int w = self->w;
-    int col = 1;
+    int at = 1;
     if (cur) {
       for (int c = 1; c < w; c++) {
-        ctui_widget_putc_cell(self, comp, r, c, ' ', &base);
+        ctui_widget_putc_cell(self, comp, r + 1, c, ' ', &base);
       }
     }
     int indent = g_ol.depth[row] * 2;
     indent = indent > w / 2 ? w / 2 : indent;
-    col += indent;
+    at += indent;
     const char *fold = !ctui_wm_outline_has_kids(&g_ol, node) ? "  "
                        : g_ol.open[node]                      ? "▾ "
                                                               : "▸ ";
-    put(self, comp, r, &col, w, fold, strlen(fold), cur ? &base : &dim);
+    put(self, comp, r + 1, &at, w, fold, strlen(fold), cur ? &base : &dim);
     if (is_match(node)) {
-      CTUI_CELL h = cur ? base : hit;
-      put(self, comp, r, &col, w, "◆ ", strlen("◆ "), &h);
+      CTUI_CELL hc = cur ? base : hit;
+      put(self, comp, r + 1, &at, w, "◆ ", strlen("◆ "), &hc);
     }
     char l[300];
     label(node, l, sizeof l);
     size_t name =
         d->nodes[node].type == CTUI_WM_DOM_TEXT ? 0 : strcspn(l, "#.");
     if (name) {
-      put(self, comp, r, &col, w, l, name, &t);
+      put(self, comp, r + 1, &at, w, l, name, &t);
     }
-    put(self, comp, r, &col, w, l + name, strlen(l + name),
+    put(self, comp, r + 1, &at, w, l + name, strlen(l + name),
         d->nodes[node].type == CTUI_WM_DOM_TEXT ? &base : &rest);
   }
 }
@@ -454,10 +745,19 @@ const char *ctui_wm_inspector_hint(int wide) {
   if (g_prompt) {
     return "Enter find · Esc back";
   }
-  if (g_open && g_focus) {
-    return wide ? "↑↓ move · ←→ fold · y copy selector · x find it · Tab page "
+  if (g_open && g_focus && g_tab == TAB_NETWORK) {
+    return wide ? "↑↓ move · Enter show it · y copy URL · 1-4 tabs · Tab page "
                   "· t close"
-                : "←→ fold · y copy · Tab page · t close";
+                : "Enter show · y copy · 1-4 tabs · t close";
+  }
+  if (g_open && g_focus && g_tab != TAB_ELEMENTS) {
+    return wide ? "↑↓ scroll · 1-4 tabs · Tab page · t close"
+                : "1-4 tabs · Tab page · t close";
+  }
+  if (g_open && g_focus) {
+    return wide ? "↑↓ move · ←→ fold · y copy selector · x find it · 1-4 tabs "
+                  "· Tab page · t close"
+                : "←→ fold · y copy · 1-4 tabs · t close";
   }
   return NULL;
 }
