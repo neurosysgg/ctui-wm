@@ -249,6 +249,13 @@ const char *ctui_wm_markup_view_link_url(const CTUI_WM_MARKUP_VIEW *v,
   return link >= 0 && link < v->lines.nlinks ? v->lines.links[link] : NULL;
 }
 
+const char *ctui_wm_markup_view_link_title(const CTUI_WM_MARKUP_VIEW *v,
+                                           int link) {
+  return link >= 0 && link < v->lines.nlinks && v->lines.link_titles
+             ? v->lines.link_titles[link]
+             : NULL;
+}
+
 const char *ctui_wm_markup_view_link(const CTUI_WM_MARKUP_VIEW *v) {
   return v->sel >= 0 && v->sel < v->lines.nlinks ? v->lines.links[v->sel]
                                                  : NULL;

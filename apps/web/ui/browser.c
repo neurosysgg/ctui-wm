@@ -818,10 +818,13 @@ static const char *status_hint(int w) {
                    : "⌫ back · ^L go";
 }
 
-/* the link the status line names: the pointer's, else the selected one */
-static const char *status_link(void) {
-  const char *hover = ctui_wm_markup_view_link_url(&g_page.view, g_hover);
-  return hover ? hover : ctui_wm_markup_view_link(&g_page.view);
+/* the link the status line names: the pointer's, else the selected one
+ * (-1 none) */
+static int status_link(void) {
+  return ctui_wm_markup_view_link_url(&g_page.view, g_hover) ? g_hover
+         : ctui_wm_markup_view_link_url(&g_page.view, g_page.view.sel)
+             ? g_page.view.sel
+             : -1;
 }
 
 /* n bytes as Netscape counted them */
@@ -830,7 +833,10 @@ static long long kilo(long long n) { return (n + 1023) / 1024; }
 /* what the status line says into what (cap bytes); 1 if it's an error.
  * netscape: a 90s browser's words while a page comes and once it's done */
 static int status_what(char *what, size_t cap, int netscape) {
-  const char *link = status_link();
+  int ln = status_link();
+  const char *link = ctui_wm_markup_view_link_url(&g_page.view, ln);
+  /* its title= first, as a tooltip would say it */
+  const char *title = ctui_wm_markup_view_link_title(&g_page.view, ln);
   char abs[4096];
   const char *found = ctui_wm_inspector_status();
   long long got, total;
@@ -863,7 +869,8 @@ static int status_what(char *what, size_t cap, int netscape) {
     }
   } else if (link &&
              ctui_wm_page_resolve(&g_page, link, abs, sizeof abs) == 0) {
-    snprintf(what, cap, netscape ? "%s" : "→ %s", abs);
+    snprintf(what, cap, "%s%s%s%s", netscape ? "" : "→ ", title ? title : "",
+             title ? " — " : "", abs);
   } else if (g_page.cur.url && netscape) {
     snprintf(what, cap, "Document: Done");
   } else if (g_page.cur.url) {

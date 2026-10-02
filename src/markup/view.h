@@ -122,6 +122,9 @@ int ctui_wm_markup_view_link_at(const CTUI_WM_MARKUP_VIEW *v,
                                 const CTUI_WIDGET *self, int row, int col);
 const char *ctui_wm_markup_view_link_url(const CTUI_WM_MARKUP_VIEW *v,
                                          int link);
+/* link's title= (what a tooltip would say), NULL if it has none */
+const char *ctui_wm_markup_view_link_title(const CTUI_WM_MARKUP_VIEW *v,
+                                           int link);
 
 /* laid out again on the next render (the document changed: a picture's
  * size became known), the first line shown kept by what it shows */
