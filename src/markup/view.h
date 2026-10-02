@@ -76,6 +76,11 @@ typedef struct {
    * puts the placeholders of those there over their boxes. */
   unsigned (*picture)(void *ctx, int img, int cols, int rows);
   void *picture_ctx;
+  /* the app's clock for what moves (ms, set before each draw; 0 = none:
+   * <blink> shows, a <marquee> stands still); the draw sets moving when
+   * something shown moves -- draw again on the next tick then */
+  long long clock_ms;
+  int moving;
   int keep_span; /* the next layout's first line: this model span's + 1
                   * (ctui_wm_markup_view_relayout()); 0 none */
 } CTUI_WM_MARKUP_VIEW;

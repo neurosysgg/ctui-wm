@@ -457,18 +457,23 @@ static void focus_at(CTUI_WM_MARKUP_VIEW *v, int row, int col, int end,
   }
 }
 
+/* x's attributes for a cell: the markup's own (blink) left out */
+static unsigned char run_attr(const CTUI_WM_MARKUP_RUN *x) {
+  return (unsigned char)(x->attr & ~CTUI_WM_MARKUP_ATTR_BLINK);
+}
+
 /* the cell x is drawn in: its role's, its hue's colour, selected; its
  * background where controls are drawn */
 static CTUI_CELL run_cell(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
   CTUI_CELL cell = ctui_wm_markup_view_cell(v, link_role(v, x));
-  cell.attr |= x->attr;
+  cell.attr |= run_attr(x);
   if (x->hue &&
       (x->role == CTUI_WM_MARKUP_TEXT || x->role == CTUI_WM_MARKUP_CODE)) {
     hue_fg(&cell, ctui_wm_markup_view_cell(v, ctui_wm_markup_hue_role(x->hue)));
   }
   if (selected(v, x)) {
     cell = ctui_wm_markup_view_cell(v, CTUI_WM_MARKUP_SEL);
-    cell.attr |= x->attr;
+    cell.attr |= run_attr(x);
   } else if (v->controls && x->bg && x->bg < CTUI_WM_CSS_PANELS) {
     paint_bg(&cell, v->panels[x->bg]);
   }
@@ -684,6 +689,76 @@ static void pictures(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
   }
 }
 
+/* a <blink>'s text off for the second half of each second (Netscape's
+ * pace) */
+#define BLINK_MS 500
+/* a <marquee> moves a column this often (Netscape's 6 px each 85 ms) */
+#define MARQUEE_MS 125
+
+/* x blinks and is off now */
+static int blinked_off(CTUI_WM_MARKUP_VIEW *v, const CTUI_WM_MARKUP_RUN *x) {
+  if (!(x->attr & CTUI_WM_MARKUP_ATTR_BLINK) || !v->clock_ms) {
+    return 0;
+  }
+  v->moving = 1;
+  return v->clock_ms / BLINK_MS % 2 == 1;
+}
+
+/* where a marquee's text starts in its window now (columns from its left
+ * edge; negative: partly out on the left) */
+static int marquee_shift(const CTUI_WM_MARKUP_LINE *l, long long clock_ms) {
+  long long t = clock_ms / MARQUEE_MS;
+  int win = l->mq_w, len = l->mq_len;
+  int room = win - len;
+  if (l->marquee == CTUI_WM_MARKUP_MARQUEE_ALTERNATE && room > 0) {
+    /* back and forth inside the window */
+    long long p = t % (2 * room);
+    return (int)(p < room ? p : 2 * room - p);
+  }
+  long long span = (long long)win + len;
+  int k = (int)(t % (span > 0 ? span : 1));
+  return l->marquee == CTUI_WM_MARKUP_MARQUEE_RIGHT ? k - len : win - k;
+}
+
+/* a marquee line: its text through its window, shifted by the clock, the
+ * rest of the line where it would be had the text the window's width */
+static void marquee_line(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
+                         CTUI_COMPOSITOR *comp, int r,
+                         const CTUI_WM_MARKUP_LINE *line, int w) {
+  v->moving = 1;
+  int shift = marquee_shift(line, v->clock_ms);
+  int from = line->mq_col, to = line->mq_col + line->mq_len;
+  int win_to = from + line->mq_w;
+  int col = 0;
+  for (uint32_t i = line->run; i < line->run + line->nrun; i++) {
+    const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[i];
+    CTUI_CELL cell = run_cell(v, x);
+    int off = blinked_off(v, x);
+    const char *s = v->lines.text + x->off;
+    for (size_t k = 0; k < x->len;) {
+      int cw;
+      size_t c = ctui_utf8_cluster(s + k, x->len - k, NULL, &cw);
+      if (c == 0) {
+        break;
+      }
+      int at = col < from ? col
+               : col < to ? from + shift + (col - from)
+                          : col - line->mq_len + line->mq_w;
+      int lo = col >= from && col < to ? from : 0;
+      int hi = col >= from && col < to ? win_to : w;
+      if (at >= lo && at + cw <= hi && at + cw <= w) {
+        if (off) {
+          blank(self, comp, r, at, w, s + k, c, &cell);
+        } else {
+          ctui_widget_puts_cell(self, comp, r, at, s + k, c, &cell);
+        }
+      }
+      col += cw;
+      k += c;
+    }
+  }
+}
+
 void ctui_wm_markup_view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   ctui_wm_markup_view_draw(self->widget_data, self, comp);
 }
@@ -726,9 +801,14 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
     }
   }
   v->nctls = 0;
+  v->moving = 0;
   for (int r = 0; r < self->h && v->top + r < v->lines.nlines; r++) {
     const CTUI_WM_MARKUP_LINE *line = &v->lines.lines[v->top + r];
     int col = 0;
+    if (line->marquee && v->clock_ms) {
+      marquee_line(v, self, comp, r, line, w);
+      continue;
+    }
     for (uint32_t i = line->run; i < line->run + line->nrun; i++) {
       const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[i];
       if (v->controls &&
@@ -751,7 +831,7 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
             x->role == CTUI_WM_MARKUP_DIM || (x->ctl & CTUI_WM_MARKUP_CTL_OFF);
         CTUI_CELL cell = ctui_wm_markup_view_cell(
             v, off ? CTUI_WM_MARKUP_DIM : CTUI_WM_MARKUP_CONTROL);
-        cell.attr |= x->attr;
+        cell.attr |= run_attr(x);
         bare(&cell);
         const char *s = v->lines.text + x->off;
         int end = x->ctl & CTUI_WM_MARKUP_CTL_EDGE
@@ -764,7 +844,7 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
       if (focused(v, x)) {
         /* the selected link in its colours, a focus rectangle under it */
         CTUI_CELL cell = ctui_wm_markup_view_cell(v, link_role(v, x));
-        cell.attr |= x->attr;
+        cell.attr |= run_attr(x);
         uint32_t ground =
             x->bg && x->bg < CTUI_WM_CSS_PANELS ? v->panels[x->bg] : 0;
         uint32_t ink = cell_fg(&cell);
@@ -776,7 +856,10 @@ void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
         continue;
       }
       CTUI_CELL cell = run_cell(v, x);
-      col = draw(self, comp, r, col, w, v->lines.text + x->off, x->len, &cell);
+      col = blinked_off(v, x) ? blank(self, comp, r, col, w,
+                                      v->lines.text + x->off, x->len, &cell)
+                              : draw(self, comp, r, col, w,
+                                     v->lines.text + x->off, x->len, &cell);
     }
     if (line->fill) {
       CTUI_CELL cell = ctui_wm_markup_view_cell(v, line->fill);

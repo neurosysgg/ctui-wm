@@ -34,6 +34,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 /* the toolbar's buttons: two cells each from column 0 */
 enum { BTN_BACK, BTN_FWD, BTN_LOAD, BTNS };
@@ -786,6 +787,10 @@ static unsigned picture(void *ctx, int img, int cols, int rows) {
 
 static void page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (g_page.view.doc) {
+    /* <blink> and <marquee> move by it */
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    g_page.view.clock_ms = (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
     ctui_wm_pagectl_draw(&g_page.view, self, comp, &g_under, g_field);
     return;
   }
@@ -1296,7 +1301,8 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     g_frame++;
     changed = 1;
   }
-  return changed;
+  /* a <blink> or <marquee> shown: on with them */
+  return changed || g_page.view.moving;
 }
 
 /* --- the app --- */
