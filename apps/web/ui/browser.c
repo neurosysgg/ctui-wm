@@ -1460,6 +1460,17 @@ static int chrome_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
 static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  /* the mouse's own back / forward, anywhere in the window */
+  if (m->button == CTUI_MOUSE_BUTTON_BACK ||
+      m->button == CTUI_MOUSE_BUTTON_FORWARD) {
+    if (m->action == CTUI_MOUSE_PRESS) {
+      if (g_editing) {
+        edit(0);
+      }
+      tb_act(m->button == CTUI_MOUSE_BUTTON_BACK ? TB_BACK : TB_FWD);
+    }
+    return 1;
+  }
   if (menu_mouse(m)) {
     return 1;
   }

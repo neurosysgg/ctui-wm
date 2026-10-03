@@ -1961,6 +1961,23 @@ first item built: compressed replies and kept connections in plugins/net.
   min) clean.
 - **Left**: `br` / `zstd` (zlib only for now; servers fall back to
   gzip), TLS session resumption, HTTP/2 (not planned).
+- **Committed** (user-confirmed: "confirmed working"), 1dc1f7f; the
+  parked ctui-qobuz left out (the mixed files staged as HEAD plus this
+  session's hunks).
+- **The mouse's back / forward buttons** (the user, "before we forget"):
+  ctui read SGR's 128 / 129 (buttons 8 / 9) by their low bits -- the
+  back button was a *left click* wherever the pointer was, forward a
+  middle one. Fixed in ctui (534ffb2: `CTUI_MOUSE_BUTTON_BACK` /
+  `_FORWARD` = 3 / 4, 10 / 11 as 5 / 6; input_test, PROGRESS, core-api;
+  545/0), bumped here; ctui-web takes them anywhere in its window
+  (pressed: back / forward, the address field let go). Checked under
+  pty_harness against a local server (a link, back, forward). Every
+  handler here tests `button != 0` or a range, so 3-6 change nothing
+  else (a notification's "another button dismisses" takes them too).
+  ctui-mus check: builds warning-free against ../ctui, its suites pass,
+  pty dumps identical (four runs). Noticed: ctui-web opens only
+  http(s) -- a `file://` address (and `dump file://...`) is refused,
+  though fetch.c reads them: File > Open is a 90s gap of its own.
 
 Session 132 (2026-10-03): w2b's core finished: inline-block rows and
 the tables onto a grid (colspan, rowspan). The user tried it

@@ -15,7 +15,9 @@ plugins/net offers gzip/deflate for gathered replies (zlib,
 `plugins/net/coding.c`) and keeps connections open between requests
 (up to 8 idle per process, 30 s; a GET found closed sent again once).
 Pages load 2-3x faster (GitHub's repo page 4.2 -> 1.5 s), dumps
-identical. Tests 4343/0, SAN, lint, fuzz clean.
+identical. Tests 4343/0, SAN, lint, fuzz clean. Committed (1dc1f7f).
+Then the mouse's back / forward buttons in ctui-web (a ctui fix: they
+read as left / middle clicks before; ctui 534ffb2).
 
 Session 132 (HISTORY.md): w2b's core finished, committed,
 user-confirmed ("wikipedia looks genuinely great now": articles, the
@@ -398,10 +400,10 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**Next**: Qobuz (the pile; started session 133). Noted for after: n7, a home page of the
-user's own (below, "ctui-web as a 90s browser").
-Later, not now: w3 (grid,
-positioning), AVIF, Bookmarks' cascading submenus, the real cell size
+**Next** (the order agreed in session 134, "ctui-web as a 90s browser"
+> "Order"): **w3** (grid, positioning). The user tries the mouse's back /
+forward in ctui-web (`make install`). Qobuz: started session 133.
+Later, not now: AVIF, Bookmarks' cascading submenus, the real cell size
 (`CSI 16 t`), inline `<svg>` in reader mode, n4's one-sided panel fill,
 POST forms; compact mode is the user's call.
 
@@ -626,6 +628,8 @@ them. In this order:
    then cookies and POST forms -- logins -- with their privacy questions
    settled with the user first (where cookies live, per-site consent,
    third-party ones never).
+   Also: local files (`file://`, File > Open; session 134: refused
+   today, though fetch.c reads them).
 4. **n7**: the home page (above).
 
 ## Apps in the look (planned session 108)

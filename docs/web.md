@@ -254,8 +254,8 @@ honoured) come the same way and cascade before it.
 | --- | --- |
 | Tab / Shift+Tab | the next / previous link or form control (a click selects one too) |
 | Enter | follow the selected link (a form's control: use it) |
-| ⌫ / Alt+← | back |
-| Alt+→ | forward |
+| ⌫ / Alt+← | back (the mouse's back button too) |
+| Alt+→ | forward (the mouse's forward button too) |
 | ↑ ↓ / j k, PgUp PgDn, Space, Home End | scroll (the wheel too) |
 | r | reader mode on / off |
 | o | open the selected link (else the page) in your browser |
