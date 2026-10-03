@@ -22,7 +22,8 @@ view with links), ctui's app widgets + appshell, kitty images through
 the thumbnail path, PipeWire playback (ctui-audio) -- and what's missing.
 Every source below was probed on 2026-09-28 with a plain HTTP/1.1 GET/POST,
 `User-Agent: ctui-wm`, `Accept-Encoding: identity`, no cookies, no JS:
-what our client sends.
+what our client sent then (since session 134 it offers gzip and keeps
+connections open).
 
 ### Sources, probed
 

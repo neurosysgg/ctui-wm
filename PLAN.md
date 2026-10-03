@@ -6,7 +6,16 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-03, session 132)
+## State (2026-10-03, session 134)
+
+Session 134 (HISTORY.md): ctui-web compared with 90s and modern
+browsers for the user; an order agreed (below, "ctui-web as a 90s
+browser" > "Order"); its first item built and user-confirmed:
+plugins/net offers gzip/deflate for gathered replies (zlib,
+`plugins/net/coding.c`) and keeps connections open between requests
+(up to 8 idle per process, 30 s; a GET found closed sent again once).
+Pages load 2-3x faster (GitHub's repo page 4.2 -> 1.5 s), dumps
+identical. Tests 4343/0, SAN, lint, fuzz clean.
 
 Session 132 (HISTORY.md): w2b's core finished, committed,
 user-confirmed ("wikipedia looks genuinely great now": articles, the
@@ -599,6 +608,25 @@ n3, n5, n6 -- about a session each:
 
 w2b is done (session 132); w3 (grid, positioning) stays in
 notes/web-subset.md.
+
+### Order (agreed, user, session 134)
+
+After comparing ctui-web with NN2-4 / IE3-5 and today's browsers
+(HISTORY.md session 134): its CSS is past the 90s, its plumbing behind
+them. In this order:
+
+1. **HTTP plumbing** -- built (session 134): gzip/deflate, keep-alive.
+   Left, if wanted: `br`/`zstd`, TLS session resumption.
+2. **w3**: grid (`grid-template-columns` with fr / repeat / minmax,
+   auto-placement) and positioning (absolute / fixed / sticky flowed in
+   place, covering banners dropped): notes/web-subset.md.
+3. **The 90s gaps**: frames (`<frameset>`: each frame as a sub-page,
+   stacked or as tabs; `target=` names), image maps (`<map>`/`<area>`:
+   the areas as links, drawn over the picture where frames are drawn),
+   then cookies and POST forms -- logins -- with their privacy questions
+   settled with the user first (where cookies live, per-site consent,
+   third-party ones never).
+4. **n7**: the home page (above).
 
 ## Apps in the look (planned session 108)
 

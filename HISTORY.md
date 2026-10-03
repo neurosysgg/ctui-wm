@@ -1914,6 +1914,54 @@ Estimate: a session each.
 
 ## Session log
 
+Session 134 (2026-10-03): where ctui-web stands against 90s and modern
+browsers (asked by the user), an order agreed for what's next, and its
+first item built: compressed replies and kept connections in plugins/net.
+- **The comparison** (summed up for the user): CSS is past any 90s
+  browser (selectors 4, var(), nesting, flex, floats, tables on a grid,
+  CSS Color 4); the gaps are grid/positioning (w3) and the 90s
+  plumbing they all had -- frames, image maps, cookies, POST -- plus
+  no JS (SPAs stay closed). The client was the thinnest layer:
+  `Accept-Encoding: identity` and `Connection: close` on every request.
+- **Order agreed** (the user: "agreed on your declared items and
+  order"): 1. HTTP plumbing (gzip, keep-alive) -- done here; 2. w3
+  (grid, positioning); 3. the 90s gaps: frames, image maps, then
+  cookies + POST (their privacy questions first); 4. n7 (the home page).
+- **Built** (`plugins/net`): `coding.c` (pure, zlib: gzip / x-gzip,
+  deflate zlib-wrapped or raw -- told apart by RFC 1950's header -- fed
+  in pieces; what follows the stream dropped; an empty body labelled
+  compressed is empty). A gathered request offers `gzip, deflate` and
+  gets the body decoded, Content-Encoding / Content-Length dropped from
+  the headers handed back; `max` counts decoded bytes (a gzip bomb is
+  "over N bytes"); progress counts the bytes as they came. Streams
+  (downloads: Range resumes, progress by Content-Length) still ask for
+  identity, and a caller's own Accept-Encoding is left alone (body as
+  it came). **Keep-alive**: no `Connection: close` any more; the
+  decoder knows when a connection can go on (HTTP/1.1 or 1.0 with
+  keep-alive, no `close`, the body by its own length, a chunked one's
+  trailers now read to the blank line, nothing after the reply) and a
+  HEAD's reply has no body; up to 8 idle connections per process for
+  30 s, by scheme/host/port, under a mutex (fetch.c's workers share
+  them), a forked child forgetting its parent's; a GET/HEAD takes one
+  (checked: no hangup, nothing unasked come plainly), and if nothing at
+  all comes back on it, sends again once on a new one; a POST always
+  opens its own (never sent twice). A redirect's body is read and
+  dropped (up to 64 KB) so its connection goes on.
+- **Measured** (`ctui-web dump --all`, fresh caches, HEAD's binary vs
+  this one, two runs each): ArchWiki 0.9 -> 0.45 s, Wikipedia's Wayland
+  article 1.0 -> 0.5, LWN 1.6 -> 0.85, HN 1.9 -> 1.0, Python docs 0.6 ->
+  0.2, GitHub's kitty page 4.2 -> 1.5, Debian 2.9-5.3 -> 0.7-1.5; the
+  dumps byte-identical.
+- **Checked**: net_test 112/0 (format, coding whole and a byte at a
+  time, reuse rules, gzip'd / chunked / raw replies end to end, a
+  bomb, a broken body, `br` refused, three GETs on one connection, a
+  POST on its own, TLS two GETs one handshake, ones the server closed
+  while idle -- TLS found on sending, plain before), all 4343/0, SAN,
+  lint, fuzz `http` (a new mode: a coded body whole vs in pieces; 4
+  min) clean.
+- **Left**: `br` / `zstd` (zlib only for now; servers fall back to
+  gzip), TLS session resumption, HTTP/2 (not planned).
+
 Session 132 (2026-10-03): w2b's core finished: inline-block rows and
 the tables onto a grid (colspan, rowspan). The user tried it
 (session 133): "wikipedia looks genuinely great now; articles, the main

@@ -318,9 +318,10 @@ $(B)/plugins/archive/%.o: OBJ_CFLAGS = -Iplugins/archive
 plugins/archive.so: $(call obj,$(ARCH_SRC))
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ -larchive
 
-# HTTP(S) with our own small client (plugins/net/): mbedtls 4 only in what
-# talks to the net (the weather widget's fetch child), not in the zones
-NET_PKGS = mbedtls mbedx509 tfpsacrypto
+# HTTP(S) with our own small client (plugins/net/; zlib for gzip'd
+# replies): mbedtls 4 only in what talks to the net (the weather widget's
+# fetch child), not in the zones
+NET_PKGS = mbedtls mbedx509 tfpsacrypto zlib
 NET_CFLAGS = -Iplugins/net $(shell pkg-config --cflags $(NET_PKGS))
 NET_LIBS = $(shell pkg-config --libs $(NET_PKGS))
 NET_SRC = $(wildcard plugins/net/*.c)

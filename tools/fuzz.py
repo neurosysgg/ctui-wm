@@ -20,7 +20,7 @@ and errors, cards), files (clipboard,
 base64, URLs, chooser filters), vmsxml (libvirt XML), text (art, tab
 groups, palette, river keys, window memory, timedatectl, wpctl, ddcutil,
 escapes), http (the net plugin's replies, whole and in pieces, URLs,
-redirects), mail
+redirects, gzip'd and deflated bodies), mail
 (Thunderbird's prefs.js and the accounts in it, its logins.json, IMAP
 responses, OAuth2 token replies, base64; the reader's FETCH/LIST replies,
 BODYSTRUCTURE, part texts, dates, folder names), markup
@@ -38,11 +38,13 @@ out, wrapped at blanks).
 """
 import argparse
 import glob
+import gzip
 import hashlib
 import os
 import re
 import subprocess
 import sys
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "build", "fuzz")
@@ -190,7 +192,11 @@ def seeds(name):
                 b"\x03GET /a%20b/c?x=1 HTTP/1.1\r\nHost: h\r\n"
                 b"Connection: keep-alive, x\r\nContent-Length: 12\r\n",
                 b"\x03POST /clear HTTP/1.0\nTransfer-Encoding: chunked\n"
-                b"X:  y \n"]
+                b"X:  y \n",
+                # a body under gzip, zlib's deflate, raw deflate
+                b"\x04\x07" + gzip.compress(b"<p>hello, hello, hello</p>" * 9),
+                b"\x04\x06" + zlib.compress(b"{\"a\": [1, 2, 3]}" * 20),
+                b"\x04\x0a" + zlib.compress(b"body { color: red }" * 30)[2:-4]]
     if name == "mail":
         # made up, shaped like Thunderbird's (never the user's own files:
         # addresses)
