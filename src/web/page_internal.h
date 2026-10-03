@@ -1,0 +1,69 @@
+#ifndef CTUI_WM_WEB_PAGE_INTERNAL_H
+#define CTUI_WM_WEB_PAGE_INTERNAL_H
+
+/* A web page's view (page.h), split by concern: page.c (the history,
+ * fetching, showing, links and keys), page_sheets.c (the linked style
+ * sheets), page_pics.c (the pictures), page_console.c (the dev console's
+ * logs and styles). What they share; private to src/web/page*.c. */
+
+#include "web/page.h"
+
+#include <stddef.h>
+
+/* the bytes of this many pages behind or ahead are kept; older ones are
+ * fetched again (the cache usually answers) */
+#define KEEP_BODIES 8
+#define KEEP_BYTES (16u << 20)
+#define TIMEOUT_MS 20000
+#define MAX_PAGE (16u << 20)
+/* linked style sheets: each at most, all kept at most, how many kept */
+#define MAX_SHEET (4u << 20)
+#define KEEP_SHEET_BYTES (12u << 20)
+#define KEEP_SHEETS 64
+#define SHEET_TIMEOUT_MS 10000
+/* pictures: each at most (as it comes), all kept at most (decoded), how
+ * many kept, how many of a page's are fetched */
+#define MAX_PIC (8u << 20)
+#define KEEP_PIC_BYTES (96u << 20)
+#define KEEP_PICS 160
+#define PICS_ASKED 200
+#define PIC_TIMEOUT_MS 20000
+/* an animation: its frames' size at most, how many, their bytes at most
+ * (the animation cut there) */
+#define ANIM_MAX 640
+#define ANIM_FRAMES 200
+#define ANIM_BYTES (32u << 20)
+
+/* what the markup asks for a sheet by: the page shown and what it says */
+typedef struct {
+  CTUI_WM_PAGE *p;
+  const CTUI_WM_MARKUP_PAGE *info;
+} LINKED;
+
+/* --- page.c --- */
+long long ctui_wm_page_now_ms(void);
+const char *ctui_wm_page_sub_party(const CTUI_WM_PAGE *p, char *buf);
+size_t ctui_wm_page_no_frag(const char *url);
+int ctui_wm_page_type_is(const char *type, const char *what);
+int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel);
+
+/* --- page_console.c --- */
+void ctui_wm_page_logs_clear(CTUI_WM_PAGE *p);
+void ctui_wm_page_req_start(CTUI_WM_PAGE *p, char kind, const char *url,
+                            unsigned job);
+void ctui_wm_page_req_done(CTUI_WM_PAGE *p, const CTUI_WM_FETCHED *r);
+
+/* --- page_sheets.c --- */
+void ctui_wm_page_sheets_trim(CTUI_WM_PAGE *p);
+const char *ctui_wm_page_linked_get(void *ctx, const char *from,
+                                    const char *href, size_t *len,
+                                    const char **where);
+int ctui_wm_page_sheet_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r);
+
+/* --- page_pics.c --- */
+void ctui_wm_page_pics_trim(CTUI_WM_PAGE *p);
+void ctui_wm_page_pic_frames_free(CTUI_WM_PAGE_PIC *c);
+int ctui_wm_page_pics_ask(CTUI_WM_PAGE *p);
+int ctui_wm_page_pic_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r);
+
+#endif

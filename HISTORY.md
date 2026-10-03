@@ -1943,6 +1943,32 @@ deps.py clean, no cycles), findings into set 0. Done from it:
   clean, SAN). Not enough on this wiki: the next pick is the theme's
   "failed to load" notice, hidden only by the linked sheet -- the
   reader on the DOM with the cascade (set 0's next step) is needed.
+Committed 11954c5 (the user: "commit s0 for now and carry on"). Then
+**the reader on the DOM**: reader.c builds its element list from the
+page's tree (dom.h) and the page's cascade -- an element the styles hide
+(`gone`, `visibility: hidden`) is chrome, a hidden <article> / <main>
+isn't the content; the title, <base>, refresh and the <style>s / <link>s
+carried along come from the tree too (attributes as written). markup.c's
+`hidden` flag and session 143's `style_hides()` went (unused). SCP-173
+reads as the entry; a test page for it (a long notice the page's sheet
+hides loses), failing on the old reader. 14 real pages (Wikipedia, HN,
+LWN, Python docs, ArchWiki, GitHub, MDN x2, Go, GNU, SCP-1228, Rust
+blog, sourcehut, BBC) byte-identical against the committed binary.
+Cost: +3-8 ms a page, +100 ms on a 3 MB article (159 -> 260 ms; the
+page is cascaded, then its excerpt parsed and cascaded again). Fuzz
+markup 4 min, SAN (markup, page), lint clean.
+Then the last of set 0: **page.c** (1668) into page.c (1052: history,
+fetching, showing, links, keys), page_sheets.c (linked sheets),
+page_pics.c (pictures), page_console.c (the dev console's logs and
+styles) over `page_internal.h` (`show()` is `ctui_wm_page_parse_cur()`
+there: the public name was taken); **html.c** (1626) into html.c (837:
+the tree walked), html_build.c (451: nodes made, the tags' handler) and
+html_box.c (377: boxes, chips, spacing) over the existing
+html_internal.h. Same script as browser.c's. Checked: the pty_harness
+screens (now with a link followed, back, reader off, the dev console's
+Styles) identical; 14 real pages in reader mode and --all at 100
+columns byte-identical to the committed binary; full suite under SAN
+4620/0; fuzz markup 2 min clean. **Set 0 done.**
 Seen: `ctui-web dump file://...` fails (PLAN.md "Code quality"); every
 app links all of markup/web/look (ctui-qobuz 3.5 MB).
 Tests 4619/0, lint clean. Committed (the user: "commit s0 for now and

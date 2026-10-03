@@ -1,0 +1,341 @@
+/* a web page's pictures: fetched (data: URIs read), decoded through the
+ * img / svg plugins, kept within a budget (page_internal.h) */
+#define _POSIX_C_SOURCE 200809L
+
+#include "web/page_internal.h"
+
+#include "base/buf.h"
+
+#include "ctui.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+
+/* --- pictures --- */
+
+/* the pictures past the budget dropped, those the shown page didn't ask
+ * for first (the oldest of them first); a coming one stays */
+void ctui_wm_page_pics_trim(CTUI_WM_PAGE *p) {
+  for (;;) {
+    size_t bytes = 0;
+    int victim = -1;
+    for (int i = 0; i < p->npics; i++) {
+      const CTUI_WM_PAGE_PIC *c = &p->pics[i];
+      bytes += c->rgba ? (size_t)c->w * (size_t)c->h * 4 * (1u + c->nmore) : 0;
+      if (!c->job && c->used != p->shows &&
+          (victim < 0 || c->used < p->pics[victim].used)) {
+        victim = i;
+      }
+    }
+    if (victim < 0 || (p->npics <= KEEP_PICS && bytes <= KEEP_PIC_BYTES)) {
+      return;
+    }
+    free(p->pics[victim].url);
+    free(p->pics[victim].rgba);
+    ctui_wm_page_pic_frames_free(&p->pics[victim]);
+    p->pics[victim] = p->pics[--p->npics];
+  }
+}
+
+static int b64(int c) {
+  return c >= 'A' && c <= 'Z'   ? c - 'A'
+         : c >= 'a' && c <= 'z' ? c - 'a' + 26
+         : c >= '0' && c <= '9' ? c - '0' + 52
+         : c == '+' || c == '-' ? 62
+         : c == '/' || c == '_' ? 63
+                                : -1;
+}
+
+static int hex(int c) {
+  return c >= '0' && c <= '9'   ? c - '0'
+         : c >= 'a' && c <= 'f' ? c - 'a' + 10
+         : c >= 'A' && c <= 'F' ? c - 'A' + 10
+                                : -1;
+}
+
+/* a data: URI's bytes into out -- base64, or percent-encoded (an SVG's
+ * text often is): 0, or -1 (none) */
+static int data_uri(const char *u, CTUI_WM_BUF *out) {
+  const char *comma = strchr(u, ',');
+  if (!comma) {
+    return -1;
+  }
+  if (comma - u < 12 || strncasecmp(comma - 7, ";base64", 7)) {
+    for (const char *s = comma + 1; *s; s++) {
+      int hi = s[0] == '%' ? hex((unsigned char)s[1]) : -1;
+      int lo = hi >= 0 ? hex((unsigned char)s[2]) : -1;
+      char ch = lo >= 0 ? (char)(hi << 4 | lo) : *s;
+      s += lo >= 0 ? 2 : 0;
+      ctui_wm_buf_add(out, &ch, 1);
+    }
+    return out->s ? 0 : -1;
+  }
+  unsigned acc = 0;
+  int bits = 0;
+  for (const char *s = comma + 1; *s && *s != '='; s++) {
+    int v = b64((unsigned char)*s);
+    if (v < 0) {
+      continue; /* blanks, %0A */
+    }
+    acc = acc << 6 | (unsigned)v;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      char ch = (char)(acc >> bits & 0xff);
+      ctui_wm_buf_add(out, &ch, 1);
+    }
+  }
+  return out->s ? 0 : -1;
+}
+
+/* whether body is an SVG's text: what comes before its <svg> is an XML
+ * declaration, comments, a doctype, blanks -- not an HTML page */
+static int svg_like(const char *b, size_t n) {
+  size_t i = n >= 3 && !memcmp(b, "\xef\xbb\xbf", 3) ? 3 : 0;
+  n = n > 4096 ? 4096 : n;
+  while (i < n) {
+    if (b[i] == ' ' || b[i] == '\t' || b[i] == '\n' || b[i] == '\r') {
+      i++;
+      continue;
+    }
+    if (b[i] != '<' || i + 4 >= n) {
+      return 0;
+    }
+    if (!memcmp(b + i, "<svg", 4)) {
+      char c = b[i + 4];
+      return c == ' ' || c == '>' || c == '\t' || c == '\n' || c == '\r';
+    }
+    if (b[i + 1] != '?' && b[i + 1] != '!') {
+      return 0; /* another element first: <html> */
+    }
+    if (!strncasecmp(b + i, "<!doctype html", 14)) {
+      return 0;
+    }
+    /* past the comment's "-->", the declaration's '>' */
+    const char *end = NULL;
+    if (!memcmp(b + i, "<!--", 4)) {
+      for (size_t k = i + 4; k + 2 < n && !end; k++) {
+        end = memcmp(b + k, "-->", 3) ? NULL : b + k + 2;
+      }
+    } else {
+      end = memchr(b + i, '>', n - i);
+    }
+    if (!end) {
+      return 0;
+    }
+    i = (size_t)(end - b) + 1;
+  }
+  return 0;
+}
+
+/* c's frames after its first freed */
+void ctui_wm_page_pic_frames_free(CTUI_WM_PAGE_PIC *c) {
+  for (int i = 0; i < c->nmore; i++) {
+    free(c->more[i].rgba);
+  }
+  free(c->more);
+  c->more = NULL;
+  c->nmore = 0;
+}
+
+/* body (len bytes) decoded into c, or c failed */
+static void pic_decode(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, const char *body,
+                       size_t len) {
+  char err[256];
+  const CTUI_WM_IMAGE_OPS *ops = p->img;
+  if (svg_like(body, len) && !(ops = p->svg ? p->svg() : NULL)) {
+    c->failed = 1;
+    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN,
+                     "picture %.200s: an SVG, no decoder for it", c->url);
+    return;
+  }
+  /* an animation: its frames, smaller (a still GIF decoded as one) */
+  int kind = ops->kind ? ops->kind(body, len) : 0;
+  CTUI_WM_IMAGE_FRAME *fr = NULL;
+  int n = 0;
+  if (ops->frames && (kind == 'g' || kind == 'w') &&
+      ops->frames(body, len, ANIM_MAX, ANIM_FRAMES, ANIM_BYTES, &fr, &n, &c->w,
+                  &c->h, &c->nw, &c->nh, err, sizeof err) == 0 &&
+      n > 1) {
+    c->rgba = fr[0].rgba;
+    c->gap0 = fr[0].gap_ms;
+    c->nmore = n - 1;
+    c->more = malloc((size_t)c->nmore * sizeof *c->more);
+    if (c->more) {
+      memcpy(c->more, fr + 1, (size_t)c->nmore * sizeof *c->more);
+    } else {
+      for (int i = 1; i < n; i++) {
+        free(fr[i].rgba);
+      }
+      c->nmore = 0;
+    }
+    free(fr);
+    return;
+  }
+  for (int i = 0; i < n; i++) {
+    free(fr[i].rgba);
+  }
+  free(fr);
+  if (ops->decode(body, len, CTUI_WM_PAGE_PIC_MAX, &c->rgba, &c->w, &c->h,
+                  &c->nw, &c->nh, err, sizeof err) != 0) {
+    c->rgba = NULL;
+    c->failed = 1;
+    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "picture %.200s: %s", c->url, err);
+  }
+}
+
+/* url's picture kept, or a new one (decoded at once from a data: URI or
+ * the app's own bytes, else fetched); NULL: no memory, or the app said
+ * no (not kept: asked again once it may say yes) */
+static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
+  for (int i = 0; i < p->npics; i++) {
+    if (!strcmp(p->pics[i].url, url)) {
+      return &p->pics[i];
+    }
+  }
+  const char *own = NULL;
+  size_t olen = 0;
+  int is_own = strncasecmp(url, "data:", 5) && p->bytes &&
+               p->bytes(p->bytes_ctx, url, &own, &olen) == 0;
+  if (!is_own && strncasecmp(url, "data:", 5) &&
+      ctui_wm_page_may_fetch(p, url) && !ctui_wm_page_may_load(p, url)) {
+    return NULL;
+  }
+  if (p->npics == p->cappics) {
+    int n = p->cappics ? p->cappics * 2 : 16;
+    CTUI_WM_PAGE_PIC *g = realloc(p->pics, (size_t)n * sizeof *g);
+    if (!g) {
+      return NULL;
+    }
+    p->pics = g;
+    p->cappics = n;
+  }
+  CTUI_WM_PAGE_PIC c = {.url = strdup(url)};
+  if (!c.url) {
+    return NULL;
+  }
+  if (is_own) {
+    pic_decode(p, &c, own, olen);
+  } else if (!strncasecmp(url, "data:", 5)) {
+    CTUI_WM_BUF b = {0};
+    if (data_uri(url, &b) == 0) {
+      pic_decode(p, &c, b.s, b.len);
+    } else {
+      c.failed = 1;
+    }
+    free(b.s);
+  } else {
+    CTUI_WM_HTTP_REQ req = {
+        .url = url, .timeout_ms = PIC_TIMEOUT_MS, .max = MAX_PIC};
+    char party[256];
+    if (!ctui_wm_page_may_fetch(p, url) ||
+        !(c.job = ctui_wm_fetch_as(p->fx, &req, 1,
+                                   ctui_wm_page_sub_party(p, party), p))) {
+      c.failed = 1;
+      ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "picture %.200s: not fetched",
+                       url);
+    } else {
+      ctui_wm_page_req_start(p, 'p', url, c.job);
+    }
+  }
+  p->pics[p->npics] = c;
+  return &p->pics[p->npics++];
+}
+
+/* the shown document's picture img: its URL into out (0), or -1 */
+static int pic_url(const CTUI_WM_PAGE *p, int img, char *out, size_t cap) {
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = p->view.doc ? ctui_wm_markup_images(p->view.doc, &im) : 0;
+  if (img < 0 || img >= n || img >= PICS_ASKED || !im[img].src[0] ||
+      im[img].iframe) {
+    return -1; /* an iframe is a page, not a picture */
+  }
+  if (!strncasecmp(im[img].src, "data:", 5)) {
+    return snprintf(out, cap, "%s", im[img].src) < (int)cap ? 0 : -1;
+  }
+  if (ctui_wm_page_resolve(p, im[img].src, out, cap) != 0) {
+    return -1;
+  }
+  out[ctui_wm_page_no_frag(out)] = '\0';
+  return 0;
+}
+
+static const CTUI_WM_PAGE_PIC *pic_find(const CTUI_WM_PAGE *p,
+                                        const char *url) {
+  for (int i = 0; i < p->npics; i++) {
+    if (!strcmp(p->pics[i].url, url)) {
+      return &p->pics[i];
+    }
+  }
+  return NULL;
+}
+
+const CTUI_WM_PAGE_PIC *ctui_wm_page_picture(const CTUI_WM_PAGE *p, int img) {
+  /* a data: URI can be long: the room for one */
+  static char url[1 << 16];
+  if (!p->img || pic_url(p, img, url, sizeof url) != 0) {
+    return NULL;
+  }
+  const CTUI_WM_PAGE_PIC *c = pic_find(p, url);
+  return c && c->rgba ? c : NULL;
+}
+
+/* the shown document's pictures: those kept give it their sizes, the
+ * rest are fetched. 1 if a size was given */
+int ctui_wm_page_pics_ask(CTUI_WM_PAGE *p) {
+  static char url[1 << 16];
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = p->img && p->view.doc ? ctui_wm_markup_images(p->view.doc, &im) : 0;
+  int sized = 0;
+  for (int i = 0; i < n && i < PICS_ASKED; i++) {
+    if (pic_url(p, i, url, sizeof url) != 0) {
+      continue;
+    }
+    CTUI_WM_PAGE_PIC *c = pic_get(p, url);
+    if (!c) {
+      continue;
+    }
+    c->used = p->shows;
+    if ((c->rgba && (im[i].nw != c->nw || im[i].nh != c->nh)) ||
+        (c->failed && !im[i].failed)) {
+      ctui_wm_markup_image_size(p->view.doc, i, c->rgba ? c->nw : 0,
+                                c->rgba ? c->nh : 0);
+      sized = 1;
+    }
+  }
+  return sized;
+}
+
+/* a picture's fetch result: decoded and kept, the shown page laid out
+ * again with its size. 1 if it was one */
+int ctui_wm_page_pic_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
+  CTUI_WM_PAGE_PIC *c = NULL;
+  for (int i = 0; r->id && i < p->npics && !c; i++) {
+    c = p->pics[i].job == r->id ? &p->pics[i] : NULL;
+  }
+  if (!c) {
+    return 0;
+  }
+  c->job = 0;
+  ctui_wm_page_req_done(p, r);
+  if (r->status == 200 && r->body) {
+    pic_decode(p, c, r->body, r->len);
+  } else {
+    c->failed = 1;
+    char why[200];
+    if (r->status) {
+      snprintf(why, sizeof why, "HTTP %d", r->status);
+    } else {
+      snprintf(why, sizeof why, "%s", r->err[0] ? r->err : "failed");
+    }
+    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "picture %.200s: %s", c->url, why);
+  }
+  ctui_wm_fetched_free(r);
+  if (c->used == p->shows && ctui_wm_page_pics_ask(p)) {
+    ctui_wm_markup_view_relayout(&p->view);
+  }
+  ctui_wm_page_pics_trim(p);
+  return 1;
+}

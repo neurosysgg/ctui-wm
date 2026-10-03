@@ -107,7 +107,9 @@ the narrow fix in, the help strings go, and the reader picks the next
 wrong block: the theme's "failed to load" notice (the
 `ios-cache-issue-notification` text), which only the linked
 sigma.min.css hides. So the narrow fix is not enough on this wiki: the
-choice has to see the cascade.
+choice has to see the cascade. **Fixed** (session 143): the reader works
+on the page's tree with its cascade; SCP-173 in reader mode is the
+entry.
 
 ## 2. Wikidot's own widgets: no engine needed
 

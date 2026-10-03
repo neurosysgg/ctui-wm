@@ -1,0 +1,139 @@
+/* a web page's dev console: its requests and messages logged, and why an
+ * element looks as it does (page_internal.h) */
+#define _POSIX_C_SOURCE 200809L
+
+#include "web/page_internal.h"
+
+#include "base/buf.h"
+#include "web/url.h"
+
+#include "ctui.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* --- the dev console's logs --- */
+
+void ctui_wm_page_logs_clear(CTUI_WM_PAGE *p) {
+  for (int i = 0; i < p->nreqs; i++) {
+    free(p->reqs[i].url);
+  }
+  p->nreqs = p->nmsgs = 0;
+}
+
+/* a request started (job 0: failed at once) */
+void ctui_wm_page_req_start(CTUI_WM_PAGE *p, char kind, const char *url,
+                            unsigned job) {
+  if (p->nreqs == CTUI_WM_PAGE_LOG_MAX) {
+    free(p->reqs[0].url);
+    memmove(p->reqs, p->reqs + 1, sizeof *p->reqs * (size_t)(p->nreqs - 1));
+    p->nreqs--;
+  }
+  if (p->nreqs == p->capreqs) {
+    int c = p->capreqs ? p->capreqs * 2 : 32;
+    CTUI_WM_PAGE_REQ *g = realloc(p->reqs, sizeof *g * (size_t)c);
+    if (!g) {
+      return;
+    }
+    p->reqs = g;
+    p->capreqs = c;
+  }
+  p->reqs[p->nreqs++] = (CTUI_WM_PAGE_REQ){.url = strdup(url),
+                                           .job = job,
+                                           .kind = kind,
+                                           .t0 = ctui_wm_page_now_ms(),
+                                           .done = !job};
+}
+
+/* a request's answer (r before it's freed) */
+void ctui_wm_page_req_done(CTUI_WM_PAGE *p, const CTUI_WM_FETCHED *r) {
+  for (int i = p->nreqs - 1; i >= 0; i--) {
+    CTUI_WM_PAGE_REQ *q = &p->reqs[i];
+    if (q->job == r->id && !q->done) {
+      q->job = 0;
+      q->done = 1;
+      q->status = r->status;
+      q->from = r->from;
+      q->len = r->body ? r->len : 0;
+      q->ms = ctui_wm_page_now_ms() - q->t0;
+      snprintf(q->type, sizeof q->type, "%s", r->type);
+      return;
+    }
+  }
+}
+
+void ctui_wm_page_msg(CTUI_WM_PAGE *p, int level, const char *fmt, ...) {
+  char text[sizeof p->msgs->text];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(text, sizeof text, fmt, ap);
+  va_end(ap);
+  ctui_logf(level == CTUI_WM_PAGE_ERROR  ? E_WRN
+            : level == CTUI_WM_PAGE_WARN ? E_INF
+                                         : E_DBG,
+            "[CTUI_WM:WEB] - %s\n", text);
+  if (p->nmsgs == CTUI_WM_PAGE_LOG_MAX) {
+    memmove(p->msgs, p->msgs + 1, sizeof *p->msgs * (size_t)(p->nmsgs - 1));
+    p->nmsgs--;
+  }
+  if (p->nmsgs == p->capmsgs) {
+    int c = p->capmsgs ? p->capmsgs * 2 : 32;
+    CTUI_WM_PAGE_MSG *g = realloc(p->msgs, sizeof *g * (size_t)c);
+    if (!g) {
+      return;
+    }
+    p->msgs = g;
+    p->capmsgs = c;
+  }
+  CTUI_WM_PAGE_MSG *m = &p->msgs[p->nmsgs++];
+  m->level = level;
+  memcpy(m->text, text, sizeof text);
+}
+
+/* --- the dev console's styles --- */
+
+/* a sheet the shown page links to, if it's kept (none fetched) */
+static const char *kept_get(void *ctx, const char *from, const char *href,
+                            size_t *len, const char **where) {
+  LINKED *l = ctx;
+  CTUI_WM_PAGE *p = l->p;
+  char base[4096], url[4096];
+  if (from) {
+    snprintf(base, sizeof base, "%s", from);
+  } else {
+    snprintf(base, sizeof base, "%s", p->base);
+  }
+  if (ctui_wm_url_join(base, href, url, sizeof url) != 0) {
+    return NULL;
+  }
+  url[ctui_wm_page_no_frag(url)] = '\0';
+  for (int i = 0; i < p->nsheets; i++) {
+    if (!strcmp(p->sheets[i].url, url) && p->sheets[i].body) {
+      *len = p->sheets[i].len;
+      *where = p->sheets[i].url;
+      return p->sheets[i].body;
+    }
+  }
+  return NULL;
+}
+
+int ctui_wm_page_explain(CTUI_WM_PAGE *p, int node, CTUI_WM_BUF *out) {
+  const CTUI_WM_DOM *d = p->view.doc ? ctui_wm_markup_dom(p->view.doc) : NULL;
+  if (!d) {
+    return -1;
+  }
+  CTUI_WM_MARKUP_PAGE info = {0};
+  LINKED l = {.p = p, .info = &info};
+  CTUI_WM_CSS_LINKED linked = {.get = kept_get, .ctx = &l};
+  CTUI_WM_CSS_MEDIA media = ctui_wm_markup_media();
+  CTUI_WM_CSS_SHEET **sheets = NULL;
+  int n = ctui_wm_css_page_sheets(d, &media, &linked, &sheets);
+  if (n < 0) {
+    return -1;
+  }
+  int rc = ctui_wm_css_explain(d, sheets, n, &media, node, out);
+  ctui_wm_css_sheets_free(sheets, n);
+  return rc;
+}

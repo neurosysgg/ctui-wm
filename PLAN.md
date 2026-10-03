@@ -12,8 +12,9 @@ Session 143 (HISTORY.md): **web v2 triaged** into sets 0-4 ("Web v2"
 below, agreed); **set 0, the ctui-web cleanup, started**: `base/buf.h`,
 `src/webview/`, browser.c split in five (screens identical to the old
 binary's), the format list fixed, an inline `display: none` hidden in
-reader mode (SCP-173 still needs the reader on the DOM: next). Tests
-4619/0, lint, fuzz markup, SAN. Committed.
+reader mode, committed; then **the reader on the DOM** with the page's
+cascade (SCP-173 reads as the entry), page.c and html.c split by
+concern: set 0 done. Tests 4620/0, lint, fuzz markup, SAN.
 
 Session 142 (HISTORY.md): **big pictures drawn** -- every picture past
 ~362x362 px showed the broken-picture icon (the PNG writer took ctui's
@@ -511,9 +512,9 @@ here (user, session 139)**:
    kitty with the look: `make install`, then ctui-mail on an HTML mail
    (a newsletter: "remote content blocked", `L`), ctui-feeds on an item
 **Web v2** (triaged session 143, the user's go): "ctui-web as a 90s
-browser" > "Web v2" below, sets 0-4. **Set 0, the cleanup pass, is
-under way** (session 143: `base/buf.h`, `src/webview/`, browser.c split
-done and committed; next: the reader on the DOM).
+browser" > "Web v2" below, sets 0-4. **Set 0 (the cleanup pass) is
+done** (session 143); **next: set 1, v2a** (l1 off-screen boxes gone,
+l2 absolute boxes in a reserved gap as floats).
 
    with pictures and its linked page, ctui-git's GitHub page on a repo
    with badges in its README (`ctui-git --github=kitty`, `b`). Headless:
@@ -753,22 +754,6 @@ them. In this order:
    140; not yet: a file input's file). Local files: built (session 140).
 4. **n7**: the home page (above) -- built (session 139).
 
-## Apps in the look (planned session 108)
-
-The built-in apps' controls drawn from the same look as the zones':
-`gui_overhaul.md` names the apps as the look's second user. Planned with
-the user's go ("run the bench, then plan apps in the look"); nothing
-built. The implementation comes before the pile's next item.
-
-**What the apps draw as glyphs today** (recon, session 108):
-- ctui's **form** (`ctui/src/widgets/form.c`; ctui-settings' pages, the
-  apps' forms): a toggle `[x]`/`[ ]`, a slider `━━━●───` + its number,
-  a choice `‹ value ›`, a button `[ Apply ]`.
-- ctui's **dialog**: the progress bar `█░` (ctui-files' copy box,
-  ctui-audio's decode/export); its buttons are words on `sel_bg`.
-- ctui's **table**: the sort mark `▾`/`▴`; no scrollbar anywhere (table,
-  textview, the markup view).
-- **ctui-settings' live pages** (`apps/settings/live.c`: Sound, Network,
 ### Web v2 (triaged, session 143; agreed, user)
 
 notes/scp-wiki.md's v2a-c with what the other notes share with them
@@ -776,36 +761,16 @@ notes/scp-wiki.md's v2a-c with what the other notes share with them
 "needs a tree that changes" or not; one restyle mechanism serves v2b's
 widgets, s0 and image-perf's p4. In this order:
 
-0. **Set 0: a cleanup pass over ctui-web** (no behaviour change; before
-   v2 reworks dom.c / select.c / cascade.c / browser.c). Found in
-   session 143's look at its sizes and include tree (deps.py clean, no
-   cycles):
-   - Done (session 143, committed): `CTUI_WM_BUF` in `base/buf.h`
-     (46 files took json.h only for it); the web view in `src/webview/`
-     (src/app may no longer include markup or web); browser.c split
-     into browser.c / br_draw.c / br_menus.c / br_input.c /
-     br_privacy.c over `browser_internal.h` (screens identical to the
-     old binary's under pty_harness); `make format`/lint's file list
-     from existing tracked + untracked files (it named moved files and
-     skipped new ones).
-   - **Next: reader mode onto the DOM** (it scans the raw source with
-     markup.c's tag reader, its own flat element list, no cascade).
-     Session 143 put in the narrow half: a `style` of `display: none` /
-     `visibility: hidden` counts as hidden, which drops Wikidot's help
-     strings -- but SCP-173 in reader mode now shows the theme's "failed
-     to load" notice, hidden only by the linked sigma.min.css, so the
-     choice has to see the cascade's `display` (the sheets arrive after
-     the first parse: the choice made again once they're in). Leaves
-     the old tag reader to md_inline.c alone (two HTML tag readers
-     today: dom.c's, markup.c's).
-   - `src/web/page.c` (1668) and `src/markup/html.c` (1626) split.
-   - Later, when v2 touches them: layout.c (1907), cascade.c (1481),
-     box.c (1401), css.c (1349), select.c (1253), apps/web/ui/main.c
-     (1160), fetch.c (1141), cookies.c (1010); long functions md_line
-     (321 lines), ctui_wm_inspector_render (206),
-     ctui_wm_markup_html_replaced (185), html.c's tag (180).
-1. **Set 1: v2a, layout + reader** (~a session): the reader bug if set
-   0's DOM move hasn't settled it (notes/scp-wiki.md), l1 (an off-screen box is gone), l2
+0. **Set 0, the cleanup pass: done** (session 143, HISTORY.md). Left for
+   when v2 touches them (each past ~1000 lines): layout.c (1907),
+   cascade.c (1481), box.c (1401), css.c (1349), select.c (1253),
+   apps/web/ui/main.c (1160), fetch.c (1141), page.c (1052), cookies.c
+   (1010); long functions md_line (321 lines),
+   ctui_wm_inspector_render (206), ctui_wm_markup_html_replaced (185),
+   html_build.c's tag handler (180). The reader's second cascade (the
+   page, then its excerpt) folds into set 2's styles kept per document.
+1. **Set 1: v2a, layout** (~a session; the reader bug went with set
+   0's reader on the DOM): l1 (an off-screen box is gone), l2
    (an absolute box in a reserved gap laid out as a float; the heuristic
    now: session 134's survey already said real positioning isn't
    wanted).
@@ -847,6 +812,22 @@ placeholder ids, our PNG writer). So ctui gets one optional callback,
 
     int (*control)(CTUI_WIDGET *, CTUI_COMPOSITOR *, int row, int col,
                    int cols, const CTUI_STYLE_CONTROL *c, unsigned char bg);
+## Apps in the look (planned session 108)
+
+The built-in apps' controls drawn from the same look as the zones':
+`gui_overhaul.md` names the apps as the look's second user. Planned with
+the user's go ("run the bench, then plan apps in the look"); nothing
+built. The implementation comes before the pile's next item.
+
+**What the apps draw as glyphs today** (recon, session 108):
+- ctui's **form** (`ctui/src/widgets/form.c`; ctui-settings' pages, the
+  apps' forms): a toggle `[x]`/`[ ]`, a slider `━━━●───` + its number,
+  a choice `‹ value ›`, a button `[ Apply ]`.
+- ctui's **dialog**: the progress bar `█░` (ctui-files' copy box,
+  ctui-audio's decode/export); its buttons are words on `sel_bg`.
+- ctui's **table**: the sort mark `▾`/`▴`; no scrollbar anywhere (table,
+  textview, the markup view).
+- **ctui-settings' live pages** (`apps/settings/live.c`: Sound, Network,
 
 with `CTUI_STYLE_CONTROL` = kind (toggle, slider, progress, scrollbar,
 sort mark) + value/max + flags (focused, disabled): it returns the cells
