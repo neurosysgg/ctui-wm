@@ -1018,6 +1018,20 @@ static void test_frames(void) {
                        px(p, 40, &l, 20, 19) != 's',
                    "one row, the top edge flush alone: at the top, the bottom "
                    "through the middle");
+  /* bordered on the left only (a note's bar): the background to the
+   * cells' outer side on the right, from the bar on the left */
+  CTUI_WM_CONTROL bar =
+      box(CTUI_WM_BOX_SOLID, 1 << 3, CTUI_WM_BOX_FLUSH_RIGHT, 4);
+  bar.fill = CTUI_WM_CTL_TINT | 0x405060u;
+  p = paint(bar, &l, 40, 20);
+  int right = p[(10 * 40 + 39) * 4] == 0x40, left = p[(10 * 40 + 1) * 4];
+  CTUI_WM_CONTROL both = bar;
+  both.place = 0;
+  p = paint(both, &l, 40, 20);
+  CTUI_TEST_ASSERT(right && left == 0x0a && p[(10 * 40 + 39) * 4] == 0x0a &&
+                       px(p, 40, &l, 4, 10) == 's',
+                   "one side bordered: the fill to the other's outer side, "
+                   "the paper left of the bar (through its column without)");
 }
 
 static int pngs(const char *dir) {

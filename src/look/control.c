@@ -108,7 +108,7 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
     c->span = clamp(c->span, 1, w > 0 ? w : 1);
     c->box = (uint8_t)(c->box < CTUI_WM_BOXES ? c->box : 0);
     c->sides &= 0xf;
-    c->place &= 0x3f;
+    c->place &= 0xff;
     c->fill = c->box < CTUI_WM_BOX_INFO && (c->fill & CTUI_WM_CTL_TINT)
                   ? c->fill & 0x1ffffffu
                   : 0;
@@ -672,8 +672,10 @@ static void paint_box_row(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
   int flush_x = c->place & CTUI_WM_BOX_FLUSH_X;
   /* the box's outer edge (inclusive) in this row's px; a side past the
    * row's top or bottom is in another row */
-  int x0 = flush_x ? 0 : (cw - px) / 2;
-  int x1 = flush_x ? w - 1 : w - cw + (cw - px) / 2 + px - 1;
+  int fl = flush_x || (c->place & CTUI_WM_BOX_FLUSH_LEFT);
+  int fr = flush_x || (c->place & CTUI_WM_BOX_FLUSH_RIGHT);
+  int x0 = fl ? 0 : (cw - px) / 2;
+  int x1 = fr ? w - 1 : w - cw + (cw - px) / 2 + px - 1;
   int flush_top = flush || (c->place & CTUI_WM_BOX_FLUSH_TOP);
   int y0 = !top ? -px - 1 : flush_top ? 0 : (h - px) / 2;
   int y1 = !bottom ? h + px : flush ? h - 1 : (h - px) / 2 + px - 1;

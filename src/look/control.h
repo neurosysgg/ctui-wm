@@ -136,6 +136,10 @@ enum {
 /* a CTUI_WM_CTL_BOX's place: FLUSH for the top edge alone, the bottom
  * one through the middle (a one-row frame; more rows say it per row) */
 #define CTUI_WM_BOX_FLUSH_TOP 32
+/* FLUSH_X for one side alone (a box bordered on the other only: its
+ * background to the cells' outer side where there's no border) */
+#define CTUI_WM_BOX_FLUSH_LEFT 64
+#define CTUI_WM_BOX_FLUSH_RIGHT 128
 
 /* rewrites c's numbers to the pixels they land on in a w x h box (a
  * slider's value = its thumb's x, max = the thumb's travel, ...), so

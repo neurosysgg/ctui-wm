@@ -90,6 +90,12 @@ CTUI_WM_CONTROL ctui_wm_pagectl_frame(const CTUI_WM_MARKUP_FRAME *f, int line,
                     (top && bottom && ft && !fb ? CTUI_WM_BOX_FLUSH_TOP : 0) |
                     (f->flush & CTUI_WM_MARKUP_FLUSH_COLS ? CTUI_WM_BOX_FLUSH_X
                                                           : 0) |
+                    (f->flush & CTUI_WM_MARKUP_FLUSH_LEFT
+                         ? CTUI_WM_BOX_FLUSH_LEFT
+                         : 0) |
+                    (f->flush & CTUI_WM_MARKUP_FLUSH_RIGHT
+                         ? CTUI_WM_BOX_FLUSH_RIGHT
+                         : 0) |
                     (f->px >= 2 ? CTUI_WM_BOX_THICK : 0))};
   if (f->style >= CTUI_WM_BOX_INFO) {
     /* over the box it's in: clear around it */
