@@ -1978,6 +1978,33 @@ first item built: compressed replies and kept connections in plugins/net.
   pty dumps identical (four runs). Noticed: ctui-web opens only
   http(s) -- a `file://` address (and `dump file://...`) is refused,
   though fetch.c reads them: File > Open is a 90s gap of its own.
+- **w3a, grids** (notes/web-subset.md "w3a"): grid-template-columns
+  and its shorthands, repeat / minmax / fr / auto-fill / auto-fit, named
+  lines and areas, items by grid-column / grid-area / order, laid out in
+  `src/markup/layout_grid.c` (sparse auto-placement, CSS's track sizing
+  in cells, rows as flex rows). Measured against the previous binary
+  (`dump --all --width=100`): go.dev's hero beside its gopher and its
+  logo wall in threes, web.dev's cards two a row, sourcehut's "Browse
+  projects" beside its text, Smashing's sections side by side and its
+  header in one row, MDN's sidebar beside the article; GitHub, Debian,
+  LWN, Python docs, ArchWiki, Wikipedia, Rust's blog unchanged. Real
+  pages found four bugs on the way, each with a test: a `display:
+  contents` parent hid its children's flex/grid itemhood (MDN's
+  article spread over three columns); `@media (width < calc(...))` was
+  unreadable (now calc / min / max / clamp, MDN's breakpoints); a
+  grid measured and laid out at what it measured disagreed by the gaps
+  round empty columns (GitHub's buttons are grids: "maste r"); an empty
+  item gave its cell away (Smashing's search fell into a 0 column).
+  Tests: markup 291, css 314 (grid parsing, calc in @media); SAN, lint
+  clean; fuzz css + markup (3 min each) clean. User-confirmed ("mdn
+  looks real nice"), committed.
+- **Positioning surveyed** (a temporary probe listing every shown
+  absolute / fixed element on ten sites): empty overlays, ad / credit
+  labels, fixed site headers -- flowed in place is right; covering
+  banners only come from JavaScript. Left: `calc()` in lengths (MDN's
+  skip links off screen by `top: calc(20em * -1)`, GitHub's Layout
+  template), grid rows.
+
 
 Session 132 (2026-10-03): w2b's core finished: inline-block rows and
 the tables onto a grid (colspan, rowspan). The user tried it

@@ -435,7 +435,34 @@ selector; the element tree shown).
   ones stay in their line. Tables' cells placed on a grid by colspan
   and rowspan (columns only a span makes dropped), a spanning cell's
   width shared over its columns, a rowspan's height to its last row.
-  w2b done; w3 left.
+  w2b done; w3a (grids) session 134.
+- **w3a, grids** (session 134, HISTORY.md): `grid-template-columns`
+  (lengths, %, fr, auto, min-/max-content, minmax(), fit-content() as
+  auto, repeat(N, ...), repeat(auto-fill / auto-fit, ...), [line names]),
+  the `grid-template` / `grid` shorthands' columns, `grid-template-areas`
+  (an area's NAME-start / -end lines; columns of their own when none are
+  given), `grid-gap` & co. as gap's old names; items by `grid-column`
+  (-start, -end: lines, negative from the end, span N, names) and
+  `grid-area` (four lines or a name), `order`. Kept beside the styles
+  (`CTUI_WM_CSS_GRID`, a box's `grid` its index; the markup carries
+  them) -- grids are few on a page, boxes many. Layout
+  (`layout_grid.c`): CSS's sparse auto-placement (a cursor that only
+  goes forward; a place behind it starts a row), columns from their
+  tracks -- fixed, a percentage, the content's, minmax, then the
+  shares of what's left (a share under its least frozen there, the
+  rest shared again) -- never under their items' widest word (as flex
+  items), an empty item keeping its cell, gaps (at least a column)
+  only between columns something is in (a button's empty icon columns
+  cost nothing: measured and laid out alike), `justify-content` for
+  columns narrower than the grid; each row laid out as a flex row's
+  items are. When even the columns' least don't fit: one under
+  another, as flex does. Not yet: rows (grid-template-rows, an item
+  spanning rows takes one: MDN's sidebar starts beside its body, not
+  its title), `grid-auto-flow: column` / dense, subgrid, masonry.
+  Found on the way: a flex or grid item under a `display: contents`
+  parent wasn't one (MDN's article spread over its columns), and
+  `@media` with `calc()` / min() / max() / clamp() was unreadable (MDN
+  took its wide layout): both fixed.
 - **In the user's hands** (ctui-web, docs/web.md "Looking inside a
   page"): `s` a selector, `n`/`N` through the matches (marked in the
   selection colours, scrolled to); `t` the element tree as a panel

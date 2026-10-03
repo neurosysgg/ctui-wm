@@ -17,7 +17,11 @@ plugins/net offers gzip/deflate for gathered replies (zlib,
 Pages load 2-3x faster (GitHub's repo page 4.2 -> 1.5 s), dumps
 identical. Tests 4343/0, SAN, lint, fuzz clean. Committed (1dc1f7f).
 Then the mouse's back / forward buttons in ctui-web (a ctui fix: they
-read as left / middle clicks before; ctui 534ffb2).
+read as left / middle clicks before; ctui 534ffb2). Then **w3a, CSS grids**
+(`src/markup/layout_grid.c`; user-confirmed, committed):
+go.dev, web.dev, MDN, Smashing, sourcehut now laid out as on a tablet;
+the rest of the sample unchanged. Tests 4385/0, SAN, lint, fuzz css +
+markup clean.
 
 Session 132 (HISTORY.md): w2b's core finished, committed,
 user-confirmed ("wikipedia looks genuinely great now": articles, the
@@ -401,8 +405,8 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 ## Next
 
 **Next** (the order agreed in session 134, "ctui-web as a 90s browser"
-> "Order"): **w3** (grid, positioning). The user tries the mouse's back /
-forward in ctui-web (`make install`). Qobuz: started session 133.
+> "Order"): `calc()` in lengths (w3's last
+small piece), then the 90s gaps (frames first). Qobuz: started session 133.
 Later, not now: AVIF, Bookmarks' cascading submenus, the real cell size
 (`CSI 16 t`), inline `<svg>` in reader mode, n4's one-sided panel fill,
 POST forms; compact mode is the user's call.
@@ -619,9 +623,16 @@ them. In this order:
 
 1. **HTTP plumbing** -- built (session 134): gzip/deflate, keep-alive.
    Left, if wanted: `br`/`zstd`, TLS session resumption.
-2. **w3**: grid (`grid-template-columns` with fr / repeat / minmax,
-   auto-placement) and positioning (absolute / fixed / sticky flowed in
-   place, covering banners dropped): notes/web-subset.md.
+2. **w3**: **grids built** (w3a, session 134, user-confirmed,
+   committed; notes/web-subset.md "w3a"). **Positioning**: surveyed
+   on ten sites (session 134): what's positioned on server-rendered
+   pages is empty overlays (image layers, stretched links), ad / photo
+   credit labels and fixed site headers -- flowed in place, as today, is
+   the right reading; the covering banners are all JavaScript's. Left
+   from it, small: `calc()` in lengths (the off-screen idiom MDN writes
+   as `top: calc(20em * -1)` leaves its skip links shown; GitHub's
+   Layout grid's `minmax(0, calc(100% - ...))` makes its template
+   unread, so it stacks). Grid rows (an area spanning rows) after.
 3. **The 90s gaps**: frames (`<frameset>`: each frame as a sub-page,
    stacked or as tabs; `target=` names), image maps (`<map>`/`<area>`:
    the areas as links, drawn over the picture where frames are drawn),
