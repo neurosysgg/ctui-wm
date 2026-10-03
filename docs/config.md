@@ -930,8 +930,13 @@ for their sizes), and its humidity gets a drop.
 The built-in apps (`ctui-settings`, `ctui-files`, ...) take the look too,
 in kitty: their sliders, toggles and progress bars are drawn in it, and a
 list or text longer than its pane gets a scrollbar in its last column
-(drag the thumb, click beside it for a page). A running app keeps the look
-it started with.
+(drag the thumb, click beside it for a page). Their buttons are raised
+(the focused one with a dotted rectangle), a choice is a drop-down field,
+a text entry a sunken field, a settings page's sections are group boxes
+with their heading in the edge, a dialog has a raised window frame, and
+the status line is a status bar's panel -- the text stays text, drawn
+over them in the look's ink. A running app keeps the look it started
+with.
 
 A look is colour roles and a few shape numbers. Pick a built-in by name:
 

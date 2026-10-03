@@ -174,6 +174,7 @@ void ctui_wm_settings_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 void ctui_wm_settings_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  ctui_wm_appshell_panel(self, 0, 0, self->w, self->h);
   const char *s = g_status;
   if (!*s) {
     PAGE *p = ctui_wm_settings_cur_page();

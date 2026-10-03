@@ -67,14 +67,236 @@ static int draw_scrollbar(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
   return id != 0;
 }
 
+/* --- controls under text --- */
+
+/* What the app widgets put under their text (buttons, fields, group
+ * boxes, a dialog's frame): one list for the whole frame, set up by the
+ * app's render hooks (setup). Every placement is noted with the cells over
+ * it once the widget that put it is drawn; one whose cells a later widget
+ * draws over (a dialog over a form: the app's cells are all on the
+ * terminal's background, so the image would show through) is dropped
+ * before the frame goes out. */
+typedef struct {
+  size_t at;    /* its cells in g_under.snap */
+  int recolour; /* its text in the look's (a button's, a field's) */
+  int off;
+} UNDER_NOTE;
+
+static struct {
+  CTUI_WM_DRAWN_UNDER u;
+  UNDER_NOTE *note;
+  int cap_note, noted;
+  CTUI_CELL *snap;
+  size_t nsnap, cap_snap;
+  int hooked;            /* the app's render hooks are ours */
+  unsigned char fg, dim; /* the style's: the look's text, disabled */
+} g_under;
+
+/* the cells under the placements put since the last call, as they are */
+static void under_note(const CTUI_COMPOSITOR *comp) {
+  CTUI_WM_DRAWN_UNDER *u = &g_under.u;
+  for (; g_under.noted < u->nnext; g_under.noted++) {
+    const CTUI_WM_DRAWN_PUT *p = &u->next[g_under.noted];
+    size_t n = (size_t)p->cols * (size_t)p->rows;
+    if (g_under.nsnap + n > g_under.cap_snap) {
+      size_t cap = (g_under.nsnap + n) * 2;
+      CTUI_CELL *g = realloc(g_under.snap, cap * sizeof *g);
+      if (!g) {
+        return;
+      }
+      g_under.snap = g;
+      g_under.cap_snap = cap;
+    }
+    UNDER_NOTE *k = &g_under.note[g_under.noted];
+    k->at = g_under.nsnap;
+    for (int r = 0; r < p->rows; r++) {
+      int y = p->row - 1 + r;
+      for (int c = 0; c < p->cols; c++) {
+        int x = p->col - 1 + c;
+        g_under.snap[g_under.nsnap++] = y < comp->rows && x < comp->cols
+                                            ? comp->cells[y * comp->cols + x]
+                                            : (CTUI_CELL){0};
+      }
+    }
+  }
+}
+
+static void under_begin(void *arg) {
+  (void)arg;
+  ctui_wm_drawn_under_begin(&g_under.u);
+  g_under.noted = 0;
+  g_under.nsnap = 0;
+}
+
+static void under_rendered(CTUI_WIDGET *w, CTUI_COMPOSITOR *comp, void *arg) {
+  (void)w, (void)arg;
+  under_note(comp);
+}
+
+/* p's cells as noted (still the widget's own): 1 */
+static int under_kept(const CTUI_COMPOSITOR *comp, const CTUI_WM_DRAWN_PUT *p,
+                      const UNDER_NOTE *k) {
+  const CTUI_CELL *was = g_under.snap + k->at;
+  for (int r = 0; r < p->rows; r++) {
+    int y = p->row - 1 + r;
+    for (int c = 0; c < p->cols; c++, was++) {
+      int x = p->col - 1 + c;
+      if (y >= comp->rows || x >= comp->cols ||
+          memcmp(was, &comp->cells[y * comp->cols + x], sizeof *was) != 0) {
+        return 0;
+      }
+    }
+  }
+  return 1;
+}
+
+/* the text over a button, a field or a panel in the look's ink: the
+ * terminal's own would be on the look's face (a dark terminal's light text
+ * on 95's silver). The style's plain and dim text become the look's text
+ * (its disabled marks on something off); other colours (an error's) and
+ * cells with a background of their own (an entry's cursor) stay. */
+static void under_recolour(CTUI_COMPOSITOR *comp, const CTUI_WM_DRAWN_PUT *p,
+                           int off) {
+  const CTUI_WM_LOOK *l = ctui_wm_drawn_look();
+  const unsigned char *ink =
+      l->color[off ? CTUI_WM_LOOK_DISABLED : CTUI_WM_LOOK_TEXT];
+  for (int r = 0; r < p->rows; r++) {
+    int y = p->row - 1 + r;
+    for (int c = 0; c < p->cols; c++) {
+      int x = p->col - 1 + c;
+      if (y >= comp->rows || x >= comp->cols) {
+        continue;
+      }
+      CTUI_CELL *cell = &comp->cells[y * comp->cols + x];
+      if (cell->color_mode != CTUI_COLOR_MODE_BASIC ||
+          cell->bg != CTUI_COLOR_DEFAULT ||
+          (cell->fg != g_under.fg && cell->fg != g_under.dim &&
+           cell->fg != CTUI_COLOR_DEFAULT)) {
+        continue;
+      }
+      cell->color_mode = CTUI_COLOR_MODE_RGB_FG;
+      cell->fg_r = ink[0];
+      cell->fg_g = ink[1];
+      cell->fg_b = ink[2];
+    }
+  }
+}
+
+static void under_end(CTUI_COMPOSITOR *comp, void *arg) {
+  (void)arg;
+  under_note(comp);
+  CTUI_WM_DRAWN_UNDER *u = &g_under.u;
+  int kept = 0;
+  for (int i = 0; i < u->nnext && i < g_under.noted; i++) {
+    if (!under_kept(comp, &u->next[i], &g_under.note[i])) {
+      continue;
+    }
+    if (g_under.note[i].recolour) {
+      under_recolour(comp, &u->next[i], g_under.note[i].off);
+    }
+    u->next[kept++] = u->next[i];
+  }
+  u->nnext = kept;
+  ctui_wm_drawn_under_end(u);
+}
+
+/* c under rows rows of cols cells from (row, col) at z, its text
+ * recoloured or not: 1 if it will be */
+static int under(CTUI_WIDGET *self, int row, int col, int cols, int rows,
+                 const CTUI_WM_CONTROL *c, int z, int recolour) {
+  int n = g_under.u.nnext;
+  if (n >= g_under.cap_note) {
+    int cap = g_under.cap_note ? g_under.cap_note * 2 : 32;
+    UNDER_NOTE *g = realloc(g_under.note, (size_t)cap * sizeof *g);
+    if (!g) {
+      return 0;
+    }
+    g_under.note = g;
+    g_under.cap_note = cap;
+  }
+  if (!ctui_wm_drawn_under_z(&g_under.u, self, row, col, c, cols, rows, z)) {
+    return 0;
+  }
+  g_under.note[n] =
+      (UNDER_NOTE){.recolour = recolour, .off = !!(c->flags & CTUI_WM_CTL_OFF)};
+  return 1;
+}
+
+/* a group box's or a dialog frame's rows: box, its heading's opening */
+static int under_box(CTUI_WIDGET *self, int row, int col, int cols,
+                     const CTUI_CONTROL *c, int box, int z) {
+  int rows = c->rows > 1 ? c->rows : 1;
+  for (int r = 0; r < rows; r++) {
+    int top = r == 0, bottom = r == rows - 1;
+    CTUI_WM_CONTROL d = {
+        .kind = CTUI_WM_CTL_BOX,
+        .span = cols,
+        .box = (uint8_t)box,
+        .sides = 0xf,
+        .place =
+            (uint8_t)((top ? CTUI_WM_BOX_TOP : 0) |
+                      (bottom ? CTUI_WM_BOX_BOTTOM : 0) |
+                      (box == CTUI_WM_BOX_OUTSET
+                           ? CTUI_WM_BOX_THICK
+                           : CTUI_WM_BOX_FLUSH_X |
+                                 (bottom && !top ? CTUI_WM_BOX_FLUSH : 0))),
+        .gap = (uint16_t)(top && c->label_cols > 0 ? c->label : 0),
+        .gap_cols = (uint16_t)(top && c->label_cols > 0 ? c->label_cols : 0)};
+    if (!under(self, row + r, col, cols, 1, &d, z, 0)) {
+      return r > 0; /* the rows put stay; a first that won't: the glyphs */
+    }
+  }
+  return 1;
+}
+
+/* the kinds ctui's widgets draw under their text (style.h) */
+static int draw_under(CTUI_WIDGET *self, int row, int col, int cols,
+                      const CTUI_CONTROL *c) {
+  if (!g_under.hooked) {
+    return 0;
+  }
+  CTUI_WM_CONTROL d = {0};
+  unsigned off = c->disabled ? CTUI_WM_CTL_OFF : 0;
+  switch (c->kind) {
+  case CTUI_CONTROL_BUTTON:
+    d.kind = CTUI_WM_CTL_BUTTON;
+    d.flags = off | (c->focused ? CTUI_WM_CTL_FOCUSED : 0);
+    return under(self, row, col, cols, 1, &d, CTUI_WM_DRAWN_UNDER_Z, 1);
+  case CTUI_CONTROL_CHOICE:
+    d.glyph = CTUI_WM_GLYPH_DOWN;
+    /* fall through */
+  case CTUI_CONTROL_FIELD:
+    d.kind = CTUI_WM_CTL_FIELD;
+    d.flags = off;
+    if (c->kind == CTUI_CONTROL_FIELD && col > 0) {
+      /* a cell's margin before the text, where there's room for it */
+      col--;
+      cols++;
+    }
+    return under(self, row, col, cols, 1, &d, CTUI_WM_DRAWN_UNDER_Z, 1);
+  case CTUI_CONTROL_GROUP:
+    return under_box(self, row, col, cols, c, CTUI_WM_BOX_GROOVE,
+                     CTUI_WM_DRAWN_UNDER_Z - 8);
+  case CTUI_CONTROL_FRAME:
+    return under_box(self, row, col, cols, c, CTUI_WM_BOX_OUTSET,
+                     CTUI_WM_DRAWN_UNDER_Z - 4);
+  default:
+    return 0;
+  }
+}
+
 /* the style's control hook (ctui's widgets/style.h): an app widget's
- * control as the look draws it, over the cells its glyphs would take */
+ * control as the look draws it, over the cells its glyphs would take --
+ * or under its text */
 static int draw_control(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
                         int col, int cols, const CTUI_CONTROL *c,
                         unsigned char bg, void *arg) {
   (void)arg;
   if (!ctui_wm_drawn_on()) {
     return 0;
+  }
+  if (c->kind >= CTUI_CONTROL_BUTTON) {
+    return draw_under(self, row, col, cols, c);
   }
   CTUI_WM_CONTROL d = {.value = c->value, .max = c->max};
   switch (c->kind) {
@@ -165,6 +387,24 @@ int ctui_wm_appshell_init(CTUI_WM_APPSHELL *sh, const char *name, int *argc,
   return 0;
 }
 
+void ctui_wm_appshell_under_hooks(const CTUI_WM_APPSHELL *sh, CTUI_APP *app) {
+  app->render_begin = under_begin;
+  app->rendered = under_rendered;
+  app->render_end = under_end;
+  g_under.hooked = 1;
+  g_under.fg = sh->style.fg;
+  g_under.dim = sh->style.dim_fg;
+}
+
+int ctui_wm_appshell_under_shown(void) { return g_under.u.nput; }
+
+int ctui_wm_appshell_panel(CTUI_WIDGET *self, int row, int col, int cols,
+                           int rows) {
+  CTUI_WM_CONTROL c = {.kind = CTUI_WM_CTL_PANEL};
+  return g_under.hooked && ctui_wm_drawn_on() &&
+         under(self, row, col, cols, rows, &c, CTUI_WM_DRAWN_UNDER_Z, 1);
+}
+
 int ctui_wm_appshell_control(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
                              CTUI_COMPOSITOR *comp, int row, int col, int cols,
                              const CTUI_CONTROL *c, unsigned char bg) {
@@ -196,6 +436,9 @@ void ctui_wm_appshell_setup(CTUI_WM_APPSHELL *sh, CTUI_APP *app,
   ctui_wm_icon_enable(sh->has_look &&
                       (ctui_gfx_detect_caps() & CTUI_GFX_KITTY) != 0);
   ctui_wm_drawn_set_look(sh->has_look ? &sh->look : NULL);
+  if (ctui_wm_drawn_on()) {
+    ctui_wm_appshell_under_hooks(sh, app);
+  }
   ctui_mouse_enable(CTUI_MOUSE_TRACK_DRAG);
   ctui_kitty_keys_enable();
   if (sh->popup) {

@@ -148,7 +148,8 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
   if (!button) {
     c->glyph = CTUI_WM_GLYPH_NONE;
   }
-  if (c->kind != CTUI_WM_CTL_CHECK && c->kind != CTUI_WM_CTL_RADIO) {
+  if (c->kind != CTUI_WM_CTL_CHECK && c->kind != CTUI_WM_CTL_RADIO &&
+      (c->kind != CTUI_WM_CTL_BUTTON || c->picto != CTUI_WM_PICTO_NONE)) {
     c->flags &= ~(unsigned)CTUI_WM_CTL_FOCUSED;
   }
   if (!button || c->kind == CTUI_WM_CTL_FIELD) {
@@ -163,6 +164,10 @@ void ctui_wm_control_snap(CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l, int w,
   if (c->kind != CTUI_WM_CTL_BOX) {
     c->box = c->sides = c->place = 0;
     c->fill = 0;
+  }
+  if (c->kind != CTUI_WM_CTL_BOX || !(c->place & CTUI_WM_BOX_TOP) ||
+      !c->gap_cols) {
+    c->gap = c->gap_cols = 0;
   }
   if (!check) {
     c->flags &= ~(unsigned)CTUI_WM_CTL_CHECKED;
@@ -191,7 +196,8 @@ uint64_t ctui_wm_control_key(const CTUI_WM_CONTROL *c, const CTUI_WM_LOOK *l,
                         s.under,
                         (uint32_t)s.box | (uint32_t)s.sides << 8 |
                             (uint32_t)s.place << 16,
-                        s.fill};
+                        s.fill,
+                        (uint32_t)s.gap | (uint32_t)s.gap_cols << 16};
   uint64_t k = ctui_wm_look_hash(l) ^ ART_VERSION;
   for (size_t i = 0; i < sizeof f / sizeof *f; i++) {
     for (int b = 0; b < 4; b++) {
@@ -410,17 +416,18 @@ static void paint_signal(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
 static void edge_run(CTUI_WM_CANVAS *cv, int box, int across, int at, int from,
                      int to, const unsigned char *rgb);
 
-/* CTUI_WM_CTL_FOCUSED: a dotted rectangle round the whole canvas */
+/* CTUI_WM_CTL_FOCUSED: a dotted rectangle in px from the canvas's edge */
 static void focus_ring(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
-                       const CTUI_WM_LOOK *l) {
-  if (!(c->flags & CTUI_WM_CTL_FOCUSED) || cv->w < 3 || cv->h < 3) {
+                       const CTUI_WM_LOOK *l, int in) {
+  int x1 = cv->w - 1 - in, y1 = cv->h - 1 - in;
+  if (!(c->flags & CTUI_WM_CTL_FOCUSED) || x1 - in < 2 || y1 - in < 2) {
     return;
   }
   const unsigned char *ink = role(l, CTUI_WM_LOOK_TEXT);
-  edge_run(cv, CTUI_WM_BOX_DOTTED, 1, 0, 0, cv->w - 1, ink);
-  edge_run(cv, CTUI_WM_BOX_DOTTED, 1, cv->h - 1, 0, cv->w - 1, ink);
-  edge_run(cv, CTUI_WM_BOX_DOTTED, 0, 0, 0, cv->h - 1, ink);
-  edge_run(cv, CTUI_WM_BOX_DOTTED, 0, cv->w - 1, 0, cv->h - 1, ink);
+  edge_run(cv, CTUI_WM_BOX_DOTTED, 1, in, in, x1, ink);
+  edge_run(cv, CTUI_WM_BOX_DOTTED, 1, y1, in, x1, ink);
+  edge_run(cv, CTUI_WM_BOX_DOTTED, 0, in, in, y1, ink);
+  edge_run(cv, CTUI_WM_BOX_DOTTED, 0, x1, in, y1, ink);
 }
 
 static void paint_check(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
@@ -435,7 +442,7 @@ static void paint_check(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
   if ((c->flags & CTUI_WM_CTL_CHECKED) && n >= 3) {
     tick(cv, x + in, y + in, n, marks(c, l, CTUI_WM_LOOK_TEXT));
   }
-  focus_ring(cv, c, l);
+  focus_ring(cv, c, l, 0);
 }
 
 /* 95's radio button: a 12 px circle, its outer ring shadow top-left and
@@ -467,7 +474,7 @@ static void paint_radio(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
   px[RADIO * RADIO] = '\0';
   CTUI_WM_MASK m = {RADIO, RADIO, px};
   ctui_wm_paint_mask(cv, 0, 0, cv->w, cv->h, &m, l, 0);
-  focus_ring(cv, c, l);
+  focus_ring(cv, c, l, 0);
 }
 
 static void paint_toggle(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
@@ -519,6 +526,7 @@ static void paint_button(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
   }
   glyph(cv, pressed, pressed, cv->w, cv->h, inset, c->glyph,
         marks(c, l, CTUI_WM_LOOK_TEXT));
+  focus_ring(cv, c, l, inset + 1);
 }
 
 /* 95's text box: a sunken edge as deep as a button's raised one, the
@@ -710,7 +718,12 @@ static void paint_box_row(CTUI_WM_CANVAS *cv, const CTUI_WM_CONTROL *c,
     const unsigned char *dim = on_paper(c, l, edge_px(l, box, k, px, 0, flat));
     int xa = x0 + (sl ? k : 0), xb = x1 - (sr ? k : 0);
     int ya = y0 + (st ? k : 0), yb = y1 - (sb ? k : 0);
-    if (st && top && lit) {
+    if (st && top && lit && c->gap_cols) {
+      /* open over the heading's cells */
+      int ga = c->gap * cw, gb = (c->gap + c->gap_cols) * cw;
+      edge_run(cv, box, 1, y0 + k, xa, min2(xb, ga - 1), lit);
+      edge_run(cv, box, 1, y0 + k, max2(xa, gb), xb, lit);
+    } else if (st && top && lit) {
       edge_run(cv, box, 1, y0 + k, xa, xb, lit);
     }
     if (sl && lit) {

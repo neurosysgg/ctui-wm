@@ -197,9 +197,7 @@ src/super/super_layout.c: Uninitialized variables: screens.rect, screens.out_w, 
 # strcmp on sigs), raw is an unchecked malloc (out of memory)
 src/super/super_reload.c: Possible null pointer dereference: ngeo [cppcheck:nullPointer]
 
-# cppcheck: data/ngeo NULL only with len 0 / pass 0 (fwrite of 0 bytes;
-# strcmp on sigs), raw is an unchecked malloc (out of memory)
-src/xdg/icons.c: Pointer addition with NULL pointer. [cppcheck:nullPointerArithmetic]
+# cppcheck: data NULL only with len 0 (fwrite of 0 bytes)
 src/xdg/icons.c: Possible null pointer dereference: data [cppcheck:nullPointer]
 
 # load_theme's result is owned by the SEARCH cache (freed with it)

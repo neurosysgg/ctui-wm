@@ -1960,6 +1960,65 @@ pictures on the UI thread is slow).
   (the broken pictures were retried on every draw), the one-time costs
   are fine for now.
 - Checked: tests 4613/0, SAN (pagectl, png, icons) clean, lint.
+- Committed f40bad2 (the user: "very nice"; the p-steps onto the pile).
+
+Then, the plan's next item: PLAN.md's "apps in the look, c + d" was stale
+(both done, sessions 108-109); asked, the user picked **drawn buttons and
+choices**, "and see if any other things are possible just as a result of
+UI work done for the browser". Of the recon's offer they took text
+fields sunken, status lines as panels, group boxes + dialog frames (95
+tabs: later). Planned in PLAN.md "Apps in the look" > "v2", then built:
+- **ctui** (6bf91f2, pushed, submodule bumped): `CTUI_CONTROL` kinds
+  drawn *under* text -- BUTTON, CHOICE, FIELD, GROUP, FRAME (+ `label`,
+  `label_cols`: the heading's / title's opening); a hook that takes one
+  means the widget writes its text plain (form: `[ ]` / `‹ ›` gone, a
+  choice's field the widest option wide with its value a cell in, a
+  heading over its group; dialog: no box drawing, buttons without
+  `sel_bg`; entry: its text over a field, the cursor cell's `sel_bg`
+  kept). `CTUI_APP.render_begin / rendered / render_end`: around a frame
+  and after every widget `ctui_widget_dispatch_render()` draws (nested
+  first). Tests: form_test, dialog_test, widget_test (553/0); docs,
+  PROGRESS.md. ctui-mus check: scratch copies against its pinned
+  e9cf8f9 and against ../ctui -- warning-free, 14 suites pass,
+  pty_harness dumps (navigation, menu, search, ESC; non-ASCII names)
+  identical. ctui-mus uses none of form / dialog / entry / the hook.
+- **The snag** (recon): the apps draw on the terminal's default
+  background, so an image under text shows through every cell above it
+  -- a dialog over a form would show the form's buttons. appshell keeps
+  one under-list for the frame (the render hooks), notes the cells over
+  each placement once the widget that put it is drawn, and drops one
+  whose cells changed by the frame's end (`ctui_wm_appshell_under_hooks`,
+  `_under_shown`).
+- **Contrast**: a label in the terminal's foreground on the look's face
+  (a dark terminal's light text on 95's silver) is unreadable -- the
+  text over a button / field / panel is recoloured to the look's TEXT
+  role at the frame's end (DISABLED on a disabled one); other colours
+  (errors) and cells with their own background (the cursor) stay. Group
+  boxes and the dialog frame aren't filled (the terminal's background
+  inside).
+- **The look** (src/look): `CTUI_WM_CONTROL.gap / gap_cols` -- a BOX's
+  top edge left open (a group's heading, a dialog's title); a BUTTON
+  without a pictogram takes FOCUSED (95's dotted rectangle inside its
+  bevel; look_test's "focused means nothing to a button" now says it of
+  a toolbar's).
+- **Mapping** (appshell.c): BUTTON -> raised button; CHOICE -> FIELD with
+  ▾; FIELD -> FIELD (a cell of margin to its left where there's room);
+  GROUP -> GROOVE rows, edges along the cells' outer sides (the focus `›`
+  in column 0 stays clear), the bottom one flush; FRAME -> OUTSET thick
+  rows through the border cells' middles. `ctui_wm_appshell_panel()`:
+  a PANEL under a status line -- in ctui-files, -settings, -git, -mail,
+  -feeds, -audio, -vms (ctui-web has its own status bar).
+- Lint: the PNG writer's malloc check (first half of the session) made a
+  baseline cppcheck finding go (dropped from tools/lint-baseline.txt).
+- Seen (headless sway + kitty + grim): ctui-settings' Touchpad and
+  Keyboard pages in win95 (group boxes with their headings in the edge,
+  drop-down fields, sunken entries, the status panel), ctui-files' Rename
+  dialog in win95 / nt-dark / flat (raised frame, title in the edge, the
+  field, Rename focused with the dotted ring, Cancel). Two fixes from
+  looking: a choice's value ran into its ▾ (now a cell in), dim text on
+  a panel was 95's disabled grey on silver (now the text role).
+- Checked: tests 4619/0, SAN (appshell, look, pagectl) clean, lint 0
+  new. User-confirmed ("looks great"), committed.
 
 Session 141 (2026-10-03): **one web view for every app showing HTML**
 (PLAN.md "Next" item 2). The user asked to bring ctui-mail, ctui-feeds

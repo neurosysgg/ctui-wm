@@ -354,6 +354,7 @@ static void chooser_footer(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 static void status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  ctui_wm_appshell_panel(self, 0, 0, self->w, self->h);
   const CTUI_STYLE *st = &g_sh.style;
   if (g_choose && g_focus != FOCUS_FILTER && !g_dir.filter[0]) {
     chooser_footer(self, comp);

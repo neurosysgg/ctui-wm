@@ -91,6 +91,87 @@ static void test_scrollbar(CTUI_WM_APPSHELL *sh) {
   ctui_compositor_free(comp);
 }
 
+/* a widget drawing blanks over cols cells of row 2 from col 0 when on (a
+ * dialog over a form, say) */
+static int g_cover, g_cover_cols;
+
+static void cover_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  for (int c = 0; g_cover && c < g_cover_cols; c++) {
+    ctui_widget_putc(self, comp, 2, c, ' ', CTUI_COLOR_DEFAULT,
+                     CTUI_COLOR_DEFAULT);
+  }
+}
+
+/* a status line on a panel */
+static void panel_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  ctui_wm_appshell_panel(self, 0, 0, self->w, 1);
+  ctui_widget_puts(self, comp, 0, 1, "ready", CTUI_COLOR_DEFAULT,
+                   CTUI_COLOR_DEFAULT);
+}
+
+/* a cell's fg as the look's text colour (recoloured) */
+static int look_ink(const CTUI_CELL *c, const CTUI_WM_LOOK *l) {
+  const unsigned char *t = l->color[CTUI_WM_LOOK_TEXT];
+  return c->color_mode == CTUI_COLOR_MODE_RGB_FG && c->fg_r == t[0] &&
+         c->fg_g == t[1] && c->fg_b == t[2];
+}
+
+/* the controls drawn under text: a group, a choice, a button, a panel;
+ * one drawn over goes, and comes back */
+static void test_under(CTUI_WM_APPSHELL *sh) {
+  int rows = 5, cols = 40;
+  CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  static const char *const opts[] = {"flat", "adaptive"};
+  CTUI_FORM_ROW frows[] = {
+      {.kind = CTUI_FORM_HEADING, .label = "Pointer"},
+      {.kind = CTUI_FORM_CHOICE,
+       .label = "Accel",
+       .options = opts,
+       .option_count = 2},
+      {.kind = CTUI_FORM_BUTTON, .label = "Apply"},
+  };
+  CTUI_FORM f = {.rows = frows, .count = 3, .style = &sh->style};
+  CTUI_WIDGET w = ctui_widget_make(0, 0, cols, 3, &f, ctui_form_render, NULL);
+  CTUI_WIDGET cv = ctui_widget_make(0, 0, cols, 3, NULL, cover_render, NULL);
+  CTUI_WIDGET st = ctui_widget_make(0, 4, cols, 1, NULL, panel_render, NULL);
+  CTUI_WIDGET *widgets[] = {&w, &cv, &st};
+  CTUI_APP app;
+  ctui_app_init(&app, widgets, 3, rows, cols);
+  ctui_wm_appshell_under_hooks(sh, &app);
+  ctui_app_render(&app, screen);
+  int shown = ctui_wm_appshell_under_shown();
+  int at = -1;
+  for (int c = 0; c < cols; c++) {
+    at = at < 0 && ctui_test_cell(screen, 2, c) == 'A' ? c : at;
+  }
+  const CTUI_CELL *apply = at >= 0 ? &app.comp->cells[2 * cols + at] : NULL;
+  CTUI_TEST_ASSERT(shown == 6 && !ctui_test_row_contains(screen, 2, "[ ") &&
+                       !ctui_test_row_contains(screen, 1, "\xe2\x80\xb9") &&
+                       ctui_test_row_contains(screen, 0, "  Pointer") &&
+                       apply && look_ink(apply, &sh->look),
+                   "under the text: the group's 3 rows, the choice's field, "
+                   "the button, the panel (%d); the labels plain, the "
+                   "button's in the look's ink",
+                   shown);
+  const CTUI_CELL *ready = &app.comp->cells[4 * cols + 1];
+  CTUI_TEST_ASSERT(ctui_test_row_contains(screen, 4, "ready") &&
+                       look_ink(ready, &sh->look),
+                   "the status line's text on its panel in the look's ink");
+  g_cover = 1;
+  g_cover_cols = at + 3;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_wm_appshell_under_shown() == 4,
+                   "a widget drawn over the button: it and the group's last "
+                   "row go (%d)",
+                   ctui_wm_appshell_under_shown());
+  g_cover = 0;
+  ctui_app_render(&app, screen);
+  CTUI_TEST_ASSERT(ctui_wm_appshell_under_shown() == 6,
+                   "... and come back when it's gone");
+  ctui_app_free(&app);
+  ctui_screen_free(screen);
+}
+
 /* the config's look through the shell's style: a form's controls */
 static void test_look(CTUI_WM_APPSHELL *sh) {
   CTUI_TEST_ASSERT(sh->has_look && sh->style.control &&
@@ -132,6 +213,7 @@ static void test_look(CTUI_WM_APPSHELL *sh) {
   CTUI_TEST_ASSERT(ctui_wm_appshell_control(sh, &w, comp, 1, 0, 5, &meter, 0),
                    "an app's own control goes the same way");
   test_scrollbar(sh);
+  test_under(sh);
   ctui_wm_icon_enable(0);
   CTUI_TEST_ASSERT(!ctui_wm_appshell_control(sh, &w, comp, 1, 0, 5, &meter, 0),
                    "... and is the app's to draw when nothing is drawn");

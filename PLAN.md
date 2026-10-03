@@ -15,7 +15,12 @@ once (log + dev console), picture files kept to 64 MB. Tests 4613/0,
 SAN, lint. Then **a picture-speed study** (notes/image-perf.md): the
 time is decode + shrink on arrival and the fit + dither on first draw,
 both on the UI thread; steps p1-p6 on the pile (the user: the scrolling
-lag went with the fix, the one-time costs are fine for now). Committed.
+lag went with the fix, the one-time costs are fine for now). Committed
+f40bad2. Then **apps in the look v2** built (the user's picks): buttons,
+choices, text fields, group boxes, dialog frames drawn under their text,
+status lines as panels; ctui 6bf91f2 pushed, submodule bumped (ctui-mus
+check clean). Tests 4619/0, SAN, lint. User-confirmed ("looks great"),
+committed.
 
 Session 141 (HISTORY.md): **one web view for the apps showing HTML** --
 `src/app/webview.{c,h}` sets a page up and draws it as ctui-web does
@@ -505,7 +510,14 @@ here (user, session 139)**:
    their pictures: left out of this pass by the user), hover's hand
    pointer in mail / feeds / git (the web view has it: wire their
    motion events).
-3. **Then: apps in the look** (below, steps c + d).
+3. **Then: apps in the look** -- v1 (c + d) was done already (sessions
+   108-109); **v2 is built** (session 142, HISTORY.md; its subsection
+   below). The user's look in kitty with a look: `make install`, then
+   ctui-settings (Touchpad, Keyboard: group boxes, drop-downs, fields),
+   ctui-files' F2 / `n` / `d` dialogs, any app's status bar. Worth their
+   eye: the dialog unfilled (the terminal's background inside a raised
+   frame, not 95's silver window), the group box's left edge along the
+   cell's outer side.
 Qobuz stays parked meanwhile (the user is thinking it over, session
 133); ctui-qobuz stays uncommitted until they decide (commit as is, or
 change course). Where it stopped and the options: notes/music-streaming.md
@@ -850,6 +862,67 @@ button needs its label as pixels, or a bevel under text: kitty can place
 an image below the text layer, z < 0, which placeholders can't -- a
 "panel behind text" idea to try once the rest is in); tabs' headers; the
 apps' colours following the look.
+
+### v2: labelled controls under text (planned session 142)
+
+The user (session 142): drawn buttons and choices, plus "see if any other
+things are possible just as a result of UI work done for the browser";
+of what the recon offered they took **text fields sunken**, **status
+lines as panels**, **group boxes + dialog frames** (tab headers as 95
+tabs: later, the most new art). v1 left labelled controls out because a
+placeholder covers its cells' text; the browser has since (session 122)
+put images *under* text (`ctui_gfx_kitty_put()` below the backgrounds,
+`widgets/drawn.h`'s under-lists), and the look has every piece: BUTTON,
+FIELD (+ ▾: a choice), PANEL, BOX row by row (GROOVE: a group box;
+OUTSET thick: a dialog's frame).
+
+**What changes** (glyphs -> drawn, the text staying text):
+- ctui's form: `[ Apply ]` -> a raised button under " Apply "; `‹ v ›`
+  -> a sunken field with its ▾ button; a heading -> the etched group
+  box round its rows, the heading on its top edge.
+- ctui's dialog: its buttons raised (the focused one with 95's dotted
+  focus), its box-drawn border a raised window frame, its entry and
+  progress bar inside as now drawn.
+- ctui's entry: a sunken text field under the text.
+- the apps' status lines (each app draws its own: 9 of them): sunken
+  panels, through an appshell helper.
+- Without a look, outside kitty, or when the hook declines: the glyphs
+  as today (ctui-mus unchanged).
+
+**The seam** (ctui, its own commits):
+- `CTUI_CONTROL` gains kinds drawn *under* text: BUTTON, CHOICE, FIELD,
+  GROUP (rows), FRAME (a dialog's). For these the hook's non-zero means
+  "under it now: draw the label plain" -- no edge glyphs (`[ ]`, `‹ ›`,
+  box drawing), no `sel_bg` on its cells (focus is the control's flag);
+  0 = the glyphs as today. Hit boxes stay the glyphs' cells.
+- An app-level render hook: called before a frame, after each widget's
+  render, after the frame (`ctui_app_set_render_hooks()`), so the app
+  keeps one under-list for all widgets.
+- **The snag** found in the recon: the apps draw on the terminal's
+  default background, and an under-image shows through every cell on it
+  -- a dialog drawn over a form would show the form's buttons through.
+  ctui-web avoids it by painting overlays with a background. Here:
+  after each widget renders, appshell notes the cells over that
+  widget's new placements; at the frame's end a placement whose cells
+  were drawn over since is dropped. No user-visible choice in it.
+
+**State (session 142):** e1-e3 built (HISTORY.md session 142),
+user-confirmed ("looks great"), committed. Later: 95 tabs (a TAB control, the most new art); the
+dialog filled with the look's face (needs its text in the look's ink
+too); hover on buttons (mouse motion in the apps).
+
+**Steps:**
+- **e1. ctui**: the kinds + the hook's contract, the render hooks; form
+  (button, choice, heading's group), dialog (buttons, frame), entry; a
+  test hook pins what each asks and the glyph fallback; docs,
+  PROGRESS.md; push, bump; the ctui-mus check.
+- **e2. appshell**: the under-list over the frame, the covered check,
+  the mapping onto the look; `ctui_wm_appshell_status_panel()`, the 9
+  apps' status lines on it.
+- **e3. seen**: ctui-settings (forms, groups), ctui-files (dialogs,
+  progress, goto entry), ctui-mail compose, every app's status line, in
+  the three looks, headless (grim); the text tier and no-look runs
+  unchanged.
 
 ## kitty fork (session 80)
 

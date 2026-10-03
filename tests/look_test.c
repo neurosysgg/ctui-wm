@@ -270,18 +270,19 @@ static void test_slider(void) {
   CTUI_TEST_ASSERT(c.value == 15 && c.max == 29, "snapped to the thumb's x");
   CTUI_TEST_ASSERT(
       ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 51, 100, 0, 0,
-                                             0, 0, 0, 0, 0, 0, 0, 0},
+                                             0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
                           &l, 40, 20) ==
               ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 50,
                                                      100, 0, 0, 0, 0, 0, 0, 0,
-                                                     0, 0, 0},
+                                                     0, 0, 0, 0, 0},
                                   &l, 40, 20) &&
           ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 60, 100, 0,
-                                                 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                                 0},
                               &l, 40, 20) !=
               ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 50,
                                                      100, 0, 0, 0, 0, 0, 0, 0,
-                                                     0, 0, 0},
+                                                     0, 0, 0, 0, 0},
                                   &l, 40, 20),
       "50 %% and 51 %% are one image, 60 %% another");
 
@@ -344,10 +345,10 @@ static void test_level_signal(void) {
       "2 of 4 bars lit, rising");
   CTUI_TEST_ASSERT(
       ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SIGNAL, 9, 4, 0, 0, 0,
-                                             0, 0, 0, 0, 0, 0, 0},
+                                             0, 0, 0, 0, 0, 0, 0, 0, 0},
                           &l, 18, 20) ==
           ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SIGNAL, 4, 4, 0, 0,
-                                                 0, 0, 0, 0, 0, 0, 0, 0},
+                                                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
                               &l, 18, 20),
       "more than max lit: all of them");
 }
@@ -378,13 +379,29 @@ static void test_toggles(void) {
                        px(p, 24, &l, 23, 14) == 't',
                    "focused (a page's radio button without a label): a "
                    "dotted rectangle round it in the text's colour");
+  c = ctl(CTUI_WM_CTL_BUTTON, 0, 0);
+  p = paint(c, &l, 36, 20);
+  char face = px(p, 36, &l, 18, 4);
+  c.flags = CTUI_WM_CTL_FOCUSED;
+  p = paint(c, &l, 36, 20);
+  int in = l.bevel + !!l.outline + 1, dots = 0;
+  for (int x = in; x < 36 - in; x++) {
+    dots += px(p, 36, &l, x, in) == 't';
+  }
+  CTUI_TEST_ASSERT(face != 't' && dots > 5 && dots < 36 - 2 * in &&
+                       px(p, 36, &l, 0, 0) != 't',
+                   "a focused button (an app's): 95's dotted rectangle "
+                   "inside its bevel (%d dots)",
+                   dots);
   CTUI_TEST_ASSERT(
       ctui_wm_control_key(&(CTUI_WM_CONTROL){.kind = CTUI_WM_CTL_BUTTON,
+                                             .picto = CTUI_WM_PICTO_HOME,
                                              .flags = CTUI_WM_CTL_FOCUSED},
                           &l, 36, 20) ==
-          ctui_wm_control_key(&(CTUI_WM_CONTROL){.kind = CTUI_WM_CTL_BUTTON},
+          ctui_wm_control_key(&(CTUI_WM_CONTROL){.kind = CTUI_WM_CTL_BUTTON,
+                                                 .picto = CTUI_WM_PICTO_HOME},
                               &l, 36, 20),
-      "focused means nothing to a button: the same image");
+      "focused means nothing to a toolbar's button: the same image");
 
   c = ctl(CTUI_WM_CTL_TOGGLE, 0, 0);
   p = paint(c, &l, 36, 20);
@@ -397,10 +414,11 @@ static void test_toggles(void) {
   CTUI_TEST_ASSERT(
       ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 5, 10, 0,
                                              CTUI_WM_CTL_CHECKED, 0, 0, 0, 0, 0,
-                                             0, 0, 0},
+                                             0, 0, 0, 0, 0},
                           &l, 36, 20) ==
           ctui_wm_control_key(&(CTUI_WM_CONTROL){CTUI_WM_CTL_SLIDER, 5, 10, 0,
-                                                 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                                 0},
                               &l, 36, 20),
       "a flag a kind doesn't draw doesn't split its images");
 }
@@ -460,7 +478,7 @@ static void test_buttons(void) {
 static void test_scroll(void) {
   CTUI_WM_LOOK l = test_look();
   CTUI_WM_CONTROL c = {
-      CTUI_WM_CTL_SCROLL, 75, 100, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+      CTUI_WM_CTL_SCROLL, 75, 100, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   const unsigned char *p = paint(c, &l, 10, 40);
   CTUI_TEST_ASSERT(
       px(p, 10, &l, 0, 0) == 'f' && px(p, 10, &l, 1, 0) == 'h' &&
@@ -471,11 +489,11 @@ static void test_scroll(void) {
   CTUI_TEST_ASSERT(c.value == 30 && c.span == 10 && c.max == 40,
                    "snapped: the thumb's y and length");
   c = (CTUI_WM_CONTROL){
-      CTUI_WM_CTL_SCROLL, 0, 1000, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+      CTUI_WM_CTL_SCROLL, 0, 1000, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   ctui_wm_control_snap(&c, &l, 40, 10);
   CTUI_TEST_ASSERT(c.span == 10, "horizontal: a thumb never under square");
   c = (CTUI_WM_CONTROL){
-      CTUI_WM_CTL_SCROLL, 3, 10, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+      CTUI_WM_CTL_SCROLL, 3, 10, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   p = paint(c, &l, 10, 40);
   CTUI_TEST_ASSERT(px(p, 10, &l, 0, 0) == 'h' && px(p, 10, &l, 9, 39) == 'd',
                    "all of it shown: the thumb fills the track");
@@ -575,7 +593,9 @@ static void test_snap_invariant(void) {
                                (uint8_t)(v * 3),
                                (v & 4)   ? CTUI_WM_CTL_TINT | 0x506070u
                                : (v & 2) ? 0x77u
-                                         : 0};
+                                         : 0,
+                               0,
+                               0};
           if (k == CTUI_WM_CTL_SIGNAL) {
             c.value = v / 20;
             c.max = 5;
@@ -904,6 +924,21 @@ static void test_frames(void) {
       "a rule: shadow over highlight mid-row from the middle of "
       "its first cell, the paper round it ('%s')",
       row(p, 40, &l, 9, 0, 6));
+  /* a group box's top row (an app's form): its edge open over the cells
+   * its heading takes, a different image than without */
+  CTUI_WM_CONTROL grp =
+      box(CTUI_WM_BOX_GROOVE, 0xf, CTUI_WM_BOX_TOP | CTUI_WM_BOX_FLUSH_X, 8);
+  grp.under = 0;
+  uint64_t open_key = ctui_wm_control_key(&grp, &l, 80, 20);
+  grp.gap = 2;
+  grp.gap_cols = 3;
+  p = paint(grp, &l, 80, 20);
+  CTUI_TEST_ASSERT(px(p, 80, &l, 12, 9) == 's' && px(p, 80, &l, 20, 9) == '.' &&
+                       px(p, 80, &l, 44, 9) == '.' &&
+                       px(p, 80, &l, 52, 9) == 's' &&
+                       ctui_wm_control_key(&grp, &l, 80, 20) != open_key,
+                   "a group box's top edge: open over cells 2-4 (its "
+                   "heading), whole around them");
   /* a raised box's middle row: only its sides, through the middle of its
    * first and last cell */
   CTUI_WM_CONTROL mid = box(CTUI_WM_BOX_OUTSET, 0xf, CTUI_WM_BOX_THICK, 4);

@@ -57,7 +57,8 @@ typedef enum {
   CTUI_WM_CTL_PRESSED = 4, /* held down */
   CTUI_WM_CTL_CHECKED = 8, /* a check or toggle that is on */
   /* a check box or radio button with the keys' focus and no label to
-   * carry it: 95's dotted rectangle round it */
+   * carry it: 95's dotted rectangle round it; a button's inside its
+   * bevel */
   CTUI_WM_CTL_FOCUSED = 16,
 } CTUI_WM_CTL_FLAG;
 
@@ -98,6 +99,9 @@ typedef struct {
   /* CTUI_WM_CTL_BOX's: painted inside its edges (a page's background),
    * as 0xRRGGBB with CTUI_WM_CTL_TINT set; 0 = what under paints */
   uint32_t fill;
+  /* CTUI_WM_CTL_BOX's top row: its edge left open over gap_cols cells
+   * from cell gap (a group box's heading, a window's title on it) */
+  uint16_t gap, gap_cols;
 } CTUI_WM_CONTROL;
 
 #define CTUI_WM_CTL_TINT 0x1000000u

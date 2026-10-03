@@ -873,6 +873,7 @@ void ctui_wm_git_body_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 void ctui_wm_git_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  ctui_wm_appshell_panel(self, 0, 0, self->w, self->h);
   const CTUI_STYLE *st = &g_sh.style;
   const char *text = g_status;
   int busy = !text[0] && ctui_wm_git_mem_line();

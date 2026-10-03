@@ -202,6 +202,7 @@ void ctui_wm_audio_ruler_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 void ctui_wm_audio_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  ctui_wm_appshell_panel(self, 0, 0, self->w, self->h);
   const CTUI_STYLE *st = &g_sh.style;
   char pos[160] = "";
   if (g_nsrc) {

@@ -61,6 +61,23 @@ int ctui_wm_appshell_control(const CTUI_WM_APPSHELL *sh, CTUI_WIDGET *self,
                              CTUI_COMPOSITOR *comp, int row, int col, int cols,
                              const CTUI_CONTROL *c, unsigned char bg);
 
+/* a status line's panel (95's status bar) under cols cells of rows of
+ * self's rows from row, at col: 1 when it's drawn (in the look, in kitty) --
+ * the app then writes its text there on the style's background, which shows it;
+ * 0 = as without one. Like the app widgets' controls under text, it's gone once
+ * a later widget draws over it. */
+int ctui_wm_appshell_panel(CTUI_WIDGET *self, int row, int col, int cols,
+                           int rows);
+
+/* app's render hooks keep what the app widgets put under their text
+ * (buttons, fields, group boxes, a dialog's frame, panels): one list for
+ * the frame, a placement dropped once a later widget draws over its cells,
+ * the text over a button / field / panel in the look's ink. Setup does it
+ * where controls are drawn; ctui_wm_appshell_under_shown(): how many are
+ * shown after the last frame. */
+void ctui_wm_appshell_under_hooks(const CTUI_WM_APPSHELL *sh, CTUI_APP *app);
+int ctui_wm_appshell_under_shown(void);
+
 /* after ctui_app_init(): mouse reports (with drags), the kitty keyboard
  * protocol (ctrl/shift+Enter), and in a popup focus reports, closing it
  * on focus loss (a focus handler registered on owner). Esc stops being

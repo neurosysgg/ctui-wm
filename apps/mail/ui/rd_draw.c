@@ -450,6 +450,7 @@ void ctui_wm_mail_rd_main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 /* --- the status line --- */
 
 void ctui_wm_mail_rd_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  ctui_wm_appshell_panel(self, 0, 0, self->w, self->h);
   const CTUI_STYLE *st = &g_sh.style;
   const char *text = g_status;
   unsigned char fg = g_status_error ? st->error_fg : st->fg;

@@ -611,6 +611,7 @@ void ctui_wm_vms_pv_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 void ctui_wm_vms_status_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  ctui_wm_appshell_panel(self, 0, 0, self->w, self->h);
   const CTUI_STYLE *st = &g_sh.style;
   const char *text = g_status;
   CTUI_WM_VM *vm = ctui_wm_vms_selected();
