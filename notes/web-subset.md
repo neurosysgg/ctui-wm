@@ -225,7 +225,9 @@ specificity (0,2,0) -- class-based, shallow.
 - **w3. Grid + positioning** (~1-2 sessions): `grid-template-columns`
   with fr/repeat/minmax + auto-placement (no named areas at first);
   absolute/fixed/sticky flowed in place (fixed banners dropped when
-  they cover the page, as reader mode does).
+  they cover the page, as reader mode does). Session 144: a placed box
+  wholly past an edge is gone (drawers), and one in the gap the next
+  block's margin leaves for it floats there (scp-wiki.md l1, l2).
 - **Not planned**: JS. If it ever comes, it's QuickJS + a DOM (another
   study), the only way SPAs would open.
 

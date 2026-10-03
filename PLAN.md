@@ -6,7 +6,13 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-03, session 143)
+## State (2026-10-04, session 144)
+
+Session 144 (HISTORY.md): **web v2 set 1 (v2a) done**: l1 (an
+off-screen drawer is gone) and l2 (an absolute box in the gap the next
+block's margin leaves floats there): SCP's sidebar beside the entry at
+wide widths, gone at narrow ones; other real pages unchanged. Tests
+4631/0, SAN, lint, fuzz clean. Not yet seen by the user in kitty.
 
 Session 143 (HISTORY.md): **web v2 triaged** into sets 0-4 ("Web v2"
 below, agreed); **set 0, the ctui-web cleanup, started**: `base/buf.h`,
@@ -512,9 +518,9 @@ here (user, session 139)**:
    kitty with the look: `make install`, then ctui-mail on an HTML mail
    (a newsletter: "remote content blocked", `L`), ctui-feeds on an item
 **Web v2** (triaged session 143, the user's go): "ctui-web as a 90s
-browser" > "Web v2" below, sets 0-4. **Set 0 (the cleanup pass) is
-done** (session 143); **next: set 1, v2a** (l1 off-screen boxes gone,
-l2 absolute boxes in a reserved gap as floats).
+browser" > "Web v2" below, sets 0-4. **Sets 0 and 1 are done**
+(sessions 143-144); **next: set 2, v2b** (the batched restyle with
+image-perf's p4, k1 collapsibles, t1 `:target`, k2 tab views, j0).
 
    with pictures and its linked page, ctui-git's GitHub page on a repo
    with badges in its README (`ctui-git --github=kitty`, `b`). Headless:
@@ -769,11 +775,8 @@ widgets, s0 and image-perf's p4. In this order:
    ctui_wm_inspector_render (206), ctui_wm_markup_html_replaced (185),
    html_build.c's tag handler (180). The reader's second cascade (the
    page, then its excerpt) folds into set 2's styles kept per document.
-1. **Set 1: v2a, layout** (~a session; the reader bug went with set
-   0's reader on the DOM): l1 (an off-screen box is gone), l2
-   (an absolute box in a reserved gap laid out as a float; the heuristic
-   now: session 134's survey already said real positioning isn't
-   wanted).
+1. **Set 1, v2a, layout: done** (session 144, HISTORY.md): l1 and l2
+   in cascade.c; the reader bug went with set 0.
 2. **Set 2: v2b, element state + restyle, no engine** (~a session+):
    the batched whole-document restyle (image-perf's p4 folded in: the
    same batching), then k1 (collapsibles: 42% of entries), t1

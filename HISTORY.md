@@ -1914,6 +1914,33 @@ Estimate: a session each.
 
 ## Session log
 
+Session 144 (2026-10-04): **web v2 set 1 (v2a, layout) done**: SCP's
+sidebar beside the entry. Both in `src/markup/cascade.c`, tests in
+css_test's cascade and box cases:
+- **l1, an off-screen box is gone**: an absolute / fixed box with a
+  width whose `left` (or `right`) puts all of it past the edge (`left +
+  width <= 0`), or a height and `top` above the top, is `gone` -- slide-in
+  drawers (SCP's sidebar at 767 px or less: `left: -25rem; width:
+  15rem`). The -500 px rule stays for boxes without a width. `right`
+  is read now (`P_RIGHT`).
+- **l2, an absolute box in a reserved gap floats**: an absolute / fixed
+  box with a width and a `left` (`right`) in px-like units whose next
+  laid-out sibling element (past gone and other placed ones) has a
+  margin on that side reaching past it (`left + width <= margin-left`,
+  in columns) gets `floated` on that side and its `left` as its margin
+  (`asides()`, a pass after the cascade; ASIDE per node in CX). The
+  layout's float does the rest: the article goes beside it, its own
+  margin capped at 4 columns as for any box, so its text starts where
+  a browser's does (col ~35 at 140). Dropdowns, badges and tooltips
+  have no such gap and stay as they were.
+Twelve real pages (Wikipedia, HN, GitHub, MDN, ArchWiki, LWN, Python
+docs, Debian, Smashing, BBC, SCP-173, SCP series) at 80/140, reader and
+`--all`, against HEAD's binary: only the two SCP pages' `--all` dumps
+differ (the sidebar beside the entry at 140, gone at 80); the frames
+tier checked on SCP-173. Tests 4631/0, SAN (css, markup), lint, fuzz
+css 3 min + markup 2 min clean. The ≡ button still does nothing until
+t1 (`:target`, set 2).
+
 Session 143 (2026-10-03): **web v2 triaged; set 0 (the ctui-web
 cleanup) started**. The SCP study's v2a-c sorted with js-subset,
 ts-engine and image-perf into sets 0-4 (PLAN.md "ctui-web as a 90s

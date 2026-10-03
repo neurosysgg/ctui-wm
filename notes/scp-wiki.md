@@ -79,6 +79,10 @@ rule that hides boxes moved off-screen (`src/markup/cascade.c`, the
   article lays out exactly as now because its own margin keeps it
   clear of the float. The result is the sidebar beside the entry, as
   in a browser.
+- **Both done** (session 144, `src/markup/cascade.c`: l1 by `left` /
+  `right` / `top` with the box's size, l2 as `asides()` after the
+  cascade). At 140 columns SCP-173's sidebar sits beside the entry; at
+  80 it's gone.
 - **Not needed for this**: real out-of-flow positioning (out of flow,
   placed against the containing block, drawn on top). That is w3's
   real version, a session or two of work.
