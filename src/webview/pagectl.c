@@ -1,7 +1,7 @@
 /* access, unlink, mkdir are POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "app/pagectl.h"
+#include "webview/pagectl.h"
 
 #include "base/config.h"
 #include "look/filter.h"

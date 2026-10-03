@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_CLIPBOARD_H
 #define CTUI_WM_CLIPBOARD_H
 
+#include "base/buf.h"
 #include "base/bus.h"
-#include "base/json.h"
 
 #include <stddef.h>
 

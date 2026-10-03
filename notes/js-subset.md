@@ -336,7 +336,8 @@ closed, as now.
   (done, w0); a page's "needs JS" state said in the status line
   (empty body + big scripts = an app); hydrated pages' data islands
   (`__NEXT_DATA__`, `application/ld+json`) read for title/author when
-  the HTML is thin.
+  the HTML is thin. Scheduled beside web v2's set 2 (PLAN.md, session
+  143).
 - **j1. The host subset in C** (ts-engine's s0 -- live tree, events --
   plus s1's binding layer, with the WebIDL names as the second façade
   that note foresaw): the "has to exist" and "cheap" groups, XHR onto

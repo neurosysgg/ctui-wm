@@ -6,7 +6,7 @@
 
 #include "store.h"
 
-#include "base/json.h"
+#include "base/buf.h"
 
 /* feeds.json's list: url, name, folder */
 typedef struct {

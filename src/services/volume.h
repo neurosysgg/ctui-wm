@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_VOLUME_H
 #define CTUI_WM_VOLUME_H
 
-#include "base/json.h"
+#include "base/buf.h"
 
 #include <poll.h>
 #include <sys/types.h>

@@ -3,6 +3,8 @@
 
 #include "services/bluetooth.h"
 
+#include "base/json.h"
+
 #include "ctui.h"
 
 #include <stdint.h>

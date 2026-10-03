@@ -19,9 +19,9 @@
  * terminal's size and paper and kitty's cell size, and where controls
  * are drawn (a look, in kitty) loads the picture decoders (plugins/img,
  * plugins/svg the first time a page has an SVG) and draws the page's
- * frames, controls, panels and pictures (app/pagectl.h); with FRAMES, a
- * frameset's frames in panes (app/panes.h) and iframes in their boxes
- * (app/iframes.h). Elsewhere the page is its text, as before.
+ * frames, controls, panels and pictures (webview/pagectl.h); with FRAMES, a
+ * frameset's frames in panes (webview/panes.h) and iframes in their boxes
+ * (webview/iframes.h). Elsewhere the page is its text, as before.
  *
  * One web view a program: the panes and iframes are the program's. */
 

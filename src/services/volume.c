@@ -3,6 +3,7 @@
 
 #include "services/volume.h"
 
+#include "base/json.h"
 #include "base/spawn.h"
 
 #include "ctui.h"

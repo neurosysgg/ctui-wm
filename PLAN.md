@@ -6,7 +6,14 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-03, session 142)
+## State (2026-10-03, session 143)
+
+Session 143 (HISTORY.md): **web v2 triaged** into sets 0-4 ("Web v2"
+below, agreed); **set 0, the ctui-web cleanup, started**: `base/buf.h`,
+`src/webview/`, browser.c split in five (screens identical to the old
+binary's), the format list fixed, an inline `display: none` hidden in
+reader mode (SCP-173 still needs the reader on the DOM: next). Tests
+4619/0, lint, fuzz markup, SAN. Committed.
 
 Session 142 (HISTORY.md): **big pictures drawn** -- every picture past
 ~362x362 px showed the broken-picture icon (the PNG writer took ctui's
@@ -23,7 +30,7 @@ check clean). Tests 4619/0, SAN, lint. User-confirmed ("looks great"),
 committed.
 
 Session 141 (HISTORY.md): **one web view for the apps showing HTML** --
-`src/app/webview.{c,h}` sets a page up and draws it as ctui-web does
+`src/webview/webview.{c,h}` sets a page up and draws it as ctui-web does
 (look, @media, cell size, pictures + SVG, frames / controls, iframes,
 framesets, hover); ctui-web, ctui-mail (body; cid: pictures; remote
 content blocked, `L` asks: this mail / always from the sender),
@@ -227,7 +234,7 @@ radio buttons, as kitty images placed *under* the text (z below the
 cells' backgrounds: the labels stay text, a popup over them hides them;
 new ctui `ctui_gfx_kitty_put()` / `_unput()`); the text tier keeps its
 brackets. Runs say which control they belong to (`CTUI_WM_MARKUP_CTL_*`),
-the view blanks their edges and lists where they are, `src/app/pagectl.c`
+the view blanks their edges and lists where they are, `src/webview/pagectl.c`
 puts them (widgets/drawn.h's controls under text). Fields as wide as
 `size=` (20 without). Tests 3892/0, SAN, lint, fuzz clean; seen in a
 headless kitty (/forms, github.com/login; win95, nt-dark). Committed
@@ -305,7 +312,7 @@ mode (`src/markup/reader.c`), anchors (HTML ids, markdown slugs), the
 final URL after redirects through net/fetch/cache, `src/web/page.c`
 (history with places and kept bytes, fragments, `<base>`, meta refresh,
 types), and -- the user's ask mid-session -- the page drawn in the look
-(`src/app/pagelook.c`: nt-dark's field, the purple accent for links,
+(`src/webview/pagelook.c`: nt-dark's field, the purple accent for links,
 headings, bullets and the selection; the toolbar's ◀ ▶ ↻ as the look's
 buttons). `ctui-web URL` shows a page; ctui-feeds' linked pages and
 links now open in the same view. Tests 3507/0, SAN, lint clean, fuzz
@@ -500,9 +507,14 @@ here (user, session 139)**:
    lines dragged / 95's splitter, compact mode, AVIF, inline `<svg>` in
    reader mode. The pile has the rest ("ctui-web after v1").
 2. **The HTML / CSS / HTTP additions in the other apps: built**
-   (session 141, HISTORY.md; `src/app/webview.h`). The user's look in
+   (session 141, HISTORY.md; `src/webview/webview.h`). The user's look in
    kitty with the look: `make install`, then ctui-mail on an HTML mail
    (a newsletter: "remote content blocked", `L`), ctui-feeds on an item
+**Web v2** (triaged session 143, the user's go): "ctui-web as a 90s
+browser" > "Web v2" below, sets 0-4. **Set 0, the cleanup pass, is
+under way** (session 143: `base/buf.h`, `src/webview/`, browser.c split
+done and committed; next: the reader on the DOM).
+
    with pictures and its linked page, ctui-git's GitHub page on a repo
    with badges in its README (`ctui-git --github=kitty`, `b`). Headless:
    tools/mail_fake.py's "Photo Club" mail has a cid: picture and a
@@ -757,6 +769,68 @@ built. The implementation comes before the pile's next item.
 - ctui's **table**: the sort mark `▾`/`▴`; no scrollbar anywhere (table,
   textview, the markup view).
 - **ctui-settings' live pages** (`apps/settings/live.c`: Sound, Network,
+### Web v2 (triaged, session 143; agreed, user)
+
+notes/scp-wiki.md's v2a-c with what the other notes share with them
+(js-subset j0-j3, ts-engine s0-s2, image-perf p1-p6). The split is
+"needs a tree that changes" or not; one restyle mechanism serves v2b's
+widgets, s0 and image-perf's p4. In this order:
+
+0. **Set 0: a cleanup pass over ctui-web** (no behaviour change; before
+   v2 reworks dom.c / select.c / cascade.c / browser.c). Found in
+   session 143's look at its sizes and include tree (deps.py clean, no
+   cycles):
+   - Done (session 143, committed): `CTUI_WM_BUF` in `base/buf.h`
+     (46 files took json.h only for it); the web view in `src/webview/`
+     (src/app may no longer include markup or web); browser.c split
+     into browser.c / br_draw.c / br_menus.c / br_input.c /
+     br_privacy.c over `browser_internal.h` (screens identical to the
+     old binary's under pty_harness); `make format`/lint's file list
+     from existing tracked + untracked files (it named moved files and
+     skipped new ones).
+   - **Next: reader mode onto the DOM** (it scans the raw source with
+     markup.c's tag reader, its own flat element list, no cascade).
+     Session 143 put in the narrow half: a `style` of `display: none` /
+     `visibility: hidden` counts as hidden, which drops Wikidot's help
+     strings -- but SCP-173 in reader mode now shows the theme's "failed
+     to load" notice, hidden only by the linked sigma.min.css, so the
+     choice has to see the cascade's `display` (the sheets arrive after
+     the first parse: the choice made again once they're in). Leaves
+     the old tag reader to md_inline.c alone (two HTML tag readers
+     today: dom.c's, markup.c's).
+   - `src/web/page.c` (1668) and `src/markup/html.c` (1626) split.
+   - Later, when v2 touches them: layout.c (1907), cascade.c (1481),
+     box.c (1401), css.c (1349), select.c (1253), apps/web/ui/main.c
+     (1160), fetch.c (1141), cookies.c (1010); long functions md_line
+     (321 lines), ctui_wm_inspector_render (206),
+     ctui_wm_markup_html_replaced (185), html.c's tag (180).
+1. **Set 1: v2a, layout + reader** (~a session): the reader bug if set
+   0's DOM move hasn't settled it (notes/scp-wiki.md), l1 (an off-screen box is gone), l2
+   (an absolute box in a reserved gap laid out as a float; the heuristic
+   now: session 134's survey already said real positioning isn't
+   wanted).
+2. **Set 2: v2b, element state + restyle, no engine** (~a session+):
+   the batched whole-document restyle (image-perf's p4 folded in: the
+   same batching), then k1 (collapsibles: 42% of entries), t1
+   (`:target`, every site; the ≡ drawer), k2 (tab views); j0 beside it
+   ("needs JS" in the status line, data islands for titles). Site
+   widgets as a small table, one Wikidot row (MediaWiki's later).
+3. **Set 3: the rest of ts-engine's s0** (~2 sessions): handles with
+   generations, tree writes, events, a focus order, controls you type
+   into; pays without an engine (the inspector edits live, forms take
+   input).
+4. **Set 4: v2c, scripts in the SCP frames** (a few sessions): s1 + s2
+   (QuickJS, `plugins/qjs.so`), the SCP host subset, dialogs for
+   `alert` / `confirm` / `prompt`, `html-block-iframe.js` skipped; the
+   22 small frames as the corpus. **The user's calls first**: JS at all
+   (js-subset), Wikidot `[[html]]` frames only (recommended), and
+   `localStorage` per origin or per session.
+- **Fillers, any time**: image-perf p1-p3. **Later**: p5 (after s0
+  settles), p6 (ctui work), j1's wider host subset and j3 (jQuery)
+  after v2c; s3 is its own project. The "ctui-web after v1" pile (compact
+  mode, tabs, user stylesheets, cookie management, a file input's file)
+  is unrelated to v2 and stays on the pile.
+
   Bluetooth as hub clients): a 10-cell `█░` volume bar, `●` the default /
   connected mark, `▂▄▆█` signal -- the zones' widgets' data as table
   cells, so they are strings, not draw calls.
@@ -1987,6 +2061,13 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   session 66).
 - ctui-sh gets split out of ctui-wm eventually (session 66).
 - A password manager (recon session 75, notes/password-manager.md): a
+- `ctui-web dump file:///...` fails ("No such file or directory"):
+  dump's page_text() fopen()s anything not http(s) as a path; the
+  browser itself opens file:// fine (session 143).
+- Every app links all of src/markup, src/web and src/look (`APP_LIB`, no
+  `--gc-sections`): ctui-qobuz, a CLI, is 3.5 MB with 106
+  `ctui_wm_markup_*` functions in it (session 143). Either
+  `-ffunction-sections -Wl,--gc-sections` or per-app lists.
   plugin reading the local Firefox-based profile (Zen) via NSS,
   read-only; a direct Firefox Sync backend as a sub-plugin later; no
   iCloud route on Linux.

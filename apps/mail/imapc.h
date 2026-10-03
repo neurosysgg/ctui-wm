@@ -9,7 +9,7 @@
 
 #include "conn.h" /* plugins/net's */
 
-#include "base/json.h"
+#include "base/buf.h"
 
 #include <stddef.h>
 

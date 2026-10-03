@@ -3,7 +3,7 @@
 
 #include "b64.h"
 
-#include "base/json.h"
+#include "base/buf.h"
 
 #include <stdarg.h>
 #include <stdio.h>

@@ -7,7 +7,7 @@
 #include "web/cookies.h"
 #include "web/feed.h"
 
-#include "base/json.h"
+#include "base/buf.h"
 
 #include "ctui.h"
 

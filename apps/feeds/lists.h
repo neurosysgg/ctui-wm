@@ -3,7 +3,7 @@
 
 #include "store.h"
 
-#include "base/json.h"
+#include "base/buf.h"
 
 /* A service's list kept subscribed (PLAN.md "Feed sources"): lists.json
  * in the state folder holds, per list, its service, kind and account

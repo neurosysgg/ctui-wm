@@ -274,7 +274,7 @@ int ctui_wm_git_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
 int ctui_wm_git_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
 
 /* ghweb.c: a GitHub repo's README and a result's card as web pages, drawn
- * as ctui-web draws them (app/webview.h). init before the terminal (0,
+ * as ctui-web draws them (webview/webview.h). init before the terminal (0,
  * or -1: no fetcher), start after ctui_wm_appshell_setup() (w: the
  * widget its fetches wake). */
 int ctui_wm_git_web_init(void);

@@ -3,6 +3,8 @@
 
 #include "services/menu.h"
 
+#include "base/json.h"
+
 #include "ctui.h"
 
 #include <errno.h>

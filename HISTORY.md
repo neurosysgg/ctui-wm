@@ -1914,6 +1914,41 @@ Estimate: a session each.
 
 ## Session log
 
+Session 143 (2026-10-03): **web v2 triaged; set 0 (the ctui-web
+cleanup) started**. The SCP study's v2a-c sorted with js-subset,
+ts-engine and image-perf into sets 0-4 (PLAN.md "ctui-web as a 90s
+browser" > "Web v2"; agreed with the user): one restyle mechanism serves
+v2b's widgets, s0 and p4; the rest of s0 is a step of its own before
+v2c. ctui-web's sizes and include tree looked at (~42k lines of its own;
+deps.py clean, no cycles), findings into set 0. Done from it:
+- `base/buf.h`: `CTUI_WM_BUF` out of json.h (46 files took json.h only
+  for the buffer, markup's and web's among them; 13 services files had
+  used json.h through their headers and now include it themselves).
+- `src/webview/`: webview, panes, iframes, pagectl, pagelook out of
+  src/app; deps.py: src/app may no longer include markup / web,
+  src/webview sits above it. README "Layout", docs/web.md.
+- `apps/web/ui/browser.c` (2130 lines) into browser.c (state, going
+  places, the app; 536), br_draw.c (590), br_menus.c (515), br_input.c
+  (320), br_privacy.c (191) over `browser_internal.h`; 48 functions
+  shared as `ctui_wm_web_br_*`. Split by a script (renaming code only,
+  not comments or strings); checked against a binary from the old file
+  under pty_harness (menus, details, address bar, back, K, reader):
+  every screen identical.
+- `make format` / lint's list: tracked + untracked files that exist
+  (`git ls-files` named the moved files and skipped new ones).
+- The reader bug's cause checked on SCP-173: the help block is hidden by
+  `style="display: none"`, which the reader's tag pass didn't see. Now
+  a `style` with `display: none` / `visibility: hidden` counts as hidden
+  (markup.c, test in markup_test's reader case; fuzz markup 3 min
+  clean, SAN). Not enough on this wiki: the next pick is the theme's
+  "failed to load" notice, hidden only by the linked sheet -- the
+  reader on the DOM with the cascade (set 0's next step) is needed.
+Seen: `ctui-web dump file://...` fails (PLAN.md "Code quality"); every
+app links all of markup/web/look (ctui-qobuz 3.5 MB).
+Tests 4619/0, lint clean. Committed (the user: "commit s0 for now and
+carry on"), the ctui-qobuz lines in the Makefile and tools/deps.py left
+out.
+
 Session 142 (2026-10-03): **big pictures drawn; a picture-speed study**.
 A side session had found (read-only, `img_bugfix.md`, now folded in
 here) why every picture past a certain size on gamersnexus.net (and any

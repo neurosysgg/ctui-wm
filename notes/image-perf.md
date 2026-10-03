@@ -92,6 +92,8 @@ them at most (session 142, with the fix).
   draws lay out once (`view_relayout()` only marks; check that a render
   doesn't come between each); skip it when the box's size is already
   fixed by width / height (or CSS) and the aspect doesn't matter.
+  Scheduled with web v2's set 2 (PLAN.md, session 143): the same
+  batching as the restyle after a change.
 - **p5. Off the UI thread**: decode (and fit + write) in a worker; the
   page takes the result through a pipe in the poll loop, the picture
   shows its sunken box meanwhile. Ends the hitches whatever the size;

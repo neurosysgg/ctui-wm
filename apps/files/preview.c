@@ -2,7 +2,7 @@
 
 #include "preview.h"
 
-#include "base/json.h"
+#include "base/buf.h"
 #include "xdg/mime.h"
 
 #include "ctui.h"

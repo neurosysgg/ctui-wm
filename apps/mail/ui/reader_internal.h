@@ -11,8 +11,8 @@
 #include "session.h"
 
 #include "app/appshell.h"
-#include "app/webview.h"
 #include "markup/view.h"
+#include "webview/webview.h"
 
 #include "ctui.h"
 #include "widgets/dialog.h"

@@ -10,10 +10,10 @@
 #include "notice.h"
 #include "refresh.h"
 
-#include "app/pagelook.h"
 #include "base/charset.h"
 #include "web/cache.h"
 #include "web/url.h"
+#include "webview/pagelook.h"
 
 #include <errno.h>
 #include <fcntl.h>

@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_WEB_INSPECT_H
 #define CTUI_WM_WEB_INSPECT_H
 
-#include "base/json.h"
+#include "base/buf.h"
 #include "markup/css.h"
 #include "markup/dom.h"
 

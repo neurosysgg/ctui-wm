@@ -1,4 +1,4 @@
-/* ctui-git's web pages (app/webview.h): a GitHub repo's README and a
+/* ctui-git's web pages (webview/webview.h): a GitHub repo's README and a
  * search result's card drawn as ctui-web draws a page -- frames, tables,
  * code on its field, the README's pictures and badges (relative ones from
  * the repo's raw files) -- fetched over the net plugin's client. */
@@ -6,10 +6,10 @@
 
 #include "git_internal.h"
 
-#include "app/webview.h"
 #include "http.h"
 #include "net.h"
 #include "web/cache.h"
+#include "webview/webview.h"
 
 #include <stdlib.h>
 

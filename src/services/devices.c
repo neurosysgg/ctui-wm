@@ -3,6 +3,8 @@
 
 #include "services/devices.h"
 
+#include "base/json.h"
+
 #include "ctui.h"
 
 #include <inttypes.h>

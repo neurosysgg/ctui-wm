@@ -1,14 +1,14 @@
 /* A web page on screen the way ctui-web shows one (webview.h). */
 #define _GNU_SOURCE
 
-#include "webview.h"
+#include "webview/webview.h"
 
-#include "app/iframes.h"
-#include "app/pagectl.h"
-#include "app/pagelook.h"
-#include "app/panes.h"
 #include "base/plugin.h"
 #include "web/cookies.h"
+#include "webview/iframes.h"
+#include "webview/pagectl.h"
+#include "webview/pagelook.h"
+#include "webview/panes.h"
 
 #include <stdio.h>
 #include <stdlib.h>

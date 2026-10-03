@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_NOTIFY_H
 #define CTUI_WM_NOTIFY_H
 
+#include "base/buf.h"
 #include "base/bus.h"
-#include "base/json.h"
 
 #include <time.h>
 

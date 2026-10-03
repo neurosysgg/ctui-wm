@@ -1,10 +1,10 @@
 /* ctui-web's frames as panes (panes.h). */
 #define _GNU_SOURCE
 
-#include "app/panes.h"
+#include "webview/panes.h"
 
-#include "app/pagectl.h"
 #include "web/frames.h"
+#include "webview/pagectl.h"
 #include "widgets/drawn.h"
 
 #include <stdlib.h>

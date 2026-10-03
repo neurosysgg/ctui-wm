@@ -14,10 +14,10 @@
 #include "svc.h"
 
 #include "app/appshell.h"
-#include "app/webview.h"
 #include "base/plugin.h"
 #include "markup/view.h"
 #include "web/page.h"
+#include "webview/webview.h"
 
 #include "ctui.h"
 #include "widgets/dialog.h"
@@ -57,7 +57,7 @@ extern int g_view;      /* shown over the list */
 extern int g_view_row;  /* its row in the list */
 extern int g_view_page; /* the page view is shown instead of the text */
 /* the item's linked page and the pages its links lead to, drawn as
- * ctui-web draws them (app/webview.h) */
+ * ctui-web draws them (webview/webview.h) */
 extern CTUI_WM_WEBVIEW g_wv;
 /* the item's own text: a page of the web view's, at the item's link */
 extern CTUI_WM_PAGE g_item;

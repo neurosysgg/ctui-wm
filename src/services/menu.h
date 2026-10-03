@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_MENU_H
 #define CTUI_WM_MENU_H
 
+#include "base/buf.h"
 #include "base/bus.h"
-#include "base/json.h"
 
 /* A tray item's menu (com.canonical.dbusmenu), read by the supervisor and
  * shown by a `ctui-wm menu` popup. At most one menu is open at a time,

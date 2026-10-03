@@ -1,9 +1,9 @@
 /* ctui-web's iframes drawn in their boxes (iframes.h). */
 #define _GNU_SOURCE
 
-#include "app/iframes.h"
+#include "webview/iframes.h"
 
-#include "app/pagectl.h"
+#include "webview/pagectl.h"
 #include "widgets/drawn.h"
 
 #include <stdlib.h>

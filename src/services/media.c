@@ -3,6 +3,8 @@
 
 #include "services/media.h"
 
+#include "base/json.h"
+
 #include "ctui.h"
 
 #include <math.h>

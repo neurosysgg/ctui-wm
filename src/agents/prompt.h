@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_PROMPT_H
 #define CTUI_WM_PROMPT_H
 
-#include "base/json.h"
+#include "base/buf.h"
 
 /* Questions the agents (nmagent.h, ...) ask the user: a Wi-Fi password, a
  * bluetooth passkey to confirm, an admin password. They queue here in the

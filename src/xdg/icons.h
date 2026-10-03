@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_ICONS_H
 #define CTUI_WM_ICONS_H
 
-#include "base/json.h"
+#include "base/buf.h"
 
 #include <poll.h>
 #include <sys/types.h>

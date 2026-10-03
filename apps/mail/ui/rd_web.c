@@ -1,4 +1,4 @@
-/* ctui-mail's reader: the open message's body as a web page (app/webview.h)
+/* ctui-mail's reader: the open message's body as a web page (webview/webview.h)
  * -- drawn as ctui-web draws a page, its inline (cid:) pictures from the
  * message's own parts, its remote content (pictures, style sheets on the
  * web) only once the reader says so (remote.h). */
@@ -7,10 +7,10 @@
 #include "remote.h"
 #include "ui/reader_internal.h"
 
-#include "app/webview.h"
 #include "http.h"
 #include "net.h"
 #include "web/cache.h"
+#include "webview/webview.h"
 
 #include <stdio.h>
 #include <stdlib.h>

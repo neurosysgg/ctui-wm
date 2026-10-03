@@ -1,6 +1,8 @@
 #ifndef CTUI_WM_JSON_H
 #define CTUI_WM_JSON_H
 
+#include "base/buf.h"
+
 #include <stddef.h>
 
 /* A small JSON DOM parser for ctui-wm's hand-edited config. Accepts
@@ -62,21 +64,7 @@ long long ctui_wm_json_llong(const CTUI_WM_JSON *v, long long fallback);
  * each other only */
 int ctui_wm_json_equal(const CTUI_WM_JSON *a, const CTUI_WM_JSON *b);
 
-/* --- writing: a growable string plus JSON string quoting --- */
-
-typedef struct {
-  char *s; /* NUL-terminated once anything was added; free() when done */
-  size_t len, cap;
-} CTUI_WM_BUF;
-
-void ctui_wm_buf_add(CTUI_WM_BUF *b, const char *s, size_t n);
-/* b's text into out (cap bytes) if it fits whole: a command cut short
- * would be broken JSON, so one that doesn't fit leaves out "" (logged).
- * Frees b either way; 1 if copied. */
-int ctui_wm_buf_move(CTUI_WM_BUF *b, char *out, size_t cap);
-/* formats straight into b: no argument may point into b itself */
-void ctui_wm_buf_printf(CTUI_WM_BUF *b, const char *fmt, ...)
-    __attribute__((format(printf, 2, 3)));
+/* --- writing (into base/buf.h's growable string) --- */
 
 /* appends s as a JSON string literal, ASCII-only (non-ASCII as \u
  * escapes, like kitten @ itself sends), so no byte of it can be mistaken

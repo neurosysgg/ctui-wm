@@ -59,8 +59,9 @@ ALLOWED = {
                     'src/look', 'src'],
     'src/zone': ['src/base', 'src/widgets', 'src/compositor', 'src/look',
                  'src'],
-    'src/app': ['src/base', 'src/xdg', 'src/look', 'src/widgets',
-                'src/markup', 'src/web'],
+    'src/app': ['src/base', 'src/xdg', 'src/look', 'src/widgets'],
+    'src/webview': ['src/base', 'src/xdg', 'src/look', 'src/widgets',
+                    'src/app', 'src/markup', 'src/web'],
     'src/markup': ['src/base'],
     'src/web': ['src/base', 'src/markup'],
     'src/super': ['src/*', 'src'],
@@ -68,9 +69,9 @@ ALLOWED = {
     'plugins/*': ['src/base', 'src/xdg', 'src/widgets', 'src'],
     'apps/*': ['src/base', 'src/app', 'src/xdg', 'src/launcher',
                'src/compositor', 'src/markup', 'src/web'],
-    'apps/*/ui': ['src/base', 'src/app', 'src/xdg', 'src/launcher',
-                  'src/compositor', 'src/markup', 'src/web', 'src/look',
-                  'src/widgets'],
+    'apps/*/ui': ['src/base', 'src/app', 'src/webview', 'src/xdg',
+                  'src/launcher', 'src/compositor', 'src/markup', 'src/web',
+                  'src/look', 'src/widgets'],
 }
 # (from, to) -> why it stays
 KNOWN = {

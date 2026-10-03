@@ -3,6 +3,8 @@
 
 #include "agents/prompt.h"
 
+#include "base/json.h"
+
 #include <stdlib.h>
 #include <string.h>
 

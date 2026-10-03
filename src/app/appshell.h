@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_APPSHELL_H
 #define CTUI_WM_APPSHELL_H
 
-#include "base/json.h"
+#include "base/buf.h"
 
 #include "ctui.h"
 #include "look/look.h"

@@ -1,4 +1,4 @@
-/* a page's form controls drawn in the look (src/app/pagectl.c over
+/* a page's form controls drawn in the look (src/webview/pagectl.c over
  * markup/view.c and widgets/drawn.c's controls under text): where the
  * look is on in kitty the view leaves their edges blank and their text on
  * the terminal's background, says where each one is, and each is put
@@ -6,9 +6,9 @@
  * away when it goes; without the look the text as it was. */
 #define _GNU_SOURCE
 
-#include "app/pagectl.h"
-#include "app/pagelook.h"
 #include "markup/markup.h"
+#include "webview/pagectl.h"
+#include "webview/pagelook.h"
 #include "xdg/png.h"
 
 #include "drawn_fixture.h"

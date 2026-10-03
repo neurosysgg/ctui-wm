@@ -3,6 +3,8 @@
 
 #include "services/osd.h"
 
+#include "base/json.h"
+
 #include "ctui.h"
 
 #include <stdio.h>

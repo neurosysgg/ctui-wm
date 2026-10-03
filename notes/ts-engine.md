@@ -379,7 +379,9 @@ Three hosts, three different answers:
   node, focus and events in the view, form controls made live. Payoff
   without any script: ctui-web's inspector edits classes / attributes /
   style on the page live, forms can be typed into (and w0's open "submit
-  a GET form" gets its input).
+  a GET form" gets its input). Scheduled in parts (PLAN.md "Web v2",
+  session 143): the batched restyle and element state with v2b's
+  widgets (set 2), the rest as set 3.
 - **s1. The binding layer** (~1 session): `src/script/`'s C API,
   `ctui.d.ts` by hand, `tools/bindgen.py` checking it in `make lint`.
 - **s2. QuickJS behind it** (~1-2 sessions): `plugins/qjs.so`, our

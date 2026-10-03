@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_NETWORK_H
 #define CTUI_WM_NETWORK_H
 
+#include "base/buf.h"
 #include "base/bus.h"
-#include "base/json.h"
 
 /* The network, followed by the supervisor through NetworkManager on the
  * system bus: its overall state, the Wi-Fi switch, wired devices, the

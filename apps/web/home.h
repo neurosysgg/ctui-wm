@@ -4,7 +4,7 @@
 #include "bookmarks.h"
 #include "recent.h"
 
-#include "base/json.h"
+#include "base/buf.h"
 #include "base/sites.h"
 
 #include <stddef.h>

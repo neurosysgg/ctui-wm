@@ -3,8 +3,8 @@
 
 #include "web/page.h"
 
+#include "base/buf.h"
 #include "base/charset.h"
-#include "base/json.h"
 #include "web/cookies.h"
 #include "web/url.h"
 

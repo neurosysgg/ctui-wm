@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_BATTERY_H
 #define CTUI_WM_BATTERY_H
 
+#include "base/buf.h"
 #include "base/bus.h"
-#include "base/json.h"
 #include "services/brightness.h"
 
 /* Batteries and the power profile, followed by the supervisor on the

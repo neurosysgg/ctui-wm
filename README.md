@@ -125,8 +125,10 @@ is:
 - `src/xdg/`: freedesktop specs (desktop entries, icon themes, MIME)
 - `src/widgets/`: ctui widgets only ctui-wm needs; `runtime.h` is what
   any widget (a plugin's too) may use from the process it runs in
-- `src/app/`: the built-in apps' shell (only they link it), and the web
-  view every app showing HTML draws pages through (`webview.h`)
+- `src/app/`: the built-in apps' shell (only they link it)
+- `src/webview/`: the web view every app showing HTML draws pages
+  through (`webview.h`; on the shell, markup and web; only the apps link
+  it)
 - `src/markup/`: markdown and HTML for the terminal: one document model,
   a front end for each, the layout and the scrolling view; HTML goes
   through its element tree (`dom.c`) and CSS (`css.c` sheets, `sheets.c`

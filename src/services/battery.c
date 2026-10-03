@@ -3,6 +3,8 @@
 
 #include "services/battery.h"
 
+#include "base/json.h"
+
 #include "ctui.h"
 
 #include <fcntl.h>

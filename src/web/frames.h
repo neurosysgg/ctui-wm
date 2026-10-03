@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_WEB_FRAMES_H
 #define CTUI_WM_WEB_FRAMES_H
 
-#include "base/json.h"
+#include "base/buf.h"
 
 #include <stddef.h>
 #include <stdint.h>

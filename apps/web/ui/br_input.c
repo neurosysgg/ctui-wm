@@ -1,0 +1,316 @@
+/* ctui-web's page view: the keys and the pointer -- the address bar and
+ * a page's text field typed into, the toolbar's buttons, links and
+ * controls clicked (browser_internal.h) */
+#define _GNU_SOURCE
+
+#include "browser_internal.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+/* --- input --- */
+
+/* the page's text field (its field) typed into in the address bar, its
+ * text there to begin with, what it is before it */
+void ctui_wm_web_br_field_edit(void) {
+  CTUI_WM_BUF v = {0}, label = {0};
+  ctui_wm_markup_control_value(ctui_wm_web_br_pg()->view.doc,
+                               ctui_wm_web_br_pg()->field, &v, &label);
+  snprintf(g_field_label, sizeof g_field_label, "%s",
+           label.s && label.len ? label.s : "Text:");
+  g_editing = EDIT_FIELD;
+  ctui_entry_set(&g_addr, v.s ? v.s : "");
+  free(v.s);
+  free(label.s);
+  ctui_wm_web_br_status(0, "");
+}
+
+static int is_char(const CTUI_KEYPRESS_EVENT_DATA *kp, uint32_t ch) {
+  return kp->type == CTUI_KEY_CHAR && kp->ch == ch &&
+         !(kp->mods & (CTUI_MOD_CTRL | CTUI_MOD_ALT));
+}
+
+int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  const CTUI_KEYPRESS_EVENT_DATA *kp = ev->event_data;
+  ctui_wm_web_br_hover(
+      -1); /* a key moves the page under the pointer, or another comes */
+  if (g_dlg.open) {
+    int r = ctui_dialog_key(&g_dlg, kp);
+    if (r == CTUI_DIALOG_CHOSEN || r == CTUI_DIALOG_CANCEL) {
+      ctui_wm_web_br_dlg_done(r == CTUI_DIALOG_CHOSEN ? g_dlg.focus : -1);
+    }
+    return 1;
+  }
+  if (g_editing) {
+    if (kp->type == CTUI_KEY_ENTER) {
+      char in[sizeof g_addr_text];
+      snprintf(in, sizeof in, "%s", g_addr_text);
+      if (g_editing == EDIT_FIELD) {
+        g_editing = EDIT_NONE;
+        ctui_wm_web_br_did(ctui_wm_page_field_text(ctui_wm_web_br_pg(), in));
+      } else {
+        ctui_wm_web_br_edit(0);
+        ctui_wm_web_br_go(in);
+      }
+    } else if (kp->type == CTUI_KEY_ESC) {
+      ctui_wm_web_br_edit(0);
+    } else {
+      ctui_entry_key(&g_addr, kp);
+    }
+    return 1;
+  }
+  if (ctui_wm_web_br_menu_key(kp)) {
+    return 1;
+  }
+  if (kp->type == CTUI_KEY_CHAR &&
+      (kp->ch == 0x04 ||
+       ((kp->mods & CTUI_MOD_CTRL) && (kp->ch == 'd' || kp->ch == 'D')))) {
+    ctui_wm_web_br_menu_act(CTUI_WM_WEB_ACT_ADD_BOOKMARK, 0);
+    return 1;
+  }
+  int shape = ctui_wm_inspector_shape();
+  if (ctui_wm_inspector_key(kp)) {
+    ctui_wm_web_br_console_moved(shape);
+    return 1;
+  }
+  if (kp->type == CTUI_KEY_CHAR &&
+      (kp->ch == 0x0f ||
+       ((kp->mods & CTUI_MOD_CTRL) && (kp->ch == 'o' || kp->ch == 'O')))) {
+    ctui_wm_web_br_open_file();
+    return 1;
+  }
+  if ((kp->type == CTUI_KEY_CHAR && (kp->mods & CTUI_MOD_CTRL) &&
+       (kp->ch == 'l' || kp->ch == 'L' || kp->ch == 0x0c)) ||
+      kp->type == CTUI_KEY_F6 || is_char(kp, 'g')) {
+    ctui_wm_web_br_edit(1);
+    return 1;
+  }
+  if (is_char(kp, 'q')) {
+    ctui_app_quit();
+    return 1;
+  }
+  if (is_char(kp, 'K')) {
+    ctui_wm_web_br_site_ask();
+    return 1;
+  }
+  if (kp->type == CTUI_KEY_ESC && !g_wv.page.job && !g_loading &&
+      ctui_wm_appshell_esc_quits(g_sh)) {
+    ctui_app_quit();
+    return 1;
+  }
+  char url[4096];
+  CTUI_WM_PAGE *p = ctui_wm_web_br_pg();
+  if (is_char(kp, 'w') || is_char(kp, 'W')) {
+    if (ctui_wm_panes_count()) {
+      ctui_wm_panes_cycle(kp->ch == 'W' ? -1 : 1);
+    } else {
+      ctui_wm_iframes_cycle(kp->ch == 'W' ? -1 : 1);
+    }
+    ctui_wm_web_br_status(0, "");
+    return 1;
+  }
+  if (is_char(kp, 'o')) {
+    if (p->err[0] && p->outside[0] && !p->job) {
+      ctui_wm_web_br_open_outside(p->outside);
+    } else if (ctui_wm_page_link(p, url, sizeof url) == 0) {
+      ctui_wm_web_br_open_outside(url);
+    }
+    return 1;
+  }
+  if (is_char(kp, 'y')) {
+    if (ctui_wm_page_link(p, url, sizeof url) == 0) {
+      ctui_wm_web_br_copy(url);
+    }
+    return 1;
+  }
+  if (is_char(kp, 'r')) {
+    ctui_wm_page_set_reader(p, !p->reader);
+    ctui_wm_web_br_status(0, p->reader ? "reader mode: the page's content"
+                                       : "the whole page");
+    return 1;
+  }
+  if (is_char(kp, 'j') || is_char(kp, 'k')) {
+    CTUI_KEYPRESS_EVENT_DATA k = {.type = kp->ch == 'j' ? CTUI_KEY_DOWN
+                                                        : CTUI_KEY_UP};
+    ctui_wm_markup_view_key(&p->view, &k);
+    return 1;
+  }
+  /* a link a page's menu drops from: the menu, not the link */
+  if (kp->type == CTUI_KEY_ENTER && !kp->mods &&
+      ctui_wm_web_br_page_menu(p->view.sel)) {
+    return 1;
+  }
+  /* in frames: back and forward through the frames' history */
+  int alt = (kp->mods & CTUI_MOD_ALT) != 0;
+  if (p != &g_wv.page && ((kp->type == CTUI_KEY_CHAR && !alt &&
+                           (kp->ch == 0x7F || kp->ch == 0x08)) ||
+                          (alt && kp->type == CTUI_KEY_LEFT))) {
+    ctui_wm_web_br_did(ctui_wm_web_br_page_back() ? CTUI_WM_PAGE_DONE
+                                                  : CTUI_WM_PAGE_START);
+    return 1;
+  }
+  if (p != &g_wv.page && alt && kp->type == CTUI_KEY_RIGHT) {
+    ctui_wm_web_br_page_forward();
+    return 1;
+  }
+  int what = ctui_wm_page_key(p, kp);
+  /* reload and Esc: the frameset's too */
+  if (kp->type == CTUI_KEY_ESC && what == CTUI_WM_PAGE_NONE) {
+    ctui_wm_web_br_stop_all();
+  }
+  ctui_wm_web_br_did(what);
+  return what != CTUI_WM_PAGE_NONE;
+}
+
+/* a toolbar button pressed */
+static void tb_act(int b) {
+  switch (b) {
+  case TB_BACK:
+    ctui_wm_web_br_did(ctui_wm_web_br_page_back() ? CTUI_WM_PAGE_DONE
+                                                  : CTUI_WM_PAGE_START);
+    break;
+  case TB_FWD:
+    ctui_wm_web_br_page_forward();
+    break;
+  case TB_RELOAD:
+    ctui_wm_page_reload(&g_wv.page);
+    break;
+  case TB_HOME:
+    ctui_wm_web_br_go_home();
+    break;
+  case TB_STOP:
+    ctui_wm_web_br_stop_all();
+    break;
+  default:
+    break;
+  }
+}
+
+/* the drawn chrome's toolbar: a button held down and let go over it (as
+ * 95's), the field clicked into */
+static int chrome_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
+  int row = m->row - g_bar_w.y - MENU_ROWS, col = m->col - g_bar_w.x;
+  int b = row >= 0 && row < TB_ROWS && col < TBS * TB_COLS ? col / TB_COLS : -1;
+  if (m->action == CTUI_MOUSE_RELEASE && g_pressed >= 0) {
+    int was = g_pressed;
+    g_pressed = -1;
+    if (b == was && ctui_wm_web_br_tb_enabled(b)) {
+      tb_act(b);
+    }
+    return 1;
+  }
+  if (m->action != CTUI_MOUSE_PRESS || m->button != 0 ||
+      !ctui_widget_contains(&g_bar_w, m->row, m->col)) {
+    return 0;
+  }
+  if (b >= 0 && ctui_wm_web_br_tb_enabled(b)) {
+    g_pressed = b;
+  } else if (row == TB_ROWS && col > LOC_COL &&
+             col < g_bar_w.w - ctui_wm_web_br_throb_cols() - 1) {
+    if (!g_editing) {
+      ctui_wm_web_br_edit(1);
+    }
+    ctui_entry_click(&g_addr, col - LOC_COL - 1);
+  }
+  return 1;
+}
+
+/* the page drawn at screen cell (row, col): a frame's (focus: it gets
+ * the keys), else the page's own; *w where it's drawn */
+static CTUI_WM_PAGE *page_at(int row, int col, CTUI_WIDGET **w, int focus) {
+  return ctui_wm_webview_at(&g_wv, &g_page_w, row, col, w, focus);
+}
+
+int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (g_dlg.open) {
+    int r = ctui_dialog_mouse(&g_dlg, m);
+    if (r == CTUI_DIALOG_CHOSEN || r == CTUI_DIALOG_CANCEL) {
+      ctui_wm_web_br_dlg_done(r == CTUI_DIALOG_CHOSEN ? g_dlg.focus : -1);
+    }
+    return 1;
+  }
+  ctui_wm_panes_sync(&g_wv.page);
+  /* the mouse's own back / forward, anywhere in the window */
+  if (m->button == CTUI_MOUSE_BUTTON_BACK ||
+      m->button == CTUI_MOUSE_BUTTON_FORWARD) {
+    if (m->action == CTUI_MOUSE_PRESS) {
+      if (g_editing) {
+        ctui_wm_web_br_edit(0);
+      }
+      tb_act(m->button == CTUI_MOUSE_BUTTON_BACK ? TB_BACK : TB_FWD);
+    }
+    return 1;
+  }
+  if (ctui_wm_web_br_menu_mouse(m)) {
+    return 1;
+  }
+  CTUI_WIDGET *pw;
+  CTUI_WM_PAGE *p = page_at(m->row, m->col, &pw, 0);
+  if (m->action == CTUI_MOUSE_MOTION) {
+    if (ctui_wm_webview_hover(&g_wv, &g_page_w, m)) {
+      return 1;
+    }
+    if (m->button < 0) {
+      return 0; /* only a held one drags (the page's scrollbar) */
+    }
+  }
+  if (ctui_wm_web_br_chrome(g_bar_w.w) &&
+      (g_pressed >= 0 || ctui_widget_contains(&g_bar_w, m->row, m->col))) {
+    return chrome_mouse(m);
+  }
+  if (ctui_widget_contains(&g_bar_w, m->row, m->col)) {
+    if (m->action != CTUI_MOUSE_PRESS || m->button != 0) {
+      return 0;
+    }
+    int col = m->col - g_bar_w.x;
+    if (col < BTNS * BTN_COLS) {
+      int b = col / BTN_COLS;
+      if (b == BTN_BACK) {
+        ctui_wm_web_br_did(ctui_wm_web_br_page_back() ? CTUI_WM_PAGE_DONE
+                                                      : CTUI_WM_PAGE_START);
+      } else if (b == BTN_FWD) {
+        ctui_wm_web_br_page_forward();
+      } else if (g_wv.page.job || g_loading) {
+        ctui_wm_web_br_stop_all();
+      } else {
+        ctui_wm_page_reload(&g_wv.page);
+      }
+    } else if (col >= ADDR_COL) {
+      if (!g_editing) {
+        ctui_wm_web_br_edit(1);
+      }
+      ctui_entry_click(&g_addr, col - ADDR_COL);
+    }
+    return 1;
+  }
+  if (g_editing && m->action == CTUI_MOUSE_PRESS) {
+    ctui_wm_web_br_edit(0);
+  }
+  int shape = ctui_wm_inspector_shape();
+  if (ctui_wm_inspector_mouse(&g_tree_w, m)) {
+    ctui_wm_web_br_console_moved(shape);
+    return 1;
+  }
+  CTUI_WM_PAGE *had = ctui_wm_web_br_pg();
+  if (m->action == CTUI_MOUSE_PRESS) {
+    /* a click in a frame gives it the keys */
+    p = page_at(m->row, m->col, &pw, 1);
+  }
+  if (m->action == CTUI_MOUSE_PRESS && m->button == 0 &&
+      ctui_wm_web_br_page_menu(
+          ctui_wm_markup_view_link_at(&p->view, pw, m->row, m->col))) {
+    return 1;
+  }
+  int what = ctui_wm_page_mouse(p, pw, m);
+  ctui_wm_web_br_did(what);
+  if (m->action == CTUI_MOUSE_SCROLL_UP ||
+      m->action == CTUI_MOUSE_SCROLL_DOWN) {
+    /* another link under the pointer, maybe */
+    ctui_wm_webview_hover(&g_wv, &g_page_w, m);
+  }
+  return what != CTUI_WM_PAGE_NONE || ctui_wm_web_br_pg() != had;
+}

@@ -89,7 +89,25 @@ default) prints only Wikidot's hidden page-tools help ("Click here to
 edit contents of this page.", ..., "Wikidot.com Privacy Policy."). The
 article never appears. The reader's choice of block needs to rank
 `#page-content` (lots of text, `<p>`s) above a `display:none` list of
-help strings. Possibly hidden blocks are not dropped before scoring.
+help strings.
+
+The likely cause (session 143, read from the code, not yet checked on
+the page): `src/markup/reader.c` doesn't use the DOM or the cascade.
+It scans the raw source with markup.c's tag reader into a flat element
+list of its own, and "hidden" there is only the `hidden` and
+`aria-hidden` attributes (`markup.c`, `t->hidden`). Wikidot's help
+block is hidden by `style="display:none"`, so the reader keeps and
+scores it. The narrow fix: an inline `display:none` counts as hidden.
+The real one (PLAN.md "Web v2", set 0): the reader on the DOM, with the
+cascade's `display` to go by.
+
+Checked later in session 143: the help block is `<div
+id="page-options-bottom-tips" style="display: none;">`, as guessed. With
+the narrow fix in, the help strings go, and the reader picks the next
+wrong block: the theme's "failed to load" notice (the
+`ios-cache-issue-notification` text), which only the linked
+sigma.min.css hides. So the narrow fix is not enough on this wiki: the
+choice has to see the cascade.
 
 ## 2. Wikidot's own widgets: no engine needed
 
@@ -272,11 +290,19 @@ Each step stands on its own. Each one makes more of the wiki readable.
   the existing players), canvas (a picture we draw with kitty's
   graphics, as for images: a study of its own).
 
+**Triaged** (session 143, PLAN.md "ctui-web as a 90s browser" > "Web
+v2"): a cleanup pass first (set 0), then v2a, v2b with the restyle
+shared with image-perf's p4 and js-subset's j0 beside it, the rest of
+ts-engine's s0 as a step of its own, then v2c.
+
 ## Open
 
-- [ ] l2 as a heuristic now, or wait for real absolute positioning (w3).
-- [ ] k1/k2 keyed to Wikidot only, or a small table of "site widgets"
-      (MediaWiki's collapsibles and tabs look much the same).
+- [x] l2 as a heuristic now, or wait for real absolute positioning (w3):
+      the heuristic (session 143; session 134's survey: real
+      positioning isn't wanted).
+- [x] k1/k2 keyed to Wikidot only, or a small table of "site widgets"
+      (MediaWiki's collapsibles and tabs look much the same): a small
+      table with one Wikidot row (session 143).
 - [ ] v2c's policy: Wikidot `[[html]]` frames only, or a per-site
       switch from the start.
 - [ ] `localStorage` for frames: kept per origin (some entries remember

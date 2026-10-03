@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_GIT_GH_H
 #define CTUI_WM_GIT_GH_H
 
-#include "base/json.h"
+#include "base/buf.h"
 
 #include <stddef.h>
 

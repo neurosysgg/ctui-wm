@@ -1,8 +1,8 @@
 #ifndef CTUI_WM_MEDIA_H
 #define CTUI_WM_MEDIA_H
 
+#include "base/buf.h"
 #include "base/bus.h"
-#include "base/json.h"
 
 /* Media players (MPRIS), followed by the supervisor: every
  * org.mpris.MediaPlayer2.* name on the bus, its identity, playback status,

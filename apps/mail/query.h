@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_MAIL_QUERY_H
 #define CTUI_WM_MAIL_QUERY_H
 
-#include "base/json.h" /* CTUI_WM_BUF */
+#include "base/buf.h" /* CTUI_WM_BUF */
 
 #include <stddef.h>
 

@@ -3,6 +3,8 @@
 
 #include "services/network.h"
 
+#include "base/json.h"
+
 #include "ctui.h"
 
 #include <stdint.h>

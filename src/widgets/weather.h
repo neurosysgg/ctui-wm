@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_WEATHER_H
 #define CTUI_WM_WEATHER_H
 
-#include "base/json.h"
+#include "base/buf.h"
 
 #include "ctui.h"
 

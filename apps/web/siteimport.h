@@ -1,7 +1,7 @@
 #ifndef CTUI_WM_WEB_SITEIMPORT_H
 #define CTUI_WM_WEB_SITEIMPORT_H
 
-#include "base/json.h"
+#include "base/buf.h"
 #include "base/sites.h"
 
 #include <stddef.h>

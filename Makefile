@@ -153,9 +153,10 @@ gen/%-protocol.c: %.xml
 
 CTUI_SRC = $(wildcard $(CTUI_DIR)/src/*.c $(CTUI_DIR)/src/core/*.c $(CTUI_DIR)/src/widgets/*.c)
 CTUI_HDR = $(wildcard $(CTUI_DIR)/src/*.h $(CTUI_DIR)/src/core/*.h $(CTUI_DIR)/src/widgets/*.h)
-# src/app/ is the built-in apps' shell (app/appshell.h): theirs, not ctui-wm's;
+# src/app/ is the built-in apps' shell (app/appshell.h), src/webview/ the page
+# view the apps showing HTML draw through: theirs, not ctui-wm's;
 # app/tray.c (sd-bus) only for the apps with a tray item (APP_EXTRA_*)
-WM_SRC = $(filter-out src/app/% src/markup/% src/web/%,$(wildcard src/*.c src/*/*.c)) \
+WM_SRC = $(filter-out src/app/% src/webview/% src/markup/% src/web/%,$(wildcard src/*.c src/*/*.c)) \
 	$(GEN_C)
 WM_HDR = $(wildcard src/*.h src/*/*.h)
 
@@ -167,7 +168,7 @@ WM_HDR = $(wildcard src/*.h src/*/*.h)
 # APP_EXTRA_NAME.
 APPS = $(filter-out $(NO_APPS),$(notdir $(wildcard apps/*)))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
-APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/markup/*.c src/web/*.c) src/base/json.c src/base/jsonedit.c \
+APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/webview/*.c src/markup/*.c src/web/*.c) src/base/json.c src/base/buf.c src/base/jsonedit.c \
 	src/base/charset.c src/base/plugin.c \
 	src/base/config.c src/base/hub.c src/base/hubconn.c src/base/kittyctl.c \
 	src/base/spawn.c src/xdg/mime.c src/xdg/apps.c \
@@ -406,7 +407,7 @@ TEST_BIN = $(patsubst tests/%.c,$(BIN)/test-%,$(TEST_SRC))
 # `make test T=zone`: only the tests whose name has "zone" in it
 TEST_RUN = $(if $(T),$(foreach t,$(TEST_BIN),\
 	$(if $(findstring $(T),$(notdir $t)),$t)),$(TEST_BIN))
-LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c) \
+LIB_SRC = $(filter-out src/main.c,$(WM_SRC)) $(wildcard src/app/*.c src/webview/*.c) \
 	$(wildcard src/markup/*.c) $(wildcard src/web/*.c) \
 	$(filter-out $(patsubst %,apps/%/%,$(NO_APPS)),$(wildcard apps/*/*.c)) \
 	$(filter-out plugins/lock/plugin.c,$(LOCK_SRC)) $(LOCK_GEN_C) \
@@ -515,8 +516,8 @@ lint: compile_commands.json
 # our sources in place (not ctui/, c-udsp/, gen/, contrib/); lint fails
 # on a file that isn't. A block drawn to scale sits between
 # "// clang-format off" and "// clang-format on"
-FMT_SRC = $(filter src/% apps/% plugins/% tests/% tools/%,\
-	$(shell git ls-files '*.c' '*.h' 2>/dev/null))
+FMT_SRC = $(wildcard $(filter src/% apps/% plugins/% tests/% tools/%,\
+	$(shell git ls-files -co --exclude-standard '*.c' '*.h' 2>/dev/null)))
 format:
 	clang-format -i $(FMT_SRC)
 
@@ -606,14 +607,14 @@ tools/vptr: tools/vptr.c gen/wlr-virtual-pointer-unstable-v1-client-protocol.h \
 
 # every remote-control command against a real kitty
 # (tools/check_kitty_rc.py runs it)
-tools/kitty_rc_live: tools/kitty_rc_live.c src/base/kittyctl.c src/base/json.c \
+tools/kitty_rc_live: tools/kitty_rc_live.c src/base/kittyctl.c src/base/json.c src/base/buf.c \
 		src/base/config.c $(CTUI_SRC)
 	$(CC) $(CFLAGS) -o $@ $^ -lm
 
 # a dev mail server: SMTP in, the caught mails over HTTP (tools/mailsink.c;
 # ctui-mail's sending against nothing real), on plugins/net's server side
 tools/mailsink: tools/mailsink.c $(NET_CLIENT_SRC) $(NET_SERVE_SRC) \
-		apps/mail/b64.c src/base/json.c $(CTUI_SRC)
+		apps/mail/b64.c src/base/json.c src/base/buf.c $(CTUI_SRC)
 	$(CC) $(CFLAGS) $(NET_CFLAGS) -Iapps/mail -o $@ $^ $(NET_LIBS) -lpthread -lm
 
 # one ctui-audio waveform redraw on a long take, stage by stage

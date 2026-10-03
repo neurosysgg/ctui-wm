@@ -3,7 +3,7 @@
 
 #include "opensearch.h"
 
-#include "base/json.h"
+#include "base/buf.h"
 #include "markup/xml.h"
 
 #include <ctype.h>
