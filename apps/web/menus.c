@@ -185,6 +185,9 @@ static void make(CTUI_WM_WEB_MENUBAR *mb, int menu,
   case CTUI_WM_WEB_MENU_EDIT:
     item(mb, "&Copy Address", "y", CTUI_WM_WEB_ACT_COPY, 0,
          st->shown ? 0 : off);
+    sep(mb);
+    item(mb, "Coo&kies for This Site...", "K", CTUI_WM_WEB_ACT_COOKIES, 0,
+         st->shown ? 0 : off);
     break;
   case CTUI_WM_WEB_MENU_VIEW:
     item(mb, "&Reload", "Ctrl+R", CTUI_WM_WEB_ACT_RELOAD, 0,

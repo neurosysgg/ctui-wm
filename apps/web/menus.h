@@ -50,6 +50,7 @@ enum {
   CTUI_WM_WEB_ACT_KEYS,
   CTUI_WM_WEB_ACT_ABOUT,
   CTUI_WM_WEB_ACT_PAGE_ITEM, /* arg the page's menu's item */
+  CTUI_WM_WEB_ACT_COOKIES,   /* the shown page's site's cookies decided */
 };
 
 /* an item's flags */

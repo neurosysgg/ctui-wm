@@ -125,6 +125,15 @@ static const struct {
      NULL},
     {"https://a.test/found?q=two+words", "text/html",
      "<title>Found</title><p>results</p>", NULL},
+    /* a sign-in form sent by POST, its action's query kept */
+    {"https://a.test/signin", "text/html",
+     "<title>Sign in</title><form method=post action=\"login?next=/x#f\">"
+     "<input name=user value=me><input type=password name=pass>"
+     "<input type=submit name=go value=\"Sign in\"></form>"
+     "<form method=post enctype=multipart/form-data action=up>"
+     "<input name=n value='a\"b'><input type=file name=f>"
+     "<button>Up</button></form>",
+     NULL},
     {"https://a.test/notsvg", "text/html",
      "<!DOCTYPE html><html><body><svg></svg></body></html>", NULL},
 };
@@ -142,7 +151,16 @@ static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
   __atomic_add_fetch(&g_asked, 1, __ATOMIC_SEQ_CST);
   snprintf(g_last, sizeof g_last, "%s", req->url);
   const char *type = NULL, *body = NULL, *moved = NULL;
-  if (!strcmp(req->url, "https://a.test/long")) {
+  static char posted[1024];
+  if (req->method && !strcmp(req->method, "POST")) {
+    /* what came, shown back */
+    snprintf(posted, sizeof posted,
+             "<title>Posted</title><p>to %s</p><p>as %s</p><pre>%.*s</pre>",
+             req->url, req->content_type ? req->content_type : "?",
+             (int)req->body_len, req->body ? req->body : "");
+    type = "text/html";
+    body = posted;
+  } else if (!strcmp(req->url, "https://a.test/long")) {
     type = "text/html";
     body = g_long;
   }
@@ -773,15 +791,20 @@ static CTUI_KEYPRESS_EVENT_DATA key(CTUI_KEYTYPE t, unsigned mods) {
 }
 
 /* the link standing for the shown page's element named name, -1 none */
-static int control_named(const CTUI_WM_PAGE *p, const char *name) {
+/* the link of the nth control named name, -1 */
+static int control_nth(const CTUI_WM_PAGE *p, const char *name, int nth) {
   const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
   for (int l = 0; d && l < p->view.lines.nlinks; l++) {
     int e = ctui_wm_markup_control(p->view.doc, l);
-    if (e >= 0 && !strcmp(ctui_wm_dom_name(d, e), name)) {
+    if (e >= 0 && !strcmp(ctui_wm_dom_name(d, e), name) && nth-- == 0) {
       return l;
     }
   }
   return -1;
+}
+
+static int control_named(const CTUI_WM_PAGE *p, const char *name) {
+  return control_nth(p, name, 0);
 }
 
 /* forms: Enter on a field asks the app for its text, which sends its
@@ -817,6 +840,60 @@ static void test_form(CTUI_WM_FETCH *fx) {
   CTUI_TEST_ASSERT(ctui_wm_page_back(&p) && settle(&p) &&
                        !has_line(&p, "inside it"),
                    "back: the form page as it came");
+  ctui_wm_page_free(&p);
+}
+
+static void test_post(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.reader = 0;
+  ctui_wm_page_open(&p, "https://a.test/signin");
+  settle(&p);
+  CTUI_KEYPRESS_EVENT_DATA enter = key(CTUI_KEY_ENTER, 0);
+  int pass = control_nth(&p, "input", 1);
+  CTUI_TEST_ASSERT(pass >= 0 && (p.view.sel = pass, 1) &&
+                       ctui_wm_page_key(&p, &enter) == CTUI_WM_PAGE_FIELD,
+                   "the password field asks for its text");
+  int asked = g_asked;
+  CTUI_TEST_ASSERT(ctui_wm_page_field_text(&p, "a b&c") == CTUI_WM_PAGE_POST &&
+                       p.post_url && !p.job && g_asked == asked,
+                   "Enter in it: a POST waiting for the app, nothing sent");
+  CTUI_TEST_ASSERT(
+      p.post_url && !strcmp(p.post_url, "https://a.test/login?next=/x") &&
+          !strcmp(p.post_body, "user=me&pass=a+b%26c&go=Sign+in") &&
+          !strcmp(p.post_type, "application/x-www-form-urlencoded"),
+      "its action (query kept, fragment not), the fields "
+      "urlencoded with the submit button: %s %s",
+      p.post_url ? p.post_url : "-", p.post_body ? p.post_body : "-");
+  CTUI_TEST_ASSERT(ctui_wm_page_post(&p) == 0 && !p.post_url && settle(&p) &&
+                       !strcmp(p.title, "Posted") &&
+                       has_line(&p, "user=me&pass=a+b%26c&go=Sign+in") &&
+                       p.nback == 1,
+                   "sent: its reply shown, the form page on the back stack");
+  CTUI_TEST_ASSERT(ctui_wm_page_post(&p) == -1, "nothing waits now");
+  CTUI_TEST_ASSERT(ctui_wm_page_back(&p) && settle(&p) &&
+                       !strcmp(p.title, "Sign in"),
+                   "back: the form again");
+  p.view.sel = control_named(&p, "button");
+  CTUI_TEST_ASSERT(
+      ctui_wm_page_key(&p, &enter) == CTUI_WM_PAGE_POST && p.post_body &&
+          !strncmp(p.post_type, "multipart/form-data; boundary=----ctui-web-",
+                   43),
+      "multipart: its boundary in the type");
+  const char *b = p.post_type + 30;
+  char want[512];
+  snprintf(want, sizeof want,
+           "--%s\r\nContent-Disposition: form-data; name=\"n\"\r\n\r\na\"b\r\n"
+           "--%s\r\nContent-Disposition: form-data; name=\"f\"; "
+           "filename=\"\"\r\nContent-Type: application/octet-stream\r\n\r\n\r\n"
+           "--%s--\r\n",
+           b, b, b);
+  CTUI_TEST_ASSERT(p.post_body && !strcmp(p.post_body, want) &&
+                       p.post_len == strlen(want),
+                   "... each field a part, a file input empty: %s",
+                   p.post_body ? p.post_body : "-");
+  ctui_wm_page_post_drop(&p);
+  CTUI_TEST_ASSERT(!p.post_url && !p.post_body, "dropped");
   ctui_wm_page_free(&p);
 }
 
@@ -1097,6 +1174,7 @@ int main(void) {
   test_go(fx);
   test_aim(fx);
   test_form(fx);
+  test_post(fx);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

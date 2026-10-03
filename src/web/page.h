@@ -168,6 +168,15 @@ typedef struct {
   const char *form_body;
   int form_reader;
   int field; /* the text field the app asks the text of (FIELD), -1 none */
+  /* the site its requests are made for, for cookies (fetch_as()): "" the
+   * page's own (each hop's), the shown page's site for its sheets and
+   * pictures; a frame's page is given its top page's by the app */
+  char party[256];
+  /* a form sent by POST, waiting for the app's word (PAGE_POST): where to,
+   * what (post_len bytes), its Content-Type */
+  char *post_url, *post_body;
+  size_t post_len;
+  char post_type[96];
 } CTUI_WM_PAGE;
 
 /* a message for the dev console's Console (and ctui.log) */
@@ -186,6 +195,12 @@ void ctui_wm_page_free(CTUI_WM_PAGE *p);
  * only scrolled), the page shown now going onto the back stack once it
  * comes. 0, or -1 (not http(s): nothing done; out of memory) */
 int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url);
+/* the form waiting (PAGE_POST) sent: its reply shown as a followed link's
+ * (the page now on the back stack), a redirect after it a GET; 0, or -1
+ * (none waits, no memory). Either way it no longer waits. */
+int ctui_wm_page_post(CTUI_WM_PAGE *p);
+/* the form waiting dropped (not sent) */
+void ctui_wm_page_post_drop(CTUI_WM_PAGE *p);
 /* the shown page fetched again past the cache */
 int ctui_wm_page_reload(CTUI_WM_PAGE *p);
 /* stops the fetch running */
@@ -256,7 +271,8 @@ enum {
   CTUI_WM_PAGE_START,    /* back with nothing before: the app's (ctui-feeds
                           * goes back to the item's text) */
   CTUI_WM_PAGE_FIELD,    /* a text field followed: the app's (p->field) */
-  CTUI_WM_PAGE_POST,     /* a form that is sent by POST: not done */
+  CTUI_WM_PAGE_POST,     /* a form sent by POST: waiting in p->post_*
+                          * for the app's ctui_wm_page_post() (or _drop) */
 };
 
 /* the view's keys, and Enter (follow the selected link), Backspace /

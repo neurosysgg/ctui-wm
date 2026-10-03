@@ -15,6 +15,13 @@ starting "FAIL" should not -- if you can read a FAIL, that case is broken.
 /import's log: imp/main.css, then what it imports (deep/two.css after
 one.css, from imp/deep/), never print.css or late.css.
 
+/signin tries cookies and POST forms (a sign-in over plain http: the
+"Security Information" box, then the cookie choice; /account says who
+you are from the cookie, its picture comes from localhost -- another
+site, so its request must carry no cookie: the log shows every Cookie
+header sent). /greet sets a cookie on a plain GET (the "wants to set
+cookies: K" hint).
+
 /slow.css answers after --slow ms (default 3000): /slow shows first
 without it, then is laid out again when it comes -- scroll down before it
 does and your place should stay. Everything is sent with Cache-Control:
@@ -39,6 +46,7 @@ def page(title, body, head=""):
             "<a href=\"/boxes\">boxes</a> · "
             "<a href=\"/forms\">forms</a> · "
             "<a href=\"/chips\">chips</a> · "
+            "<a href=\"/signin\">signin</a> · "
             "<a href=\"/reader\">reader</a></nav>"
             "<article><h1>%s</h1>%s</article></body></html>"
             % (title, head, title, body))
@@ -389,23 +397,110 @@ SHEETS = {
 }
 
 
+PAGES["/signin"] = page("Sign in", """
+<p>A form sent by POST over plain http: ctui-web asks first (Security
+Information), and about cookies for 127.0.0.1 if it isn't decided yet.</p>
+<form method=post action="/signin?from=form">
+<p>Name: <input name=user value="ada"></p>
+<p>Password: <input type=password name=pass></p>
+<p><input type=submit value="Sign in"></p></form>
+<p>A multipart form, echoed back:</p>
+<form method=post enctype=multipart/form-data action=/echo>
+<p><input name=note value="a &quot;quoted&quot; note">
+<input type=file name=doc> <button>Send</button></p></form>
+""")
+
+PAGES["/greet"] = page("Greet", """
+<p>This page set a cookie (greet=hello) on a plain GET: an undecided site's
+is dropped, and the status line says so once -- K decides.</p>
+<p><a href="/account">account</a></p>
+""")
+
+
+def account(cookie, port):
+    who = None
+    for part in (cookie or "").split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == "sid" and v:
+            who = v
+    body = ("<p>OK signed in as <b>%s</b> (the cookie came back).</p>"
+            "<form method=post action=/signout><button>Sign out</button>"
+            "</form>" % who if who else
+            "<p>Not signed in: no cookie came. <a href=/signin>sign in</a>"
+            "</p>")
+    body += ("<p>A picture from another site (localhost): its request must "
+             "carry no cookie.</p><img src=\"http://localhost:%d/pic.svg\" "
+             "alt=\"another site's picture\">" % port)
+    return page("Account", body)
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stderr.write("%s  %s\n" % (time.strftime("%H:%M:%S"),
                                         fmt % args))
 
-    def send(self, code, ctype, body):
+    def send(self, code, ctype, body, extra=()):
         data = body.encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-cache")
+        for k, v in extra:
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
+
+    def cookie(self):
+        c = self.headers.get("Cookie")
+        if c:
+            sys.stderr.write("          Cookie: %s  (%s %s)\n"
+                             % (c, self.command, self.path))
+        return c
+
+    def do_POST(self):
+        path = self.path.split("?")[0]
+        n = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(n).decode("utf-8", "replace")
+        self.cookie()
+        sys.stderr.write("          body (%s): %r\n"
+                         % (self.headers.get("Content-Type"), body))
+        if path == "/signin":
+            from urllib.parse import parse_qs
+            user = parse_qs(body).get("user", [""])[0]
+            self.send(303, "text/html", "", [
+                ("Location", "/account"),
+                ("Set-Cookie", "sid=%s; Path=/; HttpOnly; SameSite=Lax"
+                 % (user or "nobody"))])
+        elif path == "/signout":
+            self.send(303, "text/html", "", [
+                ("Location", "/account"),
+                ("Set-Cookie", "sid=; Path=/; Max-Age=0")])
+        elif path == "/echo":
+            from html import escape
+            self.send(200, "text/html; charset=utf-8", page(
+                "Echo", "<p>Content-Type: %s</p><pre>%s</pre>"
+                % (escape(self.headers.get("Content-Type") or ""),
+                   escape(body))))
+        else:
+            self.send(404, "text/html", "<p>no such form</p>")
 
     def do_GET(self):
         path = self.path.split("?")[0].split("#")[0]
         port = self.server.server_address[1]
+        cookie = self.cookie()
+        if path == "/account":
+            self.send(200, "text/html; charset=utf-8", account(cookie, port))
+            return
+        if path == "/greet":
+            self.send(200, "text/html; charset=utf-8", PAGES[path],
+                      [("Set-Cookie", "greet=hello; Path=/")])
+            return
+        if path == "/pic.svg":
+            self.send(200, "image/svg+xml",
+                      "<svg xmlns='http://www.w3.org/2000/svg' width='40' "
+                      "height='20'><rect width='40' height='20' fill='teal'/>"
+                      "</svg>", [("Set-Cookie", "third=party")])
+            return
         if path == "/slow.css":
             time.sleep(SLOW_MS / 1000)
         if path in PAGES:

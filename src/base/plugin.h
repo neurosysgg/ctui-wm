@@ -112,6 +112,13 @@ typedef struct {
    * read; NULL: not wanted. A redirect's body isn't counted. */
   void (*progress)(void *ctx, size_t got, size_t total);
   void *progress_ctx;
+  /* cookies (ctui-web's jar), on the calling thread: before each request
+   * (a redirect's too) the Cookie header's value for its URL into out
+   * (its length; 0 = none), and each reply's header lines (a redirect's
+   * too) handed over with the URL they answered; NULL: none */
+  size_t (*cookie)(void *ctx, const char *url, char *out, size_t cap);
+  void (*replied)(void *ctx, const char *url, const char *headers, size_t len);
+  void *cookie_ctx;
 } CTUI_WM_HTTP_REQ;
 
 typedef struct {
@@ -138,7 +145,8 @@ typedef struct {
 } CTUI_WM_HTTP_SINK;
 
 typedef struct {
-  /* req, following up to 5 redirects (a GET's; others come back as
+  /* req, following up to 5 redirects (a GET's; a POST's 301 / 302 /
+   * 303 as a GET without its body, as browsers do; others come back as
    * they are). 0 when a reply came, whatever its status (rep filled), or
    * -1 with why in err ("resolving X: ...", "timed out", "TLS: ...") */
   int (*http)(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep, char *err,

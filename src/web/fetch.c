@@ -4,6 +4,7 @@
 #include "web/fetch.h"
 
 #include "web/cache.h"
+#include "web/cookies.h"
 #include "web/feed.h"
 
 #include "ctui.h"
@@ -43,6 +44,10 @@ struct JOB {
    * body got (under the lock) */
   char *path;
   long long got, total;
+  /* the site it's made for, for cookies ("" each hop's own; NULL: none),
+   * and whether one went or came (then it isn't cached) */
+  char *party;
+  int cookied;
 };
 
 /* a host's pacing */
@@ -66,7 +71,8 @@ struct CTUI_WM_FETCH {
   const CTUI_WM_NET_OPS *net;
   char *cache_dir;
   HOST *hosts;
-  int gap_ms; /* every host's without its own */
+  int gap_ms;           /* every host's without its own */
+  CTUI_WM_COOKIES *jar; /* NULL: no cookies */
 };
 
 static void job_free(JOB *j) {
@@ -75,6 +81,7 @@ static void job_free(JOB *j) {
   free(j->content_type);
   free(j->body);
   free(j->path);
+  free(j->party);
   for (char **h = j->headers; h && *h; h++) {
     free(*h);
   }
@@ -116,6 +123,7 @@ static void destroy(CTUI_WM_FETCH *f) {
   pthread_mutex_destroy(&f->mu);
   pthread_cond_destroy(&f->cv);
   free(f->cache_dir);
+  ctui_wm_cookies_free(f->jar);
   for (HOST *h = f->hosts, *next; h; h = next) {
     next = h->next;
     free(h);
@@ -163,6 +171,14 @@ static long long mono_ms(void) {
 /* the cache looked at: 1 if a fresh copy answered (j->c and j->have keep
  * what it had otherwise) */
 static int look(CTUI_WM_FETCH *f, JOB *j) {
+  /* a request carrying cookies is someone's own: not from the cache (nor
+   * into it) */
+  char ck[64];
+  if (j->cache && j->party && f->jar &&
+      ctui_wm_cookies_header(f->jar, j->url, j->party[0] ? j->party : NULL,
+                             (long long)time(NULL), ck, sizeof ck)) {
+    j->cache = 0;
+  }
   j->have = j->cache && f->cache_dir &&
             ctui_wm_cache_get(f->cache_dir, j->url, &j->c);
   if (j->have && ctui_wm_cache_fresh(&j->c, (long long)time(NULL))) {
@@ -365,6 +381,23 @@ typedef struct {
   JOB *j;
 } GOT;
 
+/* the jar's, for a job made for a party */
+static size_t job_cookie(void *ctx, const char *url, char *out, size_t cap) {
+  GOT *g = ctx;
+  size_t n = ctui_wm_cookies_header(g->f->jar, url,
+                                    g->j->party[0] ? g->j->party : NULL,
+                                    (long long)time(NULL), out, cap);
+  g->j->cookied |= n > 0;
+  return n;
+}
+
+static void job_replied(void *ctx, const char *url, const char *h, size_t n) {
+  GOT *g = ctx;
+  g->j->cookied |=
+      ctui_wm_cookies_take(g->f->jar, url, g->j->party[0] ? g->j->party : NULL,
+                           h, n, (long long)time(NULL)) > 0;
+}
+
 static void got_more(void *ctx, size_t got, size_t total) {
   GOT *g = ctx;
   pthread_mutex_lock(&g->f->mu);
@@ -420,6 +453,11 @@ static void net(CTUI_WM_FETCH *f, JOB *j) {
   GOT g = {f, j};
   req.progress = got_more;
   req.progress_ctx = &g;
+  if (f->jar && j->party) {
+    req.cookie = job_cookie;
+    req.replied = job_replied;
+    req.cookie_ctx = &g;
+  }
   CTUI_WM_HTTP_REPLY rep;
   int rc = f->net->http(&req, &rep, r->err, sizeof r->err);
   free(hs);
@@ -459,7 +497,7 @@ static void net(CTUI_WM_FETCH *f, JOB *j) {
     r->url = strdup(rep.url);
   }
   header(f, &rep, "Content-Type", r->type, sizeof r->type);
-  if (cache && store && rep.status == 200) {
+  if (cache && store && rep.status == 200 && !j->cookied) {
     CTUI_WM_CACHED n = {.body = rep.body,
                         .len = rep.len,
                         .fetched = now,
@@ -752,9 +790,10 @@ void ctui_wm_fetch_free(CTUI_WM_FETCH *f) {
 
 static char *dup_or_null(const char *s) { return s ? strdup(s) : NULL; }
 
-/* req queued as a job (path: a download's file, taken over) */
+/* req queued as a job (path: a download's file, taken over; party as
+ * ctui_wm_fetch_as()) */
 static unsigned queue(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req, int cache,
-                      void *ctx, char *path) {
+                      void *ctx, char *path, const char *party) {
   JOB *j = calloc(1, sizeof *j);
   if (!j) {
     return 0;
@@ -777,8 +816,9 @@ static unsigned queue(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req, int cache,
       ctui_wm_fetch_host(req->url, j->host, sizeof j->host) != 0) {
     j->host[0] = '\0';
   }
+  j->party = dup_or_null(party);
   int oom = !j->url || !j->headers || (req->method && !j->method) ||
-            (req->content_type && !j->content_type);
+            (req->content_type && !j->content_type) || (party && !j->party);
   for (size_t i = 0; !oom && i < nh; i++) {
     oom = !(j->headers[i] = strdup(req->headers[i]));
   }
@@ -812,7 +852,20 @@ static unsigned queue(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req, int cache,
 
 unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
                            int cache, void *ctx) {
-  return queue(f, req, cache, ctx, NULL);
+  return queue(f, req, cache, ctx, NULL, NULL);
+}
+
+unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+                          int cache, const char *party, void *ctx) {
+  return queue(f, req, cache, ctx, NULL, party);
+}
+
+void ctui_wm_fetch_cookies(CTUI_WM_FETCH *f, CTUI_WM_COOKIES *jar) {
+  pthread_mutex_lock(&f->mu);
+  CTUI_WM_COOKIES *old = f->jar;
+  f->jar = jar;
+  pthread_mutex_unlock(&f->mu);
+  ctui_wm_cookies_free(old);
 }
 
 unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
@@ -830,7 +883,7 @@ unsigned ctui_wm_fetch_download(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
   get.body = NULL;
   get.body_len = 0;
   get.max = 0;
-  unsigned id = queue(f, &get, 0, ctx, p);
+  unsigned id = queue(f, &get, 0, ctx, p, NULL);
   if (!id) {
     free(p);
   }

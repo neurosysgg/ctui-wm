@@ -2,6 +2,7 @@
 #define CTUI_WM_WEB_FETCH_H
 
 #include "base/plugin.h"
+#include "web/cookies.h"
 
 #include <stddef.h>
 
@@ -71,6 +72,17 @@ int ctui_wm_fetch_host(const char *url, char *out, size_t cap);
  * or 0 without memory */
 unsigned ctui_wm_fetch_get(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
                            int cache, void *ctx);
+/* the same, made for party, with cookies (cookies.h, the jar set with
+ * ctui_wm_fetch_cookies()): a site (the page's own, for its sheets and
+ * pictures), "" (a page: each hop's own site), NULL (none: fetch_get()).
+ * One carrying a cookie, or taking one, isn't answered from the cache nor
+ * kept in it. */
+unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
+                          int cache, const char *party, void *ctx);
+/* the cookie jar the requests made with fetch_as() use (taken over: freed,
+ * saved, with the fetcher once its last request has finished); set it
+ * before the first request */
+void ctui_wm_fetch_cookies(CTUI_WM_FETCH *f, CTUI_WM_COOKIES *jar);
 /* req's body downloaded into the file path (a GET, never cached, paced
  * like the rest): grown in "PATH.part" and renamed to path once whole; a
  * .part left from before (a failure, a cancel) is resumed with a Range

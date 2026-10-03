@@ -1914,6 +1914,75 @@ Estimate: a session each.
 
 ## Session log
 
+Session 138 (2026-10-03): cookies and POST forms (logins), the last of
+session 134's "90s gaps" (PLAN.md "ctui-web as a 90s browser").
+- **The privacy questions, settled with the user first** (all four
+  answered with the recommended option): cookies live in memory for the
+  session, on disk only for sites you say "keep me signed in" to
+  (`cookies.txt`, Netscape's format, 0600); a site gets none until
+  asked about (dropped, the status line says so once, `K` decides), the
+  decisions a small editable file; a POST over https to a decided site
+  goes at once, over plain http a box warns first; cookies go with the
+  page and its own site's sheets and pictures only (frames: the top
+  page's site), another site's never, nor kept.
+- **Built**: `src/web/cookies.{c,h}` -- the jar (locked: fetch's
+  workers call it), sites by a heuristic (no public suffix list on the
+  system: two labels, three under a country's second level and under
+  per-user hosting suffixes), Set-Cookie parsed (RFC 6265: Domain within
+  the site, default path, Max-Age over Expires, the lenient date parse,
+  Secure / `__Host-` / `__Secure-`, 400 days at most, 60 a site and
+  3000 in all, the oldest go), the Cookie header (longer paths first),
+  decisions (ask / allow / keep / never) in
+  `$XDG_STATE_HOME/ctui-web/cookie-sites`, kept ones in `cookies.txt`
+  beside it (written when they changed, atomically). `plugins/net`: a
+  per-hop hook in `CTUI_WM_HTTP_REQ` (`cookie` before each request,
+  `replied` with each reply's headers, a redirect's too: a sign-in's
+  302 sets the cookie the next page needs), a POST's 301 / 302 / 303
+  followed as a GET without its body (browsers do; ctui-mail's and
+  ctui-qobuz's POSTs answer 200, unchanged). `src/web/fetch`:
+  `ctui_wm_fetch_cookies()` (the jar, taken over: freed with the
+  fetcher), `ctui_wm_fetch_as(party)` ("" each hop's own site, a site,
+  NULL none); a request that carried or took a cookie skips the disk
+  cache both ways. markup's form submit: a POST's body
+  (`CTUI_WM_MARKUP_DID.body` / `.type`: urlencoded, multipart/form-data
+  with a boundary hashed from the fields, text/plain; a file input sent
+  empty; the action's query kept). page.c: `CTUI_WM_PAGE_POST` now
+  means "waiting": `post_url` / `post_body` / `post_type`, sent with
+  `ctui_wm_page_post()` (the reply as a followed link's, never cached)
+  or dropped; `CTUI_WM_PAGE.party` (a frame's: its top page's site), the
+  sheets and pictures fetched for the shown page's site. ctui-web: the
+  POST box (ctui's dialog, "Security Information" over http: Keep me
+  signed in / This session / Never / Cancel, or Send Anyway / Cancel),
+  `K` and Edit > Cookies for This Site... (state, count; Keep / This
+  session / Never / Sign out; newly allowed: the page fetched again),
+  the hint once a visit, the jar saved after each batch of results and
+  at exit.
+- **Fuzz found a real one**: a Set-Cookie's `Path=` holding a line break
+  and tabs went into cookies.txt as is -- a second line, a cookie of the
+  page's own making for any kept site. Control characters in a name,
+  value or attribute now refuse the cookie (RFC 6265bis), cookies.txt's
+  lines too; regression test in cookies_test.
+- **Checked**: tests/cookies_test.c (53), net_test's sign-in (POST ->
+  303 + Set-Cookie -> GET carrying it, both replies' headers handed
+  over), page_test's test_post (urlencoded with the submit button,
+  multipart's parts, waiting / sent / dropped, back), markup_test's POST
+  body, webmenus' Edit. tools/css_site.py: `/signin` (a POST over http,
+  303 + cookie, `/account` saying who you are, a picture from
+  localhost -- another site --, `/signout`, a multipart `/echo`) and
+  `/greet` (a cookie on a GET); its log prints every Cookie header and
+  POST body. Headless (pty_harness): the box over http, This session ->
+  `/account` "signed in as ada", the log shows `Cookie: sid=ada` on
+  that GET only; `localhost/greet` -> the hint, K -> Keep -> reloaded,
+  `cookies.txt` written 0600, sent again on the next start. Tests
+  4520/0, SAN 4520/0, lint clean, fuzz cookies (8 min) + markup clean
+  (tools/fuzz/cookies.c new; markup's harness frees the body).
+  Not done: a file input's file (no picker), `SameSite` beyond ours
+  (stricter: no cross-site cookies at all), the decisions edited while
+  ctui-web runs are overwritten by its next decision, a 307 / 308 after
+  a POST comes back unfollowed, a frame's own page's party is fixed when
+  the frame is made.
+  User-confirmed ("confirmed working"), committed.
+
 Session 137 (2026-10-03): a study, the JS companion of web-subset
 (notes/js-subset.md): Chrome's feature counters (XHR 74% / fetch 72%
 of page loads), the Web Almanac 2024 JS chapter, and a scan of 46 real

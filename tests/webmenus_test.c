@@ -130,8 +130,10 @@ static void test_menus(void) {
   st.shown = 0;
   st.npages = 0;
   ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_EDIT, &st);
-  CTUI_TEST_ASSERT(mb.n == 1 && mb.sel == -1, "nothing shown: Edit's Copy "
-                                              "greyed, no cursor");
+  CTUI_TEST_ASSERT(mb.n == 3 && mb.sel == -1 &&
+                       mb.items[2].act == CTUI_WM_WEB_ACT_COOKIES &&
+                       (mb.items[2].flags & CTUI_WM_WEB_ITEM_OFF),
+                   "nothing shown: Edit's Copy and Cookies greyed, no cursor");
   k = key(CTUI_KEY_ENTER, 0, 0);
   CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 1 &&
                        act == CTUI_WM_WEB_ACT_NONE,

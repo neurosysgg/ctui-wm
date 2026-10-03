@@ -89,15 +89,49 @@ text field is typed into in the Location field, its label in place of
 "Location:" (without a look: shown while the field is empty) -- Enter
 sets it, Esc leaves it as it was; like a browser, Enter sends the form
 when it has a submit button or the field is the only one to type in. A
-form is sent by GET: the page its fields make an address of opens
+form sent by GET opens the page its fields make an address of
 (`?q=tea+cake`, back goes to the form as it came); one sent by POST (a
-login) isn't yet -- the status bar says so, `o` opens the page in your
-browser. What you've done to a page is kept while it's shown, and its
+sign-in, a comment) sends its fields -- urlencoded, or as
+`multipart/form-data` / `text/plain` when its `enctype` says (a file
+input goes empty: there's no picking a file) -- and shows the reply, the
+form left on the back stack; a redirect after it (the page a sign-in
+leads to) is fetched by GET. Over https to a site already decided about
+(cookies, below) it goes at once; else a box asks first: about cookies,
+when the site isn't decided yet (a sign-in needs them), and with 90s
+Netscape's "Security Information" when it goes over plain http (what's
+typed, a password too, can be read on the way). What you've done to a page is kept while it's shown, and its
 CSS sees it: a menu shown by a hidden check box (`#nav:checked ~ ul`,
 a label as its handle) opens and closes. With a look, the selected control has 95's dotted
 rectangle round its label (a lone radio button or check box round
 itself). Reader mode leaves forms out; other apps showing HTML (mails,
 READMEs) don't make links of them.
+
+**Cookies** are asked for, site by site. A site (`github.com`;
+`bbc.co.uk`; `alice.github.io`) keeps none until you say: what it tries
+to set is dropped, and the status line says so once (`github.com wants
+cookies: K decides`). `K` (Edit > Cookies for This Site...) shows what
+the shown page's site may do and how many it holds, and changes it:
+**Keep signed in** (its cookies in memory and written to
+`~/.local/state/ctui-web/cookies.txt`, Netscape's format, yours alone:
+0600 -- session cookies too, so a sign-in lasts), **This session**
+(in memory, gone when ctui-web closes), **Never** (dropped, not asked
+about again), **Sign out** (its cookies dropped now, the decision kept).
+Allowing one fetches the page again so it can set them. Sending a POST
+form to an undecided site asks the same. Only the site you're on gets
+its cookies: the page and its own sheets and pictures carry them, and a
+page in frames counts as the top page's site -- another site's request
+(a CDN, a tracker's pixel, a frame from elsewhere) never carries one nor
+keeps what it sets. A request that carried a cookie (or took one) isn't
+answered from the disk cache nor kept in it: what you see signed in
+isn't on disk. The decisions are `~/.local/state/ctui-web/cookie-sites`,
+a line each (`keep github.com`, `allow lobste.rs`, `never example.com`),
+yours to edit while ctui-web is closed. No JavaScript means no
+`document.cookie`; `Secure` ones go over https only, `__Host-` /
+`__Secure-` names are held to their rules, and a cookie with a control
+character in it is refused. A "site" is worked out without the public
+suffix list (none is installed to read): the last two labels, three under
+a country's second level (`co.uk`, `com.au`) and under hosts that give
+each user a name (`github.io`, `pages.dev`, `netlify.app`, ...).
 
 **Pictures**, there too: a page's images (PNG, JPEG, GIF and WebP --
 animated ones play: kitty runs their frames itself, up to 200 of them
@@ -282,6 +316,7 @@ through the pages before the frameset.
 | t / F12 | the dev console under the page (below) |
 | Esc | stop a page coming; else close the console, then clear what's marked |
 | ctrl+d | bookmark the page |
+| K | the site's cookies: keep signed in, this session, never, sign out |
 | F10, alt+f / e / v / g / b / h | the menus |
 | q | quit |
 

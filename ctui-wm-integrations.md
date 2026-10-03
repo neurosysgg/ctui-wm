@@ -23,7 +23,9 @@ the thumbnail path, PipeWire playback (ctui-audio) -- and what's missing.
 Every source below was probed on 2026-09-28 with a plain HTTP/1.1 GET/POST,
 `User-Agent: ctui-wm`, `Accept-Encoding: identity`, no cookies, no JS:
 what our client sent then (since session 134 it offers gzip and keeps
-connections open).
+connections open; since session 138 ctui-web sends a site's own cookies
+once you've allowed it -- docs/web.md "Cookies" -- everything else
+still none).
 
 ### Sources, probed
 

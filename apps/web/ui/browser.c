@@ -25,12 +25,14 @@
 #include "base/sites.h"
 #include "look/control.h"
 #include "web/cache.h"
+#include "web/cookies.h"
 #include "web/fetch.h"
 #include "web/page.h"
 #include "web/url.h"
 #include "widgets/drawn.h"
 
 #include "ctui.h"
+#include "widgets/dialog.h"
 #include "widgets/entry.h"
 
 #include <stdarg.h>
@@ -76,6 +78,15 @@ static CTUI_WIDGET g_menu_w;
 static CTUI_WM_DRAWN_UNDER g_menu_under;
 static CTUI_WM_BOOKMARKS g_bookmarks;
 static CTUI_WM_FETCH *g_fx;
+/* the cookies (web/cookies.h; the fetcher's, which frees it) and the box
+ * that asks about them and about a form sent in the clear */
+static CTUI_WM_COOKIES *g_jar;
+static CTUI_DIALOG g_dlg;
+static CTUI_WIDGET g_dlg_w;
+enum { DLG_POST, DLG_SITE };
+static int g_dlg_kind;
+static CTUI_WM_PAGE *g_dlg_page; /* DLG_POST's: whose form waits */
+static char g_dlg_site[256], g_dlg_text[768];
 /* the sites whose results and wiki articles are pages of ours */
 static CTUI_WM_SITES g_sites;
 static const CTUI_WM_PAGE_SOURCE g_source = {.resolve = ctui_wm_results_resolve,
@@ -614,6 +625,7 @@ static int page_menu(int link) {
 static void edit(int on);
 static void go_home(void);
 static void did(int what);
+static void site_ask(void);
 
 /* Help's pages: ctui-web's own, shown like a page */
 static const char KEYS_PAGE[] =
@@ -635,6 +647,8 @@ static const char KEYS_PAGE[] =
     "<tr><td>o<td>the link (else the page) in your browser"
     "<tr><td>y<td>copy the link's (else the page's) address"
     "<tr><td>Ctrl+D<td>bookmark the page"
+    "<tr><td>K<td>the page's site's cookies: kept signed in, this session, "
+    "never, or sign out"
     "<tr><td>F10, Alt+F/E/V/G/B/H<td>the menus"
     "<tr><td>q<td>quit</table></body></html>";
 
@@ -661,6 +675,9 @@ static void menu_act(int act, int arg) {
     break;
   case CTUI_WM_WEB_ACT_QUIT:
     ctui_app_quit();
+    break;
+  case CTUI_WM_WEB_ACT_COOKIES:
+    site_ask();
     break;
   case CTUI_WM_WEB_ACT_COPY:
     if (ctui_wm_page_link(pg(), url, sizeof url) == 0) {
@@ -1330,6 +1347,176 @@ static void field_edit(void) {
   status(0, "");
 }
 
+/* --- cookies and forms sent (the privacy rules: web/cookies.h) --- */
+
+static const char *const POLICY_SAYS[] = {
+    "not decided: its cookies are dropped", "allowed till ctui-web closes",
+    "kept signed in (on disk)", "never allowed"};
+
+/* p's form sent */
+static void post_send(CTUI_WM_PAGE *p) {
+  char site[256];
+  if (ctui_wm_page_post(p) != 0) {
+    status(1, "the form can't be sent");
+  } else if (g_jar && ctui_wm_cookies_url_site(p->want ? p->want : "", site,
+                                               sizeof site) == 0) {
+    status(0, "form sent to %s", site);
+  }
+}
+
+/* p's form waiting: sent at once over https to a site decided about,
+ * else asked about first -- cookies for an undecided site (a sign-in
+ * wants them), a plain http connection (what's typed can be read on
+ * the way) */
+static void post_ask(CTUI_WM_PAGE *p) {
+  if (!p->post_url) {
+    return;
+  }
+  int plain = !strncasecmp(p->post_url, "http://", 7);
+  int policy = CTUI_WM_COOKIES_NEVER;
+  if (g_jar && ctui_wm_cookies_url_site(p->post_url, g_dlg_site,
+                                        sizeof g_dlg_site) == 0) {
+    policy = ctui_wm_cookies_policy(g_jar, g_dlg_site);
+  }
+  if (!plain && policy != CTUI_WM_COOKIES_ASK) {
+    post_send(p);
+    return;
+  }
+  const char *clear =
+      plain ? "This form goes over a plain connection (http): what's in it, "
+              "a password too, can be read on the way."
+            : "";
+  g_dlg = (CTUI_DIALOG){.title = plain ? "Security Information" : "Cookies",
+                        .text = g_dlg_text,
+                        .progress = -1,
+                        .width = 60,
+                        .style = &g_sh->style,
+                        .open = 1};
+  if (policy == CTUI_WM_COOKIES_ASK) {
+    snprintf(g_dlg_text, sizeof g_dlg_text,
+             "Sending this form to %s. If it signs you in, the site needs "
+             "cookies to know you from page to page: kept signed in (on disk "
+             "till you sign out), for this session, or never. %s",
+             g_dlg_site, clear);
+    g_dlg.buttons[0] = "Keep me signed in";
+    g_dlg.buttons[1] = "This session";
+    g_dlg.buttons[2] = "Never";
+    g_dlg.buttons[3] = "Cancel";
+    g_dlg.button_count = 4;
+    g_dlg.focus = 1;
+  } else {
+    snprintf(g_dlg_text, sizeof g_dlg_text, "%s Send it anyway?", clear);
+    g_dlg.buttons[0] = "Send Anyway";
+    g_dlg.buttons[1] = "Cancel";
+    g_dlg.button_count = 2;
+    g_dlg.focus = 1;
+  }
+  g_dlg_kind = DLG_POST;
+  g_dlg_page = p;
+}
+
+/* the shown page's site's cookies: what they are now, and a choice */
+static void site_ask(void) {
+  const char *u = pg()->cur.url;
+  if (!g_jar || !u ||
+      ctui_wm_cookies_url_site(u, g_dlg_site, sizeof g_dlg_site) != 0) {
+    status(1, "this page has no site to keep cookies for");
+    return;
+  }
+  int policy = ctui_wm_cookies_policy(g_jar, g_dlg_site);
+  int n = ctui_wm_cookies_count(g_jar, g_dlg_site, (long long)time(NULL));
+  int wanted = ctui_wm_cookies_wanted(g_jar, g_dlg_site);
+  snprintf(g_dlg_text, sizeof g_dlg_text,
+           "%s: %s; %d cookie%s held.%s Another site's cookies are never "
+           "kept nor sent, whatever this says.",
+           g_dlg_site, POLICY_SAYS[policy], n, n == 1 ? "" : "s",
+           wanted ? " It has tried to set some." : "");
+  ctui_wm_cookies_asked(g_jar, g_dlg_site);
+  g_dlg = (CTUI_DIALOG){.title = "Cookies",
+                        .text = g_dlg_text,
+                        .buttons = {"Keep signed in", "This session", "Never",
+                                    "Sign out", "Cancel"},
+                        .button_count = 5,
+                        .focus = 4,
+                        .progress = -1,
+                        .width = 60,
+                        .style = &g_sh->style,
+                        .open = 1};
+  g_dlg_kind = DLG_SITE;
+}
+
+/* the box answered: button (-1 cancelled) */
+static void dlg_done(int button) {
+  static const int POLICY[] = {CTUI_WM_COOKIES_KEEP, CTUI_WM_COOKIES_ALLOW,
+                               CTUI_WM_COOKIES_NEVER};
+  if (g_dlg_kind == DLG_POST) {
+    CTUI_WM_PAGE *p = g_dlg_page;
+    g_dlg_page = NULL;
+    int cancel = button < 0 || button == g_dlg.button_count - 1;
+    if (cancel) {
+      ctui_wm_page_post_drop(p);
+      status(0, "the form wasn't sent");
+      return;
+    }
+    if (g_dlg.button_count > 2 && g_jar) {
+      ctui_wm_cookies_decide(g_jar, g_dlg_site, POLICY[button]);
+    }
+    post_send(p);
+    return;
+  }
+  if (button < 0 || button > 3 || !g_jar) {
+    status(0, "");
+    return;
+  }
+  if (button == 3) {
+    ctui_wm_cookies_forget(g_jar, g_dlg_site);
+    ctui_wm_cookies_save(g_jar);
+    status(0, "signed out of %s: its cookies dropped", g_dlg_site);
+    return;
+  }
+  int was = ctui_wm_cookies_policy(g_jar, g_dlg_site);
+  if (ctui_wm_cookies_decide(g_jar, g_dlg_site, POLICY[button]) != 0) {
+    status(1, "%s: decided, but the list couldn't be written", g_dlg_site);
+  } else {
+    status(0, "%s: %s", g_dlg_site, POLICY_SAYS[POLICY[button]]);
+  }
+  ctui_wm_cookies_save(g_jar);
+  /* newly allowed: the page again, so the site can set them */
+  if (was != CTUI_WM_COOKIES_ALLOW && was != CTUI_WM_COOKIES_KEEP &&
+      POLICY[button] != CTUI_WM_COOKIES_NEVER && pg()->cur.url) {
+    ctui_wm_page_reload(pg());
+  }
+}
+
+static void dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  if (g_dlg.open) {
+    ctui_dialog_render(self, comp);
+  }
+}
+
+static void dlg_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  self->x = self->y = 0;
+  self->w = comp->cols;
+  self->h = comp->rows;
+}
+
+/* a site that tried to set cookies while undecided: said once a visit
+ * to it (K's box says it too, until it's decided) */
+static void cookie_hint(void) {
+  static char said[256];
+  char site[256];
+  const char *u = g_page.cur.url;
+  if (!g_jar || !u || ctui_wm_cookies_url_site(u, site, sizeof site) != 0) {
+    return;
+  }
+  if (strcmp(site, said) && !g_editing && ctui_wm_cookies_wanted(g_jar, site)) {
+    snprintf(said, sizeof said, "%s", site);
+    status(0, "%s wants cookies: K decides", site);
+  } else if (strcmp(site, said)) {
+    said[0] = '\0';
+  }
+}
+
 static void did(int what) {
   if (what == CTUI_WM_PAGE_OUTSIDE) {
     if (!strncmp(pg()->outside, "http", 4)) {
@@ -1340,8 +1527,7 @@ static void did(int what) {
   } else if (what == CTUI_WM_PAGE_FIELD) {
     field_edit();
   } else if (what == CTUI_WM_PAGE_POST) {
-    status(1, "this form is sent by POST, which ctui-web doesn't do yet: o "
-              "opens the page in your browser");
+    post_ask(pg());
   } else if (what == CTUI_WM_PAGE_START) {
     status(0, "nothing before this page");
   } else if (what == CTUI_WM_PAGE_DONE) {
@@ -1390,6 +1576,13 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_KEYPRESS_EVENT_DATA *kp = ev->event_data;
   hover(-1); /* a key moves the page under the pointer, or another comes */
+  if (g_dlg.open) {
+    int r = ctui_dialog_key(&g_dlg, kp);
+    if (r == CTUI_DIALOG_CHOSEN || r == CTUI_DIALOG_CANCEL) {
+      dlg_done(r == CTUI_DIALOG_CHOSEN ? g_dlg.focus : -1);
+    }
+    return 1;
+  }
   if (g_editing) {
     if (kp->type == CTUI_KEY_ENTER) {
       char in[sizeof g_addr_text];
@@ -1430,6 +1623,10 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (is_char(kp, 'q')) {
     ctui_app_quit();
+    return 1;
+  }
+  if (is_char(kp, 'K')) {
+    site_ask();
     return 1;
   }
   if (kp->type == CTUI_KEY_ESC && !g_page.job && !g_loading &&
@@ -1562,6 +1759,13 @@ static CTUI_WM_PAGE *page_at(int row, int col, CTUI_WIDGET **w, int focus) {
 static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (g_dlg.open) {
+    int r = ctui_dialog_mouse(&g_dlg, m);
+    if (r == CTUI_DIALOG_CHOSEN || r == CTUI_DIALOG_CANCEL) {
+      dlg_done(r == CTUI_DIALOG_CHOSEN ? g_dlg.focus : -1);
+    }
+    return 1;
+  }
   ctui_wm_panes_sync(&g_page);
   /* the mouse's own back / forward, anywhere in the window */
   if (m->button == CTUI_MOUSE_BUTTON_BACK ||
@@ -1656,6 +1860,10 @@ static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       ctui_wm_fetched_free(&r);
     }
   }
+  if (g_jar) {
+    cookie_hint();
+    ctui_wm_cookies_save(g_jar);
+  }
   title();
   return 1;
 }
@@ -1704,6 +1912,11 @@ static void look_colours(void) {
 /* a frame's page made like the page's own (panes.h): its colours, the
  * links followed, its pictures */
 static void frame_setup(CTUI_WM_PAGE *p) {
+  /* first-party: the top page's site's cookies only */
+  if (!g_page.cur.url ||
+      ctui_wm_cookies_url_site(g_page.cur.url, p->party, sizeof p->party)) {
+    snprintf(p->party, sizeof p->party, "-");
+  }
   p->view.style = g_page.view.style;
   p->view.roles = g_page.view.roles;
   p->visited = g_page.visited;
@@ -1751,6 +1964,15 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
     fprintf(stderr, "ctui-web: can't start fetching\n");
     return 1;
   }
+  char spath[4096], jpath[4096];
+  g_jar = ctui_wm_cookies_new(
+      ctui_wm_cookies_path("cookie-sites", spath, sizeof spath) == 0 ? spath
+                                                                     : NULL,
+      ctui_wm_cookies_path("cookies.txt", jpath, sizeof jpath) == 0 ? jpath
+                                                                    : NULL);
+  if (g_jar) {
+    ctui_wm_fetch_cookies(g_fx, g_jar);
+  }
   ctui_wm_page_init(&g_page, g_fx);
   char vpath[4096];
   if (ctui_wm_visited_open(
@@ -1785,16 +2007,17 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
       ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_inspector_render, tree_layout);
   g_status_w = ctui_widget_make(0, 0, 0, 0, NULL, status_render, status_layout);
   g_menu_w = ctui_widget_make(0, 0, 0, 0, NULL, menu_render, menu_layout);
+  g_dlg_w = ctui_widget_make(0, 0, 0, 0, &g_dlg, dlg_render, dlg_layout);
   ctui_wm_web_menus_init(&g_menus);
   ctui_wm_inspector_init(&(CTUI_WM_INSPECTOR){.page = &g_page,
                                               .style = &g_sh->style,
                                               .status = status,
                                               .copy = copy,
                                               .open = go});
-  /* the drop-down last: over the rest */
-  CTUI_WIDGET *widgets[] = {&g_bar_w, &g_page_w, &g_tree_w, &g_status_w,
-                            &g_menu_w};
-  if (ctui_app_init(&g_app, widgets, 5, rows, cols) != 0) {
+  /* the drop-down, then the box, last: over the rest */
+  CTUI_WIDGET *widgets[] = {&g_bar_w,    &g_page_w, &g_tree_w,
+                            &g_status_w, &g_menu_w, &g_dlg_w};
+  if (ctui_app_init(&g_app, widgets, 6, rows, cols) != 0) {
     ctui_shutdown();
     ctui_wm_fetch_free(g_fx);
     fprintf(stderr, "ctui-web: can't set up the app\n");
@@ -1817,7 +2040,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   }
   /* laid out again now that whether controls are drawn is known: the
    * drawn chrome is taller */
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 6; i++) {
     ctui_widget_init(widgets[i], g_app.comp);
   }
   ctui_wm_panes_init(
@@ -1852,6 +2075,11 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   ctui_wm_bookmarks_free(&g_bookmarks);
   free(g_menu_under.put);
   free(g_menu_under.next);
+  /* the jar goes with the fetcher, once its requests are done: what's
+   * kept written now, in case they aren't before the exit */
+  if (g_jar) {
+    ctui_wm_cookies_save(g_jar);
+  }
   ctui_wm_fetch_free(g_fx);
   ctui_wm_sites_free(&g_sites);
   ctui_app_free(&g_app);

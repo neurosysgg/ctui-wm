@@ -6,7 +6,22 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-03, session 136)
+## State (2026-10-03, session 138)
+
+Session 138 (HISTORY.md): **cookies and POST forms** built, the privacy
+questions settled with the user first (memory for the session, disk
+only for "keep me signed in"; asked per site; a box before a POST over
+plain http; first-party only, frames as their top page). `src/web/cookies`,
+a per-hop cookie hook in plugins/net (a POST's 303 followed by GET),
+`ctui_wm_fetch_as()`, forms' POST bodies (urlencoded / multipart /
+text/plain), page.c's waiting POST, ctui-web's box and `K`. Fuzz found
+a cookies.txt line injection through `Path=` (fixed, regression test).
+Tests 4520/0, SAN, lint, fuzz clean; headless sign-in against
+tools/css_site.py's `/signin`. User-confirmed ("confirmed working"),
+committed.
+
+Session 137 (HISTORY.md): the JS study (notes/js-subset.md), nothing
+built.
 
 Session 136 (HISTORY.md): **grid rows** built (w3; notes/web-subset.md
 "w3's grid rows"): grid-row / grid-area's rows / grid-template-rows /
@@ -431,12 +446,13 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 ## Next
 
 **Next** (the order agreed in session 134, "ctui-web as a 90s browser"
-> "Order"): **next session: cookies and POST forms** (logins), their privacy questions settled with the user
-first -- where cookies live, per-site consent, third-party ones never. Seen in passing: GitHub's pinned cards draw at ~18
-columns in ~40-column cells. Qobuz: started session 133.
+> "Order"): cookies and POST forms built and committed (session 138);
+**next: n7, the home page** (below, "ctui-web as a 90s browser"). Seen
+in passing: GitHub's pinned cards draw at ~18 columns in ~40-column
+cells. Qobuz: started session 133.
 Later, not now: AVIF, Bookmarks' cascading submenus, the real cell size
-(`CSI 16 t`), inline `<svg>` in reader mode, n4's one-sided panel fill,
-POST forms; compact mode is the user's call.
+(`CSI 16 t`), inline `<svg>` in reader mode, n4's one-sided panel fill;
+compact mode is the user's call.
 
 **Session 127's SVG pictures and coloured source** (main, not tried live
 yet): `make`, then in a kitty tab with the look `./ctui-web
@@ -664,9 +680,9 @@ them. In this order:
    still a link line); image maps -- built the cheap way, Lynx's: the
    areas as links under the picture (session 136; drawn over it: not
    wanted for now, ~2 % of pages, Wikipedia's timelines the main case),
-   then cookies and POST forms -- logins -- with their privacy questions
-   settled with the user first (where cookies live, per-site consent,
-   third-party ones never).
+   then cookies and POST forms -- logins -- built (session 138, the
+   privacy questions settled first; not yet: a file input's file, a
+   307 / 308 after a POST).
    Also: local files (`file://`, File > Open; session 134: refused
    today, though fetch.c reads them).
 4. **n7**: the home page (above).

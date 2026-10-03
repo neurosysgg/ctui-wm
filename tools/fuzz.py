@@ -35,7 +35,8 @@ matched on it, each match's own selector, ctui-web's outline of it), img
 bookmarks (ctui-web's Netscape-format bookmarks, read and written back),
 source (View > Document Source: HTML / CSS / plain text coloured, laid
 out, wrapped at blanks), frames (ctui-web's framesets read and placed
-at a few sizes).
+at a few sizes), cookies (ctui-web's jar: Set-Cookie lines, a
+cookies.txt, the decisions file, cookie dates).
 """
 import argparse
 import glob
@@ -361,6 +362,20 @@ def seeds(name):
         cache = sorted(glob.glob(os.path.expanduser(
             "~/.cache/ctui-wm/icons/*.png")))[:20]
         return [read(f) for f in cases + cache]
+    if name == "cookies":
+        return [b"\x00Set-Cookie: sid=abc; Path=/; Secure; HttpOnly\r\n"
+                b"set-cookie: d=1; Domain=.example.com; Max-Age=3600\r\n"
+                b"Set-Cookie: __Host-x=1; Secure; Path=/\r\n"
+                b"Set-Cookie: e=2; Expires=Wed, 21 Oct 2015 07:28:00 GMT\r\n"
+                b"Set-Cookie: y=1; domain=bbc.co.uk; path=/p\r\n",
+                b"\x00Sun Nov  6 08:49:37 1994",
+                b"\x01# Netscape HTTP Cookie File\n"
+                b".example.com\tTRUE\t/\tTRUE\t0\tsid\tabc\n"
+                b"#HttpOnly_www.example.com\tFALSE\t/a\tFALSE\t1900000000\t"
+                b"k\tv w\n"
+                b"news.bbc.co.uk\tFALSE\t/\tFALSE\t1\told\tgone\n",
+                b"\x02# mine\nkeep example.com\nnever bbc.co.uk\n"
+                b"allow  WWW.Alice.GitHub.io\nbogus\n"]
     if name == "frames":
         return [b"<html><head><title>t</title></head><frameset cols=\"20%,"
                 b"80%\"><frameset rows=\"30%,70%\"><frame src=a.html name"

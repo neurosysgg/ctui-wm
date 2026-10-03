@@ -5,6 +5,7 @@
 
 #include "base/charset.h"
 #include "base/json.h"
+#include "web/cookies.h"
 #include "web/url.h"
 
 #include "ctui.h"
@@ -130,6 +131,17 @@ static int is_web(const char *url) {
   return !strncasecmp(url, "https://", 8) || !strncasecmp(url, "http://", 7);
 }
 
+/* the site a page's sheets and pictures are fetched for (cookies.h): the
+ * page's party when the app gave it one (a frame's: its top page's),
+ * else the shown page's own site; NULL (no cookies) when there's none */
+static const char *sub_party(const CTUI_WM_PAGE *p, char *buf) {
+  if (p->party[0]) {
+    return p->party;
+  }
+  const char *u = p->cur.url ? p->cur.url : p->want;
+  return u && ctui_wm_cookies_url_site(u, buf, 256) == 0 ? buf : NULL;
+}
+
 /* url's length without its fragment */
 static size_t no_frag(const char *url) { return strcspn(url, "#"); }
 
@@ -198,6 +210,7 @@ void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx) {
 
 void ctui_wm_page_free(CTUI_WM_PAGE *p) {
   ctui_wm_page_stop(p);
+  ctui_wm_page_post_drop(p);
   for (int i = 0; i < p->nsheets; i++) {
     if (p->sheets[i].job) {
       ctui_wm_fetch_cancel(p->fx, p->sheets[i].job);
@@ -373,7 +386,9 @@ static CTUI_WM_PAGE_SHEET *sheet_get(CTUI_WM_PAGE *p, const char *url) {
   CTUI_WM_PAGE_SHEET h = {.url = strdup(url)};
   CTUI_WM_HTTP_REQ req = {
       .url = url, .timeout_ms = SHEET_TIMEOUT_MS, .max = MAX_SHEET};
-  if (!h.url || !(h.job = ctui_wm_fetch_get(p->fx, &req, 1, p))) {
+  char party[256];
+  if (!h.url ||
+      !(h.job = ctui_wm_fetch_as(p->fx, &req, 1, sub_party(p, party), p))) {
     free(h.url);
     return NULL;
   }
@@ -708,7 +723,9 @@ static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
   } else {
     CTUI_WM_HTTP_REQ req = {
         .url = url, .timeout_ms = PIC_TIMEOUT_MS, .max = MAX_PIC};
-    if (!is_web(url) || !(c.job = ctui_wm_fetch_get(p->fx, &req, 1, p))) {
+    char party[256];
+    if (!is_web(url) ||
+        !(c.job = ctui_wm_fetch_as(p->fx, &req, 1, sub_party(p, party), p))) {
       c.failed = 1;
       ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "picture %.200s: not fetched",
                        url);
@@ -817,7 +834,10 @@ static int pic_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
 
 /* --- fetching --- */
 
-static int fetch(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache) {
+/* url fetched as the page (sent by POST: a form's body and type), the
+ * shown one going onto the back stack when it comes (push_cur) */
+static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
+                     const char *body, size_t len, const char *type) {
   /* copied first: url may be the fetch being stopped's (reload's) */
   char *want = strdup(url);
   if (!want) {
@@ -838,7 +858,14 @@ static int fetch(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache) {
       p->src && p->src->resolve(p->src->ctx, doc, api, sizeof api) == 1;
   CTUI_WM_HTTP_REQ req = {
       .url = from_src ? api : doc, .timeout_ms = TIMEOUT_MS, .max = MAX_PAGE};
-  p->job = ctui_wm_fetch_get(p->fx, &req, cache, p);
+  if (body) {
+    req.method = "POST";
+    req.body = body;
+    req.body_len = len;
+    req.content_type = type;
+    cache = 0;
+  }
+  p->job = ctui_wm_fetch_as(p->fx, &req, cache, p->party, p);
   if (!p->job) {
     free(want);
     return -1;
@@ -851,6 +878,29 @@ static int fetch(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache) {
   p->want_src = from_src;
   p->err[0] = '\0';
   return 0;
+}
+
+static int fetch(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache) {
+  return fetch_doc(p, url, push_cur, cache, NULL, 0, NULL);
+}
+
+void ctui_wm_page_post_drop(CTUI_WM_PAGE *p) {
+  free(p->post_url);
+  free(p->post_body);
+  p->post_url = p->post_body = NULL;
+  p->post_len = 0;
+}
+
+int ctui_wm_page_post(CTUI_WM_PAGE *p) {
+  if (!p->post_url) {
+    return -1;
+  }
+  ctui_wm_page_msg(p, CTUI_WM_PAGE_INFO, "form sent by POST: %s (%zu bytes)",
+                   p->post_url, p->post_len);
+  int r =
+      fetch_doc(p, p->post_url, 1, 0, p->post_body, p->post_len, p->post_type);
+  ctui_wm_page_post_drop(p);
+  return r;
 }
 
 void ctui_wm_page_stop(CTUI_WM_PAGE *p) {
@@ -1304,17 +1354,31 @@ static int control_did(CTUI_WM_PAGE *p, int what, CTUI_WM_MARKUP_DID *did) {
     r = ctui_wm_page_follow_url(p, did->url.s);
     break;
   case CTUI_WM_MARKUP_DO_POST:
-    if (ctui_wm_page_resolve(p, did->url.s, p->outside, sizeof p->outside)) {
-      snprintf(p->outside, sizeof p->outside, "%s", did->url.s);
+    /* the app's to send (or ask about first) */
+    ctui_wm_page_post_drop(p);
+    if (ctui_wm_page_resolve(p, did->url.s, p->outside, sizeof p->outside) !=
+            0 ||
+        !is_web(p->outside)) {
+      ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "a form sent to %s: not sent",
+                       did->url.s);
+      break;
     }
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "a form sent by POST (%s): not sent",
-                     p->outside);
+    p->post_url = strdup(p->outside);
+    p->post_body = did->body.s ? did->body.s : strdup("");
+    did->body.s = NULL;
+    p->post_len = did->body.len;
+    snprintf(p->post_type, sizeof p->post_type, "%s", did->type);
+    if (!p->post_url || !p->post_body) {
+      ctui_wm_page_post_drop(p);
+      break;
+    }
     r = CTUI_WM_PAGE_POST;
     break;
   default: /* nothing; a select's menu is the app's to show */
     break;
   }
   free(did->url.s);
+  free(did->body.s);
   return r;
 }
 
