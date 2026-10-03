@@ -463,6 +463,21 @@ selector; the element tree shown).
   parent wasn't one (MDN's article spread over its columns), and
   `@media` with `calc()` / min() / max() / clamp() was unreadable (MDN
   took its wide layout): both fixed.
+- **w3's calc() in lengths** (session 135): `calc()` / `min()` /
+  `max()` / `clamp()` wherever box.c reads a length -- padding, margin,
+  widths, flex-basis, height, grid tracks (in `minmax()` too) -- and in
+  the cascade's off-screen tests (`top`, `left`, `text-indent`); one
+  evaluator (`ctui_wm_css_calc()`, box.c) that `@media` now shares. A
+  value is px plus a percentage (`calc(100% - 2rem)`: a size's `off`,
+  a track's `lo_off` / `hi_off`, in columns, added where the
+  percentage is taken); numbers only as factors and divisors, a number
+  added to a length unread, as CSS says; min() / max() of a percentage
+  and px compare it as one of the viewport's width (what it's of isn't
+  known while cascading). `top` <= -200 px now counts as off-screen
+  (was -500, sized for `-9999px`): MDN's skip links sit at
+  `calc(20em * -1)`. And a grid's `auto` column takes an item's own
+  `width` as its content (GitHub's `.Layout-sidebar { width:
+  var(--Layout-sidebar-width) }`); a fixed column keeps its width.
 - **In the user's hands** (ctui-web, docs/web.md "Looking inside a
   page"): `s` a selector, `n`/`N` through the matches (marked in the
   selection colours, scrolled to); `t` the element tree as a panel

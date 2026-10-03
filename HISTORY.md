@@ -1914,6 +1914,39 @@ Estimate: a session each.
 
 ## Session log
 
+Session 135 (2026-10-03): w3's last small piece, `calc()` in lengths,
+built (notes/web-subset.md "w3's calc() in lengths").
+- **Built**: one evaluator for calc / min / max / clamp
+  (`ctui_wm_css_calc()` in box.c; css.c's `@media` copy folded into
+  it): lengths as px plus a percentage, numbers as factors, CSS's type
+  rules (`calc(1px + 2)`, `calc(10px * 2px)`, `calc(1px +2px)` unread).
+  Read wherever box.c reads a length (sides, widths, height, grid
+  tracks) and in the cascade's off-screen tests
+  (`ctui_wm_css_length_of()`). `CTUI_WM_CSS_SIZE.off` and
+  `CTUI_WM_CSS_TRACK.lo_off / hi_off`: a percentage's columns more
+  (`calc(100% - 2rem)`), applied in layout_box / layout / layout_grid.
+  The off-screen `top` threshold -500 -> -200 px (MDN's skip links:
+  `top: calc(var(--offset) * -1)`, 20em = 320 px).
+- **Found on real pages**: GitHub's `.Layout` (profiles, settings)
+  is `auto 0 minmax(0, calc(100% - var(--Layout-sidebar-width) -
+  var(--Layout-gutter)))` -- read now, but the `auto` column took the
+  sidebar's whole bio on one line (70 of 120 columns, Pinned squeezed
+  to one card a row): an `auto` column now takes an item's own `width`
+  (`.Layout-sidebar { width: 256px }`) as its content, never under its
+  widest word; a fixed column keeps its width.
+- **Measured** against HEAD's binary (`dump --all --width=100`, 13
+  sites): MDN's skip links gone and its side padding as at 800 px
+  (`max()`/`calc()` paddings through var()), Smashing's cards 2
+  columns narrower (calc paddings), GitHub's profile (width 120) a
+  32-column sidebar beside Pinned two a row; Arch, Debian, GitHub's
+  repo / releases / issue, go.dev, LWN, Python docs, Rust's blog,
+  sourcehut, web.dev, Wikipedia unchanged (HN, LWN: live counts only).
+  Tests 4407/0 (css 333: test_calc, the skip link; markup 294: the
+  Layout, a fixed column), SAN, lint clean; fuzz css + markup (3 min
+  each) clean. User-confirmed ("looks good"), committed.
+- Seen, not this item's: GitHub's pinned cards draw at ~18 columns
+  inside ~40-column cells.
+
 Session 134 (2026-10-03): where ctui-web stands against 90s and modern
 browsers (asked by the user), an order agreed for what's next, and its
 first item built: compressed replies and kept connections in plugins/net.

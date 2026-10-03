@@ -6,7 +6,15 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-03, session 134)
+## State (2026-10-03, session 135)
+
+Session 135 (HISTORY.md): **`calc()` in lengths** built (w3's last
+small piece): calc / min / max / clamp in padding, margins, widths,
+height, grid tracks and the off-screen tests, one evaluator shared with
+`@media`; MDN's skip links gone; GitHub's profile `.Layout` now a
+sidebar beside Pinned (an `auto` grid column takes an item's own
+`width`). Tests 4407/0, SAN, lint, fuzz clean; 13 real pages diffed
+against HEAD. User-confirmed ("looks good"), committed.
 
 Session 134 (HISTORY.md): ctui-web compared with 90s and modern
 browsers for the user; an order agreed (below, "ctui-web as a 90s
@@ -405,8 +413,9 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 ## Next
 
 **Next** (the order agreed in session 134, "ctui-web as a 90s browser"
-> "Order"): `calc()` in lengths (w3's last
-small piece), then the 90s gaps (frames first). Qobuz: started session 133.
+> "Order"): grid rows (an area spanning rows), then the 90s gaps
+(frames first). Seen in passing: GitHub's pinned cards draw at ~18
+columns in ~40-column cells. Qobuz: started session 133.
 Later, not now: AVIF, Bookmarks' cascading submenus, the real cell size
 (`CSI 16 t`), inline `<svg>` in reader mode, n4's one-sided panel fill,
 POST forms; compact mode is the user's call.
@@ -628,11 +637,9 @@ them. In this order:
    on ten sites (session 134): what's positioned on server-rendered
    pages is empty overlays (image layers, stretched links), ad / photo
    credit labels and fixed site headers -- flowed in place, as today, is
-   the right reading; the covering banners are all JavaScript's. Left
-   from it, small: `calc()` in lengths (the off-screen idiom MDN writes
-   as `top: calc(20em * -1)` leaves its skip links shown; GitHub's
-   Layout grid's `minmax(0, calc(100% - ...))` makes its template
-   unread, so it stacks). Grid rows (an area spanning rows) after.
+   the right reading; the covering banners are all JavaScript's.
+   `calc()` in lengths: built (session 135, committed). Grid
+   rows (an area spanning rows) next.
 3. **The 90s gaps**: frames (`<frameset>`: each frame as a sub-page,
    stacked or as tabs; `target=` names), image maps (`<map>`/`<area>`:
    the areas as links, drawn over the picture where frames are drawn),
