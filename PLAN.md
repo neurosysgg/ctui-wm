@@ -6,7 +6,17 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-03, session 131)
+## State (2026-10-03, session 132)
+
+Session 132 (HISTORY.md): w2b's core finished, committed,
+user-confirmed ("wikipedia looks genuinely great now": articles, the
+main page): **inline-block** (a block holding only inline
+boxes, one of them with a block in it or a width, laid out as a
+wrapping row: Wikipedia's galleries, card rows; text-only ones stay
+in their line) and **tables on a grid** (colspan, rowspan:
+Wikipedia's infobox title / picture / caption across both columns,
+HN's subtext rows; `src/markup/layout_table.c`). Tests 4241/0, SAN,
+lint, fuzz clean.
 
 Session 131 (HISTORY.md): w2b's first part, committed, user-confirmed
 ("looks great now" on Wikipedia): **floats** beside the text (a
@@ -379,11 +389,8 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
-**Next: the rest of w2b's core** (decided, user, session 130; floats and
-`vertical-align` done in session 131): inline-block, then the tables
-onto the boxes (colspan: Wikipedia's infobox header cells), ~1-2
-sessions; then Qobuz (the pile). Noted for after: n7, a home page
-of the user's own (below, "ctui-web as a 90s browser").
+**Next**: Qobuz (the pile; started session 133). Noted for after: n7, a home page of the
+user's own (below, "ctui-web as a 90s browser").
 Later, not now: w3 (grid,
 positioning), AVIF, Bookmarks' cascading submenus, the real cell size
 (`CSI 16 t`), inline `<svg>` in reader mode, n4's one-sided panel fill,
@@ -590,8 +597,8 @@ n3, n5, n6 -- about a session each:
   titles stored too; how much to ship as examples (a 90s one with a
   hit counter and an under-construction GIF, surely).
 
-What's left of w2b after them (inline-block, the tables onto the
-boxes) and w3 (grid, positioning) stay in notes/web-subset.md.
+w2b is done (session 132); w3 (grid, positioning) stays in
+notes/web-subset.md.
 
 ## Apps in the look (planned session 108)
 

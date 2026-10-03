@@ -1914,6 +1914,52 @@ Estimate: a session each.
 
 ## Session log
 
+Session 132 (2026-10-03): w2b's core finished: inline-block rows and
+the tables onto a grid (colspan, rowspan). The user tried it
+(session 133): "wikipedia looks genuinely great now; articles, the main
+page, etc all render with a nice 90s charme AND crisp terminal text".
+- **Inline-block** (`box.c`: `ctui_wm_css_inline_rows()`, run at the
+  cascade's end): `CTUI_WM_CSS_STYLE.atomic` marks an inline box of its
+  own (inline-block, -flex, -grid, -table; `display_of()`). A block
+  whose content is only such boxes -- at least two, white space between
+  them, none floated -- and one of them holds a block or is given a
+  width becomes a wrapping flex row: justified by its text-align, its
+  items aligned by the first one's vertical-align (top: tops, middle,
+  else bottoms: a box's baseline is its last line's), each item made a
+  block (a flex item, so percentage widths count). An inline box of
+  text alone (a nav's links, a badge, a chip) or one beside text stays
+  in its line as before. Wikipedia's galleries (`li.gallerybox`) come
+  out as rows of pictures with their captions under each, gnu.org's
+  screenshots as a grid, Wikimedia Commons' project list in columns.
+  `layout_box.c`: a flex item that's a list item takes its box from
+  the box inside it (`item_box()`: widths of `display: flex` lists'
+  items counted too); `flex_row()` puts the blanks before an item only
+  once one follows (no trailing gap after a shorter last item).
+- **Tables onto a grid** (`layout_table.c`, out of layout.c, now 1888
+  lines): `MU_NODE.colspan` / `rowspan` from the cells' attributes
+  (html.c `span_attr()`), each cell placed in the next free column over
+  its spans (cut where another already is; past MU_MAX_COLS the table
+  goes flat as before); columns no cell starts in are dropped (a
+  browser's are as wide as nothing). Natural widths: single cells
+  first, then a spanning cell's want beyond its columns shared over
+  them; rows as tall as their cells, a rowspan's surplus to its last
+  row; cells' vertical-align over the rows they span; rules' joins by
+  the spans (┬ ┴ ─ where a cell runs across); frames over a spanning
+  cell's columns and rows. Wikipedia's infobox: its title, picture and
+  caption across both columns (were squeezed into the first); HN's
+  subtext rows (`<td colspan=2>`) under the titles; GitHub's "View all
+  files" across the file table.
+- **Seen**: `dump` against a HEAD worktree build on six real pages
+  (whole + reader, 80 / 120, both tiers): inline-block alone changed
+  none of them (byte-identical); the tables changed GitHub's, HN's and
+  Wikipedia's as above, LWN, ArchWiki, Python docs identical. A 1.2 MB
+  list page's dump unchanged in time (~1.07 s with the fetch).
+- **Checked**: tests 4241/0 (test_inline_blocks, test_table_spans),
+  SAN (markup, css), lint 0 new, fuzz (markup 14284 edges, css 5810)
+  clean.
+- **Left**: w3 (grid, positioning). The text tier still rules only
+  after header rows (an infobox's caption row runs into the next one).
+
 Session 131 (2026-10-03): w2b's first part, floats and `vertical-align`
 (0d32826); the user tried it on Wikipedia ("looks great now").
 - **Floats** (`layout.c`: `MU_FLOAT` through `kids()`): a floated box
