@@ -16,8 +16,8 @@ static void check_tree(const CTUI_WM_FRAMES *f) {
                "node %d's parent %d", i, e->parent);
     FUZZ_CHECK(e->first < 0 || (e->first > i && f->f[e->first].parent == i),
                "node %d's first child", i);
-    FUZZ_CHECK(e->next < 0 || (e->next > i && f->f[e->next].parent ==
-                                                  e->parent),
+    FUZZ_CHECK(e->next < 0 ||
+                   (e->next > i && f->f[e->next].parent == e->parent),
                "node %d's next", i);
     FUZZ_CHECK(e->nsizes >= 0 && e->nsizes <= CTUI_WM_FRAMES_SIZES,
                "node %d's %d lengths", i, e->nsizes);

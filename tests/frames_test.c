@@ -175,9 +175,9 @@ static void test_limits(void) {
   }
   int ok = parse(s);
   place(80, 40);
-  CTUI_TEST_ASSERT(ok && g_n == CTUI_WM_FRAMES_DEPTH && g_f.n <= CTUI_WM_FRAMES_MAX,
-                   "nested 20 deep: as deep as %d (%d frames)",
-                   CTUI_WM_FRAMES_DEPTH, g_n);
+  CTUI_TEST_ASSERT(
+      ok && g_n == CTUI_WM_FRAMES_DEPTH && g_f.n <= CTUI_WM_FRAMES_MAX,
+      "nested 20 deep: as deep as %d (%d frames)", CTUI_WM_FRAMES_DEPTH, g_n);
   s[0] = 0;
   strcat(s, "<frameset rows=\"");
   for (int i = 0; i < 30; i++) {
@@ -189,8 +189,8 @@ static void test_limits(void) {
   }
   parse(s);
   place(10, 100);
-  CTUI_TEST_ASSERT(g_n == CTUI_WM_FRAMES_SIZES,
-                   "30 rows: the first %d kept", CTUI_WM_FRAMES_SIZES);
+  CTUI_TEST_ASSERT(g_n == CTUI_WM_FRAMES_SIZES, "30 rows: the first %d kept",
+                   CTUI_WM_FRAMES_SIZES);
   parse("<frameset cols=\" 25.5% , 3*,, junk\"><frame><frame><frame><frame>"
         "</frameset>");
   const CTUI_WM_FRAME *t = &g_f.f[0];

@@ -220,8 +220,8 @@ static void sizes(const CTUI_WM_FRAME *s, int k, int room, int across,
     int last = -1;
     for (int i = 0; i < k; i++) {
       if (s->unit[i] != CTUI_WM_FRAME_STAR) {
-        out[i] = fixed > 0 ? (int)((long)out[i] * room / fixed)
-                           : room / (k - stars);
+        out[i] =
+            fixed > 0 ? (int)((long)out[i] * room / fixed) : room / (k - stars);
         given += out[i];
         last = i;
       }
@@ -235,8 +235,8 @@ static void sizes(const CTUI_WM_FRAME *s, int k, int room, int across,
   int last = -1;
   for (int i = 0; i < k; i++) {
     if (s->unit[i] == CTUI_WM_FRAME_STAR) {
-      out[i] = weight > 0 ? (int)(left * s->value[i] / weight)
-                          : (int)(left / stars);
+      out[i] =
+          weight > 0 ? (int)(left * s->value[i] / weight) : (int)(left / stars);
       given += out[i];
       last = i;
     }
@@ -261,7 +261,8 @@ static void place(PLACE *p, int i, int x, int y, int w, int h) {
     return;
   }
   int kid[CTUI_WM_FRAMES_SIZES], k = 0;
-  for (int c = e->first; c >= 0 && k < CTUI_WM_FRAMES_SIZES; c = p->f->f[c].next) {
+  for (int c = e->first; c >= 0 && k < CTUI_WM_FRAMES_SIZES;
+       c = p->f->f[c].next) {
     kid[k++] = c;
   }
   if (k == 0) {

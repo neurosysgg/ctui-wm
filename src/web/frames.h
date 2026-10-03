@@ -24,17 +24,17 @@ enum {
   CTUI_WM_FRAME_SET,      /* a <frameset> */
 };
 
-enum {                     /* a length in rows= / cols= */
+enum {                       /* a length in rows= / cols= */
        CTUI_WM_FRAME_PX = 0, /* px: 8 a column, 16 a row */
        CTUI_WM_FRAME_PCT,    /* a percentage of the set's room */
        CTUI_WM_FRAME_STAR,   /* n*: a share of what's left (* is 1*) */
 };
 
 typedef struct {
-  uint8_t kind;                /* CTUI_WM_FRAME_* */
-  uint8_t cols;                /* a set: side by side (cols=), else rows */
-  uint8_t border;              /* a cell between it and its neighbours */
-  int parent, first, next;     /* indexes, -1 none */
+  uint8_t kind;            /* CTUI_WM_FRAME_* */
+  uint8_t cols;            /* a set: side by side (cols=), else rows */
+  uint8_t border;          /* a cell between it and its neighbours */
+  int parent, first, next; /* indexes, -1 none */
   /* a set's lengths (its rows or columns), each kind and value */
   int nsizes;
   uint8_t unit[CTUI_WM_FRAMES_SIZES];
@@ -46,8 +46,8 @@ typedef struct {
 
 typedef struct {
   CTUI_WM_FRAME f[CTUI_WM_FRAMES_MAX];
-  int n; /* f[0] the top set */
-  int panes; /* the frames, f's order */
+  int n;            /* f[0] the top set */
+  int panes;        /* the frames, f's order */
   CTUI_WM_BUF pool; /* "" at offset 0, NUL after each */
 } CTUI_WM_FRAMES;
 

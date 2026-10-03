@@ -21,6 +21,10 @@ user-confirmed ("confirmed working"), committed -- `src/web/frames.c`
 markup and page.c's `aim`, `apps/web/ui/panes.c` (a page per frame,
 lines between, focus, a frames history). Tests 4453/0, lint, fuzz
 (frames, markup), SAN clean.
+Then image maps, after measuring how rare they are (~2 % of pages in
+2018; in the user's history only Wikipedia's timelines / clickable
+diagrams): the cheap way, Lynx's -- the areas as links under the picture
+(`map: A · B`). User-confirmed, committed.
 
 Session 135 (HISTORY.md): **`calc()` in lengths** built (w3's last
 small piece): calc / min / max / clamp in padding, margins, widths,
@@ -427,7 +431,8 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 ## Next
 
 **Next** (the order agreed in session 134, "ctui-web as a 90s browser"
-> "Order"): image maps (the 90s gaps' next). Seen in passing: GitHub's pinned cards draw at ~18
+> "Order"): **next session: cookies and POST forms** (logins), their privacy questions settled with the user
+first -- where cookies live, per-site consent, third-party ones never. Seen in passing: GitHub's pinned cards draw at ~18
 columns in ~40-column cells. Qobuz: started session 133.
 Later, not now: AVIF, Bookmarks' cascading submenus, the real cell size
 (`CSI 16 t`), inline `<svg>` in reader mode, n4's one-sided panel fill,
@@ -656,8 +661,9 @@ them. In this order:
 3. **The 90s gaps**: frames -- built as panes (session 136, the user's
    pick, committed; not yet: a frameset inside a frame, the lines dragged,
    95's splitter look, the dev console on the focused frame, `<iframe>`
-   still a link line); image maps (`<map>`/`<area>`:
-   the areas as links, drawn over the picture where frames are drawn),
+   still a link line); image maps -- built the cheap way, Lynx's: the
+   areas as links under the picture (session 136; drawn over it: not
+   wanted for now, ~2 % of pages, Wikipedia's timelines the main case),
    then cookies and POST forms -- logins -- with their privacy questions
    settled with the user first (where cookies live, per-site consent,
    third-party ones never).

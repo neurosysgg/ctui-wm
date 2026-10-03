@@ -250,6 +250,10 @@ going back are styled straight away; ctrl+r fetches them again too. A
 sheet's `@import`s (relative to it, their media and `supports()`
 honoured) come the same way and cascade before it.
 
+A picture with an image map (`<img usemap>`: Wikipedia's timelines,
+its clickable diagrams) has the map's places as links on a line under
+it, `map: Windows 1.0 · Windows 2.0 · ...`, the way Lynx listed them.
+
 A page made of frames (`<frameset>`, as Java's API docs still are) is
 shown as Netscape showed it: each frame a page of its own in a pane, side
 by side or one above another as the page sizes them, a line between.

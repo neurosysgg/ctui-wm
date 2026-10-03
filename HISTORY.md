@@ -1960,7 +1960,29 @@ gaps' first), as panes (the user's pick).
   twice undoes them in order. SAN build of ctui-web through that
   session: only glibc's resolver state on the fetch threads
   (getaddrinfo) reported. Tests 4453/0, lint clean, fuzz markup +
-  frames clean. docs/web.md: frames, `w` / `W`.
+  frames clean. docs/web.md: frames, `w` / `W`. Committed (4e189d0).
+- **Image maps, how common** (asked by the user before building them):
+  HTTP Archive's Aug 2018 crawl (1.29 M pages): `<map>` on 1.96 %,
+  `<area>` 1.77 % (`<img>` 89.6 %); no newer count (the Web Almanac's
+  markup chapters skip them); today's clickable pictures are inline SVG
+  links, CSS-positioned links or JS maps. The user's own ctui-web
+  history (73 pages): one -- Wikipedia's Microsoft Windows (an
+  EasyTimeline chart, 88 areas). 17 big Wikipedia articles: 4 (macOS,
+  Windows: EasyTimeline; Solar System, The Last Supper: the ImageMap
+  extension's clickable diagrams); classic 90s sites tried: none. Agreed
+  (user): the cheap way only.
+- **Image maps, built** (Lynx's way): html.c `map_links()` -- after an
+  `<img usemap="#x">`, the `<map name|id=x>` found anywhere in the
+  document, its areas as links on a line of their own under the picture
+  (`map: A · B`), by alt=, else title= (an unlabelled one left out), a
+  place linked twice once, nohref ones skipped, title= and target= kept
+  (href as written, its entities decoded once). Wikipedia's Windows
+  timeline, Solar System and The Last Supper show their places, whole
+  page and reader mode. markup_test: test_image_map (4). Not done: the
+  areas drawn over the picture (the drawn tier), text after the picture
+  in the same paragraph goes on the map's line. Tests 4457/0, lint, SAN,
+  fuzz markup clean. User-confirmed, committed (with clang-format's
+  fixes to the frames files, committed unformatted).
 - **Built**: `grid-row`, `-start`, `-end`, grid-area's row parts,
   `grid-template-rows` (and grid-template's before the `/`: count and
   names), template areas' rows (`CTUI_WM_CSS_GRID_LINE.row`,

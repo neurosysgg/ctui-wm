@@ -16,7 +16,7 @@ typedef struct {
   CTUI_WIDGET w; /* where it was last drawn (screen cells) */
   CTUI_WM_DRAWN_UNDER under;
   int frame; /* its index in g_frames */
-  int nback;  /* its page's back stack when last looked at */
+  int nback; /* its page's back stack when last looked at */
 } PANE;
 
 static CTUI_WM_PANES_OPS g_ops;
@@ -216,9 +216,8 @@ const char *ctui_wm_panes_name(void) {
 /* the box-drawing line for a cell of the lines between panes, by which
  * of its neighbours are lines too (up, down, left, right) */
 static const char *line_glyph(int u, int d, int l, int r) {
-  static const char *const g[16] = {
-      "│", "─", "─", "─", "│", "┌", "┐", "┬",
-      "│", "└", "┘", "┴", "│", "├", "┤", "┼"};
+  static const char *const g[16] = {"│", "─", "─", "─", "│", "┌", "┐", "┬",
+                                    "│", "└", "┘", "┴", "│", "├", "┤", "┼"};
   return g[(r ? 1 : 0) | (l ? 2 : 0) | (d ? 4 : 0) | (u ? 8 : 0)];
 }
 
@@ -278,7 +277,7 @@ void ctui_wm_panes_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
         continue;
       }
 #define LINE_AT(rr, cc)                                                        \
-  ((rr) >= 0 && (rr) < h && (cc) >= 0 && (cc) < w &&                          \
+  ((rr) >= 0 && (rr) < h && (cc) >= 0 && (cc) < w &&                           \
    is_line[(size_t)(rr) * (size_t)w + (cc)])
       const char *g = line_glyph(LINE_AT(r - 1, c), LINE_AT(r + 1, c),
                                  LINE_AT(r, c - 1), LINE_AT(r, c + 1));
