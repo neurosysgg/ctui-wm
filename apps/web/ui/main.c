@@ -6,6 +6,7 @@
 
 #include "browser.h"
 #include "home.h"
+#include "import.h"
 #include "inspect.h"
 #include "opensearch.h"
 #include "siteimport.h"
@@ -13,6 +14,7 @@
 #include "app/appshell.h"
 #include "base/charset.h"
 #include "base/jsonedit.h"
+#include "base/plugin.h"
 #include "base/sites.h"
 #include "http.h"
 #include "markup/markup.h"
@@ -65,6 +67,11 @@ static void usage(FILE *f) {
           "(https://duckduckgo.com/bang.js)\n"
           "  sites check [KEY...]  each site's search tried; what doesn't "
           "answer\n"
+          "  import zen|firefox [PROFILE]   the browser's bookmarks (a folder "
+          "\"From Zen\",\n"
+          "                        done again: refreshed) and its last %d "
+          "days of history\n"
+          "                        (visited links, the recent pages)\n"
           "  home [--90s]          the shipped home page's source: "
           "make your own in\n"
           "                        ~/.config/ctui-web/home.html from it "
@@ -98,7 +105,7 @@ static void usage(FILE *f) {
           "dev console's\n"
           "                        Styles)\n"
           "Yours are in %s.\n",
-          ctui_wm_sites_user_path());
+          CTUI_WM_WEB_IMPORT_DAYS, ctui_wm_sites_user_path());
 }
 
 /* --- the net --- */
@@ -544,6 +551,93 @@ static int import(int argc, char **argv) {
   }
   usage(stderr);
   return 2;
+}
+
+/* `import zen|firefox [PROFILE]`: the browser's bookmarks (a folder "From
+ * Zen" of ours) and its history (visited links, the recent pages) through
+ * the moz plugin (SQLite) */
+static int import_places(const char *browser, const char *profile) {
+  char err[512], dir[PATH_MAX];
+  const CTUI_WM_PLUGIN *moz = ctui_wm_plugin_load("moz", NULL, err, sizeof err);
+  const CTUI_WM_PLACES_OPS *pl = moz ? moz->places : NULL;
+  if (!pl) {
+    fprintf(stderr, "ctui-web: can't read a browser's profile: %s\n",
+            moz ? "the moz plugin has no places" : err);
+    return 1;
+  }
+  int zen = !strcmp(browser, "zen");
+  if (profile) {
+    snprintf(dir, sizeof dir, "%s", profile);
+  } else {
+    /* where each keeps its profiles (the older place second) */
+    const char *home = getenv("HOME");
+    const char *roots[2] = {zen ? ".config/zen" : ".mozilla/firefox",
+                            zen ? ".zen" : ".config/mozilla/firefox"};
+    int found = 0;
+    for (int i = 0; i < 2 && !found; i++) {
+      char root[PATH_MAX];
+      snprintf(root, sizeof root, "%s/%s", home ? home : "", roots[i]);
+      found = pl->profile(root, dir, sizeof dir, err, sizeof err) == 0;
+    }
+    if (!found) {
+      fprintf(stderr, "ctui-web: no %s profile: %s\n", browser, err);
+      return 1;
+    }
+  }
+  const char *name = zen ? "Zen" : "Firefox";
+  int bad = 0;
+  CTUI_WM_PLACES_MARK *marks = NULL;
+  int nm = 0;
+  if (pl->bookmarks(dir, &marks, &nm, err, sizeof err) != 0) {
+    fprintf(stderr, "ctui-web: %s's bookmarks: %s\n", name, err);
+    bad = 1;
+  } else {
+    char path[4096];
+    CTUI_WM_BOOKMARKS bm = {0};
+    int links = ctui_wm_bookmarks_path(path, sizeof path) == 0 &&
+                        ctui_wm_bookmarks_load(&bm, path) == 0
+                    ? ctui_wm_web_import_marks(&bm, name, marks, nm)
+                    : -1;
+    if (links < 0) {
+      fprintf(stderr, "ctui-web: couldn't write %s\n", path);
+      bad = 1;
+    } else {
+      printf("%d bookmark%s into the folder \"From %s\" (%s)\n", links,
+             links == 1 ? "" : "s", name, path);
+    }
+    ctui_wm_bookmarks_free(&bm);
+    pl->marks_free(marks, nm);
+  }
+  CTUI_WM_PLACES_VISIT *vs = NULL;
+  int nv = 0;
+  long long now = (long long)time(NULL);
+  if (pl->history(dir, now - CTUI_WM_WEB_IMPORT_DAYS * 86400LL, 200000, &vs,
+                  &nv, err, sizeof err) != 0) {
+    fprintf(stderr, "ctui-web: %s's history: %s\n", name, err);
+    bad = 1;
+  } else {
+    char vpath[4096], rpath[4096];
+    CTUI_WM_VISITED v = {0};
+    CTUI_WM_WEB_RECENT r;
+    int ok = ctui_wm_visited_path(vpath, sizeof vpath) == 0 &&
+             ctui_wm_web_recent_path(rpath, sizeof rpath) == 0 &&
+             ctui_wm_visited_open(&v, vpath) == 0;
+    ctui_wm_web_recent_open(&r, ok ? rpath : NULL);
+    int fresh = ok ? ctui_wm_web_import_visits(&v, &r, vs, nv) : -1;
+    if (fresh < 0) {
+      fprintf(stderr, "ctui-web: couldn't write the history\n");
+      bad = 1;
+    } else {
+      printf("%d page%s visited in the last %d days (%d new to ctui-web), the "
+             "newest among the recent ones\n",
+             nv, nv == 1 ? "" : "s", CTUI_WM_WEB_IMPORT_DAYS, fresh);
+    }
+    ctui_wm_visited_free(&v);
+    ctui_wm_web_recent_free(&r);
+    pl->visits_free(vs, nv);
+  }
+  ctui_wm_plugin_unload_all();
+  return bad;
 }
 
 /* `check [KEY...]`: each site searched for "test", every answer said */
@@ -1015,6 +1109,10 @@ int main(int argc, char **argv) {
   }
   if (argc >= 2 && !strcmp(argv[1], "sites")) {
     return sites(argc - 2, argv + 2);
+  }
+  if (argc >= 3 && argc <= 4 && !strcmp(argv[1], "import") &&
+      (!strcmp(argv[2], "zen") || !strcmp(argv[2], "firefox"))) {
+    return import_places(argv[2], argc > 3 ? argv[3] : NULL);
   }
   if (argc >= 2 && !strcmp(argv[1], "home")) {
     /* the shipped home page's source, to make one's own from */

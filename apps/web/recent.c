@@ -186,3 +186,46 @@ int ctui_wm_web_recent_add(CTUI_WM_WEB_RECENT *r, const char *url,
   r->n++;
   return save(r);
 }
+
+static int newest_first(const void *a, const void *b) {
+  const CTUI_WM_WEB_RECENT_PAGE *x = a, *y = b;
+  return (x->when < y->when) - (x->when > y->when);
+}
+
+int ctui_wm_web_recent_merge(CTUI_WM_WEB_RECENT *r,
+                             const CTUI_WM_WEB_RECENT_PAGE *in, int n) {
+  load(r);
+  CTUI_WM_WEB_RECENT_PAGE *all =
+      malloc(sizeof *all * (size_t)(r->n + (n > 0 ? n : 0) + 1));
+  if (!all) {
+    return -1;
+  }
+  int k = 0, bad = 0;
+  for (int i = 0; i < r->n; i++) {
+    all[k++] = r->p[i]; /* taken over */
+  }
+  r->n = 0;
+  for (int i = 0; i < n; i++) {
+    const char *t = in[i].title && *in[i].title ? in[i].title : in[i].url;
+    char *u = field(in[i].url, strcspn(in[i].url, "#"));
+    char *tt = field(t, strlen(t));
+    if (!u || !tt || !*u) {
+      free(u);
+      free(tt);
+      bad |= !u || !tt;
+      continue;
+    }
+    all[k++] = (CTUI_WM_WEB_RECENT_PAGE){in[i].when, u, tt};
+  }
+  qsort(all, (size_t)k, sizeof *all, newest_first);
+  for (int i = 0; i < k; i++) {
+    if (r->n < CTUI_WM_WEB_RECENT_MAX && find(r, all[i].url) < 0) {
+      r->p[r->n++] = all[i];
+    } else {
+      free(all[i].url);
+      free(all[i].title);
+    }
+  }
+  free(all);
+  return bad ? -1 : save(r);
+}

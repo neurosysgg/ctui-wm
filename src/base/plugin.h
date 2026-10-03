@@ -215,6 +215,41 @@ typedef struct {
   void (*close)(void);
 } CTUI_WM_MOZ_OPS;
 
+/* a Mozilla profile's bookmarks and history (the `places` slot,
+ * plugins/moz: SQLite, places.sqlite), for ctui-web's import from
+ * Firefox / Zen. Read from a copy (the browser may be running), never
+ * written. Uses nothing of the host's. */
+typedef struct {
+  char *url; /* NULL: a folder */
+  char *title;
+  int depth; /* 0 at the top; in the folder before it one deeper */
+} CTUI_WM_PLACES_MARK;
+
+typedef struct {
+  char *url, *title; /* title "" when the page had none */
+  long long when;    /* its last visit, Unix seconds */
+} CTUI_WM_PLACES_VISIT;
+
+typedef struct {
+  /* the profile the browser under root uses (~/.config/zen,
+   * ~/.mozilla/firefox: plugins/moz/profile.h) into out: 0, or -1 with
+   * why in err */
+  int (*profile)(const char *root, char *out, size_t cap, char *err,
+                 size_t err_cap);
+  /* the profile at dir's bookmarks: its toolbar's, menu's, other and
+   * mobile ones (those it has), each a folder at the top, links and
+   * folders in their order (separators and queries left out). *out
+   * malloc'd (free with marks_free), *n of them: 0, or -1 with why */
+  int (*bookmarks)(const char *dir, CTUI_WM_PLACES_MARK **out, int *n,
+                   char *err, size_t err_cap);
+  void (*marks_free)(CTUI_WM_PLACES_MARK *m, int n);
+  /* its pages visited since since (Unix seconds), newest first, at most
+   * max (hidden ones -- a frame's, a redirect's -- left out): as above */
+  int (*history)(const char *dir, long long since, int max,
+                 CTUI_WM_PLACES_VISIT **out, int *n, char *err, size_t err_cap);
+  void (*visits_free)(CTUI_WM_PLACES_VISIT *v, int n);
+} CTUI_WM_PLACES_OPS;
+
 typedef struct {
   /* what the plugin was built against */
   int abi;
@@ -256,6 +291,8 @@ typedef struct {
   const CTUI_WM_MOZ_OPS *moz;
   /* decoding a web page's pictures (ctui-web) */
   const CTUI_WM_IMAGE_OPS *image;
+  /* a Mozilla profile's bookmarks and history (ctui-web's import) */
+  const CTUI_WM_PLACES_OPS *places;
 } CTUI_WM_PLUGIN;
 
 /* how a plugin fills in the fields every one has */

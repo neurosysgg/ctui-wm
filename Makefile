@@ -336,16 +336,18 @@ plugins/net.so: $(call obj,$(filter-out $(NET_SERVE_SRC),$(NET_SRC)))
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(NET_LIBS)
 
 # a Mozilla profile's key database (plugins/moz/): NSS only in what reads
-# saved logins (ctui-mail); profile.c and logins.c are linked by the
-# callers themselves, not the .so
-MOZ_PKGS = nss
+# saved logins (ctui-mail), SQLite only in what reads bookmarks and history
+# (ctui-web's import); logins.c is linked by its callers, profile.c by them
+# and the .so (the places slot hands it out)
+MOZ_PKGS = nss sqlite3
 MOZ_CFLAGS = -Iplugins/moz $(shell pkg-config --cflags $(MOZ_PKGS))
 MOZ_LIBS = $(shell pkg-config --libs $(MOZ_PKGS))
 MOZ_SRC = $(wildcard plugins/moz/*.c)
 MOZ_HDR = $(wildcard plugins/moz/*.h)
 
 $(B)/plugins/moz/%.o: OBJ_CFLAGS = $(MOZ_CFLAGS)
-plugins/moz.so: $(call obj,plugins/moz/keydb.c plugins/moz/plugin.c)
+plugins/moz.so: $(call obj,plugins/moz/keydb.c plugins/moz/places.c \
+	plugins/moz/profile.c plugins/moz/plugin.c src/xdg/ini.c)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(MOZ_LIBS)
 
 # a web page's pictures (plugins/img/): libpng, libjpeg-turbo, giflib,

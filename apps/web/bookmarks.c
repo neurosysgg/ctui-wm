@@ -346,3 +346,46 @@ int ctui_wm_bookmarks_add(CTUI_WM_BOOKMARKS *bm, const char *url,
   }
   return 1;
 }
+
+int ctui_wm_bookmarks_set_folder(CTUI_WM_BOOKMARKS *bm, const char *title,
+                                 const CTUI_WM_BOOKMARK *in, int n) {
+  /* where the folder is, and where what it holds ends */
+  int at = -1;
+  for (int i = 0; i < bm->n && at < 0; i++) {
+    at = !bm->b[i].url && bm->b[i].depth == 0 && !strcmp(bm->b[i].title, title)
+             ? i
+             : -1;
+  }
+  int end = at < 0 ? bm->n : at + 1;
+  while (at >= 0 && end < bm->n && bm->b[end].depth > 0) {
+    end++;
+  }
+  /* the new list made apart: on failure bm stays as it was */
+  CTUI_WM_BOOKMARKS nb = {0};
+  int ok = 1;
+  for (int i = 0; ok && i < (at < 0 ? bm->n : at); i++) {
+    const CTUI_WM_BOOKMARK *b = &bm->b[i];
+    ok = add(&nb, b->url ? strdup(b->url) : NULL, strdup(b->title), b->depth,
+             !b->url) == 0;
+  }
+  ok = ok && add(&nb, NULL, strdup(title), 0, 1) == 0;
+  for (int i = 0; ok && i < n; i++) {
+    const CTUI_WM_BOOKMARK *b = &in[i];
+    const char *t = b->title && b->title[0] ? b->title : b->url ? b->url : "";
+    ok = add(&nb, b->url ? strdup(b->url) : NULL, strdup(t), b->depth + 1,
+             !b->url) == 0;
+  }
+  for (int i = end; ok && i < bm->n; i++) {
+    const CTUI_WM_BOOKMARK *b = &bm->b[i];
+    ok = add(&nb, b->url ? strdup(b->url) : NULL, strdup(b->title), b->depth,
+             !b->url) == 0;
+  }
+  if (!ok) {
+    ctui_wm_bookmarks_free(&nb);
+    return -1;
+  }
+  snprintf(nb.path, sizeof nb.path, "%s", bm->path);
+  ctui_wm_bookmarks_free(bm);
+  *bm = nb;
+  return save(bm);
+}

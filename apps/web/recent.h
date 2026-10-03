@@ -39,4 +39,11 @@ void ctui_wm_web_recent_parse(CTUI_WM_WEB_RECENT *r, const char *s, size_t n);
 int ctui_wm_web_recent_add(CTUI_WM_WEB_RECENT *r, const char *url,
                            const char *title, long long now);
 
+/* pages (another browser's history: in[0..n), their times their last
+ * visits) merged into the file as it is now: by time, newest first, a URL
+ * once (its latest), the most kept; written once. 0, or -1 (no memory,
+ * not written) */
+int ctui_wm_web_recent_merge(CTUI_WM_WEB_RECENT *r,
+                             const CTUI_WM_WEB_RECENT_PAGE *in, int n);
+
 #endif

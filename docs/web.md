@@ -558,7 +558,27 @@ open fine.
 
 ## Importing
 
-- `import zen` / `import firefox` read every profile's
+**Bookmarks and history**: `ctui-web import zen` (or `firefox`, or
+either with a profile folder) reads the profile the browser opens
+(`~/.config/zen`, `~/.mozilla/firefox`) and brings in:
+
+- its bookmarks as one folder of yours, "From Zen" (its Bookmarks
+  Toolbar, Menu, Other and Mobile folders in it, as they are; separators
+  and smart folders left out); importing again refreshes that folder, your
+  own bookmarks around it stay as they are;
+- its last 90 days of history: those links shown as followed, and the
+  newest 100 pages among the home page's recent ones (merged by time
+  with ctui-web's own).
+
+The browser may be running: its `places.sqlite` (and the log of its
+newest changes) is copied into a scratch folder, read there (by the moz
+plugin, SQLite, loaded only for this) and removed; the profile itself is
+never written. Saved passwords aren't read (later, with a password
+manager).
+
+The searches you added are `sites import`'s (below):
+
+- `sites import zen` / `sites import firefox` read every profile's
   `search.json.mozlz4` (`~/.config/zen/*/`, `~/.mozilla/firefox/*/`, or
   the profile folder you name) and take the search engines you added
   yourself -- the built-in ones (Google, Bing, ...) have no URL in that
@@ -566,7 +586,7 @@ open fine.
   aliases stay aliases; one without an alias gets its name's first
   word. Engines that search by POST are skipped. Bookmark keywords
   (a bookmark's URL with `%s`) aren't read.
-- `import bangs FILE KEY...` takes the bangs you name from your copy of
+- `sites import bangs FILE KEY...` takes the bangs you name from your copy of
   DuckDuckGo's bang list (`https://duckduckgo.com/bang.js`, a JSON
   array). Its licence isn't clear, so no copy ships and it isn't
   imported whole.

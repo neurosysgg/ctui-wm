@@ -45,6 +45,14 @@ int ctui_wm_bookmarks_add(CTUI_WM_BOOKMARKS *bm, const char *url,
  * without memory */
 char *ctui_wm_bookmarks_format(const CTUI_WM_BOOKMARKS *bm, size_t *len);
 
+/* the top-level folder titled title (made at the end if there's none)
+ * holding in[0..n) -- their depths one deeper -- instead of what it held,
+ * the rest as it was, and the file written (an import done again
+ * refreshes its folder): 0, or -1 (no memory: bm as it was; the file
+ * can't be written: logged) */
+int ctui_wm_bookmarks_set_folder(CTUI_WM_BOOKMARKS *bm, const char *title,
+                                 const CTUI_WM_BOOKMARK *in, int n);
+
 /* folder's parent folder (an index), -1 the top; -1 for the top itself */
 int ctui_wm_bookmarks_parent(const CTUI_WM_BOOKMARKS *bm, int folder);
 

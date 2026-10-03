@@ -134,7 +134,8 @@ int ctui_wm_iframes_sync(CTUI_WM_PAGE *top) {
     if (!im[i].iframe) {
       continue;
     }
-    if (im[i].iframe == CTUI_WM_MARKUP_IFRAME_BOX && (k >= g_n || g_f[k].text)) {
+    if (im[i].iframe == CTUI_WM_MARKUP_IFRAME_BOX &&
+        (k >= g_n || g_f[k].text)) {
       ctui_wm_markup_iframe_text(top->view.doc, i);
       relaid = 1;
     }
@@ -167,9 +168,9 @@ void ctui_wm_iframes_draw(CTUI_WM_PAGE *top, CTUI_WIDGET *self,
     int last = box ? (box->last < v->top + self->h - 1 ? box->last
                                                        : v->top + self->h - 1)
                    : -1;
-    int cols = box ? (box->col + box->cols > self->w ? self->w - box->col
-                                                     : box->cols)
-                   : 0;
+    int cols =
+        box ? (box->col + box->cols > self->w ? self->w - box->col : box->cols)
+            : 0;
     if (!box || last < first || cols <= 0) {
       ctui_wm_drawn_under_clear(&f->under);
       continue;
@@ -233,8 +234,7 @@ int ctui_wm_iframes_cycle(int dir) {
   return 1;
 }
 
-CTUI_WM_PAGE *ctui_wm_iframes_at(int row, int col, CTUI_WIDGET **w,
-                                 int focus) {
+CTUI_WM_PAGE *ctui_wm_iframes_at(int row, int col, CTUI_WIDGET **w, int focus) {
   for (int i = 0; i < g_n; i++) {
     IFRAME *f = &g_f[i];
     if (f->w.w > 0 && f->w.h > 0 && ctui_widget_contains(&f->w, row, col)) {
