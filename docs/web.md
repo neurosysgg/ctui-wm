@@ -8,6 +8,13 @@ Searching a site that has an API shows its results as a list, and the
 wikis (Wikipedia, ArchWiki, Wiktionary) are read in it article by
 article.
 
+**v1** (2026-10-03): an opinionated mid-90s browser in the look --
+Netscape Navigator 2-3 as the model -- with today's CSS where cells can
+follow it (flex, grid, `calc()`), pictures, frames and iframes, forms
+with cookies and POST, local files, a home page of your own, bookmarks
+(cascading folders, imported from Firefox / Zen) and the dev console.
+Pages are read, never run: no JavaScript.
+
 ## Reading a page
 
 ```sh

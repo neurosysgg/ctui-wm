@@ -6,7 +6,15 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-03, session 139)
+## State (2026-10-03, session 140)
+
+Session 140 (HISTORY.md): **ctui-web v1** -- the leftovers triaged with
+the user, the v1 ones built and committed one by one: local files (and
+home.html's own pages), a POST's 307 / 308, iframes drawn in their
+boxes, GitHub's pinned cards, pictures in kitty's real cells, Bookmarks'
+cascading submenus, n4's one-sided fill, `ctui-web import zen|firefox`
+(bookmarks + 90 days of history, SQLite in moz.so). Tests 4596/0, SAN,
+lint, fuzz clean. Not yet seen in a real kitty by the user.
 
 Session 139 (HISTORY.md): **n7, the home page** built after the user
 settled its questions (a clean default + a 1997 one to copy; recent
@@ -459,19 +467,14 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 > "Order"): cookies and POST forms built and committed (session 138);
 n7, the home page, built and committed (session 139). **The order from
 here (user, session 139)**:
-1. **Now: ctui-web v1** (triaged with the user, session 140). **v1**,
-   in this order: local files (`file://`, File > Open; fetch.c reads
-   them already) and links from home.html to pages of one's own beside
-   it; a 307 / 308 after a POST re-sent as a POST; `<iframe>` as a pane
-   (a link line today); GitHub's pinned cards (~18 columns in ~40-column
-   cells); the real cell size (`CSI 16 t`); Bookmarks' cascading
-   submenus; n4's one-sided panel fill; a Firefox / Zen import --
-   bookmarks and history only (read from the profile, like ctui-mail's
-   NSS read of Thunderbird's). Then call it v1 (docs/web.md, a note in
-   HISTORY). **Later**: a file input's file, a frameset inside a frame,
-   the frame lines dragged / 95's splitter, compact mode, AVIF, inline
-   `<svg>` in reader mode. **Dropped**: none. To the pile (user): cookie
-   management, user stylesheets, tabs, the v1 JS engine, the import's v2.
+1. **ctui-web v1: built** (session 140, HISTORY.md; docs/web.md "v1").
+   The user's look at it in kitty: `make install` (moz.so has SQLite
+   now), then `ctui-web` on a page with an iframe, Bookmarks' folders,
+   a page with pictures, `ctui-web import zen` (theirs to run: `!
+   ctui-web import zen`), a note box with a left bar. **Later** (the
+   triage): a file input's file, a frameset inside a frame, the frame
+   lines dragged / 95's splitter, compact mode, AVIF, inline `<svg>` in
+   reader mode. The pile has the rest ("ctui-web after v1").
 2. **Then: bring the HTML / CSS / HTTP additions to the other users**
    of src/markup and src/web -- ctui-mail (mails' HTML: the CSS, tables,
    grids, pictures), ctui-feeds (items and linked pages), READMEs in
@@ -479,18 +482,12 @@ here (user, session 139)**:
    fetch. A recon first: who calls what (`markup_html()` vs the page
    view), what each is missing.
 3. **Then: apps in the look** (below, steps c + d).
-Qobuz stays parked meanwhile. Seen in passing: GitHub's pinned cards draw at ~18
-columns in ~40-column cells. Qobuz is **parked** (the user is thinking
-it over, session 133); ctui-qobuz stays uncommitted until they decide
-(commit as is, or change course). Where it stopped and the options: notes/music-streaming.md
+Qobuz stays parked meanwhile (the user is thinking it over, session
+133); ctui-qobuz stays uncommitted until they decide (commit as is, or
+change course). Where it stopped and the options: notes/music-streaming.md
 "q0 so far" -- a secret that signs (theirs to get; app_secret takes a
 list of candidates), the partner key (q5), or purchases through the
-shop's browser zip (no keys at all). After n7 nothing is queued: the
-pile's next item is the user's call.
-Later, not now: w3 (grid,
-positioning), AVIF, Bookmarks' cascading submenus, the real cell size
-(`CSI 16 t`), inline `<svg>` in reader mode, n4's one-sided panel fill;
-compact mode is the user's call.
+shop's browser zip (no keys at all).
 
 **Session 127's SVG pictures and coloured source** (main, not tried live
 yet): `make`, then in a kitty tab with the look `./ctui-web
@@ -666,17 +663,17 @@ n3, n5, n6 -- about a session each:
 
 - **n1-n6** -- built (sessions 124-128, HISTORY.md; session 128's on
   the branch `n-rest`). What's left of them:
-  - n4: a panel bordered on one side only takes its fill from that
-    edge's middle; backgrounds of list items' markers.
+  - n4: backgrounds of list items' markers. (A one-sided panel's
+    fill: done, session 140.)
   - n5: AVIF, inline `<svg>` in reader mode (dropped as chrome).
     (`float` and `vertical-align`: done, session 131.)
-  - n6: Bookmarks' folders only drill down (no cascading submenus).
-    (`:checked` toggles: done, session 130; n3's `:hover` / `:focus`
+  - n6: (cascading submenus: done, session 140; `:checked` toggles:
+    done, session 130; n3's `:hover` / `:focus`
     for the selected link: dropped, session 130 -- HISTORY says why.)
 - Fun, the user's call: done (session 128) -- `<blink>`, `<marquee>`.
 - **n7: a home page of your own** -- built (session 139, HISTORY.md;
-  docs/web.md "The home page"). Not done: other pages of one's own
-  beside home.html (links to them not followed).
+  docs/web.md "The home page"); its links to pages beside it: done
+  (session 140).
 
 w2b is done (session 132); w3 (grid, positioning) stays in
 notes/web-subset.md.
@@ -699,15 +696,13 @@ them. In this order:
    rows: built (session 136, committed).
 3. **The 90s gaps**: frames -- built as panes (session 136, the user's
    pick, committed; not yet: a frameset inside a frame, the lines dragged,
-   95's splitter look, the dev console on the focused frame, `<iframe>`
-   still a link line); image maps -- built the cheap way, Lynx's: the
+   95's splitter look, the dev console on the focused frame; `<iframe>`:
+   drawn in its box, session 140); image maps -- built the cheap way, Lynx's: the
    areas as links under the picture (session 136; drawn over it: not
    wanted for now, ~2 % of pages, Wikipedia's timelines the main case),
    then cookies and POST forms -- logins -- built (session 138, the
-   privacy questions settled first; not yet: a file input's file, a
-   307 / 308 after a POST).
-   Also: local files (`file://`, File > Open; session 134: refused
-   today, though fetch.c reads them).
+   privacy questions settled first; a 307 / 308 after a POST: session
+   140; not yet: a file input's file). Local files: built (session 140).
 4. **n7**: the home page (above) -- built (session 139).
 
 ## Apps in the look (planned session 108)

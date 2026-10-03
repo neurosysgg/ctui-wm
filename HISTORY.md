@@ -1914,6 +1914,72 @@ Estimate: a session each.
 
 ## Session log
 
+Session 140 (2026-10-03): **ctui-web v1**. The leftovers triaged with
+the user first (PLAN.md's list): v1 = local files and home.html's own
+pages, a 307 / 308 after a POST, `<iframe>` as an inline box (the user's
+pick over a split pane), GitHub's pinned cards, the real cell size,
+Bookmarks' cascading submenus, n4's one-sided fill, a Firefox / Zen
+import of bookmarks + history (a "From Zen" folder refreshed by a new
+import; 90 days of visits + the newest 100 as recent: the user's picks).
+Later: a file input's file, a frameset in a frame, dragging frame lines,
+compact mode, AVIF, inline `<svg>` in reader mode. To the pile: cookie
+management, user stylesheets, tabs, a v1 JS engine, the import's v2
+(passwords, a system-wide password manager). All built and committed:
+- **Local files** (c82110b): fetch.c's `local()` decodes `%XX`, types a
+  file by its extension (HTML's "", text/plain for other text, images
+  and PDFs as what they are), shows a folder as an "Index of" page
+  (folders first, dot files out; its URL gets its '/', as a server's
+  redirect would). `ctui_wm_page_may_fetch()`: http(s) always, file://
+  only while the page is a file or an `about:` page -- a web page's
+  file:// sheets, pictures, frames are refused, its links there not
+  followed (OUTSIDE, a console warning). `ctui_wm_url_of_path()` (url.c):
+  `~/x`, `/x`, `./x`, `../x` as file:// URLs, used by the address bar,
+  `ctui-web FILE` (a bare name that exists) and File > Open File
+  (ctrl+o: the shown file's folder, else the start folder). home.html
+  gets a `<base>` of its folder (unless it has one), so its links reach
+  the pages beside it.
+- **POST 307 / 308** (c82110b): plugins/net sends the same POST again
+  (`EX.again`), never from https to http.
+- **Iframes** (c2f8fc7): an `<iframe>` is a picture of the markup's with
+  `iframe` set (`CTUI_WM_MARKUP_IFRAME_BOX`, 300 x 150 px unsaid, its
+  rows kept when narrowed); where frames are drawn its box is laid out,
+  `apps/web/ui/iframes.c` makes a page per iframe (8 at most, the top
+  page's only; `CTUI_WM_PAGE.iframes` 0 elsewhere marks them TEXT) and
+  draws it in the box, scrolled with the page (its view's top shifted
+  for the rows scrolled away); w / W / a click focus one (its title in
+  the status line), its links open in it, aimed ones in the window.
+  Empty (no letter laid out), failed or unreachable ones go back to
+  their link lines (`ctui_wm_markup_iframe_text()`, laid out again).
+  A click that only moves the keys now redraws (the frames' focus lines
+  had the same gap). Seen under pty_harness with a faked kitty + look.
+- **Pinned cards** (bddc391): an `<li>`'s CSS box sits inside its item,
+  so in a flex row of `<li>`s (GitHub's `<ol class=d-flex><li
+  class=col-6>`) its width was applied again inside the row's: a quarter
+  instead of half. `ctui_wm_markup_box()` now treats the item's box as
+  the row's item.
+- **Cell size** (fa74967): `ctui_wm_markup_set_cell()` -- pictures are
+  laid out in the screen's own cells (kitty's, from TIOCGWINSZ: what
+  `CSI 16 t` answers, no round trip), set again on a resize; CSS keeps
+  its 8 x 16 cells. `dump --cell=WxH`.
+- **Cascading submenus** (c74cd8f): `CTUI_WM_WEB_MENUBAR.sub[4]`, the
+  keys to the last; a folder opens beside its item by the pointer
+  resting on it, a click, Right, Enter or its letter; Left / Esc close a
+  level; "(Empty)" greyed. The drop-down's drawing takes its level from
+  its widget (`g_sub_w[]`, a drawn-under layer each).
+- **One-sided fill** (1b82de2): `CTUI_WM_MARKUP_FLUSH_LEFT / _RIGHT`,
+  `CTUI_WM_BOX_FLUSH_LEFT / _RIGHT`: a box bordered on one side fills to
+  the other's outer side.
+- **Import** (8e532e6): the moz plugin's `places` slot (plugin.h:
+  profile finder, bookmarks, history; SQLite only in moz.so) reads
+  places.sqlite from a scratch copy with its -wal; apps/web/import.c
+  merges (`ctui_wm_bookmarks_set_folder()`, `ctui_wm_web_recent_merge()`);
+  `ctui-web import zen|firefox [PROFILE]`. Tried on a made-up WAL
+  profile (twice: refreshed); the user's own is theirs to run.
+- **Checked**: tests 4596/0, SAN on what changed, lint 0 new, fuzz
+  markup 4 min (an iframe seed; iframes back to text in the harness).
+  Not tried in a real kitty yet: the iframe boxes, the submenus' look,
+  the cell size, the one-sided fill (all the user's eye).
+
 Session 139 (2026-10-03): session 138 confirmed ("confirmed working")
 and committed (d1b9af1); then n7, the home page (PLAN.md "ctui-web as a
 90s browser"), its open questions put to the user first: the shipped
