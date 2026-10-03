@@ -1914,6 +1914,15 @@ Estimate: a session each.
 
 ## Session log
 
+Session 137 (2026-10-03): a study, the JS companion of web-subset
+(notes/js-subset.md): Chrome's feature counters (XHR 74% / fetch 72%
+of page loads), the Web Almanac 2024 JS chapter, and a scan of 46 real
+pages' scripts with acorn (117 MB; syntax and API presence per page).
+Found: the light documents' own scripts are DOM + events + timers +
+XHR/fetch; 79% of bytes use ES2015+ syntax (an ES5 engine still needs a
+modern front end); `with` never seen; the host APIs are the cost.
+Nothing built; open questions in the note.
+
 Session 136 (2026-10-03): w3's grid rows, the next of session 134's
 order (notes/web-subset.md "w3's grid rows"); then frames (the 90s
 gaps' first), as panes (the user's pick).

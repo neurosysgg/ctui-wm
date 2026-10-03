@@ -1875,6 +1875,12 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   linked sheets** (in `src/markup/`, see Next), session 118 the linked
   sheets; since: colours, `@import`, w2a, the n phases, GET forms and
   details by key (session 130); left: w2b, w3.
+- The web's JavaScript (notes/js-subset.md, session 137): documents'
+  own scripts are small (5-50 KB: menus, copy buttons, votes, search
+  suggestions) on ~60 DOM calls + events + timers + XHR/fetch, the
+  language mostly sugar; apps use everything (Proxy, workers, wasm,
+  media) and stay closed. Plan j0-j3 over ts-engine's s0-s2 (QuickJS,
+  first-party scripts only); open: run JS at all, and its default.
 - A supervisor *crash* (or `systemctl restart`) still takes the zones
   down; possible: `KillMode=process` + the handoff written to
   `$XDG_RUNTIME_DIR` on every change + adopting non-children by pidfd

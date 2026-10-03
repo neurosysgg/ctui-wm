@@ -30,7 +30,8 @@ screen), `REVIEW.md` session 47's code review (all fixed),
 `web-subset.md` the HTML/CSS subset study (w0-w3), `music-streaming.md`
 the music services study (Apple Music via Cider),
 `ts-engine.md` the strict-TypeScript engine idea and what binding it
-to our DOM/CSS takes (s0-s3, nothing built).
+to our DOM/CSS takes (s0-s3, nothing built), `js-subset.md` which
+JavaScript pages use and how much is sugar (j0-j3, nothing built).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
