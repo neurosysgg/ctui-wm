@@ -1346,6 +1346,17 @@ static int page_rows(const CTUI_COMPOSITOR *comp) {
 }
 
 static void page_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  /* pictures at their own size in the cells kitty says it has (a font
+   * size changed comes with a resize) */
+  static int cw, ch;
+  int w = 0, h = 0;
+  if (ctui_wm_drawn_on() && ctui_wm_drawn_cell_px(&w, &h) == 0 &&
+      (w != cw || h != ch)) {
+    cw = w;
+    ch = h;
+    ctui_wm_markup_set_cell(w, h);
+    ctui_wm_markup_view_relayout(&g_page.view);
+  }
   self->x = 0;
   self->y = top_rows(comp->cols);
   self->w = comp->cols - ctui_wm_inspector_width(comp->cols);

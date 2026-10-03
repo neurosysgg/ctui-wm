@@ -176,7 +176,8 @@ animated ones play: kitty runs their frames itself, up to 200 of them
 and are drawn in the page the way a 90s browser on a 256-colour screen
 showed them: on the 216 web colours, dithered, clear or not (no soft
 edges), smaller ones scaled up by whole pixels. A picture takes the
-cells its size says at 8 x 16 px a cell (the page's `width=` /
+cells its size says in kitty's own cells (a 320 px wide one 32 columns
+of 10 px: as big on screen as in a browser; the page's `width=` /
 `height=` or CSS's `width` / `height`, else its own), no wider than its
 column; one up to three lines high (an icon, a badge, an 88x31 button)
 sits in its line, the text on its bottom row, a taller one on lines of

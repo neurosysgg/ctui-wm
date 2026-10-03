@@ -71,7 +71,7 @@ static void usage(FILE *f) {
           "(--90s: a 1997 one)\n"
           "  dump [URL|FILE|-] [--all] [--width=N] [--no-css] [--color] "
           "[--frames]\n"
-          "       [--source]\n"
+          "       [--source] [--cell=WxH]\n"
           "                        the page as text, laid out (reader mode "
           "unless --all;\n"
           "                        a URL's linked sheets too unless --no-css; "
@@ -82,7 +82,10 @@ static void usage(FILE *f) {
           "the text listed\n"
           "                        and the page's own menus; "
           "--source: the source,\n"
-          "                        coloured as View > Document Source)\n"
+          "                        coloured as View > Document Source; "
+          "--cell: pictures\n"
+          "                        sized for cells of W x H px, 8x16 "
+          "unsaid)\n"
 
           "  query SELECTOR [URL|FILE|-] [--html | --attr=NAME | --path | "
           "--tree | --count |\n"
@@ -901,6 +904,14 @@ static int dump(int argc, char **argv) {
       color = 1;
     } else if (!strncmp(argv[i], "--width=", 8) && atoi(argv[i] + 8) > 0) {
       width = atoi(argv[i] + 8);
+    } else if (!strncmp(argv[i], "--cell=", 7)) {
+      /* pictures as on a screen whose cells are W x H px */
+      int cw = 0, ch = 0;
+      if (sscanf(argv[i] + 7, "%dx%d", &cw, &ch) != 2 || cw <= 0 || ch <= 0) {
+        usage(stderr);
+        return 2;
+      }
+      ctui_wm_markup_set_cell(cw, ch);
     } else if (argv[i][0] == '-' && argv[i][1]) {
       usage(stderr);
       return 2;
