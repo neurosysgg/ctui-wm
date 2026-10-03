@@ -47,7 +47,7 @@ enum {
   CTUI_WM_WEB_ACT_HISTORY, /* arg pages back (< 0) or forward */
   CTUI_WM_WEB_ACT_ADD_BOOKMARK,
   CTUI_WM_WEB_ACT_BOOKMARK, /* arg its index */
-  CTUI_WM_WEB_ACT_FOLDER,   /* a bookmarks folder shown (arg; -1 the top) */
+  CTUI_WM_WEB_ACT_FOLDER,   /* a bookmarks folder (arg): its submenu */
   CTUI_WM_WEB_ACT_KEYS,
   CTUI_WM_WEB_ACT_ABOUT,
   CTUI_WM_WEB_ACT_PAGE_ITEM, /* arg the page's menu's item */
@@ -84,15 +84,28 @@ typedef struct {
 } CTUI_WM_WEB_STATE;
 
 #define CTUI_WM_WEB_ITEMS 64
+/* submenus open at once at most: folders in folders */
+#define CTUI_WM_WEB_SUBMENUS 4
+
+/* a submenu (a bookmarks folder's), cascaded beside its item */
+typedef struct {
+  int folder; /* the folder it lists (an index into the bookmarks) */
+  int row;    /* its item's row in the menu it came from */
+  int sel;    /* its item the cursor is on, -1 none */
+  CTUI_WM_WEB_ITEM items[CTUI_WM_WEB_ITEMS];
+  int n;
+} CTUI_WM_WEB_SUBMENU;
 
 typedef struct {
   int open; /* the menu open, -1 none */
   int sel;  /* its item the cursor is on, -1 none */
-  /* the bookmarks folder Bookmarks shows (an index), -1 the top: Right
-   * or Enter on a folder goes in, Left (or "Back") out */
-  int folder;
   CTUI_WM_WEB_ITEM items[CTUI_WM_WEB_ITEMS];
   int n;
+  /* Bookmarks' folders open beside it, each beside the last: the keys
+   * go to the last one (Right / Enter on a folder opens it, Left or Esc
+   * closes it) */
+  CTUI_WM_WEB_SUBMENU sub[CTUI_WM_WEB_SUBMENUS];
+  int nsub;
 } CTUI_WM_WEB_MENUBAR;
 
 /* a menu's title ("&File") */
@@ -111,9 +124,18 @@ void ctui_wm_web_menus_init(CTUI_WM_WEB_MENUBAR *mb);
 void ctui_wm_web_menus_open(CTUI_WM_WEB_MENUBAR *mb, int menu,
                             const CTUI_WM_WEB_STATE *st);
 void ctui_wm_web_menus_close(CTUI_WM_WEB_MENUBAR *mb);
-/* Bookmarks showing folder (an index into st's bookmarks; -1 the top) */
-void ctui_wm_web_menus_folder(CTUI_WM_WEB_MENUBAR *mb, int folder,
-                              const CTUI_WM_WEB_STATE *st);
+/* the bookmarks folder (an index into st's) opened as a submenu beside
+ * item row of the menu at level (0 the drop-down, k the k-th submenu),
+ * those deeper closed, the cursor on its first item: 0, or -1 (not a
+ * folder, too deep) */
+int ctui_wm_web_menus_sub(CTUI_WM_WEB_MENUBAR *mb, int level, int row,
+                          int folder, const CTUI_WM_WEB_STATE *st);
+/* the submenus deeper than level closed (0: all of them) */
+void ctui_wm_web_menus_sub_close(CTUI_WM_WEB_MENUBAR *mb, int level);
+/* the items, their count and the cursor of the menu at level (as above);
+ * NULL past the last open */
+CTUI_WM_WEB_ITEM *ctui_wm_web_menus_level(CTUI_WM_WEB_MENUBAR *mb, int level,
+                                          int *n, int **sel);
 /* a page's own menu opened (CTUI_WM_WEB_MENU_PAGE): n labels as they are
  * (no letters; NULL a line between items), each chosen as
  * CTUI_WM_WEB_ACT_PAGE_ITEM with its index; Left / Right close it */
@@ -126,12 +148,12 @@ int ctui_wm_web_menus_key(CTUI_WM_WEB_MENUBAR *mb,
                           const CTUI_KEYPRESS_EVENT_DATA *kp,
                           const CTUI_WM_WEB_STATE *st, int *act, int *arg);
 
-/* the open menu's widest item in columns (a check's room, the label, its
- * keys), its box's columns with its edges */
-int ctui_wm_web_menus_cols(const CTUI_WM_WEB_MENUBAR *mb);
-/* the open menu's item at row (from the drop-down's first item row, 0),
- * -1 none / a separator */
-int ctui_wm_web_menus_item_at(const CTUI_WM_WEB_MENUBAR *mb, int row);
+/* the widest of n items in columns (a check's room, the label, its keys),
+ * their box's columns with its edges */
+int ctui_wm_web_menus_cols(const CTUI_WM_WEB_ITEM *items, int n);
+/* of n items the one at row (from the first item's row, 0), -1 none / a
+ * separator */
+int ctui_wm_web_menus_item_at(const CTUI_WM_WEB_ITEM *items, int n, int row);
 /* a label without its '&'s into out; *letter the column of its letter
  * (-1 none) */
 void ctui_wm_web_menus_label(const char *label, char *out, size_t cap,

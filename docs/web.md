@@ -103,9 +103,11 @@ over an item). Without a look (or outside kitty) the same keys open them
 too: the menu bar shows over the toolbar's row while one is open, the
 drop-down in box drawing. The bookmarks are a file in Netscape's own format,
 `~/.local/share/ctui-web/bookmarks.html`: an export from Firefox (or any
-browser) put there is read as it is, folders and all -- the Bookmarks
-menu shows one folder at a time (`Title ▸`; Right or Enter goes in, Left
-or `◂ Back` out), and is written back with them.
+browser) put there is read as it is, folders and all -- a folder in the
+Bookmarks menu (`▸` at its right) opens as a submenu beside it, as in
+Windows 95, a folder in that one beside it again (the pointer resting on
+one, a click, Right or Enter; Left or Esc closes one) -- and is written
+back with them.
 
 **A page's own menus**: a list the page's CSS hides until the pointer
 is over what it's in (`.nav li:hover > ul {display: block}` -- LWN's

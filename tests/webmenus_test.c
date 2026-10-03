@@ -117,11 +117,11 @@ static void test_menus(void) {
   CTUI_TEST_ASSERT(mb.n == 4 && !strcmp(mb.items[3].label, "&2 A && B") &&
                        mb.items[3].act == CTUI_WM_WEB_ACT_BOOKMARK &&
                        mb.items[3].arg == 1 &&
-                       ctui_wm_web_menus_cols(&mb) >= 2 + 2 + 2 + 12,
+                       ctui_wm_web_menus_cols(mb.items, mb.n) >= 2 + 2 + 2 + 12,
                    "Bookmarks: Add, a line, each title ('&' doubled)");
-  CTUI_TEST_ASSERT(ctui_wm_web_menus_item_at(&mb, 1) == -1 &&
-                       ctui_wm_web_menus_item_at(&mb, 2) == 2 &&
-                       ctui_wm_web_menus_item_at(&mb, 9) == -1,
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_item_at(mb.items, mb.n, 1) == -1 &&
+                       ctui_wm_web_menus_item_at(mb.items, mb.n, 2) == 2 &&
+                       ctui_wm_web_menus_item_at(mb.items, mb.n, 9) == -1,
                    "the item at a row: none on the line or past the end");
   k = key(CTUI_KEY_ESC, 0, 0);
   CTUI_TEST_ASSERT(ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg) == 1 &&
@@ -246,52 +246,80 @@ static void test_page_menu(void) {
   CTUI_TEST_ASSERT(mb.open < 0, "no items: nothing opens");
 }
 
-/* Bookmarks' folders: one at a time, Right / Enter into one, Left or
- * Back out */
+/* Bookmarks' folders cascaded: Right / Enter / a letter on one opens
+ * its submenu beside it (the keys go there), a folder in it one more,
+ * Left or Esc closes one level; an empty one says so */
 static void test_folders(void) {
   const CTUI_WM_BOOKMARK marks[] = {
       {NULL, "Toolbar", 0},   {"https://k/", "kitty", 1},
       {NULL, "Deeper", 1},    {"https://d/", "deep", 2},
-      {"https://t/", "t", 1}, {"https://a/", "after", 0}};
-  CTUI_WM_WEB_STATE st = {.shown = 1, .bookmarks = marks, .nbookmarks = 6};
+      {"https://t/", "t", 1}, {"https://a/", "after", 0},
+      {NULL, "Empty", 0}};
+  CTUI_WM_WEB_STATE st = {.shown = 1, .bookmarks = marks, .nbookmarks = 7};
   CTUI_WM_WEB_MENUBAR mb;
   ctui_wm_web_menus_init(&mb);
   ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_BOOKMARKS, &st);
-  CTUI_TEST_ASSERT(
-      mb.n == 4 && strstr(mb.items[2].label, "Toolbar \xe2\x96\xb8") &&
-          mb.items[2].act == CTUI_WM_WEB_ACT_FOLDER &&
-          mb.items[3].act == CTUI_WM_WEB_ACT_BOOKMARK && mb.items[3].arg == 5,
-      "the top: Add, a line, the folder (▸), the link after "
-      "it (%d items)",
-      mb.n);
+  CTUI_TEST_ASSERT(mb.n == 5 && strstr(mb.items[2].label, "Toolbar") &&
+                       !strcmp(mb.items[2].keys, "\xe2\x96\xb8") &&
+                       mb.items[2].act == CTUI_WM_WEB_ACT_FOLDER &&
+                       mb.items[3].act == CTUI_WM_WEB_ACT_BOOKMARK &&
+                       mb.items[3].arg == 5 && mb.nsub == 0,
+                   "the top: Add, a line, the folder (▸ at its right), the "
+                   "link, the empty folder (%d items)",
+                   mb.n);
   int act, arg;
   CTUI_KEYPRESS_EVENT_DATA k = key(CTUI_KEY_DOWN, 0, 0);
   ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
   k = key(CTUI_KEY_RIGHT, 0, 0);
   ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_BOOKMARKS && mb.folder == 0 &&
-                       mb.n == 6 && strstr(mb.items[2].label, "Back") &&
-                       mb.items[3].arg == 1 && mb.items[4].arg == 2 &&
-                       mb.items[5].arg == 4 && mb.sel == 3,
-                   "Right on it: its own (Back, kitty, Deeper, t), the "
-                   "cursor on its first (%d items, cursor %d)",
-                   mb.n, mb.sel);
+  const CTUI_WM_WEB_SUBMENU *u = &mb.sub[0];
+  CTUI_TEST_ASSERT(mb.nsub == 1 && u->folder == 0 && u->row == 2 && u->n == 3 &&
+                       u->items[0].arg == 1 && u->items[1].arg == 2 &&
+                       u->items[2].arg == 4 && u->sel == 0 && mb.n == 5 &&
+                       mb.sel == 2,
+                   "Right on it: its submenu beside its row (kitty, Deeper, "
+                   "t), the cursor in it, the drop-down as it was (%d items)",
+                   u->n);
   k = key(CTUI_KEY_DOWN, 0, 0);
   ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
   k = key(CTUI_KEY_ENTER, 0, 0);
   int rc = ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(rc == 1 && mb.folder == 2 && mb.n == 4 &&
-                       mb.items[3].arg == 3,
-                   "Enter on Deeper: in it (deep)");
+  CTUI_TEST_ASSERT(rc == 1 && mb.nsub == 2 && mb.sub[1].folder == 2 &&
+                       mb.sub[1].row == 1 && mb.sub[1].n == 1 &&
+                       mb.sub[1].items[0].arg == 3,
+                   "Enter on Deeper: a third level (deep)");
+  rc = ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
+  CTUI_TEST_ASSERT(rc == 2 && act == CTUI_WM_WEB_ACT_BOOKMARK && arg == 3 &&
+                       mb.open < 0 && mb.nsub == 0,
+                   "Enter on deep: chosen, every menu closed");
+  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_BOOKMARKS, &st);
+  ctui_wm_web_menus_sub(&mb, 0, 2, 0, &st);
+  ctui_wm_web_menus_sub(&mb, 1, 1, 2, &st);
   k = key(CTUI_KEY_LEFT, 0, 0);
   ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.folder == 0, "Left: back to Toolbar (%d)", mb.folder);
+  CTUI_TEST_ASSERT(mb.nsub == 1, "Left: one level closed (%d)", mb.nsub);
+  k = key(CTUI_KEY_ESC, 0, 0);
   ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
-  CTUI_TEST_ASSERT(mb.folder == -1 && mb.open == CTUI_WM_WEB_MENU_BOOKMARKS,
-                   "Left again: the top");
+  CTUI_TEST_ASSERT(mb.nsub == 0 && mb.open == CTUI_WM_WEB_MENU_BOOKMARKS,
+                   "Esc: the next, the drop-down still open");
+  k = key(CTUI_KEY_LEFT, 0, 0);
   ctui_wm_web_menus_key(&mb, &k, &st, &act, &arg);
   CTUI_TEST_ASSERT(mb.open == CTUI_WM_WEB_MENU_GO,
-                   "at the top Left goes to the menu before");
+                   "at the drop-down Left goes to the menu before");
+  ctui_wm_web_menus_open(&mb, CTUI_WM_WEB_MENU_BOOKMARKS, &st);
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_sub(&mb, 0, 4, 6, &st) == 0 &&
+                       mb.sub[0].n == 1 &&
+                       (mb.sub[0].items[0].flags & CTUI_WM_WEB_ITEM_OFF) &&
+                       mb.sub[0].sel == -1,
+                   "an empty folder: (Empty), greyed, no cursor");
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_sub(&mb, 0, 3, 5, &st) == -1 &&
+                       ctui_wm_web_menus_sub(&mb, 3, 0, 0, &st) == -1,
+                   "a link, a level not open: no submenu");
+  int n, *sel;
+  CTUI_TEST_ASSERT(ctui_wm_web_menus_level(&mb, 1, &n, &sel) ==
+                           mb.sub[0].items &&
+                       n == 1 && !ctui_wm_web_menus_level(&mb, 2, &n, &sel),
+                   "the levels: the drop-down, then each submenu open");
 }
 
 int main(void) {

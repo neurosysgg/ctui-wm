@@ -75,20 +75,26 @@ void ctui_wm_web_menus_init(CTUI_WM_WEB_MENUBAR *mb) {
 
 void ctui_wm_web_menus_close(CTUI_WM_WEB_MENUBAR *mb) {
   mb->open = mb->sel = -1;
-  mb->n = 0;
+  mb->n = mb->nsub = 0;
 }
 
-static void item(CTUI_WM_WEB_MENUBAR *mb, const char *label, const char *keys,
-                 int act, int arg, int flags) {
-  if (mb->n == CTUI_WM_WEB_ITEMS) {
+/* an item onto a list of them (items, *n) */
+static void add(CTUI_WM_WEB_ITEM *items, int *n, const char *label,
+                const char *keys, int act, int arg, int flags) {
+  if (*n == CTUI_WM_WEB_ITEMS) {
     return;
   }
-  CTUI_WM_WEB_ITEM *it = &mb->items[mb->n++];
+  CTUI_WM_WEB_ITEM *it = &items[(*n)++];
   snprintf(it->label, sizeof it->label, "%s", label ? label : "");
   snprintf(it->keys, sizeof it->keys, "%s", keys ? keys : "");
   it->act = act;
   it->arg = arg;
   it->flags = flags;
+}
+
+static void item(CTUI_WM_WEB_MENUBAR *mb, const char *label, const char *keys,
+                 int act, int arg, int flags) {
+  add(mb->items, &mb->n, label, keys, act, arg, flags);
 }
 
 static void sep(CTUI_WM_WEB_MENUBAR *mb) {
@@ -122,36 +128,13 @@ static void listed(char *out, size_t cap, int n, const char *title) {
   }
 }
 
-/* Bookmarks' list: the folder shown's links and folders ("Title ▸"),
- * "Back" first inside one */
-static void bookmarks(CTUI_WM_WEB_MENUBAR *mb, const CTUI_WM_WEB_STATE *st) {
-  int f = mb->folder >= 0 && mb->folder < st->nbookmarks &&
-                  !st->bookmarks[mb->folder].url
-              ? mb->folder
-              : -1;
-  mb->folder = f;
-  int depth = f >= 0 ? st->bookmarks[f].depth + 1 : 0;
-  int any = f >= 0;
-  for (int i = f + 1; i < st->nbookmarks && !any; i++) {
-    any = st->bookmarks[i].depth == depth;
-    if (st->bookmarks[i].depth < depth) {
-      break;
-    }
-  }
-  if (any) {
-    sep(mb);
-  }
-  if (f >= 0) {
-    /* the folder's parent: the last folder one up before it */
-    int up = -1;
-    for (int i = f - 1; i >= 0 && up < 0; i--) {
-      up =
-          !st->bookmarks[i].url && st->bookmarks[i].depth == depth - 2 ? i : -1;
-    }
-    item(mb, "\xe2\x97\x82 Back", "Left", CTUI_WM_WEB_ACT_FOLDER, up, 0);
-  }
+/* folder's links and folders (-1: the top's) onto items: a folder's
+ * item opens its submenu (a "▸" at its right); an empty one says so */
+static void folder_list(CTUI_WM_WEB_ITEM *items, int *n, int folder,
+                        const CTUI_WM_WEB_STATE *st) {
+  int depth = folder >= 0 ? st->bookmarks[folder].depth + 1 : 0;
   int shown = 0;
-  for (int i = f + 1; i < st->nbookmarks && shown < LIST_MAX; i++) {
+  for (int i = folder + 1; i < st->nbookmarks && shown < LIST_MAX; i++) {
     const CTUI_WM_BOOKMARK *b = &st->bookmarks[i];
     if (b->depth < depth) {
       break; /* the folder's end */
@@ -161,13 +144,20 @@ static void bookmarks(CTUI_WM_WEB_MENUBAR *mb, const CTUI_WM_WEB_STATE *st) {
     }
     char label[160];
     listed(label, sizeof label, ++shown, b->title);
-    if (!b->url) {
-      size_t k = strlen(label);
-      snprintf(label + k, sizeof label - k, " \xe2\x96\xb8");
-    }
-    item(mb, label, "",
-         b->url ? CTUI_WM_WEB_ACT_BOOKMARK : CTUI_WM_WEB_ACT_FOLDER, i, 0);
+    add(items, n, label, b->url ? "" : "\xe2\x96\xb8",
+        b->url ? CTUI_WM_WEB_ACT_BOOKMARK : CTUI_WM_WEB_ACT_FOLDER, i, 0);
   }
+  if (!shown && folder >= 0) {
+    add(items, n, "(Empty)", "", CTUI_WM_WEB_ACT_NONE, 0, CTUI_WM_WEB_ITEM_OFF);
+  }
+}
+
+/* Bookmarks' own list: the top's links and folders, after a line */
+static void bookmarks(CTUI_WM_WEB_MENUBAR *mb, const CTUI_WM_WEB_STATE *st) {
+  if (st->nbookmarks > 0) {
+    sep(mb);
+  }
+  folder_list(mb->items, &mb->n, -1, st);
 }
 
 static void make(CTUI_WM_WEB_MENUBAR *mb, int menu,
@@ -242,19 +232,21 @@ static int choosable(const CTUI_WM_WEB_ITEM *it) {
   return !(it->flags & (CTUI_WM_WEB_ITEM_SEP | CTUI_WM_WEB_ITEM_OFF));
 }
 
-/* the cursor moved to the next choosable item dir from it (wrapping),
- * -1 when there's none */
-static void move(CTUI_WM_WEB_MENUBAR *mb, int dir) {
-  for (int k = 1; k <= mb->n; k++) {
-    int i =
-        ((mb->sel < 0 ? (dir > 0 ? -1 : 0) : mb->sel) + dir * k + mb->n * 2) %
-        mb->n;
-    if (choosable(&mb->items[i])) {
-      mb->sel = i;
+/* the cursor (*sel) on n items moved to the next choosable one dir from
+ * it (wrapping), -1 when there's none */
+static void move_in(const CTUI_WM_WEB_ITEM *items, int n, int *sel, int dir) {
+  for (int k = 1; k <= n; k++) {
+    int i = ((*sel < 0 ? (dir > 0 ? -1 : 0) : *sel) + dir * k + n * 2) % n;
+    if (choosable(&items[i])) {
+      *sel = i;
       return;
     }
   }
-  mb->sel = -1;
+  *sel = -1;
+}
+
+static void move(CTUI_WM_WEB_MENUBAR *mb, int dir) {
+  move_in(mb->items, mb->n, &mb->sel, dir);
 }
 
 void ctui_wm_web_menus_open(CTUI_WM_WEB_MENUBAR *mb, int menu,
@@ -264,7 +256,7 @@ void ctui_wm_web_menus_open(CTUI_WM_WEB_MENUBAR *mb, int menu,
     return;
   }
   mb->open = menu;
-  mb->folder = -1;
+  mb->nsub = 0;
   make(mb, menu, st);
   mb->sel = -1;
   move(mb, 1);
@@ -299,27 +291,47 @@ void ctui_wm_web_menus_open_page(CTUI_WM_WEB_MENUBAR *mb,
     it->label[k] = '\0';
   }
   mb->open = mb->n ? CTUI_WM_WEB_MENU_PAGE : -1;
+  mb->nsub = 0;
   mb->sel = -1;
   move(mb, 1);
 }
 
-void ctui_wm_web_menus_folder(CTUI_WM_WEB_MENUBAR *mb, int folder,
-                              const CTUI_WM_WEB_STATE *st) {
-  mb->folder = folder;
-  mb->open = CTUI_WM_WEB_MENU_BOOKMARKS;
-  make(mb, CTUI_WM_WEB_MENU_BOOKMARKS, st);
-  mb->sel = -1;
-  /* the cursor on its first entry (past Add and Back), else the first */
-  for (int i = 0; i < mb->n && mb->sel < 0; i++) {
-    int a = mb->items[i].act;
-    if ((a == CTUI_WM_WEB_ACT_BOOKMARK || a == CTUI_WM_WEB_ACT_FOLDER) &&
-        mb->items[i].arg > mb->folder) {
-      mb->sel = i;
-    }
+CTUI_WM_WEB_ITEM *ctui_wm_web_menus_level(CTUI_WM_WEB_MENUBAR *mb, int level,
+                                          int *n, int **sel) {
+  if (mb->open < 0 || level < 0 || level > mb->nsub) {
+    return NULL;
   }
-  if (mb->sel < 0) {
-    move(mb, 1);
+  if (level == 0) {
+    *n = mb->n;
+    *sel = &mb->sel;
+    return mb->items;
   }
+  CTUI_WM_WEB_SUBMENU *u = &mb->sub[level - 1];
+  *n = u->n;
+  *sel = &u->sel;
+  return u->items;
+}
+
+void ctui_wm_web_menus_sub_close(CTUI_WM_WEB_MENUBAR *mb, int level) {
+  mb->nsub = level < 0 ? 0 : level < mb->nsub ? level : mb->nsub;
+}
+
+int ctui_wm_web_menus_sub(CTUI_WM_WEB_MENUBAR *mb, int level, int row,
+                          int folder, const CTUI_WM_WEB_STATE *st) {
+  if (mb->open < 0 || level < 0 || level > mb->nsub ||
+      level >= CTUI_WM_WEB_SUBMENUS || folder < 0 || folder >= st->nbookmarks ||
+      st->bookmarks[folder].url) {
+    return -1;
+  }
+  CTUI_WM_WEB_SUBMENU *u = &mb->sub[level];
+  mb->nsub = level + 1;
+  u->folder = folder;
+  u->row = row;
+  u->n = 0;
+  folder_list(u->items, &u->n, folder, st);
+  u->sel = -1;
+  move_in(u->items, u->n, &u->sel, 1);
+  return 0;
 }
 
 /* a key's character, lower case, 0 for none */
@@ -345,25 +357,25 @@ static int mnemonic(const char *label) {
   return 0;
 }
 
-static int choose(CTUI_WM_WEB_MENUBAR *mb, int i, int *act, int *arg) {
-  if (i < 0 || i >= mb->n || !choosable(&mb->items[i])) {
+/* item i of the menu with the keys (level mb->nsub) chosen: a folder
+ * opens its submenu (taken: 1); else the item's act (2, the menus
+ * closed), 1 if it can't be chosen */
+static int choose(CTUI_WM_WEB_MENUBAR *mb, int i, int *act, int *arg,
+                  const CTUI_WM_WEB_STATE *st) {
+  int n = 0, *sel = NULL, level = mb->nsub;
+  CTUI_WM_WEB_ITEM *items = ctui_wm_web_menus_level(mb, level, &n, &sel);
+  if (!items || !sel || i < 0 || i >= n || !choosable(&items[i])) {
     return 1;
   }
-  *act = mb->items[i].act;
-  *arg = mb->items[i].arg;
+  if (items[i].act == CTUI_WM_WEB_ACT_FOLDER) {
+    *sel = i;
+    ctui_wm_web_menus_sub(mb, level, i, items[i].arg, st);
+    return 1;
+  }
+  *act = items[i].act;
+  *arg = items[i].arg;
   ctui_wm_web_menus_close(mb);
   return 2;
-}
-
-/* a folder chosen opens in the menu (taken: 1); anything else as rc */
-static int folder_or(CTUI_WM_WEB_MENUBAR *mb, int rc, int *act, int *arg,
-                     const CTUI_WM_WEB_STATE *st) {
-  if (rc == 2 && *act == CTUI_WM_WEB_ACT_FOLDER) {
-    ctui_wm_web_menus_folder(mb, *arg, st);
-    *act = CTUI_WM_WEB_ACT_NONE;
-    return 1;
-  }
-  return rc;
 }
 
 int ctui_wm_web_menus_key(CTUI_WM_WEB_MENUBAR *mb,
@@ -387,8 +399,21 @@ int ctui_wm_web_menus_key(CTUI_WM_WEB_MENUBAR *mb,
     }
     return 0;
   }
+  /* the menu with the keys: the last submenu open, else the drop-down */
+  int n = 0, *sel = NULL;
+  CTUI_WM_WEB_ITEM *items = ctui_wm_web_menus_level(mb, mb->nsub, &n, &sel);
+  if (!items || !sel) {
+    ctui_wm_web_menus_close(mb);
+    return 1;
+  }
   switch (kp->type) {
   case CTUI_KEY_ESC:
+    if (mb->nsub > 0) {
+      mb->nsub--; /* one level back */
+    } else {
+      ctui_wm_web_menus_close(mb);
+    }
+    return 1;
   case CTUI_KEY_F10:
     ctui_wm_web_menus_close(mb);
     return 1;
@@ -398,22 +423,14 @@ int ctui_wm_web_menus_key(CTUI_WM_WEB_MENUBAR *mb,
       ctui_wm_web_menus_close(mb);
       return 1;
     }
-    /* into the folder under the cursor, out of the one shown */
-    const CTUI_WM_WEB_ITEM *it = mb->sel >= 0 ? &mb->items[mb->sel] : NULL;
-    if (kp->type == CTUI_KEY_RIGHT && it && it->act == CTUI_WM_WEB_ACT_FOLDER &&
-        it->arg > mb->folder) {
-      ctui_wm_web_menus_folder(mb, it->arg, st);
-      return 1;
+    /* into the folder under the cursor, out of the submenu shown */
+    const CTUI_WM_WEB_ITEM *it = *sel >= 0 ? &items[*sel] : NULL;
+    if (kp->type == CTUI_KEY_RIGHT && it && it->act == CTUI_WM_WEB_ACT_FOLDER) {
+      return choose(mb, *sel, act, arg, st);
     }
-    if (kp->type == CTUI_KEY_LEFT && mb->open == CTUI_WM_WEB_MENU_BOOKMARKS &&
-        mb->folder >= 0) {
-      for (int i = 0; i < mb->n; i++) {
-        if (mb->items[i].act == CTUI_WM_WEB_ACT_FOLDER &&
-            mb->items[i].arg < mb->folder) {
-          ctui_wm_web_menus_folder(mb, mb->items[i].arg, st);
-          return 1;
-        }
-      }
+    if (kp->type == CTUI_KEY_LEFT && mb->nsub > 0) {
+      mb->nsub--;
+      return 1;
     }
     int dir = kp->type == CTUI_KEY_LEFT ? -1 : 1;
     ctui_wm_web_menus_open(
@@ -422,18 +439,18 @@ int ctui_wm_web_menus_key(CTUI_WM_WEB_MENUBAR *mb,
   }
   case CTUI_KEY_UP:
   case CTUI_KEY_DOWN:
-    move(mb, kp->type == CTUI_KEY_UP ? -1 : 1);
+    move_in(items, n, sel, kp->type == CTUI_KEY_UP ? -1 : 1);
     return 1;
   case CTUI_KEY_HOME:
-    mb->sel = -1;
-    move(mb, 1);
+    *sel = -1;
+    move_in(items, n, sel, 1);
     return 1;
   case CTUI_KEY_END:
-    mb->sel = 0;
-    move(mb, -1);
+    *sel = 0;
+    move_in(items, n, sel, -1);
     return 1;
   case CTUI_KEY_ENTER:
-    return folder_or(mb, choose(mb, mb->sel, act, arg), act, arg, st);
+    return choose(mb, *sel, act, arg, st);
   default:
     break;
   }
@@ -445,18 +462,18 @@ int ctui_wm_web_menus_key(CTUI_WM_WEB_MENUBAR *mb,
       }
     }
   }
-  for (int i = 0; ch && i < mb->n; i++) {
-    if (choosable(&mb->items[i]) && mnemonic(mb->items[i].label) == ch) {
-      return folder_or(mb, choose(mb, i, act, arg), act, arg, st);
+  for (int i = 0; ch && i < n; i++) {
+    if (choosable(&items[i]) && mnemonic(items[i].label) == ch) {
+      return choose(mb, i, act, arg, st);
     }
   }
   return 1; /* an open menu takes every key */
 }
 
-int ctui_wm_web_menus_cols(const CTUI_WM_WEB_MENUBAR *mb) {
+int ctui_wm_web_menus_cols(const CTUI_WM_WEB_ITEM *items, int n) {
   int w = 0;
-  for (int i = 0; i < mb->n; i++) {
-    const CTUI_WM_WEB_ITEM *it = &mb->items[i];
+  for (int i = 0; i < n; i++) {
+    const CTUI_WM_WEB_ITEM *it = &items[i];
     int k = label_cols(it->keys);
     int c = label_cols(it->label) + (k ? k + 3 : 0);
     w = c > w ? c : w;
@@ -465,9 +482,7 @@ int ctui_wm_web_menus_cols(const CTUI_WM_WEB_MENUBAR *mb) {
   return w + 2 + 2 + 2;
 }
 
-int ctui_wm_web_menus_item_at(const CTUI_WM_WEB_MENUBAR *mb, int row) {
-  return row >= 0 && row < mb->n &&
-                 !(mb->items[row].flags & CTUI_WM_WEB_ITEM_SEP)
-             ? row
-             : -1;
+int ctui_wm_web_menus_item_at(const CTUI_WM_WEB_ITEM *items, int n, int row) {
+  return row >= 0 && row < n && !(items[row].flags & CTUI_WM_WEB_ITEM_SEP) ? row
+                                                                           : -1;
 }
