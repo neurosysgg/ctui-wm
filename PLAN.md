@@ -6,7 +6,15 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-03, session 135)
+## State (2026-10-03, session 136)
+
+Session 136 (HISTORY.md): **grid rows** built (w3; notes/web-subset.md
+"w3's grid rows"): grid-row / grid-area's rows / grid-template-rows /
+the areas' rows read, CSS's placement with an occupancy grid, rows an
+item spans laid out together (a table's rowspan); a grid `<button>`'s
+edges round its grid. MDN's sidebar now beside its article's title.
+Tests 4422/0, SAN, lint, fuzz css + markup clean; 17 real pages diffed
+against HEAD. User-confirmed ("looks good"), committed.
 
 Session 135 (HISTORY.md): **`calc()` in lengths** built (w3's last
 small piece): calc / min / max / clamp in padding, margins, widths,
@@ -413,8 +421,7 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 ## Next
 
 **Next** (the order agreed in session 134, "ctui-web as a 90s browser"
-> "Order"): grid rows (an area spanning rows), then the 90s gaps
-(frames first). Seen in passing: GitHub's pinned cards draw at ~18
+> "Order"): the 90s gaps, frames first. Seen in passing: GitHub's pinned cards draw at ~18
 columns in ~40-column cells. Qobuz: started session 133.
 Later, not now: AVIF, Bookmarks' cascading submenus, the real cell size
 (`CSI 16 t`), inline `<svg>` in reader mode, n4's one-sided panel fill,
@@ -639,7 +646,7 @@ them. In this order:
    credit labels and fixed site headers -- flowed in place, as today, is
    the right reading; the covering banners are all JavaScript's.
    `calc()` in lengths: built (session 135, committed). Grid
-   rows (an area spanning rows) next.
+   rows: built (session 136, committed).
 3. **The 90s gaps**: frames (`<frameset>`: each frame as a sub-page,
    stacked or as tabs; `target=` names), image maps (`<map>`/`<area>`:
    the areas as links, drawn over the picture where frames are drawn),

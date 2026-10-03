@@ -456,9 +456,8 @@ selector; the element tree shown).
   cost nothing: measured and laid out alike), `justify-content` for
   columns narrower than the grid; each row laid out as a flex row's
   items are. When even the columns' least don't fit: one under
-  another, as flex does. Not yet: rows (grid-template-rows, an item
-  spanning rows takes one: MDN's sidebar starts beside its body, not
-  its title), `grid-auto-flow: column` / dense, subgrid, masonry.
+  another, as flex does. Rows: session 136 (below). Not yet:
+  `grid-auto-flow: column` / dense, subgrid, masonry.
   Found on the way: a flex or grid item under a `display: contents`
   parent wasn't one (MDN's article spread over its columns), and
   `@media` with `calc()` / min() / max() / clamp() was unreadable (MDN
@@ -478,6 +477,27 @@ selector; the element tree shown).
   `calc(20em * -1)`. And a grid's `auto` column takes an item's own
   `width` as its content (GitHub's `.Layout-sidebar { width:
   var(--Layout-sidebar-width) }`); a fixed column keeps its width.
+- **w3's grid rows** (session 136): `grid-row` (-start, -end),
+  `grid-area`'s first and third parts (one number: the row's start
+  alone; one name: all four), `grid-template-rows` and grid-template's
+  rows before its `/` (their count and line names; no heights: a row is
+  as high as what it holds), and each template area's rows (MDN's
+  `"sidebar . header" "sidebar . body"`: sidebar-start / -end between
+  rows 1 and 3). Placement as CSS's (an occupancy grid): items whose
+  row is said first (their column too, or each row's own cursor), then
+  the rest by the cursor, skipping cells taken. Rows an item spans are
+  one band, laid out together as a table's rowspan: each item at its
+  columns' width, the rows as high as their items, a spanning one
+  making the band's last row higher if it needs more, the row gap
+  inside; `align-items` in its area. A `<button>` laid out as a grid
+  (GitHub's ActionList items): its drawn `[ ` / ` ]` aren't grid items
+  (CSS's placement put them in a row after the named areas), but round
+  its first and last line, a column between, as a flex button's.
+  Measured (17 pages vs HEAD, `dump --all --width=100`): MDN's
+  article sidebar now beside its title, MDN home's card dates on the
+  source's line, go.dev / web.dev / MDN home's hero pictures beside
+  their headings (they span the text's rows); GitHub's issue page's
+  Copilot menu item `[ ... ]` whole; the rest unchanged (HN: live counts).
 - **In the user's hands** (ctui-web, docs/web.md "Looking inside a
   page"): `s` a selector, `n`/`N` through the matches (marked in the
   selection colours, scrolled to); `t` the element tree as a panel

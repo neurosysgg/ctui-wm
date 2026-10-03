@@ -1914,6 +1914,37 @@ Estimate: a session each.
 
 ## Session log
 
+Session 136 (2026-10-03): w3's grid rows, the next of session 134's
+order (notes/web-subset.md "w3's grid rows").
+- **Built**: `grid-row`, `-start`, `-end`, grid-area's row parts,
+  `grid-template-rows` (and grid-template's before the `/`: count and
+  names), template areas' rows (`CTUI_WM_CSS_GRID_LINE.row`,
+  `CTUI_WM_CSS_GRID.nrows`, `CTUI_WM_CSS_BOX.row_*`; GRID_LINES 24 ->
+  32). layout_grid.c: `place()` as CSS's auto-placement over an
+  occupancy grid (rows said first, then the cursor; capped at 256
+  rows), the items then in row / column order; a band of rows joined
+  by a spanning item laid out by `band()` (each item into its own
+  lines, heights as a table's rowspan, zipped per line at its column);
+  a single row as before (`ctui_wm_markup_row`). `trim_line` shared as
+  `ctui_wm_markup_trim()`. Fixed on the way: `grid-area: 2` set the
+  column (CSS: the row's start).
+- **Found**: GitHub's ActionList items are `<button>` grids with named
+  areas; our drawn `[ ` / ` ]` are text in the button, so anonymous
+  items -- CSS's placement (named areas first) put them in a row of
+  their own after the label (`X Y` / `[ ]`; HEAD had `[` / `X Y` /
+  `]`). Now lifted out (`edge()`: an item without a box, one line of
+  nothing but a button's edges) and put round the grid's first and
+  last line, as a flex button looks.
+- **Measured** against HEAD's binary (scratch worktree, `dump --all
+  --width=100`, 17 pages): MDN's article ("In this article" beside the
+  title), MDN home (pictures, card dates), go.dev, web.dev (hero
+  pictures beside their headings), GitHub's issue (the Copilot item
+  whole) changed; Arch, Debian, GitHub repo / releases / profile, LWN,
+  Python docs, Rust's blog, Smashing, sourcehut, Wikipedia unchanged;
+  HN live counts only. Tests 4422/0 (css 342, markup 300:
+  test_grid_rows), SAN, lint clean; fuzz css + markup (3 min each)
+  clean. User-confirmed ("looks good"), committed.
+
 Session 135 (2026-10-03): w3's last small piece, `calc()` in lengths,
 built (notes/web-subset.md "w3's calc() in lengths").
 - **Built**: one evaluator for calc / min / max / clamp
