@@ -346,7 +346,10 @@ closed, as now.
   into the dev console (F12) that session 128 built. Test corpus: the
   light documents measured here (HN votes, Python's copy button and
   theme toggle, archlinux.org's package suggestions, docs.rs's menus,
-  Wikipedia's ToC / collapsibles once its modules load).
+  Wikipedia's ToC / collapsibles once its modules load). A narrower,
+  safer first corpus: the SCP wiki's `[[html]]` frames
+  (notes/scp-wiki.md: 22 small scripts, no network, a smaller host
+  subset than j1, and Wikidot's own widgets done in C with no engine).
 - **j3. Libraries' shims**: whatever jQuery and MediaWiki's loader need
   beyond j1 (they are most of the light documents' bytes).
 - **Not planned**: apps (they need media, workers, canvas, WebAssembly

@@ -33,7 +33,9 @@ the music services study (Apple Music via Cider),
 profile, steps p1-p6 not started),
 `ts-engine.md` the strict-TypeScript engine idea and what binding it
 to our DOM/CSS takes (s0-s3, nothing built), `js-subset.md` which
-JavaScript pages use and how much is sugar (j0-j3, nothing built).
+JavaScript pages use and how much is sugar (j0-j3, nothing built),
+`scp-wiki.md` the SCP wiki in ctui-web: its sidebar, Wikidot's widgets
+and the authors' scripts (web v2a-c, nothing built).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
