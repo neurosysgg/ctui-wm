@@ -3,6 +3,8 @@
 
 #include "home.h"
 
+#include "web/url.h"
+
 #include "core/util.h"
 
 #include <ctype.h>
@@ -469,9 +471,27 @@ static int is_name(const char *s, size_t n, const char *name) {
          (n == k || isspace((unsigned char)s[k]) || s[k] == '/' || s[k] == '>');
 }
 
+/* 1 if html[0..n) has a <base> of its own */
+static int has_base(const char *html, size_t n) {
+  for (const char *s = html; (s = memchr(s, '<', n - (size_t)(s - html)));
+       s++) {
+    if (is_name(s + 1, n - (size_t)(s + 1 - html), "base")) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 void ctui_wm_web_home_expand(const char *html, size_t n,
                              const CTUI_WM_WEB_HOME *h, CTUI_WM_BUF *out) {
   size_t i = 0;
+  char base[4096];
+  if (h->dir && !has_base(html, n) &&
+      ctui_wm_url_of_path(h->dir, NULL, NULL, base, sizeof base - 1) == 0) {
+    /* its links go from its folder: the pages of one's own beside it */
+    ctui_wm_buf_printf(out, "<base href=\"%s%s\">", base,
+                       base[strlen(base) - 1] == '/' ? "" : "/");
+  }
   while (i < n) {
     const char *lt = memchr(html + i, '<', n - i);
     if (!lt) {

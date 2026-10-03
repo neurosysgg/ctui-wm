@@ -253,7 +253,13 @@ int ctui_wm_page_resolve(const CTUI_WM_PAGE *p, const char *ref, char *out,
  * there's neither */
 int ctui_wm_page_link(const CTUI_WM_PAGE *p, char *out, size_t cap);
 
-/* the selected link followed: an http(s) one opened here, "#name"
+/* 1 if url may be fetched for p (a sheet, a picture, a frame, a link):
+ * http(s) always, a file:// one only while p shows a file or one of the
+ * app's own pages */
+int ctui_wm_page_may_fetch(const CTUI_WM_PAGE *p, const char *url);
+
+/* the selected link followed: an http(s) one opened here (a file:// one
+ * from a local page), "#name"
  * scrolled to. What it did (CTUI_WM_PAGE_*) */
 int ctui_wm_page_follow(CTUI_WM_PAGE *p);
 /* the same for a URL as written on the page (a page's menu's item) */

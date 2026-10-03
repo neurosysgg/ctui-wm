@@ -16,7 +16,18 @@ ctui-web archlinux.org/news                  # https:// is added
 ctui-web open gh river                       # words: a site search (here GitHub's)
 ctui-web open terminal colours               # ... the default site's (`? ...`)
 ctui-web                                     # the home page
+ctui-web notes.html                          # a file here (or ~/x, /x, ./x)
 ```
+
+**Local files**: a path (`/x`, `~/x`, `./x`, `../x`; a bare name on the
+command line when the file is there) or a `file://` URL opens a file of
+yours: HTML, a `.css` (its source), markdown, other text as it is; a
+folder shows as an "Index of" page (folders first, dot files left out),
+and File > Open File (ctrl+o) opens the shown file's folder, else the
+one ctui-web started in. A local page's sheets, pictures and links
+beside it come from the disk. A page from the net never reaches the
+disk: its `file://` sheets and pictures aren't fetched, its links there
+aren't followed (as browsers do).
 
 At the top, back, forward and reload (stop while a page comes) and the
 address; below, the page; at the bottom, the page's title, or where the
@@ -49,9 +60,10 @@ free-form:
 
 A stylesheet `<link>` and `<img>`s by a name beside home.html
 (`href=home.css`, `src=me.gif`) are read from that folder and put in
-the page; nothing outside it (no `..`, no absolute paths), 2 MB a file.
-Links to other pages of yours there aren't followed (only `about:home`
-is). The recent pages are kept in `~/.local/state/ctui-web/recent`
+the page (2 MB a file). Its links go from that folder too (a `<base>`
+of it goes first, unless the page has its own): `links.html` opens the
+page of yours beside it, a local file like any other -- link back to
+`about:home` (not `home.html`, which would show as written). The recent pages are kept in `~/.local/state/ctui-web/recent`
 (the last 100, with their titles; the visited file keeps none).
 
 **Visited links**: every page shown (the address asked for and where it
@@ -74,7 +86,7 @@ under the pointer goes), a progress bar over the page and its style
 sheets (filling over and over when the server doesn't say how big
 they are), and the keys. Over a link the pointer is a hand.
 
-Above the toolbar, **the menu bar**: File (Open Location, Open in
+Above the toolbar, **the menu bar**: File (Open Location, Open File, Open in
 Browser, Quit), Edit (Copy Address), View (Reload, Stop Loading, Reader
 Mode, Document Source -- the page's bytes as text, coloured the way
 Firefox's view-source does it: tags, attribute names and values,
@@ -119,7 +131,8 @@ sign-in, a comment) sends its fields -- urlencoded, or as
 `multipart/form-data` / `text/plain` when its `enctype` says (a file
 input goes empty: there's no picking a file) -- and shows the reply, the
 form left on the back stack; a redirect after it (the page a sign-in
-leads to) is fetched by GET. Over https to a site already decided about
+leads to) is fetched by GET, but a 307 / 308 sends the same POST on to
+where it points (never from https to plain http). Over https to a site already decided about
 (cookies, below) it goes at once; else a box asks first: about cookies,
 when the site isn't decided yet (a sign-in needs them), and with 90s
 Netscape's "Security Information" when it goes over plain http (what's
@@ -333,7 +346,8 @@ through the pages before the frameset.
 | w / W | a page in frames: the next / previous frame (a click in one too) |
 | o | open the selected link (else the page) in your browser |
 | y | copy the selected link (else the page's URL) |
-| ctrl+l / g / F6 | the address bar: a URL, a host (`lwn.net`), `KEY words` for a site search, other words for the default site's (Enter goes, Esc back) |
+| ctrl+o | a folder's index: the shown file's, else the one ctui-web started in |
+| ctrl+l / g / F6 | the address bar: a URL, a host (`lwn.net`), a file's path (`~/x.html`), `KEY words` for a site search, other words for the default site's (Enter goes, Esc back) |
 | ctrl+r / F5 | fetch the page again (past the cache) |
 | s or / | find elements by a CSS selector (below) |
 | n / N | the next / previous one found |

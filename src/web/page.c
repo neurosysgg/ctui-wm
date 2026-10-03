@@ -131,6 +131,17 @@ static int is_web(const char *url) {
   return !strncasecmp(url, "https://", 8) || !strncasecmp(url, "http://", 7);
 }
 
+static int is_file(const char *url) { return !strncasecmp(url, "file:///", 8); }
+
+int ctui_wm_page_may_fetch(const CTUI_WM_PAGE *p, const char *url) {
+  if (is_web(url)) {
+    return 1;
+  }
+  /* a local file only for a page of one's own: a file, the home page */
+  const char *u = p->cur.url ? p->cur.url : p->want;
+  return is_file(url) && u && (is_file(u) || !strncasecmp(u, "about:", 6));
+}
+
 /* the site a page's sheets and pictures are fetched for (cookies.h): the
  * page's party when the app gave it one (a frame's: its top page's),
  * else the shown page's own site; NULL (no cookies) when there's none */
@@ -415,7 +426,8 @@ static const char *linked_get(void *ctx, const char *from, const char *href,
                                                    base, sizeof base) != 0) {
     snprintf(base, sizeof base, "%s", p->cur.url);
   }
-  if (ctui_wm_url_join(base, href, url, sizeof url) != 0 || !is_web(url)) {
+  if (ctui_wm_url_join(base, href, url, sizeof url) != 0 ||
+      !ctui_wm_page_may_fetch(p, url)) {
     return NULL;
   }
   url[no_frag(url)] = '\0';
@@ -727,7 +739,7 @@ static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
     CTUI_WM_HTTP_REQ req = {
         .url = url, .timeout_ms = PIC_TIMEOUT_MS, .max = MAX_PIC};
     char party[256];
-    if (!is_web(url) ||
+    if (!ctui_wm_page_may_fetch(p, url) ||
         !(c.job = ctui_wm_fetch_as(p->fx, &req, 1, sub_party(p, party), p))) {
       c.failed = 1;
       ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "picture %.200s: not fetched",
@@ -850,10 +862,10 @@ static int local_doc(CTUI_WM_PAGE *p, const char *url, int push_cur,
   if (r == 1) {
     free(html.s);
     /* another address instead (a search sent from the home page) */
-    return depth < 4
-               ? (is_web(to) ? fetch_doc(p, to, push_cur, 1, NULL, 0, NULL)
-                             : local_doc(p, to, push_cur, depth + 1))
-               : -1;
+    return depth < 4 ? (is_web(to) || is_file(to)
+                            ? fetch_doc(p, to, push_cur, 1, NULL, 0, NULL)
+                            : local_doc(p, to, push_cur, depth + 1))
+                     : -1;
   }
   char *u = r == 0 ? strdup(url) : NULL;
   if (!u) {
@@ -892,7 +904,7 @@ static int local_doc(CTUI_WM_PAGE *p, const char *url, int push_cur,
  * shown one going onto the back stack when it comes (push_cur) */
 static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
                      const char *body, size_t len, const char *type) {
-  if (!is_web(url)) {
+  if (!is_web(url) && (!is_file(url) || body)) {
     return p->local && !body ? local_doc(p, url, push_cur, 0) : -1;
   }
   /* copied first: url may be the fetch being stopped's (reload's) */
@@ -1011,7 +1023,7 @@ int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url) {
     visit(p, url);
     return 0;
   }
-  if (!is_web(url) && !p->local) {
+  if (!is_web(url) && !is_file(url) && !p->local) {
     return -1;
   }
   p->refreshes = 0;
@@ -1345,7 +1357,7 @@ int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
     p->refreshes++;
     char next[sizeof p->outside];
     memcpy(next, p->outside, sizeof next);
-    if (is_web(next)) {
+    if (ctui_wm_page_may_fetch(p, next)) {
       fetch(p, next, 0, 1);
     }
   }
@@ -1388,7 +1400,8 @@ int ctui_wm_page_follow(CTUI_WM_PAGE *p) {
   /* a link aimed at another frame: the app's, if it takes it */
   if (l && p->aim && t[0] && strcasecmp(t, "_self") && l[0] != '#' &&
       ctui_wm_page_resolve(p, l, p->outside, sizeof p->outside) == 0 &&
-      is_web(p->outside) && p->aim(p->aim_ctx, p->outside, t)) {
+      ctui_wm_page_may_fetch(p, p->outside) &&
+      p->aim(p->aim_ctx, p->outside, t)) {
     return CTUI_WM_PAGE_DONE;
   }
   return ctui_wm_page_follow_url(p, l);
@@ -1477,6 +1490,12 @@ int ctui_wm_page_follow_url(CTUI_WM_PAGE *p, const char *l) {
   }
   if (ctui_wm_page_resolve(p, l, p->outside, sizeof p->outside) != 0) {
     snprintf(p->outside, sizeof p->outside, "%s", l);
+    return CTUI_WM_PAGE_OUTSIDE;
+  }
+  if (is_file(p->outside) && !ctui_wm_page_may_fetch(p, p->outside)) {
+    /* a web page's link to a file here: not followed, as browsers don't */
+    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "a link to %.200s: not followed",
+                     p->outside);
     return CTUI_WM_PAGE_OUTSIDE;
   }
   if (ctui_wm_page_open(p, p->outside) == 0) {

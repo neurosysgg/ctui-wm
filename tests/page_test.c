@@ -11,6 +11,7 @@
 #include "markup/view.h"
 #include "web/fetch.h"
 #include "web/page.h"
+#include "web/url.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -19,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -117,6 +119,9 @@ static const struct {
      "\xef\xbb\xbf<?xml version=\"1.0\"?>\n<!-- a <svg> in a comment -->\n"
      "<!DOCTYPE svg>\n<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
      NULL},
+    /* a page of the net linking into the disk */
+    {"https://a.test/tofile", "text/html",
+     "<p><a href=\"file:///etc/hostname\">here</a></p>", NULL},
     /* a form sent by GET, a <details> opened */
     {"https://a.test/form", "text/html",
      "<title>Form</title><form action=found><input name=q>"
@@ -966,6 +971,102 @@ static void test_local(CTUI_WM_FETCH *fx) {
   ctui_wm_page_free(&p);
 }
 
+static void put(const char *dir, const char *name, const char *text) {
+  char path[512];
+  snprintf(path, sizeof path, "%s/%s", dir, name);
+  FILE *fp = fopen(path, "w");
+  if (fp) {
+    fputs(text, fp);
+    fclose(fp);
+  }
+}
+
+/* file:// pages: read from the disk, typed by their names, their sheets
+ * and links relative to them, a folder as an index; the disk out of a web
+ * page's reach */
+static void test_files(CTUI_WM_FETCH *fx) {
+  char dir[] = "/tmp/ctui-page-test-XXXXXX";
+  if (!mkdtemp(dir)) {
+    CTUI_TEST_ASSERT(0, "a scratch folder");
+    return;
+  }
+  char sub[600];
+  snprintf(sub, sizeof sub, "%s/sub dir", dir);
+  mkdir(sub, 0700);
+  put(dir, "index.html",
+      "<title>Mine</title><link rel=stylesheet href=\"own.css\">"
+      "<p class=gone>hidden by its sheet</p><p>local page</p>"
+      "<p><a href=\"sub%20dir/b.txt\">plain</a></p>");
+  put(dir, "own.css", ".gone{display:none}");
+  put(sub, "b.txt", "<b>not markup</b>\n");
+  put(sub, ".hidden", "x");
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.reader = 0;
+  char url[700];
+  snprintf(url, sizeof url, "file://%s/index.html", dir);
+  int asked = g_asked;
+  CTUI_TEST_ASSERT(ctui_wm_page_open(&p, url) == 0 && settle(&p) &&
+                       !strcmp(p.title, "Mine") && has_line(&p, "local page") &&
+                       !has_line(&p, "hidden by its sheet") && g_asked == asked,
+                   "a local page: its sheet beside it applied, no net (%s)",
+                   p.err);
+  CTUI_TEST_ASSERT(ctui_wm_page_may_fetch(&p, "file:///etc/hostname") &&
+                       ctui_wm_page_may_fetch(&p, "https://a.test/x"),
+                   "a local page may load files and the net");
+  CTUI_TEST_ASSERT(select_link(&p, "sub%20dir/b.txt") &&
+                       ctui_wm_page_follow(&p) == CTUI_WM_PAGE_DONE &&
+                       settle(&p) && has_line(&p, "<b>not markup</b>") &&
+                       !strncmp(p.cur.type, "text/plain", 10),
+                   "its link to a .txt with a space: plain text (%s %s)",
+                   p.cur.url, p.err);
+  snprintf(url, sizeof url, "file://%s/sub%%20dir", dir);
+  char want[700];
+  snprintf(want, sizeof want, "file://%s/sub%%20dir/", dir);
+  CTUI_TEST_ASSERT(ctui_wm_page_open(&p, url) == 0 && settle(&p) &&
+                       !strcmp(p.cur.url, want) && has_line(&p, "b.txt") &&
+                       has_line(&p, "Parent folder") &&
+                       !has_line(&p, ".hidden"),
+                   "a folder: its index, the URL ending in / (%s)", p.cur.url);
+  CTUI_TEST_ASSERT(select_link(&p, "./b.txt") &&
+                       ctui_wm_page_follow(&p) == CTUI_WM_PAGE_DONE &&
+                       settle(&p) && has_line(&p, "<b>not markup</b>"),
+                   "a file in the index followed");
+  snprintf(url, sizeof url, "file://%s/nothing.html", dir);
+  CTUI_TEST_ASSERT(ctui_wm_page_open(&p, url) == 0 && settle(&p) && p.err[0],
+                   "a missing file: an error (%s)", p.err);
+
+  ctui_wm_page_open(&p, "https://a.test/tofile");
+  settle(&p);
+  CTUI_TEST_ASSERT(!ctui_wm_page_may_fetch(&p, "file:///etc/hostname"),
+                   "a web page may not load files");
+  CTUI_TEST_ASSERT(select_link(&p, "file:///etc/hostname") &&
+                       ctui_wm_page_follow(&p) == CTUI_WM_PAGE_OUTSIDE &&
+                       !p.job && !strcmp(p.cur.url, "https://a.test/tofile"),
+                   "nor follow a link into the disk");
+  ctui_wm_page_free(&p);
+  char cmd[700];
+  snprintf(cmd, sizeof cmd, "rm -rf '%s'", dir);
+  CTUI_TEST_ASSERT(system(cmd) == 0, "scratch folder removed");
+
+  char out[256];
+  CTUI_TEST_ASSERT(ctui_wm_url_of_path("~/a b/c#d.html", "/w", "/home/u", out,
+                                       sizeof out) == 0 &&
+                       !strcmp(out, "file:///home/u/a%20b/c%23d.html"),
+                   "a path under ~: %s", out);
+  CTUI_TEST_ASSERT(ctui_wm_url_of_path("../x/./y.html", "/w/v", NULL, out,
+                                       sizeof out) == 0 &&
+                       !strcmp(out, "file:///w/x/y.html"),
+                   "a relative path from cwd: %s", out);
+  CTUI_TEST_ASSERT(ctui_wm_url_of_path("/", NULL, NULL, out, sizeof out) == 0 &&
+                       !strcmp(out, "file:///"),
+                   "the root: %s", out);
+  CTUI_TEST_ASSERT(
+      ctui_wm_url_of_path("x", NULL, NULL, out, sizeof out) == -1 &&
+          ctui_wm_url_of_path("~", "/w", NULL, out, sizeof out) == -1,
+      "nothing to go from: -1");
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   size_t k = (size_t)snprintf(g_long, sizeof g_long,
@@ -1245,6 +1346,7 @@ int main(void) {
   test_form(fx);
   test_post(fx);
   test_local(fx);
+  test_files(fx);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

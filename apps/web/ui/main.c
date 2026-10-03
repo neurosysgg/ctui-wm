@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
                                     .header = ctui_wm_http_reply_header,
@@ -1035,6 +1036,12 @@ int main(int argc, char **argv) {
     return 2;
   }
   CTUI_WM_BUF start = {0};
+  if (from == 1 && argc == 2 && !ctui_wm_url_has_scheme(argv[1]) &&
+      argv[1][0] != '/' && argv[1][0] != '.' && argv[1][0] != '~' &&
+      access(argv[1], F_OK) == 0) {
+    /* `ctui-web page.html`: the file here, not a host named so */
+    ctui_wm_buf_printf(&start, "./");
+  }
   for (int i = from; i < argc; i++) {
     ctui_wm_buf_printf(&start, "%s%s", i > from ? " " : "", argv[i]);
   }

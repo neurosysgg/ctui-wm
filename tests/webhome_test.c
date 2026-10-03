@@ -160,6 +160,12 @@ static void test_own_files(void) {
                          "<img alt=dot src='dot.gif' width=8>"
                          "<img src=missing.gif><img src=/etc/x.gif>",
                          dir);
+  char base[128];
+  snprintf(base, sizeof base, "<base href=\"file://%s/\">", dir);
+  CTUI_TEST_ASSERT(!strncmp(o, base, strlen(base)),
+                   "a <base> of its folder first: its links go from there: %s",
+                   o);
+  o += strncmp(o, base, strlen(base)) ? 0 : strlen(base);
   CTUI_TEST_ASSERT(
       !strcmp(o, "<style>h1{color:red}</style>"
                  "<link rel=stylesheet href=../etc/passwd>"
@@ -169,6 +175,9 @@ static void test_own_files(void) {
       "its sheet a <style>, its picture a data: URI; outside its folder, "
       "missing, not a sheet: left as written: %s",
       o);
+  o = expand("<p><BASE href=\"https://x.test/\">", dir);
+  CTUI_TEST_ASSERT(!strcmp(o, "<p><BASE href=\"https://x.test/\">"),
+                   "a page with a <base> of its own: kept, none added: %s", o);
   o = expand("<link rel=stylesheet href=home.css>", NULL);
   CTUI_TEST_ASSERT(!strcmp(o, "<link rel=stylesheet href=home.css>"),
                    "the shipped page (no folder): nothing read");

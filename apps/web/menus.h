@@ -31,8 +31,9 @@ enum {
 /* what an item does (its arg: Go's a step, Bookmarks' an index) */
 enum {
   CTUI_WM_WEB_ACT_NONE = 0,
-  CTUI_WM_WEB_ACT_OPEN,    /* Open Location... (the address bar) */
-  CTUI_WM_WEB_ACT_OUTSIDE, /* the link (else the page) in your browser */
+  CTUI_WM_WEB_ACT_OPEN,      /* Open Location... (the address bar) */
+  CTUI_WM_WEB_ACT_OPEN_FILE, /* Open File...: a folder's index */
+  CTUI_WM_WEB_ACT_OUTSIDE,   /* the link (else the page) in your browser */
   CTUI_WM_WEB_ACT_QUIT,
   CTUI_WM_WEB_ACT_COPY, /* the link's (else the page's) address */
   CTUI_WM_WEB_ACT_RELOAD,

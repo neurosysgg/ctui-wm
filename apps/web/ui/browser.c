@@ -43,6 +43,7 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include <unistd.h>
 
 /* the toolbar's buttons: two cells each from column 0 */
 enum { BTN_BACK, BTN_FWD, BTN_LOAD, BTNS };
@@ -144,14 +145,20 @@ static void addr_follow(void) {
 }
 
 /* what the address bar was given: a URL (a scheme, or a host-looking word:
- * https:// in front), a site search ("gh ctui", "!w x"), else the default
- * site's search */
+ * https:// in front), a file's path ("/x", "~/x", "./x", "../x"), a site
+ * search ("gh ctui", "!w x"), else the default site's search */
 static int address_url(const char *in, char *out, size_t cap) {
   while (*in == ' ') {
     in++;
   }
   if (!*in) {
     return -1;
+  }
+  if (in[0] == '/' || (in[0] == '~' && (in[1] == '/' || !in[1])) ||
+      !strncmp(in, "./", 2) || !strncmp(in, "../", 3)) {
+    char cwd[4096];
+    return ctui_wm_url_of_path(in, getcwd(cwd, sizeof cwd), getenv("HOME"), out,
+                               cap);
   }
   if (ctui_wm_url_has_scheme(in) && !strchr(in, ' ')) {
     return snprintf(out, cap, "%s", in) < (int)cap ? 0 : -1;
@@ -216,6 +223,23 @@ static void copy(const char *s) {
 static CTUI_WM_PAGE *pg(void) {
   CTUI_WM_PAGE *f = ctui_wm_panes_focus(NULL);
   return f ? f : &g_page;
+}
+
+/* File > Open File: the shown file's folder as an index, else the one
+ * ctui-web was started in -- the files to pick from */
+static void open_file(void) {
+  char url[4096], cwd[4096];
+  const char *u = pg()->cur.url;
+  if (!(u && !strncmp(u, "file:///", 8) &&
+        ctui_wm_url_join(u, "./", url, sizeof url) == 0) &&
+      ctui_wm_url_of_path(".", getcwd(cwd, sizeof cwd), NULL, url,
+                          sizeof url) != 0) {
+    status(1, "no folder to open");
+    return;
+  }
+  if (ctui_wm_page_open(pg(), url) != 0) {
+    status(1, "can't open %s", url);
+  }
 }
 
 static CTUI_WIDGET *pg_w(void) {
@@ -643,6 +667,7 @@ static const char KEYS_PAGE[] =
     "<tr><td>Ctrl+R, F5<td>reload past the cache"
     "<tr><td>Esc<td>stop loading"
     "<tr><td>Ctrl+L, F6, g<td>the address bar"
+    "<tr><td>Ctrl+O<td>a folder of files: the shown one's, else here"
     "<tr><td>r<td>reader mode on or off"
     "<tr><td>w / W<td>a page in frames: the next / previous frame"
     "<tr><td>t, F12<td>the dev console: Elements, Styles, Network, "
@@ -670,6 +695,9 @@ static void menu_act(int act, int arg) {
   switch (act) {
   case CTUI_WM_WEB_ACT_OPEN:
     edit(1);
+    break;
+  case CTUI_WM_WEB_ACT_OPEN_FILE:
+    open_file();
     break;
   case CTUI_WM_WEB_ACT_OUTSIDE:
     if (ctui_wm_page_link(pg(), url, sizeof url) == 0) {
@@ -1679,6 +1707,12 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   int shape = ctui_wm_inspector_shape();
   if (ctui_wm_inspector_key(kp)) {
     console_moved(shape);
+    return 1;
+  }
+  if (kp->type == CTUI_KEY_CHAR &&
+      (kp->ch == 0x0f ||
+       ((kp->mods & CTUI_MOD_CTRL) && (kp->ch == 'o' || kp->ch == 'O')))) {
+    open_file();
     return 1;
   }
   if ((kp->type == CTUI_KEY_CHAR && (kp->mods & CTUI_MOD_CTRL) &&

@@ -18,4 +18,10 @@ int ctui_wm_url_join(const char *base, const char *ref, char *out, size_t cap);
 /* 1 if s starts with a scheme ("https:", "gemini:", ...) */
 int ctui_wm_url_has_scheme(const char *s);
 
+/* a file's path as typed (absolute, "~/x" under home, else relative to
+ * cwd) as a file:// URL into out, percent-encoded, "." and ".." resolved:
+ * 0, or -1 (no home / cwd to go from, too long) */
+int ctui_wm_url_of_path(const char *path, const char *cwd, const char *home,
+                        char *out, size_t cap);
+
 #endif

@@ -177,6 +177,7 @@ static void make(CTUI_WM_WEB_MENUBAR *mb, int menu,
   switch (menu) {
   case CTUI_WM_WEB_MENU_FILE:
     item(mb, "&Open Location...", "Ctrl+L", CTUI_WM_WEB_ACT_OPEN, 0, 0);
+    item(mb, "Open &File...", "Ctrl+O", CTUI_WM_WEB_ACT_OPEN_FILE, 0, 0);
     item(mb, "Open in &Browser", "o", CTUI_WM_WEB_ACT_OUTSIDE, 0,
          st->shown ? 0 : off);
     sep(mb);

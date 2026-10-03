@@ -24,7 +24,9 @@
  *       counts, as theirs did; a reload too)
  * (their closing tags dropped). With the page's folder given, a
  * stylesheet <link> and an <img> by a relative name are read from it
- * (no "..", 2 MB at most) and put in the page: a <style>, a data: URI. */
+ * (no "..", 2 MB at most) and put in the page: a <style>, a data: URI;
+ * a <base> of its folder goes first (unless it has one), so its links
+ * reach pages of one's own beside it (file:// URLs). */
 
 typedef struct {
   const CTUI_WM_BOOKMARK *bookmarks;

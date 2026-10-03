@@ -457,11 +457,38 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 **Next** (the order agreed in session 134, "ctui-web as a 90s browser"
 > "Order"): cookies and POST forms built and committed (session 138);
-n7, the home page, built and committed (session 139). **Nothing queued
-next**: the pile's next item is the user's call. Seen
-in passing: GitHub's pinned cards draw at ~18 columns in ~40-column
-cells. Qobuz: started session 133.
-Later, not now: AVIF, Bookmarks' cascading submenus, the real cell size
+n7, the home page, built and committed (session 139). **The order from
+here (user, session 139)**:
+1. **Now: ctui-web v1** (triaged with the user, session 140). **v1**,
+   in this order: local files (`file://`, File > Open; fetch.c reads
+   them already) and links from home.html to pages of one's own beside
+   it; a 307 / 308 after a POST re-sent as a POST; `<iframe>` as a pane
+   (a link line today); GitHub's pinned cards (~18 columns in ~40-column
+   cells); the real cell size (`CSI 16 t`); Bookmarks' cascading
+   submenus; n4's one-sided panel fill; a Firefox / Zen import --
+   bookmarks and history only (read from the profile, like ctui-mail's
+   NSS read of Thunderbird's). Then call it v1 (docs/web.md, a note in
+   HISTORY). **Later**: a file input's file, a frameset inside a frame,
+   the frame lines dragged / 95's splitter, compact mode, AVIF, inline
+   `<svg>` in reader mode. **Dropped**: none. To the pile (user): cookie
+   management, user stylesheets, tabs, the v1 JS engine, the import's v2.
+2. **Then: bring the HTML / CSS / HTTP additions to the other users**
+   of src/markup and src/web -- ctui-mail (mails' HTML: the CSS, tables,
+   grids, pictures), ctui-feeds (items and linked pages), READMEs in
+   ctui-git, cards -- and plugins/net's gzip / keep-alive where they
+   fetch. A recon first: who calls what (`markup_html()` vs the page
+   view), what each is missing.
+3. **Then: apps in the look** (below, steps c + d).
+Qobuz stays parked meanwhile. Seen in passing: GitHub's pinned cards draw at ~18
+columns in ~40-column cells. Qobuz is **parked** (the user is thinking
+it over, session 133); ctui-qobuz stays uncommitted until they decide
+(commit as is, or change course). Where it stopped and the options: notes/music-streaming.md
+"q0 so far" -- a secret that signs (theirs to get; app_secret takes a
+list of candidates), the partner key (q5), or purchases through the
+shop's browser zip (no keys at all). After n7 nothing is queued: the
+pile's next item is the user's call.
+Later, not now: w3 (grid,
+positioning), AVIF, Bookmarks' cascading submenus, the real cell size
 (`CSI 16 t`), inline `<svg>` in reader mode, n4's one-sided panel fill;
 compact mode is the user's call.
 
@@ -1799,6 +1826,12 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   bar and toolbar folded away so the page gets the rows, shown again
   while the pointer is at the top (or a key) -- Zen's compact mode. Not
   planned.
+
+- **ctui-web after v1** (user, session 140; not planned): cookie
+  management (a list to look at and remove, once more are kept), user
+  stylesheets, tabs, a v1 JavaScript engine (notes/js-subset.md,
+  notes/ts-engine.md), and the Firefox / Zen import's v2: passwords
+  (notes/password-manager.md), with a system-wide password manager.
 
 ## Waiting on the user (their call, no hurry)
 

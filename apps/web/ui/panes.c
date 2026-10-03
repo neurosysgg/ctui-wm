@@ -104,7 +104,8 @@ int ctui_wm_panes_sync(CTUI_WM_PAGE *top) {
     p->page.aim_ctx = p;
     char url[4096];
     const char *src = ctui_wm_frames_str(&g_frames, g_frames.f[i].src);
-    if (src[0] && ctui_wm_page_resolve(top, src, url, sizeof url) == 0) {
+    if (src[0] && ctui_wm_page_resolve(top, src, url, sizeof url) == 0 &&
+        ctui_wm_page_may_fetch(top, url)) {
       ctui_wm_page_open(&p->page, url);
     }
   }

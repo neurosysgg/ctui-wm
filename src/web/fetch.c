@@ -7,9 +7,12 @@
 #include "web/cookies.h"
 #include "web/feed.h"
 
+#include "base/json.h"
+
 #include "ctui.h"
 
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -201,12 +204,183 @@ static void refuse(JOB *j, long long left) {
   }
 }
 
-/* a file:// URL's file read: 200 with its bytes, 404 if it isn't there,
- * 0 (err) if it can't be read */
+/* a file:// URL's path, %XX decoded, into out (no query, no fragment):
+ * 0, or -1 (too long, a NUL in it) */
+static int file_path(const char *url, char *out, size_t cap) {
+  const char *s = url + 7;
+  size_t n = strcspn(s, "?#"), o = 0;
+  for (size_t i = 0; i < n; i++) {
+    int c = (unsigned char)s[i];
+    if (c == '%' && i + 2 < n && isxdigit((unsigned char)s[i + 1]) &&
+        isxdigit((unsigned char)s[i + 2])) {
+      char hex[3] = {s[i + 1], s[i + 2], '\0'};
+      c = (int)strtol(hex, NULL, 16);
+      i += 2;
+    }
+    if (c == 0 || o + 1 >= cap) {
+      return -1;
+    }
+    out[o++] = (char)c;
+  }
+  out[o] = '\0';
+  return 0;
+}
+
+/* a local file's type by its name's extension ("" for HTML's, which is
+ * what a page with no type is taken as); text that isn't HTML is plain */
+static const char *file_type(const char *path, const char *body, size_t n) {
+  static const char *const types[][2] = {{"html", ""},
+                                         {"htm", ""},
+                                         {"xhtml", ""},
+                                         {"shtml", ""},
+                                         {"css", "text/css"},
+                                         {"md", "text/markdown"},
+                                         {"markdown", "text/markdown"},
+                                         {"png", "image/png"},
+                                         {"jpg", "image/jpeg"},
+                                         {"jpeg", "image/jpeg"},
+                                         {"gif", "image/gif"},
+                                         {"webp", "image/webp"},
+                                         {"svg", "image/svg+xml"},
+                                         {"ico", "image/x-icon"},
+                                         {"bmp", "image/bmp"},
+                                         {"pdf", "application/pdf"}};
+  const char *slash = strrchr(path, '/');
+  const char *dot = strrchr(slash ? slash : path, '.');
+  for (size_t i = 0; dot && i < sizeof types / sizeof *types; i++) {
+    if (!strcasecmp(dot + 1, types[i][0])) {
+      return types[i][1];
+    }
+  }
+  /* no telling name: a NUL early on is a binary's */
+  return memchr(body, '\0', n < 4096 ? n : 4096) ? "application/octet-stream"
+                                                 : "text/plain";
+}
+
+/* s into b, escaped for HTML text and attributes */
+static void html_esc(CTUI_WM_BUF *b, const char *s) {
+  for (; *s; s++) {
+    const char *e = *s == '&'   ? "&amp;"
+                    : *s == '<' ? "&lt;"
+                    : *s == '>' ? "&gt;"
+                    : *s == '"' ? "&quot;"
+                                : NULL;
+    ctui_wm_buf_add(b, e ? e : s, e ? strlen(e) : 1);
+  }
+}
+
+static int name_cmp(const void *a, const void *b) {
+  return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/* a folder as a page, the old browsers' "Index of": its parent, then the
+ * folders, then the files, by name (dot files left out, as ls does); 0,
+ * or -1 (can't be read) */
+static int folder_page(const char *path, CTUI_WM_BUF *b) {
+  DIR *d = opendir(path);
+  if (!d) {
+    return -1;
+  }
+  char **names = NULL;
+  size_t n = 0, cap = 0;
+  for (struct dirent *de; (de = readdir(d));) {
+    if (de->d_name[0] == '.') {
+      continue;
+    }
+    if (n == cap) {
+      cap = cap ? cap * 2 : 64;
+      char **g = realloc(names, cap * sizeof *g);
+      if (!g) {
+        break;
+      }
+      names = g;
+    }
+    /* a folder's name ends in '/': they sort apart below */
+    char full[4096];
+    struct stat st;
+    int dir = snprintf(full, sizeof full, "%s/%s", path, de->d_name) <
+                  (int)sizeof full &&
+              stat(full, &st) == 0 && S_ISDIR(st.st_mode);
+    size_t l = strlen(de->d_name);
+    char *nm = malloc(l + 2);
+    if (!nm) {
+      break;
+    }
+    memcpy(nm, de->d_name, l);
+    nm[l] = dir ? '/' : '\0';
+    nm[l + dir] = '\0';
+    names[n++] = nm;
+  }
+  closedir(d);
+  if (names) {
+    qsort(names, n, sizeof *names, name_cmp);
+  }
+  ctui_wm_buf_printf(b, "<!doctype html><title>Index of ");
+  html_esc(b, path);
+  ctui_wm_buf_printf(b, "</title><h1>Index of ");
+  html_esc(b, path);
+  ctui_wm_buf_printf(b, "</h1><hr><ul>");
+  if (strcmp(path, "/")) {
+    ctui_wm_buf_printf(b, "<li><a href=\"../\">Parent folder</a></li>");
+  }
+  for (int pass = 0; pass < 2; pass++) {
+    for (size_t i = 0; i < n; i++) {
+      size_t l = strlen(names[i]);
+      if ((names[i][l - 1] == '/') != (pass == 0)) {
+        continue;
+      }
+      ctui_wm_buf_printf(b, "<li><a href=\"./");
+      for (const char *c = names[i]; *c; c++) {
+        unsigned char u = (unsigned char)*c;
+        if (isalnum(u) || strchr("-._~/", u)) {
+          ctui_wm_buf_add(b, c, 1);
+        } else {
+          ctui_wm_buf_printf(b, "%%%02X", u);
+        }
+      }
+      ctui_wm_buf_printf(b, "\">");
+      html_esc(b, names[i]);
+      ctui_wm_buf_printf(b, "</a></li>");
+    }
+  }
+  ctui_wm_buf_printf(b, "</ul><hr>\n");
+  for (size_t i = 0; i < n; i++) {
+    free(names[i]);
+  }
+  free(names);
+  return b->s ? 0 : -1;
+}
+
+/* a file:// URL's file read: 200 with its bytes (a folder: its index),
+ * 404 if it isn't there, 0 (err) if it can't be read */
 static void local(JOB *j) {
   CTUI_WM_FETCHED *r = &j->res;
-  const char *path = j->url + 7;
+  char path[4096];
   size_t max = j->max ? j->max : 8u << 20;
+  if (file_path(j->url, path, sizeof path) != 0) {
+    snprintf(r->err, sizeof r->err, "not a file's name: %.200s", j->url);
+    return;
+  }
+  struct stat st;
+  if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
+    CTUI_WM_BUF b = {0};
+    if (folder_page(path, &b) != 0) {
+      free(b.s);
+      snprintf(r->err, sizeof r->err, "%s: %s", path, strerror(errno));
+      return;
+    }
+    r->status = 200;
+    r->body = b.s;
+    r->len = b.len;
+    /* its names are relative to the folder: the URL ends in '/', as a
+     * server's redirect to it would */
+    size_t ul = strcspn(j->url, "?#");
+    if (ul && j->url[ul - 1] != '/' && (r->url = malloc(ul + 2))) {
+      memcpy(r->url, j->url, ul);
+      memcpy(r->url + ul, "/", 2);
+    }
+    return;
+  }
   FILE *fp = fopen(path, "rb");
   if (!fp) {
     if (errno == ENOENT || errno == ENOTDIR) {
@@ -229,6 +403,7 @@ static void local(JOB *j) {
   r->status = 200;
   r->body = buf;
   r->len = n;
+  snprintf(r->type, sizeof r->type, "%s", file_type(path, buf, n));
 }
 
 /* --- a download: the body into a file as it arrives --- */

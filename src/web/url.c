@@ -169,3 +169,41 @@ int ctui_wm_url_join(const char *base, const char *ref, char *out, size_t cap) {
   free(path);
   return n >= 0 && (size_t)n < cap ? 0 : -1;
 }
+
+int ctui_wm_url_of_path(const char *path, const char *cwd, const char *home,
+                        char *out, size_t cap) {
+  char base[4096];
+  const char *rest = path;
+  if (path[0] == '~' && (path[1] == '/' || !path[1])) {
+    if (!home || home[0] != '/') {
+      return -1;
+    }
+    rest = path[1] ? path + 2 : "";
+    if (snprintf(base, sizeof base, "%s/", home) >= (int)sizeof base) {
+      return -1;
+    }
+  } else if (path[0] == '/') {
+    rest = path + 1;
+    snprintf(base, sizeof base, "/");
+  } else if (!cwd || cwd[0] != '/' ||
+             snprintf(base, sizeof base, "%s/", cwd) >= (int)sizeof base) {
+    return -1;
+  }
+  /* base, then rest, both percent-encoded where a URL can't hold a byte */
+  char url[8192];
+  size_t o = (size_t)snprintf(url, sizeof url, "file://");
+  for (int part = 0; part < 2; part++) {
+    for (const char *c = part ? rest : base; *c; c++) {
+      unsigned char u = (unsigned char)*c;
+      int keep = (u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') ||
+                 (u >= '0' && u <= '9') || strchr("/-._~!$&'()*+,;=:@", u);
+      if (o + 4 >= sizeof url) {
+        return -1;
+      }
+      o += keep ? (size_t)snprintf(url + o, 2, "%c", u)
+                : (size_t)snprintf(url + o, 4, "%%%02X", u);
+    }
+  }
+  /* "." and ".." gone, as a link's would */
+  return ctui_wm_url_join(url, url, out, cap);
+}
