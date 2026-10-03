@@ -39,8 +39,7 @@ CTUI_WM_PAGE *ctui_wm_iframes_focus(CTUI_WIDGET **w);
 int ctui_wm_iframes_cycle(int dir);
 /* the iframe drawn at screen cell (row, col): its page and widget, NULL
  * if none; focus: it gets the keys (a click elsewhere gives them back) */
-CTUI_WM_PAGE *ctui_wm_iframes_at(int row, int col, CTUI_WIDGET **w,
-                                 int focus);
+CTUI_WM_PAGE *ctui_wm_iframes_at(int row, int col, CTUI_WIDGET **w, int focus);
 /* the focused iframe's title (else its address) for the status line, ""
  * when the page has the keys */
 const char *ctui_wm_iframes_name(void);
