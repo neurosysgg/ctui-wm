@@ -131,6 +131,9 @@ const char *ctui_wm_markup_view_link_url(const CTUI_WM_MARKUP_VIEW *v,
  * -1 if it isn't shown */
 int ctui_wm_markup_view_link_cell(const CTUI_WM_MARKUP_VIEW *v, int link,
                                   int *row, int *col);
+/* link's target= (the frame it opens in), NULL if it has none */
+const char *ctui_wm_markup_view_link_target(const CTUI_WM_MARKUP_VIEW *v,
+                                            int link);
 /* link's title= (what a tooltip would say), NULL if it has none */
 const char *ctui_wm_markup_view_link_title(const CTUI_WM_MARKUP_VIEW *v,
                                            int link);

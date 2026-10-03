@@ -34,7 +34,8 @@ matched on it, each match's own selector, ctui-web's outline of it), img
 (a web page's pictures: plugins/img's decoders, scaled to a size),
 bookmarks (ctui-web's Netscape-format bookmarks, read and written back),
 source (View > Document Source: HTML / CSS / plain text coloured, laid
-out, wrapped at blanks).
+out, wrapped at blanks), frames (ctui-web's framesets read and placed
+at a few sizes).
 """
 import argparse
 import glob
@@ -360,6 +361,17 @@ def seeds(name):
         cache = sorted(glob.glob(os.path.expanduser(
             "~/.cache/ctui-wm/icons/*.png")))[:20]
         return [read(f) for f in cases + cache]
+    if name == "frames":
+        return [b"<html><head><title>t</title></head><frameset cols=\"20%,"
+                b"80%\"><frameset rows=\"30%,70%\"><frame src=a.html name"
+                b"=list><frame src=b.html name=all></frameset><frame src=c "
+                b"name=main scrolling=yes><noframes><p>old</p></noframes>"
+                b"</frameset></html>",
+                b"<frameset rows=\"64,1*,2*\" border=0><frame frameborder=no>"
+                b"<frameset cols=\"*,*\" rows=\"*,*\"><frame><frame><frame>"
+                b"<frame></frameset><frame src=x></frameset>",
+                b"<frameset cols=\" 25.5% , 3*,, junk,800,0*\"><frame>"
+                b"<frame title=t><frame><frame><frame></frameset><body>x"]
     if name == "bookmarks":
         return [b"<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n<DT><H3>F</H3>"
                 b"\n<DL><p>\n<DT><A HREF=\"https://k.org/\" ADD_DATE=\"2\">"

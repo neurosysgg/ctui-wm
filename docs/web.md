@@ -250,6 +250,16 @@ going back are styled straight away; ctrl+r fetches them again too. A
 sheet's `@import`s (relative to it, their media and `supports()`
 honoured) come the same way and cascade before it.
 
+A page made of frames (`<frameset>`, as Java's API docs still are) is
+shown as Netscape showed it: each frame a page of its own in a pane, side
+by side or one above another as the page sizes them, a line between.
+Each pane scrolls on its own; the one with the keys has its lines in the
+accent (`w` / `W` or a click moves them). A link aimed at a frame
+(`target=`, or the page's `<base target>`) opens in that pane; `_top`,
+`_blank` and names no pane has replace the whole frameset. Back and
+forward go through the frames' steps in order, wherever they were, then
+through the pages before the frameset.
+
 | Key | |
 | --- | --- |
 | Tab / Shift+Tab | the next / previous link or form control (a click selects one too) |
@@ -258,6 +268,7 @@ honoured) come the same way and cascade before it.
 | Alt+→ | forward (the mouse's forward button too) |
 | ↑ ↓ / j k, PgUp PgDn, Space, Home End | scroll (the wheel too) |
 | r | reader mode on / off |
+| w / W | a page in frames: the next / previous frame (a click in one too) |
 | o | open the selected link (else the page) in your browser |
 | y | copy the selected link (else the page's URL) |
 | ctrl+l / g / F6 | the address bar: a URL, a host (`lwn.net`), `KEY words` for a site search, other words for the default site's (Enter goes, Esc back) |

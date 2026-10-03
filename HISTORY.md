@@ -1915,7 +1915,43 @@ Estimate: a session each.
 ## Session log
 
 Session 136 (2026-10-03): w3's grid rows, the next of session 134's
-order (notes/web-subset.md "w3's grid rows").
+order (notes/web-subset.md "w3's grid rows"); then frames (the 90s
+gaps' first), as panes (the user's pick).
+- **Frames** (user-confirmed: "confirmed working"; committed). Asked the
+  user how (panes / one page stacked / one frame at a time): **panes**,
+  Netscape's. `src/web/frames.{c,h}`: a document's `<frameset>` tree
+  (the first frameset or body, not inside `<noframes>` / `<head>`;
+  rows= / cols= as px (8 a column, 16 a row), %, n*; rows and cols both:
+  a grid filled row by row; frameborder / border; at most 48 nodes, 8
+  deep, 16 sizes a set) and its placement in cells (px, then %, then
+  the shares; too much scaled down, no shares and too little scaled up;
+  a cell between neighbours with a border, every pane a cell while
+  there's room). tests/frames_test.c (26: Java 8's API docs as written,
+  sizes, borders, grids, what isn't frames, limits), tools/fuzz/frames.c
+  (no pane outside the room, none overlapping). Links carry `target=`
+  (`link_targets` beside `link_titles`, html.c, markup.c's tag scanner,
+  the view's `ctui_wm_markup_view_link_target()`), pages `<base
+  target>` (`CTUI_WM_MARKUP_PAGE.target`, `CTUI_WM_PAGE.target`); page.c
+  offers a link with a target other than `_self` to the app first
+  (`CTUI_WM_PAGE.aim`; page_test: test_aim). ctui-web:
+  `apps/web/ui/panes.{c,h}` -- a page per frame (set up like the top
+  one: colours, pictures with `picture_ctx` per page, visited), drawn
+  in its rectangle of the page widget (a pane's widget bound with
+  `ctui_widget_init()` each draw -- unbound, it drew nothing), the lines
+  between in box drawing, those round the focused pane in the accent;
+  fetch results, loading and Stop over all panes; a frames history
+  (which pane moved, in order: Back undoes the last frame step wherever
+  it was, as Netscape). browser.c: `pg()` (the focused pane's page, else
+  the page) for keys, links, the status line, reader / source, the
+  page's menus; the frameset's page for the address, title, reload,
+  bookmarks, Go's list; `w` / `W` the next / previous frame, a click
+  focuses. Seen on Java 8's API docs (pty_harness, 110x30): three panes
+  20% / 80% and 30% / 70%; java.awt in the packages frame loads its
+  classes into packageFrame, ActiveEvent there into classFrame; Back
+  twice undoes them in order. SAN build of ctui-web through that
+  session: only glibc's resolver state on the fetch threads
+  (getaddrinfo) reported. Tests 4453/0, lint clean, fuzz markup +
+  frames clean. docs/web.md: frames, `w` / `W`.
 - **Built**: `grid-row`, `-start`, `-end`, grid-area's row parts,
   `grid-template-rows` (and grid-template's before the `/`: count and
   names), template areas' rows (`CTUI_WM_CSS_GRID_LINE.row`,

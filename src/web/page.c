@@ -478,6 +478,7 @@ static int show(CTUI_WM_PAGE *p, int top, int sel) {
   ctui_wm_markup_view_set(&p->view, doc);
   snprintf(p->title, sizeof p->title, "%s",
            info.title[0] ? info.title : s->url);
+  snprintf(p->target, sizeof p->target, "%s", info.target);
   if (!info.base[0] ||
       ctui_wm_url_join(s->url, info.base, p->base, sizeof p->base) != 0) {
     snprintf(p->base, sizeof p->base, "%s", s->url);
@@ -1271,9 +1272,19 @@ int ctui_wm_page_link(const CTUI_WM_PAGE *p, char *out, size_t cap) {
 
 int ctui_wm_page_follow(CTUI_WM_PAGE *p) {
   int what = ctui_wm_page_control(p, p->view.sel);
-  return what != CTUI_WM_PAGE_NONE
-             ? what
-             : ctui_wm_page_follow_url(p, ctui_wm_markup_view_link(&p->view));
+  if (what != CTUI_WM_PAGE_NONE) {
+    return what;
+  }
+  const char *l = ctui_wm_markup_view_link(&p->view);
+  const char *t = ctui_wm_markup_view_link_target(&p->view, p->view.sel);
+  t = t ? t : p->target;
+  /* a link aimed at another frame: the app's, if it takes it */
+  if (l && p->aim && t[0] && strcasecmp(t, "_self") && l[0] != '#' &&
+      ctui_wm_page_resolve(p, l, p->outside, sizeof p->outside) == 0 &&
+      is_web(p->outside) && p->aim(p->aim_ctx, p->outside, t)) {
+    return CTUI_WM_PAGE_DONE;
+  }
+  return ctui_wm_page_follow_url(p, l);
 }
 
 /* what a control did (CTUI_WM_MARKUP_DO_*) made the page's */

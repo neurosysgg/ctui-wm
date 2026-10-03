@@ -116,6 +116,13 @@ typedef struct {
   CTUI_WM_PAGE_STOP cur;
   char title[256];
   char base[4096]; /* what its links resolve against */
+  char target[64]; /* <base target>: its links' frame unless they say */
+  /* a link followed with a target (its target=, else the page's <base
+   * target>) other than _self, its URL made absolute: the app's to open
+   * where that names (ctui-web's frames; aim_ctx tells the pages apart)
+   * -- 1 if it did, 0 = opened here as any link; NULL = always here */
+  int (*aim)(void *ctx, const char *url, const char *target);
+  void *aim_ctx;
   /* the fetch running (0 none), for want (the URL asked for) */
   unsigned job;
   char *want;

@@ -14,7 +14,13 @@ the areas' rows read, CSS's placement with an occupancy grid, rows an
 item spans laid out together (a table's rowspan); a grid `<button>`'s
 edges round its grid. MDN's sidebar now beside its article's title.
 Tests 4422/0, SAN, lint, fuzz css + markup clean; 17 real pages diffed
-against HEAD. User-confirmed ("looks good"), committed.
+against HEAD. User-confirmed ("looks good"), committed (20483c3).
+Then **frames as panes** (the user's pick of three): built,
+user-confirmed ("confirmed working"), committed -- `src/web/frames.c`
+(frameset tree + placement), `target=` / `<base target>` through the
+markup and page.c's `aim`, `apps/web/ui/panes.c` (a page per frame,
+lines between, focus, a frames history). Tests 4453/0, lint, fuzz
+(frames, markup), SAN clean.
 
 Session 135 (HISTORY.md): **`calc()` in lengths** built (w3's last
 small piece): calc / min / max / clamp in padding, margins, widths,
@@ -421,7 +427,7 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 ## Next
 
 **Next** (the order agreed in session 134, "ctui-web as a 90s browser"
-> "Order"): the 90s gaps, frames first. Seen in passing: GitHub's pinned cards draw at ~18
+> "Order"): image maps (the 90s gaps' next). Seen in passing: GitHub's pinned cards draw at ~18
 columns in ~40-column cells. Qobuz: started session 133.
 Later, not now: AVIF, Bookmarks' cascading submenus, the real cell size
 (`CSI 16 t`), inline `<svg>` in reader mode, n4's one-sided panel fill,
@@ -647,8 +653,10 @@ them. In this order:
    the right reading; the covering banners are all JavaScript's.
    `calc()` in lengths: built (session 135, committed). Grid
    rows: built (session 136, committed).
-3. **The 90s gaps**: frames (`<frameset>`: each frame as a sub-page,
-   stacked or as tabs; `target=` names), image maps (`<map>`/`<area>`:
+3. **The 90s gaps**: frames -- built as panes (session 136, the user's
+   pick, committed; not yet: a frameset inside a frame, the lines dragged,
+   95's splitter look, the dev console on the focused frame, `<iframe>`
+   still a link line); image maps (`<map>`/`<area>`:
    the areas as links, drawn over the picture where frames are drawn),
    then cookies and POST forms -- logins -- with their privacy questions
    settled with the user first (where cookies live, per-site consent,

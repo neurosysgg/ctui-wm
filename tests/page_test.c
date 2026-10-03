@@ -661,6 +661,63 @@ static void test_visited(CTUI_WM_FETCH *fx) {
   ctui_wm_visited_free(&v);
 }
 
+/* frames' targets: a link with target= (else the page's <base target>)
+ * is the app's to open where it names; _self, a fragment and a page with
+ * no taker open here */
+static char g_aimed[256], g_aim_at[64];
+static int g_aim_take;
+
+static int aim(void *ctx, const char *url, const char *target) {
+  (void)ctx;
+  snprintf(g_aimed, sizeof g_aimed, "%s", url);
+  snprintf(g_aim_at, sizeof g_aim_at, "%s", target);
+  return g_aim_take;
+}
+
+static void test_aim(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.aim = aim;
+  g_aim_take = 1;
+  ctui_wm_page_show_html(
+      &p, "https://a.test/frame",
+      "<base target=main><p><a href=readme target=nav>to nav</a> "
+      "<a href=notes.txt>by base</a> <a href=start target=_self>self</a> "
+      "<a href=#top target=nav>fragment</a></p>");
+  settle(&p);
+  CTUI_TEST_ASSERT(!strcmp(p.target, "main"), "<base target>: '%s'", p.target);
+  p.view.sel = 0;
+  int what = ctui_wm_page_follow(&p);
+  CTUI_TEST_ASSERT(what == CTUI_WM_PAGE_DONE && !p.job &&
+                       !strcmp(g_aimed, "https://a.test/readme") &&
+                       !strcmp(g_aim_at, "nav"),
+                   "target=nav: the app's, the URL made absolute (%s, %s)",
+                   g_aimed, g_aim_at);
+  p.view.sel = 1;
+  g_aimed[0] = 0;
+  ctui_wm_page_follow(&p);
+  CTUI_TEST_ASSERT(!strcmp(g_aimed, "https://a.test/notes.txt") &&
+                       !strcmp(g_aim_at, "main"),
+                   "no target=: the page's <base target> (%s)", g_aim_at);
+  p.view.sel = 2;
+  g_aimed[0] = 0;
+  ctui_wm_page_follow(&p);
+  CTUI_TEST_ASSERT(!g_aimed[0] && p.want &&
+                       !strcmp(p.want, "https://a.test/start"),
+                   "target=_self: opened here");
+  settle(&p);
+  ctui_wm_page_show_html(&p, "https://a.test/frame",
+                         "<p><a href=readme target=nav>to nav</a></p>");
+  settle(&p);
+  g_aim_take = 0;
+  p.view.sel = 0;
+  ctui_wm_page_follow(&p);
+  CTUI_TEST_ASSERT(!strcmp(g_aim_at, "nav") && p.want &&
+                       !strcmp(p.want, "https://a.test/readme") && !p.target[0],
+                   "a target the app doesn't take: opened here");
+  ctui_wm_page_free(&p);
+}
+
 /* n6: several pages back or forward at once (Go's list), the titles the
  * history keeps, the source shown, an own page under about: */
 static void test_go(CTUI_WM_FETCH *fx) {
@@ -1038,6 +1095,7 @@ int main(void) {
   test_svgs(fx);
   test_animation(fx);
   test_go(fx);
+  test_aim(fx);
   test_form(fx);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);
