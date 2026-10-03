@@ -1,7 +1,7 @@
 /* mkdtemp, strdup are POSIX, not C11 */
 #define _POSIX_C_SOURCE 200809L
 
-#include "places.h"
+#include "placesdb.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -204,11 +204,10 @@ int ctui_wm_moz_places_bookmarks(const char *dir, CTUI_WM_PLACES_MARK **out,
   sqlite3_finalize(st);
   int ok = rc == SQLITE_DONE && !t.oom;
   /* the roots by their fixed ids, in the browser's own order */
-  static const char *const roots[][2] = {
-      {"toolbar_____", "Bookmarks Toolbar"},
-      {"menu________", "Bookmarks Menu"},
-      {"unfiled_____", "Other Bookmarks"},
-      {"mobile______", "Mobile Bookmarks"}};
+  static const char *const roots[][2] = {{"toolbar_____", "Bookmarks Toolbar"},
+                                         {"menu________", "Bookmarks Menu"},
+                                         {"unfiled_____", "Other Bookmarks"},
+                                         {"mobile______", "Mobile Bookmarks"}};
   for (size_t k = 0; ok && k < sizeof roots / sizeof *roots; k++) {
     for (int i = 0; i < t.n; i++) {
       if (strcmp(t.r[i].guid, roots[k][0])) {

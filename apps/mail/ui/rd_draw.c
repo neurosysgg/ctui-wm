@@ -420,17 +420,23 @@ static void view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     body.buf += 1;
   }
   g_mv_area = body;
+  if (g_view_err[0] || g_body_loading || !g_wv.page.view.doc) {
+    ctui_wm_mail_web_hide();
+  }
   if (g_view_err[0]) {
     note(&body, comp, 1, g_view_err, st->error_fg);
   } else if (g_body_loading) {
     note(&body, comp, 1, "reading…", st->dim_fg);
-  } else if (g_mv.doc) {
-    ctui_wm_markup_view_draw(&g_mv, &body, comp);
+  } else if (g_wv.page.view.doc) {
+    ctui_wm_mail_web_draw(&body, comp);
   }
 }
 
 void ctui_wm_mail_rd_main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   g_mv_area = (CTUI_WIDGET){0};
+  if (g_writing || !g_view) {
+    ctui_wm_mail_web_hide();
+  }
   if (g_writing) {
     return;
   }

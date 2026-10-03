@@ -48,7 +48,6 @@ static int g_shown = -1, g_fetching = -1;
 static char g_file_msg[512];
 static int g_file_msg_error;
 static int g_kind = -1; /* CTUI_WM_GH_SHOW_* of what's shown */
-static CTUI_WM_MARKUP_VIEW g_mv = {.sel = -1};
 static CTUI_TEXTVIEW g_tv;
 static char *g_hist[HIST_N]; /* the files shown before (paths): Backspace */
 static int g_nhist;
@@ -171,7 +170,7 @@ static void select_entry(int i) {
 /* --- the file --- */
 
 static void file_clear(void) {
-  ctui_wm_markup_view_free(&g_mv);
+  ctui_wm_page_clear(ctui_wm_git_web_readme());
   ctui_textview_free(&g_tv);
   g_kind = -1;
   g_file_msg[0] = '\0';
@@ -194,10 +193,16 @@ static void show(int i, const char *data, size_t len) {
   g_shown = i;
   g_kind = ctui_wm_gh_show_kind(e->path, data, len);
   if (g_kind == CTUI_WM_GH_SHOW_MD || g_kind == CTUI_WM_GH_SHOW_HTML) {
-    ctui_wm_markup_view_set(&g_mv, g_kind == CTUI_WM_GH_SHOW_MD
-                                       ? ctui_wm_markup_md(data, len)
-                                       : ctui_wm_markup_html(data, len));
-    g_mv.style = &g_sh.style;
+    /* at its raw file's address: relative pictures come from the repo */
+    char url[4096];
+    snprintf(url, sizeof url, "https://raw.githubusercontent.com/%s/%s/%s",
+             g_b_repo, g_b_branch, e->path);
+    if (ctui_wm_page_show(ctui_wm_git_web_readme(), url, data, len,
+                          g_kind == CTUI_WM_GH_SHOW_MD
+                              ? "text/markdown; charset=utf-8"
+                              : "text/html; charset=utf-8") != 0) {
+      file_msg(1, "out of memory");
+    }
   } else if (g_kind == CTUI_WM_GH_SHOW_BINARY) {
     char size[32];
     ctui_wm_gh_size((long long)(len + 1023) / 1024, size, sizeof size);
@@ -707,7 +712,12 @@ static void file_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   } else if (g_file_msg[0]) {
     note(self, comp, g_file_msg, g_file_msg_error ? st->error_fg : st->dim_fg);
   } else if (g_kind == CTUI_WM_GH_SHOW_MD || g_kind == CTUI_WM_GH_SHOW_HTML) {
-    ctui_wm_markup_view_draw(&g_mv, self, comp);
+    ctui_wm_git_web_draw(ctui_wm_git_web_readme(), self, comp);
+    return;
+  }
+  ctui_wm_git_web_hide();
+  if (f || g_file_msg[0]) {
+    /* said above */
   } else if (g_kind >= 0) {
     CTUI_WIDGET t = *self;
     t.widget_data = &g_tv;
@@ -871,18 +881,19 @@ static int tree_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
 static int file_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   int markup = g_kind == CTUI_WM_GH_SHOW_MD || g_kind == CTUI_WM_GH_SHOW_HTML;
   if (markup && kp->type == CTUI_KEY_CHAR && (kp->ch == ']' || kp->ch == '[')) {
-    ctui_wm_markup_view_select(&g_mv, kp->ch == ']' ? 1 : -1);
+    ctui_wm_markup_view_select(&ctui_wm_git_web_readme()->view,
+                               kp->ch == ']' ? 1 : -1);
     return 1;
   }
   if (markup && kp->type == CTUI_KEY_ENTER) {
-    const char *url = ctui_wm_markup_view_link(&g_mv);
+    const char *url = ctui_wm_markup_view_link(&ctui_wm_git_web_readme()->view);
     if (url) {
       follow(url);
     }
     return 1;
   }
   if (markup) {
-    return ctui_wm_markup_view_key(&g_mv, kp);
+    return ctui_wm_markup_view_key(&ctui_wm_git_web_readme()->view, kp);
   }
   if (g_kind >= 0 && !g_file_msg[0]) {
     return ctui_textview_key(&g_tv, kp);
@@ -972,8 +983,10 @@ int ctui_wm_git_ghb_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
     g_focus = 1;
   }
   if (g_kind == CTUI_WM_GH_SHOW_MD || g_kind == CTUI_WM_GH_SHOW_HTML) {
-    if (ctui_wm_markup_view_mouse(&g_mv, &f, m) == 2) {
-      const char *url = ctui_wm_markup_view_link(&g_mv);
+    if (ctui_wm_markup_view_mouse(&ctui_wm_git_web_readme()->view, &f, m) ==
+        2) {
+      const char *url =
+          ctui_wm_markup_view_link(&ctui_wm_git_web_readme()->view);
       if (url) {
         follow(url);
       }

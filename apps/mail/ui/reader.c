@@ -29,6 +29,7 @@
 #include <unistd.h>
 
 #define BODY_MAX (8ll << 20) /* a shown part's bytes fetched, at most */
+#define PIC_MAX (4ll << 20)  /* an inline picture's (encoded) */
 
 static CTUI_APP g_app; /* static: ctui has a global g_app of its own */
 
@@ -55,7 +56,6 @@ char g_view_box[512];
 CTUI_WM_MAIL_HEAD g_head;
 int g_head_have, g_html = 1, g_body_loading;
 char g_view_err[512];
-CTUI_WM_MARKUP_VIEW g_mv;
 int *g_atts;
 int g_natts, g_att_sel = -1;
 CTUI_WIDGET g_mv_area, g_list_area;
@@ -65,7 +65,10 @@ char g_status[512];
 int g_status_error;
 CTUI_WIDGET g_header_w, g_side_w, g_main_w, g_status_w;
 
-static int g_vgen;          /* the open message's requests */
+static int g_vgen; /* the open message's requests */
+/* the parts its sections were asked for, in order: those shown, then
+ * the inline pictures (cid:) */
+static int g_secpart[CTUI_WM_MAIL_SECS], g_nsecpart;
 char **g_text;              /* per part of g_head: its text, NULL none */
 static int g_keep_row = -1; /* a re-open keeps the cursor here */
 static int g_auto = -1;     /* whose INBOX opens first */
@@ -804,7 +807,7 @@ void ctui_wm_mail_rd_message_close(void) {
   g_atts = NULL;
   g_natts = 0;
   g_att_sel = -1;
-  ctui_wm_markup_view_set(&g_mv, NULL);
+  ctui_wm_mail_web_clear();
 }
 
 void ctui_wm_mail_rd_message_open(int row) {
@@ -890,11 +893,8 @@ static void body_show(void) {
     }
   }
   const char *s = b.s ? b.s : "";
-  CTUI_WM_MARKUP *doc = !any   ? ctui_wm_markup_text("", 0)
-                        : html ? ctui_wm_markup_html(s, b.len)
-                               : ctui_wm_markup_text(s, b.len);
+  ctui_wm_mail_web_show(s, any ? b.len : 0, any && html);
   free(b.s);
-  ctui_wm_markup_view_set(&g_mv, doc);
 }
 
 void ctui_wm_mail_rd_switch_body(void) {
@@ -934,12 +934,24 @@ static void head_came(CTUI_WM_MAIL_EV *e) {
                         .uid = g_head.uid,
                         .max = BODY_MAX};
   snprintf(q.mailbox, sizeof q.mailbox, "%s", g_view_box);
+  g_nsecpart = 0;
   for (int i = 0; i < g_head.parts.n; i++) {
     const CTUI_WM_MAIL_PART *p = &g_head.parts.p[i];
     if (p->listed) {
       g_atts[g_natts++] = i;
     }
     if (p->show && q.nsecs < CTUI_WM_MAIL_SECS) {
+      g_secpart[g_nsecpart++] = i;
+      snprintf(q.secs[q.nsecs++], sizeof q.secs[0], "%s", p->section);
+    }
+  }
+  /* the pictures the HTML may name by cid: in the room left (an inline
+   * one, or one also listed as an attachment) */
+  for (int i = 0; i < g_head.parts.n && q.nsecs < CTUI_WM_MAIL_SECS; i++) {
+    const CTUI_WM_MAIL_PART *p = &g_head.parts.p[i];
+    if (!p->show && p->cid[0] && !strcmp(p->type, "image") &&
+        p->size <= PIC_MAX) {
+      g_secpart[g_nsecpart++] = i;
       snprintf(q.secs[q.nsecs++], sizeof q.secs[0], "%s", p->section);
     }
   }
@@ -954,13 +966,19 @@ static void head_came(CTUI_WM_MAIL_EV *e) {
 
 static void sections_came(CTUI_WM_MAIL_EV *e) {
   g_body_loading = 0;
-  int k = 0;
-  for (int i = 0; i < g_head.parts.n && k < e->n; i++) {
+  for (int k = 0; k < e->n && k < g_nsecpart; k++) {
+    int i = g_secpart[k];
     const CTUI_WM_MAIL_PART *p = &g_head.parts.p[i];
+    const CTUI_WM_BUF *raw = &e->secs[k];
     if (!p->show) {
+      /* an inline picture: its bytes */
+      CTUI_WM_BUF pic = {0};
+      if (raw->s) {
+        ctui_wm_mail_decode(p->encoding, raw->s, raw->len, &pic);
+      }
+      ctui_wm_mail_web_resource(i, pic.s, pic.len);
       continue;
     }
-    const CTUI_WM_BUF *raw = &e->secs[k++];
     CTUI_WM_BUF out = {0};
     char cs[64];
     snprintf(cs, sizeof cs, "%s", p->charset);
@@ -1522,7 +1540,11 @@ int ctui_wm_mail_ui_reader(const char *profile_arg) {
   g_list.style = &g_sh.style;
   g_list.header = 1;
   g_list.sort_col = -1;
-  g_mv.style = &g_sh.style;
+  if (ctui_wm_mail_web_init() != 0) {
+    ctui_shutdown();
+    fprintf(stderr, "ctui-mail: can't start fetching\n");
+    return 1;
+  }
   g_header_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_mail_rd_header_render,
                                 ctui_wm_mail_rd_header_layout);
   g_side_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_mail_rd_side_render,
@@ -1545,6 +1567,7 @@ int ctui_wm_mail_ui_reader(const char *profile_arg) {
     return 1;
   }
   ctui_wm_appshell_setup(&g_sh, &g_app, &g_header_w);
+  ctui_wm_mail_web_start(cols, rows);
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &g_header_w,
                       ctui_wm_mail_rd_on_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, &g_header_w,
@@ -1604,7 +1627,7 @@ int ctui_wm_mail_ui_reader(const char *profile_arg) {
   }
   sessions_stop();
   ctui_wm_mail_rd_message_close();
-  ctui_wm_markup_view_free(&g_mv);
+  ctui_wm_mail_web_free();
   chunks_free();
   free(g_uids);
   g_uids = NULL;

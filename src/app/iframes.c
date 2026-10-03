@@ -1,7 +1,7 @@
 /* ctui-web's iframes drawn in their boxes (iframes.h). */
 #define _GNU_SOURCE
 
-#include "iframes.h"
+#include "app/iframes.h"
 
 #include "app/pagectl.h"
 #include "widgets/drawn.h"
@@ -117,7 +117,7 @@ int ctui_wm_iframes_sync(CTUI_WM_PAGE *top) {
       char url[4096];
       const char *src = im[nth_iframe(top->view.doc, k)].src;
       if (ctui_wm_page_resolve(top, src, url, sizeof url) != 0 ||
-          !ctui_wm_page_may_fetch(top, url) ||
+          !ctui_wm_page_may_load(top, url) ||
           ctui_wm_page_open(&f->page, url) != 0) {
         f->loaded = f->text = 1;
       }

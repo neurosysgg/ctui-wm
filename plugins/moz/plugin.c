@@ -7,7 +7,7 @@
  * from keydb.c so the tests can link that without it. */
 
 #include "keydb.h"
-#include "places.h"
+#include "placesdb.h"
 #include "profile.h"
 
 #include "base/plugin.h"

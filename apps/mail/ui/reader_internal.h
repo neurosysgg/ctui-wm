@@ -11,6 +11,7 @@
 #include "session.h"
 
 #include "app/appshell.h"
+#include "app/webview.h"
 #include "markup/view.h"
 
 #include "ctui.h"
@@ -101,7 +102,9 @@ extern int g_head_have;
 extern int g_html; /* HTML preferred (v switches) */
 extern int g_body_loading;
 extern char g_view_err[512];
-extern CTUI_WM_MARKUP_VIEW g_mv;
+/* the body: a page drawn as ctui-web draws one (rd_web.c); its view is
+ * the body's */
+extern CTUI_WM_WEBVIEW g_wv;
 extern char **g_text; /* per part of g_head: its text (decoded), NULL none */
 extern int *g_atts;   /* the head's listed parts, by index */
 extern int g_natts, g_att_sel;
@@ -230,5 +233,27 @@ void ctui_wm_mail_wr_quit(void);
 
 /* the reader's main (reader.c): 0, or 1 */
 int ctui_wm_mail_ui_reader(const char *profile_arg);
+
+/* rd_web.c: the body as a web page -- its inline (cid:) pictures from
+ * the message's parts, its remote content once the reader says so
+ * (remote.h). init before the terminal (0, or -1: no fetcher), start
+ * after ctui_wm_appshell_setup(). */
+int ctui_wm_mail_web_init(void);
+void ctui_wm_mail_web_start(int cols, int rows);
+void ctui_wm_mail_web_free(void);
+/* the open message's body shown (HTML, else plain text) */
+void ctui_wm_mail_web_show(const char *body, size_t len, int html);
+/* part's bytes (decoded; taken) for its cid: URLs */
+void ctui_wm_mail_web_resource(int part, char *bytes, size_t len);
+/* the message gone: its body, pictures and say-so */
+void ctui_wm_mail_web_clear(void);
+void ctui_wm_mail_web_draw(CTUI_WIDGET *body, CTUI_COMPOSITOR *comp);
+/* something else drawn where the body was */
+void ctui_wm_mail_web_hide(void);
+/* L: the box asking whether its remote content may come */
+void ctui_wm_mail_web_ask(void);
+int ctui_wm_mail_web_busy(void);
+int ctui_wm_mail_web_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
+int ctui_wm_mail_web_mouse(const CTUI_MOUSE_EVENT_DATA *m);
 
 #endif

@@ -854,6 +854,9 @@ static void repos_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 }
 
 void ctui_wm_git_body_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  if (g_page != PAGE_GITHUB) {
+    ctui_wm_git_web_hide();
+  }
   if (g_page == PAGE_REPOS) {
     repos_render(self, comp);
   } else if (g_page == PAGE_GITHUB) {

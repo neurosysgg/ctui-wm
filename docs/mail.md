@@ -31,11 +31,17 @@ Long folders are read from the server a stretch at a time as you scroll.
 
 Enter opens a message over the list: its headers, its attachments, then
 its text. A mail sent as both HTML and plain text shows its HTML first
-(`v` switches); HTML is drawn as text -- headings, lists, quotes, tables,
-links -- and nothing is fetched from the web for it (remote images and
-trackers stay unloaded; an image shows as its description). Its colours
-are the terminal's: red text stays red, faint grey text is dimmed, the
-rest is plain (docs/web.md, "Colours"). Plain text
+(`v` switches); HTML is drawn the way [ctui-web](web.md) draws a page
+-- its style sheet, tables, grids, headings, lists, quotes, links; with a
+`"look"` in kitty its boxes, panels and the pictures sent with it (inline
+`cid:` parts) too, elsewhere as text (an image shows as its description).
+Nothing is fetched from the web for it until you say so: a mail with
+remote pictures or style sheets (and trackers) says how many were
+blocked, and `L` asks whether to load them -- for this mail, or always
+from its sender (kept, one address a line, in
+`~/.local/state/ctui-mail/remote`). Without a look its colours are the
+terminal's: red text stays red, faint grey text is dimmed, the rest is
+plain (docs/web.md, "Colours"). Plain text
 keeps its lines, quotes are coloured by level, links are picked out, a
 signature is dimmed. Opening a message marks it read.
 
@@ -48,6 +54,7 @@ signature is dimmed. Opening a message marks it read.
 | Tab | to the folders (and back) | the next link (Shift+Tab: the previous) |
 | u | read / unread | mark unread |
 | \* or x | flag / unflag (★) | the same |
+| L | | load its remote content (this mail, or always from its sender) |
 | d or Delete | to Trash | the same (the next message shows) |
 | e | archive | the same |
 | m | move to a folder (a list: type to narrow it) | the same |

@@ -308,7 +308,8 @@ static void step(int dir) {
 }
 
 static int scroll(CTUI_KEYTYPE type) {
-  ctui_wm_markup_view_key(&g_mv, &(CTUI_KEYPRESS_EVENT_DATA){.type = type});
+  ctui_wm_markup_view_key(&g_item.view,
+                          &(CTUI_KEYPRESS_EVENT_DATA){.type = type});
   return 1;
 }
 
@@ -317,9 +318,9 @@ static int scroll(CTUI_KEYTYPE type) {
  * page */
 static int page_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   char url[4096];
-  if (kp->type == CTUI_KEY_ESC && g_pg.job) {
-    ctui_wm_page_stop(&g_pg);
-    if (!g_pg.cur.url) {
+  if (kp->type == CTUI_KEY_ESC && g_wv.page.job) {
+    ctui_wm_page_stop(&g_wv.page);
+    if (!g_wv.page.cur.url) {
       g_view_page = 0;
     }
     return 1;
@@ -330,15 +331,16 @@ static int page_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     return 1;
   }
   if (is_char(kp, 'r')) {
-    ctui_wm_page_set_reader(&g_pg, !g_pg.reader);
-    ctui_wm_feeds_rd_status(0, g_pg.reader ? "reader mode: the page's content"
-                                           : "the whole page");
+    ctui_wm_page_set_reader(&g_wv.page, !g_wv.page.reader);
+    ctui_wm_feeds_rd_status(0, g_wv.page.reader
+                                   ? "reader mode: the page's content"
+                                   : "the whole page");
     return 1;
   }
   if (is_char(kp, 'o')) {
-    if (g_pg.err[0] && g_pg.outside[0]) {
-      ctui_wm_feeds_rd_outside(g_pg.outside);
-    } else if (ctui_wm_page_link(&g_pg, url, sizeof url) == 0) {
+    if (g_wv.page.err[0] && g_wv.page.outside[0]) {
+      ctui_wm_feeds_rd_outside(g_wv.page.outside);
+    } else if (ctui_wm_page_link(&g_wv.page, url, sizeof url) == 0) {
       ctui_wm_feeds_rd_outside(url);
     }
     return 1;
@@ -350,26 +352,26 @@ static int page_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   if (is_char(kp, 'j') || is_char(kp, 'k')) {
     CTUI_KEYPRESS_EVENT_DATA k = {.type = kp->ch == 'j' ? CTUI_KEY_DOWN
                                                         : CTUI_KEY_UP};
-    ctui_wm_markup_view_key(&g_pg.view, &k);
+    ctui_wm_markup_view_key(&g_wv.page.view, &k);
     return 1;
   }
-  switch (ctui_wm_page_key(&g_pg, kp)) {
+  switch (ctui_wm_page_key(&g_wv.page, kp)) {
   case CTUI_WM_PAGE_START:
     g_view_page = 0;
     return 1;
   case CTUI_WM_PAGE_OUTSIDE:
-    ctui_wm_feeds_rd_link(g_pg.outside);
+    ctui_wm_feeds_rd_link(g_wv.page.outside);
     return 1;
   case CTUI_WM_PAGE_DONE:
-    if (g_pg.job) {
-      ctui_wm_feeds_rd_status(0, "fetching %s…", g_pg.want);
+    if (g_wv.page.job) {
+      ctui_wm_feeds_rd_status(0, "fetching %s…", g_wv.page.want);
     }
     return 1;
   case CTUI_WM_PAGE_FIELD:
   case CTUI_WM_PAGE_POST:
     /* the page's ticks, choices and <details> work here; typing does in
      * ctui-web */
-    g_pg.field = -1;
+    g_wv.page.field = -1;
     ctui_wm_feeds_rd_status(0, "a form's field: ctui-web fills it in");
     return 1;
   default:
@@ -388,13 +390,14 @@ static int view_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     return 1;
   }
   if (kp->type == CTUI_KEY_TAB || kp->type == CTUI_KEY_BACKTAB) {
-    if (!ctui_wm_markup_view_select(&g_mv, kp->type == CTUI_KEY_TAB ? 1 : -1)) {
+    if (!ctui_wm_markup_view_select(&g_item.view,
+                                    kp->type == CTUI_KEY_TAB ? 1 : -1)) {
       ctui_wm_feeds_rd_status(0, "no more links");
     }
     return 1;
   }
   if (kp->type == CTUI_KEY_ENTER) {
-    const char *url = ctui_wm_markup_view_link(&g_mv);
+    const char *url = ctui_wm_markup_view_link(&g_item.view);
     if (url) {
       ctui_wm_feeds_rd_follow(url);
     } else {
@@ -404,7 +407,7 @@ static int view_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   }
   if (kp->type != CTUI_KEY_CHAR ||
       (kp->mods & (CTUI_MOD_CTRL | CTUI_MOD_ALT))) {
-    return ctui_wm_markup_view_key(&g_mv, kp) || 1;
+    return ctui_wm_markup_view_key(&g_item.view, kp) || 1;
   }
   switch (kp->ch) {
   case 'n':
@@ -441,7 +444,7 @@ static int view_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     ctui_wm_feeds_rd_media_delete(g_view_row);
     return 1;
   default:
-    return ctui_wm_markup_view_key(&g_mv, kp) || 1;
+    return ctui_wm_markup_view_key(&g_item.view, kp) || 1;
   }
 }
 
@@ -517,10 +520,10 @@ int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (ctui_scrollbar_held(m)) { /* a thumb's drag, wherever it went */
     return g_list.bar.dragging
                ? ctui_table_mouse(&g_list, &g_main_w, m) != CTUI_TABLE_NONE
-           : g_view_page && g_pg.view.bar.dragging
-               ? ctui_wm_markup_view_mouse(&g_pg.view, &g_mv_area, m) != 0
-           : g_mv.bar.dragging
-               ? ctui_wm_markup_view_mouse(&g_mv, &g_mv_area, m) != 0
+           : g_view_page && g_wv.page.view.bar.dragging
+               ? ctui_wm_markup_view_mouse(&g_wv.page.view, &g_mv_area, m) != 0
+           : g_item.view.bar.dragging
+               ? ctui_wm_markup_view_mouse(&g_item.view, &g_mv_area, m) != 0
                : ctui_wm_feeds_rd_svc_mouse(m);
   }
   if (ctui_widget_contains(&g_side_w, m->row, m->col)) {
@@ -576,18 +579,22 @@ int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (g_mv_area.w > 0 && ctui_widget_contains(&g_mv_area, m->row, m->col)) {
     if (g_view_page) {
-      int what = ctui_wm_page_mouse(&g_pg, &g_mv_area, m);
+      /* an iframe's or a frame's page where it's drawn */
+      CTUI_WIDGET *pw;
+      CTUI_WM_PAGE *p = ctui_wm_webview_at(&g_wv, &g_mv_area, m->row, m->col,
+                                           &pw, m->action == CTUI_MOUSE_PRESS);
+      int what = ctui_wm_page_mouse(p, pw, m);
       if (what == CTUI_WM_PAGE_OUTSIDE) {
-        ctui_wm_feeds_rd_link(g_pg.outside);
+        ctui_wm_feeds_rd_link(p->outside);
       } else if (what == CTUI_WM_PAGE_FIELD || what == CTUI_WM_PAGE_POST) {
-        g_pg.field = -1;
+        p->field = -1;
         ctui_wm_feeds_rd_status(0, "a form's field: ctui-web fills it in");
       }
       return what != CTUI_WM_PAGE_NONE;
     }
-    int what = ctui_wm_markup_view_mouse(&g_mv, &g_mv_area, m);
+    int what = ctui_wm_markup_view_mouse(&g_item.view, &g_mv_area, m);
     if (what == 2) {
-      ctui_wm_feeds_rd_follow(ctui_wm_markup_view_link(&g_mv));
+      ctui_wm_feeds_rd_follow(ctui_wm_markup_view_link(&g_item.view));
     }
     return what != 0;
   }

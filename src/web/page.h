@@ -188,6 +188,19 @@ typedef struct {
   char *post_url, *post_body;
   size_t post_len;
   char post_type[96];
+  /* the app's word on a sheet, picture or frame the shown document asks
+   * for (on top of ctui_wm_page_may_fetch()'s rule): 1 fetched, 0 not --
+   * those counted in blocked, the shown document's (ctui-mail's remote
+   * content, asked for per sender). NULL: all are */
+  int (*may)(void *ctx, const char *url);
+  void *may_ctx;
+  int blocked;
+  int counting; /* show()'s: blocked counts while it parses */
+  /* the app's own bytes for a picture's URL (ctui-mail's cid: parts): 0
+   * with them in *body, *len (the app's, read at once), -1 not one of
+   * its own. NULL: none */
+  int (*bytes)(void *ctx, const char *url, const char **body, size_t *len);
+  void *bytes_ctx;
 } CTUI_WM_PAGE;
 
 /* a message for the dev console's Console (and ctui.log) */
@@ -228,6 +241,17 @@ int ctui_wm_page_go(CTUI_WM_PAGE *p, int delta);
 /* html (the app's own page: Help's) shown under url ("about:keys"), the
  * page shown going onto the back stack: 0, or -1 without memory */
 int ctui_wm_page_show_html(CTUI_WM_PAGE *p, const char *url, const char *html);
+/* body (len bytes of type, a Content-Type: HTML, markdown, plain text)
+ * shown under url as if it came from there -- its links, pictures and
+ * sheets resolved against it (a feed's item at its link, a README at
+ * its raw file's URL) -- the page shown going onto the back stack: 0,
+ * or -1 without memory. Reloading it fetches url. */
+int ctui_wm_page_show(CTUI_WM_PAGE *p, const char *url, const char *body,
+                      size_t len, const char *type);
+/* the shown page and its history dropped, the fetch running stopped (a
+ * new mail, a new feed item): what the app set and what's kept by URL
+ * (sheets, pictures) stay */
+void ctui_wm_page_clear(CTUI_WM_PAGE *p);
 /* the page's source shown (as plain text) or the page again */
 void ctui_wm_page_set_source(CTUI_WM_PAGE *p, int on);
 /* reader mode on or off, the shown page parsed again */
@@ -260,6 +284,10 @@ int ctui_wm_page_link(const CTUI_WM_PAGE *p, char *out, size_t cap);
  * http(s) always, a file:// one only while p shows a file or one of the
  * app's own pages */
 int ctui_wm_page_may_fetch(const CTUI_WM_PAGE *p, const char *url);
+/* the same for what the shown document asks for -- a sheet, a picture, a
+ * frame -- with the app's word on it too (p->may; counted in p->blocked
+ * when it says no) */
+int ctui_wm_page_may_load(CTUI_WM_PAGE *p, const char *url);
 
 /* the selected link followed: an http(s) one opened here (a file:// one
  * from a local page), "#name"

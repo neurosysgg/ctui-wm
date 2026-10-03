@@ -30,6 +30,8 @@ typedef struct {
   char encoding[32]; /* lower case; "7bit" when not given */
   char name[256];    /* the file name (UTF-8, decoded): the disposition's
                       * filename, else the type's name; "" none */
+  char cid[256];     /* its Content-ID without the <>: what an HTML part's
+                      * cid: URLs name (an inline picture); "" none */
   long long size;    /* bytes as sent (encoded); -1 not given */
   int flowed, delsp; /* text/plain; format=flowed; delsp=yes */
   int attachment;    /* Content-Disposition: attachment */

@@ -1,7 +1,7 @@
 /* ctui-web's frames as panes (panes.h). */
 #define _GNU_SOURCE
 
-#include "panes.h"
+#include "app/panes.h"
 
 #include "app/pagectl.h"
 #include "web/frames.h"
@@ -105,7 +105,7 @@ int ctui_wm_panes_sync(CTUI_WM_PAGE *top) {
     char url[4096];
     const char *src = ctui_wm_frames_str(&g_frames, g_frames.f[i].src);
     if (src[0] && ctui_wm_page_resolve(top, src, url, sizeof url) == 0 &&
-        ctui_wm_page_may_fetch(top, url)) {
+        ctui_wm_page_may_load(top, url)) {
       ctui_wm_page_open(&p->page, url);
     }
   }

@@ -1,7 +1,7 @@
-#ifndef CTUI_WM_WEB_IFRAMES_H
-#define CTUI_WM_WEB_IFRAMES_H
+#ifndef CTUI_WM_APP_IFRAMES_H
+#define CTUI_WM_APP_IFRAMES_H
 
-#include "panes.h"
+#include "app/panes.h"
 
 #include "web/fetch.h"
 #include "web/page.h"

@@ -6,7 +6,17 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-03, session 140)
+## State (2026-10-03, session 141)
+
+Session 141 (HISTORY.md): **one web view for the apps showing HTML** --
+`src/app/webview.{c,h}` sets a page up and draws it as ctui-web does
+(look, @media, cell size, pictures + SVG, frames / controls, iframes,
+framesets, hover); ctui-web, ctui-mail (body; cid: pictures; remote
+content blocked, `L` asks: this mail / always from the sender),
+ctui-feeds (item text at its link + linked pages) and ctui-git (READMEs
+at their raw URL, cards) all draw through it, so what ctui-web learns
+they get on the next build (the user's pick over a .so plugin). Tests
+4609/0. Not yet seen in a real kitty by the user. Uncommitted.
 
 Session 140 (HISTORY.md): **ctui-web v1** -- the leftovers triaged with
 the user, the v1 ones built and committed one by one: local files (and
@@ -475,12 +485,17 @@ here (user, session 139)**:
    triage): a file input's file, a frameset inside a frame, the frame
    lines dragged / 95's splitter, compact mode, AVIF, inline `<svg>` in
    reader mode. The pile has the rest ("ctui-web after v1").
-2. **Then: bring the HTML / CSS / HTTP additions to the other users**
-   of src/markup and src/web -- ctui-mail (mails' HTML: the CSS, tables,
-   grids, pictures), ctui-feeds (items and linked pages), READMEs in
-   ctui-git, cards -- and plugins/net's gzip / keep-alive where they
-   fetch. A recon first: who calls what (`markup_html()` vs the page
-   view), what each is missing.
+2. **The HTML / CSS / HTTP additions in the other apps: built**
+   (session 141, HISTORY.md; `src/app/webview.h`). The user's look in
+   kitty with the look: `make install`, then ctui-mail on an HTML mail
+   (a newsletter: "remote content blocked", `L`), ctui-feeds on an item
+   with pictures and its linked page, ctui-git's GitHub page on a repo
+   with badges in its README (`ctui-git --github=kitty`, `b`). Headless:
+   tools/mail_fake.py's "Photo Club" mail has a cid: picture and a
+   remote one. Not done: ctui-files' preview (local .html / .md with
+   their pictures: left out of this pass by the user), hover's hand
+   pointer in mail / feeds / git (the web view has it: wire their
+   motion events).
 3. **Then: apps in the look** (below, steps c + d).
 Qobuz stays parked meanwhile (the user is thinking it over, session
 133); ctui-qobuz stays uncommitted until they decide (commit as is, or

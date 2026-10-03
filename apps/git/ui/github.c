@@ -26,7 +26,6 @@ static CTUI_WM_GIT_JOB g_job = {.fd = -1, .err_fd = -1};
 static int g_pages;        /* read so far */
 static char g_err[512];    /* the search's failure, "" = none */
 static int g_have_gh = -1; /* gh on $PATH: -1 not looked yet */
-static CTUI_WM_MARKUP_VIEW g_card = {.sel = -1};
 static int g_card_of = -1; /* whose card g_card holds */
 
 static char g_query_text[256];
@@ -221,12 +220,15 @@ static void card_show(void) {
   if (g_card_of != g_table.selected) {
     CTUI_WM_BUF md = {0};
     ctui_wm_gh_card_md(r, time(NULL), &md);
-    ctui_wm_markup_view_set(&g_card,
-                            ctui_wm_markup_md(md.s ? md.s : "", md.len));
+    char url[512];
+    snprintf(url, sizeof url, "https://github.com/%s",
+             r->full_name ? r->full_name : "");
+    ctui_wm_page_clear(ctui_wm_git_web_card());
+    ctui_wm_page_show(ctui_wm_git_web_card(), url, md.s ? md.s : "", md.len,
+                      "text/markdown; charset=utf-8");
     free(md.s);
     g_card_of = g_table.selected;
   }
-  g_card.style = &g_sh.style;
   g_gh_card = 1;
 }
 
@@ -267,9 +269,10 @@ void ctui_wm_git_gh_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (g_gh_card && selected()) {
-    ctui_wm_markup_view_draw(&g_card, self, comp);
+    ctui_wm_git_web_draw(ctui_wm_git_web_card(), self, comp);
     return;
   }
+  ctui_wm_git_web_hide();
   if (g_err[0] && !g_gh.count) {
     wrapped(self, comp, 1, g_err, st->error_fg);
     return;
@@ -337,7 +340,7 @@ static int card_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     return 1;
   }
   if (kp->type == CTUI_KEY_ENTER) {
-    const char *url = ctui_wm_markup_view_link(&g_card);
+    const char *url = ctui_wm_markup_view_link(&ctui_wm_git_web_card()->view);
     if (url) {
       ctui_wm_git_gh_web(url);
     } else {
@@ -346,7 +349,8 @@ static int card_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     return 1;
   }
   if (kp->type == CTUI_KEY_CHAR && (kp->ch == ']' || kp->ch == '[')) {
-    ctui_wm_markup_view_select(&g_card, kp->ch == ']' ? 1 : -1);
+    ctui_wm_markup_view_select(&ctui_wm_git_web_card()->view,
+                               kp->ch == ']' ? 1 : -1);
     return 1;
   }
   if (kp->type == CTUI_KEY_CHAR && (kp->ch == 'n' || kp->ch == 'p')) {
@@ -355,7 +359,7 @@ static int card_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     card_show();
     return 1;
   }
-  return ctui_wm_markup_view_key(&g_card, kp);
+  return ctui_wm_markup_view_key(&ctui_wm_git_web_card()->view, kp);
 }
 
 int ctui_wm_git_gh_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
@@ -417,8 +421,10 @@ int ctui_wm_git_gh_mouse(const CTUI_MOUSE_EVENT_DATA *m) {
     return ctui_wm_git_ghb_mouse(m);
   }
   if (g_gh_card && selected()) {
-    if (ctui_wm_markup_view_mouse(&g_card, &g_body_w, m) == 2) {
-      ctui_wm_git_gh_web(ctui_wm_markup_view_link(&g_card));
+    if (ctui_wm_markup_view_mouse(&ctui_wm_git_web_card()->view, &g_body_w,
+                                  m) == 2) {
+      ctui_wm_git_gh_web(
+          ctui_wm_markup_view_link(&ctui_wm_git_web_card()->view));
     }
     return 1;
   }
@@ -440,5 +446,4 @@ void ctui_wm_git_gh_free(void) {
   ctui_wm_git_kill(&g_job);
   ctui_wm_git_clear(&g_job);
   ctui_wm_gh_search_free(&g_gh);
-  ctui_wm_markup_view_free(&g_card);
 }

@@ -1101,6 +1101,101 @@ static void test_files(CTUI_WM_FETCH *fx) {
       "nothing to go from: -1");
 }
 
+/* the app's word on remote content (ctui-mail's) and its own bytes for a
+ * picture (a mail's cid: parts) */
+static int g_may;
+static int may(void *ctx, const char *url) {
+  (void)ctx;
+  (void)url;
+  return g_may;
+}
+
+static int own(void *ctx, const char *url, const char **body, size_t *len) {
+  (void)ctx;
+  if (strcmp(url, "cid:logo@x")) {
+    return -1;
+  }
+  *body = "PIC 8 4";
+  *len = 7;
+  return 0;
+}
+
+/* everything the shown page waits for come */
+static void settle_all(CTUI_WM_PAGE *p) {
+  struct pollfd pf = {.fd = ctui_wm_fetch_fd(p->fx), .events = POLLIN};
+  long long got, total;
+  for (int i = 0; i < 200 && ctui_wm_page_loading(p, &got, &total); i++) {
+    CTUI_WM_FETCHED r;
+    if (ctui_wm_fetch_take(p->fx, &r)) {
+      if (!ctui_wm_page_take(p, &r)) {
+        ctui_wm_fetched_free(&r);
+      }
+      continue;
+    }
+    poll(&pf, 1, 20);
+  }
+  settle(p);
+}
+
+static void test_gate(CTUI_WM_FETCH *fx) {
+  static const char HTML[] =
+      "<link rel=stylesheet href=\"https://a.test/css/a.css\">"
+      "<p>Hi <img src=\"cid:logo@x\" alt=logo> "
+      "<img src=\"https://a.test/img/one.png\" alt=one> "
+      "<img src=\"file:///etc/x.png\" alt=file> <span class=a>hidden</span>";
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.img = &IMG;
+  p.reader = 0;
+  p.may = may;
+  p.bytes = own;
+  g_may = 0;
+  int asked = g_asked;
+  CTUI_TEST_ASSERT(
+      ctui_wm_page_show(&p, "mid:m@x", HTML, sizeof HTML - 1, "text/html") == 0,
+      "a document shown under its own address");
+  settle_all(&p);
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = ctui_wm_markup_images(p.view.doc, &im);
+  CTUI_TEST_ASSERT(g_asked == asked && p.blocked == 2 && n == 3 &&
+                       im[0].nw == 8 && ctui_wm_page_picture(&p, 0) &&
+                       !ctui_wm_page_picture(&p, 1) && has_line(&p, "hidden"),
+                   "the app said no: the sheet and the web picture not "
+                   "fetched (%d asked), counted (%d); the app's own one shown",
+                   g_asked - asked, p.blocked);
+  g_may = 1;
+  ctui_wm_page_clear(&p);
+  int cids = 0;
+  for (int i = 0; i < p.npics; i++) {
+    cids += !strncmp(p.pics[i].url, "cid:", 4);
+  }
+  CTUI_TEST_ASSERT(!p.view.doc && !p.cur.url && !p.nback && !cids &&
+                       p.img == &IMG && p.may == may && !p.reader,
+                   "cleared: nothing shown, the app's own pictures dropped, "
+                   "what the app set kept");
+  ctui_wm_page_show(&p, "mid:m@x", HTML, sizeof HTML - 1, "text/html");
+  settle_all(&p);
+  n = ctui_wm_markup_images(p.view.doc, &im);
+  CTUI_TEST_ASSERT(g_asked - asked == 2 && !p.blocked && n == 3 &&
+                       ctui_wm_page_picture(&p, 1) && im[1].nw == 320 &&
+                       !ctui_wm_page_picture(&p, 2) && !has_line(&p, "hidden"),
+                   "then yes: the sheet and the picture come (%d asked), a "
+                   "file never",
+                   g_asked - asked);
+  /* markdown under a raw file's address: its relative picture from there */
+  static const char MD[] = "# Read me\n\n![one](img/one.png)\n";
+  ctui_wm_page_clear(&p);
+  ctui_wm_page_show(&p, "https://a.test/readme.md", MD, sizeof MD - 1,
+                    "text/markdown");
+  settle_all(&p);
+  const CTUI_WM_PAGE_PIC *one = ctui_wm_page_picture(&p, 0);
+  CTUI_TEST_ASSERT(has_line(&p, "Read me") && one &&
+                       !strcmp(one->url, "https://a.test/img/one.png"),
+                   "markdown shown at an address: its picture resolved "
+                   "against it");
+  ctui_wm_page_free(&p);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   size_t k = (size_t)snprintf(g_long, sizeof g_long,
@@ -1381,6 +1476,7 @@ int main(void) {
   test_post(fx);
   test_local(fx);
   test_files(fx);
+  test_gate(fx);
   test_iframes(fx);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);

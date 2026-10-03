@@ -168,7 +168,7 @@ WM_HDR = $(wildcard src/*.h src/*/*.h)
 APPS = $(filter-out $(NO_APPS),$(notdir $(wildcard apps/*)))
 APP_BINS = $(patsubst %,ctui-%,$(APPS))
 APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/markup/*.c src/web/*.c) src/base/json.c src/base/jsonedit.c \
-	src/base/charset.c \
+	src/base/charset.c src/base/plugin.c \
 	src/base/config.c src/base/hub.c src/base/hubconn.c src/base/kittyctl.c \
 	src/base/spawn.c src/xdg/mime.c src/xdg/apps.c \
 	$(wildcard src/look/*.c) src/widgets/drawn.c src/widgets/icon.c \
@@ -177,7 +177,7 @@ APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/ma
 # (archives: plugins/archive.so), zsh's completion for "Go to" (the
 # launcher's, which needs its sites.h)
 APP_EXTRA_files = src/compositor/wlsel.c gen/ext-data-control-v1-protocol.c \
-	src/base/plugin.c src/launcher/launcher.c src/launcher/zcomp.c src/base/sites.c
+	src/launcher/launcher.c src/launcher/zcomp.c src/base/sites.c
 APP_LIBS_files = -lwayland-client
 # ctui-settings: the window manager's own check of "wm" before a save, the
 # monitors (wlr-output-management)
@@ -199,7 +199,7 @@ APP_OBJ_audio = $(UDSP_OBJ)
 # refresh over plugins/net's client, linked in (mbedtls: this binary's);
 # `ctui-mail watch` is a tray item and sends notifications (sd-bus)
 APP_EXTRA_mail = plugins/moz/profile.c plugins/moz/logins.c src/xdg/ini.c \
-	src/base/plugin.c src/base/bus.c src/app/tray.c src/widgets/editor.c \
+	src/base/bus.c src/app/tray.c src/widgets/editor.c \
 	$(NET_CLIENT_SRC)
 APP_CFLAGS_mail = -Iplugins/moz $(NET_CFLAGS)
 APP_LIBS_mail = $(NET_LIBS) $(BUS_LIBS) -lpthread
@@ -209,8 +209,13 @@ APP_LIBS_mail = $(NET_LIBS) $(BUS_LIBS) -lpthread
 APP_EXTRA_feeds = $(NET_CLIENT_SRC) src/base/bus.c src/app/tray.c
 APP_CFLAGS_feeds = $(NET_CFLAGS)
 APP_LIBS_feeds = $(NET_LIBS) $(BUS_LIBS) -lpthread
+# ctui-git: GitHub READMEs' pictures over plugins/net's client, linked in
+# (mbedtls: this binary's), on src/web's fetcher threads
+APP_EXTRA_git = $(NET_CLIENT_SRC)
+APP_CFLAGS_git = $(NET_CFLAGS)
+APP_LIBS_git = $(NET_LIBS) -lpthread
 # ctui-web: the net client (discovery, `sites check`) and the site registry
-APP_EXTRA_web = $(NET_CLIENT_SRC) src/base/sites.c src/base/plugin.c
+APP_EXTRA_web = $(NET_CLIENT_SRC) src/base/sites.c
 APP_CFLAGS_web = $(NET_CFLAGS)
 APP_LIBS_web = $(NET_LIBS) -lpthread
 
@@ -346,7 +351,7 @@ MOZ_SRC = $(wildcard plugins/moz/*.c)
 MOZ_HDR = $(wildcard plugins/moz/*.h)
 
 $(B)/plugins/moz/%.o: OBJ_CFLAGS = $(MOZ_CFLAGS)
-plugins/moz.so: $(call obj,plugins/moz/keydb.c plugins/moz/places.c \
+plugins/moz.so: $(call obj,plugins/moz/keydb.c plugins/moz/placesdb.c \
 	plugins/moz/profile.c plugins/moz/plugin.c src/xdg/ini.c)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(MOZ_LIBS)
 

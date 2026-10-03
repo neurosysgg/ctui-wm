@@ -173,6 +173,10 @@ int main(int argc, char **argv) {
   char err[512] = "";
   g_cfg = ctui_wm_config_load(g_sh.config, err, sizeof err);
 
+  if (ctui_wm_git_web_init() != 0) {
+    fprintf(stderr, "ctui-git: can't start fetching\n");
+    return 1;
+  }
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
   if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
     fprintf(stderr, "ctui-git: can't set up the terminal\n");
@@ -203,6 +207,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   ctui_wm_appshell_setup(&g_sh, &g_app, &g_header_w);
+  ctui_wm_git_web_start(cols, rows, &g_status_w);
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &g_header_w,
                       ctui_wm_git_on_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, &g_header_w,
@@ -252,6 +257,7 @@ int main(int argc, char **argv) {
   ctui_wm_git_status_clear();
   ctui_wm_git_branches_clear();
   ctui_wm_git_gh_free();
+  ctui_wm_git_web_free();
   ctui_wm_git_mem_free();
   free(g_confirm_patch.s);
   if (g_inotify >= 0) {

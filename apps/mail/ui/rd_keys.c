@@ -127,13 +127,14 @@ static int view_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     return 1;
   }
   if (kp->type == CTUI_KEY_TAB || kp->type == CTUI_KEY_BACKTAB) {
-    if (!ctui_wm_markup_view_select(&g_mv, kp->type == CTUI_KEY_TAB ? 1 : -1)) {
+    if (!ctui_wm_markup_view_select(&g_wv.page.view,
+                                    kp->type == CTUI_KEY_TAB ? 1 : -1)) {
       ctui_wm_mail_rd_status(0, "no more links");
     }
     return 1;
   }
   if (kp->type == CTUI_KEY_ENTER) {
-    const char *url = ctui_wm_markup_view_link(&g_mv);
+    const char *url = ctui_wm_markup_view_link(&g_wv.page.view);
     if (url) {
       ctui_wm_mail_rd_link(url);
     } else {
@@ -143,7 +144,7 @@ static int view_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   }
   if (kp->type != CTUI_KEY_CHAR ||
       (kp->mods & (CTUI_MOD_CTRL | CTUI_MOD_ALT))) {
-    return ctui_wm_markup_view_key(&g_mv, kp) || 1;
+    return ctui_wm_markup_view_key(&g_wv.page.view, kp) || 1;
   }
   switch (kp->ch) {
   case 'n':
@@ -156,18 +157,24 @@ static int view_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     return 1;
   case 'j':
     return ctui_wm_markup_view_key(
-               &g_mv, &(CTUI_KEYPRESS_EVENT_DATA){.type = CTUI_KEY_DOWN}) ||
+               &g_wv.page.view,
+               &(CTUI_KEYPRESS_EVENT_DATA){.type = CTUI_KEY_DOWN}) ||
            1;
   case 'k':
     return ctui_wm_markup_view_key(
-               &g_mv, &(CTUI_KEYPRESS_EVENT_DATA){.type = CTUI_KEY_UP}) ||
+               &g_wv.page.view,
+               &(CTUI_KEYPRESS_EVENT_DATA){.type = CTUI_KEY_UP}) ||
            1;
   case 'b':
     return ctui_wm_markup_view_key(
-               &g_mv, &(CTUI_KEYPRESS_EVENT_DATA){.type = CTUI_KEY_PGUP}) ||
+               &g_wv.page.view,
+               &(CTUI_KEYPRESS_EVENT_DATA){.type = CTUI_KEY_PGUP}) ||
            1;
   case 'v':
     ctui_wm_mail_rd_switch_body();
+    return 1;
+  case 'L':
+    ctui_wm_mail_web_ask();
     return 1;
   case 'a':
   case 'A':
@@ -184,7 +191,7 @@ static int view_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
     ctui_wm_mail_rd_attachment(1);
     return 1;
   default:
-    return ctui_wm_markup_view_key(&g_mv, kp) || 1;
+    return ctui_wm_markup_view_key(&g_wv.page.view, kp) || 1;
   }
 }
 
@@ -232,6 +239,9 @@ int ctui_wm_mail_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_KEYPRESS_EVENT_DATA *kp = ev->event_data;
   g_status[0] = '\0';
+  if (ctui_wm_mail_web_busy()) {
+    return ctui_wm_mail_web_key(kp);
+  }
   if (ctui_wm_mail_act_busy()) {
     return ctui_wm_mail_act_key(kp) || 1;
   }
@@ -305,6 +315,9 @@ int ctui_wm_mail_rd_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
 int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+  if (ctui_wm_mail_web_busy()) {
+    return ctui_wm_mail_web_mouse(m);
+  }
   if (ctui_wm_mail_act_busy()) {
     return ctui_wm_mail_act_mouse(m);
   }
@@ -314,7 +327,7 @@ int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (ctui_scrollbar_held(m)) { /* a thumb's drag, wherever it went */
     return g_list.bar.dragging
                ? ctui_table_mouse(&g_list, &g_list_area, m) != CTUI_TABLE_NONE
-               : ctui_wm_markup_view_mouse(&g_mv, &g_mv_area, m) != 0;
+               : ctui_wm_markup_view_mouse(&g_wv.page.view, &g_mv_area, m) != 0;
   }
   if (ctui_widget_contains(&g_side_w, m->row, m->col)) {
     if (m->action == CTUI_MOUSE_SCROLL_UP ||
@@ -376,9 +389,9 @@ int ctui_wm_mail_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 1;
   }
   if (g_mv_area.w > 0 && ctui_widget_contains(&g_mv_area, m->row, m->col)) {
-    int what = ctui_wm_markup_view_mouse(&g_mv, &g_mv_area, m);
+    int what = ctui_wm_markup_view_mouse(&g_wv.page.view, &g_mv_area, m);
     if (what == 2) {
-      ctui_wm_mail_rd_link(ctui_wm_markup_view_link(&g_mv));
+      ctui_wm_mail_rd_link(ctui_wm_markup_view_link(&g_wv.page.view));
     }
     return what != 0;
   }

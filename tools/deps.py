@@ -60,7 +60,7 @@ ALLOWED = {
     'src/zone': ['src/base', 'src/widgets', 'src/compositor', 'src/look',
                  'src'],
     'src/app': ['src/base', 'src/xdg', 'src/look', 'src/widgets',
-                'src/markup'],
+                'src/markup', 'src/web'],
     'src/markup': ['src/base'],
     'src/web': ['src/base', 'src/markup'],
     'src/super': ['src/*', 'src'],
@@ -84,6 +84,9 @@ KNOWN = {
         'ctui-mail finds Thunderbird\'s profile and reads its logins.json '
         'with moz\'s pure half (profile.c, logins.c linked in: '
         'APP_EXTRA_mail); the key database is moz.so',
+    ('apps/mail/ui', 'plugins/net'):
+        'the body\'s pictures fetched (rd_web.c: a fetcher over the net '
+        'plugin\'s own client, linked in: APP_EXTRA_mail)',
     ('apps/mail/ui', 'plugins/moz'):
         'the same, through vault.h (which hands out moz\'s login type)',
     ('apps/mail', 'plugins/net'):
@@ -92,6 +95,9 @@ KNOWN = {
     ('apps/feeds/ui', 'plugins/net'):
         'ctui-feeds fetches over the net plugin\'s own client (conn.c, '
         'tls.c, http.c linked in: APP_EXTRA_feeds)',
+    ('apps/git/ui', 'plugins/net'):
+        'ctui-git fetches a GitHub README\'s pictures (ghweb.c: a fetcher over '
+        'the net plugin\'s own client, linked in: APP_EXTRA_git)',
     ('apps/web/ui', 'plugins/net'):
         'ctui-web fetches (a site\'s OpenSearch description, `sites check`) '
         'over the net plugin\'s own client (linked in: APP_EXTRA_web)',

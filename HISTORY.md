@@ -1914,6 +1914,86 @@ Estimate: a session each.
 
 ## Session log
 
+Session 141 (2026-10-03): **one web view for every app showing HTML**
+(PLAN.md "Next" item 2). The user asked to bring ctui-mail, ctui-feeds
+and ctui-git up to ctui-web's level in a way that "just works" next
+time, a web plugin wondered about. Recon: the engine (src/markup,
+src/web) was shared already -- the others called `markup_html()` and got
+the CSS, tables, grids -- but the *wiring* wasn't: ctui-web set up its
+page by hand (look roles, @media's viewport, kitty's cell size, the img /
+svg plugins, the picture hook, pagectl's frames and controls, iframes,
+framesets, the hand pointer), the others had a plain
+`markup_view_draw()`; plugins/net's gzip / keep-alive reached all
+already. The user's picks: an in-tree shared piece, not a dlopen plugin
+(a vtable over CTUI_WM_PAGE's big struct would be a fragile ABI, and the
+apps are built together anyway); a mail's remote content blocked and
+asked per sender (Thunderbird's way); mail, feeds, git READMEs + cards
+in this pass (ctui-files' preview not).
+- **`src/app/webview.{c,h}`**: `CTUI_WM_WEBVIEW` -- a page plus the
+  look's colours; `init` (no terminal), `start` (@media told the
+  terminal and the paper's darkness, img.so loaded where controls are
+  drawn, svg.so on the first SVG), `setup` (another page made like it:
+  a frame's, a second view's), `layout` (the cell size: 1 when it
+  changed), `draw` (panes, else the page + its iframes), `draw_page`,
+  `hide` (what's drawn under it taken away when something else is drawn
+  there), `at` / `focus` / `hover` / `unhover`, `take`, `loading`,
+  `moving`, `stop`. `CTUI_WM_WEBVIEW_FRAMES`: framesets as panes and
+  iframes in boxes. One a program (panes / iframes are the program's).
+  `apps/web/ui/panes.*`, `iframes.*` moved to `src/app/` as they were;
+  deps.py: src/app may include src/web; `src/base/plugin.c` into
+  APP_LIB (every app may load a decoder). ctui-web is its first user:
+  browser.c lost its picture / svg_ops / frame_setup / hover / page
+  drawing (~150 lines), keeping its chrome.
+- **page.c**: `may` (the app's word on a sheet, picture or frame, on
+  top of `may_fetch()`'s; counted in `blocked` while `show()` parses;
+  a refused picture isn't kept, so a later yes fetches it), `bytes` (the
+  app's own bytes for a picture's URL), `ctui_wm_page_may_load()`,
+  `ctui_wm_page_show()` (any type under an address: show_html() is it
+  with HTML), `ctui_wm_page_clear()` (shown page + history dropped, the
+  app's settings and the URL-kept sheets / pictures kept, the app's own
+  pictures dropped -- the next mail's cid: may reuse a name).
+- **ctui-mail**: the body is the web view's page (`apps/mail/ui/
+  rd_web.c`: a fetcher over the linked net client, the HTTP cache, no
+  cookie jar) at `mid:MESSAGE-ID` (RFC 2392: not the web, not a file:
+  file:// refused, relative URLs go nowhere). Inline pictures: parts.c
+  reads the Content-ID (`CTUI_WM_MAIL_PART.cid`); the reader asks for
+  image parts with one (4 MB each) in the same SECTIONS request after
+  the shown ones (8 sections in all), decodes them and hands them to
+  `bytes` for `cid:`. Remote content: `apps/mail/remote.{c,h}` -- the
+  senders said yes to, one lower-case address a line in
+  `$XDG_STATE_HOME/ctui-mail/remote` (0600, written whole); the address
+  from msg.h's From ("Doe, Jo <jo@x>": a comma in a name is no end; a
+  bare first address alone). A mail with blocked content says so once
+  on the status line; `L` opens "Remote content" (This mail / Always
+  from sender / Not now), then the body is shown again with its place.
+- **ctui-feeds**: the linked page is the web view (FRAMES), the item's
+  text a second page `setup()` by it, shown with `page_show_html()` at
+  the item's link (else the feed's site, its URL) -- relative pictures
+  resolve as on the site; `page_reset()` is `page_clear()` now (the
+  reader-mode choice kept for free); a click in an iframe goes to its
+  page.
+- **ctui-git**: `apps/git/ui/ghweb.c` -- a README shown at
+  `https://raw.githubusercontent.com/REPO/BRANCH/PATH` (relative
+  pictures from the repo; badges through svg.so), the card as a page at
+  the repo's github.com address; ctui-git links the net client now
+  (APP_EXTRA_git). Body render hides both off the GitHub page.
+- Tests: page_test `test_gate` (no / yes / clear / markdown at an
+  address), mailread Content-ID + `test_remote`. tools/mail_fake.py
+  sends Content-IDs and has a "Photo Club" mail with a cid: picture and
+  a remote one. `make format` also reformatted two of session 140's
+  files (places.c, webimport_test.c).
+- Lint: deps.py resolved apps/files' `"places.h"` to session 140's
+  plugins/moz/places.h (all -I dirs at once, plugins first): the moz
+  pair is `placesdb.{c,h}` now.
+- Checked: tests 4609/0, SAN clean, lint 0 findings. Live under
+  pty_harness against mail_fake: text tier (no look) shows the mail as
+  before and `L` says there's nothing to load (pictures are only fetched
+  where drawn); with a faked kitty + look (`TERM=xterm-kitty
+  KITTY_WINDOW_ID=1`, `{"look": "nt-dark"}`, `--emulate-kitty-shm`)
+  the Photo Club mail says "remote content blocked (1)" (the cid: one
+  not counted, laid out as a picture), `L`'s box, "Always from sender"
+  wrote the address. ctui-web's home page drew as before.
+
 Session 140 (2026-10-03): **ctui-web v1**. The leftovers triaged with
 the user first (PLAN.md's list): v1 = local files and home.html's own
 pages, a 307 / 308 after a POST, `<iframe>` as an inline box (the user's

@@ -55,8 +55,9 @@ marked `●` and bright, starred `★`, ones with a sound file (a podcast
 episode) `♪`, `↓` while it downloads, `♫` once it's downloaded.
 
 Enter opens an item over the list: its title, feed, author, date, link,
-then its text (the feed's HTML drawn as text; nothing is fetched for it,
-images show as their description). Opening an item marks it read. When
+then its text, drawn as ctui-web draws a page at the item's link (with a
+`"look"` in kitty its pictures fetched and shown, its boxes and tables
+drawn; elsewhere as text, images as their description). Opening an item marks it read. When
 the feed carries no text (only a link), Enter fetches the linked page and
 shows that instead, in reader mode (Enter again: back); `o` opens it in
 your browser.
@@ -67,7 +68,8 @@ switches), links followed there, ⌫ / Alt+← back and Alt+→ forward
 through the pages (back from the first: the item's text again), F5 /
 ctrl+r fetch the page again, `o` / `y` open or copy the selected link
 (else the page's), `q` / Esc / ← back to the item's text. With a `"look"`
-in the config, the item and its pages are drawn in it.
+in the config, the item and its pages are drawn in it -- pictures,
+iframes and frames as in ctui-web.
 
 | Key | In the list | In an item |
 | --- | --- | --- |

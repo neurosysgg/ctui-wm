@@ -41,9 +41,9 @@ CTUI_TABLE g_list;
 char g_filter[256];
 
 int g_view, g_view_row, g_view_page;
-CTUI_WM_PAGE g_pg;
-CTUI_WM_MARKUP_VIEW g_mv;
-static CTUI_CELL g_roles[CTUI_WM_MARKUP_ROLES]; /* the look's, if any */
+CTUI_WM_WEBVIEW g_wv;
+CTUI_WM_PAGE g_item;
+static CTUI_WM_DRAWN_UNDER g_item_under; /* what's drawn under its text */
 CTUI_WIDGET g_mv_area;
 
 CTUI_DIALOG g_dlg = {.progress = -1};
@@ -312,24 +312,45 @@ void ctui_wm_feeds_rd_all_read(void) {
 
 /* --- an item --- */
 
+static int is_web(const char *u) {
+  return u && (!strncasecmp(u, "https://", 8) || !strncasecmp(u, "http://", 7));
+}
+
+/* the item's text as a page at its link (else the feed's site, its own
+ * URL): its pictures and links resolved against it, as on the site */
 static void body_show(void) {
-  CTUI_WM_FEEDS_ITEM *it = ctui_wm_feeds_rd_item(g_view_row, NULL);
+  CTUI_WM_FEEDS_FEED *f = NULL;
+  CTUI_WM_FEEDS_ITEM *it = ctui_wm_feeds_rd_item(g_view_row, &f);
   const char *html = !it           ? NULL
                      : it->content ? it->content
                      : it->summary ? it->summary
                                    : NULL;
-  ctui_wm_markup_view_set(&g_mv, html ? ctui_wm_markup_html(html, strlen(html))
-                                      : NULL);
+  ctui_wm_page_clear(&g_item);
+  const char *at = it && is_web(it->link) ? it->link
+                   : f && is_web(f->site) ? f->site
+                   : f && is_web(f->url)  ? f->url
+                                          : "https://localhost/";
+  if (html && ctui_wm_page_show_html(&g_item, at, html) != 0) {
+    ctui_wm_feeds_rd_status(1, "out of memory");
+  }
+}
+
+void ctui_wm_feeds_rd_item_draw(CTUI_WIDGET *body, CTUI_COMPOSITOR *comp) {
+  ctui_wm_webview_draw_page(&g_wv, &g_item, body, comp, &g_item_under);
+}
+
+void ctui_wm_feeds_rd_hide(int page, int item) {
+  if (page) {
+    ctui_wm_webview_hide(&g_wv);
+  }
+  if (item) {
+    ctui_wm_drawn_under_clear(&g_item_under);
+  }
 }
 
 /* the page view emptied (its history too): each item starts anew */
 static void page_reset(void) {
-  int reader = g_pg.fx ? g_pg.reader : 1;
-  ctui_wm_page_free(&g_pg);
-  ctui_wm_page_init(&g_pg, g_fx);
-  g_pg.reader = reader;
-  g_pg.view.style = &g_sh.style;
-  g_pg.view.roles = g_sh.has_look ? g_roles : NULL;
+  ctui_wm_page_clear(&g_wv.page);
   g_view_page = 0;
 }
 
@@ -349,7 +370,7 @@ void ctui_wm_feeds_rd_open(int row) {
 void ctui_wm_feeds_rd_close(void) {
   g_view = 0;
   page_reset();
-  ctui_wm_markup_view_set(&g_mv, NULL);
+  ctui_wm_page_clear(&g_item);
   save_dirty();
 }
 
@@ -411,7 +432,7 @@ void ctui_wm_feeds_rd_page(void) {
     g_view_page = 0;
     return;
   }
-  if (g_pg.cur.url || g_pg.job) {
+  if (g_wv.page.cur.url || g_wv.page.job) {
     g_view_page = 1;
     return;
   }
@@ -420,7 +441,7 @@ void ctui_wm_feeds_rd_page(void) {
     ctui_wm_feeds_rd_status(0, "this item links no web page");
     return;
   }
-  if (ctui_wm_page_open(&g_pg, it->link) != 0) {
+  if (ctui_wm_page_open(&g_wv.page, it->link) != 0) {
     ctui_wm_feeds_rd_status(1, "can't fetch: out of memory");
     return;
   }
@@ -432,10 +453,10 @@ static void page_came(void) {
   if (!g_view || !g_view_page) {
     return;
   }
-  if (g_pg.err[0]) {
-    ctui_wm_feeds_rd_status(1, "%s", g_pg.err);
-  } else if (!g_pg.job) {
-    ctui_wm_feeds_rd_status(0, "%s", g_pg.title);
+  if (g_wv.page.err[0]) {
+    ctui_wm_feeds_rd_status(1, "%s", g_wv.page.err);
+  } else if (!g_wv.page.job) {
+    ctui_wm_feeds_rd_status(0, "%s", g_wv.page.title);
   }
 }
 
@@ -473,7 +494,7 @@ void ctui_wm_feeds_rd_follow(const char *url) {
       0) {
     snprintf(abs, sizeof abs, "%s", url);
   }
-  if (ctui_wm_page_open(&g_pg, abs) == 0) {
+  if (ctui_wm_page_open(&g_wv.page, abs) == 0) {
     g_view_page = 1;
   } else {
     ctui_wm_feeds_rd_link(url);
@@ -495,8 +516,9 @@ void ctui_wm_feeds_rd_copy(int row) {
   char page[4096];
   const char *s =
       g_view && g_view_page
-          ? (ctui_wm_page_link(&g_pg, page, sizeof page) == 0 ? page : NULL)
-      : g_view ? ctui_wm_markup_view_link(&g_mv)
+          ? (ctui_wm_page_link(&g_wv.page, page, sizeof page) == 0 ? page
+                                                                   : NULL)
+      : g_view ? ctui_wm_markup_view_link(&g_item.view)
                : NULL;
   if (!s) {
     s = it ? it->link : NULL;
@@ -688,8 +710,11 @@ static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   int any = 0;
   while (ctui_wm_fetch_take(g_fx, &r)) {
     any = 1;
-    if (ctui_wm_page_take(&g_pg, &r)) {
+    if (ctui_wm_webview_take(&g_wv, &r)) {
       page_came();
+      continue;
+    }
+    if (ctui_wm_page_take(&g_item, &r)) {
       continue;
     }
     ctui_wm_feeds_rd_media_took(&r);
@@ -922,7 +947,8 @@ int ctui_wm_feeds_ui_reader(const char *folder, const char *feed) {
     return 1;
   }
   dirty_fit();
-  page_reset();
+  ctui_wm_webview_init(&g_wv, &g_sh, g_fx, CTUI_WM_WEBVIEW_FRAMES);
+  ctui_wm_page_init(&g_item, g_fx);
 
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
   if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
@@ -935,11 +961,6 @@ int ctui_wm_feeds_ui_reader(const char *folder, const char *feed) {
   g_list.style = &g_sh.style;
   g_list.header = 1;
   g_list.sort_col = -1;
-  g_mv.style = &g_sh.style;
-  if (g_sh.has_look) {
-    ctui_wm_pagelook_roles(&g_sh.look, g_roles);
-    g_mv.roles = g_roles;
-  }
   g_dlg.style = &g_sh.style;
   g_header_w =
       ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_feeds_rd_header_render,
@@ -961,6 +982,10 @@ int ctui_wm_feeds_ui_reader(const char *folder, const char *feed) {
     return 1;
   }
   ctui_wm_appshell_setup(&g_sh, &g_app, &g_header_w);
+  ctui_wm_webview_start(&g_wv, cols, rows);
+  /* the item's text: drawn as the pages are, shown whole */
+  ctui_wm_webview_setup(&g_wv, &g_item);
+  g_item.reader = 0;
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &g_header_w,
                       ctui_wm_feeds_rd_on_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, &g_header_w,
@@ -1000,11 +1025,14 @@ int ctui_wm_feeds_ui_reader(const char *folder, const char *feed) {
 
   save_dirty();
   ctui_wm_feeds_notice_close(&g_notice);
-  ctui_wm_page_free(&g_pg);
+  ctui_wm_drawn_under_clear(&g_item_under);
+  free(g_item_under.put);
+  free(g_item_under.next);
+  ctui_wm_page_free(&g_item);
+  ctui_wm_webview_free(&g_wv);
   ctui_wm_fetch_free(g_fx);
   ctui_wm_feeds_rd_svc_free();
   ctui_wm_feeds_rd_media_free();
-  ctui_wm_markup_view_free(&g_mv);
   free(g_refs);
   free(g_jobs);
   free(g_dirty);

@@ -16,6 +16,7 @@
 #include "mail/mime.h"
 #include "mail/msg.h"
 #include "mail/parts.h"
+#include "mail/remote.h"
 #include "mail/session.h"
 
 #include "ctui.h"
@@ -281,6 +282,9 @@ static void test_parts(void) {
                      "HTML");
     CTUI_TEST_ASSERT(!ps.p[5].listed && !ps.p[5].show,
                      "related: its image is the HTML's, not an attachment");
+    CTUI_TEST_ASSERT(!strcmp(ps.p[5].cid, "logo@x") && !ps.p[4].cid[0],
+                     "its Content-ID without the brackets: \"%s\"",
+                     ps.p[5].cid);
     CTUI_TEST_ASSERT(ps.p[6].listed && !strcmp(ps.p[6].name, "Grüße.pdf") &&
                          ps.p[6].attachment && ps.p[6].size == 30000,
                      "an attachment, its RFC 2231 name: \"%s\"", ps.p[6].name);
@@ -1009,12 +1013,64 @@ static void test_resync(void) {
   ctui_wm_mail_ev_free(&e);
 }
 
+/* remote content: the senders said yes to (remote.h) */
+static void test_remote(void) {
+  char a[320];
+  CTUI_TEST_ASSERT(ctui_wm_mail_remote_addr("Ann Example <Ann@Example.COM>", a,
+                                            sizeof a) == 0 &&
+                       !strcmp(a, "ann@example.com"),
+                   "a named address: the one in <>, lower case (%s)", a);
+  CTUI_TEST_ASSERT(ctui_wm_mail_remote_addr(" bob@x.test , Carl <c@y.test>", a,
+                                            sizeof a) == 0 &&
+                       !strcmp(a, "bob@x.test"),
+                   "a bare one first in a list: it alone (%s)", a);
+  CTUI_TEST_ASSERT(
+      ctui_wm_mail_remote_addr("Doe, Jo <Jo@z.test>", a, sizeof a) == 0 &&
+          !strcmp(a, "jo@z.test") &&
+          ctui_wm_mail_remote_addr("Shop <info@shop.test>, x@y", a, sizeof a) ==
+              0 &&
+          !strcmp(a, "info@shop.test") &&
+          ctui_wm_mail_remote_addr("nobody", a, sizeof a) == -1 &&
+          ctui_wm_mail_remote_addr("<@x>", a, sizeof a) == -1 &&
+          ctui_wm_mail_remote_addr("a b@c", a, sizeof a) == -1 &&
+          ctui_wm_mail_remote_addr("", a, sizeof a) == -1,
+      "a comma in a name doesn't end it; no @, nothing before it, a blank "
+      "inside: none");
+  char dir[] = "/tmp/ctui-remote-XXXXXX";
+  CTUI_TEST_ASSERT(mkdtemp(dir) != NULL, "scratch dir");
+  char path[256];
+  snprintf(path, sizeof path, "%s/sub/remote", dir);
+  CTUI_WM_MAIL_REMOTE r;
+  CTUI_TEST_ASSERT(ctui_wm_mail_remote_load(&r, path) == 0 && r.n == 0 &&
+                       !ctui_wm_mail_remote_has(&r, "Ann <ann@example.com>"),
+                   "no file yet: nobody");
+  CTUI_TEST_ASSERT(
+      ctui_wm_mail_remote_add(&r, "Ann <ANN@example.com>") == 0 &&
+          ctui_wm_mail_remote_add(&r, "ann@example.com") == 0 && r.n == 1 &&
+          ctui_wm_mail_remote_add(&r, "no address") == -1 &&
+          ctui_wm_mail_remote_has(&r, "Someone Else <ann@EXAMPLE.com>") &&
+          !ctui_wm_mail_remote_has(&r, "bob@x.test"),
+      "said yes to: by address, whatever the name or case, once");
+  ctui_wm_mail_remote_free(&r);
+  struct stat st;
+  CTUI_TEST_ASSERT(stat(path, &st) == 0 && (st.st_mode & 0777) == 0600 &&
+                       ctui_wm_mail_remote_load(&r, path) == 0 && r.n == 1 &&
+                       ctui_wm_mail_remote_has(&r, "ann@example.com"),
+                   "kept: the file (0600, its folder made) read back");
+  ctui_wm_mail_remote_free(&r);
+  unlink(path);
+  snprintf(path, sizeof path, "%s/sub", dir);
+  rmdir(path);
+  rmdir(dir);
+}
+
 int main(void) {
   ctui_log_init(E_ERR);
   test_bodies();
   test_dates();
   test_folders();
   test_parts();
+  test_remote();
   test_msg();
   test_imapc_reader();
   test_session();

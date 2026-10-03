@@ -15,6 +15,7 @@
 #include "app/appshell.h"
 #include "base/config.h"
 #include "markup/view.h"
+#include "web/page.h"
 
 #include "ctui.h"
 #include "widgets/dialog.h"
@@ -271,5 +272,20 @@ void ctui_wm_git_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 /* input.c */
 int ctui_wm_git_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
 int ctui_wm_git_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
+
+/* ghweb.c: a GitHub repo's README and a result's card as web pages, drawn
+ * as ctui-web draws them (app/webview.h). init before the terminal (0,
+ * or -1: no fetcher), start after ctui_wm_appshell_setup() (w: the
+ * widget its fetches wake). */
+int ctui_wm_git_web_init(void);
+void ctui_wm_git_web_start(int cols, int rows, CTUI_WIDGET *w);
+void ctui_wm_git_web_free(void);
+CTUI_WM_PAGE *ctui_wm_git_web_readme(void);
+CTUI_WM_PAGE *ctui_wm_git_web_card(void);
+/* p (one of the two) drawn into self, the other's drawing taken away */
+void ctui_wm_git_web_draw(CTUI_WM_PAGE *p, CTUI_WIDGET *self,
+                          CTUI_COMPOSITOR *comp);
+/* neither shown: what's drawn under them taken away */
+void ctui_wm_git_web_hide(void);
 
 #endif

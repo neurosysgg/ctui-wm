@@ -1,5 +1,5 @@
-#ifndef CTUI_WM_WEB_PANES_H
-#define CTUI_WM_WEB_PANES_H
+#ifndef CTUI_WM_APP_PANES_H
+#define CTUI_WM_APP_PANES_H
 
 #include "web/fetch.h"
 #include "web/page.h"

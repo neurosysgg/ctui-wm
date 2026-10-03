@@ -236,6 +236,17 @@ static void walk(W *w, const CTUI_WM_IMAP_VAL *v, const char *section,
     copy_utf8(p->name, sizeof p->name, b.s);
   }
   free(b.s);
+  const char *id = v->n >= 4 ? ctui_wm_imap_str(&v->items[3]) : NULL;
+  if (id) {
+    /* <local@domain>: what's inside the brackets */
+    while (*id == ' ' || *id == '<') {
+      id++;
+    }
+    size_t n = strcspn(id, ">");
+    n = n < sizeof p->cid ? n : sizeof p->cid - 1;
+    memcpy(p->cid, id, n);
+    p->cid[n] = '\0';
+  }
   if (v->n >= 6) {
     lower_into(&v->items[5], p->encoding, sizeof p->encoding);
   }

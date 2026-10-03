@@ -133,8 +133,23 @@ def make_profile(d, port, smtp_port=2525, smtp_tls="starttls"):
 
 # --- the messages ---
 
+def png(w, h, rgb):
+    """a w x h PNG of one colour"""
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        c = kind + data
+        return struct.pack(">I", len(data)) + c + struct.pack(
+            ">I", zlib.crc32(c) & 0xffffffff)
+    rows = b"".join(b"\0" + bytes(rgb) * w for _ in range(h))
+    return (b"\x89PNG\r\n\x1a\n" +
+            chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
 def msg(frm, to, subject, when, text=None, html=None, files=(), cc=None,
-        flowed=False, charset="utf-8"):
+        flowed=False, charset="utf-8", related=()):
     m = EmailMessage(policy=email.policy.SMTP)
     m["From"] = frm
     m["To"] = to
@@ -153,6 +168,12 @@ def msg(frm, to, subject, when, text=None, html=None, files=(), cc=None,
             m.set_content(html, subtype="html")
         else:
             m.add_alternative(html, subtype="html")
+        # pictures the HTML names by cid: (multipart/related)
+        for cid, ctype, data in related:
+            maintype, subtype = ctype.split("/")
+            m.get_body(("html",)).add_related(data, maintype=maintype,
+                                              subtype=subtype,
+                                              cid="<%s>" % cid)
     for name, ctype, data in files:
         maintype, subtype = ctype.split("/")
         m.add_attachment(data, maintype=maintype, subtype=subtype,
@@ -199,6 +220,16 @@ def seed():
                          "pull/12'>#12</a> into <code>main</code>.</p>"
                          "<ul><li>one</li><li>two</li></ul>"
                          "<blockquote>quoted html</blockquote>"),
+                set()))
+    out.append((msg("Photo Club <club@photo.example>", USER,
+                    "This week's picture", now - d(hours=1),
+                    text="This week's picture is attached.\n",
+                    html="<h2>This week</h2><p><img src='cid:pic@photo."
+                         "example' alt='[the picture]' width=64 height=32>"
+                         "</p><p>And one on the web: <img src='https://"
+                         "photo.example/remote.png' alt='[remote]'></p>",
+                    related=[("pic@photo.example", "image/png",
+                              png(64, 32, (200, 40, 40)))]),
                 set()))
     out.append((msg("Strato <noreply@strato.example>", USER,
                     "Ihre Rechnung", now - d(minutes=30),
@@ -281,9 +312,10 @@ def bodystructure(part):
                             else "NIL")
     main = part.get_content_maintype().upper()
     extra = " %d" % (payload.count(b"\n") + 1) if main == "TEXT" else ""
-    return "(%s %s %s NIL NIL %s %d%s NIL %s NIL NIL)" % (
+    cid = part.get("Content-ID")
+    return "(%s %s %s %s NIL %s %d%s NIL %s NIL NIL)" % (
         q(main), q(part.get_content_subtype().upper()), params(part),
-        q(enc), size, extra, disp)
+        q(cid) if cid else "NIL", q(enc), size, extra, disp)
 
 
 def wire(part):

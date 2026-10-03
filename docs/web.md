@@ -15,6 +15,12 @@ with cookies and POST, local files, a home page of your own, bookmarks
 (cascading folders, imported from Firefox / Zen) and the dev console.
 Pages are read, never run: no JavaScript.
 
+The other apps showing HTML draw it the same way, through one shared
+page view (`src/app/webview.h`): [ctui-mail](mail.md)'s mails (remote
+content only once you say so), [ctui-feeds](feeds.md)' items and the
+pages they link, [ctui-git](git.md)'s READMEs and cards. What ctui-web
+learns, they have on the next build.
+
 ## Reading a page
 
 ```sh

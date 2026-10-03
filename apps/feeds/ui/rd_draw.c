@@ -41,6 +41,9 @@ void ctui_wm_feeds_rd_main_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   self->y = 1;
   self->w = comp->cols - sw > 1 ? comp->cols - sw : 1;
   self->h = comp->rows > 2 ? comp->rows - 2 : 1;
+  if (ctui_wm_webview_layout(&g_wv)) {
+    ctui_wm_markup_view_relayout(&g_item.view);
+  }
 }
 
 void ctui_wm_feeds_rd_status_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
@@ -478,15 +481,15 @@ static void view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     body.buf += 1;
   }
   g_mv_area = body;
-  if (g_view_page && g_pg.view.doc) {
+  ctui_wm_feeds_rd_hide(!g_view_page, g_view_page || !g_item.view.doc);
+  if (g_view_page && ctui_wm_webview_draw(&g_wv, &body, comp)) {
     /* a failure or a fetch meanwhile: on the status line */
-    ctui_wm_markup_view_draw(&g_pg.view, &body, comp);
-  } else if (g_view_page && g_pg.err[0]) {
-    note(&body, comp, 1, g_pg.err, st->error_fg);
+  } else if (g_view_page && g_wv.page.err[0]) {
+    note(&body, comp, 1, g_wv.page.err, st->error_fg);
   } else if (g_view_page) {
     note(&body, comp, 1, "fetching the page…", st->dim_fg);
-  } else if (g_mv.doc) {
-    ctui_wm_markup_view_draw(&g_mv, &body, comp);
+  } else if (g_item.view.doc) {
+    ctui_wm_feeds_rd_item_draw(&body, comp);
   } else {
     note(&body, comp, 1,
          it->link ? "The feed carries no text: Enter fetches the page, o "
@@ -498,6 +501,9 @@ static void view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 void ctui_wm_feeds_rd_main_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   g_mv_area = (CTUI_WIDGET){0};
+  if (g_preview || !g_view) {
+    ctui_wm_feeds_rd_hide(1, 1);
+  }
   if (g_preview ||
       (!g_view && (g_src_kind == SRC_SERVICES || g_src_kind == SRC_LIST))) {
     ctui_wm_feeds_rd_svc_render(self, comp);

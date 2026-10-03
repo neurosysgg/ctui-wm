@@ -234,8 +234,9 @@ when you search again or quit.
 files as a tree on the left (folders first, sizes on the right), a file
 on the right. Its front page opens first, the README GitHub would show
 (`.github/`, the top, then `docs/`; markdown first), else `index.md` or
-`docs/index.md`. Markdown and HTML show formatted (the same view as
-ctui-files' preview: headings, lists, tables, code, links), code as is
+`docs/index.md`. Markdown and HTML show formatted, as ctui-web shows a
+page (headings, lists, tables, code, links; with a `"look"` in kitty its
+pictures and badges too, relative ones from the repo's raw files), code as is
 with a sideways scroll, text files (`.txt`, `.rst`, `.adoc`, `LICENSE`)
 wrapped; a binary file or one over 8 MB only says so (`o` opens it on
 GitHub).

@@ -1,0 +1,323 @@
+/* A web page on screen the way ctui-web shows one (webview.h). */
+#define _GNU_SOURCE
+
+#include "webview.h"
+
+#include "app/iframes.h"
+#include "app/pagectl.h"
+#include "app/pagelook.h"
+#include "app/panes.h"
+#include "base/plugin.h"
+#include "web/cookies.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+/* the program's web view: the panes' and iframes' hooks have no context */
+static CTUI_WM_WEBVIEW *g_wv;
+
+static long long now_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/* the SVG decoder (plugins/svg: librsvg, ~12 MB), loaded the first time a
+ * page has an SVG; NULL from then on if it can't be */
+static const CTUI_WM_IMAGE_OPS *svg_ops(void) {
+  static const CTUI_WM_IMAGE_OPS *ops;
+  static int tried;
+  if (!tried) {
+    tried = 1;
+    char err[256];
+    const CTUI_WM_PLUGIN *svg =
+        ctui_wm_plugin_load("svg", NULL, err, sizeof err);
+    ops = svg ? svg->image : NULL;
+    if (!ops) {
+      ctui_logf(E_WRN, "[CTUI_WM:WEBVIEW] - no SVG pictures: %s\n",
+                svg ? "no image slot" : err);
+    }
+  }
+  return ops;
+}
+
+/* the view's picture: kept by the page, drawn by pagectl (n5) */
+static unsigned picture(void *ctx, int img, int cols, int rows) {
+  CTUI_WM_PAGE *pp = ctx;
+  const CTUI_WM_PAGE_PIC *c = ctui_wm_page_picture(pp, img);
+  if (!c) {
+    return 0;
+  }
+  uint64_t key = 0xcbf29ce484222325ULL;
+  for (const unsigned char *s = (const unsigned char *)c->url; *s; s++) {
+    key = (key ^ *s) * 0x100000001b3ULL;
+  }
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = pp->view.doc ? ctui_wm_markup_images(pp->view.doc, &im) : 0;
+  int fit = img >= 0 && img < n ? im[img].fit : CTUI_WM_CSS_FIT_FILL;
+  return ctui_wm_pagectl_animation(c->rgba, c->w, c->h, c->gap0, c->more,
+                                   c->nmore, fit, key, cols, rows);
+}
+
+static void colours(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p) {
+  p->view.style = &w->sh->style;
+  p->view.roles = w->look ? w->roles : NULL;
+}
+
+void ctui_wm_webview_init(CTUI_WM_WEBVIEW *w, const CTUI_WM_APPSHELL *sh,
+                          CTUI_WM_FETCH *fx, int flags) {
+  memset(w, 0, sizeof *w);
+  w->sh = sh;
+  w->flags = flags;
+  w->hover = -1;
+  w->look = sh->has_look;
+  if (w->look) {
+    const CTUI_WM_LOOK *l = &sh->look;
+    ctui_wm_pagelook_roles(l, w->roles);
+    w->face = ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_FACE);
+    w->paper = ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_GROOVE);
+    w->text = ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_TEXT);
+    w->accent = ctui_wm_pagelook_rgb(l, CTUI_WM_LOOK_ACCENT);
+    w->dim = ctui_wm_pagelook_mix(w->text, w->face, 40);
+  }
+  ctui_wm_page_init(&w->page, fx);
+  colours(w, &w->page);
+  g_wv = w;
+}
+
+/* a frame's page made like the page's own */
+static void frame_setup(CTUI_WM_PAGE *p) {
+  if (g_wv) {
+    ctui_wm_webview_setup(g_wv, p);
+  }
+}
+
+/* a frame's link aimed at the top (_top, _blank, ...): the page's own */
+static void frame_top(const char *url) {
+  if (g_wv && ctui_wm_page_open(&g_wv->page, url) != 0) {
+    ctui_logf(E_WRN, "[CTUI_WM:WEBVIEW] - can't open %s\n", url);
+  }
+}
+
+void ctui_wm_webview_start(CTUI_WM_WEBVIEW *w, int cols, int rows) {
+  /* @media sees the terminal: its cells as px, the paper's darkness */
+  unsigned luma = ((w->paper >> 16 & 255) * 299 + (w->paper >> 8 & 255) * 587 +
+                   (w->paper & 255) * 114) /
+                  1000;
+  ctui_wm_markup_set_viewport(cols, rows, !w->look || luma < 128);
+  if (ctui_wm_drawn_on()) {
+    /* pictures where the look draws: their decoders only then */
+    char err[256];
+    const CTUI_WM_PLUGIN *img =
+        ctui_wm_plugin_load("img", NULL, err, sizeof err);
+    if (img && img->image) {
+      w->drawn = 1;
+      w->page.img = img->image;
+      w->page.svg = svg_ops;
+      w->page.view.picture = picture;
+      w->page.view.picture_ctx = &w->page;
+      /* iframes drawn in their boxes, where frames are drawn */
+      w->page.iframes = (w->flags & CTUI_WM_WEBVIEW_FRAMES) != 0;
+    } else {
+      ctui_logf(E_WRN, "[CTUI_WM:WEBVIEW] - no pictures: %s\n", err);
+    }
+  }
+  if (w->flags & CTUI_WM_WEBVIEW_FRAMES) {
+    CTUI_WM_PANES_OPS ops = {
+        .fx = w->page.fx, .setup = frame_setup, .top = frame_top};
+    ctui_wm_panes_init(&ops);
+    ctui_wm_iframes_init(&ops);
+  }
+  ctui_wm_webview_layout(w);
+}
+
+void ctui_wm_webview_free(CTUI_WM_WEBVIEW *w) {
+  ctui_wm_webview_unhover(w);
+  ctui_wm_webview_hide(w);
+  free(w->under.put);
+  free(w->under.next);
+  if (w->flags & CTUI_WM_WEBVIEW_FRAMES) {
+    ctui_wm_panes_free();
+    ctui_wm_iframes_free();
+  }
+  ctui_wm_page_free(&w->page);
+  ctui_wm_pagectl_pictures_clear();
+  if (g_wv == w) {
+    g_wv = NULL;
+  }
+}
+
+void ctui_wm_webview_setup(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p) {
+  /* first-party: the top page's site's cookies only */
+  if (!w->page.cur.url ||
+      ctui_wm_cookies_url_site(w->page.cur.url, p->party, sizeof p->party)) {
+    snprintf(p->party, sizeof p->party, "-");
+  }
+  colours(w, p);
+  p->visited = w->page.visited;
+  p->img = w->page.img;
+  p->svg = w->page.svg;
+  p->may = w->page.may;
+  p->may_ctx = w->page.may_ctx;
+  if (w->page.view.picture) {
+    p->view.picture = picture;
+    p->view.picture_ctx = p;
+  }
+}
+
+int ctui_wm_webview_layout(CTUI_WM_WEBVIEW *w) {
+  /* pictures at their own size in the cells kitty says it has (a font
+   * size changed comes with a resize) */
+  int cw = 0, ch = 0;
+  if (ctui_wm_drawn_on() && ctui_wm_drawn_cell_px(&cw, &ch) == 0 &&
+      (cw != w->cw || ch != w->ch)) {
+    w->cw = cw;
+    w->ch = ch;
+    ctui_wm_markup_set_cell(cw, ch);
+    ctui_wm_markup_view_relayout(&w->page.view);
+    return 1;
+  }
+  return 0;
+}
+
+int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
+                         CTUI_COMPOSITOR *comp) {
+  /* <blink> and <marquee> move by it */
+  long long now = now_ms();
+  int frames = (w->flags & CTUI_WM_WEBVIEW_FRAMES) != 0;
+  if (frames && ctui_wm_panes_sync(&w->page)) {
+    ctui_wm_webview_unhover(w);
+  }
+  if (frames && ctui_wm_panes_count()) {
+    /* a frameset: its frames in panes, the lines between */
+    ctui_wm_drawn_under_clear(&w->under);
+    const CTUI_STYLE *st = &w->sh->style;
+    CTUI_CELL line = w->look ? ctui_wm_pagelook_cell(w->dim, w->face, 0)
+                             : (CTUI_CELL){.fg = st->dim_fg, .bg = st->bg};
+    CTUI_CELL focus = w->look ? ctui_wm_pagelook_cell(w->accent, w->face, 0)
+                              : (CTUI_CELL){.fg = st->title_fg, .bg = st->bg};
+    ctui_wm_panes_draw(self, comp, w->paper, &line, &focus, now);
+    return 1;
+  }
+  if (!w->page.view.doc) {
+    ctui_wm_drawn_under_clear(&w->under);
+    return 0;
+  }
+  if (frames && ctui_wm_iframes_sync(&w->page)) {
+    ctui_wm_webview_unhover(w);
+  }
+  w->page.view.clock_ms = now;
+  ctui_wm_pagectl_draw(&w->page.view, self, comp, &w->under, w->paper);
+  if (frames) {
+    ctui_wm_iframes_draw(&w->page, self, comp, w->paper, now);
+  }
+  return 1;
+}
+
+void ctui_wm_webview_draw_page(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p,
+                               CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
+                               CTUI_WM_DRAWN_UNDER *u) {
+  p->view.clock_ms = now_ms();
+  ctui_wm_pagectl_draw(&p->view, self, comp, u, w->paper);
+}
+
+void ctui_wm_webview_hide(CTUI_WM_WEBVIEW *w) {
+  ctui_wm_drawn_under_clear(&w->under);
+  if (w->flags & CTUI_WM_WEBVIEW_FRAMES) {
+    /* made again (with their own unders) when the page is drawn next */
+    ctui_wm_iframes_free();
+    ctui_wm_panes_free();
+  }
+}
+
+CTUI_WM_PAGE *ctui_wm_webview_at(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self, int row,
+                                 int col, CTUI_WIDGET **pw, int focus) {
+  if (w->flags & CTUI_WM_WEBVIEW_FRAMES) {
+    if (ctui_wm_panes_count()) {
+      CTUI_WM_PAGE *p = ctui_wm_panes_at(row, col, pw, focus);
+      if (p) {
+        return p;
+      }
+    }
+    CTUI_WM_PAGE *f = ctui_wm_iframes_at(row, col, pw, focus);
+    if (f) {
+      return f;
+    }
+  }
+  *pw = self;
+  return &w->page;
+}
+
+CTUI_WM_PAGE *ctui_wm_webview_focus(CTUI_WM_WEBVIEW *w, CTUI_WIDGET **pw) {
+  if (w->flags & CTUI_WM_WEBVIEW_FRAMES) {
+    CTUI_WM_PAGE *f = ctui_wm_panes_focus(pw);
+    f = f ? f : ctui_wm_iframes_focus(pw);
+    if (f) {
+      return f;
+    }
+  }
+  return &w->page;
+}
+
+/* the link under the pointer: link (-1 none) on p, kitty's hand over one */
+static void hover_set(CTUI_WM_WEBVIEW *w, int link, CTUI_WM_PAGE *p) {
+  w->hover = link;
+  w->hover_pg = link >= 0 && p != &w->page ? p : NULL;
+  if ((link >= 0) != w->hand) {
+    w->hand = link >= 0;
+    /* OSC 22: kitty's pointer shapes, pushed and popped */
+    fputs(w->hand ? "\x1b]22;>pointer\x1b\\" : "\x1b]22;<\x1b\\", stdout);
+    fflush(stdout);
+  }
+}
+
+void ctui_wm_webview_unhover(CTUI_WM_WEBVIEW *w) { hover_set(w, -1, NULL); }
+
+int ctui_wm_webview_hover(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
+                          const CTUI_MOUSE_EVENT_DATA *m) {
+  CTUI_WIDGET *pw;
+  CTUI_WM_PAGE *p = ctui_wm_webview_at(w, self, m->row, m->col, &pw, 0);
+  int link = ctui_widget_contains(self, m->row, m->col)
+                 ? ctui_wm_markup_view_link_at(&p->view, pw, m->row, m->col)
+                 : -1;
+  CTUI_WM_PAGE *on = link >= 0 && p != &w->page ? p : NULL;
+  if (link == w->hover && on == w->hover_pg) {
+    return 0;
+  }
+  hover_set(w, link, p);
+  return 1;
+}
+
+int ctui_wm_webview_take(CTUI_WM_WEBVIEW *w, CTUI_WM_FETCHED *r) {
+  if (ctui_wm_page_take(&w->page, r)) {
+    return 1;
+  }
+  return (w->flags & CTUI_WM_WEBVIEW_FRAMES) &&
+         (ctui_wm_panes_take(r) || ctui_wm_iframes_take(r));
+}
+
+int ctui_wm_webview_loading(CTUI_WM_WEBVIEW *w, long long *got,
+                            long long *total) {
+  int n = ctui_wm_page_loading(&w->page, got, total);
+  if (w->flags & CTUI_WM_WEBVIEW_FRAMES) {
+    n += ctui_wm_panes_loading(got, total);
+    n += ctui_wm_iframes_loading(got, total);
+  }
+  return n;
+}
+
+int ctui_wm_webview_moving(const CTUI_WM_WEBVIEW *w) {
+  return w->page.view.moving ||
+         ((w->flags & CTUI_WM_WEBVIEW_FRAMES) &&
+          (ctui_wm_panes_moving() || ctui_wm_iframes_moving()));
+}
+
+void ctui_wm_webview_stop(CTUI_WM_WEBVIEW *w) {
+  ctui_wm_page_stop_all(&w->page);
+  if (w->flags & CTUI_WM_WEBVIEW_FRAMES) {
+    ctui_wm_panes_stop();
+    ctui_wm_iframes_stop();
+  }
+}

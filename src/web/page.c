@@ -142,6 +142,17 @@ int ctui_wm_page_may_fetch(const CTUI_WM_PAGE *p, const char *url) {
   return is_file(url) && u && (is_file(u) || !strncasecmp(u, "about:", 6));
 }
 
+int ctui_wm_page_may_load(CTUI_WM_PAGE *p, const char *url) {
+  if (!ctui_wm_page_may_fetch(p, url)) {
+    return 0;
+  }
+  if (p->may && !p->may(p->may_ctx, url)) {
+    p->blocked += p->counting;
+    return 0;
+  }
+  return 1;
+}
+
 /* the site a page's sheets and pictures are fetched for (cookies.h): the
  * page's party when the app gave it one (a frame's: its top page's),
  * else the shown page's own site; NULL (no cookies) when there's none */
@@ -258,6 +269,33 @@ void ctui_wm_page_free(CTUI_WM_PAGE *p) {
   free(p->fwd);
   p->back = p->fwd = NULL;
   p->capback = p->capfwd = 0;
+}
+
+void ctui_wm_page_clear(CTUI_WM_PAGE *p) {
+  ctui_wm_page_stop(p);
+  ctui_wm_page_post_drop(p);
+  /* the app's own pictures are its document's (a mail's cid: parts): the
+   * next one's may have the same names */
+  for (int i = p->npics - 1; i >= 0; i--) {
+    CTUI_WM_PAGE_PIC *c = &p->pics[i];
+    if (!is_web(c->url) && strncasecmp(c->url, "data:", 5) && !c->job) {
+      free(c->url);
+      free(c->rgba);
+      pic_frames_free(c);
+      p->pics[i] = p->pics[--p->npics];
+    }
+  }
+  logs_clear(p);
+  ctui_wm_markup_view_set(&p->view, NULL);
+  ctui_wm_markup_state_clear(&p->form);
+  p->form_body = NULL;
+  p->field = -1;
+  stop_free(&p->cur);
+  stack_clear(p->back, &p->nback);
+  stack_clear(p->fwd, &p->nfwd);
+  p->title[0] = p->base[0] = p->target[0] = p->err[0] = '\0';
+  p->outside[0] = '\0';
+  p->source = p->refreshes = p->blocked = 0;
 }
 
 /* the bodies kept past the newest few (either way) or the byte budget
@@ -427,7 +465,7 @@ static const char *linked_get(void *ctx, const char *from, const char *href,
     snprintf(base, sizeof base, "%s", p->cur.url);
   }
   if (ctui_wm_url_join(base, href, url, sizeof url) != 0 ||
-      !ctui_wm_page_may_fetch(p, url)) {
+      !ctui_wm_page_may_load(p, url)) {
     return NULL;
   }
   url[no_frag(url)] = '\0';
@@ -463,6 +501,8 @@ static int show(CTUI_WM_PAGE *p, int top, int sel) {
   const char *type = s->type;
   p->shows++;
   p->sheets_came = 0;
+  p->blocked = 0;
+  p->counting = 1;
   p->shown_top = top;
   p->shown_sel = sel;
   char ext[8];
@@ -530,6 +570,7 @@ static int show(CTUI_WM_PAGE *p, int top, int sel) {
   sheets_trim(p);
   pics_ask(p);
   pics_trim(p);
+  p->counting = 0;
   if (info.refresh[0] && p->refreshes < 3 &&
       ctui_wm_url_join(p->base, info.refresh, p->outside, sizeof p->outside) ==
           0 &&
@@ -712,13 +753,22 @@ static void pic_decode(CTUI_WM_PAGE *p, CTUI_WM_PAGE_PIC *c, const char *body,
   }
 }
 
-/* url's picture kept, or a new one (decoded at once from a data: URI,
- * else fetched); NULL: no memory, no fetch */
+/* url's picture kept, or a new one (decoded at once from a data: URI or
+ * the app's own bytes, else fetched); NULL: no memory, or the app said
+ * no (not kept: asked again once it may say yes) */
 static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
   for (int i = 0; i < p->npics; i++) {
     if (!strcmp(p->pics[i].url, url)) {
       return &p->pics[i];
     }
+  }
+  const char *own = NULL;
+  size_t olen = 0;
+  int is_own = strncasecmp(url, "data:", 5) && p->bytes &&
+               p->bytes(p->bytes_ctx, url, &own, &olen) == 0;
+  if (!is_own && strncasecmp(url, "data:", 5) &&
+      ctui_wm_page_may_fetch(p, url) && !ctui_wm_page_may_load(p, url)) {
+    return NULL;
   }
   if (p->npics == p->cappics) {
     int n = p->cappics ? p->cappics * 2 : 16;
@@ -733,7 +783,9 @@ static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
   if (!c.url) {
     return NULL;
   }
-  if (!strncasecmp(url, "data:", 5)) {
+  if (is_own) {
+    pic_decode(p, &c, own, olen);
+  } else if (!strncasecmp(url, "data:", 5)) {
     CTUI_WM_BUF b = {0};
     if (data_uri(url, &b) == 0) {
       pic_decode(p, &c, b.s, b.len);
@@ -1159,7 +1211,17 @@ int ctui_wm_page_forward(CTUI_WM_PAGE *p) {
 }
 
 int ctui_wm_page_show_html(CTUI_WM_PAGE *p, const char *url, const char *html) {
-  char *u = strdup(url), *b = strdup(html);
+  return ctui_wm_page_show(p, url, html, strlen(html),
+                           "text/html; charset=utf-8");
+}
+
+int ctui_wm_page_show(CTUI_WM_PAGE *p, const char *url, const char *body,
+                      size_t len, const char *type) {
+  char *u = strdup(url), *b = malloc(len + 1);
+  if (b) {
+    memcpy(b, body, len);
+    b[len] = '\0';
+  }
   if (!u || !b) {
     free(u);
     free(b);
@@ -1177,8 +1239,8 @@ int ctui_wm_page_show_html(CTUI_WM_PAGE *p, const char *url, const char *html) {
   stop_free(&p->cur);
   p->cur.url = u;
   p->cur.body = b;
-  p->cur.len = strlen(b);
-  snprintf(p->cur.type, sizeof p->cur.type, "text/html; charset=utf-8");
+  p->cur.len = len;
+  snprintf(p->cur.type, sizeof p->cur.type, "%s", type);
   p->source = 0;
   p->err[0] = '\0';
   trim(p);

@@ -14,6 +14,7 @@
 #include "svc.h"
 
 #include "app/appshell.h"
+#include "app/webview.h"
 #include "base/plugin.h"
 #include "markup/view.h"
 #include "web/page.h"
@@ -52,12 +53,19 @@ extern CTUI_TABLE g_list;
 extern char g_filter[256]; /* words the titles must have, "" = all */
 
 /* --- the open item --- */
-extern int g_view;        /* shown over the list */
-extern int g_view_row;    /* its row in the list */
-extern int g_view_page;   /* the page view is shown instead of the text */
-extern CTUI_WM_PAGE g_pg; /* the item's linked page and the pages its
-                           * links lead to (web/page.h) */
-extern CTUI_WM_MARKUP_VIEW g_mv;
+extern int g_view;      /* shown over the list */
+extern int g_view_row;  /* its row in the list */
+extern int g_view_page; /* the page view is shown instead of the text */
+/* the item's linked page and the pages its links lead to, drawn as
+ * ctui-web draws them (app/webview.h) */
+extern CTUI_WM_WEBVIEW g_wv;
+/* the item's own text: a page of the web view's, at the item's link */
+extern CTUI_WM_PAGE g_item;
+/* the item's text drawn into body */
+void ctui_wm_feeds_rd_item_draw(CTUI_WIDGET *body, CTUI_COMPOSITOR *comp);
+/* what's drawn under the linked page (page), the item's text (item)
+ * taken away: something else is drawn there */
+void ctui_wm_feeds_rd_hide(int page, int item);
 extern CTUI_WIDGET g_mv_area;
 
 /* --- the dialog: add, filter, rename, folder, remove; the lists' --- */
