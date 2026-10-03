@@ -480,7 +480,9 @@ def seeds(name):
                 [bytes([0x80 | 60]) + b"Hi,\n> quoted https://a.b/c.\n>> "
                  b"deeper www.x.de!\n\n-- \nsig\ttab",
                  bytes([81]) + b"<html><body><h1>T</h1><p>a <b>b</b> "
-                 b"<a href='x'>c</a><br><img alt=i></p><ul><li>1<li>2"
+                 b"<a href='x'>c</a><br><img alt=i></p><iframe src=f.html width=50% "
+                 b"title=t></iframe><iframe src=//h/e height=9></iframe>"
+                 b"<ul><li>1<li>2"
                  b"<ol><li>x</ol></ul><table><tr><th>A<td>B<tr><td><table>"
                  b"<tr><td>in</table></table><pre> x\n y</pre>&amp;&#x41;"
                  b"<script>no</script></body></html>",

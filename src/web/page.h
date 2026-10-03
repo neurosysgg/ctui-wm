@@ -110,6 +110,9 @@ typedef struct {
   CTUI_WM_FETCH *fx;
   const CTUI_WM_PAGE_SOURCE *src; /* the app's to set, NULL = none */
   int reader;                     /* reader mode (on after init) */
+  /* the app draws the page's iframes in their boxes (the markup's
+   * CTUI_WM_MARKUP_IFRAME_BOX); 0: their link lines */
+  int iframes;
   int source; /* the page's source as it came, as plain text (View's) */
   /* shown: its URL (after redirects, its fragment kept; NULL = none yet),
    * bytes, title (the page's <title>, else the URL) */

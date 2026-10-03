@@ -335,6 +335,18 @@ accent (`w` / `W` or a click moves them). A link aimed at a frame
 forward go through the frames' steps in order, wherever they were, then
 through the pages before the frameset.
 
+An `<iframe>` (a guestbook, a counter, a news box) is, in kitty with a
+look, a sunken box its `width` x `height` in the page (300 x 150 px
+unsaid) with the page it names drawn in it, scrolling with the page
+round it. `w` / `W` or a click give it the keys (the status line says
+"in the frame: ..."; `w` again goes on to the next, then back to the
+page): it scrolls on its own, its links open in it, those aimed at
+`_top`, `_blank` or another name in the whole window. One that comes
+back empty or fails -- players, maps, ads, the JavaScript ones -- is its
+link line, `[embedded: ...]`, as are those past the first eight, an
+iframe's own iframes, and all of them without the look. An iframe of a
+page from the net never shows a file of yours.
+
 | Key | |
 | --- | --- |
 | Tab / Shift+Tab | the next / previous link or form control (a click selects one too) |
@@ -343,7 +355,7 @@ through the pages before the frameset.
 | Alt+→ | forward (the mouse's forward button too) |
 | ↑ ↓ / j k, PgUp PgDn, Space, Home End | scroll (the wheel too) |
 | r | reader mode on / off |
-| w / W | a page in frames: the next / previous frame (a click in one too) |
+| w / W | a page in frames: the next / previous frame; with iframes, the next / previous one, then the page (a click in one too) |
 | o | open the selected link (else the page) in your browser |
 | y | copy the selected link (else the page's URL) |
 | ctrl+o | a folder's index: the shown file's, else the one ctui-web started in |

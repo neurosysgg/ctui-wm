@@ -505,6 +505,12 @@ static int show(CTUI_WM_PAGE *p, int top, int sel) {
         &(CTUI_WM_CSS_LINKED){.get = linked_get, .ctx = &l}, &p->form);
   }
   free(u.s);
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int nim = doc && !p->iframes ? ctui_wm_markup_images(doc, &im) : 0;
+  for (int i = 0; i < nim; i++) {
+    /* iframes the app doesn't draw: their link lines */
+    ctui_wm_markup_iframe_text(doc, i);
+  }
   ctui_wm_markup_view_set(&p->view, doc);
   snprintf(p->title, sizeof p->title, "%s",
            info.title[0] ? info.title : s->url);
@@ -756,8 +762,9 @@ static CTUI_WM_PAGE_PIC *pic_get(CTUI_WM_PAGE *p, const char *url) {
 static int pic_url(const CTUI_WM_PAGE *p, int img, char *out, size_t cap) {
   const CTUI_WM_MARKUP_IMAGE *im;
   int n = p->view.doc ? ctui_wm_markup_images(p->view.doc, &im) : 0;
-  if (img < 0 || img >= n || img >= PICS_ASKED || !im[img].src[0]) {
-    return -1;
+  if (img < 0 || img >= n || img >= PICS_ASKED || !im[img].src[0] ||
+      im[img].iframe) {
+    return -1; /* an iframe is a page, not a picture */
   }
   if (!strncasecmp(im[img].src, "data:", 5)) {
     return snprintf(out, cap, "%s", im[img].src) < (int)cap ? 0 : -1;

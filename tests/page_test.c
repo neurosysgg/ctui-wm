@@ -119,6 +119,11 @@ static const struct {
      "\xef\xbb\xbf<?xml version=\"1.0\"?>\n<!-- a <svg> in a comment -->\n"
      "<!DOCTYPE svg>\n<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>",
      NULL},
+    /* an iframe beside a picture */
+    {"https://a.test/framed", "text/html",
+     "<p>a page <img src=\"img/one.png\" alt=one> with a frame</p>"
+     "<iframe src=\"/start\" title=Start></iframe><p>below it</p>",
+     NULL},
     /* a page of the net linking into the disk */
     {"https://a.test/tofile", "text/html",
      "<p><a href=\"file:///etc/hostname\">here</a></p>", NULL},
@@ -981,6 +986,35 @@ static void put(const char *dir, const char *name, const char *text) {
   }
 }
 
+/* iframes: never fetched as pictures; a page that doesn't draw them
+ * (p->iframes 0, the text tier) shows their link lines, one that does
+ * keeps their boxes for the app */
+static void test_iframes(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.img = &IMG;
+  p.reader = 0;
+  int asked = g_asked;
+  ctui_wm_page_open(&p, "https://a.test/framed");
+  settle(&p);
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = ctui_wm_markup_images(p.view.doc, &im);
+  CTUI_TEST_ASSERT(n == 2 && im[1].iframe == CTUI_WM_MARKUP_IFRAME_TEXT &&
+                       has_line(&p, "[embedded: Start]") && p.npics == 1 &&
+                       g_asked - asked <= 2,
+                   "not drawn: its link line, only the picture fetched (%d "
+                   "pictures, %d requests)",
+                   p.npics, g_asked - asked);
+  p.iframes = 1;
+  ctui_wm_page_reload(&p);
+  settle(&p);
+  n = ctui_wm_markup_images(p.view.doc, &im);
+  CTUI_TEST_ASSERT(n == 2 && im[1].iframe == CTUI_WM_MARKUP_IFRAME_BOX &&
+                       p.npics == 1,
+                   "drawn by the app: its box kept, still not a picture");
+  ctui_wm_page_free(&p);
+}
+
 /* file:// pages: read from the disk, typed by their names, their sheets
  * and links relative to them, a folder as an index; the disk out of a web
  * page's reach */
@@ -1347,6 +1381,7 @@ int main(void) {
   test_post(fx);
   test_local(fx);
   test_files(fx);
+  test_iframes(fx);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

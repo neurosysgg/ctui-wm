@@ -15,6 +15,7 @@
 #include "browser.h"
 #include "bookmarks.h"
 #include "home.h"
+#include "iframes.h"
 #include "inspector.h"
 #include "menus.h"
 #include "panes.h"
@@ -222,6 +223,7 @@ static void copy(const char *s) {
  * page's own; where it's drawn */
 static CTUI_WM_PAGE *pg(void) {
   CTUI_WM_PAGE *f = ctui_wm_panes_focus(NULL);
+  f = f ? f : ctui_wm_iframes_focus(NULL);
   return f ? f : &g_page;
 }
 
@@ -244,7 +246,9 @@ static void open_file(void) {
 
 static CTUI_WIDGET *pg_w(void) {
   CTUI_WIDGET *w = &g_page_w;
-  ctui_wm_panes_focus(&w);
+  if (!ctui_wm_panes_focus(&w)) {
+    ctui_wm_iframes_focus(&w);
+  }
   return w;
 }
 
@@ -269,6 +273,7 @@ static int page_forward(void) {
 static void stop_all(void) {
   ctui_wm_page_stop_all(&g_page);
   ctui_wm_panes_stop();
+  ctui_wm_iframes_stop();
 }
 
 /* --- drawing --- */
@@ -1052,8 +1057,12 @@ static void page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
     return;
   }
   if (g_page.view.doc) {
+    if (ctui_wm_iframes_sync(&g_page)) {
+      hover(-1);
+    }
     g_page.view.clock_ms = now;
     ctui_wm_pagectl_draw(&g_page.view, self, comp, &g_under, g_field);
+    ctui_wm_iframes_draw(&g_page, self, comp, g_field, now);
     return;
   }
   ctui_wm_drawn_under_clear(&g_under);
@@ -1169,6 +1178,7 @@ static int status_what(char *what, size_t cap, int netscape) {
   long long got, total;
   int left = ctui_wm_page_loading(&g_page, &got, &total);
   left += ctui_wm_panes_loading(&got, &total);
+  left += ctui_wm_iframes_loading(&got, &total);
   const char *err = g_page.err[0] ? g_page.err : pg()->err;
   if (g_status[0]) {
     snprintf(what, cap, "%s", g_status);
@@ -1201,11 +1211,15 @@ static int status_what(char *what, size_t cap, int netscape) {
   } else if (link && ctui_wm_page_resolve(lp, link, abs, sizeof abs) == 0) {
     snprintf(what, cap, "%s%s%s%s", netscape ? "" : "→ ", title ? title : "",
              title ? " — " : "", abs);
+  } else if (ctui_wm_iframes_name()[0]) {
+    snprintf(what, cap, "%s — in the frame: %s  (w: the next one)",
+             g_page.title, ctui_wm_iframes_name());
   } else if (g_page.cur.url && netscape) {
     snprintf(what, cap, "Document: Done");
   } else if (ctui_wm_panes_count()) {
     snprintf(what, cap, "%s — frame: %s  (w: the next frame)", g_page.title,
              ctui_wm_panes_name());
+
   } else if (g_page.cur.url) {
     snprintf(what, cap, "%s%s", g_page.title,
              g_page.reader ? "" : "  (the whole page: r for reader mode)");
@@ -1269,6 +1283,7 @@ static void status_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   long long got, total;
   int left = ctui_wm_page_loading(&g_page, &got, &total);
   left += ctui_wm_panes_loading(&got, &total);
+  left += ctui_wm_iframes_loading(&got, &total);
   CTUI_WM_CONTROL bar = {.kind = CTUI_WM_CTL_LEVEL, .max = 1};
   if (left && total > got) {
     bar.value = (int)(got * 1000 / total);
@@ -1737,7 +1752,11 @@ static int on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   char url[4096];
   CTUI_WM_PAGE *p = pg();
   if (is_char(kp, 'w') || is_char(kp, 'W')) {
-    ctui_wm_panes_cycle(kp->ch == 'W' ? -1 : 1);
+    if (ctui_wm_panes_count()) {
+      ctui_wm_panes_cycle(kp->ch == 'W' ? -1 : 1);
+    } else {
+      ctui_wm_iframes_cycle(kp->ch == 'W' ? -1 : 1);
+    }
     status(0, "");
     return 1;
   }
@@ -1852,6 +1871,10 @@ static CTUI_WM_PAGE *page_at(int row, int col, CTUI_WIDGET **w, int focus) {
       return p;
     }
   }
+  CTUI_WM_PAGE *f = ctui_wm_iframes_at(row, col, w, focus);
+  if (f) {
+    return f;
+  }
   *w = &g_page_w;
   return &g_page;
 }
@@ -1930,6 +1953,7 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     console_moved(shape);
     return 1;
   }
+  CTUI_WM_PAGE *had = pg();
   if (m->action == CTUI_MOUSE_PRESS) {
     /* a click in a frame gives it the keys */
     p = page_at(m->row, m->col, &pw, 1);
@@ -1947,7 +1971,7 @@ static int on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     hover(link);
     g_hover_pg = link >= 0 ? p : NULL;
   }
-  return what != CTUI_WM_PAGE_NONE;
+  return what != CTUI_WM_PAGE_NONE || pg() != had;
 }
 
 static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
@@ -1956,7 +1980,8 @@ static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   hover(-1); /* the page under the pointer may be another */
   CTUI_WM_FETCHED r;
   while (ctui_wm_fetch_take(g_fx, &r)) {
-    if (!ctui_wm_page_take(&g_page, &r) && !ctui_wm_panes_take(&r)) {
+    if (!ctui_wm_page_take(&g_page, &r) && !ctui_wm_panes_take(&r) &&
+        !ctui_wm_iframes_take(&r)) {
       ctui_wm_fetched_free(&r);
     }
   }
@@ -1980,6 +2005,7 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   long long got, total;
   int loading = ctui_wm_page_loading(&g_page, &got, &total);
   loading += ctui_wm_panes_loading(&got, &total);
+  loading += ctui_wm_iframes_loading(&got, &total);
   changed |= !loading != !g_loading;
   g_loading = loading;
   if (loading && chrome(g_bar_w.w)) {
@@ -1987,7 +2013,8 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     changed = 1;
   }
   /* a <blink> or <marquee> shown: on with them */
-  return changed || g_page.view.moving || ctui_wm_panes_moving();
+  return changed || g_page.view.moving || ctui_wm_panes_moving() ||
+         ctui_wm_iframes_moving();
 }
 
 /* --- the app --- */
@@ -2140,6 +2167,8 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
       g_page.svg = svg_ops;
       g_page.view.picture = picture;
       g_page.view.picture_ctx = &g_page;
+      /* iframes drawn in their boxes, where frames are drawn */
+      g_page.iframes = 1;
     } else {
       ctui_logf(E_WRN, "[CTUI_WM:WEB] - no pictures: %s\n", err);
     }
@@ -2150,6 +2179,8 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
     ctui_widget_init(widgets[i], g_app.comp);
   }
   ctui_wm_panes_init(
+      &(CTUI_WM_PANES_OPS){.fx = g_fx, .setup = frame_setup, .top = frame_top});
+  ctui_wm_iframes_init(
       &(CTUI_WM_PANES_OPS){.fx = g_fx, .setup = frame_setup, .top = frame_top});
   ctui_event_register("input", CTUI_KEYPRESS_EVENT, &g_bar_w, on_key);
   ctui_event_register("input", CTUI_MOUSE_EVENT, &g_bar_w, on_mouse);
@@ -2175,6 +2206,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   free(g_status_under.put);
   free(g_status_under.next);
   ctui_wm_panes_free();
+  ctui_wm_iframes_free();
   ctui_wm_page_free(&g_page);
   ctui_wm_pagectl_pictures_clear();
   ctui_wm_visited_free(&g_visited);

@@ -356,7 +356,11 @@ static void frames_draw(const CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self,
       if (ctui_wm_markup_view_picture(v, f)) {
         continue;
       }
-      if (f->first >= v->top && f->cols >= CTUI_WM_DRAWN_PICTO_COLS) {
+      const CTUI_WM_MARKUP_IMAGE *im;
+      int nim = v->doc ? ctui_wm_markup_images(v->doc, &im) : 0;
+      int iframe = f->img >= 0 && f->img < nim && im[f->img].iframe;
+      if (f->first >= v->top && f->cols >= CTUI_WM_DRAWN_PICTO_COLS &&
+          !iframe) {
         CTUI_WM_CONTROL ic = {.kind = CTUI_WM_CTL_PICTO,
                               .picto = CTUI_WM_PICTO_IMAGE,
                               .tint = CTUI_WM_CTL_TINT | HILL_GREEN};

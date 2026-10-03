@@ -1,0 +1,57 @@
+#ifndef CTUI_WM_WEB_IFRAMES_H
+#define CTUI_WM_WEB_IFRAMES_H
+
+#include "panes.h"
+
+#include "web/fetch.h"
+#include "web/page.h"
+
+#include "ctui.h"
+
+/* ctui-web's iframes (PLAN.md "Next", ctui-web v1): where frames are drawn
+ * the page lays an <iframe> out as a box its size (the markup's
+ * CTUI_WM_MARKUP_IFRAME_BOX) and the page it names is a page of its own
+ * drawn in that box, scrolling with the page round it. One that comes
+ * back empty or fails (a player, a map, an ad: JavaScript's) goes back to
+ * its link line, as do those past the first few. w / W and a click give
+ * one the keys (its name in the status line); its links open in it, those
+ * aimed elsewhere (_top, _blank, a name) in the top page. Only the top
+ * page's: an iframe's own iframes are link lines. */
+
+/* the top page's iframes' pages made like it (ops->setup), ops->top
+ * opening a URL in its place */
+void ctui_wm_iframes_init(const CTUI_WM_PANES_OPS *ops);
+void ctui_wm_iframes_free(void);
+
+/* the pages made for top's document's iframes, when it shows another
+ * document; those gone to their link lines marked in its document (laid
+ * out again): call it before top is drawn. 1 if something changed */
+int ctui_wm_iframes_sync(CTUI_WM_PAGE *top);
+/* drawn over top's boxes in self (top's widget, top drawn already) */
+void ctui_wm_iframes_draw(CTUI_WM_PAGE *top, CTUI_WIDGET *self,
+                          CTUI_COMPOSITOR *comp, uint32_t paper,
+                          long long clock_ms);
+
+/* the iframe with the keys and where it's drawn; NULL: the page has them */
+CTUI_WM_PAGE *ctui_wm_iframes_focus(CTUI_WIDGET **w);
+/* the keys to the next iframe shown (dir 1) or the previous (-1), the
+ * page between the last and the first; 0 if none is shown */
+int ctui_wm_iframes_cycle(int dir);
+/* the iframe drawn at screen cell (row, col): its page and widget, NULL
+ * if none; focus: it gets the keys (a click elsewhere gives them back) */
+CTUI_WM_PAGE *ctui_wm_iframes_at(int row, int col, CTUI_WIDGET **w,
+                                 int focus);
+/* the focused iframe's title (else its address) for the status line, ""
+ * when the page has the keys */
+const char *ctui_wm_iframes_name(void);
+
+/* a fetch result that is an iframe's: 1 if taken (r freed), 0 if not */
+int ctui_wm_iframes_take(CTUI_WM_FETCHED *r);
+/* their fetches as ctui_wm_page_loading()'s, added to *got, *total */
+int ctui_wm_iframes_loading(long long *got, long long *total);
+/* 1 if one shows something that moves (<blink>, <marquee>) */
+int ctui_wm_iframes_moving(void);
+/* every iframe's fetches stopped */
+void ctui_wm_iframes_stop(void);
+
+#endif
