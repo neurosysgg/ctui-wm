@@ -5,6 +5,7 @@
 #define _DEFAULT_SOURCE
 
 #include "browser.h"
+#include "home.h"
 #include "inspect.h"
 #include "opensearch.h"
 #include "siteimport.h"
@@ -40,7 +41,7 @@ static const CTUI_WM_NET_OPS NET = {.http = ctui_wm_net_http,
 static void usage(FILE *f) {
   fprintf(f,
           "usage: ctui-web [URL | WORDS]   a page, in reader mode (no URL: "
-          "the address bar)\n"
+          "the home page)\n"
           "       ctui-web WORD ...\n"
           "  open URL|WORDS        the page (words: the default site's "
           "search, `gh ctui` GitHub's)\n"
@@ -63,6 +64,10 @@ static void usage(FILE *f) {
           "(https://duckduckgo.com/bang.js)\n"
           "  sites check [KEY...]  each site's search tried; what doesn't "
           "answer\n"
+          "  home [--90s]          the shipped home page's source: "
+          "make your own in\n"
+          "                        ~/.config/ctui-web/home.html from it "
+          "(--90s: a 1997 one)\n"
           "  dump [URL|FILE|-] [--all] [--width=N] [--no-css] [--color] "
           "[--frames]\n"
           "       [--source]\n"
@@ -998,6 +1003,15 @@ int main(int argc, char **argv) {
   }
   if (argc >= 2 && !strcmp(argv[1], "sites")) {
     return sites(argc - 2, argv + 2);
+  }
+  if (argc >= 2 && !strcmp(argv[1], "home")) {
+    /* the shipped home page's source, to make one's own from */
+    if (argc > 3 || (argc == 3 && strcmp(argv[2], "--90s"))) {
+      usage(stderr);
+      return 2;
+    }
+    fputs(argc == 3 ? ctui_wm_web_home_90s : ctui_wm_web_home_default, stdout);
+    return 0;
   }
   if (argc >= 2 && !strcmp(argv[1], "dump")) {
     return dump(argc - 2, argv + 2);

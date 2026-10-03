@@ -14,9 +14,11 @@
 
 #include "browser.h"
 #include "bookmarks.h"
+#include "home.h"
 #include "inspector.h"
 #include "menus.h"
 #include "panes.h"
+#include "recent.h"
 #include "results.h"
 
 #include "app/pagectl.h"
@@ -77,6 +79,7 @@ static CTUI_WM_WEB_MENUBAR g_menus;
 static CTUI_WIDGET g_menu_w;
 static CTUI_WM_DRAWN_UNDER g_menu_under;
 static CTUI_WM_BOOKMARKS g_bookmarks;
+static CTUI_WM_WEB_RECENT g_recent; /* the pages visited lately (n7) */
 static CTUI_WM_FETCH *g_fx;
 /* the cookies (web/cookies.h; the fetcher's, which frees it) and the box
  * that asks about them and about a form sent in the clear */
@@ -740,10 +743,10 @@ static void menu_act(int act, int arg) {
     break;
   }
   case CTUI_WM_WEB_ACT_KEYS:
-    ctui_wm_page_show_html(&g_page, "about:keys", KEYS_PAGE);
+    ctui_wm_page_open(&g_page, "about:keys");
     break;
   case CTUI_WM_WEB_ACT_ABOUT:
-    ctui_wm_page_show_html(&g_page, "about:ctui-web", ABOUT_PAGE);
+    ctui_wm_page_open(&g_page, "about:ctui-web");
     break;
   case CTUI_WM_WEB_ACT_PAGE_ITEM: {
     CTUI_WM_PAGE *p = pg();
@@ -1555,16 +1558,79 @@ static void hover(int link) {
   }
 }
 
-/* the default site's home page; without one the address bar */
+/* the home page (n7) */
 static void go_home(void) {
-  const CTUI_WM_SITE *e = ctui_wm_sites_default(&g_sites);
-  char url[4096];
-  if (e && ctui_wm_sites_url(e, "", url, sizeof url) == 0 &&
-      ctui_wm_page_open(&g_page, url) == 0) {
+  if (ctui_wm_page_open(&g_page, "about:home") == 0) {
     status(0, "");
   } else {
     edit(1);
   }
+}
+
+/* ctui-web's own pages (page.h's local): about:home (the user's
+ * home.html, else the shipped one), about:home-90s, about:search (a
+ * search sent from the home page), about:keys, about:ctui-web */
+static int local_page(void *ctx, const char *url, CTUI_WM_BUF *html, char *to,
+                      size_t cap) {
+  (void)ctx;
+  if (!strncasecmp(url, "about:search", 12)) {
+    return ctui_wm_web_home_search(url, &g_sites, to, cap) == 0 ? 1 : -1;
+  }
+  char u[64];
+  snprintf(u, sizeof u, "%.*s", (int)strcspn(url, "?#"), url);
+  if (!strcasecmp(u, "about:keys") || !strcasecmp(u, "about:ctui-web")) {
+    const char *p = !strcasecmp(u, "about:keys") ? KEYS_PAGE : ABOUT_PAGE;
+    ctui_wm_buf_add(html, p, strlen(p));
+    return 0;
+  }
+  int own = !strcasecmp(u, "about:home");
+  if (!own && strcasecmp(u, "about:home-90s")) {
+    return -1;
+  }
+  char path[4096], dir[4096], hits[4096];
+  char *mine = NULL;
+  size_t n = 0;
+  FILE *f = own && ctui_wm_web_home_path("home.html", path, sizeof path) == 0
+                ? fopen(path, "rb")
+                : NULL;
+  if (f) {
+    mine = malloc(4 << 20);
+    n = mine ? fread(mine, 1, 4 << 20, f) : 0;
+    fclose(f);
+    snprintf(dir, sizeof dir, "%s", path);
+    *strrchr(dir, '/') = '\0';
+  }
+  const char *src = mine  ? mine
+                    : own ? ctui_wm_web_home_default
+                          : ctui_wm_web_home_90s;
+  n = mine ? n : strlen(src);
+  CTUI_WM_WEB_HOME h = {
+      .bookmarks = g_bookmarks.b,
+      .nbookmarks = g_bookmarks.n,
+      .sites = &g_sites,
+      .recent = &g_recent,
+      .now = (long long)time(NULL),
+      .dir = mine ? dir : NULL,
+      /* $XDG_STATE_HOME/ctui-web/home-hits */
+      .hits_path = ctui_wm_cookies_path("home-hits", hits, sizeof hits) == 0
+                       ? hits
+                       : NULL,
+      .hits = 1};
+  ctui_wm_web_home_expand(src, n, &h, html);
+  free(mine);
+  return 0;
+}
+
+/* the page shown, with its title, among the recent ones (once a showing) */
+static void remember(void) {
+  static char *last;
+  const char *u = g_page.cur.url;
+  if (!u || strncasecmp(u, "http", 4) || (last && !strcmp(last, u))) {
+    return;
+  }
+  free(last);
+  last = strdup(u);
+  ctui_wm_web_recent_add(&g_recent, u, g_page.title, (long long)time(NULL));
 }
 
 static int is_char(const CTUI_KEYPRESS_EVENT_DATA *kp, uint32_t ch) {
@@ -1864,6 +1930,7 @@ static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     cookie_hint();
     ctui_wm_cookies_save(g_jar);
   }
+  remember();
   title();
   return 1;
 }
@@ -1986,6 +2053,11 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
       &g_bookmarks,
       ctui_wm_bookmarks_path(bpath, sizeof bpath) == 0 ? bpath : NULL);
   g_page.src = &g_source;
+  g_page.local = local_page;
+  char rpath[4096];
+  ctui_wm_web_recent_open(
+      &g_recent,
+      ctui_wm_web_recent_path(rpath, sizeof rpath) == 0 ? rpath : NULL);
   CTUI_GFX_MODE gfx = CTUI_GFX_ANSI16;
   if (ctui_init(E_WRN | E_ERR, &gfx) != 0) {
     fprintf(stderr, "ctui-web: can't set up the terminal\n");
@@ -2054,7 +2126,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   if (start && start[0]) {
     go(start);
   } else {
-    edit(1);
+    go_home();
   }
   title();
 
@@ -2073,6 +2145,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   ctui_wm_pagectl_pictures_clear();
   ctui_wm_visited_free(&g_visited);
   ctui_wm_bookmarks_free(&g_bookmarks);
+  ctui_wm_web_recent_free(&g_recent);
   free(g_menu_under.put);
   free(g_menu_under.next);
   /* the jar goes with the fetcher, once its requests are done: what's

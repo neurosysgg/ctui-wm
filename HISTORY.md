@@ -1914,6 +1914,57 @@ Estimate: a session each.
 
 ## Session log
 
+Session 139 (2026-10-03): session 138 confirmed ("confirmed working")
+and committed (d1b9af1); then n7, the home page (PLAN.md "ctui-web as a
+90s browser"), its open questions put to the user first: the shipped
+default a clean Netscape-like start page with a 1997 one beside it to
+copy from; recent pages' titles in a file of their own (the last 100);
+ctui-web without a URL starts on it.
+- **Built**: page.c's `local` hook (`CTUI_WM_PAGE.local`): the app's own
+  URLs made at once as HTML (0) or sent on to another address (1) --
+  opened, followed, gone back to, reloaded, a form's GET action, like
+  any page, without the fetcher; `about:` pages shown whole whatever
+  reader mode says (their forms are the point). about:keys and
+  about:ctui-web went through it too (show_html() before: Back to them
+  after their bytes were dropped fetched nothing). `apps/web/home.{c,h}`:
+  `<ctui-search [site] [size]>` (a GET form to about:search?site=&q=,
+  which `ctui_wm_web_home_search()` turns into the site's URL; no words:
+  its front page), `<ctui-bookmarks [folder]>` (nested lists by depth,
+  an empty folder said), `<ctui-recent [n]>` (site and "2 h ago"; about:
+  pages left out), `<ctui-counter [digits]>` (state/ctui-web/home-hits,
+  every expansion counts), closing tags dropped, comments left alone;
+  the page's own `<link rel=stylesheet>` and `<img>` by a relative name
+  read from its folder (no "..", no absolute path, no scheme, 2 MB) as a
+  `<style>` and a data: URI. The shipped pages: the default (search,
+  bookmarks | recent on a grid, how to make your own) and the 90s one
+  (marquee, an under-construction SVG and a rainbow rule as data: URIs,
+  the counter, `<blink>`, ridge boxes in a table, a webring). 
+  `apps/web/recent.{c,h}`: `SECONDS\tURL\tTITLE` newest first, a URL
+  once (no fragment), 100 at most, the file read again before each add
+  (another ctui-web's kept) and written atomically 0600. ctui-web:
+  about:home / about:home-90s / about:search / about:keys /
+  about:ctui-web through the hook, Home and the start go to about:home,
+  each page shown remembered with its title; `ctui-web home [--90s]`
+  prints the shipped source.
+- **Fuzz found one**: the recent file's parse ran strtoll() on a buffer
+  that isn't a string -- a line of blanks at the end let it skip tabs
+  and read past it. The seconds are read digit by digit within their
+  field now; regression test (SAN).
+- **Checked**: tests/webhome_test.c (21: the search form, about:search,
+  the bookmarks nested and by folder, recent and the counter, a
+  comment, the page's own files and what's refused, the recent file),
+  page_test's test_local (made at once, whole in reader mode, a link out,
+  back, reload made again, a form's GET sent on), tools/fuzz/webhome.c
+  (+ seeds). Headless (pty_harness): the default with scratch bookmarks
+  and a recent page, the 1997 one and back, a home.html of one's own
+  with a sheet beside it (applied), `site=gh`, `folder=`, the counter.
+  Tests 4550/0, SAN 4550/0, lint clean (with the formatting
+  tools/fuzz/cookies.c lacked in d1b9af1), fuzz webhome clean.
+  Not done: other pages of one's own beside home.html (links to them
+  aren't followed), pictures from a URL in the 90s page need the
+  drawn tier (their alt text otherwise).
+  User-confirmed ("confirmed working, very nice work"), committed.
+
 Session 138 (2026-10-03): cookies and POST forms (logins), the last of
 session 134's "90s gaps" (PLAN.md "ctui-web as a 90s browser").
 - **The privacy questions, settled with the user first** (all four

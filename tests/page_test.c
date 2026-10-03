@@ -897,6 +897,75 @@ static void test_post(CTUI_WM_FETCH *fx) {
   ctui_wm_page_free(&p);
 }
 
+/* the app's own pages (p->local): made at once, shown whole, gone back to
+ * and reloaded without the net; one sending elsewhere (a search) */
+static int g_made;
+static int fake_local(void *ctx, const char *url, CTUI_WM_BUF *html, char *to,
+                      size_t cap) {
+  (void)ctx;
+  if (!strncmp(url, "about:go?", 9)) {
+    /* about:go?q=WORDS: a form's GET, sent to a page of the net */
+    snprintf(to, cap, "https://a.test/found?%s", url + 9);
+    return 1;
+  }
+  if (strcmp(url, "about:mine")) {
+    return -1;
+  }
+  g_made++;
+  ctui_wm_buf_printf(html,
+                     "<title>Mine</title><nav>kept nav</nav><p>made %d</p>"
+                     "<p><a href=\"https://a.test/start\">start</a></p>"
+                     "<form action=\"about:go\"><input name=q></form>",
+                     g_made);
+  return 0;
+}
+
+static void test_local(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  CTUI_TEST_ASSERT(ctui_wm_page_open(&p, "about:mine") == -1,
+                   "without the hook: about: isn't opened");
+  p.local = fake_local;
+  int asked = g_asked;
+  CTUI_TEST_ASSERT(ctui_wm_page_open(&p, "about:mine") == 0 && !p.job &&
+                       settle(&p) && !strcmp(p.title, "Mine") &&
+                       has_line(&p, "made 1") && has_line(&p, "kept nav") &&
+                       g_asked == asked,
+                   "the app's page: at once, whole though in reader mode, no "
+                   "net");
+  CTUI_TEST_ASSERT(ctui_wm_page_open(&p, "about:other") == -1 &&
+                       !strcmp(p.cur.url, "about:mine"),
+                   "one the app doesn't make: refused, the page stays");
+  p.view.sel = 0;
+  while (p.view.sel < p.view.lines.nlinks &&
+         strcmp(ctui_wm_markup_view_link(&p.view)
+                    ? ctui_wm_markup_view_link(&p.view)
+                    : "",
+                "https://a.test/start")) {
+    p.view.sel++;
+  }
+  CTUI_TEST_ASSERT(ctui_wm_page_follow(&p) == CTUI_WM_PAGE_DONE && settle(&p) &&
+                       !strcmp(p.cur.url, "https://a.test/start"),
+                   "its link followed out to the net");
+  CTUI_TEST_ASSERT(ctui_wm_page_back(&p) && !p.job && settle(&p) &&
+                       !strcmp(p.cur.url, "about:mine") &&
+                       has_line(&p, "made 1"),
+                   "back: as it was (its bytes kept)");
+  ctui_wm_page_reload(&p);
+  CTUI_TEST_ASSERT(!p.job && settle(&p) && has_line(&p, "made 2"),
+                   "reload: made again");
+  p.view.sel = control_named(&p, "input");
+  CTUI_KEYPRESS_EVENT_DATA enter = key(CTUI_KEY_ENTER, 0);
+  CTUI_TEST_ASSERT(
+      ctui_wm_page_key(&p, &enter) == CTUI_WM_PAGE_FIELD &&
+          ctui_wm_page_field_text(&p, "two words") == CTUI_WM_PAGE_DONE &&
+          settle(&p) && !strcmp(p.cur.url, "https://a.test/found?q=two+words"),
+      "its form sent to about:go, which sends it on: %s", p.cur.url);
+  CTUI_TEST_ASSERT(ctui_wm_page_back(&p) && !strcmp(p.cur.url, "about:mine"),
+                   "back from there: the app's page");
+  ctui_wm_page_free(&p);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   size_t k = (size_t)snprintf(g_long, sizeof g_long,
@@ -1175,6 +1244,7 @@ int main(void) {
   test_aim(fx);
   test_form(fx);
   test_post(fx);
+  test_local(fx);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

@@ -19,9 +19,9 @@
 #define NOW 1800000000LL
 
 static const char *const URLS[] = {
-    "https://www.example.com/a/b",   "http://example.com/",
-    "https://shop.example.com/x/",   "https://news.bbc.co.uk/p",
-    "http://127.0.0.1:8080/login",   "https://alice.github.io/blog/",
+    "https://www.example.com/a/b", "http://example.com/",
+    "https://shop.example.com/x/", "https://news.bbc.co.uk/p",
+    "http://127.0.0.1:8080/login", "https://alice.github.io/blog/",
     "https://other.example.org/"};
 #define NURLS (sizeof URLS / sizeof *URLS)
 
@@ -37,8 +37,8 @@ static void check_headers(CTUI_WM_COOKIES *c) {
     char other[256];
     if (ctui_wm_cookies_url_site(URLS[i], other, sizeof other) == 0) {
       /* another party gets nothing */
-      FUZZ_CHECK(!ctui_wm_cookies_header(c, URLS[i], "not-this.example", NOW,
-                                         h, sizeof h),
+      FUZZ_CHECK(!ctui_wm_cookies_header(c, URLS[i], "not-this.example", NOW, h,
+                                         sizeof h),
                  "a third party's header");
     }
   }

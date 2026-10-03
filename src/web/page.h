@@ -168,6 +168,14 @@ typedef struct {
   const char *form_body;
   int form_reader;
   int field; /* the text field the app asks the text of (FIELD), -1 none */
+  /* the app's own pages (about:home, ...): url's page as HTML into html
+   * (0; shown whole, reader mode or not), another URL to go to instead
+   * into to (1: a search sent from the home page), -1 not one of its
+   * own. Opened, followed, gone back to and reloaded like any page, but
+   * at once, without the fetcher. NULL: only http(s). */
+  int (*local)(void *ctx, const char *url, CTUI_WM_BUF *html, char *to,
+               size_t cap);
+  void *local_ctx;
   /* the site its requests are made for, for cookies (fetch_as()): "" the
    * page's own (each hop's), the shown page's site for its sheets and
    * pictures; a frame's page is given its top page's by the app */

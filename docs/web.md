@@ -15,7 +15,7 @@ ctui-web https://lwn.net/Articles/1000000/   # that page
 ctui-web archlinux.org/news                  # https:// is added
 ctui-web open gh river                       # words: a site search (here GitHub's)
 ctui-web open terminal colours               # ... the default site's (`? ...`)
-ctui-web                                     # the address bar, waiting
+ctui-web                                     # the home page
 ```
 
 At the top, back, forward and reload (stop while a page comes) and the
@@ -30,6 +30,30 @@ accent's purple when it is one) -- and the selected link as a
 selection (in kitty: 95's dotted focus rectangle round it). Without one,
 the app colours: links blue, followed ones magenta.
 
+**The home page** (`about:home`, what ctui-web starts on and Home
+goes to) is yours to make, the GeoCities way: plain HTML and CSS in
+`~/.config/ctui-web/home.html`, drawn like any page (whole, reader mode
+or not). Without one, ctui-web's own: a search, your bookmarks, the
+pages you visited lately. `ctui-web home > ~/.config/ctui-web/home.html`
+starts you from it, `ctui-web home --90s` from a 1997 one (marquee,
+under-construction sign, hit counter, "best viewed in"; `about:home-90s`
+shows it). Four made-up elements become the live parts, so the rest is
+free-form:
+
+| Element | Becomes |
+| --- | --- |
+| `<ctui-search [site=KEY] [size=N]>` | a drop-down of the site searches (the default one chosen, or KEY) and a field: Enter searches that site, as `KEY words` in the address bar does |
+| `<ctui-bookmarks [folder="Name"]>` | your bookmarks as nested lists (one folder's alone) |
+| `<ctui-recent [n=10]>` | the pages visited lately, newest first, with their site and how long ago |
+| `<ctui-counter [digits=6]>` | a hit counter: every showing counts, a reload too (`~/.local/state/ctui-web/home-hits`) |
+
+A stylesheet `<link>` and `<img>`s by a name beside home.html
+(`href=home.css`, `src=me.gif`) are read from that folder and put in
+the page; nothing outside it (no `..`, no absolute paths), 2 MB a file.
+Links to other pages of yours there aren't followed (only `about:home`
+is). The recent pages are kept in `~/.local/state/ctui-web/recent`
+(the last 100, with their titles; the visited file keeps none).
+
 **Visited links**: every page shown (the address asked for and where it
 led; a `#name` place in a page too) is kept in
 `~/.local/state/ctui-web/visited` for 90 days, a line a visit, shared by
@@ -40,7 +64,7 @@ for everything but colour.
 
 **In kitty with a look** (and 75 columns or more) the window around the
 page is a mid-90s browser's: a toolbar of labelled buttons with their
-pictures -- Back, Forward, Reload, Home (the default site's home page),
+pictures -- Back, Forward, Reload, Home (the home page, below),
 Stop -- pressed by letting go over them, a "Location:" field below
 them, and the ctui-wm logo at the right, printing lines while a page
 comes. The status bar's sunken panels: a key (broken for a plain

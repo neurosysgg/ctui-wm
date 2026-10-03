@@ -36,7 +36,9 @@ bookmarks (ctui-web's Netscape-format bookmarks, read and written back),
 source (View > Document Source: HTML / CSS / plain text coloured, laid
 out, wrapped at blanks), frames (ctui-web's framesets read and placed
 at a few sizes), cookies (ctui-web's jar: Set-Cookie lines, a
-cookies.txt, the decisions file, cookie dates).
+cookies.txt, the decisions file, cookie dates), webhome (ctui-web's
+home page: its made-up elements expanded, the recent pages' file,
+about:search).
 """
 import argparse
 import glob
@@ -376,6 +378,16 @@ def seeds(name):
                 b"news.bbc.co.uk\tFALSE\t/\tFALSE\t1\told\tgone\n",
                 b"\x02# mine\nkeep example.com\nnever bbc.co.uk\n"
                 b"allow  WWW.Alice.GitHub.io\nbogus\n"]
+    if name == "webhome":
+        from_src = read(os.path.join(ROOT, "apps", "web", "home.c"))
+        return [b"<p><ctui-search size=20 site=d></ctui-search>"
+                b"<ctui-bookmarks folder=\"F\"><ctui-recent n=3>"
+                b"<!-- <ctui-counter> --><ctui-counter digits=4/>"
+                b"<link rel=stylesheet href=x.css><img src='y.gif' alt=y>",
+                b"1800000000\thttps://a/\tA\n5\thttps://b/#x\tB\tC\n"
+                b"junk\n\t\t\n",
+                b"about:search?site=d&q=tea+%26+cake%2",
+                from_src[:20000]]
     if name == "frames":
         return [b"<html><head><title>t</title></head><frameset cols=\"20%,"
                 b"80%\"><frameset rows=\"30%,70%\"><frame src=a.html name"

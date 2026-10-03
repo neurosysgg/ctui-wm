@@ -6,7 +6,17 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-03, session 138)
+## State (2026-10-03, session 139)
+
+Session 139 (HISTORY.md): **n7, the home page** built after the user
+settled its questions (a clean default + a 1997 one to copy; recent
+pages with titles in their own file; ctui-web starts on it): page.c's
+`local` hook for the app's own URLs, apps/web/home.c's `<ctui-search>`,
+`<ctui-bookmarks>`, `<ctui-recent>`, `<ctui-counter>` and the page's own
+sheet / pictures, apps/web/recent.c, `ctui-web home [--90s]`. Fuzz found
+an overread in the recent file's parse (fixed, regression test). Tests
+4550/0, SAN, lint, fuzz clean. User-confirmed ("confirmed working"),
+committed.
 
 Session 138 (HISTORY.md): **cookies and POST forms** built, the privacy
 questions settled with the user first (memory for the session, disk
@@ -447,7 +457,8 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 **Next** (the order agreed in session 134, "ctui-web as a 90s browser"
 > "Order"): cookies and POST forms built and committed (session 138);
-**next: n7, the home page** (below, "ctui-web as a 90s browser"). Seen
+n7, the home page, built and committed (session 139). **Nothing queued
+next**: the pile's next item is the user's call. Seen
 in passing: GitHub's pinned cards draw at ~18 columns in ~40-column
 cells. Qobuz: started session 133.
 Later, not now: AVIF, Bookmarks' cascading submenus, the real cell size
@@ -636,24 +647,9 @@ n3, n5, n6 -- about a session each:
     (`:checked` toggles: done, session 130; n3's `:hover` / `:focus`
     for the selected link: dropped, session 130 -- HISTORY says why.)
 - Fun, the user's call: done (session 128) -- `<blink>`, `<marquee>`.
-- **n7: a home page of your own** (the user, session 130; not planned
-  in detail, the quirky part welcome): ctui-web's start page (and what
-  Home / Go > Home show; today Home is the default site's home page),
-  built in and customisable the GeoCities way -- plain HTML + CSS of
-  the user's own (`~/.config/ctui-web/home.html` with its sheet, a
-  shipped default when there's none), drawn like any page in the look.
-  Theirs should hold: **their bookmarks** (folders too), **a "pretty"
-  search** -- a field and a drop-down of the site searches
-  (`ctui-web sites`), sent as a GET form now that forms work, to an
-  address of ours that the site registry turns into the site's URL
-  (an `about:search?site=gh&q=...`-like one, through the results
-  source as `gh ctui` does) -- and **recently visited pages** from the
-  history. A few made-up elements the page drops where it wants them
-  (`<ctui-bookmarks>`, `<ctui-search>`, `<ctui-recent n=10>`, expanded
-  into ordinary HTML before parsing), so the rest is free-form. Open:
-  the visited file keeps `SECONDS URL` only, so recent pages need their
-  titles stored too; how much to ship as examples (a 90s one with a
-  hit counter and an under-construction GIF, surely).
+- **n7: a home page of your own** -- built (session 139, HISTORY.md;
+  docs/web.md "The home page"). Not done: other pages of one's own
+  beside home.html (links to them not followed).
 
 w2b is done (session 132); w3 (grid, positioning) stays in
 notes/web-subset.md.
@@ -685,7 +681,7 @@ them. In this order:
    307 / 308 after a POST).
    Also: local files (`file://`, File > Open; session 134: refused
    today, though fetch.c reads them).
-4. **n7**: the home page (above).
+4. **n7**: the home page (above) -- built (session 139).
 
 ## Apps in the look (planned session 108)
 

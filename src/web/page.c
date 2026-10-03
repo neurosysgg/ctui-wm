@@ -478,15 +478,18 @@ static int show(CTUI_WM_PAGE *p, int top, int sel) {
     doc = ctui_wm_markup_text(u.s, u.len);
   } else {
     LINKED l = {.p = p, .info = &info};
-    if (p->form_body != s->body || p->form_reader != p->reader) {
+    /* the app's own pages (about:) are shown whole: their forms are the
+     * point */
+    int reader = p->reader && strncasecmp(s->url, "about:", 6);
+    if (p->form_body != s->body || p->form_reader != reader) {
       /* another document: its controls as it has them */
       ctui_wm_markup_state_clear(&p->form);
       p->form_body = s->body;
-      p->form_reader = p->reader;
+      p->form_reader = reader;
       p->field = -1;
     }
     doc = ctui_wm_markup_page_as(
-        u.s, u.len, p->reader, &info,
+        u.s, u.len, reader, &info,
         &(CTUI_WM_CSS_LINKED){.get = linked_get, .ctx = &l}, &p->form);
   }
   free(u.s);
@@ -834,10 +837,64 @@ static int pic_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
 
 /* --- fetching --- */
 
+static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
+                     const char *body, size_t len, const char *type);
+
+/* url one of the app's own (p->local): shown now, as fetch_doc() would
+ * once it came -- 0, or -1 (not the app's, no memory) */
+static int local_doc(CTUI_WM_PAGE *p, const char *url, int push_cur,
+                     int depth) {
+  CTUI_WM_BUF html = {0};
+  char to[4096];
+  int r = p->local(p->local_ctx, url, &html, to, sizeof to);
+  if (r == 1) {
+    free(html.s);
+    /* another address instead (a search sent from the home page) */
+    return depth < 4
+               ? (is_web(to) ? fetch_doc(p, to, push_cur, 1, NULL, 0, NULL)
+                             : local_doc(p, to, push_cur, depth + 1))
+               : -1;
+  }
+  char *u = r == 0 ? strdup(url) : NULL;
+  if (!u) {
+    free(html.s);
+    return -1;
+  }
+  ctui_wm_page_stop(p);
+  logs_clear(p);
+  int top = p->cur.top, sel = p->cur.sel;
+  if (push_cur && p->cur.url) {
+    CTUI_WM_PAGE_STOP here;
+    leave(p, &here);
+    if (push(&p->back, &p->nback, &p->capback, &here) != 0) {
+      stop_free(&here);
+    }
+    stack_clear(p->fwd, &p->nfwd);
+    top = sel = -1;
+  } else if (p->cur.body) {
+    /* again (reload): where it is */
+    top = p->view.top;
+    sel = p->view.sel;
+  }
+  stop_free(&p->cur);
+  p->cur.url = u;
+  p->cur.body = html.s ? html.s : strdup("");
+  p->cur.len = html.len;
+  snprintf(p->cur.type, sizeof p->cur.type, "text/html; charset=utf-8");
+  p->source = 0;
+  p->err[0] = '\0';
+  trim(p);
+  show(p, top, sel);
+  return 0;
+}
+
 /* url fetched as the page (sent by POST: a form's body and type), the
  * shown one going onto the back stack when it comes (push_cur) */
 static int fetch_doc(CTUI_WM_PAGE *p, const char *url, int push_cur, int cache,
                      const char *body, size_t len, const char *type) {
+  if (!is_web(url)) {
+    return p->local && !body ? local_doc(p, url, push_cur, 0) : -1;
+  }
   /* copied first: url may be the fetch being stopped's (reload's) */
   char *want = strdup(url);
   if (!want) {
@@ -954,7 +1011,7 @@ int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url) {
     visit(p, url);
     return 0;
   }
-  if (!is_web(url)) {
+  if (!is_web(url) && !p->local) {
     return -1;
   }
   p->refreshes = 0;
@@ -1422,7 +1479,7 @@ int ctui_wm_page_follow_url(CTUI_WM_PAGE *p, const char *l) {
     snprintf(p->outside, sizeof p->outside, "%s", l);
     return CTUI_WM_PAGE_OUTSIDE;
   }
-  if (is_web(p->outside) && ctui_wm_page_open(p, p->outside) == 0) {
+  if (ctui_wm_page_open(p, p->outside) == 0) {
     return CTUI_WM_PAGE_DONE;
   }
   return CTUI_WM_PAGE_OUTSIDE;
