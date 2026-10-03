@@ -1914,6 +1914,53 @@ Estimate: a session each.
 
 ## Session log
 
+Session 142 (2026-10-03): **big pictures drawn; a picture-speed study**.
+A side session had found (read-only, `img_bugfix.md`, now folded in
+here) why every picture past a certain size on gamersnexus.net (and any
+site) drew as the sunken box with the broken-picture icon, nothing
+logged: `ctui_wm_icons_write_png()` takes ctui's
+`ctui_deflate_compress()` NULL as a failure, and that declines above
+`CTUI_DEFLATE_MAX_INPUT` (512 KB, on purpose: for the kitty transport
+NULL means "send raw"). Its input is `(w*4 + 1) * h`, so past ~131k px
+(~362x362; ~36x20 cells at 9x20 px) no `pic-*.png` was written. Raising
+the cap in ctui was not chosen (ctui work; compressing page-sized
+pictures on the UI thread is slow).
+- **icons.c**: past the cap the IDAT is a zlib stream of stored blocks
+  (`zlib_stored()`: 0x78 0x01, <= 65535-byte blocks with LEN / ~LEN,
+  Adler-32 with zlib's NMAX reduction); ~4 bytes a pixel, temporary,
+  kitty reads it once; the tmp + rename as before. Its raw buffer's
+  malloc is checked now. Checked beyond our reader: Python's zlib
+  (Adler verified) and ImageMagick read 100x100 to 1600x1600.
+- **pagectl.c**: a file that can't be made is said once
+  (`[CTUI_WM:PAGECTL]` E_WRN with the path and sizes), remembered (64,
+  newest kept) and not tried again on every draw;
+  `ctui_wm_pagectl_failed()` names it the first time, and the web view's
+  `picture()` hook puts it on the dev console (`CTUI_WM_PAGE_WARN`).
+  The picture files are kept to 64 MB in all as well as 256 (they're in
+  the runtime dir's tmpfs and big ones are stored now: 0.7-2.3 MB each
+  on gamersnexus).
+- Tests: png_test a 500x400 picture through the stored path, read back
+  the same; pagectl_test 50x20 cells (450x400 px) drawn (failed before
+  the fix), an unwritable dir failing once and said once, 120 big
+  pictures kept under 64 MB with the oldest gone.
+- Seen: ctui-web in kitty in a headless sway (scratch runtime / state):
+  gamersnexus.net/cat/news's cards drawn (`pic-*-459x400.png`,
+  `-477x400`, a 1449x400 banner); a local page of 603x400 ones.
+- **The study** (the user: pages with several big pictures feel slow
+  when scrolling): notes/image-perf.md. Scrolling itself is cheap (~0.6
+  ms ctui-web + ~1 ms kitty a line); the time goes on the UI thread when
+  a picture arrives (decode + shrink to 1600 px: a 3000x2000 JPEG 50 ms,
+  35 of it `ctui_wm_imgdec_shrink()`; 91 % of the heavy page's
+  instructions) and when it's first drawn at a size (filter_web 13-46
+  ms, the palette table ~20 ms once), plus a layout per arrival.
+  Proposed p1-p6 (JPEG at turbojpeg's fast factors, a separable
+  fixed-point resampler, the palette table at build time, coalesced
+  layouts, a decode worker, kitty's raw pixels); none started, on the
+  pile. The user: the lag felt while scrolling went with the fix itself
+  (the broken pictures were retried on every draw), the one-time costs
+  are fine for now.
+- Checked: tests 4613/0, SAN (pagectl, png, icons) clean, lint.
+
 Session 141 (2026-10-03): **one web view for every app showing HTML**
 (PLAN.md "Next" item 2). The user asked to bring ctui-mail, ctui-feeds
 and ctui-git up to ctui-web's level in a way that "just works" next

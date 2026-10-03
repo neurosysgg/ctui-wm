@@ -403,6 +403,49 @@ static int chunk(FILE *f, const char *type, const unsigned char *data,
              : -1;
 }
 
+/* raw as a zlib stream of stored (uncompressed) blocks: what
+ * ctui_deflate_compress() declines (past its input cap) still makes a
+ * PNG, ~4 bytes a pixel; NULL out of memory */
+static unsigned char *zlib_stored(const unsigned char *raw, size_t len,
+                                  size_t *out_len) {
+  size_t blocks = len / 65535 + 1;
+  unsigned char *z = malloc(2 + blocks * 5 + len + 4);
+  if (!z) {
+    return NULL;
+  }
+  unsigned char *o = z;
+  *o++ = 0x78;
+  *o++ = 0x01;
+  uint32_t a = 1, b = 0;
+  size_t at = 0;
+  do {
+    size_t n = len - at > 65535 ? 65535 : len - at;
+    *o++ = at + n == len; /* BFINAL, BTYPE 00 */
+    o[0] = (unsigned char)n;
+    o[1] = (unsigned char)(n >> 8);
+    o[2] = (unsigned char)~n;
+    o[3] = (unsigned char)(~n >> 8);
+    o += 4;
+    memcpy(o, raw + at, n);
+    o += n;
+    /* Adler-32, the sums reduced every 5552 bytes (zlib's NMAX) */
+    for (size_t i = 0; i < n;) {
+      size_t end = n - i > 5552 ? i + 5552 : n;
+      for (; i < end; i++) {
+        a += raw[at + i];
+        b += a;
+      }
+      a %= 65521;
+      b %= 65521;
+    }
+    at += n;
+  } while (at < len);
+  be32(o, b << 16 | a);
+  o += 4;
+  *out_len = (size_t)(o - z);
+  return z;
+}
+
 int ctui_wm_icons_write_png(const char *path, const unsigned char *rgba, int w,
                             int h) {
   if (w <= 0 || h <= 0) {
@@ -411,12 +454,19 @@ int ctui_wm_icons_write_png(const char *path, const unsigned char *rgba, int w,
   /* each row starts with its filter type: 0, none */
   size_t row = (size_t)w * 4, raw_len = (row + 1) * (size_t)h;
   unsigned char *raw = malloc(raw_len);
+  if (!raw) {
+    return -1;
+  }
   for (int y = 0; y < h; y++) {
     raw[(row + 1) * (size_t)y] = 0;
     memcpy(raw + (row + 1) * (size_t)y + 1, rgba + row * (size_t)y, row);
   }
   size_t z_len;
   unsigned char *z = ctui_deflate_compress(raw, raw_len, &z_len);
+  if (!z) {
+    /* past ctui's cap (a page's picture): stored, kitty reads it once */
+    z = zlib_stored(raw, raw_len, &z_len);
+  }
   free(raw);
   if (!z) {
     return -1;

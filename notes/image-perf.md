@@ -1,0 +1,112 @@
+# Pictures and scrolling: where the time goes (session 142)
+
+The user: "pages with multiple (large) images are a bit slow when
+scrolling". A profile, nothing changed by it (the steps below are
+proposals, not started). Measured the same session as the big-picture
+fix (a picture past ~362x362 px drew as the broken icon: PNG writer).
+
+## Setup
+
+- A headless sway (1600x1000), kitty (font 11: 9x20 px cells), ctui-web
+  in win95's look, scratch XDG_RUNTIME_DIR / XDG_STATE_HOME; a local
+  `python3 -m http.server`. Keys through `kitten @ send-text`, CPU from
+  /proc/PID/stat (ctui-web and kitty apart), callgrind on ctui-web for
+  the split, a scratch bench linking `plugins/img/imgdec.o`,
+  `src/look/filter.o` and `src/xdg/icons.o` for native times (-O2, this
+  machine).
+- Pages: 12 JPEGs 1200x800 shown 600x400; "heavy": 10 JPEGs 3000x2000
+  (900x600), 10 PNGs 800x600, 10 WebPs 1200x800; gamersnexus.net's
+  news list (12 pictures, WebP 600x400).
+
+## What scrolling costs
+
+Once a picture's file is made, scrolling is cheap: a line's step costs
+~0.6 ms in ctui-web and ~1 ms in kitty (300 steps on the heavy page:
+0.18 s / 0.25 s CPU). Each drawn frame asks for each visible picture
+(FNV of its URL, an `access()` on its file, the icon slots' lookup) and
+writes its placeholder cells -- all small.
+
+The time goes at two moments, both **on the UI thread**, so input waits
+for them:
+
+1. **A picture arrives** (its fetch done: `page_take()` ->
+   `pic_decode()`): decoded and scaled down to fit
+   `CTUI_WM_PAGE_PIC_MAX` (1600 px), then the whole page is laid out
+   again (its natural size is new to the markup; `pics_ask()` walks every
+   picture's URL again). On the heavy page **91 % of all instructions**
+   were here; `ctui_wm_imgdec_shrink()` alone 46 %.
+
+   | picture | decode (incl. shrink) |
+   |---|---|
+   | JPEG 3000x2000 | 50 ms (turbojpeg at 5/8: 15 ms, shrink 1875 -> 1600: ~35 ms) |
+   | PNG 800x600 | 15 ms |
+   | WebP 1200x800 | 4 ms |
+   | JPEG 1200x800 | 1.5 ms |
+
+   turbojpeg's own times for the 3000x2000 one: 1/1 9.0 ms, **5/8 14.9
+   ms** (the odd factors' scaled IDCT is slower than none), 1/2 5.8 ms,
+   1/4 4.5 ms.
+
+2. **A picture is first drawn at a size** (scrolled into view, a resize,
+   another cell size): `picture_file()` fits it to the box's pixels
+   (`fitted()` -> `ctui_wm_filter_web()`: an area-average downscale in
+   float, then Floyd-Steinberg onto the halftone palette) and writes the
+   PNG; kitty then reads and decodes it.
+
+   | step (603x400 px box) | time |
+   |---|---|
+   | filter_web from 1600x1066 | 25-46 ms |
+   | filter_web from 1200x800 / 800x600 | 13-15 ms |
+   | the palette's 32K table, first picture only | ~20 ms of the above |
+   | PNG written (stored, past ctui's deflate cap) | 2 ms |
+   | a 200x150 one: filter + ctui's deflate | 7-15 ms |
+
+   callgrind's split of filter_web: `downscale` 57 %, the table's
+   `nearest()` 27 % (once), `quantize` 16 %.
+
+So a screenful bringing three new pictures in hitches ~50-100 ms, and
+while a page's pictures stream in, each one blocks input 2-50 ms plus a
+layout. That is the "slow when scrolling" -- not the scrolling itself.
+
+Memory: kept pictures are RGBA at up to 1600 px (1600x1066 = 6.8 MB
+each); the heavy page's ctui-web peaked at 159 MB. The files kitty reads
+are in the runtime dir's tmpfs; big ones are now stored uncompressed
+(~4 bytes a pixel, 0.7-2.3 MB on gamersnexus), so pagectl keeps 64 MB of
+them at most (session 142, with the fix).
+
+## Proposed steps (biggest win for the effort first)
+
+- **p1. JPEG at a fast factor** (`jpeg_rgba()`, ~10 lines): take the
+  smallest of 1/1, 1/2, 1/4, 1/8 that is still >= ~3/4 of the wanted
+  size and skip shrink when it's within the cap (1500 px for a 1600 cap
+  is fine: the boxes are smaller). 3000x2000: 50 ms -> ~6 ms.
+- **p2. A separable fixed-point area resampler** for both
+  `ctui_wm_imgdec_shrink()` and filter.c's `downscale()` (each column's
+  span and edge weights once, a horizontal pass then a vertical one, in
+  integers): the same result, ~5-10x less (shrink ~35 ms, downscale
+  10-30 ms per picture). The plugin and src/look each have a copy today;
+  one shared helper needs a deps.py line.
+- **p3. The palette table** made at build time (or a faster nearest):
+  ~20 ms off the first picture of each run.
+- **p4. Coalesce the layouts**: several pictures arriving between two
+  draws lay out once (`view_relayout()` only marks; check that a render
+  doesn't come between each); skip it when the box's size is already
+  fixed by width / height (or CSS) and the aspect doesn't matter.
+- **p5. Off the UI thread**: decode (and fit + write) in a worker; the
+  page takes the result through a pipe in the poll loop, the picture
+  shows its sunken box meanwhile. Ends the hitches whatever the size;
+  the biggest change (the decoders are per-handle, reentrant).
+- **p6. kitty's raw pixels** (ctui: `f=32` from the file, or shared
+  memory `t=s`) instead of a PNG: no PNG written here and none decoded
+  in kitty. ctui work.
+
+p1-p3 are small and local; with them the arrival of a big JPEG drops to
+~10 ms and a first draw to a few ms, which may be enough without p5.
+
+## Also seen
+
+- A killed ctui-web (its kitty killed) leaves its `pic-*.png` in the
+  runtime dir (cleared only at a normal exit); a later run with the same
+  URLs and sizes reuses them.
+- gamersnexus's 600x400 cards are drawn 459x400 (the page's CSS box),
+  stretched: what the page asks for (object-fit fill), not a bug here.

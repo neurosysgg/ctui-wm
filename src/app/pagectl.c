@@ -132,23 +132,70 @@ static uint32_t mix(uint32_t over, int share, uint32_t under) {
 
 /* --- pictures --- */
 
-/* the picture files made, oldest first: past PICS_KEPT the oldest goes
- * (kitty has read it; one asked for again is made again) */
+/* the picture files made, oldest first: past PICS_KEPT of them or
+ * PICS_BYTES in all (they're in the runtime dir's tmpfs, a big one ~4
+ * bytes a pixel: icons.h) the oldest go (kitty has read them; one asked
+ * for again is made again) */
 #define PICS_KEPT 256
+#define PICS_BYTES (64L << 20)
 static char *g_pics[PICS_KEPT];
+static long g_pic_bytes[PICS_KEPT];
 static int g_npics;
+static long g_pics_total;
 
 static void pics_note(const char *path) {
-  if (g_npics == PICS_KEPT) {
+  struct stat st;
+  long bytes = stat(path, &st) == 0 ? (long)st.st_size : 0;
+  while (g_npics &&
+         (g_npics == PICS_KEPT || g_pics_total + bytes > PICS_BYTES)) {
     unlink(g_pics[0]);
     free(g_pics[0]);
-    memmove(g_pics, g_pics + 1, (PICS_KEPT - 1) * sizeof *g_pics);
+    g_pics_total -= g_pic_bytes[0];
+    memmove(g_pics, g_pics + 1, (size_t)(g_npics - 1) * sizeof *g_pics);
+    memmove(g_pic_bytes, g_pic_bytes + 1,
+            (size_t)(g_npics - 1) * sizeof *g_pic_bytes);
     g_npics--;
   }
   char *p = strdup(path);
   if (p) {
+    g_pic_bytes[g_npics] = bytes;
     g_pics[g_npics++] = p;
+    g_pics_total += bytes;
   }
+}
+
+/* the picture files that couldn't be made, newest last: not tried again
+ * on every draw, said once */
+#define FAILS_KEPT 64
+static char *g_fails[FAILS_KEPT];
+static int g_nfails;
+/* the one the last ctui_wm_pagectl_animation() failed on first */
+static char g_failed[4096];
+
+static int failed_before(const char *path) {
+  for (int i = 0; i < g_nfails; i++) {
+    if (!strcmp(g_fails[i], path)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static void fail_note(const char *path) {
+  if (g_nfails == FAILS_KEPT) {
+    free(g_fails[0]);
+    memmove(g_fails, g_fails + 1, (FAILS_KEPT - 1) * sizeof *g_fails);
+    g_nfails--;
+  }
+  char *p = strdup(path);
+  if (p) {
+    g_fails[g_nfails++] = p;
+  }
+  snprintf(g_failed, sizeof g_failed, "%s", path);
+}
+
+const char *ctui_wm_pagectl_failed(void) {
+  return g_failed[0] ? g_failed : NULL;
 }
 
 void ctui_wm_pagectl_pictures_clear(void) {
@@ -157,6 +204,12 @@ void ctui_wm_pagectl_pictures_clear(void) {
     free(g_pics[i]);
   }
   g_npics = 0;
+  g_pics_total = 0;
+  for (int i = 0; i < g_nfails; i++) {
+    free(g_fails[i]);
+  }
+  g_nfails = 0;
+  g_failed[0] = 0;
 }
 
 /* rgba (w x h) into out (pw x ph) as CSS's object-fit says: stretched,
@@ -234,15 +287,19 @@ static int picture_file(const unsigned char *rgba, int w, int h, uint64_t key,
   if (access(path, R_OK) == 0) {
     return 0;
   }
-  mkdir(ctui_wm_runtime_dir(), 0700);
-  unsigned char *out = malloc((size_t)pw * (size_t)ph * 4);
-  if (!out) {
+  if (failed_before(path)) {
     return -1;
   }
-  int rc = fitted(rgba, w, h, fit, (int)pw, (int)ph, out);
+  mkdir(ctui_wm_runtime_dir(), 0700);
+  unsigned char *out = malloc((size_t)pw * (size_t)ph * 4);
+  int rc = out ? fitted(rgba, w, h, fit, (int)pw, (int)ph, out) : -1;
   rc = rc ? rc : ctui_wm_icons_write_png(path, out, (int)pw, (int)ph);
   free(out);
   if (rc != 0) {
+    ctui_logf(E_WRN,
+              "[CTUI_WM:PAGECTL] - can't make %s (%dx%d px at %ldx%ld)\n", path,
+              w, h, pw, ph);
+    fail_note(path);
     return -1;
   }
   pics_note(path);
@@ -255,6 +312,7 @@ unsigned ctui_wm_pagectl_animation(const unsigned char *rgba, int w, int h,
                                    int rows) {
   /* each fit its own files */
   key ^= (uint64_t)fit * 0x9e3779b97f4a7c15ULL;
+  g_failed[0] = 0;
   int cw, ch;
   if (!rgba || !ctui_wm_drawn_on() || ctui_wm_drawn_cell_px(&cw, &ch) != 0 ||
       cols < 1 || rows < 1) {

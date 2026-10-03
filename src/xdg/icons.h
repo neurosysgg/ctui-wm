@@ -104,8 +104,9 @@ const char *ctui_wm_icons_pixmap(CTUI_WM_ICONS *ic, const unsigned char *rgba,
 const char *ctui_wm_icons_png(CTUI_WM_ICONS *ic, const unsigned char *png,
                               size_t len);
 
-/* w x h RGBA as a PNG file (8-bit RGBA, no filtering, ctui's DEFLATE);
- * 0 on success */
+/* w x h RGBA as a PNG file (8-bit RGBA, no filtering, ctui's DEFLATE;
+ * past its input cap, ~362x362 px, stored blocks uncompressed); 0 on
+ * success */
 int ctui_wm_icons_write_png(const char *path, const unsigned char *rgba, int w,
                             int h);
 

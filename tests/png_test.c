@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 static unsigned char *slurp(const char *path, size_t *len) {
@@ -87,6 +88,23 @@ static void test_ours(void) {
                        h == 3 && memcmp(got, px, sizeof px) == 0,
                    "our writer's PNG (ctui's deflate) reads back the same");
   free(got);
+  /* past ctui_deflate_compress()'s cap (a page's picture): stored
+   * blocks, many of them, still the same pixels */
+  int bw = 500, bh = 400;
+  unsigned char *big = malloc((size_t)bw * (size_t)bh * 4);
+  for (size_t i = 0; big && i < (size_t)bw * (size_t)bh * 4; i++) {
+    big[i] = (unsigned char)(i * 131 + i / 977);
+  }
+  got = NULL;
+  struct stat st;
+  CTUI_TEST_ASSERT(
+      big && ctui_wm_icons_write_png(path, big, bw, bh) == 0 &&
+          stat(path, &st) == 0 && st.st_size > (off_t)bw * bh * 4 &&
+          ctui_wm_png_load(path, &got, &w, &h) == 0 && w == bw && h == bh &&
+          memcmp(got, big, (size_t)bw * (size_t)bh * 4) == 0,
+      "%dx%d px, past deflate's cap: stored, reads back the same", bw, bh);
+  free(got);
+  free(big);
   unlink(path);
 }
 

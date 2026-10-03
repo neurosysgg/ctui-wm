@@ -29,6 +29,8 @@ screen), `REVIEW.md` session 47's code review (all fixed),
 `json-cache-engine.md` the JSON index/cache engine idea (parked),
 `web-subset.md` the HTML/CSS subset study (w0-w3), `music-streaming.md`
 the music services study (Apple Music via Cider),
+`image-perf.md` where ctui-web's picture time goes (session 142's
+profile, steps p1-p6 not started),
 `ts-engine.md` the strict-TypeScript engine idea and what binding it
 to our DOM/CSS takes (s0-s3, nothing built), `js-subset.md` which
 JavaScript pages use and how much is sugar (j0-j3, nothing built).

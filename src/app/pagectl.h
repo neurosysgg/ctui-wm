@@ -58,7 +58,12 @@ unsigned ctui_wm_pagectl_animation(const unsigned char *rgba, int w, int h,
                                    int gap0, const CTUI_WM_IMAGE_FRAME *more,
                                    int nmore, int fit, uint64_t key, int cols,
                                    int rows);
-/* the picture files this process made removed (at exit) */
+/* the file the last ctui_wm_pagectl_animation() couldn't make, the
+ * first time it couldn't (later calls skip it: 0 without trying), else
+ * NULL: what a caller says once */
+const char *ctui_wm_pagectl_failed(void);
+/* the picture files this process made removed (at exit), the failed
+ * ones forgotten */
 void ctui_wm_pagectl_pictures_clear(void);
 
 /* the colours a page's backgrounds are painted in, on paper, by their

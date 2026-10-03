@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 static const char PAGE[] =
     "<p>Find: <input placeholder=x size=2> <button>Go</button></p>"
@@ -512,6 +513,79 @@ static void test_animation(void) {
   drawn_end();
 }
 
+/* a page-sized picture (past ctui's deflate cap: the broken-picture icon
+ * on every big one, session 142) is drawn; one that can't be written
+ * fails once, said once, and isn't tried on every draw */
+static void test_big_and_failed(void) {
+  drawn_begin();
+  static unsigned char px[8 * 8 * 4];
+  for (size_t i = 0; i < sizeof px; i++) {
+    px[i] = (unsigned char)(i * 29);
+  }
+  char path[512];
+  snprintf(path, sizeof path, "%s/ctui-wm/pic-%016x-450x400.png", g_drawn_root,
+           0x55);
+  unsigned id = ctui_wm_pagectl_animation(px, 8, 8, 0, NULL, 0,
+                                          CTUI_WM_CSS_FIT_FILL, 0x55, 50, 20);
+  int w = 0, h = 0;
+  CTUI_TEST_ASSERT(
+      id && !ctui_wm_pagectl_failed() && ctui_wm_png_size(path, &w, &h) == 0 &&
+          w == 450 && h == 400,
+      "50 x 20 cells (450 x 400 px): its file made, drawn (%dx%d)", w, h);
+  char dir[512];
+  snprintf(dir, sizeof dir, "%s/ctui-wm", g_drawn_root);
+  chmod(dir, 0500);
+  int first = ctui_wm_pagectl_animation(px, 8, 8, 0, NULL, 0,
+                                        CTUI_WM_CSS_FIT_FILL, 0x56, 3, 1) == 0;
+  const char *f = ctui_wm_pagectl_failed();
+  int said = f && strstr(f, "pic-0000000000000056-27x20.png");
+  int again = ctui_wm_pagectl_animation(px, 8, 8, 0, NULL, 0,
+                                        CTUI_WM_CSS_FIT_FILL, 0x56, 3, 1) == 0;
+  chmod(dir, 0700);
+  CTUI_TEST_ASSERT(first && said && again && !ctui_wm_pagectl_failed(),
+                   "can't be written: 0, its path said the first time, not "
+                   "the next");
+  ctui_wm_pagectl_pictures_clear();
+  drawn_end();
+}
+
+/* big pictures' files (stored, ~720 KB at 450 x 400 px) kept to 64 MB in
+ * all: the oldest go, the newest stay */
+static void test_pics_bytes(void) {
+  drawn_begin();
+  static unsigned char px[8 * 8 * 4];
+  memset(px, 200, sizeof px);
+  int n = 120;
+  for (int i = 0; i < n; i++) {
+    ctui_wm_pagectl_animation(px, 8, 8, 0, NULL, 0, CTUI_WM_CSS_FIT_FILL,
+                              0x1000 + (uint64_t)i, 50, 20);
+  }
+  long total = 0;
+  int kept = 0;
+  for (int i = 0; i < n; i++) {
+    char path[512];
+    snprintf(path, sizeof path, "%s/ctui-wm/pic-%016x-450x400.png",
+             g_drawn_root, 0x1000 + i);
+    struct stat st;
+    if (stat(path, &st) == 0) {
+      total += (long)st.st_size;
+      kept++;
+    }
+  }
+  char first[512], last[512];
+  snprintf(first, sizeof first, "%s/ctui-wm/pic-%016x-450x400.png",
+           g_drawn_root, 0x1000);
+  snprintf(last, sizeof last, "%s/ctui-wm/pic-%016x-450x400.png", g_drawn_root,
+           0x1000 + n - 1);
+  CTUI_TEST_ASSERT(total <= 64L << 20 && kept > 50 && kept < n &&
+                       access(first, F_OK) != 0 && access(last, F_OK) == 0,
+                   "%d big pictures: %d files kept, %ld KB (64 MB at most), "
+                   "the oldest gone",
+                   n, kept, total >> 10);
+  ctui_wm_pagectl_pictures_clear();
+  drawn_end();
+}
+
 /* CSS's object-fit: a 4 x 2 picture (red left, blue right) in a box 2
  * cells by 1 (18 x 20 px): contain leaves room above and below, cover
  * cuts its middle */
@@ -623,6 +697,8 @@ int main(void) {
   test_bases();
   test_pictures();
   test_animation();
+  test_big_and_failed();
+  test_pics_bytes();
   test_fit();
   ctui_wm_markup_view_free(&g_v);
   ctui_compositor_free(g_comp);

@@ -6,7 +6,16 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-03, session 141)
+## State (2026-10-03, session 142)
+
+Session 142 (HISTORY.md): **big pictures drawn** -- every picture past
+~362x362 px showed the broken-picture icon (the PNG writer took ctui's
+deflate cap as a failure): stored blocks past the cap, a failure said
+once (log + dev console), picture files kept to 64 MB. Tests 4613/0,
+SAN, lint. Then **a picture-speed study** (notes/image-perf.md): the
+time is decode + shrink on arrival and the fit + dither on first draw,
+both on the UI thread; steps p1-p6 on the pile (the user: the scrolling
+lag went with the fix, the one-time costs are fine for now). Committed.
 
 Session 141 (HISTORY.md): **one web view for the apps showing HTML** --
 `src/app/webview.{c,h}` sets a page up and draws it as ctui-web does
@@ -16,7 +25,7 @@ content blocked, `L` asks: this mail / always from the sender),
 ctui-feeds (item text at its link + linked pages) and ctui-git (READMEs
 at their raw URL, cards) all draw through it, so what ctui-web learns
 they get on the next build (the user's pick over a .so plugin). Tests
-4609/0. Not yet seen in a real kitty by the user. Uncommitted.
+4609/0. User-confirmed ("looks good"), committed 2c22597.
 
 Session 140 (HISTORY.md): **ctui-web v1** -- the leftovers triaged with
 the user, the v1 ones built and committed one by one: local files (and
@@ -1836,6 +1845,13 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   bar and toolbar folded away so the page gets the rows, shown again
   while the pointer is at the top (or a key) -- Zen's compact mode. Not
   planned.
+
+- **ctui-web picture speed** (session 142, notes/image-perf.md
+  "Proposed steps"; not started): p1-p3 small (JPEG at turbojpeg's fast
+  factors, a separable fixed-point resampler, the palette table at build
+  time), p4-p6 bigger (coalesced layouts, a decode worker, kitty's raw
+  pixels). The user (session 142): the lag felt while scrolling went
+  with the big-picture fix; the one-time costs are fine for now.
 
 - **ctui-web after v1** (user, session 140; not planned): cookie
   management (a list to look at and remove, once more are kept), user

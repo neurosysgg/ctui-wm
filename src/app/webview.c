@@ -57,8 +57,15 @@ static unsigned picture(void *ctx, int img, int cols, int rows) {
   const CTUI_WM_MARKUP_IMAGE *im;
   int n = pp->view.doc ? ctui_wm_markup_images(pp->view.doc, &im) : 0;
   int fit = img >= 0 && img < n ? im[img].fit : CTUI_WM_CSS_FIT_FILL;
-  return ctui_wm_pagectl_animation(c->rgba, c->w, c->h, c->gap0, c->more,
-                                   c->nmore, fit, key, cols, rows);
+  unsigned id = ctui_wm_pagectl_animation(c->rgba, c->w, c->h, c->gap0, c->more,
+                                          c->nmore, fit, key, cols, rows);
+  const char *failed = id ? NULL : ctui_wm_pagectl_failed();
+  if (failed) {
+    ctui_wm_page_msg(pp, CTUI_WM_PAGE_WARN,
+                     "picture %s (%dx%d) can't be drawn: %s", c->url, c->w,
+                     c->h, failed);
+  }
+  return id;
 }
 
 static void colours(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p) {
