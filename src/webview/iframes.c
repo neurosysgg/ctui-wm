@@ -183,6 +183,7 @@ void ctui_wm_iframes_draw(CTUI_WM_PAGE *top, CTUI_WIDGET *self,
     CTUI_WM_PAGE *p = &f->page;
     p->view.clock_ms = clock_ms;
     if (p->view.doc) {
+      ctui_wm_page_settle(p);
       /* the box's top scrolled away: the page's from as far down */
       int top_was = p->view.top;
       p->view.top += first - box->first;

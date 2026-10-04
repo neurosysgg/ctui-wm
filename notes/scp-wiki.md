@@ -156,6 +156,11 @@ Footnotes already work as anchors, which is enough.
   classes are Wikidot's own, so a site check keeps other pages
   unaffected.
 
+**Built** (session 144, `src/markup/widgets.c`): k1 and k2 as a table
+with one Wikidot row, matched by the markup's shape (so reader mode
+keeps them, the tab view taken whole), and t1 (`:target`, restyled on a
+`#` link only where a page's CSS uses it).
+
 These rules are "site shims" in C: what js-subset's j3 calls library
 shims, but with no engine behind them. They give most of what a
 browser shows on this wiki.

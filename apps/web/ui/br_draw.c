@@ -332,6 +332,15 @@ static int control_says(CTUI_WM_PAGE *p, int ln, char *what, size_t cap) {
     return 0;
   }
   const char *nm = ctui_wm_dom_name(d, e);
+  int w = ctui_wm_markup_widget_kind(d, e);
+  if (w) {
+    snprintf(what, cap, "%s",
+             w == CTUI_WM_MARKUP_WIDGET_OPEN    ? "▸ opens this section"
+             : w == CTUI_WM_MARKUP_WIDGET_CLOSE ? "▾ closes this section"
+                                                : "a tab: Enter or a click "
+                                                  "shows it");
+    return 1;
+  }
   if (!strcmp(nm, "summary")) {
     int open = ctui_wm_dom_attr(d, d->nodes[e].parent, "open") != NULL;
     snprintf(what, cap,
@@ -429,6 +438,8 @@ static int status_what(char *what, size_t cap, int netscape) {
     snprintf(what, cap, "%s — frame: %s  (w: the next frame)", g_wv.page.title,
              ctui_wm_panes_name());
 
+  } else if (g_wv.page.cur.url && g_wv.page.app) {
+    snprintf(what, cap, "%s — an app: it needs JavaScript", g_wv.page.title);
   } else if (g_wv.page.cur.url) {
     snprintf(what, cap, "%s%s", g_wv.page.title,
              g_wv.page.reader ? "" : "  (the whole page: r for reader mode)");

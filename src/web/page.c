@@ -337,6 +337,7 @@ int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
       p->form_reader = reader;
       p->field = -1;
     }
+    ctui_wm_markup_state_target(&p->form, frag_of(s->url));
     doc = ctui_wm_markup_page_as(
         u.s, u.len, reader, &info,
         &(CTUI_WM_CSS_LINKED){.get = ctui_wm_page_linked_get, .ctx = &l},
@@ -353,6 +354,7 @@ int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
   snprintf(p->title, sizeof p->title, "%s",
            info.title[0] ? info.title : s->url);
   snprintf(p->target, sizeof p->target, "%s", info.target);
+  p->app = info.app;
   if (!info.base[0] ||
       ctui_wm_url_join(s->url, info.base, p->base, sizeof p->base) != 0) {
     snprintf(p->base, sizeof p->base, "%s", s->url);
@@ -550,7 +552,12 @@ int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url) {
     stack_clear(p->fwd, &p->nfwd);
     free(p->cur.url);
     p->cur.url = u;
-    ctui_wm_markup_view_anchor(&p->view, frag_of(url));
+    if (ctui_wm_markup_uses_target(p->view.doc) && p->cur.body) {
+      /* its :target rules: restyled, then gone to it */
+      p->restyle = 2;
+    } else {
+      ctui_wm_markup_view_anchor(&p->view, frag_of(url));
+    }
     visit(p, url);
     return 0;
   }
@@ -912,7 +919,7 @@ static int control_did(CTUI_WM_PAGE *p, int what, CTUI_WM_MARKUP_DID *did) {
   switch (what) {
   case CTUI_WM_MARKUP_DO_CHANGED:
     /* parsed again where it is: the same view, the same link selected */
-    ctui_wm_page_parse_cur(p, p->view.top, p->view.sel);
+    ctui_wm_page_restyle(p);
     break;
   case CTUI_WM_MARKUP_DO_TEXT:
     p->field = did->node;
@@ -979,8 +986,24 @@ int ctui_wm_page_pick(CTUI_WM_PAGE *p, int link, int item) {
                 CTUI_WM_MARKUP_DO_CHANGED) {
     return CTUI_WM_PAGE_NONE;
   }
-  ctui_wm_page_parse_cur(p, p->view.top, link);
+  p->view.sel = link;
+  ctui_wm_page_restyle(p);
   return CTUI_WM_PAGE_DONE;
+}
+
+void ctui_wm_page_restyle(CTUI_WM_PAGE *p) { p->restyle = p->cur.body != NULL; }
+
+int ctui_wm_page_settle(CTUI_WM_PAGE *p) {
+  if (!p->restyle) {
+    return 0;
+  }
+  int anchor = p->restyle == 2;
+  p->restyle = 0;
+  int refreshes = p->refreshes;
+  ctui_wm_page_parse_cur(p, anchor ? -1 : p->view.top,
+                         anchor ? -1 : p->view.sel);
+  p->refreshes = refreshes;
+  return 1;
 }
 
 int ctui_wm_page_follow_url(CTUI_WM_PAGE *p, const char *l) {

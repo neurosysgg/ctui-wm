@@ -129,6 +129,25 @@ before it as one of these menus: Enter on that link, or a click, opens
 it; an item follows its link. `ctui-web dump URL --all --frames` lists
 the menus a page has.
 
+**Pages that hide parts of themselves** show them as their scripts
+would, with no script run:
+- **The SCP wiki's widgets** (Wikidot): a collapsible ("+ Show log",
+  "Open Document") and a tab view ("Iteration 1 · Iteration 2") are Tab
+  stops, in reader mode too. Enter or a click unfolds or folds the block,
+  or shows that tab's panel. Reader mode takes a tab view whole, with its
+  tab bar, not only the panel showing.
+- **CSS-only tabs and drawers** (`:target`): the element a URL's `#name`
+  points at is styled as the page says. Opening `page#two`, or following
+  a `#two` link on a page whose CSS uses `:target`, shows that panel, and
+  back goes to the one before.
+- A **slide-in menu** parked off the side of the page (`left: -25rem`) is
+  left out. A sidebar a page places in the margin its article leaves for
+  it (the SCP wiki's, wide) sits beside the article, as in a browser.
+- An **app** (a page that is only a mount point and scripts: Spotify,
+  Discord, Bluesky, Instagram) shows what its metadata says it is: its
+  name, by whom, a line about it, and that it builds itself with
+  JavaScript. The status bar says "an app: it needs JavaScript".
+
 **Forms** work (whole page, `r`): a page's text fields, check boxes,
 radio buttons, drop-downs and buttons are stops for Tab like its links
 (the status bar says what each does), and so are a `<details>`'

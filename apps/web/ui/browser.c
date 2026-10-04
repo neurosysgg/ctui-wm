@@ -348,6 +348,18 @@ static void remember(void) {
   ctui_wm_web_recent_add(&g_recent, u, g_wv.page.title, (long long)time(NULL));
 }
 
+/* image-perf.md p4: while a page's pictures and sheets stream in, each
+ * one's arrival would draw -- and lay the page out again (~9 ms on a big
+ * article) -- on its own; drawn once a tick instead, the layouts with it */
+static long long g_fetch_drawn; /* when a fetch's result was last drawn */
+static int g_fetch_owed;        /* one came since: the next tick draws */
+
+static long long now_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
 static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   (void)ev;
@@ -364,6 +376,12 @@ static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   remember();
   ctui_wm_web_br_title();
+  long long now = now_ms();
+  if (now - g_fetch_drawn < TICK_MS) {
+    g_fetch_owed = 1;
+    return 0;
+  }
+  g_fetch_drawn = now;
   return 1;
 }
 
@@ -371,8 +389,12 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   (void)ev;
   /* the toolbar's stop turns back into reload once a fetch is gone */
-  int changed = g_shown_job != g_wv.page.job;
+  int changed = g_shown_job != g_wv.page.job || g_fetch_owed;
   g_shown_job = g_wv.page.job;
+  if (g_fetch_owed) {
+    g_fetch_owed = 0;
+    g_fetch_drawn = now_ms();
+  }
   /* the drawn chrome's throbber turns and its progress bar fills while
    * the page and its sheets come */
   long long got, total;

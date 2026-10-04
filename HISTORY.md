@@ -1940,6 +1940,65 @@ differ (the sidebar beside the entry at 140, gone at 80); the frames
 tier checked on SCP-173. Tests 4631/0, SAN (css, markup), lint, fuzz
 css 3 min + markup 2 min clean. The ≡ button still does nothing until
 t1 (`:target`, set 2).
+Committed 4adefea (the user: "confirmed working, commit and carry on").
+Then **set 2 (v2b)**, built in one go:
+- **The batched restyle** (`ctui_wm_page_restyle()` / `_settle()`,
+  page.h): a state change (a control, a site widget, a new `:target`)
+  marks the page; the web view settles each page it draws (webview.c
+  twice, iframes.c, panes.c) -- one parse for the changes before a draw,
+  the view where it was (or at the fragment). Tests settle as the view
+  does (page_test's `settle()`).
+- **p4** (image-perf.md): measured first -- the Van Gogh article parses
+  in 85 ms, lays out in 8.8 ms, and every fetch wakeup drew (a layout per
+  arriving picture). ctui-web's `on_fetch` now draws at most once a tick
+  (125 ms) while results stream in, the tick drawing what's owed. The
+  "box already sized" skip wasn't built (a picture arriving still swaps
+  alt text for its box).
+- **t1, `:target`**: `CTUI_WM_MARKUP_STATE.target` (the fragment, %XX
+  decoded; `ctui_wm_markup_state_target()`), applied as `CTUI_WM_DOM.target`
+  (an id, else an `<a name>`); select.c's PC_TARGET / PC_TARGET_WITHIN;
+  the cascade notes a sheet using it (`CTUI_WM_CSS_STYLES.targets` ->
+  `ctui_wm_markup_uses_target()`). page.c sets the target from the URL at
+  every parse; a same-document `#x` restyles (restyle 2: then to the
+  anchor) only on pages whose CSS uses it, else it scrolls as before.
+- **k1, k2: site widgets** (`src/markup/widgets.c`, a table, one Wikidot
+  row): a collapsible's `a.collapsible-block-link` and a tab view's
+  `ul.yui-nav` links are controls (their `javascript:;` href dropped,
+  `ctl_open()` takes them); following one sets the halves' `style` / the
+  tabs' `class` + panels' `style` as WIKIDOT.combined.js / YUI would
+  (state edits, `data-open` marking an open block). Matched by the
+  markup's shape, not the address, so reader mode keeps them:
+  the reader no longer counts a widget's parts as chrome (the tab bar's
+  "nav" class, the hidden halves and panels -- inside them only an
+  element's own `display: none` hides), and a pick inside a widget widens
+  to the widget, copied with its own tags (`copy_out()`'s `whole`).
+  ctui-web's status bar: "▸ opens this section" / "▾ closes" / "a tab"
+  (`ctui_wm_markup_widget_kind()`).
+- Found on the way: `display: -moz-inline-stack` (an old Gecko word after
+  `inline-block`, Wikidot's tab bar) won the cascade; css.c now drops a
+  `display` whose words CSS doesn't know (vendor ones kept, `var()`
+  kept), as a browser does. The tabs sit in a row now.
+- **j0** (js-subset.md): the reader's first pass counts letters outside
+  the head / `<noscript>` / `<template>`, scripts (linked, inline bytes),
+  frames and pictures, and reads metadata: `og:title`, `og:description`,
+  `description`, `author` metas, then `application/ld+json` islands
+  (headline / name / mainEntity, author, description; `@graph`, arrays)
+  for what the metas leave open. Fewer than 20 letters, no frames or
+  pictures, and a linked script or 1 KB inline = an app
+  (`CTUI_WM_MARKUP_PAGE.app`, `about` / `by` / `blurb`): shown as a page
+  of its own (name, by, the line, "This page builds itself with
+  JavaScript, which isn't run here.") -- its own markup has nothing to
+  read and its CSS laid the header out wrong (Bluesky's flex body).
+  ctui-web's status: "TITLE — an app: it needs JavaScript". Calibrated
+  on 15 saved app pages (all but X's sign-in page, which has text, are
+  apps); `__NEXT_DATA__` not read (its shape is per site).
+Checked: the 17-page comparison against HEAD's binary (reader + `--all`,
+80 / 140) differs only on SCP-2317 (its tab bar, in a row); pty_harness
+on SCP-2317 (reader: Tab Tab Enter -> clearance level 1's panel), a local
+Wikidot page (tabs and the log, both modes), bsky.app (the app page and
+status). Tests 4662/0 (css :target + display, markup widgets / target /
+app, page :target), SAN (css, markup, page), lint, fuzz markup 5 min +
+css 2 min clean; seeds tests/data/pages/wikidot.html, app.html.
 
 Session 143 (2026-10-03): **web v2 triaged; set 0 (the ctui-web
 cleanup) started**. The SCP study's v2a-c sorted with js-subset,

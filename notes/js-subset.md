@@ -337,7 +337,11 @@ closed, as now.
   (empty body + big scripts = an app); hydrated pages' data islands
   (`__NEXT_DATA__`, `application/ld+json`) read for title/author when
   the HTML is thin. Scheduled beside web v2's set 2 (PLAN.md, session
-  143).
+  143). **Built** (session 144, reader.c): an app is fewer than 20
+  letters of its own, no frames or pictures, and a script; it's shown as
+  its metas' and ld+json islands' name / author / line plus a note, and
+  ctui-web's status bar says it needs JavaScript. `__NEXT_DATA__` not
+  read (per-site shapes).
 - **j1. The host subset in C** (ts-engine's s0 -- live tree, events --
   plus s1's binding layer, with the WebIDL names as the second façade
   that note foresaw): the "has to exist" and "cheap" groups, XHR onto

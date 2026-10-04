@@ -11,8 +11,13 @@ leaves this file.
 Session 144 (HISTORY.md): **web v2 set 1 (v2a) done**: l1 (an
 off-screen drawer is gone) and l2 (an absolute box in the gap the next
 block's margin leaves floats there): SCP's sidebar beside the entry at
-wide widths, gone at narrow ones; other real pages unchanged. Tests
-4631/0, SAN, lint, fuzz clean. Not yet seen by the user in kitty.
+wide widths, gone at narrow ones; user-confirmed, committed 4adefea.
+Then **set 2 (v2b) built**: the batched restyle (a state change parses
+once at the next draw), p4 (ctui-web draws fetch results once a tick),
+t1 `:target`, k1 / k2 Wikidot's collapsibles and tab views as controls
+(reader mode too), an unknown `display` word dropped, j0 (an app shown as
+what its metadata says). Tests 4662/0, SAN, lint, fuzz clean.
+Uncommitted, not yet seen by the user.
 
 Session 143 (HISTORY.md): **web v2 triaged** into sets 0-4 ("Web v2"
 below, agreed); **set 0, the ctui-web cleanup, started**: `base/buf.h`,
@@ -519,8 +524,9 @@ here (user, session 139)**:
    (a newsletter: "remote content blocked", `L`), ctui-feeds on an item
 **Web v2** (triaged session 143, the user's go): "ctui-web as a 90s
 browser" > "Web v2" below, sets 0-4. **Sets 0 and 1 are done**
-(sessions 143-144); **next: set 2, v2b** (the batched restyle with
-image-perf's p4, k1 collapsibles, t1 `:target`, k2 tab views, j0).
+(sessions 143-144), **set 2 built** (session 144, the user's look
+first: SCP-2317's tabs, a collapsible on SCP-1228, a CSS-only tab page,
+bsky.app); **next: set 3** (the rest of ts-engine's s0).
 
    with pictures and its linked page, ctui-git's GitHub page on a repo
    with badges in its README (`ctui-git --github=kitty`, `b`). Headless:
@@ -777,12 +783,9 @@ widgets, s0 and image-perf's p4. In this order:
    page, then its excerpt) folds into set 2's styles kept per document.
 1. **Set 1, v2a, layout: done** (session 144, HISTORY.md): l1 and l2
    in cascade.c; the reader bug went with set 0.
-2. **Set 2: v2b, element state + restyle, no engine** (~a session+):
-   the batched whole-document restyle (image-perf's p4 folded in: the
-   same batching), then k1 (collapsibles: 42% of entries), t1
-   (`:target`, every site; the ≡ drawer), k2 (tab views); j0 beside it
-   ("needs JS" in the status line, data islands for titles). Site
-   widgets as a small table, one Wikidot row (MediaWiki's later).
+2. **Set 2, v2b: built** (session 144, HISTORY.md): the batched
+   restyle, p4, t1, k1, k2, j0. Not done from it: MediaWiki's row in the
+   site widgets (later), p4's "box already sized" skip, `__NEXT_DATA__`.
 3. **Set 3: the rest of ts-engine's s0** (~2 sessions): handles with
    generations, tree writes, events, a focus order, controls you type
    into; pays without an engine (the inspector edits live, forms take

@@ -133,6 +133,14 @@ static const struct {
      "<input type=submit value=Find></form>"
      "<details><summary>More</summary><p>inside it</p></details>",
      NULL},
+    /* CSS-only tabs (t1): the panel the fragment names shows */
+    {"https://a.test/tabs", "text/html",
+     "<title>Tabs</title><style>.panel { display: none }"
+     " .panel:target { display: block }</style>"
+     "<p><a href=\"#one\">One</a> <a href=\"#two\">Two</a></p>"
+     "<div class=panel id=one>first panel</div>"
+     "<div class=panel id=two>second panel</div>",
+     NULL},
     {"https://a.test/found?q=two+words", "text/html",
      "<title>Found</title><p>results</p>", NULL},
     /* a sign-in form sent by POST, its action's query kept */
@@ -528,7 +536,9 @@ static int settle(CTUI_WM_PAGE *p) {
     }
     poll(&pf, 1, 20);
   }
-  /* drawn: the view lays out (and goes to its anchor) */
+  /* drawn as the web view does: a restyle waiting done, the view laid
+   * out (and gone to its anchor) */
+  ctui_wm_page_settle(p);
   ctui_compositor_clear(g_comp);
   ctui_wm_markup_view_draw(&p->view, &g_w, g_comp);
   return !p->job;
@@ -850,6 +860,33 @@ static void test_form(CTUI_WM_FETCH *fx) {
   CTUI_TEST_ASSERT(ctui_wm_page_back(&p) && settle(&p) &&
                        !has_line(&p, "inside it"),
                    "back: the form page as it came");
+  ctui_wm_page_free(&p);
+}
+
+/* t1: :target matches the fragment's element -- the page opened at it,
+ * a "#" link followed (restyled, gone to it), back again */
+static void test_target(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.reader = 0;
+  ctui_wm_page_open(&p, "https://a.test/tabs#one");
+  settle(&p);
+  CTUI_TEST_ASSERT(has_line(&p, "first panel") && !has_line(&p, "second panel"),
+                   "opened at #one: its panel shows, the other not");
+  CTUI_TEST_ASSERT(ctui_wm_page_open(&p, "https://a.test/tabs#two") == 0 &&
+                       !p.job && p.restyle == 2 && settle(&p) &&
+                       has_line(&p, "second panel") &&
+                       !has_line(&p, "first panel"),
+                   "#two followed: no fetch, restyled, the other panel");
+  CTUI_TEST_ASSERT(ctui_wm_page_back(&p) && settle(&p) &&
+                       has_line(&p, "first panel") &&
+                       !has_line(&p, "second panel"),
+                   "back: #one's panel again");
+  ctui_wm_page_open(&p, "https://a.test/start");
+  settle(&p);
+  CTUI_TEST_ASSERT(ctui_wm_page_open(&p, "https://a.test/start#far") == 0 &&
+                       !p.restyle,
+                   "a page without :target rules: only scrolled");
   ctui_wm_page_free(&p);
 }
 
@@ -1473,6 +1510,7 @@ int main(void) {
   test_go(fx);
   test_aim(fx);
   test_form(fx);
+  test_target(fx);
   test_post(fx);
   test_local(fx);
   test_files(fx);

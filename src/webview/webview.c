@@ -212,6 +212,7 @@ int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
     ctui_wm_drawn_under_clear(&w->under);
     return 0;
   }
+  ctui_wm_page_settle(&w->page);
   if (frames && ctui_wm_iframes_sync(&w->page)) {
     ctui_wm_webview_unhover(w);
   }
@@ -227,6 +228,7 @@ void ctui_wm_webview_draw_page(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p,
                                CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                                CTUI_WM_DRAWN_UNDER *u) {
   p->view.clock_ms = now_ms();
+  ctui_wm_page_settle(p);
   ctui_wm_pagectl_draw(&p->view, self, comp, u, w->paper);
 }
 

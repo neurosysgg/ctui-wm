@@ -256,6 +256,7 @@ void ctui_wm_panes_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
     ctui_widget_init(&p->w, comp); /* its part of comp's cells */
     p->page.view.clock_ms = clock_ms;
     if (p->page.view.doc) {
+      ctui_wm_page_settle(&p->page);
       ctui_wm_pagectl_draw(&p->page.view, &p->w, comp, &p->under, paper);
     } else {
       ctui_wm_drawn_under_clear(&p->under);

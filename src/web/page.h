@@ -170,7 +170,11 @@ typedef struct {
   CTUI_WM_MARKUP_STATE form;
   const char *form_body;
   int form_reader;
-  int field; /* the text field the app asks the text of (FIELD), -1 none */
+  int field;   /* the text field the app asks the text of (FIELD), -1 none */
+  int app;     /* the document is an app (markup.h's CTUI_WM_MARKUP_PAGE) */
+  int restyle; /* the state changed: parsed again when next drawn
+                * (ctui_wm_page_settle()), where it is (1) or at the
+                * fragment (2: a new :target) */
   /* the app's own pages (about:home, ...): url's page as HTML into html
    * (0; shown whole, reader mode or not), another URL to go to instead
    * into to (1: a search sent from the home page), -1 not one of its
@@ -308,6 +312,17 @@ int ctui_wm_page_control(CTUI_WM_PAGE *p, int link);
 int ctui_wm_page_field_text(CTUI_WM_PAGE *p, const char *text);
 /* select link's option item (its menu's) chosen: DONE, or NONE */
 int ctui_wm_page_pick(CTUI_WM_PAGE *p, int link, int item);
+
+/* A change to the document's state (a control worked, the fragment :target
+ * matches) restyles it whole -- parsed, cascaded and laid out again -- but
+ * not at once: the page is marked, and the changes made before it's next
+ * drawn cost one parse (a browser's style recalc per frame; ts-engine.md
+ * s0). The web view settles each page it draws; anyone else reading the
+ * page's view after a change settles it first. */
+void ctui_wm_page_restyle(CTUI_WM_PAGE *p);
+/* the restyle waiting done, the view where it was (its first line, the
+ * link selected): 1 if there was one */
+int ctui_wm_page_settle(CTUI_WM_PAGE *p);
 
 enum {
   CTUI_WM_PAGE_NONE = 0, /* not the page's: the app's key */
