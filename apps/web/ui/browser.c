@@ -56,6 +56,7 @@ char g_addr_text[4096];
 CTUI_ENTRY g_addr = {.buf = g_addr_text, .cap = sizeof g_addr_text};
 int g_editing;
 char g_field_label[64];
+int g_field_secret;
 static char g_infield_text[4096];
 CTUI_ENTRY g_infield = {.buf = g_infield_text, .cap = sizeof g_infield_text};
 int g_infield_row, g_infield_col, g_infield_cols;
@@ -233,6 +234,8 @@ static const char KEYS_PAGE[] =
     "<tr><td>Ctrl+D<td>bookmark the page"
     "<tr><td>K<td>the page's site's cookies: kept signed in, this session, "
     "never, or sign out"
+    "<tr><td>p<td>a saved login filled into the page's login form "
+    "(<code>ctui-web passwords zen</code> reads Zen's)"
     "<tr><td>F10, Alt+F/E/V/G/B/H<td>the menus"
     "<tr><td>q<td>quit</table></body></html>";
 
@@ -412,6 +415,8 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   /* the page's scripts: asked about, their timers */
   changed |= ctui_wm_web_br_scripts_tick();
+  /* a login form its site has saved logins for: said */
+  changed |= ctui_wm_web_br_logins_tick();
   /* a <blink> or <marquee> shown: on with them */
   return changed || ctui_wm_webview_moving(&g_wv);
 }
@@ -541,6 +546,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
 
   ctui_wm_inspector_free();
   ctui_wm_web_br_scripts_free();
+  ctui_wm_web_br_logins_free();
   free(g_bar_under.put);
   free(g_bar_under.next);
   free(g_status_under.put);

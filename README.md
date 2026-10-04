@@ -36,7 +36,7 @@ the `ctui/` submodule (`git clone --recursive`, or `git submodule update
 libpipewire and c-µdsp, vendored as the `c-udsp/` submodule (viz), mbedtls 4 (net:
 the weather's HTTPS), libpng, libjpeg-turbo, giflib and libwebp (img:
 ctui-web's pictures), NSS and SQLite (moz: ctui-mail's saved logins,
-ctui-web's import of Firefox / Zen bookmarks and history). Optional: `pactl`, `rsvg-convert` (SVG icons),
+ctui-web's import of Firefox / Zen bookmarks and history, and its saved logins). Optional: `pactl`, `rsvg-convert` (SVG icons),
 `magick`, `zsh` ([docs/getting-started.md](docs/getting-started.md)).
 
 ## Build and try

@@ -188,6 +188,7 @@ static void bar_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   CTUI_WM_CONTROL field = {.kind = CTUI_WM_CTL_FIELD};
   ctui_wm_web_br_addr_follow();
   g_addr.style = st;
+  g_addr.secret = g_editing == EDIT_FIELD && g_field_secret;
   g_addr.placeholder = g_editing == EDIT_FIELD
                            ? g_field_label
                            : "an address, or words to search";
@@ -261,6 +262,7 @@ void ctui_wm_web_br_bar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   }
   ctui_wm_web_br_addr_follow();
   g_addr.style = st;
+  g_addr.secret = g_editing == EDIT_FIELD && g_field_secret;
   g_addr.placeholder = g_editing == EDIT_FIELD
                            ? g_field_label
                            : "an address, or words to search";

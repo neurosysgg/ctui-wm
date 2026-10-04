@@ -342,6 +342,31 @@ int ctui_wm_page_pick(CTUI_WM_PAGE *p, int link, int item);
  * the form not sent -- DONE; else NONE */
 int ctui_wm_page_field_typed(CTUI_WM_PAGE *p, const char *text, int final);
 
+/* The shown document's login form (page_login.c), for a password store
+ * to fill (ctui-web's saved logins: notes/password-manager.md): its
+ * first password field shown, the user name field before it in the same
+ * form, where the form goes. */
+typedef struct {
+  int pass;         /* the password field's node, */
+  int user;         /* the user name's (-1 none found), */
+  int form;         /* their <form>'s (-1: fields outside one) */
+  unsigned trees;   /* in the tree that was (CTUI_WM_PAGE.trees) */
+  char origin[512]; /* the page's ("https://host[:port]") */
+  char action[512]; /* the form's action's, else the page's */
+  int get;          /* the form goes by GET: the password in the URL */
+} CTUI_WM_PAGE_LOGIN;
+
+/* the shown document's login form into f: 1, or 0 (none shown, or the
+ * page has no origin to match logins to: a file, about:) */
+int ctui_wm_page_login_form(const CTUI_WM_PAGE *p, CTUI_WM_PAGE_LOGIN *f);
+/* f's fields filled as if typed: the user name field (named user_field
+ * in the form when it has one by that name or id, else f's guess; user
+ * NULL: left alone) and the password, each heard as "input" and
+ * "change"; never sent. 0, or -1 (another document by now) */
+int ctui_wm_page_login_fill(CTUI_WM_PAGE *p, const CTUI_WM_PAGE_LOGIN *f,
+                            const char *user_field, const char *user,
+                            const char *pass);
+
 /* The shown document's events (page_events.c; dom.h's dispatch): what the
  * user does is told to the listeners on its tree -- a link or control
  * followed is a "click" on its element first (a listener cancelling it:

@@ -34,6 +34,7 @@ static CTUI_WM_WEB_STATE menu_state(void) {
                              .reader = ctui_wm_web_br_pg()->reader,
                              .source = ctui_wm_web_br_pg()->source,
                              .tree = ctui_wm_inspector_shape() & 1,
+                             .logins = ctui_wm_web_br_logins_count(),
                              .pages = pages,
                              .npages = g_wv.page.cur.url ? n : 0,
                              .here = here,
@@ -80,6 +81,7 @@ void ctui_wm_web_br_menu_bar_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 /* a page's own menu open: the link it drops from, the cell under it */
 static int g_pm_link = -1, g_pm_row, g_pm_col;
+static int g_pm_logins; /* the page's menu is the saved logins' */
 
 /* the drop-down (level 0) or a submenu's widget */
 static CTUI_WIDGET *menu_w(int level) {
@@ -297,11 +299,30 @@ int ctui_wm_web_br_page_menu(int link) {
   }
   p->view.sel = link;
   g_pm_link = link;
+  g_pm_logins = 0;
   g_pm_row = ctui_wm_web_br_pg_w()->y + row + 1;
   g_pm_col = ctui_wm_web_br_pg_w()->x + col;
   ctui_wm_web_menus_open_page(&g_menus, labels, mn->nitems);
   menus_changed();
   return 1;
+}
+
+int ctui_wm_web_br_logins_menu(int link, const char *const *labels, int n) {
+  CTUI_WM_PAGE *p = ctui_wm_web_br_pg();
+  int row = 0, col = 0;
+  if (link >= 0 && ctui_wm_markup_view_link_cell(&p->view, link, &row, &col)) {
+    row = col = 0;
+  }
+  if (link >= 0) {
+    p->view.sel = link;
+  }
+  g_pm_link = link;
+  g_pm_logins = 1;
+  g_pm_row = ctui_wm_web_br_pg_w()->y + row + 1;
+  g_pm_col = ctui_wm_web_br_pg_w()->x + col;
+  ctui_wm_web_menus_open_page(&g_menus, labels, n);
+  menus_changed();
+  return g_menus.open >= 0;
 }
 
 /* what a menu's item does */
@@ -321,6 +342,9 @@ void ctui_wm_web_br_menu_act(int act, int arg) {
     break;
   case CTUI_WM_WEB_ACT_QUIT:
     ctui_app_quit();
+    break;
+  case CTUI_WM_WEB_ACT_LOGINS:
+    ctui_wm_web_br_logins();
     break;
   case CTUI_WM_WEB_ACT_COOKIES:
     ctui_wm_web_br_site_ask();
@@ -387,6 +411,11 @@ void ctui_wm_web_br_menu_act(int act, int arg) {
     ctui_wm_page_open(&g_wv.page, "about:ctui-web");
     break;
   case CTUI_WM_WEB_ACT_PAGE_ITEM: {
+    if (g_pm_logins) {
+      g_pm_logins = 0;
+      ctui_wm_web_br_logins_pick(arg);
+      break;
+    }
     CTUI_WM_PAGE *p = ctui_wm_web_br_pg();
     const CTUI_WM_MARKUP_MENU *mn =
         p->view.doc ? ctui_wm_markup_menu_of(p->view.doc, g_pm_link) : NULL;

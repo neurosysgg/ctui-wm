@@ -6,7 +6,16 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-04, session 147)
+## State (2026-10-04, session 148)
+
+Session 148 (HISTORY.md): **the password manager's pw0-pw2 built**
+(notes/password-manager.md "Plan"): the `pass` slot in moz.so over
+Zen's profile, read live; ctui-web's `passwords zen` setting, the
+hint, `p` filling a login form (a menu for several, the primary
+password asked once). Found and fixed: a password field's text shown
+in clear while typed; a URL's host taken after the first '@'. Tests
+4846/0, SAN, lint, fuzz clean. User-confirmed on their own Zen
+profile ("confirmed working"), committed.
 
 Session 147, part 2 (HISTORY.md): **the fuzzer's slow grid page fixed**
 (0.53 -> 0.08 s: an ASCII run's width counted by its bytes) and
@@ -588,6 +597,12 @@ c5a9ff5 + 916c29e). **Set 4's first piece built and committed** (session 145; tr
 user on SCP-245 and SCP-3125). **Set 4's rest built** (session 147,
 HISTORY.md; user-confirmed, committed): **web v2 is done**. What's left
 of scripts is the "later" list below (j1's wider host subset, j3).
+
+**Next (user, session 148): the password manager**, ctui-web its
+first consumer: notes/password-manager.md "Plan". pw0-pw2 done
+(session 148, user-confirmed, committed). pw3 (ctui-pass, the agent,
+ctui-mail on the slot, our own vault, Sync direct) later, each its own
+decision; meanwhile the user picks what's next.
 
 **Next** (the order agreed in session 134, "ctui-web as a 90s browser"
 > "Order"): cookies and POST forms built and committed (session 138);
@@ -2155,7 +2170,6 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 - A ctui greeter over greetd's IPC (deferred: tuigreet is fine,
   session 66).
 - ctui-sh gets split out of ctui-wm eventually (session 66).
-- A password manager (recon session 75, notes/password-manager.md): a
 - `ctui-web dump file:///...` fails ("No such file or directory"):
   dump's page_text() fopen()s anything not http(s) as a path; the
   browser itself opens file:// fine (session 143).

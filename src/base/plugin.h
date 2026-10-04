@@ -333,6 +333,45 @@ typedef struct {
   void (*close)(void);
 } CTUI_WM_MOZ_OPS;
 
+/* a password store (the `pass` slot): the logins saved for a site, to
+ * fill a page's login form with -- plugins/moz's over a Firefox-based
+ * browser's profile (Zen, Firefox: notes/password-manager.md), read
+ * live, never written; our own vault later behind the same slot. Secrets
+ * decrypted only when asked for. One store open at a time per process. */
+typedef struct {
+  char *id;         /* the store's own, for secret() */
+  char *origin;     /* the site it's for: "https://github.com" */
+  char *user;       /* its user name, "" none */
+  char *user_field; /* the form's fields' names when it was saved, */
+  char *pass_field; /* "" unknown */
+  long long used;   /* last used, Unix ms (0 never) */
+} CTUI_WM_PASS_LOGIN;
+
+typedef struct {
+  /* the store at source opened (closing one open before): a browser's
+   * root (~/.config/zen: its profile in use) or a profile's directory.
+   * Nothing decrypted yet. 0, or -1 with why in err */
+  int (*open)(const char *source, char *err, size_t err_cap);
+  /* how many logins a form on a page at origin ("https://host[:port]")
+   * may take, reading the store again if it changed: needs no primary
+   * password, decrypts nothing. 0 when none or nothing is open */
+  int (*count)(const char *origin);
+  /* the logins for a form at origin posting to action (its origin; NULL:
+   * not checked), the site's own before an http one's, then the most
+   * recently used first, their user names decrypted. *out malloc'd (free
+   * with logins_free), *n of them: 0; 1 when the primary password has to
+   * be given first (unlock(), then again); -1 with why in err */
+  int (*find)(const char *origin, const char *action, CTUI_WM_PASS_LOGIN **out,
+              int *n, char *err, size_t err_cap);
+  void (*logins_free)(CTUI_WM_PASS_LOGIN *l, int n);
+  /* the primary password: 0, or -1 (a wrong one) with why in err */
+  int (*unlock)(const char *password, char *err, size_t err_cap);
+  /* login id's password: a new string -- explicit_bzero() it before
+   * free() -- or NULL with why in err */
+  char *(*secret)(const char *id, char *err, size_t err_cap);
+  void (*close)(void);
+} CTUI_WM_PASS_OPS;
+
 /* a Mozilla profile's bookmarks and history (the `places` slot,
  * plugins/moz: SQLite, places.sqlite), for ctui-web's import from
  * Firefox / Zen. Read from a copy (the browser may be running), never
@@ -413,6 +452,8 @@ typedef struct {
   const CTUI_WM_PLACES_OPS *places;
   /* a page's scripts (ctui-web's frames) */
   const CTUI_WM_SCRIPT_OPS *script;
+  /* a password store (ctui-web's login forms) */
+  const CTUI_WM_PASS_OPS *pass;
 } CTUI_WM_PLUGIN;
 
 /* how a plugin fills in the fields every one has */

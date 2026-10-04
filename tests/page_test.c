@@ -133,6 +133,23 @@ static const struct {
      "<input type=submit value=Find></form>"
      "<details><summary>More</summary><p>inside it</p></details>",
      NULL},
+    /* login forms (pw2): the password field shown, the user name field
+     * before it, where the form goes */
+    {"https://a.test:443/login", "text/html",
+     "<form action=/session method=POST><input type=search name=q>"
+     "<input name=login id=login_field><input type=hidden name=t value=x>"
+     "<input type=email name=other><input type=password name=password>"
+     "<input type=submit value='Sign in'></form>",
+     NULL},
+    {"https://a.test/getlogin", "text/html",
+     "<input name=lone><form><input type=text name=u disabled>"
+     "<input type=password name=p></form>",
+     NULL},
+    {"https://a.test/hiddenlogin", "text/html",
+     "<form method=post><input name=u><input type=password name=p "
+     "style='display:none'></form><form method=post "
+     "action='https://B.test:443/in'><input type=password name=pin></form>",
+     NULL},
     /* CSS-only tabs (t1): the panel the fragment names shows */
     {"https://a.test/tabs", "text/html",
      "<title>Tabs</title><style>.panel { display: none }"
@@ -868,6 +885,111 @@ static void test_form(CTUI_WM_FETCH *fx) {
   CTUI_TEST_ASSERT(ctui_wm_page_back(&p) && settle(&p) &&
                        !has_line(&p, "inside it"),
                    "back: the form page as it came");
+  ctui_wm_page_free(&p);
+}
+
+/* a field's value now */
+static const char *value_of(const CTUI_WM_PAGE *p, int node) {
+  static CTUI_WM_BUF v, label;
+  v.len = label.len = 0;
+  ctui_wm_buf_printf(&v, "%s", "");
+  ctui_wm_markup_control_value(p->view.doc, node, &v, &label);
+  return v.s;
+}
+
+static const char *name_of(const CTUI_WM_PAGE *p, int node) {
+  const char *n =
+      node > 0 ? ctui_wm_dom_attr(ctui_wm_markup_dom(p->view.doc), node, "name")
+               : NULL;
+  return n ? n : "";
+}
+
+/* pw2: a page's login form found among the controls shown, filled from
+ * a saved login as if typed, nothing sent */
+static void test_login(CTUI_WM_FETCH *fx) {
+  char o[512];
+  CTUI_TEST_ASSERT(
+      ctui_wm_url_origin("HTTPS://me:pw@GitHub.com:443/login?x#y", o,
+                         sizeof o) == 0 &&
+          !strcmp(o, "https://github.com"),
+      "an origin: lower case, no userinfo, path or default port (%s)", o);
+  CTUI_TEST_ASSERT(ctui_wm_url_origin("http://a.test:8080", o, sizeof o) == 0 &&
+                       !strcmp(o, "http://a.test:8080") &&
+                       ctui_wm_url_origin("http://a.test:80/", o, sizeof o) ==
+                           0 &&
+                       !strcmp(o, "http://a.test"),
+                   "another port kept, http's own dropped");
+  CTUI_TEST_ASSERT(ctui_wm_url_origin("about:home", o, sizeof o) == -1 &&
+                       ctui_wm_url_origin("file:///etc/x", o, sizeof o) == -1 &&
+                       ctui_wm_url_origin("https://", o, sizeof o) == -1 &&
+                       ctui_wm_url_origin("https://a.test", o, 8) == -1,
+                   "no origin: about:, a file, no host, too long");
+  CTUI_TEST_ASSERT(
+      ctui_wm_url_origin("https://a.test@b@evil.test/x", o, sizeof o) == 0 &&
+          !strcmp(o, "https://evil.test"),
+      "the host after the userinfo's last '@' (fuzz): %s", o);
+
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.reader = 0;
+  CTUI_WM_PAGE_LOGIN f;
+  ctui_wm_page_open(&p, "https://a.test/form");
+  settle(&p);
+  CTUI_TEST_ASSERT(!ctui_wm_page_login_form(&p, &f) && f.pass < 0,
+                   "no password field: no login form");
+  ctui_wm_page_open(&p, "https://a.test:443/login");
+  settle(&p);
+  CTUI_TEST_ASSERT(ctui_wm_page_login_form(&p, &f) &&
+                       !strcmp(name_of(&p, f.pass), "password") &&
+                       !strcmp(name_of(&p, f.user), "other") && f.form > 0 &&
+                       !strcmp(f.origin, "https://a.test") &&
+                       !strcmp(f.action, "https://a.test") && !f.get,
+                   "found: the password field, the user name field just "
+                   "before it (not the search), a POST to its own site");
+  CTUI_TEST_ASSERT(ctui_wm_page_login_fill(&p, &f, "", "me@a.test", "s3cret") ==
+                           0 &&
+                       !p.job && p.restyle && settle(&p) &&
+                       !strcmp(p.cur.url, "https://a.test:443/login") &&
+                       ctui_wm_page_login_form(&p, &f) &&
+                       !strcmp(value_of(&p, f.user), "me@a.test") &&
+                       !strcmp(value_of(&p, f.pass), "s3cret"),
+                   "filled as typed (restyled), nothing sent");
+  int login = -1;
+  for (int e = 0;
+       (e = ctui_wm_dom_next(ctui_wm_markup_dom(p.view.doc), e, 0, 0)) >= 0 &&
+       login < 0;) {
+    login = !strcmp(name_of(&p, e), "login") ? e : -1;
+  }
+  CTUI_TEST_ASSERT(
+      ctui_wm_page_login_fill(&p, &f, "login_field", "octo", "pw2") == 0 &&
+          settle(&p) && !strcmp(value_of(&p, login), "octo") &&
+          !strcmp(value_of(&p, f.user), "me@a.test"),
+      "the saved field's name (an id here) before the guess");
+  CTUI_WM_PAGE_LOGIN old = f;
+  old.trees--;
+  CTUI_TEST_ASSERT(ctui_wm_page_login_fill(&p, &old, "", "x", "y") == -1,
+                   "a form of a tree that's gone: not filled");
+
+  ctui_wm_page_open(&p, "https://a.test/getlogin");
+  settle(&p);
+  CTUI_TEST_ASSERT(ctui_wm_page_login_form(&p, &f) && f.user < 0 && f.get &&
+                       !strcmp(f.action, "https://a.test"),
+                   "a GET form; a disabled field and one outside the form "
+                   "aren't its user name");
+  CTUI_TEST_ASSERT(ctui_wm_page_login_fill(&p, &f, "", "me", "pw") == 0 &&
+                       settle(&p) && !strcmp(value_of(&p, f.pass), "pw"),
+                   "no user name field: the password alone");
+  ctui_wm_page_open(&p, "https://a.test/hiddenlogin");
+  settle(&p);
+  CTUI_TEST_ASSERT(ctui_wm_page_login_form(&p, &f) &&
+                       !strcmp(name_of(&p, f.pass), "pin") && f.user < 0 &&
+                       !strcmp(f.action, "https://b.test") && !f.get,
+                   "a hidden password field skipped; the next form's posts "
+                   "to another site");
+  ctui_wm_page_set_source(&p, 1);
+  settle(&p);
+  CTUI_TEST_ASSERT(!ctui_wm_page_login_form(&p, &f),
+                   "the page's source: no form");
   ctui_wm_page_free(&p);
 }
 
@@ -1742,6 +1864,7 @@ int main(void) {
   test_go(fx);
   test_aim(fx);
   test_form(fx);
+  test_login(fx);
   test_target(fx);
   test_edits(fx);
   test_events(fx);

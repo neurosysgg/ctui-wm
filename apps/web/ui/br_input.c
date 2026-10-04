@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 /* --- input --- */
@@ -22,6 +23,10 @@ void ctui_wm_web_br_field_edit(const CTUI_KEYPRESS_EVENT_DATA *first) {
   ctui_wm_markup_control_value(p->view.doc, p->field, &v, &label);
   snprintf(g_field_label, sizeof g_field_label, "%s",
            label.s && label.len ? label.s : "Text:");
+  /* a password field's text as dots, here as on the page */
+  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  const char *type = d ? ctui_wm_dom_attr(d, p->field, "type") : NULL;
+  g_infield.secret = g_field_secret = type && !strcasecmp(type, "password");
   int r, c, w;
   if (p == &g_wv.page &&
       ctui_wm_markup_view_link_box(&p->view, p->view.sel, &r, &c, &w) == 0) {
@@ -179,6 +184,10 @@ int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   }
   if (is_char(kp, 'q')) {
     ctui_app_quit();
+    return 1;
+  }
+  if (is_char(kp, 'p')) {
+    ctui_wm_web_br_logins();
     return 1;
   }
   if (is_char(kp, 'K')) {

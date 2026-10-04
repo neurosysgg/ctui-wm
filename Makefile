@@ -276,13 +276,17 @@ $(B)/qjs/%.o: $(QJS_DIR)/%.c
 ctui-wm: $(CTUI_OBJ) $(call obj,$(WM_SRC))
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
+# what an app hands the plugins it loads (not -rdynamic: the rest of it
+# stays its own): base/json.c, for moz.so's pass slot (logins.json)
+APP_EXPORTS = -Wl,--export-dynamic-symbol='ctui_wm_json_*'
+
 $(foreach a,$(APPS),$(eval $(B)/apps/$(a)/%.o: OBJ_CFLAGS = $$(APP_CFLAGS_$(a)) -Iapps/$(a)))
 
 .SECONDEXPANSION:
 $(APP_BINS): ctui-%: $(CTUI_OBJ) $(call obj,$(APP_LIB)) \
 		$$(call obj,$$(wildcard apps/%/*.c apps/%/ui/*.c) $$(APP_EXTRA_$$*)) \
 		$$(APP_OBJ_$$*)
-	$(CC) $(CFLAGS) -o $@ $^ -lm $(APP_LIBS_$*)
+	$(CC) $(CFLAGS) -o $@ $^ -lm $(APP_LIBS_$*) $(APP_EXPORTS)
 
 # plugins/NAME/*.c -> plugins/NAME.so; plugin.c holds its vtable.
 # -Bsymbolic: its calls to its own functions stay its own, whatever the
@@ -361,8 +365,9 @@ plugins/net.so: $(call obj,$(filter-out $(NET_SERVE_SRC),$(NET_SRC)))
 
 # a Mozilla profile's key database (plugins/moz/): NSS only in what reads
 # saved logins (ctui-mail), SQLite only in what reads bookmarks and history
-# (ctui-web's import); logins.c is linked by its callers, profile.c by them
-# and the .so (the places slot hands it out)
+# (ctui-web's import); logins.c and profile.c are linked by ctui-mail and
+# the .so (the places slot hands out the finder, the pass slot reads
+# logins.json with the binary's base/json.c: APP_EXPORTS)
 MOZ_PKGS = nss sqlite3
 MOZ_CFLAGS = -Iplugins/moz $(shell pkg-config --cflags $(MOZ_PKGS))
 MOZ_LIBS = $(shell pkg-config --libs $(MOZ_PKGS))
@@ -371,7 +376,8 @@ MOZ_HDR = $(wildcard plugins/moz/*.h)
 
 $(B)/plugins/moz/%.o: OBJ_CFLAGS = $(MOZ_CFLAGS)
 plugins/moz.so: $(call obj,plugins/moz/keydb.c plugins/moz/placesdb.c \
-	plugins/moz/profile.c plugins/moz/plugin.c src/xdg/ini.c)
+	plugins/moz/profile.c plugins/moz/logins.c plugins/moz/pass.c \
+	plugins/moz/plugin.c src/xdg/ini.c)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(MOZ_LIBS)
 
 # a web page's pictures (plugins/img/): libpng, libjpeg-turbo, giflib,

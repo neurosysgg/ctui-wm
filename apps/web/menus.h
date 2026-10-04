@@ -52,6 +52,7 @@ enum {
   CTUI_WM_WEB_ACT_ABOUT,
   CTUI_WM_WEB_ACT_PAGE_ITEM, /* arg the page's menu's item */
   CTUI_WM_WEB_ACT_COOKIES,   /* the shown page's site's cookies decided */
+  CTUI_WM_WEB_ACT_LOGINS,    /* a saved login filled into the page's form */
 };
 
 /* an item's flags */
@@ -75,6 +76,7 @@ typedef struct {
   int back, fwd;      /* pages that way */
   int loading, shown; /* a page coming, one shown */
   int reader, source, tree;
+  int logins; /* saved logins the page's login form may take */
   /* Go's pages: titles (or URLs), back ones oldest first, then the one
    * shown, then forward ones nearest first: nback + 1 + nfwd of them */
   const char *const *pages;

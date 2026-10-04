@@ -15,6 +15,12 @@
  * a relative ref has no absolute base (scheme:...) to go from. */
 int ctui_wm_url_join(const char *base, const char *ref, char *out, size_t cap);
 
+/* url's origin, "scheme://host[:port]" in lower case (its userinfo,
+ * path, query and fragment dropped, a scheme's default port too: http's
+ * 80, https' 443), into out: 0, or -1 (no scheme or no host: "about:x",
+ * "file:///x", or it doesn't fit) */
+int ctui_wm_url_origin(const char *url, char *out, size_t cap);
+
 /* 1 if s starts with a scheme ("https:", "gemini:", ...) */
 int ctui_wm_url_has_scheme(const char *s);
 

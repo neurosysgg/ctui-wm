@@ -189,6 +189,26 @@ rectangle round its label (a lone radio button or check box round
 itself). Reader mode leaves forms out; other apps showing HTML (mails,
 READMEs) don't make links of them.
 
+**Saved logins** come from a browser's profile, read live, once you
+say which: `ctui-web passwords zen` (or `firefox`, or a profile's
+folder; `off` stops it; without a word it says what's set). The
+setting is `~/.config/ctui-web/passwords.json`. A page with a login
+form whose site has saved logins says so in the status line once
+(`2 saved logins for github.com: p fills one`). `p` (Edit > Fill Saved
+Login) fills the user name and the password into the form as if typed
+(the page hears its input and change events), with a menu under the
+password field when there's more than one; nothing is sent, Enter
+does that. A login is offered where Firefox would: the page's own site
+(scheme, host and port), an http login on the same host's https page
+too (never the other way), and only for a form sending to the site it
+was saved for. Not filled: a form sent by GET (the password would end
+up in its address), a frame from another site than the page's. The
+password field shows dots, typed into as well. The browser's primary
+password, if it has one, is asked for once per run. The profile is
+never written (the browser saves and syncs logins), its logins.json is
+read again when the browser replaces it, and NSS (through the moz
+plugin) is loaded only once a login form shows up.
+
 **Cookies** are asked for, site by site. A site (`github.com`;
 `bbc.co.uk`; `alice.github.io`) keeps none until you say: what it tries
 to set is dropped, and the status line says so once (`github.com wants
@@ -442,6 +462,7 @@ own frame-height script is skipped.
 | Esc | stop a page coming; else close the console, then clear what's marked |
 | ctrl+d | bookmark the page |
 | K | the site's cookies: keep signed in, this session, never, sign out |
+| p | a saved login filled into the page's login form (`ctui-web passwords zen` first) |
 | F10, alt+f / e / v / g / b / h | the menus |
 | q | quit |
 
@@ -660,8 +681,8 @@ either with a profile folder) reads the profile the browser opens
 The browser may be running: its `places.sqlite` (and the log of its
 newest changes) is copied into a scratch folder, read there (by the moz
 plugin, SQLite, loaded only for this) and removed; the profile itself is
-never written. Saved passwords aren't read (later, with a password
-manager).
+never written. Saved passwords aren't imported: `ctui-web passwords
+zen` reads them live (Saved logins, above).
 
 The searches you added are `sites import`'s (below):
 

@@ -9,6 +9,7 @@
 #include "import.h"
 #include "inspect.h"
 #include "opensearch.h"
+#include "passwords.h"
 #include "siteimport.h"
 
 #include "app/appshell.h"
@@ -72,6 +73,11 @@ static void usage(FILE *f) {
           "                        done again: refreshed) and its last %d "
           "days of history\n"
           "                        (visited links, the recent pages)\n"
+          "  passwords [zen|firefox|PROFILE|off]   where saved logins come "
+          "from (p on a\n"
+          "                        login form fills one): a browser's "
+          "profile, read live;\n"
+          "                        nothing until you say\n"
           "  home [--90s]          the shipped home page's source: "
           "make your own in\n"
           "                        ~/.config/ctui-web/home.html from it "
@@ -551,6 +557,75 @@ static int import(int argc, char **argv) {
   }
   usage(stderr);
   return 2;
+}
+
+/* `passwords [FROM]`: where saved logins come from, said, or set (to a
+ * store that opens) */
+static int passwords(const char *from) {
+  char path[4096], err[512], set[4096], used[4096];
+  if (ctui_wm_web_home_path("passwords.json", path, sizeof path) != 0) {
+    fprintf(stderr, "ctui-web: no config folder (HOME unset)\n");
+    return 1;
+  }
+  if (!from) {
+    struct stat st;
+    char *text = stat(path, &st) == 0
+                     ? ctui_wm_jsonedit_load(path, err, sizeof err)
+                     : NULL;
+    int on = ctui_wm_web_pass_from(text, set, sizeof set);
+    free(text);
+    if (!on) {
+      printf("no saved logins: `ctui-web passwords zen` reads Zen's\n");
+      return 0;
+    }
+    from = set;
+  }
+  if (strcmp(from, "off") != 0) {
+    const CTUI_WM_PLUGIN *moz =
+        ctui_wm_plugin_load("moz", NULL, err, sizeof err);
+    const CTUI_WM_PASS_OPS *ops = moz ? moz->pass : NULL;
+    if (!ops) {
+      fprintf(stderr, "ctui-web: can't read saved logins: %s\n",
+              moz ? "the moz plugin has no pass slot" : err);
+      return 1;
+    }
+    int rc = ctui_wm_web_pass_open(ops, from, getenv("HOME"), used, sizeof used,
+                                   err, sizeof err);
+    ops->close();
+    if (rc != 0) {
+      fprintf(stderr, "ctui-web: %s\n", err);
+      return 1;
+    }
+  }
+  if (from != set) {
+    char dir[4096];
+    snprintf(dir, sizeof dir, "%s", path);
+    *strrchr(dir, '/') = '\0';
+    for (char *p = dir + 1; *p; p++) { /* its parents too */
+      if (*p == '/') {
+        *p = '\0';
+        mkdir(dir, 0755);
+        *p = '/';
+      }
+    }
+    mkdir(dir, 0755);
+    char *text = ctui_wm_web_pass_text(from);
+    int rc = ctui_wm_jsonedit_save(path, text, err, sizeof err);
+    free(text);
+    if (rc != 0) {
+      fprintf(stderr, "ctui-web: %s\n", err);
+      return 1;
+    }
+  }
+  if (!strcmp(from, "off")) {
+    printf("no saved logins (%s)\n", path);
+  } else {
+    int named = strcmp(from, used) != 0;
+    printf("saved logins from %s%s%s%s, read live: p on a login form fills "
+           "one\n",
+           used, named ? " (" : "", named ? from : "", named ? ")" : "");
+  }
+  return 0;
 }
 
 /* `import zen|firefox [PROFILE]`: the browser's bookmarks (a folder "From
@@ -1113,6 +1188,9 @@ int main(int argc, char **argv) {
   if (argc >= 3 && argc <= 4 && !strcmp(argv[1], "import") &&
       (!strcmp(argv[2], "zen") || !strcmp(argv[2], "firefox"))) {
     return import_places(argv[2], argc > 3 ? argv[3] : NULL);
+  }
+  if (argc >= 2 && argc <= 3 && !strcmp(argv[1], "passwords")) {
+    return passwords(argc > 2 ? argv[2] : NULL);
   }
   if (argc >= 2 && !strcmp(argv[1], "home")) {
     /* the shipped home page's source, to make one's own from */

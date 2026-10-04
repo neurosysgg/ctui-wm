@@ -1914,6 +1914,48 @@ Estimate: a session each.
 
 ## Session log
 
+Session 148 (2026-10-04): **the password manager, pw0-pw2: ctui-web
+fills saved logins from Zen** (notes/password-manager.md "Plan"). The
+user's calls: Zen read live now, our own vault later behind the same
+slot; ctui-web offers, a key fills; secrets in each app. pw0 (the
+user's counts-only run): 223 logins on 182 origins (28 with more than
+one), formSubmitURL on 212, httpRealm on 5, usernameField /
+passwordField on ~122, 16 http, one chrome://; every entry has guid
+and timeLastUsed.
+- **pw1, the `pass` slot** (plugin.h, appended): open (a browser root
+  or a profile), count (no NSS: origins are plain text), find (user
+  names decrypted; 1 = primary password first), unlock, secret, close.
+  plugins/moz/pass.c over logins.json (re-read when replaced: inode,
+  size, mtime) and keydb.c; logins.c grew action / field names / guid /
+  last use. Firefox's matching: exact origin (case, default port), an
+  http login on its host's https page (an http duplicate of an https
+  user dropped), the saved action's origin checked, HTTP auth and
+  chrome:// left out. tests/pass_test.c against real NSS profiles (with
+  and without a primary password, a rename while open, a root).
+  Apps now export `ctui_wm_json_*` to plugins (APP_EXPORTS,
+  `--export-dynamic-symbol`): apps aren't -rdynamic and json.c's chain
+  (buf, ctui's utf8, log) is too much to copy into moz.so.
+- **pw2, ctui-web**: src/web/page_login.c (the first password field
+  shown, the last text / email / tel field before it in its form, the
+  form's action origin and method; a fill set as typed, input / change
+  heard, never sent), `ctui_wm_url_origin()`; apps/web/passwords.c
+  (`ctui-web passwords zen|firefox|PATH|off`,
+  ~/.config/ctui-web/passwords.json); ui/br_logins.c (the status hint
+  once per document, `p` and Edit > Fill Saved Login, a menu of user
+  names under the password field, the primary password in a masked box,
+  refusals said: GET forms, a cross-site frame). tools/pass_fake.py
+  (a root with NSS logins, a login site) drove it headless end to end:
+  hint, menu, fill, the POST carrying both, the GET refusal, a wrong
+  then right primary password.
+- Found on the way: ctui-web's field editor showed a password field's
+  text in clear while typing (in place and a frame's in the address
+  bar): dots now. The feed fuzz case (origins added) found the host
+  taken after the *first* '@' (`https://a@b@evil.test`): the last one
+  now, in url.c and pass.c, regression tests.
+Tests 4846/0, SAN (pass, page, webmenus, mail), lint, fuzz mail + feed
+clean. User-confirmed on their own Zen profile ("confirmed working"),
+committed.
+
 Session 147, part 2 (2026-10-04): **the slow grid page, and picture
 speed p1-p3** (the user's pick of the next two). User-confirmed ("noticeably
 faster"), committed.

@@ -233,6 +233,14 @@ def seeds(name):
                 b'{"id":2,"hostname":"imap://imap.gmx.net","httpRealm":'
                 b'"imap://imap.gmx.net","encryptedUsername":"a",'
                 b'"encryptedPassword":"b"}],"version":3}',
+                b'\x01{"logins":[{"id":3,"hostname":"https://GitHub.com:443",'
+                b'"httpRealm":null,"formSubmitURL":"https://u:p@github.com",'
+                b'"usernameField":"login","passwordField":"password",'
+                b'"guid":"{a1}","timeLastUsed":1759600000000,'
+                b'"encryptedUsername":"a","encryptedPassword":"b"},'
+                b'{"id":4,"hostname":"http://x.test","formSubmitURL":'
+                b'"javascript:","encryptedUsername":"a",'
+                b'"encryptedPassword":"b"}]}',
                 b"\x02* OK [CAPABILITY IMAP4rev1 SASL-IR AUTH=PLAIN] Ready.",
                 b"\x02* 12 FETCH (UID 345 FLAGS (\\Seen) BODY[HEADER.FIELDS "
                 b"(FROM)] {9}\r\nFrom: a\r\n ENVELOPE (NIL \"q \\\"x\\\"\" "

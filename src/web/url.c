@@ -1,8 +1,10 @@
 #include "web/url.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 typedef struct {
   const char *p;
@@ -28,6 +30,42 @@ static int scheme_len(const char *s) {
 }
 
 int ctui_wm_url_has_scheme(const char *s) { return scheme_len(s) > 0; }
+
+int ctui_wm_url_origin(const char *url, char *out, size_t cap) {
+  int k = scheme_len(url);
+  if (!k || url[k + 1] != '/' || url[k + 2] != '/') {
+    return -1;
+  }
+  const char *h = url + k + 3;
+  size_t n = strcspn(h, "/?#\\");
+  /* the host follows the userinfo's last '@' */
+  for (size_t i = n; i > 0; i--) {
+    if (h[i - 1] == '@') {
+      h += i;
+      n -= i;
+      break;
+    }
+  }
+  int https = k == 5 && !strncasecmp(url, "https", 5);
+  int http = k == 4 && !strncasecmp(url, "http", 4);
+  const char *dflt = https ? ":443" : http ? ":80" : NULL;
+  if (dflt && n > strlen(dflt) &&
+      !memcmp(h + n - strlen(dflt), dflt, strlen(dflt))) {
+    n -= strlen(dflt);
+  }
+  if (!n || (size_t)k + 3 + n >= cap) {
+    return -1;
+  }
+  for (int i = 0; i < k; i++) {
+    out[i] = (char)tolower((unsigned char)url[i]);
+  }
+  memcpy(out + k, "://", 3);
+  for (size_t i = 0; i < n; i++) {
+    out[k + 3 + i] = (char)tolower((unsigned char)h[i]);
+  }
+  out[k + 3 + n] = '\0';
+  return 0;
+}
 
 static void split(const char *s, URL *u) {
   memset(u, 0, sizeof *u);

@@ -5,7 +5,8 @@
  * (browser.c: the state, going places, the app; br_draw.c: the chrome
  * drawn and laid out; br_menus.c: the menu bar and its drop-downs;
  * br_input.c: keys and the pointer; br_privacy.c: the boxes asking about
- * cookies and forms sent in the clear). Private: nothing outside
+ * cookies and forms sent in the clear; br_logins.c: saved logins filled
+ * in). Private: nothing outside
  * apps/web/ui/ includes this. */
 
 #include "bookmarks.h"
@@ -95,6 +96,7 @@ extern CTUI_ENTRY g_addr;
 enum { EDIT_NONE, EDIT_ADDR, EDIT_FIELD, EDIT_INFIELD };
 extern int g_editing;
 extern char g_field_label[64];
+extern int g_field_secret; /* the field typed into is a password's: dots */
 extern CTUI_ENTRY g_infield;
 /* where the last draw put it (screen cells), cols 0: not shown */
 extern int g_infield_row, g_infield_col, g_infield_cols;
@@ -144,6 +146,9 @@ void ctui_wm_web_br_menu_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_menu_bar_text(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_menu_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 int ctui_wm_web_br_page_menu(int link);
+/* labels (n) as a menu under link (the logins'; -1: the page's top): 1,
+ * or 0 if it can't show */
+int ctui_wm_web_br_logins_menu(int link, const char *const *labels, int n);
 void ctui_wm_web_br_menu_act(int act, int arg);
 int ctui_wm_web_br_menu_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
 int ctui_wm_web_br_menu_mouse(const CTUI_MOUSE_EVENT_DATA *m);
@@ -160,6 +165,20 @@ void ctui_wm_web_br_dlg_done(int button);
 void ctui_wm_web_br_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_dlg_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_cookie_hint(void);
+
+/* --- br_logins.c --- */
+/* the page with the keys looked at for a login form its site has saved
+ * logins for (said once): 1 if the status line changed (draw) */
+int ctui_wm_web_br_logins_tick(void);
+/* how many saved logins the page's login form may take (Edit's item) */
+int ctui_wm_web_br_logins_count(void);
+/* p: a saved login filled into the page's login form, or a menu of them */
+void ctui_wm_web_br_logins(void);
+/* the logins' menu's item picked */
+void ctui_wm_web_br_logins_pick(int item);
+/* the box's answer when it's the primary password's: 1 if it was */
+int ctui_wm_web_br_logins_dlg_done(int button);
+void ctui_wm_web_br_logins_free(void);
 
 /* --- br_scripts.c --- */
 /* the question asked, scripts' timers fired, a page they opened shown:

@@ -136,3 +136,73 @@ Keeping both live means a third-party bridge; not worth it.
   (the protocol and its pitfalls: BrowserID gone, unblock-code mails,
   `reason: 'login'`)
 - https://github.com/unode/firefox_decrypt (the NSS route, in Python)
+
+## Plan (session 148, the user's calls)
+
+The user (session 148): this next, **ctui-web the first consumer**.
+Decided:
+
+- **Zen live now, our own vault later**: backend 1 reads Zen's profile
+  as above (read-only, Zen syncs, about:logins edits); an own encrypted
+  vault (imported from Zen, editable, logins saved from ctui-web) comes
+  later as a second backend behind the same slot.
+- **ctui-web offers, a key fills**: nothing is filled without a key.
+- **Secrets in each app**: the consumer loads the plugin, decrypts on
+  demand, asks for a primary password once per run if there is one. An
+  agent (unlock once per session) comes with the system-wide manager.
+
+What's there already (sessions 91-93, 140): plugins/moz -- profile.c
+(installs.ini / profiles.ini, Zen's `[Install]` default), logins.c
+(origin, realm, the two encrypted values), keydb.c (NSS read-only in its
+own context, unlock, SDR decrypt), the `moz` slot; ctui-mail's vault.c
+uses them for Thunderbird. ctui-web: forms with POST, password fields
+drawn as ••••, fields typed in place, the page's input / change
+listeners, the cookie box (`K`) as the model for a site's box.
+
+### Steps
+
+pw0-pw2 built in session 148 (HISTORY.md); as planned, except: the
+pass slot's find() itself returns 1 for the primary password (no
+separate "locked" call), `ctui-web passwords` names the store (opt-in),
+and a fill's user name field is any text / email / tel input before the
+password field in its form.
+
+- **pw0. Recon** (credential files: the user's own `!` command, no
+  secrets printed): how many logins Zen has, how many carry
+  `formSubmitURL` / `httpRealm` / `usernameField` / `passwordField`,
+  origins with more than one login, whether a primary password is set
+  and key4.db reads while Zen runs (ctui-mail's Thunderbird: none, yes).
+- **pw1. The `pass` slot** (plugin.h, appended): a store of logins any
+  backend fills, moz.so's over a browser profile first.
+  `open(source)` (a root `~/.config/zen` / `~/.mozilla/firefox` or a
+  profile dir: 0, 1 = primary password first, -1), `unlock()`,
+  `find(origin, action)` -> the matching logins (id, origin, form
+  action, realm, user name decrypted, the field names), `secret(id)`
+  (a new string, bzero'd by the caller), `close()`. logins.c grows
+  `formSubmitURL`, `usernameField`, `passwordField`, `guid`,
+  `timeLastUsed` (fuzz case `logins`). Matching like Firefox: the
+  page's origin exact (scheme, host, port), an http login offered on
+  https too, never the other way; a stored action's origin has to be
+  the form's. Origins are plain text in logins.json, so *whether* a
+  site has logins needs no NSS: only the user names and the password
+  do (NSS loaded on the first `p`, not per page). logins.json is
+  replaced by rename: re-read when its mtime changes.
+- **pw2. ctui-web fills** (the first consumer): a page (or frame) with
+  a visible password field in a form, on an origin with logins, shows
+  ` ◆ 2 logins · p ` in the status bar; `p` (free; ctrl+l is the
+  address bar) opens a box like the cookies' `K`: the user names,
+  newest used first (one: filled at once). Filling sets the user field
+  (by `usernameField`'s name, else the text / email input before the
+  password one, Firefox's guess) and the password field as typed
+  values, with their input / change events, never submits. Refused
+  and said: a cross-origin frame, an http page (unless the login is
+  http's own: br_privacy's warning), a form posting to another origin
+  than the stored action. A primary password asked in a masked box,
+  once per run. To check: a filled value never reaches disk (the
+  recent file, the dev console's edit log shown, a saved page).
+  Headless: a fake profile (tools/: logins.json + a key4.db made with
+  NSS's certutil, a known primary password) and a local login page.
+- **pw3. Later** (each its own decision): `ctui-pass` (list, search,
+  copy with a clipboard timeout) and the system-wide manager / agent;
+  ctui-mail onto the `pass` slot; our own vault as backend 2 (import
+  from Zen, saving from ctui-web); Firefox Sync direct as above.

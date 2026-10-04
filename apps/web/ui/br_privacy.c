@@ -115,7 +115,8 @@ void ctui_wm_web_br_site_ask(void) {
 
 /* the box answered: button (-1 cancelled) */
 void ctui_wm_web_br_dlg_done(int button) {
-  if (ctui_wm_web_br_scripts_dlg_done(button)) {
+  if (ctui_wm_web_br_logins_dlg_done(button) ||
+      ctui_wm_web_br_scripts_dlg_done(button)) {
     return;
   }
   static const int POLICY[] = {CTUI_WM_COOKIES_KEEP, CTUI_WM_COOKIES_ALLOW,

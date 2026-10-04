@@ -117,6 +117,13 @@ static void join(const uint8_t *data, size_t size) {
       FUZZ_CHECK(!strcmp(out, again), "%s joined to nothing: %s", out, again);
     }
   }
+  /* an origin (saved logins matched by it): one again of itself */
+  char o[512], o2[512];
+  if (ctui_wm_url_origin(base, o, sizeof o) == 0) {
+    FUZZ_CHECK(strstr(o, "://") && ctui_wm_url_origin(o, o2, sizeof o2) == 0 &&
+                   !strcmp(o, o2),
+               "%s's origin %s isn't its own", base, o);
+  }
   free(base);
   free(ref);
 }

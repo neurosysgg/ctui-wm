@@ -5,8 +5,9 @@
  * reader's: a FETCH's list line, headers and BODYSTRUCTURE and a LIST
  * reply, a body part's text (transfer encoding, format=flowed), dates and
  * folder names; the header cache's files and IMAP sequence sets. First
- * byte: 0 = prefs.js, 1 = logins.json, 2 = an IMAP response, 3 = a token
- * reply, 5 = header text, 6 = a FETCH or LIST reply, 7 = a part's text
+ * byte: 0 = prefs.js, 1 = logins.json (and each login matched to a page
+ * at its own origin and action, plugins/moz/pass.h), 2 = an IMAP response, 3 =
+ * a token reply, 5 = header text, 6 = a FETCH or LIST reply, 7 = a part's text
  * (next byte: its encoding, flowed, delsp), 8 = a date and a folder name,
  * 9 = a header cache file (a mailbox's, else its folders) and a set,
  * 10 = an SMTP server's reply lines (and EHLO's capabilities), 11 = what
@@ -30,6 +31,7 @@
 #include "mail/prefs.h"
 #include "mail/query.h"
 #include "mail/smtp.h"
+#include "pass.h"
 
 static void prefs(const uint8_t *data, size_t size) {
   char *text = fuzz_str(data, size);
@@ -68,6 +70,11 @@ static void logins(const uint8_t *data, size_t size) {
       FUZZ_CHECK(l[i].origin && l[i].realm && l[i].enc_user && l[i].enc_pass,
                  "a login with a field missing");
       ctui_wm_moz_realm_has(l[i].realm, "https://mail.google.com/");
+      FUZZ_CHECK(l[i].user_field && l[i].pass_field && l[i].guid,
+                 "a login's form fields missing");
+      int how = ctui_wm_moz_pass_match(&l[i], l[i].origin, l[i].action);
+      FUZZ_CHECK(how >= 0 && how <= 2, "a fit out of range");
+      ctui_wm_moz_pass_match(&l[i], "https://a.test", l[i].guid);
     }
     ctui_wm_moz_logins_free(l, n);
   } else {

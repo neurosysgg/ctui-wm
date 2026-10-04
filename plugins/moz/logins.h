@@ -15,6 +15,15 @@ typedef struct {
   char *realm;    /* "httpRealm", else "formSubmitURL", else "" */
   char *enc_user; /* base64 */
   char *enc_pass;
+  /* a browser's (the `pass` slot's): the form's action ("formSubmitURL",
+   * an origin; NULL for an HTTP auth login, which has httpRealm instead),
+   * the form's fields' names when it was saved ("" unknown), the login's
+   * own id ("guid", else "id"'s number, else ""), when it was last used
+   * (Unix ms, 0 never) */
+  char *action;
+  char *user_field, *pass_field;
+  char *guid;
+  long long used;
 } CTUI_WM_MOZ_LOGIN;
 
 /* logins.json's text into *out (count in *n; entries without an origin
