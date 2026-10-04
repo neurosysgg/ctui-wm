@@ -562,6 +562,46 @@ static JSValue h_copy(JSContext *cx, JSValueConst this, int argc,
   return JS_NewInt32(cx, r);
 }
 
+/* a synchronous request's wait: the app's time, not the script's */
+static JSValue h_wait(JSContext *cx, JSValueConst this, int argc,
+                      JSValueConst *argv) {
+  (void)this;
+  if (!H(wait)) {
+    return JS_NewInt32(cx, -1);
+  }
+  long long at = pause_begin(of(cx));
+  int r = H(wait)(HCTX, int_arg(cx, argc, argv, 0), int_arg(cx, argc, argv, 1));
+  pause_end(of(cx), at);
+  return JS_NewInt32(cx, r);
+}
+
+static JSValue h_post(JSContext *cx, JSValueConst this, int argc,
+                      JSValueConst *argv) {
+  (void)this;
+  const char *u = str_arg(cx, argc, argv, 0);
+  const char *t = str_arg(cx, argc, argv, 1);
+  size_t n = 0;
+  const char *b = argc > 2 && JS_IsString(argv[2])
+                      ? JS_ToCStringLen(cx, &n, argv[2])
+                      : NULL;
+  if (u && H(post)) {
+    H(post)(HCTX, u, t, b ? b : "", b ? n : 0);
+  }
+  JS_FreeCString(cx, u);
+  JS_FreeCString(cx, t);
+  JS_FreeCString(cx, b);
+  return JS_UNDEFINED;
+}
+
+static JSValue h_history(JSContext *cx, JSValueConst this, int argc,
+                         JSValueConst *argv) {
+  (void)this;
+  if (H(history)) {
+    H(history)(HCTX, int_arg(cx, argc, argv, 0));
+  }
+  return JS_UNDEFINED;
+}
+
 static const JSCFunctionListEntry HOST[] = {
     JS_CFUNC_DEF("doc", 0, h_doc),
     JS_CFUNC_DEF("kind", 1, h_kind),
@@ -602,6 +642,9 @@ static const JSCFunctionListEntry HOST[] = {
     JS_CFUNC_DEF("media", 1, h_media),
     JS_CFUNC_DEF("computed", 1, h_computed),
     JS_CFUNC_DEF("copy", 1, h_copy),
+    JS_CFUNC_DEF("wait", 2, h_wait),
+    JS_CFUNC_DEF("post", 3, h_post),
+    JS_CFUNC_DEF("history", 1, h_history),
 };
 
 /* --- running code --- */
@@ -790,21 +833,33 @@ void ctui_wm_qjs_timer(CTUI_WM_SCRIPT *s, int cookie) {
   leave(s);
 }
 
-void ctui_wm_qjs_answer(CTUI_WM_SCRIPT *s, int cookie, int status,
-                        const char *type, const char *body, size_t n,
-                        const char *url, const char *err) {
+void ctui_wm_qjs_reply(CTUI_WM_SCRIPT *s, int cookie,
+                       const CTUI_WM_SCRIPT_REPLY *r) {
   enter(s);
-  JSValue argv[6] = {JS_NewInt32(s->cx, cookie),
-                     JS_NewInt32(s->cx, status),
-                     JS_NewString(s->cx, type ? type : ""),
-                     JS_NewStringLen(s->cx, body ? body : "", n),
-                     JS_NewString(s->cx, url ? url : ""),
-                     JS_NewString(s->cx, err ? err : "")};
-  JS_FreeValue(s->cx, call(s, "__answer", 6, argv));
-  for (int i = 0; i < 6; i++) {
+  JSValue argv[7] = {JS_NewInt32(s->cx, cookie),
+                     JS_NewInt32(s->cx, r->status),
+                     JS_NewString(s->cx, r->type ? r->type : ""),
+                     JS_NewStringLen(s->cx, r->body ? r->body : "", r->n),
+                     JS_NewString(s->cx, r->url ? r->url : ""),
+                     JS_NewString(s->cx, r->err ? r->err : ""),
+                     r->headers ? JS_NewString(s->cx, r->headers) : JS_NULL};
+  JS_FreeValue(s->cx, call(s, "__answer", 7, argv));
+  for (int i = 0; i < 7; i++) {
     JS_FreeValue(s->cx, argv[i]);
   }
   leave(s);
+}
+
+void ctui_wm_qjs_answer(CTUI_WM_SCRIPT *s, int cookie, int status,
+                        const char *type, const char *body, size_t n,
+                        const char *url, const char *err) {
+  CTUI_WM_SCRIPT_REPLY r = {.status = status,
+                            .type = type,
+                            .body = body,
+                            .n = n,
+                            .url = url,
+                            .err = err};
+  ctui_wm_qjs_reply(s, cookie, &r);
 }
 
 void ctui_wm_qjs_close(CTUI_WM_SCRIPT *s) {

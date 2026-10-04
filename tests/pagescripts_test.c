@@ -3,13 +3,16 @@
  * and their file, which pages are asked about, which linked scripts are
  * fetched, the order a browser runs them in, the cap on their bytes,
  * reader mode stopping them, a sheet that comes late restyling the tree
- * they hold */
+ * they hold; j1's rest: a synchronous XHR, replies' headers, multipart
+ * FormData, a POST form.submit(), popstate on Back, [tabindex] stops,
+ * the filter lists */
 #define _POSIX_C_SOURCE 200809L
 
 #include "jsdom.h"
 #include "markup/view.h"
 #include "web/cookies.h"
 #include "web/fetch.h"
+#include "web/filter.h"
 #include "web/page.h"
 #include "webview/scripts.h"
 
@@ -178,7 +181,49 @@ static const struct {
      "<input type=checkbox name=d><select name=s><option>one"
      "<option selected>two</select><input type=submit name=go></form>"
      "<script>var ready = 1;</script>"},
+    {SITE "/more", "text/html",
+     "<p>A page of the site's own, with words enough to be a document.</p>"
+     "<p id=out>-</p>"
+     "<form id=pf method=post action=\"/api/submit\"><input name=a "
+     "value=\"1 2\"><textarea name=t>x</textarea></form>"
+     "<form id=mf method=post enctype=multipart/form-data "
+     "action=\"/api/submit\"><input name=b value=z></form>"
+     "<form id=xf method=post action=\"https://other.test/x\">"
+     "<input name=c value=1></form>"
+     "<div id=t1 tabindex=0>first stop</div>"
+     "<div tabindex=0><a href=\"/x\">inner link</a></div>"
+     "<div tabindex=-1>skipped box</div>"
+     "<script>var ready = 1;</script>"},
+    {SITE "/filtered", "text/html",
+     "<p>A page of the site's own, with words enough to be a document.</p>"
+     "<p id=out>-</p>"
+     "<script src=\"/js/plausible.outbound-links.js\"></script>"
+     "<script src=\"/mine.js\"></script>"
+     "<script src=\"" STATIC "/stats.js\"></script>"
+     "<script>document.getElementById('out').textContent = 'ran ' +"
+     " [typeof pl, typeof mine, typeof stats].join(' ');</script>"},
+    {SITE "/js/plausible.outbound-links.js", "text/javascript", "var pl = 1;"},
+    {SITE "/mine.js", "text/javascript", "var mine = 1;"},
+    {STATIC "/stats.js", "text/javascript", "var stats = 1;"},
 };
+
+/* a body as JSON's string (quotes, backslashes, line ends escaped) */
+static void json_text(char *out, size_t cap, const char *b, size_t n) {
+  size_t k = 0;
+  for (size_t i = 0; i < n && k + 3 < cap; i++) {
+    char c = b[i];
+    if (c == '"' || c == '\\') {
+      out[k++] = '\\';
+      out[k++] = c;
+    } else if (c == '\r' || c == '\n') {
+      out[k++] = '\\';
+      out[k++] = c == '\r' ? 'r' : 'n';
+    } else if ((unsigned char)c >= 0x20) {
+      out[k++] = c;
+    }
+  }
+  out[k] = '\0';
+}
 
 /* the last request's Cookie header, as the server saw it */
 static char g_cookie_seen[512];
@@ -197,7 +242,7 @@ static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
     type = "text/javascript";
     body = g_big;
   }
-  char echo[2048], extra[256] = "";
+  char echo[4096], extra[256] = "";
   if (!strncmp(req->url, STATIC "/api/", 5 + strlen(STATIC)) ||
       !strncmp(req->url, SITE "/api/", 5 + strlen(SITE))) {
     /* what came, said back as JSON-ish text */
@@ -211,16 +256,23 @@ static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
       size_t k = strlen(hdrs);
       snprintf(hdrs + k, sizeof hdrs - k, "%s|", req->headers[i]);
     }
+    char text[2048] = "";
+    if (req->body && req->body_len < 900) {
+      json_text(text, sizeof text, req->body, req->body_len);
+    }
     snprintf(echo, sizeof echo,
              "{\"method\":\"%s\",\"url\":\"%s\",\"type\":\"%s\","
-             "\"body\":%zu,\"headers\":\"%s\",\"cookie\":\"%s\"}",
+             "\"body\":%zu,\"headers\":\"%s\",\"cookie\":\"%s\","
+             "\"text\":\"%s\"}",
              req->method ? req->method : "GET", req->url,
              req->content_type ? req->content_type : "", req->body_len, hdrs,
-             cookie);
+             cookie, text);
     type = "application/json";
     body = echo;
+    snprintf(extra, sizeof extra, "X-Test: yes\r\n");
     if (strstr(req->url, "/api/login")) {
       snprintf(extra, sizeof extra,
+               "X-Test: yes\r\n"
                "Set-Cookie: sid=secret; HttpOnly; Path=/\r\n"
                "Set-Cookie: theme=dark; Path=/\r\n");
     }
@@ -265,6 +317,7 @@ static const CTUI_WM_SCRIPT_OPS QJS = {
     .memory = ctui_wm_qjs_memory,
     .answer = ctui_wm_qjs_answer,
     .hear_ev = ctui_wm_qjs_hear_ev,
+    .reply = ctui_wm_qjs_reply,
 };
 
 /* where a script sent the page (ui.go) */
@@ -274,7 +327,14 @@ static void ui_go(void *ctx, const char *url) {
   snprintf(g_went, sizeof g_went, "%s", url);
 }
 static void ui_copy(void *ctx, const char *text);
-static const CTUI_WM_SCRIPT_UI UI = {.go = ui_go, .copy = ui_copy};
+/* the page a script's POST form waits in (ui.post) */
+static CTUI_WM_PAGE *g_posted;
+static void ui_post(void *ctx, CTUI_WM_PAGE *p) {
+  (void)ctx;
+  g_posted = p;
+}
+static const CTUI_WM_SCRIPT_UI UI = {
+    .go = ui_go, .copy = ui_copy, .post = ui_post};
 
 static CTUI_COMPOSITOR *g_comp;
 static CTUI_WIDGET g_w;
@@ -665,13 +725,22 @@ static void test_network(CTUI_WM_PAGE *p) {
   static const char FORM[] =
       "{"
       "const fd = new FormData(document.getElementById('f'));"
+      "fd.append('f', new Blob(['hi'], {type: 'text/plain'}), 'h.txt');"
       "fetch('/api/form', {method: 'POST', body: fd})"
       ".then(r => r.json()).then(j => document.getElementById('out')"
-      ".textContent = 'form ' + [...fd.keys()].join(',') + ' ' + j.type);}";
+      ".textContent = 'form ' + [...fd.keys()].join(',') + ' ' +"
+      " j.type.split(';')[0] + ' ' +"
+      " /name=\"q\"\\r\\n\\r\\na b\\r\\n/.test(j.text) + ' ' +"
+      " /name=\"f\"; filename=\"h.txt\"\\r\\nContent-Type: text\\/plain"
+      "\\r\\n\\r\\nhi\\r\\n/.test(j.text) + ' ' +"
+      " j.text.endsWith('--\\r\\n') + ' ' + fd.get('f').name + ' ' +"
+      " fd.get('f').size);}";
   run_on(p, &slot, FORM);
-  CTUI_TEST_ASSERT(has_line(p, "form q,c,s application/x-www-form-urlencoded"),
+  CTUI_TEST_ASSERT(has_line(p, "form q,c,s,f multipart/form-data true true "
+                               "true h.txt 2"),
                    "FormData from a form: its fields as a browser sends "
-                   "them (no submit, an unchecked box left out)");
+                   "them (multipart; no submit, an unchecked box left out), "
+                   "a Blob as a file part");
 
   static const char REFUSED[] =
       "{"
@@ -703,6 +772,265 @@ static void test_network(CTUI_WM_PAGE *p) {
                        !has_line(p, "came"),
                    "aborted: fetch rejects, XHR says so; no answer later");
   ctui_wm_scripts_slot_drop(&slot);
+}
+
+/* j1's rest: a synchronous XHR, the replies' headers, a POST
+ * form.submit(), popstate on Back, [tabindex] stops */
+static void test_more(CTUI_WM_PAGE *p) {
+  CTUI_WM_SCRIPTS_SLOT slot = {0};
+  open_judged(p, &slot, SITE "/more");
+  ctui_wm_scripts_slot_decide(&slot, p, 1, &QJS, &UI);
+  pump(p, &slot);
+  static const char SYNC[] =
+      "{ const x = new XMLHttpRequest(); let st = [];"
+      "x.onreadystatechange = () => st.push(x.readyState);"
+      "x.open('GET', '/api/login', false); x.send();"
+      "document.getElementById('out').textContent = 'sync ' + x.status + ' '"
+      " + JSON.parse(x.responseText).url + ' ' + x.getResponseHeader('X-TEST')"
+      " + ' ' + x.getResponseHeader('set-cookie') + ' ' +"
+      " /^content-type: application\\/json\\r\\nx-test: yes\\r\\n$/"
+      ".test(x.getAllResponseHeaders()) + ' ' + st.join(''); }";
+  ctui_wm_scripts_run(slot.s, SYNC, strlen(SYNC), "sync");
+  show(p);
+  CTUI_TEST_ASSERT(has_line(p, "sync 200 " SITE "/api/login yes null true "
+                               "1234"),
+                   "a synchronous XHR: answered before send() returns; its "
+                   "headers, the Set-Cookie ones hidden");
+  static const char HEADERS[] =
+      "{ fetch('/api/h').then(r => document.getElementById('out')"
+      ".textContent = 'headers ' + r.headers.get('x-test') + ' ' +"
+      " r.headers.has('set-cookie') + ' ' + [...r.headers.keys()].join(',')); }";
+  run_on(p, &slot, HEADERS);
+  CTUI_TEST_ASSERT(has_line(p, "headers yes false content-type,x-test"),
+                   "fetch: the reply's headers");
+  static const char SYNC_REFUSED[] =
+      "{ const x = new XMLHttpRequest(); let e = 'none';"
+      "x.open('GET', 'https://other.test/', false);"
+      "try { x.send(); } catch (err) { e = err.name; }"
+      "document.getElementById('out').textContent = 'sync refused ' + e +"
+      " ' ' + x.readyState; }";
+  run_on(p, &slot, SYNC_REFUSED);
+  CTUI_TEST_ASSERT(has_line(p, "sync refused NetworkError 4"),
+                   "a synchronous one refused: NetworkError thrown");
+
+  g_posted = NULL;
+  static const char SUBMIT[] = "document.getElementById('pf').submit();";
+  run_on(p, &slot, SUBMIT);
+  CTUI_TEST_ASSERT(
+      g_posted && g_posted == p && p->post_url &&
+          !strcmp(p->post_url, SITE "/api/submit") &&
+          !strcmp(p->post_type, "application/x-www-form-urlencoded") &&
+          !strcmp(p->post_body, "a=1+2&t=x") && !p->job,
+      "form.submit() of a POST form: waiting to be sent as the "
+      "user's would, the app told");
+  g_posted = NULL;
+  static const char MULTI[] = "document.getElementById('mf').submit();";
+  run_on(p, &slot, MULTI);
+  CTUI_TEST_ASSERT(
+      g_posted && g_posted == p && p->post_body &&
+          !strncmp(p->post_type, "multipart/form-data; boundary=", 30) &&
+          strstr(p->post_body, "name=\"b\"\r\n\r\nz\r\n") != NULL,
+      "... a multipart one in its enctype");
+  ctui_wm_page_post_drop(p);
+  g_posted = NULL;
+  static const char ELSEWHERE[] = "document.getElementById('xf').submit();";
+  run_on(p, &slot, ELSEWHERE);
+  CTUI_TEST_ASSERT(!g_posted && !p->post_url &&
+                       said(p, "other.test/x: not sent"),
+                   "... another site's: not sent, said");
+
+  static const char POP[] =
+      "{ const out = document.getElementById('out'); const seen = [];"
+      "onpopstate = (e) => { seen.push('pop ' + JSON.stringify(e.state) +"
+      " ' ' + location.pathname + ' ' + history.state?.n);"
+      " out.textContent = seen.join(' | '); };"
+      "history.pushState({n: 1}, '', '/more/1');"
+      "history.pushState({n: 2}, '', '/more/2');"
+      "out.textContent = 'pushed ' + history.length; }";
+  run_on(p, &slot, POP);
+  CTUI_TEST_ASSERT(has_line(p, "pushed 3") &&
+                       !strcmp(p->cur.url, SITE "/more/2") &&
+                       ctui_wm_scripts_slot_can_back(&slot),
+                   "pushState: entries Back goes through");
+  CTUI_TEST_ASSERT(ctui_wm_scripts_slot_back(&slot), "Back inside the page");
+  show(p);
+  CTUI_TEST_ASSERT(has_line(p, "pop {\"n\":1} /more/1 1") &&
+                       !strcmp(p->cur.url, SITE "/more/1") && !p->job,
+                   "... popstate with the entry's state, its address back, "
+                   "nothing loaded");
+  ctui_wm_scripts_slot_back(&slot);
+  show(p);
+  CTUI_TEST_ASSERT(has_line(p, "pop null /more undefined") &&
+                       !strcmp(p->cur.url, SITE "/more") &&
+                       !ctui_wm_scripts_slot_can_back(&slot) &&
+                       !ctui_wm_scripts_slot_back(&slot),
+                   "... to the page's own entry; then Back is the page's");
+  static const char FWD[] = "history.forward();";
+  run_on(p, &slot, FWD);
+  int t = 0;
+  ctui_wm_scripts_slot_tick(&slot, p, 1LL << 41, &t);
+  show(p);
+  CTUI_TEST_ASSERT(has_line(p, "pop {\"n\":1} /more/1 1") &&
+                       ctui_wm_scripts_slot_can_back(&slot),
+                   "history.forward() from the script");
+
+  int stops = 0, inner = 0, skipped = 0;
+  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  for (int l = 0; d && l < p->view.lines.nlinks; l++) {
+    int e = ctui_wm_markup_link_node(p->view.doc, &p->view.lines, l);
+    CTUI_WM_BUF b = {0};
+    if (e > 0) {
+      ctui_wm_dom_text_content(d, e, &b);
+    }
+    stops += b.s && !strcmp(b.s, "first stop");
+    inner += b.s && !strcmp(b.s, "inner link");
+    skipped += b.s && !strcmp(b.s, "skipped box");
+    free(b.s);
+  }
+  CTUI_TEST_ASSERT(stops == 1 && inner == 1 && skipped == 0,
+                   "tabindex=0: a Tab stop; one around a link stays the "
+                   "link's; -1 none");
+  ctui_wm_scripts_slot_drop(&slot);
+}
+
+/* the filter lists: rules parsed and matched as uBlock Origin's */
+static void test_filter_rules(void) {
+  static const char LIST[] =
+      "[Adblock Plus 2.0]\n"
+      "! a comment\n"
+      "||ads.example^\n"
+      "|https://start.example/a\n"
+      "/track/*/pixel^$image\n"
+      "/collect$xhr,~image,3p\n"
+      "/beacon.js$script,domain=news.example|~sports.news.example\n"
+      "Plain-Host.example\n"
+      "0.0.0.0 hosts.example\n"
+      "0.0.0.0 localhost\n"
+      "@@||ads.example/ok.js\n"
+      "/CaseOnly$match-case\n"
+      "example.org##.banner\n"
+      "/^regex$/\n"
+      "/thing$unknownoption\n"
+      "end.example/x.js|\n";
+  CTUI_WM_FILTER *f = ctui_wm_filter_new();
+  CTUI_WM_FILTER_COUNTS c;
+  ctui_wm_filter_add(f, LIST, sizeof LIST - 1, "test", &c);
+  CTUI_TEST_ASSERT(c.rules == 10 && c.cosmetic == 1 && c.skipped == 2,
+                   "rules taken, element hiding and the rest counted");
+  char why[160];
+  const char *pg = "https://www.example.test/";
+  int S = CTUI_WM_FILTER_SCRIPT, X = CTUI_WM_FILTER_XHR,
+      I = CTUI_WM_FILTER_IMAGE;
+  CTUI_TEST_ASSERT(
+      ctui_wm_filter_match(f, "https://ads.example/a.js", pg, S, why,
+                           sizeof why) &&
+          !strcmp(why, "||ads.example^ (test)") &&
+          ctui_wm_filter_match(f, "https://cdn.ads.example/", pg, X, NULL, 0) &&
+          !ctui_wm_filter_match(f, "https://bads.example/", pg, S, NULL, 0) &&
+          !ctui_wm_filter_match(f, "https://ads.example.org/", pg, S, NULL, 0),
+      "||host^: the host and those under it, not one that only ends so");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_filter_match(f, "https://ads.example/ok.js", pg, S, NULL, 0),
+      "@@: an exception");
+  CTUI_TEST_ASSERT(
+      ctui_wm_filter_match(f, "https://start.example/abc", pg, S, NULL, 0) &&
+          !ctui_wm_filter_match(f, "https://x.test/?u=https://start.example/a",
+                                pg, S, NULL, 0),
+      "|: anchored at the start");
+  CTUI_TEST_ASSERT(ctui_wm_filter_match(f, "https://x.test/track/1/2/pixel?x",
+                                        pg, I, NULL, 0) &&
+                       ctui_wm_filter_match(f, "https://x.test/track/1/pixel",
+                                            pg, I, NULL, 0) &&
+                       !ctui_wm_filter_match(f, "https://x.test/track/1/pixels",
+                                             pg, I, NULL, 0) &&
+                       !ctui_wm_filter_match(f, "https://x.test/track/1/pixel",
+                                             pg, S, NULL, 0),
+                   "* and ^ (the end too); $image only images");
+  CTUI_TEST_ASSERT(
+      ctui_wm_filter_match(f, "https://other.test/collect", pg, X, NULL, 0) &&
+          !ctui_wm_filter_match(f, "https://www.example.test/collect", pg, X,
+                                NULL, 0) &&
+          !ctui_wm_filter_match(f, "https://other.test/collect", pg, I, NULL,
+                                0),
+      "3p: another site's only; ~image");
+  CTUI_TEST_ASSERT(
+      ctui_wm_filter_match(f, "https://cdn.test/beacon.js",
+                           "https://www.news.example/", S, NULL, 0) &&
+          !ctui_wm_filter_match(f, "https://cdn.test/beacon.js",
+                                "https://sports.news.example/", S, NULL, 0) &&
+          !ctui_wm_filter_match(f, "https://cdn.test/beacon.js", pg, S, NULL,
+                                0),
+      "domain=: on those pages, ~ not");
+  CTUI_TEST_ASSERT(
+      ctui_wm_filter_match(f, "https://plain-host.example/x", pg, S, NULL, 0) &&
+          ctui_wm_filter_match(f, "http://a.hosts.example/", pg, I, NULL, 0) &&
+          !ctui_wm_filter_match(f, "http://localhost/", pg, I, NULL, 0),
+      "a plain host and a hosts file's line: hosts");
+  CTUI_TEST_ASSERT(
+      ctui_wm_filter_match(f, "https://x.test/CaseOnly", pg, S, NULL, 0) &&
+          !ctui_wm_filter_match(f, "https://x.test/caseonly", pg, S, NULL, 0),
+      "match-case");
+  CTUI_TEST_ASSERT(
+      ctui_wm_filter_match(f, "https://end.example/x.js", pg, S, NULL, 0) &&
+          !ctui_wm_filter_match(f, "https://end.example/x.js?v=1", pg, S, NULL,
+                                0),
+      "| at the end: up to the end");
+  ctui_wm_filter_free(f);
+
+  char path[160];
+  snprintf(path, sizeof path, "%s/state/filters", g_dir);
+  CTUI_TEST_ASSERT(
+      ctui_wm_filter_open(path) == 0 && ctui_wm_filter_app_default() &&
+          ctui_wm_filter_match(ctui_wm_filter_app(),
+                               "https://analytics.python.org/js/script.js",
+                               "https://docs.python.org/3/", S, NULL, 0) &&
+          ctui_wm_filter_match(ctui_wm_filter_app(),
+                               "https://plausible.io/api/event",
+                               "https://docs.python.org/3/", X, NULL, 0),
+      "no file of the user's: the built-in list (a site's own "
+      "analytics, Plausible's event)");
+  CTUI_TEST_ASSERT(
+      ctui_wm_filter_set_default(path, 0) == 0 &&
+          ctui_wm_filter_open(path) == 0 && !ctui_wm_filter_app_default() &&
+          !ctui_wm_filter_match(ctui_wm_filter_app(),
+                                "https://analytics.python.org/js/script.js",
+                                "https://docs.python.org/3/", S, NULL, 0),
+      "\"! default: off\" written: the built-in list off");
+  FILE *fp = fopen(path, "a");
+  if (fp) {
+    fputs("||static.example.test/stats.js$script\n"
+          "@@||www.example.test/js/plausible.\n",
+          fp);
+    fclose(fp);
+  }
+  CTUI_TEST_ASSERT(ctui_wm_filter_set_default(path, 1) == 0 &&
+                       ctui_wm_filter_open(path) == 0 &&
+                       ctui_wm_filter_app_default(),
+                   "... on again, the user's rules kept");
+}
+
+/* the app's filters on a page: its linked scripts and its requests */
+static void test_filtered(CTUI_WM_PAGE *p) {
+  CTUI_WM_SCRIPTS_SLOT slot = {0};
+  open_judged(p, &slot, SITE "/filtered");
+  ctui_wm_scripts_slot_decide(&slot, p, 1, &QJS, &UI);
+  pump(p, &slot);
+  CTUI_TEST_ASSERT(has_line(p, "ran number number undefined") &&
+                       said(p, "stats.js: not run (filter "
+                               "||static.example.test/stats.js$script "
+                               "(filters))"),
+                   "a linked script the user's rule names: not run, said "
+                   "which; the built-in one's exception lets one through");
+  static const char EVENT[] =
+      "{ fetch('/api/event', {method: 'POST', body: '{}'}).then(() =>"
+      " document.getElementById('out').textContent = 'sent', () =>"
+      " document.getElementById('out').textContent = 'filtered'); }";
+  run_on(p, &slot, EVENT);
+  CTUI_TEST_ASSERT(has_line(p, "filtered") &&
+                       said(p, "/api/event: refused (filter /api/event^"),
+                   "a request the built-in list names: refused, said");
+  ctui_wm_scripts_slot_drop(&slot);
+  ctui_wm_filter_close();
 }
 
 /* document.cookie: the site's own, without its HttpOnly ones; written
@@ -978,12 +1306,18 @@ int main(void) {
   test_suggest(&p);
   test_events(&p);
   test_dom(&p);
+  test_more(&p);
+  test_filter_rules();
+  test_filtered(&p);
   ctui_wm_page_free(&p);
   ctui_wm_fetch_free(fx);
   ctui_wm_scripts_sites_close();
   ctui_wm_scripts_storage_clear();
   ctui_compositor_free(g_comp);
   unlink(g_path);
+  char fpath[160];
+  snprintf(fpath, sizeof fpath, "%s/state/filters", g_dir);
+  unlink(fpath);
   char dir[128];
   snprintf(dir, sizeof dir, "%s/state", g_dir);
   rmdir(dir);

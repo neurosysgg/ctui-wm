@@ -191,9 +191,11 @@ CTUI_WIDGET *ctui_wm_web_br_pg_w(void) {
   return w;
 }
 
-/* back / forward: the frames' history first (panes.h), then the page's */
+/* back / forward: the frames' history first (panes.h), then the entries
+ * the page's scripts pushed (back only: popstate), then the page's */
 int ctui_wm_web_br_can_back(void) {
-  return g_wv.page.nback > 0 || g_wv.page.job || ctui_wm_panes_can_back();
+  return g_wv.page.nback > 0 || g_wv.page.job || ctui_wm_panes_can_back() ||
+         ctui_wm_web_br_scripts_can_back();
 }
 
 int ctui_wm_web_br_can_forward(void) {
@@ -201,7 +203,8 @@ int ctui_wm_web_br_can_forward(void) {
 }
 
 int ctui_wm_web_br_page_back(void) {
-  return ctui_wm_panes_back() || ctui_wm_page_back(&g_wv.page);
+  return ctui_wm_panes_back() || ctui_wm_web_br_scripts_back() ||
+         ctui_wm_page_back(&g_wv.page);
 }
 
 int ctui_wm_web_br_page_forward(void) {

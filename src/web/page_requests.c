@@ -47,6 +47,26 @@ int ctui_wm_page_answer(CTUI_WM_PAGE *p, unsigned id, CTUI_WM_FETCHED *r) {
   return 0;
 }
 
+int ctui_wm_page_wait(CTUI_WM_PAGE *p, unsigned id, int ms,
+                      CTUI_WM_FETCHED *r) {
+  if (ctui_wm_page_answer(p, id, r)) {
+    return 1;
+  }
+  int i = 0;
+  while (i < p->nasked && p->asked[i].job != id) {
+    i++;
+  }
+  if (i == p->nasked) {
+    return -1;
+  }
+  int rc = ctui_wm_fetch_wait(p->fx, id, ms, r);
+  if (rc == 1) {
+    ctui_wm_page_req_done(p, r);
+    p->asked[i] = p->asked[--p->nasked];
+  }
+  return rc;
+}
+
 void ctui_wm_page_request_drop(CTUI_WM_PAGE *p, unsigned id) {
   for (int i = 0; i < p->nasked; i++) {
     if (p->asked[i].job == id) {

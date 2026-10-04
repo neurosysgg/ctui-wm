@@ -424,11 +424,23 @@ docs.rs `menu.js` / `index.js` (17 KB; rustdoc's own `main.js` and
 these differences: a sheet that comes late restyles a scripted page's
 kept tree instead of the scripts waiting for the sheets; a page shown
 as "an app" isn't asked about; `ctui-web dump --scripts URL` checks a
-page headless. Left: `[tabindex]` stops for elements that aren't links,
-`popstate`, a POST `form.submit()`, synchronous XHR, response headers
-past Content-Type, multipart FormData. The corpus' results: HN, Python
-docs, archlinux.org and docs.rs run without an error; same-site
-analytics (analytics.python.org) runs too -- the user's call (PLAN.md).
+page headless. The corpus' results: HN, Python docs, archlinux.org and
+docs.rs run without an error.
+
+**j1's rest built (session 150, HISTORY.md): j1 is done.** `[tabindex]`
+stops (0 or more, nothing focusable inside), `popstate` (the browser's
+Back goes through the pushed entries first; host `history`), a POST
+`form.submit()` (host `post`: staged as the user's form, asked about
+the same way, own site only), a synchronous XHR that really blocks
+(host `wait` over `ctui_wm_fetch_wait()`; 10 s at most, outside the
+1 s budget: the user said "capped at the budget", but a server's reply
+doesn't fit in a second), replies' headers (the engine's `reply` op,
+Set-Cookie left out), multipart FormData with text `Blob` / `File`.
+And the user's call on same-site analytics (session 150): **a filter
+list as uBlock Origin has, a built-in default and the user's own**
+(src/web/filter.c: the network rules' subset; scripts and their
+requests now, pictures / sheets / element hiding are privacy-v1's,
+PLAN.md).
 
 **Steps** (each stands alone, tests + SAN + lint + fuzz like the rest):
 
@@ -513,7 +525,9 @@ analytics (analytics.python.org) runs too -- the user's call (PLAN.md).
       session for now** (the user, session 145).
 - [x] The tracker list: a shipped list, or "third party = off" alone:
       **third party off alone** (the user, session 149: only inline
-      and the site's own scripts run, asked once per site).
+      and the site's own scripts run, asked once per site); **plus a
+      filter list for a site's own analytics** (session 150: built-in
+      default + the user's, uBlock Origin's syntax).
 
 Measurement recipe (scratchpad, not kept as a tool; say if wanted):
 fetch each page with a Firefox UA, take its `<script>`s (skipping

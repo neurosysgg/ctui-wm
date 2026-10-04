@@ -549,6 +549,25 @@ void ctui_wm_page_post_drop(CTUI_WM_PAGE *p) {
   p->post_len = 0;
 }
 
+int ctui_wm_page_post_set(CTUI_WM_PAGE *p, const char *url, const char *type,
+                          const char *body, size_t n) {
+  ctui_wm_page_post_drop(p);
+  if (!is_web(url)) {
+    return -1;
+  }
+  p->post_url = strdup(url);
+  p->post_body = malloc(n + 1);
+  if (!p->post_url || !p->post_body) {
+    ctui_wm_page_post_drop(p);
+    return -1;
+  }
+  memcpy(p->post_body, body, n);
+  p->post_body[n] = '\0';
+  p->post_len = n;
+  snprintf(p->post_type, sizeof p->post_type, "%s", type ? type : "");
+  return 0;
+}
+
 int ctui_wm_page_post(CTUI_WM_PAGE *p) {
   if (!p->post_url) {
     return -1;
@@ -1034,16 +1053,11 @@ static int control_did(CTUI_WM_PAGE *p, int what, CTUI_WM_MARKUP_DID *did) {
                        did->url.s);
       break;
     }
-    p->post_url = strdup(p->outside);
-    p->post_body = did->body.s ? did->body.s : strdup("");
-    did->body.s = NULL;
-    p->post_len = did->body.len;
-    snprintf(p->post_type, sizeof p->post_type, "%s", did->type);
-    if (!p->post_url || !p->post_body) {
-      ctui_wm_page_post_drop(p);
-      break;
+    if (ctui_wm_page_post_set(p, p->outside, did->type,
+                              did->body.s ? did->body.s : "",
+                              did->body.s ? did->body.len : 0) == 0) {
+      r = CTUI_WM_PAGE_POST;
     }
-    r = CTUI_WM_PAGE_POST;
     break;
   default: /* nothing; a select's menu is the app's to show */
     break;

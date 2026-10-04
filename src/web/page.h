@@ -271,6 +271,11 @@ int ctui_wm_page_open(CTUI_WM_PAGE *p, const char *url);
  * (the page now on the back stack), a redirect after it a GET; 0, or -1
  * (none waits, no memory). Either way it no longer waits. */
 int ctui_wm_page_post(CTUI_WM_PAGE *p);
+/* a form to send by POST staged (url absolute, http(s)): it waits as the
+ * user's own does (PAGE_POST) for ctui_wm_page_post(); 0, or -1 (not
+ * http(s), no memory: nothing waits) */
+int ctui_wm_page_post_set(CTUI_WM_PAGE *p, const char *url, const char *type,
+                          const char *body, size_t n);
 /* the form waiting dropped (not sent) */
 void ctui_wm_page_post_drop(CTUI_WM_PAGE *p);
 /* the shown page fetched again past the cache */
@@ -330,6 +335,10 @@ unsigned ctui_wm_page_request(CTUI_WM_PAGE *p, const CTUI_WM_HTTP_REQ *req);
  * caller's to free: ctui_wm_fetched_free()), 0 not yet. Stopped
  * (ctui_wm_page_stop_all()), one comes failed (status 0, "stopped") */
 int ctui_wm_page_answer(CTUI_WM_PAGE *p, unsigned id, CTUI_WM_FETCHED *r);
+/* request id's result waited for, at most ms (a synchronous
+ * XMLHttpRequest: the app stands still meanwhile): 1 with it moved into
+ * *r as answer() does, 0 not in time (it still runs), -1 no such request */
+int ctui_wm_page_wait(CTUI_WM_PAGE *p, unsigned id, int ms, CTUI_WM_FETCHED *r);
 /* request id no longer wanted: cancelled, or its result dropped */
 void ctui_wm_page_request_drop(CTUI_WM_PAGE *p, unsigned id);
 

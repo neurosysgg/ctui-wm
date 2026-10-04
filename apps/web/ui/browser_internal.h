@@ -189,6 +189,9 @@ void ctui_wm_web_br_reader(CTUI_WM_PAGE *p);
 /* the question asked, scripts' timers fired, a page they opened shown:
  * 1 if something changed (draw) */
 int ctui_wm_web_br_scripts_tick(void);
+/* Back through the top page's pushed history entries first (popstate) */
+int ctui_wm_web_br_scripts_can_back(void);
+int ctui_wm_web_br_scripts_back(void);
 /* the box's answer when it's one of ours (the question, a script's
  * alert / confirm / prompt): 1 if it was */
 int ctui_wm_web_br_scripts_dlg_done(int button);

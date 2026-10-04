@@ -131,6 +131,12 @@
     }
   }
   class InputEvent extends Event {}
+  class PopStateEvent extends Event {
+    constructor(type, init) {
+      super(type, init);
+      this.state = init && init.state !== undefined ? init.state : null;
+    }
+  }
 
   // o's listeners for ev in its phase (capture: those added so), as the
   // event is at o; once ones taken out first
@@ -691,20 +697,30 @@
     focus() {}
     blur() {}
     click() { this.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
-    // a form sent as its GET would be: the page goes to it (a POST is the
-    // host's to send: not yet, said)
+    // a form sent as the user's would be: a GET's page gone to, a POST
+    // the host's to send (asked about as the user's own; its own site's
+    // only), in the form's enctype
     submit() {
       if (this.localName !== "form") return;
       const method = (this.getAttribute("method") || "get").toLowerCase();
-      if (method !== "get") {
-        console.warn("form.submit(): a " + method.toUpperCase() + " form isn't sent from a script yet");
-        return;
-      }
       const action = this.getAttribute("action");
       const u = new web.URL(action === null || action === "" ? location.href : action, baseURI());
-      u.search = new web.URLSearchParams(new web.FormData(this)).toString();
+      const fd = new web.FormData(this);
       u.hash = "";
-      H.go(u.href);
+      if (method !== "post") {
+        u.search = new web.URLSearchParams(fd).toString();
+        H.go(u.href);
+        return;
+      }
+      const enc = (this.getAttribute("enctype") || "").toLowerCase();
+      if (enc === "multipart/form-data") {
+        const [text, boundary] = web.FormData.__multipart(fd);
+        H.post(u.href, "multipart/form-data; boundary=" + boundary, text);
+      } else if (enc === "text/plain") {
+        H.post(u.href, "text/plain", [...fd].map(([k, v]) => k + "=" + v + "\r\n").join(""));
+      } else {
+        H.post(u.href, "application/x-www-form-urlencoded", new web.URLSearchParams(fd).toString());
+      }
     }
     requestSubmit() {
       if (this.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))) this.submit();
@@ -773,7 +789,7 @@
   }
   // onclick = fn, and the page's own onclick="..." attributes
   const ONS = ["click", "dblclick", "input", "change", "submit", "keydown", "keyup", "keypress",
-    "focus", "blur", "load", "hashchange", "mouseover", "mouseout", "mousedown", "mouseup"];
+    "focus", "blur", "load", "hashchange", "popstate", "mouseover", "mouseout", "mousedown", "mouseup"];
   // configurable as a browser's: a page's own global function onclick
   // (HN's) takes the window's place instead of failing its whole script
   for (const t of ONS) {
@@ -973,26 +989,62 @@
     toString() { return this.href; },
   };
 
-  // the session's history as the page's scripts keep it: entries they
-  // pushed (the address is the host's: set_address), their states.
-  // Back and forward are the browser's, not theirs (no popstate yet)
-  let hstate = null, hlength = 1;
-  function moved(state, url) {
+  // the session's history as the page's scripts keep it: the entries
+  // they pushed (an address each: the host's while shown, set_address),
+  // their states. The browser's Back goes through them first (the host
+  // calls __historyBack() while H.history() said there are some), each
+  // step a popstate; history.back() / forward() / go() move through them
+  // here, past them nothing
+  const entries = [{ url: null, state: null }];
+  let at = 0;
+  function clone(state) {
+    return state === undefined ? null : JSON.parse(JSON.stringify(state) ?? "null");
+  }
+  function address(url) {
     if (url !== undefined && url !== null) {
       if (H.setAddress(String(url)) !== 0) {
         throw new web.DOMException("history: not this page's origin", "SecurityError");
       }
       hash = null;
     }
-    hstate = state === undefined ? null : JSON.parse(JSON.stringify(state) ?? "null");
+    return parts().href;
   }
+  // the entry i shown: its address, its state, popstate (hashchange too
+  // when only the fragment differs)
+  function step(i) {
+    if (i < 0 || i >= entries.length || i === at) return;
+    const was = parts().href, e = entries[i];
+    at = i;
+    if (e.url !== null) {
+      H.setAddress(e.url);
+      hash = null;
+    }
+    H.history(at);
+    win.dispatchEvent(new PopStateEvent("popstate", { state: e.state }));
+    const now = parts().href;
+    if (was !== now && was.split("#")[0] === now.split("#")[0]) {
+      win.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: was, newURL: now }));
+    }
+  }
+  globalThis.__historyBack = () => step(at - 1);
   const history = {
-    get length() { return hlength; },
-    get state() { return hstate; },
+    get length() { return entries.length; },
+    get state() { return entries[at].state; },
     scrollRestoration: "auto",
-    pushState(state, title, url) { moved(state, url); hlength++; },
-    replaceState(state, title, url) { moved(state, url); },
-    back() {}, forward() {}, go() {},
+    pushState(state, title, url) {
+      if (entries[at].url === null) entries[at].url = parts().href;
+      const e = { state: clone(state), url: address(url) };
+      entries.splice(at + 1, entries.length, e);
+      at++;
+      H.history(at);
+    },
+    replaceState(state, title, url) {
+      entries[at] = { state: clone(state), url: address(url) };
+    },
+    // a browser's are queued, not done at once
+    back() { setTimeout(() => step(at - 1), 0); },
+    forward() { setTimeout(() => step(at + 1), 0); },
+    go(n) { n = Math.trunc(+n || 0); if (n) setTimeout(() => step(at + n), 0); },
   };
 
   // matchMedia: the page's @media evaluator, asked again on a resize
@@ -1091,7 +1143,7 @@
   const props = {
     window: win, self: win, globalThis: win, top: win, parent: win, frames: win,
     document, Event, CustomEvent, KeyboardEvent, MouseEvent, InputEvent, FocusEvent,
-    HashChangeEvent,
+    HashChangeEvent, PopStateEvent,
     ...web,
     EventTarget, Node, Element, Text, Document,
     HTMLElement: Element, ...tagClasses(),

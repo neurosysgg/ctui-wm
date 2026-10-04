@@ -24,6 +24,7 @@
 #include "web/cookies.h"
 #include "web/feed.h"
 #include "web/fetch.h"
+#include "web/filter.h"
 #include "web/url.h"
 #include "webview/scripts.h"
 
@@ -86,6 +87,13 @@ static void usage(FILE *f) {
           "                        run their scripts (asked once per site; "
           "no word: the\n"
           "                        decisions kept)\n"
+          "  filters [default on|off | test URL [PAGE] [TYPE] | builtin]   "
+          "what a page's\n"
+          "                        scripts may not fetch (uBlock Origin's "
+          "rules: a built-in\n"
+          "                        list and yours, in the file it names; "
+          "test: the rule\n"
+          "                        that blocks URL, TYPE script unless said)\n"
           "  home [--90s]          the shipped home page's source: "
           "make your own in\n"
           "                        ~/.config/ctui-web/home.html from it "
@@ -568,6 +576,68 @@ static int import(int argc, char **argv) {
   }
   usage(stderr);
   return 2;
+}
+
+/* `ctui-web filters ...`: the filter lists said, tested, the built-in
+ * one turned on / off */
+static int filters(int argc, char **argv) {
+  char path[4096];
+  if (ctui_wm_cookies_path("filters", path, sizeof path) != 0) {
+    fprintf(stderr, "ctui-web: no state folder (HOME unset)\n");
+    return 1;
+  }
+  if (argc == 1 && !strcmp(argv[0], "builtin")) {
+    fputs(CTUI_WM_FILTER_DEFAULT, stdout);
+    return 0;
+  }
+  if (argc == 2 && !strcmp(argv[0], "default") &&
+      (!strcmp(argv[1], "on") || !strcmp(argv[1], "off"))) {
+    if (ctui_wm_filter_set_default(path, argv[1][1] == 'n') != 0) {
+      fprintf(stderr, "ctui-web: %s: can't be written\n", path);
+      return 1;
+    }
+    printf("the built-in list: %s\n", argv[1]);
+    return 0;
+  }
+  int type = CTUI_WM_FILTER_SCRIPT;
+  if (argc >= 2 && argc <= 4 && !strcmp(argv[0], "test") &&
+      (argc < 4 || (type = ctui_wm_filter_type(argv[3])) != 0)) {
+    if (ctui_wm_filter_open(path) != 0) {
+      fprintf(stderr, "ctui-web: out of memory\n");
+      return 1;
+    }
+    char why[256];
+    int hit = ctui_wm_filter_match(ctui_wm_filter_app(), argv[1],
+                                   argc > 2 ? argv[2] : argv[1], type, why,
+                                   sizeof why);
+    printf("%s: %s%s\n", argv[1], hit ? "blocked by " : "not blocked",
+           hit ? why : "");
+    ctui_wm_filter_close();
+    return hit ? 0 : 1;
+  }
+  if (argc != 0) {
+    usage(stderr);
+    return 2;
+  }
+  if (ctui_wm_filter_open(path) != 0) {
+    fprintf(stderr, "ctui-web: out of memory\n");
+    return 1;
+  }
+  CTUI_WM_FILTER_COUNTS d, u;
+  ctui_wm_filter_app_counts(&d, &u);
+  printf("built-in list: %s", ctui_wm_filter_app_default() ? "on" : "off");
+  if (ctui_wm_filter_app_default()) {
+    printf(", %d rules (`ctui-web filters builtin`)", d.rules);
+  }
+  printf("\nyours: %s: %d rules", path, u.rules);
+  if (u.cosmetic || u.skipped) {
+    printf(" (%d element hiding ones left for later, %d not understood)",
+           u.cosmetic, u.skipped);
+  }
+  printf("\nthey apply to a page's linked scripts and its scripts' "
+         "requests\n");
+  ctui_wm_filter_close();
+  return 0;
 }
 
 /* `passwords [FROM]`: where saved logins come from, said, or set (to a
@@ -1258,6 +1328,9 @@ int main(int argc, char **argv) {
   }
   if (argc >= 2 && !strcmp(argv[1], "scripts")) {
     return scripts(argc - 2, argv + 2);
+  }
+  if (argc >= 2 && !strcmp(argv[1], "filters")) {
+    return filters(argc - 2, argv + 2);
   }
   if (argc >= 2 && argc <= 3 && !strcmp(argv[1], "passwords")) {
     return passwords(argc > 2 ? argv[2] : NULL);

@@ -50,6 +50,10 @@ typedef struct {
   long long retry_after; /* a 429/503's Retry-After in seconds, 0 */
   int from;              /* CTUI_WM_FETCH_* */
   char err[192];
+  /* the reply's header lines as they came ("Name: value" each ending in
+   * CRLF or LF; malloc'd), NULL: not from the net (the cache's, a file's,
+   * a failure) */
+  char *headers;
 } CTUI_WM_FETCHED;
 
 /* a fetcher on net (the net plugin's slot, or the client linked in) with
@@ -111,6 +115,12 @@ int ctui_wm_fetch_pending(const CTUI_WM_FETCH *f);
 int ctui_wm_fetch_fd(const CTUI_WM_FETCH *f);
 /* the next result into out: 1, or 0 if none waits */
 int ctui_wm_fetch_take(CTUI_WM_FETCH *f, CTUI_WM_FETCHED *out);
+/* request id's result waited for, at most ms (a synchronous
+ * XMLHttpRequest's): 1 with it in out (taken: take() won't see it), 0
+ * if it didn't come in time (still running), -1 if there's no such
+ * request (cancelled, taken). Others that come meanwhile stay for take() */
+int ctui_wm_fetch_wait(CTUI_WM_FETCH *f, unsigned id, int ms,
+                       CTUI_WM_FETCHED *out);
 void ctui_wm_fetched_free(CTUI_WM_FETCHED *r);
 
 #endif

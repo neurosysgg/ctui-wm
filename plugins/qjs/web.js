@@ -1,6 +1,7 @@
 // What a page's scripts reach the network and addresses with
 // (notes/js-subset.md j1b): URL and URLSearchParams, Headers, Response,
-// fetch(), XMLHttpRequest, FormData, AbortController. The network is one
+// fetch(), XMLHttpRequest, FormData, Blob and File, AbortController. The
+// network is one
 // native, H.request(), its answers coming back through __answer(); the
 // host sends only to the page's own site and refuses the rest at once.
 // Built in ahead of prelude.js, which takes these from __web() as it
@@ -349,6 +350,9 @@ globalThis.__web = function (H, EventTarget, Event) {
     }
     text() { return this.__take(); }
     json() { return this.__take().then((t) => JSON.parse(t)); }
+    blob() {
+      return this.__take().then((t) => new Blob([t], { type: this.headers.get("content-type") || "" }));
+    }
     clone() {
       if (this.bodyUsed) throw new TypeError("the body was read already");
       return new Response(this.__body, this);
@@ -408,6 +412,35 @@ globalThis.__web = function (H, EventTarget, Event) {
     constructor(message, name) { super(message); this.name = name || "Error"; }
   }
 
+  // Blob and File hold text (the host's bodies are strings: UTF-8 on the
+  // wire), enough for a FormData's file part and a body sent as one
+  class Blob {
+    constructor(parts, opts) {
+      let t = "";
+      for (const p of parts || []) t += p instanceof Blob ? p.__text : String(p);
+      this.__text = t;
+      this.type = opts && opts.type ? String(opts.type).toLowerCase() : "";
+    }
+    // its UTF-8 bytes
+    get size() {
+      let n = 0;
+      for (const ch of this.__text) {
+        const c = ch.codePointAt(0);
+        n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+      }
+      return n;
+    }
+    text() { return Promise.resolve(this.__text); }
+    slice(a, b, type) { return new Blob([this.__text.slice(a, b)], { type: type || "" }); }
+  }
+  class File extends Blob {
+    constructor(parts, name, opts) {
+      super(parts, opts);
+      this.name = String(name);
+      this.lastModified = opts && opts.lastModified !== undefined ? +opts.lastModified : Date.now();
+    }
+  }
+
   class FormData {
     constructor(form) {
       this.__list = [];
@@ -426,12 +459,26 @@ globalThis.__web = function (H, EventTarget, Event) {
         } else this.__list.push([name, String(el.value ?? "")]);
       }
     }
-    append(k, v) { this.__list.push([String(k), String(v)]); }
+    // a Blob's value is a File (its name "blob" unless given)
+    static __value(v, name) {
+      if (!(v instanceof Blob)) return String(v);
+      if (name !== undefined || !(v instanceof File)) {
+        return new File([v], name !== undefined ? String(name) : "blob", { type: v.type });
+      }
+      return v;
+    }
+    append(k, v, name) { this.__list.push([String(k), FormData.__value(v, name)]); }
     delete(k) { this.__list = this.__list.filter((p) => p[0] !== String(k)); }
     get(k) { const p = this.__list.find((p) => p[0] === String(k)); return p ? p[1] : null; }
     getAll(k) { return this.__list.filter((p) => p[0] === String(k)).map((p) => p[1]); }
     has(k) { return this.__list.some((p) => p[0] === String(k)); }
-    set(k, v) { this.delete(k); this.append(k, v); }
+    set(k, v, name) {
+      const i = this.__list.findIndex((p) => p[0] === String(k));
+      const e = [String(k), FormData.__value(v, name)];
+      this.delete(k);
+      if (i < 0) this.__list.push(e);
+      else this.__list.splice(i, 0, e);
+    }
     forEach(fn, self) { for (const [k, v] of this.__list.slice()) fn.call(self, v, k, this); }
     keys() { return this.__list.map((p) => p[0])[Symbol.iterator](); }
     values() { return this.__list.map((p) => p[1])[Symbol.iterator](); }
@@ -439,25 +486,67 @@ globalThis.__web = function (H, EventTarget, Event) {
     [Symbol.iterator]() { return this.entries(); }
   }
 
+  // a FormData as multipart/form-data (RFC 7578), as browsers send one:
+  // its text and the boundary
+  let nboundary = 0;
+  function multipart(fd) {
+    const boundary = "----ctuiweb" + Date.now().toString(16) + (++nboundary).toString(16) +
+      Math.random().toString(16).slice(2, 10);
+    const esc = (n) => n.replace(/\r\n|\r|\n/g, "\r\n").replace(/"/g, "%22")
+      .replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+    let out = "";
+    for (const [k, v] of fd.__list) {
+      out += "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + esc(k) + "\"";
+      if (v instanceof File) {
+        out += "; filename=\"" + esc(v.name) + "\"\r\nContent-Type: " +
+          (v.type || "application/octet-stream") + "\r\n\r\n" + v.__text + "\r\n";
+      } else {
+        out += "\r\n\r\n" + v.replace(/\r\n|\r|\n/g, "\r\n") + "\r\n";
+      }
+    }
+    return [out + "--" + boundary + "--\r\n", boundary];
+  }
+
+  // (form.submit()'s too: prelude.js)
+  Object.defineProperty(FormData, "__multipart", { value: multipart });
+
   // a body as the host sends it: its text and the type it implies
-  // (FormData goes as a form's fields: no files here)
   function bodyOf(b) {
     if (b == null) return [null, null];
     if (b instanceof URLSearchParams) return [b.toString(), "application/x-www-form-urlencoded;charset=UTF-8"];
-    if (b instanceof FormData) return [new URLSearchParams(b.__list).toString(), "application/x-www-form-urlencoded;charset=UTF-8"];
+    if (b instanceof FormData) {
+      const [text, boundary] = multipart(b);
+      return [text, "multipart/form-data; boundary=" + boundary];
+    }
+    if (b instanceof Blob) return [b.__text, b.type || null];
     return [String(b), "text/plain;charset=UTF-8"];
+  }
+
+  // a reply's header lines as Headers (none: only its type)
+  function headersOf(lines, type) {
+    const h = new Headers();
+    if (lines == null) {
+      if (type) h.set("content-type", type);
+      return h;
+    }
+    for (const l of String(lines).split("\n")) {
+      const c = l.indexOf(":");
+      if (c > 0) h.append(l.slice(0, c).trim(), l.slice(c + 1).replace(/\r$/, ""));
+    }
+    return h;
   }
 
   // the requests on their way: cookie -> what hears the answer
   const waiting = new Map();
   let rcookies = 0;
-  globalThis.__answer = function (c, status, type, body, url, err) {
+  globalThis.__answer = function (c, status, type, body, url, err, headers) {
     const f = waiting.get(c);
     if (!f) return;
     waiting.delete(c);
-    f(status, type, body, url, err);
+    f(status, type, body, url, err, headersOf(headers, type));
   };
-  // a request sent (heard(status, type, body, url, err) once answered),
+  // a request sent (heard(status, type, body, url, err, headers) once
+  // answered),
   // its cookie; 0 refused (heard() never called)
   function send(method, url, headers, body, heard) {
     const c = ++rcookies;
@@ -485,9 +574,8 @@ globalThis.__web = function (H, EventTarget, Event) {
       if (signal && signal.aborted) { reject(signal.reason); return; }
       const [body, type] = bodyOf(req.__body);
       if (type && !req.headers.has("content-type")) req.headers.set("content-type", type);
-      const c = send(req.method, req.url, req.headers.__lines(), body, (status, ctype, text, url, err) => {
+      const c = send(req.method, req.url, req.headers.__lines(), body, (status, ctype, text, url, err, headers) => {
         if (!status) { reject(new TypeError("Failed to fetch" + (err ? ": " + err : ""))); return; }
-        const headers = new Headers(ctype ? { "content-type": ctype } : {});
         resolve(new Response(req.method === "HEAD" ? "" : text,
           { status, headers, url, redirected: url !== req.url, type: "basic" }));
       });
@@ -523,22 +611,21 @@ globalThis.__web = function (H, EventTarget, Event) {
       this.timeout = 0;
       this.withCredentials = false;
       this.upload = new EventTarget();
-      this.__type = "";
+      this.__got = new Headers();
       this.__c = 0;
+      this.__sync = false;
     }
     open(method, url, async) {
       this.abort();
       this.__method = String(method).toUpperCase();
       this.__url = new URL(String(url), H.address()).href;
       this.__headers = new Headers();
-      if (async === false) {
-        console.warn("XMLHttpRequest: a synchronous request answers later here");
-      }
+      this.__sync = async === false;
       this.status = 0;
       this.statusText = "";
       this.responseText = "";
       this.responseURL = "";
-      this.__type = "";
+      this.__got = new Headers();
       this.__state(OPENED);
     }
     setRequestHeader(k, v) {
@@ -549,14 +636,15 @@ globalThis.__web = function (H, EventTarget, Event) {
       if (this.readyState !== OPENED) throw new DOMException("not opened", "InvalidStateError");
       const [b, type] = this.__method === "GET" || this.__method === "HEAD" ? [null, null] : bodyOf(body);
       if (type && !this.__headers.has("content-type")) this.__headers.set("content-type", type);
-      this.__fire("loadstart");
-      this.__c = send(this.__method, this.__url, this.__headers.__lines(), b, (status, ctype, text, url, err) => {
+      if (!this.__sync) this.__fire("loadstart");
+      let failed = false;
+      this.__c = send(this.__method, this.__url, this.__headers.__lines(), b, (status, ctype, text, url, err, headers) => {
         this.__c = 0;
-        if (!status) { this.__fail("error"); return; }
+        if (!status) { failed = true; this.__fail("error"); return; }
         this.status = status;
         this.statusText = REASONS[status] || "";
         this.responseURL = url;
-        this.__type = ctype;
+        this.__got = headers;
         this.__state(HEADERS_RECEIVED);
         this.__state(LOADING);
         this.responseText = this.__method === "HEAD" ? "" : text;
@@ -564,6 +652,21 @@ globalThis.__web = function (H, EventTarget, Event) {
         this.__fire("load");
         this.__fire("loadend");
       });
+      if (this.__sync) {
+        // the app stands still till it's answered (the host's cap), as a
+        // browser's tab does
+        if (this.__c && H.wait(this.__c, 10000) !== 1) {
+          drop(this.__c);
+          this.__c = 0;
+          failed = true;
+          this.__fail("timeout");
+        } else if (!this.__c && this.readyState !== DONE) {
+          failed = true;
+          this.__fail("error");
+        }
+        if (failed) throw new DOMException("the request failed", "NetworkError");
+        return;
+      }
       if (!this.__c) Promise.resolve().then(() => this.__fail("error"));
     }
     abort() {
@@ -582,11 +685,13 @@ globalThis.__web = function (H, EventTarget, Event) {
       return this.responseType === "" || this.responseType === "text" ? this.responseText : null;
     }
     getResponseHeader(k) {
-      return this.readyState >= HEADERS_RECEIVED && String(k).toLowerCase() === "content-type" && this.__type
-        ? this.__type : null;
+      return this.readyState >= HEADERS_RECEIVED ? this.__got.get(k) : null;
     }
     getAllResponseHeaders() {
-      return this.readyState >= HEADERS_RECEIVED && this.__type ? "content-type: " + this.__type + "\r\n" : "";
+      if (this.readyState < HEADERS_RECEIVED) return "";
+      let out = "";
+      this.__got.forEach((v, k) => { out += k + ": " + v + "\r\n"; });
+      return out;
     }
     overrideMimeType() {}
     __state(s) {
@@ -622,5 +727,5 @@ globalThis.__web = function (H, EventTarget, Event) {
   }
 
   return { URL, URLSearchParams, Headers, Request, Response, fetch, XMLHttpRequest,
-    FormData, AbortController, AbortSignal, DOMException, ProgressEvent };
+    FormData, Blob, File, AbortController, AbortSignal, DOMException, ProgressEvent };
 };

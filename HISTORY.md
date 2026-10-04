@@ -1914,6 +1914,68 @@ Estimate: a session each.
 
 ## Session log
 
+Session 150 (2026-10-04): **j1's rest; the same-site analytics call
+as filter lists.** The user's calls: analytics a site runs as its own
+(docs.python.org's analytics.python.org, Plausible) -- "built-in list
+with a default + configurable filter; similar to ublock origin", the
+full version (pictures, element hiding, ...) noted as privacy-v1
+(PLAN.md's pile); a synchronous XHR really blocks.
+- **Filters** (src/web/filter.c, new): uBlock Origin's / Adblock
+  Plus's network rules, a subset -- `||host^`, `|start`, `end|`, `*`,
+  `^`, `@@` exceptions, plain hosts and hosts-file lines, options
+  script / xhr / image / stylesheet / subdocument / ping / other (and
+  `~`), 1p / 3p, domain= (from=), match-case, important; an option not
+  known drops the rule (as uBlock Origin does), regexes and element
+  hiding are counted and left out. One glob with a single remembered
+  star (O(|p| |s|)), a host pattern tried at each label start. The
+  built-in list (analytics hosts on any site: `||analytics.`,
+  `||plausible.`, `||matomo.`, `||piwik.`, `||umami.` for script / xhr
+  / ping; the services' own hosts; their paths: `/api/event^`,
+  `/matomo.php`, `/gtag/js`, `/cdn-cgi/rum`, ...); the user's rules in
+  the state folder's `filters` (beside script-sites; `! default: off`
+  turns the built-in list off). scripts.c checks a linked script
+  (counted refused, F12 naming the rule) and every request; `ctui-web
+  filters [default on|off | test URL [PAGE] [TYPE] | builtin]`. A
+  `stats.` rule was left out (stats.stackexchange.com is a site), and
+  `/api/event` got its `^` after it caught `/api/events`.
+- **A synchronous XHR**: `ctui_wm_fetch_wait()` (a result waited for by
+  id, the others left for take(); the worker now broadcasts on each
+  result), `ctui_wm_page_wait()`, the host's `wait` slot. The engine
+  pauses its budget around it as for a dialog and the host caps it at
+  10 s -- the user picked "capped at the script's budget", but that's
+  1 s, short of a real server's reply. A refused or timed-out one
+  throws NetworkError.
+- **Replies' headers**: CTUI_WM_FETCHED keeps the reply's header lines
+  (net answers only), the engine's new `reply` op (a struct, answer()'s
+  arguments + headers) hands them on without the Set-Cookie ones;
+  Response.headers, getResponseHeader / getAllResponseHeaders.
+- **FormData as multipart** (RFC 7578, as browsers send it; before:
+  urlencoded) with a text-only Blob / File (the host's bodies are
+  UTF-8 strings), Response.blob().
+- **POST form.submit()**: the host's `post` slot stages it as the
+  user's form (`ctui_wm_page_post_set()`, split out of page.c's
+  DO_POST), the app asks about it the same way once the script has
+  returned (br_scripts.c's g_post, as g_go); its own site's only;
+  enctype honoured.
+- **popstate**: prelude.js keeps the entries (url, state) and an index,
+  tells the host the depth (`history` slot); the browser's Back goes
+  through them first (`ctui_wm_scripts_slot_back()` runs
+  `__historyBack()`: the address back, popstate, hashchange when only
+  the fragment differs), can_back says so; history.back / forward / go
+  move through them from the script.
+- **`[tabindex]` stops** (markup/html.c): on a scripted page an element
+  with tabindex >= 0 and nothing focusable inside is a control link (a
+  scrolling box of links stays its links).
+- **Checked**: tests 4930/0 (pagescripts +27: sync XHR, headers,
+  multipart + Blob, submit GET/POST/multipart/elsewhere, popstate both
+  ways + forward, tab stops, filter rules and the app's file, a page
+  filtered); SAN clean; lint 0 new (the analyzer's slurp-at-EOF and a
+  lower-casing it couldn't follow fixed); fuzz `filter` (new: raw
+  lists, unterminated) 2 min / 527 edges, `scripts` 90 s, clean. Live
+  `dump --scripts`: docs.python.org 10 run, 1 refused (the analytics
+  script, by `||analytics.`); HN, archlinux.org, docs.rs run clean.
+  User-confirmed ("confirmed working"); j3 next, in a new session.
+
 Session 149 (2026-10-04): **ctui-web's JavaScript on ordinary pages,
 j1a-j1c** (notes/js-subset.md "j1 on ordinary pages: the plan"). The
 user's calls: asked once per site, inline + own-site scripts only

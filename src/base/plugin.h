@@ -313,6 +313,21 @@ typedef struct {
   /* text onto the user's clipboard: 0, or -1 (not while the user's own
    * event is heard, as browsers ask; or the app has none) */
   int (*copy)(void *ctx, const char *text);
+  /* a synchronous request (XMLHttpRequest's open(..., false)) waited
+   * for: request() sent it with cookie; at most ms, the app standing
+   * still and the time not counted against the budget. 1: answered (the
+   * engine's reply() / answer() called before this returns), 0: not in
+   * time (it still runs: abort() it), -1: no such request */
+  int (*wait)(void *ctx, int cookie, int ms);
+  /* a form sent by POST from a script (form.submit()): url as written,
+   * the body's type and n bytes -- the host's to send, asked about as
+   * the user's own form is */
+  void (*post)(void *ctx, const char *url, const char *type, const char *body,
+               size_t n);
+  /* the entries the page pushed (history.pushState) that Back goes
+   * through before it leaves the page: how many now (the host's Back
+   * calls the engine's __historyBack() while there are) */
+  void (*history)(void *ctx, int depth);
 } CTUI_WM_SCRIPT_HOST;
 
 typedef struct CTUI_WM_SCRIPT CTUI_WM_SCRIPT;
@@ -334,6 +349,20 @@ typedef struct {
    * told in turn), another for the next */
   unsigned serial;
 } CTUI_WM_SCRIPT_EVENT;
+
+/* a request's answer as reply() tells it: status (HTTP's; 0 failed,
+ * err says why), its Content-Type, its body (n bytes), the address it
+ * came from (after redirects), its header lines ("Name: value\r\n"
+ * each; the Set-Cookie ones left out; NULL none) */
+typedef struct {
+  int status;
+  const char *type;
+  const char *body;
+  size_t n;
+  const char *url;
+  const char *err;
+  const char *headers;
+} CTUI_WM_SCRIPT_REPLY;
 
 /* the outcome of an event a script heard (hear()'s, bits) */
 enum { CTUI_WM_SCRIPT_CANCEL = 1, CTUI_WM_SCRIPT_STOP = 2 };
@@ -363,6 +392,8 @@ typedef struct {
                  const char *body, size_t n, const char *url, const char *err);
   /* hear() with the event's details (NULL: hear() is used) */
   int (*hear_ev)(CTUI_WM_SCRIPT *s, int cookie, const CTUI_WM_SCRIPT_EVENT *ev);
+  /* answer() with the reply's headers too (NULL: answer() is used) */
+  void (*reply)(CTUI_WM_SCRIPT *s, int cookie, const CTUI_WM_SCRIPT_REPLY *r);
 } CTUI_WM_SCRIPT_OPS;
 
 /* a Mozilla profile's secrets (the `moz` slot, plugins/moz: NSS), for

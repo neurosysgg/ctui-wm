@@ -11,6 +11,7 @@
 
 #include "browser_internal.h"
 
+#include "web/filter.h"
 #include "webview/iframes.h"
 
 #include <stdio.h>
@@ -31,6 +32,9 @@ static char g_entry_text[1024];
 static CTUI_ENTRY g_entry = {.buf = g_entry_text, .cap = sizeof g_entry_text};
 /* a page a script opened, shown once it returned */
 static char *g_go;
+/* the page a script's form waits in to be sent (PAGE_POST), asked about
+ * once it returned */
+static CTUI_WM_PAGE *g_post;
 
 /* the top page's own (a block opened as a page: the text tier's frames are
  * links to them) */
@@ -170,11 +174,18 @@ static void ui_copy(void *ctx, const char *text) {
   ctui_wm_web_br_copy(text);
 }
 
+/* a form a script sent by POST: asked about once the script returned */
+static void ui_post(void *ctx, CTUI_WM_PAGE *p) {
+  (void)ctx;
+  g_post = p;
+}
+
 static const CTUI_WM_SCRIPT_UI UI = {.alert = ui_alert,
                                      .confirm = ui_confirm,
                                      .prompt = ui_prompt,
                                      .go = ui_go,
-                                     .copy = ui_copy};
+                                     .copy = ui_copy,
+                                     .post = ui_post};
 
 /* the top page's and its frames' that wait on site ("": the blocks) let
  * run or not */
@@ -277,9 +288,19 @@ int ctui_wm_web_br_scripts_tick(void) {
   if (g_go) {
     char *u = g_go;
     g_go = NULL;
+    g_post = NULL;
     ctui_wm_web_br_go(u);
     free(u);
     return 1;
+  }
+  if (g_post) {
+    /* the page shown (a frame's that went meanwhile: dropped) */
+    CTUI_WM_PAGE *p = g_post;
+    g_post = NULL;
+    if (p == ctui_wm_web_br_pg() || p == &g_wv.page) {
+      ctui_wm_web_br_post_ask(p);
+      return 1;
+    }
   }
   int n = ctui_wm_iframes_scripts_waiting() +
           ctui_wm_scripts_slot_judge(&g_top, &g_wv.page, NULL);
@@ -346,10 +367,22 @@ void ctui_wm_web_br_scripts_init(void) {
   ctui_wm_scripts_sites_open(
       ctui_wm_cookies_path("script-sites", path, sizeof path) == 0 ? path
                                                                    : NULL);
+  ctui_wm_filter_open(
+      ctui_wm_cookies_path("filters", path, sizeof path) == 0 ? path : NULL);
+}
+
+int ctui_wm_web_br_scripts_can_back(void) {
+  return ctui_wm_scripts_slot_can_back(&g_top);
+}
+
+int ctui_wm_web_br_scripts_back(void) {
+  return ctui_wm_scripts_slot_back(&g_top);
 }
 
 void ctui_wm_web_br_scripts_free(void) {
+  g_post = NULL;
   ctui_wm_scripts_sites_close();
+  ctui_wm_filter_close();
   clock_stop();
   ctui_wm_scripts_slot_drop(&g_top);
   free(g_go);

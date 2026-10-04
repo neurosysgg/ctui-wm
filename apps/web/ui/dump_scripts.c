@@ -7,6 +7,7 @@
 #include "markup/markup.h"
 #include "web/cookies.h"
 #include "web/fetch.h"
+#include "web/filter.h"
 #include "web/page.h"
 #include "webview/scripts.h"
 
@@ -83,6 +84,9 @@ int ctui_wm_web_dump_scripts(const CTUI_WM_NET_OPS *net, const char *url,
   ctui_wm_fetch_cookies(fx, jar);
   ctui_wm_scripts_sites_open(NULL);
   ctui_wm_scripts_sites_decide(site, CTUI_WM_SCRIPT_SITE_SESSION);
+  char fpath[4096];
+  ctui_wm_filter_open(
+      ctui_wm_cookies_path("filters", fpath, sizeof fpath) == 0 ? fpath : NULL);
   ctui_wm_markup_set_viewport(width, 25, 0);
   CTUI_WM_PAGE p;
   ctui_wm_page_init(&p, fx);
@@ -150,6 +154,7 @@ int ctui_wm_web_dump_scripts(const CTUI_WM_NET_OPS *net, const char *url,
   ctui_wm_page_free(&p);
   ctui_wm_fetch_free(fx);
   ctui_wm_scripts_sites_close();
+  ctui_wm_filter_close();
   ctui_wm_scripts_storage_clear();
   return 0;
 }

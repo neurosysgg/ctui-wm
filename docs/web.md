@@ -434,6 +434,22 @@ where you've said so.
   console says so -- that's the tracker list. Past 512 KB of linked
   scripts a page the rest aren't run either (an app's megabytes). A
   frame runs its scripts only when it's the top page's own site.
+- **Filters** (uBlock Origin's network rules, a subset): what a site
+  runs as its own analytics passes "another site's is refused" --
+  `analytics.python.org` on docs.python.org, a `/js/plausible.js` --
+  so a filter list refuses those too, linked scripts and the scripts'
+  requests alike, the console naming the rule. A built-in list
+  (`ctui-web filters builtin`: analytics hosts and the endpoints of
+  Plausible, Matomo, Umami, Google's, Cloudflare's beacon) and yours in
+  `~/.local/state/ctui-web/filters`: `||host.example^` (a host and those
+  under it), `/path/part` (anywhere in an address; `*` any run, `^` a
+  separator), `|https://...` (it starts so), `$script,xhr,image,ping,
+  1p,3p,domain=a.example|~b.example` options, `@@` before an exception,
+  plain hosts and hosts-file lines; element hiding (`##`) and regexes
+  are counted and left out. `ctui-web filters` says what's held,
+  `filters test URL [PAGE] [TYPE]` which rule blocks an address, and
+  `filters default off|on` turns the built-in list off (a `! default:
+  off` line in your file).
 - **A page whose scripts run is shown whole** (not in reader mode, which
   shows a part of it): `r` stops them and shows the page in reader mode,
   `r` again lets them run again on the whole page. The status bar says
@@ -455,11 +471,18 @@ a cell is 8 x 16) -- timers on a clock of their own, `alert()` /
 `location` setters opening the page once they're done, `document.write()`
 while loading. **The network**: `fetch()` and `XMLHttpRequest` to the
 page's own site only (another's: a network error, said in the console),
-with the site's cookies when it may keep them; `URL`,
-`URLSearchParams`, `FormData`, `AbortController`; `navigator.sendBeacon`
-is dropped. `history.pushState()` / `replaceState()` change the address
-(shown, reloaded, what links resolve against) without loading; Back is
-still the browser's. `matchMedia()` and `innerWidth` are what `@media`
+with the site's cookies when it may keep them, the replies' headers
+(not their Set-Cookie ones); a synchronous `XMLHttpRequest` holds
+ctui-web until it's answered (10 s at most, as a browser's tab does);
+`URL`, `URLSearchParams`, `FormData` (sent as multipart, a `Blob` /
+`File` of text as a file part), `AbortController`;
+`navigator.sendBeacon` is dropped. `form.submit()` sends a POST form
+too (its own site's only), asked about as yours is.
+`history.pushState()` / `replaceState()` change the address (shown,
+reloaded, what links resolve against) without loading; Back goes
+through those entries first (the page hears `popstate`), then leaves
+the page. An element with `tabindex="0"` (or more) is a Tab stop of its
+own unless there's a link or a field inside it. `matchMedia()` and `innerWidth` are what `@media`
 sees (80 columns are 640 px), told again when the terminal resizes;
 `getComputedStyle()` answers what the terminal honours (`display`,
 `visibility`, colours, weight). `MutationObserver` reports real changes,

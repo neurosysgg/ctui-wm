@@ -30,6 +30,9 @@ typedef struct {
   /* text a script copies (navigator.clipboard, execCommand("copy")),
    * only ever while the user's own event is heard; NULL: none is */
   void (*copy)(void *ctx, const char *text);
+  /* a form a script sent by POST, waiting in p (ctui_wm_page_post_set()):
+   * the app's to send, asked about as the user's own; NULL: none is */
+  void (*post)(void *ctx, CTUI_WM_PAGE *p);
   void *ctx;
 } CTUI_WM_SCRIPT_UI;
 
@@ -91,6 +94,12 @@ void ctui_wm_scripts_storage_clear(void);
 /* what run_page() did so far: scripts run, linked ones refused (another
  * site's, past the cap) */
 void ctui_wm_scripts_counts(const CTUI_WM_SCRIPTS *s, int *ran, int *refused);
+/* the entries the page pushed (history.pushState) that Back goes
+ * through before it leaves the page */
+int ctui_wm_scripts_history(const CTUI_WM_SCRIPTS *s);
+/* Back inside the page: its last pushed entry's address shown again and
+ * popstate told. 1 if there was one, 0 (none: the page itself goes) */
+int ctui_wm_scripts_back(CTUI_WM_SCRIPTS *s);
 
 /* Which ordinary pages run their scripts (notes/js-subset.md j1a, the
  * user's calls of session 149): asked once per site (cookies.h's notion
@@ -198,6 +207,11 @@ void ctui_wm_scripts_slot_tick(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
                                long long now_ms, int *fired);
 /* 1 while its scripts run (let run, not closed) */
 int ctui_wm_scripts_slot_running(const CTUI_WM_SCRIPTS_SLOT *slot);
+/* Back inside the page first (history.pushState's entries, popstate
+ * told): 1 if there's one to go to / it went there, 0 the page goes.
+ * back() runs their code: a dialog inside runs the app's loop */
+int ctui_wm_scripts_slot_can_back(const CTUI_WM_SCRIPTS_SLOT *slot);
+int ctui_wm_scripts_slot_back(CTUI_WM_SCRIPTS_SLOT *slot);
 /* once, when its page's scripts have all run: 1 with how many ran and
  * were refused (counts()), else 0 */
 int ctui_wm_scripts_slot_done(CTUI_WM_SCRIPTS_SLOT *slot, int *ran,

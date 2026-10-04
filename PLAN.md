@@ -6,7 +6,22 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-04, session 149)
+## State (2026-10-04, session 150)
+
+Session 150 (HISTORY.md): **j1's rest built: ctui-web's j1 is done**,
+and the same-site analytics call settled (the user: a built-in list
+plus a configurable filter, as uBlock Origin has). `[tabindex]` stops,
+`popstate` on Back through the pushed entries, a POST `form.submit()`
+(asked about as the user's own), a synchronous XHR that really blocks
+(10 s at most, outside the 1 s budget), replies' headers, multipart
+FormData with text Blob / File; src/web/filter.c (uBlock Origin's
+network rules, a subset) on linked scripts and the scripts' requests,
+`ctui-web filters [default on|off | test URL | builtin]`, the user's
+rules in the state folder's `filters`. docs.python.org's
+analytics.python.org script refused by the built-in list; HN,
+archlinux.org, docs.rs run clean. Tests 4930/0, SAN, lint, fuzz
+(`filter`, `scripts`) clean. User-confirmed ("confirmed working");
+**next session: j3**, planned with the user first.
 
 Session 149 (HISTORY.md): **ctui-web's JavaScript on ordinary pages,
 j1a-j1c built** (notes/js-subset.md "j1 on ordinary pages: the plan"):
@@ -617,13 +632,10 @@ first consumer: notes/password-manager.md "Plan". pw0-pw2 done
 ctui-mail on the slot, our own vault, Sync direct) later, each its own
 decision.
 
-**ctui-web's JavaScript, j1 built and committed (session 149,
-HISTORY.md; user-confirmed)**. Left of j1:
-`[tabindex]` stops for elements that aren't links (those with click
-listeners are already), `popstate` on Back after a pushState, a POST
-`form.submit()`, a synchronous XHR (answers later), response headers
-beyond Content-Type, FormData's files (multipart). Then j3 (jQuery,
-MediaWiki's loader), to be planned.
+**ctui-web's JavaScript: j1 is done** (sessions 149-150, HISTORY.md;
+both user-confirmed). **Next (user, session 150: a new session): j3** (jQuery,
+then MediaWiki's loader: Wikipedia's ToC and collapsibles, ArchWiki),
+to be planned with the user.
 
 **Next (user, session 148): ctui-web's JavaScript, past the SCP
 frames** -- "the most fun". Where it stands: quickjs-ng in
@@ -2158,6 +2170,21 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   ctui-web fills from Zen); the system-wide manager is
   notes/password-manager.md's pw3.
 
+- **privacy-v1** (user, session 150: "note the full version of this
+  including scripts etc"): the filter lists (src/web/filter.c, session
+  150: a built-in default + the user's file, on linked scripts and the
+  scripts' requests) grown into uBlock Origin's whole: on pictures,
+  sheets, frames and the page itself (the types are there:
+  `$image,stylesheet,subdocument`), element hiding (`##`, counted and
+  left out now), subscribed lists fetched and kept fresh (EasyList,
+  EasyPrivacy, Peter Lowe's: their size wants an index by host / token
+  instead of one-by-one matching), regex rules, `$redirect` /
+  `$removeparam` (tracking parameters off links), a per-site off
+  switch, a view of what each page had blocked (F12's Network marks
+  it). With it the rest of the privacy questions: cookie management
+  (above), `Referer` trimmed across sites, fingerprinting surfaces the
+  engine exposes.
+
 - **ctui-parts** (a partition manager, user, session 145; not
   started): notes/partitions.md. A UDisks2 client (udisksd does the
   writing, our polkit agent the prompts); the use case is USB sticks
@@ -2168,13 +2195,6 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 ## Waiting on the user (their call, no hurry)
 
-- Session 149: a site's own analytics passes "third party off" --
-  docs.python.org runs `analytics.python.org`'s script (Plausible, the
-  same site) and it posts an event. Leave it (cookieless, first-party),
-  or refuse scripts / requests to analytics-looking hosts and paths of
-  the page's own site (`analytics.`, `stats.`, `/api/event`, ...: a
-  small built-in list), or refuse requests on a page's load and allow
-  them only after the user's own click.
 - Session 64: `make install` + reload for all of it (the `__atexit__`
   stop reaches running zones only at their next start); try ctui-files'
   drag and drop both ways; commit (or not) ctui-mus's header fix + ctui

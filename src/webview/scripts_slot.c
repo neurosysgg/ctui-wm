@@ -458,6 +458,15 @@ int ctui_wm_scripts_slot_running(const CTUI_WM_SCRIPTS_SLOT *slot) {
   return slot->are == CTUI_WM_SCRIPTS_RUN && slot->s;
 }
 
+int ctui_wm_scripts_slot_can_back(const CTUI_WM_SCRIPTS_SLOT *slot) {
+  return ctui_wm_scripts_slot_running(slot) &&
+         ctui_wm_scripts_history(slot->s) > 0;
+}
+
+int ctui_wm_scripts_slot_back(CTUI_WM_SCRIPTS_SLOT *slot) {
+  return ctui_wm_scripts_slot_can_back(slot) && ctui_wm_scripts_back(slot->s);
+}
+
 int ctui_wm_scripts_slot_done(CTUI_WM_SCRIPTS_SLOT *slot, int *ran,
                               int *refused) {
   if (slot->told || !ctui_wm_scripts_slot_running(slot) ||

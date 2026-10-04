@@ -38,7 +38,8 @@ out, wrapped at blanks), frames (ctui-web's framesets read and placed
 at a few sizes), cookies (ctui-web's jar: Set-Cookie lines, a
 cookies.txt, the decisions file, cookie dates), webhome (ctui-web's
 home page: its made-up elements expanded, the recent pages' file,
-about:search), dom (the element tree changed: nodes
+about:search), filter (ctui-web's filter lists:
+uBlock Origin's rules read, addresses matched), dom (the element tree changed: nodes
 made, put in, moved, taken out, texts and attributes set, listeners
 hearing events and changing it as they hear, then the page made again
 from it and laid out, each cell's element asked), scripts (a page's
@@ -391,6 +392,17 @@ def seeds(name):
                 b"news.bbc.co.uk\tFALSE\t/\tFALSE\t1\told\tgone\n",
                 b"\x02# mine\nkeep example.com\nnever bbc.co.uk\n"
                 b"allow  WWW.Alice.GitHub.io\nbogus\n"]
+    if name == "filter":
+        from_src = read(os.path.join(ROOT, "src", "web", "filter.c"))
+        return [b"[Adblock Plus 2.0]\n! c\n||ads.example^\n|https://s/a\n"
+                b"/track/*/pixel^$image\n/collect$xhr,~image,3p\n"
+                b"/b.js$script,domain=news.example|~sports.news.example\n"
+                b"Plain.example\n0.0.0.0 hosts.example\n@@||ads.example/ok\n"
+                b"/C$match-case\nexample.org##.banner\n/^re$/\n/t$bogus\n"
+                b"end.example/x.js|\nhttps://www.example.com/api/event",
+                b"||analytics.$script,xhr,ping,image\r\n/api/event^$xhr,ping"
+                b"\r\n127.0.0.1 localhost\r\n#hosts comment\r\n*$domain=a|~b",
+                from_src[from_src.find(b"||analytics"):][:3000]]
     if name == "webhome":
         from_src = read(os.path.join(ROOT, "apps", "web", "home.c"))
         return [b"<p><ctui-search size=20 site=d></ctui-search>"

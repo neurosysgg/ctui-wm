@@ -672,6 +672,9 @@ static void net(CTUI_WM_FETCH *f, JOB *j) {
     r->url = strdup(rep.url);
   }
   header(f, &rep, "Content-Type", r->type, sizeof r->type);
+  if (rep.headers) {
+    r->headers = strndup(rep.headers, rep.headers_len);
+  }
   if (cache && store && rep.status == 200 && !j->cookied) {
     CTUI_WM_CACHED n = {.body = rep.body,
                         .len = rep.len,
@@ -825,6 +828,8 @@ static void *worker(void *arg) {
       continue;
     }
     push(&f->done, j);
+    /* one waiting for it (ctui_wm_fetch_wait()) hears so */
+    pthread_cond_broadcast(&f->cv);
     /* a byte per result: the owner's fd is readable while any wait */
     ssize_t w;
     do {
@@ -1133,6 +1138,36 @@ int ctui_wm_fetch_take(CTUI_WM_FETCH *f, CTUI_WM_FETCHED *out) {
   *out = j->res;
   j->res.body = NULL;
   j->res.url = NULL;
+  j->res.headers = NULL;
+  job_free(j);
+  return 1;
+}
+
+int ctui_wm_fetch_wait(CTUI_WM_FETCH *f, unsigned id, int ms,
+                       CTUI_WM_FETCHED *out) {
+  long long until = mono_ms() + (ms > 0 ? ms : 0);
+  pthread_mutex_lock(&f->mu);
+  JOB *j;
+  for (;;) {
+    if ((j = by_id(f->done, id))) {
+      unlink_job(&f->done, j);
+      f->pending--;
+      break;
+    }
+    JOB *r = by_id(f->running, id);
+    int there = by_id(f->queue, id) || (r && !r->canceled);
+    if (!there || mono_ms() >= until) {
+      pthread_mutex_unlock(&f->mu);
+      return there ? 0 : -1;
+    }
+    wait_work(f, until);
+  }
+  pthread_mutex_unlock(&f->mu);
+  /* its byte stays in the pipe: take() finds nothing for it and drains */
+  *out = j->res;
+  j->res.body = NULL;
+  j->res.url = NULL;
+  j->res.headers = NULL;
   job_free(j);
   return 1;
 }
@@ -1140,6 +1175,8 @@ int ctui_wm_fetch_take(CTUI_WM_FETCH *f, CTUI_WM_FETCHED *out) {
 void ctui_wm_fetched_free(CTUI_WM_FETCHED *r) {
   free(r->body);
   free(r->url);
+  free(r->headers);
   r->body = NULL;
   r->url = NULL;
+  r->headers = NULL;
 }
