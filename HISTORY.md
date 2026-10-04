@@ -1914,6 +1914,42 @@ Estimate: a session each.
 
 ## Session log
 
+Session 147, part 2 (2026-10-04): **the slow grid page, and picture
+speed p1-p3** (the user's pick of the next two). User-confirmed ("noticeably
+faster"), committed.
+- **The fuzzer's slow grid page** (set 3's note: a mangled
+  tests/data/pages/grid.html, grids nested by unclosed `<div>`s, 0.53 s;
+  a second input 0.41 s): 94 % was `ctui_wm_markup_line_width()` (16
+  million calls, from `ctui_wm_markup_box()` measuring each line of what
+  it holds at every nesting level), each walking its runs grapheme by
+  grapheme. `width_n()` now counts a run of printable ASCII by its bytes
+  (one column each, nothing to join) and segments only the rest: 0.08 s
+  and 0.09 s, the same dumps; the 6 saved and 6 live pages (Wikipedia,
+  HN, GitHub, SCP-173, MDN, LWN) dump identically and were fast already.
+- **p1, JPEGs at a fast factor**: 1/2, 1/4, 1/8 only (the smallest still
+  3/4 of the size wanted), no shrink after one under the cap: a 3000x2000
+  JPEG decodes to 1500x1000 in 9 ms (52).
+- **p2, one resampler** (`src/base/resample.{c,h}`,
+  `ctui_wm_resample_area()`): a box filter in integers -- each axis'
+  weights from exact overlaps (units of 1/d source pixel), rounded on
+  their running sum so they add up to the whole -- each output row's
+  source rows summed along the columns and added in, premultiplied.
+  `ctui_wm_imgdec_shrink()` and the look's `downscale()` both call it
+  (img.so and the apps link it; the look's filter VERSION 2, so icons
+  are filtered anew). imgdec_test: the float area average within 1 at
+  odd ratios, clear and half-clear pixels, a 1x1.
+- **p3, the palette table filled as needed**: an entry found the first
+  time a pixel needs it (`LUT_UNSET`), not all 32K before the first
+  picture.
+- Measured (scratch bench, HEAD's code beside): a big JPEG's first fit
+  to a 603 px box 43 -> 17 ms, later ones 26 -> 10; a 1200x800 JPEG
+  19 -> 9-10; an 800x600 PNG 16 -> 9-12 (notes/image-perf.md has the
+  table). What's left: the Floyd-Steinberg pass in floats.
+Checked: tests 4791/0 (imgdec_test: the fast factors at 64, 120 and 300
+px, the resampler), SAN (imgdec, look, markup), lint (0 new; the
+analyzer's two about the weights silenced with calloc), fuzz img, png,
+dom, markup clean.
+
 Session 147 (2026-10-04): **web v2 set 4's rest: linked scripts, a
 clock of their own, `location`, focus events, the memory said**.
 User-confirmed, committed: web v2's sets 0-4 are done.

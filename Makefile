@@ -172,7 +172,8 @@ APP_LIB = $(filter-out src/app/tray.c,$(wildcard src/app/*.c)) $(wildcard src/we
 	src/base/charset.c src/base/plugin.c \
 	src/base/config.c src/base/hub.c src/base/hubconn.c src/base/kittyctl.c \
 	src/base/spawn.c src/xdg/mime.c src/xdg/apps.c \
-	$(wildcard src/look/*.c) src/widgets/drawn.c src/widgets/icon.c \
+	$(wildcard src/look/*.c) src/base/resample.c src/widgets/drawn.c \
+	src/widgets/icon.c \
 	src/xdg/icons.c src/xdg/icontheme.c src/xdg/png.c
 # ctui-files: the clipboard (copying and pasting files), the plugin loader
 # (archives: plugins/archive.so), zsh's completion for "Go to" (the
@@ -382,7 +383,7 @@ IMG_SRC = $(wildcard plugins/img/*.c)
 IMG_HDR = $(wildcard plugins/img/*.h)
 
 $(B)/plugins/img/%.o: OBJ_CFLAGS = $(IMG_CFLAGS)
-plugins/img.so: $(call obj,$(IMG_SRC))
+plugins/img.so: $(call obj,$(IMG_SRC) src/base/resample.c)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ $(IMG_LIBS)
 
 # a web page's SVG pictures (plugins/svg/): librsvg (cairo, glib, pango:

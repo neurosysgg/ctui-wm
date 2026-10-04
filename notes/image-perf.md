@@ -108,6 +108,25 @@ them at most (session 142, with the fix).
 p1-p3 are small and local; with them the arrival of a big JPEG drops to
 ~10 ms and a first draw to a few ms, which may be enough without p5.
 
+**p1-p3 built** (session 147): p1 as above (1/2, 1/4, 1/8 only, the
+smallest still 3/4 of the size wanted, no shrink after one under the
+cap); p2 as `src/base/resample.c` (exact integer overlaps as weights,
+each output row's source rows summed along the columns then added in;
+within 1 of the float average; plugins/img and src/look both use it);
+p3 as a table filled as pictures meet their colours rather than at
+build time. Measured (a scratch bench, -O2, HEAD's imgdec.c / filter.c
+beside the new; ImageMagick plasma pictures, many colours):
+
+| picture | decode | first fit to 603 px | later fits |
+|---|---|---|---|
+| JPEG 3000x2000 | 52 -> 9 ms (now 1500x1000) | 43 -> 17 ms | 26 -> 10 ms |
+| JPEG 1200x800 | 2.2 -> 2.1 ms | 19 -> 10 ms | 19 -> 9 ms |
+| PNG 800x600 | 13 -> 13 ms | 16 -> 12 ms | 16 -> 9 ms |
+
+What's left of a fit: the Floyd-Steinberg pass (`quantize`, in floats)
+about a third, the resampler about a quarter; the palette search 4 %.
+A dither in integers would be the next cheap step if it's still felt.
+
 ## Also seen
 
 - A killed ctui-web (its kitty killed) leaves its `pic-*.png` in the

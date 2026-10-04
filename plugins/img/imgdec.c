@@ -1,5 +1,7 @@
 #include "imgdec.h"
 
+#include "base/resample.h"
+
 #include <gif_lib.h>
 #include <png.h>
 #include <stdint.h>
@@ -93,18 +95,19 @@ static unsigned char *jpeg_rgba(const void *data, size_t len, int max, int *w,
   }
   *nw = jw;
   *nh = jh;
-  int n = 0;
-  tjscalingfactor *sf = tj3GetScalingFactors(&n);
+  /* the smallest of 1/2, 1/4, 1/8 still 3/4 of the size wanted: their
+   * IDCTs are cheaper than none (3000x2000 at 1/2: 6 ms, at 1/1 9 ms),
+   * the odd factors' dearer (5/8: 15 ms); and one under max isn't shrunk
+   * after (the boxes it's drawn in are smaller still) */
   tjscalingfactor best = {1, 1};
   int jlong = jw >= jh ? jw : jh;
   int want = max > 0 && max < jlong ? max : jlong;
-  int best_long = jlong;
-  for (int i = 0; sf && i < n; i++) {
-    int sl = TJSCALED(jlong, sf[i]);
-    if (sf[i].num <= sf[i].denom && sl >= want && sl < best_long) {
-      best = sf[i];
-      best_long = sl;
+  for (int den = 2; den <= 8; den *= 2) {
+    tjscalingfactor f = {1, den};
+    if (TJSCALED(jlong, f) * 4 < want * 3) {
+      break;
     }
+    best = f;
   }
   if (tj3SetScalingFactor(tj, best) != 0) {
     best = (tjscalingfactor){1, 1};
@@ -287,41 +290,9 @@ static unsigned char *webp_rgba(const void *data, size_t len, int *w, int *h,
 
 void ctui_wm_imgdec_shrink(const unsigned char *src, int sw, int sh,
                            unsigned char *dst, int dw, int dh) {
-  /* each output pixel: the sum over the source rectangle it covers, in
-   * fixed point (16 bits of fraction), premultiplied */
-  double fx = (double)sw / dw, fy = (double)sh / dh;
-  for (int y = 0; y < dh; y++) {
-    double y0 = y * fy, y1 = y0 + fy;
-    for (int x = 0; x < dw; x++) {
-      double x0 = x * fx, x1 = x0 + fx;
-      double acc[4] = {0, 0, 0, 0}, area = 0;
-      for (int j = (int)y0; j < sh && j < y1; j++) {
-        double wy = (j + 1 < y1 ? j + 1 : y1) - (j > y0 ? j : y0);
-        const unsigned char *row = src + (size_t)j * (size_t)sw * 4;
-        for (int i = (int)x0; i < sw && i < x1; i++) {
-          double wx = (i + 1 < x1 ? i + 1 : x1) - (i > x0 ? i : x0);
-          const unsigned char *s = row + (size_t)i * 4;
-          double a = s[3] * wx * wy;
-          acc[0] += s[0] * a;
-          acc[1] += s[1] * a;
-          acc[2] += s[2] * a;
-          acc[3] += a;
-          area += wx * wy;
-        }
-      }
-      unsigned char *o = dst + ((size_t)y * (size_t)dw + (size_t)x) * 4;
-      if (acc[3] > 0 && area > 0) {
-        for (int c = 0; c < 3; c++) {
-          double v = acc[c] / acc[3] + 0.5;
-          o[c] = (unsigned char)(v > 255 ? 255 : v);
-        }
-        double a = acc[3] / area + 0.5;
-        o[3] = (unsigned char)(a > 255 ? 255 : a);
-      } else {
-        memset(o, 0, 4);
-      }
-    }
-  }
+  /* what nothing opaque covers stays clear (and all of it without memory) */
+  memset(dst, 0, (size_t)dw * (size_t)dh * 4);
+  ctui_wm_resample_area(src, sw, sh, dst, dw, dw, dh);
 }
 
 /* --- animations --- */

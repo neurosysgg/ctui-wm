@@ -1,5 +1,7 @@
 #include "look/filter.h"
 
+#include "base/resample.h"
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,7 +12,7 @@ const char *const ctui_wm_filter_dither_names[] = {"none", "ordered", "fs",
                                                    NULL};
 
 /* bumped when the pipeline changes: the cached icons are filtered anew */
-#define VERSION 1
+#define VERSION 2
 
 /* the 16 VGA colours, then 95's four more (money green, sky blue, cream,
  * medium grey) */
@@ -97,42 +99,14 @@ static const unsigned char *nearest(const PALETTE *p, float r, float g,
 
 static float clampf(float v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
 
-/* src fitted into the dw x dh box at (ox, oy) of out (size x size), by
- * the area each source pixel covers, over premultiplied colour */
+/* src fitted into the dw x dh box at (ox, oy) of out (size pixels a row),
+ * by the area each source pixel covers, over premultiplied colour */
 static void downscale(const unsigned char *src, int sw, int sh,
                       unsigned char *out, int size, int ox, int oy, int dw,
                       int dh) {
-  float sx = (float)sw / (float)dw, sy = (float)sh / (float)dh;
-  for (int y = 0; y < dh; y++) {
-    float y0 = (float)y * sy, y1 = y0 + sy;
-    for (int x = 0; x < dw; x++) {
-      float x0 = (float)x * sx, x1 = x0 + sx;
-      float acc[4] = {0, 0, 0, 0}, area = 0;
-      for (int j = (int)y0; j < sh && (float)j < y1; j++) {
-        float wy = fminf(y1, (float)j + 1) - fmaxf(y0, (float)j);
-        for (int i = (int)x0; i < sw && (float)i < x1; i++) {
-          float wx = fminf(x1, (float)i + 1) - fmaxf(x0, (float)i);
-          float wgt = wx * wy;
-          const unsigned char *s =
-              src + ((size_t)j * (size_t)sw + (size_t)i) * 4;
-          float a = s[3] * wgt;
-          acc[0] += s[0] * a;
-          acc[1] += s[1] * a;
-          acc[2] += s[2] * a;
-          acc[3] += a;
-          area += wgt;
-        }
-      }
-      unsigned char *o =
-          out + ((size_t)(oy + y) * (size_t)size + (size_t)(ox + x)) * 4;
-      if (acc[3] > 0 && area > 0) {
-        for (int c = 0; c < 3; c++) {
-          o[c] = (unsigned char)clampf(acc[c] / acc[3] + 0.5f);
-        }
-        o[3] = (unsigned char)clampf(acc[3] / area + 0.5f);
-      }
-    }
-  }
+  ctui_wm_resample_area(src, sw, sh,
+                        out + ((size_t)oy * (size_t)size + (size_t)ox) * 4,
+                        size, dw, dh);
 }
 
 static void boost(unsigned char *px, int n, int percent) {
@@ -155,10 +129,14 @@ static void boost(unsigned char *px, int n, int percent) {
 static const int BAYER[4][4] = {
     {0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
 
+/* a table entry not found yet (palettes have fewer colours) */
+#define LUT_UNSET 255
+
 /* lut: the palette entry nearest each colour at 5 bits a channel (r << 10
- * | g << 5 | b), NULL: searched for each pixel */
+ * | g << 5 | b), LUT_UNSET until a pixel needs it; NULL: searched for each
+ * pixel */
 static void quantize(unsigned char *px, int w, int h, const PALETTE *p,
-                     int dither, const unsigned char *lut) {
+                     int dither, unsigned char *lut) {
   float *err = NULL;
   if (dither == CTUI_WM_FILTER_DITHER_FS) {
     err = calloc((size_t)w * (size_t)h * 3, sizeof *err);
@@ -181,10 +159,20 @@ static void quantize(unsigned char *px, int w, int h, const PALETTE *p,
           v[c] = clampf(v[c] + e[c]);
         }
       }
-      const unsigned char *q =
-          lut ? p->rgb[lut[(int)v[0] >> 3 << 10 | (int)v[1] >> 3 << 5 |
-                           (int)v[2] >> 3]]
-              : nearest(p, v[0], v[1], v[2]);
+      const unsigned char *q;
+      if (lut) {
+        int k = (int)v[0] >> 3 << 10 | (int)v[1] >> 3 << 5 | (int)v[2] >> 3;
+        if (lut[k] == LUT_UNSET) {
+          /* the colours a picture has, found as it meets them */
+          q = nearest(p, (float)((k >> 10) * 8 + 4),
+                      (float)((k >> 5 & 31) * 8 + 4),
+                      (float)((k & 31) * 8 + 4));
+          lut[k] = (unsigned char)((q - p->rgb[0]) / 3);
+        }
+        q = p->rgb[lut[k]];
+      } else {
+        q = nearest(p, v[0], v[1], v[2]);
+      }
       if (err) {
         /* 7/16 right, 3/16 down-left, 5/16 down, 1/16 down-right: onto
          * opaque pixels only (a clear one would carry it off the icon) */
@@ -340,18 +328,14 @@ void ctui_wm_filter_web(const unsigned char *src, int sw, int sh,
       memset(o, 0, 4);
     }
   }
-  /* the palette and its table, made once */
+  /* the palette made once, its table filled as pictures need it (all
+   * 32K colours at once: ~20 ms before the first picture) */
   static PALETTE p;
   static unsigned char lut[1 << 15];
   if (!p.n) {
     palette_of(
         &(CTUI_WM_LOOK){.filter.palette = CTUI_WM_FILTER_PALETTE_HALFTONE}, &p);
-    for (int i = 0; i < (1 << 15); i++) {
-      const unsigned char *q =
-          nearest(&p, (float)((i >> 10) * 8 + 4),
-                  (float)((i >> 5 & 31) * 8 + 4), (float)((i & 31) * 8 + 4));
-      lut[i] = (unsigned char)((q - p.rgb[0]) / 3);
-    }
+    memset(lut, LUT_UNSET, sizeof lut);
   }
   quantize(out, w, h, &p, CTUI_WM_FILTER_DITHER_FS, lut);
 }

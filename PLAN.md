@@ -8,6 +8,13 @@ leaves this file.
 
 ## State (2026-10-04, session 147)
 
+Session 147, part 2 (HISTORY.md): **the fuzzer's slow grid page fixed**
+(0.53 -> 0.08 s: an ASCII run's width counted by its bytes) and
+**picture speed p1-p3 built** (JPEGs at 1/2-1/8, one integer resampler
+in src/base, the palette table filled as needed: a big JPEG's arrival
+52 -> 9 ms, a fit 26-43 -> 10-17 ms). Tests 4791/0, SAN, lint, fuzz
+clean. User-confirmed ("noticeably faster"), committed.
+
 Session 147 (HISTORY.md): **web v2 set 4's rest built** -- linked
 scripts fetched when they're the block's own wiki's (the user's call),
 the others held back meanwhile and the rest refused and said; a clock
@@ -871,13 +878,8 @@ widgets, s0 and image-perf's p4. In this order:
    doesn't show), the reader's pick isn't remade on a restyle (only on a
    parse), an edit log replayed onto a reader pick that changed when a
    sheet came (old, rare: the user acts before the sheets are in).
-   **Found by the dom fuzzer, older than set 3**: a 14 KB grid page
-   (tests/data/pages/grid.html mutated, its grids nested by unclosed
-   `<div>`s) lays out in 0.53 s at -O2 (32 s in the fuzz build):
-   `ctui_wm_markup_natural()` under `grid()` measuring the same boxes
-   again and again (callgrind: 94 % in `ctui_utf8_cluster`); a plain
-   12-deep nesting is fast, so it's that page's shape -- look at it when
-   the layout is next touched (the input: build/fuzz/crash/dom/timeout-142629c8...).
+   The dom fuzzer's slow grid page (0.53 s) fixed in session 147
+   (HISTORY.md: line widths over ASCII by their bytes, 0.08 s).
 4. **Set 4: v2c, scripts in the SCP frames** (a few sessions): s1 + s2
    (QuickJS, `plugins/qjs.so`), the SCP host subset, dialogs for
    `alert` / `confirm` / `prompt`, `html-block-iframe.js` skipped; the
@@ -891,8 +893,8 @@ widgets, s0 and image-perf's p4. In this order:
    (`form.input1`) and `window.open("")` as a window to write into
    (scp-even-number-j), jQuery and MathJax from CDNs (SCP-5921: refused,
    the user's call), canvas and audio (the games).
-- **Fillers, any time**: image-perf p1-p3. **Later**: p5 (after s0
-  settles), p6 (ctui work), j1's wider host subset and j3 (jQuery)
+- **Fillers**: image-perf p1-p3 built (session 147). **Later**: p5
+  (after s0 settles), p6 (ctui work), a dither in integers, j1's wider host subset and j3 (jQuery)
   after v2c; s3 is its own project. The "ctui-web after v1" pile (compact
   mode, tabs, user stylesheets, cookie management, a file input's file)
   is unrelated to v2 and stays on the pile.
@@ -2076,7 +2078,7 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   planned.
 
 - **ctui-web picture speed** (session 142, notes/image-perf.md
-  "Proposed steps"; not started): p1-p3 small (JPEG at turbojpeg's fast
+  "Proposed steps"; p1-p3 built, session 147): p1-p3 small (JPEG at turbojpeg's fast
   factors, a separable fixed-point resampler, the palette table at build
   time), p4-p6 bigger (coalesced layouts, a decode worker, kitty's raw
   pixels). The user (session 142): the lag felt while scrolling went

@@ -82,10 +82,26 @@ int main(void) {
   free(rgba);
   rc = ctui_wm_imgdec_decode(jpg, len, 64, &rgba, &w, &h, &nw, &nh, err,
                              sizeof err);
+  /* turbojpeg's 1/8 (50 px) is 3/4 of 64 or more: taken as it is */
   CTUI_TEST_ASSERT(
-      rc == 0 && w == 64 && h == 32 && nw == 400 && nh == 200 &&
-          px(rgba, w, 32, 0)[0] > 180 && px(rgba, w, 32, 31)[2] > 180,
-      "fitted into 64 px: %d x %d, its own size %d x %d", w, h, nw, nh);
+      rc == 0 && w == 50 && h == 25 && nw == 400 && nh == 200 &&
+          px(rgba, w, 25, 0)[0] > 180 && px(rgba, w, 25, 24)[2] > 180,
+      "fitted into 64 px at a fast factor: %d x %d, its own size %d x %d", w, h,
+      nw, nh);
+  free(rgba);
+  rc = ctui_wm_imgdec_decode(jpg, len, 120, &rgba, &w, &h, &nw, &nh, err,
+                             sizeof err);
+  CTUI_TEST_ASSERT(rc == 0 && w == 100 && h == 50,
+                   "into 120 px: 1/4 (100 px), not 1/8 (under 3/4): %d x %d", w,
+                   h);
+  free(rgba);
+  rc = ctui_wm_imgdec_decode(jpg, len, 300, &rgba, &w, &h, &nw, &nh, err,
+                             sizeof err);
+  CTUI_TEST_ASSERT(rc == 0 && w == 300 && h == 150 &&
+                       px(rgba, w, 150, 2)[0] > 200,
+                   "into 300 px: whole (1/2 is under 3/4), then shrunk: %d x "
+                   "%d",
+                   w, h);
   free(rgba);
   free(jpg);
 
@@ -142,6 +158,57 @@ int main(void) {
   CTUI_TEST_ASSERT(one[0] == 255 && one[1] == 0 && one[3] > 180 && one[3] < 200,
                    "shrinking: premultiplied (%d %d %d %d)", one[0], one[1],
                    one[2], one[3]);
+  /* the resampler against the area average in floating point, on a
+   * picture with clear and half-clear parts, at odd ratios */
+  int sw = 97, sh = 61;
+  unsigned char *big = malloc((size_t)sw * sh * 4);
+  srand(7);
+  for (int i = 0; i < sw * sh; i++) {
+    big[i * 4] = (unsigned char)rand();
+    big[i * 4 + 1] = (unsigned char)(i * 3);
+    big[i * 4 + 2] = (unsigned char)(i / sw * 4);
+    big[i * 4 + 3] = i % 7 == 0 ? 0 : i % 5 == 0 ? 128 : 255;
+  }
+  static const int SIZES[][2] = {{40, 23}, {97, 61}, {1, 1}, {13, 60}};
+  int worst = 0;
+  for (int t = 0; t < 4; t++) {
+    int dw = SIZES[t][0], dh = SIZES[t][1];
+    unsigned char *got = malloc((size_t)dw * dh * 4);
+    ctui_wm_imgdec_shrink(big, sw, sh, got, dw, dh);
+    double fx = (double)sw / dw, fy = (double)sh / dh;
+    for (int y = 0; y < dh; y++) {
+      for (int x = 0; x < dw; x++) {
+        double acc[4] = {0}, area = 0;
+        for (int j = (int)(y * fy); j < sh && j < (y + 1) * fy; j++) {
+          double wy = (j + 1 < (y + 1) * fy ? j + 1 : (y + 1) * fy) -
+                      (j > y * fy ? j : y * fy);
+          for (int i = (int)(x * fx); i < sw && i < (x + 1) * fx; i++) {
+            double wx = (i + 1 < (x + 1) * fx ? i + 1 : (x + 1) * fx) -
+                        (i > x * fx ? i : x * fx);
+            const unsigned char *q = big + ((size_t)j * sw + i) * 4;
+            double a = q[3] * wx * wy;
+            for (int c = 0; c < 3; c++) {
+              acc[c] += q[c] * a;
+            }
+            acc[3] += a;
+            area += wx * wy;
+          }
+        }
+        const unsigned char *o = got + ((size_t)y * dw + x) * 4;
+        for (int c = 0; c < 4; c++) {
+          double want =
+              c < 3 ? (acc[3] > 0 ? acc[c] / acc[3] : 0) : acc[3] / area;
+          int d = (int)(o[c] - want + (o[c] > want ? 0.5 : -0.5));
+          d = d < 0 ? -d : d;
+          worst = d > worst ? d : worst;
+        }
+      }
+    }
+    free(got);
+  }
+  free(big);
+  CTUI_TEST_ASSERT(
+      worst <= 1, "the resampler: the float area average within 1 (%d)", worst);
   /* animations: anim.gif is a 4x4 screen -- red (200 ms), a 2x2 green
    * at the top left disposed to the background (0: 100 ms), a 2x2 blue
    * at the bottom right (50 ms) */
