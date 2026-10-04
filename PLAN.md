@@ -602,7 +602,29 @@ of scripts is the "later" list below (j1's wider host subset, j3).
 first consumer: notes/password-manager.md "Plan". pw0-pw2 done
 (session 148, user-confirmed, committed). pw3 (ctui-pass, the agent,
 ctui-mail on the slot, our own vault, Sync direct) later, each its own
-decision; meanwhile the user picks what's next.
+decision.
+
+**Next (user, session 148): ctui-web's JavaScript, past the SCP
+frames** -- "the most fun". Where it stands: quickjs-ng in
+`plugins/qjs.so`, the host table over a page (src/webview/scripts.c),
+the DOM in `prelude.js`, asked every time, run only in the SCP wiki's
+`[[html]]` frames (web v2 set 4, sessions 145-147). What's next is
+notes/js-subset.md's j1 wider host subset and j3, to be planned with the
+user at the start of that session:
+- scripts on ordinary pages (the policy: asked per site? first-party
+  only? the tracker list -- js-subset.md "Open"), linked scripts beyond
+  the block's own wiki;
+- the network: XHR / fetch onto fetch.c (one primitive in C, the other
+  in JS: open), the cookie jar's rules;
+- the DOM's gaps: `location` as a real object, capture and
+  non-bubbling events, observers (Mutation / Intersection / Resize as
+  js-subset.md describes), `[tabindex]` stops;
+- j3: jQuery's and MediaWiki's loader's needs;
+- the corpus to aim at: js-subset.md's light documents (HN votes,
+  Python docs' copy button and theme toggle, archlinux.org's package
+  suggestions, docs.rs's menus, Wikipedia's ToC / collapsibles).
+Apps (media, workers, canvas, WebAssembly) stay out; ts-engine's s3 is
+its own project.
 
 **Next** (the order agreed in session 134, "ctui-web as a 90s browser"
 > "Order"): cookies and POST forms built and committed (session 138);
@@ -2077,9 +2099,12 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   the user) under way, live (session 108).
 - **Start button**: built (session 107), live (session 108); changes as
   the user uses it.
-- **Apps in the look**: planned (session 108), its own section above;
-  steps a + b done (session 108), c + d next,
-  before the pile's next pick.
+- **Apps in the look**: its own section above; v1 (a-d, sessions
+  108-109) and v2 (e1-e3, session 142) done. Left: ctui-audio's meter
+  and transport marks (a METER control, its own design with the user),
+  scrollbars in the zones' lists and ctui-git's views, 95 tabs, dialogs
+  in the look's face, hover on buttons, the apps' colours from the
+  look.
 - **Remote control server** (`ctui-remote`: mutual TLS, static files,
   php-cgi as the user calling `ctui-wm ctl`): `server_remote_control.md`
   (session 105); the server core it needs is built (session 110: TLS
@@ -2102,8 +2127,9 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 - **ctui-web after v1** (user, session 140; not planned): cookie
   management (a list to look at and remove, once more are kept), user
   stylesheets, tabs, a v1 JavaScript engine (notes/js-subset.md,
-  notes/ts-engine.md), and the Firefox / Zen import's v2: passwords
-  (notes/password-manager.md), with a system-wide password manager.
+  notes/ts-engine.md: Next, session 148). Passwords done (session 148,
+  ctui-web fills from Zen); the system-wide manager is
+  notes/password-manager.md's pw3.
 
 - **ctui-parts** (a partition manager, user, session 145; not
   started): notes/partitions.md. A UDisks2 client (udisksd does the
