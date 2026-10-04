@@ -122,6 +122,7 @@ void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx) {
   p->reader = 1;
   p->field = -1;
   p->focus.node = -1;
+  p->in.x = p->in.y = -1;
   p->view.sel = -1;
   p->view.visited = link_visited;
   p->view.visited_ctx = p;
@@ -129,6 +130,8 @@ void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx) {
 
 void ctui_wm_page_free(CTUI_WM_PAGE *p) {
   ctui_wm_page_stop(p);
+  ctui_wm_page_requests_free(p);
+  ctui_wm_page_computed_free(p);
   ctui_wm_page_post_drop(p);
   for (int i = 0; i < p->nsheets; i++) {
     if (p->sheets[i].job) {
@@ -569,6 +572,7 @@ void ctui_wm_page_stop(CTUI_WM_PAGE *p) {
 
 void ctui_wm_page_stop_all(CTUI_WM_PAGE *p) {
   ctui_wm_page_stop(p);
+  ctui_wm_page_requests_stop(p);
   /* those still coming are forgotten: asked for again next time */
   for (int i = p->nsheets - 1; i >= 0; i--) {
     if (p->sheets[i].job) {
@@ -833,12 +837,12 @@ int ctui_wm_page_loading(const CTUI_WM_PAGE *p, long long *got,
       *total += t > 0 ? t : g;
     }
   }
-  return n;
+  return n + ctui_wm_page_requests_running(p);
 }
 
 int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
   if (ctui_wm_page_sheet_take(p, r) || ctui_wm_page_pic_take(p, r) ||
-      ctui_wm_page_script_take(p, r)) {
+      ctui_wm_page_script_take(p, r) || ctui_wm_page_request_take(p, r)) {
     return 1;
   }
   if (!p->job || r->id != p->job) {
@@ -1140,7 +1144,16 @@ static int is_backspace(const CTUI_KEYPRESS_EVENT_DATA *kp) {
          !(kp->mods & CTUI_MOD_ALT);
 }
 
+static int key_in(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp);
+
 int ctui_wm_page_key(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  ctui_wm_page_input(p, kp->mods, -1, -1, 0);
+  int r = key_in(p, kp);
+  ctui_wm_page_input(p, 0, -1, -1, 0);
+  return r;
+}
+
+static int key_in(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   int alt = (kp->mods & CTUI_MOD_ALT) != 0;
   if (is_backspace(kp) || (alt && kp->type == CTUI_KEY_LEFT)) {
     if (p->job && !p->cur.url) {
@@ -1176,8 +1189,21 @@ int ctui_wm_page_key(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   return r;
 }
 
+static int mouse_in(CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
+                    const CTUI_MOUSE_EVENT_DATA *m);
+
 int ctui_wm_page_mouse(CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
                        const CTUI_MOUSE_EVENT_DATA *m) {
+  /* where in the page: its cells, its first line at the top */
+  ctui_wm_page_input(p, m->mods, m->col - self->x,
+                     m->row - self->y + p->view.top, m->button);
+  int r = mouse_in(p, self, m);
+  ctui_wm_page_input(p, 0, -1, -1, 0);
+  return r;
+}
+
+static int mouse_in(CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
+                    const CTUI_MOUSE_EVENT_DATA *m) {
   int r = ctui_wm_markup_view_mouse(&p->view, self, m);
   if (r == 2) {
     ctui_wm_page_focus_moved(p);

@@ -78,6 +78,16 @@ int ctui_wm_cookies_take(CTUI_WM_COOKIES *c, const char *url, const char *party,
 int ctui_wm_cookies_set(CTUI_WM_COOKIES *c, const char *url, const char *party,
                         const char *value, long long now);
 
+/* document.cookie for a page at url (its own site's, as header() would
+ * send them, the HttpOnly ones left out) into out: its length, 0 none */
+size_t ctui_wm_cookies_script_get(CTUI_WM_COOKIES *c, const char *url,
+                                  long long now, char *out, size_t cap);
+/* document.cookie = value from a page at url: as a Set-Cookie of its
+ * own site's (set()), but one saying HttpOnly, or replacing an HttpOnly
+ * one, refused. 1 stored or removed, 0 not */
+int ctui_wm_cookies_script_set(CTUI_WM_COOKIES *c, const char *url,
+                               const char *value, long long now);
+
 /* 1 if site was refused a cookie while still to be asked about since it
  * was last asked here (asked() clears it), else 0 */
 int ctui_wm_cookies_wanted(CTUI_WM_COOKIES *c, const char *site);

@@ -181,6 +181,11 @@ int ctui_wm_web_br_logins_dlg_done(int button);
 void ctui_wm_web_br_logins_free(void);
 
 /* --- br_scripts.c --- */
+/* the sites' script decisions read (script-sites in ctui-web's state) */
+void ctui_wm_web_br_scripts_init(void);
+/* reader mode toggled on p (its scripts stopped / let run again when
+ * it's the top page's and they're the reason it's shown whole) */
+void ctui_wm_web_br_reader(CTUI_WM_PAGE *p);
 /* the question asked, scripts' timers fired, a page they opened shown:
  * 1 if something changed (draw) */
 int ctui_wm_web_br_scripts_tick(void);

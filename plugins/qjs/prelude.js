@@ -12,6 +12,12 @@
   const PARENT = 0, FIRST = 1, LAST = 2, NEXT = 3, PREV = 4;
 
   const objs = new Map(); // host number -> its object
+  // the fragments made (a detached element whose children move when it's
+  // put somewhere)
+  const frags = new WeakSet();
+  // the field whose text was last selected (select()): what
+  // execCommand("copy") copies
+  let selected = null;
   function wrap(k) {
     if (!k) return null;
     let o = objs.get(k);
@@ -24,6 +30,16 @@
     return o;
   }
   const num = (o) => (o && o.__k) || 0;
+  // what an object's listeners are kept by: a node's host number, else
+  // a name of its own (the window, a request: each its own listeners)
+  const others = new WeakMap();
+  let nothers = 0;
+  function earKey(o) {
+    if (o && o.__k) return o.__k;
+    let id = others.get(o);
+    if (!id) others.set(o, id = "o" + ++nothers);
+    return id;
+  }
   const kebab = (s) => s.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
   const camel = (s) => s.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 
@@ -46,20 +62,64 @@
       this.timeStamp = Date.now();
       this.__stop = false;
       this.isTrusted = false;
+      this.eventPhase = 0;
+      this.composed = !!init.composed;
     }
     preventDefault() { if (this.cancelable) this.defaultPrevented = true; }
     stopPropagation() { this.__stop = true; }
     stopImmediatePropagation() { this.__stop = true; this.__now = true; }
+    composedPath() { return []; }
+    get srcElement() { return this.target; }
+    get cancelBubble() { return this.__stop; }
+    set cancelBubble(v) { if (v) this.__stop = true; }
     get returnValue() { return !this.defaultPrevented; }
     set returnValue(v) { if (!v) this.preventDefault(); }
   }
   class CustomEvent extends Event {
     constructor(type, init) { super(type, init); this.detail = (init || {}).detail ?? null; }
   }
+  // the old numbers keyCode / which still carry (the light pages' key
+  // handlers switch on them: archlinux.org's suggestions)
+  const KEYCODES = { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, Delete: 46,
+    ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35,
+    PageUp: 33, PageDown: 34, " ": 32 };
   class KeyboardEvent extends Event {
-    constructor(type, init) { super(type, init); this.key = (init || {}).key || ""; }
+    constructor(type, init) {
+      super(type, init);
+      init = init || {};
+      this.key = init.key || "";
+      const k = this.key;
+      this.keyCode = this.which = init.keyCode ?? KEYCODES[k] ??
+        (k.length === 1 ? k.toUpperCase().charCodeAt(0) : 0);
+      this.charCode = type === "keypress" && k.length === 1 ? k.charCodeAt(0) : 0;
+      this.code = init.code || (/^[a-z]$/i.test(k) ? "Key" + k.toUpperCase()
+        : /^[0-9]$/.test(k) ? "Digit" + k : k === " " ? "Space" : k);
+      this.altKey = !!init.altKey;
+      this.ctrlKey = !!init.ctrlKey;
+      this.shiftKey = !!init.shiftKey;
+      this.metaKey = !!init.metaKey;
+      this.repeat = false;
+      this.isComposing = false;
+    }
+    getModifierState() { return false; }
   }
-  class MouseEvent extends Event {}
+  class MouseEvent extends Event {
+    constructor(type, init) {
+      super(type, init);
+      init = init || {};
+      this.button = init.button | 0;
+      this.buttons = init.buttons ?? (type === "mousedown" ? 1 << this.button : 0);
+      this.clientX = this.pageX = this.screenX = this.x = this.offsetX = init.clientX || 0;
+      this.clientY = this.pageY = this.screenY = this.y = this.offsetY = init.clientY || 0;
+      this.altKey = !!init.altKey;
+      this.ctrlKey = !!init.ctrlKey;
+      this.shiftKey = !!init.shiftKey;
+      this.metaKey = !!init.metaKey;
+      this.detail = init.detail ?? (type === "click" ? 1 : 0);
+      this.relatedTarget = init.relatedTarget || null;
+    }
+    getModifierState(k) { return !!{ Shift: this.shiftKey, Alt: this.altKey, Control: this.ctrlKey }[k]; }
+  }
   class FocusEvent extends Event {
     constructor(type, init) { super(type, init); this.relatedTarget = (init || {}).relatedTarget || null; }
   }
@@ -72,13 +132,13 @@
   }
   class InputEvent extends Event {}
 
-  // the listeners on o for ev, as the event is at o
-  function call(o, list, ev) {
-    for (const l of list.slice()) {
-      if (l.once) {
-        const i = list.indexOf(l);
-        if (i >= 0) list.splice(i, 1);
-      }
+  // o's listeners for ev in its phase (capture: those added so), as the
+  // event is at o; once ones taken out first
+  function call(o, ev, capture) {
+    const e = ears.get(earKey(o) + " " + ev.type);
+    if (!e) return;
+    for (const l of e.fns.filter((l) => l.capture === capture)) {
+      if (l.once) e.fns = e.fns.filter((x) => x !== l);
       try {
         const r = typeof l.fn === "function" ? l.fn.call(o, ev)
           : l.fn && typeof l.fn.handleEvent === "function"
@@ -91,12 +151,46 @@
     }
   }
 
+  // the way from ev's target to the window, and the event told along it:
+  // down through the capturing listeners, at the target, then up (if it
+  // bubbles) -- a host's event and a script's own alike
+  function propagate(ev) {
+    const path = [];
+    for (let o = ev.target; o; o = o === win ? null : o === document ? win : o.parentNode) {
+      path.push(o);
+    }
+    if (path[path.length - 1] !== win && path[path.length - 1] === document) path.push(win);
+    for (let i = path.length - 1; i > 0 && !ev.__stop; i--) {
+      ev.eventPhase = 1;
+      ev.currentTarget = path[i];
+      call(path[i], ev, true);
+    }
+    for (const capture of [true, false]) {
+      if (ev.__stop && capture) break;
+      if (ev.__now) break;
+      ev.eventPhase = 2;
+      ev.currentTarget = path[0];
+      call(path[0], ev, capture);
+    }
+    for (let i = 1; i < path.length && ev.bubbles && !ev.__stop; i++) {
+      ev.eventPhase = 3;
+      ev.currentTarget = path[i];
+      call(path[i], ev, false);
+    }
+    ev.eventPhase = 0;
+    ev.currentTarget = null;
+    return !ev.defaultPrevented;
+  }
+
   class EventTarget {
     addEventListener(type, fn, opts) {
       if (!fn) return;
       type = String(type);
-      const k = num(this);
-      const key = k + " " + type;
+      const capture = !!(opts === true || (opts && typeof opts === "object" && opts.capture));
+      // the window hears what reaches the document (the host's tree has
+      // no window)
+      const k = this === win ? num(document) : num(this);
+      const key = earKey(this) + " " + type;
       let e = ears.get(key);
       if (!e) {
         e = { k, type, fns: [], cookie: ++cookies };
@@ -104,50 +198,170 @@
         byCookie.set(e.cookie, e);
         if (k) H.listen(k, type, e.cookie);
       }
-      if (!e.fns.some((l) => l.fn === fn)) {
-        e.fns.push({ fn, once: !!(opts && typeof opts === "object" && opts.once) });
+      if (!e.fns.some((l) => l.fn === fn && l.capture === capture)) {
+        e.fns.push({ fn, capture, once: !!(opts && typeof opts === "object" && opts.once) });
+        const signal = opts && typeof opts === "object" ? opts.signal : null;
+        if (signal && typeof signal.addEventListener === "function") {
+          signal.addEventListener("abort", () => this.removeEventListener(type, fn, opts), { once: true });
+        }
       }
     }
-    removeEventListener(type, fn) {
-      const e = ears.get(num(this) + " " + String(type));
+    removeEventListener(type, fn, opts) {
+      const capture = !!(opts === true || (opts && typeof opts === "object" && opts.capture));
+      const e = ears.get(earKey(this) + " " + String(type));
       if (!e) return;
-      e.fns = e.fns.filter((l) => l.fn !== fn);
+      e.fns = e.fns.filter((l) => l.fn !== fn || l.capture !== capture);
     }
-    // a script's own event: up the tree from here, through the script's
-    // listeners (the host's default actions don't follow)
+    // a script's own event (the host's default actions don't follow)
     dispatchEvent(ev) {
       ev.target = this;
-      for (let o = this; o && !ev.__stop;) {
-        ev.currentTarget = o;
-        const e = ears.get(num(o) + " " + ev.type);
-        if (e) call(o, e.fns, ev);
-        if (!ev.bubbles || o === win) break;
-        o = o === document ? win : o.parentNode;
-      }
-      return !ev.defaultPrevented;
+      ev.__stop = ev.__now = false;
+      return propagate(ev);
     }
   }
 
   // what doesn't go up the tree (the host's tree knows the same)
   const FLAT = new Set(["focus", "blur", "load", "unload", "scroll",
     "mouseenter", "mouseleave"]);
+  const MOUSE = new Set(["click", "dblclick", "auxclick", "contextmenu", "mousedown",
+    "mouseup", "mouseover", "mouseout", "mousemove", "mouseenter", "mouseleave"]);
 
-  // the host heard an event a listener of ours is on
-  globalThis.__hear = function (cookie, type, target, current, key) {
-    const e = byCookie.get(cookie);
-    if (!e) return 0;
+  // the host heard an event a listener of ours is on: the first time for
+  // this dispatch (serial), the whole way told here; the host's later
+  // calls for it (the next nodes up) only hear how it went
+  let told = { serial: -1, bits: 0 };
+  globalThis.__hear = function (cookie, type, target, current, key, mods, button, x, y, serial) {
+    if (!byCookie.get(cookie)) return 0;
+    if (serial !== undefined && serial === told.serial) return told.bits;
     const bubbles = !FLAT.has(type);
+    mods = mods | 0;
+    const init = { bubbles, key: key || "", shiftKey: !!(mods & 1), altKey: !!(mods & 2),
+      ctrlKey: !!(mods & 4), button: button | 0, clientX: x >= 0 ? x : 0, clientY: y >= 0 ? y : 0 };
     const ev = type === "keydown" || type === "keyup" || type === "keypress"
-      ? new KeyboardEvent(type, { bubbles, key: key || "" })
+      ? new KeyboardEvent(type, init)
       : type === "focus" || type === "blur" || type === "focusin" || type === "focusout"
-        ? new FocusEvent(type, { bubbles })
-        : new Event(type, { bubbles });
+        ? new FocusEvent(type, init)
+        : MOUSE.has(type) ? new MouseEvent(type, init)
+          : type === "input" ? new InputEvent(type, init)
+            : new Event(type, init);
     ev.isTrusted = true;
     ev.target = wrap(target);
-    ev.currentTarget = wrap(current);
-    call(ev.currentTarget, e.fns, ev);
-    return (ev.defaultPrevented ? 1 : 0) | (ev.__stop ? 2 : 0);
+    propagate(ev);
+    const bits = (ev.defaultPrevented ? 1 : 0) | (ev.__stop ? 2 : 0);
+    told = { serial, bits };
+    return bits;
   };
+
+  // --- observers (js-subset's host subset: a MutationObserver's records
+  // are real, kept as the prelude's own writes happen; what intersects
+  // is everything, at once; a size is the viewport's, told at the start
+  // and on a resize) ---
+
+  const watchers = []; // {mo, target, opts}
+  const mpending = new Set();
+  let mqueued = false;
+  const watching = () => watchers.length > 0;
+  function note(rec) {
+    const r0 = { type: rec.type, target: rec.target, addedNodes: rec.addedNodes || [],
+      removedNodes: rec.removedNodes || [], previousSibling: rec.previousSibling || null,
+      nextSibling: rec.nextSibling || null, attributeName: rec.attributeName ?? null,
+      attributeNamespace: null, oldValue: rec.oldValue ?? null };
+    for (const w of watchers) {
+      const o = w.opts, t = r0.type;
+      if (w.target !== r0.target && !(o.subtree && w.target.contains(r0.target))) continue;
+      if (t === "attributes" && (!o.attributes || (o.attributeFilter && !o.attributeFilter.includes(r0.attributeName)))) continue;
+      if (t === "childList" && !o.childList) continue;
+      if (t === "characterData" && !o.characterData) continue;
+      const r = Object.assign({}, r0);
+      if ((t === "attributes" && !o.attributeOldValue) || (t === "characterData" && !o.characterDataOldValue)) r.oldValue = null;
+      w.mo.__records.push(r);
+      mpending.add(w.mo);
+    }
+    if (mpending.size && !mqueued) {
+      mqueued = true;
+      Promise.resolve().then(() => {
+        mqueued = false;
+        const mos = [...mpending];
+        mpending.clear();
+        for (const mo of mos) {
+          const recs = mo.takeRecords();
+          if (!recs.length) continue;
+          try { mo.__fn.call(mo, recs, mo); } catch (e) { console.error(e && e.stack ? e + "\n" + e.stack : String(e)); }
+        }
+      });
+    }
+  }
+  class MutationObserver {
+    constructor(fn) {
+      if (typeof fn !== "function") throw new TypeError("MutationObserver: a function wanted");
+      this.__fn = fn;
+      this.__records = [];
+    }
+    observe(target, opts) {
+      opts = Object.assign({}, opts || {});
+      if (opts.attributeOldValue || opts.attributeFilter) opts.attributes = opts.attributes ?? true;
+      if (opts.characterDataOldValue) opts.characterData = opts.characterData ?? true;
+      if (!opts.childList && !opts.attributes && !opts.characterData) {
+        throw new TypeError("MutationObserver: childList, attributes or characterData wanted");
+      }
+      const i = watchers.findIndex((w) => w.mo === this && w.target === target);
+      if (i >= 0) watchers[i].opts = opts;
+      else watchers.push({ mo: this, target, opts });
+    }
+    disconnect() {
+      for (let i = watchers.length - 1; i >= 0; i--) if (watchers[i].mo === this) watchers.splice(i, 1);
+      this.__records = [];
+    }
+    takeRecords() { const r = this.__records; this.__records = []; return r; }
+  }
+
+  // a rect: x, y, width, height and its sides
+  const rect = (x, y, w, h) => ({ x, y, width: w, height: h, top: y, left: x, right: x + w, bottom: y + h,
+    toJSON() { return { x, y, width: w, height: h }; } });
+  class IntersectionObserver {
+    constructor(fn, opts) {
+      this.__fn = fn;
+      this.__seen = new Set();
+      this.root = (opts && opts.root) || null;
+      this.rootMargin = (opts && opts.rootMargin) || "0px";
+      this.thresholds = [].concat((opts && opts.threshold) ?? 0);
+    }
+    observe(el) {
+      if (this.__seen.has(el)) return;
+      this.__seen.add(el);
+      // seen at once, whole: lazy pictures and "load more" come now, as a
+      // text browser wants them
+      timer(() => {
+        if (!this.__seen.has(el)) return;
+        const [w, h] = H.viewport();
+        const r = el.getBoundingClientRect();
+        this.__fn([{ target: el, isIntersecting: true, intersectionRatio: 1, time: Date.now(),
+          boundingClientRect: r, intersectionRect: r, rootBounds: rect(0, 0, w, h) }], this);
+      }, 0, [], false);
+    }
+    unobserve(el) { this.__seen.delete(el); }
+    disconnect() { this.__seen.clear(); }
+    takeRecords() { return []; }
+  }
+  const sizers = new Set(); // the ResizeObservers watching
+  class ResizeObserver {
+    constructor(fn) { this.__fn = fn; this.__els = new Set(); }
+    observe(el) {
+      this.__els.add(el);
+      sizers.add(this);
+      timer(() => this.__tell([el]), 0, [], false);
+    }
+    unobserve(el) { this.__els.delete(el); }
+    disconnect() { this.__els.clear(); sizers.delete(this); }
+    __tell(els) {
+      const [w] = H.viewport();
+      const es = els.filter((el) => this.__els.has(el)).map((el) => ({ target: el,
+        contentRect: rect(0, 0, w, 16), borderBoxSize: [{ inlineSize: w, blockSize: 16 }],
+        contentBoxSize: [{ inlineSize: w, blockSize: 16 }],
+        devicePixelContentBoxSize: [{ inlineSize: w, blockSize: 16 }] }));
+      if (es.length) this.__fn(es, this);
+    }
+  }
 
   // --- nodes ---
 
@@ -176,11 +390,29 @@
       return o === document;
     }
     get textContent() { return H.text(this.__k) ?? ""; }
-    set textContent(v) { H.setText(this.__k, v == null ? "" : String(v)); }
+    set textContent(v) {
+      if (!watching()) { H.setText(this.__k, v == null ? "" : String(v)); return; }
+      if (this.nodeType === TEXT) {
+        const old = this.textContent;
+        H.setText(this.__k, v == null ? "" : String(v));
+        note({ type: "characterData", target: this, oldValue: old });
+        return;
+      }
+      const gone = this.childNodes;
+      H.setText(this.__k, v == null ? "" : String(v));
+      note({ type: "childList", target: this, removedNodes: gone, addedNodes: this.childNodes });
+    }
     get nodeValue() { return this.nodeType === TEXT ? this.textContent : null; }
     set nodeValue(v) { if (this.nodeType === TEXT) this.textContent = v; }
     appendChild(c) {
+      if (frags.has(c)) {
+        // a fragment: its children go, it stays empty
+        while (c.firstChild) this.appendChild(c.firstChild);
+        return c;
+      }
+      const prev = watching() ? this.lastChild : null;
       if (!H.insert(num(c), this.__k, 0)) throw new Error("appendChild: can't put it there");
+      if (watching()) note({ type: "childList", target: this, addedNodes: [c], previousSibling: prev });
       return c;
     }
     append(...cs) {
@@ -191,19 +423,33 @@
       for (const c of cs) this.insertBefore(c instanceof Node ? c : document.createTextNode(String(c)), first);
     }
     insertBefore(c, ref) {
+      if (frags.has(c)) {
+        while (c.firstChild) this.insertBefore(c.firstChild, ref);
+        return c;
+      }
       if (!H.insert(num(c), this.__k, num(ref))) throw new Error("insertBefore: can't put it there");
+      if (watching()) note({ type: "childList", target: this, addedNodes: [c], previousSibling: c.previousSibling, nextSibling: ref || null });
       return c;
     }
     removeChild(c) {
       if (!c || c.parentNode !== this) throw new Error("removeChild: not a child");
+      const prev = c.previousSibling, next = c.nextSibling;
       H.remove(num(c));
+      if (watching()) note({ type: "childList", target: this, removedNodes: [c], previousSibling: prev, nextSibling: next });
       return c;
     }
     replaceChild(n, old) {
       this.insertBefore(n, old);
       return this.removeChild(old);
     }
-    remove() { if (this.parentNode) H.remove(this.__k); }
+    remove(i) {
+      if (i !== undefined && this.localName === "select") {
+        const o = this.options[i];
+        if (o) o.remove();
+        return;
+      }
+      if (this.parentNode) this.parentNode.removeChild(this);
+    }
     contains(o) {
       for (; o; o = o.parentNode) if (o === this) return true;
       return false;
@@ -307,8 +553,29 @@
     get nodeName() { return this.tagName; }
     get localName() { return H.name(this.__k) || ""; }
     getAttribute(n) { return H.attr(this.__k, String(n).toLowerCase()); }
-    setAttribute(n, v) { H.setAttr(this.__k, String(n).toLowerCase(), String(v)); }
-    removeAttribute(n) { H.setAttr(this.__k, String(n).toLowerCase(), null); }
+    setAttribute(n, v) {
+      n = String(n).toLowerCase();
+      const old = watching() ? this.getAttribute(n) : null;
+      H.setAttr(this.__k, n, String(v));
+      if (watching()) note({ type: "attributes", target: this, attributeName: n, oldValue: old });
+    }
+    removeAttribute(n) {
+      n = String(n).toLowerCase();
+      const old = watching() ? this.getAttribute(n) : null;
+      H.setAttr(this.__k, n, null);
+      if (watching() && old !== null) note({ type: "attributes", target: this, attributeName: n, oldValue: old });
+    }
+    get isContentEditable() {
+      for (let o = this; o && o.nodeType === ELEMENT; o = o.parentNode) {
+        const v = o.getAttribute("contenteditable");
+        if (v !== null) return v !== "false";
+      }
+      return false;
+    }
+    get contentEditable() { return this.getAttribute("contenteditable") ?? "inherit"; }
+    // what a field's text selected is, for execCommand("copy")
+    select() { selected = this; }
+    setSelectionRange() { selected = this; }
     hasAttribute(n) { return H.attr(this.__k, String(n).toLowerCase()) !== null; }
     toggleAttribute(n, force) {
       const on = this.hasAttribute(n);
@@ -325,7 +592,11 @@
     set style(v) { this.setAttribute("style", v); }
     get dataset() { return dataset(this); }
     get innerHTML() { return H.html(this.__k) ?? ""; }
-    set innerHTML(v) { H.setHtml(this.__k, v == null ? "" : String(v)); }
+    set innerHTML(v) {
+      const gone = watching() ? this.childNodes : null;
+      H.setHtml(this.__k, v == null ? "" : String(v));
+      if (gone) note({ type: "childList", target: this, removedNodes: gone, addedNodes: this.childNodes });
+    }
     get outerHTML() {
       const n = this.localName;
       const a = this.getAttributeNames().map((k) =>
@@ -379,10 +650,65 @@
     }
     set value(v) { this.setAttribute("value", v == null ? "" : String(v)); }
     get form() { return this.closest("form"); }
+    // <select> and <option> (Python docs' version pickers build theirs)
+    get options() {
+      const os = this.localName === "select" || this.localName === "datalist"
+        ? this.querySelectorAll("option") : [];
+      Object.defineProperty(os, "selectedIndex", {
+        get: () => this.selectedIndex, set: (i) => { this.selectedIndex = i; } });
+      os.item = (i) => os[i] ?? null;
+      os.add = (o, before) => this.add(o, before);
+      return os;
+    }
+    get length() { return this.localName === "select" ? this.options.length : undefined; }
+    get selectedIndex() {
+      if (this.localName !== "select") return undefined;
+      const os = this.querySelectorAll("option");
+      const i = os.findIndex((o) => o.hasAttribute("selected"));
+      return i >= 0 ? i : os.length && !this.hasAttribute("multiple") ? 0 : -1;
+    }
+    set selectedIndex(i) {
+      if (this.localName !== "select") return;
+      this.querySelectorAll("option").forEach((o, k) => o.toggleAttribute("selected", k === +i));
+    }
+    get selectedOptions() { return this.options.filter((o) => o.selected); }
+    add(o, before) {
+      if (this.localName !== "select") return;
+      const ref = typeof before === "number" ? this.options[before] : before;
+      ref && ref.parentNode ? ref.parentNode.insertBefore(o, ref) : this.appendChild(o);
+    }
+    get text() {
+      return this.localName === "option" || this.localName === "a" ? this.textContent.replace(/\s+/g, " ").trim()
+        : undefined;
+    }
+    set text(v) { if (this.localName === "option" || this.localName === "a") this.textContent = v; }
+    get label() { return this.localName === "option" ? this.getAttribute("label") ?? this.text : undefined; }
+    get index() {
+      const s = this.localName === "option" ? this.closest("select") : null;
+      return s ? s.options.indexOf(this) : 0;
+    }
+    get defaultSelected() { return this.hasAttribute("selected"); }
     focus() {}
     blur() {}
     click() { this.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
-    submit() {}
+    // a form sent as its GET would be: the page goes to it (a POST is the
+    // host's to send: not yet, said)
+    submit() {
+      if (this.localName !== "form") return;
+      const method = (this.getAttribute("method") || "get").toLowerCase();
+      if (method !== "get") {
+        console.warn("form.submit(): a " + method.toUpperCase() + " form isn't sent from a script yet");
+        return;
+      }
+      const action = this.getAttribute("action");
+      const u = new web.URL(action === null || action === "" ? location.href : action, baseURI());
+      u.search = new web.URLSearchParams(new web.FormData(this)).toString();
+      u.hash = "";
+      H.go(u.href);
+    }
+    requestSubmit() {
+      if (this.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))) this.submit();
+    }
     reset() {}
     insertAdjacentHTML(where, html) {
       const t = document.createElement("div");
@@ -397,6 +723,7 @@
       }
     }
     getBoundingClientRect() { return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
+    getClientRects() { return [this.getBoundingClientRect()]; }
     get offsetWidth() { return 0; }
     get offsetHeight() { return 0; }
     get clientWidth() { return 0; }
@@ -424,17 +751,34 @@
       set(v) { this.setAttribute(s, v); },
     });
   }
+  // what the page's addresses resolve against: its <base>, else itself
+  function baseURI() {
+    const b = document.querySelector("base[href]");
+    try {
+      return b ? new web.URL(b.getAttribute("href"), H.address()).href : H.address();
+    } catch (e) {
+      return H.address();
+    }
+  }
+  // an href / src read as the address it names (as written if it isn't one)
   for (const u of URLS) {
     Object.defineProperty(Element.prototype, u, {
-      get() { return this.getAttribute(u) ?? ""; },
+      get() {
+        const v = this.getAttribute(u);
+        if (v === null) return "";
+        try { return new web.URL(v, baseURI()).href; } catch (e) { return v; }
+      },
       set(v) { this.setAttribute(u, v); },
     });
   }
   // onclick = fn, and the page's own onclick="..." attributes
   const ONS = ["click", "dblclick", "input", "change", "submit", "keydown", "keyup", "keypress",
     "focus", "blur", "load", "hashchange", "mouseover", "mouseout", "mousedown", "mouseup"];
+  // configurable as a browser's: a page's own global function onclick
+  // (HN's) takes the window's place instead of failing its whole script
   for (const t of ONS) {
     Object.defineProperty(EventTarget.prototype, "on" + t, {
+      configurable: true,
       get() { return (this.__on || {})[t] || null; },
       set(fn) {
         this.__on = this.__on || {};
@@ -445,7 +789,7 @@
           const ear = function (ev) { return f.call(self, ev); };
           f.__ear = ear;
           this.addEventListener(t, ear);
-          const e = ears.get(num(this) + " " + t);
+          const e = ears.get(earKey(this) + " " + t);
           if (e) e.fns.find((l) => l.fn === ear).attr = true;
         }
       },
@@ -489,12 +833,13 @@
     close() {}
     get URL() { return location.href; }
     get documentURI() { return location.href; }
+    get baseURI() { return baseURI(); }
     get location() { return location; }
     set location(u) { location.href = u; }
     get domain() { return location.hostname; }
     get referrer() { return ""; }
-    get cookie() { return ""; }
-    set cookie(v) {}
+    get cookie() { return H.cookieGet(); }
+    set cookie(v) { H.cookieSet(String(v)); }
     getElementById(id) { return wrap(H.byId(String(id))); }
     createElement(t) {
       const k = H.create(String(t));
@@ -502,7 +847,11 @@
       return wrap(k);
     }
     createTextNode(s) { return wrap(H.createText(String(s))); }
-    createDocumentFragment() { return this.createElement("div"); }
+    createDocumentFragment() {
+      const f = this.createElement("div");
+      frags.add(f);
+      return f;
+    }
     createEvent() { return new Event(""); }
     querySelectorAll(s) { return Element.prototype.querySelectorAll.call(this, s); }
     querySelector(s) { return Element.prototype.querySelector.call(this, s); }
@@ -510,6 +859,14 @@
     getElementsByClassName(c) { return Element.prototype.getElementsByClassName.call(this, c); }
     getElementsByName(n) { return this.querySelectorAll('[name="' + String(n).replace(/"/g, '\\"') + '"]'); }
     get activeElement() { return this.body; }
+    // only "copy" (of the field whose text was selected), while the user
+    // acts; the rest aren't offered
+    execCommand(cmd) {
+      if (String(cmd).toLowerCase() !== "copy") return false;
+      const t = selected ? String(selected.value ?? selected.textContent ?? "") : "";
+      return t !== "" && H.copy(t) === 0;
+    }
+    queryCommandSupported(cmd) { return String(cmd).toLowerCase() === "copy"; }
     hasFocus() { return true; }
   }
 
@@ -598,6 +955,8 @@
     get port() { return parts().port; },
     get pathname() { return parts().pathname; },
     get search() { return parts().search; },
+    set search(v) { const u = new web.URL(parts().href); u.search = v; H.go(u.href); },
+    set pathname(v) { const u = new web.URL(parts().href); u.pathname = v; H.go(u.href); },
     get origin() { return parts().origin; },
     get hash() { return parts().hash; },
     set hash(v) {
@@ -608,14 +967,124 @@
       hash = v;
       win.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: was, newURL: parts().href }));
     },
-    reload() {},
+    reload() { H.go(parts().href); },
     assign(u) { this.href = u; },
     replace(u) { this.href = u; },
     toString() { return this.href; },
   };
 
+  // the session's history as the page's scripts keep it: entries they
+  // pushed (the address is the host's: set_address), their states.
+  // Back and forward are the browser's, not theirs (no popstate yet)
+  let hstate = null, hlength = 1;
+  function moved(state, url) {
+    if (url !== undefined && url !== null) {
+      if (H.setAddress(String(url)) !== 0) {
+        throw new web.DOMException("history: not this page's origin", "SecurityError");
+      }
+      hash = null;
+    }
+    hstate = state === undefined ? null : JSON.parse(JSON.stringify(state) ?? "null");
+  }
+  const history = {
+    get length() { return hlength; },
+    get state() { return hstate; },
+    scrollRestoration: "auto",
+    pushState(state, title, url) { moved(state, url); hlength++; },
+    replaceState(state, title, url) { moved(state, url); },
+    back() {}, forward() {}, go() {},
+  };
+
+  // matchMedia: the page's @media evaluator, asked again on a resize
+  const queries = new Set(); // the MediaQueryLists listened to
+  function matchMedia(q) {
+    q = String(q);
+    const mql = new EventTarget();
+    let was = H.media(q);
+    Object.defineProperties(mql, {
+      media: { value: q, enumerable: true },
+      matches: { get: () => H.media(q), enumerable: true },
+      __was: { get: () => was, set: (v) => { was = v; } },
+    });
+    mql.addListener = (fn) => mql.addEventListener("change", fn);
+    mql.removeListener = (fn) => mql.removeEventListener("change", fn);
+    let on = null;
+    Object.defineProperty(mql, "onchange", { get: () => on, set: (fn) => {
+      if (on) mql.removeEventListener("change", on);
+      on = typeof fn === "function" ? fn : null;
+      if (on) mql.addEventListener("change", on);
+    } });
+    queries.add(mql);
+    return mql;
+  }
+  // the terminal resized (the host's): resize, the queries whose answer
+  // changed, the ResizeObservers
+  globalThis.__resized = function () {
+    win.dispatchEvent(new Event("resize"));
+    for (const mql of queries) {
+      const now = H.media(mql.media);
+      if (now !== mql.__was) {
+        mql.__was = now;
+        const ev = new Event("change");
+        ev.matches = now;
+        ev.media = mql.media;
+        mql.dispatchEvent(ev);
+      }
+    }
+    for (const r of sizers) r.__tell([...r.__els]);
+  };
+
+  // getComputedStyle: what the cascade computed (what the terminal
+  // honours), the element's own style attribute for the rest
+  function computedStyle(el) {
+    const m = new Map();
+    for (const d of (el && el.__k ? H.computed(el.__k) || "" : "").split(";")) {
+      const i = d.indexOf(":");
+      if (i > 0) m.set(d.slice(0, i).trim(), d.slice(i + 1).trim());
+    }
+    const own = el && el.style ? el.style : null;
+    const get = (p) => {
+      p = String(p).toLowerCase();
+      return m.has(p) ? m.get(p) : own ? own.getPropertyValue(p) : "";
+    };
+    return new Proxy({ getPropertyValue: get, get length() { return m.size; },
+      item: (i) => [...m.keys()][i] ?? "", get cssText() { return [...m].map(([k, v]) => k + ": " + v).join("; "); } }, {
+      get(t, p) { return typeof p !== "string" || p in t ? t[p] : get(kebab(p)); },
+      set() { return true; },
+    });
+  }
+
   const say = (level) => (...a) => H.log(level, a.map((x) =>
     typeof x === "string" ? x : x instanceof Error ? String(x) : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })()).join(" "));
+
+  // the HTML...Element names: a check of an element's tag (instanceof
+  // HTMLLinkElement: a <link>), each an Element otherwise
+  function tagClasses() {
+    const TAGS = { Anchor: "a", Area: "area", Audio: "audio", Base: "base", Body: "body",
+      BR: "br", Button: "button", Canvas: "canvas", DList: "dl", Details: "details",
+      Dialog: "dialog", Div: "div", Form: "form", Heading: "h1,h2,h3,h4,h5,h6",
+      Head: "head", HR: "hr", Html: "html", IFrame: "iframe", Image: "img",
+      Input: "input", Label: "label", LI: "li", Link: "link", Meta: "meta",
+      OList: "ol", Option: "option", Paragraph: "p", Pre: "pre", Script: "script",
+      Select: "select", Span: "span", Style: "style", Table: "table",
+      TableCell: "td,th", TableRow: "tr", Template: "template", TextArea: "textarea",
+      Title: "title", UList: "ul", Video: "video" };
+    const out = {};
+    for (const [name, tags] of Object.entries(TAGS)) {
+      const set = tags.split(",");
+      const C = class extends Element {};
+      Object.defineProperty(C, "name", { value: "HTML" + name + "Element" });
+      Object.defineProperty(C, Symbol.hasInstance, {
+        value: (o) => o instanceof Element && set.includes(o.localName) });
+      out["HTML" + name + "Element"] = C;
+    }
+    out.HTMLUnknownElement = Element;
+    return out;
+  }
+
+  // the network and addresses (web.js)
+  const web = globalThis.__web(H, EventTarget, Event);
+  delete globalThis.__web;
 
   const CSS = { escape: (s) => String(s).replace(/[^a-zA-Z0-9_ -￿-]/g, (c) => "\\" + c) };
   const win = globalThis;
@@ -623,8 +1092,9 @@
     window: win, self: win, globalThis: win, top: win, parent: win, frames: win,
     document, Event, CustomEvent, KeyboardEvent, MouseEvent, InputEvent, FocusEvent,
     HashChangeEvent,
+    ...web,
     EventTarget, Node, Element, Text, Document,
-    HTMLElement: Element, HTMLInputElement: Element, HTMLDivElement: Element,
+    HTMLElement: Element, ...tagClasses(),
     CSS,
     console: { log: say(0), info: say(0), debug: say(0), warn: say(1), error: say(2) },
     alert: (m) => H.alert(m === undefined ? "" : String(m)),
@@ -643,15 +1113,48 @@
     // a wiki page: SCP-245's)
     open: (u) => { if (u != null && String(u)) H.go(String(u)); return null; },
     location,
-    navigator: { userAgent: "ctui-web", language: "en", onLine: true },
-    getComputedStyle: (el) => el.style,
-    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {} }),
-    innerWidth: 640, innerHeight: 400, devicePixelRatio: 1,
+    history,
+    // custom elements are kept, never made (no shadow DOM: the element
+    // stays as the page wrote it, as without scripts)
+    customElements: (() => {
+      const defs = new Map();
+      return {
+        define(name, C) { defs.set(String(name), C); },
+        get(name) { return defs.get(String(name)); },
+        getName(C) { for (const [n, c] of defs) if (c === C) return n; return null; },
+        whenDefined(name) { return defs.has(String(name)) ? Promise.resolve(defs.get(String(name))) : new Promise(() => {}); },
+        upgrade() {},
+      };
+    })(),
+    navigator: {
+      userAgent: "ctui-web", language: "en", languages: ["en"], onLine: true,
+      cookieEnabled: true,
+      // onto the user's clipboard, only while their click or key is heard
+      clipboard: {
+        writeText: (t) => H.copy(String(t)) === 0 ? Promise.resolve()
+          : Promise.reject(new web.DOMException("not while the user acts", "NotAllowedError")),
+        readText: () => Promise.reject(new web.DOMException("not readable", "NotAllowedError")),
+      },
+      // analytics' last word as a page goes: dropped
+      sendBeacon: () => true,
+    },
+    getComputedStyle: computedStyle,
+    matchMedia,
+    MutationObserver, IntersectionObserver, ResizeObserver,
+    devicePixelRatio: 1,
     scrollTo() {}, scrollBy() {}, focus() {}, blur() {},
   };
   for (const [k, v] of Object.entries(props)) {
     Object.defineProperty(win, k, { value: v, writable: true, configurable: true, enumerable: true });
   }
+  // the viewport, as @media sees it
+  for (const [k, i] of [["innerWidth", 0], ["innerHeight", 1], ["outerWidth", 0], ["outerHeight", 1]]) {
+    Object.defineProperty(win, k, { get: () => H.viewport()[i], configurable: true, enumerable: true });
+  }
+  const screen = { get width() { return H.viewport()[0]; }, get height() { return H.viewport()[1]; },
+    get availWidth() { return H.viewport()[0]; }, get availHeight() { return H.viewport()[1]; },
+    colorDepth: 24, pixelDepth: 24 };
+  Object.defineProperty(win, "screen", { value: screen, writable: true, configurable: true });
   // the window's own listeners (load, DOMContentLoaded) live in the
   // script: the host's tree has no window
   for (const m of ["addEventListener", "removeEventListener", "dispatchEvent"]) {

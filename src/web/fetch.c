@@ -1035,6 +1035,10 @@ unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
   return queue(f, req, cache, ctx, NULL, party);
 }
 
+CTUI_WM_COOKIES *ctui_wm_fetch_jar(const CTUI_WM_FETCH *f) {
+  return f ? f->jar : NULL;
+}
+
 void ctui_wm_fetch_cookies(CTUI_WM_FETCH *f, CTUI_WM_COOKIES *jar) {
   pthread_mutex_lock(&f->mu);
   CTUI_WM_COOKIES *old = f->jar;

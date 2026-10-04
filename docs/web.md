@@ -13,7 +13,8 @@ Netscape Navigator 2-3 as the model -- with today's CSS where cells can
 follow it (flex, grid, `calc()`), pictures, frames and iframes, forms
 with cookies and POST, local files, a home page of your own, bookmarks
 (cascading folders, imported from Firefox / Zen) and the dev console.
-Pages are read, not run -- except, when you say so each time, the SCP
+Pages are read, not run -- except the sites you let run their own
+scripts (asked once per site) and, when you say so each time, the SCP
 wiki's authors' own frames (below, "Scripts").
 
 The other apps showing HTML draw it the same way, through one shared
@@ -228,8 +229,9 @@ keeps what it sets. A request that carried a cookie (or took one) isn't
 answered from the disk cache nor kept in it: what you see signed in
 isn't on disk. The decisions are `~/.local/state/ctui-web/cookie-sites`,
 a line each (`keep github.com`, `allow lobste.rs`, `never example.com`),
-yours to edit while ctui-web is closed. No JavaScript means no
-`document.cookie`; `Secure` ones go over https only, `__Host-` /
+yours to edit while ctui-web is closed. A page's scripts (below) see its
+site's cookies as `document.cookie`, never the `HttpOnly` ones, and can't
+make or replace those; `Secure` ones go over https only, `__Host-` /
 `__Secure-` names are held to their rules, and a cookie with a control
 character in it is refused. A "site" is worked out without the public
 suffix list (none is installed to read): the last two labels, three under
@@ -416,31 +418,63 @@ page from the net never shows a file of yours. A Wikidot `[[html]]`
 block's box is as long as its page (what Wikidot's own script does in a
 browser): it doesn't scroll inside, the page round it does.
 
-**Scripts** (web v2 set 4): pages' JavaScript isn't run, with one
-exception for now -- an author's `[[html]]` block on a Wikidot wiki (the
-SCP wiki's password checks, quizzes, "enter the code" entries: its
-document on the wiki's `wdfiles.com` host, in a frame of the page or
-opened from its link line). When a page shows one with scripts, a box
-asks **each time**: *Run* or *Not now*. Run, and its scripts run on
-quickjs-ng (`plugins/qjs.so`, loaded then): what they change on the
-frame shows at once, a click or a key reaches their listeners (which may
-cancel what it would do), a button that only a script uses
-(`type=button`) is a stop for Tab, their timers fire when they're due
-(a clock of their own), `alert()` / `confirm()` / `prompt()` are boxes
-the script waits on, a page they open (`window.open`) is shown in the
-window once they're done. `location` and `document.URL` are the frame's
-own address; `document.write()` while the frame loads puts its HTML
-after the script; `focus` / `blur` are heard only where they happen
-(`focusin` / `focusout` go up). Each script's run has a second at most
+**Scripts** (web v2 set 4, js-subset j1): a page's JavaScript runs only
+where you've said so.
+
+- **Ordinary pages: asked once per site.** The first page of a site that
+  has scripts of its own asks: *Always*, *This time* (until ctui-web
+  quits), *Never* or *Not now* (asked again next time). Always and Never
+  are kept in `~/.local/state/ctui-web/script-sites` (`allow
+  python.org`, `never example.com`; an `off` line: nothing asked, nothing
+  run), edited by hand or with `ctui-web scripts` (`ctui-web scripts`
+  lists, `scripts allow|never|forget SITE`, `scripts off|ask`). A page
+  shown as "an app" isn't asked about. Only the page's inline scripts
+  and its own site's files run (`static.example.org` for `example.org`);
+  another site's (a CDN, an analytics or ad service) is refused and the
+  console says so -- that's the tracker list. Past 512 KB of linked
+  scripts a page the rest aren't run either (an app's megabytes). A
+  frame runs its scripts only when it's the top page's own site.
+- **A page whose scripts run is shown whole** (not in reader mode, which
+  shows a part of it): `r` stops them and shows the page in reader mode,
+  `r` again lets them run again on the whole page. The status bar says
+  how many ran and were refused once they have.
+- **The SCP wiki's authors' frames** (an `[[html]]` block: its document
+  on the wiki's `wdfiles.com` host, in a frame of the page or opened
+  from its link line) are asked about **each time**: *Run* or *Not
+  now*. A script such a frame links to runs when it's the wiki's own
+  file (`SITE.wdfiles.com`, `SITE.wikidot.com`); Wikidot's own
+  frame-height script is skipped.
+
+What they get, on quickjs-ng (`plugins/qjs.so`, loaded the first time):
+the page's tree to read and change (what they change shows at once),
+events -- a click or a key reaches their listeners, capturing ones
+first, then up to the window, and they may cancel what it would do
+(`ctrlKey` / `shiftKey` / `altKey`, `keyCode`, where a click was in px:
+a cell is 8 x 16) -- timers on a clock of their own, `alert()` /
+`confirm()` / `prompt()` as boxes the script waits on, `window.open` and
+`location` setters opening the page once they're done, `document.write()`
+while loading. **The network**: `fetch()` and `XMLHttpRequest` to the
+page's own site only (another's: a network error, said in the console),
+with the site's cookies when it may keep them; `URL`,
+`URLSearchParams`, `FormData`, `AbortController`; `navigator.sendBeacon`
+is dropped. `history.pushState()` / `replaceState()` change the address
+(shown, reloaded, what links resolve against) without loading; Back is
+still the browser's. `matchMedia()` and `innerWidth` are what `@media`
+sees (80 columns are 640 px), told again when the terminal resizes;
+`getComputedStyle()` answers what the terminal honours (`display`,
+`visibility`, colours, weight). `MutationObserver` reports real changes,
+`IntersectionObserver` says everything is in view at once (lazy pictures
+load), `ResizeObserver` says the viewport's width. `navigator.clipboard
+.writeText()` and `execCommand("copy")` copy only while your click or
+key is heard. Not there, so pages' feature tests fall back: canvas,
+audio and video, workers, WebAssembly, WebSockets, shadow DOM (custom
+elements are kept, never made). Each script's run has a second at most
 (an endless loop is stopped, the next script still runs); errors and
 `console.log` go to the dev console, which also says what the engine
-holds once the frame has loaded (~0.3 MB a frame). They have no network
-(`fetch` and XHR don't exist), no cookies, and `localStorage` lasts only
-the session (by site). A script the frame links to (`src=`) is fetched
-and run in its place (the ones after it wait for it, as in a browser)
-when it's the wiki's own file (`SITE.wdfiles.com`, `SITE.wikidot.com`);
-any other (a CDN's jQuery) isn't, and the console says so; Wikidot's
-own frame-height script is skipped.
+holds once the page has loaded (~0.3-0.8 MB a page); `localStorage`
+lasts the session (by site). `ctui-web dump --scripts URL` shows a page
+once its scripts ran (as if allowed, nothing kept), its console and the
+requests they made.
 
 | Key | |
 | --- | --- |

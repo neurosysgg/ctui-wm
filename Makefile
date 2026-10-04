@@ -401,10 +401,11 @@ SVG_LIBS = $(shell pkg-config --libs $(SVG_PKGS)) -lm
 # once a page's frame is let run its scripts
 QJS_SRC = $(wildcard plugins/qjs/*.c)
 $(B)/plugins/qjs/%.o: OBJ_CFLAGS = $(QJS_CFLAGS)
-# prelude.js (the page as scripts see it) built in as a C string
-gen/qjs_prelude.h: plugins/qjs/prelude.js
+# prelude.js (the page as scripts see it), web.js (its network and
+# addresses) ahead of it, built in as a C string
+gen/qjs_prelude.h: plugins/qjs/web.js plugins/qjs/prelude.js
 	@mkdir -p gen
-	awk '{ gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); print "\"" $$0 "\\n\"" }' $< > $@
+	awk '{ gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); print "\"" $$0 "\\n\"" }' $^ > $@
 $(B)/plugins/qjs/jsdom.o: gen/qjs_prelude.h
 plugins/qjs.so: $(call obj,$(QJS_SRC)) $(QJS_ENGINE_OBJ)
 	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ -lm
@@ -467,7 +468,7 @@ $(B)/tests/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/vms -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) $(MOZ_CFLAGS) \
 	$(IMG_CFLAGS) $(SVG_CFLAGS) $(AUDIO_CFLAGS) $(QJS_CFLAGS) -I$(CTUI_DIR)/tools
 # the script engine only where scripts are tested (1 MB of it)
-$(BIN)/test-scripts_test $(BIN)/fuzz-scripts: $(call obj,plugins/qjs/jsdom.c) \
+$(BIN)/test-scripts_test $(BIN)/test-pagescripts_test $(BIN)/fuzz-scripts: $(call obj,plugins/qjs/jsdom.c) \
 	$(QJS_ENGINE_OBJ)
 $(BIN)/test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)

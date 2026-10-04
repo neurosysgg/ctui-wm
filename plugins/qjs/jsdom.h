@@ -16,7 +16,12 @@ int ctui_wm_qjs_run(CTUI_WM_SCRIPT *s, const char *src, size_t n,
 int ctui_wm_qjs_hear(CTUI_WM_SCRIPT *s, int cookie, const char *type,
                      CTUI_WM_SCRIPT_NODE target, CTUI_WM_SCRIPT_NODE current,
                      const char *key);
+int ctui_wm_qjs_hear_ev(CTUI_WM_SCRIPT *s, int cookie,
+                        const CTUI_WM_SCRIPT_EVENT *ev);
 void ctui_wm_qjs_timer(CTUI_WM_SCRIPT *s, int cookie);
+void ctui_wm_qjs_answer(CTUI_WM_SCRIPT *s, int cookie, int status,
+                        const char *type, const char *body, size_t n,
+                        const char *url, const char *err);
 void ctui_wm_qjs_close(CTUI_WM_SCRIPT *s);
 size_t ctui_wm_qjs_memory(CTUI_WM_SCRIPT *s);
 

@@ -16,7 +16,12 @@ int ctui_wm_page_fire(CTUI_WM_PAGE *p, const char *type, int node,
    * next restyle) */
   ctui_wm_markup_state_make(p->view.doc, &p->form);
   uint32_t was = d->version;
-  CTUI_WM_DOM_EVENT ev = {.target = node, .key = key};
+  CTUI_WM_DOM_EVENT ev = {.target = node,
+                          .key = key,
+                          .mods = p->in.mods,
+                          .button = p->in.button,
+                          .x = p->in.x,
+                          .y = p->in.y};
   snprintf(ev.type, sizeof ev.type, "%s", type);
   int go = ctui_wm_dom_dispatch(d, &ev);
   if (d->version != was) {
@@ -114,7 +119,18 @@ int ctui_wm_page_keydown(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   int at = p->focus.node >= 0 ? ctui_wm_dom_deref(d, p->focus) : -1;
   char key[16];
   key_name(kp, key, sizeof key);
-  return !ctui_wm_page_fire(p, "keydown", at >= 0 ? at : body_of(d), key);
+  ctui_wm_page_input(p, kp->mods, -1, -1, 0);
+  int r = !ctui_wm_page_fire(p, "keydown", at >= 0 ? at : body_of(d), key);
+  ctui_wm_page_input(p, 0, -1, -1, 0);
+  return r;
+}
+
+void ctui_wm_page_input(CTUI_WM_PAGE *p, unsigned mods, int x, int y,
+                        int button) {
+  p->in.mods = mods & (CTUI_WM_DOM_SHIFT | CTUI_WM_DOM_ALT | CTUI_WM_DOM_CTRL);
+  p->in.x = x;
+  p->in.y = y;
+  p->in.button = button;
 }
 
 int ctui_wm_page_node_at(const CTUI_WM_PAGE *p, const CTUI_WIDGET *self,

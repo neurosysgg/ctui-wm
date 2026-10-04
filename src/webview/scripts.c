@@ -6,6 +6,7 @@
 
 #include "markup/css.h"
 #include "markup/markup.h"
+#include "web/cookies.h"
 
 #include "ctui.h"
 
@@ -30,6 +31,16 @@ typedef struct {
   long long due;
 } TIMER;
 
+/* a request of theirs on its way (the page's: ctui_wm_page_request()) */
+typedef struct {
+  unsigned id;
+  int cookie;
+  char *url; /* as sent, absolute */
+} ASK;
+
+/* the most requests of a page's on their way at once */
+#define ASKS_MAX 16
+
 struct CTUI_WM_SCRIPTS {
   CTUI_WM_PAGE *p;
   unsigned tree; /* p->trees when opened */
@@ -52,6 +63,12 @@ struct CTUI_WM_SCRIPTS {
   int nqueue, at, running, waiting;
   CTUI_WM_DOM_REF current; /* the <script> running (node -1: none) */
   int (*linked)(const char *page, const char *src);
+  ASK *asks;
+  int nasks, capasks;
+  int hearing; /* the user's event being heard (heard()): copying may */
+  /* run, refused (counts()); the linked ones' bytes run so far */
+  int ran, refused;
+  size_t linked_bytes;
 };
 
 static void really_close(CTUI_WM_SCRIPTS *s);
@@ -315,8 +332,21 @@ static void heard(void *ctx, CTUI_WM_DOM *d, CTUI_WM_DOM_EVENT *ev) {
     return;
   }
   busy(s);
-  int r = s->ops->hear(s->eng, e->cookie, ev->type, pack(d, ev->target),
-                       pack(d, ev->node), ev->key);
+  /* px as the page's @media are told: a cell 8 x 16 */
+  CTUI_WM_SCRIPT_EVENT x = {.type = ev->type,
+                            .target = pack(d, ev->target),
+                            .current = pack(d, ev->node),
+                            .key = ev->key,
+                            .mods = ev->mods,
+                            .button = ev->button,
+                            .x = ev->x >= 0 ? ev->x * 8 : -1,
+                            .y = ev->y >= 0 ? ev->y * 16 : -1,
+                            .serial = ev->serial};
+  s->hearing++;
+  int r = s->ops->hear_ev ? s->ops->hear_ev(s->eng, e->cookie, &x)
+                          : s->ops->hear(s->eng, e->cookie, ev->type, x.target,
+                                         x.current, ev->key);
+  s->hearing--;
   if (done(s)) {
     return;
   }
@@ -444,6 +474,273 @@ static void h_go(void *ctx, const char *url) {
     ctui_wm_page_msg(S->p, CTUI_WM_PAGE_INFO, "script opens %.200s", abs);
     S->ui.go(S->ui.ctx, abs);
   }
+}
+
+/* --- the network (js-subset j1b): the page's own site only --- */
+
+static int web(const char *url) {
+  return !strncasecmp(url, "https://", 8) || !strncasecmp(url, "http://", 7);
+}
+
+/* url is on the page's own site (cookies.h's notion of one) */
+static int same_site(const CTUI_WM_SCRIPTS *s, const char *url) {
+  char a[128], b[128];
+  const char *page = s->p->cur.url;
+  return page && web(page) && web(url) &&
+         ctui_wm_cookies_url_site(page, a, sizeof a) == 0 &&
+         ctui_wm_cookies_url_site(url, b, sizeof b) == 0 && !strcmp(a, b);
+}
+
+/* a header a script may not set (the fetch standard's forbidden ones:
+ * the browser's own, or the user's) */
+static int forbidden(const char *name, size_t n) {
+  static const char *const NO[] = {"accept-charset", "accept-encoding",
+                                   "connection",     "content-length",
+                                   "cookie",         "cookie2",
+                                   "date",           "dnt",
+                                   "expect",         "host",
+                                   "keep-alive",     "origin",
+                                   "referer",        "te",
+                                   "trailer",        "transfer-encoding",
+                                   "upgrade",        "via",
+                                   "user-agent",     NULL};
+  for (int i = 0; NO[i]; i++) {
+    if (strlen(NO[i]) == n && !strncasecmp(name, NO[i], n)) {
+      return 1;
+    }
+  }
+  return (n >= 6 && !strncasecmp(name, "proxy-", 6)) ||
+         (n >= 4 && !strncasecmp(name, "sec-", 4));
+}
+
+/* a method that's a token, GET when none; its upper case into out: 0,
+ * or -1 (not one, or one never sent: CONNECT, TRACE, TRACK) */
+static int method_of(const char *m, char *out, size_t cap) {
+  m = m && *m ? m : "GET";
+  size_t n = strlen(m);
+  if (n >= cap) {
+    return -1;
+  }
+  for (size_t i = 0; i <= n; i++) {
+    char c = m[i];
+    if (i < n && !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                   c == '-' || c == '_')) {
+      return -1;
+    }
+    out[i] = (char)(c >= 'a' && c <= 'z' ? c - 32 : c);
+  }
+  return strcmp(out, "CONNECT") && strcmp(out, "TRACE") && strcmp(out, "TRACK")
+             ? 0
+             : -1;
+}
+
+static int h_request(void *ctx, const char *method, const char *url,
+                     const char *headers, const char *body, size_t n,
+                     int cookie) {
+  CTUI_WM_SCRIPTS *s = S;
+  char abs[4096], m[16];
+  if (!dom(s) || s->closed) {
+    return -1;
+  }
+  if (ctui_wm_page_resolve(s->p, url, abs, sizeof abs) != 0 ||
+      !same_site(s, abs)) {
+    ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
+                     "request %.200s: refused (only the page's own site "
+                     "is asked)",
+                     url);
+    return -1;
+  }
+  if (method_of(method, m, sizeof m) != 0 || s->nasks >= ASKS_MAX) {
+    ctui_wm_page_msg(
+        s->p, CTUI_WM_PAGE_WARN, "request %.200s: refused (%s)", url,
+        s->nasks >= ASKS_MAX ? "too many at once" : "not a method sent");
+    return -1;
+  }
+  /* its headers: the forbidden ones and a broken line left out, the
+   * type as the request's own */
+  char *copy = strdup(headers ? headers : "");
+  const char *lines[33];
+  const char *type = NULL;
+  int nl = 0;
+  for (char *l = copy, *e; l && *l && nl < 32; l = e ? e + 1 : NULL) {
+    e = strchr(l, '\n');
+    if (e) {
+      *e = '\0';
+    }
+    const char *colon = strchr(l, ':');
+    if (!colon || colon == l || strchr(l, '\r') ||
+        forbidden(l, (size_t)(colon - l))) {
+      continue;
+    }
+    if (colon - l == 12 && !strncasecmp(l, "content-type", 12)) {
+      type = colon + 1 + strspn(colon + 1, " \t");
+      continue;
+    }
+    lines[nl++] = l;
+  }
+  lines[nl] = NULL;
+  int has_body = body && strcmp(m, "GET") && strcmp(m, "HEAD");
+  CTUI_WM_HTTP_REQ req = {
+      .method = m,
+      .url = abs,
+      .content_type =
+          has_body ? (type ? type : "text/plain;charset=UTF-8") : NULL,
+      .body = has_body ? body : NULL,
+      .body_len = has_body ? n : 0,
+      .headers = lines,
+  };
+  if (s->nasks == s->capasks) {
+    int c = s->capasks ? s->capasks * 2 : 4;
+    ASK *x = realloc(s->asks, sizeof *x * (size_t)c);
+    if (!x) {
+      free(copy);
+      return -1;
+    }
+    s->asks = x;
+    s->capasks = c;
+  }
+  char *u = strdup(abs);
+  unsigned id = copy && u ? ctui_wm_page_request(s->p, &req) : 0;
+  free(copy);
+  if (!id) {
+    free(u);
+    return -1;
+  }
+  s->asks[s->nasks++] = (ASK){.id = id, .cookie = cookie, .url = u};
+  return 0;
+}
+
+static void h_abort(void *ctx, int cookie) {
+  CTUI_WM_SCRIPTS *s = S;
+  for (int i = 0; i < s->nasks; i++) {
+    if (s->asks[i].cookie == cookie) {
+      ctui_wm_page_request_drop(s->p, s->asks[i].id);
+      free(s->asks[i].url);
+      s->asks[i] = s->asks[--s->nasks];
+      return;
+    }
+  }
+}
+
+static char *h_cookie_get(void *ctx) {
+  CTUI_WM_COOKIES *jar = ctui_wm_fetch_jar(S->p->fx);
+  char buf[8192];
+  return jar && S->p->cur.url &&
+                 ctui_wm_cookies_script_get(jar, S->p->cur.url, time(NULL), buf,
+                                            sizeof buf)
+             ? strdup(buf)
+             : NULL;
+}
+
+static void h_cookie_set(void *ctx, const char *value) {
+  CTUI_WM_COOKIES *jar = ctui_wm_fetch_jar(S->p->fx);
+  if (jar && S->p->cur.url) {
+    ctui_wm_cookies_script_set(jar, S->p->cur.url, value, time(NULL));
+  }
+}
+
+/* url's origin (scheme://host[:port], lower case) into out: 0, or -1 */
+static int origin_of(const char *url, char *out, size_t cap) {
+  const char *h = strstr(url, "://");
+  if (!h || !web(url)) {
+    return -1;
+  }
+  size_t n = (size_t)(h + 3 - url) + strcspn(h + 3, "/?#");
+  if (n >= cap) {
+    return -1;
+  }
+  for (size_t i = 0; i < n; i++) {
+    out[i] = (char)(url[i] >= 'A' && url[i] <= 'Z' ? url[i] + 32 : url[i]);
+  }
+  out[n] = '\0';
+  return 0;
+}
+
+static int h_set_address(void *ctx, const char *url) {
+  CTUI_WM_PAGE *p = S->p;
+  char abs[4096], a[512], b[512];
+  if (!p->cur.url || ctui_wm_page_resolve(p, url, abs, sizeof abs) != 0 ||
+      origin_of(p->cur.url, a, sizeof a) != 0 ||
+      origin_of(abs, b, sizeof b) != 0 || strcmp(a, b)) {
+    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN,
+                     "history: %.200s refused (not the page's origin)", url);
+    return -1;
+  }
+  char *u = strdup(abs);
+  if (!u) {
+    return -1;
+  }
+  /* its links resolve against it now, unless a <base> says otherwise */
+  if (!strcmp(p->base, p->cur.url)) {
+    snprintf(p->base, sizeof p->base, "%s", u);
+  }
+  free(p->cur.url);
+  p->cur.url = u;
+  return 0;
+}
+
+static void h_viewport(void *ctx, int *w, int *h) {
+  (void)ctx;
+  CTUI_WM_CSS_MEDIA m = ctui_wm_markup_media();
+  *w = m.width;
+  *h = m.height;
+}
+
+static int h_media(void *ctx, const char *query) {
+  (void)ctx;
+  CTUI_WM_CSS_MEDIA m = ctui_wm_markup_media();
+  return ctui_wm_css_media_match(query, strlen(query), &m);
+}
+
+static char *h_computed(void *ctx, CTUI_WM_SCRIPT_NODE h) {
+  CTUI_WM_BUF b = {0};
+  const CTUI_WM_DOM *d = dom(S);
+  int n = d ? unpack(d, h) : -1;
+  if (n < 0 || ctui_wm_page_computed(S->p, n, &b) != 0) {
+    free(b.s);
+    return NULL;
+  }
+  return b.s;
+}
+
+static int h_copy(void *ctx, const char *text) {
+  if (!S->hearing || !S->ui.copy) {
+    ctui_wm_page_msg(S->p, CTUI_WM_PAGE_WARN,
+                     "clipboard: not copied (only while a click or key of "
+                     "the user's is heard)");
+    return -1;
+  }
+  S->ui.copy(S->ui.ctx, text);
+  return 0;
+}
+
+/* the answers that came handed to their scripts: how many. Its caller
+ * holds nothing: s may be closed by the time it returns (-1) */
+static int answer(CTUI_WM_SCRIPTS *s) {
+  int n = 0;
+  for (int i = 0; i < s->nasks && !s->closed;) {
+    CTUI_WM_FETCHED r;
+    if (!ctui_wm_page_answer(s->p, s->asks[i].id, &r)) {
+      i++;
+      continue;
+    }
+    ASK a = s->asks[i];
+    s->asks[i] = s->asks[--s->nasks];
+    if (s->ops->answer) {
+      busy(s);
+      s->ops->answer(s->eng, a.cookie, r.status, r.type, r.body ? r.body : "",
+                     r.body ? r.len : 0, r.url ? r.url : a.url, r.err);
+      n++;
+      if (done(s)) {
+        ctui_wm_fetched_free(&r);
+        free(a.url);
+        return -1;
+      }
+    }
+    ctui_wm_fetched_free(&r);
+    free(a.url);
+  }
+  return n;
 }
 
 /* --- localStorage: the session's, by origin --- */
@@ -591,6 +888,15 @@ CTUI_WM_SCRIPTS *ctui_wm_scripts_open(CTUI_WM_PAGE *p,
       .go = h_go,
       .address = h_address,
       .current = h_current,
+      .request = h_request,
+      .abort = h_abort,
+      .cookie_get = h_cookie_get,
+      .cookie_set = h_cookie_set,
+      .set_address = h_set_address,
+      .viewport = h_viewport,
+      .media = h_media,
+      .computed = h_computed,
+      .copy = h_copy,
   };
   /* the controls' edits made to the tree first: scripts read the page as
    * the user left it */
@@ -639,6 +945,15 @@ static int classic(const char *type) {
   return 0;
 }
 
+/* what a linked script is to s: CTUI_WM_SCRIPTS_* of its linked(), -1
+ * when its address doesn't resolve; abs: it made absolute */
+static int judge_linked(CTUI_WM_SCRIPTS *s, const char *src, char *abs,
+                        size_t cap) {
+  return ctui_wm_page_resolve(s->p, src, abs, cap) != 0 ? -1
+         : s->linked ? s->linked(s->p->cur.url ? s->p->cur.url : "", abs)
+                     : CTUI_WM_SCRIPTS_REFUSE;
+}
+
 /* run_page()'s scripts run on from where they stopped: to the end (load
  * told), or to a linked one still coming. Its caller holds s (busy) */
 static void go_on(CTUI_WM_SCRIPTS *s) {
@@ -654,9 +969,7 @@ static void go_on(CTUI_WM_SCRIPTS *s) {
       char abs[4096];
       const char *body = NULL;
       size_t len = 0;
-      int is = ctui_wm_page_resolve(s->p, src, abs, sizeof abs) != 0 ? -1
-               : s->linked ? s->linked(s->p->cur.url ? s->p->cur.url : "", abs)
-                           : CTUI_WM_SCRIPTS_REFUSE;
+      int is = judge_linked(s, src, abs, sizeof abs);
       int got = is == CTUI_WM_SCRIPTS_FETCH
                     ? ctui_wm_page_script(s->p, abs, &body, &len)
                     : -1;
@@ -668,11 +981,21 @@ static void go_on(CTUI_WM_SCRIPTS *s) {
         continue;
       }
       if (got < 0) {
+        s->refused++;
         ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
                          "script %.200s: not run (only the page's own "
                          "site's scripts are fetched)",
                          src);
+      } else if (body && s->linked_bytes + len > CTUI_WM_SCRIPTS_LINKED_MAX) {
+        /* an app's megabytes: not the documents this runs */
+        s->refused++;
+        ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
+                         "script %.200s: not run (past %d KB of the page's "
+                         "linked scripts: an app's?)",
+                         src, CTUI_WM_SCRIPTS_LINKED_MAX / 1024);
       } else if (body) {
+        s->linked_bytes += len;
+        s->ran++;
         s->current = s->queue[s->at];
         ctui_wm_scripts_run(s, body, len, abs);
         s->current.node = -1;
@@ -683,6 +1006,7 @@ static void go_on(CTUI_WM_SCRIPTS *s) {
     ctui_wm_dom_text_content(d, e, &b);
     char name[32];
     snprintf(name, sizeof name, "<script %d>", s->at + 1);
+    s->ran++;
     s->current = s->queue[s->at];
     ctui_wm_scripts_run(s, b.s ? b.s : "", b.len, name);
     s->current.node = -1;
@@ -710,40 +1034,70 @@ static void go_on(CTUI_WM_SCRIPTS *s) {
   }
 }
 
+/* when a document's script runs (run_page()): as it stands, after the
+ * document (defer), whenever it's in (async) -- here: after the defer
+ * ones. A linked one's attributes only */
+enum { AS_PLAIN, AS_DEFER, AS_ASYNC };
+static int run_when(const CTUI_WM_DOM *d, int e) {
+  if (!ctui_wm_dom_attr(d, e, "src")) {
+    return AS_PLAIN;
+  }
+  return ctui_wm_dom_attr(d, e, "async")   ? AS_ASYNC
+         : ctui_wm_dom_attr(d, e, "defer") ? AS_DEFER
+                                           : AS_PLAIN;
+}
+
 int ctui_wm_scripts_run_page(CTUI_WM_SCRIPTS *s,
                              int (*linked)(const char *page, const char *src)) {
   const CTUI_WM_DOM *d = dom(s);
   if (!d || s->running) {
     return 0;
   }
+  s->linked = linked;
   /* the scripts there are now (one may add more: those aren't run), held
-   * by ref: a script can change the tree under the next ones */
+   * by ref: a script can change the tree under the next ones; the linked
+   * ones' fetches started as they're met, all at once */
   int cap = 0;
-  for (int e = 0; (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0;) {
-    if (d->nodes[e].type != CTUI_WM_DOM_ELEM ||
-        strcmp(ctui_wm_dom_name(d, e), "script") ||
-        !classic(ctui_wm_dom_attr(d, e, "type"))) {
-      continue;
-    }
-    if (s->nqueue == cap) {
-      cap = cap ? cap * 2 : 8;
-      CTUI_WM_DOM_REF *x = realloc(s->queue, sizeof *x * (size_t)cap);
-      if (!x) {
-        break;
+  for (int when = AS_PLAIN; when <= AS_ASYNC; when++) {
+    for (int e = 0; (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0;) {
+      if (d->nodes[e].type != CTUI_WM_DOM_ELEM ||
+          strcmp(ctui_wm_dom_name(d, e), "script") ||
+          !classic(ctui_wm_dom_attr(d, e, "type")) || run_when(d, e) != when) {
+        continue;
       }
-      s->queue = x;
+      if (s->nqueue == cap) {
+        int more = cap ? cap * 2 : 8;
+        CTUI_WM_DOM_REF *x = realloc(s->queue, sizeof *x * (size_t)more);
+        if (!x) {
+          continue; /* without memory: this one left out */
+        }
+        s->queue = x;
+        cap = more;
+      }
+      s->queue[s->nqueue++] = ctui_wm_dom_ref(d, e);
+      const char *src = ctui_wm_dom_attr(d, e, "src");
+      char abs[4096];
+      const char *body;
+      size_t len;
+      if (src &&
+          judge_linked(s, src, abs, sizeof abs) == CTUI_WM_SCRIPTS_FETCH) {
+        ctui_wm_page_script(s->p, abs, &body, &len);
+      }
     }
-    s->queue[s->nqueue++] = ctui_wm_dom_ref(d, e);
   }
   s->at = 0;
   s->running = 1;
-  s->linked = linked;
   /* closed while one runs: freed after the last */
   busy(s);
   go_on(s);
   int still = s->running;
   done(s);
   return still;
+}
+
+void ctui_wm_scripts_counts(const CTUI_WM_SCRIPTS *s, int *ran, int *refused) {
+  *ran = s ? s->ran : 0;
+  *refused = s ? s->refused : 0;
 }
 
 int ctui_wm_scripts_loading(const CTUI_WM_SCRIPTS *s) {
@@ -774,8 +1128,12 @@ int ctui_wm_scripts_tick(CTUI_WM_SCRIPTS *s, long long now) {
     }
   }
   uint32_t was = version(s);
+  int answered = answer(s);
+  if (answered < 0) {
+    return 1;
+  }
   /* the due ones as they are now (a timer's code can set more) */
-  int due[64], n = 0, fired = 0;
+  int due[64], n = 0, fired = answered;
   for (int i = 0; i < s->ntimers && n < 64; i++) {
     if (s->timers[i].due <= now) {
       due[n++] = s->timers[i].id;
@@ -808,6 +1166,14 @@ int ctui_wm_scripts_tick(CTUI_WM_SCRIPTS *s, long long now) {
 
 int ctui_wm_scripts_stale(const CTUI_WM_SCRIPTS *s) { return !dom(s); }
 
+void ctui_wm_scripts_resized(CTUI_WM_SCRIPTS *s) {
+  if (!s || s->busy || s->closed || !dom(s)) {
+    return;
+  }
+  static const char RESIZED[] = "__resized()";
+  ctui_wm_scripts_run(s, RESIZED, sizeof RESIZED - 1, "resize");
+}
+
 void ctui_wm_scripts_close(CTUI_WM_SCRIPTS *s) {
   if (!s || s->closed) {
     return;
@@ -830,216 +1196,14 @@ static void really_close(CTUI_WM_SCRIPTS *s) {
   }
   free(s->ears);
   free(s->timers);
+  for (int i = 0; i < s->nasks; i++) {
+    ctui_wm_page_request_drop(s->p, s->asks[i].id);
+    free(s->asks[i].url);
+  }
+  free(s->asks);
   free(s->queue);
   if (s->eng) {
     s->ops->close(s->eng);
   }
   free(s);
-}
-
-/* --- a page's scripts as one thing to keep (a frame's, the top page's) --- */
-
-/* url's host (lower case) into host, and where its path starts (*path):
- * 0, or -1 for no scheme://host */
-static int url_host(const char *url, char *host, size_t cap,
-                    const char **path) {
-  const char *h = strstr(url, "://");
-  if (!h) {
-    return -1;
-  }
-  h += 3;
-  size_t n = strcspn(h, "/?#");
-  size_t hn = strcspn(h, ":/?#");
-  if (hn == 0 || hn >= cap) {
-    return -1;
-  }
-  for (size_t i = 0; i < hn; i++) {
-    host[i] = (char)(h[i] >= 'A' && h[i] <= 'Z' ? h[i] + 32 : h[i]);
-  }
-  host[hn] = '\0';
-  *path = h + n;
-  return 0;
-}
-
-int ctui_wm_scripts_wikidot_block(const char *url) {
-  char host[256];
-  const char *path;
-  if (!url || url_host(url, host, sizeof host, &path) != 0) {
-    return 0;
-  }
-  size_t n = strlen(host);
-  return n > 12 && !strcmp(host + n - 12, ".wdfiles.com") &&
-         !strncmp(path, "/local--html/", 13);
-}
-
-/* the bytes have a <script> or an on...= attribute in a tag (roughly: a
- * comment's counts too -- the user's only asked about a page that has
- * none) */
-static int source_has_scripts(const char *b, size_t n) {
-  int in_tag = 0;
-  for (size_t i = 0; i < n; i++) {
-    if (b[i] == '<') {
-      in_tag = 1;
-      if (n - i > 7 && !strncasecmp(b + i + 1, "script", 6) &&
-          strchr(" \t\r\n>", b[i + 7])) {
-        return 1;
-      }
-    } else if (b[i] == '>') {
-      in_tag = 0;
-    } else if (in_tag && strchr(" \t\r\n", b[i]) && n - i > 4 &&
-               (b[i + 1] | 32) == 'o' && (b[i + 2] | 32) == 'n') {
-      size_t k = i + 3;
-      while (k < n && ((b[k] | 32) >= 'a' && (b[k] | 32) <= 'z')) {
-        k++;
-      }
-      if (k > i + 3 && k < n && b[k] == '=') {
-        return 1;
-      }
-    }
-  }
-  return 0;
-}
-
-/* p's document has scripts (a <script>, an on...= attribute): in the tree
- * shown, else in its bytes (reader mode shows a part without them) */
-static int has_scripts(const CTUI_WM_PAGE *p) {
-  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
-  for (int e = 0; d && (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0;) {
-    if (d->nodes[e].type != CTUI_WM_DOM_ELEM) {
-      continue;
-    }
-    if (!strcmp(ctui_wm_dom_name(d, e), "script")) {
-      return 1;
-    }
-    const CTUI_WM_DOM_NODE *x = &d->nodes[e];
-    for (uint32_t a = x->attr; a < x->attr + x->nattr; a++) {
-      if (!strncmp(d->pool.s + d->attrs[a].name, "on", 2)) {
-        return 1;
-      }
-    }
-  }
-  return p->cur.body && source_has_scripts(p->cur.body, p->cur.len);
-}
-
-/* the part of a wdfiles.com / wikidot.com host before it (the wiki's
- * name): its length, 0 neither */
-static size_t wiki_of(const char *host) {
-  size_t n = strlen(host);
-  if (n > 12 && !strcmp(host + n - 12, ".wdfiles.com")) {
-    return n - 12;
-  }
-  if (n > 12 && !strcmp(host + n - 12, ".wikidot.com")) {
-    return n - 12;
-  }
-  return 0;
-}
-
-int ctui_wm_scripts_wikidot_linked(const char *page, const char *src) {
-  if (strstr(src, "html-block-iframe.js")) {
-    return CTUI_WM_SCRIPTS_SKIP;
-  }
-  char ph[256], sh[256];
-  const char *path;
-  if (url_host(page, ph, sizeof ph, &path) != 0 ||
-      url_host(src, sh, sizeof sh, &path) != 0 ||
-      (strncmp(src, "https://", 8) && strncmp(src, "http://", 7))) {
-    return CTUI_WM_SCRIPTS_REFUSE;
-  }
-  size_t a = wiki_of(ph), b = wiki_of(sh);
-  return a && a == b && !strncmp(ph, sh, a) ? CTUI_WM_SCRIPTS_FETCH
-                                            : CTUI_WM_SCRIPTS_REFUSE;
-}
-
-/* the slot back to nothing (its scripts closed) */
-void ctui_wm_scripts_slot_drop(CTUI_WM_SCRIPTS_SLOT *slot) {
-  ctui_wm_scripts_close(slot->s);
-  *slot = (CTUI_WM_SCRIPTS_SLOT){0};
-}
-
-int ctui_wm_scripts_slot_judge(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p) {
-  if (slot->body != p->cur.body) {
-    /* another document shown: judged anew (and asked anew) */
-    ctui_wm_scripts_slot_drop(slot);
-    slot->body = p->cur.body;
-  }
-  if (slot->are == CTUI_WM_SCRIPTS_UNJUDGED && p->cur.body && !p->job) {
-    /* one shown as "an app" has scripts by what made it one */
-    slot->are =
-        ctui_wm_scripts_wikidot_block(p->cur.url) && (p->app || has_scripts(p))
-            ? CTUI_WM_SCRIPTS_WAITING
-            : CTUI_WM_SCRIPTS_NONE;
-  }
-  return slot->are == CTUI_WM_SCRIPTS_WAITING;
-}
-
-/* slot's scripts opened on p (parsed as a scripted page) and run */
-static void slot_start(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p) {
-  char origin[256] = "", host[200];
-  const char *path;
-  if (url_host(p->cur.url, host, sizeof host, &path) == 0) {
-    snprintf(origin, sizeof origin, "%s://%s",
-             strncmp(p->cur.url, "http:", 5) ? "https" : "http", host);
-  }
-  slot->s = ctui_wm_scripts_open(p, slot->ops, &slot->ui, origin, 1000);
-  if (slot->s) {
-    ctui_wm_scripts_run_page(slot->s, ctui_wm_scripts_wikidot_linked);
-  } else {
-    ctui_wm_page_msg(p, CTUI_WM_PAGE_ERROR, "scripts: the engine didn't start");
-  }
-}
-
-void ctui_wm_scripts_slot_decide(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
-                                 int yes, const CTUI_WM_SCRIPT_OPS *ops,
-                                 const CTUI_WM_SCRIPT_UI *ui) {
-  if (slot->are != CTUI_WM_SCRIPTS_WAITING) {
-    return;
-  }
-  if (!yes || !ops) {
-    slot->are = CTUI_WM_SCRIPTS_DECLINED;
-    return;
-  }
-  slot->are = CTUI_WM_SCRIPTS_RUN;
-  slot->ops = ops;
-  if (ui) {
-    slot->ui = *ui;
-  }
-  /* parsed again as its markup says (not "an app"), its buttons live */
-  p->scripted = 1;
-  ctui_wm_page_set_reader(p, p->reader);
-  slot->body = p->cur.body;
-  slot_start(slot, p);
-}
-
-void ctui_wm_scripts_slot_tick(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
-                               long long now_ms, int *fired) {
-  if (slot->are != CTUI_WM_SCRIPTS_RUN || !slot->s) {
-    return;
-  }
-  if (slot->body != p->cur.body) {
-    /* another document: not this one's scripts */
-    ctui_wm_scripts_slot_drop(slot);
-    return;
-  }
-  if (ctui_wm_scripts_stale(slot->s)) {
-    /* parsed again (a sheet came): it starts over on the new tree -- its
-     * scripts run in there, so nothing more now (slot may be gone) */
-    ctui_wm_scripts_close(slot->s);
-    slot->s = NULL;
-    slot_start(slot, p);
-    return;
-  }
-  /* a timer's code can open a dialog, and while it waits the slot's owner
-   * may go (another page shown): neither touched after the call */
-  *fired += ctui_wm_scripts_tick(slot->s, now_ms);
-}
-
-int ctui_wm_scripts_slot_running(const CTUI_WM_SCRIPTS_SLOT *slot) {
-  return slot->are == CTUI_WM_SCRIPTS_RUN && slot->s;
-}
-
-long ctui_wm_scripts_slot_next_ms(const CTUI_WM_SCRIPTS_SLOT *slot,
-                                  long long now_ms) {
-  return slot->are == CTUI_WM_SCRIPTS_RUN && slot->s
-             ? ctui_wm_scripts_next_ms(slot->s, now_ms)
-             : -1;
 }

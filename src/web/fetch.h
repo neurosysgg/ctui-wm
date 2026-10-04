@@ -83,6 +83,8 @@ unsigned ctui_wm_fetch_as(CTUI_WM_FETCH *f, const CTUI_WM_HTTP_REQ *req,
  * saved, with the fetcher once its last request has finished); set it
  * before the first request */
 void ctui_wm_fetch_cookies(CTUI_WM_FETCH *f, CTUI_WM_COOKIES *jar);
+/* that jar (NULL: none set): a page's scripts' document.cookie */
+CTUI_WM_COOKIES *ctui_wm_fetch_jar(const CTUI_WM_FETCH *f);
 /* req's body downloaded into the file path (a GET, never cached, paced
  * like the rest): grown in "PATH.part" and renamed to path once whole; a
  * .part left from before (a failure, a cancel) is resumed with a Range

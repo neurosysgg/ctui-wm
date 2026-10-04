@@ -152,7 +152,13 @@ int ctui_wm_page_sheet_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
   if (h->used == p->shows && h->body) {
     p->sheets_came = 1;
   }
-  if (p->sheets_came && !sheets_waiting(p) && p->cur.body) {
+  if (p->sheets_came && !sheets_waiting(p) && p->cur.body && p->scripted &&
+      ctui_wm_markup_dom(p->view.doc)) {
+    /* its scripts hold the tree (and what they did to it): restyled
+     * from it, not parsed again (they'd run again on a new one) */
+    p->sheets_came = 0;
+    ctui_wm_page_restyle(p);
+  } else if (p->sheets_came && !sheets_waiting(p) && p->cur.body) {
     /* where it was put, unless the reader has moved since */
     int moved = p->view.top != p->placed_top || p->view.sel != p->placed_sel;
     int refreshes = p->refreshes;

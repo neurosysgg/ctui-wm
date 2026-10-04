@@ -225,9 +225,7 @@ int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     return 1;
   }
   if (is_char(kp, 'r')) {
-    ctui_wm_page_set_reader(p, !p->reader);
-    ctui_wm_web_br_status(0, p->reader ? "reader mode: the page's content"
-                                       : "the whole page");
+    ctui_wm_web_br_reader(p);
     return 1;
   }
   if (is_char(kp, 'j') || is_char(kp, 'k')) {

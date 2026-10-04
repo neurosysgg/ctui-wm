@@ -119,6 +119,72 @@ static const char *kept_get(void *ctx, const char *from, const char *href,
   return NULL;
 }
 
+void ctui_wm_page_computed_free(CTUI_WM_PAGE *p) {
+  if (p->computed) {
+    ctui_wm_css_styles_free(p->computed);
+    free(p->computed);
+    p->computed = NULL;
+  }
+}
+
+int ctui_wm_page_computed(CTUI_WM_PAGE *p, int node, CTUI_WM_BUF *out) {
+  const CTUI_WM_DOM *d = p->view.doc ? ctui_wm_markup_dom(p->view.doc) : NULL;
+  if (!d || node <= 0 || node >= d->nnodes ||
+      d->nodes[node].type != CTUI_WM_DOM_ELEM) {
+    return -1;
+  }
+  if (!p->computed || p->computed_tree != p->trees ||
+      p->computed_version != d->version) {
+    ctui_wm_page_computed_free(p);
+    CTUI_WM_MARKUP_PAGE info = {0};
+    LINKED l = {.p = p, .info = &info};
+    CTUI_WM_CSS_LINKED linked = {.get = kept_get, .ctx = &l};
+    CTUI_WM_CSS_MEDIA media = ctui_wm_markup_media();
+    CTUI_WM_CSS_SHEET **sheets = NULL;
+    int n = ctui_wm_css_page_sheets(d, &media, &linked, &sheets);
+    p->computed = n >= 0 ? calloc(1, sizeof *p->computed) : NULL;
+    int rc = p->computed
+                 ? ctui_wm_css_cascade(d, sheets, n, &media, p->computed)
+                 : -1;
+    if (n >= 0) {
+      ctui_wm_css_sheets_free(sheets, n);
+    }
+    if (rc != 0) {
+      free(p->computed);
+      p->computed = NULL;
+      return -1;
+    }
+    p->computed_tree = p->trees;
+    p->computed_version = d->version;
+  }
+  if (node >= p->computed->n) {
+    return -1;
+  }
+  const CTUI_WM_CSS_STYLE *st = &p->computed->el[node];
+  static const char *const DISPLAY[] = {"inline",     "block",    "list-item",
+                                        "table-cell", "contents", "none"};
+  const char *disp = st->display < 6 ? DISPLAY[st->display] : "block";
+  if (st->atomic && st->display == CTUI_WM_CSS_INLINE) {
+    disp = "inline-block";
+  }
+  static const char *const WS[] = {"normal", "nowrap", "pre", "pre-line"};
+  static const char *const ALIGN[] = {"start", "center", "end"};
+  char line[512];
+  snprintf(line, sizeof line,
+           "display: %s; visibility: %s; color: rgb(%u, %u, %u); "
+           "background-color: rgb(%u, %u, %u); font-size: %gpx; "
+           "font-weight: %s; font-style: %s; white-space: %s; "
+           "text-align: %s",
+           disp, st->hidden ? "hidden" : "visible", st->color >> 16 & 255,
+           st->color >> 8 & 255, st->color & 255, st->bg >> 16 & 255,
+           st->bg >> 8 & 255, st->bg & 255, (double)st->size,
+           st->attr & CTUI_ATTR_BOLD ? "700" : "400",
+           st->attr & CTUI_ATTR_ITALIC ? "italic" : "normal",
+           WS[st->ws < 4 ? st->ws : 0], ALIGN[st->align < 3 ? st->align : 0]);
+  ctui_wm_buf_add(out, line, strlen(line));
+  return 0;
+}
+
 int ctui_wm_page_explain(CTUI_WM_PAGE *p, int node, CTUI_WM_BUF *out) {
   const CTUI_WM_DOM *d = p->view.doc ? ctui_wm_markup_dom(p->view.doc) : NULL;
   if (!d) {

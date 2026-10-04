@@ -1914,6 +1914,80 @@ Estimate: a session each.
 
 ## Session log
 
+Session 149 (2026-10-04): **ctui-web's JavaScript on ordinary pages,
+j1a-j1c** (notes/js-subset.md "j1 on ordinary pages: the plan"). The
+user's calls: asked once per site, inline + own-site scripts only
+(third party off is the tracker list), one raw request primitive in C
+with XHR and fetch in JS, same-site requests only, the light pages
+first; a page whose scripts run is shown whole (`r` stops them). The
+corpus measured first (HN `hn.js`, Python docs' 11 files, archlinux.org
+`homepage.js`, docs.rs's menus and rustdoc), each page's member names
+against prelude.js.
+- **j1a, the policy** (src/webview/scripts_slot.c, split from scripts.c
+  at 1045 lines): the sites' decisions (`script-sites`: allow / never /
+  off lines; this-time in memory), `ctui-web scripts [ask|off|allow|
+  never|forget SITE]`; the slot judged by its site (a frame only when
+  it's the top page's site; "an app" not asked about), ALLOWED started
+  without a word, the four-button question (Always / This time / Never
+  / Not now) in br_scripts.c; `r` on a scripted page stops them (PAUSED)
+  and back. scripts.c: a browser's order (plain, then defer, then
+  async), every linked fetch started at once, 512 KB of linked scripts
+  a page at most, counts for the status bar. A sheet that comes after a
+  scripted page parsed restyles the kept tree instead of parsing again
+  (the scripts would run twice); iframes remade when the top page turns
+  scripted (other iframes than the reader's).
+- **j1b, the network**: plugin.h's host `request` / `abort` /
+  `cookie_get` / `cookie_set`, the engine's `answer` (all appended);
+  src/web/page_requests.c (`ctui_wm_page_request()`: fetch_as with the
+  page's site as party, never cached, Network 'x'; results kept until
+  the scripts take them in their tick; Stop answers them failed);
+  scripts.c's same-site check, forbidden headers dropped, 16 at once.
+  plugins/qjs/web.js (built in ahead of prelude.js): URL /
+  URLSearchParams (RFC 3986 resolution, dot segments, ports, escapes),
+  Headers, Request, Response, fetch, XMLHttpRequest, FormData (a form's
+  fields as urlencoded), AbortController, sendBeacon dropped. The jar
+  learned HttpOnly (parsed, kept in cookies.txt as `#HttpOnly_`):
+  `ctui_wm_cookies_script_get/set()` leave those out and can't make or
+  replace one. `el.href` / `src` resolved against `<base>`; real
+  DocumentFragments; `form.submit()` for GET forms; `keyCode` / `which`
+  / `code`.
+- **j1c, the DOM's gaps**: events' details through a new `hear_ev` op
+  (mods, button, click position in px, a per-dispatch serial; the
+  page's `in` set by page_key / page_mouse / page_keydown); the prelude
+  runs the whole path on a dispatch's first call -- capture from the
+  window down, the target, bubbling up to the window -- one Event
+  object, so window listeners hear host events and defaultPrevented
+  carries. `history.pushState` / `replaceState` (host `set_address`:
+  same origin, the address and base follow; no popstate yet),
+  `location` setters and reload, `<select>`'s options / add /
+  selectedIndex, `option.text`, the HTML...Element names (instanceof by
+  tag), isContentEditable, getClientRects, `customElements` kept never
+  made; MutationObserver from the prelude's own writes (filtered, old
+  values, one batch per microtask), IntersectionObserver (all visible
+  at once), ResizeObserver and `resize` / matchMedia `change` on a
+  terminal resize (host `viewport` / `media`: ctui_wm_css_media_match()
+  made public); `getComputedStyle()` from a cascade run once per tree
+  change (`ctui_wm_page_computed()`); the clipboard (host `copy`, the
+  UI's copy) only while the user's event is heard.
+- **`ctui-web dump --scripts URL`** (apps/web/ui/dump_scripts.c): the
+  page once its scripts ran (allowed for the run, nothing kept), its
+  console and their requests -- how the corpus was checked: HN, Python
+  docs (13 scripts), archlinux.org, docs.rs (7, its partials fetched)
+  run without an error.
+- Found on the way: HN's `hn.js` declares a global `function onclick`,
+  which failed the whole file -- the window's `on...` accessors weren't
+  configurable (now they are); `EventTarget` kept every non-node
+  target's listeners under one key (the window and any XHR shared
+  them).
+- Live (pty_harness, scratch state): HN asks once, Always is kept, the
+  whole page (its comments) shows, `[–]` folds a thread to `[3 more]`,
+  `r` stops and restarts them. Python docs' own analytics
+  (`analytics.python.org`, the same site) runs and posts an event: open
+  question for the user (PLAN.md).
+Tests 4903/0 (pagescripts_test: 57), SAN (scripts, page, iframes, dom,
+css, cookies), lint, fuzz cookies + scripts + dom clean. User-confirmed
+("confirmed working"), committed.
+
 Session 148 (2026-10-04): **the password manager, pw0-pw2: ctui-web
 fills saved logins from Zen** (notes/password-manager.md "Plan"). The
 user's calls: Zen read live now, our own vault later behind the same

@@ -5,6 +5,7 @@
 #define _DEFAULT_SOURCE
 
 #include "browser.h"
+#include "dump_scripts.h"
 #include "home.h"
 #include "import.h"
 #include "inspect.h"
@@ -20,9 +21,11 @@
 #include "http.h"
 #include "markup/markup.h"
 #include "net.h"
+#include "web/cookies.h"
 #include "web/feed.h"
 #include "web/fetch.h"
 #include "web/url.h"
+#include "webview/scripts.h"
 
 #include "ctui.h"
 
@@ -78,13 +81,18 @@ static void usage(FILE *f) {
           "                        login form fills one): a browser's "
           "profile, read live;\n"
           "                        nothing until you say\n"
+          "  scripts [ask|off|allow SITE|never SITE|forget SITE]   which "
+          "sites' pages\n"
+          "                        run their scripts (asked once per site; "
+          "no word: the\n"
+          "                        decisions kept)\n"
           "  home [--90s]          the shipped home page's source: "
           "make your own in\n"
           "                        ~/.config/ctui-web/home.html from it "
           "(--90s: a 1997 one)\n"
           "  dump [URL|FILE|-] [--all] [--width=N] [--no-css] [--color] "
           "[--frames]\n"
-          "       [--source] [--cell=WxH]\n"
+          "       [--source] [--cell=WxH] [--scripts]\n"
           "                        the page as text, laid out (reader mode "
           "unless --all;\n"
           "                        a URL's linked sheets too unless --no-css; "
@@ -98,7 +106,10 @@ static void usage(FILE *f) {
           "                        coloured as View > Document Source; "
           "--cell: pictures\n"
           "                        sized for cells of W x H px, 8x16 "
-          "unsaid)\n"
+          "unsaid; --scripts: a\n"
+          "                        URL whole once its scripts ran, as if its "
+          "site were\n"
+          "                        allowed (nothing kept), then its console)\n"
 
           "  query SELECTOR [URL|FILE|-] [--html | --attr=NAME | --path | "
           "--tree | --count |\n"
@@ -561,6 +572,55 @@ static int import(int argc, char **argv) {
 
 /* `passwords [FROM]`: where saved logins come from, said, or set (to a
  * store that opens) */
+/* `ctui-web scripts ...`: the sites' script decisions shown or changed */
+static int scripts(int argc, char **argv) {
+  char path[4096];
+  if (ctui_wm_cookies_path("script-sites", path, sizeof path) != 0 ||
+      ctui_wm_scripts_sites_open(path) != 0) {
+    fprintf(stderr, "ctui-web: no state folder (HOME unset)\n");
+    return 1;
+  }
+  int rc = 0;
+  char site[128];
+  if (argc == 0) {
+    printf("scripts: %s\n", ctui_wm_scripts_sites_off()
+                                ? "off (no page asked about, none run)"
+                                : "asked once per site");
+    char line[256];
+    for (int i = 0; ctui_wm_scripts_sites_list(i, line, sizeof line); i++) {
+      printf("%s\n", line);
+    }
+  } else if (argc == 1 &&
+             (!strcmp(argv[0], "ask") || !strcmp(argv[0], "off"))) {
+    rc = ctui_wm_scripts_sites_set_off(argv[0][0] == 'o');
+  } else if (argc == 2 &&
+             (!strcmp(argv[0], "allow") || !strcmp(argv[0], "never") ||
+              !strcmp(argv[0], "forget")) &&
+             (strstr(argv[1], "://")
+                  ? ctui_wm_cookies_url_site(argv[1], site, sizeof site)
+                  : ctui_wm_cookies_site(argv[1], site, sizeof site)) == 0) {
+    rc = ctui_wm_scripts_sites_decide(
+        site, argv[0][0] == 'a'   ? CTUI_WM_SCRIPT_SITE_ALLOW
+              : argv[0][0] == 'n' ? CTUI_WM_SCRIPT_SITE_NEVER
+                                  : CTUI_WM_SCRIPT_SITE_ASK);
+    if (rc == 0) {
+      printf("%s: %s\n", site,
+             argv[0][0] == 'a'   ? "scripts run"
+             : argv[0][0] == 'n' ? "scripts never run"
+                                 : "asked again");
+    }
+  } else {
+    ctui_wm_scripts_sites_close();
+    usage(stderr);
+    return 2;
+  }
+  if (rc != 0) {
+    fprintf(stderr, "ctui-web: %s: can't be written\n", path);
+  }
+  ctui_wm_scripts_sites_close();
+  return rc != 0;
+}
+
 static int passwords(const char *from) {
   char path[4096], err[512], set[4096], used[4096];
   if (ctui_wm_web_home_path("passwords.json", path, sizeof path) != 0) {
@@ -1060,9 +1120,12 @@ static int query_why(const CTUI_WM_DOM *d, const char *sel, const char *url) {
 static int dump(int argc, char **argv) {
   const char *where = "-";
   int all = 0, width = 80, css = 1, color = 0, frames = 0, source = 0;
+  int run = 0;
   for (int i = 0; i < argc; i++) {
     if (!strcmp(argv[i], "--all")) {
       all = 1;
+    } else if (!strcmp(argv[i], "--scripts")) {
+      run = 1;
     } else if (!strcmp(argv[i], "--frames")) {
       frames = 1;
     } else if (!strcmp(argv[i], "--source")) {
@@ -1087,6 +1150,10 @@ static int dump(int argc, char **argv) {
     } else {
       where = argv[i];
     }
+  }
+  if (run) {
+    /* a page and its scripts: the whole page, its own way (not as a file) */
+    return ctui_wm_web_dump_scripts(&NET, where, width, 2000);
   }
   CTUI_WM_BUF page = {0};
   char url[4096];
@@ -1188,6 +1255,9 @@ int main(int argc, char **argv) {
   if (argc >= 3 && argc <= 4 && !strcmp(argv[1], "import") &&
       (!strcmp(argv[2], "zen") || !strcmp(argv[2], "firefox"))) {
     return import_places(argv[2], argc > 3 ? argv[3] : NULL);
+  }
+  if (argc >= 2 && !strcmp(argv[1], "scripts")) {
+    return scripts(argc - 2, argv + 2);
   }
   if (argc >= 2 && argc <= 3 && !strcmp(argv[1], "passwords")) {
     return passwords(argc > 2 ? argv[2] : NULL);

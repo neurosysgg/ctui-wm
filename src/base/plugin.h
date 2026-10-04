@@ -286,9 +286,54 @@ typedef struct {
   /* the page's <script> element running now (document.currentScript,
    * where document.write() writes), 0 none */
   CTUI_WM_SCRIPT_NODE (*current)(void *ctx);
+  /* a request (XMLHttpRequest, fetch(); js-subset j1b): method (NULL
+   * GET), url as written, headers as "Name: value" lines each ended by
+   * \n (NULL none), a body of n bytes (NULL none). Answered later by
+   * the engine's answer() with cookie: 0. Refused at once (another
+   * site's, an address that isn't one; why logged), answer() never
+   * called: -1. abort() drops one: its answer never comes */
+  int (*request)(void *ctx, const char *method, const char *url,
+                 const char *headers, const char *body, size_t n, int cookie);
+  void (*abort)(void *ctx, int cookie);
+  /* document.cookie: read (malloc'd; NULL none) and written (one
+   * cookie, Set-Cookie's syntax) */
+  char *(*cookie_get)(void *ctx);
+  void (*cookie_set)(void *ctx, const char *value);
+  /* history.pushState() / replaceState()'s address: the page's own from
+   * now on (shown, reloaded, what its links resolve against), nothing
+   * loaded. 0, or -1: not the page's origin (refused) */
+  int (*set_address)(void *ctx, const char *url);
+  /* the viewport in px as @media sees it (a cell 8 x 16); a media
+   * query's answer (1: it holds); an element's computed style as
+   * "property: value; ..." of what the terminal honours (malloc'd; NULL
+   * none) */
+  void (*viewport)(void *ctx, int *w, int *h);
+  int (*media)(void *ctx, const char *query);
+  char *(*computed)(void *ctx, CTUI_WM_SCRIPT_NODE n);
+  /* text onto the user's clipboard: 0, or -1 (not while the user's own
+   * event is heard, as browsers ask; or the app has none) */
+  int (*copy)(void *ctx, const char *text);
 } CTUI_WM_SCRIPT_HOST;
 
 typedef struct CTUI_WM_SCRIPT CTUI_WM_SCRIPT;
+
+/* an event as hear_ev() tells it (js-subset j1c) */
+enum {
+  CTUI_WM_SCRIPT_SHIFT = 1 << 0,
+  CTUI_WM_SCRIPT_ALT = 1 << 1,
+  CTUI_WM_SCRIPT_CTRL = 1 << 2,
+};
+typedef struct {
+  const char *type;
+  CTUI_WM_SCRIPT_NODE target, current;
+  const char *key; /* a key's ("Enter", "a"), else NULL */
+  unsigned mods;   /* CTUI_WM_SCRIPT_SHIFT.. */
+  int button;      /* a click's: 0 the main one */
+  int x, y;        /* where a click was, in px of the page; -1 none */
+  /* the same while one event goes up the tree (each node with listeners
+   * told in turn), another for the next */
+  unsigned serial;
+} CTUI_WM_SCRIPT_EVENT;
 
 /* the outcome of an event a script heard (hear()'s, bits) */
 enum { CTUI_WM_SCRIPT_CANCEL = 1, CTUI_WM_SCRIPT_STOP = 2 };
@@ -311,6 +356,13 @@ typedef struct {
   void (*close)(CTUI_WM_SCRIPT *s);
   /* the bytes the engine holds for this page now (its heap) */
   size_t (*memory)(CTUI_WM_SCRIPT *s);
+  /* request cookie's answer (the host's request()): status (HTTP's; 0
+   * failed, err says why), its Content-Type, its body (n bytes), the
+   * address it came from (after redirects) */
+  void (*answer)(CTUI_WM_SCRIPT *s, int cookie, int status, const char *type,
+                 const char *body, size_t n, const char *url, const char *err);
+  /* hear() with the event's details (NULL: hear() is used) */
+  int (*hear_ev)(CTUI_WM_SCRIPT *s, int cookie, const CTUI_WM_SCRIPT_EVENT *ev);
 } CTUI_WM_SCRIPT_OPS;
 
 /* a Mozilla profile's secrets (the `moz` slot, plugins/moz: NSS), for

@@ -42,6 +42,8 @@ static const CTUI_WM_SCRIPT_OPS QJS = {
     .run = ctui_wm_qjs_run,
     .hear = ctui_wm_qjs_hear,
     .timer = ctui_wm_qjs_timer,
+    .answer = ctui_wm_qjs_answer,
+    .hear_ev = ctui_wm_qjs_hear_ev,
     .close = ctui_wm_qjs_close,
 };
 

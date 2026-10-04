@@ -27,6 +27,9 @@ typedef struct {
   /* a page a script opens (window.open, a location set), its address
    * made absolute against the scripts' page; NULL: none is */
   void (*go)(void *ctx, const char *url);
+  /* text a script copies (navigator.clipboard, execCommand("copy")),
+   * only ever while the user's own event is heard; NULL: none is */
+  void (*copy)(void *ctx, const char *text);
   void *ctx;
 } CTUI_WM_SCRIPT_UI;
 
@@ -52,10 +55,14 @@ enum {
 /* the document's own scripts run, in order -- its inline <script>s (a
  * classic script's type) and its linked ones as linked() says of each
  * (page: the document's address, src: the script's, absolute; NULL: all
- * refused) -- then its on...= attributes bound and DOMContentLoaded /
- * load told. A linked one still coming holds the rest back, as in a
- * browser: they go on in ctui_wm_scripts_tick() once it's in (or failed).
- * 1 while they wait so (ctui_wm_scripts_loading()), 0 all run */
+ * refused), the linked ones' fetches all started at once -- then its
+ * on...= attributes bound and DOMContentLoaded / load told. The order
+ * is a browser's once the document's parsed: the plain ones as they
+ * stand, then the `defer` ones, then the `async` ones (a linked one's
+ * attributes; an inline one's are ignored). One still coming holds the
+ * rest back: they go on in ctui_wm_scripts_tick() once it's in (or
+ * failed). Linked ones past CTUI_WM_SCRIPTS_LINKED_MAX bytes in all are
+ * refused. 1 while they wait so (ctui_wm_scripts_loading()), 0 all run */
 int ctui_wm_scripts_run_page(CTUI_WM_SCRIPTS *s,
                              int (*linked)(const char *page, const char *src));
 int ctui_wm_scripts_loading(const CTUI_WM_SCRIPTS *s);
@@ -65,6 +72,10 @@ int ctui_wm_scripts_loading(const CTUI_WM_SCRIPTS *s);
 long ctui_wm_scripts_next_ms(const CTUI_WM_SCRIPTS *s, long long now_ms);
 /* how many fired */
 int ctui_wm_scripts_tick(CTUI_WM_SCRIPTS *s, long long now_ms);
+/* the viewport changed (the terminal resized; @media told already):
+ * the window's resize, the media queries whose answer changed and the
+ * ResizeObservers told */
+void ctui_wm_scripts_resized(CTUI_WM_SCRIPTS *s);
 /* 1 once the page's tree they were opened on is gone */
 int ctui_wm_scripts_stale(const CTUI_WM_SCRIPTS *s);
 /* the engine stopped, its listeners and timers gone -- once their code
@@ -74,17 +85,66 @@ void ctui_wm_scripts_close(CTUI_WM_SCRIPTS *s);
 /* every origin's localStorage forgotten (the session's end) */
 void ctui_wm_scripts_storage_clear(void);
 
+/* the bytes of linked scripts a page runs at most (the light documents'
+ * are 3-200 KB, an app's 1-16 MB): past them the rest aren't run */
+#define CTUI_WM_SCRIPTS_LINKED_MAX (512 * 1024)
+/* what run_page() did so far: scripts run, linked ones refused (another
+ * site's, past the cap) */
+void ctui_wm_scripts_counts(const CTUI_WM_SCRIPTS *s, int *ran, int *refused);
+
+/* Which ordinary pages run their scripts (notes/js-subset.md j1a, the
+ * user's calls of session 149): asked once per site (cookies.h's notion
+ * of one), the answer remembered -- for good (written to a decisions
+ * file) or until the app quits. Lines of the file: "allow SITE", "never
+ * SITE", and "off" (no page's asked about, none run); # comments, the
+ * user may edit it. Without it opened, only Wikidot's blocks run (the
+ * other apps showing pages). */
+enum {
+  CTUI_WM_SCRIPT_SITE_ASK = 0, /* not decided: asked */
+  CTUI_WM_SCRIPT_SITE_ALLOW,   /* run, written */
+  CTUI_WM_SCRIPT_SITE_NEVER,   /* not run, not asked, written */
+  CTUI_WM_SCRIPT_SITE_SESSION, /* run until the app quits */
+};
+/* the decisions read from path (missing: none yet; NULL: none kept, a
+ * session's only): 0, or -1 (no memory). Opened again: the old ones
+ * forgotten */
+int ctui_wm_scripts_sites_open(const char *path);
+void ctui_wm_scripts_sites_close(void);
+/* 1 while opened */
+int ctui_wm_scripts_sites_on(void);
+/* site's decision (CTUI_WM_SCRIPT_SITE_*; NEVER when "off") */
+int ctui_wm_scripts_sites_policy(const char *site);
+/* site decided (ASK forgets it): ALLOW / NEVER / ASK written to the
+ * file, SESSION kept in memory. 0, or -1 (no memory, not written) */
+int ctui_wm_scripts_sites_decide(const char *site, int policy);
+/* "off" (1) or not, written */
+int ctui_wm_scripts_sites_off(void);
+int ctui_wm_scripts_sites_set_off(int off);
+/* the decisions written ("allow SITE" / "never SITE" lines, the
+ * session's "this-time SITE" too), i from 0: 1 with it in out, 0 past
+ * the last */
+int ctui_wm_scripts_sites_list(int i, char *out, size_t cap);
+/* what an ordinary page's linked script is (CTUI_WM_SCRIPTS_*): its own
+ * site's (http(s), the page's site: its other hosts too) fetched, the
+ * rest refused (third party off: the tracker list, session 149) */
+int ctui_wm_scripts_site_linked(const char *page, const char *src);
+
 /* A page's scripts as its owner keeps them (a frame's, the top page's):
- * which pages may run scripts is decided here -- for now only an author's
- * [[html]] block on Wikidot (its document on the wiki's wdfiles.com host:
- * ctui_wm_scripts_wikidot_block()) with scripts in it, and only once the
- * user says so, each time it's shown. Zeroed: nothing judged yet. */
+ * which pages may run scripts is decided here -- an author's [[html]]
+ * block on Wikidot (its document on the wiki's wdfiles.com host:
+ * ctui_wm_scripts_wikidot_block()) with scripts in it, asked each time
+ * it's shown; an ordinary page by its site's decision (above), asked
+ * once, a frame only when it's the top page's site's (another site's
+ * runs nothing). A page shown as "an app" isn't asked about. Zeroed:
+ * nothing judged yet. */
 enum {
   CTUI_WM_SCRIPTS_UNJUDGED = 0,
   CTUI_WM_SCRIPTS_NONE,     /* not a page that runs its scripts */
   CTUI_WM_SCRIPTS_WAITING,  /* the user's word wanted */
-  CTUI_WM_SCRIPTS_RUN,      /* let run this time */
+  CTUI_WM_SCRIPTS_RUN,      /* let run */
   CTUI_WM_SCRIPTS_DECLINED, /* not this time */
+  CTUI_WM_SCRIPTS_ALLOWED,  /* its site's decided: the owner starts them */
+  CTUI_WM_SCRIPTS_PAUSED,   /* stopped for reader mode (slot_reader()) */
 };
 
 typedef struct {
@@ -93,6 +153,8 @@ typedef struct {
   CTUI_WM_SCRIPTS *s;
   const CTUI_WM_SCRIPT_OPS *ops;
   CTUI_WM_SCRIPT_UI ui;
+  char site[128]; /* judged by its site's decision: the site, "" a block */
+  int told;       /* its counts said once they'd all run */
 } CTUI_WM_SCRIPTS_SLOT;
 
 /* url is an author's [[html]] block on Wikidot:
@@ -107,13 +169,26 @@ int ctui_wm_scripts_wikidot_block(const char *url);
  * refused. page: the block's address, src: the script's, absolute */
 int ctui_wm_scripts_wikidot_linked(const char *page, const char *src);
 /* p judged (again once it shows another document, which drops the old
- * one's scripts): 1 if it waits for the user's word */
-int ctui_wm_scripts_slot_judge(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p);
-/* the word on a waiting one: yes -- p parsed again as scripted, its
- * scripts opened on ops' engine and run (their dialogs ui's) -- or not */
+ * one's scripts); top: the address of the page p is a frame of (NULL: p
+ * is the top page). 1 if it waits for the user's word */
+int ctui_wm_scripts_slot_judge(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
+                               const char *top);
+/* the site a waiting one asks about (NULL: none, or a block's question) */
+const char *ctui_wm_scripts_slot_asks(const CTUI_WM_SCRIPTS_SLOT *slot);
+/* 1 if its site's decision lets it run: the owner decides yes */
+int ctui_wm_scripts_slot_allowed(const CTUI_WM_SCRIPTS_SLOT *slot);
+/* the word on a waiting (or allowed) one: yes -- p parsed again as
+ * scripted (shown whole), its scripts opened on ops' engine and run
+ * (their dialogs ui's) -- or not this time */
 void ctui_wm_scripts_slot_decide(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
                                  int yes, const CTUI_WM_SCRIPT_OPS *ops,
                                  const CTUI_WM_SCRIPT_UI *ui);
+/* reader mode toggled on p (the user's call, session 149: a page whose
+ * scripts run is shown whole): running, they stop and p shows in reader
+ * mode; stopped so, reader mode goes off and they're let run again (the
+ * owner decides yes). 1 if it was either, 0: nothing of the slot's (the
+ * caller toggles as ever) */
+int ctui_wm_scripts_slot_reader(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p);
 /* their timers fired (how many into *fired), the page's scripts gone on
  * when a linked one they waited for came, started over on a new tree
  * when p was parsed again. A script's dialog runs the app's loop inside
@@ -123,6 +198,12 @@ void ctui_wm_scripts_slot_tick(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
                                long long now_ms, int *fired);
 /* 1 while its scripts run (let run, not closed) */
 int ctui_wm_scripts_slot_running(const CTUI_WM_SCRIPTS_SLOT *slot);
+/* once, when its page's scripts have all run: 1 with how many ran and
+ * were refused (counts()), else 0 */
+int ctui_wm_scripts_slot_done(CTUI_WM_SCRIPTS_SLOT *slot, int *ran,
+                              int *refused);
+/* its scripts told the viewport changed (scripts_resized()) */
+void ctui_wm_scripts_slot_resized(CTUI_WM_SCRIPTS_SLOT *slot);
 /* ms until its next timer is due (-1: none) */
 long ctui_wm_scripts_slot_next_ms(const CTUI_WM_SCRIPTS_SLOT *slot,
                                   long long now_ms);

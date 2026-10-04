@@ -56,19 +56,30 @@ int ctui_wm_iframes_moving(void);
 /* every iframe's fetches stopped */
 void ctui_wm_iframes_stop(void);
 
-/* Their scripts (web v2 set 4: webview/scripts.h), only an author's
- * frame on Wikidot (an [[html]] block, its document on the wiki's
- * wdfiles.com host), and only when the user says so, each time a page
- * shows: how many frames with scripts wait for that word */
+/* Their scripts (web v2 set 4, js-subset j1a: webview/scripts.h): an
+ * author's frame on Wikidot (an [[html]] block, its document on the
+ * wiki's wdfiles.com host) when the user says so, each time a page
+ * shows; one of the top page's own site by that site's decision (another
+ * site's runs nothing): how many frames with scripts wait for a word */
 int ctui_wm_iframes_scripts_waiting(void);
-/* the word on the waiting ones: run their scripts (yes, on ops' engine,
- * the user's dialogs ui's) or not, for this showing of the page */
-void ctui_wm_iframes_scripts_decide(int yes, const CTUI_WM_SCRIPT_OPS *ops,
+/* the site one waits to be asked about (NULL: none, or only blocks) */
+const char *ctui_wm_iframes_scripts_asks(void);
+/* the word on the waiting ones -- those asking about site, or the
+ * blocks (NULL): run their scripts (yes, on ops' engine, the user's
+ * dialogs ui's) or not, for this showing of the page */
+void ctui_wm_iframes_scripts_decide(const char *site, int yes,
+                                    const CTUI_WM_SCRIPT_OPS *ops,
                                     const CTUI_WM_SCRIPT_UI *ui);
+/* 1 if one's site lets it run already; and those started */
+int ctui_wm_iframes_scripts_allowed(void);
+void ctui_wm_iframes_scripts_start(const CTUI_WM_SCRIPT_OPS *ops,
+                                   const CTUI_WM_SCRIPT_UI *ui);
 /* their timers fired (now_ms: a monotonic clock; how many into *fired),
  * their pages' scripts gone on where a linked one came, a frame parsed
  * again started over on its new tree */
 void ctui_wm_iframes_scripts_tick(long long now_ms, int *fired);
+/* their scripts told the viewport changed */
+void ctui_wm_iframes_scripts_resized(void);
 /* 1 if one's scripts run */
 int ctui_wm_iframes_scripts_running(void);
 /* ms until one of their timers is due, -1 none */

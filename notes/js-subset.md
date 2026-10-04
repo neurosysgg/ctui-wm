@@ -368,6 +368,128 @@ closed, as now.
   and megabytes of framework); own-engine work is ts-engine's s3, a
   closed world, not the web.
 
+## j1 on ordinary pages: the plan (session 149)
+
+Where it starts: quickjs-ng in `plugins/qjs.so`, the host table
+(plugin.h's script slot, src/webview/scripts.c), the DOM in
+`plugins/qjs/prelude.js` -- already most of the "has to exist" group
+(tree, writes, `insertAdjacentHTML`, `outerHTML`, classList / style /
+dataset, events with `stopImmediatePropagation`, timers, rAF,
+`queueMicrotask`, session storage), run only in the SCP wiki's
+`[[html]]` frames, asked every time (web v2 set 4).
+
+**The corpus, measured this session** (each page's own scripts, their
+member names against prelude.js): HN `hn.js` (5 KB), Python docs (11
+files, 34 KB + an inline one), archlinux.org `homepage.js` (4 KB),
+docs.rs `menu.js` / `index.js` (17 KB; rustdoc's own `main.js` and
+`storage.js` too, 50 KB). What they call that we don't have:
+- the network: `new XMLHttpRequest` + `send` (HN's votes, collapse),
+  `fetch(...).then(r => r.json())` (HN's hide, archlinux's
+  suggestions);
+- `URL` / `URLSearchParams` (HN's click handler, Python's inline
+  script: `new URL(el.href, location)` -- there's no `URL` at all yet,
+  so HN's one listener throws on every click);
+- events' fields: `altKey` / `ctrlKey` / `shiftKey` / `metaKey` /
+  `keyCode` / `charCode` (Python's search keys, archlinux's arrows),
+  `button` / `clientX` (rustdoc);
+- `history.pushState` / `replaceState` (Sphinx's highlight, docs.rs's
+  menus, rustdoc);
+- `navigator.clipboard.writeText` and `document.execCommand("copy")`
+  (Python's copy button, docs.rs's);
+- `<select>`'s `options` / `selectedIndex` (Python's version and
+  language pickers), `isContentEditable`, `getClientRects`;
+- Sphinx's search highlight (`createRange`, `createElementNS`,
+  `getBBox`: only on a search result, left out);
+- rustdoc's `storage.js` defines custom elements without a feature
+  test (`customElements.define`, `attachShadow`): it throws at its end,
+  after the theme it's for -- fine; shadow DOM stays out.
+
+**The user's calls (session 149)**:
+- **Ordinary pages: asked once per site.** The first page on a site
+  with scripts asks; the answer is remembered. Only inline and the
+  site's own linked scripts run; another site's are refused and listed
+  in F12 (that's the tracker list: no shipped list, "third party = off"
+  alone). A byte cap per page keeps the apps closed.
+- **The network: one raw primitive in C** -- a request with a callback
+  onto fetch.c -- and both `XMLHttpRequest` and `fetch()` written in
+  prelude.js over it.
+- **Requests: same site only** (the page's registrable domain, the
+  cookie jar's notion of a site); anything else refused and logged, no
+  CORS machinery yet.
+- **The corpus first: the light pages without libraries** (HN, Python
+  docs, archlinux.org, docs.rs's menus); j3 (jQuery, then Wikipedia's
+  and ArchWiki's MediaWiki loader) after.
+
+**Built (session 149, HISTORY.md): j1a, j1b and j1c**, as below with
+these differences: a sheet that comes late restyles a scripted page's
+kept tree instead of the scripts waiting for the sheets; a page shown
+as "an app" isn't asked about; `ctui-web dump --scripts URL` checks a
+page headless. Left: `[tabindex]` stops for elements that aren't links,
+`popstate`, a POST `form.submit()`, synchronous XHR, response headers
+past Content-Type, multipart FormData. The corpus' results: HN, Python
+docs, archlinux.org and docs.rs run without an error; same-site
+analytics (analytics.python.org) runs too -- the user's call (PLAN.md).
+
+**Steps** (each stands alone, tests + SAN + lint + fuzz like the rest):
+
+- **j1a. Scripts on ordinary pages** (the policy, no new API):
+  - a decisions file beside the cookie jar's, `scripts` in
+    $XDG_STATE_HOME/ctui-web/: lines `allow SITE` / `never SITE`
+    (# comments, the user may edit it), site = cookies.h's heuristic;
+  - the ask, once per site: *Always* (written), *This time* (until the
+    app quits), *Never* (written), *Not now* (asked again next time);
+    the SCP frames keep their every-time question (a block is the
+    author's, not the site's);
+  - which scripts: inline ones and linked ones on the page's own site
+    (its other hosts: `static.example.org` for `example.org`); the rest
+    refused and logged; a cap on a page's linked bytes (512 KB, the
+    light documents are 3-200 KB) -- past it the rest is refused and the
+    page said to be an app;
+  - `defer` (run after parsing, in order) and `async` (when it comes,
+    held behind nothing) honoured -- docs.rs and archlinux use them;
+  - run once the page's sheets are in, so a re-parse doesn't run a
+    page's scripts twice (today a frame's start over when a sheet
+    comes: harmless in a frame, a double POST on a page that sends on
+    load); what still re-parses (reader mode toggled) starts them over
+    and says so;
+  - ctui-web's settings: `scripts ask|off` (off: never asked, nothing
+    runs), the status bar saying "scripts: N run, M refused".
+- **j1b. The network** (corpus: HN's votes / hide / collapse,
+  archlinux's suggestions):
+  - plugin.h's script host gets a `request` slot (appended): method,
+    URL, headers, body, a cookie; its answer through the engine's
+    `__netDone(cookie, status, type, body, url)` the way timers fire;
+    scripts.c sends it through the page's fetcher with `fetch_as()` and
+    the page's site as party (so a signed-in site's cookies go, and its
+    replies' come back by the jar's rules), never cached;
+  - the same-site check in C (refused: a network error in JS and a line
+    in F12), a few in flight per page, cancelled with the page;
+  - prelude.js: `XMLHttpRequest` (open / send / readyState /
+    onreadystatechange / onload / responseText / response as json /
+    status / `setRequestHeader`), `fetch` with `Response` (`ok`,
+    `status`, `text()`, `json()`, `headers.get` of Content-Type) and
+    `Headers`, `FormData` from a form, `URL` / `URLSearchParams` (in
+    JS), `navigator.sendBeacon` = dropped (analytics);
+  - `document.cookie` onto the jar: that site's, without HttpOnly ones
+    (the jar learns the flag), written ones by the same rules as a
+    reply's.
+- **j1c. The DOM's gaps** (corpus: Python docs, docs.rs's menus):
+  events' fields (modifiers, `keyCode` / `which`, `button`, positions
+  in cells x 8/16), capture and the non-bubbling ones (the host's
+  "everything bubbles" goes), `history.pushState` / `replaceState`
+  (the address shown changes, nothing loads; `popstate` on Back),
+  `location` as a real object (`assign` / `replace` / `reload`),
+  `navigator.clipboard.writeText` + `execCommand("copy")` onto ctui's
+  clipboard (only inside a user's click, as browsers), `<select>`'s
+  options, `isContentEditable`, `getClientRects`, `[tabindex]` Tab
+  stops, the observers as the host-subset section says
+  (MutationObserver from the edit log, Intersection = all visible,
+  Resize = start + terminal resize), `matchMedia` /
+  `getComputedStyle` answered from the cascade.
+- **j3** (planned when j1 is done): jQuery's needs, then MediaWiki's
+  loader (`load.php`, ResourceLoader's modules: Wikipedia's ToC and
+  collapsibles, ArchWiki).
+
 ## Decided (the user, session 137)
 
 - **Syntax: modern ES from the start**, no lowering front end and no
@@ -383,11 +505,15 @@ closed, as now.
       first-party policy on: **yes, asked every time for now**; in
       principle everywhere, scoped to the SCP wiki's `[[html]]` frames
       first (the user, session 145).
-- [ ] One network primitive: XHR in C + fetch as JS, or the reverse.
+- [x] One network primitive: XHR in C + fetch as JS, or the reverse:
+      **neither -- one raw request primitive in C, both in JS** (the
+      user, session 149); same site only.
 - [x] Storage: persist `localStorage` per origin or keep it per session
       (privacy; the cookie jar has the same question, 90s step 3): **per
       session for now** (the user, session 145).
-- [ ] The tracker list: a shipped list, or "third party = off" alone.
+- [x] The tracker list: a shipped list, or "third party = off" alone:
+      **third party off alone** (the user, session 149: only inline
+      and the site's own scripts run, asked once per site).
 
 Measurement recipe (scratchpad, not kept as a tool; say if wanted):
 fetch each page with a Firefox UA, take its `<script>`s (skipping

@@ -361,7 +361,7 @@ void ctui_wm_web_br_menu_act(int act, int arg) {
     ctui_wm_web_br_stop_all();
     break;
   case CTUI_WM_WEB_ACT_READER:
-    ctui_wm_page_set_reader(ctui_wm_web_br_pg(), !ctui_wm_web_br_pg()->reader);
+    ctui_wm_web_br_reader(ctui_wm_web_br_pg());
     break;
   case CTUI_WM_WEB_ACT_SOURCE:
     ctui_wm_page_set_source(ctui_wm_web_br_pg(), !ctui_wm_web_br_pg()->source);

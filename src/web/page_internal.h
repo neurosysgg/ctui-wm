@@ -54,6 +54,7 @@ int ctui_wm_page_type_is(const char *type, const char *what);
 int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel);
 
 /* --- page_console.c --- */
+void ctui_wm_page_computed_free(CTUI_WM_PAGE *p);
 void ctui_wm_page_logs_clear(CTUI_WM_PAGE *p);
 void ctui_wm_page_req_start(CTUI_WM_PAGE *p, char kind, const char *url,
                             unsigned job);
@@ -66,6 +67,12 @@ const char *ctui_wm_page_linked_get(void *ctx, const char *from,
                                     const char **where);
 int ctui_wm_page_sheet_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r);
 int ctui_wm_page_script_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r);
+
+/* --- page_requests.c --- */
+int ctui_wm_page_request_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r);
+void ctui_wm_page_requests_stop(CTUI_WM_PAGE *p);
+void ctui_wm_page_requests_free(CTUI_WM_PAGE *p);
+int ctui_wm_page_requests_running(const CTUI_WM_PAGE *p);
 
 /* --- page_pics.c --- */
 void ctui_wm_page_pics_trim(CTUI_WM_PAGE *p);

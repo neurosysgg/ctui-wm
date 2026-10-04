@@ -41,7 +41,10 @@ static unsigned g_made;
 /* what they were made for: the top page's document, and whether it was
  * shown in reader mode (its iframes are others then: none, often) */
 static const char *g_of_body, *g_of_url;
-static int g_of_reader;
+static int g_of_reader, g_of_scripted;
+/* the top page's address, kept: whose site its frames' scripts are
+ * judged by */
+static char g_top_url[4096];
 
 void ctui_wm_iframes_init(const CTUI_WM_PANES_OPS *ops) { g_ops = *ops; }
 
@@ -156,12 +159,16 @@ static int empty(const CTUI_WM_MARKUP *m) {
 int ctui_wm_iframes_sync(CTUI_WM_PAGE *top) {
   int changed = 0;
   if (top->cur.body != g_of_body || top->cur.url != g_of_url ||
-      top->reader != g_of_reader) {
+      top->reader != g_of_reader || top->scripted != g_of_scripted) {
     changed = g_n != 0;
     drop();
     g_of_body = top->cur.body;
     g_of_url = top->cur.url;
     g_of_reader = top->reader;
+    /* its scripts let run: shown whole, other iframes than the reader's */
+    g_of_scripted = top->scripted;
+    snprintf(g_top_url, sizeof g_top_url, "%s",
+             top->cur.url ? top->cur.url : "");
     int n = 0;
     while (top->iframes && !top->source && top->view.doc &&
            nth_iframe(top->view.doc, n) >= 0) {
@@ -422,16 +429,51 @@ int ctui_wm_iframes_scripts_waiting(void) {
   int n = 0;
   for (int i = 0; i < g_n; i++) {
     n += g_f[i].loaded &&
-         ctui_wm_scripts_slot_judge(&g_f[i].scripts, &g_f[i].page);
+         ctui_wm_scripts_slot_judge(&g_f[i].scripts, &g_f[i].page, g_top_url);
   }
   return n;
 }
 
-void ctui_wm_iframes_scripts_decide(int yes, const CTUI_WM_SCRIPT_OPS *ops,
+const char *ctui_wm_iframes_scripts_asks(void) {
+  for (int i = 0; i < g_n; i++) {
+    const char *site = ctui_wm_scripts_slot_asks(&g_f[i].scripts);
+    if (site) {
+      return site;
+    }
+  }
+  return NULL;
+}
+
+void ctui_wm_iframes_scripts_decide(const char *site, int yes,
+                                    const CTUI_WM_SCRIPT_OPS *ops,
                                     const CTUI_WM_SCRIPT_UI *ui) {
   unsigned made = g_made;
   for (int i = 0; i < g_n && g_made == made; i++) {
-    ctui_wm_scripts_slot_decide(&g_f[i].scripts, &g_f[i].page, yes, ops, ui);
+    CTUI_WM_SCRIPTS_SLOT *s = &g_f[i].scripts;
+    const char *asks = ctui_wm_scripts_slot_asks(s);
+    if (s->are == CTUI_WM_SCRIPTS_WAITING &&
+        (site ? asks && !strcmp(asks, site) : !asks)) {
+      ctui_wm_scripts_slot_decide(s, &g_f[i].page, yes, ops, ui);
+    }
+  }
+}
+
+int ctui_wm_iframes_scripts_allowed(void) {
+  for (int i = 0; i < g_n; i++) {
+    if (ctui_wm_scripts_slot_allowed(&g_f[i].scripts)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+void ctui_wm_iframes_scripts_start(const CTUI_WM_SCRIPT_OPS *ops,
+                                   const CTUI_WM_SCRIPT_UI *ui) {
+  unsigned made = g_made;
+  for (int i = 0; i < g_n && g_made == made; i++) {
+    if (ctui_wm_scripts_slot_allowed(&g_f[i].scripts)) {
+      ctui_wm_scripts_slot_decide(&g_f[i].scripts, &g_f[i].page, 1, ops, ui);
+    }
   }
 }
 
@@ -439,6 +481,13 @@ void ctui_wm_iframes_scripts_tick(long long now_ms, int *fired) {
   unsigned made = g_made;
   for (int i = 0; i < g_n && g_made == made; i++) {
     ctui_wm_scripts_slot_tick(&g_f[i].scripts, &g_f[i].page, now_ms, fired);
+  }
+}
+
+void ctui_wm_iframes_scripts_resized(void) {
+  unsigned made = g_made;
+  for (int i = 0; i < g_n && g_made == made; i++) {
+    ctui_wm_scripts_slot_resized(&g_f[i].scripts);
   }
 }
 

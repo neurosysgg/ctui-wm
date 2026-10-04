@@ -77,12 +77,19 @@ typedef struct {
 /* the largest side a picture is kept at */
 #define CTUI_WM_PAGE_PIC_MAX 1600
 
+/* a request a page's scripts made, and its result once it came */
+typedef struct {
+  unsigned job;
+  int came;
+  CTUI_WM_FETCHED r;
+} CTUI_WM_PAGE_ASKED;
+
 /* the dev console's: a request the document being shown made (Network) */
 typedef struct {
   char *url;
   unsigned job;  /* while it runs */
   char kind;     /* 'd' the document, 's' a sheet, 'p' a picture,
-                  * 'j' a script's linked script */
+                  * 'j' a script's linked script, 'x' a script's request */
   int status;    /* HTTP's; 0 failed or still coming */
   int from;      /* CTUI_WM_FETCH_* */
   char type[48]; /* Content-Type, cut */
@@ -146,6 +153,9 @@ typedef struct {
    * kept by URL as the sheets are */
   CTUI_WM_PAGE_SHEET *js;
   int njs, capjs;
+  /* the requests its scripts made (ctui_wm_page_request()) */
+  CTUI_WM_PAGE_ASKED *asked;
+  int nasked, capasked;
   /* the place show() was asked for and where it put the view: a re-show
    * for the sheets asks the same while the view hasn't moved */
   int shown_top, shown_sel, placed_top, placed_sel;
@@ -187,7 +197,19 @@ typedef struct {
    * restyle, which keeps its tree) -- what holds nodes of the shown tree
    * (a page's scripts) knows it went */
   unsigned trees;
-  int app;     /* the document is an app (markup.h's CTUI_WM_MARKUP_PAGE) */
+  int app; /* the document is an app (markup.h's CTUI_WM_MARKUP_PAGE) */
+  /* the computed styles a script asked for (page_computed()), for the
+   * tree (trees) as it was (version) */
+  CTUI_WM_CSS_STYLES *computed;
+  unsigned computed_tree;
+  uint32_t computed_version;
+  /* the input being handled (page_key(), page_mouse(), page_keydown()):
+   * the keys held, where a click was (the page's cells; -1 none) and its
+   * button -- what the events it makes say */
+  struct {
+    unsigned mods;
+    int x, y, button;
+  } in;
   int restyle; /* the state changed: parsed again when next drawn
                 * (ctui_wm_page_settle()), where it is (1) or at the
                 * fragment (2: a new :target) */
@@ -230,6 +252,12 @@ void ctui_wm_page_msg(CTUI_WM_PAGE *p, int level, const char *fmt, ...)
  * (ctui_wm_css_explain() over the sheets it has: none fetched for it),
  * appended to out: 0, -1 (not an element, not an HTML page) */
 int ctui_wm_page_explain(CTUI_WM_PAGE *p, int node, CTUI_WM_BUF *out);
+/* the shown document's element node's computed style as a page's
+ * scripts see it (getComputedStyle()): what the terminal honours, as
+ * CSS ("display: none; visibility: visible; color: rgb(0, 0, 0); ..."),
+ * appended to out -- the cascade run over the sheets it has once per
+ * change of the tree. 0, -1 (not an element, not an HTML page) */
+int ctui_wm_page_computed(CTUI_WM_PAGE *p, int node, CTUI_WM_BUF *out);
 
 /* p empty (nothing shown), fetching through fx */
 void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx);
@@ -291,6 +319,19 @@ int ctui_wm_page_loading(const CTUI_WM_PAGE *p, long long *got,
 /* the shown document's picture img (its markup's images) as it is kept:
  * NULL while it comes, when it failed or isn't asked for */
 const CTUI_WM_PAGE_PIC *ctui_wm_page_picture(const CTUI_WM_PAGE *p, int img);
+
+/* a request the shown document's scripts make (XMLHttpRequest, fetch():
+ * scripts.h), req's url absolute: sent like its sheets (its site's
+ * cookies as the page's party), never cached, in the dev console's
+ * Network ('x'); its result goes through ctui_wm_page_take() and waits
+ * there. Its id, 0 without memory */
+unsigned ctui_wm_page_request(CTUI_WM_PAGE *p, const CTUI_WM_HTTP_REQ *req);
+/* request id's result once it came: 1 with it moved into *r (the
+ * caller's to free: ctui_wm_fetched_free()), 0 not yet. Stopped
+ * (ctui_wm_page_stop_all()), one comes failed (status 0, "stopped") */
+int ctui_wm_page_answer(CTUI_WM_PAGE *p, unsigned id, CTUI_WM_FETCHED *r);
+/* request id no longer wanted: cancelled, or its result dropped */
+void ctui_wm_page_request_drop(CTUI_WM_PAGE *p, unsigned id);
 
 /* the linked script url (absolute) the shown document's scripts want
  * (scripts.h): 1 with its bytes in *body, *len (*body NULL: it failed),
@@ -388,6 +429,12 @@ void ctui_wm_page_focus_moved(CTUI_WM_PAGE *p);
 /* a key before the app's own: "keydown" at the focus (else the body):
  * 1 if a listener cancelled it (the app leaves it alone) */
 int ctui_wm_page_keydown(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp);
+/* the input the events made next come from (p->in): the keys held
+ * (CTUI_MOD_*), where a click was in the page's cells (-1: not one), its
+ * button; page_key(), page_mouse() and page_keydown() set it themselves
+ * (and put it back to none after) */
+void ctui_wm_page_input(CTUI_WM_PAGE *p, unsigned mods, int x, int y,
+                        int button);
 /* the element at screen cell (row, col) of self (the view's widget), -1
  * none: a click's target, the inspector's pick */
 int ctui_wm_page_node_at(const CTUI_WM_PAGE *p, const CTUI_WIDGET *self,

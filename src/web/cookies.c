@@ -33,6 +33,7 @@ typedef struct {
   long long expires; /* Unix seconds; 0 = when the jar goes */
   long long created; /* the jar's counter: the older first, as RFC says */
   int host_only, secure;
+  int http_only; /* not a page's scripts' (document.cookie) */
 } COOKIE;
 
 typedef struct {
@@ -369,7 +370,8 @@ static void drop_expired(CTUI_WM_COOKIES *c, long long now) {
 /* k stored (taken over), its namesake (name, domain, path) replaced; an
  * expired one only removes it. 1 if something changed, 0 (a secure one
  * kept from an http page), -1 no memory (k freed either way) */
-static int store(CTUI_WM_COOKIES *c, COOKIE *k, int https, long long now) {
+static int store(CTUI_WM_COOKIES *c, COOKIE *k, int https, long long now,
+                 int script) {
   int at = -1;
   for (int i = 0; i < c->n; i++) {
     if (!strcmp(c->v[i].name, k->name) && !strcmp(c->v[i].domain, k->domain) &&
@@ -378,7 +380,8 @@ static int store(CTUI_WM_COOKIES *c, COOKIE *k, int https, long long now) {
       break;
     }
   }
-  if (at >= 0 && c->v[at].secure && !https) {
+  if (at >= 0 &&
+      ((c->v[at].secure && !https) || (c->v[at].http_only && script))) {
     cookie_free(k);
     return 0;
   }
@@ -566,7 +569,7 @@ long long ctui_wm_cookies_date(const char *s) {
  * 1 stored / removed, 0 refused, -1 no memory */
 static int set_one(CTUI_WM_COOKIES *c, int https, const char *host,
                    const char *rpath, const char *value, size_t vlen,
-                   long long now) {
+                   long long now, int script) {
   const char *end = value + vlen;
   const char *semi = memchr(value, ';', vlen);
   const char *pe = semi ? semi : end;
@@ -583,7 +586,7 @@ static int set_one(CTUI_WM_COOKIES *c, int https, const char *host,
   }
   char domain[HOST_MAX] = "", path[PATH_MAX_] = "";
   long long expires = 0, max_age = 0;
-  int have_age = 0, secure = 0;
+  int have_age = 0, secure = 0, http_only = 0;
   for (const char *a = semi; a && a < end;) {
     a++;
     const char *ae = memchr(a, ';', (size_t)(end - a));
@@ -637,6 +640,8 @@ static int set_one(CTUI_WM_COOKIES *c, int https, const char *host,
       }
     } else if (kl == 6 && !strncasecmp(k, "secure", 6)) {
       secure = 1;
+    } else if (kl == 8 && !strncasecmp(k, "httponly", 8)) {
+      http_only = 1;
     }
     a = ae;
   }
@@ -666,7 +671,8 @@ static int set_one(CTUI_WM_COOKIES *c, int https, const char *host,
     memcpy(path, rpath[0] == '/' ? rpath : "/", pl);
     path[pl] = '\0';
   }
-  if (secure && !https) {
+  if ((secure && !https) || (http_only && script)) {
+    /* a script can't make one it couldn't read (RFC 6265bis 5.7) */
     return 0;
   }
   if (!strncmp(na, "__Secure-", 9) && !secure) {
@@ -676,7 +682,10 @@ static int set_one(CTUI_WM_COOKIES *c, int https, const char *host,
       (!secure || !host_only || strcmp(path, "/"))) {
     return 0;
   }
-  COOKIE k = {.expires = expires, .host_only = host_only, .secure = secure};
+  COOKIE k = {.expires = expires,
+              .host_only = host_only,
+              .secure = secure,
+              .http_only = http_only};
   if (ctui_wm_cookies_site(domain, k.site, sizeof k.site) != 0) {
     return 0;
   }
@@ -688,7 +697,7 @@ static int set_one(CTUI_WM_COOKIES *c, int https, const char *host,
     cookie_free(&k);
     return -1;
   }
-  return store(c, &k, https, now);
+  return store(c, &k, https, now, script);
 }
 
 /* url, made for party, may have cookies: its parts, its site's policy
@@ -717,7 +726,7 @@ int ctui_wm_cookies_set(CTUI_WM_COOKIES *c, const char *url, const char *party,
   int https, r = 0;
   pthread_mutex_lock(&c->mu);
   if (may(c, url, party, 1, &https, host, path)) {
-    r = set_one(c, https, host, path, value, strlen(value), now) > 0;
+    r = set_one(c, https, host, path, value, strlen(value), now, 0) > 0;
   }
   pthread_mutex_unlock(&c->mu);
   return r;
@@ -742,7 +751,7 @@ int ctui_wm_cookies_take(CTUI_WM_COOKIES *c, const char *url, const char *party,
       size_t vl = ll;
       vl -= vl && h[i + vl - 1] == '\r';
       if (vl > 11 && !strncasecmp(h + i, "set-cookie:", 11)) {
-        r += set_one(c, https, host, path, h + i + 11, vl - 11, now) > 0;
+        r += set_one(c, https, host, path, h + i + 11, vl - 11, now, 0) > 0;
       }
       i += ll + 1;
     }
@@ -762,9 +771,10 @@ static int by_order(const void *a, const void *b) {
   return x->created < y->created ? -1 : x->created > y->created;
 }
 
-size_t ctui_wm_cookies_header(CTUI_WM_COOKIES *c, const char *url,
-                              const char *party, long long now, char *out,
-                              size_t cap) {
+/* the Cookie header's value (header()), or what a page's scripts see
+ * (script: the HttpOnly ones left out) */
+static size_t header_of(CTUI_WM_COOKIES *c, const char *url, const char *party,
+                        long long now, char *out, size_t cap, int script) {
   char host[HOST_MAX], path[PATH_MAX_];
   int https;
   size_t len = 0;
@@ -783,7 +793,8 @@ size_t ctui_wm_cookies_header(CTUI_WM_COOKIES *c, const char *url,
     const COOKIE *k = &c->v[i];
     if ((k->host_only ? !strcmp(host, k->domain)
                       : domain_match(host, k->domain)) &&
-        path_match(path, k->path) && (!k->secure || https)) {
+        path_match(path, k->path) && (!k->secure || https) &&
+        !(script && k->http_only)) {
       m[nm++] = k;
     }
   }
@@ -801,6 +812,29 @@ size_t ctui_wm_cookies_header(CTUI_WM_COOKIES *c, const char *url,
   free(m);
   pthread_mutex_unlock(&c->mu);
   return len;
+}
+
+size_t ctui_wm_cookies_header(CTUI_WM_COOKIES *c, const char *url,
+                              const char *party, long long now, char *out,
+                              size_t cap) {
+  return header_of(c, url, party, now, out, cap, 0);
+}
+
+size_t ctui_wm_cookies_script_get(CTUI_WM_COOKIES *c, const char *url,
+                                  long long now, char *out, size_t cap) {
+  return header_of(c, url, NULL, now, out, cap, 1);
+}
+
+int ctui_wm_cookies_script_set(CTUI_WM_COOKIES *c, const char *url,
+                               const char *value, long long now) {
+  char host[HOST_MAX], path[PATH_MAX_];
+  int https, r = 0;
+  pthread_mutex_lock(&c->mu);
+  if (may(c, url, NULL, 1, &https, host, path)) {
+    r = set_one(c, https, host, path, value, strlen(value), now, 1) > 0;
+  }
+  pthread_mutex_unlock(&c->mu);
+  return r;
 }
 
 /* --- decisions --- */
@@ -889,7 +923,8 @@ static void read_jar(CTUI_WM_COOKIES *c, long long now) {
       line[--n] = '\0';
     }
     char *l = line;
-    if (!strncmp(l, "#HttpOnly_", 10)) {
+    int http_only = !strncmp(l, "#HttpOnly_", 10);
+    if (http_only) {
       l += 10;
     } else if (l[0] == '#' || !l[0]) {
       continue;
@@ -908,6 +943,7 @@ static void read_jar(CTUI_WM_COOKIES *c, long long now) {
     const char *dom = f7[0][0] == '.' ? f7[0] + 1 : f7[0];
     COOKIE ck = {.host_only = strcasecmp(f7[1], "TRUE") != 0,
                  .secure = !strcasecmp(f7[3], "TRUE"),
+                 .http_only = http_only,
                  .expires = strtoll(f7[4], NULL, 10)};
     if ((ck.expires && ck.expires <= now) || f7[2][0] != '/' ||
         ctui_wm_cookies_site(dom, ck.site, sizeof ck.site) != 0 ||
@@ -929,7 +965,7 @@ static void read_jar(CTUI_WM_COOKIES *c, long long now) {
       cookie_free(&ck);
       continue;
     }
-    store(c, &ck, 1, now);
+    store(c, &ck, 1, now, 0);
   }
   free(line);
   fclose(f);
@@ -951,10 +987,11 @@ static int save(CTUI_WM_COOKIES *c) {
   for (int i = 0; ok && i < c->n; i++) {
     const COOKIE *k = &c->v[i];
     if (policy_of(c, k->site) == CTUI_WM_COOKIES_KEEP) {
-      ok = fprintf(
-               f, "%s%s\t%s\t%s\t%s\t%lld\t%s\t%s\n", k->host_only ? "" : ".",
-               k->domain, k->host_only ? "FALSE" : "TRUE", k->path,
-               k->secure ? "TRUE" : "FALSE", k->expires, k->name, k->value) > 0;
+      ok = fprintf(f, "%s%s%s\t%s\t%s\t%s\t%lld\t%s\t%s\n",
+                   k->http_only ? "#HttpOnly_" : "", k->host_only ? "" : ".",
+                   k->domain, k->host_only ? "FALSE" : "TRUE", k->path,
+                   k->secure ? "TRUE" : "FALSE", k->expires, k->name,
+                   k->value) > 0;
     }
   }
   int r = finish(f, ok, tmp, c->jar_path);

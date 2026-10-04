@@ -110,6 +110,8 @@ static const CTUI_WM_SCRIPT_OPS QJS = {
     .timer = ctui_wm_qjs_timer,
     .close = ctui_wm_qjs_close,
     .memory = ctui_wm_qjs_memory,
+    .answer = ctui_wm_qjs_answer,
+    .hear_ev = ctui_wm_qjs_hear_ev,
 };
 
 static CTUI_COMPOSITOR *g_comp;

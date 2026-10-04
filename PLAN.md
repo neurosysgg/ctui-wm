@@ -6,7 +6,20 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-04, session 148)
+## State (2026-10-04, session 149)
+
+Session 149 (HISTORY.md): **ctui-web's JavaScript on ordinary pages,
+j1a-j1c built** (notes/js-subset.md "j1 on ordinary pages: the plan"):
+asked once per site (`script-sites`, `ctui-web scripts`), inline +
+own-site scripts only, shown whole (`r` stops them); fetch / XHR to the
+page's own site over one host primitive, `document.cookie` without
+HttpOnly ones; capture and window listeners, events' keys and
+positions, history, observers, matchMedia / getComputedStyle, the
+clipboard; `ctui-web dump --scripts URL`. HN, Python docs,
+archlinux.org and docs.rs run clean; HN's comment folding live. Found
+and fixed: HN's global `function onclick` failed its whole file. Tests
+4903/0, SAN, lint, fuzz clean. User-confirmed ("confirmed working"),
+committed; their call on same-site analytics is open.
 
 Session 148 (HISTORY.md): **the password manager's pw0-pw2 built**
 (notes/password-manager.md "Plan"): the `pass` slot in moz.so over
@@ -604,13 +617,27 @@ first consumer: notes/password-manager.md "Plan". pw0-pw2 done
 ctui-mail on the slot, our own vault, Sync direct) later, each its own
 decision.
 
+**ctui-web's JavaScript, j1 built and committed (session 149,
+HISTORY.md; user-confirmed)**. Left of j1:
+`[tabindex]` stops for elements that aren't links (those with click
+listeners are already), `popstate` on Back after a pushState, a POST
+`form.submit()`, a synchronous XHR (answers later), response headers
+beyond Content-Type, FormData's files (multipart). Then j3 (jQuery,
+MediaWiki's loader), to be planned.
+
 **Next (user, session 148): ctui-web's JavaScript, past the SCP
 frames** -- "the most fun". Where it stands: quickjs-ng in
 `plugins/qjs.so`, the host table over a page (src/webview/scripts.c),
 the DOM in `prelude.js`, asked every time, run only in the SCP wiki's
 `[[html]]` frames (web v2 set 4, sessions 145-147). What's next is
-notes/js-subset.md's j1 wider host subset and j3, to be planned with the
-user at the start of that session:
+notes/js-subset.md's j1 wider host subset and j3. **Planned with the
+user (session 149): notes/js-subset.md "j1 on ordinary pages: the
+plan"** -- asked once per site, inline + own-site scripts only (third
+party off is the tracker list), one raw request primitive in C with
+XHR and fetch in JS, same-site requests only, the light pages first
+(HN, Python docs, archlinux.org, docs.rs); steps j1a (the policy),
+j1b (the network), j1c (the DOM's gaps), then j3. The list it came
+from:
 - scripts on ordinary pages (the policy: asked per site? first-party
   only? the tracker list -- js-subset.md "Open"), linked scripts beyond
   the block's own wiki;
@@ -2141,6 +2168,13 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
 
 ## Waiting on the user (their call, no hurry)
 
+- Session 149: a site's own analytics passes "third party off" --
+  docs.python.org runs `analytics.python.org`'s script (Plausible, the
+  same site) and it posts an event. Leave it (cookieless, first-party),
+  or refuse scripts / requests to analytics-looking hosts and paths of
+  the page's own site (`analytics.`, `stats.`, `/api/event`, ...: a
+  small built-in list), or refuse requests on a page's load and allow
+  them only after the user's own click.
 - Session 64: `make install` + reload for all of it (the `__atexit__`
   stop reaches running zones only at their next start); try ctui-files'
   drag and drop both ways; commit (or not) ctui-mus's header fix + ctui

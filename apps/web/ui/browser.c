@@ -457,6 +457,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
     ctui_wm_fetch_cookies(g_fx, g_jar);
   }
   ctui_wm_webview_init(&g_wv, sh, g_fx, CTUI_WM_WEBVIEW_FRAMES);
+  ctui_wm_web_br_scripts_init();
   char vpath[4096];
   if (ctui_wm_visited_open(
           &g_visited,
