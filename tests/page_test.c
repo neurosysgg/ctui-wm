@@ -890,6 +890,74 @@ static void test_target(CTUI_WM_FETCH *fx) {
   ctui_wm_page_free(&p);
 }
 
+/* the element of the shown document whose id= is id, -1 none */
+static int by_id(const CTUI_WM_PAGE *p, const char *id) {
+  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  for (int e = 0; d && e >= 0; e = ctui_wm_dom_next(d, e, 0, 0)) {
+    const char *v = d->nodes[e].type == CTUI_WM_DOM_ELEM
+                        ? ctui_wm_dom_attr(d, e, "id")
+                        : NULL;
+    if (v && !strcmp(v, id)) {
+      return e;
+    }
+  }
+  return -1;
+}
+
+/* the inspector's edits (s0): an attribute, a text, an element taken out
+ * -- shown at the next settle from the tree the page has (no parse), and
+ * made again in order when it is parsed again */
+static void test_edits(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.reader = 0;
+  ctui_wm_page_open(&p, "https://a.test/tabs#one");
+  settle(&p);
+  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p.view.doc);
+  int one = by_id(&p, "one"), two = by_id(&p, "two");
+  int links = d ? d->nodes[one].prev : -1;
+  while (links >= 0 && d->nodes[links].type != CTUI_WM_DOM_ELEM) {
+    links = d->nodes[links].prev;
+  }
+  CTUI_TEST_ASSERT(one > 0 && two > 0 && links > 0 && has_line(&p, "One"),
+                   "the tabs page");
+  CTUI_TEST_ASSERT(ctui_wm_page_edit(&p, CTUI_WM_MARKUP_EDIT_ATTR, two, "class",
+                                     NULL) == 0 &&
+                       ctui_wm_page_edit(&p, CTUI_WM_MARKUP_EDIT_TEXT, one,
+                                         NULL, "edited <panel>") == 0 &&
+                       ctui_wm_page_edit(&p, CTUI_WM_MARKUP_EDIT_REMOVE, links,
+                                         NULL, NULL) == 0 &&
+                       p.restyle && has_line(&p, "first panel"),
+                   "edits kept, not shown before a settle");
+  CTUI_TEST_ASSERT(
+      ctui_wm_page_edit(&p, CTUI_WM_MARKUP_EDIT_ATTR, 9999, "x", "y") == -1,
+      "no edit of a node it hasn't");
+  settle(&p);
+  CTUI_TEST_ASSERT(ctui_wm_markup_dom(p.view.doc) == d,
+                   "settled from the same tree (no parse)");
+  CTUI_TEST_ASSERT(has_line(&p, "second panel") &&
+                       has_line(&p, "edited <panel>") &&
+                       !has_line(&p, "first panel") && !has_line(&p, "One"),
+                   "the edits shown: a class gone, a text, the links gone");
+  CTUI_TEST_ASSERT(ctui_wm_page_edit(&p, CTUI_WM_MARKUP_EDIT_TEXT, one, NULL,
+                                     "again") == 0 &&
+                       settle(&p) && has_line(&p, "again") &&
+                       !has_line(&p, "edited <panel>"),
+                   "a text set twice: the last one");
+  /* parsed again from the source (a sheet arriving would): the edits
+   * made again, in order */
+  ctui_wm_page_set_reader(&p, 0);
+  settle(&p);
+  CTUI_TEST_ASSERT(ctui_wm_markup_dom(p.view.doc) != d &&
+                       has_line(&p, "second panel") && has_line(&p, "again") &&
+                       !has_line(&p, "One"),
+                   "parsed again: the same page");
+  ctui_wm_page_open(&p, "https://a.test/start");
+  settle(&p);
+  CTUI_TEST_ASSERT(p.form.n == 0, "another page: the edits gone");
+  ctui_wm_page_free(&p);
+}
+
 static void test_post(CTUI_WM_FETCH *fx) {
   CTUI_WM_PAGE p;
   ctui_wm_page_init(&p, fx);
@@ -1511,6 +1579,7 @@ int main(void) {
   test_aim(fx);
   test_form(fx);
   test_target(fx);
+  test_edits(fx);
   test_post(fx);
   test_local(fx);
   test_files(fx);

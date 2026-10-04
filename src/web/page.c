@@ -286,20 +286,72 @@ static void ext_of(const char *url, char *out, size_t cap) {
   out[n - dot] = '\0';
 }
 
-/* cur parsed by its type into the view; the place kept is where the view
- * starts (top < 0: its fragment, else the top). 1 if a meta refresh wants
- * another URL (in p->outside) */
-/* the shown document's pictures (below) */
-
-int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
-  CTUI_WM_PAGE_STOP *s = &p->cur;
-  const char *type = s->type;
+/* a document about to be made for the view (its sheets asked for as
+ * it's made are this showing's), to be put where top, sel say */
+static void show_begin(CTUI_WM_PAGE *p, int top, int sel) {
   p->shows++;
   p->sheets_came = 0;
   p->blocked = 0;
   p->counting = 1;
   p->shown_top = top;
   p->shown_sel = sel;
+}
+
+/* doc into the view, where the view starts (top < 0: the fragment, else
+ * the top), what it asked for kept (its sheets, its pictures) */
+static void show(CTUI_WM_PAGE *p, CTUI_WM_MARKUP *doc, int top, int sel) {
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int nim = doc && !p->iframes ? ctui_wm_markup_images(doc, &im) : 0;
+  for (int i = 0; i < nim; i++) {
+    /* iframes the app doesn't draw: their link lines */
+    ctui_wm_markup_iframe_text(doc, i);
+  }
+  ctui_wm_markup_view_set(&p->view, doc);
+  const char *frag = frag_of(p->cur.url);
+  if (top >= 0) {
+    ctui_wm_markup_view_place(&p->view, top, sel);
+  } else if (frag && frag[0]) {
+    ctui_wm_markup_view_anchor(&p->view, frag);
+  }
+  p->placed_top = p->view.top;
+  p->placed_sel = p->view.sel;
+  ctui_wm_page_sheets_trim(p);
+  ctui_wm_page_pics_ask(p);
+  ctui_wm_page_pics_trim(p);
+  p->counting = 0;
+}
+
+/* the shown HTML document made again from its tree, the form's edits since
+ * made to it (no parse: what the inspector changed stays): 1, or 0 if it
+ * has no tree (or no memory) */
+static int restyle_tree(CTUI_WM_PAGE *p, int top, int sel) {
+  if (!p->view.doc || !ctui_wm_markup_dom(p->view.doc) || p->source) {
+    return 0;
+  }
+  show_begin(p, top, sel);
+  CTUI_WM_MARKUP_PAGE info = {0};
+  snprintf(info.base, sizeof info.base, "%s", p->base);
+  LINKED l = {.p = p, .info = &info};
+  ctui_wm_markup_state_target(&p->form, frag_of(p->cur.url));
+  CTUI_WM_MARKUP *doc = ctui_wm_markup_restyle(
+      p->view.doc,
+      &(CTUI_WM_CSS_LINKED){.get = ctui_wm_page_linked_get, .ctx = &l},
+      &p->form);
+  if (!doc) {
+    p->counting = 0;
+    return 0;
+  }
+  show(p, doc, top, sel);
+  return 1;
+}
+
+/* cur parsed by its type into the view; the place kept is where the view
+ * starts (top < 0: its fragment, else the top). 1 if a meta refresh wants
+ * another URL (in p->outside) */
+int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
+  CTUI_WM_PAGE_STOP *s = &p->cur;
+  const char *type = s->type;
+  show_begin(p, top, sel);
   char ext[8];
   ext_of(s->url, ext, sizeof ext);
   CTUI_WM_BUF u = {0};
@@ -344,13 +396,6 @@ int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
         &p->form);
   }
   free(u.s);
-  const CTUI_WM_MARKUP_IMAGE *im;
-  int nim = doc && !p->iframes ? ctui_wm_markup_images(doc, &im) : 0;
-  for (int i = 0; i < nim; i++) {
-    /* iframes the app doesn't draw: their link lines */
-    ctui_wm_markup_iframe_text(doc, i);
-  }
-  ctui_wm_markup_view_set(&p->view, doc);
   snprintf(p->title, sizeof p->title, "%s",
            info.title[0] ? info.title : s->url);
   snprintf(p->target, sizeof p->target, "%s", info.target);
@@ -359,18 +404,7 @@ int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
       ctui_wm_url_join(s->url, info.base, p->base, sizeof p->base) != 0) {
     snprintf(p->base, sizeof p->base, "%s", s->url);
   }
-  const char *frag = frag_of(s->url);
-  if (top >= 0) {
-    ctui_wm_markup_view_place(&p->view, top, sel);
-  } else if (frag && frag[0]) {
-    ctui_wm_markup_view_anchor(&p->view, frag);
-  }
-  p->placed_top = p->view.top;
-  p->placed_sel = p->view.sel;
-  ctui_wm_page_sheets_trim(p);
-  ctui_wm_page_pics_ask(p);
-  ctui_wm_page_pics_trim(p);
-  p->counting = 0;
+  show(p, doc, top, sel);
   if (info.refresh[0] && p->refreshes < 3 &&
       ctui_wm_url_join(p->base, info.refresh, p->outside, sizeof p->outside) ==
           0 &&
@@ -991,6 +1025,17 @@ int ctui_wm_page_pick(CTUI_WM_PAGE *p, int link, int item) {
   return CTUI_WM_PAGE_DONE;
 }
 
+int ctui_wm_page_edit(CTUI_WM_PAGE *p, int op, int node, const char *name,
+                      const char *value) {
+  const CTUI_WM_DOM *d = p->view.doc ? ctui_wm_markup_dom(p->view.doc) : NULL;
+  if (!d || p->source ||
+      ctui_wm_markup_state_edit(&p->form, d, op, node, name, value) != 0) {
+    return -1;
+  }
+  ctui_wm_page_restyle(p);
+  return 0;
+}
+
 void ctui_wm_page_restyle(CTUI_WM_PAGE *p) { p->restyle = p->cur.body != NULL; }
 
 int ctui_wm_page_settle(CTUI_WM_PAGE *p) {
@@ -999,10 +1044,12 @@ int ctui_wm_page_settle(CTUI_WM_PAGE *p) {
   }
   int anchor = p->restyle == 2;
   p->restyle = 0;
-  int refreshes = p->refreshes;
-  ctui_wm_page_parse_cur(p, anchor ? -1 : p->view.top,
-                         anchor ? -1 : p->view.sel);
-  p->refreshes = refreshes;
+  int top = anchor ? -1 : p->view.top, sel = anchor ? -1 : p->view.sel;
+  if (!restyle_tree(p, top, sel)) {
+    int refreshes = p->refreshes;
+    ctui_wm_page_parse_cur(p, top, sel);
+    p->refreshes = refreshes;
+  }
   return 1;
 }
 

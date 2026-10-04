@@ -383,6 +383,20 @@ Three hosts, three different answers:
   session 143): the batched restyle and element state with v2b's
   widgets (set 2, built session 144: `ctui_wm_page_restyle()` /
   `_settle()`, a whole-document re-parse per draw), the rest as set 3.
+  **Set 3, first half built** (session 145): the mutable tree in dom.c
+  (slots with generations and a free list -- the `{index, gen}` handles
+  recommended below, `CTUI_WM_DOM_REF`; owned texts in the pool, kept as
+  written; create / insert / detach / remove / set_text, recounting
+  `nth`; the parse's depth limit kept; `ctui_wm_dom_html()` writes the
+  tree back), the cascade and the sheet gathering walking the tree
+  rather than the slots (a changed tree's aren't in document order;
+  detached nodes are gone), the page's state as an ordered edit log
+  (attribute / text / remove, each with its generation and a sequence
+  number) that a restyle applies to the kept tree -- `ctui_wm_markup_
+  restyle()`: cascade + walk + layout, no parse -- and a fresh parse
+  replays whole; ctui-web's inspector edits a tag, a text, removes a
+  node, live. Left for the second half: lines -> node, events and
+  dispatch, the focus order, controls typed into in place.
 - **s1. The binding layer** (~1 session): `src/script/`'s C API,
   `ctui.d.ts` by hand, `tools/bindgen.py` checking it in `make lint`.
 - **s2. QuickJS behind it** (~1-2 sessions): `plugins/qjs.so`, our
@@ -406,9 +420,11 @@ The design notes' own:
 
 Added by this study:
 
-- [ ] Handles: `{index, gen}` ints (recommended: the C side owns every
-      node, engines need no finalizers) vs an object per node
-- [ ] Restyle: whole document per batch until measured slow (recommended)
+- [x] Handles: `{index, gen}` ints (recommended: the C side owns every
+      node, engines need no finalizers) vs an object per node: `{index,
+      gen}` (session 145, `CTUI_WM_DOM_REF`)
+- [x] Restyle: whole document per batch until measured slow
+      (recommended): whole document, from the kept tree (session 145)
 - [ ] Scriptable properties: the honoured `P_*` set (recommended) vs every
       declared one (keeps a framework sheet's 200 KB of declarations)
 - [ ] Events: bubbling only? which default actions; the key order

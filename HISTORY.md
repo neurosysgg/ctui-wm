@@ -1914,6 +1914,76 @@ Estimate: a session each.
 
 ## Session log
 
+Session 145 (2026-10-04): **web v2 set 3, first half: the element tree
+changes live** (ts-engine.md s0; the user: "start with step 3"). Set 3
+split in two halves: this one the tree and the restyle from it, the
+next events, focus and fields typed into.
+- **dom.c, a mutable tree**: a node keeps its slot while it lives; a
+  removed one's slot goes on a free list (`CTUI_WM_DOM.free`) with its
+  generation counted up, so a `CTUI_WM_DOM_REF` (`{node, gen}`) held
+  from before derefs to -1 instead of the newcomer. A text node may own
+  its text (`own`: in the pool, as written -- escaped unless its parent
+  takes raw text, a `<style>`'s CSS as typed); `ctui_wm_dom_chars()` is
+  how everything reads a text now (html.c, sheets.c, box.c, dom_text,
+  the inspector). `create` / `create_text` (detached, parent -1),
+  `insert` (moves an attached node; refuses a text or void parent, a
+  cycle, a tree deeper than the parse's 256), `detach`, `remove` (a
+  post-order free of the subtree; `target` cleared), `set_text`
+  (`textContent=`), `void`, `attached`; `nth` / `nelems` recounted for
+  the parents touched; `ctui_wm_dom_html()` writes the tree back as
+  HTML; `changed` says source ranges no longer tell.
+- **What assumed slots in document order now walks the tree**: the
+  cascade's main loop (it inherits from `el[parent]`; detached and free
+  slots get `gone`, `display: none`), hues, the dropdowns' pass (it read
+  `el[-1]` on a detached root), the sheets' gathering (`<style>` order
+  is cascade order), forms' id / label / :target searches, image maps,
+  `dom_path`'s id check. The reader still scans slots: it only ever sees
+  a fresh parse.
+- **The state is an edit log** (markup.h): `CTUI_WM_MARKUP_EDIT` now an
+  op (ATTR, TEXT, REMOVE), the node with its generation, a sequence
+  number; `ctui_wm_markup_state_edit()` drops an earlier edit of the
+  same and appends (so order holds); the controls and the site widgets
+  record through `state_set(st, d, ...)`. `state_apply()` makes only
+  the edits newer than the tree's `seq`, each to the node it was made
+  to (a reused slot isn't it).
+- **The restyle from the kept tree**: `ctui_wm_markup_restyle(m,
+  linked, state)` moves m's tree into a new document, the edits since
+  made to it, cascaded and walked again -- no parse, no reader pick.
+  page.c's `ctui_wm_page_settle()` uses it (`restyle_tree()`), a parse
+  only for markdown / text or without memory; `parse_cur()`'s tail is
+  `show_begin()` + `show()` for both. A parse from the source (a sheet
+  arriving, reader mode, back to the same body) replays the whole log.
+  `ctui_wm_page_edit()` is the inspector's way in.
+- **The inspector edits** (Elements tab): `e` the cursor element's
+  start tag in the status line (`<h1 id="t">` -> `<h1 id="t" class=x>`:
+  attributes added / changed / removed, the name kept), `T` a text (a
+  text node's, or an element's with no elements in it -- a `<style>`'s
+  as written), Del takes the node out; shown at the next draw. The
+  outline follows the same tree across a restyle
+  (`ctui_wm_outline_refresh()`: open folders and the cursor kept); its
+  match lookup scans when the tree changed (slots unsorted).
+  docs/web.md.
+- **Fuzz**: a new case `dom` (tools/fuzz/dom.c: up to 31 edits from the
+  input's head -- make, put in, move, take out, texts, attributes, state
+  edits -- on a page's tree, then the link invariants, refs, the tree
+  written back, the restyle and two layouts, and a fresh parse
+  replaying the state). Its first 5 minutes: 492 crashes, all one
+  overread -- `dom_path()` on a detached element read `nodes[-1]`
+  (fixed, a test in css_test's edits). Then one timeout, older than this
+  work: a mutated grid.html, 14 KB, 0.53 s at -O2 in the grid's natural
+  widths (PLAN.md "Web v2", set 3).
+Checked: tests 4699/0 (css_test's edits: 29 assertions; page_test's 8:
+shown at a settle from the same tree, made again by a fresh
+parse, gone with another page), SAN (css, markup, page, webinspect),
+lint, fuzz markup 3 min + css 2 min + dom 3 min more clean, the six saved pages and twelve live ones (Wikipedia, HN, GitHub,
+MDN, ArchWiki, LWN, Python docs, Debian, BBC, SCP-173 / 2317 / 1228)
+reader and whole at 80 / 140 against HEAD's binary: identical (one
+Debian run lost its sheet to the net; again, identical). pty_harness on
+a local page: `t`, `e` on the h1 (a class added: `h1#t.x`, "1 attribute
+changed"), `T` on a text (escaped, shown), Del on a paragraph ("removed
+p.x (reload brings it back)"). Not measured: what the restyle saves
+over a parse on a big page. Not committed.
+
 Session 144 (2026-10-04): **web v2 set 1 (v2a, layout) done**: SCP's
 sidebar beside the entry. Both in `src/markup/cascade.c`, tests in
 css_test's cascade and box cases:

@@ -313,12 +313,22 @@ int ctui_wm_page_field_text(CTUI_WM_PAGE *p, const char *text);
 /* select link's option item (its menu's) chosen: DONE, or NONE */
 int ctui_wm_page_pick(CTUI_WM_PAGE *p, int link, int item);
 
+/* the shown HTML document's tree changed (the inspector's): an edit of
+ * node (markup.h's CTUI_WM_MARKUP_EDIT_*: an attribute set or removed, a
+ * text, the node taken out), kept with the controls' -- shown once
+ * settled, kept while the page is shown the same way (a sheet arriving
+ * parses it again, the edits made again). 0, or -1 (no such node, no
+ * tree, no memory) */
+int ctui_wm_page_edit(CTUI_WM_PAGE *p, int op, int node, const char *name,
+                      const char *value);
+
 /* A change to the document's state (a control worked, the fragment :target
- * matches) restyles it whole -- parsed, cascaded and laid out again -- but
- * not at once: the page is marked, and the changes made before it's next
- * drawn cost one parse (a browser's style recalc per frame; ts-engine.md
- * s0). The web view settles each page it draws; anyone else reading the
- * page's view after a change settles it first. */
+ * matches, an edit) restyles it whole -- cascaded and laid out again from
+ * the tree it has, the edits since made to it -- but not at once: the
+ * page is marked, and the changes made before it's next drawn cost one
+ * restyle (a browser's style recalc per frame; ts-engine.md s0). The web
+ * view settles each page it draws; anyone else reading the page's view
+ * after a change settles it first. */
 void ctui_wm_page_restyle(CTUI_WM_PAGE *p);
 /* the restyle waiting done, the view where it was (its first line, the
  * link selected): 1 if there was one */

@@ -461,6 +461,9 @@ page and scrolled to as you move.
 | Enter / Space | open or close |
 | y | copy a selector that picks out this element alone (`#content > ul:nth-child(5) > li:nth-child(2)`) |
 | x | the finder opened with that selector: Enter finds it, or edit it to find its likes |
+| e | edit the element's start tag (`<div id="x" class="a b">`): attributes added, changed, taken away; its name stays |
+| T | edit a text (a text row's, or an element's with no elements in it: a `<style>`'s CSS too, as written) |
+| Del | take the element (or text) out of the page |
 | 1-4 | the console's tabs |
 | d | the console under the page / at its right |
 | Tab | the keys to the page and back (the console stays) |
@@ -468,6 +471,14 @@ page and scrolled to as you move.
 
 In reader mode the tree is the content's (what reader mode keeps); `r`
 for the whole page's.
+
+**Editing** (`e`, `T`, Del) changes the page as it's shown, the way
+Firefox's inspector does: the page is styled and laid out again from
+its changed tree (no fetch, no parse), the tree keeping its place and
+what's open. The edits stay while the page is shown the same way --
+a sheet arriving late parses it again and makes them again, in order --
+and go with another page, reader mode switched, or a reload (`ctrl+r`
+brings the page back as it came).
 
 ### From a shell
 

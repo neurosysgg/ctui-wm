@@ -6,7 +6,18 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-04, session 144)
+## State (2026-10-04, session 145)
+
+Session 145 (HISTORY.md): **web v2 set 3, first half built**: the
+element tree changes live -- slots with generations (`CTUI_WM_DOM_REF`),
+nodes made / put in / moved / taken out, texts set (dom.c); the cascade
+and sheets walk the tree, not the slots; the page's state an ordered
+edit log, a restyle from the kept tree with no parse
+(`ctui_wm_markup_restyle()`), a fresh parse replaying the log; the
+inspector's `e` (tag), `T` (text), Del (remove) live. A new fuzz case
+(`dom`) found an overread in `ctui_wm_dom_path()` on a detached node
+(fixed). Tests 4699/0, SAN, lint; the saved and 12 live pages dump as
+HEAD's. Not committed, not yet seen by the user.
 
 Session 144 (HISTORY.md): **web v2 set 1 (v2a) done**: l1 (an
 off-screen drawer is gone) and l2 (an absolute box in the gap the next
@@ -527,8 +538,15 @@ browser" > "Web v2" below, sets 0-4. **Sets 0 and 1 are done**
 (sessions 143-144), **set 2 built** (session 144, the user's look
 first: SCP-2317's tabs, a collapsible on SCP-1228, a CSS-only tab page,
 bsky.app); a resize restyles the pages shown (session 144).
-**Next session: set 3** (the rest of ts-engine's s0; the user, session
-144).
+**Set 3's first half built** (session 145: the live tree, the
+restyle from it, the inspector's edits). The user's look in kitty: `make`,
+then `./ctui-web` on any page, `t`, Tab into the tree, `e` on an element
+(add `style="color:red"` or a class), `T` on a text, Del on a block --
+each shows at once; a checkbox or `<details>` still works after an edit.
+**Next: set 3's second half** (ts-engine.md s0's rest): lines -> node, events
+dispatched up the tree with default actions, the focus order over
+focusable elements (`[tabindex]` too), fields typed into in place
+(today: in the address bar).
 
    with pictures and its linked page, ctui-git's GitHub page on a repo
    with badges in its README (`ctui-git --github=kitty`, `b`). Headless:
@@ -791,7 +809,22 @@ widgets, s0 and image-perf's p4. In this order:
 3. **Set 3: the rest of ts-engine's s0** (~2 sessions): handles with
    generations, tree writes, events, a focus order, controls you type
    into; pays without an engine (the inspector edits live, forms take
-   input).
+   input). **First half built** (session 145, HISTORY.md): handles,
+   tree writes, the restyle from the kept tree, the inspector's edits.
+   **Second half**: lines -> node, events (bubbling, default actions a
+   handler can cancel, the key order: control, script, app), the focus
+   order, controls typed into in place. Known gaps of the first half:
+   an inline `<svg>` is drawn from its source bytes (an edit inside one
+   doesn't show), the reader's pick isn't remade on a restyle (only on a
+   parse), an edit log replayed onto a reader pick that changed when a
+   sheet came (old, rare: the user acts before the sheets are in).
+   **Found by the dom fuzzer, older than set 3**: a 14 KB grid page
+   (tests/data/pages/grid.html mutated, its grids nested by unclosed
+   `<div>`s) lays out in 0.53 s at -O2 (32 s in the fuzz build):
+   `ctui_wm_markup_natural()` under `grid()` measuring the same boxes
+   again and again (callgrind: 94 % in `ctui_utf8_cluster`); a plain
+   12-deep nesting is fast, so it's that page's shape -- look at it when
+   the layout is next touched (the input: build/fuzz/crash/dom/timeout-142629c8...).
 4. **Set 4: v2c, scripts in the SCP frames** (a few sessions): s1 + s2
    (QuickJS, `plugins/qjs.so`), the SCP host subset, dialogs for
    `alert` / `confirm` / `prompt`, `html-block-iframe.js` skipped; the

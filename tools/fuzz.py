@@ -38,7 +38,9 @@ out, wrapped at blanks), frames (ctui-web's framesets read and placed
 at a few sizes), cookies (ctui-web's jar: Set-Cookie lines, a
 cookies.txt, the decisions file, cookie dates), webhome (ctui-web's
 home page: its made-up elements expanded, the recent pages' file,
-about:search).
+about:search), dom (the element tree changed: nodes made, put in, moved,
+taken out, texts and attributes set, then the page made again from it
+and laid out).
 """
 import argparse
 import glob
@@ -463,6 +465,17 @@ def seeds(name):
                  b"@font-face{x:y}@keyframes k{from{a:b}}/* c */ p{&:hover"
                  b"{x:y}}",
                  bytes([0 | 5 << 2]) + b"plain\ttext\r\nlines  here"])
+    if name == "dom":
+        pages = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "pages",
+                                              "*.html")))
+        ops = bytes([12, 0, 3, 0, 1, 10, 0, 0, 2, 13, 14, 255, 2, 12, 4, 255,
+                     6, 4, 0, 1, 5, 4, 9, 0, 3, 5, 0, 0, 2, 5, 1, 255,
+                     4, 6, 0, 0, 7, 3, 2, 4, 7, 4, 1, 0, 6, 2, 1, 6, 0])
+        return ([ops + read(f) for f in pages] +
+                [ops + b"<style>.a{color:red}</style><div class=a><p>x<b>y"
+                 b"</b></p><ul><li>1<li>2</ul></div><details><summary>s"
+                 b"</summary>in</details><table><tr><td>c</table>",
+                 bytes([0]) + b"<p>no edits"])
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",

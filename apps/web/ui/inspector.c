@@ -38,8 +38,12 @@ static CTUI_WM_BUF g_why;
 static int g_why_node = -1;
 static const CTUI_WM_MARKUP *g_why_doc;
 
+/* the status line's prompt: a selector, or an edit of the tree cursor's
+ * node (g_edit) -- its start tag, its text */
+enum { PROMPT_NONE, PROMPT_SELECT, PROMPT_TAG, PROMPT_TEXT };
 static int g_prompt;
-static char g_text[512];
+static CTUI_WM_DOM_REF g_edit;
+static char g_text[4096];
 static CTUI_ENTRY g_entry = {.buf = g_text, .cap = sizeof g_text};
 static char g_last[512]; /* the selector run last */
 
@@ -59,13 +63,18 @@ static void clear_matches(void) {
   g_nmatch = g_at = 0;
 }
 
-/* a new document: what was found in the old one goes */
+/* a new document: what was found in the old one goes; the same tree made
+ * again (an edit, a control) keeps the outline where it was */
 static void follow(void) {
   if (g_in.page->view.doc == g_seen) {
     return;
   }
   g_seen = g_in.page->view.doc;
   clear_matches();
+  if (dom() && dom() == g_ol.d) {
+    ctui_wm_outline_refresh(&g_ol);
+    return;
+  }
   g_status[0] = '\0';
   ctui_wm_outline_set(&g_ol, dom());
   for (int t = 0; t < TABS; t++) {
@@ -83,6 +92,15 @@ void ctui_wm_inspector_free(void) {
 }
 
 static int is_match(int node) {
+  if (dom() && dom()->changed) {
+    /* slots out of document order: the matches aren't sorted by them */
+    for (int i = 0; i < g_nmatch; i++) {
+      if (g_match[i] == node) {
+        return 1;
+      }
+    }
+    return 0;
+  }
   int lo = 0, up = g_nmatch;
   while (lo < up) {
     int mid = lo + (up - lo) / 2;
@@ -334,6 +352,134 @@ static int is_char(const CTUI_KEYPRESS_EVENT_DATA *kp, uint32_t ch) {
          !(kp->mods & (CTUI_MOD_CTRL | CTUI_MOD_ALT));
 }
 
+/* --- editing the page (web v2's set 3: the tree changes live) --- */
+
+/* the tree cursor's node to edit: its start tag (an element's), its text
+ * (a text node's, or an element's with no elements in it) */
+static void edit_start(int kind) {
+  const CTUI_WM_DOM *d = dom();
+  int node = ctui_wm_outline_node(&g_ol);
+  if (!d || node <= 0) {
+    return;
+  }
+  const CTUI_WM_DOM_NODE *x = &d->nodes[node];
+  CTUI_WM_BUF b = {0};
+  if (kind == PROMPT_TAG) {
+    if (x->type != CTUI_WM_DOM_ELEM) {
+      g_in.status(1, "e: an element's tag (T edits a text)");
+      return;
+    }
+    ctui_wm_dom_tag(d, node, &b);
+  } else {
+    if (x->type == CTUI_WM_DOM_ELEM && x->nelems > 0) {
+      g_in.status(1, "it has elements in it: edit their texts one by one");
+      return;
+    }
+    if (ctui_wm_dom_void(d, node)) {
+      g_in.status(1, "<%s> holds no text", ctui_wm_dom_name(d, node));
+      return;
+    }
+    if (x->raw) {
+      /* a script's, a style's: as written */
+      for (int c = x->first; c >= 0; c = d->nodes[c].next) {
+        size_t n;
+        const char *t = ctui_wm_dom_chars(d, c, &n);
+        ctui_wm_buf_add(&b, t, n);
+      }
+    } else {
+      ctui_wm_dom_text(d, node, &b, 0);
+    }
+  }
+  g_edit = ctui_wm_dom_ref(d, node);
+  ctui_entry_set(&g_entry, b.s ? b.s : "");
+  free(b.s);
+  g_prompt = kind;
+}
+
+/* the start tag as typed made the element's attributes: those gone
+ * removed, the others set; its name stays */
+static void edit_tag(int node, const char *text) {
+  const CTUI_WM_DOM *d = dom();
+  CTUI_WM_DOM *t = ctui_wm_dom_parse(text, strlen(text));
+  int e = t ? ctui_wm_dom_next(t, 0, 0, 0) : -1;
+  while (e >= 0 && t->nodes[e].type != CTUI_WM_DOM_ELEM) {
+    e = ctui_wm_dom_next(t, e, 0, 0);
+  }
+  if (e < 0) {
+    g_in.status(1, "not a tag: %s", text);
+    ctui_wm_dom_free(t);
+    return;
+  }
+  int n = 0;
+  /* gone: the old ones the new tag hasn't (a copy of the names: the edits
+   * change the attribute list under us) */
+  const CTUI_WM_DOM_NODE *x = &d->nodes[node];
+  char gone[64][64];
+  int ngone = 0;
+  for (uint32_t a = x->attr; a < x->attr + x->nattr && ngone < 64; a++) {
+    const char *nm = d->pool.s + d->attrs[a].name;
+    if (!ctui_wm_dom_attr(t, e, nm)) {
+      snprintf(gone[ngone++], sizeof gone[0], "%s", nm);
+    }
+  }
+  for (int k = 0; k < ngone; k++) {
+    n += ctui_wm_page_edit(g_in.page, CTUI_WM_MARKUP_EDIT_ATTR, node, gone[k],
+                           NULL) == 0;
+  }
+  const CTUI_WM_DOM_NODE *y = &t->nodes[e];
+  for (uint32_t a = y->attr; a < y->attr + y->nattr; a++) {
+    const char *nm = t->pool.s + t->attrs[a].name;
+    const char *v = t->pool.s + t->attrs[a].value;
+    const char *was = ctui_wm_dom_attr(d, node, nm);
+    if (!was || strcmp(was, v)) {
+      n += ctui_wm_page_edit(g_in.page, CTUI_WM_MARKUP_EDIT_ATTR, node, nm,
+                             v) == 0;
+    }
+  }
+  if (strcmp(ctui_wm_dom_name(t, e), ctui_wm_dom_name(d, node))) {
+    g_in.status(1, "its name stays <%s> (only its attributes change)",
+                ctui_wm_dom_name(d, node));
+  } else {
+    g_in.status(0, n ? "%d attribute%s changed" : "no change", n,
+                n == 1 ? "" : "s");
+  }
+  ctui_wm_dom_free(t);
+}
+
+/* the prompt's edit done (Enter) */
+static void edit_done(void) {
+  int node = dom() ? ctui_wm_dom_deref(dom(), g_edit) : -1;
+  if (node <= 0) {
+    g_in.status(1, "that node is gone");
+    return;
+  }
+  if (g_prompt == PROMPT_TAG) {
+    edit_tag(node, g_text);
+    return;
+  }
+  /* an element's text as one text node; a text node's in place */
+  if (ctui_wm_page_edit(g_in.page, CTUI_WM_MARKUP_EDIT_TEXT, node, NULL,
+                        g_text) != 0) {
+    g_in.status(1, "not changed");
+  }
+}
+
+/* the tree cursor's node taken out of the page */
+static void edit_remove(void) {
+  int node = ctui_wm_outline_node(&g_ol);
+  const CTUI_WM_DOM *d = dom();
+  if (!d || node <= 0) {
+    return;
+  }
+  char l[300];
+  label(node, l, sizeof l);
+  if (ctui_wm_page_edit(g_in.page, CTUI_WM_MARKUP_EDIT_REMOVE, node, NULL,
+                        NULL) == 0) {
+    unmark();
+    g_in.status(0, "removed %s (reload brings it back)", l);
+  }
+}
+
 static int panel_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   if (is_char(kp, 'd')) {
     dock_flip();
@@ -387,8 +533,17 @@ static int panel_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
       ctui_wm_dom_path(dom(), node, &b);
       ctui_entry_set(&g_entry, b.s ? b.s : "");
       free(b.s);
-      g_prompt = 1;
+      g_prompt = PROMPT_SELECT;
     }
+    return 1;
+  } else if (is_char(kp, 'e')) {
+    edit_start(PROMPT_TAG);
+    return 1;
+  } else if (is_char(kp, 'T')) {
+    edit_start(PROMPT_TEXT);
+    return 1;
+  } else if (kp->type == CTUI_KEY_DELETE) {
+    edit_remove();
     return 1;
   }
   if (moved < 0) {
@@ -404,10 +559,12 @@ int ctui_wm_inspector_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   follow();
   if (g_prompt) {
     if (kp->type == CTUI_KEY_ENTER) {
-      g_prompt = 0;
-      if (g_text[0]) {
+      if (g_prompt != PROMPT_SELECT) {
+        edit_done();
+      } else if (g_text[0]) {
         run(g_text);
       }
+      g_prompt = PROMPT_NONE;
     } else if (kp->type == CTUI_KEY_ESC) {
       g_prompt = 0;
     } else {
@@ -421,7 +578,7 @@ int ctui_wm_inspector_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
   }
   if (is_char(kp, 's') || is_char(kp, '/')) {
     ctui_entry_set(&g_entry, g_last);
-    g_prompt = 1;
+    g_prompt = PROMPT_SELECT;
     return 1;
   }
   if (is_char(kp, 'n') || is_char(kp, 'N')) {
@@ -764,7 +921,9 @@ int ctui_wm_inspector_prompting(void) { return g_prompt; }
 
 void ctui_wm_inspector_prompt(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int col,
                               int w) {
-  const char *p = "select: ";
+  const char *p = g_prompt == PROMPT_TAG    ? "tag: "
+                  : g_prompt == PROMPT_TEXT ? "text: "
+                                            : "select: ";
   int pw = (int)strlen(p);
   if (w <= pw + 1) {
     return;
@@ -773,8 +932,10 @@ void ctui_wm_inspector_prompt(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int col,
   c.attr = CTUI_ATTR_BOLD;
   ctui_widget_puts_cell(self, comp, 0, col, p, (size_t)pw, &c);
   g_entry.style = g_in.style;
-  g_entry.placeholder = "a CSS selector: h2, .note, a[href$=\".pdf\"], "
-                        "li:nth-child(2n), div:has(> img)";
+  g_entry.placeholder = g_prompt == PROMPT_SELECT
+                            ? "a CSS selector: h2, .note, a[href$=\".pdf\"], "
+                              "li:nth-child(2n), div:has(> img)"
+                            : "";
   ctui_entry_draw(self, comp, 0, col + pw, w - pw, &g_entry, 1);
 }
 
@@ -785,7 +946,8 @@ const char *ctui_wm_inspector_status(void) {
 
 const char *ctui_wm_inspector_hint(int wide) {
   if (g_prompt) {
-    return "Enter find · Esc back";
+    return g_prompt == PROMPT_SELECT ? "Enter find · Esc back"
+                                     : "Enter change it · Esc back";
   }
   if (g_open && g_focus && g_tab == TAB_NETWORK) {
     return wide ? "↑↓ move · Enter show it · y copy URL · 1-4 tabs · d dock "
@@ -797,9 +959,10 @@ const char *ctui_wm_inspector_hint(int wide) {
                 : "1-4 tabs · d dock · t close";
   }
   if (g_open && g_focus) {
-    return wide ? "↑↓ move · ←→ fold · y copy selector · x find it · 1-4 tabs "
-                  "· d dock · Tab page · t close"
-                : "←→ fold · y copy · 1-4 tabs · d dock · t close";
+    return wide
+               ? "↑↓ move · ←→ fold · e tag · T text · Del remove · y copy "
+                 "selector · x find it · 1-4 tabs · d dock · Tab page · t close"
+               : "←→ fold · e tag · T text · Del · y copy · t close";
   }
   return NULL;
 }

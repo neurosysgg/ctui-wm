@@ -12,8 +12,10 @@ static int blank(const CTUI_WM_DOM *d, int node) {
   if (n->type != CTUI_WM_DOM_TEXT) {
     return 0;
   }
-  for (uint32_t i = 0; i < n->len; i++) {
-    char c = d->src[n->off + i];
+  size_t len;
+  const char *s = ctui_wm_dom_chars(d, node, &len);
+  for (size_t i = 0; i < len; i++) {
+    char c = s[i];
     if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '\f') {
       return 0;
     }
@@ -97,6 +99,7 @@ void ctui_wm_outline_set(CTUI_WM_OUTLINE *o, const CTUI_WM_DOM *d) {
     o->d = NULL;
     return;
   }
+  o->nopen = d->nnodes;
   /* the top, html's head and body, and down while there's one child */
   for (int c = d->nodes[0].first; c >= 0; c = d->nodes[c].next) {
     if (d->nodes[c].type != CTUI_WM_DOM_ELEM || d->nodes[c].raw ||
@@ -127,6 +130,31 @@ void ctui_wm_outline_set(CTUI_WM_OUTLINE *o, const CTUI_WM_DOM *d) {
   }
   build(o);
   o->cur = o->top = 0;
+}
+
+void ctui_wm_outline_refresh(CTUI_WM_OUTLINE *o) {
+  if (!o->d) {
+    return;
+  }
+  if (o->d->nnodes > o->nopen) {
+    uint8_t *x = realloc(o->open, (size_t)o->d->nnodes);
+    if (!x) {
+      ctui_wm_outline_set(o, o->d);
+      return;
+    }
+    memset(x + o->nopen, 0, (size_t)(o->d->nnodes - o->nopen));
+    o->open = x;
+    o->nopen = o->d->nnodes;
+  }
+  int row = o->cur, keep = ctui_wm_outline_node(o);
+  /* a removed node's row is gone: build() can't keep it */
+  if (keep >= 0 && !ctui_wm_dom_attached(o->d, keep)) {
+    keep = -1;
+  }
+  build(o);
+  if ((keep < 0 || o->cur >= o->nrows || o->rows[o->cur] != keep) && o->nrows) {
+    o->cur = row < o->nrows ? row : o->nrows - 1;
+  }
 }
 
 int ctui_wm_outline_node(const CTUI_WM_OUTLINE *o) {

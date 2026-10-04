@@ -16,6 +16,7 @@
 typedef struct {
   const CTUI_WM_DOM *d; /* NULL = none */
   uint8_t *open;        /* per node: its children shown */
+  int nopen;            /* the nodes open has room for */
   int *rows;            /* the nodes shown, in order */
   int *depth;           /* each row's */
   int nrows, cap;
@@ -27,6 +28,10 @@ typedef struct {
  * the first row */
 void ctui_wm_outline_set(CTUI_WM_OUTLINE *o, const CTUI_WM_DOM *d);
 void ctui_wm_outline_free(CTUI_WM_OUTLINE *o);
+/* the same tree changed (dom.h's edits): the rows made again, what was
+ * open kept, the cursor on its node while it's shown, else the row it
+ * was on */
+void ctui_wm_outline_refresh(CTUI_WM_OUTLINE *o);
 /* the node under the cursor, -1 if none */
 int ctui_wm_outline_node(const CTUI_WM_OUTLINE *o);
 /* node's ancestors opened, the cursor put on it: 1, or 0 if it isn't in
