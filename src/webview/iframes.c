@@ -235,6 +235,23 @@ static void fit(CTUI_WM_PAGE *top, int img, const CTUI_WM_MARKUP_FRAME *box,
   ctui_wm_markup_view_relayout(&top->view);
 }
 
+/* the frame with the keys says so in its top right corner, in the
+ * selected link's colours: they don't go to the page round it (w gives
+ * them on, a click outside back) */
+static void focus_tag(IFRAME *f, CTUI_COMPOSITOR *comp) {
+  static const char *const tags[] = {" ◆ keys here · w ", " ◆ keys ", "◆"};
+  CTUI_CELL c = ctui_wm_markup_view_cell(&f->page.view, CTUI_WM_MARKUP_SEL);
+  for (int i = 0; i < 3; i++) {
+    int n = ctui_utf8_width(tags[i]);
+    /* left of its scrollbar, room for a few columns of the page */
+    int at = f->w.w - n - (f->page.view.bar_shown ? 1 : 0);
+    if (at >= (i < 2 ? 4 : 0)) {
+      ctui_widget_puts_cell(&f->w, comp, 0, at, tags[i], strlen(tags[i]), &c);
+      return;
+    }
+  }
+}
+
 void ctui_wm_iframes_draw(CTUI_WM_PAGE *top, CTUI_WIDGET *self,
                           CTUI_COMPOSITOR *comp, uint32_t paper,
                           long long clock_ms) {
@@ -283,6 +300,9 @@ void ctui_wm_iframes_draw(CTUI_WM_PAGE *top, CTUI_WIDGET *self,
       p->view.top += first - box->first;
       ctui_wm_pagectl_draw(&p->view, &f->w, comp, &f->under, paper);
       p->view.top = top_was;
+      if (k == g_focus) {
+        focus_tag(f, comp);
+      }
       fit(top, img, box, p);
       continue;
     }

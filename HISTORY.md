@@ -1914,6 +1914,57 @@ Estimate: a session each.
 
 ## Session log
 
+Session 146 (2026-10-04): **the user's small issues: SCP's sidebar,
+BeamNG's pager, iframes taking the wheel**. User-confirmed, committed.
+- **SCP's article under the sidebar** (`scp_wiki_awkward_layout.png`,
+  SCP-682): `#main-content` (a box: its margin) was laid out at the
+  column beside the sidebar's float, but its lines past the float's end
+  were copied without the float's columns in front, so the rest of the
+  article (a transcript box, a paragraph mid-way) jumped to the left
+  edge. `float_beside()` (layout.c) now pads a block's lines (not a
+  paragraph's: that one widens below the float, as in CSS) into the
+  column past the float's end.
+- **XenForo 1's pager** (BeamNG's threads): `.PageNav a, .scrollable`
+  are `float:left` blocks 24px wide, the page links 2-6 in a 132px
+  `overflow:hidden` window over a 20000em `.items` row. We laid them
+  out as floats: one under another, the rest of the thread beside them,
+  "6837" broken into "683" / "7", and the `.pageNavLinkGroup:after`
+  clearfix's ". ." (height 0, font-size .13em) printed. Now:
+  - `float_rows()` (box.c, before the inline rows): a block whose shown
+    children are all left floats, at least two, only white space
+    between, becomes a wrapping flex row, the floats blocks in it. A
+    row wider than its parent's own px width drops both widths (the
+    parent is a window scrolled along it). Right floats left as they
+    were: PunBB's post and its footer are both `float:right; width:
+    100%`, stacked in order in a browser, and a reversed row put the
+    footer first.
+  - an `::after` / `::before` of no height with `overflow: hidden`
+    shows nothing (the element rule for mail preheaders, cascade.c).
+  - `box.contains` (css.h): overflow other than visible, `display:
+    flow-root`, or a clearfix (`::after` with `clear`). When such a
+    block closes holding a shown float (html.c `el_close()`), the next
+    block made clears (`pend_clear`): PunBB's "Pages: 1" float no longer
+    pushes the first post over. An empty `<div class=clearer>` with no
+    rule of its own did nothing (none styles it on Arch's BBS).
+  - Old/new dumps of ten sites: better on Wikipedia (footer links a
+    row), Arch's BBS (nav, crumbs, posts in their column), phpBB
+    (topics / posts / last post in rows), lobste.rs (details under the
+    title), SCP's top menu, BeamNG's index stats; unchanged on HN,
+    GitHub, MDN. BeamNG's forum index is still rough (older than this).
+- **iframes and the wheel**: the wheel went to the frame under the
+  pointer even when it had nothing to scroll (YouTube's embed without
+  its script: 2 lines in a ~19-row box), so the page stopped. Now
+  `ctui_wm_webview_mouse()` (webview.c; ctui-web's and ctui-feeds' mouse
+  handlers) passes a wheel an iframe didn't follow (at its end, or no
+  scrolling) on to the page round it, as a browser chains scrolling.
+  The frame with the keys (a click, `w`) shows ` ◆ keys here · w ` (` ◆
+  keys `, `◆` when narrow) at its top right in the selected link's
+  colours (iframes.c `focus_tag()`); before, only the status line said.
+- Tests: markup_test (a box's column past the float, the pager row and
+  clearfix, a float held by `overflow:hidden`), iframes_test (the wheel
+  through a frame with nothing to scroll, a frame scrolling then handing
+  on, the tag shown and gone): 4774/0, SAN, lint, fuzz markup + css.
+
 Session 145 (2026-10-04): **web v2 set 3, first half: the element tree
 changes live** (ts-engine.md s0; the user: "start with step 3"). Set 3
 split in two halves: this one the tree and the restyle from it, the

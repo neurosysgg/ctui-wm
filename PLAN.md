@@ -6,7 +6,20 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-04, session 145)
+## State (2026-10-04, session 146)
+
+Session 146 (HISTORY.md): **the user's two small issues, and one more,
+fixed in ctui-web's layout**. SCP's article no longer slides under the
+sidebar once the sidebar ends (a block laid out beside a float keeps its
+column past the float's end). XenForo's pager (BeamNG's forum) is one
+row: a block holding only left floats lays them out as a wrapping row
+(a row wider than its parent's fixed width shows whole: the scroller's
+window), a clearfix's `::after` of no height shows nothing, and a block
+holding its floats (`overflow`, `flow-root`, a clearfix) puts what
+follows below them. Then iframes: a wheel a frame can't follow (a
+YouTube embed without its script) scrolls the page round it, and the
+frame with the keys shows ` ◆ keys here · w ` in its corner. Tests
+4774/0, SAN, lint, fuzz markup + css clean. User-confirmed, committed.
 
 Session 145, part 3 (HISTORY.md): **set 4's first piece built** --
 scripts in the SCP wiki's `[[html]]` blocks, the user's calls (asked
@@ -26,8 +39,7 @@ on a press, clicks in a box scrolled partly away hitting the right line,
 frames made after leaving reader mode (tests/iframes_test.c); frames
 matched to their boxes by src, so a resize across a breakpoint keeps
 each in its own box. Tests 4766/0. User-confirmed, committed.
-**Next session: two small issues the user wants to tackle** (theirs to
-name; `scp_wiki_awkward_layout.png` in the tree is likely one).
+The user's small issues next: session 146.
 
 Session 145, part 2 (HISTORY.md): **set 3's second half built, so set 3
 (ts-engine's s0) is done**: events on the tree (src/markup/events.c:
@@ -2094,6 +2106,9 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   a repo release carries PR #56; a release without it replaces the fork
   on `-Syu` and brings the leak back (then `__NV_DISABLE_EXPLICIT_SYNC=1`
   session-wide again, or rebuild the fork on top).
+- ctui-web on BeamNG's forum index (`/forums/`): each forum's row
+  (title, stats, latest post) still comes out as stacked pieces (seen
+  session 146, older than it); its threads and pager are fine.
 - heaptrack: the recording ended with the reboot (session 69) without
   the 81 MB mapping coming back (no `BIG` lines): re-attach only if the
   widget kitty grows again.

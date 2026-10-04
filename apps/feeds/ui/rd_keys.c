@@ -583,7 +583,7 @@ int ctui_wm_feeds_rd_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       CTUI_WIDGET *pw;
       CTUI_WM_PAGE *p = ctui_wm_webview_at(&g_wv, &g_mv_area, m->row, m->col,
                                            &pw, m->action == CTUI_MOUSE_PRESS);
-      int what = ctui_wm_page_mouse(p, pw, m);
+      int what = ctui_wm_webview_mouse(&g_wv, &g_mv_area, &p, pw, m);
       if (what == CTUI_WM_PAGE_OUTSIDE) {
         ctui_wm_feeds_rd_link(p->outside);
       } else if (what == CTUI_WM_PAGE_FIELD || what == CTUI_WM_PAGE_POST) {

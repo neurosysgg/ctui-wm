@@ -2,7 +2,8 @@
  * again when the page's reader mode changes (its iframes are others), a
  * Wikidot [[html]] block's box fitted to its page (Wikidot's own script
  * does that in a browser), a click in a box whose top is scrolled away
- * matched on the right line of its page */
+ * matched on the right line of its page; a wheel a frame can't follow
+ * scrolls the page round it, the frame with the keys says so */
 #define _GNU_SOURCE
 
 #include "markup/view.h"
@@ -10,6 +11,7 @@
 #include "web/page.h"
 #include "webview/iframes.h"
 #include "webview/pagectl.h"
+#include "webview/webview.h"
 
 #include "ctui.h"
 #include "ctui_test.h"
@@ -40,6 +42,11 @@ static const char NARROW[] =
     "<iframe class=wide src=\"https://a.test/plain\"></iframe>"
     "<iframe src=\"" BLOCK "\" class=html-block-iframe></iframe>";
 
+/* a long page: a frame with nothing to scroll (a player's page without
+ * its script), then one longer than its box */
+static char g_long[8192];
+static const char TINY[] = "<title>Player</title><p>needs its script</p>";
+
 static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
                     char *err, size_t cap) {
   memset(rep, 0, sizeof *rep);
@@ -47,6 +54,8 @@ static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
                      : !strcmp(req->url, "https://a.test/narrow") ? NARROW
                      : !strcmp(req->url, BLOCK)                   ? g_block
                      : !strcmp(req->url, "https://a.test/plain")  ? g_block
+                     : !strcmp(req->url, "https://a.test/long")   ? g_long
+                     : !strcmp(req->url, "https://a.test/tiny")   ? TINY
                                                                   : NULL;
   if (!body) {
     snprintf(err, cap, "no such page");
@@ -127,6 +136,14 @@ int main(void) {
   }
   snprintf(g_block + n, sizeof g_block - n,
            "<p><a href=\"#x\">the link at the end</a></p>");
+  n = (size_t)snprintf(g_long, sizeof g_long,
+                       "<title>Long</title><p>top</p><iframe "
+                       "src=\"https://a.test/tiny\" width=400 height=160>"
+                       "</iframe><iframe src=\"https://a.test/plain\" "
+                       "width=400 height=160></iframe>");
+  for (int i = 1; i <= 60; i++) {
+    n += (size_t)snprintf(g_long + n, sizeof g_long - n, "<p>more %d</p>", i);
+  }
   g_comp = ctui_compositor_create(20, 80);
   g_w = ctui_widget_make(0, 0, 80, 20, NULL, NULL, NULL);
   ctui_widget_init(&g_w, g_comp);
@@ -213,9 +230,74 @@ int main(void) {
                    "narrow: one box, showing the block (%s)",
                    fp && fp->cur.url ? fp->cur.url : "none");
   ctui_wm_markup_set_viewport(0, 0, 0);
-
   ctui_wm_iframes_free();
   ctui_wm_page_free(&p);
+
+  /* the wheel over a frame: the page's when the frame can't follow it */
+  CTUI_WM_WEBVIEW wv = {.flags = CTUI_WM_WEBVIEW_FRAMES};
+  ctui_wm_page_init(&wv.page, fx);
+  wv.page.iframes = 1;
+  wv.page.view.controls = 1;
+  ctui_wm_page_open(&wv.page, "https://a.test/long");
+  for (int i = 0; i < 4; i++) {
+    draw(&wv.page, fx);
+  }
+  int at[2][2] = {{-1, -1}, {-1, -1}}; /* each frame's first cell */
+  for (int k = 0; k < 2; k++) {
+    const CTUI_WM_MARKUP_FRAME *b = box(&wv.page, k);
+    at[k][0] = b ? g_w.y + b->first - wv.page.view.top : -1;
+    at[k][1] = b ? g_w.x + b->col : -1;
+  }
+  CTUI_MOUSE_EVENT_DATA m = {
+      .action = CTUI_MOUSE_SCROLL_DOWN, .row = at[0][0], .col = at[0][1] + 1};
+  CTUI_WM_PAGE *wp = ctui_wm_iframes_at(m.row, m.col, &fw, 0);
+  CTUI_WM_PAGE *tiny = wp;
+  int what = wp ? ctui_wm_webview_mouse(&wv, &g_w, &wp, fw, &m) : -1;
+  CTUI_TEST_ASSERT(tiny && tiny != &wv.page && wp == &wv.page &&
+                       what == CTUI_WM_PAGE_DONE && wv.page.view.top == 3,
+                   "the wheel over a frame with nothing to scroll: the page "
+                   "scrolls (top %d)",
+                   wv.page.view.top);
+  draw(&wv.page, fx);
+  b1 = box(&wv.page, 1);
+  m.row = b1 ? g_w.y + b1->first - wv.page.view.top : -1;
+  m.col = b1 ? g_w.x + b1->col + 1 : -1;
+  wp = ctui_wm_iframes_at(m.row, m.col, &fw, 0);
+  CTUI_WM_PAGE *plain = wp;
+  ctui_wm_webview_mouse(&wv, &g_w, &wp, fw, &m);
+  CTUI_TEST_ASSERT(plain && wp == plain && plain->view.top == 3 &&
+                       wv.page.view.top == 3,
+                   "over one longer than its box: the frame scrolls, the "
+                   "page stays");
+  m.action = CTUI_MOUSE_SCROLL_UP;
+  ctui_wm_webview_mouse(&wv, &g_w, &wp, fw, &m);
+  ctui_wm_webview_mouse(&wv, &g_w, &wp, fw, &m);
+  CTUI_TEST_ASSERT(plain && plain->view.top == 0 && wp == &wv.page &&
+                       wv.page.view.top == 0,
+                   "back at its top, the wheel goes on to the page");
+
+  /* the keys in a frame: a tag in its top right corner */
+  draw(&wv.page, fx);
+  CTUI_SCREEN *s = ctui_screen_create(20, 80);
+  ctui_compositor_blit(g_comp, s);
+  int before = ctui_test_row_contains(s, at[1][0], "keys here");
+  b1 = box(&wv.page, 1);
+  int r1 = b1 ? g_w.y + b1->first - wv.page.view.top : -1;
+  ctui_wm_iframes_at(r1, b1 ? g_w.x + b1->col + 1 : -1, NULL, 1);
+  draw(&wv.page, fx);
+  ctui_compositor_blit(g_comp, s);
+  CTUI_TEST_ASSERT(!before && r1 >= 0 &&
+                       ctui_test_row_contains(s, r1, "◆ keys here · w"),
+                   "a click gives a frame the keys: its tag shows");
+  ctui_wm_iframes_at(0, 0, NULL, 1);
+  draw(&wv.page, fx);
+  ctui_compositor_blit(g_comp, s);
+  CTUI_TEST_ASSERT(!ctui_test_row_contains(s, r1, "keys here"),
+                   "a click outside: the page has them, no tag");
+  ctui_screen_free(s);
+
+  ctui_wm_iframes_free();
+  ctui_wm_page_free(&wv.page);
   ctui_wm_fetch_free(fx);
   ctui_compositor_free(g_comp);
   return ctui_test_summary();

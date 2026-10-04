@@ -315,6 +315,21 @@ CTUI_WM_PAGE *ctui_wm_webview_at(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self, int row,
   return &w->page;
 }
 
+int ctui_wm_webview_mouse(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
+                          CTUI_WM_PAGE **p, CTUI_WIDGET *pw,
+                          const CTUI_MOUSE_EVENT_DATA *m) {
+  int what = ctui_wm_page_mouse(*p, pw, m);
+  if (what == CTUI_WM_PAGE_NONE && *p != &w->page &&
+      (m->action == CTUI_MOUSE_SCROLL_UP ||
+       m->action == CTUI_MOUSE_SCROLL_DOWN) &&
+      (w->flags & CTUI_WM_WEBVIEW_FRAMES) &&
+      ctui_wm_iframes_at(m->row, m->col, NULL, 0) == *p) {
+    *p = &w->page;
+    what = ctui_wm_page_mouse(*p, self, m);
+  }
+  return what;
+}
+
 CTUI_WM_PAGE *ctui_wm_webview_focus(CTUI_WM_WEBVIEW *w, CTUI_WIDGET **pw) {
   if (w->flags & CTUI_WM_WEBVIEW_FRAMES) {
     CTUI_WM_PAGE *f = ctui_wm_panes_focus(pw);

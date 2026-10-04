@@ -95,6 +95,13 @@ void ctui_wm_webview_hide(CTUI_WM_WEBVIEW *w);
  * it gets the keys (a click) */
 CTUI_WM_PAGE *ctui_wm_webview_at(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self, int row,
                                  int col, CTUI_WIDGET **pw, int focus);
+/* m on page p drawn in pw (ctui_wm_webview_at()'s): ctui_wm_page_mouse().
+ * A wheel an iframe can't follow (at its end, or nothing to scroll: a
+ * player's page without its script) scrolls the page round it, as in a
+ * browser; *p is then w's own */
+int ctui_wm_webview_mouse(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
+                          CTUI_WM_PAGE **p, CTUI_WIDGET *pw,
+                          const CTUI_MOUSE_EVENT_DATA *m);
 /* the page with the keys (a pane, an iframe, else w's own), its widget
  * in *pw when it isn't w's (left alone then) */
 CTUI_WM_PAGE *ctui_wm_webview_focus(CTUI_WM_WEBVIEW *w, CTUI_WIDGET **pw);

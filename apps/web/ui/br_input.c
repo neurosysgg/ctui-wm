@@ -410,7 +410,7 @@ int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     /* the dev console open: the element clicked is the tree's cursor */
     ctui_wm_inspector_pick(ctui_wm_page_node_at(p, pw, m->row, m->col));
   }
-  int what = ctui_wm_page_mouse(p, pw, m);
+  int what = ctui_wm_webview_mouse(&g_wv, &g_page_w, &p, pw, m);
   ctui_wm_web_br_did(what);
   if (m->action == CTUI_MOUSE_SCROLL_UP ||
       m->action == CTUI_MOUSE_SCROLL_DOWN) {
