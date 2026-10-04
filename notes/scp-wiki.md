@@ -300,6 +300,19 @@ Each step stands on its own. Each one makes more of the wiki readable.
 - **Later or never**: jQuery (j3), audio (`new Audio` could go through
   the existing players), canvas (a picture we draw with kitty's
   graphics, as for images: a study of its own).
+- **v2c's first piece built** (session 145; PLAN.md "Web v2", set 4):
+  quickjs-ng as `plugins/qjs.so` (vendored, MIT + Unicode V3:
+  docs/third-party.md), the page as scripts see it in JavaScript
+  (`plugins/qjs/prelude.js`) over an engine-agnostic host table
+  (plugin.h's script slot, `src/webview/scripts.c`), the blocks recognised
+  by their document's address (`*.wdfiles.com/local--html/PAGE/HASH/HOST/`,
+  where the wiki's `/PAGE/html/HASH` redirects), asked each time,
+  dialogs modal through ctui's new `ctui_app_run_until()`. The 23 frames
+  of the pages listed in 3 (fetched again, run headless with answered
+  dialogs and every control clicked): 22 load with no error and answer
+  their controls (SCP-245's password opens SCP-245-1-A as in a browser);
+  SCP-5921 needs jQuery and MathJax from CDNs (linked scripts, not
+  fetched yet: j3's).
 
 **Triaged** (session 143, PLAN.md "ctui-web as a 90s browser" > "Web
 v2"): a cleanup pass first (set 0), then v2a, v2b with the restyle
@@ -314,10 +327,13 @@ ts-engine's s0 as a step of its own, then v2c.
 - [x] k1/k2 keyed to Wikidot only, or a small table of "site widgets"
       (MediaWiki's collapsibles and tabs look much the same): a small
       table with one Wikidot row (session 143).
-- [ ] v2c's policy: Wikidot `[[html]]` frames only, or a per-site
-      switch from the start.
-- [ ] `localStorage` for frames: kept per origin (some entries remember
-      progress) or per session (js-subset has the same question).
+- [x] v2c's policy: Wikidot `[[html]]` frames only, or a per-site
+      switch from the start: **the frames only for now**, and **asked
+      every time** (the user, session 145: in principle scripts should
+      run everywhere, behind that question; scoped to the frames first).
+- [x] `localStorage` for frames: kept per origin (some entries remember
+      progress) or per session: **per session for now** (the user,
+      session 145).
 
 Recipe (scratchpad, not kept): fetch the series I-IX index pages, take
 22 random `/scp-NNN` links from each, plus the `interactive` tag page's

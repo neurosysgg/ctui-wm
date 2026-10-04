@@ -374,6 +374,21 @@ static int control_says(CTUI_WM_PAGE *p, int ln, char *what, size_t cap) {
                                                   "shows it");
     return 1;
   }
+  static const char *const forms[] = {"input", "select",  "textarea", "button",
+                                      "label", "summary", NULL};
+  int form = 0;
+  for (int i = 0; forms[i]; i++) {
+    form |= !strcmp(nm, forms[i]);
+  }
+  if (!form) {
+    /* what a page's script listens to clicks on (its scripts run) */
+    CTUI_WM_BUF t = {0};
+    ctui_wm_dom_text(d, e, &t, 40);
+    snprintf(what, cap, "\"%s\": the page's script does what a click does",
+             t.s ? t.s : "");
+    free(t.s);
+    return 1;
+  }
   if (!strcmp(nm, "summary")) {
     int open = ctui_wm_dom_attr(d, d->nodes[e].parent, "open") != NULL;
     snprintf(what, cap,
@@ -403,6 +418,9 @@ static int control_says(CTUI_WM_PAGE *p, int ln, char *what, size_t cap) {
     snprintf(what, cap, "a radio button: Enter or a click chooses it");
   } else if (!strcasecmp(t, "reset")) {
     snprintf(what, cap, "Reset: the form back as it came");
+  } else if (!strcasecmp(t, "button")) {
+    /* one only a script makes do something (a control when they run) */
+    snprintf(what, cap, "a button: the page's script does what it does");
   } else if (!strcasecmp(t, "submit") || !strcasecmp(t, "image")) {
     snprintf(what, cap, "Submit: sends the form to %s",
              ctui_wm_page_resolve(p, action ? action : "", abs, sizeof abs) == 0

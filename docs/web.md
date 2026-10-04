@@ -13,7 +13,8 @@ Netscape Navigator 2-3 as the model -- with today's CSS where cells can
 follow it (flex, grid, `calc()`), pictures, frames and iframes, forms
 with cookies and POST, local files, a home page of your own, bookmarks
 (cascading folders, imported from Firefox / Zen) and the dev console.
-Pages are read, never run: no JavaScript.
+Pages are read, not run -- except, when you say so each time, the SCP
+wiki's authors' own frames (below, "Scripts").
 
 The other apps showing HTML draw it the same way, through one shared
 page view (`src/webview/webview.h`): [ctui-mail](mail.md)'s mails (remote
@@ -391,7 +392,28 @@ page): it scrolls on its own, its links open in it, those aimed at
 back empty or fails -- players, maps, ads, the JavaScript ones -- is its
 link line, `[embedded: ...]`, as are those past the first eight, an
 iframe's own iframes, and all of them without the look. An iframe of a
-page from the net never shows a file of yours.
+page from the net never shows a file of yours. A Wikidot `[[html]]`
+block's box is as long as its page (what Wikidot's own script does in a
+browser): it doesn't scroll inside, the page round it does.
+
+**Scripts** (web v2 set 4): pages' JavaScript isn't run, with one
+exception for now -- an author's `[[html]]` block on a Wikidot wiki (the
+SCP wiki's password checks, quizzes, "enter the code" entries: its
+document on the wiki's `wdfiles.com` host, in a frame of the page or
+opened from its link line). When a page shows one with scripts, a box
+asks **each time**: *Run* or *Not now*. Run, and its scripts run on
+quickjs-ng (`plugins/qjs.so`, loaded then): what they change on the
+frame shows at once, a click or a key reaches their listeners (which may
+cancel what it would do), a button that only a script uses
+(`type=button`) is a stop for Tab, their timers tick (on ctui-web's clock,
+an eighth of a second), `alert()` / `confirm()` / `prompt()` are boxes
+the script waits on, a page they open (`window.open`) is shown in the
+window once they're done. Each script's run has a second at most (an
+endless loop is stopped, the next script still runs); errors and
+`console.log` go to the dev console. They have no network (`fetch` and
+XHR don't exist), no cookies, and `localStorage` lasts only the session
+(by site). Wikidot's own frame-height script is skipped; a script the
+frame links to (`src=`) isn't fetched yet.
 
 | Key | |
 | --- | --- |

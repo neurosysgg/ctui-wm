@@ -407,6 +407,14 @@ Three hosts, three different answers:
   simplified against the DOM: every event bubbles (focus / blur too),
   no capture phase, no `[tabindex]` stops on elements that aren't
   links or controls.
+- **s1 / s2, a first version built** (session 145, for the SCP frames):
+  the host table in `src/base/plugin.h` (`CTUI_WM_SCRIPT_HOST`: nodes as
+  64-bit `{slot, gen}` handles, strings malloc'd, events, timers,
+  dialogs, storage), implemented over a page in `src/webview/scripts.c`;
+  QuickJS-ng behind it in `plugins/qjs` with the web's DOM names written
+  in JavaScript on a few natives (`prelude.js`) -- the "second façade"
+  below, done first since web JavaScript is what runs. No `ctui.d.ts`
+  or bindgen yet: that's the own-documents host's.
 - **s1. The binding layer** (~1 session): `src/script/`'s C API,
   `ctui.d.ts` by hand, `tools/bindgen.py` checking it in `make lint`.
 - **s2. QuickJS behind it** (~1-2 sessions): `plugins/qjs.so`, our

@@ -1,0 +1,22 @@
+#ifndef CTUI_WM_QJS_JSDOM_H
+#define CTUI_WM_QJS_JSDOM_H
+
+#include "base/plugin.h"
+
+/* A page's scripts on quickjs-ng (plugin.h's script slot): the engine, a
+ * few native functions onto the host's table (__host.*), and the page as
+ * JavaScript sees it -- document, elements, events, timers, storage,
+ * dialogs -- written in JavaScript on top of them (prelude.js, built in).
+ * Kept apart from plugin.c so the tests link it without dlopen. */
+
+CTUI_WM_SCRIPT *ctui_wm_qjs_open(const CTUI_WM_SCRIPT_HOST *host,
+                                 int budget_ms);
+int ctui_wm_qjs_run(CTUI_WM_SCRIPT *s, const char *src, size_t n,
+                    const char *name);
+int ctui_wm_qjs_hear(CTUI_WM_SCRIPT *s, int cookie, const char *type,
+                     CTUI_WM_SCRIPT_NODE target, CTUI_WM_SCRIPT_NODE current,
+                     const char *key);
+void ctui_wm_qjs_timer(CTUI_WM_SCRIPT *s, int cookie);
+void ctui_wm_qjs_close(CTUI_WM_SCRIPT *s);
+
+#endif

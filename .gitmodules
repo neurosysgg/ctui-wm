@@ -4,3 +4,6 @@
 [submodule "c-udsp"]
 	path = c-udsp
 	url = https://github.com/neurosysgg/c-udsp.git
+[submodule "quickjs"]
+	path = quickjs
+	url = https://github.com/quickjs-ng/quickjs.git

@@ -41,7 +41,9 @@ home page: its made-up elements expanded, the recent pages' file,
 about:search), dom (the element tree changed: nodes
 made, put in, moved, taken out, texts and attributes set, listeners
 hearing events and changing it as they hear, then the page made again
-from it and laid out, each cell's element asked).
+from it and laid out, each cell's element asked), scripts (a page's
+scripts on quickjs-ng through the host's table: the page's HTML and a
+script, run, timers fired, the result laid out).
 """
 import argparse
 import glob
@@ -466,6 +468,27 @@ def seeds(name):
                  b"@font-face{x:y}@keyframes k{from{a:b}}/* c */ p{&:hover"
                  b"{x:y}}",
                  bytes([0 | 5 << 2]) + b"plain\ttext\r\nlines  here"])
+    if name == "scripts":
+        js = [b"document.getElementById('a').textContent = 'x';"
+              b"for (const e of document.querySelectorAll('*'))"
+              b" e.classList.toggle('y');",
+              b"const d = document.createElement('div'); let c = d;"
+              b"for (let i = 0; i < 400; i++) { const n ="
+              b" document.createElement('b'); c.appendChild(n); c = n; }"
+              b"document.body.appendChild(d);",
+              b"document.body.innerHTML = '<p onclick=\"this.remove()\">"
+              b"<a href=x>l</a></p>' + document.body.innerHTML;"
+              b"setInterval(() => document.title += 'x', 1);",
+              b"const a = document.getElementById('a'); a.remove();"
+              b"a.textContent = 'gone'; document.body.prepend(a);"
+              b"a.style.cssText = 'color:red;display:none';"
+              b"a.setAttribute('x y', 1); document.querySelector('[[');",
+              b"localStorage.k = prompt('q', 'v'); alert(confirm('c'));"
+              b"addEventListener('load', () => { throw new Error('e'); });"
+              b"while (true) {}"]
+        return [b"<p id=a>text</p><ul><li>1<li>2</ul><form><input "
+                b"type=button onclick='alert(1)' value=go></form>\0" + j
+                for j in js]
     if name == "dom":
         pages = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "pages",
                                               "*.html")))

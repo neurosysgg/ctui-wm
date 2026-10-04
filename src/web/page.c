@@ -354,6 +354,7 @@ int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
   const char *type = s->type;
   show_begin(p, top, sel);
   p->focus.node = -1; /* a new tree */
+  p->trees++;
   char ext[8];
   ext_of(s->url, ext, sizeof ext);
   CTUI_WM_BUF u = {0};
@@ -383,7 +384,12 @@ int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
     LINKED l = {.p = p, .info = &info};
     /* the app's own pages (about:) are shown whole: their forms are the
      * point */
-    int reader = p->reader && strncasecmp(s->url, "about:", 6);
+    if (p->form_body != s->body) {
+      /* another document: its scripts aren't let run until said again */
+      p->scripted = 0;
+    }
+    /* a scripted page is shown whole: its forms are its point too */
+    int reader = p->reader && strncasecmp(s->url, "about:", 6) && !p->scripted;
     if (p->form_body != s->body || p->form_reader != reader) {
       /* another document: its controls as it has them */
       ctui_wm_markup_state_clear(&p->form);
@@ -392,6 +398,7 @@ int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
       p->field = -1;
     }
     ctui_wm_markup_state_target(&p->form, frag_of(s->url));
+    p->form.scripted = p->scripted;
     doc = ctui_wm_markup_page_as(
         u.s, u.len, reader, &info,
         &(CTUI_WM_CSS_LINKED){.get = ctui_wm_page_linked_get, .ctx = &l},
@@ -1150,6 +1157,9 @@ int ctui_wm_page_mouse(CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
     int node = ctui_wm_page_node_at(p, self, m->row, m->col);
     if (node >= 0 && !ctui_wm_page_fire(p, "click", node, NULL)) {
       return CTUI_WM_PAGE_DONE;
+    }
+    if (p->restyle) {
+      return CTUI_WM_PAGE_DONE; /* a listener changed the page: drawn */
     }
   }
   return r ? CTUI_WM_PAGE_DONE : CTUI_WM_PAGE_NONE;

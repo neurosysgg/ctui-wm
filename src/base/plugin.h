@@ -8,6 +8,7 @@
 
 #include <poll.h>
 #include <stddef.h>
+#include <stdint.h>
 
 /* Plugins: shared objects (plugins/NAME.so, installed in
  * <prefix>/lib/ctui-wm/) loaded with dlopen() when something needs them,
@@ -195,6 +196,115 @@ typedef struct {
                 int *h, int *nw, int *nh, char *err, size_t err_cap);
 } CTUI_WM_IMAGE_OPS;
 
+/* A page's scripts (the `script` slot, plugins/qjs: quickjs-ng; web v2
+ * set 4). The plugin is the engine and the JavaScript side of the page
+ * (document, elements, events, timers, dialogs, storage); all it does to
+ * the page goes through the host's table below, which is engine-agnostic
+ * (ts-engine.md's s1): the page's tree, its listeners and timers, the
+ * user's dialogs stay the host's. Uses nothing of the host's (like
+ * `net`): strings come back malloc'd, the plugin free()s them. */
+
+/* a node of the host's page: its slot and generation (dom.h's ref),
+ * packed; 0 none. One that's gone answers kind() 0, and everything about
+ * it nothing. */
+typedef uint64_t CTUI_WM_SCRIPT_NODE;
+
+enum {
+  CTUI_WM_SCRIPT_GONE = 0,
+  CTUI_WM_SCRIPT_ELEMENT = 1, /* the DOM's nodeType numbers */
+  CTUI_WM_SCRIPT_TEXT = 3,
+  CTUI_WM_SCRIPT_DOCUMENT = 9,
+};
+
+/* a node's relative (rel()) */
+enum {
+  CTUI_WM_SCRIPT_PARENT,
+  CTUI_WM_SCRIPT_FIRST,
+  CTUI_WM_SCRIPT_LAST,
+  CTUI_WM_SCRIPT_NEXT,
+  CTUI_WM_SCRIPT_PREV,
+};
+
+/* what a script tells the user (log()) */
+enum { CTUI_WM_SCRIPT_LOG, CTUI_WM_SCRIPT_WARN, CTUI_WM_SCRIPT_ERROR };
+
+typedef struct {
+  void *ctx;
+  /* the tree: the document, a node's kind, its name (lower case;
+   * malloc'd), an element by id, a selector's first / all matches below
+   * root (into out, at most cap; how many, -1 for a bad selector), a
+   * relative (CTUI_WM_SCRIPT_PARENT...) */
+  CTUI_WM_SCRIPT_NODE (*document)(void *ctx);
+  int (*kind)(void *ctx, CTUI_WM_SCRIPT_NODE n);
+  char *(*name)(void *ctx, CTUI_WM_SCRIPT_NODE n);
+  CTUI_WM_SCRIPT_NODE (*by_id)(void *ctx, const char *id);
+  int (*query)(void *ctx, CTUI_WM_SCRIPT_NODE root, const char *sel,
+               CTUI_WM_SCRIPT_NODE *out, int cap);
+  CTUI_WM_SCRIPT_NODE (*rel)(void *ctx, CTUI_WM_SCRIPT_NODE n, int which);
+  /* an attribute (malloc'd; NULL none), set (value NULL: removed): 0 or
+   * -1; the names it has, NUL after each, an empty one at the end */
+  char *(*attr)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *name);
+  int (*set_attr)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *name,
+                  const char *value);
+  char *(*attr_names)(void *ctx, CTUI_WM_SCRIPT_NODE n);
+  /* textContent and innerHTML, read (malloc'd) and written (0 or -1:
+   * HTML parsed by the host's parser, as a fragment) */
+  char *(*text)(void *ctx, CTUI_WM_SCRIPT_NODE n);
+  int (*set_text)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *text);
+  char *(*html)(void *ctx, CTUI_WM_SCRIPT_NODE n);
+  int (*set_html)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *html);
+  /* made (detached), put in (before 0: at the end), taken out */
+  CTUI_WM_SCRIPT_NODE (*create)(void *ctx, const char *tag);
+  CTUI_WM_SCRIPT_NODE (*create_text)(void *ctx, const char *text);
+  int (*insert)(void *ctx, CTUI_WM_SCRIPT_NODE n, CTUI_WM_SCRIPT_NODE parent,
+                CTUI_WM_SCRIPT_NODE before);
+  int (*remove)(void *ctx, CTUI_WM_SCRIPT_NODE n);
+  /* events: type on n heard, the script's hear() called with cookie;
+   * unlisten() takes the same */
+  int (*listen)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *type, int cookie);
+  void (*unlisten)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *type,
+                   int cookie);
+  /* a timer: the script's timer() with cookie after ms (again every ms
+   * when repeat); its id (> 0), or -1. clear_timer() stops one */
+  int (*set_timer)(void *ctx, int ms, int repeat, int cookie);
+  void (*clear_timer)(void *ctx, int id);
+  /* the user, who answers before the call returns (a modal box): alert,
+   * confirm (1 OK), prompt (the text malloc'd; NULL: cancelled) */
+  void (*alert)(void *ctx, const char *msg);
+  int (*confirm)(void *ctx, const char *msg);
+  char *(*prompt)(void *ctx, const char *msg, const char *def);
+  /* localStorage (the host's to keep: the session, for now) */
+  char *(*store_get)(void *ctx, const char *key);
+  void (*store_set)(void *ctx, const char *key, const char *value);
+  void (*log)(void *ctx, int level, const char *msg);
+  /* a page to show (window.open(), a location set): the host's to open
+   * (or not), url as the script wrote it */
+  void (*go)(void *ctx, const char *url);
+} CTUI_WM_SCRIPT_HOST;
+
+typedef struct CTUI_WM_SCRIPT CTUI_WM_SCRIPT;
+
+/* the outcome of an event a script heard (hear()'s, bits) */
+enum { CTUI_WM_SCRIPT_CANCEL = 1, CTUI_WM_SCRIPT_STOP = 2 };
+
+typedef struct {
+  /* an engine for one page (one frame's document), host kept: each run
+   * of its code at most budget_ms (then stopped, an error logged); NULL
+   * without memory */
+  CTUI_WM_SCRIPT *(*open)(const CTUI_WM_SCRIPT_HOST *host, int budget_ms);
+  /* src (n bytes) run as a classic script named name (errors' file):
+   * 0, or -1 (its error logged through the host) */
+  int (*run)(CTUI_WM_SCRIPT *s, const char *src, size_t n, const char *name);
+  /* an event its listener cookie (listen()) hears: type at target, now
+   * at current; key a keydown's (else NULL). CTUI_WM_SCRIPT_* bits */
+  int (*hear)(CTUI_WM_SCRIPT *s, int cookie, const char *type,
+              CTUI_WM_SCRIPT_NODE target, CTUI_WM_SCRIPT_NODE current,
+              const char *key);
+  /* timer cookie (set_timer()) is due */
+  void (*timer)(CTUI_WM_SCRIPT *s, int cookie);
+  void (*close)(CTUI_WM_SCRIPT *s);
+} CTUI_WM_SCRIPT_OPS;
+
 /* a Mozilla profile's secrets (the `moz` slot, plugins/moz: NSS), for
  * ctui-mail's accounts (Thunderbird's) and later the password manager (a
  * browser's). Finding the profile and reading its logins.json are
@@ -293,6 +403,8 @@ typedef struct {
   const CTUI_WM_IMAGE_OPS *image;
   /* a Mozilla profile's bookmarks and history (ctui-web's import) */
   const CTUI_WM_PLACES_OPS *places;
+  /* a page's scripts (ctui-web's frames) */
+  const CTUI_WM_SCRIPT_OPS *script;
 } CTUI_WM_PLUGIN;
 
 /* how a plugin fills in the fields every one has */

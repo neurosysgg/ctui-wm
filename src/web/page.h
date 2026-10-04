@@ -174,6 +174,14 @@ typedef struct {
   /* the element the focus is on (the selected link's: page_events.c), a
    * ref into the shown document's tree; node -1 none */
   CTUI_WM_DOM_REF focus;
+  /* its scripts run (the app let them, web v2 set 4): the document is
+   * shown whole, never as "an app" (markup.h's state); back to 0 when
+   * another document is shown */
+  int scripted;
+  /* trees made: one more each time the document is parsed (not on a
+   * restyle, which keeps its tree) -- what holds nodes of the shown tree
+   * (a page's scripts) knows it went */
+  unsigned trees;
   int app;     /* the document is an app (markup.h's CTUI_WM_MARKUP_PAGE) */
   int restyle; /* the state changed: parsed again when next drawn
                 * (ctui_wm_page_settle()), where it is (1) or at the

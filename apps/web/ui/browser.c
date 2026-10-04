@@ -25,6 +25,7 @@
 
 CTUI_WM_APPSHELL *g_sh;
 CTUI_APP g_app;
+CTUI_SCREEN *g_screen;
 CTUI_WIDGET g_bar_w, g_page_w, g_tree_w, g_status_w;
 CTUI_WM_WEBVIEW g_wv;
 CTUI_WM_VISITED g_visited;
@@ -408,6 +409,8 @@ static int on_tick(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     g_frame++;
     changed = 1;
   }
+  /* the page's scripts: asked about, their timers */
+  changed |= ctui_wm_web_br_scripts_tick();
   /* a <blink> or <marquee> shown: on with them */
   return changed || ctui_wm_webview_moving(&g_wv);
 }
@@ -474,6 +477,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   int rows, cols;
   ctui_get_termsize(&rows, &cols);
   CTUI_SCREEN *screen = ctui_screen_create(rows, cols);
+  g_screen = screen;
   look_colours();
   g_bar_w = ctui_widget_make(0, 0, 0, 0, NULL, ctui_wm_web_br_bar_render,
                              ctui_wm_web_br_bar_layout);
@@ -535,6 +539,7 @@ int ctui_wm_web_browser(CTUI_WM_APPSHELL *sh, const CTUI_WM_NET_OPS *net,
   ctui_app_run(&g_app, screen, 0);
 
   ctui_wm_inspector_free();
+  ctui_wm_web_br_scripts_free();
   free(g_bar_under.put);
   free(g_bar_under.next);
   free(g_status_under.put);

@@ -126,6 +126,8 @@ void ctui_wm_markup_view_place(CTUI_WM_MARKUP_VIEW *v, int top, int sel) {
   if (v->width == 0) {
     v->goto_top = top >= 0 ? top + 1 : 1;
     v->goto_anchor[0] = '\0';
+    /* read before the layout (a framed page's draw keeps it): already so */
+    v->top = top >= 0 ? top : 0;
   } else {
     scroll_to(v, top);
   }
@@ -910,30 +912,38 @@ void ctui_wm_markup_view_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   ctui_wm_markup_view_draw(self->widget_data, self, comp);
 }
 
-void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
-                              CTUI_COMPOSITOR *comp) {
+int ctui_wm_markup_view_ready(CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self) {
   if (v->doc == NULL || self->w < 1) {
-    return;
+    return -1;
   }
   const CTUI_STYLE *st = ctui_style_of(v->style);
   /* a scrollbar takes the last column: laid out a column narrower when
    * the whole width holds more than the pane shows */
-  int can = self->w > 1 && self->h > 0 && st->control;
+  int can = self->w > 1 && self->h > 0 && st->control && !v->nobar;
   if (v->laid_controls != v->controls) {
     v->width = 0; /* chips or box drawing: laid out again */
   }
   if (v->width != self->w && (!can || v->width != self->w - 1) &&
       lay_out(v, self->w) < 0) {
-    return;
+    return -1;
   }
   if (can && v->width == self->w && v->lines.nlines > self->h &&
       lay_out(v, self->w - 1) < 0) {
-    return;
+    return -1;
   }
   if (v->width == self->w - 1 && (!can || v->lines.nlines <= self->h) &&
       lay_out(v, self->w) < 0) {
+    return -1;
+  }
+  return 0;
+}
+
+void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
+                              CTUI_COMPOSITOR *comp) {
+  if (ctui_wm_markup_view_ready(v, self) != 0) {
     return;
   }
+  const CTUI_STYLE *st = ctui_style_of(v->style);
   int w = v->width;
   v->bar_shown = w < self->w;
   v->page = self->h;

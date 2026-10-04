@@ -4,6 +4,7 @@
 #include "webview/iframes.h"
 
 #include "webview/pagectl.h"
+#include "webview/scripts.h"
 #include "widgets/drawn.h"
 
 #include <stdlib.h>
@@ -16,16 +17,31 @@
 typedef struct {
   CTUI_WM_PAGE page;
   CTUI_WIDGET w; /* where it was last drawn (screen cells), 0 x 0 none */
+  /* the same, its box's rows scrolled away above the screen counted in
+   * (they're its page's first rows): what the pointer is matched on */
+  CTUI_WIDGET hit;
   CTUI_WM_DRAWN_UNDER under;
   int loaded; /* its first page came (or failed): judged once */
   int text;   /* empty or failed: its link line instead */
+  CTUI_WM_SCRIPTS_SLOT scripts; /* web v2 set 4 */
+  /* its <iframe>'s src as written, and which of the iframes naming it
+   * it is (0 the first): how its box is found in the page's layout,
+   * which may show other iframes than when it was made (a restyle at
+   * another width: @media) */
+  char *src;
+  int same;
 } IFRAME;
 
 static CTUI_WM_PANES_OPS g_ops;
 static IFRAME *g_f;
 static int g_n, g_focus = -1;
-/* what they were made for: the top page's document */
+/* frames made anew (drop()): a loop running a frame's scripts stops when
+ * a dialog of theirs let the top page move on meanwhile */
+static unsigned g_made;
+/* what they were made for: the top page's document, and whether it was
+ * shown in reader mode (its iframes are others then: none, often) */
 static const char *g_of_body, *g_of_url;
+static int g_of_reader;
 
 void ctui_wm_iframes_init(const CTUI_WM_PANES_OPS *ops) { g_ops = *ops; }
 
@@ -37,6 +53,8 @@ void ctui_wm_iframes_restyle(void) {
 
 static void drop(void) {
   for (int i = 0; i < g_n; i++) {
+    free(g_f[i].src);
+    ctui_wm_scripts_slot_drop(&g_f[i].scripts);
     ctui_wm_drawn_under_clear(&g_f[i].under);
     free(g_f[i].under.put);
     free(g_f[i].under.next);
@@ -46,6 +64,7 @@ static void drop(void) {
   g_f = NULL;
   g_n = 0;
   g_focus = -1;
+  g_made++;
 }
 
 void ctui_wm_iframes_free(void) {
@@ -75,6 +94,48 @@ static int nth_iframe(const CTUI_WM_MARKUP *m, int k) {
   return -1;
 }
 
+/* how many iframes of m before picture i have the same src */
+static int same_before(const CTUI_WM_MARKUP *m, int i) {
+  const CTUI_WM_MARKUP_IMAGE *im;
+  ctui_wm_markup_images(m, &im);
+  int n = 0;
+  for (int k = 0; k < i; k++) {
+    n +=
+        im[k].iframe && im[i].src && im[k].src && !strcmp(im[k].src, im[i].src);
+  }
+  return n;
+}
+
+/* the frame made for m's picture i (an iframe), -1 none */
+static int frame_of(const CTUI_WM_MARKUP *m, int i) {
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = m ? ctui_wm_markup_images(m, &im) : 0;
+  if (i < 0 || i >= n || !im[i].iframe || !im[i].src) {
+    return -1;
+  }
+  int same = same_before(m, i);
+  for (int k = 0; k < g_n; k++) {
+    if (g_f[k].src && !strcmp(g_f[k].src, im[i].src) && g_f[k].same == same) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+/* frame k's picture (its box) in m, -1 none: not laid out there */
+static int img_of(const CTUI_WM_MARKUP *m, int k) {
+  const CTUI_WM_MARKUP_IMAGE *im;
+  int n = m ? ctui_wm_markup_images(m, &im) : 0;
+  const IFRAME *f = &g_f[k];
+  for (int i = 0, same = 0; f->src && i < n; i++) {
+    if (im[i].iframe && im[i].src && !strcmp(im[i].src, f->src) &&
+        same++ == f->same) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 /* 1 if m shows nothing: no run with a letter in it */
 static int empty(const CTUI_WM_MARKUP *m) {
   CTUI_WM_MARKUP_LINES l = {0};
@@ -94,11 +155,13 @@ static int empty(const CTUI_WM_MARKUP *m) {
 
 int ctui_wm_iframes_sync(CTUI_WM_PAGE *top) {
   int changed = 0;
-  if (top->cur.body != g_of_body || top->cur.url != g_of_url) {
+  if (top->cur.body != g_of_body || top->cur.url != g_of_url ||
+      top->reader != g_of_reader) {
     changed = g_n != 0;
     drop();
     g_of_body = top->cur.body;
     g_of_url = top->cur.url;
+    g_of_reader = top->reader;
     int n = 0;
     while (top->iframes && !top->source && top->view.doc &&
            nth_iframe(top->view.doc, n) >= 0) {
@@ -121,7 +184,10 @@ int ctui_wm_iframes_sync(CTUI_WM_PAGE *top) {
       f->page.aim = aim;
       f->page.aim_ctx = f;
       char url[4096];
-      const char *src = im[nth_iframe(top->view.doc, k)].src;
+      int i = nth_iframe(top->view.doc, k);
+      const char *src = im[i].src;
+      f->src = src ? strdup(src) : NULL;
+      f->same = same_before(top->view.doc, i);
       if (ctui_wm_page_resolve(top, src, url, sizeof url) != 0 ||
           !ctui_wm_page_may_load(top, url) ||
           ctui_wm_page_open(&f->page, url) != 0) {
@@ -136,16 +202,14 @@ int ctui_wm_iframes_sync(CTUI_WM_PAGE *top) {
   int nim = top->iframes && top->view.doc
                 ? ctui_wm_markup_images(top->view.doc, &im)
                 : 0;
-  for (int i = 0, k = 0; i < nim; i++) {
-    if (!im[i].iframe) {
-      continue;
-    }
-    if (im[i].iframe == CTUI_WM_MARKUP_IFRAME_BOX &&
-        (k >= g_n || g_f[k].text)) {
+  for (int i = 0; i < nim; i++) {
+    int k = im[i].iframe == CTUI_WM_MARKUP_IFRAME_BOX
+                ? frame_of(top->view.doc, i)
+                : 0;
+    if (im[i].iframe == CTUI_WM_MARKUP_IFRAME_BOX && (k < 0 || g_f[k].text)) {
       ctui_wm_markup_iframe_text(top->view.doc, i);
       relaid = 1;
     }
-    k++;
   }
   if (relaid) {
     ctui_wm_markup_view_relayout(&top->view);
@@ -156,6 +220,21 @@ int ctui_wm_iframes_sync(CTUI_WM_PAGE *top) {
   return changed || relaid;
 }
 
+/* a Wikidot [[html]] block's box as high as its page is long, as
+ * Wikidot's own script (which isn't run) makes it: no scrolling inside.
+ * Its page laid out at the box's width now: top laid out again when that
+ * changes the box */
+static void fit(CTUI_WM_PAGE *top, int img, const CTUI_WM_MARKUP_FRAME *box,
+                const CTUI_WM_PAGE *p) {
+  int rows = p->view.lines.nlines;
+  if (!p->view.nobar || !p->view.width || rows <= 0 ||
+      rows == box->last - box->first + 1) {
+    return;
+  }
+  ctui_wm_markup_iframe_rows(top->view.doc, img, rows);
+  ctui_wm_markup_view_relayout(&top->view);
+}
+
 void ctui_wm_iframes_draw(CTUI_WM_PAGE *top, CTUI_WIDGET *self,
                           CTUI_COMPOSITOR *comp, uint32_t paper,
                           long long clock_ms) {
@@ -163,7 +242,7 @@ void ctui_wm_iframes_draw(CTUI_WM_PAGE *top, CTUI_WIDGET *self,
   for (int k = 0; k < g_n; k++) {
     IFRAME *f = &g_f[k];
     f->w.x = f->w.y = f->w.w = f->w.h = 0;
-    int img = f->text ? -1 : nth_iframe(v->doc, k);
+    int img = f->text ? -1 : img_of(v->doc, k);
     const CTUI_WM_MARKUP_FRAME *box = NULL;
     for (int i = 0; img >= 0 && i < v->lines.nframes && !box; i++) {
       const CTUI_WM_MARKUP_FRAME *b = &v->lines.frames[i];
@@ -186,15 +265,25 @@ void ctui_wm_iframes_draw(CTUI_WM_PAGE *top, CTUI_WIDGET *self,
     f->w.w = cols;
     f->w.h = last - first + 1;
     ctui_widget_init(&f->w, comp);
+    f->hit = f->w;
+    f->hit.y -= first - box->first;
+    f->hit.h += first - box->first;
     CTUI_WM_PAGE *p = &f->page;
     p->view.clock_ms = clock_ms;
     if (p->view.doc) {
       ctui_wm_page_settle(p);
+      /* a Wikidot [[html]] block is as long as its page (fit()): no
+       * scrollbar in it, partly shown or not */
+      p->view.nobar = p->cur.url && ctui_wm_scripts_wikidot_block(p->cur.url);
+      /* laid out first (a restyle left it to the draw): the place it keeps
+       * is what's moved past the box's hidden rows */
+      ctui_wm_markup_view_ready(&p->view, &f->w);
       /* the box's top scrolled away: the page's from as far down */
       int top_was = p->view.top;
       p->view.top += first - box->first;
       ctui_wm_pagectl_draw(&p->view, &f->w, comp, &f->under, paper);
       p->view.top = top_was;
+      fit(top, img, box, p);
       continue;
     }
     ctui_wm_drawn_under_clear(&f->under);
@@ -249,7 +338,8 @@ CTUI_WM_PAGE *ctui_wm_iframes_at(int row, int col, CTUI_WIDGET **w, int focus) {
         g_focus = i;
       }
       if (w) {
-        *w = &f->w;
+        /* a click on its page's row as drawn: from the box's real top */
+        *w = &f->hit;
       }
       return &f->page;
     }
@@ -304,4 +394,34 @@ void ctui_wm_iframes_stop(void) {
   for (int i = 0; i < g_n; i++) {
     ctui_wm_page_stop_all(&g_f[i].page);
   }
+}
+
+/* --- their scripts (web v2 set 4) --- */
+
+int ctui_wm_iframes_scripts_waiting(void) {
+  int n = 0;
+  for (int i = 0; i < g_n; i++) {
+    n += g_f[i].loaded &&
+         ctui_wm_scripts_slot_judge(&g_f[i].scripts, &g_f[i].page);
+  }
+  return n;
+}
+
+void ctui_wm_iframes_scripts_decide(int yes, const CTUI_WM_SCRIPT_OPS *ops,
+                                    const CTUI_WM_SCRIPT_UI *ui) {
+  unsigned made = g_made;
+  for (int i = 0; i < g_n && g_made == made; i++) {
+    ctui_wm_scripts_slot_decide(&g_f[i].scripts, &g_f[i].page, yes, ops, ui);
+  }
+}
+
+long ctui_wm_iframes_scripts_tick(long long now_ms, int *fired) {
+  long next = -1;
+  unsigned made = g_made;
+  for (int i = 0; i < g_n && g_made == made; i++) {
+    long w =
+        ctui_wm_scripts_slot_tick(&g_f[i].scripts, &g_f[i].page, now_ms, fired);
+    next = w >= 0 && (next < 0 || w < next) ? w : next;
+  }
+  return next;
 }

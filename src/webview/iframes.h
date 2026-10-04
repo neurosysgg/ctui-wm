@@ -2,6 +2,7 @@
 #define CTUI_WM_APP_IFRAMES_H
 
 #include "webview/panes.h"
+#include "webview/scripts.h"
 
 #include "web/fetch.h"
 #include "web/page.h"
@@ -54,5 +55,19 @@ int ctui_wm_iframes_loading(long long *got, long long *total);
 int ctui_wm_iframes_moving(void);
 /* every iframe's fetches stopped */
 void ctui_wm_iframes_stop(void);
+
+/* Their scripts (web v2 set 4: webview/scripts.h), only an author's
+ * frame on Wikidot (an [[html]] block, its document on the wiki's
+ * wdfiles.com host), and only when the user says so, each time a page
+ * shows: how many frames with scripts wait for that word */
+int ctui_wm_iframes_scripts_waiting(void);
+/* the word on the waiting ones: run their scripts (yes, on ops' engine,
+ * the user's dialogs ui's) or not, for this showing of the page */
+void ctui_wm_iframes_scripts_decide(int yes, const CTUI_WM_SCRIPT_OPS *ops,
+                                    const CTUI_WM_SCRIPT_UI *ui);
+/* their timers fired (now_ms: a monotonic clock; how many into *fired),
+ * a frame parsed again started over on its new tree: ms until the next
+ * is due, -1 none */
+long ctui_wm_iframes_scripts_tick(long long now_ms, int *fired);
 
 #endif

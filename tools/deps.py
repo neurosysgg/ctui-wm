@@ -8,8 +8,8 @@
 
 A module is a directory: src/base, src/zone, src/widgets, ..., src (the
 top level's few), src/main (main.c: may use everything), plugins/NAME,
-apps/NAME (the tested logic), apps/NAME/ui (the screen). ctui, c-udsp
-and gen (the Wayland glue) are outside, allowed everywhere; tests/ and
+apps/NAME (the tested logic), apps/NAME/ui (the screen). ctui, c-udsp,
+quickjs and gen (the Wayland glue) are outside, allowed everywhere; tests/ and
 tools/ include whatever they test.
 
 Checks:
@@ -41,7 +41,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 SOURCES = ['src/*.[ch]', 'src/*/*.[ch]', 'apps/*/*.[ch]', 'apps/*/ui/*.[ch]',
            'plugins/*/*.[ch]', 'tests/*.[ch]', 'tools/*.c', 'tools/fuzz/*.c']
-OUTSIDE = {'ctui', 'c-udsp', 'gen'}
+OUTSIDE = {'ctui', 'c-udsp', 'quickjs', 'gen'}
 EXEMPT = {'tests', 'tools'}
 
 # module -> the modules it may include (fnmatch patterns; itself and
@@ -126,7 +126,8 @@ def module(path):
 
 
 def search_dirs():
-    return (['src', 'ctui/src', 'gen', 'c-udsp/src', 'apps', 'ctui/tools'] +
+    return (['src', 'ctui/src', 'gen', 'c-udsp/src', 'quickjs', 'apps',
+             'ctui/tools'] +
             sorted(glob.glob('plugins/*/')) + sorted(glob.glob('apps/*/')))
 
 

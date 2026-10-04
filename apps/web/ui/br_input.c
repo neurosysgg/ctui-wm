@@ -316,6 +316,7 @@ static CTUI_WM_PAGE *page_at(int row, int col, CTUI_WIDGET **w, int focus) {
 int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   (void)self;
   const CTUI_MOUSE_EVENT_DATA *m = ev->event_data;
+
   if (g_dlg.open) {
     int r = ctui_dialog_mouse(&g_dlg, m);
     if (r == CTUI_DIALOG_CHOSEN || r == CTUI_DIALOG_CANCEL) {

@@ -346,6 +346,13 @@ closed, as now.
   plus s1's binding layer, with the WebIDL names as the second façade
   that note foresaw): the "has to exist" and "cheap" groups, XHR onto
   fetch.c, timers off ctui's loop, observers as described.
+- **j2, the SCP frames' part built** (session 145; scp-wiki.md v2c):
+  quickjs-ng as `plugins/qjs.so`, the host subset in `prelude.js` (tree
+  and writes, classList / style / dataset, events with on...=, timers,
+  session localStorage, alert / confirm / prompt, window.open), a
+  second per run (the interrupt hook), errors and console into F12.
+  Not yet: linked scripts (`src=`), XHR / fetch, observers, `location`
+  as a real object, events with capture or non-bubbling ones.
 - **j2. QuickJS behind it** (= ts-engine's s2, `plugins/qjs.so`), the
   policy above, a CPU budget per script (the interrupt hook), errors
   into the dev console (F12) that session 128 built. Test corpus: the
@@ -371,12 +378,15 @@ closed, as now.
 
 ## Open
 
-- [ ] Run JS at all in ctui-web (the web-subset decision was no), and
+- [x] Run JS at all in ctui-web (the web-subset decision was no), and
       if so the default: off with per-site opt-in (Chawan's) or the
-      first-party policy on.
+      first-party policy on: **yes, asked every time for now**; in
+      principle everywhere, scoped to the SCP wiki's `[[html]]` frames
+      first (the user, session 145).
 - [ ] One network primitive: XHR in C + fetch as JS, or the reverse.
-- [ ] Storage: persist `localStorage` per origin or keep it per session
-      (privacy; the cookie jar has the same question, 90s step 3).
+- [x] Storage: persist `localStorage` per origin or keep it per session
+      (privacy; the cookie jar has the same question, 90s step 3): **per
+      session for now** (the user, session 145).
 - [ ] The tracker list: a shipped list, or "third party = off" alone.
 
 Measurement recipe (scratchpad, not kept as a tool; say if wanted):

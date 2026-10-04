@@ -2042,6 +2042,167 @@ form: Tab + "abc" fills the first field in place, Tab on keeps it, "x"
 in the second, Esc puts it back; Enter sends `found.html?q=abc&n=hi`;
 with the console open a click on a paragraph makes `<p id="x">` the
 tree's element. User-confirmed ("confirmed working"), committed.
+Committed 916c29e (the user: "confirmed working ... lets commit and carry
+on"; PLAN.md's Web v2 paragraph, misplaced inside item 2 since an earlier
+staging, put back at the top of "Next"). The user's calls for set 4: JS
+asked every time for now, in principle everywhere but scoped to the
+frames first, localStorage per session; QuickJS from quickjs-ng as a
+submodule (asked; "check the licensing": MIT for the engine, the Unicode
+License V3 for its tables, both permissive with notices --
+docs/third-party.md, `make install` puts both notices in the docs).
+Then **set 4's first piece: scripts in the SCP wiki's `[[html]]` blocks**:
+- **The engine**: `quickjs/` (quickjs-ng v0.17.0, submodule) built by
+  our Makefile -- its four engine files only, gnu11, its own warnings --
+  into `plugins/qjs.so` (1.25 MB of code) and nothing else (the scripts
+  test and fuzzer link it directly). tools/deps.py knows it as outside.
+- **The script slot** (`plugin.h`): `CTUI_WM_SCRIPT_OPS` (open with a
+  budget, run, hear an event, a timer due, close) and the host's table
+  `CTUI_WM_SCRIPT_HOST` the engine calls for everything: nodes as 64-bit
+  `{slot, gen}` handles, kind / name / by_id / query / relatives,
+  attributes, textContent / innerHTML read and written (HTML through our
+  parser: `ctui_wm_dom_import()` copies a parsed fragment in;
+  `ctui_wm_dom_text_content()` decodes, keeps white space), create /
+  insert / remove (detach: a script can put it back), listen / unlisten,
+  timers, alert / confirm / prompt, localStorage, log, go. Strings come
+  back malloc'd: the plugin uses nothing of the host's.
+- **The plugin** (`plugins/qjs/jsdom.c`): a runtime per page (64 MB, 1 MB
+  stack), the interrupt hook as the budget (a second a run; a dialog's
+  wait not counted), promises run within it, errors with their stack
+  into the console; host nodes as small numbers (a hash), one JS object
+  each. `prelude.js` (built in through gen/qjs_prelude.h) is the DOM in
+  JavaScript: Node / Element / Text / Document, children and siblings,
+  appendChild & co., classList, style (a Proxy over the style
+  attribute), dataset, value / checked & co., querySelector(All),
+  matches / closest, events (addEventListener, on...= properties and
+  attributes, preventDefault / stopPropagation, dispatchEvent for its
+  own), timers, requestAnimationFrame, localStorage / sessionStorage,
+  console, alert / confirm / prompt, window.open / location as go,
+  DOMContentLoaded and load.
+- **The host** (`src/webview/scripts.c`): the table over a page's kept
+  tree (what scripts change shows at the next restyle; `p->trees` tells
+  a tree parsed again, after which every call answers "gone"), the tree's
+  listeners bridged to `hear()`, its own timer list, session storage by
+  origin, closing deferred while their code runs (a dialog waits inside
+  it and the app's loop may drop the page meanwhile). `ctui_wm_scripts_
+  run_page()` runs a document's inline scripts in order (Wikidot's
+  `html-block-iframe.js` skipped, other `src=` ones logged), then binds
+  on...= and tells load. A slot (`CTUI_WM_SCRIPTS_SLOT`) keeps one page's:
+  judged (an author's block: `*.wdfiles.com/local--html/...`, where the
+  wiki's `/PAGE/html/HASH` redirects; with scripts, or shown as "an app"),
+  decided, started, ticked, started over on a new tree, dropped with
+  another document.
+- **A scripted page** (`p->scripted`, reset by another document; markup
+  state's `scripted`): shown whole and never as "an app" (an [[html]]
+  block is often a button and a script: j0 took it for one), and
+  `type=button` buttons are stops (only a script makes them do anything).
+- **ctui-web** (`apps/web/ui/br_scripts.c`): each tick, the frames' and the
+  top page's slots judged; a page with blocks to run asks ("Run" / "Not
+  now"), each time it's shown; Run loads `plugins/qjs.so` and starts them;
+  their dialogs are boxes the script waits on (`ctui_app_run_until()`,
+  nothing into scripts meanwhile); a page they open is shown once they
+  return; their timers tick on ctui-web's clock (125 ms). A
+  `type=button`'s status line says the script does it.
+- **ctui** (f80a38b, committed in ../ctui, not pushed):
+  `ctui_app_run_until(app, screen, tick_ms, &done)` -- the run loop's body
+  shared with `ctui_app_run()`, until a flag or a quit (which ends the
+  outer run too); input_test's nested run (answered / quit inside).
+Checked: tests 4753/0 (scripts_test: 23 -- the tree and its writes, an
+SCP-shaped password check with `onclick` and `alert`, prompt / confirm,
+cancelled clicks, timers, storage by origin, the budget on `while
+(true)`, a skipped `html-block-iframe.js`, a stale tree, which addresses
+count as blocks), SAN (scripts, page, markup, css), lint (two analyzer
+findings fixed: a slot read after a call that can drop it), fuzz
+`scripts` 5 min clean (new: HTML + a script through the host). Headless
+ctui-web on SCP-245's real block: the box, Run, the button, "Password:",
+a wrong one ("INVALID PASSWORD"), `welcome2corneria` -> SCP-245-1-A shown.
+The study's 23 frames (fetched into the scratchpad, not the repo: CC
+BY-SA) run through the host with answered dialogs and every control
+clicked: 22 load with no error and answer their controls; SCP-5921 wants
+jQuery and MathJax from CDNs. Not committed; ctui not pushed.
+Then the user tried SCP-3125 (its keypad, code 55555) and found two
+things, both ours:
+- **The hidden part stayed URL-encoded**: the frame rebuilds it node by
+  node (`n.nodeType === Node.TEXT_NODE` -> `createTextNode(decrypt(...))`)
+  and prelude.js's `Node` had no type constants, so every node went to
+  `cloneNode()`, the cipher text as it was. The constants
+  (`ELEMENT_NODE` ... `DOCUMENT_FRAGMENT_NODE`) on `Node` and on every
+  node.
+- **One keypress per draw**: the keys are `<td onclick=...>`; a click on
+  plain text reached the script, which changed the readout, but
+  `ctui_wm_page_mouse()` said NONE, so nothing drew until a scroll. It
+  says DONE now when a listener changed the page. And on a scripted page
+  what has an `onclick` (or a click listener) is a control -- a Tab stop,
+  Enter clicks it (`ctui_wm_dom_heard_at()`; `run_page()` restyles once
+  the scripts have listened) -- the status line saying `"5": the page's
+  script does what a click does`.
+Checked: scripts_test's keypad (28 now: Tab + Enter, a mouse click
+asking for a draw, the part rebuilt and decoded), tests 4758/0, SAN
+(scripts), lint, fuzz scripts 2 min clean; headless ctui-web on the real
+SCP-3125 frame: Tab to 5, Enter x5, Tab to GO, Enter, the entry's real
+text below the keypad.
+User-confirmed, with one more caveat: on SCP-3125 the article sat in a
+scrolling area whose scroll went back to the top on every key press, and
+it was slow; and why does it scroll at all. Looked at in a real kitty
+(headless sway + kitty driven by its remote control, a scratch script;
+temporary timing spans, removed after), four things, three of them
+older than set 4:
+- **Why it scrolls**: an [[html]] block has no height of its own;
+  Wikidot's `html-block-iframe.js` (which we skip) grows the iframe to its
+  content. We now do the same: a Wikidot block's box is as long as its
+  page (`ctui_wm_markup_iframe_rows()`, an image's `rows`, past the
+  200-row cap pictures have, to 4000), set once its page is laid out at
+  the box's width (iframes.c `fit()`, the top page laid out again then);
+  a fitted page never gets a scrollbar (`view.nobar`), so its width and
+  length don't flip.
+- **The scroll reset**: a press restyles the frame's page, whose view is
+  laid out at its next draw; iframes_draw moved `top` past the box's
+  hidden rows *before* that layout, which then put back the pending place
+  -- the frame drawn from its top. The draw's layout step is
+  `ctui_wm_markup_view_ready()` now, called before the move; and
+  `view_place()` sets `top` at once (read before a layout).
+- **Clicks in a box whose top is scrolled away** hit the wrong line (as
+  many lines too high as were hidden): `ctui_wm_iframes_at()` hands out a
+  hit widget counting the hidden rows (`IFRAME.hit`). With a fitted
+  block that's every click once you scroll to its keypad.
+- **Frames made once per document**: in reader mode SCP-3125 has no
+  iframe, so after `r` (same body) none were ever made and the block
+  stayed a link line; they're keyed on reader mode too now.
+- **The time**: measured in kitty, a press is a few ms (key 2-7 ms, the
+  frame's settle <= 3 ms, a whole frame of the app ~1 ms avg, kitty's
+  pictures included); what felt slow was the redraw waiting for the next
+  tick or scroll (fixed before) and the frame jumping back.
+Checked: tests/iframes_test.c (new, 6: no frames in reader mode, frames
+made after `r`, the block fitted to its page while another iframe keeps
+its size, a click on the block's last link with its top scrolled away
+hits it, the block not scrolled; it fails with either fix undone), tests
+4764/0, SAN (iframes, scripts, page, markup), lint. In kitty: five clicks
+on SCP-3125's 5 key, each found in the same place (the page no longer
+jumps), "-----", GO, the decrypted entry.
+Then two last details from the user. **The readout's dashes filling in
+an odd order**: the page's -- `.keypad-readout { text-align: center }`,
+the script writes "-", "--", "---"; centred in cells, a growing run
+gains its next dash on alternate sides (a browser's half-dash shifts are
+smooth). Left as it is. **Scripts gone after a resize**: reproduced in
+kitty across the wiki's 767 px breakpoint (the output resized through
+swaymsg): the block's box then showed the scpwiki interwiki frame's page
+("This page builds itself..."). Frames were matched to their boxes by
+position (the k-th iframe), and at the other width the page lays out
+another set of iframes (an @media rule hides one), so boxes and pages
+swapped. Each frame now keeps its iframe's src and which occurrence of
+it it is (`IFRAME.src`, `same`), and a box finds its frame by those
+(`img_of()`, `frame_of()`): one the layout no longer shows is simply not
+drawn, one it newly shows is a link line until a reload. Checked:
+iframes_test (8: a narrow restyle that hides the first iframe leaves the
+block's page in the block's box; fails with the old matching), tests
+4766/0, SAN (iframes), lint; in kitty at 84 columns after the resize
+the keypad there, three clicks "---".
+The user: "great work ... let's push ctui and commit this". ctui f80a38b
+pushed (its tests 555/0); the ctui-mus check (scratch copies against its
+pinned e9cf8f9 and against ../ctui): warning-free, 14 suites 308/0 each,
+pty_harness dumps (navigation, the menu, a search typed and erased, Esc)
+byte-identical. Committed (the Qobuz hunks of Makefile / deps.py /
+fuzz.py / PLAN / HISTORY left out, as before). Next session: two small
+issues the user has in mind.
 
 Session 144 (2026-10-04): **web v2 set 1 (v2a, layout) done**: SCP's
 sidebar beside the entry. Both in `src/markup/cascade.c`, tests in

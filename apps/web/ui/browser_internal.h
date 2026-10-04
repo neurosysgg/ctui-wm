@@ -60,6 +60,7 @@ enum { TB_BACK, TB_FWD, TB_RELOAD, TB_HOME, TB_STOP, TBS };
 
 extern CTUI_WM_APPSHELL *g_sh;
 extern CTUI_APP g_app;
+extern CTUI_SCREEN *g_screen; /* the app's (a nested run loop wants it) */
 extern CTUI_WIDGET g_bar_w, g_page_w, g_tree_w, g_status_w;
 /* the page (webview/webview.h: drawn, its pictures, frames and iframes) */
 extern CTUI_WM_WEBVIEW g_wv;
@@ -159,5 +160,14 @@ void ctui_wm_web_br_dlg_done(int button);
 void ctui_wm_web_br_dlg_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_dlg_layout(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp);
 void ctui_wm_web_br_cookie_hint(void);
+
+/* --- br_scripts.c --- */
+/* the question asked, scripts' timers fired, a page they opened shown:
+ * 1 if something changed (draw) */
+int ctui_wm_web_br_scripts_tick(void);
+/* the box's answer when it's one of ours (the question, a script's
+ * alert / confirm / prompt): 1 if it was */
+int ctui_wm_web_br_scripts_dlg_done(int button);
+void ctui_wm_web_br_scripts_free(void);
 
 #endif

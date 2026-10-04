@@ -89,6 +89,9 @@ typedef struct {
   int moving;
   int keep_span; /* the next layout's first line: this model span's + 1
                   * (ctui_wm_markup_view_relayout()); 0 none */
+  /* 1: never a scrollbar -- a framed page fitted to its box, which
+   * doesn't scroll inside (drawn in part when the box is partly shown) */
+  int nobar;
 } CTUI_WM_MARKUP_VIEW;
 
 /* shows doc (the view frees it, and the one it showed), from the top */
@@ -163,6 +166,10 @@ void ctui_wm_markup_view_revisit(CTUI_WM_MARKUP_VIEW *v);
 /* the cell a role is drawn in (roles, else the style's colours) */
 CTUI_CELL ctui_wm_markup_view_cell(const CTUI_WM_MARKUP_VIEW *v, int role);
 
+/* v laid out for self as a draw would lay it out (its width; a column
+ * less for a scrollbar), when it isn't yet: 0, or -1 without memory --
+ * for whoever reads its lines or top before drawing */
+int ctui_wm_markup_view_ready(CTUI_WM_MARKUP_VIEW *v, const CTUI_WIDGET *self);
 /* v drawn into self (a widget whose data is something else) */
 void ctui_wm_markup_view_draw(CTUI_WM_MARKUP_VIEW *v, CTUI_WIDGET *self,
                               CTUI_COMPOSITOR *comp);

@@ -8,6 +8,27 @@ leaves this file.
 
 ## State (2026-10-04, session 145)
 
+Session 145, part 3 (HISTORY.md): **set 4's first piece built** --
+scripts in the SCP wiki's `[[html]]` blocks, the user's calls (asked
+every time, these frames only, session storage): quickjs-ng vendored as
+`quickjs/` (MIT + Unicode V3, docs/third-party.md) into `plugins/qjs.so`,
+the host table (`plugin.h`'s script slot) over a page in
+`src/webview/scripts.c`, the DOM in JS (`plugins/qjs/prelude.js`),
+ctui-web's question box, modal dialogs through ctui's new
+`ctui_app_run_until()` (ctui f80a38b, pushed; the ctui-mus check clean). SCP-245's block works headless end to end; 22 of
+the study's 23 frames load without errors. Tests 4753/0, SAN, lint, fuzz
+(new `scripts` case) clean. The user tried SCP-3125: its keypad redrew
+once per draw and its text stayed encoded -- both fixed (a click that
+changes the page draws; `Node.TEXT_NODE` & co.; clickable cells are Tab
+stops). Then its scroll area: Wikidot blocks fitted to their page (no
+scrolling inside, as with Wikidot's own script), the frame's place kept
+on a press, clicks in a box scrolled partly away hitting the right line,
+frames made after leaving reader mode (tests/iframes_test.c); frames
+matched to their boxes by src, so a resize across a breakpoint keeps
+each in its own box. Tests 4766/0. User-confirmed, committed.
+**Next session: two small issues the user wants to tackle** (theirs to
+name; `scp_wiki_awkward_layout.png` in the tree is likely one).
+
 Session 145, part 2 (HISTORY.md): **set 3's second half built, so set 3
 (ts-engine's s0) is done**: events on the tree (src/markup/events.c:
 listeners per node, bubbling, stop / cancel), what's where (hit.c:
@@ -532,10 +553,13 @@ browser" > "Web v2" below, sets 0-4. **Sets 0 and 1 are done**
 (sessions 143-144), **set 2 built** (session 144, the user's look
 first: SCP-2317's tabs, a collapsible on SCP-1228, a CSS-only tab page,
 bsky.app); a resize restyles the pages shown (session 144).
-**Set 3 done** (session 145, both halves user-confirmed and committed).
-**Next: set 4** (scripts in the SCP frames) -- the user's calls first:
-JS at all, Wikidot `[[html]]` frames only (recommended), `localStorage`
-per origin or per session.
+**Set 3 done** (session 145, both halves user-confirmed, committed
+c5a9ff5 + 916c29e). **Set 4's first piece built and committed** (session 145; tried by the
+user on SCP-245 and SCP-3125). **Set 4's
+rest**: linked scripts fetched (`src=` from the frame's own wiki: jQuery
+for SCP-5921 is j3), ctui-web's own timer for scripts (an eighth of a
+second now), `location` as the frame's real address, events that don't
+bubble (focus), measuring a scripted frame's memory (memprobe).
 
 **Next** (the order agreed in session 134, "ctui-web as a 90s browser"
 > "Order"): cookies and POST forms built and committed (session 138);
@@ -836,9 +860,9 @@ widgets, s0 and image-perf's p4. In this order:
 4. **Set 4: v2c, scripts in the SCP frames** (a few sessions): s1 + s2
    (QuickJS, `plugins/qjs.so`), the SCP host subset, dialogs for
    `alert` / `confirm` / `prompt`, `html-block-iframe.js` skipped; the
-   22 small frames as the corpus. **The user's calls first**: JS at all
-   (js-subset), Wikidot `[[html]]` frames only (recommended), and
-   `localStorage` per origin or per session.
+   22 small frames as the corpus. **The user's calls** (session 145):
+   asked every time; the frames only for now (everywhere in principle,
+   behind the same question); `localStorage` per session.
 - **Fillers, any time**: image-perf p1-p3. **Later**: p5 (after s0
   settles), p6 (ctui work), j1's wider host subset and j3 (jQuery)
   after v2c; s3 is its own project. The "ctui-web after v1" pile (compact

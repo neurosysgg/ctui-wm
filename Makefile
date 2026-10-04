@@ -253,7 +253,24 @@ UDSP_OBJ = $(call udsp_obj,$(UDSP_SRC))
 .DEFAULT_GOAL := all
 all: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
-	plugins/img.so plugins/svg.so $(APP_BINS)
+	plugins/img.so plugins/svg.so plugins/qjs.so $(APP_BINS)
+
+# the JavaScript engine (plugins/qjs/, web v2 set 4): quickjs-ng, vendored
+# as the quickjs/ submodule (MIT + the Unicode License V3 for its tables:
+# docs/third-party.md), only its engine files, built into qjs.so alone
+# with its own flags (gnu11, its warnings its own business)
+QJS_DIR = quickjs
+ifeq ($(wildcard $(QJS_DIR)/quickjs.h),)
+$(error $(QJS_DIR)/ is empty: run `git submodule update --init`)
+endif
+QJS_ENGINE = $(addprefix $(QJS_DIR)/,quickjs.c libregexp.c libunicode.c dtoa.c)
+qjs_obj = $(patsubst $(QJS_DIR)/%.c,$(B)/qjs/%.o,$(1))
+QJS_ENGINE_OBJ = $(call qjs_obj,$(QJS_ENGINE))
+QJS_CFLAGS = -Iplugins/qjs -I$(QJS_DIR)
+$(B)/qjs/%.o: $(QJS_DIR)/%.c
+	@mkdir -p $(@D)
+	$(CC) $(filter-out -Wall -Wextra -Wno-format-truncation -std=c11,$(CFLAGS)) \
+		-std=gnu11 -D_GNU_SOURCE -w -fPIC -MMD -MP -c -o $@ $<
 
 ctui-wm: $(CTUI_OBJ) $(call obj,$(WM_SRC))
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS)
@@ -373,6 +390,18 @@ plugins/img.so: $(call obj,$(IMG_SRC))
 SVG_PKGS = librsvg-2.0
 SVG_CFLAGS = -Iplugins/svg $(shell pkg-config --cflags $(SVG_PKGS))
 SVG_LIBS = $(shell pkg-config --libs $(SVG_PKGS)) -lm
+# a page's scripts (plugins/qjs/): quickjs-ng (above) only in ctui-web,
+# once a page's frame is let run its scripts
+QJS_SRC = $(wildcard plugins/qjs/*.c)
+$(B)/plugins/qjs/%.o: OBJ_CFLAGS = $(QJS_CFLAGS)
+# prelude.js (the page as scripts see it) built in as a C string
+gen/qjs_prelude.h: plugins/qjs/prelude.js
+	@mkdir -p gen
+	awk '{ gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); print "\"" $$0 "\\n\"" }' $< > $@
+$(B)/plugins/qjs/jsdom.o: gen/qjs_prelude.h
+plugins/qjs.so: $(call obj,$(QJS_SRC)) $(QJS_ENGINE_OBJ)
+	$(CC) $(CFLAGS) -shared -Wl,-Bsymbolic -o $@ $^ -lm
+
 SVG_SRC = $(wildcard plugins/svg/*.c)
 SVG_HDR = $(wildcard plugins/svg/*.h)
 
@@ -429,7 +458,10 @@ LIB_OBJ = $(call obj,$(filter-out $(UDSP_SRC),$(LIB_SRC))) $(UDSP_OBJ)
 $(B)/tests/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/wiz -Iplugins/hidpp -Iplugins/apex -Iplugins/shot -Iplugins/archive \
 	-Iplugins/vms -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) $(MOZ_CFLAGS) \
-	$(IMG_CFLAGS) $(SVG_CFLAGS) $(AUDIO_CFLAGS) -I$(CTUI_DIR)/tools
+	$(IMG_CFLAGS) $(SVG_CFLAGS) $(AUDIO_CFLAGS) $(QJS_CFLAGS) -I$(CTUI_DIR)/tools
+# the script engine only where scripts are tested (1 MB of it)
+$(BIN)/test-scripts_test $(BIN)/fuzz-scripts: $(call obj,plugins/qjs/jsdom.c) \
+	$(QJS_ENGINE_OBJ)
 $(BIN)/test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDLIBS) $(LOCK_LIBS) $(VIZ_LIBS) $(RIVER_LIBS) \
@@ -439,7 +471,7 @@ $(BIN)/test-%: $(B)/tests/%.o $(CTUI_OBJ) $(LIB_OBJ)
 # the fuzzers link like the tests (every parser in reach); FUZZ=1 only
 $(B)/tools/fuzz/%.o: OBJ_CFLAGS = $(LOCK_CFLAGS) $(VIZ_CFLAGS) $(RIVER_CFLAGS) \
 	-Iplugins/lock -Iplugins/river -Iapps $(VMS_CFLAGS) $(NET_CFLAGS) \
-	$(MOZ_CFLAGS) $(IMG_CFLAGS) $(SVG_CFLAGS)
+	$(MOZ_CFLAGS) $(IMG_CFLAGS) $(SVG_CFLAGS) $(QJS_CFLAGS)
 $(BIN)/fuzz-%: $(B)/tools/fuzz/%.o $(CTUI_OBJ) $(LIB_OBJ)
 	@mkdir -p $(@D)
 	@[ -n "$(FUZZ)" ] || { echo "fuzzers build with FUZZ=1"; exit 1; }
@@ -536,7 +568,7 @@ DOC_DIR = $(PREFIX)/share/doc/ctui-wm
 # The config isn't touched (docs/getting-started.md).
 install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so plugins/hidpp.so plugins/apex.so \
 	plugins/shot.so plugins/archive.so plugins/vms.so plugins/net.so plugins/moz.so \
-	plugins/img.so plugins/svg.so $(APP_BINS)
+	plugins/img.so plugins/svg.so plugins/qjs.so $(APP_BINS)
 	install -Dm755 ctui-wm $(PREFIX)/bin/ctui-wm
 	install -Dm755 plugins/lock.so $(PREFIX)/lib/ctui-wm/lock.so
 	install -Dm755 plugins/viz.so $(PREFIX)/lib/ctui-wm/viz.so
@@ -555,6 +587,7 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 	install -Dm755 contrib/ctui-wm-start $(PREFIX)/bin/ctui-wm-start
 	install -Dm644 contrib/ctui-wm.service $(UNIT_DIR)/ctui-wm.service
 	install -Dm644 contrib/ctui-wm-session.target \
+	install -Dm755 plugins/qjs.so $(PREFIX)/lib/ctui-wm/qjs.so
 		$(UNIT_DIR)/ctui-wm-session.target
 	install -Dm644 contrib/ctui-wm-docs.desktop \
 		$(PREFIX)/share/applications/ctui-wm-docs.desktop
@@ -573,6 +606,10 @@ install: ctui-wm plugins/lock.so plugins/viz.so plugins/river.so plugins/wiz.so 
 
 # the lock screen's PAM service (contrib/pam.d/ctui-wm-lock): needs root,
 # `sudo make install-pam`. Without it `ctui-wm lock` refuses to lock.
+	# the vendored engine's notices (docs/third-party.md)
+	install -Dm644 $(QJS_DIR)/LICENSE $(DOC_DIR)/third-party/quickjs-ng.LICENSE
+	sed -n '/^UNICODE LICENSE V3/,/^\*\//p' $(QJS_DIR)/libunicode-table.h \
+		| install -Dm644 /dev/stdin $(DOC_DIR)/third-party/unicode.LICENSE
 PAM_DIR ?= /etc/pam.d
 install-pam:
 	install -Dm644 contrib/pam.d/ctui-wm-lock $(DESTDIR)$(PAM_DIR)/ctui-wm-lock
