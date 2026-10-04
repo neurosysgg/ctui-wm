@@ -129,6 +129,12 @@ before it as one of these menus: Enter on that link, or a click, opens
 it; an item follows its link. `ctui-web dump URL --all --frames` lists
 the menus a page has.
 
+**Resizing** the window re-wraps the page at once. When the size has
+stayed put for a quarter second, the page is also restyled for it: its
+CSS's `@media` breakpoints and `vw` / `vh` see the new size (the SCP
+wiki's sidebar moves beside the article when the window gets wide), in
+ctui-mail, ctui-feeds and ctui-git's pages too.
+
 **Pages that hide parts of themselves** show them as their scripts
 would, with no script run:
 - **The SCP wiki's widgets** (Wikidot): a collapsible ("+ Show log",

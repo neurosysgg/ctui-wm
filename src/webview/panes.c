@@ -32,6 +32,12 @@ static const char *g_of_body, *g_of_url;
 
 void ctui_wm_panes_init(const CTUI_WM_PANES_OPS *ops) { g_ops = *ops; }
 
+void ctui_wm_panes_restyle(void) {
+  for (int i = 0; i < g_n; i++) {
+    ctui_wm_page_restyle(&g_panes[i].page);
+  }
+}
+
 static void drop(void) {
   for (int i = 0; i < g_n; i++) {
     ctui_wm_drawn_under_clear(&g_panes[i].under);

@@ -33,6 +33,8 @@ void ctui_wm_panes_free(void);
 int ctui_wm_panes_sync(CTUI_WM_PAGE *top);
 /* how many there are */
 int ctui_wm_panes_count(void);
+/* each pane's page restyled (ctui_wm_page_restyle(): @media changed) */
+void ctui_wm_panes_restyle(void);
 /* the page with the keys and where it's drawn; NULL without panes */
 CTUI_WM_PAGE *ctui_wm_panes_focus(CTUI_WIDGET **w);
 /* the next pane (dir 1) or the previous (-1) given the keys */

@@ -1999,6 +1999,20 @@ Wikidot page (tabs and the log, both modes), bsky.app (the app page and
 status). Tests 4662/0 (css :target + display, markup widgets / target /
 app, page :target), SAN (css, markup, page), lint, fuzz markup 5 min +
 css 2 min clean; seeds tests/data/pages/wikidot.html, app.html.
+User-confirmed ("confirmed working, very nice"), committed d54270b.
+Then (the user's ask) **a resize restyles the pages shown**: the view
+already re-wrapped at a new width, but @media's viewport was set once at
+`ctui_wm_webview_start()`, so breakpoints, vw / vh and l2's gap stayed
+at the start size. The web view now notes the terminal's size at each
+draw (`resized()`); a new one starts a one-shot timer (125 ms ticks) that,
+once the size has held 250 ms, sets the viewport and restyles the page,
+its panes and iframes (`ctui_wm_panes_restyle()` /
+`ctui_wm_iframes_restyle()`) -- one re-parse after a window drag, not
+one per SIGWINCH. Checked under pty_harness: SCP-173 whole page at 80
+(no sidebar) -> 140 (re-wrapped at once, the sidebar beside the entry
+after the settle) and a 140 -> 80 burst (sidebar gone); the same under
+ASan with a tab switch between resizes, clean. Tests 4662/0, lint. Next
+session: set 3 (the user, session 144).
 
 Session 143 (2026-10-03): **web v2 triaged; set 0 (the ctui-web
 cleanup) started**. The SCP study's v2a-c sorted with js-subset,

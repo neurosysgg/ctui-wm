@@ -44,6 +44,12 @@ typedef struct {
   int drawn; /* controls drawn: pictures decoded */
   CTUI_WM_DRAWN_UNDER under;
   int cw, ch; /* kitty's cell size the pages were laid out for */
+  /* the terminal @media was told about (cols x rows, its paper dark), and
+   * the size it has now while a resize settles (vp_timer running) */
+  int vp_cols, vp_rows, vp_dark;
+  int vp_want_cols, vp_want_rows;
+  long long vp_changed; /* when it last changed (ms) */
+  CTUI_TIMER *vp_timer;
   /* the link under the pointer (-1 none) and whose page it is (NULL: the
    * top page's); hand: kitty's pointer is its hand */
   int hover;

@@ -113,7 +113,10 @@ void ctui_wm_webview_start(CTUI_WM_WEBVIEW *w, int cols, int rows) {
   unsigned luma = ((w->paper >> 16 & 255) * 299 + (w->paper >> 8 & 255) * 587 +
                    (w->paper & 255) * 114) /
                   1000;
-  ctui_wm_markup_set_viewport(cols, rows, !w->look || luma < 128);
+  w->vp_cols = w->vp_want_cols = cols;
+  w->vp_rows = w->vp_want_rows = rows;
+  w->vp_dark = !w->look || luma < 128;
+  ctui_wm_markup_set_viewport(cols, rows, w->vp_dark);
   if (ctui_wm_drawn_on()) {
     /* pictures where the look draws: their decoders only then */
     char err[256];
@@ -140,7 +143,58 @@ void ctui_wm_webview_start(CTUI_WM_WEBVIEW *w, int cols, int rows) {
   ctui_wm_webview_layout(w);
 }
 
+/* a resize: the pages are laid out at their new width at once (the view
+ * does it), but restyled -- @media, vw / vh, what sits beside what --
+ * only once the size has stayed put this long, not for each step of a
+ * window being dragged (a big page parses in a quarter second) */
+#define RESIZE_SETTLE_MS 250
+
+static int resize_settled(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  (void)ev;
+  CTUI_WM_WEBVIEW *w = g_wv;
+  if (!w || now_ms() - w->vp_changed < RESIZE_SETTLE_MS) {
+    return 0;
+  }
+  ctui_timer_cancel(w->vp_timer);
+  w->vp_timer = NULL;
+  if (w->vp_want_cols == w->vp_cols && w->vp_want_rows == w->vp_rows) {
+    return 0;
+  }
+  w->vp_cols = w->vp_want_cols;
+  w->vp_rows = w->vp_want_rows;
+  ctui_wm_markup_set_viewport(w->vp_cols, w->vp_rows, w->vp_dark);
+  ctui_wm_page_restyle(&w->page);
+  if (w->flags & CTUI_WM_WEBVIEW_FRAMES) {
+    ctui_wm_panes_restyle();
+    ctui_wm_iframes_restyle();
+  }
+  ctui_logf(E_DBG, "[CTUI_WM:WEBVIEW] - resized to %dx%d: restyled\n",
+            w->vp_cols, w->vp_rows);
+  return 1;
+}
+
+/* the terminal's size seen at a draw: a new one waits to settle */
+static void resized(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
+                    const CTUI_COMPOSITOR *comp) {
+  if (!w->vp_cols ||
+      (comp->cols == w->vp_want_cols && comp->rows == w->vp_want_rows)) {
+    return;
+  }
+  w->vp_want_cols = comp->cols;
+  w->vp_want_rows = comp->rows;
+  w->vp_changed = now_ms();
+  if (!w->vp_timer) {
+    w->vp_timer =
+        ctui_timer_register(RESIZE_SETTLE_MS / 2, self, resize_settled);
+  }
+}
+
 void ctui_wm_webview_free(CTUI_WM_WEBVIEW *w) {
+  if (w->vp_timer) {
+    ctui_timer_cancel(w->vp_timer);
+    w->vp_timer = NULL;
+  }
   ctui_wm_webview_unhover(w);
   ctui_wm_webview_hide(w);
   free(w->under.put);
@@ -193,6 +247,7 @@ int ctui_wm_webview_draw(CTUI_WM_WEBVIEW *w, CTUI_WIDGET *self,
                          CTUI_COMPOSITOR *comp) {
   /* <blink> and <marquee> move by it */
   long long now = now_ms();
+  resized(w, self, comp);
   int frames = (w->flags & CTUI_WM_WEBVIEW_FRAMES) != 0;
   if (frames && ctui_wm_panes_sync(&w->page)) {
     ctui_wm_webview_unhover(w);
@@ -228,6 +283,7 @@ void ctui_wm_webview_draw_page(CTUI_WM_WEBVIEW *w, CTUI_WM_PAGE *p,
                                CTUI_WIDGET *self, CTUI_COMPOSITOR *comp,
                                CTUI_WM_DRAWN_UNDER *u) {
   p->view.clock_ms = now_ms();
+  resized(w, self, comp);
   ctui_wm_page_settle(p);
   ctui_wm_pagectl_draw(&p->view, self, comp, u, w->paper);
 }

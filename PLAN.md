@@ -17,7 +17,7 @@ once at the next draw), p4 (ctui-web draws fetch results once a tick),
 t1 `:target`, k1 / k2 Wikidot's collapsibles and tab views as controls
 (reader mode too), an unknown `display` word dropped, j0 (an app shown as
 what its metadata says). Tests 4662/0, SAN, lint, fuzz clean.
-Uncommitted, not yet seen by the user.
+User-confirmed, committed d54270b.
 
 Session 143 (HISTORY.md): **web v2 triaged** into sets 0-4 ("Web v2"
 below, agreed); **set 0, the ctui-web cleanup, started**: `base/buf.h`,
@@ -526,7 +526,9 @@ here (user, session 139)**:
 browser" > "Web v2" below, sets 0-4. **Sets 0 and 1 are done**
 (sessions 143-144), **set 2 built** (session 144, the user's look
 first: SCP-2317's tabs, a collapsible on SCP-1228, a CSS-only tab page,
-bsky.app); **next: set 3** (the rest of ts-engine's s0).
+bsky.app); a resize restyles the pages shown (session 144).
+**Next session: set 3** (the rest of ts-engine's s0; the user, session
+144).
 
    with pictures and its linked page, ctui-git's GitHub page on a repo
    with badges in its README (`ctui-git --github=kitty`, `b`). Headless:

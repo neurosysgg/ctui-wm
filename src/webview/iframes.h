@@ -22,6 +22,8 @@
  * opening a URL in its place */
 void ctui_wm_iframes_init(const CTUI_WM_PANES_OPS *ops);
 void ctui_wm_iframes_free(void);
+/* each iframe's page restyled (ctui_wm_page_restyle(): @media changed) */
+void ctui_wm_iframes_restyle(void);
 
 /* the pages made for top's document's iframes, when it shows another
  * document; those gone to their link lines marked in its document (laid
