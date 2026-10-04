@@ -1995,6 +1995,14 @@ About 3-5 sessions for 2-4 ("the OLED shows our stuff" through widgets).
   notes/ts-engine.md), and the Firefox / Zen import's v2: passwords
   (notes/password-manager.md), with a system-wide password manager.
 
+- **ctui-parts** (a partition manager, user, session 145; not
+  started): notes/partitions.md. A UDisks2 client (udisksd does the
+  writing, our polkit agent the prompts); the use case is USB sticks
+  (gparted failed on one), so removable drives first. Every write asks
+  an explicit yes/no naming the target and the change (the user's rule).
+  p0 read-only view, p1 small writes, p2 create/delete/format/new table
+  (enough for a stick), p3 resize; moving a partition's start out.
+
 ## Waiting on the user (their call, no hurry)
 
 - Session 64: `make install` + reload for all of it (the `__atexit__`

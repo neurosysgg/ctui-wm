@@ -35,7 +35,9 @@ profile, steps p1-p6 not started),
 to our DOM/CSS takes (s0-s3, nothing built), `js-subset.md` which
 JavaScript pages use and how much is sugar (j0-j3, nothing built),
 `scp-wiki.md` the SCP wiki in ctui-web: its sidebar, Wikidot's widgets
-and the authors' scripts (web v2a-c, nothing built).
+and the authors' scripts (web v2a-c, nothing built), `partitions.md`
+a partition manager of our own (`ctui-parts` over UDisks2: effort and
+danger; p0-p3, nothing built).
 
 ctui-wm is built on ctui, vendored as the git submodule `ctui/`, and
 follows its conventions wholesale: read `ctui/CLAUDE.md` (philosophy,
