@@ -810,6 +810,7 @@ void ctui_wm_inspector_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
       }
       const char *kind = q->kind == 'd'   ? "doc"
                          : q->kind == 's' ? "css"
+                         : q->kind == 'j' ? "js "
                                           : "img";
       if (q->done && q->status) {
         snprintf(head, sizeof head, "%3d %s %6s %7s ", q->status, kind,

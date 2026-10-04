@@ -3,8 +3,9 @@
 
 /* A web page's view (page.h), split by concern: page.c (the history,
  * fetching, showing, links and keys), page_sheets.c (the linked style
- * sheets), page_pics.c (the pictures), page_console.c (the dev console's
- * logs and styles). What they share; private to src/web/page*.c. */
+ * sheets, the scripts' linked scripts), page_pics.c (the pictures),
+ * page_console.c (the dev console's logs and styles). What they share; private
+ * to src/web/page*.c. */
 
 #include "web/page.h"
 
@@ -21,6 +22,11 @@
 #define KEEP_SHEET_BYTES (12u << 20)
 #define KEEP_SHEETS 64
 #define SHEET_TIMEOUT_MS 10000
+/* the scripts' linked scripts (scripts.h): the same, by the sheets'
+ * timeout */
+#define MAX_JS (4u << 20)
+#define KEEP_JS_BYTES (8u << 20)
+#define KEEP_JS 32
 /* pictures: each at most (as it comes), all kept at most (decoded), how
  * many kept, how many of a page's are fetched */
 #define MAX_PIC (8u << 20)
@@ -59,6 +65,7 @@ const char *ctui_wm_page_linked_get(void *ctx, const char *from,
                                     const char *href, size_t *len,
                                     const char **where);
 int ctui_wm_page_sheet_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r);
+int ctui_wm_page_script_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r);
 
 /* --- page_pics.c --- */
 void ctui_wm_page_pics_trim(CTUI_WM_PAGE *p);

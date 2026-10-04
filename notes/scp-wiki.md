@@ -313,6 +313,15 @@ Each step stands on its own. Each one makes more of the wiki readable.
   their controls (SCP-245's password opens SCP-245-1-A as in a browser);
   SCP-5921 needs jQuery and MathJax from CDNs (linked scripts, not
   fetched yet: j3's).
+- **v2c's rest built** (session 147): linked scripts fetched from the
+  block's own wiki only (`SITE.wdfiles.com`, `SITE.wikidot.com`; the
+  user's call: CDNs refused), in order; timers on a clock of their own;
+  `location`, `document.write()` while loading, focus events that don't
+  bubble; the engine's heap said (~0.3 MB a frame). 23 of the 24 frames
+  load with no error now -- SCP-5921 writes its problems with
+  `document.write` (jQuery only fades one in) -- and scp-even-number-j
+  still wants a form's fields by name and a `window.open("")` window to
+  write into.
 
 **Triaged** (session 143, PLAN.md "ctui-web as a 90s browser" > "Web
 v2"): a cleanup pass first (set 0), then v2a, v2b with the restyle

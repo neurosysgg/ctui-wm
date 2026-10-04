@@ -66,8 +66,12 @@ int ctui_wm_iframes_scripts_waiting(void);
 void ctui_wm_iframes_scripts_decide(int yes, const CTUI_WM_SCRIPT_OPS *ops,
                                     const CTUI_WM_SCRIPT_UI *ui);
 /* their timers fired (now_ms: a monotonic clock; how many into *fired),
- * a frame parsed again started over on its new tree: ms until the next
- * is due, -1 none */
-long ctui_wm_iframes_scripts_tick(long long now_ms, int *fired);
+ * their pages' scripts gone on where a linked one came, a frame parsed
+ * again started over on its new tree */
+void ctui_wm_iframes_scripts_tick(long long now_ms, int *fired);
+/* 1 if one's scripts run */
+int ctui_wm_iframes_scripts_running(void);
+/* ms until one of their timers is due, -1 none */
+long ctui_wm_iframes_scripts_next_ms(long long now_ms);
 
 #endif

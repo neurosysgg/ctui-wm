@@ -81,7 +81,8 @@ typedef struct {
 typedef struct {
   char *url;
   unsigned job;  /* while it runs */
-  char kind;     /* 'd' the document, 's' a sheet, 'p' a picture */
+  char kind;     /* 'd' the document, 's' a sheet, 'p' a picture,
+                  * 'j' a script's linked script */
   int status;    /* HTTP's; 0 failed or still coming */
   int from;      /* CTUI_WM_FETCH_* */
   char type[48]; /* Content-Type, cut */
@@ -141,6 +142,10 @@ typedef struct {
   int nsheets, capsheets;
   unsigned shows;
   int sheets_came; /* one the shown page asked for came since it was shown */
+  /* the linked scripts its scripts asked for (web v2 set 4: scripts.h),
+   * kept by URL as the sheets are */
+  CTUI_WM_PAGE_SHEET *js;
+  int njs, capjs;
   /* the place show() was asked for and where it put the view: a re-show
    * for the sheets asks the same while the view hasn't moved */
   int shown_top, shown_sel, placed_top, placed_sel;
@@ -286,6 +291,14 @@ int ctui_wm_page_loading(const CTUI_WM_PAGE *p, long long *got,
 /* the shown document's picture img (its markup's images) as it is kept:
  * NULL while it comes, when it failed or isn't asked for */
 const CTUI_WM_PAGE_PIC *ctui_wm_page_picture(const CTUI_WM_PAGE *p, int img);
+
+/* the linked script url (absolute) the shown document's scripts want
+ * (scripts.h): 1 with its bytes in *body, *len (*body NULL: it failed),
+ * 0 while it comes (fetched the first time it's asked for: its result
+ * goes through ctui_wm_page_take()), -1 if it
+ * may not be fetched for p (page_may_load()) or without memory */
+int ctui_wm_page_script(CTUI_WM_PAGE *p, const char *url, const char **body,
+                        size_t *len);
 
 /* ref (a link as written) made absolute against the shown page into out:
  * 0, or -1 */

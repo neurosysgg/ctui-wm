@@ -60,6 +60,16 @@
     constructor(type, init) { super(type, init); this.key = (init || {}).key || ""; }
   }
   class MouseEvent extends Event {}
+  class FocusEvent extends Event {
+    constructor(type, init) { super(type, init); this.relatedTarget = (init || {}).relatedTarget || null; }
+  }
+  class HashChangeEvent extends Event {
+    constructor(type, init) {
+      super(type, init);
+      this.oldURL = (init || {}).oldURL || "";
+      this.newURL = (init || {}).newURL || "";
+    }
+  }
   class InputEvent extends Event {}
 
   // the listeners on o for ev, as the event is at o
@@ -118,13 +128,20 @@
     }
   }
 
+  // what doesn't go up the tree (the host's tree knows the same)
+  const FLAT = new Set(["focus", "blur", "load", "unload", "scroll",
+    "mouseenter", "mouseleave"]);
+
   // the host heard an event a listener of ours is on
   globalThis.__hear = function (cookie, type, target, current, key) {
     const e = byCookie.get(cookie);
     if (!e) return 0;
+    const bubbles = !FLAT.has(type);
     const ev = type === "keydown" || type === "keyup" || type === "keypress"
-      ? new KeyboardEvent(type, { bubbles: true, key: key || "" })
-      : new Event(type, { bubbles: true });
+      ? new KeyboardEvent(type, { bubbles, key: key || "" })
+      : type === "focus" || type === "blur" || type === "focusin" || type === "focusout"
+        ? new FocusEvent(type, { bubbles })
+        : new Event(type, { bubbles });
     ev.isTrusted = true;
     ev.target = wrap(target);
     ev.currentTarget = wrap(current);
@@ -415,7 +432,7 @@
   }
   // onclick = fn, and the page's own onclick="..." attributes
   const ONS = ["click", "dblclick", "input", "change", "submit", "keydown", "keyup", "keypress",
-    "focus", "blur", "load", "mouseover", "mouseout", "mousedown", "mouseup"];
+    "focus", "blur", "load", "hashchange", "mouseover", "mouseout", "mousedown", "mouseup"];
   for (const t of ONS) {
     Object.defineProperty(EventTarget.prototype, "on" + t, {
       get() { return (this.__on || {})[t] || null; },
@@ -447,7 +464,35 @@
     get head() { return this.querySelector("head"); }
     get title() { const t = this.querySelector("title"); return t ? t.textContent : ""; }
     set title(v) { const t = this.querySelector("title"); if (t) t.textContent = v; }
-    get readyState() { return "complete"; }
+    get readyState() { return ready; }
+    get currentScript() { return wrap(H.current()); }
+    // while the page loads: the HTML put after the script writing it
+    // (each write after the last; whole elements only: a fragment is
+    // parsed on its own); later it would replace the page: not done
+    write(...a) {
+      const at = this.currentScript;
+      if (ready !== "loading" || !at || !at.parentNode) {
+        console.warn("document.write after the page loaded: not done");
+        return;
+      }
+      let end = written.get(at);
+      if (end === undefined) {
+        end = at.nextSibling;
+        written.set(at, end);
+      }
+      const t = this.createElement("div");
+      t.innerHTML = a.join("");
+      while (t.firstChild) at.parentNode.insertBefore(t.firstChild, end);
+    }
+    writeln(...a) { this.write(...a, "\n"); }
+    open() { return this; }
+    close() {}
+    get URL() { return location.href; }
+    get documentURI() { return location.href; }
+    get location() { return location; }
+    set location(u) { location.href = u; }
+    get domain() { return location.hostname; }
+    get referrer() { return ""; }
     get cookie() { return ""; }
     set cookie(v) {}
     getElementById(id) { return wrap(H.byId(String(id))); }
@@ -521,6 +566,54 @@
     });
   }
 
+  // the document's state: its scripts run while it's "loading"
+  let ready = "loading";
+  // where each <script>'s document.write()s go: before what followed it
+  const written = new Map();
+
+  // where the page is: the host's address, a hash set by a script kept
+  // here (a same-document move: hashchange; nothing scrolls)
+  const URLRE = /^([a-z][a-z0-9+.-]*:)(?:\/\/(?:[^@\/?#]*@)?([^\/?#:]*)(?::(\d+))?)?([^?#]*)(\?[^#]*)?(#.*)?$/i;
+  let hash = null;
+  function parts() {
+    const m = URLRE.exec(H.address()) || [];
+    const protocol = (m[1] || "").toLowerCase(), hostname = (m[2] || "").toLowerCase();
+    const port = m[3] || "", host = hostname + (port ? ":" + port : "");
+    const pathname = m[4] || (hostname ? "/" : ""), search = m[5] && m[5] !== "?" ? m[5] : "";
+    const h = hash !== null ? hash : m[6] && m[6] !== "#" ? m[6] : "";
+    const origin = hostname ? protocol + "//" + host : "null";
+    return { protocol, hostname, port, host, pathname, search, hash: h, origin,
+      href: (hostname ? protocol + "//" + host : protocol) + pathname + search + h };
+  }
+  const location = {
+    get href() { return parts().href; },
+    set href(u) {
+      u = String(u);
+      if (u.startsWith("#")) this.hash = u;
+      else H.go(u);
+    },
+    get protocol() { return parts().protocol; },
+    get host() { return parts().host; },
+    get hostname() { return parts().hostname; },
+    get port() { return parts().port; },
+    get pathname() { return parts().pathname; },
+    get search() { return parts().search; },
+    get origin() { return parts().origin; },
+    get hash() { return parts().hash; },
+    set hash(v) {
+      v = String(v);
+      v = v === "" || v === "#" ? "" : v.startsWith("#") ? v : "#" + v;
+      const was = parts().href;
+      if (v === parts().hash) return;
+      hash = v;
+      win.dispatchEvent(new HashChangeEvent("hashchange", { oldURL: was, newURL: parts().href }));
+    },
+    reload() {},
+    assign(u) { this.href = u; },
+    replace(u) { this.href = u; },
+    toString() { return this.href; },
+  };
+
   const say = (level) => (...a) => H.log(level, a.map((x) =>
     typeof x === "string" ? x : x instanceof Error ? String(x) : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })()).join(" "));
 
@@ -528,7 +621,8 @@
   const win = globalThis;
   const props = {
     window: win, self: win, globalThis: win, top: win, parent: win, frames: win,
-    document, Event, CustomEvent, KeyboardEvent, MouseEvent, InputEvent,
+    document, Event, CustomEvent, KeyboardEvent, MouseEvent, InputEvent, FocusEvent,
+    HashChangeEvent,
     EventTarget, Node, Element, Text, Document,
     HTMLElement: Element, HTMLInputElement: Element, HTMLDivElement: Element,
     CSS,
@@ -546,15 +640,9 @@
     localStorage: store(),
     sessionStorage: store(),
     // a page to go to is the browser's to open (a frame's script opening
-    // a wiki page: SCP-245's); where the frame itself is isn't said
+    // a wiki page: SCP-245's)
     open: (u) => { if (u != null && String(u)) H.go(String(u)); return null; },
-    location: {
-      get href() { return ""; },
-      set href(u) { H.go(String(u)); },
-      hash: "", search: "", pathname: "",
-      reload() {}, assign(u) { H.go(String(u)); }, replace(u) { H.go(String(u)); },
-      toString() { return ""; },
-    },
+    location,
     navigator: { userAgent: "ctui-web", language: "en", onLine: true },
     getComputedStyle: (el) => el.style,
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {} }),
@@ -592,7 +680,9 @@
         else el["on" + t] = fn;
       }
     }
+    ready = "interactive";
     document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
+    ready = "complete";
     win.dispatchEvent(new Event("load"));
   };
 })();

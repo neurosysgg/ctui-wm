@@ -450,6 +450,21 @@ static JSValue h_go(JSContext *cx, JSValueConst this, int argc,
   return JS_UNDEFINED;
 }
 
+static JSValue h_address(JSContext *cx, JSValueConst this, int argc,
+                         JSValueConst *argv) {
+  (void)this, (void)argc, (void)argv;
+  char *u = H(address) ? H(address)(HCTX) : NULL;
+  JSValue v = JS_NewString(cx, u ? u : "");
+  free(u);
+  return v;
+}
+
+static JSValue h_current(JSContext *cx, JSValueConst this, int argc,
+                         JSValueConst *argv) {
+  (void)this, (void)argc, (void)argv;
+  return node_val(cx, H(current) ? H(current)(HCTX) : 0);
+}
+
 static const JSCFunctionListEntry HOST[] = {
     JS_CFUNC_DEF("doc", 0, h_doc),
     JS_CFUNC_DEF("kind", 1, h_kind),
@@ -479,6 +494,8 @@ static const JSCFunctionListEntry HOST[] = {
     JS_CFUNC_DEF("storeSet", 2, h_store_set),
     JS_CFUNC_DEF("log", 2, h_log),
     JS_CFUNC_DEF("go", 1, h_go),
+    JS_CFUNC_DEF("address", 0, h_address),
+    JS_CFUNC_DEF("current", 0, h_current),
 };
 
 /* --- running code --- */
@@ -654,4 +671,10 @@ void ctui_wm_qjs_close(CTUI_WM_SCRIPT *s) {
   free(s->nodes);
   free(s->set);
   free(s);
+}
+
+size_t ctui_wm_qjs_memory(CTUI_WM_SCRIPT *s) {
+  JSMemoryUsage m;
+  JS_ComputeMemoryUsage(s->rt, &m);
+  return m.malloc_size > 0 ? (size_t)m.malloc_size : 0;
 }

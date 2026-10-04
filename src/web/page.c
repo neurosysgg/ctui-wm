@@ -140,6 +140,16 @@ void ctui_wm_page_free(CTUI_WM_PAGE *p) {
   free(p->sheets);
   p->sheets = NULL;
   p->nsheets = p->capsheets = 0;
+  for (int i = 0; i < p->njs; i++) {
+    if (p->js[i].job) {
+      ctui_wm_fetch_cancel(p->fx, p->js[i].job);
+    }
+    free(p->js[i].url);
+    free(p->js[i].body);
+  }
+  free(p->js);
+  p->js = NULL;
+  p->njs = p->capjs = 0;
   for (int i = 0; i < p->npics; i++) {
     if (p->pics[i].job) {
       ctui_wm_fetch_cancel(p->fx, p->pics[i].job);
@@ -567,6 +577,13 @@ void ctui_wm_page_stop_all(CTUI_WM_PAGE *p) {
       p->sheets[i] = p->sheets[--p->nsheets];
     }
   }
+  for (int i = p->njs - 1; i >= 0; i--) {
+    if (p->js[i].job) {
+      ctui_wm_fetch_cancel(p->fx, p->js[i].job);
+      free(p->js[i].url);
+      p->js[i] = p->js[--p->njs];
+    }
+  }
   for (int i = p->npics - 1; i >= 0; i--) {
     if (p->pics[i].job) {
       ctui_wm_fetch_cancel(p->fx, p->pics[i].job);
@@ -625,6 +642,16 @@ int ctui_wm_page_reload(CTUI_WM_PAGE *p) {
     }
   }
   p->nsheets = kept;
+  kept = 0;
+  for (int i = 0; i < p->njs; i++) {
+    if (p->js[i].job) {
+      p->js[kept++] = p->js[i];
+    } else {
+      free(p->js[i].url);
+      free(p->js[i].body);
+    }
+  }
+  p->njs = kept;
   if (!p->cur.url) {
     return p->want ? fetch(p, p->want, p->want_push, 0) : -1;
   }
@@ -788,13 +815,16 @@ int ctui_wm_page_loading(const CTUI_WM_PAGE *p, long long *got,
                          long long *total) {
   int n = 0;
   *got = *total = 0;
-  for (int i = -1; i < p->nsheets + p->npics; i++) {
+  int ns = p->nsheets, np = p->npics;
+  for (int i = -1; i < ns + np + p->njs; i++) {
+    const CTUI_WM_PAGE_SHEET *h = i < 0          ? NULL
+                                  : i < ns       ? &p->sheets[i]
+                                  : i >= ns + np ? &p->js[i - ns - np]
+                                                 : NULL;
     unsigned id = i < 0 ? p->job
-                  : i < p->nsheets
-                      ? (p->sheets[i].used == p->shows ? p->sheets[i].job : 0)
-                  : p->pics[i - p->nsheets].used == p->shows
-                      ? p->pics[i - p->nsheets].job
-                      : 0;
+                  : h   ? (h->used == p->shows ? h->job : 0)
+                  : p->pics[i - ns].used == p->shows ? p->pics[i - ns].job
+                                                     : 0;
     long long g, t;
     n += id != 0;
     /* a result waiting to be taken has no progress, but is still awaited */
@@ -807,7 +837,8 @@ int ctui_wm_page_loading(const CTUI_WM_PAGE *p, long long *got,
 }
 
 int ctui_wm_page_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
-  if (ctui_wm_page_sheet_take(p, r) || ctui_wm_page_pic_take(p, r)) {
+  if (ctui_wm_page_sheet_take(p, r) || ctui_wm_page_pic_take(p, r) ||
+      ctui_wm_page_script_take(p, r)) {
     return 1;
   }
   if (!p->job || r->id != p->job) {

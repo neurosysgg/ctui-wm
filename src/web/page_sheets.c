@@ -1,5 +1,6 @@
 /* a web page's linked style sheets: fetched, kept within a budget, handed
- * to the markup, the page parsed again once they're in (page_internal.h) */
+ * to the markup, the page parsed again once they're in -- and its scripts'
+ * linked scripts, fetched and kept the same way (page_internal.h) */
 #define _POSIX_C_SOURCE 200809L
 
 #include "web/page_internal.h"
@@ -14,58 +15,71 @@
 
 /* --- linked style sheets --- */
 
-/* the sheets past the budget dropped, those the shown page didn't ask for
- * first (the oldest of them first); a running one stays */
-void ctui_wm_page_sheets_trim(CTUI_WM_PAGE *p) {
+/* the files of a list (sheets, scripts) past the budget dropped, those
+ * the shown page didn't ask for first (the oldest of them first); a
+ * running one stays */
+static void trim(CTUI_WM_PAGE *p, CTUI_WM_PAGE_SHEET *a, int *n, int keep,
+                 size_t keep_bytes) {
   for (;;) {
     size_t bytes = 0;
     int victim = -1;
-    for (int i = 0; i < p->nsheets; i++) {
-      const CTUI_WM_PAGE_SHEET *h = &p->sheets[i];
+    for (int i = 0; i < *n; i++) {
+      const CTUI_WM_PAGE_SHEET *h = &a[i];
       bytes += h->len;
       if (!h->job && h->used != p->shows &&
-          (victim < 0 || h->used < p->sheets[victim].used)) {
+          (victim < 0 || h->used < a[victim].used)) {
         victim = i;
       }
     }
-    if (victim < 0 ||
-        (p->nsheets <= KEEP_SHEETS && bytes <= KEEP_SHEET_BYTES)) {
+    if (victim < 0 || (*n <= keep && bytes <= keep_bytes)) {
       return;
     }
-    free(p->sheets[victim].url);
-    free(p->sheets[victim].body);
-    p->sheets[victim] = p->sheets[--p->nsheets];
+    free(a[victim].url);
+    free(a[victim].body);
+    a[victim] = a[--*n];
   }
 }
 
-/* url's sheet kept, or a new one fetched (NULL: no memory, no fetch) */
-static CTUI_WM_PAGE_SHEET *sheet_get(CTUI_WM_PAGE *p, const char *url) {
-  for (int i = 0; i < p->nsheets; i++) {
-    if (!strcmp(p->sheets[i].url, url)) {
-      return &p->sheets[i];
+void ctui_wm_page_sheets_trim(CTUI_WM_PAGE *p) {
+  trim(p, p->sheets, &p->nsheets, KEEP_SHEETS, KEEP_SHEET_BYTES);
+  trim(p, p->js, &p->njs, KEEP_JS, KEEP_JS_BYTES);
+}
+
+/* url's file in a list (*a, *n of *cap) kept, or a new one fetched (kind:
+ * the console's; at most max bytes). NULL: no memory, no fetch */
+static CTUI_WM_PAGE_SHEET *linked(CTUI_WM_PAGE *p, CTUI_WM_PAGE_SHEET **a,
+                                  int *n, int *cap, const char *url, char kind,
+                                  size_t max) {
+  for (int i = 0; i < *n; i++) {
+    if (!strcmp((*a)[i].url, url)) {
+      return &(*a)[i];
     }
   }
-  if (p->nsheets == p->capsheets) {
-    int c = p->capsheets ? p->capsheets * 2 : 16;
-    CTUI_WM_PAGE_SHEET *g = realloc(p->sheets, (size_t)c * sizeof *g);
+  if (*n == *cap) {
+    int c = *cap ? *cap * 2 : 16;
+    CTUI_WM_PAGE_SHEET *g = realloc(*a, (size_t)c * sizeof *g);
     if (!g) {
       return NULL;
     }
-    p->sheets = g;
-    p->capsheets = c;
+    *a = g;
+    *cap = c;
   }
   CTUI_WM_PAGE_SHEET h = {.url = strdup(url)};
   CTUI_WM_HTTP_REQ req = {
-      .url = url, .timeout_ms = SHEET_TIMEOUT_MS, .max = MAX_SHEET};
+      .url = url, .timeout_ms = SHEET_TIMEOUT_MS, .max = max};
   char party[256];
   if (!h.url || !(h.job = ctui_wm_fetch_as(
                       p->fx, &req, 1, ctui_wm_page_sub_party(p, party), p))) {
     free(h.url);
     return NULL;
   }
-  ctui_wm_page_req_start(p, 's', url, h.job);
-  p->sheets[p->nsheets] = h;
-  return &p->sheets[p->nsheets++];
+  ctui_wm_page_req_start(p, kind, url, h.job);
+  (*a)[*n] = h;
+  return &(*a)[(*n)++];
+}
+
+static CTUI_WM_PAGE_SHEET *sheet_get(CTUI_WM_PAGE *p, const char *url) {
+  return linked(p, &p->sheets, &p->nsheets, &p->capsheets, url, 's', MAX_SHEET);
 }
 
 const char *ctui_wm_page_linked_get(void *ctx, const char *from,
@@ -146,5 +160,58 @@ int ctui_wm_page_sheet_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
                            moved ? p->view.sel : p->shown_sel);
     p->refreshes = refreshes;
   }
+  return 1;
+}
+
+/* --- the scripts' linked scripts --- */
+
+int ctui_wm_page_script(CTUI_WM_PAGE *p, const char *url, const char **body,
+                        size_t *len) {
+  char u[4096];
+  snprintf(u, sizeof u, "%s", url);
+  u[ctui_wm_page_no_frag(u)] = '\0';
+  if (!ctui_wm_page_may_load(p, u)) {
+    return -1;
+  }
+  CTUI_WM_PAGE_SHEET *h = linked(p, &p->js, &p->njs, &p->capjs, u, 'j', MAX_JS);
+  if (!h) {
+    return -1;
+  }
+  h->used = p->shows;
+  if (h->job) {
+    return 0;
+  }
+  *body = h->body;
+  *len = h->len;
+  return 1;
+}
+
+int ctui_wm_page_script_take(CTUI_WM_PAGE *p, CTUI_WM_FETCHED *r) {
+  CTUI_WM_PAGE_SHEET *h = NULL;
+  for (int i = 0; r->id && i < p->njs && !h; i++) {
+    h = p->js[i].job == r->id ? &p->js[i] : NULL;
+  }
+  if (!h) {
+    return 0;
+  }
+  h->job = 0;
+  ctui_wm_page_req_done(p, r);
+  /* a missing file's error page isn't JavaScript */
+  if (r->status == 200 && r->body &&
+      !ctui_wm_page_type_is(r->type, "text/html")) {
+    h->body = r->body;
+    h->len = r->len;
+    r->body = NULL;
+  } else if (r->status == 200) {
+    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN,
+                     "script %.200s: an HTML page, not JavaScript", h->url);
+  } else if (r->status) {
+    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "script %.200s: HTTP %d", h->url,
+                     r->status);
+  } else {
+    ctui_wm_page_msg(p, CTUI_WM_PAGE_WARN, "script %.200s: %s", h->url,
+                     r->err[0] ? r->err : "failed");
+  }
+  ctui_wm_fetched_free(r);
   return 1;
 }

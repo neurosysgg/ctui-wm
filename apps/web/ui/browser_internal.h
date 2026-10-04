@@ -168,6 +168,8 @@ int ctui_wm_web_br_scripts_tick(void);
 /* the box's answer when it's one of ours (the question, a script's
  * alert / confirm / prompt): 1 if it was */
 int ctui_wm_web_br_scripts_dlg_done(int button);
+/* a fetch's result taken: scripts waiting for a linked one go on soon */
+void ctui_wm_web_br_scripts_fetched(void);
 void ctui_wm_web_br_scripts_free(void);
 
 #endif

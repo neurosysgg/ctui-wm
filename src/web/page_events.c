@@ -40,11 +40,19 @@ void ctui_wm_page_focus_moved(CTUI_WM_PAGE *p) {
     return;
   }
   p->focus = now >= 0 ? ctui_wm_dom_ref(d, now) : (CTUI_WM_DOM_REF){.node = -1};
-  if (was >= 0) {
-    ctui_wm_page_fire(p, "blur", was, NULL);
+  /* the element's own, then the ones its ancestors hear; a listener may
+   * have changed the tree meanwhile: each found by its ref again */
+  CTUI_WM_DOM_REF w =
+      was >= 0 ? ctui_wm_dom_ref(d, was) : (CTUI_WM_DOM_REF){.node = -1};
+  CTUI_WM_DOM_REF n = p->focus;
+  static const char *const OUT[] = {"blur", "focusout"}, *const IN[] = {
+                                                             "focus",
+                                                             "focusin"};
+  for (int i = 0; i < 2 && w.node >= 0; i++) {
+    ctui_wm_page_fire(p, OUT[i], ctui_wm_dom_deref(d, w), NULL);
   }
-  if (now >= 0) {
-    ctui_wm_page_fire(p, "focus", now, NULL);
+  for (int i = 0; i < 2 && n.node >= 0; i++) {
+    ctui_wm_page_fire(p, IN[i], ctui_wm_dom_deref(d, n), NULL);
   }
 }
 

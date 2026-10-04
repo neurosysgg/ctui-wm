@@ -280,6 +280,12 @@ typedef struct {
   /* a page to show (window.open(), a location set): the host's to open
    * (or not), url as the script wrote it */
   void (*go)(void *ctx, const char *url);
+  /* the page's own address (location, document.URL: a frame's is its
+   * own), malloc'd; NULL none */
+  char *(*address)(void *ctx);
+  /* the page's <script> element running now (document.currentScript,
+   * where document.write() writes), 0 none */
+  CTUI_WM_SCRIPT_NODE (*current)(void *ctx);
 } CTUI_WM_SCRIPT_HOST;
 
 typedef struct CTUI_WM_SCRIPT CTUI_WM_SCRIPT;
@@ -303,6 +309,8 @@ typedef struct {
   /* timer cookie (set_timer()) is due */
   void (*timer)(CTUI_WM_SCRIPT *s, int cookie);
   void (*close)(CTUI_WM_SCRIPT *s);
+  /* the bytes the engine holds for this page now (its heap) */
+  size_t (*memory)(CTUI_WM_SCRIPT *s);
 } CTUI_WM_SCRIPT_OPS;
 
 /* a Mozilla profile's secrets (the `moz` slot, plugins/moz: NSS), for

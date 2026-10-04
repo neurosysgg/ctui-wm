@@ -1914,6 +1914,70 @@ Estimate: a session each.
 
 ## Session log
 
+Session 147 (2026-10-04): **web v2 set 4's rest: linked scripts, a
+clock of their own, `location`, focus events, the memory said**.
+User-confirmed, committed: web v2's sets 0-4 are done.
+- **Linked scripts** (the user's call: the block's own wiki only):
+  `ctui_wm_scripts_run_page()` is resumable -- a `<script src>` still
+  coming holds the rest back (`go_on()`, `ctui_wm_scripts_loading()`),
+  `ctui_wm_scripts_tick()` goes on once it's in or failed, load is told
+  after the last. `ctui_wm_scripts_wikidot_linked()` decides each: Wikidot's
+  `html-block-iframe.js` skipped, `SITE.wdfiles.com` / `SITE.wikidot.com`
+  fetched (the block's own wiki: SITE matched), the rest refused and said
+  in the console (SCP-5921's jQuery and MathJax CDNs). The page keeps
+  them by URL as it keeps sheets (`ctui_wm_page_script()`, `p->js`,
+  `page_sheets.c`'s `linked()` / `trim()` shared by both; 4 MB each, 8 MB
+  / 32 kept; 'j' / "js" in Network). The Run question now says "only the
+  wiki's own files fetched".
+- **Asked at all in reader mode**: `has_scripts()` looked only at the
+  tree shown -- in reader mode the excerpt, with no `<script>` -- so a
+  block that isn't "an app" (SCP-5921) was never asked about (session
+  145's; SCP-245 got asked because j0 shows it as an app). It falls back
+  to the document's bytes (`source_has_scripts()`: a `<script` tag or an
+  `on...=` attribute in a tag).
+- **Their own clock** (ctui-web, br_scripts.c): one ctui timer set for
+  the soonest of the frames' and the top page's timers
+  (`ctui_wm_scripts_slot_next_ms()`, `ctui_wm_iframes_scripts_next_ms()`;
+  `slot_tick` no longer answers it: it can't touch the slot after the
+  call), at least 1 ms (one set at 0 in ctui's timer pass fires in that
+  pass); a fetch's result sets it for 1 ms while scripts run (a linked one
+  they wait for). Measured on SCP-3125's denied code (0, 1900, 2000 ms
+  timers): fired 0 ms late (was up to 125).
+- **`location` / `document.URL`** the frame's real address (a new host
+  slot, `address`; plugin.h's table appended): href, protocol, host(name),
+  port, pathname, search, hash, origin; a hash set is kept in the script
+  with a `hashchange` (`HashChangeEvent`, `onhashchange`); a `#x` href is a
+  hash, any other goes as before. `document.domain`, `referrer` "",
+  `readyState` "loading" while the scripts run, "interactive" for
+  DOMContentLoaded, "complete" for load.
+- **`document.write()` / `writeln()`** while the frame loads: the HTML put
+  after the running script, each write after the last (a fragment parsed
+  on its own); after load a warning, nothing done.
+  `document.currentScript` (host slot `current`). SCP-5921's six
+  problems (written by its scripts) now show, as TeX source.
+- **Events that don't bubble**: dispatch (events.c `flat()`) and
+  prelude.js (`FLAT`) agree: focus, blur, load, unload, scroll,
+  mouseenter, mouseleave only at their target; the focus moving fires
+  blur + focusout, then focus + focusin (`FocusEvent`). page_test's focus
+  case now listens for focusin / focusout on the document.
+- **Memory**: the engine's heap (`memory` slot, `JS_ComputeMemoryUsage`)
+  said in the console once a frame has loaded. The 24-frame corpus
+  (session 145's, through the host with every listened element clicked
+  and dialogs answered; a scratch runner): 296-375 KB a frame (~0.29 MB
+  of it the engine and prelude.js), each loaded in 2-3 ms; RSS +1.6 MB
+  for the first frame (quickjs' code paged in), 0-180 KB for each after;
+  25.5 -> 28.7 MB over all 24, one after another. 23 of 24 load with no
+  error (SCP-5921 now too); scp-even-number-j still fails on its button
+  (a form's fields by name -- `form.input1` -- and `window.open("")` as a
+  window it writes into).
+Checked: tests 4788/0 (scripts_test 42: linked scripts in order across
+the wiki's two hosts with a CDN's refused and a missing one passed over,
+`location`, hashchange, the memory line, `document.write`, focus /
+focusin, the policy's cases), SAN (scripts, page, dom), lint (0 new),
+fuzz scripts + dom clean. Headless ctui-web: SCP-245 asks and runs as
+before, SCP-5921 asked, run, its problems shown; SCP-3125's timers on
+time.
+
 Session 146 (2026-10-04): **the user's small issues: SCP's sidebar,
 BeamNG's pager, iframes taking the wheel**. User-confirmed, committed.
 - **SCP's article under the sidebar** (`scp_wiki_awkward_layout.png`,

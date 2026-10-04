@@ -6,7 +6,18 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-04, session 146)
+## State (2026-10-04, session 147)
+
+Session 147 (HISTORY.md): **web v2 set 4's rest built** -- linked
+scripts fetched when they're the block's own wiki's (the user's call),
+the others held back meanwhile and the rest refused and said; a clock
+of their own in ctui-web (timers on time, not on the 125 ms tick);
+`location` / `document.URL` the frame's address, `document.write()`
+while loading, `currentScript`; focus / blur at their target,
+focusin / focusout up; the engine's heap said in the console (~0.3 MB a
+frame). Found and fixed: a block not shown as "an app" was never asked
+about in reader mode (SCP-5921). Tests 4788/0, SAN, lint, fuzz scripts
++ dom clean. User-confirmed, committed. **Web v2 (sets 0-4) is done.**
 
 Session 146 (HISTORY.md): **the user's two small issues, and one more,
 fixed in ctui-web's layout**. SCP's article no longer slides under the
@@ -567,11 +578,9 @@ first: SCP-2317's tabs, a collapsible on SCP-1228, a CSS-only tab page,
 bsky.app); a resize restyles the pages shown (session 144).
 **Set 3 done** (session 145, both halves user-confirmed, committed
 c5a9ff5 + 916c29e). **Set 4's first piece built and committed** (session 145; tried by the
-user on SCP-245 and SCP-3125). **Set 4's
-rest**: linked scripts fetched (`src=` from the frame's own wiki: jQuery
-for SCP-5921 is j3), ctui-web's own timer for scripts (an eighth of a
-second now), `location` as the frame's real address, events that don't
-bubble (focus), measuring a scripted frame's memory (memprobe).
+user on SCP-245 and SCP-3125). **Set 4's rest built** (session 147,
+HISTORY.md; user-confirmed, committed): **web v2 is done**. What's left
+of scripts is the "later" list below (j1's wider host subset, j3).
 
 **Next** (the order agreed in session 134, "ctui-web as a 90s browser"
 > "Order"): cookies and POST forms built and committed (session 138);
@@ -874,7 +883,14 @@ widgets, s0 and image-perf's p4. In this order:
    `alert` / `confirm` / `prompt`, `html-block-iframe.js` skipped; the
    22 small frames as the corpus. **The user's calls** (session 145):
    asked every time; the frames only for now (everywhere in principle,
-   behind the same question); `localStorage` per session.
+   behind the same question); `localStorage` per session; (session 147)
+   linked scripts only from the block's own wiki. **First piece built**
+   (session 145), **the rest built** (session 147: linked scripts, the
+   clock, `location`, `document.write`, focus events, the memory said).
+   Left for j1 / j3 (the corpus's gaps): a form's fields by name
+   (`form.input1`) and `window.open("")` as a window to write into
+   (scp-even-number-j), jQuery and MathJax from CDNs (SCP-5921: refused,
+   the user's call), canvas and audio (the games).
 - **Fillers, any time**: image-perf p1-p3. **Later**: p5 (after s0
   settles), p6 (ctui work), j1's wider host subset and j3 (jQuery)
   after v2c; s3 is its own project. The "ctui-web after v1" pile (compact

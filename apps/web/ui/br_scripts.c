@@ -4,7 +4,7 @@
  * plugins/qjs (loaded the first time they may run), their alert /
  * confirm / prompt as boxes the script waits on (ctui's run loop runs
  * meanwhile: ctui_app_run_until()), a page they open shown after they
- * return. */
+ * return, their timers on a clock of their own. */
 #define _GNU_SOURCE
 
 #include "browser_internal.h"
@@ -36,6 +36,57 @@ static long long now_ms(void) {
   struct timespec t;
   clock_gettime(CLOCK_MONOTONIC, &t);
   return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+/* their own clock: a timer of theirs due in 10 ms fires then, not on the
+ * app's next tick (TICK_MS) -- one ctui timer, set for the soonest, and
+ * for a moment after a fetch came (a linked script they wait for) */
+static CTUI_TIMER *g_clock;
+static long long g_clock_due;
+
+static void clock_stop(void) {
+  if (g_clock) {
+    ctui_timer_cancel(g_clock);
+    g_clock = NULL;
+  }
+}
+
+static int on_clock(CTUI_WIDGET *self, CTUI_EVENT *ev) {
+  (void)self;
+  (void)ev;
+  clock_stop(); /* once: set again for the next one */
+  return ctui_wm_web_br_scripts_tick();
+}
+
+/* the clock set for ms from now, unless it goes sooner already; at least
+ * 1 ms: one set at 0 inside ctui's timer pass would fire in that pass */
+static void clock_at(long ms) {
+  long long now = now_ms();
+  ms = ms < 1 ? 1 : ms;
+  if (g_clock && g_clock_due <= now + ms) {
+    return;
+  }
+  clock_stop();
+  g_clock = ctui_timer_register((int)ms, &g_status_w, on_clock);
+  g_clock_due = now + ms;
+}
+
+/* the clock set for their soonest timer */
+static void clock_set(void) {
+  long long now = now_ms();
+  long a = ctui_wm_scripts_slot_next_ms(&g_top, now);
+  long b = ctui_wm_iframes_scripts_next_ms(now);
+  long next = a < 0 ? b : b < 0 || a < b ? a : b;
+  if (next >= 0) {
+    clock_at(next);
+  }
+}
+
+void ctui_wm_web_br_scripts_fetched(void) {
+  if (ctui_wm_scripts_slot_running(&g_top) ||
+      ctui_wm_iframes_scripts_running()) {
+    clock_at(0);
+  }
 }
 
 /* the engine (plugins/qjs: quickjs-ng, ~1 MB), loaded the first time a
@@ -150,8 +201,9 @@ int ctui_wm_web_br_scripts_tick(void) {
     /* asked each time a page shows them (the user's call, session 145) */
     snprintf(g_sdlg_text, sizeof g_sdlg_text,
              "This page has %d part%s with scripts of %s own, written by "
-             "the page's authors (Wikidot [[html]] blocks: no network, "
-             "storage for this session only). Run them this time?",
+             "the page's authors (Wikidot [[html]] blocks: only the wiki's "
+             "own files fetched, storage for this session only). Run them "
+             "this time?",
              n, n == 1 ? "" : "s", n == 1 ? "its" : "their");
     g_dlg = (CTUI_DIALOG){.title = "Scripts",
                           .text = g_sdlg_text,
@@ -168,10 +220,12 @@ int ctui_wm_web_br_scripts_tick(void) {
   long long now = now_ms();
   ctui_wm_scripts_slot_tick(&g_top, &g_wv.page, now, &fired);
   ctui_wm_iframes_scripts_tick(now, &fired);
+  clock_set();
   return fired > 0;
 }
 
 void ctui_wm_web_br_scripts_free(void) {
+  clock_stop();
   ctui_wm_scripts_slot_drop(&g_top);
   free(g_go);
   g_go = NULL;

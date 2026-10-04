@@ -435,12 +435,26 @@ void ctui_wm_iframes_scripts_decide(int yes, const CTUI_WM_SCRIPT_OPS *ops,
   }
 }
 
-long ctui_wm_iframes_scripts_tick(long long now_ms, int *fired) {
-  long next = -1;
+void ctui_wm_iframes_scripts_tick(long long now_ms, int *fired) {
   unsigned made = g_made;
   for (int i = 0; i < g_n && g_made == made; i++) {
-    long w =
-        ctui_wm_scripts_slot_tick(&g_f[i].scripts, &g_f[i].page, now_ms, fired);
+    ctui_wm_scripts_slot_tick(&g_f[i].scripts, &g_f[i].page, now_ms, fired);
+  }
+}
+
+int ctui_wm_iframes_scripts_running(void) {
+  for (int i = 0; i < g_n; i++) {
+    if (ctui_wm_scripts_slot_running(&g_f[i].scripts)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+long ctui_wm_iframes_scripts_next_ms(long long now_ms) {
+  long next = -1;
+  for (int i = 0; i < g_n; i++) {
+    long w = ctui_wm_scripts_slot_next_ms(&g_f[i].scripts, now_ms);
     next = w >= 0 && (next < 0 || w < next) ? w : next;
   }
   return next;

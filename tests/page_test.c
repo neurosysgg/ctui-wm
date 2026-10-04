@@ -1010,18 +1010,22 @@ static void test_events(CTUI_WM_FETCH *fx) {
   }
   CTUI_TEST_ASSERT(!strcmp(order, "notes.txt,readme,next,ctl,ctl,ctl,"),
                    "Tab: tabindex 1, 2, then in order, -1 skipped: %s", order);
-  /* focus and blur as it moves */
+  /* focus and blur as it moves: only where they happen, focusin and
+   * focusout up to the document */
   p.view.sel = -1;
   ctui_wm_page_focus_moved(&p);
-  CTUI_TEST_ASSERT(d && ctui_wm_dom_listen(d, 0, "focus", ev_hear, NULL) == 0 &&
-                       ctui_wm_dom_listen(d, 0, "blur", ev_hear, NULL) == 0 &&
-                       ctui_wm_dom_listen(d, 0, "click", ev_hear, NULL) == 0,
-                   "listening on the document");
+  CTUI_TEST_ASSERT(
+      d && ctui_wm_dom_listen(d, 0, "focus", ev_hear, NULL) == 0 &&
+          ctui_wm_dom_listen(d, 0, "blur", ev_hear, NULL) == 0 &&
+          ctui_wm_dom_listen(d, 0, "focusin", ev_hear, NULL) == 0 &&
+          ctui_wm_dom_listen(d, 0, "focusout", ev_hear, NULL) == 0 &&
+          ctui_wm_dom_listen(d, 0, "click", ev_hear, NULL) == 0,
+      "listening on the document");
   g_ev[0] = '\0';
   ctui_wm_page_key(&p, &tab);
   ctui_wm_page_key(&p, &tab);
-  CTUI_TEST_ASSERT(!strcmp(g_ev, "focus@a:notes.txt blur@a:notes.txt "
-                                 "focus@a:readme "),
+  CTUI_TEST_ASSERT(!strcmp(g_ev, "focusin@a:notes.txt focusout@a:notes.txt "
+                                 "focusin@a:readme "),
                    "the focus moving: %s", g_ev);
   /* a click cancelled: not followed */
   select_link(&p, "next");

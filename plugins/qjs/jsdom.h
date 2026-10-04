@@ -18,5 +18,6 @@ int ctui_wm_qjs_hear(CTUI_WM_SCRIPT *s, int cookie, const char *type,
                      const char *key);
 void ctui_wm_qjs_timer(CTUI_WM_SCRIPT *s, int cookie);
 void ctui_wm_qjs_close(CTUI_WM_SCRIPT *s);
+size_t ctui_wm_qjs_memory(CTUI_WM_SCRIPT *s);
 
 #endif

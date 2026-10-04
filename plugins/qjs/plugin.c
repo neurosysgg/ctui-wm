@@ -17,6 +17,7 @@ static const CTUI_WM_SCRIPT_OPS OPS = {
     .hear = ctui_wm_qjs_hear,
     .timer = ctui_wm_qjs_timer,
     .close = ctui_wm_qjs_close,
+    .memory = ctui_wm_qjs_memory,
 };
 
 const CTUI_WM_PLUGIN ctui_wm_plugin = {

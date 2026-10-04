@@ -405,15 +405,22 @@ asks **each time**: *Run* or *Not now*. Run, and its scripts run on
 quickjs-ng (`plugins/qjs.so`, loaded then): what they change on the
 frame shows at once, a click or a key reaches their listeners (which may
 cancel what it would do), a button that only a script uses
-(`type=button`) is a stop for Tab, their timers tick (on ctui-web's clock,
-an eighth of a second), `alert()` / `confirm()` / `prompt()` are boxes
+(`type=button`) is a stop for Tab, their timers fire when they're due
+(a clock of their own), `alert()` / `confirm()` / `prompt()` are boxes
 the script waits on, a page they open (`window.open`) is shown in the
-window once they're done. Each script's run has a second at most (an
-endless loop is stopped, the next script still runs); errors and
-`console.log` go to the dev console. They have no network (`fetch` and
-XHR don't exist), no cookies, and `localStorage` lasts only the session
-(by site). Wikidot's own frame-height script is skipped; a script the
-frame links to (`src=`) isn't fetched yet.
+window once they're done. `location` and `document.URL` are the frame's
+own address; `document.write()` while the frame loads puts its HTML
+after the script; `focus` / `blur` are heard only where they happen
+(`focusin` / `focusout` go up). Each script's run has a second at most
+(an endless loop is stopped, the next script still runs); errors and
+`console.log` go to the dev console, which also says what the engine
+holds once the frame has loaded (~0.3 MB a frame). They have no network
+(`fetch` and XHR don't exist), no cookies, and `localStorage` lasts only
+the session (by site). A script the frame links to (`src=`) is fetched
+and run in its place (the ones after it wait for it, as in a browser)
+when it's the wiki's own file (`SITE.wdfiles.com`, `SITE.wikidot.com`);
+any other (a CDN's jQuery) isn't, and the console says so; Wikidot's
+own frame-height script is skipped.
 
 | Key | |
 | --- | --- |

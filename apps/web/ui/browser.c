@@ -374,6 +374,7 @@ static int on_fetch(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       ctui_wm_fetched_free(&r);
     }
   }
+  ctui_wm_web_br_scripts_fetched();
   if (g_jar) {
     ctui_wm_web_br_cookie_hint();
     ctui_wm_cookies_save(g_jar);

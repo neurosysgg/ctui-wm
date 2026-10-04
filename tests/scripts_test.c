@@ -15,32 +15,93 @@
 #include "ctui.h"
 #include "ctui_test.h"
 
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 /* --- a page from the app's own (no net) --- */
 
 static const char *g_html;
 static int local(void *ctx, const char *url, CTUI_WM_BUF *html, char *to,
                  size_t cap) {
-  (void)ctx, (void)url, (void)to, (void)cap;
+  (void)ctx, (void)to, (void)cap;
+  if (strncmp(url, "about:", 6)) {
+    return -1; /* fetched (net_http) */
+  }
   ctui_wm_buf_add(html, g_html, strlen(g_html));
   return 0;
 }
 
-static int no_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
-                   char *err, size_t cap) {
-  (void)req, (void)rep;
-  snprintf(err, cap, "no net here");
+/* --- a wiki's frame and its files, fetched --- */
+
+#define WIKI "https://scp-wiki.wdfiles.com"
+#define BLOCK WIKI "/local--html/t/h1/scp-wiki.wikidot.com/"
+
+static const struct {
+  const char *url, *body;
+} FILES[] = {
+    {BLOCK, "<p id=a>-</p><p id=b>-</p>"
+            "<script>var order = ['inline 1 ' + document.readyState];</script>"
+            "<script src=\"/common--javascript/html-block-iframe.js\"></script>"
+            "<script src=\"/local--files/t/lib.js\"></script>"
+            "<script src=\"https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/"
+            "jquery.min.js\"></script>"
+            "<script src=\"/local--files/t/missing.js\"></script>"
+            "<script src=\"http://scp-wiki.wikidot.com/local--files/t/two.js\">"
+            "</script>"
+            "<script>order.push('inline 2 ' + lib(2) + ' ' + two);"
+            "addEventListener('load', () => {"
+            "  order.push('load ' + document.readyState);"
+            "  document.getElementById('a').textContent = order.join(', ');"
+            "});"
+            "document.getElementById('b').textContent = [location.href,"
+            " location.protocol, location.hostname, location.pathname,"
+            " location.search === '', location.hash === '',"
+            " document.URL === location.href, document.domain].join(' ');"
+            "</script>"},
+    {WIKI "/local--files/t/lib.js",
+     "function lib(n) { return n * 21; } order.push('lib');"},
+    {"http://scp-wiki.wikidot.com/local--files/t/two.js",
+     "var two = 'two'; order.push('two');"},
+};
+
+static int net_http(const CTUI_WM_HTTP_REQ *req, CTUI_WM_HTTP_REPLY *rep,
+                    char *err, size_t cap) {
+  memset(rep, 0, sizeof *rep);
+  for (size_t i = 0; i < sizeof FILES / sizeof *FILES; i++) {
+    if (!strcmp(req->url, FILES[i].url)) {
+      /* a script's own type, so it isn't taken for an error page */
+      char hdr[64];
+      int hl =
+          snprintf(hdr, sizeof hdr, "Content-Type: %s\r\n",
+                   strstr(req->url, ".js") ? "text/javascript" : "text/html");
+      size_t n = strlen(FILES[i].body);
+      char *b = malloc(n + (size_t)hl + 2);
+      memcpy(b, FILES[i].body, n + 1);
+      memcpy(b + n + 1, hdr, (size_t)hl + 1);
+      rep->status = 200;
+      rep->body = b;
+      rep->len = n;
+      rep->headers = b + n + 1;
+      rep->headers_len = (size_t)hl;
+      return 0;
+    }
+  }
+  snprintf(err, cap, "no such file");
   return -1;
 }
-static int no_header(const CTUI_WM_HTTP_REPLY *rep, const char *name, char *val,
-                     size_t cap) {
-  (void)rep, (void)name, (void)val, (void)cap;
-  return 0;
+static int net_header(const CTUI_WM_HTTP_REPLY *rep, const char *name,
+                      char *val, size_t cap) {
+  if (strcasecmp(name, "Content-Type") || !rep->headers) {
+    return 0;
+  }
+  const char *v = rep->headers + 14;
+  snprintf(val, cap, "%.*s", (int)strcspn(v, "\r"), v);
+  return 1;
 }
-static const CTUI_WM_NET_OPS NET = {.http = no_http, .header = no_header};
+static const CTUI_WM_NET_OPS NET = {.http = net_http, .header = net_header};
 
 static const CTUI_WM_SCRIPT_OPS QJS = {
     .open = ctui_wm_qjs_open,
@@ -48,6 +109,7 @@ static const CTUI_WM_SCRIPT_OPS QJS = {
     .hear = ctui_wm_qjs_hear,
     .timer = ctui_wm_qjs_timer,
     .close = ctui_wm_qjs_close,
+    .memory = ctui_wm_qjs_memory,
 };
 
 static CTUI_COMPOSITOR *g_comp;
@@ -113,10 +175,6 @@ static char *ui_prompt(void *ctx, const char *msg, const char *def) {
 static const CTUI_WM_SCRIPT_UI UI = {
     .alert = ui_alert, .confirm = ui_confirm, .prompt = ui_prompt};
 
-static int skip(const char *src) {
-  return strstr(src, "html-block-iframe.js") != NULL;
-}
-
 /* p opened on html, its scripts opened and run */
 static CTUI_WM_SCRIPTS *page(CTUI_WM_PAGE *p, const char *html) {
   static int pages;
@@ -135,7 +193,7 @@ static CTUI_WM_SCRIPTS *page(CTUI_WM_PAGE *p, const char *html) {
   CTUI_WM_SCRIPTS *s =
       ctui_wm_scripts_open(p, &QJS, &UI, "https://scp-wiki.test", 300);
   if (s) {
-    ctui_wm_scripts_run_page(s, skip);
+    ctui_wm_scripts_run_page(s, ctui_wm_scripts_wikidot_linked);
   }
   show(p);
   return s;
@@ -381,6 +439,141 @@ static void test_limits(CTUI_WM_PAGE *p) {
   ctui_wm_scripts_close(s);
 }
 
+/* the fetches waited for and handed to the page; then its scripts on */
+static void pump(CTUI_WM_PAGE *p, CTUI_WM_SCRIPTS *s) {
+  struct pollfd pf = {.fd = ctui_wm_fetch_fd(p->fx), .events = POLLIN};
+  long long g, t;
+  for (int i = 0; i < 200 && ctui_wm_page_loading(p, &g, &t); i++) {
+    CTUI_WM_FETCHED r;
+    if (ctui_wm_fetch_take(p->fx, &r)) {
+      if (!ctui_wm_page_take(p, &r)) {
+        ctui_wm_fetched_free(&r);
+      }
+      if (s) {
+        ctui_wm_scripts_tick(s, 0);
+      }
+      continue;
+    }
+    poll(&pf, 1, 20);
+  }
+  show(p);
+}
+
+/* a block's linked scripts: its wiki's fetched and run where they stand,
+ * what follows held back meanwhile; a CDN's refused, one that failed
+ * passed over; where the frame is (location) */
+static void test_linked(CTUI_WM_PAGE *p) {
+  ctui_wm_page_open(p, BLOCK);
+  pump(p, NULL);
+  p->scripted = 1;
+  ctui_wm_page_set_reader(p, p->reader);
+  show(p);
+  CTUI_WM_SCRIPTS *s =
+      ctui_wm_scripts_open(p, &QJS, &UI, "https://scp-wiki.wdfiles.com", 300);
+  CTUI_TEST_ASSERT(
+      s && ctui_wm_scripts_run_page(s, ctui_wm_scripts_wikidot_linked) == 1 &&
+          ctui_wm_scripts_loading(s),
+      "a linked script coming: the rest wait");
+  show(p);
+  CTUI_TEST_ASSERT(!has_line(p, "inline 2") && has_line(p, "-"),
+                   "... nothing after it run yet, load not told");
+  pump(p, s);
+  CTUI_TEST_ASSERT(!ctui_wm_scripts_loading(s) &&
+                       has_line(p, "inline 1 loading, lib, two, inline 2 42 "
+                                   "two, load complete"),
+                   "in order once they came (the wiki's two hosts), then "
+                   "load");
+  CTUI_TEST_ASSERT(said(p, "jquery.min.js: not run") && said(p, "missing.js") &&
+                       !said(p, "html-block-iframe"),
+                   "a CDN's refused and said, a missing one said and passed "
+                   "over, Wikidot's resizer skipped quietly");
+  CTUI_TEST_ASSERT(
+      has_line(p, "https://scp-wiki.wdfiles.com/local--html/t/h1/") &&
+          has_line(p, "https: scp-wiki.wdfiles.com") &&
+          has_line(p, "/local--html/t/h1/scp-wiki.wikidot.com/ true true "
+                      "true"),
+      "location and document.URL: the frame's own address");
+  CTUI_TEST_ASSERT(said(p, "scripts loaded: the engine holds"),
+                   "what the engine holds said in the console");
+  static const char HASH[] =
+      "addEventListener('hashchange', (e) => document.getElementById('b')"
+      ".textContent = 'hash ' + location.hash + ' ' + e.newURL.endsWith('#x')"
+      " + ' ' + location.href.endsWith('/#x'));"
+      "location.hash = 'x';";
+  ctui_wm_scripts_run(s, HASH, sizeof HASH - 1, "hash");
+  show(p);
+  CTUI_TEST_ASSERT(has_line(p, "hash #x true true"),
+                   "a hash set: hashchange, the address with it");
+  ctui_wm_scripts_close(s);
+}
+
+/* the element with id, -1 none */
+static int by_id(const CTUI_WM_DOM *d, const char *id) {
+  for (int e = 0; d && (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0;) {
+    const char *v = d->nodes[e].type == CTUI_WM_DOM_ELEM
+                        ? ctui_wm_dom_attr(d, e, "id")
+                        : NULL;
+    if (v && !strcmp(v, id)) {
+      return e;
+    }
+  }
+  return -1;
+}
+
+/* document.write() while the page loads: after the script, in order;
+ * currentScript */
+static void test_write(CTUI_WM_PAGE *p) {
+  CTUI_WM_SCRIPTS *s =
+      page(p, "<p>first</p><script id=w>document.write('<p id=one>one ' +"
+              " document.currentScript.id + '</p>');"
+              "document.writeln('<p>two</p>');</script><p id=last>last</p>"
+              "<script>document.getElementById('last').textContent +="
+              " ' ' + document.querySelectorAll('p').length +"
+              " ' ' + (document.currentScript.previousElementSibling.id);"
+              "addEventListener('load', () => document.write('<p>late</p>'));"
+              "</script>");
+  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  int one = by_id(d, "one"), w = by_id(d, "w");
+  CTUI_TEST_ASSERT(s && has_line(p, "one w") && has_line(p, "two") &&
+                       one >= 0 && w >= 0 && d->nodes[w].next == one,
+                   "written after the script, in order, currentScript");
+  CTUI_TEST_ASSERT(has_line(p, "last 4 last") && !has_line(p, "late") &&
+                       said(p, "document.write after the page loaded"),
+                   "the next script sees it; after load: not done, said");
+  ctui_wm_scripts_close(s);
+}
+
+/* focus and blur heard only where they happen, focusin / focusout above */
+static void test_focus(CTUI_WM_PAGE *p) {
+  CTUI_WM_SCRIPTS *s = page(
+      p, "<div id=box><p><a id=l href=#here>link</a> <a id=m href=#there>"
+         "other</a></p></div><p id=out>-</p><script>"
+         "const got = [], out = document.getElementById('out');"
+         "const say = (w) => () => { got.push(w);"
+         "  out.textContent = got.join(' / '); };"
+         "const box = document.getElementById('box');"
+         "for (const t of ['focus', 'blur', 'focusin', 'focusout'])"
+         "  box.addEventListener(t, say('box ' + t));"
+         "document.getElementById('l').onfocus = say('l focus');"
+         "document.getElementById('l').addEventListener('blur', (e) =>"
+         "  say('l blur ' + e.bubbles + ' ' + (e instanceof FocusEvent))());"
+         "</script>");
+  CTUI_TEST_ASSERT(s && select_named(p, "l"), "the link selected");
+  ctui_wm_page_focus_moved(p);
+  show(p);
+  CTUI_TEST_ASSERT(has_line(p, "l focus / box focusin") &&
+                       !has_line(p, "box focus /"),
+                   "focus: the link's own, focusin up to its box");
+  select_named(p, "m");
+  ctui_wm_page_focus_moved(p);
+  show(p);
+  CTUI_TEST_ASSERT(has_line(p, "l blur false true / box focusout /") &&
+                       !has_line(p, "box blur"),
+                   "blur: the link's own (not bubbling, a FocusEvent), "
+                   "focusout and focusin up");
+  ctui_wm_scripts_close(s);
+}
+
 /* which pages may run their scripts: an author's [[html]] block on
  * Wikidot, nothing else (the user's call, session 145) */
 static void test_blocks(void) {
@@ -404,6 +597,37 @@ static void test_blocks(void) {
           !ctui_wm_scripts_wikidot_block(NULL),
       "nothing else: the wiki's pages, its files, its interwiki frames, "
       "look-alikes");
+  const char *b = BLOCK;
+  CTUI_TEST_ASSERT(
+      ctui_wm_scripts_wikidot_linked(b, WIKI "/local--files/t/a.js") ==
+              CTUI_WM_SCRIPTS_FETCH &&
+          ctui_wm_scripts_wikidot_linked(
+              b, "http://scp-wiki.wikidot.com/local--files/t/a.js") ==
+              CTUI_WM_SCRIPTS_FETCH &&
+          ctui_wm_scripts_wikidot_linked(
+              b, WIKI "/common--javascript/html-block-iframe.js") ==
+              CTUI_WM_SCRIPTS_SKIP,
+      "a block's linked scripts: its own wiki's fetched, Wikidot's resizer "
+      "skipped");
+  CTUI_TEST_ASSERT(
+      ctui_wm_scripts_wikidot_linked(
+          b, "https://other.wdfiles.com/local--files/t/a.js") ==
+              CTUI_WM_SCRIPTS_REFUSE &&
+          ctui_wm_scripts_wikidot_linked(
+              b, "https://ajax.googleapis.com/ajax/libs/jquery.js") ==
+              CTUI_WM_SCRIPTS_REFUSE &&
+          ctui_wm_scripts_wikidot_linked(
+              b, "https://xscp-wiki.wdfiles.com/local--files/a.js") ==
+              CTUI_WM_SCRIPTS_REFUSE &&
+          ctui_wm_scripts_wikidot_linked(
+              "https://scp-wiki.wdfiles.com.evil.test/local--html/a/",
+              "https://scp-wiki.wdfiles.com.evil.test/a.js") ==
+              CTUI_WM_SCRIPTS_REFUSE &&
+          ctui_wm_scripts_wikidot_linked(b, "javascript:alert(1)") ==
+              CTUI_WM_SCRIPTS_REFUSE &&
+          ctui_wm_scripts_wikidot_linked("about:frame1", "about:x.js") ==
+              CTUI_WM_SCRIPTS_REFUSE,
+      "... another wiki's, a CDN's, look-alikes, other schemes refused");
 }
 
 int main(void) {
@@ -411,7 +635,7 @@ int main(void) {
   g_comp = ctui_compositor_create(20, 60);
   g_w = ctui_widget_make(0, 0, 60, 20, NULL, NULL, NULL);
   ctui_widget_init(&g_w, g_comp);
-  CTUI_WM_FETCH *fx = ctui_wm_fetch_new(&NET, 1, NULL);
+  CTUI_WM_FETCH *fx = ctui_wm_fetch_new(&NET, 2, NULL);
   CTUI_WM_PAGE p;
   ctui_wm_page_init(&p, fx);
   p.reader = 0;
@@ -424,6 +648,9 @@ int main(void) {
   test_timers(&p);
   test_storage(&p);
   test_limits(&p);
+  test_write(&p);
+  test_linked(&p);
+  test_focus(&p);
   test_blocks();
   ctui_wm_page_free(&p);
   ctui_wm_fetch_free(fx);
