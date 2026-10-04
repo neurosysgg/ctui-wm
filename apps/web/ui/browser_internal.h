@@ -89,10 +89,14 @@ extern int g_loading;    /* the page's fetches running, last tick */
 extern char g_addr_text[4096];
 extern CTUI_ENTRY g_addr;
 /* the address has the keys (EDIT_ADDR), or a page's text field is
- * typed in there (EDIT_FIELD: its label shown before it) */
-enum { EDIT_NONE, EDIT_ADDR, EDIT_FIELD };
+ * typed in there (EDIT_FIELD: a frame's; its label shown before it), or
+ * where it is on the page (EDIT_INFIELD: g_infield drawn over it) */
+enum { EDIT_NONE, EDIT_ADDR, EDIT_FIELD, EDIT_INFIELD };
 extern int g_editing;
 extern char g_field_label[64];
+extern CTUI_ENTRY g_infield;
+/* where the last draw put it (screen cells), cols 0: not shown */
+extern int g_infield_row, g_infield_col, g_infield_cols;
 extern char g_status[512];
 extern int g_status_err;
 
@@ -144,7 +148,7 @@ int ctui_wm_web_br_menu_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
 int ctui_wm_web_br_menu_mouse(const CTUI_MOUSE_EVENT_DATA *m);
 
 /* --- br_input.c --- */
-void ctui_wm_web_br_field_edit(void);
+void ctui_wm_web_br_field_edit(const CTUI_KEYPRESS_EVENT_DATA *first);
 int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev);
 int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev);
 

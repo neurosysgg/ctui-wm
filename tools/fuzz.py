@@ -38,9 +38,10 @@ out, wrapped at blanks), frames (ctui-web's framesets read and placed
 at a few sizes), cookies (ctui-web's jar: Set-Cookie lines, a
 cookies.txt, the decisions file, cookie dates), webhome (ctui-web's
 home page: its made-up elements expanded, the recent pages' file,
-about:search), dom (the element tree changed: nodes made, put in, moved,
-taken out, texts and attributes set, then the page made again from it
-and laid out).
+about:search), dom (the element tree changed: nodes
+made, put in, moved, taken out, texts and attributes set, listeners
+hearing events and changing it as they hear, then the page made again
+from it and laid out, each cell's element asked).
 """
 import argparse
 import glob
@@ -475,7 +476,11 @@ def seeds(name):
                 [ops + b"<style>.a{color:red}</style><div class=a><p>x<b>y"
                  b"</b></p><ul><li>1<li>2</ul></div><details><summary>s"
                  b"</summary>in</details><table><tr><td>c</table>",
-                 bytes([0]) + b"<p>no edits"])
+                 bytes([0]) + b"<p>no edits",
+                 bytes([6, 0x51, 3, 4, 2, 0xf6, 4, 5, 1, 0x72, 5, 6, 3,
+                        0xd0, 6, 7, 4, 0x53, 2, 8, 5, 0xc1, 7, 9, 6]) +
+                 b"<div><p><a href=x>a</a><b>b</b></p><ul><li>1<li>2</ul>"
+                 b"</div>"])
     if name == "markup":
         docs = [read(os.path.join(ROOT, p)) for p in
                 ("README.md", "ctui/README.md", "docs/git.md",

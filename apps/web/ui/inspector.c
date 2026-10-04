@@ -919,6 +919,18 @@ void ctui_wm_inspector_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 
 int ctui_wm_inspector_prompting(void) { return g_prompt; }
 
+int ctui_wm_inspector_has_keys(void) { return g_prompt || (g_open && g_focus); }
+
+void ctui_wm_inspector_pick(int node) {
+  follow();
+  if (!g_open || node <= 0 || g_tab != TAB_ELEMENTS) {
+    return;
+  }
+  if (ctui_wm_outline_reveal(&g_ol, node)) {
+    cursor_moved();
+  }
+}
+
 void ctui_wm_inspector_prompt(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int col,
                               int w) {
   const char *p = g_prompt == PROMPT_TAG    ? "tag: "

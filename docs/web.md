@@ -156,15 +156,20 @@ would, with no script run:
 
 **Forms** work (whole page, `r`): a page's text fields, check boxes,
 radio buttons, drop-downs and buttons are stops for Tab like its links
-(the status bar says what each does), and so are a `<details>`'
+(in the page's `tabindex=` order: `-1` skipped, positive ones first;
+the status bar says what each does), and so are a `<details>`'
 summary and the label of a check box. Enter or a click on one uses it:
 a check box ticks, a radio button is chosen (the others of its group
 not), a summary opens or closes its section, a drop-down shows its
 choices as a menu (the one shown marked), Reset puts the form back. A
-text field is typed into in the Location field, its label in place of
-"Location:" (without a look: shown while the field is empty) -- Enter
-sets it, Esc leaves it as it was; like a browser, Enter sends the form
-when it has a submit button or the field is the only one to type in. A
+text field is typed into where it is on the page: with the focus on it
+(Tab, a click, Enter) what you type goes into it, ahead of ctui-web's
+own letter keys -- Enter sets it, Tab (or ↑ ↓) keeps it and goes on to
+the next stop, a click elsewhere keeps it, Esc leaves it as it was and
+takes the focus off it (the keys are ctui-web's again); like a browser,
+Enter sends the form when it has a submit button or the field is the
+only one to type in. (A field inside a frame is typed into in the
+Location field instead, its label in place of "Location:".) A
 form sent by GET opens the page its fields make an address of
 (`?q=tea+cake`, back goes to the form as it came); one sent by POST (a
 sign-in, a comment) sends its fields -- urlencoded, or as
@@ -471,6 +476,10 @@ page and scrolled to as you move.
 
 In reader mode the tree is the content's (what reader mode keeps); `r`
 for the whole page's.
+
+A **click on the page** while the console is open makes the element
+under it the tree's cursor (opened down to it), as Firefox's picker
+does; the click still does what it does (a link is followed).
 
 **Editing** (`e`, `T`, Del) changes the page as it's shown, the way
 Firefox's inspector does: the page is styled and laid out again from

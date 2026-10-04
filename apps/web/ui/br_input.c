@@ -7,23 +7,97 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 /* --- input --- */
 
-/* the page's text field (its field) typed into in the address bar, its
- * text there to begin with, what it is before it */
-void ctui_wm_web_br_field_edit(void) {
+/* the page's text field (its field) typed into where it is on the page
+ * (a frame's: in the address bar, what it is before it), its text there
+ * to begin with -- first: a key typed while it had the focus, added to
+ * it (NULL none) */
+void ctui_wm_web_br_field_edit(const CTUI_KEYPRESS_EVENT_DATA *first) {
+  CTUI_WM_PAGE *p = ctui_wm_web_br_pg();
   CTUI_WM_BUF v = {0}, label = {0};
-  ctui_wm_markup_control_value(ctui_wm_web_br_pg()->view.doc,
-                               ctui_wm_web_br_pg()->field, &v, &label);
+  ctui_wm_markup_control_value(p->view.doc, p->field, &v, &label);
   snprintf(g_field_label, sizeof g_field_label, "%s",
            label.s && label.len ? label.s : "Text:");
-  g_editing = EDIT_FIELD;
-  ctui_entry_set(&g_addr, v.s ? v.s : "");
+  int r, c, w;
+  if (p == &g_wv.page &&
+      ctui_wm_markup_view_link_box(&p->view, p->view.sel, &r, &c, &w) == 0) {
+    g_editing = EDIT_INFIELD;
+    ctui_entry_set(&g_infield, v.s ? v.s : "");
+    if (first) {
+      ctui_entry_key(&g_infield, first);
+      ctui_wm_page_field_typed(p, g_infield.buf, 0);
+    }
+  } else {
+    g_editing = EDIT_FIELD;
+    ctui_entry_set(&g_addr, v.s ? v.s : "");
+    if (first) {
+      ctui_entry_key(&g_addr, first);
+    }
+  }
   free(v.s);
   free(label.s);
   ctui_wm_web_br_status(0, "");
+}
+
+/* the selected link is a text field on the page shown (not a frame's):
+ * a key typed goes into it */
+static int field_selected(void) {
+  CTUI_WM_PAGE *p = ctui_wm_web_br_pg();
+  const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+  return d && p == &g_wv.page && p->view.sel >= 0 &&
+         ctui_wm_markup_is_field(
+             d, ctui_wm_markup_control(p->view.doc, p->view.sel));
+}
+
+/* a key while the field typed into in place has them: the field's
+ * (the page's listeners hear it first) */
+static void infield_key(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  CTUI_WM_PAGE *p = &g_wv.page;
+  if (ctui_wm_page_keydown(p, kp)) {
+    return;
+  }
+  char text[4096];
+  snprintf(text, sizeof text, "%s", g_infield.buf);
+  if (kp->type == CTUI_KEY_ENTER) {
+    /* set, its form sent when Enter sends it */
+    g_editing = EDIT_NONE;
+    ctui_wm_web_br_did(ctui_wm_page_field_text(p, text));
+  } else if (kp->type == CTUI_KEY_ESC) {
+    /* left as it was, the focus off it: the keys are the app's again */
+    g_editing = EDIT_NONE;
+    p->field = -1;
+    p->view.sel = -1;
+    ctui_wm_page_focus_moved(p);
+    ctui_wm_web_br_status(0, "");
+  } else if (kp->type == CTUI_KEY_TAB || kp->type == CTUI_KEY_BACKTAB ||
+             kp->type == CTUI_KEY_UP || kp->type == CTUI_KEY_DOWN) {
+    /* kept, and on to the next (the previous) control or link */
+    g_editing = EDIT_NONE;
+    ctui_wm_page_field_typed(p, text, 1);
+    CTUI_KEYPRESS_EVENT_DATA k = *kp;
+    if (kp->type == CTUI_KEY_UP || kp->type == CTUI_KEY_DOWN) {
+      k = (CTUI_KEYPRESS_EVENT_DATA){
+          .type = CTUI_KEY_TAB,
+          .mods = kp->type == CTUI_KEY_UP ? CTUI_MOD_SHIFT : 0};
+    }
+    ctui_wm_page_key(p, &k);
+  } else {
+    ctui_entry_key(&g_infield, kp);
+    if (strcmp(text, g_infield.buf)) {
+      ctui_wm_page_field_typed(p, g_infield.buf, 0);
+    }
+  }
+}
+
+/* a key that types something (a field with the focus takes it) */
+static int typing(const CTUI_KEYPRESS_EVENT_DATA *kp) {
+  return kp->type == CTUI_KEY_CHAR &&
+         !(kp->mods & (CTUI_MOD_CTRL | CTUI_MOD_ALT)) && kp->ch >= 0x20 &&
+         kp->ch != 0x7f;
 }
 
 static int is_char(const CTUI_KEYPRESS_EVENT_DATA *kp, uint32_t ch) {
@@ -41,6 +115,10 @@ int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
     if (r == CTUI_DIALOG_CHOSEN || r == CTUI_DIALOG_CANCEL) {
       ctui_wm_web_br_dlg_done(r == CTUI_DIALOG_CHOSEN ? g_dlg.focus : -1);
     }
+    return 1;
+  }
+  if (g_editing == EDIT_INFIELD) {
+    infield_key(kp);
     return 1;
   }
   if (g_editing) {
@@ -64,6 +142,14 @@ int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (ctui_wm_web_br_menu_key(kp)) {
     return 1;
   }
+  /* a text field with the focus takes what's typed (before the app's
+   * letters and the console's) */
+  if (typing(kp) && !ctui_wm_inspector_has_keys() && field_selected()) {
+    CTUI_WM_PAGE *fp = ctui_wm_web_br_pg();
+    fp->field = ctui_wm_markup_control(fp->view.doc, fp->view.sel);
+    ctui_wm_web_br_field_edit(kp);
+    return 1;
+  }
   if (kp->type == CTUI_KEY_CHAR &&
       (kp->ch == 0x04 ||
        ((kp->mods & CTUI_MOD_CTRL) && (kp->ch == 'd' || kp->ch == 'D')))) {
@@ -73,6 +159,10 @@ int ctui_wm_web_br_on_key(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   int shape = ctui_wm_inspector_shape();
   if (ctui_wm_inspector_key(kp)) {
     ctui_wm_web_br_console_moved(shape);
+    return 1;
+  }
+  /* the page's listeners before the app's keys */
+  if (ctui_wm_page_keydown(ctui_wm_web_br_pg(), kp)) {
     return 1;
   }
   if (kp->type == CTUI_KEY_CHAR &&
@@ -248,6 +338,16 @@ int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
   if (ctui_wm_web_br_menu_mouse(m)) {
     return 1;
   }
+  if (g_editing == EDIT_INFIELD && m->action == CTUI_MOUSE_PRESS) {
+    if (g_infield_cols > 0 && m->row == g_infield_row &&
+        m->col >= g_infield_col && m->col < g_infield_col + g_infield_cols) {
+      ctui_entry_click(&g_infield, m->col - g_infield_col);
+      return 1;
+    }
+    /* a click away: what was typed kept */
+    g_editing = EDIT_NONE;
+    ctui_wm_page_field_typed(&g_wv.page, g_infield.buf, 1);
+  }
   CTUI_WIDGET *pw;
   CTUI_WM_PAGE *p = page_at(m->row, m->col, &pw, 0);
   if (m->action == CTUI_MOUSE_MOTION) {
@@ -304,6 +404,10 @@ int ctui_wm_web_br_on_mouse(CTUI_WIDGET *self, CTUI_EVENT *ev) {
       ctui_wm_web_br_page_menu(
           ctui_wm_markup_view_link_at(&p->view, pw, m->row, m->col))) {
     return 1;
+  }
+  if (m->action == CTUI_MOUSE_PRESS && m->button == 0 && p == &g_wv.page) {
+    /* the dev console open: the element clicked is the tree's cursor */
+    ctui_wm_inspector_pick(ctui_wm_page_node_at(p, pw, m->row, m->col));
   }
   int what = ctui_wm_page_mouse(p, pw, m);
   ctui_wm_web_br_did(what);

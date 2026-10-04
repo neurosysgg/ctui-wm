@@ -395,8 +395,18 @@ Three hosts, three different answers:
   number) that a restyle applies to the kept tree -- `ctui_wm_markup_
   restyle()`: cascade + walk + layout, no parse -- and a fresh parse
   replays whole; ctui-web's inspector edits a tag, a text, removes a
-  node, live. Left for the second half: lines -> node, events and
-  dispatch, the focus order, controls typed into in place.
+  node, live. **Second half built** (session 145): events
+  (src/markup/events.c: listeners per node by ref, dispatch bubbling
+  with stop / cancel, the path taken first, safe when a listener changes
+  the tree), lines -> node and link -> node (hit.c: a span -> element
+  index made per document), the page's events (page_events.c: click
+  before a link or control is followed, submit, input / change, focus /
+  blur as the selection moves, keydown before the app's keys; a
+  listener changing the tree restyles), `tabindex` in the view's Tab
+  order, ctui-web's fields typed into in place. **s0 done.** What's
+  simplified against the DOM: every event bubbles (focus / blur too),
+  no capture phase, no `[tabindex]` stops on elements that aren't
+  links or controls.
 - **s1. The binding layer** (~1 session): `src/script/`'s C API,
   `ctui.d.ts` by hand, `tools/bindgen.py` checking it in `make lint`.
 - **s2. QuickJS behind it** (~1-2 sessions): `plugins/qjs.so`, our
@@ -427,8 +437,10 @@ Added by this study:
       (recommended): whole document, from the kept tree (session 145)
 - [ ] Scriptable properties: the honoured `P_*` set (recommended) vs every
       declared one (keeps a framework sheet's 200 KB of declarations)
-- [ ] Events: bubbling only? which default actions; the key order
-      (control, script, app)
+- [x] Events: bubbling only? which default actions; the key order
+      (control, script, app): bubbling only (focus too, for now); the
+      default actions of a link, a control and a form's sending; control,
+      then the page's keydown, then the app (session 145)
 - [ ] Async in the subset: callbacks only, or promises / `async` (a
       scheduler in the evaluator -- one of the costs the notes list for a
       full VM)

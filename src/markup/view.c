@@ -30,6 +30,41 @@ void ctui_wm_markup_view_revisit(CTUI_WM_MARKUP_VIEW *v) {
   free(v->vis);
   v->vis = NULL;
   v->nvis = 0;
+  free(v->tabs);
+  v->tabs = NULL;
+  v->ntabs = -1;
+  v->tabs_up = 0;
+}
+
+/* each link's tabindex (v->tabs), NULL when none says one */
+static const int *tabs(CTUI_WM_MARKUP_VIEW *v) {
+  if (v->ntabs == v->lines.nlinks) {
+    return v->tabs;
+  }
+  free(v->tabs);
+  v->tabs = NULL;
+  v->ntabs = v->lines.nlinks;
+  v->tabs_up = 0;
+  const CTUI_WM_DOM *d = ctui_wm_markup_dom(v->doc);
+  int any = 0;
+  for (int e = 0; d && !any && (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0;) {
+    any = d->nodes[e].type == CTUI_WM_DOM_ELEM &&
+          ctui_wm_dom_attr(d, e, "tabindex") != NULL;
+  }
+  if (!any || v->lines.nlinks == 0 ||
+      !(v->tabs = calloc((size_t)v->lines.nlinks, sizeof *v->tabs))) {
+    return NULL;
+  }
+  for (int i = 0; i < v->lines.nlinks; i++) {
+    int e = ctui_wm_markup_link_node(v->doc, &v->lines, i);
+    const char *t = e > 0 ? ctui_wm_dom_attr(d, e, "tabindex") : NULL;
+    char *end;
+    long n = t ? strtol(t, &end, 10) : 0;
+    n = t && end != t ? n : 0;
+    v->tabs[i] = n < 0 ? -1 : n > 32767 ? 32767 : (int)n;
+    v->tabs_up |= v->tabs[i] > 0;
+  }
+  return v->tabs;
 }
 
 /* link was followed before (asked once, kept) */
@@ -54,6 +89,7 @@ static int visited(CTUI_WM_MARKUP_VIEW *v, int link) {
 
 void ctui_wm_markup_view_free(CTUI_WM_MARKUP_VIEW *v) {
   ctui_wm_markup_view_revisit(v);
+  v->ntabs = 0;
   free(v->ctls);
   v->ctls = NULL;
   v->nctls = v->ctls_cap = 0;
@@ -118,14 +154,60 @@ int ctui_wm_markup_view_node(CTUI_WM_MARKUP_VIEW *v, int node) {
 
 /* the next link (dir 1) or previous one (-1) from the selected one, by
  * where it shows; the first from the top of the view if none is */
+/* link a before link b in Tab's order: positive tabindex first (lowest
+ * first), then the rest; each by where it shows */
+static int tab_before(const CTUI_WM_MARKUP_VIEW *v, int a, int b) {
+  int ta = v->tabs[a], tb = v->tabs[b];
+  if ((ta > 0) != (tb > 0)) {
+    return ta > 0;
+  }
+  if (ta > 0 && ta != tb) {
+    return ta < tb;
+  }
+  int la = v->lines.link_line[a], lb = v->lines.link_line[b];
+  return la != lb ? la < lb : a < b;
+}
+
+/* Tab with positive tabindexes on the page: the next / previous in
+ * tab_before()'s order, from the selected one (none or a skipped one:
+ * the first / last) */
+static int select_ordered(CTUI_WM_MARKUP_VIEW *v, int dir) {
+  int best = -1, cur = v->sel >= 0 && v->tabs[v->sel] >= 0 ? v->sel : -1;
+  for (int i = 0; i < v->lines.nlinks; i++) {
+    if (i == cur || v->tabs[i] < 0 || v->lines.link_line[i] < 0) {
+      continue;
+    }
+    int ok =
+        cur < 0 || (dir > 0 ? tab_before(v, cur, i) : tab_before(v, i, cur));
+    if (ok && (best < 0 ||
+               (dir > 0 ? tab_before(v, i, best) : tab_before(v, best, i)))) {
+      best = i;
+    }
+  }
+  return best;
+}
+
 int ctui_wm_markup_view_select(CTUI_WM_MARKUP_VIEW *v, int dir) {
   const CTUI_WM_MARKUP_LINES *l = &v->lines;
+  const int *ti = tabs(v);
+  if (ti && v->tabs_up) {
+    int best = select_ordered(v, dir);
+    if (best < 0) {
+      return 0;
+    }
+    v->sel = best;
+    int li = l->link_line[best];
+    if (li < v->top || li >= v->top + v->page) {
+      scroll_to(v, li - v->page / 3);
+    }
+    return 1;
+  }
   int best = -1;
   int from = v->sel >= 0 ? l->link_line[v->sel]
                          : (dir > 0 ? v->top - 1 : v->top + v->page);
   for (int i = 0; i < l->nlinks; i++) {
     int li = l->link_line[i];
-    if (li < 0 || i == v->sel) {
+    if (li < 0 || i == v->sel || (ti && ti[i] < 0)) {
       continue;
     }
     /* same line: by index, in the direction */
@@ -270,6 +352,37 @@ int ctui_wm_markup_view_link_cell(const CTUI_WM_MARKUP_VIEW *v, int link,
     c += width_n(v->lines.text + x->off, x->len);
   }
   return -1;
+}
+
+int ctui_wm_markup_view_link_box(const CTUI_WM_MARKUP_VIEW *v, int link,
+                                 int *row, int *col, int *cols) {
+  if (link < 0 || link >= v->lines.nlinks) {
+    return -1;
+  }
+  int li = v->lines.link_line[link];
+  if (li < v->top || li >= v->top + v->page || li >= v->lines.nlines) {
+    return -1;
+  }
+  const CTUI_WM_MARKUP_LINE *l = &v->lines.lines[li];
+  int c = 0, from = -1, to = -1;
+  for (uint32_t i = l->run; i < l->run + l->nrun; i++) {
+    const CTUI_WM_MARKUP_RUN *x = &v->lines.runs[i];
+    int w = width_n(v->lines.text + x->off, x->len);
+    if (x->link == link && !(x->ctl & CTUI_WM_MARKUP_CTL_EDGE)) {
+      from = from < 0 ? c : from;
+      to = c + w;
+    } else if (from >= 0 && x->link != link) {
+      break;
+    }
+    c += w;
+  }
+  if (from < 0) {
+    return -1;
+  }
+  *row = li - v->top;
+  *col = from;
+  *cols = to - from;
+  return 0;
 }
 
 const char *ctui_wm_markup_view_link_target(const CTUI_WM_MARKUP_VIEW *v,

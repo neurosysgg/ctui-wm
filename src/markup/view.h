@@ -10,7 +10,8 @@
 /* A read-only pane showing a markup document (markup.h), laid out at the
  * pane's width on render (again when it changes), scrolled like a
  * textview. Links: Tab / Shift+Tab select the next / previous one (the
- * view scrolls to it), a click on one selects it; what following one means
+ * view scrolls to it; HTML's tabindex= honoured: -1 skipped, the
+ * positive ones first), a click on one selects it; what following one means
  * (open it, show another file) is the app's: ctui_wm_markup_view_link().
  *
  * Keys: up/down, pgup/pgdn (space too), home/end, Tab, Shift+Tab. Mouse:
@@ -70,6 +71,11 @@ typedef struct {
   void *visited_ctx;
   unsigned char *vis; /* by link: 0 not asked, 1 no, 2 yes */
   int nvis;
+  /* each link's tabindex= (its element's; 0 unsaid), made once a layout:
+   * Tab skips a negative one, goes to the positive ones first (lowest
+   * first) -- NULL when no link has one; ntabs -1 not looked yet */
+  int *tabs;
+  int ntabs, tabs_up;
   /* with controls: picture img (the model's images) as kitty's image id
    * for a box cols x rows cells big (ctui_gfx_kitty_place_file()), 0 =
    * not there (yet: its alt text as laid out); NULL = none are. Each draw
@@ -131,6 +137,11 @@ const char *ctui_wm_markup_view_link_url(const CTUI_WM_MARKUP_VIEW *v,
  * -1 if it isn't shown */
 int ctui_wm_markup_view_link_cell(const CTUI_WM_MARKUP_VIEW *v, int link,
                                   int *row, int *col);
+/* where link's text is in the last render, its edges left out (a field's
+ * "[ " and " ]"): *row, *col in self (0-based), *cols wide (on its first
+ * line); -1 if it isn't shown */
+int ctui_wm_markup_view_link_box(const CTUI_WM_MARKUP_VIEW *v, int link,
+                                 int *row, int *col, int *cols);
 /* link's target= (the frame it opens in), NULL if it has none */
 const char *ctui_wm_markup_view_link_target(const CTUI_WM_MARKUP_VIEW *v,
                                             int link);

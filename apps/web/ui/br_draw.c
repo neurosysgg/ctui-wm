@@ -23,6 +23,11 @@ void ctui_wm_web_br_fill(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row,
 /* the cells from (row, col) on: their background made bg, a placeholder's
  * too (its image's id rides in its fg), text on basic colours given fg --
  * the look's RGB over what a ctui widget drew in the app colours */
+/* the address bar has the keys (its own, or a frame's field's) */
+static int in_bar(void) {
+  return g_editing == EDIT_ADDR || g_editing == EDIT_FIELD;
+}
+
 static void recolour(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp, int row, int col,
                      int n, uint32_t fg, uint32_t bg, int sel_fg, int sel_bg,
                      uint32_t cur_fg, uint32_t cur_bg) {
@@ -186,13 +191,13 @@ static void bar_render_chrome(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   g_addr.placeholder = g_editing == EDIT_FIELD
                            ? g_field_label
                            : "an address, or words to search";
-  ctui_entry_draw(self, comp, R + 2, LOC_COL + 1, fw - 2, &g_addr, g_editing);
+  ctui_entry_draw(self, comp, R + 2, LOC_COL + 1, fw - 2, &g_addr, in_bar());
   if (ctui_wm_drawn_under(&g_bar_under, self, R + 2, LOC_COL, &field, fw)) {
     ctui_wm_web_br_bare(self, comp, R + 2, LOC_COL, fw,
-                        g_editing ? g_text : g_dim, st->sel_fg, st->sel_bg);
+                        in_bar() ? g_text : g_dim, st->sel_fg, st->sel_bg);
   } else {
-    recolour(self, comp, R + 2, LOC_COL, fw, g_editing ? g_text : g_dim,
-             g_field, st->sel_fg, st->sel_bg, g_accent_text, g_accent);
+    recolour(self, comp, R + 2, LOC_COL, fw, in_bar() ? g_text : g_dim, g_field,
+             st->sel_fg, st->sel_bg, g_accent_text, g_accent);
   }
   ctui_wm_drawn_under_end(&g_bar_under);
   /* the throbber: the logo, busy while the page's fetches run */
@@ -259,17 +264,45 @@ void ctui_wm_web_br_bar_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   g_addr.placeholder = g_editing == EDIT_FIELD
                            ? g_field_label
                            : "an address, or words to search";
-  ctui_entry_draw(self, comp, 0, ADDR_COL, w, &g_addr, g_editing);
+  ctui_entry_draw(self, comp, 0, ADDR_COL, w, &g_addr, in_bar());
   if (g_look) {
     /* the sunken field: the page's paper, a margin of it either side */
     recolour(self, comp, 0, ADDR_COL - 1, 1, g_text, g_field, -1, -1, 0, 0);
-    recolour(self, comp, 0, ADDR_COL, w + 1, g_editing ? g_text : g_dim,
-             g_field, st->sel_fg, st->sel_bg, g_accent_text, g_accent);
+    recolour(self, comp, 0, ADDR_COL, w + 1, in_bar() ? g_text : g_dim, g_field,
+             st->sel_fg, st->sel_bg, g_accent_text, g_accent);
   }
+}
+
+/* the field typed into in place: an entry over its text */
+static void infield_draw(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
+  CTUI_WM_PAGE *p = &g_wv.page;
+  int r, c, w;
+  g_infield_cols = 0;
+  if (g_editing != EDIT_INFIELD ||
+      ctui_wm_markup_view_link_box(&p->view, p->view.sel, &r, &c, &w) != 0 ||
+      c >= self->w) {
+    return;
+  }
+  w = w < 1 ? 1 : w > self->w - c ? self->w - c : w;
+  /* the field's own text (a placeholder, what it had) blanked, in its
+   * colours */
+  if (self->y + r < comp->rows && self->x + c < comp->cols) {
+    CTUI_CELL blank = comp->cells[(self->y + r) * comp->cols + self->x + c];
+    for (int k = 0; k < w; k++) {
+      ctui_widget_puts_cell(self, comp, r, c + k, " ", 1, &blank);
+    }
+  }
+  g_infield.style = &g_sh->style;
+  g_infield.placeholder = "";
+  ctui_entry_draw(self, comp, r, c, w, &g_infield, 1);
+  g_infield_row = self->y + r;
+  g_infield_col = self->x + c;
+  g_infield_cols = w;
 }
 
 void ctui_wm_web_br_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
   if (ctui_wm_webview_draw(&g_wv, self, comp)) {
+    infield_draw(self, comp);
     return;
   }
   CTUI_CELL paper =
@@ -292,9 +325,9 @@ void ctui_wm_web_br_page_render(CTUI_WIDGET *self, CTUI_COMPOSITOR *comp) {
 /* the keys, as many as w columns leave the left side room for */
 static const char *status_hint(int w) {
   const char *ihint = ctui_wm_inspector_hint(w >= 130);
-  return g_editing == EDIT_FIELD
+  return g_editing == EDIT_FIELD || g_editing == EDIT_INFIELD
              ? "the page's field: Enter sets it (a form with one sends it) · "
-               "Esc leaves it"
+               "Tab next · Esc leaves it"
          : g_editing ? "Enter go · Esc back to the page"
          : ihint     ? ihint
          : w >= 130

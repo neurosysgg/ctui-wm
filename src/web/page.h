@@ -170,7 +170,10 @@ typedef struct {
   CTUI_WM_MARKUP_STATE form;
   const char *form_body;
   int form_reader;
-  int field;   /* the text field the app asks the text of (FIELD), -1 none */
+  int field; /* the text field the app asks the text of (FIELD), -1 none */
+  /* the element the focus is on (the selected link's: page_events.c), a
+   * ref into the shown document's tree; node -1 none */
+  CTUI_WM_DOM_REF focus;
   int app;     /* the document is an app (markup.h's CTUI_WM_MARKUP_PAGE) */
   int restyle; /* the state changed: parsed again when next drawn
                 * (ctui_wm_page_settle()), where it is (1) or at the
@@ -312,6 +315,37 @@ int ctui_wm_page_control(CTUI_WM_PAGE *p, int link);
 int ctui_wm_page_field_text(CTUI_WM_PAGE *p, const char *text);
 /* select link's option item (its menu's) chosen: DONE, or NONE */
 int ctui_wm_page_pick(CTUI_WM_PAGE *p, int link, int item);
+/* p->field's text as typed so far (a field typed into in place): its
+ * listeners hear "input" (none: nothing happens). final: the typing is
+ * over without Enter (Tab, a click away): the text kept, "change" heard,
+ * the form not sent -- DONE; else NONE */
+int ctui_wm_page_field_typed(CTUI_WM_PAGE *p, const char *text, int final);
+
+/* The shown document's events (page_events.c; dom.h's dispatch): what the
+ * user does is told to the listeners on its tree -- a link or control
+ * followed is a "click" on its element first (a listener cancelling it:
+ * not followed), a form sent a "submit" on the form, a text field's
+ * "input" / "change", the selection moving "blur" / "focus", a key the
+ * app passes "keydown" (ctui_wm_page_keydown()). A listener changing the
+ * tree restyles the page. Nothing listens unless someone listened
+ * (ctui_wm_markup_dom_edit() + dom_listen(): the tests, a script host
+ * later). */
+
+/* type at node told up the tree (key: a keydown's): 1 if its default
+ * action may go ahead */
+int ctui_wm_page_fire(CTUI_WM_PAGE *p, const char *type, int node,
+                      const char *key);
+/* the focus where the selected link is now: "blur" / "focus" when it
+ * moved (page_key() and page_mouse() do it; an app moving the selection
+ * itself calls it) */
+void ctui_wm_page_focus_moved(CTUI_WM_PAGE *p);
+/* a key before the app's own: "keydown" at the focus (else the body):
+ * 1 if a listener cancelled it (the app leaves it alone) */
+int ctui_wm_page_keydown(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp);
+/* the element at screen cell (row, col) of self (the view's widget), -1
+ * none: a click's target, the inspector's pick */
+int ctui_wm_page_node_at(const CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
+                         int row, int col);
 
 /* the shown HTML document's tree changed (the inspector's): an edit of
  * node (markup.h's CTUI_WM_MARKUP_EDIT_*: an attribute set or removed, a

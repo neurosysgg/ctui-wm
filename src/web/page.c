@@ -121,6 +121,7 @@ void ctui_wm_page_init(CTUI_WM_PAGE *p, CTUI_WM_FETCH *fx) {
   p->fx = fx;
   p->reader = 1;
   p->field = -1;
+  p->focus.node = -1;
   p->view.sel = -1;
   p->view.visited = link_visited;
   p->view.visited_ctx = p;
@@ -352,6 +353,7 @@ int ctui_wm_page_parse_cur(CTUI_WM_PAGE *p, int top, int sel) {
   CTUI_WM_PAGE_STOP *s = &p->cur;
   const char *type = s->type;
   show_begin(p, top, sel);
+  p->focus.node = -1; /* a new tree */
   char ext[8];
   ext_of(s->url, ext, sizeof ext);
   CTUI_WM_BUF u = {0};
@@ -930,6 +932,14 @@ int ctui_wm_page_link(const CTUI_WM_PAGE *p, char *out, size_t cap) {
 }
 
 int ctui_wm_page_follow(CTUI_WM_PAGE *p) {
+  /* a click on its element first: a listener can keep it from happening */
+  int node =
+      p->view.sel >= 0
+          ? ctui_wm_markup_link_node(p->view.doc, &p->view.lines, p->view.sel)
+          : -1;
+  if (node >= 0 && !ctui_wm_page_fire(p, "click", node, NULL)) {
+    return CTUI_WM_PAGE_DONE;
+  }
   int what = ctui_wm_page_control(p, p->view.sel);
   if (what != CTUI_WM_PAGE_NONE) {
     return what;
@@ -950,6 +960,15 @@ int ctui_wm_page_follow(CTUI_WM_PAGE *p) {
 /* what a control did (CTUI_WM_MARKUP_DO_*) made the page's */
 static int control_did(CTUI_WM_PAGE *p, int what, CTUI_WM_MARKUP_DID *did) {
   int r = CTUI_WM_PAGE_DONE;
+  if (what == CTUI_WM_MARKUP_DO_GET || what == CTUI_WM_MARKUP_DO_POST) {
+    /* the form's listeners can keep it from being sent (what was typed
+     * stays) */
+    const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
+    int form = d ? ctui_wm_markup_form_of(d, did->node) : -1;
+    if (form >= 0 && !ctui_wm_page_fire(p, "submit", form, NULL)) {
+      what = CTUI_WM_MARKUP_DO_CHANGED;
+    }
+  }
   switch (what) {
   case CTUI_WM_MARKUP_DO_CHANGED:
     /* parsed again where it is: the same view, the same link selected */
@@ -1009,8 +1028,13 @@ int ctui_wm_page_field_text(CTUI_WM_PAGE *p, const char *text) {
     return CTUI_WM_PAGE_NONE;
   }
   CTUI_WM_MARKUP_DID did = {0};
-  int what = ctui_wm_markup_control_text(m, p->field, text, &p->form, &did);
+  int node = p->field;
+  int what = ctui_wm_markup_control_text(m, node, text, &p->form, &did);
   p->field = -1;
+  if (what != CTUI_WM_MARKUP_DO_NONE) {
+    ctui_wm_page_fire(p, "input", node, NULL);
+    ctui_wm_page_fire(p, "change", node, NULL);
+  }
   return control_did(p, what, &did);
 }
 
@@ -1108,15 +1132,25 @@ int ctui_wm_page_key(CTUI_WM_PAGE *p, const CTUI_KEYPRESS_EVENT_DATA *kp) {
   if (alt || (kp->mods & CTUI_MOD_CTRL)) {
     return CTUI_WM_PAGE_NONE;
   }
-  return ctui_wm_markup_view_key(&p->view, kp) ? CTUI_WM_PAGE_DONE
-                                               : CTUI_WM_PAGE_NONE;
+  int r = ctui_wm_markup_view_key(&p->view, kp) ? CTUI_WM_PAGE_DONE
+                                                : CTUI_WM_PAGE_NONE;
+  ctui_wm_page_focus_moved(p);
+  return r;
 }
 
 int ctui_wm_page_mouse(CTUI_WM_PAGE *p, const CTUI_WIDGET *self,
                        const CTUI_MOUSE_EVENT_DATA *m) {
   int r = ctui_wm_markup_view_mouse(&p->view, self, m);
   if (r == 2) {
+    ctui_wm_page_focus_moved(p);
     return ctui_wm_page_follow(p);
+  }
+  if (!r && m->action == CTUI_MOUSE_PRESS && m->button == 0) {
+    /* a click on what isn't a link: its element hears it */
+    int node = ctui_wm_page_node_at(p, self, m->row, m->col);
+    if (node >= 0 && !ctui_wm_page_fire(p, "click", node, NULL)) {
+      return CTUI_WM_PAGE_DONE;
+    }
   }
   return r ? CTUI_WM_PAGE_DONE : CTUI_WM_PAGE_NONE;
 }

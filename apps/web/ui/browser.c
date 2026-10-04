@@ -55,6 +55,9 @@ char g_addr_text[4096];
 CTUI_ENTRY g_addr = {.buf = g_addr_text, .cap = sizeof g_addr_text};
 int g_editing;
 char g_field_label[64];
+static char g_infield_text[4096];
+CTUI_ENTRY g_infield = {.buf = g_infield_text, .cap = sizeof g_infield_text};
+int g_infield_row, g_infield_col, g_infield_cols;
 char g_status[512];
 int g_status_err;
 static unsigned g_shown_job; /* the fetch the toolbar last drew */
@@ -76,7 +79,7 @@ void ctui_wm_web_br_title(void) {
 
 /* the address shows the page's URL unless it's being edited */
 void ctui_wm_web_br_addr_follow(void) {
-  if (!g_editing) {
+  if (g_editing != EDIT_ADDR && g_editing != EDIT_FIELD) {
     ctui_entry_set(&g_addr, g_wv.page.want      ? g_wv.page.want
                             : g_wv.page.cur.url ? g_wv.page.cur.url
                                                 : "");
@@ -249,7 +252,7 @@ void ctui_wm_web_br_did(int what) {
                             ctui_wm_web_br_pg()->outside);
     }
   } else if (what == CTUI_WM_PAGE_FIELD) {
-    ctui_wm_web_br_field_edit();
+    ctui_wm_web_br_field_edit(NULL);
   } else if (what == CTUI_WM_PAGE_POST) {
     ctui_wm_web_br_post_ask(ctui_wm_web_br_pg());
   } else if (what == CTUI_WM_PAGE_START) {

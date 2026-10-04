@@ -152,6 +152,14 @@ static const struct {
      "<input name=n value='a\"b'><input type=file name=f>"
      "<button>Up</button></form>",
      NULL},
+    /* events (set 3): links in a tab order of their own, a form */
+    {"https://a.test/events", "text/html",
+     "<title>Events</title><div id=box><p><a href=next>next</a> "
+     "<a href=start tabindex=-1>skip</a> <a href=readme tabindex=2>two</a> "
+     "<a href=notes.txt tabindex=1>one</a></p><form id=f action=found>"
+     "<input name=q> <input type=checkbox name=c> <input type=submit "
+     "value=Find></form><p id=t>some text</p></div>",
+     NULL},
     {"https://a.test/notsvg", "text/html",
      "<!DOCTYPE html><html><body><svg></svg></body></html>", NULL},
 };
@@ -958,6 +966,158 @@ static void test_edits(CTUI_WM_FETCH *fx) {
   ctui_wm_page_free(&p);
 }
 
+/* what the page's listeners heard (test_events) */
+static char g_ev[512];
+static int g_ev_cancel; /* the next ones cancel */
+
+static void ev_hear(void *ctx, CTUI_WM_DOM *d, CTUI_WM_DOM_EVENT *ev) {
+  (void)ctx;
+  size_t n = strlen(g_ev);
+  const char *href = ctui_wm_dom_attr(d, ev->target, "href");
+  snprintf(g_ev + n, sizeof g_ev - n, "%s@%s%s%s ", ev->type,
+           ctui_wm_dom_name(d, ev->target), href ? ":" : "", href ? href : "");
+  if (ev->key) {
+    n = strlen(g_ev);
+    snprintf(g_ev + n - 1, sizeof g_ev - n + 1, "[%s] ", ev->key);
+  }
+  ev->cancel = g_ev_cancel;
+}
+
+/* a listener changing the tree: p#t's text */
+static void ev_retext(void *ctx, CTUI_WM_DOM *d, CTUI_WM_DOM_EVENT *ev) {
+  (void)ctx;
+  ctui_wm_dom_set_text(d, ev->node, "clicked");
+}
+
+/* the shown document's events (set 3): Tab's order with tabindex=, the
+ * focus moving, a click cancelled (link, check box), a click on text
+ * changing the tree (restyled), a form's submit cancelled, keys, typing */
+static void test_events(CTUI_WM_FETCH *fx) {
+  CTUI_WM_PAGE p;
+  ctui_wm_page_init(&p, fx);
+  p.reader = 0;
+  ctui_wm_page_open(&p, "https://a.test/events");
+  settle(&p);
+  CTUI_WM_DOM *d = ctui_wm_markup_dom_edit(p.view.doc);
+  CTUI_KEYPRESS_EVENT_DATA tab = key(CTUI_KEY_TAB, 0);
+  /* the order: tabindex 1, 2, then the rest where they show; -1 never */
+  char order[256] = "";
+  for (int i = 0; i < 6; i++) {
+    ctui_wm_page_key(&p, &tab);
+    const char *l = ctui_wm_markup_view_link(&p.view);
+    size_t n = strlen(order);
+    snprintf(order + n, sizeof order - n, "%s,", l && *l ? l : "ctl");
+  }
+  CTUI_TEST_ASSERT(!strcmp(order, "notes.txt,readme,next,ctl,ctl,ctl,"),
+                   "Tab: tabindex 1, 2, then in order, -1 skipped: %s", order);
+  /* focus and blur as it moves */
+  p.view.sel = -1;
+  ctui_wm_page_focus_moved(&p);
+  CTUI_TEST_ASSERT(d && ctui_wm_dom_listen(d, 0, "focus", ev_hear, NULL) == 0 &&
+                       ctui_wm_dom_listen(d, 0, "blur", ev_hear, NULL) == 0 &&
+                       ctui_wm_dom_listen(d, 0, "click", ev_hear, NULL) == 0,
+                   "listening on the document");
+  g_ev[0] = '\0';
+  ctui_wm_page_key(&p, &tab);
+  ctui_wm_page_key(&p, &tab);
+  CTUI_TEST_ASSERT(!strcmp(g_ev, "focus@a:notes.txt blur@a:notes.txt "
+                                 "focus@a:readme "),
+                   "the focus moving: %s", g_ev);
+  /* a click cancelled: not followed */
+  select_link(&p, "next");
+  g_ev[0] = '\0';
+  g_ev_cancel = 1;
+  int asked = g_asked;
+  CTUI_TEST_ASSERT(ctui_wm_page_follow(&p) == CTUI_WM_PAGE_DONE && !p.job &&
+                       g_asked == asked && !strcmp(p.title, "Events") &&
+                       strstr(g_ev, "click@a:next"),
+                   "a cancelled click: not followed (%s)", g_ev);
+  int box = control_named(&p, "input") + 1; /* the check box after q */
+  p.view.sel = box;
+  int edits = p.form.n;
+  CTUI_TEST_ASSERT(ctui_wm_page_follow(&p) == CTUI_WM_PAGE_DONE &&
+                       p.form.n == edits,
+                   "a check box's cancelled click: not ticked");
+  g_ev_cancel = 0;
+  CTUI_TEST_ASSERT(ctui_wm_page_follow(&p) == CTUI_WM_PAGE_DONE &&
+                       p.form.n == edits + 1,
+                   "not cancelled: ticked");
+  /* a click on text: its element; a listener changing the tree */
+  settle(&p);
+  int li = -1;
+  for (int i = 0; i < p.view.lines.nlines && li < 0; i++) {
+    li = strstr(vline(&p, i), "some text") ? i : -1;
+  }
+  int t = li >= 0 ? ctui_wm_page_node_at(&p, &g_w, li - p.view.top, 2) : -1;
+  d = ctui_wm_markup_dom_edit(p.view.doc);
+  CTUI_TEST_ASSERT(t > 0 && !strcmp(ctui_wm_dom_name(d, t), "p") &&
+                       !strcmp(ctui_wm_dom_attr(d, t, "id"), "t"),
+                   "the element at a cell: p#t (line %d)", li);
+  ctui_wm_dom_listen(d, t, "click", ev_retext, NULL);
+  CTUI_MOUSE_EVENT_DATA click = {.action = CTUI_MOUSE_PRESS,
+                                 .button = 0,
+                                 .row = g_w.y + li - p.view.top,
+                                 .col = g_w.x + 2};
+  g_ev[0] = '\0';
+  ctui_wm_page_mouse(&p, &g_w, &click);
+  CTUI_TEST_ASSERT(!strcmp(g_ev, "click@p ") && p.restyle && settle(&p) &&
+                       has_line(&p, "clicked") && !has_line(&p, "some text"),
+                   "clicked: heard, the tree changed, restyled (%s)", g_ev);
+  /* a form's submit cancelled: what was typed stays, nothing sent */
+  d = ctui_wm_markup_dom_edit(p.view.doc);
+  int form = -1;
+  for (int e = 0; (e = ctui_wm_dom_next(d, e, 0, 0)) >= 0 && form < 0;) {
+    form = !strcmp(ctui_wm_dom_name(d, e), "form") ? e : -1;
+  }
+  ctui_wm_dom_listen(d, form, "submit", ev_hear, NULL);
+  ctui_wm_dom_listen(d, 0, "change", ev_hear, NULL);
+  g_ev_cancel = 1;
+  g_ev[0] = '\0';
+  p.view.sel = control_named(&p, "input");
+  CTUI_KEYPRESS_EVENT_DATA enter = key(CTUI_KEY_ENTER, 0);
+  g_ev_cancel = 0;
+  CTUI_TEST_ASSERT(ctui_wm_page_key(&p, &enter) == CTUI_WM_PAGE_FIELD,
+                   "Enter on the field: its text asked for");
+  g_ev_cancel = 1;
+  g_ev[0] = '\0';
+  asked = g_asked;
+  int r = ctui_wm_page_field_text(&p, "two words");
+  CTUI_TEST_ASSERT(r == CTUI_WM_PAGE_DONE && !p.job && g_asked == asked &&
+                       strstr(g_ev, "change@input") &&
+                       strstr(g_ev, "submit@form"),
+                   "submit cancelled: not sent (%s)", g_ev);
+  settle(&p);
+  CTUI_TEST_ASSERT(has_line(&p, "two words"), "what was typed stays");
+  /* keys before the app's */
+  d = ctui_wm_markup_dom_edit(p.view.doc);
+  ctui_wm_dom_listen(d, 0, "keydown", ev_hear, NULL);
+  g_ev[0] = '\0';
+  CTUI_KEYPRESS_EVENT_DATA x = {.type = CTUI_KEY_CHAR, .ch = 'x'};
+  CTUI_KEYPRESS_EVENT_DATA up = key(CTUI_KEY_UP, 0);
+  CTUI_TEST_ASSERT(ctui_wm_page_keydown(&p, &x) == 1,
+                   "a cancelled key: not the app's");
+  g_ev_cancel = 0;
+  CTUI_TEST_ASSERT(ctui_wm_page_keydown(&p, &up) == 0 && strstr(g_ev, "[x]") &&
+                       strstr(g_ev, "[ArrowUp]"),
+                   "keydown at the focus, named as the web names them: %s",
+                   g_ev);
+  /* typing in place: input as it goes, change at the end */
+  ctui_wm_dom_listen(d, 0, "input", ev_hear, NULL);
+  p.view.sel = control_named(&p, "input");
+  ctui_wm_page_key(&p, &enter);
+  g_ev[0] = '\0';
+  CTUI_TEST_ASSERT(ctui_wm_page_field_typed(&p, "a", 0) == CTUI_WM_PAGE_NONE &&
+                       ctui_wm_page_field_typed(&p, "ab", 1) ==
+                           CTUI_WM_PAGE_DONE &&
+                       p.field == -1 && !p.job,
+                   "typed: kept, not sent");
+  CTUI_TEST_ASSERT(!strcmp(g_ev, "input@input input@input change@input "),
+                   "input as it goes, change at the end: %s", g_ev);
+  settle(&p);
+  CTUI_TEST_ASSERT(has_line(&p, "ab"), "its text shown");
+  ctui_wm_page_free(&p);
+}
+
 static void test_post(CTUI_WM_FETCH *fx) {
   CTUI_WM_PAGE p;
   ctui_wm_page_init(&p, fx);
@@ -1580,6 +1740,7 @@ int main(void) {
   test_form(fx);
   test_target(fx);
   test_edits(fx);
+  test_events(fx);
   test_post(fx);
   test_local(fx);
   test_files(fx);

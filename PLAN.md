@@ -8,6 +8,16 @@ leaves this file.
 
 ## State (2026-10-04, session 145)
 
+Session 145, part 2 (HISTORY.md): **set 3's second half built, so set 3
+(ts-engine's s0) is done**: events on the tree (src/markup/events.c:
+listeners per node, bubbling, stop / cancel), what's where (hit.c:
+lines -> node, link -> node), the page's events (page_events.c: click,
+submit, input / change, focus / blur, keydown before the app; a listener
+changing the tree restyles), `tabindex` in Tab's order, ctui-web's text
+fields typed into in place, a click on the page picking the dev
+console's element. Tests 4730/0, SAN, lint, fuzz (dom with events)
+clean. User-confirmed ("confirmed working"), committed.
+
 Session 145 (HISTORY.md): **web v2 set 3, first half built**: the
 element tree changes live -- slots with generations (`CTUI_WM_DOM_REF`),
 nodes made / put in / moved / taken out, texts set (dom.c); the cascade
@@ -17,7 +27,7 @@ edit log, a restyle from the kept tree with no parse
 inspector's `e` (tag), `T` (text), Del (remove) live. A new fuzz case
 (`dom`) found an overread in `ctui_wm_dom_path()` on a detached node
 (fixed). Tests 4699/0, SAN, lint; the saved and 12 live pages dump as
-HEAD's. Not committed, not yet seen by the user.
+HEAD's. User-confirmed on the SCP wiki ("100%"), committed c5a9ff5.
 
 Session 144 (HISTORY.md): **web v2 set 1 (v2a) done**: l1 (an
 off-screen drawer is gone) and l2 (an absolute box in the gap the next
@@ -517,6 +527,16 @@ and decided ctui-audio's live waveform (`tools/wavebench`).
 
 ## Next
 
+**Web v2** (triaged session 143, the user's go): "ctui-web as a 90s
+browser" > "Web v2" below, sets 0-4. **Sets 0 and 1 are done**
+(sessions 143-144), **set 2 built** (session 144, the user's look
+first: SCP-2317's tabs, a collapsible on SCP-1228, a CSS-only tab page,
+bsky.app); a resize restyles the pages shown (session 144).
+**Set 3 done** (session 145, both halves user-confirmed and committed).
+**Next: set 4** (scripts in the SCP frames) -- the user's calls first:
+JS at all, Wikidot `[[html]]` frames only (recommended), `localStorage`
+per origin or per session.
+
 **Next** (the order agreed in session 134, "ctui-web as a 90s browser"
 > "Order"): cookies and POST forms built and committed (session 138);
 n7, the home page, built and committed (session 139). **The order from
@@ -533,21 +553,6 @@ here (user, session 139)**:
    (session 141, HISTORY.md; `src/webview/webview.h`). The user's look in
    kitty with the look: `make install`, then ctui-mail on an HTML mail
    (a newsletter: "remote content blocked", `L`), ctui-feeds on an item
-**Web v2** (triaged session 143, the user's go): "ctui-web as a 90s
-browser" > "Web v2" below, sets 0-4. **Sets 0 and 1 are done**
-(sessions 143-144), **set 2 built** (session 144, the user's look
-first: SCP-2317's tabs, a collapsible on SCP-1228, a CSS-only tab page,
-bsky.app); a resize restyles the pages shown (session 144).
-**Set 3's first half built** (session 145: the live tree, the
-restyle from it, the inspector's edits). The user's look in kitty: `make`,
-then `./ctui-web` on any page, `t`, Tab into the tree, `e` on an element
-(add `style="color:red"` or a class), `T` on a text, Del on a block --
-each shows at once; a checkbox or `<details>` still works after an edit.
-**Next: set 3's second half** (ts-engine.md s0's rest): lines -> node, events
-dispatched up the tree with default actions, the focus order over
-focusable elements (`[tabindex]` too), fields typed into in place
-(today: in the address bar).
-
    with pictures and its linked page, ctui-git's GitHub page on a repo
    with badges in its README (`ctui-git --github=kitty`, `b`). Headless:
    tools/mail_fake.py's "Photo Club" mail has a cid: picture and a
@@ -811,9 +816,12 @@ widgets, s0 and image-perf's p4. In this order:
    into; pays without an engine (the inspector edits live, forms take
    input). **First half built** (session 145, HISTORY.md): handles,
    tree writes, the restyle from the kept tree, the inspector's edits.
-   **Second half**: lines -> node, events (bubbling, default actions a
-   handler can cancel, the key order: control, script, app), the focus
-   order, controls typed into in place. Known gaps of the first half:
+   **Second half built** (session 145, HISTORY.md): lines -> node,
+   events (bubbling, default actions a listener can cancel, the key
+   order: control, page, app), `tabindex` in the focus order, fields
+   typed into in place. Simplified: everything bubbles (focus too), no
+   capture, no Tab stops for `[tabindex]` elements that aren't links or
+   controls, a textarea typed into on one line. Known gaps of the first half:
    an inline `<svg>` is drawn from its source bytes (an edit inside one
    doesn't show), the reader's pick isn't remade on a restyle (only on a
    parse), an edit log replayed onto a reader pick that changed when a

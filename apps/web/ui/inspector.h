@@ -30,6 +30,12 @@ void ctui_wm_inspector_free(void);
 /* a key: 1 if the inspector took it (the prompt's, the panel's while it
  * has the keys, s / n / N / t, Esc clearing a mark) */
 int ctui_wm_inspector_key(const CTUI_KEYPRESS_EVENT_DATA *kp);
+/* 1 while the console has the keys (its prompt, or its panel focused):
+ * a page's field doesn't take what's typed then */
+int ctui_wm_inspector_has_keys(void);
+/* node (an element of the page's, clicked on it) the tree's cursor while
+ * the console is open (opened down to it, marked); -1 or closed: nothing */
+void ctui_wm_inspector_pick(int node);
 /* the mouse in the panel (tree): 1 if taken */
 int ctui_wm_inspector_mouse(const CTUI_WIDGET *tree,
                             const CTUI_MOUSE_EVENT_DATA *m);

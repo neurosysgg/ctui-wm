@@ -1982,7 +1982,66 @@ Debian run lost its sheet to the net; again, identical). pty_harness on
 a local page: `t`, `e` on the h1 (a class added: `h1#t.x`, "1 attribute
 changed"), `T` on a text (escaped, shown), Del on a paragraph ("removed
 p.x (reload brings it back)"). Not measured: what the restyle saves
-over a parse on a big page. Not committed.
+over a parse on a big page. User-confirmed ("confirmed working 100% on
+the scp wiki"), committed c5a9ff5.
+Then (the user: "start on set 3's next half") **set 3's second half,
+so set 3 -- ts-engine's s0 -- is done**:
+- **Events** (`src/markup/events.c`, dom.h): listeners per node held by
+  ref (a removed node's die with it, a newcomer in its slot hears
+  nothing), the same one twice is one; `ctui_wm_dom_dispatch()` takes the
+  path up first, then tells each node's listeners (those there when it
+  gets there, as the DOM does), `stop` / `cancel`; a listener may change
+  the tree, listen or unlisten while it goes (unlistened ones swept
+  after). `ctui_wm_dom_heard()` lets callers skip what nobody hears.
+  `CTUI_WM_DOM.version` counts every change.
+- **What's where** (`src/markup/hit.c`): each document gets a span ->
+  innermost element index after its walk (`span_el`);
+  `ctui_wm_markup_node_at()` (a cell's element; on a cell the layout
+  drew, the nearest text's on that line) and `ctui_wm_markup_link_node()`
+  (a control's own, else the `<a>` / `<area>` round its text).
+- **The page's events** (`src/web/page_events.c`): `ctui_wm_page_fire()`
+  makes the controls' waiting edits first (listeners read the tree as
+  the user left it) and restyles when a listener changed it; a link or
+  control followed is a "click" on its element first (cancelled: not
+  followed, not ticked), a click on plain text a "click" on its element,
+  a form about to be sent a "submit" (cancelled: what was typed stays,
+  nothing goes), Enter in a field "input" + "change", the selection
+  moving "blur" / "focus" (`p->focus`, a ref), `ctui_wm_page_keydown()`
+  ("Enter", "ArrowUp", "a", ...: KeyboardEvent.key's names) for the app
+  to call before its own keys, `ctui_wm_page_field_typed()` for typing
+  in place ("input" as it goes, only when heard; "change" at the end).
+- **The focus order**: the view honours `tabindex=` (`-1` skipped,
+  positive ones first, lowest first), cached per layout; the plain order
+  untouched on pages without it.
+- **ctui-web**: a text field is typed into where it is (EDIT_INFIELD: an
+  entry over the field's inner box, `ctui_wm_markup_view_link_box()`,
+  the field's text blanked under it); a printable key while a field has
+  the focus starts typing in it (before the app's letters and the
+  console's, unless the console has the keys); Enter sets / sends, Tab or
+  ↑ ↓ keep it and move on, a click away keeps it, Esc drops it and the
+  focus. A frame's field still goes through the Location field. The
+  page's keydown goes before ctui-web's own keys. With the dev console
+  open, a click on the page makes its element the tree's cursor
+  (`ctui_wm_inspector_pick()`). docs/web.md.
+- **Fuzz**: the `dom` case also hangs listeners on random nodes (they
+  remove nodes, set texts, stop, cancel, listen, unlisten, insert as
+  they hear), dispatches from others, and asks every cell and link of
+  the restyled layout for its element. 5 minutes: only another mutation
+  of the slow grid page (PLAN.md).
+Simplified against the DOM: every event bubbles (focus / blur too), no
+capture phase, no Tab stops for `[tabindex]` elements that aren't links
+or controls, a textarea typed into on one line. Checked: tests 4730/0
+(css_test's events: bubbling, stop, cancel, listeners added / removed
+as it goes, a parent removed mid-way, a removed node's listeners gone;
+page_test's events: Tab's tabindex order, focus / blur, a cancelled
+click on a link and a check box, a click on text changing the tree and
+restyling, a cancelled submit, keydown names, typing in place), SAN
+(css, markup, page, webinspect, pagectl), lint, fuzz markup 2.5 min + css
+1.5 min clean. pty_harness on a local
+form: Tab + "abc" fills the first field in place, Tab on keeps it, "x"
+in the second, Esc puts it back; Enter sends `found.html?q=abc&n=hi`;
+with the console open a click on a paragraph makes `<p id="x">` the
+tree's element. User-confirmed ("confirmed working"), committed.
 
 Session 144 (2026-10-04): **web v2 set 1 (v2a, layout) done**: SCP's
 sidebar beside the entry. Both in `src/markup/cascade.c`, tests in
