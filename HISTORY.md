@@ -1914,6 +1914,37 @@ Estimate: a session each.
 
 ## Session log
 
+Session 153, part 2 (2026-10-05): **the user's follow-ups** (153
+committed first, 917f53a; staged-tree build 4889/0 = full minus 66
+qobuz).
+- **Wikipedia's suggestions did nothing when clicked** (Enter worked).
+  Two causes. (1) Every attribute a script set -- `setAttribute`, and
+  `innerHTML`'s imports, which go through set_attr -- has no text as
+  written (`raw_len` 0), and html.c's as_tag reads only that: every
+  link a script built had an empty address. as_tag now gives such an
+  attribute its value with `&` escaped (the tag's readers decode
+  entities), in a room of its own sized first. (2) Vue listens for
+  clicks on Codex's `<a href>`, and session 150's rule made a listened
+  element a control (no address); an `<a href>` is a link already
+  (following it fires its click), so that rule skips it -- the Wikidot
+  `javascript:;` activators (ctui_wm_markup_widget) stay controls.
+  tests/scripts_test.c test_made_links. Live: "linux", click "Linux
+  kernel" -> its article.
+- **BeamNG's "Post Reply" box gone once logged in** (the user's
+  guess right): XenForo 1 hands the reply textarea to Redactor
+  (js/redactor/redactor.js, bb_code_edit.js; `iframe: true`), which
+  hides it and edits an iframe document in designMode -- nothing
+  ctui-web draws or types into. Reproduced from a saved login page plus
+  the quick reply's markup and the two scripts (no error: the textarea
+  `display: none`, a `.redactor_box`). Redactor keeps the textarea only
+  with `mobile: false`, which XenForo doesn't set. Not fixed: the
+  user's call: they turned the forum's rich text editor off in their
+  preferences (the plain BB code box); contenteditable stays unbuilt.
+  Seen on the way: VisualEditor's init throws `createElement: not a
+  name: _` (the host refuses `_`, a valid name).
+Tests 4957/0, SAN (scripts, markup), lint, fuzz `markup` 60 s clean.
+User-confirmed, committed.
+
 Session 153 (2026-10-05): **two issues the user named.**
 - **BeamNG's login form didn't work, `p` said "no login form"**
   (worked the day before). Not the scripts' doing as such: session

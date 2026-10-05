@@ -378,6 +378,31 @@ static void test_void_stop(CTUI_WM_PAGE *p) {
   ctui_wm_scripts_close(s);
 }
 
+/* links a script makes (setAttribute, innerHTML) go where they say, a
+ * click listened on one too (Codex's menu items: Vue listens) */
+static void test_made_links(CTUI_WM_PAGE *p) {
+  CTUI_WM_SCRIPTS *s =
+      page(p, "<p id=box>-</p><p id=more></p><script>"
+              "const a = document.createElement('a');"
+              "a.setAttribute('href', '/p?a=1&copy=2');"
+              "a.id = 'made';"
+              "a.textContent = 'made';"
+              "a.addEventListener('click', () => {});"
+              "document.getElementById('box').appendChild(a);"
+              "document.getElementById('more').innerHTML ="
+              "  '<a id=inner href=\"/q?x=1&amp;y=2\">in</a>';</script>");
+  show(p);
+  const char *l =
+      select_named(p, "made") ? ctui_wm_markup_view_link(&p->view) : NULL;
+  CTUI_TEST_ASSERT(s && l && !strcmp(l, "/p?a=1&copy=2"),
+                   "a link setAttribute made, listened: its address (%s)",
+                   l ? l : "none");
+  l = select_named(p, "inner") ? ctui_wm_markup_view_link(&p->view) : NULL;
+  CTUI_TEST_ASSERT(l && !strcmp(l, "/q?x=1&y=2"),
+                   "one innerHTML made: its address (%s)", l ? l : "none");
+  ctui_wm_scripts_close(s);
+}
+
 /* the selected link's element's id, "" none */
 static const char *sel_id(const CTUI_WM_PAGE *p) {
   const CTUI_WM_DOM *d = ctui_wm_markup_dom(p->view.doc);
@@ -742,6 +767,7 @@ int main(void) {
   test_delegated(&p);
   test_void_stop(&p);
   test_vue_dom(&p);
+  test_made_links(&p);
   test_dialogs(&p);
   test_cancel(&p);
   test_timers(&p);

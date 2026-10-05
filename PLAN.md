@@ -16,8 +16,14 @@ search box: Vue (Codex) needed `SVGElement`, `namespaceURI`,
 `createElementNS`, `createComment`; a script's `focus()` now moves the
 typing to the box Vue made (only while a field is typed into); a
 field's CSS width before `size=`. Tests 4955/0, SAN, lint, fuzz clean.
-**Next: the user's follow-ups** (Wikipedia's suggestions by click,
-BeamNG's reply editor once logged in).
+Part 2: Wikipedia's suggestions clickable (script-set attributes had
+no address for layout; a listened `<a href>` stays a link),
+user-confirmed, committed. BeamNG's reply box: XenForo's Redactor edits
+an iframe in designMode, which ctui-web can't; the user turned the
+forum's rich text editor off (plain BB code box). Editable areas
+(contenteditable / designMode) in the engine: not planned, a pile item
+if a site needs it. Small open: VisualEditor's `createElement('_')`
+refused by the host.
 
 Session 152 (HISTORY.md): **the user's look at j3 found Wikipedia and
 ArchWiki asking nothing** -- their articles come through the wiki's API
