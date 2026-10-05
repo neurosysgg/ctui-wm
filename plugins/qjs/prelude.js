@@ -15,6 +15,52 @@
   // the fragments made (a detached element whose children move when it's
   // put somewhere)
   const frags = new WeakSet();
+  // the <script>s a script made (createElement) not yet put into the
+  // document: one runs when it is, once (a parsed one never does: the
+  // standard's "already started"; jQuery runs innerHTML's itself)
+  const made = new WeakSet();
+  let nmade = 0;
+  const loading = new Map(); // cookie -> a <script src> on its way
+  let nloads = 0;
+  let running = null; // an inline one running (document.currentScript)
+  const JS_TYPES = /^(text|application)\/(x-)?(java|ecma)script$/i;
+  function inserted(c) {
+    if (c.nodeType !== ELEMENT || !c.isConnected) return;
+    const list = c.localName === "script" ? [c] : c.querySelectorAll("script");
+    for (const sc of list) {
+      if (!made.has(sc)) continue;
+      made.delete(sc);
+      nmade--;
+      const type = (sc.getAttribute("type") || "").trim();
+      if (type && !JS_TYPES.test(type)) continue;
+      const src = sc.getAttribute("src");
+      if (src !== null) {
+        const ck = ++nloads;
+        loading.set(ck, sc);
+        if (H.load(sc.__k, sc.src, ck) < 0) {
+          loading.delete(ck);
+          // after the script that put it in, as a browser tells it
+          Promise.resolve().then(() => sc.dispatchEvent(new Event("error")));
+        }
+        continue;
+      }
+      const was = running;
+      running = sc;
+      try {
+        (0, eval)(sc.textContent);
+      } catch (e) {
+        H.log(2, "inserted <script>: " + e + (e && e.stack ? "\n" + e.stack : ""));
+      } finally {
+        running = was;
+      }
+    }
+  }
+  // a <script src> put in ran (ok) or didn't: told on it
+  globalThis.__scriptDone = function (c, ok) {
+    const sc = loading.get(c);
+    loading.delete(c);
+    if (sc) sc.dispatchEvent(new Event(ok ? "load" : "error"));
+  };
   // the field whose text was last selected (select()): what
   // execCommand("copy") copies
   let selected = null;
@@ -30,6 +76,13 @@
     return o;
   }
   const num = (o) => (o && o.__k) || 0;
+  // an element's children taken out, kept (textContent / innerHTML set:
+  // a script holding one can put it elsewhere, as jQuery's fragments do)
+  function detachKids(el) {
+    for (let c = H.rel(el.__k, FIRST); c; c = H.rel(el.__k, FIRST)) {
+      if (!H.remove(c)) break;
+    }
+  }
   // what an object's listeners are kept by: a node's host number, else
   // a name of its own (the window, a request: each its own listeners)
   const others = new WeakMap();
@@ -397,6 +450,7 @@
     }
     get textContent() { return H.text(this.__k) ?? ""; }
     set textContent(v) {
+      if (this.nodeType !== TEXT) detachKids(this);
       if (!watching()) { H.setText(this.__k, v == null ? "" : String(v)); return; }
       if (this.nodeType === TEXT) {
         const old = this.textContent;
@@ -419,6 +473,7 @@
       const prev = watching() ? this.lastChild : null;
       if (!H.insert(num(c), this.__k, 0)) throw new Error("appendChild: can't put it there");
       if (watching()) note({ type: "childList", target: this, addedNodes: [c], previousSibling: prev });
+      if (nmade) inserted(c);
       return c;
     }
     append(...cs) {
@@ -435,6 +490,7 @@
       }
       if (!H.insert(num(c), this.__k, num(ref))) throw new Error("insertBefore: can't put it there");
       if (watching()) note({ type: "childList", target: this, addedNodes: [c], previousSibling: c.previousSibling, nextSibling: ref || null });
+      if (nmade) inserted(c);
       return c;
     }
     removeChild(c) {
@@ -460,6 +516,23 @@
       for (; o; o = o.parentNode) if (o === this) return true;
       return false;
     }
+    // where o is from here (jQuery's uniqueSort puts nodes in the
+    // document's order by it)
+    compareDocumentPosition(o) {
+      if (o === this) return 0;
+      const chain = (n) => { const a = []; for (; n; n = n.parentNode) a.unshift(n); return a; };
+      const a = chain(this), b = chain(o);
+      if (a[0] !== b[0]) return 1 | 32 | (num(o) < num(this) ? 2 : 4);
+      let i = 0;
+      while (i < a.length && i < b.length && a[i] === b[i]) i++;
+      if (i === a.length) return 16 | 4; // o is inside this
+      if (i === b.length) return 8 | 2; // this is inside o
+      for (let x = a[i].nextSibling; x; x = x.nextSibling) if (x === b[i]) return 4;
+      return 2;
+    }
+    getRootNode() { let o = this; while (o.parentNode) o = o.parentNode; return o; }
+    isSameNode(o) { return o === this; }
+    isEqualNode(o) { return !!o && o.nodeType === this.nodeType && (o.outerHTML ?? o.textContent) === (this.outerHTML ?? this.textContent); }
     cloneNode(deep) {
       if (this.nodeType === TEXT) return document.createTextNode(this.textContent);
       const tmp = document.createElement("div");
@@ -551,7 +624,7 @@
   }
 
   const BOOLS = ["checked", "disabled", "hidden", "selected", "required", "readOnly", "multiple", "open"];
-  const STRS = ["id", "name", "type", "title", "lang", "placeholder", "alt", "rel", "target", "action", "method"];
+  const STRS = ["id", "name", "type", "title", "lang", "placeholder", "alt", "rel", "target", "action", "method", "integrity"];
   const URLS = ["href", "src"];
 
   class Element extends Node {
@@ -590,7 +663,22 @@
       return want;
     }
     getAttributeNames() { return H.attrNames(this.__k); }
-    get attributes() { return this.getAttributeNames().map((name) => ({ name, value: this.getAttribute(name) })); }
+    // its attributes as Attr objects (name, value, nodeName...) in a list
+    // that also answers getNamedItem / item
+    get attributes() {
+      const el = this;
+      const list = this.getAttributeNames().map((name) => ({
+        name, localName: name, nodeName: name, nodeType: 2, specified: true, ownerElement: el,
+        get value() { return el.getAttribute(name) ?? ""; },
+        set value(v) { el.setAttribute(name, v); },
+        get nodeValue() { return this.value; },
+      }));
+      list.getNamedItem = (n) => list.find((a) => a.name === String(n).toLowerCase()) ?? null;
+      list.item = (i) => list[i] ?? null;
+      // and by name, as a property (jQuery 1.x: attributes["onsubmit"])
+      for (const a of list) if (!(a.name in list)) list[a.name] = a;
+      return list;
+    }
     get className() { return this.getAttribute("class") || ""; }
     set className(v) { this.setAttribute("class", v); }
     get classList() { return tokens(this, "class"); }
@@ -600,6 +688,7 @@
     get innerHTML() { return H.html(this.__k) ?? ""; }
     set innerHTML(v) {
       const gone = watching() ? this.childNodes : null;
+      detachKids(this);
       H.setHtml(this.__k, v == null ? "" : String(v));
       if (gone) note({ type: "childList", target: this, removedNodes: gone, addedNodes: this.childNodes });
     }
@@ -666,7 +755,10 @@
       os.add = (o, before) => this.add(o, before);
       return os;
     }
-    get length() { return this.localName === "select" ? this.options.length : undefined; }
+    get length() {
+      return this.localName === "select" ? this.options.length
+        : this.localName === "form" ? this.elements.length : undefined;
+    }
     get selectedIndex() {
       if (this.localName !== "select") return undefined;
       const os = this.querySelectorAll("option");
@@ -684,10 +776,19 @@
       ref && ref.parentNode ? ref.parentNode.insertBefore(o, ref) : this.appendChild(o);
     }
     get text() {
+      if (this.localName === "script" || this.localName === "title") return this.textContent;
       return this.localName === "option" || this.localName === "a" ? this.textContent.replace(/\s+/g, " ").trim()
         : undefined;
     }
-    set text(v) { if (this.localName === "option" || this.localName === "a") this.textContent = v; }
+    set text(v) {
+      const n = this.localName;
+      if (n === "option" || n === "a" || n === "script" || n === "title") this.textContent = v;
+    }
+    // a script made is async unless set otherwise (the standard's)
+    get async() { return this.localName === "script" ? this.__async ?? (made.has(this) || this.hasAttribute("async")) : undefined; }
+    set async(v) { this.__async = !!v; }
+    get defer() { return this.hasAttribute("defer"); }
+    set defer(v) { this.toggleAttribute("defer", !!v); }
     get label() { return this.localName === "option" ? this.getAttribute("label") ?? this.text : undefined; }
     get index() {
       const s = this.localName === "option" ? this.closest("select") : null;
@@ -738,18 +839,88 @@
         else if (w === "afterend") this.parentNode.insertBefore(c, this.nextSibling);
       }
     }
-    getBoundingClientRect() { return { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
-    getClientRects() { return [this.getBoundingClientRect()]; }
-    get offsetWidth() { return 0; }
-    get offsetHeight() { return 0; }
-    get clientWidth() { return 0; }
-    get clientHeight() { return 0; }
+    // where it is, roughly: nothing for one not shown (display: none on
+    // it or above it, or not in the document), else a block as wide as
+    // the viewport and an inline one as its text, a line 16 px high
+    // a <style>'s sheet (the CSSOM's little part libraries use: anchor.js,
+    // jQuery plugins): rules inserted are written after its own text, so
+    // the cascade sees them; a <link>'s takes rules and drops them
+    get sheet() {
+      const n = this.localName;
+      if (n !== "style" && !(n === "link" && /(^|\s)stylesheet(\s|$)/i.test(this.getAttribute("rel") || ""))) return null;
+      if (!this.__sheet) {
+        const el = this, rules = [];
+        const base = n === "style" ? this.textContent : null;
+        const write = () => { if (base !== null) el.textContent = base + (rules.length ? "\n" + rules.join("\n") : ""); };
+        Object.defineProperty(this, "__sheet", { value: {
+          get cssRules() { return rules.map((t) => ({ cssText: t, selectorText: t.slice(0, t.indexOf("{")).trim() })); },
+          get rules() { return this.cssRules; },
+          insertRule(t, i) {
+            i = i === undefined ? 0 : Math.max(0, Math.min(rules.length, i | 0));
+            rules.splice(i, 0, String(t));
+            write();
+            return i;
+          },
+          deleteRule(i) { rules.splice(i | 0, 1); write(); },
+          addRule(sel, decl, i) { return this.insertRule(sel + " { " + decl + " }", i ?? rules.length); },
+          removeRule(i) { this.deleteRule(i); },
+          ownerNode: el, disabled: false, type: "text/css", href: n === "link" ? el.href : null,
+          media: { mediaText: el.getAttribute("media") || "", length: 0 },
+        } });
+      }
+      return this.__sheet;
+    }
+    insertAdjacentElement(where, el) {
+      const w = String(where).toLowerCase();
+      if (w === "beforebegin") { if (!this.parentNode) return null; this.parentNode.insertBefore(el, this); }
+      else if (w === "afterbegin") this.insertBefore(el, this.firstChild);
+      else if (w === "beforeend") this.appendChild(el);
+      else if (w === "afterend") { if (!this.parentNode) return null; this.parentNode.insertBefore(el, this.nextSibling); }
+      else throw new SyntaxError("insertAdjacentElement: " + where);
+      return el;
+    }
+    insertAdjacentText(where, t) { this.insertAdjacentElement(where, document.createTextNode(String(t))); }
+    getBoundingClientRect() {
+      const [w, h] = extent(this);
+      return { x: 0, y: 0, top: 0, left: 0, right: w, bottom: h, width: w, height: h };
+    }
+    getClientRects() { return shown(this) ? [this.getBoundingClientRect()] : []; }
+    get offsetWidth() { return extent(this)[0]; }
+    get offsetHeight() { return extent(this)[1]; }
+    get clientWidth() { return extent(this)[0]; }
+    get clientHeight() { return extent(this)[1]; }
+    get scrollWidth() { return extent(this)[0]; }
+    get scrollHeight() { return extent(this)[1]; }
+    get offsetParent() { return shown(this) && this.localName !== "body" ? document.body : null; }
+    get offsetTop() { return 0; }
+    get offsetLeft() { return 0; }
+    get scrollTop() { return 0; }
+    set scrollTop(v) {}
+    get scrollLeft() { return 0; }
+    set scrollLeft(v) {}
     scrollIntoView() {}
+    scrollTo() {}
+    scrollBy() {}
+    // a <form>'s controls (in order; by name too)
+    get elements() {
+      if (this.localName !== "form" && this.localName !== "fieldset") return undefined;
+      const els = this.querySelectorAll("input, select, textarea, button, fieldset, output, object");
+      for (const e of els) {
+        const n = e.getAttribute("name") || e.getAttribute("id");
+        if (n && !/^\d+$/.test(n) && !(n in els)) els[n] = e;
+      }
+      els.namedItem = (n) => els[n] ?? null;
+      els.item = (i) => els[i] ?? null;
+      return els;
+    }
   }
   // the DOM's node types, on Node and on every node (node.TEXT_NODE)
   const TYPES = { ELEMENT_NODE: 1, ATTRIBUTE_NODE: 2, TEXT_NODE: 3,
     CDATA_SECTION_NODE: 4, PROCESSING_INSTRUCTION_NODE: 7, COMMENT_NODE: 8,
-    DOCUMENT_NODE: 9, DOCUMENT_TYPE_NODE: 10, DOCUMENT_FRAGMENT_NODE: 11 };
+    DOCUMENT_NODE: 9, DOCUMENT_TYPE_NODE: 10, DOCUMENT_FRAGMENT_NODE: 11,
+    DOCUMENT_POSITION_DISCONNECTED: 1, DOCUMENT_POSITION_PRECEDING: 2,
+    DOCUMENT_POSITION_FOLLOWING: 4, DOCUMENT_POSITION_CONTAINS: 8,
+    DOCUMENT_POSITION_CONTAINED_BY: 16, DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC: 32 };
   for (const [k, v] of Object.entries(TYPES)) {
     Object.defineProperty(Node, k, { value: v, enumerable: true });
     Object.defineProperty(Node.prototype, k, { value: v, enumerable: true });
@@ -789,7 +960,7 @@
   }
   // onclick = fn, and the page's own onclick="..." attributes
   const ONS = ["click", "dblclick", "input", "change", "submit", "keydown", "keyup", "keypress",
-    "focus", "blur", "load", "hashchange", "popstate", "mouseover", "mouseout", "mousedown", "mouseup"];
+    "focus", "blur", "load", "error", "hashchange", "popstate", "mouseover", "mouseout", "mousedown", "mouseup"];
   // configurable as a browser's: a page's own global function onclick
   // (HN's) takes the window's place instead of failing its whole script
   for (const t of ONS) {
@@ -797,7 +968,8 @@
       configurable: true,
       get() { return (this.__on || {})[t] || null; },
       set(fn) {
-        this.__on = this.__on || {};
+        // its own (an inherited one would be every instance's)
+        if (!Object.prototype.hasOwnProperty.call(this, "__on")) this.__on = {};
         if (this.__on[t]) this.removeEventListener(t, this.__on[t].__ear);
         this.__on[t] = typeof fn === "function" ? fn : null;
         if (this.__on[t]) {
@@ -806,7 +978,10 @@
           f.__ear = ear;
           this.addEventListener(t, ear);
           const e = ears.get(earKey(this) + " " + t);
-          if (e) e.fns.find((l) => l.fn === ear).attr = true;
+          // (not there when a page's own addEventListener wrapped ear:
+          // New Relic's)
+          const l = e && e.fns.find((x) => x.fn === ear);
+          if (l) l.attr = true;
         }
       },
     });
@@ -821,11 +996,32 @@
     }
     get children() { return this.childNodes.filter((c) => c.nodeType === ELEMENT); }
     get body() { return this.querySelector("body") || this.documentElement; }
-    get head() { return this.querySelector("head"); }
+    // a page that wrote none has one all the same (a browser's parser
+    // makes it): scripts put theirs there
+    get head() {
+      let h = this.querySelector("head");
+      if (!h && this === document) {
+        h = this.createElement("head");
+        const html = this.querySelector("html");
+        if (html) html.insertBefore(h, html.firstChild);
+        else this.insertBefore(h, this.firstChild);
+      }
+      return h;
+    }
     get title() { const t = this.querySelector("title"); return t ? t.textContent : ""; }
     set title(v) { const t = this.querySelector("title"); if (t) t.textContent = v; }
     get readyState() { return ready; }
-    get currentScript() { return wrap(H.current()); }
+    get defaultView() { return globalThis; }
+    get styleSheets() {
+      return this.querySelectorAll("style, link[rel~=stylesheet]").map((e) => e.sheet).filter(Boolean);
+    }
+    get implementation() { return implementation; }
+    get scrollingElement() { return this.documentElement; }
+    get compatMode() { return "CSS1Compat"; }
+    get characterSet() { return "UTF-8"; }
+    get charset() { return "UTF-8"; }
+    get contentType() { return "text/html"; }
+    get currentScript() { return running || wrap(H.current()); }
     // while the page loads: the HTML put after the script writing it
     // (each write after the last; whole elements only: a fragment is
     // parsed on its own); later it would replace the page: not done
@@ -860,7 +1056,9 @@
     createElement(t) {
       const k = H.create(String(t));
       if (!k) throw new Error("createElement: not a name: " + t);
-      return wrap(k);
+      const e = wrap(k);
+      if (e.localName === "script") { made.add(e); nmade++; }
+      return e;
     }
     createTextNode(s) { return wrap(H.createText(String(s))); }
     createDocumentFragment() {
@@ -887,6 +1085,72 @@
   }
 
   const document = wrap(H.doc());
+
+  // a document of its own (createHTMLDocument, DOMParser): its <html> in
+  // the page's tree, detached, under a node standing for the document
+  // (one tree here); a node of it put into the page moves there as any
+  // node does. Not in the page: its scripts don't run, its sheets don't
+  // style it
+  class LiteDocument extends Document {
+    get nodeType() { return DOCUMENT; }
+    get defaultView() { return null; }
+    get readyState() { return "complete"; }
+    get currentScript() { return null; }
+    getElementById(id) { return this.querySelector("#" + CSS.escape(String(id))); }
+    get activeElement() { return this.body; }
+  }
+  const implementation = {
+    createHTMLDocument(title) {
+      const holder = H.create("div");
+      const d = new LiteDocument(holder);
+      objs.set(holder, d);
+      const html = document.createElement("html");
+      html.appendChild(document.createElement("head"));
+      html.appendChild(document.createElement("body"));
+      if (title !== undefined) {
+        const t = document.createElement("title");
+        t.textContent = String(title);
+        html.firstChild.appendChild(t);
+      }
+      d.appendChild(html);
+      return d;
+    },
+    createDocument() { return this.createHTMLDocument(); },
+    createDocumentType(name, pub, sys) { return null; },
+    hasFeature() { return true; },
+  };
+  class DOMParser {
+    parseFromString(text, type) {
+      const d = implementation.createHTMLDocument();
+      const t = String(text);
+      const head = /<head[^>]*>([\s\S]*?)<\/head>/i.exec(t);
+      if (head) d.head.innerHTML = head[1];
+      const body = /<body[^>]*>([\s\S]*?)(<\/body>|$)/i.exec(t);
+      d.body.innerHTML = body ? body[1] : head ? t.slice(head.index + head[0].length) : t;
+      return d;
+    }
+  }
+
+  // shown: in the document, no display: none on it or above it (the
+  // cascade's, the style attribute's and [hidden] included)
+  function shown(el) {
+    if (!el.isConnected) return false;
+    for (let o = el; o && o.nodeType === ELEMENT; o = o.parentNode) {
+      const m = /(?:^|;)\s*display:\s*([^;]*)/.exec(H.computed(o.__k) || "");
+      if (m && m[1].trim() === "none") return false;
+    }
+    return true;
+  }
+  // its size in px, roughly (a cell 8 x 16): [0, 0] not shown
+  function extent(el) {
+    if (!shown(el)) return [0, 0];
+    const vw = H.viewport()[0];
+    const m = /(?:^|;)\s*display:\s*([^;]*)/.exec(H.computed(el.__k) || "");
+    const inline = m && /^inline$/.test(m[1].trim());
+    const len = el.textContent.replace(/\s+/g, " ").trim().length;
+    if (inline) return [Math.min(vw, len * 8), 16];
+    return [vw, 16 * Math.max(1, Math.ceil(len * 8 / Math.max(vw, 8)))];
+  }
 
   // --- the rest of the window ---
 
@@ -1097,7 +1361,9 @@
     const own = el && el.style ? el.style : null;
     const get = (p) => {
       p = String(p).toLowerCase();
-      return m.has(p) ? m.get(p) : own ? own.getPropertyValue(p) : "";
+      const v = m.has(p) ? m.get(p) : own ? own.getPropertyValue(p) : "";
+      // sizes the terminal lays out itself: what a browser says of them
+      return v === "" && (p === "width" || p === "height") ? "auto" : v;
     };
     return new Proxy({ getPropertyValue: get, get length() { return m.size; },
       item: (i) => [...m.keys()][i] ?? "", get cssText() { return [...m].map(([k, v]) => k + ": " + v).join("; "); } }, {
@@ -1107,7 +1373,7 @@
   }
 
   const say = (level) => (...a) => H.log(level, a.map((x) =>
-    typeof x === "string" ? x : x instanceof Error ? String(x) : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })()).join(" "));
+    typeof x === "string" ? x : x instanceof Error ? String(x) + (x.stack ? "\n" + x.stack : "") : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })()).join(" "));
 
   // the HTML...Element names: a check of an element's tag (instanceof
   // HTMLLinkElement: a <link>), each an Element otherwise
@@ -1138,6 +1404,18 @@
   const web = globalThis.__web(H, EventTarget, Event);
   delete globalThis.__web;
 
+  // the clock since the page's scripts began; no entries are kept
+  const t0 = Date.now();
+  const performance = {
+    timeOrigin: t0,
+    now: () => Date.now() - t0,
+    timing: { navigationStart: t0, fetchStart: t0, responseStart: t0, domLoading: t0 },
+    navigation: { type: 0, redirectCount: 0 },
+    getEntries: () => [], getEntriesByType: () => [], getEntriesByName: () => [],
+    mark: () => undefined, measure: () => undefined, clearMarks() {}, clearMeasures() {},
+    clearResourceTimings() {}, setResourceTimingBufferSize() {},
+    toJSON() { return { timeOrigin: t0 }; },
+  };
   const CSS = { escape: (s) => String(s).replace(/[^a-zA-Z0-9_ -￿-]/g, (c) => "\\" + c) };
   const win = globalThis;
   const props = {
@@ -1180,7 +1458,10 @@
     })(),
     navigator: {
       userAgent: "ctui-web", language: "en", languages: ["en"], onLine: true,
-      cookieEnabled: true,
+      cookieEnabled: true, platform: "Linux x86_64", vendor: "", appName: "Netscape",
+      appCodeName: "Mozilla", appVersion: "5.0", product: "Gecko", productSub: "20100101",
+      hardwareConcurrency: 1, maxTouchPoints: 0, plugins: [], mimeTypes: [],
+      javaEnabled: () => false,
       // onto the user's clipboard, only while their click or key is heard
       clipboard: {
         writeText: (t) => H.copy(String(t)) === 0 ? Promise.resolve()
@@ -1191,6 +1472,16 @@
       sendBeacon: () => true,
     },
     getComputedStyle: computedStyle,
+    DOMParser,
+    performance,
+    // nothing's ever measured: observers hear nothing
+    PerformanceObserver: Object.assign(class PerformanceObserver {
+      constructor(fn) { this.fn = fn; }
+      observe() {}
+      disconnect() {}
+      takeRecords() { return []; }
+    }, { supportedEntryTypes: [] }),
+    pageXOffset: 0, pageYOffset: 0, scrollX: 0, scrollY: 0,
     matchMedia,
     MutationObserver, IntersectionObserver, ResizeObserver,
     devicePixelRatio: 1,

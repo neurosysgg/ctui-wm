@@ -207,12 +207,66 @@ static int web(const char *url) {
   return !strncasecmp(url, "https://", 8) || !strncasecmp(url, "http://", 7);
 }
 
+/* the libraries let come from a CDN (the user's call, session 151), by
+ * their names there */
+static const char *const LIBS[] = {"jquery",
+                                   "jqueryui",
+                                   "jquery-ui",
+                                   "jquery-ui-dist",
+                                   "jquery-migrate",
+                                   "bootstrap",
+                                   "popper.js",
+                                   "@popperjs/core",
+                                   "underscore",
+                                   "underscore.js",
+                                   "lodash",
+                                   "lodash.js",
+                                   "twitter-bootstrap",
+                                   NULL};
+
+/* the CDNs, a library's name after path there ("NAME/" or "NAME@") */
+static const struct {
+  const char *host, *path;
+} CDNS[] = {
+    {"ajax.googleapis.com", "/ajax/libs/"},
+    {"cdnjs.cloudflare.com", "/ajax/libs/"},
+    {"cdn.jsdelivr.net", "/npm/"},
+    {"unpkg.com", "/"},
+};
+
+int ctui_wm_scripts_known_library(const char *url) {
+  char host[256];
+  const char *path;
+  if (!url || strncasecmp(url, "https://", 8) ||
+      url_host(url, host, sizeof host, &path) != 0) {
+    return 0;
+  }
+  /* only jQuery's own files there */
+  if (!strcmp(host, "code.jquery.com")) {
+    return 1;
+  }
+  for (size_t c = 0; c < sizeof CDNS / sizeof *CDNS; c++) {
+    size_t pn = strlen(CDNS[c].path);
+    if (strcmp(host, CDNS[c].host) || strncmp(path, CDNS[c].path, pn)) {
+      continue;
+    }
+    const char *rest = path + pn;
+    for (int i = 0; LIBS[i]; i++) {
+      size_t n = strlen(LIBS[i]);
+      if (!strncmp(rest, LIBS[i], n) && (rest[n] == '/' || rest[n] == '@')) {
+        return 1;
+      }
+    }
+  }
+  return 0;
+}
+
 int ctui_wm_scripts_site_linked(const char *page, const char *src) {
   char a[128], b[128];
-  return web(page) && web(src) &&
-                 ctui_wm_cookies_url_site(page, a, sizeof a) == 0 &&
-                 ctui_wm_cookies_url_site(src, b, sizeof b) == 0 &&
-                 !strcmp(a, b)
+  return (web(page) && web(src) &&
+          ctui_wm_cookies_url_site(page, a, sizeof a) == 0 &&
+          ctui_wm_cookies_url_site(src, b, sizeof b) == 0 && !strcmp(a, b)) ||
+                 ctui_wm_scripts_known_library(src)
              ? CTUI_WM_SCRIPTS_FETCH
              : CTUI_WM_SCRIPTS_REFUSE;
 }
@@ -279,6 +333,12 @@ static int has_scripts(const CTUI_WM_PAGE *p) {
   return p->cur.body && source_has_scripts(p->cur.body, p->cur.len);
 }
 
+/* p shows the source's page in place of url's own, which has scripts */
+static int src_real(const CTUI_WM_PAGE *p) {
+  return p->src && p->src->real && p->cur.url &&
+         p->src->real(p->src->ctx, p->cur.url) && !has_scripts(p);
+}
+
 /* the part of a wdfiles.com / wikidot.com host before it (the wiki's
  * name): its length, 0 neither */
 static size_t wiki_of(const char *host) {
@@ -336,7 +396,7 @@ int ctui_wm_scripts_slot_judge(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
              (!top ||
               (ctui_wm_cookies_url_site(top, top_site, sizeof top_site) == 0 &&
                !strcmp(site, top_site))) &&
-             has_scripts(p)) {
+             (has_scripts(p) || (slot->real = src_real(p)))) {
     int pol = ctui_wm_scripts_sites_policy(site);
     snprintf(slot->site, sizeof slot->site, "%s", site);
     slot->are = pol == CTUI_WM_SCRIPT_SITE_ASK     ? CTUI_WM_SCRIPTS_WAITING
@@ -381,7 +441,8 @@ void ctui_wm_scripts_slot_decide(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
       slot->are != CTUI_WM_SCRIPTS_ALLOWED) {
     return;
   }
-  if (!yes || !ops) {
+  if (!yes || !ops || slot->real) {
+    /* (a real one's page runs: the owner fetches it again) */
     slot->are = CTUI_WM_SCRIPTS_DECLINED;
     return;
   }

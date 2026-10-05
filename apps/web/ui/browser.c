@@ -42,9 +42,27 @@ CTUI_DIALOG g_dlg;
 static CTUI_WIDGET g_dlg_w;
 /* the sites whose results and wiki articles are pages of ours */
 static CTUI_WM_SITES g_sites;
-static const CTUI_WM_PAGE_SOURCE g_source = {.resolve = ctui_wm_results_resolve,
+
+/* a wiki's article through its API, unless its site's scripts are let run
+ * (the user's call, session 152: asked on the API's page, then the
+ * article's own page, which runs them) */
+static int source_resolve(void *ctx, const char *url, char *out, size_t cap) {
+  char site[128];
+  if (ctui_wm_results_article(ctx, url) && ctui_wm_scripts_sites_on() &&
+      ctui_wm_cookies_url_site(url, site, sizeof site) == 0) {
+    int pol = ctui_wm_scripts_sites_policy(site);
+    if (pol == CTUI_WM_SCRIPT_SITE_ALLOW ||
+        pol == CTUI_WM_SCRIPT_SITE_SESSION) {
+      return 0;
+    }
+  }
+  return ctui_wm_results_resolve(ctx, url, out, cap);
+}
+
+static const CTUI_WM_PAGE_SOURCE g_source = {.resolve = source_resolve,
                                              .convert = ctui_wm_results_convert,
-                                             .ctx = &g_sites};
+                                             .ctx = &g_sites,
+                                             .real = ctui_wm_results_article};
 int g_look;
 uint32_t g_face, g_field, g_text, g_dim, g_accent, g_accent_text;
 CTUI_WM_DRAWN_UNDER g_bar_under, g_status_under;

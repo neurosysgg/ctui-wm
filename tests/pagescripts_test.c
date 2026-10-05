@@ -8,6 +8,7 @@
  * the filter lists */
 #define _POSIX_C_SOURCE 200809L
 
+#include "base/sha2.h"
 #include "jsdom.h"
 #include "markup/view.h"
 #include "web/cookies.h"
@@ -30,6 +31,8 @@
 
 #define SITE "https://www.example.test"
 #define STATIC "https://static.example.test"
+/* "var cdn = 1;"'s SHA-256, as integrity= writes it */
+#define CDN_SHA256 "4D/CphhMSEoLDw+aqIROC3qJAhM5CfmcTDIi8TRoh2w="
 
 static char *g_big; /* a linked script past the cap */
 
@@ -205,6 +208,35 @@ static const struct {
     {SITE "/js/plausible.outbound-links.js", "text/javascript", "var pl = 1;"},
     {SITE "/mine.js", "text/javascript", "var mine = 1;"},
     {STATIC "/stats.js", "text/javascript", "var stats = 1;"},
+    {SITE "/inserted", "text/html",
+     "<p>A page of the site's own, with words enough to be a document.</p>"
+     "<p id=out>-</p><p id=gone>hidden by an inserted sheet</p>"
+     "<script>var log = [];"
+     "function add(src, sri, nm) { var s = document.createElement('script');"
+     " s.src = src; if (sri) s.integrity = sri;"
+     " s.onload = function () { log.push(nm + ' load'); };"
+     " s.onerror = function () { log.push(nm + ' error'); };"
+     " document.head.appendChild(s); }"
+     "add('/own.js', null, 'own');"
+     "add('https://other.test/x.js', null, 'other');"
+     "add('https://code.jquery.com/jquery-9.js', 'sha256-" CDN_SHA256 "', "
+     "'cdn');"
+     /* the strongest hash decides: its sha384 is wrong */
+     "add('/own.js?bad', 'sha384-AAAA sha256-" CDN_SHA256 "', 'bad');"
+     "var t = document.createElement('script');"
+     "t.text = \"log.push('inline ' + (document.currentScript === t))\";"
+     "document.body.appendChild(t);"
+     "var d = document.createElement('div');"
+     "d.innerHTML = \"<script>log.push('innerHTML ran')<\\/script>\";"
+     "document.body.appendChild(d);"
+     "var st = document.createElement('style');"
+     "st.textContent = '#gone { display: none }';"
+     "document.head.appendChild(st);"
+     "log.push('sync done');</script>"},
+    {SITE "/own.js", "text/javascript",
+     "log.push('own ran ' + document.currentScript.getAttribute('src'));"},
+    {SITE "/own.js?bad", "text/javascript", "var cdn = 1;"},
+    {"https://code.jquery.com/jquery-9.js", "text/javascript", "var cdn = 1;"},
 };
 
 /* a body as JSON's string (quotes, backslashes, line ends escaped) */
@@ -523,6 +555,45 @@ static void test_judged(CTUI_WM_PAGE *p) {
   ctui_wm_scripts_slot_drop(&slot);
 }
 
+/* a page source's (ctui-web's wiki articles through their API) */
+static int real_resolve(void *ctx, const char *url, char *out, size_t cap) {
+  (void)ctx, (void)url, (void)out, (void)cap;
+  return 0;
+}
+
+static int real_of(void *ctx, const char *url) {
+  (void)ctx;
+  return strstr(url, "/plain") != NULL;
+}
+
+/* a page the source made, its own page with scripts: asked about by its
+ * site, never run (the owner fetches the real one) */
+static void test_real(CTUI_WM_PAGE *p) {
+  static const CTUI_WM_PAGE_SOURCE src = {.resolve = real_resolve,
+                                          .real = real_of};
+  CTUI_WM_SCRIPTS_SLOT slot = {0};
+  p->src = &src;
+  ctui_wm_scripts_sites_decide("example.test", CTUI_WM_SCRIPT_SITE_ASK);
+  CTUI_TEST_ASSERT(
+      open_judged(p, &slot, SITE "/plain") && slot.real &&
+          !strcmp(ctui_wm_scripts_slot_asks(&slot), "example.test"),
+      "the source's page of a scripted one: asked about");
+  ctui_wm_scripts_slot_decide(&slot, p, 1, &QJS, &UI);
+  CTUI_TEST_ASSERT(slot.are == CTUI_WM_SCRIPTS_DECLINED && !p->scripted,
+                   "let run: nothing runs on the source's page");
+  ctui_wm_scripts_sites_decide("example.test", CTUI_WM_SCRIPT_SITE_ALLOW);
+  CTUI_TEST_ASSERT(!open_judged(p, &slot, SITE "/order") && !slot.real &&
+                       ctui_wm_scripts_slot_allowed(&slot),
+                   "a page with scripts of its own: not the source's");
+  p->src = NULL;
+  ctui_wm_scripts_slot_drop(&slot);
+  CTUI_TEST_ASSERT(!open_judged(p, &slot, SITE "/plain") &&
+                       slot.are == CTUI_WM_SCRIPTS_NONE,
+                   "no source: a page without scripts isn't asked about");
+  ctui_wm_scripts_sites_decide("example.test", CTUI_WM_SCRIPT_SITE_ASK);
+  ctui_wm_scripts_slot_drop(&slot);
+}
+
 /* a browser's order once the document's parsed; another site's refused;
  * what ran said once */
 static void test_order(CTUI_WM_PAGE *p) {
@@ -576,7 +647,7 @@ static void test_cap(CTUI_WM_PAGE *p) {
   ctui_wm_scripts_slot_decide(&slot, p, 1, &QJS, &UI);
   pump(p, &slot);
   CTUI_TEST_ASSERT(has_line(p, "undefined small") &&
-                       said(p, "big.js: not run (past 512 KB"),
+                       said(p, "big.js: not run (past 2048 KB"),
                    "past the cap: refused and said, the small one runs");
   ctui_wm_scripts_slot_drop(&slot);
   free(g_big);
@@ -1278,6 +1349,195 @@ static void test_dom(CTUI_WM_PAGE *p) {
   ctui_wm_scripts_slot_drop(&slot);
 }
 
+/* SHA-2 against Python's hashlib (the first 8 bytes, in hex), at the
+ * lengths where the padding changes blocks; integrity= read */
+static void test_integrity(void) {
+  static const struct {
+    int n;
+    const char *s256, *s384, *s512;
+  } V[] = {
+      {0, "e3b0c44298fc1c14", "38b060a751ac9638", "cf83e1357eefb8bd"},
+      {3, "6ab0dba1f4f1dfbb", "de5060203c58b419", "8853167ab14c0439"},
+      {55, "e7313d333c272e63", "fc2728f452750d08", "14fd424b1fcadee6"},
+      {56, "4324d65f3c103567", "6c969a865f38d2ea", "480fa85be41ef55a"},
+      {63, "81c80242132f230c", "be67a9a1162c1d97", "ecd42a703a4e93e1"},
+      {64, "39e3d7b6b5d075d3", "99d26430f561864c", "8f3cc30b3fb5bf96"},
+      {111, "67d9492e628fd376", "341388a9dc227507", "68cffa6d0d76f309"},
+      {112, "96b928cff8528dbb", "619cc5d06138526d", "d0865c524d1dddf7"},
+      {127, "a8d23e75d936f303", "f8234ab81f5f9641", "e0b6a20f1c0c8897"},
+      {128, "d2742f1f4ac6bb7c", "e8480e9c4dd90f88", "99b16f17aa0b969a"},
+      {1000, "1e9bc38cbf860b9e", "94c38db521ca733b", "00e36fccf193e596"},
+  };
+  unsigned char data[1000], d[64];
+  for (int i = 0; i < 1000; i++) {
+    data[i] = (unsigned char)(i * 7 + 3);
+  }
+  int ok = 1;
+  for (size_t v = 0; v < sizeof V / sizeof *V; v++) {
+    char hex[3][17];
+    ctui_wm_sha256(data, (size_t)V[v].n, d);
+    for (int i = 0; i < 8; i++) {
+      snprintf(hex[0] + 2 * i, 3, "%02x", d[i]);
+    }
+    ctui_wm_sha384(data, (size_t)V[v].n, d);
+    for (int i = 0; i < 8; i++) {
+      snprintf(hex[1] + 2 * i, 3, "%02x", d[i]);
+    }
+    ctui_wm_sha512(data, (size_t)V[v].n, d);
+    for (int i = 0; i < 8; i++) {
+      snprintf(hex[2] + 2 * i, 3, "%02x", d[i]);
+    }
+    if (strcmp(hex[0], V[v].s256) || strcmp(hex[1], V[v].s384) ||
+        strcmp(hex[2], V[v].s512)) {
+      fprintf(stderr, "sha2 of %d bytes: %s %s %s\n", V[v].n, hex[0], hex[1],
+              hex[2]);
+      ok = 0;
+    }
+  }
+  CTUI_TEST_ASSERT(ok, "SHA-256 / 384 / 512 as hashlib's, 0-1000 bytes");
+  static const char B[] = "var cdn = 1;";
+  size_t n = sizeof B - 1;
+  CTUI_TEST_ASSERT(
+      ctui_wm_scripts_integrity("sha256-" CDN_SHA256, B, n) &&
+          ctui_wm_scripts_integrity(
+              "sha384-AjV26V-r_2Kct2JtDxYuslHtWXfNT-JFlD_ieksjAoGmEo6emYVZEhEz"
+              "OIIC7GRT?ct=application/javascript",
+              B, n) &&
+          ctui_wm_scripts_integrity("  sha256-" CDN_SHA256 "\tmd5-x", B, n),
+      "integrity=: base64 or base64url, options, other names ignored");
+  CTUI_TEST_ASSERT(
+      !ctui_wm_scripts_integrity("sha256-AAAA", B, n) &&
+          !ctui_wm_scripts_integrity("sha256-" CDN_SHA256 " sha512-AAAA", B,
+                                     n) &&
+          ctui_wm_scripts_integrity("sha1-AAAA md5-x", B, n) &&
+          ctui_wm_scripts_integrity("", B, n),
+      "a wrong one refused; the strongest decides; none known holds");
+}
+
+/* scripts a script puts in (js-subset j3a): its own site's and a known
+ * library's run (load told), another site's refused (error told), a
+ * wrong integrity= refused, an inline one runs at once, one from
+ * innerHTML never; a sheet it puts in styles the page */
+static void test_inserted(CTUI_WM_PAGE *p) {
+  CTUI_WM_SCRIPTS_SLOT slot = {0};
+  open_judged(p, &slot, SITE "/inserted");
+  ctui_wm_scripts_slot_decide(&slot, p, 1, &QJS, &UI);
+  pump(p, &slot);
+  run_on(p, &slot,
+         "document.getElementById('out').textContent = log.join(', ') +"
+         " ' cdn=' + typeof cdn");
+  CTUI_TEST_ASSERT(has_line(p, "inline true, sync done") &&
+                       has_line(p, "own ran /own.js") &&
+                       has_line(p, "own load") && has_line(p, "other error") &&
+                       has_line(p, "cdn load") && has_line(p, "bad error") &&
+                       has_line(p, "cdn=number"),
+                   "inserted scripts run, refused ones error");
+  CTUI_TEST_ASSERT(!has_line(p, "innerHTML ran"),
+                   "a script from innerHTML doesn't run");
+  CTUI_TEST_ASSERT(!has_line(p, "hidden by an inserted sheet"),
+                   "an inserted <style> styles the page");
+  CTUI_TEST_ASSERT(said(p, "x.js: not run") &&
+                       said(p, "own.js?bad: not run (its integrity="),
+                   "the refused ones said in the console");
+  int ran = 0, refused = 0;
+  ctui_wm_scripts_counts(slot.s, &ran, &refused);
+  CTUI_TEST_ASSERT(ran == 3 && refused == 2,
+                   "counted: the page's, own.js, the CDN's; 2 refused (%d %d)",
+                   ran, refused);
+  ctui_wm_scripts_slot_drop(&slot);
+}
+
+/* what jQuery and MediaWiki's loader take of the DOM (js-subset j3b) */
+static void test_libraries(CTUI_WM_PAGE *p) {
+  CTUI_WM_SCRIPTS_SLOT slot = {0};
+  open_judged(p, &slot, SITE "/dom");
+  ctui_wm_scripts_slot_decide(&slot, p, 1, &QJS, &UI);
+  pump(p, &slot);
+  static const char DOCS[] =
+      "{ const r = [];"
+      "const hd = document.implementation.createHTMLDocument('');"
+      "hd.body.innerHTML = '<form></form><form></form>';"
+      "r.push(hd.body.childNodes.length, hd.nodeType,"
+      " hd.documentElement.parentNode === hd, hd.querySelectorAll('form')"
+      ".length, hd.body.isConnected);"
+      /* jQuery's buildFragment: the children kept when emptied */
+      "const f = document.createDocumentFragment();"
+      "const tmp = f.appendChild(document.createElement('div'));"
+      "tmp.innerHTML = '<i>a</i><b>b</b>';"
+      "const kids = Array.from(tmp.childNodes); tmp.textContent = '';"
+      "kids.forEach((k) => f.appendChild(k));"
+      "document.getElementById('box').appendChild(f);"
+      "r.push(document.querySelectorAll('#box > i, #box > b').length);"
+      "const p = new DOMParser().parseFromString("
+      "'<html><head><title>t</title></head><body><p>x</p></body></html>',"
+      " 'text/html');"
+      "r.push(p.title, p.body.textContent, document.defaultView === window);"
+      "document.getElementById('out').textContent = 'docs ' + r.join(' '); }";
+  run_on(p, &slot, DOCS);
+  CTUI_TEST_ASSERT(has_line(p, "docs 2 9 true 2 false 2 t x true"),
+                   "a document of its own, fragments, DOMParser");
+  static const char LAYOUT[] =
+      "{ const r = [], g = document.getElementById('g'),"
+      " sh = document.getElementById('shout');"
+      "r.push(g.offsetWidth, g.getClientRects().length, sh.offsetWidth > 0,"
+      " sh.getClientRects().length, sh.offsetHeight,"
+      " document.createElement('p').offsetWidth);"
+      "r.push(g.compareDocumentPosition(sh), sh.compareDocumentPosition(g),"
+      " document.getElementById('box').compareDocumentPosition(sh),"
+      " sh.compareDocumentPosition(document.getElementById('box')),"
+      " sh.compareDocumentPosition(sh));"
+      "sh.insertAdjacentElement('afterend', document.createElement('hr'));"
+      "r.push(sh.nextSibling.localName, getComputedStyle(sh).width,"
+      " typeof performance.now(), typeof PerformanceObserver, navigator.platform);"
+      "document.getElementById('out').textContent = 'layout ' + r.join(' '); }";
+  run_on(p, &slot, LAYOUT);
+  CTUI_TEST_ASSERT(has_line(p, "layout 0 0 true 1 16 0 4 2 20 10 0 hr auto "
+                               "number function Linux x86_64"),
+                   "shown or not, where nodes stand, the rest");
+  static const char MORE[] =
+      "{ const r = [], box = document.getElementById('box');"
+      /* jQuery's find('> p') */
+      "r.push(box.querySelectorAll(':scope > p').length,"
+      " document.getElementById('sel').querySelectorAll(':scope > option')"
+      ".length, box.attributes[0].nodeName,"
+      " box.attributes.getNamedItem('id').value);"
+      /* jQuery 1.x's attributes[name]; New Relic's wrapped listeners */
+      "const d = document.createElement('div'), ae = d.addEventListener;"
+      "d.addEventListener = function (t, f, o) {"
+      " return ae.call(this, t, (e) => f(e), o); };"
+      "d.onclick = () => {};"
+      "r.push(box.attributes.id.value, typeof d.onclick);"
+      /* anchor.js's */
+      "const st = document.createElement('style');"
+      "document.head.appendChild(st);"
+      "st.sheet.insertRule('#shout { display: none }', st.sheet.cssRules"
+      ".length);"
+      "r.push(st.sheet.cssRules.length, document.styleSheets.length);"
+      "document.getElementById('out').textContent = 'more ' + r.join(' '); }";
+  run_on(p, &slot, MORE);
+  CTUI_TEST_ASSERT(has_line(p, "more 2 2 id box box function 1 2") &&
+                       !has_line(p, "loud"),
+                   ":scope, attributes as Attrs (by name too), a wrapped "
+                   "listener's onclick, a rule inserted styles");
+  ctui_wm_scripts_slot_drop(&slot);
+  open_judged(p, &slot, SITE "/net");
+  ctui_wm_scripts_slot_decide(&slot, p, 1, &QJS, &UI);
+  pump(p, &slot);
+  static const char FORM[] =
+      "{ const f = document.getElementById('f'), got = [];"
+      "const out = () => document.getElementById('out').textContent ="
+      " 'form ' + f.elements.length + ' ' + f.elements.q.value + ' ' +"
+      " f.length + ' ' + got.sort().join(' ');"
+      "for (const u of ['/api/a', '/api/b']) { const x = new XMLHttpRequest();"
+      " x.open('GET', u); x.onload = () => { got.push(u); out(); }; x.send(); }"
+      "out(); }";
+  run_on(p, &slot, FORM);
+  CTUI_TEST_ASSERT(has_line(p, "form 5 a b 5 /api/a /api/b") &&
+                       !has_line(p, "/api/b /api/b"),
+                   "form.elements; each request's onload its own, once");
+  ctui_wm_scripts_slot_drop(&slot);
+}
+
 int main(void) {
   ctui_log_init(E_ALL);
   snprintf(g_dir, sizeof g_dir, "/tmp/pagescripts-XXXXXX");
@@ -1296,6 +1556,7 @@ int main(void) {
   p.reader = 1;
   test_sites();
   test_judged(&p);
+  test_real(&p);
   test_order(&p);
   test_cap(&p);
   test_late_sheet(&p);
@@ -1309,6 +1570,9 @@ int main(void) {
   test_more(&p);
   test_filter_rules();
   test_filtered(&p);
+  test_integrity();
+  test_inserted(&p);
+  test_libraries(&p);
   ctui_wm_page_free(&p);
   ctui_wm_fetch_free(fx);
   ctui_wm_scripts_sites_close();

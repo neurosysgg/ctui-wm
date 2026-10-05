@@ -44,7 +44,8 @@ made, put in, moved, taken out, texts and attributes set, listeners
 hearing events and changing it as they hear, then the page made again
 from it and laid out, each cell's element asked), scripts (a page's
 scripts on quickjs-ng through the host's table: the page's HTML and a
-script, run, timers fired, the result laid out).
+script, run, timers fired, the result laid out; the page's text read as
+an integrity= value too).
 """
 import argparse
 import glob
@@ -505,10 +506,26 @@ def seeds(name):
               b"a.setAttribute('x y', 1); document.querySelector('[[');",
               b"localStorage.k = prompt('q', 'v'); alert(confirm('c'));"
               b"addEventListener('load', () => { throw new Error('e'); });"
-              b"while (true) {}"]
+              b"while (true) {}",
+              b"const s = document.createElement('script'); s.src = '/x.js';"
+              b"s.onerror = () => document.title = 'e';"
+              b"document.head.appendChild(s); const t ="
+              b" document.createElement('script'); t.text = 'var q = 1';"
+              b"document.body.appendChild(t); const st ="
+              b" document.createElement('style'); document.head.append(st);"
+              b"st.sheet.insertRule('#a { display: none }', 0);"
+              b"const hd = document.implementation.createHTMLDocument('t');"
+              b"hd.body.innerHTML = '<p>x</p>'; document.body.append("
+              b"hd.body.firstChild, new DOMParser().parseFromString("
+              b"'<b>y</b>', 'text/html').body);"
+              b"document.body.querySelectorAll(':scope > p').forEach((p) =>"
+              b" p.compareDocumentPosition(document.body));"]
         return [b"<p id=a>text</p><ul><li>1<li>2</ul><form><input "
                 b"type=button onclick='alert(1)' value=go></form>\0" + j
-                for j in js]
+                for j in js] + [
+                b"sha384-AAAA sha256-4D/CphhMSEoLDw+aqIROC3qJAhM5CfmcTDIi8TRo"
+                b"h2w=?x md5-q\0var cdn = 1;",
+                b"  sha512-_-==\tsha256-\0"]
     if name == "dom":
         pages = sorted(glob.glob(os.path.join(ROOT, "tests", "data", "pages",
                                               "*.html")))

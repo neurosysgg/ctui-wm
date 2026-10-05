@@ -1914,6 +1914,109 @@ Estimate: a session each.
 
 ## Session log
 
+Session 152 (2026-10-05): **the user's look at j3: Wikipedia and
+ArchWiki ran no scripts.** Their articles come through the wiki's API
+(i6b's page source, sites with `wiki_api`), a page of ours with no
+`<script>`, so nothing was asked; session 151 had tried them only with
+`ctui-web dump`, which has no source. The user's call: ask on the API's
+page, then the article's own page. CTUI_WM_PAGE_SOURCE gets `real`
+(appended: url's own document has scripts; ctui-web's is
+`ctui_wm_results_article()`), the slot judges such a page as scripted
+(`slot.real`), never runs on it; ctui-web's br_scripts.c reloads the
+page once the site's let (Always / This time, or already allowed: once
+per URL), and browser.c's `source_resolve()` skips the API for an
+article whose site is ALLOW / SESSION. Not now / Never keep the API's
+article. Checked headless: the Linux article asks, This time -> the real
+page, navboxes `[show]`; ArchWiki Always -> the next article straight
+to its own page. Also from the user's log: jQuery 1.11 (BeamNG's
+XenForo) read `attributes["onsubmit"]` (attributes by name now), and
+cppreference's New Relic wraps `addEventListener`, which broke our
+`onX =` setter's lookup (guarded). Tests 4947/0 (pagescripts +4 real
+source, the Attr case extended), SAN, lint, fuzz `scripts` 60 s clean.
+Second look: clicking `[show]` selected the whole page -- a click-listened
+element was a control (session 145's SCP-3125 rule), and Wikipedia
+listens on a wrapper round the whole content, so one control held it
+all and the toggles inside never became their own (ctl_open takes the
+outermost). html.c: a listened / `onclick` element is a control only
+when nothing focusable is inside it (`bare()`, shared with tab_stop);
+the navbox opens. tests/scripts_test.c test_delegated; 4949/0, SAN,
+lint, fuzz `markup` 60 s clean.
+Open: BeamNG's forum index stops a `load` handler at 1 s;
+highlight.js from cdnjs refused (not on the known-library list -- the
+user's to add or not).
+
+Session 151 (2026-10-04): **j3: libraries -- scripts that scripts
+insert, jQuery's needs, MediaWiki's loader** (notes/js-subset.md "j3:
+libraries"). Session 150 committed first (91617f0, its own hunks only).
+Measured: jQuery 3.7.1 stopped at load (`createHTMLDocument`), 18 of 24
+probes once past it; MediaWiki's startup ran and loaded nothing (it
+inserts `<script src=load.php?...>` and waits for `onload`); an English
+Wikipedia article's modules are 83, ~970 KB (~250 KB of it Wikimedia's
+analytics / banners), ArchWiki's 34. The user's calls: CDN libraries
+through a known-library list (no cookies or Referer, `integrity=`
+checked); the cap 2 MB for all of a page's scripts; MediaWiki's
+analytics modules run, their requests refused as any other site's.
+- **j3a**: plugin.h's script host gets `load` (appended): prelude.js
+  marks a `<script>` made by `createElement` and, once it's put into
+  the document, runs its text at once (`currentScript` it) or hands its
+  `src` to the host; scripts.c judges it as a linked one (the page's
+  `linked()`, the filter list), fetches it through the page's script
+  files, runs it in tick() when it's in (in the order put), then
+  `__scriptDone(cookie, ok)` -> `load` / `error` on the element (a
+  refused one's `error` after the inserting script, a microtask).
+  `run_linked()` (shared with run_page's) checks `integrity=`
+  (`ctui_wm_scripts_integrity()`: the strongest of sha256/384/512
+  decides, base64 or base64url, `?options`; src/base/sha2.c, new) and
+  the cap (CTUI_WM_SCRIPTS_LINKED_MAX 512 KB -> 2 MB).
+  `ctui_wm_scripts_known_library()` (scripts_slot.c): code.jquery.com
+  whole; jquery, jqueryui / jquery-ui(-dist), jquery-migrate,
+  bootstrap / twitter-bootstrap, popper.js / @popperjs/core,
+  underscore(.js), lodash(.js) at ajax.googleapis.com and cdnjs
+  (`/ajax/libs/NAME/`), jsDelivr (`/npm/NAME@|/`) and unpkg; https only.
+  An inserted `<style>` / `<link>` already styled the page.
+- **j3b** (prelude.js): `document.implementation.createHTMLDocument()`
+  and `DOMParser` (a LiteDocument: a detached `<html>` under a node
+  standing for the document, one tree), `textContent` / `innerHTML` set
+  detach the old children instead of freeing them (jQuery's
+  buildFragment keeps them), `defaultView`, `pageXOffset` & co.,
+  `form.elements` (by name too), rough layout reads from the cascade
+  (`offsetWidth` / `getClientRects()`: nothing when `display: none` on
+  it or above, a block the viewport's width, a line 16 px;
+  `getComputedStyle().width` "auto"), `compareDocumentPosition`,
+  `getRootNode`, `insertAdjacentElement` / `Text`, attributes as Attr
+  objects, `style.sheet` (`insertRule` written after the element's text)
+  and `document.styleSheets`, `document.head` made when the page wrote
+  none, `performance` and an inert `PerformanceObserver`,
+  `navigator.platform` & co., script `text` / `async`, `onerror`,
+  `console.error(err)` with its stack. **A j1 bug**: web.js set
+  `XMLHttpRequest.prototype.onload = null` through EventTarget's
+  setter, which kept the handlers in one `__on` on the prototype --
+  every XHR shared one `onload` and heard it twice (jQuery's JSON reply
+  came empty); fixed both ways (plain properties on XHR's prototype,
+  the setter keeps its own `__on`).
+- **j3c**: Wikipedia and ArchWiki run clean; what the corpus needed
+  besides: `:scope` in a script's `querySelectorAll` is the element
+  asked (select.c's g_scope while `ctui_wm_css_select()` runs; a
+  sheet's is still the root) -- jQuery turns `find("> tbody > tr")`
+  into `:scope > tbody > tr`, so MediaWiki's collapsing had found no
+  rows; and a `<button>` whose sheet gives it `::before` and `::after`
+  (MediaWiki's "[hide]") gets none of our "[ ... ]" edges (html.c).
+  The Linux article's navboxes collapse (1929 -> 1597 lines); Vector's
+  `vector-toc-unpinned-container` warning is a browser's too (only a
+  `data-` attribute names it). getbootstrap.com 4.6's docs: jQuery from
+  jsDelivr past its sha384, Bootstrap's bundle and anchor.js run
+  clean; their analytics, ads and docsearch refused.
+- **Checked**: tests 4943/0 (pagescripts +8: SHA-2 vectors at the
+  padding lengths against hashlib, integrity= forms, inserted scripts
+  (own, another site's, a CDN's with its hash, a wrong hash, inline,
+  innerHTML's, an inserted sheet), a document of its own, fragments,
+  DOMParser, layout reads, document positions, :scope, Attrs,
+  insertRule, form.elements, two XHRs' onloads; markup +1: the
+  self-edged button); SAN clean; lint 0 new; fuzz `scripts` 3 min
+  (seeds: inserted scripts, insertRule, createHTMLDocument, :scope;
+  the page's text as an integrity= value) and `css` 90 s clean. HN,
+  Python docs, archlinux.org, docs.rs as before.
+
 Session 150 (2026-10-04): **j1's rest; the same-site analytics call
 as filter lists.** The user's calls: analytics a site runs as its own
 (docs.python.org's analytics.python.org, Plausible) -- "built-in list

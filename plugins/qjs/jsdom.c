@@ -602,6 +602,18 @@ static JSValue h_history(JSContext *cx, JSValueConst this, int argc,
   return JS_UNDEFINED;
 }
 
+/* load(node, src, cookie): 0 on its way, -1 refused */
+static JSValue h_load(JSContext *cx, JSValueConst this, int argc,
+                      JSValueConst *argv) {
+  (void)this;
+  CTUI_WM_SCRIPT_NODE n = node_arg(cx, argc, argv, 0);
+  const char *u = str_arg(cx, argc, argv, 1);
+  int r =
+      n && u && H(load) ? H(load)(HCTX, n, u, int_arg(cx, argc, argv, 2)) : -1;
+  JS_FreeCString(cx, u);
+  return JS_NewInt32(cx, r);
+}
+
 static const JSCFunctionListEntry HOST[] = {
     JS_CFUNC_DEF("doc", 0, h_doc),
     JS_CFUNC_DEF("kind", 1, h_kind),
@@ -645,6 +657,7 @@ static const JSCFunctionListEntry HOST[] = {
     JS_CFUNC_DEF("wait", 2, h_wait),
     JS_CFUNC_DEF("post", 3, h_post),
     JS_CFUNC_DEF("history", 1, h_history),
+    JS_CFUNC_DEF("load", 3, h_load),
 };
 
 /* --- running code --- */

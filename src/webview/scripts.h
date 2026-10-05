@@ -65,7 +65,10 @@ enum {
  * attributes; an inline one's are ignored). One still coming holds the
  * rest back: they go on in ctui_wm_scripts_tick() once it's in (or
  * failed). Linked ones past CTUI_WM_SCRIPTS_LINKED_MAX bytes in all are
- * refused. 1 while they wait so (ctui_wm_scripts_loading()), 0 all run */
+ * refused, and one whose integrity= hash differs. A <script src> their
+ * code puts into the document (the host's load()) is judged the same way
+ * and run when its file is in, in tick(). 1 while they wait so
+ * (ctui_wm_scripts_loading()), 0 all run */
 int ctui_wm_scripts_run_page(CTUI_WM_SCRIPTS *s,
                              int (*linked)(const char *page, const char *src));
 int ctui_wm_scripts_loading(const CTUI_WM_SCRIPTS *s);
@@ -88,9 +91,14 @@ void ctui_wm_scripts_close(CTUI_WM_SCRIPTS *s);
 /* every origin's localStorage forgotten (the session's end) */
 void ctui_wm_scripts_storage_clear(void);
 
-/* the bytes of linked scripts a page runs at most (the light documents'
- * are 3-200 KB, an app's 1-16 MB): past them the rest aren't run */
-#define CTUI_WM_SCRIPTS_LINKED_MAX (512 * 1024)
+/* the bytes of linked scripts a page runs at most, the ones its scripts
+ * put in too (the light documents' are 3-200 KB, MediaWiki's ~1 MB, an
+ * app's 5-16 MB): past them the rest aren't run */
+#define CTUI_WM_SCRIPTS_LINKED_MAX (2 * 1024 * 1024)
+/* body (len bytes) holds to a linked script's integrity= (Subresource
+ * Integrity: the strongest of its sha256 / sha384 / sha512 hashes, any
+ * of that kind; one naming none of them holds): 1, else 0 (not run) */
+int ctui_wm_scripts_integrity(const char *meta, const char *body, size_t len);
 /* what run_page() did so far: scripts run, linked ones refused (another
  * site's, past the cap) */
 void ctui_wm_scripts_counts(const CTUI_WM_SCRIPTS *s, int *ran, int *refused);
@@ -134,9 +142,16 @@ int ctui_wm_scripts_sites_set_off(int off);
  * the last */
 int ctui_wm_scripts_sites_list(int i, char *out, size_t cap);
 /* what an ordinary page's linked script is (CTUI_WM_SCRIPTS_*): its own
- * site's (http(s), the page's site: its other hosts too) fetched, the
- * rest refused (third party off: the tracker list, session 149) */
+ * site's (http(s), the page's site: its other hosts too) and a known
+ * library's from a CDN fetched, the rest refused (third party off: the
+ * tracker list, session 149) */
 int ctui_wm_scripts_site_linked(const char *page, const char *src);
+/* url is a well-known library at a big CDN (js-subset j3a, the user's
+ * call: jQuery and its family, Bootstrap, Popper, Underscore, Lodash at
+ * code.jquery.com, cdnjs, Google's, jsDelivr, unpkg; https only): let
+ * through though another site's -- fetched as any linked script is,
+ * without the page's cookies or a Referer */
+int ctui_wm_scripts_known_library(const char *url);
 
 /* A page's scripts as its owner keeps them (a frame's, the top page's):
  * which pages may run scripts is decided here -- an author's [[html]]
@@ -164,6 +179,9 @@ typedef struct {
   CTUI_WM_SCRIPT_UI ui;
   char site[128]; /* judged by its site's decision: the site, "" a block */
   int told;       /* its counts said once they'd all run */
+  /* the page shown is the source's (a wiki's article from its API): its
+   * own page is what runs, fetched again once let (page.h's real) */
+  int real;
 } CTUI_WM_SCRIPTS_SLOT;
 
 /* url is an author's [[html]] block on Wikidot:
@@ -188,7 +206,8 @@ const char *ctui_wm_scripts_slot_asks(const CTUI_WM_SCRIPTS_SLOT *slot);
 int ctui_wm_scripts_slot_allowed(const CTUI_WM_SCRIPTS_SLOT *slot);
 /* the word on a waiting (or allowed) one: yes -- p parsed again as
  * scripted (shown whole), its scripts opened on ops' engine and run
- * (their dialogs ui's) -- or not this time */
+ * (their dialogs ui's) -- or not this time. A real one (slot.real) never
+ * runs: its owner fetches the page again (page.h's real), its own. */
 void ctui_wm_scripts_slot_decide(CTUI_WM_SCRIPTS_SLOT *slot, CTUI_WM_PAGE *p,
                                  int yes, const CTUI_WM_SCRIPT_OPS *ops,
                                  const CTUI_WM_SCRIPT_UI *ui);

@@ -187,6 +187,19 @@ static const CTUI_WM_SCRIPT_UI UI = {.alert = ui_alert,
                                      .copy = ui_copy,
                                      .post = ui_post};
 
+/* the top page shown as the source's (a wiki's article from its API)
+ * fetched again as its own page, its scripts let: once per URL (resolve
+ * keeps to the source if the site's decision didn't come through) */
+static void real_page(void) {
+  static char last[4096];
+  const char *u = g_wv.page.cur.url;
+  if (!u || !strcmp(last, u)) {
+    return;
+  }
+  snprintf(last, sizeof last, "%s", u);
+  ctui_wm_page_reload(&g_wv.page);
+}
+
 /* the top page's and its frames' that wait on site ("": the blocks) let
  * run or not */
 static void decide(const char *site, int yes) {
@@ -194,7 +207,11 @@ static void decide(const char *site, int yes) {
   const char *top = ctui_wm_scripts_slot_asks(&g_top);
   if (g_top.are == CTUI_WM_SCRIPTS_WAITING &&
       (site[0] ? top && !strcmp(top, site) : !top)) {
+    int real = g_top.real;
     ctui_wm_scripts_slot_decide(&g_top, &g_wv.page, yes, ops, &UI);
+    if (yes && real && ops) {
+      real_page();
+    }
   }
   ctui_wm_iframes_scripts_decide(site[0] ? site : NULL, yes, ops, &UI);
 }
@@ -311,7 +328,11 @@ int ctui_wm_web_br_scripts_tick(void) {
      * first, which shows it whole: its frames are made again) */
     const CTUI_WM_SCRIPT_OPS *ops = engine();
     if (ctui_wm_scripts_slot_allowed(&g_top)) {
+      int real = g_top.real;
       ctui_wm_scripts_slot_decide(&g_top, &g_wv.page, ops != NULL, ops, &UI);
+      if (real && ops) {
+        real_page();
+      }
     }
     ctui_wm_iframes_scripts_start(ops, &UI);
     changed = 1;

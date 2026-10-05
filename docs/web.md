@@ -430,10 +430,19 @@ where you've said so.
   lists, `scripts allow|never|forget SITE`, `scripts off|ask`). A page
   shown as "an app" isn't asked about. Only the page's inline scripts
   and its own site's files run (`static.example.org` for `example.org`);
-  another site's (a CDN, an analytics or ad service) is refused and the
-  console says so -- that's the tracker list. Past 512 KB of linked
-  scripts a page the rest aren't run either (an app's megabytes). A
-  frame runs its scripts only when it's the top page's own site.
+  another site's (an analytics or ad service) is refused and the
+  console says so -- that's the tracker list. The exception: the
+  well-known libraries at the big CDNs -- jQuery (and jQuery UI,
+  Migrate), Bootstrap, Popper, Underscore, Lodash at code.jquery.com,
+  cdnjs, Google's, jsDelivr and unpkg -- are fetched as the page's own
+  (no cookies, no Referer, as for any other site). A script whose
+  `integrity=` hash (sha256 / sha384 / sha512) doesn't match what came
+  isn't run. Scripts a script puts in (`createElement("script")`: how
+  MediaWiki loads its modules on Wikipedia and ArchWiki) are judged the
+  same way and run when they come; one from `innerHTML` never runs, as
+  in a browser. Past 2 MB of linked scripts a page the rest aren't run
+  either (an app's megabytes). A frame runs its scripts only when it's
+  the top page's own site.
 - **Filters** (uBlock Origin's network rules, a subset): what a site
   runs as its own analytics passes "another site's is refused" --
   `analytics.python.org` on docs.python.org, a `/js/plausible.js` --
@@ -485,7 +494,11 @@ the page. An element with `tabindex="0"` (or more) is a Tab stop of its
 own unless there's a link or a field inside it. `matchMedia()` and `innerWidth` are what `@media`
 sees (80 columns are 640 px), told again when the terminal resizes;
 `getComputedStyle()` answers what the terminal honours (`display`,
-`visibility`, colours, weight). `MutationObserver` reports real changes,
+`visibility`, colours, weight); sizes are rough: nothing for an element
+not shown, a block as wide as the window, a line 16 px high
+(`offsetWidth`, `getClientRects()`: jQuery's `:visible`).
+`document.implementation.createHTMLDocument()`, `DOMParser`, a
+`<style>`'s `sheet.insertRule()`, `performance.now()` are there. `MutationObserver` reports real changes,
 `IntersectionObserver` says everything is in view at once (lazy pictures
 load), `ResizeObserver` says the viewport's width. `navigator.clipboard
 .writeText()` and `execCommand("copy")` copy only while your click or

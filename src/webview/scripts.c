@@ -4,6 +4,7 @@
 
 #include "webview/scripts.h"
 
+#include "base/sha2.h"
 #include "markup/css.h"
 #include "markup/markup.h"
 #include "web/cookies.h"
@@ -39,6 +40,14 @@ typedef struct {
   char *url; /* as sent, absolute */
 } ASK;
 
+/* a <script src> their code put into the document (h_load()), its file
+ * on its way */
+typedef struct {
+  CTUI_WM_DOM_REF at;
+  int cookie;
+  char *url; /* absolute */
+} LOAD;
+
 /* the most requests of a page's on their way at once */
 #define ASKS_MAX 16
 /* the longest a synchronous request holds the app */
@@ -73,6 +82,10 @@ struct CTUI_WM_SCRIPTS {
   int ran, refused;
   size_t linked_bytes;
   int pushed; /* history entries Back goes through (h_history()) */
+  /* the scripts their code put in, in the order it did; one's file is
+   * in already (next_ms() says now) */
+  LOAD *loads;
+  int nloads, caploads, load_ready;
 };
 
 static void really_close(CTUI_WM_SCRIPTS *s);
@@ -667,6 +680,56 @@ static void h_history(void *ctx, int depth) {
   S->pushed = depth > 0 ? depth : 0;
 }
 
+static int judge_linked(CTUI_WM_SCRIPTS *s, const char *src, char *abs,
+                        size_t cap);
+static int filtered(CTUI_WM_SCRIPTS *s, const char *src, const char *abs);
+
+static int h_load(void *ctx, CTUI_WM_SCRIPT_NODE h, const char *src,
+                  int cookie) {
+  CTUI_WM_SCRIPTS *s = S;
+  const CTUI_WM_DOM *d = dom(s);
+  int n = unpack(d, h);
+  char abs[4096];
+  const char *body;
+  size_t len;
+  if (n < 0 || s->closed) {
+    return -1;
+  }
+  int is = judge_linked(s, src, abs, sizeof abs);
+  if (is != CTUI_WM_SCRIPTS_FETCH) {
+    if (is != CTUI_WM_SCRIPTS_SKIP) {
+      s->refused++;
+      ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
+                       "script %.200s: not run (only the page's own site's "
+                       "scripts are fetched)",
+                       src);
+    }
+    return -1;
+  }
+  if (filtered(s, src, abs)) {
+    return -1;
+  }
+  if (s->nloads == s->caploads) {
+    int c = s->caploads ? s->caploads * 2 : 8;
+    LOAD *x = realloc(s->loads, sizeof *x * (size_t)c);
+    if (!x) {
+      return -1;
+    }
+    s->loads = x;
+    s->caploads = c;
+  }
+  char *u = strdup(abs);
+  int got = u ? ctui_wm_page_script(s->p, abs, &body, &len) : -1;
+  if (got < 0) {
+    free(u);
+    return -1;
+  }
+  s->loads[s->nloads++] =
+      (LOAD){.at = ctui_wm_dom_ref(d, n), .cookie = cookie, .url = u};
+  s->load_ready |= got > 0;
+  return 0;
+}
+
 static void h_abort(void *ctx, int cookie) {
   CTUI_WM_SCRIPTS *s = S;
   for (int i = 0; i < s->nasks; i++) {
@@ -1000,6 +1063,7 @@ CTUI_WM_SCRIPTS *ctui_wm_scripts_open(CTUI_WM_PAGE *p,
       .wait = h_wait,
       .post = h_post,
       .history = h_history,
+      .load = h_load,
   };
   /* the controls' edits made to the tree first: scripts read the page as
    * the user left it */
@@ -1070,6 +1134,154 @@ static int judge_linked(CTUI_WM_SCRIPTS *s, const char *src, char *abs,
                      : CTUI_WM_SCRIPTS_REFUSE;
 }
 
+/* a linked script the filter lists refuse (counted, logged): 1 */
+static int filtered(CTUI_WM_SCRIPTS *s, const char *src, const char *abs) {
+  char why[160];
+  if (!ctui_wm_filter_match(ctui_wm_filter_app(), abs, s->p->cur.url,
+                            CTUI_WM_FILTER_SCRIPT, why, sizeof why)) {
+    return 0;
+  }
+  s->refused++;
+  ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
+                   "script %.200s: not run (filter %s)", src, why);
+  return 1;
+}
+
+/* the bits of an integrity= hash's name ("sha384-..."), 0 not one */
+static int sri_bits(const char *t, size_t n) {
+  static const int BITS[] = {256, 384, 512};
+  for (int i = 0; i < 3; i++) {
+    char nm[8];
+    snprintf(nm, sizeof nm, "sha%d-", BITS[i]);
+    if (n > 7 && !strncasecmp(t, nm, 7)) {
+      return BITS[i];
+    }
+  }
+  return 0;
+}
+
+/* a base64 digest as integrity= may write it (base64url too, padding or
+ * not) the same as ours */
+static int sri_same(const char *t, size_t n, const char *ours) {
+  size_t k = strlen(ours);
+  while (k && ours[k - 1] == '=') {
+    k--;
+  }
+  while (n && t[n - 1] == '=') {
+    n--;
+  }
+  if (n != k) {
+    return 0;
+  }
+  for (size_t i = 0; i < n; i++) {
+    char c = t[i] == '-' ? '+' : t[i] == '_' ? '/' : t[i];
+    if (c != ours[i]) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+int ctui_wm_scripts_integrity(const char *meta, const char *body, size_t len) {
+  /* the strongest hash it names decides (Subresource Integrity), any of
+   * that kind matching; one naming none we know holds */
+  int best = 0;
+  for (const char *t = meta; t && *t;) {
+    t += strspn(t, " \t\r\n\f");
+    size_t n = strcspn(t, " \t\r\n\f");
+    int b = sri_bits(t, n);
+    best = b > best ? b : best;
+    t += n;
+  }
+  if (!best) {
+    return 1;
+  }
+  unsigned char dg[64];
+  size_t dn = (size_t)best / 8;
+  if (best == 256) {
+    ctui_wm_sha256(body, len, dg);
+  } else if (best == 384) {
+    ctui_wm_sha384(body, len, dg);
+  } else {
+    ctui_wm_sha512(body, len, dg);
+  }
+  char b64[96];
+  ctui_util_base64_encode(dg, dn, b64, sizeof b64);
+  for (const char *t = meta; *t;) {
+    t += strspn(t, " \t\r\n\f");
+    size_t n = strcspn(t, " \t\r\n\f");
+    if (sri_bits(t, n) == best) {
+      /* "sha384-VALUE?options": the value */
+      size_t v = strcspn(t + 7, "?");
+      if (sri_same(t + 7, v < n - 7 ? v : n - 7, b64)) {
+        return 1;
+      }
+    }
+    t += n;
+  }
+  return 0;
+}
+
+/* a linked script's bytes, at (its element) checked against its
+ * integrity= and the page's cap, then run as at: 1 if it ran */
+static int run_linked(CTUI_WM_SCRIPTS *s, CTUI_WM_DOM_REF at, const char *abs,
+                      const char *body, size_t len) {
+  const CTUI_WM_DOM *d = dom(s);
+  int e = d ? ctui_wm_dom_deref(d, at) : -1;
+  const char *sri = e >= 0 ? ctui_wm_dom_attr(d, e, "integrity") : NULL;
+  if (sri && !ctui_wm_scripts_integrity(sri, body, len)) {
+    s->refused++;
+    ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
+                     "script %.200s: not run (its integrity= hash differs)",
+                     abs);
+    return 0;
+  }
+  if (s->linked_bytes + len > CTUI_WM_SCRIPTS_LINKED_MAX) {
+    /* an app's megabytes: not the documents this runs */
+    s->refused++;
+    ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
+                     "script %.200s: not run (past %d KB of the page's "
+                     "linked scripts: an app's?)",
+                     abs, CTUI_WM_SCRIPTS_LINKED_MAX / 1024);
+    return 0;
+  }
+  s->linked_bytes += len;
+  s->ran++;
+  CTUI_WM_DOM_REF was = s->current;
+  s->current = at;
+  ctui_wm_scripts_run(s, body, len, abs);
+  s->current = was;
+  return 1;
+}
+
+/* the scripts their code put in whose files are in run, in the order it
+ * put them, each one's load / error told (__scriptDone). Its caller
+ * holds s (busy). How many */
+static int loads_go_on(CTUI_WM_SCRIPTS *s) {
+  int n = 0;
+  s->load_ready = 0;
+  for (int i = 0; i < s->nloads && !s->closed;) {
+    const char *body = NULL;
+    size_t len = 0;
+    int got = ctui_wm_page_script(s->p, s->loads[i].url, &body, &len);
+    if (got == 0) {
+      i++;
+      continue;
+    }
+    LOAD l = s->loads[i];
+    memmove(&s->loads[i], &s->loads[i + 1],
+            sizeof *s->loads * (size_t)(s->nloads - i - 1));
+    s->nloads--;
+    int ok = got > 0 && body && run_linked(s, l.at, l.url, body, len);
+    char call[64];
+    snprintf(call, sizeof call, "__scriptDone(%d, %d)", l.cookie, ok);
+    ctui_wm_scripts_run(s, call, strlen(call), "script load");
+    free(l.url);
+    n++;
+  }
+  return n;
+}
+
 /* run_page()'s scripts run on from where they stopped: to the end (load
  * told), or to a linked one still coming. Its caller holds s (busy) */
 static void go_on(CTUI_WM_SCRIPTS *s) {
@@ -1086,13 +1298,7 @@ static void go_on(CTUI_WM_SCRIPTS *s) {
       const char *body = NULL;
       size_t len = 0;
       int is = judge_linked(s, src, abs, sizeof abs);
-      char why[160];
-      if (is == CTUI_WM_SCRIPTS_FETCH &&
-          ctui_wm_filter_match(ctui_wm_filter_app(), abs, s->p->cur.url,
-                               CTUI_WM_FILTER_SCRIPT, why, sizeof why)) {
-        s->refused++;
-        ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
-                         "script %.200s: not run (filter %s)", src, why);
+      if (is == CTUI_WM_SCRIPTS_FETCH && filtered(s, src, abs)) {
         continue;
       }
       int got = is == CTUI_WM_SCRIPTS_FETCH
@@ -1111,19 +1317,8 @@ static void go_on(CTUI_WM_SCRIPTS *s) {
                          "script %.200s: not run (only the page's own "
                          "site's scripts are fetched)",
                          src);
-      } else if (body && s->linked_bytes + len > CTUI_WM_SCRIPTS_LINKED_MAX) {
-        /* an app's megabytes: not the documents this runs */
-        s->refused++;
-        ctui_wm_page_msg(s->p, CTUI_WM_PAGE_WARN,
-                         "script %.200s: not run (past %d KB of the page's "
-                         "linked scripts: an app's?)",
-                         src, CTUI_WM_SCRIPTS_LINKED_MAX / 1024);
       } else if (body) {
-        s->linked_bytes += len;
-        s->ran++;
-        s->current = s->queue[s->at];
-        ctui_wm_scripts_run(s, body, len, abs);
-        s->current.node = -1;
+        run_linked(s, s->queue[s->at], abs, body, len);
       }
       continue;
     }
@@ -1230,7 +1425,7 @@ int ctui_wm_scripts_loading(const CTUI_WM_SCRIPTS *s) {
 }
 
 long ctui_wm_scripts_next_ms(const CTUI_WM_SCRIPTS *s, long long now) {
-  long best = -1;
+  long best = s->load_ready ? 0 : -1;
   for (int i = 0; i < s->ntimers; i++) {
     long long w = s->timers[i].due - now;
     w = w < 0 ? 0 : w;
@@ -1253,12 +1448,20 @@ int ctui_wm_scripts_tick(CTUI_WM_SCRIPTS *s, long long now) {
     }
   }
   uint32_t was = version(s);
+  int loaded = 0;
+  if (s->nloads) {
+    busy(s);
+    loaded = loads_go_on(s);
+    if (done(s)) {
+      return loaded;
+    }
+  }
   int answered = answer(s);
   if (answered < 0) {
     return 1;
   }
   /* the due ones as they are now (a timer's code can set more) */
-  int due[64], n = 0, fired = answered;
+  int due[64], n = 0, fired = answered + loaded;
   for (int i = 0; i < s->ntimers && n < 64; i++) {
     if (s->timers[i].due <= now) {
       due[n++] = s->timers[i].id;
@@ -1326,6 +1529,10 @@ static void really_close(CTUI_WM_SCRIPTS *s) {
     free(s->asks[i].url);
   }
   free(s->asks);
+  for (int i = 0; i < s->nloads; i++) {
+    free(s->loads[i].url);
+  }
+  free(s->loads);
   free(s->queue);
   if (s->eng) {
     s->ops->close(s->eng);

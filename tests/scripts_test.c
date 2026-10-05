@@ -341,6 +341,28 @@ static void test_keypad(CTUI_WM_PAGE *p) {
   ctui_wm_scripts_close(s);
 }
 
+/* Wikipedia's shape: the body listened to for clicks (delegation), a
+ * toggle inside it listened to as well -- the toggle a control of its
+ * own, the body not one control round the whole page */
+static void test_delegated(CTUI_WM_PAGE *p) {
+  CTUI_WM_SCRIPTS *s =
+      page(p, "<div id=all><p>Text and <a id=l href='#x'>a link</a>.</p>"
+              "<span id=t>[show]</span></div>"
+              "<script>document.getElementById('all')"
+              ".addEventListener('click', () => {});"
+              "const t = document.getElementById('t');"
+              "t.addEventListener('click', () => {"
+              " t.textContent = '[hide]'; });</script>");
+  CTUI_TEST_ASSERT(s && !select_named(p, "all") && select_named(p, "l") &&
+                       select_named(p, "t"),
+                   "a listened box holding links: not a control, its toggle "
+                   "one");
+  ctui_wm_page_follow(p);
+  show(p);
+  CTUI_TEST_ASSERT(has_line(p, "[hide]"), "the toggle clicked");
+  ctui_wm_scripts_close(s);
+}
+
 static void test_dialogs(CTUI_WM_PAGE *p) {
   g_alerts[0] = '\0';
   g_answer = "Bob";
@@ -645,6 +667,7 @@ int main(void) {
   test_tree(&p);
   test_password(&p);
   test_keypad(&p);
+  test_delegated(&p);
   test_dialogs(&p);
   test_cancel(&p);
   test_timers(&p);

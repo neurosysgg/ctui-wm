@@ -723,7 +723,10 @@ globalThis.__web = function (H, EventTarget, Event) {
     XMLHttpRequest.prototype[k] = v;
   }
   for (const t of ["readystatechange", "loadstart", "load", "loadend", "error", "abort", "timeout", "progress"]) {
-    XMLHttpRequest.prototype["on" + t] = null;
+    // a plain property each (__fire calls it): EventTarget's on... setter
+    // would keep one handler for all of them on the prototype
+    Object.defineProperty(XMLHttpRequest.prototype, "on" + t,
+      { value: null, writable: true, configurable: true });
   }
 
   return { URL, URLSearchParams, Headers, Request, Response, fetch, XMLHttpRequest,

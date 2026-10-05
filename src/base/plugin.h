@@ -328,6 +328,13 @@ typedef struct {
    * through before it leaves the page: how many now (the host's Back
    * calls the engine's __historyBack() while there are) */
   void (*history)(void *ctx, int depth);
+  /* a <script src> a script made and put into the document (js-subset
+   * j3a; a parsed one never comes here), n the element, src as written:
+   * the host's to judge as it judges the page's linked ones, fetch and
+   * run (n its currentScript), then run the engine's __scriptDone(cookie,
+   * ok) -- later, never inside this call. 0 on its way, -1 refused at
+   * once (why logged; __scriptDone not called) */
+  int (*load)(void *ctx, CTUI_WM_SCRIPT_NODE n, const char *src, int cookie);
 } CTUI_WM_SCRIPT_HOST;
 
 typedef struct CTUI_WM_SCRIPT CTUI_WM_SCRIPT;

@@ -6,7 +6,35 @@ is in `HISTORY.md`; when an item here is done, its write-up goes there
 (a session-log entry, the phase section if it has one) and the item
 leaves this file.
 
-## State (2026-10-04, session 150)
+## State (2026-10-05, session 152)
+
+Session 152 (HISTORY.md): **the user's look at j3 found Wikipedia and
+ArchWiki asking nothing** -- their articles come through the wiki's API
+with no scripts. Fixed per the user's call: asked on the API's page,
+Always / This time loads the article's own page (allowed sites skip the
+API). jQuery 1.11's `attributes[name]` and New Relic's wrapped
+listeners fixed too (BeamNG, cppreference). Tests 4947/0, SAN, lint,
+fuzz clean. The second look: `[show]` selected the whole page (a
+listened wrapper round the content became one control), fixed: only
+listened elements with nothing focusable inside are controls.
+**Next: the user's third look** (Wikipedia navboxes'
+`[show]`, ArchWiki, BeamNG), then commit 151 + 152 together. Open:
+BeamNG's `load` handler stopped at 1 s; highlight.js not on the
+library list (the user's call).
+
+Session 151 (HISTORY.md): **j3 built: ctui-web runs jQuery and
+MediaWiki's loader** (notes/js-subset.md "j3: libraries"; session 150
+committed first, 91617f0). Scripts a script inserts run (judged as
+linked ones; `load` / `error` told), the well-known libraries at the big
+CDNs let through (the user's call; `integrity=` checked, SHA-2 in
+src/base/sha2.c), the cap 2 MB; jQuery's DOM needs (a document of its
+own, DOMParser, fragments, layout reads, document positions, Attrs,
+`insertRule`, `:scope` in `querySelectorAll`); a j1 bug fixed (every
+XHR shared one `onload`). Wikipedia and ArchWiki run clean, navboxes
+collapse; getbootstrap.com's jQuery from jsDelivr runs after its sha384.
+Tests 4943/0, SAN, lint, fuzz (`scripts`, `css`) clean. **Next: the
+user's look** (a Wikipedia article with navboxes: `[show]` / `[hide]`
+clicked; ArchWiki), then commit.
 
 Session 150 (HISTORY.md): **j1's rest built: ctui-web's j1 is done**,
 and the same-site analytics call settled (the user: a built-in list
@@ -633,9 +661,12 @@ ctui-mail on the slot, our own vault, Sync direct) later, each its own
 decision.
 
 **ctui-web's JavaScript: j1 is done** (sessions 149-150, HISTORY.md;
-both user-confirmed). **Next (user, session 150: a new session): j3** (jQuery,
-then MediaWiki's loader: Wikipedia's ToC and collapsibles, ArchWiki),
-to be planned with the user.
+both user-confirmed). **j3 built** (session 151, planned with the user:
+notes/js-subset.md "j3: libraries"; HISTORY.md): scripts that scripts
+insert, the CDN libraries' list, jQuery's needs, MediaWiki's loader.
+The user's first look (session 152): wikis through the API ran nothing,
+fixed (asked, then the real page). Waiting on the second look, then
+commit.
 
 **Next (user, session 148): ctui-web's JavaScript, past the SCP
 frames** -- "the most fun". Where it stands: quickjs-ng in

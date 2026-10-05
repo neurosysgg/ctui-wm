@@ -31,12 +31,16 @@
  * results, a wiki's article through its API). resolve: 1 if url (no
  * fragment) is one, what to fetch instead into out; 0 = fetched as it is.
  * convert: the fetched body (of url's resolve) made a page -- 0 with HTML
- * in out, 1 to show the body as it came, -1 with why in err. */
+ * in out, 1 to show the body as it came, -1 with why in err. real: 1 if
+ * url's own document (resolve's way round it) has scripts, as a wiki's
+ * article has: asked about though its page of ours has none (NULL =
+ * never). */
 typedef struct {
   int (*resolve)(void *ctx, const char *url, char *out, size_t cap);
   int (*convert)(void *ctx, const char *url, const char *body, size_t len,
                  const char *type, CTUI_WM_BUF *out, char *err, size_t err_cap);
   void *ctx;
+  int (*real)(void *ctx, const char *url);
 } CTUI_WM_PAGE_SOURCE;
 
 typedef struct {

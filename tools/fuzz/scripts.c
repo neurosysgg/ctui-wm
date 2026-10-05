@@ -5,7 +5,8 @@
  * page restyled and laid out, the scripts closed. What scripts send the
  * host -- bad names, selectors, nodes that went, trees too deep, markup
  * in innerHTML -- must not hurt it; the budget cuts a loop that won't
- * end. */
+ * end. The page's text is read as an integrity= value too (the script
+ * its file). */
 #include "fuzz.h"
 
 #include "jsdom.h"
@@ -69,6 +70,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   char *part[2];
   fuzz_split(data, size, part, 2);
   g_html = part[0];
+  /* the page as an integrity= value, the script as the file it hashes */
+  ctui_wm_scripts_integrity(part[0], part[1], strlen(part[1]));
   CTUI_WM_PAGE p;
   ctui_wm_page_init(&p, fx);
   p.reader = 0;

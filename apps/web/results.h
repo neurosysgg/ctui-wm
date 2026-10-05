@@ -37,5 +37,8 @@ int ctui_wm_results_resolve(void *sites, const char *url, char *out,
 int ctui_wm_results_convert(void *sites, const char *url, const char *body,
                             size_t len, const char *type, CTUI_WM_BUF *out,
                             char *err, size_t err_cap);
+/* url is a wiki's article (resolved to its API): its own page has the
+ * wiki's scripts */
+int ctui_wm_results_article(void *sites, const char *url);
 
 #endif

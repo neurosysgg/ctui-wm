@@ -498,9 +498,88 @@ PLAN.md).
   (MutationObserver from the edit log, Intersection = all visible,
   Resize = start + terminal resize), `matchMedia` /
   `getComputedStyle` answered from the cascade.
-- **j3** (planned when j1 is done): jQuery's needs, then MediaWiki's
-  loader (`load.php`, ResourceLoader's modules: Wikipedia's ToC and
-  collapsibles, ArchWiki).
+- **j3**: below.
+
+## j3: libraries (the plan, session 151)
+
+**Measured this session.** jQuery 3.7.1 on a local page of 24 probes
+(selectors, css, classes, events, delegation, ready, ajax, Deferred,
+show / hide, serialize, width / offset, parseHTML, wrap): it stops at
+load on `document.implementation.createHTMLDocument`; past that 18 of 24
+pass. The rest: `parseHTML` (that same document), `.append("<li>")` and
+`.wrap()` (appending into a fragment: "can't put it there"),
+`.width()` / `.offset()` (`ownerDocument.defaultView`, `pageYOffset`),
+`.serialize()` (`form.elements`), `:hidden` (`offsetWidth` is always 0,
+`getClientRects()` always one box), a JSON reply that comes empty.
+**MediaWiki** (Wikipedia, ArchWiki): its startup module runs, then
+nothing -- `mw.loader` puts `<script src=load.php?modules=...>` into
+`<head>` and waits for its `onload` (and `<style>` / `<link>` for the
+modules' CSS, `script.text` for globalEval); a script a script inserts
+isn't run today. Its `isCompatible()` wants `querySelector`,
+`localStorage`, regex `dotAll`, `Object.fromEntries`, async generators
+(all there). The sizes: an English Wikipedia article's modules come to
+83, ~970 KB (jQuery 140 KB, of which ~250 KB Wikimedia's analytics,
+tests and banners: wikimediaEvents, eventLogging, centralNotice,
+testKitchen, navigationTiming, checkUser.clientHints) plus the 70 KB
+startup; ArchWiki's 34, roughly 0.4-0.5 MB. And most jQuery sites load
+it from a CDN: refused by "third party off".
+
+**The user's calls (session 151):**
+- **CDN libraries: a known-library list.** Well-known libraries at the
+  big CDNs (code.jquery.com, cdnjs, ajax.googleapis.com, jsdelivr,
+  unpkg) are let through though another site's: fetched without
+  cookies or a Referer (we send neither to another site already),
+  cached, and checked against the page's `integrity=` hash when it
+  gives one (a script whose hash differs isn't run, as browsers do).
+- **The cap: 2 MB**, one for all of a page's scripts, inserted ones
+  included (Wikipedia and ArchWiki fit, the 5-16 MB apps stay out).
+- **MediaWiki's analytics modules run**; their requests go where they
+  go: intake-analytics.wikimedia.org (another site: refused),
+  sendBeacon (dropped); a same-site `/beacon/` added to the built-in
+  filter list. Nothing site-specific in the loader.
+
+**Steps:**
+- **j3a. Scripts that scripts insert.** A `<script>` made with
+  `createElement` and put into the document runs: with `src`, through
+  the host's new `load` slot (judged as a linked one -- own site, the
+  known libraries, the filter list, `integrity`, the cap --, fetched,
+  run with it as `currentScript`, then `load` / `error` on the element),
+  without, its text at once. One from `innerHTML` never runs (the
+  standard's "already started"; jQuery runs those itself). `<style>` /
+  `<link rel=stylesheet>` a script inserts styles the page. The known
+  libraries' list and SRI (SHA-256/384/512, src/base/sha2.c).
+- **j3b. jQuery's gaps** (corpus: the 24 probes, as a test page in
+  tests/): `document.implementation.createHTMLDocument` (a detached
+  document of our tree's), fragments that hold children of their own,
+  `defaultView` / `pageXOffset` / `scrollX`, `form.elements`,
+  `offsetWidth` / `offsetHeight` / `getClientRects()` answered from the
+  cascade (`display: none` -> 0, nothing), the empty JSON reply.
+- **j3c. MediaWiki's loader** (corpus: a Wikipedia article and an
+  ArchWiki one, `ctui-web dump --scripts`): whatever its modules still
+  need, the result checked by what changes on screen -- collapsed
+  navboxes and tables (`jquery.makeCollapsible`), the ToC's folds,
+  Vector's menus.
+
+**Built (session 151, HISTORY.md): j3a-j3c.** As planned, and what the
+corpus found on the way: `:scope` in a script's `querySelectorAll` is
+the element asked (jQuery's `find("> tbody > tr")` becomes `:scope >
+tbody > tr`: MediaWiki's collapsing found nothing to hide before);
+`compareDocumentPosition` (jQuery's `uniqueSort`); `insertAdjacentElement`
+(Vector); `performance` / `PerformanceObserver` (centralNotice);
+`navigator.platform` (jquery.client); attributes as Attr objects
+(Bootstrap's sanitizer); a `<style>`'s `sheet.insertRule()` (anchor.js);
+`document.head` made when the page wrote none; `textContent` /
+`innerHTML` set keep the old children alive (jQuery's fragments); a j1
+bug -- every XMLHttpRequest's `onload` was one shared handler (the
+prototype's `__on`), so two requests' callbacks crossed; a button whose
+sheet draws its own edges (`::before` / `::after`: MediaWiki's
+"[hide]") gets none of ours. Results: Wikipedia (10 scripts, 83
+modules, the engine ~1.8 MB) and ArchWiki run clean, navboxes collapse
+(the Linux article 1929 -> 1597 lines); getbootstrap.com's docs run
+jQuery from jsDelivr after its sha384 check; HN, Python docs,
+archlinux.org, docs.rs as before. Left: Vector's own warning
+(`vector-toc-unpinned-container`, absent from the page: a browser says
+the same).
 
 ## Decided (the user, session 137)
 

@@ -665,6 +665,12 @@ static int feed_results(const CTUI_WM_SITE *e, const char *q, const char *body,
   return 0;
 }
 
+int ctui_wm_results_article(void *sites, const char *url) {
+  const CTUI_WM_SITE *e = NULL;
+  char val[1024];
+  return kind_of(sites, url, &e, val, sizeof val) == K_WIKI_PAGE;
+}
+
 int ctui_wm_results_convert(void *sites, const char *url, const char *body,
                             size_t len, const char *type, CTUI_WM_BUF *out,
                             char *err, size_t err_cap) {
